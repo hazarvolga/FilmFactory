@@ -23,6 +23,8 @@ Keep concrete visual details (age, face, clothing, props, materials, light). Kee
 One or two comma-separated phrases, no markdown, no director names. Return only JSON.""",
     "note2en": """You turn a Turkish revision note about {kind} into ONE short English edit instruction for an image editor,
 for example "Make the beard shorter and the coat red". Say only what changes. No markdown. Return only JSON.""",
+    "neg2en": """You turn a Turkish list of things that must NEVER appear in a film image into a short comma-separated English negative prompt
+(nouns and short phrases only, for example "crenellated castle, electric wires, modern buildings"). Return only JSON.""",
     "en2tr": """You translate a short English description of {kind} in a film into natural, short Turkish for the director. Return only JSON.""",
 }
 SEMA = {"type": "object", "additionalProperties": False, "required": ["text"], "properties": {"text": {"type": "string"}}}

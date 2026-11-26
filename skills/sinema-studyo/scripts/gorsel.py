@@ -70,7 +70,25 @@ VARSAYILAN_MOTOR = {
     "zaman_asimi_sn": 1200,
     # Yaklasik indirme boyutu (GB), uyari metni icin. Model onbellekte tam degilse indirme yapilmaz, hata verilir.
     "model_gb": {"Qwen/Qwen-Image-Edit-2511": 58},
+    # Referans uretiminde sabit negatif listeler. MLX-Serve negatifi yalniz guidance_scale varsayilandan farkliysa
+    # uygular (2026-11-26 olcumu: guidance'siz negatif birebir ayni gorseli verdi); 2.5 yaklasik 2x sure.
+    "negatif": {
+        "karakter": ("text, letters, watermark, caption, logo, dividing lines, borders, frames, collage seams, two faces, "
+                     "double face, extra head, duplicate face, face on the back of the head, deformed face, extra limbs, "
+                     "extra fingers, distorted hands, blurry, low quality"),
+        "mekan": ("text, letters, watermark, caption, logo, people, dividing lines, borders, frames, blurry, low quality, "
+                  "oversaturated, electric wires, power lines, drainpipes, modern street lamps, neon, signs, cars, "
+                  "whiteboard, screens, television, spotlights"),
+    },
+    "guidance": 2.5,
 }
+
+
+def negatif_listesi(tur, film_cont=None, ek=""):
+    """Sabit liste + filmin 'kacinilacaklar_en' alani (continuity.json) + komut satiri ek'i."""
+    c = gcfg()
+    parca = [(c.get("negatif") or {}).get(tur, ""), str((film_cont or {}).get("kacinilacaklar_en") or ""), ek or ""]
+    return ", ".join(p.strip().strip(",") for p in parca if p and p.strip())
 
 
 def hf_onbellek_durumu(model):
@@ -101,7 +119,7 @@ def hizala(n, k=16):
     return max(k, int(round(n / k)) * k)
 
 
-def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), dry=False):
+def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), dry=False, negatif=""):
     """islem: t2i | edit. Donus: cikti yolu."""
     c = gcfg()
     ad = c[islem]
@@ -109,6 +127,8 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
     if ad == "mlx-serve":
         if islem == "t2i":
             govde = {"prompt": prompt, "size": f"{hizala(w)}x{hizala(h)}", "seed": seed, "response_format": "b64_json"}
+            if negatif:
+                govde.update(negative_prompt=negatif, guidance_scale=c.get("guidance", 2.5))
             if dry:
                 print(f"DRY-RUN MLX-Serve POST /v1/images/generations {json.dumps(govde)[:300]}")
                 return cikti
@@ -239,10 +259,13 @@ def k_karakter(a):
     if not tarif and not a.kaynak:
         hata(f"karakter tarifi yok: --tarif veya continuity.json characters.{a.ad}.lock_tokens")
     kl = film / "01_bible" / "referans" / "karakter"
-    prompt = (f"Character reference sheet of the same single person: {tarif}. Four views on one neutral light grey "
-              "seamless background, left to right: front full body, three-quarter view, side profile, close-up portrait. "
+    # 3 gorunum: dorduncu "yakin plan" panosu bolme cizgisi ve tutarsiz yuz uretiyordu (2026-11-26 olcumu).
+    prompt = (f"Character reference sheet of the same single person: {tarif}. Three full-body views on one neutral light grey "
+              "seamless background, left to right: front, three-quarter view, side profile. Each view is its own full-frame "
+              "photograph of the same single person with exactly one head per view; no dividing lines, borders, frames or text. "
               "Even soft studio light, relaxed natural pose, arms at sides, hands visible with five fingers each, "
               "realistic proportions, plain clothing details consistent across views, no text, no labels.")
+    neg = negatif_listesi("karakter", cont, getattr(a, "negatif", ""))
     for i in range(a.aday):
         out = kl / f"{a.ad}__kart__s{a.seed + i}.png"
         if a.kaynak:
@@ -250,7 +273,7 @@ def k_karakter(a):
                            "hair, body type and clothing identical to image 1.", out, 1664, 928, a.seed + i,
                            [Path(a.kaynak).resolve()], a.dry_run)
         else:
-            calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run)
+            calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
         print(f"aday: {out}")
     print(f"Siradaki: adaylari gozle incele (yuz, eller, oranlar), yonetmene goster, sonra:\n"
           f"  gorsel.py onayla {a.film} --karakter {a.ad} --dosya <secilen>")
@@ -264,12 +287,17 @@ def k_mekan(a):
     if not tarif:
         hata(f"mekan tarifi yok: --tarif veya continuity.json locations.{a.ad}.lock_tokens")
     kl = film / "01_bible" / "referans" / "mekan"
+    ekran = any(w in tarif.lower() for w in ("screen", "monitor", "display", "television", "tv ", "computer"))
     prompt = (f"Empty establishing plate of {tarif}. No people, wide eye-level view, all key props visible and "
-              "unobstructed, screens and displays switched on but showing plain neutral grey, practical lights on, "
-              "photographic, no text.")
+              "unobstructed, " + ("screens and displays switched on but showing plain neutral grey, " if ekran else "")
+              + "lighting exactly as described, photographic, faithful to the description with no invented or substituted "
+              "landmarks, no text.")
+    neg = negatif_listesi("mekan", cont, getattr(a, "negatif", ""))
+    if ekran:
+        neg = neg.replace("screens, television, ", "")
     for i in range(a.aday):
         out = kl / f"{a.ad}__plaka__s{a.seed + i}.png"
-        calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run)
+        calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
         print(f"aday: {out}")
     print(f"Siradaki: gorsel.py onayla {a.film} --mekan {a.ad} --dosya <secilen>. Ekranlar gri: icerik sonra bindirilir.")
 
@@ -685,9 +713,11 @@ def main():
     alt = ap.add_subparsers(dest="komut", required=True)
     p = alt.add_parser("karakter"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
     p.add_argument("--kaynak"); p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p.add_argument("--dry-run", action="store_true")
     p = alt.add_parser("mekan"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
     p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan")
     p.add_argument("--dosya", required=True)
     p.add_argument("--stres", nargs="*", help="kilit oncesi stres testi kareleri: ayni referansla farkli poz/isik (en az 2)")

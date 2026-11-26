@@ -122,7 +122,9 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
     try {
       await syncEnglish(g, id, trOf(v));
       const en = enOf(grp(g)[id]).trim();
-      const r = await enqueue(() => post<{ en: string }>(`/cast/${g}/${id}/preview`, { tr: trOf(v), en, aday: 2 }));
+      const r = await enqueue(() => post<{ en: string }>(`/cast/${g}/${id}/preview`, {
+        tr: trOf(v), en, aday: 2, negatif: String(dataRef.current.kacinilacaklar_en || ''),
+      }));
       if (r.en && r.en !== en) setEntry(g, id, { en: r.en });
       await loadCast();
       return true;

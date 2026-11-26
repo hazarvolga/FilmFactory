@@ -59,11 +59,12 @@ def test_get_cast_lists_entries_with_turkish_text_and_candidates():
 def test_preview_translates_then_generates_candidates(monkeypatch):
     cagrilar = _runner(monkeypatch, ["01_bible/referans/karakter/kaptan__kart__s1042.png"])
     monkeypatch.setattr(cast, "translate", lambda tr, mode, kind: "weathered old captain")
-    r = client.post(f"{BASE}/characters/kaptan/preview", json={"tr": "yipranmis yasli kaptan", "aday": 2})
+    r = client.post(f"{BASE}/characters/kaptan/preview", json={"tr": "yipranmis yasli kaptan", "aday": 2, "negatif": "castle"})
     assert r.status_code == 200 and r.json()["en"] == "weathered old captain"
     sub, args = cagrilar[0]
     assert sub == "gorsel" and args[0] == "karakter" and "--tarif" in args and "weathered old captain" in args
     assert any(c["name"].startswith("kaptan__kart__") for c in r.json()["candidates"])
+    assert args[args.index("--negatif") + 1] == "castle"
 
 
 def test_revise_passes_translated_note_and_stays_inside_the_ad(monkeypatch):

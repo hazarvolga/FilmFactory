@@ -35,6 +35,7 @@ class PreviewRequest(BaseModel):
     tr: str = ""
     en: str = ""
     aday: int = 2
+    negatif: str = ""  # film-level 'never show' list (English); the skill adds its fixed list
 
 
 class ReviseRequest(BaseModel):
@@ -154,8 +155,9 @@ async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> 
             await asyncio.to_thread(unload_model)
     adet = max(1, min(4, body.aday))
     var = sum(1 for c in _candidates(film, folder, ad) if not c["revize"])
+    ek = ["--negatif", body.negatif.strip()] if body.negatif.strip() else []
     await _gorsel([sub, film_arg(slug), "--ad", ad, "--tarif", en, "--aday", str(adet),
-                   "--seed", str(SEED_START + var * SEED_STEP)])
+                   "--seed", str(SEED_START + var * SEED_STEP), *ek])
     return {"en": en, "candidates": _candidates(film, folder, ad)}
 
 

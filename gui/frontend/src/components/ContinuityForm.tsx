@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { apiFetch } from '../api';
 import { AutoText } from './AutoText';
 import { CastGallery } from './cast/CastGallery';
 import { ContinuitySuggest } from './ContinuitySuggest';
@@ -50,6 +51,17 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
   if (!data) return raw;
   const d = data;
   const rules = (d.gorsel_kurallar as Json) || {};
+  const neverEn = async (tr: string) => {
+    if (!tr.trim()) { emit({ ...d, kacinilacaklar: '', kacinilacaklar_en: '' }); return; }
+    try {
+      const r = await apiFetch<{ text: string }>(`/api/projects/${slug}/cast/translate`, {
+        method: 'POST', body: JSON.stringify({ text: tr, mode: 'neg2en', kind: 'karakter' }),
+      });
+      emit({ ...d, kacinilacaklar: tr, kacinilacaklar_en: r.text });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Çeviri yapılamadı');
+    }
+  };
 
   return (
     <div className="brief-form">
@@ -60,6 +72,15 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
       <details className="panel">
         <summary>Gelişmiş: kamera, renk, ses ve kare denetimi kuralları (varsayılanlar hazır)</summary>
         <div className="brief-grid" style={{ marginTop: 12 }}>
+          <div className="brief-field wide">
+            <label htmlFor="c-never">Bu filmde hiç görünmemesi gerekenler</label>
+            <span className="hint">
+              Önizleme üretiminde "olmasın" listesine eklenir (örn. kale, elektrik kablosu, modern bina). Yazı, filigran, çift yüz,
+              fazladan baş gibi genel hatalar zaten otomatik engellenir.
+            </span>
+            <AutoText id="c-never" value={String(d.kacinilacaklar ?? '')} placeholder="örnek: kale, mazgal, elektrik kablosu, modern sokak lambası"
+              onChange={(e) => emit({ ...d, kacinilacaklar: e.target.value })} onBlur={(e) => neverEn(e.target.value)} />
+          </div>
           {LOCKS.map((l) => (
             <div key={l.key} className="brief-field wide">
               <label htmlFor={`c-${l.key}`}>{l.label}</label>
