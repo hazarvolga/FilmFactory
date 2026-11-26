@@ -22,7 +22,7 @@ type Tab = 'characters' | 'locations' | 'objects' | 'time_of_day' | 'rules';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'characters', label: 'Karakterler' },
   { id: 'locations', label: 'Mekânlar' },
-  { id: 'objects', label: 'Gemiler ve nesneler' },
+  { id: 'objects', label: 'Nesneler' },
   { id: 'time_of_day', label: 'Günün saatleri' },
   { id: 'rules', label: 'Çekim dili ve kurallar' },
 ];

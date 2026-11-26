@@ -24,7 +24,7 @@ interface Props {
 const GROUP_LABEL: Record<CastGroup, { title: string; add: string; kind: 'karakter' | 'mekan' | 'nesne'; ph: string }> = {
   characters: { title: 'Karakterler', add: '+ Karakter ekle', kind: 'karakter', ph: 'örnek: Yaşlı balıkçı' },
   locations: { title: 'Mekânlar', add: '+ Mekân ekle', kind: 'mekan', ph: 'örnek: Mutfak penceresi' },
-  objects: { title: 'Gemiler ve nesneler', add: '+ Nesne ekle', kind: 'nesne', ph: 'örnek: AMAT kalyonu' },
+  objects: { title: 'Nesneler', add: '+ Nesne ekle', kind: 'nesne', ph: 'örnek: AMAT kalyonu' },
 };
 const GROUPS: CastGroup[] = ['characters', 'locations', 'objects'];
 const key = (g: string, id: string) => `${g}/${id}`;
