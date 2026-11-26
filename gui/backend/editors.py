@@ -69,6 +69,30 @@ def save_anlatim(slug: str, metin: str) -> dict[str, Any]:
     return {"ok": True, "chars": len(metin.strip())}
 
 
+def set_object_plans(slug: str, ad: str, shot_ids: list[str]) -> list[str]:
+    """Sets which shots show the object `ad` (shot field `props`); other shots lose it. The object must be saved first."""
+    film_dir = get_project_dir(slug)
+    cont_path = film_dir / "continuity.json"
+    cont = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
+    if ad not in (cont.get("objects") or {}):
+        raise HTTPException(status_code=422, detail=f"Nesne once kaydedilmeli: {ad}")
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    ids = {s.get("id") for s in sl.get("shots", [])}
+    unknown = [x for x in shot_ids if x not in ids]
+    if unknown:
+        raise HTTPException(status_code=404, detail=f"Plan bulunamadi: {', '.join(unknown)}")
+    shots = []
+    for s in sl["shots"]:
+        props = [p for p in (s.get("props") or []) if p != ad]
+        if s.get("id") in shot_ids:
+            props.append(ad)
+        shots.append({**{k: v for k, v in s.items() if k != "props"}, **({"props": props} if props else {})})
+    shutil.copy2(sl_path, sl_path.with_name("shotlist.json.bak"))
+    atomic_write_json(sl_path, {**sl, "shots": shots})
+    return list(shot_ids)
+
+
 def save_continuity(slug: str, continuity: dict[str, Any]) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     cont_path = film_dir / "continuity.json"

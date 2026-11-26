@@ -16,6 +16,7 @@ from .brief_draft import _yorumcu
 
 MAX_METIN = 2000
 KINDS = {"karakter": "a person or creature", "mekan": "a place", "saat": "a time of day and lighting",
+         "nesne": "a vessel or object",
          "kural": "a camera, color, sound or quality rule for the film's images"}
 
 SISTEM = {

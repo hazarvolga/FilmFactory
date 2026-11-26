@@ -570,7 +570,8 @@ html, body, #root {
 .cast-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .cast-working { position: absolute; inset: auto 8px 8px auto; background: rgba(11,10,9,0.82); color: var(--amber); padding: 3px 9px; border-radius: 999px; font-size: 11px; }
 .cast-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
-.cast-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-transform: capitalize; }
+.cast-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cast-head strong:first-letter { text-transform: uppercase; }
 .cast-chip { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.05); color: var(--text-muted); white-space: nowrap; }
 .cast-chip.st-locked { background: var(--sage-soft); color: #93d6aa; }
 .cast-chip.st-pending { background: var(--amber-soft); color: var(--amber); }
@@ -581,7 +582,8 @@ html, body, #root {
 .time-card .input-field { text-transform: none; }
 .drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 40; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(580px, 94vw); background: var(--bg-panel); border-left: 1px solid var(--border-strong); z-index: 41; overflow-y: auto; padding: 16px 18px 28px; display: flex; flex-direction: column; gap: 14px; }
-.drawer-head { display: flex; align-items: center; justify-content: space-between; text-transform: capitalize; }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; }
+.drawer-head h2:first-letter { text-transform: uppercase; }
 .drawer-head h2 { font-size: 17px; font-weight: 600; }
 .drawer-main { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: var(--radius-lg); display: grid; place-items: center; }
 .cand-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
@@ -617,3 +619,20 @@ html, body, #root {
 .sub-tab.on .count { background: var(--amber-soft); color: var(--amber); }
 .tab-pane { display: flex; flex-direction: column; gap: 14px; }
 .tab-pane[hidden] { display: none; }
+
+/* ---- v3: bilgi ikonu, kaynaklar, nesne planlari ---- */
+.auto-text { min-height: 64px; }
+.infotip { position: relative; display: inline-flex; vertical-align: middle; margin-left: 8px; }
+.infotip-btn { width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--border-strong); background: transparent; color: var(--text-secondary); font: italic 600 11px/15px Georgia, serif; cursor: pointer; padding: 0; }
+.infotip-btn:hover, .infotip-btn[aria-expanded="true"] { color: var(--amber); border-color: var(--amber); }
+.infotip-pop { position: absolute; z-index: 60; top: 24px; left: -8px; width: min(380px, 80vw); background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; font-weight: 400; color: var(--text-secondary); box-shadow: 0 10px 30px rgba(0,0,0,0.5); text-transform: none; }
+.infotip-pop b { color: var(--text-primary); font-weight: 500; }
+.kf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.kf { border: 1px solid var(--border-subtle); background: #000; border-radius: var(--radius-sm); padding: 0; cursor: pointer; display: flex; flex-direction: column; color: var(--text-secondary); font-size: 10.5px; }
+.kf:hover { border-color: var(--amber); }
+.kf img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.kf span { padding: 3px 6px; background: var(--bg-elevated); text-align: left; }
+.plan-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border-strong); border-radius: 999px; padding: 3px 10px; font-size: 11.5px; cursor: pointer; font-family: var(--font-mono); }
+.plan-chip.on { background: var(--amber-soft); border-color: var(--border-amber); color: var(--amber); }
+.plan-chip input { display: none; }

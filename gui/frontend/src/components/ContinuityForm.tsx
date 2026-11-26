@@ -18,9 +18,11 @@ interface Props {
 
 type Json = Record<string, unknown>;
 
-const TABS: { id: 'characters' | 'locations' | 'time_of_day' | 'rules'; label: string }[] = [
+type Tab = 'characters' | 'locations' | 'objects' | 'time_of_day' | 'rules';
+const TABS: { id: Tab; label: string }[] = [
   { id: 'characters', label: 'Karakterler' },
   { id: 'locations', label: 'Mekânlar' },
+  { id: 'objects', label: 'Gemiler ve nesneler' },
   { id: 'time_of_day', label: 'Günün saatleri' },
   { id: 'rules', label: 'Çekim dili ve kurallar' },
 ];
@@ -28,7 +30,7 @@ const TABS: { id: 'characters' | 'locations' | 'time_of_day' | 'rules'; label: s
 /** continuity.json as a cast gallery (cards with previews) plus advanced rules; unknown keys are kept as they are. */
 export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload }: Props) {
   const [autoToken, setAutoToken] = useState(0);
-  const [tab, setTab] = useState<'characters' | 'locations' | 'time_of_day' | 'rules'>('characters');
+  const [tab, setTab] = useState<Tab>('characters');
   let data: Json | null = null;
   try {
     const parsed: unknown = JSON.parse(text);

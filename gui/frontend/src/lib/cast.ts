@@ -1,8 +1,9 @@
 /** Cast (characters, locations, times of day): entries in continuity.json are plain text or an object. */
 export type Json = Record<string, unknown>;
-export type CastGroup = 'characters' | 'locations';
+export type CastGroup = 'characters' | 'locations' | 'objects';
 
-export interface Candidate { rel_path: string; name: string; revize: boolean }
+export type CandidateKind = 'aday' | 'revize' | 'storyboard' | 'foto';
+export interface Candidate { rel_path: string; name: string; revize: boolean; kind: CandidateKind }
 export interface CastData { adaylar: Record<CastGroup, Record<string, Candidate[]>> }
 
 export const dict = (v: unknown): Json =>
@@ -25,6 +26,13 @@ export function patchEntry(v: unknown, patch: { tr?: string; en?: string; ref?: 
   }
   if (patch.ref === null) { delete d.ref; delete d.stres; } else if (patch.ref) d.ref = patch.ref;
   return d;
+}
+
+/** Display name: the Turkish text before the first colon when it is short ("AMAT kalyonu: ..."), else the id. */
+export function titleOf(id: string, v: unknown): string {
+  const t = trOf(v);
+  const i = t.indexOf(':');
+  return i > 0 && i <= 40 ? t.slice(0, i).trim() : id.replace(/_/g, ' ');
 }
 
 const TR = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' } as Record<string, string>;

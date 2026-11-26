@@ -1,5 +1,5 @@
 import { mediaUrl } from '../../api';
-import { enOf, refOf, trOf, type Candidate } from '../../lib/cast';
+import { enOf, refOf, titleOf, trOf, type Candidate } from '../../lib/cast';
 import { AutoText } from '../AutoText';
 
 interface Props {
@@ -30,7 +30,7 @@ export function CastCard({ slug, id, value, candidates, busy, working, onTr, onT
       </button>
       <div className="cast-body">
         <div className="cast-head">
-          <strong>{id.replace(/_/g, ' ')}</strong>
+          <strong>{titleOf(id, value)}</strong>
           <span className={`cast-chip st-${status}`}>{label}</span>
         </div>
         <AutoText value={tr} placeholder={enOf(value) ? 'Türkçe tarif ekleyin (İngilizce tarif var)' : 'Türkçe tarif: kim, nasıl görünüyor?'}

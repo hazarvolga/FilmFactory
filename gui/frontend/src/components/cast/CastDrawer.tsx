@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react';
 import { mediaUrl } from '../../api';
-import { enOf, refOf, trOf, type Candidate } from '../../lib/cast';
+import { enOf, refOf, titleOf, trOf, type Candidate, type CastGroup } from '../../lib/cast';
 import { AutoText } from '../AutoText';
+import { InfoTip } from '../InfoTip';
+import { DrawerSources } from './DrawerSources';
+import { ObjectPlans } from './ObjectPlans';
 
 interface Props {
   slug: string;
+  group: CastGroup;
   id: string;
+  notify: (msg: string) => void;
+  onChanged: () => Promise<void>;
+  onFromPhoto: (dosya: string) => Promise<void>;
   value: unknown;
   candidates: Candidate[];
   busy: string | null;
@@ -20,7 +27,7 @@ interface Props {
 }
 
 /** Side drawer: candidates side by side, a Turkish revision note, lock. */
-export function CastDrawer({ slug, id, value, candidates, busy, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
+export function CastDrawer({ slug, group, id, notify, onChanged, onFromPhoto, value, candidates, busy, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
   const ref = refOf(value);
   const [sel, setSel] = useState<string>(ref || candidates[0]?.rel_path || '');
   const [note, setNote] = useState('');
@@ -38,7 +45,7 @@ export function CastDrawer({ slug, id, value, candidates, busy, onClose, onPrevi
       <div className="drawer-backdrop" onClick={onClose} />
       <aside className="drawer" role="dialog" aria-label={`${id} kadro ayrıntısı`}>
         <div className="drawer-head">
-          <h2>{id.replace(/_/g, ' ')}</h2>
+          <h2>{titleOf(id, value)}</h2>
           <button className="btn btn-ghost btn-sm" onClick={onClose}>Kapat</button>
         </div>
 
@@ -51,14 +58,14 @@ export function CastDrawer({ slug, id, value, candidates, busy, onClose, onPrevi
               <button key={c.rel_path} role="option" aria-selected={c.rel_path === sel}
                 className={`cand ${c.rel_path === sel ? 'on' : ''} ${c.rel_path === ref ? 'locked' : ''}`} onClick={() => setSel(c.rel_path)}>
                 <img src={mediaUrl(slug, c.rel_path)} alt={c.name} loading="lazy" />
-                <span>{c.rel_path === ref ? 'Kilitli' : c.revize ? 'Revize' : 'Aday'}</span>
+                <span>{c.rel_path === ref ? 'Kilitli' : { aday: 'Aday', revize: 'Revize', storyboard: 'Storyboard', foto: 'Fotoğraf' }[c.kind]}</span>
               </button>
             ))}
           </div>
         )}
 
         <div className="drawer-row">
-          <label htmlFor="cast-tr">Türkçe tarif</label>
+          <label htmlFor="cast-tr">Türkçe tarif <InfoTip text={enOf(value)} /></label>
           <AutoText id="cast-tr" value={trOf(value)} onChange={(e) => onTr(e.target.value)} onBlur={(e) => onTrBlur(e.target.value)} />
           <span className="hint">Metni değiştirirseniz yeni bir aday üretin. Önceki adaylar silinmez.</span>
         </div>
@@ -82,10 +89,9 @@ export function CastDrawer({ slug, id, value, candidates, busy, onClose, onPrevi
         </div>
         {ref && <p className="hint">Kilitli: keyframe üretimi bu görseli referans alır. Kilidi açmak adayları silmez.</p>}
 
-        <details className="drawer-row">
-          <summary>Modelin gördüğü İngilizce tarif</summary>
-          <p className="mono hint">{enOf(value) || 'Henüz yok (Türkçe tarif yazınca çevrilir).'}</p>
-        </details>
+        <DrawerSources slug={slug} group={group} id={id} selected={candidates.find((c) => c.rel_path === sel)} busy={busy}
+          notify={notify} onChanged={onChanged} onFromPhoto={onFromPhoto} />
+        {group === 'objects' && <ObjectPlans slug={slug} id={id} notify={notify} />}
         <div className="drawer-foot">
           {confirmDelete
             ? <><span className="hint">Kayıt listeden kalkar, dosyalar durur.</span>

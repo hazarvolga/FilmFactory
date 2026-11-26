@@ -139,6 +139,7 @@ def still_prompt(film, shot_id):
         hata(f"shotlist'te yok: {shot_id}")
     parca = ["Cinematic film still", ", ".join(x for x in [s.get("size"), s.get("angle")] if x)]
     parca += [_ortak.sureklilik_tarifi(cont.get("characters", {}).get(c, "")) for c in s.get("characters") or []]
+    parca += [_ortak.sureklilik_tarifi(cont.get("objects", {}).get(p, "")) for p in s.get("props") or []]
     parca += [s.get("start_state") or s.get("action", ""),
               _ortak.sureklilik_tarifi(cont.get("locations", {}).get(s.get("location", ""), "")),
               _ortak.sureklilik_tarifi(cont.get("time_of_day", {}).get(s.get("time", ""), "")),

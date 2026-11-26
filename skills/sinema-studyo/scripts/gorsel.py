@@ -79,6 +79,8 @@ VARSAYILAN_MOTOR = {
         "mekan": ("text, letters, watermark, caption, logo, people, dividing lines, borders, frames, blurry, low quality, "
                   "oversaturated, electric wires, power lines, drainpipes, modern street lamps, neon, signs, cars, "
                   "whiteboard, screens, television, spotlights"),
+        "nesne": ("text, letters, watermark, caption, logo, people, dividing lines, borders, frames, collage seams, "
+                  "duplicated parts, extra masts, warped hull, distorted rigging, floating parts, blurry, low quality, modern parts"),
     },
     "guidance": 2.5,
 }
@@ -279,6 +281,26 @@ def k_karakter(a):
           f"  gorsel.py onayla {a.film} --karakter {a.ad} --dosya <secilen>")
 
 
+def k_nesne(a):
+    """Tekrar eden buyuk nesne ya da tasit (gemi, arac, kritik eşya) icin 3 gorunumlu referans panosu."""
+    film = _ortak.film_yolu(a.film)
+    cont = json_oku(film / "continuity.json", {})
+    tarif = a.tarif or _ortak.sureklilik_tarifi((cont.get("objects") or {}).get(a.ad, {}))
+    if not tarif:
+        hata(f"nesne tarifi yok: --tarif veya continuity.json objects.{a.ad}.description")
+    kl = film / "01_bible" / "referans" / "nesne"
+    prompt = (f"Object reference sheet of the same single {tarif}. Three views on one neutral dark grey seamless background, "
+              "left to right: three-quarter front view, side profile, three-quarter rear view. Each view is its own full-frame "
+              "render of the same single object, identical in every detail and proportion; no dividing lines, borders, frames "
+              "or text. Even soft light, nothing else in the scene, faithful to the description with no invented parts.")
+    neg = negatif_listesi("nesne", cont, getattr(a, "negatif", ""))
+    for i in range(a.aday):
+        out = kl / f"{a.ad}__gorunum__s{a.seed + i}.png"
+        calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
+        print(f"aday: {out}")
+    print(f"Siradaki: gorsel.py onayla {a.film} --nesne {a.ad} --dosya <secilen>")
+
+
 def k_mekan(a):
     film = _ortak.film_yolu(a.film)
     cont = json_oku(film / "continuity.json", {})
@@ -305,10 +327,11 @@ def k_mekan(a):
 def k_revize(a):
     """Secili adaydan DUZENLEME ile yeni aday (r1, r2, ...). Eski aday silinmez; yonetmen ikisini karsilastirir."""
     film = _ortak.film_yolu(a.film)
-    alan = "karakter" if a.karakter else "mekan" if a.mekan else ""
+    nesne = getattr(a, "nesne", None)
+    alan = "karakter" if a.karakter else "mekan" if a.mekan else "nesne" if nesne else ""
     if not alan:
-        hata("--karakter veya --mekan")
-    ad = a.karakter or a.mekan
+        hata("--karakter, --mekan veya --nesne")
+    ad = a.karakter or a.mekan or nesne
     talimat = (a.talimat or "").strip().rstrip(".")
     if not talimat:
         hata("--talimat bos: ne degisecegini Ingilizce yazin (GUI Turkce notu cevirir)")
@@ -316,14 +339,20 @@ def k_revize(a):
     if not kaynak.exists():
         hata(f"aday dosyasi yok: {a.dosya}")
     klasor = film / "01_bible" / "referans" / alan
-    ek = "kart" if alan == "karakter" else "plaka"
+    ek = {"karakter": "kart", "mekan": "plaka", "nesne": "gorunum"}[alan]
     klasor.mkdir(parents=True, exist_ok=True)
     sayi = 1
     while (klasor / f"{ad}__{ek}__r{sayi}.png").exists():
         sayi += 1
     out = klasor / f"{ad}__{ek}__r{sayi}.png"
-    prompt = (f"{talimat}. Keep everything else identical to image 1: the same {'person' if alan == 'karakter' else 'place'}, "
-              "composition, number of views, background and lighting. Change only what is described.")
+    if getattr(a, "foto", False):
+        # Gercek yer/nesne fotografi: yalniz sekil ve oranlari referans al, tarife gore yeniden kur.
+        prompt = (f"Using the real place or object shown in image 1 as the exact architectural reference, depict: {talimat}. "
+                  "Keep its real shape, proportions and distinctive features; do not substitute another building or object.")
+    else:
+        prompt = (f"{talimat}. Keep everything else identical to image 1: the same "
+                  f"{'person' if alan == 'karakter' else 'place' if alan == 'mekan' else 'object'}, composition, "
+                  "number of views, background and lighting. Change only what is described.")
     calistir_motor("edit", prompt, out, 1664, 928, a.seed, [kaynak.resolve()], a.dry_run)
     print(f"aday: {out}")
 
@@ -334,9 +363,10 @@ def k_onayla(a):
     if not p.exists():
         hata(f"dosya yok: {a.dosya}")
     cont = json_oku(film / "continuity.json", {})
-    alan, ad = ("characters", a.karakter) if a.karakter else ("locations", a.mekan)
+    alan, ad = (("characters", a.karakter) if a.karakter else ("objects", getattr(a, "nesne", None))
+                if getattr(a, "nesne", None) else ("locations", a.mekan))
     if not ad:
-        hata("--karakter veya --mekan")
+        hata("--karakter, --mekan veya --nesne")
     grup = dict(cont.get(alan) or {})
     kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
     kayit["ref"] = str(p.resolve().relative_to(film))
@@ -403,6 +433,13 @@ def k_kare(a):
             adlar.append(f"the person from image {len(refler)} ({c}; {rol})")
         else:
             print(f"UYARI: {c} icin onayli karakter karti yok; kimlik kayabilir (gorsel.py karakter).")
+    for pr in s.get("props", []) or []:
+        r = _ortak.sureklilik_ref((cont.get("objects") or {}).get(pr))
+        if r:
+            refler.append(film / r)
+            adlar.append(f"the object from image {len(refler)} ({pr}; exact shape reference)")
+        else:
+            print(f"UYARI: {pr} icin onayli nesne referansi yok; sekil kayabilir (gorsel.py nesne).")
     loc = s.get("location")
     lr = _ortak.sureklilik_ref((cont.get("locations") or {}).get(loc)) if loc else None
     if lr:
@@ -439,7 +476,7 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve):
     yer = f"in the place shown in image {len(refler)} ({loc_rol})" if lr else (f"in {loc}" if loc else "")
     kimler = " and ".join(adlar) if adlar else "the scene"
     prompt = (f"Compose a single film frame: {kimler} {yer}. {sahne}. Keep each person's face, hair, body and "
-              f"clothing exactly as in their reference image; keep the room textures, lighting mood and props "
+              f"clothing, and each referenced object's shape and details, exactly as in their reference image; keep the room textures, lighting mood and props "
               f"consistent with the location image without copying its exact camera angle. Correct human anatomy, natural hands. {stil}.")
     calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
 
@@ -718,10 +755,14 @@ def main():
     p = alt.add_parser("mekan"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
     p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
-    p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan")
+    p = alt.add_parser("nesne"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
+    p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne")
     p.add_argument("--dosya", required=True)
     p.add_argument("--stres", nargs="*", help="kilit oncesi stres testi kareleri: ayni referansla farkli poz/isik (en az 2)")
-    p = alt.add_parser("revize"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan")
+    p = alt.add_parser("revize"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne")
+    p.add_argument("--foto", action="store_true", help="--dosya gercek bir yer/nesne fotografi: sekli referans alip tarife gore yeniden kur")
     p.add_argument("--dosya", required=True); p.add_argument("--talimat", required=True)
     p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p = alt.add_parser("kare"); p.add_argument("film"); p.add_argument("--shot", required=True)
@@ -746,7 +787,7 @@ def main():
     a = ap.parse_args()
     if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):
         hata("--bolge x,y,w,h veya --maske gerekli")
-    {"karakter": k_karakter, "mekan": k_mekan, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
+    {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
      "motorlar": k_motorlar}[a.komut](a)
 
 

@@ -21,11 +21,12 @@ interface Props {
   tab: CastGroup | 'time_of_day';
 }
 
-const GROUP_LABEL: Record<CastGroup, { title: string; add: string; kind: 'karakter' | 'mekan'; ph: string }> = {
+const GROUP_LABEL: Record<CastGroup, { title: string; add: string; kind: 'karakter' | 'mekan' | 'nesne'; ph: string }> = {
   characters: { title: 'Karakterler', add: '+ Karakter ekle', kind: 'karakter', ph: 'örnek: Yaşlı balıkçı' },
   locations: { title: 'Mekânlar', add: '+ Mekân ekle', kind: 'mekan', ph: 'örnek: Mutfak penceresi' },
+  objects: { title: 'Gemiler ve nesneler', add: '+ Nesne ekle', kind: 'nesne', ph: 'örnek: AMAT kalyonu' },
 };
-const GROUPS: CastGroup[] = ['characters', 'locations'];
+const GROUPS: CastGroup[] = ['characters', 'locations', 'objects'];
 const key = (g: string, id: string) => `${g}/${id}`;
 
 export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken, tab }: Props) {
@@ -73,7 +74,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
   const setEntry = (g: string, id: string, patch: Parameters<typeof patchEntry>[1]) =>
     emitRef.current({ ...dataRef.current, [g]: { ...grp(g), [id]: patchEntry(grp(g)[id], patch) } });
 
-  const kindOf = (g: string) => (g === 'characters' ? 'karakter' : g === 'locations' ? 'mekan' : 'saat');
+  const kindOf = (g: string) => (g === 'characters' ? 'karakter' : g === 'locations' ? 'mekan' : g === 'objects' ? 'nesne' : 'saat');
   const post = async <T,>(path: string, body?: unknown): Promise<T> => {
     for (let i = 0; ; i += 1) {
       try {
@@ -168,6 +169,20 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
       await loadCast();
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Revize yapılamadı');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const fromPhoto = async (g: CastGroup, id: string, dosya: string) => {
+    setBusy(key(g, id));
+    try {
+      await onSave();
+      await enqueue(() => post(`/cast/${g}/${id}/from-photo`, { dosya }));
+      await loadCast();
+      notify('Fotoğraf referans alınarak yeni aday üretildi.');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Fotoğraftan üretilemedi');
     } finally {
       setBusy(null);
     }
@@ -301,7 +316,8 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
       </section>}
 
       {open && (
-        <CastDrawer slug={slug} id={open.id} value={grp(open.group)[open.id]} busy={busy}
+        <CastDrawer slug={slug} group={open.group} id={open.id} notify={notify} onChanged={loadCast}
+          onFromPhoto={(d) => fromPhoto(open.group, open.id, d)} value={grp(open.group)[open.id]} busy={busy}
           candidates={cast?.adaylar[open.group][open.id] || []} onClose={() => setOpen(null)}
           onPreview={() => previewOne(open.group, open.id)}
           onRevise={(d, n) => revise(open.group, open.id, d, n)}

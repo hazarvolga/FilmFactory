@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { apiFetch } from '../../api';
 import type { Json } from '../../lib/cast';
 import { AutoText } from '../AutoText';
+import { InfoTip } from '../InfoTip';
 
 interface Props { slug: string; data: Json; emit: (next: Json) => void; notify: (msg: string) => void }
 
@@ -66,14 +67,10 @@ export function RuleCards({ slug, data, emit, notify }: Props) {
 
   const card = (r: Rule) => (
     <article key={r.key} className={`rule-card ${r.group}`}>
-      <h3>{r.title}</h3>
+      <h3>{r.title}<InfoTip text={en(r)} /></h3>
       <p className="hint">{r.help}</p>
       <AutoText value={tr(r.key)} placeholder={en(r) ? 'Türkçe karşılığı için "Türkçe göster" deyin' : 'Türkçe yazın'} aria-label={`${r.title} Türkçe`}
         onChange={(e) => patch(r, { tr: e.target.value })} onBlur={(e) => sync(r, e.target.value)} />
-      <details>
-        <summary>Modelin gördüğü İngilizce metin</summary>
-        <p className="mono hint">{en(r) || 'Henüz yok.'}</p>
-      </details>
     </article>
   );
 

@@ -128,3 +128,82 @@ def test_note_translation_gets_the_current_description_as_context():
 
     cast_ai.translate("aba koyu kirmizi", "note2en", "karakter", gonder=gonder, context="wet dark wool aba cloak")
     assert "wet dark wool aba cloak" in yakala["messages"][1]["content"]
+
+
+# --- nesneler, storyboard'dan al, gercek foto, planlar ---
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+
+def _shotlist(shots):
+    path = FILM / "03_previz" / "shotlist.json"
+    onceki = path.read_text(encoding="utf-8")
+    sl = json.loads(onceki)
+    path.write_text(json.dumps({**sl, "shots": shots}), encoding="utf-8")
+    return path, onceki
+
+
+def test_get_cast_has_objects_and_candidate_kinds():
+    CONT.write_text(json.dumps({"objects": {"gemi": {"description": "a galleon", "tr": "kalyon"}}}), encoding="utf-8")
+    kl = FILM / "01_bible" / "referans" / "nesne"
+    kl.mkdir(parents=True, exist_ok=True)
+    (kl / "gemi__gorunum__s42.png").write_bytes(PNG)
+    (kl / "gemi__foto__1.jpg").write_bytes(b"\xff\xd8\xffjpeg")
+    (kl / "gemi__kare__sc01_sh03.png").write_bytes(PNG)
+    o = client.get(BASE).json()["objects"][0]
+    assert o["id"] == "gemi" and o["tr"] == "kalyon"
+    assert {c["kind"] for c in o["candidates"]} == {"aday", "foto", "storyboard"}
+
+
+def test_keyframes_linked_first_and_adopt_copies_without_touching_the_original():
+    CONT.write_text(json.dumps({"locations": {"oda": "a room"}}), encoding="utf-8")
+    kf = FILM / "03_previz" / "keyframes"
+    kf.mkdir(parents=True, exist_ok=True)
+    (kf / "a.png").write_bytes(PNG)
+    (kf / "b.png").write_bytes(PNG)
+    path, onceki = _shotlist([{"id": "s1", "location": "oda", "keyframe": "03_previz/keyframes/a.png", "purpose": "A"},
+                              {"id": "s2", "location": "baska", "keyframe": "03_previz/keyframes/b.png", "purpose": "B"}])
+    try:
+        r = client.get(f"{BASE}/locations/oda/keyframes").json()
+        assert [k["shot"] for k in r["linked"]] == ["s1"] and [k["shot"] for k in r["others"]] == ["s2"]
+        ok = client.post(f"{BASE}/locations/oda/adopt", json={"rel_path": "03_previz/keyframes/a.png"})
+        assert ok.status_code == 200 and any(c["kind"] == "storyboard" for c in ok.json()["candidates"])
+        assert (kf / "a.png").read_bytes() == PNG
+        for kotu in ("continuity.json", "../../etc/passwd", "03_previz/shotlist.json"):
+            assert client.post(f"{BASE}/locations/oda/adopt", json={"rel_path": kotu}).status_code == 422
+    finally:
+        path.write_text(onceki, encoding="utf-8")
+
+
+def test_upload_accepts_real_images_only():
+    CONT.write_text(json.dumps({"locations": {"galata": "a tower"}}), encoding="utf-8")
+    r = client.post(f"{BASE}/locations/galata/upload", content=PNG, headers={"content-type": "image/png"})
+    assert r.status_code == 200 and any(c["kind"] == "foto" and c["name"].endswith(".png") for c in r.json()["candidates"])
+    assert client.post(f"{BASE}/locations/galata/upload", content=b"MZ not an image").status_code == 422
+    assert client.post(f"{BASE}/locations/galata/upload", content=b"").status_code == 422
+
+
+def test_from_photo_uses_foto_mode_and_the_saved_description(monkeypatch):
+    CONT.write_text(json.dumps({"locations": {"galata": {"description": "Galata Tower at night, 1670"}}}), encoding="utf-8")
+    kl = FILM / "01_bible" / "referans" / "mekan"
+    kl.mkdir(parents=True, exist_ok=True)
+    (kl / "galata__foto__1.png").write_bytes(PNG)
+    cagrilar = _runner(monkeypatch)
+    r = client.post(f"{BASE}/locations/galata/from-photo", json={"dosya": "01_bible/referans/mekan/galata__foto__1.png"})
+    assert r.status_code == 200
+    args = cagrilar[0][1]
+    assert args[0] == "revize" and "--foto" in args and "Galata Tower at night, 1670" in args
+    CONT.write_text(json.dumps({"locations": {"galata": ""}}), encoding="utf-8")
+    assert client.post(f"{BASE}/locations/galata/from-photo", json={"dosya": "01_bible/referans/mekan/galata__foto__1.png"}).status_code == 422
+
+
+def test_object_plans_set_and_clear_props():
+    CONT.write_text(json.dumps({"objects": {"gemi": "a galleon"}}), encoding="utf-8")
+    path, onceki = _shotlist([{"id": "s1"}, {"id": "s2", "props": ["gemi", "baska"]}])
+    try:
+        assert client.put(f"{BASE}/objects/gemi/plans", json={"shots": ["s1"]}).status_code == 200
+        shots = {s["id"]: s for s in json.loads(path.read_text(encoding="utf-8"))["shots"]}
+        assert shots["s1"]["props"] == ["gemi"] and shots["s2"]["props"] == ["baska"]
+        assert [x["linked"] for x in client.get(f"{BASE}/objects/gemi/plans").json()["shots"]] == [True, False]
+        assert client.put(f"{BASE}/objects/gemi/plans", json={"shots": ["yok"]}).status_code == 404
+    finally:
+        path.write_text(onceki, encoding="utf-8")
