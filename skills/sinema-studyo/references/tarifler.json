@@ -1,0 +1,115 @@
+{
+  "duragan": {
+    "zorunlu": [],
+    "soru": "",
+    "iki_kare": false,
+    "baslangic_kalip": "{baslangic}",
+    "bitis_kalip": "{bitis}",
+    "eylem_kalip": "{ozne} {eylem}, held in a locked-off frame",
+    "pencere_sn": 0,
+    "jcut_kare": 0,
+    "tuzaklar": [
+      "Durağan planda kamerayı sabit yaz, hareket isteyen sıfat ekleme.",
+      "Bakış yönünü fiziksel yaz: sırtı dönük ya da yan profil, kameraya bakma diye yazma.",
+      "Soyut sıfat yerine görünen fiziksel eylem yaz."
+    ],
+    "kamera": ["locked-off static frame", "slow handheld drift at low intensity", "gentle tilt up to the subject"]
+  },
+  "takip": {
+    "zorunlu": [],
+    "soru": "",
+    "iki_kare": false,
+    "baslangic_kalip": "{baslangic}",
+    "bitis_kalip": "{bitis}",
+    "eylem_kalip": "{ozne} {eylem} while the camera tracks alongside at the same pace",
+    "pencere_sn": 0,
+    "jcut_kare": 0,
+    "tuzaklar": [
+      "Takipte özneyi sırtı dönük ya da yan profil yaz (viewed strictly from behind), objektife poz verdirme.",
+      "Eksen kuralı: karşılaşan taraflar ekranda hep aynı yöne bakmalı, iki taraf için 180 derece çizgisini koru.",
+      "Hız belirleyicisini yaz: yavaş, tempolu ya da hızlı. Belirsiz hız jenerik hareket üretir."
+    ],
+    "kamera": ["tracking shot, truck alongside the subject", "handheld follow from behind", "pan with the subject"]
+  },
+  "yaklasma": {
+    "zorunlu": [],
+    "soru": "",
+    "iki_kare": false,
+    "baslangic_kalip": "{baslangic}",
+    "bitis_kalip": "{bitis}",
+    "eylem_kalip": "{ozne} {eylem} as the camera dollies in slowly[ toward {hedef}]",
+    "pencere_sn": 0,
+    "jcut_kare": 0,
+    "tuzaklar": [
+      "Yaklaşmada kamera hareketini tek bir kelimeyle yaz (dolly in) ve hızını belirt.",
+      "Çok geniş açılımlı yaklaşmada ilk kareden hedef görünüyorsa iki kare (başlangıç ve bitiş) planla.",
+      "Yaklaşırken yüz ve el deformasyonunu 8 hareket karesinde gözle denetle."
+    ],
+    "kamera": ["slow dolly in", "push in on the face", "slow zoom toward the target"]
+  },
+  "acilis": {
+    "zorunlu": ["baslangic", "bitis"],
+    "soru": "Plan neyle başlıyor ve neyi göstererek bitiyor?",
+    "iki_kare": true,
+    "baslangic_kalip": "{baslangic}",
+    "bitis_kalip": "{bitis}",
+    "eylem_kalip": "{ozne} {eylem} as the camera gradually reveals the scene",
+    "pencere_sn": 0.5,
+    "jcut_kare": 0,
+    "tuzaklar": [
+      "Açılışta başlangıç ve bitiş karesi birbirinden fiziksel olarak farklı olmalı; ikisi de ayrı yazılır.",
+      "Sisten ya da karanlıktan ortaya çıkan öğede son kareyi kilitle, yavaş hayalet çıkışını modele bırakma.",
+      "Açılış hareketi kamerayla yapılır: crane, pan, tilt ya da dolly. Sahneyi bir kerede yazma, sırayla yaz."
+    ],
+    "kamera": ["crane up reveal", "slow tilt up from the feet to the face", "pan across to the new subject"]
+  },
+  "darbe": {
+    "zorunlu": ["asil_an", "ses_olayi"],
+    "soru": "Darbe anı tam olarak ne ve hangi ses duyulacak?",
+    "iki_kare": true,
+    "baslangic_kalip": "{ozne} raised at the peak of the swing[, not yet touching {hedef}]",
+    "bitis_kalip": "[{ozne} in firm contact with {hedef}]",
+    "eylem_kalip": "{ozne} {eylem}[ onto {hedef}], the impact held in a steady frame",
+    "pencere_sn": 0.5,
+    "jcut_kare": 6,
+    "tuzaklar": [
+      "Darbede iki kare şart: temas öncesi ve temas anı. Tek kareyle isabet tutmaz.",
+      "Mekanik sahnede prop'un nereye monte olduğunu açık yaz, kıvılcım ya da parlama ekleme.",
+      "Ses darbeden 6 kare önce başlar (J-cut), darbe anını kesme noktasına koy.",
+      "Darbe anında impact shake ve gerekirse 2.0x hız rampası uygula, düz yapıştırma yapma."
+    ],
+    "kamera": ["locked-off close-up on the point of impact", "handheld shake at contact", "low angle push in"]
+  },
+  "zirve": {
+    "zorunlu": ["asil_an"],
+    "soru": "Planın zirve anı tam olarak ne?",
+    "iki_kare": true,
+    "baslangic_kalip": "{baslangic}",
+    "bitis_kalip": "{bitis}",
+    "eylem_kalip": "{ozne} {eylem} at the decisive moment, the camera pushing in slowly",
+    "pencere_sn": 0.75,
+    "jcut_kare": 6,
+    "tuzaklar": [
+      "Zirve anını kesme noktası yap: neden, sonuç sırası bozulmaz (tehdit, tetik, hasar, sonuç).",
+      "Zirveden önce gelen gerilimi ayrı planda kur, aynı klibi tekrar etme.",
+      "Zirve karesinde bitiş durumunu kilitle; yüz ve fizik son kareyle oturur."
+    ],
+    "kamera": ["slow dolly in toward the peak", "rack focus to the key detail", "orbit around the subject"]
+  },
+  "kalabalik": {
+    "zorunlu": [],
+    "soru": "",
+    "iki_kare": false,
+    "baslangic_kalip": "{baslangic}",
+    "bitis_kalip": "{bitis}",
+    "eylem_kalip": "{ozne} {eylem}, each figure moving on its own slightly offset timing",
+    "pencere_sn": 0,
+    "jcut_kare": 0,
+    "tuzaklar": [
+      "Kalabalıkta her figür farklı anda tepki verir; mikro asenkron davranışı açık yaz.",
+      "Çoklu patlama ya da ateşte en arkadan kameraya yakın olana sıralı dalga kur; en yakın son olay smash-cut noktasıdır.",
+      "Ortak eylemde figürleri yan yana ve aynı yöne konumla, karşılıklı itiş gibi görünmesin."
+    ],
+    "kamera": ["wide establishing shot", "slow orbit around the crowd", "handheld among the group"]
+  }
+}

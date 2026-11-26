@@ -1,0 +1,200 @@
+"""Projects, STATE.md, brief, continuity, and HTTP 206 sandboxed media streaming."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import mimetypes
+import re
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field
+
+from ..brief_draft import draft_brief, unload_model
+from ..continuity_draft import draft_continuity
+from ..config import FILMLER_DIR
+from ..editors import link_shots, save_anlatim, save_brief, save_continuity
+from ..guards import resolve_project_path, validate_slug, film_arg
+from ..readers import list_projects, read_brief, read_continuity, read_project_state
+from ..runner import runner
+from .intent import _image_job_running
+
+router = APIRouter(tags=["projects"])
+
+RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
+
+
+class CreateProjectRequest(BaseModel):
+    slug: str
+    title: str
+
+
+class BriefUpdateRequest(BaseModel):
+    brief_md: str
+    territory: list[str] = Field(default_factory=lambda: ["TR"])
+    h3_lisans_kabul: bool = False
+
+
+class ContinuityUpdateRequest(BaseModel):
+    continuity: dict[str, Any]
+
+
+@router.get("/projects")
+async def get_projects() -> dict[str, Any]:
+    return {"projects": list_projects()}
+
+
+@router.post("/projects")
+async def create_project(body: CreateProjectRequest) -> dict[str, Any]:
+    slug = validate_slug(body.slug.strip())
+    target = FILMLER_DIR / slug
+    if target.exists():
+        raise HTTPException(status_code=409, detail=f"Bu kodla bir film zaten var: {slug}")
+    code, out, err = await runner.run_capture(
+        "baslat",
+        [slug, "--baslik", body.title.strip() or slug.upper()],
+        timeout=20.0,
+    )
+    if code != 0:
+        raise HTTPException(status_code=400, detail=err.strip() or out.strip() or "Proje acilamadi.")
+    return {"ok": True, "slug": slug, "output": out.strip()}
+
+
+@router.get("/projects/{slug}/state")
+async def get_project_state(slug: str) -> dict[str, Any]:
+    return read_project_state(slug)
+
+
+@router.post("/projects/{slug}/durum/refresh")
+async def refresh_project_durum(slug: str) -> dict[str, Any]:
+    validate_slug(slug)
+    code, out, err = await runner.run_capture("durum", [film_arg(slug)], timeout=20.0)
+    if code != 0:
+        raise HTTPException(status_code=500, detail=err.strip() or out.strip() or "Durum guncellenemedi.")
+    return {"ok": True, "state": read_project_state(slug)}
+
+
+@router.get("/projects/{slug}/brief")
+async def get_brief(slug: str) -> dict[str, Any]:
+    return read_brief(slug)
+
+
+class BriefDraftRequest(BaseModel):
+    cumle: str
+    kaydet: bool = True
+
+
+@router.post("/projects/{slug}/brief/draft")
+async def post_brief_draft(slug: str, body: BriefDraftRequest) -> dict[str, Any]:
+    """Draft brief fields from the director's story text (local language model).
+    The brief itself is never saved here; the story text is kept in 00_brief/anlatim.md when `kaydet` is set."""
+    validate_slug(slug)
+    if _image_job_running():
+        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
+    try:
+        fields = await asyncio.to_thread(draft_brief, body.cumle)
+        if body.kaydet:
+            await asyncio.to_thread(save_anlatim, slug, body.cumle)
+        return {"fields": fields}
+    finally:
+        await asyncio.to_thread(unload_model)
+
+
+@router.put("/projects/{slug}/brief")
+async def put_brief(slug: str, body: BriefUpdateRequest) -> dict[str, Any]:
+    res = save_brief(slug, body.brief_md, body.territory, body.h3_lisans_kabul)
+    await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+    return {**res, "brief": read_brief(slug), "state": read_project_state(slug)}
+
+
+@router.get("/projects/{slug}/continuity")
+async def get_continuity(slug: str) -> dict[str, Any]:
+    return read_continuity(slug)
+
+
+@router.put("/projects/{slug}/continuity")
+async def put_continuity(slug: str, body: ContinuityUpdateRequest) -> dict[str, Any]:
+    res = save_continuity(slug, body.continuity)
+    await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+    return {**res, "continuity": read_continuity(slug)["continuity"]}
+
+
+@router.get("/media/{slug}/{rel_path:path}")
+async def stream_media(slug: str, rel_path: str, request: Request) -> Response:
+    path: Path = resolve_project_path(slug, rel_path, must_exist=True)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Medya dosyasi bulunamadi.")
+
+    mime, _ = mimetypes.guess_type(str(path))
+    media_type = mime or "application/octet-stream"
+    size = path.stat().st_size
+    range_header = request.headers.get("range")
+
+    if not range_header:
+        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+
+    m = RANGE_RE.match(range_header.strip())
+    if not m:
+        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+
+    start_s, end_s = m.groups()
+    start = int(start_s) if start_s else 0
+    end = int(end_s) if end_s else size - 1
+    end = min(end, size - 1)
+    if start > end or start >= size:
+        raise HTTPException(status_code=416, detail="Gecersiz byte araligi.")
+
+    length = end - start + 1
+    chunk_size = 256 * 1024
+
+    def iter_file():
+        with path.open("rb") as f:
+            f.seek(start)
+            remaining = length
+            while remaining > 0:
+                buf = f.read(min(chunk_size, remaining))
+                if not buf:
+                    break
+                remaining -= len(buf)
+                yield buf
+
+    return StreamingResponse(
+        iter_file(),
+        status_code=206,
+        media_type=media_type,
+        headers={
+            "Content-Range": f"bytes {start}-{end}/{size}",
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(length),
+        },
+    )
+
+
+@router.post("/projects/{slug}/continuity/draft")
+async def post_continuity_draft(slug: str) -> dict[str, Any]:
+    """Continuity suggestions from brief + shot list (local language model). Nothing is saved."""
+    validate_slug(slug)
+    if _image_job_running():
+        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
+    brief_md = read_brief(slug).get("brief_md", "")
+    sl_path = resolve_project_path(slug, "03_previz/shotlist.json", must_exist=False)
+    shots = json.loads(sl_path.read_text(encoding="utf-8")).get("shots", []) if sl_path.exists() else []
+    try:
+        anlatim = read_brief(slug).get("anlatim", "")
+        return await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim)
+    finally:
+        await asyncio.to_thread(unload_model)
+
+
+class ShotLinksRequest(BaseModel):
+    links: list[dict[str, Any]]
+
+
+@router.put("/projects/{slug}/shots/links")
+async def put_shot_links(slug: str, body: ShotLinksRequest) -> dict[str, Any]:
+    """Binds shots to saved continuity ids (location, time, characters)."""
+    validate_slug(slug)
+    return {"updated": link_shots(slug, body.links)}

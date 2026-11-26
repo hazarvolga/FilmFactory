@@ -1,0 +1,798 @@
+"""Read-only parsers for Filmler/<slug>/ files and sinema-studyo queue/state metadata."""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from .config import (
+    FILMLER_DIR,
+    H3_FORBIDDEN_TERRITORIES,
+    HOMEBREW_BIN,
+    QUEUE_DUR_FILE,
+    QUEUE_FILE,
+)
+from .guards import get_project_dir, resolve_project_path
+from .telemetry import is_fsq_available
+
+ASPECT_SPECS = {
+    "21:9": {
+        "keyframe_res": "1344x560",
+        "keyframe_taslak_res": "768x320",
+        "master_res": "3840x1608",
+        "master_preset": "youtube_4k_21x9",
+        "preview_res": "1920x804",
+    },
+    "16:9": {
+        "keyframe_res": "1344x768",
+        "keyframe_taslak_res": "640x384",
+        "master_res": "3840x2160",
+        "master_preset": "youtube_4k",
+        "preview_res": "1920x1080",
+    },
+}
+
+_WAVEFORM_CACHE: dict[tuple[str, float, int], dict[str, Any]] = {}
+
+
+def _read_json(path: Path, default: Any = None) -> Any:
+    if not path.exists():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _normalize_aspect(raw: str | None) -> str:
+    if raw and "21" in str(raw):
+        return "21:9"
+    return "16:9"
+
+
+def _normalize_territory(raw: Any) -> list[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        parts = re.split(r"[,;/\s]+", raw)
+    elif isinstance(raw, (list, tuple, set)):
+        parts = [str(x) for x in raw]
+    else:
+        parts = [str(raw)]
+    return [p.strip().upper() for p in parts if p and p.strip()]
+
+
+def _count_brief_lines(brief_path: Path) -> int:
+    if not brief_path.exists():
+        return 0
+    count = 0
+    for line in brief_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or s.startswith(">") or s.endswith(":") or s.endswith(":**"):
+            continue
+        if "{{" in s:
+            continue
+        val = s.split(":", 1)[1].strip().strip("*").strip() if ":" in s else s
+        if not val or (val.startswith("(") and val.endswith(")")):
+            continue
+        count += 1
+    return count
+
+
+def _read_take_log_rows(film_dir: Path) -> list[dict[str, str]]:
+    csv_path = film_dir / "04_cekim" / "take-log.csv"
+    if not csv_path.exists():
+        return []
+    try:
+        with csv_path.open("r", encoding="utf-8", newline="") as f:
+            return [dict(row) for row in csv.DictReader(f)]
+    except Exception:
+        return []
+
+
+def _parse_state_md(film_dir: Path) -> dict[str, Any]:
+    state_path = film_dir / "STATE.md"
+    stages: list[dict[str, str]] = []
+    skipped: list[str] = []
+    gpu_hours = 0.0
+    title = film_dir.name.upper()
+    h3_gate_msg = ""
+
+    if state_path.exists():
+        txt = state_path.read_text(encoding="utf-8", errors="replace")
+        m_title = re.search(r"^#\s*STATE:\s*(.+)$", txt, re.MULTILINE)
+        if m_title:
+            title = m_title.group(1).strip()
+        m_auto = re.search(
+            r"<!-- otomatik:baslangic -->(.*?)<!-- otomatik:bitis -->",
+            txt,
+            re.DOTALL,
+        )
+        block = m_auto.group(1) if m_auto else txt
+        for line in block.splitlines():
+            s = line.strip()
+            if s.startswith("|") and not s.startswith("|---") and not s.startswith("| Asama") and not s.startswith("| #"):
+                cols = [c.strip() for c in s.strip("|").split("|")]
+                if len(cols) >= 3 and re.match(r"^\d+\s", cols[0]):
+                    stages.append({
+                        "key": cols[0],
+                        "status": cols[1],
+                        "evidence": cols[2],
+                    })
+                    if cols[1].upper() == "ATLANDI":
+                        skipped.append(cols[0])
+            m_gpu = re.search(r"Toplam olculen GPU suresi.*?:\s*([\d.]+)", s)
+            if m_gpu:
+                gpu_hours = float(m_gpu.group(1))
+            m_h3 = re.search(r"\*\*H3 KAPISI:\s*(.+?)\*\*", s)
+            if m_h3:
+                h3_gate_msg = m_h3.group(1).strip()
+
+    current_stage = next((s["key"] for s in stages if s["status"] == "SIRADAKI"), None)
+    if not current_stage and stages:
+        current_stage = stages[-1]["key"]
+
+    return {
+        "title": title,
+        "stages": stages,
+        "skipped_stages": skipped,
+        "current_stage": current_stage or "0 Brief",
+        "gpu_hours_total": gpu_hours,
+        "h3_gate_msg": h3_gate_msg,
+    }
+
+
+def _check_gates(film_dir: Path, shotlist: dict[str, Any]) -> tuple[str, str]:
+    brief_path = film_dir / "00_brief" / "brief.md"
+    brief_lines = _count_brief_lines(brief_path)
+    brief_err = ""
+    if brief_lines < 5:
+        brief_err = f"Brief eksik ({brief_lines}/5 satir); cekim oncesi doldurulmali."
+
+    shots = shotlist.get("shots", [])
+    uses_h3 = any(s.get("engine", "h3") == "h3" for s in shots) if shots else True
+    h3_err = ""
+    if uses_h3:
+        territories = _normalize_territory(shotlist.get("territory"))
+        forbidden = sorted(set(territories) & H3_FORBIDDEN_TERRITORIES)
+        if not territories:
+            h3_err = "Gosterim bolgesi (territory) bos: H3 icin TR vb. izinli bolge tanimlanmali."
+        elif forbidden:
+            h3_err = f"Yasakli H3 bolgesi: {', '.join(forbidden)} (AB, UK, KR, ABD yasakli)."
+        elif shotlist.get("h3_lisans_kabul") is not True:
+            h3_err = "MiniMax H3 Community License V.4 kullanici tarafindan onaylanmali."
+    return brief_err, h3_err
+
+
+def list_projects() -> list[dict[str, Any]]:
+    if not FILMLER_DIR.exists():
+        return []
+    projects: list[dict[str, Any]] = []
+    for entry in sorted(FILMLER_DIR.iterdir(), key=lambda p: p.name.lower()):
+        if not entry.is_dir() or entry.name.startswith(".") or entry.name.startswith("_"):
+            continue
+        shotlist = _read_json(entry / "03_previz" / "shotlist.json", {}) or {}
+        state_info = _parse_state_md(entry)
+        takes = _read_take_log_rows(entry)
+        selected_shots = {r.get("shot") for r in takes if (r.get("karar") or "").upper() == "SECILDI"}
+        aspect = _normalize_aspect(shotlist.get("aspect"))
+        brief_err, h3_err = _check_gates(entry, shotlist)
+        projects.append({
+            "slug": entry.name,
+            "title": state_info["title"] or entry.name.upper(),
+            "aspect": aspect,
+            "aspect_specs": ASPECT_SPECS[aspect],
+            "fps": int(shotlist.get("fps") or 24),
+            "territory": _normalize_territory(shotlist.get("territory")),
+            "h3_lisans_kabul": shotlist.get("h3_lisans_kabul") is True,
+            "shot_count": len(shotlist.get("shots", [])),
+            "take_count": len(takes),
+            "selected_takes_count": len(selected_shots),
+            "current_stage": state_info["current_stage"],
+            "skipped_stages": state_info["skipped_stages"],
+            "gpu_hours_total": state_info["gpu_hours_total"],
+            "brief_gate_error": brief_err,
+            "h3_gate_error": h3_err,
+        })
+    return projects
+
+
+def read_project_state(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {}) or {}
+    state_info = _parse_state_md(film_dir)
+    brief_err, h3_err = _check_gates(film_dir, shotlist)
+    aspect = _normalize_aspect(shotlist.get("aspect"))
+    takes = _read_take_log_rows(film_dir)
+    cue_sheet = _find_cue_sheet(film_dir)
+    cues = cue_sheet.get("cues", [])
+    k4 = list((film_dir / "08_teslim" / "4k").glob("*.mp4")) if (film_dir / "08_teslim" / "4k").exists() else []
+    masters = list((film_dir / "08_teslim" / "masters").glob("*")) if (film_dir / "08_teslim" / "masters").exists() else []
+    edit_json = _read_json(film_dir / "05_kurgu" / "edit.json", {}) or {}
+    mix_dir = film_dir / "06_ses" / "mix"
+    mix_wavs = sorted(mix_dir.glob("mix-v*.wav")) if mix_dir.exists() else []
+    selected_cues = [c for c in cues if c.get("secili")]
+    license_exists = (film_dir / "08_teslim" / "LICENSE_REPORT.md").exists()
+
+    backend_map = {s["key"].split(" ", 1)[0]: s for s in state_info["stages"]}
+
+    def _status_for(idx_key: str, fallback: str = "bekliyor") -> dict[str, str]:
+        row = backend_map.get(idx_key)
+        if row:
+            return {"status": row["status"], "evidence": row["evidence"]}
+        return {"status": fallback, "evidence": ""}
+
+    # Map backend stages + domain reality into the 10-stage director stepper
+    s0 = _status_for("0")
+    s1 = _status_for("1")
+    s2 = _status_for("2")
+    s4 = _status_for("4")
+    s5 = _status_for("5")
+    s6 = _status_for("6")
+    s7 = _status_for("7")
+
+    music_done = bool(selected_cues) and (film_dir / "06_ses" / "muzik" / "MX_tam.wav").exists()
+    music_status = "tamam" if music_done else ("SIRADAKI" if cues else "bekliyor")
+    music_ev = (
+        f"{len(selected_cues)}/{len(cues)} cue kilitli"
+        if cues
+        else "Henuz cue yok"
+    )
+
+    audio_done = bool(mix_wavs)
+    audio_status = "tamam" if audio_done else ("SIRADAKI" if (film_dir / "06_ses" / "mix" / "mix.json").exists() else "bekliyor")
+    audio_ev = f"{len(mix_wavs)} miks surumu" if mix_wavs else "Miks bekleniyor"
+
+    gui_stages = [
+        {
+            "id": "brief",
+            "index": 1,
+            "name": "Brief ve Lisans",
+            "status": s0["status"],
+            "meta": s0["evidence"] or "Proje amaci ve bolge",
+        },
+        {
+            "id": "mimari",
+            "index": 2,
+            "name": "Mimari ve Gorunum",
+            "status": s2["status"] if s2["status"] == "tamam" else s1["status"],
+            "meta": s2["evidence"] or s1["evidence"] or "Karakter ve mekan kilidi",
+        },
+        {
+            "id": "storyboard",
+            "index": 3,
+            "name": "Storyboard ve Kareler",
+            "status": s4["status"],
+            "meta": s4["evidence"] or f"{len(shotlist.get('shots', []))} plan",
+        },
+        {
+            "id": "besteci",
+            "index": 4,
+            "name": "Besteci (Music-First)",
+            "status": music_status,
+            "meta": music_ev,
+        },
+        {
+            "id": "ses",
+            "index": 5,
+            "name": "Ses ve Miks (-14 LUFS)",
+            "status": audio_status,
+            "meta": audio_ev,
+        },
+        {
+            "id": "cekim",
+            "index": 6,
+            "name": "Cekim ve Gece Kuyrugu",
+            "status": s5["status"],
+            "meta": s5["evidence"] or f"{len(takes)} take",
+        },
+        {
+            "id": "dailies",
+            "index": 7,
+            "name": "Dailies ve Secim",
+            "status": "tamam" if any((r.get("karar") or "").upper() == "SECILDI" for r in takes) else ("SIRADAKI" if takes else "bekliyor"),
+            "meta": f"{len(takes)} kayit" if takes else "Henuz cekim yok",
+        },
+        {
+            "id": "kurgu",
+            "index": 8,
+            "name": "Kurgu ve Kinetik",
+            "status": s6["status"],
+            "meta": s6["evidence"] or f"{len(edit_json.get('klipler', []))} klip",
+        },
+        {
+            "id": "master",
+            "index": 9,
+            "name": "4K Rec.709 Master",
+            "status": s7["status"],
+            "meta": f"{len(k4)} 4K klip · {len(masters)} master",
+        },
+        {
+            "id": "lisans",
+            "index": 10,
+            "name": "Lisans ve Teslim",
+            "status": "tamam" if license_exists else "bekliyor",
+            "meta": "Rapor hazir" if license_exists else "Rapor uretilmedi",
+        },
+    ]
+
+    return {
+        "slug": slug,
+        "title": state_info["title"],
+        "aspect": aspect,
+        "aspect_specs": ASPECT_SPECS[aspect],
+        "fps": int(shotlist.get("fps") or 24),
+        "territory": _normalize_territory(shotlist.get("territory")),
+        "h3_lisans_kabul": shotlist.get("h3_lisans_kabul") is True,
+        "backend_stages": state_info["stages"],
+        "gui_stages": gui_stages,
+        "skipped_stages": state_info["skipped_stages"],
+        "gpu_hours_total": state_info["gpu_hours_total"],
+        "brief_gate_error": brief_err,
+        "h3_gate_error": h3_err or state_info["h3_gate_msg"],
+    }
+
+
+def read_brief(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    brief_path = film_dir / "00_brief" / "brief.md"
+    shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {}) or {}
+    content = brief_path.read_text(encoding="utf-8", errors="replace") if brief_path.exists() else ""
+    brief_err, h3_err = _check_gates(film_dir, shotlist)
+    anlatim_path = film_dir / "00_brief" / "anlatim.md"
+    return {
+        "slug": slug,
+        "brief_md": content,
+        "anlatim": anlatim_path.read_text(encoding="utf-8", errors="replace") if anlatim_path.exists() else "",
+        "content_line_count": _count_brief_lines(brief_path),
+        "territory": _normalize_territory(shotlist.get("territory")),
+        "h3_lisans_kabul": shotlist.get("h3_lisans_kabul") is True,
+        "aspect": _normalize_aspect(shotlist.get("aspect")),
+        "fps": int(shotlist.get("fps") or 24),
+        "brief_gate_error": brief_err,
+        "h3_gate_error": h3_err,
+    }
+
+
+def read_continuity(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    cont_path = film_dir / "continuity.json"
+    data = _read_json(cont_path, {}) or {}
+    return {
+        "slug": slug,
+        "continuity": data,
+    }
+
+
+def _find_shot_candidates(film_dir: Path, shot_id: str, active_rel: str | None) -> list[dict[str, Any]]:
+    kf_dir = film_dir / "03_previz" / "keyframes"
+    candidates: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    if active_rel:
+        seen.add(active_rel)
+        p = film_dir / active_rel
+        if p.exists():
+            candidates.append({
+                "rel_path": active_rel,
+                "name": p.name,
+                "active": True,
+            })
+    if kf_dir.exists():
+        for png in sorted(kf_dir.glob(f"{shot_id}__*.png")):
+            rel = f"03_previz/keyframes/{png.name}"
+            if rel in seen:
+                continue
+            seen.add(rel)
+            candidates.append({
+                "rel_path": rel,
+                "name": png.name,
+                "active": False,
+            })
+    return candidates
+
+
+def read_storyboard(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
+    gates_store = _read_json(film_dir / "03_previz" / ".gui_gates.json", {}) or {}
+    aspect = _normalize_aspect(shotlist.get("aspect"))
+    specs = ASPECT_SPECS[aspect]
+
+    shots_out: list[dict[str, Any]] = []
+    for shot in shotlist.get("shots", []):
+        sid = shot.get("id", "")
+        active_rel = shot.get("keyframe")
+        if not active_rel:
+            kf_dir = film_dir / "03_previz" / "keyframes"
+            if kf_dir.exists():
+                matches = sorted(kf_dir.glob(f"{sid}__*.png"))
+                if matches:
+                    active_rel = f"03_previz/keyframes/{matches[-1].name}"
+        has_kf = bool(active_rel and (film_dir / active_rel).exists())
+        cands = _find_shot_candidates(film_dir, sid, active_rel if has_kf else None)
+        saved_gate = gates_store.get(sid, {})
+        gates = {
+            "bakis_yonu": bool(saved_gate.get("bakis_yonu", has_kf)),
+            "anatomi": bool(saved_gate.get("anatomi", has_kf)),
+            "fizik": bool(saved_gate.get("fizik", has_kf)),
+        }
+        shots_out.append({
+            "id": sid,
+            "scene": shot.get("scene"),
+            "priority": shot.get("priority", "ESSENTIAL"),
+            "engine": shot.get("engine", "h3"),
+            "size": shot.get("size", ""),
+            "angle": shot.get("angle", ""),
+            "move": shot.get("move", ""),
+            "duration_s": shot.get("duration_s", 2.33),
+            "purpose": shot.get("purpose", ""),
+            "emotion": shot.get("emotion", ""),
+            "start_state": shot.get("start_state", ""),
+            "action": shot.get("action", ""),
+            "lighting": shot.get("lighting", ""),
+            "keyframe": active_rel if has_kf else None,
+            "candidates": cands,
+            "gates": gates,
+        })
+
+    previz_dir = film_dir / "03_previz"
+    boards = []
+    if previz_dir.exists():
+        for img in sorted(previz_dir.glob("storyboard*.png")):
+            boards.append({"name": img.name, "rel_path": f"03_previz/{img.name}"})
+
+    animatics = []
+    for folder_rel in ("03_previz/animatic", "05_kurgu"):
+        folder = film_dir / folder_rel
+        if folder.exists():
+            for mp4 in sorted(folder.glob("*animatic*.mp4"), reverse=True):
+                animatics.append({"name": mp4.name, "rel_path": f"{folder_rel}/{mp4.name}", "mtime": mp4.stat().st_mtime})
+
+    return {
+        "slug": slug,
+        "aspect": aspect,
+        "aspect_specs": specs,
+        "fps": int(shotlist.get("fps") or 24),
+        "shots": shots_out,
+        "boards": boards,
+        "animatics": animatics,
+    }
+
+
+def _find_cue_sheet(film_dir: Path) -> dict[str, Any]:
+    for cand in (
+        film_dir / "06_ses" / "cue_sheet.json",
+        film_dir / "06_ses" / "muzik" / "cue_sheet.json",
+    ):
+        if cand.exists():
+            return _read_json(cand, {"cues": []}) or {"cues": []}
+    return {"cues": []}
+
+
+def read_music(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    cue_sheet = _find_cue_sheet(film_dir)
+    score_plan = _read_json(film_dir / "06_ses" / "score_plan.json", {}) or {}
+    mx_tam = film_dir / "06_ses" / "muzik" / "MX_tam.wav"
+    mx_sculpted = film_dir / "06_ses" / "muzik" / "MX_tam_sculpted.wav"
+
+    cues_out: list[dict[str, Any]] = []
+    for cue in cue_sheet.get("cues", []):
+        cid = cue.get("id", "1M1")
+        qc_path = film_dir / "06_ses" / "muzik" / "cues" / cid / "qc.json"
+        qc_list = _read_json(qc_path, []) or []
+        qc_by_file = {row.get("dosya"): row for row in qc_list if isinstance(row, dict)}
+
+        adaylar_out: list[dict[str, Any]] = []
+        seen_files: set[str] = set()
+        raw_cands = list(cue.get("adaylar") or [])
+        cue_dir = film_dir / "06_ses" / "muzik" / "cues" / cid
+        if cue_dir.exists():
+            for wav in sorted(cue_dir.glob("aday_*.wav")):
+                rel = f"06_ses/muzik/cues/{cid}/{wav.name}"
+                if rel not in raw_cands:
+                    raw_cands.append(rel)
+
+        for rel in raw_cands:
+            if rel in seen_files:
+                continue
+            seen_files.add(rel)
+            exists = (film_dir / rel).exists()
+            qc = qc_by_file.get(rel, {})
+            meta = _read_json(film_dir / (rel + ".json"), {}) or {}
+            adaylar_out.append({
+                "rel_path": rel,
+                "name": Path(rel).name,
+                "exists": exists,
+                "selected": cue.get("secili") == rel,
+                "puan": qc.get("puan"),
+                "sure": qc.get("sure"),
+                "bpm": qc.get("bpm"),
+                "tempo_sapma_pct": qc.get("tempo_sapma_%"),
+                "hit_hata_ms": qc.get("hit_hata_ms"),
+                "ton": qc.get("ton"),
+                "ton_uyumu": qc.get("ton_uyumu"),
+                "lufs": qc.get("lufs"),
+                "lra": qc.get("lra"),
+                "tp": qc.get("tp"),
+                "vo_band_orani": qc.get("vo_band_orani"),
+                "seed": meta.get("seed"),
+            })
+
+        cues_out.append({
+            "id": cid,
+            "sahne": cue.get("sahne", ""),
+            "gorev": cue.get("gorev", ""),
+            "tema": cue.get("tema") or "A",
+            "giris": cue.get("giris", 0.0),
+            "cikis": cue.get("cikis", 60.0),
+            "bpm": cue.get("bpm"),
+            "meter": cue.get("meter", "4/4"),
+            "keyscale": cue.get("keyscale", ""),
+            "dinamik": cue.get("dinamik", []),
+            "hit": cue.get("hit", []),
+            "vo": cue.get("vo", []),
+            "secili": cue.get("secili"),
+            "maket": cue.get("maket"),
+            "adaylar": adaylar_out,
+        })
+
+    return {
+        "slug": slug,
+        "fsq_available": is_fsq_available(),
+        "mx_tam_rel": "06_ses/muzik/MX_tam.wav" if mx_tam.exists() else None,
+        "mx_sculpted_rel": "06_ses/muzik/MX_tam_sculpted.wav" if mx_sculpted.exists() else None,
+        "score_plan_present": bool(score_plan),
+        "cues": cues_out,
+    }
+
+
+def compute_waveform(slug: str, cue_id: str, rel_file: str | None = None, points: int = 240) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    music = read_music(slug)
+    cue = next((c for c in music["cues"] if c["id"] == cue_id), None)
+
+    target_rel = rel_file
+    if not target_rel and cue:
+        target_rel = cue.get("secili") or (cue["adaylar"][0]["rel_path"] if cue["adaylar"] else None)
+    if not target_rel:
+        return {
+            "rel_path": None,
+            "duration_s": float(cue.get("cikis", 60.0) if cue else 60.0),
+            "bpm": float(cue.get("bpm") or 72.0) if cue else 72.0,
+            "beats_s": [],
+            "bars_s": [],
+            "energy_curve": [],
+            "sections": [],
+            "hit_points": cue.get("hit", []) if cue else [],
+            "vo_windows": cue.get("vo", []) if cue else [],
+        }
+
+    wav_path = resolve_project_path(slug, target_rel, must_exist=True)
+    points = max(60, min(600, int(points)))
+    mtime = wav_path.stat().st_mtime
+    cache_key = (str(wav_path), mtime, points)
+    cached = _WAVEFORM_CACHE.get(cache_key)
+    if cached:
+        return {
+            **cached,
+            "hit_points": cue.get("hit", []) if cue else [],
+            "vo_windows": cue.get("vo", []) if cue else [],
+        }
+
+    import numpy as np
+
+    env = os.environ.copy()
+    if HOMEBREW_BIN not in env.get("PATH", ""):
+        env["PATH"] = f"{HOMEBREW_BIN}:{env.get('PATH', '')}"
+
+    sr = 22050
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(wav_path), "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+        capture_output=True,
+        env=env,
+        timeout=20,
+    )
+    if not proc.stdout:
+        raise RuntimeError(f"Ses dosyasi okunamadi: {target_rel}")
+    y = np.frombuffer(proc.stdout, dtype=np.float32)
+    duration_s = round(len(y) / sr, 3)
+
+    # Downsampled normalized RMS energy curve
+    chunk = max(1, len(y) // points)
+    trimmed = y[: chunk * points]
+    rms = np.sqrt(np.mean(trimmed.reshape(points, chunk) ** 2, axis=1))
+    peak = float(np.max(rms)) if len(rms) else 1.0
+    if peak < 1e-6:
+        peak = 1.0
+    curve = [round(float(v / peak), 4) for v in rms]
+
+    # Check cached beats JSON first to stay fast & exact
+    beats_json_path = wav_path.with_name(wav_path.stem + "_beats.json")
+    beats_data = _read_json(beats_json_path)
+    if beats_data and "beats" in beats_data:
+        bpm = float(beats_data.get("bpm", 72.0))
+        beats_s = [float(b) for b in beats_data.get("beats", [])]
+        bars_s = [float(b) for b in beats_data.get("bars", [])]
+        sections = beats_data.get("sections", [])
+    else:
+        bpm = float((cue or {}).get("bpm") or 72.0)
+        beat_step = 60.0 / max(30.0, bpm)
+        beats_s = [round(i * beat_step, 3) for i in range(int(duration_s / beat_step) + 1)]
+        bars_s = beats_s[::4]
+        sections = []
+
+    result = {
+        "rel_path": target_rel,
+        "duration_s": duration_s,
+        "bpm": round(bpm, 2),
+        "beats_s": beats_s,
+        "bars_s": bars_s,
+        "energy_curve": curve,
+        "sections": sections,
+    }
+    _WAVEFORM_CACHE[cache_key] = result
+    return {
+        **result,
+        "hit_points": cue.get("hit", []) if cue else [],
+        "vo_windows": cue.get("vo", []) if cue else [],
+    }
+
+
+def read_audio(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    sound = _read_json(film_dir / "06_ses" / "sound.json", {"items": []}) or {"items": []}
+    mix_plan = _read_json(film_dir / "06_ses" / "mix" / "mix.json", {"sure": 60.0, "katmanlar": []}) or {"sure": 60.0, "katmanlar": []}
+
+    mix_dir = film_dir / "06_ses" / "mix"
+    mix_renders = []
+    if mix_dir.exists():
+        for wav in sorted(mix_dir.glob("mix-v*.wav"), reverse=True):
+            mix_renders.append({"name": wav.name, "rel_path": f"06_ses/mix/{wav.name}"})
+
+    stems_dir = film_dir / "06_ses" / "stems"
+    stems = []
+    if stems_dir.exists():
+        for wav in sorted(stems_dir.glob("*.wav")):
+            stems.append({"name": wav.name, "rel_path": f"06_ses/stems/{wav.name}"})
+
+    vo_files = []
+    for folder_name in ("vo", "vo-t", "vo_v3_t"):
+        vdir = film_dir / "06_ses" / folder_name
+        if vdir.exists():
+            for wav in sorted(vdir.glob("*.wav")):
+                vo_files.append({"name": f"{folder_name}/{wav.name}", "rel_path": f"06_ses/{folder_name}/{wav.name}"})
+
+    return {
+        "slug": slug,
+        "sound": sound,
+        "mix_plan": mix_plan,
+        "mix_renders": mix_renders,
+        "latest_mix_rel": mix_renders[0]["rel_path"] if mix_renders else None,
+        "stems": stems,
+        "vo_files": vo_files,
+    }
+
+
+def read_dailies(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
+    shots_meta = {s["id"]: s for s in shotlist.get("shots", [])}
+    rows = _read_take_log_rows(film_dir)
+
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        sid = row.get("shot", "")
+        take_name = row.get("take", "")
+        mp4_rel = f"04_cekim/takes/{take_name}.mp4"
+        sheet_rel = f"04_cekim/sheets/{take_name}.jpg"
+        item = {
+            **row,
+            "mp4_rel": mp4_rel if (film_dir / mp4_rel).exists() else None,
+            "sheet_rel": sheet_rel if (film_dir / sheet_rel).exists() else None,
+        }
+        grouped.setdefault(sid, []).append(item)
+
+    groups_out = []
+    ordered_ids = [s["id"] for s in shotlist.get("shots", [])]
+    for sid in ordered_ids + [k for k in grouped.keys() if k not in ordered_ids]:
+        takes = grouped.get(sid, [])
+        if not takes and sid not in shots_meta:
+            continue
+        selected = next((t["take"] for t in takes if (t.get("karar") or "").upper() == "SECILDI"), None)
+        groups_out.append({
+            "shot_id": sid,
+            "purpose": (shots_meta.get(sid) or {}).get("purpose", ""),
+            "priority": (shots_meta.get(sid) or {}).get("priority", ""),
+            "selected_take": selected,
+            "takes": list(reversed(takes)),
+        })
+
+    dur_active = (film_dir / "04_cekim" / "DUR").exists()
+    return {
+        "slug": slug,
+        "total_takes": len(rows),
+        "dur_active": dur_active,
+        "groups": groups_out,
+    }
+
+
+def read_edit_overview(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    edit_json = _read_json(film_dir / "05_kurgu" / "edit.json", {"fps": 24, "klipler": [], "ses": []}) or {}
+    kurgu_dir = film_dir / "05_kurgu"
+    exports: list[dict[str, str]] = []
+    if kurgu_dir.exists():
+        for sub in (kurgu_dir, kurgu_dir / "rough", kurgu_dir / "export", kurgu_dir / "fragman"):
+            if sub.exists():
+                for f in sorted(sub.iterdir()):
+                    if f.is_file() and f.suffix.lower() in (".mp4", ".edl", ".fcpxml", ".mov"):
+                        rel = str(f.relative_to(film_dir))
+                        exports.append({"name": f.name, "rel_path": rel, "ext": f.suffix.lower().lstrip(".")})
+    return {
+        "slug": slug,
+        "edit_json": edit_json,
+        "hareket_ready": (kurgu_dir / "hareket.json").exists(),
+        "anlar_ready": (kurgu_dir / "anlar.json").exists(),
+        "exports": exports,
+    }
+
+
+def read_master(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {}) or {}
+    aspect = _normalize_aspect(shotlist.get("aspect"))
+    specs = ASPECT_SPECS[aspect]
+
+    clips_4k: list[dict[str, str]] = []
+    dir_4k = film_dir / "08_teslim" / "4k"
+    if dir_4k.exists():
+        for mp4 in sorted(dir_4k.glob("*.mp4")):
+            clips_4k.append({"name": mp4.name, "rel_path": f"08_teslim/4k/{mp4.name}"})
+
+    masters: list[dict[str, str]] = []
+    for folder_rel in ("08_teslim/masters", "08_teslim", "05_kurgu"):
+        folder = film_dir / folder_rel
+        if folder.exists():
+            for f in sorted(folder.iterdir()):
+                if f.is_file() and f.suffix.lower() in (".mp4", ".mov"):
+                    masters.append({"name": f.name, "rel_path": f"{folder_rel}/{f.name}"})
+
+    lic_path = film_dir / "08_teslim" / "LICENSE_REPORT.md"
+    lic_md = lic_path.read_text(encoding="utf-8", errors="replace") if lic_path.exists() else ""
+
+    return {
+        "slug": slug,
+        "aspect": aspect,
+        "default_size": specs["master_res"],
+        "default_preset": specs["master_preset"],
+        "default_engine": "optical",
+        "default_codec": "hevc10",
+        "look": 0,
+        "color_standard": "Rec.709 (bt709 / tv · limited range)",
+        "target_lufs": -14.0,
+        "clips_4k": clips_4k,
+        "masters": masters,
+        "license_report_exists": lic_path.exists(),
+        "license_report_md": lic_md,
+    }
+
+
+def read_queue() -> dict[str, Any]:
+    q = _read_json(QUEUE_FILE, {"isler": []}) or {"isler": []}
+    items = q.get("isler", [])
+    pending_min = sum(float(i.get("tahmin_dk") or 0) for i in items if i.get("durum") == "bekliyor")
+    reports = sorted(QUEUE_FILE.parent.glob("sabah-raporu-*.md"), reverse=True) if QUEUE_FILE.parent.exists() else []
+    latest_report = reports[0].read_text(encoding="utf-8", errors="replace") if reports else ""
+    return {
+        "items": items,
+        "pending_minutes": round(pending_min, 1),
+        "dur_flag_active": QUEUE_DUR_FILE.exists(),
+        "latest_report_name": reports[0].name if reports else None,
+        "latest_report_md": latest_report,
+    }

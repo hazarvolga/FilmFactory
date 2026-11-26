@@ -1,0 +1,30 @@
+#!/bin/zsh
+set -euo pipefail
+
+APP_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "$APP_DIR/../../../.." && pwd)"
+VENV_PY="$ROOT_DIR/vendor/videoturko/.venv/bin/python"
+URL="http://127.0.0.1:8742"
+LOG_DIR="$HOME/.config/sinema-studyo"
+LOG_FILE="$LOG_DIR/gui.log"
+
+mkdir -p "$LOG_DIR"
+export PATH="/opt/homebrew/bin:$PATH"
+export FILMFACTORY_ROOT="$ROOT_DIR"
+
+if ! curl -sf "$URL/api/health" >/dev/null 2>&1; then
+  cd "$ROOT_DIR"
+  nohup "$VENV_PY" -m uvicorn gui.backend.app:app --host 127.0.0.1 --port 8742 >"$LOG_FILE" 2>&1 </dev/null &
+  for _ in {1..32}; do
+    if curl -sf "$URL/api/health" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.25
+  done
+fi
+
+if [ -d "/Applications/Google Chrome.app" ]; then
+  open -a "Google Chrome" --args --app="$URL"
+else
+  open "$URL"
+fi

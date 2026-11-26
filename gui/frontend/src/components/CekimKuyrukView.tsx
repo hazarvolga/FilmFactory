@@ -1,0 +1,338 @@
+import { useCallback, useEffect, useState } from 'react';
+import { apiFetch, subscribeJobLogs } from '../api';
+import type { ProjectState, QueueData, TelemetryData } from '../types';
+import { QueueTools } from './actions/QueueTools';
+
+interface Props {
+  slug: string;
+  projectState: ProjectState | null;
+  telemetry: TelemetryData | null;
+  notify: (msg: string) => void;
+  onJobStarted?: (jobId: string) => void;
+}
+
+interface ShootDryRunResult {
+  ok: boolean;
+  gates_ok: boolean;
+  brief_gate_error: string;
+  h3_gate_error: string;
+  layer: string;
+  layer_resolution: string;
+  layer_steps: number;
+  project_aspect: string;
+  master_resolution: string;
+  planned_count: number;
+  existing_skipped_count: number;
+  estimated_minutes: number;
+  confirm_token: string | null;
+  closed_gates?: { ad: string; sorun: string }[];
+  grammar_warnings?: string[];
+  stdout: string;
+  stderr: string;
+}
+
+export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobStarted }: Props) {
+  const [katman, setKatman] = useState<'taslak' | 'kilit'>('taslak');
+  const [sadece, setSadece] = useState('');
+  const [seed, setSeed] = useState('');
+  const [secilenler, setSecilenler] = useState(false);
+  const [dryRun, setDryRun] = useState<ShootDryRunResult | null>(null);
+  const [queue, setQueue] = useState<QueueData | null>(null);
+  const [logs, setLogs] = useState<string[]>([]);
+  const [activeShootJob, setActiveShootJob] = useState<string | null>(null);
+
+  const loadQueue = useCallback(async () => {
+    try {
+      const q = await apiFetch<QueueData>('/api/queue');
+      setQueue(q);
+    } catch {
+      // ignore initial queue error
+    }
+  }, []);
+
+  useEffect(() => {
+    loadQueue();
+  }, [loadQueue]);
+
+  useEffect(() => {
+    setDryRun(null);
+  }, [slug, katman, sadece, seed, secilenler]);
+
+  const handleDryRun = async () => {
+    try {
+      const res = await apiFetch<ShootDryRunResult>(`/api/projects/${slug}/shoot/dry-run`, {
+        method: 'POST',
+        body: JSON.stringify({
+          katman,
+          sadece: sadece || null,
+          seed: seed || null,
+          secilenler,
+        }),
+      });
+      setDryRun(res);
+      notify('Cekim butcesi ve guvenlik kapilari hesaplandi.');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Dry-run hatasi');
+    }
+  };
+
+  const handleStartShoot = async () => {
+    if (!dryRun?.confirm_token) return;
+    try {
+      const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shoot/start`, {
+        method: 'POST',
+        body: JSON.stringify({
+          katman,
+          sadece: sadece || null,
+          seed: seed || null,
+          secilenler,
+          confirm_token: dryRun.confirm_token,
+        }),
+      });
+      setActiveShootJob(res.job_id);
+      setLogs([`MiniMax H3 cekimi basladi (is: ${res.job_id})...`]);
+      onJobStarted?.(res.job_id);
+      subscribeJobLogs(res.job_id, (ev) => {
+        if (ev.line) setLogs((prev) => [...prev.slice(-80), ev.line!]);
+        if (ev.type === 'done' || ev.type === 'error') {
+          setActiveShootJob(null);
+          setDryRun(null);
+          notify('Cekim isi sonuclandi.');
+        }
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Cekim baslatilamadi');
+    }
+  };
+
+  const handleStopShoot = async () => {
+    try {
+      await apiFetch(`/api/projects/${slug}/shoot/stop`, { method: 'POST' });
+      notify('Temiz DUR sinyali gonderildi: mevcut cekim tamamlaninca siradaki baslamayacak.');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'DUR gonderilemedi');
+    }
+  };
+
+  const handleAddToNightQueue = async () => {
+    const args = ['cekim', `Filmler/${slug}`, '--katman', katman];
+    if (sadece.trim()) args.push('--sadece', sadece.trim());
+    if (seed.trim()) args.push('--seed', seed.trim());
+    if (secilenler) args.push('--secilenler');
+    const est = dryRun?.estimated_minutes || (katman === 'taslak' ? 28 : 180);
+    try {
+      const res = await apiFetch<{ queue: QueueData }>('/api/queue/items', {
+        method: 'POST',
+        body: JSON.stringify({
+          ad: `${slug} (${katman})`,
+          tahmin_dk: est,
+          komut: args,
+        }),
+      });
+      setQueue(res.queue);
+      notify('Gece GPU kuyruguna eklendi.');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Kuyruga eklenemedi');
+    }
+  };
+
+  const handleRemoveQueueItem = async (id: number) => {
+    try {
+      const res = await apiFetch<{ queue: QueueData }>(`/api/queue/items/${id}`, { method: 'DELETE' });
+      setQueue(res.queue);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Silinemedi');
+    }
+  };
+
+  const handleStopQueue = async () => {
+    await apiFetch('/api/queue/stop', { method: 'POST' });
+    loadQueue();
+    notify('Gece kuyrugu icin DUR bayragi konuldu.');
+  };
+
+  const ram = telemetry?.ram;
+  const gpu = telemetry?.gpu;
+  const ramPct = ram ? Math.min(100, (ram.used_gb / Math.max(1, ram.total_gb)) * 100) : 40;
+  const mlxPct = ram ? Math.min(100, (ram.mlx_serve_rss_gb / Math.max(1, ram.total_gb)) * 100) : 5;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="view-header" style={{ marginBottom: 0 }}>
+        <div>
+          <h1 className="view-title">Cekim (MiniMax H3) ve Gece GPU Kuyrugu</h1>
+          <p className="view-subtitle">
+            48 GB Unified Memory on kontrolu, tekil GPU kilidi ve iki asamali sure butcesi onayi.
+          </p>
+        </div>
+        <div className="actions-row">
+          <QueueTools notify={notify} onQueue={setQueue} onJobStarted={onJobStarted} reload={loadQueue} />
+          <button className="btn btn-danger" onClick={handleStopShoot}>
+            DUR (Temiz Durdur)
+          </button>
+        </div>
+      </div>
+
+      {gpu?.busy && (
+        <div className="banner-danger">
+          <span>
+            Tekil GPU Kilidi Aktif: {gpu.external_process || gpu.active_job_label}. Bu is bitene kadar yeni H3 cekimi baslatilmaz.
+          </span>
+        </div>
+      )}
+
+      {ram && !ram.h3_preflight_ok && (
+        <div className="banner-warn">
+          <span>
+            48 GB RAM Uyarisi: {ram.h3_warning}. Cekim oncesi MLX-Serve.app penceresinden yuklu modelleri bosaltin.
+          </span>
+        </div>
+      )}
+
+      <div className="two-col">
+        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="panel-title"><span>Cekim Katmani ve Parametreler</span></div>
+
+          <div className="mode-toggle">
+            <button
+              className={`mode-option ${katman === 'taslak' ? 'active' : ''}`}
+              onClick={() => setKatman('taslak')}
+            >
+              <div className="mode-option-title">Taslak (Draft)</div>
+              <div className="mode-option-sub">640x384 · 6 adim · ~1.7 dk / plan</div>
+            </button>
+            <button
+              className={`mode-option ${katman === 'kilit' ? 'active' : ''}`}
+              onClick={() => setKatman('kilit')}
+            >
+              <div className="mode-option-title">Kilit (Final)</div>
+              <div className="mode-option-sub">1344x768 · 6 adim · ~14 dk / plan</div>
+            </button>
+          </div>
+
+          <div>
+            <label className="sidebar-label" style={{ display: 'block' }}>Sadece Belirli Planlar (opsiyonel)</label>
+            <input
+              className="input-field mono"
+              placeholder="ornegin: sc01_sh01 veya sc01_sh01,sc01_sh02"
+              value={sadece}
+              onChange={(e) => setSadece(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label className="sidebar-label" style={{ display: 'block' }}>Seed (opsiyonel)</label>
+            <input
+              className="input-field mono"
+              placeholder="bos birakilirsa shotlist.json seed kullanilir"
+              value={seed}
+              onChange={(e) => setSeed(e.target.value)}
+            />
+          </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <input type="checkbox" checked={secilenler} onChange={(e) => setSecilenler(e.target.checked)} />
+            <span>Yalniz taslakta SECILDI take&apos;i olan planlari cek (--secilenler)</span>
+          </label>
+
+          <div className="setting-row">
+            <span style={{ color: 'var(--text-secondary)' }}>Cikis ve Master Hedefi</span>
+            <span className="mono" style={{ fontSize: 11.5 }}>
+              {katman === 'taslak' ? '640x384 (Taslak)' : '1344x768 (Kilit)'} -&gt;{' '}
+              {projectState?.aspect_specs.master_res} ({projectState?.aspect})
+            </span>
+          </div>
+
+          <div className="actions-row" style={{ marginTop: 4 }}>
+            <button className="btn btn-primary" onClick={handleDryRun}>
+              1. Sure Butcesi Hesapla (Dry-Run)
+            </button>
+            <button className="btn" onClick={handleAddToNightQueue}>
+              Gece Kuyruguna Ekle
+            </button>
+          </div>
+
+          {dryRun && (
+            <div className="panel" style={{ background: '#0e0c0a', borderColor: 'var(--border-amber)' }}>
+              <div className="panel-title" style={{ marginBottom: 6 }}>
+                <span>Onay Ozeti</span>
+                <span className="mono" style={{ color: 'var(--amber)' }}>~{dryRun.estimated_minutes} dk</span>
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
+                Planlanan take: <strong>{dryRun.planned_count}</strong> · Mevcut atlanan: <strong>{dryRun.existing_skipped_count}</strong>
+              </div>
+              {!dryRun.gates_ok && (
+                <div className="banner-danger" style={{ marginBottom: 10 }}>
+                  <span>
+                    {[dryRun.brief_gate_error, dryRun.h3_gate_error, ...(dryRun.closed_gates || []).map((g) => `${g.ad}: ${g.sorun}`)]
+                      .filter(Boolean)
+                      .join(' · ') || 'Kapi kapali.'}
+                  </span>
+                </div>
+              )}
+              <button
+                className="btn btn-primary"
+                style={{ width: '100%', justifyContent: 'center' }}
+                disabled={!dryRun.confirm_token || Boolean(gpu?.busy) || !ram?.h3_preflight_ok || Boolean(activeShootJob)}
+                onClick={handleStartShoot}
+              >
+                2. Onayla ve Cekimi Baslat
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="panel">
+            <div className="panel-title">
+              <span>Apple M5 Max · 48 GB Birlesik Bellek Durumu</span>
+              <span className="mono" style={{ fontSize: 11.5 }}>
+                Bos {ram ? ram.available_gb.toFixed(1) : '-'} GB / {ram ? ram.total_gb.toFixed(0) : '48'} GB
+              </span>
+            </div>
+            <div className="ram-meter-bar">
+              <div className="ram-seg" style={{ width: `${Math.max(4, ramPct - mlxPct)}%`, background: '#5ea377' }} />
+              <div className="ram-seg" style={{ width: `${mlxPct}%`, background: '#d9a452' }} />
+            </div>
+            <div className="foot-row">
+              <span>Sistem Kullanimi</span>
+              <span className="mono">MLX-Serve: {ram ? ram.mlx_serve_rss_gb.toFixed(1) : '0.0'} GB (sinir 4.0 GB)</span>
+            </div>
+          </div>
+
+          <div className="panel">
+            <div className="panel-title">
+              <span>Gece Kuyrugu ({queue?.items.length || 0} is · ~{queue?.pending_minutes || 0} dk bekliyor)</span>
+              <button className="btn btn-sm btn-danger" onClick={handleStopQueue}>Kuyruga DUR Koy</button>
+            </div>
+            <div className="queue-list">
+              {(queue?.items || []).length === 0 ? (
+                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>Gece kuyrugu bos.</div>
+              ) : (
+                (queue?.items || []).map((item) => (
+                  <div key={item.id} className="queue-row">
+                    <span className="mono">#{item.id}</span>
+                    <span className={`gate-chip ${item.durum === 'tamam' ? 'gate-done' : item.durum === 'calisiyor' ? 'gate-next' : 'gate-wait'}`}>
+                      {item.durum}
+                    </span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.ad}</span>
+                    <span className="mono">~{item.tahmin_dk} dk</span>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      disabled={item.durum === 'calisiyor'}
+                      onClick={() => handleRemoveQueueItem(item.id)}
+                    >
+                      Sil
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {logs.length > 0 && <div className="log-console">{logs.join('\n')}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,161 @@
+"""Voiceover (TTS / treatment) and -14 LUFS audio mixing routes."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..editors import save_mix_plan
+from ..guards import resolve_project_path, validate_slug, film_arg
+from ..readers import read_audio
+from ..runner import runner
+
+router = APIRouter(tags=["audio"])
+
+
+class TTSRequest(BaseModel):
+    mode: str = "toplu"  # toplu | single
+    metin: str = ""
+    dil: str = "tr"
+    saglayici: str = "chatterbox"
+    out_rel_path: str = "06_ses/vo/vo_line.wav"
+
+
+class TreatRequest(BaseModel):
+    files: list[str]
+    ortam: str = "kuru"
+    lufs: float = -20.0
+    out_dir_rel: str = "06_ses/vo-t"
+
+
+class MixPlanUpdateRequest(BaseModel):
+    mix_plan: dict[str, Any]
+
+
+class MasterAudioRequest(BaseModel):
+    in_rel_path: str
+    out_rel_path: str
+    target: str = "youtube"
+
+
+class MeasureAudioRequest(BaseModel):
+    rel_path: str
+
+
+@router.get("/projects/{slug}/audio")
+async def get_audio(slug: str) -> dict[str, Any]:
+    return read_audio(slug)
+
+
+@router.post("/projects/{slug}/audio/tts")
+async def generate_tts(slug: str, body: TTSRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    if body.saglayici == "kokoro" and body.dil.lower() != "en":
+        raise HTTPException(
+            status_code=400,
+            detail="Kokoro yalniz Ingilizce destekler. Turkce ve cok dilli seslendirme icin chatterbox veya google secin.",
+        )
+    if body.mode == "toplu":
+        argv = ["toplu", film_arg(slug)]
+        label = f"Toplu TTS: {slug}"
+    else:
+        if not body.metin.strip():
+            raise HTTPException(status_code=400, detail="Seslendirilecek metin bos olamaz.")
+        out_path = resolve_project_path(slug, body.out_rel_path, must_exist=False)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        argv = [
+            "tts",
+            "--metin",
+            body.metin.strip(),
+            "--dil",
+            body.dil,
+            "--saglayici",
+            body.saglayici,
+            "--out",
+            str(out_path),
+        ]
+        label = f"TTS uretim: {slug} ({body.saglayici})"
+
+    job = await runner.start_job("ses", argv, label=label, slug=slug, is_gpu=False)
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+
+
+@router.post("/projects/{slug}/audio/treat")
+async def treat_voice(slug: str, body: TreatRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    if not body.files:
+        raise HTTPException(status_code=400, detail="Tedavi edilecek ses dosyasi secilmedi.")
+    abs_files = [str(resolve_project_path(slug, rel, must_exist=True)) for rel in body.files]
+    out_dir = resolve_project_path(slug, body.out_dir_rel, must_exist=False)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    argv = [
+        "tedavi",
+        *abs_files,
+        "--ortam",
+        body.ortam,
+        "--lufs",
+        str(body.lufs),
+        "--out-dir",
+        str(out_dir),
+    ]
+    code, out, err = await runner.run_capture("ses", argv, timeout=60.0)
+    if code != 0:
+        raise HTTPException(status_code=400, detail=err.strip() or out.strip())
+    return {"ok": True, "output": out.strip(), "audio": read_audio(slug)}
+
+
+@router.put("/projects/{slug}/audio/mix-plan")
+async def put_mix_plan(slug: str, body: MixPlanUpdateRequest) -> dict[str, Any]:
+    save_mix_plan(slug, body.mix_plan)
+    return {"ok": True, "audio": read_audio(slug)}
+
+
+@router.post("/projects/{slug}/audio/mix/render")
+async def render_mix(slug: str) -> dict[str, Any]:
+    validate_slug(slug)
+    code, out, err = await runner.run_capture("miks", ["plan", film_arg(slug)], timeout=120.0)
+    if code != 0:
+        raise HTTPException(status_code=400, detail=err.strip() or out.strip())
+    await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+    return {"ok": True, "output": out.strip(), "audio": read_audio(slug)}
+
+
+@router.post("/projects/{slug}/audio/mix/master")
+async def master_audio(slug: str, body: MasterAudioRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    src = resolve_project_path(slug, body.in_rel_path, must_exist=True)
+    dst = resolve_project_path(slug, body.out_rel_path, must_exist=False)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    code, out, err = await runner.run_capture(
+        "miks",
+        ["master", str(src), "-o", str(dst), "--target", body.target],
+        timeout=120.0,
+    )
+    if code != 0:
+        raise HTTPException(status_code=400, detail=err.strip() or out.strip())
+    return {"ok": True, "output": out.strip(), "audio": read_audio(slug)}
+
+
+@router.post("/projects/{slug}/audio/measure")
+async def measure_audio(slug: str, body: MeasureAudioRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    target = resolve_project_path(slug, body.rel_path, must_exist=True)
+    code, out, err = await runner.run_capture("miks", ["measure", str(target)], timeout=30.0)
+    if code != 0:
+        raise HTTPException(status_code=400, detail=err.strip() or out.strip())
+    parsed: dict[str, Any] | None = None
+    try:
+        parsed = json.loads(out)
+    except Exception:
+        m = re.search(r"\{.*\}", out, re.DOTALL)
+        if m:
+            try:
+                parsed = json.loads(m.group(0))
+            except Exception:
+                parsed = None
+    return {"ok": True, "measurement": parsed, "raw": out.strip()}

@@ -1,0 +1,13 @@
+{
+  "capture_lock": "Shot on a large-format digital cinema camera, 35mm lens feel, natural motion blur, realistic natural light",
+  "grade_lock": "neutral natural color, soft contrast, no stylized color grade",
+  "characters": {},
+  "locations": {},
+  "time_of_day": {},
+  "audio_default": "natural ambience only, no dialogue, no speech, no voices, no music.",
+  "gorsel_kurallar": {
+    "bakis_yonu": "Characters always face their physical task or subject (use positive camera angles like 'seen from behind' or 'side-profile'), never posing at the camera unless explicitly scripted as POV reaction.",
+    "anatomi": "Lock character and creature posture explicitly (e.g. strictly upright bipedal two-legged humanoid, never four-legged or quadruped; zero limb or arm distortion).",
+    "fizik": "All doors, wheels, vehicles and props must be physically grounded with zero floating mechanisms or unintended welding sparks."
+  }
+}

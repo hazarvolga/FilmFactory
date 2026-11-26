@@ -1,0 +1,25 @@
+{
+  "not": "Skor plani: notalari ajan yazar, sesi ACE-Step giydirir. Promptlar Ingilizce. motif: 'NOTA+OKTAV:vurus' (R = sus). akorlar: olcu basina, '|' ile.",
+  "felsefe": "subtext scoring: sahne zaten agliyorsa muzik geri cekilir; sessizlik de bir cue'dur",
+  "stil": {
+    "keyscale": "D minor",
+    "palet": "intimate chamber strings, felt piano, low analog synth drone",
+    "doku": "close-miked, dry room, sparse, cinematic",
+    "yasak": ["epic choir", "trailer braams", "vocals", "drum kit"]
+  },
+  "temalar": {
+    "A": {
+      "ad": "ana karakter temasi",
+      "motif": "D4:1 F4:0.5 A4:0.5 G4:1.5 F4:0.5 E4:2",
+      "akorlar": "Dm | Bb | F | C",
+      "palet": "solo cello carrying the melody over soft piano and string pad",
+      "ref_audio": null,
+      "donusumler": {
+        "ana": "tema oldugu gibi",
+        "sakin": "oktav-, seyrek; piano tek basina",
+        "buyutme": "buyut: notalar iki kat uzun, umut / genisleme",
+        "tehdit": "ters + kucult: ters cevrilmis, hizli, alcak yaylilar"
+      }
+    }
+  }
+}

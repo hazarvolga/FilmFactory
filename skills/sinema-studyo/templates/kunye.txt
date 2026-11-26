@@ -1,0 +1,7 @@
+{{BASLIK}}
+YAZAN VE YÖNETEN [İSİM]
+GÖRÜNTÜ YÖNETMENİ [İSİM]
+KURGU [İSİM]
+MÜZİK [İSİM] (ACE-Step ile bestelenmiştir)
+SES TASARIMI [İSİM]
+YAPIMCI [İSİM]

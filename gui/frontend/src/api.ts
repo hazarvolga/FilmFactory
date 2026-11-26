@@ -1,0 +1,57 @@
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, detail: string) {
+    super(detail);
+    this.status = status;
+  }
+}
+
+export async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const resp = await fetch(url, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers || {}),
+    },
+    ...init,
+  });
+  const text = await resp.text();
+  let data: Record<string, unknown> = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { detail: text };
+  }
+  if (!resp.ok) {
+    throw new ApiError(resp.status, String(data.detail || resp.statusText || 'Beklenmeyen hata'));
+  }
+  return data as T;
+}
+
+export function mediaUrl(slug: string, relPath: string): string {
+  return `/api/media/${encodeURIComponent(slug)}/${relPath
+    .split('/')
+    .map((p) => encodeURIComponent(p))
+    .join('/')}`;
+}
+
+export function subscribeJobLogs(
+  jobId: string,
+  onEvent: (ev: { type: string; line?: string; status?: string; exit_code?: number }) => void,
+): () => void {
+  const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/stream`);
+  es.onmessage = (msg) => {
+    try {
+      const parsed = JSON.parse(msg.data);
+      onEvent(parsed);
+      if (parsed.type === 'done' || parsed.type === 'error') {
+        es.close();
+      }
+    } catch {
+      // ignore malformed log chunk
+    }
+  };
+  es.onerror = () => {
+    es.close();
+  };
+  return () => es.close();
+}

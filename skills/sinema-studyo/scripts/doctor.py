@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""sinema-studyo doctor: kurulum, bagimlilik ve model kontrolu. Hicbir sey degistirmez.
+
+  doctor.py            tablo + her eksik icin ne ise yaradigi
+  doctor.py --json     makine okunur cikti
+
+ZORUNLU eksikse cikis kodu 1, yalniz opsiyonel eksikse 0.
+"""
+import argparse
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _ortak  # noqa: E402
+
+AJAN_KLASORLERI = {
+    "Claude Code": "~/.claude/skills",
+    "Codex / OpenCode / Antigravity (.agents)": "~/.agents/skills",
+    "Antigravity IDE": "~/.gemini/config/skills",
+    "Antigravity (eski)": "~/.gemini/antigravity/skills",
+    "Antigravity CLI": "~/.gemini/antigravity-cli/skills",
+    "OpenCode": "~/.config/opencode/skills",
+}
+
+
+def satir(sonuc, seviye, ad, ok, detay, gerek):
+    sonuc.append({"seviye": seviye, "ad": ad, "ok": bool(ok), "detay": detay, "ne_icin": gerek})
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    s = []
+    cfg = _ortak.ayarlar()
+    satir(s, "ZORUNLU", "python >= 3.10", sys.version_info >= (3, 10), sys.version.split()[0], "tum betikler")
+    for t in ("ffmpeg", "ffprobe"):
+        satir(s, "ZORUNLU", t, _ortak.arac(t), _ortak.arac(t) or "yok (brew install ffmpeg)", "tum medya islemleri")
+    if _ortak.arac("ffmpeg"):
+        f = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
+        satir(s, "ZORUNLU", "ffmpeg overlay", " overlay " in f, "var" if " overlay " in f else "yok",
+              "metin katmani: storyboard, jenerik, AI etiketi, afis, altyazi")
+        for flt, ne in (("loudnorm", "LUFS"), ("deesser", "VO tedavisi"), ("sidechaincompress", "ducking")):
+            satir(s, "ONERILEN", f"ffmpeg {flt}", f" {flt} " in f, "var" if f" {flt} " in f else "yok", ne)
+        satir(s, "BILGI", "ffmpeg drawtext/subtitles", True,
+              "kullanilmiyor (metin _metin.py ile PNG + overlay)", "")
+    import _metin  # noqa: E402
+    chrome = _metin.chrome_yolu()
+    cv2_var = importlib.util.find_spec("cv2") is not None
+    satir(s, "ZORUNLU", "metin katmani", chrome or cv2_var,
+          "Chrome" if chrome else ("OpenCV (yalniz ASCII)" if cv2_var else "yok: Chrome kur veya pip install opencv-python"),
+          "storyboard, jenerik, AI etiketi, afis, gomulu altyazi")
+    satir(s, "ONERILEN", "Chrome/Chromium (Unicode metin)", chrome, chrome or "yok (OpenCV'ye duser, Turkce harfler sadelesir)",
+          "Turkce karakterli metin katmani; SINEMA_CHROME ile yol verilebilir")
+    satir(s, "ONERILEN", "numpy", importlib.util.find_spec("numpy"), "pip install numpy", "beats, besteci maket/qc")
+    satir(s, "OPSIYONEL", "librosa", importlib.util.find_spec("librosa"), "pip install librosa", "daha iyi vurus analizi")
+    url = _ortak.mlx_url()
+    try:
+        with urllib.request.urlopen(url + "/v1/models", timeout=3) as r:
+            ms = json.load(r).get("data", [])
+        caps = sorted({c for m in ms for c in (m.get("capabilities") or [])})
+        satir(s, "ONERILEN", "MLX-Serve", True, f"{url} ({len(ms)} model; {', '.join(caps)})", "FLUX, ACE-Step, Stable Audio, Kokoro")
+        satir(s, "ONERILEN", "ACE-Step (music)", "music" in caps, "yuklu" if "music" in caps else "music yetenekli model yok",
+              "film muzigi (besteci.py)")
+    except Exception as e:  # noqa: BLE001
+        satir(s, "ONERILEN", "MLX-Serve", False, f"{url} ulasilamadi ({type(e).__name__})", "keyframe, muzik, efekt, Ingilizce TTS")
+    vt = _ortak.vt_root()
+    satir(s, "OPSIYONEL", "VideoTurko / MiniMax H3", (vt / "engine_mac" / "bin" / "sd-cli").exists(), str(vt),
+          "yerel H3 cekim (VT_ROOT veya config.videoturko)")
+    rs = cfg.get("realesrgan", "realesrgan-ncnn-vulkan")
+    satir(s, "OPSIYONEL", "Real-ESRGAN", _ortak.arac(rs), _ortak.arac(rs) or "yok (lanczos'a duser)", "4K AI upscale")
+    satir(s, "OPSIYONEL", "rife-ncnn-vulkan", _ortak.arac("rife-ncnn-vulkan"), "yok (ffmpeg minterpolate'e duser)", "48 fps ara kare")
+    satir(s, "OPSIYONEL", "mlx-audio (Chatterbox)", importlib.util.find_spec("mlx_audio"), "pip install mlx-audio",
+          "yerel cok dilli TTS (Turkce)")
+    for t, ne in (("mflux-generate-qwen-edit", "referanstan keyframe, bolgesel duzeltme, detay (gorsel.py)"),
+                  ("mflux-generate-z-image-turbo", "daha iyi anatomili metinden gorsel (opsiyonel)")):
+        satir(s, "ONERILEN" if "qwen" in t else "OPSIYONEL", t, _ortak.arac(t), _ortak.arac(t) or "uv tool install mflux", ne)
+    satir(s, "OPSIYONEL", "mlx-whisper", importlib.util.find_spec("mlx_whisper"), "pip install mlx-whisper",
+          "dublaj/altyazi icin transkripsiyon")
+    satir(s, "OPSIYONEL", "caffeinate", _ortak.arac("caffeinate"), "yalniz macOS", "gece kuyrugunda uyku engelleme")
+    gg = bool(os.environ.get("GOOGLE_TTS_API_KEY")) or bool(_ortak.arac("gcloud"))
+    satir(s, "OPSIYONEL", "Google Cloud TTS", gg, "GOOGLE_TTS_API_KEY veya gcloud", "yedek bulut TTS")
+    satir(s, "OPSIYONEL", "MuseTalk", bool(cfg.get("musetalk_root")), cfg.get("musetalk_root") or "config.musetalk_root yok",
+          "dudak senkronu")
+    for ad, kok in (cfg.get("motorlar") or {}).items():
+        satir(s, "OPSIYONEL", f"motor {ad}", Path(kok).expanduser().exists(), kok, "motor.py")
+    satir(s, "BILGI", "ayar dosyasi", Path(cfg["_dosya"]).exists(), cfg["_dosya"], "yol ve saglayici ayarlari")
+    satir(s, "BILGI", "film koku", True, str(_ortak.film_kok()), "Filmler/")
+    kurulu = [ad for ad, k in AJAN_KLASORLERI.items() if (Path(k).expanduser() / "sinema-studyo" / "SKILL.md").exists()]
+    satir(s, "BILGI", "ajan kurulumu", bool(kurulu), ", ".join(kurulu) or "hicbir ajan klasorunde yok (./install.sh)",
+          "Claude Code, Codex, OpenCode, Antigravity")
+    if a.json:
+        print(json.dumps(s, ensure_ascii=False, indent=1))
+    else:
+        print(f"sinema-studyo {_ortak.SURUM} doctor\n")
+        for x in s:
+            d = "OK " if x["ok"] else ("-- " if x["seviye"] in ("OPSIYONEL", "BILGI") else "!! ")
+            print(f"{d} {x['seviye']:9} {x['ad']:28} {x['detay']}" + ("" if x["ok"] else f"   [{x['ne_icin']}]"))
+    sys.exit(1 if any(x["seviye"] == "ZORUNLU" and not x["ok"] for x in s) else 0)
+
+
+if __name__ == "__main__":
+    main()

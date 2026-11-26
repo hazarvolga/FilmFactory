@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Sinema Studyo tek giris noktasi. Tum departmanlar tek komutla:
+
+  python3 <skill>/scripts/sinema.py <komut> [argumanlar]
+
+  doctor      kurulum ve bagimlilik kontrolu            (doctor.py)
+  baslat      yeni film klasoru                         (film_baslat.py)
+  durum       STATE.md'yi dosyalardan gunceller         (durum.py)
+  onay        yonetmen onayi ve keyframe goz denetimi kaydi (onay.py)
+  niyet       plan niyet karti: yonetmen cumlesi -> kart -> plan alanlari (niyet.py)
+  storyboard  storyboard tahtasi ve animatic            (storyboard.py)
+  gorsel      karakter karti, mekan plakasi, referanstan keyframe, bolgesel duzeltme, detay, ekran bindirme (gorsel.py)
+  medya       FLUX keyframe, ACE-Step, Stable Audio     (mlx_medya.py)
+  cekim       MiniMax H3 cekim kuyrugu                  (cekim_kuyrugu.py)
+  motor       engines/*.json profilli diger motorlar    (motor.py)
+  kare        kontakt sayfasi, son kare, dikis          (frames.py)
+  kurgu       edit.json -> rough MP4 + FCPXML/EDL + 4K  (kurgu_cikar.py)
+  dinamik     hareket olcumu, an havuzu, fragman, vurusa ritim kurgusu (dinamik.py)
+  besteci     film muzigi: cue, tempo, tema, ACE-Step   (besteci.py)
+  ses         TTS (Chatterbox/Kokoro/Google), VO tedavi, dudak senkronu (ses.py)
+  vurus       BPM, olcu, vurusa kesme                   (beats.py)
+  miks        mix.json, stem, LUFS, ducking             (mix.py)
+  renk        .cube LUT, skoplar, plan esleme           (color.py)
+  bitir       upscale, jenerik, AI etiketi, export, QC  (finish.py)
+  lisans      LICENSE_REPORT.md                         (lisans_raporu.py)
+  dublaj      cok dilli surum, altyazi, dudak esleme    (dublaj.py)
+  sosyal      9:16 / 4:5 / 1:1 akilli cerceve, kisa kesim, guvenli alan (sosyal.py)
+  afis        afis / ana gorsel, basin kiti             (afis.py)
+  inceleme    zaman kodlu notlar -> departman is listesi (inceleme.py)
+  kuyruk      gece GPU kuyrugu, sabah raporu            (kuyruk.py)
+  arsiv       yeniden uretilebilir proje arsivi         (arsiv.py)
+
+Ornek: sinema.py besteci tempo Filmler/kisa-film --cue 1M1
+"""
+import os
+import runpy
+import sys
+
+KOMUT = {
+    "doctor": "doctor.py", "baslat": "film_baslat.py", "durum": "durum.py", "storyboard": "storyboard.py",
+    "medya": "mlx_medya.py", "cekim": "cekim_kuyrugu.py", "motor": "motor.py", "kare": "frames.py",
+    "kurgu": "kurgu_cikar.py", "besteci": "besteci.py", "ses": "ses.py", "vurus": "beats.py", "miks": "mix.py",
+    "renk": "color.py", "bitir": "finish.py", "lisans": "lisans_raporu.py", "dublaj": "dublaj.py",
+    "sosyal": "sosyal.py", "afis": "afis.py", "inceleme": "inceleme.py", "kuyruk": "kuyruk.py", "arsiv": "arsiv.py",
+    "gorsel": "gorsel.py", "dinamik": "dinamik.py", "onay": "onay.py",
+    "niyet": "niyet.py",
+}
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "yardim"):
+        print(__doc__)
+        return
+    k = sys.argv[1]
+    if k in ("--version", "surum"):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import _ortak
+        print(f"sinema-studyo {_ortak.SURUM}")
+        return
+    if k not in KOMUT:
+        print(f"bilinmeyen komut: {k}\n{__doc__}", file=sys.stderr)
+        sys.exit(1)
+    hedef = os.path.join(os.path.dirname(os.path.abspath(__file__)), KOMUT[k])
+    sys.argv = [hedef] + sys.argv[2:]
+    sys.path.insert(0, os.path.dirname(hedef))
+    runpy.run_path(hedef, run_name="__main__")
+
+
+if __name__ == "__main__":
+    main()

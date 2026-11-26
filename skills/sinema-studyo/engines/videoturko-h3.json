@@ -1,0 +1,63 @@
+{
+  "name": "videoturko-h3",
+  "description": "VideoTurko running MiniMax H3 (stable-diffusion.cpp). One continuous shot per run, native synced audio from the prompt.",
+  "verified": true,
+  "type": "cli",
+  "fps": 24,
+  "frames": {"a": 17, "b": 5, "min": 22, "rule": "17k+5"},
+  "caps": {"t2v": 209, "i2v": 192, "flf": 175},
+  "size": {"multiple": 32, "min_area": 245760, "gate_calibrated": [640, 384],
+           "defaults": {"16:9": [640, 384], "2.39:1": [640, 384], "9:16": [384, 640], "1:1": [512, 512]}},
+  "native_audio": true,
+  "seed_variable": {"darwin": false, "linux": true, "windows": true},
+  "prompt": {
+    "style": "timed_slices",
+    "language": "en",
+    "max_beats": 4,
+    "file": "istem.txt",
+    "opening": "One continuous shot with no cuts, no edits and no transitions, {camera_path}:",
+    "keep_first_frame": "Same {subject} design, colors and text as the first frame throughout",
+    "audio_sentence": true
+  },
+  "commands": {
+    "darwin": {
+      "modes": ["t2v", "i2v"],
+      "argv": ["bash", "{vt_root}/scripts/mac_uret.sh", "{prompt_file}", "{frames}", "{w}", "{h}", {"if": "init_image", "args": ["{init_image}"]}],
+      "env": {"TAM_METAL": "{tam_metal}"},
+      "output": {"discover": "{vt_root}/runs"}
+    },
+    "linux": {
+      "modes": ["t2v", "i2v", "flf"],
+      "argv": ["bash", "{vt_root}/scripts/uret.sh", "--istem", "{prompt_file}", "--kare", "{frames}", "-W", "{w}", "-H", "{h}", "--seed", "{seed}",
+               {"if": "init_image", "args": ["--init-img", "{init_image}"]}, {"if": "end_image", "args": ["--end-img", "{end_image}"]}],
+      "output": {"discover": "{vt_root}/runs"}
+    },
+    "windows": {
+      "modes": ["t2v", "i2v", "flf"],
+      "argv": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{vt_root}\\scripts\\uret.ps1", "-Istem", "{prompt_file}", "-Kare", "{frames}",
+               "-W", "{w}", "-H", "{h}", "-Seed", "{seed}", "-Cikti", "{output}",
+               {"if": "init_image", "args": ["-InitImg", "{init_image}"]}, {"if": "end_image", "args": ["-EndImg", "{end_image}"]}],
+      "output": {"explicit": true}
+    }
+  },
+  "exit_codes": {"0": "rendered", "1": "failed", "2": "stopped", "4": "stopped", "5": "rejected", "6": "gate_not_run"},
+  "stop_file": "{vt_root}/DUR",
+  "install_check": ["{vt_root}/model/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf"],
+  "license": {
+    "name": "MiniMax H3 Community License (2026-08-02)",
+    "commercial": "allowed; >20M USD yearly revenue needs prior written permission (IV.1)",
+    "territory": "EU, UK, South Korea and USA excluded, OUTPUTS included (V.4)",
+    "disclosure": "publicly shared output must be clearly labelled machine-generated (Annex A-12)",
+    "credit": "commercial product/service using the model shows 'MiniMax H3' prominently (IV.2)",
+    "doc": "{vt_root}/docs/LISANS_UYARISI.md"
+  },
+  "rules": [
+    "Quality is fixed: never lower steps/cfg, never add tiled VAE, never pick frame counts outside 17k+5.",
+    "The human accepts the model license; an agent never passes -LisansKabul E / --lisans-kabul E.",
+    "Exit 5 (gate RED) and 6 (gate could not run) mean the clip is NOT accepted.",
+    "init/end images are only files the user gave or approved inside the project folder.",
+    "Same error twice: stop and report; do not try a third time.",
+    "Long runs go in the background; poll the log, do not block.",
+    "The gate does not check motion: watch the whole clip (contact sheet) before approving."
+  ]
+}

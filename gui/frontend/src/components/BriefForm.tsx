@@ -1,0 +1,124 @@
+import { useState, type ReactNode } from 'react';
+import { apiFetch } from '../api';
+import { FIELDS, parseBrief, serializeBrief } from '../lib/brief';
+
+interface Props {
+  slug: string;
+  briefMd: string;
+  anlatim: string;
+  onChange: (md: string) => void;
+  onAnlatim: (text: string) => void;
+  notify: (msg: string) => void;
+  /** Rendered between the required and the optional fields (territory and licence). */
+  afterRequired?: ReactNode;
+}
+
+const DRAFT_KEY: Record<string, string> = { yasak: 'yasaklar' };
+const MAX_ANLATIM = 30000;
+
+/** Guided brief: tell the film in your own words (sentence to screenplay), check the filled fields, save. */
+export function BriefForm({ slug, briefMd, anlatim, onChange, onAnlatim, notify, afterRequired }: Props) {
+  const [drafting, setDrafting] = useState(false);
+  const [drafted, setDrafted] = useState<Set<number>>(new Set());
+  const rows = parseBrief(briefMd).filter((r) => r.key && r.key !== 'bolge');
+  const meta = (key: string) => FIELDS.find((f) => f.key === key)!;
+  const required = rows.filter((r) => meta(r.key).required);
+  const optional = rows.filter((r) => !meta(r.key).required);
+  const missing = required.filter((r) => !r.value.trim());
+  const chars = anlatim.length;
+
+  const set = (index: number, value: string) => {
+    onChange(serializeBrief(briefMd, { [index]: value }));
+    if (drafted.has(index)) setDrafted(new Set([...drafted].filter((i) => i !== index)));
+  };
+
+  const draft = async () => {
+    setDrafting(true);
+    try {
+      const res = await apiFetch<{ fields: Record<string, string> }>(`/api/projects/${slug}/brief/draft`, {
+        method: 'POST', body: JSON.stringify({ cumle: anlatim, kaydet: true }),
+      });
+      const fills: Record<number, string> = {};
+      for (const r of rows) {
+        const v = res.fields[DRAFT_KEY[r.key] || r.key];
+        if (v && !r.value.trim()) fills[r.index] = v;
+      }
+      onChange(serializeBrief(briefMd, fills));
+      setDrafted(new Set(Object.keys(fills).map(Number)));
+      notify(`${Object.keys(fills).length} alan dolduruldu. Kontrol edip "Brief'i kaydet" deyin; dolu alanlara dokunulmadı.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Taslak hazırlanamadı');
+    } finally {
+      setDrafting(false);
+    }
+  };
+
+  const field = (r: (typeof rows)[number]) => {
+    const m = meta(r.key);
+    const id = `brief-${r.index}`;
+    const common = {
+      id, className: 'input-field', value: r.value, placeholder: m.placeholder,
+      'aria-invalid': m.required && !r.value.trim(),
+    };
+    return (
+      <div key={r.index} className={`brief-field ${m.long ? 'wide' : ''}`}>
+        <label htmlFor={id}>
+          {r.label}{m.required && <span className="req" aria-label="zorunlu"> *</span>}
+          {drafted.has(r.index) && <span className="draft-tag">Taslaktan</span>}
+        </label>
+        <span className="hint">{m.help}</span>
+        {m.long
+          ? <textarea {...common} rows={2} onChange={(e) => set(r.index, e.target.value)} />
+          : <input {...common} onChange={(e) => set(r.index, e.target.value)} />}
+        {m.options && (
+          <div className="chip-row" role="group" aria-label={`${r.label} seçenekleri`}>
+            {m.options.map((o) => (
+              <button key={o} type="button" className={`chip ${r.value === o ? 'on' : ''}`} aria-pressed={r.value === o}
+                onClick={() => set(r.index, o)}>{o}</button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="brief-form">
+      <section className="panel story-panel">
+        <div className="panel-title"><span>1. Filminizi anlatın</span></div>
+        <p className="hint">
+          Bir cümle, bir paragraf, sinopsis ya da tam senaryo yazabilir veya yapıştırabilirsiniz. Yerel dil modeli yalnızca
+          metinde olanlardan brief alanlarını doldurur; yeni olay uydurmaz. Metniniz filmin klasörüne
+          (<span className="mono">00_brief/anlatim.md</span>) kaydedilir ve görsel süreklilik önerisi de ondan beslenir.
+        </p>
+        <textarea className="input-field story-input" rows={6} value={anlatim} onChange={(e) => onAnlatim(e.target.value)}
+          placeholder="örnek: Yağmurlu bir sabahı anlatan, 10 saniyelik sakin bir YouTube filmi. Kahve, pencere, şehir."
+          aria-label="Filmin anlatımı" />
+        <div className="actions-row story-actions">
+          <span className={`hint mono ${chars > MAX_ANLATIM ? 'warn-text' : ''}`}>{chars.toLocaleString('tr-TR')} / {MAX_ANLATIM.toLocaleString('tr-TR')} karakter</span>
+          <span style={{ flex: 1 }} />
+          <button className="btn btn-primary" disabled={!anlatim.trim() || drafting || chars > MAX_ANLATIM} onClick={draft}>
+            {drafting ? 'Hazırlanıyor...' : "Brief'i doldur"}
+          </button>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-title">
+          <span>2. Zorunlu bilgileri kontrol edin</span>
+          <span className={`gate-badge ${missing.length ? 'flag' : 'pass'}`}>
+            {missing.length ? `${missing.length} alan boş` : 'Tamam'}
+          </span>
+        </div>
+        <div className="brief-grid">{required.map(field)}</div>
+      </section>
+
+      {afterRequired}
+
+      <details className="panel brief-optional">
+        <summary>İsteğe bağlı ayrıntılar ({optional.filter((r) => r.value.trim()).length}/{optional.length} dolu)</summary>
+        <div className="brief-grid">{optional.map(field)}</div>
+      </details>
+    </div>
+  );
+}

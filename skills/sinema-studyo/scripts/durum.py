@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""sinema-studyo durum: film klasorunu tarar, STATE.md'deki otomatik bolumu gunceller.
+
+  durum.py <film>            ozet tabloyu yazdirir ve STATE.md'ye isler
+  durum.py <film> --yazma    yalniz yazdirir
+
+Elle yazilan bolumler (acik kararlar, siradaki adim) korunur; yalniz
+<!-- otomatik:baslangic --> ... <!-- otomatik:bitis --> arasi yeniden yazilir.
+"""
+import argparse
+import datetime
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _gramer  # noqa: E402
+import _kapi  # noqa: E402
+import _ortak  # noqa: E402
+
+BAS, SON = "<!-- otomatik:baslangic -->", "<!-- otomatik:bitis -->"
+SERBEST = (7,)   # Muzik: Music-First islerde previzden once biter; erken bitmesi cekimi/kurguyu ATLANDI yapmaz
+ADIM = {
+    0: "00_brief/brief.md zorunlu alanlarini yonetmenle doldur; bolgeyi shotlist.json territory'ye yaz",
+    1: "01_bible: logline ve karakter bible'ini yonetmenle doldur",
+    2: "gorsel karakter / gorsel mekan ile referanslari uret, 'gorsel onayla' ile continuity.json'a kilitle",
+    3: "02_senaryo: beat sheet ve sahne dokumunu yaz",
+    4: "her plan icin 'niyet yaz' ve 'onay ver --kapi niyet'; sonra shotlist + keyframe'ler, her kare icin 'onay ver --kapi keyframe', "
+       "'storyboard tahta', 'onay ver --kapi storyboard'",
+    5: "'cekim <film> --dry-run' ile sure tahmini goster, onayla cek; paftalara bakip take-log.csv'de SECILDI isaretle",
+    6: "05_kurgu/edit.json'u kur, 'kurgu <film>' ile rough MP4 + FCPXML/EDL",
+    7: "'besteci spot|tempo', temayi onaylat ('onay ver --kapi tema'), 'besteci uret|qc|sec|birlestir'",
+    8: "'cekim --katman kilit --secilenler', sonra 'kurgu <film> --surum master --upscale-eksik'",
+    9: "'miks', 'bitir qc <master> --master --target-lufs -14', 'lisans <film>'",
+    10: "'arsiv paketle <film>' ve 'arsiv dogrula'; dagitim surumleri icin 'dublaj', 'sosyal', 'afis'",
+}
+
+
+def dolu(p, min_satir=3):
+    if not p.exists():
+        return False
+    satir = [x for x in p.read_text(encoding="utf-8").splitlines() if x.strip() and not x.strip().endswith(":")]
+    return len(satir) >= min_satir
+
+
+def tara(film):
+    sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {"shots": []})
+    cont = _ortak.json_oku(film / "continuity.json", {})
+    log = _ortak.take_log(film)
+    ed = _ortak.json_oku(film / "05_kurgu" / "edit.json", {"klipler": []})
+    cs = _ortak.json_oku(film / "06_ses" / "cue_sheet.json", {"cues": []})
+    shots = sl.get("shots", [])
+    bolgeler = _ortak.bolge_listesi(sl.get("territory"))
+    secili = {r["shot"] for r in log if r.get("karar", "").upper() == "SECILDI"}
+    gpu = sum(float(r.get("sure_sn") or 0) for r in log) / 3600
+    kf = list((film / "03_previz" / "keyframes").glob("*.png"))
+    sb = list((film / "03_previz").glob("storyboard_p*.png"))
+    sb_elle = [x for x in (film / "03_previz").glob("storyboard*.png") if not x.name.startswith("storyboard_p")]
+    k4 = list((film / "08_teslim" / "4k").glob("*.mp4"))
+    rapor = film / "08_teslim" / "LICENSE_REPORT.md"
+    cues = cs.get("cues", [])
+    secili_cue = sum(1 for c in cues if c.get("secili"))
+    arsiv = [x for x in (film / "09_arsiv").glob("*") if x.is_dir() or x.suffix == ".zip"]
+    sb_onay = _kapi.storyboard_sorunu(film) if _kapi.zorunlu_mu(film) else ""
+    niyet_yeni = _kapi.zorunlu_mu(film, en_az=_kapi.NIYET_SURUM)
+    niyet_ok = sum(1 for d in _kapi.niyet_durumlari(film).values() if d == "ok")
+    niyet_sorun = _kapi.niyet_sorunu(film) if niyet_yeni else ""
+    asamalar = [
+        ("0 Brief", not _kapi.brief_sorunu(film) and bool(bolgeler),
+         f"{_ortak.brief_dolu_satir(film / '00_brief' / 'brief.md')} icerikli satir, bolge: {', '.join(bolgeler) or 'YOK'}"),
+        ("1 Mimari", all(dolu(film / "01_bible" / f) for f in ("01-concept-logline.md", "04-character-bible.md")), ""),
+        ("2 Gorunum ve ses dunyasi", bool(cont.get("characters") or cont.get("locations")), f"{len(cont.get('characters', {}))} karakter, "
+         f"{len(cont.get('locations', {}))} mekan kilidi"),
+        ("3 Senaryo", any(dolu(p) for p in (film / "02_senaryo").glob("*")) if (film / "02_senaryo").exists() else False, ""),
+        ("4 Previz", bool(shots) and bool(sb) and not sb_onay and not niyet_sorun,
+         f"{len(shots)} plan, {len(kf)} keyframe, {len(sb)} tahta sayfasi"
+         + (f", niyet {niyet_ok}/{len(shots)} onaylı" if niyet_yeni else "")
+         + (f"; {sb_onay}" if sb and sb_onay else "")
+         + (f" (+{len(sb_elle)} hat disi storyboard" + ("" if sb else "; 'storyboard tahta' ile yeniden uret") + ")"
+            if sb_elle else "")),
+        ("5 Cekim", bool(shots) and all(s["id"] in secili for s in shots),
+         f"{len(log)} take, {len(secili)}/{len(shots)} plan SECILDI"),
+        ("6 Kurgu", bool(ed.get("klipler")), f"{len(ed.get('klipler', []))} klip, {len(ed.get('ses', []))} ses seridi"),
+        ("7 Muzik", bool(cues) and secili_cue == len(cues), f"{secili_cue}/{len(cues)} cue secili"),
+        ("8 Kilit + 4K", bool(k4) and len(k4) >= len(ed.get("klipler", [])) > 0, f"{len(k4)} 4K master"),
+        ("9 Ses/Renk/Teslim", rapor.exists(), f"lisans raporu {'var' if rapor.exists() else 'yok'}"),
+        ("10 Dagitim/Arsiv", bool(arsiv), f"{len(arsiv)} arsiv paketi"),
+    ]
+    h3 = any(x.get("engine", "h3") == "h3" for x in shots)
+    lisans = {"bolge": ", ".join(bolgeler) or "(belirlenmedi)", "h3_kabul": sl.get("h3_lisans_kabul") is True,
+              "h3_engel": _ortak.h3_bolge_sorunu(sl) if h3 else "",
+              "red_secim": _kapi.red_secim_sorunu(log), "atlamalar": _kapi.onay_oku(film)["atlamalar"],
+              "zorunlu": _kapi.zorunlu_mu(film),
+              "gramer": _gramer.film_uyarilari(film, stres=_kapi.zorunlu_mu(film))}
+    return asamalar, gpu, lisans
+
+
+def durum_etiketleri(asamalar, serbest=()):
+    """Her asamaya tamam / SIRADAKI / ATLANDI / bekliyor etiketi verir.
+    Sonraki bir asama tamamken eksik kalan asama 'ATLANDI' (kapi ihlali) olarak isaretlenir;
+    SIRADAKI, son tamamlanan asamadan sonraki ilk eksik asamadir. 'serbest' indeksli asamalarin
+    erken bitmesi oncekileri ATLANDI yapmaz (Music-First islerde muzik)."""
+    tamam = [ok for _, ok, _ in asamalar]
+    son_tamam = max((i for i, ok in enumerate(tamam) if ok and i not in serbest), default=-1)
+    siradaki = next((i for i in range(son_tamam + 1, len(tamam)) if not tamam[i]), None)
+    etiket = []
+    for i, ok in enumerate(tamam):
+        if ok:
+            etiket.append("tamam")
+        elif i < son_tamam:
+            etiket.append("ATLANDI")
+        elif i == siradaki:
+            etiket.append("SIRADAKI")
+        else:
+            etiket.append("bekliyor")
+    return etiket
+
+
+def siradaki_adim(asamalar, etiket):
+    """STATE.md 'Siradaki tek adim' onerisi: once atlanmis kapi, yoksa SIRADAKI asama."""
+    for aranan, onek in (("ATLANDI", "geriye donuk tamamla: "), ("SIRADAKI", "")):
+        i = next((i for i, e in enumerate(etiket) if e == aranan), None)
+        if i is not None:
+            return f"{asamalar[i][0]}: {onek}{ADIM.get(i, '')}"
+    return "tum asamalar tamam"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("film")
+    ap.add_argument("--yazma", action="store_true")
+    a = ap.parse_args()
+    film = _ortak.film_yolu(a.film)
+    asamalar, gpu, lisans = tara(film)
+    etiket = durum_etiketleri(asamalar, serbest=SERBEST)
+    satir = [BAS, f"_Otomatik durum ({datetime.datetime.now():%Y-%m-%d %H:%M}, durum.py)_", "",
+             f"- Gosterim bolgesi: {lisans['bolge']} | H3 lisans kabulu: {'evet' if lisans['h3_kabul'] else 'hayir'}"
+             + (f" | **H3 KAPISI: {lisans['h3_engel']}**" if lisans["h3_engel"] else ""), "",
+             "| Asama | Durum | Kanit |", "|---|---|---|"]
+    for (ad, _, kanit), e in zip(asamalar, etiket):
+        satir.append(f"| {ad} | {e} | {kanit} |")
+    atlanan = [ad for (ad, _, _), e in zip(asamalar, etiket) if e == "ATLANDI"]
+    if atlanan:
+        satir += ["", f"- **UYARI: kapisi atlanmis asamalar:** {', '.join(atlanan)} (SKILL.md: sira atlanmaz; geriye donuk tamamla)"]
+    if lisans["red_secim"]:
+        satir += ["", f"- **UYARI: {lisans['red_secim']}**"]
+    for x in lisans["atlamalar"]:
+        satir += ["", f"- **KAPI ATLANDI ({x['kapi']}, {x['zaman']}):** {x['gerekce']}"]
+    if not lisans["zorunlu"]:
+        satir += ["", "- Not: 2.4.0 oncesi film; onay kapilari yalniz uyarir, engellemez."]
+    if lisans["gramer"]:
+        satir += ["", f"- {len(lisans['gramer'])} yaratici gramer uyarisi (engellemez; ayrinti: `sinema.py onay liste <film>`)"]
+    satir += ["", f"- **Siradaki tek adim:** {siradaki_adim(asamalar, etiket)}",
+              "", f"- Toplam olculen GPU suresi (take-log): {gpu:.2f} saat", SON]
+    blok = "\n".join(satir)
+    print(blok)
+    if a.yazma:
+        return
+    st = film / "STATE.md"
+    metin = st.read_text(encoding="utf-8") if st.exists() else f"# STATE: {film.name}\n"
+    if BAS in metin and SON in metin:
+        metin = metin[:metin.index(BAS)] + blok + metin[metin.index(SON) + len(SON):]
+    else:
+        metin = metin.rstrip() + "\n\n## Otomatik durum\n\n" + blok + "\n"
+    st.write_text(metin, encoding="utf-8")
+    print(f"\nSTATE.md guncellendi: {st}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,43 @@
+{
+  "name": "filmfactory",
+  "version": "1.0.0",
+  "description": "Motion Graphics, tanıtım filmleri, animasyon ve video art üretimi için lisansı doğrulanmış araç ve ajan skill'lerinin merkezi.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "doctor": "npx hyperframes doctor",
+    "init:video": "npx hyperframes init",
+    "check:smoke": "cd projects/smoke-test && npx hyperframes check",
+    "render:smoke": "cd projects/smoke-test && npx hyperframes render --output ../../out/smoke-test.mp4 --fps 24 --quality delivery",
+    "verify:smoke": "npm run check:smoke && npm run render:smoke && /opt/homebrew/bin/ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height,r_frame_rate,nb_frames -of default=noprint_wrappers=1 out/smoke-test.mp4",
+    "install:list": "./scripts/install-toolkit.sh --list",
+    "install:tools": "./scripts/install-toolkit.sh",
+    "comfyui": "./scripts/start-comfyui.sh",
+    "videoturko:size": "./scripts/videoturko-broll.sh --size",
+    "videoturko:clean": "./scripts/videoturko-broll.sh --clean",
+    "videoturko:test": "./scripts/videoturko-broll.sh vendor/videoturko/docs/ornek_istem_R0.txt 56 640 384",
+    "videoturko:upscale": "./scripts/videoturko-upscale.sh",
+    "skills:sync": "./scripts/skills-sync.sh",
+    "film:yeni": "vendor/videoturko/.venv/bin/python skills/sinema-studyo/scripts/sinema.py baslat",
+    "sinema:doctor": "FILMFACTORY_ROOT=$PWD vendor/videoturko/.venv/bin/python skills/sinema-studyo/scripts/sinema.py doctor",
+    "sinema:test": "vendor/videoturko/.venv/bin/python skills/sinema-studyo/tests/smoke.py"
+  },
+  "keywords": [
+    "motion-graphics",
+    "video",
+    "hyperframes",
+    "gsap",
+    "license-cleared"
+  ],
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "gsap": "^3.15.1",
+    "hydra-synth": "^1.4.0",
+    "hyperframes": "^0.9.85",
+    "p5": "^2.4.0",
+    "three": "^0.187.0"
+  }
+}

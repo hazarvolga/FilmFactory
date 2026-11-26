@@ -1,0 +1,152 @@
+import { useState } from 'react';
+import { apiFetch } from '../api';
+
+type Json = Record<string, unknown>;
+type Group = 'characters' | 'locations' | 'time_of_day';
+
+interface Link { shot: string; location: string; time: string; characters: string[] }
+interface Oneri {
+  characters: Record<string, string>;
+  locations: Record<string, string>;
+  time_of_day: Record<string, string>;
+  capture_lock: string;
+  grade_lock: string;
+  plan_baglari: Link[];
+}
+
+interface Props {
+  slug: string;
+  data: Json;
+  onApply: (next: Json) => void;
+  notify: (msg: string) => void;
+  hasBrief: boolean;
+  onGoBrief: () => void;
+}
+
+const GROUP_LABEL: Record<Group, string> = { characters: 'Karakter', locations: 'Mekân', time_of_day: 'Günün saati' };
+const LOCK_LABEL: Record<'capture_lock' | 'grade_lock', string> = { capture_lock: 'Kamera dili', grade_lock: 'Renk dili' };
+
+/** "Brief'ten oner": the local model proposes continuity from the brief and shots; the director accepts each item. */
+export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoBrief }: Props) {
+  const [oneri, setOneri] = useState<Oneri | null>(null);
+  const [uyarilar, setUyarilar] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const groupOf = (g: Group) => (data[g] as Record<string, unknown>) || {};
+  const empty = (['characters', 'locations', 'time_of_day'] as Group[]).every((g) => !Object.keys(groupOf(g)).length);
+
+  const ask = async () => {
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ oneri: Oneri; uyarilar: string[] }>(`/api/projects/${slug}/continuity/draft`, { method: 'POST' });
+      setOneri(res.oneri);
+      setUyarilar(res.uyarilar);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Öneri hazırlanamadı');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const drop = (g: Group, id: string) => oneri && setOneri({ ...oneri, [g]: Object.fromEntries(Object.entries(oneri[g]).filter(([k]) => k !== id)) });
+  const accept = (g: Group, id: string) => {
+    if (!oneri) return;
+    if (id in groupOf(g)) {
+      notify(`${id} zaten var; mevcut tarif korundu.`);
+    } else {
+      onApply({ ...data, [g]: { ...groupOf(g), [id]: oneri[g][id] } });
+    }
+    drop(g, id);
+  };
+  const acceptLock = (k: 'capture_lock' | 'grade_lock') => {
+    if (!oneri) return;
+    onApply({ ...data, [k]: oneri[k] });
+    setOneri({ ...oneri, [k]: '' });
+  };
+  const acceptAll = () => {
+    if (!oneri) return;
+    let next: Json = { ...data };
+    for (const g of ['characters', 'locations', 'time_of_day'] as Group[]) {
+      next = { ...next, [g]: { ...oneri[g], ...((next[g] as Json) || {}) } };
+    }
+    for (const k of ['capture_lock', 'grade_lock'] as const) {
+      if (oneri[k] && !String(next[k] || '').trim()) next = { ...next, [k]: oneri[k] };
+    }
+    onApply(next);
+    setOneri({ ...oneri, characters: {}, locations: {}, time_of_day: {}, capture_lock: '', grade_lock: '' });
+    notify('Öneriler forma eklendi; mevcut tarifler korundu. Kaydetmeyi unutmayın.');
+  };
+
+  const link = async () => {
+    if (!oneri) return;
+    setLinking(true);
+    try {
+      const res = await apiFetch<{ updated: string[] }>(`/api/projects/${slug}/shots/links`, {
+        method: 'PUT', body: JSON.stringify({ links: oneri.plan_baglari }),
+      });
+      notify(`${res.updated.length} plan mekân ve saat kimliklerine bağlandı.`);
+      setOneri({ ...oneri, plan_baglari: [] });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? `${err.message} (önce "Sürekliliği kaydet" deyin)` : 'Planlar bağlanamadı');
+    } finally {
+      setLinking(false);
+    }
+  };
+
+  const pending = oneri ? (['characters', 'locations', 'time_of_day'] as Group[]).flatMap((g) =>
+    Object.entries(oneri[g]).map(([id, tarif]) => ({ g, id, tarif }))) : [];
+  const locks = oneri ? (['capture_lock', 'grade_lock'] as const).filter((k) => oneri[k]) : [];
+
+  return (
+    <section className={`panel suggest-panel ${empty && !oneri ? 'suggest-empty' : ''}`} aria-label="Brief'ten öneri">
+      <div className="panel-title">
+        <span>{empty && !oneri ? "Hızlı başlangıç: Brief'inizden öneri hazırlansın mı?" : "Brief'ten öneri"}</span>
+        <button className="btn btn-sm btn-primary" disabled={busy || !hasBrief} onClick={ask}>
+          {busy ? 'Hazırlanıyor...' : oneri ? 'Yeniden öner' : "Brief'ten öner"}
+        </button>
+      </div>
+      {!oneri && (
+        <p className="hint">Yerel dil modeli brief'inizden (ve varsa anlatımınızdan) karakterleri, mekânları, günün saatlerini ve kamera kurallarını önerir.
+          Hiçbir şey kendiliğinden kaydedilmez; her öneriyi siz kabul edersiniz.
+          {!hasBrief && <> Önce <button className="link-btn" onClick={onGoBrief}>Brief'i doldurun</button>.</>}</p>
+      )}
+      {uyarilar.length > 0 && <p className="hint warn-text">{uyarilar.join(' · ')}</p>}
+      {(pending.length > 0 || locks.length > 0) && (
+        <>
+          <ul className="suggest-list">
+            {pending.map(({ g, id, tarif }) => (
+              <li key={`${g}-${id}`}>
+                <span className="source-tag model">{GROUP_LABEL[g]}</span>
+                <span className="mono">{id}</span>
+                <span className="suggest-text">{tarif}</span>
+                <button className="btn btn-sm" onClick={() => accept(g, id)}>Kabul</button>
+                <button className="btn btn-sm btn-ghost" onClick={() => drop(g, id)}>Sil</button>
+              </li>
+            ))}
+            {locks.map((k) => (
+              <li key={k}>
+                <span className="source-tag model">{LOCK_LABEL[k]}</span>
+                <span />
+                <span className="suggest-text">{oneri![k]}</span>
+                <button className="btn btn-sm" onClick={() => acceptLock(k)}>Kullan</button>
+                <button className="btn btn-sm btn-ghost" onClick={() => setOneri({ ...oneri!, [k]: '' })}>Sil</button>
+              </li>
+            ))}
+          </ul>
+          <div className="actions-row"><button className="btn btn-sm btn-primary" onClick={acceptAll}>Tümünü kabul et</button></div>
+        </>
+      )}
+      {oneri && pending.length === 0 && locks.length === 0 && oneri.plan_baglari.length > 0 && (
+        <div className="suggest-links">
+          <p className="hint">Kaydettikten sonra planları bu kimliklere bağlayın; keyframe istemleri tarifleri doğrudan kullanır:</p>
+          <ul className="plain-list">
+            {oneri.plan_baglari.map((b) => (
+              <li key={b.shot} className="mono">{b.shot}: {[b.location, b.time, ...b.characters].filter(Boolean).join(', ') || '-'}</li>
+            ))}
+          </ul>
+          <button className="btn btn-sm" disabled={linking} onClick={link}>{linking ? 'Bağlanıyor...' : 'Planlara bağla'}</button>
+        </div>
+      )}
+    </section>
+  );
+}

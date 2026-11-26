@@ -1,0 +1,36 @@
+{
+  "film": "{{SLUG}}",
+  "fps": 24,
+  "territory": [],
+  "h3_lisans_kabul": false,
+  "shots": [
+    {
+      "id": "sc01_sh01",
+      "scene": 1,
+      "priority": "HERO",
+      "engine": "h3",
+      "size": "Extreme wide shot",
+      "angle": "high angle",
+      "move": "slow aerial orbit to the right",
+      "duration_s": 6,
+      "purpose": "establish the place and the scale",
+      "emotion": "anticipation",
+      "cut_relation": "opens the film; cuts to sc01_sh02 on the crane movement",
+      "beat": "",
+      "coverage": "master",
+      "characters": [],
+      "location": "",
+      "time": "",
+      "action": "",
+      "start_state": "",
+      "lighting": "",
+      "mood": "",
+      "audio": "",
+      "keyframe": null,
+      "chain_from": null,
+      "continuity_note": "",
+      "seeds": [42],
+      "niyet": null
+    }
+  ]
+}

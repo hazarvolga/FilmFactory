@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""sinema-studyo kapilari: SKILL.md'deki onay kapilarinin kodla uygulanan hali (2.4.0).
+
+Her `*_sorunu` fonksiyonu sorun yoksa '' (veya bos liste), varsa Turkce gerekce doner; kendisi cikis yapmaz.
+Engelleme tek yerde: `uygula`. Onay kayitlari <film>/onaylar.json dosyasinda tutulur (yazan: onay.py).
+
+Kapilar yalniz `hat_surumu >= 2.4` olan filmlerde engeller (film_baslat.py yeni filmde yazar).
+Daha eski filmlerde ayni kontrol uyari basar ve devam eder: suren uretimler yarida kalmasin.
+"""
+import datetime
+import hashlib
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import _niyet
+import _ortak
+import _tarif
+
+ZORUNLU_SURUM = (2, 4)
+NIYET_SURUM = (2, 6)
+BRIEF_ZORUNLU = {          # etiket -> brief.md alan basliginda aranan kok (kucuk harf, Turkce karaktersiz)
+    "Amac": "amac", "Sure": "sure", "Platform": "platform", "Gosterim bolgesi": "bolge", "GPU butcesi": "gpu",
+}
+REC709_ETIKET = {"color_range": "tv", "color_space": "bt709", "color_transfer": "bt709", "color_primaries": "bt709"}
+MLX_SUREC = re.compile(r"mlx[-_ ]?serve", re.I)
+MLX_RSS_GB_MAX = 4.0
+
+
+# ---------------------------------------------------------------- onay kaydi
+def onay_yolu(film):
+    return Path(film) / "onaylar.json"
+
+
+def onay_oku(film):
+    veri = _ortak.json_oku(onay_yolu(film), {})
+    return {"hat_surumu": veri.get("hat_surumu"), "onaylar": veri.get("onaylar", {}),
+            "atlamalar": veri.get("atlamalar", [])}
+
+
+def zorunlu_mu(film, en_az=ZORUNLU_SURUM):
+    """Film `en_az` (varsayilan 2.4) ve sonrasi bir hatla mi acildi? Degilse kapilar yalniz uyarir."""
+    surum = str(onay_oku(film)["hat_surumu"] or "")
+    parca = re.findall(r"\d+", surum)[:2]
+    return len(parca) == 2 and tuple(int(x) for x in parca) >= en_az
+
+
+def simdi():
+    return datetime.datetime.now().isoformat(timespec="seconds")
+
+
+def dosya_ozeti(dosyalar):
+    """Dosya adlari ve iceriklerinin sha256'si; onaylanan sey degisince onay bayatlasin diye."""
+    h = hashlib.sha256()
+    for p in sorted(Path(x) for x in dosyalar):
+        h.update(p.name.encode("utf-8"))
+        h.update(p.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def metin_ozeti(*parcalar):
+    return hashlib.sha256("\x1f".join(str(p) for p in parcalar).encode("utf-8")).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------- A4 keyframe goz kapisi
+def keyframe_dosyalari(film, shot):
+    return [Path(film) / shot[k] for k in ("keyframe", "end_keyframe") if shot.get(k)]
+
+
+def keyframe_durumlari(film):
+    """Keyframe'i olan her plan icin goz denetimi durumu: 'ok' | 'eksik' | 'bayat' (kare denetimden sonra degismis)."""
+    sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
+    kayit = onay_oku(film)["onaylar"].get("keyframe", {})
+    durum = {}
+    for s in sl.get("shots", []):
+        dosyalar = [p for p in keyframe_dosyalari(film, s) if p.exists()]
+        if not dosyalar:
+            continue
+        k = kayit.get(s["id"])
+        durum[s["id"]] = "eksik" if not k else ("ok" if k.get("ozet") == dosya_ozeti(dosyalar) else "bayat")
+    return durum
+
+
+def keyframe_sorunu(film):
+    """Shotlist'teki her keyframe icin guncel 3 maddelik goz denetimi (bakis, anatomi, fizik) var mi?"""
+    durum = keyframe_durumlari(film)
+    eksik = [sid for sid, d in durum.items() if d == "eksik"]
+    bayat = [sid for sid, d in durum.items() if d == "bayat"]
+    parca = []
+    if eksik:
+        parca.append(f"goz denetimi kaydi yok: {', '.join(eksik)}")
+    if bayat:
+        parca.append(f"kare degismis, denetim bayat: {', '.join(bayat)}")
+    return "; ".join(parca) + (" ('onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok')" if parca else "")
+
+
+# ---------------------------------------------------------------- A1 storyboard onayi
+def storyboard_dosyalari(film):
+    return sorted((Path(film) / "03_previz").glob("storyboard_p*.png"))
+
+
+def storyboard_sorunu(film):
+    tahta = storyboard_dosyalari(film)
+    if not tahta:
+        return "storyboard tahtasi yok ('storyboard tahta' ile uret)"
+    k = onay_oku(film)["onaylar"].get("storyboard")
+    if not k:
+        return "storyboard tahtasi icin yonetmen onayi yok ('onay ver --kapi storyboard --not \"<yonetmenin sozu>\"')"
+    if k.get("ozet") != dosya_ozeti(tahta):
+        return "storyboard onayi bayat: tahta onaydan sonra degismis, yeniden onaylat"
+    return ""
+
+
+# ---------------------------------------------------------------- A3 tema onayi
+def tema_ozeti(tema):
+    return metin_ozeti(tema.get("motif", ""), tema.get("akorlar", ""))
+
+
+def tema_oku(film, ad):
+    sp = _ortak.json_oku(Path(film) / "06_ses" / "score_plan.json", {"temalar": {}})
+    return sp.get("temalar", {}).get(ad)
+
+
+def tema_sorunu(film, ad):
+    tema = tema_oku(film, ad)
+    if not tema:
+        return f"score_plan.json temalar.{ad} yok"
+    k = onay_oku(film)["onaylar"].get("tema", {}).get(ad)
+    if not k:
+        return f"tema {ad} icin yonetmen onayi yok ('onay ver --kapi tema --tema {ad} --not \"<yonetmenin sozu>\"')"
+    if k.get("ozet") != tema_ozeti(tema):
+        return f"tema {ad} onayi bayat: motif veya akorlar onaydan sonra degismis"
+    return ""
+
+
+# ---------------------------------------------------------------- 2.6 niyet karti ve bitis karesi
+def _planlar(film):
+    return _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []}).get("shots", [])
+
+
+def niyet_durumlari(film):
+    """Plan basina 'yok' | 'eksik' | 'onaysiz' | 'bayat' | 'ok'. Hat 2.6 oncesi filmde bos sozluk."""
+    if not zorunlu_mu(film, en_az=NIYET_SURUM):
+        return {}
+    kayit = onay_oku(film)["onaylar"].get("niyet", {})
+    durum = {}
+    for s in _planlar(film):
+        kart = s.get("niyet")
+        if not kart:
+            durum[s["id"]] = "yok"
+        elif _tarif.eksik_soru(kart):
+            durum[s["id"]] = "eksik"
+        elif s["id"] not in kayit:
+            durum[s["id"]] = "onaysiz"
+        else:
+            durum[s["id"]] = "ok" if kayit[s["id"]].get("ozet") == _niyet.icerik_ozeti(kart) else "bayat"
+    return durum
+
+
+NIYET_ACIKLAMA = (("yok", "niyet karti yok"), ("eksik", "kart eksik"),
+                  ("onaysiz", "yonetmen onayi yok"), ("bayat", "kart onaydan sonra degismis"))
+
+
+def niyet_sorunu(film, shotlar=None):
+    """Secili planlarin hepsi 'ok' degilse durumlara gore gruplanmis tek mesaj."""
+    durum = {k: v for k, v in niyet_durumlari(film).items() if shotlar is None or k in shotlar}
+    parca = []
+    for ad, aciklama in NIYET_ACIKLAMA:
+        ids = [k for k, v in durum.items() if v == ad]
+        if ids:
+            parca.append(f"{aciklama}: {', '.join(ids)}")
+    if not parca:
+        return ""
+    return ("; ".join(parca) + " ('niyet yaz' ile kart yaz, 'niyet duzelt' ile tamamla, "
+            "'onay ver --kapi niyet --shot <id> --not \"<yonetmenin sozu>\"' ile onayla)")
+
+
+def bitis_karesi_sorunu(film, shotlar=None):
+    """Iki kareli plan turunda (tarif `iki_kare`) mevcut bir end_keyframe dosyasi sart."""
+    if not zorunlu_mu(film, en_az=NIYET_SURUM):
+        return ""
+    eksik = []
+    for s in _planlar(film):
+        kart = s.get("niyet")
+        if not kart or (shotlar is not None and s["id"] not in shotlar):
+            continue
+        if not _tarif.tur_var_mi(kart.get("plan_turu")) or not _tarif.tarif(kart["plan_turu"])["iki_kare"]:
+            continue
+        bitis = s.get("end_keyframe")
+        if not bitis or not (Path(film) / bitis).is_file():
+            eksik.append(s["id"])
+    if not eksik:
+        return ""
+    return f"bitis karesi yok: {', '.join(eksik)} ('gorsel kare --hangi bitis' ile uret)"
+
+
+# ---------------------------------------------------------------- 2.6 kesilemez an (kurgu kapisi)
+def _an_penceresi(kart):
+    """Isaretli anin (bas, bit) saniye penceresi; pencereyi tanimayan plan turunde veya isaretsizde None.
+    Pencere genisligi 0 olan turde pencere anin kendisidir."""
+    an = kart.get("an") or {}
+    sn = an.get("sn")
+    if not _tarif.tur_var_mi(kart.get("plan_turu")) or isinstance(sn, bool) or not isinstance(sn, (int, float)):
+        return None
+    return _tarif.kesilemez_penceresi(kart) or (sn, sn)
+
+
+def _kesilemez_klip_sorunu(sid, kart, klipler, fps):
+    """Tek kesilemez plan icin sorun metni ya da ''. Klipler yalniz o planin klipleridir."""
+    pencere = _an_penceresi(kart)
+    take = (kart.get("an") or {}).get("take")
+    if pencere is None:
+        ilk = klipler[0]["take"]
+        return (f"{sid}: asil an işaretlenmemiş ('niyet an <film> {sid} --take {ilk} --kare N')")
+    uygun = [k for k in klipler if k["take"] == take]
+    if not uygun:
+        return (f"{sid}: asil an bayat: '{take}' take'inde işaretli, kurgudaki take "
+                f"{', '.join(sorted({k['take'] for k in klipler}))} (kurguda kullanılan take'te yeniden işaretle)")
+    for k in uygun:
+        if k["giris"] / fps <= pencere[0] and pencere[1] <= k["cikis"] / fps:
+            return ""
+    aralik = "; ".join(f"{k['giris'] / fps:.2f}-{k['cikis'] / fps:.2f} sn" for k in uygun)
+    return f"{sid}: asil an kurgu dışında (pencere {pencere[0]:.2f}-{pencere[1]:.2f} sn, klip {aralik})"
+
+
+def kesilemez_sorunu(film, klipler, fps):
+    """Kesilemez kartli planlarda isaretli an, kurgudaki bir klibin icinde mi? `klipler`:
+    {shot, take (stem), giris, cikis (kare, cikis dahil degil)}. Kartsiz veya kesilemez olmayan plan atlanir."""
+    parca = []
+    for sid in dict.fromkeys(k["shot"] for k in klipler):
+        kart = _niyet.kart_oku(film, sid)
+        if not kart or not kart.get("kesilemez"):
+            continue
+        sorun = _kesilemez_klip_sorunu(sid, kart, [k for k in klipler if k["shot"] == sid], fps)
+        if sorun:
+            parca.append(sorun)
+    return "; ".join(parca)
+
+
+# ---------------------------------------------------------------- A2 RED take secimi
+def red_secim_sorunu(log, shotlar=None):
+    """Kalite kapisi RED veren take, 'not' sutununda pafta gerekcesi olmadan SECILDI yapilamaz."""
+    kotu = sorted({f"{r.get('shot', '?')} ({r.get('take', '?')})" for r in log
+                   if r.get("karar", "").upper() == "SECILDI" and r.get("kapi", "").upper() == "RED"
+                   and not (r.get("not") or "").strip() and (shotlar is None or r.get("shot") in shotlar)})
+    if not kotu:
+        return ""
+    return (f"kalite kapisi RED olan take gerekcesiz SECILDI: {', '.join(kotu)} "
+            "(paftaya bak; kabul ediyorsan take-log.csv 'not' sutununa gerekceyi yaz, etmiyorsan yeniden cek)")
+
+
+# ---------------------------------------------------------------- A5 Rec.709
+def video_akisi(dosya):
+    """ffprobe ile ilk video akisinin renk etiketleri. Dosya okunamazsa bos sozluk."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=pix_fmt,color_range,color_space,color_transfer,color_primaries",
+                        "-of", "default=noprint_wrappers=1", str(dosya)], capture_output=True, text=True)
+    return dict(satir.split("=", 1) for satir in r.stdout.splitlines() if "=" in satir)
+
+
+def rec709_sorunu(v, master=False):
+    """Gercek Rec.709 (ogrenilenler.md 11): sinirli aralik + bt709 matris, transfer ve primaries; master 10-bit."""
+    yanlis = [f"{alan}={v.get(alan) or 'yok'} (beklenen {beklenen})"
+              for alan, beklenen in REC709_ETIKET.items() if v.get(alan) != beklenen]
+    if master and "10" not in (v.get("pix_fmt") or ""):
+        yanlis.append(f"pix_fmt={v.get('pix_fmt') or 'yok'} (master 10-bit olmali)")
+    return "; ".join(yanlis)
+
+
+# ---------------------------------------------------------------- A6 teslim
+def teslim_sorunlari(film):
+    """Arsiv/teslim oncesi: guncel lisans raporu, kapali inceleme notlari, Rec.709 etiketli master'lar."""
+    film = Path(film)
+    teslim = film / "08_teslim"
+    sorun = []
+    rapor, haklar = teslim / "LICENSE_REPORT.md", teslim / "rights.json"
+    if not rapor.exists():
+        sorun.append("lisans raporu yok ('lisans <film>' calistir)")
+    elif haklar.exists() and haklar.stat().st_mtime > rapor.stat().st_mtime:
+        sorun.append("lisans raporu eski: rights.json rapordan sonra degismis ('lisans <film>' yeniden)")
+    notlar = _ortak.json_oku(film / "05_kurgu" / "inceleme.json", {"notlar": []}).get("notlar", [])
+    acik = [n for n in notlar if n.get("durum") == "acik"]
+    if acik:
+        sorun.append(f"{len(acik)} acik inceleme notu var ('inceleme liste', duzelt, 'inceleme kapat')")
+    for m in sorted(list(teslim.glob("*.mp4")) + list((teslim / "masters").glob("*.mp4"))):
+        renk = rec709_sorunu(video_akisi(m))
+        if renk:
+            sorun.append(f"{m.name} Rec.709 degil: {renk}")
+    return sorun
+
+
+# ---------------------------------------------------------------- A7 bellek
+def mlx_rss_gb():
+    """Calisan MLX-Serve sureclerinin toplam RSS'i (GB). Olculemezse 0."""
+    r = subprocess.run(["ps", "-axo", "rss=,command="], capture_output=True, text=True)
+    kb = 0
+    for satir in r.stdout.splitlines():
+        parca = satir.strip().split(None, 1)
+        if len(parca) == 2 and parca[0].isdigit() and MLX_SUREC.search(parca[1]):
+            kb += int(parca[0])
+    return kb / (1024 * 1024)
+
+
+def mlx_bellek_sorunu(rss_gb, esik_gb=MLX_RSS_GB_MAX):
+    if rss_gb <= esik_gb:
+        return ""
+    return (f"MLX-Serve {rss_gb:.1f} GB bellek tutuyor (esik {esik_gb:g} GB): H3 ~29 GB ister, 48 GB'ta tasar. "
+            "MLX-Serve arayuzunden buyuk modelleri bosalt veya uygulamayi kapat")
+
+
+# ---------------------------------------------------------------- brief
+def _sade(metin):
+    return metin.lower().translate(str.maketrans("çğıöşüâî", "cgiosuai"))
+
+
+def brief_eksik_alanlar(yol):
+    p = Path(yol)
+    dolu = set()
+    for satir in (p.read_text(encoding="utf-8").splitlines() if p.exists() else []):
+        if ":" not in satir:
+            continue
+        etiket, deger = satir.split(":", 1)
+        deger = deger.strip().strip("*").strip()
+        if not deger or (deger.startswith("(") and deger.endswith(")")):
+            continue
+        etiket = _sade(etiket.split("(")[0])
+        dolu.update(ad for ad, kok in BRIEF_ZORUNLU.items() if kok in etiket)
+    return [ad for ad in BRIEF_ZORUNLU if ad not in dolu]
+
+
+def brief_sorunu(film):
+    """Yeni hat: zorunlu alanlar dolu mu. Eski hat: _ortak'taki 5 icerikli satir kurali."""
+    if not zorunlu_mu(film):
+        return _ortak.brief_sorunu(film)
+    eksik = brief_eksik_alanlar(Path(film) / "00_brief" / "brief.md")
+    return f"brief'te zorunlu alan(lar) bos: {', '.join(eksik)}" if eksik else ""
+
+
+# ---------------------------------------------------------------- uygulama
+def atlama_yaz(film, kapi, gerekce, komut=""):
+    veri = onay_oku(film)
+    kayit = {"kapi": kapi, "gerekce": gerekce.strip(), "komut": komut, "zaman": simdi()}
+    _ortak.json_yaz(onay_yolu(film), {**veri, "atlamalar": [*veri["atlamalar"], kayit]})
+
+
+def uygula(film, kapi, sorun, dry_run=False, atla=None, komut="", en_az=ZORUNLU_SURUM):
+    """Kapiyi uygular: sorun yoksa sessiz gecer; varsa yeni hat filminde cikis 3.
+    dry-run ve eski hat filmi yalniz uyarir; --kapi-atla gerekcesi onaylar.json'a yazilip gecilir."""
+    if not sorun:
+        return
+    print(f"{kapi} KAPISI: {sorun}.", file=sys.stderr)
+    if dry_run:
+        print("(dry-run: plan yine de gosteriliyor)", file=sys.stderr)
+        return
+    if not zorunlu_mu(film, en_az=en_az):
+        print(f"({'.'.join(map(str, en_az))} oncesi film: uyari verildi, engellenmedi)", file=sys.stderr)
+        return
+    if atla and atla.strip():
+        atlama_yaz(film, kapi, atla, komut)
+        print(f"(kapi yonetmen gerekcesiyle atlandi ve onaylar.json'a yazildi: {atla.strip()})", file=sys.stderr)
+        return
+    sys.exit(3)

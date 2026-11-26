@@ -1,0 +1,132 @@
+import { useCallback, useEffect, useState } from 'react';
+import { apiFetch } from './api';
+import { JobsModal } from './components/JobsModal';
+import { NewFilmModal } from './components/NewFilmModal';
+import { TopBar } from './components/TopBar';
+import { DEFAULT_STAGE, useRoute } from './hooks/useRoute';
+import { FilmWorkspace } from './pages/FilmWorkspace';
+import { KurulumPage } from './pages/KurulumPage';
+import { PanoPage } from './pages/PanoPage';
+import { ProjelerPage } from './pages/ProjelerPage';
+import type { JobSummary, ProjectSummary, TelemetryData } from './types';
+
+const SCANNED_KEY = 'ff.kurulum.goruldu';
+const DETAIL_KEY = 'ff.ayrinti';
+const JOB_POLL_MS = 5000;
+
+function readFlag(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeFlag(key: string, value: boolean): void {
+  try {
+    window.localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    // private mode: the setting lives for this visit only
+  }
+}
+
+export default function App() {
+  const [route, go] = useRoute();
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [telemetry, setTelemetry] = useState<TelemetryData | null>(null);
+  const [jobs, setJobs] = useState<JobSummary[]>([]);
+  const [detail, setDetail] = useState(() => readFlag(DETAIL_KEY));
+  const [jobsOpen, setJobsOpen] = useState(false);
+  const [newFilmOpen, setNewFilmOpen] = useState(false);
+  const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
+
+  const notify = useCallback((text: string) => {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev.slice(-3), { id, text }]);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4200);
+  }, []);
+
+  const loadProjects = useCallback(async () => {
+    try {
+      setProjects((await apiFetch<{ projects: ProjectSummary[] }>('/api/projects')).projects);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Projeler yuklenemedi');
+    }
+  }, [notify]);
+
+  const loadJobs = useCallback(async () => {
+    try {
+      setJobs((await apiFetch<{ jobs: JobSummary[] }>('/api/jobs')).jobs);
+    } catch {
+      // transient: the next poll retries
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProjects();
+    loadJobs();
+    apiFetch<TelemetryData>('/api/system/telemetry').then(setTelemetry).catch(() => undefined);
+    const es = new EventSource('/api/system/telemetry/stream');
+    es.addEventListener('telemetry', (ev) => {
+      try {
+        setTelemetry(JSON.parse((ev as MessageEvent).data));
+      } catch {
+        // malformed sample: keep the previous one
+      }
+    });
+    const timer = setInterval(loadJobs, JOB_POLL_MS);
+    return () => {
+      es.close();
+      clearInterval(timer);
+    };
+  }, [loadProjects, loadJobs]);
+
+  useEffect(() => {
+    if (!window.location.hash && !readFlag(SCANNED_KEY)) go({ page: 'kurulum' });
+  }, [go]);
+
+  const toggleDetail = () => {
+    setDetail((d) => {
+      writeFlag(DETAIL_KEY, !d);
+      return !d;
+    });
+  };
+  const openFilm = (slug: string) => go({ page: 'film', slug, stage: DEFAULT_STAGE });
+
+  return (
+    <div className={`app-shell ${detail ? 'detail' : 'calm'} page-${route.page}`}>
+      <TopBar route={route} projects={projects} telemetry={telemetry} jobs={jobs} detail={detail}
+        onToggleDetail={toggleDetail} onNavigate={go} onOpenJobs={() => { loadJobs(); setJobsOpen(true); }} />
+
+      {route.page === 'film' ? (
+        <FilmWorkspace slug={route.slug} stage={route.stage}
+          onStage={(stage) => go({ page: 'film', slug: route.slug, stage })}
+          telemetry={telemetry} notify={notify} onJobsChanged={loadJobs} onProjectsChanged={loadProjects} />
+      ) : (
+        <main className="page-body">
+          {route.page === 'kurulum' && (
+            <KurulumPage telemetry={telemetry} notify={notify}
+              onDone={() => { writeFlag(SCANNED_KEY, true); go({ page: 'pano' }); }} />
+          )}
+          {route.page === 'pano' && (
+            <PanoPage projects={projects} jobs={jobs} telemetry={telemetry} onOpenFilm={openFilm}
+              onNewFilm={() => setNewFilmOpen(true)} onAllProjects={() => go({ page: 'projeler' })} />
+          )}
+          {route.page === 'projeler' && (
+            <ProjelerPage projects={projects} onOpenFilm={openFilm} onNewFilm={() => setNewFilmOpen(true)} />
+          )}
+        </main>
+      )}
+
+      {jobsOpen && <JobsModal jobs={jobs} onClose={() => setJobsOpen(false)} onRefresh={loadJobs} />}
+      {newFilmOpen && (
+        <NewFilmModal notify={notify} onClose={() => setNewFilmOpen(false)}
+          onCreated={async (slug) => { setNewFilmOpen(false); await loadProjects(); openFilm(slug); }} />
+      )}
+
+      <div className="toast-stack" role="status" aria-live="polite">
+        {toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,76 @@
+/** brief.md <-> form rows. Line labels are kept exactly (the skill's brief gate reads them by root word);
+ *  only the values change. A value written as "(...)" in the template counts as empty, as in the gate. */
+
+export interface BriefRow {
+  index: number;
+  prefix: string;
+  label: string;
+  key: string;
+  value: string;
+}
+
+export interface FieldMeta {
+  key: string;
+  required: boolean;
+  help: string;
+  placeholder: string;
+  options?: string[];
+  long?: boolean;
+}
+
+const sade = (s: string) =>
+  s.toLowerCase().replace(/[çğıöşüâî]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i' }[c] || c));
+
+export const FIELDS: FieldMeta[] = [
+  { key: 'amac', required: true, help: 'Bu film ne işe yarayacak?', placeholder: 'örnek: kısa, sakin bir atmosfer filmi', long: true },
+  { key: 'izleyici', required: false, help: 'Kimler izleyecek?', placeholder: 'örnek: sosyal medya takipçileri' },
+  { key: 'sure', required: true, help: 'Toplam süre ne kadar olsun?', placeholder: 'örnek: 10 sn',
+    options: ['10 sn', '15 sn', '30 sn', '45 sn', '1 dk'] },
+  { key: 'platform', required: true, help: 'Nerede gösterilecek, hangi en-boy oranında?', placeholder: 'örnek: YouTube 16:9',
+    options: ['YouTube 16:9', 'Instagram Reels 9:16', 'TikTok 9:16', 'Sinema 21:9'] },
+  { key: 'bolge', required: true, help: 'Hangi ülkelerde gösterilecek? (Yayın ve lisans bölümünden alınır)', placeholder: 'TR' },
+  { key: 'ton', required: false, help: 'Filmin duygusu ve havası', placeholder: 'örnek: sakin, umutlu' },
+  { key: 'referans', required: false, help: 'Benzemesini istediğiniz işler ve her birinden alınacak tek nitelik', placeholder: 'yok', long: true },
+  { key: 'zorunlu', required: false, help: 'Mutlaka görünmesi gerekenler (marka, mesaj, jenerik)', placeholder: 'yok', long: true },
+  { key: 'yasak', required: false, help: 'Filmde asla olmaması gerekenler', placeholder: 'örnek: insan figürü, logo', long: true },
+  { key: 'ses', required: false, help: 'Anlatım, seslendirme, diyalog var mı?', placeholder: 'örnek: anlatım yok' },
+  { key: 'muzik', required: false, help: 'Müziğin karakteri (çalgı ve duygu, parça adı değil)', placeholder: 'örnek: sakin piyano' },
+  { key: 'teslim', required: false, help: 'Hangi biçimde ve ne zaman teslim edilecek?', placeholder: 'örnek: MP4, bu hafta' },
+  { key: 'gpu', required: true, help: 'Bilgisayar en fazla ne kadar süre üretim yapsın?', placeholder: 'örnek: 1 saat',
+    options: ['30 dk', '1 saat', '2 saat', '4 saat'] },
+];
+
+const ROOTS: [string, string][] = [
+  ['amac', 'amac'], ['izleyici', 'izleyici'], ['sure', 'sure'], ['platform', 'platform'], ['bolge', 'bolge'],
+  ['ton', 'ton'], ['referans', 'referans'], ['zorunlu', 'zorunlu'], ['yasak', 'yasak'], ['ses', 'ses'],
+  ['muzik', 'muzik'], ['teslim', 'teslim'], ['gpu', 'gpu'],
+];
+
+function keyOf(label: string): string {
+  const s = sade(label.split('(')[0]);
+  return ROOTS.find(([, root]) => s.includes(root))?.[0] || '';
+}
+
+export function parseBrief(md: string): BriefRow[] {
+  const rows: BriefRow[] = [];
+  md.split('\n').forEach((line, index) => {
+    if (!line.startsWith('- ')) return;
+    const bold = line.indexOf(':**');
+    const cut = bold >= 0 ? bold + 3 : line.indexOf(':') + 1;
+    if (cut <= 0) return;
+    const prefix = line.slice(0, cut);
+    const raw = line.slice(cut).trim();
+    const value = /^\(.*\)$/.test(raw) ? '' : raw;
+    const label = prefix.replace(/^- /, '').replace(/\*\*/g, '').replace(/:$/, '').trim();
+    rows.push({ index, prefix, label, key: keyOf(label), value });
+  });
+  return rows;
+}
+
+export function serializeBrief(md: string, values: Record<number, string>): string {
+  const lines = md.split('\n');
+  for (const row of parseBrief(md)) {
+    if (row.index in values) lines[row.index] = `${row.prefix} ${values[row.index].trim()}`.trimEnd();
+  }
+  return lines.join('\n');
+}

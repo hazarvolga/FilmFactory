@@ -1,0 +1,693 @@
+#!/usr/bin/env python3
+"""sinema-studyo gorsel masasi: referanstan uretim, bolgesel duzeltme, ekran bindirme.
+
+Sorun -> cozum:
+  * Her kare sifirdan metinle uretilince karakter ve mekan kayar  -> once REFERANS (karakter karti, mekan plakasi),
+    sonra her keyframe bu referanslardan DUZENLEME olarak uretilir (Qwen-Image-Edit, coklu goruntu).
+  * Kucuk bir degisiklik icin tum sahne yeniden uretiliyor     -> BOLGESEL duzeltme: yalniz secilen bolge yeniden
+    uretilir, bolge disindaki pikseller birebir korunur (model degil, kompozit garanti eder).
+  * Monitor / TV / telefon ekranlari                          -> EKRAN katmani: ekran icerigi ayri uretilir ve
+    plakaya (resim veya sabit kamerali video) kose sabitlemeyle bindirilir. Tek ekrani degistirmek GPU istemez.
+  * Uzuv deformasyonu                                         -> storyboard'u ESKIZ modunda yap; foto-gercekci
+    keyframe icin daha guclu modeli kullan; anatomi kontrolu ajanin gozle incelemesiyle (SKILL.md kurali).
+
+Komutlar:
+  gorsel.py karakter <film> --ad ayse [--tarif "..."] [--kaynak foto.png] [--aday 3]  karakter karti (on, 3/4, profil, boy)
+  gorsel.py mekan    <film> --ad guvenlik_odasi [--tarif "..."] [--aday 3]          bos mekan plakasi (insansiz)
+  gorsel.py onayla   <film> --karakter ayse|--mekan oda --dosya <png>               continuity.json'a referans olarak yazar
+  gorsel.py kare     <film> --shot sc02_sh03 [--aday 2] [--mod foto|eskiz] [--hangi baslangic|bitis|ikisi] [--dry-run]
+        shotlist'teki karakter ve mekan referanslarindan duzenleme ile keyframe (referans yoksa metinden)
+  gorsel.py duzelt   <goruntu> (--bolge x,y,w,h | --maske m.png) --talimat "<English edit>" [-o out.png] [--yumusak 12]
+        yalniz bolgeyi yeniden uretir; bolge disi piksel-piksel ayni kalir (dogrulanir)
+  gorsel.py detay    <goruntu> --bolge x,y,w,h [--talimat "..."] [--hedef 1536]
+        ayrinti gecisi: bolgeyi kirpar, yuksek cozunurlukte (varsayilan 1536 px) yeniden isler, yerine oturtur.
+        Kucuk nesneler, yuzler, eller, ekran yazilari, urun detaylari icin. Bolge disi birebir korunur.
+  gorsel.py ekran tanimla <film> --shot sc02_sh03 --ad M3 --koseler x1,y1,x2,y2,x3,y3,x4,y4   (sol-ust, sag-ust, sag-alt, sol-alt)
+  gorsel.py ekran icerik  <film> --shot sc02_sh03 --ad M3 (--dosya ekran.png|ekran.mp4 | --uret "<prompt>")
+  gorsel.py ekran bindir  <film> --shot sc02_sh03 [--kaynak plaka.png|take.mp4] [-o out]
+        tum ekranlari perspektifle bindirir (sabit kamera). Ekran ayarlari: parlaklik, tarama, opaklik
+  gorsel.py motorlar                                                                 tanimli gorsel motorlari
+
+Motorlar (config.json -> gorsel): MLX-Serve (FLUX.2 klein; metinden uretim ve /v1/images/edits ile duzenleme), mflux (Z-Image, Qwen-Image, Qwen-Image-Edit),
+mlx-gen veya kendi argv sablonun. Bayraklar surume gore degisebilir: ilk kullanimda --dry-run ve --help ile dogrula.
+"""
+import argparse
+import base64
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _ortak  # noqa: E402
+import _tarif  # noqa: E402
+from _ortak import hata, json_oku, json_yaz  # noqa: E402
+
+VARSAYILAN_MOTOR = {
+    "t2i": "mlx-serve",
+    "edit": "mlx-serve",
+    "argv": {
+        "mflux-zimage": ["mflux-generate-z-image-turbo", "--prompt", "{prompt}", "--width", "{w}", "--height", "{h}",
+                         "--seed", "{seed}", "--steps", "9", "--output", "{cikti}"],
+        "mflux-qwen": ["mflux-generate-qwen", "--prompt", "{prompt}", "--width", "{w}", "--height", "{h}",
+                       "--seed", "{seed}", "--steps", "20", "--output", "{cikti}"],
+        "mflux-qwen-edit": ["mflux-generate-qwen-edit", "--model", "{edit_model}", "--image-paths", "{gorseller*}",
+                            "--prompt", "{prompt}", "--steps", "20", "--seed", "{seed}", "--quantize", "{quantize}",
+                            "--output", "{cikti}"],
+        "mlxgen-qwen-edit": ["mlxgen", "generate", "--model", "{edit_model}", "--image", "{gorseller*}",
+                             "--prompt", "{prompt}", "--steps", "20", "--seed", "{seed}", "--output", "{cikti}"],
+    },
+    "edit_model": "Qwen/Qwen-Image-Edit-2511",
+    # 48 GB makinede 20B duzenleme modeli bf16 sigmaz: mflux yukleme sirasinda 4 bite indirir.
+    "quantize": 4,
+    # Saniye; asilirsa is acik hatayla durur (2026-11-26: sessiz 57 GB indirme "donma" gibi gorundu).
+    "zaman_asimi_sn": 1200,
+    # Yaklasik indirme boyutu (GB), uyari metni icin. Model onbellekte tam degilse indirme yapilmaz, hata verilir.
+    "model_gb": {"Qwen/Qwen-Image-Edit-2511": 58},
+}
+
+
+def hf_onbellek_durumu(model):
+    """('tam' | 'yarim' | 'yok'): HF onbellegindeki model. Yarim = .incomplete dosyasi var ya da snapshot yok."""
+    if not model or "/" not in model or Path(model).exists():
+        return "tam"
+    kok = Path(os.environ.get("HF_HUB_CACHE") or Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface") / "hub")
+    d = kok / f"models--{model.replace('/', '--')}"
+    if not d.is_dir():
+        return "yok"
+    if any((d / "blobs").glob("*.incomplete")) or not any((d / "snapshots").glob("*/*")):
+        return "yarim"
+    return "tam"
+
+
+def gcfg():
+    c = json.loads(json.dumps(VARSAYILAN_MOTOR))
+    k = _ortak.ayarlar().get("gorsel") or {}
+    for a, v in k.items():
+        if a == "argv":
+            c["argv"].update(v)
+        else:
+            c[a] = v
+    return c
+
+
+def hizala(n, k=16):
+    return max(k, int(round(n / k)) * k)
+
+
+def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), dry=False):
+    """islem: t2i | edit. Donus: cikti yolu."""
+    c = gcfg()
+    ad = c[islem]
+    Path(cikti).parent.mkdir(parents=True, exist_ok=True)
+    if ad == "mlx-serve":
+        if islem == "t2i":
+            govde = {"prompt": prompt, "size": f"{hizala(w)}x{hizala(h)}", "seed": seed, "response_format": "b64_json"}
+            if dry:
+                print(f"DRY-RUN MLX-Serve POST /v1/images/generations {json.dumps(govde)[:300]}")
+                return cikti
+            import mlx_medya
+            govde["model"] = mlx_medya.model_sec("image", None, False)
+            sonuc = mlx_medya.istek(mlx_medya.UC["image"], govde, False)
+        else:
+            if not gorseller:
+                hata("mlx-serve duzenleme icin en az bir kaynak goruntu gerekir")
+            alanlar = {"prompt": prompt, "size": f"{hizala(w)}x{hizala(h)}", "seed": seed, "response_format": "b64_json"}
+            if dry:
+                print(f"DRY-RUN MLX-Serve POST /v1/images/edits {json.dumps(alanlar)[:300]} image[]={len(gorseller)}")
+                return cikti
+            import mlx_medya
+            alanlar["model"] = mlx_medya.model_sec("image", None, False)
+            sonuc = mlx_medya.istek_form(mlx_medya.UC["image_edit"], alanlar, [("image[]", g) for g in gorseller])
+        veri = (json.loads(sonuc[0]).get("data") or [{}])[0]
+        if not veri.get("b64_json") and not veri.get("url"):
+            hata("MLX-Serve gorsel dondurmedi: " + sonuc[0][:200].decode("utf-8", "replace"))
+        Path(cikti).write_bytes(base64.b64decode(veri["b64_json"]) if veri.get("b64_json") else
+                                urllib.request.urlopen(veri["url"]).read())
+        yan = {"islem": islem, "motor": ad, "prompt": prompt, "seed": seed, "girdiler": [str(g) for g in gorseller]}
+        Path(str(cikti) + ".json").write_text(json.dumps(yan, ensure_ascii=False, indent=1), encoding="utf-8")
+        return cikti
+    sablon = c["argv"].get(ad)
+    if not sablon:
+        hata(f"gorsel motoru tanimsiz: {ad} (config gorsel.argv)")
+    d = {"prompt": prompt, "cikti": str(cikti), "w": hizala(w), "h": hizala(h), "seed": seed,
+         "edit_model": c.get("edit_model", ""), "gorsel1": str(gorseller[0]) if gorseller else "",
+         "quantize": c.get("quantize", 4)}
+    argv = []
+    for x in sablon:
+        if x == "{gorseller*}":
+            argv += [str(g) for g in gorseller]
+        else:
+            argv.append(str(x).format(**d))
+    print("$ " + " ".join(a if " " not in a else repr(a) for a in argv))
+    if dry:
+        return cikti
+    if not shutil.which(argv[0]) and not Path(argv[0]).exists():
+        hata(f"{argv[0]} bulunamadi. Kurulum: uv tool install mflux  (veya config gorsel.argv'yi duzelt)")
+    model = c.get("edit_model", "") if "{edit_model}" in sablon else ""
+    durum = hf_onbellek_durumu(model)
+    if durum != "tam" and not c.get("indirme_izni"):
+        gb = (c.get("model_gb") or {}).get(model, "?")
+        hata(f"{ad}: model {model} onbellekte {'yarim' if durum == 'yarim' else 'yok'} (~{gb} GB indirme). "
+             "Sessiz indirme yapilmaz: kullanici onayiyla 'huggingface-cli download "
+             f"{model}' calistirin ya da config gorsel.indirme_izni=true verin", 4)
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=c.get("zaman_asimi_sn", 1200))
+    except subprocess.TimeoutExpired:
+        hata(f"{ad} {c.get('zaman_asimi_sn', 1200)} sn icinde bitmedi; durduruldu (bellek ya da indirme sorunu olabilir)")
+    if r.returncode or not Path(cikti).exists():
+        hata(f"{ad} basarisiz:\n" + (r.stderr or r.stdout)[-900:])
+    yan = {"islem": islem, "motor": ad, "prompt": prompt, "seed": seed, "girdiler": [str(g) for g in gorseller]}
+    Path(str(cikti) + ".json").write_text(json.dumps(yan, ensure_ascii=False, indent=1), encoding="utf-8")
+    return cikti
+
+
+# ------------------------------------------------------------------ goruntu yardimcilari (numpy + ffmpeg)
+def np_():
+    try:
+        import numpy as np
+        return np
+    except ImportError:
+        hata("numpy gerekli: pip install numpy")
+
+
+def oku(yol):
+    np = np_()
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                        "-of", "csv=p=0", str(yol)], capture_output=True, text=True)
+    w, h = (int(x) for x in r.stdout.strip().split(",")[:2])
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(yol), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True).stdout
+    return np.frombuffer(raw, dtype=np.uint8).reshape(h, w, 3).copy()
+
+
+def yaz(dizi, yol):
+    h, w = dizi.shape[:2]
+    Path(yol).parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-i", "-",
+                    "-frames:v", "1", str(yol)], input=dizi.astype("uint8").tobytes(), check=True)
+
+
+def boyutla(dizi, w, h):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{dizi.shape[1]}x{dizi.shape[0]}",
+                          "-i", "-", "-vf", f"scale={w}:{h}:flags=lanczos", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         input=dizi.tobytes(), capture_output=True).stdout
+    return np_().frombuffer(raw, dtype=np_().uint8).reshape(h, w, 3).copy()
+
+
+def lineer_harman(bg, fg, alfa, gamma=2.2):
+    """Scene-linear Porter-Duff 'over' harmani (gamma 2.2 decode -> blend -> encode; koyu kenar halesini onler).
+    alfa<=0 piksellerde bg'yi, alfa>=1 piksellerde fg'yi bit duzeyinde birebir korur."""
+    np = np_()
+    bg_f = bg.astype(np.float64)
+    fg_f = fg.astype(np.float64)
+    b = (np.clip(bg_f, 0.0, 255.0) / 255.0) ** gamma
+    f = (np.clip(fg_f, 0.0, 255.0) / 255.0) ** gamma
+    a = np.clip(alfa, 0.0, 1.0)
+    out = np.rint(np.clip((np.clip(b * (1.0 - a) + f * a, 0.0, 1.0) ** (1.0 / gamma)) * 255.0, 0.0, 255.0))
+    return np.where(a <= 0.0, bg_f, np.where(a >= 1.0, fg_f, out))
+
+
+def yumusat(m, r):
+    """Maske kenarini r piksel yumusatir (ayrilabilir kutu bulaniklik, 3 gecis ~ gauss)."""
+    np = np_()
+    if r <= 0:
+        return m
+    for _ in range(3):
+        for ax in (0, 1):
+            k = int(r)
+            p = np.pad(m, [(k, k) if a == ax else (0, 0) for a in (0, 1)], mode="edge")
+            c = np.cumsum(p, axis=ax, dtype=np.float64)
+            c = np.concatenate([np.zeros_like(c.take([0], axis=ax)), c], axis=ax)
+            n = m.shape[ax]
+            m = (c.take(range(2 * k + 1, 2 * k + 1 + n), axis=ax) - c.take(range(0, n), axis=ax)) / (2 * k + 1)
+    return m
+
+
+# ------------------------------------------------------------------ referans: karakter karti, mekan plakasi
+def k_karakter(a):
+    film = _ortak.film_yolu(a.film)
+    cont = json_oku(film / "continuity.json", {})
+    k = (cont.get("characters") or {}).get(a.ad, {})
+    tarif = a.tarif or _ortak.sureklilik_tarifi(k)
+    if not tarif and not a.kaynak:
+        hata(f"karakter tarifi yok: --tarif veya continuity.json characters.{a.ad}.lock_tokens")
+    kl = film / "01_bible" / "referans" / "karakter"
+    prompt = (f"Character reference sheet of the same single person: {tarif}. Four views on one neutral light grey "
+              "seamless background, left to right: front full body, three-quarter view, side profile, close-up portrait. "
+              "Even soft studio light, relaxed natural pose, arms at sides, hands visible with five fingers each, "
+              "realistic proportions, plain clothing details consistent across views, no text, no labels.")
+    for i in range(a.aday):
+        out = kl / f"{a.ad}__kart__s{a.seed + i}.png"
+        if a.kaynak:
+            calistir_motor("edit", f"Using the person in image 1, create a {prompt[0].lower() + prompt[1:]} Keep the face, "
+                           "hair, body type and clothing identical to image 1.", out, 1664, 928, a.seed + i,
+                           [Path(a.kaynak).resolve()], a.dry_run)
+        else:
+            calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run)
+        print(f"aday: {out}")
+    print(f"Siradaki: adaylari gozle incele (yuz, eller, oranlar), yonetmene goster, sonra:\n"
+          f"  gorsel.py onayla {a.film} --karakter {a.ad} --dosya <secilen>")
+
+
+def k_mekan(a):
+    film = _ortak.film_yolu(a.film)
+    cont = json_oku(film / "continuity.json", {})
+    m = (cont.get("locations") or {}).get(a.ad, {})
+    tarif = a.tarif or _ortak.sureklilik_tarifi(m)
+    if not tarif:
+        hata(f"mekan tarifi yok: --tarif veya continuity.json locations.{a.ad}.lock_tokens")
+    kl = film / "01_bible" / "referans" / "mekan"
+    prompt = (f"Empty establishing plate of {tarif}. No people, wide eye-level view, all key props visible and "
+              "unobstructed, screens and displays switched on but showing plain neutral grey, practical lights on, "
+              "photographic, no text.")
+    for i in range(a.aday):
+        out = kl / f"{a.ad}__plaka__s{a.seed + i}.png"
+        calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run)
+        print(f"aday: {out}")
+    print(f"Siradaki: gorsel.py onayla {a.film} --mekan {a.ad} --dosya <secilen>. Ekranlar gri: icerik sonra bindirilir.")
+
+
+def k_onayla(a):
+    film = _ortak.film_yolu(a.film)
+    p = Path(a.dosya) if Path(a.dosya).exists() else film / a.dosya
+    if not p.exists():
+        hata(f"dosya yok: {a.dosya}")
+    cont = json_oku(film / "continuity.json", {})
+    alan, ad = ("characters", a.karakter) if a.karakter else ("locations", a.mekan)
+    if not ad:
+        hata("--karakter veya --mekan")
+    grup = dict(cont.get(alan) or {})
+    kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
+    kayit["ref"] = str(p.resolve().relative_to(film))
+    stres = []
+    for x in a.stres or []:
+        sp = Path(x) if Path(x).exists() else film / x
+        if not sp.exists():
+            hata(f"stres karesi yok: {x}")
+        stres.append(str(sp.resolve().relative_to(film)))
+    if stres:
+        kayit["stres"] = stres
+    cont = {**cont, alan: {**grup, ad: kayit}}
+    json_yaz(film / "continuity.json", cont)
+    print(f"continuity.json {alan}.{ad}.ref = {kayit['ref']}")
+    import _gramer
+    _gramer.yazdir(_gramer.stres_uyarilari({alan: {ad: kayit}}))
+
+
+# ------------------------------------------------------------------ keyframe: referanstan duzenleme
+def kare_sahnesi(shot, hangi):
+    """Keyframe sahne metni. baslangic: start_state varsa durum karesi, yoksa eski bicim; bitis: end_prompt sart.
+    Durum karelerine (baslangic ve bitis) yer, zaman, isik ve atmosfer eklenir: iki kare ayni anda gecmeli.
+    Isik alani shotlist semasinda `lighting`dir (`light` eski ad, yedek olarak okunur)."""
+    boyut, aci = shot.get("size"), shot.get("angle")
+    isik = shot.get("lighting") or shot.get("light")
+    baglam = [shot.get("location"), shot.get("time"), isik, shot.get("mood")]
+    if hangi == "bitis":
+        if not shot.get("end_prompt") and shot.get("niyet"):
+            hata(f"{shot.get('id')}: kartta Ingilizce hedef ya da bitis durumu yok, bitis istemi kurulamadi. "
+                 f"'niyet duzelt <film> {shot.get('id')} \"<neye/nereye vardigi>\"' ile tamamla "
+                 "ya da shotlist'e elle 'end_prompt' yaz")
+        if not shot.get("end_prompt"):
+            hata(f"{shot.get('id')}: end_prompt yok; bitis karesi icin once 'niyet yaz' ile karti yazin")
+        parcalar = [boyut, aci, shot["end_prompt"], *baglam]
+    elif shot.get("start_state"):
+        parcalar = [boyut, aci, shot["start_state"], *baglam]
+    else:
+        parcalar = [boyut, aci, shot.get("move") and f"camera {shot['move']}", shot.get("action"), isik]
+    return ", ".join(x for x in parcalar if x)
+
+
+def varsayilan_hangi(shot):
+    """Kartta iki_kare varsa 'ikisi', aksi halde (kartsiz dahil) 'baslangic'."""
+    kart = shot.get("niyet")
+    if kart and _tarif.tur_var_mi(kart.get("plan_turu")) and _tarif.tarif(kart["plan_turu"])["iki_kare"]:
+        return "ikisi"
+    return "baslangic"
+
+
+def k_kare(a):
+    film = _ortak.film_yolu(a.film)
+    sl = json_oku(film / "03_previz" / "shotlist.json")
+    cont = json_oku(film / "continuity.json", {})
+    s = next((x for x in sl.get("shots", []) if x["id"] == a.shot), None)
+    if not s:
+        hata(f"shot yok: {a.shot}")
+    refler, adlar = [], []
+    roller = s.get("ref_roles") or {}
+    for c in s.get("characters", []):
+        r = _ortak.sureklilik_ref((cont.get("characters") or {}).get(c))
+        if r:
+            refler.append(film / r)
+            rol = roller.get(c, "identity reference")
+            adlar.append(f"the person from image {len(refler)} ({c}; {rol})")
+        else:
+            print(f"UYARI: {c} icin onayli karakter karti yok; kimlik kayabilir (gorsel.py karakter).")
+    loc = s.get("location")
+    lr = _ortak.sureklilik_ref((cont.get("locations") or {}).get(loc)) if loc else None
+    if lr:
+        refler.append(film / lr)
+    w, h = _ortak.kare_boyutu(s.get("aspect") or sl.get("aspect") or "16:9")
+    stil = ("rough graphite pencil storyboard sketch, loose confident lines, grey tones, simple shading, no color, "
+            "film storyboard panel") if a.mod == "eskiz" else "photographic film still, natural light, realistic anatomy"
+    kl = film / "03_previz" / "keyframes"
+    hangi = a.hangi or varsayilan_hangi(s)
+    setler = [("baslangic", "")] * (hangi != "bitis") + [("bitis", "__bitis")] * (hangi != "baslangic")
+    sahneler = {ne: kare_sahnesi(s, ne) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
+    for ne, sonek in setler:
+        sahne = sahneler[ne]
+        for i in range(a.aday):
+            seed = a.seed + i
+            out = kl / f"{s['id']}__{'eskiz' if a.mod == 'eskiz' else 'ref'}__s{seed}{sonek}.png"
+            _kare_uret(a, out, sahne, seed, (refler, adlar, roller, loc, lr), (w, h, stil))
+            print(f"keyframe adayi: {out}")
+    ipucu = ("Ajan kurali: adaylari Read ile ac ve incele (el/parmak, eklem, yuz, referansa benzerlik). Kusurlu bolge icin "
+             "'gorsel.py duzelt --bolge', ekranlar icin 'gorsel.py ekran'. Secilen: shotlist 'keyframe' alanina.")
+    if hangi != "baslangic":
+        ipucu += " Secilen bitis karesi: shotlist 'end_keyframe' alanina."
+    print(ipucu)
+
+
+def _kare_uret(a, out, sahne, seed, ref, cerceve):
+    """Tek aday: referans varsa duzenleme, yoksa metinden uretim."""
+    refler, adlar, roller, loc, lr = ref
+    w, h, stil = cerceve
+    if not refler:
+        calistir_motor("t2i", f"{sahne}. {stil}.", out, w, h, seed, (), a.dry_run)
+        return
+    loc_rol = roller.get(loc, "texture and space reference only, do not inherit camera framing") if loc else ""
+    yer = f"in the place shown in image {len(refler)} ({loc_rol})" if lr else (f"in {loc}" if loc else "")
+    kimler = " and ".join(adlar) if adlar else "the scene"
+    prompt = (f"Compose a single film frame: {kimler} {yer}. {sahne}. Keep each person's face, hair, body and "
+              f"clothing exactly as in their reference image; keep the room textures, lighting mood and props "
+              f"consistent with the location image without copying its exact camera angle. Correct human anatomy, natural hands. {stil}.")
+    calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
+
+
+# ------------------------------------------------------------------ bolgesel duzeltme (piksel kesin)
+def k_duzelt(a):
+    np = np_()
+    kaynak = Path(a.goruntu).resolve()
+    img = oku(kaynak)
+    H, W = img.shape[:2]
+    if a.maske:
+        m = oku(a.maske).mean(axis=2) / 255.0
+        if m.shape != (H, W):
+            m = boyutla((m[..., None].repeat(3, 2) * 255).astype("uint8"), W, H).mean(axis=2) / 255.0
+        m = (m > 0.5).astype(np.float64)
+    else:
+        x, y, bw, bh = (int(float(v)) for v in a.bolge.split(","))
+        m = np.zeros((H, W))
+        m[max(0, y):y + bh, max(0, x):x + bw] = 1.0
+    ys, xs = np.where(m > 0)
+    if not len(ys):
+        hata("bolge bos")
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    pay = int(max(y1 - y0, x1 - x0) * 0.35) + 16  # baglam payi: model cevreyi gorsun
+    cy0, cy1, cx0, cx1 = max(0, y0 - pay), min(H, y1 + pay), max(0, x0 - pay), min(W, x1 + pay)
+    kirp = img[cy0:cy1, cx0:cx1]
+    ch, cw = kirp.shape[:2]
+    olcek = max(1.0, a.hedef / max(ch, cw))
+    mw, mh = hizala(cw * olcek), hizala(ch * olcek)
+    tmp = Path(tempfile.mkdtemp(prefix="duzelt_"))
+    yaz(boyutla(kirp, mw, mh), tmp / "kirp.png")
+    if a.komut == "detay":
+        talimat = (f"{a.talimat + '. ' if a.talimat else ''}Refine this crop at high resolution: add crisp, realistic fine "
+                   "detail and texture, correct small shapes, legible small text if any, natural anatomy if a person is "
+                   "visible. Keep the composition, colors, lighting, perspective and every object in the same place.")
+    else:
+        talimat = (f"{a.talimat}. Change only what is described; keep everything else, the camera angle, lighting, "
+                   "perspective and colors exactly the same.")
+    calistir_motor("edit", talimat, tmp / "yeni.png", mw, mh, a.seed, [tmp / "kirp.png"], a.dry_run)
+    if a.dry_run:
+        print(f"bolge {x0},{y0},{x1 - x0}x{y1 - y0}; kirpma {cx0},{cy0},{cw}x{ch} -> model {mw}x{mh}")
+        return
+    yeni = boyutla(oku(tmp / "yeni.png"), cw, ch)
+    alfa = yumusat(m, a.yumusak)[cy0:cy1, cx0:cx1][..., None] * (m[cy0:cy1, cx0:cx1][..., None] > 0 if a.sert else 1)
+    sonuc = img.copy()
+    sonuc[cy0:cy1, cx0:cx1] = lineer_harman(kirp, yeni, alfa).astype("uint8")
+    bolge_disi = yumusat(m, a.yumusak) == 0
+    degisen = int((sonuc != img).any(axis=2)[bolge_disi].sum())
+    out = Path(a.o) if a.o else kaynak.with_name(f"{kaynak.stem}__{'detay' if a.komut == 'detay' else 'duz'}{a.seed}.png")
+    yaz(sonuc, out)
+    Path(str(out) + ".json").write_text(json.dumps({"kaynak": str(kaynak), "talimat": a.talimat, "bolge": [int(x0), int(y0),
+                                        int(x1 - x0), int(y1 - y0)], "seed": a.seed, "motor": gcfg()["edit"]},
+                                        ensure_ascii=False, indent=1), encoding="utf-8")
+    shutil.rmtree(tmp, ignore_errors=True)
+    print(f"duzeltildi: {out}  (bolge disinda degisen piksel: {degisen} [olculdu])")
+
+
+# ------------------------------------------------------------------ ekran katmani (kose sabitleme)
+def homografi(src, dst):
+    np = np_()
+    A = []
+    for (u, v), (x, y) in zip(src, dst):
+        A.append([u, v, 1, 0, 0, 0, -x * u, -x * v, -x])
+        A.append([0, 0, 0, u, v, 1, -y * u, -y * v, -y])
+    _, _, vt = np.linalg.svd(np.array(A, dtype=np.float64))
+    Hm = vt[-1].reshape(3, 3)
+    return Hm / Hm[2, 2]
+
+
+def harita(koseler, iw, ih, W, H):
+    """Plaka pikselleri -> ekran icerigi koordinatlari (bounding box icinde), alfa maskesi (kenar yumusak)."""
+    np = np_()
+    q = np.array(koseler, dtype=np.float64).reshape(4, 2)
+    Hinv = np.linalg.inv(homografi([(0, 0), (iw, 0), (iw, ih), (0, ih)], q))
+    x0, y0 = max(0, int(np.floor(q[:, 0].min()))), max(0, int(np.floor(q[:, 1].min())))
+    x1, y1 = min(W, int(np.ceil(q[:, 0].max())) + 1), min(H, int(np.ceil(q[:, 1].max())) + 1)
+    yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float64)
+    pts = np.stack([xx + 0.5, yy + 0.5, np.ones_like(xx)], axis=-1) @ Hinv.T
+    u, v = pts[..., 0] / pts[..., 2], pts[..., 1] / pts[..., 2]
+    kenar = np.minimum.reduce([u, iw - u, v, ih - v])  # icerik uzayinda kenara uzaklik
+    olcek = max(iw / max(1, x1 - x0), ih / max(1, y1 - y0))
+    alfa = np.clip(kenar / max(olcek, 1e-6) + 0.5, 0, 1)
+    return (y0, y1, x0, x1), np.clip(u, 0, iw - 1.001), np.clip(v, 0, ih - 1.001), alfa
+
+
+def ornekle(icerik, u, v):
+    np = np_()
+    u0, v0 = np.floor(u).astype(int), np.floor(v).astype(int)
+    du, dv = (u - u0)[..., None], (v - v0)[..., None]
+    a, b = icerik[v0, u0], icerik[v0, u0 + 1]
+    c, d = icerik[v0 + 1, u0], icerik[v0 + 1, u0 + 1]
+    return (a * (1 - du) + b * du) * (1 - dv) + (c * (1 - du) + d * du) * dv
+
+
+def ekran_gorunum(ic, e):
+    np = np_()
+    ic = ic.astype(np.float64) * float(e.get("parlaklik", 1.0))
+    if e.get("tarama", False):
+        ic[::2] *= 0.82
+    if e.get("renk_sicakligi") == "soguk":
+        ic *= np.array([0.92, 0.98, 1.06])
+    return np.clip(ic, 0, 255)
+
+
+def bindir_kare(plaka, ekranlar, icerikler, onbellek):
+    np = np_()
+    H, W = plaka.shape[:2]
+    out = plaka.astype(np.float64)
+    for e in ekranlar:
+        ic = icerikler.get(e["ad"])
+        if ic is None:
+            continue
+        ih, iw = ic.shape[:2]
+        anahtar = (e["ad"], iw, ih)
+        if anahtar not in onbellek:
+            onbellek[anahtar] = harita(e["koseler"], iw, ih, W, H)
+        (y0, y1, x0, x1), u, v, alfa = onbellek[anahtar]
+        piksel = ekran_gorunum(ornekle(ic.astype(np.float64), u, v), e)
+        al = alfa[..., None] * float(e.get("opaklik", 1.0))
+        out[y0:y1, x0:x1] = lineer_harman(out[y0:y1, x0:x1], piksel, al)
+    return np.clip(out, 0, 255).astype("uint8")
+
+
+def ekran_yolu(film):
+    return film / "03_previz" / "ekranlar.json"
+
+
+def video_mu(p):
+    return Path(p).suffix.lower() in (".mp4", ".mov", ".mkv", ".webm", ".m4v")
+
+
+def kare_akisi(yol, w, h, fps):
+    np = np_()
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-stream_loop", "-1", "-i", str(yol), "-vf",
+                          f"scale={w}:{h}:flags=lanczos,fps={fps}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    n = w * h * 3
+    try:
+        while True:
+            b = p.stdout.read(n)
+            if len(b) < n:
+                break
+            yield np.frombuffer(b, dtype=np.uint8).reshape(h, w, 3)
+    finally:
+        p.kill()
+
+
+def k_ekran(a):
+    film = _ortak.film_yolu(a.film)
+    db = json_oku(ekran_yolu(film), {"shots": {}})
+    shot = db["shots"].setdefault(a.shot, {"ekranlar": []})
+    if a.alt == "tanimla":
+        k = [float(x) for x in a.koseler.split(",")]
+        if len(k) != 8:
+            hata("--koseler 8 sayi: x1,y1,x2,y2,x3,y3,x4,y4 (sol-ust, sag-ust, sag-alt, sol-alt)")
+        e = next((x for x in shot["ekranlar"] if x["ad"] == a.ad), None)
+        if not e:
+            e = {"ad": a.ad}
+            shot["ekranlar"].append(e)
+        e.update(koseler=k, parlaklik=a.parlaklik, tarama=a.tarama, opaklik=a.opaklik)
+        json_yaz(ekran_yolu(film), db)
+        print(f"{a.shot}/{a.ad}: koseler kaydedildi. Ipucu: kose koordinatlarini plaka goruntusunu Read ile acip oku "
+              "veya Preview/Photoshop'ta imlecle olc.")
+        return
+    if a.alt == "icerik":
+        e = next((x for x in shot["ekranlar"] if x["ad"] == a.ad), None)
+        if not e:
+            hata(f"once: ekran tanimla --ad {a.ad}")
+        if a.uret:
+            q = e["koseler"]
+            gen = max(abs(q[2] - q[0]), abs(q[4] - q[6]))
+            yuk = max(abs(q[7] - q[1]), abs(q[5] - q[3]))
+            oran = gen / max(yuk, 1)
+            w, h = (1024, hizala(1024 / oran)) if oran >= 1 else (hizala(1024 * oran), 1024)
+            out = film / "03_previz" / "ekran" / f"{a.shot}__{a.ad}__s{a.seed}.png"
+            calistir_motor("t2i", f"{a.uret}. Full-frame screen content only, no monitor bezel, no room, flat front view.",
+                           out, w, h, a.seed, (), a.dry_run)
+            e["icerik"] = str(out.relative_to(film))
+        else:
+            p = Path(a.dosya) if Path(a.dosya).exists() else film / a.dosya
+            if not p.exists():
+                hata(f"dosya yok: {a.dosya}")
+            e["icerik"] = str(p.resolve().relative_to(film)) if str(p.resolve()).startswith(str(film)) else str(p.resolve())
+        if not a.dry_run:
+            json_yaz(ekran_yolu(film), db)
+        print(f"{a.shot}/{a.ad} icerik: {e.get('icerik')}")
+        return
+    # bindir
+    sl = json_oku(film / "03_previz" / "shotlist.json", {"shots": []})
+    s = next((x for x in sl.get("shots", []) if x["id"] == a.shot), {})
+    kaynak = Path(a.kaynak) if a.kaynak else (film / s["keyframe"] if s.get("keyframe") else None)
+    if kaynak and not kaynak.is_absolute() and not kaynak.exists():
+        kaynak = film / kaynak
+    if not kaynak or not kaynak.exists():
+        hata("plaka yok: --kaynak <png|mp4> veya shotlist keyframe")
+    ekranlar = [e for e in shot["ekranlar"] if e.get("icerik")]
+    if not ekranlar:
+        hata("icerigi olan ekran yok")
+
+    def yol_(e):
+        p = Path(e["icerik"])
+        return p if p.is_absolute() else film / p
+
+    if not video_mu(kaynak):
+        plaka = oku(kaynak)
+        ic = {}
+        for e in ekranlar:
+            if video_mu(yol_(e)):
+                tmp = Path(tempfile.mkdtemp()) / "k.png"
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(yol_(e)), "-frames:v", "1", str(tmp)], check=True)
+                ic[e["ad"]] = oku(tmp)
+            else:
+                ic[e["ad"]] = oku(yol_(e))
+        out = Path(a.o) if a.o else kaynak.with_name(f"{kaynak.stem}__ekran.png")
+        yaz(bindir_kare(plaka, ekranlar, ic, {}), out)
+        print(f"bindirildi: {out} ({len(ekranlar)} ekran)")
+        return
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate",
+                        "-of", "json", str(kaynak)], capture_output=True, text=True)
+    st = json.loads(r.stdout)["streams"][0]
+    W, H = st["width"], st["height"]
+    fps = st["r_frame_rate"]
+    akis = {}
+    statik = {}
+    for e in ekranlar:
+        q = e["koseler"]
+        iw = hizala(max(abs(q[2] - q[0]), abs(q[4] - q[6])) * 1.5, 2)
+        ih = hizala(max(abs(q[7] - q[1]), abs(q[5] - q[3])) * 1.5, 2)
+        if video_mu(yol_(e)):
+            akis[e["ad"]] = kare_akisi(yol_(e), iw, ih, fps)
+        else:
+            statik[e["ad"]] = boyutla(oku(yol_(e)), iw, ih)
+    out = Path(a.o) if a.o else kaynak.with_name(f"{kaynak.stem}__ekran.mp4")
+    giris = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(kaynak), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             stdout=subprocess.PIPE)
+    cikis = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", fps,
+                              "-i", "-", "-i", str(kaynak), "-map", "0:v", "-map", "1:a?", "-c:v", "libx264", "-crf", "14",
+                              "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-shortest", str(out)],
+                             stdin=subprocess.PIPE)
+    np = np_()
+    onb, n = {}, W * H * 3
+    sayac = 0
+    while True:
+        b = giris.stdout.read(n)
+        if len(b) < n:
+            break
+        ic = dict(statik)
+        for ad, g in akis.items():
+            ic[ad] = next(g, None)
+        cikis.stdin.write(bindir_kare(np.frombuffer(b, dtype=np.uint8).reshape(H, W, 3), ekranlar, ic, onb).tobytes())
+        sayac += 1
+    cikis.stdin.close()
+    cikis.wait()
+    for g in akis.values():
+        g.close()
+    print(f"bindirildi: {out} ({sayac} kare, {len(ekranlar)} ekran). Not: kamera sabit varsayildi; hareketli kamerada "
+          "koseler kayar (Resolve/Fusion'da planar tracker kullan).")
+
+
+def k_motorlar(a):
+    c = gcfg()
+    print(f"metinden (t2i): {c['t2i']}\nduzenleme (edit): {c['edit']}  model: {c.get('edit_model')}\n")
+    for ad, argv in c["argv"].items():
+        print(f"{ad:20} {argv[0]}  {'(PATH)' if shutil.which(argv[0]) else '(yok)'}")
+    print("\nDegistirmek icin ~/.config/sinema-studyo/config.json -> \"gorsel\": {\"t2i\": \"mflux-zimage\", \"edit\": "
+          "\"mflux-qwen-edit\", \"edit_model\": \"<yerel yol veya HF id>\", \"argv\": {...}}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    alt = ap.add_subparsers(dest="komut", required=True)
+    p = alt.add_parser("karakter"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    p.add_argument("--kaynak"); p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--dry-run", action="store_true")
+    p = alt.add_parser("mekan"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
+    p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan")
+    p.add_argument("--dosya", required=True)
+    p.add_argument("--stres", nargs="*", help="kilit oncesi stres testi kareleri: ayni referansla farkli poz/isik (en az 2)")
+    p = alt.add_parser("kare"); p.add_argument("film"); p.add_argument("--shot", required=True)
+    p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--mod", choices=["foto", "eskiz"], default="foto"); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--hangi", choices=["baslangic", "bitis", "ikisi"], help="varsayilan: kartta iki_kare ise ikisi, yoksa baslangic")
+    p = alt.add_parser("duzelt"); p.add_argument("goruntu"); p.add_argument("--bolge"); p.add_argument("--maske")
+    p.add_argument("--talimat", required=True); p.add_argument("-o"); p.add_argument("--yumusak", type=float, default=8)
+    p.add_argument("--sert", action="store_true", help="yumusatma yalniz bolge icinde (disari tasmaz)")
+    p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--hedef", type=int, default=1024, help="kirpmanin modele gidecegi uzun kenar (px)")
+    p = alt.add_parser("detay"); p.add_argument("goruntu"); p.add_argument("--bolge"); p.add_argument("--maske")
+    p.add_argument("--talimat", default=""); p.add_argument("-o"); p.add_argument("--yumusak", type=float, default=10)
+    p.add_argument("--sert", action="store_true"); p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--hedef", type=int, default=1536); p.add_argument("--dry-run", action="store_true")
+    p = alt.add_parser("ekran"); p.add_argument("alt", choices=["tanimla", "icerik", "bindir"]); p.add_argument("film")
+    p.add_argument("--shot", required=True); p.add_argument("--ad"); p.add_argument("--koseler"); p.add_argument("--dosya")
+    p.add_argument("--uret"); p.add_argument("--kaynak"); p.add_argument("-o"); p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--parlaklik", type=float, default=1.0); p.add_argument("--tarama", action="store_true")
+    p.add_argument("--opaklik", type=float, default=1.0); p.add_argument("--dry-run", action="store_true")
+    alt.add_parser("motorlar")
+    a = ap.parse_args()
+    if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):
+        hata("--bolge x,y,w,h veya --maske gerekli")
+    {"karakter": k_karakter, "mekan": k_mekan, "onayla": k_onayla, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
+     "motorlar": k_motorlar}[a.komut](a)
+
+
+if __name__ == "__main__":
+    main()

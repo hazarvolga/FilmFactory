@@ -1,0 +1,20 @@
+# Third-party software and models / Üçüncü taraf yazılım ve modeller
+
+FilmFactory's own code is MIT (see `LICENSE`). This repository does **not** contain third-party source or model
+weights. `scripts/bootstrap.sh` downloads the repositories listed in `vendor.lock` (pinned commits) into `vendor/`
+on your machine; each keeps its own license. Decisions per tool: `docs/LISANS-MATRISI.md`, `ARAC-CANTASI-LISANS-ANALIZI.md`.
+
+FilmFactory'nin kendi kodu MIT'tir. Üçüncü taraf kaynak ve model ağırlıkları bu depoda **yoktur**; her biri kendi
+lisansıyla sizin makinenize inen ayrı bileşendir.
+
+| Component | License | Note |
+|---|---|---|
+| ComfyUI | GPL-3.0 | Optional, separate install; not linked into FilmFactory code. |
+| HyperFrames, huashu-motion, others in `vendor.lock` | see each repo | Pinned in `vendor.lock`. |
+| MiniMax H3 model weights | MiniMax H3 Community License V.4 | Not redistributed. You accept the license yourself; usage in EU, UK, South Korea and the USA is restricted by that license (the Studio enforces a territory gate). |
+| Qwen-Image-Edit, FLUX, ACE-Step, Kokoro, Chatterbox and other models | each model's own license | Downloaded by you; check commercial terms before paid work. |
+| PolyForm Noncommercial tools (anything2explainer, onetake) | PolyForm NC 1.0 | **Not used.** Listed so nobody adds them by mistake. |
+| Remotion | Remotion License | Free for individuals and teams of up to 3; larger companies need a license. |
+
+`vendor/videoturko` (the Apple Silicon H3 pipeline) is a separate project and is not part of this repository.
+See `docs/KURULUM.md` for how to set it up and which license notices apply.

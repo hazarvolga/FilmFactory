@@ -1,0 +1,229 @@
+import { useEffect, useMemo, useState } from 'react';
+import { apiFetch } from '../api';
+import { FIELDS, parseBrief, serializeBrief } from '../lib/brief';
+import { BriefForm } from './BriefForm';
+import { ContinuityForm } from './ContinuityForm';
+
+interface Props {
+  slug: string;
+  mode: 'brief' | 'mimari';
+  onMode: (mode: 'brief' | 'mimari') => void;
+  onSaved: () => void;
+  notify: (msg: string) => void;
+}
+
+interface BriefPayload {
+  brief_md: string;
+  anlatim?: string;
+  content_line_count: number;
+  territory: string[];
+  h3_lisans_kabul: boolean;
+  brief_gate_error: string;
+  h3_gate_error: string;
+}
+
+export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
+  const [briefMd, setBriefMd] = useState('');
+  const [territoryText, setTerritoryText] = useState('TR');
+  const [h3Accepted, setH3Accepted] = useState(false);
+  const [briefErr, setBriefErr] = useState('');
+  const [h3Err, setH3Err] = useState('');
+  const [continuityText, setContinuityText] = useState('{}');
+  const [saving, setSaving] = useState(false);
+  const [suggestCont, setSuggestCont] = useState(false);
+  const [anlatim, setAnlatim] = useState('');
+  const [saved, setSaved] = useState({ brief: '', territory: 'TR', h3: false, cont: '{}' });
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      apiFetch<BriefPayload>(`/api/projects/${slug}/brief`),
+      apiFetch<{ continuity: Record<string, unknown> }>(`/api/projects/${slug}/continuity`),
+    ])
+      .then(([b, c]) => {
+        if (cancelled) return;
+        setBriefMd(b.brief_md);
+        setTerritoryText((b.territory || ['TR']).join(', '));
+        setH3Accepted(b.h3_lisans_kabul);
+        setBriefErr(b.brief_gate_error);
+        setH3Err(b.h3_gate_error);
+        const cont = JSON.stringify(c.continuity || {}, null, 2);
+        setContinuityText(cont);
+        setAnlatim(b.anlatim || '');
+        setSaved({ brief: b.brief_md, territory: (b.territory || ['TR']).join(', '), h3: b.h3_lisans_kabul, cont });
+      })
+      .catch((err) => notify(String(err.message || err)));
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, notify]);
+
+  const handleSaveBrief = async () => {
+    setSaving(true);
+    try {
+      const territory = territoryText
+        .split(/[,;\s]+/)
+        .map((x) => x.trim().toUpperCase())
+        .filter(Boolean);
+      const bolge = parseBrief(briefMd).find((r) => r.key === 'bolge');
+      const md = bolge ? serializeBrief(briefMd, { [bolge.index]: territory.join(', ') }) : briefMd;
+      setBriefMd(md);
+      const res = await apiFetch<{ brief: BriefPayload }>(`/api/projects/${slug}/brief`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          brief_md: md,
+          territory,
+          h3_lisans_kabul: h3Accepted,
+        }),
+      });
+      setBriefErr(res.brief.brief_gate_error);
+      setH3Err(res.brief.h3_gate_error);
+      setSaved((p) => ({ ...p, brief: md, territory: territory.join(', '), h3: h3Accepted }));
+      notify('Brief kaydedildi (.bak yedeği alındı).');
+      try {
+        const c = JSON.parse(continuityText) as Record<string, Record<string, unknown> | undefined>;
+        setSuggestCont(['characters', 'locations', 'time_of_day'].every((g) => !Object.keys(c[g] || {}).length));
+      } catch {
+        setSuggestCont(false);
+      }
+      onSaved();
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Kayit hatasi');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveContinuity = async () => {
+    setSaving(true);
+    try {
+      const parsed = JSON.parse(continuityText);
+      await apiFetch(`/api/projects/${slug}/continuity`, {
+        method: 'PUT',
+        body: JSON.stringify({ continuity: parsed }),
+      });
+      setSaved((p) => ({ ...p, cont: continuityText }));
+      notify('Görünüm ve süreklilik kilidi (continuity.json) güncellendi.');
+      onSaved();
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Gecersiz JSON veya kayit hatasi');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const briefDirty = briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3;
+  const contDirty = continuityText !== saved.cont;
+
+  const todo = useMemo(() => {
+    const items: { text: string; target: string }[] = [];
+    for (const r of parseBrief(briefMd)) {
+      const m = FIELDS.find((f) => f.key === r.key);
+      if (m?.required && r.key !== 'bolge' && !r.value.trim()) items.push({ text: `${r.label} alanını doldurun`, target: `brief-${r.index}` });
+    }
+    if (!territoryText.split(/[,;\s]+/).some(Boolean)) items.push({ text: 'Gösterim bölgesini yazın', target: 'brief-bolge' });
+    if (!h3Accepted) items.push({ text: 'MiniMax H3 lisansını okuyup onaylayın', target: 'brief-h3' });
+    return items;
+  }, [briefMd, territoryText, h3Accepted]);
+
+  const goTo = (id: string) => {
+    const el = document.getElementById(id);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    (el as HTMLElement | null)?.focus();
+  };
+
+  if (mode === 'mimari') {
+    return (
+      <div>
+        <div className="view-header sticky-head">
+          <div>
+            <h1 className="view-title">Görsel süreklilik</h1>
+            <p className="view-subtitle">
+              Filmde hep aynı kalması gerekenler: kim, nerede, günün hangi saati ve nasıl bir kamera.
+            </p>
+          </div>
+          <div className="actions-row">
+            {contDirty && <span className="hint warn-text">Kaydedilmemiş değişiklik var</span>}
+            <button className="btn btn-primary" onClick={handleSaveContinuity} disabled={saving || !contDirty}>
+              {saving ? 'Kaydediliyor...' : 'Sürekliliği kaydet'}
+            </button>
+          </div>
+        </div>
+        <ContinuityForm slug={slug} text={continuityText} onChange={setContinuityText} notify={notify}
+          hasBrief={!!briefMd.trim()} onGoBrief={() => onMode('brief')} />
+      </div>
+    );
+  }
+
+  const license = (
+    <section className="panel">
+      <div className="panel-title"><span>3. Yayın ve lisans</span></div>
+      <div className="license-grid">
+        <div className="brief-field">
+          <label htmlFor="brief-bolge">Gösterim bölgesi <span className="req" aria-label="zorunlu">*</span></label>
+          <span className="hint">Film hangi ülkelerde gösterilecek? Ülke kodlarını virgülle yazın. AB, UK, KR ve ABD, MiniMax H3 lisansı gereği seçilemez.</span>
+          <input id="brief-bolge" className="input-field mono" value={territoryText} aria-invalid={!territoryText.trim()}
+            onChange={(e) => setTerritoryText(e.target.value)} placeholder="TR" />
+        </div>
+        <label className="check-card" htmlFor="brief-h3">
+          <input id="brief-h3" type="checkbox" checked={h3Accepted} onChange={(e) => setH3Accepted(e.target.checked)} />
+          <span>
+            <b>MiniMax H3 Community License V.4</b> koşullarını okudum ve kabul ediyorum.
+            <span className="hint"> Video çekimi bu onay olmadan başlamaz.</span>
+          </span>
+        </label>
+      </div>
+    </section>
+  );
+
+  return (
+    <div>
+      <div className="view-header sticky-head">
+        <div>
+          <h1 className="view-title">Filminizi tanımlayın</h1>
+          <p className="view-subtitle">Önce filmi anlatın, sonra alanları kontrol edin, en sonda kaydedin.</p>
+        </div>
+        <div className="actions-row">
+          {briefDirty && <span className="hint warn-text">Kaydedilmemiş değişiklik var</span>}
+          <button className="btn btn-primary" onClick={handleSaveBrief} disabled={saving || !briefDirty}>
+            {saving ? 'Kaydediliyor...' : "Brief'i kaydet"}
+          </button>
+        </div>
+      </div>
+
+      {suggestCont && (
+        <div className="banner-safe">
+          <span>Sırada görsel süreklilik var: brief'inizden karakter, mekân ve ışık önerisi hazırlanabilir.</span>
+          <button className="btn btn-sm btn-primary" onClick={() => onMode('mimari')}>Görsel sürekliliğe geç</button>
+        </div>
+      )}
+
+      {todo.length > 0 ? (
+        <div className="banner-warn todo-list" role="status">
+          <b>Çekime geçmek için {todo.length} adım kaldı:</b>
+          <ul>
+            {todo.map((t) => (
+              <li key={t.target}><button className="link-btn" onClick={() => goTo(t.target)}>{t.text}</button></li>
+            ))}
+          </ul>
+        </div>
+      ) : briefDirty ? (
+        <div className="banner-safe"><span>Her şey dolu. "Brief'i kaydet" dediğinizde çekim kapısı yeniden kontrol edilir.</span></div>
+      ) : (briefErr || h3Err) ? (
+        <div className="banner-warn"><span>Çekim kapısı kapalı: {briefErr || h3Err}</span></div>
+      ) : (
+        <div className="banner-safe"><span>Brief ve MiniMax H3 bölge kapısı açık. Çekim ve keyframe üretimi hazır.</span></div>
+      )}
+
+      <div className="brief-flow">
+        <BriefForm slug={slug} briefMd={briefMd} anlatim={anlatim} onChange={setBriefMd} onAnlatim={setAnlatim}
+          notify={notify} afterRequired={license} />
+        <details className="panel detail-only-block">
+          <summary>Ham metin (00_brief/brief.md)</summary>
+          <textarea className="input-field" rows={14} value={briefMd} onChange={(e) => setBriefMd(e.target.value)}
+            aria-label="Brief ham metni" />
+        </details>
+      </div>
+    </div>
+  );
+}

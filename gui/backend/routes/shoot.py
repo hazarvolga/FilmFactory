@@ -1,0 +1,184 @@
+"""MiniMax H3 shooting (dry-run + 48GB RAM gate + GPU lock + DUR) & Dailies take voting."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..editors import vote_take
+from ..approvals import SHOOT_GATES, closed_for, read_approvals
+from ..guards import (
+    film_arg,
+    check_ram_preflight,
+    dry_run_store,
+    get_project_dir,
+    validate_slug,
+)
+from ..readers import read_dailies, read_project_state
+from ..runner import runner
+from ..telemetry import collect_telemetry
+
+router = APIRouter(tags=["shoot"])
+
+LAYER_SPECS = {
+    "taslak": {"res": "640x384", "steps": 6, "per_shot_min": 1.7},
+    "orta": {"res": "960x544", "steps": 6, "per_shot_min": 6.0},
+    "kilit": {"res": "1344x768", "steps": 6, "per_shot_min": 14.0},
+}
+
+
+class ShootRequest(BaseModel):
+    katman: str = "taslak"
+    sadece: str | None = None
+    oncelik: str | None = None
+    seed: str | None = None
+    secilenler: bool = False
+    zorla: bool = False
+    confirm_token: str | None = None
+
+
+class VoteRequest(BaseModel):
+    karar: str
+    not_: str | None = None
+
+
+def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
+    if body.katman not in LAYER_SPECS:
+        raise HTTPException(status_code=400, detail="katman taslak, orta veya kilit olmalidir.")
+    argv = [film_arg(slug), "--katman", body.katman]
+    if body.sadece and body.sadece.strip():
+        argv.extend(["--sadece", body.sadece.strip()])
+    if body.oncelik and body.oncelik.strip():
+        argv.extend(["--oncelik", body.oncelik.strip()])
+    if body.seed and body.seed.strip():
+        argv.extend(["--seed", body.seed.strip()])
+    if body.secilenler:
+        argv.append("--secilenler")
+    if body.zorla:
+        argv.append("--zorla")
+    return argv
+
+
+@router.post("/projects/{slug}/shoot/dry-run")
+async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    state = read_project_state(slug)
+    argv = _build_shoot_argv(slug, body)
+    code, out, err = await runner.run_capture("cekim", [*argv, "--dry-run"], timeout=30.0)
+    telemetry = await collect_telemetry()
+
+    takes_planned: list[dict[str, str]] = []
+    skipped_count = 0
+    for line in out.splitlines():
+        s = line.strip()
+        m_plan = re.search(r"(sc\d+_sh\d+__[^\s]+)", s)
+        if m_plan and ("atlandi" in s.lower() or "mevcut" in s.lower()):
+            skipped_count += 1
+        elif m_plan:
+            takes_planned.append({"take": m_plan.group(1), "line": s})
+
+    m_est = re.search(r"tahmini.*?([\d.]+)\s*(dk|saat)", out, re.IGNORECASE)
+    layer_info = LAYER_SPECS[body.katman]
+    est_min = round(len(takes_planned) * layer_info["per_shot_min"], 1)
+    if m_est:
+        val = float(m_est.group(1))
+        est_min = round(val * 60.0 if m_est.group(2).lower() == "saat" else val, 1)
+
+    approvals = await read_approvals(slug)
+    closed_gates = closed_for(approvals, SHOOT_GATES)
+    gates_ok = (code != 3) and not state["brief_gate_error"] and not state["h3_gate_error"] and not closed_gates
+    confirm_token = dry_run_store.issue(["cekim", *argv]) if gates_ok else None
+
+    return {
+        "ok": code == 0,
+        "exit_code": code,
+        "gates_ok": gates_ok,
+        "brief_gate_error": state["brief_gate_error"],
+        "h3_gate_error": state["h3_gate_error"],
+        "closed_gates": closed_gates,
+        "gate_warnings": approvals["warnings"],
+        "grammar_warnings": approvals.get("gramer", []),
+        "layer": body.katman,
+        "layer_resolution": layer_info["res"],
+        "layer_steps": layer_info["steps"],
+        "project_aspect": state["aspect"],
+        "master_resolution": state["aspect_specs"]["master_res"],
+        "planned_count": len(takes_planned),
+        "existing_skipped_count": skipped_count,
+        "takes_planned": takes_planned,
+        "estimated_minutes": est_min,
+        "ram_preflight": telemetry["ram"],
+        "gpu_status": telemetry["gpu"],
+        "confirm_token": confirm_token,
+        "stdout": out,
+        "stderr": err,
+    }
+
+
+@router.post("/projects/{slug}/shoot/start")
+async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    argv = _build_shoot_argv(slug, body)
+
+    # 1) Mandatory confirm_token from Phase 1 dry-run
+    dry_run_store.verify_and_consume(body.confirm_token, ["cekim", *argv])
+
+    # 2) Check Brief + Territory + H3 gates
+    state = read_project_state(slug)
+    if state["brief_gate_error"] or state["h3_gate_error"]:
+        raise HTTPException(
+            status_code=403,
+            detail=state["brief_gate_error"] or state["h3_gate_error"],
+        )
+
+    # 3) Check 48 GB Unified Memory pre-flight
+    telemetry = await collect_telemetry()
+    check_ram_preflight(telemetry)
+
+    # 4) Clear stale DUR sentinel if user intentionally starts a new shoot
+    film_dir = get_project_dir(slug)
+    dur_path = film_dir / "04_cekim" / "DUR"
+    if dur_path.exists():
+        dur_path.unlink(missing_ok=True)
+
+    async def _on_done(_code: int) -> None:
+        await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+
+    job = await runner.start_job(
+        "cekim",
+        argv,
+        label=f"MiniMax H3 Cekim: {slug} ({body.katman})",
+        slug=slug,
+        is_gpu=True,
+        on_finish=_on_done,
+    )
+    return {
+        "ok": True,
+        "job_id": job.job_id,
+        "stream_url": f"/api/jobs/{job.job_id}/stream",
+    }
+
+
+@router.post("/projects/{slug}/shoot/stop")
+async def shoot_stop(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    dur_dir = film_dir / "04_cekim"
+    dur_dir.mkdir(parents=True, exist_ok=True)
+    dur_file = dur_dir / "DUR"
+    dur_file.write_text("GUI temiz durdurma istegi\n", encoding="utf-8")
+    return {"ok": True, "dur_path": str(dur_file)}
+
+
+@router.get("/projects/{slug}/dailies")
+async def get_dailies(slug: str) -> dict[str, Any]:
+    return read_dailies(slug)
+
+
+@router.patch("/projects/{slug}/dailies/{take_id}/vote")
+async def patch_take_vote(slug: str, take_id: str, body: VoteRequest) -> dict[str, Any]:
+    res = vote_take(slug, take_id, body.karar, note=body.not_)
+    await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+    return {**res, "dailies": read_dailies(slug)}

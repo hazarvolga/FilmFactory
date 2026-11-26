@@ -1,0 +1,378 @@
+#!/usr/bin/env python3
+"""sinema-studyo ortak yardimcilari: yol cozumu, ayarlar, take-log, edit.json.
+
+Tum betikler bu modulu kullanir; boylece paket hangi ajan klasorune kurulursa kurulsun
+(Claude Code, Antigravity, Codex, OpenCode) ayni sekilde calisir.
+
+Yol oncelik sirasi (ilk bulunan kazanir):
+  film koku   : $SINEMA_FILMLER > config.film_kok > $FILMFACTORY_ROOT/Filmler > ./Filmler
+  VideoTurko  : $VT_ROOT > config.videoturko > $FILMFACTORY_ROOT/vendor/videoturko > ~/videoturko
+  MLX-Serve   : $MLX_SERVE_URL > config.mlx_serve_url > http://127.0.0.1:11234
+Ayar dosyasi: $SINEMA_CONFIG > ~/.config/sinema-studyo/config.json (yoksa varsayilanlar).
+"""
+import csv
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+SKILL_DIR = Path(__file__).resolve().parent.parent
+SCRIPTS = SKILL_DIR / "scripts"
+TEMPLATES = SKILL_DIR / "templates"
+ENGINES = SKILL_DIR / "engines"
+SURUM = "2.6.0"
+
+for _p in ("/opt/homebrew/bin", "/usr/local/bin"):
+    if os.path.isdir(_p) and _p not in os.environ.get("PATH", "").split(os.pathsep):
+        os.environ["PATH"] = _p + os.pathsep + os.environ.get("PATH", "")
+
+VARSAYILAN = {
+    "film_kok": None,
+    "videoturko": None,
+    "mlx_serve_url": "http://127.0.0.1:11234",
+    "niyet_modeli": "mlx-community/gemma-4-e4b-it-4bit",
+    "tts": {"varsayilan": "chatterbox", "ingilizce": "kokoro",
+            "chatterbox_model": "mlx-community/chatterbox-fp16",
+            "google_ses": "tr-TR-Chirp3-HD-Achernar"},
+    "musetalk_root": None,
+    "realesrgan": "realesrgan-ncnn-vulkan",
+    "h3_mlx_rss_gb_max": 4,   # H3 cekimi oncesi MLX-Serve'in tutabilecegi en fazla bellek (GB), _kapi.mlx_bellek_sorunu
+}
+
+
+# MiniMax H3 Community License V.4: model ve ciktilari AB (27 uye), Birlesik Krallik, Guney Kore ve ABD'de
+# kullanilamaz. Kuresel / belirsiz hedefler de yasakli sayilir. Tek kaynak: cekim, lisans, afis ve durum bunu kullanir.
+H3_YASAKLI_BOLGE = frozenset({
+    "EU", "AB", "EUROPE", "AVRUPA", "UK", "GB", "KR", "US", "USA", "ABD",
+    "GLOBAL", "WORLD", "WW", "DUNYA", "DÜNYA", "INTERNATIONAL", "ULUSLARARASI",
+    "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "EL", "HU", "IE", "IT",
+    "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+})
+
+
+def bolge_listesi(territory):
+    """shotlist 'territory' alanini (liste veya 'TR, DE' gibi metin) buyuk harfli koda listesine cevirir."""
+    import re
+    if territory is None:
+        return []
+    if isinstance(territory, str):
+        parca = re.split(r"[,;/\s]+", territory)
+    elif isinstance(territory, (list, tuple, set)):
+        parca = [str(x) for x in territory]
+    else:
+        parca = [str(territory)]
+    return [x.strip().upper() for x in parca if x and x.strip()]
+
+
+def h3_bolge_sorunu(sl):
+    """MiniMax H3 bolge + lisans kapisi. Sorun yoksa '' doner, varsa Turkce gerekce."""
+    bolgeler = bolge_listesi(sl.get("territory"))
+    if not bolgeler:
+        return "gosterim bolgesi (territory) bos: belirsiz bolgede H3 kullanilmaz"
+    yasak = sorted(set(bolgeler) & H3_YASAKLI_BOLGE)
+    if yasak:
+        return f"gosterim bolgesi lisans disi ulke/bolge iceriyor: {', '.join(yasak)}"
+    if sl.get("h3_lisans_kabul") is not True:
+        return "h3_lisans_kabul true degil: MiniMax H3 lisansini kullanici kabul etmeli (references/lisans.md)"
+    return ""
+
+
+BRIEF_MIN_ALAN = 5   # dolu sayilmasi icin brief.md'de gereken en az icerikli satir
+
+
+def brief_dolu_satir(yol):
+    """brief.md'deki icerikli satir sayisi: bos sablon alanlari ('- Izleyici:' / '- Bolge: (aciklama)') ve basliklar sayilmaz."""
+    p = Path(yol)
+    if not p.exists():
+        return 0
+    say = 0
+    for satir in p.read_text(encoding="utf-8").splitlines():
+        x = satir.strip()
+        if not x or x.startswith("#") or x.startswith(">") or x.endswith(":") or x.endswith(":**"):
+            continue
+        if "{{" in x:
+            continue
+        deger = x.split(":", 1)[1].strip().strip("*").strip() if ":" in x else x
+        if not deger or (deger.startswith("(") and deger.endswith(")")):   # bos alan veya sablon aciklamasi
+            continue
+        say += 1
+    return say
+
+
+def brief_sorunu(film):
+    """Asama 0 kapisi (SKILL.md: brief asla atlanmaz). Sorun yoksa '' doner."""
+    yol = Path(film) / "00_brief" / "brief.md"
+    n = brief_dolu_satir(yol)
+    if n < BRIEF_MIN_ALAN:
+        return (f"brief doldurulmamis ({yol}: {n} icerikli satir, en az {BRIEF_MIN_ALAN}); amac, sure, platform, "
+                "bolge, ton ve muzik yonu onaylanmadan cekim yapilmaz")
+    return ""
+
+
+# Rec.709 cikis standardi (references/ogrenilenler.md 11): H3 ham klipleri yuvj420p / bt470bg gelir; piksel
+# donusumu yapilmadan bt709 etiketlenirse QuickTime sahte HDR / asiri kontrast gosterir.
+REC709_DONUSUM = "out_range=tv:out_color_matrix=bt709"
+REC709_ETIKET = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
+HEVC_VUI = ["-x265-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited"]
+
+
+def rec709_h264(crf=16, preset="medium"):
+    """8-bit H.264 yuv420p + Rec.709 etiketleri (taslak, sosyal, fragman onizleme)."""
+    return ["-c:v", "libx264", "-crf", str(crf), "-preset", preset, "-pix_fmt", "yuv420p", *REC709_ETIKET]
+
+
+def rec709_hevc10(crf=13, preset="medium"):
+    """10-bit HEVC hvc1 + VUI + Rec.709 etiketleri (4K master, LOOK=0)."""
+    return ["-c:v", "libx265", "-crf", str(crf), "-preset", preset, "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1",
+            *HEVC_VUI, *REC709_ETIKET]
+
+
+# Keyframe kare boyutlari (16'nin kati; mlx_medya kilit katmaniyla ayni). 21:9 = 2.39:1 Cinemascope (32'nin kati: 1344x576).
+KARE_BOYUT = {"16:9": (1344, 768), "9:16": (768, 1344), "21:9": (1344, 576), "2.39:1": (1344, 576),
+              "1:1": (1024, 1024), "4:5": (896, 1120), "4:3": (1024, 768),
+              "1.85:1": (1344, 720)}
+
+
+def kare_boyutu(aspect):
+    a = str(aspect or "16:9").strip()
+    if a not in KARE_BOYUT:
+        hata(f"bilinmeyen en-boy orani: {a} (desteklenen: {', '.join(KARE_BOYUT)})")
+    return KARE_BOYUT[a]
+
+
+def hata(msg, kod=1):
+    print("HATA: " + msg, file=sys.stderr)
+    sys.exit(kod)
+
+
+# ---------------------------------------------------------------- continuity.json kayitlari
+# Karakter/mekan/saat kaydi iki bicimde olabilir: duz metin (eski filmler, arayuz formu) ya da sozluk
+# {"description" | "lock_tokens": metin, "ref": yol, "stres": [...]} (gorsel karakter|mekan|onayla). Hepsi bunlarla okunur.
+def sureklilik_tarifi(kayit):
+    if isinstance(kayit, str):
+        return kayit
+    if isinstance(kayit, dict):
+        return str(kayit.get("description") or kayit.get("lock_tokens") or kayit.get("tarif") or "")
+    return ""
+
+
+def sureklilik_ref(kayit):
+    return kayit.get("ref") if isinstance(kayit, dict) else None
+
+
+def sureklilik_sozluk(kayit):
+    """Kaydi sozluk bicimine cevirir (yeni sozluk; girdi degismez)."""
+    if isinstance(kayit, dict):
+        return dict(kayit)
+    return {"description": kayit} if isinstance(kayit, str) and kayit else {}
+
+
+def ayarlar():
+    yol = os.environ.get("SINEMA_CONFIG") or str(Path.home() / ".config" / "sinema-studyo" / "config.json")
+    a = json.loads(json.dumps(VARSAYILAN))
+    p = Path(yol).expanduser()
+    if p.exists():
+        try:
+            kul = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            hata(f"ayar dosyasi bozuk ({p}): {e}")
+        for k, v in kul.items():
+            if isinstance(v, dict) and isinstance(a.get(k), dict):
+                a[k].update(v)
+            else:
+                a[k] = v
+    a["_dosya"] = str(p)
+    return a
+
+
+def ff_root():
+    v = os.environ.get("FILMFACTORY_ROOT")
+    return Path(v).expanduser() if v else None
+
+
+def film_kok():
+    if os.environ.get("SINEMA_FILMLER"):
+        return Path(os.environ["SINEMA_FILMLER"]).expanduser()
+    c = ayarlar().get("film_kok")
+    if c:
+        return Path(c).expanduser()
+    if ff_root():
+        return ff_root() / "Filmler"
+    return Path.cwd() / "Filmler"
+
+
+def vt_root():
+    if os.environ.get("VT_ROOT"):
+        return Path(os.environ["VT_ROOT"]).expanduser()
+    c = ayarlar().get("videoturko")
+    if c:
+        return Path(c).expanduser()
+    if ff_root():
+        return ff_root() / "vendor" / "videoturko"
+    return Path.home() / "videoturko"
+
+
+def mlx_url():
+    return (os.environ.get("MLX_SERVE_URL") or ayarlar().get("mlx_serve_url") or VARSAYILAN["mlx_serve_url"]).rstrip("/")
+
+
+def arac(ad):
+    """PATH'te arac var mi? (ffmpeg, ffprobe, realesrgan-ncnn-vulkan ...)"""
+    return shutil.which(ad)
+
+
+def film_yolu(arg):
+    p = Path(arg).expanduser()
+    if not p.exists() and not p.is_absolute():
+        aday = film_kok() / arg
+        if aday.exists():
+            p = aday
+    return p.resolve()
+
+
+def json_oku(yol, varsayilan=None):
+    p = Path(yol)
+    if not p.exists():
+        if varsayilan is not None:
+            return json.loads(json.dumps(varsayilan))
+        hata(f"dosya yok: {p}")
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        hata(f"JSON bozuk ({p}): {e}")
+
+
+def json_yaz(yol, veri):
+    p = Path(yol)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(veri, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def take_log(film):
+    p = Path(film) / "04_cekim" / "take-log.csv"
+    if not p.exists():
+        return []
+    with open(p, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def secili_take(log, shot, katman=None):
+    r = [x for x in log if x.get("shot") == shot and x.get("karar", "").upper() == "SECILDI"
+         and (katman is None or x.get("katman") == katman)]
+    return r[-1]["take"] if r else None
+
+
+def edit_oku(film):
+    return json_oku(Path(film) / "05_kurgu" / "edit.json")
+
+
+def ffprobe_kare(video):
+    import subprocess
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames", "-show_entries",
+                        "stream=nb_read_frames", "-of", "default=nw=1:nk=1", str(video)], capture_output=True, text=True)
+    s = r.stdout.strip()
+    return int(s) if s.isdigit() else 0
+
+
+def ffprobe_sure(dosya):
+    import subprocess
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
+                        "default=nw=1:nk=1", str(dosya)], capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def kesmeler(film, ed=None):
+    """edit.json -> [(baslangic_sn, bitis_sn, shot)] zaman cizelgesi. Klip uzunlugu bilinmiyorsa
+    shotlist duration_s kullanilir (taslak plan icin)."""
+    film = Path(film)
+    ed = ed or edit_oku(film)
+    fps = int(ed.get("fps", 24))
+    log = take_log(film)
+    sl = json_oku(film / "03_previz" / "shotlist.json", {"shots": []})
+    sure_plan = {s["id"]: float(s.get("duration_s") or 0) for s in sl.get("shots", [])}
+    t, out = 0.0, []
+    for k in ed.get("klipler", []):
+        if "cikis" in k:
+            n = int(k["cikis"]) - int(k.get("giris", 0))
+        else:
+            take = Path(k["take"]).stem if k.get("take") else secili_take(log, k["shot"])
+            v = film / (k["take"] if k.get("take") else f"04_cekim/takes/{take}.mp4") if take else None
+            n = ffprobe_kare(v) - int(k.get("giris", 0)) if v and v.exists() else round(sure_plan.get(k["shot"], 0) * fps)
+        d = n / fps
+        out.append((round(t, 4), round(t + d, 4), k["shot"]))
+        t += d
+    return out, fps
+
+
+def haklar_ekle(film, alan, kayit):
+    """08_teslim/rights.json icindeki listeye (music, people, ...) ayni 'file' yoksa kayit ekler."""
+    p = Path(film) / "08_teslim" / "rights.json"
+    r = json_oku(p, {"music": [], "people": [], "brands": [], "fonts": [], "stock": [], "other_models": []})
+    liste = r.setdefault(alan, [])
+    anahtar = kayit.get("file")
+    ayni = (lambda x: x.get("file") == anahtar) if anahtar else (lambda x: x == kayit)
+    if not any(ayni(x) for x in liste):
+        liste.append(kayit)
+        json_yaz(p, r)
+
+
+def tc_sn(tc, fps=24):
+    """'00:01:02:12' veya '62.5' -> saniye"""
+    s = str(tc).strip()
+    if ":" not in s:
+        return float(s)
+    p = [int(x) for x in s.replace(";", ":").split(":")]
+    while len(p) < 4:
+        p.insert(0, 0)
+    h, m, sec, f = p[-4:]
+    return h * 3600 + m * 60 + sec + f / fps
+
+
+def sn_tc(sn, fps=24):
+    kare = int(round(sn * fps))
+    s, f = divmod(kare, fps)
+    m, s = divmod(s, 60)
+    h, m = divmod(m, 60)
+    return f"{h:02d}:{m:02d}:{s:02d}:{f:02d}"
+
+
+def shot_bul(film, sn, ed=None):
+    """Zaman cizelgesindeki saniyeye denk gelen (shot, plan_ici_sn)."""
+    kes, _ = kesmeler(film, ed)
+    for bas, son, shot in kes:
+        if bas <= sn < son:
+            return shot, round(sn - bas, 3)
+    return (kes[-1][2], round(sn - kes[-1][0], 3)) if kes else (None, None)
+
+
+def cue_bul_sn(film, sn):
+    cs = json_oku(Path(film) / "06_ses" / "cue_sheet.json", {"cues": []})
+    for c in cs.get("cues", []):
+        if c["giris"] <= sn < c["cikis"]:
+            return c["id"], round(sn - c["giris"], 3)
+    return None, None
+
+
+def font(tur="govde"):
+    a = ayarlar()
+    aday = [a.get("font_baslik")] if tur == "baslik" and a.get("font_baslik") else []
+    aday += [a.get("font"), "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc",
+             "/Library/Fonts/Arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if tur == "baslik" else
+             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+    return next((x for x in aday if x and Path(x).exists()), None)
+
+
+def film_meta(film):
+    """Baslik, sure, bolge, motorlar: basin kiti, arsiv ve rapor araclari icin."""
+    film = Path(film)
+    sl = json_oku(film / "03_previz" / "shotlist.json", {"shots": []})
+    ed = json_oku(film / "05_kurgu" / "edit.json", {"klipler": []})
+    kes, fps = kesmeler(film, ed) if ed.get("klipler") else ([], int(ed.get("fps", 24)))
+    return {"baslik": ed.get("baslik") or film.name, "slug": film.name, "fps": fps,
+            "sure_sn": round(kes[-1][1], 2) if kes else 0, "cozunurluk": ed.get("cozunurluk", [1920, 1080]),
+            "bolge": bolge_listesi(sl.get("territory")), "motorlar": sorted({s.get("engine", "h3") for s in sl.get("shots", [])}),
+            "plan_sayisi": len(sl.get("shots", []))}

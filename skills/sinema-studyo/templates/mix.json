@@ -1,0 +1,5 @@
+{
+  "not": "mix.py plan bu dosyayi okur. bus: dialogue | music | effects | ambience | foley. at/trim/fade saniye, gain dB, pan -1..1. Istege bagli katman alanlari: shot (plan id) ve olay (\"asil_an\" = planin kilit anina bagli ses; gramer uyarisi at zamanini kontrol eder)",
+  "sure": null,
+  "katmanlar": []
+}

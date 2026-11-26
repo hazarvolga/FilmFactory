@@ -1,0 +1,332 @@
+export interface AspectSpecs {
+  keyframe_res: string;
+  keyframe_taslak_res: string;
+  master_res: string;
+  master_preset: string;
+  preview_res: string;
+}
+
+export interface ProjectSummary {
+  slug: string;
+  title: string;
+  aspect: '21:9' | '16:9';
+  aspect_specs: AspectSpecs;
+  fps: number;
+  territory: string[];
+  h3_lisans_kabul: boolean;
+  shot_count: number;
+  take_count: number;
+  selected_takes_count: number;
+  current_stage: string;
+  skipped_stages: string[];
+  gpu_hours_total: number;
+  brief_gate_error: string;
+  h3_gate_error: string;
+}
+
+export interface TelemetryData {
+  ts: string;
+  ram: {
+    total_gb: number;
+    used_gb: number;
+    available_gb: number;
+    mlx_serve_rss_gb: number;
+    mlx_serve_pid: number | null;
+    h3_preflight_ok: boolean;
+    h3_warning: string | null;
+  };
+  mlx_serve: {
+    url: string;
+    online: boolean;
+    model_count: number;
+    models: { id: string; state: string; capabilities: string[] }[];
+    ace_step_fsq_available: boolean;
+  };
+  gpu: {
+    busy: boolean;
+    external_sd_cli_running: boolean;
+    external_process: string | null;
+    active_job_id: string | null;
+    active_job_label: string | null;
+    elapsed_s: number;
+  };
+}
+
+export interface GuiStage {
+  id: string;
+  index: number;
+  name: string;
+  status: string;
+  meta: string;
+}
+
+export interface ProjectState {
+  slug: string;
+  title: string;
+  aspect: '21:9' | '16:9';
+  aspect_specs: AspectSpecs;
+  fps: number;
+  territory: string[];
+  h3_lisans_kabul: boolean;
+  gui_stages: GuiStage[];
+  skipped_stages: string[];
+  gpu_hours_total: number;
+  brief_gate_error: string;
+  h3_gate_error: string;
+}
+
+export interface KeyframeCandidate {
+  rel_path: string;
+  name: string;
+  active: boolean;
+}
+
+export interface ShotItem {
+  id: string;
+  scene: number | null;
+  priority: string;
+  engine: string;
+  size: string;
+  angle: string;
+  move: string;
+  duration_s: number;
+  purpose: string;
+  emotion: string;
+  start_state: string;
+  action: string;
+  lighting: string;
+  keyframe: string | null;
+  candidates: KeyframeCandidate[];
+  gates: {
+    bakis_yonu: boolean;
+    anatomi: boolean;
+    fizik: boolean;
+  };
+  /** Eye-check record in onaylar.json; null when the shot has no keyframe. */
+  approval_status?: 'ok' | 'eksik' | 'bayat' | null;
+}
+
+export interface GateIssue {
+  ad: string;
+  sorun: string;
+}
+
+/** Gate state from `sinema.py onay liste --json` plus what actually blocks this film. */
+export interface Approvals {
+  hat_surumu: string | null;
+  zorunlu: boolean;
+  kapilar: GateIssue[];
+  closed_gates: GateIssue[];
+  warnings: GateIssue[];
+  keyframe: Record<string, 'ok' | 'eksik' | 'bayat'>;
+  gramer: string[];
+}
+
+export interface StoryboardData {
+  slug: string;
+  aspect: '21:9' | '16:9';
+  aspect_specs: AspectSpecs;
+  fps: number;
+  shots: ShotItem[];
+  boards: { name: string; rel_path: string }[];
+  animatics: { name: string; rel_path: string; mtime?: number }[];
+  /** Gate record merged in by the backend (`apply_to_storyboard`). */
+  approvals?: Approvals;
+  /** A drag-and-drop order change can be undone (a shotlist backup exists). */
+  undo_available?: boolean;
+  /** Epoch seconds of the last order change made from the GUI, or null. */
+  order_changed_at?: number | null;
+}
+
+export interface MusicCandidate {
+  rel_path: string;
+  name: string;
+  exists: boolean;
+  selected: boolean;
+  puan: number | null;
+  sure: number | null;
+  bpm: number | null;
+  tempo_sapma_pct: number | null;
+  hit_hata_ms: number[] | null;
+  ton: string | null;
+  ton_uyumu: boolean | null;
+  lufs: number | null;
+  lra: number | null;
+  tp: number | null;
+  vo_band_orani: number | null;
+  seed: number | null;
+}
+
+export interface CueItem {
+  id: string;
+  tema?: string;
+  sahne: string;
+  gorev: string;
+  giris: number;
+  cikis: number;
+  bpm: number | null;
+  meter: string;
+  keyscale: string;
+  hit: { t: number; oncelik: number; not: string }[];
+  vo: [number, number][];
+  secili: string | null;
+  maket: string | null;
+  adaylar: MusicCandidate[];
+}
+
+export interface MusicData {
+  slug: string;
+  fsq_available: boolean;
+  mx_tam_rel: string | null;
+  mx_sculpted_rel: string | null;
+  score_plan_present: boolean;
+  cues: CueItem[];
+}
+
+export interface WaveformData {
+  rel_path: string | null;
+  duration_s: number;
+  bpm: number;
+  beats_s: number[];
+  bars_s: number[];
+  energy_curve: number[];
+  sections: { start: number; end: number; energy: string }[];
+  hit_points: { t: number; oncelik: number; not: string }[];
+  vo_windows: [number, number][];
+}
+
+export interface AudioData {
+  slug: string;
+  sound: { items: Record<string, unknown>[] };
+  mix_plan: { sure?: number; katmanlar?: { bus: string; file: string; at: number; gain_db?: number }[] };
+  mix_renders: { name: string; rel_path: string }[];
+  latest_mix_rel: string | null;
+  stems: { name: string; rel_path: string }[];
+  vo_files: { name: string; rel_path: string }[];
+}
+
+export interface DailiesTake {
+  take: string;
+  shot: string;
+  katman: string;
+  genislik: string;
+  yukseklik: string;
+  seed: string;
+  sure_sn: string;
+  kapi: string;
+  gurultu: string;
+  orta_akis: string;
+  karar: string;
+  not: string;
+  mp4_rel: string | null;
+  sheet_rel: string | null;
+}
+
+export interface DailiesGroup {
+  shot_id: string;
+  purpose: string;
+  priority: string;
+  selected_take: string | null;
+  takes: DailiesTake[];
+}
+
+export interface DailiesData {
+  slug: string;
+  total_takes: number;
+  dur_active: boolean;
+  groups: DailiesGroup[];
+}
+
+export interface QueueItem {
+  id: number;
+  ad: string;
+  komut: string[];
+  tahmin_dk: number;
+  durum: string;
+  eklenme?: string;
+  sure_dk?: number;
+  not?: string;
+}
+
+export interface QueueData {
+  items: QueueItem[];
+  pending_minutes: number;
+  dur_flag_active: boolean;
+  latest_report_name: string | null;
+  latest_report_md: string;
+}
+
+export interface JobSummary {
+  job_id: string;
+  subcommand: string;
+  command_label: string;
+  slug: string | null;
+  is_gpu: boolean;
+  status: 'running' | 'done' | 'error' | 'stopped';
+  exit_code: number | null;
+  started_at: string;
+  ended_at: string | null;
+  line_count: number;
+}
+
+export interface DoctorResult {
+  ok: boolean;
+  items: { seviye: string; ad: string; ok: boolean; detay: string; ne_icin: string }[];
+  ace_step_capabilities: {
+    metin: boolean;
+    cover: boolean;
+    repaint: boolean;
+    missing_fsq_reason: string | null;
+  };
+}
+
+export interface MasterData {
+  slug: string;
+  aspect: '21:9' | '16:9';
+  default_size: string;
+  default_preset: string;
+  default_engine: string;
+  default_codec: string;
+  look: number;
+  color_standard: string;
+  target_lufs: number;
+  clips_4k: { name: string; rel_path: string }[];
+  masters: { name: string; rel_path: string }[];
+  license_report_exists: boolean;
+  license_report_md: string;
+}
+
+/** Plan intent card (niyet karti), as `sinema.py niyet goster --json` returns it. */
+export interface IntentCard {
+  soz: string;
+  plan_turu: string;
+  asil_an: string;
+  baslangic: string;
+  bitis: string;
+  ses_olayi: string;
+  kesilemez: boolean;
+  en?: Record<string, string>;
+  kaynak?: Record<string, string>;
+  duzeltmeler?: { soz: string }[];
+  an?: { take: string; kare: number; sn: number };
+}
+
+export type IntentState = 'yok' | 'eksik' | 'onaysiz' | 'ok' | 'bayat' | '';
+
+export interface IntentShot {
+  id: string;
+  card: IntentCard | null;
+  question: string;
+  state: IntentState;
+  end_keyframe: string | null;
+  end_prompt: string;
+  end_candidates: string[];
+  two_frame: boolean;
+  fps: number;
+}
+
+export interface IntentOverview {
+  zorunlu: boolean;
+  shots: IntentShot[];
+  niyet_gate: GateIssue | null;
+}

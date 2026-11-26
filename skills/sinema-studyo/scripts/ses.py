@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""sinema-studyo ses: konusma sesi (TTS), VO tedavisi ve dudak senkronu. Dis skill gerektirmez.
+
+  ses.py tts --metin "Merhaba." --dil tr [--saglayici chatterbox|kokoro|google] [--ref ses_ornegi.wav] --out VO1.wav
+  ses.py toplu <film>                       06_ses/sound.json icindeki "tur": "vo" ogelerini uretir
+  ses.py tedavi <wav...> --ortam kuru|oda|salon|sokak|telefon|radyo [--lufs -20] [--mesafe 0] [--ir oda_ir.wav] --out-dir 06_ses/vo-t
+  ses.py dudak <video> --ses VO1.wav -o cikti.mp4 [--dry-run]     MuseTalk 1.5 ile agiz bolgesini yeniden cizer
+
+Saglayicilar (varsayilan: config tts.varsayilan, yoksa chatterbox):
+  chatterbox  yerel, ucretsiz, MIT; Turkce dahil 23 dil, ses klonlama (--ref). mlx-audio ile calisir:
+              pip install mlx-audio   (ilk calismada model indirilir, ~6 dk; sonra ~3 sn) [olculdu 25.11.2026]
+  kokoro      yerel MLX-Serve; yalniz Ingilizce ve birkac dil (Turkce yok)
+  google      Google Cloud Text-to-Speech (Chirp 3 HD). Kimlik: $GOOGLE_TTS_API_KEY veya `gcloud auth print-access-token`.
+              Aylik ucretsiz kota vardir; asilinca faturalandirilir.
+Sablonlar config.json'da degistirilebilir: tts.chatterbox_argv, musetalk_argv (liste; {model} {metin} {ref} {cikti_klasor}
+{onek} {video} {ses} {cikti} yer tutuculari).
+Etik: baskasinin sesini klonlamadan once yazili izin al ve rights.json -> people'a isle.
+"""
+import argparse
+import base64
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _ortak  # noqa: E402
+from _ortak import hata  # noqa: E402
+
+CHATTERBOX_ARGV = [sys.executable, "-m", "mlx_audio.tts.generate", "--model", "{model}", "--text", "[{dil}] {metin}",
+                   {"if": "ref", "args": ["--ref_audio", "{ref}"]}, "--output_path", "{cikti_klasor}",
+                   "--file_prefix", "{onek}", "--audio_format", "wav"]
+MUSETALK_ARGV = [sys.executable, "-m", "musetalk_mlx.infer", "--video", "{video}", "--audio", "{ses}", "--output", "{cikti}"]
+
+ORTAM = {
+    "kuru": "highpass=f=80,lowpass=f=14000,deesser=i=0.4,acompressor=threshold=-20dB:ratio=3:attack=5:release=120",
+    "oda": "highpass=f=90,lowpass=f=12000,deesser=i=0.4,acompressor=threshold=-20dB:ratio=3,aecho=0.8:0.5:22|37:0.18|0.12",
+    "salon": "highpass=f=90,lowpass=f=11000,acompressor=threshold=-20dB:ratio=2.5,aecho=0.8:0.6:60|95:0.25|0.18",
+    "sokak": "highpass=f=120,lowpass=f=10000,acompressor=threshold=-18dB:ratio=3,aecho=0.8:0.3:120:0.08",
+    "telefon": "highpass=f=300,lowpass=f=3400,acompressor=threshold=-18dB:ratio=6,volume=2dB",
+    "radyo": "highpass=f=200,lowpass=f=5000,acompressor=threshold=-16dB:ratio=5,aexciter=amount=2",
+}
+
+
+def argv_kur(sablon, d):
+    out = []
+    for x in sablon:
+        if isinstance(x, dict):
+            if d.get(x.get("if")):
+                out += argv_kur(x.get("args", []), d)
+            continue
+        out.append(str(x).format(**d))
+    return out
+
+
+def tts_chatterbox(metin, dil, ref, out, dry):
+    cfg = _ortak.ayarlar()["tts"]
+    klasor = tempfile.mkdtemp(prefix="sinema_tts_")
+    d = {"model": cfg.get("chatterbox_model", "mlx-community/chatterbox-fp16"), "metin": metin, "dil": dil,
+         "ref": str(Path(ref).resolve()) if ref else "", "cikti_klasor": klasor, "onek": "vo"}
+    argv = argv_kur(cfg.get("chatterbox_argv") or CHATTERBOX_ARGV, d)
+    if dry:
+        print("DRY-RUN $ " + " ".join(argv))
+        return
+    r = subprocess.run(argv, capture_output=True, text=True)
+    wavs = sorted(Path(klasor).rglob("*.wav"), key=lambda p: p.stat().st_mtime)
+    if r.returncode or not wavs:
+        hata("chatterbox basarisiz (pip install mlx-audio; argv'yi config tts.chatterbox_argv ile duzelt):\n"
+             + (r.stderr or r.stdout)[-800:])
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wavs[-1]), "-ar", "48000", "-ac", "1", str(out)], check=True)
+    shutil.rmtree(klasor, ignore_errors=True)
+
+
+def tts_kokoro(metin, ses, out, dry):
+    argv = [sys.executable, str(_ortak.SCRIPTS / "mlx_medya.py"), "ses", "--metin", metin, "--voice", ses or "am_michael",
+            "--out", str(out)] + (["--dry-run"] if dry else [])
+    subprocess.run(argv, check=not dry)
+
+
+def google_token():
+    if os.environ.get("GOOGLE_TTS_API_KEY"):
+        return "key", os.environ["GOOGLE_TTS_API_KEY"]
+    if shutil.which("gcloud"):
+        r = subprocess.run(["gcloud", "auth", "print-access-token"], capture_output=True, text=True)
+        if r.returncode == 0 and r.stdout.strip():
+            return "bearer", r.stdout.strip()
+    hata("Google TTS kimligi yok: GOOGLE_TTS_API_KEY ayarla veya `gcloud auth login`.")
+
+
+def tts_google(metin, dil, ses, out, dry):
+    cfg = _ortak.ayarlar()["tts"]
+    ses = ses or cfg.get("google_ses") or "tr-TR-Chirp3-HD-Achernar"
+    lang = "-".join(ses.split("-")[:2]) if "-" in ses else {"tr": "tr-TR", "en": "en-US"}.get(dil, dil)
+    govde = {"input": {"text": metin}, "voice": {"languageCode": lang, "name": ses},
+             "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": 48000}}
+    if dry:
+        print("DRY-RUN POST https://texttospeech.googleapis.com/v1/text:synthesize\n" + json.dumps(govde, ensure_ascii=False, indent=1))
+        return
+    tur, tok = google_token()
+    url = "https://texttospeech.googleapis.com/v1/text:synthesize"
+    bas = {"content-type": "application/json"}
+    if tur == "key":
+        url += "?key=" + tok
+    else:
+        bas["authorization"] = "Bearer " + tok
+        proje = os.environ.get("GOOGLE_CLOUD_PROJECT")
+        if proje:
+            bas["x-goog-user-project"] = proje
+    req = urllib.request.Request(url, data=json.dumps(govde).encode(), headers=bas, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            veri = json.load(r)
+    except urllib.error.HTTPError as e:
+        hata(f"Google TTS HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:400]}")
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_bytes(base64.b64decode(veri["audioContent"]))
+
+
+def tts(metin, dil, saglayici, ses, ref, out, dry=False, yeniden=False):
+    if Path(out).exists() and not yeniden and not dry:
+        print(f"var, atlandi: {out}")
+        return
+    cfg = _ortak.ayarlar()["tts"]
+    saglayici = saglayici or (cfg.get("ingilizce") if dil == "en" and cfg.get("ingilizce") else cfg.get("varsayilan", "chatterbox"))
+    if saglayici == "kokoro" and dil != "en":
+        print("UYARI: Kokoro Turkce desteklemez; chatterbox kullaniliyor.")
+        saglayici = "chatterbox"
+    print(f"TTS [{saglayici}, {dil}] -> {out}")
+    if saglayici == "chatterbox":
+        tts_chatterbox(metin, dil, ref, out, dry)
+    elif saglayici == "kokoro":
+        tts_kokoro(metin, ses, out, dry)
+    elif saglayici == "google":
+        tts_google(metin, dil, ses, out, dry)
+    else:
+        hata(f"bilinmeyen saglayici: {saglayici}")
+    if not dry and Path(out).exists():
+        Path(str(out) + ".json").write_text(json.dumps({"saglayici": saglayici, "dil": dil, "metin": metin, "ses": ses,
+                                                         "ref": ref}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def k_tts(a):
+    tts(a.metin, a.dil, a.saglayici, a.ses, a.ref, a.out, a.dry_run, a.yeniden)
+
+
+def k_toplu(a):
+    film = _ortak.film_yolu(a.film)
+    plan = _ortak.json_oku(film / "06_ses" / "sound.json")
+    n = 0
+    for it in plan.get("items", []):
+        if it.get("tur") != "vo":
+            continue
+        n += 1
+        out = film / it["out"]
+        ref = str(film / it["ref"]) if it.get("ref") else None
+        tts(it["metin"], it.get("dil", "tr"), it.get("saglayici"), it.get("ses"), ref, str(out), a.dry_run, a.yeniden)
+        if it.get("ref") and not a.dry_run:
+            _ortak.haklar_ekle(film, "people", {"file": it["ref"], "use": "ses klonlama referansi",
+                                                "consent": it.get("izin", "BELIRTILMEDI")})
+    print(f"{n} VO ogesi islendi.")
+
+
+def mesafe_lpf(mesafe):
+    """Atmosferik yuksek frekans sonumlemesi (Zone of Interest kurali: >15 m icin kademeli LPF)."""
+    m = float(mesafe or 0)
+    if m <= 15.0:
+        return ""
+    hz = max(1200, int(round(12000 * (15.0 / m) ** 0.75)))
+    return f"lowpass=f={hz}"
+
+
+def tedavi_filtre(ortam, lufs=-20, mesafe=0.0, ir=None):
+    """VO/ses tedavi filtresi. ir verilirse (filter_complex, True), yoksa (af, False) doner."""
+    if ortam not in ORTAM:
+        hata(f"ortam: {', '.join(ORTAM)}")
+    zincir = ORTAM[ortam]
+    lpf = mesafe_lpf(mesafe)
+    if lpf:
+        zincir += "," + lpf
+    son = f"loudnorm=I={lufs}:TP=-2:LRA=7,aresample=48000"
+    if ir:
+        fc = f"[0:a]{zincir}[dry];[1:a]aresample=48000[ir];[dry][ir]afir=dry=10:wet=10,{son}[o]"
+        return fc, True
+    return f"{zincir},{son}", False
+
+
+def k_tedavi(a):
+    if a.ortam not in ORTAM:
+        hata(f"ortam: {', '.join(ORTAM)}")
+    ir = getattr(a, "ir", None)
+    if ir and not Path(ir).exists():
+        hata(f"IR dosyasi yok: {ir}")
+    Path(a.out_dir).mkdir(parents=True, exist_ok=True)
+    filtre, is_fc = tedavi_filtre(a.ortam, a.lufs, getattr(a, "mesafe", 0.0), ir)
+    for f in a.dosyalar:
+        out = Path(a.out_dir) / Path(f).name
+        if is_fc:
+            cmd = ["ffmpeg", "-v", "error", "-y", "-i", f, "-i", str(ir), "-filter_complex", filtre, "-map", "[o]",
+                   "-ac", "1", "-c:a", "pcm_s24le", str(out)]
+        else:
+            cmd = ["ffmpeg", "-v", "error", "-y", "-i", f, "-af", filtre, "-ac", "1", "-c:a", "pcm_s24le", str(out)]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode:
+            hata(f"tedavi basarisiz ({f}): {r.stderr[-400:]}")
+        print(f"{a.ortam}: {out}")
+
+
+def k_dudak(a):
+    cfg = _ortak.ayarlar()
+    d = {"video": str(Path(a.video).resolve()), "ses": str(Path(a.ses).resolve()), "cikti": str(Path(a.o).resolve())}
+    argv = argv_kur(cfg.get("musetalk_argv") or MUSETALK_ARGV, d)
+    print("MuseTalk 1.5 (MIT, MLX portu) [bu Mac'te denenmedi]. Yuz net, kameraya yakin ve 3/4'ten genis olmayan planlarda en iyi sonuc.")
+    print("$ " + " ".join(argv))
+    if a.dry_run:
+        return
+    r = subprocess.run(argv, cwd=cfg.get("musetalk_root") or None)
+    if r.returncode:
+        hata("MuseTalk basarisiz: config.json musetalk_root ve musetalk_argv'yi kurulumuna gore ayarla.")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    alt = ap.add_subparsers(dest="komut", required=True)
+    p = alt.add_parser("tts"); p.add_argument("--metin", required=True); p.add_argument("--dil", default="tr")
+    p.add_argument("--saglayici", choices=["chatterbox", "kokoro", "google"]); p.add_argument("--ses")
+    p.add_argument("--ref"); p.add_argument("--out", required=True); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--yeniden", action="store_true")
+    p = alt.add_parser("toplu"); p.add_argument("film"); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--yeniden", action="store_true")
+    p = alt.add_parser("tedavi"); p.add_argument("dosyalar", nargs="+"); p.add_argument("--ortam", default="kuru")
+    p.add_argument("--lufs", type=float, default=-20); p.add_argument("--mesafe", type=float, default=0.0)
+    p.add_argument("--ir", help="konvolusyon oda yankisi icin IR wav dosyasi (FFmpeg afir)")
+    p.add_argument("--out-dir", required=True)
+    p = alt.add_parser("dudak"); p.add_argument("video"); p.add_argument("--ses", required=True)
+    p.add_argument("-o", required=True); p.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    {"tts": k_tts, "toplu": k_toplu, "tedavi": k_tedavi, "dudak": k_dudak}[a.komut](a)
+
+
+if __name__ == "__main__":
+    main()

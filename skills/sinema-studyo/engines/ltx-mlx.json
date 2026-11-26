@@ -1,0 +1,26 @@
+{
+  "name": "ltx-mlx",
+  "description": "LTX-2.x on Apple Silicon through mlx-video (Blaizzy/mlx-video). Fast previews and volume shots; joint audio+video model.",
+  "verified": false,
+  "verify_hint": "Run `uv run mlx_video.ltx_2.generate --help` and fix argv flags/frames rule before the first render.",
+  "type": "cli",
+  "fps": 24,
+  "frames": {"a": 8, "b": 1, "min": 25, "rule": "8k+1"},
+  "caps": {"t2v": 257, "i2v": 257, "flf": 257},
+  "size": {"multiple": 32, "min_area": 0, "defaults": {"16:9": [768, 432], "2.39:1": [768, 320], "9:16": [432, 768], "1:1": [512, 512]}},
+  "native_audio": true,
+  "seed_variable": {"darwin": true},
+  "prompt": {"style": "cinematic_paragraph", "language": "en", "max_beats": 3, "file": "prompt.txt", "audio_sentence": true},
+  "commands": {
+    "darwin": {
+      "modes": ["t2v", "i2v"],
+      "argv": ["uv", "run", "mlx_video.ltx_2.generate", "--prompt-file", "{prompt_file}", "-n", "{frames}", "--width", "{w}", "--height", "{h}", "--seed", "{seed}", "--output", "{output}",
+               {"if": "init_image", "args": ["--image", "{init_image}"]}],
+      "cwd": "{engine_root}",
+      "output": {"explicit": true}
+    }
+  },
+  "exit_codes": {"0": "rendered"},
+  "license": {"name": "LTX-2 Community License", "commercial": "check current terms (revenue tiers)", "doc": "https://github.com/Lightricks/LTX-2"},
+  "rules": ["Flags are unverified until the user runs --help once; update this profile then.", "Never claim a render passed a quality gate: this engine has none; review by contact sheet."]
+}

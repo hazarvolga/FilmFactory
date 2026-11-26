@@ -1,0 +1,506 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
+import type { IntentOverview, ShotItem, StoryboardData } from '../types';
+import { ApprovalPanel } from './ApprovalPanel';
+import { ShotDetail } from './ShotDetail';
+import { ShotViewer } from './ShotViewer';
+import { StoryboardSteps } from './StoryboardSteps';
+import { useShotOrder } from '../hooks/useShotOrder';
+import { KeyframeGenerate } from './actions/KeyframeGenerate';
+
+interface Props {
+  slug: string;
+  notify: (msg: string) => void;
+  onJobStarted?: (jobId: string) => void;
+}
+
+export function StoryboardView({ slug, notify, onJobStarted }: Props) {
+  const [data, setData] = useState<StoryboardData | null>(null);
+  const [filter, setFilter] = useState<string>('ALL');
+  const [editShot, setEditShot] = useState<ShotItem | null>(null);
+  const [instructionEn, setInstructionEn] = useState('');
+  const [editMode, setEditMode] = useState<'duzelt' | 'detay'>('duzelt');
+  const [dragBox, setDragBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [dragging, setDragging] = useState<{ startX: number; startY: number } | null>(null);
+  const [busyJobLog, setBusyJobLog] = useState<string[]>([]);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [intent, setIntent] = useState<IntentOverview | null>(null);
+  const ord = useShotOrder(slug, data, setData, notify);
+  const approvalKey = useMemo(() => [data, intent], [data, intent]);
+
+  const loadIntent = useCallback(async () => {
+    try {
+      setIntent(await apiFetch<IntentOverview>(`/api/projects/${slug}/intent`));
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Niyet kartlari okunamadi');
+    }
+  }, [slug, notify]);
+
+  useEffect(() => {
+    setSelectedId(null);
+    loadIntent();
+  }, [loadIntent]);
+
+  const load = useCallback(async () => {
+    try {
+      const sb = await apiFetch<StoryboardData>(`/api/projects/${slug}/storyboard`);
+      setData(sb);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Storyboard yuklenemedi');
+    }
+  }, [slug, notify]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const toggleGate = async (shot: ShotItem, key: 'bakis_yonu' | 'anatomi' | 'fizik') => {
+    const next = { ...shot.gates, [key]: !shot.gates[key] };
+    try {
+      const res = await apiFetch<{ storyboard: StoryboardData }>(
+        `/api/projects/${slug}/shots/${shot.id}/gate`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ gates: next }),
+        },
+      );
+      setData(res.storyboard);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Kapi guncellenemedi');
+    }
+  };
+
+  const selectCandidate = async (shot: ShotItem, relPath: string) => {
+    try {
+      const res = await apiFetch<{ storyboard: StoryboardData }>(
+        `/api/projects/${slug}/shots/${shot.id}/gate`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ keyframe: relPath }),
+        },
+      );
+      setData(res.storyboard);
+      notify(`${shot.id} aktif keyframe guncellendi.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Keyframe secilemedi');
+    }
+  };
+
+  const handleBuildBoard = async () => {
+    try {
+      const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/storyboard/board`, {
+        method: 'POST',
+      });
+      onJobStarted?.(res.job_id);
+      notify('Storyboard paftasi olusturuluyor...');
+      subscribeJobLogs(res.job_id, (ev) => {
+        if (ev.type === 'done') {
+          load();
+          notify('Storyboard paftasi tamamlandi.');
+        }
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Pafta hatasi');
+    }
+  };
+
+  const handleBuildAnimatic = async () => {
+    try {
+      const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/storyboard/animatic`, {
+        method: 'POST',
+        body: JSON.stringify({ zoom: 1.06 }),
+      });
+      onJobStarted?.(res.job_id);
+      notify('Animatik video derleniyor...');
+      subscribeJobLogs(res.job_id, (ev) => {
+        if (ev.type === 'done') {
+          load();
+          notify('Animatik hazir.');
+        }
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Animatik hatasi');
+    }
+  };
+
+  const handleReveal = async (relPath: string) => {
+    await apiFetch('/api/system/reveal', {
+      method: 'POST',
+      body: JSON.stringify({ slug, rel_path: relPath }),
+    });
+  };
+
+  const openRegionalModal = (shot: ShotItem) => {
+    setEditShot(shot);
+    setInstructionEn('');
+    const [w, h] = (data?.aspect_specs.keyframe_res || '1344x560').split('x').map(Number);
+    setDragBox({
+      x: Math.round(w * 0.25),
+      y: Math.round(h * 0.2),
+      w: Math.round(w * 0.35),
+      h: Math.round(h * 0.45),
+    });
+  };
+
+  const toImageCoords = (clientX: number, clientY: number) => {
+    const el = stageRef.current;
+    if (!el || !data) return { ix: 0, iy: 0, maxW: 1344, maxH: 560 };
+    const rect = el.getBoundingClientRect();
+    const [maxW, maxH] = data.aspect_specs.keyframe_res.split('x').map(Number);
+    const rx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const ry = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    return { ix: Math.round(rx * maxW), iy: Math.round(ry * maxH), maxW, maxH };
+  };
+
+  const submitRegionalEdit = async () => {
+    if (!editShot || !editShot.keyframe || !dragBox || !instructionEn.trim()) return;
+    try {
+      const dry = await apiFetch<{ confirm_token: string; bolge: string }>(
+        `/api/projects/${slug}/keyframes/regional-edit`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            shot_id: editShot.id,
+            source_rel_path: editShot.keyframe,
+            mode: editMode,
+            box: dragBox,
+            instruction_en: instructionEn.trim(),
+            dry_run: true,
+          }),
+        },
+      );
+      const startRes = await apiFetch<{ job_id: string }>(
+        `/api/projects/${slug}/keyframes/regional-edit`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            shot_id: editShot.id,
+            source_rel_path: editShot.keyframe,
+            mode: editMode,
+            box: dragBox,
+            instruction_en: instructionEn.trim(),
+            dry_run: false,
+            confirm_token: dry.confirm_token,
+          }),
+        },
+      );
+      setEditShot(null);
+      setBusyJobLog([`Bolgesel duzeltme basladi (${dry.bolge})...`]);
+      onJobStarted?.(startRes.job_id);
+      subscribeJobLogs(startRes.job_id, (ev) => {
+        if (ev.line) setBusyJobLog((prev) => [...prev.slice(-14), ev.line!]);
+        if (ev.type === 'done') {
+          load();
+          notify(`${editShot.id} bolgesel duzeltmesi tamamlandi.`);
+        }
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Bolgesel duzeltme basarisiz');
+    }
+  };
+
+  const shots = data?.shots || [];
+  const filtered = shots.filter((s) => {
+    if (filter === 'ALL') return true;
+    if (filter === 'UNCHECKED') return !(s.gates.bakis_yonu && s.gates.anatomi && s.gates.fizik);
+    return s.priority === filter;
+  });
+
+  const is21x9 = data?.aspect === '21:9';
+  const ratioClass = is21x9 ? 'ratio-21x9' : 'ratio-16x9';
+  const canReorder = filter === 'ALL';
+  const orderChangedAt = data?.order_changed_at ?? null;
+  const animaticStale = Boolean(orderChangedAt && data?.animatics?.[0]?.mtime && data.animatics[0].mtime! < orderChangedAt);
+  const latestAnimatic = data?.animatics?.[0];
+
+  return (
+    <div>
+      <div className="view-header">
+        <div>
+          <h1 className="view-title">
+            Storyboard ve 3 Maddelik Keyframe Kapisi ({shots.length} Plan)
+          </h1>
+          <p className="view-subtitle">
+            Gercek kareler uzerinden Bakis Yonu, Anatomi ve Fizik onayi. Begenilen karede yalniz sorunlu bolge duzeltilir.
+          </p>
+        </div>
+        <div className="actions-row">
+          <button className="btn" onClick={handleBuildBoard}>Pafta Olustur</button>
+          <button className="btn btn-primary" onClick={handleBuildAnimatic}>Animatik Derle</button>
+        </div>
+      </div>
+
+      {data && <StoryboardSteps data={data} intent={intent} onBuildBoard={handleBuildBoard} />}
+
+      <ApprovalPanel
+        slug={slug}
+        gate="storyboard"
+        title="Storyboard Onayi"
+        notify={notify}
+        refreshKey={approvalKey}
+        showGrammar
+        onChange={() => load()}
+      />
+
+      {(data?.undo_available || animaticStale) && (
+        <div className="banner-warn order-banner">
+          <span>
+            {animaticStale ? 'Plan sirasi degisti: animatik ve pafta eski sirada. ' : 'Plan sirasi degistirildi. '}
+            Kimlikler (sc..._sh...) degismez.
+          </span>
+          <span className="actions-row">
+            {animaticStale && <button className="btn btn-sm" onClick={handleBuildAnimatic}>Animatigi yeniden derle</button>}
+            {animaticStale && <button className="btn btn-sm" onClick={handleBuildBoard}>Paftayi yeniden olustur</button>}
+            {data?.undo_available && (
+              <button className="btn btn-sm" disabled={ord.saving} onClick={ord.undo}>Son sira degisikligini geri al</button>
+            )}
+          </span>
+        </div>
+      )}
+
+      <ShotViewer slug={slug} shots={shots} selectedId={selectedId} animatic={latestAnimatic || null}
+        stale={animaticStale}
+        onClearSelection={() => setSelectedId(null)} onReveal={handleReveal} />
+
+      {busyJobLog.length > 0 && (
+        <div className="log-console" style={{ marginBottom: 16 }}>
+          {busyJobLog.join('\n')}
+        </div>
+      )}
+
+      <div className="filter-bar">
+        <div className="pill-group">
+          {[
+            ['ALL', `Tum Planlar (${shots.length})`],
+            ['HERO', 'HERO'],
+            ['ESSENTIAL', 'ESSENTIAL'],
+            ['UNCHECKED', 'Onay Bekleyenler'],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              className={`filter-pill ${filter === key ? 'active' : ''}`}
+              onClick={() => setFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+          {data?.aspect} · Keyframe {data?.aspect_specs.keyframe_res} · Master {data?.aspect_specs.master_res}
+        </div>
+      </div>
+
+      <div className="storyboard-grid">
+        {filtered.map((shot, idx) => {
+          const allOk = shot.gates.bakis_yonu && shot.gates.anatomi && shot.gates.fizik;
+          return (
+            <article key={shot.id}
+              {...(canReorder ? ord.cardProps(shot.id, idx) : {})}
+              className={`shot-card ${selectedId === shot.id ? 'selected' : ''} ${ord.dragId === shot.id ? 'dragging' : ''} ${
+                ord.dragId && ord.dropIndex === idx ? 'drop-before' : ''} ${
+                ord.dragId && idx === filtered.length - 1 && ord.dropIndex === idx + 1 ? 'drop-after' : ''}`}
+              tabIndex={0} role="button" aria-pressed={selectedId === shot.id}
+              aria-label={`${shot.id} ayrintisini ac`}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('button, select, input')) return;
+                setSelectedId(shot.id);
+              }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setSelectedId(shot.id); }}>
+              <div className={`shot-frame-wrap ${ratioClass}`}>
+                {shot.keyframe ? (
+                  <img src={mediaUrl(slug, shot.keyframe)} alt={shot.purpose || shot.id} loading="lazy" />
+                ) : (
+                  <div style={{ display: 'grid', placeItems: 'center', height: '100%', color: 'var(--text-muted)' }}>
+                    Keyframe bekleniyor
+                  </div>
+                )}
+                <div className="frame-overlay-top">
+                  <span className={`frame-tag ${shot.priority === 'HERO' ? 'hero' : ''}`}>
+                    {shot.id} · {shot.priority}
+                  </span>
+                  <span className="frame-tag">{shot.duration_s}s</span>
+                  {intent?.zorunlu && (() => {
+                    const st = intent.shots.find((x) => x.id === shot.id)?.state;
+                    return <span className={`frame-tag niyet-${st || 'yok'}`}>niyet: {st === 'ok' ? 'onayli' : st || 'yok'}</span>;
+                  })()}
+                </div>
+                <div className="frame-overlay-bot">
+                  <span className="frame-tag">{data?.aspect_specs.keyframe_res}</span>
+                  <span className="frame-tag">
+                    {allOk ? '3/3 Gecti' : shot.approval_status === 'bayat' ? 'Bayat · yeniden denetle' : 'Kontrol'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="shot-body">
+                <div className="shot-purpose">{shot.purpose || shot.id}</div>
+                <div className="shot-desc">
+                  {shot.size} · {shot.angle} · {shot.move}
+                </div>
+
+                <div className="gate-row">
+                  <button
+                    className={`gate-badge ${shot.gates.bakis_yonu ? 'pass' : 'flag'}`}
+                    onClick={() => toggleGate(shot, 'bakis_yonu')}
+                  >
+                    Bakis Yonu
+                  </button>
+                  <button
+                    className={`gate-badge ${shot.gates.anatomi ? 'pass' : 'flag'}`}
+                    onClick={() => toggleGate(shot, 'anatomi')}
+                  >
+                    Anatomi
+                  </button>
+                  <button
+                    className={`gate-badge ${shot.gates.fizik ? 'pass' : 'flag'}`}
+                    onClick={() => toggleGate(shot, 'fizik')}
+                  >
+                    Fizik / Prop
+                  </button>
+                </div>
+
+                <div className="shot-foot">
+                  <div className="shot-actions">
+                    {canReorder && (
+                      <span className="order-btns">
+                        <button className="btn btn-sm" aria-label={`${shot.id} bir one tasi`} disabled={idx === 0 || ord.saving}
+                          onClick={() => ord.move(shot.id, -1)}>&larr;</button>
+                        <button className="btn btn-sm" aria-label={`${shot.id} bir arkaya tasi`}
+                          disabled={idx === filtered.length - 1 || ord.saving} onClick={() => ord.move(shot.id, 1)}>&rarr;</button>
+                      </span>
+                    )}
+                    <KeyframeGenerate slug={slug} shotId={shot.id} notify={notify}
+                      onDone={() => { load(); loadIntent(); }} onJobStarted={onJobStarted} />
+                    {shot.keyframe && (
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => openRegionalModal(shot)}
+                      >
+                        Bolgesel Duzelt
+                      </button>
+                    )}
+                  </div>
+                  <div className="shot-file">
+                    {shot.candidates.length > 1 ? (
+                      <select className="shot-file-select mono" aria-label={`${shot.id} aktif keyframe`}
+                        value={shot.keyframe || ''} onChange={(e) => selectCandidate(shot, e.target.value)}>
+                        {shot.candidates.map((c) => <option key={c.rel_path} value={c.rel_path}>{c.name}</option>)}
+                      </select>
+                    ) : (
+                      <span className="mono">{shot.candidates[0]?.name || 'Henuz keyframe yok'}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {selectedId && (() => {
+        const sel = shots.find((x) => x.id === selectedId);
+        if (!sel) return null;
+        return (
+          <ShotDetail slug={slug} shot={sel} intent={intent?.shots.find((x) => x.id === sel.id) || null}
+            ratioClass={ratioClass} notify={notify}
+            onIntent={(o) => { setIntent(o); load(); }}
+            reload={() => { load(); loadIntent(); }}
+            onClose={() => setSelectedId(null)} onJobStarted={onJobStarted} />
+        );
+      })()}
+
+      {editShot && editShot.keyframe && data && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <div className="modal-head">
+              <div>
+                <strong>Bolgesel Keyframe Duzeltme ({editShot.id})</strong>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  Fotokopi Yasagi: Sifirdan kare uretilmez; eski surum _eski_vN altina arsivlenir.
+                </div>
+              </div>
+              <button className="btn btn-ghost btn-sm" onClick={() => setEditShot(null)}>Kapat</button>
+            </div>
+            <div className="modal-body">
+              <div
+                ref={stageRef}
+                className={`edit-stage ${ratioClass}`}
+                onMouseDown={(e) => {
+                  const { ix, iy } = toImageCoords(e.clientX, e.clientY);
+                  setDragging({ startX: ix, startY: iy });
+                  setDragBox({ x: ix, y: iy, w: 12, h: 12 });
+                }}
+                onMouseMove={(e) => {
+                  if (!dragging) return;
+                  const { ix, iy } = toImageCoords(e.clientX, e.clientY);
+                  setDragBox({
+                    x: Math.min(dragging.startX, ix),
+                    y: Math.min(dragging.startY, iy),
+                    w: Math.max(16, Math.abs(ix - dragging.startX)),
+                    h: Math.max(16, Math.abs(iy - dragging.startY)),
+                  });
+                }}
+                onMouseUp={() => setDragging(null)}
+              >
+                <img src={mediaUrl(slug, editShot.keyframe)} alt={editShot.id} />
+                {dragBox && (() => {
+                  const [maxW, maxH] = data.aspect_specs.keyframe_res.split('x').map(Number);
+                  return (
+                    <div
+                      className="mask-rect"
+                      style={{
+                        left: `${(dragBox.x / maxW) * 100}%`,
+                        top: `${(dragBox.y / maxH) * 100}%`,
+                        width: `${(dragBox.w / maxW) * 100}%`,
+                        height: `${(dragBox.h / maxH) * 100}%`,
+                      }}
+                    />
+                  );
+                })()}
+              </div>
+
+              <div className="actions-row" style={{ justifyContent: 'space-between' }}>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--amber)' }}>
+                  Secili Bolge (--bolge): {dragBox ? `${dragBox.x},${dragBox.y},${dragBox.w},${dragBox.h}` : '-'}
+                </span>
+                <div className="pill-group">
+                  <button
+                    className={`filter-pill ${editMode === 'duzelt' ? 'active' : ''}`}
+                    onClick={() => setEditMode('duzelt')}
+                  >
+                    Duzelt (gorsel duzelt)
+                  </button>
+                  <button
+                    className={`filter-pill ${editMode === 'detay' ? 'active' : ''}`}
+                    onClick={() => setEditMode('detay')}
+                  >
+                    Yuksek Detay (gorsel detay)
+                  </button>
+                </div>
+              </div>
+
+              <textarea
+                className="input-field"
+                rows={3}
+                placeholder="Ingilizce bolgesel duzeltme talimati (ornegin: remove unintended sparks from cannon muzzle, keep surrounding dark timber identical)"
+                value={instructionEn}
+                onChange={(e) => setInstructionEn(e.target.value)}
+              />
+            </div>
+            <div className="modal-foot">
+              <button className="btn btn-ghost" onClick={() => setEditShot(null)}>Iptal</button>
+              <button
+                className="btn btn-primary"
+                disabled={!instructionEn.trim()}
+                onClick={submitRegionalEdit}
+              >
+                Yalniz Secili Bolgeyi Duzelt
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

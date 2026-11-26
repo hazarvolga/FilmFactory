@@ -1,0 +1,20 @@
+{
+  "name": "comfyui",
+  "description": "Any model (Wan 2.x, LTX, HunyuanVideo...) through a ComfyUI server, local or remote GPU, using an API-format workflow with {{placeholders}}.",
+  "verified": true,
+  "type": "comfyui_api",
+  "server": "http://127.0.0.1:8188",
+  "workflow": "workflows/t2v_api.json",
+  "workflows": {"t2v": "workflows/t2v_api.json", "i2v": "workflows/i2v_api.json", "flf": "workflows/flf_api.json"},
+  "fps": 16,
+  "frames": {"a": 4, "b": 1, "min": 33, "rule": "4k+1 (Wan)"},
+  "caps": {"t2v": 121, "i2v": 121, "flf": 121},
+  "size": {"multiple": 16, "min_area": 0, "defaults": {"16:9": [1280, 720], "2.39:1": [1280, 544], "9:16": [720, 1280], "1:1": [960, 960]}},
+  "native_audio": false,
+  "seed_variable": {"darwin": true, "linux": true, "windows": true},
+  "prompt": {"style": "cinematic_paragraph", "language": "en", "max_beats": 3, "file": "prompt.txt", "audio_sentence": false, "negative_default": "blurry, distorted hands, extra limbs, text artifacts, flicker, morphing"},
+  "placeholders": ["{{prompt}}", "{{negative}}", "{{frames}}", "{{width}}", "{{height}}", "{{fps}}", "{{seed}}", "{{init_image}}", "{{end_image}}", "{{output_prefix}}"],
+  "exit_codes": {"0": "rendered"},
+  "license": {"name": "depends on the model loaded in the workflow", "doc": "check the model card (Wan 2.2: Apache-2.0)"},
+  "rules": ["Export workflows with 'Save (API Format)'. Put {{placeholders}} in node inputs.", "Images for i2v/flf are uploaded to the server's input folder first.", "fps/frames/caps above are Wan 2.2 defaults: edit them to the model in your workflow."]
+}

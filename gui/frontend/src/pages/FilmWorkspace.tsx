@@ -1,0 +1,133 @@
+import { useCallback, useEffect, useState } from 'react';
+import { apiFetch } from '../api';
+import { BesteciView } from '../components/BesteciView';
+import { BriefView } from '../components/BriefView';
+import { CekimKuyrukView } from '../components/CekimKuyrukView';
+import { DailiesView } from '../components/DailiesView';
+import { KurguView } from '../components/KurguView';
+import { MasterTeslimView } from '../components/MasterTeslimView';
+import { SesMiksView } from '../components/SesMiksView';
+import { StoryboardView } from '../components/StoryboardView';
+import { tabInfo } from '../lib/stages';
+import type { ProjectState, TelemetryData } from '../types';
+
+export const WORKSPACE_TABS = [
+  { id: 'brief', label: 'Brief' },
+  { id: 'mimari', label: 'Görsel süreklilik' },
+  { id: 'storyboard', label: 'Niyet & Storyboard' },
+  { id: 'besteci', label: 'Müzik' },
+  { id: 'ses', label: 'Ses & Miks' },
+  { id: 'cekim', label: 'Çekim' },
+  { id: 'dailies', label: 'Dailies' },
+  { id: 'kurgu', label: 'Kurgu' },
+  { id: 'master', label: '4K Master' },
+  { id: 'lisans', label: 'Lisans' },
+];
+
+interface Props {
+  slug: string;
+  stage: string;
+  onStage: (stage: string) => void;
+  telemetry: TelemetryData | null;
+  notify: (msg: string) => void;
+  onJobsChanged: () => void;
+  onProjectsChanged: () => void;
+}
+
+/** One film, step by step: one numbered tab strip with a status dot per step; the film strip above it shows the basics. */
+export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsChanged, onProjectsChanged }: Props) {
+  const [state, setState] = useState<ProjectState | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadState = useCallback(async () => {
+    try {
+      setState(await apiFetch<ProjectState>(`/api/projects/${slug}/state`));
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Proje durumu okunamadi');
+    }
+  }, [slug, notify]);
+
+  useEffect(() => {
+    setState(null);
+    loadState();
+  }, [loadState]);
+
+  const refreshDurum = async () => {
+    setRefreshing(true);
+    try {
+      const res = await apiFetch<{ state: ProjectState }>(`/api/projects/${slug}/durum/refresh`, { method: 'POST' });
+      setState(res.state);
+      onProjectsChanged();
+      notify('Durum dosyadan yeniden okundu.');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Yenileme hatasi');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const revealRoot = () => apiFetch('/api/system/reveal', {
+    method: 'POST', body: JSON.stringify({ slug, rel_path: '.' }),
+  }).catch((err: unknown) => notify(err instanceof Error ? err.message : 'Finder acilamadi'));
+
+  const jobStarted = () => onJobsChanged();
+  const tabActive = (id: string) => stage === id;
+
+  return (
+    <>
+      <main className="workspace">
+        <div className="film-strip">
+          <div className="film-strip-title">{state?.title || slug}</div>
+          <div className="film-strip-meta">
+            <span className="mono">{state ? `${state.aspect} · ${state.fps} fps` : '...'}</span>
+            <span>Bölge <b className="mono">{state ? state.territory.join(', ') || 'YOK' : '...'}</b></span>
+            <span className="detail-only">GPU <b className="mono">{state ? `${state.gpu_hours_total.toFixed(2)} s` : '...'}</b></span>
+          </div>
+          <div className="film-strip-actions">
+            <button className="btn btn-ghost btn-sm" onClick={refreshDurum} disabled={refreshing}
+              title="Durum dosyasını (STATE.md) yeniden tara">{refreshing ? '...' : 'Yenile'}</button>
+            <button className="btn btn-ghost btn-sm" onClick={revealRoot}>Finder&apos;da aç</button>
+          </div>
+        </div>
+        <div className="workspace-tabs">
+          <div className="tab-strip" role="tablist" aria-label="Film adımları">
+            {WORKSPACE_TABS.map((tab, i) => {
+              const info = tabInfo(tab.id, state?.gui_stages);
+              return (
+                <button key={tab.id} role="tab" aria-selected={tabActive(tab.id)}
+                  className={`tab-btn ${tabActive(tab.id) ? 'active' : ''}`} onClick={() => onStage(tab.id)}
+                  title={[info.label, info.meta].filter(Boolean).join(': ')}>
+                  <span className={`tab-dot st-${info.status}`} aria-hidden="true" />
+                  <span className="tab-num">{i + 1}</span>
+                  {tab.label}
+                  {info.label && <span className="sr-only"> ({info.label})</span>}
+                </button>
+              );
+            })}
+          </div>
+          <div className="rec709-badge detail-only">
+            <span>Rec.709 (bt709 · tv)</span><span>·</span><span>LOOK=0</span><span>·</span><span>-14 LUFS</span>
+          </div>
+        </div>
+        <div className="view-body" key={slug}>
+          {(stage === 'brief' || stage === 'mimari') && (
+            <BriefView slug={slug} mode={stage} onMode={(m) => onStage(m)} onSaved={loadState} notify={notify} />
+          )}
+          {stage === 'storyboard' && <StoryboardView slug={slug} notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'besteci' && <BesteciView slug={slug} notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'ses' && <SesMiksView slug={slug} notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'cekim' && (
+            <CekimKuyrukView slug={slug} projectState={state} telemetry={telemetry} notify={notify} onJobStarted={jobStarted} />
+          )}
+          {stage === 'dailies' && <DailiesView slug={slug} notify={notify} />}
+          {stage === 'kurgu' && <KurguView slug={slug} notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'master' && <MasterTeslimView slug={slug} mode="master" notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'lisans' && <MasterTeslimView slug={slug} mode="lisans" notify={notify} onJobStarted={jobStarted} />}
+          {!WORKSPACE_TABS.some((t) => t.id === stage) && (
+            <p className="hint">Bu adim icin ekran yok: {stage}</p>
+          )}
+        </div>
+      </main>
+    </>
+  );
+}

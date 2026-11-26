@@ -1,0 +1,46 @@
+import { useCallback, useState } from 'react';
+import { apiFetch, subscribeJobLogs } from '../api';
+
+interface DryRun { confirm_token: string; estimate?: string; stdout?: string }
+
+/** Two-step GPU job: dry run first (shows the estimate), then start with the confirm token. */
+export function useConfirmedJob(notify: (m: string) => void, onJobStarted?: (id: string) => void) {
+  const [pending, setPending] = useState<{ url: string; body: object; dry: DryRun; label: string } | null>(null);
+  const [log, setLog] = useState<string[]>([]);
+  const [running, setRunning] = useState(false);
+
+  const prepare = useCallback(async (url: string, body: object, label: string) => {
+    try {
+      const dry = await apiFetch<DryRun>(url, { method: 'POST', body: JSON.stringify({ ...body, dry_run: true }) });
+      setPending({ url, body, dry, label });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Kuru calistirma basarisiz');
+    }
+  }, [notify]);
+
+  const confirm = useCallback(async (onDone?: () => void) => {
+    if (!pending) return;
+    const { url, body, dry, label } = pending;
+    setPending(null);
+    try {
+      const res = await apiFetch<{ job_id: string }>(url, {
+        method: 'POST', body: JSON.stringify({ ...body, dry_run: false, confirm_token: dry.confirm_token }),
+      });
+      setRunning(true);
+      setLog([`${label} basladi...`]);
+      onJobStarted?.(res.job_id);
+      subscribeJobLogs(res.job_id, (ev) => {
+        if (ev.line) setLog((prev) => [...prev.slice(-12), ev.line!]);
+        if (ev.type === 'done' || ev.type === 'error') {
+          setRunning(false);
+          notify(ev.type === 'done' ? `${label} tamamlandi.` : `${label} hata verdi.`);
+          onDone?.();
+        }
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Is baslatilamadi');
+    }
+  }, [pending, notify, onJobStarted]);
+
+  return { pending, cancel: () => setPending(null), prepare, confirm, log, running };
+}

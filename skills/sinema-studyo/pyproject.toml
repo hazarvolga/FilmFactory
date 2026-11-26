@@ -1,0 +1,20 @@
+# Gelistirici araclari (paket kurulumu degil): ruff lint + pytest birim testleri.
+#   ruff check scripts tests        pytest            (smoke: python3 tests/smoke.py)
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
+
+[tool.ruff.lint]
+# E9: sozdizimi, F: pyflakes (tanimsiz ad, kullanilmayan import), B: bugbear
+select = ["E9", "F", "B"]
+ignore = [
+    "B905",  # zip(a, a[1:]) gibi bilincli farkli uzunlukta eslemeler cok; strict= anlamsiz
+    "B007",  # okunurluk icin adlandirilmis kullanilmayan dongu degiskenleri
+    "B023",  # dinamik.py: closure ayni dongu turunda hemen cagriliyor (yanlis alarm)
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q"

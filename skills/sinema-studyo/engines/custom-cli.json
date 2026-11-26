@@ -1,0 +1,19 @@
+{
+  "name": "custom-cli",
+  "description": "Template for any future command-line video generator. Copy, rename, fill argv and rules.",
+  "verified": false,
+  "type": "cli",
+  "fps": 24,
+  "frames": {"a": 1, "b": 0, "min": 24, "rule": "any"},
+  "caps": {"t2v": 240, "i2v": 240, "flf": 240},
+  "size": {"multiple": 8, "min_area": 0, "defaults": {"16:9": [1280, 720], "2.39:1": [1280, 536], "9:16": [720, 1280], "1:1": [1024, 1024]}},
+  "native_audio": false,
+  "seed_variable": {"darwin": true, "linux": true, "windows": true},
+  "prompt": {"style": "cinematic_paragraph", "language": "en", "max_beats": 3, "file": "prompt.txt", "audio_sentence": false},
+  "commands": {
+    "any": {"modes": ["t2v", "i2v"], "argv": ["my-generator", "--prompt-file", "{prompt_file}", "--frames", "{frames}", "--width", "{w}", "--height", "{h}", "--seed", "{seed}", "--out", "{output}", {"if": "init_image", "args": ["--image", "{init_image}"]}], "output": {"explicit": true}}
+  },
+  "exit_codes": {"0": "rendered"},
+  "license": {"name": "fill in", "doc": ""},
+  "rules": []
+}

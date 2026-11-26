@@ -1,0 +1,81 @@
+"""FastAPI entrypoint for FilmFactory Studio local macOS GUI."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from urllib.parse import urlparse
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from .config import GUI_DIST_DIR, PORT, sinema_version
+from .routes import approvals, audio, intent, master, music, projects, queue, shoot, storyboard, system
+
+ALLOWED_HOSTS = frozenset({
+    f"127.0.0.1:{PORT}",
+    f"localhost:{PORT}",
+    "127.0.0.1",
+    "localhost",
+    "testserver",
+})
+
+app = FastAPI(
+    title="FilmFactory Studio",
+    description=f"sinema-studyo v{sinema_version()} lokal yonetmen kontrol merkezi",
+    version="1.0.0",
+)
+
+
+@app.middleware("http")
+async def loopback_security_guard(request: Request, call_next):
+    """Blocks cross-origin and DNS-rebinding requests outside 127.0.0.1 / localhost."""
+    host = (request.headers.get("host") or "").lower()
+    if host and host not in ALLOWED_HOSTS:
+        return JSONResponse(status_code=403, content={"detail": "Yalniz localhost erisimi izinlidir."})
+
+    origin = request.headers.get("origin")
+    if origin:
+        parsed = urlparse(origin)
+        if parsed.hostname not in ("127.0.0.1", "localhost"):
+            return JSONResponse(status_code=403, content={"detail": "Cross-origin istek reddedildi."})
+
+    return await call_next(request)
+
+
+for router in (
+    system.router,
+    projects.router,
+    storyboard.router,
+    approvals.router,
+    intent.router,
+    music.router,
+    audio.router,
+    shoot.router,
+    queue.router,
+    master.router,
+):
+    app.include_router(router, prefix="/api")
+
+
+assets_dir = GUI_DIST_DIR / "assets"
+if assets_dir.is_dir():
+    app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+
+@app.get("/{full_path:path}")
+async def spa_fallback(full_path: str):
+    if full_path.startswith("api/"):
+        return JSONResponse(status_code=404, content={"detail": "API rotasi bulunamadi."})
+    index_file = GUI_DIST_DIR / "index.html"
+    if not index_file.exists():
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Arayuz henuz derlenmedi (gui/frontend/dist/index.html eksik)."},
+        )
+    if full_path:
+        candidate = (GUI_DIST_DIR / full_path).resolve()
+        if candidate.is_relative_to(GUI_DIST_DIR.resolve()) and candidate.is_file():
+            return FileResponse(candidate)
+    # index.html names the hashed bundle: never cache it, or a rebuilt GUI keeps showing the old one
+    return FileResponse(index_file, headers={"Cache-Control": "no-cache"})

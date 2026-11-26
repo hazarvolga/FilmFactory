@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Mixing and loudness (ffmpeg only).
+
+  mix.py measure <file>                                    integrated LUFS, true peak, LRA (EBU R128 meter)
+  mix.py master  <in> -o out.mp4 --target youtube|spotify|apple_music|ebu_r128|atsc_a85|netflix|instagram|tiktok|cinema_ref
+                                                           two-pass loudnorm, video stream copied
+  mix.py duck    <video> --music m.wav -o out.mp4 [--music-db -6 --duck-db 10 --music-start 0]
+                                                           music under the shot audio, ducked when dialogue/foley is loud
+  mix.py plan    <film> [--plan 06_ses/mix/mix.json] [--carve] [--sub-mono]
+                                                           render mix.json -> 06_ses/mix/mix-vN.wav + DX/MX/FX/FOL/AMB stems (48k/24-bit)
+  mix.py stems   <film|video> --out-dir 06_ses/stems       with a film: bus stems from mix.json; with a video: its mixed audio track only
+  mix.py sahne   <file> --kesmeler 4.2,9.8,15.0            loudness per scene; flags jumps > 3 LU between neighbours
+  mix.py layer   <video> --add sfx.wav@3.2:-4 [--add amb.wav@0:-12] -o out.mp4
+                                                           place extra sounds at times (seconds) with gain (dB)
+
+Targets are delivery norms, not taste. Measure the whole programme, not a single shot.
+"""
+import argparse, json, os, re, subprocess, sys
+
+TARGETS = {  # integrated LUFS (netflix = dialog-gated -27 LKFS), true peak dBTP, loudness range hint
+    "youtube": (-14, -1.0, 11), "spotify": (-14, -1.0, 11), "apple_music": (-16, -1.0, 11),
+    "instagram": (-14, -1.0, 9), "tiktok": (-14, -1.0, 9), "ebu_r128": (-23, -1.0, 15),
+    "atsc_a85": (-24, -2.0, 15), "netflix": (-27, -2.0, 18), "cinema_ref": (-27, -2.0, 20),
+}
+TARGET_NOTES = {
+    "netflix": "dialog-gated (-27 LKFS, -2.0 dBTP; duz integrated olcum degil)",
+    "atsc_a85": "US broadcast (-24 LKFS, -2.0 dBTP)",
+    "cinema_ref": "wide dynamic range cinema reference (-27 LKFS, -2.0 dBTP)",
+}
+
+def ff(cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode:
+        sys.exit("ffmpeg failed: " + r.stderr[-1200:])
+    return r
+
+def measure(path):
+    r = ff(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af", "loudnorm=print_format=json", "-f", "null", "-"])
+    j = json.loads(r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1])
+    return {"integrated_lufs": float(j["input_i"]), "true_peak_dbtp": float(j["input_tp"]), "lra": float(j["input_lra"]),
+            "threshold": float(j["input_thresh"]), "offset": float(j["target_offset"])}
+
+def phase_check(path):
+    """Mono-uyumluluk faz korelasyonu (aphasemeter): +1 tam mono uyumlu, <0 faz iptali riski."""
+    r = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", path,
+         "-af", "aphasemeter=video=0,ametadata=print:key=lavfi.aphasemeter.phase:file=-", "-f", "null", "-"],
+        capture_output=True, text=True,
+    )
+    vals = [float(m.group(1)) for m in re.finditer(r"lavfi\.aphasemeter\.phase=(-?[0-9.]+)", r.stdout + "\n" + r.stderr)]
+    if not vals:
+        return {"phase_min": None, "phase_mean": None, "mono_ok": None}
+    mean_v = round(sum(vals) / len(vals), 3)
+    min_v = round(min(vals), 3)
+    return {"phase_min": min_v, "phase_mean": mean_v, "mono_ok": mean_v >= 0.0}
+
+def carve_filter(freq=2000, q=1.4, gain_db=-3.0):
+    """Diyalog anlasilabilirligi icin MX/AMB uzerinde 1-3 kHz spektral oyma filtresi."""
+    return f"equalizer=f={freq}:t=q:w={q}:g={gain_db}"
+
+def sub_mono_filter(freq=100, in_lbl="[0:a]", out_lbl="[o]"):
+    """<100 Hz alt bas enerjiyi mono toplar (telefon/2.0 downmix faz iptalini onler)."""
+    return (f"{in_lbl}asplit[slo][shi];"
+            f"[slo]lowpass=f={freq},pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1[slom];"
+            f"[shi]highpass=f={freq}[shim];"
+            f"[slom][shim]amix=inputs=2:normalize=0{out_lbl}")
+
+def cmd_measure(a):
+    m = measure(a.file)
+    verdict = {k: abs(m["integrated_lufs"] - v[0]) <= 1.0 and m["true_peak_dbtp"] <= v[1] for k, v in TARGETS.items()}
+    print(json.dumps({**m, "phase": phase_check(a.file), "meets": [k for k, ok in verdict.items() if ok]}, indent=1))
+
+def cmd_master(a):
+    I, TP, LRA = TARGETS[a.target]
+    m = measure(a.input)
+    af = (f"loudnorm=I={I}:TP={TP}:LRA={LRA}:measured_I={m['integrated_lufs']}:measured_TP={m['true_peak_dbtp']}:"
+          f"measured_LRA={m['lra']}:measured_thresh={m['threshold']}:offset={m['offset']}:linear=true,aresample=48000")
+    vid = ["-c:v", "copy"] if not a.audio_only else ["-vn"]
+    ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, "-af", af, *vid, "-c:a", "aac" if not a.o.endswith(".wav") else "pcm_s24le",
+        *(["-b:a", "320k"] if not a.o.endswith(".wav") else []), a.o])
+    after = measure(a.o)
+    print(json.dumps({"target": a.target, "goal": {"I": I, "TP": TP}, "before": m, "after": after}, indent=1))
+
+def cmd_duck(a):
+    d = int(a.music_start * 1000)
+    fc = (f"[1:a]adelay={d}|{d},volume={a.music_db}dB,aformat=channel_layouts=stereo[m];"
+          f"[0:a]aformat=channel_layouts=stereo,asplit=2[sc][dry];"
+          f"[m][sc]sidechaincompress=threshold=0.03:ratio={max(2, a.duck_db / 2)}:attack=20:release=400[md];"
+          f"[dry][md]amix=inputs=2:duration=first:normalize=0[a]")
+    ff(["ffmpeg", "-v", "error", "-y", "-i", a.video, "-i", a.music, "-filter_complex", fc, "-map", "0:v", "-map", "[a]",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", a.o])
+    print(json.dumps({"out": a.o, "music_db": a.music_db, "duck_db": a.duck_db}))
+
+BUS_STEM = {"dialogue": "DX", "music": "MX", "effects": "FX", "foley": "FOL", "ambience": "AMB"}
+BUS_DB = {"dialogue": 0, "foley": -1, "effects": -2, "ambience": -3, "music": -4}
+
+
+def render_plan(film, plan_p, out_mix, stem_dir, carve=False, sub_mono=False):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _ortak
+    plan = _ortak.json_oku(plan_p)
+    kat = plan.get("katmanlar", [])
+    if not kat:
+        sys.exit("mix.json 'katmanlar' bos")
+    sure = plan.get("sure") or max(float(k.get("at", 0)) + (_ortak.ffprobe_sure(os.path.join(film, k["file"])) - float(k.get("trim", 0)))
+                                   for k in kat)
+    gruplar = {}
+    for k in kat:
+        gruplar.setdefault(BUS_STEM.get(k.get("bus", "effects"), "FX"), []).append(k)
+    has_dx = "DX" in gruplar
+    os.makedirs(stem_dir, exist_ok=True)
+    stemler = {}
+    for stem, ks in gruplar.items():
+        inputs, fc, lab = [], [], []
+        for i, k in enumerate(ks):
+            inputs += ["-i", os.path.join(film, k["file"])]
+            ms = int(float(k.get("at", 0)) * 1000)
+            g = float(k.get("gain_db", 0)) + BUS_DB.get(k.get("bus", "effects"), -2)
+            ch = f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo"
+            if k.get("trim"):
+                ch += f",atrim=start={float(k['trim'])},asetpts=PTS-STARTPTS"
+            if k.get("fade_in"):
+                ch += f",afade=t=in:d={float(k['fade_in'])}"
+            if k.get("fade_out"):
+                d = _ortak.ffprobe_sure(os.path.join(film, k["file"])) - float(k.get("trim", 0))
+                ch += f",afade=t=out:st={max(0, d - float(k['fade_out'])):.3f}:d={float(k['fade_out'])}"
+            if k.get("eq"):
+                ch += f",{k['eq']}"
+            elif carve and has_dx and stem in ("MX", "AMB"):
+                ch += f",{carve_filter()}"
+            if k.get("pan"):
+                p_ = max(-1, min(1, float(k["pan"])))
+                ch += f",pan=stereo|c0={1 - max(0, p_):.3f}*c0|c1={1 + min(0, p_):.3f}*c1"
+            ch += f",volume={g}dB,adelay={ms}|{ms}[s{i}]"
+            fc.append(ch); lab.append(f"[s{i}]")
+        fc.append("".join(lab) + f"amix=inputs={len(lab)}:normalize=0:duration=longest,apad,atrim=0:{sure:.3f}[o]")
+        out = os.path.join(stem_dir, f"{stem}.wav")
+        ff(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", "[o]", "-c:a", "pcm_s24le", out])
+        stemler[stem] = out
+    ins = []
+    for v in stemler.values():
+        ins += ["-i", v]
+    mix_fc = "".join(f"[{i}:a]" for i in range(len(stemler))) + f"amix=inputs={len(stemler)}:normalize=0[mixraw]"
+    if sub_mono:
+        mix_fc += ";" + sub_mono_filter(100, "[mixraw]", "[o]")
+    else:
+        mix_fc = mix_fc.replace("[mixraw]", "[o]")
+    ff(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", mix_fc, "-map", "[o]", "-c:a", "pcm_s24le", out_mix])
+    return stemler, sure
+
+
+def cmd_plan(a):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _ortak
+    film = str(_ortak.film_yolu(a.film))
+    plan_p = a.plan or os.path.join(film, "06_ses", "mix", "mix.json")
+    n = 1
+    while os.path.exists(os.path.join(film, "06_ses", "mix", f"mix-v{n}.wav")):
+        n += 1
+    out = os.path.join(film, "06_ses", "mix", f"mix-v{n}.wav")
+    stemler, sure = render_plan(film, plan_p, out, os.path.join(film, "06_ses", "stems"),
+                                carve=getattr(a, "carve", False), sub_mono=getattr(a, "sub_mono", False))
+    print(json.dumps({"mix": out, "sure": round(sure, 2), "stems": stemler, "olcum": measure(out)}, indent=1))
+
+
+def cmd_sahne(a):
+    kes = [0.0] + [float(x) for x in a.kesmeler.split(",") if x.strip()]
+    sure = None
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", a.file],
+                       capture_output=True, text=True)
+    sure = float(r.stdout.strip() or 0)
+    kes.append(sure)
+    sonuc = []
+    for b0, b1 in zip(kes, kes[1:]):
+        if b1 - b0 < 0.5:
+            continue
+        rr = ff(["ffmpeg", "-hide_banner", "-nostats", "-ss", str(b0), "-t", str(b1 - b0), "-i", a.file,
+                 "-af", "loudnorm=print_format=json", "-f", "null", "-"])
+        j = json.loads(rr.stderr[rr.stderr.rindex("{"):rr.stderr.rindex("}") + 1])
+        sonuc.append({"bas": b0, "son": round(b1, 3), "lufs": float(j["input_i"])})
+    for x, y in zip(sonuc, sonuc[1:]):
+        if abs(x["lufs"] - y["lufs"]) > 3:
+            y["uyari"] = f"onceki sahneye gore {y['lufs'] - x['lufs']:+.1f} LU"
+    print(json.dumps(sonuc, indent=1))
+
+
+def cmd_stems(a):
+    if os.path.isdir(a.video):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import _ortak
+        film = str(_ortak.film_yolu(a.video))
+        tmp = os.path.join(film, "06_ses", "mix", "_stems_mix.wav")
+        stemler, _ = render_plan(film, os.path.join(film, "06_ses", "mix", "mix.json"), tmp, a.out_dir)
+        os.remove(tmp)
+        print(json.dumps({"stems": stemler}, indent=1))
+        return
+    print("UYARI: video verildi; ayri bus'lar ayrilamaz, yalniz miks ses izi cikarilir. Gercek DX/MX/FX icin: mix.py stems <film>")
+    _stems_video(a)
+
+
+def _stems_video(a):
+    os.makedirs(a.out_dir, exist_ok=True)
+    base = os.path.splitext(os.path.basename(a.video))[0]
+    out = os.path.join(a.out_dir, f"{base}_mix.wav")
+    ff(["ffmpeg", "-v", "error", "-y", "-i", a.video, "-vn", "-ar", "48000", "-c:a", "pcm_s24le", out])
+    print(json.dumps({"stem": out}))
+
+def cmd_layer(a):
+    inputs, fc, labels = ["-i", a.video], [], ["[0:a]"]
+    for i, spec in enumerate(a.add, 1):
+        m = re.match(r"(.+)@([\d.]+)(?::(-?[\d.]+))?$", spec)
+        if not m:
+            sys.exit(f"bad --add {spec}: use file.wav@seconds[:gain_db]")
+        f, t, g = m.group(1), float(m.group(2)), float(m.group(3) or 0)
+        inputs += ["-i", f]
+        ms = int(t * 1000)
+        fc.append(f"[{i}:a]aformat=channel_layouts=stereo,adelay={ms}|{ms},volume={g}dB[s{i}]")
+        labels.append(f"[s{i}]")
+    fc.append("".join(labels) + f"amix=inputs={len(labels)}:duration=first:normalize=0[a]")
+    ff(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", "0:v", "-map", "[a]",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", a.o])
+    print(json.dumps({"out": a.o, "layers": len(a.add)}))
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    p = sp.add_parser("measure"); p.add_argument("file")
+    p = sp.add_parser("master"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--target", required=True, choices=list(TARGETS)); p.add_argument("--audio-only", action="store_true")
+    p = sp.add_parser("duck"); p.add_argument("video"); p.add_argument("--music", required=True); p.add_argument("-o", required=True)
+    p.add_argument("--music-db", type=float, default=-6); p.add_argument("--duck-db", type=float, default=10); p.add_argument("--music-start", type=float, default=0)
+    p = sp.add_parser("stems"); p.add_argument("video"); p.add_argument("--out-dir", required=True)
+    p = sp.add_parser("plan"); p.add_argument("film"); p.add_argument("--plan")
+    p.add_argument("--carve", action="store_true", help="diyalog varken MX/AMB uzerinde 1-3 kHz spektral oyma uygula")
+    p.add_argument("--sub-mono", action="store_true", help="<100 Hz alt bas enerjiyi mono topla")
+    p = sp.add_parser("sahne"); p.add_argument("file"); p.add_argument("--kesmeler", required=True)
+    p = sp.add_parser("layer"); p.add_argument("video"); p.add_argument("--add", action="append", required=True); p.add_argument("-o", required=True)
+    a = ap.parse_args()
+    {"measure": cmd_measure, "master": cmd_master, "duck": cmd_duck, "stems": cmd_stems, "layer": cmd_layer,
+     "plan": cmd_plan, "sahne": cmd_sahne}[a.cmd](a)
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,121 @@
+# Sinema Studyo — Yasayan Ogrenilenler Defteri (Kalici Hafiza)
+
+Bu dosya her yeni film/fragman projesinde ve her yeni oturumda **ilk is olarak okunur**.
+Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve cozuldugunde, ayni hatanin bir sonraki projede tekrarlanmamasi icin buraya yeni bir madde eklenir ve `scripts/skills-sync.sh` ile tum ajan klasorlerine senkronize edilir.
+
+---
+
+## 1. Gorsel Sureklilik: "Fotokopinin Fotokopisi" Yasagi
+- **Sorun:** Yonetmen begenilen bir keyframe'de kucuk/bolgesel bir duzeltme istediginde metinden sifirdan yeni gorsel (text-to-image) uretmek tum odayi, kadraji ve isigi bozuyor.
+- **Kalici Kural (SKILL.md "Gorsel masasi kurallari" ile ayni, tek kaynak orasi):**
+  - Once referans: `sinema.py gorsel karakter` ve `gorsel mekan`, yonetmen onayindan sonra `gorsel onayla`. Sahne kareleri bu referanslardan duzenlemeyle uretilir: `sinema.py gorsel kare`. Metinden sifirdan uretim (`sinema.py medya gorsel`, yerel FLUX) yalniz referans oncesi ilk kesif icindir.
+  - Begenilen bir karede bolgesel duzeltme istendiginde ("sadece sol ekrandaki figur degissin", "su nesneyi cikar") **asla sifirdan uretilmez**; orijinal kare temel alinarak `sinema.py gorsel duzelt --bolge` (bolge disi piksel-piksel korunur), kaba bolge icin `gorsel detay --bolge`, ekranlar icin `gorsel ekran` kullanilir. Eski kareler asla silinmez (`_eski_vN/` altina arsivlenir).
+
+## 2. Bakis Yonu (Eye-Line) Kilidi
+- **Sorun:** "Kameraya bakma" gibi negatif ifadeler FLUX/video modellerinde siklikla goz ardi ediliyor; karakterler aksiyon yerine objektife poz veriyor.
+- **Kalici Kural:** Promptlarda daima **fiziksel pozitif kamera acisi** yazilir:
+  - Gorev basindaki karakterler icin: `viewed strictly from behind, backs turned to camera, facing up toward the helicopter` veya `tight three-quarter side-profile looking off-frame directly at the green monitors`.
+  - Karakter sadece senaryoda acikca POV dehset tepkisi olarak istendiyse kameraya bakar.
+
+## 3. Anatomi ve Siluet Kilidi (`continuity.json`)
+- **Sorun:** "Creature / monster" kelimesi tek basina verildiginde model bazi sahnelerde dort ayakli (quadruped), bazi sahnelerde insansi uretebiliyor.
+- **Kalici Kural:** Proje basinda (`sinema.py baslat`) `continuity.json` icine anatomi kilidi yazilir: ornegin `strictly upright bipedal two-legged humanoid posture, walking vertically on two legs, never four-legged or quadruped`.
+
+## 4. Fiziksel Prop, Mekanik ve Isik Tutarliligi
+- **Sorun:** Bulkhead kapi kapatma sahnesinde kivilcim (`sparks`) eklemek iki kisinin kapiya kaynak yapiyormus gibi gorunmesine, belirsiz tarif ise havada donen tekerlek hatasina yol acti; cam catlamasinda "spiderweb" kelimesi yapay orumcek agi deseni cikardi.
+- **Kalici Kural:**
+  - Mekanik sahnelerde prop'un fiziksel montaji acik yazilir (`mounted firmly on a closed steel bulkhead door, zero welding sparks, zero bright flash`).
+  - Dogal cam kirigi icin `spiderweb` yerine `natural irregular jagged vertical fracture line` kullanilir.
+  - Her keyframe tahtasi yonetmene sunulmadan once 3 maddelik gozle kontrol kapisi uygulanir: **(1) Bakis yonu, (2) Anatomi, (3) Fiziksel mekanik tutarlilik.**
+
+## 5. Muzik Hikaye Butunlugu ve Final Kesmesi (`besteci.py`)
+- **Sorun:** Prompt'a 10+ celiskili tur etiketi doldurmak duz ve hikayesiz donguler uretiyor; iki ayri `--mod metin` cue'su yan yana koymak muzik turunu ortada degistiriyor; AI muzik modelleri son 5-6 saniyede kendiliginden yumusayip sonumleniyor.
+- **Kalici Kural:**
+  - Fragman skoru tek parca ve sade **3 perdeli hikaye yayi** (`[intro] -> [build] -> [climax]`, ornegin `[0.0, 2] -> [0.30, 5] -> [0.65, 8] -> [0.95, 10]`) ile uretilir.
+  - Finalde erken yumusamayi onlemek icin parca hedef sureden **+7-8 sn uzun** uretilir, 3 perde RMS dB yukselisi olculur, tam zirvedeyken bicak gibi kesilir (`cikis_bicimi: "sert"`) ve tam o milisaniyeye `final_slam_tail.wav` (+4 sn yanki kuyrugu) baglanir.
+
+## 6. Gercek 4K Kalitesi ve 10-bit HEVC Standardi (`LOOK=0`)
+- **Sorun:** `taslak (640x384)` katmanindan dogrudan 4K'ya 6x buyutmek detaylari yumusatir; birlestirme sirasinda 8-bit `libx264` kullanmak karanlik sahnelerde banding/bloklanma yapar.
+- **Kalici Kural:**
+  - `taslak (640x384)` yalnizca hareket/kurgu onayi icindir.
+  - Kilit katmani en-boy oranina gore degisir (tek kaynak `cekim_kuyrugu.py` `KATMAN` / `KATMAN_ORAN`): **16:9 = 1344x768**, **21:9 ve 2.39:1 = 1344x576**, **9:16 = 768x1344**. Taslak: 16:9 = 640x384, 21:9 = 768x320, 9:16 = 384x640.
+  - Gercek 4K final her zaman **`kilit`** katmanindan Real-ESRGAN temiz 4K (`LOOK=0`) olarak uretilir ve `kurgu_cikar.py` 4K master ciktisini bastan sona **10-bit HEVC (`yuv420p10le`, `hvc1`)** koruyarak yazar.
+
+## 7. Dinamik / Kinetik Kurgu (Duz Yapıştırma Yasagi)
+- **Sorun:** Klipleri yalnizca duz kesmeyle uc uca eklemek fragman gerilimini dusurur; saldiri sahneleri 56 karede (2.33 sn) agir cekim gibi kalir.
+- **Kalici Kural:**
+  - `sinema.py vurus` ile muzik vuruslarina oturan kesmeler, **J-cut / L-cut ses kopruleri** (patlama sesi tepki kesmesinden 6-8 kare once baslar), kritik yakin planlarda **punch-in zoom**, darbe anlarinda **impact shake** ve ani sok saldirilarinda **hiz rampasi (`2.0x-2.2x`)** uygulanir.
+
+## 8. Yerel Ortam ve Arac Kisitlari (Apple M5 Max, 48 GB)
+- **Python:** Her zaman VideoTurko ortami: `$FILMFACTORY_ROOT/vendor/videoturko/.venv/bin/python` (numpy + cv2 kurulu).
+- **FFmpeg 9.0.2:** `-vsync` yerine `-fps_mode passthrough`. Homebrew derlemesinde `drawtext` ve `subtitles` (libass) yok: tum yazilar (storyboard, kart, jenerik, AI etiketi, afis, gomulu altyazi, fragman kartlari) `scripts/_metin.py` ile seffaf PNG (Headless Chrome, yedek OpenCV) + `overlay` olarak basilir. Yeni betikte `drawtext` kullanma.
+- **MLX-Serve ACE-Step:** `fsq.safetensors` eksikse `cover`/`repaint` HTTP 400 doner; `--mod metin` kullanilir.
+- **RAM Guvenligi:** MiniMax H3 cekimine baslamadan once `MLX-Serve` RAM kullanimi kontrol edilir (`ps -o rss,comm -ax | sort -rn`).
+
+## 9. Kendi Kendine Ogrenme Dongusu
+- Her yeni proje veya revizyon turunda tekrarlanabilecek yeni bir teknik/gorsel ders ciktiginda bu dosyaya yeni bir madde eklenir ve `bash scripts/skills-sync.sh` calistirilir.
+
+## 10. Uzuv/Anatomi Deformasyonu ve Nesne Butunlugu Kapisi (Video Paftasi)
+- **Sorun:** Keyframe temiz olsa bile video hareketinde insan kollari/elleri deforme olabiliyor (`sc01_sh02`), cam tup ortadan ikiye ayrilabiliyor (`sc02_sh01`), kapali celik duvarda istenmeyen yaratik/delik cikabiliyor (`sc02_sh03`) veya iki karakter ortak bir kapiyi tek yone itmek yerine karsilikli itisiyor gibi durabiliyor (`sc03_sh01`).
+- **Kalici Kural:**
+  - Her video cekiminden sonra `04_cekim/sheets/` icindeki **8 hareket karesinin tamami** uzuv deformasyonu (kol, el, bilek, yuz) ve nesne butunlugu (cam tup/duvar parcalanmasi) acisindan gozle kontrol edilir; deformasyon varsa take `RED` edilip daha kontrollu aksiyon ve yeni seed ile tekrar cekilir.
+  - Ortak fiziksel eylem (kapi kapatma/itme) sahnelerinde karakterler karsilikli degil, **ayni tarafta yan yana (`side-by-side pushing in the same direction`)** konumlandirilir.
+  - Gorunmez darbe sahnelerinde duvar tamamen kapali ve saglam (`solid unbroken steel wall, zero holes, zero creature visible`) tarif edilir.
+
+## 11. 10-bit HEVC Sahte HDR, Cift JPEG ve Plastik GAN Upscale Onlemi (Gercek Rec.709 + Optik Master)
+- **Sorun (SECTOR 09 Otopsisi):**
+  1. MiniMax H3 ham klipleri `yuvj420p` (`color_range=pc`, `color_space=bt470bg`, `transfer/primaries=unknown`) cikarir; bu pikseller `out_range=tv:out_color_matrix=bt709` ile matematiksel olarak donusturulmeden `yuv420p10le` HEVC'e basildiginda macOS QuickTime sahte HDR / asiri kontrast uygular.
+  2. Eski `videoturko-upscale.sh` iki kez kayipli JPEG (`frame_%04d.jpg` + `-f jpg`) ve 2021 model `realesrgan-x4plus` kullandigi icin karanlik sahnelerde mikro doku oluyordu (mumsu/plastik yagli boya + lamba halesi).
+  3. `kurgu_cikar.py --surum master` 21:9 projeleri bile zorla `3840x2160` yapiyordu.
+- **Kalici Kural:**
+  - Tum 4K ve 1080p render'larda piksel seviyesinde **`scale=...:out_range=tv:out_color_matrix=bt709`** + HEVC VUI **`-x265-params "colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited"`** + stream etiketleri (`-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`) zorunludur.
+  - 4K yukseltme skill icinden yapilir: `sinema.py bitir upscale <in> -o <out> --size 3840x2160|3840x1608` (varsayilan `--engine optical`, `--codec hevc10`; AI gerekirse `--engine hybrid`). Eski `videoturko-upscale.sh` ayni mantigi tasir; varsayilan modu **`MODE=optical`** (tek gecisli Lanczos + hafif optik `unsharp=5:5:0.35`, `CRF=13`, sifir JPEG, sifir plastik GAN) olarak calisir; AI upscale gerekirse yalnizca kayipsiz **PNG** + `MODE=hybrid` (%55 optik + %45 PNG AI) kullanilir.
+  - 21:9 Cinemascope projelerde master cozunurlugu otomatik **`3840x1608`** olarak korunur (`TARGET_SIZE=3840x1608`).
+
+## 12. Kapilar Kodla Uygulanir (Brief, Bolge, Durum)
+- **Sorun (SECTOR 09 denetimi, 25.11.2026):** Brief ve bible sablonlari bos kaldigi halde film 4K teslime kadar gitti; storyboard `drawtext` eksikligi yuzunden hat disinda elle uretildi; `territory` metin olarak yazildiginda lisans raporu ulkeyi harf harf okuyordu.
+- **Kalici Kural:**
+  - `cekim` ve `motor` brief doldurulmadan (`_ortak.brief_sorunu`, en az 5 icerikli satir) gercek cekim yapmaz (cikis kodu 3); `--dry-run` yalniz uyarir.
+  - Bolge kontrolu tek kaynaktan: `_ortak.h3_bolge_sorunu` / `_ortak.H3_YASAKLI_BOLGE`. `territory` liste veya `"TR, AZ"` metni olabilir.
+  - `durum` sonraki asamasi tamam olan eksik asamayi `ATLANDI` diye isaretler; geriye donuk tamamlanir.
+  - Storyboard yalniz `sinema.py storyboard tahta` ile (`storyboard_p*.png`); elle uretilen tahta durum raporunda "hat disi" gorunur.
+  - **2.4.0 eki (26.11.2026):** storyboard onayi, keyframe 3 maddelik goz denetimi, tema onayi, gerekcesiz `RED` + `SECILDI` take, Rec.709 etiketleri, teslim (lisans + inceleme notlari) ve MLX-Serve bellegi de kodla denetlenir (`scripts/_kapi.py`, kayit `onaylar.json`, komut `sinema.py onay`). Belgeye yazilan her yeni kapi ayni surumde `_kapi.py`'ye ve `tests/test_kapilar.py`'ye eklenir; yalniz belgede duran kapi kapi sayilmaz.
+  - Yeni kapi yalniz o surumle acilan filmde engeller (`onaylar.json -> hat_surumu`); suren filmde uyarir. Boylece hat guncellemesi devam eden uretimi yarida birakmaz.
+
+## 13. FLF2V (`end_keyframe` / `--end-img`) ile Fiziksel Kesinlik ve Reveal Kontrolu
+- **Sorun (AMAT `sc01_sh04`, `sc02_sh03`, `sc03_sh01`, `sc03_sh01b`):** Tek baslangic karesiyle (`--init-img`) cok genis kamera acilimlari (ornegin cizmelerden baslayip yuze cikma), mekanik isabet (cekicin civi basina tam inmesi), sisten yavas hayalet siluet cikisi veya en ondeki topun final patlamasi istendiginde I2V modeli ya ilk kareden hedefi "kabak gibi" gosterir ya da yuz/mekanik sapmasi uretir.
+- **Kalici Kural:**
+  - `cekim_kuyrugu.py`, `shotlist.json` icindeki istege bagli **`end_keyframe`** alanini otomatik olarak `sd-cli --end-img` (MiniMax H3 FL2VA) parametresine baglar.
+  - Kesin baslangic-bitis gecisi gereken hero planlarda iki uyumlu `1344x576` kare (`keyframe` -> `end_keyframe`) hazirlanir: ornegin **ayaklar -> govde+bakis+kalyon**, **cekic havada -> cekic civi basinda**, **yogun sis silueti -> sisten suzulen gemi**, **hazir top guvertesi -> en ondeki topun alevli patlamasi**. Son kare kilitli oldugu icin yuz ve fizik sifir bozulmayla oturur.
+
+## 14. 180 Derece Eksen Kurali (Savas ve Karsilasma Yon Tutarliligi)
+- **Sorun (AMAT deniz savasi):** Bizim kara kalyon ile dusman kalyonu ayni ekran yonune baktiginda izleyici iki geminin birbirleriyle savastigini degil, ayni gemiyi veya yan yana giden gemileri goruyormus gibi algilar; ayni sekilde yanan geminin hangi tarafa ait oldugu kopar.
+- **Kalici Kural:**
+  - Karsilikli savas/catisma sekanslarinda eksen proje basinda kilitlenir: **Taraf A (bizim gemi ve toplarimiz)** her zaman tek yone (orn. saga `->`), **Taraf B (dusman gemisi cikista ve vurulup yanarken)** karsi yone (sola `<-`) bakar.
+  - Yazisiz ve simetrik karelerde eksen duzeltmesi kayipsiz yatay cevirme (`hflip`) ile sifir maliyetle uygulanir.
+
+## 15. Sifir Klip Tekrari ve 3 Perdeli Neden-Sonuc Kurgusu
+- **Sorun (AMAT v2):** Kilitli muzik suresini (`58.50 sn`) doldurmak icin mevcut 6 plani bolup araya tekrar eklemek ve top ateslemesini dusman gemisinden onceye koymak fragmanin 3 perdeli dengesini ve hikaye mantigini bozdu.
+- **Kalici Kural:**
+  - Fragman suresini doldurmak icin **asla mevcut klipler tekrar edilmez veya bolunup baska yere yapistirilmaz**. Kurgu %100 onayli storyboard sirasina ve ozgun planlara sadik kalir.
+  - Sure ihtiyaci ya onemli dramatik planlari uzatarak (`90-114` kare), ya yeni ozgun plan ekleyerek ya da muzik/baslik karti suresini plana uyarlayarak cozulur.
+  - Aksiyon neden-sonuc sirasi bozulmaz: **tehdit gorunur -> silah/top ateslenir -> hedef hasar alir/yanar -> sonuc yasanir**.
+
+## 16. Kalabalik ve Aksiyon Sahnelerinde Mikro-Asenkronluk
+- **Sorun (AMAT `sc03_sh01b` tavlon top guvertesi):** Firtinali denizde tum topcularin fitilleri ayni anda robot gibi senkron indirmesi gercekciligi bozar.
+- **Kalici Kural:**
+  - Kalabalik insan/ekip aksiyonlarinda (topcular, tayfa, yuruyen birlikler) prompt'ta **asenkron mikro-davranis** acikca tarif edilir (her figür farkli milisaniyede dengesini kurar ve tepki verir).
+  - Coklu patlama/atesleme sahnelerinde **en arkadan kameraya en yakin olana dogru sirali dalga** kurgulanir; kameraya en yakin son patlama bir sonraki sahneye dogal **pik kesme (smash-cut)** noktasi olusturur.
+
+## 17. Tek Mum / Tek Kaynak Fiziksel Isik Gercekciligi ve Hava/Deniz Surekliligi
+- **Sorun (AMAT `sc02_sh04`, `sc03_sh05`, `sc03_sh01`):** Tek mumlu karanlik sahnelerde yapay ust/yan studyo isigi, kitaplik icinde tuhaf ek lambalar veya aydinlik gunduz penceresi atmosferi bozar; ayrica bir sahnede sutliman deniz varken sonraki sahnede kiyamet firtinasi gorunmesi surekliligi kirar.
+- **Kalici Kural:**
+  - Tek mum / kandil sahnelerinde isik **yalnizca gercek kaynagin yonunden** (orn. alttan ~2000K) gelir; ortam geri kalani Caravaggio chiaroscuro karanligina duser, gereksiz arka plan lambalari ve cift objeler (orn. iki keman) bolgesel duzenlemeyle temizlenir.
+  - Ayni deniz/hava sekansindaki ardisik planlar (dusman gemisi cikisi, top guvertesi, yanan gemi, ana gemi) ayni deniz dalga siddeti ve karanlik firtina atmosferini paylasir.
+
+## 18. Dersler tarife islenir, deftere yazilmakla kalmaz
+- **Sorun:** Bir derste ogrenilen kalip yalniz bu deftere yazilinca sonraki filmde kimse okumadigi icin uygulanmadi; ayni hata (kesilen darbe, bitis karesiz hero plan, cift kamera hareketi) filmden filme tekrar etti.
+- **Kalici Kural:**
+  - Bir derste ogrenilen kalip `references/tarifler.json`'a (plan turu tarifi: iki kare, J-cut payi, kesilemez pencere) islenir; yalniz deftere yazilan ders bir sonraki filmde uygulanmaz.
+  - Yonetmen plani `niyet yaz` ile bir kez anlatir; kapilar (niyet onayi, bitis karesi, kesilemez an) tarifi kodla zorlar.
+

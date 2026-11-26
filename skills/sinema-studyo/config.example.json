@@ -1,0 +1,26 @@
+{
+  "film_kok": "~/Filmler",
+  "videoturko": "~/videoturko",
+  "mlx_serve_url": "http://127.0.0.1:11234",
+  "tts": {
+    "varsayilan": "chatterbox",
+    "ingilizce": "kokoro",
+    "chatterbox_model": "mlx-community/chatterbox-fp16",
+    "google_ses": "tr-TR-Chirp3-HD-Achernar"
+  },
+  "musetalk_root": null,
+  "motorlar": {
+    "ltx-mlx": "~/mlx-video",
+    "comfyui": "~/ComfyUI/user/default/workflows"
+  },
+  "realesrgan": "realesrgan-ncnn-vulkan",
+  "font": "/System/Library/Fonts/Supplemental/Arial.ttf",
+  "whisper_model": "mlx-community/whisper-large-v3-turbo",
+  "font_baslik": null,
+  "gorsel": {
+    "t2i": "mlx-serve",
+    "edit": "mflux-qwen-edit",
+    "edit_model": "Qwen/Qwen-Image-Edit-2511",
+    "not": "t2i: mlx-serve | mflux-zimage | mflux-qwen ; edit: mflux-qwen-edit | mlxgen-qwen-edit. argv sablonlari gorsel.py VARSAYILAN_MOTOR'da; burada 'argv' ile ezilebilir."
+  }
+}

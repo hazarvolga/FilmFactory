@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="tr" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --ground: #101113;
+        --ink: #f2f0eb;
+        --muted: #909399;
+        --accent: #d8543a;
+        --font-display: "Helvetica Neue", Arial, sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1920px; height: 1080px; overflow: hidden;
+        background: var(--ground); color: var(--ink);
+      }
+      #root {
+        position: relative; width: 1920px; height: 1080px;
+        font-family: var(--font-display);
+      }
+      /* Her metin bloğu kendi bölgesinde — çakışma yok. */
+      .meta {
+        position: absolute; left: 140px; top: 150px;
+        font-size: 28px; letter-spacing: .20em; text-transform: uppercase;
+        color: var(--muted);
+      }
+      .meta b { color: var(--accent); font-weight: 600; }
+      #title {
+        position: absolute; left: 140px; top: 330px;
+        font-size: 168px; line-height: .92; font-weight: 600;
+        letter-spacing: -.055em;
+      }
+      #subtitle {
+        position: absolute; left: 140px; top: 560px;
+        font-size: 34px; font-weight: 400; letter-spacing: .01em;
+        color: var(--muted);
+      }
+      #rule {
+        position: absolute; left: 140px; bottom: 170px;
+        height: 3px; width: 1640px; background: var(--ink);
+        transform-origin: left center;
+      }
+      #foot {
+        position: absolute; left: 140px; bottom: 96px;
+        font-size: 28px; letter-spacing: .10em; color: var(--muted);
+        text-transform: uppercase;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"
+      data-composition-id="main"
+      data-start="0" data-duration="4"
+      data-width="1920" data-height="1080">
+      <div class="meta" data-start="0" data-duration="4" data-track-index="0"><b>FF</b> &nbsp; / &nbsp; LISANS DOĞRULANDI</div>
+      <h1 id="title" class="clip" data-start="0" data-duration="4" data-track-index="1">PIPELINE</h1>
+      <div id="subtitle" class="clip" data-start="0" data-duration="4" data-track-index="2">HyperFrames · GSAP · FFmpeg · -14 LUFS</div>
+      <div id="rule" class="clip" data-start="0" data-duration="4" data-track-index="3"></div>
+      <div id="foot" class="clip" data-start="0" data-duration="4" data-track-index="4">SMOKE TEST / 23.11.2026</div>
+    </div>
+    <script>
+      // Her kare yalnızca t'ye bağlıdır. İlk karede tüm metinler görünür;
+      // yalnızca konum / ölçek hareket eder (boş ilk kare yok).
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo(".meta",    { y: 12 }, { y: 0, duration: 0.28, ease: "power3.out" }, 0)
+        .fromTo("#title",   { y: 40 }, { y: 0, duration: 0.42, ease: "power4.out" }, 0.08)
+        .fromTo("#subtitle",{ y: 18 }, { y: 0, duration: 0.34, ease: "power3.out" }, 0.28)
+        .fromTo("#rule",    { scaleX: 0.02 }, { scaleX: 1, duration: 0.60, ease: "power2.inOut" }, 0.40)
+        .fromTo("#foot",    { y: 8 },  { y: 0, duration: 0.30, ease: "none" }, 0.90);
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

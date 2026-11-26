@@ -1,0 +1,177 @@
+"""API contract and guardrail tests for FilmFactory Studio GUI backend (fixture film root, see film_root.py)."""
+import json
+import sys
+
+from fastapi.testclient import TestClient
+
+from gui.backend.app import app
+from gui.backend.tests.film_root import (
+    LEGACY_FILM,
+    NEW_FILM,
+    ROOT,
+    SCRIPTS,
+    approve_intent,
+)
+
+sys.path.insert(0, str(SCRIPTS))
+import _ortak  # noqa: E402
+
+client = TestClient(app)
+GATES_OK = {"bakis_yonu": True, "anatomi": True, "fizik": True}
+
+
+def _approvals_file(slug):
+    return json.loads((ROOT / slug / "onaylar.json").read_text(encoding="utf-8"))
+
+
+def _gate(slug, shot, gates):
+    return client.patch(f"/api/projects/{slug}/shots/{shot}/gate", json={"gates": gates})
+
+
+def _shot(slug, shot_id):
+    shots = client.get(f"/api/projects/{slug}/storyboard").json()["shots"]
+    return next(s for s in shots if s["id"] == shot_id)
+
+
+# ---------------------------------------------------------------- existing contract
+def test_health_reports_installed_skill_version():
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ok"
+    assert r.json()["sinema_version"] == _ortak.SURUM
+
+
+def test_doctor_reports_ace_step_capabilities():
+    doc = client.get("/api/system/doctor")
+    assert doc.status_code == 200
+    assert "ace_step_capabilities" in doc.json()
+
+
+def test_projects_list_and_storyboard_read_from_film_root():
+    slugs = [p["slug"] for p in client.get("/api/projects").json()["projects"]]
+    assert NEW_FILM in slugs and LEGACY_FILM in slugs
+    sb = client.get(f"/api/projects/{NEW_FILM}/storyboard").json()
+    assert sb["aspect"] == "16:9" and len(sb["shots"]) == 2
+
+
+def test_music_read_lists_cues():
+    mus = client.get(f"/api/projects/{NEW_FILM}/music")
+    assert mus.status_code == 200
+    assert [c["id"] for c in mus.json()["cues"]] == ["1M1"]
+
+
+def test_fsq_cover_and_repaint_guards():
+    r_gen = client.post(f"/api/projects/{NEW_FILM}/music/cues/1M1/generate",
+                        json={"mod": "cover", "aday": 1, "dry_run": True})
+    assert r_gen.status_code == 409
+    r_rep = client.post(f"/api/projects/{NEW_FILM}/music/cues/1M1/repaint",
+                        json={"dosya": "06_ses/muzik/cues/1M1/aday_s403.wav", "bas": 10.0, "son": 15.0})
+    assert r_rep.status_code == 409
+
+
+def test_shoot_start_requires_dry_run_confirm_token():
+    r = client.post(f"/api/projects/{NEW_FILM}/shoot/start", json={"katman": "taslak", "sadece": "sc01_sh01"})
+    assert r.status_code == 428
+
+
+def test_path_sandbox_blocks_traversal():
+    assert client.get("/api/projects/..%2F..%2Fetc/storyboard").status_code in (400, 404)
+    assert client.get(f"/api/media/{NEW_FILM}/../../AGENTS.md").status_code in (403, 404)
+
+
+def test_spa_index_served():
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "FilmFactory Studio" in r.text
+
+
+def test_spa_index_is_not_cached_so_new_builds_show_without_hard_refresh():
+    assert "no-cache" in client.get("/").headers.get("cache-control", "")
+
+
+# ---------------------------------------------------------------- approval record (onaylar.json)
+def test_new_film_keyframes_start_unchecked():
+    shot = _shot(NEW_FILM, "sc01_sh01")
+    assert shot["approval_status"] == "eksik"
+    assert shot["gates"] == {"bakis_yonu": False, "anatomi": False, "fizik": False}
+
+
+def test_legacy_film_keeps_gui_gate_defaults_and_writes_no_approval_file():
+    assert _shot(LEGACY_FILM, "sc01_sh01")["gates"] == GATES_OK
+    assert _gate(LEGACY_FILM, "sc01_sh01", GATES_OK).status_code == 200
+    assert not (ROOT / LEGACY_FILM / "onaylar.json").exists()
+
+
+def test_partial_ticks_do_not_record_an_approval():
+    r = _gate(NEW_FILM, "sc01_sh02", {"bakis_yonu": True, "anatomi": False, "fizik": False})
+    assert r.status_code == 200
+    assert "sc01_sh02" not in _approvals_file(NEW_FILM)["onaylar"].get("keyframe", {})
+    assert _shot(NEW_FILM, "sc01_sh02")["gates"]["bakis_yonu"] is True
+
+
+def test_three_ticks_record_keyframe_approval_and_untick_revokes_it():
+    assert _gate(NEW_FILM, "sc01_sh01", GATES_OK).status_code == 200
+    assert "sc01_sh01" in _approvals_file(NEW_FILM)["onaylar"]["keyframe"]
+    assert _shot(NEW_FILM, "sc01_sh01")["approval_status"] == "ok"
+    assert _gate(NEW_FILM, "sc01_sh01", {**GATES_OK, "anatomi": False}).status_code == 200
+    assert "sc01_sh01" not in _approvals_file(NEW_FILM)["onaylar"]["keyframe"]
+    assert _shot(NEW_FILM, "sc01_sh01")["approval_status"] == "eksik"
+
+
+def test_changed_keyframe_shows_stale_and_unchecked():
+    _gate(NEW_FILM, "sc01_sh01", GATES_OK)
+    kf = ROOT / NEW_FILM / "03_previz" / "keyframes" / "sc01_sh01__taslak__s42.png"
+    eski = kf.read_bytes()
+    kf.write_bytes(b"yeniden uretildi")
+    try:
+        shot = _shot(NEW_FILM, "sc01_sh01")
+        assert shot["approval_status"] == "bayat" and not any(shot["gates"].values())
+    finally:
+        kf.write_bytes(eski)
+
+
+def test_dry_run_withholds_token_while_gates_are_closed():
+    r = client.post(f"/api/projects/{NEW_FILM}/shoot/dry-run", json={"katman": "taslak"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["gates_ok"] is False and data["confirm_token"] is None
+    assert any("storyboard" in g["ad"] for g in data["closed_gates"])
+
+
+def test_storyboard_approval_needs_director_note():
+    r = client.post(f"/api/projects/{NEW_FILM}/approvals/storyboard", json={"note": "  "})
+    assert r.status_code == 422
+
+
+def test_storyboard_approval_refused_until_every_keyframe_is_checked():
+    _gate(NEW_FILM, "sc01_sh01", GATES_OK)
+    _gate(NEW_FILM, "sc01_sh02", {**GATES_OK, "fizik": False})
+    r = client.post(f"/api/projects/{NEW_FILM}/approvals/storyboard", json={"note": "evet"})
+    assert r.status_code == 409 and "sc01_sh02" in r.json()["detail"]
+
+
+def test_music_generate_blocked_until_theme_is_approved():
+    r = client.post(f"/api/projects/{NEW_FILM}/music/cues/1M1/generate", json={"mod": "metin", "dry_run": True})
+    assert r.status_code == 200
+    assert r.json()["confirm_token"] is None and "tema" in r.json()["gate_error"]
+
+
+def test_full_approval_flow_opens_the_gates():
+    for shot in ("sc01_sh01", "sc01_sh02"):
+        assert _gate(NEW_FILM, shot, GATES_OK).status_code == 200
+    approve_intent(NEW_FILM)
+    r = client.post(f"/api/projects/{NEW_FILM}/approvals/storyboard", json={"note": "evet budur"})
+    assert r.status_code == 200
+    assert client.post(f"/api/projects/{NEW_FILM}/approvals/tema", json={"tema": "A", "note": "tema tamam"}).status_code == 200
+    ap = client.get(f"/api/projects/{NEW_FILM}/approvals").json()
+    assert ap["zorunlu"] is True and ap["closed_gates"] == []
+    assert _approvals_file(NEW_FILM)["onaylar"]["storyboard"]["not"] == "evet budur"
+    dry = client.post(f"/api/projects/{NEW_FILM}/shoot/dry-run", json={"katman": "taslak"}).json()
+    assert dry["closed_gates"] == [] and dry["gates_ok"] is True
+    gen = client.post(f"/api/projects/{NEW_FILM}/music/cues/1M1/generate", json={"mod": "metin", "dry_run": True})
+    assert gen.json()["confirm_token"]
+
+
+def test_legacy_film_reports_gates_as_warnings_only():
+    ap = client.get(f"/api/projects/{LEGACY_FILM}/approvals").json()
+    assert ap["zorunlu"] is False and ap["closed_gates"] == []

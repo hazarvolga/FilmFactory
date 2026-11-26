@@ -1,0 +1,85 @@
+import { useEffect, useState } from 'react';
+import { apiFetch } from '../api';
+import type { Route } from '../hooks/useRoute';
+import type { JobSummary, ProjectSummary, TelemetryData } from '../types';
+
+interface Props {
+  route: Route;
+  projects: ProjectSummary[];
+  telemetry: TelemetryData | null;
+  jobs: JobSummary[];
+  detail: boolean;
+  onToggleDetail: () => void;
+  onNavigate: (r: Route) => void;
+  onOpenJobs: () => void;
+}
+
+const NAV: { page: 'pano' | 'projeler' | 'kurulum'; label: string }[] = [
+  { page: 'pano', label: 'Pano' },
+  { page: 'projeler', label: 'Projeler' },
+  { page: 'kurulum', label: 'Kurulum' },
+];
+
+export function TopBar({ route, projects, telemetry, jobs, detail, onToggleDetail, onNavigate, onOpenJobs }: Props) {
+  const ram = telemetry?.ram;
+  const mlx = telemetry?.mlx_serve;
+  const gpu = telemetry?.gpu;
+  const runningJobs = jobs.filter((j) => j.status === 'running').length;
+  const [version, setVersion] = useState('');
+
+  useEffect(() => {
+    apiFetch<{ sinema_version: string }>('/api/health').then((h) => setVersion(h.sinema_version)).catch(() => setVersion(''));
+  }, []);
+
+  return (
+    <header className="topbar">
+      <div className="topbar-left">
+        <button className="brand" onClick={() => onNavigate({ page: 'pano' })} aria-label="Panoya don">
+          <div className="brand-mark">FF</div>
+          <div>
+            <div className="brand-title">FilmFactory Studio</div>
+            <div className="brand-sub detail-only">sinema-studyo{version ? ` v${version}` : ''}</div>
+          </div>
+        </button>
+        <nav className="main-nav" aria-label="Ana gezinme">
+          {NAV.map((n) => (
+            <button key={n.page} className={`nav-btn ${route.page === n.page ? 'active' : ''}`}
+              aria-current={route.page === n.page ? 'page' : undefined} onClick={() => onNavigate({ page: n.page })}>
+              {n.label}
+            </button>
+          ))}
+        </nav>
+        {route.page === 'film' && (
+          <select className="input-field film-select" aria-label="Acik film" value={route.slug}
+            onChange={(e) => onNavigate({ page: 'film', slug: e.target.value, stage: route.stage })}>
+            {!projects.some((p) => p.slug === route.slug) && <option value={route.slug}>{route.slug}</option>}
+            {projects.map((p) => <option key={p.slug} value={p.slug}>{p.title || p.slug}</option>)}
+          </select>
+        )}
+      </div>
+
+      <div className="topbar-right">
+        <button className="telemetry-pill" onClick={onOpenJobs} title="Arka plan isleri">
+          <span className={`dot ${runningJobs > 0 ? 'dot-amber' : 'dot-sage'}`} />
+          <span>{runningJobs > 0 ? `${runningJobs} is suruyor` : 'Is yok'}</span>
+        </button>
+        <div className="telemetry-pill" title={ram?.h3_warning || 'Birlesik bellek'}>
+          <span className={`dot ${ram?.h3_preflight_ok ? 'dot-sage' : 'dot-ochre'}`} />
+          <span className="num">{ram ? `Bos ${ram.available_gb.toFixed(1)} / ${ram.total_gb.toFixed(0)} GB` : 'Bellek...'}</span>
+        </div>
+        <div className="telemetry-pill detail-only" title={mlx?.url || ''}>
+          <span className={`dot ${mlx?.online ? 'dot-sage' : 'dot-crimson'}`} />
+          <span>{mlx?.online ? `MLX-Serve · ${mlx.model_count} model` : 'MLX-Serve kapali'}</span>
+        </div>
+        <div className="telemetry-pill detail-only" title={gpu?.active_job_label || ''}>
+          <span className={`dot ${gpu?.busy ? 'dot-crimson' : 'dot-sage'}`} />
+          <span>{gpu?.busy ? `GPU mesgul: ${gpu.external_process || gpu.active_job_label || 'sd-cli'}` : 'GPU uygun'}</span>
+        </div>
+        <button className="nav-btn" onClick={onToggleDetail} aria-pressed={detail}
+          title="Teknik ayrintilari goster veya gizle">
+          {detail ? 'Sade gorunum' : 'Ayrinti'}
+        </button>
+      </div>
+    </header>
+  );
+}

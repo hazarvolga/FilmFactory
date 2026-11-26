@@ -1,0 +1,226 @@
+"""Plan intent (niyet) routes: the director's sentence, the card, its one question, approval,
+end keyframe and the marked moment. Every write goes through `sinema.py niyet|onay|gorsel`."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..approvals import read_approvals, skill_error
+from ..config import SINEMA_PY
+from ..editors import set_end_keyframe
+from ..guards import dry_run_store, film_arg, get_project_dir, validate_slug
+from ..runner import runner
+
+router = APIRouter(tags=["intent"])
+
+ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
+MODEL_TIMEOUT_SN = 240.0
+TARIF_YOLU = SINEMA_PY.parent.parent / "references" / "tarifler.json"
+VARSAYILAN_FPS = 24
+
+
+class IntentWriteRequest(BaseModel):
+    soz: str
+    yeniden: bool = False
+
+
+class IntentCorrectRequest(BaseModel):
+    soz: str | None = None
+    alan: str | None = None
+    deger: str | None = None
+
+
+class MomentRequest(BaseModel):
+    take: str
+    kare: int
+
+
+class IntentApprovalRequest(BaseModel):
+    shot_id: str
+    note: str = ""
+
+
+class EndKeyframeGenerateRequest(BaseModel):
+    aday: int = 2
+    seed: int = 42
+    dry_run: bool = True
+    confirm_token: str | None = None
+
+
+class EndKeyframeSelectRequest(BaseModel):
+    rel_path: str
+
+
+def _check_id(value: str, what: str) -> str:
+    if not ID_RE.match(value or ""):
+        raise HTTPException(status_code=400, detail=f"Gecersiz {what}: {value!r}")
+    return value
+
+
+def _image_job_running() -> bool:
+    """A running sd-cli holds the GPU; loading the language model next to it risks memory."""
+    try:
+        return subprocess.run(["pgrep", "-f", "sd-cli"], capture_output=True, timeout=5, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+async def _niyet_json(args: list[str], timeout: float = 30.0) -> Any:
+    code, out, err = await runner.run_capture("niyet", [*args, "--json"], timeout=timeout)
+    if code != 0:
+        raise HTTPException(status_code=409, detail=skill_error(out, err))
+    try:
+        return json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise HTTPException(status_code=502, detail="niyet cikisi cozumlenemedi.") from exc
+
+
+def _end_candidates(slug: str, shot_id: str) -> list[str]:
+    folder = get_project_dir(slug) / "03_previz" / "keyframes"
+    if not folder.is_dir():
+        return []
+    return sorted(f"03_previz/keyframes/{p.name}" for p in folder.glob(f"{shot_id}__*__bitis.png"))
+
+
+def _shotlist(slug: str) -> dict[str, Any]:
+    path = get_project_dir(slug) / "03_previz" / "shotlist.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _two_frame_types() -> set[str]:
+    """Plan types whose recipe needs a start and an end frame (`iki_kare`)."""
+    try:
+        recipes = json.loads(TARIF_YOLU.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {name for name, r in recipes.items() if isinstance(r, dict) and r.get("iki_kare")}
+
+
+async def intent_overview(slug: str) -> dict[str, Any]:
+    validate_slug(slug)
+    cards = {c["id"]: c for c in await _niyet_json(["goster", film_arg(slug)])}
+    approvals = await read_approvals(slug)
+    states = approvals.get("niyet", {}) or {}
+    shotlist, two_frame = _shotlist(slug), _two_frame_types()
+    shots = []
+    for shot in [s for s in shotlist.get("shots", []) if s.get("id")]:
+        sid, card = shot["id"], cards.get(shot["id"])
+        shots.append({
+            "id": sid,
+            "card": card["kart"] if card else None,
+            "question": card["soru"] if card else "",
+            "state": states.get(sid, "yok" if approvals.get("zorunlu") else ""),
+            "end_keyframe": shot.get("end_keyframe"),
+            "end_prompt": shot.get("end_prompt", ""),
+            "end_candidates": _end_candidates(slug, sid),
+            "two_frame": bool(card) and card["kart"].get("plan_turu") in two_frame,
+            "fps": shot.get("fps") or shotlist.get("fps") or VARSAYILAN_FPS,
+        })
+    return {"zorunlu": bool(approvals.get("zorunlu")), "shots": shots,
+            "niyet_gate": next((g for g in approvals.get("kapilar", []) if g["ad"] == "niyet"), None)}
+
+
+@router.get("/projects/{slug}/intent")
+async def get_intent(slug: str) -> dict[str, Any]:
+    return await intent_overview(slug)
+
+
+@router.post("/projects/{slug}/shots/{shot_id}/intent")
+async def write_intent(slug: str, shot_id: str, body: IntentWriteRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    _check_id(shot_id, "plan")
+    if not body.soz.strip():
+        raise HTTPException(status_code=422, detail="Planin tarifi bos olamaz: yonetmenin cumlesini yazin.")
+    if _image_job_running():
+        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
+    args = ["yaz", film_arg(slug), shot_id, body.soz.strip(), *(["--yeniden"] if body.yeniden else [])]
+    result = await _niyet_json(args, timeout=MODEL_TIMEOUT_SN)
+    return {"result": result, "intent": await intent_overview(slug)}
+
+
+@router.post("/projects/{slug}/shots/{shot_id}/intent/correct")
+async def correct_intent(slug: str, shot_id: str, body: IntentCorrectRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    _check_id(shot_id, "plan")
+    if body.alan:
+        args = ["duzelt", film_arg(slug), shot_id, "--alan", body.alan, "--deger", body.deger or ""]
+    elif body.soz and body.soz.strip():
+        if _image_job_running():
+            raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
+        args = ["duzelt", film_arg(slug), shot_id, body.soz.strip()]
+    else:
+        raise HTTPException(status_code=422, detail="Duzeltme cumlesi ya da alan/deger gerekli.")
+    result = await _niyet_json(args, timeout=MODEL_TIMEOUT_SN)
+    return {"result": result, "intent": await intent_overview(slug)}
+
+
+@router.post("/projects/{slug}/shots/{shot_id}/intent/moment")
+async def mark_moment(slug: str, shot_id: str, body: MomentRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    _check_id(shot_id, "plan")
+    _check_id(body.take, "take")
+    if body.kare < 0:
+        raise HTTPException(status_code=422, detail="Kare numarasi negatif olamaz.")
+    result = await _niyet_json(["an", film_arg(slug), shot_id, "--take", body.take, "--kare", str(body.kare)])
+    return {"result": result, "intent": await intent_overview(slug)}
+
+
+@router.post("/projects/{slug}/approvals/niyet")
+async def approve_intent(slug: str, body: IntentApprovalRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    _check_id(body.shot_id, "plan")
+    if not body.note.strip():
+        raise HTTPException(status_code=422, detail="Onay yonetmenin sozuyle verilir: not alani bos olamaz.")
+    code, out, err = await runner.run_capture(
+        "onay", ["ver", film_arg(slug), "--kapi", "niyet", "--shot", body.shot_id, "--not", body.note.strip()],
+        timeout=20.0)
+    if code != 0:
+        raise HTTPException(status_code=409, detail=skill_error(out, err))
+    return await intent_overview(slug)
+
+
+@router.delete("/projects/{slug}/approvals/niyet/{shot_id}")
+async def revoke_intent(slug: str, shot_id: str) -> dict[str, Any]:
+    validate_slug(slug)
+    _check_id(shot_id, "plan")
+    code, out, err = await runner.run_capture(
+        "onay", ["geri-al", film_arg(slug), "--kapi", "niyet", "--shot", shot_id], timeout=20.0)
+    if code != 0:
+        raise HTTPException(status_code=409, detail=skill_error(out, err))
+    return await intent_overview(slug)
+
+
+@router.post("/projects/{slug}/shots/{shot_id}/end-keyframe/generate")
+async def generate_end_keyframe(slug: str, shot_id: str, body: EndKeyframeGenerateRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    _check_id(shot_id, "plan")
+    aday = max(1, min(4, body.aday))
+    argv = ["kare", film_arg(slug), "--shot", shot_id, "--hangi", "bitis", "--aday", str(aday), "--seed", str(body.seed)]
+    if body.dry_run:
+        code, out, err = await runner.run_capture("gorsel", [*argv, "--dry-run"], timeout=30.0)
+        if code != 0:
+            raise HTTPException(status_code=409, detail=skill_error(out, err))
+        return {"dry_run": True, "stdout": out, "confirm_token": dry_run_store.issue(["gorsel", *argv]),
+                "estimate": f"{aday} bitis karesi adayi; gorsel modeliyle aday basina yaklasik 30-60 sn"}
+    dry_run_store.verify_and_consume(body.confirm_token, ["gorsel", *argv])
+    job = await runner.start_job("gorsel", argv, label=f"Bitis karesi: {slug} / {shot_id}", slug=slug, is_gpu=True)
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+
+
+@router.patch("/projects/{slug}/shots/{shot_id}/end-keyframe")
+async def select_end_keyframe(slug: str, shot_id: str, body: EndKeyframeSelectRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    _check_id(shot_id, "plan")
+    if not re.fullmatch(r"03_previz/keyframes/[A-Za-z0-9_.-]+\.png", body.rel_path):
+        raise HTTPException(status_code=400, detail="Bitis karesi 03_previz/keyframes altindaki bir PNG olmali.")
+    set_end_keyframe(slug, shot_id, body.rel_path)
+    return await intent_overview(slug)

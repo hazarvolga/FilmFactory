@@ -1,0 +1,178 @@
+"""Live macOS hardware telemetry: 48 GB RAM, MLX-Serve RSS + models, and GPU status."""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from .config import MLX_SERVE_URL, mlx_rss_limit_gb
+from .guards import gpu_coordinator
+
+PAGE_SIZE_RE = re.compile(r"page size of (\d+) bytes")
+VM_LINE_RE = re.compile(r"^(.+?):\s+(\d+)\.$")
+
+
+def detect_fsq_safetensors() -> bool:
+    """Checks known local HuggingFace/MLX-Serve caches for ACE-Step fsq.safetensors."""
+    roots = [
+        Path.home() / ".cache" / "huggingface",
+        Path.home() / ".cache" / "mlx-serve",
+        Path.home() / "Library" / "Application Support" / "MLX-Serve",
+    ]
+    for root in roots:
+        if not root.exists():
+            continue
+        try:
+            for match in root.rglob("fsq.safetensors"):
+                if match.is_file():
+                    return True
+        except Exception:
+            continue
+    return False
+
+
+_FSQ_AVAILABLE_CACHE: bool | None = None
+
+
+def is_fsq_available() -> bool:
+    global _FSQ_AVAILABLE_CACHE
+    if _FSQ_AVAILABLE_CACHE is None:
+        _FSQ_AVAILABLE_CACHE = detect_fsq_safetensors()
+    return _FSQ_AVAILABLE_CACHE
+
+
+def read_macos_ram() -> dict[str, Any]:
+    """Reads total, available (free + inactive + purgeable) RAM and MLX-Serve RSS."""
+    total_gb = 48.0
+    used_gb = 0.0
+    available_gb = 24.0
+
+    try:
+        raw_total = subprocess.run(
+            ["sysctl", "-n", "hw.memsize"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+        ).stdout.strip()
+        if raw_total.isdigit():
+            total_gb = round(int(raw_total) / (1024 ** 3), 1)
+    except Exception:
+        pass
+
+    try:
+        vm_raw = subprocess.run(
+            ["vm_stat"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+        ).stdout
+        page_size = 16384
+        stats: dict[str, int] = {}
+        for line in vm_raw.splitlines():
+            pm = PAGE_SIZE_RE.search(line)
+            if pm:
+                page_size = int(pm.group(1))
+                continue
+            lm = VM_LINE_RE.match(line.strip())
+            if lm:
+                stats[lm.group(1).strip()] = int(lm.group(2))
+        avail_pages = (
+            stats.get("Pages free", 0)
+            + stats.get("Pages inactive", 0)
+            + stats.get("Pages purgeable", 0)
+            + stats.get("Pages speculative", 0)
+        )
+        available_gb = round((avail_pages * page_size) / (1024 ** 3), 1)
+        available_gb = min(available_gb, total_gb)
+        used_gb = round(max(0.0, total_gb - available_gb), 1)
+    except Exception:
+        pass
+
+    mlx_rss_gb = 0.0
+    mlx_pid: int | None = None
+    try:
+        ps_raw = subprocess.run(
+            ["ps", "-ax", "-o", "pid=,rss=,comm="],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+        ).stdout
+        max_kb = 0
+        for line in ps_raw.splitlines():
+            parts = line.strip().split(None, 2)
+            if len(parts) < 3:
+                continue
+            pid_s, rss_s, comm = parts
+            lower = comm.lower()
+            if "mlx-serve" in lower or "mlx_serve" in lower:
+                kb = int(rss_s) if rss_s.isdigit() else 0
+                if kb >= max_kb:
+                    max_kb = kb
+                    mlx_pid = int(pid_s) if pid_s.isdigit() else None
+        mlx_rss_gb = round(max_kb / (1024 * 1024), 1)
+    except Exception:
+        pass
+
+    mlx_limit = mlx_rss_limit_gb()
+    preflight_ok = available_gb >= 24.0 and mlx_rss_gb <= mlx_limit
+    warning = None
+    if not preflight_ok:
+        warning = (
+            f"Bos RAM {available_gb:.1f} GB (min 24 GB) · MLX-Serve {mlx_rss_gb:.1f} GB (maks {mlx_limit:g} GB)"
+        )
+
+    return {
+        "total_gb": total_gb,
+        "used_gb": used_gb,
+        "available_gb": available_gb,
+        "mlx_serve_rss_gb": mlx_rss_gb,
+        "mlx_serve_pid": mlx_pid,
+        "h3_preflight_ok": preflight_ok,
+        "h3_warning": warning,
+    }
+
+
+async def query_mlx_serve() -> dict[str, Any]:
+    """Queries local MLX-Serve /v1/models with a short timeout."""
+    online = False
+    models: list[dict[str, Any]] = []
+    try:
+        async with httpx.AsyncClient(timeout=1.5) as client:
+            resp = await client.get(f"{MLX_SERVE_URL}/v1/models")
+            if resp.status_code == 200:
+                online = True
+                data = resp.json().get("data", [])
+                for m in data:
+                    models.append({
+                        "id": m.get("id", "unknown"),
+                        "state": m.get("state", "ready"),
+                        "capabilities": m.get("capabilities") or [],
+                    })
+    except Exception:
+        online = False
+
+    return {
+        "url": MLX_SERVE_URL,
+        "online": online,
+        "model_count": len(models),
+        "models": models,
+        "ace_step_fsq_available": is_fsq_available(),
+    }
+
+
+async def collect_telemetry() -> dict[str, Any]:
+    """Returns full top-bar telemetry snapshot."""
+    ram = read_macos_ram()
+    mlx = await query_mlx_serve()
+    gpu = gpu_coordinator.current_status()
+    return {
+        "ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "ram": ram,
+        "mlx_serve": mlx,
+        "gpu": gpu,
+    }

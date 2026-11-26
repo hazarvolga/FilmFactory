@@ -1,0 +1,19 @@
+{
+  "music": [],
+  "people": [],
+  "brands": [],
+  "fonts": [],
+  "stock": [],
+  "other_models": [
+    {
+      "name": "Real-ESRGAN (realesrgan-x4plus)",
+      "license": "BSD-3-Clause",
+      "use": "4K AI upscale"
+    },
+    {
+      "name": "ACE-Step 1.5",
+      "license": "MIT",
+      "use": "film muzigi (besteci)"
+    }
+  ]
+}

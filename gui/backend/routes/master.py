@@ -1,0 +1,189 @@
+"""Rough & Kinetic editing, 4K Rec.709 clean optical mastering (LOOK=0), QC, and License Report."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..guards import dry_run_store, resolve_project_path, validate_slug, film_arg
+from ..readers import read_edit_overview, read_master
+from ..runner import runner
+
+router = APIRouter(tags=["master"])
+
+
+class RoughEditRequest(BaseModel):
+    render_yok: bool = False
+    edit_rel_path: str | None = None
+
+
+class KineticEditRequest(BaseModel):
+    mode: str = "fragman"  # hareket | anlar | fragman | ritim
+    stil: str = "menke"
+    oran: str | None = None
+    muzik_rel_path: str | None = None
+    sure: int = 60
+
+
+class UpscaleRequest(BaseModel):
+    in_rel_path: str
+    out_rel_path: str
+    size: str | None = None
+    engine: str = "optical"
+    codec: str = "hevc10"
+    dry_run: bool = False
+    confirm_token: str | None = None
+
+
+class ExportRequest(BaseModel):
+    in_rel_path: str
+    out_rel_path: str
+    preset: str | None = None
+
+
+class QCRequest(BaseModel):
+    rel_path: str
+    target_lufs: float = -14.0
+
+
+class LicenseReportRequest(BaseModel):
+    gelir_usd: float = 0.0
+
+
+@router.get("/projects/{slug}/edit")
+async def get_edit(slug: str) -> dict[str, Any]:
+    return read_edit_overview(slug)
+
+
+@router.post("/projects/{slug}/edit/rough")
+async def run_rough_edit(slug: str, body: RoughEditRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    argv = [film_arg(slug)]
+    if body.render_yok:
+        argv.append("--render-yok")
+    if body.edit_rel_path:
+        edit_p = resolve_project_path(slug, body.edit_rel_path, must_exist=True)
+        argv.extend(["--edit", str(edit_p)])
+    job = await runner.start_job("kurgu", argv, label=f"Kaba Kurgu & EDL/FCPXML: {slug}", slug=slug)
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+
+
+@router.post("/projects/{slug}/edit/kinetic")
+async def run_kinetic_edit(slug: str, body: KineticEditRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    if body.mode not in ("hareket", "anlar", "fragman", "ritim"):
+        raise HTTPException(status_code=400, detail="Gecersiz dinamik kurgu modu.")
+    argv = [body.mode, film_arg(slug)]
+    if body.mode == "fragman":
+        argv.extend(["--sure", str(body.sure), "--stil", body.stil])
+        if body.oran:
+            argv.extend(["--oran", body.oran])
+    if body.muzik_rel_path and body.mode in ("fragman", "ritim"):
+        wav = resolve_project_path(slug, body.muzik_rel_path, must_exist=True)
+        argv.extend(["--muzik", str(wav)])
+    job = await runner.start_job("dinamik", argv, label=f"Kinetik Kurgu ({body.mode}): {slug}", slug=slug)
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+
+
+@router.get("/projects/{slug}/master")
+async def get_master(slug: str) -> dict[str, Any]:
+    return read_master(slug)
+
+
+@router.post("/projects/{slug}/master/upscale")
+async def run_master_upscale(slug: str, body: UpscaleRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    master_info = read_master(slug)
+    target_size = body.size or master_info["default_size"]
+    if body.engine not in ("optical", "hybrid", "realesrgan"):
+        raise HTTPException(status_code=400, detail="engine optical, hybrid veya realesrgan olmalidir.")
+    if body.codec not in ("hevc10", "prores", "h264"):
+        raise HTTPException(status_code=400, detail="codec hevc10, prores veya h264 olmalidir.")
+
+    src = resolve_project_path(slug, body.in_rel_path, must_exist=True)
+    dst = resolve_project_path(slug, body.out_rel_path, must_exist=False)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    argv = [
+        "upscale",
+        str(src),
+        "-o",
+        str(dst),
+        "--size",
+        target_size,
+        "--engine",
+        body.engine,
+        "--codec",
+        body.codec,
+    ]
+    is_gpu = body.engine in ("hybrid", "realesrgan")
+    if is_gpu and body.dry_run:
+        token = dry_run_store.issue(["bitir", *argv])
+        return {"dry_run": True, "size": target_size, "confirm_token": token}
+    if is_gpu:
+        dry_run_store.verify_and_consume(body.confirm_token, ["bitir", *argv])
+
+    job = await runner.start_job(
+        "bitir",
+        argv,
+        label=f"4K Master Upscale ({body.engine}, LOOK=0): {slug}",
+        slug=slug,
+        is_gpu=is_gpu,
+    )
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+
+
+@router.post("/projects/{slug}/master/conform")
+async def run_master_conform(slug: str) -> dict[str, Any]:
+    validate_slug(slug)
+    job = await runner.start_job(
+        "kurgu",
+        [film_arg(slug), "--surum", "master", "--upscale-eksik"],
+        label=f"4K Conform & Relink: {slug}",
+        slug=slug,
+    )
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+
+
+@router.post("/projects/{slug}/master/export")
+async def run_master_export(slug: str, body: ExportRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    master_info = read_master(slug)
+    preset = body.preset or master_info["default_preset"]
+    src = resolve_project_path(slug, body.in_rel_path, must_exist=True)
+    dst = resolve_project_path(slug, body.out_rel_path, must_exist=False)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    job = await runner.start_job(
+        "bitir",
+        ["export", str(src), "-o", str(dst), "--preset", preset],
+        label=f"Teslim Export ({preset}): {slug}",
+        slug=slug,
+    )
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+
+
+@router.post("/projects/{slug}/master/qc")
+async def run_master_qc(slug: str, body: QCRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    target = resolve_project_path(slug, body.rel_path, must_exist=True)
+    code, out, err = await runner.run_capture(
+        "bitir",
+        ["qc", str(target), "--target-lufs", str(body.target_lufs)],
+        timeout=90.0,
+    )
+    return {"ok": code == 0, "exit_code": code, "output": out.strip(), "stderr": err.strip()}
+
+
+@router.post("/projects/{slug}/license/report")
+async def run_license_report(slug: str, body: LicenseReportRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    code, out, err = await runner.run_capture(
+        "lisans",
+        [film_arg(slug), "--gelir-usd", str(body.gelir_usd)],
+        timeout=30.0,
+    )
+    if code != 0:
+        raise HTTPException(status_code=400, detail=err.strip() or out.strip())
+    await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+    return {"ok": True, "output": out.strip(), "master": read_master(slug)}

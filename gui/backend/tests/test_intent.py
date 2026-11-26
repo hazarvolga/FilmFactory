@@ -1,0 +1,85 @@
+"""Intent (niyet) routes on a throwaway 2.6 film (film_root.INTENT_FILM). No language or image model runs."""
+import subprocess
+
+from fastapi.testclient import TestClient
+
+from gui.backend.app import app
+from gui.backend.routes import intent
+from gui.backend.tests.film_root import INTENT_FILM, LEGACY_FILM, ROOT
+
+client = TestClient(app)
+BASE = f"/api/projects/{INTENT_FILM}"
+
+
+def _shot(data, sid="sc01_sh01"):
+    return next(s for s in data["shots"] if s["id"] == sid)
+
+
+def test_overview_lists_cards_and_states():
+    data = client.get(f"{BASE}/intent").json()
+    assert data["zorunlu"] is True
+    assert [s["id"] for s in data["shots"]] == ["sc01_sh01", "sc01_sh02"]
+    assert _shot(data)["card"]["plan_turu"] == "duragan"
+    assert _shot(data)["state"] in ("onaysiz", "ok", "bayat")
+
+
+def test_approval_needs_the_directors_words_then_records_and_revokes():
+    assert client.post(f"{BASE}/approvals/niyet", json={"shot_id": "sc01_sh02", "note": " "}).status_code == 422
+    r = client.post(f"{BASE}/approvals/niyet", json={"shot_id": "sc01_sh02", "note": "kart dogru"})
+    assert r.status_code == 200 and _shot(r.json(), "sc01_sh02")["state"] == "ok"
+    r = client.delete(f"{BASE}/approvals/niyet/sc01_sh02")
+    assert r.status_code == 200 and _shot(r.json(), "sc01_sh02")["state"] == "onaysiz"
+
+
+def test_write_refuses_empty_sentence_and_running_image_job(monkeypatch):
+    assert client.post(f"{BASE}/shots/sc01_sh01/intent", json={"soz": ""}).status_code == 422
+    monkeypatch.setattr(intent, "_image_job_running", lambda: True)
+    r = client.post(f"{BASE}/shots/sc01_sh01/intent", json={"soz": "kapi carpar"})
+    assert r.status_code == 409 and "sd-cli" in r.json()["detail"]
+
+
+def test_existing_card_is_not_overwritten_without_yeniden(monkeypatch):
+    monkeypatch.setattr(intent, "_image_job_running", lambda: False)
+    r = client.post(f"{BASE}/shots/sc01_sh01/intent", json={"soz": "kapi carpar"})
+    assert r.status_code == 409 and "var" in r.json()["detail"]
+
+
+def test_field_correction_without_model_changes_card_and_marks_director():
+    r = client.post(f"{BASE}/shots/sc01_sh01/intent/correct", json={"alan": "ses_olayi", "deger": "uzakta martı"})
+    assert r.status_code == 200
+    card = _shot(r.json()["intent"])["card"]
+    assert card["ses_olayi"] == "uzakta martı" and card["kaynak"]["ses_olayi"] == "yonetmen"
+    assert client.post(f"{BASE}/shots/sc01_sh01/intent/correct", json={}).status_code == 422
+
+
+def test_moment_on_missing_take_is_refused_and_on_real_clip_is_recorded():
+    assert client.post(f"{BASE}/shots/sc01_sh01/intent/moment", json={"take": "yok", "kare": 3}).status_code == 409
+    assert client.post(f"{BASE}/shots/sc01_sh01/intent/moment", json={"take": "../x", "kare": 3}).status_code == 400
+    takes = ROOT / INTENT_FILM / "04_cekim" / "takes"
+    takes.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=24:d=1",
+                    "-pix_fmt", "yuv420p", str(takes / "t1.mp4")], check=True)
+    r = client.post(f"{BASE}/shots/sc01_sh01/intent/moment", json={"take": "t1", "kare": 12})
+    assert r.status_code == 200 and _shot(r.json()["intent"])["card"]["an"]["kare"] == 12
+
+
+def test_end_keyframe_dry_run_on_static_card_explains_what_is_missing():
+    r = client.post(f"{BASE}/shots/sc01_sh02/end-keyframe/generate", json={"dry_run": True})
+    assert r.status_code == 409 and "niyet duzelt" in r.json()["detail"]
+
+
+def test_end_keyframe_selection_writes_shotlist_and_rejects_outside_paths():
+    kf = ROOT / INTENT_FILM / "03_previz" / "keyframes" / "sc01_sh02__ref__s42__bitis.png"
+    kf.write_bytes(b"png")
+    r = client.patch(f"{BASE}/shots/sc01_sh02/end-keyframe", json={"rel_path": "03_previz/keyframes/" + kf.name})
+    assert r.status_code == 200
+    shot = _shot(r.json(), "sc01_sh02")
+    assert shot["end_keyframe"].endswith(kf.name) and shot["end_candidates"] == [shot["end_keyframe"]]
+    bad = client.patch(f"{BASE}/shots/sc01_sh02/end-keyframe", json={"rel_path": "../../etc/passwd"})
+    assert bad.status_code == 400
+
+
+def test_bad_shot_id_and_legacy_film():
+    assert client.post(f"{BASE}/shots/a%20b/intent/moment", json={"take": "t1", "kare": 1}).status_code == 400
+    data = client.get(f"/api/projects/{LEGACY_FILM}/intent").json()
+    assert data["zorunlu"] is False and all(s["card"] is None for s in data["shots"])
