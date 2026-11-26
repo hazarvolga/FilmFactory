@@ -85,7 +85,7 @@ def tara(film):
         ("9 Ses/Renk/Teslim", rapor.exists(), f"lisans raporu {'var' if rapor.exists() else 'yok'}"),
         ("10 Dagitim/Arsiv", bool(arsiv), f"{len(arsiv)} arsiv paketi"),
     ]
-    h3 = any(x.get("engine", "h3") == "h3" for x in shots)
+    h3 = any(x.get("engine", _ortak.varsayilan_motor()) == "h3" for x in shots)
     lisans = {"bolge": ", ".join(bolgeler) or "(belirlenmedi)", "h3_kabul": sl.get("h3_lisans_kabul") is True,
               "h3_engel": _ortak.h3_bolge_sorunu(sl) if h3 else "",
               "red_secim": _kapi.red_secim_sorunu(log), "atlamalar": _kapi.onay_oku(film)["atlamalar"],

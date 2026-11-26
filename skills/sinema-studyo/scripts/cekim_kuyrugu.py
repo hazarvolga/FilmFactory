@@ -291,11 +291,11 @@ def main():
     kt = katman_coz(a.katman, sl.get("aspect"))
     log = take_log_oku(film)
 
-    diger = sorted({s.get("engine") for s in sl.get("shots", []) if s.get("engine", "h3") not in ("h3", "kod", "still")})
+    diger = sorted({s.get("engine") for s in sl.get("shots", []) if s.get("engine", _ortak.varsayilan_motor()) not in ("h3", "kod", "still")})
     if diger:
         print(f"Not: {', '.join(diger)} motorlu cekimler motor.py ile cekilir: "
               f"python3 {_ortak.SCRIPTS / 'motor.py'} {film} --motor <ad>")
-    shots = [s for s in sl.get("shots", []) if s.get("engine", "h3") == "h3"]
+    shots = [s for s in sl.get("shots", []) if s.get("engine", _ortak.varsayilan_motor()) == "h3"]
     if a.sadece:
         ids = {x.strip() for x in a.sadece.split(",")}
         bilinmeyen = ids - {s["id"] for s in shots}

@@ -47,7 +47,7 @@ def test_karakter_panosu_uc_gorunum_ve_negatif(tmp_path, monkeypatch):
     film, cagrilar = _film(tmp_path, monkeypatch, {"characters": {"x": "an old captain"}, "kacinilacaklar_en": "hat"})
     gorsel.k_karakter(_args(film))
     c = cagrilar[0]
-    assert c["islem"] == "t2i" and "Three full-body views" in c["prompt"] and "close-up portrait" not in c["prompt"]
+    assert c["islem"] == "t2i" and "Three full-body views" in c["prompt"] and "back view" in c["prompt"] and "close-up portrait" not in c["prompt"]
     assert "exactly one head per view" in c["prompt"] and "extra head" in c["negatif"] and c["negatif"].endswith("hat")
 
 

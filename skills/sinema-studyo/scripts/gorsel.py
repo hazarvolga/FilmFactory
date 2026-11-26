@@ -80,7 +80,7 @@ VARSAYILAN_MOTOR = {
                   "oversaturated, electric wires, power lines, drainpipes, modern street lamps, neon, signs, cars, "
                   "whiteboard, screens, television, spotlights"),
         "isik": ("people, faces, text, letters, watermark, logo, dividing lines, borders, frames, blurry, low quality, "
-                 "modern objects, neon, signs"),
+                 "modern objects, neon, signs, roofless room, walls with open sky above, floating walls"),
         "nesne": ("text, letters, watermark, caption, logo, people, dividing lines, borders, frames, collage seams, "
                   "duplicated parts, extra masts, warped hull, distorted rigging, floating parts, blurry, low quality, modern parts"),
     },
@@ -264,8 +264,11 @@ def k_karakter(a):
         hata(f"karakter tarifi yok: --tarif veya continuity.json characters.{a.ad}.lock_tokens")
     kl = film / "01_bible" / "referans" / "karakter"
     # 3 gorunum: dorduncu "yakin plan" panosu bolme cizgisi ve tutarsiz yuz uretiyordu (2026-11-26 olcumu).
+    # Gorunumler on / 3-4 / arka: profil, 3-4 ile ayni cikiyordu; arka gorunum kostum surekliligi icin daha degerli.
     prompt = (f"Character reference sheet of the same single person: {tarif}. Three full-body views on one neutral light grey "
-              "seamless background, left to right: front, three-quarter view, side profile. Each view is its own full-frame "
+              "seamless background, left to right: front view, three-quarter view (body turned about 45 degrees, face still "
+              "turned toward the camera), back view (seen from behind). The three views are clearly different angles. "
+              "Each view is its own full-frame "
               "photograph of the same single person with exactly one head per view; no dividing lines, borders, frames or text. "
               "Even soft studio light, relaxed natural pose, arms at sides, hands visible with five fingers each, "
               "realistic proportions, plain clothing details consistent across views, no text, no labels.")
@@ -311,9 +314,11 @@ def k_isik(a):
     if not tarif:
         hata(f"isik tarifi yok: --tarif veya continuity.json time_of_day.{a.ad}.description")
     kl = film / "01_bible" / "referans" / "isik"
-    prompt = (f"Lighting and atmosphere reference plate: a simple empty set of plain stone wall and floor with a few neutral "
-              f"props, lit and photographed exactly as follows: {tarif}. No people, no text, no logos; photographic, faithful "
-              "to the described light sources, weather, haze and color temperature.")
+    prompt = (f"Lighting and atmosphere reference plate: a simple, uncluttered, empty place that shows exactly this light and "
+              f"atmosphere: {tarif}. Choose the simplest believable setting that fits the description (open water, quay or deck "
+              "outdoors for storm, sky or moonlight; a plain closed room only for lamp or candle light indoors) and keep the "
+              "architecture physically correct: never a room without a ceiling under a sky. No people, no text, no logos; "
+              "photographic, faithful to the described light sources, weather, haze and color temperature.")
     neg = negatif_listesi("isik", cont, getattr(a, "negatif", ""))
     for i in range(a.aday):
         out = kl / f"{a.ad}__isik__s{a.seed + i}.png"

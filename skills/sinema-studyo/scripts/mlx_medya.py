@@ -56,9 +56,12 @@ def modeller():
 def model_sec(yetenek, zorla=None, dry=False):
     if zorla:
         return zorla
+    secili = (_ortak.ayarlar().get("modeller") or {}).get(yetenek)
     if dry:
-        return f"<{yetenek} yetenekli model>"
+        return secili or f"<{yetenek} yetenekli model>"
     ms = modeller()
+    if secili and any(m.get("id") == secili for m in ms):
+        return secili  # kullanici GUI'den secti ve kurulu; degilse sessizce ilk hazir modele duser
 
     def caps(m):
         return set(m.get("capabilities") or [])

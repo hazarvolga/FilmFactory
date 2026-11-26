@@ -146,7 +146,7 @@ def k_paketle(a):
         shutil.copy2(p, q)
         kayit.append({"yol": str(rel), "boyut": p.stat().st_size, "sha256": sha(p)})
     sl = json_oku(film / "03_previz" / "shotlist.json", {"shots": []})
-    motorlar = sorted({s.get("engine", "h3") for s in sl.get("shots", [])})
+    motorlar = sorted({s.get("engine", _ortak.varsayilan_motor()) for s in sl.get("shots", [])})
     for prof in _ortak.ENGINES.glob("*.json"):
         if json.loads(prof.read_text())["name"] in motorlar or ("h3" in motorlar and prof.stem == "videoturko-h3"):
             (hedef / "_motor_profilleri").mkdir(exist_ok=True)

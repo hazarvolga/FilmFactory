@@ -19,8 +19,14 @@
   "font_baslik": null,
   "gorsel": {
     "t2i": "mlx-serve",
-    "edit": "mflux-qwen-edit",
-    "edit_model": "Qwen/Qwen-Image-Edit-2511",
-    "not": "t2i: mlx-serve | mflux-zimage | mflux-qwen ; edit: mflux-qwen-edit | mlxgen-qwen-edit. argv sablonlari gorsel.py VARSAYILAN_MOTOR'da; burada 'argv' ile ezilebilir."
-  }
+    "edit": "mlx-serve",
+    "not": "t2i: mlx-serve | mflux-zimage | mflux-qwen ; edit: mlx-serve (FLUX.2, indirme yok) | mflux-qwen-edit (58 GB indirme) | mlxgen-qwen-edit. GUI 'Modeller' kartindan da secilir."
+  },
+  "niyet_modeli": "mlx-community/gemma-4-e4b-it-4bit",
+  "modeller": {
+    "image": "",
+    "music": "",
+    "sound": ""
+  },
+  "video_motoru": "h3"
 }

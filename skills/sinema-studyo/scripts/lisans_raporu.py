@@ -39,7 +39,7 @@ def main():
             secili_say = sum(1 for r in csv.DictReader(f) if r.get("karar", "").upper() == "SECILDI")
 
     bolgeler = _ortak.bolge_listesi(sl.get("territory"))
-    motorlar = sorted({s.get("engine", "h3") for s in sl.get("shots", [])})
+    motorlar = sorted({s.get("engine", _ortak.varsayilan_motor()) for s in sl.get("shots", [])})
     h3_var = "h3" in motorlar
     yasak = sorted(set(bolgeler) & _ortak.H3_YASAKLI_BOLGE)
 

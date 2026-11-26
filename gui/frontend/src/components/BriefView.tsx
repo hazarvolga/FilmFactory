@@ -3,6 +3,7 @@ import { apiFetch } from '../api';
 import { FIELDS, parseBrief, serializeBrief } from '../lib/brief';
 import { BriefForm } from './BriefForm';
 import { ContinuityForm } from './ContinuityForm';
+import { ModelsCard } from './ModelsCard';
 
 interface Props {
   slug: string;
@@ -227,7 +228,7 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
 
       <div className="brief-flow">
         <BriefForm slug={slug} briefMd={briefMd} anlatim={anlatim} onChange={setBriefMd} onAnlatim={setAnlatim}
-          notify={notify} afterRequired={license} />
+          notify={notify} afterRequired={<>{license}<ModelsCard notify={notify} /></>} />
         <details className="panel detail-only-block">
           <summary>Ham metin (00_brief/brief.md)</summary>
           <textarea className="input-field" rows={14} value={briefMd} onChange={(e) => setBriefMd(e.target.value)}

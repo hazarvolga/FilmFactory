@@ -32,6 +32,9 @@ VARSAYILAN = {
     "videoturko": None,
     "mlx_serve_url": "http://127.0.0.1:11234",
     "niyet_modeli": "mlx-community/gemma-4-e4b-it-4bit",
+    # Rol bazli model secimi (GUI "Modeller"): {"image": id, "music": id, "sound": id, "speech": id}. Bos = ilk hazir model.
+    "modeller": {},
+    "video_motoru": "h3",     # shotlist'te "engine" alani olmayan planlar icin varsayilan video motoru profili
     "tts": {"varsayilan": "chatterbox", "ingilizce": "kokoro",
             "chatterbox_model": "mlx-community/chatterbox-fp16",
             "google_ses": "tr-TR-Chirp3-HD-Achernar"},
@@ -184,6 +187,11 @@ def ayarlar():
                 a[k] = v
     a["_dosya"] = str(p)
     return a
+
+
+def varsayilan_motor():
+    """Plan 'engine' alani bossa kullanilan video motoru profili (config video_motoru; varsayilan h3)."""
+    return str(ayarlar().get("video_motoru") or "h3")
 
 
 def ff_root():
@@ -374,5 +382,5 @@ def film_meta(film):
     kes, fps = kesmeler(film, ed) if ed.get("klipler") else ([], int(ed.get("fps", 24)))
     return {"baslik": ed.get("baslik") or film.name, "slug": film.name, "fps": fps,
             "sure_sn": round(kes[-1][1], 2) if kes else 0, "cozunurluk": ed.get("cozunurluk", [1920, 1080]),
-            "bolge": bolge_listesi(sl.get("territory")), "motorlar": sorted({s.get("engine", "h3") for s in sl.get("shots", [])}),
+            "bolge": bolge_listesi(sl.get("territory")), "motorlar": sorted({s.get("engine", varsayilan_motor()) for s in sl.get("shots", [])}),
             "plan_sayisi": len(sl.get("shots", []))}
