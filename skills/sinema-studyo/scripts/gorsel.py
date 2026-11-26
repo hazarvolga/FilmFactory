@@ -16,6 +16,9 @@ Komutlar:
   gorsel.py mekan    <film> --ad guvenlik_odasi [--tarif "..."] [--aday 3]          bos mekan plakasi (insansiz)
   gorsel.py revize   <film> --karakter ayse|--mekan oda --dosya <aday.png> --talimat "<English change>"
         secili adaydan duzenleme ile yeni aday (r1, r2...); eskisi silinmez
+  gorsel.py kare-al  <film> --karakter|--mekan|--nesne|--saat AD --kare 03_previz/keyframes/x.png   storyboard karesini aday yapar
+  gorsel.py foto-ekle <film> --karakter|--mekan|--nesne|--saat AD --dosya foto.jpg                  gercek fotografi aday yapar
+  gorsel.py nesne-plan <film> --nesne AD --planlar sc01_sh01,sc02_sh03                              nesnenin planlari (shotlist props)
   gorsel.py onayla   <film> --karakter ayse|--mekan oda --dosya <png>               continuity.json'a referans olarak yazar
   gorsel.py kare     <film> --shot sc02_sh03 [--aday 2] [--mod foto|eskiz] [--hangi baslangic|bitis|ikisi] [--dry-run]
         shotlist'teki karakter ve mekan referanslarindan duzenleme ile keyframe (referans yoksa metinden)
@@ -381,6 +384,82 @@ def k_revize(a):
                   "number of views, background and lighting. Change only what is described.")
     calistir_motor("edit", prompt, out, 1664, 928, a.seed, [kaynak.resolve()], a.dry_run)
     print(f"aday: {out}")
+
+
+REF_ALAN = {"karakter": ("characters", "karakter"), "mekan": ("locations", "mekan"), "nesne": ("objects", "nesne"),
+            "saat": ("time_of_day", "isik")}
+AD_RE = __import__("re").compile(r"^[a-z0-9_]{1,40}$")
+IMG_MAGIC = {b"\x89PNG": "png", b"\xff\xd8\xff": "jpg", b"RIFF": "webp"}
+MAX_FOTO = 15 * 1024 * 1024
+
+
+def _ref_hedef(a):
+    """(klasor, ad) icin --karakter/--mekan/--nesne/--saat; kimlik guvenli, klasor referans/<tur>."""
+    secili = [(k, getattr(a, k, None)) for k in REF_ALAN if getattr(a, k, None)]
+    if len(secili) != 1:
+        hata("tam olarak biri gerekli: --karakter, --mekan, --nesne veya --saat")
+    tur, ad = secili[0]
+    if not AD_RE.match(ad):
+        hata("kimlik yalniz kucuk harf, rakam ve alt cizgi icermeli")
+    return _ortak.film_yolu(a.film), REF_ALAN[tur][1], ad
+
+
+def k_kare_al(a):
+    """Onayli storyboard keyframe'ini referans adayi olarak kopyalar (ozgun kare degismez)."""
+    film, klasor, ad = _ref_hedef(a)
+    kaynak = (film / a.kare).resolve()
+    kok = (film / "03_previz" / "keyframes").resolve()
+    if kok not in kaynak.parents or kaynak.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp") or not kaynak.exists():
+        hata("yalniz 03_previz/keyframes altindaki kareler alinabilir")
+    hedef = film / "01_bible" / "referans" / klasor / f"{ad}__kare__{kaynak.stem}{kaynak.suffix.lower()}"
+    hedef.parent.mkdir(parents=True, exist_ok=True)
+    if not hedef.exists():
+        shutil.copy2(kaynak, hedef)
+    print(f"aday: {hedef}")
+
+
+def k_foto_ekle(a):
+    """Gercek yer/nesne fotografini referans klasorune ekler (PNG, JPEG, WebP; en fazla 15 MB)."""
+    film, klasor, ad = _ref_hedef(a)
+    p = Path(a.dosya)
+    veri = p.read_bytes() if p.exists() else b""
+    if not veri or len(veri) > MAX_FOTO:
+        hata("fotograf bos ya da 15 MB'den buyuk")
+    ext = next((e for m, e in IMG_MAGIC.items() if veri.startswith(m)), None)
+    if ext is None or (ext == "webp" and veri[8:12] != b"WEBP"):
+        hata("yalniz PNG, JPEG veya WebP fotograf eklenebilir")
+    kl = film / "01_bible" / "referans" / klasor
+    kl.mkdir(parents=True, exist_ok=True)
+    n = 1
+    while (kl / f"{ad}__foto__{n}.{ext}").exists():
+        n += 1
+    (kl / f"{ad}__foto__{n}.{ext}").write_bytes(veri)
+    print(f"aday: {kl / f'{ad}__foto__{n}.{ext}'}")
+
+
+def k_nesne_plan(a):
+    """Nesnenin hangi planlarda gorundugunu yazar (shotlist 'props'); digerlerinden cikarir. Nesne once kayitli olmali."""
+    film = _ortak.film_yolu(a.film)
+    if not a.nesne or not AD_RE.match(a.nesne):
+        hata("--nesne kimligi gerekli")
+    cont = json_oku(film / "continuity.json", {})
+    if a.nesne not in (cont.get("objects") or {}):
+        hata(f"nesne once kaydedilmeli (continuity.json objects.{a.nesne})")
+    yol = film / "03_previz" / "shotlist.json"
+    sl = json_oku(yol, {"shots": []})
+    secili = [x for x in (a.planlar or "").split(",") if x.strip()]
+    bilinen = {s.get("id") for s in sl.get("shots", [])}
+    if [x for x in secili if x not in bilinen]:
+        hata("plan bulunamadi: " + ", ".join(x for x in secili if x not in bilinen))
+    shots = []
+    for s in sl.get("shots", []):
+        props = [p for p in (s.get("props") or []) if p != a.nesne]
+        if s.get("id") in secili:
+            props.append(a.nesne)
+        shots.append({**{k: v for k, v in s.items() if k != "props"}, **({"props": props} if props else {})})
+    shutil.copy2(yol, yol.with_name("shotlist.json.bak"))
+    json_yaz(yol, {**sl, "shots": shots})
+    print(f"{a.nesne}: {len(secili)} plan")
 
 
 def k_onayla(a):
@@ -791,6 +870,13 @@ def main():
     p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne"); p.add_argument("--saat")
     p.add_argument("--dosya", required=True)
     p.add_argument("--stres", nargs="*", help="kilit oncesi stres testi kareleri: ayni referansla farkli poz/isik (en az 2)")
+    p = alt.add_parser("kare-al"); p.add_argument("film"); p.add_argument("--kare", required=True)
+    for _k in REF_ALAN:
+        p.add_argument(f"--{_k}")
+    p = alt.add_parser("foto-ekle"); p.add_argument("film"); p.add_argument("--dosya", required=True)
+    for _k in REF_ALAN:
+        p.add_argument(f"--{_k}")
+    p = alt.add_parser("nesne-plan"); p.add_argument("film"); p.add_argument("--nesne", required=True); p.add_argument("--planlar", default="")
     p = alt.add_parser("revize"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne"); p.add_argument("--saat")
     p.add_argument("--foto", action="store_true", help="--dosya gercek bir yer/nesne fotografi: sekli referans alip tarife gore yeniden kur")
     p.add_argument("--dosya", required=True); p.add_argument("--talimat", required=True)
@@ -817,7 +903,7 @@ def main():
     a = ap.parse_args()
     if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):
         hata("--bolge x,y,w,h veya --maske gerekli")
-    {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "isik": k_isik, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
+    {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "isik": k_isik, "kare-al": k_kare_al, "foto-ekle": k_foto_ekle, "nesne-plan": k_nesne_plan, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
      "motorlar": k_motorlar}[a.komut](a)
 
 

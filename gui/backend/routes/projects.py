@@ -14,13 +14,14 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..brief_draft import draft_brief, unload_model
-from ..continuity_draft import draft_continuity
 from ..config import FILMLER_DIR
-from ..editors import link_shots, save_anlatim, save_brief, save_continuity
-from ..guards import resolve_project_path, validate_slug, film_arg
+from ..continuity_draft import draft_continuity
+from ..editors import link_shots, save_brief, save_continuity
+from ..guards import film_arg, resolve_project_path, validate_slug
 from ..readers import list_projects, read_brief, read_continuity, read_project_state
 from ..runner import runner
 from .intent import _image_job_running
+from .story import save_story_text
 
 router = APIRouter(tags=["projects"])
 
@@ -92,7 +93,7 @@ async def put_anlatim(slug: str, body: AnlatimRequest) -> dict[str, Any]:
     validate_slug(slug)
     if not body.metin.strip():
         raise HTTPException(status_code=422, detail="Anlatim bos olamaz.")
-    return await asyncio.to_thread(save_anlatim, slug, body.metin)
+    return await save_story_text(slug, body.metin)
 
 
 class BriefDraftRequest(BaseModel):
@@ -110,7 +111,7 @@ async def post_brief_draft(slug: str, body: BriefDraftRequest) -> dict[str, Any]
     try:
         fields = await asyncio.to_thread(draft_brief, body.cumle)
         if body.kaydet:
-            await asyncio.to_thread(save_anlatim, slug, body.cumle)
+            await save_story_text(slug, body.cumle)
         return {"fields": fields}
     finally:
         await asyncio.to_thread(unload_model)

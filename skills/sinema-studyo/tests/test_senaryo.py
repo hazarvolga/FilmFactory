@@ -178,3 +178,18 @@ def test_ses_taslagi_zaman_ve_cue_uretir_mevcut_cue_sheete_dokunmaz(tmp_path, mo
     (film / "06_ses" / "cue_sheet.json").unlink()
     hikaye.k_ses_taslagi(_a(cue_olarak_uygula=True))
     assert json.loads((film / "06_ses" / "cue_sheet.json").read_text(encoding="utf-8"))["cues"][0]["gorev"] == "slow cello"
+
+
+# --- durum: Senaryo asamasi hikaye durumundan ---
+def test_durum_senaryo_asamasi_hikaye_zincirini_izler(tmp_path, monkeypatch, capsys):
+    import durum
+    film = _onayli_senaryo_film(tmp_path, monkeypatch, shots=[{"id": "p1", "scene": 1}])
+    (film / "03_previz" / "keyframes").mkdir(parents=True)
+    (film / "03_previz" / "keyframes" / "a.png").write_bytes(b"x")
+    asamalar, _, lisans = durum.tara(film)
+    sen = next(x for x in asamalar if x[0] == "3 Senaryo")
+    assert sen[1] is False and "senaryo taslak" in sen[2] and "hikaye zinciri atlandi" in lisans["hikaye"]
+    hikaye.k_onayla_senaryo(_a(not_="tamam"))
+    asamalar, _, lisans = durum.tara(film)
+    sen = next(x for x in asamalar if x[0] == "3 Senaryo")
+    assert sen[1] is True and "senaryo onayli" in sen[2] and lisans["hikaye"] == ""

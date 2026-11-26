@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _gramer  # noqa: E402
+import hikaye  # noqa: E402
 import _kapi  # noqa: E402
 import _ortak  # noqa: E402
 
@@ -64,13 +65,20 @@ def tara(film):
     niyet_yeni = _kapi.zorunlu_mu(film, en_az=_kapi.NIYET_SURUM)
     niyet_ok = sum(1 for d in _kapi.niyet_durumlari(film).values() if d == "ok")
     niyet_sorun = _kapi.niyet_sorunu(film) if niyet_yeni else ""
+    # Hikaye zinciri (anlatim -> sinopsis -> senaryo) kullanildiysa Senaryo asamasi onayli senaryodur; kullanilmadiysa eski olcut.
+    hk = hikaye.durum_hesapla(film) if ((film / "02_senaryo" / "hikaye.json").exists() or (film / "02_senaryo" / "senaryo.json").exists()) else None
+    hk_ok = bool(hk) and hk["senaryo"]["durum"] == "onayli"
+    hk_kanit = (f"sinopsis {hk['sinopsis']['durum']}, senaryo {hk['senaryo']['durum']} ({hk['senaryo']['detayli']}/{hk['senaryo']['sahne']} sahne)"
+                if hk else "")
+    hk_uyari = (f"hikaye zinciri atlandi: senaryo {hk['senaryo']['durum']} ama {len(kf)} keyframe / {len(shots)} plan uretilmis"
+                if hk and not hk_ok and (kf or shots) else "")
     asamalar = [
         ("0 Brief", not _kapi.brief_sorunu(film) and bool(bolgeler),
          f"{_ortak.brief_dolu_satir(film / '00_brief' / 'brief.md')} icerikli satir, bolge: {', '.join(bolgeler) or 'YOK'}"),
         ("1 Mimari", all(dolu(film / "01_bible" / f) for f in ("01-concept-logline.md", "04-character-bible.md")), ""),
         ("2 Gorunum ve ses dunyasi", bool(cont.get("characters") or cont.get("locations")), f"{len(cont.get('characters', {}))} karakter, "
          f"{len(cont.get('locations', {}))} mekan kilidi"),
-        ("3 Senaryo", any(dolu(p) for p in (film / "02_senaryo").glob("*")) if (film / "02_senaryo").exists() else False, ""),
+        ("3 Senaryo", hk_ok if hk else (any(dolu(p) for p in (film / "02_senaryo").glob("*")) if (film / "02_senaryo").exists() else False), hk_kanit),
         ("4 Previz", bool(shots) and bool(sb) and not sb_onay and not niyet_sorun,
          f"{len(shots)} plan, {len(kf)} keyframe, {len(sb)} tahta sayfasi"
          + (f", niyet {niyet_ok}/{len(shots)} onaylı" if niyet_yeni else "")
@@ -90,7 +98,7 @@ def tara(film):
               "h3_engel": _ortak.h3_bolge_sorunu(sl) if h3 else "",
               "red_secim": _kapi.red_secim_sorunu(log), "atlamalar": _kapi.onay_oku(film)["atlamalar"],
               "zorunlu": _kapi.zorunlu_mu(film),
-              "gramer": _gramer.film_uyarilari(film, stres=_kapi.zorunlu_mu(film))}
+              "gramer": _gramer.film_uyarilari(film, stres=_kapi.zorunlu_mu(film)), "hikaye": hk_uyari}
     return asamalar, gpu, lisans
 
 
@@ -143,6 +151,8 @@ def main():
         satir += ["", f"- **UYARI: kapisi atlanmis asamalar:** {', '.join(atlanan)} (SKILL.md: sira atlanmaz; geriye donuk tamamla)"]
     if lisans["red_secim"]:
         satir += ["", f"- **UYARI: {lisans['red_secim']}**"]
+    if lisans["hikaye"]:
+        satir += ["", f"- **UYARI: {lisans['hikaye']}** (engellemez; hikaye.py durum <film>)"]
     for x in lisans["atlamalar"]:
         satir += ["", f"- **KAPI ATLANDI ({x['kapi']}, {x['zaman']}):** {x['gerekce']}"]
     if not lisans["zorunlu"]:

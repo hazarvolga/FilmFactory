@@ -39,6 +39,8 @@ FilmFactory/
 
 ## Film Stüdyosu (`skills/sinema-studyo`)
 
+> **v2.7.0:** hikâye hattı (`hikaye`), görsel süreklilik masası (`gorsel nesne|isik|revize|kare-al|foto-ekle`) ve model seçimi (`ayar modeller`) skill'dedir; Studio arayüzü ve ajanlar aynı komutları kullanır. Ayrıntı: `skills/sinema-studyo/references/hikaye-akisi.md`.
+
 Tüm film, fragman, kısa film ve sinematik AI video işleri **yalnızca** `sinema-studyo` hattıyla yürür
 (bkz. `CLAUDE.md`). Tek giriş noktası `skills/sinema-studyo/scripts/sinema.py`, Python ortamı
 `vendor/videoturko/.venv/bin/python`.

@@ -21,8 +21,8 @@ CONFIG = ROOT / "yok.json"
 
 @pytest.fixture(autouse=True)
 def sahte(monkeypatch):
-    monkeypatch.setattr(models_scan, "fetch_server_models", lambda: (SERVER, {"free_mib": 20480}))
-    monkeypatch.setattr(models_scan, "hf_cache_names", lambda: ["mlx-community/whisper-large-v3-turbo", "x/baska"])
+    monkeypatch.setattr(models_scan._modeller, "fetch_server_models", lambda: (SERVER, {"free_mib": 20480}))
+    monkeypatch.setattr(models_scan._modeller, "hf_cache_names", lambda: ["mlx-community/whisper-large-v3-turbo", "x/baska"])
     CONFIG.unlink(missing_ok=True)
     yield
     CONFIG.unlink(missing_ok=True)

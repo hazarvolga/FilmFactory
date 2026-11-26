@@ -30,3 +30,10 @@ Bu depodaki tum film, fragman, kisa film ve sinematik AI video uretimleri **isti
 - **Fotokopi Yasagi (Bolgesel Duzeltme = Image Edit):** Begenilen bir keyframe'de bolgesel duzeltme istendiginde sifirdan yeni gorsel uretilmez; mevcut kare temel alinarak `sinema.py gorsel duzelt --bolge` (kaba bolge icin `gorsel detay --bolge`) ile yalnizca istenen bolge duzenlenir.
 - **3 Maddelik Keyframe Kapisi:** Yonetmene sunulmadan once her karede (1) bakis yonu (`seen from behind` / `side-profile`), (2) karakter/yaratik anatomisi (`bipedal` vb.), (3) fiziksel prop/isik tutarliligi (sahte kaynak kivilcimi, havada tekerlek yok) gozle dogrulanir.
 - **Kinetik Kurgu:** Klipler yalnizca duz yapistirilmaz; `sinema.py vurus` beat-sync, J/L-cut ses kopruleri, punch-in zoom, impact shake ve sok hiz rampasi uygulanir.
+
+## 5. Hikaye Hatti, Onay ve Model Kurallari (tum arayuzlerde gecerli)
+- **Zincir:** anlatim (`00_brief/anlatim.md`) -> sinopsis -> senaryo sahneleri -> baglanti denetimi -> plan ve ses taslagi. Yalnizca `sinema.py hikaye ...` ile yazilir; ayrinti `skills/sinema-studyo/references/hikaye-akisi.md`.
+- **Onay yonetmenindir:** `hikaye onayla ... --not "<yonetmenin sozleri>"` ajan tarafindan uydurulmaz, kullanici soylemeden calistirilmaz. Ust halka degisince alttaki "bayat" olur; var olan metin yalniz `--yeniden` ile ezilir.
+- **Kimlikle sinirli:** sahnelerde mekan, saat, karakter ve nesne yalniz `continuity.json` kimligidir; kayitsiz oge `yeni_oneriler`e gider (iki ayri gemi iki ayri nesne kaydidir). Her uretimden once/sonra `hikaye baglanti --json` ile denetle.
+- **Gorsel referanslar:** `gorsel karakter|mekan|nesne|isik|revize|kare-al|foto-ekle|nesne-plan|onayla`; gercek yerler icin kullanicinin fotografi (`foto-ekle`, `revize --foto`), yeniden ureterek icat edilmez.
+- **Model secimi:** `sinema.py ayar modeller` (listele) ve `--sec rol=deger` (yaz); secim bos ise ilk hazir model.

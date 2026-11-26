@@ -21,7 +21,7 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 SCRIPTS = SKILL_DIR / "scripts"
 TEMPLATES = SKILL_DIR / "templates"
 ENGINES = SKILL_DIR / "engines"
-SURUM = "2.6.0"
+SURUM = "2.7.0"
 
 for _p in ("/opt/homebrew/bin", "/usr/local/bin"):
     if os.path.isdir(_p) and _p not in os.environ.get("PATH", "").split(os.pathsep):

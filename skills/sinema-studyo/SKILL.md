@@ -7,7 +7,7 @@ license: MIT
 # Sinema Stüdyo
 
 Tek çatı altında bir film stüdyosu: yönetmen beyni (CAPP), süreklilik masası, çekim motorları,
-kurgu, renk, **besteci**, ses teslim ve dağıtım departmanları ile bir yapım ofisi. Hepsi tek komut satırı üzerinden çalışır:
+kurgu, renk, **besteci**, ses teslim ve dağıtım departmanları ile bir yapım ofisi. Hepsi tek komut satırı üzerinden çalışır (GUI de aynı komutları ve modülleri kullanır, ajanlarla aynı kurallar geçerlidir):
 
 ```bash
 S="<bu SKILL.md'nin bulunduğu klasör>/scripts"      # ör. ~/.claude/skills/sinema-studyo/scripts
@@ -51,7 +51,9 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 | Format, yönetmenlik ve animasyon zanaatı | (sohbet) | `references/formats.md`, `references/directing-craft.md`, `references/animasyon-prensipleri.md` |
 | Süreklilik masası: karakter/mekân kilidi | `continuity.json` | `references/sureklilik.md` |
 | **Plan niyeti:** yönetmenin cümlesi, plan türü, asıl an, bitiş durumu, ses olayı, kesilemez bayrağı | `niyet yaz|goster|duzelt|an` | `references/tarifler.json`, `scripts/_tarif.py` |
-| **Görsel masası:** karakter kartı, mekân plakası, referanstan keyframe, bölgesel düzeltme, detay, ekran bindirme | `gorsel karakter|mekan|onayla|kare|duzelt|detay|ekran`; `gorsel kare --hangi baslangic|bitis|ikisi` (kart iki kareli türse ikisi) | `references/sureklilik.md` §6, `references/vfx-kompozit.md` |
+| **Hikâye hattı:** anlatım → sinopsis → senaryo (sahneler) → bağlantı denetimi → plan ve ses taslağı; her halka onaylı | `hikaye anlatim|sinopsis|sahneler|senaryo|baglanti|ice-aktar|plan-taslagi|ses-taslagi|kaydet|onayla|durum` | `references/hikaye-akisi.md` |
+| **Model seçimi:** kurulu modeller, rol bazında seçim (metin, görsel, düzenleme, video, müzik, ses efekti, konuşma, transkripsiyon) | `ayar modeller [--sec rol=deger]` | `scripts/_modeller.py` |
+| **Görsel masası:** karakter kartı, mekân plakası, nesne/taşıt panosu, ışık plakası, referanstan keyframe, bölgesel düzeltme, detay, ekran bindirme | `gorsel karakter|mekan|nesne|isik|revize|kare-al|foto-ekle|nesne-plan|onayla|kare|duzelt|detay|ekran`; `gorsel kare --hangi baslangic|bitis|ikisi` (kart iki kareli türse ikisi) | `references/sureklilik.md` §6, `references/vfx-kompozit.md` |
 | Previz: storyboard tahtası, animatic | `storyboard tahta|animatic` | `references/kurgu-renk-teslim.md` §1 |
 | Kamera: MiniMax H3 kuyruğu | `cekim <film>` | `references/h3-cekim.md` |
 | Kamera: diğer motorlar (LTX, ComfyUI, özel CLI) | `motor liste`, `motor <film> --motor <ad>` | `engines/*.json` |
@@ -136,6 +138,14 @@ yapılınca `inceleme kapat`. Açık not varken aşama kapısı geçilmez.
 
 Music-First işlerde (müzik klibi, fragman, montaj reklamı) 7. aşama 4'ten önce gelir: önce parça
 seçilir veya bestelenir, kurgu ızgarası müziğe göre kurulur (`references/formats.md` §3, `film-muzigi.md` §1).
+
+## Hikâye hattı kuralları
+- Zincir: **anlatım** (`00_brief/anlatim.md`) → **sinopsis** → **senaryo sahneleri** → **bağlantı denetimi** → plan ve ses taslağı. Ayrıntı: `references/hikaye-akisi.md`.
+- Her halka bir öncekine bağlıdır ve **yönetmenin notlu onayıyla** ilerler (`hikaye onayla sinopsis|senaryo --not "..."`). Ajan onay veremez, notu uydurmaz.
+- Üst halka değişirse alttaki **bayat** olur ve uzerine yazilmaz (`--yeniden` ve .bak yedeği gerekir).
+- Senaryo sahnesinin mekân, saat, karakter ve nesnesi yalnız `continuity.json` kimlikleridir; kayıtta olmayan öğe `yeni_oneriler`e gider (ör. ikinci bir gemi ayrı nesne kaydıdır). `hikaye baglanti` bunu kuralla denetler.
+- `durum` Senaryo aşamasını onaylı senaryodan okur; zincir atlanırsa **uyarır, engellemez**.
+- Mevcut filmde (planlar var) sıfırdan yazma: `hikaye ice-aktar` planlardan ve anlatımdaki pik satırlarından sahne kurar.
 
 ## Görsel masası kuralları (süreklilik ve anatomi)
 

@@ -1,5 +1,24 @@
 # Değişiklikler
 
+## 2.7.0 (2026-11-26)
+
+Hikâye hattı, görsel süreklilik masası ve model seçimi: GUI'de yaşayan akış skill'e sabitlendi (GUI ve ajanlar aynı kodu kullanır).
+
+- **`hikaye` komutu (`hikaye.py`, `_senaryo.py`):** anlatım → sinopsis → senaryo sahneleri → bağlantı denetimi → plan ve ses taslağı.
+  Her halka notlu onayla ilerler, üst değişirse alttaki bayat olur. Sahne kimlikleri yalnız `continuity.json`'dan seçilir
+  (JSON şemasında sabit liste); kayıtsız öğe `yeni_oneriler`e gider. `ice-aktar` mevcut plan ve anlatımdaki pik satırlarından
+  sahne kurar. Ayrıntı: `references/hikaye-akisi.md`.
+- **`gorsel` yeni alt komutlar:** `nesne` (gemi, taşıt, eşya panosu), `isik` (gün saati ışık plakası), `revize` (seçili adaydan
+  düzenleme, `--foto` ile gerçek fotoğraftan), `kare-al` (storyboard karesini aday yap), `foto-ekle`, `nesne-plan`; `onayla`
+  `--nesne` ve `--saat` kabul eder. Karakter panosu 3 görünüm (ön, ¾, arka); sabit negatif listeler ve guidance (MLX-Serve
+  negatifi yalnız guidance varsayılandan farklıysa uygular); filme özel `kacinilacaklar_en`.
+- **`ayar modeller` (`ayar.py`, `_modeller.py`):** kurulu modelleri rollere eşler, rol bazında seçimi `config.json`'a yazar
+  (`modeller.image|music|sound`, `niyet_modeli`, `video_motoru`, `gorsel.edit`, `tts.varsayilan`, `whisper_model`).
+  `mlx_medya.model_sec` seçimi okur; kurulu değilse eski davranışa düşer.
+- **`durum`:** Senaryo aşaması hikâye zincirinden (onaylı senaryo) okunur; zincir atlanırsa uyarır, engellemez.
+  Varsayılan video motoru `config.video_motoru` (varsayılan `h3`).
+- Mekân plakası isteminden modern ofis kalıntısı (gri ekranlar) çıkarıldı; yalnız tarif ekran geçiyorsa eklenir.
+
 ## 2.6.0 (2026-11-26)
 
 Plan niyeti çekirdeği: yönetmenin plan cümlesi karta, kart kapılara ve üretime bağlanır.

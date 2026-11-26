@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """sinema-studyo hikaye: anlatim -> sinopsis (-> senaryo) zinciri. Her halka bir oncekine bagli, yonetmen onaylar.
 
+  hikaye.py anlatim <film> (--dosya f | --metin "...") [--json]    yonetmenin anlatimini kaydeder (cumle, sinopsis ya da senaryo)
   hikaye.py sinopsis <film> [--yeniden] [--json]                 anlatimdan sinopsis taslagi (yerel model)
   hikaye.py kaydet <film> sinopsis (--dosya f | --metin "...") [--json]   elle duzenlenen metni taslak olarak kaydeder
   hikaye.py onayla <film> sinopsis --not "..." [--json]          yonetmen onayi (not zorunlu)
@@ -233,6 +234,23 @@ def k_onayla(a):
     _cikti(a, durum_hesapla(film), "sinopsis onaylandi")
 
 
+def k_anlatim(a):
+    film = _ortak.film_yolu(a.film)
+    metin = Path(a.dosya).read_text(encoding="utf-8") if a.dosya else (a.metin or "")
+    if not metin.strip():
+        _ortak.hata("anlatim bos olamaz", 2)
+    if len(metin) > MAX_ANLATIM:
+        _ortak.hata(f"anlatim en fazla {MAX_ANLATIM} karakter olmali (simdi {len(metin)})", 2)
+    p = yollar(film)[0]
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if p.exists():
+        shutil.copy2(p, p.with_name(p.name + ".bak"))
+    tmp = p.with_name(f".{p.name}.tmp.{os.getpid()}")
+    tmp.write_text(metin.strip() + "\n", encoding="utf-8")
+    os.replace(tmp, p)
+    _cikti(a, durum_hesapla(film), f"anlatim kaydedildi: {p} ({len(metin.strip())} karakter)")
+
+
 def k_sahneler(a, gonder=None):
     film = _ortak.film_yolu(a.film)
     sin, ust = _onayli_sinopsis(film)
@@ -386,6 +404,7 @@ def k_durum(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
+    p = alt.add_parser("anlatim"); p.add_argument("film"); p.add_argument("--dosya"); p.add_argument("--metin"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("sinopsis"); p.add_argument("film"); p.add_argument("--yeniden", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("sahneler"); p.add_argument("film"); p.add_argument("--yeniden", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("senaryo"); p.add_argument("film"); p.add_argument("--sahne", type=int); p.add_argument("--not", dest="not_", default="")
@@ -406,7 +425,7 @@ def main(argv=None):
         return k_kaydet_senaryo(a)
     if a.komut == "onayla" and a.halka == "senaryo":
         return k_onayla_senaryo(a)
-    {"sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
+    {"anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
      "baglanti": k_baglanti, "ice-aktar": k_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
 
 

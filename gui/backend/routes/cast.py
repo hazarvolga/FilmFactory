@@ -9,16 +9,17 @@ import asyncio
 import contextlib
 import json
 import re
-import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from ..approvals import skill_error
 from ..brief_draft import _yorumcu
 from ..cast_ai import translate, unload_model
-from ..editors import save_continuity, set_object_plans
+from ..editors import save_continuity
 from ..guards import film_arg, get_project_dir, validate_slug
 from ..readers import read_continuity
 from ..runner import runner
@@ -30,7 +31,6 @@ router = APIRouter(tags=["cast"])
 GROUPS = {"characters": ("karakter", "karakter", "kart"), "locations": ("mekan", "mekan", "plaka"),
           "objects": ("nesne", "nesne", "gorunum"), "time_of_day": ("isik", "isik", "isik")}
 FLAG = {"characters": "karakter", "locations": "mekan", "objects": "nesne", "time_of_day": "saat"}  # gorsel.py id option per group
-IMG_EXT = {b"\x89PNG": "png", b"\xff\xd8\xff": "jpg", b"RIFF": "webp"}  # magic bytes -> extension
 MAX_UPLOAD = 15 * 1024 * 1024
 AD_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 SEED_START, SEED_STEP = 42, 10
@@ -251,18 +251,20 @@ async def get_keyframes(slug: str, group: str, ad: str) -> dict[str, Any]:
     return {"linked": linked, "others": others}
 
 
+async def _skill(args: list[str], timeout: float = 60.0) -> str:
+    """A reference-folder or shotlist write: always `sinema.py gorsel ...` (same rules as for the agents)."""
+    code, out, err = await runner.run_capture("gorsel", args, timeout=timeout)
+    if code != 0:
+        msg = skill_error(out, err)
+        raise HTTPException(status_code=404 if "plan bulunamadi" in msg else 422, detail=msg)
+    return out
+
+
 @router.post("/projects/{slug}/cast/{group}/{ad}/adopt")
 async def post_adopt(slug: str, group: str, ad: str, body: AdoptRequest) -> dict[str, Any]:
     """Copies a storyboard keyframe into the reference folder as a candidate (the original is never touched)."""
     film, _, folder = _check(slug, group, ad)
-    src = (film / body.rel_path).resolve()
-    kok = (film / "03_previz" / "keyframes").resolve()
-    if kok not in src.parents or src.suffix.lower() not in IMG_SUFFIX or not src.exists():
-        raise HTTPException(status_code=422, detail="Yalniz storyboard keyframe'leri alinabilir.")
-    hedef = film / "01_bible" / "referans" / folder / f"{ad}__kare__{src.stem}{src.suffix.lower()}"
-    hedef.parent.mkdir(parents=True, exist_ok=True)
-    if not hedef.exists():
-        shutil.copy2(src, hedef)
+    await _skill(["kare-al", film_arg(slug), f"--{FLAG[group]}", ad, "--kare", body.rel_path])
     return {"candidates": _candidates(film, folder, ad)}
 
 
@@ -273,15 +275,13 @@ async def post_upload(slug: str, group: str, ad: str, request: Request) -> dict[
     veri = await request.body()
     if not veri or len(veri) > MAX_UPLOAD:
         raise HTTPException(status_code=413 if veri else 422, detail="Gorsel bos ya da 15 MB'den buyuk.")
-    ext = next((e for magic, e in IMG_EXT.items() if veri.startswith(magic)), None)
-    if ext is None or (ext == "webp" and veri[8:12] != b"WEBP"):
-        raise HTTPException(status_code=422, detail="Yalniz PNG, JPEG veya WebP gorsel yuklenebilir.")
-    kl = film / "01_bible" / "referans" / folder
-    kl.mkdir(parents=True, exist_ok=True)
-    n = 1
-    while (kl / f"{ad}__foto__{n}.{ext}").exists():
-        n += 1
-    (kl / f"{ad}__foto__{n}.{ext}").write_bytes(veri)
+    with tempfile.NamedTemporaryFile(suffix=".upload", delete=False) as f:
+        f.write(veri)
+        tmp = Path(f.name)
+    try:
+        await _skill(["foto-ekle", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(tmp)])
+    finally:
+        tmp.unlink(missing_ok=True)
     return {"candidates": _candidates(film, folder, ad)}
 
 
@@ -308,4 +308,5 @@ async def get_object_plans(slug: str, ad: str) -> dict[str, Any]:
 @router.put("/projects/{slug}/cast/objects/{ad}/plans")
 async def put_object_plans(slug: str, ad: str, body: PlansRequest) -> dict[str, Any]:
     _check(slug, "objects", ad)
-    return {"shots": set_object_plans(slug, ad, body.shots)}
+    await _skill(["nesne-plan", film_arg(slug), "--nesne", ad, "--planlar", ",".join(body.shots)])
+    return {"shots": body.shots}

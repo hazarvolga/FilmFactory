@@ -64,6 +64,17 @@ async def _hikaye(args: list[str], timeout: float = 30.0) -> dict[str, Any]:
         raise HTTPException(status_code=502, detail="Hikaye komutunun ciktisi okunamadi.") from exc
 
 
+async def save_story_text(slug: str, metin: str) -> dict[str, Any]:
+    """The director's story text, written by `sinema.py hikaye anlatim` (same rules for every interface)."""
+    with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8", delete=False) as f:
+        f.write(metin)
+        tmp = Path(f.name)
+    try:
+        return await _hikaye(["anlatim", film_arg(slug), "--dosya", str(tmp), "--json"])
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 async def _state(slug: str) -> dict[str, Any]:
     d = await _hikaye(["durum", film_arg(slug), "--json"])
     p = get_project_dir(slug) / "02_senaryo" / "sinopsis.md"
