@@ -24,7 +24,7 @@ ASPECT_SPECS = {
     "21:9": {
         "keyframe_res": "1344x576",
         "keyframe_taslak_res": "768x320",
-        "keyframe_orta_res": "1088x448",
+        "keyframe_orta_res": "1152x480",
         "master_res": "3840x1608",
         "master_preset": "youtube_4k_21x9",
         "preview_res": "1920x804",

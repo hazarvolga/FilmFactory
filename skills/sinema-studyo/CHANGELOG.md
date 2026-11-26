@@ -1,5 +1,19 @@
 # Değişiklikler
 
+## 2.9.0 (2026-11-26)
+
+H3 çekiminde var olan seçenekler arayüze açıldı; adım ön ayarı eklendi.
+
+- **`cekim --adim 4|6|8`:** adım sayısı ve ona bağlı sigma ön ayarı (`hyperflow-h3-flash-N`) birlikte değişir. Varsayılan 6
+  (ölçüldü, bugünkü davranış). 4 adım yalnız taslak katmanda (çıkış 2); 4 ve 8 bu makinede **denenmedi**, süre tahmini
+  6 adıma göredir. 6 dışındaki adımda take adının sonuna `__a<adım>` eklenir: 6 adımlı take ezilmez, "var" sayılmaz.
+  Take günlüğünün `not` alanına `adim=N` yazılır.
+- **GUI Çekim sayfası:** Orta katman, adım seçimi, öncelik (HERO, ESSENTIAL, SUPPORT, RECOVERY, OPTIONAL) ve Zorla
+  seçenekleri; gece kuyruğuna ekleme aynı seçenekleri taşır. Ölçülmemiş ayarda süre "ölçülmedi" uyarısıyla gösterilir.
+  21:9 orta katman boyutu arayüzde skill ile eşitlendi (1152x480).
+- `engines/videoturko-h3.json` kuralı netleşti: ajan adımı kendiliğinden düşürmez; 4 ya da 8 adımı yalnız yönetmen seçer.
+- Açılmayanlar: referanstan üretim (Ref2VA) ve SeedVR2 video yükseltme; önce ölçülü deneme gerekir.
+
 ## 2.8.0 (2026-11-26)
 
 Kamera hareketi kataloğu: plan yazarken seçilecek hareket sayısı 9 kökten 92 harekete çıktı.

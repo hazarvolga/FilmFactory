@@ -19,6 +19,7 @@ interface ShootDryRunResult {
   layer: string;
   layer_resolution: string;
   layer_steps: number;
+  estimate_measured?: boolean;
   project_aspect: string;
   master_resolution: string;
   planned_count: number;
@@ -31,8 +32,22 @@ interface ShootDryRunResult {
   stderr: string;
 }
 
+type Katman = 'taslak' | 'orta' | 'kilit';
+type Adim = 4 | 6 | 8;
+
+const ONCELIKLER = ['HERO', 'ESSENTIAL', 'SUPPORT', 'RECOVERY', 'OPTIONAL'] as const;
+const ADIMLAR: { deger: Adim; ad: string; not: string }[] = [
+  { deger: 4, ad: '4 adım', not: 'hızlı deneme, yalnız taslak' },
+  { deger: 6, ad: '6 adım', not: 'ölçüldü' },
+  { deger: 8, ad: '8 adım', not: 'daha yavaş' },
+];
+const GECE_TAHMIN_DK: Record<Katman, number> = { taslak: 28, orta: 100, kilit: 180 };
+
 export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobStarted }: Props) {
-  const [katman, setKatman] = useState<'taslak' | 'kilit'>('taslak');
+  const [katman, setKatman] = useState<Katman>('taslak');
+  const [adim, setAdim] = useState<Adim>(6);
+  const [oncelik, setOncelik] = useState<string[]>([]);
+  const [zorla, setZorla] = useState(false);
   const [sadece, setSadece] = useState('');
   const [seed, setSeed] = useState('');
   const [secilenler, setSecilenler] = useState(false);
@@ -56,21 +71,35 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
 
   useEffect(() => {
     setDryRun(null);
-  }, [slug, katman, sadece, seed, secilenler]);
+  }, [slug, katman, sadece, seed, secilenler, adim, oncelik, zorla]);
+
+  // 4 steps lowers quality: the skill allows it on the draft layer only.
+  const katmanSec = (yeni: Katman) => {
+    setKatman(yeni);
+    if (yeni !== 'taslak' && adim === 4) setAdim(6);
+  };
+
+  const oncelikDegistir = (ad: string) =>
+    setOncelik((onceki) => (onceki.includes(ad) ? onceki.filter((x) => x !== ad) : [...onceki, ad]));
+
+  const cekimGovdesi = () => ({
+    katman,
+    adim,
+    sadece: sadece || null,
+    seed: seed || null,
+    oncelik: oncelik.length ? oncelik.join(',') : null,
+    secilenler,
+    zorla,
+  });
 
   const handleDryRun = async () => {
     try {
       const res = await apiFetch<ShootDryRunResult>(`/api/projects/${slug}/shoot/dry-run`, {
         method: 'POST',
-        body: JSON.stringify({
-          katman,
-          sadece: sadece || null,
-          seed: seed || null,
-          secilenler,
-        }),
+        body: JSON.stringify(cekimGovdesi()),
       });
       setDryRun(res);
-      notify('Cekim butcesi ve guvenlik kapilari hesaplandi.');
+      notify('Çekim bütçesi ve güvenlik kapıları hesaplandı.');
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Dry-run hatasi');
     }
@@ -81,13 +110,7 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shoot/start`, {
         method: 'POST',
-        body: JSON.stringify({
-          katman,
-          sadece: sadece || null,
-          seed: seed || null,
-          secilenler,
-          confirm_token: dryRun.confirm_token,
-        }),
+        body: JSON.stringify({ ...cekimGovdesi(), confirm_token: dryRun.confirm_token }),
       });
       setActiveShootJob(res.job_id);
       setLogs([`MiniMax H3 cekimi basladi (is: ${res.job_id})...`]);
@@ -119,7 +142,10 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
     if (sadece.trim()) args.push('--sadece', sadece.trim());
     if (seed.trim()) args.push('--seed', seed.trim());
     if (secilenler) args.push('--secilenler');
-    const est = dryRun?.estimated_minutes || (katman === 'taslak' ? 28 : 180);
+    if (adim !== 6) args.push('--adim', String(adim));
+    if (oncelik.length) args.push('--oncelik', oncelik.join(','));
+    if (zorla) args.push('--zorla');
+    const est = dryRun?.estimated_minutes || GECE_TAHMIN_DK[katman];
     try {
       const res = await apiFetch<{ queue: QueueData }>('/api/queue/items', {
         method: 'POST',
@@ -158,15 +184,18 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
 
   // Shooting layers follow the film's own aspect (21:9 films are not 16:9).
   const taslakRes = projectState?.aspect_specs.keyframe_taslak_res || '640x384';
+  const ortaRes = projectState?.aspect_specs.keyframe_orta_res || '960x544';
   const kilitRes = projectState?.aspect_specs.keyframe_res || '1344x768';
+  const katmanRes: Record<Katman, string> = { taslak: taslakRes, orta: ortaRes, kilit: kilitRes };
+  const katmanAd: Record<Katman, string> = { taslak: 'Taslak', orta: 'Orta', kilit: 'Kilit' };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">Cekim (MiniMax H3) ve Gece GPU Kuyrugu</h1>
+          <h1 className="view-title">Çekim (MiniMax H3) ve Gece GPU Kuyruğu</h1>
           <p className="view-subtitle">
-            48 GB Unified Memory on kontrolu, tekil GPU kilidi ve iki asamali sure butcesi onayi.
+            48 GB birleşik bellek ön kontrolü, tekil GPU kilidi ve iki aşamalı süre bütçesi onayı.
           </p>
         </div>
         <div className="actions-row">
@@ -195,40 +224,72 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
 
       <div className="two-col">
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="panel-title"><span>Cekim Katmani ve Parametreler</span></div>
+          <div className="panel-title"><span>Çekim Katmanı ve Parametreler</span></div>
 
-          <div className="mode-toggle">
-            <button
-              className={`mode-option ${katman === 'taslak' ? 'active' : ''}`}
-              onClick={() => setKatman('taslak')}
-            >
-              <div className="mode-option-title">Taslak (Draft)</div>
-              <div className="mode-option-sub">{taslakRes} · 6 adim · ~1.7 dk / plan</div>
+          <div className="mode-toggle" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+            <button className={`mode-option ${katman === 'taslak' ? 'active' : ''}`} onClick={() => katmanSec('taslak')}>
+              <div className="mode-option-title">Taslak</div>
+              <div className="mode-option-sub">{taslakRes} · ~1.7 dk / plan</div>
             </button>
-            <button
-              className={`mode-option ${katman === 'kilit' ? 'active' : ''}`}
-              onClick={() => setKatman('kilit')}
-            >
-              <div className="mode-option-title">Kilit (Final)</div>
-              <div className="mode-option-sub">{kilitRes} · 6 adim · ~14 dk / plan</div>
+            <button className={`mode-option ${katman === 'orta' ? 'active' : ''}`} onClick={() => katmanSec('orta')}>
+              <div className="mode-option-title">Orta <span className="tag">denenmedi</span></div>
+              <div className="mode-option-sub">{ortaRes} · süre ölçülmedi</div>
+            </button>
+            <button className={`mode-option ${katman === 'kilit' ? 'active' : ''}`} onClick={() => katmanSec('kilit')}>
+              <div className="mode-option-title">Kilit (final)</div>
+              <div className="mode-option-sub">{kilitRes} · ~14 dk / plan</div>
             </button>
           </div>
 
           <div>
-            <label className="sidebar-label" style={{ display: 'block' }}>Sadece Belirli Planlar (opsiyonel)</label>
+            <label className="sidebar-label" style={{ display: 'block' }}>Adım sayısı (hız ve kalite)</label>
+            <div className="chip-row">
+              {ADIMLAR.map((a) => (
+                <button
+                  key={a.deger}
+                  className={`chip ${adim === a.deger ? 'on' : ''}`}
+                  disabled={a.deger === 4 && katman !== 'taslak'}
+                  title={a.deger === 4 && katman !== 'taslak' ? '4 adım yalnız taslak katmanda kullanılır' : a.not}
+                  onClick={() => setAdim(a.deger)}
+                >
+                  {a.ad} · {a.not}
+                </button>
+              ))}
+            </div>
+            {adim !== 6 && (
+              <div className="mode-option-sub" style={{ marginTop: 6 }}>
+                {adim} adım bu makinede denenmedi: süre tahmini 6 adıma göredir. Take adı sonuna __a{adim} eklenir,
+                6 adımlı take&apos;ler silinmez.
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="sidebar-label" style={{ display: 'block' }}>Öncelik (seçilmezse hepsi)</label>
+            <div className="chip-row">
+              {ONCELIKLER.map((o) => (
+                <button key={o} className={`chip ${oncelik.includes(o) ? 'on' : ''}`} onClick={() => oncelikDegistir(o)}>
+                  {o}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="sidebar-label" style={{ display: 'block' }}>Yalnız belirli planlar (isteğe bağlı)</label>
             <input
               className="input-field mono"
-              placeholder="ornegin: sc01_sh01 veya sc01_sh01,sc01_sh02"
+              placeholder="örneğin: sc01_sh01 veya sc01_sh01,sc01_sh02"
               value={sadece}
               onChange={(e) => setSadece(e.target.value)}
             />
           </div>
 
           <div>
-            <label className="sidebar-label" style={{ display: 'block' }}>Seed (opsiyonel)</label>
+            <label className="sidebar-label" style={{ display: 'block' }}>Seed (isteğe bağlı)</label>
             <input
               className="input-field mono"
-              placeholder="bos birakilirsa shotlist.json seed kullanilir"
+              placeholder="boş bırakılırsa shotlist.json seed kullanılır"
               value={seed}
               onChange={(e) => setSeed(e.target.value)}
             />
@@ -236,32 +297,49 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
             <input type="checkbox" checked={secilenler} onChange={(e) => setSecilenler(e.target.checked)} />
-            <span>Yalniz taslakta SECILDI take&apos;i olan planlari cek (--secilenler)</span>
+            <span>Yalnız taslakta SEÇİLDİ take&apos;i olan planları çek</span>
+          </label>
+
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
+            <input type="checkbox" checked={zorla} onChange={(e) => setZorla(e.target.checked)} style={{ marginTop: 3 }} />
+            <span>
+              Zorla: ölçülmemiş kare sayısına izin ver
+              {zorla && (
+                <span className="mode-option-sub" style={{ display: 'block' }}>
+                  Bu katmanda denenmemiş uzunlukta klip çekilir; bellek yetmezse çekim geçersiz çıkabilir.
+                </span>
+              )}
+            </span>
           </label>
 
           <div className="setting-row">
-            <span style={{ color: 'var(--text-secondary)' }}>Cikis ve Master Hedefi</span>
+            <span style={{ color: 'var(--text-secondary)' }}>Çıkış ve master hedefi</span>
             <span className="mono" style={{ fontSize: 11.5 }}>
-              {katman === 'taslak' ? `${taslakRes} (Taslak)` : `${kilitRes} (Kilit)`} -&gt;{' '}
+              {katmanRes[katman]} ({katmanAd[katman]}, {adim} adım) -&gt;{' '}
               {projectState?.aspect_specs.master_res} ({projectState?.aspect})
             </span>
           </div>
 
           <div className="actions-row" style={{ marginTop: 4 }}>
             <button className="btn btn-primary" onClick={handleDryRun}>
-              1. Sure Butcesi Hesapla (Dry-Run)
+              1. Süre Bütçesini Hesapla
             </button>
             <button className="btn" onClick={handleAddToNightQueue}>
-              Gece Kuyruguna Ekle
+              Gece Kuyruğuna Ekle
             </button>
           </div>
 
           {dryRun && (
             <div className="panel" style={{ background: '#0e0c0a', borderColor: 'var(--border-amber)' }}>
               <div className="panel-title" style={{ marginBottom: 6 }}>
-                <span>Onay Ozeti</span>
+                <span>Onay Özeti</span>
                 <span className="mono" style={{ color: 'var(--amber)' }}>~{dryRun.estimated_minutes} dk</span>
               </div>
+              {dryRun.estimate_measured === false && (
+                <div className="banner-warn" style={{ marginBottom: 10 }}>
+                  <span>Bu süre ölçülmüş değil: seçilen katman ya da adım sayısı bu makinede denenmedi, gerçek süre farklı çıkar.</span>
+                </div>
+              )}
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
                 Planlanan take: <strong>{dryRun.planned_count}</strong> · Mevcut atlanan: <strong>{dryRun.existing_skipped_count}</strong>
               </div>
@@ -280,7 +358,7 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
                 disabled={!dryRun.confirm_token || Boolean(gpu?.busy) || !ram?.h3_preflight_ok || Boolean(activeShootJob)}
                 onClick={handleStartShoot}
               >
-                2. Onayla ve Cekimi Baslat
+                2. Onayla ve Çekimi Başlat
               </button>
             </div>
           )}

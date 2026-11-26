@@ -6,16 +6,19 @@
   cekim_kuyrugu.py Filmler/<slug> --sadece sc01_sh02 --seed 42,7,1234
   cekim_kuyrugu.py Filmler/<slug> --katman kilit --secilenler  # yalniz taslakta SECILDI take'i olan cekimler
   cekim_kuyrugu.py Filmler/<slug> --oncelik HERO,ESSENTIAL
+  cekim_kuyrugu.py Filmler/<slug> --adim 8                     # adim on ayari 4|6|8 (varsayilan 6)
 
 Katmanlar: taslak 640x384 (209/192 kare) [olculdu] · orta 960x544 (56) [denenmedi] · kilit 1344x768 (56) [olculdu].
 Her take: 04_cekim/prompts, raw/<take>.avi, takes/<take>.mp4, sheets/<take>.jpg, logs/<take>.log, take-log.csv.
 Take adi <shot>__<katman>__s<seed>__p<hash>; ayni ad varsa atlanir (kaldigi yerden devam), eski take silinmez.
+6 disindaki adimda ada __a<adim> eklenir: ayni planin 6 adimli take'i ne ezilir ne de "var" sayilir.
 Durdurmak icin: 04_cekim/DUR dosyasi olustur (siradaki cekimden once temiz durur).
 
 Bolge kapisi (MiniMax H3 Community License V.4): shotlist.json "territory" bos, belirsiz ya da AB / UK / Guney Kore /
 ABD iceriyorsa veya "h3_lisans_kabul" true degilse hicbir H3 cekimi yapilmaz.
 Kalite ayarlari VideoTurko mac_uret.sh TAM_METAL=1 ile aynidir (6 adim, euler, hyperflow-h3-flash-6, cfg 1.0,
---rng cpu); yalniz seed serbesttir. Cikis kodu: 0 tamam, 1 hata, 2 durduruldu, 3 kapi/lisans engeli, 5 en az bir RED.
+--rng cpu); seed serbesttir. Yonetmen --adim ile 4 (yalniz taslak, hizli deneme) ya da 8 secebilir; ikisi de
+[denenmedi], sure tahmini 6 adima goredir. Ajan adimi kendiliginden dusurmez. Cikis kodu: 0 tamam, 1 hata, 2 durduruldu, 3 kapi/lisans engeli, 5 en az bir RED.
 """
 import argparse
 import csv
@@ -61,6 +64,33 @@ def katman_coz(katman, aspect=None):
     if oran in KATMAN_ORAN and katman in KATMAN_ORAN[oran]:
         kt["w"], kt["h"] = KATMAN_ORAN[oran][katman]
     return kt
+ADIM_SECENEK = (4, 6, 8)        # sd-cli sigma on ayarlari: hyperflow-h3-flash-4|6|8
+ADIM_VARSAYILAN = 6             # [olculdu]; 4 ve 8 [denenmedi]
+
+
+def adim_argv(adim):
+    """Adim sayisi ve ona bagli sigma on ayari; ikisi birlikte degismezse cikti bozulur."""
+    return ["--steps", str(adim), "--sampling-method", "euler", "--sigmas", f"hyperflow-h3-flash-{adim}",
+            "--cfg-scale", "1.0"]
+
+
+def adim_olculdu(adim):
+    return adim == ADIM_VARSAYILAN
+
+
+def adim_sorunu(adim, katman):
+    """4 adim kaliteyi dusurur: yalniz taslak katmanda. Sorun yoksa ''."""
+    if adim < ADIM_VARSAYILAN and katman != "taslak":
+        return f"--adim {adim} yalniz taslak katmanda kullanilir ({katman} katmaninda kalite dusurulmez)"
+    return ""
+
+
+def take_adi(shot_id, katman, seed, prompt_hash, adim=ADIM_VARSAYILAN):
+    """6 adimda eski ad; baska adimda sona __a<adim> (katman ikinci parcada kalir)."""
+    ek = "" if adim == ADIM_VARSAYILAN else f"__a{adim}"
+    return f"{shot_id}__{katman}__s{seed}__p{prompt_hash}{ek}"
+
+
 LOG_SUTUN = ["zaman", "shot", "katman", "genislik", "yukseklik", "kare", "seed", "prompt_hash", "baslangic_karesi",
              "sure_sn", "kapi", "gurultu", "orta_akis", "take", "karar", "not", "hata_sinifi", "izlendi"]
 
@@ -277,9 +307,13 @@ def main():
     ap.add_argument("--seed", help="virgulle seed listesi (cekimin seeds alanini ezer)")
     ap.add_argument("--secilenler", action="store_true", help="yalniz taslakta SECILDI take'i olan cekimler")
     ap.add_argument("--zorla", action="store_true", help="olculmemis kare tavanini asmaya izin ver")
+    ap.add_argument("--adim", type=int, default=ADIM_VARSAYILAN, choices=ADIM_SECENEK,
+                    help="adim on ayari (varsayilan 6 [olculdu]; 4 yalniz taslak, 8 [denenmedi])")
     ap.add_argument("--kapi-atla", metavar="GEREKCE", help="kapiyi yonetmenin acik gerekcesiyle atla; onaylar.json ve durum raporuna yazilir")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    if adim_sorunu(a.adim, a.katman):
+        hata(adim_sorunu(a.adim, a.katman), 2)
 
     film = _ortak.film_yolu(a.film)
     sl_yol, cont_yol = film / "03_previz" / "shotlist.json", film / "continuity.json"
@@ -379,7 +413,7 @@ def main():
         seeds = [int(x) for x in a.seed.split(",")] if a.seed else [int(x) for x in (s.get("seeds") or [42])]
         for seed in seeds:
             plan.append({"shot": s, "seed": seed, "kare": kare, "uyari": uyari, "prompt": prompt, "ph": ph,
-                         "init": init_kaynak, "end": end_kaynak, "take": f"{s['id']}__{a.katman}__s{seed}__p{ph}"})
+                         "init": init_kaynak, "end": end_kaynak, "take": take_adi(s["id"], a.katman, seed, ph, a.adim)})
 
     toplam = 0.0
     print(f"Film: {film.name} | oran: {sl.get('aspect', '16:9')} | katman: {a.katman} {kt['w']}x{kt['h']} [{kt['kanit']}] | {len(plan)} take\n")
@@ -397,6 +431,8 @@ def main():
         if a.dry_run:
             print(f"    PROMPT: {p['prompt']}")
     print(f"\nToplam GPU tahmini: ~{toplam / 60:.1f} dk")
+    if not adim_olculdu(a.adim):
+        print(f"Not: {a.adim} adim [denenmedi]; sure tahmini 6 adima goredir, gercek sure farkli cikar.")
     if a.dry_run:
         return
 
@@ -446,7 +482,7 @@ def main():
                "--audio-vae", str(MODEL / "minimax_h3_audio_vae_fp32.safetensors"),
                "--prompt-file", str(pfile),
                "-W", str(kt["w"]), "-H", str(kt["h"]), "--video-frames", str(p["kare"]), "--fps", str(FPS),
-               "--steps", "6", "--sampling-method", "euler", "--sigmas", "hyperflow-h3-flash-6", "--cfg-scale", "1.0",
+               *adim_argv(a.adim),
                "--rng", "cpu", "--seed", str(p["seed"]),
                "--model-args", f"minimax_h3_attn_chunk_budget={kt['budget']}", "--mmap",
                "--flash-attn", "on", "--auto-fit", "on", "--compression-quality", "100", "-o", str(raw)]
@@ -461,7 +497,8 @@ def main():
         satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
                  "katman": a.katman, "genislik": kt["w"], "yukseklik": kt["h"], "kare": p["kare"], "seed": p["seed"],
                  "prompt_hash": p["ph"], "baslangic_karesi": p["init"][0] if p["init"] else "",
-                 "sure_sn": f"{sure:.0f}", "take": p["take"]}
+                 "sure_sn": f"{sure:.0f}", "take": p["take"],
+                 "not": "" if adim_olculdu(a.adim) else f"adim={a.adim}"}
         log_metni = logf.read_text(encoding="utf-8", errors="replace")
         if rc != 0 or not raw.exists() or raw.stat().st_size == 0:
             satir.update(kapi="HATA", **{"not": f"sd-cli cikis {rc}; log: {logf.name}"})

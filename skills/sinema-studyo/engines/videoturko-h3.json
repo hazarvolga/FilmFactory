@@ -52,7 +52,7 @@
     "doc": "{vt_root}/docs/LISANS_UYARISI.md"
   },
   "rules": [
-    "Quality is fixed: never lower steps/cfg, never add tiled VAE, never pick frame counts outside 17k+5.",
+    "Quality is fixed: an agent never lowers steps/cfg on its own, never adds tiled VAE, never picks frame counts outside 17k+5. Only the director may pick the 4-step (draft layer only) or 8-step preset with cekim --adim; both are untested.",
     "The human accepts the model license; an agent never passes -LisansKabul E / --lisans-kabul E.",
     "Exit 5 (gate RED) and 6 (gate could not run) mean the clip is NOT accepted.",
     "init/end images are only files the user gave or approved inside the project folder.",

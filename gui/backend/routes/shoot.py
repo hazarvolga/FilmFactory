@@ -30,8 +30,14 @@ LAYER_SPECS = {
 }
 
 
+STEP_CHOICES = (4, 6, 8)   # sd-cli sigma presets hyperflow-h3-flash-4|6|8; only 6 is measured
+DEFAULT_STEPS = 6
+PRIORITIES = ("HERO", "ESSENTIAL", "SUPPORT", "RECOVERY", "OPTIONAL")
+
+
 class ShootRequest(BaseModel):
     katman: str = "taslak"
+    adim: int = DEFAULT_STEPS
     sadece: str | None = None
     oncelik: str | None = None
     seed: str | None = None
@@ -51,14 +57,34 @@ def _layer_resolution(katman: str, specs: dict[str, str], fallback: str) -> str:
     return specs.get(key or "", fallback) or fallback
 
 
+def _estimate_measured(katman: str, adim: int) -> bool:
+    """Time estimates were measured for 6 steps on the draft and final layers only."""
+    return adim == DEFAULT_STEPS and katman != "orta"
+
+
+def _clean_priorities(oncelik: str | None) -> str:
+    items = [x.strip().upper() for x in (oncelik or "").split(",") if x.strip()]
+    unknown = [x for x in items if x not in PRIORITIES]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Bilinmeyen öncelik: {', '.join(unknown)}.")
+    return ",".join(items)
+
+
 def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
     if body.katman not in LAYER_SPECS:
         raise HTTPException(status_code=400, detail="katman taslak, orta veya kilit olmalidir.")
+    if body.adim not in STEP_CHOICES:
+        raise HTTPException(status_code=400, detail="Adım sayısı 4, 6 veya 8 olmalıdır.")
+    if body.adim < DEFAULT_STEPS and body.katman != "taslak":
+        raise HTTPException(status_code=400, detail="4 adım yalnız taslak katmanda kullanılır.")
+    oncelik = _clean_priorities(body.oncelik)
     argv = [film_arg(slug), "--katman", body.katman]
+    if body.adim != DEFAULT_STEPS:
+        argv.extend(["--adim", str(body.adim)])
     if body.sadece and body.sadece.strip():
         argv.extend(["--sadece", body.sadece.strip()])
-    if body.oncelik and body.oncelik.strip():
-        argv.extend(["--oncelik", body.oncelik.strip()])
+    if oncelik:
+        argv.extend(["--oncelik", oncelik])
     if body.seed and body.seed.strip():
         argv.extend(["--seed", body.seed.strip()])
     if body.secilenler:
@@ -109,7 +135,8 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
         "grammar_warnings": approvals.get("gramer", []),
         "layer": body.katman,
         "layer_resolution": _layer_resolution(body.katman, state["aspect_specs"], layer_info["res"]),
-        "layer_steps": layer_info["steps"],
+        "layer_steps": body.adim,
+        "estimate_measured": _estimate_measured(body.katman, body.adim),
         "project_aspect": state["aspect"],
         "master_resolution": state["aspect_specs"]["master_res"],
         "planned_count": len(takes_planned),

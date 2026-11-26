@@ -533,6 +533,7 @@ html, body, #root {
 .chip { border: 1px solid var(--border-strong); background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 3px 10px; font-size: 11.5px; cursor: pointer; }
 .chip:hover { color: var(--text-primary); border-color: var(--amber); }
 .chip.on { background: var(--amber-soft); border-color: var(--border-amber); color: var(--amber); }
+.chip:disabled { opacity: 0.42; cursor: not-allowed; }
 .license-grid { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(260px, 1.2fr); gap: 16px; align-items: start; }
 .check-card { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); cursor: pointer; font-size: 12.5px; line-height: 1.5; }
 .check-card:has(input:checked) { border-color: rgba(94, 163, 119, 0.5); background: var(--sage-soft); }
