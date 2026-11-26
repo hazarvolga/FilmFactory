@@ -5,6 +5,8 @@ import { BriefForm } from './BriefForm';
 import { ContinuityForm } from './ContinuityForm';
 import { ModelsCard } from './ModelsCard';
 import { StoryPanel } from './StoryPanel';
+import { slugify, uniqueId } from '../lib/cast';
+import type { Suggestion } from '../lib/story';
 
 interface Props {
   slug: string;
@@ -125,6 +127,20 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
     setSaved((p) => ({ ...p, cont }));
   };
 
+  /** An entity the screenplay mentions: added to the continuity form (unsaved until "Sürekliliği kaydet"). */
+  const addEntity = (s: Suggestion) => {
+    const group = { karakter: 'characters', mekan: 'locations', saat: 'time_of_day', nesne: 'objects' }[s.tur];
+    try {
+      const c = JSON.parse(continuityText) as Record<string, Record<string, unknown> | undefined>;
+      const cur = c[group] || {};
+      const id = uniqueId(slugify(s.ad), Object.keys(cur));
+      setContinuityText(JSON.stringify({ ...c, [group]: { ...cur, [id]: { tr: `${s.ad}${s.neden ? `: ${s.neden}` : ''}`.slice(0, 200) } } }, null, 2));
+      notify(`${s.ad} süreklilik formuna eklendi. Görsel süreklilik sekmesinde tarifini yazıp kaydedin.`);
+    } catch {
+      notify('Süreklilik dosyası okunamadı; önce Görsel süreklilik sekmesini kontrol edin.');
+    }
+  };
+
   const briefDirty = briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3;
   const contDirty = continuityText !== saved.cont;
 
@@ -238,7 +254,7 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
             aria-label="Brief ham metni" />
         </details>
       </div>
-      <aside className="story-col"><StoryPanel slug={slug} anlatim={anlatim} notify={notify} trigger={storyToken} /></aside>
+      <aside className="story-col"><StoryPanel slug={slug} anlatim={anlatim} notify={notify} trigger={storyToken} onAddEntity={addEntity} /></aside>
       </div>
     </div>
   );

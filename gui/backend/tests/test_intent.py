@@ -83,3 +83,18 @@ def test_bad_shot_id_and_legacy_film():
     assert client.post(f"{BASE}/shots/a%20b/intent/moment", json={"take": "t1", "kare": 1}).status_code == 400
     data = client.get(f"/api/projects/{LEGACY_FILM}/intent").json()
     assert data["zorunlu"] is False and all(s["card"] is None for s in data["shots"])
+
+
+def test_gpu_guard_matches_the_process_name_not_command_lines(monkeypatch):
+    yakala = {}
+
+    class R:
+        returncode = 1
+
+    def calistir(args, **kw):
+        yakala["args"] = args
+        return R()
+
+    monkeypatch.setattr(intent.subprocess, "run", calistir)
+    assert intent._image_job_running() is False
+    assert yakala["args"] == ["pgrep", "-x", "sd-cli"]

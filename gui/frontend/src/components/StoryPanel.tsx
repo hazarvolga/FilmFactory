@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api';
+import { DURUM_ETIKET, durumClass, type Story, type Suggestion } from '../lib/story';
 import { AutoText } from './AutoText';
+import { LinksTab } from './story/LinksTab';
+import { ScenarioTab } from './story/ScenarioTab';
 
-type Durum = 'yok' | 'taslak' | 'onayli' | 'bayat';
-interface Story {
-  anlatim: { var: boolean; karakter: number };
-  sinopsis: { durum: Durum; model: string; zaman: string; onay: { not: string; zaman: string } | null; karakter: number };
-  sinopsis_metin: string;
-}
 interface Props {
   slug: string;
   /** The story text as typed now; saved before the synopsis is written. */
@@ -15,12 +12,13 @@ interface Props {
   notify: (msg: string) => void;
   /** Increases when the brief draft finished: writes the synopsis straight away when there is none. */
   trigger: number;
+  /** Adds an entity the screenplay mentions to the continuity form (saved in the Görsel süreklilik tab). */
+  onAddEntity: (s: Suggestion) => void;
 }
 
-const LABEL: Record<Durum, string> = { yok: 'Henüz yok', taslak: 'Taslak', onayli: 'Onaylı', bayat: 'Bayat' };
-
 /** Story chain on the right of the brief: synopsis now, screenplay and links next. Each link is approved by the director. */
-export function StoryPanel({ slug, anlatim, notify, trigger }: Props) {
+export function StoryPanel({ slug, anlatim, notify, trigger, onAddEntity }: Props) {
+  const [tab, setTab] = useState<'sinopsis' | 'senaryo' | 'baglanti'>('sinopsis');
   const [story, setStory] = useState<Story | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -85,14 +83,21 @@ export function StoryPanel({ slug, anlatim, notify, trigger }: Props) {
     <section className="panel story-panel-r">
       <div className="panel-title">
         <span>Hikâye</span>
-        <span className={`cast-chip ${d === 'onayli' ? 'st-locked' : d === 'taslak' ? 'st-pending' : d === 'bayat' ? 'st-stale' : ''}`}>{LABEL[d]}</span>
+        <span className={`cast-chip ${durumClass(tab === 'senaryo' ? (story?.senaryo.durum ?? 'yok') : d)}`}>
+          {DURUM_ETIKET[tab === 'senaryo' ? (story?.senaryo.durum ?? 'yok') : d]}
+        </span>
       </div>
       <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları">
-        <button role="tab" aria-selected className="sub-tab on">Sinopsis</button>
-        <button role="tab" aria-selected={false} className="sub-tab" disabled title="Sıradaki aşama">Senaryo<span className="count">yakında</span></button>
-        <button role="tab" aria-selected={false} className="sub-tab" disabled title="Sıradaki aşama">Bağlantılar<span className="count">yakında</span></button>
+        {([['sinopsis', 'Sinopsis'], ['senaryo', 'Senaryo'], ['baglanti', 'Bağlantılar']] as const).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} className={`sub-tab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>
+            {label}{id === 'senaryo' && story && story.senaryo.sahne > 0 && <span className="count">{story.senaryo.sahne}</span>}
+          </button>
+        ))}
       </nav>
 
+      {tab === 'senaryo' && story && <ScenarioTab slug={slug} story={story} apply={apply} notify={notify} onAddEntity={onAddEntity} />}
+      {tab === 'baglanti' && <LinksTab slug={slug} refreshKey={`${story?.senaryo.zaman}|${story?.senaryo.sahne}|${story?.senaryo.durum}`} onAddEntity={onAddEntity} />}
+      {tab !== 'sinopsis' ? null : <>
       {!anlatim.trim() && !story?.anlatim.var && <p className="hint">Soldaki kutuya filminizi anlatın; sinopsis buradan çıkar.</p>}
       {d === 'bayat' && (
         <div className="banner-warn"><span>Anlatımınız değişti, sinopsis bayat. "Yeniden yaz" deyin ya da metni gözden geçirip "Kaydet" deyin.</span></div>
@@ -120,7 +125,8 @@ export function StoryPanel({ slug, anlatim, notify, trigger }: Props) {
           {d === 'onayli' && story?.sinopsis.onay && <p className="hint">Onay notu: {story.sinopsis.onay.not}</p>}
         </>
       )}
-      <p className="hint">Sonraki halkalar: senaryo (sahneler, ses notları) ve bağlantılar. Her halka bir öncekine bağlı; üst değişirse alttakiler "bayat" olur.</p>
+      <p className="hint">Her halka bir öncekine bağlı: sinopsis → senaryo → bağlantılar. Üst değişirse alttakiler "bayat" olur.</p>
+      </>}
     </section>
   );
 }

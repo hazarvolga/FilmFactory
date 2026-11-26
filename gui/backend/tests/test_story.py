@@ -55,3 +55,40 @@ def test_anlatim_can_be_saved_alone_and_changes_the_chain():
     assert (FILM / "00_brief" / "anlatim.md").read_text(encoding="utf-8").strip() == "yeni anlatim"
     assert client.get(BASE).json()["sinopsis"]["durum"] == "bayat"
     assert client.put(f"/api/projects/{LEGACY_FILM}/brief/anlatim", json={"metin": "  "}).status_code == 422
+
+
+# --- senaryo ---
+def _approved_synopsis():
+    client.put(f"{BASE}/sinopsis", json={"metin": "Kaptan gemiye biner."})
+    assert client.post(f"{BASE}/sinopsis/approve", json={"not_": "tamam"}).status_code == 200
+
+
+def test_scenes_need_an_approved_synopsis():
+    r = client.post(f"{BASE}/sahneler", json={})
+    assert r.status_code == 422 and "onaylay" in r.json()["detail"]
+
+
+def test_import_dry_run_then_write_and_links():
+    sl = FILM / "03_previz" / "shotlist.json"
+    onceki = sl.read_text(encoding="utf-8")
+    try:
+        import json as _j
+        d = _j.loads(onceki)
+        (FILM / "00_brief" / "anlatim.md").write_text("1. `sc01_sh01` · Acilis: Kamera yavasca yaklasir.", encoding="utf-8")
+        dry = client.post(f"{BASE}/ice-aktar", json={}).json()
+        assert dry["yazildi"] is False and dry["sahne"] == len(d["shots"])
+        assert not (FILM / "02_senaryo" / "senaryo.json").exists()
+        w = client.post(f"{BASE}/ice-aktar", json={"yaz": True}).json()
+        assert len(w["sahneler"]) == len(d["shots"]) and w["senaryo"]["kaynak"] == "shotlist" and w["senaryo"]["durum"] == "taslak"
+        assert client.post(f"{BASE}/ice-aktar", json={"yaz": True}).status_code == 422
+        links = client.get(f"{BASE}/baglanti").json()
+        assert links["sayilar"]["sahne"] == len(d["shots"]) and links["planlar_sahnesiz"] == []
+        edited = [{**s, "baslik": "Duzenlendi"} for s in w["sahneler"]]
+        put = client.put(f"{BASE}/senaryo", json={"sahneler": edited}).json()
+        assert put["sahneler"][0]["baslik"] == "Duzenlendi" and put["senaryo"]["durum"] == "taslak"
+        ok = client.post(f"{BASE}/senaryo/approve", json={"not_": "dogru"})
+        assert ok.status_code == 200 and ok.json()["senaryo"]["durum"] == "onayli"
+    finally:
+        sl.write_text(onceki, encoding="utf-8")
+        for n in ("senaryo.json", "senaryo.json.bak", "hikaye.json", "sinopsis.md", "sinopsis.md.bak"):
+            (FILM / "02_senaryo" / n).unlink(missing_ok=True)

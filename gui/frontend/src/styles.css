@@ -647,3 +647,31 @@ html, body, #root {
 .cast-chip.st-stale { background: rgba(199, 83, 74, 0.16); color: #f3a19a; }
 .sub-tab:disabled { opacity: 0.55; cursor: default; }
 @media (max-width: 1500px) { .brief-split { grid-template-columns: 1fr; } .story-col { position: static; } }
+
+/* ---- v3: senaryo sahne kartlari, baglantilar ---- */
+.empty-state.col { flex-direction: column; align-items: flex-start; }
+.scenario { display: flex; flex-direction: column; gap: 12px; }
+.scenario-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.scene-list { display: flex; flex-direction: column; gap: 12px; }
+.scene-card { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-panel); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.scene-card.pending { border-style: dashed; }
+.scene-top { display: flex; align-items: center; gap: 10px; }
+.scene-no { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--amber-soft); color: var(--amber); font: 600 12px var(--font-mono); flex-shrink: 0; }
+.scene-title { flex: 1; font-weight: 600; }
+.ent { padding: 2px 9px; border-radius: 999px; font-size: 11px; border: 1px solid transparent; text-transform: none; }
+.ent-karakter { background: rgba(217,164,82,.14); color: var(--amber); }
+.ent-mekan { background: rgba(94,163,119,.14); color: #93d6aa; }
+.ent-saat { background: rgba(120,150,220,.16); color: #a9bdf0; }
+.ent-nesne { background: rgba(180,120,200,.16); color: #d2a6e6; }
+.ent-yeni { background: rgba(199,83,74,.12); color: #f3a19a; border-color: rgba(199,83,74,.4); cursor: pointer; }
+.ent-yeni:hover { background: rgba(199,83,74,.22); }
+.replik { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--text-secondary); }
+.ses-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ses-grid label { display: flex; flex-direction: column; gap: 3px; }
+.scene-rewrite { align-self: flex-start; font-size: 11.5px; }
+.links { display: flex; flex-direction: column; gap: 12px; }
+.link-card { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.link-card.warn { border-color: rgba(199,83,74,.45); }
+.link-card h4 { font-size: 13px; font-weight: 600; }
+.link-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.link-row .hint { flex: 1; min-width: 160px; }

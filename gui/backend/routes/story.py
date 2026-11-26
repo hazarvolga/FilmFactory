@@ -18,6 +18,7 @@ from .intent import _image_job_running
 
 router = APIRouter(tags=["story"])
 MODEL_TIMEOUT_SN = 300.0
+SCENARIO_TIMEOUT_SN = 1200.0  # one model call per scene
 # skill exit codes -> HTTP status (2 bad request, 3 model offline, 4 unreadable model answer)
 STATUS = {2: 422, 3: 503, 4: 502}
 
@@ -34,6 +35,25 @@ class ApproveRequest(BaseModel):
     not_: str = ""
 
 
+class ScenesRequest(BaseModel):
+    yeniden: bool = False
+
+
+class ScenarioRequest(BaseModel):
+    sahne: int | None = None
+    not_: str = ""
+    yeniden: bool = False
+
+
+class SaveScenesRequest(BaseModel):
+    sahneler: list[dict[str, Any]]
+
+
+class ImportRequest(BaseModel):
+    yaz: bool = False
+    yeniden: bool = False
+
+
 async def _hikaye(args: list[str], timeout: float = 30.0) -> dict[str, Any]:
     code, out, err = await runner.run_capture("hikaye", args, timeout=timeout)
     if code != 0:
@@ -47,7 +67,10 @@ async def _hikaye(args: list[str], timeout: float = 30.0) -> dict[str, Any]:
 async def _state(slug: str) -> dict[str, Any]:
     d = await _hikaye(["durum", film_arg(slug), "--json"])
     p = get_project_dir(slug) / "02_senaryo" / "sinopsis.md"
-    return {**d, "sinopsis_metin": p.read_text(encoding="utf-8") if p.exists() else ""}
+    sp = get_project_dir(slug) / "02_senaryo" / "senaryo.json"
+    sen = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
+    return {**d, "sinopsis_metin": p.read_text(encoding="utf-8") if p.exists() else "",
+            "sahneler": sen.get("sahneler") or [], "yeni_oneriler": sen.get("yeni_oneriler") or []}
 
 
 @router.get("/projects/{slug}/story")
@@ -84,3 +107,67 @@ async def approve_synopsis(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
     await _hikaye(["onayla", film_arg(slug), "sinopsis", "--not", body.not_, "--json"])
     return await _state(slug)
+
+
+def _guard_gpu() -> None:
+    if _image_job_running():
+        raise HTTPException(status_code=409, detail="Bir cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
+
+
+@router.post("/projects/{slug}/story/sahneler")
+async def post_scenes(slug: str, body: ScenesRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    _guard_gpu()
+    await _hikaye(["sahneler", film_arg(slug), "--json", *(["--yeniden"] if body.yeniden else [])], timeout=MODEL_TIMEOUT_SN)
+    return await _state(slug)
+
+
+@router.post("/projects/{slug}/story/senaryo")
+async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
+    """Writes the details of the scenes that have none (or one scene with a Turkish note); ids stay within continuity."""
+    validate_slug(slug)
+    _guard_gpu()
+    args = ["senaryo", film_arg(slug), "--json"]
+    if body.sahne is not None:
+        args += ["--sahne", str(body.sahne)]
+    if body.not_.strip():
+        args += ["--not", body.not_.strip()]
+    if body.yeniden:
+        args.append("--yeniden")
+    await _hikaye(args, timeout=SCENARIO_TIMEOUT_SN)
+    return await _state(slug)
+
+
+@router.put("/projects/{slug}/story/senaryo")
+async def put_scenario(slug: str, body: SaveScenesRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as f:
+        json.dump({"sahneler": body.sahneler}, f, ensure_ascii=False)
+        tmp = Path(f.name)
+    try:
+        await _hikaye(["kaydet", film_arg(slug), "senaryo", "--dosya", str(tmp), "--json"])
+    finally:
+        tmp.unlink(missing_ok=True)
+    return await _state(slug)
+
+
+@router.post("/projects/{slug}/story/senaryo/approve")
+async def approve_scenario(slug: str, body: ApproveRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    await _hikaye(["onayla", film_arg(slug), "senaryo", "--not", body.not_, "--json"])
+    return await _state(slug)
+
+
+@router.get("/projects/{slug}/story/baglanti")
+async def get_links(slug: str) -> dict[str, Any]:
+    validate_slug(slug)
+    return await _hikaye(["baglanti", film_arg(slug), "--json"])
+
+
+@router.post("/projects/{slug}/story/ice-aktar")
+async def post_import(slug: str, body: ImportRequest) -> dict[str, Any]:
+    """Builds scenes from the film's existing plans and the story text's peak lines; `yaz` writes them."""
+    validate_slug(slug)
+    args = ["ice-aktar", film_arg(slug), "--json", *(["--yaz"] if body.yaz else []), *(["--yeniden"] if body.yeniden else [])]
+    res = await _hikaye(args)
+    return res if not body.yaz else await _state(slug)

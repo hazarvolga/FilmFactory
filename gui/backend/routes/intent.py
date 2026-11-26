@@ -64,9 +64,10 @@ def _check_id(value: str, what: str) -> str:
 
 
 def _image_job_running() -> bool:
-    """A running sd-cli holds the GPU; loading the language model next to it risks memory."""
+    """A running sd-cli holds the GPU; loading the language model next to it risks memory.
+    Matches the process name exactly (-x): `-f` also matched any shell whose command line merely mentioned sd-cli."""
     try:
-        return subprocess.run(["pgrep", "-f", "sd-cli"], capture_output=True, timeout=5, check=False).returncode == 0
+        return subprocess.run(["pgrep", "-x", "sd-cli"], capture_output=True, timeout=5, check=False).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
