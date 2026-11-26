@@ -37,3 +37,10 @@ Bir atıf eksikse veya yanlışsa lütfen issue açın.
 `scripts/_gramer.py` içindeki ölçek merdiveni, coverage, iterasyon kanıtı, kilit öncesi stres testi ve değer değişimi
 kuralları, paket sahibinin kendi derlediği `cinema-make` sinema bilgi kütüphanesinden kendi sözlerimizle uyarlandı.
 Kütüphane metni pakete kopyalanmadı.
+
+## Kamera hareketi kataloğu (2.8.0)
+
+`references/kamera-hareketleri.json` içindeki 92 hareketlik liste ve sekiz kategori, OpenDirector'ın
+"Every Camera Movement for AI Video" rehberindeki sıralamadan yola çıkar
+(https://opendirector.co/learn/camera-movements-for-ai-video-prompts/). Türkçe adlar, istem ifadeleri, kullanım ve
+tuzak notları kendi sözlerimizle yazıldı; rehberin metni, örnek istemleri ve videoları pakete kopyalanmadı.

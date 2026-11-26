@@ -185,8 +185,11 @@ def ses_olayi_uyarilari(film):
 def _hareket_gruplari(metin):
     """Metinde gecen kamera hareketi gruplari; kok kelime basinda baslamali ('pan' 'expanding' icinde sayilmaz)."""
     metin = str(metin or "").lower()
-    return [g for g in _tarif.KAMERA_HAREKETLERI
-            if any(re.search(rf"\b{re.escape(kok)}", metin) for kok in g)]
+    bilesik = [b for b in _tarif.BILESIK_HAREKETLER if b in metin]
+    for b in bilesik:                     # 'dolly zoom' tek harekettir; kokleri ayrica sayilmaz
+        metin = metin.replace(b, " ")
+    return ([tuple(bilesik)] if bilesik else []) + [
+        g for g in _tarif.KAMERA_HAREKETLERI if any(re.search(rf"\b{re.escape(kok)}", metin) for kok in g)]
 
 
 def karmasiklik_uyarilari(shots):

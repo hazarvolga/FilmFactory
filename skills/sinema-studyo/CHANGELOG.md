@@ -1,5 +1,19 @@
 # Değişiklikler
 
+## 2.8.0 (2026-11-26)
+
+Kamera hareketi kataloğu: plan yazarken seçilecek hareket sayısı 9 kökten 92 harekete çıktı.
+
+- **`kamera` komutu (`kamera.py`, `_kamera.py`, `references/kamera-hareketleri.json`):** `liste`, `ara`, `goster`; salt okunur,
+  dosya yazmaz. Her hareket: Türkçe ad, planın `move` alanına yazılacak kısa İngilizce istem, ne zaman kullanılır, modelin
+  bozduğu yer ve düzeltmesi, H3 uyumu. Arama Türkçe ve İngilizce adla, aksansız yazımla çalışır.
+- **H3 uyumu dürüst:** yalnız `h3-cekim.md` ve `ogrenilenler.md` kanıtı olan hareketler `guclu` (yavaş dolly, yay, yörünge,
+  vinç) ya da `riskli` (geniş açılımlı yukarı tilt: bitiş karesi ister) işaretli; kalan 81 hareket `denenmedi`.
+- **Çift hareket uyarısı (`_tarif.KAMERA_HAREKETLERI`) katalogdan gelir:** eski dokuz grup aynı sırada durur; `slider`
+  (truck grubu), `jib` (vinç grubu), `pedestal` ve `dutch roll / camera roll / barrel roll` eklendi. `dolly zoom` ve
+  `vertigo` artık tek hareket sayılır (önceden dolly + zoom diye uyarı veriyordu).
+- Katalog metinleri kendi sözlerimizle yazıldı; örnek videolar pakete girmez. Hareket listesinin kaynağı `CREDITS.md`'de.
+
 ## 2.7.0 (2026-11-26)
 
 Hikâye hattı, görsel süreklilik masası ve model seçimi: GUI'de yaşayan akış skill'e sabitlendi (GUI ve ajanlar aynı kodu kullanır).

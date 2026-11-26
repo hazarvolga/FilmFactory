@@ -53,6 +53,7 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 | **Plan niyeti:** yönetmenin cümlesi, plan türü, asıl an, bitiş durumu, ses olayı, kesilemez bayrağı | `niyet yaz|goster|duzelt|an` | `references/tarifler.json`, `scripts/_tarif.py` |
 | **Hikâye hattı:** anlatım → sinopsis → senaryo (sahneler) → bağlantı denetimi → plan ve ses taslağı; her halka onaylı | `hikaye anlatim|sinopsis|sahneler|senaryo|baglanti|ice-aktar|plan-taslagi|ses-taslagi|kaydet|onayla|durum` | `references/hikaye-akisi.md` |
 | **Model seçimi:** kurulu modeller, rol bazında seçim (metin, görsel, düzenleme, video, müzik, ses efekti, konuşma, transkripsiyon) | `ayar modeller [--sec rol=deger]` | `scripts/_modeller.py` |
+| **Kamera hareketi kataloğu:** 92 hareket, 8 kategori; kısa İngilizce istem, ne zaman, modelin bozduğu yer, H3 uyumu (salt okunur) | `kamera liste|ara|goster [--json]` | `references/kamera-hareketleri.json`, `scripts/_kamera.py` |
 | **Görsel masası:** karakter kartı, mekân plakası, nesne/taşıt panosu, ışık plakası, referanstan keyframe, bölgesel düzeltme, detay, ekran bindirme | `gorsel karakter|mekan|nesne|isik|revize|kare-al|foto-ekle|nesne-plan|onayla|kare|duzelt|detay|ekran`; `gorsel kare --hangi baslangic|bitis|ikisi` (kart iki kareli türse ikisi) | `references/sureklilik.md` §6, `references/vfx-kompozit.md` |
 | Previz: storyboard tahtası, animatic | `storyboard tahta|animatic` | `references/kurgu-renk-teslim.md` §1 |
 | Kamera: MiniMax H3 kuyruğu | `cekim <film>` | `references/h3-cekim.md` |

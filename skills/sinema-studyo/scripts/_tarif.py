@@ -9,6 +9,7 @@ import functools
 import re
 from pathlib import Path
 
+import _kamera
 import _ortak
 
 TARIF_YOLU = Path(__file__).resolve().parent.parent / "references" / "tarifler.json"
@@ -20,11 +21,11 @@ _PLAN_ALANLARI = (
     ("end_prompt", "bitis_kalip"),
 )
 
-# Kamera hareketi es anlam gruplari (kucuk harfli kokler); sonraki gorev bir planin `move` metnini sayar.
-KAMERA_HAREKETLERI = (
-    ("dolly", "push"), ("truck", "track"), ("pan",), ("tilt",), ("orbit", "arc"),
-    ("cran",), ("rack focus",), ("handheld",), ("zoom",),
-)
+# Kamera hareketi es anlam gruplari (kucuk harfli kokler); `_gramer` bir planin `move` metninde bunlari sayar.
+# Kaynak: references/kamera-hareketleri.json (`kok_gruplari`); ilk dokuz grup 2.6'daki sirayla durur.
+KAMERA_HAREKETLERI = _kamera.kok_gruplari()
+# Adinda iki kok gecen ama tek hareket olan terimler (dolly zoom): tek grup sayilir.
+BILESIK_HAREKETLER = _kamera.bilesik()
 
 
 class _Bos(dict):

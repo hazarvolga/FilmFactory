@@ -77,10 +77,10 @@ def test_pinlenen_tarif_degerleri():
     assert _tarif.tarif("kalabalik")["iki_kare"] is False
 
 
-def test_kamera_hareketleri_dokuz_grup():
-    assert _tarif.KAMERA_HAREKETLERI == (
-        ("dolly", "push"), ("truck", "track"), ("pan",), ("tilt",), ("orbit", "arc"),
-        ("cran",), ("rack focus",), ("handheld",), ("zoom",))
+def test_kamera_hareketleri_ilk_dokuz_grup_korunur():
+    eski = (("dolly", "push"), ("truck", "track"), ("pan",), ("tilt",), ("orbit", "arc"),
+            ("cran",), ("rack focus",), ("handheld",), ("zoom",))
+    assert all(yeni[:len(e)] == e for e, yeni in zip(eski, _tarif.KAMERA_HAREKETLERI))   # 2.8: katalogdan gelir
 
 
 def test_kartla_karti_ve_plan_alanlarini_yazar(tmp_path):

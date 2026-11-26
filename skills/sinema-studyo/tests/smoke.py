@@ -270,6 +270,10 @@ kos("dinamik ritim", "dinamik", "ritim", film, "--muzik", "06_ses/muzik/MX_tam.w
 kos("kurgu edit_fragman", "kurgu", film, "--edit", "05_kurgu/edit_fragman.json", "--dry-run")
 kos("durum", "durum", film)
 kos("surum", "--version")
+# 2.8 kamera hareketi katalogu (salt okunur)
+r = kos("kamera goster dolly-in", "kamera", "goster", "dolly-in", "--json")
+kontrol("kamera katalogu istemi verir", r.returncode == 0 and "dolly in" in json.loads(r.stdout)["istem"])
+kos("kamera goster (bilinmeyen hareket)", "kamera", "goster", "uydurma", beklenen=(2,))
 bas = sum(1 for _, ok in sonuc if not ok)
 print(f"\n{len(sonuc) - bas}/{len(sonuc)} gecti. Gecici klasor: {tmp}")
 if "--sakla" not in sys.argv and not bas:
