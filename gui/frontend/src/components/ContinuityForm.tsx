@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { apiFetch } from '../api';
 import { AutoText } from './AutoText';
 import { CastGallery } from './cast/CastGallery';
+import { RuleCards } from './cast/RuleCards';
 import { ContinuitySuggest } from './ContinuitySuggest';
 
 interface Props {
@@ -17,20 +18,17 @@ interface Props {
 
 type Json = Record<string, unknown>;
 
-const LOCKS: { key: string; label: string; help: string }[] = [
-  { key: 'capture_lock', label: 'Kamera dili', help: 'Her karenin çekim dili: kamera, lens hissi, ışık. Her plana eklenir.' },
-  { key: 'grade_lock', label: 'Renk dili', help: "Renk ve kontrast. 4K master için nötr kalır, rengi DaVinci Resolve'da verirsiniz." },
-  { key: 'audio_default', label: 'Varsayılan ses', help: 'Video modeline her planda verilen ses kuralı (ör. yalnızca ortam sesi).' },
-];
-const RULES: { key: string; label: string; help: string }[] = [
-  { key: 'bakis_yonu', label: 'Bakış yönü kuralı', help: 'Karakterler kameraya mı bakar, işine mi? Üretilen kare bu kurala göre denetlenir.' },
-  { key: 'anatomi', label: 'Anatomi kuralı', help: 'Uzuv sayısı ve duruş. Bozuk anatomiyi yakalamak için.' },
-  { key: 'fizik', label: 'Fizik ve eşya kuralı', help: 'Havada duran tekerlek, sahte kıvılcım gibi mantık hataları için.' },
+const TABS: { id: 'characters' | 'locations' | 'time_of_day' | 'rules'; label: string }[] = [
+  { id: 'characters', label: 'Karakterler' },
+  { id: 'locations', label: 'Mekânlar' },
+  { id: 'time_of_day', label: 'Günün saatleri' },
+  { id: 'rules', label: 'Çekim dili ve kurallar' },
 ];
 
 /** continuity.json as a cast gallery (cards with previews) plus advanced rules; unknown keys are kept as they are. */
 export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload }: Props) {
   const [autoToken, setAutoToken] = useState(0);
+  const [tab, setTab] = useState<'characters' | 'locations' | 'time_of_day' | 'rules'>('characters');
   let data: Json | null = null;
   try {
     const parsed: unknown = JSON.parse(text);
@@ -50,7 +48,6 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
   );
   if (!data) return raw;
   const d = data;
-  const rules = (d.gorsel_kurallar as Json) || {};
   const neverEn = async (tr: string) => {
     if (!tr.trim()) { emit({ ...d, kacinilacaklar: '', kacinilacaklar_en: '' }); return; }
     try {
@@ -67,37 +64,38 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
     <div className="brief-form">
       <ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
         onAcceptAll={() => setAutoToken((n) => n + 1)} />
-      <CastGallery slug={slug} data={d} emit={emit} notify={notify} onSave={onSave} onReload={onReload} autoToken={autoToken} />
+      <nav className="sub-tabs" role="tablist" aria-label="Görsel süreklilik bölümleri">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`sub-tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>
+            {t.label}
+            {t.id !== 'rules' && <span className="count">{Object.keys((d[t.id] as Json) || {}).length}</span>}
+          </button>
+        ))}
+      </nav>
 
-      <details className="panel">
-        <summary>Gelişmiş: kamera, renk, ses ve kare denetimi kuralları (varsayılanlar hazır)</summary>
-        <div className="brief-grid" style={{ marginTop: 12 }}>
-          <div className="brief-field wide">
-            <label htmlFor="c-never">Bu filmde hiç görünmemesi gerekenler</label>
-            <span className="hint">
-              Önizleme üretiminde "olmasın" listesine eklenir (örn. kale, elektrik kablosu, modern bina). Yazı, filigran, çift yüz,
-              fazladan baş gibi genel hatalar zaten otomatik engellenir.
-            </span>
-            <AutoText id="c-never" value={String(d.kacinilacaklar ?? '')} placeholder="örnek: kale, mazgal, elektrik kablosu, modern sokak lambası"
-              onChange={(e) => emit({ ...d, kacinilacaklar: e.target.value })} onBlur={(e) => neverEn(e.target.value)} />
+      <div hidden={tab === 'rules'} className="tab-pane">
+        <CastGallery slug={slug} data={d} emit={emit} notify={notify} onSave={onSave} onReload={onReload} autoToken={autoToken}
+          tab={tab === 'rules' ? 'characters' : tab} />
+      </div>
+
+      <div hidden={tab !== 'rules'} className="tab-pane">
+      <section className="panel never-card">
+        <div className="panel-title"><span>Bu filmde hiç görünmemesi gerekenler</span></div>
+        <p className="hint">
+          Önizleme üretiminde "olmasın" listesine eklenir (örn. kale, elektrik kablosu, modern bina). Yazı, filigran, çift yüz ve fazladan
+          baş gibi genel hatalar zaten otomatik engellenir.
+        </p>
+        <AutoText id="c-never" value={String(d.kacinilacaklar ?? '')} placeholder="örnek: kale, mazgal, elektrik kablosu, modern sokak lambası"
+          onChange={(e) => emit({ ...d, kacinilacaklar: e.target.value })} onBlur={(e) => neverEn(e.target.value)} />
+        {String(d.kacinilacaklar_en ?? '') && (
+          <div className="tag-row" aria-label="Uygulanan liste">
+            {String(d.kacinilacaklar_en).split(',').map((t) => t.trim()).filter(Boolean).map((t) => <span key={t} className="tag">{t}</span>)}
           </div>
-          {LOCKS.map((l) => (
-            <div key={l.key} className="brief-field wide">
-              <label htmlFor={`c-${l.key}`}>{l.label}</label>
-              <span className="hint">{l.help}</span>
-              <AutoText id={`c-${l.key}`} value={String(d[l.key] ?? '')} onChange={(e) => emit({ ...d, [l.key]: e.target.value })} />
-            </div>
-          ))}
-          {RULES.map((r) => (
-            <div key={r.key} className="brief-field wide">
-              <label htmlFor={`r-${r.key}`}>{r.label}</label>
-              <span className="hint">{r.help}</span>
-              <AutoText id={`r-${r.key}`} value={String(rules[r.key] ?? '')}
-                onChange={(e) => emit({ ...d, gorsel_kurallar: { ...rules, [r.key]: e.target.value } })} />
-            </div>
-          ))}
-        </div>
-      </details>
+        )}
+      </section>
+
+      <RuleCards slug={slug} data={d} emit={emit} notify={notify} />
+      </div>
       {raw}
     </div>
   );

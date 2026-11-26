@@ -15,7 +15,8 @@ from fastapi import HTTPException
 from .brief_draft import _yorumcu
 
 MAX_METIN = 2000
-KINDS = {"karakter": "a person or creature", "mekan": "a place", "saat": "a time of day and lighting"}
+KINDS = {"karakter": "a person or creature", "mekan": "a place", "saat": "a time of day and lighting",
+         "kural": "a camera, color, sound or quality rule for the film's images"}
 
 SISTEM = {
     "tr2en": """You write one short English description for an image model from the director's Turkish description of {kind} in a film.
@@ -25,6 +26,8 @@ One or two comma-separated phrases, no markdown, no director names. Return only 
 for example "Make the beard shorter and the coat red". Say only what changes. No markdown. Return only JSON.""",
     "neg2en": """You turn a Turkish list of things that must NEVER appear in a film image into a short comma-separated English negative prompt
 (nouns and short phrases only, for example "crenellated castle, electric wires, modern buildings"). Return only JSON.""",
+    "rule2en": """You turn the director's Turkish film rule into the precise English phrase an image/video prompt needs.
+Keep technical terms (35mm, anamorphic, Rec.709, LUFS, chiaroscuro). Concise, comma-separated, no markdown. Return only JSON.""",
     "en2tr": """You translate a short English description of {kind} in a film into natural, short Turkish for the director. Return only JSON.""",
 }
 SEMA = {"type": "object", "additionalProperties": False, "required": ["text"], "properties": {"text": {"type": "string"}}}

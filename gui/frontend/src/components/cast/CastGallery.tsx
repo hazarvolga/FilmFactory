@@ -17,6 +17,8 @@ interface Props {
   onReload: () => Promise<void>;
   /** Increases after "accept all" in the brief suggestions: fills Turkish text and starts previews. */
   autoToken: number;
+  /** Which part of the cast is on screen; the gallery stays mounted so running previews are not interrupted. */
+  tab: CastGroup | 'time_of_day';
 }
 
 const GROUP_LABEL: Record<CastGroup, { title: string; add: string; kind: 'karakter' | 'mekan'; ph: string }> = {
@@ -26,7 +28,7 @@ const GROUP_LABEL: Record<CastGroup, { title: string; add: string; kind: 'karakt
 const GROUPS: CastGroup[] = ['characters', 'locations'];
 const key = (g: string, id: string) => `${g}/${id}`;
 
-export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken }: Props) {
+export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken, tab }: Props) {
   const [cast, setCast] = useState<CastData | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<{ group: CastGroup; id: string } | null>(null);
@@ -250,7 +252,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
         </div>
       </section>
 
-      {GROUPS.map((g) => {
+      {GROUPS.filter((g) => g === tab).map((g) => {
         const entries = Object.entries(grp(g));
         const meta = GROUP_LABEL[g];
         return (
@@ -283,7 +285,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
         );
       })}
 
-      <section className="panel">
+      {tab === 'time_of_day' && <section className="panel">
         <div className="panel-title"><span>Günün saatleri ({Object.keys(grp('time_of_day')).length})</span></div>
         <p className="hint">Işığın ve havanın hâli. Aynı saatteki planlar aynı ışığı paylaşır. Görsel gerekmez.</p>
         <div className="time-grid">
@@ -296,7 +298,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
             </div>
           ))}
         </div>
-      </section>
+      </section>}
 
       {open && (
         <CastDrawer slug={slug} id={open.id} value={grp(open.group)[open.id]} busy={busy}
