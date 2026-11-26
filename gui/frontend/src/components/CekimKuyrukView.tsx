@@ -156,6 +156,10 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
   const ramPct = ram ? Math.min(100, (ram.used_gb / Math.max(1, ram.total_gb)) * 100) : 40;
   const mlxPct = ram ? Math.min(100, (ram.mlx_serve_rss_gb / Math.max(1, ram.total_gb)) * 100) : 5;
 
+  // Shooting layers follow the film's own aspect (21:9 films are not 16:9).
+  const taslakRes = projectState?.aspect_specs.keyframe_taslak_res || '640x384';
+  const kilitRes = projectState?.aspect_specs.keyframe_res || '1344x768';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="view-header" style={{ marginBottom: 0 }}>
@@ -199,14 +203,14 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
               onClick={() => setKatman('taslak')}
             >
               <div className="mode-option-title">Taslak (Draft)</div>
-              <div className="mode-option-sub">640x384 · 6 adim · ~1.7 dk / plan</div>
+              <div className="mode-option-sub">{taslakRes} · 6 adim · ~1.7 dk / plan</div>
             </button>
             <button
               className={`mode-option ${katman === 'kilit' ? 'active' : ''}`}
               onClick={() => setKatman('kilit')}
             >
               <div className="mode-option-title">Kilit (Final)</div>
-              <div className="mode-option-sub">1344x768 · 6 adim · ~14 dk / plan</div>
+              <div className="mode-option-sub">{kilitRes} · 6 adim · ~14 dk / plan</div>
             </button>
           </div>
 
@@ -238,7 +242,7 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
           <div className="setting-row">
             <span style={{ color: 'var(--text-secondary)' }}>Cikis ve Master Hedefi</span>
             <span className="mono" style={{ fontSize: 11.5 }}>
-              {katman === 'taslak' ? '640x384 (Taslak)' : '1344x768 (Kilit)'} -&gt;{' '}
+              {katman === 'taslak' ? `${taslakRes} (Taslak)` : `${kilitRes} (Kilit)`} -&gt;{' '}
               {projectState?.aspect_specs.master_res} ({projectState?.aspect})
             </span>
           </div>

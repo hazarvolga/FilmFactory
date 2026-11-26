@@ -119,7 +119,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
           {stage === 'cekim' && (
             <CekimKuyrukView slug={slug} projectState={state} telemetry={telemetry} notify={notify} onJobStarted={jobStarted} />
           )}
-          {stage === 'dailies' && <DailiesView slug={slug} notify={notify} />}
+          {stage === 'dailies' && <DailiesView slug={slug} aspect={state?.aspect} notify={notify} />}
           {stage === 'kurgu' && <KurguView slug={slug} notify={notify} onJobStarted={jobStarted} />}
           {stage === 'master' && <MasterTeslimView slug={slug} mode="master" notify={notify} onJobStarted={jobStarted} />}
           {stage === 'lisans' && <MasterTeslimView slug={slug} mode="lisans" notify={notify} onJobStarted={jobStarted} />}

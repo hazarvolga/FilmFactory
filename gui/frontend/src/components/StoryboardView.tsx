@@ -24,6 +24,8 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
   const [dragging, setDragging] = useState<{ startX: number; startY: number } | null>(null);
   const [busyJobLog, setBusyJobLog] = useState<string[]>([]);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  // Real pixel size of the keyframe being edited: older films keep 1344x560 frames while the spec says 1344x576.
+  const [imgDims, setImgDims] = useState<[number, number] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [intent, setIntent] = useState<IntentOverview | null>(null);
   const ord = useShotOrder(slug, data, setData, notify);
@@ -134,7 +136,8 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
   const openRegionalModal = (shot: ShotItem) => {
     setEditShot(shot);
     setInstructionEn('');
-    const [w, h] = (data?.aspect_specs.keyframe_res || '1344x560').split('x').map(Number);
+    setImgDims(null);
+    const [w, h] = (data?.aspect_specs.keyframe_res || '1344x576').split('x').map(Number);
     setDragBox({
       x: Math.round(w * 0.25),
       y: Math.round(h * 0.2),
@@ -143,11 +146,14 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
     });
   };
 
+  const editDims = (): [number, number] =>
+    imgDims || (data?.aspect_specs.keyframe_res || '1344x576').split('x').map(Number) as [number, number];
+
   const toImageCoords = (clientX: number, clientY: number) => {
     const el = stageRef.current;
-    if (!el || !data) return { ix: 0, iy: 0, maxW: 1344, maxH: 560 };
+    if (!el || !data) return { ix: 0, iy: 0, maxW: 1344, maxH: 576 };
     const rect = el.getBoundingClientRect();
-    const [maxW, maxH] = data.aspect_specs.keyframe_res.split('x').map(Number);
+    const [maxW, maxH] = editDims();
     const rx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     const ry = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
     return { ix: Math.round(rx * maxW), iy: Math.round(ry * maxH), maxW, maxH };
@@ -320,6 +326,11 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
                     {shot.id} · {shot.priority}
                   </span>
                   <span className="frame-tag">{shot.duration_s}s</span>
+                  {(() => {
+                    const it = intent?.shots.find((x) => x.id === shot.id);
+                    return it && (it.two_frame || it.end_keyframe)
+                      ? <span className="frame-tag flf2v" title="Başlangıç ve bitiş karesiyle çekilir">FLF2V · +son kare{it.end_keyframe ? '' : ' (eksik)'}</span> : null;
+                  })()}
                   {intent?.zorunlu && (() => {
                     const st = intent.shots.find((x) => x.id === shot.id)?.state;
                     return <span className={`frame-tag niyet-${st || 'yok'}`}>niyet: {st === 'ok' ? 'onayli' : st || 'yok'}</span>;
@@ -443,9 +454,10 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
                 }}
                 onMouseUp={() => setDragging(null)}
               >
-                <img src={mediaUrl(slug, editShot.keyframe)} alt={editShot.id} />
+                <img src={mediaUrl(slug, editShot.keyframe)} alt={editShot.id}
+                  onLoad={(e) => setImgDims([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />
                 {dragBox && (() => {
-                  const [maxW, maxH] = data.aspect_specs.keyframe_res.split('x').map(Number);
+                  const [maxW, maxH] = editDims();
                   return (
                     <div
                       className="mask-rect"

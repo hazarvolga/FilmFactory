@@ -4,11 +4,15 @@ import type { DailiesData } from '../types';
 
 interface Props {
   slug: string;
+  aspect?: string;
   notify: (msg: string) => void;
 }
 
-export function DailiesView({ slug, notify }: Props) {
+export function DailiesView({ slug, aspect, notify }: Props) {
   const [data, setData] = useState<DailiesData | null>(null);
+  // One <video> at a time: 39 simultaneous players choke the browser (ERR_ABORTED), so takes show their contact sheet first.
+  const [playing, setPlaying] = useState<string | null>(null);
+  const ratioClass = aspect === '21:9' ? 'ratio-21x9' : 'ratio-16x9';
 
   const load = useCallback(async () => {
     try {
@@ -77,13 +81,20 @@ export function DailiesView({ slug, notify }: Props) {
 
             <div className="storyboard-grid">
               {group.takes.map((t) => (
-                <div key={t.take} className="shot-card">
-                  <div className="shot-frame-wrap ratio-16x9">
-                    {t.mp4_rel ? (
-                      <video controls preload="metadata" poster={t.sheet_rel ? mediaUrl(slug, t.sheet_rel) : undefined} src={mediaUrl(slug, t.mp4_rel)} />
-                    ) : t.sheet_rel ? (
-                      <img src={mediaUrl(slug, t.sheet_rel)} alt={t.take} />
-                    ) : null}
+                <div key={t.take} className={`shot-card ${t.karar === 'SECILDI' ? 'take-selected' : ''}`}>
+                  <div className={`shot-frame-wrap dailies-frame ${ratioClass}`}>
+                    {playing === t.take && t.mp4_rel ? (
+                      <video controls autoPlay preload="auto" src={mediaUrl(slug, t.mp4_rel)} />
+                    ) : (
+                      <>
+                        {t.sheet_rel && <img src={mediaUrl(slug, t.sheet_rel)} alt={`${t.take} kontakt paftası`} loading="lazy" />}
+                        {t.mp4_rel && (
+                          <button className="play-btn" aria-label={`${t.take} oynat`} onClick={() => setPlaying(t.take)}>
+                            ▶ Oynat
+                          </button>
+                        )}
+                      </>
+                    )}
                   </div>
                   <div className="shot-body">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -100,9 +111,9 @@ export function DailiesView({ slug, notify }: Props) {
                     </div>
                     <div className="shot-foot">
                       <div className="actions-row" style={{ gap: 5 }}>
-                        <button className="btn btn-sm btn-primary" onClick={() => handleVote(t.take, 'SECILDI')}>SECILDI</button>
-                        <button className="btn btn-sm" onClick={() => handleVote(t.take, 'YEDEK')}>YEDEK</button>
-                        <button className="btn btn-sm btn-danger" onClick={() => handleVote(t.take, 'RED')}>RED</button>
+                        <button className={`btn btn-sm btn-primary vote ${t.karar === 'SECILDI' ? 'on' : ''}`} aria-pressed={t.karar === 'SECILDI'} onClick={() => handleVote(t.take, 'SECILDI')}>SECILDI</button>
+                        <button className={`btn btn-sm vote ${t.karar === 'YEDEK' ? 'on' : ''}`} aria-pressed={t.karar === 'YEDEK'} onClick={() => handleVote(t.take, 'YEDEK')}>YEDEK</button>
+                        <button className={`btn btn-sm btn-danger vote ${t.karar === 'RED' ? 'on' : ''}`} aria-pressed={t.karar === 'RED'} onClick={() => handleVote(t.take, 'RED')}>RED</button>
                       </div>
                       {t.mp4_rel && (
                         <button className="btn btn-ghost btn-sm" onClick={() => handleReveal(t.mp4_rel!)}>

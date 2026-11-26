@@ -24,6 +24,7 @@ export function StoryboardSteps({ data, intent, onBuildBoard }: Props) {
   const boardReady = data.boards.length > 0;
   const sbGate = data.approvals?.kapilar.find((k) => k.ad === 'storyboard');
   const sbOk = Boolean(sbGate) && !sbGate?.sorun;
+  const sbRequired = Boolean(data.approvals?.zorunlu);
 
   const steps: Step[] = [
     { label: 'Plan niyetleri', done: niyetOk === n,
@@ -33,7 +34,9 @@ export function StoryboardSteps({ data, intent, onBuildBoard }: Props) {
     { label: 'Goz denetimi', done: eyeOk === n,
       hint: `${eyeOk}/${n} kare. Her kartta Bakis yonu, Anatomi ve Fizik rozetlerini kontrol edip isaretleyin.` },
     { label: 'Pafta', done: boardReady, hint: boardReady ? 'Pafta hazir.' : 'Kareler tamamsa paftayi olusturun.' },
-    { label: 'Storyboard onayi', done: sbOk, hint: 'Paftaya bakip asagidaki onay kutusuna kendi notunuzu yazin.' },
+    { label: 'Storyboard onayi', done: sbOk, hint: sbRequired
+        ? 'Paftaya bakip asagidaki onay kutusuna kendi notunuzu yazin.'
+        : 'Bu film eski hatta: onay kutusu yok. Paftaya bakip kareleri kontrol etmeniz yeterli.' },
   ];
   const next = steps.findIndex((s) => !s.done);
 

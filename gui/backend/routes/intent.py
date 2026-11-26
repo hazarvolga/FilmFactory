@@ -122,7 +122,7 @@ async def intent_overview(slug: str) -> dict[str, Any]:
             "end_keyframe": shot.get("end_keyframe"),
             "end_prompt": shot.get("end_prompt", ""),
             "end_candidates": _end_candidates(slug, sid),
-            "two_frame": bool(card) and card["kart"].get("plan_turu") in two_frame,
+            "two_frame": (bool(card) and card["kart"].get("plan_turu") in two_frame) or bool(shot.get("end_keyframe")),
             "fps": shot.get("fps") or shotlist.get("fps") or VARSAYILAN_FPS,
         })
     return {"zorunlu": bool(approvals.get("zorunlu")), "shots": shots,

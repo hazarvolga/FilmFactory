@@ -22,7 +22,7 @@ from .telemetry import is_fsq_available
 
 ASPECT_SPECS = {
     "21:9": {
-        "keyframe_res": "1344x560",
+        "keyframe_res": "1344x576",
         "keyframe_taslak_res": "768x320",
         "master_res": "3840x1608",
         "master_preset": "youtube_4k_21x9",
@@ -733,7 +733,9 @@ def read_edit_overview(slug: str) -> dict[str, Any]:
                 for f in sorted(sub.iterdir()):
                     if f.is_file() and f.suffix.lower() in (".mp4", ".edl", ".fcpxml", ".mov"):
                         rel = str(f.relative_to(film_dir))
-                        exports.append({"name": f.name, "rel_path": rel, "ext": f.suffix.lower().lstrip(".")})
+                        exports.append({"name": f.name, "rel_path": rel, "ext": f.suffix.lower().lstrip("."),
+                                        "mtime": int(f.stat().st_mtime)})
+    exports.sort(key=lambda e: e["mtime"], reverse=True)  # newest first: the latest cut is the default preview
     return {
         "slug": slug,
         "edit_json": edit_json,
@@ -752,8 +754,8 @@ def read_master(slug: str) -> dict[str, Any]:
     clips_4k: list[dict[str, str]] = []
     dir_4k = film_dir / "08_teslim" / "4k"
     if dir_4k.exists():
-        for mp4 in sorted(dir_4k.glob("*.mp4")):
-            clips_4k.append({"name": mp4.name, "rel_path": f"08_teslim/4k/{mp4.name}"})
+        for mp4 in sorted(dir_4k.glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True):
+            clips_4k.append({"name": mp4.name, "rel_path": f"08_teslim/4k/{mp4.name}", "mtime": int(mp4.stat().st_mtime)})
 
     masters: list[dict[str, str]] = []
     for folder_rel in ("08_teslim/masters", "08_teslim", "05_kurgu"):
@@ -761,7 +763,8 @@ def read_master(slug: str) -> dict[str, Any]:
         if folder.exists():
             for f in sorted(folder.iterdir()):
                 if f.is_file() and f.suffix.lower() in (".mp4", ".mov"):
-                    masters.append({"name": f.name, "rel_path": f"{folder_rel}/{f.name}"})
+                    masters.append({"name": f.name, "rel_path": f"{folder_rel}/{f.name}", "mtime": int(f.stat().st_mtime)})
+    masters.sort(key=lambda m: m["mtime"], reverse=True)
 
     lic_path = film_dir / "08_teslim" / "LICENSE_REPORT.md"
     lic_md = lic_path.read_text(encoding="utf-8", errors="replace") if lic_path.exists() else ""

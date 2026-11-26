@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch, subscribeJobLogs } from '../api';
+import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
 import type { MasterData } from '../types';
 import { MasterTools } from './actions/MasterTools';
 
@@ -16,6 +16,7 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
   const [codec, setCodec] = useState('hevc10');
   const [sourceRel, setSourceRel] = useState('');
   const [qcOutput, setQcOutput] = useState('');
+  const [preview, setPreview] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -138,6 +139,12 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
     );
   }
 
+  // 4K clips and masters in one list, newest first within each group; either can be played in place.
+  const files = [
+    ...(data?.clips_4k || []).map((c) => ({ ...c, kind: '4k' as const })),
+    ...(data?.masters || []).map((m) => ({ ...m, kind: 'master' as const })),
+  ].filter((f, i, all) => all.findIndex((x) => x.rel_path === f.rel_path) === i);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="view-header" style={{ marginBottom: 0 }}>
@@ -198,12 +205,23 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
         </div>
 
         <div className="panel">
-          <div className="panel-title"><span>Mevcut Master ve 4K Dosyalari ({data?.masters.length || 0})</span></div>
+          <div className="panel-title"><span>Mevcut Master ve 4K Dosyaları ({files.length})</span></div>
+          {preview && (
+            <video key={preview} controls autoPlay preload="auto" src={mediaUrl(slug, preview)}
+              style={{ width: '100%', maxHeight: 260, background: '#000', borderRadius: 10, marginBottom: 10 }} />
+          )}
           <div className="queue-list">
-            {(data?.masters || []).map((m) => (
-              <div key={m.rel_path} className="queue-row" style={{ gridTemplateColumns: '1fr 90px' }}>
-                <span className="mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.rel_path}</span>
-                <button className="btn btn-sm" onClick={() => handleReveal(m.rel_path)}>Finder</button>
+            {files.length === 0 && <p className="hint">Henüz master ya da 4K klip yok.</p>}
+            {files.map((m) => (
+              <div key={m.rel_path} className="queue-row" style={{ gridTemplateColumns: '1fr 150px' }}>
+                <span className="mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {m.kind === '4k' && <span className="gate-chip gate-next" style={{ marginRight: 6 }}>4K</span>}{m.rel_path}
+                </span>
+                <span className="actions-row" style={{ gap: 5 }}>
+                  <button className={`btn btn-sm ${preview === m.rel_path ? 'btn-primary' : ''}`}
+                    onClick={() => setPreview(preview === m.rel_path ? '' : m.rel_path)}>{preview === m.rel_path ? 'Kapat' : 'Oynat'}</button>
+                  <button className="btn btn-sm" onClick={() => handleReveal(m.rel_path)}>Finder</button>
+                </span>
               </div>
             ))}
           </div>

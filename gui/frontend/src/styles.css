@@ -542,3 +542,14 @@ html, body, #root {
 .cont-row > .btn { margin-top: 22px; }
 .empty-state { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); margin-top: 8px; }
 @media (max-width: 900px) { .license-grid { grid-template-columns: 1fr; } .cont-row { grid-template-columns: 1fr auto; } }
+
+/* ---- v3: AMAT hizalamasi ---- */
+.frame-tag.flf2v { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--border-amber); }
+.dailies-frame { position: relative; background: #000; }
+.dailies-frame img, .dailies-frame video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.play-btn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 1px solid var(--border-strong); background: rgba(11,10,9,0.78); color: var(--text-primary); border-radius: 999px; padding: 7px 16px; font-size: 12.5px; cursor: pointer; }
+.play-btn:hover { border-color: var(--amber); color: var(--amber); }
+.shot-card.take-selected { border-color: rgba(94, 163, 119, 0.55); box-shadow: 0 0 0 1px rgba(94, 163, 119, 0.25); }
+.vote:not(.on) { opacity: 0.6; }
+.vote.on { opacity: 1; box-shadow: inset 0 0 0 1px currentColor; }
+.file-row.current { background: var(--amber-soft); }

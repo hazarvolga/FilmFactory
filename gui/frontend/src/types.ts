@@ -290,8 +290,8 @@ export interface MasterData {
   look: number;
   color_standard: string;
   target_lufs: number;
-  clips_4k: { name: string; rel_path: string }[];
-  masters: { name: string; rel_path: string }[];
+  clips_4k: { name: string; rel_path: string; mtime?: number }[];
+  masters: { name: string; rel_path: string; mtime?: number }[];
   license_report_exists: boolean;
   license_report_md: string;
 }
