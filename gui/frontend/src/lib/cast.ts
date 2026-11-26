@@ -1,0 +1,41 @@
+/** Cast (characters, locations, times of day): entries in continuity.json are plain text or an object. */
+export type Json = Record<string, unknown>;
+export type CastGroup = 'characters' | 'locations';
+
+export interface Candidate { rel_path: string; name: string; revize: boolean }
+export interface CastData { adaylar: Record<CastGroup, Record<string, Candidate[]>> }
+
+export const dict = (v: unknown): Json =>
+  v && typeof v === 'object' ? { ...(v as Json) } : typeof v === 'string' && v ? { description: v } : {};
+
+export const trOf = (v: unknown): string => String(dict(v).tr ?? '');
+export const enOf = (v: unknown): string => {
+  const d = dict(v);
+  return String(d.description ?? d.lock_tokens ?? d.tarif ?? '');
+};
+export const refOf = (v: unknown): string | null => String(dict(v).ref || '') || null;
+
+/** New entry value with `patch` applied; the English text keeps the key the skill already reads. */
+export function patchEntry(v: unknown, patch: { tr?: string; en?: string; ref?: string | null }): unknown {
+  const d = dict(v);
+  if (patch.tr !== undefined) d.tr = patch.tr;
+  if (patch.en !== undefined) {
+    const key = 'lock_tokens' in d && !('description' in d) ? 'lock_tokens' : 'description';
+    d[key] = patch.en;
+  }
+  if (patch.ref === null) { delete d.ref; delete d.stres; } else if (patch.ref) d.ref = patch.ref;
+  return d;
+}
+
+const TR = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' } as Record<string, string>;
+export function slugify(name: string): string {
+  return name.toLowerCase().replace(/[çğıöşüâîû]/g, (c) => TR[c] || c).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+}
+
+export function uniqueId(base: string, taken: string[]): string {
+  const root = base || 'yeni';
+  if (!taken.includes(root)) return root;
+  let n = 2;
+  while (taken.includes(`${root}_${n}`)) n += 1;
+  return `${root}_${n}`;
+}

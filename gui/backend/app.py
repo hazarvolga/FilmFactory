@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import GUI_DIST_DIR, PORT, sinema_version
-from .routes import approvals, audio, intent, master, music, projects, queue, shoot, storyboard, system
+from .routes import approvals, audio, cast, intent, master, music, projects, queue, shoot, storyboard, system
 
 ALLOWED_HOSTS = frozenset({
     f"127.0.0.1:{PORT}",
@@ -54,6 +54,7 @@ for router in (
     shoot.router,
     queue.router,
     master.router,
+    cast.router,
 ):
     app.include_router(router, prefix="/api")
 

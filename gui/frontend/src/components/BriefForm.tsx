@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { apiFetch } from '../api';
 import { FIELDS, parseBrief, serializeBrief } from '../lib/brief';
+import { AutoText } from './AutoText';
 
 interface Props {
   slug: string;
@@ -25,6 +26,8 @@ export function BriefForm({ slug, briefMd, anlatim, onChange, onAnlatim, notify,
   const required = rows.filter((r) => meta(r.key).required);
   const optional = rows.filter((r) => !meta(r.key).required);
   const missing = required.filter((r) => !r.value.trim());
+  // Lines this film's own brief has that the guided form does not know (e.g. AMAT: Görsel Dil, Dil & Ses): kept editable.
+  const extra = parseBrief(briefMd).filter((r) => !r.key && r.label);
   const chars = anlatim.length;
 
   const set = (index: number, value: string) => {
@@ -114,6 +117,21 @@ export function BriefForm({ slug, briefMd, anlatim, onChange, onAnlatim, notify,
       </section>
 
       {afterRequired}
+
+      {extra.length > 0 && (
+        <section className="panel">
+          <div className="panel-title"><span>Bu filme özel notlar ({extra.length})</span></div>
+          <p className="hint">Brief dosyanızdaki ek satırlar. Olduğu gibi korunur, buradan düzenleyebilirsiniz.</p>
+          <div className="brief-grid">
+            {extra.map((r) => (
+              <div key={r.index} className="brief-field wide">
+                <label htmlFor={`brief-${r.index}`}>{r.label}</label>
+                <AutoText id={`brief-${r.index}`} value={r.value} onChange={(e) => set(r.index, e.target.value)} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <details className="panel brief-optional">
         <summary>İsteğe bağlı ayrıntılar ({optional.filter((r) => r.value.trim()).length}/{optional.length} dolu)</summary>

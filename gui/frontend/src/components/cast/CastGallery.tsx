@@ -1,0 +1,311 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiFetch } from '../../api';
+import {
+  enOf, patchEntry, refOf, slugify, trOf, uniqueId,
+  type CastData, type CastGroup, type Json,
+} from '../../lib/cast';
+import { AutoText } from '../AutoText';
+import { CastCard } from './CastCard';
+import { CastDrawer } from './CastDrawer';
+
+interface Props {
+  slug: string;
+  data: Json;
+  emit: (next: Json) => void;
+  notify: (msg: string) => void;
+  onSave: () => Promise<boolean>;
+  onReload: () => Promise<void>;
+  /** Increases after "accept all" in the brief suggestions: fills Turkish text and starts previews. */
+  autoToken: number;
+}
+
+const GROUP_LABEL: Record<CastGroup, { title: string; add: string; kind: 'karakter' | 'mekan'; ph: string }> = {
+  characters: { title: 'Karakterler', add: '+ Karakter ekle', kind: 'karakter', ph: 'örnek: Yaşlı balıkçı' },
+  locations: { title: 'Mekânlar', add: '+ Mekân ekle', kind: 'mekan', ph: 'örnek: Mutfak penceresi' },
+};
+const GROUPS: CastGroup[] = ['characters', 'locations'];
+const key = (g: string, id: string) => `${g}/${id}`;
+
+export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken }: Props) {
+  const [cast, setCast] = useState<CastData | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ group: CastGroup; id: string } | null>(null);
+  const [adding, setAdding] = useState<CastGroup | null>(null);
+  const [draft, setDraft] = useState({ ad: '', tr: '' });
+  const [queue, setQueue] = useState<{ done: number; total: number } | null>(null);
+  const dataRef = useRef(data);
+  const emitRef = useRef(emit);
+  dataRef.current = data;
+  emitRef.current = emit;
+  const stop = useRef(false);
+  const serial = useRef<Promise<unknown>>(Promise.resolve());
+  const translated = useRef<Record<string, string>>({});
+  const seeded = useRef(false);
+
+  const grp = (g: string): Json => (dataRef.current[g] as Json) || {};
+  const loadCast = useCallback(async () => {
+    try {
+      setCast(await apiFetch<CastData>(`/api/projects/${slug}/cast`));
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Kadro adayları okunamadı');
+    }
+  }, [slug, notify]);
+  useEffect(() => { loadCast(); }, [loadCast]);
+
+  // Entries that already have both texts count as translated, so only edits trigger a translation.
+  useEffect(() => {
+    if (seeded.current) return;
+    seeded.current = true;
+    for (const g of [...GROUPS, 'time_of_day']) {
+      for (const [id, v] of Object.entries(grp(g))) if (trOf(v) && enOf(v)) translated.current[key(g, id)] = trOf(v);
+    }
+  }, []);
+
+  /** Backend calls share one GPU and one model slot: run them one after another. */
+  const enqueue = <T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = serial.current.then(fn, fn);
+    serial.current = next.catch(() => undefined);
+    return next;
+  };
+
+  const setEntry = (g: string, id: string, patch: Parameters<typeof patchEntry>[1]) =>
+    emitRef.current({ ...dataRef.current, [g]: { ...grp(g), [id]: patchEntry(grp(g)[id], patch) } });
+
+  const kindOf = (g: string) => (g === 'characters' ? 'karakter' : g === 'locations' ? 'mekan' : 'saat');
+  const post = async <T,>(path: string, body?: unknown): Promise<T> => {
+    for (let i = 0; ; i += 1) {
+      try {
+        return await apiFetch<T>(`/api/projects/${slug}${path}`, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+      } catch (err: unknown) {
+        // A shooting job (sd-cli) may hold the GPU for a moment: wait and retry a few times before giving up.
+        if (i < 3 && err instanceof Error && err.message.includes('sd-cli')) {
+          await new Promise((r) => setTimeout(r, 5000));
+          continue;
+        }
+        throw err;
+      }
+    }
+  };
+
+  /** Turkish -> English description when the Turkish text changed. */
+  const syncEnglish = async (g: string, id: string, text: string): Promise<void> => {
+    if (!text.trim() || translated.current[key(g, id)] === text) return;
+    try {
+      const r = await enqueue(() => post<{ text: string }>('/cast/translate', { text, mode: 'tr2en', kind: kindOf(g) }));
+      translated.current[key(g, id)] = text;
+      setEntry(g, id, { en: r.text });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Çeviri yapılamadı');
+    }
+  };
+
+  const fillTurkish = async () => {
+    const todo = [...GROUPS, 'time_of_day' as const].flatMap((g) =>
+      Object.entries(grp(g)).filter(([, v]) => !trOf(v) && enOf(v)).map(([id, v]) => ({ g, id, en: enOf(v) })));
+    for (const t of todo) {
+      try {
+        const r = await enqueue(() => post<{ text: string }>('/cast/translate', { text: t.en, mode: 'en2tr', kind: kindOf(t.g) }));
+        translated.current[key(t.g, t.id)] = r.text;
+        setEntry(t.g, t.id, { tr: r.text });
+      } catch (err: unknown) {
+        notify(err instanceof Error ? err.message : 'Türkçe karşılık üretilemedi');
+        return;
+      }
+    }
+    if (todo.length) notify(`${todo.length} kayıt için Türkçe karşılık hazırlandı. Kontrol edip kaydedin.`);
+  };
+
+  const previewOne = async (g: CastGroup, id: string): Promise<boolean> => {
+    const v = grp(g)[id];
+    if (!trOf(v).trim() && !enOf(v).trim()) { notify(`${id}: önce bir tarif yazın.`); return false; }
+    setBusy(key(g, id));
+    try {
+      await syncEnglish(g, id, trOf(v));
+      const en = enOf(grp(g)[id]).trim();
+      const r = await enqueue(() => post<{ en: string }>(`/cast/${g}/${id}/preview`, { tr: trOf(v), en, aday: 2 }));
+      if (r.en && r.en !== en) setEntry(g, id, { en: r.en });
+      await loadCast();
+      return true;
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Önizleme üretilemedi');
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const previewAll = async () => {
+    const todo = GROUPS.flatMap((g) => Object.entries(grp(g)).map(([id, v]) => ({ g, id, v })))
+      .filter(({ g, id, v }) => !refOf(v) && !(cast?.adaylar[g][id]?.length) && (trOf(v) || enOf(v)));
+    if (!todo.length) { notify('Önizlemesi eksik kayıt yok.'); return; }
+    stop.current = false;
+    setQueue({ done: 0, total: todo.length });
+    for (let i = 0; i < todo.length; i += 1) {
+      if (stop.current) break;
+      if (!(await previewOne(todo[i].g, todo[i].id))) break;
+      setQueue({ done: i + 1, total: todo.length });
+    }
+    setQueue(null);
+  };
+
+  const lastToken = useRef(autoToken);
+  useEffect(() => {
+    if (autoToken === lastToken.current) return;
+    lastToken.current = autoToken;
+    (async () => { await fillTurkish(); await previewAll(); })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoToken]);
+
+  const revise = async (g: CastGroup, id: string, dosya: string, note: string) => {
+    setBusy(key(g, id));
+    try {
+      const r = await enqueue(() => post<{ talimat: string }>(`/cast/${g}/${id}/revise`, { dosya, not_tr: note }));
+      notify(`Revize isteği uygulandı: ${r.talimat}`);
+      await loadCast();
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Revize yapılamadı');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const lock = async (g: CastGroup, id: string, dosya: string) => {
+    setBusy(key(g, id));
+    try {
+      if (!(await onSave())) return;
+      const r = await post<{ uyari: string }>(`/cast/${g}/${id}/lock`, { dosya });
+      await onReload();
+      await loadCast();
+      notify(`${id} kilitlendi.${r.uyari ? ` ${r.uyari.split('\n').slice(-1)[0]}` : ''}`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Kilitlenemedi');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const unlock = async (g: CastGroup, id: string) => {
+    setBusy(key(g, id));
+    try {
+      await post(`/cast/${g}/${id}/unlock`);
+      await onReload();
+      await loadCast();
+      notify(`${id} kilidi açıldı.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Kilit açılamadı');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = (g: CastGroup, id: string) => {
+    const rest = Object.fromEntries(Object.entries(grp(g)).filter(([k]) => k !== id));
+    emit({ ...data, [g]: rest });
+    setOpen(null);
+  };
+
+  const addEntry = async (g: CastGroup) => {
+    const id = uniqueId(slugify(draft.ad), Object.keys(grp(g)));
+    emit({ ...data, [g]: { ...grp(g), [id]: { tr: draft.tr.trim() || draft.ad.trim() } } });
+    setAdding(null);
+    const text = draft.tr.trim() || draft.ad.trim();
+    setDraft({ ad: '', tr: '' });
+    await syncEnglish(g, id, text);
+  };
+
+  const all = GROUPS.flatMap((g) => Object.entries(grp(g)).map(([id, v]) => ({ g, id, v })));
+  const locked = all.filter((x) => refOf(x.v)).length;
+  const withPrev = all.filter((x) => !refOf(x.v) && (cast?.adaylar[x.g][x.id]?.length || 0) > 0).length;
+  const missingTr = [...all.map((x) => x.v), ...Object.values(grp('time_of_day'))].filter((v) => !trOf(v) && enOf(v)).length;
+  const missingPrev = all.filter((x) => !refOf(x.v) && !(cast?.adaylar[x.g][x.id]?.length)).length;
+
+  return (
+    <>
+      <section className="panel cast-summary">
+        <div className="cast-stats">
+          <div><b>{GROUPS.reduce((n, g) => n + Object.keys(grp(g)).length, 0)}</b><span>kayıt</span></div>
+          <div><b>{locked}</b><span>kilitli</span></div>
+          <div><b>{withPrev}</b><span>seçim bekliyor</span></div>
+          <div><b>{missingPrev}</b><span>önizlemesiz</span></div>
+        </div>
+        <div className="cast-progress" role="progressbar" aria-valuenow={locked} aria-valuemax={all.length}>
+          <span style={{ width: `${all.length ? (locked / all.length) * 100 : 0}%` }} />
+        </div>
+        <div className="actions-row">
+          {queue ? (
+            <>
+              <span className="hint">Önizleme üretiliyor: {queue.done}/{queue.total}</span>
+              <button className="btn btn-sm" onClick={() => { stop.current = true; }}>Durdur</button>
+            </>
+          ) : (
+            <button className="btn btn-primary" disabled={!!busy || missingPrev === 0} onClick={previewAll}>
+              Tüm önizlemeleri üret ({missingPrev})
+            </button>
+          )}
+          {missingTr > 0 && !queue && (
+            <button className="btn btn-sm" disabled={!!busy} onClick={fillTurkish}>Türkçe karşılıkları üret ({missingTr})</button>
+          )}
+        </div>
+      </section>
+
+      {GROUPS.map((g) => {
+        const entries = Object.entries(grp(g));
+        const meta = GROUP_LABEL[g];
+        return (
+          <section key={g} className="panel">
+            <div className="panel-title">
+              <span>{meta.title} ({entries.length})</span>
+              <button className="btn btn-sm" onClick={() => setAdding(adding === g ? null : g)}>{meta.add}</button>
+            </div>
+            {adding === g && (
+              <div className="add-form">
+                <input className="input-field" placeholder={meta.ph} value={draft.ad} aria-label="Ad"
+                  onChange={(e) => setDraft({ ...draft, ad: e.target.value })} />
+                <AutoText value={draft.tr} placeholder="Türkçe tarif (boş bırakırsanız ad kullanılır)" aria-label="Türkçe tarif"
+                  onChange={(e) => setDraft({ ...draft, tr: e.target.value })} />
+                <button className="btn btn-primary btn-sm" disabled={!draft.ad.trim()} onClick={() => addEntry(g)}>Ekle</button>
+              </div>
+            )}
+            {entries.length === 0 && adding !== g && (
+              <p className="hint">Henüz yok. Yukarıdaki "Brief'ten öner" ile doldurabilir ya da "{meta.add}" diyebilirsiniz.</p>
+            )}
+            <div className="cast-grid">
+              {entries.map(([id, v]) => (
+                <CastCard key={id} slug={slug} id={id} value={v} candidates={cast?.adaylar[g][id] || []}
+                  busy={busy} working={busy === key(g, id)}
+                  onTr={(t) => setEntry(g, id, { tr: t })} onTrBlur={(t) => syncEnglish(g, id, t)}
+                  onOpen={() => setOpen({ group: g, id })} onPreview={() => previewOne(g, id)} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+
+      <section className="panel">
+        <div className="panel-title"><span>Günün saatleri ({Object.keys(grp('time_of_day')).length})</span></div>
+        <p className="hint">Işığın ve havanın hâli. Aynı saatteki planlar aynı ışığı paylaşır. Görsel gerekmez.</p>
+        <div className="time-grid">
+          {Object.entries(grp('time_of_day')).map(([id, v]) => (
+            <div key={id} className="time-card">
+              <strong>{id.replace(/_/g, ' ')}</strong>
+              <AutoText value={trOf(v)} placeholder={enOf(v) ? 'Türkçe karşılığı yazın' : 'Türkçe tarif'} aria-label={`${id} Türkçe tarifi`}
+                onChange={(e) => setEntry('time_of_day', id, { tr: e.target.value })}
+                onBlur={(e) => syncEnglish('time_of_day', id, e.target.value)} />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {open && (
+        <CastDrawer slug={slug} id={open.id} value={grp(open.group)[open.id]} busy={busy}
+          candidates={cast?.adaylar[open.group][open.id] || []} onClose={() => setOpen(null)}
+          onPreview={() => previewOne(open.group, open.id)}
+          onRevise={(d, n) => revise(open.group, open.id, d, n)}
+          onLock={(d) => lock(open.group, open.id, d)} onUnlock={() => unlock(open.group, open.id)}
+          onDelete={() => remove(open.group, open.id)}
+          onTr={(t) => setEntry(open.group, open.id, { tr: t })} onTrBlur={(t) => syncEnglish(open.group, open.id, t)} />
+      )}
+    </>
+  );
+}
+

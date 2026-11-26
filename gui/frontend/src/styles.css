@@ -553,3 +553,45 @@ html, body, #root {
 .vote:not(.on) { opacity: 0.6; }
 .vote.on { opacity: 1; box-shadow: inset 0 0 0 1px currentColor; }
 .file-row.current { background: var(--amber-soft); }
+
+/* ---- v3: kadro galerisi (karakter ve mekan kartlari) ---- */
+.cast-summary { display: flex; flex-direction: column; gap: 12px; }
+.cast-stats { display: flex; gap: 28px; flex-wrap: wrap; }
+.cast-stats div { display: flex; flex-direction: column; }
+.cast-stats b { font-size: 22px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.cast-stats span { font-size: 11px; color: var(--text-secondary); }
+.cast-progress { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.06); overflow: hidden; }
+.cast-progress span { display: block; height: 100%; background: var(--sage); transition: width .3s; }
+.cast-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; margin-top: 12px; }
+.cast-card { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-panel); overflow: hidden; display: flex; flex-direction: column; }
+.cast-card.st-locked { border-color: rgba(94, 163, 119, 0.55); box-shadow: 0 0 0 1px rgba(94, 163, 119, 0.2); }
+.cast-card.st-pending { border-color: var(--border-amber); }
+.cast-thumb { position: relative; aspect-ratio: 16 / 9; background: #000; border: none; padding: 0; cursor: pointer; display: grid; place-items: center; }
+.cast-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.cast-working { position: absolute; inset: auto 8px 8px auto; background: rgba(11,10,9,0.82); color: var(--amber); padding: 3px 9px; border-radius: 999px; font-size: 11px; }
+.cast-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+.cast-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-transform: capitalize; }
+.cast-chip { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.05); color: var(--text-muted); white-space: nowrap; }
+.cast-chip.st-locked { background: var(--sage-soft); color: #93d6aa; }
+.cast-chip.st-pending { background: var(--amber-soft); color: var(--amber); }
+.cast-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.add-form { display: grid; grid-template-columns: 240px 1fr auto; gap: 10px; align-items: start; margin: 10px 0; }
+.time-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
+.time-card { border: 1px solid var(--border-subtle); border-left: 3px solid var(--amber); border-radius: var(--radius-lg); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; text-transform: capitalize; }
+.time-card .input-field { text-transform: none; }
+.drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 40; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(580px, 94vw); background: var(--bg-panel); border-left: 1px solid var(--border-strong); z-index: 41; overflow-y: auto; padding: 16px 18px 28px; display: flex; flex-direction: column; gap: 14px; }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; text-transform: capitalize; }
+.drawer-head h2 { font-size: 17px; font-weight: 600; }
+.drawer-main { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: var(--radius-lg); display: grid; place-items: center; }
+.cand-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.cand { border: 1px solid var(--border-subtle); background: #000; border-radius: var(--radius-sm); padding: 0; cursor: pointer; color: var(--text-secondary); font-size: 10.5px; display: flex; flex-direction: column; }
+.cand img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
+.cand span { padding: 3px 6px; text-align: left; background: var(--bg-elevated); }
+.cand.on { border-color: var(--amber); }
+.cand.locked span { color: #93d6aa; }
+.drawer-row { display: flex; flex-direction: column; gap: 6px; }
+.drawer-row label { font-size: 12.5px; font-weight: 500; }
+.drawer-actions { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.drawer-foot { display: flex; gap: 10px; align-items: center; margin-top: 4px; }
+@media (max-width: 900px) { .add-form { grid-template-columns: 1fr; } }

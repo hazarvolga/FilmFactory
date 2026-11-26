@@ -94,7 +94,7 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
     }
   };
 
-  const handleSaveContinuity = async () => {
+  const handleSaveContinuity = async (): Promise<boolean> => {
     setSaving(true);
     try {
       const parsed = JSON.parse(continuityText);
@@ -105,11 +105,21 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
       setSaved((p) => ({ ...p, cont: continuityText }));
       notify('Görünüm ve süreklilik kilidi (continuity.json) güncellendi.');
       onSaved();
+      return true;
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Gecersiz JSON veya kayit hatasi');
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  /** Re-reads continuity.json from disk (after the server wrote a reference) and treats it as saved. */
+  const reloadContinuity = async () => {
+    const c = await apiFetch<{ continuity: Record<string, unknown> }>(`/api/projects/${slug}/continuity`);
+    const cont = JSON.stringify(c.continuity || {}, null, 2);
+    setContinuityText(cont);
+    setSaved((p) => ({ ...p, cont }));
   };
 
   const briefDirty = briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3;
@@ -144,13 +154,13 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
           </div>
           <div className="actions-row">
             {contDirty && <span className="hint warn-text">Kaydedilmemiş değişiklik var</span>}
-            <button className="btn btn-primary" onClick={handleSaveContinuity} disabled={saving || !contDirty}>
+            <button className="btn btn-primary" onClick={() => { void handleSaveContinuity(); }} disabled={saving || !contDirty}>
               {saving ? 'Kaydediliyor...' : 'Sürekliliği kaydet'}
             </button>
           </div>
         </div>
         <ContinuityForm slug={slug} text={continuityText} onChange={setContinuityText} notify={notify}
-          hasBrief={!!briefMd.trim()} onGoBrief={() => onMode('brief')} />
+          hasBrief={!!briefMd.trim()} onGoBrief={() => onMode('brief')} onSave={handleSaveContinuity} onReload={reloadContinuity} />
       </div>
     );
   }

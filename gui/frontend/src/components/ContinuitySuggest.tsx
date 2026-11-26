@@ -21,13 +21,14 @@ interface Props {
   notify: (msg: string) => void;
   hasBrief: boolean;
   onGoBrief: () => void;
+  onAcceptAll?: () => void;
 }
 
 const GROUP_LABEL: Record<Group, string> = { characters: 'Karakter', locations: 'Mekân', time_of_day: 'Günün saati' };
 const LOCK_LABEL: Record<'capture_lock' | 'grade_lock', string> = { capture_lock: 'Kamera dili', grade_lock: 'Renk dili' };
 
 /** "Brief'ten oner": the local model proposes continuity from the brief and shots; the director accepts each item. */
-export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoBrief }: Props) {
+export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoBrief, onAcceptAll }: Props) {
   const [oneri, setOneri] = useState<Oneri | null>(null);
   const [uyarilar, setUyarilar] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -74,7 +75,8 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
     }
     onApply(next);
     setOneri({ ...oneri, characters: {}, locations: {}, time_of_day: {}, capture_lock: '', grade_lock: '' });
-    notify('Öneriler forma eklendi; mevcut tarifler korundu. Kaydetmeyi unutmayın.');
+    notify('Öneriler forma eklendi; mevcut tarifler korundu. Türkçe karşılıklar ve önizlemeler hazırlanıyor.');
+    onAcceptAll?.();
   };
 
   const link = async () => {

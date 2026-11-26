@@ -14,6 +14,8 @@ Sorun -> cozum:
 Komutlar:
   gorsel.py karakter <film> --ad ayse [--tarif "..."] [--kaynak foto.png] [--aday 3]  karakter karti (on, 3/4, profil, boy)
   gorsel.py mekan    <film> --ad guvenlik_odasi [--tarif "..."] [--aday 3]          bos mekan plakasi (insansiz)
+  gorsel.py revize   <film> --karakter ayse|--mekan oda --dosya <aday.png> --talimat "<English change>"
+        secili adaydan duzenleme ile yeni aday (r1, r2...); eskisi silinmez
   gorsel.py onayla   <film> --karakter ayse|--mekan oda --dosya <png>               continuity.json'a referans olarak yazar
   gorsel.py kare     <film> --shot sc02_sh03 [--aday 2] [--mod foto|eskiz] [--hangi baslangic|bitis|ikisi] [--dry-run]
         shotlist'teki karakter ve mekan referanslarindan duzenleme ile keyframe (referans yoksa metinden)
@@ -270,6 +272,32 @@ def k_mekan(a):
         calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run)
         print(f"aday: {out}")
     print(f"Siradaki: gorsel.py onayla {a.film} --mekan {a.ad} --dosya <secilen>. Ekranlar gri: icerik sonra bindirilir.")
+
+
+def k_revize(a):
+    """Secili adaydan DUZENLEME ile yeni aday (r1, r2, ...). Eski aday silinmez; yonetmen ikisini karsilastirir."""
+    film = _ortak.film_yolu(a.film)
+    alan = "karakter" if a.karakter else "mekan" if a.mekan else ""
+    if not alan:
+        hata("--karakter veya --mekan")
+    ad = a.karakter or a.mekan
+    talimat = (a.talimat or "").strip().rstrip(".")
+    if not talimat:
+        hata("--talimat bos: ne degisecegini Ingilizce yazin (GUI Turkce notu cevirir)")
+    kaynak = Path(a.dosya) if Path(a.dosya).exists() else film / a.dosya
+    if not kaynak.exists():
+        hata(f"aday dosyasi yok: {a.dosya}")
+    klasor = film / "01_bible" / "referans" / alan
+    ek = "kart" if alan == "karakter" else "plaka"
+    klasor.mkdir(parents=True, exist_ok=True)
+    sayi = 1
+    while (klasor / f"{ad}__{ek}__r{sayi}.png").exists():
+        sayi += 1
+    out = klasor / f"{ad}__{ek}__r{sayi}.png"
+    prompt = (f"{talimat}. Keep everything else identical to image 1: the same {'person' if alan == 'karakter' else 'place'}, "
+              "composition, number of views, background and lighting. Change only what is described.")
+    calistir_motor("edit", prompt, out, 1664, 928, a.seed, [kaynak.resolve()], a.dry_run)
+    print(f"aday: {out}")
 
 
 def k_onayla(a):
@@ -663,6 +691,9 @@ def main():
     p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan")
     p.add_argument("--dosya", required=True)
     p.add_argument("--stres", nargs="*", help="kilit oncesi stres testi kareleri: ayni referansla farkli poz/isik (en az 2)")
+    p = alt.add_parser("revize"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan")
+    p.add_argument("--dosya", required=True); p.add_argument("--talimat", required=True)
+    p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p = alt.add_parser("kare"); p.add_argument("film"); p.add_argument("--shot", required=True)
     p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42)
     p.add_argument("--mod", choices=["foto", "eskiz"], default="foto"); p.add_argument("--dry-run", action="store_true")
@@ -685,7 +716,7 @@ def main():
     a = ap.parse_args()
     if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):
         hata("--bolge x,y,w,h veya --maske gerekli")
-    {"karakter": k_karakter, "mekan": k_mekan, "onayla": k_onayla, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
+    {"karakter": k_karakter, "mekan": k_mekan, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
      "motorlar": k_motorlar}[a.komut](a)
 
 
