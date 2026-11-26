@@ -92,3 +92,32 @@ def test_import_dry_run_then_write_and_links():
         sl.write_text(onceki, encoding="utf-8")
         for n in ("senaryo.json", "senaryo.json.bak", "hikaye.json", "sinopsis.md", "sinopsis.md.bak"):
             (FILM / "02_senaryo" / n).unlink(missing_ok=True)
+
+
+def test_plan_and_sound_drafts_need_an_approved_screenplay_to_write():
+    client.post(f"{BASE}/ice-aktar", json={"yaz": True})
+    try:
+        dry = client.post(f"{BASE}/plan-taslagi", json={}).json()
+        assert dry["yazildi"] is False
+        assert client.post(f"{BASE}/plan-taslagi", json={"yaz": True}).status_code in (200, 422)
+        assert client.post(f"{BASE}/ses-taslagi", json={"yaz": True}).status_code == 422  # screenplay not approved
+        assert client.post(f"{BASE}/ses-taslagi", json={}).json()["yazildi"] is False
+    finally:
+        for n in ("senaryo.json", "senaryo.json.bak", "hikaye.json"):
+            (FILM / "02_senaryo" / n).unlink(missing_ok=True)
+
+
+def test_continuity_draft_gets_the_screenplay_scenes(monkeypatch):
+    from gui.backend.routes import projects
+    client.post(f"{BASE}/ice-aktar", json={"yaz": True})
+    try:
+        yakala = {}
+        monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="": yakala.update(anlatim=anlatim) or {"oneri": {}, "uyarilar": []})
+        monkeypatch.setattr(projects, "unload_model", lambda: None)
+        monkeypatch.setattr(projects, "_image_job_running", lambda: False)
+        (FILM / "00_brief" / "brief.md").write_text("# Brief\n- Amac: test\n", encoding="utf-8")
+        assert client.post(f"/api/projects/{LEGACY_FILM}/continuity/draft").status_code == 200
+        assert "SENARYO SAHNELERI" in yakala["anlatim"]
+    finally:
+        for n in ("senaryo.json", "senaryo.json.bak", "hikaye.json"):
+            (FILM / "02_senaryo" / n).unlink(missing_ok=True)

@@ -32,7 +32,8 @@ def _film(tmp_path, monkeypatch, onayli=True, shots=None, anlatim="Bir gemi, bir
 
 
 def _a(**kw):
-    d = dict(film="f", yeniden=False, json=False, dosya=None, metin=None, not_="", halka="sinopsis", sahne=None, yaz=False)
+    d = dict(film="f", yeniden=False, json=False, dosya=None, metin=None, not_="", halka="sinopsis", sahne=None, yaz=False,
+             cue_olarak_uygula=False)
     d.update(kw)
     return argparse.Namespace(**d)
 
@@ -137,3 +138,43 @@ def test_kaydet_senaryo_duzenlenen_sahneyi_dogrular(tmp_path, monkeypatch):
     assert s["baslik"] == "Yeni" and s["mekan"] == "" and s["karakterler"] == ["kaptan"]
     assert {y["ad"] for y in _senaryo.yukle(film)["yeni_oneriler"]} == {"yok_boyle_yer", "hayalet"}
     assert hikaye.durum_hesapla(film)["senaryo"]["durum"] == "taslak"
+
+
+# --- C: asagi akis ---
+def _onayli_senaryo_film(tmp_path, monkeypatch, shots=None):
+    film = _film(tmp_path, monkeypatch, shots=shots)
+    hikaye.k_sahneler(_a(), gonder=_liste("Kalkis", "Firtina"))
+    hikaye.k_senaryo(_a(), gonder=_detay(ses={"ortam": "dalga", "muzik": "slow cello", "efekt": "tahta gicirtisi"}, sure_sn=4.0))
+    return film
+
+
+def test_plan_taslagi_plansiz_sahneler_icin_iskelet_ekler(tmp_path, monkeypatch):
+    film = _onayli_senaryo_film(tmp_path, monkeypatch, shots=[{"id": "sc01_sh01", "scene": 1}])
+    pl = _senaryo.plan_taslagi(film)  # sahne 1 plan numarasiyla eslesir, yalniz sahne 2 plansiz
+    assert [p["scene"] for p in pl] == [2] and pl[0]["id"] == "sc01_sh02" and pl[0]["location"] == "tersane" and pl[0]["props"] == ["amat"]
+    assert pl[0]["duration_s"] == 4.0 and "dalga" in pl[0]["audio"] and pl[0]["taslak"] is True
+    with pytest.raises(SystemExit):  # onaysiz senaryo ile yazilmaz
+        hikaye.k_plan_taslagi(_a(yaz=True))
+    hikaye.k_onayla_senaryo(_a(not_="tamam"))
+    hikaye.k_plan_taslagi(_a(yaz=True))
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))["shots"]
+    assert [p["id"] for p in sl] == ["sc01_sh01", "sc01_sh02"] and (film / "03_previz" / "shotlist.json.bak").exists()
+    assert _senaryo.yukle(film)["sahneler"][1]["planlar"] == ["sc01_sh02"] and _senaryo.plan_taslagi(film) == []
+
+
+def test_ses_taslagi_zaman_ve_cue_uretir_mevcut_cue_sheete_dokunmaz(tmp_path, monkeypatch):
+    film = _onayli_senaryo_film(tmp_path, monkeypatch)
+    t = _senaryo.ses_taslagi(film)
+    assert [(s["giris"], s["cikis"]) for s in t["sahneler"]] == [(0.0, 4.0), (4.0, 8.0)] and t["toplam_sn"] == 8.0
+    assert len(t["cues"]) == 1 and t["cues"][0]["gorev"] == "slow cello" and t["cues"][0]["cikis"] == 8.0
+    hikaye.k_onayla_senaryo(_a(not_="tamam"))
+    (film / "06_ses").mkdir()
+    (film / "06_ses" / "cue_sheet.json").write_text('{"cues": ["eski"]}', encoding="utf-8")
+    hikaye.k_ses_taslagi(_a(yaz=True))
+    assert json.loads((film / "06_ses" / "cue_taslagi.json").read_text(encoding="utf-8"))["cues"][0]["id"] == "1M1"
+    assert json.loads((film / "06_ses" / "cue_sheet.json").read_text(encoding="utf-8")) == {"cues": ["eski"]}
+    with pytest.raises(SystemExit):
+        hikaye.k_ses_taslagi(_a(cue_olarak_uygula=True))
+    (film / "06_ses" / "cue_sheet.json").unlink()
+    hikaye.k_ses_taslagi(_a(cue_olarak_uygula=True))
+    assert json.loads((film / "06_ses" / "cue_sheet.json").read_text(encoding="utf-8"))["cues"][0]["gorev"] == "slow cello"

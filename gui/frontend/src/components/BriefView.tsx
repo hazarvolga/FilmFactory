@@ -254,7 +254,7 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
             aria-label="Brief ham metni" />
         </details>
       </div>
-      <aside className="story-col"><StoryPanel slug={slug} anlatim={anlatim} notify={notify} trigger={storyToken} onAddEntity={addEntity} /></aside>
+      <aside className="story-col"><StoryPanel slug={slug} anlatim={anlatim} notify={notify} trigger={storyToken} onAddEntity={addEntity} onGoContinuity={() => onMode('mimari')} /></aside>
       </div>
     </div>
   );

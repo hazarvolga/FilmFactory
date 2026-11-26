@@ -14,10 +14,12 @@ interface Props {
   trigger: number;
   /** Adds an entity the screenplay mentions to the continuity form (saved in the Görsel süreklilik tab). */
   onAddEntity: (s: Suggestion) => void;
+  /** Opens the Görsel süreklilik tab. */
+  onGoContinuity: () => void;
 }
 
 /** Story chain on the right of the brief: synopsis now, screenplay and links next. Each link is approved by the director. */
-export function StoryPanel({ slug, anlatim, notify, trigger, onAddEntity }: Props) {
+export function StoryPanel({ slug, anlatim, notify, trigger, onAddEntity, onGoContinuity }: Props) {
   const [tab, setTab] = useState<'sinopsis' | 'senaryo' | 'baglanti'>('sinopsis');
   const [story, setStory] = useState<Story | null>(null);
   const [text, setText] = useState('');
@@ -96,7 +98,8 @@ export function StoryPanel({ slug, anlatim, notify, trigger, onAddEntity }: Prop
       </nav>
 
       {tab === 'senaryo' && story && <ScenarioTab slug={slug} story={story} apply={apply} notify={notify} onAddEntity={onAddEntity} />}
-      {tab === 'baglanti' && <LinksTab slug={slug} refreshKey={`${story?.senaryo.zaman}|${story?.senaryo.sahne}|${story?.senaryo.durum}`} onAddEntity={onAddEntity} />}
+      {tab === 'baglanti' && <LinksTab slug={slug} refreshKey={`${story?.senaryo.zaman}|${story?.senaryo.sahne}|${story?.senaryo.durum}`} onAddEntity={onAddEntity}
+        senaryoDurum={story?.senaryo.durum ?? 'yok'} onGoContinuity={onGoContinuity} notify={notify} />}
       {tab !== 'sinopsis' ? null : <>
       {!anlatim.trim() && !story?.anlatim.var && <p className="hint">Soldaki kutuya filminizi anlatın; sinopsis buradan çıkar.</p>}
       {d === 'bayat' && (

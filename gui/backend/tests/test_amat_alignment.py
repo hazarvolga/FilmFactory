@@ -61,3 +61,23 @@ def test_flf2v_plan_without_niyet_card_counts_as_two_frame():
         assert shots[first]["two_frame"] is True and shots[second]["two_frame"] is False
     finally:
         path.write_text(original, encoding="utf-8")
+
+
+def test_end_frame_candidates_include_legacy_end_files():
+    from gui.backend.routes import intent as intent_routes
+    kf = ROOT / LEGACY_FILM / "03_previz" / "keyframes"
+    kf.mkdir(parents=True, exist_ok=True)
+    (kf / "pX__kilit__s1__bitis.png").write_bytes(b"x")
+    (kf / "pX__kilit__s623_end.png").write_bytes(b"x")
+    (kf / "pX__kilit__s623_start.png").write_bytes(b"x")
+    got = intent_routes._end_candidates(LEGACY_FILM, "pX")
+    assert got == ["03_previz/keyframes/pX__kilit__s1__bitis.png", "03_previz/keyframes/pX__kilit__s623_end.png"]
+
+
+def test_layer_resolution_follows_the_film_aspect():
+    from gui.backend.routes import shoot
+    specs = readers.ASPECT_SPECS["21:9"]
+    assert shoot._layer_resolution("taslak", specs, "640x384") == "768x320"
+    assert shoot._layer_resolution("kilit", specs, "1344x768") == "1344x576"
+    assert shoot._layer_resolution("orta", readers.ASPECT_SPECS["16:9"], "x") == "960x544"
+    assert shoot._layer_resolution("taslak", {}, "640x384") == "640x384"

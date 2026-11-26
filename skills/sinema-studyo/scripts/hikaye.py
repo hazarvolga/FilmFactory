@@ -8,6 +8,8 @@
   hikaye.py senaryo <film> [--sahne N] [--not "..."] [--yeniden] [--json]   sahne ayrintisi: kayitli kimliklerle sinirli
   hikaye.py baglanti <film> [--json]                             kuralla baglanti denetimi (sahne, kayit, plan, ses)
   hikaye.py ice-aktar <film> [--yaz] [--yeniden] [--json]        mevcut plan + anlatim pik satirlarindan sahneler kurar
+  hikaye.py plan-taslagi <film> [--yaz] [--json]                 plani olmayan sahneler icin plan iskeleti (onayli senaryo gerekir)
+  hikaye.py ses-taslagi <film> [--yaz] [--cue-olarak-uygula]     sahne notlarindan ses plani + muzik cue taslagi (06_ses/)
   hikaye.py kaydet <film> senaryo --dosya f.json                 duzenlenen sahneleri taslak olarak kaydeder
   hikaye.py onayla <film> senaryo --not "..."                    senaryo onayi
   hikaye.py durum <film> [--json]                                halkalarin durumu: yok | taslak | onayli | bayat
@@ -334,6 +336,47 @@ def k_onayla_senaryo(a):
     _cikti(a, durum_hesapla(film), "senaryo onaylandi")
 
 
+def _onayli_senaryo(film):
+    d = durum_hesapla(film)["senaryo"]["durum"]
+    if d != "onayli":
+        _ortak.hata(f"once senaryoyu onaylayin (durum: {d}); yazmadan onizleme icin --yaz vermeyin", 2)
+
+
+def k_plan_taslagi(a):
+    film = _ortak.film_yolu(a.film)
+    planlar = _senaryo.plan_taslagi(film)
+    if a.yaz and planlar:
+        _onayli_senaryo(film)
+        _senaryo.plan_taslagi_yaz(film, planlar)
+    _cikti(a, {"planlar": planlar, "yazildi": bool(a.yaz and planlar)},
+           f"{len(planlar)} plansiz sahne" + (" icin plan eklendi" if a.yaz and planlar else " (eklemek icin --yaz)"))
+
+
+def k_ses_taslagi(a):
+    film = _ortak.film_yolu(a.film)
+    t = _senaryo.ses_taslagi(film)
+    if not t["sahneler"]:
+        _ortak.hata("senaryoda sahne yok", 2)
+    yazildi = uygulandi = False
+    if a.yaz or a.cue_olarak_uygula:
+        _onayli_senaryo(film)
+        ses_dir = film / "06_ses"
+        ses_dir.mkdir(parents=True, exist_ok=True)
+        _ortak.json_yaz(ses_dir / "ses_taslagi.json", {k: t[k] for k in ("fps", "toplam_sn", "sahneler", "not")})
+        _ortak.json_yaz(ses_dir / "cue_taslagi.json", {"fps": t["fps"], "not": t["not"], "cues": t["cues"]})
+        yazildi = True
+        if a.cue_olarak_uygula:
+            cue = ses_dir / "cue_sheet.json"
+            if cue.exists():
+                _ortak.hata("cue_sheet.json zaten var; taslak ona dokunmaz (06_ses/cue_taslagi.json elle birlestirilir)", 2)
+            if not t["cues"]:
+                _ortak.hata("taslakta cue yok: sahnelerde muzik notu yazili degil", 2)
+            _ortak.json_yaz(cue, {"fps": t["fps"], "cues": t["cues"]})
+            uygulandi = True
+    _cikti(a, {"sahne": len(t["sahneler"]), "cue": len(t["cues"]), "toplam_sn": t["toplam_sn"], "yazildi": yazildi, "uygulandi": uygulandi, "cues": t["cues"]},
+           f"{len(t['sahneler'])} sahne, {len(t['cues'])} cue taslagi, {t['toplam_sn']} sn")
+
+
 def k_durum(a):
     film = _ortak.film_yolu(a.film)
     s = durum_hesapla(film)
@@ -347,6 +390,9 @@ def main(argv=None):
     p = alt.add_parser("sahneler"); p.add_argument("film"); p.add_argument("--yeniden", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("senaryo"); p.add_argument("film"); p.add_argument("--sahne", type=int); p.add_argument("--not", dest="not_", default="")
     p.add_argument("--yeniden", action="store_true"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("plan-taslagi"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("ses-taslagi"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
+    p.add_argument("--cue-olarak-uygula", dest="cue_olarak_uygula", action="store_true")
     p = alt.add_parser("baglanti"); p.add_argument("film"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("ice-aktar"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--yeniden", action="store_true")
     p.add_argument("--json", action="store_true")
@@ -361,7 +407,7 @@ def main(argv=None):
     if a.komut == "onayla" and a.halka == "senaryo":
         return k_onayla_senaryo(a)
     {"sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
-     "baglanti": k_baglanti, "ice-aktar": k_ice_aktar}[a.komut](a)
+     "baglanti": k_baglanti, "ice-aktar": k_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
 
 
 if __name__ == "__main__":

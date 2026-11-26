@@ -86,7 +86,9 @@ def _end_candidates(slug: str, shot_id: str) -> list[str]:
     folder = get_project_dir(slug) / "03_previz" / "keyframes"
     if not folder.is_dir():
         return []
-    return sorted(f"03_previz/keyframes/{p.name}" for p in folder.glob(f"{shot_id}__*__bitis.png"))
+    # new films write *__bitis.png; older ones (AMAT) keep *_end.png next to the start frame
+    found = {p.name for pat in (f"{shot_id}__*__bitis.png", f"{shot_id}__*_end.png") for p in folder.glob(pat)}
+    return sorted(f"03_previz/keyframes/{n}" for n in found)
 
 
 def _shotlist(slug: str) -> dict[str, Any]:

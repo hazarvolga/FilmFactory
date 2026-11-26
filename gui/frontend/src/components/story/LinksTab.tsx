@@ -2,17 +2,44 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../api';
 import type { Links, Suggestion } from '../../lib/story';
 
-interface Props { slug: string; refreshKey: string; onAddEntity: (s: Suggestion) => void }
+interface Props {
+  slug: string;
+  refreshKey: string;
+  onAddEntity: (s: Suggestion) => void;
+  senaryoDurum: string;
+  onGoContinuity: () => void;
+  notify: (msg: string) => void;
+}
+
+interface PlanDraft { planlar: { id: string; purpose: string; duration_s: number }[]; yazildi: boolean }
+interface SoundDraft { sahne: number; cue: number; toplam_sn: number; yazildi: boolean; uygulandi: boolean }
 
 const SAYI_ETIKET: Record<string, string> = { sahne: 'sahne', plan: 'plan', karakter: 'karakter', mekan: 'mekân', saat: 'saat', nesne: 'nesne' };
 
 /** Consistency check as cards: what the screenplay mentions that is not registered, what is unused, what is not linked. */
-export function LinksTab({ slug, refreshKey, onAddEntity }: Props) {
+export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoContinuity, notify }: Props) {
   const [links, setLinks] = useState<Links | null>(null);
+  const [plan, setPlan] = useState<PlanDraft | null>(null);
+  const [sound, setSound] = useState<SoundDraft | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const base = `/api/projects/${slug}/story`;
+  const post = <T,>(path: string, body: unknown) => apiFetch<T>(`${base}${path}`, { method: 'POST', body: JSON.stringify(body) });
   const load = useCallback(async () => {
     try { setLinks(await apiFetch<Links>(`/api/projects/${slug}/story/baglanti`)); } catch { setLinks(null); }
   }, [slug]);
-  useEffect(() => { void load(); }, [load, refreshKey]);
+  const loadDrafts = useCallback(async () => {
+    try { setPlan(await post<PlanDraft>('/plan-taslagi', {})); setSound(await post<SoundDraft>('/ses-taslagi', {})); } catch { setPlan(null); setSound(null); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug]);
+  useEffect(() => { void load(); void loadDrafts(); }, [load, loadDrafts, refreshKey]);
+
+  const act = async (key: string, fn: () => Promise<unknown>, ok: string) => {
+    setBusy(key);
+    try { await fn(); notify(ok); await load(); await loadDrafts(); } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'İşlem başarısız');
+    } finally { setBusy(null); }
+  };
+  const approved = senaryoDurum === 'onayli';
   if (!links) return <p className="hint">Bağlantılar okunuyor…</p>;
 
   const unused = Object.entries(links.kullanilmayan).filter(([, v]) => v.length);
@@ -56,6 +83,47 @@ export function LinksTab({ slug, refreshKey, onAddEntity }: Props) {
       {links.sahne_sessiz.length > 0 && (
         <article className="link-card"><h4>Ses notu olmayan sahneler</h4>
           <div className="plan-chips">{links.sahne_sessiz.map((p) => <span key={p} className="plan-chip">{p}</span>)}</div></article>
+      )}
+
+      {links.sayilar.sahne > 0 && (
+        <>
+          <h4 className="rule-group">Aşağı akış: senaryodan devam</h4>
+          {!approved && <p className="hint warn-text">Plan ve ses taslağı yazmak için önce Senaryo sekmesinde senaryoyu onaylayın. Önizleme her zaman görünür.</p>}
+          <article className="link-card">
+            <h4>Süreklilik önerisi</h4>
+            <span className="hint">Karakter, mekân, saat ve nesne önerisi artık senaryo sahnelerinden hazırlanır (anlatımın yanında).</span>
+            <button className="btn btn-sm" onClick={onGoContinuity}>Görsel sürekliliğe geç</button>
+          </article>
+          <article className="link-card">
+            <h4>Plan taslağı</h4>
+            {plan && plan.planlar.length === 0 && <span className="hint">Planı olmayan sahne yok: her sahne bir plana bağlı.</span>}
+            {plan && plan.planlar.length > 0 && (
+              <>
+                <span className="hint">{plan.planlar.length} sahnenin planı yok. İskelet: kimlikler, süre, ses. Plan cümlesini sonra Niyet &amp; Storyboard'da yazarsınız.</span>
+                <div className="plan-chips">{plan.planlar.map((p) => <span key={p.id} className="plan-chip" title={p.purpose}>{p.id} · {p.duration_s}s</span>)}</div>
+                <button className="btn btn-sm btn-primary" disabled={!approved || !!busy}
+                  onClick={() => act('plan', () => post('/plan-taslagi', { yaz: true }), `${plan.planlar.length} plan iskeleti shotlist'e eklendi (yedek: shotlist.json.bak).`)}>
+                  Plansız {plan.planlar.length} sahne için plan ekle
+                </button>
+              </>
+            )}
+          </article>
+          <article className="link-card">
+            <h4>Ses ve müzik taslağı</h4>
+            {sound && (
+              <>
+                <span className="hint">{sound.sahne} sahne, {sound.toplam_sn} sn, {sound.cue} müzik cue'su (sahne notlarından). Mevcut cue sheet'e dokunulmaz; taslak <span className="mono">06_ses/</span> altına yazılır.</span>
+                <span className="actions-row">
+                  <button className="btn btn-sm btn-primary" disabled={!approved || !!busy}
+                    onClick={() => act('ses', () => post('/ses-taslagi', { yaz: true }), 'Ses planı ve cue taslağı 06_ses/ altına yazıldı.')}>Taslağı yaz</button>
+                  <button className="btn btn-sm" disabled={!approved || !!busy || sound.cue === 0}
+                    onClick={() => act('cue', () => post('/ses-taslagi', { yaz: true, cue_uygula: true }), 'Cue taslağı cue_sheet.json olarak uygulandı.')}>Cue sheet olarak uygula (yoksa)</button>
+                </span>
+                {sound.cue === 0 && <span className="hint">Sahnelerde müzik notu yazılı değil; önce Senaryo sekmesinde "Müzik" alanlarını doldurun.</span>}
+              </>
+            )}
+          </article>
+        </>
       )}
     </div>
   );

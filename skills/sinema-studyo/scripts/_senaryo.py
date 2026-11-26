@@ -189,3 +189,72 @@ def ice_aktar(film):
             "yeni_oneriler": [],
         })
     return sahneler
+
+
+def _sure(s):
+    try:
+        v = float(s.get("sure_sn") or 0)
+    except (TypeError, ValueError):
+        v = 0.0
+    return v if v > 0 else 2.33
+
+
+def plan_taslagi(film):
+    """Plani olmayan sahneler icin plan iskeleti (yalniz kimlikler, sure, ses; Ingilizce istem alanlari 'niyet yaz' ile dolar)."""
+    sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}
+    var = {p.get("id") for p in sl.get("shots") or []}
+    sahne_no_ile = {str(p.get("scene")) for p in sl.get("shots") or []}
+    out = []
+    for s in yukle(film).get("sahneler") or []:
+        if s.get("planlar") or str(s.get("no")) in sahne_no_ile:
+            continue
+        try:
+            perde = int(s.get("perde") or 1)
+        except (TypeError, ValueError):
+            perde = 1
+        n = 1
+        while f"sc{perde:02d}_sh{n:02d}" in var | {o["id"] for o in out}:
+            n += 1
+        ses = s.get("ses") or {}
+        out.append({"id": f"sc{perde:02d}_sh{n:02d}", "scene": s["no"], "priority": "ESSENTIAL", "engine": _ortak.varsayilan_motor(),
+                    "purpose": f"{int(s['no']):02d}. {s.get('baslik', '')}", "characters": list(s.get("karakterler") or []),
+                    "location": s.get("mekan") or "", "time": s.get("saat") or "", "props": list(s.get("nesneler") or []),
+                    "duration_s": round(_sure(s), 2), "audio": ", ".join(v for v in (ses.get("ortam"), ses.get("efekt")) if v),
+                    "notes_tr": s.get("olay") or s.get("ozet") or "", "sahne_id": s["id"], "taslak": True})
+    return out
+
+
+def plan_taslagi_yaz(film, planlar):
+    """Plan iskeletlerini shotlist'e ekler (shotlist.json.bak) ve sahnelerin 'planlar' alanini gunceller."""
+    yol_sl = film / "03_previz" / "shotlist.json"
+    sl = _ortak.json_oku(yol_sl, {"shots": []}) or {"shots": []}
+    import shutil
+    if yol_sl.exists():
+        shutil.copy2(yol_sl, yol_sl.with_name("shotlist.json.bak"))
+    sl["shots"] = list(sl.get("shots") or []) + [{k: v for k, v in p.items() if k != "sahne_id"} for p in planlar]
+    _ortak.json_yaz(yol_sl, sl)
+    veri = yukle(film)
+    by = {p["sahne_id"]: p["id"] for p in planlar}
+    veri["sahneler"] = [{**s, "planlar": list(s.get("planlar") or []) + [by[s["id"]]]} if s["id"] in by else s for s in veri.get("sahneler") or []]
+    kaydet(film, veri)
+
+
+def ses_taslagi(film):
+    """Sahne notlarindan ses plani (ortam, efekt, zaman) ve muzik cue taslagi. Mevcut cue_sheet'e dokunmaz."""
+    t, ses, cues = 0.0, [], []
+    for s in yukle(film).get("sahneler") or []:
+        d = _sure(s)
+        n = s.get("ses") or {}
+        ses.append({"sahne": s["no"], "id": s["id"], "baslik": s.get("baslik", ""), "giris": round(t, 2), "cikis": round(t + d, 2),
+                    "ortam": n.get("ortam", ""), "efekt": n.get("efekt", "")})
+        muzik = (n.get("muzik") or "").strip()
+        if muzik and (not cues or cues[-1]["gorev"].lower() != muzik.lower()):
+            cues.append({"id": f"1M{len(cues) + 1}", "giris": round(t, 2), "cikis": round(t + d, 2), "sahne": s.get("baslik", ""),
+                         "gorev": muzik, "sahneler": [s["id"]]})
+        elif cues:
+            cues[-1]["cikis"] = round(t + d, 2)
+            if muzik:
+                cues[-1]["sahneler"].append(s["id"])
+        t += d
+    return {"fps": 24, "toplam_sn": round(t, 2), "sahneler": ses, "cues": cues,
+            "not": "Senaryo sahne notlarindan uretilen TASLAK; cue_sheet.json'a dokunmaz."}

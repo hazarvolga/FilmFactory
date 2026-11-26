@@ -186,6 +186,21 @@ async def stream_media(slug: str, rel_path: str, request: Request) -> Response:
     )
 
 
+def _screenplay_summary(slug: str) -> str:
+    """Scene lines of the screenplay (title, place, time, who): a better source for continuity suggestions than the raw story text."""
+    p = resolve_project_path(slug, "02_senaryo/senaryo.json", must_exist=False)
+    try:
+        scenes = json.loads(p.read_text(encoding="utf-8")).get("sahneler", []) if p.exists() else []
+    except (OSError, ValueError):
+        return ""
+    if not scenes:
+        return ""
+    lines = [f"{s.get('no')}. {s.get('baslik', '')} | yer: {s.get('mekan', '')} | zaman: {s.get('saat', '')} | "
+             f"kisiler: {', '.join(s.get('karakterler') or [])} | nesneler: {', '.join(s.get('nesneler') or [])} | {s.get('olay', '')}"
+             for s in scenes]
+    return "\n\nSENARYO SAHNELERI:\n" + "\n".join(lines)
+
+
 @router.post("/projects/{slug}/continuity/draft")
 async def post_continuity_draft(slug: str) -> dict[str, Any]:
     """Continuity suggestions from brief + shot list (local language model). Nothing is saved."""
@@ -196,7 +211,7 @@ async def post_continuity_draft(slug: str) -> dict[str, Any]:
     sl_path = resolve_project_path(slug, "03_previz/shotlist.json", must_exist=False)
     shots = json.loads(sl_path.read_text(encoding="utf-8")).get("shots", []) if sl_path.exists() else []
     try:
-        anlatim = read_brief(slug).get("anlatim", "")
+        anlatim = read_brief(slug).get("anlatim", "") + _screenplay_summary(slug)
         return await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim)
     finally:
         await asyncio.to_thread(unload_model)

@@ -1,6 +1,7 @@
 export interface AspectSpecs {
   keyframe_res: string;
   keyframe_taslak_res: string;
+  keyframe_orta_res?: string;
   master_res: string;
   master_preset: string;
   preview_res: string;

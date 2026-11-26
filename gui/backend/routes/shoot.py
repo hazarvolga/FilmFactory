@@ -45,6 +45,12 @@ class VoteRequest(BaseModel):
     not_: str | None = None
 
 
+def _layer_resolution(katman: str, specs: dict[str, str], fallback: str) -> str:
+    """Shooting layer size of the film's own aspect (21:9 is not 640x384)."""
+    key = {"taslak": "keyframe_taslak_res", "orta": "keyframe_orta_res", "kilit": "keyframe_res"}.get(katman)
+    return specs.get(key or "", fallback) or fallback
+
+
 def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
     if body.katman not in LAYER_SPECS:
         raise HTTPException(status_code=400, detail="katman taslak, orta veya kilit olmalidir.")
@@ -102,7 +108,7 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
         "gate_warnings": approvals["warnings"],
         "grammar_warnings": approvals.get("gramer", []),
         "layer": body.katman,
-        "layer_resolution": layer_info["res"],
+        "layer_resolution": _layer_resolution(body.katman, state["aspect_specs"], layer_info["res"]),
         "layer_steps": layer_info["steps"],
         "project_aspect": state["aspect"],
         "master_resolution": state["aspect_specs"]["master_res"],

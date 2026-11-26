@@ -171,3 +171,27 @@ async def post_import(slug: str, body: ImportRequest) -> dict[str, Any]:
     args = ["ice-aktar", film_arg(slug), "--json", *(["--yaz"] if body.yaz else []), *(["--yeniden"] if body.yeniden else [])]
     res = await _hikaye(args)
     return res if not body.yaz else await _state(slug)
+
+
+class PlanDraftRequest(BaseModel):
+    yaz: bool = False
+
+
+class SoundDraftRequest(BaseModel):
+    yaz: bool = False
+    cue_uygula: bool = False
+
+
+@router.post("/projects/{slug}/story/plan-taslagi")
+async def post_plan_draft(slug: str, body: PlanDraftRequest) -> dict[str, Any]:
+    """Plan skeletons for scenes that have none (ids, duration, sound); `yaz` appends them to shotlist.json (approved screenplay needed)."""
+    validate_slug(slug)
+    return await _hikaye(["plan-taslagi", film_arg(slug), "--json", *(["--yaz"] if body.yaz else [])])
+
+
+@router.post("/projects/{slug}/story/ses-taslagi")
+async def post_sound_draft(slug: str, body: SoundDraftRequest) -> dict[str, Any]:
+    """Sound plan + music cue draft from the scene notes (06_ses/*_taslagi.json); never overwrites an existing cue_sheet."""
+    validate_slug(slug)
+    args = ["ses-taslagi", film_arg(slug), "--json", *(["--yaz"] if body.yaz else []), *(["--cue-olarak-uygula"] if body.cue_uygula else [])]
+    return await _hikaye(args)
