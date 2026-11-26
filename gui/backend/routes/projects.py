@@ -82,6 +82,19 @@ async def get_brief(slug: str) -> dict[str, Any]:
     return read_brief(slug)
 
 
+class AnlatimRequest(BaseModel):
+    metin: str
+
+
+@router.put("/projects/{slug}/brief/anlatim")
+async def put_anlatim(slug: str, body: AnlatimRequest) -> dict[str, Any]:
+    """Keeps the director's story text (sentence to screenplay) next to the brief; later steps read it."""
+    validate_slug(slug)
+    if not body.metin.strip():
+        raise HTTPException(status_code=422, detail="Anlatim bos olamaz.")
+    return await asyncio.to_thread(save_anlatim, slug, body.metin)
+
+
 class BriefDraftRequest(BaseModel):
     cumle: str
     kaydet: bool = True

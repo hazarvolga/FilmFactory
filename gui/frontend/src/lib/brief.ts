@@ -24,8 +24,8 @@ const sade = (s: string) =>
 export const FIELDS: FieldMeta[] = [
   { key: 'amac', required: true, help: 'Bu film ne işe yarayacak?', placeholder: 'örnek: kısa, sakin bir atmosfer filmi', long: true },
   { key: 'izleyici', required: false, help: 'Kimler izleyecek?', placeholder: 'örnek: sosyal medya takipçileri' },
-  { key: 'sure', required: true, help: 'Toplam süre ne kadar olsun?', placeholder: 'örnek: 10 sn',
-    options: ['10 sn', '15 sn', '30 sn', '45 sn', '1 dk'] },
+  { key: 'sure', required: true, help: 'Hedef süre. Bağlayıcı değil: toplam süreyi planlar belirler; fragmandan uzun metraja kadar yazabilirsiniz.',
+    placeholder: 'örnek: 10 sn, 3 dk, 90 dk', options: ['10 sn', '30 sn', '1 dk', '3 dk', '10 dk', '30 dk', '90 dk'] },
   { key: 'platform', required: true, help: 'Nerede gösterilecek, hangi en-boy oranında?', placeholder: 'örnek: YouTube 16:9',
     options: ['YouTube 16:9', 'Instagram Reels 9:16', 'TikTok 9:16', 'Sinema 21:9'] },
   { key: 'bolge', required: true, help: 'Hangi ülkelerde gösterilecek? (Yayın ve lisans bölümünden alınır)', placeholder: 'TR' },

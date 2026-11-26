@@ -60,6 +60,7 @@ ALLOWED_SUBCOMMANDS = frozenset({
     "doctor",
     "onay",
     "niyet",
+    "hikaye",
     "baslat",
     "durum",
     "storyboard",

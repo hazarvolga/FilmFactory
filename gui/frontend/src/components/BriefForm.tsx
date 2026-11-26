@@ -10,6 +10,8 @@ interface Props {
   onChange: (md: string) => void;
   onAnlatim: (text: string) => void;
   notify: (msg: string) => void;
+  /** Called after the story text was saved and the brief draft came back (the story chain starts from there). */
+  onDrafted?: () => void;
   /** Rendered between the required and the optional fields (territory and licence). */
   afterRequired?: ReactNode;
 }
@@ -18,7 +20,7 @@ const DRAFT_KEY: Record<string, string> = { yasak: 'yasaklar' };
 const MAX_ANLATIM = 30000;
 
 /** Guided brief: tell the film in your own words (sentence to screenplay), check the filled fields, save. */
-export function BriefForm({ slug, briefMd, anlatim, onChange, onAnlatim, notify, afterRequired }: Props) {
+export function BriefForm({ slug, briefMd, anlatim, onChange, onAnlatim, notify, onDrafted, afterRequired }: Props) {
   const [drafting, setDrafting] = useState(false);
   const [drafted, setDrafted] = useState<Set<number>>(new Set());
   const rows = parseBrief(briefMd).filter((r) => r.key && r.key !== 'bolge');
@@ -49,6 +51,7 @@ export function BriefForm({ slug, briefMd, anlatim, onChange, onAnlatim, notify,
       onChange(serializeBrief(briefMd, fills));
       setDrafted(new Set(Object.keys(fills).map(Number)));
       notify(`${Object.keys(fills).length} alan dolduruldu. Kontrol edip "Brief'i kaydet" deyin; dolu alanlara dokunulmadı.`);
+      onDrafted?.();
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Taslak hazırlanamadı');
     } finally {

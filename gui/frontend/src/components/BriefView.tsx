@@ -4,6 +4,7 @@ import { FIELDS, parseBrief, serializeBrief } from '../lib/brief';
 import { BriefForm } from './BriefForm';
 import { ContinuityForm } from './ContinuityForm';
 import { ModelsCard } from './ModelsCard';
+import { StoryPanel } from './StoryPanel';
 
 interface Props {
   slug: string;
@@ -33,6 +34,7 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
   const [saving, setSaving] = useState(false);
   const [suggestCont, setSuggestCont] = useState(false);
   const [anlatim, setAnlatim] = useState('');
+  const [storyToken, setStoryToken] = useState(0);
   const [saved, setSaved] = useState({ brief: '', territory: 'TR', h3: false, cont: '{}' });
 
   useEffect(() => {
@@ -226,14 +228,17 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
         <div className="banner-safe"><span>Brief ve MiniMax H3 bölge kapısı açık. Çekim ve keyframe üretimi hazır.</span></div>
       )}
 
+      <div className="brief-split">
       <div className="brief-flow">
         <BriefForm slug={slug} briefMd={briefMd} anlatim={anlatim} onChange={setBriefMd} onAnlatim={setAnlatim}
-          notify={notify} afterRequired={<>{license}<ModelsCard notify={notify} /></>} />
+          notify={notify} onDrafted={() => setStoryToken((n) => n + 1)} afterRequired={<>{license}<ModelsCard notify={notify} /></>} />
         <details className="panel detail-only-block">
           <summary>Ham metin (00_brief/brief.md)</summary>
           <textarea className="input-field" rows={14} value={briefMd} onChange={(e) => setBriefMd(e.target.value)}
             aria-label="Brief ham metni" />
         </details>
+      </div>
+      <aside className="story-col"><StoryPanel slug={slug} anlatim={anlatim} notify={notify} trigger={storyToken} /></aside>
       </div>
     </div>
   );

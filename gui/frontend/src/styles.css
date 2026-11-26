@@ -636,3 +636,14 @@ html, body, #root {
 .plan-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border-strong); border-radius: 999px; padding: 3px 10px; font-size: 11.5px; cursor: pointer; font-family: var(--font-mono); }
 .plan-chip.on { background: var(--amber-soft); border-color: var(--border-amber); color: var(--amber); }
 .plan-chip input { display: none; }
+
+/* ---- v3: hikaye paneli (sag sutun) ---- */
+.brief-split { display: grid; grid-template-columns: minmax(0, 980px) minmax(340px, 1fr); gap: 18px; align-items: start; }
+.story-col { position: sticky; top: 80px; }
+.story-panel-r { display: flex; flex-direction: column; gap: 12px; }
+.story-text { min-height: 220px; line-height: 1.6; font-size: 13px; }
+.approve-row { display: flex; flex-direction: column; gap: 8px; }
+.working-line { color: var(--amber); }
+.cast-chip.st-stale { background: rgba(199, 83, 74, 0.16); color: #f3a19a; }
+.sub-tab:disabled { opacity: 0.55; cursor: default; }
+@media (max-width: 1500px) { .brief-split { grid-template-columns: 1fr; } .story-col { position: static; } }

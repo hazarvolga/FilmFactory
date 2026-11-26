@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiFetch } from '../api';
+import { AutoText } from './AutoText';
+
+type Durum = 'yok' | 'taslak' | 'onayli' | 'bayat';
+interface Story {
+  anlatim: { var: boolean; karakter: number };
+  sinopsis: { durum: Durum; model: string; zaman: string; onay: { not: string; zaman: string } | null; karakter: number };
+  sinopsis_metin: string;
+}
+interface Props {
+  slug: string;
+  /** The story text as typed now; saved before the synopsis is written. */
+  anlatim: string;
+  notify: (msg: string) => void;
+  /** Increases when the brief draft finished: writes the synopsis straight away when there is none. */
+  trigger: number;
+}
+
+const LABEL: Record<Durum, string> = { yok: 'Henüz yok', taslak: 'Taslak', onayli: 'Onaylı', bayat: 'Bayat' };
+
+/** Story chain on the right of the brief: synopsis now, screenplay and links next. Each link is approved by the director. */
+export function StoryPanel({ slug, anlatim, notify, trigger }: Props) {
+  const [story, setStory] = useState<Story | null>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const base = `/api/projects/${slug}`;
+  const last = useRef(trigger);
+
+  const apply = (s: Story) => { setStory(s); setText(s.sinopsis_metin); };
+  const load = useCallback(async () => {
+    try { apply(await apiFetch<Story>(`${base}/story`)); } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Hikâye durumu okunamadı');
+    }
+  }, [base, notify]);
+  useEffect(() => { void load(); }, [load]);
+
+  const saveAnlatim = async () => {
+    if (anlatim.trim()) await apiFetch(`${base}/brief/anlatim`, { method: 'PUT', body: JSON.stringify({ metin: anlatim }) });
+  };
+
+  const write = useCallback(async (yeniden: boolean) => {
+    setBusy('write');
+    try {
+      await saveAnlatim();
+      apply(await apiFetch<Story>(`${base}/story/sinopsis`, { method: 'POST', body: JSON.stringify({ yeniden }) }));
+      notify('Sinopsis taslağı yazıldı. Okuyup düzenleyin, sonra onaylayın.');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Sinopsis yazılamadı');
+    } finally {
+      setBusy(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, anlatim, notify]);
+
+  // After "Brief'i doldur": write the synopsis at once when none exists yet or the old one is stale.
+  useEffect(() => {
+    if (trigger === last.current) return;
+    last.current = trigger;
+    if (story && (story.sinopsis.durum === 'yok' || story.sinopsis.durum === 'bayat')) void write(story.sinopsis.durum === 'bayat');
+    else if (story) notify('Mevcut sinopsis korundu. Yeniden yazmak için "Yeniden yaz" deyin.');
+  }, [trigger, story, write, notify]);
+
+  const dirty = story !== null && text.trim() !== story.sinopsis_metin.trim();
+  const save = async () => {
+    setBusy('save');
+    try {
+      apply(await apiFetch<Story>(`${base}/story/sinopsis`, { method: 'PUT', body: JSON.stringify({ metin: text }) }));
+      notify('Sinopsis taslak olarak kaydedildi.');
+    } catch (err: unknown) { notify(err instanceof Error ? err.message : 'Kaydedilemedi'); } finally { setBusy(null); }
+  };
+  const approve = async () => {
+    setBusy('approve');
+    try {
+      apply(await apiFetch<Story>(`${base}/story/sinopsis/approve`, { method: 'POST', body: JSON.stringify({ not_: note }) }));
+      setNote('');
+      notify('Sinopsis onaylandı.');
+    } catch (err: unknown) { notify(err instanceof Error ? err.message : 'Onaylanamadı'); } finally { setBusy(null); }
+  };
+
+  const d = story?.sinopsis.durum ?? 'yok';
+  const canWrite = !!anlatim.trim() && !busy;
+  return (
+    <section className="panel story-panel-r">
+      <div className="panel-title">
+        <span>Hikâye</span>
+        <span className={`cast-chip ${d === 'onayli' ? 'st-locked' : d === 'taslak' ? 'st-pending' : d === 'bayat' ? 'st-stale' : ''}`}>{LABEL[d]}</span>
+      </div>
+      <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları">
+        <button role="tab" aria-selected className="sub-tab on">Sinopsis</button>
+        <button role="tab" aria-selected={false} className="sub-tab" disabled title="Sıradaki aşama">Senaryo<span className="count">yakında</span></button>
+        <button role="tab" aria-selected={false} className="sub-tab" disabled title="Sıradaki aşama">Bağlantılar<span className="count">yakında</span></button>
+      </nav>
+
+      {!anlatim.trim() && !story?.anlatim.var && <p className="hint">Soldaki kutuya filminizi anlatın; sinopsis buradan çıkar.</p>}
+      {d === 'bayat' && (
+        <div className="banner-warn"><span>Anlatımınız değişti, sinopsis bayat. "Yeniden yaz" deyin ya da metni gözden geçirip "Kaydet" deyin.</span></div>
+      )}
+      {busy === 'write' && <p className="hint working-line">Sinopsis yazılıyor… yerel model çalışıyor, birkaç on saniye sürebilir.</p>}
+
+      {d === 'yok' && busy !== 'write' ? (
+        <div className="empty-state">
+          <span className="hint">Anlatımınızdan 150-300 kelimelik bir sinopsis yazılır. Yalnız anlatımda olanlardan; yeni olay uydurmaz. Siz düzenleyip onaylarsınız.</span>
+          <button className="btn btn-primary btn-sm" disabled={!canWrite} onClick={() => write(false)}>Sinopsisi yaz</button>
+        </div>
+      ) : (
+        <>
+          <AutoText className="story-text" value={text} aria-label="Sinopsis" onChange={(e) => setText(e.target.value)} />
+          <div className="actions-row">
+            <button className="btn btn-sm" disabled={!canWrite} onClick={() => write(true)}>Yeniden yaz</button>
+            <button className="btn btn-sm" disabled={!dirty || !!busy} onClick={save}>Kaydet</button>
+          </div>
+          {d !== 'onayli' && d !== 'bayat' && !dirty && (
+            <div className="approve-row">
+              <AutoText value={note} placeholder="Onay notu (kendi sözlerinizle): örn. 'akış doğru, ton tutuyor'" aria-label="Onay notu" onChange={(e) => setNote(e.target.value)} />
+              <button className="btn btn-primary btn-sm" disabled={!note.trim() || !!busy} onClick={approve}>Sinopsisi onayla</button>
+            </div>
+          )}
+          {d === 'onayli' && story?.sinopsis.onay && <p className="hint">Onay notu: {story.sinopsis.onay.not}</p>}
+        </>
+      )}
+      <p className="hint">Sonraki halkalar: senaryo (sahneler, ses notları) ve bağlantılar. Her halka bir öncekine bağlı; üst değişirse alttakiler "bayat" olur.</p>
+    </section>
+  );
+}
