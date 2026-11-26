@@ -1,6 +1,6 @@
 /** Cast (characters, locations, times of day): entries in continuity.json are plain text or an object. */
 export type Json = Record<string, unknown>;
-export type CastGroup = 'characters' | 'locations' | 'objects';
+export type CastGroup = 'characters' | 'locations' | 'objects' | 'time_of_day';
 
 export type CandidateKind = 'aday' | 'revize' | 'storyboard' | 'foto';
 export interface Candidate { rel_path: string; name: string; revize: boolean; kind: CandidateKind }

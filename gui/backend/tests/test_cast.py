@@ -207,3 +207,14 @@ def test_object_plans_set_and_clear_props():
         assert client.put(f"{BASE}/objects/gemi/plans", json={"shots": ["yok"]}).status_code == 404
     finally:
         path.write_text(onceki, encoding="utf-8")
+
+
+def test_time_of_day_has_previews_and_uses_the_saat_flag(monkeypatch):
+    CONT.write_text(json.dumps({"time_of_day": {"gece": {"description": "cold moonlight", "tr": "soguk ay isigi"}}}), encoding="utf-8")
+    cagrilar = _runner(monkeypatch, ["01_bible/referans/isik/gece__isik__s42.png"])
+    r = client.post(f"{BASE}/time_of_day/gece/preview", json={"en": "cold moonlight", "aday": 1})
+    assert r.status_code == 200 and cagrilar[0][1][0] == "isik" and "--tarif" in cagrilar[0][1]
+    got = client.get(BASE).json()
+    assert got["time_of_day"][0]["candidates"][0]["name"] == "gece__isik__s42.png"
+    assert client.post(f"{BASE}/time_of_day/gece/lock", json={"dosya": "01_bible/referans/isik/gece__isik__s42.png"}).status_code == 200
+    assert cagrilar[-1][1][:3][0] == "onayla" and "--saat" in cagrilar[-1][1]

@@ -18,15 +18,20 @@ interface Props {
   /** Increases after "accept all" in the brief suggestions: fills Turkish text and starts previews. */
   autoToken: number;
   /** Which part of the cast is on screen; the gallery stays mounted so running previews are not interrupted. */
-  tab: CastGroup | 'time_of_day';
+  tab: CastGroup;
 }
 
-const GROUP_LABEL: Record<CastGroup, { title: string; add: string; kind: 'karakter' | 'mekan' | 'nesne'; ph: string }> = {
-  characters: { title: 'Karakterler', add: '+ Karakter ekle', kind: 'karakter', ph: 'örnek: Yaşlı balıkçı' },
-  locations: { title: 'Mekânlar', add: '+ Mekân ekle', kind: 'mekan', ph: 'örnek: Mutfak penceresi' },
-  objects: { title: 'Nesneler', add: '+ Nesne ekle', kind: 'nesne', ph: 'örnek: AMAT kalyonu' },
+const GROUP_LABEL: Record<CastGroup, { title: string; add: string; kind: 'karakter' | 'mekan' | 'nesne' | 'saat'; ph: string; help: string }> = {
+  characters: { title: 'Karakterler', add: '+ Karakter ekle', kind: 'karakter', ph: 'örnek: Yaşlı balıkçı',
+    help: 'Filmde görünen kişi ve yaratıklar. Tarif her karede aynı kalır; önizleme üç görünümlü bir karttır.' },
+  locations: { title: 'Mekânlar', add: '+ Mekân ekle', kind: 'mekan', ph: 'örnek: Mutfak penceresi',
+    help: 'Filmin geçtiği yerler. Gerçek bir yerse kendi fotoğrafınızı ekleyin, üretim ona göre yapılır.' },
+  objects: { title: 'Nesneler', add: '+ Nesne ekle', kind: 'nesne', ph: 'örnek: AMAT kalyonu',
+    help: 'Tekrar eden büyük nesneler (gemi, araç, kritik eşya). Hangi planlarda göründüğünü seçin; kareler referansı kullanır.' },
+  time_of_day: { title: 'Günün saatleri', add: '+ Saat ekle', kind: 'saat', ph: 'örnek: Yağmurlu sabah',
+    help: 'Işığın ve havanın hâli. Önizleme, boş bir dekorun bu ışıkla çekilmiş hâlidir; aynı saatteki planlar aynı ışığı paylaşır.' },
 };
-const GROUPS: CastGroup[] = ['characters', 'locations', 'objects'];
+const GROUPS: CastGroup[] = ['characters', 'locations', 'objects', 'time_of_day'];
 const key = (g: string, id: string) => `${g}/${id}`;
 
 export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken, tab }: Props) {
@@ -59,7 +64,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
   useEffect(() => {
     if (seeded.current) return;
     seeded.current = true;
-    for (const g of [...GROUPS, 'time_of_day']) {
+    for (const g of GROUPS) {
       for (const [id, v] of Object.entries(grp(g))) if (trOf(v) && enOf(v)) translated.current[key(g, id)] = trOf(v);
     }
   }, []);
@@ -103,7 +108,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
   };
 
   const fillTurkish = async () => {
-    const todo = [...GROUPS, 'time_of_day' as const].flatMap((g) =>
+    const todo = GROUPS.flatMap((g) =>
       Object.entries(grp(g)).filter(([, v]) => !trOf(v) && enOf(v)).map(([id, v]) => ({ g, id, en: enOf(v) })));
     for (const t of todo) {
       try {
@@ -235,7 +240,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
   const all = GROUPS.flatMap((g) => Object.entries(grp(g)).map(([id, v]) => ({ g, id, v })));
   const locked = all.filter((x) => refOf(x.v)).length;
   const withPrev = all.filter((x) => !refOf(x.v) && (cast?.adaylar[x.g][x.id]?.length || 0) > 0).length;
-  const missingTr = [...all.map((x) => x.v), ...Object.values(grp('time_of_day'))].filter((v) => !trOf(v) && enOf(v)).length;
+  const missingTr = all.filter((x) => !trOf(x.v) && enOf(x.v)).length;
   const missingPrev = all.filter((x) => !refOf(x.v) && !(cast?.adaylar[x.g][x.id]?.length)).length;
 
   return (
@@ -285,6 +290,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                 <button className="btn btn-primary btn-sm" disabled={!draft.ad.trim()} onClick={() => addEntry(g)}>Ekle</button>
               </div>
             )}
+            <p className="hint">{meta.help}</p>
             {entries.length === 0 && adding !== g && (
               <p className="hint">Henüz yok. Yukarıdaki "Brief'ten öner" ile doldurabilir ya da "{meta.add}" diyebilirsiniz.</p>
             )}
@@ -299,21 +305,6 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
           </section>
         );
       })}
-
-      {tab === 'time_of_day' && <section className="panel">
-        <div className="panel-title"><span>Günün saatleri ({Object.keys(grp('time_of_day')).length})</span></div>
-        <p className="hint">Işığın ve havanın hâli. Aynı saatteki planlar aynı ışığı paylaşır. Görsel gerekmez.</p>
-        <div className="time-grid">
-          {Object.entries(grp('time_of_day')).map(([id, v]) => (
-            <div key={id} className="time-card">
-              <strong>{id.replace(/_/g, ' ')}</strong>
-              <AutoText value={trOf(v)} placeholder={enOf(v) ? 'Türkçe karşılığı yazın' : 'Türkçe tarif'} aria-label={`${id} Türkçe tarifi`}
-                onChange={(e) => setEntry('time_of_day', id, { tr: e.target.value })}
-                onBlur={(e) => syncEnglish('time_of_day', id, e.target.value)} />
-            </div>
-          ))}
-        </div>
-      </section>}
 
       {open && (
         <CastDrawer slug={slug} group={open.group} id={open.id} notify={notify} onChanged={loadCast}

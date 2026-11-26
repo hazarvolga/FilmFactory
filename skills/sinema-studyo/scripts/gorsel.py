@@ -79,6 +79,8 @@ VARSAYILAN_MOTOR = {
         "mekan": ("text, letters, watermark, caption, logo, people, dividing lines, borders, frames, blurry, low quality, "
                   "oversaturated, electric wires, power lines, drainpipes, modern street lamps, neon, signs, cars, "
                   "whiteboard, screens, television, spotlights"),
+        "isik": ("people, faces, text, letters, watermark, logo, dividing lines, borders, frames, blurry, low quality, "
+                 "modern objects, neon, signs"),
         "nesne": ("text, letters, watermark, caption, logo, people, dividing lines, borders, frames, collage seams, "
                   "duplicated parts, extra masts, warped hull, distorted rigging, floating parts, blurry, low quality, modern parts"),
     },
@@ -301,6 +303,25 @@ def k_nesne(a):
     print(f"Siradaki: gorsel.py onayla {a.film} --nesne {a.ad} --dosya <secilen>")
 
 
+def k_isik(a):
+    """Gunun saati / isik atmosferi icin gorsel referans: sade, bos bir dekor tarife gore isitilir ve cekilir."""
+    film = _ortak.film_yolu(a.film)
+    cont = json_oku(film / "continuity.json", {})
+    tarif = a.tarif or _ortak.sureklilik_tarifi((cont.get("time_of_day") or {}).get(a.ad, {}))
+    if not tarif:
+        hata(f"isik tarifi yok: --tarif veya continuity.json time_of_day.{a.ad}.description")
+    kl = film / "01_bible" / "referans" / "isik"
+    prompt = (f"Lighting and atmosphere reference plate: a simple empty set of plain stone wall and floor with a few neutral "
+              f"props, lit and photographed exactly as follows: {tarif}. No people, no text, no logos; photographic, faithful "
+              "to the described light sources, weather, haze and color temperature.")
+    neg = negatif_listesi("isik", cont, getattr(a, "negatif", ""))
+    for i in range(a.aday):
+        out = kl / f"{a.ad}__isik__s{a.seed + i}.png"
+        calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
+        print(f"aday: {out}")
+    print(f"Siradaki: gorsel.py onayla {a.film} --saat {a.ad} --dosya <secilen>")
+
+
 def k_mekan(a):
     film = _ortak.film_yolu(a.film)
     cont = json_oku(film / "continuity.json", {})
@@ -327,11 +348,11 @@ def k_mekan(a):
 def k_revize(a):
     """Secili adaydan DUZENLEME ile yeni aday (r1, r2, ...). Eski aday silinmez; yonetmen ikisini karsilastirir."""
     film = _ortak.film_yolu(a.film)
-    nesne = getattr(a, "nesne", None)
-    alan = "karakter" if a.karakter else "mekan" if a.mekan else "nesne" if nesne else ""
+    nesne, saat = getattr(a, "nesne", None), getattr(a, "saat", None)
+    alan = "karakter" if a.karakter else "mekan" if a.mekan else "nesne" if nesne else "isik" if saat else ""
     if not alan:
-        hata("--karakter, --mekan veya --nesne")
-    ad = a.karakter or a.mekan or nesne
+        hata("--karakter, --mekan, --nesne veya --saat")
+    ad = a.karakter or a.mekan or nesne or saat
     talimat = (a.talimat or "").strip().rstrip(".")
     if not talimat:
         hata("--talimat bos: ne degisecegini Ingilizce yazin (GUI Turkce notu cevirir)")
@@ -339,7 +360,7 @@ def k_revize(a):
     if not kaynak.exists():
         hata(f"aday dosyasi yok: {a.dosya}")
     klasor = film / "01_bible" / "referans" / alan
-    ek = {"karakter": "kart", "mekan": "plaka", "nesne": "gorunum"}[alan]
+    ek = {"karakter": "kart", "mekan": "plaka", "nesne": "gorunum", "isik": "isik"}[alan]
     klasor.mkdir(parents=True, exist_ok=True)
     sayi = 1
     while (klasor / f"{ad}__{ek}__r{sayi}.png").exists():
@@ -351,7 +372,7 @@ def k_revize(a):
                   "Keep its real shape, proportions and distinctive features; do not substitute another building or object.")
     else:
         prompt = (f"{talimat}. Keep everything else identical to image 1: the same "
-                  f"{'person' if alan == 'karakter' else 'place' if alan == 'mekan' else 'object'}, composition, "
+                  f"{'person' if alan == 'karakter' else 'place' if alan == 'mekan' else 'object' if alan == 'nesne' else 'set'}, composition, "
                   "number of views, background and lighting. Change only what is described.")
     calistir_motor("edit", prompt, out, 1664, 928, a.seed, [kaynak.resolve()], a.dry_run)
     print(f"aday: {out}")
@@ -363,10 +384,11 @@ def k_onayla(a):
     if not p.exists():
         hata(f"dosya yok: {a.dosya}")
     cont = json_oku(film / "continuity.json", {})
-    alan, ad = (("characters", a.karakter) if a.karakter else ("objects", getattr(a, "nesne", None))
-                if getattr(a, "nesne", None) else ("locations", a.mekan))
+    saat = getattr(a, "saat", None)
+    alan, ad = (("characters", a.karakter) if a.karakter else ("objects", a.nesne) if getattr(a, "nesne", None)
+                else ("time_of_day", saat) if saat else ("locations", a.mekan))
     if not ad:
-        hata("--karakter, --mekan veya --nesne")
+        hata("--karakter, --mekan, --nesne veya --saat")
     grup = dict(cont.get(alan) or {})
     kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
     kayit["ref"] = str(p.resolve().relative_to(film))
@@ -755,13 +777,16 @@ def main():
     p = alt.add_parser("mekan"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
     p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
+    p = alt.add_parser("isik"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p = alt.add_parser("nesne"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
     p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
-    p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne")
+    p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne"); p.add_argument("--saat")
     p.add_argument("--dosya", required=True)
     p.add_argument("--stres", nargs="*", help="kilit oncesi stres testi kareleri: ayni referansla farkli poz/isik (en az 2)")
-    p = alt.add_parser("revize"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne")
+    p = alt.add_parser("revize"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne"); p.add_argument("--saat")
     p.add_argument("--foto", action="store_true", help="--dosya gercek bir yer/nesne fotografi: sekli referans alip tarife gore yeniden kur")
     p.add_argument("--dosya", required=True); p.add_argument("--talimat", required=True)
     p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
@@ -787,7 +812,7 @@ def main():
     a = ap.parse_args()
     if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):
         hata("--bolge x,y,w,h veya --maske gerekli")
-    {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
+    {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "isik": k_isik, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
      "motorlar": k_motorlar}[a.komut](a)
 
 

@@ -28,7 +28,8 @@ router = APIRouter(tags=["cast"])
 
 # group -> (gorsel.py sub-command, folder name, file marker)
 GROUPS = {"characters": ("karakter", "karakter", "kart"), "locations": ("mekan", "mekan", "plaka"),
-          "objects": ("nesne", "nesne", "gorunum")}
+          "objects": ("nesne", "nesne", "gorunum"), "time_of_day": ("isik", "isik", "isik")}
+FLAG = {"characters": "karakter", "locations": "mekan", "objects": "nesne", "time_of_day": "saat"}  # gorsel.py id option per group
 IMG_EXT = {b"\x89PNG": "png", b"\xff\xd8\xff": "jpg", b"RIFF": "webp"}  # magic bytes -> extension
 MAX_UPLOAD = 15 * 1024 * 1024
 AD_RE = re.compile(r"^[a-z0-9_]{1,40}$")
@@ -156,13 +157,6 @@ async def get_cast(slug: str) -> dict[str, Any]:
                           "description": str(e.get("description") or e.get("lock_tokens") or e.get("tarif") or ""),
                           "ref": e.get("ref") or None, "candidates": _candidates(film, folder, ad)})
         out[group] = items
-    out["objects"] = [{"id": ad, "tr": str((raw or {}).get("tr") or "") if isinstance(raw, dict) else "",
-                       "description": str((raw or {}).get("description") or "") if isinstance(raw, dict) else str(raw or ""),
-                       "ref": (raw or {}).get("ref") if isinstance(raw, dict) else None,
-                       "candidates": _candidates(film, "nesne", ad)} for ad, raw in (cont.get("objects") or {}).items()]
-    out["time_of_day"] = [{"id": ad, "tr": str((raw or {}).get("tr") or "") if isinstance(raw, dict) else "",
-                           "description": str(raw.get("description") or "") if isinstance(raw, dict) else str(raw or "")}
-                          for ad, raw in (cont.get("time_of_day") or {}).items()]
     return out
 
 
@@ -204,15 +198,15 @@ async def post_revise(slug: str, group: str, ad: str, body: ReviseRequest) -> di
         talimat = await asyncio.to_thread(translate, body.not_tr, "note2en", sub, None, context)
     finally:
         await asyncio.to_thread(unload_model)
-    await _gorsel(["revize", film_arg(slug), f"--{sub}", ad, "--dosya", str(kaynak), "--talimat", talimat])
+    await _gorsel(["revize", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak), "--talimat", talimat])
     return {"talimat": talimat, "candidates": _candidates(film, folder, ad)}
 
 
 @router.post("/projects/{slug}/cast/{group}/{ad}/lock")
 async def post_lock(slug: str, group: str, ad: str, body: LockRequest) -> dict[str, Any]:
-    film, sub, folder = _check(slug, group, ad)
+    film, _, folder = _check(slug, group, ad)
     kaynak = _inside(film, folder, ad, body.dosya)
-    code, out, err = await runner.run_capture("gorsel", ["onayla", film_arg(slug), f"--{sub}", ad, "--dosya", str(kaynak)],
+    code, out, err = await runner.run_capture("gorsel", ["onayla", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak)],
                                               timeout=60.0)
     if code != 0:
         raise HTTPException(status_code=500, detail=(err.strip() or out.strip() or "Kilitlenemedi.")[-600:])
@@ -251,7 +245,8 @@ async def get_keyframes(slug: str, group: str, ad: str) -> dict[str, Any]:
     linked, others = [], []
     for s in _shotlist(film):
         hit = (ad in (s.get("characters") or []) if group == "characters"
-               else s.get("location") == ad if group == "locations" else ad in (s.get("props") or []))
+               else s.get("location") == ad if group == "locations" else s.get("time") == ad if group == "time_of_day"
+               else ad in (s.get("props") or []))
         (linked if hit else others).extend(_shot_keyframes(s))
     return {"linked": linked, "others": others}
 
@@ -293,13 +288,13 @@ async def post_upload(slug: str, group: str, ad: str, request: Request) -> dict[
 @router.post("/projects/{slug}/cast/{group}/{ad}/from-photo")
 async def post_from_photo(slug: str, group: str, ad: str, body: FromPhotoRequest) -> dict[str, Any]:
     """Generates from a real photo: its shape and proportions are the reference, the saved description is the brief."""
-    film, sub, folder = _check(slug, group, ad)
+    film, _, folder = _check(slug, group, ad)
     _guard_gpu()
     kaynak = _inside(film, folder, ad, body.dosya)
     en = str(_entry(slug, group, ad).get("description") or "").strip()
     if not en:
         raise HTTPException(status_code=422, detail="Once Turkce tarifi yazin ve kaydedin; uretim tarife gore yapilir.")
-    await _gorsel(["revize", film_arg(slug), f"--{sub}", ad, "--dosya", str(kaynak), "--talimat", en, "--foto"])
+    await _gorsel(["revize", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak), "--talimat", en, "--foto"])
     return {"candidates": _candidates(film, folder, ad)}
 
 

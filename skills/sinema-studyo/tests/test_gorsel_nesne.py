@@ -71,3 +71,23 @@ def test_keyframe_props_icin_referans_ve_istem(tmp_path, monkeypatch):
     (film / "r.png").write_bytes(b"p")
     gorsel.k_kare(argparse.Namespace(film=str(film), shot="a", aday=1, seed=1, mod="foto", hangi="baslangic", dry_run=False))
     assert c and c[0]["islem"] == "edit" and c[0]["gorseller"] == [film / "r.png"] and "the object from image 1 (gemi" in c[0]["prompt"]
+
+
+def test_isik_referansi_bos_dekor_ve_isik_negatifi(tmp_path, monkeypatch):
+    film, c = _film(tmp_path, monkeypatch, {"time_of_day": {"gece": "cold silver moonlight through storm clouds"}})
+    gorsel.k_isik(_a(film, ad="gece"))
+    assert "Lighting and atmosphere reference plate" in c[0]["prompt"] and "cold silver moonlight" in c[0]["prompt"]
+    assert "No people" in c[0]["prompt"] and "faces" in c[0]["negatif"]
+    assert c[0]["cikti"].parent.name == "isik" and c[0]["cikti"].name == "gece__isik__s42.png"
+
+
+def test_saat_onayla_ve_revize(tmp_path, monkeypatch):
+    film, c = _film(tmp_path, monkeypatch, {"time_of_day": {"gece": {"description": "moonlight", "tr": "ay isigi"}}})
+    png = film / "01_bible" / "referans" / "isik" / "gece__isik__s42.png"
+    png.parent.mkdir(parents=True)
+    png.write_bytes(b"p")
+    gorsel.k_onayla(_a(film, dosya=str(png), saat="gece"))
+    e = json.loads((film / "continuity.json").read_text(encoding="utf-8"))["time_of_day"]["gece"]
+    assert e["ref"].endswith("gece__isik__s42.png") and e["tr"] == "ay isigi"
+    gorsel.k_revize(_a(film, ad="gece", saat="gece", dosya=str(png), talimat="make the haze thicker"))
+    assert c[-1]["cikti"].name == "gece__isik__r1.png"
