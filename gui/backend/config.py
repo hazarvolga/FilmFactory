@@ -4,6 +4,7 @@ from pathlib import Path
 import json
 import os
 import re
+import sys
 
 FILMFACTORY_ROOT = Path(
     os.environ.get("FILMFACTORY_ROOT")
@@ -14,7 +15,9 @@ FILMLER_DIR = Path(
     os.environ.get("SINEMA_FILMLER") or (FILMFACTORY_ROOT / "Filmler")
 ).resolve()
 
-VENV_PYTHON = FILMFACTORY_ROOT / "vendor" / "videoturko" / ".venv" / "bin" / "python"
+_VIDEOTURKO_PYTHON = FILMFACTORY_ROOT / "vendor" / "videoturko" / ".venv" / "bin" / "python"
+# FILMFACTORY_PYTHON overrides; otherwise the videoturko venv when present, else the interpreter running the GUI.
+VENV_PYTHON = Path(os.environ.get("FILMFACTORY_PYTHON") or (_VIDEOTURKO_PYTHON if _VIDEOTURKO_PYTHON.exists() else sys.executable))
 SINEMA_PY = FILMFACTORY_ROOT / "skills" / "sinema-studyo" / "scripts" / "sinema.py"
 HOMEBREW_BIN = "/opt/homebrew/bin"
 
