@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { apiFetch } from '../api';
-import { FIELDS, parseBrief, serializeBrief } from '../lib/brief';
+import { FIELDS, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
 import { AutoText } from './AutoText';
 
 interface Props {
@@ -20,7 +20,8 @@ const DRAFT_KEY: Record<string, string> = { yasak: 'yasaklar' };
 const MAX_ANLATIM = 30000;
 
 /** Guided brief: tell the film in your own words (sentence to screenplay), check the filled fields, save. */
-export function BriefForm({ slug, briefMd, anlatim, onChange, onAnlatim, notify, onDrafted, afterRequired }: Props) {
+export function BriefForm({ slug, briefMd: briefMdRaw, anlatim, onChange, onAnlatim, notify, onDrafted, afterRequired }: Props) {
+  const briefMd = ensureKurguLine(briefMdRaw);
   const [drafting, setDrafting] = useState(false);
   const [drafted, setDrafted] = useState<Set<number>>(new Set());
   const rows = parseBrief(briefMd).filter((r) => r.key && r.key !== 'bolge');

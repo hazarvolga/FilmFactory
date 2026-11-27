@@ -6,6 +6,7 @@
 - Platform ve en-boy oranı:
 - **Gösterim bölgesi (ülkeler, ISO kodu):** (aynısını `03_previz/shotlist.json → territory`'ye yaz)
 - Ton / duygu:
+- Kurgu / yönetmen tarzı: (boş = düz kurgu; otomatik | murch | schoonmaker | kahn | menke | lee-smith | sixel | walker | machliss | allen | eisenstein | godard | tarkovsky | kurosawa | fragman-evi)
 - Referanslar (ve her birinden alınacak tek nitelik):
 - Zorunlu içerik (marka, ürün, mesaj, jenerik):
 - Yasaklar (asla olmaması gerekenler):

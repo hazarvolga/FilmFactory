@@ -31,6 +31,9 @@ export const FIELDS: FieldMeta[] = [
     options: ['YouTube 16:9', 'Instagram Reels 9:16', 'TikTok 9:16', 'Sinema 21:9'] },
   { key: 'bolge', required: true, help: 'Hangi ülkelerde gösterilecek? (Yayın ve lisans bölümünden alınır)', placeholder: 'TR' },
   { key: 'ton', required: false, help: 'Filmin duygusu ve havası', placeholder: 'örnek: sakin, umutlu' },
+  { key: 'kurgu', required: false, help: 'Kurgu tarzı: boş bırakırsanız düz kurgu yapılır; "otomatik" ton ve süreden bir kurgucu stili önerir.',
+    placeholder: 'boş = düz kurgu',
+    options: ['otomatik', 'murch', 'schoonmaker', 'kahn', 'menke', 'lee-smith', 'sixel', 'walker', 'machliss', 'allen', 'eisenstein', 'godard', 'tarkovsky', 'kurosawa', 'fragman-evi'] },
   { key: 'referans', required: false, help: 'Benzemesini istediğiniz işler ve her birinden alınacak tek nitelik', placeholder: 'yok', long: true },
   { key: 'zorunlu', required: false, help: 'Mutlaka görünmesi gerekenler (marka, mesaj, jenerik)', placeholder: 'yok', long: true },
   { key: 'yasak', required: false, help: 'Filmde asla olmaması gerekenler', placeholder: 'örnek: insan figürü, logo', long: true },
@@ -43,7 +46,7 @@ export const FIELDS: FieldMeta[] = [
 
 const ROOTS: [string, string][] = [
   ['amac', 'amac'], ['izleyici', 'izleyici'], ['sure', 'sure'], ['platform', 'platform'], ['bolge', 'bolge'],
-  ['ton', 'ton'], ['referans', 'referans'], ['zorunlu', 'zorunlu'], ['yasak', 'yasak'], ['ses', 'ses'],
+  ['ton', 'ton'], ['kurgu', 'kurgu'], ['referans', 'referans'], ['zorunlu', 'zorunlu'], ['yasak', 'yasak'], ['ses', 'ses'],
   ['muzik', 'muzik'], ['teslim', 'teslim'], ['gpu', 'gpu'],
 ];
 
@@ -76,5 +79,17 @@ export function serializeBrief(md: string, values: Record<number, string>): stri
   for (const row of parseBrief(md)) {
     if (row.index in values) lines[row.index] = `${row.prefix} ${values[row.index].trim()}`.trimEnd();
   }
+  return lines.join('\n');
+}
+
+/** Older briefs lack the editing-style line: add the empty template line (after "Ton / duygu", else at the end)
+ *  so the form can offer it. Nothing is saved until the user presses "Brief'i kaydet". */
+export function ensureKurguLine(md: string): string {
+  if (parseBrief(md).some((r) => r.key === 'kurgu')) return md;
+  const satir = '- Kurgu / yönetmen tarzı:';
+  const lines = md.split('\n');
+  const ton = lines.findIndex((l) => l.startsWith('- ') && keyOf(l.slice(2).split(':')[0]) === 'ton');
+  if (ton >= 0) lines.splice(ton + 1, 0, satir);
+  else lines.push(satir);
   return lines.join('\n');
 }

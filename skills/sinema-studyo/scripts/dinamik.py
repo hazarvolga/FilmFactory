@@ -558,10 +558,11 @@ def k_ritim(a):
     sure = sum((k["cikis"] - k["giris"]) / k["fps"] for k in ks)
     beats, bpm = vuruslar(film, a, sure)
     beat = (beats[-1] - beats[0]) / max(1, len(beats) - 1) if len(beats) > 1 else 0.6
+    kesme = a.kesme * (STIL[a.stil]["carpan"] if getattr(a, "stil", None) else 1.0)  # stil: kesme uzunlugu carpani
     yeni, t = [], 0.0
     for k, eski in zip(ks, ed["klipler"]):
         uz = (k["cikis"] - k["giris"]) / k["fps"]
-        vurus = max(1, round(min(uz, a.kesme * 2 * beat) / beat))
+        vurus = max(1, round(min(uz, kesme * 2 * beat) / beat))
         d = min(uz, vurus * beat)
         bitis = min([b for b in beats if b >= t + d - beat * 0.25] or [t + d])
         d = max(0.4, min(uz, bitis - t))
@@ -596,6 +597,7 @@ def main():
             p.add_argument("--oran", choices=list(ORAN), default="16:9"); p.add_argument("--dry-run", action="store_true")
         else:
             p.add_argument("--kesme", type=float, default=2, help="klip basina hedef vurus sayisi")
+            p.add_argument("--stil", choices=list(STIL), help="kurgucu stili: kesme uzunlugunu stilin carpaniyla olcekler")
     a = ap.parse_args()
     if a.komut == "fragman":
         a.sure_verildi = a.sure is not None

@@ -182,3 +182,44 @@ def test_norm_ses_yok_ifadelerini_bos_sayar_ama_sakin_ortami_korur():
         assert _ses_oner._norm(bos) == "", bos
     for dolu in ("Sakin, odaklanmış çalışma ortamı", "Sessiz bir oda uğultusu", "Kapı çarpması"):
         assert _ses_oner._norm(dolu) == dolu
+
+
+def _brief_stil(film, deger):
+    (film / "00_brief").mkdir(exist_ok=True)
+    (film / "00_brief" / "brief.md").write_text(f"# Brief\n\n- Ton / duygu: hizli\n- Kurgu / yönetmen tarzı: {deger}\n", encoding="utf-8")
+
+
+def test_durak2_stil_secilince_ritim_kurgusu_ayri_etiketle_calisir(tmp_path):
+    film = _durak2_film(tmp_path, CUES[:1])
+    _brief_stil(film, "otomatik")
+    run, calls = _durak2_runner(film)
+    rc, rapor = oto.baslat(film, durak=2, calistir=run, mlx_bosalt_fn=lambda: None)
+    assert rc == 0, rapor.get("son_hata")
+    ritim = [a for k, a in calls if k == "dinamik"]
+    assert len(ritim) == 1 and ritim[0][0] == "ritim" and ritim[0][ritim[0].index("--stil") + 1] == "sixel"
+    assert "--muzik" in ritim[0]
+    kurgular = [a for k, a in calls if k == "kurgu"]
+    assert kurgular[0] == [str(film)]                                  # duz kaba kurgu korunur
+    assert kurgular[1][-4:] == ["--edit", "05_kurgu/edit_ritim.json", "--etiket", "ritim"]
+
+
+def test_durak2_stil_yoksa_ritim_calismaz(tmp_path):
+    film = _durak2_film(tmp_path, CUES[:1])
+    run, calls = _durak2_runner(film)
+    rc, _ = oto.baslat(film, durak=2, calistir=run, mlx_bosalt_fn=lambda: None)
+    assert rc == 0
+    assert not [1 for k, _a in calls if k == "dinamik"]
+    assert len([1 for k, _a in calls if k == "kurgu"]) == 1
+
+
+def test_durak2_ritim_hatasi_pilotu_durdurmaz(tmp_path):
+    film = _durak2_film(tmp_path, CUES[:1])
+    _brief_stil(film, "murch")
+    run, _ = _durak2_runner(film)
+
+    def bozuk(komut, args):
+        return (4, "", "beats hatasi") if komut == "dinamik" else run(komut, args)
+
+    rc, rapor = oto.baslat(film, durak=2, calistir=bozuk, mlx_bosalt_fn=lambda: None)
+    assert rc == 0
+    assert any("ritim" in u.lower() for u in rapor["uyarilar"])

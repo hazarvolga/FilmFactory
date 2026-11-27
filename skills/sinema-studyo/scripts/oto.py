@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _stil  # noqa: E402
 
 VIDEO_UZANTI = frozenset({".mp4", ".mov", ".mkv"})
 KATMAN_SECENEK = ("taslak", "orta", "kilit")
@@ -32,6 +33,9 @@ DIKEY_ESLEME = {"1920x1080": "1080x1920", "2560x1440": "1440x2560", "3840x2160":
 BOYUT_ETIKET = {"1920x1080": "1080p", "1080x1920": "1080p", "2560x1440": "1440p", "1440x2560": "1440p",
                 "3840x2160": "4k", "2160x3840": "4k"}
 KATMAN_DK = {"taslak": 1.7, "orta": 6.0, "kilit": 14.0}
+# kurgu stili take puani: orta_akis bu degerde tavan yapar, hizli stil +, sakin stil - bu kadar puan alir
+STIL_AKIS_TAVAN = 0.5
+STIL_HAREKET_PUANI = 4.0
 KATMAN_PUAN = {"kilit": 40.0, "orta": 30.0, "kod": 25.0, "taslak": 10.0}
 DURAK1_ADIMLAR = (
     "brief",
@@ -785,7 +789,7 @@ def _en_iyi_muzik_adayi(film, cid, cue):
     return None
 
 
-def _take_puanla(satir):
+def _take_puanla(satir, stil=None):
     katman = str(satir.get("katman") or "taslak").strip().lower()
     puan = KATMAN_PUAN.get(katman, 10.0)
     kapi = str(satir.get("kapi") or "").strip().upper()
@@ -798,6 +802,13 @@ def _take_puanla(satir):
         puan -= min(10.0, max(0.0, gur) * 2.0)
     except ValueError:
         pass
+    yon = _stil.hareket_yonu(stil)
+    if yon:
+        try:
+            akis = float(satir.get("orta_akis") or 0)
+        except ValueError:
+            akis = 0.0
+        puan += yon * min(max(akis, 0.0) / STIL_AKIS_TAVAN, 1.0) * STIL_HAREKET_PUANI
     return puan
 
 
@@ -819,11 +830,12 @@ def _dailies_oto_sec(film):
         if sid:
             gruplar.setdefault(sid, []).append(idx)
 
+    stil = _stil.brief_stil(film)
     degisti = 0
     for _, indeksler in gruplar.items():
         if any(str(satirlar[i].get("karar") or "").upper() == "SECILDI" for i in indeksler):
             continue
-        en_iyi = max(indeksler, key=lambda i: (_take_puanla(satirlar[i]), i))
+        en_iyi = max(indeksler, key=lambda i: (_take_puanla(satirlar[i], stil), i))
         satirlar[en_iyi]["karar"] = "SECILDI"
         if str(satirlar[en_iyi].get("kapi") or "").upper() == "RED" and not str(satirlar[en_iyi].get("not") or "").strip():
             satirlar[en_iyi]["not"] = "Otomatik pilot secimi"
@@ -987,6 +999,28 @@ def _sfx_yurut(film, runner_fn, calistirilan, uyarilar):
     _oto_bayrak(film, sfx_tamam=True)
 
 
+def _stil_kurgu_yurut(film, runner_fn, calistirilan, uyarilar):
+    """Brief'te kurgu stili varsa: secili muzigin vuruslarina oturan stil kurgusu (ayri 'ritim' etiketli cikti).
+    Duz kaba kurgu korunur; basarisizlik pilotu durdurmaz (uyari)."""
+    stil = _stil.brief_stil(film)
+    if not stil:
+        return
+    ed = _json_oku_sessiz(Path(film) / "05_kurgu" / "edit.json", {}) or {}
+    muzik = next((x.get("dosya") for x in ed.get("ses") or [] if x.get("rol") == "music" and x.get("dosya")), None)
+    if not muzik:
+        uyarilar.append(f"Kurgu stili ({stil}) uygulanamadi: kurguda muzik yok, vurus haritasi cikarilamaz.")
+        return
+    f = str(film)
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "kurgu", "dinamik", ["ritim", f, "--muzik", muzik, "--stil", stil])
+    if rc != 0:
+        uyarilar.append(f"Ritim kurgusu ({stil}) hazirlanamadi: " + (err or out or f"cikis {rc}").strip()[-160:])
+        return
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "kurgu", "kurgu",
+                                    [f, "--edit", "05_kurgu/edit_ritim.json", "--etiket", "ritim"])
+    if rc != 0:
+        uyarilar.append(f"Ritim kurgusu ({stil}) render edilemedi: " + (err or out or f"cikis {rc}").strip()[-160:])
+
+
 def _sfx_ogeleri(film):
     plan = _json_oku_sessiz(Path(film) / "06_ses" / "sound.json", {}) or {}
     return [i for i in plan.get("items") or [] if i.get("kaynak") == "otomatik" and i.get("rol") in ("effects", "ambience")]
@@ -1025,6 +1059,10 @@ def _durak2_plan(film, katman, adim_val):
     if _overlay_var(film):
         kurgu_args.append("--katman-bindir")
     plan.append(("kurgu", "kurgu", kurgu_args))
+    stil = _stil.brief_stil(film)
+    if stil:
+        plan.append(("ritim", "dinamik", ["ritim", str(film), "--stil", stil, "--muzik", "<secili muzik>"]))
+        plan.append(("ritim_kurgu", "kurgu", [str(film), "--edit", "05_kurgu/edit_ritim.json", "--etiket", "ritim"]))
 
     gpu_dk = round(len(eksik_h3) * KATMAN_DK.get(katman, 1.7), 1)
     return plan, gpu_dk
@@ -1222,6 +1260,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
         calistirilan.append({"adim": "kurgu", "komut": ["kurgu", *k_args], "cikis": rc})
         if rc != 0:
             return 1, _hata_kaydet(film, "kurgu", (err or out or f"kurgu cikis {rc}").strip()[-400:], calistirilan)
+        _stil_kurgu_yurut(film, runner_fn, calistirilan, uyarilar)
 
     elif durak == 3:
         plan3, src, hedef = _durak3_plan(film, boyut)
