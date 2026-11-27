@@ -37,6 +37,9 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
    "Sıradaki tek adım"ı otomatik bloğa o yazar. Yeni oturum STATE.md'deki bu satırdan başlar.
 8. **Onay kaydı:** Yönetmen bir kapıyı onayladığında sözünü `sinema.py onay ver ... --not "<sözü>"` ile kaydet.
    Yönetmenin söylemediği onayı yazma; kapıyı ancak o açıkça isterse `--kapi-atla "<gerekçesi>"` ile geç.
+   **İstisna (`kaynak: "otomatik"`):** Yalnızca kullanıcının başlattığı `sinema.py oto` pilotu `--kaynak otomatik` ile
+   otomatik ön-onay kaydedebilir (arayüzde `Otomatik Onay` rozetiyle görünür; yönetmen sözü gibi yazılmaz, istenirse
+   sonradan yönetmen onayıyla ezilir). `kaynak: "otomatik"` **asla** `h3_lisans_kabul` beyanı veremez ve `--kapi-atla` kullanamaz.
 9. **Plan niyeti:** Yönetmen bir planı `niyet yaz` ile bir kez anlatır; düzeltme `niyet duzelt` ile gider. Yönetmenin
    cümlesini (`soz`) asla yeniden yazma. Yerel model iş bitince bellekten boşaltılır.
 

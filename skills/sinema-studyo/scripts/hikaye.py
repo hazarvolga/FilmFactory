@@ -81,6 +81,13 @@ def _oku(p):
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+def _onay_normalize(onay):
+    """Eski hikaye.json kayitlarinda 'kaynak' yoksa varsayilan 'yonetmen' olarak okunur."""
+    if not isinstance(onay, dict):
+        return onay
+    return {**onay, "kaynak": onay.get("kaynak") or "yonetmen"}
+
+
 def durum_hesapla(film):
     anlatim_p, sin_p, js_p = yollar(film)
     anlatim, sin = _oku(anlatim_p), _oku(sin_p)
@@ -96,7 +103,7 @@ def durum_hesapla(film):
         d = kayit.get("durum", "taslak")
     return {"anlatim": {"var": bool(anlatim.strip()), "ozet": ozet(anlatim), "karakter": len(anlatim.strip())},
             "sinopsis": {"durum": d, "model": kayit.get("model", ""), "zaman": kayit.get("zaman", ""),
-                         "onay": kayit.get("onay"), "karakter": len(sin.strip())},
+                         "onay": _onay_normalize(kayit.get("onay")), "karakter": len(sin.strip())},
             "senaryo": senaryo_durum(film, st, sin)}
 
 
@@ -133,7 +140,7 @@ def senaryo_durum(film, st, sin):
     else:
         d = kayit.get("durum", "taslak")
     return {"durum": d, "sahne": len(sahneler), "detayli": sum(1 for s in sahneler if s.get("detay")), "model": kayit.get("model", ""),
-            "zaman": kayit.get("zaman", ""), "onay": kayit.get("onay"), "kaynak": kayit.get("kaynak", "uretim")}
+            "zaman": kayit.get("zaman", ""), "onay": _onay_normalize(kayit.get("onay")), "kaynak": kayit.get("kaynak", "uretim")}
 
 
 def _senaryo_durum_yaz(film, durum, model="", onay=None, ust="", kaynak="uretim"):
@@ -245,8 +252,11 @@ def k_onayla(a):
         _ortak.hata("--not zorunlu: onay notunu kendi sozlerinizle yazin", 2)
     _, sin_p, js_p = yollar(film)
     eski = (_ortak.json_oku(js_p, {}) or {}).get("sinopsis")
+    kaynak = getattr(a, "kaynak", "yonetmen") or "yonetmen"
+    if kaynak not in ("yonetmen", "otomatik"):
+        _ortak.hata(f"gecersiz onay kaynagi: {kaynak!r}", 2)
     _yaz_durum(film, _oku(sin_p), "onayli", eski=eski,
-               onay={"not": a.not_.strip(), "zaman": dt.datetime.now().isoformat(timespec="seconds")})
+               onay={"not": a.not_.strip(), "zaman": dt.datetime.now().isoformat(timespec="seconds"), "kaynak": kaynak})
     _cikti(a, durum_hesapla(film), "sinopsis onaylandi")
 
 
@@ -365,7 +375,11 @@ def k_onayla_senaryo(a):
     if not (a.not_ or "").strip():
         _ortak.hata("--not zorunlu: onay notunu kendi sozlerinizle yazin", 2)
     ust = (_ortak.json_oku(yollar(film)[2], {}) or {}).get("senaryo", {}).get("ust_ozet", "")
-    _senaryo_durum_yaz(film, "onayli", ust=ust, onay={"not": a.not_.strip(), "zaman": dt.datetime.now().isoformat(timespec="seconds")},
+    kaynak = getattr(a, "kaynak", "yonetmen") or "yonetmen"
+    if kaynak not in ("yonetmen", "otomatik"):
+        _ortak.hata(f"gecersiz onay kaynagi: {kaynak!r}", 2)
+    _senaryo_durum_yaz(film, "onayli", ust=ust,
+                       onay={"not": a.not_.strip(), "zaman": dt.datetime.now().isoformat(timespec="seconds"), "kaynak": kaynak},
                        kaynak=d["kaynak"])
     _cikti(a, durum_hesapla(film), "senaryo onaylandi")
 
@@ -440,7 +454,9 @@ def main(argv=None):
     p = alt.add_parser("kaydet"); p.add_argument("film"); p.add_argument("halka", choices=["sinopsis", "senaryo"])
     p.add_argument("--dosya"); p.add_argument("--metin"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("halka", choices=["sinopsis", "senaryo"])
-    p.add_argument("--not", dest="not_", default=""); p.add_argument("--json", action="store_true")
+    p.add_argument("--not", dest="not_", default="")
+    p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen")
+    p.add_argument("--json", action="store_true")
     p = alt.add_parser("durum"); p.add_argument("film"); p.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     if a.komut == "kaydet" and a.halka == "senaryo":

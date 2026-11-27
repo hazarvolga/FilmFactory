@@ -81,13 +81,18 @@ export function StoryPanel({ slug, anlatim, notify, trigger, onAddEntity, onGoCo
 
   const d = story?.sinopsis.durum ?? 'yok';
   const badgeDurum = tab === 'sinopsis' ? d : (story?.senaryo.durum ?? 'yok');
+  const activeOnay = tab === 'sinopsis' ? story?.sinopsis.onay : story?.senaryo.onay;
+  const isAutoApproved = badgeDurum === 'onayli' && activeOnay?.kaynak === 'otomatik';
   const canWrite = !!anlatim.trim() && !busy;
   return (
     <section className="panel story-panel-r">
       <div className="panel-title">
         <span>Hikâye</span>
-        <span className={`cast-chip ${durumClass(badgeDurum)}`}>
-          {DURUM_ETIKET[badgeDurum]}
+        <span className="actions-row" style={{ gap: 6 }}>
+          {isAutoApproved && <span className="cast-chip oto-badge">Otomatik Onay</span>}
+          <span className={`cast-chip ${durumClass(badgeDurum)}`}>
+            {DURUM_ETIKET[badgeDurum]}
+          </span>
         </span>
       </div>
       <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları">

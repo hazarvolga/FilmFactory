@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
 import { JobsModal } from './components/JobsModal';
 import { NewFilmModal } from './components/NewFilmModal';
@@ -38,6 +38,8 @@ export default function App() {
   const [detail, setDetail] = useState(() => readFlag(DETAIL_KEY));
   const [jobsOpen, setJobsOpen] = useState(false);
   const [newFilmOpen, setNewFilmOpen] = useState(false);
+  const [jobDoneTick, setJobDoneTick] = useState(0);
+  const prevRunningIds = useRef<Set<string>>(new Set());
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
 
   const notify = useCallback((text: string) => {
@@ -56,11 +58,19 @@ export default function App() {
 
   const loadJobs = useCallback(async () => {
     try {
-      setJobs((await apiFetch<{ jobs: JobSummary[] }>('/api/jobs')).jobs);
+      const next = (await apiFetch<{ jobs: JobSummary[] }>('/api/jobs')).jobs;
+      setJobs(next);
+      const runningNow = new Set(next.filter((j) => j.status === 'running').map((j) => j.job_id));
+      const anyFinished = [...prevRunningIds.current].some((id) => !runningNow.has(id));
+      prevRunningIds.current = runningNow;
+      if (anyFinished) {
+        setJobDoneTick((t) => t + 1);
+        loadProjects();
+      }
     } catch {
       // transient: the next poll retries
     }
-  }, []);
+  }, [loadProjects]);
 
   useEffect(() => {
     loadProjects();
@@ -101,7 +111,8 @@ export default function App() {
       {route.page === 'film' ? (
         <FilmWorkspace slug={route.slug} stage={route.stage}
           onStage={(stage) => go({ page: 'film', slug: route.slug, stage })}
-          telemetry={telemetry} notify={notify} onJobsChanged={loadJobs} onProjectsChanged={loadProjects} />
+          telemetry={telemetry} notify={notify} onJobsChanged={loadJobs} onProjectsChanged={loadProjects}
+          jobDoneTick={jobDoneTick} />
       ) : (
         <main className="page-body">
           {route.page === 'kurulum' && (

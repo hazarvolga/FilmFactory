@@ -31,6 +31,30 @@ async def _onay(args: list[str]) -> tuple[int, str, str]:
     return await runner.run_capture("onay", args, timeout=20.0)
 
 
+def _approval_sources(slug: str) -> dict[str, Any]:
+    """Reads `kaynak` (yonetmen|otomatik) per approval record from onaylar.json (backward compatible)."""
+    path = get_project_dir(slug) / "onaylar.json"
+    if not path.exists():
+        return {}
+    try:
+        onaylar = json.loads(path.read_text(encoding="utf-8")).get("onaylar") or {}
+    except (OSError, ValueError):
+        return {}
+    out: dict[str, Any] = {}
+    sb = onaylar.get("storyboard")
+    if isinstance(sb, dict):
+        out["storyboard"] = sb.get("kaynak") or "yonetmen"
+    for group in ("tema", "keyframe", "niyet"):
+        bag = onaylar.get(group)
+        if isinstance(bag, dict):
+            out[group] = {
+                k: (v.get("kaynak") or "yonetmen")
+                for k, v in bag.items()
+                if isinstance(v, dict)
+            }
+    return out
+
+
 async def read_approvals(slug: str) -> dict[str, Any]:
     """Gate state from `onay liste --json`, plus the gates that actually block this film."""
     code, out, err = await _onay(["liste", film_arg(slug), "--json"])
@@ -47,6 +71,7 @@ async def read_approvals(slug: str) -> dict[str, Any]:
         "kapilar": gates,
         "closed_gates": open_issues if data.get("zorunlu") else [],
         "warnings": [] if data.get("zorunlu") else open_issues,
+        "kaynak": _approval_sources(slug),
     }
 
 

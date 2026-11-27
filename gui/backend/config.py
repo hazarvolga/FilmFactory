@@ -86,6 +86,7 @@ ALLOWED_SUBCOMMANDS = frozenset({
     "arsiv",
     "gorsel",
     "dinamik",
+    "oto",
 })
 
 # Mirror _ortak.H3_YASAKLI_BOLGE for fast validation before subprocess calls

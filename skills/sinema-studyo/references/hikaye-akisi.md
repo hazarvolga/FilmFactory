@@ -33,6 +33,9 @@ hikaye.py durum <film> --json
 ## Kurallar
 1. **Onay yönetmenindir.** `onayla` `--not` ister; ajan "onaylı" ya da kendi notunu uydurmaz. `--yaz` ile plan ve ses
    taslağı yalnız onaylı senaryodan yazılır; önizleme (kuru çalıştırma) her zaman serbest.
+   *İstisna:* Yalnızca kullanıcının başlattığı `sinema.py oto` pilotu `hikaye onayla ... --kaynak otomatik` ile otomatik
+   ön-onay yazabilir (`hikaye.json → onay.kaynak: "otomatik"`; eski kayıtlar `"yonetmen"` okunur, yönetmen sonradan kendi
+   notuyla üzerine yazabilir). Ajan tek başına yine onay uyduramaz.
 2. **Bayatlık:** anlatım değişirse sinopsis, sinopsis değişirse senaryo `bayat` olur. Bayat halka onaylanamaz; yeniden
    yazılır ya da gözden geçirilip kaydedilir. Var olan metin yalnız `--yeniden` ile ezilir (eskisi `.bak`).
 3. **Kimlikle sınırlı üretim:** model sahnenin mekan, saat, karakter ve nesne alanlarını yalnız `continuity.json`

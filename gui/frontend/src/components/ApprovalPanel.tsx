@@ -50,6 +50,10 @@ export function ApprovalPanel({ slug, gate, title, notify, refreshKey, showGramm
   const entry = approvals.kapilar.find((k) => k.ad === gate);
   const open = Boolean(entry) && !entry?.sorun;
   const grammar = showGrammar ? approvals.gramer : [];
+  const gateKaynak = gate.startsWith('tema ')
+    ? approvals.kaynak?.tema?.[gate.slice(5)]
+    : approvals.kaynak?.storyboard;
+  const isAutoApproved = open && gateKaynak === 'otomatik';
 
   const handleApprove = async () => {
     setSaving(true);
@@ -77,7 +81,10 @@ export function ApprovalPanel({ slug, gate, title, notify, refreshKey, showGramm
     <div className="panel" style={{ marginBottom: 16 }}>
       <div className="panel-title">
         <span>{title}</span>
-        <span className={`gate-badge ${open ? 'pass' : 'flag'}`}>{open ? 'Onaylı' : 'Onay bekliyor'}</span>
+        <span className="actions-row" style={{ gap: 6 }}>
+          {isAutoApproved && <span className="cast-chip oto-badge">Otomatik Onay</span>}
+          <span className={`gate-badge ${open ? 'pass' : 'flag'}`}>{open ? 'Onaylı' : 'Onay bekliyor'}</span>
+        </span>
       </div>
       {open ? (
         <div className="banner-safe">

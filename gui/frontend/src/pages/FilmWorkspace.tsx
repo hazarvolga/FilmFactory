@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../api';
+import { AutopilotBar } from '../components/AutopilotBar';
 import { BesteciView } from '../components/BesteciView';
 import { BriefView } from '../components/BriefView';
 import { CekimKuyrukView } from '../components/CekimKuyrukView';
@@ -32,10 +33,11 @@ interface Props {
   notify: (msg: string) => void;
   onJobsChanged: () => void;
   onProjectsChanged: () => void;
+  jobDoneTick?: number;
 }
 
 /** One film, step by step: one numbered tab strip with a status dot per step; the film strip above it shows the basics. */
-export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsChanged, onProjectsChanged }: Props) {
+export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsChanged, onProjectsChanged, jobDoneTick = 0 }: Props) {
   const [state, setState] = useState<ProjectState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -51,6 +53,10 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
     setState(null);
     loadState();
   }, [loadState]);
+
+  useEffect(() => {
+    if (jobDoneTick > 0) loadState();
+  }, [jobDoneTick, loadState]);
 
   const refreshDurum = async () => {
     setRefreshing(true);
@@ -109,6 +115,14 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
             <span>Rec.709 (bt709 · tv)</span><span>·</span><span>LOOK=0</span><span>·</span><span>-14 LUFS</span>
           </div>
         </div>
+        <AutopilotBar
+          slug={slug}
+          refreshTick={jobDoneTick}
+          onNavigateStage={onStage}
+          onJobStarted={jobStarted}
+          onStateChanged={() => { loadState(); onProjectsChanged(); }}
+          notify={notify}
+        />
         <div className="view-body" key={slug}>
           {(stage === 'brief' || stage === 'mimari') && (
             <BriefView slug={slug} mode={stage} onMode={(m) => onStage(m)} onSaved={loadState} notify={notify} />

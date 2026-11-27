@@ -148,6 +148,12 @@ export interface Approvals {
   warnings: GateIssue[];
   keyframe: Record<string, 'ok' | 'eksik' | 'bayat'>;
   gramer: string[];
+  kaynak?: {
+    storyboard?: string;
+    tema?: Record<string, string>;
+    keyframe?: Record<string, string>;
+    niyet?: Record<string, string>;
+  };
 }
 
 export interface ContinuityOptions {
@@ -383,4 +389,28 @@ export interface EditOverview {
   anlar_ready: boolean;
   overlay_shots?: string[];
   exports: { name: string; rel_path: string; ext: string; mtime?: number }[];
+}
+
+export interface OtoStep {
+  id: string;
+  ad: string;
+  durak: number;
+  sekme: string;
+  durum: 'tamam' | 'hazir' | 'bekliyor' | 'calisiyor' | 'hata';
+  kaynak: 'yonetmen' | 'otomatik' | null;
+  ozet: string;
+}
+
+export interface OtoStatus {
+  film: string;
+  durum: 'hazir' | 'calisiyor' | 'duraklatildi' | 'tamam' | 'hata';
+  aktif_durak: number;
+  mevcut_asama: string;
+  sonraki_adim: string | null;
+  sonraki_sekme: string | null;
+  ozet: string;
+  otomatik_onay_sayisi: number;
+  h3_lisans_gerekli: boolean;
+  adimlar: OtoStep[];
+  son_hata: string | null;
 }

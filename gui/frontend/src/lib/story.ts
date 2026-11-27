@@ -8,10 +8,10 @@ export interface Scene {
   ses?: { ortam: string; muzik: string; efekt: string }; sure_sn?: number; planlar?: string[]; detay?: boolean;
   perde?: number | string; kaynak?: string; yeni_oneriler?: Suggestion[];
 }
-export interface Stage { durum: Durum; sahne: number; detayli: number; model: string; zaman: string; onay: { not: string; zaman: string } | null; kaynak: string }
+export interface Stage { durum: Durum; sahne: number; detayli: number; model: string; zaman: string; onay: { not: string; zaman: string; kaynak?: 'yonetmen' | 'otomatik' } | null; kaynak: string }
 export interface Story {
   anlatim: { var: boolean; karakter: number };
-  sinopsis: { durum: Durum; model: string; zaman: string; onay: { not: string; zaman: string } | null; karakter: number };
+  sinopsis: { durum: Durum; model: string; zaman: string; onay: { not: string; zaman: string; kaynak?: 'yonetmen' | 'otomatik' } | null; karakter: number };
   senaryo: Stage;
   sinopsis_metin: string;
   sahneler: Scene[];

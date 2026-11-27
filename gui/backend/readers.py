@@ -348,6 +348,16 @@ def read_project_state(slug: str) -> dict[str, Any]:
         },
     ]
 
+    onaylar_raw = (_read_json(film_dir / "onaylar.json", {}) or {}).get("onaylar") or {}
+    hikaye_raw = _read_json(film_dir / "02_senaryo" / "hikaye.json", {}) or {}
+    approval_kaynak: dict[str, str] = {}
+    if isinstance(onaylar_raw.get("storyboard"), dict):
+        approval_kaynak["storyboard"] = onaylar_raw["storyboard"].get("kaynak") or "yonetmen"
+    for h_key in ("sinopsis", "senaryo"):
+        onay_obj = (hikaye_raw.get(h_key) or {}).get("onay")
+        if isinstance(onay_obj, dict):
+            approval_kaynak[h_key] = onay_obj.get("kaynak") or "yonetmen"
+
     return {
         "slug": slug,
         "title": state_info["title"],
@@ -362,6 +372,7 @@ def read_project_state(slug: str) -> dict[str, Any]:
         "gpu_hours_total": state_info["gpu_hours_total"],
         "brief_gate_error": brief_err,
         "h3_gate_error": h3_err or state_info["h3_gate_msg"],
+        "approval_kaynak": approval_kaynak,
     }
 
 

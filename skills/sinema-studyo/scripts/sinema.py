@@ -7,6 +7,7 @@
   baslat      yeni film klasoru                         (film_baslat.py)
   durum       STATE.md'yi dosyalardan gunceller         (durum.py)
   onay        yonetmen onayi ve keyframe goz denetimi kaydi (onay.py)
+  oto         3 durakli otonom pilot ve adim-adim rehber (oto.py)
   niyet       plan niyet karti: yonetmen cumlesi -> kart -> plan alanlari (niyet.py)
   ayar        model secimi: kurulu modelleri listele, rol bazinda sec (ayar.py)
   kamera      kamera hareketi katalogu: 92 hareket, istem, tuzak, H3 uyumu (kamera.py)
@@ -46,7 +47,7 @@ KOMUT = {
     "kurgu": "kurgu_cikar.py", "besteci": "besteci.py", "ses": "ses.py", "vurus": "beats.py", "miks": "mix.py",
     "renk": "color.py", "bitir": "finish.py", "lisans": "lisans_raporu.py", "dublaj": "dublaj.py",
     "sosyal": "sosyal.py", "afis": "afis.py", "inceleme": "inceleme.py", "kuyruk": "kuyruk.py", "arsiv": "arsiv.py",
-    "gorsel": "gorsel.py", "dinamik": "dinamik.py", "onay": "onay.py",
+    "gorsel": "gorsel.py", "dinamik": "dinamik.py", "onay": "onay.py", "oto": "oto.py",
     "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "kamera": "kamera.py",
 }
 

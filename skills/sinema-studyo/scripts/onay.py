@@ -36,8 +36,16 @@ def _kaydet(film, alan, anahtar, kayit):
     _ortak.json_yaz(_kapi.onay_yolu(film), {**veri, "onaylar": onaylar})
 
 
-def ver_keyframe(film, shot_id, bakis, anatomi, fizik, not_=""):
+def _kaynak_dogrula(kaynak):
+    k = str(kaynak or "yonetmen").strip().lower()
+    if k not in _kapi.ONAY_KAYNAKLARI:
+        _ortak.hata(f"gecersiz onay kaynagi: {kaynak!r} (beklenen: {', '.join(_kapi.ONAY_KAYNAKLARI)})", 2)
+    return k
+
+
+def ver_keyframe(film, shot_id, bakis, anatomi, fizik, not_="", kaynak="yonetmen"):
     film = Path(film)
+    kyn = _kaynak_dogrula(kaynak)
     sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {"shots": []})
     shot = next((s for s in sl.get("shots", []) if s.get("id") == shot_id), None)
     if not shot:
@@ -49,12 +57,13 @@ def ver_keyframe(film, shot_id, bakis, anatomi, fizik, not_=""):
     if kusur:
         return f"{shot_id}: {', '.join(kusur)} 'ok' degil; kareyi 'gorsel duzelt --bolge' ile duzelt, sonra yeniden denetle"
     _kaydet(film, "keyframe", shot_id, {"ozet": _kapi.dosya_ozeti(dosyalar), "bakis": "ok", "anatomi": "ok",
-                                         "fizik": "ok", "not": not_.strip(), "zaman": _kapi.simdi()})
+                                         "fizik": "ok", "not": not_.strip(), "kaynak": kyn, "zaman": _kapi.simdi()})
     return ""
 
 
-def ver_storyboard(film, not_):
+def ver_storyboard(film, not_, kaynak="yonetmen"):
     film = Path(film)
+    kyn = _kaynak_dogrula(kaynak)
     if not (not_ or "").strip():
         return "storyboard onayi yonetmenin sozuyle verilir: --not \"<yonetmenin onay sozu>\""
     tahta = _kapi.storyboard_dosyalari(film)
@@ -67,23 +76,25 @@ def ver_storyboard(film, not_):
     if kare:
         return f"once keyframe goz denetimi: {kare}"
     _kaydet(film, "storyboard", None, {"ozet": _kapi.dosya_ozeti(tahta), "sayfa": len(tahta),
-                                       "not": not_.strip(), "zaman": _kapi.simdi()})
+                                       "not": not_.strip(), "kaynak": kyn, "zaman": _kapi.simdi()})
     return ""
 
 
-def ver_tema(film, ad, not_):
+def ver_tema(film, ad, not_, kaynak="yonetmen"):
     film = Path(film)
+    kyn = _kaynak_dogrula(kaynak)
     if not (not_ or "").strip():
         return "tema onayi yonetmenin sozuyle verilir: --not \"<yonetmenin onay sozu>\""
     tema = _kapi.tema_oku(film, ad)
     if not tema:
         return f"score_plan.json temalar.{ad} yok"
-    _kaydet(film, "tema", ad, {"ozet": _kapi.tema_ozeti(tema), "not": not_.strip(), "zaman": _kapi.simdi()})
+    _kaydet(film, "tema", ad, {"ozet": _kapi.tema_ozeti(tema), "not": not_.strip(), "kaynak": kyn, "zaman": _kapi.simdi()})
     return ""
 
 
-def ver_niyet(film, shot_id, not_):
+def ver_niyet(film, shot_id, not_, kaynak="yonetmen"):
     """Plan niyet kartini yonetmenin sozuyle onaylar; kart yoksa, eksikse veya soz bossa reddeder."""
+    kyn = _kaynak_dogrula(kaynak)
     if not (not_ or "").strip():
         return "niyet onayi yonetmenin sozuyle verilir: --not \"<yonetmenin onay sozu>\""
     durum = _kapi.niyet_durumlari(film).get(shot_id)
@@ -95,7 +106,7 @@ def ver_niyet(film, shot_id, not_):
         return f"{shot_id}: niyet karti eksik ('niyet duzelt' ile tamamla)"
     kart = _niyet.kart_oku(film, shot_id)
     _kaydet(film, "niyet", shot_id, {"ozet": _niyet.icerik_ozeti(kart), "not": not_.strip(),
-                                     "zaman": _kapi.simdi()})
+                                     "kaynak": kyn, "zaman": _kapi.simdi()})
     return ""
 
 
@@ -130,6 +141,7 @@ def durum_ozeti(film):
     return {"hat_surumu": veri["hat_surumu"], "zorunlu": zorunlu, "brief": _kapi.brief_sorunu(film),
             "kapilar": [{"ad": ad, "sorun": sorun} for ad, sorun in kapi_satirlari(film)],
             "keyframe": _kapi.keyframe_durumlari(film), "niyet": _kapi.niyet_durumlari(film),
+            "kaynaklar": _kapi.onay_kaynaklari_ozeti(film),
             "atlamalar": veri["atlamalar"],
             "gramer": _gramer.film_uyarilari(film, stres=zorunlu)}
 
@@ -145,19 +157,20 @@ def k_geri_al(a):
 
 def k_ver(a):
     film = _ortak.film_yolu(a.film)
+    kaynak = getattr(a, "kaynak", "yonetmen") or "yonetmen"
     if a.kapi == "keyframe":
         if not a.shot:
             _ortak.hata("--kapi keyframe icin --shot gerekli", 2)
-        sorun = ver_keyframe(film, a.shot, a.bakis, a.anatomi, a.fizik, a.not_ or "")
+        sorun = ver_keyframe(film, a.shot, a.bakis, a.anatomi, a.fizik, a.not_ or "", kaynak=kaynak)
         hedef = f"keyframe {a.shot}"
     elif a.kapi == "niyet":
         if not a.shot:
             _ortak.hata("--kapi niyet icin --shot gerekli", 2)
-        sorun, hedef = ver_niyet(film, a.shot, a.not_), f"niyet {a.shot}"
+        sorun, hedef = ver_niyet(film, a.shot, a.not_, kaynak=kaynak), f"niyet {a.shot}"
     elif a.kapi == "storyboard":
-        sorun, hedef = ver_storyboard(film, a.not_), "storyboard"
+        sorun, hedef = ver_storyboard(film, a.not_, kaynak=kaynak), "storyboard"
     else:
-        sorun, hedef = ver_tema(film, a.tema, a.not_), f"tema {a.tema}"
+        sorun, hedef = ver_tema(film, a.tema, a.not_, kaynak=kaynak), f"tema {a.tema}"
     if sorun:
         _ortak.hata(sorun, 2)
     print(f"ONAY KAYDEDILDI: {hedef} -> {_kapi.onay_yolu(film)}")
@@ -189,6 +202,8 @@ def main():
     for m in MADDELER:
         p.add_argument(f"--{m}", default="", help="ok | kusur")
     p.add_argument("--not", dest="not_", default="", help="yonetmenin onay sozu veya denetim notu")
+    p.add_argument("--kaynak", choices=list(_kapi.ONAY_KAYNAKLARI), default="yonetmen",
+                   help="onay kaynagi: yonetmen (varsayilan) | otomatik (yalniz sinema.py oto)")
     p = alt.add_parser("liste")
     p.add_argument("film")
     p.add_argument("--json", action="store_true", help="arayuzler icin tek satir JSON")

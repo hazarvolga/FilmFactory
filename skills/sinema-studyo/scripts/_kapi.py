@@ -20,6 +20,7 @@ import _tarif
 
 ZORUNLU_SURUM = (2, 4)
 NIYET_SURUM = (2, 6)
+ONAY_KAYNAKLARI = ("yonetmen", "otomatik")
 BRIEF_ZORUNLU = {          # etiket -> brief.md alan basliginda aranan kok (kucuk harf, Turkce karaktersiz)
     "Amac": "amac", "Sure": "sure", "Platform": "platform", "Gosterim bolgesi": "bolge", "GPU butcesi": "gpu",
 }
@@ -37,6 +38,26 @@ def onay_oku(film):
     veri = _ortak.json_oku(onay_yolu(film), {})
     return {"hat_surumu": veri.get("hat_surumu"), "onaylar": veri.get("onaylar", {}),
             "atlamalar": veri.get("atlamalar", [])}
+
+
+def onay_kaynagi(kayit):
+    """Onay kaydinin kaynagi: 'yonetmen' | 'otomatik'. Eski kayitlarda alan yoksa 'yonetmen'."""
+    if isinstance(kayit, dict) and kayit.get("kaynak") in ONAY_KAYNAKLARI:
+        return kayit["kaynak"]
+    return "yonetmen"
+
+
+def onay_kaynaklari_ozeti(film):
+    """onaylar.json icindeki mevcut kayitlarin normalize edilmis kaynak haritasi."""
+    onaylar = onay_oku(film)["onaylar"]
+    out = {}
+    if isinstance(onaylar.get("storyboard"), dict):
+        out["storyboard"] = onay_kaynagi(onaylar["storyboard"])
+    for grup in ("keyframe", "niyet", "tema"):
+        g = onaylar.get(grup)
+        if isinstance(g, dict) and g:
+            out[grup] = {k: onay_kaynagi(v) for k, v in g.items() if isinstance(v, dict)}
+    return out
 
 
 def zorunlu_mu(film, en_az=ZORUNLU_SURUM):
