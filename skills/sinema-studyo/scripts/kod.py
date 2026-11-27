@@ -140,7 +140,7 @@ def siradaki_take(takes_dir, shot_id):
     return f"{shot_id}__kod__s{n}", n
 
 
-def html_uret(shot, film_ad, sablon, width, height, fps, cont=None):
+def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=False):
     """Internetsiz, deterministik, capture.mjs sozlesmesine uygun Canvas 2D HTML sahnesi uretir."""
     if sablon not in SABLONLAR:
         raise ValueError(f"bilinmeyen sablon: {sablon} (secenekler: {', '.join(SABLONLAR)})")
@@ -155,6 +155,7 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None):
         "frames": frames,
         "duration_s": round(sure, 3),
         "sablon": sablon,
+        "overlay": bool(overlay),
         "film": metin["film"],
         "shot_id": metin["shot_id"],
         "etiket": metin["etiket"],
@@ -178,7 +179,7 @@ _HTML_SABLON = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sinema Kod Sahnesi</title>
 <style>
-  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
   canvas { display: block; width: 100vw; height: 100vh; object-fit: contain; }
 </style>
 </head>
@@ -191,12 +192,22 @@ _HTML_SABLON = """<!doctype html>
   const H = CFG.height;
   const FPS = CFG.fps;
   const FRAMES = CFG.frames;
+  const IS_OVERLAY = Boolean(CFG.overlay);
   const S = Math.min(W / 1920, H / 1080);
 
   const canvas = document.getElementById('c');
   canvas.width = W;
   canvas.height = H;
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const ctx = canvas.getContext('2d', { alpha: IS_OVERLAY });
+
+  function clearBg() {
+    if (IS_OVERLAY) {
+      ctx.clearRect(0, 0, W, H);
+    } else {
+      ctx.fillStyle = CFG.colors.bg;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
 
   const SANS = "system-ui, -apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif";
   const MONO = "'SF Mono', 'Menlo', 'Consolas', ui-monospace, monospace";
@@ -275,12 +286,13 @@ _HTML_SABLON = """<!doctype html>
   }
 
   function drawPafta(frame, p) {
-    const { bg, accent, fg, muted } = CFG.colors;
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
+    const { accent, fg, muted } = CFG.colors;
+    clearBg();
 
-    drawGrid(40 * S, 0.05);
-    drawGrid(160 * S, 0.11);
+    if (!IS_OVERLAY) {
+      drawGrid(40 * S, 0.05);
+      drawGrid(160 * S, 0.11);
+    }
 
     const pad = 72 * S;
     drawCornerMarks(pad, 24 * S, 0.75 * easeOutCubic(p * 4));
@@ -376,10 +388,9 @@ _HTML_SABLON = """<!doctype html>
   }
 
   function drawBaslik(frame, p) {
-    const { bg, accent, fg, muted } = CFG.colors;
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-    drawGrid(120 * S, 0.04);
+    const { accent, fg, muted } = CFG.colors;
+    clearBg();
+    if (!IS_OVERLAY) drawGrid(120 * S, 0.04);
 
     const fade = p < 0.12 ? easeOutCubic(p / 0.12) : (p > 0.88 ? easeOutCubic((1 - p) / 0.12) : 1);
     const rule = easeInOutCubic(clamp(p / 0.35));
@@ -419,10 +430,9 @@ _HTML_SABLON = """<!doctype html>
   }
 
   function drawVeri(frame, p) {
-    const { bg, accent, fg, muted } = CFG.colors;
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-    drawGrid(80 * S, 0.06);
+    const { accent, fg, muted } = CFG.colors;
+    clearBg();
+    if (!IS_OVERLAY) drawGrid(80 * S, 0.06);
 
     const pad = 96 * S;
     ctx.fillStyle = accent;
@@ -470,9 +480,8 @@ _HTML_SABLON = """<!doctype html>
   }
 
   function drawJenerik(frame, p) {
-    const { bg, accent, fg, muted } = CFG.colors;
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
+    const { accent, fg, muted } = CFG.colors;
+    clearBg();
 
     const fade = p < 0.1 ? easeOutCubic(p / 0.1) : (p > 0.9 ? easeOutCubic((1 - p) / 0.1) : 1);
     const scroll = H * 0.68 - p * H * 0.36;
@@ -590,6 +599,8 @@ def calistir(argv=None):
     ap.add_argument("--size", default="1920x1080", help="cikti boyutu (varsayilan 1920x1080)")
     ap.add_argument("--fps", type=int, default=24, help="kare hizi (varsayilan 24)")
     ap.add_argument("--sablon", choices=SABLONLAR, default=None, help="hazir Canvas 2D sablonu (varsayilan pafta)")
+    ap.add_argument("--overlay", action="store_true",
+                    help="saydam RGBA PNG sekansi uret (03_previz/kod/overlays/<shot_id>/%%06d.png)")
     ap.add_argument("--json", dest="as_json", action="store_true", help="JSON cikti")
     a = ap.parse_args(argv)
 
@@ -633,6 +644,7 @@ def calistir(argv=None):
         "film": sl.get("film") or film.name,
         "durum": "dry-run" if a.dry_run else "tamam",
         "dry_run": bool(a.dry_run),
+        "overlay": bool(a.overlay),
         "boyut": f"{width}x{height}",
         "genislik": width,
         "yukseklik": height,
@@ -651,6 +663,7 @@ def calistir(argv=None):
         return 0
 
     kod_dir = film / "03_previz" / "kod"
+    overlays_dir = kod_dir / "overlays"
     takes_dir = film / "04_cekim" / "takes"
     sheets_dir = film / "04_cekim" / "sheets"
 
@@ -660,41 +673,78 @@ def calistir(argv=None):
         sablon = a.sablon or str(s.get("kod_sablon") or "pafta")
         if sablon not in SABLONLAR:
             sablon = "pafta"
-        ozel_html = kod_dir / f"{sid}.html"
-        if ozel_html.is_file():
-            kaynak = "ozel"
-            html_yol = ozel_html
-        else:
-            kaynak = "sablon"
-            html_yol = kod_dir / f"_oto_{sid}.html"
-
-        take_ad, seed_no = siradaki_take(takes_dir, sid)
-        mp4_yol = takes_dir / f"{take_ad}.mp4"
-        jpg_yol = sheets_dir / f"{take_ad}.jpg"
         sure = max(0.5, float(s.get("duration_s") or 4.0))
         kare = max(1, round(sure * a.fps))
-        komut = [
-            node or "node",
-            str(cap) if cap else "<capture.mjs>",
-            "--url", str(html_yol),
-            "--video", str(mp4_yol),
-            "--crf", "17",
-        ]
-        kayit = {
-            "shot_id": sid,
-            "take": take_ad,
-            "sablon": sablon,
-            "kaynak": kaynak,
-            "html": str(html_yol.relative_to(film)),
-            "cikti_mp4": str(mp4_yol.relative_to(film)),
-            "pafta_jpg": str(jpg_yol.relative_to(film)),
-            "sure_sn": round(sure, 3),
-            "kare": kare,
-            "komut": komut,
-            "durum": "planlandi",
-        }
-        rapor["planlar"].append(kayit)
-        is_listesi.append((s, kayit, html_yol, mp4_yol, jpg_yol, seed_no))
+
+        if a.overlay:
+            ozel_html = kod_dir / f"{sid}_overlay.html"
+            if ozel_html.is_file():
+                kaynak = "ozel"
+                html_yol = ozel_html
+            else:
+                kaynak = "sablon"
+                html_yol = kod_dir / f"_oto_{sid}_overlay.html"
+            ov_dir = overlays_dir / sid
+            komut = [
+                node or "node",
+                str(cap) if cap else "<capture.mjs>",
+                "--url", str(html_yol),
+                "--out", str(ov_dir),
+                "--format", "png",
+                "--fresh",
+            ]
+            kayit = {
+                "shot_id": sid,
+                "take": f"{sid}__overlay",
+                "overlay": True,
+                "sablon": sablon,
+                "kaynak": kaynak,
+                "html": str(html_yol.relative_to(film)),
+                "cikti_klasor": str(ov_dir.relative_to(film)),
+                "cikti_mp4": None,
+                "pafta_jpg": None,
+                "sure_sn": round(sure, 3),
+                "kare": kare,
+                "komut": komut,
+                "durum": "planlandi",
+            }
+            rapor["planlar"].append(kayit)
+            is_listesi.append((s, kayit, html_yol, ov_dir, None, 0))
+        else:
+            ozel_html = kod_dir / f"{sid}.html"
+            if ozel_html.is_file():
+                kaynak = "ozel"
+                html_yol = ozel_html
+            else:
+                kaynak = "sablon"
+                html_yol = kod_dir / f"_oto_{sid}.html"
+
+            take_ad, seed_no = siradaki_take(takes_dir, sid)
+            mp4_yol = takes_dir / f"{take_ad}.mp4"
+            jpg_yol = sheets_dir / f"{take_ad}.jpg"
+            komut = [
+                node or "node",
+                str(cap) if cap else "<capture.mjs>",
+                "--url", str(html_yol),
+                "--video", str(mp4_yol),
+                "--crf", "17",
+            ]
+            kayit = {
+                "shot_id": sid,
+                "take": take_ad,
+                "overlay": False,
+                "sablon": sablon,
+                "kaynak": kaynak,
+                "html": str(html_yol.relative_to(film)),
+                "cikti_mp4": str(mp4_yol.relative_to(film)),
+                "pafta_jpg": str(jpg_yol.relative_to(film)),
+                "sure_sn": round(sure, 3),
+                "kare": kare,
+                "komut": komut,
+                "durum": "planlandi",
+            }
+            rapor["planlar"].append(kayit)
+            is_listesi.append((s, kayit, html_yol, mp4_yol, jpg_yol, seed_no))
 
     if a.dry_run:
         _sonuc_yaz(rapor, a.as_json)
@@ -707,13 +757,16 @@ def calistir(argv=None):
         return 2
 
     kod_dir.mkdir(parents=True, exist_ok=True)
-    takes_dir.mkdir(parents=True, exist_ok=True)
-    sheets_dir.mkdir(parents=True, exist_ok=True)
+    if a.overlay:
+        overlays_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        takes_dir.mkdir(parents=True, exist_ok=True)
+        sheets_dir.mkdir(parents=True, exist_ok=True)
 
     hatali = False
-    for s, kayit, html_yol, mp4_yol, jpg_yol, seed_no in is_listesi:
+    for s, kayit, html_yol, hedef_yol, jpg_yol, seed_no in is_listesi:
         if kayit["kaynak"] == "sablon":
-            icerik = html_uret(s, rapor["film"], kayit["sablon"], width, height, a.fps, cont)
+            icerik = html_uret(s, rapor["film"], kayit["sablon"], width, height, a.fps, cont, overlay=a.overlay)
             html_yol.write_text(icerik, encoding="utf-8")
         else:
             icerik = html_yol.read_text(encoding="utf-8", errors="replace")
@@ -722,13 +775,24 @@ def calistir(argv=None):
         t0 = time.time()
         r = subprocess.run(kayit["komut"], capture_output=True, text=True)
         gecen = time.time() - t0
-        if r.returncode != 0 or not mp4_yol.exists() or mp4_yol.stat().st_size == 0:
+        if a.overlay:
+            pngler = list(hedef_yol.glob("*.png")) if hedef_yol.is_dir() else []
+            if r.returncode != 0 or not pngler:
+                kayit["durum"] = "hata"
+                kayit["hata"] = (r.stderr or r.stdout or f"capture.mjs cikis {r.returncode}")[-500:].strip()
+                hatali = True
+                continue
+            kayit["kare_uretilen"] = len(pngler)
+            kayit["durum"] = "tamam"
+            continue
+
+        if r.returncode != 0 or not hedef_yol.exists() or hedef_yol.stat().st_size == 0:
             kayit["durum"] = "hata"
             kayit["hata"] = (r.stderr or r.stdout or f"capture.mjs cikis {r.returncode}")[-500:].strip()
             hatali = True
             continue
 
-        pafta_uret(mp4_yol, jpg_yol, kayit["kare"])
+        pafta_uret(hedef_yol, jpg_yol, kayit["kare"])
         ck.take_log_yaz(
             film,
             {

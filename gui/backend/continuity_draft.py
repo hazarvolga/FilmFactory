@@ -17,15 +17,16 @@ from fastapi import HTTPException
 
 from .brief_draft import _yorumcu
 
-GRUPLAR = ("characters", "locations", "time_of_day")
+GRUPLAR = ("characters", "locations", "objects", "time_of_day")
 ID_TEMIZ = str.maketrans("çğıöşüâîÇĞİÖŞÜ", "cgiosuaicgiosu")
 MAX_GIRDI = 12000
 
 SISTEM = """You are a film continuity supervisor. From the brief (Turkish) and the shot list, propose what must stay
 the same in every shot. Write every description in ENGLISH, short (one noun phrase, max 25 words), concrete and visual.
 - characters: only people or creatures that appear on screen; none if the brief forbids people.
-- locations: each distinct place. time_of_day: each distinct time and weather.
-- id: short lowercase snake_case (e.g. "rainy_kitchen", "early_morning_rain").
+- locations: each distinct place. objects: each distinct hero object, product, vehicle, building or technical diagram.
+- time_of_day: each distinct time and weather.
+- id: short lowercase snake_case (e.g. "rainy_kitchen", "early_morning_rain", "ifc_wireframe_model").
 - capture_lock: camera and lens language for every frame. grade_lock: neutral colour and contrast (no stylized look).
 - plan_baglari: for each shot id, the location id, the time id and the character ids it uses ("" or [] if none).
 Return only the JSON."""

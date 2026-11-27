@@ -13,12 +13,14 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
   const [data, setData] = useState<EditOverview | null>(null);
   const [stil, setStil] = useState('menke');
   const [katmanBindir, setKatmanBindir] = useState(false);
+  const [muteClipAudio, setMuteClipAudio] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const overlayInitialized = useRef(false);
 
   useEffect(() => {
     overlayInitialized.current = false;
     setKatmanBindir(false);
+    setMuteClipAudio(true);
   }, [slug]);
 
   const load = useCallback(async () => {
@@ -28,6 +30,9 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
       if (!overlayInitialized.current) {
         overlayInitialized.current = true;
         setKatmanBindir((res.overlay_shots?.length ?? 0) > 0);
+        const hasAudio = (res.edit_json?.ses?.length ?? 0) > 0;
+        const explicitMute = res.edit_json?.klip_sesi_db === null;
+        setMuteClipAudio(explicitMute || hasAudio);
       }
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Kurgu verisi yüklenemedi');
@@ -42,7 +47,11 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/edit/rough`, {
         method: 'POST',
-        body: JSON.stringify({ render_yok: false, katman_bindir: katmanBindir }),
+        body: JSON.stringify({
+          render_yok: false,
+          katman_bindir: katmanBindir,
+          mute_clip_audio: muteClipAudio,
+        }),
       });
       onJobStarted?.(res.job_id);
       notify(
@@ -131,25 +140,42 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
         </div>
       </div>
 
-      <div className="panel" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <label className="cleanup-check" style={{ margin: 0 }}>
-          <input
-            type="checkbox"
-            checked={katmanBindir}
-            onChange={(e) => setKatmanBindir(e.target.checked)}
-          />
-          <span>Motion Graphic / Tipografi katmanlarını bindir</span>
-          {overlayShots.length > 0 ? (
-            <span className="cast-chip st-locked" title={overlayShots.join(', ')}>
-              ({overlayShots.length} plan hazır)
+      <div className="panel" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+          <label className="cleanup-check" style={{ margin: 0 }}>
+            <input
+              type="checkbox"
+              checked={katmanBindir}
+              onChange={(e) => setKatmanBindir(e.target.checked)}
+            />
+            <span>Motion Graphic / Tipografi katmanlarını bindir</span>
+            {overlayShots.length > 0 ? (
+              <span className="cast-chip st-locked" title={overlayShots.join(', ')}>
+                ({overlayShots.length} plan hazır)
+              </span>
+            ) : (
+              <span className="hint">(henüz hazır katman yok)</span>
+            )}
+          </label>
+          <label className="cleanup-check" style={{ margin: 0 }}>
+            <input
+              type="checkbox"
+              checked={muteClipAudio}
+              onChange={(e) => setMuteClipAudio(e.target.checked)}
+            />
+            <span>AI klip sesini sustur</span>
+          </label>
+        </div>
+        <div className="actions-row" style={{ gap: 8 }}>
+          {(data?.edit_json?.ses || []).length > 0 && (
+            <span className="cast-chip st-locked mono" title={(data?.edit_json?.ses || []).map((s) => s.dosya).join(', ')}>
+              Ses: {data?.edit_json?.ses?.[0]?.dosya?.split('/').pop()}
             </span>
-          ) : (
-            <span className="hint">(henüz hazır katman yok)</span>
           )}
-        </label>
-        <span className="hint mono" style={{ fontSize: 11 }}>
-          03_previz/kod/overlays/
-        </span>
+          <span className="hint mono" style={{ fontSize: 11 }}>
+            03_previz/kod/overlays/
+          </span>
+        </div>
       </div>
 
       {current && (

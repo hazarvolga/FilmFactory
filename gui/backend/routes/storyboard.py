@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Literal
 
@@ -17,7 +18,7 @@ from ..editors import (
     update_shot_gate,
     update_shot_meta,
 )
-from ..guards import dry_run_store, resolve_project_path, validate_slug, film_arg
+from ..guards import dry_run_store, get_project_dir, resolve_project_path, validate_slug, film_arg
 from ..readers import read_storyboard
 from ..runner import runner
 
@@ -31,6 +32,7 @@ class GatePatchRequest(BaseModel):
 
 class ShotMetaPatchRequest(BaseModel):
     engine: Literal["h3", "kod"] | None = None
+    kod_sablon: Literal["pafta", "baslik", "veri", "jenerik"] | None = None
     location: str | None = None
     props: list[str] | None = None
 
@@ -107,16 +109,47 @@ async def patch_shot_gate(slug: str, shot_id: str, body: GatePatchRequest) -> di
 
 @router.patch("/projects/{slug}/shots/{shot_id}/meta")
 async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -> dict[str, Any]:
-    """Updates a shot's engine (h3|kod) and/or continuity links (location, props) in shotlist.json."""
+    """Updates a shot's engine (h3|kod), kod_sablon, and/or continuity links (location, props) in shotlist.json."""
     validate_slug(slug)
     res = update_shot_meta(
         slug,
         shot_id,
         engine=body.engine,
+        kod_sablon=body.kod_sablon,
         location=body.location,
         props=body.props,
     )
     return {**res, "storyboard": await _storyboard(slug)}
+
+
+def _shot_has_locked_refs(slug: str, shot_id: str) -> bool:
+    """True when the shot references at least one character, location, or object with an existing locked ref image."""
+    film_dir = get_project_dir(slug)
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    cont_path = film_dir / "continuity.json"
+    if not sl_path.exists() or not cont_path.exists():
+        return False
+    try:
+        sl = json.loads(sl_path.read_text(encoding="utf-8"))
+        cont = json.loads(cont_path.read_text(encoding="utf-8"))
+    except ValueError:
+        return False
+    shot = next((s for s in sl.get("shots", []) if s.get("id") == shot_id), None)
+    if not shot:
+        return False
+    checks = [
+        ("locations", [shot.get("location")] if shot.get("location") else []),
+        ("characters", list(shot.get("characters") or [])),
+        ("objects", list(shot.get("props") or [])),
+    ]
+    for group, ids in checks:
+        table = cont.get(group) or {}
+        for eid in ids:
+            entry = table.get(eid)
+            ref = entry.get("ref") if isinstance(entry, dict) else None
+            if ref and (film_dir / ref).is_file():
+                return True
+    return False
 
 
 @router.post("/projects/{slug}/keyframes/generate")
@@ -124,20 +157,38 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
     validate_slug(slug)
     if body.katman not in ("taslak", "orta", "kilit"):
         raise HTTPException(status_code=400, detail="katman taslak, orta veya kilit olmalidir.")
-    argv = [
-        "gorsel",
-        "--film",
-        film_arg(slug),
-        "--shot",
-        body.shot_id,
-        "--katman",
-        body.katman,
-        "--seed",
-        str(body.seed),
-    ]
+
+    if _shot_has_locked_refs(slug, body.shot_id):
+        subcmd = "gorsel"
+        argv = [
+            "kare",
+            film_arg(slug),
+            "--shot",
+            body.shot_id,
+            "--hangi",
+            "baslangic",
+            "--aday",
+            "1",
+            "--seed",
+            str(body.seed),
+        ]
+    else:
+        subcmd = "medya"
+        argv = [
+            "gorsel",
+            "--film",
+            film_arg(slug),
+            "--shot",
+            body.shot_id,
+            "--katman",
+            body.katman,
+            "--seed",
+            str(body.seed),
+        ]
+
     if body.dry_run:
-        code, out, err = await runner.run_capture("medya", [*argv, "--dry-run"], timeout=30.0)
-        token = dry_run_store.issue(["medya", *argv])
+        code, out, err = await runner.run_capture(subcmd, [*argv, "--dry-run"], timeout=30.0)
+        token = dry_run_store.issue([subcmd, *argv])
         return {
             "dry_run": True,
             "ok": code == 0,
@@ -146,9 +197,9 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
             "confirm_token": token,
         }
 
-    dry_run_store.verify_and_consume(body.confirm_token, ["medya", *argv])
+    dry_run_store.verify_and_consume(body.confirm_token, [subcmd, *argv])
     job = await runner.start_job(
-        "medya",
+        subcmd,
         argv,
         label=f"Keyframe uretimi: {slug} / {body.shot_id}",
         slug=slug,

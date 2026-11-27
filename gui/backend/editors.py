@@ -403,6 +403,7 @@ def link_shots(slug: str, links: list[dict[str, Any]]) -> list[str]:
 
 
 VALID_ENGINES = ("h3", "kod")
+VALID_KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik")
 
 
 def update_shot_meta(
@@ -412,8 +413,9 @@ def update_shot_meta(
     engine: str | None = None,
     location: str | None = None,
     props: list[str] | None = None,
+    kod_sablon: str | None = None,
 ) -> dict[str, Any]:
-    """Updates per-shot engine (h3|kod) and/or continuity links (location, props) atomically in shotlist.json."""
+    """Updates per-shot engine (h3|kod), kod_sablon, and/or continuity links (location, props) atomically in shotlist.json."""
     film_dir = get_project_dir(slug)
     sl_path = film_dir / "03_previz" / "shotlist.json"
     if not sl_path.exists():
@@ -434,6 +436,11 @@ def update_shot_meta(
             raise HTTPException(status_code=422, detail=f"Gecersiz motor: {engine!r} (h3 veya kod olmali).")
         target["engine"] = engine
 
+    if kod_sablon is not None:
+        if kod_sablon not in VALID_KOD_SABLONLAR:
+            raise HTTPException(status_code=422, detail=f"Gecersiz kod sablonu: {kod_sablon!r}.")
+        target["kod_sablon"] = kod_sablon
+
     if location is not None:
         loc_clean = location.strip()
         if loc_clean and loc_clean not in known_locations:
@@ -452,13 +459,43 @@ def update_shot_meta(
         "ok": True,
         "shot_id": shot_id,
         "engine": target.get("engine", "h3"),
+        "kod_sablon": target.get("kod_sablon") or "pafta",
         "location": target.get("location") or "",
         "props": list(target.get("props") or []),
     }
 
 
-def sync_edit_clips_from_selected(slug: str, force: bool = False) -> dict[str, Any]:
-    """Populates 05_kurgu/edit.json `klipler` from Dailies SECILDI takes in shotlist.json order."""
+def _find_best_project_audio(film_dir: Path) -> str | None:
+    """Finds the best available rendered audio/music track for edit.json `ses` auto-wiring."""
+    mix_dir = film_dir / "06_ses" / "mix"
+    if (mix_dir / "mix_youtube_14lufs.wav").is_file():
+        return "06_ses/mix/mix_youtube_14lufs.wav"
+    if mix_dir.is_dir():
+        mixes = sorted(mix_dir.glob("mix-v*.wav"), reverse=True)
+        if mixes:
+            return f"06_ses/mix/{mixes[0].name}"
+    for rel in ("06_ses/muzik/MX_tam.wav", "06_ses/muzik/MX_tam_sculpted.wav"):
+        if (film_dir / rel).is_file():
+            return rel
+    for cand in (film_dir / "06_ses" / "cue_sheet.json", film_dir / "06_ses" / "muzik" / "cue_sheet.json"):
+        if cand.is_file():
+            try:
+                cues = json.loads(cand.read_text(encoding="utf-8")).get("cues") or []
+            except ValueError:
+                cues = []
+            for cue in cues:
+                sel = cue.get("secili")
+                if sel and (film_dir / sel).is_file():
+                    return sel
+    return None
+
+
+def sync_edit_clips_from_selected(
+    slug: str,
+    force: bool = False,
+    mute_clip_audio: bool | None = None,
+) -> dict[str, Any]:
+    """Populates 05_kurgu/edit.json `klipler` from Dailies SECILDI takes and auto-wires audio/music + clip mute."""
     film_dir = get_project_dir(slug)
     edit_path = film_dir / "05_kurgu" / "edit.json"
     sl_path = film_dir / "03_previz" / "shotlist.json"
@@ -479,35 +516,205 @@ def sync_edit_clips_from_selected(slug: str, force: bool = False) -> dict[str, A
         edit_data = {"fps": fps, "baslik": slug.upper(), "cozunurluk": res, "klipler": [], "ses": []}
 
     existing = edit_data.get("klipler") or []
-    if existing and not force:
-        return {"ok": True, "synced": False, "clip_count": len(existing)}
+    changed = False
 
-    selected_by_shot: dict[str, str] = {}
-    if csv_path.exists():
-        with csv_path.open("r", encoding="utf-8", newline="") as f:
-            for row in csv.DictReader(f):
-                if (row.get("karar") or "").strip().upper() == "SECILDI":
-                    sid = (row.get("shot") or "").strip()
-                    take = (row.get("take") or "").strip()
-                    if sid and take:
-                        selected_by_shot[sid] = take
+    if not existing or force:
+        selected_by_shot: dict[str, str] = {}
+        if csv_path.exists():
+            with csv_path.open("r", encoding="utf-8", newline="") as f:
+                for row in csv.DictReader(f):
+                    if (row.get("karar") or "").strip().upper() == "SECILDI":
+                        sid = (row.get("shot") or "").strip()
+                        take = (row.get("take") or "").strip()
+                        if sid and take:
+                            selected_by_shot[sid] = take
 
-    ordered_ids = [s.get("id") for s in sl.get("shots", []) if s.get("id")]
-    for sid in selected_by_shot:
-        if sid not in ordered_ids:
-            ordered_ids.append(sid)
+        ordered_ids = [s.get("id") for s in sl.get("shots", []) if s.get("id")]
+        for sid in selected_by_shot:
+            if sid not in ordered_ids:
+                ordered_ids.append(sid)
 
-    klipler = [
-        {"shot": sid, "take": f"04_cekim/takes/{selected_by_shot[sid]}.mp4"}
-        for sid in ordered_ids
-        if sid in selected_by_shot
-    ]
-    if not klipler:
-        return {"ok": True, "synced": False, "clip_count": len(existing)}
+        klipler = [
+            {"shot": sid, "take": f"04_cekim/takes/{selected_by_shot[sid]}.mp4"}
+            for sid in ordered_ids
+            if sid in selected_by_shot
+        ]
+        if klipler:
+            edit_data["klipler"] = klipler
+            changed = True
 
-    edit_data["klipler"] = klipler
-    edit_data.setdefault("fps", fps)
-    edit_data.setdefault("baslik", slug.upper())
-    edit_data.setdefault("cozunurluk", res)
-    atomic_write_json(edit_path, edit_data)
-    return {"ok": True, "synced": True, "clip_count": len(klipler)}
+    # Auto-wire audio/music track when `ses` is empty
+    if not (edit_data.get("ses") or []):
+        best_audio = _find_best_project_audio(film_dir)
+        if best_audio:
+            edit_data["ses"] = [{"dosya": best_audio, "at": 0.0, "rol": "music", "gain_db": 0}]
+            changed = True
+
+    # Mute AI clip audio by default when music/mix is attached, or honor explicit mute_clip_audio toggle
+    if mute_clip_audio is True:
+        if edit_data.get("klip_sesi_db", 0) is not None:
+            edit_data["klip_sesi_db"] = None
+            changed = True
+    elif mute_clip_audio is False:
+        if edit_data.get("klip_sesi_db") is None or "klip_sesi_db" not in edit_data:
+            edit_data["klip_sesi_db"] = 0
+            changed = True
+    elif (edit_data.get("ses") or []) and "klip_sesi_db" not in edit_data:
+        edit_data["klip_sesi_db"] = None
+        changed = True
+
+    if changed:
+        edit_data.setdefault("fps", fps)
+        edit_data.setdefault("baslik", slug.upper())
+        edit_data.setdefault("cozunurluk", res)
+        atomic_write_json(edit_path, edit_data)
+
+    return {"ok": True, "synced": changed, "clip_count": len(edit_data.get("klipler") or [])}
+
+
+_KATMAN_RANK = {"kilit": 400.0, "orta": 300.0, "kod": 250.0, "taslak": 100.0}
+_KAPI_BONUS = {"GECTI": 100.0, "UYARI": 30.0, "RED": -200.0}
+
+
+def recommend_dailies_takes(slug: str, force: bool = False) -> dict[str, Any]:
+    """Scores takes per shot (layer > gate > lower noise) and marks top take SECILDI."""
+    film_dir = get_project_dir(slug)
+    csv_path = film_dir / "04_cekim" / "take-log.csv"
+    if not csv_path.exists():
+        return {"ok": True, "selected_count": 0, "selected": {}}
+
+    with csv_path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        fieldnames = list(reader.fieldnames or [])
+        rows = list(reader)
+
+    by_shot: dict[str, list[tuple[int, dict[str, str]]]] = {}
+    for idx, row in enumerate(rows):
+        sid = (row.get("shot") or "").strip()
+        if sid:
+            by_shot.setdefault(sid, []).append((idx, row))
+
+    def _score(idx: int, row: dict[str, str]) -> float:
+        kat = (row.get("katman") or "").strip().lower()
+        kapi = (row.get("kapi") or "").strip().upper()
+        base = _KATMAN_RANK.get(kat, 50.0) + _KAPI_BONUS.get(kapi, 0.0)
+        try:
+            gurultu = float(row.get("gurultu") or "")
+            base += max(0.0, 20.0 - gurultu)
+        except ValueError:
+            pass
+        return base + idx * 0.01
+
+    selected: dict[str, str] = {}
+    changed = False
+    for sid, items in by_shot.items():
+        has_sel = any((r.get("karar") or "").strip().upper() == "SECILDI" for _, r in items)
+        if has_sel and not force:
+            continue
+        best_idx, best_row = max(items, key=lambda pair: _score(pair[0], pair[1]))
+        for _, r in items:
+            if r is best_row:
+                if (r.get("karar") or "").strip().upper() != "SECILDI":
+                    r["karar"] = "SECILDI"
+                    changed = True
+                if (r.get("kapi") or "").strip().upper() == "RED" and not (r.get("not") or "").strip():
+                    r["not"] = "Otomatik oneri secimi"
+                    changed = True
+                selected[sid] = r.get("take", "")
+            elif (r.get("karar") or "").strip().upper() == "SECILDI":
+                r["karar"] = "YEDEK"
+                changed = True
+
+    if changed:
+        _write_take_log_atomic(csv_path, fieldnames, rows)
+    return {"ok": True, "selected_count": len(selected), "selected": selected}
+
+
+def auto_plan_music(slug: str) -> dict[str, Any]:
+    """Creates sensible 06_ses/score_plan.json + 06_ses/cue_sheet.json from Brief/shotlist if missing."""
+    film_dir = get_project_dir(slug)
+    ses_dir = film_dir / "06_ses"
+    ses_dir.mkdir(parents=True, exist_ok=True)
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.exists() else {}
+    shots = sl.get("shots") or []
+    fps = int(sl.get("fps") or 24)
+    total_s = round(sum(float(s.get("duration_s") or 3.0) for s in shots) or 35.0, 1)
+
+    brief_path = film_dir / "00_brief" / "brief.md"
+    brief_txt = brief_path.read_text(encoding="utf-8", errors="replace") if brief_path.exists() else ""
+    muzik_line = ""
+    for ln in brief_txt.splitlines():
+        if re.match(r"^-\s*m[uü]zik", ln.strip(), re.I):
+            muzik_line = ln.split(":", 1)[1].strip().rstrip(":").strip()
+            break
+
+    created: list[str] = []
+    sp_path = ses_dir / "score_plan.json"
+    if not sp_path.exists():
+        sp_data = {
+            "film": slug,
+            "felsefe": muzik_line or "Minimal modern cinematic score, clean mix with space for voiceover",
+            "palet": muzik_line or "minimal modern synth pulse, warm acoustic bass, subtle percussion, clean stereo",
+            "temalar": {
+                "A": {
+                    "ad": "Ana Tema",
+                    "motif": "D4 F4 A4 G4",
+                    "akorlar": "Dm - Bb - F - C",
+                    "bpm": 96,
+                    "ton": "D minor",
+                }
+            },
+        }
+        atomic_write_json(sp_path, sp_data)
+        created.append("06_ses/score_plan.json")
+
+    cs_path = ses_dir / "cue_sheet.json"
+    if not cs_path.exists():
+        cs_data = {
+            "fps": fps,
+            "cues": [
+                {
+                    "id": "1M1",
+                    "tema": "A",
+                    "sahne": "Tam film",
+                    "gorev": muzik_line or "Ana film akisi muzigi",
+                    "prompt": muzik_line or "minimal modern cinematic pulse, crisp production, no vocals, instrumental",
+                    "giris": 0.0,
+                    "cikis": total_s,
+                    "bpm": 96,
+                    "meter": "4/4",
+                    "keyscale": "D minor",
+                    "hit": [],
+                    "vo": [],
+                    "adaylar": [],
+                }
+            ],
+        }
+        atomic_write_json(cs_path, cs_data)
+        created.append("06_ses/cue_sheet.json")
+
+    return {"ok": True, "created": created}
+
+
+def update_music_cue(slug: str, cue_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+    """Updates editable fields of a cue in 06_ses/cue_sheet.json atomically."""
+    film_dir = get_project_dir(slug)
+    cs_path = film_dir / "06_ses" / "cue_sheet.json"
+    if not cs_path.exists():
+        alt = film_dir / "06_ses" / "muzik" / "cue_sheet.json"
+        if alt.exists():
+            cs_path = alt
+        else:
+            raise HTTPException(status_code=404, detail="cue_sheet.json bulunamadi.")
+    data = json.loads(cs_path.read_text(encoding="utf-8"))
+    cue = next((c for c in data.get("cues", []) if c.get("id") == cue_id), None)
+    if cue is None:
+        raise HTTPException(status_code=404, detail=f"Cue bulunamadi: {cue_id}")
+
+    for key in ("prompt", "bpm", "keyscale", "giris", "cikis", "palet", "gorev"):
+        if key in patch and patch[key] is not None:
+            cue[key] = patch[key]
+
+    atomic_write_json(cs_path, data)
+    return {"ok": True, "cue_id": cue_id}

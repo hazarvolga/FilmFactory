@@ -309,6 +309,14 @@ def k_nesne(a):
     print(f"Siradaki: gorsel.py onayla {a.film} --nesne {a.ad} --dosya <secilen>")
 
 
+GRAFIK_NEGATIF_SIL = {"dividing lines", "borders", "frames", "screens", "television", "whiteboard"}
+
+
+def _grafik_negatif_temizle(neg):
+    parcalar = [p.strip() for p in (neg or "").split(",") if p.strip()]
+    return ", ".join(p for p in parcalar if p.lower() not in GRAFIK_NEGATIF_SIL)
+
+
 def k_isik(a):
     """Gunun saati / isik atmosferi icin gorsel referans: sade, bos bir dekor tarife gore isitilir ve cekilir."""
     film = _ortak.film_yolu(a.film)
@@ -317,12 +325,21 @@ def k_isik(a):
     if not tarif:
         hata(f"isik tarifi yok: --tarif veya continuity.json time_of_day.{a.ad}.description")
     kl = film / "01_bible" / "referans" / "isik"
-    prompt = (f"Lighting and atmosphere reference plate: a simple, uncluttered, empty place that shows exactly this light and "
-              f"atmosphere: {tarif}. Choose the simplest believable setting that fits the description (open water, quay or deck "
-              "outdoors for storm, sky or moonlight; a plain closed room only for lamp or candle light indoors) and keep the "
-              "architecture physically correct: never a room without a ceiling under a sky. No people, no text, no logos; "
-              "photographic, faithful to the described light sources, weather, haze and color temperature.")
+    brief_p = film / "00_brief" / "brief.md"
+    brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
+    grafik = grafik_niyet_mi({"action": tarif}, cont, brief_metin)
+    if grafik:
+        prompt = (f"Graphic palette and lighting mood reference plate: {tarif}. Clean flat editorial motion graphic "
+                  "surface showing exact color temperature, contrast and graphic atmosphere, no people, no photorealism.")
+    else:
+        prompt = (f"Lighting and atmosphere reference plate: a simple, uncluttered, empty place that shows exactly this light and "
+                  f"atmosphere: {tarif}. Choose the simplest believable setting that fits the description (open water, quay or deck "
+                  "outdoors for storm, sky or moonlight; a plain closed room only for lamp or candle light indoors) and keep the "
+                  "architecture physically correct: never a room without a ceiling under a sky. No people, no text, no logos; "
+                  "photographic, faithful to the described light sources, weather, haze and color temperature.")
     neg = negatif_listesi("isik", cont, getattr(a, "negatif", ""))
+    if grafik:
+        neg = _grafik_negatif_temizle(neg)
     for i in range(a.aday):
         out = kl / f"{a.ad}__isik__s{a.seed + i}.png"
         calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
@@ -338,13 +355,22 @@ def k_mekan(a):
     if not tarif:
         hata(f"mekan tarifi yok: --tarif veya continuity.json locations.{a.ad}.lock_tokens")
     kl = film / "01_bible" / "referans" / "mekan"
+    brief_p = film / "00_brief" / "brief.md"
+    brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
+    grafik = grafik_niyet_mi({"action": tarif, "location": a.ad}, cont, brief_metin)
     ekran = any(w in tarif.lower() for w in ("screen", "monitor", "display", "television", "tv ", "computer"))
-    prompt = (f"Empty establishing plate of {tarif}. No people, wide eye-level view, all key props visible and "
-              "unobstructed, " + ("screens and displays switched on but showing plain neutral grey, " if ekran else "")
-              + "lighting exactly as described, photographic, faithful to the description with no invented or substituted "
-              "landmarks, no text.")
+    if grafik:
+        prompt = (f"Flat 2D graphic design background plate of {tarif}. Clean orthographic editorial layout, "
+                  "crisp vector lines, faithful to the described palette, grid and geometry, no photorealism, no room interior, no people.")
+    else:
+        prompt = (f"Empty establishing plate of {tarif}. No people, wide eye-level view, all key props visible and "
+                  "unobstructed, " + ("screens and displays switched on but showing plain neutral grey, " if ekran else "")
+                  + "lighting exactly as described, photographic, faithful to the description with no invented or substituted "
+                  "landmarks, no text.")
     neg = negatif_listesi("mekan", cont, getattr(a, "negatif", ""))
-    if ekran:
+    if grafik:
+        neg = _grafik_negatif_temizle(neg)
+    elif ekran:
         neg = neg.replace("screens, television, ", "")
     for i in range(a.aday):
         out = kl / f"{a.ad}__plaka__s{a.seed + i}.png"

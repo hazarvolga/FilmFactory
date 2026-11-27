@@ -233,7 +233,7 @@ def _yan_kayit(hedef, govde, model):
 
 def muzik_uret(prompt, out, sure=60, seed=42, bpm=None, keyscale=None, timesignature=None, task=None,
                src_audio=None, ref_audio=None, lyrics=None, aday=1, model=None, ekstra=None,
-               dry_run=False, yeniden=False, repaint=None):
+               dry_run=False, yeniden=False, repaint=None, yeni_aday=False):
     """ACE-Step istegi kurar ve gonderir. Donus: uretilen dosya yollari (dry-run'da hedefler)."""
     model = model_sec("music", model, dry_run)
     ace_mi = dry_run or "ace" in model.lower()
@@ -242,15 +242,32 @@ def muzik_uret(prompt, out, sure=60, seed=42, bpm=None, keyscale=None, timesigna
     if (task in ("cover", "repaint", "extract", "complete")) and not src_b64:
         hata(f"task={task} icin --src-audio (kaynak ses) gerekli.")
     ciktilar = []
-    for idx in range(max(1, int(aday or 1))):
-        s = int(seed) + idx
-        if aday and int(aday) > 1:
-            p = Path(out)
-            hedef = str(p.with_name(f"{p.stem}_s{s}{p.suffix or '.wav'}"))
+    p = Path(out)
+    ext = p.suffix or ".wav"
+    adet = max(1, int(aday or 1))
+    s = int(seed)
+    for _ in range(adet):
+        if adet > 1:
+            hedef = str(p.with_name(f"{p.stem}_s{s}{ext}"))
+            if yeni_aday and not yeniden:
+                while Path(hedef).exists() or hedef in ciktilar:
+                    s += 1
+                    hedef = str(p.with_name(f"{p.stem}_s{s}{ext}"))
+        elif yeni_aday and not yeniden and Path(out).exists():
+            # aday.wav zaten varsa seed'i artirip bos aday_s<seed>.wav sec (sessiz atlama yapma)
+            if s == int(seed):
+                s += 1
+            while True:
+                cand = str(p.with_name(f"{p.stem}_s{s}{ext}"))
+                if not Path(cand).exists() and cand not in ciktilar:
+                    hedef = cand
+                    break
+                s += 1
         else:
             hedef = out
         ciktilar.append(hedef)
         if not dry_run and atla(hedef, yeniden):
+            s += 1
             continue
         has_lyrics = bool(lyrics and str(lyrics).strip())
         govde = {"model": model, "prompt": prompt, "instrumental": not has_lyrics, "duration_seconds": sure, "seed": s}
@@ -271,6 +288,7 @@ def muzik_uret(prompt, out, sure=60, seed=42, bpm=None, keyscale=None, timesigna
         if sonuc:
             wav_yaz(sonuc, hedef)
             _yan_kayit(hedef, govde, model)
+        s += 1
     return ciktilar
 
 

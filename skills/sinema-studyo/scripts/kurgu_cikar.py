@@ -226,6 +226,7 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
         in_idx += 1
         girdi += ["-i", str(o["yol"])]
         bas, son = o["giris"], o["cikis"]
+        sure = (son - bas) / fps
         ov = o.get("overlay")
         if ov:
             ov_idx = in_idx
@@ -233,21 +234,20 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
             if ov["tur"] == "sekans":
                 girdi += ["-framerate", str(fps), "-start_number", str(ov["baslangic"]), "-i", str(ov["yol"] / ov["desen"])]
             else:
-                girdi += ["-loop", "1", "-framerate", str(fps), "-i", str(ov["yol"])]
+                girdi += ["-loop", "1", "-framerate", str(fps), "-t", f"{sure:.6f}", "-i", str(ov["yol"])]
             filtre.append(
                 f"[{v_idx}:v]trim=start_frame={bas}:end_frame={son},setpts=PTS-STARTPTS,"
                 f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:out_range=tv:out_color_matrix=bt709,crop={W}:{H},"
                 f"fps={fps},setsar=1[vb{i}]"
             )
             filtre.append(f"[{ov_idx}:v]setpts=PTS-STARTPTS,scale={W}:{H}:flags=lanczos,format=rgba,setsar=1[vo{i}]")
-            filtre.append(f"[vb{i}][vo{i}]overlay=0:0:shortest=1,format={pix},setsar=1[v{i}]")
+            filtre.append(f"[vb{i}][vo{i}]overlay=0:0:eof_action=pass,format={pix},setsar=1[v{i}]")
         else:
             filtre.append(
                 f"[{v_idx}:v]trim=start_frame={bas}:end_frame={son},setpts=PTS-STARTPTS,"
                 f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:out_range=tv:out_color_matrix=bt709,crop={W}:{H},"
                 f"fps={fps},format={pix},setsar=1[v{i}]"
             )
-        sure = (son - bas) / fps
         if o["meta"]["ses"]:
             filtre.append(f"[{v_idx}:a]atrim=start={bas / fps:.6f}:end={son / fps:.6f},asetpts=PTS-STARTPTS,"
                           f"aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:{sure:.6f}[a{i}]")

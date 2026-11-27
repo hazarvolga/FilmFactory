@@ -107,6 +107,7 @@ export interface ShotItem {
   scene: number | null;
   priority: string;
   engine: string;
+  kod_sablon?: 'pafta' | 'baslik' | 'veri' | 'jenerik';
   size: string;
   angle: string;
   move: string;
@@ -196,6 +197,8 @@ export interface CueItem {
   tema?: string;
   sahne: string;
   gorev: string;
+  prompt?: string;
+  palet?: string;
   giris: number;
   cikis: number;
   bpm: number | null;
@@ -374,6 +377,7 @@ export interface EditOverview {
     cozunurluk?: number[];
     klipler?: { shot?: string; take?: string; giris?: number; cikis?: number }[];
     ses?: { dosya?: string; at?: number; rol?: string; gain_db?: number }[];
+    klip_sesi_db?: number | null;
   };
   hareket_ready: boolean;
   anlar_ready: boolean;

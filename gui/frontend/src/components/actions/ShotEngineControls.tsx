@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../../api';
 import type { StoryboardData } from '../../types';
 
@@ -8,6 +8,7 @@ interface Props {
   slug: string;
   shotId: string;
   engine: string;
+  kodSablon?: KodSablon;
   compact?: boolean;
   showTemplateSelect?: boolean;
   notify: (msg: string) => void;
@@ -27,6 +28,7 @@ export function ShotEngineControls({
   slug,
   shotId,
   engine,
+  kodSablon,
   compact = false,
   showTemplateSelect = false,
   notify,
@@ -35,8 +37,28 @@ export function ShotEngineControls({
 }: Props) {
   const [saving, setSaving] = useState(false);
   const [rendering, setRendering] = useState(false);
-  const [sablon, setSablon] = useState<KodSablon>('pafta');
+  const [sablon, setSablon] = useState<KodSablon>(kodSablon || 'pafta');
   const isKod = engine === 'kod';
+
+  useEffect(() => {
+    if (kodSablon) setSablon(kodSablon);
+  }, [kodSablon]);
+
+  const changeSablon = async (next: KodSablon) => {
+    setSablon(next);
+    try {
+      const res = await apiFetch<{ storyboard: StoryboardData }>(
+        `/api/projects/${slug}/shots/${shotId}/meta`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ kod_sablon: next }),
+        },
+      );
+      onUpdated(res.storyboard);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Kod şablonu kaydedilemedi');
+    }
+  };
 
   const switchEngine = async (next: 'h3' | 'kod') => {
     if ((next === 'kod') === isKod || saving) return;
@@ -112,9 +134,9 @@ export function ShotEngineControls({
           {showTemplateSelect && (
             <select
               className="shot-file-select mono"
-              aria-label={`${shotId} kod sablonu`}
+              aria-label={`${shotId} kod şablonu`}
               value={sablon}
-              onChange={(e) => setSablon(e.target.value as KodSablon)}
+              onChange={(e) => changeSablon(e.target.value as KodSablon)}
             >
               {SABLONLAR.map((s) => (
                 <option key={s.id} value={s.id}>{s.label}</option>

@@ -18,6 +18,13 @@ export function BesteciView({ slug, notify, onJobStarted }: Props) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [cuePrompt, setCuePrompt] = useState('');
+  const [cueBpm, setCueBpm] = useState('');
+  const [cueKey, setCueKey] = useState('');
+  const [cueGiris, setCueGiris] = useState('0');
+  const [cueCikis, setCueCikis] = useState('35');
+  const [savingCue, setSavingCue] = useState(false);
+  const [autoPlanning, setAutoPlanning] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -117,6 +124,54 @@ export function BesteciView({ slug, notify, onJobStarted }: Props) {
 
   const activeCue = music?.cues.find((c) => c.id === activeCueId) || music?.cues[0];
 
+  useEffect(() => {
+    if (!activeCue) return;
+    setCuePrompt(activeCue.prompt || activeCue.gorev || '');
+    setCueBpm(activeCue.bpm != null ? String(activeCue.bpm) : '');
+    setCueKey(activeCue.keyscale || '');
+    setCueGiris(String(activeCue.giris ?? 0));
+    setCueCikis(String(activeCue.cikis ?? 35));
+  }, [activeCue?.id, activeCue?.prompt, activeCue?.gorev, activeCue?.bpm, activeCue?.keyscale, activeCue?.giris, activeCue?.cikis]);
+
+  const handleAutoPlan = async () => {
+    setAutoPlanning(true);
+    try {
+      const res = await apiFetch<{ created: string[]; music: MusicData }>(`/api/projects/${slug}/music/auto-plan`, {
+        method: 'POST',
+      });
+      setMusic(res.music);
+      notify(res.created.length ? `Müzik planı oluşturuldu (${res.created.join(', ')}).` : 'Müzik planı zaten mevcut.');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Müzik planı oluşturulamadı');
+    } finally {
+      setAutoPlanning(false);
+    }
+  };
+
+  const handleSaveCue = async () => {
+    if (!activeCue) return;
+    setSavingCue(true);
+    try {
+      const payload: Record<string, unknown> = {
+        prompt: cuePrompt.trim(),
+        keyscale: cueKey.trim(),
+      };
+      if (cueBpm.trim() && !Number.isNaN(Number(cueBpm))) payload.bpm = Number(cueBpm);
+      if (cueGiris.trim() && !Number.isNaN(Number(cueGiris))) payload.giris = Number(cueGiris);
+      if (cueCikis.trim() && !Number.isNaN(Number(cueCikis))) payload.cikis = Number(cueCikis);
+      const res = await apiFetch<{ music: MusicData }>(`/api/projects/${slug}/music/cues/${encodeURIComponent(activeCue.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      setMusic(res.music);
+      notify(`${activeCue.id} cue parametreleri kaydedildi.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Cue kaydedilemedi');
+    } finally {
+      setSavingCue(false);
+    }
+  };
+
   const handleTogglePlay = () => {
     const audio = audioRef.current;
     if (!audio || !activeFile) return;
@@ -209,11 +264,14 @@ export function BesteciView({ slug, notify, onJobStarted }: Props) {
 
   if (!music || music.cues.length === 0) {
     return (
-      <div className="panel">
+      <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
         <h2 className="view-title">Besteci (Music-First)</h2>
-        <p className="view-subtitle" style={{ marginTop: 6 }}>
-          Bu proje icin henuz 06_ses/cue_sheet.json bulunmuyor.
+        <p className="view-subtitle">
+          Bu proje için henüz <span className="mono">06_ses/cue_sheet.json</span> bulunmuyor. Brief ve plan sürelerinden otomatik müzik planı oluşturabilirsiniz.
         </p>
+        <button className="btn btn-primary" disabled={autoPlanning} onClick={handleAutoPlan}>
+          {autoPlanning ? 'Oluşturuluyor...' : "Brief'ten Müzik Planı Oluştur"}
+        </button>
       </div>
     );
   }
@@ -228,11 +286,70 @@ export function BesteciView({ slug, notify, onJobStarted }: Props) {
           <p className="view-subtitle">{activeCue?.gorev}</p>
         </div>
         <div className="actions-row">
-          <button className="btn" onClick={handleQC}>Olcumleri Yenile (QC)</button>
-          <button className="btn" onClick={handleGenerateMetin}>Yeni Aday Uret (--mod metin)</button>
-          <button className="btn btn-primary" onClick={handleMerge}>Kilitle ve MX_tam Birlestir</button>
+          {!music.score_plan_present && (
+            <button className="btn" disabled={autoPlanning} onClick={handleAutoPlan}>
+              {autoPlanning ? 'Oluşturuluyor...' : "Brief'ten Müzik Planı Oluştur"}
+            </button>
+          )}
+          <button className="btn" onClick={handleQC}>Ölçümleri Yenile (QC)</button>
+          <button className="btn" onClick={handleGenerateMetin}>Yeni Aday Üret (--mod metin)</button>
+          <button className="btn btn-primary" onClick={handleMerge}>Kilitle ve MX_tam Birleştir</button>
         </div>
       </div>
+
+      {music.cues.length > 1 && (
+        <div className="pill-group" role="tablist" aria-label="Müzik cue seçici">
+          {music.cues.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={c.id === activeCue?.id}
+              className={`filter-pill ${c.id === activeCue?.id ? 'active' : ''}`}
+              onClick={() => {
+                setActiveCueId(c.id);
+                setActiveFile(c.secili || c.adaylar[0]?.rel_path || '');
+              }}
+            >
+              {c.id} ({c.giris}s–{c.cikis}s)
+            </button>
+          ))}
+        </div>
+      )}
+
+      {activeCue && (
+        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="panel-title" style={{ marginBottom: 0 }}>
+            <span>Cue Parametreleri ({activeCue.id})</span>
+            <button className="btn btn-sm btn-primary" disabled={savingCue} onClick={handleSaveCue}>
+              {savingCue ? 'Kaydediliyor...' : 'Cue Kaydet'}
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px 120px 80px 80px', gap: 8, alignItems: 'end' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span className="sidebar-label">Müzik Prompt / Tarz</span>
+              <input className="input-field" value={cuePrompt} onChange={(e) => setCuePrompt(e.target.value)}
+                placeholder="örn. minimal modern synth pulse, no vocals, instrumental" />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span className="sidebar-label">BPM</span>
+              <input className="input-field mono" value={cueBpm} onChange={(e) => setCueBpm(e.target.value)} />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span className="sidebar-label">Ton</span>
+              <input className="input-field" value={cueKey} onChange={(e) => setCueKey(e.target.value)} placeholder="D minor" />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span className="sidebar-label">Giriş (sn)</span>
+              <input className="input-field mono" value={cueGiris} onChange={(e) => setCueGiris(e.target.value)} />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span className="sidebar-label">Çıkış (sn)</span>
+              <input className="input-field mono" value={cueCikis} onChange={(e) => setCueCikis(e.target.value)} />
+            </label>
+          </div>
+        </div>
+      )}
 
       <ApprovalPanel
         slug={slug}

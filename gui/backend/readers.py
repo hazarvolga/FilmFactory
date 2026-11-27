@@ -488,6 +488,7 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "scene": shot.get("scene"),
             "priority": shot.get("priority", "ESSENTIAL"),
             "engine": shot.get("engine", "h3"),
+            "kod_sablon": shot.get("kod_sablon") or "pafta",
             "size": shot.get("size", ""),
             "angle": shot.get("angle", ""),
             "move": shot.get("move", ""),
@@ -566,7 +567,11 @@ def read_music(slug: str) -> dict[str, Any]:
         raw_cands = list(cue.get("adaylar") or [])
         cue_dir = film_dir / "06_ses" / "muzik" / "cues" / cid
         if cue_dir.exists():
-            for wav in sorted(cue_dir.glob("aday_*.wav")):
+            wav_files = sorted(
+                {p for pat in ("aday.wav", "aday_*.wav") for p in cue_dir.glob(pat)},
+                key=lambda p: p.name,
+            )
+            for wav in wav_files:
                 rel = f"06_ses/muzik/cues/{cid}/{wav.name}"
                 if rel not in raw_cands:
                     raw_cands.append(rel)
@@ -601,6 +606,8 @@ def read_music(slug: str) -> dict[str, Any]:
             "id": cid,
             "sahne": cue.get("sahne", ""),
             "gorev": cue.get("gorev", ""),
+            "prompt": cue.get("prompt", ""),
+            "palet": cue.get("palet", ""),
             "tema": cue.get("tema") or "A",
             "giris": cue.get("giris", 0.0),
             "cikis": cue.get("cikis", 60.0),
@@ -725,6 +732,9 @@ def read_audio(slug: str) -> dict[str, Any]:
     mix_dir = film_dir / "06_ses" / "mix"
     mix_renders = []
     if mix_dir.exists():
+        yt_mix = mix_dir / "mix_youtube_14lufs.wav"
+        if yt_mix.exists():
+            mix_renders.append({"name": yt_mix.name, "rel_path": f"06_ses/mix/{yt_mix.name}"})
         for wav in sorted(mix_dir.glob("mix-v*.wav"), reverse=True):
             mix_renders.append({"name": wav.name, "rel_path": f"06_ses/mix/{wav.name}"})
 

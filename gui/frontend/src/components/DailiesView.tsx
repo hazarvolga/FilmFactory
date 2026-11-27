@@ -28,16 +28,48 @@ export function DailiesView({ slug, aspect, notify }: Props) {
     load();
   }, [load]);
 
-  const handleVote = async (takeId: string, karar: 'SECILDI' | 'YEDEK' | 'RED') => {
+  const handleVote = async (takeId: string, karar: 'SECILDI' | 'YEDEK' | 'RED', kapi?: string) => {
+    let not_: string | undefined;
+    if (karar === 'SECILDI' && (kapi || '').toUpperCase() === 'RED') {
+      const reason = window.prompt(
+        'Bu take kalite kapısından RED almış. Kurgu kapısını açmak için kısa onay gerekçenizi yazın:',
+        'Görsel olarak kabul edilebilir',
+      );
+      if (reason === null || !reason.trim()) {
+        notify('RED kapılı take için gerekçe girilmedi; seçim iptal edildi.');
+        return;
+      }
+      not_ = reason.trim();
+    }
     try {
       const res = await apiFetch<{ dailies: DailiesData }>(`/api/projects/${slug}/dailies/${encodeURIComponent(takeId)}/vote`, {
         method: 'PATCH',
-        body: JSON.stringify({ karar }),
+        body: JSON.stringify(not_ ? { karar, not_ } : { karar }),
       });
       setData(res.dailies);
       notify(`${takeId} -> ${karar}`);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Oy kaydedilemedi');
+    }
+  };
+
+  const handleRecommend = async () => {
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ selected_count: number; dailies: DailiesData }>(
+        `/api/projects/${slug}/dailies/recommend`,
+        { method: 'POST', body: JSON.stringify({ force: false }) },
+      );
+      setData(res.dailies);
+      notify(
+        res.selected_count > 0
+          ? `${res.selected_count} plan için en yüksek puanlı take otomatik seçildi.`
+          : 'Tüm planlarda zaten seçili take var.',
+      );
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Otomatik öneri başarısız');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -102,8 +134,18 @@ export function DailiesView({ slug, aspect, notify }: Props) {
             Çekilen klipleri, 8 kareli paftaları ve otomatik kalite ölçümlerini inceleyip SECILDI / YEDEK / RED işaretleyin.
           </p>
         </div>
-        {redCount > 0 && (
-          <div className="actions-row">
+        <div className="actions-row">
+          {groupsWithTakes.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={handleRecommend}
+            >
+              Önerilenleri Otomatik Seç
+            </button>
+          )}
+          {redCount > 0 && (
             <button
               type="button"
               className="btn btn-danger"
@@ -112,8 +154,8 @@ export function DailiesView({ slug, aspect, notify }: Props) {
             >
               RED edilenleri temizle ({redCount})
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {groupsWithTakes.length === 0 ? (
@@ -167,9 +209,9 @@ export function DailiesView({ slug, aspect, notify }: Props) {
                     </div>
                     <div className="shot-foot">
                       <div className="actions-row" style={{ gap: 5 }}>
-                        <button className={`btn btn-sm btn-primary vote ${t.karar === 'SECILDI' ? 'on' : ''}`} aria-pressed={t.karar === 'SECILDI'} onClick={() => handleVote(t.take, 'SECILDI')}>SECILDI</button>
-                        <button className={`btn btn-sm vote ${t.karar === 'YEDEK' ? 'on' : ''}`} aria-pressed={t.karar === 'YEDEK'} onClick={() => handleVote(t.take, 'YEDEK')}>YEDEK</button>
-                        <button className={`btn btn-sm btn-danger vote ${t.karar === 'RED' ? 'on' : ''}`} aria-pressed={t.karar === 'RED'} onClick={() => handleVote(t.take, 'RED')}>RED</button>
+                        <button className={`btn btn-sm btn-primary vote ${t.karar === 'SECILDI' ? 'on' : ''}`} aria-pressed={t.karar === 'SECILDI'} onClick={() => handleVote(t.take, 'SECILDI', t.kapi)}>SECILDI</button>
+                        <button className={`btn btn-sm vote ${t.karar === 'YEDEK' ? 'on' : ''}`} aria-pressed={t.karar === 'YEDEK'} onClick={() => handleVote(t.take, 'YEDEK', t.kapi)}>YEDEK</button>
+                        <button className={`btn btn-sm btn-danger vote ${t.karar === 'RED' ? 'on' : ''}`} aria-pressed={t.karar === 'RED'} onClick={() => handleVote(t.take, 'RED', t.kapi)}>RED</button>
                       </div>
                       <div className="actions-row" style={{ gap: 5 }}>
                         {t.mp4_rel && (

@@ -203,3 +203,74 @@ def test_invalid_size_and_unknown_plan(tmp_path):
     assert kod.calistir([str(film), "--size", "badsize"]) == 2
     assert kod.calistir([str(film), "--size", "1921x1080"]) == 2
     assert kod.calistir([str(film), "--plan", "nonexistent"]) == 2
+
+
+def test_overlay_mode_html_and_render(tmp_path, monkeypatch, capsys):
+    film = _make_film(tmp_path)
+    fake_cap = tmp_path / "capture.mjs"
+    fake_cap.write_text("// fake", encoding="utf-8")
+    monkeypatch.setenv("CINECODE_CAPTURE", str(fake_cap))
+    monkeypatch.setattr(kod, "node_bul", lambda: "/usr/local/bin/node")
+
+    # Generated overlay HTML uses transparent canvas (overlay: true + clearRect)
+    shot = {"id": "sc01_sh01", "scene": 1, "purpose": "Overlay", "duration_s": 2.0}
+    ov_html = kod.html_uret(shot, "deneme", "pafta", 1920, 1080, 24, overlay=True)
+    assert '"overlay": true' in ov_html
+    assert "ctx.clearRect(0, 0, W, H)" in ov_html
+    assert "alpha: IS_OVERLAY" in ov_html
+
+    # Dry-run overlay plans --out 03_previz/kod/overlays/<shot_id> --format png --fresh
+    rc_dry = kod.calistir([str(film), "--plan", "sc01_sh01", "--overlay", "--dry-run", "--json"])
+    assert rc_dry == 0
+    out_dry = json.loads(capsys.readouterr().out)
+    assert out_dry["overlay"] is True
+    p = out_dry["planlar"][0]
+    assert p["overlay"] is True
+    assert p["cikti_klasor"] == "03_previz/kod/overlays/sc01_sh01"
+    assert "--out" in p["komut"]
+    assert "--format" in p["komut"] and "png" in p["komut"]
+    assert "--fresh" in p["komut"]
+
+    # Mocked overlay render writes PNGs into 03_previz/kod/overlays/<shot_id>/ without touching take-log.csv
+    def fake_run(cmd, capture_output=True, text=True, check=False):
+        out_dir = Path(cmd[cmd.index("--out") + 1])
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "000000.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (out_dir / "000001.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        return mock.Mock(returncode=0, stdout="ok", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    rc = kod.calistir([str(film), "--plan", "sc01_sh01", "--overlay", "--json"])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["durum"] == "tamam"
+    assert out["planlar"][0]["kare_uretilen"] == 2
+    assert (film / "03_previz" / "kod" / "overlays" / "sc01_sh01" / "000000.png").exists()
+    assert not (film / "04_cekim" / "take-log.csv").exists()
+
+
+def test_sd_cli_calistir_streams_progress_and_saves_log(tmp_path):
+    import io
+    import cekim_kuyrugu as ck
+
+    logf = tmp_path / "take.log"
+    buf = io.StringIO()
+    py_code = (
+        "import sys, time\n"
+        "print('model init ok', flush=True)\n"
+        "sys.stdout.write('sampling step 1/6 16%\\r'); sys.stdout.flush()\n"
+        "time.sleep(0.05)\n"
+        "sys.stdout.write('sampling step 6/6 100%\\n'); sys.stdout.flush()\n"
+        "time.sleep(0.15)\n"
+        "print('done', flush=True)\n"
+    )
+    rc = ck.sd_cli_calistir([sys.executable, "-c", py_code], logf, heartbeat_s=0.08, out_stream=buf)
+    assert rc == 0
+    streamed = buf.getvalue()
+    assert "sampling step 1/6 16%" in streamed
+    assert "sampling step 6/6 100%" in streamed
+    assert "calisiyor..." in streamed
+    saved = logf.read_text(encoding="utf-8")
+    assert "model init ok" in saved
+    assert "sampling step 6/6 100%" in saved
+    assert "done" in saved

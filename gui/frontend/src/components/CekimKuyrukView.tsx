@@ -294,6 +294,7 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
                   slug={slug}
                   shotId={shot.id}
                   engine={shot.engine}
+                  kodSablon={shot.kod_sablon}
                   compact
                   showTemplateSelect
                   notify={notify}

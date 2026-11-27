@@ -95,8 +95,9 @@ def test_rough_cmd_without_and_with_overlays(tmp_path):
     assert str(ov_dir / "%06d.png") in cmd_ov
     assert "-loop" in cmd_ov
     assert str(ov_png) in cmd_ov
-    assert "[vb0][vo0]overlay=0:0:shortest=1,format=yuv420p,setsar=1[v0]" in fc_ov
-    assert "[vb1][vo1]overlay=0:0:shortest=1,format=yuv420p,setsar=1[v1]" in fc_ov
+    assert "[vb0][vo0]overlay=0:0:eof_action=pass,format=yuv420p,setsar=1[v0]" in fc_ov
+    assert "[vb1][vo1]overlay=0:0:eof_action=pass,format=yuv420p,setsar=1[v1]" in fc_ov
+    assert "shortest=1" not in fc_ov
     assert "[0:a]atrim=" in fc_ov
     assert "[4:a]aresample=48000" in fc_ov
 
@@ -136,8 +137,11 @@ def test_kurgu_cli_dry_run_flag_behavior(tmp_path):
     assert r_off.returncode == 0, r_off.stderr
     assert "+ katman:" not in r_off.stdout
 
-    # With --katman-bindir: overlay detected and real render succeeds
+    # With --katman-bindir: overlay detected and real render succeeds WITHOUT truncating the 12-frame base video
     r_on = subprocess.run([sys.executable, str(sinema_py), "kurgu", str(film), "--katman-bindir"], capture_output=True, text=True)
     assert r_on.returncode == 0, r_on.stderr
     assert "+ katman: 03_previz/kod/overlays/sh01" in r_on.stdout
-    assert (film / "05_kurgu" / "rough" / "test-ov_rough_v1.mp4").exists()
+    out_mp4 = film / "05_kurgu" / "rough" / "test-ov_rough_v1.mp4"
+    assert out_mp4.exists()
+    out_meta = kc.probe(out_mp4)
+    assert out_meta["kare"] == 12

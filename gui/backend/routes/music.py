@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from ..approvals import closed_for, read_approvals
+from ..editors import auto_plan_music, update_music_cue
 from ..guards import dry_run_store, film_arg, get_project_dir, validate_slug
 from ..readers import _find_cue_sheet, compute_waveform, read_music
 from ..runner import runner
@@ -36,9 +37,35 @@ class MusicSelectRequest(BaseModel):
     dosya: str
 
 
+class MusicCueUpdateRequest(BaseModel):
+    prompt: str | None = None
+    bpm: float | None = None
+    keyscale: str | None = None
+    giris: float | None = None
+    cikis: float | None = None
+    palet: str | None = None
+    gorev: str | None = None
+
+
 @router.get("/projects/{slug}/music")
 async def get_music(slug: str) -> dict[str, Any]:
     return read_music(slug)
+
+
+@router.post("/projects/{slug}/music/auto-plan")
+async def post_music_auto_plan(slug: str) -> dict[str, Any]:
+    """Creates initial 06_ses/score_plan.json and 06_ses/cue_sheet.json from Brief & shotlist if missing."""
+    validate_slug(slug)
+    res = auto_plan_music(slug)
+    return {**res, "music": read_music(slug)}
+
+
+@router.put("/projects/{slug}/music/cues/{cue_id}")
+async def put_music_cue(slug: str, cue_id: str, body: MusicCueUpdateRequest) -> dict[str, Any]:
+    """Updates prompt, bpm, keyscale, timing, or palet for a cue in cue_sheet.json."""
+    validate_slug(slug)
+    res = update_music_cue(slug, cue_id, body.model_dump(exclude_none=True))
+    return {**res, "music": read_music(slug)}
 
 
 @router.get("/projects/{slug}/music/cues/{cue_id}/waveform")
@@ -97,6 +124,8 @@ async def generate_music(slug: str, cue_id: str, body: MusicGenerateRequest) -> 
         )
 
     argv = ["uret", film_arg(slug), "--cue", cue_id, "--mod", body.mod, "--aday", str(body.aday)]
+    if body.yapi:
+        argv.append("--yapi")
     if body.seed is not None:
         argv.extend(["--seed", str(body.seed)])
 

@@ -104,15 +104,29 @@ def _realesrgan():
     modeller = os.path.join(os.path.dirname(yol), "models")
     return yol, (modeller if os.path.isdir(modeller) else None)
 
+def _loudnorm_af(a, streams):
+    """--loudnorm verildiyse ve girdide ses akisi varsa FFmpeg -af loudnorm argumanlarini doner."""
+    if not getattr(a, "loudnorm", False):
+        return []
+    if not any(s.get("codec_type") == "audio" for s in streams):
+        return []
+    hedef = getattr(a, "target_lufs", -14.0)
+    if hedef is None:
+        hedef = -14.0
+    tp = max_tp_hesapla(hedef)
+    return ["-af", f"loudnorm=I={float(hedef):.1f}:TP={tp:.1f}:LRA=11"]
+
 def cmd_upscale(a):
     """Temiz master yukseltme (LOOK=0: renk/grain yok). Varsayilan optik: tek gecis Lanczos + mikro netlik,
     10-bit HEVC hvc1, gercek Rec.709 donusumu. AI yolu yalniz kayipsiz PNG zinciri kullanir."""
     eng = {"auto": "optical", "lanczos": "optical"}.get(a.engine, a.engine)
     vopt, aopt = _upscale_video(a.codec)
-    fps = next(x for x in probe(a.input)["streams"] if x["codec_type"] == "video")["r_frame_rate"]
+    streams = probe(a.input)["streams"]
+    fps = next(x for x in streams if x["codec_type"] == "video")["r_frame_rate"]
+    af = _loudnorm_af(a, streams)
     if eng == "optical":
         ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, "-map", "0:v:0", "-map", "0:a:0?",
-            "-vf", upscale_optical_vf(a.size, a.fit, getattr(a, "cas", 0.0)), *vopt, *aopt, "-movflags", "+faststart", a.o])
+            "-vf", upscale_optical_vf(a.size, a.fit, getattr(a, "cas", 0.0)), *vopt, *af, *aopt, "-movflags", "+faststart", a.o])
     else:
         ikili, modeller = _realesrgan()
         with tempfile.TemporaryDirectory(prefix="upscale_") as tmp:
@@ -130,11 +144,11 @@ def cmd_upscale(a):
                       f"[0:v]{fit(a.size, a.fit)},fps={fps},format=yuv420p10le[ai];"
                       f"[opt][ai]blend=all_expr='A*{b:.2f}+B*{1 - b:.2f}'[v]")
                 ff(["ffmpeg", "-v", "error", "-y", *girdi, "-filter_complex", fc, "-map", "[v]", "-map", "1:a:0?",
-                    *vopt, *aopt, "-movflags", "+faststart", a.o])
+                    *vopt, *af, *aopt, "-movflags", "+faststart", a.o])
             else:
                 ff(["ffmpeg", "-v", "error", "-y", *girdi, "-map", "0:v", "-map", "1:a:0?", "-vf", fit(a.size, a.fit),
-                    *vopt, *aopt, "-movflags", "+faststart", a.o])
-    print(json.dumps({"out": a.o, "engine": eng, "size": a.size, "codec": a.codec}))
+                    *vopt, *af, *aopt, "-movflags", "+faststart", a.o])
+    print(json.dumps({"out": a.o, "engine": eng, "size": a.size, "codec": a.codec, "loudnorm": bool(af)}))
 
 def cmd_interp(a):
     eng = a.engine
@@ -261,10 +275,11 @@ def cmd_export(a):
     p = PRESETS[a.preset]
     out = a.o if os.path.splitext(a.o)[1] else a.o + p["ext"]
     vf = ["-vf", fit(p["size"])] if p["size"] else []
-    ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, *vf, *p["v"], *p["a"], out])
+    af = _loudnorm_af(a, probe(a.input).get("streams", [])) if getattr(a, "loudnorm", False) else []
+    ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, *vf, *p["v"], *af, *p["a"], out])
     dur = float(probe(out)["format"]["duration"])
     warn = [f"{a.preset} max length {p['max_s']} s, file is {dur:.0f} s"] if p.get("max_s") and dur > p["max_s"] else []
-    print(json.dumps({"out": out, "preset": a.preset, "duration_s": round(dur, 2), "warnings": warn}))
+    print(json.dumps({"out": out, "preset": a.preset, "duration_s": round(dur, 2), "loudnorm": bool(af), "warnings": warn}))
 
 def cmd_qc(a):
     j = probe(a.input)
@@ -316,6 +331,8 @@ def main():
     p.add_argument("--codec", default="hevc10", choices=["hevc10", "prores", "h264"])
     p.add_argument("--fit", default="crop", choices=["crop", "pad"])
     p.add_argument("--cas", type=float, default=0.0, help="AMD Contrast Adaptive Sharpen (0.0=kapali, LOOK=0)")
+    p.add_argument("--loudnorm", action="store_true", help="sesi -14 LUFS (yayin standardi) duzeyine normalize et")
+    p.add_argument("--target-lufs", type=float, default=-14.0, help="hedef LUFS (--loudnorm ile, varsayilan -14.0)")
     p = sp.add_parser("interp"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--fps", type=int, default=48)
     p.add_argument("--engine", default="auto", choices=["auto", "rife", "ffmpeg"])
     for name in ("card", "credits"):
@@ -332,6 +349,8 @@ def main():
     p.add_argument("--burn", action="store_true"); p.add_argument("--lang", default="tur")
     p = sp.add_parser("join"); p.add_argument("inputs", nargs="+"); p.add_argument("-o", required=True)
     p = sp.add_parser("export"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--preset", required=True, choices=list(PRESETS))
+    p.add_argument("--loudnorm", action="store_true", help="sesi -14 LUFS (yayin standardi) duzeyine normalize et")
+    p.add_argument("--target-lufs", type=float, default=-14.0, help="hedef LUFS (--loudnorm ile, varsayilan -14.0)")
     p = sp.add_parser("qc"); p.add_argument("input"); p.add_argument("--target-lufs", type=float); p.add_argument("--max-tp", type=float)
     p.add_argument("--master", action="store_true", help="4K master: 10-bit de zorunlu")
     a = ap.parse_args()

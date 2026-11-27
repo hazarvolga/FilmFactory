@@ -14,6 +14,7 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
   const [data, setData] = useState<MasterData | null>(null);
   const [engine, setEngine] = useState('optical');
   const [codec, setCodec] = useState('hevc10');
+  const [loudnorm, setLoudnorm] = useState(true);
   const [targetSize, setTargetSize] = useState('');
   const [sourceRel, setSourceRel] = useState('');
   const [qcOutput, setQcOutput] = useState('');
@@ -70,6 +71,7 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
             size: resolvedSize,
             engine,
             codec,
+            loudnorm,
             dry_run: true,
           }),
         });
@@ -83,6 +85,7 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
           size: resolvedSize,
           engine,
           codec,
+          loudnorm,
           dry_run: false,
           confirm_token,
         }),
@@ -113,12 +116,16 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
 
   const handleLicenseReport = async () => {
     try {
-      const res = await apiFetch<{ master: MasterData }>(`/api/projects/${slug}/license/report`, {
+      const res = await apiFetch<{ has_critical?: boolean; master: MasterData }>(`/api/projects/${slug}/license/report`, {
         method: 'POST',
         body: JSON.stringify({ gelir_usd: 0 }),
       });
       setData(res.master);
-      notify('08_teslim/LICENSE_REPORT.md güncellendi.');
+      notify(
+        res.has_critical
+          ? '08_teslim/LICENSE_REPORT.md güncellendi (kritik uyarılar var — raporu inceleyin).'
+          : '08_teslim/LICENSE_REPORT.md güncellendi.',
+      );
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Lisans raporu hatası');
     }
@@ -233,6 +240,19 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
               <option value="h264">H.264 8-bit Rec.709</option>
             </select>
           </div>
+
+          <label className="cleanup-check" style={{ marginTop: 2 }}>
+            <input type="checkbox" checked={loudnorm} onChange={(e) => setLoudnorm(e.target.checked)} />
+            <span>-14 LUFS ses normalize (yayın standardı)</span>
+          </label>
+
+          {(/taslak|rough/i.test(sourceRel) && resTag === '4k') && (
+            <div className="banner-warn" style={{ marginBottom: 0 }}>
+              <span>
+                Uyarı: Seçili kaynak taslak / kaba kurgu videosu (<span className="mono">640×384</span> kaynaklı olabilir). 4K yükseltme öncesi kilit çekim veya 1080p hedefi önerilir.
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="panel">

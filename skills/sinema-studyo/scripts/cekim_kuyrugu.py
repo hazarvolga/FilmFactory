@@ -28,6 +28,7 @@ import json
 import math
 import os
 import re
+import select
 import shutil
 import subprocess
 import sys
@@ -281,6 +282,65 @@ def kare_hazirla(src, cikti, w, h):
         hata(f"baslangic karesi hazirlanamadi ({src}): {r.stderr[-300:]}")
 
 
+_ILERLEME_RE = re.compile(r"(%|\bstep\b|\bframe|\bsampling|\bdecoding|\bencoding|\bloading)", re.IGNORECASE)
+
+
+def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None):
+    """sd-cli ciktisini log dosyasina kaydederken ilerleme satirlarini ve nabzi canli stdout'a basar."""
+    out = out_stream if out_stream is not None else sys.stdout
+    t0 = time.monotonic()
+    son_bildirim = t0
+    son_satir = ""
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    assert proc.stdout is not None
+    fd = proc.stdout.fileno()
+    buf = b""
+    with open(logf, "w", encoding="utf-8") as lf:
+        while True:
+            ready, _, _ = select.select([fd], [], [], min(1.0, max(0.05, heartbeat_s)))
+            simdi = time.monotonic()
+            if ready:
+                chunk = os.read(fd, 4096)
+                if not chunk:
+                    break
+                buf += chunk
+                while True:
+                    nl = buf.find(b"\n")
+                    cr = buf.find(b"\r")
+                    pos_list = [p for p in (nl, cr) if p != -1]
+                    if not pos_list:
+                        break
+                    pos = min(pos_list)
+                    parca = buf[:pos].decode("utf-8", errors="replace")
+                    buf = buf[pos + 1:]
+                    if parca:
+                        lf.write(parca + "\n")
+                        lf.flush()
+                        temiz = parca.strip()
+                        if temiz and _ILERLEME_RE.search(temiz) and temiz != son_satir:
+                            print(f"    [sd-cli] {temiz}", file=out, flush=True)
+                            son_satir = temiz
+                            son_bildirim = simdi
+            else:
+                if proc.poll() is not None:
+                    break
+                if simdi - son_bildirim >= heartbeat_s:
+                    print(f"    [sd-cli] calisiyor... ({simdi - t0:.0f} sn)", file=out, flush=True)
+                    son_bildirim = simdi
+        if buf:
+            kalan = buf.decode("utf-8", errors="replace")
+            lf.write(kalan + ("\n" if not kalan.endswith("\n") else ""))
+            lf.flush()
+            temiz = kalan.strip()
+            if temiz and _ILERLEME_RE.search(temiz) and temiz != son_satir:
+                print(f"    [sd-cli] {temiz}", file=out, flush=True)
+    return proc.wait()
+
+
 def gpu_mesgul():
     r = subprocess.run(["pgrep", "-f", "sd-cli -M vid_gen"], capture_output=True, text=True)
     return bool(r.stdout.strip())
@@ -491,8 +551,7 @@ def main():
         if end_png:
             cmd += ["--end-img", str(end_png)]
         t0 = time.time()
-        with open(logf, "w", encoding="utf-8") as lf:
-            rc = subprocess.run(["/usr/bin/time", "-l"] + cmd, stdout=lf, stderr=subprocess.STDOUT).returncode
+        rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf)
         sure = time.time() - t0
         satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
                  "katman": a.katman, "genislik": kt["w"], "yukseklik": kt["h"], "kare": p["kare"], "seed": p["seed"],

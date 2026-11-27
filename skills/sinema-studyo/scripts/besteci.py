@@ -436,7 +436,7 @@ def k_uret(a):
         keyscale=keyscale, timesignature=c.get("meter") or "4/4", task="cover" if a.mod == "cover" else None,
         src_audio=str(src) if src else None, ref_audio=str(ref) if ref else None,
         lyrics=yapi_etiketleri(c) if a.yapi else None, aday=a.aday, ekstra=a.ekstra,
-        dry_run=a.dry_run, yeniden=a.yeniden)
+        dry_run=a.dry_run, yeniden=a.yeniden, yeni_aday=not a.yeniden)
     if not a.dry_run:
         rel = [str(Path(x).relative_to(film)) for x in ciktilar]
         c["adaylar"] = sorted(set(c.get("adaylar", []) + rel))

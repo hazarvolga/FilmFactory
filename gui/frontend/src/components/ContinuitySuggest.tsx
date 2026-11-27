@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { apiFetch } from '../api';
 
 type Json = Record<string, unknown>;
-type Group = 'characters' | 'locations' | 'time_of_day';
+type Group = 'characters' | 'locations' | 'objects' | 'time_of_day';
 
 interface Link { shot: string; location: string; time: string; characters: string[] }
 interface Oneri {
   characters: Record<string, string>;
   locations: Record<string, string>;
+  objects?: Record<string, string>;
   time_of_day: Record<string, string>;
   capture_lock: string;
   grade_lock: string;
@@ -24,7 +25,8 @@ interface Props {
   onAcceptAll?: () => void;
 }
 
-const GROUP_LABEL: Record<Group, string> = { characters: 'Karakter', locations: 'Mekân', time_of_day: 'Günün saati' };
+const GROUPS: Group[] = ['characters', 'locations', 'objects', 'time_of_day'];
+const GROUP_LABEL: Record<Group, string> = { characters: 'Karakter', locations: 'Mekân', objects: 'Nesne', time_of_day: 'Günün saati' };
 const LOCK_LABEL: Record<'capture_lock' | 'grade_lock', string> = { capture_lock: 'Kamera dili', grade_lock: 'Renk dili' };
 
 /** "Brief'ten oner": the local model proposes continuity from the brief and shots; the director accepts each item. */
@@ -34,7 +36,7 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
   const [busy, setBusy] = useState(false);
   const [linking, setLinking] = useState(false);
   const groupOf = (g: Group) => (data[g] as Record<string, unknown>) || {};
-  const empty = (['characters', 'locations', 'time_of_day'] as Group[]).every((g) => !Object.keys(groupOf(g)).length);
+  const empty = GROUPS.every((g) => !Object.keys(groupOf(g)).length);
 
   const ask = async () => {
     setBusy(true);
@@ -49,13 +51,14 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
     }
   };
 
-  const drop = (g: Group, id: string) => oneri && setOneri({ ...oneri, [g]: Object.fromEntries(Object.entries(oneri[g]).filter(([k]) => k !== id)) });
+  const drop = (g: Group, id: string) => oneri && setOneri({ ...oneri, [g]: Object.fromEntries(Object.entries(oneri[g] || {}).filter(([k]) => k !== id)) });
   const accept = (g: Group, id: string) => {
     if (!oneri) return;
+    const bag = oneri[g] || {};
     if (id in groupOf(g)) {
       notify(`${id} zaten var; mevcut tarif korundu.`);
     } else {
-      onApply({ ...data, [g]: { ...groupOf(g), [id]: oneri[g][id] } });
+      onApply({ ...data, [g]: { ...groupOf(g), [id]: bag[id] } });
     }
     drop(g, id);
   };
@@ -67,14 +70,14 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
   const acceptAll = () => {
     if (!oneri) return;
     let next: Json = { ...data };
-    for (const g of ['characters', 'locations', 'time_of_day'] as Group[]) {
-      next = { ...next, [g]: { ...oneri[g], ...((next[g] as Json) || {}) } };
+    for (const g of GROUPS) {
+      next = { ...next, [g]: { ...(oneri[g] || {}), ...((next[g] as Json) || {}) } };
     }
     for (const k of ['capture_lock', 'grade_lock'] as const) {
       if (oneri[k] && !String(next[k] || '').trim()) next = { ...next, [k]: oneri[k] };
     }
     onApply(next);
-    setOneri({ ...oneri, characters: {}, locations: {}, time_of_day: {}, capture_lock: '', grade_lock: '' });
+    setOneri({ ...oneri, characters: {}, locations: {}, objects: {}, time_of_day: {}, capture_lock: '', grade_lock: '' });
     notify('Öneriler forma eklendi; mevcut tarifler korundu. Türkçe karşılıklar ve önizlemeler hazırlanıyor.');
     onAcceptAll?.();
   };
@@ -95,8 +98,8 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
     }
   };
 
-  const pending = oneri ? (['characters', 'locations', 'time_of_day'] as Group[]).flatMap((g) =>
-    Object.entries(oneri[g]).map(([id, tarif]) => ({ g, id, tarif }))) : [];
+  const pending = oneri ? GROUPS.flatMap((g) =>
+    Object.entries(oneri[g] || {}).map(([id, tarif]) => ({ g, id, tarif }))) : [];
   const locks = oneri ? (['capture_lock', 'grade_lock'] as const).filter((k) => oneri[k]) : [];
 
   return (

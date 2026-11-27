@@ -8,8 +8,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..editors import sync_edit_clips_from_selected
-from ..guards import dry_run_store, resolve_project_path, validate_slug, film_arg
-from ..readers import read_edit_overview, read_master
+from ..guards import dry_run_store, get_project_dir, resolve_project_path, validate_slug, film_arg
+from ..readers import _find_overlay_shots, read_edit_overview, read_master
 from ..runner import runner
 
 router = APIRouter(tags=["master"])
@@ -19,6 +19,7 @@ class RoughEditRequest(BaseModel):
     render_yok: bool = False
     edit_rel_path: str | None = None
     katman_bindir: bool = False
+    mute_clip_audio: bool | None = None
 
 
 class KineticEditRequest(BaseModel):
@@ -35,6 +36,7 @@ class UpscaleRequest(BaseModel):
     size: str | None = None
     engine: str = "optical"
     codec: str = "hevc10"
+    loudnorm: bool = True
     dry_run: bool = False
     confirm_token: str | None = None
 
@@ -43,6 +45,7 @@ class ExportRequest(BaseModel):
     in_rel_path: str
     out_rel_path: str
     preset: str | None = None
+    loudnorm: bool = True
 
 
 class QCRequest(BaseModel):
@@ -79,7 +82,7 @@ async def run_rough_edit(slug: str, body: RoughEditRequest) -> dict[str, Any]:
         edit_p = resolve_project_path(slug, body.edit_rel_path, must_exist=True)
         argv.extend(["--edit", str(edit_p)])
     else:
-        sync_edit_clips_from_selected(slug, force=False)
+        sync_edit_clips_from_selected(slug, force=False, mute_clip_audio=body.mute_clip_audio)
     job = await runner.start_job("kurgu", argv, label=f"Kaba Kurgu & EDL/FCPXML: {slug}", slug=slug)
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
@@ -131,6 +134,8 @@ async def run_master_upscale(slug: str, body: UpscaleRequest) -> dict[str, Any]:
         "--codec",
         body.codec,
     ]
+    if body.loudnorm:
+        argv.append("--loudnorm")
     is_gpu = body.engine in ("hybrid", "realesrgan")
     if is_gpu and body.dry_run:
         token = dry_run_store.issue(["bitir", *argv])
@@ -151,9 +156,12 @@ async def run_master_upscale(slug: str, body: UpscaleRequest) -> dict[str, Any]:
 @router.post("/projects/{slug}/master/conform")
 async def run_master_conform(slug: str) -> dict[str, Any]:
     validate_slug(slug)
+    argv = [film_arg(slug), "--surum", "master", "--upscale-eksik"]
+    if _find_overlay_shots(get_project_dir(slug)):
+        argv.append("--katman-bindir")
     job = await runner.start_job(
         "kurgu",
-        [film_arg(slug), "--surum", "master", "--upscale-eksik"],
+        argv,
         label=f"4K Conform & Relink: {slug}",
         slug=slug,
     )
@@ -168,9 +176,12 @@ async def run_master_export(slug: str, body: ExportRequest) -> dict[str, Any]:
     src = resolve_project_path(slug, body.in_rel_path, must_exist=True)
     dst = resolve_project_path(slug, body.out_rel_path, must_exist=False)
     dst.parent.mkdir(parents=True, exist_ok=True)
+    argv = ["export", str(src), "-o", str(dst), "--preset", preset]
+    if body.loudnorm:
+        argv.append("--loudnorm")
     job = await runner.start_job(
         "bitir",
-        ["export", str(src), "-o", str(dst), "--preset", preset],
+        argv,
         label=f"Teslim Export ({preset}): {slug}",
         slug=slug,
     )
@@ -197,7 +208,13 @@ async def run_license_report(slug: str, body: LicenseReportRequest) -> dict[str,
         [film_arg(slug), "--gelir-usd", str(body.gelir_usd)],
         timeout=30.0,
     )
-    if code != 0:
+    if code not in (0, 2):
         raise HTTPException(status_code=400, detail=err.strip() or out.strip())
     await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
-    return {"ok": True, "output": out.strip(), "master": read_master(slug)}
+    return {
+        "ok": True,
+        "has_critical": code == 2,
+        "output": out.strip(),
+        "stderr": err.strip(),
+        "master": read_master(slug),
+    }

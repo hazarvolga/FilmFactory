@@ -93,6 +93,7 @@ export function ShotDetail({
           slug={slug}
           shotId={shot.id}
           engine={shot.engine}
+          kodSablon={shot.kod_sablon}
           showTemplateSelect
           notify={notify}
           onUpdated={(sb) => onStoryboard?.(sb)}

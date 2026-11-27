@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+import urllib.error
+import urllib.request
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..editors import delete_take, purge_rejected_takes, vote_take
+from ..config import MLX_SERVE_URL
+from ..editors import delete_take, purge_rejected_takes, recommend_dailies_takes, vote_take
 from ..approvals import SHOOT_GATES, closed_for, read_approvals
 from ..guards import (
     film_arg,
@@ -141,8 +145,9 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
     skipped_count = 0
     for line in out.splitlines():
         s = line.strip()
+        low = s.lower()
         m_plan = re.search(r"(sc\d+_sh\d+__[^\s]+)", s)
-        if m_plan and ("atlandi" in s.lower() or "mevcut" in s.lower()):
+        if m_plan and any(tok in low for tok in ("atlandi", "atlanacak", "mevcut", "var (")):
             skipped_count += 1
         elif m_plan:
             takes_planned.append({"take": m_plan.group(1), "line": s})
@@ -186,6 +191,33 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
     }
 
 
+def _unload_loaded_mlx_models() -> int:
+    """Best-effort unload of loaded MLX-Serve models to free 48 GB Unified Memory before sd-cli H3."""
+    unloaded = 0
+    try:
+        with urllib.request.urlopen(f"{MLX_SERVE_URL}/v1/models", timeout=2.5) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, OSError, ValueError):
+        return 0
+    for item in payload.get("data") or []:
+        mid = item.get("id") if isinstance(item, dict) else None
+        state = str(item.get("state") or "").lower() if isinstance(item, dict) else ""
+        if not mid or (state and state not in ("loaded", "ready", "active")):
+            continue
+        req = urllib.request.Request(
+            f"{MLX_SERVE_URL}/v1/unload-model",
+            data=json.dumps({"model": mid}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=3.0):
+                unloaded += 1
+        except (urllib.error.URLError, OSError):
+            continue
+    return unloaded
+
+
 @router.post("/projects/{slug}/shoot/start")
 async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
     validate_slug(slug)
@@ -202,7 +234,8 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
             detail=state["brief_gate_error"] or state["h3_gate_error"],
         )
 
-    # 3) Check 48 GB Unified Memory pre-flight
+    # 3) Auto-unload loaded MLX-Serve models before 48 GB Unified Memory pre-flight
+    await asyncio.to_thread(_unload_loaded_mlx_models)
     telemetry = await collect_telemetry()
     check_ram_preflight(telemetry)
 
@@ -271,6 +304,21 @@ async def post_purge_rejected_takes(slug: str) -> dict[str, Any]:
     return {**res, "dailies": read_dailies(slug)}
 
 
+class RecommendDailiesRequest(BaseModel):
+    force: bool = False
+
+
+@router.post("/projects/{slug}/dailies/recommend")
+async def post_recommend_dailies(slug: str, body: RecommendDailiesRequest | None = None) -> dict[str, Any]:
+    """Auto-selects highest-scoring take per shot in take-log.csv."""
+    validate_slug(slug)
+    force = bool(body.force) if body else False
+    res = recommend_dailies_takes(slug, force=force)
+    if res["selected_count"] > 0:
+        await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+    return {**res, "dailies": read_dailies(slug)}
+
+
 @router.post("/projects/{slug}/kod/render")
 async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
     """Renders programmatic HTML Canvas 2D shots (`sinema.py kod`, CPU only, no GPU lock)."""
@@ -280,14 +328,23 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
     if body.dry_run:
         code, out, err = await runner.run_capture("kod", [*argv, "--dry-run", "--json"], timeout=30.0)
         parsed: dict[str, Any] | None = None
-        for line in reversed(out.splitlines()):
-            s = line.strip()
-            if s.startswith("{"):
-                try:
-                    parsed = json.loads(s)
-                    break
-                except ValueError:
-                    pass
+        stripped = out.strip()
+        if stripped.startswith("{"):
+            try:
+                obj = json.loads(stripped)
+                if isinstance(obj, dict):
+                    parsed = obj
+            except ValueError:
+                pass
+        if parsed is None:
+            for line in reversed(stripped.splitlines()):
+                s = line.strip()
+                if s.startswith("{"):
+                    try:
+                        parsed = json.loads(s)
+                        break
+                    except ValueError:
+                        pass
         return {
             "dry_run": True,
             "ok": code == 0,
