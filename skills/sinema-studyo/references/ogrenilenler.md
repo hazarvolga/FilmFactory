@@ -136,3 +136,11 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Keyframe'e karakter/nesne panosunun YALNIZ ilk gorunusu verilir (`_referans.tek_gorunum`, `<ad>__tek.png`); pano galeride kalir.
   - Her keyframe `gorsel denetle --kisi N` ile yerel goru modeline saydirilir (gemma-4 vision: etiketli 11 karede 11/11 [olculdu]); tutmazsa seed 43 ile bir kez yeniden, yine tutmazsa `keyframe_kontrol: gerekli` + uyari.
   - Isik referansi, mekan referansi varsa ayni mekanin yeniden isiklandirilmasidir (`gorsel isik --mekan`); deniz kiyisi icat edilmez. Yapi elemanlari (kolon, duvar) mekanin parcasidir, nesne degildir.
+
+## 21. Efekt Seviyesi: Tepeye Normalize ve Efekt Aninda Muzigi Kis
+- **Sorun (v03, 27.11.2026):** Olay efektleri farkli seviyelerde uretildi (olay01 tepe -13,5 dB); sabit `gain_db: -6` ile karisima girince muzigin ~11 dB altinda kaldi ve duyulmadi. Kullanici bunu "efekt denk gelmiyor / alakasiz" diye algiladi.
+- **Kalici Kural:**
+  - Kurgu `rol: effects` seritlerinin tepesini olcer ve kazanctan once `efekt_tepe_db` (varsayilan -3 dBFS) hedefine tasir (`_ses_seviye.py`, sinir -12/+24 dB).
+  - Efekt suresince muzik `muzik_kisma_db` (varsayilan 5 dB) kisilir; 80 ms rampa. `edit.json`'da ikisi de ayarlanir, `muzik_kisma_db: 0` kapatir. Ortam (`ambience`) dokunulmaz.
+  - Olculen sonuc (v03): efekt-muzik farki olay01 -10,7 -> +4,8 dB, olay02 -1,9 -> +3,6 dB; efektsiz bolge degismedi.
+  - Senkronu ve "alakali mi" sorusunu olcum cozemez: kulakla onay yonetmendedir. Eski kurgu surumleri `05_kurgu/rough/_arsiv/` altina tasinir; surum numarasi arsivi de sayar, geri donmez.

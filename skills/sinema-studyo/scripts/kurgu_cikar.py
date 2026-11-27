@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _ses_seviye  # noqa: E402
 
 ROL = {"dialogue": "dialogue", "music": "music", "effects": "effects", "ambience": "effects", "foley": "effects"}
 
@@ -140,8 +141,9 @@ def secili(log, shot, katman=None):
 
 
 def surum_no(klasor, onek, uzanti):
+    """Siradaki surum; `_arsiv/` altina tasinmis eski surumler de sayilir (numara geri donmez)."""
     n = 1
-    while (klasor / f"{onek}_v{n}{uzanti}").exists():
+    while any((k / f"{onek}_v{n}{uzanti}").exists() for k in (klasor, klasor / "_arsiv")):
         n += 1
     return klasor / f"{onek}_v{n}{uzanti}"
 
@@ -329,8 +331,10 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
             fz += f"afade=t=out:st={max(0.0, uz - float(s_['fade_out'])):.3f}:d={float(s_['fade_out'])},"
         bas_kes = f"atrim=start={float(s_['trim'])},asetpts=PTS-STARTPTS," if s_.get("trim") else ""
         sure_kes = f"atrim=0:{float(s_['sure']):.3f}," if s_.get("sure") else ""
+        kazanc = float(s_.get("gain_db") or 0) + float(s_.get("norm_db") or 0)
+        kis = f",volume='{s_['kisma']}':eval=frame" if s_.get("kisma") else ""
         kat.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,{bas_kes}{sure_kes}{fz}"
-                   f"volume={s_.get('gain_db', 0)}dB,adelay={ms}|{ms}[s{j}]")
+                   f"volume={kazanc:g}dB,adelay={ms}|{ms}{kis}[s{j}]")
         et.append(f"[s{j}]")
     kat.append("".join(et) + f"amix=inputs={len(et)}:normalize=0:duration=first,atrim=0:{toplam:.6f}"
                + (",loudnorm=I=-14.0:TP=-1.0:LRA=11,aresample=48000" if loudnorm else "") + "[a]")
@@ -467,6 +471,14 @@ def main():
             hata(f"ses dosyasi yok: {sy}")
         uz = float(s_.get("sure") or (_ortak.ffprobe_sure(sy) - float(s_.get("trim") or 0)))
         sesler.append({**s_, "yol": sy, "kare": max(1, round(uz * fps))})
+    sesler = _ses_seviye.seviyele(sesler, fps, efekt_tepe=float(ed.get("efekt_tepe_db", _ses_seviye.EFEKT_TEPE_DB)),
+                                  kisma_db=float(ed.get("muzik_kisma_db", _ses_seviye.MUZIK_KISMA_DB)))
+    for s_ in sesler:
+        if "norm_db" in s_:
+            print(f"  efekt {Path(s_['dosya']).name}: normalize {s_['norm_db']:+.1f} dB (tepe hedefi "
+                  f"{ed.get('efekt_tepe_db', _ses_seviye.EFEKT_TEPE_DB)} dBFS)")
+        if s_.get("kisma"):
+            print(f"  muzik {Path(s_['dosya']).name}: efekt anlarinda {ed.get('muzik_kisma_db', _ses_seviye.MUZIK_KISMA_DB)} dB kisilir")
     toplam = sum(o["cikis"] - o["giris"] for o in olaylar)
     print(f"Ses seritleri: {len(sesler)} ({', '.join(sorted({x.get('rol', 'effects') for x in sesler})) or '-'})")
     print(f"Zaman cizelgesi: {len(olaylar)} klip, {toplam} kare ({toplam / fps:.2f} sn), {coz[0]}x{coz[1]} @ {fps}")
