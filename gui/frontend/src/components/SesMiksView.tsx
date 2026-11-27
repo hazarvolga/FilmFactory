@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
 import type { AudioData } from '../types';
 import { AudioTools } from './actions/AudioTools';
+import { SfxList } from './SfxList';
 
 interface Props {
   slug: string;
@@ -130,6 +131,8 @@ export function SesMiksView({ slug, notify, onJobStarted }: Props) {
       {measureOut && <div className="log-console">{measureOut}</div>}
 
       {data && <AudioTools slug={slug} audio={data} notify={notify} onAudio={setData} />}
+
+      {data && <SfxList slug={slug} items={data.sfx_items || []} />}
 
       <div className="two-col">
         <div className="panel">

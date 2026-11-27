@@ -763,9 +763,28 @@ def read_audio(slug: str) -> dict[str, Any]:
             for wav in sorted(vdir.glob("*.wav")):
                 vo_files.append({"name": f"{folder_name}/{wav.name}", "rel_path": f"06_ses/{folder_name}/{wav.name}"})
 
+    # Planned effects and ambience (sound.json) with the produced file when it exists, plus wav files nobody planned.
+    sfx_items: list[dict[str, Any]] = []
+    planned: set[str] = set()
+    for it in sound.get("items") or []:
+        out = str(it.get("out") or "")
+        planned.add(out)
+        sfx_items.append({
+            "id": it.get("id") or out, "not_tr": it.get("not_tr") or "", "prompt": it.get("prompt") or "", "rol": it.get("rol") or "effects",
+            "sure": it.get("sure"), "gain_db": it.get("gain_db"), "yerlesim": it.get("yerlesim") or [], "kaynak": it.get("kaynak") or "elle",
+            "out": out, "rel_path": out if out and (film_dir / out).is_file() else None,
+        })
+    sfx_dir = film_dir / "06_ses" / "sfx"
+    for wav in sorted(sfx_dir.glob("*.wav")) if sfx_dir.exists() else []:
+        rel = f"06_ses/sfx/{wav.name}"
+        if rel not in planned:
+            sfx_items.append({"id": wav.stem, "not_tr": "", "prompt": "", "rol": "effects", "sure": None, "gain_db": None, "yerlesim": [],
+                              "kaynak": "dosya", "out": rel, "rel_path": rel})
+
     return {
         "slug": slug,
         "sound": sound,
+        "sfx_items": sfx_items,
         "mix_plan": mix_plan,
         "mix_renders": mix_renders,
         "latest_mix_rel": mix_renders[0]["rel_path"] if mix_renders else None,

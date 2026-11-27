@@ -239,9 +239,15 @@ export interface WaveformData {
   vo_windows: [number, number][];
 }
 
+export interface SfxItem {
+  id: string; not_tr: string; prompt: string; rol: 'effects' | 'ambience' | string; sure: number | null; gain_db: number | null;
+  yerlesim: { at: number; sure: number }[]; kaynak: string; out: string; rel_path: string | null;
+}
+
 export interface AudioData {
   slug: string;
   sound: { items: Record<string, unknown>[] };
+  sfx_items: SfxItem[];
   mix_plan: { sure?: number; katmanlar?: { bus: string; file: string; at: number; gain_db?: number }[] };
   mix_renders: { name: string; rel_path: string }[];
   latest_mix_rel: string | null;

@@ -756,3 +756,11 @@ html, body, #root {
 .oto-pill.st-hazir, .oto-pill.st-calisiyor { color: var(--amber); border-color: var(--border-amber); background: var(--amber-soft); }
 .oto-pill.st-hata { color: #f3a19a; border-color: rgba(199, 83, 74, 0.45); background: var(--crimson-soft); }
 .oto-badge { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+
+/* ---- ses efekti kartlari ---- */
+.sfx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 10px; }
+.sfx-card { border: 1px solid var(--border-subtle); border-left: 3px solid var(--text-muted); border-radius: var(--radius-lg); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--bg-panel); }
+.sfx-card.made { border-left-color: var(--sage); }
+.sfx-card.planned { border-left-color: var(--amber); }
+.sfx-head { display: flex; align-items: center; gap: 8px; }
+.sfx-head strong { flex: 1; font-size: 13px; font-weight: 600; min-width: 0; }
