@@ -130,3 +130,20 @@ def test_sfx_yerlesimi_plan_suresinden_gercek_take_suresine_tasinir(tmp_path, mo
     assert oto._sfx_gercek_sureye_esle(tmp_path, ed, sfx) == sfx
     # klip sayisi plandan farkliysa dokunulmaz
     assert oto._sfx_gercek_sureye_esle(tmp_path, {"klipler": [{"shot": "a", "take": "a.mp4"}]}, sfx) == sfx
+
+
+def test_vurus_izgarasi_basa_dogru_uzatilir():
+    izgara = dinamik.vurus_izgarasi([3.6, 4.1, 4.6], 0.5, 6.0)
+    assert izgara[0] < 0.5 and abs(izgara[0] - 0.1) < 1e-6   # 3.6 - 7*0.5
+    assert all(abs((b - a) - 0.5) < 1e-6 for a, b in zip(izgara, izgara[1:]))
+    assert izgara[-1] >= 6.0
+
+
+def test_kesme_hedefi_klip_icinde_kalir_ve_vurusa_oturur():
+    izgara = [round(0.1 + 0.5 * i, 3) for i in range(20)]   # 0.1, 0.6, 1.1 ...
+    # t=0, klip 2.33 sn, istenen 2.5 sn: klibe sigan en yakin vurus 2.1 (ya da 2.6 sigmaz)
+    assert dinamik.kesme_hedefi(0.0, 2.33, 2.5, izgara) == 2.1
+    # klip uzunsa istenene en yakin vurus
+    assert dinamik.kesme_hedefi(2.1, 5.0, 2.0, izgara) == 4.1
+    # klibe hic vurus sigmiyorsa klibin sonu
+    assert dinamik.kesme_hedefi(0.0, 0.3, 1.0, izgara) == 0.3

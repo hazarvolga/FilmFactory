@@ -552,6 +552,25 @@ def k_fragman(a):
     print("Kontrol: izle; sikici kesme varsa --seed degistir, durgun plan cok cikiyorsa hareket.json'a bak.")
 
 
+def vurus_izgarasi(beats, beat, bitis):
+    """Vurus listesini zaman cizelgesinin basina (0) dogru ve `bitis` sonrasina uzatir: muzigin ilk vurusu 0'dan sonra
+    baslasa bile (giris bolumu) kesmeler ayni vurus grid'ine oturabilir."""
+    if not beats or beat <= 0:
+        return list(beats)
+    baslangic = beats[0] - int(beats[0] / beat) * beat
+    n = int((max(bitis, beats[-1]) - baslangic) / beat) + 2
+    return [round(baslangic + i * beat, 6) for i in range(n)]
+
+
+def kesme_hedefi(t, uz, hedef_d, izgara):
+    """t'den baslayan klip icin kesme zamani: klibe (t+0.4 .. t+uz) sigan vuruslardan istenen sureye en yakini;
+    sigan vurus yoksa klibin sonu. Klibi vurusa kadar uzatmaz (klip bitince baska vurusa kayma olmaz)."""
+    adaylar = [b for b in izgara if t + 0.4 <= b <= t + uz + 1e-9]
+    if not adaylar:
+        return round(t + uz, 6)
+    return min(adaylar, key=lambda b: abs(b - (t + hedef_d)))
+
+
 def kare_penceresi(bas, d, fps, alt, ust):
     """Saniye penceresini kareye cevirir; klibin [alt, ust] araliginin disina tasmaz (sure korunur, kayar)."""
     uzunluk = round(d * fps)
@@ -573,12 +592,13 @@ def k_ritim(a):
     kesme = a.kesme * (STIL[a.stil]["carpan"] if getattr(a, "stil", None) else 1.0)  # stil: kesme uzunlugu carpani
     yeni, t = [], 0.0
     eski_sureler, yeni_sureler = [], []
+    izgara = vurus_izgarasi(beats, beat, sum((k["cikis"] - k["giris"]) / k["fps"] for k in ks) + 10)
     for k, eski in zip(ks, ed["klipler"]):
         uz = (k["cikis"] - k["giris"]) / k["fps"]
         vurus = max(1, round(min(uz, kesme * 2 * beat) / beat))
-        d = min(uz, vurus * beat)
-        bitis = min([b for b in beats if b >= t + d - beat * 0.25] or [t + d])
+        bitis = kesme_hedefi(t, uz, vurus * beat, izgara)
         d = max(0.4, min(uz, bitis - t))
+        d = round(d * k["fps"]) / k["fps"]   # kare sinirina yuvarla; t kareye gore ilerler, hata birikmez
         bas, _ = pencere(k, d, 1.0, (), tercih_yukle(film).get(str(k["yol"].relative_to(film))))
         bas = bas if bas is not None else k["giris"] / k["fps"]
         g, c = kare_penceresi(bas, d, k["fps"], k["giris"], k["cikis"])
