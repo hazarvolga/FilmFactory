@@ -83,3 +83,10 @@ def test_dailies_oto_sec_brief_stilini_kullanir(tmp_path):
     assert oto._dailies_oto_sec(film) == 1
     satirlar = list(csv.DictReader((film / "04_cekim" / "take-log.csv").open(encoding="utf-8")))
     assert [r["take"] for r in satirlar if r["karar"] == "SECILDI"] == ["hareketli"]
+
+
+def test_ritim_penceresi_klip_araligindan_tasmaz():
+    assert dinamik.kare_penceresi(0.08, 2.3, 24, 0, 56) == (1, 56)  # 2+55 -> 57 > 56: sona dayanir, bas kayar
+    assert dinamik.kare_penceresi(0.0, 1.0, 24, 0, 56) == (0, 24)
+    assert dinamik.kare_penceresi(1.0, 5.0, 24, 0, 56) == (0, 56)       # klipten uzun istek: tum klip
+    assert dinamik.kare_penceresi(0.5, 1.0, 24, 10, 56) == (12, 36)

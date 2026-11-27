@@ -551,6 +551,17 @@ def k_fragman(a):
     print("Kontrol: izle; sikici kesme varsa --seed degistir, durgun plan cok cikiyorsa hareket.json'a bak.")
 
 
+def kare_penceresi(bas, d, fps, alt, ust):
+    """Saniye penceresini kareye cevirir; klibin [alt, ust] araliginin disina tasmaz (sure korunur, kayar)."""
+    uzunluk = round(d * fps)
+    giris = round(bas * fps)
+    cikis = giris + uzunluk
+    if cikis > ust:
+        cikis = ust
+        giris = max(alt, cikis - uzunluk)
+    return max(alt, giris), cikis
+
+
 def k_ritim(a):
     film = _ortak.film_yolu(a.film)
     ed = _ortak.edit_oku(film)
@@ -568,7 +579,8 @@ def k_ritim(a):
         d = max(0.4, min(uz, bitis - t))
         bas, _ = pencere(k, d, 1.0, (), tercih_yukle(film).get(str(k["yol"].relative_to(film))))
         bas = bas if bas is not None else k["giris"] / k["fps"]
-        yeni.append({**eski, "giris": round(bas * k["fps"]), "cikis": round((bas + d) * k["fps"])})
+        g, c = kare_penceresi(bas, d, k["fps"], k["giris"], k["cikis"])
+        yeni.append({**eski, "giris": g, "cikis": c})
         t += d
     ed["klipler"] = yeni
     if a.muzik:
