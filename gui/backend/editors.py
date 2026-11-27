@@ -444,6 +444,7 @@ def update_shot_meta(
     props: list[str] | None = None,
     kod_sablon: str | None = None,
     mimari: dict[str, Any] | None = None,
+    kamera: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Updates per-shot engine (h3|kod), kod_sablon, and/or continuity links (location, props) atomically in shotlist.json."""
     film_dir = get_project_dir(slug)
@@ -487,6 +488,10 @@ def update_shot_meta(
             raise HTTPException(status_code=422, detail=f"Nesne once continuity.json icinde kaydedilmeli: {', '.join(unknown)}")
         target["props"] = clean_props
 
+    for alan, deger in (kamera or {}).items():   # olcek / aci / kamera hareketi (Ingilizce istem alanlari)
+        if alan in ("size", "angle", "move"):
+            target[alan] = " ".join(str(deger).split())
+
     atomic_write_json(sl_path, sl)
     return {
         "ok": True,
@@ -496,6 +501,9 @@ def update_shot_meta(
         "mimari": dict(target.get("mimari") or {}),
         "location": target.get("location") or "",
         "props": list(target.get("props") or []),
+        "size": target.get("size", ""),
+        "angle": target.get("angle", ""),
+        "move": target.get("move", ""),
     }
 
 
@@ -752,3 +760,24 @@ def update_music_cue(slug: str, cue_id: str, patch: dict[str, Any]) -> dict[str,
 
     atomic_write_json(cs_path, data)
     return {"ok": True, "cue_id": cue_id}
+
+
+def set_chain_from(slug: str, shot_id: str, chain_from: str | None) -> None:
+    """Writes `chain_from` (an EARLIER shot id) or removes it; ids and every other field stay."""
+    sl_path = get_project_dir(slug) / "03_previz" / "shotlist.json"
+    if not sl_path.exists():
+        raise HTTPException(status_code=404, detail="shotlist.json bulunamadi.")
+    sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    ids = [s.get("id") for s in sl.get("shots", [])]
+    if shot_id not in ids:
+        raise HTTPException(status_code=404, detail=f"Plan bulunamadi: {shot_id}")
+    if chain_from is not None and (chain_from not in ids or ids.index(chain_from) >= ids.index(shot_id)):
+        raise HTTPException(status_code=422, detail="Zincir yalniz bu plandan ONCEKI bir plana baglanabilir.")
+
+    def guncel(s: dict[str, Any]) -> dict[str, Any]:
+        if s.get("id") != shot_id:
+            return s
+        rest = {k: v for k, v in s.items() if k != "chain_from"}
+        return {**rest, "chain_from": chain_from} if chain_from else rest
+
+    atomic_write_json(sl_path, {**sl, "shots": [guncel(s) for s in sl["shots"]]})

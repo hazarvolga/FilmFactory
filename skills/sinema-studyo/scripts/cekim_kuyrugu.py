@@ -439,13 +439,20 @@ def main():
             hata("baska bir sd-cli calisiyor; ayni anda tek GPU isi.")
 
     plan = []
+    onceden = set()   # bu kosuda daha once cekilecek planlar: zincir onlarin bu kosudaki take'inden devam eder
     for s in shots:
         init_kaynak = None
         if s.get("chain_from"):
             onceki = secili_take(log, s["chain_from"], a.katman) or secili_take(log, s["chain_from"])
-            if not onceki and not a.dry_run:
-                hata(f"{s['id']}: chain_from={s['chain_from']} icin SECILDI take yok; once take sec (take-log karar).")
-            init_kaynak = ("zincir", onceki["take"] if onceki else f"<{s['chain_from']} SECILDI take>")
+            if onceki:
+                init_kaynak = ("zincir", onceki["take"])
+            elif s["chain_from"] in onceden:
+                init_kaynak = ("zincir_kosu", s["chain_from"])
+            elif not a.dry_run:
+                hata(f"{s['id']}: chain_from={s['chain_from']} icin SECILDI take yok ve bu kosuda once cekilmiyor; "
+                     "once o plani cek ya da take sec (take-log karar).")
+            else:
+                init_kaynak = ("zincir", f"<{s['chain_from']} SECILDI take>")
         elif s.get("keyframe"):
             kf = (film / s["keyframe"]).resolve()
             if not kf.exists() and not a.dry_run:
@@ -471,6 +478,7 @@ def main():
         hash_kaynak = prompt + (f"\n__end__:{end_kaynak[1]}" if end_kaynak else "")
         ph = hashlib.sha1(hash_kaynak.encode("utf-8")).hexdigest()[:7]
         seeds = [int(x) for x in a.seed.split(",")] if a.seed else [int(x) for x in (s.get("seeds") or [42])]
+        onceden.add(s["id"])
         for seed in seeds:
             plan.append({"shot": s, "seed": seed, "kare": kare, "uyari": uyari, "prompt": prompt, "ph": ph,
                          "init": init_kaynak, "end": end_kaynak, "take": take_adi(s["id"], a.katman, seed, ph, a.adim)})
@@ -500,14 +508,21 @@ def main():
     for x in d.values():
         x.mkdir(parents=True, exist_ok=True)
     red = 0
+    kosu_take = {}    # plan id -> bu kosuda ilk cikan (ya da zaten var olan) take; zincir_kosu bunu kullanir
     for i, p in enumerate(plan, 1):
         if (film / "04_cekim" / "DUR").exists():
             print("DUR dosyasi bulundu: kuyruk temiz durdu.")
             sys.exit(2)
         mp4 = d["takes"] / f"{p['take']}.mp4"
         if mp4.exists():
+            kosu_take.setdefault(p["shot"]["id"], p["take"])
             print(f"[{i}/{len(plan)}] {p['take']}: var, atlandi")
             continue
+        if p["init"] and p["init"][0] == "zincir_kosu":
+            kaynak_take = kosu_take.get(p["init"][1])
+            if not kaynak_take:
+                hata(f"{p['shot']['id']}: zincir kaynagi {p['init'][1]} bu kosuda cekilemedi; zincir kurulamadi.")
+            p = {**p, "init": ("zincir", kaynak_take)}
         print(f"[{i}/{len(plan)}] {p['take']}: cekiliyor ({p['kare']} kare)...", flush=True)
         pfile = d["prompts"] / f"{p['shot']['id']}__p{p['ph']}.txt"
         pfile.write_text(p["prompt"] + "\n", encoding="utf-8")
@@ -581,6 +596,7 @@ def main():
         satir.update(kapi=kapi, gurultu=gur, orta_akis=ak)
         take_log_yaz(film, satir)
         print(f"    {kapi} (gurultu={gur or '-'} orta_akis={ak or '-'}) {sure:.0f} sn -> takes/{mp4.name}")
+        kosu_take.setdefault(p["shot"]["id"], p["take"])
 
     print("\nBitti. Paftalar: 04_cekim/sheets/ · karar icin take-log.csv 'karar' sutunu (SECILDI/YEDEK/RED).")
     if red:

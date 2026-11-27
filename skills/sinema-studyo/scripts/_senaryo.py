@@ -285,6 +285,22 @@ def _sahne_sureleri(film, sahneler, hedef_sahneler=None, mevcut_sure=0.0):
     return {s["id"]: d for s, d in zip(hedef_liste, sonuc)}
 
 
+# Plan iskeletine varsayilan kapsama (2026-11-27 kalyon denemesi: bos size/angle/move dort ayni onden kadraj verdi).
+# Sira klasik kapsama: kurulum genisi -> orta -> yakin -> cok genis; ardisik iki plan ayni olcekte olmaz. Yonetmen degistirir.
+KAPSAMA = (
+    ("Wide shot", "eye level", "slow push-in"),
+    ("Medium shot", "low angle", "subtle handheld drift"),
+    ("Close-up", "eye level", "static with slight handheld sway"),
+    ("Extreme wide shot", "high angle", "slow dolly out"),
+)
+
+
+def varsayilan_kapsama(sira):
+    """sira (0'dan) -> {size, angle, move}; dongusel, ardisik iki plan ayni olcekte degil."""
+    size, angle, move = KAPSAMA[sira % len(KAPSAMA)]
+    return {"size": size, "angle": angle, "move": move}
+
+
 def plan_taslagi(film):
     """Plani olmayan sahneler icin plan iskeleti (yalniz kimlikler, sure, ses; Ingilizce istem alanlari 'niyet yaz' ile dolar)."""
     sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}
@@ -310,7 +326,8 @@ def plan_taslagi(film):
         while f"sc{perde:02d}_sh{n:02d}" in var | {o["id"] for o in out}:
             n += 1
         ses = s.get("ses") or {}
-        out.append({"id": f"sc{perde:02d}_sh{n:02d}", "scene": s["no"], "priority": "ESSENTIAL", "engine": _ortak.varsayilan_motor(),
+        out.append({**varsayilan_kapsama(len(mevcut_shots) + len(out)),
+                    "id": f"sc{perde:02d}_sh{n:02d}", "scene": s["no"], "priority": "ESSENTIAL", "engine": _ortak.varsayilan_motor(),
                     "purpose": f"{int(s['no']):02d}. {s.get('baslik', '')}", "characters": list(s.get("karakterler") or []),
                     "location": s.get("mekan") or "", "time": s.get("saat") or "", "props": list(s.get("nesneler") or []),
                     "duration_s": sureler[s["id"]], "audio": ", ".join(v for v in (ses.get("ortam"), ses.get("efekt")) if v),

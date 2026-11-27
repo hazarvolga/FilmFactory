@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..approvals import apply_to_storyboard, read_approvals, set_keyframe_gate
 from ..editors import (
@@ -36,6 +36,9 @@ class ShotMetaPatchRequest(BaseModel):
     mimari: dict[str, Any] | None = None
     location: str | None = None
     props: list[str] | None = None
+    size: str | None = Field(default=None, max_length=80)
+    angle: str | None = Field(default=None, max_length=80)
+    move: str | None = Field(default=None, max_length=120)
 
 
 class KeyframeGenerateRequest(BaseModel):
@@ -120,6 +123,7 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         mimari=body.mimari,
         location=body.location,
         props=body.props,
+        kamera={k: v for k, v in (("size", body.size), ("angle", body.angle), ("move", body.move)) if v is not None},
     )
     return {**res, "storyboard": await _storyboard(slug)}
 

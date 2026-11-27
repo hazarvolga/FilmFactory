@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { mediaUrl } from '../api';
 import type { ContinuityOptions, IntentOverview, IntentShot, ShotItem, StoryboardData } from '../types';
+import { ChainToggle } from './ChainToggle';
+import { ShotCameraControls } from './ShotCameraControls';
 import { EndFramePicker } from './EndFramePicker';
 import { MomentMarker } from './MomentMarker';
 import { NiyetPanel } from './NiyetPanel';
@@ -117,6 +119,8 @@ export function ShotDetail({
       {intent ? (
         <>
           <NiyetPanel key={shot.id} slug={slug} shot={intent} notify={notify} onChange={onIntent} onDirty={setDirty} />
+          <ChainToggle slug={slug} shot={intent} notify={notify} onChange={onIntent} />
+          <ShotCameraControls slug={slug} shot={shot} notify={notify} onSaved={reload} />
           {intent.two_frame && (
             <EndFramePicker slug={slug} shot={intent} notify={notify} onChange={onIntent} reload={reload}
               onJobStarted={onJobStarted} />

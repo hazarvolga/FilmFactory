@@ -38,7 +38,8 @@ def _a(film, **kw):
 def test_nesne_panosu_uc_gorunum_ve_nesne_negatifi(tmp_path, monkeypatch):
     film, c = _film(tmp_path, monkeypatch, {"objects": {"gemi": "a black 58-gun galleon"}})
     gorsel.k_nesne(_a(film))
-    assert c[0]["islem"] == "t2i" and "three-quarter front view, side profile, three-quarter rear view" in c[0]["prompt"]
+    # tasit (gemi): ilk gorunus yan profil; keyframe'e ilk gorunus gider (kalyon denemesi 27.11.2026)
+    assert c[0]["islem"] == "t2i" and "left to right: side profile (full broadside" in c[0]["prompt"]
     assert "a black 58-gun galleon" in c[0]["prompt"] and "extra masts" in c[0]["negatif"]
     assert c[0]["cikti"].parent.name == "nesne" and c[0]["cikti"].name == "gemi__gorunum__s42.png"
 
@@ -91,3 +92,9 @@ def test_saat_onayla_ve_revize(tmp_path, monkeypatch):
     assert e["ref"].endswith("gece__isik__s42.png") and e["tr"] == "ay isigi"
     gorsel.k_revize(_a(film, ad="gece", saat="gece", dosya=str(png), talimat="make the haze thicker"))
     assert c[-1]["cikti"].name == "gece__isik__r1.png"
+
+
+def test_tasit_olmayan_nesnede_gorunus_sirasi_eski(tmp_path, monkeypatch):
+    film, c = _film(tmp_path, monkeypatch, {"objects": {"tablet": "hand-held 11-inch rugged tablet"}})
+    gorsel.k_nesne(_a(film, ad="tablet"))
+    assert "left to right: three-quarter front view, side profile, three-quarter rear view" in c[0]["prompt"]

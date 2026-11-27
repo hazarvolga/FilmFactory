@@ -382,6 +382,9 @@ export interface IntentShot {
   end_candidates: string[];
   two_frame: boolean;
   fps: number;
+  /** Zincir: bu plan bu ONCEKI planin secili take'inin son karesinden baslar. */
+  chain_from?: string | null;
+  prev_id?: string | null;
 }
 
 export interface IntentOverview {

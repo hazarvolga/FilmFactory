@@ -300,8 +300,12 @@ def k_nesne(a):
     if not tarif:
         hata(f"nesne tarifi yok: --tarif veya continuity.json objects.{a.ad}.description")
     kl = film / "01_bible" / "referans" / "nesne"
+    # tasitta ilk gorunus yan profil: keyframe'e tek (ilk) gorunus verilir, onden gemi tek direkli gorunuyordu
+    sira = ("side profile (full broadside, every mast and the whole hull visible), three-quarter front view, "
+            "three-quarter rear view" if tasit_mi(tarif) else
+            "three-quarter front view, side profile, three-quarter rear view")
     prompt = (f"Object reference sheet of the same single {tarif}. Three views on one neutral dark grey seamless background, "
-              "left to right: three-quarter front view, side profile, three-quarter rear view. Each view is its own full-frame "
+              f"left to right: {sira}. Each view is its own full-frame "
               "render of the same single object, identical in every detail and proportion; no dividing lines, borders, frames "
               "or text. Even soft light, nothing else in the scene, faithful to the description with no invented parts.")
     neg = negatif_listesi("nesne", cont, getattr(a, "negatif", ""))
@@ -577,13 +581,41 @@ def grafik_niyet_mi(shot, cont=None, brief_metin=""):
     return any(k in metin for k in GRAFIK_ISARET)
 
 
-def kare_sahnesi(shot, hangi):
+def _baglam_tarifi(cont, grup, kimlik):
+    """continuity kimligi -> tarif (kimlik kayitsizsa kimligin kendisi). Isteme `stormy_sea` degil tarif girer."""
+    if not kimlik:
+        return ""
+    return _ortak.sureklilik_tarifi(((cont or {}).get(grup) or {}).get(kimlik)) or kimlik
+
+
+INSAN_YASAK = ("insan", "kisi", "kişi", "people", "person", "human", "figur", "figür")
+TASIT = ("ship", "galleon", "boat", "vessel", "frigate", "sail", "car", "truck", "bus", "train", "tram", "aircraft",
+         "airplane", "plane", "helicopter", "motorcycle", "bicycle", "gemi", "kalyon", "tekne", "araba", "araç", "tren", "uçak")
+
+
+def insan_yasak_mi(brief_metin):
+    """Brief'in yasaklar satiri insan/kisi/figur iceriyorsa True (insansiz film)."""
+    for satir in (brief_metin or "").splitlines():
+        if "yasak" in satir.lower() and ":" in satir:
+            deger = satir.split(":", 1)[1].lower()
+            if any(k in deger for k in INSAN_YASAK):
+                return True
+    return False
+
+
+def tasit_mi(tarif):
+    t = (tarif or "").lower()
+    return any(k in t for k in TASIT)
+
+
+def kare_sahnesi(shot, hangi, cont=None):
     """Keyframe sahne metni. baslangic: start_state varsa durum karesi, yoksa eski bicim; bitis: end_prompt sart.
     Durum karelerine (baslangic ve bitis) yer, zaman, isik ve atmosfer eklenir: iki kare ayni anda gecmeli.
     Isik alani shotlist semasinda `lighting`dir (`light` eski ad, yedek olarak okunur)."""
     boyut, aci = shot.get("size"), shot.get("angle")
     isik = shot.get("lighting") or shot.get("light")
-    baglam = [shot.get("location"), shot.get("time"), isik, shot.get("mood")]
+    baglam = [_baglam_tarifi(cont, "locations", shot.get("location")),
+              _baglam_tarifi(cont, "time_of_day", shot.get("time")), isik, shot.get("mood")]
     if hangi == "bitis":
         if not shot.get("end_prompt") and shot.get("niyet"):
             hata(f"{shot.get('id')}: kartta Ingilizce hedef ya da bitis durumu yok, bitis istemi kurulamadi. "
@@ -646,16 +678,18 @@ def k_kare(a):
         stil = "flat 2D editorial motion graphic design frame, crisp vector lines, clean geometry, no photorealism"
     else:
         stil = "photographic film still, natural light, realistic anatomy"
+    insansiz = insan_yasak_mi(brief_metin) and not s.get("characters")
     kl = film / "03_previz" / "keyframes"
     hangi = a.hangi or varsayilan_hangi(s)
     setler = [("baslangic", "")] * (hangi != "bitis") + [("bitis", "__bitis")] * (hangi != "baslangic")
-    sahneler = {ne: kare_sahnesi(s, ne) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
+    sahneler = {ne: kare_sahnesi(s, ne, cont) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
     for ne, sonek in setler:
         sahne = sahneler[ne]
         for i in range(a.aday):
             seed = a.seed + i
             out = kl / f"{s['id']}__{'eskiz' if a.mod == 'eskiz' else 'ref'}__s{seed}{sonek}.png"
-            _kare_uret(a, out, sahne, seed, (refler, adlar, roller, loc, lr), (w, h, stil), grafik=grafik)
+            _kare_uret(a, out, sahne, seed, (refler, adlar, roller, _baglam_tarifi(cont, "locations", loc), lr), (w, h, stil),
+                       grafik=grafik, insansiz=insansiz)
             print(f"keyframe adayi: {out}")
     ipucu = ("Ajan kurali: adaylari Read ile ac ve incele (el/parmak, eklem, yuz, referansa benzerlik). Kusurlu bolge icin "
              "'gorsel.py duzelt --bolge', ekranlar icin 'gorsel.py ekran'. Secilen: shotlist 'keyframe' alanina.")
@@ -664,12 +698,15 @@ def k_kare(a):
     print(ipucu)
 
 
-def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False):
-    """Tek aday: referans varsa duzenleme, yoksa metinden uretim."""
+def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False):
+    """Tek aday: referans varsa duzenleme, yoksa metinden uretim. insansiz: brief insani yasakliyor ve planda karakter yok."""
     refler, adlar, roller, loc, lr = ref
     w, h, stil = cerceve
+    yok = "No people, no human figures, no crew visible anywhere in the frame. " if insansiz else ""
+    if insansiz:
+        stil = stil.replace(", realistic anatomy", "")
     if not refler:
-        calistir_motor("t2i", f"{sahne}. {stil}.", out, w, h, seed, (), a.dry_run)
+        calistir_motor("t2i", f"{sahne}. {yok}{stil}.", out, w, h, seed, (), a.dry_run)
         return
     loc_rol = roller.get(loc, "texture and space reference only, do not inherit camera framing") if loc else ""
     yer = f"in the place shown in image {len(refler)} ({loc_rol})" if lr else (f"in {loc}" if loc else "")
@@ -683,11 +720,15 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False):
                 ("Exactly one person in the frame. " if kisi == 1 else f"Exactly {kisi} people in the frame. ")
                 + "A character reference shows that same single person from several angles; never copy it as several people. ")
         if any(x.startswith("the object from image") for x in adlar):
+            # "relative to the people ... held" yalniz kisi varken: insansiz sahnede insan ve oyuncak olcek ekletiyordu
             sayi += ("Each referenced object appears once, at its real-world size relative to the people and the place, "
-                     "held or placed naturally; an object reference sheet shows shape only, never enlarged. ")
+                     "held or placed naturally; an object reference sheet shows shape only, never enlarged. " if kisi else
+                     "Each referenced object appears once, at its true full real-world scale within the place, never a "
+                     "miniature, toy or scale model; an object reference sheet shows shape only. ")
+        sayi += yok
         prompt = (f"Compose a single film frame: {kimler} {yer}. {sahne}. {sayi}Keep each person's face, hair, body and "
                   f"clothing, and each referenced object's shape and details, exactly as in their reference image; keep the room textures, lighting mood and props "
-                  f"consistent with the location image without copying its exact camera angle. Correct human anatomy, natural hands. {stil}.")
+                  f"consistent with the location image without copying its exact camera angle. {'' if insansiz else 'Correct human anatomy, natural hands. '}{stil}.")
     calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
 
 

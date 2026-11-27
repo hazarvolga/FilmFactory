@@ -98,3 +98,22 @@ def test_gpu_guard_matches_the_process_name_not_command_lines(monkeypatch):
     monkeypatch.setattr(intent.subprocess, "run", calistir)
     assert intent._image_job_running() is False
     assert yakala["args"] == ["pgrep", "-x", "sd-cli"]
+
+
+def test_chain_links_only_to_an_earlier_shot_and_can_be_removed():
+    r = client.patch(f"{BASE}/shots/sc01_sh02/chain", json={"chain_from": "sc01_sh01"})
+    assert r.status_code == 200
+    sh = _shot(r.json(), "sc01_sh02")
+    assert sh["chain_from"] == "sc01_sh01" and sh["prev_id"] == "sc01_sh01"
+    assert _shot(r.json(), "sc01_sh01")["prev_id"] is None
+    assert client.patch(f"{BASE}/shots/sc01_sh01/chain", json={"chain_from": "sc01_sh02"}).status_code == 422
+    r = client.patch(f"{BASE}/shots/sc01_sh02/chain", json={"chain_from": None})
+    assert r.status_code == 200 and _shot(r.json(), "sc01_sh02")["chain_from"] is None
+
+
+def test_shot_camera_fields_are_saved_through_meta():
+    r = client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"size": "Wide  shot", "angle": "low angle", "move": "slow push-in"})
+    assert r.status_code == 200 and r.json()["size"] == "Wide shot" and r.json()["move"] == "slow push-in"
+    shot = next(s for s in r.json()["storyboard"]["shots"] if s["id"] == "sc01_sh01")
+    assert shot["size"] == "Wide shot" and shot["angle"] == "low angle"
+    assert client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"move": "x" * 200}).status_code == 422

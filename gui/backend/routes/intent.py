@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from ..approvals import read_approvals, skill_error
 from ..config import SINEMA_PY
-from ..editors import set_end_keyframe
+from ..editors import set_chain_from, set_end_keyframe
 from ..guards import dry_run_store, film_arg, get_project_dir, validate_slug
 from ..runner import runner
 
@@ -115,7 +115,8 @@ async def intent_overview(slug: str) -> dict[str, Any]:
     states = approvals.get("niyet", {}) or {}
     shotlist, two_frame = _shotlist(slug), _two_frame_types()
     shots = []
-    for shot in [s for s in shotlist.get("shots", []) if s.get("id")]:
+    sirali = [s for s in shotlist.get("shots", []) if s.get("id")]
+    for i, shot in enumerate(sirali):
         sid, card = shot["id"], cards.get(shot["id"])
         shots.append({
             "id": sid,
@@ -127,6 +128,8 @@ async def intent_overview(slug: str) -> dict[str, Any]:
             "end_candidates": _end_candidates(slug, sid),
             "two_frame": (bool(card) and card["kart"].get("plan_turu") in two_frame) or bool(shot.get("end_keyframe")),
             "fps": shot.get("fps") or shotlist.get("fps") or VARSAYILAN_FPS,
+            "chain_from": shot.get("chain_from"),
+            "prev_id": sirali[i - 1]["id"] if i > 0 else None,
         })
     return {"zorunlu": bool(approvals.get("zorunlu")), "shots": shots,
             "niyet_gate": next((g for g in approvals.get("kapilar", []) if g["ad"] == "niyet"), None)}
@@ -226,4 +229,19 @@ async def select_end_keyframe(slug: str, shot_id: str, body: EndKeyframeSelectRe
     if not re.fullmatch(r"03_previz/keyframes/[A-Za-z0-9_.-]+\.png", body.rel_path):
         raise HTTPException(status_code=400, detail="Bitis karesi 03_previz/keyframes altindaki bir PNG olmali.")
     set_end_keyframe(slug, shot_id, body.rel_path)
+    return await intent_overview(slug)
+
+
+class ChainRequest(BaseModel):
+    chain_from: str | None = None
+
+
+@router.patch("/projects/{slug}/shots/{shot_id}/chain")
+async def set_chain(slug: str, shot_id: str, body: ChainRequest) -> dict[str, Any]:
+    """Zincir: bu plan, onceki planin secili take'inin son karesinden baslar (cekim `chain_from`). None kapatir."""
+    validate_slug(slug)
+    _check_id(shot_id, "plan")
+    if body.chain_from is not None:
+        _check_id(body.chain_from, "plan")
+    set_chain_from(slug, shot_id, body.chain_from)
     return await intent_overview(slug)
