@@ -34,9 +34,12 @@ SEMA = {"type": "object", "additionalProperties": False, "required": ["istemler"
             "properties": {"not_tr": {"type": "string"}, "prompt": {"type": "string"}}}}}}
 
 
+YOK_DESENI = re.compile(r"(^|\s)yok\.?$|^sessizlik\.?$|^no \w+\.?$", re.IGNORECASE)
+
+
 def _norm(metin):
     m = re.sub(r"\s+", " ", str(metin or "")).strip()
-    return "" if m.lower() in BOS_NOTLAR else m
+    return "" if m.lower() in BOS_NOTLAR or YOK_DESENI.search(m) else m
 
 
 def _kosular(sahneler, alan):

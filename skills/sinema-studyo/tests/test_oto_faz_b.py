@@ -175,3 +175,10 @@ def test_durak2_sfx_hatasi_pilotu_durdurmaz(tmp_path):
     rc, rapor = oto.baslat(film, durak=2, calistir=run, mlx_bosalt_fn=lambda: None)
     assert rc == 0
     assert any("efekt" in u.lower() for u in rapor["uyarilar"])
+
+
+def test_norm_ses_yok_ifadelerini_bos_sayar_ama_sakin_ortami_korur():
+    for bos in ("Ortam sesi yok", "ortam yok.", "Efekt yok", "Yok", "Sessizlik", "no ambience", "_yok"):
+        assert _ses_oner._norm(bos) == "", bos
+    for dolu in ("Sakin, odaklanmış çalışma ortamı", "Sessiz bir oda uğultusu", "Kapı çarpması"):
+        assert _ses_oner._norm(dolu) == dolu
