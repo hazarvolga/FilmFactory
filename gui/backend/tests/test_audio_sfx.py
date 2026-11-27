@@ -50,3 +50,42 @@ def test_sfx_files_without_a_plan_entry_are_still_listed():
     (FILM / "06_ses" / "sfx" / "elle.wav").write_bytes(b"RIFF")
     d = client.get(f"/api/projects/{LEGACY_FILM}/audio").json()
     assert [(x["id"], x["kaynak"], x["rel_path"]) for x in d["sfx_items"]] == [("elle", "dosya", "06_ses/sfx/elle.wav")]
+
+
+EDIT = FILM / "05_kurgu" / "edit.json"
+
+
+def test_timeline_lists_edit_sound_track_with_music_effects_and_ambience():
+    onceki = EDIT.read_text(encoding="utf-8") if EDIT.exists() else None
+    try:
+        EDIT.parent.mkdir(parents=True, exist_ok=True)
+        (FILM / "06_ses" / "sfx").mkdir(parents=True, exist_ok=True)
+        (FILM / "06_ses" / "sfx" / "sfx01.wav").write_bytes(b"RIFF")
+        EDIT.write_text(json.dumps({"klipler": [], "ses": [
+            {"dosya": "06_ses/muzik/cues/1M1/aday.wav", "at": 0.0, "rol": "music", "gain_db": -2},
+            {"dosya": "06_ses/sfx/sfx01.wav", "at": 1.0, "sure": 3.0, "rol": "effects", "gain_db": -6, "ad": "sfx01", "kaynak": "otomatik"},
+            {"dosya": "06_ses/sfx/yok.wav", "at": 5.0, "sure": 2.0, "rol": "ambience", "gain_db": -18, "ad": "sfx09"}]}), encoding="utf-8")
+        d = client.get(f"/api/projects/{LEGACY_FILM}/audio").json()
+        t = d["timeline"]
+        assert [x["rol"] for x in t["katmanlar"]] == ["music", "effects", "ambience"]
+        assert t["katmanlar"][1]["ad"] == "sfx01" and t["katmanlar"][1]["var"] is True and t["katmanlar"][2]["var"] is False
+        assert t["katmanlar"][0]["rel_path"] == "06_ses/muzik/cues/1M1/aday.wav" or t["katmanlar"][0]["var"] is False
+        assert t["toplam_sn"] >= 7.0
+    finally:
+        if onceki is None:
+            EDIT.unlink(missing_ok=True)
+        else:
+            EDIT.write_text(onceki, encoding="utf-8")
+
+
+def test_timeline_is_empty_without_edit_sound_track():
+    onceki = EDIT.read_text(encoding="utf-8") if EDIT.exists() else None
+    try:
+        EDIT.parent.mkdir(parents=True, exist_ok=True)
+        EDIT.write_text(json.dumps({"klipler": []}), encoding="utf-8")
+        assert client.get(f"/api/projects/{LEGACY_FILM}/audio").json()["timeline"]["katmanlar"] == []
+    finally:
+        if onceki is None:
+            EDIT.unlink(missing_ok=True)
+        else:
+            EDIT.write_text(onceki, encoding="utf-8")

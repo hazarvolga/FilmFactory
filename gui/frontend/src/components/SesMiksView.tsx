@@ -3,6 +3,7 @@ import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
 import type { AudioData } from '../types';
 import { AudioTools } from './actions/AudioTools';
 import { SfxList } from './SfxList';
+import { SoundTimeline } from './SoundTimeline';
 
 interface Props {
   slug: string;
@@ -132,11 +133,12 @@ export function SesMiksView({ slug, notify, onJobStarted }: Props) {
 
       {data && <AudioTools slug={slug} audio={data} notify={notify} onAudio={setData} />}
 
+      {data && <SoundTimeline timeline={data.timeline || { katmanlar: [], toplam_sn: 0 }} />}
       {data && <SfxList slug={slug} items={data.sfx_items || []} />}
 
       <div className="two-col">
         <div className="panel">
-          <div className="panel-title"><span>Miks Katmanlari ({data?.mix_plan?.katmanlar?.length || 0})</span></div>
+          <div className="panel-title"><span>Miks plani katmanlari (elle, mix.json) ({data?.mix_plan?.katmanlar?.length || 0})</span></div>
           <div className="queue-list">
             {(data?.mix_plan?.katmanlar || []).map((k, idx) => (
               <div key={`${k.file}-${idx}`} className="queue-row" style={{ gridTemplateColumns: '76px 1fr 56px 56px' }}>

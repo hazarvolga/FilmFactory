@@ -244,10 +244,16 @@ export interface SfxItem {
   yerlesim: { at: number; sure: number }[]; kaynak: string; out: string; rel_path: string | null;
 }
 
+export interface SoundTimelineLayer {
+  rol: string; ad: string; at: number; sure: number | null; gain_db: number | null; kaynak: string; var: boolean; rel_path: string | null;
+}
+export interface SoundTimeline { katmanlar: SoundTimelineLayer[]; toplam_sn: number }
+
 export interface AudioData {
   slug: string;
   sound: { items: Record<string, unknown>[] };
   sfx_items: SfxItem[];
+  timeline: SoundTimeline;
   mix_plan: { sure?: number; katmanlar?: { bus: string; file: string; at: number; gain_db?: number }[] };
   mix_renders: { name: string; rel_path: string }[];
   latest_mix_rel: string | null;

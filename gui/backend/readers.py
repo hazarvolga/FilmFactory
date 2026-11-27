@@ -736,6 +736,24 @@ def compute_waveform(slug: str, cue_id: str, rel_file: str | None = None, points
     }
 
 
+def _sound_timeline(film_dir: Path) -> dict[str, Any]:
+    """Kurgu zaman cizelgesindeki ses seridi (edit.json 'ses'): muzik, efekt ve ortam yerlesimleri."""
+    edit = _read_json(film_dir / "05_kurgu" / "edit.json", {}) or {}
+    layers: list[dict[str, Any]] = []
+    for it in edit.get("ses") or []:
+        rel = str(it.get("dosya") or "")
+        at = float(it.get("at") or 0.0)
+        sure = it.get("sure")
+        exists = bool(rel) and (film_dir / rel).is_file()
+        layers.append({
+            "rol": it.get("rol") or "effects", "ad": it.get("ad") or Path(rel).stem, "at": at,
+            "sure": float(sure) if sure is not None else None, "gain_db": it.get("gain_db"),
+            "kaynak": it.get("kaynak") or "elle", "var": exists, "rel_path": rel if exists else None,
+        })
+    ends = [x["at"] + (x["sure"] or 0.0) for x in layers]
+    return {"katmanlar": layers, "toplam_sn": round(max(ends), 2) if ends else 0.0}
+
+
 def read_audio(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     sound = _read_json(film_dir / "06_ses" / "sound.json", {"items": []}) or {"items": []}
@@ -786,6 +804,7 @@ def read_audio(slug: str) -> dict[str, Any]:
         "sound": sound,
         "sfx_items": sfx_items,
         "mix_plan": mix_plan,
+        "timeline": _sound_timeline(film_dir),
         "mix_renders": mix_renders,
         "latest_mix_rel": mix_renders[0]["rel_path"] if mix_renders else None,
         "stems": stems,

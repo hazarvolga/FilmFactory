@@ -764,3 +764,12 @@ html, body, #root {
 .sfx-card.planned { border-left-color: var(--amber); }
 .sfx-head { display: flex; align-items: center; gap: 8px; }
 .sfx-head strong { flex: 1; font-size: 13px; font-weight: 600; min-width: 0; }
+
+/* ---- ses zaman cizelgesi ---- */
+.tl-lane { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; margin-top: 8px; }
+.tl-label { font-size: 12px; color: var(--text-muted); }
+.tl-track { position: relative; height: 22px; border-radius: 6px; background: var(--bg-panel); border: 1px solid var(--border-subtle); overflow: hidden; }
+.tl-bar { position: absolute; top: 3px; bottom: 3px; min-width: 3px; border-radius: 4px; background: var(--sage); opacity: .85; }
+.tl-bar.tl-music { background: var(--amber); }
+.tl-bar.tl-ambience { background: var(--text-muted); }
+.tl-bar.tl-missing { background: repeating-linear-gradient(45deg, #b4443a, #b4443a 4px, transparent 4px, transparent 8px); }
