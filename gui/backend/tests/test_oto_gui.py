@@ -60,6 +60,26 @@ def test_oto_status_start_step_stop_routes(monkeypatch):
     assert mock_start.call_args.args[0] == "oto"
     assert mock_start.call_args.args[1][0] == "baslat"
 
+    # Durak 2 dry-run & start forward --katman and --adim
+    r_d2_dry = client.post(f"{BASE}/oto/start", json={"durak": 2, "katman": "orta", "adim": 6, "dry_run": True})
+    assert r_d2_dry.status_code == 200
+    d2_args = mock_cap.call_args.args[1]
+    assert "--durak" in d2_args and "2" in d2_args
+    assert "--katman" in d2_args and "orta" in d2_args
+    assert "--adim" in d2_args and "6" in d2_args
+    assert "--dry-run" in d2_args
+
+    # Durak 3 start forwards --boyut
+    r_d3 = client.post(f"{BASE}/oto/start", json={"durak": 3, "boyut": "3840x2160", "dry_run": False})
+    assert r_d3.status_code == 200
+    d3_args = mock_start.call_args.args[1]
+    assert "--durak" in d3_args and "3" in d3_args
+    assert "--boyut" in d3_args and "3840x2160" in d3_args
+
+    # Validation guards for adim & boyut
+    assert client.post(f"{BASE}/oto/start", json={"durak": 2, "adim": 5}).status_code == 422
+    assert client.post(f"{BASE}/oto/start", json={"durak": 3, "boyut": "bad"}).status_code == 422
+
     # POST /oto/step -> background job with --onayla
     r_step = client.post(f"{BASE}/oto/step", json={"onayla": True, "not_": "devam"})
     assert r_step.status_code == 200

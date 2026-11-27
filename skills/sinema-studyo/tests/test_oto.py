@@ -178,3 +178,120 @@ def test_adim_runs_single_step_and_approves(tmp_path):
     assert sin2["durum"] == "tamam"
     assert sin2["kaynak"] == "yonetmen"
     assert sah2["durum"] == "tamam"
+
+
+def test_durak2_full_pipeline_mocked(tmp_path):
+    film = _seed_film(tmp_path, h3_ok=True)
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    sl["shots"] = [
+        {"id": "sc01_sh01", "engine": "kod", "duration_s": 3.0},
+        {"id": "sc01_sh02", "engine": "h3", "duration_s": 4.0},
+    ]
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
+    (film / "06_ses" / "cue_sheet.json").write_text(
+        json.dumps({"cues": [{"id": "1M1", "tema": "A", "giris": 0, "cikis": 7, "adaylar": [], "secili": None}]}),
+        encoding="utf-8",
+    )
+    (film / "03_previz" / "kod" / "overlays" / "sh02").mkdir(parents=True)
+    (film / "03_previz" / "kod" / "overlays" / "sh02" / "000001.png").write_bytes(b"png")
+
+    # Dry-run returns planned commands + GPU estimate
+    rc_dry, r_dry = oto.baslat(film, durak=2, dry_run=True, katman="taslak")
+    assert rc_dry == 0
+    assert r_dry["gpu_tahmin_dk"] == 1.7
+    assert any(x["adim"] == "h3_cekim" for x in r_dry["calistirilan"])
+    assert any("--katman-bindir" in x["komut"] for x in r_dry["calistirilan"] if x["adim"] == "kurgu")
+
+    unloaded = []
+    calls = []
+
+    def fake_run(komut, args):
+        calls.append((komut, list(args)))
+        if komut == "besteci" and args[0] == "uret":
+            cdir = film / "06_ses" / "muzik" / "cues" / "1M1"
+            cdir.mkdir(parents=True, exist_ok=True)
+            (cdir / "aday_s42.wav").write_bytes(b"RIFF")
+            (cdir / "aday_s43.wav").write_bytes(b"RIFF")
+        elif komut == "besteci" and args[0] == "qc":
+            cdir = film / "06_ses" / "muzik" / "cues" / "1M1"
+            (cdir / "qc.json").write_text(
+                json.dumps([
+                    {"dosya": "06_ses/muzik/cues/1M1/aday_s42.wav", "puan": 75.0},
+                    {"dosya": "06_ses/muzik/cues/1M1/aday_s43.wav", "puan": 92.5},
+                ]),
+                encoding="utf-8",
+            )
+        elif komut == "besteci" and args[0] == "birlestir":
+            (film / "06_ses" / "muzik" / "MX_tam.wav").write_bytes(b"RIFF")
+        elif komut == "kod":
+            (film / "04_cekim").mkdir(exist_ok=True)
+            p = film / "04_cekim" / "take-log.csv"
+            p.write_text(
+                "shot,katman,kapi,gurultu,take,karar,not\n"
+                "sc01_sh01,kod,GECTI,0.00,sc01_sh01__kod__s1,,\n",
+                encoding="utf-8",
+            )
+        elif komut == "cekim":
+            p = film / "04_cekim" / "take-log.csv"
+            with p.open("a", encoding="utf-8") as f:
+                f.write("sc01_sh02,taslak,RED,1.90,sc01_sh02__taslak__s42,,\n")
+        elif komut == "kurgu":
+            (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
+            (film / "05_kurgu" / "rough" / "oto-deneme_rough_v1.mp4").write_bytes(b"mp4")
+        return 0, "ok", ""
+
+    rc, rapor = oto.baslat(
+        film,
+        durak=2,
+        dry_run=False,
+        calistir=fake_run,
+        katman="taslak",
+        mlx_bosalt_fn=lambda: unloaded.append("ok"),
+    )
+    assert rc == 0
+    assert rapor["durum"] == "tamam"
+    assert unloaded == ["ok"]
+    # Selected highest-QC music candidate (aday_s43.wav)
+    assert any(k == "besteci" and a[0] == "sec" and any("aday_s43.wav" in x for x in a) for k, a in calls)
+    # H3 called with --katman taslak --adim 4
+    assert any(k == "cekim" and "--adim" in a and "4" in a for k, a in calls)
+    # Kurgu called with --katman-bindir and edit.json has klip_sesi_db: None + music
+    assert any(k == "kurgu" and "--katman-bindir" in a for k, a in calls)
+    ed = json.loads((film / "05_kurgu" / "edit.json").read_text(encoding="utf-8"))
+    assert len(ed["klipler"]) == 2
+    assert ed["klip_sesi_db"] is None
+    assert ed["ses"][0]["dosya"] == "06_ses/muzik/MX_tam.wav"
+    # RED take got automatic note so Kurgu never deadlocks
+    csv_text = (film / "04_cekim" / "take-log.csv").read_text(encoding="utf-8")
+    assert "Otomatik pilot secimi" in csv_text
+
+
+def test_durak3_master_qc_and_lisans_warning(tmp_path):
+    film = _seed_film(tmp_path, h3_ok=True)
+    (film / "05_kurgu" / "rough").mkdir(parents=True)
+    (film / "05_kurgu" / "rough" / "oto-deneme_rough_v1.mp4").write_bytes(b"mp4")
+
+    rc_dry, r_dry = oto.baslat(film, durak=3, dry_run=True, boyut="3840x2160")
+    assert rc_dry == 0
+    assert any("--size" in x["komut"] and "3840x2160" in x["komut"] and "--loudnorm" in x["komut"] for x in r_dry["calistirilan"])
+
+    def fake_run(komut, args):
+        if komut == "bitir" and args[0] == "upscale":
+            out_p = Path(args[args.index("-o") + 1])
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_bytes(b"master")
+            return 0, "ok", ""
+        if komut == "bitir" and args[0] == "qc":
+            return 0, "PASS", ""
+        if komut == "lisans":
+            (film / "08_teslim").mkdir(parents=True, exist_ok=True)
+            (film / "08_teslim" / "LICENSE_REPORT.md").write_text("# Lisans\n", encoding="utf-8")
+            return 2, "critical warning", ""
+        return 0, "ok", ""
+
+    rc, rapor = oto.baslat(film, durak=3, dry_run=False, calistir=fake_run, boyut="1920x1080")
+    assert rc == 0
+    assert rapor["durum"] == "tamam"
+    assert len(rapor["uyarilar"]) == 1
+    assert (film / "08_teslim" / "masters" / "oto-deneme_1080p_optical_LOOK0.mp4").exists()
+    assert (film / "08_teslim" / "LICENSE_REPORT.md").exists()

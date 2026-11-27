@@ -11,6 +11,17 @@ interface Props {
   notify: (msg: string) => void;
 }
 
+type Durak2Katman = 'taslak' | 'orta' | 'kilit';
+type Durak3Boyut = '1920x1080' | '3840x2160';
+
+interface OtoDryRun extends OtoStatus {
+  dry_run?: boolean;
+  calistirilan?: string[];
+  planlanan_komutlar?: string[];
+  gpu_tahmin_dk?: number;
+  uyarilar?: string[];
+}
+
 const DURUM_LABEL: Record<OtoStatus['durum'], string> = {
   hazir: 'Hazır',
   calisiyor: 'Çalışıyor',
@@ -19,10 +30,26 @@ const DURUM_LABEL: Record<OtoStatus['durum'], string> = {
   hata: 'Hata',
 };
 
-/** Compact, non-intrusive Autopilot bar mounted above the workspace body. */
+const KATMAN_SECENEK: { id: Durak2Katman; label: string; sub: string }[] = [
+  { id: 'taslak', label: 'Taslak (hızlı)', sub: '640×384 · 4 adım' },
+  { id: 'orta', label: 'Orta (960×544)', sub: '960×544 · 6 adım' },
+  { id: 'kilit', label: 'Kilit (1344×768)', sub: '1344×768 · 6 adım' },
+];
+
+/** Compact, non-intrusive Autopilot bar mounted above the workspace body (Durak 1 / 2 / 3). */
 export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted, onStateChanged, notify }: Props) {
   const [oto, setOto] = useState<OtoStatus | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Durak 2 GPU confirmation modal state
+  const [d2Open, setD2Open] = useState(false);
+  const [d2Katman, setD2Katman] = useState<Durak2Katman>('taslak');
+  const [d2Dry, setD2Dry] = useState<OtoDryRun | null>(null);
+  const [d2Loading, setD2Loading] = useState(false);
+  const [d2Error, setD2Error] = useState<string | null>(null);
+
+  // Durak 3 resolution toggle
+  const [d3Boyut, setD3Boyut] = useState<Durak3Boyut>('1920x1080');
 
   const load = useCallback(async () => {
     try {
@@ -35,8 +62,31 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
 
   useEffect(() => {
     setOto(null);
+    setD2Open(false);
     load();
   }, [load, refreshTick]);
+
+  const previewDurak2 = useCallback(async (katman: Durak2Katman) => {
+    setD2Loading(true);
+    setD2Error(null);
+    try {
+      const res = await apiFetch<OtoDryRun>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
+        method: 'POST',
+        body: JSON.stringify({ durak: 2, katman, dry_run: true }),
+      });
+      setD2Dry(res);
+    } catch (err: unknown) {
+      setD2Dry(null);
+      setD2Error(err instanceof Error ? err.message : 'Durak 2 önizlemesi alınamadı');
+    } finally {
+      setD2Loading(false);
+    }
+  }, [slug]);
+
+  const openDurak2Modal = () => {
+    setD2Open(true);
+    void previewDurak2(d2Katman);
+  };
 
   const watchJob = (jobId: string, navigateAfter: boolean) => {
     onJobStarted();
@@ -89,6 +139,39 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
     }
   };
 
+  const handleConfirmDurak2 = async () => {
+    if (busy) return;
+    setD2Open(false);
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ job_id: string }>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
+        method: 'POST',
+        body: JSON.stringify({ durak: 2, katman: d2Katman, dry_run: false }),
+      });
+      notify(`Durak 2 (Müzik + Çekim [${d2Katman}] + Kurgu) başlatıldı...`);
+      watchJob(res.job_id, false);
+    } catch (err: unknown) {
+      setBusy(false);
+      notify(err instanceof Error ? err.message : 'Durak 2 başlatılamadı');
+    }
+  };
+
+  const handleStartDurak3 = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ job_id: string }>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
+        method: 'POST',
+        body: JSON.stringify({ durak: 3, boyut: d3Boyut, dry_run: false }),
+      });
+      notify(`Durak 3 (${d3Boyut === '3840x2160' ? '4K' : '1080p'} Master + QC + Lisans) başlatıldı...`);
+      watchJob(res.job_id, false);
+    } catch (err: unknown) {
+      setBusy(false);
+      notify(err instanceof Error ? err.message : 'Durak 3 başlatılamadı');
+    }
+  };
+
   const handleStop = async () => {
     try {
       const next = await apiFetch<OtoStatus>(`/api/projects/${encodeURIComponent(slug)}/oto/stop`, { method: 'POST' });
@@ -103,73 +186,200 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   if (!oto) return null;
 
   const isRunning = busy || oto.durum === 'calisiyor';
-  const activeSteps = (oto.adimlar || []).filter((a) => a.durak === (oto.aktif_durak || 1));
+  const allSteps = oto.adimlar || [];
+  const d1Steps = allSteps.filter((a) => a.durak === 1);
+  const d2Steps = allSteps.filter((a) => a.durak === 2);
+  const d3Steps = allSteps.filter((a) => a.durak === 3);
+  const durak1Done = d1Steps.length > 0 && d1Steps.every((a) => a.durum === 'tamam');
+  const durak2Done = d2Steps.length > 0 && d2Steps.every((a) => a.durum === 'tamam');
+  const durak3Done = d3Steps.length > 0 && d3Steps.every((a) => a.durum === 'tamam');
+
+  const activeDurak = !durak1Done ? 1 : !durak2Done ? 2 : 3;
+  const activeSteps = allSteps.filter((a) => a.durak === activeDurak);
+  const d2LicenseBlocked = Boolean(d2Dry?.h3_lisans_gerekli ?? oto.h3_lisans_gerekli);
 
   return (
-    <section className="autopilot-bar" aria-label="Otomatik Pilot">
-      <div className="autopilot-left">
-        <span className={`cast-chip ${oto.durum === 'tamam' ? 'st-locked' : oto.durum === 'hata' ? 'st-stale' : 'st-pending'}`}>
-          Pilot · {DURUM_LABEL[oto.durum] || oto.durum}
-        </span>
-        <span className="autopilot-summary" title={oto.ozet}>
-          {oto.ozet || `Durak ${oto.aktif_durak} · ${oto.mevcut_asama}`}
-        </span>
-        {oto.otomatik_onay_sayisi > 0 && (
-          <span className="cast-chip oto-badge" title="Otomatik pilot tarafından onaylanan adım sayısı">
-            {oto.otomatik_onay_sayisi} Otomatik Onay
+    <>
+      <section className="autopilot-bar" aria-label="Otomatik Pilot">
+        <div className="autopilot-left">
+          <span className={`cast-chip ${oto.durum === 'tamam' ? 'st-locked' : oto.durum === 'hata' ? 'st-stale' : 'st-pending'}`}>
+            Pilot · {DURUM_LABEL[oto.durum] || oto.durum}
           </span>
-        )}
-        {oto.son_hata && (
-          <span className="hint warn-text" title={oto.son_hata}>
-            {oto.son_hata.slice(0, 80)}
+          <span className="autopilot-summary" title={oto.ozet}>
+            {oto.ozet || `Durak ${activeDurak} · ${oto.mevcut_asama}`}
           </span>
-        )}
-      </div>
-
-      <div className="autopilot-right">
-        {activeSteps.length > 0 && (
-          <div className="oto-steps detail-only" aria-label="Durak adımları">
-            {activeSteps.map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                className={`oto-pill st-${st.durum}`}
-                title={`${st.ad}: ${st.ozet || st.durum}`}
-                onClick={() => st.sekme && onNavigateStage(st.sekme)}
-              >
-                {st.ad}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="actions-row" style={{ gap: 6 }}>
-          {isRunning ? (
-            <button type="button" className="btn btn-sm btn-danger" onClick={handleStop}>
-              Durdur / İncele
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="btn btn-sm"
-                title="GPU H3 yok · istediğiniz an durdurabilirsiniz"
-                onClick={handleStartDurak1}
-              >
-                AI ile Üret (Durak 1)
-              </button>
-              {oto.sonraki_adim && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  onClick={handleStep}
-                >
-                  Onayla ve Sonraki Aşamaya Geç →
-                </button>
-              )}
-            </>
+          {oto.otomatik_onay_sayisi > 0 && (
+            <span className="cast-chip oto-badge" title="Otomatik pilot tarafından onaylanan adım sayısı">
+              {oto.otomatik_onay_sayisi} Otomatik Onay
+            </span>
+          )}
+          {oto.son_hata && (
+            <span className="hint warn-text" title={oto.son_hata}>
+              {oto.son_hata.slice(0, 80)}
+            </span>
           )}
         </div>
-      </div>
-    </section>
+
+        <div className="autopilot-right">
+          {activeSteps.length > 0 && (
+            <div className="oto-steps detail-only" aria-label="Durak adımları">
+              {activeSteps.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  className={`oto-pill st-${st.durum}`}
+                  title={`${st.ad}: ${st.ozet || st.durum}`}
+                  onClick={() => st.sekme && onNavigateStage(st.sekme)}
+                >
+                  {st.ad}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="actions-row" style={{ gap: 6 }}>
+            {isRunning ? (
+              <button type="button" className="btn btn-sm btn-danger" onClick={handleStop}>
+                Durdur / İncele
+              </button>
+            ) : (
+              <>
+                {!durak1Done && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    title="GPU H3 yok · istediğiniz an durdurabilirsiniz"
+                    onClick={handleStartDurak1}
+                  >
+                    AI ile Üret (Durak 1)
+                  </button>
+                )}
+                {durak1Done && !durak2Done && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    title="GPU H3 kullanır · önce önizleme ve onay açılır"
+                    onClick={openDurak2Modal}
+                  >
+                    Durak 2: Müzik + Çekim + Kurgu
+                  </button>
+                )}
+                {durak1Done && durak2Done && !durak3Done && (
+                  <>
+                    <div className="engine-seg" role="group" aria-label="Master çözünürlüğü">
+                      <button
+                        type="button"
+                        className={`engine-btn ${d3Boyut === '1920x1080' ? 'on' : ''}`}
+                        onClick={() => setD3Boyut('1920x1080')}
+                      >
+                        1080p
+                      </button>
+                      <button
+                        type="button"
+                        className={`engine-btn ${d3Boyut === '3840x2160' ? 'on' : ''}`}
+                        onClick={() => setD3Boyut('3840x2160')}
+                      >
+                        4K
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      title="Rec.709 LOOK=0 · -14 LUFS Master + QC + Lisans"
+                      onClick={handleStartDurak3}
+                    >
+                      Durak 3: {d3Boyut === '3840x2160' ? '4K' : '1080p'} Master + QC + Lisans
+                    </button>
+                  </>
+                )}
+                {oto.sonraki_adim && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={handleStep}
+                  >
+                    Onayla ve Sonraki Aşamaya Geç →
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {d2Open && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Durak 2 Onay Kartı">
+          <div className="modal" style={{ maxWidth: 540 }}>
+            <div className="modal-head">
+              <div>
+                <strong>Durak 2: Müzik + Çekim + Kurgu Onayı</strong>
+                <div className="hint">Önce GPU planını seçin ve onaylayın; MLX-Serve modelleri çekim öncesi otomatik boşaltılır.</div>
+              </div>
+              <button className="btn btn-ghost btn-sm" onClick={() => setD2Open(false)}>Kapat</button>
+            </div>
+            <div className="modal-body">
+              <div className="mode-toggle" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 0 }}>
+                {KATMAN_SECENEK.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`mode-option ${d2Katman === opt.id ? 'active' : ''}`}
+                    onClick={() => {
+                      setD2Katman(opt.id);
+                      void previewDurak2(opt.id);
+                    }}
+                  >
+                    <div className="mode-option-title">{opt.label}</div>
+                    <div className="mode-option-sub">{opt.sub}</div>
+                  </button>
+                ))}
+              </div>
+
+              {d2Loading && <p className="hint">GPU bütçesi ve adımlar hesaplanıyor…</p>}
+              {d2Error && <div className="banner-danger" style={{ marginBottom: 0 }}><span>{d2Error}</span></div>}
+
+              {d2LicenseBlocked && (
+                <div className="banner-warn" style={{ marginBottom: 0 }}>
+                  <span>MiniMax H3 lisans onayı (h3_lisans_kabul) verilmemiş. Pilot lisans onayını kendisi veremez.</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => { setD2Open(false); onNavigateStage('brief'); }}
+                  >
+                    1 Brief&apos;e Git
+                  </button>
+                </div>
+              )}
+
+              {d2Dry && (
+                <div className="panel" style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div className="hint"><strong>Plan özeti:</strong> {d2Dry.ozet}</div>
+                  {typeof d2Dry.gpu_tahmin_dk === 'number' && (
+                    <div className="hint mono">Tahmini GPU süresi: ~{d2Dry.gpu_tahmin_dk.toFixed(1)} dk</div>
+                  )}
+                  {(d2Dry.uyarilar || []).length > 0 && (
+                    <div className="hint warn-text">{(d2Dry.uyarilar || []).join(' · ')}</div>
+                  )}
+                  {(d2Dry.planlanan_komutlar || d2Dry.calistirilan || []).length > 0 && (
+                    <pre className="log-console" style={{ maxHeight: 140 }}>
+                      {(d2Dry.planlanan_komutlar || d2Dry.calistirilan || []).join('\n')}
+                    </pre>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="modal-foot">
+              <button className="btn btn-ghost" onClick={() => setD2Open(false)}>Vazgeç</button>
+              <button
+                className="btn btn-primary"
+                disabled={d2Loading || d2LicenseBlocked || Boolean(d2Error)}
+                onClick={handleConfirmDurak2}
+              >
+                Onayla ve Başlat
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

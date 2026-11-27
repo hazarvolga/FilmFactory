@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+import re
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -13,11 +14,15 @@ from ..guards import film_arg, get_project_dir, validate_slug
 from ..runner import runner
 
 router = APIRouter(tags=["oto"])
+SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
 
 
 class OtoStartRequest(BaseModel):
     durak: int = 1
     dry_run: bool = False
+    katman: Literal["taslak", "orta", "kilit"] = "taslak"
+    adim: int | None = None
+    boyut: str = "1920x1080"
 
 
 class OtoStepRequest(BaseModel):
@@ -62,8 +67,19 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
     get_project_dir(slug)
     if body.durak not in (1, 2, 3):
         raise HTTPException(status_code=422, detail="durak 1, 2 veya 3 olmalidir.")
+    if body.adim is not None and body.adim not in (4, 6, 8):
+        raise HTTPException(status_code=422, detail="adim 4, 6 veya 8 olmalidir.")
+    if body.boyut and not SIZE_RE.fullmatch(body.boyut.strip()):
+        raise HTTPException(status_code=422, detail=f"Gecersiz boyut: {body.boyut!r}")
 
     argv = ["baslat", film_arg(slug), "--durak", str(body.durak), "--json"]
+    if body.durak == 2:
+        argv.extend(["--katman", body.katman])
+        if body.adim is not None:
+            argv.extend(["--adim", str(body.adim)])
+    elif body.durak == 3:
+        argv.extend(["--boyut", body.boyut.strip()])
+
     if body.dry_run:
         code, out, err = await runner.run_capture("oto", [*argv, "--dry-run"], timeout=30.0)
         if code != 0:
