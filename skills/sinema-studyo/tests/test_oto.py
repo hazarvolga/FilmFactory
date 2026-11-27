@@ -273,11 +273,11 @@ def test_durak3_master_qc_and_lisans_warning(tmp_path):
 
     rc_dry, r_dry = oto.baslat(film, durak=3, dry_run=True, boyut="3840x2160")
     assert rc_dry == 0
-    assert any("--size" in x["komut"] and "3840x2160" in x["komut"] and "--loudnorm" in x["komut"] for x in r_dry["calistirilan"])
+    assert any("--master-boyut" in x["komut"] and "3840x2160" in x["komut"] and "--loudnorm" in x["komut"] for x in r_dry["calistirilan"])
 
     def fake_run(komut, args):
-        if komut == "bitir" and args[0] == "upscale":
-            out_p = Path(args[args.index("-o") + 1])
+        if komut == "kurgu" and "--cikti" in args:
+            out_p = Path(args[args.index("--cikti") + 1])
             out_p.parent.mkdir(parents=True, exist_ok=True)
             out_p.write_bytes(b"master")
             return 0, "ok", ""

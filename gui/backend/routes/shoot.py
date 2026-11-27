@@ -56,17 +56,29 @@ class VoteRequest(BaseModel):
     not_: str | None = None
 
 
-KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik")
+KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari")
+# kod render kalite seviyesi -> (yatay, dikey) boyut; film oranindan secilir (mimari three.js master boyutunda render)
+KOD_SEVIYE = {"1080p": ("1920x1080", "1080x1920"), "1440p": ("2560x1440", "1440x2560"), "4k": ("3840x2160", "2160x3840")}
 PLAN_LIST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.,-]{0,200}$")
 SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
 
 
 class KodRenderRequest(BaseModel):
     plan: str | None = None
-    sablon: Literal["pafta", "baslik", "veri", "jenerik"] | None = None
+    sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari"] | None = None
     size: str | None = None
+    seviye: Literal["1080p", "1440p", "4k"] | None = None
     fps: int | None = None
     dry_run: bool = False
+
+
+def _seviye_boyut(slug: str, seviye: str) -> str:
+    """Kalite seviyesini filmin kendi oranina (9:16 dikey ya da yatay) gore piksel boyutuna cevirir."""
+    sl_path = get_project_dir(slug) / "03_previz" / "shotlist.json"
+    sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.exists() else {}
+    dikey = str(sl.get("aspect") or sl.get("aspect_ratio") or "16:9").strip() == "9:16"
+    yatay, dik = KOD_SEVIYE[seviye]
+    return dik if dikey else yatay
 
 
 def _build_kod_argv(slug: str, body: KodRenderRequest) -> list[str]:
@@ -83,6 +95,8 @@ def _build_kod_argv(slug: str, body: KodRenderRequest) -> list[str]:
         if not SIZE_RE.fullmatch(size_clean):
             raise HTTPException(status_code=422, detail=f"Gecersiz boyut (orn. 1920x1080): {size_clean!r}")
         argv.extend(["--size", size_clean])
+    elif body.seviye:
+        argv.extend(["--size", _seviye_boyut(slug, body.seviye)])
     if body.fps is not None:
         if not (12 <= body.fps <= 60):
             raise HTTPException(status_code=422, detail="FPS 12 ile 60 arasinda olmalidir.")

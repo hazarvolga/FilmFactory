@@ -119,3 +119,12 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Bir derste ogrenilen kalip `references/tarifler.json`'a (plan turu tarifi: iki kare, J-cut payi, kesilemez pencere) islenir; yalniz deftere yazilan ders bir sonraki filmde uygulanmaz.
   - Yonetmen plani `niyet yaz` ile bir kez anlatir; kapilar (niyet onayi, bitis karesi, kesilemez an) tarifi kodla zorlar.
 
+
+## 19. Cam Gibi Master: AI Ham Take'e, Kurgu Sonra (Take Bazli Upscale) ve Mimari Cizgi Dalgalanmasi
+- **Sorun (bimmetraj-reels, 27.11.2026):** Durak 3 AI yukseltmeyi kaba kurguya uyguluyordu. Kurgu her take'i once Lanczos ile 1080'e buyutup 8-bit H.264 CRF 17 yaziyordu; Real-ESRGAN bu zaten yumusamis kareyi x4 buyutup geri kucultuyor, sonuc %55 Lanczos ile harmanlaniyordu. Tipografi katmani da GAN'dan geciyordu.
+- **Olcum (ayni ham take 544x960 -> 1080x1920, Laplacian keskinlik):** optik 122, hibrit 149, saf AI animevideov3 236 (22 sn / 56 kare), saf AI x4plus 331 (111 sn / 56 kare); titreme hepsinde ayni duzeyde.
+- **Kalici Kural:**
+  - Final master `kurgu --surum master --master-boyut WxH --motor realesrgan --upscale-eksik --loudnorm --cikti ...` ile kurulur: AI ham take'e (`08_teslim/up_<WxH>_<motor>/`), kurgu ve tipografi final cozunurlukte, 10-bit HEVC tek kodlama. Varsayilan model `realesr-animevideov3`; en yuksek netlik gerekirse `realesrgan-x4plus`.
+  - Hedefi zaten karsilayan take (kod / still render) GAN'a sokulmaz. Hibrit karisim varsayilan degildir.
+  - 1440p (2560x1440 / 1440x2560) bir teslim secenegidir.
+  - **Mimari cizgi dalgalanmasi H3'ten gelir, upscale duzeltmez:** pencere izgarasi ve dikey hatlar ham take'te kareden kareye egriliyor. Duz cizgi sart olan mimari planlarda: (1) gercek geometri icin `kod --sablon mimari` (three.js; plan `mimari` alani: kat, plan kare/dikdortgen/L, hareket crane/orbit/dolly/sabit, gecis; olculen: dikey kenarlarin %87'si duz dogru uzerinde, aci sapmasi 0,06 derece; H3'te %3 ve 1,79 derece; `capture --verify` deterministik), (2) ya da yuksek cozunurluklu FLUX keyframe + `still` 2.5D kamera hareketi, (3) H3 kullanilacaksa `kilit` katman, i2v, kucuk kamera hareketi ve "rectilinear, perfectly straight vertical lines, orthogonal window grid" promptu.

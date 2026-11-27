@@ -12,7 +12,19 @@ interface Props {
 }
 
 type Durak2Katman = 'taslak' | 'orta' | 'kilit';
-type Durak3Boyut = '1920x1080' | '3840x2160' | '1080x1920' | '2160x3840';
+type Durak3Boyut = '1920x1080' | '2560x1440' | '3840x2160' | '1080x1920' | '1440x2560' | '2160x3840';
+type Durak3Seviye = '1080p' | '1440p' | '4K';
+
+const D3_BOYUT: Record<Durak3Seviye, { yatay: Durak3Boyut; dikey: Durak3Boyut }> = {
+  '1080p': { yatay: '1920x1080', dikey: '1080x1920' },
+  '1440p': { yatay: '2560x1440', dikey: '1440x2560' },
+  '4K': { yatay: '3840x2160', dikey: '2160x3840' },
+};
+
+function d3Seviye(boyut: Durak3Boyut): Durak3Seviye {
+  const kisa = Math.min(...boyut.split('x').map(Number));
+  return kisa >= 2160 ? '4K' : kisa >= 1440 ? '1440p' : '1080p';
+}
 
 type OtoCmdItem = string | { adim?: string; komut?: string[]; durum?: string; cikis?: number };
 
@@ -179,14 +191,14 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
     if (busy) return;
     setBusy(true);
     const isPort = (oto as (OtoStatus & { aspect_ratio?: string }) | null)?.aspect_ratio === '9:16';
-    const want4k = d3Boyut === '3840x2160' || d3Boyut === '2160x3840';
-    const targetBoyut: Durak3Boyut = isPort ? (want4k ? '2160x3840' : '1080x1920') : (want4k ? '3840x2160' : '1920x1080');
+    const seviye = d3Seviye(d3Boyut);
+    const targetBoyut: Durak3Boyut = isPort ? D3_BOYUT[seviye].dikey : D3_BOYUT[seviye].yatay;
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
         method: 'POST',
         body: JSON.stringify({ durak: 3, boyut: targetBoyut, dry_run: false }),
       });
-      notify(`Durak 3 (${want4k ? '4K' : '1080p'} [${targetBoyut}] Master + QC + Lisans) başlatıldı...`);
+      notify(`Durak 3 (${seviye} [${targetBoyut}] take bazlı AI Master + QC + Lisans) başlatıldı...`);
       watchJob(res.job_id, false);
     } catch (err: unknown) {
       setBusy(false);
@@ -208,10 +220,8 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   if (!oto) return null;
 
   const isPortrait = (oto as OtoStatus & { aspect_ratio?: string }).aspect_ratio === '9:16';
-  const hdSize: Durak3Boyut = isPortrait ? '1080x1920' : '1920x1080';
-  const uhdSize: Durak3Boyut = isPortrait ? '2160x3840' : '3840x2160';
-  const is4k = d3Boyut === '3840x2160' || d3Boyut === '2160x3840';
-  const effectiveD3Boyut: Durak3Boyut = is4k ? uhdSize : hdSize;
+  const d3Aktif = d3Seviye(d3Boyut);
+  const effectiveD3Boyut: Durak3Boyut = isPortrait ? D3_BOYUT[d3Aktif].dikey : D3_BOYUT[d3Aktif].yatay;
   const katmanList = katmanSecenekleri((oto as OtoStatus & { aspect_ratio?: string }).aspect_ratio);
 
   const isRunning = busy || oto.durum === 'calisiyor';
@@ -295,28 +305,24 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                 {durak1Done && durak2Done && !durak3Done && (
                   <>
                     <div className="engine-seg" role="group" aria-label="Master çözünürlüğü">
-                      <button
-                        type="button"
-                        className={`engine-btn ${!is4k ? 'on' : ''}`}
-                        onClick={() => setD3Boyut(hdSize)}
-                      >
-                        {isPortrait ? '1080×1920' : '1080p'}
-                      </button>
-                      <button
-                        type="button"
-                        className={`engine-btn ${is4k ? 'on' : ''}`}
-                        onClick={() => setD3Boyut(uhdSize)}
-                      >
-                        {isPortrait ? '4K (9:16)' : '4K'}
-                      </button>
+                      {(Object.keys(D3_BOYUT) as Durak3Seviye[]).map((sv) => (
+                        <button
+                          key={sv}
+                          type="button"
+                          className={`engine-btn ${d3Aktif === sv ? 'on' : ''}`}
+                          onClick={() => setD3Boyut(isPortrait ? D3_BOYUT[sv].dikey : D3_BOYUT[sv].yatay)}
+                        >
+                          {isPortrait ? `${sv} (9:16)` : sv}
+                        </button>
+                      ))}
                     </div>
                     <button
                       type="button"
                       className="btn btn-sm"
-                      title={`Rec.709 LOOK=0 · ${effectiveD3Boyut} · -14 LUFS Master + QC + Lisans`}
+                      title={`Take bazlı AI (animevideov3) · Rec.709 LOOK=0 · ${effectiveD3Boyut} · -14 LUFS Master + QC + Lisans`}
                       onClick={handleStartDurak3}
                     >
-                      Durak 3: {is4k ? '4K' : '1080p'} Master + QC + Lisans
+                      Durak 3: {d3Aktif} Master + QC + Lisans
                     </button>
                   </>
                 )}

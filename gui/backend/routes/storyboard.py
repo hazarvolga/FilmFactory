@@ -32,7 +32,8 @@ class GatePatchRequest(BaseModel):
 
 class ShotMetaPatchRequest(BaseModel):
     engine: Literal["h3", "kod"] | None = None
-    kod_sablon: Literal["pafta", "baslik", "veri", "jenerik"] | None = None
+    kod_sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari"] | None = None
+    mimari: dict[str, Any] | None = None
     location: str | None = None
     props: list[str] | None = None
 
@@ -116,6 +117,7 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         shot_id,
         engine=body.engine,
         kod_sablon=body.kod_sablon,
+        mimari=body.mimari,
         location=body.location,
         props=body.props,
     )

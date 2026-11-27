@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -39,6 +40,16 @@ class UpscaleRequest(BaseModel):
     loudnorm: bool = True
     dry_run: bool = False
     confirm_token: str | None = None
+
+
+SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
+CONFORM_MOTORLARI = ("auto", "realesrgan", "optical", "hybrid")
+
+
+class ConformRequest(BaseModel):
+    size: str | None = None
+    engine: str = "auto"
+    loudnorm: bool = True
 
 
 class ExportRequest(BaseModel):
@@ -153,18 +164,36 @@ async def run_master_upscale(slug: str, body: UpscaleRequest) -> dict[str, Any]:
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
 
+def _master_etiket(size: str) -> str:
+    kisa = min(int(x) for x in size.split("x"))
+    return "4k" if kisa >= 2160 else "1440p" if kisa >= 1440 else "1080p"
+
+
 @router.post("/projects/{slug}/master/conform")
-async def run_master_conform(slug: str) -> dict[str, Any]:
+async def run_master_conform(slug: str, body: ConformRequest | None = None) -> dict[str, Any]:
+    """Take bazli master: AI ham take'lere, kurgu + tipografi final cozunurlukte sonra (ogrenilenler.md 19).
+    Govdesiz cagri eski 4K optik conform davranisini korur."""
     validate_slug(slug)
     argv = [film_arg(slug), "--surum", "master", "--upscale-eksik"]
+    is_gpu = False
+    label = f"4K Conform & Relink: {slug}"
+    if body is not None:
+        if body.size and not SIZE_RE.fullmatch(body.size.strip()):
+            raise HTTPException(status_code=422, detail=f"Gecersiz boyut (orn. 1920x1080): {body.size!r}")
+        if body.engine not in CONFORM_MOTORLARI:
+            raise HTTPException(status_code=400, detail="engine auto, realesrgan, optical veya hybrid olmalidir.")
+        size = (body.size or read_master(slug)["default_size"]).strip()
+        argv += ["--master-boyut", size, "--motor", body.engine]
+        if body.loudnorm:
+            argv.append("--loudnorm")
+        motor_etiket = "ai" if body.engine in ("auto", "realesrgan") else body.engine
+        out_rel = f"08_teslim/masters/{slug}_{_master_etiket(size)}_{motor_etiket}_LOOK0.mp4"
+        argv += ["--cikti", str(resolve_project_path(slug, out_rel, must_exist=False))]
+        is_gpu = body.engine != "optical"
+        label = f"Cam Gibi Master ({size}, {body.engine}, take bazli): {slug}"
     if _find_overlay_shots(get_project_dir(slug)):
         argv.append("--katman-bindir")
-    job = await runner.start_job(
-        "kurgu",
-        argv,
-        label=f"4K Conform & Relink: {slug}",
-        slug=slug,
-    )
+    job = await runner.start_job("kurgu", argv, label=label, slug=slug, is_gpu=is_gpu)
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
 

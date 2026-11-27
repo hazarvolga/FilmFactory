@@ -403,7 +403,36 @@ def link_shots(slug: str, links: list[dict[str, Any]]) -> list[str]:
 
 
 VALID_ENGINES = ("h3", "kod")
-VALID_KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik")
+VALID_KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari")
+# kod 'mimari' (three.js) plan parametreleri: skills/sinema-studyo/scripts/_kod_mimari.py ile ayni sinirlar
+MIMARI_SAYI = {"kat": (3, 120, int), "kat_yuksekligi": (2.8, 6.0, float), "genislik": (8.0, 120.0, float),
+               "derinlik": (8.0, 120.0, float), "modul": (0.8, 6.0, float)}
+MIMARI_SECIM = {"plan": ("kare", "dikdortgen", "L"), "hareket": ("crane", "orbit", "dolly", "sabit")}
+
+
+def mimari_dogrula(ham: dict[str, Any]) -> dict[str, Any]:
+    """Mimari plan parametrelerini dogrular; gecersizde 422, gecerliyse yeni (temiz) dict doner."""
+    bilinmeyen = sorted(set(ham) - set(MIMARI_SAYI) - set(MIMARI_SECIM) - {"gecis"})
+    if bilinmeyen:
+        raise HTTPException(status_code=422, detail=f"Bilinmeyen mimari alan(lar): {', '.join(bilinmeyen)}")
+    temiz: dict[str, Any] = {}
+    for ad, deger in ham.items():
+        if ad in MIMARI_SAYI:
+            alt, ust, tip = MIMARI_SAYI[ad]
+            try:
+                v = tip(deger)
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=422, detail=f"mimari.{ad} sayi olmali: {deger!r}") from None
+            if not alt <= v <= ust:
+                raise HTTPException(status_code=422, detail=f"mimari.{ad} {alt}..{ust} araliginda olmali: {v}")
+            temiz[ad] = v
+        elif ad in MIMARI_SECIM:
+            if deger not in MIMARI_SECIM[ad]:
+                raise HTTPException(status_code=422, detail=f"mimari.{ad} su degerlerden biri olmali: {', '.join(MIMARI_SECIM[ad])}")
+            temiz[ad] = deger
+        else:
+            temiz[ad] = bool(deger)
+    return temiz
 
 
 def update_shot_meta(
@@ -414,6 +443,7 @@ def update_shot_meta(
     location: str | None = None,
     props: list[str] | None = None,
     kod_sablon: str | None = None,
+    mimari: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Updates per-shot engine (h3|kod), kod_sablon, and/or continuity links (location, props) atomically in shotlist.json."""
     film_dir = get_project_dir(slug)
@@ -441,6 +471,9 @@ def update_shot_meta(
             raise HTTPException(status_code=422, detail=f"Gecersiz kod sablonu: {kod_sablon!r}.")
         target["kod_sablon"] = kod_sablon
 
+    if mimari is not None:
+        target["mimari"] = mimari_dogrula(mimari)
+
     if location is not None:
         loc_clean = location.strip()
         if loc_clean and loc_clean not in known_locations:
@@ -460,6 +493,7 @@ def update_shot_meta(
         "shot_id": shot_id,
         "engine": target.get("engine", "h3"),
         "kod_sablon": target.get("kod_sablon") or "pafta",
+        "mimari": dict(target.get("mimari") or {}),
         "location": target.get("location") or "",
         "props": list(target.get("props") or []),
     }

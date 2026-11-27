@@ -24,9 +24,10 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _kod_mimari  # noqa: E402
 import cekim_kuyrugu as ck  # noqa: E402
 
-SABLONLAR = ("pafta", "baslik", "veri", "jenerik")
+SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari")  # mimari: three.js, _kod_mimari.py
 HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{6})\b")
 BOYUT_RE = re.compile(r"^(\d+)x(\d+)$")
 
@@ -147,6 +148,8 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
     sure = max(0.5, float(shot.get("duration_s") or 4.0))
     frames = max(1, round(sure * fps))
     renk = renkleri_cikar(shot, cont)
+    if sablon == "mimari":
+        return _kod_mimari.html_uret(shot, width, height, fps, renk, overlay=overlay)
     metin = plan_metni(shot, film_ad)
     cfg = {
         "width": width,
@@ -641,6 +644,8 @@ def calistir(argv=None):
         )
     if not node:
         uyarilar.append("node bulunamadi (Node 22+ gerekir).")
+    if "mimari" in {a.sablon, *(str(s.get("kod_sablon")) for s in shots)} and not _kod_mimari.three_yolu():
+        uyarilar.append(f"mimari sablonu icin three.js yok: {_kod_mimari.THREE_KOK} (depo kokunde npm install).")
 
     rapor = {
         "film": sl.get("film") or film.name,

@@ -12,7 +12,7 @@ interface Props {
 
 export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
   const [data, setData] = useState<MasterData | null>(null);
-  const [engine, setEngine] = useState('optical');
+  const [engine, setEngine] = useState('realesrgan');
   const [codec, setCodec] = useState('hevc10');
   const [loudnorm, setLoudnorm] = useState(true);
   const [targetSize, setTargetSize] = useState('');
@@ -51,10 +51,29 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
       ]
     : [
         { value: '1920x1080', label: '1080p (1920×1080)' },
+        { value: '2560x1440', label: '1440p / 2K (2560×1440)' },
         { value: '3840x2160', label: '4K (3840×2160)' },
       ];
   const resolvedSize = targetSize || data?.default_size || '3840x2160';
-  const resTag = resolvedSize.startsWith('1920') ? '1080p' : '4k';
+  const shortSide = Math.min(...resolvedSize.split('x').map(Number));
+  const resTag = shortSide >= 2160 ? '4k' : shortSide >= 1440 ? '1440p' : '1080p';
+
+  const handleConform = async () => {
+    if (!data) return;
+    try {
+      const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/master/conform`, {
+        method: 'POST',
+        body: JSON.stringify({ size: resolvedSize, engine, loudnorm }),
+      });
+      onJobStarted?.(res.job_id);
+      notify(`Cam gibi master (${resolvedSize}, take bazlı ${engine}) başlatıldı...`);
+      subscribeJobLogs(res.job_id, (ev) => {
+        if (ev.type === 'done') load();
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Cam gibi master başlatılamadı');
+    }
+  };
 
   const handleUpscale = async () => {
     if (!sourceRel || !data) return;
@@ -184,8 +203,13 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
         </div>
         <div className="actions-row">
           <button className="btn" onClick={handleQC} disabled={!sourceRel}>QC Kontrol (-14 LUFS)</button>
-          <button className="btn btn-primary" onClick={handleUpscale} disabled={!sourceRel}>
-            Master Üret (LOOK=0)
+          <button className="btn" onClick={handleUpscale} disabled={!sourceRel}
+            title="Seçili hazır videoyu büyütür. Kurgu zaten büyütüldüyse AI detay kazandırmaz.">
+            Seçili Videoyu Yükselt
+          </button>
+          <button className="btn btn-primary" onClick={handleConform} disabled={!data}
+            title="AI ham take'lere uygulanır, kurgu ve yazı katmanı final çözünürlükte yeniden kurulur.">
+            Cam Gibi Master (take'lerden)
           </button>
         </div>
       </div>
@@ -226,9 +250,9 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
           <div>
             <label className="sidebar-label" style={{ display: 'block' }}>Yükseltme Motoru</label>
             <select className="input-field" value={engine} onChange={(e) => setEngine(e.target.value)}>
-              <option value="optical">Optik (Lanczos + hafif keskinleştirme, plastik GAN yok · Önerilen)</option>
-              <option value="hybrid">Hibrit</option>
-              <option value="realesrgan">Real-ESRGAN</option>
+              <option value="realesrgan">AI · Real-ESRGAN animevideov3 (Önerilen)</option>
+              <option value="optical">Optik (Lanczos + hafif keskinleştirme, AI yok)</option>
+              <option value="hybrid">Hibrit (%55 optik · yumuşak)</option>
             </select>
           </div>
 
@@ -246,10 +270,10 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
             <span>-14 LUFS ses normalize (yayın standardı)</span>
           </label>
 
-          {(/taslak|rough/i.test(sourceRel) && resTag === '4k') && (
+          {/taslak|rough/i.test(sourceRel) && (
             <div className="banner-warn" style={{ marginBottom: 0 }}>
               <span>
-                Uyarı: Seçili kaynak taslak / kaba kurgu videosu (<span className="mono">640×384</span> kaynaklı olabilir). 4K yükseltme öncesi kilit çekim veya 1080p hedefi önerilir.
+                Uyarı: Seçili kaynak kaba kurgu; bu dosya zaten Lanczos ile büyütülmüş. Net sonuç için <b>Cam Gibi Master (take'lerden)</b> kullanın.
               </span>
             </div>
           )}

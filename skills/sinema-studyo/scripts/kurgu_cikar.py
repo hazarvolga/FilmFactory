@@ -4,7 +4,9 @@
   kurgu_cikar.py Filmler/<slug>                                  # taslak: rough MP4 + EDL + FCPXML
   kurgu_cikar.py Filmler/<slug> --render-yok                     # yalniz EDL + FCPXML
   kurgu_cikar.py Filmler/<slug> --surum master                   # 4K master zaman cizelgesi (eksik 4K'yi listeler)
-  kurgu_cikar.py Filmler/<slug> --surum master --upscale-eksik   # eksik 4K'leri finish.py upscale (optik, 10-bit HEVC) ile uretir
+  kurgu_cikar.py Filmler/<slug> --surum master --upscale-eksik   # eksik 4K'leri finish.py upscale (10-bit HEVC) ile uretir
+  kurgu_cikar.py Filmler/<slug> --surum master --master-boyut 1080x1920 --motor realesrgan --upscale-eksik --loudnorm \
+      --cikti 08_teslim/masters/<slug>_1080p_ai_LOOK0.mp4      # cam gibi master: AI ham take'e, kurgu sonra
 
 edit.json: {"fps": 24, "baslik": "...", "cozunurluk": [1920, 1080],
             "klipler": [{"shot": "sc01_sh01", "take": "04_cekim/takes/<take>.mp4", "giris": 12, "cikis": 180}],
@@ -14,8 +16,10 @@ edit.json: {"fps": 24, "baslik": "...", "cozunurluk": [1920, 1080],
 ses: ayri seritler (rol: dialogue | music | effects). FCPXML'de rol etiketli bagli klip olarak, kaba kurgu
 MP4'te miksli olarak yer alir. "klip_sesi_db": null -> cekim sesi kapatilir (muzik klibi).
 giris/cikis kare cinsinden (cikis dahil degil); yoksa tum klip. take bossa take-log'daki SECILDI take kullanilir.
-master surumunde her klip icin once ayni cekimin 'kilit' SECILDI take'i, yoksa ayni take aranir; 4K dosya
-08_teslim/4k/<take>.mp4 (ayni dosya adi: Resolve'da Relink ile conform). Kaba kurgu yalniz duz kesme yapar.
+master surumunde her klip icin once ayni cekimin 'kilit' SECILDI take'i, yoksa ayni take aranir; yukseltilmis
+take 08_teslim/up_<WxH>_<motor>/<take>.mp4 (eski 4K optik: 08_teslim/4k/; ayni dosya adi: Resolve'da Relink ile
+conform). AI yukseltme ham take'e uygulanir, kurgu ve tipografi katmani final cozunurlukte sonra gelir.
+Kaba kurgu yalniz duz kesme yapar.
 """
 import argparse
 import csv
@@ -33,10 +37,60 @@ import _ortak  # noqa: E402
 ROL = {"dialogue": "dialogue", "music": "music", "effects": "effects", "ambience": "effects", "foley": "effects"}
 
 
-def upscale(src, hedef, target_size="3840x2160"):
-    """4K 10-bit notr master (LOOK=0): skill ici finish.py upscale, optik mod, gercek Rec.709, tek kodlama."""
+MOTORLAR = ("auto", "realesrgan", "optical", "hybrid")
+AI_MODEL = "realesr-animevideov3"
+# sn/kare [olculdu 2026-11-27, 544x960 -> 1080x1920, M5 Max]: animevideov3 22 sn / 56 kare, hibrit (x4plus) 102 sn / 56 kare
+TAHMIN_SN_KARE = {"optical": 0.05, "realesrgan": 0.4, "hybrid": 1.9}
+
+
+def upscale(src, hedef, target_size="3840x2160", motor="optical"):
+    """Take bazli notr master (LOOK=0): skill ici finish.py upscale, gercek Rec.709, 10-bit HEVC tek kodlama.
+    motor=realesrgan ham take'e saf AI uygular (kurgudan ONCE; ogrenilenler.md 19)."""
     return subprocess.run([sys.executable, str(_ortak.SCRIPTS / "finish.py"), "upscale", str(src), "-o", str(hedef),
-                           "--size", target_size, "--engine", "optical", "--codec", "hevc10"], capture_output=True, text=True)
+                           "--size", target_size, "--engine", motor, "--model", AI_MODEL, "--codec", "hevc10"],
+                          capture_output=True, text=True)
+
+
+def master_boyut_coz(secim, coz):
+    """--master-boyut WxH verildiyse onu, yoksa edit.json yonune gore 4K'yi (16:9, 9:16, 21:9) doner."""
+    if secim:
+        w, h = (int(x) for x in str(secim).lower().split("x"))
+        return (w, h)
+    w, h = coz
+    if h > w:
+        return (2160, 3840)
+    return (3840, 1608) if (w / max(1, h)) > 2.1 else (3840, 2160)
+
+
+def upscale_klasoru(w, h, motor):
+    """08_teslim altindaki take klasoru. Eski 4K optik conform'lar '4k' klasorunde kalir (Resolve relink)."""
+    if motor == "optical" and (w, h) in ((3840, 2160), (3840, 1608)):
+        return "4k"
+    return f"up_{w}x{h}_{motor}"
+
+
+VEKTOR_KATMANLAR = ("__kod__", "__still__")
+
+
+def take_motoru(meta, w, h, motor, take=""):
+    """Hedefi zaten karsilayan take ve kod/still (cinecode vektor) take'leri GAN'a sokulmaz: yalniz optik olcekleme."""
+    if any(k in str(take) for k in VEKTOR_KATMANLAR):
+        return "optical"
+    if meta and meta.get("w", 0) >= w and meta.get("h", 0) >= h:
+        return "optical"
+    return motor
+
+
+def upscale_tahmin_sn(kare, motor):
+    return kare * TAHMIN_SN_KARE.get(motor, TAHMIN_SN_KARE["hybrid"])
+
+
+def motor_coz(motor):
+    """auto: realesrgan ikilisi varsa AI, yoksa optik."""
+    if motor != "auto":
+        return motor
+    import finish
+    return "realesrgan" if finish._realesrgan_bul()[0] else "optical"
 
 
 def hata(msg, kod=1):
@@ -215,9 +269,11 @@ def overlay_bul(film, shot_id):
     return None
 
 
-def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
+def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=False, loudnorm=False):
+    """yuksek: master ara dosyasi 1080p'de bile 10-bit HEVC CRF 13 (8-bit H.264 CRF 17 detayi yer).
+    loudnorm: final miks -14 LUFS / -1 dBTP (tek kodlama; ayrica bitir upscale gecisi gerekmez)."""
     W, H = cozunurluk
-    is_4k = W >= 3840
+    is_4k = W >= 3840 or H >= 3840 or yuksek
     pix = "yuv420p10le" if is_4k else "yuv420p"
     girdi, filtre, etiket = [], [], []
     in_idx = 0
@@ -276,7 +332,8 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
         kat.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,{bas_kes}{sure_kes}{fz}"
                    f"volume={s_.get('gain_db', 0)}dB,adelay={ms}|{ms}[s{j}]")
         et.append(f"[s{j}]")
-    kat.append("".join(et) + f"amix=inputs={len(et)}:normalize=0:duration=first,atrim=0:{toplam:.6f}[a]")
+    kat.append("".join(et) + f"amix=inputs={len(et)}:normalize=0:duration=first,atrim=0:{toplam:.6f}"
+               + (",loudnorm=I=-14.0:TP=-1.0:LRA=11,aresample=48000" if loudnorm else "") + "[a]")
     filtre += kat
     vcodec = (["-c:v", "libx265", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1",
                "-x265-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited",
@@ -289,8 +346,8 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
                                                        "-c:a", "aac", "-b:a", ab, "-movflags", "+faststart", str(cikti)]
 
 
-def rough_render(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
-    cmd = rough_cmd(cikti, fps, cozunurluk, olaylar, sesler, klip_db)
+def rough_render(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=False, loudnorm=False):
+    cmd = rough_cmd(cikti, fps, cozunurluk, olaylar, sesler, klip_db, yuksek, loudnorm)
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         hata("ffmpeg kaba kurgu basarisiz:\n" + r.stderr[-1500:])
@@ -303,6 +360,11 @@ def main():
     ap.add_argument("--edit", help="edit.json yolu (varsayilan 05_kurgu/edit.json)")
     ap.add_argument("--render-yok", action="store_true", help="MP4 uretme, yalniz EDL + FCPXML")
     ap.add_argument("--upscale-eksik", action="store_true", help="master: eksik 4K'leri uret (klip basina ~3,9 sn/kare)")
+    ap.add_argument("--master-boyut", metavar="WxH", help="master hedefi (1920x1080, 2560x1440, 3840x2160, 1080x1920 ...); yoksa 4K")
+    ap.add_argument("--motor", default="auto", choices=MOTORLAR,
+                    help="master take yukseltme motoru: auto (realesrgan varsa AI), realesrgan, optical, hybrid")
+    ap.add_argument("--loudnorm", action="store_true", help="final miksi -14 LUFS'a normalize et")
+    ap.add_argument("--cikti", help="MP4 cikti yolu (varsayilan 05_kurgu/rough/<slug>_<surum>_vN.mp4)")
     ap.add_argument("--etiket", help="cikti adina ek (varsayilan: edit_<etiket>.json'dan)")
     ap.add_argument("--katman-bindir", action="store_true",
                     help="03_previz/kod/overlays/ altindaki saydam motion graphic katmanlarini videoya bindir")
@@ -317,8 +379,10 @@ def main():
     ed = json.loads(ed_yol.read_text(encoding="utf-8"))
     fps = int(ed.get("fps", 24))
     coz = tuple(ed.get("cozunurluk", [1920, 1080]))
+    motor = "optical"
     if a.surum == "master":
-        coz = (3840, 1608) if (coz[0] / max(1, coz[1])) > 2.1 else (3840, 2160)
+        coz = master_boyut_coz(a.master_boyut, coz)
+        motor = motor_coz(a.motor)
     baslik = ed.get("baslik") or film.name
     log = take_log(film)
     if not ed.get("klipler"):
@@ -344,7 +408,7 @@ def main():
         if a.surum == "master":
             kilit = secili(log, k["shot"], "kilit")
             hedef_take = kurgu_take = kilit or take
-            yol = film / "08_teslim" / "4k" / f"{hedef_take}.mp4"
+            yol = film / "08_teslim" / upscale_klasoru(coz[0], coz[1], motor) / f"{hedef_take}.mp4"
             if kilit and kilit != take:
                 print(f"  {k['shot']}: kilit take kullaniliyor ({kilit}); giris/cikis DaVinci'de kontrol et.")
             if not yol.exists():
@@ -371,20 +435,23 @@ def main():
                  f"kurgu {a.surum}", en_az=_kapi.NIYET_SURUM)
 
     if eksik_4k:
-        print(f"Eksik 4K master: {len(eksik_4k)} klip")
-        toplam_kare = 0
+        print(f"Eksik master take ({coz[0]}x{coz[1]}, motor={motor}): {len(eksik_4k)} klip")
+        toplam_sn = 0.0
+        take_motorlari = {}
         for src, hedef in eksik_4k:
-            n = probe(src)["kare"] if src.exists() else 0
-            toplam_kare += n
-            print(f"  - {hedef.name}  (kaynak: {src.name}, {n} kare)")
-        print(f"  Tahmini sure: ~{toplam_kare * 3.9 / 60:.1f} dk [olculdu: ~3,9 sn/kare]")
+            m = probe(src) if src.exists() else {"kare": 0, "w": 0, "h": 0}
+            tm = take_motoru(m, coz[0], coz[1], motor, take=src.stem)
+            take_motorlari[hedef] = tm
+            toplam_sn += upscale_tahmin_sn(m["kare"], tm)
+            print(f"  - {hedef.name}  (kaynak: {src.name}, {m['w']}x{m['h']}, {m['kare']} kare, {tm})")
+        print(f"  Tahmini sure: ~{toplam_sn / 60:.1f} dk [olculdu: 544x960 -> 1080x1920]")
         if not a.upscale_eksik or a.dry_run:
             print("Uretmek icin: --upscale-eksik")
             sys.exit(0 if a.dry_run else 2)
         for src, hedef in eksik_4k:
             hedef.parent.mkdir(parents=True, exist_ok=True)
-            print(f"  4K: {hedef.name} ...", flush=True)
-            r = upscale(src, hedef, target_size=f"{coz[0]}x{coz[1]}")
+            print(f"  {coz[0]}x{coz[1]} ({take_motorlari[hedef]}): {hedef.name} ...", flush=True)
+            r = upscale(src, hedef, target_size=f"{coz[0]}x{coz[1]}", motor=take_motorlari[hedef])
             if r.returncode != 0:
                 hata(f"upscale basarisiz ({src.name}):\n{r.stdout[-800:]}{r.stderr[-800:]}")
         for o in olaylar:
@@ -419,10 +486,15 @@ def main():
     fcpxml_yaz(fcp, baslik, fps, coz, olaylar, sesler)
     print(f"EDL   : {edl}\nFCPXML: {fcp}")
     if not a.render_yok:
-        klasor = film / "05_kurgu" / "rough"
-        klasor.mkdir(parents=True, exist_ok=True)
-        cikti = surum_no(klasor, f"{film.name}_{'rough' if a.surum == 'taslak' else 'master'}" + (f"_{etiket}" if etiket else ""), ".mp4")
-        rough_render(cikti, fps, coz, olaylar, sesler, ed.get("klip_sesi_db", 0))
+        if a.cikti:
+            cikti = Path(a.cikti) if Path(a.cikti).is_absolute() else film / a.cikti
+            cikti.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            klasor = film / "05_kurgu" / "rough"
+            klasor.mkdir(parents=True, exist_ok=True)
+            cikti = surum_no(klasor, f"{film.name}_{'rough' if a.surum == 'taslak' else 'master'}" + (f"_{etiket}" if etiket else ""), ".mp4")
+        rough_render(cikti, fps, coz, olaylar, sesler, ed.get("klip_sesi_db", 0),
+                     yuksek=a.surum == "master", loudnorm=a.loudnorm)
         print(f"MP4   : {cikti}")
     print("DaVinci: File > Import > Timeline > .fcpxml (sorun olursa EDL).")
 

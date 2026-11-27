@@ -107,7 +107,8 @@ export interface ShotItem {
   scene: number | null;
   priority: string;
   engine: string;
-  kod_sablon?: 'pafta' | 'baslik' | 'veri' | 'jenerik';
+  kod_sablon?: 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari';
+  mimari?: MimariParams;
   size: string;
   angle: string;
   move: string;
@@ -413,4 +414,16 @@ export interface OtoStatus {
   h3_lisans_gerekli: boolean;
   adimlar: OtoStep[];
   son_hata: string | null;
+}
+
+/** kod 'mimari' (three.js) plan parametreleri; bos alanlar sablon varsayilanini kullanir. */
+export interface MimariParams {
+  kat?: number;
+  kat_yuksekligi?: number;
+  plan?: 'kare' | 'dikdortgen' | 'L';
+  genislik?: number;
+  derinlik?: number;
+  modul?: number;
+  hareket?: 'crane' | 'orbit' | 'dolly' | 'sabit';
+  gecis?: boolean;
 }

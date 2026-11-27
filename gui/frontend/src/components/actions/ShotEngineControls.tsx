@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../../api';
-import type { StoryboardData } from '../../types';
+import type { MimariParams, StoryboardData } from '../../types';
+import { MimariParamsForm } from './MimariParamsForm';
 
-export type KodSablon = 'pafta' | 'baslik' | 'veri' | 'jenerik';
+export type KodSablon = 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari';
+type KodSeviye = '1080p' | '1440p' | '4k';
 
 interface Props {
   slug: string;
   shotId: string;
   engine: string;
   kodSablon?: KodSablon;
+  mimari?: MimariParams;
   compact?: boolean;
   showTemplateSelect?: boolean;
   notify: (msg: string) => void;
@@ -21,7 +24,10 @@ const SABLONLAR: { id: KodSablon; label: string }[] = [
   { id: 'baslik', label: 'Başlık' },
   { id: 'veri', label: 'Veri' },
   { id: 'jenerik', label: 'Jenerik' },
+  { id: 'mimari', label: 'Mimari (3B · düz çizgi)' },
 ];
+
+const SEVIYELER: KodSeviye[] = ['1080p', '1440p', '4k'];
 
 /** Per-shot engine selector (`AI ile üret` vs `Kodla üret`) + CPU HTML Canvas render trigger. */
 export function ShotEngineControls({
@@ -29,6 +35,7 @@ export function ShotEngineControls({
   shotId,
   engine,
   kodSablon,
+  mimari,
   compact = false,
   showTemplateSelect = false,
   notify,
@@ -38,6 +45,8 @@ export function ShotEngineControls({
   const [saving, setSaving] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [sablon, setSablon] = useState<KodSablon>(kodSablon || 'pafta');
+  const [seviye, setSeviye] = useState<KodSeviye>('1080p');
+  const isMimari = showTemplateSelect && sablon === 'mimari';
   const isKod = engine === 'kod';
 
   useEffect(() => {
@@ -89,11 +98,14 @@ export function ShotEngineControls({
         body: JSON.stringify({
           plan: shotId,
           sablon: showTemplateSelect ? sablon : undefined,
+          seviye: isMimari ? seviye : undefined,
           dry_run: false,
         }),
       });
       onJobStarted?.(res.job_id);
-      notify(`${shotId} kodla uretiliyor (CPU / HTML Canvas · 1080p)...`);
+      notify(isMimari
+        ? `${shotId} mimari 3B render (three.js · ${seviye})...`
+        : `${shotId} kodla uretiliyor (CPU / HTML Canvas · 1080p)...`);
       subscribeJobLogs(res.job_id, (ev) => {
         if (ev.type === 'done' || ev.type === 'error') {
           setRendering(false);
@@ -143,6 +155,16 @@ export function ShotEngineControls({
               ))}
             </select>
           )}
+          {isMimari && (
+            <select
+              className="shot-file-select mono"
+              aria-label={`${shotId} render kalitesi`}
+              value={seviye}
+              onChange={(e) => setSeviye(e.target.value as KodSeviye)}
+            >
+              {SEVIYELER.map((sv) => <option key={sv} value={sv}>{sv === '4k' ? '4K' : sv}</option>)}
+            </select>
+          )}
           <button
             type="button"
             className="btn btn-sm btn-kod"
@@ -151,10 +173,19 @@ export function ShotEngineControls({
           >
             {rendering ? 'Üretiliyor...' : 'Kodla üret'}
           </button>
-          <span className="kod-badge" title="HTML Canvas 2D ile CPU üzerinden render edilir">
-            CPU / HTML Canvas · GPU kullanmaz · 1080p
-          </span>
+          {isMimari ? (
+            <span className="kod-badge" title="three.js WebGL ile gerçek 3B geometri: çizgiler kareden kareye kaymaz">
+              three.js 3B · düz çizgi · {seviye === '4k' ? '4K' : seviye}
+            </span>
+          ) : (
+            <span className="kod-badge" title="HTML Canvas 2D ile CPU üzerinden render edilir">
+              CPU / HTML Canvas · GPU kullanmaz · 1080p
+            </span>
+          )}
         </div>
+      )}
+      {isKod && isMimari && !compact && (
+        <MimariParamsForm slug={slug} shotId={shotId} value={mimari} notify={notify} onUpdated={onUpdated} />
       )}
     </div>
   );

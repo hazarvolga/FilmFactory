@@ -696,6 +696,10 @@ html, body, #root {
 .kod-action-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .btn-kod { border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.14); color: #7dd3fc; }
 .btn-kod:hover:not(:disabled) { background: rgba(56, 189, 248, 0.24); border-color: #38bdf8; color: #e0f2fe; }
+.mimari-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.mimari-field { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--text-dim, #94a3b8); }
+.mimari-field input[type="number"] { width: 64px; }
+.mimari-check { flex-direction: row; align-items: center; gap: 6px; }
 .kod-badge { font-size: 10.5px; color: #7dd3fc; opacity: 0.9; font-family: var(--font-mono); }
 
 .shot-continuity { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-subtle); }

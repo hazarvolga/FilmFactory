@@ -2,7 +2,7 @@
 """Finishing and delivery (ffmpeg; optional realesrgan-ncnn-vulkan / rife-ncnn-vulkan binaries on PATH).
 
   finish.py upscale  <in> -o out.mp4 --size 3840x2160|3840x1608 [--engine auto(=optical)|realesrgan|hybrid]
-                     [--codec hevc10|prores|h264] [--cas 0.0] [--model realesrgan-x4plus]   temiz LOOK=0 master, gercek Rec.709
+                     [--codec hevc10|prores|h264] [--cas 0.0] [--model realesr-animevideov3|realesrgan-x4plus]   temiz LOOK=0 master, gercek Rec.709
   finish.py interp   <in> -o out.mp4 --fps 48 [--engine auto|rife|ffmpeg]
   finish.py card     -o card.mp4 --text "TITLE\\nsubtitle" [--seconds 4 --size 1920x1080 --bg black --fontsize 72 --font F]
   finish.py credits  -o credits.mp4 --file credits.txt [--seconds 20 --size 1920x1080]    scrolling end credits
@@ -70,6 +70,7 @@ def fit(size, mode="crop"):
 
 OPTIK_NETLIK = "unsharp=5:5:0.35:3:3:0.0"   # tek gecis Lanczos + hafif optik netlik (plastik GAN dokusu yok)
 HYBRID_OPTIK_PAY = 0.55                    # hybrid: %55 optik + %45 AI (ogrenilenler.md 11)
+VARSAYILAN_MODEL = "realesr-animevideov3"  # video icin egitilmis, x4plus'tan 5x hizli (ogrenilenler.md 19)
 
 def upscale_optical_vf(size, fit_mode="crop", cas=0.0):
     """Optik 4K/2K yukseltme zinciri; cas > 0 ise halo-suz AMD Contrast Adaptive Sharpen ekler."""
@@ -342,7 +343,7 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("upscale"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--size", default="1920x1080")
     p.add_argument("--engine", default="auto", choices=["auto", "optical", "lanczos", "realesrgan", "hybrid"])
-    p.add_argument("--model", default="realesrgan-x4plus")
+    p.add_argument("--model", default=VARSAYILAN_MODEL)
     p.add_argument("--codec", default="hevc10", choices=["hevc10", "prores", "h264"])
     p.add_argument("--fit", default="crop", choices=["crop", "pad"])
     p.add_argument("--cas", type=float, default=0.0, help="AMD Contrast Adaptive Sharpen (0.0=kapali, LOOK=0)")

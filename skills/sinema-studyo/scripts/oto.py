@@ -27,7 +27,10 @@ import _ortak  # noqa: E402
 VIDEO_UZANTI = frozenset({".mp4", ".mov", ".mkv"})
 KATMAN_SECENEK = ("taslak", "orta", "kilit")
 ADIM_SECENEK = (4, 6, 8)
-BOYUT_SECENEK = ("1920x1080", "3840x2160", "1080x1920", "2160x3840")
+BOYUT_SECENEK = ("1920x1080", "2560x1440", "3840x2160", "1080x1920", "1440x2560", "2160x3840")
+DIKEY_ESLEME = {"1920x1080": "1080x1920", "2560x1440": "1440x2560", "3840x2160": "2160x3840"}
+BOYUT_ETIKET = {"1920x1080": "1080p", "1080x1920": "1080p", "2560x1440": "1440p", "1440x2560": "1440p",
+                "3840x2160": "4k", "2160x3840": "4k"}
 KATMAN_DK = {"taslak": 1.7, "orta": 6.0, "kilit": 14.0}
 KATMAN_PUAN = {"kilit": 40.0, "orta": 30.0, "kod": 25.0, "taslak": 10.0}
 DURAK1_ADIMLAR = (
@@ -646,19 +649,19 @@ def _durak3_plan(film, boyut):
     film = Path(film)
     sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {})
     oran = _aspect_coz(sl)
-    hedef_boyut = boyut
-    if oran == "9:16":
-        if boyut == "1920x1080":
-            hedef_boyut = "1080x1920"
-        elif boyut == "3840x2160":
-            hedef_boyut = "2160x3840"
+    hedef_boyut = DIKEY_ESLEME.get(boyut, boyut) if oran == "9:16" else boyut
+    # kaba kurgu yalniz on kosul: AI ham take'lere uygulanir, master kurgu final cozunurlukte yeniden kurulur
+    # (ogrenilenler.md 19: 1080'e Lanczos ile buyutulmus kurguya AI uygulamak detay kazandirmaz)
     src = _en_yeni_rough_mp4(film)
-    tag = "4k" if hedef_boyut in ("3840x2160", "2160x3840") else "1080p"
-    motor = "hybrid" if _realesrgan_hazir() else "optical"
-    hedef = film / "08_teslim" / "masters" / f"{film.name}_{tag}_{motor}_LOOK0.mp4"
-    src_str = str(src) if src else str(film / "05_kurgu" / "rough" / f"{film.name}_rough_v1.mp4")
+    tag = BOYUT_ETIKET.get(hedef_boyut, "4k")
+    motor = "realesrgan" if _realesrgan_hazir() else "optical"
+    hedef = film / "08_teslim" / "masters" / f"{film.name}_{tag}_{'ai' if motor == 'realesrgan' else motor}_LOOK0.mp4"
+    kurgu_args = [str(film), "--surum", "master", "--master-boyut", hedef_boyut, "--motor", motor,
+                  "--upscale-eksik", "--loudnorm", "--cikti", str(hedef)]
+    if _overlay_var(film):
+        kurgu_args.append("--katman-bindir")
     return [
-        ("master", "bitir", ["upscale", src_str, "-o", str(hedef), "--size", hedef_boyut, "--engine", motor, "--codec", "hevc10", "--loudnorm"]),
+        ("master", "kurgu", kurgu_args),
         ("qc", "bitir", ["qc", str(hedef), "--target-lufs", "-14"]),
         ("lisans", "lisans", [str(film)]),
     ], src, hedef
