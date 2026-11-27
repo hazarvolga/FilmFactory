@@ -7,6 +7,7 @@ export interface BriefRow {
   label: string;
   key: string;
   value: string;
+  hint?: string;
 }
 
 export interface FieldMeta {
@@ -33,8 +34,8 @@ export const FIELDS: FieldMeta[] = [
   { key: 'referans', required: false, help: 'Benzemesini istediğiniz işler ve her birinden alınacak tek nitelik', placeholder: 'yok', long: true },
   { key: 'zorunlu', required: false, help: 'Mutlaka görünmesi gerekenler (marka, mesaj, jenerik)', placeholder: 'yok', long: true },
   { key: 'yasak', required: false, help: 'Filmde asla olmaması gerekenler', placeholder: 'örnek: insan figürü, logo', long: true },
-  { key: 'ses', required: false, help: 'Anlatım, seslendirme, diyalog var mı?', placeholder: 'örnek: anlatım yok' },
-  { key: 'muzik', required: false, help: 'Müziğin karakteri (çalgı ve duygu, parça adı değil)', placeholder: 'örnek: sakin piyano' },
+  { key: 'ses', required: false, help: 'Anlatım, seslendirme, diyalog var mı?', placeholder: 'örnek: anlatım yok', long: true },
+  { key: 'muzik', required: false, help: 'Müziğin karakteri (çalgı ve duygu, parça adı değil)', placeholder: 'örnek: sakin piyano', long: true },
   { key: 'teslim', required: false, help: 'Hangi biçimde ve ne zaman teslim edilecek?', placeholder: 'örnek: MP4, bu hafta' },
   { key: 'gpu', required: true, help: 'Bilgisayar en fazla ne kadar süre üretim yapsın?', placeholder: 'örnek: 1 saat',
     options: ['30 dk', '1 saat', '2 saat', '4 saat'] },
@@ -60,9 +61,12 @@ export function parseBrief(md: string): BriefRow[] {
     if (cut <= 0) return;
     const prefix = line.slice(0, cut);
     const raw = line.slice(cut).trim();
-    const value = /^\(.*\)$/.test(raw) ? '' : raw;
+    const isParenHint = /^\(.*\)$/.test(raw);
+    const isTemplateHint = raw.endsWith(':');
+    const value = isParenHint || isTemplateHint ? '' : raw;
+    const hint = isTemplateHint ? raw.slice(0, -1).trim() : undefined;
     const label = prefix.replace(/^- /, '').replace(/\*\*/g, '').replace(/:$/, '').trim();
-    rows.push({ index, prefix, label, key: keyOf(label), value });
+    rows.push({ index, prefix, label, key: keyOf(label), value, hint });
   });
   return rows;
 }

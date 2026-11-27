@@ -21,8 +21,10 @@ SHOOT_GATES = ("brief", "keyframe", "storyboard")
 
 
 def skill_error(out: str, err: str) -> str:
-    text = (err.strip() or out.strip() or "onay komutu basarisiz").splitlines()[-1]
-    return text.removeprefix("HATA: ")
+    lines = [ln.strip() for ln in (err.strip() or out.strip() or "onay komutu basarisiz").splitlines() if ln.strip()]
+    hata = next((ln for ln in reversed(lines) if ln.startswith("HATA:")), None)
+    text = hata or (lines[-1] if lines else "onay komutu basarisiz")
+    return text.removeprefix("HATA: ").strip()
 
 
 async def _onay(args: list[str]) -> tuple[int, str, str]:

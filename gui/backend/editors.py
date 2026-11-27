@@ -6,6 +6,7 @@ import csv
 import datetime as dt
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -170,6 +171,119 @@ def vote_take(
     return {"ok": True, "take": take_id, "karar": decision}
 
 
+TAKE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$")
+
+
+def _trash_root() -> Path:
+    return Path(os.environ.get("SINEMA_TRASH_DIR") or (Path.home() / ".Trash")).expanduser()
+
+
+def _validate_take_id(take_id: str) -> str:
+    clean = (take_id or "").strip()
+    if not clean or ".." in clean or "/" in clean or "\\" in clean or not TAKE_ID_RE.fullmatch(clean):
+        raise HTTPException(status_code=400, detail=f"Gecersiz take kimligi: {take_id!r}")
+    return clean
+
+
+def _move_take_files_to_trash(film_dir: Path, take_id: str, dest_dir: Path) -> list[str]:
+    root_res = film_dir.resolve()
+    candidates = [
+        film_dir / "04_cekim" / "takes" / f"{take_id}.mp4",
+        film_dir / "04_cekim" / "sheets" / f"{take_id}.jpg",
+    ]
+    moved: list[str] = []
+    for src in candidates:
+        if not src.exists():
+            continue
+        if not src.resolve().is_relative_to(root_res):
+            raise HTTPException(status_code=403, detail="Guvenli proje klasoru disina erisim engellendi.")
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(dest_dir / src.name))
+        moved.append(src.name)
+    return moved
+
+
+def _write_take_log_atomic(csv_path: Path, fieldnames: list[str], rows: list[dict[str, str]]) -> None:
+    if csv_path.exists():
+        shutil.copy2(csv_path, csv_path.with_name(csv_path.name + ".bak"))
+    tmp = csv_path.with_name(f".{csv_path.name}.tmp.{os.getpid()}")
+    with tmp.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+    os.replace(tmp, csv_path)
+
+
+def delete_take(slug: str, take_id: str) -> dict[str, Any]:
+    """Moves a single take's .mp4 + .jpg to Trash and removes its row from take-log.csv atomically."""
+    clean_id = _validate_take_id(take_id)
+    film_dir = get_project_dir(slug)
+    csv_path = film_dir / "04_cekim" / "take-log.csv"
+    if not csv_path.exists():
+        raise HTTPException(status_code=404, detail="take-log.csv bulunamadi.")
+
+    with csv_path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        fieldnames = list(reader.fieldnames or [])
+        rows = list(reader)
+
+    remaining = [r for r in rows if r.get("take") != clean_id]
+    if len(remaining) == len(rows):
+        raise HTTPException(status_code=404, detail=f"Take bulunamadi: {clean_id}")
+
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    dest_dir = _trash_root() / f"{slug}_take_{clean_id}_{stamp}"
+    moved = _move_take_files_to_trash(film_dir, clean_id, dest_dir)
+    _write_take_log_atomic(csv_path, fieldnames, remaining)
+    return {
+        "ok": True,
+        "deleted": clean_id,
+        "moved_files": moved,
+        "trash_dir": str(dest_dir) if moved else None,
+    }
+
+
+def purge_rejected_takes(slug: str) -> dict[str, Any]:
+    """Moves all RED-voted takes' .mp4 + .jpg to Trash and removes their rows from take-log.csv."""
+    film_dir = get_project_dir(slug)
+    csv_path = film_dir / "04_cekim" / "take-log.csv"
+    if not csv_path.exists():
+        return {"ok": True, "purged_count": 0, "purged_takes": [], "trash_dir": None}
+
+    with csv_path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        fieldnames = list(reader.fieldnames or [])
+        rows = list(reader)
+
+    red_takes: list[str] = []
+    remaining: list[dict[str, str]] = []
+    for row in rows:
+        if (row.get("karar") or "").strip().upper() == "RED":
+            tid = (row.get("take") or "").strip()
+            if tid:
+                red_takes.append(tid)
+        else:
+            remaining.append(row)
+
+    if not red_takes:
+        return {"ok": True, "purged_count": 0, "purged_takes": [], "trash_dir": None}
+
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    dest_dir = _trash_root() / f"{slug}_red_{stamp}"
+    moved_all: list[str] = []
+    for tid in red_takes:
+        if TAKE_ID_RE.fullmatch(tid) and ".." not in tid:
+            moved_all.extend(_move_take_files_to_trash(film_dir, tid, dest_dir))
+
+    _write_take_log_atomic(csv_path, fieldnames, remaining)
+    return {
+        "ok": True,
+        "purged_count": len(red_takes),
+        "purged_takes": red_takes,
+        "trash_dir": str(dest_dir) if moved_all else None,
+    }
+
+
 def save_mix_plan(slug: str, mix_plan: dict[str, Any]) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     mix_path = film_dir / "06_ses" / "mix" / "mix.json"
@@ -286,3 +400,114 @@ def link_shots(slug: str, links: list[dict[str, Any]]) -> list[str]:
         shutil.copy2(sl_path, sl_path.with_name("shotlist.json.bak"))
         atomic_write_json(sl_path, {**sl, "shots": [{**s, **changes.get(s.get("id"), {})} for s in sl["shots"]]})
     return sorted(changes)
+
+
+VALID_ENGINES = ("h3", "kod")
+
+
+def update_shot_meta(
+    slug: str,
+    shot_id: str,
+    *,
+    engine: str | None = None,
+    location: str | None = None,
+    props: list[str] | None = None,
+) -> dict[str, Any]:
+    """Updates per-shot engine (h3|kod) and/or continuity links (location, props) atomically in shotlist.json."""
+    film_dir = get_project_dir(slug)
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    if not sl_path.exists():
+        raise HTTPException(status_code=404, detail="shotlist.json bulunamadi.")
+
+    sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    target = next((s for s in sl.get("shots", []) if s.get("id") == shot_id), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail=f"Plan bulunamadi: {shot_id}")
+
+    cont_path = film_dir / "continuity.json"
+    cont = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
+    known_locations = set((cont.get("locations") or {}).keys())
+    known_objects = set((cont.get("objects") or {}).keys())
+
+    if engine is not None:
+        if engine not in VALID_ENGINES:
+            raise HTTPException(status_code=422, detail=f"Gecersiz motor: {engine!r} (h3 veya kod olmali).")
+        target["engine"] = engine
+
+    if location is not None:
+        loc_clean = location.strip()
+        if loc_clean and loc_clean not in known_locations:
+            raise HTTPException(status_code=422, detail=f"Mekan once continuity.json icinde kaydedilmeli: {loc_clean}")
+        target["location"] = loc_clean
+
+    if props is not None:
+        clean_props = list(dict.fromkeys(p.strip() for p in props if p and p.strip()))
+        unknown = [p for p in clean_props if p not in known_objects]
+        if unknown:
+            raise HTTPException(status_code=422, detail=f"Nesne once continuity.json icinde kaydedilmeli: {', '.join(unknown)}")
+        target["props"] = clean_props
+
+    atomic_write_json(sl_path, sl)
+    return {
+        "ok": True,
+        "shot_id": shot_id,
+        "engine": target.get("engine", "h3"),
+        "location": target.get("location") or "",
+        "props": list(target.get("props") or []),
+    }
+
+
+def sync_edit_clips_from_selected(slug: str, force: bool = False) -> dict[str, Any]:
+    """Populates 05_kurgu/edit.json `klipler` from Dailies SECILDI takes in shotlist.json order."""
+    film_dir = get_project_dir(slug)
+    edit_path = film_dir / "05_kurgu" / "edit.json"
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    csv_path = film_dir / "04_cekim" / "take-log.csv"
+
+    sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.exists() else {}
+    fps = int(sl.get("fps") or 24)
+    aspect = str(sl.get("aspect") or "16:9")
+    res = [1920, 804] if "21" in aspect else [1920, 1080]
+
+    edit_data: dict[str, Any] = {}
+    if edit_path.exists():
+        try:
+            edit_data = json.loads(edit_path.read_text(encoding="utf-8")) or {}
+        except ValueError:
+            edit_data = {}
+    if not edit_data:
+        edit_data = {"fps": fps, "baslik": slug.upper(), "cozunurluk": res, "klipler": [], "ses": []}
+
+    existing = edit_data.get("klipler") or []
+    if existing and not force:
+        return {"ok": True, "synced": False, "clip_count": len(existing)}
+
+    selected_by_shot: dict[str, str] = {}
+    if csv_path.exists():
+        with csv_path.open("r", encoding="utf-8", newline="") as f:
+            for row in csv.DictReader(f):
+                if (row.get("karar") or "").strip().upper() == "SECILDI":
+                    sid = (row.get("shot") or "").strip()
+                    take = (row.get("take") or "").strip()
+                    if sid and take:
+                        selected_by_shot[sid] = take
+
+    ordered_ids = [s.get("id") for s in sl.get("shots", []) if s.get("id")]
+    for sid in selected_by_shot:
+        if sid not in ordered_ids:
+            ordered_ids.append(sid)
+
+    klipler = [
+        {"shot": sid, "take": f"04_cekim/takes/{selected_by_shot[sid]}.mp4"}
+        for sid in ordered_ids
+        if sid in selected_by_shot
+    ]
+    if not klipler:
+        return {"ok": True, "synced": False, "clip_count": len(existing)}
+
+    edit_data["klipler"] = klipler
+    edit_data.setdefault("fps", fps)
+    edit_data.setdefault("baslik", slug.upper())
+    edit_data.setdefault("cozunurluk", res)
+    atomic_write_json(edit_path, edit_data)
+    return {"ok": True, "synced": True, "clip_count": len(klipler)}

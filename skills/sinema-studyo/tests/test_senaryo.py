@@ -193,3 +193,81 @@ def test_durum_senaryo_asamasi_hikaye_zincirini_izler(tmp_path, monkeypatch, cap
     asamalar, _, lisans = durum.tara(film)
     sen = next(x for x in asamalar if x[0] == "3 Senaryo")
     assert sen[1] is True and "senaryo onayli" in sen[2] and lisans["hikaye"] == ""
+
+
+# --- P0-1: plan-taslagi --yaz sonrasi senaryo onayi dusmez, ses-taslagi --yaz calisir ---
+def test_plan_taslagi_yaz_sonrasi_senaryo_onayli_kalir_ve_ses_taslagi_calisir(tmp_path, monkeypatch):
+    film = _onayli_senaryo_film(tmp_path, monkeypatch, shots=[{"id": "sc01_sh01", "scene": 1}])
+    hikaye.k_onayla_senaryo(_a(not_="kullanici onayi"))
+    assert hikaye.durum_hesapla(film)["senaryo"]["durum"] == "onayli"
+    hikaye.k_plan_taslagi(_a(yaz=True))
+    assert hikaye.durum_hesapla(film)["senaryo"]["durum"] == "onayli"
+    hikaye.k_ses_taslagi(_a(yaz=True))
+    assert (film / "06_ses" / "ses_taslagi.json").exists()
+    assert (film / "06_ses" / "cue_taslagi.json").exists()
+
+
+def test_eski_bicim_hikaye_ozeti_planlar_eklense_de_onayli_kalir(tmp_path, monkeypatch):
+    """Mevcut (eski ozetle onaylanmis) filmlerde planlar eklenmisse de onayli kabul edilir."""
+    film = _onayli_senaryo_film(tmp_path, monkeypatch)
+    hikaye.k_onayla_senaryo(_a(not_="eski onay"))
+    # Eski surumdeki gibi planlar=[] dahil ozeti hikaye.json'a yaz, sonra senaryo.json'a planlar ekle
+    veri = _senaryo.yukle(film)
+    eski_ozet = hikaye._icerik_ozet_eski(veri, plansiz=True)
+    js_p = film / "02_senaryo" / "hikaye.json"
+    st = json.loads(js_p.read_text(encoding="utf-8"))
+    st["senaryo"]["icerik_ozet"] = eski_ozet
+    js_p.write_text(json.dumps(st), encoding="utf-8")
+    veri["sahneler"][0]["planlar"] = ["sc01_sh01"]
+    _senaryo.kaydet(film, veri)
+    assert hikaye.durum_hesapla(film)["senaryo"]["durum"] == "onayli"
+    hikaye.k_ses_taslagi(_a(yaz=True))
+    assert (film / "06_ses" / "ses_taslagi.json").exists()
+
+
+def test_senaryo_metni_degisince_onay_hala_taslaga_duser(tmp_path, monkeypatch):
+    film = _onayli_senaryo_film(tmp_path, monkeypatch)
+    hikaye.k_onayla_senaryo(_a(not_="tamam"))
+    veri = _senaryo.yukle(film)
+    veri["sahneler"][0]["olay"] = "Tamamen baska bir olay."
+    _senaryo.kaydet(film, veri)
+    assert hikaye.durum_hesapla(film)["senaryo"]["durum"] == "taslak"
+
+
+# --- P0-2: plan-taslagi Brief sure hedefine uyar, tek sahne tum film suresini yutmaz ---
+def test_brief_hedef_sure_farkli_bicimleri_okur(tmp_path):
+    film = tmp_path / "f"
+    (film / "00_brief").mkdir(parents=True)
+    for metin, beklenen in [
+        ("- Süre hedefi: 35 sn\n", 35.0),
+        ("- Sure hedefi: 1 dk 30 sn\n", 90.0),
+        ("- Süre hedefi: 1:15\n", 75.0),
+        ("- Süre hedefi: 30-40 sn\n", 35.0),
+        ("- Süre hedefi: \n", None),
+    ]:
+        (film / "00_brief" / "brief.md").write_text(metin, encoding="utf-8")
+        assert _senaryo.brief_hedef_sure(film) == beklenen
+
+
+def test_plan_taslagi_brief_suresine_uyar_son_plan_sismez(tmp_path, monkeypatch):
+    """bimmetraj-motion regresyonu: 35 sn brief, 7 sahne, son sahnede 35 sn LLM hatasi -> toplam ~35 sn."""
+    film = _film(tmp_path, monkeypatch, shots=[{"id": "sc01_sh01", "scene": 1, "duration_s": 6}])
+    (film / "00_brief" / "brief.md").write_text("# Brief\n\n- Süre hedefi: 35 sn\n", encoding="utf-8")
+    sureler = [5, 10, 0, 0, 10, 5, 35]
+    sahneler = [
+        {"id": f"s{i:02d}", "no": i, "baslik": f"Sahne {i}", "ozet": f"Ozet {i}", "detay": True,
+         "planlar": [], "yeni_oneriler": [], "karakterler": [], "mekan": "", "saat": "", "nesneler": [],
+         "replik": [], "ses": {"ortam": "dijital", "muzik": "minimal", "efekt": ""}, "sure_sn": sn}
+        for i, sn in enumerate(sureler, 1)
+    ]
+    _senaryo.kaydet(film, {"sahneler": sahneler})
+    pl = _senaryo.plan_taslagi(film)
+    assert len(pl) == 6
+    # Son sahne tum 35 saniyeyi almamali
+    assert pl[-1]["duration_s"] < 15.0
+    # Mevcut 6 sn + yeni 6 plan toplamda 35 sn hedefine uymali
+    toplam = 6.0 + sum(p["duration_s"] for p in pl)
+    assert abs(toplam - 35.0) < 0.2
+    # ses_taslagi da sismemeli (~35 sn)
+    ses = _senaryo.ses_taslagi(film)
+    assert abs(ses["toplam_sn"] - 35.0) < 0.2

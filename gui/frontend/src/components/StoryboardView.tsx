@@ -7,6 +7,8 @@ import { ShotViewer } from './ShotViewer';
 import { StoryboardSteps } from './StoryboardSteps';
 import { useShotOrder } from '../hooks/useShotOrder';
 import { KeyframeGenerate } from './actions/KeyframeGenerate';
+import { ShotContinuityChips } from './actions/ShotContinuityChips';
+import { ShotEngineControls } from './actions/ShotEngineControls';
 
 interface Props {
   slug: string;
@@ -225,14 +227,14 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
       <div className="view-header">
         <div>
           <h1 className="view-title">
-            Storyboard ve 3 Maddelik Keyframe Kapisi ({shots.length} Plan)
+            Storyboard ve 3 Maddelik Keyframe Kapısı ({shots.length} Plan)
           </h1>
           <p className="view-subtitle">
-            Gercek kareler uzerinden Bakis Yonu, Anatomi ve Fizik onayi. Begenilen karede yalniz sorunlu bolge duzeltilir.
+            Gerçek kareler üzerinden Bakış Yönü, Anatomi ve Fizik onayı. Beğenilen karede yalnız sorunlu bölge düzeltilir.
           </p>
         </div>
         <div className="actions-row">
-          <button className="btn" onClick={handleBuildBoard}>Pafta Olustur</button>
+          <button className="btn" onClick={handleBuildBoard}>Pafta Oluştur</button>
           <button className="btn btn-primary" onClick={handleBuildAnimatic}>Animatik Derle</button>
         </div>
       </div>
@@ -242,7 +244,7 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
       <ApprovalPanel
         slug={slug}
         gate="storyboard"
-        title="Storyboard Onayi"
+        title="Storyboard Onayı"
         notify={notify}
         refreshKey={approvalKey}
         showGrammar
@@ -278,7 +280,7 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
       <div className="filter-bar">
         <div className="pill-group">
           {[
-            ['ALL', `Tum Planlar (${shots.length})`],
+            ['ALL', `Tüm Planlar (${shots.length})`],
             ['HERO', 'HERO'],
             ['ESSENTIAL', 'ESSENTIAL'],
             ['UNCHECKED', 'Onay Bekleyenler'],
@@ -333,13 +335,17 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
                   })()}
                   {intent?.zorunlu && (() => {
                     const st = intent.shots.find((x) => x.id === shot.id)?.state;
-                    return <span className={`frame-tag niyet-${st || 'yok'}`}>niyet: {st === 'ok' ? 'onayli' : st || 'yok'}</span>;
+                    return <span className={`frame-tag niyet-${st || 'yok'}`}>niyet: {st === 'ok' ? 'onaylı' : st || 'yok'}</span>;
                   })()}
                 </div>
                 <div className="frame-overlay-bot">
-                  <span className="frame-tag">{data?.aspect_specs.keyframe_res}</span>
                   <span className="frame-tag">
-                    {allOk ? '3/3 Gecti' : shot.approval_status === 'bayat' ? 'Bayat · yeniden denetle' : 'Kontrol'}
+                    {shot.keyframe
+                      ? `${shot.keyframe_size || data?.aspect_specs.keyframe_res}${shot.keyframe_layer ? ` · ${shot.keyframe_layer}` : ''}`
+                      : `hedef ${data?.aspect_specs.keyframe_res}`}
+                  </span>
+                  <span className="frame-tag">
+                    {allOk ? '3/3 Geçti' : shot.approval_status === 'bayat' ? 'Bayat · yeniden denetle' : 'Kontrol'}
                   </span>
                 </div>
               </div>
@@ -350,12 +356,30 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
                   {shot.size} · {shot.angle} · {shot.move}
                 </div>
 
+                <ShotEngineControls
+                  slug={slug}
+                  shotId={shot.id}
+                  engine={shot.engine}
+                  compact
+                  notify={notify}
+                  onUpdated={setData}
+                  onJobStarted={onJobStarted}
+                />
+
+                <ShotContinuityChips
+                  slug={slug}
+                  shot={shot}
+                  options={data?.continuity_options}
+                  notify={notify}
+                  onUpdated={setData}
+                />
+
                 <div className="gate-row">
                   <button
                     className={`gate-badge ${shot.gates.bakis_yonu ? 'pass' : 'flag'}`}
                     onClick={() => toggleGate(shot, 'bakis_yonu')}
                   >
-                    Bakis Yonu
+                    Bakış Yönü
                   </button>
                   <button
                     className={`gate-badge ${shot.gates.anatomi ? 'pass' : 'flag'}`}
@@ -375,9 +399,9 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
                   <div className="shot-actions">
                     {canReorder && (
                       <span className="order-btns">
-                        <button className="btn btn-sm" aria-label={`${shot.id} bir one tasi`} disabled={idx === 0 || ord.saving}
+                        <button className="btn btn-sm" aria-label={`${shot.id} bir öne taşı`} disabled={idx === 0 || ord.saving}
                           onClick={() => ord.move(shot.id, -1)}>&larr;</button>
-                        <button className="btn btn-sm" aria-label={`${shot.id} bir arkaya tasi`}
+                        <button className="btn btn-sm" aria-label={`${shot.id} bir arkaya taşı`}
                           disabled={idx === filtered.length - 1 || ord.saving} onClick={() => ord.move(shot.id, 1)}>&rarr;</button>
                       </span>
                     )}
@@ -388,7 +412,7 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
                         className="btn btn-sm"
                         onClick={() => openRegionalModal(shot)}
                       >
-                        Bolgesel Duzelt
+                        Bölgesel Düzelt
                       </button>
                     )}
                   </div>
@@ -399,7 +423,7 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
                         {shot.candidates.map((c) => <option key={c.rel_path} value={c.rel_path}>{c.name}</option>)}
                       </select>
                     ) : (
-                      <span className="mono">{shot.candidates[0]?.name || 'Henuz keyframe yok'}</span>
+                      <span className="mono">{shot.candidates[0]?.name || 'Henüz keyframe yok'}</span>
                     )}
                   </div>
                 </div>
@@ -414,8 +438,10 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
         if (!sel) return null;
         return (
           <ShotDetail slug={slug} shot={sel} intent={intent?.shots.find((x) => x.id === sel.id) || null}
+            continuityOptions={data?.continuity_options}
             ratioClass={ratioClass} notify={notify}
             onIntent={(o) => { setIntent(o); load(); }}
+            onStoryboard={setData}
             reload={() => { load(); loadIntent(); }}
             onClose={() => setSelectedId(null)} onJobStarted={onJobStarted} />
         );

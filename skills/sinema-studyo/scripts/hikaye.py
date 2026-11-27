@@ -101,7 +101,23 @@ def durum_hesapla(film):
 
 
 def _icerik_ozet(veri):
-    return ozet(json.dumps(veri.get("sahneler") or [], ensure_ascii=False, sort_keys=True))
+    # `planlar` asagi akistaki shotlist baglantisidir; senaryo metni degismedikce onayi dusurmez.
+    sahneler = [{k: v for k, v in s.items() if k != "planlar"} for s in (veri.get("sahneler") or [])]
+    return ozet(json.dumps(sahneler, ensure_ascii=False, sort_keys=True))
+
+
+def _icerik_ozet_eski(veri, plansiz=False):
+    """Eski hikaye.json kayitlariyla geriye donuk uyum: `planlar` dahil ozet."""
+    sahneler = veri.get("sahneler") or []
+    if plansiz:
+        sahneler = [{**s, "planlar": []} for s in sahneler]
+    return ozet(json.dumps(sahneler, ensure_ascii=False, sort_keys=True))
+
+
+def _icerik_eslesir(kayit_ozet, veri):
+    if not kayit_ozet:
+        return False
+    return kayit_ozet in (_icerik_ozet(veri), _icerik_ozet_eski(veri), _icerik_ozet_eski(veri, plansiz=True))
 
 
 def senaryo_durum(film, st, sin):
@@ -112,7 +128,7 @@ def senaryo_durum(film, st, sin):
         d = "yok"
     elif kayit.get("ust_ozet") and kayit["ust_ozet"] != ozet(sin):
         d = "bayat"
-    elif kayit.get("icerik_ozet") != _icerik_ozet(veri):
+    elif not _icerik_eslesir(kayit.get("icerik_ozet"), veri):
         d = "taslak"
     else:
         d = kayit.get("durum", "taslak")
@@ -366,6 +382,12 @@ def k_plan_taslagi(a):
     if a.yaz and planlar:
         _onayli_senaryo(film)
         _senaryo.plan_taslagi_yaz(film, planlar)
+        # Eski ozetle onaylanmis filmlerde `planlar` eklenince hikaye.json ozetini yeni bicime tazele.
+        _, _, js_p = yollar(film)
+        st = _ortak.json_oku(js_p, {}) or {}
+        if (st.get("senaryo") or {}).get("durum") == "onayli":
+            st["senaryo"] = {**st["senaryo"], "icerik_ozet": _icerik_ozet(_senaryo.yukle(film))}
+            _ortak.json_yaz(js_p, st)
     _cikti(a, {"planlar": planlar, "yazildi": bool(a.yaz and planlar)},
            f"{len(planlar)} plansiz sahne" + (" icin plan eklendi" if a.yaz and planlar else " (eklemek icin --yaz)"))
 

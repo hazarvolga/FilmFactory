@@ -19,7 +19,8 @@ Sirayi hikaye akisina gore ver. Sahne sayisi anlatimdaki ana anlara uysun (en fa
 SISTEM_SAHNE = """Sen bir film yapimcisinin yazi asistanisin. Verilen SAHNE icin senaryo ayrintisini yaz (Turkce).
 Kurallar: yalniz sinopsis ve anlatimda olanlardan yaz; yeni olay uydurma. mekan, saat, karakterler ve nesneler yalniz
 verilen kayitli kimliklerden secilir. Kayitta olmayan bir yer, kisi ya da nesne gerekiyorsa onu alanlara degil
-'yeni_oneriler'e yaz (tur, ad, neden). Replik yoksa bos birak. Ses notlari kisa: ortam, muzik, efekt. Sadece JSON dondur."""
+'yeni_oneriler'e yaz (tur, ad, neden). Replik yoksa bos birak. Ses notlari kisa: ortam, muzik, efekt.
+sure_sn YALNIZ bu tek sahnenin suresi olsun (saniye; tum filmin toplam suresini tek sahneye yazma). Sadece JSON dondur."""
 
 
 def yol(film):
@@ -191,6 +192,45 @@ def ice_aktar(film):
     return sahneler
 
 
+SURE_SATIR = re.compile(r"(?i)^\s*-\s*s[uü]re\s+hedefi\s*:\s*(.+)$")
+
+
+def brief_hedef_sure(film):
+    """00_brief/brief.md icindeki 'Süre hedefi' satirini saniyeye cevirir; yoksa None."""
+    p = film / "00_brief" / "brief.md"
+    if not p.exists():
+        return None
+    for satir in p.read_text(encoding="utf-8").splitlines():
+        m = SURE_SATIR.match(satir)
+        if not m:
+            continue
+        deger = m.group(1).strip().lower()
+        if not deger:
+            return None
+        mmss = re.search(r"(\d+)\s*:\s*(\d{1,2})", deger)
+        if mmss:
+            sn = int(mmss.group(1)) * 60 + int(mmss.group(2))
+            return float(sn) if sn > 0 else None
+        aralik = re.search(r"(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)\s*(dk|dakika|min|sn|saniye|sec|s)?\b", deger)
+        if aralik:
+            a = float(aralik.group(1).replace(",", "."))
+            b = float(aralik.group(2).replace(",", "."))
+            carpan = 60.0 if (aralik.group(3) or "") in ("dk", "dakika", "min") else 1.0
+            return round(((a + b) / 2.0) * carpan, 2) if (a + b) > 0 else None
+        dk = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:dk|dakika|min)\b", deger)
+        sn_m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:sn|saniye|sec|s)\b", deger)
+        if dk or sn_m:
+            toplam = (float(dk.group(1).replace(",", ".")) * 60.0 if dk else 0.0) + (
+                float(sn_m.group(1).replace(",", ".")) if sn_m else 0.0
+            )
+            return round(toplam, 2) if toplam > 0 else None
+        tek = re.search(r"(\d+(?:[.,]\d+)?)", deger)
+        if tek:
+            v = float(tek.group(1).replace(",", "."))
+            return v if v > 0 else None
+    return None
+
+
 def _sure(s):
     try:
         v = float(s.get("sure_sn") or 0)
@@ -199,15 +239,69 @@ def _sure(s):
     return v if v > 0 else 2.33
 
 
+def _sahne_sureleri(film, sahneler, hedef_sahneler=None, mevcut_sure=0.0):
+    """Sahne surelerini {sahne_id: sn} olarak hesaplar. Brief'te sure hedefi varsa sismeyi (ornegin tek sahneye
+    tum filmin suresinin yazilmasi) duzeltir ve hedef butceye orantili dagitir."""
+    hedef_liste = list(sahneler if hedef_sahneler is None else hedef_sahneler)
+    if not hedef_liste:
+        return {}
+    toplam_sahne = len(sahneler)
+    hedef = brief_hedef_sure(film)
+    if not hedef or hedef <= 0:
+        return {s["id"]: round(_sure(s), 2) for s in hedef_liste}
+
+    ham = []
+    for s in hedef_liste:
+        try:
+            v = float(s.get("sure_sn") or 0)
+        except (TypeError, ValueError):
+            v = 0.0
+        # Cok sahneli filmde tek sahne toplam hedefin %60'ini veya fazlasini aliyorsa (model toplam sureyi yazdiysa) gecersiz say.
+        if toplam_sahne >= 2 and v >= hedef * 0.6:
+            v = 0.0
+        ham.append(v if v > 0 else 0.0)
+
+    esit = max(1.0, hedef / max(toplam_sahne, 1))
+    kalan = hedef - max(0.0, float(mevcut_sure or 0.0))
+    # Eksik (0) sahneleri sabit 2.33 yerine hedefe uygun bir tabanla doldur.
+    agirlik = [v if v > 0 else round(esit, 2) for v in ham]
+    toplam_agirlik = sum(agirlik)
+    # Mevcut + yeni toplam Brief hedefini %15'ten fazla asmiyorsa ve hic eksik/sisme duzeltmesi gerekmiyorsa koru.
+    if all(v > 0 for v in ham) and (mevcut_sure + toplam_agirlik) <= hedef * 1.15:
+        return {s["id"]: round(v, 2) for s, v in zip(hedef_liste, agirlik)}
+
+    # Kalan butceyi agirliklara gore dagit; mevcut cekimler butceyi zaten doldurduysa makul bir alt sinir kullan.
+    taban_min = min(1.5, esit)
+    butce = kalan if kalan >= len(hedef_liste) * taban_min else min(hedef, len(hedef_liste) * min(esit, 4.0))
+    olcek = butce / toplam_agirlik if toplam_agirlik > 0 else 1.0
+    if mevcut_sure + toplam_agirlik <= hedef * 1.15 and olcek >= 1.0:
+        sonuc = [round(v, 2) for v in agirlik]
+    else:
+        sonuc = [round(max(taban_min, v * olcek), 2) for v in agirlik]
+        # Yuvarlama farkini son sahnede hedef butceye yaklastir (alt siniri bozmadan).
+        fark = round(butce - sum(sonuc), 2)
+        if sonuc and sonuc[-1] + fark >= taban_min:
+            sonuc[-1] = round(sonuc[-1] + fark, 2)
+    return {s["id"]: d for s, d in zip(hedef_liste, sonuc)}
+
+
 def plan_taslagi(film):
     """Plani olmayan sahneler icin plan iskeleti (yalniz kimlikler, sure, ses; Ingilizce istem alanlari 'niyet yaz' ile dolar)."""
     sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}
-    var = {p.get("id") for p in sl.get("shots") or []}
-    sahne_no_ile = {str(p.get("scene")) for p in sl.get("shots") or []}
+    mevcut_shots = sl.get("shots") or []
+    var = {p.get("id") for p in mevcut_shots}
+    sahne_no_ile = {str(p.get("scene")) for p in mevcut_shots}
+    sahneler = yukle(film).get("sahneler") or []
+    plansiz = [s for s in sahneler if not (s.get("planlar") or str(s.get("no")) in sahne_no_ile)]
+    mevcut_sure = 0.0
+    for p in mevcut_shots:
+        try:
+            mevcut_sure += max(0.0, float(p.get("duration_s") or 0))
+        except (TypeError, ValueError):
+            pass
+    sureler = _sahne_sureleri(film, sahneler, hedef_sahneler=plansiz, mevcut_sure=mevcut_sure)
     out = []
-    for s in yukle(film).get("sahneler") or []:
-        if s.get("planlar") or str(s.get("no")) in sahne_no_ile:
-            continue
+    for s in plansiz:
         try:
             perde = int(s.get("perde") or 1)
         except (TypeError, ValueError):
@@ -219,7 +313,7 @@ def plan_taslagi(film):
         out.append({"id": f"sc{perde:02d}_sh{n:02d}", "scene": s["no"], "priority": "ESSENTIAL", "engine": _ortak.varsayilan_motor(),
                     "purpose": f"{int(s['no']):02d}. {s.get('baslik', '')}", "characters": list(s.get("karakterler") or []),
                     "location": s.get("mekan") or "", "time": s.get("saat") or "", "props": list(s.get("nesneler") or []),
-                    "duration_s": round(_sure(s), 2), "audio": ", ".join(v for v in (ses.get("ortam"), ses.get("efekt")) if v),
+                    "duration_s": sureler[s["id"]], "audio": ", ".join(v for v in (ses.get("ortam"), ses.get("efekt")) if v),
                     "notes_tr": s.get("olay") or s.get("ozet") or "", "sahne_id": s["id"], "taslak": True})
     return out
 
@@ -241,9 +335,11 @@ def plan_taslagi_yaz(film, planlar):
 
 def ses_taslagi(film):
     """Sahne notlarindan ses plani (ortam, efekt, zaman) ve muzik cue taslagi. Mevcut cue_sheet'e dokunmaz."""
+    sahneler = yukle(film).get("sahneler") or []
+    sureler = _sahne_sureleri(film, sahneler)
     t, ses, cues = 0.0, [], []
-    for s in yukle(film).get("sahneler") or []:
-        d = _sure(s)
+    for s in sahneler:
+        d = sureler[s["id"]]
         n = s.get("ses") or {}
         ses.append({"sahne": s["no"], "id": s["id"], "baslik": s.get("baslik", ""), "giris": round(t, 2), "cikis": round(t + d, 2),
                     "ortam": n.get("ortam", ""), "efekt": n.get("efekt", "")})

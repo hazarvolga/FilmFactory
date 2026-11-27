@@ -492,6 +492,47 @@ def k_onayla(a):
 
 
 # ------------------------------------------------------------------ keyframe: referanstan duzenleme
+GRAFIK_ISARET = (
+    "motion graphic", "motion graphics", "grafik tasarım", "grafik tasarim",
+    "düz grafik", "duz grafik", "flat graphic", "flat vector", "vektörel", "vektorel",
+    "teknik pafta", "technical board", "technical drawing", "technical drafting",
+    "wireframe", "tel kafes", "hairline grid", "hairline ızgara", "hairline izgara",
+    "swiss grid", "orthographic", "isometric", "izometrik", "infographic", "infografik",
+    "sıfır fotogerçekçi", "sifir fotogercekci", "zero photorealistic", "fotogerçekçi değil",
+    "fotogercekci degil", "non-photorealistic",
+)
+
+
+def grafik_niyet_mi(shot, cont=None, brief_metin=""):
+    """Plan, niyet, continuity veya brief grafik tasarim / motion graphic / teknik cizim ise True."""
+    if str((shot or {}).get("engine") or "").strip().lower() == "kod":
+        return True
+    cont = cont or {}
+    parcalar = [
+        ((shot or {}).get("niyet") or {}).get("soz", ""),
+        (shot or {}).get("start_state", ""),
+        (shot or {}).get("action", ""),
+        (shot or {}).get("notes_tr", ""),
+        (shot or {}).get("purpose", ""),
+        cont.get("capture_lock", ""),
+        cont.get("kacinilacaklar", ""),
+        brief_metin or "",
+    ]
+    loc = (shot or {}).get("location")
+    if loc:
+        parcalar.append(_ortak.sureklilik_tarifi((cont.get("locations") or {}).get(loc, "")))
+        loc_v = (cont.get("locations") or {}).get(loc)
+        if isinstance(loc_v, dict):
+            parcalar.append(str(loc_v.get("tr") or ""))
+    for pr in (shot or {}).get("props") or []:
+        parcalar.append(_ortak.sureklilik_tarifi((cont.get("objects") or {}).get(pr, "")))
+        pr_v = (cont.get("objects") or {}).get(pr)
+        if isinstance(pr_v, dict):
+            parcalar.append(str(pr_v.get("tr") or ""))
+    metin = " ".join(str(p) for p in parcalar if p).lower()
+    return any(k in metin for k in GRAFIK_ISARET)
+
+
 def kare_sahnesi(shot, hangi):
     """Keyframe sahne metni. baslangic: start_state varsa durum karesi, yoksa eski bicim; bitis: end_prompt sart.
     Durum karelerine (baslangic ve bitis) yer, zaman, isik ve atmosfer eklenir: iki kare ayni anda gecmeli.
@@ -551,8 +592,16 @@ def k_kare(a):
     if lr:
         refler.append(film / lr)
     w, h = _ortak.kare_boyutu(s.get("aspect") or sl.get("aspect") or "16:9")
-    stil = ("rough graphite pencil storyboard sketch, loose confident lines, grey tones, simple shading, no color, "
-            "film storyboard panel") if a.mod == "eskiz" else "photographic film still, natural light, realistic anatomy"
+    brief_p = film / "00_brief" / "brief.md"
+    brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
+    grafik = grafik_niyet_mi(s, cont, brief_metin)
+    if a.mod == "eskiz":
+        stil = ("rough graphite pencil storyboard sketch, loose confident lines, grey tones, simple shading, no color, "
+                "film storyboard panel")
+    elif grafik:
+        stil = "flat 2D editorial motion graphic design frame, crisp vector lines, clean geometry, no photorealism"
+    else:
+        stil = "photographic film still, natural light, realistic anatomy"
     kl = film / "03_previz" / "keyframes"
     hangi = a.hangi or varsayilan_hangi(s)
     setler = [("baslangic", "")] * (hangi != "bitis") + [("bitis", "__bitis")] * (hangi != "baslangic")
@@ -562,7 +611,7 @@ def k_kare(a):
         for i in range(a.aday):
             seed = a.seed + i
             out = kl / f"{s['id']}__{'eskiz' if a.mod == 'eskiz' else 'ref'}__s{seed}{sonek}.png"
-            _kare_uret(a, out, sahne, seed, (refler, adlar, roller, loc, lr), (w, h, stil))
+            _kare_uret(a, out, sahne, seed, (refler, adlar, roller, loc, lr), (w, h, stil), grafik=grafik)
             print(f"keyframe adayi: {out}")
     ipucu = ("Ajan kurali: adaylari Read ile ac ve incele (el/parmak, eklem, yuz, referansa benzerlik). Kusurlu bolge icin "
              "'gorsel.py duzelt --bolge', ekranlar icin 'gorsel.py ekran'. Secilen: shotlist 'keyframe' alanina.")
@@ -571,7 +620,7 @@ def k_kare(a):
     print(ipucu)
 
 
-def _kare_uret(a, out, sahne, seed, ref, cerceve):
+def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False):
     """Tek aday: referans varsa duzenleme, yoksa metinden uretim."""
     refler, adlar, roller, loc, lr = ref
     w, h, stil = cerceve
@@ -581,9 +630,13 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve):
     loc_rol = roller.get(loc, "texture and space reference only, do not inherit camera framing") if loc else ""
     yer = f"in the place shown in image {len(refler)} ({loc_rol})" if lr else (f"in {loc}" if loc else "")
     kimler = " and ".join(adlar) if adlar else "the scene"
-    prompt = (f"Compose a single film frame: {kimler} {yer}. {sahne}. Keep each person's face, hair, body and "
-              f"clothing, and each referenced object's shape and details, exactly as in their reference image; keep the room textures, lighting mood and props "
-              f"consistent with the location image without copying its exact camera angle. Correct human anatomy, natural hands. {stil}.")
+    if grafik:
+        prompt = (f"Compose a single graphic design frame: {kimler} {yer}. {sahne}. Keep each referenced element's "
+                  f"colors, palette, line weight, geometry and graphic style consistent with the reference images. {stil}.")
+    else:
+        prompt = (f"Compose a single film frame: {kimler} {yer}. {sahne}. Keep each person's face, hair, body and "
+                  f"clothing, and each referenced object's shape and details, exactly as in their reference image; keep the room textures, lighting mood and props "
+                  f"consistent with the location image without copying its exact camera angle. Correct human anatomy, natural hands. {stil}.")
     calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
 
 

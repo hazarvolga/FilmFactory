@@ -80,13 +80,14 @@ export function StoryPanel({ slug, anlatim, notify, trigger, onAddEntity, onGoCo
   };
 
   const d = story?.sinopsis.durum ?? 'yok';
+  const badgeDurum = tab === 'sinopsis' ? d : (story?.senaryo.durum ?? 'yok');
   const canWrite = !!anlatim.trim() && !busy;
   return (
     <section className="panel story-panel-r">
       <div className="panel-title">
         <span>Hikâye</span>
-        <span className={`cast-chip ${durumClass(tab === 'senaryo' ? (story?.senaryo.durum ?? 'yok') : d)}`}>
-          {DURUM_ETIKET[tab === 'senaryo' ? (story?.senaryo.durum ?? 'yok') : d]}
+        <span className={`cast-chip ${durumClass(badgeDurum)}`}>
+          {DURUM_ETIKET[badgeDurum]}
         </span>
       </div>
       <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları">

@@ -110,10 +110,12 @@ export default function App() {
           )}
           {route.page === 'pano' && (
             <PanoPage projects={projects} jobs={jobs} telemetry={telemetry} onOpenFilm={openFilm}
-              onNewFilm={() => setNewFilmOpen(true)} onAllProjects={() => go({ page: 'projeler' })} />
+              onNewFilm={() => setNewFilmOpen(true)} onAllProjects={() => go({ page: 'projeler' })}
+              onProjectsChanged={loadProjects} notify={notify} />
           )}
           {route.page === 'projeler' && (
-            <ProjelerPage projects={projects} onOpenFilm={openFilm} onNewFilm={() => setNewFilmOpen(true)} />
+            <ProjelerPage projects={projects} onOpenFilm={openFilm} onNewFilm={() => setNewFilmOpen(true)}
+              onProjectsChanged={loadProjects} notify={notify} />
           )}
         </main>
       )}

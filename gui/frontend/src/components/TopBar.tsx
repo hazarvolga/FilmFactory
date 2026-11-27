@@ -34,7 +34,7 @@ export function TopBar({ route, projects, telemetry, jobs, detail, onToggleDetai
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <button className="brand" onClick={() => onNavigate({ page: 'pano' })} aria-label="Panoya don">
+        <button className="brand" onClick={() => onNavigate({ page: 'pano' })} aria-label="Panoya dön">
           <div className="brand-mark">FF</div>
           <div>
             <div className="brand-title">FilmFactory Studio</div>
@@ -50,7 +50,8 @@ export function TopBar({ route, projects, telemetry, jobs, detail, onToggleDetai
           ))}
         </nav>
         {route.page === 'film' && (
-          <select className="input-field film-select" aria-label="Acik film" value={route.slug}
+          <select className="input-field film-select" aria-label="Açık film" value={route.slug}
+            title={projects.find((p) => p.slug === route.slug)?.title || route.slug}
             onChange={(e) => onNavigate({ page: 'film', slug: e.target.value, stage: route.stage })}>
             {!projects.some((p) => p.slug === route.slug) && <option value={route.slug}>{route.slug}</option>}
             {projects.map((p) => <option key={p.slug} value={p.slug}>{p.title || p.slug}</option>)}
@@ -59,25 +60,25 @@ export function TopBar({ route, projects, telemetry, jobs, detail, onToggleDetai
       </div>
 
       <div className="topbar-right">
-        <button className="telemetry-pill" onClick={onOpenJobs} title="Arka plan isleri">
+        <button className="telemetry-pill" onClick={onOpenJobs} title="Arka plan işleri">
           <span className={`dot ${runningJobs > 0 ? 'dot-amber' : 'dot-sage'}`} />
-          <span>{runningJobs > 0 ? `${runningJobs} is suruyor` : 'Is yok'}</span>
+          <span>{runningJobs > 0 ? `${runningJobs} iş sürüyor` : 'İş yok'}</span>
         </button>
-        <div className="telemetry-pill" title={ram?.h3_warning || 'Birlesik bellek'}>
+        <div className="telemetry-pill" title={ram?.h3_warning || 'Birleşik bellek'}>
           <span className={`dot ${ram?.h3_preflight_ok ? 'dot-sage' : 'dot-ochre'}`} />
-          <span className="num">{ram ? `Bos ${ram.available_gb.toFixed(1)} / ${ram.total_gb.toFixed(0)} GB` : 'Bellek...'}</span>
+          <span className="num">{ram ? `Boş ${ram.available_gb.toFixed(1)} / ${ram.total_gb.toFixed(0)} GB` : 'Bellek...'}</span>
         </div>
         <div className="telemetry-pill detail-only" title={mlx?.url || ''}>
           <span className={`dot ${mlx?.online ? 'dot-sage' : 'dot-crimson'}`} />
-          <span>{mlx?.online ? `MLX-Serve · ${mlx.model_count} model` : 'MLX-Serve kapali'}</span>
+          <span>{mlx?.online ? `MLX-Serve · ${mlx.model_count} model` : 'MLX-Serve kapalı'}</span>
         </div>
         <div className="telemetry-pill detail-only" title={gpu?.active_job_label || ''}>
           <span className={`dot ${gpu?.busy ? 'dot-crimson' : 'dot-sage'}`} />
-          <span>{gpu?.busy ? `GPU mesgul: ${gpu.external_process || gpu.active_job_label || 'sd-cli'}` : 'GPU uygun'}</span>
+          <span>{gpu?.busy ? `GPU meşgul: ${gpu.external_process || gpu.active_job_label || 'sd-cli'}` : 'GPU uygun'}</span>
         </div>
         <button className="nav-btn" onClick={onToggleDetail} aria-pressed={detail}
-          title="Teknik ayrintilari goster veya gizle">
-          {detail ? 'Sade gorunum' : 'Ayrinti'}
+          title="Teknik ayrıntıları göster veya gizle">
+          {detail ? 'Sade görünüm' : 'Ayrıntı'}
         </button>
       </div>
     </header>

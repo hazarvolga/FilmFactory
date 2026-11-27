@@ -77,16 +77,16 @@ export function ApprovalPanel({ slug, gate, title, notify, refreshKey, showGramm
     <div className="panel" style={{ marginBottom: 16 }}>
       <div className="panel-title">
         <span>{title}</span>
-        <span className={`gate-badge ${open ? 'pass' : 'flag'}`}>{open ? 'Onayli' : 'Onay bekliyor'}</span>
+        <span className={`gate-badge ${open ? 'pass' : 'flag'}`}>{open ? 'Onaylı' : 'Onay bekliyor'}</span>
       </div>
       {open ? (
         <div className="banner-safe">
-          <span>Kapi acik. Onaylanan icerik degisirse onay bayatlar ve yeniden istenir.</span>
+          <span>Kapı açık. Onaylanan içerik değişirse onay bayatlar ve yeniden istenir.</span>
         </div>
       ) : (
         <>
           <div className="banner-warn">
-            <span title={entry?.sorun}>{entry?.sorun ? plainIssue(entry.sorun) : 'Bu kapi icin kayit bulunamadi.'}</span>
+            <span title={entry?.sorun}>{entry?.sorun ? plainIssue(entry.sorun) : 'Bu kapı için kayıt bulunamadı.'}</span>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <input
@@ -94,7 +94,7 @@ export function ApprovalPanel({ slug, gate, title, notify, refreshKey, showGramm
               style={{ flex: 1 }}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Onay notunuz (kayda sizin sozunuzle gecer)"
+              placeholder="Onay notunuz (kayda sizin sözünüzle geçer)"
               aria-label={`${title} onay notu`}
             />
             <button className="btn btn-primary" onClick={handleApprove} disabled={saving || !note.trim()}>

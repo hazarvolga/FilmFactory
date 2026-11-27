@@ -21,6 +21,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -169,20 +170,86 @@ def fcpxml_yaz(yol, baslik, fps, cozunurluk, olaylar, sesler=()):
     yol.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n' + govde + "\n", encoding="utf-8")
 
 
-def rough_render(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
+_SEQ_PATTERNS = (
+    (re.compile(r"^(\d{6})\.png$"), "%06d.png"),
+    (re.compile(r"^frame_(\d{4})\.png$"), "frame_%04d.png"),
+)
+
+
+def overlay_bul(film, shot_id):
+    """03_previz/kod/overlays/ altinda shot_id veya kisa eki (sh01) icin saydam PNG sekansi/tek PNG arar."""
+    if not shot_id:
+        return None
+    kok = Path(film) / "03_previz" / "kod" / "overlays"
+    if not kok.is_dir():
+        return None
+    adaylar = [str(shot_id)]
+    if "_" in str(shot_id):
+        kisa = str(shot_id).split("_")[-1]
+        if kisa and kisa not in adaylar:
+            adaylar.append(kisa)
+    for ad in adaylar:
+        d = kok / ad
+        if d.is_dir():
+            dosyalar = sorted(p.name for p in d.iterdir() if p.is_file())
+            for rx, desen in _SEQ_PATTERNS:
+                eslesen = [(int(m.group(1)), fn) for fn in dosyalar if (m := rx.match(fn))]
+                if eslesen:
+                    eslesen.sort(key=lambda x: x[0])
+                    return {
+                        "tur": "sekans",
+                        "yol": d,
+                        "desen": desen,
+                        "baslangic": eslesen[0][0],
+                        "kare_sayisi": len(eslesen),
+                    }
+        tek = kok / f"{ad}.png"
+        if tek.is_file():
+            return {
+                "tur": "png",
+                "yol": tek,
+                "desen": tek.name,
+                "baslangic": 0,
+                "kare_sayisi": 1,
+            }
+    return None
+
+
+def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
     W, H = cozunurluk
     is_4k = W >= 3840
     pix = "yuv420p10le" if is_4k else "yuv420p"
     girdi, filtre, etiket = [], [], []
+    in_idx = 0
     for i, o in enumerate(olaylar):
+        v_idx = in_idx
+        in_idx += 1
         girdi += ["-i", str(o["yol"])]
         bas, son = o["giris"], o["cikis"]
-        filtre.append(f"[{i}:v]trim=start_frame={bas}:end_frame={son},setpts=PTS-STARTPTS,"
-                      f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:out_range=tv:out_color_matrix=bt709,crop={W}:{H},"
-                      f"fps={fps},format={pix},setsar=1[v{i}]")
+        ov = o.get("overlay")
+        if ov:
+            ov_idx = in_idx
+            in_idx += 1
+            if ov["tur"] == "sekans":
+                girdi += ["-framerate", str(fps), "-start_number", str(ov["baslangic"]), "-i", str(ov["yol"] / ov["desen"])]
+            else:
+                girdi += ["-loop", "1", "-framerate", str(fps), "-i", str(ov["yol"])]
+            filtre.append(
+                f"[{v_idx}:v]trim=start_frame={bas}:end_frame={son},setpts=PTS-STARTPTS,"
+                f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:out_range=tv:out_color_matrix=bt709,crop={W}:{H},"
+                f"fps={fps},setsar=1[vb{i}]"
+            )
+            filtre.append(f"[{ov_idx}:v]setpts=PTS-STARTPTS,scale={W}:{H}:flags=lanczos,format=rgba,setsar=1[vo{i}]")
+            filtre.append(f"[vb{i}][vo{i}]overlay=0:0:shortest=1,format={pix},setsar=1[v{i}]")
+        else:
+            filtre.append(
+                f"[{v_idx}:v]trim=start_frame={bas}:end_frame={son},setpts=PTS-STARTPTS,"
+                f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:out_range=tv:out_color_matrix=bt709,crop={W}:{H},"
+                f"fps={fps},format={pix},setsar=1[v{i}]"
+            )
         sure = (son - bas) / fps
         if o["meta"]["ses"]:
-            filtre.append(f"[{i}:a]atrim=start={bas / fps:.6f}:end={son / fps:.6f},asetpts=PTS-STARTPTS,"
+            filtre.append(f"[{v_idx}:a]atrim=start={bas / fps:.6f}:end={son / fps:.6f},asetpts=PTS-STARTPTS,"
                           f"aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:{sure:.6f}[a{i}]")
         else:
             filtre.append(f"aevalsrc=0|0:d={sure:.6f}:s=48000,aformat=channel_layouts=stereo[a{i}]")
@@ -194,8 +261,9 @@ def rough_render(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
     kat = ["[a0]volume=0[ak]" if klip_db is None else f"[a0]volume={klip_db}dB[ak]"]
     et = ["[ak]"]
     for j, s_ in enumerate(sesler):
+        idx = in_idx
+        in_idx += 1
         girdi += ["-i", str(s_["yol"])]
-        idx = len(olaylar) + j
         ms = int(s_["at"] * 1000)
         fz = ""
         if s_.get("fade_in"):
@@ -216,9 +284,13 @@ def rough_render(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
               if is_4k else ["-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p",
                              "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"])
     ab = "320k" if is_4k else "192k"
-    cmd = ["ffmpeg", "-v", "error", "-y"] + girdi + ["-filter_complex", ";".join(filtre), "-map", "[v]", "-map", "[a]",
-                                                    *vcodec,
-                                                    "-c:a", "aac", "-b:a", ab, "-movflags", "+faststart", str(cikti)]
+    return ["ffmpeg", "-v", "error", "-y"] + girdi + ["-filter_complex", ";".join(filtre), "-map", "[v]", "-map", "[a]",
+                                                       *vcodec,
+                                                       "-c:a", "aac", "-b:a", ab, "-movflags", "+faststart", str(cikti)]
+
+
+def rough_render(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0):
+    cmd = rough_cmd(cikti, fps, cozunurluk, olaylar, sesler, klip_db)
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         hata("ffmpeg kaba kurgu basarisiz:\n" + r.stderr[-1500:])
@@ -232,6 +304,8 @@ def main():
     ap.add_argument("--render-yok", action="store_true", help="MP4 uretme, yalniz EDL + FCPXML")
     ap.add_argument("--upscale-eksik", action="store_true", help="master: eksik 4K'leri uret (klip basina ~3,9 sn/kare)")
     ap.add_argument("--etiket", help="cikti adina ek (varsayilan: edit_<etiket>.json'dan)")
+    ap.add_argument("--katman-bindir", action="store_true",
+                    help="03_previz/kod/overlays/ altindaki saydam motion graphic katmanlarini videoya bindir")
     ap.add_argument("--kapi-atla", metavar="GEREKCE", help="kapiyi yonetmenin acik gerekcesiyle atla; onaylar.json ve durum raporuna yazilir")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
@@ -277,15 +351,17 @@ def main():
                 raw = film / "04_cekim" / "raw" / f"{hedef_take}.avi"
                 src = raw if raw.exists() else film / "04_cekim" / "takes" / f"{hedef_take}.mp4"
                 eksik_4k.append((src, yol))
+                ov = overlay_bul(film, k.get("shot")) if a.katman_bindir else None
                 olaylar.append({"yol": yol, "giris": giris, "cikis": cikis, "meta": None, "src": src, "orj": meta,
-                                "take": kurgu_take})
+                                "take": kurgu_take, "overlay": ov})
                 continue
             meta4 = probe(yol)
             if meta4["kare"] != meta["kare"]:
                 cikis = min(cikis, meta4["kare"])
                 giris = min(giris, cikis - 1)
             meta = meta4
-        olaylar.append({"yol": yol, "giris": giris, "cikis": cikis, "meta": meta, "take": kurgu_take})
+        ov = overlay_bul(film, k.get("shot")) if a.katman_bindir else None
+        olaylar.append({"yol": yol, "giris": giris, "cikis": cikis, "meta": meta, "take": kurgu_take, "overlay": ov})
 
     # kapi kurguda gercekten kullanilan take'e bakar (master: kilit take; tasarim 7.7 madde 3)
     plan_klipleri = [{"shot": k["shot"], "take": o["take"],
@@ -328,7 +404,8 @@ def main():
     print(f"Ses seritleri: {len(sesler)} ({', '.join(sorted({x.get('rol', 'effects') for x in sesler})) or '-'})")
     print(f"Zaman cizelgesi: {len(olaylar)} klip, {toplam} kare ({toplam / fps:.2f} sn), {coz[0]}x{coz[1]} @ {fps}")
     for o in olaylar:
-        print(f"  {o['yol'].name}  [{o['giris']}-{o['cikis']})  {o['meta']['w']}x{o['meta']['h']}")
+        ek = f"  + katman: {o['overlay']['yol'].relative_to(film)}" if o.get("overlay") else ""
+        print(f"  {o['yol'].name}  [{o['giris']}-{o['cikis']})  {o['meta']['w']}x{o['meta']['h']}{ek}")
     if a.dry_run:
         return
 

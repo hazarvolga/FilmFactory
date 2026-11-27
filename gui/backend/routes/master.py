@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from ..editors import sync_edit_clips_from_selected
 from ..guards import dry_run_store, resolve_project_path, validate_slug, film_arg
 from ..readers import read_edit_overview, read_master
 from ..runner import runner
@@ -17,6 +18,7 @@ router = APIRouter(tags=["master"])
 class RoughEditRequest(BaseModel):
     render_yok: bool = False
     edit_rel_path: str | None = None
+    katman_bindir: bool = False
 
 
 class KineticEditRequest(BaseModel):
@@ -57,15 +59,27 @@ async def get_edit(slug: str) -> dict[str, Any]:
     return read_edit_overview(slug)
 
 
+@router.post("/projects/{slug}/edit/sync-selected")
+async def sync_edit_selected(slug: str) -> dict[str, Any]:
+    """Refreshes 05_kurgu/edit.json `klipler` from Dailies SECILDI takes in shotlist order."""
+    validate_slug(slug)
+    res = sync_edit_clips_from_selected(slug, force=True)
+    return {**res, "edit": read_edit_overview(slug)}
+
+
 @router.post("/projects/{slug}/edit/rough")
 async def run_rough_edit(slug: str, body: RoughEditRequest) -> dict[str, Any]:
     validate_slug(slug)
     argv = [film_arg(slug)]
     if body.render_yok:
         argv.append("--render-yok")
+    if body.katman_bindir:
+        argv.append("--katman-bindir")
     if body.edit_rel_path:
         edit_p = resolve_project_path(slug, body.edit_rel_path, must_exist=True)
         argv.extend(["--edit", str(edit_p)])
+    else:
+        sync_edit_clips_from_selected(slug, force=False)
     job = await runner.start_job("kurgu", argv, label=f"Kaba Kurgu & EDL/FCPXML: {slug}", slug=slug)
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 

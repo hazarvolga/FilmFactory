@@ -6,6 +6,7 @@ import csv
 import json
 import os
 import re
+import struct
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -171,6 +172,29 @@ def _check_gates(film_dir: Path, shotlist: dict[str, Any]) -> tuple[str, str]:
     return brief_err, h3_err
 
 
+def _dir_size_bytes(root: Path) -> int:
+    """Fast recursive file size sum (skips symlinks, ignores transient OSError)."""
+    total = 0
+    stack = [root]
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    try:
+                        if entry.is_symlink():
+                            continue
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(Path(entry.path))
+                        else:
+                            total += entry.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return total
+
+
 def list_projects() -> list[dict[str, Any]]:
     if not FILMLER_DIR.exists():
         return []
@@ -200,6 +224,7 @@ def list_projects() -> list[dict[str, Any]]:
             "gpu_hours_total": state_info["gpu_hours_total"],
             "brief_gate_error": brief_err,
             "h3_gate_error": h3_err,
+            "disk_bytes": _dir_size_bytes(entry),
         })
     return projects
 
@@ -398,10 +423,44 @@ def _find_shot_candidates(film_dir: Path, shot_id: str, active_rel: str | None) 
     return candidates
 
 
+def _keyframe_meta(film_dir: Path, rel_path: str | None, specs: dict[str, str]) -> tuple[str | None, str | None]:
+    """Reads actual PNG width x height from header and infers layer (taslak|orta|kilit) from filename."""
+    if not rel_path:
+        return None, None
+    p = film_dir / rel_path
+    if not p.exists():
+        return None, None
+    name = p.name.lower()
+    layer: str | None = None
+    if "__taslak__" in name:
+        layer = "taslak"
+    elif "__orta__" in name:
+        layer = "orta"
+    elif "__kilit__" in name:
+        layer = "kilit"
+
+    size_str: str | None = None
+    try:
+        with p.open("rb") as f:
+            head = f.read(24)
+        if len(head) >= 24 and head[:8] == b"\x89PNG\r\n\x1a\n":
+            w, h = struct.unpack(">II", head[16:24])
+            if w > 0 and h > 0:
+                size_str = f"{w}x{h}"
+    except OSError:
+        pass
+
+    if not size_str and layer:
+        key = {"taslak": "keyframe_taslak_res", "orta": "keyframe_orta_res", "kilit": "keyframe_res"}[layer]
+        size_str = specs.get(key)
+    return size_str, layer
+
+
 def read_storyboard(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
     gates_store = _read_json(film_dir / "03_previz" / ".gui_gates.json", {}) or {}
+    cont = _read_json(film_dir / "continuity.json", {}) or {}
     aspect = _normalize_aspect(shotlist.get("aspect"))
     specs = ASPECT_SPECS[aspect]
 
@@ -417,6 +476,7 @@ def read_storyboard(slug: str) -> dict[str, Any]:
                     active_rel = f"03_previz/keyframes/{matches[-1].name}"
         has_kf = bool(active_rel and (film_dir / active_rel).exists())
         cands = _find_shot_candidates(film_dir, sid, active_rel if has_kf else None)
+        kf_size, kf_layer = _keyframe_meta(film_dir, active_rel if has_kf else None, specs)
         saved_gate = gates_store.get(sid, {})
         gates = {
             "bakis_yonu": bool(saved_gate.get("bakis_yonu", has_kf)),
@@ -437,7 +497,13 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "start_state": shot.get("start_state", ""),
             "action": shot.get("action", ""),
             "lighting": shot.get("lighting", ""),
+            "location": shot.get("location") or "",
+            "props": list(shot.get("props") or []),
+            "characters": list(shot.get("characters") or []),
+            "time": shot.get("time") or "",
             "keyframe": active_rel if has_kf else None,
+            "keyframe_size": kf_size,
+            "keyframe_layer": kf_layer,
             "candidates": cands,
             "gates": gates,
         })
@@ -461,6 +527,11 @@ def read_storyboard(slug: str) -> dict[str, Any]:
         "aspect_specs": specs,
         "fps": int(shotlist.get("fps") or 24),
         "shots": shots_out,
+        "continuity_options": {
+            "locations": sorted((cont.get("locations") or {}).keys()),
+            "objects": sorted((cont.get("objects") or {}).keys()),
+            "characters": sorted((cont.get("characters") or {}).keys()),
+        },
         "boards": boards,
         "animatics": animatics,
     }
@@ -724,6 +795,31 @@ def read_dailies(slug: str) -> dict[str, Any]:
     }
 
 
+def _find_overlay_shots(film_dir: Path) -> list[str]:
+    """Finds shot IDs from shotlist.json that have a PNG sequence dir or PNG file under 03_previz/kod/overlays/."""
+    overlays_dir = film_dir / "03_previz" / "kod" / "overlays"
+    if not overlays_dir.is_dir():
+        return []
+    shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
+    matched: list[str] = []
+    for shot in shotlist.get("shots", []):
+        sid = str(shot.get("id") or "").strip()
+        if not sid:
+            continue
+        short = sid.split("_")[-1]
+        candidates = [sid] if short == sid else [sid, short]
+        found = False
+        for cand in candidates:
+            png_file = overlays_dir / f"{cand}.png"
+            seq_dir = overlays_dir / cand
+            if png_file.is_file() or (seq_dir.is_dir() and any(seq_dir.glob("*.png"))):
+                found = True
+                break
+        if found:
+            matched.append(sid)
+    return matched
+
+
 def read_edit_overview(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     edit_json = _read_json(film_dir / "05_kurgu" / "edit.json", {"fps": 24, "klipler": [], "ses": []}) or {}
@@ -743,6 +839,7 @@ def read_edit_overview(slug: str) -> dict[str, Any]:
         "edit_json": edit_json,
         "hareket_ready": (kurgu_dir / "hareket.json").exists(),
         "anlar_ready": (kurgu_dir / "anlar.json").exists(),
+        "overlay_shots": _find_overlay_shots(film_dir),
         "exports": exports,
     }
 

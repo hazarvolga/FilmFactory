@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import re
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..editors import vote_take
+from ..editors import delete_take, purge_rejected_takes, vote_take
 from ..approvals import SHOOT_GATES, closed_for, read_approvals
 from ..guards import (
     film_arg,
@@ -49,6 +50,40 @@ class ShootRequest(BaseModel):
 class VoteRequest(BaseModel):
     karar: str
     not_: str | None = None
+
+
+KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik")
+PLAN_LIST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.,-]{0,200}$")
+SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
+
+
+class KodRenderRequest(BaseModel):
+    plan: str | None = None
+    sablon: Literal["pafta", "baslik", "veri", "jenerik"] | None = None
+    size: str | None = None
+    fps: int | None = None
+    dry_run: bool = False
+
+
+def _build_kod_argv(slug: str, body: KodRenderRequest) -> list[str]:
+    argv = [film_arg(slug)]
+    if body.plan and body.plan.strip():
+        plan_clean = body.plan.strip()
+        if not PLAN_LIST_RE.fullmatch(plan_clean):
+            raise HTTPException(status_code=400, detail=f"Gecersiz plan kimligi: {plan_clean!r}")
+        argv.extend(["--plan", plan_clean])
+    if body.sablon:
+        argv.extend(["--sablon", body.sablon])
+    if body.size and body.size.strip():
+        size_clean = body.size.strip()
+        if not SIZE_RE.fullmatch(size_clean):
+            raise HTTPException(status_code=422, detail=f"Gecersiz boyut (orn. 1920x1080): {size_clean!r}")
+        argv.extend(["--size", size_clean])
+    if body.fps is not None:
+        if not (12 <= body.fps <= 60):
+            raise HTTPException(status_code=422, detail="FPS 12 ile 60 arasinda olmalidir.")
+        argv.extend(["--fps", str(body.fps)])
+    return argv
 
 
 def _layer_resolution(katman: str, specs: dict[str, str], fallback: str) -> str:
@@ -215,3 +250,69 @@ async def patch_take_vote(slug: str, take_id: str, body: VoteRequest) -> dict[st
     res = vote_take(slug, take_id, body.karar, note=body.not_)
     await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
     return {**res, "dailies": read_dailies(slug)}
+
+
+@router.delete("/projects/{slug}/dailies/{take_id}")
+async def delete_dailies_take(slug: str, take_id: str) -> dict[str, Any]:
+    """Moves a take's media files to Trash and removes its take-log.csv entry."""
+    validate_slug(slug)
+    res = delete_take(slug, take_id)
+    await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+    return {**res, "dailies": read_dailies(slug)}
+
+
+@router.post("/projects/{slug}/dailies/purge-rejected")
+async def post_purge_rejected_takes(slug: str) -> dict[str, Any]:
+    """Moves all RED takes' media files to Trash and removes their rows from take-log.csv."""
+    validate_slug(slug)
+    res = purge_rejected_takes(slug)
+    if res["purged_count"] > 0:
+        await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+    return {**res, "dailies": read_dailies(slug)}
+
+
+@router.post("/projects/{slug}/kod/render")
+async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
+    """Renders programmatic HTML Canvas 2D shots (`sinema.py kod`, CPU only, no GPU lock)."""
+    validate_slug(slug)
+    argv = _build_kod_argv(slug, body)
+
+    if body.dry_run:
+        code, out, err = await runner.run_capture("kod", [*argv, "--dry-run", "--json"], timeout=30.0)
+        parsed: dict[str, Any] | None = None
+        for line in reversed(out.splitlines()):
+            s = line.strip()
+            if s.startswith("{"):
+                try:
+                    parsed = json.loads(s)
+                    break
+                except ValueError:
+                    pass
+        return {
+            "dry_run": True,
+            "ok": code == 0,
+            "exit_code": code,
+            "plan": body.plan,
+            "estimate": "CPU / HTML Canvas · GPU kullanmaz · 1080p",
+            "data": parsed,
+            "stdout": out,
+            "stderr": err,
+        }
+
+    async def _on_done(_code: int) -> None:
+        await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+
+    label = f"Kodla uret: {slug}" + (f" / {body.plan.strip()}" if body.plan and body.plan.strip() else "")
+    job = await runner.start_job(
+        "kod",
+        argv,
+        label=label,
+        slug=slug,
+        is_gpu=False,
+        on_finish=_on_done,
+    )
+    return {
+        "ok": True,
+        "job_id": job.job_id,
+        "stream_url": f"/api/jobs/{job.job_id}/stream",
+    }

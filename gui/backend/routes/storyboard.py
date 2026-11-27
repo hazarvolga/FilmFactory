@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..approvals import apply_to_storyboard, read_approvals, set_keyframe_gate
-from ..editors import archive_keyframe_version, order_state, reorder_shots, undo_reorder, update_shot_gate
+from ..editors import (
+    archive_keyframe_version,
+    order_state,
+    reorder_shots,
+    undo_reorder,
+    update_shot_gate,
+    update_shot_meta,
+)
 from ..guards import dry_run_store, resolve_project_path, validate_slug, film_arg
 from ..readers import read_storyboard
 from ..runner import runner
@@ -20,6 +27,12 @@ router = APIRouter(tags=["storyboard"])
 class GatePatchRequest(BaseModel):
     gates: dict[str, bool] | None = None
     keyframe: str | None = None
+
+
+class ShotMetaPatchRequest(BaseModel):
+    engine: Literal["h3", "kod"] | None = None
+    location: str | None = None
+    props: list[str] | None = None
 
 
 class KeyframeGenerateRequest(BaseModel):
@@ -90,6 +103,20 @@ async def patch_shot_gate(slug: str, shot_id: str, body: GatePatchRequest) -> di
     if body.gates is not None:
         await set_keyframe_gate(slug, shot_id, body.gates)
     return {**res, "storyboard": apply_to_storyboard(slug, read_storyboard(slug), await read_approvals(slug))}
+
+
+@router.patch("/projects/{slug}/shots/{shot_id}/meta")
+async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -> dict[str, Any]:
+    """Updates a shot's engine (h3|kod) and/or continuity links (location, props) in shotlist.json."""
+    validate_slug(slug)
+    res = update_shot_meta(
+        slug,
+        shot_id,
+        engine=body.engine,
+        location=body.location,
+        props=body.props,
+    )
+    return {**res, "storyboard": await _storyboard(slug)}
 
 
 @router.post("/projects/{slug}/keyframes/generate")

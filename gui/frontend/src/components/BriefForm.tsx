@@ -63,7 +63,7 @@ export function BriefForm({ slug, briefMd, anlatim, onChange, onAnlatim, notify,
     const m = meta(r.key);
     const id = `brief-${r.index}`;
     const common = {
-      id, className: 'input-field', value: r.value, placeholder: m.placeholder,
+      id, className: 'input-field', value: r.value, placeholder: r.hint || m.placeholder,
       'aria-invalid': m.required && !r.value.trim(),
     };
     return (
@@ -74,7 +74,7 @@ export function BriefForm({ slug, briefMd, anlatim, onChange, onAnlatim, notify,
         </label>
         <span className="hint">{m.help}</span>
         {m.long
-          ? <textarea {...common} rows={2} onChange={(e) => set(r.index, e.target.value)} />
+          ? <AutoText {...common} onChange={(e) => set(r.index, e.target.value)} />
           : <input {...common} onChange={(e) => set(r.index, e.target.value)} />}
         {m.options && (
           <div className="chip-row" role="group" aria-label={`${r.label} seçenekleri`}>

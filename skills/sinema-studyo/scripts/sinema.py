@@ -15,6 +15,7 @@
   gorsel      karakter karti, mekan plakasi, referanstan keyframe, bolgesel duzeltme, detay, ekran bindirme (gorsel.py)
   medya       FLUX keyframe, ACE-Step, Stable Audio     (mlx_medya.py)
   cekim       MiniMax H3 cekim kuyrugu                  (cekim_kuyrugu.py)
+  kod         HTML Canvas 2D (cinecode) motion graphic  (kod.py)
   motor       engines/*.json profilli diger motorlar    (motor.py)
   kare        kontakt sayfasi, son kare, dikis          (frames.py)
   kurgu       edit.json -> rough MP4 + FCPXML/EDL + 4K  (kurgu_cikar.py)
@@ -41,7 +42,7 @@ import sys
 
 KOMUT = {
     "doctor": "doctor.py", "baslat": "film_baslat.py", "durum": "durum.py", "storyboard": "storyboard.py",
-    "medya": "mlx_medya.py", "cekim": "cekim_kuyrugu.py", "motor": "motor.py", "kare": "frames.py",
+    "medya": "mlx_medya.py", "cekim": "cekim_kuyrugu.py", "kod": "kod.py", "motor": "motor.py", "kare": "frames.py",
     "kurgu": "kurgu_cikar.py", "besteci": "besteci.py", "ses": "ses.py", "vurus": "beats.py", "miks": "mix.py",
     "renk": "color.py", "bitir": "finish.py", "lisans": "lisans_raporu.py", "dublaj": "dublaj.py",
     "sosyal": "sosyal.py", "afis": "afis.py", "inceleme": "inceleme.py", "kuyruk": "kuyruk.py", "arsiv": "arsiv.py",

@@ -91,6 +91,9 @@ export function ScenarioTab({ slug, story, apply, notify, onAddEntity }: Props) 
         </span>
       </div>
       {d === 'bayat' && <div className="banner-warn"><span>Sinopsis değişti, senaryo bayat. Sahneleri gözden geçirip "Kaydet" deyin ya da yeniden yazın.</span></div>}
+      {story.senaryo.detayli < story.senaryo.sahne && (
+        <p className="hint">Senaryoyu onaylamak için önce &apos;Ayrıntıları yaz&apos;ı çalıştırın.</p>
+      )}
       {busy === 'detay' && <p className="hint working-line">Sahneler tek tek yazılıyor… sahne başına birkaç saniye.</p>}
 
       <div className="scene-list">
@@ -105,7 +108,6 @@ export function ScenarioTab({ slug, story, apply, notify, onAddEntity }: Props) 
                 <button className="btn btn-ghost btn-sm" aria-label="Sahneyi sil" onClick={() => setScenes(scenes.filter((_, j) => j !== i).map((x, k) => ({ ...x, no: k + 1 })))}>Sil</button>
               </span>
             </div>
-            {s.slugline && <div className="hint mono">{s.slugline}</div>}
             <div className="tag-row ent-row">
               {TURLER.flatMap(([k, tur]) => {
                 const v = s[k] as string | string[] | undefined;

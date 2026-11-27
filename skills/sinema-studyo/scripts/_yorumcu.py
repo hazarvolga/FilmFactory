@@ -75,9 +75,10 @@ Write ONLY English. Never leave a Turkish word; translate every noun and verb.
 ozne: the main subject as a short noun phrase (e.g. "a steaming coffee cup", "the old wooden door").
 hedef: what the action is directed at, as a short noun phrase, or "" if nothing.
 eylem: what the subject does, a verb phrase in present simple, third person (e.g. "slams shut in the wind").
-baslangic: what the first frame shows, a short noun phrase. bitis: what the last frame shows, a short noun phrase.
+baslangic: what the first frame shows, preserving explicit colors, hex codes (e.g. #0F1115), key subject details, and graphic/wireframe/isometric descriptors if the director stated them in soz.
+bitis: what the last frame shows, a short noun phrase preserving explicit visual details.
 ses: the sound event in English, or "" if the card has none.
-No camera words, no style words. If a Turkish field is empty, leave the English one empty.
+No invented camera words. Keep explicit visual/graphic design descriptors from soz. If a Turkish field is empty, leave the English one empty.
 Return only the JSON."""
 
 EN_SEMA = {

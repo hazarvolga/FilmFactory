@@ -28,20 +28,20 @@ export function StoryboardSteps({ data, intent, onBuildBoard }: Props) {
 
   const steps: Step[] = [
     { label: 'Plan niyetleri', done: niyetOk === n,
-      hint: `${niyetOk}/${n} onayli. Karta tiklayin, cumlenizi yazin ve "Niyeti onayla" deyin.` },
+      hint: `${niyetOk}/${n} onaylı. Karta tıklayın, cümlenizi yazın ve "Niyeti onayla" deyin.` },
     { label: 'Kareler', done: withFrame === n && endOk === twoFrame.length,
-      hint: `${withFrame}/${n} keyframe${twoFrame.length ? `, ${endOk}/${twoFrame.length} bitis karesi` : ''}. Kartta "Keyframe uret".` },
-    { label: 'Goz denetimi', done: eyeOk === n,
-      hint: `${eyeOk}/${n} kare. Her kartta Bakis yonu, Anatomi ve Fizik rozetlerini kontrol edip isaretleyin.` },
-    { label: 'Pafta', done: boardReady, hint: boardReady ? 'Pafta hazir.' : 'Kareler tamamsa paftayi olusturun.' },
-    { label: 'Storyboard onayi', done: sbOk, hint: sbRequired
-        ? 'Paftaya bakip asagidaki onay kutusuna kendi notunuzu yazin.'
-        : 'Bu film eski hatta: onay kutusu yok. Paftaya bakip kareleri kontrol etmeniz yeterli.' },
+      hint: `${withFrame}/${n} keyframe${twoFrame.length ? `, ${endOk}/${twoFrame.length} bitiş karesi` : ''}. Kartta "Keyframe üret".` },
+    { label: 'Göz denetimi', done: eyeOk === n,
+      hint: `${eyeOk}/${n} kare. Her kartta Bakış yönü, Anatomi ve Fizik rozetlerini kontrol edip işaretleyin.` },
+    { label: 'Pafta', done: boardReady, hint: boardReady ? 'Pafta hazır.' : 'Kareler tamamsa paftayı oluşturun.' },
+    { label: 'Storyboard onayı', done: sbOk, hint: sbRequired
+        ? 'Paftaya bakıp aşağıdaki onay kutusuna kendi notunuzu yazın.'
+        : 'Bu film eski hatta: onay kutusu yok. Paftaya bakıp kareleri kontrol etmeniz yeterli.' },
   ];
   const next = steps.findIndex((s) => !s.done);
 
   return (
-    <nav className="sb-steps panel" aria-label="Storyboard adimlari">
+    <nav className="sb-steps panel" aria-label="Storyboard adımları">
       <ol>
         {steps.map((s, i) => (
           <li key={s.label} className={s.done ? 'done' : i === next ? 'next' : ''} aria-current={i === next ? 'step' : undefined}>
@@ -52,11 +52,11 @@ export function StoryboardSteps({ data, intent, onBuildBoard }: Props) {
       </ol>
       {next >= 0 ? (
         <div className="sb-next">
-          <span><strong>Siradaki:</strong> {steps[next].hint}</span>
-          {steps[next].label === 'Pafta' && <button className="btn btn-sm btn-primary" onClick={onBuildBoard}>Pafta olustur</button>}
+          <span><strong>Sıradaki:</strong> {steps[next].hint}</span>
+          {steps[next].label === 'Pafta' && <button className="btn btn-sm btn-primary" onClick={onBuildBoard}>Pafta Oluştur</button>}
         </div>
       ) : (
-        <div className="sb-next"><span>Storyboard tamam. Muzik ve cekim adimlarina gecebilirsiniz.</span></div>
+        <div className="sb-next"><span>Storyboard tamam. Müzik ve çekim adımlarına geçebilirsiniz.</span></div>
       )}
     </nav>
   );

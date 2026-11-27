@@ -90,23 +90,29 @@ export function ShotViewer({ slug, shots, selectedId, animatic, stale = false, o
       </div>
       {showAnimatic && animatic ? (
         <>
-          <video ref={video} controls preload="metadata" className="viewer-media" src={mediaUrl(slug, animatic.rel_path)}
-            onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onTimeUpdate={onTime}
-            onPlay={() => { if (!selectedId) stopAt.current = null; }} />
+          <div className="viewer-stage">
+            <video ref={video} controls preload="metadata" className="viewer-media" src={mediaUrl(slug, animatic.rel_path)}
+              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onTimeUpdate={onTime}
+              onPlay={() => { if (!selectedId) stopAt.current = null; }} />
+          </div>
           {animatic && duration !== null && !aligned && !stale && (
             <p className="hint">
-              Bu animatik plan sirasiyla birebir ortusmuyor ({duration.toFixed(1)} sn, planlarin toplami {total.toFixed(1)} sn);
-              bir karta tiklayinca o plan burada ayri gosterilir.
+              Bu animatik plan sırasıyla birebir örtüşmüyor ({duration.toFixed(1)} sn, planların toplamı {total.toFixed(1)} sn);
+              bir karta tıklayınca o plan burada ayrı gösterilir.
             </p>
           )}
         </>
       ) : selected && takes[selected.id] ? (
-        <video key={takes[selected.id]} controls autoPlay preload="metadata" className="viewer-media"
-          src={mediaUrl(slug, takes[selected.id])} />
+        <div className="viewer-stage">
+          <video key={takes[selected.id]} controls autoPlay preload="metadata" className="viewer-media"
+            src={mediaUrl(slug, takes[selected.id])} />
+        </div>
       ) : selected?.keyframe ? (
-        <img key={selected.keyframe} className="viewer-media" src={mediaUrl(slug, selected.keyframe)} alt={`${selected.id} keyframe`} />
+        <div className="viewer-stage">
+          <img key={selected.keyframe} className="viewer-media" src={mediaUrl(slug, selected.keyframe)} alt={`${selected.id} keyframe`} />
+        </div>
       ) : (
-        <p className="hint">Bu planin henuz keyframe'i ya da take'i yok.</p>
+        <p className="hint">Bu planın henüz keyframe&apos;i ya da take&apos;i yok.</p>
       )}
     </div>
   );

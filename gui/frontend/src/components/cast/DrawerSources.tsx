@@ -74,12 +74,18 @@ export function DrawerSources({ slug, group, id, selected, busy, notify, onChang
       <div className="drawer-row">
         <label htmlFor="cast-foto">Gerçek fotoğraf (yer ya da nesne için)</label>
         <span className="hint">Gerçek bir yeri doğru çizdirmek için kendi fotoğrafınızı ekleyin; üretim onun şeklini ve oranlarını referans alır.</span>
-        <input id="cast-foto" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
-        {selected?.kind === 'foto' && (
-          <button className="btn btn-sm" disabled={!!busy} onClick={() => onFromPhoto(selected.rel_path)}>
-            Seçili fotoğrafı referans alarak üret
-          </button>
-        )}
+        <div className="actions-row">
+          <label htmlFor="cast-foto" className="btn btn-sm file-upload-btn">
+            Fotoğraf seç (PNG / JPG / WebP)
+          </label>
+          <input id="cast-foto" className="sr-only" type="file" accept="image/png,image/jpeg,image/webp"
+            onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
+          {selected?.kind === 'foto' && (
+            <button className="btn btn-sm" disabled={!!busy} onClick={() => onFromPhoto(selected.rel_path)}>
+              Seçili fotoğrafı referans alarak üret
+            </button>
+          )}
+        </div>
       </div>
     </>
   );

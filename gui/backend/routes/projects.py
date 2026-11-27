@@ -7,17 +7,18 @@ import json
 import mimetypes
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from ..approvals import skill_error
 from ..brief_draft import draft_brief, unload_model
 from ..config import FILMLER_DIR
 from ..continuity_draft import draft_continuity
 from ..editors import link_shots, save_brief, save_continuity
-from ..guards import film_arg, resolve_project_path, validate_slug
+from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
 from ..readers import list_projects, read_brief, read_continuity, read_project_state
 from ..runner import runner
 from .intent import _image_job_running
@@ -227,3 +228,75 @@ async def put_shot_links(slug: str, body: ShotLinksRequest) -> dict[str, Any]:
     """Binds shots to saved continuity ids (location, time, characters)."""
     validate_slug(slug)
     return {"updated": link_shots(slug, body.links)}
+
+
+class ProjectCleanupRequest(BaseModel):
+    mode: Literal["ara_dosyalar", "tum_proje"]
+    confirm_slug: str = ""
+    permanent: bool = False
+
+
+def _parse_arsiv_json(out: str) -> dict[str, Any]:
+    text = out.strip()
+    if text.startswith("{"):
+        try:
+            data = json.loads(text)
+            if isinstance(data, dict):
+                return data
+        except ValueError:
+            pass
+    for line in reversed(text.splitlines()):
+        s = line.strip()
+        if s.startswith("{"):
+            try:
+                data = json.loads(s)
+                if isinstance(data, dict):
+                    return data
+            except ValueError:
+                pass
+    raise HTTPException(status_code=502, detail="Arsiv komutunun JSON ciktisi okunamadi.")
+
+
+def _slug_busy(slug: str) -> bool:
+    if _image_job_running():
+        return True
+    return any(j.get("status") == "running" and j.get("slug") == slug for j in runner.list_jobs())
+
+
+@router.get("/projects/{slug}/disk")
+async def get_project_disk(slug: str) -> dict[str, Any]:
+    """Reports total, cleanable intermediate, and preserved byte sizes via `sinema.py arsiv boyut --json`."""
+    validate_slug(slug)
+    get_project_dir(slug)
+    code, out, err = await runner.run_capture("arsiv", ["boyut", film_arg(slug), "--json"], timeout=30.0)
+    if code != 0:
+        raise HTTPException(status_code=422 if code == 2 else 500, detail=skill_error(out, err))
+    return _parse_arsiv_json(out)
+
+
+@router.post("/projects/{slug}/cleanup")
+async def post_project_cleanup(slug: str, body: ProjectCleanupRequest) -> dict[str, Any]:
+    """Two-tier safe project cleanup (`ara_dosyalar`) or full delete (`tum_proje`) via `sinema.py arsiv`."""
+    validate_slug(slug)
+    get_project_dir(slug)
+    if _slug_busy(slug):
+        raise HTTPException(
+            status_code=409,
+            detail="Bu proje icin aktif bir is veya cekim calisiyor; bitince tekrar deneyin.",
+        )
+
+    if body.mode == "ara_dosyalar":
+        args = ["temizle", film_arg(slug), "--json", *(["--kalici"] if body.permanent else [])]
+    else:
+        if body.confirm_slug.strip() != slug:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Onay icin klasor adini tam olarak yazin: {slug}",
+            )
+        args = ["sil", film_arg(slug), "--onay", slug, "--json", *(["--kalici"] if body.permanent else [])]
+
+    code, out, err = await runner.run_capture("arsiv", args, timeout=60.0)
+    if code != 0:
+        raise HTTPException(status_code=422 if code == 2 else 500, detail=skill_error(out, err))
+    payload = _parse_arsiv_json(out)
+    return {"ok": True, "mode": body.mode, "permanent": body.permanent, **payload}

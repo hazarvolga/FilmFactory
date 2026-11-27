@@ -12,6 +12,7 @@ export function DailiesView({ slug, aspect, notify }: Props) {
   const [data, setData] = useState<DailiesData | null>(null);
   // One <video> at a time: 39 simultaneous players choke the browser (ERR_ABORTED), so takes show their contact sheet first.
   const [playing, setPlaying] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const ratioClass = aspect === '21:9' ? 'ratio-21x9' : 'ratio-16x9';
 
   const load = useCallback(async () => {
@@ -19,7 +20,7 @@ export function DailiesView({ slug, aspect, notify }: Props) {
       const res = await apiFetch<DailiesData>(`/api/projects/${slug}/dailies`);
       setData(res);
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Dailies yuklenemedi');
+      notify(err instanceof Error ? err.message : 'Dailies yüklenemedi');
     }
   }, [slug, notify]);
 
@@ -29,7 +30,7 @@ export function DailiesView({ slug, aspect, notify }: Props) {
 
   const handleVote = async (takeId: string, karar: 'SECILDI' | 'YEDEK' | 'RED') => {
     try {
-      const res = await apiFetch<{ dailies: DailiesData }>(`/api/projects/${slug}/dailies/${takeId}/vote`, {
+      const res = await apiFetch<{ dailies: DailiesData }>(`/api/projects/${slug}/dailies/${encodeURIComponent(takeId)}/vote`, {
         method: 'PATCH',
         body: JSON.stringify({ karar }),
       });
@@ -37,6 +38,45 @@ export function DailiesView({ slug, aspect, notify }: Props) {
       notify(`${takeId} -> ${karar}`);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Oy kaydedilemedi');
+    }
+  };
+
+  const handleDeleteTake = async (takeId: string, karar: string) => {
+    const msg = karar === 'SECILDI'
+      ? "Bu take SECILDI olarak işaretli. Çöp Sepeti'ne taşınsın mı?"
+      : `${takeId} Çöp Sepeti'ne taşınsın mı?`;
+    if (!window.confirm(msg)) return;
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ dailies: DailiesData }>(`/api/projects/${slug}/dailies/${encodeURIComponent(takeId)}`, {
+        method: 'DELETE',
+      });
+      if (playing === takeId) setPlaying(null);
+      setData(res.dailies);
+      notify(`${takeId} Çöp Sepeti'ne taşındı.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Take silinemedi');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePurgeRejected = async (count: number) => {
+    if (count === 0) return;
+    if (!window.confirm(`RED edilen ${count} take Çöp Sepeti'ne taşınsın mı?`)) return;
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ purged_count: number; dailies: DailiesData }>(
+        `/api/projects/${slug}/dailies/purge-rejected`,
+        { method: 'POST' },
+      );
+      setPlaying(null);
+      setData(res.dailies);
+      notify(`${res.purged_count} RED take Çöp Sepeti'ne taşındı.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'RED take\'ler temizlenemedi');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -48,23 +88,39 @@ export function DailiesView({ slug, aspect, notify }: Props) {
   };
 
   const groupsWithTakes = (data?.groups || []).filter((g) => g.takes.length > 0);
+  const redCount = groupsWithTakes.reduce(
+    (acc, g) => acc + g.takes.filter((t) => t.karar === 'RED').length,
+    0,
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">Dailies ve Yonetmen Secimi ({data?.total_takes || 0} Take)</h1>
+          <h1 className="view-title">Dailies ve Yönetmen Seçimi ({data?.total_takes || 0} Take)</h1>
           <p className="view-subtitle">
-            Cekilen klipleri, 8 kareli paftalari ve otomatik kalite olcumlerini inceleyip SECILDI / YEDEK / RED isaretleyin.
+            Çekilen klipleri, 8 kareli paftaları ve otomatik kalite ölçümlerini inceleyip SECILDI / YEDEK / RED işaretleyin.
           </p>
         </div>
+        {redCount > 0 && (
+          <div className="actions-row">
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={busy}
+              onClick={() => handlePurgeRejected(redCount)}
+            >
+              RED edilenleri temizle ({redCount})
+            </button>
+          </div>
+        )}
       </div>
 
       {groupsWithTakes.length === 0 ? (
         <div className="panel">
-          <strong>Henuz take-log.csv kaydi yok.</strong>
+          <strong>Henüz take-log.csv kaydı yok.</strong>
           <p className="view-subtitle" style={{ marginTop: 6 }}>
-            MiniMax H3 cekimi tamamlandiginda tum take&apos;ler ve kontakt paftalari burada listelenir.
+            MiniMax H3 çekimi tamamlandığında tüm take&apos;ler ve kontakt paftaları burada listelenir.
           </p>
         </div>
       ) : (
@@ -75,7 +131,7 @@ export function DailiesView({ slug, aspect, notify }: Props) {
                 {group.shot_id} · {group.purpose}
               </span>
               <span className="mono" style={{ fontSize: 11.5, color: 'var(--amber)' }}>
-                Secili: {group.selected_take || 'Yok'}
+                Seçili: {group.selected_take || 'Yok'}
               </span>
             </div>
 
@@ -105,9 +161,9 @@ export function DailiesView({ slug, aspect, notify }: Props) {
                     </div>
                     <div className="metric-pills">
                       <span className="metric-pill">Katman <strong>{t.katman}</strong></span>
-                      <span className="metric-pill">Kapi <strong>{t.kapi}</strong></span>
-                      <span className="metric-pill">Gurultu <strong>{t.gurultu}</strong></span>
-                      <span className="metric-pill">Akis <strong>{t.orta_akis}</strong></span>
+                      <span className="metric-pill">Kapı <strong>{t.kapi}</strong></span>
+                      <span className="metric-pill">Gürültü <strong>{t.gurultu}</strong></span>
+                      <span className="metric-pill">Akış <strong>{t.orta_akis}</strong></span>
                     </div>
                     <div className="shot-foot">
                       <div className="actions-row" style={{ gap: 5 }}>
@@ -115,11 +171,22 @@ export function DailiesView({ slug, aspect, notify }: Props) {
                         <button className={`btn btn-sm vote ${t.karar === 'YEDEK' ? 'on' : ''}`} aria-pressed={t.karar === 'YEDEK'} onClick={() => handleVote(t.take, 'YEDEK')}>YEDEK</button>
                         <button className={`btn btn-sm btn-danger vote ${t.karar === 'RED' ? 'on' : ''}`} aria-pressed={t.karar === 'RED'} onClick={() => handleVote(t.take, 'RED')}>RED</button>
                       </div>
-                      {t.mp4_rel && (
-                        <button className="btn btn-ghost btn-sm" onClick={() => handleReveal(t.mp4_rel!)}>
-                          Finder
+                      <div className="actions-row" style={{ gap: 5 }}>
+                        {t.mp4_rel && (
+                          <button className="btn btn-ghost btn-sm" onClick={() => handleReveal(t.mp4_rel!)}>
+                            Finder
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={busy}
+                          title="Çöp Sepeti'ne taşı"
+                          onClick={() => handleDeleteTake(t.take, t.karar)}
+                        >
+                          Sil
                         </button>
-                      )}
+                      </div>
                     </div>
                   </div>
                 </div>

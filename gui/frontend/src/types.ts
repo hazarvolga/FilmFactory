@@ -23,6 +23,16 @@ export interface ProjectSummary {
   gpu_hours_total: number;
   brief_gate_error: string;
   h3_gate_error: string;
+  disk_bytes?: number;
+}
+
+export interface ProjectDiskInfo {
+  toplam_bayt: number;
+  temizlenebilir_bayt: number;
+  korunacak_bayt: number;
+  final_var: boolean;
+  final_dosyalar: string[];
+  temizlenecek_yollar: string[];
 }
 
 export interface TelemetryData {
@@ -74,6 +84,16 @@ export interface ProjectState {
   gpu_hours_total: number;
   brief_gate_error: string;
   h3_gate_error: string;
+  disk_bytes?: number;
+}
+
+export interface ProjectDiskInfo {
+  toplam_bayt: number;
+  temizlenebilir_bayt: number;
+  korunacak_bayt: number;
+  final_var: boolean;
+  final_dosyalar: string[];
+  temizlenecek_yollar: string[];
 }
 
 export interface KeyframeCandidate {
@@ -96,7 +116,13 @@ export interface ShotItem {
   start_state: string;
   action: string;
   lighting: string;
+  location?: string;
+  props?: string[];
+  characters?: string[];
+  time?: string;
   keyframe: string | null;
+  keyframe_size?: string | null;
+  keyframe_layer?: 'taslak' | 'orta' | 'kilit' | null;
   candidates: KeyframeCandidate[];
   gates: {
     bakis_yonu: boolean;
@@ -123,12 +149,19 @@ export interface Approvals {
   gramer: string[];
 }
 
+export interface ContinuityOptions {
+  locations: string[];
+  objects: string[];
+  characters: string[];
+}
+
 export interface StoryboardData {
   slug: string;
   aspect: '21:9' | '16:9';
   aspect_specs: AspectSpecs;
   fps: number;
   shots: ShotItem[];
+  continuity_options?: ContinuityOptions;
   boards: { name: string; rel_path: string }[];
   animatics: { name: string; rel_path: string; mtime?: number }[];
   /** Gate record merged in by the backend (`apply_to_storyboard`). */
@@ -330,4 +363,19 @@ export interface IntentOverview {
   zorunlu: boolean;
   shots: IntentShot[];
   niyet_gate: GateIssue | null;
+}
+
+export interface EditOverview {
+  slug?: string;
+  edit_json: {
+    fps?: number;
+    baslik?: string;
+    cozunurluk?: number[];
+    klipler?: { shot?: string; take?: string; giris?: number; cikis?: number }[];
+    ses?: { dosya?: string; at?: number; rol?: string; gain_db?: number }[];
+  };
+  hareket_ready: boolean;
+  anlar_ready: boolean;
+  overlay_shots?: string[];
+  exports: { name: string; rel_path: string; ext: string; mtime?: number }[];
 }

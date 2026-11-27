@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
+import type { EditOverview } from '../types';
 
 interface Props {
   slug: string;
@@ -7,30 +8,29 @@ interface Props {
   onJobStarted?: (jobId: string) => void;
 }
 
-interface EditOverview {
-  edit_json: {
-    fps?: number;
-    baslik?: string;
-    cozunurluk?: number[];
-    klipler?: { shot?: string; take?: string; giris?: number; cikis?: number }[];
-    ses?: { dosya?: string; at?: number; rol?: string; gain_db?: number }[];
-  };
-  hareket_ready: boolean;
-  anlar_ready: boolean;
-  exports: { name: string; rel_path: string; ext: string; mtime?: number }[];
-}
-
 export function KurguView({ slug, notify, onJobStarted }: Props) {
   const [preview, setPreview] = useState('');
   const [data, setData] = useState<EditOverview | null>(null);
   const [stil, setStil] = useState('menke');
+  const [katmanBindir, setKatmanBindir] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const overlayInitialized = useRef(false);
+
+  useEffect(() => {
+    overlayInitialized.current = false;
+    setKatmanBindir(false);
+  }, [slug]);
 
   const load = useCallback(async () => {
     try {
       const res = await apiFetch<EditOverview>(`/api/projects/${slug}/edit`);
       setData(res);
+      if (!overlayInitialized.current) {
+        overlayInitialized.current = true;
+        setKatmanBindir((res.overlay_shots?.length ?? 0) > 0);
+      }
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Kurgu verisi yuklenemedi');
+      notify(err instanceof Error ? err.message : 'Kurgu verisi yüklenemedi');
     }
   }, [slug, notify]);
 
@@ -42,15 +42,19 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/edit/rough`, {
         method: 'POST',
-        body: JSON.stringify({ render_yok: false }),
+        body: JSON.stringify({ render_yok: false, katman_bindir: katmanBindir }),
       });
       onJobStarted?.(res.job_id);
-      notify('Kaba kurgu, EDL (CMX3600) ve FCPXML 1.8 uretiliyor...');
+      notify(
+        katmanBindir
+          ? 'Kaba kurgu (Motion Graphic / Tipografi katmanlarıyla), EDL ve FCPXML 1.8 üretiliyor...'
+          : 'Kaba kurgu, EDL (CMX3600) ve FCPXML 1.8 üretiliyor...',
+      );
       subscribeJobLogs(res.job_id, (ev) => {
         if (ev.type === 'done') load();
       });
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Kaba kurgu baslatilamadi');
+      notify(err instanceof Error ? err.message : 'Kaba kurgu başlatılamadı');
     }
   };
 
@@ -61,12 +65,32 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
         body: JSON.stringify({ mode, stil }),
       });
       onJobStarted?.(res.job_id);
-      notify(`Kinetik kurgu (${mode}) baslatildi...`);
+      notify(`Kinetik kurgu (${mode}) başlatıldı...`);
       subscribeJobLogs(res.job_id, (ev) => {
         if (ev.type === 'done') load();
       });
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Kinetik kurgu baslatilamadi');
+      notify(err instanceof Error ? err.message : 'Kinetik kurgu başlatılamadı');
+    }
+  };
+
+  const handleSyncSelected = async () => {
+    setSyncing(true);
+    try {
+      const res = await apiFetch<{ synced: boolean; clip_count: number; edit: EditOverview }>(
+        `/api/projects/${slug}/edit/sync-selected`,
+        { method: 'POST' },
+      );
+      setData(res.edit);
+      notify(
+        res.synced
+          ? `edit.json güncellendi: ${res.clip_count} seçili take eklendi.`
+          : 'Dailies içinde SECILDI işaretli take bulunamadı.',
+      );
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Seçili take\'ler aktarılamadı');
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -78,6 +102,7 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
   };
 
   const mp4s = (data?.exports || []).filter((e) => e.ext === 'mp4');
+  const overlayShots = data?.overlay_shots || [];
   // Newest cut first (the backend sorts by modification time); the director can pick any other mp4 with "Oynat".
   const current = mp4s.find((m) => m.rel_path === preview) || mp4s[0];
 
@@ -85,9 +110,9 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">Kurgu ve Kinetik Fragman Masasi</h1>
+          <h1 className="view-title">Kurgu ve Kinetik Fragman Masası</h1>
           <p className="view-subtitle">
-            edit.json zaman cizelgesi, DaVinci Resolve EDL/FCPXML ciktilari ve muzige oturan kinetik an kurgusu.
+            edit.json zaman çizelgesi, DaVinci Resolve EDL/FCPXML çıktıları ve müziğe oturan kinetik an kurgusu.
           </p>
         </div>
         <div className="actions-row">
@@ -99,15 +124,39 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
           <button className="btn" onClick={() => handleKinetic('hareket')}>Hareket Analizi</button>
           <button className="btn" onClick={() => handleKinetic('anlar')}>An Havuzu</button>
           <button className="btn" onClick={() => handleKinetic('fragman')}>Kinetik Fragman</button>
+          <button className="btn" disabled={syncing} onClick={handleSyncSelected}>
+            {syncing ? 'Aktarılıyor...' : "Seçili take'lerden doldur"}
+          </button>
           <button className="btn btn-primary" onClick={handleRoughCut}>Kaba Kurgu + EDL/FCPXML</button>
         </div>
+      </div>
+
+      <div className="panel" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <label className="cleanup-check" style={{ margin: 0 }}>
+          <input
+            type="checkbox"
+            checked={katmanBindir}
+            onChange={(e) => setKatmanBindir(e.target.checked)}
+          />
+          <span>Motion Graphic / Tipografi katmanlarını bindir</span>
+          {overlayShots.length > 0 ? (
+            <span className="cast-chip st-locked" title={overlayShots.join(', ')}>
+              ({overlayShots.length} plan hazır)
+            </span>
+          ) : (
+            <span className="hint">(henüz hazır katman yok)</span>
+          )}
+        </label>
+        <span className="hint mono" style={{ fontSize: 11 }}>
+          03_previz/kod/overlays/
+        </span>
       </div>
 
       {current && (
         <div className="panel">
           <div className="panel-title">
-            <span>Onizleme: {current.name}</span>
-            <button className="btn btn-sm" onClick={() => handleReveal(current.rel_path)}>Finder&apos;da Ac</button>
+            <span>Önizleme: {current.name}</span>
+            <button className="btn btn-sm" onClick={() => handleReveal(current.rel_path)}>Finder&apos;da Aç</button>
           </div>
           <video key={current.rel_path} controls preload="metadata" style={{ width: '100%', maxHeight: 340, background: '#000', borderRadius: 10 }} src={mediaUrl(slug, current.rel_path)} />
         </div>
@@ -115,7 +164,7 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
 
       <div className="panel">
         <div className="panel-title">
-          <span>Zaman Cizelgesi ve Resolve Ciktilari ({data?.exports.length || 0} dosya)</span>
+          <span>Zaman Çizelgesi ve Resolve Çıktıları ({data?.exports.length || 0} dosya)</span>
         </div>
         <div className="queue-list">
           {(data?.exports || []).map((ex) => (

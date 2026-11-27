@@ -26,6 +26,13 @@ interface Props {
   onTrBlur: (text: string) => void;
 }
 
+const REVISE_PLACEHOLDER: Record<CastGroup, string> = {
+  characters: 'örnek: sakalı daha kısa olsun, kaftan koyu kırmızı',
+  locations: 'örnek: ışık daha soğuk olsun, duvarlarda ince teknik ızgara ve minimalist mimari',
+  objects: 'örnek: mat koyu grafit yüzey, teknik mavi çizgiler daha belirgin, sade grafik düzen',
+  time_of_day: 'örnek: gölgeler daha yumuşak, alacakaranlık mavi tonu biraz daha sıcak',
+};
+
 /** Side drawer: candidates side by side, a Turkish revision note, lock. */
 export function CastDrawer({ slug, group, id, notify, onChanged, onFromPhoto, value, candidates, busy, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
   const ref = refOf(value);
@@ -72,7 +79,7 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onFromPhoto, va
 
         <div className="drawer-row">
           <label htmlFor="cast-note">Revize isteği (Türkçe)</label>
-          <AutoText id="cast-note" value={note} placeholder="örnek: sakalı daha kısa olsun, kaftan koyu kırmızı"
+          <AutoText id="cast-note" value={note} placeholder={REVISE_PLACEHOLDER[group]}
             onChange={(e) => setNote(e.target.value)} />
           <button className="btn btn-sm" disabled={!!busy || !note.trim() || !sel}
             onClick={async () => { await onRevise(sel, note); setNote(''); }}>

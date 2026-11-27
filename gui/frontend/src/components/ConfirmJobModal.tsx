@@ -15,15 +15,15 @@ export function ConfirmJobModal({ pending, onCancel, onConfirm }: Props) {
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`${pending.label} onayi`}>
       <div className="modal">
-        <div className="modal-head"><strong>{pending.label}: baslatilsin mi?</strong></div>
+        <div className="modal-head"><strong>{pending.label}: başlatılsın mı?</strong></div>
         <div className="modal-body">
           {pending.dry.estimate && <p>{pending.dry.estimate}</p>}
           {pending.dry.stdout && <pre className="log-console">{pending.dry.stdout.trim()}</pre>}
-          <p className="hint">GPU kullanir. Baska bir cekim calisiyorsa sira bekler.</p>
+          <p className="hint">GPU kullanır. Başka bir çekim çalışıyorsa sıra bekler.</p>
         </div>
         <div className="modal-foot">
-          <button className="btn btn-ghost" onClick={onCancel}>Vazgec</button>
-          <button className="btn btn-primary" onClick={onConfirm}>Baslat</button>
+          <button className="btn btn-ghost" onClick={onCancel}>Vazgeç</button>
+          <button className="btn btn-primary" onClick={onConfirm}>Başlat</button>
         </div>
       </div>
     </div>

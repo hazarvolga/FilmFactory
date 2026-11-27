@@ -15,6 +15,7 @@ lisansıyla sizin makinenize inen ayrı bileşendir.
 | Qwen-Image-Edit, FLUX, ACE-Step, Kokoro, Chatterbox and other models | each model's own license | Downloaded by you; check commercial terms before paid work. |
 | PolyForm Noncommercial tools (anything2explainer, onetake) | PolyForm NC 1.0 | **Not used.** Listed so nobody adds them by mistake. |
 | Remotion | Remotion License | Free for individuals and teams of up to 3; larger companies need a license. |
+| cinecode (`capture.mjs`) | MIT | Optional external HTML Canvas 2D frame-capture script (`~/.claude/skills/cinecode/scripts/capture.mjs` or `CINECODE_CAPTURE`) invoked by `sinema.py kod`; not copied or bundled into FilmFactory. |
 
 `vendor/videoturko` (the Apple Silicon H3 pipeline) is a separate project and is not part of this repository.
 See `docs/KURULUM.md` for how to set it up and which license notices apply.

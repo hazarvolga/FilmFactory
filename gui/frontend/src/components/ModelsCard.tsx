@@ -6,6 +6,32 @@ interface Option { id: string; label: string; size_gb?: number; loaded?: boolean
 interface Role { role: string; title: string; help: string; current: string | null; options: Option[] }
 interface Scan { roles: Role[]; free_gb: number; server_online: boolean; cache_only: string[] }
 
+const VIDEO_LABELS: Record<string, string> = {
+  h3: 'MiniMax H3 (VideoTurko)',
+  videoturko: 'MiniMax H3 (VideoTurko)',
+  minimax_h3: 'MiniMax H3 (VideoTurko)',
+  comfyui: 'ComfyUI',
+  comfy: 'ComfyUI',
+  ltx: 'LTX-2.x (MLX)',
+  ltx2: 'LTX-2.x (MLX)',
+  'ltx-2': 'LTX-2.x (MLX)',
+  cli: 'CLI Şablonu',
+  sablon: 'CLI Şablonu',
+  cli_sablon: 'CLI Şablonu',
+};
+
+function cleanOptionLabel(role: string, opt: Option): string {
+  if (role === 'video') {
+    const key = opt.id.toLowerCase();
+    if (VIDEO_LABELS[key]) return VIDEO_LABELS[key];
+    if (key.includes('h3') || key.includes('minimax') || key.includes('videoturko')) return 'MiniMax H3 (VideoTurko)';
+    if (key.includes('comfy')) return 'ComfyUI';
+    if (key.includes('ltx')) return 'LTX-2.x (MLX)';
+    if (key.includes('cli') || key.includes('sablon') || key.includes('template')) return 'CLI Şablonu';
+  }
+  return opt.label.length > 56 ? `${opt.label.slice(0, 53)}…` : opt.label;
+}
+
 /** Models on this computer, one card per role (text, image, edit, video, music, sfx, speech, transcription). */
 export function ModelsCard({ notify }: { notify: (msg: string) => void }) {
   const [scan, setScan] = useState<Scan | null>(null);
@@ -64,11 +90,14 @@ export function ModelsCard({ notify }: { notify: (msg: string) => void }) {
               <h3>{r.title}{opt?.note && <InfoTip text={opt.note} label="Not" />}</h3>
               <p className="hint">{r.help}</p>
               <select className="input-field" value={value} aria-label={`${r.title} modeli`} disabled={!r.options.length}
+                title={opt ? `${opt.label}${opt.note ? ` — ${opt.note}` : ''}` : ''}
                 onChange={(e) => setPick({ ...pick, [r.role]: e.target.value })}>
                 {!r.options.length && <option value="">Kurulu seçenek yok</option>}
                 {value && !opt && <option value={value}>{value} (kurulu değil)</option>}
                 {r.options.map((o) => (
-                  <option key={o.id} value={o.id}>{o.label}{o.size_gb ? ` · ${o.size_gb} GB` : ''}{o.installed === false ? ' · kurulu değil' : ''}</option>
+                  <option key={o.id} value={o.id} title={o.label}>
+                    {cleanOptionLabel(r.role, o)}{o.size_gb ? ` · ${o.size_gb} GB` : ''}{o.installed === false ? ' · kurulu değil' : ''}
+                  </option>
                 ))}
               </select>
               <div className="tag-row">

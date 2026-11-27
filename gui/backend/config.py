@@ -55,7 +55,7 @@ HOST = "127.0.0.1"
 PORT = int(os.environ.get("FILMFACTORY_GUI_PORT", "8742"))
 MLX_SERVE_URL = os.environ.get("MLX_SERVE_URL", "http://127.0.0.1:11234").rstrip("/")
 
-# Exact 24 subcommands defined in skills/sinema-studyo/scripts/sinema.py (KOMUT dict)
+# Exact subcommands defined in skills/sinema-studyo/scripts/sinema.py (KOMUT dict)
 ALLOWED_SUBCOMMANDS = frozenset({
     "doctor",
     "onay",
@@ -67,6 +67,7 @@ ALLOWED_SUBCOMMANDS = frozenset({
     "storyboard",
     "medya",
     "cekim",
+    "kod",
     "motor",
     "kare",
     "kurgu",

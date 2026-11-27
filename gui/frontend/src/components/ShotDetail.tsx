@@ -1,24 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import { mediaUrl } from '../api';
-import type { IntentOverview, IntentShot, ShotItem } from '../types';
+import type { ContinuityOptions, IntentOverview, IntentShot, ShotItem, StoryboardData } from '../types';
 import { EndFramePicker } from './EndFramePicker';
 import { MomentMarker } from './MomentMarker';
 import { NiyetPanel } from './NiyetPanel';
+import { ShotContinuityChips } from './actions/ShotContinuityChips';
+import { ShotEngineControls } from './actions/ShotEngineControls';
 
 interface Props {
   slug: string;
   shot: ShotItem;
   intent: IntentShot | null;
+  continuityOptions?: ContinuityOptions;
   ratioClass: string;
   notify: (msg: string) => void;
   onIntent: (overview: IntentOverview) => void;
+  onStoryboard?: (storyboard: StoryboardData) => void;
   reload: () => void;
   onClose: () => void;
   onJobStarted?: (jobId: string) => void;
 }
 
-/** Side panel for the shot the director clicked: large preview, intent card, end frame, moment. */
-export function ShotDetail({ slug, shot, intent, ratioClass, notify, onIntent, reload, onClose, onJobStarted }: Props) {
+/** Side panel for the shot the director clicked: large preview, engine & continuity, intent card, end frame, moment. */
+export function ShotDetail({
+  slug,
+  shot,
+  intent,
+  continuityOptions,
+  ratioClass,
+  notify,
+  onIntent,
+  onStoryboard,
+  reload,
+  onClose,
+  onJobStarted,
+}: Props) {
   const [dirty, setDirty] = useState(false);
   const [asking, setAsking] = useState(false);
   const requestClose = useCallback(() => {
@@ -70,6 +86,31 @@ export function ShotDetail({ slug, shot, intent, ratioClass, notify, onIntent, r
           <div className="frame-overlay-top"><span className="frame-tag">son kare</span></div>
         </div>
       )}
+
+      <div className="shot-detail-section">
+        <div className="sidebar-label">Üretim Motoru</div>
+        <ShotEngineControls
+          slug={slug}
+          shotId={shot.id}
+          engine={shot.engine}
+          showTemplateSelect
+          notify={notify}
+          onUpdated={(sb) => onStoryboard?.(sb)}
+          onJobStarted={onJobStarted}
+        />
+      </div>
+
+      <div className="shot-detail-section">
+        <div className="sidebar-label">Süreklilik Referansları (Mekân / Nesne)</div>
+        <ShotContinuityChips
+          slug={slug}
+          shot={shot}
+          options={continuityOptions}
+          showEmptyHint
+          notify={notify}
+          onUpdated={(sb) => onStoryboard?.(sb)}
+        />
+      </div>
 
       {intent ? (
         <>

@@ -140,13 +140,23 @@ def still_prompt(film, shot_id):
     s = next((x for x in sl.get("shots", []) if x["id"] == shot_id), None)
     if not s:
         hata(f"shotlist'te yok: {shot_id}")
-    parca = ["Cinematic film still", ", ".join(x for x in [s.get("size"), s.get("angle")] if x)]
-    parca += [_ortak.sureklilik_tarifi(cont.get("characters", {}).get(c, "")) for c in s.get("characters") or []]
-    parca += [_ortak.sureklilik_tarifi(cont.get("objects", {}).get(p, "")) for p in s.get("props") or []]
-    parca += [s.get("start_state") or s.get("action", ""),
-              _ortak.sureklilik_tarifi(cont.get("locations", {}).get(s.get("location", ""), "")),
-              _ortak.sureklilik_tarifi(cont.get("time_of_day", {}).get(s.get("time", ""), "")),
-              s.get("lighting", ""), cont.get("capture_lock", ""), cont.get("grade_lock", "")]
+    import gorsel
+    import niyet
+    brief_p = film / "00_brief" / "brief.md"
+    brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
+    grafik = gorsel.grafik_niyet_mi(s, cont, brief_metin)
+    s_etkin = niyet._gorsel_ipucu_koru(s, s.get("niyet")) if grafik else s
+    on_ek = "Flat editorial motion graphic design frame" if grafik else "Cinematic film still"
+    parca = [on_ek, ", ".join(x for x in [s_etkin.get("size"), s_etkin.get("angle")] if x)]
+    parca += [_ortak.sureklilik_tarifi(cont.get("characters", {}).get(c, "")) for c in s_etkin.get("characters") or []]
+    parca += [_ortak.sureklilik_tarifi(cont.get("objects", {}).get(p, "")) for p in s_etkin.get("props") or []]
+    grade = cont.get("grade_lock", "")
+    if grafik and "neutral natural color" in str(grade).lower():
+        grade = ""
+    parca += [s_etkin.get("start_state") or s_etkin.get("action", ""),
+              _ortak.sureklilik_tarifi(cont.get("locations", {}).get(s_etkin.get("location", ""), "")),
+              _ortak.sureklilik_tarifi(cont.get("time_of_day", {}).get(s_etkin.get("time", ""), "")),
+              s_etkin.get("lighting", ""), cont.get("capture_lock", ""), grade]
     temiz = [p.strip().rstrip(".") for p in parca if p and p.strip()]
     return ". ".join(p[0].upper() + p[1:] for p in temiz) + "."
 

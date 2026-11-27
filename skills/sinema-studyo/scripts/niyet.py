@@ -13,6 +13,7 @@ shotlist.json'a dokunulmaz ve --kart ile elle kart verilebilir.
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -25,6 +26,55 @@ import _yorumcu  # noqa: E402
 EVET = ("evet", "true")
 HAYIR = ("hayir", "false")
 VARSAYILAN_FPS = 24
+HEX_RENK = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+GORSEL_IPUCU = (
+    (("koyu grafit", "dark graphite"), "dark graphite background"),
+    (("teknik mavi", "technical blue"), "technical blue"),
+    (("amber",), "amber accent"),
+    (("teknik pafta", "technical board", "technical drafting"), "technical drafting sheet"),
+    (("tel kafes", "wireframe"), "wireframe"),
+    (("izometrik", "isometric"), "isometric"),
+    (("düz grafik", "duz grafik", "grafik tasarım", "grafik tasarim", "flat graphic"), "flat graphic design"),
+    (("motion graphic", "motion graphics"), "motion graphic"),
+    (("hairline", "ince ızgara", "ince izgara", "ızgara çizgi", "izgara cizgi"), "fine hairline grid"),
+    (("vektörel", "vektorel", "flat vector"), "clean vector"),
+    (("3b ifc", "3d ifc", "kolon-kiriş-döşeme", "kolon-kiris-doseme"), "3D IFC structural model"),
+    (("revizyon bulut", "revision cloud"), "revision cloud"),
+    (("sıfır fotogerçekçi", "sifir fotogercekci", "fotogerçekçi değil", "fotogercekci degil", "zero photorealistic"),
+     "non-photorealistic"),
+)
+
+
+def _gorsel_ipucu_koru(shot, kart):
+    """Turkce niyet sozundeki renk/hex/grafik tasarim niteleyicileri `start_state` icinde kaybolduysa korur."""
+    if "start_state" not in (shot.get("niyet_urettigi") or []):
+        return shot
+    start = str(shot.get("start_state") or "").strip()
+    soz = str((kart or {}).get("soz") or "")
+    if not start or not soz:
+        return shot
+    soz_k = soz.lower()
+    start_k = start.lower()
+    ekler = []
+    # Hex renk kodlarini birebir koru (#0F1115, #38BDF8 vb.)
+    for hx in HEX_RENK.findall(soz):
+        if hx.lower() not in start_k:
+            ekler.append(hx)
+    # Grafik/teknik tasarim niteleyicilerini koru
+    for anahtarlar, en_etiket in GORSEL_IPUCU:
+        if any(a in soz_k for a in anahtarlar) and en_etiket.lower() not in start_k:
+            ekler.append(en_etiket)
+    # start_state cok kisa ve grafik/renk ipucu tasirken ozne/hedef dusmusse ekle
+    if ekler and len(start.split()) <= 6:
+        en = (kart or {}).get("en") or {}
+        for k in ("ozne", "hedef"):
+            v = str(en.get(k) or "").strip()
+            if v and v.lower() not in start_k and len(v.split()) >= 2:
+                ekler.insert(0, v)
+                break
+    if not ekler:
+        return shot
+    return {**shot, "start_state": f"{start.rstrip('., ')}, {', '.join(ekler)}"}
 
 
 def _plan_bul(film, shot_id):
@@ -51,7 +101,7 @@ def _kaydet(film, shot_id, kart):
     yol, veri, _ = _plan_bul(film, shot_id)
     kart, soru = _durumla(kart)
     veri["shots"] = [
-        {**_tarif.plana_uygula(s, kart), "niyet": kart} if s.get("id") == shot_id else s
+        _gorsel_ipucu_koru({**_tarif.plana_uygula(s, kart), "niyet": kart}, kart) if s.get("id") == shot_id else s
         for s in veri["shots"]
     ]
     _ortak.json_yaz(yol, veri)

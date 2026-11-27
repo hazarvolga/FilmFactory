@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../api';
-import type { ProjectState, QueueData, TelemetryData } from '../types';
+import type { ProjectState, QueueData, StoryboardData, TelemetryData } from '../types';
 import { QueueTools } from './actions/QueueTools';
+import { ShotEngineControls } from './actions/ShotEngineControls';
 
 interface Props {
   slug: string;
@@ -53,8 +54,19 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
   const [secilenler, setSecilenler] = useState(false);
   const [dryRun, setDryRun] = useState<ShootDryRunResult | null>(null);
   const [queue, setQueue] = useState<QueueData | null>(null);
+  const [storyboard, setStoryboard] = useState<StoryboardData | null>(null);
+  const [kodBatchRunning, setKodBatchRunning] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [activeShootJob, setActiveShootJob] = useState<string | null>(null);
+
+  const loadStoryboard = useCallback(async () => {
+    try {
+      const sb = await apiFetch<StoryboardData>(`/api/projects/${slug}/storyboard`);
+      setStoryboard(sb);
+    } catch {
+      // ignore if shotlist not ready yet
+    }
+  }, [slug]);
 
   const loadQueue = useCallback(async () => {
     try {
@@ -67,7 +79,8 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
 
   useEffect(() => {
     loadQueue();
-  }, [loadQueue]);
+    loadStoryboard();
+  }, [loadQueue, loadStoryboard]);
 
   useEffect(() => {
     setDryRun(null);
@@ -177,6 +190,33 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
     notify('Gece kuyrugu icin DUR bayragi konuldu.');
   };
 
+  const shots = storyboard?.shots || [];
+  const kodShots = shots.filter((s) => s.engine === 'kod');
+  const h3Shots = shots.filter((s) => s.engine !== 'kod');
+
+  const handleRenderAllKod = async () => {
+    if (kodBatchRunning || kodShots.length === 0) return;
+    setKodBatchRunning(true);
+    try {
+      const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/kod/render`, {
+        method: 'POST',
+        body: JSON.stringify({ dry_run: false }),
+      });
+      setLogs([`Kodla toplu uretim basladi (${kodShots.length} plan · CPU / HTML Canvas · 1080p)...`]);
+      onJobStarted?.(res.job_id);
+      subscribeJobLogs(res.job_id, (ev) => {
+        if (ev.line) setLogs((prev) => [...prev.slice(-80), ev.line!]);
+        if (ev.type === 'done' || ev.type === 'error') {
+          setKodBatchRunning(false);
+          notify(ev.type === 'done' ? 'Tüm kod planları üretildi.' : 'Kodla üretimde hata oluştu.');
+        }
+      });
+    } catch (err: unknown) {
+      setKodBatchRunning(false);
+      notify(err instanceof Error ? err.message : 'Kodla toplu uretim baslatilamadi');
+    }
+  };
+
   const ram = telemetry?.ram;
   const gpu = telemetry?.gpu;
   const ramPct = ram ? Math.min(100, (ram.used_gb / Math.max(1, ram.total_gb)) * 100) : 40;
@@ -219,6 +259,50 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
           <span>
             48 GB RAM Uyarisi: {ram.h3_warning}. Cekim oncesi MLX-Serve.app penceresinden yuklu modelleri bosaltin.
           </span>
+        </div>
+      )}
+
+      {shots.length > 0 && (
+        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="panel-title">
+            <span>
+              Plan Motorları ({h3Shots.length} AI · {kodShots.length} Kod)
+            </span>
+            {kodShots.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm btn-kod"
+                disabled={kodBatchRunning}
+                onClick={handleRenderAllKod}
+              >
+                {kodBatchRunning ? 'Kod planları üretiliyor...' : `Tüm Kod Planlarını Üret (${kodShots.length})`}
+              </button>
+            )}
+          </div>
+          <p className="hint" style={{ margin: 0 }}>
+            Her plan için <strong>AI ile üret</strong> (MiniMax H3 · GPU) veya <strong>Kodla üret</strong> (CPU / HTML Canvas · GPU kullanmaz · 1080p) seçebilirsiniz.
+          </p>
+          <div className="kod-plan-list">
+            {shots.map((shot) => (
+              <div key={shot.id} className={`kod-plan-row ${shot.engine === 'kod' ? 'is-kod' : ''}`}>
+                <div className="kod-plan-info">
+                  <span className="mono" style={{ fontWeight: 600 }}>{shot.id}</span>
+                  <span className="kod-plan-purpose">{shot.purpose || shot.size || '—'}</span>
+                  <span className="mono hint">{shot.duration_s}s</span>
+                </div>
+                <ShotEngineControls
+                  slug={slug}
+                  shotId={shot.id}
+                  engine={shot.engine}
+                  compact
+                  showTemplateSelect
+                  notify={notify}
+                  onUpdated={setStoryboard}
+                  onJobStarted={onJobStarted}
+                />
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
