@@ -90,3 +90,43 @@ def test_ritim_penceresi_klip_araligindan_tasmaz():
     assert dinamik.kare_penceresi(0.0, 1.0, 24, 0, 56) == (0, 24)
     assert dinamik.kare_penceresi(1.0, 5.0, 24, 0, 56) == (0, 56)       # klipten uzun istek: tum klip
     assert dinamik.kare_penceresi(0.5, 1.0, 24, 10, 56) == (12, 36)
+
+
+def test_ses_yerlesimi_ritim_suresine_esler_muzik_dokunulmaz():
+    eski = [5.0, 5.0, 5.0]          # duz kurgu: 0-5, 5-10, 10-15
+    yeni = [2.0, 4.0, 1.0]          # ritim: 0-2, 2-6, 6-7
+    ses = [
+        {"rol": "music", "dosya": "m.wav", "at": 0},
+        {"rol": "effects", "dosya": "e1.wav", "at": 0.0, "sure": 3.0},    # 1. klibin basi -> 0.0
+        {"rol": "effects", "dosya": "e2.wav", "at": 7.5, "sure": 1.0},    # 2. klibin ortasi (yari) -> 2 + 0.5*4 = 4.0
+        {"rol": "effects", "dosya": "e3.wav", "at": 14.0, "sure": 3.0},   # 3. klip, 0.8 -> 6.8, sure 0.2'ye kirpilir
+        {"rol": "ambience", "dosya": "a.wav", "at": 0.0, "sure": 10.0},   # sure toplam 7 sn'ye kirpilir
+        {"rol": "effects", "dosya": "e4.wav", "at": 20.0, "sure": 1.0},   # eski toplamin disinda -> dusurulur
+    ]
+    sonuc = dinamik.ses_yeniden_yerlestir(ses, eski, yeni)
+    ad = {s["dosya"]: s for s in sonuc}
+    assert ad["m.wav"] == ses[0]
+    assert ad["e1.wav"]["at"] == 0.0 and ad["e1.wav"]["sure"] == 3.0
+    assert ad["e2.wav"]["at"] == 4.0
+    assert abs(ad["e3.wav"]["at"] - 6.8) < 1e-6 and abs(ad["e3.wav"]["sure"] - 0.2) < 1e-6
+    assert ad["a.wav"]["sure"] == 7.0
+    assert "e4.wav" not in ad
+    assert ses[1]["at"] == 0.0 and ses[2]["at"] == 7.5  # girdi degismez
+
+
+def test_sfx_yerlesimi_plan_suresinden_gercek_take_suresine_tasinir(tmp_path, monkeypatch):
+    import json
+    import oto
+    (tmp_path / "06_ses").mkdir()
+    (tmp_path / "06_ses" / "ses_taslagi.json").write_text(json.dumps({"sahneler": [
+        {"sahne": 1, "giris": 0.0, "cikis": 5.0}, {"sahne": 2, "giris": 5.0, "cikis": 10.0}]}), encoding="utf-8")
+    ed = {"klipler": [{"shot": "a", "take": "a.mp4"}, {"shot": "b", "take": "b.mp4"}]}
+    sfx = [{"rol": "effects", "dosya": "x", "at": 6.0, "sure": 1.0}, {"rol": "effects", "dosya": "y", "at": 0.5, "sure": 1.0}]
+    monkeypatch.setattr(oto._ortak, "ffprobe_sure", lambda p: 2.0 if str(p).endswith("a.mp4") else 3.0)
+    sonuc = {s["dosya"]: s["at"] for s in oto._sfx_gercek_sureye_esle(tmp_path, ed, sfx)}
+    assert sonuc == {"x": 2.6, "y": 0.2}   # 2. klip: 2 + (1/5)*3 ; 1. klip: 0.5/5*2
+    # sureler okunamazsa (take dosyasi yok -> 0) yerlesim aynen kalir
+    monkeypatch.setattr(oto._ortak, "ffprobe_sure", lambda p: 0.0)
+    assert oto._sfx_gercek_sureye_esle(tmp_path, ed, sfx) == sfx
+    # klip sayisi plandan farkliysa dokunulmaz
+    assert oto._sfx_gercek_sureye_esle(tmp_path, {"klipler": [{"shot": "a", "take": "a.mp4"}]}, sfx) == sfx

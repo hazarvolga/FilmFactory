@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _stil  # noqa: E402
+from _ses_zaman import ses_yeniden_yerlestir  # noqa: E402
 
 VIDEO_UZANTI = frozenset({".mp4", ".mov", ".mkv"})
 KATMAN_SECENEK = ("taslak", "orta", "kilit")
@@ -902,6 +903,7 @@ def _edit_json_hazirla(film):
     sfx = [{"dosya": it["out"], "at": y["at"], "sure": y["sure"], "rol": it["rol"], "gain_db": it.get("gain_db", -12),
             "ad": it["id"], "kaynak": "otomatik", **({"fade_in": 0.5, "fade_out": 0.5} if it["rol"] == "ambience" else {})}
            for it in _sfx_ogeleri(film) if (film / it["out"]).is_file() for y in it.get("yerlesim") or []]
+    sfx = _sfx_gercek_sureye_esle(film, ed, sfx)
     ed["ses"] = [x for x in ed.get("ses") or [] if x.get("kaynak") != "otomatik"] + sfx
     if ed.get("ses"):
         ed["klip_sesi_db"] = None
@@ -909,6 +911,22 @@ def _edit_json_hazirla(film):
     ed_yol.parent.mkdir(parents=True, exist_ok=True)
     _ortak.json_yaz(ed_yol, ed)
     return ed
+
+
+def _sfx_gercek_sureye_esle(film, ed, sfx):
+    """Efekt/ortam yerlesimleri ses taslagindaki PLAN surelerine gore hesaplanir; gercek take'ler genelde daha kisadir.
+    Plan sahne sureleri ile kurgudaki gercek klip sureleri esit sayidaysa yerlesimler klip icindeki oransal konumla tasinir.
+    Sureler okunamazsa (dosya yok) ya da sayilar uyusmuyorsa yerlesim aynen kalir."""
+    taslak = _json_oku_sessiz(Path(film) / "06_ses" / "ses_taslagi.json", {}) or {}
+    planli = [round(float(s["cikis"]) - float(s["giris"]), 3) for s in taslak.get("sahneler") or []
+              if s.get("giris") is not None and s.get("cikis") is not None]
+    klipler = ed.get("klipler") or []
+    if not sfx or not planli or len(planli) != len(klipler):
+        return sfx
+    gercek = [_ortak.ffprobe_sure(Path(film) / k["take"]) for k in klipler if k.get("take")]
+    if len(gercek) != len(planli) or any(g <= 0 for g in gercek):
+        return sfx
+    return ses_yeniden_yerlestir(sfx, planli, gercek)
 
 
 def _overlay_var(film):

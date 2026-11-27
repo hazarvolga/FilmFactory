@@ -40,7 +40,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _metin  # noqa: E402
-import _ortak  # noqa: E402
+import _ortak
+from _ses_zaman import ses_yeniden_yerlestir  # noqa: F401  (ritim kurgusu ve testler icin)  # noqa: E402
 from _ortak import hata, json_oku, json_yaz  # noqa: E402
 
 ANALIZ_FPS = 12
@@ -571,6 +572,7 @@ def k_ritim(a):
     beat = (beats[-1] - beats[0]) / max(1, len(beats) - 1) if len(beats) > 1 else 0.6
     kesme = a.kesme * (STIL[a.stil]["carpan"] if getattr(a, "stil", None) else 1.0)  # stil: kesme uzunlugu carpani
     yeni, t = [], 0.0
+    eski_sureler, yeni_sureler = [], []
     for k, eski in zip(ks, ed["klipler"]):
         uz = (k["cikis"] - k["giris"]) / k["fps"]
         vurus = max(1, round(min(uz, kesme * 2 * beat) / beat))
@@ -581,8 +583,14 @@ def k_ritim(a):
         bas = bas if bas is not None else k["giris"] / k["fps"]
         g, c = kare_penceresi(bas, d, k["fps"], k["giris"], k["cikis"])
         yeni.append({**eski, "giris": g, "cikis": c})
+        eski_sureler.append(uz)
+        yeni_sureler.append((c - g) / k["fps"])
         t += d
     ed["klipler"] = yeni
+    ed["ses"] = ses_yeniden_yerlestir(ed.get("ses") or [], eski_sureler, yeni_sureler)
+    if sum(yeni_sureler) < 0.85 * sum(eski_sureler):
+        print(f"  uyari: ritim kurgusu duz kurgudan kisa ({sum(yeni_sureler):.1f} sn, duz {sum(eski_sureler):.1f} sn); "
+              f"brief sure hedefini kontrol edin")
     if a.muzik:
         ed["ses"] = [s for s in ed.get("ses", []) if s.get("rol") != "music"] + [{"dosya": a.muzik, "at": 0, "rol": "music"}]
     json_yaz(film / "05_kurgu" / "edit_ritim.json", ed)
