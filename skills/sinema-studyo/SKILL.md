@@ -218,7 +218,13 @@ Notaları sen yazarsın, sesi ACE-Step giydirir. Tek parça promptla film müzi�
 | Real-ESRGAN 4K, 56 kare (`1344×768` → 4K) | ~3 dk 40 sn |
 | Chatterbox TTS (Türkçe, 1-2 cümle) | ilk çağrı ~6 dk (model indirme), sonra ~3 sn [ölçüldü, 25.11.2026] |
 | mlx-whisper large-v3-turbo, 4 sn ses | ~4 sn [ölçüldü, 25.11.2026] |
-| FLUX, ACE-Step, Stable Audio, MuseTalk | [denenmedi]: ilk çağrıda ölç, STATE.md'ye yaz |
+| ACE-Step 1.5 XL Turbo, 30 sn müzik adayı | ilk çağrı ~4,5 sn (model yükleme dahil), sonra ~2 sn [ölçüldü, 27.11.2026] |
+| Stable Audio 3 Small SFX, 3 sn efekt / 10 sn ortam | ilk çağrı ~0,8 sn, sonra ~0,2 sn [ölçüldü, 27.11.2026] |
+| Pilot Durak 2 ses efekti adımı (8-9 efekt, `hikaye sfx-oner` + `medya toplu`) | ~10 sn toplam [ölçüldü, 27.11.2026] |
+| FLUX, MuseTalk | [denenmedi]: ilk çağrıda ölç, STATE.md'ye yaz |
+
+Müzik ve efekt süreleri `medya muzik` / `medya efekt` doğrudan çağrısıyla ölçüldü; `besteci uret` zincirinin
+(maket, qc, sec) toplamı bunun biraz üstündedir. MLX-Serve aynı anda tek model tutar, geçişte yükleme süresi eklenir.
 
 **Chatterbox Türkçe notu [ölçüldü]:** test cümlesinin ilkini whisper kısmen yanlış çözdü (hızlı/bulanık
 okuma). VO'yu yönetmen dinlemeden onaylama; gerekirse cümleyi kısalt, noktalama ekle veya `--ref` ile ses örneği ver.
