@@ -14,6 +14,7 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
   const [data, setData] = useState<MasterData | null>(null);
   const [engine, setEngine] = useState('optical');
   const [codec, setCodec] = useState('hevc10');
+  const [targetSize, setTargetSize] = useState('');
   const [sourceRel, setSourceRel] = useState('');
   const [qcOutput, setQcOutput] = useState('');
   const [preview, setPreview] = useState('');
@@ -22,14 +23,16 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
     try {
       const m = await apiFetch<MasterData>(`/api/projects/${slug}/master`);
       setData(m);
-      setSourceRel((prev) => prev || m.masters[0]?.rel_path || '');
+      setTargetSize((prev) => prev || m.default_size);
+      setSourceRel((prev) => prev || m.masters[0]?.rel_path || m.rough_cuts?.[0]?.rel_path || '');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Master verisi yuklenemedi');
+      notify(err instanceof Error ? err.message : 'Master verisi yüklenemedi');
     }
   }, [slug, notify]);
 
   useEffect(() => {
     setSourceRel('');
+    setTargetSize('');
     load();
   }, [load]);
 
@@ -40,10 +43,22 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
     });
   };
 
+  const sizeOptions = data?.aspect === '21:9'
+    ? [
+        { value: '1920x804', label: '1080p (1920×804)' },
+        { value: '3840x1608', label: '4K (3840×1608)' },
+      ]
+    : [
+        { value: '1920x1080', label: '1080p (1920×1080)' },
+        { value: '3840x2160', label: '4K (3840×2160)' },
+      ];
+  const resolvedSize = targetSize || data?.default_size || '3840x2160';
+  const resTag = resolvedSize.startsWith('1920') ? '1080p' : '4k';
+
   const handleUpscale = async () => {
     if (!sourceRel || !data) return;
     try {
-      const outRel = `08_teslim/masters/${slug}_4k_optical_LOOK0.mp4`;
+      const outRel = `08_teslim/masters/${slug}_${resTag}_${engine}_LOOK0.mp4`;
       const isGpu = engine !== 'optical';
       let confirm_token: string | undefined;
       if (isGpu) {
@@ -52,7 +67,7 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
           body: JSON.stringify({
             in_rel_path: sourceRel,
             out_rel_path: outRel,
-            size: data.default_size,
+            size: resolvedSize,
             engine,
             codec,
             dry_run: true,
@@ -65,7 +80,7 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
         body: JSON.stringify({
           in_rel_path: sourceRel,
           out_rel_path: outRel,
-          size: data.default_size,
+          size: resolvedSize,
           engine,
           codec,
           dry_run: false,
@@ -73,12 +88,12 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
         }),
       });
       onJobStarted?.(res.job_id);
-      notify(`4K Temiz Master (${data.default_size}, LOOK=0) baslatildi...`);
+      notify(`Temiz Master (${resolvedSize}, LOOK=0) başlatıldı...`);
       subscribeJobLogs(res.job_id, (ev) => {
         if (ev.type === 'done') load();
       });
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Upscale basarisiz');
+      notify(err instanceof Error ? err.message : 'Master üretimi başarısız');
     }
   };
 
@@ -90,9 +105,9 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
         body: JSON.stringify({ rel_path: sourceRel, target_lufs: -14 }),
       });
       setQcOutput(res.output);
-      notify('Master QC tamamlandi.');
+      notify('Master QC tamamlandı.');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'QC basarisiz');
+      notify(err instanceof Error ? err.message : 'QC başarısız');
     }
   };
 
@@ -103,9 +118,9 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
         body: JSON.stringify({ gelir_usd: 0 }),
       });
       setData(res.master);
-      notify('08_teslim/LICENSE_REPORT.md guncellendi.');
+      notify('08_teslim/LICENSE_REPORT.md güncellendi.');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Lisans raporu hatasi');
+      notify(err instanceof Error ? err.message : 'Lisans raporu hatası');
     }
   };
 
@@ -116,48 +131,54 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
           <div>
             <h1 className="view-title">Lisans ve Teslimat Raporu (LICENSE_REPORT.md)</h1>
             <p className="view-subtitle">
-              MiniMax H3 bolge kapisi, ACE-Step ve TTS hak kayitlarinin teslim oncesi ozeti.
+              MiniMax H3 bölge kapısı, ACE-Step ve TTS hak kayıtlarının teslim öncesi özeti.
             </p>
           </div>
           <div className="actions-row">
             {data?.license_report_exists && (
               <button className="btn" onClick={() => handleReveal('08_teslim/LICENSE_REPORT.md')}>
-                Finder&apos;da Goster
+                Finder&apos;da Göster
               </button>
             )}
             <button className="btn btn-primary" onClick={handleLicenseReport}>
-              Lisans Raporu Olustur / Yenile
+              Lisans Raporu Oluştur / Yenile
             </button>
           </div>
         </div>
         <div className="panel">
           <pre className="log-console" style={{ maxHeight: 500 }}>
-            {data?.license_report_md || 'Henuz LICENSE_REPORT.md uretilmedi. Yukaridaki butonla olusturabilirsiniz.'}
+            {data?.license_report_md || 'Henüz LICENSE_REPORT.md üretilmedi. Yukarıdaki butonla oluşturabilirsiniz.'}
           </pre>
         </div>
       </div>
     );
   }
 
-  // 4K clips and masters in one list, newest first within each group; either can be played in place.
+  const sourceOptions = [
+    ...(data?.masters || []).map((m) => ({ rel_path: m.rel_path, label: m.rel_path })),
+    ...(data?.rough_cuts || []).map((r) => ({ rel_path: r.rel_path, label: `Kaba Kurgu · ${r.name}` })),
+  ];
+
+  // 4K clips, masters, and rough cuts in one list, newest first within each group; any can be played in place.
   const files = [
     ...(data?.clips_4k || []).map((c) => ({ ...c, kind: '4k' as const })),
     ...(data?.masters || []).map((m) => ({ ...m, kind: 'master' as const })),
+    ...(data?.rough_cuts || []).map((r) => ({ ...r, kind: 'rough' as const })),
   ].filter((f, i, all) => all.findIndex((x) => x.rel_path === f.rel_path) === i);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">4K Rec.709 Master ve Dagitim ({data?.default_size})</h1>
+          <h1 className="view-title">4K Rec.709 Master ve Dağıtım ({resolvedSize})</h1>
           <p className="view-subtitle">
-            DaVinci Resolve icin temiz LOOK=0 · Rec.709 (bt709 / tv) · 10-bit HEVC (hvc1) · -14 LUFS yayin standardi.
+            DaVinci Resolve için temiz LOOK=0 · Rec.709 (bt709 / tv) · 10-bit HEVC (hvc1) · -14 LUFS yayın standardı.
           </p>
         </div>
         <div className="actions-row">
           <button className="btn" onClick={handleQC} disabled={!sourceRel}>QC Kontrol (-14 LUFS)</button>
           <button className="btn btn-primary" onClick={handleUpscale} disabled={!sourceRel}>
-            4K Master Uret (LOOK=0)
+            Master Üret (LOOK=0)
           </button>
         </div>
       </div>
@@ -168,7 +189,7 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
 
       <div className="banner-safe">
         <span>
-          Renk ve Boyut Kilidi: {data?.color_standard} · En-Boy: {data?.aspect} ({data?.default_size}) · LOOK={data?.look} (Renk derecelendirmesiz temiz cikis)
+          Renk ve Boyut Kilidi: {data?.color_standard} · En-Boy: {data?.aspect} ({resolvedSize}) · LOOK={data?.look} (Renk derecelendirmesiz temiz çıkış)
         </span>
       </div>
 
@@ -179,16 +200,26 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
           <div>
             <label className="sidebar-label" style={{ display: 'block' }}>Kaynak Video</label>
             <select className="input-field mono" value={sourceRel} onChange={(e) => setSourceRel(e.target.value)}>
-              {(data?.masters || []).map((m) => (
-                <option key={m.rel_path} value={m.rel_path}>{m.rel_path}</option>
+              {sourceOptions.length === 0 && <option value="">Kaynak video bulunamadı</option>}
+              {sourceOptions.map((opt) => (
+                <option key={opt.rel_path} value={opt.rel_path}>{opt.label}</option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="sidebar-label" style={{ display: 'block' }}>Yukseltme Motoru</label>
+            <label className="sidebar-label" style={{ display: 'block' }}>Hedef Çözünürlük</label>
+            <select className="input-field mono" value={resolvedSize} onChange={(e) => setTargetSize(e.target.value)}>
+              {sizeOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="sidebar-label" style={{ display: 'block' }}>Yükseltme Motoru</label>
             <select className="input-field" value={engine} onChange={(e) => setEngine(e.target.value)}>
-              <option value="optical">Optik (Lanczos + hafif keskinlestirme, plastik GAN yok · Onerilen)</option>
+              <option value="optical">Optik (Lanczos + hafif keskinleştirme, plastik GAN yok · Önerilen)</option>
               <option value="hybrid">Hibrit</option>
               <option value="realesrgan">Real-ESRGAN</option>
             </select>
@@ -205,17 +236,19 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
         </div>
 
         <div className="panel">
-          <div className="panel-title"><span>Mevcut Master ve 4K Dosyaları ({files.length})</span></div>
+          <div className="panel-title"><span>Mevcut Master, 4K ve Kaba Kurgu Dosyaları ({files.length})</span></div>
           {preview && (
             <video key={preview} controls autoPlay preload="auto" src={mediaUrl(slug, preview)}
               style={{ width: '100%', maxHeight: 260, background: '#000', borderRadius: 10, marginBottom: 10 }} />
           )}
           <div className="queue-list">
-            {files.length === 0 && <p className="hint">Henüz master ya da 4K klip yok.</p>}
+            {files.length === 0 && <p className="hint">Henüz master, 4K klip ya da kaba kurgu yok.</p>}
             {files.map((m) => (
               <div key={m.rel_path} className="queue-row" style={{ gridTemplateColumns: '1fr 150px' }}>
                 <span className="mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {m.kind === '4k' && <span className="gate-chip gate-next" style={{ marginRight: 6 }}>4K</span>}{m.rel_path}
+                  {m.kind === '4k' && <span className="gate-chip gate-next" style={{ marginRight: 6 }}>4K</span>}
+                  {m.kind === 'rough' && <span className="gate-chip gate-wait" style={{ marginRight: 6 }}>Kaba</span>}
+                  {m.rel_path}
                 </span>
                 <span className="actions-row" style={{ gap: 5 }}>
                   <button className={`btn btn-sm ${preview === m.rel_path ? 'btn-primary' : ''}`}

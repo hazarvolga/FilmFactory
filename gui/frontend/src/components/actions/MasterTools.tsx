@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../../api';
 import type { MasterData } from '../../types';
 
@@ -16,10 +16,16 @@ interface Props {
 
 /** 4K conform/relink and the delivery export, both missing from the old screen. */
 export function MasterTools({ slug, master, notify, onJobStarted, onDone }: Props) {
-  const [src, setSrc] = useState('');
+  const defaultSrc = master.masters[0]?.rel_path || master.rough_cuts?.[0]?.rel_path || '';
+  const [src, setSrc] = useState(defaultSrc);
   const [preset, setPreset] = useState(master.default_preset);
   const [confirm, setConfirm] = useState<'conform' | 'export' | null>(null);
   const [log, setLog] = useState<string[]>([]);
+
+  useEffect(() => {
+    setSrc((prev) => prev || master.masters[0]?.rel_path || master.rough_cuts?.[0]?.rel_path || '');
+  }, [master.masters, master.rough_cuts]);
+
   const outRel = src ? `08_teslim/export/${src.split('/').pop()?.replace(/\.[^.]+$/, '')}_${preset}.mp4` : '';
 
   const start = async (kind: 'conform' | 'export') => {
@@ -30,16 +36,16 @@ export function MasterTools({ slug, master, notify, onJobStarted, onDone }: Prop
         body: kind === 'export' ? JSON.stringify({ in_rel_path: src, out_rel_path: outRel, preset }) : undefined,
       });
       onJobStarted?.(res.job_id);
-      setLog([`${kind === 'conform' ? '4K conform' : 'Export'} basladi...`]);
+      setLog([`${kind === 'conform' ? '4K conform' : 'Export'} başladı...`]);
       subscribeJobLogs(res.job_id, (ev) => {
         if (ev.line) setLog((p) => [...p.slice(-12), ev.line!]);
         if (ev.type === 'done' || ev.type === 'error') {
-          notify(ev.type === 'done' ? 'Is tamamlandi.' : 'Is hata verdi.');
+          notify(ev.type === 'done' ? 'İş tamamlandı.' : 'İş hata verdi.');
           onDone();
         }
       });
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Is baslatilamadi');
+      notify(err instanceof Error ? err.message : 'İş başlatılamadı');
     }
   };
 
@@ -47,12 +53,15 @@ export function MasterTools({ slug, master, notify, onJobStarted, onDone }: Prop
     <section className="panel" style={{ marginBottom: 16 }} aria-label="Conform ve export">
       <div className="panel-title"><span>Conform ve teslim</span></div>
       <div className="actions-row">
-        <button className="btn btn-sm" onClick={() => setConfirm('conform')}>4K conform (eksik 4K'leri uret)</button>
+        <button className="btn btn-sm" onClick={() => setConfirm('conform')}>4K conform (eksik 4K&apos;leri üret)</button>
       </div>
       <div className="actions-row" style={{ marginTop: 10 }}>
         <select className="input-field" value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Kaynak master">
-          <option value="">Kaynak master secin</option>
+          <option value="">Kaynak master seçin</option>
           {master.masters.map((m) => <option key={m.rel_path} value={m.rel_path}>{m.name}</option>)}
+          {(master.rough_cuts || []).map((r) => (
+            <option key={r.rel_path} value={r.rel_path}>Kaba Kurgu · {r.name}</option>
+          ))}
         </select>
         <select className="input-field mono" style={{ width: 170 }} value={preset} onChange={(e) => setPreset(e.target.value)}
           aria-label="Export preset">
@@ -60,22 +69,22 @@ export function MasterTools({ slug, master, notify, onJobStarted, onDone }: Prop
         </select>
         <button className="btn btn-sm" disabled={!src || !preset.trim()} onClick={() => setConfirm('export')}>Export</button>
       </div>
-      {outRel && <p className="hint mono">Cikti: {outRel}</p>}
+      {outRel && <p className="hint mono">Çıktı: {outRel}</p>}
       {log.length > 0 && <div className="log-console">{log.join('\n')}</div>}
       {confirm && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Onay">
           <div className="modal" style={{ maxWidth: 480 }}>
-            <div className="modal-head"><strong>{confirm === 'conform' ? '4K conform' : 'Export'} baslatilsin mi?</strong></div>
+            <div className="modal-head"><strong>{confirm === 'conform' ? '4K conform' : 'Export'} başlatılsın mı?</strong></div>
             <div className="modal-body">
               <p className="hint">
                 {confirm === 'conform'
-                  ? 'Eksik 4K klipler optik yukseltmeyle uretilir (LOOK=0, 10-bit HEVC). Klip basina birkac dakika; GPU kullanir.'
+                  ? 'Eksik 4K klipler optik yükseltmeyle üretilir (LOOK=0, 10-bit HEVC). Klip başına birkaç dakika; GPU kullanır.'
                   : `${src.split('/').pop()} -> ${outRel} (${preset}).`}
               </p>
             </div>
             <div className="modal-foot">
-              <button className="btn btn-ghost" onClick={() => setConfirm(null)}>Vazgec</button>
-              <button className="btn btn-primary" onClick={() => start(confirm)}>Baslat</button>
+              <button className="btn btn-ghost" onClick={() => setConfirm(null)}>Vazgeç</button>
+              <button className="btn btn-primary" onClick={() => start(confirm)}>Başlat</button>
             </div>
           </div>
         </div>

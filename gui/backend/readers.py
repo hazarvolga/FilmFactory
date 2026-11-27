@@ -850,20 +850,46 @@ def read_master(slug: str) -> dict[str, Any]:
     aspect = _normalize_aspect(shotlist.get("aspect"))
     specs = ASPECT_SPECS[aspect]
 
-    clips_4k: list[dict[str, str]] = []
+    clips_4k: list[dict[str, Any]] = []
     dir_4k = film_dir / "08_teslim" / "4k"
     if dir_4k.exists():
         for mp4 in sorted(dir_4k.glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True):
-            clips_4k.append({"name": mp4.name, "rel_path": f"08_teslim/4k/{mp4.name}", "mtime": int(mp4.stat().st_mtime)})
+            st = mp4.stat()
+            clips_4k.append({
+                "name": mp4.name,
+                "rel_path": f"08_teslim/4k/{mp4.name}",
+                "mtime": int(st.st_mtime),
+                "size_mb": round(st.st_size / (1024 * 1024), 2),
+            })
 
-    masters: list[dict[str, str]] = []
+    masters: list[dict[str, Any]] = []
     for folder_rel in ("08_teslim/masters", "08_teslim", "05_kurgu"):
         folder = film_dir / folder_rel
         if folder.exists():
             for f in sorted(folder.iterdir()):
                 if f.is_file() and f.suffix.lower() in (".mp4", ".mov"):
-                    masters.append({"name": f.name, "rel_path": f"{folder_rel}/{f.name}", "mtime": int(f.stat().st_mtime)})
+                    st = f.stat()
+                    masters.append({
+                        "name": f.name,
+                        "rel_path": f"{folder_rel}/{f.name}",
+                        "mtime": int(st.st_mtime),
+                        "size_mb": round(st.st_size / (1024 * 1024), 2),
+                    })
     masters.sort(key=lambda m: m["mtime"], reverse=True)
+
+    rough_cuts: list[dict[str, Any]] = []
+    rough_dir = film_dir / "05_kurgu" / "rough"
+    if rough_dir.exists():
+        for f in sorted(rough_dir.iterdir()):
+            if f.is_file() and f.suffix.lower() in (".mp4", ".mov"):
+                st = f.stat()
+                rough_cuts.append({
+                    "name": f.name,
+                    "rel_path": f"05_kurgu/rough/{f.name}",
+                    "mtime": int(st.st_mtime),
+                    "size_mb": round(st.st_size / (1024 * 1024), 2),
+                })
+    rough_cuts.sort(key=lambda r: r["mtime"], reverse=True)
 
     lic_path = film_dir / "08_teslim" / "LICENSE_REPORT.md"
     lic_md = lic_path.read_text(encoding="utf-8", errors="replace") if lic_path.exists() else ""
@@ -880,6 +906,7 @@ def read_master(slug: str) -> dict[str, Any]:
         "target_lufs": -14.0,
         "clips_4k": clips_4k,
         "masters": masters,
+        "rough_cuts": rough_cuts,
         "license_report_exists": lic_path.exists(),
         "license_report_md": lic_md,
     }
