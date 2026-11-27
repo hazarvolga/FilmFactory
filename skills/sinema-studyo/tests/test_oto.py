@@ -26,6 +26,7 @@ def _seed_film(tmp_path: Path, h3_ok=False) -> Path:
         json.dumps({"film": "oto-deneme", "fps": 24, "territory": ["TR"], "h3_lisans_kabul": h3_ok, "shots": []}),
         encoding="utf-8",
     )
+    (film / "00_brief" / "anlatim.md").write_text("Bir tanitim filmi: urun sahada calisiyor.", encoding="utf-8")
     (film / "continuity.json").write_text(json.dumps({"characters": {}, "locations": {}}), encoding="utf-8")
     return film
 
@@ -64,7 +65,7 @@ def _mock_runner_for(film: Path, baglanti_sorun=False):
             return 0, json.dumps({"temiz": True, "sorunlar": [], "yeni_oneriler": []}), ""
         if komut == "hikaye" and args[0] == "plan-taslagi":
             sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
-            sl["shots"] = [{"id": "sc01_sh01", "engine": "h3", "duration_s": 4.0}]
+            sl["shots"] = [{"id": "sc01_sh01", "engine": "h3", "duration_s": 4.0, "taslak": True}]
             (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
             return 0, "ok", ""
         if komut == "hikaye" and args[0] == "ses-taslagi":
@@ -170,14 +171,14 @@ def test_adim_runs_single_step_and_approves(tmp_path):
     sin = next(x for x in r1["adimlar"] if x["id"] == "sinopsis")
     assert sin["durum"] == "hazir"
 
-    # Second adim with --onayla approves sinopsis and prepares sahneler
+    # Second adim with --onayla approves sinopsis and prepares the next step: sureklilik (before sahneler, Faz A)
     rc2, r2 = oto.adim(film, onayla=True, not_="Begendim", calistir=run)
     assert rc2 == 0
     sin2 = next(x for x in r2["adimlar"] if x["id"] == "sinopsis")
-    sah2 = next(x for x in r2["adimlar"] if x["id"] == "sahneler")
+    sur2 = next(x for x in r2["adimlar"] if x["id"] == "sureklilik")
     assert sin2["durum"] == "tamam"
     assert sin2["kaynak"] == "yonetmen"
-    assert sah2["durum"] == "tamam"
+    assert sur2["durum"] == "tamam"
 
 
 def test_durak2_full_pipeline_mocked(tmp_path):

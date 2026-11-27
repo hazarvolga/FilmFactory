@@ -1,0 +1,161 @@
+"""Sureklilik onerisi (yerel dil modeli): brief + anlatim + (varsa) senaryo -> karakter, mekan, nesne, saat, kilitler.
+
+Pilot (`hikaye sureklilik --yaz`) ve GUI (`/continuity/draft`) ayni cekirdegi kullanir. Senaryo yalniz
+continuity.json kimliklerini kullanabildigi icin bu oneri senaryodan ONCE calisir (ogrenilenler.md, debug Faz A).
+Tarifler goruntu ve video istemlerine gider: Ingilizce olmayan tarif alinmaz ve uyari olarak doner.
+Hatalar `OneriHatasi(kod, mesaj)` ile doner; kod HTTP benzeridir (422 girdi, 502 yanit, 503 model kapali).
+"""
+import json
+import re
+import urllib.error
+from pathlib import Path
+
+import _ortak
+import _yorumcu
+
+GRUPLAR = ("characters", "locations", "objects", "time_of_day")
+KILITLER = ("capture_lock", "grade_lock")
+ID_TEMIZ = str.maketrans("çğıöşüâîÇĞİÖŞÜ", "cgiosuaicgiosu")
+MAX_GIRDI = 12000
+MAX_ANLATIM = 8000
+
+SISTEM = """You are a film continuity supervisor. From the brief (Turkish), the director's story and the shot list,
+propose what must stay the same in every shot. Write every description in ENGLISH, short (one noun phrase, max 25 words),
+concrete and visual.
+- characters: every person or creature that appears on screen (named or described in the story); none if the brief forbids people.
+- locations: each distinct place, including its built parts (columns, walls, floors, beams, scaffolding, landscape):
+  those belong to the location description, never to objects.
+- objects: each distinct hero object the story handles or shows: product, hand-held tool, device, vehicle, scale model
+  or diagram. Always state its real-world size and how it is held or placed (e.g. "hand-held 11-inch rugged tablet",
+  "A1 printed drawing sheet on a table").
+- time_of_day: each distinct time and weather.
+- id: short lowercase snake_case (e.g. "rainy_kitchen", "early_morning_rain", "ifc_wireframe_model").
+- capture_lock: camera and lens language for every frame. grade_lock: neutral colour and contrast (no stylized look).
+- plan_baglari: for each shot id, the location id, the time id and the character ids it uses ("" or [] if none).
+Return only the JSON."""
+
+_OGE = {"type": "object", "additionalProperties": False, "required": ["id", "tarif"],
+        "properties": {"id": {"type": "string"}, "tarif": {"type": "string"}}}
+SEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": [*GRUPLAR, *KILITLER, "plan_baglari"],
+    "properties": {
+        **{g: {"type": "array", "items": _OGE} for g in GRUPLAR},
+        **{k: {"type": "string"} for k in KILITLER},
+        "plan_baglari": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "required": ["shot", "location", "time", "characters"],
+            "properties": {"shot": {"type": "string"}, "location": {"type": "string"}, "time": {"type": "string"},
+                           "characters": {"type": "array", "items": {"type": "string"}}}}},
+    },
+}
+
+
+class OneriHatasi(Exception):
+    def __init__(self, kod, mesaj):
+        super().__init__(mesaj)
+        self.kod = kod
+        self.mesaj = mesaj
+
+
+def temiz_id(deger):
+    s = re.sub(r"[^a-z0-9]+", "_", str(deger).translate(ID_TEMIZ).lower()).strip("_")
+    return s[:40]
+
+
+def _girdi(brief_md, shots, anlatim=""):
+    planlar = [{k: s.get(k, "") for k in ("id", "purpose", "size", "location", "time", "characters", "lighting", "mood")}
+               for s in shots]
+    hikaye = f"STORY (director's own words):\n{anlatim.strip()[:MAX_ANLATIM]}\n\n" if anlatim.strip() else ""
+    metin = f"BRIEF:\n{brief_md.strip()}\n\n{hikaye}SHOTS:\n{json.dumps(planlar, ensure_ascii=False)}"
+    return metin[:MAX_GIRDI + MAX_ANLATIM]
+
+
+def _ingilizce_mi(metin, adlar):
+    return not _yorumcu._turkce_kalan(metin, adlar)
+
+
+def oner(brief_md, shots, gonder=None, anlatim=""):
+    """{oneri: {...}, uyarilar: [...]} doner; hicbir sey kaydetmez."""
+    if not brief_md.strip():
+        raise OneriHatasi(422, "Once brief'i doldurun; oneri briefden hazirlanir.")
+    govde = {
+        "model": _yorumcu._model(), "temperature": 0, "max_tokens": 1500,
+        "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _girdi(brief_md, shots, anlatim)}],
+        "response_format": {"type": "json_schema",
+                            "json_schema": {"name": "sureklilik_onerisi", "strict": True, "schema": SEMA}},
+    }
+    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    try:
+        ham = json.loads(gonder(govde)["choices"][0]["message"]["content"])
+    except (urllib.error.URLError, OSError) as exc:
+        raise OneriHatasi(503, "Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise OneriHatasi(502, "Dil modelinin yaniti okunamadi; tekrar deneyin.") from exc
+    return temizle(ham, brief_md, {s.get("id") for s in shots})
+
+
+def temizle(ham, brief_md, plan_idleri):
+    if not isinstance(ham, dict):
+        raise OneriHatasi(502, "Dil modelinin yaniti beklenen bicimde degil.")
+    adlar = _yorumcu._ozel_adlar(brief_md)
+    uyarilar = []
+    oneri = {}
+    for g in GRUPLAR:
+        ogeler = {}
+        for oge in ham.get(g) or []:
+            oid, tarif = temiz_id((oge or {}).get("id", "")), str((oge or {}).get("tarif", "")).strip()
+            if not oid or not tarif or oid in ogeler:
+                continue
+            if not _ingilizce_mi(tarif, adlar):
+                uyarilar.append(f"{oid}: tarif Ingilizce degil, alinmadi")
+                continue
+            ogeler[oid] = tarif
+        oneri[g] = ogeler
+    for kilit in KILITLER:
+        deger = str(ham.get(kilit, "")).strip()
+        oneri[kilit] = deger if deger and _ingilizce_mi(deger, adlar) else ""
+    baglar = []
+    for b in ham.get("plan_baglari") or []:
+        if not isinstance(b, dict) or b.get("shot") not in plan_idleri:
+            continue
+        loc, zaman = temiz_id(b.get("location", "")), temiz_id(b.get("time", ""))
+        karakter = [temiz_id(c) for c in b.get("characters") or [] if temiz_id(c) in oneri["characters"]]
+        baglar.append({"shot": b["shot"],
+                       "location": loc if loc in oneri["locations"] else "",
+                       "time": zaman if zaman in oneri["time_of_day"] else "",
+                       "characters": karakter})
+    oneri["plan_baglari"] = baglar
+    return {"oneri": oneri, "uyarilar": uyarilar}
+
+
+def yaz(film, oneri, kaynak="otomatik"):
+    """Oneriyi continuity.json'a ekler: var olan kimlik ve dolu kilit ASLA ezilmez. Eklenen (grup, id) listesi doner."""
+    film = Path(film)
+    yol = film / "continuity.json"
+    cont = _ortak.json_oku(yol, {}) or {}
+    eklenen = []
+    yeni = dict(cont)
+    for g in GRUPLAR:
+        grup = dict(cont.get(g) or {})
+        for oid, tarif in (oneri.get(g) or {}).items():
+            if oid in grup:
+                continue
+            grup[oid] = {"description": tarif, "kaynak": kaynak}
+            eklenen.append((g, oid))
+        yeni[g] = grup
+    for k in KILITLER:
+        if oneri.get(k) and not str(cont.get(k) or "").strip():
+            yeni[k] = oneri[k]
+    _ortak.json_yaz(yol, yeni)
+    return eklenen
+
+
+def senaryo_ozeti(film):
+    """Senaryo sahneleri varsa oneriye baglam olarak eklenir (kayitsiz ogeler ikinci turda yakalanir)."""
+    sen = _ortak.json_oku(Path(film) / "02_senaryo" / "senaryo.json", {}) or {}
+    satirlar = [f"{s.get('no')}. {s.get('baslik', '')}: {s.get('olay') or s.get('ozet') or ''}"
+                + "".join(f" [new: {y.get('ad')}]" for y in s.get("yeni_oneriler") or [] if isinstance(y, dict))
+                for s in sen.get("sahneler") or [] if isinstance(s, dict)]
+    return ("\n\nSCREENPLAY SCENES:\n" + "\n".join(satirlar)) if satirlar else ""

@@ -13,6 +13,7 @@ Sorun -> cozum:
 
 Komutlar:
   gorsel.py karakter <film> --ad ayse [--tarif "..."] [--kaynak foto.png] [--aday 3]  karakter karti (on, 3/4, profil, boy)
+  gorsel.py isik     <film> --ad sabah [--mekan santiye] [--aday 2]           isik referansi (mekan varsa ayni yer yeniden isiklanir)
   gorsel.py mekan    <film> --ad guvenlik_odasi [--tarif "..."] [--aday 3]          bos mekan plakasi (insansiz)
   gorsel.py revize   <film> --karakter ayse|--mekan oda --dosya <aday.png> --talimat "<English change>"
         secili adaydan duzenleme ile yeni aday (r1, r2...); eskisi silinmez
@@ -31,6 +32,7 @@ Komutlar:
   gorsel.py ekran icerik  <film> --shot sc02_sh03 --ad M3 (--dosya ekran.png|ekran.mp4 | --uret "<prompt>")
   gorsel.py ekran bindir  <film> --shot sc02_sh03 [--kaynak plaka.png|take.mp4] [-o out]
         tum ekranlari perspektifle bindirir (sabit kamera). Ekran ayarlari: parlaklik, tarama, opaklik
+  gorsel.py denetle  <goruntu.png> [--kisi N] [--json]                       yerel goru modeliyle kisi sayisi (keyframe kapisi)
   gorsel.py motorlar                                                                 tanimli gorsel motorlari
 
 Motorlar (config.json -> gorsel): MLX-Serve (FLUX.2 klein; metinden uretim ve /v1/images/edits ile duzenleme), mflux (Z-Image, Qwen-Image, Qwen-Image-Edit),
@@ -49,6 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _referans  # noqa: E402
 import _tarif  # noqa: E402
 from _ortak import hata, json_oku, json_yaz  # noqa: E402
 
@@ -328,7 +331,17 @@ def k_isik(a):
     brief_p = film / "00_brief" / "brief.md"
     brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
     grafik = grafik_niyet_mi({"action": tarif}, cont, brief_metin)
-    if grafik:
+    mekan_ref = None
+    if getattr(a, "mekan", None) and not grafik:
+        mr = _ortak.sureklilik_ref((cont.get("locations") or {}).get(a.mekan))
+        mekan_ref = (film / mr) if mr and (film / mr).exists() else None
+        if not mekan_ref:
+            print(f"UYARI: {a.mekan} mekaninin onayli referansi yok; isik metinden uretilecek.")
+    if mekan_ref:
+        prompt = (f"Relight the same place from image 1: keep the architecture, layout, materials and camera exactly the same; "
+                  f"change only the light and atmosphere to: {tarif}. No people, no text, no logos; photographic, "
+                  "faithful to the described light sources, weather, haze and color temperature.")
+    elif grafik:
         prompt = (f"Graphic palette and lighting mood reference plate: {tarif}. Clean flat editorial motion graphic "
                   "surface showing exact color temperature, contrast and graphic atmosphere, no people, no photorealism.")
     else:
@@ -342,7 +355,10 @@ def k_isik(a):
         neg = _grafik_negatif_temizle(neg)
     for i in range(a.aday):
         out = kl / f"{a.ad}__isik__s{a.seed + i}.png"
-        calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
+        if mekan_ref:
+            calistir_motor("edit", prompt, out, 1664, 928, a.seed + i, [mekan_ref.resolve()], a.dry_run, neg)
+        else:
+            calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
         print(f"aday: {out}")
     print(f"Siradaki: gorsel.py onayla {a.film} --saat {a.ad} --dosya <secilen>")
 
@@ -502,6 +518,8 @@ def k_onayla(a):
     grup = dict(cont.get(alan) or {})
     kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
     kayit["ref"] = str(p.resolve().relative_to(film))
+    if getattr(a, "kaynak", None):
+        kayit["kaynak"] = a.kaynak   # pilot on-kilidi: "otomatik"; yonetmen yeniden onaylarsa "yonetmen"
     stres = []
     for x in a.stres or []:
         sp = Path(x) if Path(x).exists() else film / x
@@ -601,7 +619,7 @@ def k_kare(a):
     for c in s.get("characters", []):
         r = _ortak.sureklilik_ref((cont.get("characters") or {}).get(c))
         if r:
-            refler.append(film / r)
+            refler.append(_referans.tek_gorunum(film / r))   # 3 gorunumlu pano kisiyi ikilendiriyordu
             rol = roller.get(c, "identity reference")
             adlar.append(f"the person from image {len(refler)} ({c}; {rol})")
         else:
@@ -609,7 +627,7 @@ def k_kare(a):
     for pr in s.get("props", []) or []:
         r = _ortak.sureklilik_ref((cont.get("objects") or {}).get(pr))
         if r:
-            refler.append(film / r)
+            refler.append(_referans.tek_gorunum(film / r))   # pano nesneyi dev boyutta kopyalatiyordu
             adlar.append(f"the object from image {len(refler)} ({pr}; exact shape reference)")
         else:
             print(f"UYARI: {pr} icin onayli nesne referansi yok; sekil kayabilir (gorsel.py nesne).")
@@ -660,7 +678,14 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False):
         prompt = (f"Compose a single graphic design frame: {kimler} {yer}. {sahne}. Keep each referenced element's "
                   f"colors, palette, line weight, geometry and graphic style consistent with the reference images. {stil}.")
     else:
-        prompt = (f"Compose a single film frame: {kimler} {yer}. {sahne}. Keep each person's face, hair, body and "
+        kisi = sum(1 for x in adlar if x.startswith("the person from image"))
+        sayi = ("" if not kisi else
+                ("Exactly one person in the frame. " if kisi == 1 else f"Exactly {kisi} people in the frame. ")
+                + "A character reference shows that same single person from several angles; never copy it as several people. ")
+        if any(x.startswith("the object from image") for x in adlar):
+            sayi += ("Each referenced object appears once, at its real-world size relative to the people and the place, "
+                     "held or placed naturally; an object reference sheet shows shape only, never enlarged. ")
+        prompt = (f"Compose a single film frame: {kimler} {yer}. {sahne}. {sayi}Keep each person's face, hair, body and "
                   f"clothing, and each referenced object's shape and details, exactly as in their reference image; keep the room textures, lighting mood and props "
                   f"consistent with the location image without copying its exact camera angle. Correct human anatomy, natural hands. {stil}.")
     calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
@@ -921,6 +946,20 @@ def k_ekran(a):
           "koseler kayar (Resolve/Fusion'da planar tracker kullan).")
 
 
+def k_denetle(a):
+    """Keyframe kisi kapisi: yerel goru modeliyle kisi sayar; --kisi verilirse beklenenle karsilastirir."""
+    p = Path(a.goruntu)
+    if not p.exists():
+        hata(f"goruntu yok: {a.goruntu}")
+    try:
+        kisi = _referans.kisi_say(p)
+    except (OSError, ValueError, KeyError) as e:
+        hata(f"kisi sayilamadi (MLX-Serve goru modeli): {e}", 3)
+    sonuc = {"goruntu": str(p), "kisi": kisi, "beklenen": a.kisi, "gecti": a.kisi is None or kisi == a.kisi}
+    print(json.dumps(sonuc, ensure_ascii=False) if a.json else
+          f"{p.name}: {kisi} kisi" + ("" if a.kisi is None else f" (beklenen {a.kisi}) -> {'GECTI' if sonuc['gecti'] else 'KONTROL'}"))
+
+
 def k_motorlar(a):
     c = gcfg()
     print(f"metinden (t2i): {c['t2i']}\nduzenleme (edit): {c['edit']}  model: {c.get('edit_model')}\n")
@@ -941,6 +980,7 @@ def main():
     p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p = alt.add_parser("isik"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    p.add_argument("--mekan", help="bu mekanin onayli plakasini ayni kamerayla yeniden isiklandir (edit)")
     p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p = alt.add_parser("nesne"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
@@ -948,6 +988,8 @@ def main():
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne"); p.add_argument("--saat")
     p.add_argument("--dosya", required=True)
+    p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default=None,
+                   help="onay kaynagi; pilot on-kilidi 'otomatik' yazar (yonetmen sozu taklit edilmez)")
     p.add_argument("--stres", nargs="*", help="kilit oncesi stres testi kareleri: ayni referansla farkli poz/isik (en az 2)")
     p = alt.add_parser("kare-al"); p.add_argument("film"); p.add_argument("--kare", required=True)
     for _k in REF_ALAN:
@@ -978,12 +1020,14 @@ def main():
     p.add_argument("--uret"); p.add_argument("--kaynak"); p.add_argument("-o"); p.add_argument("--seed", type=int, default=42)
     p.add_argument("--parlaklik", type=float, default=1.0); p.add_argument("--tarama", action="store_true")
     p.add_argument("--opaklik", type=float, default=1.0); p.add_argument("--dry-run", action="store_true")
+    p = alt.add_parser("denetle"); p.add_argument("goruntu"); p.add_argument("--kisi", type=int)
+    p.add_argument("--json", action="store_true")
     alt.add_parser("motorlar")
     a = ap.parse_args()
     if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):
         hata("--bolge x,y,w,h veya --maske gerekli")
     {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "isik": k_isik, "kare-al": k_kare_al, "foto-ekle": k_foto_ekle, "nesne-plan": k_nesne_plan, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
-     "motorlar": k_motorlar}[a.komut](a)
+     "denetle": k_denetle, "motorlar": k_motorlar}[a.komut](a)
 
 
 if __name__ == "__main__":

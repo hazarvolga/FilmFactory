@@ -34,14 +34,22 @@ BOYUT_ETIKET = {"1920x1080": "1080p", "1080x1920": "1080p", "2560x1440": "1440p"
 KATMAN_DK = {"taslak": 1.7, "orta": 6.0, "kilit": 14.0}
 KATMAN_PUAN = {"kilit": 40.0, "orta": 30.0, "kod": 25.0, "taslak": 10.0}
 DURAK1_ADIMLAR = (
+    "brief",
     "sinopsis",
+    "sureklilik",        # senaryodan ONCE: senaryo yalniz kayitli kimlikleri kullanir (debug Faz A, kok neden 1)
     "sahneler",
     "senaryo",
     "baglanti",
     "plan_taslagi",
+    "niyet",             # Turkce plan notu -> Ingilizce kadraj/aksiyon/baslangic (keyframe istemi bunlardan kurulur)
+    "referanslar",       # her kimlik icin onizleme adayi + otomatik on-kilit
+    "keyframes",         # her AI plani icin keyframe adayi
     "ses_taslagi",
     "storyboard_tahta",
 )
+SUREKLILIK_GRUPLARI = (("characters", "karakter", "--karakter"), ("locations", "mekan", "--mekan"),
+                       ("objects", "nesne", "--nesne"), ("time_of_day", "isik", "--saat"))
+PLAN_ICERIK_ALANLARI = ("action", "notes_tr", "start_state", "prompt", "keyframe")
 
 
 def _json_oku_sessiz(yol, varsayilan=None):
@@ -159,6 +167,50 @@ def _video_var(klasor):
     return any(p.is_file() and p.suffix.lower() in VIDEO_UZANTI for p in d.iterdir())
 
 
+def _sablon_plan(shot):
+    """film_baslat ornegi gibi icerigi bos, senaryodan gelmemis plan."""
+    return not shot.get("taslak") and not any(str(shot.get(k) or "").strip() for k in PLAN_ICERIK_ALANLARI)
+
+
+def _anlatim_oku(film):
+    p = Path(film) / "00_brief" / "anlatim.md"
+    return p.read_text(encoding="utf-8").strip() if p.exists() else ""
+
+
+def _anlatim_turet(film):
+    """Anlatim yoksa brief alanlarindan kisa bir anlatim yazar (GUI'de brief formu elle doldurulunca; kok neden 11).
+    Var olan anlatim ezilmez."""
+    var = _anlatim_oku(film)
+    if var:
+        return var
+    satirlar = []
+    brief_p = Path(film) / "00_brief" / "brief.md"
+    for ham in (brief_p.read_text(encoding="utf-8").splitlines() if brief_p.exists() else []):
+        satir = ham.strip().lstrip("-").strip().replace("**", "")
+        if ":" not in satir:
+            continue
+        anahtar, deger = (x.strip() for x in satir.split(":", 1))
+        if deger and any(k in anahtar.lower() for k in ("amac", "amaç", "zorunlu", "ton", "ses", "izleyici", "muzik", "müzik")):
+            satirlar.append(f"{anahtar.split('(')[0].strip()}: {deger}")
+    metin = "\n".join(satirlar)
+    if metin:
+        yol = Path(film) / "00_brief" / "anlatim.md"
+        yol.parent.mkdir(parents=True, exist_ok=True)
+        yol.write_text(metin, encoding="utf-8")
+    return metin
+
+
+def _sureklilik_kimlikleri(film):
+    cont = _json_oku_sessiz(Path(film) / "continuity.json", {}) or {}
+    out = []
+    for grup, tur, bayrak in SUREKLILIK_GRUPLARI:
+        for kid, kayit in (cont.get(grup) or {}).items():
+            k = kayit if isinstance(kayit, dict) else {}
+            out.append({"grup": grup, "tur": tur, "bayrak": bayrak, "id": kid, "ref": k.get("ref"),
+                        "kaynak": k.get("kaynak") or "yonetmen", "ref_kaynak": k.get("kaynak") if k.get("ref") else None})
+    return out
+
+
 def durum_hesapla(film):
     """Film dosyalarindan + oto.json'dan guncel pilot durumunu ve adim listesini hesaplar."""
     film = Path(film).resolve()
@@ -171,7 +223,8 @@ def durum_hesapla(film):
     takes = _take_log_satirlari(film)
 
     brief_satir = _ortak.brief_dolu_satir(film / "00_brief" / "brief.md")
-    brief_tamam = brief_satir >= _ortak.BRIEF_MIN_ALAN
+    anlatim_var = _anlatim_oku(film) != ""
+    brief_tamam = brief_satir >= _ortak.BRIEF_MIN_ALAN and anlatim_var
 
     sin_dosya = (film / "02_senaryo" / "sinopsis.md").exists()
     sin_meta = hikaye.get("sinopsis") if isinstance(hikaye.get("sinopsis"), dict) else {}
@@ -188,15 +241,33 @@ def durum_hesapla(film):
     )
 
     shots = shotlist.get("shots") if isinstance(shotlist.get("shots"), list) else []
-    plan_var = len(shots) > 0
+    gercek_planlar = [s for s in shots if isinstance(s, dict) and not _sablon_plan(s)]
+    plan_var = len(gercek_planlar) > 0      # film_baslat'in bos ornek plani plan sayilmaz (kok neden 3)
     cue_say = _cue_sayisi(film)
     ses_var = cue_say > 0
 
     previz_dir = film / "03_previz"
     tahta_var = previz_dir.is_dir() and any(previz_dir.glob("storyboard*.png"))
 
-    baglanti_tamam = bool(oto.get("baglanti_tamam")) or (sen_onayli and plan_var)
     cekim_tamam = len(takes) > 0
+    _, cs_d = _cue_sheet_oku(film)
+    cues_d = cs_d.get("cues") or []
+    muzik_secili = sum(1 for c in cues_d if c.get("secili"))
+    muzik_tamam = bool(oto.get("muzik_tamam")) or (bool(cues_d) and muzik_secili == len(cues_d))
+    sfx_items = _sfx_ogeleri(film)
+    sfx_hazir = sum(1 for i in sfx_items if (film / i["out"]).is_file())
+    sfx_tamam = bool(oto.get("sfx_tamam")) or (bool(sfx_items) and sfx_hazir == len(sfx_items))
+    # kisayol yalniz cekilmis (eski) filmler icin: denetimsiz "tamam" kayitsiz ogeleri gizliyordu (kok neden 4)
+    baglanti_tamam = bool(oto.get("baglanti_tamam")) or (sen_onayli and plan_var and cekim_tamam)
+    kimlikler = _sureklilik_kimlikleri(film)
+    sureklilik_tamam = bool(oto.get("sureklilik_tamam")) or len(kimlikler) > 0
+    refsiz = [k for k in kimlikler if not k["ref"]]
+    referanslar_tamam = bool(oto.get("referanslar_tamam")) or (plan_var and bool(kimlikler) and not refsiz)
+    ai_planlar = [s for s in gercek_planlar if str(s.get("engine") or "h3").lower() == "h3"]
+    karesiz = [s for s in ai_planlar if not s.get("keyframe")]
+    kartsiz = [s for s in ai_planlar if not s.get("niyet")]
+    niyet_tamam = bool(oto.get("niyet_tamam")) or (plan_var and not kartsiz)
+    keyframes_tamam = bool(oto.get("keyframes_tamam")) or (plan_var and not karesiz)
     kurgu_tamam = bool(edit.get("klipler")) and _video_var(film / "05_kurgu" / "rough")
     master_tamam = _video_var(film / "08_teslim" / "masters")
     lisans_tamam = (film / "08_teslim" / "LICENSE_REPORT.md").exists()
@@ -217,13 +288,19 @@ def durum_hesapla(film):
             "brief", "Brief", 1, "brief",
             "tamam" if brief_tamam else "bekliyor",
             "yonetmen" if brief_tamam else None,
-            f"{brief_satir}/{_ortak.BRIEF_MIN_ALAN} satir dolu",
+            f"{brief_satir}/{_ortak.BRIEF_MIN_ALAN} satir dolu" + ("" if anlatim_var else " · anlatim yok"),
         ),
         _adim(
             "sinopsis", "Sinopsis", 1, "brief",
             "tamam" if sin_onayli else ("hazir" if sin_dosya else "bekliyor"),
             _kaynak_norm(sin_meta) if sin_onayli else None,
             "Onayli" if sin_onayli else ("Taslak hazir, onay bekliyor" if sin_dosya else "Henuz uretilmedi"),
+        ),
+        _adim(
+            "sureklilik", "Sureklilik Onerisi", 1, "mimari",
+            "tamam" if sureklilik_tamam else "bekliyor",
+            "otomatik" if any(k["kaynak"] == "otomatik" for k in kimlikler) else None,
+            f"{len(kimlikler)} kimlik (karakter, mekan, nesne, saat)" if kimlikler else "Henuz onerilmedi",
         ),
         _adim(
             "sahneler", "Sahne Listesi", 1, "brief",
@@ -247,7 +324,25 @@ def durum_hesapla(film):
             "plan_taslagi", "Plan Taslagi", 1, "storyboard",
             "tamam" if plan_var else "bekliyor",
             None,
-            f"{len(shots)} plan" if plan_var else "Henuz uretilmedi",
+            f"{len(gercek_planlar)} plan" if plan_var else "Henuz uretilmedi",
+        ),
+        _adim(
+            "niyet", "Niyet Kartlari", 1, "storyboard",
+            "tamam" if niyet_tamam else "bekliyor",
+            "otomatik" if any((s.get("niyet") or {}).get("kaynak") == "model" for s in ai_planlar) else None,
+            f"{len(ai_planlar) - len(kartsiz)}/{len(ai_planlar)} AI plani kartli" if ai_planlar else "AI plani yok",
+        ),
+        _adim(
+            "referanslar", "Referans Onizlemeleri", 1, "mimari",
+            "tamam" if referanslar_tamam else "bekliyor",
+            "otomatik" if any(k["ref_kaynak"] == "otomatik" for k in kimlikler) else None,
+            f"{len(kimlikler) - len(refsiz)}/{len(kimlikler)} kimlik kilitli" if kimlikler else "Kimlik yok",
+        ),
+        _adim(
+            "keyframes", "Keyframe Onerileri", 1, "storyboard",
+            "tamam" if keyframes_tamam else "bekliyor",
+            "otomatik" if any(s.get("keyframe_kaynak") == "otomatik" for s in ai_planlar) else None,
+            f"{len(ai_planlar) - len(karesiz)}/{len(ai_planlar)} AI plani karesi hazir" if ai_planlar else "AI plani yok",
         ),
         _adim(
             "ses_taslagi", "Ses ve Muzik Taslagi", 1, "besteci",
@@ -260,6 +355,18 @@ def durum_hesapla(film):
             "tamam" if tahta_var else "bekliyor",
             _kaynak_norm((onaylar.get("kapilar") or {}).get("storyboard")) if tahta_var else None,
             "Tahta hazir" if tahta_var else "Henuz olusturulmadi",
+        ),
+        _adim(
+            "muzik", "Muzik Adaylari", 2, "besteci",
+            "tamam" if muzik_tamam else "bekliyor",
+            "otomatik" if muzik_tamam and oto.get("muzik_tamam") else None,
+            f"{muzik_secili}/{len(cues_d)} cue secili" if cues_d else "Cue yok",
+        ),
+        _adim(
+            "sfx", "Ses Efekti ve Ortam", 2, "ses",
+            "tamam" if sfx_tamam else "bekliyor",
+            "otomatik" if sfx_items else None,
+            f"{sfx_hazir}/{len(sfx_items)} efekt/ortam hazir" if sfx_items else "Henuz onerilmedi",
         ),
         _adim(
             "cekim", "Cekim (AI / Kod)", 2, "cekim",
@@ -384,20 +491,240 @@ def _durak1_komutlari(film, adim_id, adim_durum):
     return []
 
 
+def _oto_bayrak(film, **bayraklar):
+    oto = _oto_oku(film)
+    oto.update(bayraklar)
+    _oto_yaz(film, oto)
+
+
+def _calistir_kaydet(runner_fn, calistirilan, adim_id, komut, args):
+    rc, out, err = runner_fn(komut, args)
+    calistirilan.append({"adim": adim_id, "komut": [komut, *args], "cikis": rc})
+    return rc, out, err
+
+
+def _satirdan_yol(out, onek):
+    for satir in (out or "").splitlines():
+        if satir.strip().startswith(onek):
+            return satir.strip()[len(onek):].strip()
+    return None
+
+
+def _baglanti_yurut(film, runner_fn, calistirilan, uyarilar):
+    """Gercek denetim. Kayitsiz oge: senaryo baglamiyla sureklilik onerisi bir kez daha; yine kalirsa uyari, durmaz."""
+    f = str(film)
+    for tur in range(2):
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "baglanti", "hikaye", ["baglanti", f, "--json"])
+        if rc != 0:
+            return (err or out or f"baglanti cikis {rc}").strip()[-400:]
+        sorun = _baglanti_sorunu_var(out)
+        if sorun:
+            _oto_bayrak(film, baglanti_tamam=False)
+            return sorun
+        yeni = _yeni_oneriler(out)
+        if not yeni:
+            break
+        if tur == 0:
+            rc, out2, err2 = _calistir_kaydet(runner_fn, calistirilan, "baglanti", "hikaye",
+                                              ["sureklilik", f, "--yaz", "--kaynak", "otomatik", "--json"])
+            if rc != 0:
+                return (err2 or out2 or f"sureklilik cikis {rc}").strip()[-400:]
+        else:
+            adlar = ", ".join(str(y.get("ad")) for y in yeni if isinstance(y, dict))
+            uyarilar.append(f"Senaryoda {len(yeni)} kayitsiz oge kaldi ({adlar}); Sureklilik'ten ekleyebilirsiniz.")
+    _oto_bayrak(film, baglanti_tamam=True)
+    return None
+
+
+def _sablon_planlari_temizle(film):
+    """Cekilmemis bos ornek planlari (film_baslat) senaryo planlari eklenmeden once cikarir."""
+    yol = Path(film) / "03_previz" / "shotlist.json"
+    sl = _json_oku_sessiz(yol, {}) or {}
+    cekilen = {r.get("shot") for r in _take_log_satirlari(film)}
+    shots = sl.get("shots") or []
+    kalan = [x for x in shots if not (isinstance(x, dict) and _sablon_plan(x) and x.get("id") not in cekilen)]
+    if len(kalan) != len(shots):
+        _ortak.json_yaz(yol, {**sl, "shots": kalan})
+
+
+def _niyet_yurut(film, runner_fn, calistirilan, uyarilar):
+    """Karti olmayan her AI plani icin senaryo notundan niyet karti (kaynak=model; yonetmen sonra duzeltebilir)."""
+    sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {}) or {}
+    for shot in sl.get("shots") or []:
+        if _sablon_plan(shot) or shot.get("niyet") or str(shot.get("engine") or "h3").lower() != "h3":
+            continue
+        soz = str(shot.get("notes_tr") or shot.get("purpose") or "").strip()
+        if not soz:
+            uyarilar.append(f"{shot['id']}: niyet karti icin not yok; Storyboard'da plani bir cumleyle anlatin.")
+            continue
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "niyet", "niyet", ["yaz", str(film), shot["id"], soz, "--json"])
+        if rc != 0:
+            uyarilar.append(f"{shot['id']}: niyet karti yazilamadi ({(err or out or '').strip()[-120:]})")
+            continue
+        try:
+            j = json.loads(out)
+        except ValueError:
+            j = {}
+        if j.get("durum") == "eksik" and j.get("soru"):
+            uyarilar.append(f"{shot['id']}: niyet karti eksik: {j['soru']}")
+    _oto_bayrak(film, niyet_tamam=True)
+    return None
+
+
+def _isik_mekani(film, saat_id):
+    """Isik referansi icin referansli mekan: o saati kullanan planlarin mekani, yoksa ilk referansli mekan."""
+    cont = _json_oku_sessiz(Path(film) / "continuity.json", {}) or {}
+    refli = [m for m, k in (cont.get("locations") or {}).items() if isinstance(k, dict) and k.get("ref")]
+    shots = (_json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {}) or {}).get("shots") or []
+    kullanan = [s.get("location") for s in shots if s.get("time") == saat_id and s.get("location") in refli]
+    return (kullanan or refli or [None])[0]
+
+
+def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
+    """Referansi olmayan her kimlik icin 1 onizleme adayi + otomatik on-kilit (yonetmen degistirebilir)."""
+    f = str(film)
+    for k in _sureklilik_kimlikleri(film):
+        if k["ref"]:
+            continue
+        args = [k["tur"], f, "--ad", k["id"], "--aday", "1"]
+        mekan = _isik_mekani(film, k["id"]) if k["tur"] == "isik" else None
+        if mekan:
+            args += ["--mekan", mekan]   # ayni mekan yeniden isiklandirilir (deniz kiyisi terasi icat edilmez)
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", args)
+        aday = _satirdan_yol(out, "aday:") if rc == 0 else None
+        if not aday:
+            uyarilar.append(f"{k['id']}: onizleme uretilemedi ({(err or out or '').strip()[-120:]})")
+            continue
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel",
+                                        ["onayla", f, k["bayrak"], k["id"], "--dosya", aday, "--kaynak", "otomatik"])
+        if rc != 0:
+            uyarilar.append(f"{k['id']}: on-kilit yazilamadi ({(err or out or '').strip()[-120:]})")
+    _oto_bayrak(film, referanslar_tamam=True)
+    return None
+
+
+KAPI_SEEDLERI = ("42", "43")   # kisi kapisi gecmezse bir kez farkli seed ile yeniden uretilir
+
+
+def _kare_uret_kaydet(film, shot_id, seed, runner_fn, calistirilan):
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "keyframes", "gorsel",
+                                    ["kare", str(film), "--shot", shot_id, "--aday", "1", "--hangi", "baslangic", "--seed", seed])
+    return (_satirdan_yol(out, "keyframe adayi:") if rc == 0 else None), (err or out or "")
+
+
+def _kisi_denetle(kare, beklenen, runner_fn, calistirilan):
+    """Kisi sayisi; sayilamazsa None (model kapali vb.): kapi uygulanmaz."""
+    rc, out, _ = _calistir_kaydet(runner_fn, calistirilan, "keyframes", "gorsel",
+                                  ["denetle", kare, "--kisi", str(beklenen), "--json"])
+    try:
+        return int(json.loads(out)["kisi"]) if rc == 0 else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):
+    """(kare, kontrol_gerekli): kisi sayisi plandaki karakter sayisina uyana dek en fazla iki seed denenir."""
+    beklenen = len(shot.get("characters") or [])
+    adaylar = []
+    for seed in KAPI_SEEDLERI:
+        kare, cikti = _kare_uret_kaydet(film, shot["id"], seed, runner_fn, calistirilan)
+        if not kare:
+            if not adaylar:
+                uyarilar.append(f"{shot['id']}: keyframe uretilemedi ({cikti.strip()[-120:]})")
+            break
+        if beklenen == 0:
+            return kare, False
+        kisi = _kisi_denetle(kare, beklenen, runner_fn, calistirilan)
+        if kisi is None:
+            uyarilar.append(f"{shot['id']}: kisi sayilamadi (goru modeli); keyframe'i gozle kontrol edin.")
+            return kare, False
+        if kisi == beklenen:
+            return kare, False
+        adaylar.append((abs(kisi - beklenen), kisi, kare))
+    if not adaylar:
+        return None, False
+    _, kisi, kare = min(adaylar, key=lambda x: x[0])
+    uyarilar.append(f"{shot['id']}: keyframe'de {kisi} kisi var, beklenen {beklenen}; kontrol gerekli "
+                    "(Storyboard'da yeniden uretin ya da bolgesel duzeltin).")
+    return kare, True
+
+
+def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
+    """Karesi olmayan her AI plani icin keyframe; kisi kapisindan gecer, kaynak=otomatik yazilir."""
+    film = Path(film)
+    yol = film / "03_previz" / "shotlist.json"
+    sl = _json_oku_sessiz(yol, {}) or {}
+    for shot in sl.get("shots") or []:
+        if _sablon_plan(shot) or shot.get("keyframe") or str(shot.get("engine") or "h3").lower() != "h3":
+            continue
+        kare, kontrol = _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar)
+        if not kare:
+            continue
+        kp = Path(kare)
+        rel = kp.resolve().relative_to(film.resolve()).as_posix() if kp.is_absolute() else kp.as_posix()
+        guncel = _json_oku_sessiz(yol, {}) or {}
+        ek = {"keyframe": rel, "keyframe_kaynak": "otomatik", **({"keyframe_kontrol": "gerekli"} if kontrol else {})}
+        guncel["shots"] = [{**{k: v for k, v in x.items() if k != "keyframe_kontrol"}, **ek} if x.get("id") == shot["id"] else x
+                           for x in guncel.get("shots") or []]
+        _ortak.json_yaz(yol, guncel)
+    _oto_bayrak(film, keyframes_tamam=True)
+    return None
+
+
+def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyarilar):
+    """Bir Durak 1 adimini yurutur; hata varsa mesaj, yoksa None doner."""
+    f = str(film)
+    if adim_id == "brief":
+        if _ortak.brief_dolu_satir(Path(film) / "00_brief" / "brief.md") < _ortak.BRIEF_MIN_ALAN:
+            return "brief zorunlu alanlari eksik (amac, sure, platform, bolge, GPU butcesi); once Brief'i doldurun."
+        if not _anlatim_turet(film):
+            return "anlatim yok ve brief'ten turetilemedi; Brief sekmesinde filmi bir iki cumleyle anlatin."
+        uyarilar.append("Anlatim brief alanlarindan turetildi (00_brief/anlatim.md); dilediginizde kendi sozlerinizle degistirin.")
+        return None
+    if adim_id == "sureklilik":
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, adim_id, "hikaye",
+                                        ["sureklilik", f, "--yaz", "--kaynak", "otomatik", "--json"])
+        if rc != 0:
+            return (err or out or f"sureklilik cikis {rc}").strip()[-400:]
+        _oto_bayrak(film, sureklilik_tamam=True)
+        return None
+    if adim_id == "baglanti":
+        return _baglanti_yurut(film, runner_fn, calistirilan, uyarilar)
+    if adim_id == "niyet":
+        return _niyet_yurut(film, runner_fn, calistirilan, uyarilar)
+    if adim_id == "referanslar":
+        return _referanslar_yurut(film, runner_fn, calistirilan, uyarilar)
+    if adim_id == "keyframes":
+        return _keyframes_yurut(film, runner_fn, calistirilan, uyarilar)
+    if adim_id == "plan_taslagi":
+        _sablon_planlari_temizle(film)
+    for komut, args in _durak1_komutlari(film, adim_id, adim_durum):
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, adim_id, komut, args)
+        if rc != 0:
+            return (err or out or f"{komut} cikis {rc}").strip()[-400:]
+    return None
+
+
 def _baglanti_sorunu_var(stdout):
     try:
         j = json.loads(stdout)
     except Exception:  # noqa: BLE001
         return None
     sorunlar = j.get("sorunlar") or j.get("hatalar") or []
-    yeni = j.get("yeni_oneriler") or []
     if sorunlar:
         return f"baglanti denetiminde {len(sorunlar)} sorun bulundu; once continuity.json'u duzeltin."
-    if isinstance(yeni, list) and len(yeni) > 0:
-        return f"baglanti denetiminde {len(yeni)} kayitsiz oge var (yeni_oneriler); once Sureklilik'e ekleyin."
-    if j.get("temiz") is False:
+    if j.get("temiz") is False and not _yeni_oneriler(stdout):
         return "baglanti denetimi temiz degil; continuity.json baglantilarini kontrol edin."
     return None
+
+
+def _yeni_oneriler(stdout):
+    try:
+        j = json.loads(stdout)
+    except Exception:  # noqa: BLE001
+        return []
+    yeni = j.get("yeni_oneriler") or []
+    return yeni if isinstance(yeni, list) else []
 
 
 def _mlx_bosalt():
@@ -555,10 +882,15 @@ def _edit_json_hazirla(film):
     if klipler:
         ed["klipler"] = klipler
 
-    if not ed.get("ses"):
+    if not any(x.get("rol") == "music" for x in ed.get("ses") or []):
         ses_rel = _en_yeni_ses_dosyasi(film)
         if ses_rel:
-            ed["ses"] = [{"dosya": ses_rel, "at": 0.0, "rol": "music", "gain_db": 0}]
+            ed["ses"] = [{"dosya": ses_rel, "at": 0.0, "rol": "music", "gain_db": 0}, *(ed.get("ses") or [])]
+    # otomatik efekt/ortam yerlesimi: eskiler cikar, uretilmis olanlar yerlesir (elle eklenen ses korunur)
+    sfx = [{"dosya": it["out"], "at": y["at"], "sure": y["sure"], "rol": it["rol"], "gain_db": it.get("gain_db", -12),
+            "ad": it["id"], "kaynak": "otomatik", **({"fade_in": 0.5, "fade_out": 0.5} if it["rol"] == "ambience" else {})}
+           for it in _sfx_ogeleri(film) if (film / it["out"]).is_file() for y in it.get("yerlesim") or []]
+    ed["ses"] = [x for x in ed.get("ses") or [] if x.get("kaynak") != "otomatik"] + sfx
     if ed.get("ses"):
         ed["klip_sesi_db"] = None
 
@@ -594,6 +926,72 @@ def _adim_varsayilan(katman, adim_val):
     return int(adim_val)
 
 
+MUZIK_ADAY = 2
+
+
+def _muzik_komutlari(film):
+    """(tema onayi gerekiyor mu, secilmemis cue id'leri). Yonetmenin sectigi cue'ya dokunulmaz."""
+    _, cs = _cue_sheet_oku(film)
+    cues = cs.get("cues") or []
+    bos = [c for c in cues if c.get("id") and not c.get("secili")]
+    tema = (bos[0].get("tema") or "A") if bos else None
+    return tema, [c["id"] for c in bos]
+
+
+def _muzik_yurut(film, runner_fn, calistirilan):
+    """Her secilmemis cue: MUZIK_ADAY aday -> QC -> en yuksek puanli aday secilir; sonda tek birlestirme."""
+    f = str(film)
+    tema, cue_idleri = _muzik_komutlari(film)
+    if not cue_idleri:
+        _oto_bayrak(film, muzik_tamam=True)
+        return None
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "muzik", "onay",
+                                    ["ver", f, "--kapi", "tema", "--tema", tema, "--kaynak", "otomatik", "--not", "Otomatik pilot (Durak 2)"])
+    if rc != 0:
+        return (err or out or f"onay cikis {rc}").strip()[-400:]
+    secilen = 0
+    for cid in cue_idleri:
+        for komut, args in (("besteci", ["uret", f, "--cue", cid, "--mod", "metin", "--aday", str(MUZIK_ADAY)]),
+                            ("besteci", ["qc", f, "--cue", cid])):
+            rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "muzik", komut, args)
+            if rc != 0:
+                return f"{cid}: " + (err or out or f"{komut} cikis {rc}").strip()[-400:]
+        _, cs = _cue_sheet_oku(film)
+        cue = next((c for c in cs.get("cues") or [] if c.get("id") == cid), {})
+        en_iyi = _en_iyi_muzik_adayi(film, cid, cue)
+        if not en_iyi:
+            continue
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "muzik", "besteci", ["sec", f, "--cue", cid, "--dosya", en_iyi])
+        if rc != 0:
+            return f"{cid}: " + (err or out or f"sec cikis {rc}").strip()[-400:]
+        secilen += 1
+    if secilen:
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "muzik", "besteci", ["birlestir", f])
+        if rc != 0:
+            return (err or out or f"birlestir cikis {rc}").strip()[-400:]
+    _oto_bayrak(film, muzik_tamam=True)
+    return None
+
+
+def _sfx_yurut(film, runner_fn, calistirilan, uyarilar):
+    """Senaryo ses notlarindan efekt/ortam onerisi ve uretimi. Basarisizlik pilotu durdurmaz (uyari)."""
+    f = str(film)
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "sfx", "hikaye", ["sfx-oner", f, "--yaz", "--json"])
+    if rc != 0:
+        uyarilar.append("Ses efekti onerisi hazirlanamadi: " + (err or out or f"cikis {rc}").strip()[-160:])
+    else:
+        plan = str(Path(film) / "06_ses" / "sound.json")
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "sfx", "medya", ["toplu", plan])
+        if rc != 0:
+            uyarilar.append("Ses efektleri uretilemedi: " + (err or out or f"cikis {rc}").strip()[-160:])
+    _oto_bayrak(film, sfx_tamam=True)
+
+
+def _sfx_ogeleri(film):
+    plan = _json_oku_sessiz(Path(film) / "06_ses" / "sound.json", {}) or {}
+    return [i for i in plan.get("items") or [] if i.get("kaynak") == "otomatik" and i.get("rol") in ("effects", "ambience")]
+
+
 def _durak2_plan(film, katman, adim_val):
     """Durak 2 icin planlanan komut listesi ve GPU dakika tahminini uretir."""
     film = Path(film)
@@ -602,15 +1000,15 @@ def _durak2_plan(film, katman, adim_val):
     log = _take_log_satirlari(film)
     plan = []
 
-    _, cs = _cue_sheet_oku(film)
-    cues = cs.get("cues") or []
-    if cues and not any(c.get("secili") for c in cues):
-        c0 = cues[0]
-        cid = c0["id"]
-        tema = c0.get("tema") or "A"
+    tema, cue_idleri = _muzik_komutlari(film)
+    if cue_idleri:
         plan.append(("muzik", "onay", ["ver", str(film), "--kapi", "tema", "--tema", tema, "--kaynak", "otomatik", "--not", "Otomatik pilot (Durak 2)"]))
-        plan.append(("muzik", "besteci", ["uret", str(film), "--cue", cid, "--mod", "metin", "--aday", "1"]))
-        plan.append(("muzik", "besteci", ["qc", str(film), "--cue", cid]))
+        for cid in cue_idleri:
+            plan.append(("muzik", "besteci", ["uret", str(film), "--cue", cid, "--mod", "metin", "--aday", str(MUZIK_ADAY)]))
+            plan.append(("muzik", "besteci", ["qc", str(film), "--cue", cid]))
+        plan.append(("muzik", "besteci", ["birlestir", str(film)]))
+    plan.append(("sfx", "hikaye", ["sfx-oner", str(film), "--yaz", "--json"]))
+    plan.append(("sfx", "medya", ["toplu", str(film / "06_ses" / "sound.json")]))
 
     kod_var_shots = [s["id"] for s in shots if str(s.get("engine") or "").lower() == "kod"]
     kod_cekilen = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == "kod"}
@@ -758,54 +1156,22 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
             adim_obj = next((x for x in guncel["adimlar"] if x["id"] == adim_id), None)
             if not adim_obj or adim_obj["durum"] == "tamam":
                 continue
-            for komut, args in _durak1_komutlari(film, adim_id, adim_obj["durum"]):
-                rc, out, err = runner_fn(komut, args)
-                calistirilan.append({"adim": adim_id, "komut": [komut, *args], "cikis": rc})
-                if rc != 0:
-                    return 1, _hata_kaydet(film, adim_id, (err or out or f"{komut} cikis {rc}").strip()[-400:], calistirilan)
-                if adim_id == "baglanti":
-                    sorun = _baglanti_sorunu_var(out)
-                    if sorun:
-                        oto = _oto_oku(film)
-                        oto["baglanti_tamam"] = False
-                        _oto_yaz(film, oto)
-                        return 1, _hata_kaydet(film, adim_id, sorun, calistirilan)
-                    oto = _oto_oku(film)
-                    oto["baglanti_tamam"] = True
-                    _oto_yaz(film, oto)
+            hata_msg = _durak1_adim_yurut(film, adim_id, adim_obj["durum"], runner_fn, calistirilan, uyarilar)
+            if hata_msg:
+                return 1, _hata_kaydet(film, adim_id, hata_msg, calistirilan)
 
     elif durak == 2:
-        # 2.1 Muzik
+        # 2.1 Muzik (her secilmemis cue icin aday + QC + en iyisi) ve 2.1b efekt/ortam onerisi
         durdu = _durdur_kontrol(film, calistirilan)
         if durdu is not None:
             return 0, durdu
-        _, cs = _cue_sheet_oku(film)
-        cues = cs.get("cues") or []
-        if cues and not any(c.get("secili") for c in cues):
-            c0 = cues[0]
-            cid = c0["id"]
-            tema = c0.get("tema") or "A"
-            for komut, args in (
-                ("onay", ["ver", str(film), "--kapi", "tema", "--tema", tema, "--kaynak", "otomatik", "--not", "Otomatik pilot (Durak 2)"]),
-                ("besteci", ["uret", str(film), "--cue", cid, "--mod", "metin", "--aday", "1"]),
-                ("besteci", ["qc", str(film), "--cue", cid]),
-            ):
-                rc, out, err = runner_fn(komut, args)
-                calistirilan.append({"adim": "muzik", "komut": [komut, *args], "cikis": rc})
-                if rc != 0:
-                    return 1, _hata_kaydet(film, "muzik", (err or out or f"{komut} cikis {rc}").strip()[-400:], calistirilan)
-            _, cs2 = _cue_sheet_oku(film)
-            c0_yeni = next((c for c in (cs2.get("cues") or []) if c.get("id") == cid), c0)
-            en_iyi = _en_iyi_muzik_adayi(film, cid, c0_yeni)
-            if en_iyi:
-                for komut, args in (
-                    ("besteci", ["sec", str(film), "--cue", cid, "--dosya", en_iyi]),
-                    ("besteci", ["birlestir", str(film)]),
-                ):
-                    rc, out, err = runner_fn(komut, args)
-                    calistirilan.append({"adim": "muzik", "komut": [komut, *args], "cikis": rc})
-                    if rc != 0:
-                        return 1, _hata_kaydet(film, "muzik", (err or out or f"{komut} cikis {rc}").strip()[-400:], calistirilan)
+        hata_msg = _muzik_yurut(film, runner_fn, calistirilan)
+        if hata_msg:
+            return 1, _hata_kaydet(film, "muzik", hata_msg, calistirilan)
+        durdu = _durdur_kontrol(film, calistirilan)
+        if durdu is not None:
+            return 0, durdu
+        _sfx_yurut(film, runner_fn, calistirilan, uyarilar)
 
         # 2.2 Kod cekimi
         durdu = _durdur_kontrol(film, calistirilan)
@@ -889,7 +1255,8 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
 
 
 def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
-    """Mevcut asamayi (istenirse) onaylar ve yalnizca tek bir sonraki adimi hazirlar."""
+    """Mevcut asamayi (istenirse) onaylar ve yalnizca tek bir sonraki adimi hazirlar.
+    Sinopsis/senaryo icin yalniz taslak uretilir (onay yonetmenin dugmesiyle); diger Durak 1 adimlari tam yurutulur."""
     film = Path(film).resolve()
     runner_fn = calistir or _sinema_calistir
     rapor = durum_hesapla(film)
@@ -897,53 +1264,62 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
     if not hedef:
         return 0, rapor
 
-    komutlar = []
-    if onayla and hedef["id"] in ("sinopsis", "senaryo") and hedef["durum"] == "hazir":
+    hikaye_halkasi = ("sinopsis", "senaryo")
+    plan = []   # (adim_id, kip): onay | ilk | tam
+    if onayla and hedef["id"] in hikaye_halkasi and hedef["durum"] == "hazir":
+        plan.append((hedef["id"], "onay"))
+        idx = rapor["adimlar"].index(hedef)
+        sonraki = rapor["adimlar"][idx + 1] if idx + 1 < len(rapor["adimlar"]) else None
+        if sonraki and sonraki["id"] in DURAK1_ADIMLAR and sonraki["durum"] != "tamam":
+            plan.append((sonraki["id"], "ilk" if sonraki["id"] in hikaye_halkasi else "tam"))
+    elif hedef["id"] in DURAK1_ADIMLAR:
+        plan.append((hedef["id"], "ilk" if hedef["id"] in hikaye_halkasi else "tam"))
+
+    durumlar = {x["id"]: x["durum"] for x in rapor["adimlar"]}
+
+    def onay_komutu(aid):
         kaynak = "yonetmen" if (not_ or "").strip() else "otomatik"
         not_metni = (not_ or "").strip() or "Onayla ve sonraki asamaya gec"
-        komutlar.append((hedef["id"], "hikaye", ["onayla", str(film), hedef["id"], "--not", not_metni, "--kaynak", kaynak]))
-        # Onaylandiktan sonraki tek hazirlik adimi (varsa)
-        idx = rapor["adimlar"].index(hedef)
-        if idx + 1 < len(rapor["adimlar"]):
-            sonraki = rapor["adimlar"][idx + 1]
-            if sonraki["id"] in DURAK1_ADIMLAR and sonraki["durum"] != "tamam":
-                ilk = _durak1_komutlari(film, sonraki["id"], sonraki["durum"])
-                if ilk:
-                    komutlar.append((sonraki["id"], ilk[0][0], ilk[0][1]))
-    elif hedef["id"] in DURAK1_ADIMLAR:
-        ilk = _durak1_komutlari(film, hedef["id"], hedef["durum"])
-        if ilk:
-            komutlar.append((hedef["id"], ilk[0][0], ilk[0][1]))
+        return "hikaye", ["onayla", str(film), aid, "--not", not_metni, "--kaynak", kaynak]
 
     if dry_run:
-        rapor["calistirilan"] = [{"adim": a_id, "komut": [k, *args], "durum": "planlandi"} for a_id, k, args in komutlar]
+        onizleme = []
+        for aid, kip in plan:
+            if kip == "onay":
+                k, args = onay_komutu(aid)
+                onizleme.append({"adim": aid, "komut": [k, *args], "durum": "planlandi"})
+            else:
+                komutlar = _durak1_komutlari(film, aid, durumlar.get(aid))
+                secili = komutlar[:1] if kip == "ilk" else komutlar
+                onizleme += [{"adim": aid, "komut": [k, *args], "durum": "planlandi"} for k, args in secili]
+                if not secili:
+                    onizleme.append({"adim": aid, "komut": ["oto", aid], "durum": "planlandi"})
+        rapor["calistirilan"] = onizleme
         return 0, rapor
 
-    calistirilan = []
-    for a_id, komut, args in komutlar:
-        rc, out, err = runner_fn(komut, args)
-        calistirilan.append({"adim": a_id, "komut": [komut, *args], "cikis": rc})
-        if rc != 0:
+    calistirilan, uyarilar = [], []
+    hata_msg = None
+    for aid, kip in plan:
+        if kip == "onay":
+            k, args = onay_komutu(aid)
+            rc, out, err = _calistir_kaydet(runner_fn, calistirilan, aid, k, args)
+            hata_msg = None if rc == 0 else (err or out or f"cikis {rc}").strip()[-300:]
+        elif kip == "ilk":
+            ilk = _durak1_komutlari(film, aid, durumlar.get(aid))[:1]
+            for k, args in ilk:
+                rc, out, err = _calistir_kaydet(runner_fn, calistirilan, aid, k, args)
+                hata_msg = None if rc == 0 else (err or out or f"cikis {rc}").strip()[-300:]
+        else:
+            hata_msg = _durak1_adim_yurut(film, aid, durumlar.get(aid), runner_fn, calistirilan, uyarilar)
+        if hata_msg:
             oto = _oto_oku(film)
             oto["durum"] = "hata"
-            oto["son_hata"] = f"{a_id}: {(err or out or f'cikis {rc}').strip()[-300:]}"
+            oto["son_hata"] = f"{aid}: {hata_msg}"
             _oto_yaz(film, oto)
             son = durum_hesapla(film)
             son["calistirilan"] = calistirilan
+            son["uyarilar"] = uyarilar
             return 1, son
-        if a_id == "baglanti":
-            sorun = _baglanti_sorunu_var(out)
-            oto = _oto_oku(film)
-            if sorun:
-                oto["durum"] = "hata"
-                oto["baglanti_tamam"] = False
-                oto["son_hata"] = sorun
-                _oto_yaz(film, oto)
-                son = durum_hesapla(film)
-                son["calistirilan"] = calistirilan
-                return 1, son
-            oto["baglanti_tamam"] = True
-            _oto_yaz(film, oto)
 
     oto = _oto_oku(film)
     oto["durum"] = "hazir"
@@ -951,6 +1327,7 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
     _oto_yaz(film, oto)
     son = durum_hesapla(film)
     son["calistirilan"] = calistirilan
+    son["uyarilar"] = uyarilar
     return 0, son
 
 

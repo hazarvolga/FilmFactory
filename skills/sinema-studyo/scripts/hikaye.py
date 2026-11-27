@@ -5,12 +5,14 @@
   hikaye.py sinopsis <film> [--yeniden] [--json]                 anlatimdan sinopsis taslagi (yerel model)
   hikaye.py kaydet <film> sinopsis (--dosya f | --metin "...") [--json]   elle duzenlenen metni taslak olarak kaydeder
   hikaye.py onayla <film> sinopsis --not "..." [--json]          yonetmen onayi (not zorunlu)
+  hikaye.py sureklilik <film> [--yaz] [--kaynak otomatik] [--json]  brief+anlatim(+senaryo)dan karakter/mekan/nesne/saat onerisi
   hikaye.py sahneler <film> [--yeniden] [--json]                 onayli sinopsisten sahne listesi (baslik + ozet)
   hikaye.py senaryo <film> [--sahne N] [--not "..."] [--yeniden] [--json]   sahne ayrintisi: kayitli kimliklerle sinirli
   hikaye.py baglanti <film> [--json]                             kuralla baglanti denetimi (sahne, kayit, plan, ses)
   hikaye.py ice-aktar <film> [--yaz] [--yeniden] [--json]        mevcut plan + anlatim pik satirlarindan sahneler kurar
   hikaye.py plan-taslagi <film> [--yaz] [--json]                 plani olmayan sahneler icin plan iskeleti (onayli senaryo gerekir)
   hikaye.py ses-taslagi <film> [--yaz] [--cue-olarak-uygula]     sahne notlarindan ses plani + muzik cue taslagi (06_ses/)
+  hikaye.py sfx-oner <film> [--yaz] [--json]                     ses notlarindan efekt/ortam istemleri -> 06_ses/sound.json
   hikaye.py kaydet <film> senaryo --dosya f.json                 duzenlenen sahneleri taslak olarak kaydeder
   hikaye.py onayla <film> senaryo --not "..."                    senaryo onayi
   hikaye.py durum <film> [--json]                                halkalarin durumu: yok | taslak | onayli | bayat
@@ -437,6 +439,48 @@ def k_durum(a):
     _cikti(a, s, f"anlatim: {'var' if s['anlatim']['var'] else 'yok'} | sinopsis: {s['sinopsis']['durum']}")
 
 
+def k_sureklilik(a, gonder=None):
+    """Sureklilik onerisi; --yaz ile continuity.json'a eklenir (var olan kimlik ve kilit ezilmez)."""
+    import _sureklilik
+    film = _ortak.film_yolu(a.film)
+    brief_p, anlatim_p = film / "00_brief" / "brief.md", yollar(film)[0]
+    brief = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
+    anlatim = (anlatim_p.read_text(encoding="utf-8") if anlatim_p.exists() else "") + _sureklilik.senaryo_ozeti(film)
+    shots = (_ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}).get("shots") or []
+    try:
+        sonuc = _sureklilik.oner(brief, shots, gonder=gonder, anlatim=anlatim)
+    except _sureklilik.OneriHatasi as exc:
+        _ortak.hata(exc.mesaj, 3 if exc.kod == 503 else 1)
+    finally:
+        if gonder is None:
+            _yorumcu.bosalt()   # dil modeli bellekten cikar: sonraki adim gorsel uretimi (48 GB)
+    eklenen = _sureklilik.yaz(film, sonuc["oneri"], kaynak=a.kaynak) if a.yaz else []
+    sayi = {g: len(sonuc["oneri"].get(g) or {}) for g in _sureklilik.GRUPLAR}
+    _cikti(a, {**sonuc, "yazildi": bool(a.yaz), "eklenen": [f"{g}.{i}" for g, i in eklenen]},
+           f"oneri: {sayi}" + (f"; continuity.json'a eklenen: {len(eklenen)}" if a.yaz else " (kaydetmek icin --yaz)")
+           + "".join(f"\nUYARI: {u}" for u in sonuc["uyarilar"]))
+
+
+def k_sfx_oner(a, gonder=None):
+    """ses_taslagi.json efekt/ortam notlari -> Ingilizce SFX istemleri; --yaz ile sound.json (otomatik ogeler)."""
+    import _ses_oner
+    film = _ortak.film_yolu(a.film)
+    taslak = _ortak.json_oku(film / "06_ses" / "ses_taslagi.json", {}) or {}
+    oneriler = _ses_oner.oneriler(taslak)
+    try:
+        istemler = _ses_oner.cevir([o["not_tr"] for o in oneriler], gonder=gonder)
+    except RuntimeError as exc:
+        _ortak.hata(str(exc), 3)
+    finally:
+        if gonder is None and oneriler:
+            _yorumcu.bosalt()   # sonraki adim ses modeli (Stable Audio) bellege girecek
+    items = _ses_oner.yaz(film, oneriler, istemler) if a.yaz else []
+    eksik = sorted({o["not_tr"] for o in oneriler} - set(istemler))
+    _cikti(a, {"oneriler": oneriler, "istemler": istemler, "yazildi": [i["id"] for i in items], "cevrilemeyen": eksik},
+           f"{len(oneriler)} ses onerisi ({len(istemler)} istem)" + (f"; sound.json'a {len(items)} oge" if a.yaz else "")
+           + (f"\nUYARI: cevrilemeyen not: {', '.join(eksik)}" if eksik else ""))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
@@ -449,6 +493,10 @@ def main(argv=None):
     p = alt.add_parser("ses-taslagi"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p.add_argument("--cue-olarak-uygula", dest="cue_olarak_uygula", action="store_true")
     p = alt.add_parser("baglanti"); p.add_argument("film"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("sfx-oner"); p.add_argument("film"); p.add_argument("--yaz", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p = alt.add_parser("sureklilik"); p.add_argument("film"); p.add_argument("--yaz", action="store_true")
+    p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("ice-aktar"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--yeniden", action="store_true")
     p.add_argument("--json", action="store_true")
     p = alt.add_parser("kaydet"); p.add_argument("film"); p.add_argument("halka", choices=["sinopsis", "senaryo"])
@@ -464,7 +512,7 @@ def main(argv=None):
     if a.komut == "onayla" and a.halka == "senaryo":
         return k_onayla_senaryo(a)
     {"anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
-     "baglanti": k_baglanti, "ice-aktar": k_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
+     "baglanti": k_baglanti, "sureklilik": k_sureklilik, "sfx-oner": k_sfx_oner, "ice-aktar": k_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
 
 
 if __name__ == "__main__":
