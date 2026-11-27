@@ -105,7 +105,7 @@ export function ProjectCleanupModal({ project, onClose, onCompleted, notify }: P
       <div className="modal" style={{ maxWidth: 580 }}>
         <div className="modal-head">
           <div>
-            <strong>Temizle / Sil: {project.title || project.slug}</strong>
+            <strong>Temizle / Sil: {project.display_title || project.title || project.slug}</strong>
             <div className="hint mono">
               {project.slug} · Toplam {formatBytes(disk?.toplam_bayt ?? project.disk_bytes)}
             </div>

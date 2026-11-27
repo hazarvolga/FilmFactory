@@ -54,7 +54,7 @@ export function TopBar({ route, projects, telemetry, jobs, detail, onToggleDetai
             title={projects.find((p) => p.slug === route.slug)?.title || route.slug}
             onChange={(e) => onNavigate({ page: 'film', slug: e.target.value, stage: route.stage })}>
             {!projects.some((p) => p.slug === route.slug) && <option value={route.slug}>{route.slug}</option>}
-            {projects.map((p) => <option key={p.slug} value={p.slug}>{p.title || p.slug}</option>)}
+            {projects.map((p) => <option key={p.slug} value={p.slug}>{p.display_title || p.title || p.slug}</option>)}
           </select>
         )}
       </div>

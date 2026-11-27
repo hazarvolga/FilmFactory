@@ -195,6 +195,14 @@ def _dir_size_bytes(root: Path) -> int:
     return total
 
 
+def _with_display_titles(projects: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ayni baslikli filmlere (kopya/versiyon) slug eklenir; benzersiz basliklar oldugu gibi kalir."""
+    sayac: dict[str, int] = {}
+    for p in projects:
+        sayac[p["title"]] = sayac.get(p["title"], 0) + 1
+    return [{**p, "display_title": f"{p['title']} ({p['slug']})" if sayac[p["title"]] > 1 else p["title"]} for p in projects]
+
+
 def list_projects() -> list[dict[str, Any]]:
     if not FILMLER_DIR.exists():
         return []
@@ -226,7 +234,7 @@ def list_projects() -> list[dict[str, Any]]:
             "h3_gate_error": h3_err,
             "disk_bytes": _dir_size_bytes(entry),
         })
-    return projects
+    return _with_display_titles(projects)
 
 
 def read_project_state(slug: str) -> dict[str, Any]:

@@ -96,10 +96,10 @@ export function FilmCard({ project: p, onOpen, onCleanup }: { project: ProjectSu
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(); }}
-      aria-label={`${p.title || p.slug} filmini aç`}
+      aria-label={`${p.display_title || p.title || p.slug} filmini aç`}
     >
       <div className="film-card-head">
-        <span className="film-card-title">{p.title || p.slug}</span>
+        <span className="film-card-title">{p.display_title || p.title || p.slug}</span>
         {typeof p.disk_bytes === 'number' && (
           <span className="disk-pill mono" title="Proje klasör boyutu">{formatBytes(p.disk_bytes)}</span>
         )}

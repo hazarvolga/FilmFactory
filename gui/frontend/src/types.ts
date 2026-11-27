@@ -10,6 +10,7 @@ export interface AspectSpecs {
 export interface ProjectSummary {
   slug: string;
   title: string;
+  display_title?: string;
   aspect: '21:9' | '16:9';
   aspect_specs: AspectSpecs;
   fps: number;

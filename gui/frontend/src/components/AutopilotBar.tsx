@@ -233,6 +233,10 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   const durak2Done = d2Steps.length > 0 && d2Steps.every((a) => a.durum === 'tamam');
   const durak3Done = d3Steps.length > 0 && d3Steps.every((a) => a.durum === 'tamam');
 
+  // Pilot durumu "tamam" yalniz calisan is yok demektir; adim bekliyorsa "Hazir" gosterilir.
+  const butunTamam = allSteps.length > 0 && allSteps.every((a) => a.durum === 'tamam');
+  const pilotDurum: OtoStatus['durum'] = oto.durum === 'tamam' && !butunTamam ? 'hazir' : oto.durum;
+
   const activeDurak = !durak1Done ? 1 : !durak2Done ? 2 : 3;
   const activeSteps = allSteps.filter((a) => a.durak === activeDurak);
   const d2LicenseBlocked = Boolean(d2Dry?.h3_lisans_gerekli ?? oto.h3_lisans_gerekli);
@@ -241,8 +245,8 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
     <>
       <section className="autopilot-bar" aria-label="Otomatik Pilot">
         <div className="autopilot-left">
-          <span className={`cast-chip ${oto.durum === 'tamam' ? 'st-locked' : oto.durum === 'hata' ? 'st-stale' : 'st-pending'}`}>
-            Pilot · {DURUM_LABEL[oto.durum] || oto.durum}
+          <span className={`cast-chip ${pilotDurum === 'tamam' ? 'st-locked' : pilotDurum === 'hata' ? 'st-stale' : 'st-pending'}`}>
+            Pilot · {DURUM_LABEL[pilotDurum] || pilotDurum}
           </span>
           <span className="autopilot-summary" title={oto.ozet}>
             {oto.ozet || `Durak ${activeDurak} · ${oto.mevcut_asama}`}
@@ -389,7 +393,11 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                 <div className="panel" style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div className="hint"><strong>Plan özeti:</strong> {d2Dry.ozet}</div>
                   {typeof d2Dry.gpu_tahmin_dk === 'number' && (
-                    <div className="hint mono">Tahmini GPU süresi: ~{d2Dry.gpu_tahmin_dk.toFixed(1)} dk</div>
+                    <div className="hint mono">
+                      {d2Dry.gpu_tahmin_dk > 0
+                        ? `Tahmini GPU süresi: ~${d2Dry.gpu_tahmin_dk.toFixed(1)} dk`
+                        : 'GPU gerektiren adım yok: hazır take ve müzikler atlanır, yalnız ses ve kurgu çalışır.'}
+                    </div>
                   )}
                   {(d2Dry.uyarilar || []).length > 0 && (
                     <div className="hint warn-text">{(d2Dry.uyarilar || []).join(' · ')}</div>
