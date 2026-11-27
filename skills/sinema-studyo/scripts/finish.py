@@ -94,15 +94,30 @@ def _upscale_video(codec):
         return _ortak.rec709_h264(13), ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"]
     return _ortak.rec709_hevc10(13), ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"]
 
+def _realesrgan_bul():
+    """config.realesrgan, PATH veya vendor/videoturko/tools/realesrgan altinda ikiliyi arar."""
+    ad = _ortak.ayarlar().get("realesrgan") or "realesrgan-ncnn-vulkan"
+    repo_kok = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    adaylar = [
+        os.path.expanduser(ad) if os.path.sep in ad else None,
+        shutil.which(ad),
+        os.path.join(repo_kok, "vendor", "videoturko", "upscaler", "realesrgan-ncnn-vulkan"),
+        os.path.join(repo_kok, "vendor", "videoturko", "tools", "realesrgan", "realesrgan-ncnn-vulkan"),
+    ]
+    for yol in adaylar:
+        if yol and os.path.isfile(yol) and os.access(yol, os.X_OK):
+            modeller = os.path.join(os.path.dirname(yol), "models")
+            return yol, (modeller if os.path.isdir(modeller) else None)
+    return None, None
+
+
 def _realesrgan():
     """config.realesrgan (yol veya ad) -> (ikili, models klasoru veya None)."""
-    ad = _ortak.ayarlar().get("realesrgan") or "realesrgan-ncnn-vulkan"
-    yol = ad if os.path.isfile(os.path.expanduser(ad)) else shutil.which(ad)
+    yol, modeller = _realesrgan_bul()
     if not yol:
+        ad = _ortak.ayarlar().get("realesrgan") or "realesrgan-ncnn-vulkan"
         sys.exit(f"realesrgan-ncnn-vulkan bulunamadi ({ad}); config.realesrgan'a tam yol yaz veya --engine optical kullan")
-    yol = os.path.expanduser(yol)
-    modeller = os.path.join(os.path.dirname(yol), "models")
-    return yol, (modeller if os.path.isdir(modeller) else None)
+    return yol, modeller
 
 def _loudnorm_af(a, streams):
     """--loudnorm verildiyse ve girdide ses akisi varsa FFmpeg -af loudnorm argumanlarini doner."""

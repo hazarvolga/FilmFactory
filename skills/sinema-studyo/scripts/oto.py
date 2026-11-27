@@ -629,6 +629,19 @@ def _durak2_plan(film, katman, adim_val):
     return plan, gpu_dk
 
 
+def _realesrgan_hazir():
+    import shutil as _shutil
+    ad = _ortak.ayarlar().get("realesrgan") or "realesrgan-ncnn-vulkan"
+    repo_kok = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    adaylar = [
+        os.path.expanduser(ad) if os.path.sep in ad else None,
+        _shutil.which(ad),
+        os.path.join(repo_kok, "vendor", "videoturko", "upscaler", "realesrgan-ncnn-vulkan"),
+        os.path.join(repo_kok, "vendor", "videoturko", "tools", "realesrgan", "realesrgan-ncnn-vulkan"),
+    ]
+    return any(bool(y and os.path.isfile(y) and os.access(y, os.X_OK)) for y in adaylar)
+
+
 def _durak3_plan(film, boyut):
     film = Path(film)
     sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {})
@@ -641,10 +654,11 @@ def _durak3_plan(film, boyut):
             hedef_boyut = "2160x3840"
     src = _en_yeni_rough_mp4(film)
     tag = "4k" if hedef_boyut in ("3840x2160", "2160x3840") else "1080p"
-    hedef = film / "08_teslim" / "masters" / f"{film.name}_{tag}_optical_LOOK0.mp4"
+    motor = "hybrid" if _realesrgan_hazir() else "optical"
+    hedef = film / "08_teslim" / "masters" / f"{film.name}_{tag}_{motor}_LOOK0.mp4"
     src_str = str(src) if src else str(film / "05_kurgu" / "rough" / f"{film.name}_rough_v1.mp4")
     return [
-        ("master", "bitir", ["upscale", src_str, "-o", str(hedef), "--size", hedef_boyut, "--engine", "optical", "--codec", "hevc10", "--loudnorm"]),
+        ("master", "bitir", ["upscale", src_str, "-o", str(hedef), "--size", hedef_boyut, "--engine", motor, "--codec", "hevc10", "--loudnorm"]),
         ("qc", "bitir", ["qc", str(hedef), "--target-lufs", "-14"]),
         ("lisans", "lisans", [str(film)]),
     ], src, hedef

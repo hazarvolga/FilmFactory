@@ -293,5 +293,5 @@ def test_durak3_master_qc_and_lisans_warning(tmp_path):
     assert rc == 0
     assert rapor["durum"] == "tamam"
     assert len(rapor["uyarilar"]) == 1
-    assert (film / "08_teslim" / "masters" / "oto-deneme_1080p_optical_LOOK0.mp4").exists()
+    assert any((film / "08_teslim" / "masters").glob("oto-deneme_1080p_*_LOOK0.mp4"))
     assert (film / "08_teslim" / "LICENSE_REPORT.md").exists()
