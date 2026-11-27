@@ -27,7 +27,7 @@ import _ortak  # noqa: E402
 VIDEO_UZANTI = frozenset({".mp4", ".mov", ".mkv"})
 KATMAN_SECENEK = ("taslak", "orta", "kilit")
 ADIM_SECENEK = (4, 6, 8)
-BOYUT_SECENEK = ("1920x1080", "3840x2160")
+BOYUT_SECENEK = ("1920x1080", "3840x2160", "1080x1920", "2160x3840")
 KATMAN_DK = {"taslak": 1.7, "orta": 6.0, "kilit": 14.0}
 KATMAN_PUAN = {"kilit": 40.0, "orta": 30.0, "kod": 25.0, "taslak": 10.0}
 DURAK1_ADIMLAR = (
@@ -88,10 +88,24 @@ def _take_log_satirlari(film):
         return []
 
 
+def _aspect_coz(shotlist):
+    return str((shotlist or {}).get("aspect") or (shotlist or {}).get("aspect_ratio") or "16:9").strip()
+
+
+def _varsayilan_cozunurluk(shotlist):
+    oran = _aspect_coz(shotlist)
+    if oran == "9:16":
+        return [1080, 1920]
+    if oran == "1:1":
+        return [1080, 1080]
+    return [1920, 1080]
+
+
 def _kaynak_norm(kayit):
     if not isinstance(kayit, dict):
         return None
-    k = str(kayit.get("kaynak") or "").strip().lower()
+    onay = kayit.get("onay") if isinstance(kayit.get("onay"), dict) else {}
+    k = str(onay.get("kaynak") or kayit.get("kaynak") or "").strip().lower()
     if k in ("yonetmen", "otomatik"):
         return k
     if str(kayit.get("durum") or "").strip().lower() == "onayli" or kayit.get("onayli"):
@@ -109,8 +123,13 @@ def _otomatik_onay_sayisi(hikaye, onaylar):
         if isinstance(k, dict) and _kaynak_norm(k) == "otomatik":
             say += 1
     for k in (onaylar.get("planlar") or {}).values():
-        if isinstance(k, dict) and _kaynak_norm(k) == "otomatik":
-            say += 1
+        if isinstance(k, dict):
+            if _kaynak_norm(k) == "otomatik":
+                say += 1
+            else:
+                for alt in k.values():
+                    if isinstance(alt, dict) and _kaynak_norm(alt) == "otomatik":
+                        say += 1
     return say
 
 
@@ -309,8 +328,11 @@ def durum_hesapla(film):
     else:
         ozet = f"Siradaki adim: {ilk_eksik['ad']} (Durak {ilk_eksik['durak']})."
 
+    oran = _aspect_coz(shotlist)
+    coz = _varsayilan_cozunurluk(shotlist)
     return {
         "film": film.name,
+        "aspect_ratio": oran,
         "durum": durum,
         "aktif_durak": aktif_durak,
         "mevcut_asama": mevcut_asama,
@@ -323,7 +345,7 @@ def durum_hesapla(film):
         "gpu_tahmin_dk": 0.0,
         "katman": "taslak",
         "adim": 4,
-        "boyut": "1920x1080",
+        "boyut": f"{coz[0]}x{coz[1]}",
         "uyarilar": [],
         "adimlar": adimlar,
         "calistirilan": [],
@@ -514,7 +536,7 @@ def _edit_json_hazirla(film):
     ed_yol = film / "05_kurgu" / "edit.json"
     ed = _json_oku_sessiz(
         ed_yol,
-        {"fps": int(sl.get("fps") or 24), "baslik": sl.get("film") or film.name, "cozunurluk": [1920, 1080], "klipler": [], "ses": []},
+        {"fps": int(sl.get("fps") or 24), "baslik": sl.get("film") or film.name, "cozunurluk": _varsayilan_cozunurluk(sl), "klipler": [], "ses": []},
     )
     secili_by_shot = {}
     for r in log:
@@ -609,12 +631,20 @@ def _durak2_plan(film, katman, adim_val):
 
 def _durak3_plan(film, boyut):
     film = Path(film)
+    sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {})
+    oran = _aspect_coz(sl)
+    hedef_boyut = boyut
+    if oran == "9:16":
+        if boyut == "1920x1080":
+            hedef_boyut = "1080x1920"
+        elif boyut == "3840x2160":
+            hedef_boyut = "2160x3840"
     src = _en_yeni_rough_mp4(film)
-    tag = "4k" if boyut == "3840x2160" else "1080p"
+    tag = "4k" if hedef_boyut in ("3840x2160", "2160x3840") else "1080p"
     hedef = film / "08_teslim" / "masters" / f"{film.name}_{tag}_optical_LOOK0.mp4"
     src_str = str(src) if src else str(film / "05_kurgu" / "rough" / f"{film.name}_rough_v1.mp4")
     return [
-        ("master", "bitir", ["upscale", src_str, "-o", str(hedef), "--size", boyut, "--engine", "optical", "--codec", "hevc10", "--loudnorm"]),
+        ("master", "bitir", ["upscale", src_str, "-o", str(hedef), "--size", hedef_boyut, "--engine", "optical", "--codec", "hevc10", "--loudnorm"]),
         ("qc", "bitir", ["qc", str(hedef), "--target-lufs", "-14"]),
         ("lisans", "lisans", [str(film)]),
     ], src, hedef

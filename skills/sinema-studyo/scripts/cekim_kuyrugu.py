@@ -382,7 +382,7 @@ def main():
             hata(f"bulunamadi: {p} (once film_baslat.py)")
     sl = json.loads(sl_yol.read_text(encoding="utf-8"))
     cont = json.loads(cont_yol.read_text(encoding="utf-8"))
-    kt = katman_coz(a.katman, sl.get("aspect"))
+    kt = katman_coz(a.katman, sl.get("aspect") or sl.get("aspect_ratio"))
     log = take_log_oku(film)
 
     diger = sorted({s.get("engine") for s in sl.get("shots", []) if s.get("engine", _ortak.varsayilan_motor()) not in ("h3", "kod", "still")})

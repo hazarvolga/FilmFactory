@@ -617,7 +617,7 @@ def k_kare(a):
     lr = _ortak.sureklilik_ref((cont.get("locations") or {}).get(loc)) if loc else None
     if lr:
         refler.append(film / lr)
-    w, h = _ortak.kare_boyutu(s.get("aspect") or sl.get("aspect") or "16:9")
+    w, h = _ortak.kare_boyutu(s.get("aspect") or s.get("aspect_ratio") or sl.get("aspect") or sl.get("aspect_ratio") or "16:9")
     brief_p = film / "00_brief" / "brief.md"
     brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
     grafik = grafik_niyet_mi(s, cont, brief_metin)

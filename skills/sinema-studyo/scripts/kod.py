@@ -596,7 +596,7 @@ def calistir(argv=None):
     ap.add_argument("film", help="film klasoru (Filmler/<slug>)")
     ap.add_argument("--plan", help="belirli plan id'si (virgulle birden fazla verilebilir)")
     ap.add_argument("--dry-run", action="store_true", help="Chrome/FFmpeg calistirmadan plani goster")
-    ap.add_argument("--size", default="1920x1080", help="cikti boyutu (varsayilan 1920x1080)")
+    ap.add_argument("--size", default=None, help="cikti boyutu (varsayilan shotlist oranina gore: 16:9->1920x1080, 9:16->1080x1920)")
     ap.add_argument("--fps", type=int, default=24, help="kare hizi (varsayilan 24)")
     ap.add_argument("--sablon", choices=SABLONLAR, default=None, help="hazir Canvas 2D sablonu (varsayilan pafta)")
     ap.add_argument("--overlay", action="store_true",
@@ -604,11 +604,6 @@ def calistir(argv=None):
     ap.add_argument("--json", dest="as_json", action="store_true", help="JSON cikti")
     a = ap.parse_args(argv)
 
-    try:
-        width, height = boyut_coz(a.size)
-    except ValueError as e:
-        print(f"HATA: {e}", file=sys.stderr)
-        return 2
     if a.fps <= 0:
         print(f"HATA: --fps pozitif tam sayi olmali: {a.fps}", file=sys.stderr)
         return 2
@@ -619,6 +614,13 @@ def calistir(argv=None):
         print(f"HATA: shotlist.json bulunamadi: {sl_yol}", file=sys.stderr)
         return 2
     sl = json.loads(sl_yol.read_text(encoding="utf-8"))
+    oran = str(sl.get("aspect") or sl.get("aspect_ratio") or "16:9").strip()
+    varsayilan_boyut = "1080x1920" if oran == "9:16" else ("1080x1080" if oran == "1:1" else "1920x1080")
+    try:
+        width, height = boyut_coz(a.size or varsayilan_boyut)
+    except ValueError as e:
+        print(f"HATA: {e}", file=sys.stderr)
+        return 2
     cont_yol = film / "continuity.json"
     cont = json.loads(cont_yol.read_text(encoding="utf-8")) if cont_yol.exists() else {}
 

@@ -12,14 +12,24 @@ interface Props {
 }
 
 type Durak2Katman = 'taslak' | 'orta' | 'kilit';
-type Durak3Boyut = '1920x1080' | '3840x2160';
+type Durak3Boyut = '1920x1080' | '3840x2160' | '1080x1920' | '2160x3840';
+
+type OtoCmdItem = string | { adim?: string; komut?: string[]; durum?: string; cikis?: number };
 
 interface OtoDryRun extends OtoStatus {
   dry_run?: boolean;
-  calistirilan?: string[];
-  planlanan_komutlar?: string[];
+  aspect_ratio?: string;
+  calistirilan?: OtoCmdItem[];
+  planlanan_komutlar?: OtoCmdItem[];
   gpu_tahmin_dk?: number;
   uyarilar?: string[];
+}
+
+function formatCmdItem(item: OtoCmdItem): string {
+  if (typeof item === 'string') return item;
+  const tag = item.adim ? `[${item.adim}] ` : '';
+  const cmd = Array.isArray(item.komut) ? item.komut.join(' ') : '';
+  return `${tag}${cmd}`.trim() || JSON.stringify(item);
 }
 
 const DURUM_LABEL: Record<OtoStatus['durum'], string> = {
@@ -30,11 +40,20 @@ const DURUM_LABEL: Record<OtoStatus['durum'], string> = {
   hata: 'Hata',
 };
 
-const KATMAN_SECENEK: { id: Durak2Katman; label: string; sub: string }[] = [
-  { id: 'taslak', label: 'Taslak (hızlı)', sub: '640×384 · 4 adım' },
-  { id: 'orta', label: 'Orta (960×544)', sub: '960×544 · 6 adım' },
-  { id: 'kilit', label: 'Kilit (1344×768)', sub: '1344×768 · 6 adım' },
-];
+function katmanSecenekleri(aspect?: string): { id: Durak2Katman; label: string; sub: string }[] {
+  if (aspect === '9:16') {
+    return [
+      { id: 'taslak', label: 'Taslak (hızlı)', sub: '384×640 · 4 adım' },
+      { id: 'orta', label: 'Orta (544×960)', sub: '544×960 · 6 adım' },
+      { id: 'kilit', label: 'Kilit (768×1344)', sub: '768×1344 · 6 adım' },
+    ];
+  }
+  return [
+    { id: 'taslak', label: 'Taslak (hızlı)', sub: '640×384 · 4 adım' },
+    { id: 'orta', label: 'Orta (960×544)', sub: '960×544 · 6 adım' },
+    { id: 'kilit', label: 'Kilit (1344×768)', sub: '1344×768 · 6 adım' },
+  ];
+}
 
 /** Compact, non-intrusive Autopilot bar mounted above the workspace body (Durak 1 / 2 / 3). */
 export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted, onStateChanged, notify }: Props) {
@@ -159,12 +178,15 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   const handleStartDurak3 = async () => {
     if (busy) return;
     setBusy(true);
+    const isPort = (oto as (OtoStatus & { aspect_ratio?: string }) | null)?.aspect_ratio === '9:16';
+    const want4k = d3Boyut === '3840x2160' || d3Boyut === '2160x3840';
+    const targetBoyut: Durak3Boyut = isPort ? (want4k ? '2160x3840' : '1080x1920') : (want4k ? '3840x2160' : '1920x1080');
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
         method: 'POST',
-        body: JSON.stringify({ durak: 3, boyut: d3Boyut, dry_run: false }),
+        body: JSON.stringify({ durak: 3, boyut: targetBoyut, dry_run: false }),
       });
-      notify(`Durak 3 (${d3Boyut === '3840x2160' ? '4K' : '1080p'} Master + QC + Lisans) başlatıldı...`);
+      notify(`Durak 3 (${want4k ? '4K' : '1080p'} [${targetBoyut}] Master + QC + Lisans) başlatıldı...`);
       watchJob(res.job_id, false);
     } catch (err: unknown) {
       setBusy(false);
@@ -184,6 +206,13 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   };
 
   if (!oto) return null;
+
+  const isPortrait = (oto as OtoStatus & { aspect_ratio?: string }).aspect_ratio === '9:16';
+  const hdSize: Durak3Boyut = isPortrait ? '1080x1920' : '1920x1080';
+  const uhdSize: Durak3Boyut = isPortrait ? '2160x3840' : '3840x2160';
+  const is4k = d3Boyut === '3840x2160' || d3Boyut === '2160x3840';
+  const effectiveD3Boyut: Durak3Boyut = is4k ? uhdSize : hdSize;
+  const katmanList = katmanSecenekleri((oto as OtoStatus & { aspect_ratio?: string }).aspect_ratio);
 
   const isRunning = busy || oto.durum === 'calisiyor';
   const allSteps = oto.adimlar || [];
@@ -268,26 +297,26 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                     <div className="engine-seg" role="group" aria-label="Master çözünürlüğü">
                       <button
                         type="button"
-                        className={`engine-btn ${d3Boyut === '1920x1080' ? 'on' : ''}`}
-                        onClick={() => setD3Boyut('1920x1080')}
+                        className={`engine-btn ${!is4k ? 'on' : ''}`}
+                        onClick={() => setD3Boyut(hdSize)}
                       >
-                        1080p
+                        {isPortrait ? '1080×1920' : '1080p'}
                       </button>
                       <button
                         type="button"
-                        className={`engine-btn ${d3Boyut === '3840x2160' ? 'on' : ''}`}
-                        onClick={() => setD3Boyut('3840x2160')}
+                        className={`engine-btn ${is4k ? 'on' : ''}`}
+                        onClick={() => setD3Boyut(uhdSize)}
                       >
-                        4K
+                        {isPortrait ? '4K (9:16)' : '4K'}
                       </button>
                     </div>
                     <button
                       type="button"
                       className="btn btn-sm"
-                      title="Rec.709 LOOK=0 · -14 LUFS Master + QC + Lisans"
+                      title={`Rec.709 LOOK=0 · ${effectiveD3Boyut} · -14 LUFS Master + QC + Lisans`}
                       onClick={handleStartDurak3}
                     >
-                      Durak 3: {d3Boyut === '3840x2160' ? '4K' : '1080p'} Master + QC + Lisans
+                      Durak 3: {is4k ? '4K' : '1080p'} Master + QC + Lisans
                     </button>
                   </>
                 )}
@@ -318,7 +347,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
             </div>
             <div className="modal-body">
               <div className="mode-toggle" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 0 }}>
-                {KATMAN_SECENEK.map((opt) => (
+                {katmanList.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
@@ -361,7 +390,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                   )}
                   {(d2Dry.planlanan_komutlar || d2Dry.calistirilan || []).length > 0 && (
                     <pre className="log-console" style={{ maxHeight: 140 }}>
-                      {(d2Dry.planlanan_komutlar || d2Dry.calistirilan || []).join('\n')}
+                      {(d2Dry.planlanan_komutlar || d2Dry.calistirilan || []).map(formatCmdItem).join('\n')}
                     </pre>
                   )}
                 </div>
