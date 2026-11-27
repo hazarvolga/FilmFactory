@@ -147,3 +147,25 @@ def test_kesme_hedefi_klip_icinde_kalir_ve_vurusa_oturur():
     assert dinamik.kesme_hedefi(2.1, 5.0, 2.0, izgara) == 4.1
     # klibe hic vurus sigmiyorsa klibin sonu
     assert dinamik.kesme_hedefi(0.0, 0.3, 1.0, izgara) == 0.3
+
+
+def test_hareket_tepesi_klibin_tutulan_araligindaki_en_hareketli_ani_verir():
+    from _ses_zaman import hareket_tepesi
+    egri = [0.1, 0.1, 0.9, 0.2, 0.1, 0.1, 0.1, 0.8]          # 12 fps: tepe idx 2 (0.167 sn), ikinci tepe idx 7 (0.583 sn)
+    assert abs(hareket_tepesi(egri, 12, 0.0, 1.0) - 2 / 12) < 1e-6
+    assert abs(hareket_tepesi(egri, 12, 0.3, 1.0) - (7 / 12 - 0.3)) < 1e-6   # aralik disindaki tepe sayilmaz, goreli sure
+    assert hareket_tepesi([0.0, 0.0, 0.0], 12, 0.0, 1.0) is None            # duz egri: tepe yok
+    assert hareket_tepesi([], 12, 0.0, 1.0) is None
+
+
+def test_efekt_hareket_tepesine_oturur_ortam_oransal_kalir():
+    eski, yeni = [5.0, 5.0], [4.0, 3.0]
+    ses = [{"rol": "effects", "dosya": "e", "at": 5.3, "sure": 1.0},          # 2. klip, tek efekt -> tepe 1.2 sn
+           {"rol": "ambience", "dosya": "a", "at": 5.0, "sure": 2.0}]
+    sonuc = {s["dosya"]: s for s in dinamik.ses_yeniden_yerlestir(ses, eski, yeni, tepeler=[None, 1.2])}
+    assert abs(sonuc["e"]["at"] - (4.0 + 1.2 - 0.15)) < 1e-6   # tepeden 0.15 sn once baslar
+    assert sonuc["a"]["at"] == 4.0                              # ortam klip basinda
+    # iki efekt ayni klipteyse tepe kullanilmaz (oransal)
+    ses2 = [{"rol": "effects", "dosya": "e1", "at": 5.0, "sure": 0.5}, {"rol": "effects", "dosya": "e2", "at": 7.5, "sure": 0.5}]
+    s2 = {s["dosya"]: s["at"] for s in dinamik.ses_yeniden_yerlestir(ses2, eski, yeni, tepeler=[None, 1.2])}
+    assert s2 == {"e1": 4.0, "e2": 5.5}

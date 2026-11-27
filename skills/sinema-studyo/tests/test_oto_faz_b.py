@@ -195,7 +195,7 @@ def test_durak2_stil_secilince_ritim_kurgusu_ayri_etiketle_calisir(tmp_path):
     run, calls = _durak2_runner(film)
     rc, rapor = oto.baslat(film, durak=2, calistir=run, mlx_bosalt_fn=lambda: None)
     assert rc == 0, rapor.get("son_hata")
-    ritim = [a for k, a in calls if k == "dinamik"]
+    ritim = [a for k, a in calls if k == "dinamik" and a[0] == "ritim"]
     assert len(ritim) == 1 and ritim[0][0] == "ritim" and ritim[0][ritim[0].index("--stil") + 1] == "sixel"
     assert "--muzik" in ritim[0]
     kurgular = [a for k, a in calls if k == "kurgu"]
@@ -208,7 +208,7 @@ def test_durak2_stil_yoksa_ritim_calismaz(tmp_path):
     run, calls = _durak2_runner(film)
     rc, _ = oto.baslat(film, durak=2, calistir=run, mlx_bosalt_fn=lambda: None)
     assert rc == 0
-    assert not [1 for k, _a in calls if k == "dinamik"]
+    assert not [1 for k, a in calls if k == "dinamik" and a[0] == "ritim"]
     assert len([1 for k, _a in calls if k == "kurgu"]) == 1
 
 

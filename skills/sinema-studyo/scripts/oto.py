@@ -23,8 +23,9 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _gecis  # noqa: E402
 import _stil  # noqa: E402
-from _ses_zaman import ses_yeniden_yerlestir  # noqa: E402
+from _ses_zaman import hareket_tepesi, ses_yeniden_yerlestir  # noqa: E402
 
 VIDEO_UZANTI = frozenset({".mp4", ".mov", ".mkv"})
 KATMAN_SECENEK = ("taslak", "orta", "kilit")
@@ -893,7 +894,7 @@ def _edit_json_hazirla(film):
         if t:
             klipler.append({"shot": sid, "take": f"04_cekim/takes/{t}.mp4"})
     if klipler:
-        ed["klipler"] = klipler
+        ed["klipler"] = _gecisleri_esle(film, klipler, int(ed.get("fps") or 24))
 
     if not any(x.get("rol") == "music" for x in ed.get("ses") or []):
         ses_rel = _en_yeni_ses_dosyasi(film)
@@ -913,20 +914,61 @@ def _edit_json_hazirla(film):
     return ed
 
 
+def _gecisleri_esle(film, klipler, fps):
+    """Ardisik planlar arasinda kare benzerligiyle eslesen kesme/giris uygular; raporu 05_kurgu/gecis.json'a yazar.
+    Okunamayan videolarda klipler aynen kalir (hata rapora yazilir, pilot durmaz)."""
+    film = Path(film)
+    try:
+        yeni, rapor = _gecis.planla_ve_uygula(film, klipler, fps)
+        veri = {"gecisler": rapor}
+    except Exception as e:  # cv2 yok / video okunamadi: kurgu yine de kurulur
+        yeni, veri = klipler, {"gecisler": [], "hata": str(e)[:200]}
+    (film / "05_kurgu").mkdir(parents=True, exist_ok=True)
+    _ortak.json_yaz(film / "05_kurgu" / "gecis.json", veri)
+    return yeni
+
+
+def _gecis_uyarilari(film, uyarilar):
+    veri = _json_oku_sessiz(Path(film) / "05_kurgu" / "gecis.json", {}) or {}
+    for g in veri.get("gecisler") or []:
+        if g.get("sert"):
+            uyarilar.append(f"{g['kimden']} -> {g['kime']}: kamera/gorunum atliyor (fark {g['skor'] if g['uygulandi'] else g['onceki_skor']}); "
+                            f"{'eslesen kesme uygulandi ama ' if g['uygulandi'] else ''}gecis hala gorunur. Bu plan icin zincir (onceki karenin devami) onerilir.")
+    if veri.get("hata"):
+        uyarilar.append("Gecis eslestirme yapilamadi: " + veri["hata"])
+
+
+def _klip_sure_ve_tepe(film, klip, hareket, fps):
+    """Kurgudaki klibin tutulan suresi (sn) ve hareket tepe ani (klip basina goreli sn | None)."""
+    film = Path(film)
+    if "cikis" in klip:
+        giris, cikis = int(klip.get("giris", 0)), int(klip["cikis"])
+        sure = (cikis - giris) / fps
+    else:
+        giris, sure = int(klip.get("giris", 0)), _ortak.ffprobe_sure(film / klip["take"])
+    kayit = hareket.get(klip.get("take") or "") or {}
+    tepe = hareket_tepesi(kayit.get("egri") or [], kayit.get("analiz_fps") or 12, giris / fps, giris / fps + sure) if sure else None
+    return sure, tepe
+
+
 def _sfx_gercek_sureye_esle(film, ed, sfx):
     """Efekt/ortam yerlesimleri ses taslagindaki PLAN surelerine gore hesaplanir; gercek take'ler genelde daha kisadir.
-    Plan sahne sureleri ile kurgudaki gercek klip sureleri esit sayidaysa yerlesimler klip icindeki oransal konumla tasinir.
-    Sureler okunamazsa (dosya yok) ya da sayilar uyusmuyorsa yerlesim aynen kalir."""
+    Plan sahne sureleri ile kurgudaki gercek (kesilmis) klip sureleri esit sayidaysa yerlesimler klip icindeki oransal
+    konumla tasinir; klipte tek efekt varsa hareket tepe animina oturur. Sureler okunamazsa ya da sayilar uyusmuyorsa
+    yerlesim aynen kalir."""
     taslak = _json_oku_sessiz(Path(film) / "06_ses" / "ses_taslagi.json", {}) or {}
     planli = [round(float(s["cikis"]) - float(s["giris"]), 3) for s in taslak.get("sahneler") or []
               if s.get("giris") is not None and s.get("cikis") is not None]
-    klipler = ed.get("klipler") or []
-    if not sfx or not planli or len(planli) != len(klipler):
+    klipler = [k for k in ed.get("klipler") or [] if k.get("take")]
+    if not sfx or not planli or len(planli) != len(ed.get("klipler") or []) or len(klipler) != len(planli):
         return sfx
-    gercek = [_ortak.ffprobe_sure(Path(film) / k["take"]) for k in klipler if k.get("take")]
-    if len(gercek) != len(planli) or any(g <= 0 for g in gercek):
+    fps = int(ed.get("fps") or 24)
+    hareket = _json_oku_sessiz(Path(film) / "05_kurgu" / "hareket.json", {}) or {}
+    olcum = [_klip_sure_ve_tepe(film, k, hareket, fps) for k in klipler]
+    gercek = [o[0] for o in olcum]
+    if any(g <= 0 for g in gercek):
         return sfx
-    return ses_yeniden_yerlestir(sfx, planli, gercek)
+    return ses_yeniden_yerlestir(sfx, planli, gercek, tepeler=[o[1] for o in olcum])
 
 
 def _overlay_var(film):
@@ -1270,7 +1312,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
         durdu = _durdur_kontrol(film, calistirilan)
         if durdu is not None:
             return 0, durdu
+        _calistir_kaydet(runner_fn, calistirilan, "kurgu", "dinamik", ["hareket", str(film)])  # efekt tepe ani icin; hata onemsiz
         _edit_json_hazirla(film)
+        _gecis_uyarilari(film, uyarilar)
         k_args = [str(film)]
         if _overlay_var(film):
             k_args.append("--katman-bindir")
