@@ -243,10 +243,11 @@ export interface WaveformData {
 export interface SfxItem {
   id: string; not_tr: string; prompt: string; rol: 'effects' | 'ambience' | string; sure: number | null; gain_db: number | null;
   yerlesim: { at: number; sure: number }[]; kaynak: string; out: string; rel_path: string | null;
+  olay?: { take: string; shot: string; bas: number; bit: number } | null;
 }
 
 export interface SoundTimelineLayer {
-  rol: string; ad: string; at: number; sure: number | null; gain_db: number | null; kaynak: string; var: boolean; rel_path: string | null;
+  rol: string; ad: string; at: number; sure: number | null; gain_db: number | null; kaynak: string; var: boolean; rel_path: string | null; not?: string;
 }
 export interface SoundTimeline { katmanlar: SoundTimelineLayer[]; toplam_sn: number }
 

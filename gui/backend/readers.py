@@ -756,7 +756,7 @@ def _sound_timeline(film_dir: Path) -> dict[str, Any]:
         layers.append({
             "rol": it.get("rol") or "effects", "ad": it.get("ad") or Path(rel).stem, "at": at,
             "sure": float(sure) if sure is not None else None, "gain_db": it.get("gain_db"),
-            "kaynak": it.get("kaynak") or "elle", "var": exists, "rel_path": rel if exists else None,
+            "kaynak": it.get("kaynak") or "elle", "var": exists, "rel_path": rel if exists else None, "not": it.get("not") or "",
         })
     ends = [x["at"] + (x["sure"] or 0.0) for x in layers]
     return {"katmanlar": layers, "toplam_sn": round(max(ends), 2) if ends else 0.0}
@@ -798,6 +798,7 @@ def read_audio(slug: str) -> dict[str, Any]:
         sfx_items.append({
             "id": it.get("id") or out, "not_tr": it.get("not_tr") or "", "prompt": it.get("prompt") or "", "rol": it.get("rol") or "effects",
             "sure": it.get("sure"), "gain_db": it.get("gain_db"), "yerlesim": it.get("yerlesim") or [], "kaynak": it.get("kaynak") or "elle",
+            "olay": it.get("olay"),
             "out": out, "rel_path": out if out and (film_dir / out).is_file() else None,
         })
     sfx_dir = film_dir / "06_ses" / "sfx"

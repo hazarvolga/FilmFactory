@@ -45,3 +45,23 @@ def hareket_tepesi(egri, analiz_fps, giris_sn, cikis_sn):
         return None
     v, i = max(adaylar)
     return round(i / analiz_fps - giris_sn, 6) if v > 0 else None
+
+
+def olay_yeniden_yerlestir(ses, harita, min_sn=0.3):
+    """Goruntu olayina bagli efektleri (ses ogesinde `olay`: take, bas, bit) yeni kliplere tasir. harita: {take: (kurgudaki
+    baslangic, klipten tutulan baslangic_sn, tutulan bitis_sn)}. Olay tutulan aralikla kesisir; baslangic kesildiyse `trim`."""
+    sonuc = []
+    for it in ses:
+        o = it.get("olay") or {}
+        if o.get("take") not in harita:
+            continue
+        t0, g, c = harita[o["take"]]
+        bas, bit = max(o["bas"], g), min(o["bit"], c)
+        if bit - bas < min_sn:
+            continue
+        yeni = {k: v for k, v in it.items() if k != "trim"}
+        yeni.update({"at": round(t0 + (bas - g), 3), "sure": round(bit - bas, 3)})
+        if bas > o["bas"]:
+            yeni["trim"] = round(bas - o["bas"], 3)
+        sonuc.append(yeni)
+    return sonuc

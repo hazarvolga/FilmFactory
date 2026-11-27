@@ -223,3 +223,20 @@ def test_durak2_ritim_hatasi_pilotu_durdurmaz(tmp_path):
     rc, rapor = oto.baslat(film, durak=2, calistir=bozuk, mlx_bosalt_fn=lambda: None)
     assert rc == 0
     assert any("ritim" in u.lower() for u in rapor["uyarilar"])
+
+
+def test_durak2_olay_sfx_dailies_sonrasi_kurgudan_once_calisir_ve_hata_uyari_olur(tmp_path):
+    film = _durak2_film(tmp_path, CUES[:1])
+    run, calls = _durak2_runner(film)
+
+    def olay_hatali(komut, args):
+        if komut == "hikaye" and args[0] == "olay-sfx":
+            calls.append((komut, list(args)))
+            return 3, "", "vision modeli yok"
+        return run(komut, args)
+
+    rc, rapor = oto.baslat(film, durak=2, calistir=olay_hatali, mlx_bosalt_fn=lambda: None)
+    assert rc == 0, rapor.get("son_hata")
+    sira = [(k, a[0]) for k, a in calls]
+    assert sira.index(("hikaye", "sfx-oner")) < sira.index(("hikaye", "olay-sfx")) < sira.index(("kurgu", str(film)))
+    assert any("olay" in u.lower() and "notlu" in u.lower() for u in rapor["uyarilar"])

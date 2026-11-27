@@ -13,6 +13,7 @@
   hikaye.py plan-taslagi <film> [--yaz] [--json]                 plani olmayan sahneler icin plan iskeleti (onayli senaryo gerekir)
   hikaye.py ses-taslagi <film> [--yaz] [--cue-olarak-uygula]     sahne notlarindan ses plani + muzik cue taslagi (06_ses/)
   hikaye.py sfx-oner <film> [--yaz] [--json]                     ses notlarindan efekt/ortam istemleri -> 06_ses/sound.json
+  hikaye.py olay-sfx <film> [--yaz] [--json]                     take goruntusunden olaylar -> olay tabanli efektler (not tabanli efektlerin yerine)
   hikaye.py kaydet <film> senaryo --dosya f.json                 duzenlenen sahneleri taslak olarak kaydeder
   hikaye.py onayla <film> senaryo --not "..."                    senaryo onayi
   hikaye.py durum <film> [--json]                                halkalarin durumu: yok | taslak | onayli | bayat
@@ -481,6 +482,44 @@ def k_sfx_oner(a, gonder=None):
            + (f"\nUYARI: cevrilemeyen not: {', '.join(eksik)}" if eksik else ""))
 
 
+def k_olay_sfx(a, gonder=None):
+    """Kurgudaki take'lerin goruntusunden olaylari cikarir; efektleri bu olaylardan uretir (not tabanli efektlerin yerine).
+    Ortam sesi ve elle eklenenler korunur. Model hic yanit vermezse sound.json'a dokunulmaz."""
+    import _olay
+    film = _ortak.film_yolu(a.film)
+    ed = _ortak.json_oku(film / "05_kurgu" / "edit.json", {}) or {}
+    klipler = [k for k in ed.get("klipler") or [] if k.get("take")]
+    if not klipler:
+        _ortak.hata("05_kurgu/edit.json'da take yok; once dailies secimi ve kurgu hazirligi gerekir.", 3)
+    hareket = _ortak.json_oku(film / "05_kurgu" / "hareket.json", {}) or {}
+    veri = _olay.olaylari_cikar(film, klipler, hareket, gonder=gonder)
+    if gonder is None:
+        try:
+            import mlx_medya
+            _yorumcu.bosalt(mlx_medya.model_sec("vision"))   # sonraki adim ses modeli (Stable Audio) bellege girecek
+        except SystemExit:
+            pass
+    calisan = [t for t, v in veri.items() if "hata" not in v]
+    if not calisan:
+        _ortak.hata("Olay cikarilamadi (hareket analizi eksik ya da goru modeli/MLX-Serve kapali): " + "; ".join(
+            f"{v['shot']}: {v['hata']}" for v in veri.values())[:300], 3)
+    _ortak.json_yaz(film / "05_kurgu" / "olaylar.json", veri)
+    yeni = _olay.efekt_ogeleri(veri)
+    plan_yol = film / "06_ses" / "sound.json"
+    plan = _ortak.json_oku(plan_yol, {"items": []}) or {"items": []}
+    gidecek = [i for i in plan.get("items") or [] if i.get("kaynak") == "olay" or (i.get("kaynak") == "otomatik" and i.get("rol") == "effects")]
+    kalan = [i for i in plan.get("items") or [] if i not in gidecek]
+    if a.yaz:
+        for i in gidecek:
+            if i.get("out"):
+                (film / i["out"]).unlink(missing_ok=True)
+        plan_yol.parent.mkdir(parents=True, exist_ok=True)
+        _ortak.json_yaz(plan_yol, {**plan, "items": kalan + yeni})
+    olay_sayisi = sum(len(v["olaylar"]) for v in veri.values())
+    _cikti(a, {"olaylar": veri, "yazildi": [i["id"] for i in yeni] if a.yaz else [], "silinen": [i["id"] for i in gidecek] if a.yaz else []},
+           f"{olay_sayisi} olay ({len(calisan)}/{len(veri)} take cozuldu)" + (f"; sound.json: {len(gidecek)} efekt degisti, {len(yeni)} olay efekti" if a.yaz else ""))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
@@ -493,6 +532,7 @@ def main(argv=None):
     p = alt.add_parser("ses-taslagi"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p.add_argument("--cue-olarak-uygula", dest="cue_olarak_uygula", action="store_true")
     p = alt.add_parser("baglanti"); p.add_argument("film"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("olay-sfx"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("sfx-oner"); p.add_argument("film"); p.add_argument("--yaz", action="store_true")
     p.add_argument("--json", action="store_true")
     p = alt.add_parser("sureklilik"); p.add_argument("film"); p.add_argument("--yaz", action="store_true")
@@ -512,7 +552,7 @@ def main(argv=None):
     if a.komut == "onayla" and a.halka == "senaryo":
         return k_onayla_senaryo(a)
     {"anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
-     "baglanti": k_baglanti, "sureklilik": k_sureklilik, "sfx-oner": k_sfx_oner, "ice-aktar": k_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
+     "baglanti": k_baglanti, "sureklilik": k_sureklilik, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
 
 
 if __name__ == "__main__":

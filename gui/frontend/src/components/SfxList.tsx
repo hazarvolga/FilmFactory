@@ -26,6 +26,7 @@ export function SfxList({ slug, items }: { slug: string; items: SfxItem[] }) {
             </div>
             <div className="hint mono">
               {it.sure ? `${it.sure} sn` : ''}{it.gain_db !== null ? ` · ${it.gain_db} dB` : ''}
+              {it.olay && ` · görüntüde ${it.olay.shot} ${it.olay.bas}–${it.olay.bit} sn`}
               {it.yerlesim.length > 0 && ` · ${it.yerlesim.length} yerleşim (${it.yerlesim.slice(0, 3).map((y) => `${y.at}s`).join(', ')}${it.yerlesim.length > 3 ? '…' : ''})`}
             </div>
             {it.rel_path

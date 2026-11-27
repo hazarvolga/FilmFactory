@@ -904,7 +904,7 @@ def _edit_json_hazirla(film):
     sfx = [{"dosya": it["out"], "at": y["at"], "sure": y["sure"], "rol": it["rol"], "gain_db": it.get("gain_db", -12),
             "ad": it["id"], "kaynak": "otomatik", **({"fade_in": 0.5, "fade_out": 0.5} if it["rol"] == "ambience" else {})}
            for it in _sfx_ogeleri(film) if (film / it["out"]).is_file() for y in it.get("yerlesim") or []]
-    sfx = _sfx_gercek_sureye_esle(film, ed, sfx)
+    sfx = _sfx_gercek_sureye_esle(film, ed, sfx) + _olay_sfx_yerlestir(film, ed)
     ed["ses"] = [x for x in ed.get("ses") or [] if x.get("kaynak") != "otomatik"] + sfx
     if ed.get("ses"):
         ed["klip_sesi_db"] = None
@@ -912,6 +912,56 @@ def _edit_json_hazirla(film):
     ed_yol.parent.mkdir(parents=True, exist_ok=True)
     _ortak.json_yaz(ed_yol, ed)
     return ed
+
+
+def _olay_sfx_yerlestir(film, ed):
+    """Goruntu olaylarindan uretilen efektleri (kaynak='olay') kurgudaki klibin TUTULAN araligina yerlestirir:
+    olay baslangici klip icindeki gercek anindan baslar; klip kesildiyse olay kirpilir (baslangic kesildiyse trim)."""
+    film = Path(film)
+    plan = _json_oku_sessiz(film / "06_ses" / "sound.json", {}) or {}
+    items = [i for i in plan.get("items") or [] if i.get("kaynak") == "olay" and i.get("olay") and (film / i["out"]).is_file()]
+    if not items:
+        return []
+    fps = int(ed.get("fps") or 24)
+    araliklar, t = {}, 0.0
+    for k in ed.get("klipler") or []:
+        if not k.get("take"):
+            continue
+        g = int(k.get("giris", 0)) / fps
+        c = int(k["cikis"]) / fps if "cikis" in k else _ortak.ffprobe_sure(film / k["take"])   # cikis yoksa takenin sonu
+        araliklar.setdefault(k["take"], (t, g, c))
+        t += max(0.0, c - g)
+    sonuc = []
+    for it in items:
+        o = it["olay"]
+        if o["take"] not in araliklar:
+            continue
+        t0, g, c = araliklar[o["take"]]
+        bas, bit = max(o["bas"], g), min(o["bit"], c)
+        if bit - bas < 0.3:
+            continue
+        kayit = {"dosya": it["out"], "at": round(t0 + (bas - g), 3), "sure": round(bit - bas, 3), "rol": "effects",
+                 "gain_db": it.get("gain_db", -6.0), "ad": it["id"], "kaynak": "otomatik", "not": it.get("not_tr") or "",
+                 "olay": {"take": o["take"], "bas": o["bas"], "bit": o["bit"]}}
+        if bas > o["bas"]:
+            kayit["trim"] = round(bas - o["bas"], 3)
+        sonuc.append(kayit)
+    return sonuc
+
+
+def _olay_sfx_yurut(film, runner_fn, calistirilan, uyarilar):
+    """Secili take'lerin goruntusunden olay tabanli efekt uretir. Goru modeli yoksa senaryo notlu efektler kalir (uyari)."""
+    f = str(film)
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "sfx", "hikaye", ["olay-sfx", f, "--yaz", "--json"])
+    if rc != 0:
+        uyarilar.append("Goruntuden olay cikarilamadi, senaryo notlu efektler kullanildi: " + (err or out or f"cikis {rc}").strip()[-160:])
+        return
+    plan = Path(film) / "06_ses" / "sound.json"
+    if not plan.is_file():
+        return
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "sfx", "medya", ["toplu", str(plan)])
+    if rc != 0:
+        uyarilar.append("Olay efektleri uretilemedi: " + (err or out or f"cikis {rc}").strip()[-160:])
 
 
 def _gecisleri_esle(film, klipler, fps):
@@ -945,7 +995,8 @@ def _klip_sure_ve_tepe(film, klip, hareket, fps):
         giris, cikis = int(klip.get("giris", 0)), int(klip["cikis"])
         sure = (cikis - giris) / fps
     else:
-        giris, sure = int(klip.get("giris", 0)), _ortak.ffprobe_sure(film / klip["take"])
+        giris = int(klip.get("giris", 0))
+        sure = max(0.0, _ortak.ffprobe_sure(film / klip["take"]) - giris / fps)   # cikis yoksa takenin sonuna kadar
     kayit = hareket.get(klip.get("take") or "") or {}
     tepe = hareket_tepesi(kayit.get("egri") or [], kayit.get("analiz_fps") or 12, giris / fps, giris / fps + sure) if sure else None
     return sure, tepe
@@ -1315,6 +1366,8 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
         _calistir_kaydet(runner_fn, calistirilan, "kurgu", "dinamik", ["hareket", str(film)])  # efekt tepe ani icin; hata onemsiz
         _edit_json_hazirla(film)
         _gecis_uyarilari(film, uyarilar)
+        _olay_sfx_yurut(film, runner_fn, calistirilan, uyarilar)
+        _edit_json_hazirla(film)   # olay efektleri tutulan klip araligina yerlesir
         k_args = [str(film)]
         if _overlay_var(film):
             k_args.append("--katman-bindir")
