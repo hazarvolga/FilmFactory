@@ -82,8 +82,14 @@ def glb_uret(gorsel_yolu, cikti_glb, adim=30, cozunurluk=256, zaman_asimi=600):
         raise GlbHatasi(f"girdi gorseli yok: {gorsel_yolu}")
     cikti_glb.parent.mkdir(parents=True, exist_ok=True)
     kod = (
-        "import sys; sys.path.insert(0, sys.argv[1]); "
-        "from hy3dshape.hy3dshape.pipeline_mlx import ShapePipeline; "
+        "import importlib, pathlib, sys, types; "
+        "kok = (pathlib.Path(sys.argv[1]) / 'hy3dshape' / 'hy3dshape').resolve(); "
+        "pkgs = [('hy3dshape', kok.parent), ('hy3dshape.hy3dshape', kok), "
+        "('hy3dshape.hy3dshape.models', kok / 'models'), "
+        "('hy3dshape.hy3dshape.models.denoisers', kok / 'models' / 'denoisers'), "
+        "('hy3dshape.hy3dshape.models.autoencoders', kok / 'models' / 'autoencoders')]; "
+        "[setattr(sys.modules.setdefault(n, types.ModuleType(n)), '__path__', [str(p)]) for n, p in pkgs]; "
+        "ShapePipeline = importlib.import_module('hy3dshape.hy3dshape.pipeline_mlx').ShapePipeline; "
         "pipe = ShapePipeline.from_pretrained('dgrauet/hunyuan3d-2.1-mlx'); "
         "mesh = pipe(sys.argv[2], num_inference_steps=int(sys.argv[4]), guidance_scale=7.5, octree_resolution=int(sys.argv[5])); "
         "mesh = mesh[0] if isinstance(mesh, (list, tuple)) else mesh; "
