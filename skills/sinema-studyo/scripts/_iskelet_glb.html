@@ -93,7 +93,7 @@ loader.parse(buf, '', (gltf) => {
 
   ready = true;
   renderFrame(0);
-  window.READY = true;
+  window.READY = { frames: (CFG.kameralar || []).length || 1, width: W, height: H, fps: 24 };
 }, (err) => {
   console.error('GLB parse failed:', err);
 });
