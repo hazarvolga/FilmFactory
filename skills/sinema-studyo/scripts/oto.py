@@ -19,6 +19,8 @@ import os
 import subprocess
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -853,17 +855,59 @@ def _kontrol_gerekli_isaretle(film, grup, kid, deger=True):
     _ortak.json_yaz(yol, {**cont, grup: {**g, kid: kayit}})
 
 
+def _mlx_dil_modellerini_bosalt(bekle_sn=1.5):
+    """FLUX gorsel uretimi oncesi MLX-Serve'de yuklu dil modellerini bosaltir (48 GB Unified Memory guvenligi).
+    Gorsel (flux/image) modellerine dokunmaz; ag/sunucu hatasinda sessizce devam eder."""
+    taban = os.environ.get("MLX_SERVE_URL", "http://127.0.0.1:11234").rstrip("/")
+    bosaltilan = []
+    try:
+        with urllib.request.urlopen(f"{taban}/v1/models", timeout=2.5) as resp:
+            veri = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, OSError, ValueError):
+        return bosaltilan
+    for item in veri.get("data") or []:
+        if not isinstance(item, dict):
+            continue
+        mid = str(item.get("id") or "")
+        if not mid:
+            continue
+        alt = mid.lower()
+        # Gorsel/FLUX modellerini degil, yalniz dil/sohbet/ses modellerini bosalt
+        if any(k in alt for k in ("flux", "mflux", "z-image", "sdxl", "imagen")):
+            continue
+        state = str(item.get("state") or "").lower()
+        yuklu = item.get("loaded") is True or int(item.get("bytes_resident") or 0) > 0 or state in ("loaded", "ready", "active")
+        if not yuklu:
+            continue
+        req = urllib.request.Request(
+            f"{taban}/v1/unload-model",
+            data=json.dumps({"model": mid}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=3.0):
+                bosaltilan.append(mid)
+        except (urllib.error.URLError, OSError):
+            continue
+    if bosaltilan and bekle_sn > 0:
+        time.sleep(bekle_sn)
+    return bosaltilan
+
+
 def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
     """Referansi olmayan her kimlik icin 1 onizleme adayi + otomatik on-kilit (yonetmen degistirebilir).
-    Kisa karakter/mekan tarifi once zenginlestirilir; karakter referansinin turu (kedi insan cizilmesin) goru modeliyle denetlenir."""
+    Kisa karakter/mekan tarifi once zenginlestirilir; ardindan FLUX oncesi MLX-Serve dil modeli bosaltilir."""
     f = str(film)
+    eksikler = [k for k in _sureklilik_kimlikleri(film) if not k["ref"]]
+    for k in eksikler:
+        _zenginlestir_kimlik(film, k, uyarilar)
+    if eksikler and runner_fn is None:
+        _mlx_dil_modellerini_bosalt()
     denenen = 0
     uretilen = 0
-    for k in _sureklilik_kimlikleri(film):
-        if k["ref"]:
-            continue
+    for k in eksikler:
         denenen += 1
-        _zenginlestir_kimlik(film, k, uyarilar)
         args = [k["tur"], f, "--ad", k["id"], "--aday", "1"]
         mekan = _isik_mekani(film, k["id"]) if k["tur"] == "isik" else None
         if mekan:
@@ -973,6 +1017,7 @@ def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
     film = Path(film)
     yol = film / "03_previz" / "shotlist.json"
     sl = _json_oku_sessiz(yol, {}) or {}
+    bosaltildi = False
     for shot in sl.get("shots") or []:
         if _sablon_plan(shot) or shot.get("keyframe") or str(shot.get("engine") or "h3").lower() != "h3":
             continue
@@ -986,6 +1031,9 @@ def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
             ]
             _ortak.json_yaz(yol, guncel)
             continue
+        if not bosaltildi and runner_fn is None:
+            _mlx_dil_modellerini_bosalt()
+            bosaltildi = True
         kare, kontrol, denetim = _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar)
         if not kare:
             continue

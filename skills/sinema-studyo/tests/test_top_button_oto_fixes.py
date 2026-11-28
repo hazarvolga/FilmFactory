@@ -186,3 +186,36 @@ def test_referanslar_all_failed_returns_error_and_preserves_uyarilar(tmp_path):
     assert r["durum"] == "hata"
     assert "0/1 referans" in (r["son_hata"] or "")
     assert any("503" in u for u in r["uyarilar"])
+
+
+def test_mlx_dil_modellerini_bosalt_unloads_llm_but_keeps_flux(monkeypatch):
+    import io
+    import json as _json
+    import urllib.request
+
+    calls = []
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=2.5):
+        if isinstance(req, str) and req.endswith("/v1/models"):
+            payload = {
+                "data": [
+                    {"id": "mlx-community/gemma-4-e4b-it-4bit", "loaded": True, "bytes_resident": 5_000_000_000},
+                    {"id": "FLUX.2-klein-4B-mflux-4bit", "loaded": True, "bytes_resident": 4_000_000_000},
+                    {"id": "mlx-community/unloaded-llm", "loaded": False, "bytes_resident": 0},
+                ]
+            }
+            return _Resp(_json.dumps(payload).encode("utf-8"))
+        body = _json.loads(req.data.decode("utf-8"))
+        calls.append(body["model"])
+        return _Resp(b'{"status":"ok"}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    unloaded = oto._mlx_dil_modellerini_bosalt(bekle_sn=0)
+    assert unloaded == ["mlx-community/gemma-4-e4b-it-4bit"]
+    assert calls == ["mlx-community/gemma-4-e4b-it-4bit"]
