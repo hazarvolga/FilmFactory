@@ -71,7 +71,7 @@ def kamera_acisi_coz(size="", angle="", sira=0):
     return {"az": az, "el": el, "dist": dist}
 
 
-def glb_uret(gorsel_yolu, cikti_glb, adim=30, cozunurluk=256, zaman_asimi=600):
+def glb_uret(gorsel_yolu, cikti_glb, adim=30, cozunurluk=256, zaman_asimi=1800):
     """Tek gorselden yerel Hunyuan3D-2.1-mlx (ShapePipeline) ile gercek 3D `.glb` mesh uretir."""
     ok, neden = hy3d_hazir()
     if not ok:
