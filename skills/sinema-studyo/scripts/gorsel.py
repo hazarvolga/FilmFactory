@@ -330,7 +330,8 @@ def _tasit_sahne_istemi(tarif, cont, tur="", nesne="", film=None):
         zemin = f", set in {baglam}" if baglam else ""
     else:
         bakis = "seen from a three-quarter rear-side angle so the full silhouette, front/rear details, wheels and body proportions are clearly visible"
-        zemin = ", isolated on a clean neutral matte grey studio backdrop, no scenery, no bridge, no background environment"
+        zemin = (", isolated on a solid pure white seamless background (#FFFFFF), even shadowless studio lighting, "
+                 "no smoke, no steam, no lens flare, no ground shadow, no scenery, no bridge")
     tarif = tarif.strip().rstrip(". ")
     return (f"Cinematic film frame of {tarif}, {bakis}{zemin}"
             ", photorealistic, even soft studio lighting, sharp geometric detail, one single subject, zero distorted parts.")
@@ -1060,6 +1061,7 @@ def k_kare(a):
                 try:
                     aci_png = _glb_kamera.glb_acilar_render(glb_yol, [cam], aci_dir, width=w, height=h)[0]
                     refler.append(aci_png)
+                    glb_idx = len(refler)
                     kart = _yapi.kart_metni(_yapi.kart_oku(kayit_p))
                     detay = "; ".join(x for x in (
                         "exact 3D geometry and camera-angle reference — preserve this exact silhouette, orientation and proportions; "
@@ -1067,7 +1069,16 @@ def k_kare(a):
                         tarif_p,
                         f"structure: {kart}" if kart else "",
                     ) if x)
-                    adlar.append(f"the object from image {len(refler)} ({pr}; {detay})")
+                    adlar.append(f"the object from image {glb_idx} ({pr}; {detay})")
+                    if r and (film / r).is_file():
+                        refler.append(_referans.tek_gorunum(film / r))
+                        renk_idx = len(refler)
+                        adlar.append(
+                            f"the color and surface reference for {pr} from image {renk_idx} ("
+                            "exact color, surface material, headlight/bumper placement and visual detail reference — "
+                            f"apply exact colors and details from image {renk_idx} onto the exact 3D silhouette and "
+                            f"camera angle of image {glb_idx}; do NOT invent extra parts or move headlights)"
+                        )
                     glb_kilitli = True
                     continue
                 except _glb_kamera.GlbHatasi as exc:

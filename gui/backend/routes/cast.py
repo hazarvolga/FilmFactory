@@ -20,8 +20,8 @@ from ..approvals import skill_error
 from ..brief_draft import _yorumcu
 from ..cast_ai import translate, unload_model
 from ..editors import save_continuity
-from ..guards import film_arg, get_project_dir, validate_slug
-from ..readers import read_continuity
+from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
+from ..readers import read_continuity, read_object_glb_info
 from ..runner import runner
 from .intent import _image_job_running
 
@@ -77,6 +77,17 @@ class TranslateRequest(BaseModel):
     text: str
     mode: str
     kind: str = "karakter"
+
+
+class ContinuitySuggestRequest(BaseModel):
+    group: str
+    item_id: str
+    current_text: str = ""
+
+
+class ObjectGlbRequest(BaseModel):
+    name: str
+    image_rel_path: str | None = None
 
 
 def _check(slug: str, group: str, ad: str) -> tuple[Path, str, str]:
@@ -181,15 +192,22 @@ async def get_cast(slug: str) -> dict[str, Any]:
         items = []
         for ad, raw in (cont.get(group) or {}).items():
             e = raw if isinstance(raw, dict) else {"description": raw if isinstance(raw, str) else ""}
-            items.append({"id": ad, "tr": str(e.get("tr") or ""),
-                          "description": str(e.get("description") or e.get("lock_tokens") or e.get("tarif") or ""),
-                          "tarif_onceki": str(e.get("tarif_onceki") or ""),
-                          "tarif_kaynak": str(e.get("tarif_kaynak") or ""),
-                          "kontrol_gerekli": bool(e.get("kontrol_gerekli")),
-                          "ref": e.get("ref") or None, "candidates": _candidates(film, folder, ad),
-                          "kritik": bool(e.get("kritik")),
-                          "tur": _karakter.karakter_turu(e) if group == "characters" else str(e.get("tur") or ""),
-                          "tur_acik": e.get("tur") in _karakter.TURLER if group == "characters" else None})
+            item: dict[str, Any] = {
+                "id": ad, "tr": str(e.get("tr") or ""),
+                "description": str(e.get("description") or e.get("lock_tokens") or e.get("tarif") or ""),
+                "tarif_onceki": str(e.get("tarif_onceki") or ""),
+                "tarif_kaynak": str(e.get("tarif_kaynak") or ""),
+                "kontrol_gerekli": bool(e.get("kontrol_gerekli")),
+                "ref": e.get("ref") or None, "candidates": _candidates(film, folder, ad),
+                "kritik": bool(e.get("kritik")),
+                "tur": _karakter.karakter_turu(e) if group == "characters" else str(e.get("tur") or ""),
+                "tur_acik": e.get("tur") in _karakter.TURLER if group == "characters" else None,
+            }
+            if group == "objects":
+                glb_rel_path, glb_previews = read_object_glb_info(film, ad, e)
+                item["glb_rel_path"] = glb_rel_path
+                item["glb_previews"] = glb_previews
+            items.append(item)
         out[group] = items
     return out
 
@@ -362,3 +380,195 @@ async def put_character_kind(slug: str, ad: str, body: KindRequest) -> dict[str,
     kayit = dict(kayit) if isinstance(kayit, dict) else {"description": str(kayit)}
     _ortak.json_yaz(yol, {**cont, "characters": {**cont["characters"], ad: {**kayit, "tur": body.tur}}})
     return {"id": ad, "tur": body.tur}
+
+
+_SUGGEST_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["suggestions"],
+    "properties": {
+        "suggestions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["title_tr", "desc_tr", "desc_en"],
+                "properties": {
+                    "title_tr": {"type": "string"},
+                    "desc_tr": {"type": "string"},
+                    "desc_en": {"type": "string"},
+                },
+            },
+        },
+    },
+}
+
+_SUGGEST_SYSTEM = (
+    "You are a film production designer optimizing continuity specs for FLUX image generation. "
+    "Return EXACTLY 3 distinct, concrete, visually rich cinematic suggestions in JSON matching the schema: "
+    "title_tr (short Turkish title, 2-5 words), desc_tr (concise Turkish visual description, 15-30 words), "
+    "desc_en (concrete FLUX-ready English noun-phrase specification, 25-50 words, materials/colors/proportions/textures, "
+    "no camera jargon, no story spoilers). Return only the JSON."
+)
+
+
+def _fallback_suggestions(group: str, item_id: str, current_text: str) -> list[dict[str, str]]:
+    label = item_id.replace("_", " ").strip() or "oge"
+    base = current_text.strip()
+    if group == "characters":
+        return [
+            {
+                "title_tr": "Doğal Gerçekçi Portre",
+                "desc_tr": f"{base or label}: belirgin yüz hatları, doğal doku, döneme uygun sade kıyafet ve dengeli duruş.",
+                "desc_en": f"{label}, natural realistic anatomy and build, distinctive weathered features, muted textured plain clothing, grounded posture and authentic skin details",
+            },
+            {
+                "title_tr": "Yıpranmış Sinematik Detay",
+                "desc_tr": f"{base or label}: ince doku izleri, rüzgâr ve zamanın yıprattığı yüzeyler, güçlü karakter ifadesi.",
+                "desc_en": f"{label}, cinematic lived-in details, subtle weathering and fine surface textures, focused natural expression, cohesive colour palette and true proportions",
+            },
+            {
+                "title_tr": "Net Silüet ve Duruş",
+                "desc_tr": f"{base or label}: uzaktan bile seçilen net gövde oranları, tutarlı renk blokları ve sade aksesuarlar.",
+                "desc_en": f"{label}, unmistakable clean physical proportions, restrained tonal palette, consistent hair or coat markings and grounded natural stance",
+            },
+        ]
+    if group == "locations":
+        return [
+            {
+                "title_tr": "Derinlikli Doğal Mekân",
+                "desc_tr": f"{base or label}: ön, orta ve arka plan katmanları belirgin, gerçekçi malzeme ve doğal atmosfer.",
+                "desc_en": f"{label}, expansive cinematic environment with layered foreground and distant horizon, authentic weathered architectural or natural materials, realistic spatial depth",
+            },
+            {
+                "title_tr": "Dokulu Sinematik Yüzeyler",
+                "desc_tr": f"{base or label}: ıslak/mat yüzey dokuları, gerçekçi ölçek referansları ve sade mimari bütünlük.",
+                "desc_en": f"{label}, tactile authentic surfaces and weathered ground textures, cohesive period-accurate structures, grounded real-world scale without clutter",
+            },
+            {
+                "title_tr": "Geniş Aksiyon Alanı",
+                "desc_tr": f"{base or label}: kamera ve özne hareketine elverişli ferah yerleşim, net perspektif çizgileri.",
+                "desc_en": f"{label}, open unobstructed cinematic geography with clear leading lines, balanced architectural massing and natural environmental realism",
+            },
+        ]
+    if group == "time_of_day":
+        return [
+            {
+                "title_tr": "Doğal Yönlü Işık",
+                "desc_tr": f"{base or label}: yumuşak yönlü ana ışık, gerçekçi gölge düşümü ve nötr renk sıcaklığı.",
+                "desc_en": f"{label}, directional natural key light with realistic shadow falloff, subtle atmospheric haze and neutral filmic colour balance",
+            },
+            {
+                "title_tr": "Yüksek Kontrast Atmosfer",
+                "desc_tr": f"{base or label}: dramatik ışık-gölge ayrımı, nemli yüzeylerde doğal yansımalar ve derin gökyüzü.",
+                "desc_en": f"{label}, dramatic moody atmospheric illumination, crisp specular highlights on textured surfaces, deep natural shadows and realistic sky tone",
+            },
+            {
+                "title_tr": "Yumuşak Dağınık Gün/Gece",
+                "desc_tr": f"{base or label}: sert parlama olmadan eşit dağılmış ortam ışığı, yumuşak geçişli tonlar.",
+                "desc_en": f"{label}, diffused overcast or ambient illumination, gentle tonal roll-off, subtle air perspective and clean neutral exposure",
+            },
+        ]
+    return [
+        {
+            "title_tr": "Mühendislik Detaylı Ana Nesne",
+            "desc_tr": f"{base or label}: gerçekçi malzeme, oran, birleşim yerleri ve yıpranma izleriyle tam görsel şartname.",
+            "desc_en": f"{label}, finely detailed hero object with accurate real-world proportions, authentic wood or metal craftsmanship, subtle wear and clean structural geometry",
+        },
+        {
+            "title_tr": "Yakın Plan Doku Odaklı",
+            "desc_tr": f"{base or label}: yakın çekimde bozulmayan yüzey dokusu, net kenar işçiliği ve gerçekçi renk tonu.",
+            "desc_en": f"{label}, tactile close-up-ready surface finishes, realistic fasteners and seams, muted natural patina and physically grounded form",
+        },
+        {
+            "title_tr": "Sade ve Tutarlı Form",
+            "desc_tr": f"{base or label}: her açıdan tutarlı kalan temiz yapısal hatlar, abartısız renk ve sahne dışı sade tasarım.",
+            "desc_en": f"{label}, clean symmetrical structural lines, consistent material palette across all viewing angles, realistic scale and zero extraneous scene clutter",
+        },
+    ]
+
+
+def _call_suggest_llm(group: str, item_id: str, current_text: str, brief_text: str) -> list[dict[str, str]]:
+    role_map = {"characters": "character", "locations": "location", "objects": "hero object", "time_of_day": "time of day and lighting"}
+    user_msg = (
+        f"FILM BRIEF:\n{brief_text[:3000]}\n\n"
+        f"CARD ROLE: {role_map.get(group, group)}\n"
+        f"ITEM ID: {item_id}\n"
+        f"CURRENT TEXT: {current_text.strip() or '(empty)'}\n"
+    )
+    govde = {
+        "model": _yorumcu._model(),
+        "temperature": 0.4,
+        "max_tokens": 900,
+        "messages": [
+            {"role": "system", "content": _SUGGEST_SYSTEM},
+            {"role": "user", "content": user_msg},
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "continuity_suggestions", "strict": True, "schema": _SUGGEST_SCHEMA},
+        },
+    }
+    raw = _yorumcu._post("/v1/chat/completions", govde, timeout=25)
+    parsed = json.loads(raw["choices"][0]["message"]["content"])
+    items = []
+    for s in parsed.get("suggestions") or []:
+        if not isinstance(s, dict):
+            continue
+        t_tr = str(s.get("title_tr") or "").strip()
+        d_tr = str(s.get("desc_tr") or "").strip()
+        d_en = str(s.get("desc_en") or "").strip()
+        if t_tr and d_tr and d_en:
+            items.append({"title_tr": t_tr, "desc_tr": d_tr, "desc_en": d_en})
+    return items[:3]
+
+
+@router.post("/projects/{slug}/continuity/suggest")
+async def post_continuity_suggest(slug: str, body: ContinuitySuggestRequest) -> dict[str, Any]:
+    """Filmin brief'i ve kart rolune gore 3 FLUX-optimize sinematik tarif onerir (MLX-Serve kapaliysa deterministik fallback)."""
+    validate_slug(slug)
+    if body.group not in GROUPS:
+        raise HTTPException(status_code=422, detail="Bilinmeyen sureklilik grubu.")
+    film = get_project_dir(slug)
+    brief_p = film / "00_brief" / "brief.md"
+    anlatim_p = film / "00_brief" / "anlatim.md"
+    brief_parts = []
+    if brief_p.exists():
+        brief_parts.append(brief_p.read_text(encoding="utf-8", errors="replace").strip())
+    if anlatim_p.exists():
+        brief_parts.append(anlatim_p.read_text(encoding="utf-8", errors="replace").strip()[:1500])
+    brief_text = "\n\n".join(p for p in brief_parts if p)
+
+    fallback = _fallback_suggestions(body.group, body.item_id, body.current_text)
+    suggestions: list[dict[str, str]] = []
+    if not _image_job_running():
+        try:
+            suggestions = await asyncio.to_thread(_call_suggest_llm, body.group, body.item_id, body.current_text, brief_text)
+        except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError):
+            suggestions = []
+    while len(suggestions) < 3:
+        suggestions.append(fallback[len(suggestions)])
+    return {"ok": True, "suggestions": suggestions[:3]}
+
+
+@router.post("/projects/{slug}/cast/object-glb")
+async def post_object_glb(slug: str, body: ObjectGlbRequest) -> dict[str, Any]:
+    """Nesne icin 3D GLB uretim isini (`sinema.py gorsel glb`) arka planda baslatir."""
+    validate_slug(slug)
+    if not AD_RE.match(body.name):
+        raise HTTPException(status_code=422, detail="Nesne adi yalniz kucuk harf, rakam ve alt cizgi icermeli.")
+    _guard_gpu()
+    argv = ["glb", film_arg(slug), "--nesne", body.name]
+    if body.image_rel_path and body.image_rel_path.strip():
+        img_path = resolve_project_path(slug, body.image_rel_path.strip())
+        if not img_path.is_file():
+            raise HTTPException(status_code=422, detail="Verilen 2D gorsel dosyasi bulunamadi.")
+        argv += ["--gorsel", str(img_path)]
+    job = await runner.start_job(
+        "gorsel",
+        argv,
+        label=f"3D GLB ({body.name}): {slug}",
+        slug=slug,
+        is_gpu=True,
+    )
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}

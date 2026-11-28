@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch } from '../../api';
+import { apiFetch, subscribeJobLogs } from '../../api';
 import {
   enOf, patchEntry, refOf, slugify, trOf, uniqueId,
   type CastData, type CastGroup, type Json,
 } from '../../lib/cast';
+import type { ContinuitySuggestion } from '../../types';
 import { AutoText } from '../AutoText';
 import { CastCard } from './CastCard';
 import { CastDrawer } from './CastDrawer';
@@ -37,6 +38,9 @@ const key = (g: string, id: string) => `${g}/${id}`;
 export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken, tab }: Props) {
   const [cast, setCast] = useState<CastData | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [glbBusyId, setGlbBusyId] = useState<string | null>(null);
+  const [suggestingKey, setSuggestingKey] = useState<string | null>(null);
+  const [suggestionsByKey, setSuggestionsByKey] = useState<Record<string, ContinuitySuggestion[]>>({});
   const [open, setOpen] = useState<{ group: CastGroup; id: string } | null>(null);
   const [adding, setAdding] = useState<CastGroup | null>(null);
   const [draft, setDraft] = useState({ ad: '', tr: '' });
@@ -237,6 +241,74 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
     await syncEnglish(g, id, text);
   };
 
+  const suggestOne = async (g: CastGroup, id: string) => {
+    const k = key(g, id);
+    const v = grp(g)[id];
+    setSuggestingKey(k);
+    try {
+      const res = await apiFetch<{ ok: boolean; suggestions: ContinuitySuggestion[] }>(
+        `/api/projects/${slug}/continuity/suggest`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            group: g,
+            item_id: id,
+            current_text: trOf(v) || enOf(v) || id,
+          }),
+        },
+      );
+      const list = Array.isArray(res.suggestions) ? res.suggestions : [];
+      if (list.length === 0) {
+        notify('AI öneri döndürmedi.');
+      } else {
+        setSuggestionsByKey((prev) => ({ ...prev, [k]: list }));
+      }
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'AI önerisi alınamadı');
+    } finally {
+      setSuggestingKey((cur) => (cur === k ? null : cur));
+    }
+  };
+
+  const applySuggestion = (g: CastGroup, id: string, s: ContinuitySuggestion) => {
+    const k = key(g, id);
+    translated.current[k] = s.desc_tr;
+    setEntry(g, id, { tr: s.desc_tr, en: s.desc_en });
+    setSuggestionsByKey((prev) => {
+      const next = { ...prev };
+      delete next[k];
+      return next;
+    });
+    notify(`${id}: "${s.title_tr}" önerisi uygulandı.`);
+  };
+
+  const generateObjectGlb = async (id: string) => {
+    const v = grp('objects')[id];
+    const imageRel = refOf(v) || cast?.adaylar.objects?.[id]?.[0]?.rel_path || undefined;
+    setGlbBusyId(id);
+    try {
+      const res = await apiFetch<{ ok: boolean; job_id: string; stream_url: string }>(
+        `/api/projects/${slug}/cast/object-glb`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ name: id, image_rel_path: imageRel }),
+        },
+      );
+      notify(`${id} için 3D .glb üretimi başlatıldı...`);
+      subscribeJobLogs(res.job_id, (ev) => {
+        if (ev.type === 'done') {
+          setGlbBusyId((cur) => (cur === id ? null : cur));
+          void loadCast();
+          void onReload();
+          notify(`${id} 3D .glb işi tamamlandı.`);
+        }
+      });
+    } catch (err: unknown) {
+      setGlbBusyId((cur) => (cur === id ? null : cur));
+      notify(err instanceof Error ? err.message : '3D .glb başlatılamadı');
+    }
+  };
+
   const all = GROUPS.flatMap((g) => Object.entries(grp(g)).map(([id, v]) => ({ g, id, v })));
   const locked = all.filter((x) => refOf(x.v)).length;
   const withPrev = all.filter((x) => !refOf(x.v) && (cast?.adaylar[x.g][x.id]?.length || 0) > 0).length;
@@ -295,14 +367,43 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
               <p className="hint">Henüz yok. Yukarıdaki "Brief'ten öner" ile doldurabilir ya da "{meta.add}" diyebilirsiniz.</p>
             )}
             <div className="cast-grid">
-              {entries.map(([id, v]) => (
-                <CastCard key={id} slug={slug} id={id} value={v} candidates={cast?.adaylar[g][id] || []}
-                  kritik={g === 'objects' ? cast?.objects?.find((o) => o.id === id)?.kritik : undefined}
-                  tur={g === 'objects' ? cast?.objects?.find((o) => o.id === id)?.tur : g === 'characters' ? cast?.characters?.find((c) => c.id === id)?.tur : undefined}
-                  busy={busy} working={busy === key(g, id)}
-                  onTr={(t) => setEntry(g, id, { tr: t })} onTrBlur={(t) => syncEnglish(g, id, t)}
-                  onOpen={() => setOpen({ group: g, id })} onPreview={() => previewOne(g, id)} />
-              ))}
+              {entries.map(([id, v]) => {
+                const objMeta = g === 'objects' ? cast?.objects?.find((o) => o.id === id) : undefined;
+                const k = key(g, id);
+                return (
+                  <CastCard
+                    key={id}
+                    slug={slug}
+                    id={id}
+                    value={v}
+                    candidates={cast?.adaylar[g][id] || []}
+                    kritik={objMeta?.kritik}
+                    tur={g === 'objects' ? objMeta?.tur : g === 'characters' ? cast?.characters?.find((c) => c.id === id)?.tur : undefined}
+                    isObject={g === 'objects'}
+                    glbRelPath={objMeta?.glb_rel_path}
+                    glbPreviews={objMeta?.glb_previews}
+                    glbWorking={g === 'objects' && glbBusyId === id}
+                    onGenerateGlb={g === 'objects' ? () => generateObjectGlb(id) : undefined}
+                    suggesting={suggestingKey === k}
+                    suggestions={suggestionsByKey[k]}
+                    onSuggest={() => suggestOne(g, id)}
+                    onApplySuggestion={(s) => applySuggestion(g, id, s)}
+                    onDismissSuggestions={() =>
+                      setSuggestionsByKey((prev) => {
+                        const next = { ...prev };
+                        delete next[k];
+                        return next;
+                      })
+                    }
+                    busy={busy}
+                    working={busy === k}
+                    onTr={(t) => setEntry(g, id, { tr: t })}
+                    onTrBlur={(t) => syncEnglish(g, id, t)}
+                    onOpen={() => setOpen({ group: g, id })}
+                    onPreview={() => previewOne(g, id)}
+                  />
+                );
+              })}
             </div>
           </section>
         );

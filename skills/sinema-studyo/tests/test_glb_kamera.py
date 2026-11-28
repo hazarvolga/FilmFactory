@@ -63,3 +63,59 @@ def test_gorsel_kare_glb_varsa_plan_acisindan_3d_render_kullanir(tmp_path, monke
     assert yakalanan["refler"][0] == rendered_png
     assert "3D geometry and camera-angle reference" in yakalanan["adlar"][0]
     assert yakalanan["yeni_kadraj"] is False
+
+
+def test_gorsel_kare_glb_ve_2d_renk_cift_kilidi_birlikte_eklenir(tmp_path, monkeypatch):
+    film = tmp_path / "tren_cift"
+    (film / "00_brief").mkdir(parents=True)
+    (film / "01_bible" / "referans" / "nesne").mkdir(parents=True)
+    (film / "03_previz" / "keyframes").mkdir(parents=True)
+    (film / "00_brief" / "brief.md").write_text("Yasaklar: insan yok\n", encoding="utf-8")
+    glb = film / "01_bible" / "referans" / "nesne" / "loco.glb"
+    glb.write_bytes(b"glTF-dummy")
+    ref2d = film / "01_bible" / "referans" / "nesne" / "loco__sahne__s42.png"
+    ref2d.write_bytes(b"png-2d-color")
+    rendered_png = film / "03_previz" / "keyframes" / "_glb" / "sc01_sh02__loco" / "kareler" / "000000.png"
+    rendered_png.parent.mkdir(parents=True)
+    rendered_png.write_bytes(b"png-3d")
+
+    (film / "continuity.json").write_text(json.dumps({
+        "objects": {
+            "loco": {
+                "description": "black steam locomotive with red wheels",
+                "ref": "01_bible/referans/nesne/loco__sahne__s42.png",
+                "glb": "01_bible/referans/nesne/loco.glb",
+            },
+        },
+        "locations": {"bridge": {"description": "stone viaduct"}},
+    }), encoding="utf-8")
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({
+        "shots": [{
+            "id": "sc01_sh02",
+            "location": "bridge",
+            "props": ["loco"],
+            "size": "Medium shot",
+            "angle": "low angle three-quarter side view",
+            "action": "locomotive crosses the stone viaduct",
+        }],
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(_glb_kamera, "glb_acilar_render", lambda g, kams, d, width=1664, height=928: {0: rendered_png})
+    monkeypatch.setattr(gorsel._referans, "tek_gorunum", lambda p: p)
+    yakalanan = {}
+
+    def sahte_kare_uret(a, out, sahne, seed, ref, cerceve, **kwargs):
+        yakalanan["refler"] = list(ref[0])
+        yakalanan["adlar"] = list(ref[1])
+
+    monkeypatch.setattr(gorsel, "_kare_uret", sahte_kare_uret)
+    args = argparse.Namespace(
+        film=str(film), shot="sc01_sh02", mod="foto", hangi="baslangic",
+        aday=1, seed=42, dry_run=False,
+    )
+    gorsel.k_kare(args)
+
+    assert yakalanan["refler"][:2] == [rendered_png, ref2d]
+    assert "3D geometry and camera-angle reference" in yakalanan["adlar"][0]
+    assert "exact color, surface material, headlight/bumper placement" in yakalanan["adlar"][1]
+    assert "apply exact colors and details from image 2 onto the exact 3D silhouette and camera angle of image 1" in yakalanan["adlar"][1]

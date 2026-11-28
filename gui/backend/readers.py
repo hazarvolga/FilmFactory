@@ -203,6 +203,43 @@ def _with_display_titles(projects: list[dict[str, Any]]) -> list[dict[str, Any]]
     return [{**p, "display_title": f"{p['title']} ({p['slug']})" if sayac[p["title"]] > 1 else p["title"]} for p in projects]
 
 
+def _project_updated_at(film_dir: Path) -> int:
+    """Proje klasoru ve ana durum/uretim dosyalarinin en yeni mtime degeri (epoch sn)."""
+    candidates = (
+        film_dir,
+        film_dir / "STATE.md",
+        film_dir / "00_brief" / "brief.md",
+        film_dir / "continuity.json",
+        film_dir / "03_previz" / "shotlist.json",
+        film_dir / "05_kurgu" / "edit.json",
+    )
+    latest = 0.0
+    for p in candidates:
+        try:
+            if p.exists():
+                latest = max(latest, p.stat().st_mtime)
+        except OSError:
+            continue
+    return int(latest)
+
+
+def read_object_glb_info(film_dir: Path, obj_id: str, entry: dict[str, Any]) -> tuple[str | None, list[str]]:
+    """Nesnenin diskte mevcut GLB yolunu ve 3D onizleme karelerini (goreli yol) dondurur."""
+    glb_raw = entry.get("glb") if isinstance(entry, dict) else None
+    glb_rel_path = (
+        str(glb_raw)
+        if isinstance(glb_raw, str) and glb_raw.strip() and (film_dir / glb_raw).is_file()
+        else None
+    )
+    prev_dir = film_dir / "01_bible" / "referans" / "nesne" / f"{obj_id}__glb_onizleme" / "kareler"
+    glb_previews = (
+        [p.relative_to(film_dir).as_posix() for p in sorted(prev_dir.glob("*.png"))]
+        if prev_dir.is_dir()
+        else []
+    )
+    return glb_rel_path, glb_previews
+
+
 def list_projects() -> list[dict[str, Any]]:
     if not FILMLER_DIR.exists():
         return []
@@ -233,7 +270,9 @@ def list_projects() -> list[dict[str, Any]]:
             "brief_gate_error": brief_err,
             "h3_gate_error": h3_err,
             "disk_bytes": _dir_size_bytes(entry),
+            "updated_at": _project_updated_at(entry),
         })
+    projects.sort(key=lambda p: (-p["updated_at"], p["slug"].lower()))
     return _with_display_titles(projects)
 
 

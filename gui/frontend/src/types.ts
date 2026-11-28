@@ -25,6 +25,13 @@ export interface ProjectSummary {
   brief_gate_error: string;
   h3_gate_error: string;
   disk_bytes?: number;
+  updated_at?: number;
+}
+
+export interface ContinuitySuggestion {
+  title_tr: string;
+  desc_tr: string;
+  desc_en: string;
 }
 
 export interface ProjectDiskInfo {
@@ -86,6 +93,7 @@ export interface ProjectState {
   brief_gate_error: string;
   h3_gate_error: string;
   disk_bytes?: number;
+  updated_at?: number;
 }
 
 export interface ProjectDiskInfo {

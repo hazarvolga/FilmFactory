@@ -1,5 +1,6 @@
 import { mediaUrl } from '../../api';
 import { enOf, refOf, titleOf, trOf, TUR_ETIKET, type Candidate } from '../../lib/cast';
+import type { ContinuitySuggestion } from '../../types';
 import { AutoText } from '../AutoText';
 
 interface Props {
@@ -10,6 +11,18 @@ interface Props {
   /** Gerçekçilik kritik nesne (sunucudan); tür rozette gösterilir. */
   kritik?: boolean;
   tur?: string;
+  /** Yalnız nesne kartlarında: 3D .glb kilit yolu ve açı önizlemeleri. */
+  isObject?: boolean;
+  glbRelPath?: string | null;
+  glbPreviews?: string[];
+  glbWorking?: boolean;
+  onGenerateGlb?: () => void;
+  /** AI ile Öner durumu ve dönen 3 öneri. */
+  suggesting?: boolean;
+  suggestions?: ContinuitySuggestion[];
+  onSuggest?: () => void;
+  onApplySuggestion?: (suggestion: ContinuitySuggestion) => void;
+  onDismissSuggestions?: () => void;
   busy: string | null;
   working: boolean;
   onTr: (text: string) => void;
@@ -19,7 +32,30 @@ interface Props {
 }
 
 /** One cast member as a card: big preview first, Turkish text, status, one row of actions. */
-export function CastCard({ slug, id, value, candidates, kritik, tur, busy, working, onTr, onTrBlur, onOpen, onPreview }: Props) {
+export function CastCard({
+  slug,
+  id,
+  value,
+  candidates,
+  kritik,
+  tur,
+  isObject,
+  glbRelPath,
+  glbPreviews,
+  glbWorking,
+  onGenerateGlb,
+  suggesting,
+  suggestions,
+  onSuggest,
+  onApplySuggestion,
+  onDismissSuggestions,
+  busy,
+  working,
+  onTr,
+  onTrBlur,
+  onOpen,
+  onPreview,
+}: Props) {
   const ref = refOf(value);
   const shown = ref || candidates[0]?.rel_path || null;
   const tr = trOf(value);
@@ -29,12 +65,17 @@ export function CastCard({ slug, id, value, candidates, kritik, tur, busy, worki
     <article className={`cast-card st-${status}`}>
       <button className="cast-thumb" onClick={onOpen} aria-label={`${id} ayrıntısını aç`}>
         {shown ? <img src={mediaUrl(slug, shown)} alt={`${id} önizleme`} loading="lazy" /> : <span className="hint">Önizleme henüz üretilmedi</span>}
-        {working && <span className="cast-working">Üretiliyor…</span>}
+        {(working || glbWorking) && <span className="cast-working">{glbWorking ? '3D üretiliyor…' : 'Üretiliyor…'}</span>}
       </button>
       <div className="cast-body">
         <div className="cast-head">
           <strong>{titleOf(id, value)}</strong>
           <span className={`cast-chip st-${status}`}>{label}</span>
+          {glbRelPath && (
+            <span className="cast-chip st-glb" title={glbRelPath}>
+              3D Kilitli (.glb)
+            </span>
+          )}
           {!kritik && (tur === 'hayvan' || tur === 'yaratik') && <span className="cast-chip">{TUR_ETIKET[tur]}</span>}
           {kritik && (
             <span className="cast-chip realism-badge" title="Referans gerçek bir kaynak görselden türetilir">
@@ -42,12 +83,87 @@ export function CastCard({ slug, id, value, candidates, kritik, tur, busy, worki
             </span>
           )}
         </div>
-        <AutoText value={tr} placeholder={enOf(value) ? 'Türkçe tarif ekleyin (İngilizce tarif var)' : 'Türkçe tarif: kim, nasıl görünüyor?'}
-          aria-label={`${id} Türkçe tarifi`} onChange={(e) => onTr(e.target.value)} onBlur={(e) => onTrBlur(e.target.value)} />
+        <AutoText
+          value={tr}
+          placeholder={enOf(value) ? 'Türkçe tarif ekleyin (İngilizce tarif var)' : 'Türkçe tarif: kim, nasıl görünüyor?'}
+          aria-label={`${id} Türkçe tarifi`}
+          onChange={(e) => onTr(e.target.value)}
+          onBlur={(e) => onTrBlur(e.target.value)}
+        />
+
+        {suggestions && suggestions.length > 0 && (
+          <div className="cast-suggest-box">
+            <div className="cast-suggest-head">
+              <span className="hint">AI Önerileri (uygulamak için seçin)</span>
+              {onDismissSuggestions && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ padding: '1px 6px' }}
+                  onClick={onDismissSuggestions}
+                  aria-label="Önerileri kapat"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            <div className="cast-suggest-list">
+              {suggestions.map((s, idx) => (
+                <button
+                  key={`${s.title_tr}-${idx}`}
+                  type="button"
+                  className="cast-suggest-item"
+                  onClick={() => onApplySuggestion?.(s)}
+                  title={s.desc_en}
+                >
+                  <strong>{s.title_tr}</strong>
+                  <span>{s.desc_tr}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {isObject && glbPreviews && glbPreviews.length > 0 && (
+          <div className="cast-glb-previews" aria-label={`${id} 3D açı önizlemeleri`}>
+            {glbPreviews.slice(0, 6).map((rel) => (
+              <img
+                key={rel}
+                src={mediaUrl(slug, rel)}
+                alt={`${id} 3D açı`}
+                loading="lazy"
+                title={rel.split('/').pop()}
+              />
+            ))}
+          </div>
+        )}
+
         <div className="cast-actions">
           <button className="btn btn-sm btn-primary" disabled={!!busy} onClick={onPreview}>
             {candidates.length ? 'Yeni aday üret' : 'Önizleme üret'}
           </button>
+          {onSuggest && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={suggesting}
+              onClick={onSuggest}
+              title="Film brief'ine göre FLUX'a optimize 3 sinematik tarif öner"
+            >
+              {suggesting ? 'Öneriliyor…' : '✨ AI ile Öner'}
+            </button>
+          )}
+          {isObject && onGenerateGlb && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!!busy || !!glbWorking}
+              onClick={onGenerateGlb}
+              title="Onaylı görselden 3D .glb modeli üret"
+            >
+              {glbWorking ? '3D üretiliyor…' : '3D .glb Üret'}
+            </button>
+          )}
           <button className="btn btn-sm" disabled={!candidates.length && !ref} onClick={onOpen}>
             {ref ? 'Aç' : candidates.length ? 'Seç ve kilitle' : 'Aç'}
           </button>

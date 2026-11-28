@@ -931,6 +931,21 @@ def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
             uyarilar.append(f"{k['id']}: on-kilit yazilamadi ({(err or out or '').strip()[-120:]})")
         else:
             _kontrol_gerekli_isaretle(film, k["grup"], k["id"], False)
+            if k["tur"] == "nesne":
+                cont_guncel = _json_oku_sessiz(Path(film) / "continuity.json", {}) or {}
+                obj_kayit = (cont_guncel.get("objects") or {}).get(k["id"])
+                ref_rel = obj_kayit.get("ref") if isinstance(obj_kayit, dict) else None
+                ref_dosya = (Path(film) / ref_rel) if ref_rel else None
+                if (ref_dosya is not None and ref_dosya.is_file() and ref_dosya.stat().st_size > 100
+                        and not (isinstance(obj_kayit, dict) and obj_kayit.get("glb"))):
+                    import _glb_kamera
+                    if _glb_kamera.hy3d_hazir()[0]:
+                        rc_g, out_g, err_g = _calistir_kaydet(
+                            runner_fn, calistirilan, "referanslar", "gorsel",
+                            ["glb", f, "--nesne", k["id"]],
+                        )
+                        if rc_g != 0:
+                            uyarilar.append(f"{k['id']}: 3D GLB uretilemedi ({(err_g or out_g or '').strip()[-120:]}); 2D referansla devam edildi.")
     if denenen > 0 and uretilen == 0:
         return f"0/{denenen} referans onizlemesi uretilemedi; gorsel model / MLX-Serve durumunu kontrol edin."
     _oto_bayrak(film, referanslar_tamam=True)

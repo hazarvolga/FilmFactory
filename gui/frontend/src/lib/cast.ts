@@ -11,8 +11,14 @@ export interface Candidate {
 }
 export interface CastData {
   adaylar: Record<CastGroup, Record<string, Candidate[]>>;
-  /** Sunucu alanları (formun kopyası bilmez): gerçekçilik kritik rozeti buradan okunur. */
-  objects?: { id: string; kritik: boolean; tur: string }[];
+  /** Sunucu alanları (formun kopyası bilmez): gerçekçilik kritik rozeti ve 3D GLB bilgisi buradan okunur. */
+  objects?: {
+    id: string;
+    kritik: boolean;
+    tur: string;
+    glb_rel_path?: string | null;
+    glb_previews?: string[];
+  }[];
   characters?: { id: string; tur: string; tur_acik: boolean }[];
 }
 
