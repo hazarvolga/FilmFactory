@@ -322,14 +322,18 @@ def _tasit_sahne_istemi(tarif, cont, tur="", nesne="", film=None):
     if alt and alt["id"] == "gemi_yelkenli":
         bakis = ("seen from the stern quarter so the whole hull, every mast and the high stern with its glowing lanterns "
                  "and carved galleries are clearly visible")
+        baglam = _sahne_baglami(cont, film, nesne)
+        zemin = f", set in {baglam}" if baglam else ""
     elif _sureklilik.gemi_mi(tarif):
         bakis = "seen from the stern quarter so the whole vessel from bow to stern is clearly visible"
+        baglam = _sahne_baglami(cont, film, nesne)
+        zemin = f", set in {baglam}" if baglam else ""
     else:
-        bakis = "seen from a three-quarter rear angle so the whole vehicle and its rear details are clearly visible"
-    baglam = _sahne_baglami(cont, film, nesne)
+        bakis = "seen from a three-quarter rear-side angle so the full silhouette, front/rear details, wheels and body proportions are clearly visible"
+        zemin = ", isolated on a clean neutral matte grey studio backdrop, no scenery, no bridge, no background environment"
     tarif = tarif.strip().rstrip(". ")
-    return (f"Cinematic film frame of {tarif}, {bakis}" + (f", set in {baglam}" if baglam else "")
-            + ", photorealistic, dramatic low-key lighting, sharp detail, one single subject, zero distorted parts.")
+    return (f"Cinematic film frame of {tarif}, {bakis}{zemin}"
+            ", photorealistic, even soft studio lighting, sharp geometric detail, one single subject, zero distorted parts.")
 
 
 def _nesne_pano_istemi(tarif, tasit):
@@ -870,6 +874,20 @@ _YER_TUTUCU_START = frozenset({
 })
 
 
+_KADRAJ_SOZCUK_RE = re.compile(
+    r"\b(?:extreme\s+wide\s+shot|extreme\s+close-?up|medium\s+close-?up|wide\s+shot|medium\s+shot|close-?up|"
+    r"establishing\s+shot|low\s+angle|high\s+angle|eye\s+level|bird'?s[- ]eye|dutch\s+angle)\b",
+    re.IGNORECASE,
+)
+
+
+def _capture_lock_temizle(metin):
+    """capture_lock icindeki plan-bazli kadraj/aci sozcuklerini (Extreme wide shot vb.) temizler."""
+    parcalar = [p.strip() for p in str(metin or "").split(",") if p.strip()]
+    temiz = [p for p in parcalar if not _KADRAJ_SOZCUK_RE.search(p)]
+    return ", ".join(temiz)
+
+
 def _start_state_gecerli(deger):
     """Bos veya sablon yer tutucu ('establish the place and the scale') ise '' doner."""
     s = str(deger or "").strip()
@@ -904,6 +922,13 @@ def kare_sahnesi(shot, hangi, cont=None):
     else:
         ss = _start_state_gecerli(shot.get("start_state"))
         if ss:
+            if boyut or aci:
+                ss = re.sub(
+                    r"^(?:extreme\s+wide|wide|medium\s+close-?up|medium|close-?up|extreme\s+close-?up)\s+shot\s+from\s+[^,]+?\s+capturing\s+",
+                    "",
+                    ss,
+                    flags=re.IGNORECASE,
+                ).strip()
             act = str(shot.get("action") or "").strip()
             ek_act = act if (len(act.split()) >= 2 and act.lower() not in ss.lower()) else ""
             parcalar = [boyut, aci, ss, ek_act, *baglam]
@@ -970,7 +995,11 @@ def k_kare(a):
         stil = "flat 2D editorial motion graphic design frame, crisp vector lines, clean geometry, no photorealism"
     else:
         stil = "photographic film still, natural light, realistic anatomy"
-    look = ", ".join(str(cont.get(k) or "").strip().rstrip(".") for k in ("capture_lock", "grade_lock") if str(cont.get(k) or "").strip())
+    look_parcalar = [
+        _capture_lock_temizle(cont.get("capture_lock")),
+        str(cont.get("grade_lock") or "").strip().rstrip("."),
+    ]
+    look = ", ".join(p for p in look_parcalar if p)
     if a.mod == "eskiz" or grafik:
         look = ""
     kl = film / "03_previz" / "keyframes"
@@ -1048,6 +1077,7 @@ def k_kare(a):
         kurallar = _gorsel_kurallar_metni(cont, aktif_kar, insansiz=insansiz)
         rel_scale = str(s.get("relative_scale") or "").strip().rstrip(".")
         sahne = sahneler[ne]
+        kadraj_etiket = ", ".join(x for x in (s.get("size"), s.get("angle")) if x)
         baslangic_tohum = a.seed if a.seed is not None else plan_tohumu(film.name, s["id"])
         for i in range(a.aday):
             seed = baslangic_tohum + i
@@ -1060,6 +1090,7 @@ def k_kare(a):
                 loc_id=loc, sayilar=sayilar, coklu_pano=coklu_pano,
                 yakin_kadraj=yakin, hareketli=hareketli,
                 look=look, kurallar=kurallar, relative_scale=rel_scale,
+                yeni_kadraj=(ne == "baslangic"), kadraj_etiket=kadraj_etiket,
             )
             if ne == "baslangic" and baslangic_cikti is None:
                 baslangic_cikti = out
@@ -1073,7 +1104,8 @@ def k_kare(a):
 
 def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False,
                loc_id=None, sayilar=None, coklu_pano=False, yakin_kadraj=False,
-               hareketli=False, look="", kurallar="", relative_scale=""):
+               hareketli=False, look="", kurallar="", relative_scale="",
+               yeni_kadraj=False, kadraj_etiket=""):
     """Tek aday: referans varsa duzenleme, yoksa metinden uretim. insansiz: brief insani yasakliyor ve planda karakter yok."""
     refler, adlar, roller, loc, lr, *ek = ref
     isik_no = ek[0] if ek else None
@@ -1121,7 +1153,12 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False,
         mekan_cumlesi = ("keep the environment textures, lighting mood and surroundings consistent with the location image "
                          "without copying its exact camera angle. ") if lr else ""
         insan_kurali = "Correct human anatomy, natural hands. " if (not insansiz and "insan" in turler) else ""
-        prompt = f"{sahne}. {look_on}Compose a single film frame: {kimler} {yer}. {sayi}{koru_cumlesi}{mekan_cumlesi}{insan_kurali}{stil}."
+        yeniden_kadraj = (
+            f"RECOMPOSE FROM A COMPLETELY NEW CAMERA ANGLE AND FRAMING ({kadraj_etiket or 'as described below'}): "
+            "use the reference image(s) ONLY for the subject's physical design and materials; NEVER copy the reference "
+            "image's camera angle, framing, or background layout. "
+        ) if (yeni_kadraj and refler) else ""
+        prompt = f"{yeniden_kadraj}{sahne}. {look_on}Compose a single film frame: {kimler} {yer}. {sayi}{koru_cumlesi}{mekan_cumlesi}{insan_kurali}{stil}."
     calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
 
 
