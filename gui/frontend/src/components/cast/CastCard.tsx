@@ -1,5 +1,5 @@
 import { mediaUrl } from '../../api';
-import { dict, enOf, refOf, titleOf, trOf, TUR_ETIKET, type Candidate } from '../../lib/cast';
+import { enOf, refOf, titleOf, trOf, TUR_ETIKET, type Candidate } from '../../lib/cast';
 import { AutoText } from '../AutoText';
 
 interface Props {
@@ -7,6 +7,9 @@ interface Props {
   id: string;
   value: unknown;
   candidates: Candidate[];
+  /** Gerçekçilik kritik nesne (sunucudan); tür rozette gösterilir. */
+  kritik?: boolean;
+  tur?: string;
   busy: string | null;
   working: boolean;
   onTr: (text: string) => void;
@@ -16,7 +19,7 @@ interface Props {
 }
 
 /** One cast member as a card: big preview first, Turkish text, status, one row of actions. */
-export function CastCard({ slug, id, value, candidates, busy, working, onTr, onTrBlur, onOpen, onPreview }: Props) {
+export function CastCard({ slug, id, value, candidates, kritik, tur, busy, working, onTr, onTrBlur, onOpen, onPreview }: Props) {
   const ref = refOf(value);
   const shown = ref || candidates[0]?.rel_path || null;
   const tr = trOf(value);
@@ -32,9 +35,9 @@ export function CastCard({ slug, id, value, candidates, busy, working, onTr, onT
         <div className="cast-head">
           <strong>{titleOf(id, value)}</strong>
           <span className={`cast-chip st-${status}`}>{label}</span>
-          {dict(value).kritik === true && (
+          {kritik && (
             <span className="cast-chip realism-badge" title="Referans gerçek bir kaynak görselden türetilir">
-              Gerçekçilik kritik{dict(value).tur ? ` · ${TUR_ETIKET[String(dict(value).tur)] || String(dict(value).tur)}` : ''}
+              Gerçekçilik kritik{tur ? ` · ${TUR_ETIKET[tur] || tur}` : ''}
             </span>
           )}
         </div>

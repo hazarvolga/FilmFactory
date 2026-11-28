@@ -4,7 +4,11 @@ export type CastGroup = 'characters' | 'locations' | 'objects' | 'time_of_day';
 
 export type CandidateKind = 'aday' | 'revize' | 'storyboard' | 'foto' | 'turetilmis';
 export interface Candidate { rel_path: string; name: string; revize: boolean; kind: CandidateKind }
-export interface CastData { adaylar: Record<CastGroup, Record<string, Candidate[]>> }
+export interface CastData {
+  adaylar: Record<CastGroup, Record<string, Candidate[]>>;
+  /** Sunucu alanları (formun kopyası bilmez): gerçekçilik kritik rozeti buradan okunur. */
+  objects?: { id: string; kritik: boolean; tur: string }[];
+}
 
 /** Gerçekçilik kritik nesne: kaynak adayı (Commons künyesi), yapı kartı maddesi ve panel verisi. */
 export interface SourceCandidate {
@@ -14,9 +18,13 @@ export interface SourceCandidate {
 export interface StructureItem { ad: string; deger: string }
 export interface RealismData {
   kritik: boolean; tur: string; kritik_kaynak: string; kaynak_secili: string | null; kaynak_secim: string; kaynak_yok: string;
+  /** İngilizce tarifin kelime sayısı: kısa tarif (< 25) referansın maket gibi çıkmasının ana nedeni. */
+  tarif_kelime: number;
   yapi_karti: { ogeler: StructureItem[]; kaynak: string };
   kaynaklar: SourceCandidate[];
 }
+export interface EnrichSuggestion { oneri: string; kelime: number; onceki_kelime: number }
+export const KISA_TARIF_KELIME = 25;
 export const TUR_ETIKET: Record<string, string> = {
   tasit: 'taşıt', yapi: 'yapı', silah: 'silah', donem_esya: 'dönem eşyası', urun: 'ürün', arac_gerec: 'araç gereç', diger: 'diğer',
 };

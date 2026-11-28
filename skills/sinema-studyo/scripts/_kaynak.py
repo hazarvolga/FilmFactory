@@ -152,6 +152,11 @@ def kritik_isaretle(film, nesne, kritik, kaynak="yonetmen"):
     _nesne_guncelle(film, nesne, kritik=bool(kritik), kritik_kaynak=kaynak)
 
 
+def tarif_yaz(film, nesne, metin):
+    """Yonetmenin onayladigi Ingilizce tarifi nesnenin `description` alanina yazar (diger alanlar korunur)."""
+    _nesne_guncelle(film, nesne, description=str(metin).strip())
+
+
 def yok_isaretle(film, nesne, neden):
     _nesne_guncelle(film, nesne, kaynak_yok=neden)
 

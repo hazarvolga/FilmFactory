@@ -89,7 +89,7 @@ vendor.lock             sabitlenmiş üçüncü taraf depolar (indirilir, asla c
 ```bash
 vendor/videoturko/.venv/bin/python -m pytest gui/backend/tests skills/sinema-studyo/tests -q   # birim + entegrasyon
 vendor/videoturko/.venv/bin/python skills/sinema-studyo/tests/smoke.py                          # duman testi, GPU gerekmez
-(cd gui/frontend && npx tsc -b && npm run build)
+(cd gui/frontend && npm test && npx tsc -b && npm run build)   # arayüz bileşen testleri (vitest)
 ```
 
 ## Sınırlar

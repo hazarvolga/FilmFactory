@@ -13,6 +13,10 @@ interface Props {
   id: string;
   notify: (msg: string) => void;
   onChanged: () => Promise<void>;
+  /** Gerçekçilik paneli değişince kadro verisi (rozet dâhil) yenilenir; form yeniden yüklenmez, çekmece açık kalır. */
+  onRealismChanged: () => Promise<void>;
+  onBeforeRealism: () => Promise<unknown>;
+  onApplyDescription: (en: string) => void;
   onFromPhoto: (dosya: string) => Promise<void>;
   value: unknown;
   candidates: Candidate[];
@@ -35,7 +39,7 @@ const REVISE_PLACEHOLDER: Record<CastGroup, string> = {
 };
 
 /** Side drawer: candidates side by side, a Turkish revision note, lock. */
-export function CastDrawer({ slug, group, id, notify, onChanged, onFromPhoto, value, candidates, busy, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
+export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChanged, onBeforeRealism, onApplyDescription, onFromPhoto, value, candidates, busy, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
   const ref = refOf(value);
   const [sel, setSel] = useState<string>(ref || candidates[0]?.rel_path || '');
   const [note, setNote] = useState('');
@@ -97,7 +101,7 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onFromPhoto, va
         </div>
         {ref && <p className="hint">Kilitli: keyframe üretimi bu görseli referans alır. Kilidi açmak adayları silmez.</p>}
 
-        {group === 'objects' && <RealismPanel slug={slug} id={id} busy={busy} notify={notify} onChanged={onChanged} onFromPhoto={onFromPhoto} />}
+        {group === 'objects' && <RealismPanel slug={slug} id={id} busy={busy} notify={notify} onChanged={onRealismChanged} onBefore={onBeforeRealism} onApplyDescription={onApplyDescription} onFromPhoto={onFromPhoto} />}
         <DrawerSources slug={slug} group={group} id={id} selected={candidates.find((c) => c.rel_path === sel)} busy={busy}
           notify={notify} onChanged={onChanged} onFromPhoto={onFromPhoto} />
         {group === 'objects' && <ObjectPlans slug={slug} id={id} notify={notify} />}

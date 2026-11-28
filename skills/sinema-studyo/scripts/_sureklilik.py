@@ -34,6 +34,11 @@ concrete and visual.
   shown as the subject), silah (weapon), donem_esya (historical artifact or period costume piece), urun (consumer product),
   arac_gerec (hand tool, gadget, device), diger. Always state its real-world size and how it is held or placed (e.g. "hand-held 11-inch rugged tablet",
   "A1 printed drawing sheet on a table").
+  EXCEPTION to the short-description rule: for tur tasit, yapi, silah or donem_esya the image model does not know the exact
+  structure, so write a 30 to 60 words visual specification instead: exact counts (masts, gun ports, wheels, towers),
+  main colours, materials, silhouette and proportions, the distinctive details, and the era or nation. Example: "colossal
+  pitch-black 58-gun three-masted 17th-century Ottoman war galleon with clean symmetrical square rigging, tall straight
+  wooden masts, billowed dark reefed sails, a high carved stern castle with warm glowing lanterns and a long bowsprit".
 - time_of_day: each distinct time and weather.
 - id: short lowercase snake_case (e.g. "rainy_kitchen", "early_morning_rain", "ifc_wireframe_model").
 - capture_lock: camera and lens language for every frame. grade_lock: neutral colour and contrast (no stylized look).
@@ -90,7 +95,7 @@ def oner(brief_md, shots, gonder=None, anlatim=""):
     if not brief_md.strip():
         raise OneriHatasi(422, "Once brief'i doldurun; oneri briefden hazirlanir.")
     govde = {
-        "model": _yorumcu._model(), "temperature": 0, "max_tokens": 1500,
+        "model": _yorumcu._model(), "temperature": 0, "max_tokens": 2400,
         "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _girdi(brief_md, shots, anlatim)}],
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "sureklilik_onerisi", "strict": True, "schema": SEMA}},
@@ -145,6 +150,46 @@ def temizle(ham, brief_md, plan_idleri):
                        "characters": karakter})
     oneri["plan_baglari"] = baglar
     return {"oneri": oneri, "uyarilar": uyarilar}
+
+
+ZENGIN_MIN_KELIME, ZENGIN_MAKS_KELIME = 15, 120
+
+ZENGIN_SISTEM = """You are a film production designer. Rewrite the object description as a 30 to 60 words visual specification in ENGLISH
+for an image model that does not know this kind of object. Include: exact counts (masts, gun ports, wheels, towers, windows),
+main colours, materials, silhouette and proportions, the distinctive details and the era or nation. Keep every fact already in the
+current description or the structure card; never add weather, lighting, sea, smoke or any scene element. One flowing noun phrase,
+no list, no sentence about the film. Return only the JSON."""
+ZENGIN_SEMA = {"type": "object", "additionalProperties": False, "required": ["tarif"], "properties": {"tarif": {"type": "string"}}}
+
+
+def tarif_kelime(kayit):
+    """Nesne girdisinin (metin ya da sozluk) Ingilizce tarif kelime sayisi."""
+    if isinstance(kayit, dict):
+        kayit = kayit.get("description") or kayit.get("lock_tokens") or kayit.get("tarif") or ""
+    return len(str(kayit or "").split())
+
+
+def zenginlestir(nesne, tarif, tur="", yapi=None, gonder=None):
+    """Mevcut kisa tarifi 30-60 kelimelik gorsel sartnameye genisletir (kayit YAPMAZ; yonetmen onaylar). OneriHatasi: 502 yanit, 503 model."""
+    kart = "; ".join(f"{o['ad']}: {o['deger']}" for o in yapi or [])
+    mesaj = (f"OBJECT: {nesne}\nKIND: {tur or 'unknown'}\nCURRENT DESCRIPTION: {tarif}\n"
+             + (f"STRUCTURE CARD (must stay true): {kart}\n" if kart else ""))
+    govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": 500,
+             "messages": [{"role": "system", "content": ZENGIN_SISTEM}, {"role": "user", "content": mesaj}],
+             "response_format": {"type": "json_schema", "json_schema": {"name": "zengin_tarif", "strict": True, "schema": ZENGIN_SEMA}}}
+    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    try:
+        metin = str(json.loads(gonder(govde)["choices"][0]["message"]["content"]).get("tarif") or "").strip()
+    except (urllib.error.URLError, OSError) as exc:
+        raise OneriHatasi(503, "Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise OneriHatasi(502, "Dil modelinin yaniti okunamadi; tekrar deneyin.") from exc
+    if _yorumcu._turkce_kalan(metin, set()):
+        raise OneriHatasi(502, "Model Turkce harf iceren bir tarif yazdi; tekrar deneyin.")
+    kelime = tarif_kelime(metin)
+    if not ZENGIN_MIN_KELIME <= kelime <= ZENGIN_MAKS_KELIME:
+        raise OneriHatasi(502, f"Model beklenmedik uzunlukta tarif yazdi ({kelime} kelime); tekrar deneyin.")
+    return metin
 
 
 def yaz(film, oneri, kaynak="otomatik"):

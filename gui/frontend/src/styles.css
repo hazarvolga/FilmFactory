@@ -789,3 +789,6 @@ html, body, #root {
 .src-meta a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .struct-card { display: flex; flex-direction: column; gap: 6px; }
 .struct-row { display: grid; grid-template-columns: 110px 1fr auto; gap: 6px; }
+
+.realism-desc { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.realism-desc textarea { width: 100%; }

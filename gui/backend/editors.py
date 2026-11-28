@@ -63,10 +63,38 @@ def save_brief(
     return {"ok": True, "territory": clean_ter, "h3_lisans_kabul": bool(h3_lisans_kabul)}
 
 
+# Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
+# Formun yukleme anindaki eski kopyasi bunlari bilmez: korunmazsa her form kaydi (ornegin "referans uret") alanlari siler
+# (Kalyon canli testi, 28.11).
+NESNE_SUNUCU_ALANLARI = ("tur", "kritik", "kritik_kaynak", "kaynak_secili", "kaynak_secim", "kaynak_yok", "yapi_karti")
+
+
+def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any]) -> dict[str, Any]:
+    """Var olan nesnede sunucu alanlari her zaman diskten gelir (form bunlari duzenlemez); formda silinen nesnenin alanlari da gider."""
+    eski_nesneler = onceki.get("objects") if isinstance(onceki.get("objects"), dict) else {}
+    yeni_nesneler = yeni.get("objects")
+    if not isinstance(yeni_nesneler, dict):
+        return yeni
+    birlesik = {}
+    for nid, kayit in yeni_nesneler.items():
+        eski = eski_nesneler.get(nid)
+        if isinstance(eski, dict):
+            kayit = {"description": kayit} if isinstance(kayit, str) else dict(kayit) if isinstance(kayit, dict) else kayit
+            if isinstance(kayit, dict):   # sunucu alanlarinda DISK kazanir: formun sayfa yuklenirken okudugu eski deger meşru degildir
+                kayit = {**{k: v for k, v in kayit.items() if k not in NESNE_SUNUCU_ALANLARI},
+                         **{k: eski[k] for k in NESNE_SUNUCU_ALANLARI if k in eski}}
+        birlesik[nid] = kayit
+    return {**yeni, "objects": birlesik}
+
+
 def save_continuity(slug: str, continuity: dict[str, Any]) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     cont_path = film_dir / "continuity.json"
-    atomic_write_json(cont_path, continuity)
+    try:
+        onceki = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
+    except ValueError:
+        onceki = {}
+    atomic_write_json(cont_path, _sunucu_alanlarini_koru(onceki if isinstance(onceki, dict) else {}, continuity))
     return {"ok": True}
 
 

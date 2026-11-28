@@ -88,7 +88,7 @@ vendor.lock             pinned third-party repositories (downloaded, never commi
 ```bash
 vendor/videoturko/.venv/bin/python -m pytest gui/backend/tests skills/sinema-studyo/tests -q   # unit + integration
 vendor/videoturko/.venv/bin/python skills/sinema-studyo/tests/smoke.py                          # smoke checks, no GPU
-(cd gui/frontend && npx tsc -b && npm run build)
+(cd gui/frontend && npm test && npx tsc -b && npm run build)   # UI component tests (vitest)
 ```
 
 ## Limits

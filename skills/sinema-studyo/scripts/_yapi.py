@@ -15,6 +15,13 @@ MIN_OGE, MAKS_OGE = 1, 8
 MAKS_AD, MAKS_DEGER, MAKS_METIN = 30, 120, 420
 KAYNAKLAR = ("kaynak", "model", "yonetmen")
 
+# Modelin urettigi karttan sahne/atmosfer maddeleri elenir (28.11 Kalyon: "battle_scene: sea spray and smoke", "crowning_flag").
+# Guclu sozcukler ad VE degerde, zayiflar yalniz adda aranir ("light brown hull" gibi yapi tarifleri elenmesin).
+# Yonetmenin elle yazdigi madde sessizce atilmaz: suzgec yalniz kart_uret'te.
+SAHNE_GUCLU = {"smoke", "spray", "weather", "sky", "cloud", "clouds", "lightning", "rain", "fog", "storm", "atmosphere",
+               "explosion", "background", "flag", "flags"}
+SAHNE_ZAYIF = {"scene", "battle", "light", "lighting", "sea", "wave", "waves", "water", "fire", "ocean"}
+
 KART_SEMA = {"type": "object", "additionalProperties": False, "required": ["ogeler"], "properties": {"ogeler": {
     "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["ad", "deger"],
                                "properties": {"ad": {"type": "string"}, "deger": {"type": "string"}}}}}}
@@ -37,6 +44,12 @@ def kart_dogrula(ham):
     return temiz
 
 
+def _sahne_maddesi(o):
+    ad = set(re.split(r"[_\s]+", o["ad"]))
+    deger = set(re.findall(r"[a-z]+", o["deger"].lower()))
+    return bool(ad & (SAHNE_GUCLU | SAHNE_ZAYIF) or deger & SAHNE_GUCLU)
+
+
 def kart_uret(nesne, tarif, kunye, gorsel, gonder=None):
     """Kaynak gorselden (ve kunyesinden) 3-8 maddelik yapi karti; model yanitinin bozuk olmasi ValueError."""
     baglam = " ".join(x for x in (str((kunye or {}).get("baslik") or ""), str((kunye or {}).get("aciklama") or "")) if x)[:400]
@@ -44,12 +57,17 @@ def kart_uret(nesne, tarif, kunye, gorsel, gonder=None):
              f"{MIN_OGE + 2} to {MAKS_OGE} items that describe ONLY what is clearly visible and distinctive for this kind of object "
              "(for a ship: masts and rig, hull shape and proportions, decks and gun ports, period details; for a building or vehicle: "
              "its structural elements). Each item: ad = one lowercase English word or snake_case name, deger = a short English phrase "
-             "(max 15 words). Do not invent details that are not visible. Reply as JSON.")
+             "(max 15 words). Do not invent details that are not visible. Use ONLY structure: never list weather, sea, waves, sky, clouds, "
+             "smoke, spray, fire, flags, lighting, background or any scene or atmosphere element; those belong to the shot, not to the "
+             "object, and the same object must pass in other scenes. Reply as JSON.")
     try:
         ham = _referans.goru_json(gorsel, istem, KART_SEMA, "yapi_karti", gonder=gonder, max_tokens=500)
     except (KeyError, IndexError, TypeError) as exc:
         raise ValueError(f"yapi karti yaniti okunamadi: {exc}") from exc
-    return kart_dogrula(ham.get("ogeler"))
+    kart = [o for o in kart_dogrula(ham.get("ogeler")) if not _sahne_maddesi(o)]
+    if not kart:
+        raise ValueError("yapi karti yalniz sahne maddeleri icerdi; kaynak gorselde yapi okunamadi")
+    return kart
 
 
 def kart_metni(ogeler):

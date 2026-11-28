@@ -9,7 +9,7 @@ Thanks for helping. Short rules:
    explicit `!` line.
 3. **Tests first.** Skill: `vendor/videoturko/.venv/bin/python -m pytest skills/sinema-studyo/tests -q` and
    `skills/sinema-studyo/tests/smoke.py`. GUI backend: `python -m pytest gui/backend/tests -q`. GUI frontend:
-   `cd gui/frontend && npm install && npm run build`.
+   `cd gui/frontend && npm install && npm test && npm run build` (vitest + Testing Library; UI hataları için regresyon testi ekleyin).
 4. **Licenses.** Before adding a tool or model, add it to `docs/LISANS-MATRISI.md` and `THIRD_PARTY.md`.
    Noncommercial-only tools are not accepted.
 5. **Commit style.** `type: description` (feat, fix, refactor, docs, test, chore).

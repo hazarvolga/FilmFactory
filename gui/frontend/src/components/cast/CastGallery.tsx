@@ -297,6 +297,8 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
             <div className="cast-grid">
               {entries.map(([id, v]) => (
                 <CastCard key={id} slug={slug} id={id} value={v} candidates={cast?.adaylar[g][id] || []}
+                  kritik={g === 'objects' ? cast?.objects?.find((o) => o.id === id)?.kritik : undefined}
+                  tur={g === 'objects' ? cast?.objects?.find((o) => o.id === id)?.tur : undefined}
                   busy={busy} working={busy === key(g, id)}
                   onTr={(t) => setEntry(g, id, { tr: t })} onTrBlur={(t) => syncEnglish(g, id, t)}
                   onOpen={() => setOpen({ group: g, id })} onPreview={() => previewOne(g, id)} />
@@ -308,6 +310,11 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
 
       {open && (
         <CastDrawer slug={slug} group={open.group} id={open.id} notify={notify} onChanged={loadCast}
+          onRealismChanged={loadCast} onBeforeRealism={onSave}
+          onApplyDescription={(en) => {
+            translated.current[key(open.group, open.id)] = trOf(grp(open.group)[open.id]);   // Türkçe metin aynıysa İngilizce yeniden çevrilip ezilmesin
+            setEntry(open.group, open.id, { en });
+          }}
           onFromPhoto={(d) => fromPhoto(open.group, open.id, d)} value={grp(open.group)[open.id]} busy={busy}
           candidates={cast?.adaylar[open.group][open.id] || []} onClose={() => setOpen(null)}
           onPreview={() => previewOne(open.group, open.id)}

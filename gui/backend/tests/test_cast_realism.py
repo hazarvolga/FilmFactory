@@ -155,3 +155,101 @@ def test_storyboard_denetim_bayraklari():
     sb = client.get(f"/api/projects/{LEGACY_FILM}/storyboard").json()
     shot = next(s for s in sb["shots"] if s["id"] == ilk)
     assert shot["keyframe_kontrol"] == "gerekli" and shot["keyframe_denetim"]["galyon"]["maddeler"][0]["ad"] == "masts"
+
+
+# ------------------------------------------------------------------ Kalyon canli testi (28.11): form kaydi panel alanlarini siliyordu
+def _put_cont(nesneler):
+    return client.put(f"/api/projects/{LEGACY_FILM}/continuity", json={"continuity": {"objects": nesneler}})
+
+
+def test_form_kaydi_panel_alanlarini_silmez():
+    client.put(f"{BASE}/structure", json={"ogeler": OGELER})
+    _obj_once = _obj()
+    assert _obj_once["yapi_karti"]["kaynak"] == "yonetmen" and _obj_once["kritik"] is True
+    # formun eski kopyasi: tarif degismis, panel alanlari yok
+    assert _put_cont({"galyon": {"description": "ottoman galleon, edited", "tr": "kalyon"}, "tablet": {"description": "tablet"}}).status_code == 200
+    o = _obj()
+    assert o["description"] == "ottoman galleon, edited" and o["tr"] == "kalyon"                 # formun degisikligi kazanir
+    assert o["yapi_karti"] == _obj_once["yapi_karti"] and o["kritik"] is True and o["tur"] == "tasit"   # panel alanlari korunur
+    assert o["kritik_kaynak"] == "model"
+
+
+def test_form_kaydi_yonetmen_kararini_geri_almaz():
+    client.put(f"{BASE}/critical", json={"kritik": False})
+    _put_cont({"galyon": {"description": "ottoman galleon"}})                                    # eski kopya kritik'i bilmiyor
+    assert _obj()["kritik"] is False and _obj()["kritik_kaynak"] == "yonetmen"
+
+
+def test_form_nesneyi_silerse_alanlar_da_gider():
+    assert _put_cont({"tablet": {"description": "tablet"}}).status_code == 200
+    assert "galyon" not in json.loads(CONT.read_text(encoding="utf-8"))["objects"]
+
+
+def test_form_eski_sunucu_alani_degerini_geri_yazamaz():
+    # Kalyon canli testi: form sayfa yuklenirken kritik:false'i okudu; sonra panel true yapti; form kaydi false'u geri yazdi
+    client.put(f"{BASE}/critical", json={"kritik": True})
+    _put_cont({"galyon": {"description": "d", "kritik": False, "kritik_kaynak": "model", "tur": "diger",
+                          "kaynak_yok": "eski neden", "yapi_karti": {"ogeler": [], "kaynak": ""}}})
+    o = _obj()
+    assert o["kritik"] is True and o["kritik_kaynak"] == "yonetmen" and o["tur"] == "tasit"
+    assert "kaynak_yok" not in o and "yapi_karti" not in o        # diskte olmayan alan, eski formdan geri gelmez
+
+
+def test_yeni_nesnede_form_alanlari_kabul_edilir():
+    _put_cont({"galyon": {"description": "d"}, "yeni": {"description": "n", "tur": "yapi", "kritik": True}})
+    assert json.loads(CONT.read_text(encoding="utf-8"))["objects"]["yeni"]["kritik"] is True
+
+
+# ------------------------------------------------------------------ tarif zenginlestirme (kayit yapmaz, yonetmen onaylar)
+ZENGIN = ("colossal pitch-black three-masted 17th-century galleon with 58 gun ports, tall straight wooden masts, clean symmetrical "
+          "square rigging, billowed dark reefed sails and a high carved stern castle with warm glowing lanterns")
+
+
+def test_realism_tarif_kelime_sayisi_doner():
+    assert client.get(f"{BASE}/realism").json()["tarif_kelime"] == 2            # "ottoman galleon"
+
+
+def test_zenginlestir_oneri_doner_ve_kaydetmez(monkeypatch):
+    cagrilar = []
+
+    def sahte(nesne, tarif, tur="", yapi=None, gonder=None):
+        cagrilar.append((nesne, tarif, tur))
+        return ZENGIN
+
+    monkeypatch.setattr(cast_realism._sureklilik, "zenginlestir", sahte)
+    monkeypatch.setattr(cast_realism._yorumcu, "bosalt", lambda *a, **k: None)
+    once = CONT.read_text(encoding="utf-8")
+    r = client.post(f"{BASE}/enrich")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["oneri"] == ZENGIN and j["kelime"] >= 25 and j["onceki_kelime"] == 2
+    assert cagrilar == [("galyon", "ottoman galleon", "tasit")]
+    assert CONT.read_text(encoding="utf-8") == once                              # onay beklenir: diske yazilmaz
+
+
+def test_zenginlestir_hatalari(monkeypatch):
+    monkeypatch.setattr(cast_realism._yorumcu, "bosalt", lambda *a, **k: None)
+
+    def kapali(*a, **k):
+        raise cast_realism._sureklilik.OneriHatasi(503, "Yerel dil modeline ulasilamadi.")
+
+    monkeypatch.setattr(cast_realism._sureklilik, "zenginlestir", kapali)
+    r = client.post(f"{BASE}/enrich")
+    assert r.status_code == 503 and "ulasilamadi" in r.json()["detail"]
+    monkeypatch.setattr(cast_realism, "_image_job_running", lambda: True)
+    assert client.post(f"{BASE}/enrich").status_code == 409
+    assert client.post(f"/api/projects/{LEGACY_FILM}/cast/objects/yok/enrich").status_code == 404
+
+
+def test_tarif_yaz_yonetmen_onayi_ile_description_degisir():
+    r = client.put(f"{BASE}/description", json={"en": ZENGIN})
+    assert r.status_code == 200 and r.json()["tarif_kelime"] >= 25
+    o = _obj()
+    assert o["description"] == ZENGIN and o["kritik"] is True and o["tur"] == "tasit"        # diger alanlar korunur
+
+
+def test_tarif_yaz_dogrulama():
+    assert client.put(f"{BASE}/description", json={"en": "üç direkli büyük kalyon ve yelkenler burada"}).status_code == 422   # Turkce harf
+    assert client.put(f"{BASE}/description", json={"en": "ship"}).status_code == 422                                          # cok kisa
+    assert client.put(f"{BASE}/description", json={"en": "x " * 200}).status_code == 422                                      # cok uzun
+    assert client.put(f"/api/projects/{LEGACY_FILM}/cast/objects/yok/description", json={"en": ZENGIN}).status_code == 404

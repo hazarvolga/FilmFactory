@@ -7,13 +7,14 @@ Ag erisimi yalniz nesne sorgusu icindir (film adi ya da brief dis servise gitmez
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..brief_draft import _yorumcu  # noqa: F401  (puts the skill scripts on sys.path)
+from ..brief_draft import _yorumcu
 from ..guards import film_arg, get_project_dir, validate_slug
 from ..readers import read_continuity
 from ..runner import runner
@@ -21,6 +22,7 @@ from .cast import AD_RE
 from .intent import _image_job_running
 
 import _kaynak  # skill module  # isort: skip
+import _sureklilik  # skill module  # isort: skip
 import _yapi  # skill module  # isort: skip
 
 router = APIRouter(tags=["cast-realism"])
@@ -39,6 +41,10 @@ class SearchRequest(BaseModel):
 
 class SelectRequest(BaseModel):
     dosya: str
+
+
+class DescriptionRequest(BaseModel):
+    en: str
 
 
 class StructureItem(BaseModel):
@@ -64,7 +70,7 @@ def _payload(slug: str, ad: str) -> dict[str, Any]:
     kayit = _nesne(slug, ad)
     return {"kritik": bool(kayit.get("kritik")), "tur": str(kayit.get("tur") or ""), "kritik_kaynak": str(kayit.get("kritik_kaynak") or ""),
             "kaynak_secili": kayit.get("kaynak_secili") or None, "kaynak_secim": str(kayit.get("kaynak_secim") or ""),
-            "kaynak_yok": str(kayit.get("kaynak_yok") or ""),
+            "kaynak_yok": str(kayit.get("kaynak_yok") or ""), "tarif_kelime": _sureklilik.tarif_kelime(kayit),
             "yapi_karti": kayit.get("yapi_karti") or {"ogeler": [], "kaynak": ""},
             "kaynaklar": _kaynak.kaynaklari_oku(get_project_dir(slug), ad)}
 
@@ -119,6 +125,38 @@ async def post_select(slug: str, ad: str, body: SelectRequest) -> dict[str, Any]
     if _image_job_running():
         raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
     await _gorsel(["kaynak-sec", film_arg(slug), "--nesne", ad, "--dosya", body.dosya, "--kaynak", "yonetmen", "--json"])
+    return _payload(slug, ad)
+
+
+@router.post("/projects/{slug}/cast/objects/{ad}/enrich")
+async def post_enrich(slug: str, ad: str) -> dict[str, Any]:
+    """Kisa tarifi 30-60 kelimelik gorsel sartnameye genisletme ONERISI (diske yazilmaz; yonetmen onaylayinca form kaydeder)."""
+    kayit = _nesne(slug, ad)
+    if _image_job_running():
+        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
+    tarif = str(kayit.get("description") or kayit.get("lock_tokens") or "").strip()
+    if not tarif:
+        raise HTTPException(status_code=422, detail="Once Turkce tarifi yazin ve kaydedin; zenginlestirme mevcut tarife dayanir.")
+    try:
+        metin = await asyncio.to_thread(_sureklilik.zenginlestir, ad, tarif, str(kayit.get("tur") or ""), _yapi.kart_oku(kayit))
+    except _sureklilik.OneriHatasi as exc:
+        raise HTTPException(status_code=exc.kod, detail=exc.mesaj) from exc
+    finally:
+        await asyncio.to_thread(_yorumcu.bosalt)
+    return {"oneri": metin, "kelime": _sureklilik.tarif_kelime(metin), "onceki_kelime": _sureklilik.tarif_kelime(tarif)}
+
+
+@router.put("/projects/{slug}/cast/objects/{ad}/description")
+async def put_description(slug: str, ad: str, body: DescriptionRequest) -> dict[str, Any]:
+    """Yonetmenin onayladigi (ornegin zenginlestirilmis) Ingilizce tarif. Gorsel modele gittigi icin Turkce harf ve asiri uzunluk reddedilir."""
+    _nesne(slug, ad)
+    metin = body.en.strip()
+    kelime = _sureklilik.tarif_kelime(metin)
+    if _yorumcu._turkce_kalan(metin, set()):
+        raise HTTPException(status_code=422, detail="Tarif Ingilizce olmali (Turkce harf var).")
+    if not 3 <= kelime <= _sureklilik.ZENGIN_MAKS_KELIME:
+        raise HTTPException(status_code=422, detail=f"Tarif 3-{_sureklilik.ZENGIN_MAKS_KELIME} kelime olmali ({kelime} kelime).")
+    _kaynak.tarif_yaz(get_project_dir(slug), ad, metin)
     return _payload(slug, ad)
 
 
