@@ -837,7 +837,9 @@ html, body, #root {
 .nle-h-audio { height: 24px; }
 
 .nle-ruler { position: relative; border-bottom: 1px solid var(--border-subtle); cursor: pointer; user-select: none; }
-.nle-tick { position: absolute; top: 2px; font-size: 10.5px; color: var(--text-muted); transform: translateX(-2px); pointer-events: none; }
+.nle-tick { position: absolute; top: 2px; font-size: 10.5px; color: var(--text-muted); transform: translateX(-50%); pointer-events: none; }
+.nle-tick:first-of-type { transform: translateX(2px); }
+.nle-tick:last-of-type { transform: translateX(calc(-100% - 2px)); }
 
 .nle-v2-track {
   position: relative; border-radius: 6px;
@@ -877,13 +879,13 @@ html, body, #root {
 .nle-clip.is-selected .nle-trim-handle:hover { background: rgba(245, 158, 11, 0.65); }
 
 .nle-trans-badge {
-  position: absolute; top: 50%; transform: translate(-50%, -50%); z-index: 4;
-  padding: 2px 6px; border-radius: 999px; font-size: 10.5px; line-height: 1.2;
-  background: #141821; color: var(--text-muted); border: 1px solid var(--border-subtle);
-  cursor: pointer; white-space: nowrap;
+  position: absolute; bottom: -9px; transform: translateX(-50%); z-index: 4;
+  padding: 1px 6px; border-radius: 999px; font-size: 10px; line-height: 1.25;
+  background: #1c2230; color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.28);
+  cursor: pointer; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
 }
 .nle-trans-badge:hover { border-color: var(--amber); color: #fff; }
-.nle-trans-badge.is-dissolve { background: rgba(245, 158, 11, 0.22); border-color: var(--amber); color: #fcd34d; }
+.nle-trans-badge.is-dissolve { background: #3b2a10; border-color: var(--amber); color: #fde68a; }
 
 .nle-audio-track { cursor: pointer; position: relative; }
 .nle-audio-bar {
