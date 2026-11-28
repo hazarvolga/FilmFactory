@@ -86,3 +86,14 @@ def test_k_karakter_hayvanda_hayvan_istemi_ve_insan_negatifi(tmp_path, monkeypat
         gorsel.k_karakter(argparse.Namespace(film=str(film), ad=ad, tarif=None, aday=1, seed=42, dry_run=True, negatif="", kaynak=None))
     assert cagrilar[0][0].startswith("Animal reference sheet") and "human body" in cagrilar[0][1]
     assert cagrilar[1][0].startswith("Character reference sheet of the same single person") and "human body" not in cagrilar[1][1]
+
+
+def test_yaratik_karti_uzuv_sayisini_soyler_hayvan_ve_insan_istemi_degismez():
+    """28.11.2026 kedi-alti: 6 kurtadam kartinin 6'sinda yan/arka gorunuste uc kol ya da cift kuyruk; istemde uzuv sayisi yoktu."""
+    yaratik = kr.istem("a werewolf", "yaratik")
+    assert "exactly two arms and two legs in every view" in yaratik and "at most one tail" in yaratik
+    assert "unless described otherwise" in yaratik                                # dort kollu yaratik tarifi kurali ezebilmeli
+    neg = kr.negatif_ek("yaratik")
+    assert "extra arms" in neg and "extra legs" in neg and "two tails" in neg and "human" not in neg
+    assert "two arms" not in kr.istem("a small kitten", "hayvan") and "two arms" not in kr.istem("a tired woman", "insan")
+    assert kr.negatif_ek("insan") == "" and "extra arms" not in kr.negatif_ek("hayvan")

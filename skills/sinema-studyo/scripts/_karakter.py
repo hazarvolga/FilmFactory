@@ -18,6 +18,11 @@ _KART_ORTAK = ("Three full-body views on one neutral light grey seamless backgro
                "are clearly different angles. Each view is its own full-frame ")
 
 
+# [olculdu 28.11.2026, kedi-alti] uzuv sayisi yazmayan istemle 6 kurtadam kartinin 6'sinda yan/arka gorunuste uc kol ya da cift kuyruk.
+YARATIK_UZUV = "exactly two arms and two legs in every view and at most one tail unless described otherwise, "
+YARATIK_NEGATIF = "extra arms, extra legs, extra limbs, third arm, extra hands, extra feet, two tails, extra tail"
+
+
 def karakter_turu(kayit):
     """Acik `tur` kazanir; yoksa tariften: yaratik > hayvan > insan (tam sozcuk eslesmesi)."""
     if isinstance(kayit, dict) and kayit.get("tur") in TURLER:
@@ -39,8 +44,8 @@ def istem(tarif, tur):
     if tur == "yaratik":
         return (f"Creature reference sheet of the same single creature: {tarif}. " + _KART_ORTAK + "photograph of the same single "
                 "creature with exactly one head per view unless described otherwise; no dividing lines, borders, frames or text. "
-                "Even soft studio light, natural pose, anatomy and proportions exactly as described, surface details identical "
-                "across views, no clothing unless described, no text, no labels.")
+                "Even soft studio light, natural pose, anatomy and proportions exactly as described, " + YARATIK_UZUV +
+                "surface details identical across views, no clothing unless described, no text, no labels.")
     return (f"Character reference sheet of the same single person: {tarif}. " + _KART_ORTAK + "photograph of the same single person "
             "with exactly one head per view; no dividing lines, borders, frames or text. Even soft studio light, relaxed natural "
             "pose, arms at sides, hands visible with five fingers each, realistic proportions, plain clothing details consistent "
@@ -48,6 +53,8 @@ def istem(tarif, tur):
 
 
 def negatif_ek(tur):
+    if tur == "yaratik":
+        return YARATIK_NEGATIF
     return ("human, person, man, woman, human body, human hands, clothing, shirt, jeans, standing upright like a person"
             if tur == "hayvan" else "")
 
