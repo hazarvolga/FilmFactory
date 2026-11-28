@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evrensel 3D GLB Kamera</title>
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#7a8797}canvas{display:block}</style>
+<script type="importmap">__IMPORTMAP__</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const CFG = __CFG__;
+const W = CFG.width || 1664, H = CFG.height || 928;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H, false);
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(CFG.arkaplan ?? 0x7A8797);
+
+const hemi = new THREE.HemisphereLight(0xDCE6F5, 0x3A404A, 1.15);
+scene.add(hemi);
+const key = new THREE.DirectionalLight(0xFFF6E8, 2.0);
+key.position.set(6, 10, 8);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x9BC4FF, 0.9);
+rim.position.set(-8, 6, -7);
+scene.add(rim);
+
+const camera = new THREE.PerspectiveCamera(CFG.fov || 32, W / H, 0.05, 500);
+
+function base64ToArrayBuffer(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+let radius = 1.0;
+let center = new THREE.Vector3(0, 0, 0);
+let ready = false;
+
+const loader = new GLTFLoader();
+const buf = base64ToArrayBuffer(CFG.glb_b64);
+loader.parse(buf, '', (gltf) => {
+  const root = gltf.scene;
+  // Normalize mesh: center at origin and scale to unit radius=1 for predictable camera framing
+  const box0 = new THREE.Box3().setFromObject(root);
+  const size0 = new THREE.Vector3();
+  const c0 = new THREE.Vector3();
+  box0.getSize(size0);
+  box0.getCenter(c0);
+  const maxDim = Math.max(size0.x, size0.y, size0.z, 0.001);
+  const scale = 2.0 / maxDim;
+  root.scale.setScalar(scale);
+  root.position.set(-c0.x * scale, -box0.min.y * scale, -c0.z * scale);
+
+  // Ensure neutral clay/shaded material if mesh has no textures so geometry is super crisp
+  root.traverse((obj) => {
+    if (obj.isMesh) {
+      if (!obj.material || !obj.material.map) {
+        obj.material = new THREE.MeshStandardMaterial({
+          color: 0x3A414C,
+          roughness: 0.55,
+          metalness: 0.25,
+        });
+      }
+      obj.geometry.computeVertexNormals();
+    }
+  });
+  scene.add(root);
+
+  const box = new THREE.Box3().setFromObject(root);
+  const sphere = new THREE.Sphere();
+  box.getBoundingSphere(sphere);
+  radius = Math.max(sphere.radius, 0.5);
+  center = sphere.center.clone();
+
+  // Subtle matte studio ground plane
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(40, 40),
+    new THREE.MeshStandardMaterial({ color: 0x5A6472, roughness: 0.92, metalness: 0.05 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = box.min.y - 0.002;
+  scene.add(ground);
+
+  ready = true;
+  renderFrame(0);
+}, (err) => {
+  console.error('GLB parse failed:', err);
+});
+
+function renderFrame(frameIdx) {
+  if (!ready) return;
+  const cams = CFG.kameralar || [{ az: 35, el: 12, dist: 2.3 }];
+  const cam = cams[Math.min(Math.max(0, Math.floor(frameIdx)), cams.length - 1)];
+  const az = ((cam.az ?? 35) * Math.PI) / 180;
+  const el = ((cam.el ?? 12) * Math.PI) / 180;
+  const dist = (cam.dist ?? 2.3) * radius;
+  const x = center.x + dist * Math.cos(el) * Math.sin(az);
+  const y = center.y + dist * Math.sin(el);
+  const z = center.z + dist * Math.cos(el) * Math.cos(az);
+  camera.position.set(x, Math.max(0.08, y), z);
+  camera.lookAt(center.x, center.y + (cam.target_y_off ?? 0) * radius, center.z);
+  renderer.render(scene, camera);
+}
+
+window.__cinecode_ready = () => ready;
+window.renderAt = (t, frameIdx) => {
+  renderFrame(typeof frameIdx === 'number' ? frameIdx : Math.round(t * 24));
+};
+window.seek = (frameIdx) => renderFrame(frameIdx);
+</script>
+</body>
+</html>

@@ -1015,6 +1015,7 @@ def k_kare(a):
             aktif_props = [eid for eid, _ in _film_kilitli_yedek(film, cont, "objects")]
         refler, adlar, sayilar = [], [], {t: 0 for t in _karakter.TURLER}
         coklu_pano = False
+        glb_kilitli = False
         if ne == "bitis":
             acilis_yol = None
             if s.get("keyframe") and (film / s["keyframe"]).is_file():
@@ -1048,7 +1049,29 @@ def k_kare(a):
         for pr in aktif_props:
             kayit_p = (cont.get("objects") or {}).get(pr)
             tarif_p = _ortak.sureklilik_tarifi(kayit_p).strip().rstrip(".")
+            glb_rel = kayit_p.get("glb") if isinstance(kayit_p, dict) else None
+            glb_yol = (film / glb_rel) if (glb_rel and (film / glb_rel).is_file()) else None
             r = _ortak.sureklilik_ref(kayit_p)
+            if glb_yol and ne == "baslangic":
+                import _glb_kamera
+                sira = next((idx for idx, x in enumerate(sl.get("shots") or []) if x.get("id") == s["id"]), 0)
+                cam = _glb_kamera.kamera_acisi_coz(s.get("size"), s.get("angle"), sira=sira)
+                aci_dir = kl / "_glb" / f"{s['id']}__{pr}"
+                try:
+                    aci_png = _glb_kamera.glb_acilar_render(glb_yol, [cam], aci_dir, width=w, height=h)[0]
+                    refler.append(aci_png)
+                    kart = _yapi.kart_metni(_yapi.kart_oku(kayit_p))
+                    detay = "; ".join(x for x in (
+                        "exact 3D geometry and camera-angle reference — preserve this exact silhouette, orientation and proportions; "
+                        "relight and blend realistically into the scene",
+                        tarif_p,
+                        f"structure: {kart}" if kart else "",
+                    ) if x)
+                    adlar.append(f"the object from image {len(refler)} ({pr}; {detay})")
+                    glb_kilitli = True
+                    continue
+                except _glb_kamera.GlbHatasi as exc:
+                    print(f"UYARI: {pr} GLB kamera renderi basarisiz ({exc}); 2D referansa dusuluyor.")
             if r:
                 refler.append(_referans.tek_gorunum(film / r))   # pano nesneyi dev boyutta kopyalatiyordu
                 kart = _yapi.kart_metni(_yapi.kart_oku(kayit_p))
@@ -1090,7 +1113,7 @@ def k_kare(a):
                 loc_id=loc, sayilar=sayilar, coklu_pano=coklu_pano,
                 yakin_kadraj=yakin, hareketli=hareketli,
                 look=look, kurallar=kurallar, relative_scale=rel_scale,
-                yeni_kadraj=(ne == "baslangic"), kadraj_etiket=kadraj_etiket,
+                yeni_kadraj=(ne == "baslangic" and not glb_kilitli), kadraj_etiket=kadraj_etiket,
             )
             if ne == "baslangic" and baslangic_cikti is None:
                 baslangic_cikti = out
@@ -1454,6 +1477,40 @@ def k_denetle(a):
           f"{p.name}: {kisi} kisi" + ("" if a.kisi is None else f" (beklenen {a.kisi}) -> {'GECTI' if sonuc['gecti'] else 'KONTROL'}"))
 
 
+def k_glb(a):
+    """Tek bir gorselden yerel Hunyuan3D-2.1-mlx ile evrensel 3D `.glb` modeli uretir ve continuity.json'a baglar."""
+    import _glb_kamera
+    film = _ortak.film_yolu(a.film)
+    cont_yol = film / "continuity.json"
+    cont = json_oku(cont_yol, {})
+    nesneler = cont.setdefault("objects", {})
+    kayit = nesneler.get(a.nesne)
+    if isinstance(kayit, str):
+        kayit = {"description": kayit}
+    elif not isinstance(kayit, dict):
+        kayit = {}
+    kaynak = Path(a.gorsel) if a.gorsel else (film / _ortak.sureklilik_ref(kayit) if _ortak.sureklilik_ref(kayit) else None)
+    if not kaynak or not kaynak.is_file():
+        hata(f"{a.nesne}: 3D GLB icin kaynak gorsel yok (--gorsel verin veya once nesne referansi onaylayin).")
+    hedef_glb = film / "01_bible" / "referans" / "nesne" / f"{a.nesne}.glb"
+    _glb_kamera.glb_uret(kaynak, hedef_glb, adim=a.adim, cozunurluk=a.cozunurluk)
+    kayit["glb"] = hedef_glb.relative_to(film).as_posix()
+    nesneler[a.nesne] = kayit
+    _ortak.json_yaz(cont_yol, cont)
+    print(f"3D GLB uretildi ve kilitlendi: {hedef_glb}")
+    oniz_dir = film / "01_bible" / "referans" / "nesne" / f"{a.nesne}__glb_onizleme"
+    try:
+        kareler = _glb_kamera.glb_acilar_render(
+            hedef_glb,
+            [{"az": 38, "el": 14, "dist": 2.3}, {"az": 88, "el": 10, "dist": 2.4}, {"az": 142, "el": 16, "dist": 2.4}],
+            oniz_dir,
+        )
+        for idx, yol in kareler.items():
+            print(f"glb onizleme {idx}: {yol}")
+    except _glb_kamera.GlbHatasi as exc:
+        print(f"UYARI: GLB onizleme renderi atlandi ({exc})")
+
+
 def k_motorlar(a):
     c = gcfg()
     print(f"metinden (t2i): {c['t2i']}\nduzenleme (edit): {c['edit']}  model: {c.get('edit_model')}\n")
@@ -1524,12 +1581,16 @@ def main():
     p.add_argument("--sorgu"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("kaynak-sec"); p.add_argument("film"); p.add_argument("--nesne", required=True); p.add_argument("--dosya", required=True)
     p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("glb"); p.add_argument("film"); p.add_argument("--nesne", required=True)
+    p.add_argument("--gorsel", help="3D modelin uretilecegi temiz 2D gorsel (varsayilan: continuity objects.<nesne>.ref)")
+    p.add_argument("--adim", type=int, default=30, help="Hunyuan3D-2.1-mlx diffusion adimi (varsayilan 30)")
+    p.add_argument("--cozunurluk", type=int, default=256, help="Octree cozunurlugu (varsayilan 256)")
     alt.add_parser("motorlar")
     a = ap.parse_args()
     if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):
         hata("--bolge x,y,w,h veya --maske gerekli")
     {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "isik": k_isik, "kare-al": k_kare_al, "foto-ekle": k_foto_ekle, "nesne-plan": k_nesne_plan, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
-     "denetle": k_denetle, "motorlar": k_motorlar,
+     "denetle": k_denetle, "glb": k_glb, "motorlar": k_motorlar,
      "kaynak": _kaynak_komut.k_kaynak, "kaynak-sec": _kaynak_komut.k_kaynak_sec}[a.komut](a)
 
 

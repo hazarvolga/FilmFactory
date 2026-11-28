@@ -1,0 +1,65 @@
+"""Evrensel 3D GLB kamera aci cozumleme ve gorsel.py GLB kilidi testleri."""
+import argparse
+import json
+
+import _glb_kamera
+import gorsel
+
+
+def test_kamera_acisi_coz_farkli_planlarda_farkli_aci_verir():
+    c1 = _glb_kamera.kamera_acisi_coz("Wide shot", "high angle establishing view", sira=0)
+    c2 = _glb_kamera.kamera_acisi_coz("Medium shot", "low angle three-quarter side view", sira=1)
+    c3 = _glb_kamera.kamera_acisi_coz("Close-up detail shot", "dramatic low angle on front headlight", sira=2)
+    c4 = _glb_kamera.kamera_acisi_coz("Extreme wide shot", "rear three-quarter high angle", sira=3)
+
+    assert c1["el"] > 20 and c1["dist"] > 2.5
+    assert c2["el"] < 10 and 40 <= c2["az"] <= 60
+    assert c3["dist"] < 1.7 and c3["az"] < 30
+    assert c4["az"] > 130 and c4["dist"] > 3.0
+
+
+def test_gorsel_kare_glb_varsa_plan_acisindan_3d_render_kullanir(tmp_path, monkeypatch):
+    film = tmp_path / "tren"
+    (film / "00_brief").mkdir(parents=True)
+    (film / "01_bible" / "referans" / "nesne").mkdir(parents=True)
+    (film / "03_previz" / "keyframes").mkdir(parents=True)
+    (film / "00_brief" / "brief.md").write_text("Yasaklar: insan yok\n", encoding="utf-8")
+    glb = film / "01_bible" / "referans" / "nesne" / "loco.glb"
+    glb.write_bytes(b"glTF-dummy")
+    rendered_png = film / "03_previz" / "keyframes" / "_glb" / "sc01_sh02__loco" / "kareler" / "000000.png"
+    rendered_png.parent.mkdir(parents=True)
+    rendered_png.write_bytes(b"png-3d")
+
+    (film / "continuity.json").write_text(json.dumps({
+        "objects": {"loco": {"description": "steam locomotive", "glb": "01_bible/referans/nesne/loco.glb"}},
+        "locations": {"bridge": {"description": "stone viaduct"}},
+    }), encoding="utf-8")
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({
+        "shots": [{
+            "id": "sc01_sh02",
+            "location": "bridge",
+            "props": ["loco"],
+            "size": "Close-up detail shot",
+            "angle": "dramatic low angle front",
+            "action": "locomotive headlight cuts through fog",
+        }],
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(_glb_kamera, "glb_acilar_render", lambda g, kams, d, width=1664, height=928: {0: rendered_png})
+    yakalanan = {}
+
+    def sahte_kare_uret(a, out, sahne, seed, ref, cerceve, **kwargs):
+        yakalanan["refler"] = list(ref[0])
+        yakalanan["adlar"] = list(ref[1])
+        yakalanan["yeni_kadraj"] = kwargs.get("yeni_kadraj")
+
+    monkeypatch.setattr(gorsel, "_kare_uret", sahte_kare_uret)
+    args = argparse.Namespace(
+        film=str(film), shot="sc01_sh02", mod="foto", hangi="baslangic",
+        aday=1, seed=42, dry_run=False,
+    )
+    gorsel.k_kare(args)
+
+    assert yakalanan["refler"][0] == rendered_png
+    assert "3D geometry and camera-angle reference" in yakalanan["adlar"][0]
+    assert yakalanan["yeni_kadraj"] is False
