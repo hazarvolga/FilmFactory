@@ -1155,7 +1155,7 @@ def _yeni_oneriler(stdout):
     return yeni if isinstance(yeni, list) else []
 
 
-def _mlx_bosalt(bekle_en_fazla=5.0):
+def _mlx_bosalt(bekle_en_fazla=8.0):
     """MLX-Serve'de yuklu modelleri H3 oncesi bellekten bosaltir ve RSS'in dusmesini bekler."""
     import _kapi
 

@@ -316,7 +316,7 @@ def teslim_sorunlari(film):
 
 
 # ---------------------------------------------------------------- A7 bellek
-MLX_BOSTA_RSS_GB_MAX = 6.0   # 0 yuklu model varken MLX-Serve'in bos Metal onbellegi (macOS otomatik geri alir)
+MLX_BOSTA_RSS_GB_MAX = 8.0   # 0 yuklu model varken MLX-Serve'in bos Metal onbellegi (macOS otomatik geri alir)
 
 
 def mlx_rss_gb():
