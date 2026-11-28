@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
-import type { EditClip, EditOverview } from '../types';
+import type { EditAudioLayer, EditClip, EditOverview } from '../types';
 import { EditTimeline } from './EditTimeline';
 
 interface Props {
@@ -18,6 +18,7 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
   const [syncing, setSyncing] = useState(false);
   const [savingTimeline, setSavingTimeline] = useState(false);
   const [playhead, setPlayhead] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
   const overlayInitialized = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -26,6 +27,7 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
     setKatmanBindir(false);
     setMuteClipAudio(true);
     setPlayhead(0);
+    setIsPlaying(false);
   }, [slug]);
 
   const load = useCallback(async () => {
@@ -51,13 +53,14 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
     load();
   }, [load]);
 
-  const handleSaveTimeline = async (klipler: EditClip[], renderAfter: boolean) => {
+  const handleSaveTimeline = async (klipler: EditClip[], ses: EditAudioLayer[], renderAfter: boolean) => {
     setSavingTimeline(true);
     try {
       const res = await apiFetch<{ ok: boolean; edit: EditOverview }>(`/api/projects/${slug}/edit`, {
         method: 'PUT',
         body: JSON.stringify({
           klipler,
+          ses,
           update_klip_sesi_db: true,
           klip_sesi_db: muteClipAudio ? null : 0.0,
         }),
@@ -80,6 +83,16 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
       videoRef.current.currentTime = sec;
     }
   };
+
+  const handleTogglePlay = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      void v.play().catch(() => {});
+    } else {
+      v.pause();
+    }
+  }, []);
 
   const handleRoughCut = async () => {
     try {
@@ -260,6 +273,9 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
             controls
             preload="metadata"
             onTimeUpdate={(e) => setPlayhead(e.currentTarget.currentTime)}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            onEnded={() => setIsPlaying(false)}
             style={{ width: '100%', maxHeight: 340, background: '#000', borderRadius: 10 }}
             src={mediaUrl(slug, current.rel_path)}
           />
@@ -272,9 +288,12 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
         klipler={data?.edit_json?.klipler || []}
         clipMeta={data?.clip_meta || []}
         ses={data?.edit_json?.ses || []}
+        overlayShots={overlayShots}
         currentTime={playhead}
+        isPlaying={isPlaying}
         saving={savingTimeline}
         onSeek={handleSeek}
+        onTogglePlay={handleTogglePlay}
         onSave={handleSaveTimeline}
       />
 

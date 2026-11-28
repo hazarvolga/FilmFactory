@@ -412,6 +412,12 @@ export interface EditAudioLayer {
   gain_db?: number;
   ad?: string;
   not?: string;
+  muted?: boolean;
+  kaynak?: string;
+  fade_in?: number;
+  fade_out?: number;
+  trim?: number;
+  olay?: Record<string, unknown>;
 }
 
 export interface EditClipMeta {

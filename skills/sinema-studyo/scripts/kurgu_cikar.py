@@ -500,6 +500,8 @@ def main():
 
     sesler = []
     for s_ in ed.get("ses", []):
+        if s_.get("muted"):
+            continue
         sy = (film / s_["dosya"]).resolve()
         if not sy.exists():
             hata(f"ses dosyasi yok: {sy}")

@@ -86,8 +86,59 @@ class EditClipUpdate(BaseModel):
 
 class EditSaveRequest(BaseModel):
     klipler: list[EditClipUpdate] = Field(default_factory=list)
+    ses: list[dict[str, Any]] | None = None
     klip_sesi_db: float | None = None
     update_klip_sesi_db: bool = False
+
+
+def _temiz_ses_ogesi(raw: dict[str, Any], idx: int) -> dict[str, Any]:
+    """edit.json 'ses' ogesini dogrular ve izinli alanlarla temizler."""
+    dosya = str(raw.get("dosya") or "").strip()
+    if not dosya:
+        raise HTTPException(status_code=422, detail=f"ses[{idx}]: 'dosya' bos olamaz.")
+    try:
+        at = float(raw.get("at") if raw.get("at") is not None else 0.0)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"ses[{idx}]: gecersiz 'at' degeri.") from exc
+    if at < 0:
+        raise HTTPException(status_code=422, detail=f"ses[{idx}]: 'at' ({at}) 0'dan kucuk olamaz.")
+
+    item: dict[str, Any] = {"dosya": dosya, "at": round(at, 3)}
+    if raw.get("sure") is not None:
+        try:
+            sure = float(raw["sure"])
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=f"ses[{idx}]: gecersiz 'sure' degeri.") from exc
+        if sure <= 0:
+            raise HTTPException(status_code=422, detail=f"ses[{idx}]: 'sure' ({sure}) 0'dan buyuk olmalidir.")
+        item["sure"] = round(sure, 3)
+
+    for str_alan in ("rol", "ad", "not", "kaynak"):
+        v = raw.get(str_alan)
+        if v is not None and str(v).strip():
+            item[str_alan] = str(v).strip()
+
+    if raw.get("gain_db") is not None:
+        try:
+            item["gain_db"] = round(float(raw["gain_db"]), 2)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=f"ses[{idx}]: gecersiz 'gain_db' degeri.") from exc
+
+    for num_alan in ("fade_in", "fade_out", "trim"):
+        if raw.get(num_alan) is not None:
+            try:
+                val = float(raw[num_alan])
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(status_code=422, detail=f"ses[{idx}]: gecersiz '{num_alan}' degeri.") from exc
+            if val < 0:
+                raise HTTPException(status_code=422, detail=f"ses[{idx}]: '{num_alan}' 0'dan kucuk olamaz.")
+            item[num_alan] = round(val, 3)
+
+    if isinstance(raw.get("olay"), dict):
+        item["olay"] = raw["olay"]
+    if raw.get("muted"):
+        item["muted"] = True
+    return item
 
 
 @router.get("/projects/{slug}/edit")
@@ -130,6 +181,8 @@ async def save_edit(slug: str, body: EditSaveRequest) -> dict[str, Any]:
         yeni_klipler.append(item)
 
     ed["klipler"] = yeni_klipler
+    if body.ses is not None:
+        ed["ses"] = [_temiz_ses_ogesi(s, i) for i, s in enumerate(body.ses)]
     if body.update_klip_sesi_db:
         ed["klip_sesi_db"] = body.klip_sesi_db
 
