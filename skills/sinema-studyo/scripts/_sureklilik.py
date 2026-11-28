@@ -171,26 +171,41 @@ def tarif_kelime(kayit):
     return len(str(kayit or "").split())
 
 
-GEMI = ("ship", "galleon", "boat", "vessel", "frigate", "gemi", "kalyon", "tekne")
+GEMI = ("ship", "galleon", "boat", "vessel", "frigate", "gemi*", "kalyon*", "tekne*")
 ZENGIN_DENEME = 3
 
 
 def gemi_mi(*metinler):
-    t = " ".join(str(m or "") for m in metinler).lower()
-    return any(k in t for k in GEMI)
+    t = " ".join(str(m or "") for m in metinler)
+    return any(_muhendislik.sozcuk_var(k, t) for k in GEMI)
+
+
+def _tablo_turleri():
+    """Muhendislik tablosunun turleri; tablo okunamazsa (elle duzenleme hatasi) bos: kontrol listesi olmadan devam edilir."""
+    try:
+        return _muhendislik.yukle()["turler"]
+    except (ValueError, OSError):
+        return {}
 
 
 def tur_cikar(tur, *metinler):
-    """Kayitli tur tabloda varsa o; kayitsizsa (eski filmler) gemi sozcuklerinden 'tasit'; aksi halde None (kontrol listesi yok)."""
-    tablo = _muhendislik.yukle()["turler"]
+    """Kayitli tur tabloda varsa o; tur BOSSA (eski filmler) gemi sozcuklerinden 'tasit'; baska turde ya da eslesme yoksa None."""
+    tablo = _tablo_turleri()
     if tur in tablo:
         return tur
+    if tur:                      # siniflandirici baska bir tur secti (urun, arac_gerec, diger): metinden tur uydurulmaz
+        return None
     return "tasit" if gemi_mi(*metinler) else None
 
 
 def alt_tur(tur, nesne, tarif, kart=""):
     cikarilan = tur_cikar(tur, nesne, tarif, kart)
-    return _muhendislik.alt_tur(_muhendislik.yukle(), cikarilan, nesne, tarif, kart) if cikarilan else None
+    if not cikarilan:
+        return None
+    try:
+        return _muhendislik.alt_tur(_muhendislik.yukle(), cikarilan, nesne, tarif, kart)
+    except (ValueError, OSError):
+        return None
 
 
 def zengin_sistem(tur, nesne="", tarif="", kart=""):

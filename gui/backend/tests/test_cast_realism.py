@@ -267,3 +267,64 @@ def test_realism_muhendislik_alanlari_eksikleri_isaretler():
 def test_realism_muhendislik_tablo_disi_nesnede_bos():
     r = client.get(f"/api/projects/{LEGACY_FILM}/cast/objects/tablet/realism").json()
     assert r["muhendislik"] is None
+
+
+def test_realism_panel_alt_turu_lock_tokens_ve_kartla_belirler():
+    cont = json.loads(CONT.read_text(encoding="utf-8"))
+    cont["objects"]["eski"] = {"lock_tokens": "black galleon, 58 guns", "kritik": True}              # tur bos, aciklama yok
+    CONT.write_text(json.dumps(cont), encoding="utf-8")
+    r = client.get(f"/api/projects/{LEGACY_FILM}/cast/objects/eski/realism").json()
+    assert r["muhendislik"]["alt_tur"] == "gemi_yelkenli"
+
+
+def test_realism_bozuk_tablo_500_vermez(monkeypatch, tmp_path):
+    import _muhendislik
+    bozuk = tmp_path / "t.json"
+    bozuk.write_text("{bozuk", encoding="utf-8")
+    monkeypatch.setattr(_muhendislik, "VARSAYILAN", bozuk)
+    r = client.get(f"{BASE}/realism")
+    assert r.status_code == 200 and r.json()["muhendislik"] is None
+
+
+# ------------------------------------------------------------------ iskelet hatti (referans yolu, parametreler, aday rozetleri)
+def test_realism_iskelet_bilgisi_ailesi_olan_nesnede_var():
+    i = client.get(f"{BASE}/realism").json()["iskelet"]
+    assert i["aile"] == "sailing ship" and i["referans_yolu"] == "otomatik"
+    assert i["param"]["direk_sayisi"] == 3 and i["sinirlar"]["direk_sayisi"] == [2, 4] and isinstance(i["hazir"]["ok"], bool)
+    assert client.get(f"/api/projects/{LEGACY_FILM}/cast/objects/tablet/realism").json()["iskelet"] is None
+
+
+def test_referans_yolu_yazilir_ve_dogrulanir():
+    r = client.put(f"{BASE}/reference-path", json={"yol": "sahne"})
+    assert r.status_code == 200 and r.json()["iskelet"]["referans_yolu"] == "sahne" and _obj()["referans_yolu"] == "sahne"
+    assert client.put(f"{BASE}/reference-path", json={"yol": "otomatik"}).status_code == 200
+    assert client.put(f"{BASE}/reference-path", json={"yol": "uydurma"}).status_code == 422
+
+
+def test_iskelet_parametreleri_sinira_kirpilip_yazilir_ailesiz_nesnede_422():
+    r = client.put(f"{BASE}/skeleton", json={"param": {"direk_sayisi": 4, "top_sirasi": 99, "bilinmeyen": 1}})
+    assert r.status_code == 200 and r.json()["iskelet"]["param"]["top_sirasi"] == 3
+    kayit = _obj()["iskelet_param"]
+    assert kayit["direk_sayisi"] == 4 and kayit["top_sirasi"] == 3 and "bilinmeyen" not in kayit
+    assert client.put(f"/api/projects/{LEGACY_FILM}/cast/objects/tablet/skeleton", json={"param": {"direk_sayisi": 3}}).status_code == 422
+
+
+def test_form_kaydi_iskelet_alanlarini_silmez():
+    client.put(f"{BASE}/reference-path", json={"yol": "iskelet"})
+    client.put(f"{BASE}/skeleton", json={"param": {"kic_fener": 4}})
+    assert _put_cont({"galyon": {"description": "ottoman galleon, edited"}, "tablet": {"description": "tablet"}}).status_code == 200
+    o = _obj()
+    assert o["referans_yolu"] == "iskelet" and o["iskelet_param"]["kic_fener"] == 4
+
+
+def test_iskelet_adayi_rozet_alanlariyla_listelenir():
+    from gui.backend.routes.cast import _candidates, _kind
+    assert _kind("galyon__iskelet__s42.png") == "iskeletten" and _kind("galyon__iskelet__r1.png") == "revize"
+    (NESNE / "galyon__iskelet__s42.png").write_bytes(b"png")
+    (NESNE / "galyon__iskelet__s42.png.json").write_text(json.dumps({"yol": "iskelet", "aci": "kic_ceyregi", "guvence": "yuksek"}), encoding="utf-8")
+    try:
+        c = next(x for x in _candidates(FILM, "nesne", "galyon") if x["name"] == "galyon__iskelet__s42.png")
+        assert (c["kind"], c["guvence"], c["aci"]) == ("iskeletten", "yuksek", "kic_ceyregi")
+    finally:
+        (NESNE / "galyon__iskelet__s42.png").unlink(missing_ok=True)
+        (NESNE / "galyon__iskelet__s42.png.json").unlink(missing_ok=True)

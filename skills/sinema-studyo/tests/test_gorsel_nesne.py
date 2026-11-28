@@ -55,19 +55,25 @@ def test_tasit_referansi_sahne_karesi_kic_gorunur(tmp_path, monkeypatch):
     assert c[0]["cikti"].parent.name == "nesne" and c[0]["cikti"].name == "gemi__sahne__s42.png"
 
 
-def test_tasit_sahnesi_filmin_mekan_ve_saatini_kullanir(tmp_path, monkeypatch):
-    cont = {"objects": {"gemi": "a black galleon"}, "locations": {"stormy_sea": {"description": "a violent stormy sea"}},
-            "time_of_day": {"stormy_night": {"description": "pitch-black stormy night with lightning"}}}
-    film, c = _film(tmp_path, monkeypatch, cont)
+def test_tasit_sahnesi_nesnenin_gectigi_plandaki_mekan_ve_saati_kullanir(tmp_path, monkeypatch):
+    cont = {"objects": {"gemi": "a black galleon"},
+            "locations": {"captain_cabin": {"description": "a candlelit captain's cabin interior"},
+                          "stormy_sea": {"description": "a violent stormy sea"}},
+            "time_of_day": {"calm_dawn": {"description": "calm grey dawn"}, "stormy_night": {"description": "pitch-black stormy night with lightning"}}}
+    shots = [{"id": "a", "props": [], "location": "captain_cabin", "time": "calm_dawn"},
+             {"id": "b", "props": ["gemi"], "location": "stormy_sea", "time": "stormy_night"}]
+    film, c = _film(tmp_path, monkeypatch, cont, shots)
     gorsel.k_nesne(_a(film))
-    assert "a violent stormy sea" in c[0]["prompt"] and "pitch-black stormy night with lightning" in c[0]["prompt"]
-    assert "stormy_sea" not in c[0]["prompt"] and ".," not in c[0]["prompt"]
+    p = c[0]["prompt"]
+    assert "a violent stormy sea" in p and "pitch-black stormy night with lightning" in p
+    assert "cabin" not in p and "dawn" not in p and "stormy_sea" not in p and ".," not in p      # ilk mekan degil, nesnenin plani
 
 
-def test_tasit_sahnesi_tarif_sonundaki_noktayi_atar(tmp_path, monkeypatch):
-    film, c = _film(tmp_path, monkeypatch, {"objects": {"gemi": "A black galleon with three masts."}})
+def test_tasit_sahnesi_nesne_hicbir_planda_degilse_ortam_eklemez(tmp_path, monkeypatch):
+    cont = {"objects": {"gemi": "a black galleon"}, "locations": {"cabin": {"description": "a cabin interior"}}}
+    film, c = _film(tmp_path, monkeypatch, cont, [{"id": "a", "props": [], "location": "cabin"}])
     gorsel.k_nesne(_a(film))
-    assert "three masts, seen from" in c[0]["prompt"] and ".," not in c[0]["prompt"]
+    assert "set in" not in c[0]["prompt"] and "cabin" not in c[0]["prompt"]
 
 
 def test_gemi_olmayan_tasitta_kic_sozcugu_yok_arka_aci_var(tmp_path, monkeypatch):
@@ -142,3 +148,25 @@ def test_tasit_olmayan_nesnede_gorunus_sirasi_eski(tmp_path, monkeypatch):
     film, c = _film(tmp_path, monkeypatch, {"objects": {"tablet": "hand-held 11-inch rugged tablet"}})
     gorsel.k_nesne(_a(film, ad="tablet"))
     assert "left to right: three-quarter front view, side profile, three-quarter rear view" in c[0]["prompt"]
+
+
+def test_tasit_mi_tam_sozcuk_arar():
+    """Inceleme bulgusu: 'carved' icindeki 'car', 'scarf' vb. nesneleri tasit sayip sahne karesine sokuyordu."""
+    for degil in ("carved wooden chest", "silk scarf", "playing card", "business ledger", "restraint cuff", "planetarium globe",
+                  "friendship bracelet", "craftsmanship trophy"):
+        assert gorsel.tasit_mi(degil) is False, degil
+    for evet in ("a black armoured truck", "Ottoman galleons at sea", "kalyon", "savas gemisi", "a vintage car"):
+        assert gorsel.tasit_mi(evet) is True, evet
+
+
+def test_genel_tekne_sahne_karesinde_kic_fener_ve_galeri_yok(tmp_path, monkeypatch):
+    film, c = _film(tmp_path, monkeypatch, {"objects": {"tekne": {"description": "a rusty motor fishing boat", "tur": "tasit"}}})
+    gorsel.k_nesne(_a(film, ad="tekne"))
+    p = c[0]["prompt"]
+    assert "stern quarter" in p and "lanterns" not in p and "galleries" not in p
+
+
+def test_yelkenli_gemi_sahne_karesinde_kic_fener_ve_galeri_var(tmp_path, monkeypatch):
+    film, c = _film(tmp_path, monkeypatch, {"objects": {"gemi": {"description": "a black 58-gun galleon", "tur": "tasit"}}})
+    gorsel.k_nesne(_a(film))
+    assert "lanterns" in c[0]["prompt"] and "galleries" in c[0]["prompt"]

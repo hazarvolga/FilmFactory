@@ -2,8 +2,13 @@
 export type Json = Record<string, unknown>;
 export type CastGroup = 'characters' | 'locations' | 'objects' | 'time_of_day';
 
-export type CandidateKind = 'aday' | 'revize' | 'storyboard' | 'foto' | 'turetilmis';
-export interface Candidate { rel_path: string; name: string; revize: boolean; kind: CandidateKind }
+export type CandidateKind = 'aday' | 'revize' | 'storyboard' | 'foto' | 'turetilmis' | 'iskeletten';
+export type Guvence = 'yuksek' | 'orta' | 'dusuk';
+export interface Candidate {
+  rel_path: string; name: string; revize: boolean; kind: CandidateKind;
+  /** Üretim yolu rozeti (yan dosyadan): yapı güvencesi, kamera açısı, denetim iki kez tutmadıysa kontrol_gerekli. */
+  yol?: string; aci?: string; guvence?: Guvence; kontrol_gerekli?: boolean;
+}
 export interface CastData {
   adaylar: Record<CastGroup, Record<string, Candidate[]>>;
   /** Sunucu alanları (formun kopyası bilmez): gerçekçilik kritik rozeti buradan okunur. */
@@ -16,6 +21,14 @@ export interface SourceCandidate {
   puan: number; gerekce: string; durum: 'aday' | 'secili';
 }
 export interface StructureItem { ad: string; deger: string }
+export interface SkeletonInfo {
+  aile: string; alt_tur: string; param: Record<string, number | string>; referans_yolu: string;
+  sinirlar: Record<string, [number, number]>; secenekler: Record<string, string[]>; hazir: { ok: boolean; neden: string };
+}
+export const GUVENCE_ETIKET: Record<Guvence, string> = { yuksek: 'yapı güvencesi yüksek', orta: 'yapı güvencesi orta', dusuk: 'yapı güvencesiz' };
+export const YOL_ETIKET: Record<string, string> = {
+  otomatik: 'Otomatik (iskelet varsa iskelet)', iskelet: 'İskelet + boyama', sahne: 'Sahne karesi', pano: '3 görünümlü pano',
+};
 export interface EngineeringField { id: string; soru: string; var: boolean }
 export interface EngineeringInfo { alt_tur: string; ad: string; alanlar: EngineeringField[] }
 export interface RealismData {
@@ -25,10 +38,14 @@ export interface RealismData {
   yapi_karti: { ogeler: StructureItem[]; kaynak: string };
   /** Tür tablosundaki mühendislik alanları ve yapı kartında hangilerinin bulunduğu (tablo dışı nesnede null). */
   muhendislik: EngineeringInfo | null;
+  /** Kural tabanlı iskelet ureticisi olan nesnede referans yolu ve parametreler (yoksa null). */
+  iskelet: SkeletonInfo | null;
   kaynaklar: SourceCandidate[];
 }
 export interface EnrichSuggestion { oneri: string; kelime: number; onceki_kelime: number }
 export const KISA_TARIF_KELIME = 25;
+/** Yapı kartının en fazla madde sayısı (sunucudaki MAKS_OGE ile aynı). */
+export const MAKS_KART_OGE = 8;
 export const TUR_ETIKET: Record<string, string> = {
   tasit: 'taşıt', yapi: 'yapı', silah: 'silah', donem_esya: 'dönem eşyası', urun: 'ürün', arac_gerec: 'araç gereç', diger: 'diğer',
 };

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, mediaUrl } from '../../api';
-import { KISA_TARIF_KELIME, TUR_ETIKET, type EnrichSuggestion, type RealismData, type StructureItem } from '../../lib/cast';
+import { SkeletonPanel } from './SkeletonPanel';
+import { KISA_TARIF_KELIME, MAKS_KART_OGE, TUR_ETIKET, type EnrichSuggestion, type RealismData, type StructureItem } from '../../lib/cast';
 
 interface Props {
   slug: string;
@@ -80,7 +81,8 @@ export function RealismPanel({ slug, id, busy, notify, onChanged, onBefore, onFr
   if (!data) return null;
   const kilit = !!busy || !!work;
   const adlar = new Set(rows.map((r) => r.ad));
-  const eksikAlanlar = (data.muhendislik?.alanlar ?? []).filter((a) => !a.var && !adlar.has(a.id));
+  const eksikAlanlar = (data.muhendislik?.alanlar ?? []).filter((a) => !a.var && !adlar.has(a.id)).slice(0, Math.max(0, MAKS_KART_OGE - rows.length));
+  const doluSatirlar = rows.filter((r) => r.ad.trim() && r.deger.trim());
   const dirty = JSON.stringify(rows) !== JSON.stringify(data.yapi_karti.ogeler);
   const setRow = (i: number, patch: Partial<StructureItem>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
 
@@ -100,14 +102,11 @@ export function RealismPanel({ slug, id, busy, notify, onChanged, onBefore, onFr
 
       {data.kritik && (
         <>
-          <div className="realism-search">
-            <input className="input-field" value={sorgu} placeholder="İngilizce arama (boş: otomatik), örn. galleon ship painting"
-              aria-label="Kaynak arama sorgusu" onChange={(e) => setSorgu(e.target.value)} />
-            <button className="btn btn-sm btn-primary" disabled={kilit}
-              onClick={() => run('ara', () => call('sources/search', 'POST', { sorgu: sorgu.trim() || null }), 'Kaynak adayları hazır.')}>
-              {work === 'ara' ? 'Aranıyor…' : data.kaynaklar.length ? 'Yeniden ara' : 'Gerçek kaynak ara'}
-            </button>
-          </div>
+          {data.iskelet && (
+            <SkeletonPanel info={data.iskelet} kilit={kilit}
+              onYol={(yol) => run('yol', () => call('reference-path', 'PUT', { yol }), 'Referans yolu güncellendi.')}
+              onParam={(param) => run('iskelet', () => call('skeleton', 'PUT', { param }), 'İskelet parametreleri kaydedildi. Yeni bir aday üretin.')} />
+          )}
           <div className="realism-desc">
             {data.tarif_kelime < KISA_TARIF_KELIME && (
               <p className="hint warn-text">Tarif kısa ({data.tarif_kelime} kelime): görsel model yapıyı bilmediği için ayrıntı vermezseniz referans maket gibi çıkar.</p>
@@ -129,6 +128,16 @@ export function RealismPanel({ slug, id, busy, notify, onChanged, onBefore, onFr
               </div>
             )}
           </div>
+          <details className="realism-internet" open={data.kaynaklar.length > 0 || !data.iskelet}>
+            <summary>İsteğe bağlı: internetten gerçek kaynak bul (çevrimiçi gerekir)</summary>
+          <div className="realism-search">
+            <input className="input-field" value={sorgu} placeholder="İngilizce arama (boş: otomatik), örn. galleon ship painting"
+              aria-label="Kaynak arama sorgusu" onChange={(e) => setSorgu(e.target.value)} />
+            <button className="btn btn-sm btn-primary" disabled={kilit}
+              onClick={() => run('ara', () => call('sources/search', 'POST', { sorgu: sorgu.trim() || null }), 'Kaynak adayları hazır.')}>
+              {work === 'ara' ? 'Aranıyor…' : data.kaynaklar.length ? 'Yeniden ara' : 'Gerçek kaynak ara'}
+            </button>
+          </div>
           {data.kaynak_yok && !data.kaynak_secili && <p className="hint warn-text">Kaynak seçilmedi: {data.kaynak_yok}. Fotoğraf ekleyebilir ya da yeniden arayabilirsiniz.</p>}
 
           <div className="src-list">
@@ -149,6 +158,7 @@ export function RealismPanel({ slug, id, busy, notify, onChanged, onBefore, onFr
               </article>
             ))}
           </div>
+          </details>
 
           {(data.kaynak_secili || rows.length > 0) && (
             <div className="struct-card">
@@ -172,8 +182,8 @@ export function RealismPanel({ slug, id, busy, notify, onChanged, onBefore, onFr
               )}
               <div className="cast-actions">
                 <button className="btn btn-sm btn-ghost" onClick={() => setRows([...rows, { ad: '', deger: '' }])}>+ Madde ekle</button>
-                <button className="btn btn-sm" disabled={kilit || !dirty || !rows.length}
-                  onClick={() => run('kart', () => call('structure', 'PUT', { ogeler: rows }), 'Yapı kartı kaydedildi.')}>Kartı kaydet</button>
+                <button className="btn btn-sm" disabled={kilit || !dirty || !doluSatirlar.length}
+                  onClick={() => run('kart', () => call('structure', 'PUT', { ogeler: doluSatirlar }), 'Yapı kartı kaydedildi.')}>Kartı kaydet</button>
               </div>
             </div>
           )}

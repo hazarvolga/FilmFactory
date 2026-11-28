@@ -2,6 +2,7 @@
   "film_kok": "~/Filmler",
   "videoturko": "~/videoturko",
   "mlx_serve_url": "http://127.0.0.1:11234",
+  "kaynak_arama": false,
   "tts": {
     "varsayilan": "chatterbox",
     "ingilizce": "kokoro",

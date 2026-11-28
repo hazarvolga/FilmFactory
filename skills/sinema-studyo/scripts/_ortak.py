@@ -40,6 +40,7 @@ VARSAYILAN = {
             "google_ses": "tr-TR-Chirp3-HD-Achernar"},
     "musetalk_root": None,
     "realesrgan": "realesrgan-ncnn-vulkan",
+    "kaynak_arama": False,    # True: pilot Durak 1 gercek kaynagi Wikimedia Commons'ta arar (AG GEREKTIRIR); varsayilan cevrimdisi
     "h3_mlx_rss_gb_max": 4,   # H3 cekimi oncesi MLX-Serve'in tutabilecegi en fazla bellek (GB), _kapi.mlx_bellek_sorunu
 }
 

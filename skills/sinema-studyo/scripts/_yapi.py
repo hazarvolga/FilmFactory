@@ -27,7 +27,7 @@ KART_SEMA = {"type": "object", "additionalProperties": False, "required": ["ogel
                                "properties": {"ad": {"type": "string"}, "deger": {"type": "string"}}}}}}
 
 
-def kart_dogrula(ham):
+def kart_dogrula(ham, maks=MAKS_OGE):
     """Maddeleri temizler (kucuk harf ad, tekrar yok, Ingilizce, uzunluk sinirli); gecerli madde yoksa ValueError."""
     temiz, gorulen = [], set()
     for o in ham or []:
@@ -39,8 +39,8 @@ def kart_dogrula(ham):
         temiz.append({"ad": ad, "deger": deger})
     if len(temiz) < MIN_OGE:
         raise ValueError("yapi karti bos: en az bir Ingilizce madde gerekli")
-    if len(temiz) > MAKS_OGE:
-        raise ValueError(f"yapi karti en fazla {MAKS_OGE} madde olabilir")
+    if maks is not None and len(temiz) > maks:
+        raise ValueError(f"yapi karti en fazla {maks} madde olabilir")
     return temiz
 
 
@@ -69,7 +69,9 @@ def kart_uret(nesne, tarif, kunye, gorsel, gonder=None, alanlar=None):
         ham = _referans.goru_json(gorsel, istem, KART_SEMA, "yapi_karti", gonder=gonder, max_tokens=500)
     except (KeyError, IndexError, TypeError) as exc:
         raise ValueError(f"yapi karti yaniti okunamadi: {exc}") from exc
-    kart = [o for o in kart_dogrula(ham.get("ogeler")) if not _sahne_maddesi(o)]
+    kart = [o for o in kart_dogrula(ham.get("ogeler"), maks=None) if not _sahne_maddesi(o)]
+    oncelik = {a["id"]: i for i, a in enumerate(alanlar or [])}
+    kart = sorted(kart, key=lambda o: oncelik.get(o["ad"], len(oncelik)))[:MAKS_OGE]      # tablo alanlari once; sinir asilirsa kart atilmaz, kesilir
     if not kart:
         raise ValueError("yapi karti yalniz sahne maddeleri icerdi; kaynak gorselde yapi okunamadi")
     return kart

@@ -77,7 +77,8 @@ def test_adim_sirasi_kaynaklar_niyetten_sonra_referanslardan_once():
     assert s.index("niyet") < s.index("kaynaklar") < s.index("referanslar")
 
 
-def test_kaynaklar_durumu(tmp_path):
+def test_kaynaklar_durumu(tmp_path, monkeypatch):
+    monkeypatch.setattr(oto._oto_kritik, "kaynak_arama_acik", lambda: True)
     film = _kritik_film(tmp_path)
     ad = lambda f: next(x for x in oto.durum_hesapla(f)["adimlar"] if x["id"] == "kaynaklar")  # noqa: E731
     assert ad(film)["durum"] == "bekliyor"
@@ -139,7 +140,8 @@ def _kritik_runner(film, adaylar=True, ag_hata=False, denetim=None):
     return run, calls
 
 
-def test_kaynaklar_yurut_arar_secer_kaynak_otomatik(tmp_path):
+def test_kaynaklar_yurut_arar_secer_kaynak_otomatik(tmp_path, monkeypatch):
+    monkeypatch.setattr(oto._oto_kritik, "kaynak_arama_acik", lambda: True)     # ag aramasi varsayilan KAPALI; bu test acik yolu dener
     film = _kritik_film(tmp_path)
     run, calls = _kritik_runner(film)
     uyarilar = []
@@ -151,7 +153,8 @@ def test_kaynaklar_yurut_arar_secer_kaynak_otomatik(tmp_path):
     assert not uyarilar
 
 
-def test_kaynaklar_yurut_aday_yoksa_durmaz_uyarir(tmp_path):
+def test_kaynaklar_yurut_aday_yoksa_durmaz_uyarir(tmp_path, monkeypatch):
+    monkeypatch.setattr(oto._oto_kritik, "kaynak_arama_acik", lambda: True)     # ag aramasi varsayilan KAPALI; bu test acik yolu dener
     film = _kritik_film(tmp_path)
     run, calls = _kritik_runner(film, adaylar=False)
     uyarilar = []
@@ -162,13 +165,25 @@ def test_kaynaklar_yurut_aday_yoksa_durmaz_uyarir(tmp_path):
     assert next(x for x in oto.durum_hesapla(film)["adimlar"] if x["id"] == "kaynaklar")["durum"] == "tamam"
 
 
-def test_kaynaklar_yurut_ag_hatasi_durmaz_ve_neden_yazar(tmp_path):
+def test_kaynaklar_yurut_ag_hatasi_durmaz_ve_neden_yazar(tmp_path, monkeypatch):
+    monkeypatch.setattr(oto._oto_kritik, "kaynak_arama_acik", lambda: True)     # ag aramasi varsayilan KAPALI; bu test acik yolu dener
     film = _kritik_film(tmp_path)
     run, _ = _kritik_runner(film, ag_hata=True)
     uyarilar = []
     assert oto._durak1_adim_yurut(film, "kaynaklar", "bekliyor", run, [], uyarilar) is None
     assert _cont(film)["galyon"]["kaynak_yok"].startswith("ag")
     assert any("Commons" in u for u in uyarilar)
+
+
+def test_kaynak_arama_varsayilan_kapali_pilot_aga_cikmaz(tmp_path):
+    """Hat cevrimdisi calisir: kullanici istemedikce Commons'a gidilmez, adim bekletmez, uyari uretmez."""
+    film = _kritik_film(tmp_path)
+    run, calls = _kritik_runner(film)
+    uyarilar = []
+    assert oto._durak1_adim_yurut(film, "kaynaklar", "bekliyor", run, [], uyarilar) is None
+    assert not [1 for k, a in calls if k == "gorsel"] and not uyarilar
+    assert "kaynak_yok" not in _cont(film)["galyon"]
+    assert next(x for x in oto.durum_hesapla(film)["adimlar"] if x["id"] == "kaynaklar")["durum"] == "tamam"
 
 
 # ------------------------------------------------------------------ referans: kaynaktan turetme

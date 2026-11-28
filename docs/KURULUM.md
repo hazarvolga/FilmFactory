@@ -100,6 +100,16 @@ Sonuç `NOASSERTION` veya `null` ise [`KACINILACAKLAR.md`](KACINILACAKLAR.md) ve
 
 ---
 
+## 9. Nesne İskeleti (çevrimdışı, isteğe bağlı güçlendirme)
+
+Kritik taşıt (şimdilik yelkenli gemi) referansı için yapı kodla kurulur, yerel FLUX yalnız boyar. Çalışma sırasında internet gerekmez; bir kerelik kurulum:
+
+- **three.js:** depo kökünde `npm install` (yerel `node_modules/three`).
+- **Chrome/Chromium** (`SINEMA_CHROME` ile yol verilebilir) ve **Node 22+**.
+- **cinecode `capture.mjs`:** `~/.claude/skills/cinecode/scripts/capture.mjs` (ya da `CINECODE_CAPTURE`).
+
+Eksik olan varsa hat sahne karesine düşer ve nedenini söyler. Kontrol: `python skills/sinema-studyo/scripts/doctor.py` ("nesne iskeleti" satırı).
+
 ## Kurulum Sonrası Doğrulama
 
 ```bash

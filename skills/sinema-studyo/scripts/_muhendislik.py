@@ -19,10 +19,12 @@ def _dogrula(tablo):
     if not isinstance(tablo, dict) or not isinstance(tablo.get("turler"), dict) or not tablo["turler"] or "surum" not in tablo:
         raise ValueError("muhendislik tablosu: 'surum' ve bos olmayan 'turler' gerekli")
     for tur, ic in tablo["turler"].items():
-        alt_turler = (ic or {}).get("alt_turler")
+        alt_turler = ic.get("alt_turler") if isinstance(ic, dict) else None
         if not isinstance(alt_turler, list) or not alt_turler:
             raise ValueError(f"muhendislik tablosu: {tur} icin alt_turler bos")
         for a in alt_turler:
+            if not isinstance(a, dict):
+                raise ValueError(f"muhendislik tablosu: {tur} alt turu sozluk olmali")
             eksik = [k for k in ALT_ZORUNLU if k not in a]
             if eksik:
                 raise ValueError(f"muhendislik tablosu: {tur}/{a.get('id')} eksik alan: {eksik}")
@@ -50,8 +52,14 @@ def yukle(yol=None):
         raise ValueError(f"muhendislik tablosu okunamadi: {exc}") from exc
 
 
-def _sozcuk_var(anahtar, metin):
-    return re.search(r"\b" + re.escape(anahtar.lower()), metin) is not None
+def sozcuk_var(anahtar, metin):
+    """Anahtar sozcuk metinde TAM SOZCUK olarak (ve -s/-es cogul ekiyle) gecer mi. Sonu '*' olan govde (Turkce ekler icin) sozcuk
+    BASINDA aranir. Alt dizge eslesmez: 'car' -> 'carved/scarf', 'ship' -> 'friendship' yanlis pozitif vermez."""
+    a = str(anahtar).lower().strip()
+    t = str(metin or "").lower()
+    if a.endswith("*"):
+        return re.search(r"\b" + re.escape(a[:-1]), t) is not None
+    return re.search(r"\b" + re.escape(a) + r"(?:s|es)?\b", t) is not None
 
 
 def alt_tur(tablo, tur, *metinler):
@@ -61,7 +69,7 @@ def alt_tur(tablo, tur, *metinler):
         return None
     t = " ".join(str(x or "") for x in metinler).lower()
     for a in ic["alt_turler"]:
-        if any(_sozcuk_var(k, t) for k in a["anahtar"]):
+        if any(sozcuk_var(k, t) for k in a["anahtar"]):
             return a
     return next((a for a in ic["alt_turler"] if a.get("varsayilan")), ic["alt_turler"][-1])
 
@@ -74,7 +82,7 @@ def eksikler(metin, alt):
     if kelime < alt["min_kelime"]:
         sonuc.append(f"only {kelime} words; write at least {alt['min_kelime']}")
     for a in alt["alanlar"]:
-        if not any(_sozcuk_var(k, t) for k in a["anahtar"]):
+        if not any(sozcuk_var(k, t) for k in a["anahtar"]):
             sonuc.append(f"{a['id']} is missing: {a['soru']}")
     return sonuc
 
@@ -113,5 +121,5 @@ def alan_durumu(alt, ogeler):
     """Yapi karti maddelerine gore her alan icin {id, soru, var}: madde adi alan kimligi ise ya da degeri anahtar sozcuk iceriyorsa var."""
     adlar = {str(o.get("ad") or "").lower() for o in ogeler or []}
     metin = " ".join(f"{o.get('ad', '')} {o.get('deger', '')}" for o in ogeler or []).lower()
-    return [{"id": a["id"], "soru": a["soru"], "var": a["id"] in adlar or any(_sozcuk_var(k, metin) for k in a["anahtar"])}
+    return [{"id": a["id"], "soru": a["soru"], "var": a["id"] in adlar or any(sozcuk_var(k, metin) for k in a["anahtar"])}
             for a in alt["alanlar"]]

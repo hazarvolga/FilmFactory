@@ -21,8 +21,11 @@ from ..runner import runner
 from .cast import AD_RE
 from .intent import _image_job_running
 
+import _iskelet  # skill module  # isort: skip
 import _kaynak  # skill module  # isort: skip
 import _muhendislik as _muhendislik_tablo  # skill module  # isort: skip
+import _ortak  # skill module  # isort: skip
+import _referans_yolu  # skill module  # isort: skip
 import _sureklilik  # skill module  # isort: skip
 import _yapi  # skill module  # isort: skip
 
@@ -68,11 +71,29 @@ def _nesne(slug: str, ad: str) -> dict[str, Any]:
 
 
 def _muhendislik(kayit: dict[str, Any], ad: str) -> dict[str, Any] | None:
-    """Nesne turunun muhendislik alanlari ve yapi kartinda hangilerinin bulundugu (tablo disi nesnede None)."""
-    alt = _sureklilik.alt_tur(str(kayit.get("tur") or ""), ad, str(kayit.get("description") or ""))
+    """Nesne turunun muhendislik alanlari ve yapi kartinda hangilerinin bulundugu (tablo disi nesnede None).
+    Alt tur, zenginlestirmeyle AYNI metinden (tarif ya da lock_tokens + yapi karti) cikarilir."""
+    tarif = str(kayit.get("description") or kayit.get("lock_tokens") or "")
+    ogeler = _yapi.kart_oku(kayit)
+    alt = _sureklilik.alt_tur(str(kayit.get("tur") or ""), ad, tarif, _yapi.kart_metni(ogeler))
     if alt is None:
         return None
-    return {"alt_tur": alt["id"], "ad": alt["ad"], "alanlar": _muhendislik_tablo.alan_durumu(alt, _yapi.kart_oku(kayit))}
+    return {"alt_tur": alt["id"], "ad": alt["ad"], "alanlar": _muhendislik_tablo.alan_durumu(alt, ogeler)}
+
+
+def _iskelet_bilgisi(kayit: dict[str, Any], ad: str) -> dict[str, Any] | None:
+    """Iskelet ureticisi olan nesne icin: parametreler (etkin), sinirlar, secili referans yolu ve bilesenlerin hazir olup olmadigi."""
+    tarif = str(kayit.get("description") or kayit.get("lock_tokens") or "")
+    ogeler = _yapi.kart_oku(kayit)
+    alt = _sureklilik.alt_tur(str(kayit.get("tur") or ""), ad, tarif, _yapi.kart_metni(ogeler))
+    aile = _iskelet.aile_icin(alt["id"]) if alt else None
+    if aile is None:
+        return None
+    ok, neden = _iskelet.hazir()
+    param = _iskelet.dogrula(aile, {**_iskelet.parametre_coz(aile, ogeler, tarif), **(kayit.get("iskelet_param") or {})})
+    return {"aile": aile["ad"], "alt_tur": alt["id"], "param": param, "referans_yolu": str(kayit.get("referans_yolu") or "otomatik"),
+            "sinirlar": {k: [v[0], v[1]] for k, v in aile["sayilar"].items()}, "secenekler": {k: list(v) for k, v in aile["secenekler"].items()},
+            "hazir": {"ok": ok, "neden": neden}}
 
 
 def _payload(slug: str, ad: str) -> dict[str, Any]:
@@ -81,6 +102,7 @@ def _payload(slug: str, ad: str) -> dict[str, Any]:
             "kaynak_secili": kayit.get("kaynak_secili") or None, "kaynak_secim": str(kayit.get("kaynak_secim") or ""),
             "kaynak_yok": str(kayit.get("kaynak_yok") or ""), "tarif_kelime": _sureklilik.tarif_kelime(kayit),
             "yapi_karti": kayit.get("yapi_karti") or {"ogeler": [], "kaynak": ""}, "muhendislik": _muhendislik(kayit, ad),
+            "iskelet": _iskelet_bilgisi(kayit, ad),
             "kaynaklar": _kaynak.kaynaklari_oku(get_project_dir(slug), ad)}
 
 
@@ -183,3 +205,41 @@ async def put_structure(slug: str, ad: str, body: StructureRequest) -> dict[str,
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _payload(slug, ad)
 
+
+
+class ReferencePathRequest(BaseModel):
+    yol: str
+
+
+class SkeletonRequest(BaseModel):
+    param: dict[str, Any]
+
+
+def _nesne_alan_yaz(slug: str, ad: str, **alanlar: Any) -> None:
+    """continuity.json objects.<ad> altina sunucu alanlari yazar (yonetmen karari)."""
+    yol = get_project_dir(slug) / "continuity.json"
+    cont = _ortak.json_oku(yol, {}) or {}
+    kayit = (cont.get("objects") or {}).get(ad)
+    kayit = dict(kayit) if isinstance(kayit, dict) else {"description": str(kayit or "")}
+    _ortak.json_yaz(yol, {**cont, "objects": {**cont.get("objects", {}), ad: {**kayit, **alanlar}}})
+
+
+@router.put("/projects/{slug}/cast/objects/{ad}/reference-path")
+async def put_reference_path(slug: str, ad: str, body: ReferencePathRequest) -> dict[str, Any]:
+    """Yonetmen karari: referans nasil uretilsin (otomatik | iskelet | sahne | pano)."""
+    _nesne(slug, ad)
+    if body.yol not in _referans_yolu.YOLLAR:
+        raise HTTPException(status_code=422, detail=f"Yol su degerlerden biri olmali: {', '.join(_referans_yolu.YOLLAR)}.")
+    _nesne_alan_yaz(slug, ad, referans_yolu=body.yol)
+    return _payload(slug, ad)
+
+
+@router.put("/projects/{slug}/cast/objects/{ad}/skeleton")
+async def put_skeleton(slug: str, ad: str, body: SkeletonRequest) -> dict[str, Any]:
+    """Iskelet parametreleri (direk sayisi, top sirasi, fener ...): sinira kirpilir, bilinmeyen anahtar atilir."""
+    bilgi = _iskelet_bilgisi(_nesne(slug, ad), ad)
+    if bilgi is None:
+        raise HTTPException(status_code=422, detail="Bu nesne turu icin iskelet uretici yok.")
+    aile = _iskelet.aile_icin(bilgi["alt_tur"])
+    _nesne_alan_yaz(slug, ad, iskelet_param=_iskelet.dogrula(aile, {**bilgi["param"], **body.param}))
+    return _payload(slug, ad)

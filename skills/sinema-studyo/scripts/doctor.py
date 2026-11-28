@@ -58,6 +58,10 @@ def main():
           "storyboard, jenerik, AI etiketi, afis, gomulu altyazi")
     satir(s, "ONERILEN", "Chrome/Chromium (Unicode metin)", chrome, chrome or "yok (OpenCV'ye duser, Turkce harfler sadelesir)",
           "Turkce karakterli metin katmani; SINEMA_CHROME ile yol verilebilir")
+    import _iskelet  # noqa: E402
+    iskelet_ok, iskelet_neden = _iskelet.hazir()
+    satir(s, "ONERILEN", "nesne iskeleti (three.js + Chrome + capture.mjs)", iskelet_ok, "hazir" if iskelet_ok else iskelet_neden,
+          "kritik tasit referansi: yapi kodla kurulur; yoksa sahne karesine duser (internet gerekmez)")
     satir(s, "ONERILEN", "numpy", importlib.util.find_spec("numpy"), "pip install numpy", "beats, besteci maket/qc")
     satir(s, "OPSIYONEL", "librosa", importlib.util.find_spec("librosa"), "pip install librosa", "daha iyi vurus analizi")
     url = _ortak.mlx_url()

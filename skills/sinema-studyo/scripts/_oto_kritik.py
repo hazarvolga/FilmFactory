@@ -15,6 +15,11 @@ def _cont(film):
     return _ortak.json_oku(Path(film) / "continuity.json", {}) or {}
 
 
+def kaynak_arama_acik():
+    """Pilotun Commons'ta kaynak aramasi (ag) yalniz ayarda `kaynak_arama: true` ise yapilir; varsayilan cevrimdisi."""
+    return bool(_ortak.ayarlar().get("kaynak_arama"))
+
+
 def kritik_nesneler(film):
     return {nid: k for nid, k in (_cont(film).get("objects") or {}).items() if isinstance(k, dict) and k.get("kritik") is True}
 
@@ -24,7 +29,8 @@ def kaynak_durumu(film):
     kritik = kritik_nesneler(film)
     secili = [n for n, v in kritik.items() if v.get("kaynak_secili")]
     yok = [n for n, v in kritik.items() if not v.get("kaynak_secili") and v.get("kaynak_yok")]
-    return list(kritik), secili, yok, [n for n in kritik if n not in secili and n not in yok]
+    bekleyen = [n for n in kritik if n not in secili and n not in yok] if kaynak_arama_acik() else []     # arama kapaliyken bekleyen yok
+    return list(kritik), secili, yok, bekleyen
 
 
 def _json(out):

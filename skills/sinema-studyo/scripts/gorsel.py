@@ -58,6 +58,10 @@ import _kaynak_komut  # noqa: E402
 import _referans  # noqa: E402
 import _yapi  # noqa: E402
 import _tarif  # noqa: E402
+import _referans_yolu  # noqa: E402
+import _iskelet  # noqa: E402
+import _sureklilik  # noqa: E402
+from _referans_yolu import tasit_mi  # noqa: E402,F401
 from _ortak import hata, json_oku, json_yaz  # noqa: E402
 
 VARSAYILAN_MOTOR = {
@@ -297,60 +301,83 @@ def k_karakter(a):
           f"  gorsel.py onayla {a.film} --karakter {a.ad} --dosya <secilen>")
 
 
-from _sureklilik import GEMI  # noqa: E402
 SAHNE_NEGATIF = "front view, bow-on view, distorted masts, miniature model"
 
 
-def gemi_mi(tarif):
-    t = (tarif or "").lower()
-    return any(k in t for k in GEMI)
-
-
-def _sahne_baglami(cont):
-    """Filmin ilk mekan ve gun saati TARIFI (kimlik degil); tasit referansi filmin ortaminda cizilir."""
-    parca = []
-    for grup in ("locations", "time_of_day"):
-        kimlikler = list(((cont or {}).get(grup) or {}))
-        if kimlikler:
-            parca.append(_baglam_tarifi(cont, grup, kimlikler[0]).strip().rstrip(". "))
+def _sahne_baglami(cont, film=None, nesne=""):
+    """Nesnenin ILK gectigi planin mekan ve gun saati TARIFI (kimlik degil). Nesne hicbir planda yoksa ortam eklenmez:
+    filmin ilk mekani nesneye uymayabilir (ic mekan vb.)."""
+    plan = next((s for s in (json_oku(Path(film) / "03_previz" / "shotlist.json", {}) or {}).get("shots") or []
+                 if nesne and nesne in (s.get("props") or [])), None) if film else None
+    if not plan:
+        return ""
+    parca = [_baglam_tarifi(cont, grup, plan.get(alan)).strip().rstrip(". ")
+             for grup, alan in (("locations", "location"), ("time_of_day", "time")) if plan.get(alan)]
     return ", ".join(p for p in parca if p)
 
 
-def _tasit_sahne_istemi(tarif, cont):
+def _tasit_sahne_istemi(tarif, cont, tur="", nesne="", film=None):
     """Tasit referansi: panoyu degil tek sinematik kareyi ister. Olcum 28.11.2026: pano gemiyi onden, kicsiz ve tek
-    direkli cizdi; AMAT dilindeki sahne karesi 3 direk + gorunur kic fenerleri verdi."""
-    if gemi_mi(tarif):
+    direkli cizdi; AMAT dilindeki sahne karesi 3 direk + gorunur kic fenerleri verdi. Bakis acisi alt ture gore secilir."""
+    alt = _sureklilik.alt_tur(tur, nesne, tarif)
+    if alt and alt["id"] == "gemi_yelkenli":
         bakis = ("seen from the stern quarter so the whole hull, every mast and the high stern with its glowing lanterns "
                  "and carved galleries are clearly visible")
+    elif _sureklilik.gemi_mi(tarif):
+        bakis = "seen from the stern quarter so the whole vessel from bow to stern is clearly visible"
     else:
         bakis = "seen from a three-quarter rear angle so the whole vehicle and its rear details are clearly visible"
-    baglam = _sahne_baglami(cont)
+    baglam = _sahne_baglami(cont, film, nesne)
     tarif = tarif.strip().rstrip(". ")
     return (f"Cinematic film frame of {tarif}, {bakis}" + (f", set in {baglam}" if baglam else "")
             + ", photorealistic, dramatic low-key lighting, sharp detail, one single subject, zero distorted parts.")
 
 
+def _nesne_pano_istemi(tarif, tasit):
+    sira = ("side profile (full broadside, every mast and the whole hull visible), three-quarter front view, three-quarter rear view"
+            if tasit else "three-quarter front view, side profile, three-quarter rear view")
+    return (f"Object reference sheet of the same single {tarif}. Three views on one neutral dark grey seamless background, "
+            f"left to right: {sira}. Each view is its own full-frame render of the same single object, identical in every detail "
+            "and proportion; no dividing lines, borders, frames or text. Even soft light, nothing else in the scene, "
+            "faithful to the description with no invented parts.")
+
+
 def k_nesne(a):
-    """Tekrar eden buyuk nesne icin referans: tasitta tek sinematik sahne karesi, digerlerinde 3 gorunumlu pano."""
+    """Tekrar eden buyuk nesne icin referans. Yol (`--yol`, ya da nesne kaydindaki `referans_yolu`): otomatik = tasitta iskelet
+    (kural tabanli yapi + FLUX boyama; bilesen yoksa sahne karesi), digerlerinde 3 gorunumlu pano. Yan dosyaya yol ve guvence yazilir."""
     film = _ortak.film_yolu(a.film)
     cont = json_oku(film / "continuity.json", {})
-    tarif = a.tarif or _ortak.sureklilik_tarifi((cont.get("objects") or {}).get(a.ad, {}))
+    ham = (cont.get("objects") or {}).get(a.ad)
+    kayit = ham if isinstance(ham, dict) else {}
+    tarif = a.tarif or _ortak.sureklilik_tarifi(ham or {})
     if not tarif:
         hata(f"nesne tarifi yok: --tarif veya continuity.json objects.{a.ad}.description")
     kl = film / "01_bible" / "referans" / "nesne"
-    tasit = tasit_mi(tarif)
-    if tasit:
-        prompt, ad_ek, w, h = _tasit_sahne_istemi(tarif, cont), "sahne", 1664, 928
+    tur, kart = str(kayit.get("tur") or ""), _yapi.kart_oku(kayit)
+    tercih = getattr(a, "yol", "otomatik")
+    tercih = str(kayit.get("referans_yolu") or "otomatik") if tercih == "otomatik" else tercih
+    karar = _referans_yolu.yol_sec(a.ad, tarif, tur, kart, tercih)
+    if karar["yol"] == "iskelet":
+        try:
+            yollar = _referans_yolu.uret(kl, a.ad, tarif, kart, karar["aile"], karar["alt_tur"], a.aday, a.seed, a.dry_run,
+                                         calistir_motor, _sahne_baglami(cont, film, a.ad), kayit.get("iskelet_param"))
+            for y in yollar:
+                print(f"aday: {y}")
+            print(f"Siradaki: gorsel.py onayla {a.film} --nesne {a.ad} --dosya <secilen>")
+            return
+        except _iskelet.IskeletHatasi as exc:        # bilesen ya da render sorunu: sahne karesine dus, nedenini yaz
+            karar = {"yol": "sahne", "neden": f"iskelet kullanilamadi: {exc}"}
+    tasit = karar["yol"] in ("sahne", "iskelet") or (karar["yol"] == "pano" and tasit_mi(tarif) and tercih == "pano")
+    if karar["yol"] == "sahne":
+        prompt, ad_ek = _tasit_sahne_istemi(tarif, cont, tur, a.ad, film), "sahne"
     else:
-        prompt = (f"Object reference sheet of the same single {tarif}. Three views on one neutral dark grey seamless background, "
-                  "left to right: three-quarter front view, side profile, three-quarter rear view. Each view is its own full-frame "
-                  "render of the same single object, identical in every detail and proportion; no dividing lines, borders, frames "
-                  "or text. Even soft light, nothing else in the scene, faithful to the description with no invented parts.")
-        ad_ek, w, h = "gorunum", 1664, 928
-    neg = negatif_listesi("nesne", cont, ", ".join(p for p in (getattr(a, "negatif", ""), SAHNE_NEGATIF if tasit else "") if p))
+        prompt, ad_ek = _nesne_pano_istemi(tarif, tasit), "gorunum"
+    neg = negatif_listesi("nesne", cont, ", ".join(p for p in (getattr(a, "negatif", ""), SAHNE_NEGATIF if karar["yol"] == "sahne" else "") if p))
     for i in range(a.aday):
         out = kl / f"{a.ad}__{ad_ek}__s{a.seed + i}.png"
-        calistir_motor("t2i", prompt, out, w, h, a.seed + i, (), a.dry_run, neg)
+        calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
+        if karar["yol"] == "sahne" and not a.dry_run:
+            _referans_yolu.yan_yaz(out, {"yol": "sahne", "guvence": "dusuk", "neden": karar.get("neden", "")})
         print(f"aday: {out}")
     print(f"Siradaki: gorsel.py onayla {a.film} --nesne {a.ad} --dosya <secilen>")
 
@@ -456,6 +483,8 @@ def k_revize(a):
     ek = {"karakter": "kart", "mekan": "plaka", "nesne": "gorunum", "isik": "isik"}[alan]
     if alan == "nesne" and "__sahne__" in kaynak.name:
         ek = "sahne"     # genis sahne karesi `__gorunum__` adini alirsa keyframe'de pano gibi kirpilir
+    elif alan == "nesne" and "__iskelet__" in kaynak.name:
+        ek = "iskelet"
     klasor.mkdir(parents=True, exist_ok=True)
     # f: gercek fotografin NESNE turevi (tek nesneli gorsel, pano degil: tek_gorunum kirpmaz); diger gruplar r
     on = "f" if getattr(a, "foto", False) and alan == "nesne" else "r"
@@ -632,10 +661,6 @@ def _baglam_tarifi(cont, grup, kimlik):
 
 
 INSAN_YASAK = ("insan", "kisi", "kişi", "people", "person", "human", "figur", "figür")
-TASIT = ("ship", "galleon", "boat", "vessel", "frigate", "sail", "car", "truck", "bus", "train", "tram", "aircraft",
-         "airplane", "plane", "helicopter", "motorcycle", "bicycle", "gemi", "kalyon", "tekne", "araba", "araç", "tren", "uçak")
-
-
 def insan_yasak_mi(brief_metin):
     """Brief'in yasaklar satiri insan/kisi/figur iceriyorsa True (insansiz film)."""
     for satir in (brief_metin or "").splitlines():
@@ -644,11 +669,6 @@ def insan_yasak_mi(brief_metin):
             if any(k in deger for k in INSAN_YASAK):
                 return True
     return False
-
-
-def tasit_mi(tarif):
-    t = (tarif or "").lower()
-    return any(k in t for k in TASIT)
 
 
 def kare_sahnesi(shot, hangi, cont=None):
@@ -1085,6 +1105,7 @@ def main():
     p = alt.add_parser("nesne"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
     p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
+    p.add_argument("--yol", choices=_referans_yolu.YOLLAR, default="otomatik", help="referans yolu: iskelet | sahne | pano (otomatik: tasitta iskelet)")
     p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne"); p.add_argument("--saat")
     p.add_argument("--dosya", required=True)
     p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default=None,

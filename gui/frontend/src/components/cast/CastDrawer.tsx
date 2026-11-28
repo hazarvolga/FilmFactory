@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { mediaUrl } from '../../api';
-import { enOf, refOf, titleOf, trOf, type Candidate, type CastGroup } from '../../lib/cast';
+import { GUVENCE_ETIKET, enOf, refOf, titleOf, trOf, type Candidate, type CastGroup } from '../../lib/cast';
 import { AutoText } from '../AutoText';
 import { InfoTip } from '../InfoTip';
 import { DrawerSources } from './DrawerSources';
@@ -70,7 +70,8 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChange
               <button key={c.rel_path} role="option" aria-selected={c.rel_path === sel}
                 className={`cand ${c.rel_path === sel ? 'on' : ''} ${c.rel_path === ref ? 'locked' : ''}`} onClick={() => setSel(c.rel_path)}>
                 <img src={mediaUrl(slug, c.rel_path)} alt={c.name} loading="lazy" />
-                <span>{c.rel_path === ref ? 'Kilitli' : { aday: 'Aday', revize: 'Revize', storyboard: 'Storyboard', foto: 'Fotoğraf', turetilmis: 'Kaynaktan' }[c.kind]}</span>
+                <span>{c.rel_path === ref ? 'Kilitli' : { aday: 'Aday', revize: 'Revize', storyboard: 'Storyboard', foto: 'Fotoğraf', turetilmis: 'Kaynaktan', iskeletten: 'İskeletten' }[c.kind]}</span>
+                {c.guvence && <span className={`cast-chip guvence-${c.guvence}`} title={c.kontrol_gerekli ? 'Denetim iki kez tutmadı: gözle kontrol edin' : undefined}>{c.kontrol_gerekli ? 'kontrol gerekli' : GUVENCE_ETIKET[c.guvence]}{c.aci ? ` · ${c.aci.replace('_', ' ')}` : ''}</span>}
               </button>
             ))}
           </div>

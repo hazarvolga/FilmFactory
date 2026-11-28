@@ -216,3 +216,42 @@ def test_kart_uret_tablo_alanlarini_madde_adi_olarak_ister(tmp_path):
     _yapi.kart_uret("g", "galleon", {}, p, gonder=gonder, alanlar=[{"id": a["id"], "soru": a["soru"]} for a in alt["alanlar"]])
     metin = json.dumps(gorulen["messages"], ensure_ascii=False)
     assert "masts = number of masts" in metin and "stern = " in metin and "lanterns = " in metin
+
+
+def test_tur_cikar_yalniz_tur_bos_ise_metinden_cikarir():
+    """Inceleme bulgusu: 'diger/arac_gerec' etiketli 'ship's bell' gemi kontrol listesi aliyordu."""
+    assert su.tur_cikar("diger", "ship's bell") is None and su.tur_cikar("arac_gerec", "boat hook") is None
+    assert su.tur_cikar("", "Ottoman galleon") == "tasit" and su.tur_cikar("silah", "musket") == "silah"
+    gonder, govdeler = _sirali("a brass bell with an engraved rim and a heavy iron clapper hanging from a short wooden yoke here")
+    su.zenginlestir("zil", "brass ship's bell", tur="arac_gerec", gonder=gonder)
+    assert len(govdeler) == 1 and "ENGINEERING CHECKLIST" not in govdeler[0]["messages"][0]["content"]
+
+
+def test_kart_uret_sekiz_alan_ve_fazladan_madde_kartı_dusurmez(tmp_path):
+    ids = ["masts", "yards_sails", "rigging", "bowsprit", "hull", "gunports", "stern", "lanterns"]
+    ogeler = [{"ad": i, "deger": f"value of {i}"} for i in ids] + [{"ad": "decks", "deger": "two gun decks"},
+                                                                  {"ad": "flag", "deger": "red flag"}]
+
+    def gonder(govde):
+        return {"choices": [{"message": {"content": json.dumps({"ogeler": ogeler})}}]}
+
+    p = tmp_path / "g.png"
+    p.write_bytes(PNG)
+    kart = _yapi.kart_uret("g", "galleon", {}, p, gonder=gonder, alanlar=[{"id": i, "soru": "q"} for i in ids])
+    assert [o["ad"] for o in kart] == ids                      # sahne maddesi (flag) elendi, tablo alanlari once, en fazla 8
+
+
+def test_bozuk_tablo_zenginlestirmeyi_durdurmaz(monkeypatch, tmp_path):
+    """Inceleme bulgusu: elle duzenlenen tabloda virgul hatasi her nesneyi 500'e dusurmemeli; listesiz devam edilir."""
+    import _muhendislik
+    bozuk = tmp_path / "t.json"
+    bozuk.write_text('{"surum": 1, "turler": {"tasit": {"alt_turler": [{"id": "x",}]}}}', encoding="utf-8")
+    monkeypatch.setattr(_muhendislik, "VARSAYILAN", bozuk)
+    gonder, govdeler = _sirali(GUCLU_GEMI)
+    assert su.zenginlestir("galyon", "Ottoman galleon", tur="tasit", gonder=gonder) == GUCLU_GEMI
+    assert "ENGINEERING CHECKLIST" not in govdeler[0]["messages"][0]["content"]
+    monkeypatch.setattr(_muhendislik, "VARSAYILAN", tmp_path / "yok.json")
+    assert su.alt_tur("tasit", "galyon", "Ottoman galleon") is None
+    bozuk.write_text(json.dumps({"surum": 1, "turler": {"tasit": []}}), encoding="utf-8")
+    monkeypatch.setattr(_muhendislik, "VARSAYILAN", bozuk)
+    assert su.alt_tur("tasit", "galyon", "Ottoman galleon") is None

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { RealismData } from '../../lib/cast';
+import type { RealismData, SkeletonInfo } from '../../lib/cast';
 import { RealismPanel } from './RealismPanel';
 
 const KAYNAKLAR = ['a', 'b', 'c'].map((k, i) => ({
@@ -11,7 +11,7 @@ const KAYNAKLAR = ['a', 'b', 'c'].map((k, i) => ({
 
 const veri = (kismi: Partial<RealismData> = {}): RealismData => ({
   kritik: false, tur: 'tasit', kritik_kaynak: 'model', kaynak_secili: null, kaynak_secim: '', kaynak_yok: '', tarif_kelime: 2,
-  yapi_karti: { ogeler: [], kaynak: '' }, muhendislik: null, kaynaklar: [], ...kismi,
+  yapi_karti: { ogeler: [], kaynak: '' }, muhendislik: null, iskelet: null, kaynaklar: [], ...kismi,
 });
 
 /** apiFetch'in beklediği biçimde (ok + text) yanıt veren sahte fetch; her çağrıyı kaydeder. */
@@ -87,5 +87,77 @@ describe('RealismPanel', () => {
     await userEvent.click(ekle);
     expect(screen.getAllByLabelText('Madde adı').map((i) => (i as HTMLInputElement).value)).toContain('masts');
     expect(screen.queryByRole('button', { name: '+ masts' })).toBeNull();
+  });
+
+  it('öneri düğmeleri kart kapasitesini (8) aşmaz', async () => {
+    const yedi = Array.from({ length: 7 }, (_, i) => ({ ad: `m${i}`, deger: 'x' }));
+    sahteFetch(() => veri({
+      kritik: true, yapi_karti: { ogeler: yedi, kaynak: 'yonetmen' },
+      muhendislik: { alt_tur: 'g', ad: 'sailing ship', alanlar: ['a', 'b', 'c'].map((id) => ({ id, soru: id, var: false })) },
+    }));
+    render(<RealismPanel {...props()} />);
+    await screen.findByRole('button', { name: '+ a' });
+    expect(screen.queryByRole('button', { name: '+ b' })).toBeNull();
+  });
+
+  it('değeri boş öneri satırı kaydı bozmaz: yalnız dolu satırlar gider', async () => {
+    const cagrilar = sahteFetch((url, init) => (init?.method === 'PUT'
+      ? veri({ kritik: true }) : veri({
+        kritik: true, yapi_karti: { ogeler: [{ ad: 'stern', deger: 'high stern castle' }], kaynak: 'yonetmen' },
+        muhendislik: { alt_tur: 'g', ad: 'sailing ship', alanlar: [{ id: 'masts', soru: 'masts', var: false }] },
+      })));
+    render(<RealismPanel {...props()} />);
+    await userEvent.click(await screen.findByRole('button', { name: '+ masts' }));
+    const adlar = screen.getAllByLabelText('Madde adı');
+    await userEvent.type(screen.getAllByLabelText('Madde değeri')[0], ' x');
+    expect(adlar).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Kartı kaydet' }));
+    await waitFor(() => expect(cagrilar.some((c) => c.method === 'PUT')).toBe(true));
+    expect(cagrilar.find((c) => c.method === 'PUT')?.body).toEqual({ ogeler: [{ ad: 'stern', deger: 'high stern castle x' }] });
+  });
+
+  const ISKELET = (ek: Partial<SkeletonInfo> = {}): SkeletonInfo => ({
+    aile: 'sailing ship', alt_tur: 'gemi_yelkenli', referans_yolu: 'otomatik', hazir: { ok: true, neden: '' },
+    param: { direk_sayisi: 3, top_sirasi: 2, kic_fener: 3 }, sinirlar: { direk_sayisi: [2, 4], top_sirasi: [1, 3], kic_fener: [1, 5] },
+    secenekler: { yelken_durumu: ['toplanmis'] }, ...ek,
+  });
+
+  it('referans yolu seçimi sunucuya yazılır', async () => {
+    const cagrilar = sahteFetch((url, init) => (init?.method === 'PUT' ? veri({ kritik: true, iskelet: ISKELET({ referans_yolu: 'sahne' }) })
+      : veri({ kritik: true, iskelet: ISKELET() })));
+    render(<RealismPanel {...props()} />);
+    const sec = await screen.findByLabelText('Referans yolu');
+    await userEvent.selectOptions(sec, 'sahne');
+    await waitFor(() => expect(cagrilar.some((c) => c.method === 'PUT')).toBe(true));
+    const put = cagrilar.find((c) => c.method === 'PUT');
+    expect(put?.url).toMatch(/reference-path$/);
+    expect(put?.body).toEqual({ yol: 'sahne' });
+  });
+
+  it('iskelet parametresi değişince kaydet düğmesi açılır ve değer gider', async () => {
+    const cagrilar = sahteFetch((url, init) => (init?.method === 'PUT' ? veri({ kritik: true, iskelet: ISKELET() }) : veri({ kritik: true, iskelet: ISKELET() })));
+    render(<RealismPanel {...props()} />);
+    const kaydet = await screen.findByRole('button', { name: 'İskelet parametrelerini kaydet' });
+    expect(kaydet).toBeDisabled();
+    const direk = screen.getByLabelText('Direk sayısı');
+    await userEvent.clear(direk);
+    await userEvent.type(direk, '4');
+    expect(kaydet).toBeEnabled();
+    await userEvent.click(kaydet);
+    await waitFor(() => expect(cagrilar.some((c) => c.method === 'PUT')).toBe(true));
+    expect(cagrilar.find((c) => c.method === 'PUT')?.body).toEqual({ param: { direk_sayisi: 4, top_sirasi: 2, kic_fener: 3 } });
+  });
+
+  it('iskelet bileşenleri hazır değilken sahne karesine düşeceğini söyler', async () => {
+    sahteFetch(() => veri({ kritik: true, iskelet: ISKELET({ hazir: { ok: false, neden: 'Chrome yok' } }) }));
+    render(<RealismPanel {...props()} />);
+    expect(await screen.findByText(/İskelet şu an kullanılamıyor \(Chrome yok\); sahne karesine düşer/)).toBeInTheDocument();
+  });
+
+  it('iskelet ailesi olmayan nesnede yol seçici çıkmaz', async () => {
+    sahteFetch(() => veri({ kritik: true, iskelet: null }));
+    render(<RealismPanel {...props()} />);
+    await screen.findByRole('checkbox');
+    expect(screen.queryByLabelText('Referans yolu')).toBeNull();
   });
 });

@@ -9,16 +9,15 @@
           "ad": "sailing ship",
           "anahtar": [
             "galleon",
-            "ship",
-            "frigate",
-            "boat",
-            "vessel",
             "carrack",
+            "caravel",
+            "frigate",
             "galley",
-            "gemi",
-            "kalyon",
-            "tekne",
-            "kadirga"
+            "man-of-war",
+            "tall ship",
+            "sailing ship",
+            "kalyon*",
+            "kadirga*"
           ],
           "min_kelime": 50,
           "alanlar": [
@@ -120,6 +119,78 @@
           ]
         },
         {
+          "id": "genel_tekne",
+          "ad": "ship or boat",
+          "anahtar": [
+            "ship",
+            "boat",
+            "vessel",
+            "steamship",
+            "yacht",
+            "ferry",
+            "tekne*",
+            "gemi*",
+            "vapur*"
+          ],
+          "min_kelime": 40,
+          "alanlar": [
+            {
+              "id": "hull",
+              "soru": "hull shape, length-to-beam proportion, colour and material",
+              "anahtar": [
+                "hull"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "superstructure",
+              "soru": "deckhouse, bridge, funnel or cabin layout and their count",
+              "anahtar": [
+                "deckhouse",
+                "bridge",
+                "funnel",
+                "cabin",
+                "superstructure",
+                "wheelhouse"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "propulsion",
+              "soru": "means of propulsion (engine, sails, oars) and visible gear such as masts, cranes or rails",
+              "anahtar": [
+                "engine",
+                "sail",
+                "oar",
+                "mast",
+                "crane",
+                "propeller",
+                "rail"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "colour_markings",
+              "soru": "main colours, wear and markings",
+              "anahtar": [
+                "colour",
+                "color",
+                "paint",
+                "rust",
+                "marking",
+                "white",
+                "black",
+                "red",
+                "blue",
+                "grey",
+                "gray"
+              ],
+              "sayilabilir": false
+            }
+          ],
+          "gerceklar": []
+        },
+        {
           "id": "kara_arac",
           "ad": "land vehicle",
           "anahtar": [
@@ -133,9 +204,9 @@
             "motorcycle",
             "bicycle",
             "tank",
-            "araba",
-            "arac",
-            "tren"
+            "araba*",
+            "arac*",
+            "tren*"
           ],
           "min_kelime": 40,
           "alanlar": [
@@ -207,7 +278,7 @@
             "helicopter",
             "jet",
             "glider",
-            "ucak"
+            "ucak*"
           ],
           "min_kelime": 40,
           "alanlar": [
@@ -423,7 +494,7 @@
                 "iron",
                 "brass",
                 "silver",
-                "engrav",
+                "engrav*",
                 "inlay",
                 "leather"
               ],
@@ -481,12 +552,12 @@
               "soru": "period ornament, patterns and the era or culture",
               "anahtar": [
                 "pattern",
-                "embroider",
+                "embroider*",
                 "ornament",
                 "century",
                 "ottoman",
                 "period",
-                "engrav"
+                "engrav*"
               ],
               "sayilabilir": false
             }

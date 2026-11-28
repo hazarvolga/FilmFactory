@@ -66,7 +66,8 @@ def save_brief(
 # Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
 # Formun yukleme anindaki eski kopyasi bunlari bilmez: korunmazsa her form kaydi (ornegin "referans uret") alanlari siler
 # (Kalyon canli testi, 28.11).
-NESNE_SUNUCU_ALANLARI = ("tur", "kritik", "kritik_kaynak", "kaynak_secili", "kaynak_secim", "kaynak_yok", "yapi_karti")
+NESNE_SUNUCU_ALANLARI = ("tur", "kritik", "kritik_kaynak", "kaynak_secili", "kaynak_secim", "kaynak_yok", "yapi_karti",
+                         "referans_yolu", "iskelet_param")
 
 
 def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any]) -> dict[str, Any]:

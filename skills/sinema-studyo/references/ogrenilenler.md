@@ -177,3 +177,13 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Tablodaki tarihsel gercekler kaynakli TASLAKTIR (`dogrulandi: false`) ve onaylanana kadar modele GITMEZ; onay yonetmen/uzmaninindir. Ottoman kalyon icin kic diregi (lateen) dogrulanmadi.
   - AMAT karesi baska filmde kaynak olarak `gorsel foto-ekle` ile kopyalanir (AMAT'a yazilmaz) ve "Seçili fotoğrafı referans alarak üret" ile turetilir: kompozisyon korunur, ip duzeni ve kic fenerleri biraz zayiflar.
 - **Sinir:** Yerel kucuk model ip duzenini (ratline/stay mantigi) garanti etmez; tablo tarifi ve sayilabilir madde denetimini guclendirir, son karar gozdedir.
+
+## 25. Nesne Iskeleti: Yapiyi Kod Kurar, FLUX Yalniz Boyar (28.11.2026)
+- **Sorun:** Yerel kucuk gorsel model ipin nereye baglandigini, serenin kac yelken tasidigini metinden kuramaz; ne kadar ayrintili tarif yazilirsa yazilsin ipler birbirine girdi (Kalyon olcumu). Sorun tek bir film degil, her kritik nesne icin gecerli.
+- **Kalici Kural:**
+  - Kritik tasit referansi `gorsel nesne` ile (varsayilan `--yol otomatik`) kural tabanli iskeletten uretilir: `_iskelet.py` + `_iskelet_gemi.html` (three.js, yerel, internetsiz) yapiyi geometriyle kurar (sudalar kuvvet plakasindan direk topuna, komsu sudalar arasi paralel ratline, stay'ler, serenler, kic galerisi, fenerler); FLUX duzenlemesi yalniz boyar (`__iskelet__<tohum>.png`). Ham kareler `01_bible/referans/nesne/_iskelet/` altinda, aday listesine girmez.
+  - Yol karari gorunur ve degistirilebilir: yan dosyada `yol`, `aci`, `iskelet_param`, `guvence` (yuksek denetim gecti, orta denetlenemedi, dusuk sahne karesi ya da denetim kaldi), nesne kaydinda `referans_yolu` ve `iskelet_param` (GUI). Denetim yalniz tabloda `sayilabilir` alanlari sorar (direk, top deligi, fener, kic); ip duzeni gibi ince seyler gozle denetlenir.
+  - Denetim tutmazsa bir kez `+17` tohumla yeniden denenir; iki kez tutmazsa `kontrol_gerekli`. Pilot ilk `aday:` satirini secer: en guvenli aday ilk yazilir.
+  - Bilesen eksikse (three.js, node, capture.mjs, Chrome) ya da aile yoksa sahne karesine dusulur ve neden yazilir. Kaynak aramasi (Commons) artik varsayilan degil (`kaynak_arama: false`); hat tamamen cevrimdisi calisir.
+  - Yeni aile eklemek: `_iskelet.AILELER`'e ad, sablon, sayisal parametreler ve `koru` metni; tabloda alt tur `sayilabilir` alanlari.
+- **Olcum [olculdu, 28.11.2026, tek aile]:** ratline merdivenleri duzenli, ayni gemi uc kamera acisinda tutarli; yelkenler tup gibi, FLUX bazen parca ekler/dusurur. AMAT kalitesi tam yakalanmadi.

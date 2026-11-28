@@ -90,3 +90,23 @@ def test_alan_durumu_kart_adindan_ya_da_degerden_var_sayar(tablo):
     assert durum == {"masts": True, "stern": False}
     durum = {a["id"]: a["var"] for a in m.alan_durumu(gemi, [{"ad": "castle", "deger": "high stern castle"}])}
     assert durum == {"masts": False, "stern": True}                  # ad tablodan farkli olsa da deger anahtar sozcugu icerirse var
+
+
+def test_sozcuk_var_tam_sozcuk_ve_cogul_ama_alt_dizge_degil():
+    assert m.sozcuk_var("car", "a vintage car at dusk") and m.sozcuk_var("ship", "three ships at anchor")
+    for yanlis in ("carved wooden chest", "silk scarf", "playing card", "business ledger", "restraint", "planetarium globe",
+                   "friendship trophy", "craftsmanship award", "assailant"):
+        assert not any(m.sozcuk_var(k, yanlis) for k in ("car", "bus", "train", "plane", "ship", "sail")), yanlis
+
+
+def test_sozcuk_var_yildiz_govde_eki_kabul_eder():
+    assert m.sozcuk_var("kalyon*", "osmanli kalyonu") and m.sozcuk_var("gemi*", "savas gemisi")
+    assert not m.sozcuk_var("gemi*", "regemi")                      # yildiz yalniz sozcuk BASINDA govde
+
+
+def test_gercek_tabloda_yelkenli_ve_genel_tekne_ayri():
+    t = m.yukle()
+    assert m.alt_tur(t, "tasit", "17th-century Ottoman galleon")["id"] == "gemi_yelkenli"
+    assert m.alt_tur(t, "tasit", "Osmanli kalyonu")["id"] == "gemi_yelkenli"
+    for modern in ("a rusty motor fishing boat", "container ship at port", "bronze vessel", "savas gemisi"):
+        assert m.alt_tur(t, "tasit", modern)["id"] == "genel_tekne", modern

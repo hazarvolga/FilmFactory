@@ -83,12 +83,23 @@ def _check(slug: str, group: str, ad: str) -> tuple[Path, str, str]:
     return get_project_dir(slug), sub, folder
 
 
-def _candidates(film: Path, folder: str, ad: str) -> list[dict[str, str]]:
+def _yan_bilgi(p: Path) -> dict[str, Any]:
+    """Adayin yan dosyasindan (<dosya>.json) uretim yolu rozeti: yol, aci, guvence, kontrol_gerekli."""
+    yan = p.with_name(p.name + ".json")
+    try:
+        veri = json.loads(yan.read_text(encoding="utf-8")) if yan.exists() else {}
+    except ValueError:
+        return {}
+    return {k: veri[k] for k in ("yol", "aci", "guvence") if isinstance(veri.get(k), str)} | (
+        {"kontrol_gerekli": True} if veri.get("kontrol_gerekli") is True else {})
+
+
+def _candidates(film: Path, folder: str, ad: str) -> list[dict[str, Any]]:
     kl = film / "01_bible" / "referans" / folder
     files = sorted((p for p in kl.glob(f"{ad}__*") if p.suffix.lower() in IMG_SUFFIX),
                    key=lambda p: p.stat().st_mtime, reverse=True) if kl.exists() else []
     return [{"rel_path": str(p.relative_to(film)), "name": p.name, "kind": _kind(p.name),
-             "revize": _kind(p.name) in ("revize", "turetilmis")} for p in files]
+             "revize": _kind(p.name) in ("revize", "turetilmis"), **_yan_bilgi(p)} for p in files]
 
 
 IMG_SUFFIX = {".png", ".jpg", ".jpeg", ".webp"}
@@ -101,10 +112,12 @@ def _kind(name: str) -> str:
         return "storyboard"
     if re.search(r"__f\d+\.png$", name):   # gercek kaynaktan turetilmis nesne referansi (tek nesneli gorsel)
         return "turetilmis"
+    if "__iskelet__" in name and not re.search(r"__r\d+\.png$", name):   # kural tabanli iskeletten boyanmis referans
+        return "iskeletten"
     return "revize" if re.search(r"__r\d+\.png$", name) else "aday"
 
 
-def _all_candidates(film: Path, folder: str) -> dict[str, list[dict[str, str]]]:
+def _all_candidates(film: Path, folder: str) -> dict[str, list[dict[str, Any]]]:
     """Candidates of every id in a reference folder (also ids that are not saved in continuity.json yet)."""
     kl = film / "01_bible" / "referans" / folder
     ids = {p.name.split("__")[0] for p in kl.glob("*__*") if p.suffix.lower() in IMG_SUFFIX} if kl.exists() else set()
