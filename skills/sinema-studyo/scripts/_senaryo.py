@@ -6,6 +6,7 @@ import json
 import re
 
 import _ortak
+import _tarif
 import _yorumcu
 
 KIMLIK_GRUPLARI = {"karakterler": "characters", "mekan": "locations", "saat": "time_of_day", "nesneler": "objects"}
@@ -428,6 +429,8 @@ def plan_taslagi(film):
             plan["form_transition"] = gecisler
             plan["start_characters"] = bas_kar
             plan["end_characters"] = bit_kar
+        kart = _tarif.varsayilan_niyet_karti(plan, sahne=s, cont=cont)
+        plan = {**_tarif.plana_uygula(plan, kart), "niyet": kart}
         out.append(plan)
     return out
 

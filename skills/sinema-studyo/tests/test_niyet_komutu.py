@@ -64,16 +64,17 @@ def test_model_kaynagi_modelle_isaretlenir(tmp_path):
     assert _shot(film, "a")["niyet"]["kaynak"]["plan_turu"] == "model"
 
 
-def test_model_hatasinda_shotlist_degismez(tmp_path):
+def test_model_hatasinda_deterministik_taslak_kart_kurulur(tmp_path):
     film = _film(tmp_path, shots=["a"])
-    once = (film / "03_previz/shotlist.json").read_text()
 
     def patla(s, mevcut=None):
         raise _yorumcu.YorumHatasi("kapali")
 
-    with pytest.raises(SystemExit):
-        niyet.yaz(film, "a", "x", yorumla=patla)
-    assert (film / "03_previz/shotlist.json").read_text() == once
+    r = niyet.yaz(film, "a", "polis arabasi kovalamacasi", yorumla=patla)
+    assert r["durum"] == "tamam" and "uyari" in r
+    shot = _shot(film, "a")
+    assert shot["niyet"]["kaynak"]["plan_turu"] == "taslak"
+    assert shot["start_state"] and "establish the place" not in shot["start_state"].lower()
 
 
 def test_var_olan_kart_yeniden_olmadan_ezilmez(tmp_path):
@@ -184,7 +185,7 @@ def test_cli_eksik_durumda_cikis_sifir_ve_soru_basilir(cli, monkeypatch):
     assert kod == 0 and "SORU:" in out and "durum     eksik" in out
 
 
-def test_cli_model_hatasinda_cikis_iki_ve_bosalt_bir_kez(cli, monkeypatch):
+def test_cli_model_hatasinda_yedek_kart_kurar_uyarir_ve_bosalt_bir_kez(cli, monkeypatch):
     calistir, bosalt, film = cli
 
     def patla(s, mevcut=None):
@@ -192,7 +193,8 @@ def test_cli_model_hatasinda_cikis_iki_ve_bosalt_bir_kez(cli, monkeypatch):
 
     monkeypatch.setattr(_yorumcu, "yorumla", patla)
     kod, _, err = calistir("yaz", str(film), "a", "x y")
-    assert kod == 2 and "kapali" in err
+    assert kod == 0 and "kapali" in err and "UYARI" in err
+    assert _shot(film, "a")["niyet"]["durum"] == "tamam"
     assert len(bosalt) == 1
 
 

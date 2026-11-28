@@ -191,10 +191,247 @@
           "gerceklar": []
         },
         {
+          "id": "hava_arac",
+          "ad": "aircraft",
+          "anahtar": [
+            "aircraft",
+            "airplane",
+            "plane",
+            "helicopter",
+            "jet",
+            "glider",
+            "ucak*"
+          ],
+          "min_kelime": 40,
+          "alanlar": [
+            {
+              "id": "wings_rotors",
+              "soru": "wing or rotor layout and count",
+              "anahtar": [
+                "wing",
+                "rotor",
+                "propeller"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "fuselage",
+              "soru": "fuselage shape and canopy",
+              "anahtar": [
+                "fuselage",
+                "canopy",
+                "cockpit"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "tail",
+              "soru": "tail and control surfaces",
+              "anahtar": [
+                "tail",
+                "fin",
+                "stabilizer",
+                "stabiliser"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "colour_material",
+              "soru": "main colours, materials and markings",
+              "anahtar": [
+                "colour",
+                "color",
+                "metal",
+                "marking",
+                "paint",
+                "aluminium",
+                "aluminum"
+              ],
+              "sayilabilir": false
+            }
+          ],
+          "gerceklar": []
+        },
+        {
+          "id": "polis_araci",
+          "ad": "police car",
+          "anahtar": [
+            "police car",
+            "police_car",
+            "patrol car",
+            "patrol_car",
+            "squad car",
+            "cruiser",
+            "polis arac*",
+            "polis arab*",
+            "polis_arac*",
+            "polis*"
+          ],
+          "min_kelime": 40,
+          "alanlar": [
+            {
+              "id": "wheels",
+              "soru": "four aligned rubber wheels with rims resting flat on the ground inside wheel arches",
+              "anahtar": [
+                "wheel",
+                "tire",
+                "tyre",
+                "rim"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "headlights",
+              "soru": "two front headlights, front grille and front bumper",
+              "anahtar": [
+                "headlight",
+                "light",
+                "grille",
+                "bumper"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "windshield",
+              "soru": "windshield, rear window and side cabin windows",
+              "anahtar": [
+                "windshield",
+                "windscreen",
+                "window",
+                "glass"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "doors",
+              "soru": "four side doors with side mirrors and handles",
+              "anahtar": [
+                "door",
+                "mirror"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "lightbar",
+              "soru": "roof-mounted police lightbar with blue and red beacons",
+              "anahtar": [
+                "lightbar",
+                "siren",
+                "beacon",
+                "roof light",
+                "tepe lamba"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "body_livery",
+              "soru": "sedan or SUV body proportions, police livery colours and markings",
+              "anahtar": [
+                "body",
+                "sedan",
+                "suv",
+                "livery",
+                "paint",
+                "colour",
+                "color",
+                "marking"
+              ],
+              "sayilabilir": false
+            }
+          ],
+          "gerceklar": []
+        },
+        {
+          "id": "otomobil",
+          "ad": "automobile",
+          "anahtar": [
+            "car",
+            "stolen_car",
+            "getaway car",
+            "sedan",
+            "coupe",
+            "suv",
+            "hatchback",
+            "taxi",
+            "vehicle",
+            "araba*",
+            "otomobil*",
+            "kacis",
+            "kaçış",
+            "taksi*"
+          ],
+          "min_kelime": 40,
+          "alanlar": [
+            {
+              "id": "wheels",
+              "soru": "four aligned rubber wheels with rims resting flat on the ground inside wheel arches",
+              "anahtar": [
+                "wheel",
+                "tire",
+                "tyre",
+                "rim"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "headlights",
+              "soru": "two front headlights, front grille and bumpers",
+              "anahtar": [
+                "headlight",
+                "light",
+                "grille",
+                "bumper"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "windshield",
+              "soru": "windshield, rear window and side cabin windows",
+              "anahtar": [
+                "windshield",
+                "windscreen",
+                "window",
+                "glass"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "doors",
+              "soru": "side doors (two or four) with side mirrors and handles",
+              "anahtar": [
+                "door",
+                "mirror"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "body_colour",
+              "soru": "body style (sedan, coupe or SUV), proportions, main colour and finish",
+              "anahtar": [
+                "body",
+                "sedan",
+                "coupe",
+                "suv",
+                "paint",
+                "colour",
+                "color",
+                "black",
+                "white",
+                "red",
+                "blue",
+                "silver",
+                "grey",
+                "gray"
+              ],
+              "sayilabilir": false
+            }
+          ],
+          "gerceklar": []
+        },
+        {
           "id": "kara_arac",
           "ad": "land vehicle",
           "anahtar": [
-            "car",
             "truck",
             "bus",
             "train",
@@ -204,7 +441,6 @@
             "motorcycle",
             "bicycle",
             "tank",
-            "araba*",
             "arac*",
             "tren*"
           ],
@@ -264,68 +500,6 @@
                 "door"
               ],
               "sayilabilir": true
-            }
-          ],
-          "gerceklar": []
-        },
-        {
-          "id": "hava_arac",
-          "ad": "aircraft",
-          "anahtar": [
-            "aircraft",
-            "airplane",
-            "plane",
-            "helicopter",
-            "jet",
-            "glider",
-            "ucak*"
-          ],
-          "min_kelime": 40,
-          "alanlar": [
-            {
-              "id": "wings_rotors",
-              "soru": "wing or rotor layout and count",
-              "anahtar": [
-                "wing",
-                "rotor",
-                "propeller"
-              ],
-              "sayilabilir": true
-            },
-            {
-              "id": "fuselage",
-              "soru": "fuselage shape and canopy",
-              "anahtar": [
-                "fuselage",
-                "canopy",
-                "cockpit"
-              ],
-              "sayilabilir": false
-            },
-            {
-              "id": "tail",
-              "soru": "tail and control surfaces",
-              "anahtar": [
-                "tail",
-                "fin",
-                "stabilizer",
-                "stabiliser"
-              ],
-              "sayilabilir": true
-            },
-            {
-              "id": "colour_material",
-              "soru": "main colours, materials and markings",
-              "anahtar": [
-                "colour",
-                "color",
-                "metal",
-                "marking",
-                "paint",
-                "aluminium",
-                "aluminum"
-              ],
-              "sayilabilir": false
             }
           ],
           "gerceklar": []

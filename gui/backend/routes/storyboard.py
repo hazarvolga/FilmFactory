@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any, Literal
@@ -12,6 +13,7 @@ from pydantic import BaseModel, Field
 from ..approvals import apply_to_storyboard, read_approvals, set_keyframe_gate
 from ..editors import (
     archive_keyframe_version,
+    atomic_write_json,
     order_state,
     reorder_shots,
     undo_reorder,
@@ -44,7 +46,7 @@ class ShotMetaPatchRequest(BaseModel):
 class KeyframeGenerateRequest(BaseModel):
     shot_id: str
     katman: str = "taslak"
-    seed: int = 101
+    seed: int | None = None
     dry_run: bool = True
     confirm_token: str | None = None
 
@@ -159,11 +161,109 @@ def _shot_has_locked_refs(slug: str, shot_id: str) -> bool:
     return False
 
 
+PLACEHOLDER_START_STATES = frozenset({
+    "",
+    "establish the place and the scale",
+    "establish the place and scale",
+})
+
+
+def _default_shot_seed(slug: str, shot_id: str) -> int:
+    """Deterministic per-shot seed from slug + shot_id (avoids duplicate 101 across all shots)."""
+    digest = hashlib.sha256(f"{slug}:{shot_id}".encode("utf-8")).digest()
+    return 1000 + (int.from_bytes(digest[:4], "big") % 990000)
+
+
+def _continuity_desc(entry: Any) -> str:
+    if isinstance(entry, str):
+        return entry.strip()
+    if isinstance(entry, dict):
+        return str(entry.get("description") or entry.get("lock_tokens") or entry.get("tarif") or "").strip()
+    return ""
+
+
+def _ensure_shot_scene_context(slug: str, shot_id: str) -> None:
+    """Populates concrete scene-grounded start_state/action/niyet from senaryo.json + continuity.json
+    whenever a shot has an empty or placeholder start_state so FLUX never renders an unrelated stock scene."""
+    film_dir = get_project_dir(slug)
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    if not sl_path.exists():
+        return
+    try:
+        sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    except ValueError:
+        return
+    shot = next((s for s in sl.get("shots", []) if s.get("id") == shot_id), None)
+    if not shot:
+        return
+
+    cur_start = str(shot.get("start_state") or "").strip().lower()
+    needs_start = cur_start in PLACEHOLDER_START_STATES
+    needs_niyet = not shot.get("niyet")
+    if not needs_start and not needs_niyet:
+        return
+
+    cont_path = film_dir / "continuity.json"
+    cont = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
+    sen_path = film_dir / "02_senaryo" / "senaryo.json"
+    sahneler = (json.loads(sen_path.read_text(encoding="utf-8")).get("sahneler") or []) if sen_path.exists() else []
+    sahne = next(
+        (sc for sc in sahneler if shot_id in (sc.get("planlar") or []) or sc.get("no") == shot.get("scene")),
+        {},
+    )
+
+    en_parts: list[str] = []
+    for grp, key in (("characters", "characters"), ("objects", "props")):
+        tbl = cont.get(grp) or {}
+        ids = list(shot.get(key) or []) or list(tbl.keys())[:3]
+        for eid in ids:
+            d = _continuity_desc(tbl.get(eid))
+            if d:
+                en_parts.append(d.rstrip("."))
+    for grp, key in (("locations", "location"), ("time_of_day", "time")):
+        tbl = cont.get(grp) or {}
+        eid = shot.get(key) or next(iter(tbl.keys()), "")
+        if eid and eid in tbl:
+            d = _continuity_desc(tbl.get(eid))
+            if d:
+                en_parts.append(d.rstrip("."))
+
+    cam = ", ".join(x for x in (str(shot.get("size") or "").strip(), str(shot.get("angle") or "").strip(), str(shot.get("move") or "").strip()) if x)
+    scene_tr = str(shot.get("notes_tr") or sahne.get("olay") or shot.get("purpose") or sahne.get("baslik") or shot_id).strip()
+    en_ctx = ", ".join(dict.fromkeys(en_parts))
+    concrete_start = f"{cam}, {en_ctx}".strip(", ") if en_ctx else (cam or scene_tr)
+    concrete_action = en_ctx or scene_tr
+
+    if needs_start:
+        shot["start_state"] = concrete_start
+        if not str(shot.get("action") or "").strip():
+            shot["action"] = concrete_action
+    if needs_niyet:
+        shot["niyet"] = {
+            "soz": scene_tr,
+            "plan_turu": "takip" if "track" in cam.lower() else "duragan",
+            "asil_an": scene_tr,
+            "baslangic": scene_tr,
+            "bitis": scene_tr,
+            "ses_olayi": str(shot.get("audio_tr") or shot.get("audio") or "ortam sesi"),
+            "kesilemez": False,
+            "en": {"start_state": concrete_start, "action": concrete_action, "end_state": concrete_start, "ses": "natural ambience only"},
+            "kaynak": {a: "tarif" for a in ("plan_turu", "asil_an", "baslangic", "bitis", "ses_olayi", "kesilemez")},
+            "duzeltmeler": [],
+            "durum": "tamam",
+        }
+    atomic_write_json(sl_path, sl)
+
+
 @router.post("/projects/{slug}/keyframes/generate")
 async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[str, Any]:
     validate_slug(slug)
     if body.katman not in ("taslak", "orta", "kilit"):
         raise HTTPException(status_code=400, detail="katman taslak, orta veya kilit olmalidir.")
+
+    eff_seed = body.seed if body.seed is not None else _default_shot_seed(slug, body.shot_id)
+    if not body.dry_run:
+        _ensure_shot_scene_context(slug, body.shot_id)
 
     if _shot_has_locked_refs(slug, body.shot_id):
         subcmd = "gorsel"
@@ -177,7 +277,7 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
             "--aday",
             "1",
             "--seed",
-            str(body.seed),
+            str(eff_seed),
         ]
     else:
         subcmd = "medya"
@@ -190,7 +290,7 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
             "--katman",
             body.katman,
             "--seed",
-            str(body.seed),
+            str(eff_seed),
         ]
 
     if body.dry_run:
@@ -202,6 +302,7 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
             "stdout": out,
             "stderr": err,
             "confirm_token": token,
+            "seed": eff_seed,
         }
 
     dry_run_store.verify_and_consume(body.confirm_token, [subcmd, *argv])
@@ -212,7 +313,7 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
         slug=slug,
         is_gpu=True,
     )
-    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream", "seed": eff_seed}
 
 
 @router.post("/projects/{slug}/keyframes/regional-edit")

@@ -83,6 +83,49 @@ def tek_gorunum(yol):
     return hedef
 
 
+def yuz_kirp(yol):
+    """Yakin plan (CU/ECU/MCU) icin karakter referansinin ust/yuz kirpmasini (`<ad>__yuz.png`) uretir.
+    Okunamayan veya cok kucuk gorsellerde guvenle `tek_gorunum` ciktisina doner."""
+    tek = Path(tek_gorunum(yol))
+    if tek.stem.endswith("__yuz"):
+        return tek
+    hedef = tek.with_name(f"{tek.stem}__yuz.png")
+    try:
+        if hedef.exists() and hedef.stat().st_mtime >= tek.stat().st_mtime:
+            return hedef
+        import numpy as np
+        import gorsel
+        img = gorsel.oku(tek)
+    except Exception:  # noqa: BLE001
+        return tek
+    h, w = img.shape[:2]
+    if h < 64 or w < 64:
+        return tek
+    kenar = max(2, int(min(h, w) * 0.04))
+    cerceve = np.concatenate([img[:kenar].reshape(-1, 3), img[-kenar:].reshape(-1, 3),
+                              img[:, :kenar].reshape(-1, 3), img[:, -kenar:].reshape(-1, 3)])
+    zemin = np.median(cerceve, axis=0)
+    figur = np.abs(img.astype(np.int16) - zemin.astype(np.int16)).max(axis=2) > ZEMIN_FARKI
+    ys = np.where(figur.mean(axis=1) > SUTUN_DOLULUK)[0]
+    if len(ys) >= 8:
+        fig_h = int(ys[-1] - ys[0])
+        y0 = max(0, int(ys[0]) - int(h * 0.04))
+        y1 = min(h, y0 + max(int(h * 0.36), int(fig_h * 0.38)))
+    else:
+        y0, y1 = 0, int(h * 0.42)
+    ust = figur[y0:y1]
+    xs = np.where(ust.mean(axis=0) > SUTUN_DOLULUK)[0]
+    if len(xs) >= 8:
+        pay = max(12, int((xs[-1] - xs[0]) * 0.30))
+        x0, x1 = max(0, int(xs[0]) - pay), min(w, int(xs[-1]) + pay)
+    else:
+        x0, x1 = 0, w
+    if (y1 - y0) < 32 or (x1 - x0) < 32:
+        return tek
+    gorsel.yaz(img[y0:y1, x0:x1], hedef)
+    return hedef
+
+
 SAYIM_SEMA = {"type": "object", "additionalProperties": False, "required": ["kisi"],
               "properties": {"kisi": {"type": "integer"}}}
 SAYIM_ISTEM = ("Count the distinct human beings visible in this image (count every person, including duplicates "

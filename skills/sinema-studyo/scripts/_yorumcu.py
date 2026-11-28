@@ -244,6 +244,8 @@ def _ingilizce(soz, kart, gonder, baglam=None):
         ayrinti = "; ".join(f"{k}: {' '.join(v)}" for k, v in turkce.items())
         raise YorumHatasi(f"Ingilizce alanlarda Turkce kaldi ({ayrinti}); tekrar deneyin ya da karti "
                           "--kart <kart.json> ile elle verin")
+    if str(en.get("baslangic") or "").strip().lower().rstrip(".") in ("establish the place and the scale", "establish the scene"):
+        raise YorumHatasi("model yer tutucu baslangic dondurdu ('establish the place and the scale')")
     sonuc = {k: en[k].strip() for k in EN_ANAHTARLARI}
     for k in EN_GORSEL_ANAHTARLARI:
         if isinstance(en.get(k), str) and en[k].strip():

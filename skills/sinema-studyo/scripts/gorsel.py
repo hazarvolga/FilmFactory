@@ -43,6 +43,7 @@ mlx-gen veya kendi argv sablonun. Bayraklar surume gore degisebilir: ilk kullani
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -463,6 +464,55 @@ def k_mekan(a):
     print(f"Siradaki: gorsel.py onayla {a.film} --mekan {a.ad} --dosya <secilen>. Ekranlar gri: icerik sonra bindirilir.")
 
 
+CERRAHI_SEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["subject", "clothing", "environment", "lighting", "composition"],
+    "properties": {
+        "subject": {"type": "string"},
+        "clothing": {"type": "string"},
+        "environment": {"type": "string"},
+        "lighting": {"type": "string"},
+        "composition": {"type": "string"},
+    },
+}
+CERRAHI_ISTEM = (
+    "Describe this reference image concisely in English as structured JSON with 5 fields: "
+    "subject (identity, age, face, hair or fur, anatomy), clothing (or markings if bare), "
+    "environment (background, props, setting), lighting (light direction, color temperature, mood), "
+    "composition (framing, camera angle, number of views). Reply as JSON."
+)
+
+
+def cerrahi_zarf_istem(talimat, ozne):
+    """Yapilandirilmis koruma zarfi: yalniz istenen bolumu degistir, geri kalan her seyi koru."""
+    return (
+        f"MODIFY ONLY: {talimat}. "
+        "PRESERVE UNCHANGED: [identity, anatomy, palette, lighting, background]. "
+        f"Keep everything else identical to image 1: the same {ozne}, composition, "
+        "number of views, background and lighting. Change only what is described."
+    )
+
+
+def cerrahi_json_istem(kaynak, talimat, ozne="subject", gonder=None):
+    """Gorseli yerel goru modeliyle 5 alanli JSON'a ayirir ve yalniz hedeflenen degisikligi yamalar.
+    Goru modeli kapaliysa/basarisizsa yapilandirilmis koruma zarfina guvenle duser."""
+    try:
+        bolum = _referans.goru_json(kaynak, CERRAHI_ISTEM, CERRAHI_SEMA, "cerrahi_analiz", gonder=gonder, max_tokens=400)
+        if not isinstance(bolum, dict) or not any(str(bolum.get(k) or "").strip() for k in ("subject", "environment", "composition")):
+            return cerrahi_zarf_istem(talimat, ozne)
+        spec = json.dumps({"preserve": {k: str(bolum.get(k) or "").strip() for k in CERRAHI_SEMA["required"]},
+                           "modify_only": talimat}, ensure_ascii=False)
+        return (
+            f"JSON_EDIT_SPEC: {spec}. "
+            "PRESERVE UNCHANGED: [identity, anatomy, palette, lighting, background] and every JSON field not targeted by modify_only. "
+            f"MODIFY ONLY: {talimat}. Keep everything else identical to image 1: the same {ozne}, composition, "
+            "number of views, background and lighting."
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return cerrahi_zarf_istem(talimat, ozne)
+
+
 def k_revize(a):
     """Secili adaydan DUZENLEME ile yeni aday (r1, r2, ...). Eski aday silinmez; yonetmen ikisini karsilastirir."""
     film = _ortak.film_yolu(a.film)
@@ -501,9 +551,10 @@ def k_revize(a):
             ozne = _KARAKTER_KELIME[tur]
         else:
             ozne = "place" if alan == "mekan" else "object" if alan == "nesne" else "set"
-        prompt = (f"{talimat}. Keep everything else identical to image 1: the same "
-                  f"{ozne}, composition, "
-                  "number of views, background and lighting. Change only what is described.")
+        if getattr(a, "cerrahi", False) and not a.dry_run:
+            prompt = cerrahi_json_istem(kaynak.resolve(), talimat, ozne)
+        else:
+            prompt = cerrahi_zarf_istem(talimat, ozne)
     calistir_motor("edit", prompt, out, 1664, 928, a.seed, [kaynak.resolve()], a.dry_run)
     print(f"aday: {out}")
 
@@ -776,9 +827,31 @@ def insan_yasak_mi(brief_metin):
     return False
 
 
+_YER_TUTUCU_START = frozenset({
+    "establish the place and the scale",
+    "establish the place and scale",
+    "establish the scene",
+    "establishing shot",
+})
+
+
+def _start_state_gecerli(deger):
+    """Bos veya sablon yer tutucu ('establish the place and the scale') ise '' doner."""
+    s = str(deger or "").strip()
+    if not s or s.rstrip(". ").lower() in _YER_TUTUCU_START:
+        return ""
+    return s
+
+
+def plan_tohumu(film_slug, shot_id, base=42):
+    """Film + plan kimliginden deterministik tohum (farkli filmler/planlar ayni 42 karesini tekrarlamasin)."""
+    ham = hashlib.sha256(f"{film_slug}:{shot_id}:{base}".encode("utf-8")).digest()
+    return 100 + (int.from_bytes(ham[:4], "big") % 900000)
+
+
 def kare_sahnesi(shot, hangi, cont=None):
-    """Keyframe sahne metni. baslangic: start_state (+ tekrar etmeyen poz/sahneleme action'i) + baglam;
-    bitis: end_prompt + baglam; start_state yoksa eski bicim + baglam."""
+    """Keyframe sahne metni. baslangic: gecerli start_state (+ tekrar etmeyen poz/sahneleme action'i) + baglam;
+    yer tutucu veya bos start_state durumunda 3 bloklu [KARAKTER/NESNE] + [MEKAN/ISIK] + [AKSIYON/BASLIK] kurulur."""
     boyut, aci = shot.get("size"), shot.get("angle")
     isik = shot.get("lighting") or shot.get("light")
     baglam = [_baglam_tarifi(cont, "locations", shot.get("location")),
@@ -791,12 +864,27 @@ def kare_sahnesi(shot, hangi, cont=None):
         if not shot.get("end_prompt"):
             hata(f"{shot.get('id')}: end_prompt yok; bitis karesi icin once 'niyet yaz' ile karti yazin")
         parcalar = [boyut, aci, shot["end_prompt"], *baglam]
-    elif shot.get("start_state"):
-        act = str(shot.get("action") or "").strip()
-        ek_act = act if (len(act.split()) >= 2 and act.lower() not in str(shot["start_state"]).lower()) else ""
-        parcalar = [boyut, aci, shot["start_state"], ek_act, *baglam]
     else:
-        parcalar = [boyut, aci, shot.get("move") and f"camera {shot['move']}", shot.get("action"), *baglam]
+        ss = _start_state_gecerli(shot.get("start_state"))
+        if ss:
+            act = str(shot.get("action") or "").strip()
+            ek_act = act if (len(act.split()) >= 2 and act.lower() not in ss.lower()) else ""
+            parcalar = [boyut, aci, ss, ek_act, *baglam]
+        else:
+            act = str(shot.get("action") or "").strip()
+            if not act:
+                ozne_parca = []
+                for c in shot.get("characters") or []:
+                    t = _ortak.sureklilik_tarifi(((cont or {}).get("characters") or {}).get(c)).strip().rstrip(".")
+                    if t:
+                        ozne_parca.append(t)
+                for pr in shot.get("props") or []:
+                    t = _ortak.sureklilik_tarifi(((cont or {}).get("objects") or {}).get(pr)).strip().rstrip(".")
+                    if t:
+                        ozne_parca.append(t)
+                baslik = str(shot.get("purpose") or shot.get("notes_tr") or "").strip()
+                act = ", ".join(x for x in ("; ".join(ozne_parca), baslik) if x)
+            parcalar = [boyut, aci, shot.get("move") and f"camera {shot['move']}", act, *baglam]
     return ", ".join(x for x in parcalar if x)
 
 
@@ -855,11 +943,11 @@ def k_kare(a):
             tarif_c = _ortak.sureklilik_tarifi(kayit_c).strip().rstrip(".")
             r = _ortak.sureklilik_ref(kayit_c)
             if r:
-                tek = _referans.tek_gorunum(film / r)   # 3 gorunumlu pano kisiyi ikilendiriyordu
+                tek = _referans.yuz_kirp(film / r) if (yakin and tur == "insan") else _referans.tek_gorunum(film / r)
                 refler.append(tek)
-                if any(i in Path(tek).name for i in _referans.PANO_ISARETLERI) and not Path(tek).stem.endswith("__tek"):
+                if any(i in Path(tek).name for i in _referans.PANO_ISARETLERI) and not Path(tek).stem.endswith(("__tek", "__yuz")):
                     coklu_pano = True
-                rol = roller.get(c, "identity reference")
+                rol = roller.get(c, "close-up face identity reference" if Path(tek).stem.endswith("__yuz") else "identity reference")
                 adlar.append(f"the {_karakter.KELIME[tur][0]} from image {len(refler)} ({c}; {rol})"
                              + (f", {tarif_c}" if tarif_c else ""))
             else:
@@ -897,8 +985,9 @@ def k_kare(a):
         kurallar = _gorsel_kurallar_metni(cont, aktif_kar, insansiz=insansiz)
         rel_scale = str(s.get("relative_scale") or "").strip().rstrip(".")
         sahne = sahneler[ne]
+        baslangic_tohum = a.seed if a.seed is not None else plan_tohumu(film.name, s["id"])
         for i in range(a.aday):
-            seed = a.seed + i
+            seed = baslangic_tohum + i
             out = kl / f"{s['id']}__{'eskiz' if a.mod == 'eskiz' else 'ref'}__s{seed}{sonek}.png"
             _kare_uret(
                 a, out, sahne, seed,
@@ -1304,10 +1393,11 @@ def main():
     p = alt.add_parser("nesne-plan"); p.add_argument("film"); p.add_argument("--nesne", required=True); p.add_argument("--planlar", default="")
     p = alt.add_parser("revize"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne"); p.add_argument("--saat")
     p.add_argument("--foto", action="store_true", help="--dosya gercek bir yer/nesne fotografi: sekli referans alip tarife gore yeniden kur")
+    p.add_argument("--cerrahi", action="store_true", help="gorseli VLM ile JSON alanlarina ayirip yalniz hedef alani degistir")
     p.add_argument("--dosya", required=True); p.add_argument("--talimat", required=True)
     p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p = alt.add_parser("kare"); p.add_argument("film"); p.add_argument("--shot", required=True)
-    p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=None)
     p.add_argument("--mod", choices=["foto", "eskiz"], default="foto"); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--hangi", choices=["baslangic", "bitis", "ikisi"], help="varsayilan: kartta iki_kare ise ikisi, yoksa baslangic")
     p = alt.add_parser("duzelt"); p.add_argument("goruntu"); p.add_argument("--bolge"); p.add_argument("--maske")

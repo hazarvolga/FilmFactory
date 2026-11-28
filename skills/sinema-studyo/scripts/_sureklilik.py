@@ -38,6 +38,9 @@ concrete and visual.
   one separate character entry for EACH distinct form. Never write a placeholder entry (none, unknown, n/a).
 - locations: each distinct place, including its built parts (columns, walls, floors, beams, scaffolding, landscape):
   those belong to the location description, never to objects.
+  ACTION-LOCATION COMPATIBILITY: the location geometry MUST physically fit the story's action. Whenever the story involves a car
+  chase, police pursuit, speeding or fleeing vehicles, ALWAYS describe wide multi-lane urban avenues, boulevards or open asphalt
+  highways with room for high-speed vehicles — NEVER narrow alleys, cobblestone lanes or pedestrian streets.
 - objects: each distinct hero object the story handles or shows: product, hand-held tool, device, vehicle, scale model
   or diagram. For every object also pick tur: tasit (ship, car, aircraft, train), yapi (a standalone landmark or building
   shown as the subject), silah (weapon), donem_esya (historical artifact or period costume piece), urun (consumer product),
@@ -140,6 +143,57 @@ YARATIK_VARSAYILAN = {
     "beast": "a massive wild beast with thick dark fur and sharp fangs",
 }
 DONUSUM_IPUCU = re.compile(r"\b(d[oö]n[uü][sş]|transform|turns?\s+into|becomes?\s+a)\w*", re.IGNORECASE)
+_ARAC_KOVALAMACA_RE = re.compile(
+    r"\b(car\s+chase|police\s+pursuit|police\s+car|stolen\s+car|high[- ]speed\s+pursuit|vehicle\s+pursuit|"
+    r"araba\w*|otomobil\w*|polis\w*|kovalamaca\w*|ka[cç][iı][sş]\w*|takip\w*)\b",
+    re.IGNORECASE,
+)
+_ARAC_VARLIK_RE = re.compile(
+    r"\b(car|cars|vehicle|vehicles|sedan|coupe|suv|truck|police|araba|otomobil|ara[cç]|polis|kovalamaca|pursuit|chase)\b",
+    re.IGNORECASE,
+)
+_DAR_SOKAK_RE = re.compile(
+    r"\b(narrow|alley|alleyway|cobblestone|cobble|pedestrian|footpath|tight\s+lane|cramped\s+street|dar\s+sokak|arnavut)\w*",
+    re.IGNORECASE,
+)
+_YOL_MEKAN_RE = re.compile(
+    r"\b(street|streets|road|roads|alley|alleyway|lane|avenue|boulevard|city|urban|downtown|district|sokak|cadde|yol|sehir|şehir)\b",
+    re.IGNORECASE,
+)
+
+
+def aksiyon_mekan_uyumu_duzelt(oneri, hikaye, uyarilar=None):
+    """Arac kovalamacasi / polis takibi iceren hikayelerde dar/arnavut kaldirimli sokak tariflerini genis asfalt bulvara yukseltir."""
+    locs = oneri.get("locations") or {}
+    if not locs:
+        return []
+    varlik_metni = " ".join(
+        str(v) for g in ("objects", "characters") for v in (oneri.get(g) or {}).values()
+    )
+    baglam = f"{hikaye or ''}\n{varlik_metni}"
+    if not (_ARAC_KOVALAMACA_RE.search(baglam) and _ARAC_VARLIK_RE.search(baglam)):
+        return []
+    duzeltilen = []
+    for oid, tarif in list(locs.items()):
+        birlesik = f"{oid.replace('_', ' ')} {tarif}"
+        if not (_YOL_MEKAN_RE.search(birlesik) and _DAR_SOKAK_RE.search(birlesik)):
+            continue
+        yeni = re.sub(r"\b(very\s+)?narrow\b", "wide multi-lane", str(tarif), flags=re.IGNORECASE)
+        yeni = re.sub(r"\b(cobblestone|cobble)\b", "smooth asphalt", yeni, flags=re.IGNORECASE)
+        yeni = re.sub(r"\b(alleyways?|alleys?|footpaths?|tight\s+lanes?|cramped\s+streets?|pedestrian\s+(?:streets?|lanes?|zones?))\b",
+                      "urban asphalt boulevards", yeni, flags=re.IGNORECASE)
+        yeni = re.sub(r"\bdar\s+sokak\w*\b", "wide multi-lane urban avenue", yeni, flags=re.IGNORECASE)
+        yeni = re.sub(r"\barnavut\w*\b", "asphalt", yeni, flags=re.IGNORECASE)
+        yeni = re.sub(r"\s+", " ", yeni).strip().rstrip(".")
+        if "multi-lane" not in yeni.lower() and "boulevard" not in yeni.lower() and "avenue" not in yeni.lower():
+            yeni = f"wide multi-lane urban asphalt avenue, {yeni}"
+        if "asphalt" not in yeni.lower():
+            yeni = f"{yeni}, wide smooth asphalt road for high-speed vehicle pursuit"
+        locs[oid] = yeni
+        duzeltilen.append(oid)
+        if uyarilar is not None:
+            uyarilar.append(f"{oid}: arac kovalamacasi icin dar/tas sokak tarifi genis cok seritli asfalt bulvara yukseltildi")
+    return duzeltilen
 
 
 def eksik_yaratiklar(oneri, hikaye):
@@ -192,6 +246,7 @@ def oner(brief_md, shots, gonder=None, anlatim=""):
         _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye))
     if DONUSUM_IPUCU.search(hikaye) and len(sonuc["oneri"].get("characters") or {}) < 2:
         sonuc["uyarilar"].append("donusum: hikayede donusum geciyor ama 2'den az karakter kaydi var; donusum formunu ayri karakter olarak ekleyin")
+    aksiyon_mekan_uyumu_duzelt(sonuc["oneri"], hikaye, sonuc["uyarilar"])
     return sonuc
 
 

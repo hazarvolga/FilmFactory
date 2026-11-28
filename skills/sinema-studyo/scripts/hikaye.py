@@ -49,7 +49,7 @@ MAX_ANLATIM = 30000
 def bilinenler(film):
     """continuity.json'daki adlandirilmis ogeler: modelin birbirine karistirmamasi icin tam kisa sartname (en fazla 260 karakter)."""
     c = _ortak.json_oku(film / "continuity.json", {}) or {}
-    etiket = {"characters": "Karakterler", "locations": "Mekanlar", "objects": "Nesneler"}
+    etiket = {"characters": "Karakterler", "locations": "Mekanlar", "objects": "Nesneler", "time_of_day": "Saat"}
     satirlar = []
     for g, ad in etiket.items():
         parca = []

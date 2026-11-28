@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Sinema Iskelet: otomobil (three.js)</title>
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">__IMPORTMAP__</script></head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+
+const CFG = __CFG__;
+const q = new URLSearchParams(location.search);
+const W = +(q.get('w') || CFG.width), H = +(q.get('h') || CFG.height);
+
+// ------------------------------------------------------------------ sahne
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(CFG.arkaplan);
+scene.fog = new THREE.Fog(CFG.arkaplan, 26, 85);
+scene.add(new THREE.HemisphereLight(0xe4ecf8, 0x2d323a, 1.35));
+const gunes = new THREE.DirectionalLight(0xfff4e0, 2.4); gunes.position.set(-8, 12, 9); scene.add(gunes);
+const dolgu = new THREE.DirectionalLight(0x9fb8de, 0.9); dolgu.position.set(9, 5, -7); scene.add(dolgu);
+
+const camera = new THREE.PerspectiveCamera(CFG.fov, W / H, 0.1, 200);
+
+const mat = (c, r = 0.5, m = 0.2, e = null, ei = 1.6) =>
+  new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, emissive: e || 0x000000, emissiveIntensity: e ? ei : 0 });
+
+const M_GOVDE = mat(CFG.renk.govde, 0.35, 0.45);
+const M_TAMPON = mat(CFG.renk.tampon, 0.65, 0.2);
+const M_CAM = mat(CFG.renk.cam, 0.15, 0.7);
+const M_LASTIK = mat(0x16181c, 0.92, 0.05);
+const M_JANT = mat(0xb8c0cc, 0.3, 0.85);
+const M_KOYU = mat(0x0d0f12, 0.85, 0.15);
+const M_FAR = mat(0xfff6e0, 0.2, 0.1, 0xfff2cc, 2.2);
+const M_STOP = mat(0x660808, 0.25, 0.1, 0xff1e1e, 1.8);
+const M_MAVI = mat(0x0b2a80, 0.2, 0.1, 0x1e78ff, 2.6);
+const M_KIRMIZI = mat(0x800b14, 0.2, 0.1, 0xff2438, 2.6);
+
+const A = CFG.arac;
+const L = A.uzunluk;       // metre (x ekseni: +x on, -x arka)
+const B = A.genislik;      // metre (z ekseni)
+const HH = A.yukseklik;    // toplam yukseklik
+const R = 0.34;            // teker yaricapi -> y=R merkezde lastik alt yuzeyi tam y=0 zemininde
+const TW = 0.23;           // lastik genisligi
+const WB = L * 0.60;       // aks mesafesi
+const TR = B * 0.48;       // iz genisligi yarisi
+const suv = A.govde_tipi === 'suv';
+const coupe = A.govde_tipi === 'coupe';
+
+const arac = new THREE.Group();
+scene.add(arac);
+
+function kutu(w, h, d, x, y, z, m, rz = 0) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  b.position.set(x, y, z);
+  b.rotation.z = rz;
+  arac.add(b);
+  return b;
+}
+
+// ------------------------------------------------------------------ 4 tekerlek (y=0 zeminine tam oturur)
+const tekerKonum = [
+  [WB / 2, R, TR - TW * 0.42],
+  [WB / 2, R, -(TR - TW * 0.42)],
+  [-WB / 2, R, TR - TW * 0.42],
+  [-WB / 2, R, -(TR - TW * 0.42)],
+];
+for (const [tx, ty, tz] of tekerKonum) {
+  const grp = new THREE.Group();
+  grp.position.set(tx, ty, tz);
+  const lastik = new THREE.Mesh(new THREE.CylinderGeometry(R, R, TW, 28), M_LASTIK);
+  lastik.rotation.x = Math.PI / 2;
+  grp.add(lastik);
+  const jant = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.62, R * 0.62, TW + 0.02, 20), M_JANT);
+  jant.rotation.x = Math.PI / 2;
+  grp.add(jant);
+  const gobek = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.2, R * 0.2, TW + 0.04, 14), M_KOYU);
+  gobek.rotation.x = Math.PI / 2;
+  grp.add(gobek);
+  arac.add(grp);
+  // camurluk kemeri (wheel arch)
+  const kemer = new THREE.Mesh(new THREE.TorusGeometry(R + 0.06, 0.055, 10, 22, Math.PI), M_TAMPON);
+  kemer.position.set(tx, R + 0.02, tz + (tz > 0 ? TW * 0.46 : -TW * 0.46));
+  arac.add(kemer);
+}
+
+// ------------------------------------------------------------------ alt govde (sasi, kaput, bagaj, tamponlar)
+const altTabanY = R * 0.68;
+const altH = suv ? 0.62 : 0.52;
+const altMerkezY = altTabanY + altH / 2;
+kutu(L * 0.94, altH, B * 0.94, 0, altMerkezY, 0, M_GOVDE);
+// on kaput egimi
+kutu(L * 0.30, altH * 0.22, B * 0.88, L * 0.28, altTabanY + altH + 0.03, 0, M_GOVDE, -0.06);
+// on ve arka tamponlar
+kutu(0.22, 0.28, B * 0.96, L * 0.48, altTabanY + 0.14, 0, M_TAMPON);
+kutu(0.22, 0.30, B * 0.96, -L * 0.48, altTabanY + 0.15, 0, M_TAMPON);
+// on izgarasi
+kutu(0.06, 0.22, B * 0.50, L * 0.485, altTabanY + altH * 0.58, 0, M_KOYU);
+
+// ------------------------------------------------------------------ ust kabin (on cam, arka cam, yan camlar, tavan)
+const kabinTabanY = altTabanY + altH;
+const kabinH = Math.max(0.46, HH - kabinTabanY);
+const kabinL = suv ? L * 0.58 : (coupe ? L * 0.42 : L * 0.48);
+const kabinX = suv ? -L * 0.10 : -L * 0.04;
+const kabinB = B * 0.82;
+// tavan ve direk cekirdegi
+kutu(kabinL * 0.86, kabinH * 0.16, kabinB * 0.94, kabinX, kabinTabanY + kabinH * 0.92, 0, M_GOVDE);
+kutu(kabinL * 0.92, kabinH * 0.86, kabinB * 0.90, kabinX, kabinTabanY + kabinH * 0.44, 0, M_CAM);
+// A, B, C sutunlari
+const sutunX = suv ? [kabinX + kabinL * 0.44, kabinX + 0.02, kabinX - kabinL * 0.44]
+  : [kabinX + kabinL * 0.43, kabinX - 0.02, kabinX - kabinL * 0.43];
+for (const z of [1, -1]) {
+  for (let i = 0; i < sutunX.length; i++) {
+    const egim = i === 0 ? 0.32 : (i === sutunX.length - 1 ? (suv ? -0.10 : -0.34) : 0);
+    kutu(0.09, kabinH * 0.96, 0.08, sutunX[i], kabinTabanY + kabinH * 0.48, z * (kabinB * 0.45), M_GOVDE, egim);
+  }
+}
+// on cam (windshield) ve arka cam egimli plakalar
+const onCam = new THREE.Mesh(new THREE.BoxGeometry(0.06, kabinH * 1.05, kabinB * 0.88), M_CAM);
+onCam.position.set(kabinX + kabinL * 0.49, kabinTabanY + kabinH * 0.47, 0);
+onCam.rotation.z = 0.42;
+arac.add(onCam);
+const arkaCam = new THREE.Mesh(new THREE.BoxGeometry(0.06, kabinH * 1.02, kabinB * 0.88), M_CAM);
+arkaCam.position.set(kabinX - kabinL * 0.49, kabinTabanY + kabinH * 0.47, 0);
+arkaCam.rotation.z = suv ? -0.16 : -0.44;
+arac.add(arkaCam);
+
+// ------------------------------------------------------------------ yan aynalar, kapi cizgileri ve kapi kollari
+for (const z of [1, -1]) {
+  // yan ayna
+  kutu(0.14, 0.10, 0.22, kabinX + kabinL * 0.42, kabinTabanY + 0.08, z * (B * 0.49), M_GOVDE);
+  // kapi kollari (2 veya 4 kapi)
+  const kapiX = A.kapi_sayisi <= 2 ? [kabinX + 0.08] : [kabinX + kabinL * 0.16, kabinX - kabinL * 0.26];
+  for (const kx of kapiX) {
+    kutu(0.16, 0.04, 0.04, kx, altTabanY + altH * 0.78, z * (B * 0.48), M_KOYU);
+  }
+  // farlar (on) ve stop lambalari (arka)
+  kutu(0.08, 0.14, 0.28, L * 0.475, altTabanY + altH * 0.64, z * (B * 0.34), M_FAR);
+  kutu(0.08, 0.14, 0.30, -L * 0.475, altTabanY + altH * 0.66, z * (B * 0.34), M_STOP);
+}
+
+// ------------------------------------------------------------------ istege bagli polis tepe lambasi
+if (A.tepe_lambasi) {
+  const barY = kabinTabanY + kabinH + 0.07;
+  kutu(0.24, 0.06, kabinB * 0.78, kabinX + 0.05, barY - 0.03, 0, M_KOYU);
+  kutu(0.22, 0.11, kabinB * 0.34, kabinX + 0.05, barY + 0.04, kabinB * 0.20, M_MAVI);
+  kutu(0.22, 0.11, kabinB * 0.34, kabinX + 0.05, barY + 0.04, -kabinB * 0.20, M_KIRMIZI);
+  const plM = new THREE.PointLight(0x2884ff, 6, 8, 2); plM.position.set(kabinX + 0.05, barY + 0.22, kabinB * 0.25); scene.add(plM);
+  const plK = new THREE.PointLight(0xff2838, 6, 8, 2); plK.position.set(kabinX + 0.05, barY + 0.22, -kabinB * 0.25); scene.add(plK);
+}
+
+// ------------------------------------------------------------------ asfalt zemin (y=0)
+const zemin = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), new THREE.MeshStandardMaterial({ color: CFG.renk.zemin, roughness: 0.85, metalness: 0.05 }));
+zemin.rotation.x = -Math.PI / 2;
+zemin.position.y = 0;
+scene.add(zemin);
+
+// ------------------------------------------------------------------ kameralar
+const hedef = new THREE.Vector3(0, A.hedef_y, 0);
+function kameraKur(i) {
+  const v = CFG.kameralar[i % CFG.kameralar.length];
+  camera.position.set(v.x, v.y, v.z);
+  camera.lookAt(hedef.x + (v.hx || 0), hedef.y, hedef.z);
+  camera.updateProjectionMatrix();
+}
+function renderFrame(i) { kameraKur(i); renderer.render(scene, camera); }
+renderFrame(0);
+window.READY = Promise.resolve({ frames: CFG.kameralar.length, fps: 24, width: W, height: H, renderer: 'iskelet-arac' });
+window.captureFrame = (i, mime, quality) => { renderFrame(i); return renderer.domElement.toDataURL(mime || 'image/png', quality ?? 0.95); };
+</script></body></html>

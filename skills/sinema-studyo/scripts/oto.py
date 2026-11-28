@@ -604,32 +604,137 @@ def _ikiz_planlar(shots):
     return [g for g in gruplar.values() if len(g) > 1]
 
 
+PLACEHOLDER_START_STATES = frozenset({
+    "",
+    "establish the place and the scale",
+    "establish the place and scale",
+})
+
+
+def _varsayilan_plan_turu(shot, soz):
+    metin = f"{shot.get('move', '')} {shot.get('size', '')} {soz}".lower()
+    if any(k in metin for k in ("track", "takip", "kovala", "chase", "pursuit", "kacis", "kaçış")):
+        return "takip"
+    if any(k in metin for k in ("wide", "genis", "geniş", "acilis", "açılış", "establish")):
+        return "acilis"
+    if any(k in metin for k in ("close", "yakin", "yakın", "detay", "macro")):
+        return "yaklasma"
+    if any(k in metin for k in ("darbe", "carpis", "çarpış", "patla", "impact", "crash")):
+        return "darbe"
+    return "duragan"
+
+
+def _sureklilik_ozeti_en(cont, shot):
+    """Continuity.json icinden plana ait (ya da genel) kisa Ingilizce mekan/nesne/karakter/saat ozeti."""
+    parcalar = []
+    for grup, anahtar in (("characters", "characters"), ("objects", "props")):
+        tablo = cont.get(grup) or {}
+        idler = list(shot.get(anahtar) or []) or list(tablo.keys())[:3]
+        for eid in idler:
+            t = _ortak.sureklilik_tarifi(tablo.get(eid) or {})
+            if t:
+                parcalar.append(t)
+    for grup, anahtar in (("locations", "location"), ("time_of_day", "time")):
+        tablo = cont.get(grup) or {}
+        eid = shot.get(anahtar) or next(iter(tablo.keys()), "")
+        if eid and eid in tablo:
+            t = _ortak.sureklilik_tarifi(tablo.get(eid) or {})
+            if t:
+                parcalar.append(t)
+    return ", ".join(dict.fromkeys(p.strip().rstrip(".") for p in parcalar if p.strip()))
+
+
+def _varsayilan_niyet_karti(shot, cont):
+    """Dil modeli yanit vermediginde sahne notu + continuity.json'dan deterministik, duzenlenebilir niyet karti kurar."""
+    soz = (ayirt_edici_soz(shot, []) or str(shot.get("notes_tr") or shot.get("purpose") or shot.get("id") or "Plan")).strip()
+    tur = _varsayilan_plan_turu(shot, soz)
+    ses_tr = str(shot.get("audio_tr") or shot.get("audio") or "ortam sesi").strip()
+    en_baglam = _sureklilik_ozeti_en(cont or {}, shot)
+    kamera = ", ".join(x for x in (str(shot.get("size") or "").strip(), str(shot.get("angle") or "").strip(), str(shot.get("move") or "").strip()) if x)
+    start_en = f"{kamera}, {en_baglam}".strip(", ") if en_baglam else (kamera or soz)
+    action_en = en_baglam or soz
+    alanlar = ("plan_turu", "asil_an", "baslangic", "bitis", "ses_olayi", "kesilemez")
+    return {
+        "soz": soz,
+        "plan_turu": tur,
+        "asil_an": soz,
+        "baslangic": soz,
+        "bitis": soz,
+        "ses_olayi": ses_tr,
+        "kesilemez": False,
+        "en": {
+            "start_state": start_en,
+            "action": action_en,
+            "end_state": start_en,
+            "ses": "natural ambience only",
+        },
+        "kaynak": {a: "tarif" for a in alanlar},
+        "duzeltmeler": [],
+        "durum": "tamam",
+    }
+
+
 def _niyet_yurut(film, runner_fn, calistirilan, uyarilar):
-    """Karti olmayan her AI plani icin senaryo notundan niyet karti (kaynak=model; yonetmen sonra duzeltebilir)."""
-    yol = Path(film) / "03_previz" / "shotlist.json"
+    """Karti olmayan her AI plani icin senaryo notundan niyet karti (model basarisizsa deterministik taslak kart).
+    Ardindan Durak 1 otomatik niyet onayini kaydeder."""
+    film = Path(film)
+    yol = film / "03_previz" / "shotlist.json"
     sl = _json_oku_sessiz(yol, {}) or {}
+    cont = _json_oku_sessiz(film / "continuity.json", {}) or {}
     onceki = []
+    ai_ids = []
     for shot in sl.get("shots") or []:
         not_ = str(shot.get("notes_tr") or "")
-        if _sablon_plan(shot) or shot.get("niyet") or str(shot.get("engine") or "h3").lower() != "h3":
+        if _sablon_plan(shot) or str(shot.get("engine") or "h3").lower() != "h3":
+            onceki.append(not_)
+            continue
+        ai_ids.append(shot["id"])
+        if shot.get("niyet"):
             onceki.append(not_)
             continue
         soz = ayirt_edici_soz(shot, onceki).strip()
         onceki.append(not_)
-        if not soz:
-            uyarilar.append(f"{shot['id']}: niyet karti icin not yok; Storyboard'da plani bir cumleyle anlatin.")
-            continue
-        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "niyet", "niyet", ["yaz", str(film), shot["id"], soz, "--json"])
-        if rc != 0:
-            uyarilar.append(f"{shot['id']}: niyet karti yazilamadi ({(err or out or '').strip()[-120:]})")
-            continue
-        try:
-            j = json.loads(out)
-        except ValueError:
-            j = {}
-        if j.get("durum") == "eksik" and j.get("soru"):
-            uyarilar.append(f"{shot['id']}: niyet karti eksik: {j['soru']}")
-    for grup in _ikiz_planlar((_json_oku_sessiz(yol, {}) or {}).get("shots") or []):
+        yazildi = False
+        if soz:
+            rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "niyet", "niyet", ["yaz", str(film), shot["id"], soz, "--json"])
+            if rc == 0:
+                try:
+                    j = json.loads(out)
+                except ValueError:
+                    j = {}
+                if j.get("durum") == "eksik" and j.get("soru"):
+                    uyarilar.append(f"{shot['id']}: niyet karti eksik: {j['soru']}")
+                guncel_sl = _json_oku_sessiz(yol, {}) or {}
+                g_shot = next((x for x in guncel_sl.get("shots") or [] if x.get("id") == shot["id"]), None)
+                yazildi = bool(g_shot and g_shot.get("niyet"))
+            else:
+                uyarilar.append(f"{shot['id']}: niyet karti dil modeliyle yazilamadi ({(err or out or '').strip()[-120:]}); otomatik taslak kart olusturuldu.")
+        else:
+            uyarilar.append(f"{shot['id']}: niyet karti icin not yok; otomatik taslak kart olusturuldu.")
+        if not yazildi:
+            guncel_sl = _json_oku_sessiz(yol, {}) or {}
+            kart = _varsayilan_niyet_karti(shot, cont)
+            yeni_shots = []
+            for x in guncel_sl.get("shots") or []:
+                if x.get("id") == shot["id"]:
+                    x = {**x, "niyet": kart}
+                    if str(x.get("start_state") or "").strip().lower() in PLACEHOLDER_START_STATES:
+                        x["start_state"] = kart["en"]["start_state"]
+                    if not str(x.get("action") or "").strip():
+                        x["action"] = kart["en"]["action"]
+                yeni_shots.append(x)
+            _ortak.json_yaz(yol, {**guncel_sl, "shots": yeni_shots})
+    # Durak 1 otomatik niyet onayi: her kartli AI plani icin (onaylar.json'da kayit yoksa)
+    onaylar = (_json_oku_sessiz(film / "onaylar.json", {}) or {}).get("onaylar") or {}
+    mevcut_niyet_onay = onaylar.get("niyet") if isinstance(onaylar.get("niyet"), dict) else {}
+    guncel_sl = _json_oku_sessiz(yol, {}) or {}
+    for x in guncel_sl.get("shots") or []:
+        sid = x.get("id")
+        if sid in ai_ids and x.get("niyet") and sid not in mevcut_niyet_onay:
+            _calistir_kaydet(runner_fn, calistirilan, "niyet", "onay",
+                             ["ver", str(film), "--kapi", "niyet", "--shot", sid,
+                              "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"])
+    for grup in _ikiz_planlar(guncel_sl.get("shots") or []):
         uyarilar.append(f"{', '.join(grup)}: ayni baslangic durumu yazilmis; Storyboard'da planlari birbirinden ayirin.")
     _oto_bayrak(film, niyet_tamam=True)
     return None

@@ -41,6 +41,8 @@ def test_niyet_adimi_ayirt_edici_soz_gonderir_ve_ikiz_plan_uyarir(tmp_path):
     gonderilen = []
 
     def runner(komut, args):
+        if komut == "onay":
+            return 0, "", ""
         gonderilen.append(args[3])                                                       # niyet yaz <film> <shot> <soz>
         shot = next(x for x in sl["shots"] if x["id"] == args[2])
         shot["niyet"] = {"baslangic": "Cat and mouse seen in the forest greenery."}       # model her plana ayni kareyi yazdi

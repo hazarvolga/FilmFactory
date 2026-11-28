@@ -132,6 +132,34 @@ def sure_tahmini(katman, kare, i2v=False):
     return carpan * 283.0 * kare / 56                    # orta [tahmin: alan oranindan]
 
 
+def ref_mod_ozeti(shot, cont):
+    """continuity.json'da `ref_mod` yolu tasiyan aktif karakter ve nesneleri listeler."""
+    sonuc = []
+    for grup, alan in (("characters", "characters"), ("objects", "props")):
+        kayitlar = (cont or {}).get(grup) or {}
+        for eid in (shot or {}).get(alan) or []:
+            k = kayitlar.get(eid)
+            if isinstance(k, dict) and str(k.get("ref_mod") or "").strip():
+                sonuc.append({
+                    "id": eid,
+                    "grup": grup,
+                    "ref_mod": str(k["ref_mod"]).strip(),
+                    "tarif": _ortak.sureklilik_tarifi(k).strip().rstrip("."),
+                })
+    return sonuc
+
+
+def ref_mod_ifadesi(refler):
+    """Coklu referans (ref_mod) aktifse H3 istemi icin 'seen in picture N' kilidi uretir."""
+    if not refler:
+        return ""
+    parca = [
+        f"{r['id']} ({r['tarif'] or r['id']}) as seen in picture {i}"
+        for i, r in enumerate(refler, 1)
+    ]
+    return "Reference lock: " + "; ".join(parca) + "."
+
+
 def prompt_kur(shot, cont):
     if shot.get("prompt_override"):
         p = shot["prompt_override"].strip()
@@ -195,7 +223,8 @@ def prompt_kur(shot, cont):
                 kurallar.append(str(v).strip())
     elif isinstance(gk, str) and gk.strip():
         kurallar.append(gk.strip())
-    ek_kurallar = [cumle("; ".join(durum_parca)), " ".join(cumle(x) for x in kurallar)]
+    rm_metni = ref_mod_ifadesi(ref_mod_ozeti(shot, cont))
+    ek_kurallar = [cumle("; ".join(durum_parca)), " ".join(cumle(x) for x in kurallar), rm_metni]
     if shot.get("slices"):
         # VideoTurko ISTEM_YAZIMI.md zaman dilimli (timed_slices) surekli cekim bicimi
         dilimler = " ".join(cumle(x) for x in shot["slices"] if x and str(x).strip())
@@ -484,9 +513,11 @@ def main():
         ph = hashlib.sha1(hash_kaynak.encode("utf-8")).hexdigest()[:7]
         seeds = [int(x) for x in a.seed.split(",")] if a.seed else [int(x) for x in (s.get("seeds") or [42])]
         onceden.add(s["id"])
+        ref_mods = ref_mod_ozeti(s, cont)
         for seed in seeds:
             plan.append({"shot": s, "seed": seed, "kare": kare, "uyari": uyari, "prompt": prompt, "ph": ph,
-                         "init": init_kaynak, "end": end_kaynak, "take": take_adi(s["id"], a.katman, seed, ph, a.adim)})
+                         "init": init_kaynak, "end": end_kaynak, "ref_mods": ref_mods,
+                         "take": take_adi(s["id"], a.katman, seed, ph, a.adim)})
 
     toplam = 0.0
     print(f"Film: {film.name} | oran: {sl.get('aspect', '16:9')} | katman: {a.katman} {kt['w']}x{kt['h']} [{kt['kanit']}] | {len(plan)} take\n")
@@ -531,6 +562,12 @@ def main():
         print(f"[{i}/{len(plan)}] {p['take']}: cekiliyor ({p['kare']} kare)...", flush=True)
         pfile = d["prompts"] / f"{p['shot']['id']}__p{p['ph']}.txt"
         pfile.write_text(p["prompt"] + "\n", encoding="utf-8")
+        if p.get("ref_mods"):
+            (d["prompts"] / f"{p['take']}__ref_mods.json").write_text(
+                json.dumps({"take": p["take"], "shot": p["shot"]["id"], "ref_mods": p["ref_mods"]},
+                           ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
 
         init_png = None
         if p["init"]:

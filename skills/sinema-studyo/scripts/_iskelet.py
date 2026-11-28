@@ -35,7 +35,17 @@ GEMI_PARAMETRELER = {            # ad -> (alt, ust, varsayilan)
 }
 GEMI_SECENEKLER = {"yelken_durumu": ("toplanmis",)}      # acik yelken sonraki surum
 
+ARAC_PARAMETRELER = {
+    "teker_sayisi": (4, 4, 4), "kapi_sayisi": (2, 4, 4), "tepe_lambasi": (0, 1, 0),
+    "uzunluk_cm": (380, 520, 460), "genislik_cm": (165, 210, 185), "yukseklik_cm": (130, 185, 145),
+}
+POLIS_ARAC_PARAMETRELER = {**ARAC_PARAMETRELER, "tepe_lambasi": (0, 1, 1)}
+ARAC_SECENEKLER = {"govde_tipi": ("sedan", "coupe", "suv")}
+
 _SAYI_KELIME = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
+_POLIS_RE = re.compile(r"\b(?:police|patrol|cruiser|squad|siren|lightbar|polis|ekip|tepe\s*lamba)", re.IGNORECASE)
+_COUPE_RE = re.compile(r"\b(?:coupe|two[\s-]?door|2[\s-]?door|iki\s*kap)", re.IGNORECASE)
+_SUV_RE = re.compile(r"\b(?:suv|crossover|4x4|jeep|cip)\b", re.IGNORECASE)
 
 
 def gemi_param_ogeleri(param):
@@ -45,10 +55,30 @@ def gemi_param_ogeleri(param):
             "gunports": f"{n(param['top_sirasi'])} rows of gun ports along the hull side"}
 
 
+def arac_param_ogeleri(param):
+    """Otomobil/polis araci iskeletinin kesin sayilabilir ogeleri."""
+    ogeler = {
+        "wheels": "four aligned wheels resting flat on the ground inside wheel arches",
+        "headlights": "two front headlights and front grille",
+        "windshield": "windshield and cabin windows",
+        "doors": f"{_SAYI_KELIME.get(int(param['kapi_sayisi']), str(param['kapi_sayisi']))} side doors with mirrors",
+    }
+    if int(param.get("tepe_lambasi", 0)) == 1:
+        ogeler["lightbar"] = "roof-mounted blue and red police lightbar"
+    return ogeler
+
+
+_ARAC_KORU = ("all four aligned wheels resting flat on the ground, the wheel arches, chassis proportions, "
+              "windshield and cabin windows, doors, side mirrors, bumpers, headlights and taillights")
+
 AILELER = {
     "gemi_yelkenli": {"ad": "sailing ship", "sablon": "_iskelet_gemi.html", "sayilar": GEMI_PARAMETRELER, "secenekler": GEMI_SECENEKLER, "param_ogeleri": gemi_param_ogeleri,
                       "koru": ("all masts, every yard with its furled sail, every shroud, ratline and stay, the gun ports, "
                                "the stern castle with its windows and glowing lanterns, the bowsprit")},
+    "otomobil": {"ad": "automobile", "sablon": "_iskelet_arac.html", "sayilar": ARAC_PARAMETRELER, "secenekler": ARAC_SECENEKLER,
+                 "param_ogeleri": arac_param_ogeleri, "koru": _ARAC_KORU},
+    "polis_araci": {"ad": "police car", "sablon": "_iskelet_arac.html", "sayilar": POLIS_ARAC_PARAMETRELER, "secenekler": ARAC_SECENEKLER,
+                    "param_ogeleri": arac_param_ogeleri, "koru": _ARAC_KORU + ", and the roof-mounted police lightbar"},
 }
 
 
@@ -88,9 +118,20 @@ def _bul(desen, metin):
 def parametre_coz(aile, kart, tarif):
     """Sayilari ONCE yapi kartindan, sonra tariften okur (deterministik, ag/model yok); bulunamayan varsayilan kalir."""
     kaynaklar = [" ".join(f"{o.get('deger', '')} {o.get('ad', '')}" for o in kart or []).replace("_", " "), str(tarif or "")]
+    ham = {}
+    if "tepe_lambasi" in aile["sayilar"]:
+        birlesik = " ".join(kaynaklar)
+        if _POLIS_RE.search(birlesik):
+            ham["tepe_lambasi"] = 1
+        if _COUPE_RE.search(birlesik):
+            ham["kapi_sayisi"] = 2
+            ham["govde_tipi"] = "coupe"
+        elif _SUV_RE.search(birlesik):
+            ham["govde_tipi"] = "suv"
+            ham["yukseklik_cm"] = 175
+        return dogrula(aile, ham)
     desenler = {"direk_sayisi": SAYI + r"[\s-]+mast(?:s|ed)?\b", "kic_fener": SAYI + r"\s+(?:glowing\s+|warm\s+)*(?:stern\s+)?lanterns?\b",
                 "top_sirasi": SAYI + r"\s+rows?\s+of\s+gun[\s-]?ports?\b"}
-    ham = {}
     for ad, desen in desenler.items():
         for metin in kaynaklar:
             n = _bul(desen, metin)
@@ -118,6 +159,18 @@ def _direkler(n, seren):
 
 def cfg_uret(aile, param, width, height):
     p = dogrula(aile, param)
+    if aile.get("sablon") == "_iskelet_arac.html":
+        uz = round(p["uzunluk_cm"] / 100.0, 2)
+        gn = round(p["genislik_cm"] / 100.0, 2)
+        yk = round(p["yukseklik_cm"] / 100.0, 2)
+        polis = int(p["tepe_lambasi"]) == 1
+        return {
+            "width": int(width), "height": int(height), "fov": 32, "arkaplan": ARKAPLAN,
+            "renk": {"govde": 0xE6EAF0 if polis else 0x2B3340, "tampon": 0x1E2228, "cam": 0x1A2533, "zemin": 0x454B54},
+            "kameralar": [{"x": -5.8, "y": 1.75, "z": 4.2}, {"x": 0.0, "y": 1.35, "z": 7.6}, {"x": 5.6, "y": 1.65, "z": 4.4}],
+            "arac": {"uzunluk": uz, "genislik": gn, "yukseklik": yk, "kapi_sayisi": p["kapi_sayisi"],
+                     "tepe_lambasi": p["tepe_lambasi"], "govde_tipi": p["govde_tipi"], "hedef_y": round(yk * 0.48, 2)},
+        }
     uzunluk = 64.0
     return {
         "width": int(width), "height": int(height), "fov": 30, "arkaplan": ARKAPLAN, "ip_kalinlik": 1.7 * max(1.0, width / 1664),
