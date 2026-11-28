@@ -187,3 +187,14 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Bilesen eksikse (three.js, node, capture.mjs, Chrome) ya da aile yoksa sahne karesine dusulur ve neden yazilir. Kaynak aramasi (Commons) artik varsayilan degil (`kaynak_arama: false`); hat tamamen cevrimdisi calisir.
   - Yeni aile eklemek: `_iskelet.AILELER`'e ad, sablon, sayisal parametreler ve `koru` metni; tabloda alt tur `sayilabilir` alanlari.
 - **Olcum [olculdu, 28.11.2026, tek aile]:** ratline merdivenleri duzenli, ayni gemi uc kamera acisinda tutarli; yelkenler tup gibi, FLUX bazen parca ekler/dusurur. AMAT kalitesi tam yakalanmadi.
+
+## 26. Uctan Uca Test: Hayvan Insan Cizilmesin, Keyframe Tabaga Oturmasin (28.11.2026)
+- **Sorun:** Yalniz bir cumlelik hikayeyle (kedi fareyi kovalar, kurtadama doner) pilot: kedi gomlekli insan cocugu, fare orta yasli adam cikti; kurtadam karakter olmadi; 5 plan ayni metin; `none`/`unknown_setting` icin gorsel uretildi; keyframe'lerde karakterler ormanin ortasinda beyaz bir tabagin ustundeydi; "Brief'i doldur" GPU butcesine "3 gun" yazdi.
+- **Kalici Kural:**
+  - Karakter `tur` (insan | hayvan | yaratik; `_karakter.py`) sunucu alanidir; referans istemi, negatif liste, film anatomi kurali ve KEYFRAME istemi turune gore kurulur. "person", "clothing", "Correct human anatomy" yalniz insan varsa. Kisi kapisi (`oto.beklenen_insan`) yalniz insani sayar.
+  - Hayvan/yaratik karelerinde olumlu zemin cumlesi ("natural real-world size, standing directly on the ground; no plate, platform, pedestal, studio floor or backdrop") bulunur. [olculdu] MLX-Serve edit ucu `negative_prompt`'u hatasiz kabul eder ama tabagi ENGELLEMEZ; edit cagrilarinda kisit olumlu cumleyle yazilir.
+  - Onayli `time_of_day` referansi keyframe'e gorsel olarak girer (mekan hep son gorsel); `capture_lock`/`grade_lock` istemin sonuna eklenir [olculdu: soguk sis plakasi atmosferi tasidi].
+  - Surekliliktir: yer tutucu kayit (`none`, `unknown_*`, "Undefined ...") kaydedilmez ve referansi uretilmez; hikayede gecen yaratik (kurtadam, vampir ...) karakter degilse bir kez geri bildirimle istenir, yine yoksa standart kayit eklenir.
+  - Senaryo sahneleri ayni acilis cumlesini kopyalayabilir: niyet karti sozu onceki planlarda gecen cumleleri atar, plan basligini tasir; ayni baslangic durumlu planlar uyari verir.
+  - Brief doldurma normalle edilir (GPU 30 dk/1/2/4 saat, sure makul aralik, platform metinde gecmiyorsa YouTube 16:9, dayanagi olmayan alan bos). Pilot Durak 1 bos brief'i anlatimdan kendisi doldurur (bolge ve H3 lisansi yonetmenin); anlatim yazildikca diske kaydedilir.
+- **Acik:** karakterin donusum formlari ayni planda birlikte listelenebiliyor (kedi + kurtadam); plan metinleri hala kisa; karakter/mekan tarif zenginlestirme (P1).

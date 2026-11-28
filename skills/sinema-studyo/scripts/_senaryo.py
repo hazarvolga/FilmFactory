@@ -17,7 +17,8 @@ SISTEM_LISTE = """Sen bir film yapimcisinin yazi asistanisin. Onayli sinopsisten
 Her sahne tek bir hikaye ani: kisa Turkce baslik ve tek cumlelik ozet. Yalniz sinopsis ve anlatimda olanlardan; yeni olay uydurma.
 Sirayi hikaye akisina gore ver. Sahne sayisi anlatimdaki ana anlara uysun (en fazla 24). Sadece JSON dondur."""
 SISTEM_SAHNE = """Sen bir film yapimcisinin yazi asistanisin. Verilen SAHNE icin senaryo ayrintisini yaz (Turkce).
-Kurallar: yalniz sinopsis ve anlatimda olanlardan yaz; yeni olay uydurma. mekan, saat, karakterler ve nesneler yalniz
+Kurallar: yalniz sinopsis ve anlatimda olanlardan yaz; yeni olay uydurma. `olay` yalniz BU sahnede olanlari anlatir: onceki
+sahnelerde anlatilan cumleleri (ozellikle acilis cumlesini) tekrar etme. mekan, saat, karakterler ve nesneler yalniz
 verilen kayitli kimliklerden secilir. Kayitta olmayan bir yer, kisi ya da nesne gerekiyorsa onu alanlara degil
 'yeni_oneriler'e yaz (tur, ad, neden). Replik yoksa bos birak. Ses notlari kisa: ortam, muzik, efekt.
 sure_sn YALNIZ bu tek sahnenin suresi olsun (saniye; tum filmin toplam suresini tek sahneye yazma). Sadece JSON dondur."""

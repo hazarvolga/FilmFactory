@@ -17,6 +17,7 @@ import datetime
 import json
 import os
 import subprocess
+import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -24,8 +25,10 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _gecis  # noqa: E402
+import _karakter  # noqa: E402
 import _oto_kritik  # noqa: E402
 import _stil  # noqa: E402
+import _sureklilik  # noqa: E402
 from _ses_zaman import hareket_tepesi, ses_yeniden_yerlestir  # noqa: E402
 
 VIDEO_UZANTI = frozenset({".mp4", ".mov", ".mkv"})
@@ -214,6 +217,8 @@ def _sureklilik_kimlikleri(film):
     for grup, tur, bayrak in SUREKLILIK_GRUPLARI:
         for kid, kayit in (cont.get(grup) or {}).items():
             k = kayit if isinstance(kayit, dict) else {}
+            if _sureklilik.placeholder_mi(kid, _ortak.sureklilik_tarifi(k)):
+                continue        # model dolgu kaydi (none, unknown_setting): gorsel uretilmez
             out.append({"grup": grup, "tur": tur, "bayrak": bayrak, "id": kid, "ref": k.get("ref"),
                         "kaynak": k.get("kaynak") or "yonetmen", "ref_kaynak": k.get("kaynak") if k.get("ref") else None})
     return out
@@ -563,13 +568,51 @@ def _sablon_planlari_temizle(film):
         _ortak.json_yaz(yol, {**sl, "shots": kalan})
 
 
+_CUMLE = re.compile(r"(?<=[.!?])\s+")
+
+
+def _cumleler(metin):
+    return [c.strip() for c in _CUMLE.split(str(metin or "")) if c.strip()]
+
+
+def _norm_cumle(c):
+    return re.sub(r"\W+", " ", c.lower()).strip()
+
+
+def ayirt_edici_soz(shot, onceki_notlar):
+    """Plan icin niyet karti sozu: onceki planlarda AYNEN gecen cumleler atilir (senaryo yazari her sahneye ayni acilis cumlesini
+    kopyalayabiliyor), plan basligi basa eklenir. Hicbir sey kalmazsa baslik + tam not."""
+    baslik = re.sub(r"^\s*\d+\.\s*", "", str(shot.get("purpose") or "")).strip()
+    notu = str(shot.get("notes_tr") or shot.get("purpose") or "").strip()
+    gorulen = {_norm_cumle(c) for n in onceki_notlar for c in _cumleler(n)}
+    yeni = [c for c in _cumleler(notu) if _norm_cumle(c) not in gorulen]
+    govde = " ".join(yeni) if yeni else notu
+    return f"{baslik}: {govde}" if baslik and baslik != govde else govde
+
+
+def _ikiz_planlar(shots):
+    """Ayni baslangic durumuna sahip planlar (model her plana ayni kareyi yazdiysa) gruplari."""
+    gruplar = {}
+    for x in shots:
+        k = x.get("niyet") or {}
+        anahtar = _norm_cumle(str(k.get("baslangic") or (k.get("en") or {}).get("start_state") or ""))
+        if anahtar:
+            gruplar.setdefault(anahtar, []).append(x["id"])
+    return [g for g in gruplar.values() if len(g) > 1]
+
+
 def _niyet_yurut(film, runner_fn, calistirilan, uyarilar):
     """Karti olmayan her AI plani icin senaryo notundan niyet karti (kaynak=model; yonetmen sonra duzeltebilir)."""
-    sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {}) or {}
+    yol = Path(film) / "03_previz" / "shotlist.json"
+    sl = _json_oku_sessiz(yol, {}) or {}
+    onceki = []
     for shot in sl.get("shots") or []:
+        not_ = str(shot.get("notes_tr") or "")
         if _sablon_plan(shot) or shot.get("niyet") or str(shot.get("engine") or "h3").lower() != "h3":
+            onceki.append(not_)
             continue
-        soz = str(shot.get("notes_tr") or shot.get("purpose") or "").strip()
+        soz = ayirt_edici_soz(shot, onceki).strip()
+        onceki.append(not_)
         if not soz:
             uyarilar.append(f"{shot['id']}: niyet karti icin not yok; Storyboard'da plani bir cumleyle anlatin.")
             continue
@@ -583,6 +626,8 @@ def _niyet_yurut(film, runner_fn, calistirilan, uyarilar):
             j = {}
         if j.get("durum") == "eksik" and j.get("soru"):
             uyarilar.append(f"{shot['id']}: niyet karti eksik: {j['soru']}")
+    for grup in _ikiz_planlar((_json_oku_sessiz(yol, {}) or {}).get("shots") or []):
+        uyarilar.append(f"{', '.join(grup)}: ayni baslangic durumu yazilmis; Storyboard'da planlari birbirinden ayirin.")
     _oto_bayrak(film, niyet_tamam=True)
     return None
 
@@ -629,6 +674,12 @@ def _kare_uret_kaydet(film, shot_id, seed, runner_fn, calistirilan):
     return (_satirdan_yol(out, "keyframe adayi:") if rc == 0 else None), (err or out or "")
 
 
+def beklenen_insan(cont, shot):
+    """Planda gorunmesi beklenen INSAN sayisi (kisi kapisi yalniz insani sayar; hayvan ve yaratik sayilmaz)."""
+    karakterler = (cont or {}).get("characters") or {}
+    return sum(1 for c in shot.get("characters") or [] if _karakter.karakter_turu(karakterler.get(c)) == "insan")
+
+
 def _kisi_denetle(kare, beklenen, runner_fn, calistirilan):
     """Kisi sayisi; sayilamazsa None (model kapali vb.): kapi uygulanmaz."""
     rc, out, _ = _calistir_kaydet(runner_fn, calistirilan, "keyframes", "gorsel",
@@ -645,7 +696,7 @@ def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):
     def calis(adim, komut, args):
         return _calistir_kaydet(runner_fn, calistirilan, adim, komut, args)
 
-    beklenen = len(shot.get("characters") or [])
+    beklenen = beklenen_insan(_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}, shot)
     nesneler = _oto_kritik.denetlenecek_nesneler(film, shot)
     adaylar = []   # (agirlik, mesajlar, kare, denetim)
     for seed in KAPI_SEEDLERI:

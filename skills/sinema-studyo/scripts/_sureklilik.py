@@ -10,6 +10,7 @@ import re
 import urllib.error
 from pathlib import Path
 
+import _karakter
 import _muhendislik
 import _ortak
 import _yorumcu
@@ -20,6 +21,10 @@ NESNE_TURLERI = ("tasit", "yapi", "silah", "donem_esya", "urun", "arac_gerec", "
 # gercekcilik kritik: gorsel model yapiyi bilmedigi icin sifirdan cizim karikatur verir (27.11 Kalyon denemesi);
 # referans gercek bir kaynaktan turetilir (_kaynak.py). Karar modele degil bu listeye aittir: model yalniz turu secer.
 KRITIK_TURLER = {"tasit", "yapi", "silah", "donem_esya"}
+YER_TUTUCU_ID = {"none", "null", "nil", "na", "n_a", "nothing", "unknown", "undefined", "unspecified", "placeholder", "yok", "belirtilmedi"}
+YER_TUTUCU_TARIF = re.compile(
+    r"^\W*(none|n/?a|null|unspecified|undefined|not specified|nothing)\b|\b(undefined|unspecified|not specified|belirtilmedi|"
+    r"tanimlanmamis|tanımlanmamış)\b|^\W*unknown\W*(setting|object|character|location|place)?\W*$", re.IGNORECASE)
 ID_TEMIZ = str.maketrans("çğıöşüâîÇĞİÖŞÜ", "cgiosuaicgiosu")
 MAX_GIRDI = 12000
 MAX_ANLATIM = 8000
@@ -27,7 +32,10 @@ MAX_ANLATIM = 8000
 SISTEM = """You are a film continuity supervisor. From the brief (Turkish), the director's story and the shot list,
 propose what must stay the same in every shot. Write every description in ENGLISH, short (one noun phrase, max 25 words),
 concrete and visual.
-- characters: every person or creature that appears on screen (named or described in the story); none if the brief forbids people.
+- characters: every person, animal or creature that appears on screen (named or described in the story); none if the brief forbids people.
+  For every character also pick tur: insan (a human person), hayvan (an ordinary animal such as a cat, mouse or horse), yaratik
+  (a monster, hybrid or transformed form such as a werewolf). When the story transforms a character (a cat becomes a werewolf), add
+  one separate character entry for EACH distinct form. Never write a placeholder entry (none, unknown, n/a).
 - locations: each distinct place, including its built parts (columns, walls, floors, beams, scaffolding, landscape):
   those belong to the location description, never to objects.
 - objects: each distinct hero object the story handles or shows: product, hand-held tool, device, vehicle, scale model
@@ -48,6 +56,9 @@ Return only the JSON."""
 
 _OGE = {"type": "object", "additionalProperties": False, "required": ["id", "tarif"],
         "properties": {"id": {"type": "string"}, "tarif": {"type": "string"}}}
+_OGE_KARAKTER = {"type": "object", "additionalProperties": False, "required": ["id", "tarif", "tur"],
+                 "properties": {"id": {"type": "string"}, "tarif": {"type": "string"},
+                                "tur": {"type": "string", "enum": list(_karakter.TURLER)}}}
 _OGE_NESNE = {"type": "object", "additionalProperties": False, "required": ["id", "tarif", "tur"],
               "properties": {"id": {"type": "string"}, "tarif": {"type": "string"},
                              "tur": {"type": "string", "enum": list(NESNE_TURLERI)}}}
@@ -56,7 +67,7 @@ SEMA = {
     "additionalProperties": False,
     "required": [*GRUPLAR, *KILITLER, "plan_baglari"],
     "properties": {
-        **{g: {"type": "array", "items": _OGE_NESNE if g == "objects" else _OGE} for g in GRUPLAR},
+        **{g: {"type": "array", "items": _OGE_NESNE if g == "objects" else _OGE_KARAKTER if g == "characters" else _OGE} for g in GRUPLAR},
         **{k: {"type": "string"} for k in KILITLER},
         "plan_baglari": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
@@ -87,8 +98,46 @@ def _girdi(brief_md, shots, anlatim=""):
     return metin[:MAX_GIRDI + MAX_ANLATIM]
 
 
+def placeholder_mi(oid, tarif):
+    """Model 'bilmiyorum' yerine dolgu kaydi yazarsa (none, unknown_setting, 'None specified') true: bunlar icin gorsel uretilmez."""
+    kimlik = str(oid or "").strip().lower()
+    if kimlik in YER_TUTUCU_ID or kimlik.startswith(("unknown_", "undefined_", "unspecified_", "none_")) \
+            or kimlik.endswith(("_unknown", "_undefined", "_unspecified")):
+        return True
+    return bool(YER_TUTUCU_TARIF.search(str(tarif or "")))
+
+
 def _ingilizce_mi(metin, adlar):
     return not _yorumcu._turkce_kalan(metin, adlar)
+
+
+HIKAYE_YARATIK = {"kurtadam*": "werewolf", "kurt adam*": "werewolf", "werewolf": "werewolf", "vampir*": "vampire", "vampire": "vampire",
+                  "canavar*": "monster", "monster": "monster", "ejderha*": "dragon", "dragon": "dragon", "hayalet*": "ghost",
+                  "ghost": "ghost", "zombi*": "zombie", "zombie": "zombie"}
+YARATIK_VARSAYILAN = {
+    "werewolf": "a tall werewolf, upright wolf-headed humanoid with thick grey fur, sharp claws and tattered clothes",
+    "vampire": "a pale vampire in a long dark coat with sharp fangs", "monster": "a huge menacing monster with rough dark skin",
+    "dragon": "a huge winged dragon with dark scales and long claws", "ghost": "a pale translucent ghost in tattered robes",
+    "zombie": "a decaying zombie in torn clothes with grey skin"}
+
+
+def eksik_yaratiklar(oneri, hikaye):
+    """Hikayede adi gecen yaratik (kurtadam, vampir ...) karakter olarak yoksa Ingilizce adlari."""
+    bulunan = []
+    for anahtar, en in HIKAYE_YARATIK.items():
+        if en in bulunan or not _muhendislik.sozcuk_var(anahtar, str(hikaye or "").lower()):
+            continue
+        var = any(_muhendislik.sozcuk_var(en, f"{oid.replace('_', ' ')} {tarif}") for oid, tarif in (oneri.get("characters") or {}).items())
+        if not var:
+            bulunan.append(en)
+    return bulunan
+
+
+def _kapsa(oneri, uyarilar, eksik):
+    for en in eksik:
+        oneri["characters"][en] = YARATIK_VARSAYILAN[en]
+        oneri.setdefault("karakter_turleri", {})[en] = "yaratik"
+        uyarilar.append(f"{en}: hikayede gecen yaratik modelin onerisinde yoktu, standart kayit eklendi (duzenleyebilirsiniz)")
 
 
 def oner(brief_md, shots, gonder=None, anlatim=""):
@@ -108,7 +157,19 @@ def oner(brief_md, shots, gonder=None, anlatim=""):
         raise OneriHatasi(503, "Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise OneriHatasi(502, "Dil modelinin yaniti okunamadi; tekrar deneyin.") from exc
-    return temizle(ham, brief_md, {s.get("id") for s in shots})
+    sonuc = temizle(ham, brief_md, {s.get("id") for s in shots})
+    hikaye = f"{anlatim}\n{brief_md}"
+    eksik = eksik_yaratiklar(sonuc["oneri"], hikaye)
+    if eksik:       # hikayenin ana unsuru (donusum formu) atlandi: bir kez geri bildirimle yeniden iste
+        ipucu = ("COVERAGE: the story mentions " + ", ".join(f"a {e}" for e in eksik) + ". Add a separate character entry for each "
+                 "(ids: " + ", ".join(eksik) + "; tur yaratik) in addition to the existing characters. Return the full JSON again.")
+        govde2 = {**govde, "messages": [*govde["messages"], {"role": "assistant", "content": json.dumps(ham)}, {"role": "user", "content": ipucu}]}
+        try:
+            sonuc = temizle(json.loads(gonder(govde2)["choices"][0]["message"]["content"]), brief_md, {s.get("id") for s in shots})
+        except (urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
+            pass
+        _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye))
+    return sonuc
 
 
 def temizle(ham, brief_md, plan_idleri):
@@ -123,11 +184,22 @@ def temizle(ham, brief_md, plan_idleri):
             oid, tarif = temiz_id((oge or {}).get("id", "")), str((oge or {}).get("tarif", "")).strip()
             if not oid or not tarif or oid in ogeler:
                 continue
+            if placeholder_mi(oid, tarif):
+                uyarilar.append(f"{oid}: yer tutucu kayit, alinmadi")
+                continue
             if not _ingilizce_mi(tarif, adlar):
                 uyarilar.append(f"{oid}: tarif Ingilizce degil, alinmadi")
                 continue
             ogeler[oid] = tarif
         oneri[g] = ogeler
+        if g == "characters":
+            kt = {}
+            for oge in ham.get(g) or []:
+                oid = temiz_id((oge or {}).get("id", ""))
+                tur = str((oge or {}).get("tur") or "").strip()
+                if oid in ogeler:
+                    kt[oid] = tur if tur in _karakter.TURLER else _karakter.karakter_turu(ogeler[oid])
+            oneri["karakter_turleri"] = kt
         if g == "objects":
             turler = {}
             for oge in ham.get(g) or []:
@@ -274,6 +346,8 @@ def yaz(film, oneri, kaynak="otomatik"):
             if oid in grup:
                 continue
             grup[oid] = {"description": tarif, "kaynak": kaynak}
+            if g == "characters" and (oneri.get("karakter_turleri") or {}).get(oid):
+                grup[oid]["tur"] = oneri["karakter_turleri"][oid]
             tur = (oneri.get("nesne_turleri") or {}).get(oid) if g == "objects" else None
             if tur:
                 grup[oid].update(tur=tur, kritik=tur in KRITIK_TURLER, kritik_kaynak="model")

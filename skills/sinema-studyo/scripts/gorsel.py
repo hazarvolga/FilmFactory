@@ -60,6 +60,7 @@ import _yapi  # noqa: E402
 import _tarif  # noqa: E402
 import _referans_yolu  # noqa: E402
 import _iskelet  # noqa: E402
+import _karakter  # noqa: E402
 import _sureklilik  # noqa: E402
 from _referans_yolu import tasit_mi  # noqa: E402,F401
 from _ortak import hata, json_oku, json_yaz  # noqa: E402
@@ -280,19 +281,14 @@ def k_karakter(a):
     kl = film / "01_bible" / "referans" / "karakter"
     # 3 gorunum: dorduncu "yakin plan" panosu bolme cizgisi ve tutarsiz yuz uretiyordu (2026-11-26 olcumu).
     # Gorunumler on / 3-4 / arka: profil, 3-4 ile ayni cikiyordu; arka gorunum kostum surekliligi icin daha degerli.
-    prompt = (f"Character reference sheet of the same single person: {tarif}. Three full-body views on one neutral light grey "
-              "seamless background, left to right: front view, three-quarter view (body turned about 45 degrees, face still "
-              "turned toward the camera), back view (seen from behind). The three views are clearly different angles. "
-              "Each view is its own full-frame "
-              "photograph of the same single person with exactly one head per view; no dividing lines, borders, frames or text. "
-              "Even soft studio light, relaxed natural pose, arms at sides, hands visible with five fingers each, "
-              "realistic proportions, plain clothing details consistent across views, no text, no labels.")
-    neg = negatif_listesi("karakter", cont, getattr(a, "negatif", ""))
+    tur = _karakter.karakter_turu(k)
+    prompt = _karakter.istem(tarif, tur)
+    neg = negatif_listesi("karakter", cont, ", ".join(p for p in (getattr(a, "negatif", ""), _karakter.negatif_ek(tur)) if p))
     for i in range(a.aday):
         out = kl / f"{a.ad}__kart__s{a.seed + i}.png"
         if a.kaynak:
-            calistir_motor("edit", f"Using the person in image 1, create a {prompt[0].lower() + prompt[1:]} Keep the face, "
-                           "hair, body type and clothing identical to image 1.", out, 1664, 928, a.seed + i,
+            calistir_motor("edit", f"Using the {_KARAKTER_KELIME[tur]} in image 1, create a {prompt[0].lower() + prompt[1:]} Keep the face, "
+                           "hair or fur, body type and clothing or markings identical to image 1.", out, 1664, 928, a.seed + i,
                            [Path(a.kaynak).resolve()], a.dry_run)
         else:
             calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
@@ -301,6 +297,7 @@ def k_karakter(a):
           f"  gorsel.py onayla {a.film} --karakter {a.ad} --dosya <secilen>")
 
 
+_KARAKTER_KELIME = {"insan": "person", "hayvan": "animal", "yaratik": "creature"}
 SAHNE_NEGATIF = "front view, bow-on view, distorted masts, miniature model"
 
 
@@ -716,7 +713,8 @@ def k_kare(a):
         if r:
             refler.append(_referans.tek_gorunum(film / r))   # 3 gorunumlu pano kisiyi ikilendiriyordu
             rol = roller.get(c, "identity reference")
-            adlar.append(f"the person from image {len(refler)} ({c}; {rol})")
+            tur = _karakter.karakter_turu((cont.get("characters") or {}).get(c))
+            adlar.append(f"the {_karakter.KELIME[tur][0]} from image {len(refler)} ({c}; {rol})")
         else:
             print(f"UYARI: {c} icin onayli karakter karti yok; kimlik kayabilir (gorsel.py karakter).")
     for pr in s.get("props", []) or []:
@@ -727,6 +725,12 @@ def k_kare(a):
             adlar.append(f"the object from image {len(refler)} ({pr}; exact shape reference" + (f"; structure: {kart}" if kart else "") + ")")
         else:
             print(f"UYARI: {pr} icin onayli nesne referansi yok; sekil kayabilir (gorsel.py nesne).")
+    zaman = s.get("time")
+    zr = _ortak.sureklilik_ref((cont.get("time_of_day") or {}).get(zaman)) if zaman else None
+    isik_no = None
+    if zr and (film / zr).exists():       # onayli isik referansi: ardisik planlarda isik/renk dili ayni kalsin (mekan hep son gorsel)
+        refler.append(film / zr)
+        isik_no = len(refler)
     loc = s.get("location")
     lr = _ortak.sureklilik_ref((cont.get("locations") or {}).get(loc)) if loc else None
     if lr:
@@ -742,6 +746,9 @@ def k_kare(a):
         stil = "flat 2D editorial motion graphic design frame, crisp vector lines, clean geometry, no photorealism"
     else:
         stil = "photographic film still, natural light, realistic anatomy"
+    look = ", ".join(str(cont.get(k) or "").strip().rstrip(".") for k in ("capture_lock", "grade_lock") if str(cont.get(k) or "").strip())
+    if look and a.mod != "eskiz" and not grafik:
+        stil = f"{stil}, {look}"      # filmin kamera ve renk kilidi ilk goruntulerde de gecerli (video istemiyle ayni kaynak)
     insansiz = insan_yasak_mi(brief_metin) and not s.get("characters")
     kl = film / "03_previz" / "keyframes"
     hangi = a.hangi or varsayilan_hangi(s)
@@ -752,7 +759,7 @@ def k_kare(a):
         for i in range(a.aday):
             seed = a.seed + i
             out = kl / f"{s['id']}__{'eskiz' if a.mod == 'eskiz' else 'ref'}__s{seed}{sonek}.png"
-            _kare_uret(a, out, sahne, seed, (refler, adlar, roller, _baglam_tarifi(cont, "locations", loc), lr), (w, h, stil),
+            _kare_uret(a, out, sahne, seed, (refler, adlar, roller, _baglam_tarifi(cont, "locations", loc), lr, isik_no), (w, h, stil),
                        grafik=grafik, insansiz=insansiz)
             print(f"keyframe adayi: {out}")
     ipucu = ("Ajan kurali: adaylari Read ile ac ve incele (el/parmak, eklem, yuz, referansa benzerlik). Kusurlu bolge icin "
@@ -764,7 +771,8 @@ def k_kare(a):
 
 def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False):
     """Tek aday: referans varsa duzenleme, yoksa metinden uretim. insansiz: brief insani yasakliyor ve planda karakter yok."""
-    refler, adlar, roller, loc, lr = ref
+    refler, adlar, roller, loc, lr, *ek = ref
+    isik_no = ek[0] if ek else None
     w, h, stil = cerceve
     yok = "No people, no human figures, no crew visible anywhere in the frame. " if insansiz else ""
     if insansiz:
@@ -779,10 +787,12 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False):
         prompt = (f"{sahne}. Compose a single graphic design frame: {kimler} {yer}. Keep each referenced element's "
                   f"colors, palette, line weight, geometry and graphic style consistent with the reference images. {stil}.")
     else:
-        kisi = sum(1 for x in adlar if x.startswith("the person from image"))
-        sayi = ("" if not kisi else
-                ("Exactly one person in the frame. " if kisi == 1 else f"Exactly {kisi} people in the frame. ")
-                + "A character reference shows that same single person from several angles; never copy it as several people. ")
+        sayilar = {t: sum(1 for x in adlar if x.startswith(f"the {w[0]} from image")) for t, w in _karakter.KELIME.items()}
+        turler = {t for t, n in sayilar.items() if n}
+        kisi = sayilar["insan"]
+        sayi = _karakter.sayi_cumlesi(sayilar) + (_karakter.ref_cumlesi(turler) if turler else "")
+        if turler - {"insan"}:
+            sayi += _karakter.ZEMIN_CUMLESI        # olcum 28.11.2026: olumlu cumle tabak/kaideyi engeller, negative_prompt engellemez
         if any(x.startswith("the object from image") for x in adlar):
             # "relative to the people ... held" yalniz kisi varken: insansiz sahnede insan ve oyuncak olcek ekletiyordu
             sayi += ("Each referenced object appears once, at its real-world size relative to the people and the place, "
@@ -790,9 +800,13 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False):
                      "Each referenced object appears once, at its true full real-world scale within the place, never a "
                      "miniature, toy or scale model; an object reference sheet shows shape only. ")
         sayi += yok
-        prompt = (f"{sahne}. Compose a single film frame: {kimler} {yer}. {sayi}Keep each person's face, hair, body and "
-                  f"clothing, and each referenced object's shape and details, exactly as in their reference image; keep the room textures, lighting mood and props "
-                  f"consistent with the location image without copying its exact camera angle. {'' if insansiz else 'Correct human anatomy, natural hands. '}{stil}.")
+        if isik_no:
+            sayi += (f"Take the lighting and color mood from image {isik_no} (lighting reference only; do not copy its content or "
+                     "camera framing). ")
+        insan_kurali = "" if insansiz or (turler and "insan" not in turler) else "Correct human anatomy, natural hands. "
+        prompt = (f"{sahne}. Compose a single film frame: {kimler} {yer}. {sayi}Keep {_karakter.koru_ifadesi(turler)}, "
+                  f"and each referenced object's shape and details, exactly as in their reference image; keep the room textures, lighting mood and props "
+                  f"consistent with the location image without copying its exact camera angle. {insan_kurali}{stil}.")
     calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
 
 

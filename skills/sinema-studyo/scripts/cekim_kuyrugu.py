@@ -36,6 +36,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _kapi  # noqa: E402
+import _karakter  # noqa: E402
 import _ortak  # noqa: E402
 
 VT = _ortak.vt_root()
@@ -183,7 +184,11 @@ def prompt_kur(shot, cont):
     gk = cont.get("gorsel_kurallar")
     if isinstance(gk, dict):
         for k in ("bakis_yonu", "anatomi", "fizik"):
-            if gk.get(k):
+            if k == "anatomi":      # karakter turune gore: hayvan/yaratik 'upright bipedal humanoid' kuralina sokulmaz
+                kural = _karakter.anatomi_kurali(cont, shot.get("characters"), gk.get(k))
+                if kural:
+                    kurallar.append(kural)
+            elif gk.get(k):
                 kurallar.append(str(gk[k]).strip())
         for k, v in gk.items():
             if k not in ("bakis_yonu", "anatomi", "fizik") and v:
