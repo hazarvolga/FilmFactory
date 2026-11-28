@@ -68,24 +68,31 @@ def save_brief(
 # (Kalyon canli testi, 28.11).
 NESNE_SUNUCU_ALANLARI = ("tur", "kritik", "kritik_kaynak", "kaynak_secili", "kaynak_secim", "kaynak_yok", "yapi_karti",
                          "referans_yolu", "iskelet_param")
+KARAKTER_SUNUCU_ALANLARI = ("tur",)
+
+
+def _grup_alanlarini_koru(eski_grup: Any, yeni_grup: Any, alanlar: tuple[str, ...]) -> Any:
+    """Var olan kayitta sunucu alanlari her zaman diskten gelir (form bunlari duzenlemez); formda silinen kaydin alanlari da gider."""
+    if not isinstance(yeni_grup, dict):
+        return yeni_grup
+    eski_grup = eski_grup if isinstance(eski_grup, dict) else {}
+    birlesik = {}
+    for nid, kayit in yeni_grup.items():
+        eski = eski_grup.get(nid)
+        if isinstance(eski, dict):
+            kayit = {"description": kayit} if isinstance(kayit, str) else dict(kayit) if isinstance(kayit, dict) else kayit
+            if isinstance(kayit, dict):   # sunucu alanlarinda DISK kazanir: formun sayfa yuklenirken okudugu eski deger mesru degildir
+                kayit = {**{k: v for k, v in kayit.items() if k not in alanlar}, **{k: eski[k] for k in alanlar if k in eski}}
+        birlesik[nid] = kayit
+    return birlesik
 
 
 def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any]) -> dict[str, Any]:
-    """Var olan nesnede sunucu alanlari her zaman diskten gelir (form bunlari duzenlemez); formda silinen nesnenin alanlari da gider."""
-    eski_nesneler = onceki.get("objects") if isinstance(onceki.get("objects"), dict) else {}
-    yeni_nesneler = yeni.get("objects")
-    if not isinstance(yeni_nesneler, dict):
-        return yeni
-    birlesik = {}
-    for nid, kayit in yeni_nesneler.items():
-        eski = eski_nesneler.get(nid)
-        if isinstance(eski, dict):
-            kayit = {"description": kayit} if isinstance(kayit, str) else dict(kayit) if isinstance(kayit, dict) else kayit
-            if isinstance(kayit, dict):   # sunucu alanlarinda DISK kazanir: formun sayfa yuklenirken okudugu eski deger meşru degildir
-                kayit = {**{k: v for k, v in kayit.items() if k not in NESNE_SUNUCU_ALANLARI},
-                         **{k: eski[k] for k in NESNE_SUNUCU_ALANLARI if k in eski}}
-        birlesik[nid] = kayit
-    return {**yeni, "objects": birlesik}
+    sonuc = dict(yeni)
+    for grup, alanlar in (("objects", NESNE_SUNUCU_ALANLARI), ("characters", KARAKTER_SUNUCU_ALANLARI)):
+        if grup in yeni:
+            sonuc[grup] = _grup_alanlarini_koru(onceki.get(grup), yeni[grup], alanlar)
+    return sonuc
 
 
 def save_continuity(slug: str, continuity: dict[str, Any]) -> dict[str, Any]:

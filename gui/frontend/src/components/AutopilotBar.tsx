@@ -158,11 +158,15 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
     if (busy) return;
     setBusy(true);
     try {
-      const res = await apiFetch<{ job_id: string }>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
+      const res = await apiFetch<{ job_id: string; brief_doldurulan?: string[] }>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
         method: 'POST',
         body: JSON.stringify({ durak: 1, dry_run: false }),
       });
-      notify('AI ile Üret (Durak 1 · GPU H3 yok) başlatıldı...');
+      const doldurulan = res.brief_doldurulan ?? [];
+      notify(doldurulan.length
+        ? `Brief anlatımdan dolduruldu (${doldurulan.join(', ')}); gösterim bölgesini ve H3 lisansını siz belirlersiniz. AI ile Üret (Durak 1) başlatıldı...`
+        : 'AI ile Üret (Durak 1 · GPU H3 yok) başlatıldı...');
+      if (doldurulan.length) onJobStarted();       // brief sekmesi yeniden okunsun
       watchJob(res.job_id, false);
     } catch (err: unknown) {
       setBusy(false);

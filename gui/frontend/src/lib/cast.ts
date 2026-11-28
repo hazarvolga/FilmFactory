@@ -13,6 +13,7 @@ export interface CastData {
   adaylar: Record<CastGroup, Record<string, Candidate[]>>;
   /** Sunucu alanları (formun kopyası bilmez): gerçekçilik kritik rozeti buradan okunur. */
   objects?: { id: string; kritik: boolean; tur: string }[];
+  characters?: { id: string; tur: string; tur_acik: boolean }[];
 }
 
 /** Gerçekçilik kritik nesne: kaynak adayı (Commons künyesi), yapı kartı maddesi ve panel verisi. */
@@ -47,7 +48,7 @@ export const KISA_TARIF_KELIME = 25;
 /** Yapı kartının en fazla madde sayısı (sunucudaki MAKS_OGE ile aynı). */
 export const MAKS_KART_OGE = 8;
 export const TUR_ETIKET: Record<string, string> = {
-  tasit: 'taşıt', yapi: 'yapı', silah: 'silah', donem_esya: 'dönem eşyası', urun: 'ürün', arac_gerec: 'araç gereç', diger: 'diğer',
+  insan: 'insan', hayvan: 'hayvan', yaratik: 'yaratık', tasit: 'taşıt', yapi: 'yapı', silah: 'silah', donem_esya: 'dönem eşyası', urun: 'ürün', arac_gerec: 'araç gereç', diger: 'diğer',
 };
 
 export const dict = (v: unknown): Json =>
@@ -91,3 +92,5 @@ export function uniqueId(base: string, taken: string[]): string {
   while (taken.includes(`${root}_${n}`)) n += 1;
   return `${root}_${n}`;
 }
+
+export const KARAKTER_TURLERI = ['insan', 'hayvan', 'yaratik'] as const;

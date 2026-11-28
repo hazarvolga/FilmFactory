@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { mediaUrl } from '../../api';
+import { CharacterKind } from './CharacterKind';
 import { GUVENCE_ETIKET, enOf, refOf, titleOf, trOf, type Candidate, type CastGroup } from '../../lib/cast';
 import { AutoText } from '../AutoText';
 import { InfoTip } from '../InfoTip';
@@ -18,6 +19,8 @@ interface Props {
   onBeforeRealism: () => Promise<unknown>;
   onApplyDescription: (en: string) => void;
   onFromPhoto: (dosya: string) => Promise<void>;
+  /** Karakter türü (yalnız karakterlerde): sunucudaki etkin tür ve yönetmen tarafından açıkça seçilip seçilmediği. */
+  karakter?: { tur: string; acik: boolean };
   value: unknown;
   candidates: Candidate[];
   busy: string | null;
@@ -39,7 +42,7 @@ const REVISE_PLACEHOLDER: Record<CastGroup, string> = {
 };
 
 /** Side drawer: candidates side by side, a Turkish revision note, lock. */
-export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChanged, onBeforeRealism, onApplyDescription, onFromPhoto, value, candidates, busy, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
+export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChanged, onBeforeRealism, onApplyDescription, onFromPhoto, karakter, value, candidates, busy, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
   const ref = refOf(value);
   const [sel, setSel] = useState<string>(ref || candidates[0]?.rel_path || '');
   const [note, setNote] = useState('');
@@ -102,6 +105,9 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChange
         </div>
         {ref && <p className="hint">Kilitli: keyframe üretimi bu görseli referans alır. Kilidi açmak adayları silmez.</p>}
 
+        {group === 'characters' && karakter && (
+          <CharacterKind slug={slug} id={id} tur={karakter.tur} acik={karakter.acik} disabled={!!busy} notify={notify} onChanged={onChanged} />
+        )}
         {group === 'objects' && <RealismPanel slug={slug} id={id} busy={busy} notify={notify} onChanged={onRealismChanged} onBefore={onBeforeRealism} onApplyDescription={onApplyDescription} onFromPhoto={onFromPhoto} />}
         <DrawerSources slug={slug} group={group} id={id} selected={candidates.find((c) => c.rel_path === sel)} busy={busy}
           notify={notify} onChanged={onChanged} onFromPhoto={onFromPhoto} />

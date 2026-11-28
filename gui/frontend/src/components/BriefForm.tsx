@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiFetch } from '../api';
 import { FIELDS, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
 import { AutoText } from './AutoText';
@@ -18,6 +18,7 @@ interface Props {
 
 const DRAFT_KEY: Record<string, string> = { yasak: 'yasaklar' };
 const MAX_ANLATIM = 30000;
+const ANLATIM_KAYIT_GECIKME_MS = 600;
 
 /** Guided brief: tell the film in your own words (sentence to screenplay), check the filled fields, save. */
 export function BriefForm({ slug, briefMd: briefMdRaw, anlatim, onChange, onAnlatim, notify, onDrafted, afterRequired }: Props) {
@@ -33,6 +34,23 @@ export function BriefForm({ slug, briefMd: briefMdRaw, anlatim, onChange, onAnla
   const extra = parseBrief(briefMd).filter((r) => !r.key && r.label);
   const chars = anlatim.length;
 
+  // Yazılan anlatım diske de yazılır (pilot ve süreklilik onu okur): "AI ile Üret"e doğrudan basılınca anlatım kaybolmasın.
+  const kayitli = useRef(anlatim);
+  const anlatimKaydet = async (metin: string) => {
+    if (!metin.trim() || metin === kayitli.current || metin.length > MAX_ANLATIM) return;
+    try {
+      await apiFetch(`/api/projects/${slug}/brief/anlatim`, { method: 'PUT', body: JSON.stringify({ metin }) });
+      kayitli.current = metin;
+    } catch {
+      /* sessiz: "Brief'i doldur" ve "Brief'i kaydet" aynı metni yine yazar */
+    }
+  };
+  useEffect(() => {
+    const t = setTimeout(() => { void anlatimKaydet(anlatim); }, ANLATIM_KAYIT_GECIKME_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anlatim, slug]);
+
   const set = (index: number, value: string) => {
     onChange(serializeBrief(briefMd, { [index]: value }));
     if (drafted.has(index)) setDrafted(new Set([...drafted].filter((i) => i !== index)));
@@ -44,6 +62,7 @@ export function BriefForm({ slug, briefMd: briefMdRaw, anlatim, onChange, onAnla
       const res = await apiFetch<{ fields: Record<string, string> }>(`/api/projects/${slug}/brief/draft`, {
         method: 'POST', body: JSON.stringify({ cumle: anlatim, kaydet: true }),
       });
+      kayitli.current = anlatim;
       const fills: Record<number, string> = {};
       for (const r of rows) {
         const v = res.fields[DRAFT_KEY[r.key] || r.key];
@@ -99,6 +118,7 @@ export function BriefForm({ slug, briefMd: briefMdRaw, anlatim, onChange, onAnla
           (<span className="mono">00_brief/anlatim.md</span>) kaydedilir ve görsel süreklilik önerisi de ondan beslenir.
         </p>
         <textarea className="input-field story-input" rows={6} value={anlatim} onChange={(e) => onAnlatim(e.target.value)}
+          onBlur={(e) => { void anlatimKaydet(e.target.value); }}
           placeholder="örnek: Yağmurlu bir sabahı anlatan, 10 saniyelik sakin bir YouTube filmi. Kahve, pencere, şehir."
           aria-label="Filmin anlatımı" />
         <div className="actions-row story-actions">

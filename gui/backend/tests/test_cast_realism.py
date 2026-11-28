@@ -328,3 +328,31 @@ def test_iskelet_adayi_rozet_alanlariyla_listelenir():
     finally:
         (NESNE / "galyon__iskelet__s42.png").unlink(missing_ok=True)
         (NESNE / "galyon__iskelet__s42.png.json").unlink(missing_ok=True)
+
+
+# ------------------------------------------------------------------ karakter turu (insan | hayvan | yaratik)
+def _karakterli(ek=None):
+    cont = json.loads(CONT.read_text(encoding="utf-8"))
+    cont["characters"] = {"kitten": {"description": "Small, agitated kitten"}, "woman": {"description": "a tired woman"}, **(ek or {})}
+    CONT.write_text(json.dumps(cont), encoding="utf-8")
+
+
+def test_cast_karakter_turu_tariften_cikarilir_acik_tur_kazanir():
+    _karakterli({"wolfman": {"description": "a werewolf", "tur": "yaratik"}})
+    items = {i["id"]: i for i in client.get(f"/api/projects/{LEGACY_FILM}/cast").json()["characters"]}
+    assert (items["kitten"]["tur"], items["kitten"]["tur_acik"]) == ("hayvan", False)
+    assert (items["woman"]["tur"], items["wolfman"]["tur"], items["wolfman"]["tur_acik"]) == ("insan", "yaratik", True)
+
+
+def test_karakter_turu_yazilir_dogrulanir_ve_form_kaydi_silmez():
+    _karakterli()
+    base = f"/api/projects/{LEGACY_FILM}/cast/characters"
+    assert client.put(f"{base}/woman/kind", json={"tur": "hayvan"}).status_code == 200
+    assert json.loads(CONT.read_text(encoding="utf-8"))["characters"]["woman"]["tur"] == "hayvan"
+    assert client.put(f"{base}/woman/kind", json={"tur": "uydurma"}).status_code == 422
+    assert client.put(f"{base}/yok/kind", json={"tur": "insan"}).status_code == 404
+    r = client.put(f"/api/projects/{LEGACY_FILM}/continuity", json={"continuity": {"characters": {
+        "woman": {"description": "a tired woman, edited"}, "kitten": {"description": "Small kitten"}}}})
+    assert r.status_code == 200
+    c = json.loads(CONT.read_text(encoding="utf-8"))["characters"]
+    assert c["woman"]["tur"] == "hayvan" and c["woman"]["description"] == "a tired woman, edited"        # form degisikligi kazanir, tur korunur

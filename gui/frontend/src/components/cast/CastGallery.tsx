@@ -298,7 +298,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
               {entries.map(([id, v]) => (
                 <CastCard key={id} slug={slug} id={id} value={v} candidates={cast?.adaylar[g][id] || []}
                   kritik={g === 'objects' ? cast?.objects?.find((o) => o.id === id)?.kritik : undefined}
-                  tur={g === 'objects' ? cast?.objects?.find((o) => o.id === id)?.tur : undefined}
+                  tur={g === 'objects' ? cast?.objects?.find((o) => o.id === id)?.tur : g === 'characters' ? cast?.characters?.find((c) => c.id === id)?.tur : undefined}
                   busy={busy} working={busy === key(g, id)}
                   onTr={(t) => setEntry(g, id, { tr: t })} onTrBlur={(t) => syncEnglish(g, id, t)}
                   onOpen={() => setOpen({ group: g, id })} onPreview={() => previewOne(g, id)} />
@@ -316,6 +316,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
             setEntry(open.group, open.id, { en });
           }}
           onFromPhoto={(d) => fromPhoto(open.group, open.id, d)} value={grp(open.group)[open.id]} busy={busy}
+          karakter={open.group === 'characters' ? (() => { const k = cast?.characters?.find((c) => c.id === open.id); return k ? { tur: k.tur, acik: k.tur_acik } : undefined; })() : undefined}
           candidates={cast?.adaylar[open.group][open.id] || []} onClose={() => setOpen(null)}
           onPreview={() => previewOne(open.group, open.id)}
           onRevise={(d, n) => revise(open.group, open.id, d, n)}

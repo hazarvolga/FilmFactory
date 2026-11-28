@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any, Literal
@@ -10,8 +11,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..approvals import skill_error
+from ..brief_autofill import autofill as brief_autofill
+from ..brief_draft import unload_model
 from ..guards import film_arg, get_project_dir, validate_slug
 from ..runner import runner
+
+import _ortak  # skill module (on sys.path via brief_draft)  # isort: skip
 
 router = APIRouter(tags=["oto"])
 SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
@@ -58,7 +63,14 @@ async def get_oto_status(slug: str) -> dict[str, Any]:
     code, out, err = await runner.run_capture("oto", ["durum", film_arg(slug), "--json"], timeout=30.0)
     if code != 0:
         raise HTTPException(status_code=422 if code == 2 else 500, detail=skill_error(out, err))
-    return _parse_oto_json(out)
+    obj = _parse_oto_json(out)
+    hata = str(obj.get("son_hata") or "")
+    if hata.startswith("brief") and "zorunlu alanlari eksik" in hata and \
+            _ortak.brief_dolu_satir(get_project_dir(slug) / "00_brief" / "brief.md") >= _ortak.BRIEF_MIN_ALAN:
+        obj["son_hata"] = None      # brief sonradan dolduruldu: eski hata basligi kalmasin
+        if obj.get("durum") == "hata":
+            obj["durum"] = "hazir"
+    return obj
 
 
 @router.post("/projects/{slug}/oto/start")
@@ -72,6 +84,11 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
     if body.boyut and not SIZE_RE.fullmatch(body.boyut.strip()):
         raise HTTPException(status_code=422, detail=f"Gecersiz boyut: {body.boyut!r}")
 
+    doldurulan: list[str] = []
+    if body.durak == 1:       # bos brief anlatimdan doldurulur (tek tus hedefi); bolge ve H3 lisansina dokunulmaz
+        doldurulan = await asyncio.to_thread(brief_autofill, slug)
+        if doldurulan:
+            await asyncio.to_thread(unload_model)
     argv = ["baslat", film_arg(slug), "--durak", str(body.durak), "--json"]
     if body.durak == 2:
         argv.extend(["--katman", body.katman])
@@ -84,7 +101,7 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
         code, out, err = await runner.run_capture("oto", [*argv, "--dry-run"], timeout=30.0)
         if code != 0:
             raise HTTPException(status_code=422 if code == 2 else 500, detail=skill_error(out, err))
-        return {"dry_run": True, **_parse_oto_json(out)}
+        return {"dry_run": True, "brief_doldurulan": doldurulan, **_parse_oto_json(out)}
 
     async def _on_done(_code: int) -> None:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
@@ -97,7 +114,7 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
         is_gpu=False,
         on_finish=_on_done,
     )
-    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream", "brief_doldurulan": doldurulan}
 
 
 @router.post("/projects/{slug}/oto/step")

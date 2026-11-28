@@ -25,6 +25,8 @@ from ..readers import read_continuity
 from ..runner import runner
 from .intent import _image_job_running
 
+import _karakter  # skill module  # isort: skip
+import _ortak  # skill module  # isort: skip
 import _yapi  # skill module (on sys.path via brief_draft)  # isort: skip
 
 router = APIRouter(tags=["cast"])
@@ -65,6 +67,10 @@ class PlansRequest(BaseModel):
 
 class FromPhotoRequest(BaseModel):
     dosya: str
+
+
+class KindRequest(BaseModel):
+    tur: str
 
 
 class TranslateRequest(BaseModel):
@@ -178,7 +184,9 @@ async def get_cast(slug: str) -> dict[str, Any]:
             items.append({"id": ad, "tr": str(e.get("tr") or ""),
                           "description": str(e.get("description") or e.get("lock_tokens") or e.get("tarif") or ""),
                           "ref": e.get("ref") or None, "candidates": _candidates(film, folder, ad),
-                          "kritik": bool(e.get("kritik")), "tur": str(e.get("tur") or "")})
+                          "kritik": bool(e.get("kritik")),
+                          "tur": _karakter.karakter_turu(e) if group == "characters" else str(e.get("tur") or ""),
+                          "tur_acik": e.get("tur") in _karakter.TURLER if group == "characters" else None})
         out[group] = items
     return out
 
@@ -335,3 +343,19 @@ async def put_object_plans(slug: str, ad: str, body: PlansRequest) -> dict[str, 
     _check(slug, "objects", ad)
     await _skill(["nesne-plan", film_arg(slug), "--nesne", ad, "--planlar", ",".join(body.shots)])
     return {"shots": body.shots}
+
+
+@router.put("/projects/{slug}/cast/characters/{ad}/kind")
+async def put_character_kind(slug: str, ad: str, body: KindRequest) -> dict[str, Any]:
+    """Yonetmen karari: karakter turu (insan | hayvan | yaratik). Referans istemi, negatif liste ve anatomi kurali bunu izler."""
+    _check(slug, "characters", ad)
+    if body.tur not in _karakter.TURLER:
+        raise HTTPException(status_code=422, detail=f"Tur su degerlerden biri olmali: {', '.join(_karakter.TURLER)}.")
+    yol = get_project_dir(slug) / "continuity.json"
+    cont = _ortak.json_oku(yol, {}) or {}
+    kayit = (cont.get("characters") or {}).get(ad)
+    if kayit is None:
+        raise HTTPException(status_code=404, detail="Karakter kayitli degil.")
+    kayit = dict(kayit) if isinstance(kayit, dict) else {"description": str(kayit)}
+    _ortak.json_yaz(yol, {**cont, "characters": {**cont["characters"], ad: {**kayit, "tur": body.tur}}})
+    return {"id": ad, "tur": body.tur}

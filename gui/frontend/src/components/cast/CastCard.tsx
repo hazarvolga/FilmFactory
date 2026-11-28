@@ -35,6 +35,7 @@ export function CastCard({ slug, id, value, candidates, kritik, tur, busy, worki
         <div className="cast-head">
           <strong>{titleOf(id, value)}</strong>
           <span className={`cast-chip st-${status}`}>{label}</span>
+          {!kritik && (tur === 'hayvan' || tur === 'yaratik') && <span className="cast-chip">{TUR_ETIKET[tur]}</span>}
           {kritik && (
             <span className="cast-chip realism-badge" title="Referans gerçek bir kaynak görselden türetilir">
               Gerçekçilik kritik{tur ? ` · ${TUR_ETIKET[tur] || tur}` : ''}
