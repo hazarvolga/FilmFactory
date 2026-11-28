@@ -1155,9 +1155,11 @@ def _yeni_oneriler(stdout):
     return yeni if isinstance(yeni, list) else []
 
 
-def _mlx_bosalt():
-    """MLX-Serve'de yuklu modelleri H3 oncesi bellekten bosaltir (cevrimdisiysa sessizce gecer)."""
-    base = _ortak.mlx_url()
+def _mlx_bosalt(bekle_en_fazla=5.0):
+    """MLX-Serve'de yuklu modelleri H3 oncesi bellekten bosaltir ve RSS'in dusmesini bekler."""
+    import _kapi
+
+    base = _ortak.mlx_url().rstrip("/")
     try:
         with urllib.request.urlopen(f"{base}/v1/models", timeout=3) as r:
             data = json.loads(r.read().decode("utf-8", errors="replace"))
@@ -1165,11 +1167,14 @@ def _mlx_bosalt():
         return []
     bosaltilan = []
     for m in data.get("data") or []:
+        if not isinstance(m, dict):
+            continue
         mid = m.get("id")
         if not mid:
             continue
         state = str(m.get("state") or "").lower()
-        if state and state not in ("loaded", "ready", "active"):
+        yuklu = m.get("loaded") is True or int(m.get("bytes_resident") or 0) > 0 or state in ("loaded", "ready", "active")
+        if not yuklu:
             continue
         try:
             req = urllib.request.Request(
@@ -1182,6 +1187,12 @@ def _mlx_bosalt():
                 bosaltilan.append(mid)
         except Exception:  # noqa: BLE001
             continue
+    if bosaltilan and bekle_en_fazla > 0:
+        son = time.monotonic() + bekle_en_fazla
+        while time.monotonic() < son:
+            if _kapi.mlx_rss_gb() <= _kapi.MLX_RSS_GB_MAX:
+                break
+            time.sleep(0.3)
     return bosaltilan
 
 

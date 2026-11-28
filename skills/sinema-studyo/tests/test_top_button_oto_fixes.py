@@ -286,3 +286,15 @@ def test_durak2_onaylari_hazirla_generates_missing_flf2v_end_keyframe(tmp_path):
     assert len(kf_onay_calls) == 1
     sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
     assert sl["shots"][0]["end_keyframe"] == "03_previz/keyframes/sc01_sh02_end__ref__s42.png"
+
+
+def test_mlx_bellek_sorunu_allows_idle_metal_cache_when_no_models_loaded(monkeypatch):
+    import _kapi
+
+    monkeypatch.setattr(_kapi, "_mlx_yuklu_model_var_mi", lambda: False)
+    assert _kapi.mlx_bellek_sorunu(4.5) == ""
+    assert _kapi.mlx_bellek_sorunu(6.0) == ""
+    assert "6.5 GB" in _kapi.mlx_bellek_sorunu(6.5)
+
+    monkeypatch.setattr(_kapi, "_mlx_yuklu_model_var_mi", lambda: True)
+    assert "4.5 GB" in _kapi.mlx_bellek_sorunu(4.5)

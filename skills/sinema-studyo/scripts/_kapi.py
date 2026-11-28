@@ -316,6 +316,9 @@ def teslim_sorunlari(film):
 
 
 # ---------------------------------------------------------------- A7 bellek
+MLX_BOSTA_RSS_GB_MAX = 6.0   # 0 yuklu model varken MLX-Serve'in bos Metal onbellegi (macOS otomatik geri alir)
+
+
 def mlx_rss_gb():
     """Calisan MLX-Serve sureclerinin toplam RSS'i (GB). Olculemezse 0."""
     r = subprocess.run(["ps", "-axo", "rss=,command="], capture_output=True, text=True)
@@ -327,8 +330,33 @@ def mlx_rss_gb():
     return kb / (1024 * 1024)
 
 
+def _mlx_yuklu_model_var_mi():
+    """MLX-Serve'de gercekten yuklu model var mi? Ulasiilamazsa True doner (guvenli taraf)."""
+    import json
+    import urllib.request
+
+    taban = _ortak.mlx_url().rstrip("/")
+    try:
+        with urllib.request.urlopen(f"{taban}/v1/models", timeout=1.5) as resp:
+            veri = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except Exception:  # noqa: BLE001
+        return True
+    modeller = veri.get("data")
+    if not isinstance(modeller, list):
+        return True
+    for m in modeller:
+        if not isinstance(m, dict):
+            continue
+        state = str(m.get("state") or "").lower()
+        if m.get("loaded") is True or int(m.get("bytes_resident") or 0) > 0 or state in ("loaded", "ready", "active"):
+            return True
+    return False
+
+
 def mlx_bellek_sorunu(rss_gb, esik_gb=MLX_RSS_GB_MAX):
     if rss_gb <= esik_gb:
+        return ""
+    if esik_gb == MLX_RSS_GB_MAX and rss_gb <= MLX_BOSTA_RSS_GB_MAX and not _mlx_yuklu_model_var_mi():
         return ""
     return (f"MLX-Serve {rss_gb:.1f} GB bellek tutuyor (esik {esik_gb:g} GB): H3 ~29 GB ister, 48 GB'ta tasar. "
             "MLX-Serve arayuzunden buyuk modelleri bosalt veya uygulamayi kapat")
