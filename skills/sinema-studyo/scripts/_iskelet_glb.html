@@ -113,7 +113,10 @@ function renderFrame(frameIdx) {
   renderer.render(scene, camera);
 }
 
-window.captureFrame = (frameIdx) => renderFrame(frameIdx);
+window.captureFrame = (frameIdx, mime, quality) => {
+  renderFrame(frameIdx);
+  return renderer.domElement.toDataURL(mime || 'image/png', quality ?? 0.95);
+};
 window.renderAt = (t, frameIdx) => {
   renderFrame(typeof frameIdx === 'number' ? frameIdx : Math.round(t * 24));
 };
