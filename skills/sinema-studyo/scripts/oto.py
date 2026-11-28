@@ -31,6 +31,7 @@ import _karakter  # noqa: E402
 import _oto_kritik  # noqa: E402
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
+import _tarif  # noqa: E402
 from _ses_zaman import hareket_tepesi, ses_yeniden_yerlestir  # noqa: E402
 
 VIDEO_UZANTI = frozenset({".mp4", ".mov", ".mkv"})
@@ -1012,39 +1013,80 @@ def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):
     return kare, True, denetim
 
 
+def _bitis_karesi_gerekli(film, shot):
+    """Iki kareli (FLF2V) planda end_keyframe dosyasi eksikse True."""
+    kart = shot.get("niyet")
+    if not isinstance(kart, dict):
+        return False
+    tur = kart.get("plan_turu")
+    if not _tarif.tur_var_mi(tur) or not _tarif.tarif(tur).get("iki_kare"):
+        return False
+    bitis = str(shot.get("end_keyframe") or "").strip()
+    return not (bitis and (Path(film) / bitis).is_file())
+
+
+def _bitis_karesi_uret(film, shot, runner_fn, calistirilan, uyarilar, adim_id="keyframes"):
+    """Eksik FLF2V bitis karesini uretir ve shotlist.json `end_keyframe` alanina yazar."""
+    film = Path(film)
+    yol = film / "03_previz" / "shotlist.json"
+    rc, out, err = _calistir_kaydet(
+        runner_fn, calistirilan, adim_id, "gorsel",
+        ["kare", str(film), "--shot", shot["id"], "--aday", "1", "--hangi", "bitis", "--seed", "42"],
+    )
+    kare = _satirdan_yol(out, "keyframe adayi:") if rc == 0 else None
+    if not kare:
+        if uyarilar is not None:
+            uyarilar.append(f"{shot['id']}: bitis karesi uretilemedi ({(err or out or '').strip()[-120:]})")
+        return None
+    kp = Path(kare)
+    rel = kp.resolve().relative_to(film.resolve()).as_posix() if kp.is_absolute() else kp.as_posix()
+    guncel = _json_oku_sessiz(yol, {}) or {}
+    guncel["shots"] = [
+        {**x, "end_keyframe": rel} if x.get("id") == shot["id"] else x
+        for x in guncel.get("shots") or []
+    ]
+    _ortak.json_yaz(yol, guncel)
+    return rel
+
+
 def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
-    """Karesi olmayan her AI plani icin keyframe; kisi kapisindan gecer, kaynak=otomatik yazilir."""
+    """Karesi olmayan her AI plani icin keyframe (ve iki_kare planlarda bitis karesi); kaynak=otomatik yazilir."""
     film = Path(film)
     yol = film / "03_previz" / "shotlist.json"
     sl = _json_oku_sessiz(yol, {}) or {}
     bosaltildi = False
     for shot in sl.get("shots") or []:
-        if _sablon_plan(shot) or shot.get("keyframe") or str(shot.get("engine") or "h3").lower() != "h3":
+        if _sablon_plan(shot) or str(shot.get("engine") or "h3").lower() != "h3":
             continue
-        mevcut = _diskte_keyframe(film, shot)
-        if mevcut:
-            guncel = _json_oku_sessiz(yol, {}) or {}
-            guncel["shots"] = [
-                {**x, "keyframe": mevcut, "keyframe_kaynak": x.get("keyframe_kaynak") or "yonetmen"}
-                if x.get("id") == shot["id"] else x
-                for x in guncel.get("shots") or []
-            ]
-            _ortak.json_yaz(yol, guncel)
-            continue
-        if not bosaltildi and runner_fn is None:
-            _mlx_dil_modellerini_bosalt()
-            bosaltildi = True
-        kare, kontrol, denetim = _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar)
-        if not kare:
-            continue
-        kp = Path(kare)
-        rel = kp.resolve().relative_to(film.resolve()).as_posix() if kp.is_absolute() else kp.as_posix()
-        guncel = _json_oku_sessiz(yol, {}) or {}
-        ek = {"keyframe": rel, "keyframe_kaynak": "otomatik", **({"keyframe_kontrol": "gerekli"} if kontrol else {}),
-              **({"keyframe_denetim": denetim} if denetim else {})}
-        guncel["shots"] = [{**{k: v for k, v in x.items() if k not in ("keyframe_kontrol", "keyframe_denetim")}, **ek} if x.get("id") == shot["id"] else x
-                           for x in guncel.get("shots") or []]
-        _ortak.json_yaz(yol, guncel)
+        if not shot.get("keyframe"):
+            mevcut = _diskte_keyframe(film, shot)
+            if mevcut:
+                guncel = _json_oku_sessiz(yol, {}) or {}
+                guncel["shots"] = [
+                    {**x, "keyframe": mevcut, "keyframe_kaynak": x.get("keyframe_kaynak") or "yonetmen"}
+                    if x.get("id") == shot["id"] else x
+                    for x in guncel.get("shots") or []
+                ]
+                _ortak.json_yaz(yol, guncel)
+            else:
+                if not bosaltildi and runner_fn is None:
+                    _mlx_dil_modellerini_bosalt()
+                    bosaltildi = True
+                kare, kontrol, denetim = _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar)
+                if kare:
+                    kp = Path(kare)
+                    rel = kp.resolve().relative_to(film.resolve()).as_posix() if kp.is_absolute() else kp.as_posix()
+                    guncel = _json_oku_sessiz(yol, {}) or {}
+                    ek = {"keyframe": rel, "keyframe_kaynak": "otomatik", **({"keyframe_kontrol": "gerekli"} if kontrol else {}),
+                          **({"keyframe_denetim": denetim} if denetim else {})}
+                    guncel["shots"] = [{**{k: v for k, v in x.items() if k not in ("keyframe_kontrol", "keyframe_denetim")}, **ek} if x.get("id") == shot["id"] else x
+                                       for x in guncel.get("shots") or []]
+                    _ortak.json_yaz(yol, guncel)
+        if _bitis_karesi_gerekli(film, shot):
+            if not bosaltildi and runner_fn is None:
+                _mlx_dil_modellerini_bosalt()
+                bosaltildi = True
+            _bitis_karesi_uret(film, shot, runner_fn, calistirilan, uyarilar, adim_id="keyframes")
     _oto_bayrak(film, keyframes_tamam=True)
     return None
 
@@ -1605,10 +1647,24 @@ def _durdur_kontrol(film, calistirilan):
     return None
 
 
-def _durak2_onaylari_hazirla(film, runner_fn, calistirilan):
-    """Yonetmen Durak 2'yi acikca baslattiginda, temiz (kontrol_gerekli olmayan) keyframe'lerin
-    ve mevcut storyboard paftasinin eksik onaylarini `--kaynak otomatik` ile tamamlar."""
+def _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar=None):
+    """Yonetmen Durak 2'yi acikca baslattiginda, eksik FLF2V bitis karelerini uretir;
+    temiz (kontrol_gerekli olmayan) keyframe'lerin ve mevcut storyboard paftasinin eksik onaylarini
+    `--kaynak otomatik` ile tamamlar."""
     film = Path(film)
+    sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {}) or {}
+    bitis_uretildi = set()
+    bosaltildi = False
+    for s in sl.get("shots") or []:
+        sid = s.get("id")
+        if not sid or _sablon_plan(s) or str(s.get("engine") or "h3").lower() != "h3":
+            continue
+        if _bitis_karesi_gerekli(film, s):
+            if not bosaltildi and runner_fn is None:
+                _mlx_dil_modellerini_bosalt()
+                bosaltildi = True
+            if _bitis_karesi_uret(film, s, runner_fn, calistirilan, uyarilar, adim_id="h3_cekim"):
+                bitis_uretildi.add(sid)
     onaylar = (_json_oku_sessiz(film / "onaylar.json", {}) or {}).get("onaylar") or {}
     mevcut_kf = onaylar.get("keyframe") if isinstance(onaylar.get("keyframe"), dict) else {}
     sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {}) or {}
@@ -1616,7 +1672,9 @@ def _durak2_onaylari_hazirla(film, runner_fn, calistirilan):
         sid = s.get("id")
         if not sid or _sablon_plan(s) or str(s.get("engine") or "h3").lower() != "h3":
             continue
-        if s.get("keyframe_kontrol") == "gerekli" or sid in mevcut_kf:
+        if s.get("keyframe_kontrol") == "gerekli":
+            continue
+        if sid in mevcut_kf and sid not in bitis_uretildi:
             continue
         kf = str(s.get("keyframe") or "").strip()
         if kf and (film / kf).exists():
@@ -1756,7 +1814,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
         h3_shots = [s["id"] for s in shots if str(s.get("engine") or "h3").lower() == "h3"]
         h3_done = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == katman}
         if any(sid not in h3_done for sid in h3_shots):
-            _durak2_onaylari_hazirla(film, runner_fn, calistirilan)
+            _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar)
             (mlx_bosalt_fn or _mlx_bosalt)()
             args = [str(film), "--katman", katman, "--adim", str(adim_val)]
             rc, out, err = runner_fn("cekim", args)

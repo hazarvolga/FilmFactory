@@ -249,3 +249,40 @@ def test_durak2_onaylari_hazirla_approves_clean_kf_and_storyboard_skips_flagged(
     sb_calls = [a for c, a in calls if c == "onay" and "storyboard" in a]
     assert len(kf_calls) == 1 and "sc01_sh01" in kf_calls[0]
     assert len(sb_calls) == 1 and "--kaynak" in sb_calls[0] and "otomatik" in sb_calls[0]
+
+
+def test_durak2_onaylari_hazirla_generates_missing_flf2v_end_keyframe(tmp_path):
+    film = tmp_path / "f"
+    (film / "03_previz" / "keyframes").mkdir(parents=True)
+    kf = film / "03_previz" / "keyframes" / "sc01_sh02__ref__s42.png"
+    end_kf = film / "03_previz" / "keyframes" / "sc01_sh02_end__ref__s42.png"
+    kf.write_bytes(b"png_start")
+    (film / "03_previz" / "shotlist.json").write_text(
+        json.dumps({
+            "shots": [
+                {
+                    "id": "sc01_sh02",
+                    "engine": "h3",
+                    "keyframe": "03_previz/keyframes/sc01_sh02__ref__s42.png",
+                    "niyet": {"plan_turu": "darbe"},
+                },
+            ]
+        }),
+        encoding="utf-8",
+    )
+    calls = []
+
+    def fake_run(cmd, args):
+        calls.append((cmd, args))
+        if cmd == "gorsel" and "--hangi" in args and "bitis" in args:
+            end_kf.write_bytes(b"png_end")
+            return 0, f"keyframe adayi: {end_kf}\n", ""
+        return 0, "", ""
+
+    oto._durak2_onaylari_hazirla(film, fake_run, [], [])
+    bitis_calls = [a for c, a in calls if c == "gorsel" and "bitis" in a]
+    kf_onay_calls = [a for c, a in calls if c == "onay" and "keyframe" in a]
+    assert len(bitis_calls) == 1
+    assert len(kf_onay_calls) == 1
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    assert sl["shots"][0]["end_keyframe"] == "03_previz/keyframes/sc01_sh02_end__ref__s42.png"
