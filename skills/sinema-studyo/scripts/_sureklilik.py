@@ -16,8 +16,24 @@ import _ortak
 import _yorumcu
 
 GRUPLAR = ("characters", "locations", "objects", "time_of_day")
-KILITLER = ("capture_lock", "grade_lock")
+KILITLER = ("capture_lock", "grade_lock", "kacinilacaklar", "kacinilacaklar_en")
+GORSEL_KURAL_ALANLARI = ("bakis_yonu", "anatomi", "fizik")
 NESNE_TURLERI = ("tasit", "yapi", "silah", "donem_esya", "urun", "arac_gerec", "diger")
+# templates/continuity.json varsayilan sablon metinleri: yonetmen degistirmediyse otomatik doldurma bunlari ezebilir.
+_SABLON_KILIT_ISARETLERI = (
+    "shot on a large-format digital cinema camera, 35mm lens feel",
+    "neutral natural color, soft contrast, no stylized color grade",
+    "single consistent photographic style",
+    "natural filmic tones",
+    "lock character",
+    "all doors, wheels",
+    "e.g.",
+)
+_INSAN_YOK_RE = re.compile(
+    r"\b(insan\s+yok|insans[iı]z|no\s+people|no\s+humans?|without\s+people|zero\s+people|kimse\s+yok)\b",
+    re.IGNORECASE,
+)
+_INSAN_TARIF_RE = re.compile(r"\b(human|person|man|woman|figure|sailor|soldier|captain|crew)\b", re.IGNORECASE)
 # gercekcilik kritik: gorsel model yapiyi bilmedigi icin sifirdan cizim karikatur verir (27.11 Kalyon denemesi);
 # referans gercek bir kaynaktan turetilir (_kaynak.py). Karar modele degil bu listeye aittir: model yalniz turu secer.
 KRITIK_TURLER = {"tasit", "yapi", "silah", "donem_esya"}
@@ -53,25 +69,45 @@ concrete and visual.
   wooden masts, billowed dark reefed sails, a high carved stern castle with warm glowing lanterns and a long bowsprit".
 - time_of_day: each distinct time and weather.
 - id: short lowercase snake_case (e.g. "rainy_kitchen", "early_morning_rain", "ifc_wireframe_model").
-- capture_lock: camera and lens language for every frame. grade_lock: neutral colour and contrast (no stylized look).
+- capture_lock: film-specific camera and lens language for every frame (from brief/story, e.g. sea-level handheld swell, no whip pan).
+- grade_lock: film-specific neutral colour and contrast (no stylized look).
+- gorsel_kurallar: object with ENGLISH film-specific rules: bakis_yonu (subject framing/gaze direction), anatomi (only for characters/creatures present; "" if no people/creatures), fizik (physical grounding for ships/vehicles/props).
+- kurallar_tr: concise TURKISH equivalents for the 6 rule cards: capture_lock, grade_lock, audio_default, bakis_yonu, anatomi, fizik.
+- kacinilacaklar: concise Turkish list of what MUST NOT appear (e.g. "insan, hizli cevirme, muzik"), or "".
+- kacinilacaklar_en: concise ENGLISH negative-prompt avoidance list matching brief/story bans (e.g. "no people, no humans, no crew, no whip pan"), or "".
 - plan_baglari: for each shot id, the location id, the time id and the character ids it uses ("" or [] if none).
 Return only the JSON."""
 
-_OGE = {"type": "object", "additionalProperties": False, "required": ["id", "tarif"],
-        "properties": {"id": {"type": "string"}, "tarif": {"type": "string"}}}
-_OGE_KARAKTER = {"type": "object", "additionalProperties": False, "required": ["id", "tarif", "tur"],
-                 "properties": {"id": {"type": "string"}, "tarif": {"type": "string"},
+_OGE = {"type": "object", "additionalProperties": False, "required": ["id", "tarif", "tr"],
+        "properties": {"id": {"type": "string"}, "tarif": {"type": "string"}, "tr": {"type": "string"}}}
+_OGE_KARAKTER = {"type": "object", "additionalProperties": False, "required": ["id", "tarif", "tr", "tur"],
+                 "properties": {"id": {"type": "string"}, "tarif": {"type": "string"}, "tr": {"type": "string"},
                                 "tur": {"type": "string", "enum": list(_karakter.TURLER)}}}
-_OGE_NESNE = {"type": "object", "additionalProperties": False, "required": ["id", "tarif", "tur"],
-              "properties": {"id": {"type": "string"}, "tarif": {"type": "string"},
+_OGE_NESNE = {"type": "object", "additionalProperties": False, "required": ["id", "tarif", "tr", "tur"],
+              "properties": {"id": {"type": "string"}, "tarif": {"type": "string"}, "tr": {"type": "string"},
                              "tur": {"type": "string", "enum": list(NESNE_TURLERI)}}}
+_OGE_KURALLAR = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["bakis_yonu", "anatomi", "fizik"],
+    "properties": {"bakis_yonu": {"type": "string"}, "anatomi": {"type": "string"}, "fizik": {"type": "string"}},
+}
+KURALLAR_TR_ALANLARI = ("capture_lock", "grade_lock", "audio_default", "bakis_yonu", "anatomi", "fizik")
+_OGE_KURALLAR_TR = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": list(KURALLAR_TR_ALANLARI),
+    "properties": {k: {"type": "string"} for k in KURALLAR_TR_ALANLARI},
+}
 SEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": [*GRUPLAR, *KILITLER, "plan_baglari"],
+    "required": [*GRUPLAR, *KILITLER, "gorsel_kurallar", "kurallar_tr", "plan_baglari"],
     "properties": {
         **{g: {"type": "array", "items": _OGE_NESNE if g == "objects" else _OGE_KARAKTER if g == "characters" else _OGE} for g in GRUPLAR},
         **{k: {"type": "string"} for k in KILITLER},
+        "gorsel_kurallar": _OGE_KURALLAR,
+        "kurallar_tr": _OGE_KURALLAR_TR,
         "plan_baglari": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
             "required": ["shot", "location", "time", "characters"],
@@ -124,7 +160,7 @@ HIKAYE_YARATIK = {
     "iblis*": "demon", "seytan*": "demon", "şeytan*": "demon", "demon": "demon",
     "uzayli*": "alien", "uzaylı*": "alien", "alien": "alien",
     "goblin*": "goblin", "troll*": "troll",
-    "dev": "giant", "giant": "giant",
+    "giant": "giant",
     "yaratik*": "creature", "yaratık*": "creature", "beast": "beast",
 }
 YARATIK_VARSAYILAN = {
@@ -198,8 +234,11 @@ def aksiyon_mekan_uyumu_duzelt(oneri, hikaye, uyarilar=None):
 
 def eksik_yaratiklar(oneri, hikaye):
     """Hikayede adi gecen yaratik (kurtadam, vampir, iblis ...) karakter olarak yoksa Ingilizce adlari."""
+    insansiz = bool(_INSAN_YOK_RE.search(str(hikaye or "")))
     bulunan = []
     for anahtar, en in HIKAYE_YARATIK.items():
+        if insansiz and en == "giant":
+            continue
         if en in bulunan or not _muhendislik.sozcuk_var(anahtar, str(hikaye or "").lower()):
             continue
         var = any(_muhendislik.sozcuk_var(en, f"{oid.replace('_', ' ')} {tarif}") for oid, tarif in (oneri.get("characters") or {}).items())
@@ -256,8 +295,10 @@ def temizle(ham, brief_md, plan_idleri, anlatim=""):
     adlar = _yorumcu._ozel_adlar(f"{brief_md}\n{anlatim}")
     uyarilar = []
     oneri = {}
+    tr_etiketler = {}
     for g in GRUPLAR:
         ogeler = {}
+        grup_tr = {}
         for oge in ham.get(g) or []:
             oid, tarif = temiz_id((oge or {}).get("id", "")), str((oge or {}).get("tarif", "")).strip()
             if not oid or not tarif or oid in ogeler:
@@ -269,7 +310,12 @@ def temizle(ham, brief_md, plan_idleri, anlatim=""):
                 uyarilar.append(f"{oid}: tarif Ingilizce degil, alinmadi")
                 continue
             ogeler[oid] = tarif
+            tr_val = str((oge or {}).get("tr") or "").strip()
+            if tr_val:
+                grup_tr[oid] = tr_val
         oneri[g] = ogeler
+        if grup_tr:
+            tr_etiketler[g] = grup_tr
         if g == "characters":
             kt = {}
             for oge in ham.get(g) or []:
@@ -286,9 +332,42 @@ def temizle(ham, brief_md, plan_idleri, anlatim=""):
                 if oid in ogeler and tur:
                     turler[oid] = tur if tur in NESNE_TURLERI else "diger"
             oneri["nesne_turleri"] = turler
+    if tr_etiketler:
+        oneri["tr_etiketler"] = tr_etiketler
     for kilit in KILITLER:
         deger = str(ham.get(kilit, "")).strip()
-        oneri[kilit] = deger if deger and _ingilizce_mi(deger, adlar) else ""
+        if kilit == "kacinilacaklar":
+            oneri[kilit] = deger
+        else:
+            oneri[kilit] = deger if deger and _ingilizce_mi(deger, adlar) else ""
+    gk_ham = ham.get("gorsel_kurallar") if isinstance(ham.get("gorsel_kurallar"), dict) else {}
+    gk = {}
+    for hedef_k, kaynak_k in (("bakis_yonu", "bakis_yonu"), ("anatomi", "anatomi"), ("fizik", "fizik")):
+        val = str(gk_ham.get(kaynak_k) or (gk_ham.get("prop_fizik") if hedef_k == "fizik" else "") or "").strip()
+        if val and _ingilizce_mi(val, adlar):
+            gk[hedef_k] = val
+    if gk:
+        oneri["gorsel_kurallar"] = gk
+    ktr_ham = ham.get("kurallar_tr") if isinstance(ham.get("kurallar_tr"), dict) else {}
+    ktr = {k: str(ktr_ham.get(k) or "").strip() for k in KURALLAR_TR_ALANLARI if str(ktr_ham.get(k) or "").strip()}
+    if ktr:
+        oneri["kurallar_tr"] = ktr
+    hikaye = f"{brief_md}\n{anlatim}"
+    if _INSAN_YOK_RE.search(hikaye):
+        kt = oneri.get("karakter_turleri") or {}
+        silinen = [
+            oid for oid, tarif in list(oneri["characters"].items())
+            if oid == "giant" or kt.get(oid) == "insan" or _INSAN_TARIF_RE.search(tarif)
+        ]
+        for oid in silinen:
+            oneri["characters"].pop(oid, None)
+            kt.pop(oid, None)
+            uyarilar.append(f"{oid}: hikaye/brief 'insan yok' dedigi icin insan/dev karakter cikarildi")
+        if "no people" not in (oneri.get("kacinilacaklar_en") or "").lower():
+            mevcut_en = (oneri.get("kacinilacaklar_en") or "").strip().rstrip(",")
+            oneri["kacinilacaklar_en"] = f"{mevcut_en}, no people, no humans, no crew" if mevcut_en else "no people, no humans, no crew"
+        if not (oneri.get("kacinilacaklar") or "").strip():
+            oneri["kacinilacaklar"] = "insan, ekip, figüran yok"
     baglar = []
     for b in ham.get("plan_baglari") or []:
         if not isinstance(b, dict) or b.get("shot") not in plan_idleri:
@@ -474,19 +553,32 @@ def zenginlestir(nesne, tarif, tur="", yapi=None, gonder=None):
     return en_iyi
 
 
+def _sablon_kilit_mi(deger):
+    """Deger bossa ya da templates/continuity.json varsayilan sablon metniyse True (otomatik doldurma ezebilir)."""
+    s = str(deger or "").strip().lower()
+    if not s:
+        return True
+    return any(isaret in s for isaret in _SABLON_KILIT_ISARETLERI)
+
+
 def yaz(film, oneri, kaynak="otomatik"):
-    """Oneriyi continuity.json'a ekler: var olan kimlik ve dolu kilit ASLA ezilmez. Eklenen (grup, id) listesi doner."""
+    """Oneriyi continuity.json'a ekler: var olan kimlik ve yonetmenin ozel kilidi ASLA ezilmez; dokunulmamis sablon kilitleri guncellenir."""
     film = Path(film)
     yol = film / "continuity.json"
     cont = _ortak.json_oku(yol, {}) or {}
     eklenen = []
     yeni = dict(cont)
+    tr_etiketler = oneri.get("tr_etiketler") if isinstance(oneri.get("tr_etiketler"), dict) else {}
     for g in GRUPLAR:
         grup = dict(cont.get(g) or {})
+        grup_tr = tr_etiketler.get(g) if isinstance(tr_etiketler.get(g), dict) else {}
         for oid, tarif in (oneri.get(g) or {}).items():
             if oid in grup:
                 continue
+            tr_metin = str(grup_tr.get(oid) or "").strip()
             grup[oid] = {"description": tarif, "kaynak": kaynak}
+            if tr_metin:
+                grup[oid]["tr"] = tr_metin
             if g == "characters" and (oneri.get("karakter_turleri") or {}).get(oid):
                 grup[oid]["tur"] = oneri["karakter_turleri"][oid]
             tur = (oneri.get("nesne_turleri") or {}).get(oid) if g == "objects" else None
@@ -495,8 +587,30 @@ def yaz(film, oneri, kaynak="otomatik"):
             eklenen.append((g, oid))
         yeni[g] = grup
     for k in KILITLER:
-        if oneri.get(k) and not str(cont.get(k) or "").strip():
+        if oneri.get(k) and _sablon_kilit_mi(cont.get(k)):
             yeni[k] = oneri[k]
+    if isinstance(oneri.get("gorsel_kurallar"), dict):
+        mevcut_gk = dict(cont.get("gorsel_kurallar") or {}) if isinstance(cont.get("gorsel_kurallar"), dict) else {}
+        for gk_k, gk_v in oneri["gorsel_kurallar"].items():
+            hedef_k = "fizik" if gk_k == "prop_fizik" else gk_k
+            if gk_v and _sablon_kilit_mi(mevcut_gk.get(hedef_k)):
+                mevcut_gk[hedef_k] = gk_v
+        if mevcut_gk:
+            yeni["gorsel_kurallar"] = mevcut_gk
+    mevcut_ktr = dict(cont.get("kurallar_tr") or {}) if isinstance(cont.get("kurallar_tr"), dict) else {}
+    oneri_ktr = oneri.get("kurallar_tr") if isinstance(oneri.get("kurallar_tr"), dict) else {}
+    gk_son = yeni.get("gorsel_kurallar") if isinstance(yeni.get("gorsel_kurallar"), dict) else {}
+    for k in KURALLAR_TR_ALANLARI:
+        if str(mevcut_ktr.get(k) or "").strip():
+            continue
+        if str(oneri_ktr.get(k) or "").strip():
+            mevcut_ktr[k] = str(oneri_ktr[k]).strip()
+        else:
+            yedek = str(yeni.get(k) or "") if k in ("capture_lock", "grade_lock", "audio_default") else str(gk_son.get(k) or "")
+            if yedek.strip():
+                mevcut_ktr[k] = yedek.strip()
+    if mevcut_ktr:
+        yeni["kurallar_tr"] = mevcut_ktr
     _ortak.json_yaz(yol, yeni)
     return eklenen
 

@@ -125,10 +125,44 @@ def _guard_gpu() -> None:
         raise HTTPException(status_code=409, detail="Bir cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
 
 
+def _continuity_is_empty(slug: str) -> bool:
+    p = get_project_dir(slug) / "continuity.json"
+    if not p.exists():
+        return True
+    try:
+        cont = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    if not isinstance(cont, dict):
+        return True
+    return not any(cont.get(g) for g in ("characters", "locations", "objects", "time_of_day"))
+
+
+async def _ensure_continuity(slug: str) -> None:
+    """Manuel GUI akisinda (sahneler/senaryo oncesi) continuity.json 0 varliktaysa otomatik sureklilik onerisini calistirir."""
+    if not _continuity_is_empty(slug):
+        return
+    film_dir = get_project_dir(slug)
+    if not (film_dir / "00_brief" / "brief.md").exists():
+        return
+    try:
+        durum = await _hikaye(["durum", film_arg(slug), "--json"])
+        if (durum.get("sinopsis") or {}).get("durum") != "onayli":
+            return
+        await _hikaye(
+            ["sureklilik", film_arg(slug), "--yaz", "--kaynak", "otomatik", "--json"],
+            timeout=MODEL_TIMEOUT_SN,
+        )
+    except HTTPException:
+        # Model kapali veya brief eksikse akisi kirma; asil sahneler/senaryo cagrisi kendi hatasini verir.
+        return
+
+
 @router.post("/projects/{slug}/story/sahneler")
 async def post_scenes(slug: str, body: ScenesRequest) -> dict[str, Any]:
     validate_slug(slug)
     _guard_gpu()
+    await _ensure_continuity(slug)
     await _hikaye(["sahneler", film_arg(slug), "--json", *(["--yeniden"] if body.yeniden else [])], timeout=MODEL_TIMEOUT_SN)
     return await _state(slug)
 
@@ -138,6 +172,7 @@ async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
     """Writes the details of the scenes that have none (or one scene with a Turkish note); ids stay within continuity."""
     validate_slug(slug)
     _guard_gpu()
+    await _ensure_continuity(slug)
     args = ["senaryo", film_arg(slug), "--json"]
     if body.sahne is not None:
         args += ["--sahne", str(body.sahne)]

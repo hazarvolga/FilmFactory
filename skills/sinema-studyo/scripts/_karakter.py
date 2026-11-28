@@ -65,11 +65,11 @@ YARATIK_ANATOMI = "Creatures keep exactly the anatomy described and are never re
 
 
 def anatomi_kurali(cont, karakter_idleri, film_kurali):
-    """Planda yalniz insan varsa film kurali aynen; hayvan/yaratik varsa onlarin anatomisi eklenir (insanla karma planda ikisi de)."""
+    """Planda yalniz insan varsa film kurali aynen; hayvan/yaratik varsa onlarin anatomisi eklenir (insansiz/karaktersiz planda bos)."""
     kayitlar = (cont or {}).get("characters") or {}
     turler = {karakter_turu(kayitlar.get(c)) for c in karakter_idleri or [] if c in kayitlar}
     parca = []
-    if film_kurali and (not turler or "insan" in turler):
+    if film_kurali and "insan" in turler:
         parca.append(str(film_kurali).strip())
     if "hayvan" in turler:
         parca.append(HAYVAN_ANATOMI)

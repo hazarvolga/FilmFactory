@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from ..config import FILMFACTORY_ROOT, FILMLER_DIR, SINEMA_PY, VENV_PYTHON, sinema_version
-from ..guards import resolve_project_path
+from ..guards import resolve_project_path, unload_mlx_and_wait
 from ..runner import runner
 from ..telemetry import collect_telemetry, is_fsq_available
 
@@ -75,6 +75,13 @@ async def system_doctor() -> dict[str, Any]:
 @router.get("/system/telemetry")
 async def telemetry_snapshot() -> dict[str, Any]:
     return await collect_telemetry()
+
+
+@router.post("/system/mlx/unload")
+async def unload_mlx_models() -> dict[str, Any]:
+    """Unloads loaded MLX-Serve models and returns refreshed RAM/MLX telemetry."""
+    res = await asyncio.to_thread(unload_mlx_and_wait)
+    return {"ok": True, **res, "telemetry": await collect_telemetry()}
 
 
 @router.get("/system/telemetry/stream")

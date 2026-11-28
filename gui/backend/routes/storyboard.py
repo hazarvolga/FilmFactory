@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from pathlib import Path
 from typing import Any, Literal
 
@@ -306,12 +307,30 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
         }
 
     dry_run_store.verify_and_consume(body.confirm_token, [subcmd, *argv])
+    started_at = time.time()
+
+    async def _on_done(exit_code: int) -> None:
+        if exit_code != 0:
+            return
+        film_dir = get_project_dir(slug)
+        kf_dir = film_dir / "03_previz" / "keyframes"
+        if not kf_dir.is_dir():
+            return
+        matches = sorted(kf_dir.glob(f"{body.shot_id}__*.png"), key=lambda p: p.stat().st_mtime)
+        fresh = [p for p in matches if p.stat().st_mtime >= started_at - 1.0]
+        picked = (fresh or matches)[-1] if matches else None
+        if picked is not None:
+            rel = picked.relative_to(film_dir).as_posix()
+            update_shot_gate(slug, body.shot_id, keyframe_rel_path=rel)
+            await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+
     job = await runner.start_job(
         subcmd,
         argv,
         label=f"Keyframe uretimi: {slug} / {body.shot_id}",
         slug=slug,
         is_gpu=True,
+        on_finish=_on_done,
     )
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream", "seed": eff_seed}
 

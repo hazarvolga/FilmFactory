@@ -783,30 +783,65 @@ def _isik_mekandan_mi(isik_yol, mekan_yol):
     return False
 
 
+_SABLON_KURAL_ISARET = (
+    "e.g.",
+    "lock character",
+    "all doors, wheels",
+    "unintended welding sparks",
+    "never posing at the camera unless",
+)
+
+
+def _sablon_kural_mi(metin):
+    """templates/continuity.json icindeki dokunulmamis talimat sablonu mu?"""
+    k = str(metin or "").lower()
+    return any(s in k for s in _SABLON_KURAL_ISARET)
+
+
 def _gorsel_kurallar_metni(cont, karakterler, insansiz=False):
-    """continuity.json `gorsel_kurallar` alanini karakter turlerine uygun tek metne cevirir."""
+    """continuity.json `gorsel_kurallar` alanini karakter turlerine uygun tek metne cevirir.
+    Karaktersiz/insansiz planlarda `bakis_yonu` ve `anatomi` atlanir; sablon talimat metinleri sizdirilmaz."""
     gk = (cont or {}).get("gorsel_kurallar")
     if not gk:
         return ""
+    kar_var = bool(karakterler) and not insansiz
     parcalar = []
     if isinstance(gk, dict):
         anatomi = gk.get("anatomi")
-        if anatomi and not insansiz:
+        if anatomi and kar_var and not _sablon_kural_mi(anatomi):
             kural = _karakter.anatomi_kurali(cont, karakterler, anatomi)
-            if kural:
+            if kural and not _sablon_kural_mi(kural):
                 parcalar.append(kural.strip().rstrip("."))
         for k, v in gk.items():
             if k == "anatomi" or not v:
                 continue
-            if isinstance(v, str) and v.strip():
+            if k == "bakis_yonu" and not kar_var:
+                continue
+            if isinstance(v, str) and v.strip() and not _sablon_kural_mi(v):
                 parcalar.append(v.strip().rstrip("."))
             elif isinstance(v, list):
-                parcalar.extend(str(x).strip().rstrip(".") for x in v if str(x or "").strip())
+                parcalar.extend(
+                    str(x).strip().rstrip(".") for x in v
+                    if str(x or "").strip() and not _sablon_kural_mi(x)
+                )
     elif isinstance(gk, list):
-        parcalar.extend(str(x).strip().rstrip(".") for x in gk if str(x or "").strip())
-    elif isinstance(gk, str) and gk.strip():
+        parcalar.extend(
+            str(x).strip().rstrip(".") for x in gk
+            if str(x or "").strip() and not _sablon_kural_mi(x)
+        )
+    elif isinstance(gk, str) and gk.strip() and not _sablon_kural_mi(gk):
         parcalar.append(gk.strip().rstrip("."))
     return ". ".join(p for p in parcalar if p)
+
+
+def _film_kilitli_yedek(film, cont, grup):
+    """continuity.json'da diskte mevcut onayli `ref` dosyasi olan (id, ref) ciftleri."""
+    sonuc = []
+    for eid, kayit in ((cont or {}).get(grup) or {}).items():
+        r = _ortak.sureklilik_ref(kayit)
+        if r and (film / r).is_file():
+            sonuc.append((eid, r))
+    return sonuc
 
 
 def _baglam_tarifi(cont, grup, kimlik):
@@ -905,8 +940,16 @@ def k_kare(a):
         hata(f"shot yok: {a.shot}")
     roller = s.get("ref_roles") or {}
     loc = s.get("location")
+    if not loc:
+        kilitli_loc = _film_kilitli_yedek(film, cont, "locations")
+        if len(kilitli_loc) == 1:
+            loc = kilitli_loc[0][0]
     loc_desc = _baglam_tarifi(cont, "locations", loc)
     zaman = s.get("time")
+    if not zaman:
+        kilitli_saat = _film_kilitli_yedek(film, cont, "time_of_day")
+        if len(kilitli_saat) == 1:
+            zaman = kilitli_saat[0][0]
     zr = _ortak.sureklilik_ref((cont.get("time_of_day") or {}).get(zaman)) if zaman else None
     lr = _ortak.sureklilik_ref((cont.get("locations") or {}).get(loc)) if loc else None
     isik_yol = (film / zr) if (zr and (film / zr).exists()) else None
@@ -931,9 +974,13 @@ def k_kare(a):
     kl = film / "03_previz" / "keyframes"
     hangi = a.hangi or varsayilan_hangi(s)
     setler = [("baslangic", "")] * (hangi != "bitis") + [("bitis", "__bitis")] * (hangi != "baslangic")
-    sahneler = {ne: kare_sahnesi(s, ne, cont) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
+    s_etkin = {**s, **({"location": loc} if loc else {}), **({"time": zaman} if zaman else {})}
+    sahneler = {ne: kare_sahnesi(s_etkin, ne, cont) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
     for ne, sonek in setler:
         aktif_kar = (s.get("start_characters") if ne == "baslangic" else s.get("end_characters")) or s.get("characters") or []
+        aktif_props = list(s.get("props") or [])
+        if not aktif_props and not aktif_kar:
+            aktif_props = [eid for eid, _ in _film_kilitli_yedek(film, cont, "objects")]
         refler, adlar, sayilar = [], [], {t: 0 for t in _karakter.TURLER}
         coklu_pano = False
         for c in aktif_kar:
@@ -953,7 +1000,7 @@ def k_kare(a):
             else:
                 print(f"UYARI: {c} icin onayli karakter karti yok; kimlik kayabilir (gorsel.py karakter).")
                 adlar.append(f"the {_karakter.KELIME[tur][0]} ({tarif_c or c})")
-        for pr in s.get("props", []) or []:
+        for pr in aktif_props:
             kayit_p = (cont.get("objects") or {}).get(pr)
             tarif_p = _ortak.sureklilik_tarifi(kayit_p).strip().rstrip(".")
             r = _ortak.sureklilik_ref(kayit_p)

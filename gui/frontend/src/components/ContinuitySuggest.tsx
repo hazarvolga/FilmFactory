@@ -12,7 +12,23 @@ interface Oneri {
   time_of_day: Record<string, string>;
   capture_lock: string;
   grade_lock: string;
+  gorsel_kurallar?: Record<string, string>;
+  kacinilacaklar?: string;
+  kacinilacaklar_en?: string;
+  kurallar_tr?: Record<string, string>;
   plan_baglari: Link[];
+}
+
+const TEMPLATE_LOCK_MARKERS = [
+  'single consistent photographic style',
+  'natural filmic tones',
+  'shot on a large-format digital cinema camera',
+  'neutral natural color, soft contrast',
+];
+
+function isTemplateLock(val: string): boolean {
+  const low = val.trim().toLowerCase();
+  return !low || TEMPLATE_LOCK_MARKERS.some((m) => low.includes(m));
 }
 
 interface Props {
@@ -74,10 +90,34 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
       next = { ...next, [g]: { ...(oneri[g] || {}), ...((next[g] as Json) || {}) } };
     }
     for (const k of ['capture_lock', 'grade_lock'] as const) {
-      if (oneri[k] && !String(next[k] || '').trim()) next = { ...next, [k]: oneri[k] };
+      if (oneri[k] && isTemplateLock(String(next[k] || ''))) next = { ...next, [k]: oneri[k] };
+    }
+    if (oneri.gorsel_kurallar && Object.keys(oneri.gorsel_kurallar).length > 0) {
+      next = { ...next, gorsel_kurallar: { ...((next.gorsel_kurallar as Json) || {}), ...oneri.gorsel_kurallar } };
+    }
+    if (oneri.kacinilacaklar && !String(next.kacinilacaklar || '').trim()) {
+      next = { ...next, kacinilacaklar: oneri.kacinilacaklar };
+    }
+    if (oneri.kacinilacaklar_en && !String(next.kacinilacaklar_en || '').trim()) {
+      next = { ...next, kacinilacaklar_en: oneri.kacinilacaklar_en };
+    }
+    if (oneri.kurallar_tr && Object.keys(oneri.kurallar_tr).length > 0) {
+      next = { ...next, kurallar_tr: { ...oneri.kurallar_tr, ...((next.kurallar_tr as Json) || {}) } };
     }
     onApply(next);
-    setOneri({ ...oneri, characters: {}, locations: {}, objects: {}, time_of_day: {}, capture_lock: '', grade_lock: '' });
+    setOneri({
+      ...oneri,
+      characters: {},
+      locations: {},
+      objects: {},
+      time_of_day: {},
+      capture_lock: '',
+      grade_lock: '',
+      gorsel_kurallar: {},
+      kacinilacaklar: '',
+      kacinilacaklar_en: '',
+      kurallar_tr: {},
+    });
     notify('Öneriler forma eklendi; mevcut tarifler korundu. Türkçe karşılıklar ve önizlemeler hazırlanıyor.');
     onAcceptAll?.();
   };

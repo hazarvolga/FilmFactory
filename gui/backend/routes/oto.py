@@ -121,6 +121,8 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
 async def step_oto(slug: str, body: OtoStepRequest) -> dict[str, Any]:
     validate_slug(slug)
     get_project_dir(slug)
+    # "Siradaki: Brief ->" tek tikla calissin: bos brief anlatimdan doldurulur (metin modeli bosaltilmaz)
+    doldurulan = await asyncio.to_thread(brief_autofill, slug)
     argv = ["adim", film_arg(slug), "--json"]
     if body.onayla:
         argv.append("--onayla")
@@ -138,7 +140,12 @@ async def step_oto(slug: str, body: OtoStepRequest) -> dict[str, Any]:
         is_gpu=False,
         on_finish=_on_done,
     )
-    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+    return {
+        "ok": True,
+        "job_id": job.job_id,
+        "stream_url": f"/api/jobs/{job.job_id}/stream",
+        "brief_doldurulan": doldurulan,
+    }
 
 
 @router.post("/projects/{slug}/oto/stop")

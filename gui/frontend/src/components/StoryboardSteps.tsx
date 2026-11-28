@@ -4,6 +4,8 @@ interface Props {
   data: StoryboardData;
   intent: IntentOverview | null;
   onBuildBoard: () => void;
+  onApproveAllNiyet?: () => void;
+  approvingAllNiyet?: boolean;
 }
 
 interface Step {
@@ -13,10 +15,13 @@ interface Step {
 }
 
 /** The five storyboard steps in order, with what to do next in plain words (no command line). */
-export function StoryboardSteps({ data, intent, onBuildBoard }: Props) {
+export function StoryboardSteps({ data, intent, onBuildBoard, onApproveAllNiyet, approvingAllNiyet = false }: Props) {
   const shots = data.shots;
   const n = shots.length;
   const niyetOk = intent?.zorunlu ? intent.shots.filter((s) => s.state === 'ok').length : n;
+  const approvableNiyet = intent?.zorunlu
+    ? intent.shots.filter((s) => Boolean(s.card) && !s.question && s.state !== 'ok').length
+    : 0;
   const withFrame = shots.filter((s) => s.keyframe).length;
   const twoFrame = intent?.shots.filter((s) => s.two_frame) || [];
   const endOk = twoFrame.filter((s) => s.end_keyframe).length;
@@ -53,6 +58,11 @@ export function StoryboardSteps({ data, intent, onBuildBoard }: Props) {
       {next >= 0 ? (
         <div className="sb-next">
           <span><strong>Sıradaki:</strong> {steps[next].hint}</span>
+          {approvableNiyet > 0 && onApproveAllNiyet && (
+            <button className="btn btn-sm btn-primary" disabled={approvingAllNiyet} onClick={onApproveAllNiyet}>
+              {approvingAllNiyet ? 'Onaylanıyor...' : `Tüm niyetleri onayla (${approvableNiyet})`}
+            </button>
+          )}
           {steps[next].label === 'Pafta' && <button className="btn btn-sm btn-primary" onClick={onBuildBoard}>Pafta Oluştur</button>}
         </div>
       ) : (

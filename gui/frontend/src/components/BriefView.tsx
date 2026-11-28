@@ -273,7 +273,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
             aria-label="Brief ham metni" />
         </details>
       </div>
-      <aside className="story-col"><StoryPanel slug={slug} anlatim={anlatim} refreshTick={refreshTick} notify={notify} trigger={storyToken} onAddEntity={addEntity} onGoContinuity={() => onMode('mimari')} /></aside>
+      <aside className="story-col"><StoryPanel slug={slug} anlatim={anlatim} refreshTick={refreshTick} notify={notify} trigger={storyToken} onAddEntity={addEntity} onGoContinuity={() => onMode('mimari')} onChanged={onSaved} /></aside>
       </div>
     </div>
   );

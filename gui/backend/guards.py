@@ -9,12 +9,14 @@ import os
 import re
 import subprocess
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
 
-from .config import CONFIG_DIR, FILMLER_DIR, GPU_LOCK_FILE
+from .config import CONFIG_DIR, FILMLER_DIR, GPU_LOCK_FILE, MLX_SERVE_URL, mlx_rss_limit_gb
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,60}$")
 
@@ -241,18 +243,84 @@ class DryRunTokenStore:
         self._tokens.pop(token, None)
 
 
+def _current_mlx_rss_gb() -> float:
+    try:
+        ps_raw = subprocess.run(
+            ["ps", "-ax", "-o", "rss=,comm="],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+        ).stdout
+        max_kb = 0
+        for line in ps_raw.splitlines():
+            parts = line.strip().split(None, 1)
+            if len(parts) < 2:
+                continue
+            rss_s, comm = parts
+            lower = comm.lower()
+            if ("mlx-serve" in lower or "mlx_serve" in lower) and rss_s.isdigit():
+                max_kb = max(max_kb, int(rss_s))
+        return round(max_kb / (1024 * 1024), 1)
+    except Exception:
+        return 0.0
+
+
+def unload_mlx_and_wait(max_wait_s: float = 5.0) -> dict[str, Any]:
+    """Unloads every loaded/resident MLX-Serve model and waits up to max_wait_s for RSS to drop."""
+    unloaded: list[str] = []
+    try:
+        with urllib.request.urlopen(f"{MLX_SERVE_URL}/v1/models", timeout=2.5) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, OSError, ValueError):
+        return {"unloaded": unloaded, "count": 0}
+
+    for item in payload.get("data") or []:
+        if not isinstance(item, dict):
+            continue
+        mid = item.get("id")
+        if not mid:
+            continue
+        state = str(item.get("state") or "").lower()
+        loaded = item.get("loaded") is True
+        resident = int(item.get("bytes_resident") or 0) > 0
+        if not (loaded or resident or state in ("loaded", "ready", "active")):
+            continue
+        req = urllib.request.Request(
+            f"{MLX_SERVE_URL}/v1/unload-model",
+            data=json.dumps({"model": mid}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=3.0):
+                unloaded.append(str(mid))
+        except (urllib.error.URLError, OSError):
+            continue
+
+    if unloaded and max_wait_s > 0:
+        limit = mlx_rss_limit_gb()
+        deadline = time.monotonic() + max_wait_s
+        while time.monotonic() < deadline:
+            if _current_mlx_rss_gb() <= limit:
+                break
+            time.sleep(0.3)
+
+    return {"unloaded": unloaded, "count": len(unloaded)}
+
+
 def check_ram_preflight(telemetry: dict[str, Any]) -> None:
     """Enforces 48 GB Unified Memory safety before MiniMax H3 shoots."""
     ram = telemetry.get("ram", {})
     avail = float(ram.get("available_gb", 0.0))
     mlx_rss = float(ram.get("mlx_serve_rss_gb", 0.0))
-    if avail < 24.0 or mlx_rss > 4.0:
+    mlx_limit = mlx_rss_limit_gb()
+    if avail < 24.0 or mlx_rss > mlx_limit:
         raise HTTPException(
             status_code=412,
             detail=(
                 f"48 GB Bellek On Kontrolu basarisiz: Kullanilabilir RAM {avail:.1f} GB "
-                f"(en az 24.0 GB gerekir), MLX-Serve bellegi {mlx_rss:.1f} GB (en fazla 4.0 GB). "
-                "MiniMax H3 cekimi oncesi MLX-Serve.app penceresinden yuklu modelleri bosaltip 'Tekrar Kontrol Et' butonuna basin."
+                f"(en az 24.0 GB gerekir), MLX-Serve bellegi {mlx_rss:.1f} GB (en fazla {mlx_limit:g} GB). "
+                "MiniMax H3 cekimi oncesi 'MLX Modellerini Bosalt ve Tekrar Kontrol Et' butonuna basin."
             ),
         )
 

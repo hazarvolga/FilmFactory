@@ -58,6 +58,12 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
   const [kodBatchRunning, setKodBatchRunning] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [activeShootJob, setActiveShootJob] = useState<string | null>(null);
+  const [unloadingMlx, setUnloadingMlx] = useState(false);
+  const [freshTelemetry, setFreshTelemetry] = useState<TelemetryData | null>(null);
+
+  useEffect(() => {
+    setFreshTelemetry(null);
+  }, [telemetry]);
 
   const loadStoryboard = useCallback(async () => {
     try {
@@ -217,8 +223,28 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
     }
   };
 
-  const ram = telemetry?.ram;
-  const gpu = telemetry?.gpu;
+  const handleUnloadMlx = async () => {
+    setUnloadingMlx(true);
+    try {
+      const res = await apiFetch<{ count: number; telemetry: TelemetryData }>('/api/system/mlx/unload', {
+        method: 'POST',
+      });
+      setFreshTelemetry(res.telemetry);
+      notify(
+        res.telemetry.ram.h3_preflight_ok
+          ? `MLX-Serve modelleri boşaltıldı (${res.count}); 48 GB bellek kapısı açık.`
+          : `MLX-Serve boşaltma istendi (${res.count}); RAM durumu yenilendi.`,
+      );
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'MLX-Serve modelleri boşaltılamadı');
+    } finally {
+      setUnloadingMlx(false);
+    }
+  };
+
+  const activeTelemetry = freshTelemetry || telemetry;
+  const ram = activeTelemetry?.ram;
+  const gpu = activeTelemetry?.gpu;
   const ramPct = ram ? Math.min(100, (ram.used_gb / Math.max(1, ram.total_gb)) * 100) : 40;
   const mlxPct = ram ? Math.min(100, (ram.mlx_serve_rss_gb / Math.max(1, ram.total_gb)) * 100) : 5;
 
@@ -255,10 +281,18 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
       )}
 
       {ram && !ram.h3_preflight_ok && (
-        <div className="banner-warn">
+        <div className="banner-warn" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <span>
-            48 GB RAM Uyarisi: {ram.h3_warning}. Cekim oncesi MLX-Serve.app penceresinden yuklu modelleri bosaltin.
+            48 GB RAM Uyarisi: {ram.h3_warning}. Cekim oncesi MLX-Serve modellerini bosaltin.
           </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={unloadingMlx}
+            onClick={handleUnloadMlx}
+          >
+            {unloadingMlx ? 'Boşaltılıyor...' : 'MLX Modellerini Boşalt ve Tekrar Kontrol Et'}
+          </button>
         </div>
       )}
 

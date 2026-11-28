@@ -121,6 +121,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
 
   const watchJob = (jobId: string, navigateAfter: boolean) => {
     onJobStarted();
+    const prevWarnCount = oto?.uyarilar?.length ?? 0;
     subscribeJobLogs(jobId, (ev) => {
       if (ev.type === 'done' || ev.type === 'error') {
         setBusy(false);
@@ -131,21 +132,40 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
             if (ev.type === 'done' && navigateAfter && next.sonraki_sekme) {
               onNavigateStage(next.sonraki_sekme);
             }
+            if (ev.type === 'error' || next.son_hata) {
+              notify(next.son_hata || 'Otomatik pilot hata verdi; günlükleri inceleyin.');
+            } else if ((next.uyarilar?.length ?? 0) > prevWarnCount || (next.uyarilar?.length ?? 0) > 0) {
+              notify(`Otomatik pilot uyarılarla tamamlandı (${next.uyarilar!.length} uyarı); uyarıları inceleyin.`);
+            } else {
+              notify('Otomatik pilot adımı tamamlandı.');
+            }
           })
-          .catch(() => undefined);
-        notify(ev.type === 'done' ? 'Otomatik pilot adımı tamamlandı.' : 'Otomatik pilot hata verdi; günlükleri inceleyin.');
+          .catch(() => {
+            notify(ev.type === 'done' ? 'Otomatik pilot adımı tamamlandı.' : 'Otomatik pilot hata verdi; günlükleri inceleyin.');
+          });
       }
     });
   };
 
   const handleStep = async () => {
     if (busy) return;
+    if (oto?.sonraki_adim === 'cekim') {
+      openDurak2Modal();
+      return;
+    }
+    if (oto?.sonraki_adim === 'master') {
+      void handleStartDurak3();
+      return;
+    }
     setBusy(true);
     try {
-      const res = await apiFetch<{ job_id: string }>(`/api/projects/${encodeURIComponent(slug)}/oto/step`, {
+      const res = await apiFetch<{ job_id: string; brief_doldurulan?: string[] }>(`/api/projects/${encodeURIComponent(slug)}/oto/step`, {
         method: 'POST',
         body: JSON.stringify({ onayla: true }),
       });
+      if ((res.brief_doldurulan?.length ?? 0) > 0) {
+        onStateChanged();
+      }
       notify('Mevcut aşama onaylanıyor ve sonraki aşama hazırlanıyor...');
       watchJob(res.job_id, true);
     } catch (err: unknown) {
@@ -246,6 +266,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
 
   const activeDurak = !durak1Done ? 1 : !durak2Done ? 2 : 3;
   const activeSteps = allSteps.filter((a) => a.durak === activeDurak);
+  const nextStep = allSteps.find((a) => a.id === oto.sonraki_adim) || null;
   const d2LicenseBlocked = Boolean(d2Dry?.h3_lisans_gerekli ?? oto.h3_lisans_gerekli);
 
   return (
@@ -341,9 +362,10 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                   <button
                     type="button"
                     className="btn btn-sm btn-primary"
+                    title={nextStep ? `Onayla ve sıradaki adımı çalıştır: ${nextStep.ad} (Durak ${nextStep.durak})` : 'Onayla ve sonraki aşamaya geç'}
                     onClick={handleStep}
                   >
-                    Onayla ve Sonraki Aşamaya Geç →
+                    {nextStep ? `Sıradaki: ${nextStep.ad} →` : 'Onayla ve Sonraki Aşamaya Geç →'}
                   </button>
                 )}
               </>

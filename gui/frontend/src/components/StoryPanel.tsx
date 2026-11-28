@@ -17,10 +17,12 @@ interface Props {
   onAddEntity: (s: Suggestion) => void;
   /** Opens the Görsel süreklilik tab. */
   onGoContinuity: () => void;
+  /** Called when story state changes (e.g., synopsis/screenplay approved) so PilotBar refreshes. */
+  onChanged?: () => void;
 }
 
 /** Story chain on the right of the brief: synopsis now, screenplay and links next. Each link is approved by the director. */
-export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity }: Props) {
+export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity, onChanged }: Props) {
   const [tab, setTab] = useState<'sinopsis' | 'senaryo' | 'baglanti'>('sinopsis');
   const [story, setStory] = useState<Story | null>(null);
   const [text, setText] = useState('');
@@ -76,6 +78,7 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
     try {
       apply(await apiFetch<Story>(`${base}/story/sinopsis/approve`, { method: 'POST', body: JSON.stringify({ not_: note }) }));
       setNote('');
+      onChanged?.();
       notify('Sinopsis onaylandı.');
     } catch (err: unknown) { notify(err instanceof Error ? err.message : 'Onaylanamadı'); } finally { setBusy(null); }
   };
@@ -104,7 +107,7 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
         ))}
       </nav>
 
-      {tab === 'senaryo' && story && <ScenarioTab slug={slug} story={story} apply={apply} notify={notify} onAddEntity={onAddEntity} />}
+      {tab === 'senaryo' && story && <ScenarioTab slug={slug} story={story} apply={(s) => { apply(s); onChanged?.(); }} notify={notify} onAddEntity={onAddEntity} />}
       {tab === 'baglanti' && <LinksTab slug={slug} refreshKey={`${story?.senaryo.zaman}|${story?.senaryo.sahne}|${story?.senaryo.durum}`} onAddEntity={onAddEntity}
         senaryoDurum={story?.senaryo.durum ?? 'yok'} onGoContinuity={onGoContinuity} notify={notify} />}
       {tab !== 'sinopsis' ? null : <>

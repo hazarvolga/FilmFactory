@@ -5,6 +5,7 @@ MLX-Serve'e (OpenAI uyumlu) tek istek atar: sicaklik 0, `json_schema`. Soru uret
 karari tarif defterindendir (`_tarif`). Tum hatalar (ag, HTTP, JSON, sema) `YorumHatasi` olur.
 `yorumla` modeli bosaltmaz; cagiran is bitince `bosalt()` calistirir.
 """
+import http.client
 import json
 import time
 import re
@@ -15,7 +16,7 @@ import urllib.request
 import _niyet
 import _ortak
 
-ZAMAN_ASIMI_SN = 120
+ZAMAN_ASIMI_SN = 180
 MAX_TOKEN = 900
 SEMA_ADI = "niyet_karti"
 EN_SEMA_ADI = "niyet_ingilizce"
@@ -113,20 +114,38 @@ def _model(model=None):
     return model or _ortak.ayarlar().get("niyet_modeli")
 
 
-UC_DENEME = 8          # MLX-Serve model soguk/yukleniyorken ilk istege 503 verir (28.11.2026 uctan uca test); bekleyip yeniden dene
+UC_DENEME = 8          # MLX-Serve model soguk/yukleniyorken 502/503/504 ya da kopma verebilir; bekleyip yeniden dene
 UC_BEKLEME_SN = 4
+GECICI_HTTP = frozenset({502, 503, 504})
 _bekle = time.sleep
 
 
-def _post(yol, govde):
+def _gecici_ag_hatasi_mi(exc):
+    """MLX-Serve soguk yukleme / gecici kopma / zaman asimi mi? (ConnectionRefusedError degil)."""
+    if isinstance(exc, (http.client.RemoteDisconnected, ConnectionResetError, TimeoutError)):
+        return True
+    if isinstance(exc, urllib.error.URLError):
+        neden = exc.reason
+        if isinstance(neden, ConnectionRefusedError):
+            return False
+        return isinstance(neden, (http.client.RemoteDisconnected, ConnectionResetError, TimeoutError))
+    return False
+
+
+def _post(yol, govde, timeout=None):
     istek = urllib.request.Request(
         _ortak.mlx_url() + yol, json.dumps(govde).encode("utf-8"), {"Content-Type": "application/json"})
+    zaman_asimi = ZAMAN_ASIMI_SN if timeout is None else timeout
     for deneme in range(UC_DENEME):
         try:
-            with urllib.request.urlopen(istek, timeout=ZAMAN_ASIMI_SN) as r:
+            with urllib.request.urlopen(istek, timeout=zaman_asimi) as r:
                 return json.load(r)
         except urllib.error.HTTPError as exc:
-            if exc.code != 503 or deneme == UC_DENEME - 1:
+            if exc.code not in GECICI_HTTP or deneme == UC_DENEME - 1:
+                raise
+            _bekle(UC_BEKLEME_SN)
+        except (urllib.error.URLError, http.client.RemoteDisconnected, ConnectionResetError, TimeoutError) as exc:
+            if not _gecici_ag_hatasi_mi(exc) or deneme == UC_DENEME - 1:
                 raise
             _bekle(UC_BEKLEME_SN)
 

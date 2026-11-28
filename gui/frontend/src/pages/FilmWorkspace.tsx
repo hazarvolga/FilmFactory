@@ -65,6 +65,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
     try {
       const res = await apiFetch<{ state: ProjectState }>(`/api/projects/${slug}/durum/refresh`, { method: 'POST' });
       setState(res.state);
+      setWorkspaceTick((t) => t + 1);
       onProjectsChanged();
       notify('Durum dosyadan yeniden okundu.');
     } catch (err: unknown) {
@@ -127,7 +128,8 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
         />
         <div className="view-body" key={slug}>
           {(stage === 'brief' || stage === 'mimari') && (
-            <BriefView slug={slug} mode={stage} refreshTick={effectiveTick} onMode={(m) => onStage(m)} onSaved={loadState} notify={notify} />
+            <BriefView slug={slug} mode={stage} refreshTick={effectiveTick} onMode={(m) => onStage(m)}
+              onSaved={() => { loadState(); setWorkspaceTick((t) => t + 1); }} notify={notify} />
           )}
           {stage === 'storyboard' && <StoryboardView slug={slug} refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
           {stage === 'besteci' && <BesteciView slug={slug} notify={notify} onJobStarted={jobStarted} />}

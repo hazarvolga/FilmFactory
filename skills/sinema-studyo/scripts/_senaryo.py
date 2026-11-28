@@ -2,6 +2,7 @@
 
 Veri: 02_senaryo/senaryo.json. Sahne mekan/saat/karakter/nesne alanlari yalniz continuity.json kimlikleridir; kayitta
 olmayan bir sey 'yeni_oneriler'e gider (modelin ayri ogeleri birbirine karistirmasini yapi ile engeller)."""
+import http.client
 import json
 import re
 
@@ -71,11 +72,11 @@ def _sema_sahne(ids):
 def _model(govde_mesajlar, sema, ad, gonder, max_tokens):
     govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": max_tokens, "messages": govde_mesajlar,
              "response_format": {"type": "json_schema", "json_schema": {"name": ad, "strict": True, "schema": sema}}}
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g, timeout=_yorumcu.ZAMAN_ASIMI_SN))
     try:
         return json.loads(gonder(govde)["choices"][0]["message"]["content"]), govde["model"]
-    except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
-        if isinstance(e, OSError):
+    except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError) as e:
+        if isinstance(e, (OSError, http.client.HTTPException)):
             _ortak.hata("yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir); hicbir dosyaya dokunulmadi", 3)
         _ortak.hata("dil modelinin yaniti okunamadi; tekrar deneyin", 4)
 
@@ -378,11 +379,32 @@ def _donusum_ayir(sahne, cont):
     return gecisler, baslangic, bitis
 
 
+_SABLON_AMAC = frozenset({"establish the place and the scale", "establish the place and scale"})
+
+
+def sablon_plan_mi(shot):
+    """film_baslat.py'nin biraktigi dokunulmamis sc01_sh01 sablon planiysa True."""
+    if not isinstance(shot, dict):
+        return False
+    if shot.get("keyframe") or shot.get("niyet"):
+        return False
+    if shot.get("characters") or shot.get("location") or shot.get("time") or shot.get("props"):
+        return False
+    amac = str(shot.get("purpose") or "").strip().lower()
+    if amac in _SABLON_AMAC:
+        return True
+    return (
+        not str(shot.get("start_state") or "").strip()
+        and not str(shot.get("action") or "").strip()
+        and str(shot.get("size") or "").strip() == "Extreme wide shot"
+    )
+
+
 def plan_taslagi(film):
-    """Plani olmayan sahneler icin plan iskeleti (kimlikler, sahne-temelli kamera, sure, audio_tr; Ingilizce alanlar 'niyet yaz' ile dolar)."""
+    """Plani olmayan sahneler icin plan iskeleti (kimlikler, sahne-temelli kamera, sure, audio_tr; dokunulmamis sablon plani dislanir)."""
     sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}
     cont = _ortak.json_oku(film / "continuity.json", {}) or {}
-    mevcut_shots = sl.get("shots") or []
+    mevcut_shots = [p for p in (sl.get("shots") or []) if not sablon_plan_mi(p)]
     var = {p.get("id") for p in mevcut_shots}
     sahne_no_ile = {str(p.get("scene")) for p in mevcut_shots}
     sahneler = yukle(film).get("sahneler") or []
@@ -436,13 +458,14 @@ def plan_taslagi(film):
 
 
 def plan_taslagi_yaz(film, planlar):
-    """Plan iskeletlerini shotlist'e ekler (shotlist.json.bak) ve sahnelerin 'planlar' alanini gunceller."""
+    """Plan iskeletlerini shotlist'e ekler (dokunulmamis sablon plani temizler, shotlist.json.bak alir) ve sahnelerin 'planlar' alanini gunceller."""
     yol_sl = film / "03_previz" / "shotlist.json"
     sl = _ortak.json_oku(yol_sl, {"shots": []}) or {"shots": []}
     import shutil
     if yol_sl.exists():
         shutil.copy2(yol_sl, yol_sl.with_name("shotlist.json.bak"))
-    sl["shots"] = list(sl.get("shots") or []) + [{k: v for k, v in p.items() if k != "sahne_id"} for p in planlar]
+    kalan = [p for p in (sl.get("shots") or []) if not sablon_plan_mi(p)]
+    sl["shots"] = kalan + [{k: v for k, v in p.items() if k != "sahne_id"} for p in planlar]
     _ortak.json_yaz(yol_sl, sl)
     veri = yukle(film)
     by = {p["sahne_id"]: p["id"] for p in planlar}

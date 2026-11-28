@@ -23,7 +23,12 @@ export function RuleCards({ slug, data, emit, notify }: Props) {
   dRef.current = data;
   const done = useRef<Record<string, string>>({});
   const tr = (k: string) => String((dRef.current.kurallar_tr as Json | undefined)?.[k] ?? '');
-  const en = (r: Rule) => String(r.locks ? dRef.current[r.key] ?? '' : (dRef.current.gorsel_kurallar as Json | undefined)?.[r.key] ?? '');
+  const en = (r: Rule) => {
+    if (r.locks) return String(dRef.current[r.key] ?? '');
+    const gk = dRef.current.gorsel_kurallar as Json | undefined;
+    if (r.key === 'fizik') return String(gk?.fizik ?? gk?.prop_fizik ?? '');
+    return String(gk?.[r.key] ?? '');
+  };
 
   const patch = (r: Rule, p: { tr?: string; en?: string }) => {
     const d = dRef.current;
@@ -41,7 +46,7 @@ export function RuleCards({ slug, data, emit, notify }: Props) {
     })).text;
 
   const sync = async (r: Rule, text: string) => {
-    if (!text.trim() || done.current[r.key] === text) return;
+    if (!text.trim() || done.current[r.key] === text || (!tr(r.key) && text === en(r))) return;
     try {
       const e = await call(text, 'rule2en');
       done.current[r.key] = text;
@@ -69,7 +74,7 @@ export function RuleCards({ slug, data, emit, notify }: Props) {
     <article key={r.key} className={`rule-card ${r.group}`}>
       <h3>{r.title}<InfoTip text={en(r)} /></h3>
       <p className="hint">{r.help}</p>
-      <AutoText value={tr(r.key)} placeholder={en(r) ? 'Türkçe karşılığı için "Türkçe göster" deyin' : 'Türkçe yazın'} aria-label={`${r.title} Türkçe`}
+      <AutoText value={tr(r.key) || en(r)} placeholder={en(r) ? 'Türkçe karşılığı için "Türkçe göster" deyin' : 'Türkçe yazın'} aria-label={`${r.title} Türkçe`}
         onChange={(e) => patch(r, { tr: e.target.value })} onBlur={(e) => sync(r, e.target.value)} />
     </article>
   );

@@ -31,6 +31,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
   const [imgDims, setImgDims] = useState<[number, number] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [intent, setIntent] = useState<IntentOverview | null>(null);
+  const [approvingAllNiyet, setApprovingAllNiyet] = useState(false);
   const ord = useShotOrder(slug, data, setData, notify);
   const approvalKey = useMemo(() => [data, intent], [data, intent]);
 
@@ -96,6 +97,23 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
       notify(`${shot.id} aktif keyframe guncellendi.`);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Keyframe secilemedi');
+    }
+  };
+
+  const handleApproveAllNiyet = async () => {
+    setApprovingAllNiyet(true);
+    try {
+      const res = await apiFetch<{ approved: string[]; intent: IntentOverview }>(
+        `/api/projects/${slug}/approvals/niyet/all`,
+        { method: 'POST', body: JSON.stringify({ note: 'Toplu onay' }) },
+      );
+      setIntent(res.intent);
+      await load();
+      notify(`${res.approved.length} plan niyeti toplu olarak onaylandı.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Toplu niyet onayı başarısız');
+    } finally {
+      setApprovingAllNiyet(false);
     }
   };
 
@@ -247,7 +265,15 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         </div>
       </div>
 
-      {data && <StoryboardSteps data={data} intent={intent} onBuildBoard={handleBuildBoard} />}
+      {data && (
+        <StoryboardSteps
+          data={data}
+          intent={intent}
+          onBuildBoard={handleBuildBoard}
+          onApproveAllNiyet={handleApproveAllNiyet}
+          approvingAllNiyet={approvingAllNiyet}
+        />
+      )}
 
       <ApprovalPanel
         slug={slug}

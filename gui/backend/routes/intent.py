@@ -46,6 +46,10 @@ class IntentApprovalRequest(BaseModel):
     note: str = ""
 
 
+class IntentApproveAllRequest(BaseModel):
+    note: str = "Toplu onay"
+
+
 class EndKeyframeGenerateRequest(BaseModel):
     aday: int = 2
     seed: int = 42
@@ -192,6 +196,27 @@ async def approve_intent(slug: str, body: IntentApprovalRequest) -> dict[str, An
     if code != 0:
         raise HTTPException(status_code=409, detail=skill_error(out, err))
     return await intent_overview(slug)
+
+
+@router.post("/projects/{slug}/approvals/niyet/all")
+async def approve_all_intents(slug: str, body: IntentApproveAllRequest | None = None) -> dict[str, Any]:
+    """Batch-approves every shot that has a populated, complete niyet card and is not yet approved."""
+    validate_slug(slug)
+    note = (body.note if body else "Toplu onay").strip() or "Toplu onay"
+    overview = await intent_overview(slug)
+    approved: list[str] = []
+    for shot in overview.get("shots") or []:
+        if not shot.get("card") or shot.get("question") or shot.get("state") == "ok":
+            continue
+        code, out, err = await runner.run_capture(
+            "onay",
+            ["ver", film_arg(slug), "--kapi", "niyet", "--shot", shot["id"], "--not", note],
+            timeout=20.0,
+        )
+        if code != 0:
+            raise HTTPException(status_code=409, detail=skill_error(out, err))
+        approved.append(shot["id"])
+    return {"ok": True, "approved": approved, "intent": await intent_overview(slug)}
 
 
 @router.delete("/projects/{slug}/approvals/niyet/{shot_id}")

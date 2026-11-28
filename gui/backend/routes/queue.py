@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any
 
@@ -9,7 +10,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..config import ALLOWED_SUBCOMMANDS, CONFIG_DIR, QUEUE_DUR_FILE
-from ..guards import check_ram_preflight, dry_run_store
+from ..guards import check_ram_preflight, dry_run_store, unload_mlx_and_wait
 from ..readers import read_queue
 from ..runner import runner
 from ..telemetry import collect_telemetry
@@ -102,6 +103,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
         }
 
     dry_run_store.verify_and_consume(body.confirm_token, ["kuyruk", *argv])
+    await asyncio.to_thread(unload_mlx_and_wait)
     telemetry = await collect_telemetry()
     check_ram_preflight(telemetry)
     if QUEUE_DUR_FILE.exists():

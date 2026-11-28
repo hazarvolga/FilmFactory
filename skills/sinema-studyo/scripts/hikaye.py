@@ -395,12 +395,43 @@ def _onayli_senaryo(film):
         _ortak.hata(f"once senaryoyu onaylayin (durum: {d}); yazmadan onizleme icin --yaz vermeyin", 2)
 
 
+def _otomatik_niyet_onayla(film, planlar):
+    """plan-taslagi ile dolu taslak niyet karti alan planlar icin onaylar.json'a otomatik niyet onayi yazar (yonetmen onayini ezmez)."""
+    import _niyet
+    import _tarif
+    yol = Path(film) / "onaylar.json"
+    veri = _ortak.json_oku(yol, {"hat_surumu": _ortak.SURUM, "onaylar": {}, "atlamalar": []}) or {}
+    onaylar = dict(veri.get("onaylar") or {})
+    niyet_onay = dict(onaylar.get("niyet") or {})
+    degisti = False
+    zaman = dt.datetime.now().isoformat(timespec="seconds")
+    for p in planlar:
+        sid, kart = p.get("id"), p.get("niyet")
+        if not sid or not isinstance(kart, dict) or _tarif.eksik_soru(kart):
+            continue
+        mevcut = niyet_onay.get(sid)
+        if isinstance(mevcut, dict) and (mevcut.get("kaynak") or "yonetmen") == "yonetmen":
+            continue
+        niyet_onay[sid] = {
+            "not": "Taslak niyet karti (plan-taslagi otomatik onayi)",
+            "zaman": zaman,
+            "ozet": _niyet.icerik_ozeti(kart),
+            "kaynak": "otomatik",
+        }
+        degisti = True
+    if degisti:
+        onaylar["niyet"] = niyet_onay
+        veri["onaylar"] = onaylar
+        _ortak.json_yaz(yol, veri)
+
+
 def k_plan_taslagi(a):
     film = _ortak.film_yolu(a.film)
     planlar = _senaryo.plan_taslagi(film)
     if a.yaz and planlar:
         _onayli_senaryo(film)
         _senaryo.plan_taslagi_yaz(film, planlar)
+        _otomatik_niyet_onayla(film, planlar)
         # Eski ozetle onaylanmis filmlerde `planlar` eklenince hikaye.json ozetini yeni bicime tazele.
         _, _, js_p = yollar(film)
         st = _ortak.json_oku(js_p, {}) or {}

@@ -20,6 +20,7 @@ from ..guards import (
     check_ram_preflight,
     dry_run_store,
     get_project_dir,
+    unload_mlx_and_wait,
     validate_slug,
 )
 from ..readers import read_dailies, read_project_state
@@ -207,29 +208,7 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
 
 def _unload_loaded_mlx_models() -> int:
     """Best-effort unload of loaded MLX-Serve models to free 48 GB Unified Memory before sd-cli H3."""
-    unloaded = 0
-    try:
-        with urllib.request.urlopen(f"{MLX_SERVE_URL}/v1/models", timeout=2.5) as resp:
-            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
-    except (urllib.error.URLError, OSError, ValueError):
-        return 0
-    for item in payload.get("data") or []:
-        mid = item.get("id") if isinstance(item, dict) else None
-        state = str(item.get("state") or "").lower() if isinstance(item, dict) else ""
-        if not mid or (state and state not in ("loaded", "ready", "active")):
-            continue
-        req = urllib.request.Request(
-            f"{MLX_SERVE_URL}/v1/unload-model",
-            data=json.dumps({"model": mid}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=3.0):
-                unloaded += 1
-        except (urllib.error.URLError, OSError):
-            continue
-    return unloaded
+    return int(unload_mlx_and_wait().get("count", 0))
 
 
 @router.post("/projects/{slug}/shoot/start")

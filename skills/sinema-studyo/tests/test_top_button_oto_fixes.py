@@ -1,0 +1,188 @@
+"""Regression tests for Track 2 top-button (`oto.adim`) Durak 2/3 & storyboard auto-approval fixes."""
+import json
+import sys
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import oto  # noqa: E402
+
+
+def _make_durak1_complete_film(tmp_path: Path) -> Path:
+    film = tmp_path / "top_btn_film"
+    (film / "00_brief").mkdir(parents=True)
+    (film / "02_senaryo").mkdir(parents=True)
+    (film / "03_previz" / "keyframes").mkdir(parents=True)
+    (film / "06_ses" / "muzik" / "cues" / "1M1").mkdir(parents=True)
+    (film / "08_teslim" / "masters").mkdir(parents=True)
+    (film / "00_brief" / "brief.md").write_text(
+        "- Amac: test\n- Sure: 10s\n- Platform: YouTube\n- Gosterim bolgesi: TR\n- GPU butcesi: 1h\n",
+        encoding="utf-8",
+    )
+    (film / "00_brief" / "anlatim.md").write_text("Firtinali denizde kalyon.", encoding="utf-8")
+    (film / "02_senaryo" / "sinopsis.md").write_text("Sinopsis.", encoding="utf-8")
+    (film / "02_senaryo" / "hikaye.json").write_text(
+        json.dumps({"sinopsis": {"durum": "onayli"}, "senaryo": {"durum": "onayli"}}),
+        encoding="utf-8",
+    )
+    (film / "02_senaryo" / "senaryo.json").write_text(
+        json.dumps({"sahneler": [{"no": 1, "baslik": "S1", "metin": "Detay"}]}),
+        encoding="utf-8",
+    )
+    (film / "continuity.json").write_text(
+        json.dumps({"locations": {"deniz": {"description": "Stormy sea", "ref": "01_bible/ref.png"}}}),
+        encoding="utf-8",
+    )
+    kf = film / "03_previz" / "keyframes" / "sc01_sh01__ref__s42.png"
+    kf.write_bytes(b"\x89PNG\r\n\x1a\n")
+    (film / "03_previz" / "shotlist.json").write_text(
+        json.dumps({
+            "film": "top_btn_film",
+            "fps": 24,
+            "aspect": "16:9",
+            "shots": [
+                {
+                    "id": "sc01_sh01",
+                    "engine": "h3",
+                    "purpose": "Kalyon",
+                    "keyframe": "03_previz/keyframes/sc01_sh01__ref__s42.png",
+                    "niyet": {"soz": "Kalyon", "baslangic": "Galleon"},
+                }
+            ],
+        }),
+        encoding="utf-8",
+    )
+    (film / "06_ses" / "cue_sheet.json").write_text(
+        json.dumps({"cues": [{"id": "1M1", "tema": "A"}]}),
+        encoding="utf-8",
+    )
+    (film / "03_previz" / "storyboard_p01.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    oto._oto_bayrak(film, baglanti_tamam=True)
+    return film
+
+
+def test_adim_executes_durak2_muzik_sfx_and_durak3_lisans(tmp_path):
+    film = _make_durak1_complete_film(tmp_path)
+    calls = []
+
+    def fake_runner(komut, args):
+        calls.append((komut, list(args)))
+        if komut == "besteci" and args[0] == "uret":
+            wav = film / "06_ses" / "muzik" / "cues" / "1M1" / "aday_01.wav"
+            wav.write_bytes(b"RIFF")
+        if komut == "besteci" and args[0] == "sec":
+            cs_p = film / "06_ses" / "cue_sheet.json"
+            cs = json.loads(cs_p.read_text(encoding="utf-8"))
+            cs["cues"][0]["secili"] = "06_ses/muzik/cues/1M1/aday_01.wav"
+            cs_p.write_text(json.dumps(cs), encoding="utf-8")
+        if komut == "lisans":
+            (film / "08_teslim" / "LICENSE_REPORT.md").write_text("# License\n", encoding="utf-8")
+        return 0, "ok", ""
+
+    # Step 1: Durak 2 `muzik`
+    rc1, r1 = oto.adim(film, onayla=True, calistir=fake_runner)
+    assert rc1 == 0
+    assert any(k == "besteci" and a[0] == "uret" for k, a in calls)
+    assert next(x for x in r1["adimlar"] if x["id"] == "muzik")["durum"] == "tamam"
+
+    # Step 2: Durak 2 `sfx`
+    rc2, r2 = oto.adim(film, onayla=True, calistir=fake_runner)
+    assert rc2 == 0
+    assert any(k == "hikaye" and a[0] == "sfx-oner" for k, a in calls)
+    assert next(x for x in r2["adimlar"] if x["id"] == "sfx")["durum"] == "tamam"
+
+    # Seed cekim, kurgu, master so next pending step is Durak 3 `lisans`
+    (film / "04_cekim").mkdir(parents=True, exist_ok=True)
+    (film / "04_cekim" / "take-log.csv").write_text("shot,katman,take,karar\nsc01_sh01,taslak,t1,SECILDI\n", encoding="utf-8")
+    (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
+    (film / "05_kurgu" / "edit.json").write_text(json.dumps({"klipler": [{"shot": "sc01_sh01", "take": "t1.mp4"}]}), encoding="utf-8")
+    (film / "05_kurgu" / "rough" / "rough.mp4").write_bytes(b"mp4")
+    (film / "08_teslim" / "masters" / "master.mp4").write_bytes(b"mp4")
+
+    rc3, r3 = oto.adim(film, onayla=True, calistir=fake_runner)
+    assert rc3 == 0
+    assert any(k == "lisans" for k, _ in calls)
+    assert next(x for x in r3["adimlar"] if x["id"] == "lisans")["durum"] == "tamam"
+
+
+def test_storyboard_tahta_step_auto_approves_storyboard(tmp_path):
+    film = _make_durak1_complete_film(tmp_path)
+    (film / "03_previz" / "storyboard_p01.png").unlink()
+    calls = []
+
+    def fake_runner(komut, args):
+        calls.append((komut, list(args)))
+        if komut == "storyboard" and args[0] == "tahta":
+            (film / "03_previz" / "storyboard_p01.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        return 0, "ok", ""
+
+    err = oto._durak1_adim_yurut(film, "storyboard_tahta", "bekliyor", fake_runner, [], [])
+    assert err is None
+    onay_calls = [a for k, a in calls if k == "onay" and a[0] == "ver" and "storyboard" in a]
+    assert len(onay_calls) == 1
+    assert onay_calls[0][onay_calls[0].index("--kaynak") + 1] == "otomatik"
+
+
+def test_adim_senaryo_recognizes_detay_and_auto_approves_without_looping(tmp_path):
+    film = _make_durak1_complete_film(tmp_path)
+    # Reset senaryo to detailed (detay=True, olay=...) but NOT yet approved in hikaye.json
+    (film / "02_senaryo" / "hikaye.json").write_text(
+        json.dumps({"sinopsis": {"durum": "onayli"}, "senaryo": {"durum": "taslak"}}),
+        encoding="utf-8",
+    )
+    (film / "02_senaryo" / "senaryo.json").write_text(
+        json.dumps({"sahneler": [{"no": 1, "baslik": "S1", "detay": True, "olay": "Kalyon dalgayi yarar."}]}),
+        encoding="utf-8",
+    )
+    oto._oto_bayrak(film, baglanti_tamam=False)
+
+    rapor0 = oto.durum_hesapla(film)
+    assert next(x for x in rapor0["adimlar"] if x["id"] == "senaryo")["durum"] == "hazir"
+
+    calls = []
+
+    def fake_runner(komut, args):
+        calls.append((komut, list(args)))
+        if komut == "hikaye" and args[0] == "onayla" and args[2] == "senaryo":
+            h = json.loads((film / "02_senaryo" / "hikaye.json").read_text(encoding="utf-8"))
+            h["senaryo"] = {"durum": "onayli", "kaynak": "otomatik"}
+            (film / "02_senaryo" / "hikaye.json").write_text(json.dumps(h), encoding="utf-8")
+            return 0, "ok", ""
+        if komut == "hikaye" and args[0] == "baglanti":
+            return 0, json.dumps({"temiz": True, "sorunlar": [], "yeni_oneriler": []}), ""
+        return 0, "ok", ""
+
+    rc, r = oto.adim(film, onayla=True, calistir=fake_runner)
+    assert rc == 0
+    assert next(x for x in r["adimlar"] if x["id"] == "senaryo")["durum"] == "tamam"
+    assert next(x for x in r["adimlar"] if x["id"] == "baglanti")["durum"] == "tamam"
+
+
+def test_kaynaklar_not_green_before_sureklilik_done(tmp_path):
+    film = _make_durak1_complete_film(tmp_path)
+    (film / "continuity.json").write_text(
+        json.dumps({"characters": {}, "locations": {}, "objects": {}, "time_of_day": {}}),
+        encoding="utf-8",
+    )
+    rapor = oto.durum_hesapla(film)
+    assert next(x for x in rapor["adimlar"] if x["id"] == "sureklilik")["durum"] == "bekliyor"
+    assert next(x for x in rapor["adimlar"] if x["id"] == "kaynaklar")["durum"] == "bekliyor"
+
+
+def test_referanslar_all_failed_returns_error_and_preserves_uyarilar(tmp_path):
+    film = _make_durak1_complete_film(tmp_path)
+    (film / "continuity.json").write_text(
+        json.dumps({"locations": {"deniz": {"description": "Vast stormy ocean swells at night under dark thunderclouds with heavy wind-driven rain and foam"}}}),
+        encoding="utf-8",
+    )
+
+    def fail_503(komut, args):
+        return 3, "", "503 Service Unavailable (OOM)"
+
+    rc, r = oto.adim(film, onayla=True, calistir=fail_503)
+    assert rc == 1
+    assert r["durum"] == "hata"
+    assert "0/1 referans" in (r["son_hata"] or "")
+    assert any("503" in u for u in r["uyarilar"])
