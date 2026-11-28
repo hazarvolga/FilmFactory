@@ -1658,6 +1658,49 @@ def _durdur_kontrol(film, calistirilan):
     return None
 
 
+def _kesilemez_anlari_isaretle(film, runner_fn, calistirilan):
+    """Kurgu oncesi `kesilemez` planlarin eksik asil anini `hareket.json` tepe karesinden otomatik isaretler."""
+    film = Path(film)
+    sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {}) or {}
+    edit = _json_oku_sessiz(film / "05_kurgu" / "edit.json", {}) or {}
+    hareket = _json_oku_sessiz(film / "05_kurgu" / "hareket.json", {}) or {}
+    fps = float(edit.get("fps") or 24)
+    klip_harita = {}
+    for cl in edit.get("clips") or []:
+        if isinstance(cl, dict) and cl.get("shot") and cl.get("file"):
+            klip_harita.setdefault(cl["shot"], str(cl["file"]))
+    for s in sl.get("shots") or []:
+        sid = s.get("id")
+        kart = s.get("niyet")
+        if not sid or not isinstance(kart, dict):
+            continue
+        tur = kart.get("plan_turu")
+        kesilemez = bool(kart.get("kesilemez")) or (
+            _tarif.tur_var_mi(tur) and bool(_tarif.tarif(tur).get("kesilemez"))
+        )
+        if not kesilemez:
+            continue
+        mevcut_an = kart.get("an") or {}
+        if isinstance(mevcut_an.get("sn"), (int, float)) and not isinstance(mevcut_an.get("sn"), bool):
+            continue
+        klip_rel = klip_harita.get(sid)
+        if not klip_rel:
+            for k_yol, veri in hareket.items():
+                if isinstance(veri, dict) and veri.get("shot") == sid:
+                    klip_rel = k_yol
+                    break
+        if not klip_rel:
+            continue
+        take_ad = Path(klip_rel).stem
+        h_veri = hareket.get(klip_rel) if isinstance(hareket.get(klip_rel), dict) else {}
+        tepe_sn = float(h_veri.get("tepe_sn") or 1.0)
+        kare = max(1, int(round(tepe_sn * fps)))
+        _calistir_kaydet(
+            runner_fn, calistirilan, "kurgu", "niyet",
+            ["an", str(film), sid, "--take", take_ad, "--kare", str(kare)],
+        )
+
+
 def _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar=None):
     """Yonetmen Durak 2'yi acikca baslattiginda, eksik FLF2V bitis karelerini uretir;
     temiz (kontrol_gerekli olmayan) keyframe'lerin ve mevcut storyboard paftasinin eksik onaylarini
@@ -1849,6 +1892,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
         _gecis_uyarilari(film, uyarilar)
         _olay_sfx_yurut(film, runner_fn, calistirilan, uyarilar)
         _edit_json_hazirla(film)   # olay efektleri tutulan klip araligina yerlesir
+        _kesilemez_anlari_isaretle(film, runner_fn, calistirilan)
         k_args = [str(film)]
         if _overlay_var(film):
             k_args.append("--katman-bindir")
@@ -1965,6 +2009,7 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
                 _gecis_uyarilari(film, uyarilar)
                 _olay_sfx_yurut(film, runner_fn, calistirilan, uyarilar)
                 _edit_json_hazirla(film)
+                _kesilemez_anlari_isaretle(film, runner_fn, calistirilan)
                 k_args = [str(film)]
                 if _overlay_var(film):
                     k_args.append("--katman-bindir")

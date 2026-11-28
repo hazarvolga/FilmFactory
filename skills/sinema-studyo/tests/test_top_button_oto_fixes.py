@@ -298,3 +298,40 @@ def test_mlx_bellek_sorunu_allows_idle_metal_cache_when_no_models_loaded(monkeyp
 
     monkeypatch.setattr(_kapi, "_mlx_yuklu_model_var_mi", lambda: True)
     assert "4.5 GB" in _kapi.mlx_bellek_sorunu(4.5)
+
+
+def test_kesilemez_anlari_isaretle_marks_peak_frame_from_hareket(tmp_path):
+    film = tmp_path / "f"
+    (film / "03_previz").mkdir(parents=True)
+    (film / "05_kurgu").mkdir(parents=True)
+    (film / "03_previz" / "shotlist.json").write_text(
+        json.dumps({
+            "shots": [
+                {"id": "sc01_sh02", "engine": "h3", "niyet": {"plan_turu": "darbe", "kesilemez": True}},
+            ]
+        }),
+        encoding="utf-8",
+    )
+    (film / "05_kurgu" / "edit.json").write_text(
+        json.dumps({
+            "fps": 24,
+            "clips": [{"shot": "sc01_sh02", "file": "04_cekim/takes/sc01_sh02__taslak__s42.mp4"}],
+        }),
+        encoding="utf-8",
+    )
+    (film / "05_kurgu" / "hareket.json").write_text(
+        json.dumps({
+            "04_cekim/takes/sc01_sh02__taslak__s42.mp4": {"shot": "sc01_sh02", "tepe_sn": 0.5},
+        }),
+        encoding="utf-8",
+    )
+    calls = []
+
+    def fake_run(cmd, args):
+        calls.append((cmd, args))
+        return 0, "", ""
+
+    oto._kesilemez_anlari_isaretle(film, fake_run, [])
+    assert len(calls) == 1
+    cmd, args = calls[0]
+    assert cmd == "niyet" and args[0] == "an" and "sc01_sh02" in args and "--kare" in args and "12" in args
