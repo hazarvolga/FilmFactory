@@ -110,7 +110,8 @@ def test_denetim_yalniz_sayilabilir_maddeleri_sorar_gecerse_yuksek(tmp_path, mon
     monkeypatch.setattr(ry, "_denetle", denetle)
     film, c, _ = _film(tmp_path, monkeypatch, kart=[{"ad": "masts", "deger": "three masts"}, {"ad": "hull", "deger": "dark wood"}])
     gorsel.k_nesne(_a(film, aday=1))
-    assert sorulan == [["masts"]] and _yan(c[0])["guvence"] == "yuksek" and _yan(c[0])["denetim"]["gecti"] is True
+    assert sorulan == [["masts", "lanterns", "gunports"]]                                  # karttaki 1 sayilabilir madde + iskelet parametrelerinden 2 madde
+    assert _yan(c[0])["guvence"] == "yuksek" and _yan(c[0])["denetim"]["gecti"] is True
 
 
 def test_denetim_basarisizsa_bir_kez_farkli_tohumla_yeniden_dener(tmp_path, monkeypatch):

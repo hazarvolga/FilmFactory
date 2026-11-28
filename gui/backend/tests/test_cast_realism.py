@@ -356,3 +356,20 @@ def test_karakter_turu_yazilir_dogrulanir_ve_form_kaydi_silmez():
     assert r.status_code == 200
     c = json.loads(CONT.read_text(encoding="utf-8"))["characters"]
     assert c["woman"]["tur"] == "hayvan" and c["woman"]["description"] == "a tired woman, edited"        # form degisikligi kazanir, tur korunur
+
+
+def test_form_kaydi_pilotun_tarif_yedegini_silmez_tarif_degisirse_yedek_gecersizdir():
+    """Pilot kisa tarifi zenginlestirince `tarif_onceki` / `tarif_kaynak` yazar; formun eski kopyasi bunlari bilmez."""
+    cont = json.loads(CONT.read_text(encoding="utf-8"))
+    cont["characters"] = {"kitten": {"description": "a young orange tabby kitten", "tarif_onceki": "Small kitten", "tarif_kaynak": "otomatik"},
+                          "rat": {"description": "a grey rat", "tarif_onceki": "Rat", "tarif_kaynak": "otomatik"}}
+    cont["locations"] = {"forest": {"description": "a dense old forest", "tarif_onceki": "Woods", "tarif_kaynak": "otomatik"}}
+    CONT.write_text(json.dumps(cont), encoding="utf-8")
+    r = client.put(f"/api/projects/{LEGACY_FILM}/continuity", json={"continuity": {
+        "characters": {"kitten": {"description": "a young orange tabby kitten"}, "rat": {"description": "a huge black rat"}},
+        "locations": {"forest": "a dense old forest"}}})
+    assert r.status_code == 200
+    c = json.loads(CONT.read_text(encoding="utf-8"))
+    assert (c["characters"]["kitten"]["tarif_onceki"], c["characters"]["kitten"]["tarif_kaynak"]) == ("Small kitten", "otomatik")
+    assert (c["locations"]["forest"]["tarif_onceki"], c["locations"]["forest"]["tarif_kaynak"]) == ("Woods", "otomatik")
+    assert c["characters"]["rat"] == {"description": "a huge black rat"}      # yonetmen tarifi yeniden yazdi: 'otomatik' kunyesi kalmaz

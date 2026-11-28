@@ -69,6 +69,9 @@ def save_brief(
 NESNE_SUNUCU_ALANLARI = ("tur", "kritik", "kritik_kaynak", "kaynak_secili", "kaynak_secim", "kaynak_yok", "yapi_karti",
                          "referans_yolu", "iskelet_param")
 KARAKTER_SUNUCU_ALANLARI = ("tur",)
+# Pilot kisa tarifi zenginlestirince eski tarifi ve kunyesini yazar (oto._zenginlestir_kimlik); form bunlari bilmez.
+# Tarif degismediyse korunur; yonetmen tarifi yeniden yazdiysa yedek ve "otomatik" kunyesi gecersizdir.
+TARIF_YEDEK_ALANLARI = ("tarif_onceki", "tarif_kaynak")
 
 
 def _grup_alanlarini_koru(eski_grup: Any, yeni_grup: Any, alanlar: tuple[str, ...]) -> Any:
@@ -83,13 +86,15 @@ def _grup_alanlarini_koru(eski_grup: Any, yeni_grup: Any, alanlar: tuple[str, ..
             kayit = {"description": kayit} if isinstance(kayit, str) else dict(kayit) if isinstance(kayit, dict) else kayit
             if isinstance(kayit, dict):   # sunucu alanlarinda DISK kazanir: formun sayfa yuklenirken okudugu eski deger mesru degildir
                 kayit = {**{k: v for k, v in kayit.items() if k not in alanlar}, **{k: eski[k] for k in alanlar if k in eski}}
+                yedek = TARIF_YEDEK_ALANLARI if kayit.get("description") == eski.get("description") else ()
+                kayit = {**{k: v for k, v in kayit.items() if k not in TARIF_YEDEK_ALANLARI}, **{k: eski[k] for k in yedek if k in eski}}
         birlesik[nid] = kayit
     return birlesik
 
 
 def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any]) -> dict[str, Any]:
     sonuc = dict(yeni)
-    for grup, alanlar in (("objects", NESNE_SUNUCU_ALANLARI), ("characters", KARAKTER_SUNUCU_ALANLARI)):
+    for grup, alanlar in (("objects", NESNE_SUNUCU_ALANLARI), ("characters", KARAKTER_SUNUCU_ALANLARI), ("locations", ())):
         if grup in yeni:
             sonuc[grup] = _grup_alanlarini_koru(onceki.get(grup), yeni[grup], alanlar)
     return sonuc

@@ -1070,6 +1070,15 @@ def k_denetle(a):
     p = Path(a.goruntu)
     if not p.exists():
         hata(f"goruntu yok: {a.goruntu}")
+    if getattr(a, "karakter_tur", False):
+        try:
+            tur = _referans.karakter_turu_gor(p)
+            giysi = _referans.karakter_giysili_mi(p)
+        except (OSError, ValueError, KeyError) as e:
+            hata(f"karakter turu okunamadi (MLX-Serve goru modeli): {e}", 3)
+        print(json.dumps({"goruntu": str(p), "tur": tur, "giysi": giysi}, ensure_ascii=False) if a.json else
+              f"{p.name}: {tur}" + (" (giysili)" if giysi else ""))
+        return
     kart = getattr(a, "kart", None)
     if kart:
         film = _ortak.film_yolu(a.film)
@@ -1156,6 +1165,7 @@ def main():
     p.add_argument("--opaklik", type=float, default=1.0); p.add_argument("--dry-run", action="store_true")
     p = alt.add_parser("denetle"); p.add_argument("goruntu"); p.add_argument("--kisi", type=int)
     p.add_argument("--film"); p.add_argument("--kart", help="nesne kimligi: kareyi continuity.json yapi_karti maddelerine gore denetler")
+    p.add_argument("--karakter-tur", action="store_true", help="referans karedeki ozne insan mi hayvan mi yaratik mi (goru modeli)")
     p.add_argument("--json", action="store_true")
     p = alt.add_parser("kaynak"); p.add_argument("film"); p.add_argument("--nesne", required=True); p.add_argument("--tarif")
     p.add_argument("--sorgu"); p.add_argument("--json", action="store_true")

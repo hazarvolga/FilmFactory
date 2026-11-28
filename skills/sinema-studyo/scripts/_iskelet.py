@@ -35,8 +35,18 @@ GEMI_PARAMETRELER = {            # ad -> (alt, ust, varsayilan)
 }
 GEMI_SECENEKLER = {"yelken_durumu": ("toplanmis",)}      # acik yelken sonraki surum
 
+_SAYI_KELIME = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
+
+
+def gemi_param_ogeleri(param):
+    """Render edilen iskeletin KESIN bildigi sayilabilir gercekler (kart bos olsa da denetim yapilabilsin): id -> madde metni."""
+    n = lambda v: _SAYI_KELIME.get(int(v), str(v))  # noqa: E731
+    return {"masts": f"{n(param['direk_sayisi'])} masts", "lanterns": f"{n(param['kic_fener'])} glowing stern lanterns",
+            "gunports": f"{n(param['top_sirasi'])} rows of gun ports along the hull side"}
+
+
 AILELER = {
-    "gemi_yelkenli": {"ad": "sailing ship", "sablon": "_iskelet_gemi.html", "sayilar": GEMI_PARAMETRELER, "secenekler": GEMI_SECENEKLER,
+    "gemi_yelkenli": {"ad": "sailing ship", "sablon": "_iskelet_gemi.html", "sayilar": GEMI_PARAMETRELER, "secenekler": GEMI_SECENEKLER, "param_ogeleri": gemi_param_ogeleri,
                       "koru": ("all masts, every yard with its furled sail, every shroud, ratline and stay, the gun ports, "
                                "the stern castle with its windows and glowing lanterns, the bowsprit")},
 }

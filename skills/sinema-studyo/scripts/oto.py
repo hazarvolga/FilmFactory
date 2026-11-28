@@ -641,12 +641,77 @@ def _isik_mekani(film, saat_id):
     return (kullanan or refli or [None])[0]
 
 
+ZENGIN_PILOT_MIN_KELIME = 12      # bundan kisa karakter/mekan tarifi referanstan once zenginlestirilir (model rastgele uydurmasin)
+TUR_KAPISI_ARTIS = 17             # referans turu tutmazsa ayni kimlik bir kez bu kadar kaydirilmis tohumla yeniden uretilir
+
+
+def _zenginlestir_kimlik(film, k, uyarilar):
+    """Kisa karakter/mekan tarifini yerel modelle zenginlestirir; eski tarif `tarif_onceki`de saklanir, hata durdurmaz."""
+    grup = {"karakter": "characters", "mekan": "locations"}.get(k["tur"])
+    if not grup:
+        return
+    yol = Path(film) / "continuity.json"
+    cont = _json_oku_sessiz(yol, {}) or {}
+    ham = (cont.get(grup) or {}).get(k["id"])
+    kayit = dict(ham) if isinstance(ham, dict) else {"description": str(ham or "")}
+    tarif = _ortak.sureklilik_tarifi(kayit)
+    if not tarif or _sureklilik.tarif_kelime(tarif) >= ZENGIN_PILOT_MIN_KELIME:
+        return
+    tur = _karakter.karakter_turu(kayit) if grup == "characters" else ""
+    try:
+        yeni = _sureklilik.zenginlestir_genel(grup, k["id"], tarif, tur=tur)
+    except _sureklilik.OneriHatasi as exc:
+        uyarilar.append(f"{k['id']}: tarif zenginlestirilemedi ({exc.mesaj}); kisa tarifle devam edildi.")
+        return
+    kayit.update(description=yeni, tarif_onceki=tarif, tarif_kaynak="otomatik")
+    _ortak.json_yaz(yol, {**cont, grup: {**cont[grup], k["id"]: kayit}})
+
+
+def _tur_denetle(aday, runner_fn, calistirilan):
+    """('tamam', tur, giysili_mi) | ('yapilamadi', None, False): referans karedeki ozne turu ve giysisi (goru modeli)."""
+    rc, out, _ = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", ["denetle", aday, "--karakter-tur", "--json"])
+    try:
+        j = json.loads(out)
+        return ("tamam", j["tur"], bool(j.get("giysi"))) if rc == 0 else ("yapilamadi", None, False)
+    except (ValueError, KeyError, TypeError):
+        return "yapilamadi", None, False
+
+
+def _tur_uygun(beklenen, tur, giysili):
+    """Tur tutmali; hayvan ayrica giysisiz olmali (insan govdeli, gomlekli kedi 'hayvan' diye siniflanabiliyor)."""
+    return tur == beklenen and not (beklenen == "hayvan" and giysili)
+
+
+def _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar):
+    """Karakter referansinin turu beklenenle (insan | hayvan | yaratik) ayni mi: kedi insan ya da giysili cizildiyse bir kez +17 tohumla
+    yeniden dener. Ikisi de tutmazsa ilki kalir ve uyari verilir; goru modeli yoksa kapi atlanir. Donus: kilitlenecek aday yolu."""
+    beklenen = _karakter.karakter_turu(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).get(k["id"]))
+    durum, tur, giysi = _tur_denetle(aday, runner_fn, calistirilan)
+    if durum == "yapilamadi":
+        uyarilar.append(f"{k['id']}: referans turu denetlenemedi (goru modeli); karti gozle kontrol edin.")
+        return aday
+    if _tur_uygun(beklenen, tur, giysi):
+        return aday
+    seed = str(42 + TUR_KAPISI_ARTIS)
+    rc, out, _ = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", [*args, "--seed", seed])
+    aday2 = _satirdan_yol(out, "aday:") if rc == 0 else None
+    if aday2:
+        durum2, tur2, giysi2 = _tur_denetle(aday2, runner_fn, calistirilan)
+        if durum2 == "tamam" and _tur_uygun(beklenen, tur2, giysi2):
+            return aday2
+    uyarilar.append(f"{k['id']}: referans {beklenen} olmali ama {tur}{' (giysili)' if giysi else ''} cizilmis; iki denemede de tutmadi, "
+                    "kontrol gerekli (Gorsel sureklilik > Yeni aday).")
+    return aday
+
+
 def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
-    """Referansi olmayan her kimlik icin 1 onizleme adayi + otomatik on-kilit (yonetmen degistirebilir)."""
+    """Referansi olmayan her kimlik icin 1 onizleme adayi + otomatik on-kilit (yonetmen degistirebilir).
+    Kisa karakter/mekan tarifi once zenginlestirilir; karakter referansinin turu (kedi insan cizilmesin) goru modeliyle denetlenir."""
     f = str(film)
     for k in _sureklilik_kimlikleri(film):
         if k["ref"]:
             continue
+        _zenginlestir_kimlik(film, k, uyarilar)
         args = [k["tur"], f, "--ad", k["id"], "--aday", "1"]
         mekan = _isik_mekani(film, k["id"]) if k["tur"] == "isik" else None
         if mekan:
@@ -657,6 +722,8 @@ def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
         if not aday:
             uyarilar.append(f"{k['id']}: onizleme uretilemedi ({(err or out or '').strip()[-120:]})")
             continue
+        if k["tur"] == "karakter":
+            aday = _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar)
         rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel",
                                         ["onayla", f, k["bayrak"], k["id"], "--dosya", aday, "--kaynak", "otomatik"])
         if rc != 0:

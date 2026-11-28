@@ -6,6 +6,7 @@ karari tarif defterindendir (`_tarif`). Tum hatalar (ag, HTTP, JSON, sema) `Yoru
 `yorumla` modeli bosaltmaz; cagiran is bitince `bosalt()` calistirir.
 """
 import json
+import time
 import re
 import sys
 import urllib.error
@@ -97,11 +98,22 @@ def _model(model=None):
     return model or _ortak.ayarlar().get("niyet_modeli")
 
 
+UC_DENEME = 8          # MLX-Serve model soguk/yukleniyorken ilk istege 503 verir (28.11.2026 uctan uca test); bekleyip yeniden dene
+UC_BEKLEME_SN = 4
+_bekle = time.sleep
+
+
 def _post(yol, govde):
     istek = urllib.request.Request(
         _ortak.mlx_url() + yol, json.dumps(govde).encode("utf-8"), {"Content-Type": "application/json"})
-    with urllib.request.urlopen(istek, timeout=ZAMAN_ASIMI_SN) as r:
-        return json.load(r)
+    for deneme in range(UC_DENEME):
+        try:
+            with urllib.request.urlopen(istek, timeout=ZAMAN_ASIMI_SN) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 503 or deneme == UC_DENEME - 1:
+                raise
+            _bekle(UC_BEKLEME_SN)
 
 
 def _govde(soz, mevcut):

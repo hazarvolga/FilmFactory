@@ -130,3 +130,28 @@ def nesne_denetle(yol, ogeler, gonder=None):
                  "gozlem": str(cevap.get(o["ad"], {}).get("gozlem") or "yanitlanmadi")[:160]} for o in ogeler]
     uyum = round(sum(1 for m in maddeler if m["uygun"]) / max(1, len(maddeler)), 2)
     return {"gecti": uyum >= ESIK_UYUM, "uyum": uyum, "maddeler": maddeler}
+
+
+TUR_SEMA = {"type": "object", "additionalProperties": False, "required": ["tur"],
+            "properties": {"tur": {"type": "string", "enum": ["insan", "hayvan", "yaratik"]}}}
+TUR_ISTEM = ("Look at the subject of this character reference image. Classify what it looks like: insan = a human person; hayvan = an "
+             "ordinary animal (cat, mouse, dog, horse ...) with natural animal anatomy; yaratik = a monster, hybrid or fantasy creature "
+             "(including an animal head on a human body, or a human-like beast such as a werewolf). Reply as JSON.")
+
+
+def karakter_turu_gor(yol, gonder=None):
+    """Referans karedeki ozne turu (insan | hayvan | yaratik); yerel goru modeli. Bozuk yanit ValueError (hayvan insan cizildi tespiti)."""
+    tur = str(goru_json(yol, TUR_ISTEM, TUR_SEMA, "karakter_turu", gonder=gonder, max_tokens=40).get("tur") or "")
+    if tur not in ("insan", "hayvan", "yaratik"):
+        raise ValueError(f"karakter turu okunamadi: {tur!r}")
+    return tur
+
+
+GIYSI_SEMA = {"type": "object", "additionalProperties": False, "required": ["giysi_var"], "properties": {"giysi_var": {"type": "boolean"}}}
+GIYSI_ISTEM = ("Look at the subject of this reference image. giysi_var: true if the subject wears ANY clothing (shirt, t-shirt, trousers, "
+               "jeans, shorts, dress, jacket), false for a bare animal or creature. Reply as JSON.")
+
+
+def karakter_giysili_mi(yol, gonder=None):
+    """Referans karedeki ozne giysili mi. [olculdu 28.11.2026] 'hayvan' siniflamasi insan govdeli kediyi kacirir; giysi sorusu ayirt eder."""
+    return bool(goru_json(yol, GIYSI_ISTEM, GIYSI_SEMA, "giysi", gonder=gonder, max_tokens=30).get("giysi_var"))

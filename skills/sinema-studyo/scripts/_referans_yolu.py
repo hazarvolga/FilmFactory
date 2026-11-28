@@ -14,6 +14,7 @@ import _sureklilik
 
 YOLLAR = ("otomatik", "iskelet", "sahne", "pano")
 YENIDEN_DENEME_ARTIS = 17
+MIN_DENETIM = 3      # 'yuksek' guvence icin denetlenen en az sayilabilir madde (tek maddeyle gecen kare 'yuksek' olmaz)
 SIRA = {"yuksek": 0, "orta": 1, "dusuk": 2}
 KAMERA_ADLARI = _iskelet.KAMERA_AD
 TASIT = ("ship", "galleon", "boat", "vessel", "frigate", "sail", "car", "truck", "bus", "train", "tram", "aircraft",
@@ -86,6 +87,12 @@ def uret(klasor, ad, tarif, kart, aile, alt_tur_id, aday, seed, dry, motor, bagl
     kareler = ({k: ham / "kareler" / f"{k:06d}.png" for k in range(3)} if dry else _iskelet.render(aile, param, ham, 1664, 928))
     istem = iskelet_istem(aile, tarif, baglam)
     ogeler = denetim_ogeleri(alt_tur_id, kart)
+    mevcut = {o["ad"] for o in ogeler}
+    for ad_, metin in (aile.get("param_ogeleri") or (lambda _p: {}))(param).items():      # kart yetersizse iskeletin kendi parametreleri
+        if len(ogeler) >= MIN_DENETIM:
+            break
+        if ad_ not in mevcut:
+            ogeler = [*ogeler, {"ad": ad_, "deger": metin}]
     sonuc = []
 
     def boya(s, aci):

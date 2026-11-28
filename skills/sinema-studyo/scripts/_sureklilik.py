@@ -301,6 +301,48 @@ def _tarif_iste(govde, gonder):
     return metin
 
 
+ZENGIN_GENEL = {
+    "characters": """You are a film production designer. Rewrite the character description as a 25 to 45 words visual specification in ENGLISH
+for an image model: species or age and sex, build, fur or skin colour and pattern, hair or mane, eyes, distinctive markings and expression.
+Keep every fact already given. {tur} Never add scene elements, weather, lighting, other characters or story events. One flowing noun
+phrase, no list, no sentence about the film. Return only the JSON.""",
+    "locations": """You are a film production designer. Rewrite the location description as a 25 to 45 words visual specification in ENGLISH
+for an image model: the kind of environment, terrain, vegetation or built structures, dominant colours and materials, atmosphere and
+depth. Keep every fact already given; never add characters, animals, people, vehicles or objects the description does not name, and
+never add weather or time of day unless given. One flowing noun phrase, no list. Return only the JSON.""",
+}
+TUR_KURAL = {"hayvan": "This is an ordinary animal: describe natural animal anatomy and coat only; never describe clothing, a human body or human features.",
+             "yaratik": "This is a creature: describe its anatomy and surface exactly as given; clothing only if the description names it.",
+             "insan": "This is a human: age, build, face, hair and plain period-neutral clothing."}
+# "coat" tek basina YASAK DEGIL: hayvanda kurk demektir ve TUR_KURAL bunu ister; yalniz giysi olan bilesikler yasak.
+HAYVANA_YASAK = re.compile(r"\b(clothing|clothes|shirt|jeans|wearing|dressed|jacket|raincoat|overcoat|waistcoat|(?:winter|rain|trench|lab)\s+coat|trousers|human|person|man|woman|hands?)\b", re.IGNORECASE)
+
+
+def zenginlestir_genel(grup, nesne, tarif, tur="", gonder=None):
+    """Kisa karakter/mekan tarifini gorsel sartnameye genisletir (kayit YAPMAZ). Cok kisa kalirsa ya da hayvana giysi/insan ozelligi
+    yazarsa geri bildirimle en fazla ZENGIN_DENEME kez yeniden istenir; sonunda hata verir. [olculdu] yerel model ilk denemede 3-11 kelime yazabiliyor."""
+    sistem = ZENGIN_GENEL[grup].replace("{tur}", TUR_KURAL.get(tur, ""))
+    mesajlar = [{"role": "system", "content": sistem},
+                {"role": "user", "content": f"NAME: {nesne}\nKIND: {tur or 'unknown'}\nCURRENT DESCRIPTION: {tarif}\n"}]
+    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    son = None
+    for _ in range(ZENGIN_DENEME):
+        govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": 400, "messages": mesajlar,
+                 "response_format": {"type": "json_schema", "json_schema": {"name": "zengin_tarif", "strict": True, "schema": ZENGIN_SEMA}}}
+        try:
+            metin = _tarif_iste(govde, gonder)
+            if tur == "hayvan" and grup == "characters" and HAYVANA_YASAK.search(metin):
+                raise OneriHatasi(502, "Model hayvana giysi ya da insan ozelligi yazdi; tarif alinmadi.")
+            return metin
+        except OneriHatasi as exc:
+            if exc.kod != 502:
+                raise
+            son = exc
+            mesajlar = mesajlar + [{"role": "user", "content": f"Rejected: {exc.mesaj} Write 25 to 45 words in ENGLISH, as one flowing noun "
+                                    "phrase with concrete visual details, no clothing for animals. Return only the JSON."}]
+    raise son
+
+
 def zenginlestir(nesne, tarif, tur="", yapi=None, gonder=None):
     """Mevcut kisa tarifi gorsel sartnameye genisletir (kayit YAPMAZ; yonetmen onaylar). Tasitta (gemi: kic, yelken, donanim)
     eksik sartname geri bildirimle en fazla ZENGIN_DENEME kez yeniden istenir; hala zayifsa en uzun aday doner.
