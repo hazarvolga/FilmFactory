@@ -1335,7 +1335,8 @@ def _edit_json_hazirla(film):
             ed["ses"] = [{"dosya": ses_rel, "at": 0.0, "rol": "music", "gain_db": 0}, *(ed.get("ses") or [])]
     # otomatik efekt/ortam yerlesimi: eskiler cikar, uretilmis olanlar yerlesir (elle eklenen ses korunur)
     sfx = [{"dosya": it["out"], "at": y["at"], "sure": y["sure"], "rol": it["rol"], "gain_db": it.get("gain_db", -12),
-            "ad": it["id"], "kaynak": "otomatik", **({"fade_in": 0.5, "fade_out": 0.5} if it["rol"] == "ambience" else {})}
+            "ad": it["id"], "kaynak": "otomatik",
+            **({"fade_in": 0.5, "fade_out": 0.5} if it["rol"] == "ambience" else {"fade_in": 0.25, "fade_out": 0.25})}
            for it in _sfx_ogeleri(film) if (film / it["out"]).is_file() for y in it.get("yerlesim") or []]
     sfx = _sfx_gercek_sureye_esle(film, ed, sfx) + _olay_sfx_yerlestir(film, ed)
     ed["ses"] = [x for x in ed.get("ses") or [] if x.get("kaynak") != "otomatik"] + sfx
@@ -1399,10 +1400,22 @@ def _olay_sfx_yurut(film, runner_fn, calistirilan, uyarilar):
 
 def _gecisleri_esle(film, klipler, fps):
     """Ardisik planlar arasinda kare benzerligiyle eslesen kesme/giris uygular; raporu 05_kurgu/gecis.json'a yazar.
+    Sert gorunum atlamasi (fark >= 0.008) kalan kesmelere yumusak sinematik dissolve (0.25 sn) ekler.
     Okunamayan videolarda klipler aynen kalir (hata rapora yazilir, pilot durmaz)."""
     film = Path(film)
     try:
         yeni, rapor = _gecis.planla_ve_uygula(film, klipler, fps)
+        sert_hedefler = set()
+        for g in rapor or []:
+            skor = float((g.get("skor") if g.get("uygulandi") else g.get("onceki_skor")) or 0.0)
+            if (g.get("sert") or skor >= 0.008) and g.get("kime"):
+                sert_hedefler.add(g["kime"])
+        if sert_hedefler:
+            yeni = [dict(k) for k in yeni]
+            for idx in range(1, len(yeni)):
+                if yeni[idx].get("shot") in sert_hedefler and not yeni[idx].get("gecis"):
+                    yeni[idx]["gecis"] = "dissolve"
+                    yeni[idx]["gecis_sn"] = 0.25
         veri = {"gecisler": rapor}
     except Exception as e:  # cv2 yok / video okunamadi: kurgu yine de kurulur
         yeni, veri = klipler, {"gecisler": [], "hata": str(e)[:200]}

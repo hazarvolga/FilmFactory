@@ -208,20 +208,32 @@ def prompt_kur(shot, cont):
             v = as_map.get(anahtar)
             if v:
                 durum_parca.append(str(v).strip())
+    def _kural_gecerli(deger):
+        t = str(deger or "").strip()
+        k = t.rstrip(".,;:!? ").lower()
+        if not k or k in ("yok", "none", "n/a", "null", "-", "no"):
+            return False
+        if any(p in k for p in ("characters always face", "in every shot", "karakterler her planda")):
+            return False
+        return True
+
+    kar_var = bool(shot.get("characters"))
     kurallar = []
     gk = cont.get("gorsel_kurallar")
     if isinstance(gk, dict):
         for k in ("bakis_yonu", "anatomi", "fizik"):
+            if k in ("bakis_yonu", "anatomi") and not kar_var:
+                continue
             if k == "anatomi":      # karakter turune gore: hayvan/yaratik 'upright bipedal humanoid' kuralina sokulmaz
                 kural = _karakter.anatomi_kurali(cont, shot.get("characters"), gk.get(k))
-                if kural:
+                if kural and _kural_gecerli(kural):
                     kurallar.append(kural)
-            elif gk.get(k):
+            elif _kural_gecerli(gk.get(k)):
                 kurallar.append(str(gk[k]).strip())
         for k, v in gk.items():
-            if k not in ("bakis_yonu", "anatomi", "fizik") and v:
+            if k not in ("bakis_yonu", "anatomi", "fizik") and _kural_gecerli(v):
                 kurallar.append(str(v).strip())
-    elif isinstance(gk, str) and gk.strip():
+    elif isinstance(gk, str) and _kural_gecerli(gk):
         kurallar.append(gk.strip())
     rm_metni = ref_mod_ifadesi(ref_mod_ozeti(shot, cont))
     ek_kurallar = [cumle("; ".join(durum_parca)), " ".join(cumle(x) for x in kurallar), rm_metni]

@@ -976,6 +976,7 @@ def k_kare(a):
     setler = [("baslangic", "")] * (hangi != "bitis") + [("bitis", "__bitis")] * (hangi != "baslangic")
     s_etkin = {**s, **({"location": loc} if loc else {}), **({"time": zaman} if zaman else {})}
     sahneler = {ne: kare_sahnesi(s_etkin, ne, cont) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
+    baslangic_cikti = None
     for ne, sonek in setler:
         aktif_kar = (s.get("start_characters") if ne == "baslangic" else s.get("end_characters")) or s.get("characters") or []
         aktif_props = list(s.get("props") or [])
@@ -983,6 +984,19 @@ def k_kare(a):
             aktif_props = [eid for eid, _ in _film_kilitli_yedek(film, cont, "objects")]
         refler, adlar, sayilar = [], [], {t: 0 for t in _karakter.TURLER}
         coklu_pano = False
+        if ne == "bitis":
+            acilis_yol = None
+            if s.get("keyframe") and (film / s["keyframe"]).is_file():
+                acilis_yol = film / s["keyframe"]
+            elif baslangic_cikti and Path(baslangic_cikti).is_file():
+                acilis_yol = Path(baslangic_cikti)
+            if acilis_yol is not None:
+                refler.append(acilis_yol)
+                adlar.append(
+                    "the exact opening frame of this continuous shot in image 1 "
+                    "(lock the exact same camera angle, lens, horizon line, and subject orientation from image 1; "
+                    "change ONLY the action/effect to reach the end state without rotating or flipping the subject)"
+                )
         for c in aktif_kar:
             kayit_c = (cont.get("characters") or {}).get(c)
             tur = _karakter.karakter_turu(kayit_c)
@@ -1045,6 +1059,8 @@ def k_kare(a):
                 yakin_kadraj=yakin, hareketli=hareketli,
                 look=look, kurallar=kurallar, relative_scale=rel_scale,
             )
+            if ne == "baslangic" and baslangic_cikti is None:
+                baslangic_cikti = out
             print(f"keyframe adayi: {out}")
     ipucu = ("Ajan kurali: adaylari Read ile ac ve incele (el/parmak, eklem, yuz, referansa benzerlik). Kusurlu bolge icin "
              "'gorsel.py duzelt --bolge', ekranlar icin 'gorsel.py ekran'. Secilen: shotlist 'keyframe' alanina.")

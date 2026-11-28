@@ -279,12 +279,19 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
     pix = "yuv420p10le" if is_4k else "yuv420p"
     girdi, filtre, etiket = [], [], []
     in_idx = 0
+    gecis_var = len(olaylar) > 1 and any(
+        o.get("gecis") in ("dissolve", "fade") and float(o.get("gecis_sn") or 0) > 0
+        for o in olaylar[1:]
+    )
+    tb_ek = ",settb=AVTB" if gecis_var else ""
+    sureler = []
     for i, o in enumerate(olaylar):
         v_idx = in_idx
         in_idx += 1
         girdi += ["-i", str(o["yol"])]
         bas, son = o["giris"], o["cikis"]
         sure = (son - bas) / fps
+        sureler.append(sure)
         ov = o.get("overlay")
         if ov:
             ov_idx = in_idx
@@ -299,12 +306,12 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
                 f"fps={fps},setsar=1[vb{i}]"
             )
             filtre.append(f"[{ov_idx}:v]setpts=PTS-STARTPTS,scale={W}:{H}:flags=lanczos,format=rgba,setsar=1[vo{i}]")
-            filtre.append(f"[vb{i}][vo{i}]overlay=0:0:eof_action=pass,format={pix},setsar=1[v{i}]")
+            filtre.append(f"[vb{i}][vo{i}]overlay=0:0:eof_action=pass,format={pix},setsar=1{tb_ek}[v{i}]")
         else:
             filtre.append(
                 f"[{v_idx}:v]trim=start_frame={bas}:end_frame={son},setpts=PTS-STARTPTS,"
                 f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:out_range=tv:out_color_matrix=bt709,crop={W}:{H},"
-                f"fps={fps},format={pix},setsar=1[v{i}]"
+                f"fps={fps},format={pix},setsar=1{tb_ek}[v{i}]"
             )
         if o["meta"]["ses"]:
             filtre.append(f"[{v_idx}:a]atrim=start={bas / fps:.6f}:end={son / fps:.6f},asetpts=PTS-STARTPTS,"
@@ -312,11 +319,36 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
         else:
             filtre.append(f"aevalsrc=0|0:d={sure:.6f}:s=48000,aformat=channel_layouts=stereo[a{i}]")
         etiket.append(f"[v{i}][a{i}]")
-    # concat kare ozelliklerinden transfer/primaries'i dusurur; cikis bayraklari tek basina yetmez (bitir qc FAIL verir)
-    filtre.append("".join(etiket) + f"concat=n={len(olaylar)}:v=1:a=1[vcat][a0]")
-    filtre.append("[vcat]setparams=range=tv:colorspace=bt709:color_trc=bt709:color_primaries=bt709[v]")
-    toplam = sum(o["cikis"] - o["giris"] for o in olaylar) / fps
-    kat = ["[a0]volume=0[ak]" if klip_db is None else f"[a0]volume={klip_db}dB[ak]"]
+    # concat/xfade kare ozelliklerinden transfer/primaries'i dusurur; cikis bayraklari tek basina yetmez (bitir qc FAIL verir)
+    if gecis_var:
+        v_cur, a_cur, t_cur = "[v0]", "[a0]", sureler[0]
+        for i in range(1, len(olaylar)):
+            o = olaylar[i]
+            d_i = sureler[i]
+            g_tur = o.get("gecis")
+            g_sn = float(o.get("gecis_sn") or 0.0) if g_tur in ("dissolve", "fade") else 0.0
+            g_sn = min(g_sn, max(0.0, min(t_cur, d_i) * 0.4))
+            v_next = "[vcat]" if i == len(olaylar) - 1 else f"[vx{i}]"
+            a_next = "[a_cat]" if i == len(olaylar) - 1 else f"[ax{i}]"
+            if g_sn >= 1.0 / fps:
+                offset = max(0.0, t_cur - g_sn)
+                filtre.append(f"{v_cur}[v{i}]xfade=transition=fade:duration={g_sn:.4f}:offset={offset:.4f}{v_next}")
+                filtre.append(f"{a_cur}[a{i}]acrossfade=d={g_sn:.4f}:c1=tri:c2=tri{a_next}")
+                t_cur = t_cur + d_i - g_sn
+            else:
+                filtre.append(f"{v_cur}[v{i}]concat=n=2:v=1:a=0{v_next}")
+                filtre.append(f"{a_cur}[a{i}]concat=n=2:v=0:a=1{a_next}")
+                t_cur = t_cur + d_i
+            v_cur, a_cur = v_next, a_next
+        filtre.append("[vcat]setparams=range=tv:colorspace=bt709:color_trc=bt709:color_primaries=bt709[v]")
+        toplam = t_cur
+        ses_cikis = "[a_cat]"
+    else:
+        filtre.append("".join(etiket) + f"concat=n={len(olaylar)}:v=1:a=1[vcat][a0]")
+        filtre.append("[vcat]setparams=range=tv:colorspace=bt709:color_trc=bt709:color_primaries=bt709[v]")
+        toplam = sum(sureler)
+        ses_cikis = "[a0]"
+    kat = [f"{ses_cikis}volume=0[ak]" if klip_db is None else f"{ses_cikis}volume={klip_db}dB[ak]"]
     et = ["[ak]"]
     for j, s_ in enumerate(sesler):
         idx = in_idx
@@ -420,8 +452,9 @@ def main():
                 src = raw if raw.exists() else film / "04_cekim" / "takes" / f"{hedef_take}.mp4"
                 eksik_4k.append((src, yol))
                 ov = overlay_bul(film, k.get("shot")) if a.katman_bindir else None
+                gecis_ek = {gk_: k[gk_] for gk_ in ("gecis", "gecis_sn") if k.get(gk_) is not None}
                 olaylar.append({"yol": yol, "giris": giris, "cikis": cikis, "meta": None, "src": src, "orj": meta,
-                                "take": kurgu_take, "overlay": ov})
+                                "take": kurgu_take, "overlay": ov, **gecis_ek})
                 continue
             meta4 = probe(yol)
             if meta4["kare"] != meta["kare"]:
@@ -429,7 +462,8 @@ def main():
                 giris = min(giris, cikis - 1)
             meta = meta4
         ov = overlay_bul(film, k.get("shot")) if a.katman_bindir else None
-        olaylar.append({"yol": yol, "giris": giris, "cikis": cikis, "meta": meta, "take": kurgu_take, "overlay": ov})
+        gecis_ek = {gk_: k[gk_] for gk_ in ("gecis", "gecis_sn") if k.get(gk_) is not None}
+        olaylar.append({"yol": yol, "giris": giris, "cikis": cikis, "meta": meta, "take": kurgu_take, "overlay": ov, **gecis_ek})
 
     # kapi kurguda gercekten kullanilan take'e bakar (master: kilit take; tasarim 7.7 madde 3)
     plan_klipleri = [{"shot": k["shot"], "take": o["take"],
