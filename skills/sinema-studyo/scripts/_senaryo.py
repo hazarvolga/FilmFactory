@@ -312,10 +312,10 @@ def _sahne_sureleri(film, sahneler, hedef_sahneler=None, mevcut_sure=0.0):
 # Plan iskeletine varsayilan kapsama (2026-11-27 kalyon denemesi: bos size/angle/move dort ayni onden kadraj verdi).
 # Sira klasik kapsama: kurulum genisi -> orta -> yakin -> cok genis; ardisik iki plan ayni olcekte olmaz. Yonetmen degistirir.
 KAPSAMA = (
-    ("Wide shot", "eye level", "slow push-in"),
-    ("Medium shot", "low angle", "subtle handheld drift"),
-    ("Close-up", "eye level", "static with slight handheld sway"),
-    ("Extreme wide shot", "high angle", "slow dolly out"),
+    ("Wide shot", "high angle establishing view", "slow push-in"),
+    ("Medium shot", "low angle three-quarter side view", "tracking shot, truck alongside the subject"),
+    ("Close-up detail shot", "dramatic low angle", "subtle handheld drift"),
+    ("Extreme wide shot", "rear three-quarter high angle", "slow dolly out"),
 )
 
 
@@ -353,7 +353,10 @@ def sahne_kapsama(sahne, sira=0, toplam=1, onceki_size=""):
     else:
         return varsayilan_kapsama(sira)
     if onceki_size and size == onceki_size:
-        size = "Medium shot" if size in ("Wide shot", "Close-up") else "Medium close-up"
+        alt_size, alt_angle, _ = KAPSAMA[(sira + 1) % len(KAPSAMA)]
+        size = alt_size if alt_size != onceki_size else ("Medium shot" if size in ("Wide shot", "Close-up") else "Medium close-up")
+        if angle == "eye level":
+            angle = alt_angle
     return {"size": size, "angle": angle, "move": move}
 
 

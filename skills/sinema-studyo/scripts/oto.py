@@ -937,7 +937,15 @@ def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
     return None
 
 
-KAPI_SEEDLERI = ("42", "43")   # kisi kapisi gecmezse bir kez farkli seed ile yeniden uretilir
+KAPI_SEEDLERI = ("42", "43")   # geriye donuk sabit (yeni akis plan bazli deterministik tohum kullanir)
+
+
+def _plan_seedleri(film, shot_id):
+    """Film + plan kimliginden deterministik 2 tohum (ardisik planlar ayni seed 42 karesini tekrarlamasin)."""
+    import hashlib
+    ham = hashlib.sha256(f"{Path(film).name}:{shot_id}:42".encode("utf-8")).digest()
+    taban = 100 + (int.from_bytes(ham[:4], "big") % 900000)
+    return (str(taban), str(taban + 1))
 
 
 def _kare_uret_kaydet(film, shot_id, seed, runner_fn, calistirilan):
@@ -971,7 +979,7 @@ def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):
     beklenen = beklenen_insan(_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}, shot)
     nesneler = _oto_kritik.denetlenecek_nesneler(film, shot)
     adaylar = []   # (agirlik, mesajlar, kare, denetim)
-    for seed in KAPI_SEEDLERI:
+    for seed in _plan_seedleri(film, shot["id"]):
         kare, cikti = _kare_uret_kaydet(film, shot["id"], seed, runner_fn, calistirilan)
         if not kare:
             if not adaylar:
@@ -1031,7 +1039,7 @@ def _bitis_karesi_uret(film, shot, runner_fn, calistirilan, uyarilar, adim_id="k
     yol = film / "03_previz" / "shotlist.json"
     rc, out, err = _calistir_kaydet(
         runner_fn, calistirilan, adim_id, "gorsel",
-        ["kare", str(film), "--shot", shot["id"], "--aday", "1", "--hangi", "bitis", "--seed", "42"],
+        ["kare", str(film), "--shot", shot["id"], "--aday", "1", "--hangi", "bitis", "--seed", _plan_seedleri(film, shot["id"])[0]],
     )
     kare = _satirdan_yol(out, "keyframe adayi:") if rc == 0 else None
     if not kare:

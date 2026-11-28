@@ -237,17 +237,18 @@ def prompt_kur(shot, cont):
         kurallar.append(gk.strip())
     rm_metni = ref_mod_ifadesi(ref_mod_ozeti(shot, cont))
     ek_kurallar = [cumle("; ".join(durum_parca)), " ".join(cumle(x) for x in kurallar), rm_metni]
+    mood_metni = str(shot.get("mood") or "").strip() if _kural_gecerli(shot.get("mood")) else ""
     if shot.get("slices"):
         # VideoTurko ISTEM_YAZIMI.md zaman dilimli (timed_slices) surekli cekim bicimi
         dilimler = " ".join(cumle(x) for x in shot["slices"] if x and str(x).strip())
         acilis = f"One continuous shot with no cuts, no edits and no transitions, {cagri}: " if cagri else "One continuous shot with no cuts, no edits and no transitions: "
         parcalar = [acilis + dilimler, cumle("; ".join(karakter)), cumle(yer),
                     cumle(shot.get("lighting")), cumle(cont.get("capture_lock")), cumle(cont.get("grade_lock")),
-                    cumle(shot.get("mood")), *ek_kurallar]
+                    cumle(mood_metni), *ek_kurallar]
     else:
         parcalar = [cumle(cagri), cumle("; ".join(karakter)), cumle(shot["action"]), cumle(yer),
                     cumle(shot.get("lighting")), cumle(cont.get("capture_lock")), cumle(cont.get("grade_lock")),
-                    cumle(shot.get("mood")), *ek_kurallar]
+                    cumle(mood_metni), *ek_kurallar]
     ses = shot.get("audio") or cont.get("audio_default") or "natural ambience only, no dialogue, no speech, no voices, no music."
     return " ".join(p for p in parcalar if p) + " Audio: " + ses.strip()
 

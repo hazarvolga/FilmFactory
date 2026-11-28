@@ -889,8 +889,10 @@ def kare_sahnesi(shot, hangi, cont=None):
     yer tutucu veya bos start_state durumunda 3 bloklu [KARAKTER/NESNE] + [MEKAN/ISIK] + [AKSIYON/BASLIK] kurulur."""
     boyut, aci = shot.get("size"), shot.get("angle")
     isik = shot.get("lighting") or shot.get("light")
+    ham_mood = str(shot.get("mood") or "").strip()
+    mood = "" if ham_mood.rstrip(".,;:!? ").lower() in ("", "yok", "none", "n/a", "null", "-") else ham_mood
     baglam = [_baglam_tarifi(cont, "locations", shot.get("location")),
-              _baglam_tarifi(cont, "time_of_day", shot.get("time")), isik, shot.get("mood")]
+              _baglam_tarifi(cont, "time_of_day", shot.get("time")), isik, mood]
     if hangi == "bitis":
         if not shot.get("end_prompt") and shot.get("niyet"):
             hata(f"{shot.get('id')}: kartta Ingilizce hedef ya da bitis durumu yok, bitis istemi kurulamadi. "
