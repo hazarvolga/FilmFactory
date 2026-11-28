@@ -395,16 +395,53 @@ export interface IntentOverview {
   niyet_gate: GateIssue | null;
 }
 
+export interface EditClip {
+  shot?: string;
+  take?: string;
+  giris?: number;
+  cikis?: number;
+  gecis?: 'cut' | 'dissolve' | 'fade' | string;
+  gecis_sn?: number;
+}
+
+export interface EditAudioLayer {
+  dosya?: string;
+  at?: number;
+  sure?: number;
+  rol?: string;
+  gain_db?: number;
+  ad?: string;
+  not?: string;
+}
+
+export interface EditClipMeta {
+  shot: string;
+  toplam_kare: number;
+  thumb_rel_path: string | null;
+  notes_tr: string;
+}
+
+export interface EditRecommendations {
+  stil: string;
+  stil_nedeni: string;
+  stil_secenekleri: { id: string; ad: string }[];
+  renk_notu: string;
+  gecis_onerisi: string;
+  sert_gecis_sayisi: number;
+}
+
 export interface EditOverview {
   slug?: string;
   edit_json: {
     fps?: number;
     baslik?: string;
     cozunurluk?: number[];
-    klipler?: { shot?: string; take?: string; giris?: number; cikis?: number }[];
-    ses?: { dosya?: string; at?: number; rol?: string; gain_db?: number }[];
+    klipler?: EditClip[];
+    ses?: EditAudioLayer[];
     klip_sesi_db?: number | null;
   };
+  clip_meta?: EditClipMeta[];
+  oneriler?: EditRecommendations;
   hareket_ready: boolean;
   anlar_ready: boolean;
   overlay_shots?: string[];

@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..editors import sync_edit_clips_from_selected
-from ..guards import dry_run_store, get_project_dir, resolve_project_path, validate_slug, film_arg
+from ..guards import (
+    dry_run_store,
+    film_arg,
+    get_project_dir,
+    resolve_project_path,
+    validate_slug,
+)
 from ..readers import _find_overlay_shots, read_edit_overview, read_master
 from ..runner import runner
 
@@ -68,9 +75,67 @@ class LicenseReportRequest(BaseModel):
     gelir_usd: float = 0.0
 
 
+class EditClipUpdate(BaseModel):
+    shot: str
+    take: str | None = None
+    giris: int | None = None
+    cikis: int | None = None
+    gecis: str | None = None
+    gecis_sn: float | None = None
+
+
+class EditSaveRequest(BaseModel):
+    klipler: list[EditClipUpdate] = Field(default_factory=list)
+    klip_sesi_db: float | None = None
+    update_klip_sesi_db: bool = False
+
+
 @router.get("/projects/{slug}/edit")
 async def get_edit(slug: str) -> dict[str, Any]:
     return read_edit_overview(slug)
+
+
+@router.put("/projects/{slug}/edit")
+async def save_edit(slug: str, body: EditSaveRequest) -> dict[str, Any]:
+    """Saves timeline clip order, trim points (giris/cikis), and transitions (gecis/gecis_sn) to 05_kurgu/edit.json."""
+    validate_slug(slug)
+    film_dir = get_project_dir(slug)
+    ed_path = film_dir / "05_kurgu" / "edit.json"
+    ed: dict[str, Any] = {"fps": 24, "baslik": slug, "cozunurluk": [1920, 1080], "klipler": [], "ses": []}
+    if ed_path.is_file():
+        try:
+            ed = json.loads(ed_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    yeni_klipler: list[dict[str, Any]] = []
+    for idx, c in enumerate(body.klipler):
+        if c.giris is not None and c.giris < 0:
+            raise HTTPException(status_code=422, detail=f"{c.shot}: giris 0'dan kucuk olamaz.")
+        if c.giris is not None and c.cikis is not None and c.cikis <= c.giris:
+            raise HTTPException(status_code=422, detail=f"{c.shot}: cikis ({c.cikis}) giris ({c.giris}) degerinden buyuk olmalidir.")
+        item: dict[str, Any] = {"shot": c.shot}
+        if c.take:
+            item["take"] = c.take
+        if c.giris is not None and c.giris > 0:
+            item["giris"] = int(c.giris)
+        elif c.giris == 0 and c.cikis is not None:
+            item["giris"] = 0
+        if c.cikis is not None:
+            item["cikis"] = int(c.cikis)
+        if idx > 0 and c.gecis in ("dissolve", "fade"):
+            sn = round(min(2.0, max(0.05, float(c.gecis_sn or 0.25))), 2)
+            item["gecis"] = c.gecis
+            item["gecis_sn"] = sn
+        yeni_klipler.append(item)
+
+    ed["klipler"] = yeni_klipler
+    if body.update_klip_sesi_db:
+        ed["klip_sesi_db"] = body.klip_sesi_db
+
+    ed_path.parent.mkdir(parents=True, exist_ok=True)
+    ed_path.write_text(json.dumps(ed, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {"ok": True, "edit": read_edit_overview(slug)}
 
 
 @router.post("/projects/{slug}/edit/sync-selected")

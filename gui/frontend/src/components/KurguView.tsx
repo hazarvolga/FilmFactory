@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
-import type { EditOverview } from '../types';
+import type { EditClip, EditOverview } from '../types';
+import { EditTimeline } from './EditTimeline';
 
 interface Props {
   slug: string;
@@ -15,12 +16,16 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
   const [katmanBindir, setKatmanBindir] = useState(false);
   const [muteClipAudio, setMuteClipAudio] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [savingTimeline, setSavingTimeline] = useState(false);
+  const [playhead, setPlayhead] = useState(0);
   const overlayInitialized = useRef(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     overlayInitialized.current = false;
     setKatmanBindir(false);
     setMuteClipAudio(true);
+    setPlayhead(0);
   }, [slug]);
 
   const load = useCallback(async () => {
@@ -33,6 +38,9 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
         const hasAudio = (res.edit_json?.ses?.length ?? 0) > 0;
         const explicitMute = res.edit_json?.klip_sesi_db === null;
         setMuteClipAudio(explicitMute || hasAudio);
+        if (res.oneriler?.stil) {
+          setStil(res.oneriler.stil);
+        }
       }
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Kurgu verisi yüklenemedi');
@@ -42,6 +50,36 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
   useEffect(() => {
     load();
   }, [load]);
+
+  const handleSaveTimeline = async (klipler: EditClip[], renderAfter: boolean) => {
+    setSavingTimeline(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; edit: EditOverview }>(`/api/projects/${slug}/edit`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          klipler,
+          update_klip_sesi_db: true,
+          klip_sesi_db: muteClipAudio ? null : 0.0,
+        }),
+      });
+      setData(res.edit);
+      notify(renderAfter ? 'Zaman çizelgesi kaydedildi, kaba kurgu güncelleniyor...' : 'Zaman çizelgesi edit.json dosyasına kaydedildi.');
+      if (renderAfter) {
+        await handleRoughCut();
+      }
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Zaman çizelgesi kaydedilemedi');
+    } finally {
+      setSavingTimeline(false);
+    }
+  };
+
+  const handleSeek = (sec: number) => {
+    setPlayhead(sec);
+    if (videoRef.current && Number.isFinite(sec)) {
+      videoRef.current.currentTime = sec;
+    }
+  };
 
   const handleRoughCut = async () => {
     try {
@@ -125,9 +163,23 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
           </p>
         </div>
         <div className="actions-row">
-          <select className="input-field" style={{ width: 'auto' }} value={stil} onChange={(e) => setStil(e.target.value)}>
-            {['menke', 'murch', 'schoonmaker', 'walker', 'eisenstein'].map((st) => (
-              <option key={st} value={st}>Stil: {st}</option>
+          <select
+            className="input-field"
+            style={{ width: 'auto', maxWidth: 260 }}
+            value={stil}
+            onChange={(e) => setStil(e.target.value)}
+            title={data?.oneriler?.stil_nedeni || 'Kurgu / yönetmen ritim stili'}
+          >
+            {(data?.oneriler?.stil_secenekleri || [
+              { id: 'menke', ad: 'Sally Menke' },
+              { id: 'murch', ad: 'Walter Murch' },
+              { id: 'schoonmaker', ad: 'Thelma Schoonmaker' },
+              { id: 'walker', ad: 'Joe Walker' },
+              { id: 'eisenstein', ad: 'Eisenstein' },
+            ]).map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.id === data?.oneriler?.stil ? `★ ${st.ad} (Önerilen)` : st.ad}
+              </option>
             ))}
           </select>
           <button className="btn" onClick={() => handleKinetic('hareket')}>Hareket Analizi</button>
@@ -139,6 +191,24 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
           <button className="btn btn-primary" onClick={handleRoughCut}>Kaba Kurgu + EDL/FCPXML</button>
         </div>
       </div>
+
+      {data?.oneriler && (
+        <div className="panel nle-rec-bar">
+          <div className="nle-rec-item">
+            <span className="nle-rec-label">Brief Kurgu Önerisi</span>
+            <strong>{data.oneriler.stil}</strong>
+            <span className="hint">{data.oneriler.stil_nedeni}</span>
+          </div>
+          <div className="nle-rec-item">
+            <span className="nle-rec-label">Geçiş Stratejisi</span>
+            <span>{data.oneriler.gecis_onerisi}</span>
+          </div>
+          <div className="nle-rec-item">
+            <span className="nle-rec-label">Renk / Grade Kilidi</span>
+            <span className="hint" title={data.oneriler.renk_notu}>{data.oneriler.renk_notu}</span>
+          </div>
+        </div>
+      )}
 
       <div className="panel" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
@@ -184,9 +254,29 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
             <span>Önizleme: {current.name}</span>
             <button className="btn btn-sm" onClick={() => handleReveal(current.rel_path)}>Finder&apos;da Aç</button>
           </div>
-          <video key={current.rel_path} controls preload="metadata" style={{ width: '100%', maxHeight: 340, background: '#000', borderRadius: 10 }} src={mediaUrl(slug, current.rel_path)} />
+          <video
+            ref={videoRef}
+            key={current.rel_path}
+            controls
+            preload="metadata"
+            onTimeUpdate={(e) => setPlayhead(e.currentTarget.currentTime)}
+            style={{ width: '100%', maxHeight: 340, background: '#000', borderRadius: 10 }}
+            src={mediaUrl(slug, current.rel_path)}
+          />
         </div>
       )}
+
+      <EditTimeline
+        slug={slug}
+        fps={data?.edit_json?.fps || 24}
+        klipler={data?.edit_json?.klipler || []}
+        clipMeta={data?.clip_meta || []}
+        ses={data?.edit_json?.ses || []}
+        currentTime={playhead}
+        saving={savingTimeline}
+        onSeek={handleSeek}
+        onSave={handleSaveTimeline}
+      />
 
       <div className="panel">
         <div className="panel-title">

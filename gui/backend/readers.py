@@ -893,10 +893,125 @@ def _find_overlay_shots(film_dir: Path) -> list[str]:
     return matched
 
 
+_STIL_ETIKETLER: dict[str, str] = {
+    "fragman-evi": "Fragman Evi (hızlı vurucu)",
+    "murch": "Walter Murch (duygusal, nefesli)",
+    "schoonmaker": "Thelma Schoonmaker (enerjik ritim)",
+    "kahn": "Michael Kahn (klasik akıcı)",
+    "menke": "Sally Menke (gerilim ve durak)",
+    "lee-smith": "Lee Smith (karanlık gerilim)",
+    "sixel": "Margaret Sixel (yüksek aksiyon)",
+    "walker": "Joe Walker (geniş, meditatif)",
+    "machliss": "Paul Machliss (müzikle kilitli)",
+    "allen": "Dede Allen (keskin şok kesme)",
+    "eisenstein": "Eisenstein (çarpışan montaj)",
+    "godard": "Godard (sıçramalı kesme)",
+    "tarkovsky": "Tarkovsky (uzun tek plan)",
+    "kurosawa": "Kurosawa (hareket üstü kesme)",
+}
+
+
+def _brief_kurgu_onerileri(film_dir: Path, cont: dict[str, Any], gecis_veri: dict[str, Any]) -> dict[str, Any]:
+    """Brief, continuity ve gecis analizinden varsayilan kurgu/renk/gecis onerilerini cikarir."""
+    import sys as _sys
+    scripts_dir = str(Path(__file__).resolve().parents[2] / "skills" / "sinema-studyo" / "scripts")
+    if scripts_dir not in _sys.path:
+        _sys.path.insert(0, scripts_dir)
+    import _stil
+
+    secili = _stil.brief_stil(film_dir)
+    nedeni = "Brief'te seçili stil"
+    if not secili:
+        brief_p = film_dir / "00_brief" / "brief.md"
+        satirlar = brief_p.read_text(encoding="utf-8").splitlines() if brief_p.is_file() else []
+        ton = _stil._deger(satirlar, "ton")
+        sure = _stil._deger(satirlar, "sure")
+        secili = _stil.stil_oner(ton, sure)
+        nedeni = f"Brief tonu/süresine göre önerildi ({ton or sure or 'varsayılan'})"
+
+    sert_sayisi = sum(1 for g in (gecis_veri.get("gecisler") or []) if g.get("sert"))
+    gecis_onerisi = (
+        f"Dissolve 0.25 sn ({sert_sayisi} sert açı geçişinde otomatik uygulandı)"
+        if sert_sayisi
+        else "Kesme (Cut) — açı uyumu yüksek"
+    )
+    grade = str(cont.get("grade_lock") or "").strip()
+    capture = str(cont.get("capture_lock") or "").strip()
+    renk_notu = grade or capture or "Temiz Rec.709 (LOOK=0 — DaVinci Resolve renk düzenlemesine hazır)"
+    return {
+        "stil": secili,
+        "stil_nedeni": nedeni,
+        "stil_secenekleri": [
+            {"id": sid, "ad": _STIL_ETIKETLER.get(sid, sid)}
+            for sid in _stil.STIL_ADLARI
+        ],
+        "renk_notu": renk_notu,
+        "gecis_onerisi": gecis_onerisi,
+        "sert_gecis_sayisi": sert_sayisi,
+    }
+
+
+def _take_kare_haritasi(film_dir: Path) -> dict[str, int]:
+    """take-log.csv icindeki take -> kare sayisi haritasi (ffprobe cagirmadan hizli okuma)."""
+    sonuc: dict[str, int] = {}
+    log_p = film_dir / "04_cekim" / "take-log.csv"
+    if not log_p.is_file():
+        return sonuc
+    try:
+        with log_p.open(newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                t = (row.get("take") or "").strip()
+                k = (row.get("kare") or row.get("frames") or "").strip()
+                if t and k.isdigit():
+                    sonuc[t] = int(k)
+    except OSError:
+        pass
+    return sonuc
+
+
 def read_edit_overview(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     edit_json = _read_json(film_dir / "05_kurgu" / "edit.json", {"fps": 24, "klipler": [], "ses": []}) or {}
+    shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {}
+    cont = _read_json(film_dir / "continuity.json", {}) or {}
+    gecis_veri = _read_json(film_dir / "05_kurgu" / "gecis.json", {}) or {}
     kurgu_dir = film_dir / "05_kurgu"
+    fps = int(edit_json.get("fps") or shotlist.get("fps") or 24)
+    shots_by_id = {s.get("id"): s for s in (shotlist.get("shots") or []) if isinstance(s, dict) and s.get("id")}
+    take_kareler = _take_kare_haritasi(film_dir)
+
+    clip_meta: list[dict[str, Any]] = []
+    for k in edit_json.get("klipler") or []:
+        sid = str(k.get("shot") or "")
+        take_rel = str(k.get("take") or "")
+        take_stem = Path(take_rel).stem if take_rel else ""
+        s_info = shots_by_id.get(sid) or {}
+        toplam_kare = take_kareler.get(take_stem)
+        if not toplam_kare and take_rel and (film_dir / take_rel).is_file():
+            try:
+                import subprocess as _sp
+                out = _sp.check_output(
+                    ["ffprobe", "-v", "error", "-select_streams", "v:0",
+                     "-count_packets", "-show_entries", "stream=nb_read_packets",
+                     "-of", "csv=p=0", str(film_dir / take_rel)],
+                    text=True, timeout=3,
+                ).strip()
+                if out.isdigit() and int(out) > 0:
+                    toplam_kare = int(out)
+            except (OSError, _sp.SubprocessError):
+                toplam_kare = None
+        if not toplam_kare:
+            dur = float(s_info.get("duration") or s_info.get("sure_sn") or 3.75)
+            toplam_kare = max(int(k.get("cikis") or 0), round(dur * fps), 24)
+        kf = s_info.get("keyframe")
+        thumb_rel = kf if (kf and (film_dir / kf).is_file()) else None
+        clip_meta.append({
+            "shot": sid,
+            "toplam_kare": toplam_kare,
+            "thumb_rel_path": thumb_rel,
+            "notes_tr": str(s_info.get("notes_tr") or s_info.get("purpose") or "").strip(),
+        })
+
     exports: list[dict[str, str]] = []
     if kurgu_dir.exists():
         for sub in (kurgu_dir, kurgu_dir / "rough", kurgu_dir / "export", kurgu_dir / "fragman"):
@@ -910,6 +1025,8 @@ def read_edit_overview(slug: str) -> dict[str, Any]:
     return {
         "slug": slug,
         "edit_json": edit_json,
+        "clip_meta": clip_meta,
+        "oneriler": _brief_kurgu_onerileri(film_dir, cont, gecis_veri),
         "hareket_ready": (kurgu_dir / "hareket.json").exists(),
         "anlar_ready": (kurgu_dir / "anlar.json").exists(),
         "overlay_shots": _find_overlay_shots(film_dir),
