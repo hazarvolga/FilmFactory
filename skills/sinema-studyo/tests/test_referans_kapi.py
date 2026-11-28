@@ -139,9 +139,12 @@ def test_pilot_kisi_kapisi_iki_kez_gecemezse_uyarir(tmp_path):
     assert any("sc01_sh01" in u and "2 kisi" in u and "beklenen 1" in u for u in uyarilar)
 
 
-def test_pilot_karaktersiz_planda_kapi_calismaz(tmp_path):
+def test_pilot_karaktersiz_planda_sifir_insan_kapisi_calisir(tmp_path):
     film = _seed_film(tmp_path)
     _yaz_sl(film, [{**PLAN[0], "characters": []}])
-    run, calls = _kapi_runner(film, [])
-    oto._durak1_adim_yurut(film, "keyframes", "bekliyor", run, [], [])
-    assert not any(k == "gorsel" and a[0] == "denetle" for k, a in calls)
+    run, calls = _kapi_runner(film, [0])
+    uyarilar = []
+    oto._durak1_adim_yurut(film, "keyframes", "bekliyor", run, [], uyarilar)
+    denetle = [a for k, a in calls if k == "gorsel" and a[0] == "denetle"]
+    assert len(denetle) == 1 and denetle[0][denetle[0].index("--kisi") + 1] == "0"
+    assert not uyarilar and "keyframe_kontrol" not in _sl(film)["shots"][0]

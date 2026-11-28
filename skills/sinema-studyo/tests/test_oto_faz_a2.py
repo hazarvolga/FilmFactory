@@ -123,8 +123,11 @@ def test_keyframe_istemi_kisi_sayisini_sabitler(tmp_path, monkeypatch):
     monkeypatch.setattr(gorsel, "calistir_motor", lambda islem, prompt, *r, **k: gorulen.append(prompt))
     ns = type("A", (), {"dry_run": False})()
     ref = ([tmp_path / "kart.png"], ["the person from image 1 (mimar; identity reference)"], {}, "", None)
-    gorsel._kare_uret(ns, tmp_path / "o.png", "Architect walks", 42, ref, (1344, 768, "photographic film still"))
+    gorsel._kare_uret(ns, tmp_path / "o.png", "Architect walks", 42, ref, (1344, 768, "photographic film still"), coklu_pano=True)
     assert "Exactly one person" in gorulen[0] and "several angles" in gorulen[0]
+    gorulen.clear()
+    gorsel._kare_uret(ns, tmp_path / "o.png", "Architect walks", 42, ref, (1344, 768, "photographic film still"))
+    assert "Exactly one person" in gorulen[0] and "several angles" not in gorulen[0]
     gorulen.clear()
     ref2 = ([tmp_path / "a.png", tmp_path / "b.png"], ["the person from image 1 (a; x)", "the person from image 2 (b; y)"], {}, "", None)
     gorsel._kare_uret(ns, tmp_path / "o.png", "Two talk", 42, ref2, (1344, 768, "still"))

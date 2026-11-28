@@ -47,7 +47,7 @@ MAX_ANLATIM = 30000
 
 
 def bilinenler(film):
-    """continuity.json'daki adlandirilmis ogeler: modelin birbirine karistirmamasi icin kisa liste."""
+    """continuity.json'daki adlandirilmis ogeler: modelin birbirine karistirmamasi icin tam kisa sartname (en fazla 260 karakter)."""
     c = _ortak.json_oku(film / "continuity.json", {}) or {}
     etiket = {"characters": "Karakterler", "locations": "Mekanlar", "objects": "Nesneler"}
     satirlar = []
@@ -55,9 +55,11 @@ def bilinenler(film):
         parca = []
         for k, v in (c.get(g) or {}).items():
             tr = str((v or {}).get("tr") or "") if isinstance(v, dict) else ""
+            tur = str((v or {}).get("tur") or "") if isinstance(v, dict) and g == "characters" else ""
             baslik = tr.split(":")[0].strip() if ":" in tr[:40] else k.replace("_", " ")
             ayrinti = tr.split(":", 1)[1].strip() if ":" in tr[:40] else (tr or _ortak.sureklilik_tarifi(v))
-            parca.append(f"{baslik} ({ayrinti[:70]})" if ayrinti else baslik)
+            tur_ek = f"[{tur}] " if tur else ""
+            parca.append(f"{baslik} ({tur_ek}{ayrinti[:260]})" if ayrinti else baslik)
         if parca:
             satirlar.append(f"{ad}: " + "; ".join(parca))
     return "\n".join(satirlar)
@@ -354,7 +356,7 @@ def k_kaydet_senaryo(a):
     temiz = []
     for i, s in enumerate(sahneler, 1):
         t = {**_senaryo.temizle_sahne(s, ids), "id": s.get("id") or f"s{i:02d}", "no": i}
-        for k in ("baslik", "ozet", "slugline", "olay", "perde", "sure_sn", "planlar", "detay", "kaynak"):
+        for k in ("baslik", "ozet", "slugline", "olay", "perde", "sure_sn", "planlar", "detay", "kaynak", "form_transition"):
             if k in s:
                 t[k] = s[k]
         t.setdefault("baslik", f"Sahne {i}")

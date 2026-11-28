@@ -80,7 +80,7 @@ def anatomi_kurali(cont, karakter_idleri, film_kurali):
 
 # ------------------------------------------------------------------ keyframe istemi parcalari (tur bilincli)
 KELIME = {"insan": ("person", "people"), "hayvan": ("animal", "animals"), "yaratik": ("creature", "creatures")}
-ZEMIN_CUMLESI = ("Each character appears once, at natural real-world size, standing directly on the ground of the place; "
+ZEMIN_CUMLESI = ("Each character appears once, at natural real-world size, naturally integrated into the scene environment; "
                  "no plate, platform, pedestal, studio floor or backdrop. ")
 
 
@@ -103,6 +103,8 @@ def ref_cumlesi(turler):
 
 
 def koru_ifadesi(turler):
+    if not turler:
+        return ""
     if turler == {"hayvan"}:
         return "each animal's face, fur, body and markings"
     if turler == {"yaratik"}:

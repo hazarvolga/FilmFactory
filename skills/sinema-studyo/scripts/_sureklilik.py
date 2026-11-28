@@ -111,18 +111,39 @@ def _ingilizce_mi(metin, adlar):
     return not _yorumcu._turkce_kalan(metin, adlar)
 
 
-HIKAYE_YARATIK = {"kurtadam*": "werewolf", "kurt adam*": "werewolf", "werewolf": "werewolf", "vampir*": "vampire", "vampire": "vampire",
-                  "canavar*": "monster", "monster": "monster", "ejderha*": "dragon", "dragon": "dragon", "hayalet*": "ghost",
-                  "ghost": "ghost", "zombi*": "zombie", "zombie": "zombie"}
+HIKAYE_YARATIK = {
+    "kurtadam*": "werewolf", "kurt adam*": "werewolf", "werewolf": "werewolf",
+    "vampir*": "vampire", "vampire": "vampire",
+    "canavar*": "monster", "monster": "monster",
+    "ejderha*": "dragon", "dragon": "dragon",
+    "hayalet*": "ghost", "ghost": "ghost",
+    "zombi*": "zombie", "zombie": "zombie",
+    "iblis*": "demon", "seytan*": "demon", "şeytan*": "demon", "demon": "demon",
+    "uzayli*": "alien", "uzaylı*": "alien", "alien": "alien",
+    "goblin*": "goblin", "troll*": "troll",
+    "dev": "giant", "giant": "giant",
+    "yaratik*": "creature", "yaratık*": "creature", "beast": "beast",
+}
 YARATIK_VARSAYILAN = {
-    "werewolf": "a tall werewolf, upright wolf-headed humanoid with thick grey fur, sharp claws and tattered clothes",
-    "vampire": "a pale vampire in a long dark coat with sharp fangs", "monster": "a huge menacing monster with rough dark skin",
-    "dragon": "a huge winged dragon with dark scales and long claws", "ghost": "a pale translucent ghost in tattered robes",
-    "zombie": "a decaying zombie in torn clothes with grey skin"}
+    "werewolf": "a tall werewolf, upright wolf-headed creature with thick grey fur, sharp claws and glowing amber eyes",
+    "vampire": "a pale vampire with sharp fangs, gaunt features and dark eyes",
+    "monster": "a huge menacing monster with rough dark skin and heavy limbs",
+    "dragon": "a huge winged dragon with dark scales and long claws",
+    "ghost": "a pale translucent ghost drifting in misty outline",
+    "zombie": "a decaying zombie with pale grey skin and hollow eyes",
+    "demon": "a horned dark-skinned demon with sharp claws and glowing eyes",
+    "alien": "a tall slender alien creature with smooth grey skin and large dark eyes",
+    "goblin": "a hunched green-skinned goblin with pointed ears and sharp teeth",
+    "troll": "a massive stone-skinned troll with broad shoulders and heavy fists",
+    "giant": "a towering giant creature with rugged features and immense build",
+    "creature": "a strange menacing creature with rough dark hide and sharp claws",
+    "beast": "a massive wild beast with thick dark fur and sharp fangs",
+}
+DONUSUM_IPUCU = re.compile(r"\b(d[oö]n[uü][sş]|transform|turns?\s+into|becomes?\s+a)\w*", re.IGNORECASE)
 
 
 def eksik_yaratiklar(oneri, hikaye):
-    """Hikayede adi gecen yaratik (kurtadam, vampir ...) karakter olarak yoksa Ingilizce adlari."""
+    """Hikayede adi gecen yaratik (kurtadam, vampir, iblis ...) karakter olarak yoksa Ingilizce adlari."""
     bulunan = []
     for anahtar, en in HIKAYE_YARATIK.items():
         if en in bulunan or not _muhendislik.sozcuk_var(anahtar, str(hikaye or "").lower()):
@@ -157,7 +178,7 @@ def oner(brief_md, shots, gonder=None, anlatim=""):
         raise OneriHatasi(503, "Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise OneriHatasi(502, "Dil modelinin yaniti okunamadi; tekrar deneyin.") from exc
-    sonuc = temizle(ham, brief_md, {s.get("id") for s in shots})
+    sonuc = temizle(ham, brief_md, {s.get("id") for s in shots}, anlatim=anlatim)
     hikaye = f"{anlatim}\n{brief_md}"
     eksik = eksik_yaratiklar(sonuc["oneri"], hikaye)
     if eksik:       # hikayenin ana unsuru (donusum formu) atlandi: bir kez geri bildirimle yeniden iste
@@ -165,17 +186,19 @@ def oner(brief_md, shots, gonder=None, anlatim=""):
                  "(ids: " + ", ".join(eksik) + "; tur yaratik) in addition to the existing characters. Return the full JSON again.")
         govde2 = {**govde, "messages": [*govde["messages"], {"role": "assistant", "content": json.dumps(ham)}, {"role": "user", "content": ipucu}]}
         try:
-            sonuc = temizle(json.loads(gonder(govde2)["choices"][0]["message"]["content"]), brief_md, {s.get("id") for s in shots})
+            sonuc = temizle(json.loads(gonder(govde2)["choices"][0]["message"]["content"]), brief_md, {s.get("id") for s in shots}, anlatim=anlatim)
         except (urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
             pass
         _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye))
+    if DONUSUM_IPUCU.search(hikaye) and len(sonuc["oneri"].get("characters") or {}) < 2:
+        sonuc["uyarilar"].append("donusum: hikayede donusum geciyor ama 2'den az karakter kaydi var; donusum formunu ayri karakter olarak ekleyin")
     return sonuc
 
 
-def temizle(ham, brief_md, plan_idleri):
+def temizle(ham, brief_md, plan_idleri, anlatim=""):
     if not isinstance(ham, dict):
         raise OneriHatasi(502, "Dil modelinin yaniti beklenen bicimde degil.")
-    adlar = _yorumcu._ozel_adlar(brief_md)
+    adlar = _yorumcu._ozel_adlar(f"{brief_md}\n{anlatim}")
     uyarilar = []
     oneri = {}
     for g in GRUPLAR:
@@ -314,8 +337,13 @@ never add weather or time of day unless given. One flowing noun phrase, no list.
 TUR_KURAL = {"hayvan": "This is an ordinary animal: describe natural animal anatomy and coat only; never describe clothing, a human body or human features.",
              "yaratik": "This is a creature: describe its anatomy and surface exactly as given; clothing only if the description names it.",
              "insan": "This is a human: age, build, face, hair and plain period-neutral clothing."}
-# "coat" tek basina YASAK DEGIL: hayvanda kurk demektir ve TUR_KURAL bunu ister; yalniz giysi olan bilesikler yasak.
-HAYVANA_YASAK = re.compile(r"\b(clothing|clothes|shirt|jeans|wearing|dressed|jacket|raincoat|overcoat|waistcoat|(?:winter|rain|trench|lab)\s+coat|trousers|human|person|man|woman|hands?)\b", re.IGNORECASE)
+# "coat" tek basina YASAK DEGIL: hayvanda kurk demektir ve TUR_KURAL bunu ister; yalniz giysi olan bilesikler ve insan anatomisi yasak.
+HAYVANA_YASAK = re.compile(
+    r"\b(clothing|clothes|shirt|jeans|wearing|dressed|jacket|raincoat|overcoat|waistcoat|"
+    r"(?:winter|rain|trench|lab)\s+coat|trousers|pants|vest|scarf|boots?|shoes?|hat|cap|glasses|"
+    r"human|person|man|woman|hands?|fingers?|bipedal|upright|anthropomorphic)\b",
+    re.IGNORECASE,
+)
 
 
 def zenginlestir_genel(grup, nesne, tarif, tur="", gonder=None):
@@ -329,17 +357,33 @@ def zenginlestir_genel(grup, nesne, tarif, tur="", gonder=None):
     for _ in range(ZENGIN_DENEME):
         govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": 400, "messages": mesajlar,
                  "response_format": {"type": "json_schema", "json_schema": {"name": "zengin_tarif", "strict": True, "schema": ZENGIN_SEMA}}}
+        ham_icerik = None
         try:
-            metin = _tarif_iste(govde, gonder)
+            yanit = gonder(govde)
+            ham_icerik = yanit["choices"][0]["message"]["content"]
+            metin = _tarif_iste(govde, lambda _g, _y=yanit: _y)
             if tur == "hayvan" and grup == "characters" and HAYVANA_YASAK.search(metin):
                 raise OneriHatasi(502, "Model hayvana giysi ya da insan ozelligi yazdi; tarif alinmadi.")
             return metin
+        except (urllib.error.URLError, OSError) as exc:
+            raise OneriHatasi(503, "Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
+        except (KeyError, IndexError, TypeError, ValueError):
+            son = OneriHatasi(502, "Dil modelinin yaniti okunamadi; tekrar deneyin.")
+            ham_icerik = str(ham_icerik or "{}")
+            mesajlar = mesajlar + [
+                {"role": "assistant", "content": ham_icerik},
+                {"role": "user", "content": f"Rejected: {son.mesaj} Write 25 to 45 words in ENGLISH, as one flowing noun "
+                 "phrase with concrete visual details, no clothing for animals. Return only the JSON."},
+            ]
         except OneriHatasi as exc:
             if exc.kod != 502:
                 raise
             son = exc
-            mesajlar = mesajlar + [{"role": "user", "content": f"Rejected: {exc.mesaj} Write 25 to 45 words in ENGLISH, as one flowing noun "
-                                    "phrase with concrete visual details, no clothing for animals. Return only the JSON."}]
+            mesajlar = mesajlar + [
+                {"role": "assistant", "content": str(ham_icerik or "{}")},
+                {"role": "user", "content": f"Rejected: {exc.mesaj} Write 25 to 45 words in ENGLISH, as one flowing noun "
+                 "phrase with concrete visual details, no clothing for animals. Return only the JSON."},
+            ]
     raise son
 
 

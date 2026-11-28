@@ -152,7 +152,7 @@ def test_plan_taslagi_plansiz_sahneler_icin_iskelet_ekler(tmp_path, monkeypatch)
     film = _onayli_senaryo_film(tmp_path, monkeypatch, shots=[{"id": "sc01_sh01", "scene": 1}])
     pl = _senaryo.plan_taslagi(film)  # sahne 1 plan numarasiyla eslesir, yalniz sahne 2 plansiz
     assert [p["scene"] for p in pl] == [2] and pl[0]["id"] == "sc01_sh02" and pl[0]["location"] == "tersane" and pl[0]["props"] == ["amat"]
-    assert pl[0]["duration_s"] == 4.0 and "dalga" in pl[0]["audio"] and pl[0]["taslak"] is True
+    assert pl[0]["duration_s"] == 4.0 and "dalga" in pl[0]["audio_tr"] and pl[0]["audio"] == "" and pl[0]["taslak"] is True
     with pytest.raises(SystemExit):  # onaysiz senaryo ile yazilmaz
         hikaye.k_plan_taslagi(_a(yaz=True))
     hikaye.k_onayla_senaryo(_a(not_="tamam"))

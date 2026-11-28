@@ -40,6 +40,8 @@ interface Props {
 export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsChanged, onProjectsChanged, jobDoneTick = 0 }: Props) {
   const [state, setState] = useState<ProjectState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [workspaceTick, setWorkspaceTick] = useState(0);
+  const effectiveTick = jobDoneTick + workspaceTick;
 
   const loadState = useCallback(async () => {
     try {
@@ -117,17 +119,17 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
         </div>
         <AutopilotBar
           slug={slug}
-          refreshTick={jobDoneTick}
+          refreshTick={effectiveTick}
           onNavigateStage={onStage}
           onJobStarted={jobStarted}
-          onStateChanged={() => { loadState(); onProjectsChanged(); }}
+          onStateChanged={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }}
           notify={notify}
         />
         <div className="view-body" key={slug}>
           {(stage === 'brief' || stage === 'mimari') && (
-            <BriefView slug={slug} mode={stage} onMode={(m) => onStage(m)} onSaved={loadState} notify={notify} />
+            <BriefView slug={slug} mode={stage} refreshTick={effectiveTick} onMode={(m) => onStage(m)} onSaved={loadState} notify={notify} />
           )}
-          {stage === 'storyboard' && <StoryboardView slug={slug} notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'storyboard' && <StoryboardView slug={slug} refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
           {stage === 'besteci' && <BesteciView slug={slug} notify={notify} onJobStarted={jobStarted} />}
           {stage === 'ses' && <SesMiksView slug={slug} notify={notify} onJobStarted={jobStarted} />}
           {stage === 'cekim' && (

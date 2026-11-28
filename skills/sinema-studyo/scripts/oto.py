@@ -82,6 +82,7 @@ def _oto_oku(film):
             "durdur_istendi": False,
             "baglanti_tamam": False,
             "son_hata": None,
+            "uyarilar": [],
             "guncelleme": None,
             "gecmis": [],
         },
@@ -273,15 +274,15 @@ def durum_hesapla(film):
     # kisayol yalniz cekilmis (eski) filmler icin: denetimsiz "tamam" kayitsiz ogeleri gizliyordu (kok neden 4)
     baglanti_tamam = bool(oto.get("baglanti_tamam")) or (sen_onayli and plan_var and cekim_tamam)
     kimlikler = _sureklilik_kimlikleri(film)
-    sureklilik_tamam = bool(oto.get("sureklilik_tamam")) or len(kimlikler) > 0
+    sureklilik_tamam = len(kimlikler) > 0
     refsiz = [k for k in kimlikler if not k["ref"]]
-    referanslar_tamam = bool(oto.get("referanslar_tamam")) or (plan_var and bool(kimlikler) and not refsiz)
+    referanslar_tamam = plan_var and bool(kimlikler) and not refsiz
     ai_planlar = [s for s in gercek_planlar if str(s.get("engine") or "h3").lower() == "h3"]
     karesiz = [s for s in ai_planlar if not s.get("keyframe")]
     kritik_n, kaynakli_n, kaynaksiz_n, bekleyen_n = _oto_kritik.kaynak_durumu(film)
     kartsiz = [s for s in ai_planlar if not s.get("niyet")]
-    niyet_tamam = bool(oto.get("niyet_tamam")) or (plan_var and not kartsiz)
-    keyframes_tamam = bool(oto.get("keyframes_tamam")) or (plan_var and not karesiz)
+    niyet_tamam = plan_var and not kartsiz
+    keyframes_tamam = plan_var and not karesiz
     kurgu_tamam = bool(edit.get("klipler")) and _video_var(film / "05_kurgu" / "rough")
     master_tamam = _video_var(film / "08_teslim" / "masters")
     lisans_tamam = (film / "08_teslim" / "LICENSE_REPORT.md").exists()
@@ -477,7 +478,7 @@ def durum_hesapla(film):
         "katman": "taslak",
         "adim": 4,
         "boyut": f"{coz[0]}x{coz[1]}",
-        "uyarilar": [],
+        "uyarilar": list(oto.get("uyarilar") or []),
         "adimlar": adimlar,
         "calistirilan": [],
         "son_hata": oto.get("son_hata"),
@@ -553,6 +554,8 @@ def _baglanti_yurut(film, runner_fn, calistirilan, uyarilar):
         else:
             adlar = ", ".join(str(y.get("ad")) for y in yeni if isinstance(y, dict))
             uyarilar.append(f"Senaryoda {len(yeni)} kayitsiz oge kaldi ({adlar}); Sureklilik'ten ekleyebilirsiniz.")
+            _oto_bayrak(film, baglanti_tamam=False)
+            return None
     _oto_bayrak(film, baglanti_tamam=True)
     return None
 
@@ -684,24 +687,39 @@ def _tur_uygun(beklenen, tur, giysili):
 
 def _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar):
     """Karakter referansinin turu beklenenle (insan | hayvan | yaratik) ayni mi: kedi insan ya da giysili cizildiyse bir kez +17 tohumla
-    yeniden dener. Ikisi de tutmazsa ilki kalir ve uyari verilir; goru modeli yoksa kapi atlanir. Donus: kilitlenecek aday yolu."""
+    yeniden dener. Goru modeli yanit vermezse ya da iki denemede de tutmazsa (aday, False) doner: otomatik kilitlenmez."""
     beklenen = _karakter.karakter_turu(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).get(k["id"]))
     durum, tur, giysi = _tur_denetle(aday, runner_fn, calistirilan)
     if durum == "yapilamadi":
-        uyarilar.append(f"{k['id']}: referans turu denetlenemedi (goru modeli); karti gozle kontrol edin.")
-        return aday
+        uyarilar.append(f"{k['id']}: Görü modeli yanıt vermedi; manuel kontrol gerekli (referans otomatik kilitlenmedi).")
+        return aday, False
     if _tur_uygun(beklenen, tur, giysi):
-        return aday
+        return aday, True
     seed = str(42 + TUR_KAPISI_ARTIS)
     rc, out, _ = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", [*args, "--seed", seed])
     aday2 = _satirdan_yol(out, "aday:") if rc == 0 else None
     if aday2:
         durum2, tur2, giysi2 = _tur_denetle(aday2, runner_fn, calistirilan)
         if durum2 == "tamam" and _tur_uygun(beklenen, tur2, giysi2):
-            return aday2
+            return aday2, True
     uyarilar.append(f"{k['id']}: referans {beklenen} olmali ama {tur}{' (giysili)' if giysi else ''} cizilmis; iki denemede de tutmadi, "
-                    "kontrol gerekli (Gorsel sureklilik > Yeni aday).")
-    return aday
+                    "otomatik kilitlenmedi (Gorsel sureklilik > Yeni aday).")
+    return aday, False
+
+
+def _kontrol_gerekli_isaretle(film, grup, kid, deger=True):
+    yol = Path(film) / "continuity.json"
+    cont = _json_oku_sessiz(yol, {}) or {}
+    g = dict(cont.get(grup) or {})
+    ham = g.get(kid)
+    if ham is None:
+        return
+    kayit = dict(ham) if isinstance(ham, dict) else {"description": str(ham)}
+    if deger:
+        kayit["kontrol_gerekli"] = True
+    else:
+        kayit.pop("kontrol_gerekli", None)
+    _ortak.json_yaz(yol, {**cont, grup: {**g, kid: kayit}})
 
 
 def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
@@ -723,11 +741,16 @@ def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
             uyarilar.append(f"{k['id']}: onizleme uretilemedi ({(err or out or '').strip()[-120:]})")
             continue
         if k["tur"] == "karakter":
-            aday = _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar)
+            aday, gecti = _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar)
+            if not gecti:
+                _kontrol_gerekli_isaretle(film, k["grup"], k["id"], True)
+                continue
         rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel",
                                         ["onayla", f, k["bayrak"], k["id"], "--dosya", aday, "--kaynak", "otomatik"])
         if rc != 0:
             uyarilar.append(f"{k['id']}: on-kilit yazilamadi ({(err or out or '').strip()[-120:]})")
+        else:
+            _kontrol_gerekli_isaretle(film, k["grup"], k["id"], False)
     _oto_bayrak(film, referanslar_tamam=True)
     return None
 
@@ -773,18 +796,22 @@ def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):
                 uyarilar.append(f"{shot['id']}: keyframe uretilemedi ({cikti.strip()[-120:]})")
             break
         agirlik, mesajlar, denetim = 0, [], {}
-        if beklenen:
-            kisi = _kisi_denetle(kare, beklenen, runner_fn, calistirilan)
-            if kisi is None:
-                uyarilar.append(f"{shot['id']}: kisi sayilamadi (goru modeli); keyframe'i gozle kontrol edin.")
-            elif kisi != beklenen:
-                agirlik += abs(kisi - beklenen)
-                mesajlar.append(f"{shot['id']}: keyframe'de {kisi} kisi var, beklenen {beklenen}; kontrol gerekli "
-                                "(Storyboard'da yeniden uretin ya da bolgesel duzeltin).")
+        vlm_yanitsiz = False
+        kisi = _kisi_denetle(kare, beklenen, runner_fn, calistirilan)
+        if kisi is None:
+            vlm_yanitsiz = True
+            agirlik += 1
+            mesajlar.append(f"{shot['id']}: Görü modeli yanıt vermedi; manuel kontrol gerekli.")
+        elif kisi != beklenen:
+            agirlik += abs(kisi - beklenen)
+            mesajlar.append(f"{shot['id']}: keyframe'de {kisi} kisi var, beklenen {beklenen}; kontrol gerekli "
+                            "(Storyboard'da yeniden uretin ya da bolgesel duzeltin).")
         for nid in nesneler:
             gecti, sonuc = _oto_kritik.nesne_denetle(film, kare, nid, calis)
             if gecti is None:
-                uyarilar.append(f"{shot['id']}: {nid} yapi karti denetlenemedi (goru modeli); keyframe'i gozle kontrol edin.")
+                vlm_yanitsiz = True
+                agirlik += 1
+                mesajlar.append(f"{shot['id']}: {nid} için görü modeli yanıt vermedi; manuel kontrol gerekli.")
                 continue
             denetim[nid] = sonuc
             if not gecti:
@@ -795,6 +822,8 @@ def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):
         if not mesajlar:
             return kare, False, denetim
         adaylar.append((agirlik, mesajlar, kare, denetim))
+        if vlm_yanitsiz:
+            break
     if not adaylar:
         return None, False, {}
     _, mesajlar, kare, denetim = min(adaylar, key=lambda x: x[0])
@@ -1376,10 +1405,12 @@ def _durdur_kontrol(film, calistirilan):
     return None
 
 
-def _hata_kaydet(film, adim_id, mesaj, calistirilan):
+def _hata_kaydet(film, adim_id, mesaj, calistirilan, uyarilar=None):
     oto = _oto_oku(film)
     oto["durum"] = "hata"
     oto["son_hata"] = f"{adim_id}: {mesaj}"
+    if uyarilar is not None:
+        oto["uyarilar"] = list(uyarilar)
     _oto_yaz(film, oto)
     son = durum_hesapla(film)
     son["calistirilan"] = calistirilan
@@ -1458,7 +1489,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
                 continue
             hata_msg = _durak1_adim_yurut(film, adim_id, adim_obj["durum"], runner_fn, calistirilan, uyarilar)
             if hata_msg:
-                return 1, _hata_kaydet(film, adim_id, hata_msg, calistirilan)
+                return 1, _hata_kaydet(film, adim_id, hata_msg, calistirilan, uyarilar)
 
     elif durak == 2:
         # 2.1 Muzik (her secilmemis cue icin aday + QC + en iyisi) ve 2.1b efekt/ortam onerisi
@@ -1549,12 +1580,13 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
     oto["durum"] = "tamam"
     oto["aktif_durak"] = durak
     oto["son_hata"] = None
+    oto["uyarilar"] = list(uyarilar)
     _oto_yaz(film, oto)
     son = durum_hesapla(film)
     son["katman"] = katman
     son["adim"] = adim_val
     son["boyut"] = boyut
-    son["uyarilar"] = uyarilar
+    son["uyarilar"] = list(uyarilar)
     son["calistirilan"] = calistirilan
     return 0, son
 
@@ -1620,19 +1652,21 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
             oto = _oto_oku(film)
             oto["durum"] = "hata"
             oto["son_hata"] = f"{aid}: {hata_msg}"
+            oto["uyarilar"] = list(uyarilar)
             _oto_yaz(film, oto)
             son = durum_hesapla(film)
             son["calistirilan"] = calistirilan
-            son["uyarilar"] = uyarilar
+            son["uyarilar"] = list(uyarilar)
             return 1, son
 
     oto = _oto_oku(film)
     oto["durum"] = "hazir"
     oto["son_hata"] = None
+    oto["uyarilar"] = list(uyarilar)
     _oto_yaz(film, oto)
     son = durum_hesapla(film)
     son["calistirilan"] = calistirilan
-    son["uyarilar"] = uyarilar
+    son["uyarilar"] = list(uyarilar)
     return 0, son
 
 

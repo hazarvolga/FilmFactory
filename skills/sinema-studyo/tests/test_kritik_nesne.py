@@ -280,13 +280,13 @@ def test_keyframe_nesne_kapisi_iki_kez_gecemezse_gerekli_ve_neden(tmp_path):
     assert sh["keyframe_denetim"]["galyon"]["maddeler"][0]["ad"] == "masts"                 # GUI'de neden gosterilir
 
 
-def test_keyframe_nesne_kapisi_model_yoksa_uygulanmaz(tmp_path):
+def test_keyframe_nesne_kapisi_model_yoksa_kontrol_gerekli(tmp_path):
     film = _kapi_film(tmp_path)
     run, calls = _kritik_runner(film, denetim=[None])
     uyarilar = []
     oto._durak1_adim_yurut(film, "keyframes", "bekliyor", run, [], uyarilar)
     assert sum(1 for k, a in calls if k == "gorsel" and a[0] == "kare") == 1
-    assert any("denetlenemedi" in u for u in uyarilar) and "keyframe_kontrol" not in _sl(film)["shots"][0]
+    assert any("yanıt vermedi" in u for u in uyarilar) and _sl(film)["shots"][0].get("keyframe_kontrol") == "gerekli"
 
 
 def test_keyframe_kapisi_yapi_kartsiz_veya_sicradan_nesnede_calismaz(tmp_path):

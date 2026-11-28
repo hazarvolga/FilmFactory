@@ -21,6 +21,7 @@ SUTUN_DOLULUK = 0.02     # bir sutunun figur sayilmasi icin dolu oran
 KUCUK_PARCA = 0.03       # genisligin bu oranindan dar parcalar gurultudur
 BIRLESTIR = 0.02         # bu kadar dar bosluklar ayni figurun parcasidir
 PAY = 0.25               # figur genisliginin bu orani kadar yan bosluk birakilir
+MAKS_TEK_ORAN = 0.55     # tek gorunum kirpmasi pano genisliginin bu oranini asarsa golgeler 3 gorunumu birlestirmistir
 
 
 def _parcalar(dolu, w):
@@ -42,7 +43,7 @@ def _parcalar(dolu, w):
 
 
 def _ilk_figur(img):
-    """(x0, x1): ilk figurun pay dahil yatay araligi; ikinci figure tasmaz. Figur bulunamazsa ilk ucte bir."""
+    """(x0, x1): ilk figurun pay dahil yatay araligi; ikinci figure tasmaz. Figur bulunamazsa veya golgeler birlestirdiyse ilk ucte bir."""
     import numpy as np
     h, w = img.shape[:2]
     kenar = max(2, int(min(h, w) * 0.04))
@@ -56,7 +57,10 @@ def _ilk_figur(img):
     a, b = parcalar[0]
     pay = int((b - a) * PAY)
     sag_sinir = (b + parcalar[1][0]) // 2 if len(parcalar) > 1 else w
-    return max(0, a - pay), min(sag_sinir, b + pay)
+    x0, x1 = max(0, a - pay), min(sag_sinir, b + pay)
+    if (x1 - x0) > w * MAKS_TEK_ORAN:
+        return 0, w // 3
+    return x0, x1
 
 
 def tek_gorunum(yol):
@@ -91,11 +95,28 @@ def _goru_modeli():
     return mlx_medya.model_sec("vision")
 
 
+def _gorsel_mime_alt(yol, ham):
+    """Magic bytes ve uzantidan data-URI MIME alt turu ('jpeg' | 'webp' | 'png')."""
+    if ham.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if ham.startswith(b"RIFF") and ham[8:12] == b"WEBP":
+        return "webp"
+    if ham.startswith(b"\x89PNG"):
+        return "png"
+    ext = Path(yol).suffix.lower()
+    if ext in (".jpg", ".jpeg"):
+        return "jpeg"
+    if ext == ".webp":
+        return "webp"
+    return "png"
+
+
 def goru_json(yol, istem, sema, ad, gonder=None, max_tokens=60):
     """Yerel goru modeline (MLX-Serve 'vision') bir gorsel + istem gonderir, semaya uyan JSON dondurur.
     Model yoksa / yanit bozuksa OSError, ValueError ya da KeyError yukselir."""
-    veri = base64.b64encode(Path(yol).read_bytes()).decode()
-    mime = "jpeg" if bytes(Path(yol).read_bytes()[:3]) == b"\xff\xd8\xff" else "png"
+    ham = Path(yol).read_bytes()
+    veri = base64.b64encode(ham).decode()
+    mime = _gorsel_mime_alt(yol, ham)
     govde = {
         "model": _goru_modeli() if gonder is None else "test", "temperature": 0, "max_tokens": max_tokens,
         "messages": [{"role": "user", "content": [

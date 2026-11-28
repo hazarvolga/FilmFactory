@@ -166,7 +166,10 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
       notify(doldurulan.length
         ? `Brief anlatımdan dolduruldu (${doldurulan.join(', ')}); gösterim bölgesini ve H3 lisansını siz belirlersiniz. AI ile Üret (Durak 1) başlatıldı...`
         : 'AI ile Üret (Durak 1 · GPU H3 yok) başlatıldı...');
-      if (doldurulan.length) onJobStarted();       // brief sekmesi yeniden okunsun
+      if (doldurulan.length) {
+        onJobStarted();
+        onStateChanged();       // brief sekmesi yeniden okunsun
+      }
       watchJob(res.job_id, false);
     } catch (err: unknown) {
       setBusy(false);
@@ -261,8 +264,8 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
             </span>
           )}
           {oto.son_hata && (
-            <span className="hint warn-text" title={oto.son_hata}>
-              {oto.son_hata.slice(0, 80)}
+            <span className="hint warn-text" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }} title={oto.son_hata}>
+              {oto.son_hata}
             </span>
           )}
         </div>
@@ -348,6 +351,19 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
           </div>
         </div>
       </section>
+
+      {(oto.uyarilar?.length ?? 0) > 0 && (
+        <details className="banner-warn oto-warnings" style={{ marginTop: 6 }} open>
+          <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+            Otomatik pilot uyarıları ({oto.uyarilar!.length})
+          </summary>
+          <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>
+            {oto.uyarilar!.map((u, idx) => (
+              <li key={idx} className="hint warn-text">{u}</li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {d2Open && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Durak 2 Onay Kartı">

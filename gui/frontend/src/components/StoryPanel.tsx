@@ -9,6 +9,7 @@ interface Props {
   slug: string;
   /** The story text as typed now; saved before the synopsis is written. */
   anlatim: string;
+  refreshTick?: number;
   notify: (msg: string) => void;
   /** Increases when the brief draft finished: writes the synopsis straight away when there is none. */
   trigger: number;
@@ -19,7 +20,7 @@ interface Props {
 }
 
 /** Story chain on the right of the brief: synopsis now, screenplay and links next. Each link is approved by the director. */
-export function StoryPanel({ slug, anlatim, notify, trigger, onAddEntity, onGoContinuity }: Props) {
+export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity }: Props) {
   const [tab, setTab] = useState<'sinopsis' | 'senaryo' | 'baglanti'>('sinopsis');
   const [story, setStory] = useState<Story | null>(null);
   const [text, setText] = useState('');
@@ -34,7 +35,7 @@ export function StoryPanel({ slug, anlatim, notify, trigger, onAddEntity, onGoCo
       notify(err instanceof Error ? err.message : 'Hikâye durumu okunamadı');
     }
   }, [base, notify]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, refreshTick]);
 
   const saveAnlatim = async () => {
     if (anlatim.trim()) await apiFetch(`${base}/brief/anlatim`, { method: 'PUT', body: JSON.stringify({ metin: anlatim }) });

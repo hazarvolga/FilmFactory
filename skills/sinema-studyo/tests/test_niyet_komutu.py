@@ -33,7 +33,7 @@ def test_yaz_karti_ve_ingilizce_plan_alanlarini_kaydeder(tmp_path):
     shot = _shot(film, "a")
     assert r["durum"] == "tamam"
     assert shot["niyet"]["soz"] == "çekiç çiviye iner"
-    assert "firm contact" in shot["end_prompt"]
+    assert "nail head" in shot["end_prompt"]
 
 
 def test_eksik_alanda_durum_eksik_ve_tek_soru(tmp_path):

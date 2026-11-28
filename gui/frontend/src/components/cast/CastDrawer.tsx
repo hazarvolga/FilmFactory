@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { mediaUrl } from '../../api';
 import { CharacterKind } from './CharacterKind';
-import { GUVENCE_ETIKET, enOf, refOf, titleOf, trOf, type Candidate, type CastGroup } from '../../lib/cast';
+import { GUVENCE_ETIKET, dict, enOf, refOf, titleOf, trOf, type Candidate, type CastGroup } from '../../lib/cast';
 import { AutoText } from '../AutoText';
 import { InfoTip } from '../InfoTip';
 import { DrawerSources } from './DrawerSources';
@@ -81,8 +81,19 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChange
         )}
 
         <div className="drawer-row">
-          <label htmlFor="cast-tr">Türkçe tarif <InfoTip text={enOf(value)} /></label>
+          <label htmlFor="cast-tr">
+            Türkçe tarif <InfoTip text={enOf(value)} />
+            {String(dict(value).tarif_kaynak || '') === 'otomatik' && (
+              <span className="cast-chip oto-badge" style={{ marginLeft: 6 }}>Otomatik zenginleştirildi</span>
+            )}
+          </label>
           <AutoText id="cast-tr" value={trOf(value)} onChange={(e) => onTr(e.target.value)} onBlur={(e) => onTrBlur(e.target.value)} />
+          {Boolean(dict(value).tarif_onceki) && (
+            <span className="hint">Önceki kısa tarif: <span className="mono">{String(dict(value).tarif_onceki)}</span></span>
+          )}
+          {Boolean(dict(value).kontrol_gerekli) && (
+            <span className="hint warn-text">Otomatik tür/görsel denetimi geçmedi; referans kilitlenmedi. Adayı kontrol edip elle kilitleyin.</span>
+          )}
           <span className="hint">Metni değiştirirseniz yeni bir aday üretin. Önceki adaylar silinmez.</span>
         </div>
 

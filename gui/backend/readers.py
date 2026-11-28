@@ -497,10 +497,12 @@ def read_storyboard(slug: str) -> dict[str, Any]:
         cands = _find_shot_candidates(film_dir, sid, active_rel if has_kf else None)
         kf_size, kf_layer = _keyframe_meta(film_dir, active_rel if has_kf else None, specs)
         saved_gate = gates_store.get(sid, {})
+        kontrol_gerekli = shot.get("keyframe_kontrol") == "gerekli"
+        default_gate = has_kf and not kontrol_gerekli
         gates = {
-            "bakis_yonu": bool(saved_gate.get("bakis_yonu", has_kf)),
-            "anatomi": bool(saved_gate.get("anatomi", has_kf)),
-            "fizik": bool(saved_gate.get("fizik", has_kf)),
+            "bakis_yonu": False if kontrol_gerekli else bool(saved_gate.get("bakis_yonu", default_gate)),
+            "anatomi": False if kontrol_gerekli else bool(saved_gate.get("anatomi", default_gate)),
+            "fizik": False if kontrol_gerekli else bool(saved_gate.get("fizik", default_gate)),
         }
         shots_out.append({
             "id": sid,

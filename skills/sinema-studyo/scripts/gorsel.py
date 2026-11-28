@@ -45,6 +45,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -494,8 +495,14 @@ def k_revize(a):
         prompt = (f"Using the real place or object shown in image 1 as the exact architectural reference, depict: {talimat}. "
                   "Keep its real shape, proportions and distinctive features; do not substitute another building or object.")
     else:
+        if alan == "karakter":
+            cont = json_oku(film / "continuity.json", {})
+            tur = _karakter.karakter_turu((cont.get("characters") or {}).get(ad))
+            ozne = _KARAKTER_KELIME[tur]
+        else:
+            ozne = "place" if alan == "mekan" else "object" if alan == "nesne" else "set"
         prompt = (f"{talimat}. Keep everything else identical to image 1: the same "
-                  f"{'person' if alan == 'karakter' else 'place' if alan == 'mekan' else 'object' if alan == 'nesne' else 'set'}, composition, "
+                  f"{ozne}, composition, "
                   "number of views, background and lighting. Change only what is described.")
     calistir_motor("edit", prompt, out, 1664, 928, a.seed, [kaynak.resolve()], a.dry_run)
     print(f"aday: {out}")
@@ -618,6 +625,52 @@ GRAFIK_ISARET = (
     "sıfır fotogerçekçi", "sifir fotogercekci", "zero photorealistic", "fotogerçekçi değil",
     "fotogercekci degil", "non-photorealistic",
 )
+_GRAFIK_KENDI_OLUMSUZ = frozenset({
+    "sıfır fotogerçekçi", "sifir fotogercekci", "zero photorealistic",
+    "fotogerçekçi değil", "fotogercekci degil", "non-photorealistic",
+})
+_OLUMSUZ_ONCE = re.compile(r"\b(?:no|not|without|avoid|never|zero|non|yasak)\W*$")
+_OLUMSUZ_SONRA = re.compile(r"^\W*(?:olmasın|olmasin|yok|değil|degil|kullanma|istemiyorum|hariç|haric|yasak)\b")
+_YAKIN_KADRAJ_RE = re.compile(
+    r"\b(?:ecu|cu|mcu)\b|close[\s-]?up|extreme\s+close|medium\s+close|"
+    r"yakin|yakın|cok[\s_]?yakin|çok[\s_]?yakın|detay|detail\s+shot|insert|macro",
+    re.IGNORECASE,
+)
+_HAREKETLI_AKSIYON_RE = re.compile(
+    r"\b(?:chas(?:e|es|ing)|run(?:s|ning)?|leap(?:s|ing)?|jump(?:s|ing)?|fl(?:y|ies|ying)|"
+    r"pounc(?:e|es|ing)|sprint(?:s|ing)?|dash(?:es|ing)?|mid-?air|airborne|"
+    r"swim(?:s|ming)?|div(?:e|es|ing)|fall(?:s|ing)?|lung(?:e|es|ing))\b|"
+    r"\b(?:koval|koş|kos|zıpla|zipla|uç|uc)",
+    re.IGNORECASE,
+)
+
+
+def _grafik_ifade_var(metin):
+    """Olumsuzlanan ('no motion graphics', 'grafik yok') eslesmeleri eler."""
+    for k in GRAFIK_ISARET:
+        if k not in metin:
+            continue
+        if k in _GRAFIK_KENDI_OLUMSUZ:
+            return True
+        bas = 0
+        while True:
+            idx = metin.find(k, bas)
+            if idx == -1:
+                break
+            once = metin[max(0, idx - 28):idx]
+            sonra = metin[idx + len(k):idx + len(k) + 24]
+            if not _OLUMSUZ_ONCE.search(once) and not _OLUMSUZ_SONRA.search(sonra):
+                return True
+            bas = idx + len(k)
+    return False
+
+
+def _brief_olumlu_satirlar(brief_metin):
+    """Brief'teki yasak/kacinilacak satirlarini grafik algilamasindan cikarir."""
+    return "\n".join(
+        s for s in (brief_metin or "").splitlines()
+        if not any(y in s.lower() for y in ("yasak", "kaçınılacak", "kacinilacak"))
+    )
 
 
 def grafik_niyet_mi(shot, cont=None, brief_metin=""):
@@ -632,8 +685,7 @@ def grafik_niyet_mi(shot, cont=None, brief_metin=""):
         (shot or {}).get("notes_tr", ""),
         (shot or {}).get("purpose", ""),
         cont.get("capture_lock", ""),
-        cont.get("kacinilacaklar", ""),
-        brief_metin or "",
+        _brief_olumlu_satirlar(brief_metin),
     ]
     loc = (shot or {}).get("location")
     if loc:
@@ -647,7 +699,63 @@ def grafik_niyet_mi(shot, cont=None, brief_metin=""):
         if isinstance(pr_v, dict):
             parcalar.append(str(pr_v.get("tr") or ""))
     metin = " ".join(str(p) for p in parcalar if p).lower()
-    return any(k in metin for k in GRAFIK_ISARET)
+    return _grafik_ifade_var(metin)
+
+
+def _yakin_kadraj_mi(shot):
+    """Plan yakin/cok-yakin/detay kadraj mi (genis mekan plakasi kadraji kilitlemesin diye)."""
+    metin = f"{(shot or {}).get('size') or ''} {(shot or {}).get('angle') or ''}"
+    return bool(_YAKIN_KADRAJ_RE.search(metin))
+
+
+def _hareketli_aksiyon_mi(shot):
+    """Plan kosma/kovalamaca/sicrama/ucma gibi aktif hareket mi (ayakta durma cumlesi dondurmasin)."""
+    metin = " ".join(str((shot or {}).get(k) or "") for k in ("start_state", "action", "move"))
+    return bool(_HAREKETLI_AKSIYON_RE.search(metin))
+
+
+def _isik_mekandan_mi(isik_yol, mekan_yol):
+    """Isik referansi, mekan plakasindan edit ile mi turetilmis (yan JSON `girdiler`)?"""
+    if not isik_yol or not mekan_yol:
+        return False
+    yan = Path(str(isik_yol) + ".json")
+    if not yan.exists():
+        return False
+    veri = json_oku(yan, {})
+    if veri.get("islem") != "edit":
+        return False
+    hedef = Path(mekan_yol).resolve()
+    for g in veri.get("girdiler") or []:
+        gp = Path(g)
+        if gp.name == hedef.name or (gp.exists() and gp.resolve() == hedef):
+            return True
+    return False
+
+
+def _gorsel_kurallar_metni(cont, karakterler, insansiz=False):
+    """continuity.json `gorsel_kurallar` alanini karakter turlerine uygun tek metne cevirir."""
+    gk = (cont or {}).get("gorsel_kurallar")
+    if not gk:
+        return ""
+    parcalar = []
+    if isinstance(gk, dict):
+        anatomi = gk.get("anatomi")
+        if anatomi and not insansiz:
+            kural = _karakter.anatomi_kurali(cont, karakterler, anatomi)
+            if kural:
+                parcalar.append(kural.strip().rstrip("."))
+        for k, v in gk.items():
+            if k == "anatomi" or not v:
+                continue
+            if isinstance(v, str) and v.strip():
+                parcalar.append(v.strip().rstrip("."))
+            elif isinstance(v, list):
+                parcalar.extend(str(x).strip().rstrip(".") for x in v if str(x or "").strip())
+    elif isinstance(gk, list):
+        parcalar.extend(str(x).strip().rstrip(".") for x in gk if str(x or "").strip())
+    elif isinstance(gk, str) and gk.strip():
+        parcalar.append(gk.strip().rstrip("."))
+    return ". ".join(p for p in parcalar if p)
 
 
 def _baglam_tarifi(cont, grup, kimlik):
@@ -669,9 +777,8 @@ def insan_yasak_mi(brief_metin):
 
 
 def kare_sahnesi(shot, hangi, cont=None):
-    """Keyframe sahne metni. baslangic: start_state varsa durum karesi, yoksa eski bicim; bitis: end_prompt sart.
-    Durum karelerine (baslangic ve bitis) yer, zaman, isik ve atmosfer eklenir: iki kare ayni anda gecmeli.
-    Isik alani shotlist semasinda `lighting`dir (`light` eski ad, yedek olarak okunur)."""
+    """Keyframe sahne metni. baslangic: start_state (+ tekrar etmeyen poz/sahneleme action'i) + baglam;
+    bitis: end_prompt + baglam; start_state yoksa eski bicim + baglam."""
     boyut, aci = shot.get("size"), shot.get("angle")
     isik = shot.get("lighting") or shot.get("light")
     baglam = [_baglam_tarifi(cont, "locations", shot.get("location")),
@@ -685,9 +792,11 @@ def kare_sahnesi(shot, hangi, cont=None):
             hata(f"{shot.get('id')}: end_prompt yok; bitis karesi icin once 'niyet yaz' ile karti yazin")
         parcalar = [boyut, aci, shot["end_prompt"], *baglam]
     elif shot.get("start_state"):
-        parcalar = [boyut, aci, shot["start_state"], *baglam]
+        act = str(shot.get("action") or "").strip()
+        ek_act = act if (len(act.split()) >= 2 and act.lower() not in str(shot["start_state"]).lower()) else ""
+        parcalar = [boyut, aci, shot["start_state"], ek_act, *baglam]
     else:
-        parcalar = [boyut, aci, shot.get("move") and f"camera {shot['move']}", shot.get("action"), isik]
+        parcalar = [boyut, aci, shot.get("move") and f"camera {shot['move']}", shot.get("action"), *baglam]
     return ", ".join(x for x in parcalar if x)
 
 
@@ -706,35 +815,17 @@ def k_kare(a):
     s = next((x for x in sl.get("shots", []) if x["id"] == a.shot), None)
     if not s:
         hata(f"shot yok: {a.shot}")
-    refler, adlar = [], []
     roller = s.get("ref_roles") or {}
-    for c in s.get("characters", []):
-        r = _ortak.sureklilik_ref((cont.get("characters") or {}).get(c))
-        if r:
-            refler.append(_referans.tek_gorunum(film / r))   # 3 gorunumlu pano kisiyi ikilendiriyordu
-            rol = roller.get(c, "identity reference")
-            tur = _karakter.karakter_turu((cont.get("characters") or {}).get(c))
-            adlar.append(f"the {_karakter.KELIME[tur][0]} from image {len(refler)} ({c}; {rol})")
-        else:
-            print(f"UYARI: {c} icin onayli karakter karti yok; kimlik kayabilir (gorsel.py karakter).")
-    for pr in s.get("props", []) or []:
-        r = _ortak.sureklilik_ref((cont.get("objects") or {}).get(pr))
-        if r:
-            refler.append(_referans.tek_gorunum(film / r))   # pano nesneyi dev boyutta kopyalatiyordu
-            kart = _yapi.kart_metni(_yapi.kart_oku((cont.get("objects") or {}).get(pr)))
-            adlar.append(f"the object from image {len(refler)} ({pr}; exact shape reference" + (f"; structure: {kart}" if kart else "") + ")")
-        else:
-            print(f"UYARI: {pr} icin onayli nesne referansi yok; sekil kayabilir (gorsel.py nesne).")
+    loc = s.get("location")
+    loc_desc = _baglam_tarifi(cont, "locations", loc)
     zaman = s.get("time")
     zr = _ortak.sureklilik_ref((cont.get("time_of_day") or {}).get(zaman)) if zaman else None
-    isik_no = None
-    if zr and (film / zr).exists():       # onayli isik referansi: ardisik planlarda isik/renk dili ayni kalsin (mekan hep son gorsel)
-        refler.append(film / zr)
-        isik_no = len(refler)
-    loc = s.get("location")
     lr = _ortak.sureklilik_ref((cont.get("locations") or {}).get(loc)) if loc else None
-    if lr:
-        refler.append(film / lr)
+    isik_yol = (film / zr) if (zr and (film / zr).exists()) else None
+    mekan_yol = (film / lr) if lr else None
+    yakin = _yakin_kadraj_mi(s)
+    hareketli = _hareketli_aksiyon_mi(s)
+    isik_mekandan = _isik_mekandan_mi(isik_yol, mekan_yol)
     w, h = _ortak.kare_boyutu(s.get("aspect") or s.get("aspect_ratio") or sl.get("aspect") or sl.get("aspect_ratio") or "16:9")
     brief_p = film / "00_brief" / "brief.md"
     brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
@@ -747,20 +838,77 @@ def k_kare(a):
     else:
         stil = "photographic film still, natural light, realistic anatomy"
     look = ", ".join(str(cont.get(k) or "").strip().rstrip(".") for k in ("capture_lock", "grade_lock") if str(cont.get(k) or "").strip())
-    if look and a.mod != "eskiz" and not grafik:
-        stil = f"{stil}, {look}"      # filmin kamera ve renk kilidi ilk goruntulerde de gecerli (video istemiyle ayni kaynak)
-    insansiz = insan_yasak_mi(brief_metin) and not s.get("characters")
+    if a.mod == "eskiz" or grafik:
+        look = ""
     kl = film / "03_previz" / "keyframes"
     hangi = a.hangi or varsayilan_hangi(s)
     setler = [("baslangic", "")] * (hangi != "bitis") + [("bitis", "__bitis")] * (hangi != "baslangic")
     sahneler = {ne: kare_sahnesi(s, ne, cont) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
     for ne, sonek in setler:
+        aktif_kar = (s.get("start_characters") if ne == "baslangic" else s.get("end_characters")) or s.get("characters") or []
+        refler, adlar, sayilar = [], [], {t: 0 for t in _karakter.TURLER}
+        coklu_pano = False
+        for c in aktif_kar:
+            kayit_c = (cont.get("characters") or {}).get(c)
+            tur = _karakter.karakter_turu(kayit_c)
+            sayilar[tur] += 1
+            tarif_c = _ortak.sureklilik_tarifi(kayit_c).strip().rstrip(".")
+            r = _ortak.sureklilik_ref(kayit_c)
+            if r:
+                tek = _referans.tek_gorunum(film / r)   # 3 gorunumlu pano kisiyi ikilendiriyordu
+                refler.append(tek)
+                if any(i in Path(tek).name for i in _referans.PANO_ISARETLERI) and not Path(tek).stem.endswith("__tek"):
+                    coklu_pano = True
+                rol = roller.get(c, "identity reference")
+                adlar.append(f"the {_karakter.KELIME[tur][0]} from image {len(refler)} ({c}; {rol})"
+                             + (f", {tarif_c}" if tarif_c else ""))
+            else:
+                print(f"UYARI: {c} icin onayli karakter karti yok; kimlik kayabilir (gorsel.py karakter).")
+                adlar.append(f"the {_karakter.KELIME[tur][0]} ({tarif_c or c})")
+        for pr in s.get("props", []) or []:
+            kayit_p = (cont.get("objects") or {}).get(pr)
+            tarif_p = _ortak.sureklilik_tarifi(kayit_p).strip().rstrip(".")
+            r = _ortak.sureklilik_ref(kayit_p)
+            if r:
+                refler.append(_referans.tek_gorunum(film / r))   # pano nesneyi dev boyutta kopyalatiyordu
+                kart = _yapi.kart_metni(_yapi.kart_oku(kayit_p))
+                detay = "; ".join(x for x in ("exact shape reference", tarif_p, f"structure: {kart}" if kart else "") if x)
+                adlar.append(f"the object from image {len(refler)} ({pr}; {detay})")
+            else:
+                print(f"UYARI: {pr} icin onayli nesne referansi yok; sekil kayabilir (gorsel.py nesne).")
+                if tarif_p:
+                    adlar.append(f"the object ({pr}; {tarif_p})")
+        isik_no, mekan_ekli = None, False
+        if yakin:
+            if isik_yol and not isik_mekandan:
+                refler.append(isik_yol)
+                isik_no = len(refler)
+        elif isik_mekandan:
+            refler.append(isik_yol)       # mekan plakasindan yeniden isiklanmis tek genis plaka: cift genis plaka gonderilmez
+            mekan_ekli = True
+        else:
+            if isik_yol:                  # onayli isik referansi: ardisik planlarda isik/renk dili ayni kalsin (mekan hep son gorsel)
+                refler.append(isik_yol)
+                isik_no = len(refler)
+            if mekan_yol:
+                refler.append(mekan_yol)
+                mekan_ekli = True
+        insansiz = insan_yasak_mi(brief_metin) and not aktif_kar
+        kurallar = _gorsel_kurallar_metni(cont, aktif_kar, insansiz=insansiz)
+        rel_scale = str(s.get("relative_scale") or "").strip().rstrip(".")
         sahne = sahneler[ne]
         for i in range(a.aday):
             seed = a.seed + i
             out = kl / f"{s['id']}__{'eskiz' if a.mod == 'eskiz' else 'ref'}__s{seed}{sonek}.png"
-            _kare_uret(a, out, sahne, seed, (refler, adlar, roller, _baglam_tarifi(cont, "locations", loc), lr, isik_no), (w, h, stil),
-                       grafik=grafik, insansiz=insansiz)
+            _kare_uret(
+                a, out, sahne, seed,
+                (refler, adlar, roller, loc_desc, mekan_ekli, isik_no),
+                (w, h, stil),
+                grafik=grafik, insansiz=insansiz,
+                loc_id=loc, sayilar=sayilar, coklu_pano=coklu_pano,
+                yakin_kadraj=yakin, hareketli=hareketli,
+                look=look, kurallar=kurallar, relative_scale=rel_scale,
+            )
             print(f"keyframe adayi: {out}")
     ipucu = ("Ajan kurali: adaylari Read ile ac ve incele (el/parmak, eklem, yuz, referansa benzerlik). Kusurlu bolge icin "
              "'gorsel.py duzelt --bolge', ekranlar icin 'gorsel.py ekran'. Secilen: shotlist 'keyframe' alanina.")
@@ -769,7 +917,9 @@ def k_kare(a):
     print(ipucu)
 
 
-def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False):
+def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False,
+               loc_id=None, sayilar=None, coklu_pano=False, yakin_kadraj=False,
+               hareketli=False, look="", kurallar="", relative_scale=""):
     """Tek aday: referans varsa duzenleme, yoksa metinden uretim. insansiz: brief insani yasakliyor ve planda karakter yok."""
     refler, adlar, roller, loc, lr, *ek = ref
     isik_no = ek[0] if ek else None
@@ -777,23 +927,30 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False):
     yok = "No people, no human figures, no crew visible anywhere in the frame. " if insansiz else ""
     if insansiz:
         stil = stil.replace(", realistic anatomy", "")
+    look_on = f"{look}. " if look else ""
+    kurallar_eki = f"{kurallar}. " if kurallar else ""
+    olcek_eki = f"Relative scale: {relative_scale}. " if relative_scale else ""
     if not refler:
-        calistir_motor("t2i", f"{sahne}. {yok}{stil}.", out, w, h, seed, (), a.dry_run)
+        kimler_metin = f"Featuring {' and '.join(adlar)}. " if adlar else ""
+        calistir_motor("t2i", f"{sahne}. {look_on}{kimler_metin}{olcek_eki}{yok}{kurallar_eki}{stil}.", out, w, h, seed, (), a.dry_run)
         return
-    loc_rol = roller.get(loc, "texture and space reference only, do not inherit camera framing") if loc else ""
+    loc_rol = (roller.get(loc_id) or roller.get(loc) or "texture and space reference only, do not inherit camera framing") if (loc_id or loc) else ""
     yer = f"in the place shown in image {len(refler)} ({loc_rol})" if lr else (f"in {loc}" if loc else "")
     kimler = " and ".join(adlar) if adlar else "the scene"
     if grafik:
         prompt = (f"{sahne}. Compose a single graphic design frame: {kimler} {yer}. Keep each referenced element's "
                   f"colors, palette, line weight, geometry and graphic style consistent with the reference images. {stil}.")
     else:
-        sayilar = {t: sum(1 for x in adlar if x.startswith(f"the {w[0]} from image")) for t, w in _karakter.KELIME.items()}
+        if sayilar is None:
+            sayilar = {t: sum(1 for x in adlar if x.startswith(f"the {w_[0]} from image")) for t, w_ in _karakter.KELIME.items()}
         turler = {t for t, n in sayilar.items() if n}
-        kisi = sayilar["insan"]
-        sayi = _karakter.sayi_cumlesi(sayilar) + (_karakter.ref_cumlesi(turler) if turler else "")
-        if turler - {"insan"}:
+        kisi = sayilar.get("insan", 0)
+        sayi = _karakter.sayi_cumlesi(sayilar) + (_karakter.ref_cumlesi(turler) if (turler and coklu_pano) else "")
+        if (turler - {"insan"}) and not yakin_kadraj and not hareketli:
             sayi += _karakter.ZEMIN_CUMLESI        # olcum 28.11.2026: olumlu cumle tabak/kaideyi engeller, negative_prompt engellemez
-        if any(x.startswith("the object from image") for x in adlar):
+        sayi += olcek_eki
+        nesne_var = any(x.startswith("the object from image") for x in adlar)
+        if nesne_var:
             # "relative to the people ... held" yalniz kisi varken: insansiz sahnede insan ve oyuncak olcek ekletiyordu
             sayi += ("Each referenced object appears once, at its real-world size relative to the people and the place, "
                      "held or placed naturally; an object reference sheet shows shape only, never enlarged. " if kisi else
@@ -803,10 +960,14 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False):
         if isik_no:
             sayi += (f"Take the lighting and color mood from image {isik_no} (lighting reference only; do not copy its content or "
                      "camera framing). ")
-        insan_kurali = "" if insansiz or (turler and "insan" not in turler) else "Correct human anatomy, natural hands. "
-        prompt = (f"{sahne}. Compose a single film frame: {kimler} {yer}. {sayi}Keep {_karakter.koru_ifadesi(turler)}, "
-                  f"and each referenced object's shape and details, exactly as in their reference image; keep the room textures, lighting mood and props "
-                  f"consistent with the location image without copying its exact camera angle. {insan_kurali}{stil}.")
+        sayi += kurallar_eki
+        koru = _karakter.koru_ifadesi(turler)
+        koru_parca = ([koru] if koru else []) + (["each referenced object's shape and details"] if nesne_var else [])
+        koru_cumlesi = f"Keep {' and '.join(koru_parca)} exactly as in their reference image; " if koru_parca else ""
+        mekan_cumlesi = ("keep the environment textures, lighting mood and surroundings consistent with the location image "
+                         "without copying its exact camera angle. ") if lr else ""
+        insan_kurali = "Correct human anatomy, natural hands. " if (not insansiz and "insan" in turler) else ""
+        prompt = f"{sahne}. {look_on}Compose a single film frame: {kimler} {yer}. {sayi}{koru_cumlesi}{mekan_cumlesi}{insan_kurali}{stil}."
     calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
 
 

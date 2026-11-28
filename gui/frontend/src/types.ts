@@ -432,6 +432,7 @@ export interface OtoStatus {
   otomatik_onay_sayisi: number;
   h3_lisans_gerekli: boolean;
   adimlar: OtoStep[];
+  uyarilar?: string[];
   son_hata: string | null;
 }
 

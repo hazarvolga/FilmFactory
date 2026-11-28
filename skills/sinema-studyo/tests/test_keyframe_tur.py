@@ -57,7 +57,8 @@ def test_yaratik_ve_karma_plan(tmp_path, monkeypatch):
 
 def test_yalniz_insan_plani_eski_istem_aynen(tmp_path, monkeypatch):
     p = _istem(tmp_path, monkeypatch, ["woman"])
-    assert "the person from image 1 (woman" in p and "Exactly one person in the frame." in p and "never copy it as several people" in p
+    assert "the person from image 1 (woman" in p and "Exactly one person in the frame." in p
+    assert "never copy it as several people" not in p                                # tek gorunumlu ref: coklu aci uyarisi yok
     assert "Keep each person's face, hair, body and clothing" in p and "Correct human anatomy, natural hands" in p
     assert "no plate" not in p                                                       # insan kareleri degismez
 

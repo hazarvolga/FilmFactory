@@ -183,6 +183,9 @@ async def get_cast(slug: str) -> dict[str, Any]:
             e = raw if isinstance(raw, dict) else {"description": raw if isinstance(raw, str) else ""}
             items.append({"id": ad, "tr": str(e.get("tr") or ""),
                           "description": str(e.get("description") or e.get("lock_tokens") or e.get("tarif") or ""),
+                          "tarif_onceki": str(e.get("tarif_onceki") or ""),
+                          "tarif_kaynak": str(e.get("tarif_kaynak") or ""),
+                          "kontrol_gerekli": bool(e.get("kontrol_gerekli")),
                           "ref": e.get("ref") or None, "candidates": _candidates(film, folder, ad),
                           "kritik": bool(e.get("kritik")),
                           "tur": _karakter.karakter_turu(e) if group == "characters" else str(e.get("tur") or ""),
@@ -252,7 +255,7 @@ async def post_unlock(slug: str, group: str, ad: str) -> dict[str, Any]:
     e = grup.get(ad)
     if isinstance(e, dict) and "ref" in e:
         grup[ad] = {k: v for k, v in e.items() if k not in ("ref", "stres")}
-        save_continuity(slug, {**cont, group: grup})
+        save_continuity(slug, {**cont, group: grup}, preserve_refs=False)
     return {"ref": None}
 
 

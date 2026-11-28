@@ -147,6 +147,7 @@ def _shot_has_locked_refs(slug: str, shot_id: str) -> bool:
         ("locations", [shot.get("location")] if shot.get("location") else []),
         ("characters", list(shot.get("characters") or [])),
         ("objects", list(shot.get("props") or [])),
+        ("time_of_day", [shot.get("time")] if shot.get("time") else []),
     ]
     for group, ids in checks:
         table = cont.get(group) or {}

@@ -39,19 +39,26 @@ export function subscribeJobLogs(
   onEvent: (ev: { type: string; line?: string; status?: string; exit_code?: number }) => void,
 ): () => void {
   const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/stream`);
+  let closed = false;
+  const finish = () => {
+    closed = true;
+    es.close();
+  };
   es.onmessage = (msg) => {
     try {
       const parsed = JSON.parse(msg.data);
       onEvent(parsed);
       if (parsed.type === 'done' || parsed.type === 'error') {
-        es.close();
+        finish();
       }
     } catch {
       // ignore malformed log chunk
     }
   };
   es.onerror = () => {
-    es.close();
+    if (closed) return;
+    finish();
+    onEvent({ type: 'error', status: 'error', line: 'İş günlüğü bağlantısı kesildi.' });
   };
-  return () => es.close();
+  return finish;
 }

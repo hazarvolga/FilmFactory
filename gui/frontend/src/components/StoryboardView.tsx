@@ -12,11 +12,12 @@ import { ShotEngineControls } from './actions/ShotEngineControls';
 
 interface Props {
   slug: string;
+  refreshTick?: number;
   notify: (msg: string) => void;
   onJobStarted?: (jobId: string) => void;
 }
 
-export function StoryboardView({ slug, notify, onJobStarted }: Props) {
+export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: Props) {
   const [data, setData] = useState<StoryboardData | null>(null);
   const [filter, setFilter] = useState<string>('ALL');
   const [editShot, setEditShot] = useState<ShotItem | null>(null);
@@ -58,6 +59,13 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (refreshTick > 0) {
+      load();
+      loadIntent();
+    }
+  }, [refreshTick, load, loadIntent]);
 
   const toggleGate = async (shot: ShotItem, key: 'bakis_yonu' | 'anatomi' | 'fizik') => {
     const next = { ...shot.gates, [key]: !shot.gates[key] };

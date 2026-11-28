@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../api';
 import { FIELDS, parseBrief, serializeBrief } from '../lib/brief';
 import { BriefForm } from './BriefForm';
@@ -11,6 +11,7 @@ import type { Suggestion } from '../lib/story';
 interface Props {
   slug: string;
   mode: 'brief' | 'mimari';
+  refreshTick?: number;
   onMode: (mode: 'brief' | 'mimari') => void;
   onSaved: () => void;
   notify: (msg: string) => void;
@@ -26,7 +27,7 @@ interface BriefPayload {
   h3_gate_error: string;
 }
 
-export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
+export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify }: Props) {
   const [briefMd, setBriefMd] = useState('');
   const [territoryText, setTerritoryText] = useState('TR');
   const [h3Accepted, setH3Accepted] = useState(false);
@@ -38,30 +39,48 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
   const [anlatim, setAnlatim] = useState('');
   const [storyToken, setStoryToken] = useState(0);
   const [saved, setSaved] = useState({ brief: '', territory: 'TR', h3: false, cont: '{}' });
+  const dirtyRef = useRef({ brief: false, cont: false });
+  const lastSlug = useRef(slug);
+  dirtyRef.current = {
+    brief: briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3,
+    cont: continuityText !== saved.cont,
+  };
 
   useEffect(() => {
     let cancelled = false;
+    const slugChanged = lastSlug.current !== slug;
+    lastSlug.current = slug;
     Promise.all([
       apiFetch<BriefPayload>(`/api/projects/${slug}/brief`),
       apiFetch<{ continuity: Record<string, unknown> }>(`/api/projects/${slug}/continuity`),
     ])
       .then(([b, c]) => {
         if (cancelled) return;
-        setBriefMd(b.brief_md);
-        setTerritoryText((b.territory || ['TR']).join(', '));
-        setH3Accepted(b.h3_lisans_kabul);
+        const cont = JSON.stringify(c.continuity || {}, null, 2);
+        const ter = (b.territory || ['TR']).join(', ');
+        if (slugChanged || !dirtyRef.current.brief) {
+          setBriefMd(b.brief_md);
+          setTerritoryText(ter);
+          setH3Accepted(b.h3_lisans_kabul);
+          setAnlatim(b.anlatim || '');
+        }
         setBriefErr(b.brief_gate_error);
         setH3Err(b.h3_gate_error);
-        const cont = JSON.stringify(c.continuity || {}, null, 2);
-        setContinuityText(cont);
-        setAnlatim(b.anlatim || '');
-        setSaved({ brief: b.brief_md, territory: (b.territory || ['TR']).join(', '), h3: b.h3_lisans_kabul, cont });
+        if (slugChanged || !dirtyRef.current.cont) {
+          setContinuityText(cont);
+        }
+        setSaved((prev) => ({
+          brief: slugChanged || !dirtyRef.current.brief ? b.brief_md : prev.brief,
+          territory: slugChanged || !dirtyRef.current.brief ? ter : prev.territory,
+          h3: slugChanged || !dirtyRef.current.brief ? b.h3_lisans_kabul : prev.h3,
+          cont: slugChanged || !dirtyRef.current.cont ? cont : prev.cont,
+        }));
       })
       .catch((err) => notify(String(err.message || err)));
     return () => {
       cancelled = true;
     };
-  }, [slug, notify]);
+  }, [slug, refreshTick, notify]);
 
   const handleSaveBrief = async () => {
     setSaving(true);
@@ -254,7 +273,7 @@ export function BriefView({ slug, mode, onMode, onSaved, notify }: Props) {
             aria-label="Brief ham metni" />
         </details>
       </div>
-      <aside className="story-col"><StoryPanel slug={slug} anlatim={anlatim} notify={notify} trigger={storyToken} onAddEntity={addEntity} onGoContinuity={() => onMode('mimari')} /></aside>
+      <aside className="story-col"><StoryPanel slug={slug} anlatim={anlatim} refreshTick={refreshTick} notify={notify} trigger={storyToken} onAddEntity={addEntity} onGoContinuity={() => onMode('mimari')} /></aside>
       </div>
     </div>
   );

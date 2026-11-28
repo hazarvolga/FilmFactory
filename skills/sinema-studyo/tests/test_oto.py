@@ -49,6 +49,11 @@ def _mock_runner_for(film: Path, baglanti_sorun=False):
             h[hedef] = {"durum": "onayli", "kaynak": kaynak}
             (film / "02_senaryo" / "hikaye.json").write_text(json.dumps(h), encoding="utf-8")
             return 0, "onaylandi", ""
+        if komut == "hikaye" and args[0] == "sureklilik":
+            c = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+            c.setdefault("characters", {})["kahraman"] = {"description": "tall engineer in dark coat, natural lighting", "kaynak": "otomatik"}
+            (film / "continuity.json").write_text(json.dumps(c), encoding="utf-8")
+            return 0, json.dumps({"yazildi": True}), ""
         if komut == "hikaye" and args[0] == "sahneler":
             (film / "02_senaryo" / "senaryo.json").write_text(
                 json.dumps({"sahneler": [{"no": 1, "baslik": "Acilis"}]}), encoding="utf-8"
@@ -65,9 +70,43 @@ def _mock_runner_for(film: Path, baglanti_sorun=False):
             return 0, json.dumps({"temiz": True, "sorunlar": [], "yeni_oneriler": []}), ""
         if komut == "hikaye" and args[0] == "plan-taslagi":
             sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
-            sl["shots"] = [{"id": "sc01_sh01", "engine": "h3", "duration_s": 4.0, "taslak": True}]
+            sl["shots"] = [{"id": "sc01_sh01", "engine": "h3", "duration_s": 4.0, "taslak": True, "notes_tr": "Acilis plani", "characters": ["kahraman"]}]
             (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
             return 0, "ok", ""
+        if komut == "niyet" and args[0] == "yaz":
+            sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+            for s in sl.get("shots", []):
+                if s.get("id") == args[2]:
+                    s["niyet"] = {"soz": args[3], "baslangic": "Opening shot"}
+            (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
+            return 0, json.dumps({"durum": "ok"}), ""
+        if komut == "gorsel" and args[0] in ("karakter", "mekan", "nesne", "isik"):
+            ad = args[args.index("--ad") + 1]
+            p = film / "03_previz" / "keyframes" / "_ref" / f"{ad}__aday1.png"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"\x89PNG\r\n\x1a\n")
+            return 0, f"aday: {p}\n", ""
+        if komut == "gorsel" and args[0] == "denetle":
+            if "--karakter-tur" in args:
+                return 0, json.dumps({"tur": "insan", "giysi": False}), ""
+            if "--kisi" in args:
+                return 0, json.dumps({"kisi": int(args[args.index("--kisi") + 1])}), ""
+            return 0, json.dumps({"gecti": True, "maddeler": []}), ""
+        if komut == "gorsel" and args[0] == "onayla":
+            c = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+            dosya = args[args.index("--dosya") + 1]
+            for flag, grp in (("--karakter", "characters"), ("--mekan", "locations"), ("--nesne", "objects"), ("--saat", "time_of_day")):
+                if flag in args:
+                    kid = args[args.index(flag) + 1]
+                    c.setdefault(grp, {}).setdefault(kid, {})["ref"] = dosya
+            (film / "continuity.json").write_text(json.dumps(c), encoding="utf-8")
+            return 0, "ok", ""
+        if komut == "gorsel" and args[0] == "kare":
+            sid = args[args.index("--shot") + 1]
+            p = film / "03_previz" / "keyframes" / f"{sid}__ref__s42.png"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"\x89PNG\r\n\x1a\n")
+            return 0, f"keyframe adayi: {p}\n", ""
         if komut == "hikaye" and args[0] == "ses-taslagi":
             (film / "06_ses" / "cue_sheet.json").write_text(
                 json.dumps({"cues": [{"id": "1M1", "giris": 0, "cikis": 4}]}), encoding="utf-8"

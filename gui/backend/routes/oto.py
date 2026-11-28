@@ -85,7 +85,7 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=f"Gecersiz boyut: {body.boyut!r}")
 
     doldurulan: list[str] = []
-    if body.durak == 1:       # bos brief anlatimdan doldurulur (tek tus hedefi); bolge ve H3 lisansina dokunulmaz
+    if body.durak == 1 and not body.dry_run:       # bos brief anlatimdan doldurulur (tek tus hedefi); bolge ve H3 lisansina dokunulmaz
         doldurulan = await asyncio.to_thread(brief_autofill, slug)
         if doldurulan:
             await asyncio.to_thread(unload_model)
@@ -111,7 +111,7 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
         argv,
         label=f"Otomatik Pilot (Durak {body.durak}): {slug}",
         slug=slug,
-        is_gpu=False,
+        is_gpu=True,
         on_finish=_on_done,
     )
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream", "brief_doldurulan": doldurulan}

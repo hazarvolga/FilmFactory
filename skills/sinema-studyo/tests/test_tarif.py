@@ -24,10 +24,12 @@ def test_darbe_planinda_ses_eksikse_tek_soru_gelir():
 
 
 def test_darbe_karti_iki_kare_kalibini_ingilizce_doldurur():
-    kart = _kart(plan_turu="darbe", en={"ozne": "the hammer", "hedef": "the iron nail"})
+    kart = _kart(plan_turu="darbe", en={"ozne": "the hammer", "hedef": "the iron nail",
+                                        "baslangic": "heavy iron hammer poised above the nail head",
+                                        "bitis": "iron hammer head striking flat against the driven nail"})
     p = _tarif.plana_uygula({"id": "a"}, kart)
-    assert "raised at the peak of the swing" in p["start_state"]
-    assert "firm contact" in p["end_prompt"]
+    assert "heavy iron hammer poised above the nail head" in p["start_state"]
+    assert "iron hammer head striking flat against the driven nail" in p["end_prompt"]
 
 
 def test_yonetmenin_elle_yazdigi_action_ezilmez():
@@ -102,10 +104,11 @@ def test_bilinmeyen_tur_soru_olur_cikis_olmaz():
 
 
 def test_darbe_hedefsizken_askida_sozcuk_kalmaz():
-    kart = _kart(plan_turu="darbe", en={"ozne": "the hammer", "eylem": "strikes down", "hedef": ""})
+    kart = _kart(plan_turu="darbe", en={"ozne": "the hammer", "eylem": "strikes down", "hedef": "",
+                                        "baslangic": "hammer poised above timber", "bitis": ""})
     p = _tarif.plana_uygula({"id": "a"}, kart)
     assert "onto" not in p["action"] and "not yet touching" not in p["start_state"]
-    assert "end_prompt" not in p           # hedefsiz bitis karesi tarif edilemez; kare komutu acikca durur
+    assert "end_prompt" not in p           # bitis bossa bitis karesi uretilmez
 
 
 def test_yaklasma_hedefsizken_toward_kalmaz():
@@ -114,14 +117,16 @@ def test_yaklasma_hedefsizken_toward_kalmaz():
 
 
 def test_hedef_doluysa_secmeli_parca_kalir():
-    kart = _kart(plan_turu="darbe", en={"ozne": "the hammer", "eylem": "strikes", "hedef": "the nail"})
+    kart = _kart(plan_turu="darbe", en={"ozne": "the hammer", "eylem": "strikes", "hedef": "the nail",
+                                        "baslangic": "hammer held high above the timber"})
     p = _tarif.plana_uygula({"id": "a"}, kart)
     assert "strikes onto the nail" in p["action"] and "[" not in p["action"]
-    assert "not yet touching the nail" in p["start_state"]
+    assert "hammer held high above the timber" in p["start_state"]
 
 
 def test_tur_duzeltmesinde_eski_tarifin_alanlari_silinir():
-    darbe = _kart(plan_turu="darbe", en={"ozne": "the hammer", "eylem": "strikes", "hedef": "the nail"})
+    darbe = _kart(plan_turu="darbe", en={"ozne": "the hammer", "eylem": "strikes", "hedef": "the nail",
+                                         "baslangic": "hammer held high", "bitis": "hammer resting on nail"})
     p = _tarif.plana_uygula({"id": "a"}, darbe)
     takip = _kart(plan_turu="takip", en={"ozne": "the man", "eylem": "walks", "hedef": "", "baslangic": ""})
     p2 = _tarif.plana_uygula(p, takip)
@@ -130,9 +135,10 @@ def test_tur_duzeltmesinde_eski_tarifin_alanlari_silinir():
 
 
 def test_hedef_silinince_bitis_istemi_kalkar_yonetmen_alani_kalir():
-    tam = _kart(plan_turu="darbe", en={"ozne": "the hammer", "eylem": "strikes", "hedef": "the nail"})
+    tam = _kart(plan_turu="darbe", en={"ozne": "the hammer", "eylem": "strikes", "hedef": "the nail",
+                                       "baslangic": "hammer held high", "bitis": "hammer resting on nail"})
     p = {**_tarif.plana_uygula({"id": "a"}, tam), "light": "candle"}
-    p2 = _tarif.plana_uygula(p, _kart(plan_turu="darbe", en={"ozne": "the hammer", "eylem": "strikes", "hedef": ""}))
+    p2 = _tarif.plana_uygula(p, _kart(plan_turu="darbe", en={"ozne": "the hammer", "eylem": "strikes", "hedef": "", "bitis": ""}))
     assert "end_prompt" not in p2 and "end_prompt" not in p2["niyet_urettigi"] and p2["light"] == "candle"
 
 

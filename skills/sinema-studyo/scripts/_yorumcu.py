@@ -16,11 +16,28 @@ import _niyet
 import _ortak
 
 ZAMAN_ASIMI_SN = 120
-MAX_TOKEN = 700
+MAX_TOKEN = 900
 SEMA_ADI = "niyet_karti"
 EN_SEMA_ADI = "niyet_ingilizce"
 EN_ANAHTARLARI = ("ozne", "hedef", "eylem", "baslangic", "bitis", "ses")
+EN_GORSEL_ANAHTARLARI = ("staging", "gaze_direction", "lighting", "relative_scale", "camera_size", "camera_angle", "camera_move")
 TURKCE_HARF = set("çğıöşüÇĞİÖŞÜ")
+# Harf denetiminin kacirdigi ASCII-only Turkce sozcukler (Ingilizce ile cakismayanlar).
+ASCII_TURKCE = frozenset({
+    "kedi", "fare", "orman", "gemi", "gece", "sokak", "kadin", "oda", "masa", "kapi", "pencere", "yol",
+    "deniz", "dalga", "firtina", "yelken", "kurt", "kopek", "agac", "yaprak", "bulut", "yagmur", "ates",
+    "duman", "golge", "isik", "karanlik", "aydinlik", "sabah", "aksam", "gunes", "yildiz", "goz", "ayak",
+    "ciglik", "adim", "kosar", "yurur", "bakar", "durur", "duser", "kalkar", "acar", "kapatir", "tutar",
+    "vurur", "kirar", "parlar", "titrer", "fincan", "kahve", "bardak", "tabak", "bicak", "kilic", "silah",
+    "araba", "tren", "ucak", "bina", "duvar", "tavan", "zemin", "merdiven", "kopru", "liman", "saray",
+    "koy", "sehir", "meydan", "bahce", "tarla", "dag", "tepe", "nehir", "magara", "kuyu", "sandik",
+    "anahtar", "mektup", "kitap", "harita", "saat", "ayna", "lamba", "fener", "halat", "zincir", "demir",
+    "tahta", "kumas", "deri", "altin", "gumus", "siyah", "beyaz", "kirmizi", "mavi", "yesil", "sari",
+    "kahverengi", "kucuk", "buyuk", "uzun", "kisa", "eski", "yeni", "karanlikta", "icinde", "ustunde",
+    "altinda", "yaninda", "arkasinda", "onunde", "arasinda", "boyunca", "dogru", "hizla", "yavasca",
+    "sessizce", "aniden", "ve", "ile", "icin", "gibi", "kadar", "olarak", "ama", "fakat", "sonra",
+    "simdi", "burada", "orada",
+})
 KART_IPUCU = "Modele ulasilamadi; karti elle verin: --kart <kart.json>"
 
 SISTEM = """Sen bir film yonetmeninin asistanisin. Yonetmen bir plani kendi cumlesiyle anlatir; sen plan niyet kartini doldurursun.
@@ -38,20 +55,17 @@ SISTEM = """Sen bir film yonetmeninin asistanisin. Yonetmen bir plani kendi cuml
    "beliren", "ortaya cikan", "yarilarak gelen", "...dan baslayip ...a cikan" acilis isaretidir.
    yaklasma'da ozne ilk karede zaten gorunur; kamera yalniz ona yaklasir.
 2. asil_an: planin var olus sebebi olan tek an, bir kisa Turkce cumle. duragan planda "".
-3. baslangic ve bitis: ilk ve son karede ne gorunur, birer kisa Turkce cumle.
+3. baslangic ve bitis: ilk ve son karede ne gorunur, somut sahneleme ve mekan detayiyla birer Turkce cumle.
 4. ses_olayi: asil ana bagli tek ses, Turkce. Yonetmen soylemediyse "".
 5. kesilemez: kurgu asil ani kesemez ise true (darbe ve zirve icin true).
-6. en: yukaridaki alanlarin kisa Ingilizce karsiliklari: ozne, hedef, eylem, baslangic, bitis, ses.
-   Yalniz kisa ad ve eylem obegi yaz, cumle kurma, kamera ya da stil terimi ekleme.
-   Yonetmenin soylemedigi sesi yazma; ses yoksa "".
-7. Soru uretme. Yonetmenin soylemedigi ayrinti uydurma; bilmedigin alani bos birak.
+6. Soru uretme. Yonetmenin soylemedigi ayrinti uydurma; bilmedigin alani bos birak.
 Yalniz istenen JSON'u dondur."""
 
 _METIN = {"type": "string"}
 SEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["plan_turu", "asil_an", "baslangic", "bitis", "ses_olayi", "kesilemez", "en"],
+    "required": ["plan_turu", "asil_an", "baslangic", "bitis", "ses_olayi", "kesilemez"],
     "properties": {
         "plan_turu": {"type": "string", "enum": list(_niyet.PLAN_TURLERI)},
         "asil_an": _METIN,
@@ -59,34 +73,35 @@ SEMA = {
         "bitis": _METIN,
         "ses_olayi": _METIN,
         "kesilemez": {"type": "boolean"},
-        "en": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["ozne", "hedef", "eylem", "baslangic", "bitis", "ses"],
-            "properties": {k: _METIN for k in ("ozne", "hedef", "eylem", "baslangic", "bitis", "ses")},
-        },
     },
 }
 
 
 # Ingilizce alanlar ayri bir ceviri cagrisiyla uretilir: tek cagrida model `en`'i sik sik Turkce birakti
 # (2026-11-26 kabul denemesi: "Kahve / Yukseliyor / Fincan"); harf denetimi tek basina "Fincan"i yakalayamaz.
-EN_SISTEM = """You turn a Turkish film shot card into short English phrases for an image and video prompt.
+EN_SISTEM = """You turn a Turkish film shot card (and optional continuity context) into a concrete English visual shot specification.
 Write ONLY English. Never leave a Turkish word; translate every noun and verb.
-ozne: the main subject as a short noun phrase (e.g. "a steaming coffee cup", "the old wooden door").
-hedef: what the action is directed at, as a short noun phrase, or "" if nothing.
-eylem: what the subject does, a verb phrase in present simple, third person (e.g. "slams shut in the wind").
-baslangic: what the first frame shows, preserving explicit colors, hex codes (e.g. #0F1115), key subject details, and graphic/wireframe/isometric descriptors if the director stated them in soz.
-bitis: what the last frame shows, a short noun phrase preserving explicit visual details.
+ozne: the main subject as a concrete noun phrase grounded in continuity species/description if provided.
+hedef: what the action is directed at, as a concrete noun phrase, or "" if nothing.
+eylem: what the subject does, a vivid physical verb phrase in present simple, third person.
+baslangic: 25 to 60 words concrete visual staging of the OPENING frame — subject posture, exact spatial position in the environment, foreground/background elements, lighting mood, and any explicit colors, hex codes (e.g. #0F1115) or graphic/wireframe descriptors stated in soz. Never write a 2-word stub.
+bitis: 15 to 40 words concrete visual staging of the CLOSING frame if state changes, or "" if static.
 ses: the sound event in English, or "" if the card has none.
-No invented camera words. Keep explicit visual/graphic design descriptors from soz. If a Turkish field is empty, leave the English one empty.
+staging: exact spatial placement of subjects and props in frame (e.g. "kitten crouched low in foreground left, mouse darting across mossy roots on right"), or "".
+gaze_direction: physical facing/gaze direction (e.g. "viewed from side-profile facing right", "seen from behind"), or "".
+lighting: light quality and direction (e.g. "dappled moonlight filtering through dense pine canopy"), or "".
+relative_scale: real-world size relation when multiple subjects/props appear (e.g. "small palm-sized kitten towering over tiny field mouse"), or "".
+camera_size: shot scale matching the beat (e.g. "Wide shot", "Medium shot", "Medium close-up", "Close-up", "Extreme wide shot"), or "".
+camera_angle: camera angle (e.g. "eye level", "low angle", "high angle"), or "".
+camera_move: single camera movement matching plan_turu (e.g. "locked-off static frame", "slow dolly in", "tracking shot"), or "".
+Keep explicit visual/graphic design descriptors from soz. If a Turkish field is empty, leave the matching English field empty.
 Return only the JSON."""
 
 EN_SEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": list(EN_ANAHTARLARI),
-    "properties": {k: {"type": "string"} for k in EN_ANAHTARLARI},
+    "required": list(EN_ANAHTARLARI) + list(EN_GORSEL_ANAHTARLARI),
+    "properties": {k: {"type": "string"} for k in (*EN_ANAHTARLARI, *EN_GORSEL_ANAHTARLARI)},
 }
 
 
@@ -132,7 +147,7 @@ def _govde(soz, mevcut):
 
 
 def _dogrula(alanlar):
-    """Donen alanlari denetler; kart alanlari ve `en` sozlugu ile temiz bir sozluk doner."""
+    """Donen alanlari denetler; kart alanlari ile temiz bir sozluk doner (Call 1'de bosa `en` zorunlu degil)."""
     if not isinstance(alanlar, dict):
         raise YorumHatasi("model yaniti bir sozluk degil")
     if alanlar.get("plan_turu") not in _niyet.PLAN_TURLERI:
@@ -142,17 +157,50 @@ def _dogrula(alanlar):
             raise YorumHatasi(f"model yaniti: {alan} metin olmali")
     if not isinstance(alanlar.get("kesilemez"), bool):
         raise YorumHatasi("model yaniti: kesilemez true/false olmali")
-    if not isinstance(alanlar.get("en"), dict):
-        raise YorumHatasi("model yaniti: en sozluk olmali")
-    return {k: alanlar[k] for k in (*_niyet.KART_ALANLARI, "en")}
+    return {k: alanlar[k] for k in _niyet.KART_ALANLARI}
 
 
 def _icerik(yanit):
     return json.loads(yanit["choices"][0]["message"]["content"])
 
 
-def _en_govde(soz, kart):
+def baglam_hazirla(film, shot):
+    """continuity.json'dan planin karakter (tur+tarif), mekan, saat ve nesne baglamini derler."""
+    from pathlib import Path
+    cont = _ortak.json_oku(Path(film) / "continuity.json", {}) or {}
+    if not isinstance(cont, dict) or not isinstance(shot, dict):
+        return None
+    out = {}
+    karakterler = {}
+    for cid in shot.get("characters") or []:
+        kayit = (cont.get("characters") or {}).get(cid)
+        if kayit is not None:
+            tarif = _ortak.sureklilik_tarifi(kayit)
+            tur = kayit.get("tur", "") if isinstance(kayit, dict) else ""
+            karakterler[cid] = {"tur": tur, "description": tarif} if tur else tarif
+    if karakterler:
+        out["characters"] = karakterler
+    loc_id = shot.get("location") or ""
+    if loc_id and loc_id in (cont.get("locations") or {}):
+        out["location"] = {loc_id: _ortak.sureklilik_tarifi(cont["locations"][loc_id])}
+    time_id = shot.get("time") or ""
+    if time_id and time_id in (cont.get("time_of_day") or {}):
+        out["time_of_day"] = {time_id: _ortak.sureklilik_tarifi(cont["time_of_day"][time_id])}
+    nesneler = {}
+    for pid in shot.get("props") or []:
+        if pid in (cont.get("objects") or {}):
+            nesneler[pid] = _ortak.sureklilik_tarifi(cont["objects"][pid])
+    if nesneler:
+        out["props"] = nesneler
+    if shot.get("form_transition"):
+        out["form_transition"] = shot["form_transition"]
+    return out or None
+
+
+def _en_govde(soz, kart, baglam=None):
     kaynak = {"soz": soz.strip(), **{k: kart[k] for k in _niyet.KART_ALANLARI}}
+    if baglam:
+        kaynak["continuity"] = baglam
     return {
         "model": _model(), "temperature": 0, "max_tokens": MAX_TOKEN,
         "messages": [{"role": "system", "content": EN_SISTEM},
@@ -168,14 +216,20 @@ def _ozel_adlar(soz):
 
 
 def _turkce_kalan(metin, adlar):
-    """Turkce harf tasiyan ve ozel ad olmayan sozcukler."""
-    return [w for w in re.findall(r"[^\W\d_]+", metin) if TURKCE_HARF & set(w) and w not in adlar]
+    """Turkce harf tasiyan ya da yaygin ASCII Turkce olan ve ozel ad olmayan sozcukler."""
+    kalan = []
+    for w in re.findall(r"[^\W\d_]+", metin):
+        if w in adlar:
+            continue
+        if (TURKCE_HARF & set(w)) or (w.lower() in ASCII_TURKCE):
+            kalan.append(w)
+    return kalan
 
 
-def _ingilizce(soz, kart, gonder):
-    """Kartin `en` sozlugunu ayri ceviri cagrisiyla kurar; Turkce harf kalirsa YorumHatasi."""
+def _ingilizce(soz, kart, gonder, baglam=None):
+    """Kartin `en` sozlugunu ayri ceviri cagrisiyla kurar; Turkce sozcuk kalirsa YorumHatasi."""
     try:
-        en = _icerik(gonder(_en_govde(soz, kart)))
+        en = _icerik(gonder(_en_govde(soz, kart, baglam=baglam)))
     except (urllib.error.URLError, OSError) as e:
         raise YorumHatasi(f"ceviri cagrisi basarisiz ({e}). {KART_IPUCU}") from e
     except (KeyError, IndexError, TypeError, ValueError) as e:
@@ -183,16 +237,21 @@ def _ingilizce(soz, kart, gonder):
     if not isinstance(en, dict) or any(not isinstance(en.get(k), str) for k in EN_ANAHTARLARI):
         raise YorumHatasi(f"ceviri yaniti eksik: {', '.join(EN_ANAHTARLARI)} metin olmali")
     adlar = _ozel_adlar(soz)
-    turkce = {k: _turkce_kalan(en[k], adlar) for k in EN_ANAHTARLARI}
+    kontrol_alanlari = list(EN_ANAHTARLARI) + [k for k in EN_GORSEL_ANAHTARLARI if isinstance(en.get(k), str) and en.get(k).strip()]
+    turkce = {k: _turkce_kalan(en[k], adlar) for k in kontrol_alanlari}
     turkce = {k: v for k, v in turkce.items() if v}
     if turkce:
         ayrinti = "; ".join(f"{k}: {' '.join(v)}" for k, v in turkce.items())
         raise YorumHatasi(f"Ingilizce alanlarda Turkce kaldi ({ayrinti}); tekrar deneyin ya da karti "
                           "--kart <kart.json> ile elle verin")
-    return {k: en[k].strip() for k in EN_ANAHTARLARI}
+    sonuc = {k: en[k].strip() for k in EN_ANAHTARLARI}
+    for k in EN_GORSEL_ANAHTARLARI:
+        if isinstance(en.get(k), str) and en[k].strip():
+            sonuc[k] = en[k].strip()
+    return sonuc
 
 
-def yorumla(soz, mevcut=None, gonder=None):
+def yorumla(soz, mevcut=None, gonder=None, baglam=None):
     """Yonetmenin sozunu kart alanlarina cevirir. `gonder(govde) -> dict` test icin enjekte edilir."""
     if not isinstance(soz, str) or not soz.strip():
         raise YorumHatasi("soz bos: yorumlanacak bir cumle verin")
@@ -206,7 +265,7 @@ def yorumla(soz, mevcut=None, gonder=None):
     except (KeyError, IndexError, TypeError, ValueError) as e:
         raise YorumHatasi(f"model yaniti okunamadi ({e}). {KART_IPUCU}") from e
     kart = _dogrula(alanlar)
-    return {**kart, "en": _ingilizce(soz, kart, gonder)}
+    return {**kart, "en": _ingilizce(soz, kart, gonder, baglam=baglam)}
 
 
 def bosalt(model=None):

@@ -57,7 +57,7 @@ def _faz_a_runner(film, yeni_oneri_ilk=False):
             calls.append((komut, list(args)))
             sl = _sl(film)
             sl["shots"] = list(sl["shots"]) + [{"id": "sc01_sh02", "engine": "h3", "duration_s": 3.0, "taslak": True,
-                                                "characters": ["mimar"], "props": ["tablet"]}]
+                                                "notes_tr": "Mimar tablet ile yurur", "characters": ["mimar"], "props": ["tablet"]}]
             (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
             return 0, "ok", ""
         if komut == "gorsel" and args[0] in ("karakter", "mekan", "nesne", "isik"):
@@ -69,6 +69,13 @@ def _faz_a_runner(film, yeni_oneri_ilk=False):
             return 0, f"aday: {p}\nSiradaki: ...", ""
         if komut == "gorsel" and args[0] == "onayla":
             calls.append((komut, list(args)))
+            c = _cont(film)
+            dosya = args[args.index("--dosya") + 1]
+            for flag, grp in (("--karakter", "characters"), ("--mekan", "locations"), ("--nesne", "objects"), ("--saat", "time_of_day")):
+                if flag in args:
+                    kid = args[args.index(flag) + 1]
+                    c.setdefault(grp, {}).setdefault(kid, {})["ref"] = dosya
+            (film / "continuity.json").write_text(json.dumps(c), encoding="utf-8")
             return 0, "ok", ""
         if komut == "gorsel" and args[0] == "kare":
             calls.append((komut, list(args)))
@@ -168,7 +175,7 @@ def test_baglanti_kayitsiz_oge_pilotu_durdurmaz(tmp_path):
     # kayitsiz oge icin sureklilik onerisi senaryo baglamiyla bir kez daha calisti
     assert sum(1 for k, a in calls if k == "hikaye" and a[0] == "sureklilik") == 2
     assert any("kayitsiz" in u for u in rapor["uyarilar"])
-    assert _adim(rapor, "baglanti")["durum"] == "tamam"
+    assert _adim(rapor, "baglanti")["durum"] == "bekliyor"
 
 
 def test_adim_tek_adim_yeni_adimlari_da_yurutur(tmp_path):

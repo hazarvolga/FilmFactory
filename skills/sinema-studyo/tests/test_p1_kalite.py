@@ -104,7 +104,7 @@ def test_pilot_yanlis_turde_referansi_yeni_tohumla_dener_dogruyu_kilitler(tmp_pa
     assert not [u for u in uyarilar if "kitten" in u and "kontrol" in u.lower()]
 
 
-def test_pilot_iki_kez_yanlis_turde_ilkini_kilitler_ve_uyarir(tmp_path):
+def test_pilot_iki_kez_yanlis_turde_kilitlemez_ve_uyarir(tmp_path):
     film = _pilot_film(tmp_path, "kitten")
     kayit = []
 
@@ -117,12 +117,13 @@ def test_pilot_iki_kez_yanlis_turde_ilkini_kilitler_ve_uyarir(tmp_path):
         return 0, "", ""
     uyarilar = []
     oto._referanslar_yurut(film, _runner(cevap, kayit), [], uyarilar)
-    onay = next(a for k, a in kayit if a[0] == "onayla")
-    assert onay[onay.index("--dosya") + 1].endswith("kitten__s42.png")
-    assert any("kitten" in u and "kontrol" in u.lower() for u in uyarilar)
+    assert not any(a[0] == "onayla" for k, a in kayit)
+    cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+    assert cont["characters"]["kitten"].get("kontrol_gerekli") is True
+    assert any("kitten" in u and "otomatik kilitlenmedi" in u.lower() for u in uyarilar)
 
 
-def test_pilot_goru_modeli_yoksa_kapi_atlanir_ilk_aday_kilitlenir(tmp_path):
+def test_pilot_goru_modeli_yoksa_fail_closed_kilitlenmez(tmp_path):
     film = _pilot_film(tmp_path, "kitten")
     kayit = []
 
@@ -134,8 +135,10 @@ def test_pilot_goru_modeli_yoksa_kapi_atlanir_ilk_aday_kilitlenir(tmp_path):
         return 0, "", ""
     uyarilar = []
     oto._referanslar_yurut(film, _runner(cevap, kayit), [], uyarilar)
-    assert sum(1 for k, a in kayit if a[0] == "karakter") == 1 and any(a[0] == "onayla" for k, a in kayit)
-    assert any("denetlenemedi" in u for u in uyarilar)
+    assert sum(1 for k, a in kayit if a[0] == "karakter") == 1 and not any(a[0] == "onayla" for k, a in kayit)
+    cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+    assert cont["characters"]["kitten"].get("kontrol_gerekli") is True
+    assert any("yanıt vermedi" in u for u in uyarilar)
 
 
 def test_pilot_hayvan_giysili_cizildiyse_tur_dogru_olsa_bile_yeniden_dener(tmp_path):

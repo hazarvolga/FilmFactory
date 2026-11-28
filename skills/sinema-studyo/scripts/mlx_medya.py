@@ -92,6 +92,22 @@ def istek(yol, govde, dry, timeout=1800):
         hata(f"{yol}: {e}")
 
 
+def _gorsel_mime(dosya, veri):
+    """Dosya icerigi (magic bytes) veya uzantidan gercek gorsel MIME turunu doner."""
+    if veri.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if veri.startswith(b"RIFF") and veri[8:12] == b"WEBP":
+        return "image/webp"
+    if veri.startswith(b"\x89PNG"):
+        return "image/png"
+    ext = Path(dosya).suffix.lower()
+    if ext in (".jpg", ".jpeg"):
+        return "image/jpeg"
+    if ext == ".webp":
+        return "image/webp"
+    return "image/png"
+
+
 def istek_form(yol, alanlar, dosyalar, timeout=1800):
     """multipart/form-data POST. alanlar: {ad: metin}; dosyalar: [(alan_adi, yol)]. Donus: (govde, content-type)."""
     sinir = "ff" + os.urandom(12).hex()
@@ -100,8 +116,10 @@ def istek_form(yol, alanlar, dosyalar, timeout=1800):
         parca.append(f'--{sinir}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8"))
     for alan, dosya in dosyalar:
         ad = Path(dosya).name
+        veri = Path(dosya).read_bytes()
+        mime = _gorsel_mime(dosya, veri)
         parca.append((f'--{sinir}\r\nContent-Disposition: form-data; name="{alan}"; filename="{ad}"\r\n'
-                      "Content-Type: image/png\r\n\r\n").encode("utf-8") + Path(dosya).read_bytes() + b"\r\n")
+                      f"Content-Type: {mime}\r\n\r\n").encode("utf-8") + veri + b"\r\n")
     parca.append(f"--{sinir}--\r\n".encode("utf-8"))
     req = urllib.request.Request(BASE + yol, data=b"".join(parca), method="POST",
                                  headers={"content-type": f"multipart/form-data; boundary={sinir}"})

@@ -66,9 +66,12 @@ def save_brief(
 # Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
 # Formun yukleme anindaki eski kopyasi bunlari bilmez: korunmazsa her form kaydi (ornegin "referans uret") alanlari siler
 # (Kalyon canli testi, 28.11).
-NESNE_SUNUCU_ALANLARI = ("tur", "kritik", "kritik_kaynak", "kaynak_secili", "kaynak_secim", "kaynak_yok", "yapi_karti",
-                         "referans_yolu", "iskelet_param")
-KARAKTER_SUNUCU_ALANLARI = ("tur",)
+ORTAK_SUNUCU_ALANLARI = ("ref", "stres", "kaynak", "kontrol_gerekli")
+NESNE_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "tur", "kritik", "kritik_kaynak", "kaynak_secili", "kaynak_secim",
+                         "kaynak_yok", "yapi_karti", "referans_yolu", "iskelet_param")
+KARAKTER_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "tur")
+MEKAN_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
+SAAT_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
 # Pilot kisa tarifi zenginlestirince eski tarifi ve kunyesini yazar (oto._zenginlestir_kimlik); form bunlari bilmez.
 # Tarif degismediyse korunur; yonetmen tarifi yeniden yazdiysa yedek ve "otomatik" kunyesi gecersizdir.
 TARIF_YEDEK_ALANLARI = ("tarif_onceki", "tarif_kaynak")
@@ -86,28 +89,38 @@ def _grup_alanlarini_koru(eski_grup: Any, yeni_grup: Any, alanlar: tuple[str, ..
             kayit = {"description": kayit} if isinstance(kayit, str) else dict(kayit) if isinstance(kayit, dict) else kayit
             if isinstance(kayit, dict):   # sunucu alanlarinda DISK kazanir: formun sayfa yuklenirken okudugu eski deger mesru degildir
                 kayit = {**{k: v for k, v in kayit.items() if k not in alanlar}, **{k: eski[k] for k in alanlar if k in eski}}
+                # Bayat form, pilotun zenginlestirdigi tarifi eski kisa tarifle ezmesin
+                if eski.get("tarif_onceki") and kayit.get("description") == eski.get("tarif_onceki") and eski.get("description"):
+                    kayit["description"] = eski["description"]
                 yedek = TARIF_YEDEK_ALANLARI if kayit.get("description") == eski.get("description") else ()
                 kayit = {**{k: v for k, v in kayit.items() if k not in TARIF_YEDEK_ALANLARI}, **{k: eski[k] for k in yedek if k in eski}}
         birlesik[nid] = kayit
     return birlesik
 
 
-def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any]) -> dict[str, Any]:
+def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any], *, preserve_refs: bool = True) -> dict[str, Any]:
     sonuc = dict(yeni)
-    for grup, alanlar in (("objects", NESNE_SUNUCU_ALANLARI), ("characters", KARAKTER_SUNUCU_ALANLARI), ("locations", ())):
+    drop = () if preserve_refs else ("ref", "stres")
+    gruplar = (
+        ("objects", tuple(a for a in NESNE_SUNUCU_ALANLARI if a not in drop)),
+        ("characters", tuple(a for a in KARAKTER_SUNUCU_ALANLARI if a not in drop)),
+        ("locations", tuple(a for a in MEKAN_SUNUCU_ALANLARI if a not in drop)),
+        ("time_of_day", tuple(a for a in SAAT_SUNUCU_ALANLARI if a not in drop)),
+    )
+    for grup, alanlar in gruplar:
         if grup in yeni:
             sonuc[grup] = _grup_alanlarini_koru(onceki.get(grup), yeni[grup], alanlar)
     return sonuc
 
 
-def save_continuity(slug: str, continuity: dict[str, Any]) -> dict[str, Any]:
+def save_continuity(slug: str, continuity: dict[str, Any], *, preserve_refs: bool = True) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     cont_path = film_dir / "continuity.json"
     try:
         onceki = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
     except ValueError:
         onceki = {}
-    atomic_write_json(cont_path, _sunucu_alanlarini_koru(onceki if isinstance(onceki, dict) else {}, continuity))
+    atomic_write_json(cont_path, _sunucu_alanlarini_koru(onceki if isinstance(onceki, dict) else {}, continuity, preserve_refs=preserve_refs))
     return {"ok": True}
 
 
@@ -143,6 +156,9 @@ def update_shot_gate(
         for s in sl.get("shots", []):
             if s.get("id") == shot_id:
                 s["keyframe"] = keyframe_rel_path
+                s["keyframe_kaynak"] = "yonetmen"
+                s.pop("keyframe_kontrol", None)
+                s.pop("keyframe_denetim", None)
                 matched = True
                 break
         if not matched:

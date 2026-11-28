@@ -105,14 +105,18 @@ def keyframe_durumlari(film):
 
 def keyframe_sorunu(film):
     """Shotlist'teki her keyframe icin guncel 3 maddelik goz denetimi (bakis, anatomi, fizik) var mi?"""
+    sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
     durum = keyframe_durumlari(film)
     eksik = [sid for sid, d in durum.items() if d == "eksik"]
     bayat = [sid for sid, d in durum.items() if d == "bayat"]
+    kontrol = [s["id"] for s in sl.get("shots", []) if s.get("id") and s.get("keyframe_kontrol") == "gerekli"]
     parca = []
     if eksik:
         parca.append(f"goz denetimi kaydi yok: {', '.join(eksik)}")
     if bayat:
         parca.append(f"kare degismis, denetim bayat: {', '.join(bayat)}")
+    if kontrol:
+        parca.append(f"keyframe denetimi basarisiz (kontrol gerekli): {', '.join(kontrol)}")
     return "; ".join(parca) + (" ('onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok')" if parca else "")
 
 

@@ -79,6 +79,41 @@ def _doldur(kalip, en):
     return re.sub(r"\s+([,.;])", r"\1", metin)
 
 
+# plan_turu -> varsayilan kamera hizalamasi (taslak/celisen kamera degerlerini duzeltmek icin)
+_TUR_KAMERA = {
+    "duragan": ("Medium shot", "eye level", "locked-off static frame"),
+    "takip": ("Medium shot", "eye level", "tracking shot, truck alongside the subject"),
+    "yaklasma": ("Medium close-up", "eye level", "slow dolly in"),
+    "acilis": ("Wide shot", "low angle", "slow tilt up reveal"),
+    "darbe": ("Close-up", "low angle", "locked-off close-up on the point of impact"),
+    "zirve": ("Medium close-up", "low angle", "slow dolly in toward the peak"),
+    "kalabalik": ("Wide shot", "high angle", "slow orbit around the crowd"),
+}
+_KAMERA_CELISKI = {
+    "duragan": re.compile(r"\b(dolly|push|pull|track|truck|handheld|sway|drift|orbit|pan|crane|zoom)\b", re.I),
+    "yaklasma": re.compile(r"\b(dolly out|pull back|pull out|static|locked[- ]?off)\b", re.I),
+    "takip": re.compile(r"\b(static|locked[- ]?off|dolly out|pull back)\b", re.I),
+    "darbe": re.compile(r"\b(dolly out|pull back|drift)\b", re.I),
+}
+
+
+def _kamera_celisir_mi(plan_turu, move):
+    desen = _KAMERA_CELISKI.get(plan_turu)
+    return bool(desen and desen.search(str(move or "")))
+
+
+def _gorsel_zenginlestir(start_state, en):
+    """`en` icindeki somut gorsel alanlari (staging, gaze_direction, lighting, relative_scale) tekrar etmeden `start_state`'e ekler."""
+    parcalar = [start_state] if start_state else []
+    mevcut = start_state.lower()
+    for anahtar in ("staging", "gaze_direction", "relative_scale", "lighting"):
+        deger = str(en.get(anahtar) or "").strip().rstrip(".")
+        if deger and deger.lower() not in mevcut:
+            parcalar.append(deger)
+            mevcut += " " + deger.lower()
+    return ". ".join(p.rstrip(".") for p in parcalar if p) if parcalar else ""
+
+
 def _uretilenler(t, kart):
     """Kartin `en` karsiliklarindan uretilen plan alanlari; bos cikan alan atlanir."""
     en = kart.get("en") or {}
@@ -91,22 +126,43 @@ def _uretilenler(t, kart):
         metin = _doldur(t[anahtar], en)
         if metin:
             uretilen[alan] = metin
+    if uretilen.get("start_state") or any(str(en.get(k) or "").strip() for k in ("staging", "gaze_direction", "relative_scale", "lighting")):
+        zengin = _gorsel_zenginlestir(uretilen.get("start_state", ""), en)
+        if zengin:
+            uretilen["start_state"] = zengin
     if str(en.get("ses", "")).strip():
         uretilen["audio"] = en["ses"].strip()
+    for plan_alani, en_alani in (("size", "camera_size"), ("angle", "camera_angle"), ("move", "camera_move")):
+        if str(en.get(en_alani, "")).strip():
+            uretilen[plan_alani] = str(en[en_alani]).strip()
     return uretilen
 
 
 def plana_uygula(shot, kart):
     """Karti plana uygular; YENI plan doner. Doldurulan alanlar `niyet_urettigi` listesindedir.
-    Kartin onceden urettigi ama yeni tarifin uretmedigi alan silinir (tur/hedef duzeltmesi); yonetmenin alani kalir."""
+    Kartin onceden urettigi ama yeni tarifin uretmedigi alan silinir (tur/hedef duzeltmesi); yonetmenin alani kalir.
+    Taslak/celisen kamera alanlari plan_turu ile hizalanir."""
     yeni = copy.deepcopy(shot)
     onceki = list(yeni.get("niyet_urettigi", []))
-    uretilen = _uretilenler(tarif(kart["plan_turu"]), kart)
+    plan_turu = kart["plan_turu"]
+    uretilen = _uretilenler(tarif(plan_turu), kart)
+    taslak_kamera = bool(yeni.get("taslak") or yeni.get("kamera_kaynak") == "taslak")
+    vars_size, vars_angle, vars_move = _TUR_KAMERA.get(plan_turu, ("", "", ""))
+    if taslak_kamera or _kamera_celisir_mi(plan_turu, yeni.get("move")):
+        if "size" not in uretilen and vars_size and (taslak_kamera or not str(yeni.get("size", "")).strip()):
+            uretilen["size"] = vars_size
+        if "angle" not in uretilen and vars_angle and (taslak_kamera or not str(yeni.get("angle", "")).strip()):
+            uretilen["angle"] = vars_angle
+        if "move" not in uretilen and vars_move and (taslak_kamera or _kamera_celisir_mi(plan_turu, yeni.get("move"))):
+            uretilen["move"] = vars_move
     for alan in [a for a in onceki if a not in uretilen]:
         yeni.pop(alan, None)
         onceki.remove(alan)
     for alan, metin in uretilen.items():
-        if str(yeni.get(alan, "")).strip() and alan not in onceki:
+        kamera_ezilebilir = alan in ("size", "angle", "move") and (
+            taslak_kamera or (alan == "move" and _kamera_celisir_mi(plan_turu, yeni.get("move")))
+        )
+        if str(yeni.get(alan, "")).strip() and alan not in onceki and not kamera_ezilebilir:
             continue
         yeni[alan] = metin
         if alan not in onceki:
