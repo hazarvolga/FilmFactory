@@ -774,3 +774,18 @@ html, body, #root {
 .tl-bar.tl-ambience { background: var(--text-muted); }
 .tl-bar.tl-missing { background: repeating-linear-gradient(45deg, #b4443a, #b4443a 4px, transparent 4px, transparent 8px); }
 .chain-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
+
+/* Gerçekçilik kritik nesne paneli */
+.realism-panel { display: flex; flex-direction: column; gap: 8px; }
+.realism-toggle { display: flex; align-items: flex-start; gap: 8px; }
+.realism-badge { background: rgba(245, 158, 11, 0.16); color: #f59e0b; }
+.realism-search { display: flex; gap: 6px; }
+.realism-search .input-field { flex: 1; }
+.src-list { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.src-card { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 6px; border: 1px solid var(--border, #2a3340); border-radius: 8px; }
+.src-card.on { border-color: #38bdf8; }
+.src-card img { width: 96px; height: 72px; object-fit: cover; border-radius: 4px; }
+.src-meta { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; min-width: 0; }
+.src-meta a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.struct-card { display: flex; flex-direction: column; gap: 6px; }
+.struct-row { display: grid; grid-template-columns: 110px 1fr auto; gap: 6px; }

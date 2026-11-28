@@ -1,0 +1,138 @@
+"""Gerceklik kritik nesne (gemi, arac, yapi, silah, donem esyasi): kritik isareti, gercek kaynak arama/secme, yapi karti.
+
+Her yazma skill komutlarindan (`gorsel kaynak`, `gorsel kaynak-sec`) ya da skill modullerinden (`_kaynak`, `_yapi`) gecer. Otomatik
+kararlar (kritik isareti, kaynak secimi, yapi karti) kaynagiyla birlikte doner; yonetmen her birini degistirebilir.
+Ag erisimi yalniz nesne sorgusu icindir (film adi ya da brief dis servise gitmez).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..brief_draft import _yorumcu  # noqa: F401  (puts the skill scripts on sys.path)
+from ..guards import film_arg, get_project_dir, validate_slug
+from ..readers import read_continuity
+from ..runner import runner
+from .cast import AD_RE
+from .intent import _image_job_running
+
+import _kaynak  # skill module  # isort: skip
+import _yapi  # skill module  # isort: skip
+
+router = APIRouter(tags=["cast-realism"])
+KOMUT_TIMEOUT_SN = 300.0
+SORGU_RE = re.compile(r"^[^\n\r\t]{2,80}$")
+KAYNAK_ON = "01_bible/referans/nesne/"
+
+
+class CriticalRequest(BaseModel):
+    kritik: bool
+
+
+class SearchRequest(BaseModel):
+    sorgu: str | None = None
+
+
+class SelectRequest(BaseModel):
+    dosya: str
+
+
+class StructureItem(BaseModel):
+    ad: str
+    deger: str
+
+
+class StructureRequest(BaseModel):
+    ogeler: list[StructureItem]
+
+
+def _nesne(slug: str, ad: str) -> dict[str, Any]:
+    validate_slug(slug)
+    if not AD_RE.match(ad):
+        raise HTTPException(status_code=422, detail="Kisa ad yalniz kucuk harf, rakam ve alt cizgi icermeli.")
+    raw = (read_continuity(slug)["continuity"].get("objects") or {}).get(ad)
+    if raw is None:
+        raise HTTPException(status_code=404, detail="Nesne kayitli degil.")
+    return dict(raw) if isinstance(raw, dict) else {"description": str(raw)}
+
+
+def _payload(slug: str, ad: str) -> dict[str, Any]:
+    kayit = _nesne(slug, ad)
+    return {"kritik": bool(kayit.get("kritik")), "tur": str(kayit.get("tur") or ""), "kritik_kaynak": str(kayit.get("kritik_kaynak") or ""),
+            "kaynak_secili": kayit.get("kaynak_secili") or None, "kaynak_secim": str(kayit.get("kaynak_secim") or ""),
+            "kaynak_yok": str(kayit.get("kaynak_yok") or ""),
+            "yapi_karti": kayit.get("yapi_karti") or {"ogeler": [], "kaynak": ""},
+            "kaynaklar": _kaynak.kaynaklari_oku(get_project_dir(slug), ad)}
+
+
+@router.get("/projects/{slug}/cast/objects/{ad}/realism")
+async def get_realism(slug: str, ad: str) -> dict[str, Any]:
+    return _payload(slug, ad)
+
+
+@router.put("/projects/{slug}/cast/objects/{ad}/critical")
+async def put_critical(slug: str, ad: str, body: CriticalRequest) -> dict[str, Any]:
+    """Yonetmen karari: nesneyi gerceklik kritik yap ya da sicradan say (kaynaklar silinmez)."""
+    _nesne(slug, ad)
+    _kaynak.kritik_isaretle(get_project_dir(slug), ad, body.kritik, "yonetmen")
+    return _payload(slug, ad)
+
+
+def _mesaj(err: str, out: str, varsayilan: str) -> str:
+    """Skill hata ciktisindan kullaniciya gosterilecek metin: UYARI satirlari ve 'HATA:' oneki atilir."""
+    satirlar = [s.strip() for s in (err.strip() or out.strip()).splitlines() if s.strip() and not s.strip().startswith("UYARI:")]
+    return (" ".join(satirlar).removeprefix("HATA: ")[-400:]) or varsayilan
+
+
+async def _gorsel(args: list[str]) -> str:
+    code, out, err = await runner.run_capture("gorsel", args, timeout=KOMUT_TIMEOUT_SN)
+    if code == 3:   # ag ya da yerel model erisilemedi (skill cikis kodu 3)
+        raise HTTPException(status_code=503, detail=_mesaj(err, out, "Ag ya da yerel model erisilemedi."))
+    if code != 0:
+        raise HTTPException(status_code=500, detail=_mesaj(err, out, "Komut basarisiz."))
+    return out
+
+
+@router.post("/projects/{slug}/cast/objects/{ad}/sources/search")
+async def post_search(slug: str, ad: str, body: SearchRequest) -> dict[str, Any]:
+    """Wikimedia Commons'ta lisansli gercek kaynak ara; adaylar puanlanip galeriye eklenir."""
+    _nesne(slug, ad)
+    if _image_job_running():
+        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
+    sorgu = (body.sorgu or "").strip()
+    if sorgu and not SORGU_RE.match(sorgu):
+        raise HTTPException(status_code=422, detail="Arama sorgusu 2-80 karakter, tek satir olmali.")
+    await _gorsel(["kaynak", film_arg(slug), "--nesne", ad, "--json", *(["--sorgu", sorgu] if sorgu else [])])
+    return _payload(slug, ad)
+
+
+@router.post("/projects/{slug}/cast/objects/{ad}/sources/select")
+async def post_select(slug: str, ad: str, body: SelectRequest) -> dict[str, Any]:
+    """Yonetmen kaynagi secer; yapi karti (yonetmen karti yoksa) kaynaktan uretilir."""
+    _nesne(slug, ad)
+    if not body.dosya.startswith(f"{KAYNAK_ON}{ad}__foto__") or ".." in body.dosya:
+        raise HTTPException(status_code=422, detail="Secilen dosya bu nesnenin kaynak adaylarindan biri degil.")
+    if _image_job_running():
+        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
+    await _gorsel(["kaynak-sec", film_arg(slug), "--nesne", ad, "--dosya", body.dosya, "--kaynak", "yonetmen", "--json"])
+    return _payload(slug, ad)
+
+
+@router.put("/projects/{slug}/cast/objects/{ad}/structure")
+async def put_structure(slug: str, ad: str, body: StructureRequest) -> dict[str, Any]:
+    """Yonetmenin duzenledigi yapi karti. Ingilizce olmayan ya da tekrar eden madde sessizce atilmaz: 422."""
+    _nesne(slug, ad)
+    ham = [o.model_dump() for o in body.ogeler if o.ad.strip() or o.deger.strip()]
+    try:
+        temiz = _yapi.kart_dogrula(ham)
+        if len(temiz) != len(ham):
+            raise ValueError("Maddeler Ingilizce olmali (GUI Turkce notu cevirir) ve adlar tekrar etmemeli.")
+        _yapi.kart_yaz(get_project_dir(slug), ad, temiz, "yonetmen")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _payload(slug, ad)
+

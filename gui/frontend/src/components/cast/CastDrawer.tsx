@@ -4,6 +4,7 @@ import { enOf, refOf, titleOf, trOf, type Candidate, type CastGroup } from '../.
 import { AutoText } from '../AutoText';
 import { InfoTip } from '../InfoTip';
 import { DrawerSources } from './DrawerSources';
+import { RealismPanel } from './RealismPanel';
 import { ObjectPlans } from './ObjectPlans';
 
 interface Props {
@@ -65,7 +66,7 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onFromPhoto, va
               <button key={c.rel_path} role="option" aria-selected={c.rel_path === sel}
                 className={`cand ${c.rel_path === sel ? 'on' : ''} ${c.rel_path === ref ? 'locked' : ''}`} onClick={() => setSel(c.rel_path)}>
                 <img src={mediaUrl(slug, c.rel_path)} alt={c.name} loading="lazy" />
-                <span>{c.rel_path === ref ? 'Kilitli' : { aday: 'Aday', revize: 'Revize', storyboard: 'Storyboard', foto: 'Fotoğraf' }[c.kind]}</span>
+                <span>{c.rel_path === ref ? 'Kilitli' : { aday: 'Aday', revize: 'Revize', storyboard: 'Storyboard', foto: 'Fotoğraf', turetilmis: 'Kaynaktan' }[c.kind]}</span>
               </button>
             ))}
           </div>
@@ -96,6 +97,7 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onFromPhoto, va
         </div>
         {ref && <p className="hint">Kilitli: keyframe üretimi bu görseli referans alır. Kilidi açmak adayları silmez.</p>}
 
+        {group === 'objects' && <RealismPanel slug={slug} id={id} busy={busy} notify={notify} onChanged={onChanged} onFromPhoto={onFromPhoto} />}
         <DrawerSources slug={slug} group={group} id={id} selected={candidates.find((c) => c.rel_path === sel)} busy={busy}
           notify={notify} onChanged={onChanged} onFromPhoto={onFromPhoto} />
         {group === 'objects' && <ObjectPlans slug={slug} id={id} notify={notify} />}

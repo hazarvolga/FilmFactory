@@ -509,6 +509,8 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "engine": shot.get("engine", "h3"),
             "kod_sablon": shot.get("kod_sablon") or "pafta",
             "mimari": dict(shot.get("mimari") or {}),
+            "keyframe_kontrol": shot.get("keyframe_kontrol") or "",
+            "keyframe_denetim": dict(shot.get("keyframe_denetim") or {}),
             "size": shot.get("size", ""),
             "angle": shot.get("angle", ""),
             "move": shot.get("move", ""),

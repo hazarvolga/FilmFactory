@@ -15,6 +15,10 @@ import _yorumcu
 
 GRUPLAR = ("characters", "locations", "objects", "time_of_day")
 KILITLER = ("capture_lock", "grade_lock")
+NESNE_TURLERI = ("tasit", "yapi", "silah", "donem_esya", "urun", "arac_gerec", "diger")
+# gercekcilik kritik: gorsel model yapiyi bilmedigi icin sifirdan cizim karikatur verir (27.11 Kalyon denemesi);
+# referans gercek bir kaynaktan turetilir (_kaynak.py). Karar modele degil bu listeye aittir: model yalniz turu secer.
+KRITIK_TURLER = {"tasit", "yapi", "silah", "donem_esya"}
 ID_TEMIZ = str.maketrans("çğıöşüâîÇĞİÖŞÜ", "cgiosuaicgiosu")
 MAX_GIRDI = 12000
 MAX_ANLATIM = 8000
@@ -26,7 +30,9 @@ concrete and visual.
 - locations: each distinct place, including its built parts (columns, walls, floors, beams, scaffolding, landscape):
   those belong to the location description, never to objects.
 - objects: each distinct hero object the story handles or shows: product, hand-held tool, device, vehicle, scale model
-  or diagram. Always state its real-world size and how it is held or placed (e.g. "hand-held 11-inch rugged tablet",
+  or diagram. For every object also pick tur: tasit (ship, car, aircraft, train), yapi (a standalone landmark or building
+  shown as the subject), silah (weapon), donem_esya (historical artifact or period costume piece), urun (consumer product),
+  arac_gerec (hand tool, gadget, device), diger. Always state its real-world size and how it is held or placed (e.g. "hand-held 11-inch rugged tablet",
   "A1 printed drawing sheet on a table").
 - time_of_day: each distinct time and weather.
 - id: short lowercase snake_case (e.g. "rainy_kitchen", "early_morning_rain", "ifc_wireframe_model").
@@ -36,12 +42,15 @@ Return only the JSON."""
 
 _OGE = {"type": "object", "additionalProperties": False, "required": ["id", "tarif"],
         "properties": {"id": {"type": "string"}, "tarif": {"type": "string"}}}
+_OGE_NESNE = {"type": "object", "additionalProperties": False, "required": ["id", "tarif", "tur"],
+              "properties": {"id": {"type": "string"}, "tarif": {"type": "string"},
+                             "tur": {"type": "string", "enum": list(NESNE_TURLERI)}}}
 SEMA = {
     "type": "object",
     "additionalProperties": False,
     "required": [*GRUPLAR, *KILITLER, "plan_baglari"],
     "properties": {
-        **{g: {"type": "array", "items": _OGE} for g in GRUPLAR},
+        **{g: {"type": "array", "items": _OGE_NESNE if g == "objects" else _OGE} for g in GRUPLAR},
         **{k: {"type": "string"} for k in KILITLER},
         "plan_baglari": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
@@ -113,6 +122,14 @@ def temizle(ham, brief_md, plan_idleri):
                 continue
             ogeler[oid] = tarif
         oneri[g] = ogeler
+        if g == "objects":
+            turler = {}
+            for oge in ham.get(g) or []:
+                oid = temiz_id((oge or {}).get("id", ""))
+                tur = str((oge or {}).get("tur") or "").strip()
+                if oid in ogeler and tur:
+                    turler[oid] = tur if tur in NESNE_TURLERI else "diger"
+            oneri["nesne_turleri"] = turler
     for kilit in KILITLER:
         deger = str(ham.get(kilit, "")).strip()
         oneri[kilit] = deger if deger and _ingilizce_mi(deger, adlar) else ""
@@ -143,6 +160,9 @@ def yaz(film, oneri, kaynak="otomatik"):
             if oid in grup:
                 continue
             grup[oid] = {"description": tarif, "kaynak": kaynak}
+            tur = (oneri.get("nesne_turleri") or {}).get(oid) if g == "objects" else None
+            if tur:
+                grup[oid].update(tur=tur, kritik=tur in KRITIK_TURLER, kritik_kaynak="model")
             eklenen.append((g, oid))
         yeni[g] = grup
     for k in KILITLER:

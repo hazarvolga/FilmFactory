@@ -344,6 +344,12 @@ export function StoryboardView({ slug, notify, onJobStarted }: Props) {
                       ? `${shot.keyframe_size || data?.aspect_specs.keyframe_res}${shot.keyframe_layer ? ` · ${shot.keyframe_layer}` : ''}`
                       : `hedef ${data?.aspect_specs.keyframe_res}`}
                   </span>
+                  {shot.keyframe_kontrol === 'gerekli' && (
+                    <span className="frame-tag niyet-eksik" title={Object.entries(shot.keyframe_denetim || {}).map(([n, d]) =>
+                      `${n}: ${d.maddeler.filter((m) => !m.uygun).map((m) => `${m.ad} (${m.gozlem})`).join(', ') || 'uyum düşük'}`).join(' · ') || 'Kişi sayısı ya da nesne yapısı denetimden geçmedi'}>
+                      Denetim: kontrol gerekli
+                    </span>
+                  )}
                   <span className="frame-tag">
                     {allOk ? '3/3 Geçti' : shot.approval_status === 'bayat' ? 'Bayat · yeniden denetle' : 'Kontrol'}
                   </span>

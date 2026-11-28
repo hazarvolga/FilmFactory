@@ -125,6 +125,8 @@ export interface ShotItem {
   time?: string;
   keyframe: string | null;
   keyframe_size?: string | null;
+  keyframe_kontrol?: '' | 'gerekli';
+  keyframe_denetim?: Record<string, { gecti: boolean; uyum: number; maddeler: { ad: string; uygun: boolean; gozlem: string }[] }>;
   keyframe_layer?: 'taslak' | 'orta' | 'kilit' | null;
   candidates: KeyframeCandidate[];
   gates: {

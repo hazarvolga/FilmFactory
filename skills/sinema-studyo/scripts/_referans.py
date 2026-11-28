@@ -9,6 +9,7 @@
 """
 import base64
 import json
+import re
 from pathlib import Path
 
 import _yorumcu
@@ -63,6 +64,8 @@ def tek_gorunum(yol):
     yol = Path(yol)
     if not any(i in yol.name for i in PANO_ISARETLERI) or yol.stem.endswith("__tek"):
         return yol
+    if re.search(r"__f\d+$", yol.stem):   # fotografli turetme: tek nesneli gorsel, pano degil (kirpilirsa nesne kesilir)
+        return yol
     import gorsel
     img = gorsel.oku(yol)
     h, w = img.shape[:2]
@@ -80,6 +83,7 @@ SAYIM_SEMA = {"type": "object", "additionalProperties": False, "required": ["kis
               "properties": {"kisi": {"type": "integer"}}}
 SAYIM_ISTEM = ("Count the distinct human beings visible in this image (count every person, including duplicates "
                "who look identical). Reply as JSON.")
+ESIK_UYUM = 0.6          # yapi kartindaki maddelerin en az bu orani karede gorunmeli
 
 
 def _goru_modeli():
@@ -87,16 +91,42 @@ def _goru_modeli():
     return mlx_medya.model_sec("vision")
 
 
-def kisi_say(yol, gonder=None):
-    """Karedeki kisi sayisi (yerel goru modeli). Model yoksa / yanit bozuksa ValueError ya da OSError yukselir."""
+def goru_json(yol, istem, sema, ad, gonder=None, max_tokens=60):
+    """Yerel goru modeline (MLX-Serve 'vision') bir gorsel + istem gonderir, semaya uyan JSON dondurur.
+    Model yoksa / yanit bozuksa OSError, ValueError ya da KeyError yukselir."""
     veri = base64.b64encode(Path(yol).read_bytes()).decode()
+    mime = "jpeg" if bytes(Path(yol).read_bytes()[:3]) == b"\xff\xd8\xff" else "png"
     govde = {
-        "model": _goru_modeli() if gonder is None else "test", "temperature": 0, "max_tokens": 50,
+        "model": _goru_modeli() if gonder is None else "test", "temperature": 0, "max_tokens": max_tokens,
         "messages": [{"role": "user", "content": [
-            {"type": "text", "text": SAYIM_ISTEM},
-            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{veri}"}}]}],
-        "response_format": {"type": "json_schema", "json_schema": {"name": "sayim", "strict": True, "schema": SAYIM_SEMA}},
+            {"type": "text", "text": istem},
+            {"type": "image_url", "image_url": {"url": f"data:image/{mime};base64,{veri}"}}]}],
+        "response_format": {"type": "json_schema", "json_schema": {"name": ad, "strict": True, "schema": sema}},
     }
     gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
-    yanit = gonder(govde)
-    return int(json.loads(yanit["choices"][0]["message"]["content"])["kisi"])
+    return json.loads(gonder(govde)["choices"][0]["message"]["content"])
+
+
+def kisi_say(yol, gonder=None):
+    """Karedeki kisi sayisi (yerel goru modeli). Model yoksa / yanit bozuksa ValueError ya da OSError yukselir."""
+    return int(goru_json(yol, SAYIM_ISTEM, SAYIM_SEMA, "sayim", gonder=gonder)["kisi"])
+
+
+DENETIM_SEMA = {"type": "object", "additionalProperties": False, "required": ["maddeler"], "properties": {"maddeler": {
+    "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["ad", "uygun", "gozlem"],
+                               "properties": {"ad": {"type": "string"}, "uygun": {"type": "boolean"}, "gozlem": {"type": "string"}}}}}}
+
+
+def nesne_denetle(yol, ogeler, gonder=None):
+    """Kareyi yapi kartina gore madde madde denetler: {gecti, uyum, maddeler}. Yanitlanmayan madde uygunsuz sayilir.
+    Kucuk yerel modelle dogruluk garanti edilmez: 'karta uyuyor' demektir, 'tarihsel olarak dogru' degil."""
+    liste = "\n".join(f"- {o['ad']}: {o['deger']}" for o in ogeler)
+    istem = ("This is a film frame. A real-world object must match this structure card. For EACH item decide whether the "
+             "object in the frame clearly matches it (uygun = true) or clearly contradicts it or is not visible (uygun = false), "
+             "and give a short observation in English. Use exactly the item names given.\n" + liste + "\nReply as JSON.")
+    ham = goru_json(yol, istem, DENETIM_SEMA, "nesne_denetimi", gonder=gonder, max_tokens=500).get("maddeler") or []
+    cevap = {str((m or {}).get("ad")): m for m in ham if isinstance(m, dict)}
+    maddeler = [{"ad": o["ad"], "uygun": bool(cevap.get(o["ad"], {}).get("uygun")),
+                 "gozlem": str(cevap.get(o["ad"], {}).get("gozlem") or "yanitlanmadi")[:160]} for o in ogeler]
+    uyum = round(sum(1 for m in maddeler if m["uygun"]) / max(1, len(maddeler)), 2)
+    return {"gecti": uyum >= ESIK_UYUM, "uyum": uyum, "maddeler": maddeler}

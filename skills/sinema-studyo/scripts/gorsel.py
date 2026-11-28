@@ -32,6 +32,9 @@ Komutlar:
   gorsel.py ekran icerik  <film> --shot sc02_sh03 --ad M3 (--dosya ekran.png|ekran.mp4 | --uret "<prompt>")
   gorsel.py ekran bindir  <film> --shot sc02_sh03 [--kaynak plaka.png|take.mp4] [-o out]
         tum ekranlari perspektifle bindirir (sabit kamera). Ekran ayarlari: parlaklik, tarama, opaklik
+  gorsel.py kaynak   <film> --nesne ID [--sorgu "..."] [--json]            gercek kaynak gorsel (Commons, lisansli) bul + goru modeliyle puanla
+  gorsel.py kaynak-sec <film> --nesne ID --dosya <foto> [--kaynak otomatik]   kaynagi sec, kaynaktan yapi karti uret
+  gorsel.py denetle  <goruntu.png> --film F --kart NESNE [--json]            kareyi nesnenin yapi kartina gore denetle
   gorsel.py denetle  <goruntu.png> [--kisi N] [--json]                       yerel goru modeliyle kisi sayisi (keyframe kapisi)
   gorsel.py motorlar                                                                 tanimli gorsel motorlari
 
@@ -51,7 +54,9 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _kaynak_komut  # noqa: E402
 import _referans  # noqa: E402
+import _yapi  # noqa: E402
 import _tarif  # noqa: E402
 from _ortak import hata, json_oku, json_yaz  # noqa: E402
 
@@ -416,10 +421,12 @@ def k_revize(a):
     klasor = film / "01_bible" / "referans" / alan
     ek = {"karakter": "kart", "mekan": "plaka", "nesne": "gorunum", "isik": "isik"}[alan]
     klasor.mkdir(parents=True, exist_ok=True)
+    # f: gercek fotografin NESNE turevi (tek nesneli gorsel, pano degil: tek_gorunum kirpmaz); diger gruplar r
+    on = "f" if getattr(a, "foto", False) and alan == "nesne" else "r"
     sayi = 1
-    while (klasor / f"{ad}__{ek}__r{sayi}.png").exists():
+    while (klasor / f"{ad}__{ek}__{on}{sayi}.png").exists():
         sayi += 1
-    out = klasor / f"{ad}__{ek}__r{sayi}.png"
+    out = klasor / f"{ad}__{ek}__{on}{sayi}.png"
     if getattr(a, "foto", False):
         # Gercek yer/nesne fotografi: yalniz sekil ve oranlari referans al, tarife gore yeniden kur.
         prompt = (f"Using the real place or object shown in image 1 as the exact architectural reference, depict: {talimat}. "
@@ -660,7 +667,8 @@ def k_kare(a):
         r = _ortak.sureklilik_ref((cont.get("objects") or {}).get(pr))
         if r:
             refler.append(_referans.tek_gorunum(film / r))   # pano nesneyi dev boyutta kopyalatiyordu
-            adlar.append(f"the object from image {len(refler)} ({pr}; exact shape reference)")
+            kart = _yapi.kart_metni(_yapi.kart_oku((cont.get("objects") or {}).get(pr)))
+            adlar.append(f"the object from image {len(refler)} ({pr}; exact shape reference" + (f"; structure: {kart}" if kart else "") + ")")
         else:
             print(f"UYARI: {pr} icin onayli nesne referansi yok; sekil kayabilir (gorsel.py nesne).")
     loc = s.get("location")
@@ -712,7 +720,7 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False):
     yer = f"in the place shown in image {len(refler)} ({loc_rol})" if lr else (f"in {loc}" if loc else "")
     kimler = " and ".join(adlar) if adlar else "the scene"
     if grafik:
-        prompt = (f"Compose a single graphic design frame: {kimler} {yer}. {sahne}. Keep each referenced element's "
+        prompt = (f"{sahne}. Compose a single graphic design frame: {kimler} {yer}. Keep each referenced element's "
                   f"colors, palette, line weight, geometry and graphic style consistent with the reference images. {stil}.")
     else:
         kisi = sum(1 for x in adlar if x.startswith("the person from image"))
@@ -726,7 +734,7 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False):
                      "Each referenced object appears once, at its true full real-world scale within the place, never a "
                      "miniature, toy or scale model; an object reference sheet shows shape only. ")
         sayi += yok
-        prompt = (f"Compose a single film frame: {kimler} {yer}. {sahne}. {sayi}Keep each person's face, hair, body and "
+        prompt = (f"{sahne}. Compose a single film frame: {kimler} {yer}. {sayi}Keep each person's face, hair, body and "
                   f"clothing, and each referenced object's shape and details, exactly as in their reference image; keep the room textures, lighting mood and props "
                   f"consistent with the location image without copying its exact camera angle. {'' if insansiz else 'Correct human anatomy, natural hands. '}{stil}.")
     calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
@@ -992,6 +1000,20 @@ def k_denetle(a):
     p = Path(a.goruntu)
     if not p.exists():
         hata(f"goruntu yok: {a.goruntu}")
+    kart = getattr(a, "kart", None)
+    if kart:
+        film = _ortak.film_yolu(a.film)
+        ogeler = _yapi.kart_oku((json_oku(film / "continuity.json", {}).get("objects") or {}).get(kart))
+        if not ogeler:
+            hata(f"{kart} icin yapi karti yok")
+        try:
+            r = _referans.nesne_denetle(p, ogeler)
+        except (OSError, ValueError, KeyError) as e:
+            hata(f"nesne denetlenemedi (MLX-Serve goru modeli): {e}", 3)
+        sonuc = {"goruntu": str(p), "nesne": kart, **r}
+        print(json.dumps(sonuc, ensure_ascii=False) if a.json else
+              f"{p.name}: {kart} uyum {r['uyum']} -> {'GECTI' if r['gecti'] else 'KONTROL'}")
+        return
     try:
         kisi = _referans.kisi_say(p)
     except (OSError, ValueError, KeyError) as e:
@@ -1062,13 +1084,19 @@ def main():
     p.add_argument("--parlaklik", type=float, default=1.0); p.add_argument("--tarama", action="store_true")
     p.add_argument("--opaklik", type=float, default=1.0); p.add_argument("--dry-run", action="store_true")
     p = alt.add_parser("denetle"); p.add_argument("goruntu"); p.add_argument("--kisi", type=int)
+    p.add_argument("--film"); p.add_argument("--kart", help="nesne kimligi: kareyi continuity.json yapi_karti maddelerine gore denetler")
     p.add_argument("--json", action="store_true")
+    p = alt.add_parser("kaynak"); p.add_argument("film"); p.add_argument("--nesne", required=True); p.add_argument("--tarif")
+    p.add_argument("--sorgu"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("kaynak-sec"); p.add_argument("film"); p.add_argument("--nesne", required=True); p.add_argument("--dosya", required=True)
+    p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen"); p.add_argument("--json", action="store_true")
     alt.add_parser("motorlar")
     a = ap.parse_args()
     if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):
         hata("--bolge x,y,w,h veya --maske gerekli")
     {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "isik": k_isik, "kare-al": k_kare_al, "foto-ekle": k_foto_ekle, "nesne-plan": k_nesne_plan, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
-     "denetle": k_denetle, "motorlar": k_motorlar}[a.komut](a)
+     "denetle": k_denetle, "motorlar": k_motorlar,
+     "kaynak": _kaynak_komut.k_kaynak, "kaynak-sec": _kaynak_komut.k_kaynak_sec}[a.komut](a)
 
 
 if __name__ == "__main__":

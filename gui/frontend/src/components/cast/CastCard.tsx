@@ -1,5 +1,5 @@
 import { mediaUrl } from '../../api';
-import { enOf, refOf, titleOf, trOf, type Candidate } from '../../lib/cast';
+import { dict, enOf, refOf, titleOf, trOf, TUR_ETIKET, type Candidate } from '../../lib/cast';
 import { AutoText } from '../AutoText';
 
 interface Props {
@@ -32,6 +32,11 @@ export function CastCard({ slug, id, value, candidates, busy, working, onTr, onT
         <div className="cast-head">
           <strong>{titleOf(id, value)}</strong>
           <span className={`cast-chip st-${status}`}>{label}</span>
+          {dict(value).kritik === true && (
+            <span className="cast-chip realism-badge" title="Referans gerçek bir kaynak görselden türetilir">
+              Gerçekçilik kritik{dict(value).tur ? ` · ${TUR_ETIKET[String(dict(value).tur)] || String(dict(value).tur)}` : ''}
+            </span>
+          )}
         </div>
         <AutoText value={tr} placeholder={enOf(value) ? 'Türkçe tarif ekleyin (İngilizce tarif var)' : 'Türkçe tarif: kim, nasıl görünüyor?'}
           aria-label={`${id} Türkçe tarifi`} onChange={(e) => onTr(e.target.value)} onBlur={(e) => onTrBlur(e.target.value)} />

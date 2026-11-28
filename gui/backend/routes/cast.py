@@ -25,6 +25,8 @@ from ..readers import read_continuity
 from ..runner import runner
 from .intent import _image_job_running
 
+import _yapi  # skill module (on sys.path via brief_draft)  # isort: skip
+
 router = APIRouter(tags=["cast"])
 
 # group -> (gorsel.py sub-command, folder name, file marker)
@@ -86,7 +88,7 @@ def _candidates(film: Path, folder: str, ad: str) -> list[dict[str, str]]:
     files = sorted((p for p in kl.glob(f"{ad}__*") if p.suffix.lower() in IMG_SUFFIX),
                    key=lambda p: p.stat().st_mtime, reverse=True) if kl.exists() else []
     return [{"rel_path": str(p.relative_to(film)), "name": p.name, "kind": _kind(p.name),
-             "revize": _kind(p.name) == "revize"} for p in files]
+             "revize": _kind(p.name) in ("revize", "turetilmis")} for p in files]
 
 
 IMG_SUFFIX = {".png", ".jpg", ".jpeg", ".webp"}
@@ -97,6 +99,8 @@ def _kind(name: str) -> str:
         return "foto"
     if "__kare__" in name:
         return "storyboard"
+    if re.search(r"__f\d+\.png$", name):   # gercek kaynaktan turetilmis nesne referansi (tek nesneli gorsel)
+        return "turetilmis"
     return "revize" if re.search(r"__r\d+\.png$", name) else "aday"
 
 
@@ -112,6 +116,11 @@ def _entry(film_slug: str, group: str, ad: str) -> dict[str, Any]:
     if isinstance(raw, dict):
         return dict(raw)
     return {"description": raw} if isinstance(raw, str) else {}
+
+
+def _structure_text(entry: dict[str, Any]) -> str:
+    """Gerceklik kritik nesnenin yapi karti tek satir (bos kart: bos metin)."""
+    return _yapi.kart_metni(_yapi.kart_oku(entry))
 
 
 def _guard_gpu() -> None:
@@ -155,7 +164,8 @@ async def get_cast(slug: str) -> dict[str, Any]:
             e = raw if isinstance(raw, dict) else {"description": raw if isinstance(raw, str) else ""}
             items.append({"id": ad, "tr": str(e.get("tr") or ""),
                           "description": str(e.get("description") or e.get("lock_tokens") or e.get("tarif") or ""),
-                          "ref": e.get("ref") or None, "candidates": _candidates(film, folder, ad)})
+                          "ref": e.get("ref") or None, "candidates": _candidates(film, folder, ad),
+                          "kritik": bool(e.get("kritik")), "tur": str(e.get("tur") or "")})
         out[group] = items
     return out
 
@@ -294,7 +304,9 @@ async def post_from_photo(slug: str, group: str, ad: str, body: FromPhotoRequest
     en = str(_entry(slug, group, ad).get("description") or "").strip()
     if not en:
         raise HTTPException(status_code=422, detail="Once Turkce tarifi yazin ve kaydedin; uretim tarife gore yapilir.")
-    await _gorsel(["revize", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak), "--talimat", en, "--foto"])
+    kart = _structure_text(_entry(slug, group, ad))
+    await _gorsel(["revize", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak), "--talimat",
+                   en + (f". Structure: {kart}" if kart else ""), "--foto"])
     return {"candidates": _candidates(film, folder, ad)}
 
 

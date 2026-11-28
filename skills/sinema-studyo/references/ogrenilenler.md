@@ -144,3 +144,13 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Efekt suresince muzik `muzik_kisma_db` (varsayilan 5 dB) kisilir; 80 ms rampa. `edit.json`'da ikisi de ayarlanir, `muzik_kisma_db: 0` kapatir. Ortam (`ambience`) dokunulmaz.
   - Olculen sonuc (v03): efekt-muzik farki olay01 -10,7 -> +4,8 dB, olay02 -1,9 -> +3,6 dB; efektsiz bolge degismedi.
   - Senkronu ve "alakali mi" sorusunu olcum cozemez: kulakla onay yonetmendedir. Eski kurgu surumleri `05_kurgu/rough/_arsiv/` altina tasinir; surum numarasi arsivi de sayar, geri donmez.
+
+## 22. Gerceklik Kritik Nesne: Referans Gercek Kaynaktan Turetilir, Kareler Yapi Kartina Gore Denetlenir
+- **Sorun (Kalyon kabul denemesi, 27.11.2026):** Gorsel model (FLUX.2 klein 4B) gemi yapisini bilmiyor; nesne referansi ayni modelle sifirdan cizilince karikatur her kareye kopyalandi. Tarif/istem duzeltmesi cozmedi (ders 20).
+- **Kalici Kural:**
+  - Nesne turu (`tasit`, `yapi`, `silah`, `donem_esya` = gerceklik kritik; `urun`, `arac_gerec`, `diger` = sicradan) sureklilik onerisinde modelden alinir ama KARAR sabit listeye aittir (`_sureklilik.KRITIK_TURLER`); yonetmen GUI'den degistirir (`kritik_kaynak: yonetmen`).
+  - Kritik nesnede pilot `kaynaklar` adimi: Commons'ta lisansli (PD/CC0/CC BY/CC BY-SA, NC/ND yok) gercek gorsel ara -> goru modeliyle 0-10 puanla -> >= 6 ise otomatik sec -> kaynaktan yapi karti (`_yapi.py`) -> referans `revize --foto` ile KAYNAKTAN turetilir (`__f<n>`, sifirdan cizim yok). Kaynak yok/ag yok pilotu durdurmaz: sicradan akisa duser, uyari + GUI'de "fotograf ekleyin".
+  - Keyframe kapisi kisi sayisina ek olarak nesneyi yapi kartina gore madde madde denetler (`gorsel denetle --kart`, esik %60); tutmazsa seed 43, sonra `keyframe_kontrol: gerekli` + `keyframe_denetim` (GUI'de neden gorunur).
+  - Kamera cumlesi (kadraj/aci/hareket) kare isteminin BASINDA (ortada kayboluyordu).
+- **Gercek Commons bulgulari (28.11.2026) [olculdu]:** "Ottoman galleon" Kosova Hora koy fotograflari dondurdu; "galleon ship painting" gercek kamu malı gemi resimleri; sonuclara PDF/tarama sayfalari karisir (mime suzgeci sart); 5 kelimelik sorgular bos doner. Bu yuzden sorgular kisa ve sade uretilir, adaylar sorgular arasinda DONUSUMLU puanlanir (gurultulu ilk sorgu butceyi doldurmasin), goru modeli elemesi zorunludur.
+- **Sinir:** yerel kucuk modelle tarihsel dogruluk garanti edilmez; sistem "kaynaga benzer ve karta uyar" der. Kalici yol olculu 3B model (GLB/IFC, lisans onayi bekliyor). Goru modeli puanlamasi ve yapi karti kalitesi bu oturumda MLX-Serve kapali oldugu icin gercek modelle DENENMEDI.

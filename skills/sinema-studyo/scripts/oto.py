@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _gecis  # noqa: E402
+import _oto_kritik  # noqa: E402
 import _stil  # noqa: E402
 from _ses_zaman import hareket_tepesi, ses_yeniden_yerlestir  # noqa: E402
 
@@ -48,6 +49,7 @@ DURAK1_ADIMLAR = (
     "baglanti",
     "plan_taslagi",
     "niyet",             # Turkce plan notu -> Ingilizce kadraj/aksiyon/baslangic (keyframe istemi bunlardan kurulur)
+    "kaynaklar",         # gerceklik kritik nesne: gercek kaynak gorsel (Commons) + yapi karti; kaynak yoksa uyari
     "referanslar",       # her kimlik icin onizleme adayi + otomatik on-kilit
     "keyframes",         # her AI plani icin keyframe adayi
     "ses_taslagi",
@@ -271,6 +273,7 @@ def durum_hesapla(film):
     referanslar_tamam = bool(oto.get("referanslar_tamam")) or (plan_var and bool(kimlikler) and not refsiz)
     ai_planlar = [s for s in gercek_planlar if str(s.get("engine") or "h3").lower() == "h3"]
     karesiz = [s for s in ai_planlar if not s.get("keyframe")]
+    kritik_n, kaynakli_n, kaynaksiz_n, bekleyen_n = _oto_kritik.kaynak_durumu(film)
     kartsiz = [s for s in ai_planlar if not s.get("niyet")]
     niyet_tamam = bool(oto.get("niyet_tamam")) or (plan_var and not kartsiz)
     keyframes_tamam = bool(oto.get("keyframes_tamam")) or (plan_var and not karesiz)
@@ -337,6 +340,13 @@ def durum_hesapla(film):
             "tamam" if niyet_tamam else "bekliyor",
             "otomatik" if any((s.get("niyet") or {}).get("kaynak") == "model" for s in ai_planlar) else None,
             f"{len(ai_planlar) - len(kartsiz)}/{len(ai_planlar)} AI plani kartli" if ai_planlar else "AI plani yok",
+        ),
+        _adim(
+            "kaynaklar", "Gercek Kaynaklar", 1, "mimari",
+            "tamam" if not bekleyen_n else "bekliyor",
+            "otomatik" if any(_oto_kritik.kritik_nesneler(film).get(n, {}).get("kaynak_secim") == "otomatik" for n in kaynakli_n) else None,
+            (f"{len(kaynakli_n)}/{len(kritik_n)} kritik nesne kaynakli" + (f", {len(kaynaksiz_n)} kaynaksiz" if kaynaksiz_n else ""))
+            if kritik_n else "Kritik nesne yok",
         ),
         _adim(
             "referanslar", "Referans Onizlemeleri", 1, "mimari",
@@ -596,7 +606,8 @@ def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
         mekan = _isik_mekani(film, k["id"]) if k["tur"] == "isik" else None
         if mekan:
             args += ["--mekan", mekan]   # ayni mekan yeniden isiklandirilir (deniz kiyisi terasi icat edilmez)
-        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", args)
+        kaynakli = _oto_kritik.referans_argv(film, k["id"]) if k["tur"] == "nesne" else None
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", kaynakli or args)   # kritik: kaynaktan turet
         aday = _satirdan_yol(out, "aday:") if rc == 0 else None
         if not aday:
             uyarilar.append(f"{k['id']}: onizleme uretilemedi ({(err or out or '').strip()[-120:]})")
@@ -629,30 +640,48 @@ def _kisi_denetle(kare, beklenen, runner_fn, calistirilan):
 
 
 def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):
-    """(kare, kontrol_gerekli): kisi sayisi plandaki karakter sayisina uyana dek en fazla iki seed denenir."""
+    """(kare, kontrol_gerekli, nesne_denetimi). Kapilar: plandaki karakter sayisi (kisi) ve gerceklik kritik nesnenin
+    yapi karti. Tutmazsa en fazla iki seed denenir; yine tutmazsa en az sorunlu kare secilir ve kontrol gerekli isaretlenir."""
+    def calis(adim, komut, args):
+        return _calistir_kaydet(runner_fn, calistirilan, adim, komut, args)
+
     beklenen = len(shot.get("characters") or [])
-    adaylar = []
+    nesneler = _oto_kritik.denetlenecek_nesneler(film, shot)
+    adaylar = []   # (agirlik, mesajlar, kare, denetim)
     for seed in KAPI_SEEDLERI:
         kare, cikti = _kare_uret_kaydet(film, shot["id"], seed, runner_fn, calistirilan)
         if not kare:
             if not adaylar:
                 uyarilar.append(f"{shot['id']}: keyframe uretilemedi ({cikti.strip()[-120:]})")
             break
-        if beklenen == 0:
-            return kare, False
-        kisi = _kisi_denetle(kare, beklenen, runner_fn, calistirilan)
-        if kisi is None:
-            uyarilar.append(f"{shot['id']}: kisi sayilamadi (goru modeli); keyframe'i gozle kontrol edin.")
-            return kare, False
-        if kisi == beklenen:
-            return kare, False
-        adaylar.append((abs(kisi - beklenen), kisi, kare))
+        agirlik, mesajlar, denetim = 0, [], {}
+        if beklenen:
+            kisi = _kisi_denetle(kare, beklenen, runner_fn, calistirilan)
+            if kisi is None:
+                uyarilar.append(f"{shot['id']}: kisi sayilamadi (goru modeli); keyframe'i gozle kontrol edin.")
+            elif kisi != beklenen:
+                agirlik += abs(kisi - beklenen)
+                mesajlar.append(f"{shot['id']}: keyframe'de {kisi} kisi var, beklenen {beklenen}; kontrol gerekli "
+                                "(Storyboard'da yeniden uretin ya da bolgesel duzeltin).")
+        for nid in nesneler:
+            gecti, sonuc = _oto_kritik.nesne_denetle(film, kare, nid, calis)
+            if gecti is None:
+                uyarilar.append(f"{shot['id']}: {nid} yapi karti denetlenemedi (goru modeli); keyframe'i gozle kontrol edin.")
+                continue
+            denetim[nid] = sonuc
+            if not gecti:
+                kotu = [m["ad"] for m in sonuc.get("maddeler") or [] if not m.get("uygun")]
+                agirlik += max(1, len(kotu))
+                mesajlar.append(f"{shot['id']}: {nid} yapi kartina uymuyor ({', '.join(kotu) or 'uyum dusuk'}); kontrol gerekli "
+                                "(Storyboard'da yeniden uretin, referansi ya da yapi kartini gozden gecirin).")
+        if not mesajlar:
+            return kare, False, denetim
+        adaylar.append((agirlik, mesajlar, kare, denetim))
     if not adaylar:
-        return None, False
-    _, kisi, kare = min(adaylar, key=lambda x: x[0])
-    uyarilar.append(f"{shot['id']}: keyframe'de {kisi} kisi var, beklenen {beklenen}; kontrol gerekli "
-                    "(Storyboard'da yeniden uretin ya da bolgesel duzeltin).")
-    return kare, True
+        return None, False, {}
+    _, mesajlar, kare, denetim = min(adaylar, key=lambda x: x[0])
+    uyarilar.extend(mesajlar)
+    return kare, True, denetim
 
 
 def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
@@ -663,14 +692,15 @@ def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
     for shot in sl.get("shots") or []:
         if _sablon_plan(shot) or shot.get("keyframe") or str(shot.get("engine") or "h3").lower() != "h3":
             continue
-        kare, kontrol = _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar)
+        kare, kontrol, denetim = _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar)
         if not kare:
             continue
         kp = Path(kare)
         rel = kp.resolve().relative_to(film.resolve()).as_posix() if kp.is_absolute() else kp.as_posix()
         guncel = _json_oku_sessiz(yol, {}) or {}
-        ek = {"keyframe": rel, "keyframe_kaynak": "otomatik", **({"keyframe_kontrol": "gerekli"} if kontrol else {})}
-        guncel["shots"] = [{**{k: v for k, v in x.items() if k != "keyframe_kontrol"}, **ek} if x.get("id") == shot["id"] else x
+        ek = {"keyframe": rel, "keyframe_kaynak": "otomatik", **({"keyframe_kontrol": "gerekli"} if kontrol else {}),
+              **({"keyframe_denetim": denetim} if denetim else {})}
+        guncel["shots"] = [{**{k: v for k, v in x.items() if k not in ("keyframe_kontrol", "keyframe_denetim")}, **ek} if x.get("id") == shot["id"] else x
                            for x in guncel.get("shots") or []]
         _ortak.json_yaz(yol, guncel)
     _oto_bayrak(film, keyframes_tamam=True)
@@ -698,6 +728,9 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
         return _baglanti_yurut(film, runner_fn, calistirilan, uyarilar)
     if adim_id == "niyet":
         return _niyet_yurut(film, runner_fn, calistirilan, uyarilar)
+    if adim_id == "kaynaklar":
+        return _oto_kritik.kaynaklar_yurut(
+            film, lambda aid, komut, args: _calistir_kaydet(runner_fn, calistirilan, aid, komut, args), uyarilar)
     if adim_id == "referanslar":
         return _referanslar_yurut(film, runner_fn, calistirilan, uyarilar)
     if adim_id == "keyframes":

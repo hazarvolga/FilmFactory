@@ -2,9 +2,24 @@
 export type Json = Record<string, unknown>;
 export type CastGroup = 'characters' | 'locations' | 'objects' | 'time_of_day';
 
-export type CandidateKind = 'aday' | 'revize' | 'storyboard' | 'foto';
+export type CandidateKind = 'aday' | 'revize' | 'storyboard' | 'foto' | 'turetilmis';
 export interface Candidate { rel_path: string; name: string; revize: boolean; kind: CandidateKind }
 export interface CastData { adaylar: Record<CastGroup, Record<string, Candidate[]>> }
+
+/** Gerçekçilik kritik nesne: kaynak adayı (Commons künyesi), yapı kartı maddesi ve panel verisi. */
+export interface SourceCandidate {
+  dosya: string; baslik: string; sayfa_url: string; yazar: string; lisans: string; lisans_url: string;
+  puan: number; gerekce: string; durum: 'aday' | 'secili';
+}
+export interface StructureItem { ad: string; deger: string }
+export interface RealismData {
+  kritik: boolean; tur: string; kritik_kaynak: string; kaynak_secili: string | null; kaynak_secim: string; kaynak_yok: string;
+  yapi_karti: { ogeler: StructureItem[]; kaynak: string };
+  kaynaklar: SourceCandidate[];
+}
+export const TUR_ETIKET: Record<string, string> = {
+  tasit: 'taşıt', yapi: 'yapı', silah: 'silah', donem_esya: 'dönem eşyası', urun: 'ürün', arac_gerec: 'araç gereç', diger: 'diğer',
+};
 
 export const dict = (v: unknown): Json =>
   v && typeof v === 'object' ? { ...(v as Json) } : typeof v === 'string' && v ? { description: v } : {};
