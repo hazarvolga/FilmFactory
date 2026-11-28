@@ -93,6 +93,7 @@ loader.parse(buf, '', (gltf) => {
 
   ready = true;
   renderFrame(0);
+  window.READY = true;
 }, (err) => {
   console.error('GLB parse failed:', err);
 });
@@ -112,7 +113,7 @@ function renderFrame(frameIdx) {
   renderer.render(scene, camera);
 }
 
-window.__cinecode_ready = () => ready;
+window.captureFrame = (frameIdx) => renderFrame(frameIdx);
 window.renderAt = (t, frameIdx) => {
   renderFrame(typeof frameIdx === 'number' ? frameIdx : Math.round(t * 24));
 };
