@@ -50,16 +50,21 @@ def _sahne_maddesi(o):
     return bool(ad & (SAHNE_GUCLU | SAHNE_ZAYIF) or deger & SAHNE_GUCLU)
 
 
-def kart_uret(nesne, tarif, kunye, gorsel, gonder=None):
-    """Kaynak gorselden (ve kunyesinden) 3-8 maddelik yapi karti; model yanitinin bozuk olmasi ValueError."""
+def kart_uret(nesne, tarif, kunye, gorsel, gonder=None, alanlar=None):
+    """Kaynak gorselden (ve kunyesinden) 3-8 maddelik yapi karti; model yanitinin bozuk olmasi ValueError.
+    alanlar: muhendislik tablosundan [{id, soru}]; gorunenler icin madde adi olarak bu kimlikler kullanilir."""
     baglam = " ".join(x for x in (str((kunye or {}).get("baslik") or ""), str((kunye or {}).get("aciklama") or "")) if x)[:400]
+    alan_metni = ""
+    if alanlar:
+        alan_metni = (" Use exactly these item names (ad) for the items that are visible, and skip the ones you cannot see: "
+                      + "; ".join(f"{a['id']} = {a['soru']}" for a in alanlar) + ".")
     istem = (f"This is a real reference image of: {tarif}. Source title/description: {baglam or 'none'}. Write a structure card of "
              f"{MIN_OGE + 2} to {MAKS_OGE} items that describe ONLY what is clearly visible and distinctive for this kind of object "
              "(for a ship: masts and rig, hull shape and proportions, decks and gun ports, period details; for a building or vehicle: "
              "its structural elements). Each item: ad = one lowercase English word or snake_case name, deger = a short English phrase "
              "(max 15 words). Do not invent details that are not visible. Use ONLY structure: never list weather, sea, waves, sky, clouds, "
              "smoke, spray, fire, flags, lighting, background or any scene or atmosphere element; those belong to the shot, not to the "
-             "object, and the same object must pass in other scenes. Reply as JSON.")
+             "object, and the same object must pass in other scenes." + alan_metni + " Reply as JSON.")
     try:
         ham = _referans.goru_json(gorsel, istem, KART_SEMA, "yapi_karti", gonder=gonder, max_tokens=500)
     except (KeyError, IndexError, TypeError) as exc:

@@ -62,12 +62,12 @@ def test_insan_yasagi_brief_satirindan_okunur():
     assert gorsel.insan_yasak_mi("- Yasaklar: logo, yazi") is False
 
 
-def test_tasit_referansinda_ilk_gorunus_yan_profil(tmp_path, monkeypatch):
+def test_tasit_referansi_pano_degil_sahne_karesi(tmp_path, monkeypatch):
     film = _film(tmp_path)
     yakala = []
     monkeypatch.setattr(gorsel, "calistir_motor", lambda islem, prompt, *a, **kw: yakala.append(prompt))
     gorsel.k_nesne(argparse.Namespace(film=str(film), ad="ottoman_galleon", tarif=None, aday=1, seed=42, dry_run=True, negatif=""))
-    assert "left to right: side profile" in yakala[0]
+    assert yakala[0].startswith("Cinematic film frame of three-masted Ottoman galleon") and "left to right" not in yakala[0]
     assert gorsel.tasit_mi("hand-held rugged tablet") is False
 
 

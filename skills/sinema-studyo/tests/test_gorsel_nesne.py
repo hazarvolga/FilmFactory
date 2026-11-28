@@ -36,12 +36,56 @@ def _a(film, **kw):
 
 
 def test_nesne_panosu_uc_gorunum_ve_nesne_negatifi(tmp_path, monkeypatch):
+    film, c = _film(tmp_path, monkeypatch, {"objects": {"tablet": "hand-held 11-inch rugged tablet"}})
+    gorsel.k_nesne(_a(film, ad="tablet"))
+    assert c[0]["islem"] == "t2i" and "Three views on one neutral dark grey" in c[0]["prompt"]
+    assert "hand-held 11-inch rugged tablet" in c[0]["prompt"] and c[0]["negatif"]
+    assert c[0]["cikti"].parent.name == "nesne" and c[0]["cikti"].name == "tablet__gorunum__s42.png"
+
+
+def test_tasit_referansi_sahne_karesi_kic_gorunur(tmp_path, monkeypatch):
+    """Olcum 28.11.2026: 3 gorunumlu pano gemiyi onden/arkadan ve kicsiz cizdi; tek sahne karesi 3 direk + kic fenerleri verdi."""
     film, c = _film(tmp_path, monkeypatch, {"objects": {"gemi": "a black 58-gun galleon"}})
     gorsel.k_nesne(_a(film))
-    # tasit (gemi): ilk gorunus yan profil; keyframe'e ilk gorunus gider (kalyon denemesi 27.11.2026)
-    assert c[0]["islem"] == "t2i" and "left to right: side profile (full broadside" in c[0]["prompt"]
-    assert "a black 58-gun galleon" in c[0]["prompt"] and "extra masts" in c[0]["negatif"]
-    assert c[0]["cikti"].parent.name == "nesne" and c[0]["cikti"].name == "gemi__gorunum__s42.png"
+    p = c[0]["prompt"]
+    assert len(c) == 1 and c[0]["islem"] == "t2i"
+    assert p.startswith("Cinematic film frame of a black 58-gun galleon")
+    assert "stern" in p and "lanterns" in p and "Three views" not in p
+    assert "front view" in c[0]["negatif"] and "extra masts" in c[0]["negatif"]
+    assert c[0]["cikti"].parent.name == "nesne" and c[0]["cikti"].name == "gemi__sahne__s42.png"
+
+
+def test_tasit_sahnesi_filmin_mekan_ve_saatini_kullanir(tmp_path, monkeypatch):
+    cont = {"objects": {"gemi": "a black galleon"}, "locations": {"stormy_sea": {"description": "a violent stormy sea"}},
+            "time_of_day": {"stormy_night": {"description": "pitch-black stormy night with lightning"}}}
+    film, c = _film(tmp_path, monkeypatch, cont)
+    gorsel.k_nesne(_a(film))
+    assert "a violent stormy sea" in c[0]["prompt"] and "pitch-black stormy night with lightning" in c[0]["prompt"]
+    assert "stormy_sea" not in c[0]["prompt"] and ".," not in c[0]["prompt"]
+
+
+def test_tasit_sahnesi_tarif_sonundaki_noktayi_atar(tmp_path, monkeypatch):
+    film, c = _film(tmp_path, monkeypatch, {"objects": {"gemi": "A black galleon with three masts."}})
+    gorsel.k_nesne(_a(film))
+    assert "three masts, seen from" in c[0]["prompt"] and ".," not in c[0]["prompt"]
+
+
+def test_gemi_olmayan_tasitta_kic_sozcugu_yok_arka_aci_var(tmp_path, monkeypatch):
+    film, c = _film(tmp_path, monkeypatch, {"objects": {"arac": "a matte-black armoured truck"}})
+    gorsel.k_nesne(_a(film, ad="arac"))
+    p = c[0]["prompt"]
+    assert p.startswith("Cinematic film frame of a matte-black armoured truck") and "stern" not in p and "rear" in p
+    assert c[0]["cikti"].name == "arac__sahne__s42.png"
+
+
+def test_sahne_adayinin_revizesi_sahne_isaretini_korur(tmp_path, monkeypatch):
+    """Revize `__gorunum__` adi alirsa genis sahne karesi keyframe'de pano gibi kirpilirdi."""
+    film, c = _film(tmp_path, monkeypatch, {})
+    png = film / "01_bible" / "referans" / "nesne" / "gemi__sahne__s42.png"
+    png.parent.mkdir(parents=True)
+    png.write_bytes(b"p")
+    gorsel.k_revize(_a(film, ad="gemi", nesne="gemi", dosya=str(png), talimat="add a second row of gun ports"))
+    assert c[-1]["cikti"].name == "gemi__sahne__r1.png"
 
 
 def test_onayla_nesne_ref_yazar_ve_tarifi_korur(tmp_path, monkeypatch):

@@ -297,26 +297,60 @@ def k_karakter(a):
           f"  gorsel.py onayla {a.film} --karakter {a.ad} --dosya <secilen>")
 
 
+from _sureklilik import GEMI  # noqa: E402
+SAHNE_NEGATIF = "front view, bow-on view, distorted masts, miniature model"
+
+
+def gemi_mi(tarif):
+    t = (tarif or "").lower()
+    return any(k in t for k in GEMI)
+
+
+def _sahne_baglami(cont):
+    """Filmin ilk mekan ve gun saati TARIFI (kimlik degil); tasit referansi filmin ortaminda cizilir."""
+    parca = []
+    for grup in ("locations", "time_of_day"):
+        kimlikler = list(((cont or {}).get(grup) or {}))
+        if kimlikler:
+            parca.append(_baglam_tarifi(cont, grup, kimlikler[0]).strip().rstrip(". "))
+    return ", ".join(p for p in parca if p)
+
+
+def _tasit_sahne_istemi(tarif, cont):
+    """Tasit referansi: panoyu degil tek sinematik kareyi ister. Olcum 28.11.2026: pano gemiyi onden, kicsiz ve tek
+    direkli cizdi; AMAT dilindeki sahne karesi 3 direk + gorunur kic fenerleri verdi."""
+    if gemi_mi(tarif):
+        bakis = ("seen from the stern quarter so the whole hull, every mast and the high stern with its glowing lanterns "
+                 "and carved galleries are clearly visible")
+    else:
+        bakis = "seen from a three-quarter rear angle so the whole vehicle and its rear details are clearly visible"
+    baglam = _sahne_baglami(cont)
+    tarif = tarif.strip().rstrip(". ")
+    return (f"Cinematic film frame of {tarif}, {bakis}" + (f", set in {baglam}" if baglam else "")
+            + ", photorealistic, dramatic low-key lighting, sharp detail, one single subject, zero distorted parts.")
+
+
 def k_nesne(a):
-    """Tekrar eden buyuk nesne ya da tasit (gemi, arac, kritik eşya) icin 3 gorunumlu referans panosu."""
+    """Tekrar eden buyuk nesne icin referans: tasitta tek sinematik sahne karesi, digerlerinde 3 gorunumlu pano."""
     film = _ortak.film_yolu(a.film)
     cont = json_oku(film / "continuity.json", {})
     tarif = a.tarif or _ortak.sureklilik_tarifi((cont.get("objects") or {}).get(a.ad, {}))
     if not tarif:
         hata(f"nesne tarifi yok: --tarif veya continuity.json objects.{a.ad}.description")
     kl = film / "01_bible" / "referans" / "nesne"
-    # tasitta ilk gorunus yan profil: keyframe'e tek (ilk) gorunus verilir, onden gemi tek direkli gorunuyordu
-    sira = ("side profile (full broadside, every mast and the whole hull visible), three-quarter front view, "
-            "three-quarter rear view" if tasit_mi(tarif) else
-            "three-quarter front view, side profile, three-quarter rear view")
-    prompt = (f"Object reference sheet of the same single {tarif}. Three views on one neutral dark grey seamless background, "
-              f"left to right: {sira}. Each view is its own full-frame "
-              "render of the same single object, identical in every detail and proportion; no dividing lines, borders, frames "
-              "or text. Even soft light, nothing else in the scene, faithful to the description with no invented parts.")
-    neg = negatif_listesi("nesne", cont, getattr(a, "negatif", ""))
+    tasit = tasit_mi(tarif)
+    if tasit:
+        prompt, ad_ek, w, h = _tasit_sahne_istemi(tarif, cont), "sahne", 1664, 928
+    else:
+        prompt = (f"Object reference sheet of the same single {tarif}. Three views on one neutral dark grey seamless background, "
+                  "left to right: three-quarter front view, side profile, three-quarter rear view. Each view is its own full-frame "
+                  "render of the same single object, identical in every detail and proportion; no dividing lines, borders, frames "
+                  "or text. Even soft light, nothing else in the scene, faithful to the description with no invented parts.")
+        ad_ek, w, h = "gorunum", 1664, 928
+    neg = negatif_listesi("nesne", cont, ", ".join(p for p in (getattr(a, "negatif", ""), SAHNE_NEGATIF if tasit else "") if p))
     for i in range(a.aday):
-        out = kl / f"{a.ad}__gorunum__s{a.seed + i}.png"
-        calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
+        out = kl / f"{a.ad}__{ad_ek}__s{a.seed + i}.png"
+        calistir_motor("t2i", prompt, out, w, h, a.seed + i, (), a.dry_run, neg)
         print(f"aday: {out}")
     print(f"Siradaki: gorsel.py onayla {a.film} --nesne {a.ad} --dosya <secilen>")
 
@@ -420,6 +454,8 @@ def k_revize(a):
         hata(f"aday dosyasi yok: {a.dosya}")
     klasor = film / "01_bible" / "referans" / alan
     ek = {"karakter": "kart", "mekan": "plaka", "nesne": "gorunum", "isik": "isik"}[alan]
+    if alan == "nesne" and "__sahne__" in kaynak.name:
+        ek = "sahne"     # genis sahne karesi `__gorunum__` adini alirsa keyframe'de pano gibi kirpilir
     klasor.mkdir(parents=True, exist_ok=True)
     # f: gercek fotografin NESNE turevi (tek nesneli gorsel, pano degil: tek_gorunum kirpmaz); diger gruplar r
     on = "f" if getattr(a, "foto", False) and alan == "nesne" else "r"

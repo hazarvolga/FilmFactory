@@ -22,6 +22,7 @@ from .cast import AD_RE
 from .intent import _image_job_running
 
 import _kaynak  # skill module  # isort: skip
+import _muhendislik as _muhendislik_tablo  # skill module  # isort: skip
 import _sureklilik  # skill module  # isort: skip
 import _yapi  # skill module  # isort: skip
 
@@ -66,12 +67,20 @@ def _nesne(slug: str, ad: str) -> dict[str, Any]:
     return dict(raw) if isinstance(raw, dict) else {"description": str(raw)}
 
 
+def _muhendislik(kayit: dict[str, Any], ad: str) -> dict[str, Any] | None:
+    """Nesne turunun muhendislik alanlari ve yapi kartinda hangilerinin bulundugu (tablo disi nesnede None)."""
+    alt = _sureklilik.alt_tur(str(kayit.get("tur") or ""), ad, str(kayit.get("description") or ""))
+    if alt is None:
+        return None
+    return {"alt_tur": alt["id"], "ad": alt["ad"], "alanlar": _muhendislik_tablo.alan_durumu(alt, _yapi.kart_oku(kayit))}
+
+
 def _payload(slug: str, ad: str) -> dict[str, Any]:
     kayit = _nesne(slug, ad)
     return {"kritik": bool(kayit.get("kritik")), "tur": str(kayit.get("tur") or ""), "kritik_kaynak": str(kayit.get("kritik_kaynak") or ""),
             "kaynak_secili": kayit.get("kaynak_secili") or None, "kaynak_secim": str(kayit.get("kaynak_secim") or ""),
             "kaynak_yok": str(kayit.get("kaynak_yok") or ""), "tarif_kelime": _sureklilik.tarif_kelime(kayit),
-            "yapi_karti": kayit.get("yapi_karti") or {"ogeler": [], "kaynak": ""},
+            "yapi_karti": kayit.get("yapi_karti") or {"ogeler": [], "kaynak": ""}, "muhendislik": _muhendislik(kayit, ad),
             "kaynaklar": _kaynak.kaynaklari_oku(get_project_dir(slug), ad)}
 
 

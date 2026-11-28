@@ -1,0 +1,499 @@
+{
+  "surum": 1,
+  "not": "Gercekler kaynakli taslaktir. 'dogrulandi': true olana kadar modele GIDERMEZ; onaylamak yonetmen/uzmanindir.",
+  "turler": {
+    "tasit": {
+      "alt_turler": [
+        {
+          "id": "gemi_yelkenli",
+          "ad": "sailing ship",
+          "anahtar": [
+            "galleon",
+            "ship",
+            "frigate",
+            "boat",
+            "vessel",
+            "carrack",
+            "galley",
+            "gemi",
+            "kalyon",
+            "tekne",
+            "kadirga"
+          ],
+          "min_kelime": 50,
+          "alanlar": [
+            {
+              "id": "masts",
+              "soru": "number of masts and the rig of each one (square-rigged or lateen)",
+              "anahtar": [
+                "mast"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "yards_sails",
+              "soru": "yards on every mast, how many sails each yard carries and their state (furled, reefed or set)",
+              "anahtar": [
+                "yard",
+                "sail",
+                "canvas"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "rigging",
+              "soru": "rigging as ordered engineering: ratlines in even ladders, shrouds, stays running taut to the bowsprit",
+              "anahtar": [
+                "ratline",
+                "shroud",
+                "stay",
+                "rigging"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "bowsprit",
+              "soru": "the long bowsprit and the head (figurehead or beakhead)",
+              "anahtar": [
+                "bowsprit",
+                "figurehead",
+                "beakhead"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "hull",
+              "soru": "hull colour, material, planking and length-to-beam proportion",
+              "anahtar": [
+                "hull"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "gunports",
+              "soru": "rows and count of gun ports along the flank",
+              "anahtar": [
+                "gun port",
+                "gunport",
+                "gun-port"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "stern",
+              "soru": "the raised stern castle with carved stern galleries and stern windows",
+              "anahtar": [
+                "stern"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "lanterns",
+              "soru": "number and position of the glowing stern lanterns",
+              "anahtar": [
+                "lantern"
+              ],
+              "sayilabilir": true
+            }
+          ],
+          "gerceklar": [
+            {
+              "metin": "A typical galleon had three masts: square sails on the foremast and mainmast and a lateen sail on the mizzenmast.",
+              "kaynak": "https://en.wikipedia.org/wiki/Galleon",
+              "dogrulandi": false
+            },
+            {
+              "metin": "Larger galleons sometimes added a fourth mast, usually another lateen-rigged mizzen called the bonaventure mizzen.",
+              "kaynak": "https://en.wikipedia.org/wiki/Galleon",
+              "dogrulandi": false
+            },
+            {
+              "metin": "Compared with the carrack, the galleon had lower, less cumbersome fore- and sterncastles and a greater length relative to its beam; its main guns fired in broadsides.",
+              "kaynak": "https://www.britannica.com/technology/carrack",
+              "dogrulandi": false
+            },
+            {
+              "metin": "OPEN QUESTION, not confirmed for Ottoman ships: 'kalyon' was a general Ottoman term for a large sailing warship; Ottoman galleon building grew mainly from the mid-17th century, and no source found confirms that Ottoman kalyons carried the same lateen mizzen arrangement as European galleons.",
+              "kaynak": "https://open.metu.edu.tr/bitstream/handle/11511/45023/index.pdf",
+              "dogrulandi": false
+            }
+          ]
+        },
+        {
+          "id": "kara_arac",
+          "ad": "land vehicle",
+          "anahtar": [
+            "car",
+            "truck",
+            "bus",
+            "train",
+            "tram",
+            "locomotive",
+            "van",
+            "motorcycle",
+            "bicycle",
+            "tank",
+            "araba",
+            "arac",
+            "tren"
+          ],
+          "min_kelime": 40,
+          "alanlar": [
+            {
+              "id": "body",
+              "soru": "body type, proportions and distinctive shapes",
+              "anahtar": [
+                "body",
+                "chassis",
+                "cab",
+                "hull",
+                "carriage"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "wheels",
+              "soru": "number and placement of wheels, axles or tracks",
+              "anahtar": [
+                "wheel",
+                "axle",
+                "track",
+                "tyre",
+                "tire"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "colour_material",
+              "soru": "main colours and materials",
+              "anahtar": [
+                "colour",
+                "color",
+                "steel",
+                "paint",
+                "metal",
+                "black",
+                "white",
+                "red",
+                "green",
+                "grey",
+                "gray",
+                "blue"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "details",
+              "soru": "distinctive details such as lights, windows, markings",
+              "anahtar": [
+                "light",
+                "window",
+                "grille",
+                "marking",
+                "door"
+              ],
+              "sayilabilir": true
+            }
+          ],
+          "gerceklar": []
+        },
+        {
+          "id": "hava_arac",
+          "ad": "aircraft",
+          "anahtar": [
+            "aircraft",
+            "airplane",
+            "plane",
+            "helicopter",
+            "jet",
+            "glider",
+            "ucak"
+          ],
+          "min_kelime": 40,
+          "alanlar": [
+            {
+              "id": "wings_rotors",
+              "soru": "wing or rotor layout and count",
+              "anahtar": [
+                "wing",
+                "rotor",
+                "propeller"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "fuselage",
+              "soru": "fuselage shape and canopy",
+              "anahtar": [
+                "fuselage",
+                "canopy",
+                "cockpit"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "tail",
+              "soru": "tail and control surfaces",
+              "anahtar": [
+                "tail",
+                "fin",
+                "stabilizer",
+                "stabiliser"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "colour_material",
+              "soru": "main colours, materials and markings",
+              "anahtar": [
+                "colour",
+                "color",
+                "metal",
+                "marking",
+                "paint",
+                "aluminium",
+                "aluminum"
+              ],
+              "sayilabilir": false
+            }
+          ],
+          "gerceklar": []
+        },
+        {
+          "id": "genel_tasit",
+          "ad": "vehicle",
+          "anahtar": [],
+          "varsayilan": true,
+          "min_kelime": 35,
+          "alanlar": [
+            {
+              "id": "body",
+              "soru": "body shape and proportions",
+              "anahtar": [
+                "body",
+                "hull",
+                "frame",
+                "chassis"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "propulsion",
+              "soru": "wheels, tracks, sails, wings or other means of movement and their count",
+              "anahtar": [
+                "wheel",
+                "track",
+                "sail",
+                "wing",
+                "propeller",
+                "engine"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "colour_material",
+              "soru": "main colours and materials",
+              "anahtar": [
+                "colour",
+                "color",
+                "metal",
+                "wood",
+                "steel",
+                "paint"
+              ],
+              "sayilabilir": false
+            }
+          ],
+          "gerceklar": []
+        }
+      ]
+    },
+    "yapi": {
+      "alt_turler": [
+        {
+          "id": "genel_yapi",
+          "ad": "building or landmark",
+          "anahtar": [],
+          "varsayilan": true,
+          "min_kelime": 40,
+          "alanlar": [
+            {
+              "id": "storeys_bays",
+              "soru": "number of storeys and the rhythm of bays or windows",
+              "anahtar": [
+                "storey",
+                "story",
+                "floor",
+                "bay",
+                "window",
+                "arch"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "roof",
+              "soru": "roof shape and any domes, towers, minarets or spires with their count",
+              "anahtar": [
+                "roof",
+                "dome",
+                "tower",
+                "minaret",
+                "spire",
+                "gable"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "facade_material",
+              "soru": "facade material and colour",
+              "anahtar": [
+                "stone",
+                "brick",
+                "concrete",
+                "marble",
+                "wood",
+                "plaster",
+                "glass",
+                "facade",
+                "façade"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "entrance",
+              "soru": "entrance and the most distinctive ornament",
+              "anahtar": [
+                "entrance",
+                "portal",
+                "gate",
+                "door",
+                "ornament",
+                "column"
+              ],
+              "sayilabilir": true
+            }
+          ],
+          "gerceklar": []
+        }
+      ]
+    },
+    "silah": {
+      "alt_turler": [
+        {
+          "id": "genel_silah",
+          "ad": "weapon",
+          "anahtar": [],
+          "varsayilan": true,
+          "min_kelime": 30,
+          "alanlar": [
+            {
+              "id": "form",
+              "soru": "overall form with barrel, blade or limb length relative to the whole",
+              "anahtar": [
+                "barrel",
+                "blade",
+                "limb",
+                "stock",
+                "hilt",
+                "shaft",
+                "length"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "mechanism",
+              "soru": "firing or striking mechanism and main parts",
+              "anahtar": [
+                "lock",
+                "mechanism",
+                "trigger",
+                "guard",
+                "hammer",
+                "string",
+                "grip"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "materials",
+              "soru": "materials, finish and period ornament",
+              "anahtar": [
+                "steel",
+                "wood",
+                "iron",
+                "brass",
+                "silver",
+                "engrav",
+                "inlay",
+                "leather"
+              ],
+              "sayilabilir": false
+            }
+          ],
+          "gerceklar": []
+        }
+      ]
+    },
+    "donem_esya": {
+      "alt_turler": [
+        {
+          "id": "genel_donem_esya",
+          "ad": "period artifact or costume piece",
+          "anahtar": [],
+          "varsayilan": true,
+          "min_kelime": 30,
+          "alanlar": [
+            {
+              "id": "parts",
+              "soru": "its parts and how they fit together",
+              "anahtar": [
+                "part",
+                "piece",
+                "layer",
+                "panel",
+                "strap",
+                "buckle",
+                "handle",
+                "lid"
+              ],
+              "sayilabilir": true
+            },
+            {
+              "id": "materials",
+              "soru": "materials, colours and surface wear",
+              "anahtar": [
+                "silk",
+                "wool",
+                "linen",
+                "leather",
+                "metal",
+                "wood",
+                "brass",
+                "cotton",
+                "fabric",
+                "ceramic",
+                "glass"
+              ],
+              "sayilabilir": false
+            },
+            {
+              "id": "ornament",
+              "soru": "period ornament, patterns and the era or culture",
+              "anahtar": [
+                "pattern",
+                "embroider",
+                "ornament",
+                "century",
+                "ottoman",
+                "period",
+                "engrav"
+              ],
+              "sayilabilir": false
+            }
+          ],
+          "gerceklar": []
+        }
+      ]
+    }
+  }
+}

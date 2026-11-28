@@ -16,11 +16,15 @@ export interface SourceCandidate {
   puan: number; gerekce: string; durum: 'aday' | 'secili';
 }
 export interface StructureItem { ad: string; deger: string }
+export interface EngineeringField { id: string; soru: string; var: boolean }
+export interface EngineeringInfo { alt_tur: string; ad: string; alanlar: EngineeringField[] }
 export interface RealismData {
   kritik: boolean; tur: string; kritik_kaynak: string; kaynak_secili: string | null; kaynak_secim: string; kaynak_yok: string;
   /** İngilizce tarifin kelime sayısı: kısa tarif (< 25) referansın maket gibi çıkmasının ana nedeni. */
   tarif_kelime: number;
   yapi_karti: { ogeler: StructureItem[]; kaynak: string };
+  /** Tür tablosundaki mühendislik alanları ve yapı kartında hangilerinin bulunduğu (tablo dışı nesnede null). */
+  muhendislik: EngineeringInfo | null;
   kaynaklar: SourceCandidate[];
 }
 export interface EnrichSuggestion { oneri: string; kelime: number; onceki_kelime: number }

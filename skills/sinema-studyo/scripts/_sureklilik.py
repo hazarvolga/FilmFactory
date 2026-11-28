@@ -10,6 +10,7 @@ import re
 import urllib.error
 from pathlib import Path
 
+import _muhendislik
 import _ortak
 import _yorumcu
 
@@ -155,10 +156,11 @@ def temizle(ham, brief_md, plan_idleri):
 ZENGIN_MIN_KELIME, ZENGIN_MAKS_KELIME = 15, 120
 
 ZENGIN_SISTEM = """You are a film production designer. Rewrite the object description as a 30 to 60 words visual specification in ENGLISH
-for an image model that does not know this kind of object. Include: exact counts (masts, gun ports, wheels, towers, windows),
-main colours, materials, silhouette and proportions, the distinctive details and the era or nation. Keep every fact already in the
-current description or the structure card; never add weather, lighting, sea, smoke or any scene element. One flowing noun phrase,
-no list, no sentence about the film. Return only the JSON."""
+(50 to 80 words for a ship or vehicle) for an image model that does not know this kind of object. Include exact counts, main
+colours, materials, shape and proportions, the distinctive details and the era or nation. Cover every item of the engineering
+checklist below when one is given. Never use the word silhouette: it makes the model draw a flat shape instead of the object.
+Keep every fact already in the current description or the structure card; never add weather, lighting, sea, smoke or any scene
+element. One flowing noun phrase, no list, no sentence about the film. Return only the JSON."""
 ZENGIN_SEMA = {"type": "object", "additionalProperties": False, "required": ["tarif"], "properties": {"tarif": {"type": "string"}}}
 
 
@@ -169,15 +171,35 @@ def tarif_kelime(kayit):
     return len(str(kayit or "").split())
 
 
-def zenginlestir(nesne, tarif, tur="", yapi=None, gonder=None):
-    """Mevcut kisa tarifi 30-60 kelimelik gorsel sartnameye genisletir (kayit YAPMAZ; yonetmen onaylar). OneriHatasi: 502 yanit, 503 model."""
-    kart = "; ".join(f"{o['ad']}: {o['deger']}" for o in yapi or [])
-    mesaj = (f"OBJECT: {nesne}\nKIND: {tur or 'unknown'}\nCURRENT DESCRIPTION: {tarif}\n"
-             + (f"STRUCTURE CARD (must stay true): {kart}\n" if kart else ""))
-    govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": 500,
-             "messages": [{"role": "system", "content": ZENGIN_SISTEM}, {"role": "user", "content": mesaj}],
-             "response_format": {"type": "json_schema", "json_schema": {"name": "zengin_tarif", "strict": True, "schema": ZENGIN_SEMA}}}
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+GEMI = ("ship", "galleon", "boat", "vessel", "frigate", "gemi", "kalyon", "tekne")
+ZENGIN_DENEME = 3
+
+
+def gemi_mi(*metinler):
+    t = " ".join(str(m or "") for m in metinler).lower()
+    return any(k in t for k in GEMI)
+
+
+def tur_cikar(tur, *metinler):
+    """Kayitli tur tabloda varsa o; kayitsizsa (eski filmler) gemi sozcuklerinden 'tasit'; aksi halde None (kontrol listesi yok)."""
+    tablo = _muhendislik.yukle()["turler"]
+    if tur in tablo:
+        return tur
+    return "tasit" if gemi_mi(*metinler) else None
+
+
+def alt_tur(tur, nesne, tarif, kart=""):
+    cikarilan = tur_cikar(tur, nesne, tarif, kart)
+    return _muhendislik.alt_tur(_muhendislik.yukle(), cikarilan, nesne, tarif, kart) if cikarilan else None
+
+
+def zengin_sistem(tur, nesne="", tarif="", kart=""):
+    """Temel kural + (varsa) tur/alt tur muhendislik kontrol listesi ve dogrulanmis gercekler."""
+    alt = alt_tur(tur, nesne, tarif, kart)
+    return ZENGIN_SISTEM + ("\n\n" + _muhendislik.istem_blogu(alt) if alt else "")
+
+
+def _tarif_iste(govde, gonder):
     try:
         metin = str(json.loads(gonder(govde)["choices"][0]["message"]["content"]).get("tarif") or "").strip()
     except (urllib.error.URLError, OSError) as exc:
@@ -190,6 +212,38 @@ def zenginlestir(nesne, tarif, tur="", yapi=None, gonder=None):
     if not ZENGIN_MIN_KELIME <= kelime <= ZENGIN_MAKS_KELIME:
         raise OneriHatasi(502, f"Model beklenmedik uzunlukta tarif yazdi ({kelime} kelime); tekrar deneyin.")
     return metin
+
+
+def zenginlestir(nesne, tarif, tur="", yapi=None, gonder=None):
+    """Mevcut kisa tarifi gorsel sartnameye genisletir (kayit YAPMAZ; yonetmen onaylar). Tasitta (gemi: kic, yelken, donanim)
+    eksik sartname geri bildirimle en fazla ZENGIN_DENEME kez yeniden istenir; hala zayifsa en uzun aday doner.
+    OneriHatasi: 502 yanit, 503 model."""
+    kart = "; ".join(f"{o['ad']}: {o['deger']}" for o in yapi or [])
+    mesaj = (f"OBJECT: {nesne}\nKIND: {tur or 'unknown'}\nCURRENT DESCRIPTION: {tarif}\n"
+             + (f"STRUCTURE CARD (must stay true): {kart}\n" if kart else ""))
+    alt = alt_tur(tur, nesne, tarif, kart)
+    sistem = zengin_sistem(tur, nesne, tarif, kart)
+    mesajlar = [{"role": "system", "content": sistem}, {"role": "user", "content": mesaj}]
+    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    en_iyi, en_iyi_eksik = "", None
+    for deneme in range(ZENGIN_DENEME):
+        govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": 700, "messages": mesajlar,
+                 "response_format": {"type": "json_schema", "json_schema": {"name": "zengin_tarif", "strict": True, "schema": ZENGIN_SEMA}}}
+        try:
+            metin = _tarif_iste(govde, gonder)
+        except OneriHatasi:
+            if en_iyi:           # onceki yeterli yanit varsa sonraki denemenin hatasi onu bozmaz
+                break
+            raise
+        eksik = _muhendislik.eksikler(metin, alt) if alt else []
+        if en_iyi_eksik is None or (len(eksik), -tarif_kelime(metin)) < (len(en_iyi_eksik), -tarif_kelime(en_iyi)):
+            en_iyi, en_iyi_eksik = metin, eksik
+        if not eksik:
+            break
+        mesajlar = mesajlar + [{"role": "assistant", "content": json.dumps({"tarif": metin})},
+                               {"role": "user", "content": "That specification is too weak: " + "; ".join(eksik)
+                                + ". Rewrite it fixing exactly that; keep every fact already given. Return only the JSON."}]
+    return en_iyi
 
 
 def yaz(film, oneri, kaynak="otomatik"):

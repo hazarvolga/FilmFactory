@@ -792,3 +792,4 @@ html, body, #root {
 
 .realism-desc { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .realism-desc textarea { width: 100%; }
+.struct-missing { display: flex; flex-direction: column; gap: 4px; }

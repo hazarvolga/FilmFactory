@@ -253,3 +253,17 @@ def test_tarif_yaz_dogrulama():
     assert client.put(f"{BASE}/description", json={"en": "ship"}).status_code == 422                                          # cok kisa
     assert client.put(f"{BASE}/description", json={"en": "x " * 200}).status_code == 422                                      # cok uzun
     assert client.put(f"/api/projects/{LEGACY_FILM}/cast/objects/yok/description", json={"en": ZENGIN}).status_code == 404
+
+
+def test_realism_muhendislik_alanlari_eksikleri_isaretler():
+    m = client.get(f"{BASE}/realism").json()["muhendislik"]
+    assert m["alt_tur"] == "gemi_yelkenli" and {a["id"] for a in m["alanlar"]} >= {"masts", "stern", "lanterns", "gunports"}
+    assert all(a["var"] is False for a in m["alanlar"])                     # kart henuz yok
+    assert client.put(f"{BASE}/structure", json={"ogeler": [{"ad": "masts", "deger": "three masts"}]}).status_code == 200
+    var = {a["id"]: a["var"] for a in client.get(f"{BASE}/realism").json()["muhendislik"]["alanlar"]}
+    assert var["masts"] is True and var["stern"] is False
+
+
+def test_realism_muhendislik_tablo_disi_nesnede_bos():
+    r = client.get(f"/api/projects/{LEGACY_FILM}/cast/objects/tablet/realism").json()
+    assert r["muhendislik"] is None

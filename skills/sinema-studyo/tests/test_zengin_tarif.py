@@ -118,3 +118,101 @@ def test_kart_uret_hepsi_sahneyse_hata(tmp_path):
 def test_yonetmen_karti_sahne_sozcugu_icerse_elenmez():
     # yonetmenin elle yazdigi madde sessizce atilmaz (suzgec yalniz model ciktisina uygulanir)
     assert _yapi.kart_dogrula([{"ad": "flag", "deger": "red flag on the mainmast"}]) == [{"ad": "flag", "deger": "red flag on the mainmast"}]
+
+
+def test_zengin_sistem_tasitta_kic_ister_siluet_yasak():
+    """Olcum 28.11.2026: 'silhouette' sozcugu modeli govde yerine siluete cekti; kic belirsiz kaldi."""
+    sistem = su.zengin_sistem("tasit", "Ottoman galleon")
+    assert "stern" in sistem and "lantern" in sistem
+    assert "never" in sistem.lower() and "silhouette" in sistem
+    assert "50 to 80" in sistem
+
+
+GUCLU_GEMI = ("colossal pitch-black three-masted 17th-century Ottoman war galleon, dark tarred hull with two rows of square gun ports, "
+              "three tall straight masts each carrying two yards with furled dark canvas sails, ratlines and shrouds in even ladders, "
+              "taut stays running to a long bowsprit, high raised stern castle with carved gilded stern galleries, stern windows "
+              "and glowing warm stern lanterns")
+ZAYIF_GEMI = ("A towering 17th-century Ottoman galleon with a high, dark wood hull shape, supported by three tall masts fitted with "
+              "square rigging, and multiple gun ports lining its flanks, featuring large canvas sails partially set.")
+
+
+def _sirali(*yanitlar):
+    """Her cagride siradaki yaniti verir; gelen govdeleri kaydeder."""
+    govdeler, kuyruk = [], list(yanitlar)
+
+    def gonder(govde):
+        govdeler.append(govde)
+        return {"choices": [{"message": {"content": json.dumps({"tarif": kuyruk.pop(0) if len(kuyruk) > 1 else kuyruk[0]})}}]}
+    return gonder, govdeler
+
+
+def test_zayif_gemi_tarifi_geri_bildirimle_yeniden_denenir():
+    """28.11.2026: model 25 kelimeyi 34'e cikardi, kic/fener/yelken yoktu; tarif zorlanmali."""
+    gonder, govdeler = _sirali(ZAYIF_GEMI, GUCLU_GEMI)
+    m = su.zenginlestir("galyon", "Ottoman galleon", tur="tasit", gonder=gonder)
+    assert m == GUCLU_GEMI and len(govdeler) == 2
+    geri = json.dumps(govdeler[1]["messages"], ensure_ascii=False)
+    assert "stern" in geri and ZAYIF_GEMI[:30] in geri         # onceki zayif yanit ve eksikler modele soylenir
+
+
+def test_guclu_gemi_tarifi_tek_cagriyla_kabul_edilir():
+    gonder, govdeler = _sirali(GUCLU_GEMI)
+    assert su.zenginlestir("galyon", "Ottoman galleon", tur="tasit", gonder=gonder) == GUCLU_GEMI and len(govdeler) == 1
+
+
+def test_surekli_zayif_tarif_en_uzun_adayla_doner_hata_vermez():
+    gonder, govdeler = _sirali(ZAYIF_GEMI, ZAYIF_GEMI + " Its hull is weathered.", ZAYIF_GEMI)
+    m = su.zenginlestir("galyon", "Ottoman galleon", tur="tasit", gonder=gonder)
+    assert m == ZAYIF_GEMI + " Its hull is weathered." and len(govdeler) == 3
+
+
+MUSKET = ("a long Ottoman flintlock musket with a 42-inch blued steel barrel, a walnut stock, a brass lock mechanism with a "
+          "steel hammer, a trigger guard and a grip, engraved silver inlay along the stock and a worn leather sling")
+
+
+def test_gemi_olmayan_nesnede_kic_zorlamasi_yok():
+    gonder, govdeler = _sirali(MUSKET)
+    su.zenginlestir("silah", "a long flintlock musket", tur="silah", gonder=gonder)
+    assert len(govdeler) == 1
+    assert "stern" not in govdeler[0]["messages"][0]["content"] and "ENGINEERING CHECKLIST for a weapon" in govdeler[0]["messages"][0]["content"]
+
+
+def test_tur_bos_ise_gemi_tarifinden_tasit_cikarilir():
+    gonder, govdeler = _sirali(ZAYIF_GEMI, GUCLU_GEMI)
+    m = su.zenginlestir("ottoman_galleon", "Ottoman galleon", tur="", gonder=gonder)      # Kalyon v02'de tur kayitsizdi
+    assert m == GUCLU_GEMI and len(govdeler) == 2
+
+
+def test_dogrulanmis_gercek_sisteme_girer_dogrulanmamis_girmez(monkeypatch, tmp_path):
+    import _muhendislik
+    tablo = tmp_path / "t.json"
+    tablo.write_text(json.dumps({"surum": 1, "turler": {"tasit": {"alt_turler": [{
+        "id": "gemi", "ad": "sailing ship", "anahtar": ["galleon"], "min_kelime": 5,
+        "alanlar": [{"id": "masts", "soru": "number of masts", "anahtar": ["mast"], "sayilabilir": True}],
+        "gerceklar": [{"metin": "FACT-ONAYLI", "kaynak": "https://x.org", "dogrulandi": True},
+                      {"metin": "FACT-BEKLEYEN", "kaynak": "https://x.org", "dogrulandi": False}]}]}}}), encoding="utf-8")
+    monkeypatch.setattr(_muhendislik, "VARSAYILAN", tablo)
+    gonder, govdeler = _sirali("an Ottoman galleon with three tall masts carrying square sails, a long bowsprit and a high dark hull")
+    su.zenginlestir("galyon", "Ottoman galleon", tur="tasit", gonder=gonder)
+    sistem = govdeler[0]["messages"][0]["content"]
+    assert "FACT-ONAYLI" in sistem and "FACT-BEKLEYEN" not in sistem
+
+
+def test_zengin_sistem_yelken_ve_donanim_ister():
+    s = su.zengin_sistem("tasit", "Ottoman galleon")
+    assert "ratlines" in s and "yards" in s and "bowsprit" in s
+
+
+def test_kart_uret_tablo_alanlarini_madde_adi_olarak_ister(tmp_path):
+    gorulen = {}
+
+    def gonder(govde):
+        gorulen.update(govde)
+        return {"choices": [{"message": {"content": json.dumps({"ogeler": [{"ad": "masts", "deger": "three masts"}]})}}]}
+
+    p = tmp_path / "g.png"
+    p.write_bytes(PNG)
+    alt = su.alt_tur("tasit", "galyon", "Ottoman galleon")
+    _yapi.kart_uret("g", "galleon", {}, p, gonder=gonder, alanlar=[{"id": a["id"], "soru": a["soru"]} for a in alt["alanlar"]])
+    metin = json.dumps(gorulen["messages"], ensure_ascii=False)
+    assert "masts = number of masts" in metin and "stern = " in metin and "lanterns = " in metin

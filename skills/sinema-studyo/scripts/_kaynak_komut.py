@@ -4,6 +4,7 @@ from pathlib import Path
 
 import _kaynak
 import _ortak
+import _sureklilik
 import _yapi
 import _yorumcu
 
@@ -50,7 +51,9 @@ def k_kaynak_sec(a):
     if not elle:
         try:
             tarif = _ortak.sureklilik_tarifi(kayit)
-            kart = _yapi.kart_yaz(film, a.nesne, _yapi.kart_uret(a.nesne, tarif, kunye, Path(film) / kunye["dosya"]), "kaynak")
+            alt = _sureklilik.alt_tur(str((kayit or {}).get("tur") or "") if isinstance(kayit, dict) else "", a.nesne, tarif)
+            alanlar = [{"id": x["id"], "soru": x["soru"]} for x in alt["alanlar"]] if alt else None
+            kart = _yapi.kart_yaz(film, a.nesne, _yapi.kart_uret(a.nesne, tarif, kunye, Path(film) / kunye["dosya"], alanlar=alanlar), "kaynak")
         except (OSError, ValueError, KeyError) as exc:
             uyari = f"yapi karti uretilemedi: {exc}"
         finally:

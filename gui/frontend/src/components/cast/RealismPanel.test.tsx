@@ -11,7 +11,7 @@ const KAYNAKLAR = ['a', 'b', 'c'].map((k, i) => ({
 
 const veri = (kismi: Partial<RealismData> = {}): RealismData => ({
   kritik: false, tur: 'tasit', kritik_kaynak: 'model', kaynak_secili: null, kaynak_secim: '', kaynak_yok: '', tarif_kelime: 2,
-  yapi_karti: { ogeler: [], kaynak: '' }, kaynaklar: [], ...kismi,
+  yapi_karti: { ogeler: [], kaynak: '' }, muhendislik: null, kaynaklar: [], ...kismi,
 });
 
 /** apiFetch'in beklediği biçimde (ok + text) yanıt veren sahte fetch; her çağrıyı kaydeder. */
@@ -73,5 +73,19 @@ describe('RealismPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Uygula ve kaydet' }));
     await waitFor(() => expect(onApplyDescription).toHaveBeenCalledWith(ONERI));
     expect(cagrilar.find((c) => c.url.endsWith('/description'))?.body).toEqual({ en: ONERI });
+  });
+
+  it('yapı kartında eksik mühendislik alanlarını önerir; tıklayınca madde satırı ekler', async () => {
+    sahteFetch(() => veri({
+      kritik: true, yapi_karti: { ogeler: [{ ad: 'stern', deger: 'high stern castle' }], kaynak: 'yonetmen' },
+      muhendislik: { alt_tur: 'gemi_yelkenli', ad: 'sailing ship', alanlar: [
+        { id: 'masts', soru: 'number of masts', var: false }, { id: 'stern', soru: 'stern castle', var: true }] },
+    }));
+    render(<RealismPanel {...props()} />);
+    const ekle = await screen.findByRole('button', { name: '+ masts' });
+    expect(screen.queryByRole('button', { name: '+ stern' })).toBeNull();
+    await userEvent.click(ekle);
+    expect(screen.getAllByLabelText('Madde adı').map((i) => (i as HTMLInputElement).value)).toContain('masts');
+    expect(screen.queryByRole('button', { name: '+ masts' })).toBeNull();
   });
 });

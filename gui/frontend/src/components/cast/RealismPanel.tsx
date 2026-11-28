@@ -79,6 +79,8 @@ export function RealismPanel({ slug, id, busy, notify, onChanged, onBefore, onFr
 
   if (!data) return null;
   const kilit = !!busy || !!work;
+  const adlar = new Set(rows.map((r) => r.ad));
+  const eksikAlanlar = (data.muhendislik?.alanlar ?? []).filter((a) => !a.var && !adlar.has(a.id));
   const dirty = JSON.stringify(rows) !== JSON.stringify(data.yapi_karti.ogeler);
   const setRow = (i: number, patch: Partial<StructureItem>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
 
@@ -158,6 +160,16 @@ export function RealismPanel({ slug, id, busy, notify, onChanged, onBefore, onFr
                   <button className="btn btn-sm btn-ghost" aria-label="Maddeyi sil" onClick={() => setRows(rows.filter((_, k) => k !== i))}>Sil</button>
                 </div>
               ))}
+              {eksikAlanlar.length > 0 && (
+                <div className="struct-missing">
+                  <span className="hint warn-text">Eksik mühendislik alanları ({data.muhendislik?.ad}): kare bu maddelere göre denetlenir</span>
+                  <div className="cast-actions">
+                    {eksikAlanlar.map((a) => (
+                      <button key={a.id} className="btn btn-sm btn-ghost" title={a.soru} onClick={() => setRows([...rows, { ad: a.id, deger: '' }])}>+ {a.id}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="cast-actions">
                 <button className="btn btn-sm btn-ghost" onClick={() => setRows([...rows, { ad: '', deger: '' }])}>+ Madde ekle</button>
                 <button className="btn btn-sm" disabled={kilit || !dirty || !rows.length}
