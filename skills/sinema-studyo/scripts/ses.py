@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """sinema-studyo ses: konusma sesi (TTS), VO tedavisi ve dudak senkronu. Dis skill gerektirmez.
 
-  ses.py tts --metin "Merhaba." --dil tr [--saglayici chatterbox|kokoro|google] [--ref ses_ornegi.wav] --out VO1.wav
+  ses.py tts --metin "Merhaba." --dil tr [--saglayici chatterbox|kokoro|google|voxcpm2] [--ses ...] [--ref ses_ornegi.wav] --out VO1.wav
   ses.py toplu <film>                       06_ses/sound.json icindeki "tur": "vo" ogelerini uretir
   ses.py tedavi <wav...> --ortam kuru|oda|salon|sokak|telefon|radyo [--lufs -20] [--mesafe 0] [--ir oda_ir.wav] --out-dir 06_ses/vo-t
   ses.py dudak <video> --ses VO1.wav -o cikti.mp4 [--dry-run]     MuseTalk 1.5 ile agiz bolgesini yeniden cizer
@@ -10,6 +10,10 @@ Saglayicilar (varsayilan: config tts.varsayilan, yoksa chatterbox):
   chatterbox  yerel, ucretsiz, MIT; Turkce dahil 23 dil, ses klonlama (--ref). mlx-audio ile calisir:
               pip install mlx-audio   (ilk calismada model indirilir, ~6 dk; sonra ~3 sn) [olculdu 25.11.2026]
   kokoro      yerel MLX-Serve; yalniz Ingilizce ve birkac dil (Turkce yok)
+  voxcpm2     yerel, Apache-2.0; tarifle tasarlanmis sesle Turkce dahil 30 dil, ayni tohum = ayni ses, kelime zamani
+              (<out>.kelimeler.json). --ses hazir/<ad> ya da <ad>/<cesit> (varsayilan config tts.voxcpm2_ses,
+              yoksa hazir/belgesel_hanim). Kurulum: vendor/voxcpm2 -> `bash scripts/kur.sh --kok ~/vox`.
+              ~5,3 GB RAM: MiniMax H3 cekimiyle ayni anda calistirma. Uretilen ses yapaydir, izleyiciye belirt.
   google      Google Cloud Text-to-Speech (Chirp 3 HD). Kimlik: $GOOGLE_TTS_API_KEY veya `gcloud auth print-access-token`.
               Aylik ucretsiz kota vardir; asilinca faturalandirilir.
 Sablonlar config.json'da degistirilebilir: tts.chatterbox_argv, musetalk_argv (liste; {model} {metin} {ref} {cikti_klasor}
@@ -30,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _voxcpm2  # noqa: E402
 from _ortak import hata  # noqa: E402
 
 CHATTERBOX_ARGV = [sys.executable, "-m", "mlx_audio.tts.generate", "--model", "{model}", "--text", "[{dil}] {metin}",
@@ -83,6 +88,44 @@ def tts_kokoro(metin, ses, out, dry):
     subprocess.run(argv, check=not dry)
 
 
+def _voxcpm2_cikar(gecici, out):
+    wav = gecici / "okuma.wav"
+    if not wav.exists():
+        hata(f"VoxCPM2 okuma.wav yazmadi: {gecici}")
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-ar", "48000", "-ac", "1", str(out)], check=True)
+    kelimeler = gecici / "kelimeler.json"
+    if kelimeler.exists():
+        shutil.copy(kelimeler, str(out) + ".kelimeler.json")
+
+
+def tts_voxcpm2(metin, dil, ses, out, dry):
+    """VoxCPM2 ile referansli okuma; cumle cumle, kalite sabit. Kurulu degilse baska motora gecmez, durur."""
+    k = _voxcpm2.kok()
+    ses = ses or _ortak.ayarlar()["tts"].get("voxcpm2_ses") or _voxcpm2.VARSAYILAN_SES
+    if not _voxcpm2.kurulu(k):
+        mesaj = f"VoxCPM2 kurulu degil: {k} (vendor/voxcpm2 icinde `bash scripts/kur.sh --kok ~/vox`, ya da config tts.voxcpm2_kok)"
+        if not dry:
+            hata(mesaj)
+        print("UYARI: " + mesaj)
+    gecici = Path(tempfile.mkdtemp(prefix="sinema_vox_"))
+    try:
+        metin_dosya = gecici / "metin.txt"
+        metin_dosya.write_text("\n".join(_voxcpm2.cumlelere_bol(metin)) + "\n", encoding="utf-8")
+        argv = _voxcpm2.argv(k, ses, metin_dosya, gecici / "cikti", dil)
+        if dry:
+            print("DRY-RUN $ " + " ".join(argv))
+            return None
+        r = subprocess.run(argv, capture_output=True, text=True, cwd=str(k))
+        if r.returncode:
+            hata(f"VoxCPM2 basarisiz (rc={r.returncode}; kod icin vendor/voxcpm2/docs/SIK_HATALAR.md):\n"
+                 + (r.stderr or r.stdout)[-800:])
+        _voxcpm2_cikar(gecici / "cikti", out)
+    finally:
+        shutil.rmtree(gecici, ignore_errors=True)
+    return {"ses": ses, "model": _voxcpm2.MODEL, "lisans": _voxcpm2.LISANS, "yapay": True}
+
+
 def google_token():
     if os.environ.get("GOOGLE_TTS_API_KEY"):
         return "key", os.environ["GOOGLE_TTS_API_KEY"]
@@ -132,7 +175,10 @@ def tts(metin, dil, saglayici, ses, ref, out, dry=False, yeniden=False):
         print("UYARI: Kokoro Turkce desteklemez; chatterbox kullaniliyor.")
         saglayici = "chatterbox"
     print(f"TTS [{saglayici}, {dil}] -> {out}")
-    if saglayici == "chatterbox":
+    ek = None
+    if saglayici == "voxcpm2":
+        ek = tts_voxcpm2(metin, dil, ses, out, dry)
+    elif saglayici == "chatterbox":
         tts_chatterbox(metin, dil, ref, out, dry)
     elif saglayici == "kokoro":
         tts_kokoro(metin, ses, out, dry)
@@ -141,8 +187,8 @@ def tts(metin, dil, saglayici, ses, ref, out, dry=False, yeniden=False):
     else:
         hata(f"bilinmeyen saglayici: {saglayici}")
     if not dry and Path(out).exists():
-        Path(str(out) + ".json").write_text(json.dumps({"saglayici": saglayici, "dil": dil, "metin": metin, "ses": ses,
-                                                         "ref": ref}, ensure_ascii=False, indent=1), encoding="utf-8")
+        yan = {"saglayici": saglayici, "dil": dil, "metin": metin, "ses": ses, "ref": ref, **(ek or {})}
+        Path(str(out) + ".json").write_text(json.dumps(yan, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def k_tts(a):
@@ -228,7 +274,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
     p = alt.add_parser("tts"); p.add_argument("--metin", required=True); p.add_argument("--dil", default="tr")
-    p.add_argument("--saglayici", choices=["chatterbox", "kokoro", "google"]); p.add_argument("--ses")
+    p.add_argument("--saglayici", choices=["chatterbox", "kokoro", "google", "voxcpm2"]); p.add_argument("--ses")
     p.add_argument("--ref"); p.add_argument("--out", required=True); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--yeniden", action="store_true")
     p = alt.add_parser("toplu"); p.add_argument("film"); p.add_argument("--dry-run", action="store_true")

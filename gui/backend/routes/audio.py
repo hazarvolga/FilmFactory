@@ -10,10 +10,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
 from ..editors import save_mix_plan
 from ..guards import resolve_project_path, validate_slug, film_arg
 from ..readers import read_audio
 from ..runner import runner
+
+import _voxcpm2  # skill module (VoxCPM2 install check), on sys.path via models_scan
 
 router = APIRouter(tags=["audio"])
 
@@ -60,6 +63,11 @@ async def generate_tts(slug: str, body: TTSRequest) -> dict[str, Any]:
             status_code=400,
             detail="Kokoro yalniz Ingilizce destekler. Turkce ve cok dilli seslendirme icin chatterbox veya google secin.",
         )
+    if body.saglayici == "voxcpm2" and not _voxcpm2.kurulu():
+        raise HTTPException(
+            status_code=400,
+            detail=f"VoxCPM2 kurulu degil ({_voxcpm2.kok()}). vendor/voxcpm2 kurulumunu tamamlayin ya da baska bir ses motoru secin.",
+        )
     if body.mode == "toplu":
         argv = ["toplu", film_arg(slug)]
         label = f"Toplu TTS: {slug}"
@@ -81,7 +89,8 @@ async def generate_tts(slug: str, body: TTSRequest) -> dict[str, Any]:
         ]
         label = f"TTS uretim: {slug} ({body.saglayici})"
 
-    job = await runner.start_job("ses", argv, label=label, slug=slug, is_gpu=False)
+    # VoxCPM2 Metal'de GPU'yu doldurur (~5,3 GB): GPU kuyrugunda tek is olarak, H3 cekimiyle ayni anda degil.
+    job = await runner.start_job("ses", argv, label=label, slug=slug, is_gpu=body.saglayici == "voxcpm2")
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
 

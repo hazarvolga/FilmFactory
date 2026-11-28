@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _voxcpm2  # noqa: E402
 
 AJAN_KLASORLERI = {
     "Claude Code": "~/.claude/skills",
@@ -77,6 +78,9 @@ def main():
     satir(s, "OPSIYONEL", "rife-ncnn-vulkan", _ortak.arac("rife-ncnn-vulkan"), "yok (ffmpeg minterpolate'e duser)", "48 fps ara kare")
     satir(s, "OPSIYONEL", "mlx-audio (Chatterbox)", importlib.util.find_spec("mlx_audio"), "pip install mlx-audio",
           "yerel cok dilli TTS (Turkce)")
+    vk = _voxcpm2.kok()
+    satir(s, "OPSIYONEL", "VoxCPM2 (ses tasarimi)", _voxcpm2.kurulu(vk), str(vk) if _voxcpm2.kurulu(vk) else
+          f"{vk} yok (vendor/voxcpm2: bash scripts/kur.sh --kok ~/vox)", "tarifle tasarlanan Turkce ses, kelime zamani")
     for t, ne in (("mflux-generate-qwen-edit", "referanstan keyframe, bolgesel duzeltme, detay (gorsel.py)"),
                   ("mflux-generate-z-image-turbo", "daha iyi anatomili metinden gorsel (opsiyonel)")):
         satir(s, "ONERILEN" if "qwen" in t else "OPSIYONEL", t, _ortak.arac(t), _ortak.arac(t) or "uv tool install mflux", ne)

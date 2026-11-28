@@ -6,7 +6,9 @@
     "varsayilan": "chatterbox",
     "ingilizce": "kokoro",
     "chatterbox_model": "mlx-community/chatterbox-fp16",
-    "google_ses": "tr-TR-Chirp3-HD-Achernar"
+    "google_ses": "tr-TR-Chirp3-HD-Achernar",
+    "voxcpm2_kok": null,
+    "voxcpm2_ses": "hazir/belgesel_hanim"
   },
   "musetalk_root": null,
   "motorlar": {

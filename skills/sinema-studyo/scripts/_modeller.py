@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import _ortak
+import _voxcpm2
 
 ENGINES_DIR = _ortak.ENGINES
 
@@ -38,6 +39,7 @@ EDIT_ENGINES = [
     {"id": "mflux-qwen-edit", "label": "Qwen-Image-Edit-2511 (mflux)", "note": "~58 GB indirme gerekir; 48 GB bellekte denenmedi"},
 ]
 TTS = [{"id": "kokoro", "label": "Kokoro (İngilizce, hızlı)"}, {"id": "chatterbox", "label": "Chatterbox (çok dilli, Türkçe)"}]
+VOXCPM2 = {"id": "voxcpm2", "label": "VoxCPM2 (Türkçe ses tasarımı, yerel)", "note": "~5,3 GB RAM; H3 çekimiyle aynı anda çalışmaz"}
 ENGINE_ID = {"videoturko-h3": "h3"}  # the profile name used in shotlist "engine" fields
 
 
@@ -97,6 +99,13 @@ def _engines(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def tts_secenekleri() -> list[dict[str, Any]]:
+    """Konusma rolu secenekleri; VoxCPM2 yalniz vendor kurulumu varsa kurulu sayilir (motoru calistirmaz)."""
+    vox_var = _voxcpm2.kurulu()
+    vox = {**VOXCPM2, "installed": vox_var, "note": VOXCPM2["note"] if vox_var else "kurulu değil (vendor/voxcpm2)"}
+    return [{**t, "installed": True} for t in TTS] + [vox]
+
+
 def scan() -> dict[str, Any]:
     cfg = read_config()
     server, machine = fetch_server_models()
@@ -113,7 +122,7 @@ def scan() -> dict[str, Any]:
                                 "note": "görüntü okur" if "vision" in caps else ""})
     roles["duzenleme"] = [{**e, "installed": True} for e in EDIT_ENGINES]
     roles["video"] = _engines(cfg)
-    roles["konusma"] = [{**t, "installed": True} for t in TTS]
+    roles["konusma"] = tts_secenekleri()
     roles["transkripsiyon"] = [{"id": n, "label": n.split("/")[-1], "installed": True} for n in cache if "whisper" in n.lower()]
     cards = []
     for rid, (title, help_, key) in ROLES.items():

@@ -154,3 +154,15 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Kamera cumlesi (kadraj/aci/hareket) kare isteminin BASINDA (ortada kayboluyordu).
 - **Gercek Commons bulgulari (28.11.2026) [olculdu]:** "Ottoman galleon" Kosova Hora koy fotograflari dondurdu; "galleon ship painting" gercek kamu malı gemi resimleri; sonuclara PDF/tarama sayfalari karisir (mime suzgeci sart); 5 kelimelik sorgular bos doner. Bu yuzden sorgular kisa ve sade uretilir, adaylar sorgular arasinda DONUSUMLU puanlanir (gurultulu ilk sorgu butceyi doldurmasin), goru modeli elemesi zorunludur.
 - **Sinir:** yerel kucuk modelle tarihsel dogruluk garanti edilmez; sistem "kaynaga benzer ve karta uyar" der. Kalici yol olculu 3B model (GLB/IFC, lisans onayi bekliyor). Goru modeli puanlamasi ve yapi karti kalitesi bu oturumda MLX-Serve kapali oldugu icin gercek modelle DENENMEDI.
+
+## 23. Turkce Ses Tasarimi: VoxCPM2 (Tarifle Ses, Sabit Tohum, Cumle Cumle Okuma)
+- **Sorun (28.11.2026):** Kokoro Turkce okumuyor; Chatterbox yalniz var olan bir sesi klonluyor. Karaktere sifirdan, tarifle ses tasarlayan ve filmin basindan sonuna ayni kalan bir motor yoktu.
+- **Kalici Kural:**
+  - `ses.py tts --saglayici voxcpm2 --ses hazir/<ad>|<ad>/<cesit>` (motor: `vendor/voxcpm2`, ayri `.venv`, alt surec `python -m ses_tasarim.oku`). Kurulu degilse durur, baska motora SESSIZCE GECMEZ (`_voxcpm2.kurulu`).
+  - Sesi tarif degil tasarim kaydi + tohum tasir: ayni ses + ayni tohum = bayt bayt ayni WAV [okuduk: upstream `docs/mac.md`]. Karakter sesi bir kez secilir, `ses` alaninda sabit kalir.
+  - VoxCPM2 ~30 sn ustu tek uretimde kayar: metin cumle cumle (satir satir) yazilir (`_voxcpm2.cumlelere_bol`). Rakam ve tirnak yazma, sayilari yaziyla yaz (motor `okunamayan isaret` verir).
+  - Kalite sabit: 16 adim, cfg 2.0; hiz icin dusurulmez.
+  - Kelime zamani yan dosyada: `<out>.kelimeler.json` (altyazi ve dudak esleme icin). Yan `.wav.json` `lisans: Apache-2.0`, `yapay: true` tasir; `lisans_raporu` ZORUNLU "yapay ses" satiri yazar.
+  - Bellek: motor ~5,3 GB RAM ve GPU'yu doldurur [okuduk: M4 Air olcumu]. GUI'de GPU kuyruguna girer (`is_gpu`); MiniMax H3 cekimiyle ayni anda calistirilmaz, tek GPU isi kurali.
+  - Kurulum kokunu (`kur.sh --kok`) baska bir git deposunun icine koyma: audio.cpp yamasi `git apply` ile sessizce atlanabilir. Varsayilan `~/vox`; `.venv` ve sesler `vendor/voxcpm2` altinda kalir (vendor/ git disi).
+  - Mac kurulum tuzaklari (28.11.2026) [olculdu]: (1) `kur.sh` model indirmesi kopunca yedek `curl` `-C -` OLMADAN dosyayi sifirdan indirir; kopuk baglantida modeli elle `curl -C -` ile tamamla, sha256 dogrula, sonra `kur.sh` dogru dosyayi atlar. (2) Yama 0003 (yalniz CUDA dosyalari) temiz v0.7.2'ye de uygulanmaz: kaynak `.cu` dosyalari CRLF, yama LF; `git apply --ignore-whitespace` ile uygulanir, `.yama_imzasi` betigin bicimiyle yazilir. (3) Command Line Tools'ta `metal` derleyicisi yok, Xcode yoksa `kur.sh derle` durur; gomulu kutuphane modu (`GGML_METAL_EMBED_LIBRARY=ON`, varsayilan) derleyiciye ihtiyac duymaz, yalniz betiklerin denetimi engeller.

@@ -15,6 +15,23 @@ import os
 import sys
 from pathlib import Path
 
+def yapay_ses_uyarisi(film):
+    """06_ses altinda VoxCPM2 ile uretilmis VO varsa tek ZORUNLU satir (Apache-2.0; yapay ses izleyiciye belirtilir)."""
+    kok = film / "06_ses"
+    dosyalar = []
+    for yan in sorted(kok.rglob("*.wav.json")) if kok.exists() else []:
+        try:
+            meta = json.loads(yan.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        if meta.get("saglayici") == "voxcpm2":
+            dosyalar.append(str(yan.relative_to(film))[:-5])
+    if not dosyalar:
+        return []
+    return [f"ZORUNLU: {len(dosyalar)} VO VoxCPM2 (Apache-2.0) ile yapay olarak uretildi ({', '.join(dosyalar[:3])}"
+            f"{' ...' if len(dosyalar) > 3 else ''}); izleyiciye yapay zeka sesi oldugunu belirt."]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("film", help="film klasoru (Filmler/<slug>)")
@@ -66,6 +83,7 @@ def main():
             continue
         if meta.get("ticari") is False:
             uyarilar.append(f"KRITIK: ticari olmayan modelle uretilmis ses: {dosya} ({meta.get('model')}).")
+    uyarilar.extend(yapay_ses_uyarisi(film))
     for p_ in rights.get("people", []):
         if str(p_.get("consent", "")).upper() in ("", "BELIRTILMEDI", "YOK", "HAYIR"):
             uyarilar.append(f"KRITIK: ses klonlama / kisi kullanimi icin yazili izin kaydi yok: {p_.get('file', p_.get('name', '?'))}.")
