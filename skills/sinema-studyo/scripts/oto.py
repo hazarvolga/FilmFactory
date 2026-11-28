@@ -1605,6 +1605,35 @@ def _durdur_kontrol(film, calistirilan):
     return None
 
 
+def _durak2_onaylari_hazirla(film, runner_fn, calistirilan):
+    """Yonetmen Durak 2'yi acikca baslattiginda, temiz (kontrol_gerekli olmayan) keyframe'lerin
+    ve mevcut storyboard paftasinin eksik onaylarini `--kaynak otomatik` ile tamamlar."""
+    film = Path(film)
+    onaylar = (_json_oku_sessiz(film / "onaylar.json", {}) or {}).get("onaylar") or {}
+    mevcut_kf = onaylar.get("keyframe") if isinstance(onaylar.get("keyframe"), dict) else {}
+    sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {}) or {}
+    for s in sl.get("shots") or []:
+        sid = s.get("id")
+        if not sid or _sablon_plan(s) or str(s.get("engine") or "h3").lower() != "h3":
+            continue
+        if s.get("keyframe_kontrol") == "gerekli" or sid in mevcut_kf:
+            continue
+        kf = str(s.get("keyframe") or "").strip()
+        if kf and (film / kf).exists():
+            _calistir_kaydet(
+                runner_fn, calistirilan, "h3_cekim", "onay",
+                ["ver", str(film), "--kapi", "keyframe", "--shot", sid,
+                 "--bakis", "ok", "--anatomi", "ok", "--fizik", "ok",
+                 "--not", "Otomatik pilot (Durak 2)", "--kaynak", "otomatik"],
+            )
+    if "storyboard" not in onaylar and list((film / "03_previz").glob("storyboard_p*.png")):
+        _calistir_kaydet(
+            runner_fn, calistirilan, "h3_cekim", "onay",
+            ["ver", str(film), "--kapi", "storyboard",
+             "--not", "Otomatik pilot (Durak 2)", "--kaynak", "otomatik"],
+        )
+
+
 def _hata_kaydet(film, adim_id, mesaj, calistirilan, uyarilar=None):
     oto = _oto_oku(film)
     oto["durum"] = "hata"
@@ -1727,6 +1756,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
         h3_shots = [s["id"] for s in shots if str(s.get("engine") or "h3").lower() == "h3"]
         h3_done = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == katman}
         if any(sid not in h3_done for sid in h3_shots):
+            _durak2_onaylari_hazirla(film, runner_fn, calistirilan)
             (mlx_bosalt_fn or _mlx_bosalt)()
             args = [str(film), "--katman", katman, "--adim", str(adim_val)]
             rc, out, err = runner_fn("cekim", args)

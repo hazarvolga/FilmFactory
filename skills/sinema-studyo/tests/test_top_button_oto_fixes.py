@@ -219,3 +219,33 @@ def test_mlx_dil_modellerini_bosalt_unloads_llm_but_keeps_flux(monkeypatch):
     unloaded = oto._mlx_dil_modellerini_bosalt(bekle_sn=0)
     assert unloaded == ["mlx-community/gemma-4-e4b-it-4bit"]
     assert calls == ["mlx-community/gemma-4-e4b-it-4bit"]
+
+
+def test_durak2_onaylari_hazirla_approves_clean_kf_and_storyboard_skips_flagged(tmp_path):
+    film = tmp_path / "f"
+    (film / "03_previz" / "keyframes").mkdir(parents=True)
+    kf1 = film / "03_previz" / "keyframes" / "sc01_sh01__ref__s42.png"
+    kf2 = film / "03_previz" / "keyframes" / "sc01_sh02__ref__s42.png"
+    kf1.write_bytes(b"png1")
+    kf2.write_bytes(b"png2")
+    (film / "03_previz" / "storyboard_p1.png").write_bytes(b"board")
+    (film / "03_previz" / "shotlist.json").write_text(
+        json.dumps({
+            "shots": [
+                {"id": "sc01_sh01", "engine": "h3", "keyframe": "03_previz/keyframes/sc01_sh01__ref__s42.png"},
+                {"id": "sc01_sh02", "engine": "h3", "keyframe": "03_previz/keyframes/sc01_sh02__ref__s42.png", "keyframe_kontrol": "gerekli"},
+            ]
+        }),
+        encoding="utf-8",
+    )
+    calls = []
+
+    def fake_run(cmd, args):
+        calls.append((cmd, args))
+        return 0, "", ""
+
+    oto._durak2_onaylari_hazirla(film, fake_run, [])
+    kf_calls = [a for c, a in calls if c == "onay" and "keyframe" in a]
+    sb_calls = [a for c, a in calls if c == "onay" and "storyboard" in a]
+    assert len(kf_calls) == 1 and "sc01_sh01" in kf_calls[0]
+    assert len(sb_calls) == 1 and "--kaynak" in sb_calls[0] and "otomatik" in sb_calls[0]
