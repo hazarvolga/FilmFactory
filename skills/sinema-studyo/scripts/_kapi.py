@@ -316,7 +316,7 @@ def teslim_sorunlari(film):
 
 
 # ---------------------------------------------------------------- A7 bellek
-MLX_BOSTA_RSS_GB_MAX = 12.0   # 0 yuklu model varken MLX-Serve'in bos Metal onbellegi (macOS otomatik geri alir)
+MLX_BOSTA_RSS_GB_MAX = 20.0   # 0 yuklu model varken MLX-Serve'in bos Metal onbellegi (macOS otomatik geri alir)
 
 
 def mlx_rss_gb():
@@ -356,10 +356,12 @@ def _mlx_yuklu_model_var_mi():
 def mlx_bellek_sorunu(rss_gb, esik_gb=MLX_RSS_GB_MAX):
     if rss_gb <= esik_gb:
         return ""
+    # MLX-Serve API 0 yuklu model bildiriyorsa RSS yalnizca macOS'un geri alabilecegi bos Metal onbellegidir;
+    # kullaniciyi durdurma (yalnizca gercekten yuklu model varsa veya asiri bellek sizintisi > 20 GB ise uyar).
     if esik_gb == MLX_RSS_GB_MAX and rss_gb <= MLX_BOSTA_RSS_GB_MAX and not _mlx_yuklu_model_var_mi():
         return ""
     return (f"MLX-Serve {rss_gb:.1f} GB bellek tutuyor (esik {esik_gb:g} GB): H3 ~29 GB ister, 48 GB'ta tasar. "
-            "MLX-Serve arayuzunden buyuk modelleri bosalt veya uygulamayi kapat")
+            "Cekim sekmesindeki 'MLX Modellerini Bosalt' dugmesine basin veya MLX-Serve'i yeniden baslatin")
 
 
 # ---------------------------------------------------------------- brief
