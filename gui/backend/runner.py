@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import logging
 import os
+import signal
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
@@ -20,6 +22,23 @@ from .config import (
     VENV_PYTHON,
 )
 from .guards import gpu_coordinator
+
+logger = logging.getLogger(__name__)
+
+
+def _signal_process_group(proc: asyncio.subprocess.Process, sig: int) -> None:
+    """Sends a signal to the child's process group (created with start_new_session=True)."""
+    if proc.returncode is not None:
+        return
+    try:
+        os.killpg(proc.pid, sig)
+    except ProcessLookupError:
+        return
+    except PermissionError:
+        try:
+            proc.send_signal(sig)
+        except ProcessLookupError:
+            pass
 
 
 @dataclass
@@ -38,6 +57,7 @@ class JobRecord:
     ended_at: str | None = None
     logs: list[str] = field(default_factory=list)
     subscribers: set[asyncio.Queue[dict[str, Any]]] = field(default_factory=set)
+    proc: asyncio.subprocess.Process | None = field(default=None, repr=False)
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -115,11 +135,12 @@ class SinemaRunner:
             env=self._build_env(),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            start_new_session=True,
         )
         try:
             stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
         except asyncio.TimeoutError:
-            proc.kill()
+            _signal_process_group(proc, signal.SIGKILL)
             await proc.wait()
             raise HTTPException(status_code=504, detail=f"Komut zaman asimina ugradi: {subcommand}")
         return (
@@ -153,6 +174,11 @@ class SinemaRunner:
             is_gpu=is_gpu,
             slug=slug,
         )
+        if self._recent_ids.maxlen is not None and len(self._recent_ids) >= self._recent_ids.maxlen:
+            evicted = self._recent_ids.pop()
+            old_job = self._jobs.get(evicted)
+            if old_job is not None and old_job.status != "running":
+                self._jobs.pop(evicted, None)
         self._jobs[job_id] = job
         self._recent_ids.appendleft(job_id)
 
@@ -166,7 +192,9 @@ class SinemaRunner:
                     env=self._build_env(),
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
+                    start_new_session=True,
                 )
+                job.proc = proc
                 assert proc.stdout is not None
                 while True:
                     raw = await proc.stdout.readline()
@@ -187,6 +215,7 @@ class SinemaRunner:
                 job.exit_code = 1
                 job.emit({"type": "error", "line": f"Alt surec hatasi: {exc}"})
             finally:
+                job.proc = None
                 job.ended_at = dt.datetime.now().astimezone().isoformat(timespec="seconds")
                 if is_gpu:
                     gpu_coordinator.release(job_id)
@@ -196,7 +225,7 @@ class SinemaRunner:
                         if asyncio.iscoroutine(res):
                             await res
                     except Exception:
-                        pass
+                        logger.exception("on_finish callback failed for job %s (%s)", job_id, subcommand)
                 job.emit({
                     "type": "done" if job.status in ("done", "stopped") else "error",
                     "status": job.status,
@@ -206,6 +235,29 @@ class SinemaRunner:
 
         asyncio.create_task(_runner())
         return job
+
+    async def shutdown(self, grace_seconds: float = 3.0) -> None:
+        """Terminates all active child process groups on FastAPI shutdown."""
+        active = [j for j in list(self._jobs.values()) if j.proc is not None and j.proc.returncode is None]
+        if not active:
+            return
+        for job in active:
+            if job.proc is not None:
+                _signal_process_group(job.proc, signal.SIGTERM)
+        waiters = [asyncio.create_task(job.proc.wait()) for job in active if job.proc is not None]
+        if waiters:
+            done, pending = await asyncio.wait(waiters, timeout=grace_seconds)
+            for task in pending:
+                task.cancel()
+        for job in active:
+            if job.proc is not None and job.proc.returncode is None:
+                _signal_process_group(job.proc, signal.SIGKILL)
+                try:
+                    await asyncio.wait_for(job.proc.wait(), timeout=1.0)
+                except asyncio.TimeoutError:
+                    pass
+            if job.is_gpu:
+                gpu_coordinator.release(job.job_id)
 
     def list_jobs(self) -> list[dict[str, Any]]:
         return [self._jobs[jid].summary() for jid in self._recent_ids if jid in self._jobs]

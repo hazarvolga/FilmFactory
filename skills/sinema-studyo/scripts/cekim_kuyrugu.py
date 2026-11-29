@@ -93,8 +93,7 @@ def take_adi(shot_id, katman, seed, prompt_hash, adim=ADIM_VARSAYILAN):
     return f"{shot_id}__{katman}__s{seed}__p{prompt_hash}{ek}"
 
 
-LOG_SUTUN = ["zaman", "shot", "katman", "genislik", "yukseklik", "kare", "seed", "prompt_hash", "baslangic_karesi",
-             "sure_sn", "kapi", "gurultu", "orta_akis", "take", "karar", "not", "hata_sinifi", "izlendi"]
+LOG_SUTUN = _ortak.LOG_SUTUN
 
 
 def hata(msg, kod=1):
@@ -362,17 +361,7 @@ def take_log_oku(film):
 
 
 def take_log_yaz(film, satir):
-    p = film / "04_cekim" / "take-log.csv"
-    yeni = not p.exists()
-    sutun = LOG_SUTUN
-    if not yeni:                          # var olan kayit kendi basligiyla surer: eski filmde sutun kaymaz
-        with open(p, newline="", encoding="utf-8") as f:
-            sutun = next(csv.reader(f), None) or LOG_SUTUN
-    with open(p, "a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=sutun)
-        if yeni:
-            w.writeheader()
-        w.writerow({k: satir.get(k, "") for k in sutun})
+    _ortak.take_log_yaz(film, satir)
 
 
 def secili_take(log, shot_id, katman=None):
@@ -408,7 +397,7 @@ def goruntu_genislik(yol):
 
 def kilit_keyframe_kontrol(katman, init_kaynak, zorla=False):
     """Kilit katmaninda dusuk cozunurluklu (<1000 px) taslak keyframe kullanilmasini engeller (cikis kodu 3)."""
-    if katman != "kilit" or zorla or not init_kaynak or init_kaynak[0] != "keyframe":
+    if katman != "kilit" or zorla or not init_kaynak or init_kaynak[0] not in ("keyframe", "end_keyframe"):
         return
     w = goruntu_genislik(init_kaynak[1])
     if w is not None and w < 1000:

@@ -164,12 +164,20 @@ def hikaye_durum(slug: str) -> dict[str, Any]:
 @mcp.tool()
 def hikaye_uret(
     slug: str,
-    adim: Literal["sinopsis", "senaryo", "plan-taslagi", "ses-taslagi"],
+    adim: Literal["sinopsis", "sahneler", "senaryo", "plan-taslagi", "ses-taslagi"],
     yeniden: bool = False,
+    yaz: bool = True,
+    cue_uygula: bool = False,
 ) -> dict[str, Any]:
-    """Hikâye zincirinin seçili adımını (`sinopsis`, `senaryo`, `plan-taslagi`, `ses-taslagi`) üretir."""
-    body: dict[str, Any] = {"yeniden": yeniden} if adim in ("sinopsis", "senaryo") else {}
-    return _api("POST", f"/api/projects/{slug}/story/{adim}", json_body=body, timeout=240.0)
+    """Hikâye zincirinin seçili adımını (`sinopsis`, `sahneler`, `senaryo`, `plan-taslagi`, `ses-taslagi`) üretir."""
+    if adim in ("sinopsis", "sahneler", "senaryo"):
+        body: dict[str, Any] = {"yeniden": yeniden}
+    elif adim == "plan-taslagi":
+        body = {"yaz": yaz}
+    else:
+        body = {"yaz": yaz, "cue_uygula": cue_uygula}
+    timeout = 1200.0 if adim == "senaryo" else 240.0
+    return _api("POST", f"/api/projects/{slug}/story/{adim}", json_body=body, timeout=timeout)
 
 
 @mcp.tool()

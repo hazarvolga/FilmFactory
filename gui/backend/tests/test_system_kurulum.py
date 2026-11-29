@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import types
+
 from fastapi.testclient import TestClient
 
 from gui.backend.app import app
@@ -10,6 +12,13 @@ def test_cloud_apis_save_mask_test_and_delete(tmp_path, monkeypatch):
     monkeypatch.setattr(sys_routes, "_USER_CFG_DIR", tmp_path)
     monkeypatch.setattr(sys_routes, "_CLOUD_APIS_PATH", tmp_path / "cloud_apis.json")
     monkeypatch.delenv("MINIMAX_API_KEY", raising=False)
+    monkeypatch.setattr(
+        sys_routes,
+        "_import_bulut_motor",
+        lambda: types.SimpleNamespace(
+            test_baglanti=lambda provider: {"ok": True, "provider": provider, "message": f"{provider} HTTP 200 OK"}
+        ),
+    )
 
     client = TestClient(app)
     r0 = client.get("/api/system/cloud-apis")

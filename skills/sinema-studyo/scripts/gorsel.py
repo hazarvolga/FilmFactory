@@ -521,6 +521,16 @@ def cerrahi_zarf_istem(talimat, ozne):
     )
 
 
+def _vlm_bosalt():
+    """Goru modeli (VLM) cagrisi bittiginde bellekten bosaltir (48 GB Unified Memory guvenligi)."""
+    try:
+        import _yorumcu
+        import mlx_medya
+        _yorumcu.bosalt(mlx_medya.model_sec("vision"))
+    except (SystemExit, Exception):  # noqa: BLE001
+        pass
+
+
 def cerrahi_json_istem(kaynak, talimat, ozne="subject", gonder=None):
     """Gorseli yerel goru modeliyle 5 alanli JSON'a ayirir ve yalniz hedeflenen degisikligi yamalar.
     Goru modeli kapaliysa/basarisizsa yapilandirilmis koruma zarfina guvenle duser."""
@@ -538,6 +548,9 @@ def cerrahi_json_istem(kaynak, talimat, ozne="subject", gonder=None):
         )
     except (OSError, ValueError, KeyError, TypeError):
         return cerrahi_zarf_istem(talimat, ozne)
+    finally:
+        if gonder is None:
+            _vlm_bosalt()
 
 
 def k_revize(a):
@@ -676,8 +689,7 @@ def k_onayla(a):
     grup = dict(cont.get(alan) or {})
     kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
     kayit["ref"] = str(p.resolve().relative_to(film))
-    if getattr(a, "kaynak", None):
-        kayit["kaynak"] = a.kaynak   # pilot on-kilidi: "otomatik"; yonetmen yeniden onaylarsa "yonetmen"
+    kayit["kaynak"] = getattr(a, "kaynak", None) or "yonetmen"   # yonetmen onayi eski "otomatik" kaydi ezer
     stres = []
     for x in a.stres or []:
         sp = Path(x) if Path(x).exists() else film / x
@@ -1493,6 +1505,8 @@ def k_denetle(a):
             giysi = _referans.karakter_giysili_mi(p)
         except (OSError, ValueError, KeyError) as e:
             hata(f"karakter turu okunamadi (MLX-Serve goru modeli): {e}", 3)
+        finally:
+            _vlm_bosalt()
         print(json.dumps({"goruntu": str(p), "tur": tur, "giysi": giysi}, ensure_ascii=False) if a.json else
               f"{p.name}: {tur}" + (" (giysili)" if giysi else ""))
         return
@@ -1506,6 +1520,8 @@ def k_denetle(a):
             r = _referans.nesne_denetle(p, ogeler)
         except (OSError, ValueError, KeyError) as e:
             hata(f"nesne denetlenemedi (MLX-Serve goru modeli): {e}", 3)
+        finally:
+            _vlm_bosalt()
         sonuc = {"goruntu": str(p), "nesne": kart, **r}
         print(json.dumps(sonuc, ensure_ascii=False) if a.json else
               f"{p.name}: {kart} uyum {r['uyum']} -> {'GECTI' if r['gecti'] else 'KONTROL'}")
@@ -1514,6 +1530,8 @@ def k_denetle(a):
         kisi = _referans.kisi_say(p)
     except (OSError, ValueError, KeyError) as e:
         hata(f"kisi sayilamadi (MLX-Serve goru modeli): {e}", 3)
+    finally:
+        _vlm_bosalt()
     sonuc = {"goruntu": str(p), "kisi": kisi, "beklenen": a.kisi, "gecti": a.kisi is None or kisi == a.kisi}
     print(json.dumps(sonuc, ensure_ascii=False) if a.json else
           f"{p.name}: {kisi} kisi" + ("" if a.kisi is None else f" (beklenen {a.kisi}) -> {'GECTI' if sonuc['gecti'] else 'KONTROL'}"))
@@ -1661,8 +1679,8 @@ def main():
     p.add_argument("--yol", choices=_referans_yolu.YOLLAR, default="otomatik", help="referans yolu: iskelet | sahne | pano (otomatik: tasitta iskelet)")
     p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne"); p.add_argument("--saat")
     p.add_argument("--dosya", required=True)
-    p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default=None,
-                   help="onay kaynagi; pilot on-kilidi 'otomatik' yazar (yonetmen sozu taklit edilmez)")
+    p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen",
+                   help="onay kaynagi; varsayilan 'yonetmen', pilot on-kilidi 'otomatik' yazar")
     p.add_argument("--stres", nargs="*", help="kilit oncesi stres testi kareleri: ayni referansla farkli poz/isik (en az 2)")
     p = alt.add_parser("kare-al"); p.add_argument("film"); p.add_argument("--kare", required=True)
     for _k in REF_ALAN:

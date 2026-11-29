@@ -139,35 +139,40 @@ class GPUJobCoordinator:
                 status_code=409,
                 detail=f"GPU su anda mesgul: {self.active_job_label or self.active_job_id}. Ayni anda tek GPU isi calisabilir.",
             )
-        ext = detect_external_gpu_process()
-        if ext:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Baska bir GPU islemi aktif ({ext}). Tamamlanana kadar yeni GPU isi baslatilmaz.",
-            )
-        lock_info = self._read_lockfile()
-        if lock_info:
-            raise HTTPException(
-                status_code=409,
-                detail=f"GPU kilit dosyasi aktif ({lock_info.get('label', 'bilinmeyen is')}).",
-            )
         await self._lock.acquire()
-        self.active_job_id = job_id
-        self.active_job_label = label
-        self.started_at = time.time()
         try:
-            CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-            GPU_LOCK_FILE.write_text(
-                json.dumps({
-                    "pid": os.getpid(),
-                    "job_id": job_id,
-                    "label": label,
-                    "started_at": self.started_at,
-                }),
-                encoding="utf-8",
-            )
-        except Exception:
-            pass
+            ext = await asyncio.to_thread(detect_external_gpu_process)
+            if ext:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Baska bir GPU islemi aktif ({ext}). Tamamlanana kadar yeni GPU isi baslatilmaz.",
+                )
+            lock_info = self._read_lockfile()
+            if lock_info:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"GPU kilit dosyasi aktif ({lock_info.get('label', 'bilinmeyen is')}).",
+                )
+            self.active_job_id = job_id
+            self.active_job_label = label
+            self.started_at = time.time()
+            try:
+                CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+                GPU_LOCK_FILE.write_text(
+                    json.dumps({
+                        "pid": os.getpid(),
+                        "job_id": job_id,
+                        "label": label,
+                        "started_at": self.started_at,
+                    }),
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
+        except BaseException:
+            if self._lock.locked():
+                self._lock.release()
+            raise
 
     def release(self, job_id: str) -> None:
         if self.active_job_id == job_id:

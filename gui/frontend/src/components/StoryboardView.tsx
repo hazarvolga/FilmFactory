@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
+import { apiFetch, mediaUrl } from '../api';
 import type { IntentOverview, ShotItem, StoryboardData } from '../types';
 import { ApprovalPanel } from './ApprovalPanel';
 import { useLightbox } from './Lightbox';
 import { ShotDetail } from './ShotDetail';
 import { ShotViewer } from './ShotViewer';
 import { StoryboardSteps } from './StoryboardSteps';
+import { useJobSubscription } from '../hooks/useJob';
 import { useShotOrder } from '../hooks/useShotOrder';
 import { KeyframeGenerate } from './actions/KeyframeGenerate';
 import { ShotContinuityChips } from './actions/ShotContinuityChips';
@@ -34,6 +35,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
   const [intent, setIntent] = useState<IntentOverview | null>(null);
   const [approvingAllNiyet, setApprovingAllNiyet] = useState(false);
   const ord = useShotOrder(slug, data, setData, notify);
+  const { subscribe: subscribeJob } = useJobSubscription();
   const approvalKey = useMemo(() => [data, intent], [data, intent]);
 
   const loadIntent = useCallback(async () => {
@@ -125,7 +127,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
       });
       onJobStarted?.(res.job_id);
       notify('Storyboard paftasi olusturuluyor...');
-      subscribeJobLogs(res.job_id, (ev) => {
+      subscribeJob(res.job_id, (ev) => {
         if (ev.type === 'done') {
           load();
           notify('Storyboard paftasi tamamlandi.');
@@ -146,7 +148,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
       });
       onJobStarted?.(res.job_id);
       notify('Animatik video derleniyor...');
-      subscribeJobLogs(res.job_id, (ev) => {
+      subscribeJob(res.job_id, (ev) => {
         if (ev.type === 'done') {
           load();
           notify('Animatik hazir.');
@@ -231,7 +233,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
       setEditShot(null);
       setBusyJobLog([`Bolgesel duzeltme basladi (${dry.bolge})...`]);
       onJobStarted?.(startRes.job_id);
-      subscribeJobLogs(startRes.job_id, (ev) => {
+      subscribeJob(startRes.job_id, (ev) => {
         if (ev.line) setBusyJobLog((prev) => [...prev.slice(-14), ev.line!]);
         if (ev.type === 'done') {
           load();

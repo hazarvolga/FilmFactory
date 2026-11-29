@@ -87,13 +87,14 @@ def _plan_bul(film, shot_id):
     return yol, veri, plan
 
 
-def _durumla(kart):
+def _durumla(kart, taslak=False):
     """Karti sema denetiminden gecirir, soru ve durumu hesaplar; (kart, soru) doner."""
     sorun = _niyet.kart_sorunu(kart)
     if sorun:
         _ortak.hata(f"kart gecersiz: {sorun}", 2)
     soru = _tarif.eksik_soru(kart)
-    return {**kart, "durum": "eksik" if soru else "tamam"}, soru
+    durum = "eksik" if soru else ("taslak" if taslak else "tamam")
+    return {**kart, "durum": durum}, soru
 
 
 def _sahne_bul(film, plan):
@@ -122,10 +123,10 @@ def _yedek_kart(film, plan, soz, neden):
     return _tarif.varsayilan_niyet_karti(plan, sahne=sahne, cont=cont, soz=soz), uyari
 
 
-def _kaydet(film, shot_id, kart, uyari=""):
+def _kaydet(film, shot_id, kart, uyari="", taslak=False):
     """Karti durumlayip plana uygular ve shotlist.json'a TEK yazimla kaydeder."""
     yol, veri, plan = _plan_bul(film, shot_id)
-    kart, soru = _durumla(kart)
+    kart, soru = _durumla(kart, taslak=taslak)
     cont = _ortak.json_oku(Path(film) / "continuity.json", {}) or {}
     sahne = _sahne_bul(film, plan)
 
@@ -148,8 +149,10 @@ def _kaydet(film, shot_id, kart, uyari=""):
     return sonuc
 
 
-def _alanlar(film, plan, film_soz, kart_dosyasi, yorumla):
-    """(alanlar, kaynak, uyari): kart dosyasindan 'yonetmen', yorumlayicidan 'model', hatada deterministik 'taslak'."""
+def _alanlar(film, plan, film_soz, kart_dosyasi, yorumla, yedek_taslak=False):
+    """(alanlar, kaynak, uyari): kart dosyasindan 'yonetmen', yorumlayicidan 'model'.
+    YorumHatasi durumunda varsayilan olarak cikis 3 ile durur (shotlist.json degismez);
+    yalniz yedek_taslak=True verilirse deterministik 'taslak' kart kurar."""
     if kart_dosyasi:
         alanlar = _ortak.json_oku(kart_dosyasi)
         if not isinstance(alanlar, dict):
@@ -159,23 +162,28 @@ def _alanlar(film, plan, film_soz, kart_dosyasi, yorumla):
         alanlar = _yorumla_cagir(yorumla, film, plan, film_soz)
         en = (alanlar or {}).get("en") or {}
         if _tarif.yer_tutucu_mu(en.get("baslangic")) and not str(en.get("eylem") or "").strip():
+            if not yedek_taslak:
+                _ortak.hata("model bos veya yer tutucu kart dondurdu; shotlist.json degistirilmedi "
+                            "(deterministik taslak icin --yedek-taslak)", 3)
             yedek, uyari = _yedek_kart(film, plan, film_soz, "model bos veya yer tutucu kart dondurdu")
             return yedek, "taslak", uyari
         return alanlar, "model", ""
     except _yorumcu.YorumHatasi as e:
+        if not yedek_taslak:
+            _ortak.hata(f"{e} (shotlist.json degistirilmedi; deterministik taslak icin --yedek-taslak)", 3)
         yedek, uyari = _yedek_kart(film, plan, film_soz, str(e))
         return yedek, "taslak", uyari
 
 
-def yaz(film, shot_id, soz, kart_dosyasi=None, yorumla=_yorumcu.yorumla, yeniden=False):
+def yaz(film, shot_id, soz, kart_dosyasi=None, yorumla=_yorumcu.yorumla, yeniden=False, yedek_taslak=False):
     """Karti kurar ve plana yazar; var olan kart yalniz yeniden=True ile ezilir."""
     _, _, plan = _plan_bul(film, shot_id)
     if plan.get("niyet") and not yeniden:
         _ortak.hata(f"{shot_id} planinin karti var; sozu degistirmek icin 'niyet duzelt', "
                     "bastan kurmak icin --yeniden", 2)
-    alanlar, kaynak, uyari = _alanlar(film, plan, soz, kart_dosyasi, yorumla)
+    alanlar, kaynak, uyari = _alanlar(film, plan, soz, kart_dosyasi, yorumla, yedek_taslak=yedek_taslak)
     kart = alanlar if kaynak == "taslak" and alanlar.get("soz") else _niyet.yeni_kart(soz, alanlar, kaynak)
-    return _kaydet(film, shot_id, kart, uyari=uyari)
+    return _kaydet(film, shot_id, kart, uyari=uyari, taslak=(kaynak == "taslak"))
 
 
 def _mevcut_kart(film, shot_id):
@@ -219,6 +227,10 @@ def duzelt(film, shot_id, soz=None, alan=None, deger=None, yorumla=_yorumcu.yoru
         _ortak.hata("duzelt icin bir soz ya da --alan/--deger verin", 2)
     if degisen:
         kart = _niyet.duzeltme_ekle(kart, duzeltme_sozu, degisen, "yonetmen")
+        if alan is not None and alan in _niyet.METIN_ALANLARI:
+            kart["en_bayat"] = True
+        elif "en" in degisen:
+            kart.pop("en_bayat", None)
     return _kaydet(film, shot_id, kart)
 
 
@@ -290,7 +302,8 @@ def _yazdir(sonuc, cikti_json, shot_id=None):
 def k_yaz(a):
     film = _ortak.film_yolu(a.film)
     try:
-        sonuc = yaz(film, a.shot, a.soz, a.kart, yorumla=_yorumcu.yorumla, yeniden=a.yeniden)
+        sonuc = yaz(film, a.shot, a.soz, a.kart, yorumla=_yorumcu.yorumla,
+                    yeniden=a.yeniden, yedek_taslak=getattr(a, "yedek_taslak", False))
     finally:
         if not a.kart:
             _yorumcu.bosalt()
@@ -331,6 +344,8 @@ def _parser():
     p.add_argument("soz")
     p.add_argument("--kart", help="modeli atlar: alanlari iceren JSON dosyasi")
     p.add_argument("--yeniden", action="store_true", help="var olan karti ez")
+    p.add_argument("--yedek-taslak", action="store_true",
+                   help="model hatasinda sahne verisinden taslak kart kur (varsayilan: kapali, hata verir)")
     p = alt.add_parser("goster")
     p.add_argument("film")
     p.add_argument("shot", nargs="?")

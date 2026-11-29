@@ -138,7 +138,7 @@ def _mlx_bosalt():
 
 
 def cekim(film, shot_id, motor="eevee", genislik=1920, yukseklik=1080, fps=24, ornek=64, kare=None, sahne="",
-          onay=False, calistir=None, blender=None):
+          onay=False, codec="h264", calistir=None, blender=None):
     """Blender headless ile plani cizer; kareleri mp4'e paketler, 04_cekim/takes/ + take-log.csv'ye (katman=blender) yazar."""
     film = Path(film)
     job = _job_kur(film, shot_id, motor, genislik, yukseklik, fps, ornek, kare, sahne)
@@ -150,6 +150,10 @@ def cekim(film, shot_id, motor="eevee", genislik=1920, yukseklik=1080, fps=24, o
         raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
     job_yol, job = shot_job_hazirla(film, shot_id, motor=motor, genislik=genislik, yukseklik=yukseklik, fps=fps,
                                     ornek=ornek, kare=kare, sahne=sahne)
+    kare_dizin = Path(job["frames_dir"])
+    if kare_dizin.is_dir():
+        for eski in kare_dizin.glob("frame_*.png"):
+            eski.unlink()
     cmd = _komut(blender or "Blender", job_yol, sahne)
     if calistir is not None:
         rc, out, err = calistir(cmd, job)
@@ -158,13 +162,15 @@ def cekim(film, shot_id, motor="eevee", genislik=1920, yukseklik=1080, fps=24, o
         rc, out, err = _blender_calistir(blender, job_yol, sahne)
     if rc != 0:
         raise RuntimeError(f"Blender basarisiz (cikis {rc}): {(err or out)[-600:]}")
-    kare_dizin = Path(job["frames_dir"])
     if not any(kare_dizin.glob("frame_*.png")):
         raise RuntimeError(f"Blender kare uretmedi: {kare_dizin}/frame_*.png bulunamadi.")
     take_stem = f"{shot_id}__blender__{dt.datetime.now().strftime('%Y%m%d_%H%M%S')}"
     hedef = film / "04_cekim" / "takes" / f"{take_stem}.mp4"
     hedef.parent.mkdir(parents=True, exist_ok=True)
-    _kareleri_paketle(kare_dizin, hedef, job["fps"])
+    if codec == "h264":
+        _kareleri_paketle(kare_dizin, hedef, job["fps"])
+    else:
+        _kareleri_paketle(kare_dizin, hedef, job["fps"], codec=codec)
     _take_log_ekle(film, shot_id, take_stem, not_=f"blender-{motor}", katman="blender")
     return {"ok": True, "shot": shot_id, "take": take_stem, "rel_path": hedef.relative_to(film).as_posix(),
             "job_path": job_yol.relative_to(film).as_posix(), "kare": job["frame_count"], "motor": motor}
@@ -297,6 +303,7 @@ def main(argv=None):
     p.add_argument("--fps", type=int, default=24)
     p.add_argument("--kare", type=int, default=None, help="yalniz ilk N kareyi ciz (deneme)")
     p.add_argument("--sahne", default="", help="hazir .blend sahnesi (yoksa GLB'lerden kurulur)")
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores"])
     p.add_argument("--onay", action="store_true", help="agir GPU isini baslat (onaysiz yalniz tahmin verir)")
     p.add_argument("--json", action="store_true")
     for ad_ in ("ac", "glb-al"):
@@ -327,7 +334,7 @@ def main(argv=None):
             res = glb_al(_ortak.film_yolu(a.film), a.grup, a.ad, dosya=a.dosya)
         else:
             res = cekim(_ortak.film_yolu(a.film), a.shot, motor=a.motor, genislik=a.genislik, yukseklik=a.yukseklik, fps=a.fps,
-                        ornek=a.ornek, kare=a.kare, sahne=a.sahne, onay=a.onay)
+                        ornek=a.ornek, kare=a.kare, sahne=a.sahne, onay=a.onay, codec=a.codec)
         print(json.dumps(res, ensure_ascii=False) if a.json else json.dumps(res, ensure_ascii=False, indent=2))
     except (ValueError, RuntimeError) as exc:
         _ortak.hata(str(exc), 1)

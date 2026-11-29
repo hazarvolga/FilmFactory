@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -11,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import GUI_DIST_DIR, PORT, sinema_version
 from .routes import approvals, audio, cast, cast_realism, intent, master, models, music, oto, projects, queue, shoot, story, storyboard, subtitles, system, take_split
+from .runner import runner
 
 ALLOWED_HOSTS = frozenset({
     f"127.0.0.1:{PORT}",
@@ -20,10 +22,21 @@ ALLOWED_HOSTS = frozenset({
     "testserver",
 })
 
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    try:
+        yield
+    finally:
+        await system.stop_telemetry_hub()
+        await runner.shutdown()
+
+
 app = FastAPI(
     title="FilmFactory Studio",
     description=f"sinema-studyo v{sinema_version()} lokal yonetmen kontrol merkezi",
     version="1.0.0",
+    lifespan=_lifespan,
 )
 
 

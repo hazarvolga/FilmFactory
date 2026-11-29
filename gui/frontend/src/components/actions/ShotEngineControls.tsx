@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { apiFetch, subscribeJobLogs } from '../../api';
-import type { MimariParams, Sahne3DParams, StoryboardData } from '../../types';
+import { apiFetch } from '../../api';
+import { useJobSubscription } from '../../hooks/useJob';
+import type { MimariParams, Sahne3DParams, ShotYazi, StoryboardData } from '../../types';
 import { MimariParamsForm } from './MimariParamsForm';
 
 export type KodSablon = 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari' | 'sahne3d';
@@ -13,6 +14,8 @@ interface Props {
   kodSablon?: KodSablon;
   mimari?: MimariParams;
   sahne3d?: Sahne3DParams;
+  durationS?: number;
+  yazi?: ShotYazi | null;
   compact?: boolean;
   showTemplateSelect?: boolean;
   notify: (msg: string) => void;
@@ -39,24 +42,134 @@ export function ShotEngineControls({
   kodSablon,
   mimari,
   sahne3d,
+  durationS,
+  yazi,
   compact = false,
   showTemplateSelect = false,
   notify,
   onUpdated,
   onJobStarted,
 }: Props) {
+  const { subscribe: subscribeJob } = useJobSubscription();
   const [saving, setSaving] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [sablon, setSablon] = useState<KodSablon>(kodSablon || 'pafta');
   const [seviye, setSeviye] = useState<KodSeviye>('1080p');
+  const [durText, setDurText] = useState<string>(durationS != null ? String(durationS) : '');
+  const [yaziBaslik, setYaziBaslik] = useState<string>(yazi?.baslik || '');
+  const [yaziAlt, setYaziAlt] = useState<string>(yazi?.alt || '');
+  const [yaziKonum, setYaziKonum] = useState<'sol' | 'sag'>(yazi?.konum === 'sag' ? 'sag' : 'sol');
+
   const isMimari = sablon === 'mimari';
   const isSahne3d = sablon === 'sahne3d';
   const isThree = isMimari || isSahne3d;
   const isKod = engine === 'kod';
+  const hasYazi = Boolean(yazi?.baslik?.trim());
 
   useEffect(() => {
     if (kodSablon) setSablon(kodSablon);
   }, [kodSablon]);
+
+  useEffect(() => {
+    setDurText(durationS != null ? String(durationS) : '');
+  }, [durationS]);
+
+  useEffect(() => {
+    setYaziBaslik(yazi?.baslik || '');
+    setYaziAlt(yazi?.alt || '');
+    setYaziKonum(yazi?.konum === 'sag' ? 'sag' : 'sol');
+  }, [yazi?.baslik, yazi?.alt, yazi?.konum]);
+
+  const patchSahne3d = async (next: Sahne3DParams) => {
+    if (next.suru_sayisi !== undefined && (!Number.isFinite(next.suru_sayisi) || next.suru_sayisi < 1)) {
+      notify('Geçersiz sürü sayısı.');
+      return;
+    }
+    if (
+      next.anim_baslangic_s !== undefined &&
+      (!Number.isFinite(next.anim_baslangic_s) || next.anim_baslangic_s < 0 || next.anim_baslangic_s > 3600)
+    ) {
+      notify('Animasyon başlangıç saniyesi 0..3600 arasında geçerli bir sayı olmalı.');
+      return;
+    }
+    try {
+      const res = await apiFetch<{ storyboard: StoryboardData }>(
+        `/api/projects/${slug}/shots/${shotId}/meta`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ sahne3d: next }),
+        },
+      );
+      onUpdated?.(res.storyboard);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : '3B sahne parametresi kaydedilemedi');
+    }
+  };
+
+  const saveDuration = async () => {
+    const raw = durText.trim();
+    if (raw === '') {
+      setDurText(durationS != null ? String(durationS) : '');
+      return;
+    }
+    const val = Number(raw);
+    if (!Number.isFinite(val) || val < 0.5 || val > 120) {
+      notify('Plan süresi 0.5..120 saniye arasında geçerli bir sayı olmalı.');
+      setDurText(durationS != null ? String(durationS) : '');
+      return;
+    }
+    if (durationS != null && val === durationS) return;
+    try {
+      const res = await apiFetch<{ storyboard: StoryboardData }>(
+        `/api/projects/${slug}/shots/${shotId}/meta`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ duration_s: val }),
+        },
+      );
+      onUpdated(res.storyboard);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Plan süresi kaydedilemedi');
+    }
+  };
+
+  const saveYazi = async () => {
+    const baslik = yaziBaslik.trim();
+    const alt = yaziAlt.trim();
+    if (!baslik) {
+      notify('Yazı başlığı boş olamaz.');
+      return;
+    }
+    try {
+      const res = await apiFetch<{ storyboard: StoryboardData }>(
+        `/api/projects/${slug}/shots/${shotId}/meta`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ yazi: { baslik, alt, konum: yaziKonum } }),
+        },
+      );
+      onUpdated(res.storyboard);
+      notify(`${shotId} yazı bindirmesi kaydedildi.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Yazı bindirmesi kaydedilemedi');
+    }
+  };
+
+  const clearYazi = async () => {
+    try {
+      const res = await apiFetch<{ storyboard: StoryboardData }>(
+        `/api/projects/${slug}/shots/${shotId}/meta`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ yazi: {} }),
+        },
+      );
+      onUpdated(res.storyboard);
+      notify(`${shotId} yazı bindirmesi kaldırıldı.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Yazı bindirmesi kaldırılamadı');
+    }
+  };
 
   const changeSablon = async (next: KodSablon) => {
     setSablon(next);
@@ -113,7 +226,7 @@ export function ShotEngineControls({
         : isMimari
           ? `${shotId} mimari 3B render (three.js · ${seviye})...`
           : `${shotId} kodla uretiliyor (CPU / HTML Canvas · 1080p)...`);
-      subscribeJobLogs(res.job_id, (ev) => {
+      subscribeJob(res.job_id, (ev) => {
         if (ev.type === 'done' || ev.type === 'error') {
           setRendering(false);
           notify(ev.type === 'done' ? `${shotId} kodla uretim tamamlandi.` : `${shotId} kodla uretim hata verdi.`);
@@ -122,6 +235,32 @@ export function ShotEngineControls({
     } catch (err: unknown) {
       setRendering(false);
       notify(err instanceof Error ? err.message : 'Kodla uretim baslatilamadi');
+    }
+  };
+
+  const triggerYaziRender = async () => {
+    if (rendering || !hasYazi) return;
+    setRendering(true);
+    try {
+      const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/kod/render`, {
+        method: 'POST',
+        body: JSON.stringify({
+          plan: shotId,
+          yazi: true,
+          dry_run: false,
+        }),
+      });
+      onJobStarted?.(res.job_id);
+      notify(`${shotId} kinetik yazı bindirmesi üretiliyor...`);
+      subscribeJob(res.job_id, (ev) => {
+        if (ev.type === 'done' || ev.type === 'error') {
+          setRendering(false);
+          notify(ev.type === 'done' ? `${shotId} yazı bindirmesi tamamlandı.` : `${shotId} yazı bindirmesi hata verdi.`);
+        }
+      });
+    } catch (err: unknown) {
+      setRendering(false);
+      notify(err instanceof Error ? err.message : 'Yazı bindirmesi başlatılamadı');
     }
   };
 
@@ -204,14 +343,7 @@ export function ShotEngineControls({
             className="shot-file-select mono"
             aria-label={`${shotId} 3B kamera`}
             value={sahne3d?.kamera || 'orbit'}
-            onChange={async (e) => {
-              const next: Sahne3DParams = { ...sahne3d, kamera: e.target.value as Sahne3DParams['kamera'] };
-              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
-                method: 'PATCH',
-                body: JSON.stringify({ sahne3d: next }),
-              });
-              onUpdated?.(res.storyboard);
-            }}
+            onChange={(e) => void patchSahne3d({ ...sahne3d, kamera: e.target.value as Sahne3DParams['kamera'] })}
           >
             <option value="orbit">Kamera: Orbit</option>
             <option value="dolly">Kamera: Dolly</option>
@@ -223,14 +355,7 @@ export function ShotEngineControls({
             className="shot-file-select mono"
             aria-label={`${shotId} 3B ortam`}
             value={sahne3d?.ortam || 'gece_sis'}
-            onChange={async (e) => {
-              const next: Sahne3DParams = { ...sahne3d, ortam: e.target.value as Sahne3DParams['ortam'] };
-              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
-                method: 'PATCH',
-                body: JSON.stringify({ sahne3d: next }),
-              });
-              onUpdated?.(res.storyboard);
-            }}
+            onChange={(e) => void patchSahne3d({ ...sahne3d, ortam: e.target.value as Sahne3DParams['ortam'] })}
           >
             <option value="gece_sis">Ortam: Gece Sis</option>
             <option value="studyo_karanlik">Ortam: Karanlık Stüdyo</option>
@@ -241,14 +366,7 @@ export function ShotEngineControls({
             className="shot-file-select mono"
             aria-label={`${shotId} sürü sayısı`}
             value={String(sahne3d?.suru_sayisi || 1)}
-            onChange={async (e) => {
-              const next: Sahne3DParams = { ...sahne3d, suru_sayisi: Number(e.target.value) };
-              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
-                method: 'PATCH',
-                body: JSON.stringify({ sahne3d: next }),
-              });
-              onUpdated?.(res.storyboard);
-            }}
+            onChange={(e) => void patchSahne3d({ ...sahne3d, suru_sayisi: Number(e.target.value) })}
           >
             <option value="1">Karakter: 1 (Tek)</option>
             <option value="4">Sürü: 4 (SkeletonUtils)</option>
@@ -260,14 +378,7 @@ export function ShotEngineControls({
             className="shot-file-select mono"
             aria-label={`${shotId} animasyon klibi`}
             value={sahne3d?.anim_klip || 'auto'}
-            onChange={async (e) => {
-              const next: Sahne3DParams = { ...sahne3d, anim_klip: e.target.value as Sahne3DParams['anim_klip'] };
-              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
-                method: 'PATCH',
-                body: JSON.stringify({ sahne3d: next }),
-              });
-              onUpdated?.(res.storyboard);
-            }}
+            onChange={(e) => void patchSahne3d({ ...sahne3d, anim_klip: e.target.value as Sahne3DParams['anim_klip'] })}
           >
             <option value="auto">Animasyon: Otomatik</option>
             <option value="walk">Animasyon: Walk (Yürü)</option>
@@ -278,14 +389,7 @@ export function ShotEngineControls({
             className="shot-file-select mono"
             aria-label={`${shotId} 3B kadraj`}
             value={sahne3d?.kadraj || 'standart'}
-            onChange={async (e) => {
-              const next: Sahne3DParams = { ...sahne3d, kadraj: e.target.value as Sahne3DParams['kadraj'] };
-              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
-                method: 'PATCH',
-                body: JSON.stringify({ sahne3d: next }),
-              });
-              onUpdated?.(res.storyboard);
-            }}
+            onChange={(e) => void patchSahne3d({ ...sahne3d, kadraj: e.target.value as Sahne3DParams['kadraj'] })}
           >
             <option value="standart">Kadraj: Standart</option>
             <option value="yuksek_yapi">Kadraj: Yüksek Yapı</option>
@@ -296,16 +400,12 @@ export function ShotEngineControls({
               aria-label={`${shotId} plan sonu ortamı`}
               title="Plan boyunca ışık, seçili ortamdan bu ortama geçer."
               value={sahne3d?.ortam_son || ''}
-              onChange={async (e) => {
+              onChange={(e) => {
                 const { ortam_son: _eski, ...kalan } = sahne3d || {};
                 const next: Sahne3DParams = e.target.value
                   ? { ...kalan, ortam_son: e.target.value as Sahne3DParams['ortam_son'] }
                   : kalan;
-                const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
-                  method: 'PATCH',
-                  body: JSON.stringify({ sahne3d: next }),
-                });
-                onUpdated?.(res.storyboard);
+                void patchSahne3d(next);
               }}
             >
               <option value="">Işık geçişi: Yok</option>
@@ -327,18 +427,79 @@ export function ShotEngineControls({
             title="GLB animasyonunun bu planın başındaki saniyesi. Boşsa animasyon 0'dan döner."
             placeholder="Anim. başlangıç sn"
             defaultValue={sahne3d?.anim_baslangic_s ?? ''}
-            onBlur={async (e) => {
+            onBlur={(e) => {
               const ham = e.target.value.trim();
               const { anim_baslangic_s: _eski, ...kalan } = sahne3d || {};
               const next: Sahne3DParams = ham === '' ? kalan : { ...kalan, anim_baslangic_s: Number(ham) };
               if ((next.anim_baslangic_s ?? null) === (sahne3d?.anim_baslangic_s ?? null)) return;
-              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
-                method: 'PATCH',
-                body: JSON.stringify({ sahne3d: next }),
-              });
-              onUpdated?.(res.storyboard);
+              void patchSahne3d(next);
             }}
           />
+        </div>
+      )}
+      {!compact && (
+        <div className="kod-action-row" style={{ marginTop: 6, flexWrap: 'wrap' }}>
+          <input
+            className="shot-file-select mono"
+            type="number"
+            min={0.5}
+            max={120}
+            step={0.5}
+            style={{ width: 110 }}
+            aria-label={`${shotId} plan süresi (sn)`}
+            title="Plan süresi (0.5..120 saniye)"
+            placeholder="Süre (sn)"
+            value={durText}
+            onChange={(e) => setDurText(e.target.value)}
+            onBlur={() => void saveDuration()}
+          />
+          <input
+            className="shot-file-select"
+            type="text"
+            maxLength={80}
+            style={{ width: 160 }}
+            aria-label={`${shotId} yazı başlığı`}
+            placeholder="Yazı başlığı"
+            value={yaziBaslik}
+            onChange={(e) => setYaziBaslik(e.target.value)}
+          />
+          <input
+            className="shot-file-select"
+            type="text"
+            maxLength={140}
+            style={{ width: 180 }}
+            aria-label={`${shotId} alt yazı`}
+            placeholder="Alt metin"
+            value={yaziAlt}
+            onChange={(e) => setYaziAlt(e.target.value)}
+          />
+          <select
+            className="shot-file-select mono"
+            aria-label={`${shotId} yazı konumu`}
+            value={yaziKonum}
+            onChange={(e) => setYaziKonum(e.target.value as 'sol' | 'sag')}
+          >
+            <option value="sol">Konum: Sol</option>
+            <option value="sag">Konum: Sağ</option>
+          </select>
+          <button type="button" className="btn btn-sm" onClick={() => void saveYazi()}>
+            Yazıyı kaydet
+          </button>
+          {hasYazi && (
+            <>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => void clearYazi()}>
+                Yazıyı kaldır
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-kod"
+                disabled={rendering}
+                onClick={() => void triggerYaziRender()}
+              >
+                {rendering ? 'Üretiliyor...' : 'Yazı bindirmesi üret'}
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

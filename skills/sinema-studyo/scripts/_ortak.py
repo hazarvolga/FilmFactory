@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
@@ -273,10 +274,32 @@ def json_oku(yol, varsayilan=None):
         hata(f"JSON bozuk ({p}): {e}")
 
 
+LOG_SUTUN = [
+    "zaman", "shot", "katman", "genislik", "yukseklik", "kare", "seed", "prompt_hash",
+    "baslangic_karesi", "sure_sn", "kapi", "gurultu", "orta_akis", "take", "karar", "not",
+    "hata_sinifi", "izlendi",
+]
+
+
 def json_yaz(yol, veri):
     p = Path(yol)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(veri, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    metin = json.dumps(veri, ensure_ascii=False, indent=2) + "\n"
+    tmp_yol = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, delete=False, encoding="utf-8") as f:
+            tmp_yol = f.name
+            f.write(metin)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_yol, p)
+    except BaseException:
+        if tmp_yol and os.path.exists(tmp_yol):
+            try:
+                os.unlink(tmp_yol)
+            except OSError:
+                pass
+        raise
 
 
 def take_log(film):
@@ -285,6 +308,47 @@ def take_log(film):
         return []
     with open(p, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
+
+
+def take_log_yaz(film, satir):
+    """04_cekim/take-log.csv'ye atomik ve 18 sutunlu (LOG_SUTUN) satir ekler.
+    Mevcut 8 sutunlu eski basliklari veri kaybetmeden 18 sutuna genisletir; ozel sutunlari korur."""
+    p = Path(film) / "04_cekim" / "take-log.csv"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    mevcut = []
+    eski_baslik = []
+    if p.exists():
+        with open(p, "r", newline="", encoding="utf-8") as f:
+            r = csv.DictReader(f)
+            eski_baslik = list(r.fieldnames or [])
+            mevcut = list(r)
+    sutun = list(LOG_SUTUN)
+    for col in eski_baslik:
+        if col and col not in sutun:
+            sutun.append(col)
+    satir_temiz = {k: ("" if satir.get(k) is None else satir.get(k, "")) for k in sutun}
+    satirlar = [
+        {k: ("" if row.get(k) is None else row.get(k, "")) for k in sutun}
+        for row in mevcut
+    ]
+    satirlar.append(satir_temiz)
+    tmp_yol = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, delete=False, encoding="utf-8", newline="") as f:
+            tmp_yol = f.name
+            w = csv.DictWriter(f, fieldnames=sutun)
+            w.writeheader()
+            w.writerows(satirlar)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_yol, p)
+    except BaseException:
+        if tmp_yol and os.path.exists(tmp_yol):
+            try:
+                os.unlink(tmp_yol)
+            except OSError:
+                pass
+        raise
 
 
 def secili_take(log, shot, katman=None):
@@ -317,7 +381,7 @@ def ffprobe_sure(dosya):
 
 def kesmeler(film, ed=None):
     """edit.json -> [(baslangic_sn, bitis_sn, shot)] zaman cizelgesi. Klip uzunlugu bilinmiyorsa
-    shotlist duration_s kullanilir (taslak plan icin)."""
+    shotlist duration_s kullanilir (taslak plan icin). dissolve/fade gecis bindirmesini rough_cmd ile ayni hesaplar."""
     film = Path(film)
     ed = ed or edit_oku(film)
     fps = int(ed.get("fps", 24))
@@ -325,7 +389,7 @@ def kesmeler(film, ed=None):
     sl = json_oku(film / "03_previz" / "shotlist.json", {"shots": []})
     sure_plan = {s["id"]: float(s.get("duration_s") or 0) for s in sl.get("shots", [])}
     t, out = 0.0, []
-    for k in ed.get("klipler", []):
+    for i, k in enumerate(ed.get("klipler", [])):
         if "cikis" in k:
             n = int(k["cikis"]) - int(k.get("giris", 0))
         else:
@@ -333,8 +397,16 @@ def kesmeler(film, ed=None):
             v = film / (k["take"] if k.get("take") else f"04_cekim/takes/{take}.mp4") if take else None
             n = ffprobe_kare(v) - int(k.get("giris", 0)) if v and v.exists() else round(sure_plan.get(k["shot"], 0) * fps)
         d = n / fps
-        out.append((round(t, 4), round(t + d, 4), k["shot"]))
-        t += d
+        if i > 0:
+            g_tur = k.get("gecis")
+            g_sn = float(k.get("gecis_sn") or 0.0) if g_tur in ("dissolve", "fade") else 0.0
+            g_sn = min(g_sn, max(0.0, min(t, d) * 0.4))
+            bas = max(0.0, t - g_sn) if g_sn >= 1.0 / fps else t
+        else:
+            bas = t
+        son = bas + d
+        out.append((round(bas, 4), round(son, 4), k["shot"]))
+        t = son
     return out, fps
 
 

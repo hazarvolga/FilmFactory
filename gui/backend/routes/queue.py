@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import re
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..config import ALLOWED_SUBCOMMANDS, CONFIG_DIR, QUEUE_DUR_FILE
-from ..guards import check_ram_preflight, dry_run_store, unload_mlx_and_wait
+from ..config import CONFIG_DIR, FILMFACTORY_ROOT, FILMLER_DIR, QUEUE_DUR_FILE
+from ..guards import check_ram_preflight, dry_run_store, unload_mlx_and_wait, validate_slug
 from ..readers import read_queue
 from ..runner import runner
 from ..telemetry import collect_telemetry
@@ -18,6 +19,98 @@ from ..telemetry import collect_telemetry
 router = APIRouter(tags=["queue"])
 
 TIME_RE = re.compile(r"^\d{2}:\d{2}$")
+SAFE_QUEUE_SUBCOMMANDS = frozenset({"cekim", "bitir", "kod", "besteci"})
+_FORBIDDEN_QUEUE_FLAGS = frozenset({"--kalici", "--sil", "--temizle", "--reset", "--force-delete"})
+_ALLOWED_QUEUE_FLAGS: dict[str, frozenset[str]] = {
+    "cekim": frozenset({"--katman", "--adim", "--sadece", "--oncelik", "--seed", "--secilenler", "--zorla"}),
+    "kod": frozenset({"--plan", "--sablon", "--size", "--fps", "--yazi"}),
+    "besteci": frozenset({"--cue", "--mod", "--aday", "--yapi", "--seed", "--dosya", "--bas", "--son", "--prompt"}),
+    "bitir": frozenset({"-o", "--size", "--engine", "--codec", "--loudnorm", "--preset", "--fps", "--target-lufs"}),
+}
+_ALLOWED_SUBACTIONS: dict[str, frozenset[str]] = {
+    "besteci": frozenset({"tempo", "maket", "uret", "qc", "sec", "birlestir", "duzelt"}),
+    "bitir": frozenset({"upscale", "export", "interp", "qc"}),
+}
+
+
+def _validate_queue_path(raw: str, *, require_slug_dir: bool = False) -> None:
+    if not raw or "\x00" in raw or "\n" in raw or "\r" in raw:
+        raise HTTPException(status_code=400, detail="Kuyruk argumani gecersiz karakter iceriyor.")
+    p = Path(raw)
+    if ".." in p.parts:
+        raise HTTPException(status_code=400, detail=f"Kuyruk yolunda ust dizin gecisi yasaktir: {raw!r}")
+    if p.is_absolute():
+        resolved = p.resolve()
+        if resolved == FILMLER_DIR or not resolved.is_relative_to(FILMLER_DIR):
+            raise HTTPException(status_code=400, detail=f"Kuyruk yolu proje klasoru disinda: {raw!r}")
+        rel = resolved.relative_to(FILMLER_DIR)
+        validate_slug(rel.parts[0])
+        return
+    if raw.startswith("Filmler/"):
+        parts = p.parts
+        if len(parts) < 2:
+            raise HTTPException(status_code=400, detail=f"Gecersiz film yolu: {raw!r}")
+        slug = validate_slug(parts[1])
+        resolved = (FILMFACTORY_ROOT / raw).resolve()
+        if not resolved.is_relative_to((FILMLER_DIR / slug).resolve()):
+            raise HTTPException(status_code=400, detail=f"Kuyruk yolu proje sinirlari disinda: {raw!r}")
+        return
+    if require_slug_dir:
+        validate_slug(raw)
+
+
+def _validate_queue_command(komut: list[str]) -> list[str]:
+    if not komut:
+        raise HTTPException(status_code=400, detail="Kuyruk komutu bos olamaz.")
+    sub = str(komut[0]).strip()
+    if sub not in SAFE_QUEUE_SUBCOMMANDS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Kuyruga yalniz guvenli alt komutlar ({', '.join(sorted(SAFE_QUEUE_SUBCOMMANDS))}) eklenebilir: {sub!r}",
+        )
+    cleaned = [sub]
+    allowed_flags = _ALLOWED_QUEUE_FLAGS[sub]
+    args = [str(a) for a in komut[1:]]
+
+    for a in args:
+        if not a or "\x00" in a or "\n" in a or "\r" in a:
+            raise HTTPException(status_code=400, detail="Kuyruk argumani bos veya gecersiz karakter iceriyor.")
+        if a in _FORBIDDEN_QUEUE_FLAGS:
+            raise HTTPException(status_code=400, detail=f"Kuyrukta yasakli bayrak: {a!r}")
+        if a.startswith("-"):
+            flag_name = a.split("=", 1)[0]
+            if flag_name not in allowed_flags:
+                raise HTTPException(status_code=400, detail=f"'{sub}' komutu icin izin verilmeyen bayrak: {flag_name!r}")
+        else:
+            if ".." in Path(a).parts or a.startswith("/"):
+                _validate_queue_path(a)
+        cleaned.append(a)
+
+    if sub in ("cekim", "kod"):
+        if len(args) < 1 or args[0].startswith("-"):
+            raise HTTPException(status_code=400, detail=f"'{sub}' komutu gecerli bir film yolu/kodu gerektirir.")
+        _validate_queue_path(args[0], require_slug_dir=True)
+    elif sub in _ALLOWED_SUBACTIONS:
+        if len(args) < 2 or args[0] not in _ALLOWED_SUBACTIONS[sub]:
+            raise HTTPException(status_code=400, detail=f"'{sub}' icin gecersiz alt islem.")
+        if sub == "besteci":
+            _validate_queue_path(args[1], require_slug_dir=True)
+        else:
+            _validate_queue_path(args[1], require_slug_dir=False)
+            if not (args[1].startswith("Filmler/") or Path(args[1]).is_absolute()):
+                raise HTTPException(status_code=400, detail=f"'{sub}' dosya yolu Filmler/<slug>/ altinda olmalidir.")
+
+    # Validate path-valued flag arguments (e.g. -o, --dosya)
+    for i, a in enumerate(args):
+        if a in ("-o", "--dosya"):
+            if i + 1 >= len(args):
+                raise HTTPException(status_code=400, detail=f"{a} bayragi bir yol degeri gerektirir.")
+            val = args[i + 1]
+            if a == "-o" and not (val.startswith("Filmler/") or Path(val).is_absolute()):
+                raise HTTPException(status_code=400, detail="Cikti yolu Filmler/<slug>/ altinda olmalidir.")
+            _validate_queue_path(val)
+
+    return cleaned
 
 
 class QueueAddRequest(BaseModel):
@@ -40,16 +133,15 @@ async def get_queue() -> dict[str, Any]:
 
 @router.post("/queue/items")
 async def add_queue_item(body: QueueAddRequest) -> dict[str, Any]:
-    if not body.komut or body.komut[0] not in ALLOWED_SUBCOMMANDS:
-        raise HTTPException(status_code=400, detail="Kuyruga yalniz izinli sinema.py alt komutlari eklenebilir.")
+    clean_komut = _validate_queue_command(body.komut)
     argv = [
         "ekle",
         "--tahmin",
         str(max(1, int(round(body.tahmin_dk)))),
         "--ad",
-        body.ad.strip() or body.komut[0],
+        body.ad.strip() or clean_komut[0],
         "--",
-        *body.komut,
+        *clean_komut,
     ]
     code, out, err = await runner.run_capture("kuyruk", argv, timeout=15.0)
     if code != 0:

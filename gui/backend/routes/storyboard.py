@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any, Literal
@@ -26,6 +27,14 @@ from ..readers import read_storyboard
 from ..runner import runner
 
 router = APIRouter(tags=["storyboard"])
+SHOT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+def _validate_shot_id(shot_id: str) -> str:
+    clean = (shot_id or "").strip()
+    if not clean or not SHOT_ID_RE.fullmatch(clean):
+        raise HTTPException(status_code=422, detail=f"Gecersiz plan kimligi: {shot_id!r}")
+    return clean
 
 
 class GatePatchRequest(BaseModel):
@@ -110,6 +119,7 @@ async def undo_shot_order(slug: str) -> dict[str, Any]:
 
 @router.patch("/projects/{slug}/shots/{shot_id}/gate")
 async def patch_shot_gate(slug: str, shot_id: str, body: GatePatchRequest) -> dict[str, Any]:
+    shot_id = _validate_shot_id(shot_id)
     res = {"ok": True, "shot_id": shot_id}
     if body.keyframe is not None:
         res = update_shot_gate(slug, shot_id, keyframe_rel_path=body.keyframe)
@@ -122,6 +132,7 @@ async def patch_shot_gate(slug: str, shot_id: str, body: GatePatchRequest) -> di
 async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -> dict[str, Any]:
     """Updates a shot's engine (h3|kod), kod_sablon, and/or continuity links (location, props, characters) in shotlist.json."""
     validate_slug(slug)
+    shot_id = _validate_shot_id(shot_id)
     res = update_shot_meta(
         slug,
         shot_id,
@@ -267,10 +278,11 @@ def _ensure_shot_scene_context(slug: str, shot_id: str) -> None:
 @router.post("/projects/{slug}/keyframes/generate")
 async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[str, Any]:
     validate_slug(slug)
+    shot_id = _validate_shot_id(body.shot_id)
     if body.katman not in ("taslak", "orta", "kilit"):
         raise HTTPException(status_code=400, detail="katman taslak, orta veya kilit olmalidir.")
 
-    eff_seed = body.seed if body.seed is not None else _default_shot_seed(slug, body.shot_id)
+    eff_seed = body.seed if body.seed is not None else _default_shot_seed(slug, shot_id)
 
     if _shot_has_locked_refs(slug, body.shot_id):
         subcmd = "gorsel"
@@ -346,6 +358,7 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
 async def regional_edit_keyframe(slug: str, body: RegionalEditRequest) -> dict[str, Any]:
     """Enforces Fotokopi Yasagi: edits strictly within user bounding box and archives prior PNG."""
     validate_slug(slug)
+    _validate_shot_id(body.shot_id)
     src = resolve_project_path(slug, body.source_rel_path, must_exist=True)
     if body.box.w <= 4 or body.box.h <= 4:
         raise HTTPException(status_code=400, detail="Secili duzeltme bolgesi cok kucuk.")

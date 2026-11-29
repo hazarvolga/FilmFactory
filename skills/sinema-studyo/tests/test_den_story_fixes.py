@@ -87,8 +87,8 @@ def test_niyet_yaz_model_kapali_veya_yer_tutucuda_deterministik_karta_duser(tmp_
     def kapali(_soz, mevcut=None):
         raise _yorumcu.YorumHatasi("MLX-Serve kapali")
 
-    r = niyet.yaz(film, "sc01_sh01", "Polis arabasi calinti araci kovalar.", yorumla=kapali)
-    assert r["durum"] == "tamam" and "uyari" in r
+    r = niyet.yaz(film, "sc01_sh01", "Polis arabasi calinti araci kovalar.", yorumla=kapali, yedek_taslak=True)
+    assert r["durum"] == "taslak" and "uyari" in r
     shot = json.loads(sl_path.read_text(encoding="utf-8"))["shots"][0]
     assert shot["niyet"]["plan_turu"] == "takip"
     assert shot["niyet"]["kaynak"]["plan_turu"] == "taslak"
@@ -112,8 +112,8 @@ def test_niyet_yaz_yer_tutucu_start_state_donen_modeli_yakalar(tmp_path):
             "en": {"ozne": "", "hedef": "", "eylem": "", "baslangic": "establish the place and the scale", "bitis": "", "ses": ""},
         }
 
-    r = niyet.yaz(film, "sc01_sh01", "Polis arabasi kavsakta doner.", yorumla=yer_tutucu)
-    assert r["durum"] == "tamam" and "uyari" in r
+    r = niyet.yaz(film, "sc01_sh01", "Polis arabasi kavsakta doner.", yorumla=yer_tutucu, yedek_taslak=True)
+    assert r["durum"] == "taslak" and "uyari" in r
     shot = json.loads(sl_path.read_text(encoding="utf-8"))["shots"][0]
     assert "establish the place and the scale" not in shot["start_state"].lower()
     assert "wide multi-lane urban asphalt avenue" in shot["start_state"]

@@ -34,14 +34,33 @@ HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{6})\b")
 BOYUT_RE = re.compile(r"^(\d+)x(\d+)$")
 
 
+ORAN_BOYUT = {
+    "16:9": "1920x1080",
+    "9:16": "1080x1920",
+    "1:1": "1080x1080",
+    "21:9": "1920x804",
+    "2.39:1": "1920x804",
+    "4:5": "1080x1350",
+}
+
+
 def capture_bul():
-    """capture.mjs yolunu bulur: once CINECODE_CAPTURE, sonra ~/.claude/skills/cinecode/scripts/capture.mjs."""
+    """capture.mjs yolunu bulur: once CINECODE_CAPTURE, sonra ajan skill klasorleri."""
     env_yol = os.environ.get("CINECODE_CAPTURE")
     if env_yol is not None:
         p = Path(env_yol).expanduser()
         return p if p.is_file() else None
-    varsayilan = Path.home() / ".claude" / "skills" / "cinecode" / "scripts" / "capture.mjs"
-    return varsayilan if varsayilan.is_file() else None
+    home = Path.home()
+    for kok in (
+        home / ".claude" / "skills",
+        home / ".agents" / "skills",
+        home / ".gemini" / "config" / "skills",
+        home / ".codex" / "skills",
+    ):
+        aday = kok / "cinecode" / "scripts" / "capture.mjs"
+        if aday.is_file():
+            return aday
+    return None
 
 
 def node_bul():
@@ -760,7 +779,7 @@ def calistir(argv=None):
         return 2
     sl = json.loads(sl_yol.read_text(encoding="utf-8"))
     oran = str(sl.get("aspect") or sl.get("aspect_ratio") or "16:9").strip()
-    varsayilan_boyut = "1080x1920" if oran == "9:16" else ("1080x1080" if oran == "1:1" else "1920x1080")
+    varsayilan_boyut = ORAN_BOYUT.get(oran, "1920x1080")
     try:
         width, height = boyut_coz(a.size or varsayilan_boyut)
     except ValueError as e:

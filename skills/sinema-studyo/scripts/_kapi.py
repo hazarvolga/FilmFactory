@@ -399,9 +399,13 @@ def atlama_yaz(film, kapi, gerekce, komut=""):
     _ortak.json_yaz(onay_yolu(film), {**veri, "atlamalar": [*veri["atlamalar"], kayit]})
 
 
+ATLANAMAZ_KAPILAR = frozenset({"BELLEK"})
+
+
 def uygula(film, kapi, sorun, dry_run=False, atla=None, komut="", en_az=ZORUNLU_SURUM):
     """Kapiyi uygular: sorun yoksa sessiz gecer; varsa yeni hat filminde cikis 3.
-    dry-run ve eski hat filmi yalniz uyarir; --kapi-atla gerekcesi onaylar.json'a yazilip gecilir."""
+    dry-run ve eski hat filmi yalniz uyarir; --kapi-atla gerekcesi onaylar.json'a yazilip gecilir
+    (BELLEK kapisi OOM guvenligi nedeniyle --kapi-atla ile atlanamaz)."""
     if not sorun:
         return
     print(f"{kapi} KAPISI: {sorun}.", file=sys.stderr)
@@ -412,6 +416,9 @@ def uygula(film, kapi, sorun, dry_run=False, atla=None, komut="", en_az=ZORUNLU_
         print(f"({'.'.join(map(str, en_az))} oncesi film: uyari verildi, engellenmedi)", file=sys.stderr)
         return
     if atla and atla.strip():
+        if str(kapi).strip().upper() in ATLANAMAZ_KAPILAR:
+            print(f"{kapi} KAPISI --kapi-atla ile atlanamaz (OOM guvenligi).", file=sys.stderr)
+            sys.exit(3)
         atlama_yaz(film, kapi, atla, komut)
         print(f"(kapi yonetmen gerekcesiyle atlandi ve onaylar.json'a yazildi: {atla.strip()})", file=sys.stderr)
         return

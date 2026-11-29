@@ -13,13 +13,15 @@ from pydantic import BaseModel
 from ..approvals import skill_error
 from ..brief_autofill import autofill as brief_autofill
 from ..brief_draft import unload_model
-from ..guards import film_arg, get_project_dir, validate_slug
+from ..guards import check_ram_preflight, film_arg, get_project_dir, unload_mlx_and_wait, validate_slug
 from ..runner import runner
+from ..telemetry import collect_telemetry
 
 import _ortak  # skill module (on sys.path via brief_draft)  # isort: skip
 
 router = APIRouter(tags=["oto"])
 SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
+_GPU_STEP_IDS = frozenset({"referanslar", "keyframes", "muzik", "cekim", "ses", "kod", "master"})
 
 
 class OtoStartRequest(BaseModel):
@@ -103,6 +105,11 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
             raise HTTPException(status_code=422 if code == 2 else 500, detail=skill_error(out, err))
         return {"dry_run": True, "brief_doldurulan": doldurulan, **_parse_oto_json(out)}
 
+    if body.durak in (2, 3):
+        await asyncio.to_thread(unload_mlx_and_wait)
+        telemetry = await collect_telemetry()
+        check_ram_preflight(telemetry)
+
     async def _on_done(_code: int) -> None:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
 
@@ -129,6 +136,18 @@ async def step_oto(slug: str, body: OtoStepRequest) -> dict[str, Any]:
     if body.not_.strip():
         argv.extend(["--not", body.not_.strip()])
 
+    is_gpu = False
+    try:
+        d_code, d_out, _ = await runner.run_capture("oto", ["durum", film_arg(slug), "--json"], timeout=15.0)
+        if d_code == 0 and d_out.strip():
+            st = _parse_oto_json(d_out)
+            nxt = str(st.get("sonraki_adim") or "").strip().lower()
+            aktif_durak = int(st.get("aktif_durak") or 1)
+            if nxt in _GPU_STEP_IDS or aktif_durak in (2, 3):
+                is_gpu = True
+    except Exception:
+        is_gpu = True
+
     async def _on_done(_code: int) -> None:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
 
@@ -137,7 +156,7 @@ async def step_oto(slug: str, body: OtoStepRequest) -> dict[str, Any]:
         argv,
         label=f"Otomatik Pilot Adim: {slug}",
         slug=slug,
-        is_gpu=False,
+        is_gpu=is_gpu,
         on_finish=_on_done,
     )
     return {

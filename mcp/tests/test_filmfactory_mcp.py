@@ -300,3 +300,28 @@ def test_plan_ayarla_sure_gonderir(monkeypatch: pytest.MonkeyPatch):
     calls = _kayitli_api(mod, monkeypatch)
     mod.plan_ayarla("film-x", "sc01_sh01", sure_s=7)
     assert calls[0]["json_body"] == {"duration_s": 7}
+
+
+def test_hikaye_uret_sahneler_yaz_cue_uygula_ve_senaryo_timeout(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+
+    mod.hikaye_uret("film-x", "sahneler", yeniden=True)
+    mod.hikaye_uret("film-x", "senaryo", yeniden=False)
+    mod.hikaye_uret("film-x", "plan-taslagi", yaz=False)
+    mod.hikaye_uret("film-x", "ses-taslagi", yaz=True, cue_uygula=True)
+
+    assert calls[0]["path"] == "/api/projects/film-x/story/sahneler"
+    assert calls[0]["json_body"] == {"yeniden": True}
+    assert calls[0]["timeout"] == 240.0
+
+    assert calls[1]["path"] == "/api/projects/film-x/story/senaryo"
+    assert calls[1]["json_body"] == {"yeniden": False}
+    assert calls[1]["timeout"] == 1200.0
+
+    assert calls[2]["path"] == "/api/projects/film-x/story/plan-taslagi"
+    assert calls[2]["json_body"] == {"yaz": False}
+
+    assert calls[3]["path"] == "/api/projects/film-x/story/ses-taslagi"
+    assert calls[3]["json_body"] == {"yaz": True, "cue_uygula": True}
+

@@ -274,7 +274,7 @@ def test_durak2_full_pipeline_mocked(tmp_path):
         elif komut == "cekim":
             p = film / "04_cekim" / "take-log.csv"
             with p.open("a", encoding="utf-8") as f:
-                f.write("sc01_sh02,taslak,RED,1.90,sc01_sh02__taslak__s42,,\n")
+                f.write("sc01_sh02,taslak,GECTI,0.40,sc01_sh02__taslak__s42,,\n")
         elif komut == "kurgu":
             (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
             (film / "05_kurgu" / "rough" / "oto-deneme_rough_v1.mp4").write_bytes(b"mp4")
@@ -301,9 +301,9 @@ def test_durak2_full_pipeline_mocked(tmp_path):
     assert len(ed["klipler"]) == 2
     assert ed["klip_sesi_db"] is None
     assert ed["ses"][0]["dosya"] == "06_ses/muzik/MX_tam.wav"
-    # RED take got automatic note so Kurgu never deadlocks
+    # GECTI take auto-selected without fabricating notes on RED takes
     csv_text = (film / "04_cekim" / "take-log.csv").read_text(encoding="utf-8")
-    assert "Otomatik pilot secimi" in csv_text
+    assert "SECILDI" in csv_text and "Otomatik pilot secimi" not in csv_text
 
 
 def test_durak3_master_qc_and_lisans_warning(tmp_path):
@@ -330,8 +330,8 @@ def test_durak3_master_qc_and_lisans_warning(tmp_path):
         return 0, "ok", ""
 
     rc, rapor = oto.baslat(film, durak=3, dry_run=False, calistir=fake_run, boyut="1920x1080")
-    assert rc == 0
-    assert rapor["durum"] == "tamam"
+    assert rc == 2
+    assert rapor["durum"] == "hata"
     assert len(rapor["uyarilar"]) == 1
     assert any((film / "08_teslim" / "masters").glob("oto-deneme_1080p_*_LOOK0.mp4"))
     assert (film / "08_teslim" / "LICENSE_REPORT.md").exists()

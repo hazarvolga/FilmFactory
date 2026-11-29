@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
+import { apiFetch, mediaUrl } from '../api';
+import { useJobSubscription } from '../hooks/useJob';
 import type { ProjectState, QueueData, StoryboardData, TelemetryData } from '../types';
 import { QueueTools } from './actions/QueueTools';
 import { ShotEngineControls } from './actions/ShotEngineControls';
@@ -55,6 +56,7 @@ const ADIMLAR: { deger: Adim; ad: string; not: string }[] = [
 const GECE_TAHMIN_DK: Record<Katman, number> = { taslak: 28, orta: 100, kilit: 180 };
 
 export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry, notify, onJobStarted }: Props) {
+  const { subscribe: subscribeJob } = useJobSubscription();
   const [katman, setKatman] = useState<Katman>('kilit');
   const [adim, setAdim] = useState<Adim>(8);
   const [oncelik, setOncelik] = useState<string[]>([]);
@@ -173,7 +175,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
       setActiveShootJob(res.job_id);
       setLogs([`MiniMax H3 cekimi basladi (is: ${res.job_id})...`]);
       onJobStarted?.(res.job_id);
-      subscribeJobLogs(res.job_id, (ev) => {
+      subscribeJob(res.job_id, (ev) => {
         if (ev.line) setLogs((prev) => [...prev.slice(-80), ev.line!]);
         if (ev.type === 'done' || ev.type === 'error') {
           setActiveShootJob(null);
@@ -253,7 +255,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
       });
       setLogs([`Kodla toplu uretim basladi (${kodShots.length} plan · CPU / HTML Canvas · 1080p)...`]);
       onJobStarted?.(res.job_id);
-      subscribeJobLogs(res.job_id, (ev) => {
+      subscribeJob(res.job_id, (ev) => {
         if (ev.line) setLogs((prev) => [...prev.slice(-80), ev.line!]);
         if (ev.type === 'done' || ev.type === 'error') {
           setKodBatchRunning(false);
@@ -300,7 +302,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
       setLogs([`Bulut video çekimi başladı (${label}${cloudShotId ? ` · ${cloudShotId}` : ' · tüm planlar'})...`]);
       onJobStarted?.(res.job_id);
       notify(`Bulut video çekimi başlatıldı (${label}).`);
-      subscribeJobLogs(res.job_id, (ev) => {
+      subscribeJob(res.job_id, (ev) => {
         if (ev.line) setLogs((prev) => [...prev.slice(-80), ev.line!]);
         if (ev.type === 'done' || ev.type === 'error') {
           setCloudRunning(false);
@@ -407,6 +409,8 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
                   kodSablon={shot.kod_sablon}
                   mimari={shot.mimari}
                   sahne3d={shot.sahne3d}
+                  durationS={shot.duration_s}
+                  yazi={shot.yazi}
                   showTemplateSelect
                   notify={notify}
                   onUpdated={setStoryboard}

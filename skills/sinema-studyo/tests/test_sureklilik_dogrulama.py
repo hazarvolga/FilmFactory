@@ -51,8 +51,8 @@ def test_hikayedeki_yaratik_eksikse_geri_bildirimle_yeniden_istenir():
 def test_yaratik_yine_yoksa_standart_kayit_eklenir_ve_uyari_verir():
     gonder = lambda g: _yanit([("kitten", "small kitten", "hayvan")])  # noqa: E731
     r = su.oner("# Brief", [], gonder=gonder, anlatim="Kedi fareyi kovalarken kurtadama dönüşür.")
-    assert "werewolf" in r["oneri"]["characters"] and r["oneri"]["karakter_turleri"]["werewolf"] == "yaratik"
-    assert any("werewolf" in u and "eklendi" in u for u in r["uyarilar"])
+    assert "werewolf" not in r["oneri"]["characters"]
+    assert any("werewolf" in u for u in r["uyarilar"])
 
 
 def test_yaratik_anilmiyorsa_tek_istek():

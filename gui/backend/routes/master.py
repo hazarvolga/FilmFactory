@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from ..config import FILMFACTORY_ROOT
-from ..editors import sync_edit_clips_from_selected
+from ..editors import atomic_write_json, sync_edit_clips_from_selected
 from ..guards import (
     dry_run_store,
     film_arg,
@@ -106,11 +106,12 @@ class EditSaveRequest(BaseModel):
     update_klip_sesi_db: bool = False
 
 
-def _temiz_ses_ogesi(raw: dict[str, Any], idx: int) -> dict[str, Any]:
+def _temiz_ses_ogesi(slug: str, raw: dict[str, Any], idx: int) -> dict[str, Any]:
     """edit.json 'ses' ogesini dogrular ve izinli alanlarla temizler."""
     dosya = str(raw.get("dosya") or "").strip()
     if not dosya:
         raise HTTPException(status_code=422, detail=f"ses[{idx}]: 'dosya' bos olamaz.")
+    resolve_project_path(slug, dosya, must_exist=False)
     try:
         at = float(raw.get("at") if raw.get("at") is not None else 0.0)
     except (TypeError, ValueError) as exc:
@@ -182,6 +183,7 @@ async def save_edit(slug: str, body: EditSaveRequest) -> dict[str, Any]:
             raise HTTPException(status_code=422, detail=f"{c.shot}: cikis ({c.cikis}) giris ({c.giris}) degerinden buyuk olmalidir.")
         item: dict[str, Any] = {"shot": c.shot}
         if c.take:
+            resolve_project_path(slug, c.take, must_exist=False)
             item["take"] = c.take
         if c.giris is not None and c.giris > 0:
             item["giris"] = int(c.giris)
@@ -197,12 +199,11 @@ async def save_edit(slug: str, body: EditSaveRequest) -> dict[str, Any]:
 
     ed["klipler"] = yeni_klipler
     if body.ses is not None:
-        ed["ses"] = [_temiz_ses_ogesi(s, i) for i, s in enumerate(body.ses)]
+        ed["ses"] = [_temiz_ses_ogesi(slug, s, i) for i, s in enumerate(body.ses)]
     if body.update_klip_sesi_db:
         ed["klip_sesi_db"] = body.klip_sesi_db
 
-    ed_path.parent.mkdir(parents=True, exist_ok=True)
-    ed_path.write_text(json.dumps(ed, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    atomic_write_json(ed_path, ed)
     return {"ok": True, "edit": read_edit_overview(slug)}
 
 

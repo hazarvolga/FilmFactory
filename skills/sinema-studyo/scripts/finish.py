@@ -225,7 +225,8 @@ def cmd_interp(a):
     # Goruntu kodlamasi: h264 = 8-bit onizleme (eski varsayilan), hevc10 / prores = master (LOOK=0, Rec.709 etiketli).
     vopt = _ortak.rec709_h264(15) if a.codec == "h264" else _upscale_video(a.codec)[0]
     if eng == "ffmpeg":
-        ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, "-vf", f"minterpolate=fps={a.fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1",
+        ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, "-vf",
+            f"minterpolate=fps={a.fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,scale=iw:ih:{_ortak.REC709_DONUSUM}",
             *vopt, "-c:a", "copy", a.o])
         note = "ffmpeg minterpolate can smear fast motion: review, prefer rife-ncnn-vulkan"
     else:
@@ -280,18 +281,30 @@ def _video_boyut(path):
     v = next(s for s in probe(path)["streams"] if s["codec_type"] == "video")
     return int(v["width"]), int(v["height"])
 
+def _codec_sec(codec, crf_h264=15, preset_h264="medium"):
+    """codec (h264|hevc10|prores) -> (vopt, aopt, pix_fmt). 10-bit masterlari sessizce 8-bit'e dusurmez."""
+    if codec == "hevc10":
+        return _ortak.rec709_hevc10(13), ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"], "yuv420p10le"
+    if codec == "prores":
+        return (["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", *_REC709],
+                ["-c:a", "pcm_s24le", "-ar", "48000"], "yuv422p10le")
+    return _ortak.rec709_h264(crf_h264, preset_h264), ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"], "yuv420p"
+
+
 def cmd_label(a):
     w, h = _video_boyut(a.input)
     en = f":enable='lt(t,{a.seconds})'" if a.seconds > 0 else ""
     boy = max(12, h // 36)
     kenar = max(8, h // 40)
+    codec = getattr(a, "codec", "h264")
+    vopt, _, _ = _codec_sec(codec, crf_h264=15, preset_h264="slow")
     with tempfile.TemporaryDirectory(prefix="label_") as d:
         png = text_png(a, a.text, w - 2 * kenar, boy * 3, boy, os.path.join(d, "label.png"),
                        renk="white@0.85", kutu="0x000000@0.35", hiza="right", dikey="bottom")
         ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, "-i", str(png), "-filter_complex",
-            f"[0:v][1:v]overlay={kenar}:H-h-{kenar}{en}[v]", "-map", "[v]", "-map", "0:a?",
-            "-c:v", "libx264", "-crf", "15", "-preset", "slow", "-pix_fmt", "yuv420p", *_REC709, "-c:a", "copy", a.o])
-    print(json.dumps({"out": a.o, "label": a.text, "whole_film": a.seconds <= 0}))
+            f"[0:v][1:v]overlay={kenar}:H-h-{kenar}{en},scale=iw:ih:{_ortak.REC709_DONUSUM}[v]",
+            "-map", "[v]", "-map", "0:a?", *vopt, "-c:a", "copy", a.o])
+    print(json.dumps({"out": a.o, "label": a.text, "whole_film": a.seconds <= 0, "codec": codec}))
 
 def _subs_burn(a):
     """Altyaziyi gomer (libass/subtitles filtresi gerekmez): her cue seffaf PNG olur, cue'lar ve aradaki bosluklar
@@ -302,6 +315,8 @@ def _subs_burn(a):
     w, h = _video_boyut(a.input)
     boy = max(14, h // 24)
     alan_h = boy * 4
+    codec = getattr(a, "codec", "h264")
+    vopt, _, _ = _codec_sec(codec, crf_h264=15, preset_h264="medium")
     with tempfile.TemporaryDirectory(prefix="subs_") as d:
         bos = os.path.join(d, "bos.png")
         ff(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=black@0.0:s={w}x{alan_h},format=rgba",
@@ -321,9 +336,8 @@ def _subs_burn(a):
         liste = os.path.join(d, "katman.ffconcat")
         open(liste, "w", encoding="utf-8").write("\n".join(satirlar) + "\n")
         ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, "-f", "concat", "-safe", "0", "-i", liste,
-            "-filter_complex", f"[1:v]format=rgba[s];[0:v][s]overlay=0:H-h-{h // 18}:eof_action=pass[v]",
-            "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-crf", "15", "-pix_fmt", "yuv420p", *_REC709,
-            "-c:a", "copy", a.o])
+            "-filter_complex", f"[1:v]format=rgba[s];[0:v][s]overlay=0:H-h-{h // 18}:eof_action=pass,scale=iw:ih:{_ortak.REC709_DONUSUM}[v]",
+            "-map", "[v]", "-map", "0:a?", *vopt, "-c:a", "copy", a.o])
 
 def cmd_subs(a):
     if a.burn:
@@ -335,22 +349,30 @@ def cmd_subs(a):
     print(json.dumps({"out": a.o, "burned": a.burn}))
 
 def cmd_join(a):
-    j = probe(a.inputs[0])
-    v = next(s for s in j["streams"] if s["codec_type"] == "video")
+    bilgiler = [probe(f) for f in a.inputs]
+    v = next(s for s in bilgiler[0]["streams"] if s["codec_type"] == "video")
     size, fps = f"{v['width']}x{v['height']}", v["r_frame_rate"]
+    codec = getattr(a, "codec", "h264")
+    vopt, aopt, pix = _codec_sec(codec, crf_h264=14, preset_h264="medium")
     inputs, fc = [], []
-    for i, f in enumerate(a.inputs):
+    for i, (f, info) in enumerate(zip(a.inputs, bilgiler)):
         inputs += ["-i", f]
-        fc.append(f"[{i}:v]{fit(size)},fps={fps},format=yuv420p[v{i}];[{i}:a]aresample=48000,aformat=channel_layouts=stereo[a{i}]")
+        has_a = any(s.get("codec_type") == "audio" for s in info.get("streams", []))
+        if has_a:
+            af = f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo[a{i}]"
+        else:
+            dur = max(0.04, float((info.get("format") or {}).get("duration") or 0.04))
+            af = f"aevalsrc=0|0:d={dur:.6f}:s=48000,aformat=channel_layouts=stereo[a{i}]"
+        fc.append(f"[{i}:v]{fit(size)},fps={fps},format={pix}[v{i}];{af}")
     fc.append("".join(f"[v{i}][a{i}]" for i in range(len(a.inputs))) + f"concat=n={len(a.inputs)}:v=1:a=1[v][a]")
-    ff(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "14",
-        "-preset", "medium", "-pix_fmt", "yuv420p", *_REC709, "-c:a", "aac", "-b:a", "320k", a.o])
-    print(json.dumps({"out": a.o, "parts": len(a.inputs)}))
+    ff(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]",
+        *vopt, *aopt, a.o])
+    print(json.dumps({"out": a.o, "parts": len(a.inputs), "codec": codec}))
 
 def cmd_export(a):
     p = PRESETS[a.preset]
     out = a.o if os.path.splitext(a.o)[1] else a.o + p["ext"]
-    vf = ["-vf", fit(p["size"])] if p["size"] else []
+    vf = ["-vf", fit(p["size"])] if p["size"] else ["-vf", f"scale=iw:ih:{_ortak.REC709_DONUSUM}"]
     af = _loudnorm_af(a, probe(a.input).get("streams", [])) if getattr(a, "loudnorm", False) else []
     ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, *vf, *p["v"], *af, *p["a"], out])
     dur = float(probe(out)["format"]["duration"])
@@ -423,9 +445,12 @@ def main():
             p.add_argument("--file", required=True)
     p = sp.add_parser("label"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--font")
     p.add_argument("--text", default="Yapay zekâ ile üretilmiştir · AI-generated"); p.add_argument("--seconds", type=float, default=0)
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores"])
     p = sp.add_parser("subs"); p.add_argument("input"); p.add_argument("--srt", required=True); p.add_argument("-o", required=True)
     p.add_argument("--burn", action="store_true"); p.add_argument("--lang", default="tur")
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores"])
     p = sp.add_parser("join"); p.add_argument("inputs", nargs="+"); p.add_argument("-o", required=True)
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores"])
     p = sp.add_parser("export"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--preset", required=True, choices=list(PRESETS))
     p.add_argument("--loudnorm", action="store_true", help="sesi -14 LUFS (yayin standardi) duzeyine normalize et")
     p.add_argument("--target-lufs", type=float, default=-14.0, help="hedef LUFS (--loudnorm ile, varsayilan -14.0)")

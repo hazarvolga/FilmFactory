@@ -10,7 +10,6 @@ Anahtarlar `~/.filmfactory/cloud_apis.json` veya ortam degiskenlerinden okunur; 
 """
 import argparse
 import base64
-import csv
 import datetime as dt
 import json
 import mimetypes
@@ -128,33 +127,33 @@ def test_baglanti(provider):
         if provider == "google_ai":
             q = urllib.parse.urlencode({"key": key, "pageSize": 5})
             kod, _ = _http_json(f"https://generativelanguage.googleapis.com/v1beta/models?{q}", timeout=15)
-            if kod == 200:
+            if 200 <= kod < 300:
                 return {"ok": True, "provider": provider, "message": "Google AI Studio (Gemini / Veo 3) anahtari dogrulandi."}
             return {"ok": False, "provider": provider, "message": f"Google AI anahtari reddedildi (HTTP {kod})."}
 
         if provider == "elevenlabs":
             kod, _ = _http_json("https://api.elevenlabs.io/v1/user", headers={"xi-api-key": key}, timeout=15)
-            if kod == 200:
+            if 200 <= kod < 300:
                 return {"ok": True, "provider": provider, "message": "ElevenLabs API anahtari dogrulandi."}
             return {"ok": False, "provider": provider, "message": f"ElevenLabs anahtari reddedildi (HTTP {kod})."}
 
         if provider == "meshy_3d":
             kod, _ = _http_json("https://api.meshy.ai/openapi/v1/image-to-3d?pageSize=1",
                                 headers={"Authorization": f"Bearer {key}"}, timeout=15)
-            if kod == 200:
+            if 200 <= kod < 300:
                 return {"ok": True, "provider": provider, "message": "Meshy 3D API anahtari dogrulandi."}
             return {"ok": False, "provider": provider, "message": f"Meshy 3D anahtari reddedildi (HTTP {kod})."}
 
         if provider == "minimax_h3":
             kod, _ = _http_json("https://api.minimax.io/v1/files/list?purpose=file",
                                 headers={"Authorization": f"Bearer {key}"}, timeout=15)
-            if kod in (200, 400):
+            if 200 <= kod < 300:
                 return {"ok": True, "provider": provider, "message": "MiniMax H3 API anahtari dogrulandi."}
             return {"ok": False, "provider": provider, "message": f"MiniMax H3 anahtari reddedildi (HTTP {kod})."}
 
         if provider == "fal_ai":
             kod, _ = _http_json("https://queue.fal.run/", headers={"Authorization": f"Key {key}"}, timeout=15)
-            if kod not in (401, 403):
+            if 200 <= kod < 300:
                 return {"ok": True, "provider": provider, "message": "fal.ai API anahtari dogrulandi."}
             return {"ok": False, "provider": provider, "message": f"fal.ai anahtari reddedildi (HTTP {kod})."}
 
@@ -164,7 +163,7 @@ def test_baglanti(provider):
                 headers={"Authorization": f"Bearer {key}", "hf-api-key": key},
                 timeout=15,
             )
-            if kod not in (401, 403):
+            if 200 <= kod < 300:
                 return {"ok": True, "provider": provider, "message": "Higgsfield API anahtari dogrulandi."}
             return {"ok": False, "provider": provider, "message": f"Higgsfield anahtari reddedildi (HTTP {kod})."}
     except (urllib.error.URLError, OSError, TimeoutError) as exc:
@@ -195,32 +194,17 @@ def _plan_istemi(shot, cont):
 
 
 def _take_log_ekle(film, shot_id, take_stem, katman, not_=""):
-    csv_yol = Path(film) / "04_cekim" / "take-log.csv"
-    csv_yol.parent.mkdir(parents=True, exist_ok=True)
-    mevcut = []
-    if csv_yol.is_file():
-        with csv_yol.open("r", encoding="utf-8", newline="") as f:
-            mevcut = list(csv.DictReader(f))
-    baslik = list(mevcut[0].keys()) if mevcut else list(TAKE_LOG_BASLIK)
-    for col in TAKE_LOG_BASLIK:
-        if col not in baslik:
-            baslik.append(col)
-    satir = {k: "" for k in baslik}
-    satir.update({
+    _ortak.take_log_yaz(film, {
+        "zaman": dt.datetime.now().isoformat(timespec="seconds"),
         "shot": shot_id,
         "take": take_stem,
         "katman": katman,
         "seed": "0",
-        "karar": "SECILDI",
+        "karar": "",
         "not": not_ or f"bulut:{katman}",
-        "izlendi": "evet",
+        "izlendi": "",
         "kapi": "OK",
     })
-    mevcut.append(satir)
-    with csv_yol.open("w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=baslik)
-        w.writeheader()
-        w.writerows(mevcut)
 
 
 OMNI_MODEL = "gemini-omni-1.2-flash"      # Veo, Gemini API'de 22.10.2026'da kapandi; yerine Gemini Omni Flash (Interactions API)
@@ -306,10 +290,10 @@ def _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll):
     if kf_yol and Path(kf_yol).is_file():
         mime, b64 = _gorsel_base64(kf_yol)
         govde["image_url"] = f"data:{mime};base64,{b64}"
-    kod, yanit = _http_json(
-        "https://queue.fal.run/fal-ai/minimax/hailuo-02/standard/image-to-video",
-        method="POST", headers=hdr, body=govde, timeout=60,
-    )
+        endpoint = "https://queue.fal.run/fal-ai/minimax/hailuo-02/standard/image-to-video"
+    else:
+        endpoint = "https://queue.fal.run/fal-ai/minimax/hailuo-02/standard/text-to-video"
+    kod, yanit = _http_json(endpoint, method="POST", headers=hdr, body=govde, timeout=60)
     status_url = yanit.get("status_url")
     response_url = yanit.get("response_url")
     if kod not in (200, 201, 202) or not status_url or not response_url:
@@ -391,6 +375,9 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
         mp4_bytes = _omni_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
         katman = "omni"
     elif provider == "minimax_h3":
+        engel = _ortak.h3_bolge_sorunu(sl)
+        if engel:
+            raise RuntimeError(f"BOLGE/LISANS KAPISI (minimax_h3): {engel}")
         mp4_bytes = _minimax_cek(key, prompt, sure_sn, kf_yol, poll_aralik, max_poll)
         katman = "minimax_h3"
     elif provider == "fal_ai":
@@ -552,8 +539,18 @@ def main(argv=None):
             hedefler = [a.shot] if a.shot else [s["id"] for s in sl.get("shots") or [] if s.get("id")]
             if not hedefler:
                 _ortak.hata("Cekilecek plan bulunamadi.", 2)
-            sonuclar = [video_cek(film, sid, a.motor, sure_sn=a.sure) for sid in hedefler]
-            _yazdir({"ok": True, "provider": a.motor, "sonuclar": sonuclar}, a.json)
+            sonuclar = []
+            hatalar = []
+            for sid in hedefler:
+                try:
+                    sonuclar.append(video_cek(film, sid, a.motor, sure_sn=a.sure))
+                except (urllib.error.URLError, TimeoutError, OSError, RuntimeError, ValueError) as exc:
+                    hatalar.append({"shot": sid, "error": str(exc)})
+            if len(hedefler) == 1 and hatalar:
+                _ortak.hata(hatalar[0]["error"], 1)
+            _yazdir({"ok": not hatalar, "provider": a.motor, "sonuclar": sonuclar, "hatalar": hatalar}, a.json)
+            if hatalar:
+                sys.exit(1)
             return
         if a.komut == "glb":
             film = _ortak.film_yolu(a.film)

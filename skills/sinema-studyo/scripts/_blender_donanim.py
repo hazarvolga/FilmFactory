@@ -161,9 +161,22 @@ def _donanimi_kur(p, guverte_z, beam):
     return sayim
 
 
+def _eevee_motoru(scene):
+    """Blender 4.2-4.x'te BLENDER_EEVEE_NEXT, 3.x ve 5.x'te BLENDER_EEVEE dinamik secilir."""
+    try:
+        secenekler = {it.identifier for it in scene.render.bl_rna.properties["engine"].enum_items}
+        if "BLENDER_EEVEE_NEXT" in secenekler:
+            return "BLENDER_EEVEE_NEXT"
+        if "BLENDER_EEVEE" in secenekler:
+            return "BLENDER_EEVEE"
+    except (AttributeError, KeyError, TypeError):
+        pass
+    return "BLENDER_EEVEE"
+
+
 def _onizleme(dizin, v):
     sc = bpy.context.scene
-    sc.render.engine = "BLENDER_EEVEE"
+    sc.render.engine = _eevee_motoru(sc)
     sc.render.resolution_x, sc.render.resolution_y = 1200, 700
     sc.view_settings.view_transform = "Standard"
     gun = bpy.data.lights.new("gun", "SUN")

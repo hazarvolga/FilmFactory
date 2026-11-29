@@ -1,0 +1,219 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { StoryboardData } from '../../types';
+import { ShotEngineControls } from './ShotEngineControls';
+
+const { subscribeJobLogsMock } = vi.hoisted(() => ({
+  subscribeJobLogsMock: vi.fn(),
+}));
+
+vi.mock('../../api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api')>();
+  return {
+    ...actual,
+    subscribeJobLogs: subscribeJobLogsMock,
+  };
+});
+
+function makeStoryboard(): StoryboardData {
+  return {
+    slug: 'demo-film',
+    aspect: '9:16',
+    aspect_specs: {
+      keyframe_res: '768x1344',
+      keyframe_taslak_res: '384x640',
+      master_res: '1080x1920',
+      master_preset: 'vertical',
+      preview_res: '540x960',
+    },
+    fps: 24,
+    shots: [],
+    boards: [],
+    animatics: [],
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  subscribeJobLogsMock.mockReset();
+});
+
+describe('ShotEngineControls', () => {
+  it('sahne3d PATCH hatasında unhandled rejection fırlatmadan notify çağırır', async () => {
+    const notify = vi.fn();
+    const onUpdated = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 500,
+        statusText: 'Internal Server Error',
+        text: async () => JSON.stringify({ detail: 'Sunucu 3B parametreyi reddetti' }),
+      }) as Response),
+    );
+
+    render(
+      <ShotEngineControls
+        slug="demo-film"
+        shotId="sc01_sh01"
+        engine="kod"
+        kodSablon="sahne3d"
+        sahne3d={{ kamera: 'orbit', ortam: 'gece_sis', suru_sayisi: 1 }}
+        showTemplateSelect
+        notify={notify}
+        onUpdated={onUpdated}
+      />,
+    );
+
+    const kameraSelect = screen.getByLabelText('sc01_sh01 3B kamera');
+    await userEvent.selectOptions(kameraSelect, 'dolly');
+
+    await waitFor(() => {
+      expect(notify).toHaveBeenCalledWith('Sunucu 3B parametreyi reddetti');
+    });
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  it('geçersiz anim_baslangic_s değerinde API çağırmaz ve notify ile uyarır', async () => {
+    const notify = vi.fn();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <ShotEngineControls
+        slug="demo-film"
+        shotId="sc01_sh01"
+        engine="kod"
+        kodSablon="sahne3d"
+        sahne3d={{ kamera: 'orbit' }}
+        showTemplateSelect
+        notify={notify}
+        onUpdated={vi.fn()}
+      />,
+    );
+
+    const animInput = screen.getByLabelText('sc01_sh01 animasyon başlangıç saniyesi');
+    fireEvent.change(animInput, { target: { value: '9999' } });
+    fireEvent.blur(animInput);
+
+    await waitFor(() => {
+      expect(notify).toHaveBeenCalled();
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('duration_s ve yazi alanlarını PATCH /shots/:id/meta ile kaydeder ve yazi: true ile kod/render tetikler', async () => {
+    const notify = vi.fn();
+    const onUpdated = vi.fn();
+    const unsub = vi.fn();
+    subscribeJobLogsMock.mockReturnValue(unsub);
+
+    const calls: { url: string; method: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        calls.push({ url, method: init?.method || 'GET', body });
+        if (url.endsWith('/kod/render')) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ job_id: 'job-yazi-1' }),
+          } as Response;
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ storyboard: makeStoryboard() }),
+        } as Response;
+      }),
+    );
+
+    const { rerender, unmount } = render(
+      <ShotEngineControls
+        slug="demo-film"
+        shotId="sc01_sh01"
+        engine="h3"
+        durationS={3.5}
+        yazi={null}
+        showTemplateSelect
+        notify={notify}
+        onUpdated={onUpdated}
+      />,
+    );
+
+    // 1) duration_s update
+    const durInput = screen.getByLabelText('sc01_sh01 plan süresi (sn)');
+    await userEvent.clear(durInput);
+    await userEvent.type(durInput, '5.5');
+    fireEvent.blur(durInput);
+
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        url: '/api/projects/demo-film/shots/sc01_sh01/meta',
+        method: 'PATCH',
+        body: { duration_s: 5.5 },
+      });
+    });
+
+    // 2) yazi save
+    const baslikInput = screen.getByLabelText('sc01_sh01 yazı başlığı');
+    const altInput = screen.getByLabelText('sc01_sh01 alt yazı');
+    const konumSelect = screen.getByLabelText('sc01_sh01 yazı konumu');
+
+    await userEvent.type(baslikInput, 'MERIDIAN TOWER');
+    await userEvent.type(altInput, '48 Kat · Karma Yapı');
+    await userEvent.selectOptions(konumSelect, 'sag');
+    await userEvent.click(screen.getByRole('button', { name: /Yazıyı kaydet/i }));
+
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        url: '/api/projects/demo-film/shots/sc01_sh01/meta',
+        method: 'PATCH',
+        body: {
+          yazi: {
+            baslik: 'MERIDIAN TOWER',
+            alt: '48 Kat · Karma Yapı',
+            konum: 'sag',
+          },
+        },
+      });
+    });
+
+    // 3) rerender with yazi set and trigger yazi render
+    rerender(
+      <ShotEngineControls
+        slug="demo-film"
+        shotId="sc01_sh01"
+        engine="h3"
+        durationS={5.5}
+        yazi={{ baslik: 'MERIDIAN TOWER', alt: '48 Kat · Karma Yapı', konum: 'sag' }}
+        showTemplateSelect
+        notify={notify}
+        onUpdated={onUpdated}
+      />,
+    );
+
+    const yaziRenderBtn = screen.getByRole('button', { name: /Yazı bindirmesi üret/i });
+    await userEvent.click(yaziRenderBtn);
+
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        url: '/api/projects/demo-film/kod/render',
+        method: 'POST',
+        body: {
+          plan: 'sc01_sh01',
+          yazi: true,
+          dry_run: false,
+        },
+      });
+    });
+    expect(subscribeJobLogsMock).toHaveBeenCalledWith('job-yazi-1', expect.any(Function));
+
+    // 4) unmount closes SSE stream
+    unmount();
+    expect(unsub).toHaveBeenCalledTimes(1);
+  });
+});

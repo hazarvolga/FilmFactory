@@ -19,6 +19,8 @@ from pydantic import BaseModel
 from ..config import (
     FILMFACTORY_ROOT,
     FILMLER_DIR,
+    HOST,
+    PORT,
     SINEMA_PY,
     VENV_PYTHON,
     sinema_version,
@@ -357,18 +359,11 @@ async def test_cloud_api(provider: str) -> dict[str, Any]:
             bm = _import_bulut_motor()
             fn = getattr(bm, "test_baglanti", None)
             if callable(fn):
-                prev_path = getattr(bm, "CLOUD_APIS_PATH", None)
-                if prev_path is not None:
-                    bm.CLOUD_APIS_PATH = _CLOUD_APIS_PATH
-                try:
-                    params = inspect.signature(fn).parameters
-                    if "api_key" in params and meta["auth_type"] == "api_key":
-                        res = fn(provider, api_key=active)
-                    else:
-                        res = fn(provider)
-                finally:
-                    if prev_path is not None:
-                        bm.CLOUD_APIS_PATH = prev_path
+                params = inspect.signature(fn).parameters
+                if "api_key" in params and meta["auth_type"] == "api_key":
+                    res = fn(provider, api_key=active)
+                else:
+                    res = fn(provider)
                 if isinstance(res, dict):
                     ok = bool(res.get("ok"))
                     msg = str(res.get("message") or res.get("mesaj") or ("Bağlantı başarılı." if ok else "Bağlantı başarısız."))
@@ -415,16 +410,85 @@ async def put_quality_policy(body: QualityPolicyRequest) -> dict[str, Any]:
     return data
 
 
+class _TelemetryHub:
+    """Shares a single background telemetry sampler across all SSE subscribers."""
+
+    def __init__(self, interval_s: float = 2.0) -> None:
+        self._interval_s = interval_s
+        self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
+        self._task: asyncio.Task[None] | None = None
+        self._last_payload: dict[str, Any] | None = None
+
+    def _broadcast(self, payload: dict[str, Any]) -> None:
+        self._last_payload = payload
+        for q in list(self._subscribers):
+            if q.full():
+                try:
+                    q.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            try:
+                q.put_nowait(payload)
+            except asyncio.QueueFull:
+                pass
+
+    async def _sampler_loop(self) -> None:
+        try:
+            while self._subscribers:
+                try:
+                    payload = await collect_telemetry()
+                except Exception as exc:
+                    payload = {"error": str(exc)}
+                self._broadcast(payload)
+                await asyncio.sleep(self._interval_s)
+        except asyncio.CancelledError:
+            pass
+        finally:
+            self._task = None
+
+    def subscribe(self) -> asyncio.Queue[dict[str, Any]]:
+        q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=4)
+        self._subscribers.add(q)
+        if self._last_payload is not None:
+            q.put_nowait(self._last_payload)
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self._sampler_loop())
+        return q
+
+    def unsubscribe(self, q: asyncio.Queue[dict[str, Any]]) -> None:
+        self._subscribers.discard(q)
+        if not self._subscribers and self._task is not None and not self._task.done():
+            self._task.cancel()
+
+    async def stop(self) -> None:
+        self._subscribers.clear()
+        task = self._task
+        self._task = None
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+
+_telemetry_hub = _TelemetryHub()
+
+
+async def stop_telemetry_hub() -> None:
+    await _telemetry_hub.stop()
+
+
 @router.get("/system/telemetry/stream")
 async def telemetry_stream() -> StreamingResponse:
     async def event_gen():
-        while True:
-            try:
-                payload = await collect_telemetry()
+        q = _telemetry_hub.subscribe()
+        try:
+            while True:
+                payload = await q.get()
                 yield f"event: telemetry\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
-            except Exception as exc:
-                yield f"event: telemetry\ndata: {json.dumps({'error': str(exc)})}\n\n"
-            await asyncio.sleep(2.0)
+        finally:
+            _telemetry_hub.unsubscribe(q)
 
     return StreamingResponse(
         event_gen(),
@@ -494,7 +558,7 @@ _MCP_TOOLS_SUMMARY = [
     ("film_durum", "Proje aşama, onay kapıları ve brief özeti"),
     ("brief_anlatim_yaz", "Anlatım metni yaz ve AI taslak brief doldur"),
     ("hikaye_durum", "Sinopsis, senaryo ve bağlantı denetimi"),
-    ("hikaye_uret", "Sinopsis, senaryo, plan/ses taslağı üret"),
+    ("hikaye_uret", "Sinopsis, sahneler, senaryo, plan/ses taslağı üret"),
     ("kadro_listele", "Karakter, mekân, nesne adayları ve 3D .glb durumu"),
     ("kadro_onizleme_uret", "2D kadro önizleme adayı üret"),
     ("kadro_3d_glb_uret", "1:1 stüdyo kaynağı + yerel Hunyuan3D .glb üret"),
@@ -504,14 +568,23 @@ _MCP_TOOLS_SUMMARY = [
     ("kod_render_baslat", "3B Sahne / kod motoruyla video render başlat"),
     ("kurgu_ve_master_durum", "Kurgu zaman çizelgesi ve 4K master çıktıları"),
     ("is_durumu", "Arka plan GPU/render işlerini takip et"),
+    ("oto_durum", "Otomatik pilot durak, sıradaki adım ve onay durumu"),
+    ("oto_baslat", "Otomatik pilotu seçili durakta başlat"),
+    ("oto_adim", "Otomatik pilotta bekleyen adımı onayla ve ilerlet"),
+    ("oto_durdur", "Çalışan otomatik pilotu temiz biçimde durdur"),
+    ("kadro_glb_yukle", "Diskteki .glb modelini kadro kaydına yükle"),
 ]
+
+
+def _api_base_url() -> str:
+    return f"http://{HOST}:{PORT}"
 
 
 def _mcp_server_entry() -> dict[str, Any]:
     return {
         "command": str(VENV_PYTHON),
         "args": [str(FILMFACTORY_ROOT / "mcp" / "filmfactory_mcp.py")],
-        "env": {"FILMFACTORY_API_URL": "http://127.0.0.1:8742"},
+        "env": {"FILMFACTORY_API_URL": _api_base_url()},
     }
 
 
@@ -559,19 +632,20 @@ def _collect_mcp_status() -> dict[str, Any]:
             "file_exists": p.is_file(),
             "configured": _is_mcp_configured(t["kind"], p),
         })
+    api_url = _api_base_url()
     json_snippet = json.dumps({"mcpServers": {"filmfactory": entry}}, ensure_ascii=False, indent=2)
     toml_snippet = (
         "[mcp_servers.filmfactory]\n"
         f'command = "{entry["command"]}"\n'
         f'args = ["{entry["args"][0]}"]\n\n'
         "[mcp_servers.filmfactory.env]\n"
-        'FILMFACTORY_API_URL = "http://127.0.0.1:8742"'
+        f'FILMFACTORY_API_URL = "{api_url}"'
     )
     return {
         "server_exists": server_path.is_file(),
         "server_path": str(server_path),
         "sdk_installed": sdk_installed,
-        "api_url": "http://127.0.0.1:8742",
+        "api_url": api_url,
         "clients": clients,
         "tools": [{"name": n, "desc": d} for n, d in _MCP_TOOLS_SUMMARY],
         "json_snippet": json_snippet,
@@ -613,7 +687,7 @@ async def install_mcp_clients() -> dict[str, Any]:
                         f'command = "{entry["command"]}"\n'
                         f'args = ["{entry["args"][0]}"]\n\n'
                         "[mcp_servers.filmfactory.env]\n"
-                        'FILMFACTORY_API_URL = "http://127.0.0.1:8742"\n'
+                        f'FILMFACTORY_API_URL = "{_api_base_url()}"\n'
                     )
                     p.write_text(raw.rstrip() + "\n" + block, encoding="utf-8")
                 updated.append(t["name"])

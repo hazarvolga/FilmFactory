@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -9,12 +10,20 @@ from pydantic import BaseModel
 
 from ..approvals import closed_for, read_approvals
 from ..editors import auto_plan_music, update_music_cue
-from ..guards import dry_run_store, film_arg, get_project_dir, validate_slug
+from ..guards import dry_run_store, film_arg, get_project_dir, resolve_project_path, validate_slug
 from ..readers import _find_cue_sheet, compute_waveform, read_music
 from ..runner import runner
 from ..telemetry import is_fsq_available
 
 router = APIRouter(tags=["music"])
+CUE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+
+def _validate_cue_id(cue_id: str) -> str:
+    clean = (cue_id or "").strip()
+    if not clean or ".." in clean or not CUE_ID_RE.fullmatch(clean):
+        raise HTTPException(status_code=422, detail=f"Gecersiz cue kimligi: {cue_id!r}")
+    return clean
 
 
 class MusicGenerateRequest(BaseModel):
@@ -64,6 +73,7 @@ async def post_music_auto_plan(slug: str) -> dict[str, Any]:
 async def put_music_cue(slug: str, cue_id: str, body: MusicCueUpdateRequest) -> dict[str, Any]:
     """Updates prompt, bpm, keyscale, timing, or palet for a cue in cue_sheet.json."""
     validate_slug(slug)
+    cue_id = _validate_cue_id(cue_id)
     res = update_music_cue(slug, cue_id, body.model_dump(exclude_none=True))
     return {**res, "music": read_music(slug)}
 
@@ -75,12 +85,14 @@ async def get_cue_waveform(
     file: str | None = Query(default=None),
     points: int = Query(default=240, ge=60, le=600),
 ) -> dict[str, Any]:
+    cue_id = _validate_cue_id(cue_id)
     return compute_waveform(slug, cue_id, rel_file=file, points=points)
 
 
 @router.post("/projects/{slug}/music/cues/{cue_id}/tempo")
 async def run_tempo(slug: str, cue_id: str) -> dict[str, Any]:
     validate_slug(slug)
+    cue_id = _validate_cue_id(cue_id)
     code, out, err = await runner.run_capture(
         "besteci",
         ["tempo", film_arg(slug), "--cue", cue_id],
@@ -94,6 +106,7 @@ async def run_tempo(slug: str, cue_id: str) -> dict[str, Any]:
 @router.post("/projects/{slug}/music/cues/{cue_id}/maket")
 async def run_maket(slug: str, cue_id: str) -> dict[str, Any]:
     validate_slug(slug)
+    cue_id = _validate_cue_id(cue_id)
     code, out, err = await runner.run_capture(
         "besteci",
         ["maket", film_arg(slug), "--cue", cue_id],
@@ -115,6 +128,7 @@ async def _theme_gate_error(slug: str, cue_id: str) -> str:
 @router.post("/projects/{slug}/music/cues/{cue_id}/generate")
 async def generate_music(slug: str, cue_id: str, body: MusicGenerateRequest) -> dict[str, Any]:
     validate_slug(slug)
+    cue_id = _validate_cue_id(cue_id)
     if body.mod not in ("metin", "cover"):
         raise HTTPException(status_code=400, detail="mod yalniz 'metin' veya 'cover' olabilir.")
     if body.mod == "cover" and not is_fsq_available():
@@ -158,6 +172,8 @@ async def generate_music(slug: str, cue_id: str, body: MusicGenerateRequest) -> 
 @router.post("/projects/{slug}/music/cues/{cue_id}/repaint")
 async def repaint_music(slug: str, cue_id: str, body: MusicRepaintRequest) -> dict[str, Any]:
     validate_slug(slug)
+    cue_id = _validate_cue_id(cue_id)
+    resolve_project_path(slug, body.dosya, must_exist=False)
     if not is_fsq_available():
         raise HTTPException(
             status_code=409,
@@ -190,6 +206,7 @@ async def repaint_music(slug: str, cue_id: str, body: MusicRepaintRequest) -> di
 @router.post("/projects/{slug}/music/cues/{cue_id}/qc")
 async def qc_music(slug: str, cue_id: str) -> dict[str, Any]:
     validate_slug(slug)
+    cue_id = _validate_cue_id(cue_id)
     code, out, err = await runner.run_capture(
         "besteci",
         ["qc", film_arg(slug), "--cue", cue_id],
@@ -203,6 +220,8 @@ async def qc_music(slug: str, cue_id: str) -> dict[str, Any]:
 @router.post("/projects/{slug}/music/cues/{cue_id}/select")
 async def select_music(slug: str, cue_id: str, body: MusicSelectRequest) -> dict[str, Any]:
     validate_slug(slug)
+    cue_id = _validate_cue_id(cue_id)
+    resolve_project_path(slug, body.dosya, must_exist=False)
     code, out, err = await runner.run_capture(
         "besteci",
         ["sec", film_arg(slug), "--cue", cue_id, "--dosya", body.dosya],

@@ -15,7 +15,8 @@
 
 Targets are delivery norms, not taste. Measure the whole programme, not a single shot.
 """
-import argparse, json, os, re, subprocess, sys
+import argparse, json, math, os, re, subprocess, sys
+from pathlib import Path
 
 TARGETS = {  # integrated LUFS (netflix = dialog-gated -27 LKFS), true peak dBTP, loudness range hint
     "youtube": (-14, -1.0, 11), "spotify": (-14, -1.0, 11), "apple_music": (-16, -1.0, 11),
@@ -76,16 +77,40 @@ def sub_mono_filter(freq=100, in_lbl="[0:a]", out_lbl="[o]"):
             f"[shi]highpass=f={freq}[shim];"
             f"[slom][shim]amix=inputs=2:normalize=0{out_lbl}")
 
+def _video_ses_var(yol):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0",
+                        "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(yol)],
+                       capture_output=True, text=True)
+    return bool(r.stdout.strip())
+
+
+def _video_sure(yol):
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                        "-of", "default=nw=1:nk=1", str(yol)], capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
 def cmd_measure(a):
     m = measure(a.file)
-    verdict = {k: abs(m["integrated_lufs"] - v[0]) <= 1.0 and m["true_peak_dbtp"] <= v[1] for k, v in TARGETS.items()}
+    verdict = {
+        k: (math.isfinite(m["integrated_lufs"]) and math.isfinite(m["true_peak_dbtp"])
+            and abs(m["integrated_lufs"] - v[0]) <= 1.0 and m["true_peak_dbtp"] <= v[1])
+        for k, v in TARGETS.items()
+    }
     print(json.dumps({**m, "phase": phase_check(a.file), "meets": [k for k, ok in verdict.items() if ok]}, indent=1))
 
 def cmd_master(a):
     I, TP, LRA = TARGETS[a.target]
     m = measure(a.input)
-    af = (f"loudnorm=I={I}:TP={TP}:LRA={LRA}:measured_I={m['integrated_lufs']}:measured_TP={m['true_peak_dbtp']}:"
-          f"measured_LRA={m['lra']}:measured_thresh={m['threshold']}:offset={m['offset']}:linear=true,aresample=48000")
+    if all(math.isfinite(m[k]) for k in ("integrated_lufs", "true_peak_dbtp", "lra", "threshold", "offset")):
+        af = (f"loudnorm=I={I}:TP={TP}:LRA={LRA}:measured_I={m['integrated_lufs']}:measured_TP={m['true_peak_dbtp']}:"
+              f"measured_LRA={m['lra']}:measured_thresh={m['threshold']}:offset={m['offset']}:linear=true,aresample=48000")
+    else:
+        af = f"loudnorm=I={I}:TP={TP}:LRA={LRA},aresample=48000"
+    Path(a.o).parent.mkdir(parents=True, exist_ok=True)
     vid = ["-c:v", "copy"] if not a.audio_only else ["-vn"]
     ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, "-af", af, *vid, "-c:a", "aac" if not a.o.endswith(".wav") else "pcm_s24le",
         *(["-b:a", "320k"] if not a.o.endswith(".wav") else []), a.o])
@@ -94,6 +119,7 @@ def cmd_master(a):
 
 def cmd_duck(a):
     d = int(a.music_start * 1000)
+    Path(a.o).parent.mkdir(parents=True, exist_ok=True)
     fc = (f"[1:a]adelay={d}|{d},volume={a.music_db}dB,aformat=channel_layouts=stereo[m];"
           f"[0:a]aformat=channel_layouts=stereo,asplit=2[sc][dry];"
           f"[m][sc]sidechaincompress=threshold=0.03:ratio={max(2, a.duck_db / 2)}:attack=20:release=400[md];"
@@ -160,6 +186,7 @@ def render_plan(film, plan_p, out_mix, stem_dir, carve=False, sub_mono=False):
         mix_fc += ";" + sub_mono_filter(100, "[mixraw]", "[o]")
     else:
         mix_fc = mix_fc.replace("[mixraw]", "[o]")
+    Path(out_mix).parent.mkdir(parents=True, exist_ok=True)
     ff(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", mix_fc, "-map", "[o]", "-c:a", "pcm_s24le", out_mix])
     return stemler, sure
 
@@ -194,7 +221,7 @@ def cmd_sahne(a):
         j = _loudnorm_json(rr.stderr, a.file)
         sonuc.append({"bas": b0, "son": round(b1, 3), "lufs": float(j["input_i"])})
     for x, y in zip(sonuc, sonuc[1:]):
-        if abs(x["lufs"] - y["lufs"]) > 3:
+        if math.isfinite(x["lufs"]) and math.isfinite(y["lufs"]) and abs(x["lufs"] - y["lufs"]) > 3:
             y["uyari"] = f"onceki sahneye gore {y['lufs'] - x['lufs']:+.1f} LU"
     print(json.dumps(sonuc, indent=1))
 
@@ -221,7 +248,14 @@ def _stems_video(a):
     print(json.dumps({"stem": out}))
 
 def cmd_layer(a):
-    inputs, fc, labels = ["-i", a.video], [], ["[0:a]"]
+    Path(a.o).parent.mkdir(parents=True, exist_ok=True)
+    inputs, fc = ["-i", a.video], []
+    if _video_ses_var(a.video):
+        labels = ["[0:a]"]
+    else:
+        dur = max(0.04, _video_sure(a.video))
+        fc.append(f"aevalsrc=0|0:d={dur:.6f}:s=48000,aformat=channel_layouts=stereo[base]")
+        labels = ["[base]"]
     for i, spec in enumerate(a.add, 1):
         m = re.match(r"(.+)@([\d.]+)(?::(-?[\d.]+))?$", spec)
         if not m:

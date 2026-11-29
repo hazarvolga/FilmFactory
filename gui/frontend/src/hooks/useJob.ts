@@ -1,5 +1,31 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../api';
+
+export type JobLogEvent = { type: string; line?: string; status?: string; exit_code?: number };
+
+/** Manages a single SSE job log subscription, closing any prior stream and cleaning up on unmount. */
+export function useJobSubscription() {
+  const unsubRef = useRef<(() => void) | null>(null);
+
+  const close = useCallback(() => {
+    unsubRef.current?.();
+    unsubRef.current = null;
+  }, []);
+
+  const subscribe = useCallback((jobId: string, onEvent: (ev: JobLogEvent) => void) => {
+    unsubRef.current?.();
+    unsubRef.current = subscribeJobLogs(jobId, (ev) => {
+      if (ev.type === 'done' || ev.type === 'error') {
+        unsubRef.current = null;
+      }
+      onEvent(ev);
+    });
+  }, []);
+
+  useEffect(() => close, [close]);
+
+  return { subscribe, close };
+}
 
 interface DryRun { confirm_token: string; estimate?: string; stdout?: string }
 
@@ -8,6 +34,7 @@ export function useConfirmedJob(notify: (m: string) => void, onJobStarted?: (id:
   const [pending, setPending] = useState<{ url: string; body: object; dry: DryRun; label: string } | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
+  const { subscribe: subscribeJob } = useJobSubscription();
 
   const prepare = useCallback(async (url: string, body: object, label: string) => {
     try {
@@ -29,7 +56,7 @@ export function useConfirmedJob(notify: (m: string) => void, onJobStarted?: (id:
       setRunning(true);
       setLog([`${label} basladi...`]);
       onJobStarted?.(res.job_id);
-      subscribeJobLogs(res.job_id, (ev) => {
+      subscribeJob(res.job_id, (ev) => {
         if (ev.line) setLog((prev) => [...prev.slice(-12), ev.line!]);
         if (ev.type === 'done' || ev.type === 'error') {
           setRunning(false);
@@ -40,7 +67,7 @@ export function useConfirmedJob(notify: (m: string) => void, onJobStarted?: (id:
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Is baslatilamadi');
     }
-  }, [pending, notify, onJobStarted]);
+  }, [pending, notify, onJobStarted, subscribeJob]);
 
   return { pending, cancel: () => setPending(null), prepare, confirm, log, running };
 }

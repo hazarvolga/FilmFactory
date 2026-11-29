@@ -11,6 +11,7 @@ import json
 import re
 import subprocess
 import tempfile
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -21,8 +22,8 @@ from .. import cast_suggest
 from ..approvals import skill_error
 from ..brief_draft import _yorumcu
 from ..cast_ai import translate, unload_model
-from ..editors import save_continuity
-from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
+from ..editors import atomic_write_json, save_continuity
+from ..guards import film_arg, get_project_dir, gpu_coordinator, resolve_project_path, validate_slug
 from ..readers import read_continuity, read_object_glb_info
 from ..runner import runner
 from .intent import _image_job_running
@@ -169,10 +170,13 @@ def _unload_image_model() -> None:
 
 
 async def _gorsel(args: list[str]) -> str:
+    job_id = f"cast-gorsel-{uuid.uuid4().hex[:8]}"
+    await gpu_coordinator.acquire(job_id, f"Kadro gorsel ({args[0] if args else 'gorsel'})")
     try:
         code, out, err = await runner.run_capture("gorsel", args, timeout=IMAGE_TIMEOUT_SN)
     finally:
         await asyncio.to_thread(_unload_image_model)
+        gpu_coordinator.release(job_id)
     if code != 0:
         raise HTTPException(status_code=500, detail=(err.strip() or out.strip() or "Gorsel uretilemedi.")[-600:])
     return out
@@ -524,5 +528,5 @@ async def upload_asset_glb(
         cur = {}
     cur["glb"] = rel
     bolum[name] = cur
-    save_continuity(slug, cont)
+    atomic_write_json(film / "continuity.json", cont)
     return {"ok": True, "glb_rel_path": rel, "bytes": len(data)}

@@ -134,6 +134,8 @@ export function ShotDetail({
           kodSablon={shot.kod_sablon}
           mimari={shot.mimari}
           sahne3d={shot.sahne3d}
+          durationS={shot.duration_s}
+          yazi={shot.yazi}
           showTemplateSelect
           notify={notify}
           onUpdated={(sb) => onStoryboard?.(sb)}

@@ -65,21 +65,20 @@ def argv_kur(sablon, d):
 
 def tts_chatterbox(metin, dil, ref, out, dry):
     cfg = _ortak.ayarlar()["tts"]
-    klasor = tempfile.mkdtemp(prefix="sinema_tts_")
-    d = {"model": cfg.get("chatterbox_model", "mlx-community/chatterbox-fp16"), "metin": metin, "dil": dil,
-         "ref": str(Path(ref).resolve()) if ref else "", "cikti_klasor": klasor, "onek": "vo"}
-    argv = argv_kur(cfg.get("chatterbox_argv") or CHATTERBOX_ARGV, d)
-    if dry:
-        print("DRY-RUN $ " + " ".join(argv))
-        return
-    r = subprocess.run(argv, capture_output=True, text=True)
-    wavs = sorted(Path(klasor).rglob("*.wav"), key=lambda p: p.stat().st_mtime)
-    if r.returncode or not wavs:
-        hata("chatterbox basarisiz (pip install mlx-audio; argv'yi config tts.chatterbox_argv ile duzelt):\n"
-             + (r.stderr or r.stdout)[-800:])
-    Path(out).parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wavs[-1]), "-ar", "48000", "-ac", "1", str(out)], check=True)
-    shutil.rmtree(klasor, ignore_errors=True)
+    with tempfile.TemporaryDirectory(prefix="sinema_tts_") as klasor:
+        d = {"model": cfg.get("chatterbox_model", "mlx-community/chatterbox-fp16"), "metin": metin, "dil": dil,
+             "ref": str(Path(ref).resolve()) if ref else "", "cikti_klasor": klasor, "onek": "vo"}
+        argv = argv_kur(cfg.get("chatterbox_argv") or CHATTERBOX_ARGV, d)
+        if dry:
+            print("DRY-RUN $ " + " ".join(argv))
+            return
+        r = subprocess.run(argv, capture_output=True, text=True)
+        wavs = sorted(Path(klasor).rglob("*.wav"), key=lambda p: p.stat().st_mtime)
+        if r.returncode or not wavs:
+            hata("chatterbox basarisiz (pip install mlx-audio; argv'yi config tts.chatterbox_argv ile duzelt):\n"
+                 + (r.stderr or r.stdout)[-800:])
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wavs[-1]), "-ar", "48000", "-ac", "1", str(out)], check=True)
 
 
 def tts_kokoro(metin, ses, out, dry):

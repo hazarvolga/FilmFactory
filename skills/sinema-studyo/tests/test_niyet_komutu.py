@@ -70,8 +70,8 @@ def test_model_hatasinda_deterministik_taslak_kart_kurulur(tmp_path):
     def patla(s, mevcut=None):
         raise _yorumcu.YorumHatasi("kapali")
 
-    r = niyet.yaz(film, "a", "polis arabasi kovalamacasi", yorumla=patla)
-    assert r["durum"] == "tamam" and "uyari" in r
+    r = niyet.yaz(film, "a", "polis arabasi kovalamacasi", yorumla=patla, yedek_taslak=True)
+    assert r["durum"] == "taslak" and "uyari" in r
     shot = _shot(film, "a")
     assert shot["niyet"]["kaynak"]["plan_turu"] == "taslak"
     assert shot["start_state"] and "establish the place" not in shot["start_state"].lower()
@@ -192,9 +192,9 @@ def test_cli_model_hatasinda_yedek_kart_kurar_uyarir_ve_bosalt_bir_kez(cli, monk
         raise _yorumcu.YorumHatasi("kapali")
 
     monkeypatch.setattr(_yorumcu, "yorumla", patla)
-    kod, _, err = calistir("yaz", str(film), "a", "x y")
+    kod, _, err = calistir("yaz", str(film), "a", "x y", "--yedek-taslak")
     assert kod == 0 and "kapali" in err and "UYARI" in err
-    assert _shot(film, "a")["niyet"]["durum"] == "tamam"
+    assert _shot(film, "a")["niyet"]["durum"] == "taslak"
     assert len(bosalt) == 1
 
 

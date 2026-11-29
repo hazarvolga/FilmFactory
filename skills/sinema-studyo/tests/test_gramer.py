@@ -114,7 +114,9 @@ def test_eski_take_log_basligi_korunur_ve_satir_hizali_eklenir(tmp_path):
         csv.writer(f).writerows([eski, ["z", "sc01_sh01", "t0", "SECILDI", ""]])
     cekim_kuyrugu.take_log_yaz(tmp_path, {"shot": "sc01_sh02", "take": "t1", "izlendi": "evet", "karar": ""})
     log = _ortak.take_log(tmp_path)
-    assert list(log[1].keys()) == eski and log[1]["take"] == "t1"
+    assert list(log[1].keys()) == _ortak.LOG_SUTUN
+    assert log[0]["shot"] == "sc01_sh01" and log[0]["take"] == "t0" and log[0]["karar"] == "SECILDI"
+    assert log[1]["take"] == "t1" and log[1]["izlendi"] == "evet"
 
 
 def test_izlenmeden_secilen_take_uyari_verir():

@@ -2,31 +2,63 @@
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import datetime as dt
+import fcntl
 import json
 import os
 import re
 import shutil
+import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from fastapi import HTTPException
 
 from .config import H3_FORBIDDEN_TERRITORIES
 from .guards import get_project_dir, resolve_project_path
-from .readers import ASPECT_SPECS, _normalize_territory, _read_take_log_rows, film_uses_h3
+from .readers import ASPECT_SPECS, _normalize_aspect, _normalize_territory, _read_take_log_rows, film_uses_h3
+
+
+@contextlib.contextmanager
+def _file_lock(path: Path) -> Iterator[None]:
+    """Per-file advisory exclusive lock (<file>.lock) to serialize concurrent writes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.with_name(f"{path.name}.lock")
+    with lock_path.open("a+", encoding="utf-8") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
 def atomic_write_text(path: Path, content: str) -> None:
-    """Writes content atomically via temp file + .bak backup of prior file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        bak = path.with_name(path.name + ".bak")
-        shutil.copy2(path, bak)
-    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-    tmp.write_text(content, encoding="utf-8")
-    os.replace(tmp, path)
+    """Writes content atomically under a per-file flock via NamedTemporaryFile + .bak + os.replace."""
+    with _file_lock(path):
+        if path.exists():
+            bak = path.with_name(path.name + ".bak")
+            shutil.copy2(path, bak)
+        tmp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=path.parent,
+                prefix=f".{path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as tmp:
+                tmp_path = Path(tmp.name)
+                tmp.write(content)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(tmp_path, path)
+            tmp_path = None
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
 
 
 def atomic_write_json(path: Path, data: Any) -> None:
@@ -87,7 +119,7 @@ def save_aspect(slug: str, aspect: str) -> dict[str, Any]:
 # Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
 # Formun yukleme anindaki eski kopyasi bunlari bilmez: korunmazsa her form kaydi (ornegin "referans uret") alanlari siler
 # (Kalyon canli testi, 28.11).
-ORTAK_SUNUCU_ALANLARI = ("ref", "stres", "kaynak", "kontrol_gerekli")
+ORTAK_SUNUCU_ALANLARI = ("ref", "stres", "kaynak", "kontrol_gerekli", "glb")
 NESNE_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "tur", "kritik", "kritik_kaynak", "kaynak_secili", "kaynak_secim",
                          "kaynak_yok", "yapi_karti", "referans_yolu", "iskelet_param")
 KARAKTER_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "tur")
@@ -238,14 +270,7 @@ def vote_take(
     if note is not None:
         target_row["not"] = note
 
-    bak = csv_path.with_name(csv_path.name + ".bak")
-    shutil.copy2(csv_path, bak)
-    tmp = csv_path.with_name(f".{csv_path.name}.tmp.{os.getpid()}")
-    with tmp.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
-    os.replace(tmp, csv_path)
+    _write_take_log_atomic(csv_path, fieldnames, rows)
     return {"ok": True, "take": take_id, "karar": decision}
 
 
@@ -281,15 +306,37 @@ def _move_take_files_to_trash(film_dir: Path, take_id: str, dest_dir: Path) -> l
     return moved
 
 
-def _write_take_log_atomic(csv_path: Path, fieldnames: list[str], rows: list[dict[str, str]]) -> None:
+def _write_take_log_unlocked(csv_path: Path, fieldnames: list[str], rows: list[dict[str, str]]) -> None:
+    """Atomically writes take-log.csv; caller must hold `_file_lock(csv_path)`."""
     if csv_path.exists():
         shutil.copy2(csv_path, csv_path.with_name(csv_path.name + ".bak"))
-    tmp = csv_path.with_name(f".{csv_path.name}.tmp.{os.getpid()}")
-    with tmp.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
-    os.replace(tmp, csv_path)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="",
+            dir=csv_path.parent,
+            prefix=f".{csv_path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp:
+            tmp_path = Path(tmp.name)
+            writer = csv.DictWriter(tmp, fieldnames=fieldnames, extrasaction="ignore", restval="")
+            writer.writeheader()
+            writer.writerows(rows)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp_path, csv_path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
+def _write_take_log_atomic(csv_path: Path, fieldnames: list[str], rows: list[dict[str, str]]) -> None:
+    with _file_lock(csv_path):
+        _write_take_log_unlocked(csv_path, fieldnames, rows)
 
 
 def delete_take(slug: str, take_id: str) -> dict[str, Any]:
@@ -673,6 +720,9 @@ def update_shot_meta(
         "engine": target.get("engine", "h3"),
         "kod_sablon": target.get("kod_sablon") or "pafta",
         "mimari": dict(target.get("mimari") or {}),
+        "sahne3d": dict(target.get("sahne3d") or {}),
+        "yazi": dict(target["yazi"]) if isinstance(target.get("yazi"), dict) else None,
+        "duration_s": target.get("duration_s"),
         "location": target.get("location") or "",
         "props": list(target.get("props") or []),
         "characters": list(target.get("characters") or []),
@@ -720,8 +770,9 @@ def sync_edit_clips_from_selected(
 
     sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.exists() else {}
     fps = int(sl.get("fps") or 24)
-    aspect = str(sl.get("aspect") or "16:9")
-    res = [1920, 804] if "21" in aspect else [1920, 1080]
+    aspect_key = _normalize_aspect(sl.get("aspect") or sl.get("aspect_ratio"))
+    preview_res = ASPECT_SPECS.get(aspect_key, ASPECT_SPECS["16:9"])["preview_res"]
+    res = [int(x) for x in preview_res.split("x")]
 
     edit_data: dict[str, Any] = {}
     if edit_path.exists():
@@ -789,7 +840,7 @@ def sync_edit_clips_from_selected(
     return {"ok": True, "synced": changed, "clip_count": len(edit_data.get("klipler") or [])}
 
 
-_KATMAN_RANK = {"kilit": 400.0, "orta": 300.0, "kod": 250.0, "taslak": 100.0}
+_KATMAN_RANK = {"kilit": 400.0, "harici": 350.0, "orta": 300.0, "kod": 250.0, "taslak": 100.0}
 _KAPI_BONUS = {"GECTI": 100.0, "UYARI": 30.0, "RED": -200.0}
 
 

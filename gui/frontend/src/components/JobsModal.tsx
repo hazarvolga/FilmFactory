@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { subscribeJobLogs } from '../api';
+import { useJobSubscription } from '../hooks/useJob';
 import type { JobSummary } from '../types';
 
 interface Props {
@@ -11,9 +11,10 @@ interface Props {
 /** Background jobs of this session, with a live log for the one the director opens. */
 export function JobsModal({ jobs, onClose, onRefresh }: Props) {
   const [logs, setLogs] = useState<string[]>([]);
+  const { subscribe: subscribeJob } = useJobSubscription();
   const inspect = (jobId: string) => {
     setLogs([`Is gunlugu baglaniyor: ${jobId}...`]);
-    subscribeJobLogs(jobId, (ev) => {
+    subscribeJob(jobId, (ev) => {
       if (ev.line) setLogs((prev) => [...prev.slice(-120), ev.line!]);
       if (ev.type === 'done' || ev.type === 'error') onRefresh();
     });

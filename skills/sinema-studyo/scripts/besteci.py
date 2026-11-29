@@ -645,6 +645,7 @@ def k_birlestir(a):
         et.append(f"[m{i}]")
     filtre.append("".join(et) + f"amix=inputs={len(et)}:normalize=0:duration=longest,atrim=0:{toplam:.3f}[out]")
     out = film / "06_ses" / "muzik" / "MX_tam.wav"
+    out.parent.mkdir(parents=True, exist_ok=True)
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", *girdi, "-filter_complex", ";".join(filtre), "-map", "[out]",
                         "-c:a", "pcm_s24le", str(out)], capture_output=True, text=True)
     if r.returncode:
@@ -654,8 +655,13 @@ def k_birlestir(a):
         ed = json_oku(ed_yol)
         ses = [s for s in ed.get("ses", []) if s.get("rol") != "music"]
         for c in secili:
+            uz = c["cikis"] - c["giris"]
+            fi = 1.5 if c.get("giris_bicimi", "yumusak") == "yumusak" else 0.01
+            kuyruk = 0.0 if c.get("cikis_bicimi") == "sert" else float(c.get("kuyruk_sn", 2.0))
+            fo = 0.02 if c.get("cikis_bicimi") == "sert" else max(0.3, kuyruk)
+            bitis = round(uz + kuyruk, 3)
             ses.append({"dosya": c["secili"], "at": c["giris"], "rol": "music", "gain_db": c.get("gain_db", 0),
-                        "ad": c["id"]})
+                        "ad": c["id"], "sure": bitis, "fade_in": fi, "fade_out": fo})
         ed["ses"] = ses
         json_yaz(ed_yol, ed)
     for c in secili:

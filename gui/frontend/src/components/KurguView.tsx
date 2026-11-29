@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
+import { apiFetch, mediaUrl } from '../api';
+import { useJobSubscription } from '../hooks/useJob';
 import type { EditAudioLayer, EditClip, EditOverview } from '../types';
 import { EditTimeline } from './EditTimeline';
 
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props) {
+  const { subscribe: subscribeJob } = useJobSubscription();
   const [preview, setPreview] = useState('');
   const [data, setData] = useState<EditOverview | null>(null);
   const [stil, setStil] = useState('menke');
@@ -111,7 +113,7 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
           ? 'Kaba kurgu (Motion Graphic / Tipografi katmanlarıyla), EDL ve FCPXML 1.8 üretiliyor...'
           : 'Kaba kurgu, EDL (CMX3600) ve FCPXML 1.8 üretiliyor...',
       );
-      subscribeJobLogs(res.job_id, (ev) => {
+      subscribeJob(res.job_id, (ev) => {
         if (ev.type === 'done') {
           load();
         } else if (ev.type === 'error') {
@@ -131,7 +133,7 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
       });
       onJobStarted?.(res.job_id);
       notify(`Kinetik kurgu (${mode}) başlatıldı...`);
-      subscribeJobLogs(res.job_id, (ev) => {
+      subscribeJob(res.job_id, (ev) => {
         if (ev.type === 'done') {
           load();
         } else if (ev.type === 'error') {

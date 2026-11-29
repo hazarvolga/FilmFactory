@@ -7,6 +7,7 @@ hicbir kod yolu onu degistirmez. `*_sorunu` fonksiyonu sorun yoksa '' doner.
 """
 import copy
 import hashlib
+import json
 from pathlib import Path
 
 import _ortak
@@ -78,8 +79,11 @@ def yeni_kart(soz, alanlar, kaynak):
 
 
 def icerik_ozeti(kart):
-    """KART_ALANLARI + soz uzerinden 16 haneli ozet; kaynak, duzeltmeler, an ve en etkilemez."""
-    parcalar = [kart.get("soz", "")] + [kart.get(alan, "") for alan in KART_ALANLARI]
+    """KART_ALANLARI + soz + en uzerinden 16 haneli ozet; kaynak, duzeltmeler ve an etkilemez."""
+    en = kart.get("en") if isinstance(kart.get("en"), dict) else {}
+    parcalar = [kart.get("soz", "")] + [kart.get(alan, "") for alan in KART_ALANLARI] + [
+        json.dumps(en, ensure_ascii=False, sort_keys=True)
+    ]
     ham = "\x1f".join(str(p) for p in parcalar)
     return hashlib.sha256(ham.encode("utf-8")).hexdigest()[:16]
 

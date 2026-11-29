@@ -247,7 +247,7 @@ def test_durak2_onaylari_hazirla_approves_clean_kf_and_storyboard_skips_flagged(
     oto._durak2_onaylari_hazirla(film, fake_run, [])
     kf_calls = [a for c, a in calls if c == "onay" and "keyframe" in a]
     sb_calls = [a for c, a in calls if c == "onay" and "storyboard" in a]
-    assert len(kf_calls) == 1 and "sc01_sh01" in kf_calls[0]
+    assert len(kf_calls) == 0
     assert len(sb_calls) == 1 and "--kaynak" in sb_calls[0] and "otomatik" in sb_calls[0]
 
 
@@ -283,7 +283,7 @@ def test_durak2_onaylari_hazirla_generates_missing_flf2v_end_keyframe(tmp_path):
     bitis_calls = [a for c, a in calls if c == "gorsel" and "bitis" in a]
     kf_onay_calls = [a for c, a in calls if c == "onay" and "keyframe" in a]
     assert len(bitis_calls) == 1
-    assert len(kf_onay_calls) == 1
+    assert len(kf_onay_calls) == 0
     sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
     assert sl["shots"][0]["end_keyframe"] == "03_previz/keyframes/sc01_sh02_end__ref__s42.png"
 
@@ -315,7 +315,7 @@ def test_kesilemez_anlari_isaretle_marks_peak_frame_from_hareket(tmp_path):
     (film / "05_kurgu" / "edit.json").write_text(
         json.dumps({
             "fps": 24,
-            "clips": [{"shot": "sc01_sh02", "file": "04_cekim/takes/sc01_sh02__taslak__s42.mp4"}],
+            "klipler": [{"shot": "sc01_sh02", "take": "04_cekim/takes/sc01_sh02__taslak__s42.mp4"}],
         }),
         encoding="utf-8",
     )

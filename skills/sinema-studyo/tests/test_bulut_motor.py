@@ -27,6 +27,8 @@ def _film_hazirla(tmp_path):
     }), encoding="utf-8")
     (film / "03_previz" / "shotlist.json").write_text(json.dumps({
         "aspect": "16:9",
+        "territory": ["TR"],
+        "h3_lisans_kabul": True,
         "shots": [{
             "id": "sc01_sh01", "size": "Wide shot", "angle": "eye level", "move": "static",
             "location": "sea", "time": "night", "props": ["fener"],
@@ -121,7 +123,7 @@ def test_video_cek_veo3_minimax_fal_higgsfield(tmp_path, monkeypatch):
         rows = list(csv.DictReader(f))
     assert len(rows) == 4
     assert {r["katman"] for r in rows} == {"omni", "minimax_h3", "fal_ai", "higgsfield"}
-    assert all(r["karar"] == "SECILDI" for r in rows)
+    assert all(r["karar"] == "" and r["izlendi"] == "" for r in rows)
 
 
 def test_glb_meshy_ve_ses_elevenlabs(tmp_path, monkeypatch):

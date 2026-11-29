@@ -6,7 +6,6 @@
   unity_kopru.py glb-al <film> --dosya <yol.glb> --grup <nesne|karakter|mekan> --ad <id> [--json]
 """
 import argparse
-import csv
 import datetime as dt
 import glob
 import json
@@ -86,40 +85,32 @@ def shot_job_hazirla(film, shot_id, sahne="", genislik=1920, yukseklik=1080, fps
 
 
 def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode", katman="unity"):
-    csv_yol = Path(film) / "04_cekim" / "take-log.csv"
-    csv_yol.parent.mkdir(parents=True, exist_ok=True)
-    mevcut = []
-    if csv_yol.is_file():
-        with csv_yol.open("r", encoding="utf-8", newline="") as f:
-            mevcut = list(csv.DictReader(f))
-    baslik = list(mevcut[0].keys()) if mevcut else list(TAKE_LOG_BASLIK)
-    for col in TAKE_LOG_BASLIK:
-        if col not in baslik:
-            baslik.append(col)
-    satir = {k: "" for k in baslik}
-    satir.update({
+    _ortak.take_log_yaz(film, {
+        "zaman": dt.datetime.now().isoformat(timespec="seconds"),
         "shot": shot_id,
         "take": take_stem,
         "katman": katman,
         "seed": "0",
-        "karar": "SECILDI",
+        "karar": "",
         "not": not_,
-        "izlendi": "evet",
+        "izlendi": "",
         "kapi": "OK",
     })
-    mevcut.append(satir)
-    with csv_yol.open("w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=baslik)
-        w.writeheader()
-        w.writerows(mevcut)
 
 
-def _kareleri_paketle(frames_dir, hedef_mp4, fps):
+def _kareleri_paketle(frames_dir, hedef_mp4, fps, codec="h264"):
+    if codec == "hevc10":
+        vopt = _ortak.rec709_hevc10(crf=13)
+    elif codec == "prores":
+        vopt = ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", *_ortak.REC709_ETIKET]
+    else:
+        vopt = _ortak.rec709_h264(crf=15)
     cmd = [
         "ffmpeg", "-v", "error", "-y",
         "-framerate", str(int(fps)),
         "-i", str(Path(frames_dir) / "frame_%05d.png"),
-        *_ortak.rec709_h264(crf=15),
+        "-vf", f"scale=iw:ih:{_ortak.REC709_DONUSUM}",
+        *vopt,
         str(hedef_mp4),
     ]
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -127,7 +118,7 @@ def _kareleri_paketle(frames_dir, hedef_mp4, fps):
         raise RuntimeError(f"FFmpeg kare paketleme hatasi: {r.stderr[-600:]}")
 
 
-def cekim(film, proje, shot_id, sahne="", genislik=1920, yukseklik=1080, fps=24, calistir=None):
+def cekim(film, proje, shot_id, sahne="", genislik=1920, yukseklik=1080, fps=24, codec="h264", calistir=None):
     """Unity Editor batchmode ile plan ceker ve 04_cekim/takes/ + take-log.csv'ye kaydeder."""
     film = Path(film)
     proje_yol = Path(proje).expanduser().resolve()
@@ -161,7 +152,10 @@ def cekim(film, proje, shot_id, sahne="", genislik=1920, yukseklik=1080, fps=24,
     if raw_mp4.is_file() and raw_mp4.stat().st_size > 0:
         shutil.copy2(raw_mp4, hedef_mp4)
     elif frames_dir.is_dir() and any(frames_dir.glob("frame_*.png")):
-        _kareleri_paketle(frames_dir, hedef_mp4, job["fps"])
+        if codec == "h264":
+            _kareleri_paketle(frames_dir, hedef_mp4, job["fps"])
+        else:
+            _kareleri_paketle(frames_dir, hedef_mp4, job["fps"], codec=codec)
     else:
         raise RuntimeError(f"Unity cikti uretmedi: ne {raw_mp4} ne de {frames_dir}/frame_*.png bulundu.")
 
@@ -219,6 +213,7 @@ def main(argv=None):
     p.add_argument("--genislik", type=int, default=1920)
     p.add_argument("--yukseklik", type=int, default=1080)
     p.add_argument("--fps", type=int, default=24)
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores"])
     p.add_argument("--json", action="store_true")
 
     p = alt.add_parser("glb-al")
@@ -234,7 +229,7 @@ def main(argv=None):
             res = durum()
         elif a.komut == "cekim":
             res = cekim(_ortak.film_yolu(a.film), a.proje, a.shot, sahne=a.sahne,
-                        genislik=a.genislik, yukseklik=a.yukseklik, fps=a.fps)
+                        genislik=a.genislik, yukseklik=a.yukseklik, fps=a.fps, codec=a.codec)
         else:
             res = glb_al(_ortak.film_yolu(a.film), a.dosya, a.grup, a.ad)
         print(json.dumps(res, ensure_ascii=False) if a.json else json.dumps(res, ensure_ascii=False, indent=2))

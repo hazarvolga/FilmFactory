@@ -73,7 +73,7 @@ def test_shot_job_hazirla_ve_cekim_mp4_take_log_yazar(tmp_path):
     assert (film / res["rel_path"]).is_file()
     with (film / "04_cekim" / "take-log.csv").open("r", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
-    assert len(rows) == 1 and rows[0]["katman"] == "unity" and rows[0]["karar"] == "SECILDI"
+    assert len(rows) == 1 and rows[0]["katman"] == "unity" and rows[0]["karar"] == "" and rows[0]["izlendi"] == ""
 
 
 def test_glb_al_referansa_kopyalar_ve_continuity_gunceller(tmp_path):

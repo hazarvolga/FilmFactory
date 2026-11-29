@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch, subscribeJobLogs } from '../api';
+import { apiFetch } from '../api';
+import { useJobSubscription } from '../hooks/useJob';
 import type { OtoStatus } from '../types';
 
 interface Props {
@@ -71,6 +72,7 @@ function katmanSecenekleri(aspect?: string): { id: Durak2Katman; label: string; 
 export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted, onStateChanged, notify }: Props) {
   const [oto, setOto] = useState<OtoStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const { subscribe: subscribeJob, close: closeJobLog } = useJobSubscription();
 
   // Durak 2 GPU confirmation modal state
   const [d2Open, setD2Open] = useState(false);
@@ -98,9 +100,10 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   }, []);
 
   useEffect(() => {
+    closeJobLog();
     setOto(null);
     setD2Open(false);
-  }, [slug]);
+  }, [slug, closeJobLog]);
 
   useEffect(() => {
     load();
@@ -131,7 +134,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   const watchJob = (jobId: string, navigateAfter: boolean) => {
     onJobStarted();
     const prevWarnCount = oto?.uyarilar?.length ?? 0;
-    subscribeJobLogs(jobId, (ev) => {
+    subscribeJob(jobId, (ev) => {
       if (ev.type === 'done' || ev.type === 'error') {
         setBusy(false);
         onStateChanged();

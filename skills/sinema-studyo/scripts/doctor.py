@@ -100,6 +100,16 @@ def main():
         satir(s, "ONERILEN" if "qwen" in t else "OPSIYONEL", t, _ortak.arac(t), _ortak.arac(t) or "uv tool install mflux", ne)
     satir(s, "OPSIYONEL", "mlx-whisper", importlib.util.find_spec("mlx_whisper"), "pip install mlx-whisper",
           "dublaj/altyazi icin transkripsiyon")
+    import blender_kopru  # noqa: E402
+    blender_yol, _ = blender_kopru.blender_bul()
+    satir(s, "OPSIYONEL", "blender", blender_yol, blender_yol or "yok (/Applications/Blender.app veya BLENDER_PATH)",
+          "3B sahne ve GLB donanim renderi (blender_kopru.py)")
+    satir(s, "OPSIYONEL", "node", _ortak.arac("node"), _ortak.arac("node") or "yok (Node 22+)",
+          "kod motoru ve cinecode capture.mjs")
+    satir(s, "OPSIYONEL", "pysubs2", importlib.util.find_spec("pysubs2"), "pip install pysubs2",
+          "gelismis altyazi bicimlendirme (ASS/SRT)")
+    satir(s, "OPSIYONEL", "scenedetect", importlib.util.find_spec("scenedetect"), "pip install scenedetect",
+          "otomatik sahne/kesme bolme (sahne_bol.py)")
     satir(s, "OPSIYONEL", "caffeinate", _ortak.arac("caffeinate"), "yalniz macOS", "gece kuyrugunda uyku engelleme")
     gg = bool(os.environ.get("GOOGLE_TTS_API_KEY")) or bool(_ortak.arac("gcloud"))
     satir(s, "OPSIYONEL", "Google Cloud TTS", gg, "GOOGLE_TTS_API_KEY veya gcloud", "yedek bulut TTS")

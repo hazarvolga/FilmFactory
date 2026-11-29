@@ -63,8 +63,22 @@ def _isik_ve_dunya(scene):
     scene.world = dunya
 
 
+def _eevee_motoru(scene):
+    """Blender 4.2-4.x'te BLENDER_EEVEE_NEXT, 3.x ve 5.x'te BLENDER_EEVEE dinamik secilir."""
+    try:
+        secenekler = {it.identifier for it in scene.render.bl_rna.properties["engine"].enum_items}
+        if "BLENDER_EEVEE_NEXT" in secenekler:
+            return "BLENDER_EEVEE_NEXT"
+        if "BLENDER_EEVEE" in secenekler:
+            return "BLENDER_EEVEE"
+    except (AttributeError, KeyError, TypeError):
+        pass
+    return "BLENDER_EEVEE"
+
+
 def _motor_ayarla(scene, job):
-    scene.render.engine = job["engine"]
+    istenen = job["engine"]
+    scene.render.engine = _eevee_motoru(scene) if istenen in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT") else istenen
     scene.render.resolution_x, scene.render.resolution_y = int(job["width"]), int(job["height"])
     scene.render.resolution_percentage = 100
     scene.render.fps = int(job["fps"])

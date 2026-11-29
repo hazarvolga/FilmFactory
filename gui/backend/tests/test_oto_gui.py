@@ -69,7 +69,13 @@ def test_oto_status_start_step_stop_routes(monkeypatch):
     assert "--adim" in d2_args and "6" in d2_args
     assert "--dry-run" in d2_args
 
-    # Durak 3 start forwards --boyut
+    # Durak 3 start forwards --boyut (mock preflight so test never touches live MLX-Serve)
+    monkeypatch.setattr(oto_route, "unload_mlx_and_wait", lambda: {"unloaded": [], "count": 0})
+    monkeypatch.setattr(
+        oto_route,
+        "collect_telemetry",
+        AsyncMock(return_value={"ram": {"available_gb": 32.0, "mlx_serve_rss_gb": 0.5}}),
+    )
     r_d3 = client.post(f"{BASE}/oto/start", json={"durak": 3, "boyut": "3840x2160", "dry_run": False})
     assert r_d3.status_code == 200
     d3_args = mock_start.call_args.args[1]

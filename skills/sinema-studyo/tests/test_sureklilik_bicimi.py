@@ -44,4 +44,4 @@ def test_onayla_duz_metin_kaydi_sozluge_cevirir_tarifi_korur(tmp_path):
     ref.write_bytes(b"png")
     gorsel.k_onayla(argparse.Namespace(film=str(film), karakter=None, mekan="mutfak", dosya=str(ref), stres=None))
     kayit = json.loads((film / "continuity.json").read_text(encoding="utf-8"))["locations"]["mutfak"]
-    assert kayit == {"description": "a small kitchen", "ref": "01_bible/referans/mekan/mutfak__plaka__s42.png"}
+    assert kayit == {"description": "a small kitchen", "ref": "01_bible/referans/mekan/mutfak__plaka__s42.png", "kaynak": "yonetmen"}

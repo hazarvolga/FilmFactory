@@ -7,6 +7,7 @@ import csv
 import datetime
 import json
 import re
+import secrets
 import subprocess
 import urllib.error
 import urllib.request
@@ -16,7 +17,14 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from ..config import MLX_SERVE_URL
-from ..editors import delete_take, purge_rejected_takes, recommend_dailies_takes, vote_take
+from ..editors import (
+    _file_lock,
+    _write_take_log_unlocked,
+    delete_take,
+    purge_rejected_takes,
+    recommend_dailies_takes,
+    vote_take,
+)
 from ..approvals import SHOOT_GATES, closed_for, read_approvals
 from ..guards import (
     film_arg,
@@ -66,6 +74,7 @@ KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
 # kod render kalite seviyesi -> (yatay, dikey) boyut; film oranindan secilir (mimari three.js master boyutunda render)
 KOD_SEVIYE = {"1080p": ("1920x1080", "1080x1920"), "1440p": ("2560x1440", "1440x2560"), "4k": ("3840x2160", "2160x3840")}
 PLAN_LIST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.,-]{0,200}$")
+SEED_LIST_RE = re.compile(r"^\d+(?:,\d+){0,15}$")
 SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
 
 
@@ -144,11 +153,17 @@ def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
     if body.adim != DEFAULT_STEPS:
         argv.extend(["--adim", str(body.adim)])
     if body.sadece and body.sadece.strip():
-        argv.extend(["--sadece", body.sadece.strip()])
+        sadece_clean = body.sadece.strip()
+        if ".." in sadece_clean or not PLAN_LIST_RE.fullmatch(sadece_clean):
+            raise HTTPException(status_code=400, detail=f"Gecersiz plan listesi (sadece): {sadece_clean!r}")
+        argv.extend(["--sadece", sadece_clean])
     if oncelik:
         argv.extend(["--oncelik", oncelik])
     if body.seed and body.seed.strip():
-        argv.extend(["--seed", body.seed.strip()])
+        seed_clean = body.seed.strip()
+        if not SEED_LIST_RE.fullmatch(seed_clean):
+            raise HTTPException(status_code=400, detail=f"Gecersiz seed degeri (yalniz virgulle ayrilmis tam sayilar): {seed_clean!r}")
+        argv.extend(["--seed", seed_clean])
     if body.secilenler:
         argv.append("--secilenler")
     if body.zorla:
@@ -387,10 +402,10 @@ def _probe_video_meta(mp4_path: Any) -> tuple[int, int, int, float]:
 
 def log_external_take(film_dir: Any, dest: Any, shot_id: str, src: str, take_id: str,
                       karar: str = "SECILDI", note: str | None = None) -> None:
-    """Appends one external take row to 04_cekim/take-log.csv (used by the upload and by scene-split assignment)."""
+    """Appends one external take row to 04_cekim/take-log.csv atomically under a per-file lock."""
     w, h, kare, dur = _probe_video_meta(dest)
     csv_path = film_dir / "04_cekim" / "take-log.csv"
-    is_new = not csv_path.exists()
+    decision = (karar or "").strip().upper()
     row = {
         "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
         "shot": shot_id,
@@ -402,21 +417,30 @@ def log_external_take(film_dir: Any, dest: Any, shot_id: str, src: str, take_id:
         "prompt_hash": src,
         "baslangic_karesi": "",
         "sure_sn": str(dur),
-        "kapi": "GECER",
+        "kapi": "GECTI",
         "gurultu": "0",
         "orta_akis": "0",
         "take": take_id,
-        "karar": karar,
+        "karar": decision,
         "not": note or f"Harici take ({src})",
         "hata_sinifi": "",
         "izlendi": "1",
     }
-    columns = _TAKE_LOG_COLS if is_new else (_existing_log_columns(csv_path) or _TAKE_LOG_COLS)
-    with csv_path.open("a", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore", restval="")
-        if is_new:
-            writer.writeheader()
-        writer.writerow(row)
+    with _file_lock(csv_path):
+        rows: list[dict[str, str]] = []
+        columns: list[str] = list(_TAKE_LOG_COLS)
+        if csv_path.exists():
+            with csv_path.open("r", encoding="utf-8", newline="") as f:
+                reader = csv.DictReader(f)
+                if reader.fieldnames:
+                    columns = list(reader.fieldnames)
+                rows = list(reader)
+        if decision == "SECILDI":
+            for existing in rows:
+                if (existing.get("shot") or "").strip() == shot_id and (existing.get("karar") or "").strip().upper() == "SECILDI":
+                    existing["karar"] = "YEDEK"
+        rows.append(row)
+        _write_take_log_unlocked(csv_path, columns, rows)
 
 
 def _existing_log_columns(csv_path: Any) -> list[str]:
@@ -449,7 +473,7 @@ async def post_upload_external_take(
     film_dir = get_project_dir(slug)
     takes_dir = film_dir / "04_cekim" / "takes"
     takes_dir.mkdir(parents=True, exist_ok=True)
-    ts = datetime.datetime.now().strftime("%H%M%S")
+    ts = f"{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(2)}"
     take_id = f"{shot_id}__harici_{src}__{ts}"
     dest = takes_dir / f"{take_id}.mp4"
     dest.write_bytes(data)

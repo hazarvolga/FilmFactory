@@ -9,6 +9,7 @@ import subprocess
 
 EFEKT_TEPE_DB = -3.0      # efektin kurguya girmeden onceki tepe hedefi (dBFS)
 MUZIK_KISMA_DB = 5.0      # efekt suresince muzik bu kadar kisilir (0 = kapali)
+DIYALOG_KISMA_DB = 8.0    # diyalog suresince muzik bu kadar kisilir (0 = kapali)
 RAMPA_SN = 0.08           # kisma giris/cikis yumusamasi (tik sesi olmasin)
 NORM_ALT, NORM_UST = -12.0, 24.0   # normalize kazanc siniri: bos/bozuk dosya asiri yukseltilmez
 
@@ -45,11 +46,22 @@ def kisma_ifadesi(pencereler, db=MUZIK_KISMA_DB, rampa=RAMPA_SN):
     return f"1-{1 - k:.4f}*{en_buyuk}"
 
 
-def seviyele(sesler, fps, tepe_olc=tepe_db, efekt_tepe=EFEKT_TEPE_DB, kisma_db=MUZIK_KISMA_DB):
-    """Ses seritlerini YENI listeyle doner: efektlere `norm_db`, muzige `kisma` (ffmpeg ifadesi) eklenir."""
-    efektler = [s for s in sesler if s.get("rol") == "effects"]
-    pencereler = [(float(s["at"]), float(s["at"]) + float(s.get("sure") or s["kare"] / fps)) for s in efektler]
-    kisma = kisma_ifadesi(pencereler, kisma_db)
+def seviyele(sesler, fps, tepe_olc=tepe_db, efekt_tepe=EFEKT_TEPE_DB, kisma_db=MUZIK_KISMA_DB,
+             diyalog_kisma_db=DIYALOG_KISMA_DB):
+    """Ses seritlerini YENI listeyle doner: efektlere `norm_db`, muzige efekt ve diyalog anlari icin `kisma` eklenir.
+    `kisma_db <= 0` ise muzik kisma tamamen kapatilir (muzik_kisma_db: 0 uyumlulugu)."""
+    kisma = None
+    if kisma_db > 0:
+        ef_pencereler = [(float(s["at"]), float(s["at"]) + float(s.get("sure") or s["kare"] / fps))
+                         for s in sesler if s.get("rol") == "effects"]
+        diy_pencereler = [(float(s["at"]), float(s["at"]) + float(s.get("sure") or s["kare"] / fps))
+                          for s in sesler if s.get("rol") == "dialogue"]
+        ef_ifade = kisma_ifadesi(ef_pencereler, kisma_db)
+        diy_ifade = kisma_ifadesi(diy_pencereler, diyalog_kisma_db) if diyalog_kisma_db > 0 else None
+        if ef_ifade and diy_ifade:
+            kisma = f"min({ef_ifade},{diy_ifade})"
+        else:
+            kisma = ef_ifade or diy_ifade
     sonuc = []
     for s in sesler:
         if s.get("rol") == "effects":

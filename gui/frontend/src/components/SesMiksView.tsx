@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
+import { apiFetch, mediaUrl } from '../api';
+import { useJobSubscription } from '../hooks/useJob';
 import type { AudioData } from '../types';
 import { AudioTools } from './actions/AudioTools';
 import { SfxList } from './SfxList';
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function SesMiksView({ slug, refreshTick = 0, notify, onJobStarted }: Props) {
+  const { subscribe: subscribeJob } = useJobSubscription();
   const [data, setData] = useState<AudioData | null>(null);
   const [measureOut, setMeasureOut] = useState<string>('');
   const [busy, setBusy] = useState(false);
@@ -90,7 +92,7 @@ export function SesMiksView({ slug, refreshTick = 0, notify, onJobStarted }: Pro
       });
       onJobStarted?.(res.job_id);
       notify('Toplu seslendirme (TTS) isi baslatildi...');
-      subscribeJobLogs(res.job_id, (ev) => {
+      subscribeJob(res.job_id, (ev) => {
         if (ev.type === 'done') load();
       });
     } catch (err: unknown) {

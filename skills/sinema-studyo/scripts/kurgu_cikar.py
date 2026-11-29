@@ -432,6 +432,8 @@ def main():
     ap.add_argument("--katman-bindir", action="store_true",
                     help="03_previz/kod/overlays/ altindaki saydam motion graphic katmanlarini videoya bindir")
     ap.add_argument("--kapi-atla", metavar="GEREKCE", help="kapiyi yonetmenin acik gerekcesiyle atla; onaylar.json ve durum raporuna yazilir")
+    ap.add_argument("--clamp-onayla", action="store_true",
+                    help="master take edit.json cikis degerinden kisa oldugunda kesmeyi kisaltmaya izin ver")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
@@ -451,7 +453,7 @@ def main():
     if not ed.get("klipler"):
         hata("edit.json 'klipler' bos.")
     import _kapi
-    _kapi.uygula(film, "RED TAKE", _kapi.red_secim_sorunu(log, {k.get("shot") for k in ed["klipler"] if not k.get("take")}),
+    _kapi.uygula(film, "RED TAKE", _kapi.red_secim_sorunu(log, {k.get("shot") for k in ed["klipler"] if k.get("shot")}),
                  a.dry_run, a.kapi_atla, f"kurgu {a.surum}")
 
     olaylar, eksik_4k = [], []
@@ -487,6 +489,9 @@ def main():
             if meta4["kare"] <= 0:
                 hata(f"{k['shot']}: master take okunamadi (0 kare): {yol}")
             if meta4["kare"] != meta["kare"]:
+                if meta4["kare"] < cikis and not a.clamp_onayla:
+                    hata(f"{k['shot']}: master take ({meta4['kare']} kare) edit.json cikis ({cikis}) degerinden kisa; "
+                         "kesmeyi kisaltmak icin --clamp-onayla verin.", kod=2)
                 cikis = min(cikis, meta4["kare"])
                 giris = min(giris, max(0, cikis - 1))
             meta = meta4
@@ -533,6 +538,9 @@ def main():
                 if o["meta"]["kare"] <= 0:
                     hata(f"yukseltilen klip okunamadi (0 kare): {o['yol']}")
                 if o["meta"]["kare"] != o["orj"]["kare"]:
+                    if o["meta"]["kare"] < o["cikis"] and not a.clamp_onayla:
+                        hata(f"{o['take']}: yukseltilen master take ({o['meta']['kare']} kare) cikis ({o['cikis']}) degerinden kisa; "
+                             "kesmeyi kisaltmak icin --clamp-onayla verin.", kod=2)
                     o["cikis"] = min(o["cikis"], o["meta"]["kare"])
                     o["giris"] = min(o["giris"], max(0, o["cikis"] - 1))
 
@@ -546,7 +554,8 @@ def main():
         uz = float(s_.get("sure") or (_ortak.ffprobe_sure(sy) - float(s_.get("trim") or 0)))
         sesler.append({**s_, "yol": sy, "kare": max(1, round(uz * fps))})
     sesler = _ses_seviye.seviyele(sesler, fps, efekt_tepe=float(ed.get("efekt_tepe_db", _ses_seviye.EFEKT_TEPE_DB)),
-                                  kisma_db=float(ed.get("muzik_kisma_db", _ses_seviye.MUZIK_KISMA_DB)))
+                                  kisma_db=float(ed.get("muzik_kisma_db", _ses_seviye.MUZIK_KISMA_DB)),
+                                  diyalog_kisma_db=float(ed.get("diyalog_kisma_db", _ses_seviye.DIYALOG_KISMA_DB)))
     for s_ in sesler:
         if "norm_db" in s_:
             print(f"  efekt {Path(s_['dosya']).name}: normalize {s_['norm_db']:+.1f} dB (tepe hedefi "

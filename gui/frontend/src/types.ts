@@ -11,7 +11,7 @@ export interface ProjectSummary {
   slug: string;
   title: string;
   display_title?: string;
-  aspect: '21:9' | '16:9';
+  aspect: '21:9' | '16:9' | '9:16';
   aspect_specs: AspectSpecs;
   fps: number;
   territory: string[];
@@ -82,7 +82,7 @@ export interface GuiStage {
 export interface ProjectState {
   slug: string;
   title: string;
-  aspect: '21:9' | '16:9';
+  aspect: '21:9' | '16:9' | '9:16';
   aspect_specs: AspectSpecs;
   fps: number;
   territory: string[];
@@ -94,15 +94,6 @@ export interface ProjectState {
   h3_gate_error: string;
   disk_bytes?: number;
   updated_at?: number;
-}
-
-export interface ProjectDiskInfo {
-  toplam_bayt: number;
-  temizlenebilir_bayt: number;
-  korunacak_bayt: number;
-  final_var: boolean;
-  final_dosyalar: string[];
-  temizlenecek_yollar: string[];
 }
 
 export interface KeyframeCandidate {
@@ -123,6 +114,12 @@ export interface Sahne3DParams {
   anim_baslangic_s?: number;
 }
 
+export interface ShotYazi {
+  baslik: string;
+  alt: string;
+  konum: 'sol' | 'sag';
+}
+
 export interface ShotItem {
   id: string;
   scene: number | null;
@@ -131,6 +128,7 @@ export interface ShotItem {
   kod_sablon?: 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari' | 'sahne3d';
   mimari?: MimariParams;
   sahne3d?: Sahne3DParams;
+  yazi?: ShotYazi | null;
   latest_kod_mp4?: string | null;
   kod_take_count?: number;
   size: string;
@@ -191,7 +189,7 @@ export interface ContinuityOptions {
 
 export interface StoryboardData {
   slug: string;
-  aspect: '21:9' | '16:9';
+  aspect: '21:9' | '16:9' | '9:16';
   aspect_specs: AspectSpecs;
   fps: number;
   shots: ShotItem[];
@@ -365,7 +363,7 @@ export interface DoctorResult {
 
 export interface MasterData {
   slug: string;
-  aspect: '21:9' | '16:9';
+  aspect: '21:9' | '16:9' | '9:16';
   default_size: string;
   default_preset: string;
   default_engine: string;

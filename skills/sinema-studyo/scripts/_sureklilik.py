@@ -188,13 +188,15 @@ YARATIK_VARSAYILAN = {
     "beast": "a massive wild beast with thick dark fur and sharp fangs",
 }
 DONUSUM_IPUCU = re.compile(r"\b(d[oö]n[uü][sş]|transform|turns?\s+into|becomes?\s+a)\w*", re.IGNORECASE)
-_ARAC_KOVALAMACA_RE = re.compile(
-    r"\b(car\s+chase|police\s+pursuit|police\s+car|stolen\s+car|high[- ]speed\s+pursuit|vehicle\s+pursuit|"
-    r"araba\w*|otomobil\w*|polis\w*|kovalamaca\w*|ka[cç][iı][sş]\w*|takip\w*)\b",
+_ARAC_SOZCUK_RE = re.compile(
+    r"\b(car|cars|vehicle|vehicles|sedan|coupe|suv|truck|automobile|"
+    r"araba\w*|otomobil\w*|ara[cç]\w*|kamyon\w*|motosiklet\w*)\b",
     re.IGNORECASE,
 )
-_ARAC_VARLIK_RE = re.compile(
-    r"\b(car|cars|vehicle|vehicles|sedan|coupe|suv|truck|police|araba|otomobil|ara[cç]|polis|kovalamaca|pursuit|chase)\b",
+_KOVALAMACA_EYLEM_RE = re.compile(
+    r"\b(car\s+chase|police\s+pursuit|vehicle\s+pursuit|high[- ]speed\s+(?:pursuit|chase)|"
+    r"speeding\s+(?:car|vehicle)|pursuit|chase|"
+    r"kovalamaca\w*|kovala\w*|s[uü]ratle\s+ka[cç]\w*|h[iı]zla\s+(?:ka[cç]|kovala|takip)\w*)\b",
     re.IGNORECASE,
 )
 _DAR_SOKAK_RE = re.compile(
@@ -208,7 +210,8 @@ _YOL_MEKAN_RE = re.compile(
 
 
 def aksiyon_mekan_uyumu_duzelt(oneri, hikaye, uyarilar=None):
-    """Arac kovalamacasi / polis takibi iceren hikayelerde dar/arnavut kaldirimli sokak tariflerini genis asfalt bulvara yukseltir."""
+    """Arac kovalamacasi / polis takibi iceren hikayelerde dar/arnavut kaldirimli sokak tariflerini genis asfalt bulvara yukseltir.
+    Tek basina 'polis' veya 'araba' gecmesi yetmez: hem arac hem de kovalamaca/takip eylemi birlikte olmali."""
     locs = oneri.get("locations") or {}
     if not locs:
         return []
@@ -216,7 +219,7 @@ def aksiyon_mekan_uyumu_duzelt(oneri, hikaye, uyarilar=None):
         str(v) for g in ("objects", "characters") for v in (oneri.get(g) or {}).values()
     )
     baglam = f"{hikaye or ''}\n{varlik_metni}"
-    if not (_ARAC_KOVALAMACA_RE.search(baglam) and _ARAC_VARLIK_RE.search(baglam)):
+    if not (_ARAC_SOZCUK_RE.search(baglam) and _KOVALAMACA_EYLEM_RE.search(baglam)):
         return []
     duzeltilen = []
     for oid, tarif in list(locs.items()):
@@ -247,15 +250,39 @@ _HAYALET_BILESIK_RE = re.compile(
     r"|(ghost|phantom)\s+(ship|galleon|boat|town|house|city|castle|forest))\b", re.IGNORECASE)
 
 
+_YARATIK_OLUMSUZ_ONCE = re.compile(
+    r"\b(?:no|not|without|avoid|never|zero|non|hi[çc]|yasak)\b(?:\s+\w+|\s*[,/]\s*){0,3}\W*$",
+    re.IGNORECASE,
+)
+_YARATIK_OLUMSUZ_SONRA = re.compile(
+    r"^\W*(?:(?:,|/|ve|veya|or|and)\s+\w+){0,2}\s*(?:yok|yoktur|olmas[ıi]n|de[ğg]il|bulunmaz|i[çc]ermez|hari[çc]|yasak)\b",
+    re.IGNORECASE,
+)
+
+
+def _yaratik_olumlu_geciyor_mu(anahtar, metin):
+    """Anahtar sozcuk metinde olumsuzlanmamis ('yaratik yok', 'no monster/creature' disinda) geciyor mu?"""
+    if anahtar.endswith("*"):
+        desen = re.compile(r"\b" + re.escape(anahtar[:-1]) + r"\w*", re.IGNORECASE)
+    else:
+        desen = re.compile(r"\b" + re.escape(anahtar) + r"\b", re.IGNORECASE)
+    for m in desen.finditer(metin):
+        once = metin[max(0, m.start() - 36):m.start()]
+        sonra = metin[m.end():m.end() + 36]
+        if not _YARATIK_OLUMSUZ_ONCE.search(once) and not _YARATIK_OLUMSUZ_SONRA.search(sonra):
+            return True
+    return False
+
+
 def eksik_yaratiklar(oneri, hikaye):
-    """Hikayede adi gecen yaratik (kurtadam, vampir, iblis ...) karakter olarak yoksa Ingilizce adlari."""
+    """Hikayede olumlu bicimde adi gecen yaratik (kurtadam, vampir, iblis ...) karakter olarak yoksa Ingilizce adlari."""
     hikaye = _HAYALET_BILESIK_RE.sub(" ", str(hikaye or ""))
     insansiz = bool(_INSAN_YOK_RE.search(hikaye))
     bulunan = []
     for anahtar, en in HIKAYE_YARATIK.items():
         if insansiz and en == "giant":
             continue
-        if en in bulunan or not _muhendislik.sozcuk_var(anahtar, hikaye.lower()):
+        if en in bulunan or not _yaratik_olumlu_geciyor_mu(anahtar, hikaye):
             continue
         var = any(_muhendislik.sozcuk_var(en, f"{oid.replace('_', ' ')} {tarif}") for oid, tarif in (oneri.get("characters") or {}).items())
         if not var:
@@ -264,10 +291,9 @@ def eksik_yaratiklar(oneri, hikaye):
 
 
 def _kapsa(oneri, uyarilar, eksik):
+    """Eksik yaratiklari sessizce uydurma sablonla enjekte etmez; yalniz uyari olarak bildirir."""
     for en in eksik:
-        oneri["characters"][en] = YARATIK_VARSAYILAN[en]
-        oneri.setdefault("karakter_turleri", {})[en] = "yaratik"
-        uyarilar.append(f"{en}: hikayede gecen yaratik modelin onerisinde yoktu, standart kayit eklendi (duzenleyebilirsiniz)")
+        uyarilar.append(f"{en}: hikayede gecen yaratik modelin onerisinde yok; gerekirse Sureklilik'ten elle ekleyin")
 
 
 def oner(brief_md, shots, gonder=None, anlatim=""):
@@ -486,7 +512,7 @@ never add weather or time of day unless given. One flowing noun phrase, no list.
 }
 TUR_KURAL = {"hayvan": "This is an ordinary animal: describe natural animal anatomy and coat only; never describe clothing, a human body or human features.",
              "yaratik": "This is a creature: describe its anatomy and surface exactly as given; clothing only if the description names it.",
-             "insan": "This is a human: age, build, face, hair and plain period-neutral clothing."}
+             "insan": "This is a human: age, build, face, hair and era-accurate clothing piece by piece with material and colour matching the story's setting."}
 # "coat" tek basina YASAK DEGIL: hayvanda kurk demektir ve TUR_KURAL bunu ister; yalniz giysi olan bilesikler ve insan anatomisi yasak.
 HAYVANA_YASAK = re.compile(
     r"\b(clothing|clothes|shirt|jeans|wearing|dressed|jacket|raincoat|overcoat|waistcoat|"
