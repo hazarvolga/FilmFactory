@@ -155,13 +155,13 @@ export function CastCard({
               {suggesting ? 'Öneriliyor…' : '✨ AI ile Öner'}
             </button>
           )}
-          {isObject && onGenerateGlb && (
+          {onGenerateGlb && (
             <button
               type="button"
               className="btn btn-sm"
               disabled={!!busy || !!glbWorking}
               onClick={onGenerateGlb}
-              title="Onaylı görselden 3D .glb modeli üret"
+              title="Onaylı veya üretilmiş 2D görselden yerel Hunyuan3D ile 3D .glb modeli üret"
             >
               {glbWorking ? '3D üretiliyor…' : '3D .glb Üret'}
             </button>

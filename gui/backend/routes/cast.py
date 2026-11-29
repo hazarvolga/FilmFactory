@@ -87,6 +87,7 @@ class ContinuitySuggestRequest(BaseModel):
 
 class ObjectGlbRequest(BaseModel):
     name: str
+    group: str = "objects"
     image_rel_path: str | None = None
 
 
@@ -208,8 +209,10 @@ async def get_cast(slug: str) -> dict[str, Any]:
                 item["glb_rel_path"] = glb_rel_path
                 item["glb_previews"] = glb_previews
             elif group in ("characters", "locations"):
-                glb_file = film / "01_bible" / "referans" / folder / "_glb" / f"{ad}.glb"
-                item["glb_rel_path"] = str(glb_file.relative_to(film)).replace("\\", "/") if glb_file.is_file() else None
+                glb_a = film / "01_bible" / "referans" / folder / f"{ad}.glb"
+                glb_b = film / "01_bible" / "referans" / folder / "_glb" / f"{ad}.glb"
+                glb_file = glb_a if glb_a.is_file() else (glb_b if glb_b.is_file() else None)
+                item["glb_rel_path"] = str(glb_file.relative_to(film)).replace("\\", "/") if glb_file else None
             items.append(item)
         out[group] = items
     return out
@@ -556,12 +559,13 @@ async def post_continuity_suggest(slug: str, body: ContinuitySuggestRequest) -> 
 
 @router.post("/projects/{slug}/cast/object-glb")
 async def post_object_glb(slug: str, body: ObjectGlbRequest) -> dict[str, Any]:
-    """Nesne icin 3D GLB uretim isini (`sinema.py gorsel glb`) arka planda baslatir."""
+    """Karakter, mekan veya nesne icin yerel 3D GLB uretim isini (`sinema.py gorsel glb`) baslatir."""
     validate_slug(slug)
     if not AD_RE.match(body.name):
-        raise HTTPException(status_code=422, detail="Nesne adi yalniz kucuk harf, rakam ve alt cizgi icermeli.")
+        raise HTTPException(status_code=422, detail="Ad yalniz kucuk harf, rakam ve alt cizgi icermeli.")
+    grup_cli = _GLB_GROUP_DIR.get(body.group, "nesne")
     _guard_gpu()
-    argv = ["glb", film_arg(slug), "--nesne", body.name]
+    argv = ["glb", film_arg(slug), "--nesne", body.name, "--grup", grup_cli]
     if body.image_rel_path and body.image_rel_path.strip():
         img_path = resolve_project_path(slug, body.image_rel_path.strip())
         if not img_path.is_file():

@@ -282,19 +282,19 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
     notify(`${id}: "${s.title_tr}" önerisi uygulandı.`);
   };
 
-  const generateObjectGlb = async (id: string) => {
-    const v = grp('objects')[id];
-    const imageRel = refOf(v) || cast?.adaylar.objects?.[id]?.[0]?.rel_path || undefined;
+  const generateAssetGlb = async (group: CastGroup, id: string) => {
+    const v = grp(group)[id];
+    const imageRel = refOf(v) || cast?.adaylar[group]?.[id]?.[0]?.rel_path || undefined;
     setGlbBusyId(id);
     try {
       const res = await apiFetch<{ ok: boolean; job_id: string; stream_url: string }>(
         `/api/projects/${slug}/cast/object-glb`,
         {
           method: 'POST',
-          body: JSON.stringify({ name: id, image_rel_path: imageRel }),
+          body: JSON.stringify({ name: id, group, image_rel_path: imageRel }),
         },
       );
-      notify(`${id} için 3D .glb üretimi başlatıldı...`);
+      notify(`${id} için yerel 3D .glb üretimi başlatıldı...`);
       subscribeJobLogs(res.job_id, (ev) => {
         if (ev.type === 'done') {
           setGlbBusyId((cur) => (cur === id ? null : cur));
@@ -405,7 +405,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     glbRelPath={objMeta?.glb_rel_path || (charMeta as { glb_rel_path?: string | null } | undefined)?.glb_rel_path}
                     glbPreviews={objMeta?.glb_previews}
                     glbWorking={glbBusyId === id}
-                    onGenerateGlb={g === 'objects' ? () => generateObjectGlb(id) : undefined}
+                    onGenerateGlb={canGlb ? () => generateAssetGlb(g, id) : undefined}
                     onUploadGlb={canGlb ? (file) => uploadAssetGlb(g, id, file) : undefined}
                     suggesting={suggestingKey === k}
                     suggestions={suggestionsByKey[k]}

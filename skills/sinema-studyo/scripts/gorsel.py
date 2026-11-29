@@ -1499,25 +1499,37 @@ def k_denetle(a):
 def k_glb(a):
     """Tek bir gorselden yerel Hunyuan3D-2.1-mlx ile evrensel 3D `.glb` modeli uretir ve continuity.json'a baglar."""
     import _glb_kamera
+    grup_harita = {
+        "nesne": ("objects", "nesne"),
+        "karakter": ("characters", "karakter"),
+        "mekan": ("locations", "mekan"),
+    }
+    grup = getattr(a, "grup", "nesne") or "nesne"
+    cont_key, ref_klasor = grup_harita.get(grup, ("objects", "nesne"))
     film = _ortak.film_yolu(a.film)
     cont_yol = film / "continuity.json"
     cont = json_oku(cont_yol, {})
-    nesneler = cont.setdefault("objects", {})
-    kayit = nesneler.get(a.nesne)
+    bolum = cont.setdefault(cont_key, {})
+    kayit = bolum.get(a.nesne)
     if isinstance(kayit, str):
         kayit = {"description": kayit}
     elif not isinstance(kayit, dict):
         kayit = {}
     kaynak = Path(a.gorsel) if a.gorsel else (film / _ortak.sureklilik_ref(kayit) if _ortak.sureklilik_ref(kayit) else None)
+    if (not kaynak or not kaynak.is_file()):
+        aday_dir = film / "01_bible" / "referans" / ref_klasor
+        adaylar = sorted(aday_dir.glob(f"{a.nesne}__*.png"), key=lambda p: p.stat().st_mtime, reverse=True) if aday_dir.is_dir() else []
+        if adaylar:
+            kaynak = adaylar[0]
     if not kaynak or not kaynak.is_file():
-        hata(f"{a.nesne}: 3D GLB icin kaynak gorsel yok (--gorsel verin veya once nesne referansi onaylayin).")
-    hedef_glb = film / "01_bible" / "referans" / "nesne" / f"{a.nesne}.glb"
+        hata(f"{a.nesne}: 3D GLB icin kaynak gorsel yok (once 2D onizleme uretin veya --gorsel verin).")
+    hedef_glb = film / "01_bible" / "referans" / ref_klasor / f"{a.nesne}.glb"
     _glb_kamera.glb_uret(kaynak, hedef_glb, adim=a.adim, cozunurluk=a.cozunurluk)
     kayit["glb"] = hedef_glb.relative_to(film).as_posix()
-    nesneler[a.nesne] = kayit
+    bolum[a.nesne] = kayit
     _ortak.json_yaz(cont_yol, cont)
     print(f"3D GLB uretildi ve kilitlendi: {hedef_glb}")
-    oniz_dir = film / "01_bible" / "referans" / "nesne" / f"{a.nesne}__glb_onizleme"
+    oniz_dir = film / "01_bible" / "referans" / ref_klasor / f"{a.nesne}__glb_onizleme"
     try:
         kareler = _glb_kamera.glb_acilar_render(
             hedef_glb,
@@ -1601,6 +1613,7 @@ def main():
     p = alt.add_parser("kaynak-sec"); p.add_argument("film"); p.add_argument("--nesne", required=True); p.add_argument("--dosya", required=True)
     p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("glb"); p.add_argument("film"); p.add_argument("--nesne", required=True)
+    p.add_argument("--grup", choices=["nesne", "karakter", "mekan"], default="nesne", help="Varlik grubu (varsayilan: nesne)")
     p.add_argument("--gorsel", help="3D modelin uretilecegi temiz 2D gorsel (varsayilan: continuity objects.<nesne>.ref)")
     p.add_argument("--adim", type=int, default=30, help="Hunyuan3D-2.1-mlx diffusion adimi (varsayilan 30)")
     p.add_argument("--cozunurluk", type=int, default=256, help="Octree cozunurlugu (varsayilan 256)")
