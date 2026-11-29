@@ -57,6 +57,11 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChange
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+  const openSelected = () => {
+    const items = lightboxItems(slug, ref || null, candidates);
+    const at = items.findIndex((x) => x.src === mediaUrl(slug, sel));
+    lb.open(items, Math.max(at, 0), titleOf(id, value));
+  };
 
   return (
     <>
@@ -70,9 +75,8 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChange
         {lb.node}
         {sel ? (
           <div className="zoomable">
-            <img className="drawer-main" src={mediaUrl(slug, sel)} alt={`${id} seçili aday`} />
-            <button type="button" className="zoom-btn" aria-label={`${id} seçili adayı büyük pencerede aç`}
-              onClick={() => { const items = lightboxItems(slug, ref || null, candidates); const at = items.findIndex((x) => x.src === mediaUrl(slug, sel)); lb.open(items, Math.max(at, 0), titleOf(id, value)); }}>⤢ Büyüt</button>
+            <img className="drawer-main zoom-img" src={mediaUrl(slug, sel)} alt={`${id} seçili aday`} onClick={openSelected} />
+            <button type="button" className="zoom-btn" aria-label={`${id} seçili adayı büyük pencerede aç`} onClick={openSelected}>⤢ Büyüt</button>
           </div>
         )
           : <div className="drawer-main empty"><span className="hint">Henüz aday yok. "Yeni aday üret" ile başlayın.</span></div>}

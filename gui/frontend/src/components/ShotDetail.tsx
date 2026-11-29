@@ -96,7 +96,8 @@ export function ShotDetail({
           />
         ) : shot.keyframe ? (
           <>
-            <img key={shot.keyframe} src={mediaUrl(slug, shot.keyframe)} alt={`${shot.id} ilk kare`} />
+            <img key={shot.keyframe} src={mediaUrl(slug, shot.keyframe)} alt={`${shot.id} ilk kare`} className="zoom-img"
+              onClick={() => lb.open(frames, 0, shot.id)} />
             <button type="button" className="zoom-btn" onClick={() => lb.open(frames, 0, shot.id)}
               aria-label={`${shot.id} ilk karesini büyük pencerede aç`}>⤢ Büyüt</button>
           </>
@@ -116,7 +117,8 @@ export function ShotDetail({
       </div>
       {intent?.end_keyframe && (
         <div className={`shot-frame-wrap ${ratioClass}`} style={{ marginTop: 8 }}>
-          <img key={intent.end_keyframe} src={mediaUrl(slug, intent.end_keyframe)} alt={`${shot.id} son kare`} />
+          <img key={intent.end_keyframe} src={mediaUrl(slug, intent.end_keyframe)} alt={`${shot.id} son kare`} className="zoom-img"
+            onClick={() => lb.open(frames, Math.max(frames.length - 1, 0), shot.id)} />
           <button type="button" className="zoom-btn" onClick={() => lb.open(frames, Math.max(frames.length - 1, 0), shot.id)}
             aria-label={`${shot.id} son karesini büyük pencerede aç`}>⤢ Büyüt</button>
           <div className="frame-overlay-top"><span className="frame-tag">son kare</span></div>

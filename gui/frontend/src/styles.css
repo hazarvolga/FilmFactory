@@ -1235,3 +1235,10 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
 /* Plan sureklilik cipleri: karakterler ve karti silinmis kimlik */
 .cont-chip.cont-char.on { background: rgba(120, 170, 220, 0.18); border-color: rgba(120, 170, 220, 0.55); color: #a8cdf0; }
 .cont-chip.cont-orphan { background: rgba(220, 110, 90, 0.16); border-color: rgba(220, 110, 90, 0.55); color: #f0a898; }
+
+/* Gorsele tiklayinca buyuk pencere (Lightbox): imlec ve ipucu rozeti */
+.zoom-img, .cast-thumb.is-zoom { cursor: zoom-in; }
+.zoom-hint { position: absolute; right: 8px; top: 8px; z-index: 3; padding: 3px 8px; font-size: 12px; background: rgb(0 0 0 / 0.65); color: #fff;
+  border: 1px solid rgb(255 255 255 / 0.25); border-radius: 6px; pointer-events: none; }
+.cast-title-btn { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.cast-title-btn:hover strong, .cast-title-btn:focus-visible strong { text-decoration: underline; }

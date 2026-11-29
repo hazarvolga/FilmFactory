@@ -73,18 +73,25 @@ export function CastCard({
   const tr = trOf(value);
   const status = ref ? 'locked' : candidates.length ? 'pending' : 'none';
   const label = { locked: 'Kilitli', pending: 'Aday seçilmedi', none: 'Önizleme yok' }[status];
+  // Görsele tıklamak büyük pencereyi açar; ayrıntı çekmecesi başlıktan ve "Aç" düğmesinden açılır.
+  const zoomable = Boolean(onZoom && shown);
   return (
     <article className={`cast-card st-${status}`}>
-      <button className="cast-thumb" onClick={onOpen} aria-label={`${id} ayrıntısını aç`}>
+      <button
+        type="button"
+        className={`cast-thumb ${zoomable ? 'is-zoom' : ''}`}
+        onClick={zoomable ? onZoom : onOpen}
+        aria-label={zoomable ? `${id} görselini büyük pencerede aç` : `${id} ayrıntısını aç`}
+      >
         {shown ? <img src={mediaUrl(slug, shown)} alt={`${id} önizleme`} loading="lazy" /> : <span className="hint">Önizleme henüz üretilmedi</span>}
+        {zoomable && <span className="zoom-hint" aria-hidden="true">⤢ Büyüt</span>}
         {(working || glbWorking) && <span className="cast-working">{glbWorking ? '3D üretiliyor…' : 'Üretiliyor…'}</span>}
       </button>
-      {onZoom && shown && (
-        <button type="button" className="zoom-btn" onClick={onZoom} aria-label={`${id} görselini büyük pencerede aç`}>⤢ Büyüt</button>
-      )}
       <div className="cast-body">
         <div className="cast-head">
-          <strong>{titleOf(id, value)}</strong>
+          <button type="button" className="cast-title-btn" onClick={onOpen} aria-label={`${id} ayrıntılarını ve adaylarını aç`}>
+            <strong>{titleOf(id, value)}</strong>
+          </button>
           <span className={`cast-chip st-${status}`}>{label}</span>
           {glbRelPath && (
             <button

@@ -380,7 +380,8 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                   />
                 ) : shot.keyframe ? (
                   <>
-                    <img src={mediaUrl(slug, shot.keyframe)} alt={shot.purpose || shot.id} loading="lazy" />
+                    <img src={mediaUrl(slug, shot.keyframe)} alt={shot.purpose || shot.id} loading="lazy" className="zoom-img"
+                      onClick={(e) => { e.stopPropagation(); openFrame(shot.id); }} />
                     <button type="button" className="zoom-btn" onClick={() => openFrame(shot.id)}
                       aria-label={`${shot.id} keyframe'ini büyük pencerede aç`}>⤢ Büyüt</button>
                   </>
