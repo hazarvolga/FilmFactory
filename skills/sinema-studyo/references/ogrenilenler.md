@@ -322,3 +322,11 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
 - **[olculdu]** `baslik` 96 px'ten baslar, en uzun sozcuk kenar genisligine (%27) sigana kadar kuculur: "5D Maliyet · 6D Sürdürülebilirlik" iki satira ~56 px ile sigdi.
 - **MCP hatasi (duzeltildi):** `kod_render_baslat` plani `shot_id` adiyla gonderiyordu; sunucu `plan` bekledigi icin alani yok sayip TUM kod planlarini render ediyordu.
 - **Acik:** GUI plan formunda `yazi` alani yok (yalniz uc ve MCP). Yazi yalniz kod ile uretilen planlarda pilotca uretilir.
+
+## 41. Yalniz Kod ile Uretilen Film: Referans Adimi ve Gosterim Bolgesi (29.11.2026, `meridian-tower-bim`)
+- **Sorun:** Hic AI (H3) plani olmayan filmde pilot Durak 1 yine de mekanin referans onizlemesini uretmeye calisti ve "mekan tarifi yok" hatasiyla durdu. Ayrica brief ucu `GLOBAL` gibi H3 lisansinin yasakladigi bolgeleri filmde H3 olsun olmasin reddediyordu; kod ile uretilen film dunya geneline isaretlenemiyordu.
+- **Kalici Kural:**
+  - `oto.durum_hesapla`: gercek planlarin hicbiri `engine=h3` degilse "Referans Onizlemeleri" adimi tamam sayilir (ozet: "AI plani yok"). Keyframe adimi zaten ayni kuralla geciyordu. Tek bir AI plani varsa eski davranis surer.
+  - `gui/backend/editors.save_brief`: yasakli bolge yalniz `film_uses_h3` dogruysa reddedilir. H3 lisansi yalniz H3 ciktisini baglar.
+  - Guvence ters yonde de var: yasakli bolgeli filmde bir plan `engine=h3` yapilamaz (`update_shot_meta` 400); `_ortak.h3_bolge_sorunu` cekim kapisi ve lisans raporu degismedi.
+- **Not:** Pilot planlari varsayilan `h3` motoruyla cikarir; kod filmi icin planlar Durak 1'in plan taslagindan SONRA `plan_ayarla` ile `kod`a cevrilir. Bu yuzden ilk calistirmada pilot referans adiminda hata verir; planlar cevrilip pilot yeniden baslatilinca gecer.

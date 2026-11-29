@@ -306,8 +306,11 @@ def durum_hesapla(film):
     kimlikler = _sureklilik_kimlikleri(film)
     sureklilik_tamam = len(kimlikler) > 0
     refsiz = [k for k in kimlikler if not k["ref"]]
-    referanslar_tamam = plan_var and bool(kimlikler) and not refsiz
     ai_planlar = [s for s in gercek_planlar if str(s.get("engine") or "h3").lower() == "h3"]
+    # Kimlik referansi yalniz AI video (H3) icin gerekir: hic AI plani olmayan (yalniz kod ile uretilen) filmde
+    # referans onizlemesi uretilmez ve adim tamam sayilir (keyframe adimi da ayni kuralla gecer).
+    referans_gereksiz = bool(gercek_planlar) and not ai_planlar
+    referanslar_tamam = plan_var and (referans_gereksiz or (bool(kimlikler) and not refsiz))
     karesiz = [s for s in ai_planlar if not _diskte_keyframe(film, s)]
     kritik_n, kaynakli_n, kaynaksiz_n, bekleyen_n = _oto_kritik.kaynak_durumu(film)
     kartsiz = [s for s in ai_planlar if not s.get("niyet")]
@@ -388,7 +391,8 @@ def durum_hesapla(film):
             "referanslar", "Referans Onizlemeleri", 1, "mimari",
             "tamam" if referanslar_tamam else "bekliyor",
             "otomatik" if any(k["ref_kaynak"] == "otomatik" for k in kimlikler) else None,
-            f"{len(kimlikler) - len(refsiz)}/{len(kimlikler)} kimlik kilitli" if kimlikler else "Kimlik yok",
+            "AI plani yok (kod ile uretimde referans gerekmez)" if referans_gereksiz
+            else (f"{len(kimlikler) - len(refsiz)}/{len(kimlikler)} kimlik kilitli" if kimlikler else "Kimlik yok"),
         ),
         _adim(
             "keyframes", "Keyframe Onerileri", 1, "storyboard",

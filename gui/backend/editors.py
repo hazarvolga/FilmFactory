@@ -15,7 +15,7 @@ from fastapi import HTTPException
 
 from .config import H3_FORBIDDEN_TERRITORIES
 from .guards import get_project_dir, resolve_project_path
-from .readers import ASPECT_SPECS, _normalize_territory, _read_take_log_rows
+from .readers import ASPECT_SPECS, _normalize_territory, _read_take_log_rows, film_uses_h3
 
 
 def atomic_write_text(path: Path, content: str) -> None:
@@ -41,22 +41,23 @@ def save_brief(
 ) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     clean_ter = _normalize_territory(territory)
-    forbidden = sorted(set(clean_ter) & H3_FORBIDDEN_TERRITORIES)
-    if forbidden:
-        raise HTTPException(
-            status_code=400,
-            detail=f"MiniMax H3 lisans kisiti: {', '.join(forbidden)} gosterim bolgesi olarak secilemez.",
-        )
-
-    brief_path = film_dir / "00_brief" / "brief.md"
-    atomic_write_text(brief_path, brief_md)
-
     sl_path = film_dir / "03_previz" / "shotlist.json"
     sl: dict[str, Any] = {}
     if sl_path.exists():
         sl = json.loads(sl_path.read_text(encoding="utf-8"))
     else:
         sl = {"film": slug, "fps": 24, "aspect": "16:9", "shots": []}
+    # H3 lisansi yalniz H3 ciktisini baglar: hic H3 plani olmayan (yalniz kod ile uretilen) film her bolgede gosterilebilir
+    forbidden = sorted(set(clean_ter) & H3_FORBIDDEN_TERRITORIES)
+    if forbidden and film_uses_h3(sl):
+        raise HTTPException(
+            status_code=400,
+            detail=f"MiniMax H3 lisans kisiti: {', '.join(forbidden)} gosterim bolgesi olarak secilemez "
+                   "(filmde H3 ile uretilecek plan var; yalniz kod ile uretilen filmde bu kisit yoktur).",
+        )
+
+    brief_path = film_dir / "00_brief" / "brief.md"
+    atomic_write_text(brief_path, brief_md)
     sl["territory"] = clean_ter
     sl["h3_lisans_kabul"] = bool(h3_lisans_kabul)
     atomic_write_json(sl_path, sl)
@@ -610,6 +611,12 @@ def update_shot_meta(
     if engine is not None:
         if engine not in VALID_ENGINES:
             raise HTTPException(status_code=422, detail=f"Gecersiz motor: {engine!r} (h3 veya kod olmali).")
+        yasak_bolge = sorted(set(_normalize_territory(sl.get("territory"))) & H3_FORBIDDEN_TERRITORIES)
+        if engine == "h3" and yasak_bolge:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Gosterim bolgesi MiniMax H3 lisansi disinda ({', '.join(yasak_bolge)}): bu filmde plan H3 ile uretilemez.",
+            )
         target["engine"] = engine
 
     if kod_sablon is not None:

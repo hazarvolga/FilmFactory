@@ -161,6 +161,12 @@ def _parse_state_md(film_dir: Path) -> dict[str, Any]:
     }
 
 
+def film_uses_h3(shotlist: dict[str, Any]) -> bool:
+    """Filmde MiniMax H3 ile uretilecek plan var mi (plani olmayan yeni film varsayilan olarak H3 sayilir)."""
+    shots = shotlist.get("shots", [])
+    return any(s.get("engine", "h3") == "h3" for s in shots) if shots else True
+
+
 def _check_gates(film_dir: Path, shotlist: dict[str, Any]) -> tuple[str, str]:
     brief_path = film_dir / "00_brief" / "brief.md"
     brief_lines = _count_brief_lines(brief_path)
@@ -168,8 +174,7 @@ def _check_gates(film_dir: Path, shotlist: dict[str, Any]) -> tuple[str, str]:
     if brief_lines < 5:
         brief_err = f"Brief eksik ({brief_lines}/5 satir); cekim oncesi doldurulmali."
 
-    shots = shotlist.get("shots", [])
-    uses_h3 = any(s.get("engine", "h3") == "h3" for s in shots) if shots else True
+    uses_h3 = film_uses_h3(shotlist)
     h3_err = ""
     if uses_h3:
         territories = _normalize_territory(shotlist.get("territory"))
