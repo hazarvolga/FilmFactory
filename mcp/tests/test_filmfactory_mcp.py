@@ -247,3 +247,21 @@ def test_api_eski_cagrilar_bozulmaz(monkeypatch: pytest.MonkeyPatch):
     assert kayit[0]["json"] == {"k": 1}
     assert kayit[0]["content"] is None
     assert kayit[0]["headers"] is None
+
+
+# --- Kod sablon adlari sunucuyla ayni olmali ---------------------------------
+
+GERCEK_SABLONLAR = {"pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d"}
+
+
+def _arac_enum(mod, arac: str, alan: str) -> set[str]:
+    t = next(t for t in mod.mcp._tool_manager.list_tools() if t.name == arac)
+    sema = t.parameters["properties"][alan]
+    secenekler = sema.get("enum") or next(s["enum"] for s in sema["anyOf"] if "enum" in s)
+    return set(secenekler)
+
+
+def test_kod_sablon_adlari_sunucunun_kabul_ettikleriyle_ayni():
+    mod = _load_mod()
+    assert _arac_enum(mod, "plan_ayarla", "kod_sablon") == GERCEK_SABLONLAR
+    assert _arac_enum(mod, "kod_render_baslat", "sablon") == GERCEK_SABLONLAR

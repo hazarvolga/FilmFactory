@@ -232,15 +232,26 @@ def storyboard_durum(slug: str) -> dict[str, Any]:
     return _api("GET", f"/api/projects/{slug}/storyboard", timeout=20.0)
 
 
+# Sunucunun kabul ettigi kod sablonlari (skills/sinema-studyo/scripts/kod.py SABLONLAR ile ayni)
+KodSablon = Literal["pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d"]
+
+
 @mcp.tool()
 def plan_ayarla(
     slug: str,
     shot_id: str,
     engine: Literal["h3", "kod"] | None = None,
-    kod_sablon: Literal["pafta", "sahne3d", "mimari", "veri", "tipografi", "hud", "harita", "diyagram"] | None = None,
+    kod_sablon: KodSablon | None = None,
     sahne3d: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Bir planın üretim motorunu (`h3` AI veya `kod`), kod şablonunu (`sahne3d` vb.) ve 3B sahne ayarlarını kaydeder."""
+    """Bir planın üretim motorunu (`h3` AI veya `kod`), kod şablonunu (`sahne3d` vb.) ve 3B sahne ayarlarını kaydeder.
+
+    `sahne3d` sözlüğü planın 3B ayarlarının TAMAMINI değiştirir (verilmeyen alan silinir). Alanlar:
+    `kamera` (orbit, dolly, crane, push_in, low_angle), `ortam` (gece_sis, studyo_karanlik, altin_saat,
+    gun_isigi), `kadraj` (standart, yuksek_yapi: kule gibi yüksek mekân modeli kadraja sığar),
+    `anim_baslangic_s` (GLB animasyonunun plan başındaki saniyesi; verilmezse animasyon 0'dan döner),
+    `anim_klip` (auto, walk, run, idle), `suru_sayisi` (1-24).
+    """
     payload: dict[str, Any] = {}
     if engine is not None:
         payload["engine"] = engine
@@ -257,7 +268,7 @@ def plan_ayarla(
 def kod_render_baslat(
     slug: str,
     shot_id: str,
-    sablon: Literal["sahne3d", "mimari", "veri", "tipografi", "hud", "harita", "diyagram"] = "sahne3d",
+    sablon: KodSablon = "sahne3d",
     seviye: Literal["1080p", "1440p", "4k"] = "1080p",
 ) -> dict[str, Any]:
     """Bir plan için deterministik kod/3B (`sahne3d` vb.) video render işini başlatır."""
