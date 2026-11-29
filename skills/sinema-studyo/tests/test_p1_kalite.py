@@ -277,18 +277,19 @@ def test_yorumcu_post_503te_bekleyip_yeniden_dener(monkeypatch):
 
 
 def test_yorumcu_post_baska_http_hatasinda_beklemez_ve_503_surerse_sonunda_hata_verir(monkeypatch):
-    import urllib.error
-
+    import _mlx_istemci
     import _yorumcu
     bekleme = []
     monkeypatch.setattr(_yorumcu, "_bekle", bekleme.append)
     monkeypatch.setattr(_yorumcu.urllib.request, "urlopen", lambda i, timeout=None: (_ for _ in ()).throw(_http(404)))
-    with pytest.raises(urllib.error.HTTPError):
+    with pytest.raises(_mlx_istemci.MlxHatasi) as e404:
         _yorumcu._post("/v1/x", {})
+    assert e404.value.kod == 404
     assert bekleme == []
     monkeypatch.setattr(_yorumcu.urllib.request, "urlopen", lambda i, timeout=None: (_ for _ in ()).throw(_http(503)))
-    with pytest.raises(urllib.error.HTTPError):
+    with pytest.raises(_mlx_istemci.MlxHatasi) as e503:
         _yorumcu._post("/v1/x", {})
+    assert e503.value.kod == 503
     assert len(bekleme) == _yorumcu.UC_DENEME - 1
 
 

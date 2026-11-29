@@ -42,6 +42,8 @@ def test_voxcpm2_runs_as_a_gpu_job(monkeypatch, isler):
     assert kw["is_gpu"] is True
 
 
-def test_chatterbox_stays_a_non_gpu_job(isler):
-    r = client.post(URL, json={**TEK, "saglayici": "chatterbox"})
-    assert r.status_code == 200 and isler[0][2]["is_gpu"] is False
+def test_chatterbox_runs_as_gpu_and_google_stays_non_gpu_job(isler):
+    r_local = client.post(URL, json={**TEK, "saglayici": "chatterbox"})
+    assert r_local.status_code == 200 and isler[0][2]["is_gpu"] is True
+    r_cloud = client.post(URL, json={**TEK, "saglayici": "google"})
+    assert r_cloud.status_code == 200 and isler[1][2]["is_gpu"] is False

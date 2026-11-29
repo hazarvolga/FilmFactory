@@ -4,7 +4,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from gui.backend import cast_ai
+from gui.backend import cast_ai, guards
 from gui.backend.app import app
 from gui.backend.routes import cast
 from gui.backend.tests.film_root import LEGACY_FILM, ROOT
@@ -20,7 +20,7 @@ def kadro(monkeypatch):
     onceki = CONT.read_text(encoding="utf-8") if CONT.exists() else None
     CONT.write_text(json.dumps({"characters": {"kaptan": {"description": "old captain", "tr": "yasli kaptan"}},
                                 "locations": {"oda": "a small room"}, "time_of_day": {"sabah": "grey dawn"}}), encoding="utf-8")
-    monkeypatch.setattr(cast, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     monkeypatch.setattr(cast, "unload_model", lambda: None)
     monkeypatch.setattr(cast, "_unload_image_model", lambda: None)
     yield
@@ -33,7 +33,7 @@ def kadro(monkeypatch):
 def _runner(monkeypatch, yazilacak=None):
     cagrilar = []
 
-    async def sahte(sub, args, timeout=120.0):
+    async def sahte(sub, args, timeout=120.0, **_kw):
         cagrilar.append((sub, list(args)))
         for yol in (yazilacak or []):
             (FILM / yol).parent.mkdir(parents=True, exist_ok=True)
@@ -98,9 +98,9 @@ def test_lock_runs_onayla_and_unlock_removes_ref(monkeypatch):
 
 
 def test_refuses_while_image_job_runs_and_bad_names(monkeypatch):
-    monkeypatch.setattr(cast, "_image_job_running", lambda: True)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: "sd-cli (PID 123)")
     assert client.post(f"{BASE}/characters/kaptan/preview", json={"tr": "x"}).status_code == 409
-    monkeypatch.setattr(cast, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     assert client.post(f"{BASE}/characters/Kotu Ad/preview", json={"tr": "x"}).status_code in (404, 422)
     assert client.post(f"{BASE}/nope/kaptan/preview", json={"tr": "x"}).status_code == 404
 

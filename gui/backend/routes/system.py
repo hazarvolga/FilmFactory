@@ -26,7 +26,7 @@ from ..config import (
     VENV_PYTHON,
     sinema_version,
 )
-from ..guards import resolve_project_path, unload_mlx_and_wait
+from ..guards import gpu_coordinator, resolve_project_path, unload_mlx_and_wait
 from ..runner import runner
 from ..telemetry import collect_telemetry, is_fsq_available
 
@@ -287,8 +287,10 @@ async def telemetry_snapshot() -> dict[str, Any]:
 
 
 @router.post("/system/mlx/unload")
-async def unload_mlx_models() -> dict[str, Any]:
+async def unload_mlx_models(force: bool = False) -> dict[str, Any]:
     """Unloads loaded MLX-Serve models and returns refreshed RAM/MLX telemetry."""
+    if not force and gpu_coordinator.is_locked:
+        raise gpu_coordinator.busy_error()
     res = await asyncio.to_thread(unload_mlx_and_wait)
     return {"ok": True, **res, "telemetry": await collect_telemetry()}
 

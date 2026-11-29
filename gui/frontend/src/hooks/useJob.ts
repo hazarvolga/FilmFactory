@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch, subscribeJobLogs } from '../api';
+import { apiFetch, isBusyConflictError, subscribeJobLogs } from '../api';
 
 export type JobLogEvent = { type: string; line?: string; status?: string; exit_code?: number };
 
@@ -34,14 +34,23 @@ export function useConfirmedJob(notify: (m: string) => void, onJobStarted?: (id:
   const [pending, setPending] = useState<{ url: string; body: object; dry: DryRun; label: string } | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
+  const [busyNotice, setBusyNotice] = useState<string | null>(null);
   const { subscribe: subscribeJob } = useJobSubscription();
 
+  const clearBusyNotice = useCallback(() => setBusyNotice(null), []);
+
   const prepare = useCallback(async (url: string, body: object, label: string) => {
+    setBusyNotice(null);
     try {
       const dry = await apiFetch<DryRun>(url, { method: 'POST', body: JSON.stringify({ ...body, dry_run: true }) });
       setPending({ url, body, dry, label });
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Kuru calistirma basarisiz');
+      if (isBusyConflictError(err)) {
+        setBusyNotice(err.message);
+        notify(err.message);
+      } else {
+        notify(err instanceof Error ? err.message : 'Kuru calistirma basarisiz');
+      }
     }
   }, [notify]);
 
@@ -49,6 +58,7 @@ export function useConfirmedJob(notify: (m: string) => void, onJobStarted?: (id:
     if (!pending) return;
     const { url, body, dry, label } = pending;
     setPending(null);
+    setBusyNotice(null);
     try {
       const res = await apiFetch<{ job_id: string }>(url, {
         method: 'POST', body: JSON.stringify({ ...body, dry_run: false, confirm_token: dry.confirm_token }),
@@ -65,9 +75,14 @@ export function useConfirmedJob(notify: (m: string) => void, onJobStarted?: (id:
         }
       });
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Is baslatilamadi');
+      if (isBusyConflictError(err)) {
+        setBusyNotice(err.message);
+        notify(err.message);
+      } else {
+        notify(err instanceof Error ? err.message : 'Is baslatilamadi');
+      }
     }
   }, [pending, notify, onJobStarted, subscribeJob]);
 
-  return { pending, cancel: () => setPending(null), prepare, confirm, log, running };
+  return { pending, cancel: () => setPending(null), prepare, confirm, log, running, busyNotice, clearBusyNotice };
 }

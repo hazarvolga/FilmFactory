@@ -13,6 +13,7 @@ import sys
 import urllib.error
 import urllib.request
 
+import _mlx_istemci
 import _niyet
 import _ortak
 
@@ -133,21 +134,21 @@ def _gecici_ag_hatasi_mi(exc):
 
 
 def _post(yol, govde, timeout=None):
-    istek = urllib.request.Request(
-        _ortak.mlx_url() + yol, json.dumps(govde).encode("utf-8"), {"Content-Type": "application/json"})
     zaman_asimi = ZAMAN_ASIMI_SN if timeout is None else timeout
-    for deneme in range(UC_DENEME):
-        try:
-            with urllib.request.urlopen(istek, timeout=zaman_asimi) as r:
-                return json.load(r)
-        except urllib.error.HTTPError as exc:
-            if exc.code not in GECICI_HTTP or deneme == UC_DENEME - 1:
-                raise
-            _bekle(UC_BEKLEME_SN)
-        except (urllib.error.URLError, http.client.RemoteDisconnected, ConnectionResetError, TimeoutError) as exc:
-            if not _gecici_ag_hatasi_mi(exc) or deneme == UC_DENEME - 1:
-                raise
-            _bekle(UC_BEKLEME_SN)
+    hedef = govde.get("model") if isinstance(govde, dict) else None
+    evict_acik = urllib.request.urlopen is _mlx_istemci._ORIJINAL_URLOPEN
+    adimlar = _mlx_istemci.BEKLEME_ADIMLARI[: max(0, UC_DENEME - 1)]
+    veri, _ = _mlx_istemci.post_json(
+        yol,
+        govde,
+        hedef_model=hedef,
+        timeout=zaman_asimi,
+        bekleme_adimlari=adimlar,
+        bosalt_acik=evict_acik,
+        urlopen_fn=urllib.request.urlopen,
+        bekle_fn=_bekle,
+    )
+    return json.loads(veri)
 
 
 def _govde(soz, mevcut):
@@ -249,6 +250,8 @@ def _ingilizce(soz, kart, gonder, baglam=None):
     """Kartin `en` sozlugunu ayri ceviri cagrisiyla kurar; Turkce sozcuk kalirsa YorumHatasi."""
     try:
         en = _icerik(gonder(_en_govde(soz, kart, baglam=baglam)))
+    except _mlx_istemci.MlxHatasi as e:
+        raise YorumHatasi(f"{e.mesaj} {KART_IPUCU}") from e
     except (urllib.error.URLError, OSError) as e:
         raise YorumHatasi(f"ceviri cagrisi basarisiz ({e}). {KART_IPUCU}") from e
     except (KeyError, IndexError, TypeError, ValueError) as e:
@@ -279,6 +282,8 @@ def yorumla(soz, mevcut=None, gonder=None, baglam=None):
     gonder = gonder or (lambda govde: _post("/v1/chat/completions", govde))
     try:
         yanit = gonder(_govde(soz, mevcut))
+    except _mlx_istemci.MlxHatasi as e:
+        raise YorumHatasi(f"{e.mesaj} {KART_IPUCU}") from e
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise YorumHatasi(f"model cagrisi basarisiz ({e}). {KART_IPUCU}") from e
     try:
@@ -291,7 +296,6 @@ def yorumla(soz, mevcut=None, gonder=None, baglam=None):
 
 def bosalt(model=None):
     """Modeli bellekten bosaltir (POST /v1/unload-model); hata yutulur, uyari basilir."""
-    try:
-        _post("/v1/unload-model", {"model": _model(model)})
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        print(f"UYARI: model bosaltilamadi ({e})", file=sys.stderr)
+    hedef = _model(model)
+    if not _mlx_istemci.model_bosalt(hedef, urlopen_fn=urllib.request.urlopen):
+        print(f"UYARI: model bosaltilamadi ({hedef})", file=sys.stderr)

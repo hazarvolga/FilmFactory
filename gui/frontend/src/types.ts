@@ -67,6 +67,8 @@ export interface TelemetryData {
     external_process: string | null;
     active_job_id: string | null;
     active_job_label: string | null;
+    active_kind?: 'mlx' | 'gpu' | null;
+    waiters?: number;
     elapsed_s: number;
   };
 }

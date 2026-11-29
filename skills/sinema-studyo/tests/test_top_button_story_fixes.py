@@ -124,6 +124,8 @@ def test_yorumcu_post_gecici_503_ve_remote_disconnected_sonrasi_toparlanir(monke
 
 
 def test_yorumcu_post_connection_refused_hemen_hata_verir_beklemez(monkeypatch):
+    import _mlx_istemci
+
     beklemeler = []
     monkeypatch.setattr(_yorumcu, "_bekle", lambda sn: beklemeler.append(sn))
 
@@ -131,8 +133,9 @@ def test_yorumcu_post_connection_refused_hemen_hata_verir_beklemez(monkeypatch):
         raise urllib.error.URLError(ConnectionRefusedError("refused"))
 
     monkeypatch.setattr(_yorumcu.urllib.request, "urlopen", reddet)
-    with pytest.raises(urllib.error.URLError):
+    with pytest.raises(_mlx_istemci.MlxHatasi) as exc:
         _yorumcu._post("/v1/chat/completions", {"model": "m"})
+    assert exc.value.tur == "ag"
     assert beklemeler == []
 
 

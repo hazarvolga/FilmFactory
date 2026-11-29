@@ -70,11 +70,24 @@ Salt-okunur 3 eksenli denetimde (Ajan/Pilot 12 katman, Çekirdek Medya Boru Hatt
 
 ---
 
-## Dalga 3 (Sırada / Başlatılıyor): MLX-Serve 503 `out_of_memory` Kalıcı 3 Katmanlı Çözüm
+## Dalga 3 (Tamamlandı & Doğrulandı): MLX-Serve 503 `out_of_memory` Kalıcı 3 Katmanlı Çözüm (29.11.2026)
 
 * **Sebep (Canlı Olay - 29.11.2026 22:04):** `amat-v2` projesinde `deli_marangoz`, `captain_cabin`, `halic_su_gecesi` önizlemeleri 4 saniyede `HTTP 503 out_of_memory` ile düştü; oysa 48 GB M5 Max'te `37.44 GB` boş alan vardı.
 * **Kök Neden (`~/.mlx-serve/logs/mlx-serve-11234.log`):** `MLX-Serve` `--max-resident-models 1` ile çalışıyordu. `POST /continuity/draft` (`gemma-4`, ~25 sn in-flight) `gpu_coordinator` kilidi almadan çalışırken, `POST /oto/step` (`FLUX.2-klein-4B`) aynı anda geldi. `gemma-4` meşgul olduğu için boşaltılamadı; `mlx_medya.py` ise `503` üzerinde sıfır bekleme/retry yapıp anında `sys.exit(1)` ile çıktı.
-* **Planlanan Kalıcı Çözüm (3 Katman):**
-  1. `skills/sinema-studyo/scripts/_mlx_istemci.py`: süreçler arası `fcntl.flock` (`~/.filmfactory/mlx.lock`) + akıllı `503` sınıflandırması (`gecici_mesgul` kademeli retry + boşta model indirme, gerçek OOM'da hızlı temiz Türkçe hata) + `doctor.py` 48 GB+ Mac'te `--max-resident-models 1` uyarısı.
-  2. `gui/backend/guards.py` + `runner.py` + tüm `routes/*.py`: iki modlu `gpu_coordinator.lease(kind="mlx"|"gpu", wait_timeout_s=...)` ile `14` korumasız ve `3+` kısmi MLX ucunu birleştirme; kısa LLM işi bitene kadar sıraya alma, uzun GPU işinde temiz `409 Conflict` dönme; `_image_job_running()` (`pgrep -x sd-cli`) yamalarını kaldırma.
-  3. `gui/frontend/src/components/TopBar.tsx` + `AutopilotBar.tsx` + `ContinuitySuggest.tsx`: canlı `AI meşgul` / `GPU meşgul` rozeti ve `409` için amber bilgilendirme.
+* **Uygulanan Kalıcı Çözüm (3 Katman):**
+  1. **Katman 1 - CLI/Skill İstemci Dayanıklılığı (`skills/sinema-studyo/scripts/_mlx_istemci.py`):**
+     * Süreçler arası `fcntl.flock` kilidi (`~/.filmfactory/mlx.lock`), `hata_siniflandir` (`gecici_mesgul` vs `oom_aday` vs `kalici`), `baska_modelleri_bosalt` ve `post_json`/`post_multipart` kademeli backoff + boşta model boşaltma eklendi.
+     * `mlx_medya.py`, `_yorumcu.py`, `_sureklilik.py`, `oto.py` ve `gorsel.py` bu tek çekirdeğe bağlandı (sabit `BASE` ve dağınık unload döngüleri kaldırıldı).
+     * `doctor.py` içine `mlx_yerlesik_kontrol` eklendi: `>= 47 GB` Mac'lerde `--max-resident-models 1` tespit edilirse `ONERILEN` uyarısı veriyor (`exit 0`).
+  2. **Katman 2 - Backend Birleşik MLX/GPU Koordinasyonu (`gui/backend/guards.py`, `runner.py`, `routes/*.py`):**
+     * `GPUJobCoordinator` içine `active_kind` (`"mlx"|"gpu"`), `waiters`, `asyncio.Condition` ve `lease(..., wait_timeout_s=...)` eklendi. Kısa `mlx` işi bitene kadar gelen istekler sıraya girip sorunsuz devam ediyor; uzun `gpu` işinde veya zaman aşımında net Türkçe `HTTP 409 Conflict` dönüyor.
+     * `runner.run_capture` (`gpu_label`/`gpu_kind`/`wait_timeout_s`) ve `runner.start_job` (`pre_start` kilit içinde) birleştirildi; `14` korumasız MLX ucu (`brief/draft`, `continuity/draft`, `story/*`, `cast/translate`, `continuity/suggest`, `cast_realism/*`, `intent/*`, `subtitles`, `audio` TTS, `oto/start`, `oto/step`, `system/mlx/unload`) korumaya alındı; `_image_job_running()` yaması kaldırıldı.
+  3. **Katman 3 - Frontend Canlı Meşgul & 409 UX (`gui/frontend/src/`):**
+     * `TopBar.tsx` `gpu?.busy` iken her zaman görünür `AI meşgul` / `GPU meşgul` (+ `N sırada`) rozeti eklendi.
+     * `AutopilotBar.tsx`, `ContinuitySuggest.tsx`, `useJob.ts` ve `api.ts`: `HTTP 409` yanıtları kırmızı çökme yerine kapatılabilir amber meşgul bildirimi (`banner-warn`) olarak gösteriliyor.
+* **Doğrulanmış Sonuç:**
+  * `pytest skills/sinema-studyo/tests`: **1072 / 1072 geçti** (`test_mlx_istemci.py` 11/11 dahil), `ruff` **0 hata**.
+  * `pytest gui/backend/tests mcp/tests`: **345 / 345 geçti** (`test_mlx_coordination.py` 6/6 dahil), `ruff` **0 hata**.
+  * `gui/frontend` (`vitest`, `tsc -b`, `vite build`): **42 / 42 geçti**, temiz üretim derlemesi.
+  * **Restore Point (yerel git tag):** `restore/2026-11-29-audit-backend-mlx-kalici`.
+

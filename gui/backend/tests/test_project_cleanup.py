@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 from fastapi.testclient import TestClient
 
+from gui.backend import guards
 from gui.backend.app import app
 from gui.backend.routes import projects as projects_route
 from gui.backend.tests.film_root import ORDER_FILM
@@ -43,7 +44,7 @@ def test_get_project_disk_calls_arsiv_boyut(monkeypatch):
 
 
 def test_cleanup_ara_dosyalar_trash_and_permanent(monkeypatch):
-    monkeypatch.setattr(projects_route, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     mock_cap = AsyncMock(return_value=(0, json.dumps({"temizlenen_bayt": 50_000_000, "kalici": False}), ""))
     monkeypatch.setattr(projects_route.runner, "run_capture", mock_cap)
 
@@ -62,7 +63,7 @@ def test_cleanup_ara_dosyalar_trash_and_permanent(monkeypatch):
 
 
 def test_cleanup_tum_proje_requires_exact_confirm_slug(monkeypatch):
-    monkeypatch.setattr(projects_route, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     mock_cap = AsyncMock(return_value=(0, json.dumps({"silinen_bayt": 150_000_000}), ""))
     monkeypatch.setattr(projects_route.runner, "run_capture", mock_cap)
 
@@ -85,7 +86,7 @@ def test_cleanup_tum_proje_requires_exact_confirm_slug(monkeypatch):
 
 
 def test_cleanup_refuses_when_job_running(monkeypatch):
-    monkeypatch.setattr(projects_route, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     monkeypatch.setattr(
         projects_route.runner,
         "list_jobs",

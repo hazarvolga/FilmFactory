@@ -200,17 +200,21 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
         }
 
     dry_run_store.verify_and_consume(body.confirm_token, ["kuyruk", *argv])
-    await asyncio.to_thread(unload_mlx_and_wait)
-    telemetry = await collect_telemetry()
-    check_ram_preflight(telemetry)
-    if QUEUE_DUR_FILE.exists():
-        QUEUE_DUR_FILE.unlink(missing_ok=True)
+
+    async def _pre_start() -> None:
+        await asyncio.to_thread(unload_mlx_and_wait)
+        telemetry = await collect_telemetry()
+        check_ram_preflight(telemetry)
+        if QUEUE_DUR_FILE.exists():
+            QUEUE_DUR_FILE.unlink(missing_ok=True)
 
     job = await runner.start_job(
         "kuyruk",
         argv,
         label="Gece GPU Kuyrugu",
         is_gpu=True,
+        pre_start=_pre_start,
+        wait_timeout_s=20.0,
     )
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 

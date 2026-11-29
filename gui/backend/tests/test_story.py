@@ -2,6 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from gui.backend import guards
 from gui.backend.app import app
 from gui.backend.routes import story
 from gui.backend.tests.film_root import LEGACY_FILM, ROOT
@@ -13,7 +14,7 @@ FILM = ROOT / LEGACY_FILM
 
 @pytest.fixture(autouse=True)
 def temiz(monkeypatch):
-    monkeypatch.setattr(story, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     (FILM / "00_brief").mkdir(parents=True, exist_ok=True)
     (FILM / "00_brief" / "anlatim.md").write_text("Yagmurlu bir sabah.", encoding="utf-8")
     for n in ("sinopsis.md", "sinopsis.md.bak", "hikaye.json"):
@@ -40,7 +41,7 @@ def test_save_edit_approve_flow_through_the_skill():
 def test_generation_refuses_existing_without_yeniden_and_while_gpu_busy(monkeypatch):
     client.put(f"{BASE}/sinopsis", json={"metin": "mevcut"})
     assert client.post(f"{BASE}/sinopsis", json={}).status_code == 422
-    monkeypatch.setattr(story, "_image_job_running", lambda: True)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: "sd-cli (PID 123)")
     assert client.post(f"{BASE}/sinopsis", json={"yeniden": True}).status_code == 409
 
 
@@ -114,7 +115,7 @@ def test_continuity_draft_gets_the_screenplay_scenes(monkeypatch):
         yakala = {}
         monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="": yakala.update(anlatim=anlatim) or {"oneri": {}, "uyarilar": []})
         monkeypatch.setattr(projects, "unload_model", lambda: None)
-        monkeypatch.setattr(projects, "_image_job_running", lambda: False)
+        monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
         (FILM / "00_brief" / "brief.md").write_text("# Brief\n- Amac: test\n", encoding="utf-8")
         assert client.post(f"/api/projects/{LEGACY_FILM}/continuity/draft").status_code == 200
         assert "SENARYO SAHNELERI" in yakala["anlatim"]

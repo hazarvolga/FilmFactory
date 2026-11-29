@@ -37,7 +37,11 @@ def _fake_start_job(captured: list[dict[str, Any]]):
         slug: str | None = None,
         is_gpu: bool = False,
         on_finish: Any = None,
+        pre_start: Any = None,
+        wait_timeout_s: float = 0.0,
     ) -> JobRecord:
+        if pre_start is not None:
+            await pre_start()
         captured.append({
             "subcommand": subcommand,
             "args": list(args),
@@ -45,6 +49,7 @@ def _fake_start_job(captured: list[dict[str, Any]]):
             "slug": slug,
             "is_gpu": is_gpu,
             "has_on_finish": on_finish is not None,
+            "wait_timeout_s": wait_timeout_s,
         })
         return JobRecord(
             job_id="job_async_01",
@@ -62,7 +67,7 @@ def _fake_start_job(captured: list[dict[str, Any]]):
 def test_story_senaryo_async_job(monkeypatch, tmp_path: Path) -> None:
     _make_film(tmp_path)
     monkeypatch.setattr(guards, "FILMLER_DIR", tmp_path)
-    monkeypatch.setattr(story_route, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
 
     captured: list[dict[str, Any]] = []
     monkeypatch.setattr(story_route.runner, "start_job", _fake_start_job(captured))
@@ -92,7 +97,7 @@ def test_story_senaryo_async_job(monkeypatch, tmp_path: Path) -> None:
 def test_story_sinopsis_and_sahneler_async_job(monkeypatch, tmp_path: Path) -> None:
     _make_film(tmp_path)
     monkeypatch.setattr(guards, "FILMLER_DIR", tmp_path)
-    monkeypatch.setattr(story_route, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
 
     captured: list[dict[str, Any]] = []
     monkeypatch.setattr(story_route.runner, "start_job", _fake_start_job(captured))
@@ -120,7 +125,7 @@ def test_story_sinopsis_and_sahneler_async_job(monkeypatch, tmp_path: Path) -> N
 def test_cast_preview_async_job(monkeypatch, tmp_path: Path) -> None:
     _make_film(tmp_path)
     monkeypatch.setattr(guards, "FILMLER_DIR", tmp_path)
-    monkeypatch.setattr(cast_route, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
 
     captured: list[dict[str, Any]] = []
     monkeypatch.setattr(cast_route.runner, "start_job", _fake_start_job(captured))
@@ -151,7 +156,7 @@ def test_cast_revise_async_job(monkeypatch, tmp_path: Path) -> None:
     cand.write_bytes(b"\x89PNG\r\n\x1a\n")
 
     monkeypatch.setattr(guards, "FILMLER_DIR", tmp_path)
-    monkeypatch.setattr(cast_route, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     monkeypatch.setattr(cast_route, "translate", lambda *_a, **_kw: "add wool coat")
     monkeypatch.setattr(cast_route, "unload_model", lambda: None)
 

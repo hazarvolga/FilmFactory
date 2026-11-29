@@ -88,7 +88,14 @@ async def create_subtitles(slug: str, body: SubtitleRequest) -> dict[str, Any]:
     if _read_dublaj(film_dir) is None:
         await _prepare(slug, film_dir, body.dil)
     args = ["srt", film_arg(slug), "--dil", body.dil, *(["--kelime"] if body.kelime else [])]
-    code, out, err = await runner.run_capture("dublaj", args, timeout=SRT_TIMEOUT_S)
+    code, out, err = await runner.run_capture(
+        "dublaj",
+        args,
+        timeout=SRT_TIMEOUT_S,
+        gpu_label=f"Altyazi ({body.dil}): {slug}",
+        gpu_kind="mlx",
+        wait_timeout_s=15.0,
+    )
     if code != 0:
         raise HTTPException(status_code=400, detail=(err.strip() or out.strip() or "Altyazi uretilemedi."))
     lines = [line.strip() for line in out.splitlines() if line.strip()]

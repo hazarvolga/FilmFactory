@@ -11,7 +11,6 @@ import json
 import re
 import subprocess
 import tempfile
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +31,6 @@ from ..guards import (
 )
 from ..readers import read_continuity, read_object_glb_info
 from ..runner import runner
-from .intent import _image_job_running
 
 import _karakter  # skill module  # isort: skip
 import _kart_oner  # skill module  # isort: skip
@@ -166,25 +164,28 @@ def _structure_text(entry: dict[str, Any]) -> str:
     return _yapi.kart_metni(_yapi.kart_oku(entry))
 
 
-def _guard_gpu() -> None:
-    if _image_job_running():
-        raise HTTPException(status_code=409, detail="Bir cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
-
-
 def _unload_image_model() -> None:
     with contextlib.suppress(Exception):  # best effort; the next model load frees memory anyway
         import mlx_medya
         _yorumcu._post("/v1/unload-model", {"model": mlx_medya.model_sec("image")})
 
 
-async def _gorsel(args: list[str]) -> str:
-    job_id = f"cast-gorsel-{uuid.uuid4().hex[:8]}"
-    await gpu_coordinator.acquire(job_id, f"Kadro gorsel ({args[0] if args else 'gorsel'})")
-    try:
-        code, out, err = await runner.run_capture("gorsel", args, timeout=IMAGE_TIMEOUT_SN)
-    finally:
-        await asyncio.to_thread(_unload_image_model)
-        gpu_coordinator.release(job_id)
+async def _gorsel(args: list[str], *, already_locked: bool = False) -> str:
+    async def _run() -> tuple[int, str, str]:
+        try:
+            return await runner.run_capture("gorsel", args, timeout=IMAGE_TIMEOUT_SN)
+        finally:
+            await asyncio.to_thread(_unload_image_model)
+
+    if already_locked:
+        code, out, err = await _run()
+    else:
+        async with gpu_coordinator.lease(
+            f"Kadro gorsel ({args[0] if args else 'gorsel'})",
+            kind="gpu",
+            wait_timeout_s=20.0,
+        ):
+            code, out, err = await _run()
     if code != 0:
         raise HTTPException(status_code=500, detail=(err.strip() or out.strip() or "Gorsel uretilemedi.")[-600:])
     return out
@@ -247,29 +248,31 @@ async def get_cast(slug: str) -> dict[str, Any]:
 @router.post("/projects/{slug}/cast/translate")
 async def post_translate(slug: str, body: TranslateRequest) -> dict[str, str]:
     validate_slug(slug)
-    _guard_gpu()
-    try:
-        return {"text": await asyncio.to_thread(translate, body.text, body.mode, body.kind)}
-    finally:
-        await asyncio.to_thread(unload_model)
+    async with gpu_coordinator.lease(f"Kadro ceviri: {slug}", kind="mlx", wait_timeout_s=15.0):
+        try:
+            return {"text": await asyncio.to_thread(translate, body.text, body.mode, body.kind)}
+        finally:
+            await asyncio.to_thread(unload_model)
 
 
 @router.post("/projects/{slug}/cast/{group}/{ad}/preview")
 async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> dict[str, Any]:
     film, sub, folder = _check(slug, group, ad)
-    _guard_gpu()
     en = body.en.strip()
-    if not en:
-        try:
-            en = await asyncio.to_thread(translate, body.tr, "tr2en", sub)
-        finally:
-            await asyncio.to_thread(unload_model)
     adet = max(1, min(4, body.aday))
     var = sum(1 for c in _candidates(film, folder, ad) if not c["revize"])
     ek = ["--negatif", body.negatif.strip()] if body.negatif.strip() else []
-    argv = [sub, film_arg(slug), "--ad", ad, "--tarif", en, "--aday", str(adet),
-            "--seed", str(SEED_START + var * SEED_STEP), *ek]
+
     if body.async_job:
+        if not en:
+            async with gpu_coordinator.lease(f"Kadro ceviri ({ad}): {slug}", kind="mlx", wait_timeout_s=15.0):
+                try:
+                    en = await asyncio.to_thread(translate, body.tr, "tr2en", sub)
+                finally:
+                    await asyncio.to_thread(unload_model)
+        argv = [sub, film_arg(slug), "--ad", ad, "--tarif", en, "--aday", str(adet),
+                "--seed", str(SEED_START + var * SEED_STEP), *ek]
+
         async def _on_finish(_code: int) -> None:
             await asyncio.to_thread(_unload_image_model)
 
@@ -280,6 +283,7 @@ async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> 
             slug=slug,
             is_gpu=True,
             on_finish=_on_finish,
+            wait_timeout_s=20.0,
         )
         return {
             "job_id": job.job_id,
@@ -287,22 +291,33 @@ async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> 
             "stream_url": f"/api/jobs/{job.job_id}/stream",
             "en": en,
         }
-    await _gorsel(argv)
+
+    async with gpu_coordinator.lease(f"Kadro onizleme ({ad}): {slug}", kind="gpu", wait_timeout_s=20.0):
+        if not en:
+            try:
+                en = await asyncio.to_thread(translate, body.tr, "tr2en", sub)
+            finally:
+                await asyncio.to_thread(unload_model)
+        argv = [sub, film_arg(slug), "--ad", ad, "--tarif", en, "--aday", str(adet),
+                "--seed", str(SEED_START + var * SEED_STEP), *ek]
+        await _gorsel(argv, already_locked=True)
     return {"en": en, "candidates": _candidates(film, folder, ad)}
 
 
 @router.post("/projects/{slug}/cast/{group}/{ad}/revise")
 async def post_revise(slug: str, group: str, ad: str, body: ReviseRequest) -> dict[str, Any]:
     film, sub, folder = _check(slug, group, ad)
-    _guard_gpu()
     kaynak = _inside(film, folder, ad, body.dosya)
-    try:
-        context = str(_entry(slug, group, ad).get("description") or "")
-        talimat = await asyncio.to_thread(translate, body.not_tr, "note2en", sub, None, context)
-    finally:
-        await asyncio.to_thread(unload_model)
-    argv = ["revize", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak), "--talimat", talimat]
+    context = str(_entry(slug, group, ad).get("description") or "")
+
     if body.async_job:
+        async with gpu_coordinator.lease(f"Kadro ceviri ({ad}): {slug}", kind="mlx", wait_timeout_s=15.0):
+            try:
+                talimat = await asyncio.to_thread(translate, body.not_tr, "note2en", sub, None, context)
+            finally:
+                await asyncio.to_thread(unload_model)
+        argv = ["revize", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak), "--talimat", talimat]
+
         async def _on_finish(_code: int) -> None:
             await asyncio.to_thread(_unload_image_model)
 
@@ -313,6 +328,7 @@ async def post_revise(slug: str, group: str, ad: str, body: ReviseRequest) -> di
             slug=slug,
             is_gpu=True,
             on_finish=_on_finish,
+            wait_timeout_s=20.0,
         )
         return {
             "job_id": job.job_id,
@@ -320,7 +336,14 @@ async def post_revise(slug: str, group: str, ad: str, body: ReviseRequest) -> di
             "stream_url": f"/api/jobs/{job.job_id}/stream",
             "talimat": talimat,
         }
-    await _gorsel(argv)
+
+    async with gpu_coordinator.lease(f"Kadro revize ({ad}): {slug}", kind="gpu", wait_timeout_s=20.0):
+        try:
+            talimat = await asyncio.to_thread(translate, body.not_tr, "note2en", sub, None, context)
+        finally:
+            await asyncio.to_thread(unload_model)
+        argv = ["revize", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak), "--talimat", talimat]
+        await _gorsel(argv, already_locked=True)
     return {"talimat": talimat, "candidates": _candidates(film, folder, ad)}
 
 
@@ -411,7 +434,6 @@ async def post_upload(slug: str, group: str, ad: str, request: Request) -> dict[
 async def post_from_photo(slug: str, group: str, ad: str, body: FromPhotoRequest) -> dict[str, Any]:
     """Generates from a real photo: its shape and proportions are the reference, the saved description is the brief."""
     film, _, folder = _check(slug, group, ad)
-    _guard_gpu()
     kaynak = _inside(film, folder, ad, body.dosya)
     en = str(_entry(slug, group, ad).get("description") or "").strip()
     if not en:
@@ -466,13 +488,14 @@ async def post_continuity_suggest(slug: str, body: ContinuitySuggestRequest) -> 
         raise HTTPException(status_code=422, detail="Bilinmeyen sureklilik grubu.")
     film = get_project_dir(slug)
     cont = read_continuity(slug)["continuity"]
-    if _image_job_running():          # gorsel is varken dil modeli yuklenmez (bellek): yalniz yedek
-        def llm(*_a: Any) -> list[dict[str, str]]:
-            raise OSError("gorsel is calisiyor")
-    else:
-        llm = _llm_cagri
-    suggestions = await asyncio.to_thread(cast_suggest.oner, film, cont, body.group, body.item_id, body.current_text, llm)
-    return {"ok": True, "suggestions": suggestions}
+    async with gpu_coordinator.lease(f"Sureklilik onerisi ({body.item_id}): {slug}", kind="mlx", wait_timeout_s=15.0):
+        try:
+            suggestions = await asyncio.to_thread(
+                cast_suggest.oner, film, cont, body.group, body.item_id, body.current_text, _llm_cagri
+            )
+            return {"ok": True, "suggestions": suggestions}
+        finally:
+            await asyncio.to_thread(unload_model)
 
 
 _GLB_GROUP_DIR = {"characters": "karakter", "objects": "nesne", "locations": "mekan"}
@@ -488,20 +511,24 @@ async def post_object_glb(slug: str, body: ObjectGlbRequest) -> dict[str, Any]:
     if not AD_RE.match(body.name):
         raise HTTPException(status_code=422, detail="Ad yalniz kucuk harf, rakam ve alt cizgi icermeli.")
     grup_cli = _GLB_GROUP_DIR[body.group]
-    _guard_gpu()
     argv = ["glb", film_arg(slug), "--nesne", body.name, "--grup", grup_cli]
     if body.image_rel_path and body.image_rel_path.strip():
         img_path = resolve_project_path(slug, body.image_rel_path.strip())
         if not img_path.is_file():
             raise HTTPException(status_code=422, detail="Verilen 2D gorsel dosyasi bulunamadi.")
         argv += ["--gorsel", str(img_path)]
-    await asyncio.to_thread(_unload_image_model)
+
+    async def _pre_start() -> None:
+        await asyncio.to_thread(_unload_image_model)
+
     job = await runner.start_job(
         "gorsel",
         argv,
         label=f"3D GLB ({body.name}): {slug}",
         slug=slug,
         is_gpu=True,
+        pre_start=_pre_start,
+        wait_timeout_s=20.0,
     )
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 

@@ -3,6 +3,7 @@ import subprocess
 
 from fastapi.testclient import TestClient
 
+from gui.backend import guards
 from gui.backend.app import app
 from gui.backend.routes import intent
 from gui.backend.tests.film_root import INTENT_FILM, LEGACY_FILM, ROOT
@@ -33,13 +34,13 @@ def test_approval_needs_the_directors_words_then_records_and_revokes():
 
 def test_write_refuses_empty_sentence_and_running_image_job(monkeypatch):
     assert client.post(f"{BASE}/shots/sc01_sh01/intent", json={"soz": ""}).status_code == 422
-    monkeypatch.setattr(intent, "_image_job_running", lambda: True)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: "sd-cli (PID 123)")
     r = client.post(f"{BASE}/shots/sc01_sh01/intent", json={"soz": "kapi carpar"})
     assert r.status_code == 409 and "sd-cli" in r.json()["detail"]
 
 
 def test_existing_card_is_not_overwritten_without_yeniden(monkeypatch):
-    monkeypatch.setattr(intent, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     r = client.post(f"{BASE}/shots/sc01_sh01/intent", json={"soz": "kapi carpar"})
     assert r.status_code == 409 and "var" in r.json()["detail"]
 
@@ -85,19 +86,21 @@ def test_bad_shot_id_and_legacy_film():
     assert data["zorunlu"] is False and all(s["card"] is None for s in data["shots"])
 
 
-def test_gpu_guard_matches_the_process_name_not_command_lines(monkeypatch):
-    yakala = {}
+def test_gpu_guard_detects_external_gpu_process(monkeypatch):
+    yakala = []
 
     class R:
         returncode = 1
+        stdout = ""
 
     def calistir(args, **kw):
-        yakala["args"] = args
+        yakala.append(args)
         return R()
 
-    monkeypatch.setattr(intent.subprocess, "run", calistir)
-    assert intent._image_job_running() is False
-    assert yakala["args"] == ["pgrep", "-x", "sd-cli"]
+    monkeypatch.setattr(guards.subprocess, "run", calistir)
+    assert guards.detect_external_gpu_process() is None
+    assert any("sd-cli" in a for a in yakala)
+    assert intent  # intent routes delegate to unified gpu_coordinator
 
 
 def test_chain_links_only_to_an_earlier_shot_and_can_be_removed():

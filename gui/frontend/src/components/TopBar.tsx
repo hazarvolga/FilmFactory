@@ -24,6 +24,13 @@ export function TopBar({ route, projects, telemetry, jobs, detail, onToggleDetai
   const ram = telemetry?.ram;
   const mlx = telemetry?.mlx_serve;
   const gpu = telemetry?.gpu;
+  const gpuBusy = Boolean(gpu?.busy);
+  const isMlxBusy = gpuBusy && gpu?.active_kind === 'mlx';
+  const gpuActiveName = gpu?.external_process || gpu?.active_job_label || (isMlxBusy ? 'MLX' : 'sd-cli');
+  const gpuWaiters = gpu?.waiters ?? 0;
+  const gpuBusyLabel = gpuBusy
+    ? `${isMlxBusy ? 'AI meşgul' : 'GPU meşgul'}: ${gpuActiveName}${gpuWaiters > 0 ? ` (+${gpuWaiters} sırada)` : ''}`
+    : 'GPU uygun';
   const runningJobs = jobs.filter((j) => j.status === 'running').length;
   const [version, setVersion] = useState('');
 
@@ -72,9 +79,9 @@ export function TopBar({ route, projects, telemetry, jobs, detail, onToggleDetai
           <span className={`dot ${mlx?.online ? 'dot-sage' : 'dot-crimson'}`} />
           <span>{mlx?.online ? `MLX-Serve · ${mlx.model_count} model` : 'MLX-Serve kapalı'}</span>
         </div>
-        <div className="telemetry-pill detail-only" title={gpu?.active_job_label || ''}>
-          <span className={`dot ${gpu?.busy ? 'dot-crimson' : 'dot-sage'}`} />
-          <span>{gpu?.busy ? `GPU meşgul: ${gpu.external_process || gpu.active_job_label || 'sd-cli'}` : 'GPU uygun'}</span>
+        <div className={`telemetry-pill${gpuBusy ? '' : ' detail-only'}`} title={gpuBusy ? gpuBusyLabel : (gpu?.active_job_label || '')}>
+          <span className={`dot ${gpuBusy ? (isMlxBusy ? 'dot-amber' : 'dot-crimson') : 'dot-sage'}`} />
+          <span>{gpuBusyLabel}</span>
         </div>
         <button className="nav-btn" onClick={onToggleDetail} aria-pressed={detail}
           title="Teknik ayrıntıları göster veya gizle">

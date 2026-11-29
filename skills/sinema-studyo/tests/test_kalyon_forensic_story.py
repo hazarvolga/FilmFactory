@@ -171,7 +171,7 @@ def test_story_route_bos_sureklilikte_otomatik_sureklilik_calistirir(tmp_path, m
 
     cagrilan = []
 
-    async def sahte_hikaye(args, timeout=30.0):
+    async def sahte_hikaye(args, timeout=30.0, **_kw):
         cagrilan.append(args)
         if args[0] == "durum":
             return {"sinopsis": {"durum": "onayli"}}

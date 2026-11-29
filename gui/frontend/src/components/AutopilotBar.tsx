@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch } from '../api';
+import { apiFetch, isBusyConflictError } from '../api';
 import { useJobSubscription } from '../hooks/useJob';
 import type { OtoStatus } from '../types';
 
@@ -72,6 +72,7 @@ function katmanSecenekleri(aspect?: string): { id: Durak2Katman; label: string; 
 export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted, onStateChanged, notify }: Props) {
   const [oto, setOto] = useState<OtoStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyNotice, setBusyNotice] = useState<string | null>(null);
   const { subscribe: subscribeJob, close: closeJobLog } = useJobSubscription();
 
   // Durak 2 GPU confirmation modal state
@@ -80,6 +81,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   const [d2Dry, setD2Dry] = useState<OtoDryRun | null>(null);
   const [d2Loading, setD2Loading] = useState(false);
   const [d2Error, setD2Error] = useState<string | null>(null);
+  const [d2BusyNotice, setD2BusyNotice] = useState<string | null>(null);
 
   // Durak 3 resolution toggle
   const [d3Boyut, setD3Boyut] = useState<Durak3Boyut>('1920x1080');
@@ -102,6 +104,8 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   useEffect(() => {
     closeJobLog();
     setOto(null);
+    setBusyNotice(null);
+    setD2BusyNotice(null);
     setD2Open(false);
   }, [slug, closeJobLog]);
 
@@ -112,6 +116,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   const previewDurak2 = useCallback(async (katman: Durak2Katman) => {
     setD2Loading(true);
     setD2Error(null);
+    setD2BusyNotice(null);
     try {
       const res = await apiFetch<OtoDryRun>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
         method: 'POST',
@@ -120,7 +125,11 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
       setD2Dry(res);
     } catch (err: unknown) {
       setD2Dry(null);
-      setD2Error(err instanceof Error ? err.message : 'Durak 2 önizlemesi alınamadı');
+      if (isBusyConflictError(err)) {
+        setD2BusyNotice(err.message);
+      } else {
+        setD2Error(err instanceof Error ? err.message : 'Durak 2 önizlemesi alınamadı');
+      }
     } finally {
       setD2Loading(false);
     }
@@ -169,6 +178,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
       void handleStartDurak3();
       return;
     }
+    setBusyNotice(null);
     setBusy(true);
     try {
       const res = await apiFetch<{ job_id: string; brief_doldurulan?: string[] }>(`/api/projects/${encodeURIComponent(slug)}/oto/step`, {
@@ -182,12 +192,17 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
       watchJob(res.job_id, true);
     } catch (err: unknown) {
       setBusy(false);
-      notify(err instanceof Error ? err.message : 'Sonraki adım başlatılamadı');
+      if (isBusyConflictError(err)) {
+        setBusyNotice(err.message);
+      } else {
+        notify(err instanceof Error ? err.message : 'Sonraki adım başlatılamadı');
+      }
     }
   };
 
   const handleStartDurak1 = async () => {
     if (busy) return;
+    setBusyNotice(null);
     setBusy(true);
     try {
       const res = await apiFetch<{ job_id: string; brief_doldurulan?: string[] }>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
@@ -205,13 +220,18 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
       watchJob(res.job_id, false);
     } catch (err: unknown) {
       setBusy(false);
-      notify(err instanceof Error ? err.message : 'Otomatik pilot başlatılamadı');
+      if (isBusyConflictError(err)) {
+        setBusyNotice(err.message);
+      } else {
+        notify(err instanceof Error ? err.message : 'Otomatik pilot başlatılamadı');
+      }
     }
   };
 
   const handleConfirmDurak2 = async () => {
     if (busy) return;
     setD2Open(false);
+    setBusyNotice(null);
     setBusy(true);
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
@@ -222,12 +242,17 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
       watchJob(res.job_id, false);
     } catch (err: unknown) {
       setBusy(false);
-      notify(err instanceof Error ? err.message : 'Durak 2 başlatılamadı');
+      if (isBusyConflictError(err)) {
+        setBusyNotice(err.message);
+      } else {
+        notify(err instanceof Error ? err.message : 'Durak 2 başlatılamadı');
+      }
     }
   };
 
   const handleStartDurak3 = async () => {
     if (busy) return;
+    setBusyNotice(null);
     setBusy(true);
     const isPort = (oto as (OtoStatus & { aspect_ratio?: string }) | null)?.aspect_ratio === '9:16';
     const seviye = d3Seviye(d3Boyut);
@@ -241,7 +266,11 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
       watchJob(res.job_id, false);
     } catch (err: unknown) {
       setBusy(false);
-      notify(err instanceof Error ? err.message : 'Durak 3 başlatılamadı');
+      if (isBusyConflictError(err)) {
+        setBusyNotice(err.message);
+      } else {
+        notify(err instanceof Error ? err.message : 'Durak 3 başlatılamadı');
+      }
     }
   };
 
@@ -386,6 +415,15 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
         </div>
       </section>
 
+      {busyNotice && (
+        <div className="banner-warn" role="status" style={{ marginTop: 6, marginBottom: 0 }}>
+          <span>{busyNotice}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBusyNotice(null)}>
+            Kapat
+          </button>
+        </div>
+      )}
+
       {(oto.uyarilar?.length ?? 0) > 0 && (
         <details className="banner-warn oto-warnings" style={{ marginTop: 6 }} open>
           <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
@@ -428,6 +466,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
               </div>
 
               {d2Loading && <p className="hint">GPU bütçesi ve adımlar hesaplanıyor…</p>}
+              {d2BusyNotice && <div className="banner-warn" role="status" style={{ marginBottom: 0 }}><span>{d2BusyNotice}</span></div>}
               {d2Error && <div className="banner-danger" style={{ marginBottom: 0 }}><span>{d2Error}</span></div>}
 
               {d2LicenseBlocked && (
@@ -468,7 +507,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
               <button className="btn btn-ghost" onClick={() => setD2Open(false)}>Vazgeç</button>
               <button
                 className="btn btn-primary"
-                disabled={d2Loading || d2LicenseBlocked || Boolean(d2Error)}
+                disabled={d2Loading || d2LicenseBlocked || Boolean(d2Error) || Boolean(d2BusyNotice)}
                 onClick={handleConfirmDurak2}
               >
                 Onayla ve Başlat

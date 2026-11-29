@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { apiFetch } from '../api';
+import { apiFetch, isBusyConflictError } from '../api';
 
 type Json = Record<string, unknown>;
 type Group = 'characters' | 'locations' | 'objects' | 'time_of_day';
@@ -53,18 +53,24 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
   const [oneri, setOneri] = useState<Oneri | null>(null);
   const [uyarilar, setUyarilar] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [busyNotice, setBusyNotice] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
   const groupOf = (g: Group) => (data[g] as Record<string, unknown>) || {};
   const empty = GROUPS.every((g) => !Object.keys(groupOf(g)).length);
 
   const ask = async () => {
+    setBusyNotice(null);
     setBusy(true);
     try {
       const res = await apiFetch<{ oneri: Oneri; uyarilar: string[] }>(`/api/projects/${slug}/continuity/draft`, { method: 'POST' });
       setOneri(res.oneri);
       setUyarilar(res.uyarilar);
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Öneri hazırlanamadı');
+      if (isBusyConflictError(err)) {
+        setBusyNotice(err.message);
+      } else {
+        notify(err instanceof Error ? err.message : 'Öneri hazırlanamadı');
+      }
     } finally {
       setBusy(false);
     }
@@ -129,6 +135,7 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
 
   const link = async () => {
     if (!oneri) return;
+    setBusyNotice(null);
     setLinking(true);
     try {
       const res = await apiFetch<{ updated: string[] }>(`/api/projects/${slug}/shots/links`, {
@@ -137,7 +144,11 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
       notify(`${res.updated.length} plan mekân ve saat kimliklerine bağlandı.`);
       setOneri({ ...oneri, plan_baglari: [] });
     } catch (err: unknown) {
-      notify(err instanceof Error ? `${err.message} (önce "Sürekliliği kaydet" deyin)` : 'Planlar bağlanamadı');
+      if (isBusyConflictError(err)) {
+        setBusyNotice(err.message);
+      } else {
+        notify(err instanceof Error ? `${err.message} (önce "Sürekliliği kaydet" deyin)` : 'Planlar bağlanamadı');
+      }
     } finally {
       setLinking(false);
     }
@@ -161,6 +172,14 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
           zenginleştirilir; bu yüzden kart başına 6-10 saniye, toplamda birkaç dakika sürebilir.
           Hiçbir şey kendiliğinden kaydedilmez; her öneriyi siz kabul edersiniz.
           {!hasBrief && <> Önce <button className="link-btn" onClick={onGoBrief}>Brief'i doldurun</button>.</>}</p>
+      )}
+      {busyNotice && (
+        <div className="banner-warn" role="status" style={{ marginTop: 8, marginBottom: 8 }}>
+          <span>{busyNotice}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBusyNotice(null)}>
+            Kapat
+          </button>
+        </div>
       )}
       {uyarilar.length > 0 && <p className="hint warn-text">{uyarilar.join(' · ')}</p>}
       {(pending.length > 0 || locks.length > 0) && (

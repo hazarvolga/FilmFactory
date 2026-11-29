@@ -11,6 +11,7 @@ import urllib.error
 from pathlib import Path
 
 import _karakter
+import _mlx_istemci
 import _muhendislik
 import _ortak
 import _yorumcu
@@ -309,6 +310,8 @@ def oner(brief_md, shots, gonder=None, anlatim=""):
     gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
     try:
         ham = json.loads(gonder(govde)["choices"][0]["message"]["content"])
+    except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
+        raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except (urllib.error.URLError, OSError) as exc:
         raise OneriHatasi(503, "Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
     except (KeyError, IndexError, TypeError, ValueError) as exc:
@@ -322,7 +325,7 @@ def oner(brief_md, shots, gonder=None, anlatim=""):
         govde2 = {**govde, "messages": [*govde["messages"], {"role": "assistant", "content": json.dumps(ham)}, {"role": "user", "content": ipucu}]}
         try:
             sonuc = temizle(json.loads(gonder(govde2)["choices"][0]["message"]["content"]), brief_md, {s.get("id") for s in shots}, anlatim=anlatim)
-        except (urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
+        except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
             pass
         _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye))
     if DONUSUM_IPUCU.search(hikaye) and len(sonuc["oneri"].get("characters") or {}) < 2:
@@ -488,6 +491,8 @@ def zengin_sistem(tur, nesne="", tarif="", kart=""):
 def _tarif_iste(govde, gonder):
     try:
         metin = str(json.loads(gonder(govde)["choices"][0]["message"]["content"]).get("tarif") or "").strip()
+    except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
+        raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except (urllib.error.URLError, OSError) as exc:
         raise OneriHatasi(503, "Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
     except (KeyError, IndexError, TypeError, ValueError) as exc:
@@ -541,6 +546,8 @@ def zenginlestir_genel(grup, nesne, tarif, tur="", gonder=None):
             if tur == "hayvan" and grup == "characters" and HAYVANA_YASAK.search(metin):
                 raise OneriHatasi(502, "Model hayvana giysi ya da insan ozelligi yazdi; tarif alinmadi.")
             return metin
+        except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
+            raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
         except (urllib.error.URLError, OSError) as exc:
             raise OneriHatasi(503, "Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
         except (KeyError, IndexError, TypeError, ValueError):

@@ -6,6 +6,10 @@ export class ApiError extends Error {
   }
 }
 
+export function isBusyConflictError(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.status === 409;
+}
+
 export async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     headers: {

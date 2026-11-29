@@ -9,9 +9,9 @@ import os
 import signal
 import uuid
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import HTTPException
 
@@ -126,29 +126,40 @@ class SinemaRunner:
         subcommand: str,
         args: list[str],
         timeout: float = 120.0,
+        *,
+        gpu_label: str | None = None,
+        gpu_kind: Literal["mlx", "gpu"] = "mlx",
+        wait_timeout_s: float = 0.0,
     ) -> tuple[int, str, str]:
         """Runs a fast or dry-run sinema.py command and captures stdout/stderr."""
         self._validate_subcommand(subcommand)
         cmd = [str(VENV_PYTHON), str(SINEMA_PY), subcommand, *[str(a) for a in args]]
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            cwd=str(FILMFACTORY_ROOT),
-            env=self._build_env(),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            start_new_session=True,
-        )
-        try:
-            stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-        except TimeoutError:
-            _signal_process_group(proc, signal.SIGKILL)
-            await proc.wait()
-            raise HTTPException(status_code=504, detail=f"Komut zaman asimina ugradi: {subcommand}")
-        return (
-            proc.returncode or 0,
-            stdout_b.decode("utf-8", errors="replace"),
-            stderr_b.decode("utf-8", errors="replace"),
-        )
+
+        async def _exec() -> tuple[int, str, str]:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                cwd=str(FILMFACTORY_ROOT),
+                env=self._build_env(),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                start_new_session=True,
+            )
+            try:
+                stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            except TimeoutError:
+                _signal_process_group(proc, signal.SIGKILL)
+                await proc.wait()
+                raise HTTPException(status_code=504, detail=f"Komut zaman asimina ugradi: {subcommand}")
+            return (
+                proc.returncode or 0,
+                stdout_b.decode("utf-8", errors="replace"),
+                stderr_b.decode("utf-8", errors="replace"),
+            )
+
+        if gpu_label is not None:
+            async with gpu_coordinator.lease(gpu_label, kind=gpu_kind, wait_timeout_s=wait_timeout_s):
+                return await _exec()
+        return await _exec()
 
     async def start_job(
         self,
@@ -158,6 +169,8 @@ class SinemaRunner:
         slug: str | None = None,
         is_gpu: bool = False,
         on_finish: Callable[[int], Any] | None = None,
+        pre_start: Callable[[], Awaitable[None]] | None = None,
+        wait_timeout_s: float = 0.0,
     ) -> JobRecord:
         """Starts an asynchronous sinema.py subprocess and streams logs over SSE."""
         self._validate_subcommand(subcommand)
@@ -165,76 +178,84 @@ class SinemaRunner:
         full_args = [subcommand, *[str(a) for a in args]]
 
         if is_gpu:
-            await gpu_coordinator.acquire(job_id, label)
+            await gpu_coordinator.acquire(job_id, label, kind="gpu", wait_timeout_s=wait_timeout_s)
 
-        job = JobRecord(
-            job_id=job_id,
-            subcommand=subcommand,
-            command_label=label,
-            argv=full_args,
-            is_gpu=is_gpu,
-            slug=slug,
-        )
-        if self._recent_ids.maxlen is not None and len(self._recent_ids) >= self._recent_ids.maxlen:
-            evicted = self._recent_ids.pop()
-            old_job = self._jobs.get(evicted)
-            if old_job is not None and old_job.status != "running":
-                self._jobs.pop(evicted, None)
-        self._jobs[job_id] = job
-        self._recent_ids.appendleft(job_id)
+        try:
+            if pre_start is not None:
+                await pre_start()
 
-        async def _runner() -> None:
-            cmd = [str(VENV_PYTHON), str(SINEMA_PY), *full_args]
-            code = 1
-            try:
-                proc = await asyncio.create_subprocess_exec(
-                    *cmd,
-                    cwd=str(FILMFACTORY_ROOT),
-                    env=self._build_env(),
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.STDOUT,
-                    start_new_session=True,
-                )
-                job.proc = proc
-                assert proc.stdout is not None
-                while True:
-                    raw = await proc.stdout.readline()
-                    if not raw:
-                        break
-                    line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
-                    job.emit({"type": "log", "line": line})
-                code = await proc.wait()
-                job.exit_code = code
-                if code == 0:
-                    job.status = "done"
-                elif code == 2:
-                    job.status = "stopped"
-                else:
+            job = JobRecord(
+                job_id=job_id,
+                subcommand=subcommand,
+                command_label=label,
+                argv=full_args,
+                is_gpu=is_gpu,
+                slug=slug,
+            )
+            if self._recent_ids.maxlen is not None and len(self._recent_ids) >= self._recent_ids.maxlen:
+                evicted = self._recent_ids.pop()
+                old_job = self._jobs.get(evicted)
+                if old_job is not None and old_job.status != "running":
+                    self._jobs.pop(evicted, None)
+            self._jobs[job_id] = job
+            self._recent_ids.appendleft(job_id)
+
+            async def _runner() -> None:
+                cmd = [str(VENV_PYTHON), str(SINEMA_PY), *full_args]
+                code = 1
+                try:
+                    proc = await asyncio.create_subprocess_exec(
+                        *cmd,
+                        cwd=str(FILMFACTORY_ROOT),
+                        env=self._build_env(),
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.STDOUT,
+                        start_new_session=True,
+                    )
+                    job.proc = proc
+                    assert proc.stdout is not None
+                    while True:
+                        raw = await proc.stdout.readline()
+                        if not raw:
+                            break
+                        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                        job.emit({"type": "log", "line": line})
+                    code = await proc.wait()
+                    job.exit_code = code
+                    if code == 0:
+                        job.status = "done"
+                    elif code == 2:
+                        job.status = "stopped"
+                    else:
+                        job.status = "error"
+                except Exception as exc:  # noqa: BLE001
                     job.status = "error"
-            except Exception as exc:  # noqa: BLE001
-                job.status = "error"
-                job.exit_code = 1
-                job.emit({"type": "error", "line": f"Alt surec hatasi: {exc}"})
-            finally:
-                job.proc = None
-                job.ended_at = dt.datetime.now().astimezone().isoformat(timespec="seconds")
-                if is_gpu:
-                    gpu_coordinator.release(job_id)
-                if on_finish is not None:
-                    try:
-                        res = on_finish(code)
-                        if asyncio.iscoroutine(res):
-                            await res
-                    except Exception:
-                        logger.exception("on_finish callback failed for job %s (%s)", job_id, subcommand)
-                job.emit({
-                    "type": "done" if job.status in ("done", "stopped") else "error",
-                    "status": job.status,
-                    "exit_code": job.exit_code,
-                    "line": f"[bitti · cikis={job.exit_code}]",
-                })
+                    job.exit_code = 1
+                    job.emit({"type": "error", "line": f"Alt surec hatasi: {exc}"})
+                finally:
+                    job.proc = None
+                    job.ended_at = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+                    if is_gpu:
+                        gpu_coordinator.release(job_id)
+                    if on_finish is not None:
+                        try:
+                            res = on_finish(code)
+                            if asyncio.iscoroutine(res):
+                                await res
+                        except Exception:
+                            logger.exception("on_finish callback failed for job %s (%s)", job_id, subcommand)
+                    job.emit({
+                        "type": "done" if job.status in ("done", "stopped") else "error",
+                        "status": job.status,
+                        "exit_code": job.exit_code,
+                        "line": f"[bitti · cikis={job.exit_code}]",
+                    })
 
-        asyncio.create_task(_runner())
+            asyncio.create_task(_runner())
+        except BaseException:
+            if is_gpu:
+                gpu_coordinator.release(job_id)
+            raise
         return job
 
     async def shutdown(self, grace_seconds: float = 3.0) -> None:

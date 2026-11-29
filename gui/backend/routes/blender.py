@@ -241,10 +241,11 @@ async def blender_shoot_start(slug: str, body: BlenderShootRequest) -> dict[str,
     # 1) Mandatory confirm_token from dry-run preview
     dry_run_store.verify_and_consume(body.confirm_token, ["blender", *argv])
 
-    # 2) Free MLX-Serve memory and verify 48 GB RAM preflight before GPU job
-    await asyncio.to_thread(unload_mlx_and_wait)
-    telemetry = await collect_telemetry()
-    check_ram_preflight(telemetry)
+    # 2) Free MLX-Serve memory and verify 48 GB RAM preflight INSIDE GPU lock
+    async def _pre_start() -> None:
+        await asyncio.to_thread(unload_mlx_and_wait)
+        telemetry = await collect_telemetry()
+        check_ram_preflight(telemetry)
 
     async def _on_done(_code: int) -> None:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
@@ -256,6 +257,8 @@ async def blender_shoot_start(slug: str, body: BlenderShootRequest) -> dict[str,
         slug=slug,
         is_gpu=True,
         on_finish=_on_done,
+        pre_start=_pre_start,
+        wait_timeout_s=20.0,
     )
     return {
         "ok": True,

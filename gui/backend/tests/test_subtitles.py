@@ -36,7 +36,7 @@ def _sahte_hat(monkeypatch, cevaplar):
     """runner.run_capture yerine: alt komutlari kaydeder, `cevaplar[args[0]]` -> (kod, cikti, hata)."""
     cagrilar = []
 
-    async def run_capture(subcommand, args, timeout=120.0):
+    async def run_capture(subcommand, args, timeout=120.0, **_kw):
         cagrilar.append((subcommand, list(args)))
         sonuc = cevaplar.get(args[0], (0, "", ""))
         return sonuc(args) if callable(sonuc) else sonuc

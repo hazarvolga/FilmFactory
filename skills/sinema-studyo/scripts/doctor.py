@@ -10,6 +10,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.request
@@ -32,6 +33,57 @@ AJAN_KLASORLERI = {
 
 def satir(sonuc, seviye, ad, ok, detay, gerek):
     sonuc.append({"seviye": seviye, "ad": ad, "ok": bool(ok), "detay": detay, "ne_icin": gerek})
+
+
+def _mlx_resident_limiti(ps_cikti=None):
+    """Calisan mlx-serve surecinden --max-resident-models degerini okur; yoksa None."""
+    if ps_cikti is None:
+        try:
+            r = subprocess.run(["ps", "-ax", "-o", "args="], capture_output=True, text=True, timeout=3)
+            ps_cikti = r.stdout if r.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            return None
+    for satir_metin in str(ps_cikti).splitlines():
+        if "mlx-serve" not in satir_metin and "mlx_serve" not in satir_metin:
+            continue
+        m = re.search(r"--max-resident-models(?:=|\s+)(\d+)", satir_metin)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def _sistem_ram_gb(machine=None):
+    """Toplam sistem bellegini GB cinsinden doner (/v1/models machine.total_mib veya sysctl hw.memsize)."""
+    if isinstance(machine, dict) and machine.get("total_mib"):
+        try:
+            return float(machine["total_mib"]) / 1024.0
+        except (TypeError, ValueError):
+            pass
+    if sys.platform == "darwin":
+        try:
+            r = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=2)
+            if r.returncode == 0 and r.stdout.strip().isdigit():
+                return int(r.stdout.strip()) / (1024.0 ** 3)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
+
+
+def mlx_yerlesik_kontrol(machine=None, ps_cikti=None):
+    """48 GB+ Mac'te --max-resident-models 1 ayarini ONERILEN uyari olarak bildirir."""
+    limit = _mlx_resident_limiti(ps_cikti=ps_cikti)
+    if limit is None:
+        return None
+    ram_gb = _sistem_ram_gb(machine=machine)
+    if ram_gb is not None and ram_gb >= 47.0 and limit == 1:
+        return (
+            "ONERILEN",
+            False,
+            f"--max-resident-models 1 ({ram_gb:.0f} GB RAM)",
+            "LLM+FLUX gecisinde 503 beklemesi: 48 GB+ Mac'te >= 2 yapin (MLX-Serve ayarlari)",
+        )
+    ram_etiket = f" ({ram_gb:.0f} GB RAM)" if ram_gb is not None else ""
+    return ("BILGI", True, f"--max-resident-models {limit}{ram_etiket}", "")
 
 
 def yukseltme_araclari():
@@ -79,11 +131,15 @@ def main():
     url = _ortak.mlx_url()
     try:
         with urllib.request.urlopen(url + "/v1/models", timeout=3) as r:
-            ms = json.load(r).get("data", [])
+            veri = json.load(r)
+        ms = veri.get("data", []) if isinstance(veri, dict) else []
         caps = sorted({c for m in ms for c in (m.get("capabilities") or [])})
         satir(s, "ONERILEN", "MLX-Serve", True, f"{url} ({len(ms)} model; {', '.join(caps)})", "FLUX, ACE-Step, Stable Audio, Kokoro")
         satir(s, "ONERILEN", "ACE-Step (music)", "music" in caps, "yuklu" if "music" in caps else "music yetenekli model yok",
               "film muzigi (besteci.py)")
+        yerlesik = mlx_yerlesik_kontrol(machine=veri.get("machine") if isinstance(veri, dict) else None)
+        if yerlesik:
+            satir(s, yerlesik[0], "MLX-Serve yerlesik model", yerlesik[1], yerlesik[2], yerlesik[3])
     except Exception as e:  # noqa: BLE001
         satir(s, "ONERILEN", "MLX-Serve", False, f"{url} ulasilamadi ({type(e).__name__})", "keyframe, muzik, efekt, Ingilizce TTS")
     vt = _ortak.vt_root()

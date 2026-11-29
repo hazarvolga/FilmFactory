@@ -1588,17 +1588,8 @@ def _glb_studyo_kaynak_uret(film, ref_klasor, grup, ad, kayit, cont):
 def _mlx_gorsel_bosalt():
     """Hunyuan3D oncesi 48 GB Unified Memory guvenligi icin MLX-Serve gorsel modelini best-effort bosaltir."""
     try:
-        import mlx_medya
-        model = mlx_medya.model_sec("image")
-        url = _ortak.mlx_url().rstrip("/") + "/v1/unload-model"
-        req = urllib.request.Request(
-            url,
-            data=json.dumps({"model": model}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=5):
-            pass
+        import _mlx_istemci
+        _mlx_istemci.baska_modelleri_bosalt()
     except Exception:
         pass
 

@@ -29,6 +29,7 @@ import _ortak  # noqa: E402
 import _gecis  # noqa: E402
 import _karakter  # noqa: E402
 import _kart_oner  # noqa: E402
+import _mlx_istemci  # noqa: E402
 import _oto_kritik  # noqa: E402
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
@@ -883,41 +884,11 @@ def _kontrol_gerekli_isaretle(film, grup, kid, deger=True):
 def _mlx_dil_modellerini_bosalt(bekle_sn=1.5):
     """FLUX gorsel uretimi oncesi MLX-Serve'de yuklu dil modellerini bosaltir (48 GB Unified Memory guvenligi).
     Gorsel (flux/image) modellerine dokunmaz; ag/sunucu hatasinda sessizce devam eder."""
-    taban = os.environ.get("MLX_SERVE_URL", "http://127.0.0.1:11234").rstrip("/")
-    bosaltilan = []
-    try:
-        with urllib.request.urlopen(f"{taban}/v1/models", timeout=2.5) as resp:
-            veri = json.loads(resp.read().decode("utf-8", errors="replace"))
-    except (urllib.error.URLError, OSError, ValueError):
-        return bosaltilan
-    for item in veri.get("data") or []:
-        if not isinstance(item, dict):
-            continue
-        mid = str(item.get("id") or "")
-        if not mid:
-            continue
-        alt = mid.lower()
-        # Gorsel/FLUX modellerini degil, yalniz dil/sohbet/ses modellerini bosalt
-        if any(k in alt for k in ("flux", "mflux", "z-image", "sdxl", "imagen")):
-            continue
-        state = str(item.get("state") or "").lower()
-        yuklu = item.get("loaded") is True or int(item.get("bytes_resident") or 0) > 0 or state in ("loaded", "ready", "active")
-        if not yuklu:
-            continue
-        req = urllib.request.Request(
-            f"{taban}/v1/unload-model",
-            data=json.dumps({"model": mid}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=3.0):
-                bosaltilan.append(mid)
-        except (urllib.error.URLError, OSError):
-            continue
-    if bosaltilan and bekle_sn > 0:
-        time.sleep(bekle_sn)
-    return bosaltilan
+    return _mlx_istemci.baska_modelleri_bosalt(
+        haric_iceren=("flux", "mflux", "z-image", "sdxl", "imagen"),
+        bekle_sn=bekle_sn,
+        urlopen_fn=urllib.request.urlopen,
+    )
 
 
 def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
@@ -1228,34 +1199,7 @@ def _mlx_bosalt(bekle_en_fazla=8.0):
     """MLX-Serve'de yuklu modelleri H3 oncesi bellekten bosaltir ve RSS'in dusmesini bekler."""
     import _kapi
 
-    base = _ortak.mlx_url().rstrip("/")
-    try:
-        with urllib.request.urlopen(f"{base}/v1/models", timeout=3) as r:
-            data = json.loads(r.read().decode("utf-8", errors="replace"))
-    except Exception:  # noqa: BLE001
-        return []
-    bosaltilan = []
-    for m in data.get("data") or []:
-        if not isinstance(m, dict):
-            continue
-        mid = m.get("id")
-        if not mid:
-            continue
-        state = str(m.get("state") or "").lower()
-        yuklu = m.get("loaded") is True or int(m.get("bytes_resident") or 0) > 0 or state in ("loaded", "ready", "active")
-        if not yuklu:
-            continue
-        try:
-            req = urllib.request.Request(
-                f"{base}/v1/unload-model",
-                data=json.dumps({"model": mid}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=5):
-                bosaltilan.append(mid)
-        except Exception:  # noqa: BLE001
-            continue
+    bosaltilan = _mlx_istemci.baska_modelleri_bosalt(urlopen_fn=urllib.request.urlopen)
     if bosaltilan and bekle_en_fazla > 0:
         son = time.monotonic() + bekle_en_fazla
         while time.monotonic() < son:

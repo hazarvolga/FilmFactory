@@ -15,11 +15,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..brief_draft import _yorumcu
-from ..guards import film_arg, get_project_dir, validate_slug
+from ..guards import film_arg, get_project_dir, gpu_coordinator, validate_slug
 from ..readers import read_continuity
 from ..runner import runner
 from .cast import AD_RE
-from .intent import _image_job_running
 
 import _iskelet  # skill module  # isort: skip
 import _kaynak  # skill module  # isort: skip
@@ -125,8 +124,15 @@ def _mesaj(err: str, out: str, varsayilan: str) -> str:
     return (" ".join(satirlar).removeprefix("HATA: ")[-400:]) or varsayilan
 
 
-async def _gorsel(args: list[str]) -> str:
-    code, out, err = await runner.run_capture("gorsel", args, timeout=KOMUT_TIMEOUT_SN)
+async def _gorsel(args: list[str], *, gpu_label: str) -> str:
+    code, out, err = await runner.run_capture(
+        "gorsel",
+        args,
+        timeout=KOMUT_TIMEOUT_SN,
+        gpu_label=gpu_label,
+        gpu_kind="mlx",
+        wait_timeout_s=15.0,
+    )
     if code == 3:   # ag ya da yerel model erisilemedi (skill cikis kodu 3)
         raise HTTPException(status_code=503, detail=_mesaj(err, out, "Ag ya da yerel model erisilemedi."))
     if code != 0:
@@ -138,12 +144,13 @@ async def _gorsel(args: list[str]) -> str:
 async def post_search(slug: str, ad: str, body: SearchRequest) -> dict[str, Any]:
     """Wikimedia Commons'ta lisansli gercek kaynak ara; adaylar puanlanip galeriye eklenir."""
     _nesne(slug, ad)
-    if _image_job_running():
-        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
     sorgu = (body.sorgu or "").strip()
     if sorgu and not SORGU_RE.match(sorgu):
         raise HTTPException(status_code=422, detail="Arama sorgusu 2-80 karakter, tek satir olmali.")
-    await _gorsel(["kaynak", film_arg(slug), "--nesne", ad, "--json", *(["--sorgu", sorgu] if sorgu else [])])
+    await _gorsel(
+        ["kaynak", film_arg(slug), "--nesne", ad, "--json", *(["--sorgu", sorgu] if sorgu else [])],
+        gpu_label=f"Kaynak arama ({ad}): {slug}",
+    )
     return _payload(slug, ad)
 
 
@@ -153,9 +160,10 @@ async def post_select(slug: str, ad: str, body: SelectRequest) -> dict[str, Any]
     _nesne(slug, ad)
     if not body.dosya.startswith(f"{KAYNAK_ON}{ad}__foto__") or ".." in body.dosya:
         raise HTTPException(status_code=422, detail="Secilen dosya bu nesnenin kaynak adaylarindan biri degil.")
-    if _image_job_running():
-        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
-    await _gorsel(["kaynak-sec", film_arg(slug), "--nesne", ad, "--dosya", body.dosya, "--kaynak", "yonetmen", "--json"])
+    await _gorsel(
+        ["kaynak-sec", film_arg(slug), "--nesne", ad, "--dosya", body.dosya, "--kaynak", "yonetmen", "--json"],
+        gpu_label=f"Kaynak secimi ({ad}): {slug}",
+    )
     return _payload(slug, ad)
 
 
@@ -163,17 +171,16 @@ async def post_select(slug: str, ad: str, body: SelectRequest) -> dict[str, Any]
 async def post_enrich(slug: str, ad: str) -> dict[str, Any]:
     """Kisa tarifi 30-60 kelimelik gorsel sartnameye genisletme ONERISI (diske yazilmaz; yonetmen onaylayinca form kaydeder)."""
     kayit = _nesne(slug, ad)
-    if _image_job_running():
-        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
     tarif = str(kayit.get("description") or kayit.get("lock_tokens") or "").strip()
     if not tarif:
         raise HTTPException(status_code=422, detail="Once Turkce tarifi yazin ve kaydedin; zenginlestirme mevcut tarife dayanir.")
-    try:
-        metin = await asyncio.to_thread(_sureklilik.zenginlestir, ad, tarif, str(kayit.get("tur") or ""), _yapi.kart_oku(kayit))
-    except _sureklilik.OneriHatasi as exc:
-        raise HTTPException(status_code=exc.kod, detail=exc.mesaj) from exc
-    finally:
-        await asyncio.to_thread(_yorumcu.bosalt)
+    async with gpu_coordinator.lease(f"Tarif zenginlestirme ({ad}): {slug}", kind="mlx", wait_timeout_s=15.0):
+        try:
+            metin = await asyncio.to_thread(_sureklilik.zenginlestir, ad, tarif, str(kayit.get("tur") or ""), _yapi.kart_oku(kayit))
+        except _sureklilik.OneriHatasi as exc:
+            raise HTTPException(status_code=exc.kod, detail=exc.mesaj) from exc
+        finally:
+            await asyncio.to_thread(_yorumcu.bosalt)
     return {"oneri": metin, "kelime": _sureklilik.tarif_kelime(metin), "onceki_kelime": _sureklilik.tarif_kelime(tarif)}
 
 

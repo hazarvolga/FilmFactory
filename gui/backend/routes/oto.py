@@ -18,6 +18,7 @@ from ..guards import (
     check_ram_preflight,
     film_arg,
     get_project_dir,
+    gpu_coordinator,
     unload_mlx_and_wait,
     validate_slug,
 )
@@ -30,7 +31,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["oto"])
 SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
-_GPU_STEP_IDS = frozenset({"referanslar", "keyframes", "muzik", "cekim", "ses", "kod", "master"})
 
 
 class OtoStartRequest(BaseModel):
@@ -97,9 +97,12 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
 
     doldurulan: list[str] = []
     if body.durak == 1 and not body.dry_run:       # bos brief anlatimdan doldurulur (tek tus hedefi); bolge ve H3 lisansina dokunulmaz
-        doldurulan = await asyncio.to_thread(brief_autofill, slug)
-        if doldurulan:
-            await asyncio.to_thread(unload_model)
+        async with gpu_coordinator.lease("Brief doldurma", kind="mlx", wait_timeout_s=20.0):
+            try:
+                doldurulan = await asyncio.to_thread(brief_autofill, slug)
+            finally:
+                if doldurulan:
+                    await asyncio.to_thread(unload_model)
     argv = ["baslat", film_arg(slug), "--durak", str(body.durak), "--json"]
     if body.durak == 2:
         argv.extend(["--katman", body.katman])
@@ -114,7 +117,7 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
             raise HTTPException(status_code=422 if code == 2 else 500, detail=skill_error(out, err))
         return {"dry_run": True, "brief_doldurulan": doldurulan, **_parse_oto_json(out)}
 
-    if body.durak in (2, 3):
+    async def _pre_start() -> None:
         await asyncio.to_thread(unload_mlx_and_wait)
         telemetry = await collect_telemetry()
         check_ram_preflight(telemetry)
@@ -129,6 +132,8 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
         slug=slug,
         is_gpu=True,
         on_finish=_on_done,
+        pre_start=_pre_start if body.durak in (2, 3) else None,
+        wait_timeout_s=35.0,
     )
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream", "brief_doldurulan": doldurulan}
 
@@ -138,25 +143,13 @@ async def step_oto(slug: str, body: OtoStepRequest) -> dict[str, Any]:
     validate_slug(slug)
     get_project_dir(slug)
     # "Siradaki: Brief ->" tek tikla calissin: bos brief anlatimdan doldurulur (metin modeli bosaltilmaz)
-    doldurulan = await asyncio.to_thread(brief_autofill, slug)
+    async with gpu_coordinator.lease("Brief doldurma", kind="mlx", wait_timeout_s=20.0):
+        doldurulan = await asyncio.to_thread(brief_autofill, slug)
     argv = ["adim", film_arg(slug), "--json"]
     if body.onayla:
         argv.append("--onayla")
     if body.not_.strip():
         argv.extend(["--not", body.not_.strip()])
-
-    is_gpu = False
-    try:
-        d_code, d_out, _ = await runner.run_capture("oto", ["durum", film_arg(slug), "--json"], timeout=15.0)
-        if d_code == 0 and d_out.strip():
-            st = _parse_oto_json(d_out)
-            nxt = str(st.get("sonraki_adim") or "").strip().lower()
-            aktif_durak = int(st.get("aktif_durak") or 1)
-            if nxt in _GPU_STEP_IDS or aktif_durak in (2, 3):
-                is_gpu = True
-    except (HTTPException, OSError, ValueError, TypeError) as exc:
-        logger.debug("oto status probe failed, defaulting to is_gpu=True: %s", exc)
-        is_gpu = True
 
     async def _on_done(_code: int) -> None:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
@@ -166,8 +159,9 @@ async def step_oto(slug: str, body: OtoStepRequest) -> dict[str, Any]:
         argv,
         label=f"Otomatik Pilot Adim: {slug}",
         slug=slug,
-        is_gpu=is_gpu,
+        is_gpu=True,
         on_finish=_on_done,
+        wait_timeout_s=35.0,
     )
     return {
         "ok": True,

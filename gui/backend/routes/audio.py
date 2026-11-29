@@ -88,8 +88,9 @@ async def generate_tts(slug: str, body: TTSRequest) -> dict[str, Any]:
         ]
         label = f"TTS uretim: {slug} ({body.saglayici})"
 
-    # VoxCPM2 Metal'de GPU'yu doldurur (~5,3 GB): GPU kuyrugunda tek is olarak, H3 cekimiyle ayni anda degil.
-    job = await runner.start_job("ses", argv, label=label, slug=slug, is_gpu=body.saglayici == "voxcpm2")
+    # Yerel TTS motorlari (kokoro, chatterbox, voxcpm2) ve toplu mod MLX-Serve/Metal ile koordine edilir.
+    is_gpu = body.mode == "toplu" or body.saglayici != "google"
+    job = await runner.start_job("ses", argv, label=label, slug=slug, is_gpu=is_gpu, wait_timeout_s=15.0)
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
 

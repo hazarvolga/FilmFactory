@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from gui.backend import continuity_draft
+from gui.backend import continuity_draft, guards
 from gui.backend.app import app
 from gui.backend.routes import projects
 from gui.backend.tests.film_root import ORDER_FILM, ROOT
@@ -47,7 +47,7 @@ def test_route_unloads_and_links_require_saved_ids(monkeypatch):
     bosalt = []
     monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="": {"oneri": {}, "uyarilar": []})
     monkeypatch.setattr(projects, "unload_model", lambda: bosalt.append(1))
-    monkeypatch.setattr(projects, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     assert client.post(f"/api/projects/{ORDER_FILM}/continuity/draft").status_code == 200 and bosalt == [1]
 
     base = f"/api/projects/{ORDER_FILM}"
@@ -84,7 +84,7 @@ def test_route_enriches_each_card_with_its_tab_profile_and_keeps_short_text_on_f
     oneri = {"characters": {}, "locations": {"quay": "A stone quay"}, "objects": {}, "time_of_day": {"night": "Night"}, "plan_baglari": []}
     monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="": {"oneri": oneri, "uyarilar": ["eski uyari"]})
     monkeypatch.setattr(projects, "unload_model", lambda: None)
-    monkeypatch.setattr(projects, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
 
     def llm(sistem, kullanici, sicaklik, sema):
         if sema != _kart_oner.profil.sema("locations"):

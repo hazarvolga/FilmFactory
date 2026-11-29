@@ -290,7 +290,13 @@ def test_oto_step_sets_is_gpu_and_durak2_enforces_ram_preflight(tmp_path: Path, 
     monkeypatch.setattr(oto_route, "brief_autofill", lambda _s: [])
 
     fake_job = JobRecord(job_id="oto-gpu", subcommand="oto", command_label="oto", argv=["oto"], is_gpu=True)
-    mock_start = AsyncMock(return_value=fake_job)
+
+    async def _fake_start(*_args, pre_start=None, **_kwargs):
+        if pre_start is not None:
+            await pre_start()
+        return fake_job
+
+    mock_start = AsyncMock(side_effect=_fake_start)
     monkeypatch.setattr(oto_route.runner, "start_job", mock_start)
 
     client = TestClient(app)

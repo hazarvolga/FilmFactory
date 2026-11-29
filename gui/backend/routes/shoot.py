@@ -255,28 +255,28 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
             detail=f"Cekim oncesi onay kapilari kapali: {', '.join(closed_gates)}.",
         )
 
-    # 3) Auto-unload loaded MLX-Serve models (and optionally quit MLX-Serve.app) before 48 GB RAM pre-flight
-    await asyncio.to_thread(_unload_loaded_mlx_models)
-    if body.auto_manage_mlx:
-        try:
-            await asyncio.to_thread(
-                subprocess.run,
-                ["osascript", "-e", 'tell application "MLX-Serve" to quit'],
-                capture_output=True,
-                text=True,
-                timeout=8.0,
-            )
-        except (OSError, subprocess.SubprocessError):
-            pass
-        await asyncio.sleep(2.0)
-    telemetry = await collect_telemetry()
-    check_ram_preflight(telemetry)
-
-    # 4) Clear stale DUR sentinel if user intentionally starts a new shoot
-    film_dir = get_project_dir(slug)
-    dur_path = film_dir / "04_cekim" / "DUR"
-    if dur_path.exists():
-        dur_path.unlink(missing_ok=True)
+    # 3) Auto-unload loaded MLX-Serve models (and optionally quit MLX-Serve.app) + 48 GB RAM pre-flight INSIDE GPU lock
+    async def _pre_start() -> None:
+        await asyncio.to_thread(_unload_loaded_mlx_models)
+        if body.auto_manage_mlx:
+            try:
+                await asyncio.to_thread(
+                    subprocess.run,
+                    ["osascript", "-e", 'tell application "MLX-Serve" to quit'],
+                    capture_output=True,
+                    text=True,
+                    timeout=8.0,
+                )
+            except (OSError, subprocess.SubprocessError):
+                pass
+            await asyncio.sleep(2.0)
+        telemetry = await collect_telemetry()
+        check_ram_preflight(telemetry)
+        # Clear stale DUR sentinel if user intentionally starts a new shoot
+        film_dir = get_project_dir(slug)
+        dur_path = film_dir / "04_cekim" / "DUR"
+        if dur_path.exists():
+            dur_path.unlink(missing_ok=True)
 
     async def _on_done(_code: int) -> None:
         try:
@@ -301,6 +301,8 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
         slug=slug,
         is_gpu=True,
         on_finish=_on_done,
+        pre_start=_pre_start,
+        wait_timeout_s=20.0,
     )
     return {
         "ok": True,

@@ -7,7 +7,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from gui.backend import cast_ai
+from gui.backend import cast_ai, guards
 from gui.backend.app import app
 from gui.backend.routes import cast, cast_realism
 from gui.backend.tests.film_root import LEGACY_FILM, ROOT
@@ -35,8 +35,7 @@ def kurulum(monkeypatch):
         "baslik": "Galleon.jpg", "sayfa_url": "https://commons.wikimedia.org/wiki/File:Galleon.jpg", "yazar": "A. Painter",
         "lisans": "Public domain", "lisans_url": "", "puan": 8, "gerekce": "net gemi resmi", "durum": "aday", "aciklama": "", "sorgu": "q"}),
         encoding="utf-8")
-    monkeypatch.setattr(cast, "_image_job_running", lambda: False)
-    monkeypatch.setattr(cast_realism, "_image_job_running", lambda: False)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     monkeypatch.setattr(cast, "unload_model", lambda: None)
     monkeypatch.setattr(cast_ai, "unload_model", lambda: None)
     yield
@@ -79,7 +78,15 @@ def test_kritik_isaret_yonetmen_karari(monkeypatch):
 def _runner(monkeypatch, kod=0, out="{}", err=""):
     cagrilar = []
 
-    async def sahte(sub, args, timeout=120.0):
+    async def sahte(sub, args, timeout=120.0, **kw):
+        if kw.get("gpu_label"):
+            async with guards.gpu_coordinator.lease(
+                kw["gpu_label"],
+                kind=kw.get("gpu_kind", "mlx"),
+                wait_timeout_s=kw.get("wait_timeout_s", 0.0),
+            ):
+                cagrilar.append((sub, list(args)))
+                return kod, out, err
         cagrilar.append((sub, list(args)))
         return kod, out, err
 
@@ -94,7 +101,7 @@ def test_kaynak_ara_komutu_ve_gpu_korumasi(monkeypatch):
     sub, args = cagrilar[0]
     assert sub == "gorsel" and args[0] == "kaynak" and "--nesne" in args and args[args.index("--sorgu") + 1] == "galleon ship painting"
     assert "--json" in args
-    monkeypatch.setattr(cast_realism, "_image_job_running", lambda: True)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: "sd-cli (PID 123)")
     assert client.post(f"{BASE}/sources/search", json={}).status_code == 409
 
 
@@ -236,7 +243,7 @@ def test_zenginlestir_hatalari(monkeypatch):
     monkeypatch.setattr(cast_realism._sureklilik, "zenginlestir", kapali)
     r = client.post(f"{BASE}/enrich")
     assert r.status_code == 503 and "ulasilamadi" in r.json()["detail"]
-    monkeypatch.setattr(cast_realism, "_image_job_running", lambda: True)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: "sd-cli (PID 123)")
     assert client.post(f"{BASE}/enrich").status_code == 409
     assert client.post(f"/api/projects/{LEGACY_FILM}/cast/objects/yok/enrich").status_code == 404
 

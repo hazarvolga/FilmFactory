@@ -154,7 +154,12 @@ def test_blender_start_verifies_token_unloads_mlx_checks_ram_and_starts_gpu_job(
         calls.append("check_ram")
         assert telemetry is _FAKE_TELEMETRY
 
-    mock_start = AsyncMock(return_value=SimpleNamespace(job_id="bld123456789"))
+    async def _fake_start(*_args, pre_start=None, **_kwargs):
+        if pre_start is not None:
+            await pre_start()
+        return SimpleNamespace(job_id="bld123456789")
+
+    mock_start = AsyncMock(side_effect=_fake_start)
     monkeypatch.setattr(blender_route, "unload_mlx_and_wait", _fake_unload)
     monkeypatch.setattr(blender_route, "check_ram_preflight", _fake_ram)
     monkeypatch.setattr(blender_route.runner, "start_job", mock_start)
@@ -200,7 +205,15 @@ def test_blender_start_blocks_when_ram_preflight_fails(monkeypatch):
     def _fail_ram(_telemetry):
         raise HTTPException(status_code=412, detail="48 GB Bellek On Kontrolu basarisiz")
 
-    mock_start = AsyncMock()
+    started_jobs: list[str] = []
+
+    async def _fake_start(*_args, pre_start=None, **_kwargs):
+        if pre_start is not None:
+            await pre_start()
+        started_jobs.append("started")
+        return SimpleNamespace(job_id="bld-should-not-run")
+
+    mock_start = AsyncMock(side_effect=_fake_start)
     monkeypatch.setattr(blender_route, "check_ram_preflight", _fail_ram)
     monkeypatch.setattr(blender_route.runner, "start_job", mock_start)
 
@@ -209,7 +222,7 @@ def test_blender_start_blocks_when_ram_preflight_fails(monkeypatch):
         json={"plan": "sc01_sh01", "motor": "eevee", "codec": "h264", "confirm_token": token},
     )
     assert resp.status_code == 412
-    mock_start.assert_not_awaited()
+    assert started_jobs == []
 
 
 def test_blender_rejects_invalid_shot_id_motor_codec_and_kare():

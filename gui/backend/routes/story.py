@@ -14,7 +14,6 @@ from pydantic import BaseModel
 from ..approvals import skill_error
 from ..guards import film_arg, get_project_dir, validate_slug
 from ..runner import runner
-from .intent import _image_job_running
 
 router = APIRouter(tags=["story"])
 MODEL_TIMEOUT_SN = 300.0
@@ -57,8 +56,19 @@ class ImportRequest(BaseModel):
     yeniden: bool = False
 
 
-async def _hikaye(args: list[str], timeout: float = 30.0) -> dict[str, Any]:
-    code, out, err = await runner.run_capture("hikaye", args, timeout=timeout)
+async def _hikaye(
+    args: list[str],
+    timeout: float = 30.0,
+    *,
+    gpu_label: str | None = None,
+    wait_timeout_s: float = 0.0,
+) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {"timeout": timeout}
+    if gpu_label is not None:
+        kwargs["gpu_label"] = gpu_label
+        kwargs["gpu_kind"] = "mlx"
+        kwargs["wait_timeout_s"] = wait_timeout_s
+    code, out, err = await runner.run_capture("hikaye", args, **kwargs)
     if code != 0:
         raise HTTPException(status_code=STATUS.get(code, 500), detail=skill_error(out, err))
     try:
@@ -97,7 +107,6 @@ async def get_story(slug: str) -> dict[str, Any]:
 async def post_synopsis(slug: str, body: SynopsisRequest) -> dict[str, Any]:
     """Draft a synopsis from the director's story text (local model). An existing one is replaced only with `yeniden`."""
     validate_slug(slug)
-    _guard_gpu()
     args = ["sinopsis", film_arg(slug), "--json", *(["--yeniden"] if body.yeniden else [])]
     if body.async_job:
         job = await runner.start_job(
@@ -106,9 +115,10 @@ async def post_synopsis(slug: str, body: SynopsisRequest) -> dict[str, Any]:
             label=f"Sinopsis: {slug}",
             slug=slug,
             is_gpu=True,
+            wait_timeout_s=15.0,
         )
         return {"job_id": job.job_id, "status": job.status, "stream_url": f"/api/jobs/{job.job_id}/stream"}
-    await _hikaye(args, timeout=MODEL_TIMEOUT_SN)
+    await _hikaye(args, timeout=MODEL_TIMEOUT_SN, gpu_label=f"Sinopsis: {slug}", wait_timeout_s=15.0)
     return await _state(slug)
 
 
@@ -130,11 +140,6 @@ async def approve_synopsis(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
     await _hikaye(["onayla", film_arg(slug), "sinopsis", "--not", body.not_, "--json"])
     return await _state(slug)
-
-
-def _guard_gpu() -> None:
-    if _image_job_running():
-        raise HTTPException(status_code=409, detail="Bir cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
 
 
 def _continuity_is_empty(slug: str) -> bool:
@@ -164,6 +169,8 @@ async def _ensure_continuity(slug: str) -> None:
         await _hikaye(
             ["sureklilik", film_arg(slug), "--yaz", "--kaynak", "otomatik", "--json"],
             timeout=MODEL_TIMEOUT_SN,
+            gpu_label=f"Sureklilik onerisi: {slug}",
+            wait_timeout_s=15.0,
         )
     except HTTPException:
         # Model kapali veya brief eksikse akisi kirma; asil sahneler/senaryo cagrisi kendi hatasini verir.
@@ -173,7 +180,6 @@ async def _ensure_continuity(slug: str) -> None:
 @router.post("/projects/{slug}/story/sahneler")
 async def post_scenes(slug: str, body: ScenesRequest) -> dict[str, Any]:
     validate_slug(slug)
-    _guard_gpu()
     await _ensure_continuity(slug)
     args = ["sahneler", film_arg(slug), "--json", *(["--yeniden"] if body.yeniden else [])]
     if body.async_job:
@@ -183,9 +189,10 @@ async def post_scenes(slug: str, body: ScenesRequest) -> dict[str, Any]:
             label=f"Sahneler: {slug}",
             slug=slug,
             is_gpu=True,
+            wait_timeout_s=15.0,
         )
         return {"job_id": job.job_id, "status": job.status, "stream_url": f"/api/jobs/{job.job_id}/stream"}
-    await _hikaye(args, timeout=MODEL_TIMEOUT_SN)
+    await _hikaye(args, timeout=MODEL_TIMEOUT_SN, gpu_label=f"Sahneler: {slug}", wait_timeout_s=15.0)
     return await _state(slug)
 
 
@@ -193,7 +200,6 @@ async def post_scenes(slug: str, body: ScenesRequest) -> dict[str, Any]:
 async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
     """Writes the details of the scenes that have none (or one scene with a Turkish note); ids stay within continuity."""
     validate_slug(slug)
-    _guard_gpu()
     await _ensure_continuity(slug)
     args = ["senaryo", film_arg(slug), "--json"]
     if body.sahne is not None:
@@ -209,9 +215,10 @@ async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
             label=f"Senaryo: {slug}",
             slug=slug,
             is_gpu=True,
+            wait_timeout_s=15.0,
         )
         return {"job_id": job.job_id, "status": job.status, "stream_url": f"/api/jobs/{job.job_id}/stream"}
-    await _hikaye(args, timeout=SCENARIO_TIMEOUT_SN)
+    await _hikaye(args, timeout=SCENARIO_TIMEOUT_SN, gpu_label=f"Senaryo: {slug}", wait_timeout_s=15.0)
     return await _state(slug)
 
 

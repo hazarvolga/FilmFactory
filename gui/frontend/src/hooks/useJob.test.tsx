@@ -119,4 +119,33 @@ describe('SSE EventSource abonelik temizliği', () => {
     unmount();
     expect(unsub2).toHaveBeenCalledTimes(1);
   });
+
+  it('useConfirmedJob 409 Conflict aldığında busyNotice alanını doldurur ve temizleyebilir', async () => {
+    const detail = 'Yerel AI/GPU motoru şu anda meşgul: MiniMax H3 Çekim (22 sn). Bitince tekrar deneyin.';
+    const notify = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 409,
+        statusText: 'Conflict',
+        text: async () => JSON.stringify({ detail }),
+      }) as Response),
+    );
+
+    const { result } = renderHook(() => useConfirmedJob(notify));
+
+    await act(async () => {
+      await result.current.prepare('/api/projects/demo/keyframes/generate', { shot_id: 'S01' }, 'S01 keyframe');
+    });
+
+    expect(result.current.busyNotice).toBe(detail);
+    expect(result.current.pending).toBeNull();
+    expect(notify).toHaveBeenCalledWith(detail);
+
+    act(() => {
+      result.current.clearBusyNotice();
+    });
+    expect(result.current.busyNotice).toBeNull();
+  });
 });

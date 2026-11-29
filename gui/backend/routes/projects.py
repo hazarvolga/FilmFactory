@@ -18,10 +18,15 @@ from ..brief_draft import draft_brief, unload_model
 from ..config import FILMLER_DIR
 from ..continuity_draft import draft_continuity, enrich_draft
 from ..editors import link_shots, save_aspect, save_brief, save_continuity
-from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
+from ..guards import (
+    film_arg,
+    get_project_dir,
+    gpu_coordinator,
+    resolve_project_path,
+    validate_slug,
+)
 from ..readers import list_projects, read_brief, read_continuity, read_project_state
 from ..runner import runner
-from .intent import _image_job_running
 from .story import save_story_text
 
 router = APIRouter(tags=["projects"])
@@ -107,15 +112,14 @@ async def post_brief_draft(slug: str, body: BriefDraftRequest) -> dict[str, Any]
     """Draft brief fields from the director's story text (local language model).
     The brief itself is never saved here; the story text is kept in 00_brief/anlatim.md when `kaydet` is set."""
     validate_slug(slug)
-    if _image_job_running():
-        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
-    try:
-        fields = await asyncio.to_thread(draft_brief, body.cumle)
-        if body.kaydet:
-            await save_story_text(slug, body.cumle)
-        return {"fields": fields}
-    finally:
-        await asyncio.to_thread(unload_model)
+    async with gpu_coordinator.lease(f"Brief taslagi: {slug}", kind="mlx", wait_timeout_s=15.0):
+        try:
+            fields = await asyncio.to_thread(draft_brief, body.cumle)
+            if body.kaydet:
+                await save_story_text(slug, body.cumle)
+            return {"fields": fields}
+        finally:
+            await asyncio.to_thread(unload_model)
 
 
 @router.put("/projects/{slug}/brief")
@@ -219,17 +223,16 @@ async def post_continuity_draft(slug: str) -> dict[str, Any]:
     """Continuity suggestions from brief + shot list (local language model), then every card is enriched with its own
     tab profile and the screenplay evidence (same core as "AI ile Oner"). Nothing is saved."""
     validate_slug(slug)
-    if _image_job_running():
-        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
     brief_md = read_brief(slug).get("brief_md", "")
     sl_path = resolve_project_path(slug, "03_previz/shotlist.json", must_exist=False)
     shots = json.loads(sl_path.read_text(encoding="utf-8")).get("shots", []) if sl_path.exists() else []
-    try:
-        anlatim = read_brief(slug).get("anlatim", "") + _screenplay_summary(slug)
-        taslak = await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim)
-        return await asyncio.to_thread(enrich_draft, get_project_dir(slug), taslak)
-    finally:
-        await asyncio.to_thread(unload_model)
+    async with gpu_coordinator.lease(f"Sureklilik taslagi: {slug}", kind="mlx", wait_timeout_s=15.0):
+        try:
+            anlatim = read_brief(slug).get("anlatim", "") + _screenplay_summary(slug)
+            taslak = await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim)
+            return await asyncio.to_thread(enrich_draft, get_project_dir(slug), taslak)
+        finally:
+            await asyncio.to_thread(unload_model)
 
 
 class ShotLinksRequest(BaseModel):
@@ -271,7 +274,7 @@ def _parse_arsiv_json(out: str) -> dict[str, Any]:
 
 
 def _slug_busy(slug: str) -> bool:
-    if _image_job_running():
+    if gpu_coordinator.current_status()["busy"]:
         return True
     return any(j.get("status") == "running" and j.get("slug") == slug for j in runner.list_jobs())
 

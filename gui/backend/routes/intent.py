@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -67,17 +66,19 @@ def _check_id(value: str, what: str) -> str:
     return value
 
 
-def _image_job_running() -> bool:
-    """A running sd-cli holds the GPU; loading the language model next to it risks memory.
-    Matches the process name exactly (-x): `-f` also matched any shell whose command line merely mentioned sd-cli."""
-    try:
-        return subprocess.run(["pgrep", "-x", "sd-cli"], capture_output=True, timeout=5, check=False).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
-
-
-async def _niyet_json(args: list[str], timeout: float = 30.0) -> Any:
-    code, out, err = await runner.run_capture("niyet", [*args, "--json"], timeout=timeout)
+async def _niyet_json(
+    args: list[str],
+    timeout: float = 30.0,
+    *,
+    gpu_label: str | None = None,
+    wait_timeout_s: float = 0.0,
+) -> Any:
+    kwargs: dict[str, Any] = {"timeout": timeout}
+    if gpu_label is not None:
+        kwargs["gpu_label"] = gpu_label
+        kwargs["gpu_kind"] = "mlx"
+        kwargs["wait_timeout_s"] = wait_timeout_s
+    code, out, err = await runner.run_capture("niyet", [*args, "--json"], **kwargs)
     if code != 0:
         raise HTTPException(status_code=409, detail=skill_error(out, err))
     try:
@@ -150,10 +151,13 @@ async def write_intent(slug: str, shot_id: str, body: IntentWriteRequest) -> dic
     _check_id(shot_id, "plan")
     if not body.soz.strip():
         raise HTTPException(status_code=422, detail="Planin tarifi bos olamaz: yonetmenin cumlesini yazin.")
-    if _image_job_running():
-        raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
     args = ["yaz", film_arg(slug), shot_id, body.soz.strip(), *(["--yeniden"] if body.yeniden else [])]
-    result = await _niyet_json(args, timeout=MODEL_TIMEOUT_SN)
+    result = await _niyet_json(
+        args,
+        timeout=MODEL_TIMEOUT_SN,
+        gpu_label=f"Niyet yaz ({shot_id}): {slug}",
+        wait_timeout_s=15.0,
+    )
     return {"result": result, "intent": await intent_overview(slug)}
 
 
@@ -161,15 +165,20 @@ async def write_intent(slug: str, shot_id: str, body: IntentWriteRequest) -> dic
 async def correct_intent(slug: str, shot_id: str, body: IntentCorrectRequest) -> dict[str, Any]:
     validate_slug(slug)
     _check_id(shot_id, "plan")
+    gpu_label: str | None = None
     if body.alan:
         args = ["duzelt", film_arg(slug), shot_id, "--alan", body.alan, "--deger", body.deger or ""]
     elif body.soz and body.soz.strip():
-        if _image_job_running():
-            raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
         args = ["duzelt", film_arg(slug), shot_id, body.soz.strip()]
+        gpu_label = f"Niyet duzelt ({shot_id}): {slug}"
     else:
         raise HTTPException(status_code=422, detail="Duzeltme cumlesi ya da alan/deger gerekli.")
-    result = await _niyet_json(args, timeout=MODEL_TIMEOUT_SN)
+    result = await _niyet_json(
+        args,
+        timeout=MODEL_TIMEOUT_SN,
+        gpu_label=gpu_label,
+        wait_timeout_s=15.0 if gpu_label else 0.0,
+    )
     return {"result": result, "intent": await intent_overview(slug)}
 
 

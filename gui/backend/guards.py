@@ -12,8 +12,11 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import HTTPException
 
@@ -109,25 +112,46 @@ def _pid_alive(pid: int) -> bool:
 
 
 class GPUJobCoordinator:
-    """Enforces single-GPU job execution across in-process lock, gpu.lock, and OS pgrep."""
+    """Enforces single-GPU/MLX execution across in-process condition, gpu.lock, and OS pgrep."""
 
     def __init__(self) -> None:
-        self._lock = asyncio.Lock()
+        self._cond = asyncio.Condition()
+        self._held: bool = False
         self.active_job_id: str | None = None
         self.active_job_label: str | None = None
+        self.active_kind: Literal["mlx", "gpu"] | None = None
         self.started_at: float | None = None
+        self.waiters: int = 0
+
+    @property
+    def is_locked(self) -> bool:
+        return self._held
+
+    def busy_error(self, label: str | None = None, elapsed_s: int | None = None) -> HTTPException:
+        active_label = label or self.active_job_label or self.active_job_id or "aktif iş"
+        elapsed = elapsed_s if elapsed_s is not None else (int(time.time() - self.started_at) if self.started_at else 0)
+        return HTTPException(
+            status_code=409,
+            detail=f"Yerel AI/GPU motoru şu anda meşgul: {active_label} ({elapsed} sn). Bitince tekrar deneyin.",
+        )
 
     def current_status(self) -> dict[str, Any]:
         ext = detect_external_gpu_process()
         lock_info = self._read_lockfile()
-        busy = self._lock.locked() or ext is not None or lock_info is not None
+        busy = self._held or ext is not None or lock_info is not None
         elapsed_s = int(time.time() - self.started_at) if self.started_at else 0
+        active_kind: Literal["mlx", "gpu"] | None = self.active_kind
+        if active_kind is None and (ext is not None or lock_info is not None):
+            raw_kind = (lock_info or {}).get("kind")
+            active_kind = raw_kind if raw_kind in ("mlx", "gpu") else "gpu"
         return {
             "busy": busy,
             "external_sd_cli_running": ext is not None,
             "external_process": ext,
             "active_job_id": self.active_job_id or (lock_info or {}).get("job_id"),
             "active_job_label": self.active_job_label or ext or (lock_info or {}).get("label"),
+            "active_kind": active_kind,
+            "waiters": self.waiters,
             "elapsed_s": elapsed_s,
         }
 
@@ -144,29 +168,48 @@ class GPUJobCoordinator:
             logger.debug("GPU lockfile read failed: %s", exc)
         return None
 
-    async def acquire(self, job_id: str, label: str) -> None:
-        if self._lock.locked():
-            raise HTTPException(
-                status_code=409,
-                detail=f"GPU su anda mesgul: {self.active_job_label or self.active_job_id}. Ayni anda tek GPU isi calisabilir.",
-            )
-        await self._lock.acquire()
+    async def acquire(
+        self,
+        job_id: str,
+        label: str,
+        *,
+        kind: Literal["mlx", "gpu"] = "gpu",
+        wait_timeout_s: float = 0.0,
+    ) -> None:
+        async with self._cond:
+            if self._held:
+                if self.active_kind == "mlx" and wait_timeout_s > 0:
+                    self.waiters += 1
+                    deadline = time.monotonic() + wait_timeout_s
+                    try:
+                        while self._held and self.active_kind == "mlx":
+                            remaining = deadline - time.monotonic()
+                            if remaining <= 0:
+                                break
+                            try:
+                                await asyncio.wait_for(self._cond.wait(), timeout=remaining)
+                            except TimeoutError:
+                                break
+                    finally:
+                        self.waiters -= 1
+                if self._held:
+                    raise self.busy_error()
+            # Reserve slot atomically before releasing condition lock (prevents TOCTOU race).
+            self._held = True
+            self.active_job_id = job_id
+            self.active_job_label = label
+            self.active_kind = kind
+            self.started_at = time.time()
+
         try:
             ext = await asyncio.to_thread(detect_external_gpu_process)
             if ext:
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Baska bir GPU islemi aktif ({ext}). Tamamlanana kadar yeni GPU isi baslatilmaz.",
-                )
+                raise self.busy_error(label=ext, elapsed_s=0)
             lock_info = self._read_lockfile()
             if lock_info:
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"GPU kilit dosyasi aktif ({lock_info.get('label', 'bilinmeyen is')}).",
-                )
-            self.active_job_id = job_id
-            self.active_job_label = label
-            self.started_at = time.time()
+                started = lock_info.get("started_at")
+                elapsed = int(time.time() - started) if isinstance(started, (int, float)) else 0
+                raise self.busy_error(label=str(lock_info.get("label") or "bilinmeyen iş"), elapsed_s=elapsed)
             try:
                 CONFIG_DIR.mkdir(parents=True, exist_ok=True)
                 GPU_LOCK_FILE.write_text(
@@ -174,6 +217,7 @@ class GPUJobCoordinator:
                         "pid": os.getpid(),
                         "job_id": job_id,
                         "label": label,
+                        "kind": kind,
                         "started_at": self.started_at,
                     }),
                     encoding="utf-8",
@@ -181,15 +225,37 @@ class GPUJobCoordinator:
             except (OSError, TypeError, ValueError) as exc:
                 logger.debug("GPU lockfile write failed: %s", exc)
         except BaseException:
-            if self._lock.locked():
-                self._lock.release()
+            self.release(job_id)
             raise
 
+    @asynccontextmanager
+    async def lease(
+        self,
+        label: str,
+        *,
+        kind: Literal["mlx", "gpu"] = "mlx",
+        wait_timeout_s: float = 0.0,
+    ) -> AsyncIterator[str]:
+        job_id = f"{kind}-{uuid.uuid4().hex[:8]}"
+        await self.acquire(job_id, label, kind=kind, wait_timeout_s=wait_timeout_s)
+        try:
+            yield job_id
+        finally:
+            self.release(job_id)
+
+    async def _notify_all(self) -> None:
+        async with self._cond:
+            self._cond.notify_all()
+
     def release(self, job_id: str) -> None:
+        changed = False
         if self.active_job_id == job_id:
             self.active_job_id = None
             self.active_job_label = None
+            self.active_kind = None
             self.started_at = None
+            self._held = False
+            changed = True
             try:
                 if GPU_LOCK_FILE.exists():
                     data = json.loads(GPU_LOCK_FILE.read_text(encoding="utf-8"))
@@ -197,9 +263,10 @@ class GPUJobCoordinator:
                         GPU_LOCK_FILE.unlink(missing_ok=True)
             except (OSError, ValueError) as exc:
                 logger.debug("GPU lockfile cleanup failed: %s", exc)
-        if self._lock.locked():
+        if changed:
             try:
-                self._lock.release()
+                loop = asyncio.get_running_loop()
+                loop.create_task(self._notify_all())
             except RuntimeError:
                 pass
 

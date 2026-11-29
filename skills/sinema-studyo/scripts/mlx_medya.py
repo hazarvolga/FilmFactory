@@ -26,14 +26,13 @@ import os
 import subprocess
 import sys
 import tempfile
-import urllib.error
 import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _mlx_istemci  # noqa: E402
 import _ortak  # noqa: E402
 
-BASE = _ortak.mlx_url()
 KATMAN_BOYUT = {"taslak": (640, 384), "orta": (960, 544), "kilit": (1344, 768)}
 UC = {"image": "/v1/images/generations", "music": "/v1/audio/music-generations",
       "sound": "/v1/audio/sound-generations", "speech": "/v1/audio/speech",
@@ -47,10 +46,9 @@ def hata(msg, kod=1):
 
 def modeller():
     try:
-        with urllib.request.urlopen(BASE + "/v1/models", timeout=5) as r:
-            return json.load(r).get("data", [])
-    except (urllib.error.URLError, OSError) as e:
-        hata(f"MLX-Serve'e ulasilamadi ({BASE}): {e}. MLX-Serve.app'i ac ve modeli yukle.")
+        return _mlx_istemci.modeller_listele(timeout=5, urlopen_fn=urllib.request.urlopen)
+    except _mlx_istemci.MlxHatasi as e:
+        hata(e.mesaj)
 
 
 def model_sec(yetenek, zorla=None, dry=False):
@@ -79,57 +77,38 @@ def istek(yol, govde, dry, timeout=1800):
     if dry:
         kisa = {k: (v[:40] + "...<base64>") if k in ("image", "src_audio", "ref_audio") and isinstance(v, str) else v
                 for k, v in govde.items()}
-        print(f"DRY-RUN POST {BASE}{yol}\n{json.dumps(kisa, ensure_ascii=False, indent=2)}")
+        print(f"DRY-RUN POST {_ortak.mlx_url()}{yol}\n{json.dumps(kisa, ensure_ascii=False, indent=2)}")
         return None
-    req = urllib.request.Request(BASE + yol, data=json.dumps(govde).encode("utf-8"),
-                                 headers={"content-type": "application/json"}, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read(), r.headers.get("content-type", "")
-    except urllib.error.HTTPError as e:
-        hata(f"{yol} HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:400]}")
-    except (urllib.error.URLError, OSError) as e:
-        hata(f"{yol}: {e}")
+        return _mlx_istemci.post_json(
+            yol,
+            govde,
+            hedef_model=govde.get("model") if isinstance(govde, dict) else None,
+            timeout=timeout,
+            urlopen_fn=urllib.request.urlopen,
+        )
+    except _mlx_istemci.MlxHatasi as e:
+        hata(e.mesaj)
 
 
 def _gorsel_mime(dosya, veri):
     """Dosya icerigi (magic bytes) veya uzantidan gercek gorsel MIME turunu doner."""
-    if veri.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if veri.startswith(b"RIFF") and veri[8:12] == b"WEBP":
-        return "image/webp"
-    if veri.startswith(b"\x89PNG"):
-        return "image/png"
-    ext = Path(dosya).suffix.lower()
-    if ext in (".jpg", ".jpeg"):
-        return "image/jpeg"
-    if ext == ".webp":
-        return "image/webp"
-    return "image/png"
+    return _mlx_istemci._gorsel_mime(dosya, veri)
 
 
 def istek_form(yol, alanlar, dosyalar, timeout=1800):
     """multipart/form-data POST. alanlar: {ad: metin}; dosyalar: [(alan_adi, yol)]. Donus: (govde, content-type)."""
-    sinir = "ff" + os.urandom(12).hex()
-    parca = []
-    for k, v in alanlar.items():
-        parca.append(f'--{sinir}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8"))
-    for alan, dosya in dosyalar:
-        ad = Path(dosya).name
-        veri = Path(dosya).read_bytes()
-        mime = _gorsel_mime(dosya, veri)
-        parca.append((f'--{sinir}\r\nContent-Disposition: form-data; name="{alan}"; filename="{ad}"\r\n'
-                      f"Content-Type: {mime}\r\n\r\n").encode("utf-8") + veri + b"\r\n")
-    parca.append(f"--{sinir}--\r\n".encode("utf-8"))
-    req = urllib.request.Request(BASE + yol, data=b"".join(parca), method="POST",
-                                 headers={"content-type": f"multipart/form-data; boundary={sinir}"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read(), r.headers.get("content-type", "")
-    except urllib.error.HTTPError as e:
-        hata(f"{yol} HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:400]}")
-    except (urllib.error.URLError, OSError) as e:
-        hata(f"{yol}: {e}")
+        return _mlx_istemci.post_multipart(
+            yol,
+            alanlar,
+            dosyalar,
+            hedef_model=alanlar.get("model") if isinstance(alanlar, dict) else None,
+            timeout=timeout,
+            urlopen_fn=urllib.request.urlopen,
+        )
+    except _mlx_istemci.MlxHatasi as e:
+        hata(e.mesaj)
 
 
 def atla(out, yeniden):

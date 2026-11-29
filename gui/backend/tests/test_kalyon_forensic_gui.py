@@ -113,7 +113,13 @@ def test_queue_start_unloads_mlx_and_preflight_respects_config_limit(monkeypatch
     monkeypatch.setattr(queue_route, "collect_telemetry", AsyncMock(return_value={"ram": {"available_gb": 30.0, "mlx_serve_rss_gb": 1.0}}))
     monkeypatch.setattr(queue_route.runner, "run_capture", AsyncMock(return_value=(0, "dry ok", "")))
     fake_job = JobRecord(job_id="q1", subcommand="kuyruk", command_label="q", argv=["kuyruk"], is_gpu=True)
-    monkeypatch.setattr(queue_route.runner, "start_job", AsyncMock(return_value=fake_job))
+
+    async def _fake_start(*_args, pre_start=None, **_kwargs):
+        if pre_start is not None:
+            await pre_start()
+        return fake_job
+
+    monkeypatch.setattr(queue_route.runner, "start_job", AsyncMock(side_effect=_fake_start))
 
     r_dry = client.post("/api/queue/start", json={"dry_run": True})
     assert r_dry.status_code == 200
