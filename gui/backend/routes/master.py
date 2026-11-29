@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+import subprocess
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from ..config import FILMFACTORY_ROOT
 from ..editors import sync_edit_clips_from_selected
 from ..guards import (
     dry_run_store,
@@ -365,3 +368,43 @@ async def run_license_report(slug: str, body: LicenseReportRequest) -> dict[str,
         "stderr": err.strip(),
         "master": read_master(slug),
     }
+
+
+_COLAB_NOTEBOOK_REL = "colab/seedvr2_4k_upscale.ipynb"
+_COLAB_URL = "https://colab.research.google.com/"
+
+
+@router.get("/projects/{slug}/master/colab-notebook")
+async def get_colab_notebook(slug: str) -> dict[str, Any]:
+    """Returns Google Colab A100 SeedVR2-3B 4K notebook availability, path, and Colab launch URL."""
+    validate_slug(slug)
+    nb_path = FILMFACTORY_ROOT / "colab" / "seedvr2_4k_upscale.ipynb"
+    return {
+        "ok": True,
+        "exists": nb_path.is_file(),
+        "path": str(nb_path),
+        "rel_path": _COLAB_NOTEBOOK_REL,
+        "colab_url": _COLAB_URL,
+    }
+
+
+@router.post("/projects/{slug}/master/colab-reveal")
+async def reveal_colab_notebook(slug: str) -> dict[str, Any]:
+    """Reveals colab/seedvr2_4k_upscale.ipynb in macOS Finder."""
+    validate_slug(slug)
+    nb_path = FILMFACTORY_ROOT / "colab" / "seedvr2_4k_upscale.ipynb"
+    if not nb_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Colab notebook bulunamadı (colab/seedvr2_4k_upscale.ipynb).",
+        )
+    proc = await asyncio.to_thread(
+        subprocess.run,
+        ["open", "-R", str(nb_path)],
+        capture_output=True,
+        text=True,
+        timeout=5.0,
+    )
+    if proc.returncode != 0:
+        raise HTTPException(status_code=500, detail=proc.stderr.strip() or "Finder açılamadı.")
+    return {"ok": True, "path": str(nb_path), "colab_url": _COLAB_URL}

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Literal
 
@@ -97,6 +99,25 @@ _CLOUD_PROVIDERS: list[dict[str, Any]] = [
     },
 ]
 _CLOUD_BY_ID = {p["id"]: p for p in _CLOUD_PROVIDERS}
+
+
+def get_cloud_api_key(provider: str) -> str:
+    """Returns configured cloud API key (saved store first, then environment variable)."""
+    meta = _CLOUD_BY_ID.get(provider)
+    if not meta or meta.get("auth_type") != "api_key":
+        return ""
+    store = _read_cloud_store()
+    saved = store.get(provider, "").strip()
+    env_val = os.environ.get(meta["env_var"], "").strip() if meta.get("env_var") else ""
+    return saved or env_val
+
+
+def _import_bulut_motor() -> Any:
+    scripts_dir = str(SINEMA_PY.parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import bulut_motor  # type: ignore[import-not-found]
+    return bulut_motor
 
 
 def _mask_secret(raw: str) -> str:
@@ -323,19 +344,60 @@ async def test_cloud_api(provider: str) -> dict[str, Any]:
     if provider not in _CLOUD_BY_ID:
         raise HTTPException(status_code=404, detail=f"Bilinmeyen sağlayıcı: {provider}")
     meta = _CLOUD_BY_ID[provider]
-    if meta["auth_type"] == "cli_oauth":
-        colab_bin = shutil.which("colab") or shutil.which("google-colab-cli")
-        gcloud_bin = shutil.which("gcloud")
-        if colab_bin or gcloud_bin:
-            return {"ok": True, "message": f"CLI bulundu: {Path(colab_bin or gcloud_bin).name}. A100 oturumu hazır."}
-        return {"ok": False, "message": "google-colab-cli veya gcloud bulunamadı. Kurulum: uv tool install google-colab-cli"}
-    store = _read_cloud_store()
-    active = store.get(provider, "").strip() or (os.environ.get(meta["env_var"], "").strip() if meta["env_var"] else "")
-    if not active:
-        return {"ok": False, "message": "Kayıtlı API anahtarı yok. Önce anahtarı kaydedin."}
-    if len(active) < 12 or " " in active:
-        return {"ok": False, "message": "Anahtar biçimi beklenenden kısa veya boşluk içeriyor."}
-    return {"ok": True, "message": f"Anahtar doğrulandı ({_mask_secret(active)} · 0600 yerel kasa)."}
+    active = ""
+    if meta["auth_type"] == "api_key":
+        active = get_cloud_api_key(provider)
+        if not active:
+            return {"ok": False, "provider": provider, "message": "Kayıtlı API anahtarı yok. Önce anahtarı kaydedin."}
+        if len(active) < 12 or " " in active:
+            return {"ok": False, "provider": provider, "message": "Anahtar biçimi beklenenden kısa veya boşluk içeriyor."}
+
+    def _run_real_test() -> dict[str, Any]:
+        try:
+            bm = _import_bulut_motor()
+            fn = getattr(bm, "test_baglanti", None)
+            if callable(fn):
+                prev_path = getattr(bm, "CLOUD_APIS_PATH", None)
+                if prev_path is not None:
+                    bm.CLOUD_APIS_PATH = _CLOUD_APIS_PATH
+                try:
+                    params = inspect.signature(fn).parameters
+                    if "api_key" in params and meta["auth_type"] == "api_key":
+                        res = fn(provider, api_key=active)
+                    else:
+                        res = fn(provider)
+                finally:
+                    if prev_path is not None:
+                        bm.CLOUD_APIS_PATH = prev_path
+                if isinstance(res, dict):
+                    ok = bool(res.get("ok"))
+                    msg = str(res.get("message") or res.get("mesaj") or ("Bağlantı başarılı." if ok else "Bağlantı başarısız."))
+                elif isinstance(res, (tuple, list)) and len(res) >= 2:
+                    ok = bool(res[0])
+                    msg = str(res[1])
+                else:
+                    ok = bool(res)
+                    msg = "Bağlantı doğrulandı." if ok else "Bağlantı başarısız."
+                if active and active in msg:
+                    msg = msg.replace(active, _mask_secret(active))
+                return {"ok": ok, "provider": provider, "message": msg}
+        except ImportError:
+            pass
+        except Exception as exc:
+            msg = str(exc)
+            if active and active in msg:
+                msg = msg.replace(active, _mask_secret(active))
+            return {"ok": False, "provider": provider, "message": f"Bağlantı testi hatası: {msg}"}
+
+        if meta["auth_type"] == "cli_oauth":
+            colab_bin = shutil.which("colab") or shutil.which("google-colab-cli")
+            gcloud_bin = shutil.which("gcloud")
+            if colab_bin or gcloud_bin:
+                return {"ok": True, "provider": provider, "message": f"CLI bulundu: {Path(colab_bin or gcloud_bin).name}. A100 oturumu hazır."}
+            return {"ok": False, "provider": provider, "message": "google-colab-cli veya gcloud bulunamadı. Kurulum: uv tool install google-colab-cli"}
+        return {"ok": True, "provider": provider, "message": f"Anahtar doğrulandı ({_mask_secret(active)} · 0600 yerel kasa)."}
+
+    return await asyncio.to_thread(_run_real_test)
 
 
 @router.get("/system/quality-policy")
@@ -447,8 +509,8 @@ _MCP_TOOLS_SUMMARY = [
 
 def _mcp_server_entry() -> dict[str, Any]:
     return {
-        "command": str(PYTHON_BIN),
-        "args": [str(WORKSPACE_ROOT / "mcp" / "filmfactory_mcp.py")],
+        "command": str(VENV_PYTHON),
+        "args": [str(FILMFACTORY_ROOT / "mcp" / "filmfactory_mcp.py")],
         "env": {"FILMFACTORY_API_URL": "http://127.0.0.1:8742"},
     }
 
@@ -483,7 +545,7 @@ def _is_mcp_configured(kind: str, path: Path) -> bool:
 def _collect_mcp_status() -> dict[str, Any]:
     import importlib.util
 
-    server_path = WORKSPACE_ROOT / "mcp" / "filmfactory_mcp.py"
+    server_path = FILMFACTORY_ROOT / "mcp" / "filmfactory_mcp.py"
     sdk_installed = importlib.util.find_spec("mcp") is not None
     entry = _mcp_server_entry()
     clients = []

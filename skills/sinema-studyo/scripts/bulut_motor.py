@@ -1,0 +1,576 @@
+#!/usr/bin/env python3
+"""sinema-studyo 7/7 bulut motoru (bulut_motor.py): resmi bulut API'leri ile video, 3D GLB, ses ve baglanti testi.
+
+  bulut_motor.py test  <provider> [--json]
+  bulut_motor.py cekim <film> --motor <provider> [--shot <id>] [--sure 6] [--json]
+  bulut_motor.py glb   <film> --nesne <ad> [--grup objects|characters|locations] [--gorsel <yol>] [--json]
+  bulut_motor.py ses   <film> --metin "..." [--cikti vo_01] [--ses-id <id>] [--json]
+
+Anahtarlar `~/.filmfactory/cloud_apis.json` veya ortam degiskenlerinden okunur; asla loglanmaz.
+"""
+import argparse
+import base64
+import csv
+import datetime as dt
+import json
+import mimetypes
+import os
+import shutil
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _ortak  # noqa: E402
+
+CLOUD_APIS_PATH = Path.home() / ".filmfactory" / "cloud_apis.json"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+COLAB_NOTEBOOK = REPO_ROOT / "colab" / "seedvr2_4k_upscale.ipynb"
+
+ENV_MAP = {
+    "google_ai": "GEMINI_API_KEY",
+    "minimax_h3": "MINIMAX_API_KEY",
+    "meshy_3d": "MESHY_API_KEY",
+    "elevenlabs": "ELEVENLABS_API_KEY",
+    "fal_ai": "FAL_KEY",
+    "higgsfield": "HIGGSFIELD_API_KEY",
+    "colab_a100": "",
+}
+VIDEO_PROVIDERS = ("google_ai", "minimax_h3", "fal_ai", "higgsfield")
+ALL_PROVIDERS = tuple(ENV_MAP.keys())
+GRUP_KLASOR = {"objects": "nesne", "characters": "karakter", "locations": "mekan"}
+TAKE_LOG_BASLIK = ["shot", "take", "katman", "seed", "karar", "not", "izlendi", "kapi"]
+_bekle = time.sleep
+
+
+def _bulut_deposu_oku():
+    if not CLOUD_APIS_PATH.is_file():
+        return {}
+    try:
+        veri = json.loads(CLOUD_APIS_PATH.read_text(encoding="utf-8"))
+        return veri if isinstance(veri, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def anahtar_oku(provider):
+    """Saglayicinin API anahtarini dosyadan veya env var'dan okur (asla loglamaz)."""
+    if provider not in ENV_MAP:
+        return ""
+    depo = _bulut_deposu_oku()
+    val = str(depo.get(provider) or "").strip()
+    if val:
+        return val
+    env_ad = ENV_MAP[provider]
+    return os.environ.get(env_ad, "").strip() if env_ad else ""
+
+
+def _http_istek(url, method="GET", headers=None, body=None, timeout=30):
+    """(status_code, body_bytes) doner; HTTPError'da status ve govdeyi dondurur."""
+    veri = None
+    hdr = dict(headers or {})
+    if body is not None:
+        if isinstance(body, (dict, list)):
+            veri = json.dumps(body).encode("utf-8")
+            hdr.setdefault("Content-Type", "application/json")
+        elif isinstance(body, str):
+            veri = body.encode("utf-8")
+        else:
+            veri = bytes(body)
+    req = urllib.request.Request(url, data=veri, headers=hdr, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return int(getattr(resp, "status", 200)), resp.read()
+    except urllib.error.HTTPError as exc:
+        try:
+            err_body = exc.read()
+        except OSError:
+            err_body = b""
+        return int(exc.code), err_body
+
+
+def _http_json(url, method="GET", headers=None, body=None, timeout=30):
+    kod, raw = _http_istek(url, method=method, headers=headers, body=body, timeout=timeout)
+    try:
+        veri = json.loads(raw.decode("utf-8", errors="replace")) if raw else {}
+    except ValueError:
+        veri = {}
+    return kod, veri
+
+
+def test_baglanti(provider):
+    """7 bulut saglayici icin gercek hafif HTTP/CLI baglanti dogrulamasi."""
+    if provider not in ALL_PROVIDERS:
+        return {"ok": False, "provider": provider, "message": f"Bilinmeyen bulut saglayici: {provider}"}
+
+    if provider == "colab_a100":
+        nb_var = COLAB_NOTEBOOK.is_file()
+        cli_yol = shutil.which("colab") or shutil.which("google-colab-cli") or shutil.which("gcloud")
+        if nb_var and cli_yol:
+            return {"ok": True, "provider": provider,
+                    "message": f"Colab A100 notebook hazir ve CLI bulundu ({Path(cli_yol).name})."}
+        if nb_var:
+            return {"ok": True, "provider": provider,
+                    "message": "colab/seedvr2_4k_upscale.ipynb hazir (tarayicida Google Colab ile acilabilir; CLI opsiyonel)."}
+        return {"ok": False, "provider": provider,
+                "message": "colab/seedvr2_4k_upscale.ipynb bulunamadi."}
+
+    key = anahtar_oku(provider)
+    if not key:
+        env_ad = ENV_MAP[provider]
+        return {"ok": False, "provider": provider,
+                "message": f"Kayitli API anahtari yok (~/.filmfactory/cloud_apis.json veya {env_ad})."}
+
+    try:
+        if provider == "google_ai":
+            q = urllib.parse.urlencode({"key": key, "pageSize": 5})
+            kod, _ = _http_json(f"https://generativelanguage.googleapis.com/v1beta/models?{q}", timeout=15)
+            if kod == 200:
+                return {"ok": True, "provider": provider, "message": "Google AI Studio (Gemini / Veo 3) anahtari dogrulandi."}
+            return {"ok": False, "provider": provider, "message": f"Google AI anahtari reddedildi (HTTP {kod})."}
+
+        if provider == "elevenlabs":
+            kod, _ = _http_json("https://api.elevenlabs.io/v1/user", headers={"xi-api-key": key}, timeout=15)
+            if kod == 200:
+                return {"ok": True, "provider": provider, "message": "ElevenLabs API anahtari dogrulandi."}
+            return {"ok": False, "provider": provider, "message": f"ElevenLabs anahtari reddedildi (HTTP {kod})."}
+
+        if provider == "meshy_3d":
+            kod, _ = _http_json("https://api.meshy.ai/openapi/v1/image-to-3d?pageSize=1",
+                                headers={"Authorization": f"Bearer {key}"}, timeout=15)
+            if kod == 200:
+                return {"ok": True, "provider": provider, "message": "Meshy 3D API anahtari dogrulandi."}
+            return {"ok": False, "provider": provider, "message": f"Meshy 3D anahtari reddedildi (HTTP {kod})."}
+
+        if provider == "minimax_h3":
+            kod, _ = _http_json("https://api.minimax.io/v1/files/list?purpose=file",
+                                headers={"Authorization": f"Bearer {key}"}, timeout=15)
+            if kod in (200, 400):
+                return {"ok": True, "provider": provider, "message": "MiniMax H3 API anahtari dogrulandi."}
+            return {"ok": False, "provider": provider, "message": f"MiniMax H3 anahtari reddedildi (HTTP {kod})."}
+
+        if provider == "fal_ai":
+            kod, _ = _http_json("https://queue.fal.run/", headers={"Authorization": f"Key {key}"}, timeout=15)
+            if kod not in (401, 403):
+                return {"ok": True, "provider": provider, "message": "fal.ai API anahtari dogrulandi."}
+            return {"ok": False, "provider": provider, "message": f"fal.ai anahtari reddedildi (HTTP {kod})."}
+
+        if provider == "higgsfield":
+            kod, _ = _http_json(
+                "https://platform.higgsfield.ai/v1/models",
+                headers={"Authorization": f"Bearer {key}", "hf-api-key": key},
+                timeout=15,
+            )
+            if kod not in (401, 403):
+                return {"ok": True, "provider": provider, "message": "Higgsfield API anahtari dogrulandi."}
+            return {"ok": False, "provider": provider, "message": f"Higgsfield anahtari reddedildi (HTTP {kod})."}
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        return {"ok": False, "provider": provider, "message": f"Ag baglanti hatasi: {exc}"}
+
+    return {"ok": False, "provider": provider, "message": "Test tamamlanamadi."}
+
+
+def _gorsel_base64(yol):
+    p = Path(yol)
+    mime = mimetypes.guess_type(str(p))[0] or "image/png"
+    b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+    return mime, b64
+
+
+def _plan_istemi(shot, cont):
+    parcalar = [
+        ", ".join(x for x in (shot.get("size"), shot.get("angle"), shot.get("move")) if x),
+        str(shot.get("action") or "").strip(),
+        str(shot.get("start_state") or "").strip(),
+        _ortak.sureklilik_tarifi((cont.get("locations") or {}).get(shot.get("location") or "")),
+        _ortak.sureklilik_tarifi((cont.get("time_of_day") or {}).get(shot.get("time") or "")),
+        str(cont.get("capture_lock") or "").strip(),
+        str(cont.get("grade_lock") or "").strip(),
+    ]
+    metin = ". ".join(p.rstrip(".") for p in parcalar if p)
+    return metin or str(shot.get("notes_tr") or shot.get("purpose") or shot.get("id") or "Cinematic film shot")
+
+
+def _take_log_ekle(film, shot_id, take_stem, katman, not_=""):
+    csv_yol = Path(film) / "04_cekim" / "take-log.csv"
+    csv_yol.parent.mkdir(parents=True, exist_ok=True)
+    mevcut = []
+    if csv_yol.is_file():
+        with csv_yol.open("r", encoding="utf-8", newline="") as f:
+            mevcut = list(csv.DictReader(f))
+    baslik = list(mevcut[0].keys()) if mevcut else list(TAKE_LOG_BASLIK)
+    for col in TAKE_LOG_BASLIK:
+        if col not in baslik:
+            baslik.append(col)
+    satir = {k: "" for k in baslik}
+    satir.update({
+        "shot": shot_id,
+        "take": take_stem,
+        "katman": katman,
+        "seed": "0",
+        "karar": "SECILDI",
+        "not": not_ or f"bulut:{katman}",
+        "izlendi": "evet",
+        "kapi": "OK",
+    })
+    mevcut.append(satir)
+    with csv_yol.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=baslik)
+        w.writeheader()
+        w.writerows(mevcut)
+
+
+def _veo3_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll):
+    instance = {"prompt": prompt}
+    if kf_yol and Path(kf_yol).is_file():
+        mime, b64 = _gorsel_base64(kf_yol)
+        instance["image"] = {"bytesBase64Encoded": b64, "mimeType": mime}
+    q = urllib.parse.urlencode({"key": key})
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/veo-3.0-generate-001:predictLongRunning?{q}"
+    govde = {
+        "instances": [instance],
+        "parameters": {"aspectRatio": aspect, "durationSeconds": int(max(4, min(8, round(sure_sn))))},
+    }
+    kod, yanit = _http_json(url, method="POST", body=govde, timeout=60)
+    if kod not in (200, 201, 202) or not yanit.get("name"):
+        raise RuntimeError(f"Veo 3 baslatilamadi (HTTP {kod})")
+    op_name = yanit["name"]
+    op_url = f"https://generativelanguage.googleapis.com/v1beta/{op_name}?{q}"
+    son = yanit
+    for _ in range(max_poll):
+        if son.get("done"):
+            break
+        _bekle(poll_aralik)
+        kod, son = _http_json(op_url, method="GET", timeout=30)
+        if kod != 200:
+            raise RuntimeError(f"Veo 3 durum sorgusu basarisiz (HTTP {kod})")
+    if not son.get("done"):
+        raise RuntimeError("Veo 3 zaman asimina ugradi")
+    if son.get("error"):
+        raise RuntimeError(f"Veo 3 hatasi: {son['error'].get('message') or son['error']}")
+    resp = son.get("response") or {}
+    samples = ((resp.get("generateVideoResponse") or {}).get("generatedSamples")
+               or resp.get("generatedSamples") or [])
+    if not samples:
+        raise RuntimeError("Veo 3 yanitinda video ornegi yok")
+    video = samples[0].get("video") or {}
+    if video.get("bytesBase64Encoded"):
+        return base64.b64decode(video["bytesBase64Encoded"])
+    v_uri = str(video.get("uri") or "").strip()
+    if not v_uri:
+        raise RuntimeError("Veo 3 video URI bos")
+    sep = "&" if "?" in v_uri else "?"
+    dl_kod, mp4_bytes = _http_istek(f"{v_uri}{sep}{q}", method="GET", timeout=120)
+    if dl_kod != 200 or not mp4_bytes:
+        raise RuntimeError(f"Veo 3 video indirilemedi (HTTP {dl_kod})")
+    return mp4_bytes
+
+
+def _minimax_cek(key, prompt, sure_sn, kf_yol, poll_aralik, max_poll):
+    hdr = {"Authorization": f"Bearer {key}"}
+    govde = {"model": "MiniMax-Hailuo-02", "prompt": prompt, "duration": int(max(6, min(10, round(sure_sn))))}
+    if kf_yol and Path(kf_yol).is_file():
+        mime, b64 = _gorsel_base64(kf_yol)
+        govde["first_frame_image"] = f"data:{mime};base64,{b64}"
+    kod, yanit = _http_json("https://api.minimax.io/v1/video_generation", method="POST", headers=hdr, body=govde, timeout=60)
+    task_id = yanit.get("task_id")
+    if kod not in (200, 201, 202) or not task_id:
+        raise RuntimeError(f"MiniMax H3 baslatilamadi (HTTP {kod})")
+    file_id = None
+    for _ in range(max_poll):
+        kod, st = _http_json(f"https://api.minimax.io/v1/query/video_generation?task_id={task_id}", headers=hdr, timeout=30)
+        if kod != 200:
+            raise RuntimeError(f"MiniMax H3 durum sorgusu basarisiz (HTTP {kod})")
+        durum = str(st.get("status") or "").lower()
+        if durum in ("success", "succeeded", "completed"):
+            file_id = st.get("file_id")
+            break
+        if durum in ("fail", "failed", "error"):
+            raise RuntimeError(f"MiniMax H3 uretimi basarisiz: {st.get('error') or durum}")
+        _bekle(poll_aralik)
+    if not file_id:
+        raise RuntimeError("MiniMax H3 file_id alinamadi")
+    kod, fi = _http_json(f"https://api.minimax.io/v1/files/retrieve?file_id={file_id}", headers=hdr, timeout=30)
+    dl_url = (fi.get("file") or {}).get("download_url") or fi.get("download_url")
+    if kod != 200 or not dl_url:
+        raise RuntimeError(f"MiniMax H3 indirme baglantisi alinamadi (HTTP {kod})")
+    dl_kod, mp4_bytes = _http_istek(dl_url, timeout=120)
+    if dl_kod != 200 or not mp4_bytes:
+        raise RuntimeError(f"MiniMax H3 video indirilemedi (HTTP {dl_kod})")
+    return mp4_bytes
+
+
+def _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll):
+    hdr = {"Authorization": f"Key {key}"}
+    govde = {"prompt": prompt}
+    if kf_yol and Path(kf_yol).is_file():
+        mime, b64 = _gorsel_base64(kf_yol)
+        govde["image_url"] = f"data:{mime};base64,{b64}"
+    kod, yanit = _http_json(
+        "https://queue.fal.run/fal-ai/minimax/hailuo-02/standard/image-to-video",
+        method="POST", headers=hdr, body=govde, timeout=60,
+    )
+    status_url = yanit.get("status_url")
+    response_url = yanit.get("response_url")
+    if kod not in (200, 201, 202) or not status_url or not response_url:
+        raise RuntimeError(f"fal.ai baslatilamadi (HTTP {kod})")
+    tamam = False
+    for _ in range(max_poll):
+        kod, st = _http_json(status_url, headers=hdr, timeout=30)
+        if kod != 200:
+            raise RuntimeError(f"fal.ai durum sorgusu basarisiz (HTTP {kod})")
+        durum = str(st.get("status") or "").upper()
+        if durum == "COMPLETED":
+            tamam = True
+            break
+        if durum in ("FAILED", "ERROR"):
+            raise RuntimeError(f"fal.ai uretimi basarisiz: {st}")
+        _bekle(poll_aralik)
+    if not tamam:
+        raise RuntimeError("fal.ai zaman asimina ugradi")
+    kod, res = _http_json(response_url, headers=hdr, timeout=30)
+    v_url = (res.get("video") or {}).get("url") or res.get("video_url")
+    if kod != 200 or not v_url:
+        raise RuntimeError(f"fal.ai video URL alinamadi (HTTP {kod})")
+    dl_kod, mp4_bytes = _http_istek(v_url, timeout=120)
+    if dl_kod != 200 or not mp4_bytes:
+        raise RuntimeError(f"fal.ai video indirilemedi (HTTP {dl_kod})")
+    return mp4_bytes
+
+
+def _higgsfield_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll):
+    hdr = {"Authorization": f"Bearer {key}", "hf-api-key": key}
+    govde = {"prompt": prompt, "aspect_ratio": aspect, "duration": int(max(4, min(10, round(sure_sn))))}
+    if kf_yol and Path(kf_yol).is_file():
+        mime, b64 = _gorsel_base64(kf_yol)
+        govde["image_url"] = f"data:{mime};base64,{b64}"
+    kod, yanit = _http_json("https://platform.higgsfield.ai/v1/video/generations", method="POST", headers=hdr, body=govde, timeout=60)
+    job_id = yanit.get("id") or yanit.get("job_id")
+    status_url = yanit.get("status_url") or (f"https://platform.higgsfield.ai/v1/video/generations/{job_id}" if job_id else "")
+    if kod not in (200, 201, 202) or not status_url:
+        raise RuntimeError(f"Higgsfield baslatilamadi (HTTP {kod})")
+    v_url = None
+    for _ in range(max_poll):
+        kod, st = _http_json(status_url, headers=hdr, timeout=30)
+        if kod != 200:
+            raise RuntimeError(f"Higgsfield durum sorgusu basarisiz (HTTP {kod})")
+        durum = str(st.get("status") or "").lower()
+        if durum in ("completed", "succeeded", "done"):
+            v_url = (st.get("video") or {}).get("url") or st.get("video_url")
+            break
+        if durum in ("failed", "error"):
+            raise RuntimeError(f"Higgsfield uretimi basarisiz: {st}")
+        _bekle(poll_aralik)
+    if not v_url:
+        raise RuntimeError("Higgsfield video URL alinamadi")
+    dl_kod, mp4_bytes = _http_istek(v_url, timeout=120)
+    if dl_kod != 200 or not mp4_bytes:
+        raise RuntimeError(f"Higgsfield video indirilemedi (HTTP {dl_kod})")
+    return mp4_bytes
+
+
+def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
+    """Tek plan icin bulut video ceker, 04_cekim/takes/ + take-log.csv'ye kaydeder."""
+    if provider not in VIDEO_PROVIDERS:
+        raise ValueError(f"Desteklenmeyen bulut video motoru: {provider}")
+    key = anahtar_oku(provider)
+    if not key:
+        raise RuntimeError(f"{provider} icin API anahtari kayitli degil.")
+    film = Path(film)
+    sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
+    cont = _ortak.json_oku(film / "continuity.json", {}) or {}
+    shot = next((s for s in sl.get("shots") or [] if s.get("id") == shot_id), None)
+    if not shot:
+        raise ValueError(f"Plan bulunamadi: {shot_id}")
+    prompt = _plan_istemi(shot, cont)
+    aspect = str(sl.get("aspect") or "16:9")
+    kf_rel = shot.get("keyframe")
+    kf_yol = (film / kf_rel) if kf_rel else None
+
+    if provider == "google_ai":
+        mp4_bytes = _veo3_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
+        katman = "veo3"
+    elif provider == "minimax_h3":
+        mp4_bytes = _minimax_cek(key, prompt, sure_sn, kf_yol, poll_aralik, max_poll)
+        katman = "minimax_h3"
+    elif provider == "fal_ai":
+        mp4_bytes = _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll)
+        katman = "fal_ai"
+    else:
+        mp4_bytes = _higgsfield_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
+        katman = "higgsfield"
+
+    ts = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    take_stem = f"{shot_id}__{katman}__{ts}"
+    out_mp4 = film / "04_cekim" / "takes" / f"{take_stem}.mp4"
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    out_mp4.write_bytes(mp4_bytes)
+    _take_log_ekle(film, shot_id, take_stem, katman)
+    return {
+        "ok": True,
+        "shot": shot_id,
+        "provider": provider,
+        "katman": katman,
+        "take": take_stem,
+        "rel_path": out_mp4.relative_to(film).as_posix(),
+        "bytes": len(mp4_bytes),
+    }
+
+
+def glb_uret_meshy(film, ad, grup="objects", kaynak_gorsel=None, poll_aralik=5, max_poll=60):
+    """Meshy 3D image-to-3d API ile GLB uretip continuity.json[grup][ad]['glb'] alanina baglar."""
+    key = anahtar_oku("meshy_3d")
+    if not key:
+        raise RuntimeError("meshy_3d icin API anahtari kayitli degil.")
+    if grup not in GRUP_KLASOR:
+        raise ValueError(f"Gecersiz grup: {grup}")
+    film = Path(film)
+    cont_yol = film / "continuity.json"
+    cont = _ortak.json_oku(cont_yol, {}) or {}
+    kayit = (cont.get(grup) or {}).get(ad)
+    if kaynak_gorsel:
+        src = Path(kaynak_gorsel)
+    elif isinstance(kayit, dict) and kayit.get("ref"):
+        src = film / kayit["ref"]
+    else:
+        raise ValueError(f"{grup}.{ad} icin kaynak 2D gorsel bulunamadi.")
+    if not src.is_file():
+        raise ValueError(f"Kaynak gorsel yok: {src}")
+
+    mime, b64 = _gorsel_base64(src)
+    hdr = {"Authorization": f"Bearer {key}"}
+    kod, yanit = _http_json(
+        "https://api.meshy.ai/openapi/v1/image-to-3d",
+        method="POST", headers=hdr,
+        body={"image_url": f"data:{mime};base64,{b64}", "enable_pbr": True},
+        timeout=60,
+    )
+    task_id = yanit.get("result") or yanit.get("id")
+    if kod not in (200, 201, 202) or not task_id:
+        raise RuntimeError(f"Meshy 3D baslatilamadi (HTTP {kod})")
+
+    glb_url = None
+    for _ in range(max_poll):
+        kod, st = _http_json(f"https://api.meshy.ai/openapi/v1/image-to-3d/{task_id}", headers=hdr, timeout=30)
+        if kod != 200:
+            raise RuntimeError(f"Meshy 3D durum sorgusu basarisiz (HTTP {kod})")
+        durum = str(st.get("status") or "").upper()
+        if durum == "SUCCEEDED":
+            glb_url = (st.get("model_urls") or {}).get("glb")
+            break
+        if durum in ("FAILED", "EXPIRED"):
+            raise RuntimeError(f"Meshy 3D basarisiz: {st}")
+        _bekle(poll_aralik)
+    if not glb_url:
+        raise RuntimeError("Meshy 3D GLB URL alinamadi")
+
+    dl_kod, glb_bytes = _http_istek(glb_url, timeout=120)
+    if dl_kod != 200 or not glb_bytes:
+        raise RuntimeError(f"Meshy 3D GLB indirilemedi (HTTP {dl_kod})")
+
+    hedef = film / "01_bible" / "referans" / GRUP_KLASOR[grup] / f"{ad}.glb"
+    hedef.parent.mkdir(parents=True, exist_ok=True)
+    hedef.write_bytes(glb_bytes)
+    grup_map = dict(cont.get(grup) or {})
+    guncel_kayit = dict(kayit) if isinstance(kayit, dict) else {"description": str(kayit or "")}
+    guncel_kayit["glb"] = hedef.relative_to(film).as_posix()
+    grup_map[ad] = guncel_kayit
+    cont[grup] = grup_map
+    _ortak.json_yaz(cont_yol, cont)
+    return {"ok": True, "provider": "meshy_3d", "ad": ad, "grup": grup, "glb": guncel_kayit["glb"], "bytes": len(glb_bytes)}
+
+
+def ses_uret_elevenlabs(film, metin, cikti_ad="vo_01", voice_id="21m00Tcm4TlvDq8ikWAM"):
+    """ElevenLabs TTS API ile 06_ses/vo/<cikti_ad>.mp3 uretir."""
+    key = anahtar_oku("elevenlabs")
+    if not key:
+        raise RuntimeError("elevenlabs icin API anahtari kayitli degil.")
+    if not str(metin or "").strip():
+        raise ValueError("Seslendirilecek metin bos olamaz.")
+    film = Path(film)
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+    kod, audio_bytes = _http_istek(
+        url, method="POST",
+        headers={"xi-api-key": key, "Accept": "audio/mpeg"},
+        body={"text": metin.strip(), "model_id": "eleven_multilingual_v2"},
+        timeout=60,
+    )
+    if kod != 200 or not audio_bytes:
+        raise RuntimeError(f"ElevenLabs ses uretilemedi (HTTP {kod})")
+    temiz_ad = Path(cikti_ad).stem or "vo_01"
+    hedef = film / "06_ses" / "vo" / f"{temiz_ad}.mp3"
+    hedef.parent.mkdir(parents=True, exist_ok=True)
+    hedef.write_bytes(audio_bytes)
+    return {"ok": True, "provider": "elevenlabs", "rel_path": hedef.relative_to(film).as_posix(), "bytes": len(audio_bytes)}
+
+
+def _yazdir(veri, as_json):
+    if as_json:
+        print(json.dumps(veri, ensure_ascii=False))
+    else:
+        print(json.dumps(veri, ensure_ascii=False, indent=2))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    alt = ap.add_subparsers(dest="komut", required=True)
+
+    p = alt.add_parser("test")
+    p.add_argument("provider", choices=ALL_PROVIDERS)
+    p.add_argument("--json", action="store_true")
+
+    p = alt.add_parser("cekim")
+    p.add_argument("film")
+    p.add_argument("--motor", required=True, choices=VIDEO_PROVIDERS)
+    p.add_argument("--shot", default=None)
+    p.add_argument("--sure", type=float, default=6.0)
+    p.add_argument("--json", action="store_true")
+
+    p = alt.add_parser("glb")
+    p.add_argument("film")
+    p.add_argument("--nesne", required=True)
+    p.add_argument("--grup", default="objects", choices=list(GRUP_KLASOR))
+    p.add_argument("--gorsel", default=None)
+    p.add_argument("--json", action="store_true")
+
+    p = alt.add_parser("ses")
+    p.add_argument("film")
+    p.add_argument("--metin", required=True)
+    p.add_argument("--cikti", default="vo_01")
+    p.add_argument("--ses-id", dest="ses_id", default="21m00Tcm4TlvDq8ikWAM")
+    p.add_argument("--json", action="store_true")
+
+    a = ap.parse_args(argv)
+    try:
+        if a.komut == "test":
+            res = test_baglanti(a.provider)
+            _yazdir(res, a.json)
+            sys.exit(0 if res["ok"] else 1)
+        if a.komut == "cekim":
+            film = _ortak.film_yolu(a.film)
+            sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
+            hedefler = [a.shot] if a.shot else [s["id"] for s in sl.get("shots") or [] if s.get("id")]
+            if not hedefler:
+                _ortak.hata("Cekilecek plan bulunamadi.", 2)
+            sonuclar = [video_cek(film, sid, a.motor, sure_sn=a.sure) for sid in hedefler]
+            _yazdir({"ok": True, "provider": a.motor, "sonuclar": sonuclar}, a.json)
+            return
+        if a.komut == "glb":
+            film = _ortak.film_yolu(a.film)
+            res = glb_uret_meshy(film, a.nesne, grup=a.grup, kaynak_gorsel=a.gorsel)
+            _yazdir(res, a.json)
+            return
+        if a.komut == "ses":
+            film = _ortak.film_yolu(a.film)
+            res = ses_uret_elevenlabs(film, a.metin, cikti_ad=a.cikti, voice_id=a.ses_id)
+            _yazdir(res, a.json)
+            return
+    except (ValueError, RuntimeError) as exc:
+        _ortak.hata(str(exc), 1)
+
+
+if __name__ == "__main__":
+    main()

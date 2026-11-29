@@ -33,6 +33,8 @@
   afis        afis / ana gorsel, basin kiti             (afis.py)
   inceleme    zaman kodlu notlar -> departman is listesi (inceleme.py)
   kuyruk      gece GPU kuyrugu, sabah raporu            (kuyruk.py)
+  bulut       7/7 bulut video/3D/ses API koprusu        (bulut_motor.py)
+  unity       Unity 3B batchmode cekim & GLB koprusu    (unity_kopru.py)
   arsiv       yeniden uretilebilir proje arsivi         (arsiv.py)
 
 Ornek: sinema.py besteci tempo Filmler/kisa-film --cue 1M1
@@ -49,6 +51,7 @@ KOMUT = {
     "sosyal": "sosyal.py", "afis": "afis.py", "inceleme": "inceleme.py", "kuyruk": "kuyruk.py", "arsiv": "arsiv.py",
     "gorsel": "gorsel.py", "dinamik": "dinamik.py", "onay": "onay.py", "oto": "oto.py",
     "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "kamera": "kamera.py",
+    "bulut": "bulut_motor.py", "unity": "unity_kopru.py",
 }
 
 

@@ -1,0 +1,149 @@
+"""7/7 Bulut Motoru (bulut_motor.py) + sinema.py bulut + colab notebook testleri (tamami mock HTTP)."""
+import csv
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import bulut_motor as bm  # noqa: E402
+import sinema  # noqa: E402
+
+
+def _film_hazirla(tmp_path):
+    film = tmp_path / "bulut-test"
+    (film / "03_previz" / "keyframes").mkdir(parents=True)
+    (film / "01_bible" / "referans" / "nesne").mkdir(parents=True)
+    kf = film / "03_previz" / "keyframes" / "sc01_sh01__ref__s42.png"
+    kf.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+    obj_ref = film / "01_bible" / "referans" / "nesne" / "fener__gorunum__s42.png"
+    obj_ref.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+    (film / "continuity.json").write_text(json.dumps({
+        "locations": {"sea": {"description": "dark foggy sea"}},
+        "time_of_day": {"night": {"description": "foggy night"}},
+        "objects": {"fener": {"description": "old stone lighthouse", "ref": "01_bible/referans/nesne/fener__gorunum__s42.png"}},
+        "capture_lock": "35mm natural light",
+        "grade_lock": "neutral cool tones",
+    }), encoding="utf-8")
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({
+        "aspect": "16:9",
+        "shots": [{
+            "id": "sc01_sh01", "size": "Wide shot", "angle": "eye level", "move": "static",
+            "location": "sea", "time": "night", "props": ["fener"],
+            "action": "Old stone lighthouse slowly rotates its golden beam across dark waves",
+            "start_state": "Wide shot of stone lighthouse on foggy coast",
+            "keyframe": "03_previz/keyframes/sc01_sh01__ref__s42.png",
+        }],
+    }), encoding="utf-8")
+    return film
+
+
+def _sahte_depo(tmp_path, monkeypatch, anahtarlar):
+    p = tmp_path / "cloud_apis.json"
+    p.write_text(json.dumps(anahtarlar), encoding="utf-8")
+    monkeypatch.setattr(bm, "CLOUD_APIS_PATH", p)
+    for env in bm.ENV_MAP.values():
+        if env:
+            monkeypatch.delenv(env, raising=False)
+
+
+def test_sinema_bulut_komutu_ve_colab_notebook_gecerli():
+    assert sinema.KOMUT["bulut"] == "bulut_motor.py"
+    assert bm.COLAB_NOTEBOOK.is_file()
+    nb = json.loads(bm.COLAB_NOTEBOOK.read_text(encoding="utf-8"))
+    assert nb["nbformat"] == 4 and len(nb["cells"]) >= 5
+    kaynak = "\n".join("".join(c.get("source") or []) for c in nb["cells"])
+    assert "SeedVR2" in kaynak and "yuv420p10le" in kaynak and "bt709" in kaynak
+
+
+def test_baglanti_tum_7_saglayici_dogrulanir(tmp_path, monkeypatch):
+    _sahte_depo(tmp_path, monkeypatch, {
+        "google_ai": "AIzaSyTestKey123456",
+        "elevenlabs": "el_test_key_123456",
+        "meshy_3d": "msy_test_key_123456",
+        "minimax_h3": "mm_test_key_123456",
+        "fal_ai": "fal_test_key_123456",
+        "higgsfield": "hf_test_key_123456",
+    })
+    monkeypatch.setattr(bm, "_http_json", lambda url, method="GET", headers=None, body=None, timeout=30: (200, {"ok": True}))
+    for prov in bm.ALL_PROVIDERS:
+        res = bm.test_baglanti(prov)
+        assert res["ok"] is True and res["provider"] == prov
+
+    # 401/403 gecersiz anahtar olarak reddedilir
+    monkeypatch.setattr(bm, "_http_json", lambda url, method="GET", headers=None, body=None, timeout=30: (401, {}))
+    for prov in ("google_ai", "elevenlabs", "meshy_3d", "minimax_h3", "fal_ai", "higgsfield"):
+        res = bm.test_baglanti(prov)
+        assert res["ok"] is False and "401" in res["message"]
+
+
+def test_video_cek_veo3_minimax_fal_higgsfield(tmp_path, monkeypatch):
+    film = _film_hazirla(tmp_path)
+    _sahte_depo(tmp_path, monkeypatch, {
+        "google_ai": "AIzaSyTestKey123456",
+        "minimax_h3": "mm_test_key_123456",
+        "fal_ai": "fal_test_key_123456",
+        "higgsfield": "hf_test_key_123456",
+    })
+    monkeypatch.setattr(bm, "_bekle", lambda _s: None)
+
+    def sahte_json(url, method="GET", headers=None, body=None, timeout=30):
+        if "predictLongRunning" in url:
+            return 200, {"name": "operations/veo-op-1", "done": False}
+        if "operations/veo-op-1" in url:
+            return 200, {"done": True, "response": {"generateVideoResponse": {"generatedSamples": [{"video": {"uri": "https://dl.example/veo.mp4"}}]}}}
+        if "v1/video_generation" in url:
+            return 200, {"task_id": "mm-task-1"}
+        if "query/video_generation" in url:
+            return 200, {"status": "Success", "file_id": "mm-file-1"}
+        if "files/retrieve" in url:
+            return 200, {"file": {"download_url": "https://dl.example/mm.mp4"}}
+        if "queue.fal.run" in url and method == "POST":
+            return 200, {"status_url": "https://fal.example/status", "response_url": "https://fal.example/res"}
+        if "fal.example/status" in url:
+            return 200, {"status": "COMPLETED"}
+        if "fal.example/res" in url:
+            return 200, {"video": {"url": "https://dl.example/fal.mp4"}}
+        if "platform.higgsfield.ai/v1/video/generations" in url and method == "POST":
+            return 200, {"id": "hf-1"}
+        if "platform.higgsfield.ai/v1/video/generations/hf-1" in url:
+            return 200, {"status": "completed", "video_url": "https://dl.example/hf.mp4"}
+        return 404, {}
+
+    monkeypatch.setattr(bm, "_http_json", sahte_json)
+    monkeypatch.setattr(bm, "_http_istek", lambda url, method="GET", headers=None, body=None, timeout=30: (200, b"\x00\x00\x00\x18ftypmp42"))
+
+    for prov, beklenen_katman in (("google_ai", "veo3"), ("minimax_h3", "minimax_h3"), ("fal_ai", "fal_ai"), ("higgsfield", "higgsfield")):
+        res = bm.video_cek(film, "sc01_sh01", prov, sure_sn=6, poll_aralik=0, max_poll=3)
+        assert res["ok"] is True and res["katman"] == beklenen_katman
+        assert (film / res["rel_path"]).is_file()
+
+    with (film / "04_cekim" / "take-log.csv").open("r", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 4
+    assert {r["katman"] for r in rows} == {"veo3", "minimax_h3", "fal_ai", "higgsfield"}
+    assert all(r["karar"] == "SECILDI" for r in rows)
+
+
+def test_glb_meshy_ve_ses_elevenlabs(tmp_path, monkeypatch):
+    film = _film_hazirla(tmp_path)
+    _sahte_depo(tmp_path, monkeypatch, {"meshy_3d": "msy_test_123456", "elevenlabs": "el_test_123456"})
+    monkeypatch.setattr(bm, "_bekle", lambda _s: None)
+
+    def sahte_json(url, method="GET", headers=None, body=None, timeout=30):
+        if "image-to-3d" in url and method == "POST":
+            return 200, {"result": "meshy-task-1"}
+        if "image-to-3d/meshy-task-1" in url:
+            return 200, {"status": "SUCCEEDED", "model_urls": {"glb": "https://dl.example/fener.glb"}}
+        return 404, {}
+
+    monkeypatch.setattr(bm, "_http_json", sahte_json)
+    monkeypatch.setattr(bm, "_http_istek", lambda url, method="GET", headers=None, body=None, timeout=30: (200, b"glTFbinarydata"))
+
+    g = bm.glb_uret_meshy(film, "fener", grup="objects", poll_aralik=0, max_poll=3)
+    assert g["ok"] is True and (film / g["glb"]).is_file()
+    cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+    assert cont["objects"]["fener"]["glb"] == "01_bible/referans/nesne/fener.glb"
+
+    s = bm.ses_uret_elevenlabs(film, "Merhaba sinema dunyasi.", cikti_ad="vo_test")
+    assert s["ok"] is True and (film / s["rel_path"]).is_file()

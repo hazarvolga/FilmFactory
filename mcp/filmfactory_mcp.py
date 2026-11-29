@@ -97,14 +97,29 @@ def film_listele() -> dict[str, Any]:
     return _api("GET", "/api/projects", timeout=20.0)
 
 
+def _slugify_tr(text: str) -> str:
+    tr_map = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+    s = (text or "").translate(tr_map).lower()
+    out = []
+    prev_dash = False
+    for ch in s:
+        if ch.isalnum():
+            out.append(ch)
+            prev_dash = False
+        elif not prev_dash and out:
+            out.append("-")
+            prev_dash = True
+    return "".join(out).strip("-") or "yeni-film"
+
+
 @mcp.tool()
 def film_olustur(
     ad: str,
-    tur: str = "kisa-film",
-    oran: str = "16:9",
+    slug: str = "",
 ) -> dict[str, Any]:
     """Yeni bir film projesi başlatır (`sinema.py baslat` üzerinden)."""
-    return _api("POST", "/api/projects", json_body={"ad": ad, "tur": tur, "oran": oran}, timeout=30.0)
+    kisa = _slugify_tr(slug or ad)
+    return _api("POST", "/api/projects", json_body={"slug": kisa, "title": ad.strip() or kisa}, timeout=30.0)
 
 
 @mcp.tool()

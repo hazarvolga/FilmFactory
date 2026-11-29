@@ -36,6 +36,15 @@ interface ShootDryRunResult {
 
 type Katman = 'taslak' | 'orta' | 'kilit';
 type Adim = 4 | 6 | 8;
+type CloudVideoProviderId = 'google_ai' | 'minimax_h3' | 'fal_ai' | 'higgsfield';
+
+const CLOUD_VIDEO_IDS: CloudVideoProviderId[] = ['google_ai', 'minimax_h3', 'fal_ai', 'higgsfield'];
+const CLOUD_VIDEO_LABELS: Record<CloudVideoProviderId, string> = {
+  google_ai: 'Google AI Studio (Veo 3)',
+  minimax_h3: 'MiniMax H3',
+  fal_ai: 'fal.ai',
+  higgsfield: 'Higgsfield',
+};
 
 const ONCELIKLER = ['HERO', 'ESSENTIAL', 'SUPPORT', 'RECOVERY', 'OPTIONAL'] as const;
 const ADIMLAR: { deger: Adim; ad: string; not: string }[] = [
@@ -53,6 +62,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
   const [sadece, setSadece] = useState('');
   const [seed, setSeed] = useState('');
   const [secilenler, setSecilenler] = useState(false);
+  const [autoManageMlx, setAutoManageMlx] = useState(true);
   const [dryRun, setDryRun] = useState<ShootDryRunResult | null>(null);
   const [queue, setQueue] = useState<QueueData | null>(null);
   const [storyboard, setStoryboard] = useState<StoryboardData | null>(null);
@@ -61,6 +71,10 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
   const [activeShootJob, setActiveShootJob] = useState<string | null>(null);
   const [unloadingMlx, setUnloadingMlx] = useState(false);
   const [freshTelemetry, setFreshTelemetry] = useState<TelemetryData | null>(null);
+  const [cloudProviders, setCloudProviders] = useState<{ id: CloudVideoProviderId; name: string }[]>([]);
+  const [cloudProvider, setCloudProvider] = useState<CloudVideoProviderId | ''>('');
+  const [cloudShotId, setCloudShotId] = useState('');
+  const [cloudRunning, setCloudRunning] = useState(false);
 
   useEffect(() => {
     apiFetch<{ prova_katman?: Katman; prova_adim?: Adim }>('/api/system/quality-policy')
@@ -70,6 +84,21 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
       })
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    apiFetch<{ providers?: { id: string; name?: string; configured?: boolean }[] }>('/api/system/cloud-apis')
+      .then((res) => {
+        const list = (res.providers || [])
+          .filter((p) => p.configured && CLOUD_VIDEO_IDS.includes(p.id as CloudVideoProviderId))
+          .map((p) => ({
+            id: p.id as CloudVideoProviderId,
+            name: CLOUD_VIDEO_LABELS[p.id as CloudVideoProviderId] || p.name || p.id,
+          }));
+        setCloudProviders(list);
+        setCloudProvider((prev) => (prev && list.some((x) => x.id === prev) ? prev : list[0]?.id || ''));
+      })
+      .catch(() => setCloudProviders([]));
+  }, [refreshTick]);
 
   useEffect(() => {
     setFreshTelemetry(null);
@@ -139,7 +168,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shoot/start`, {
         method: 'POST',
-        body: JSON.stringify({ ...cekimGovdesi(), confirm_token: dryRun.confirm_token }),
+        body: JSON.stringify({ ...cekimGovdesi(), confirm_token: dryRun.confirm_token, auto_manage_mlx: autoManageMlx }),
       });
       setActiveShootJob(res.job_id);
       setLogs([`MiniMax H3 cekimi basladi (is: ${res.job_id})...`]);
@@ -253,6 +282,39 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
       notify(err instanceof Error ? err.message : 'MLX-Serve modelleri boşaltılamadı');
     } finally {
       setUnloadingMlx(false);
+    }
+  };
+
+  const handleCloudShoot = async () => {
+    if (!cloudProvider || cloudRunning) return;
+    setCloudRunning(true);
+    try {
+      const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shoot/cloud`, {
+        method: 'POST',
+        body: JSON.stringify({
+          provider: cloudProvider,
+          shot_id: cloudShotId || null,
+        }),
+      });
+      const label = CLOUD_VIDEO_LABELS[cloudProvider] || cloudProvider;
+      setLogs([`Bulut video çekimi başladı (${label}${cloudShotId ? ` · ${cloudShotId}` : ' · tüm planlar'})...`]);
+      onJobStarted?.(res.job_id);
+      notify(`Bulut video çekimi başlatıldı (${label}).`);
+      subscribeJobLogs(res.job_id, (ev) => {
+        if (ev.line) setLogs((prev) => [...prev.slice(-80), ev.line!]);
+        if (ev.type === 'done' || ev.type === 'error') {
+          setCloudRunning(false);
+          if (ev.type === 'error' || (ev.exit_code != null && ev.exit_code !== 0)) {
+            notify(ev.line || 'Bulut video çekimi hata ile sonlandı.');
+          } else {
+            loadStoryboard();
+            notify('Bulut video çekimi tamamlandı.');
+          }
+        }
+      });
+    } catch (err: unknown) {
+      setCloudRunning(false);
+      notify(err instanceof Error ? err.message : 'Bulut video çekimi başlatılamadı');
     }
   };
 
@@ -371,6 +433,56 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
         </div>
       )}
 
+      <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="panel-title">
+          <span>Bulut Video Çekimi (Yerel GPU Kullanmaz)</span>
+          <span className={`gate-badge ${cloudProviders.length > 0 ? 'pass' : 'wait'}`}>
+            {cloudProviders.length > 0 ? `${cloudProviders.length} motor bağlı` : 'Bağlı değil'}
+          </span>
+        </div>
+        {cloudProviders.length === 0 ? (
+          <p className="hint" style={{ margin: 0 }}>
+            Kurulum → Bulut API&apos;ler&apos;den Google Veo 3, MiniMax, fal.ai veya Higgsfield bağlayabilirsiniz.
+          </p>
+        ) : (
+          <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <select
+              className="input-field"
+              style={{ width: 'auto', minWidth: 210 }}
+              aria-label="Bulut video motoru"
+              value={cloudProvider}
+              disabled={cloudRunning}
+              onChange={(e) => setCloudProvider(e.target.value as CloudVideoProviderId)}
+            >
+              {cloudProviders.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+            <select
+              className="input-field mono"
+              style={{ width: 'auto', minWidth: 180 }}
+              aria-label="Bulut çekim planı"
+              value={cloudShotId}
+              disabled={cloudRunning}
+              onChange={(e) => setCloudShotId(e.target.value)}
+            >
+              <option value="">Tüm planlar ({shots.length})</option>
+              {shots.map((s) => (
+                <option key={s.id} value={s.id}>{s.id}{s.purpose ? ` · ${s.purpose.slice(0, 28)}` : ''}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={cloudRunning || !cloudProvider}
+              onClick={handleCloudShoot}
+            >
+              {cloudRunning ? 'Bulut çekimi sürüyor...' : 'Bulut ile Çek (~60 sn/plan)'}
+            </button>
+          </div>
+        )}
+      </div>
+
       <div className="two-col">
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="panel-title"><span>Çekim Katmanı ve Parametreler</span></div>
@@ -447,6 +559,10 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
             <input type="checkbox" checked={secilenler} onChange={(e) => setSecilenler(e.target.checked)} />
             <span>Yalnız taslakta SEÇİLDİ take&apos;i olan planları çek</span>
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <input type="checkbox" checked={autoManageMlx} onChange={(e) => setAutoManageMlx(e.target.checked)} />
+            <span>Çekim başlarken MLX-Serve&apos;i otomatik kapat, bitince geri aç</span>
           </label>
 
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>

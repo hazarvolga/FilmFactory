@@ -29,6 +29,7 @@ from ..guards import (
 from ..readers import read_dailies, read_project_state
 from ..runner import runner
 from ..telemetry import collect_telemetry
+from .system import get_cloud_api_key
 
 router = APIRouter(tags=["shoot"])
 
@@ -53,6 +54,7 @@ class ShootRequest(BaseModel):
     secilenler: bool = False
     zorla: bool = False
     confirm_token: str | None = None
+    auto_manage_mlx: bool = False
 
 
 class VoteRequest(BaseModel):
@@ -237,8 +239,20 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
             detail=f"Cekim oncesi onay kapilari kapali: {', '.join(closed_gates)}.",
         )
 
-    # 3) Auto-unload loaded MLX-Serve models before 48 GB Unified Memory pre-flight
+    # 3) Auto-unload loaded MLX-Serve models (and optionally quit MLX-Serve.app) before 48 GB RAM pre-flight
     await asyncio.to_thread(_unload_loaded_mlx_models)
+    if body.auto_manage_mlx:
+        try:
+            await asyncio.to_thread(
+                subprocess.run,
+                ["osascript", "-e", 'tell application "MLX-Serve" to quit'],
+                capture_output=True,
+                text=True,
+                timeout=8.0,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+        await asyncio.sleep(2.0)
     telemetry = await collect_telemetry()
     check_ram_preflight(telemetry)
 
@@ -249,7 +263,20 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
         dur_path.unlink(missing_ok=True)
 
     async def _on_done(_code: int) -> None:
-        await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+        try:
+            await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+        finally:
+            if body.auto_manage_mlx:
+                try:
+                    await asyncio.to_thread(
+                        subprocess.run,
+                        ["open", "-a", "MLX-Serve"],
+                        capture_output=True,
+                        text=True,
+                        timeout=8.0,
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    pass
 
     job = await runner.start_job(
         "cekim",
@@ -479,6 +506,51 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
     )
     return {
         "ok": True,
+        "job_id": job.job_id,
+        "stream_url": f"/api/jobs/{job.job_id}/stream",
+    }
+
+
+class CloudShootRequest(BaseModel):
+    provider: Literal["google_ai", "minimax_h3", "fal_ai", "higgsfield"]
+    shot_id: str | None = None
+
+
+@router.post("/projects/{slug}/shoot/cloud")
+async def shoot_cloud(slug: str, body: CloudShootRequest) -> dict[str, Any]:
+    """Starts a cloud video shooting job via `sinema.py bulut cekim` (does not acquire local GPU lock)."""
+    validate_slug(slug)
+    if not get_cloud_api_key(body.provider):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{body.provider} için kayıtlı API anahtarı yok. Kurulum → Bulut API'ler bölümünden ekleyin.",
+        )
+
+    shot_clean: str | None = None
+    if body.shot_id and body.shot_id.strip():
+        shot_clean = body.shot_id.strip()
+        if not PLAN_LIST_RE.fullmatch(shot_clean):
+            raise HTTPException(status_code=400, detail=f"Gecersiz plan kimligi: {shot_clean!r}")
+
+    argv = ["cekim", film_arg(slug), "--motor", body.provider]
+    if shot_clean:
+        argv.extend(["--shot", shot_clean])
+
+    async def _on_done(_code: int) -> None:
+        await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+
+    job = await runner.start_job(
+        "bulut",
+        argv,
+        label=f"Bulut Cekim ({body.provider}): {slug}",
+        slug=slug,
+        is_gpu=False,
+        on_finish=_on_done,
+    )
+    return {
+        "ok": True,
+        "provider": body.provider,
+        "shot_id": shot_clean,
         "job_id": job.job_id,
         "stream_url": f"/api/jobs/{job.job_id}/stream",
     }

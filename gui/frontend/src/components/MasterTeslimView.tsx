@@ -53,6 +53,15 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
     }
   };
 
+  const handleRevealColab = async () => {
+    try {
+      await apiFetch(`/api/projects/${slug}/master/colab-reveal`, { method: 'POST' });
+      notify("SeedVR2-3B Colab notebook'u Finder'da açıldı.");
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : "Colab notebook'u Finder'da açılamadı");
+    }
+  };
+
   const sizeOptions = data?.aspect === '21:9'
     ? [
         { value: '1920x804', label: '1080p (1920×804)' },
@@ -300,6 +309,41 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
               </span>
             </div>
           )}
+
+          <div
+            style={{
+              marginTop: 4,
+              padding: '10px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--border-subtle)',
+              background: 'rgba(255, 255, 255, 0.025)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <strong style={{ fontSize: 12.5 }}>Google Colab A100 · SeedVR2-3B 4K (~30–90 sn)</strong>
+              <span className="hint" style={{ fontSize: 11.5 }}>
+                Bulut A100 GPU ile 4K Rec.709 (LOOK=0) sinema yükseltme notebook&apos;u.
+              </span>
+            </div>
+            <div className="actions-row" style={{ gap: 6 }}>
+              <button type="button" className="btn btn-sm" onClick={handleRevealColab}>
+                Notebook&apos;u Finder&apos;da Aç
+              </button>
+              <a
+                className="btn btn-sm btn-primary"
+                href="https://colab.research.google.com/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Google Colab&apos;ı Aç ↗
+              </a>
+            </div>
+          </div>
         </div>
 
         <div className="panel">
