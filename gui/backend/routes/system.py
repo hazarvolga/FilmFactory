@@ -422,3 +422,141 @@ async def stream_job(job_id: str) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+_MCP_TOOLS_SUMMARY = [
+    ("filmfactory_saglik", "Sunucu, RAM/GPU telemetri ve aktif iş durumu"),
+    ("filmfactory_ram_bosalt", "MLX-Serve yüklü modellerini bellekten boşalt"),
+    ("film_listele", "Tüm film projelerini ve aşamalarını listele"),
+    ("film_olustur", "Yeni film projesi başlat"),
+    ("film_durum", "Proje aşama, onay kapıları ve brief özeti"),
+    ("brief_anlatim_yaz", "Anlatım metni yaz ve AI taslak brief doldur"),
+    ("hikaye_durum", "Sinopsis, senaryo ve bağlantı denetimi"),
+    ("hikaye_uret", "Sinopsis, senaryo, plan/ses taslağı üret"),
+    ("kadro_listele", "Karakter, mekân, nesne adayları ve 3D .glb durumu"),
+    ("kadro_onizleme_uret", "2D kadro önizleme adayı üret"),
+    ("kadro_3d_glb_uret", "1:1 stüdyo kaynağı + yerel Hunyuan3D .glb üret"),
+    ("kadro_kilitle", "Seçilen adayı kilitli referans yap"),
+    ("storyboard_durum", "Plan listesi, keyframe ve motor ayarları"),
+    ("plan_ayarla", "Plan motoru (h3/kod), şablon (sahne3d) ve 3B ayarları"),
+    ("kod_render_baslat", "3B Sahne / kod motoruyla video render başlat"),
+    ("kurgu_ve_master_durum", "Kurgu zaman çizelgesi ve 4K master çıktıları"),
+    ("is_durumu", "Arka plan GPU/render işlerini takip et"),
+]
+
+
+def _mcp_server_entry() -> dict[str, Any]:
+    return {
+        "command": str(PYTHON_BIN),
+        "args": [str(WORKSPACE_ROOT / "mcp" / "filmfactory_mcp.py")],
+        "env": {"FILMFACTORY_API_URL": "http://127.0.0.1:8742"},
+    }
+
+
+def _mcp_client_targets() -> list[dict[str, Any]]:
+    home = Path.home()
+    return [
+        {"id": "antigravity", "name": "Antigravity", "kind": "json", "path": home / ".gemini" / "config" / "mcp_config.json"},
+        {"id": "claude_desktop", "name": "Claude Desktop", "kind": "json", "path": home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"},
+        {"id": "claude_code", "name": "Claude Code", "kind": "json", "path": home / ".claude.json"},
+        {"id": "codex", "name": "Codex", "kind": "toml", "path": home / ".codex" / "config.toml"},
+    ]
+
+
+def _is_mcp_configured(kind: str, path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        raw = path.read_text(encoding="utf-8")
+        if not raw.strip():
+            return False
+        if kind == "json":
+            data = json.loads(raw)
+            return isinstance(data, dict) and "filmfactory" in (data.get("mcpServers") or {})
+        import tomllib
+        data = tomllib.loads(raw)
+        return isinstance(data, dict) and "filmfactory" in (data.get("mcp_servers") or {})
+    except Exception:
+        return False
+
+
+def _collect_mcp_status() -> dict[str, Any]:
+    import importlib.util
+
+    server_path = WORKSPACE_ROOT / "mcp" / "filmfactory_mcp.py"
+    sdk_installed = importlib.util.find_spec("mcp") is not None
+    entry = _mcp_server_entry()
+    clients = []
+    for t in _mcp_client_targets():
+        p: Path = t["path"]
+        clients.append({
+            "id": t["id"],
+            "name": t["name"],
+            "kind": t["kind"],
+            "path": str(p).replace(str(Path.home()), "~"),
+            "file_exists": p.is_file(),
+            "configured": _is_mcp_configured(t["kind"], p),
+        })
+    json_snippet = json.dumps({"mcpServers": {"filmfactory": entry}}, ensure_ascii=False, indent=2)
+    toml_snippet = (
+        "[mcp_servers.filmfactory]\n"
+        f'command = "{entry["command"]}"\n'
+        f'args = ["{entry["args"][0]}"]\n\n'
+        "[mcp_servers.filmfactory.env]\n"
+        'FILMFACTORY_API_URL = "http://127.0.0.1:8742"'
+    )
+    return {
+        "server_exists": server_path.is_file(),
+        "server_path": str(server_path),
+        "sdk_installed": sdk_installed,
+        "api_url": "http://127.0.0.1:8742",
+        "clients": clients,
+        "tools": [{"name": n, "desc": d} for n, d in _MCP_TOOLS_SUMMARY],
+        "json_snippet": json_snippet,
+        "toml_snippet": toml_snippet,
+    }
+
+
+@router.get("/system/mcp")
+async def get_mcp_status() -> dict[str, Any]:
+    """FilmFactory MCP sunucusunun ve Antigravity/Claude/Codex istemci baglantilarinin durumunu doner."""
+    return await asyncio.to_thread(_collect_mcp_status)
+
+
+@router.post("/system/mcp/install")
+async def install_mcp_clients() -> dict[str, Any]:
+    """Mevcut Antigravity, Claude Desktop, Claude Code ve Codex yapilandirmalarina filmfactory MCP ekler."""
+    def _apply() -> list[str]:
+        import tomllib
+
+        entry = _mcp_server_entry()
+        updated: list[str] = []
+        for t in _mcp_client_targets():
+            p: Path = t["path"]
+            if not p.parent.exists():
+                continue
+            if t["kind"] == "json":
+                data = json.loads(p.read_text(encoding="utf-8")) if p.is_file() and p.read_text(encoding="utf-8").strip() else {}
+                if not isinstance(data, dict):
+                    data = {}
+                data.setdefault("mcpServers", {})["filmfactory"] = entry
+                p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                updated.append(t["name"])
+            else:
+                raw = p.read_text(encoding="utf-8") if p.is_file() else ""
+                parsed = tomllib.loads(raw) if raw.strip() else {}
+                if "filmfactory" not in (parsed.get("mcp_servers") or {}):
+                    block = (
+                        "\n[mcp_servers.filmfactory]\n"
+                        f'command = "{entry["command"]}"\n'
+                        f'args = ["{entry["args"][0]}"]\n\n'
+                        "[mcp_servers.filmfactory.env]\n"
+                        'FILMFACTORY_API_URL = "http://127.0.0.1:8742"\n'
+                    )
+                    p.write_text(raw.rstrip() + "\n" + block, encoding="utf-8")
+                updated.append(t["name"])
+        return updated
+
+    updated = await asyncio.to_thread(_apply)
+    status = await asyncio.to_thread(_collect_mcp_status)
+    return {"ok": True, "updated": updated, **status}

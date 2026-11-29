@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 import { CloudApisPanel } from '../components/CloudApisPanel';
 import { DoctorList } from '../components/DoctorList';
+import { McpSetupPanel } from '../components/McpSetupPanel';
 import { ModelsCard } from '../components/ModelsCard';
 import type { DoctorResult, TelemetryData } from '../types';
 
@@ -33,7 +34,7 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
   const [mlxBusy, setMlxBusy] = useState(false);
   const [policy, setPolicy] = useState<QualityPolicy>(DEFAULT_POLICY);
   const [policySaving, setPolicySaving] = useState(false);
-  const [tab, setTab] = useState<'cloud' | 'models' | 'doctor'>('cloud');
+  const [tab, setTab] = useState<'cloud' | 'models' | 'mcp' | 'doctor'>('cloud');
 
   const ram = telemetry?.ram;
   const mlx = telemetry?.mlx_serve;
@@ -245,6 +246,14 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
         </button>
         <button
           role="tab"
+          aria-selected={tab === 'mcp'}
+          className={`tab-btn ${tab === 'mcp' ? 'active' : ''}`}
+          onClick={() => setTab('mcp')}
+        >
+          MCP &amp; Ajanlar
+        </button>
+        <button
+          role="tab"
           aria-selected={tab === 'doctor'}
           className={`tab-btn ${tab === 'doctor' ? 'active' : ''}`}
           onClick={() => setTab('doctor')}
@@ -259,6 +268,7 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
       <div className="kurulum-tab-body">
         {tab === 'cloud' && <CloudApisPanel notify={notify} />}
         {tab === 'models' && <ModelsCard notify={notify} />}
+        {tab === 'mcp' && <McpSetupPanel notify={notify} />}
         {tab === 'doctor' && (
           <section className="panel">
             <div className="panel-title">
