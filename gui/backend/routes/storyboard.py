@@ -40,6 +40,7 @@ class ShotMetaPatchRequest(BaseModel):
     sahne3d: dict[str, Any] | None = None
     location: str | None = None
     props: list[str] | None = None
+    characters: list[str] | None = None
     size: str | None = Field(default=None, max_length=80)
     angle: str | None = Field(default=None, max_length=80)
     move: str | None = Field(default=None, max_length=120)
@@ -117,7 +118,7 @@ async def patch_shot_gate(slug: str, shot_id: str, body: GatePatchRequest) -> di
 
 @router.patch("/projects/{slug}/shots/{shot_id}/meta")
 async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -> dict[str, Any]:
-    """Updates a shot's engine (h3|kod), kod_sablon, and/or continuity links (location, props) in shotlist.json."""
+    """Updates a shot's engine (h3|kod), kod_sablon, and/or continuity links (location, props, characters) in shotlist.json."""
     validate_slug(slug)
     res = update_shot_meta(
         slug,
@@ -128,6 +129,7 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         sahne3d=body.sahne3d,
         location=body.location,
         props=body.props,
+        characters=body.characters,
         kamera={k: v for k, v in (("size", body.size), ("angle", body.angle), ("move", body.move)) if v is not None},
     )
     return {**res, "storyboard": await _storyboard(slug)}

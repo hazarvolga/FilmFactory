@@ -1231,3 +1231,7 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
 }
 .brief-summary-bar { justify-content: flex-start; padding: 6px 12px; }
 .brief-summary-chips { flex-wrap: wrap; }
+
+/* Plan sureklilik cipleri: karakterler ve karti silinmis kimlik */
+.cont-chip.cont-char.on { background: rgba(120, 170, 220, 0.18); border-color: rgba(120, 170, 220, 0.55); color: #a8cdf0; }
+.cont-chip.cont-orphan { background: rgba(220, 110, 90, 0.16); border-color: rgba(220, 110, 90, 0.55); color: #f0a898; }

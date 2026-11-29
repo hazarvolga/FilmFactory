@@ -11,14 +11,18 @@ interface Props {
   onUpdated: (storyboard: StoryboardData) => void;
 }
 
-/** Click-to-toggle Mekân and Nesneler chips from continuity.json bound directly on a shot. */
+/** Click-to-toggle Mekân, Nesneler and Karakterler chips from continuity.json bound directly on a shot. */
 export function ShotContinuityChips({ slug, shot, options, showEmptyHint = false, notify, onUpdated }: Props) {
   const [busy, setBusy] = useState(false);
   const locations = options?.locations || [];
   const objects = options?.objects || [];
+  const characters = options?.characters || [];
   const linkedProps = shot.props || [];
+  const linkedChars = shot.characters || [];
+  // Kartı silinmiş kimlikler planda asılı kalabilir; ayrı gösterilir ve tek tıkla kaldırılır.
+  const orphanChars = linkedChars.filter((c) => !characters.includes(c));
 
-  if (locations.length === 0 && objects.length === 0) {
+  if (locations.length === 0 && objects.length === 0 && characters.length === 0 && orphanChars.length === 0) {
     if (!showEmptyHint) return null;
     return (
       <p className="hint" style={{ marginTop: 6 }}>
@@ -27,7 +31,7 @@ export function ShotContinuityChips({ slug, shot, options, showEmptyHint = false
     );
   }
 
-  const patchMeta = async (payload: { location?: string; props?: string[] }, label: string) => {
+  const patchMeta = async (payload: { location?: string; props?: string[]; characters?: string[] }, label: string) => {
     if (busy) return;
     setBusy(true);
     try {
@@ -61,8 +65,60 @@ export function ShotContinuityChips({ slug, shot, options, showEmptyHint = false
     );
   };
 
+  const toggleCharacter = (charId: string) => {
+    const known = linkedChars.filter((c) => characters.includes(c));
+    const has = known.includes(charId);
+    const next = has ? known.filter((x) => x !== charId) : [...known, charId];
+    patchMeta(
+      { characters: next },
+      has ? `${shot.id} karakter kaldırıldı: ${charId}` : `${shot.id} karakter bağlandı: ${charId}`,
+    );
+  };
+
+  const dropOrphans = () => {
+    patchMeta(
+      { characters: linkedChars.filter((c) => characters.includes(c)) },
+      `${shot.id} silinmiş karakter bağı kaldırıldı: ${orphanChars.join(', ')}`,
+    );
+  };
+
   return (
     <div className="shot-continuity">
+      {(characters.length > 0 || orphanChars.length > 0) && (
+        <div className="shot-cont-group">
+          <span className="shot-cont-label">Karakterler</span>
+          <div className="chip-row">
+            {characters.map((ch) => {
+              const active = linkedChars.includes(ch);
+              return (
+                <button
+                  key={ch}
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={active}
+                  className={`chip cont-chip cont-char ${active ? 'on' : ''}`}
+                  title={active ? 'Karakteri plandan kaldırmak için tıklayın' : 'Bu plana karakter olarak bağla'}
+                  onClick={() => toggleCharacter(ch)}
+                >
+                  {ch}
+                </button>
+              );
+            })}
+            {orphanChars.map((ch) => (
+              <button
+                key={`orphan-${ch}`}
+                type="button"
+                disabled={busy}
+                className="chip cont-chip cont-orphan"
+                title="Bu karakterin kartı silinmiş; bağı kaldırmak için tıklayın"
+                onClick={dropOrphans}
+              >
+                {ch} (kart silinmiş) ×
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {locations.length > 0 && (
         <div className="shot-cont-group">
           <span className="shot-cont-label">Mekân</span>

@@ -129,3 +129,18 @@ def test_kod_render_argv_and_dry_run_and_background_job(monkeypatch):
     assert mock_start.call_args.args[0] == "kod"
     assert mock_start.call_args.kwargs["is_gpu"] is False
     assert mock_start.call_args.kwargs["slug"] == ORDER_FILM
+
+
+def test_patch_shot_meta_sets_characters_and_drops_deleted_ids():
+    """Plan panelinden karakter baglanir/kaldirilir. Karti silinmis bir kimlik (yanki-7: 'shadow_projection') planda asili
+    kaliyordu ve arayuzde duzeltilemiyordu: yeni liste kaydedilince yalniz kayitli kimlikler kalir, kayitsiz kimlik reddedilir."""
+    _ensure_continuity()
+    cont = client.get(f"{BASE}/continuity").json()["continuity"]
+    client.put(f"{BASE}/continuity", json={"continuity": {**cont, "characters": {"selin": "a woman", "kemal": "a man"}}})
+    r = client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"characters": ["selin", "kemal", "selin"]})
+    assert r.status_code == 200 and r.json()["characters"] == ["selin", "kemal"]
+    sh = next(s for s in r.json()["storyboard"]["shots"] if s["id"] == "sc01_sh01")
+    assert sh["characters"] == ["selin", "kemal"]
+    assert client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"characters": ["yok_kisi"]}).status_code == 422
+    assert client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"characters": []}).json()["characters"] == []
+    assert client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"engine": "h3"}).json()["characters"] == []   # verilmezse dokunulmaz

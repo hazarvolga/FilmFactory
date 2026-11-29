@@ -544,12 +544,13 @@ def update_shot_meta(
     engine: str | None = None,
     location: str | None = None,
     props: list[str] | None = None,
+    characters: list[str] | None = None,
     kod_sablon: str | None = None,
     mimari: dict[str, Any] | None = None,
     sahne3d: dict[str, Any] | None = None,
     kamera: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Updates per-shot engine (h3|kod), kod_sablon, and/or continuity links (location, props) atomically in shotlist.json."""
+    """Updates per-shot engine (h3|kod), kod_sablon, and/or continuity links (location, props, characters) atomically in shotlist.json."""
     film_dir = get_project_dir(slug)
     sl_path = film_dir / "03_previz" / "shotlist.json"
     if not sl_path.exists():
@@ -594,6 +595,13 @@ def update_shot_meta(
             raise HTTPException(status_code=422, detail=f"Nesne once continuity.json icinde kaydedilmeli: {', '.join(unknown)}")
         target["props"] = clean_props
 
+    if characters is not None:      # yeni liste yalniz kayitli kimliklerden olusur: karti silinmis kimlik planda asili kalmaz
+        clean_chars = list(dict.fromkeys(c.strip() for c in characters if c and c.strip()))
+        unknown = [c for c in clean_chars if c not in set((cont.get("characters") or {}).keys())]
+        if unknown:
+            raise HTTPException(status_code=422, detail=f"Karakter once continuity.json icinde kaydedilmeli: {', '.join(unknown)}")
+        target["characters"] = clean_chars
+
     for alan, deger in (kamera or {}).items():   # olcek / aci / kamera hareketi (Ingilizce istem alanlari)
         if alan in ("size", "angle", "move"):
             target[alan] = " ".join(str(deger).split())
@@ -607,6 +615,7 @@ def update_shot_meta(
         "mimari": dict(target.get("mimari") or {}),
         "location": target.get("location") or "",
         "props": list(target.get("props") or []),
+        "characters": list(target.get("characters") or []),
         "size": target.get("size", ""),
         "angle": target.get("angle", ""),
         "move": target.get("move", ""),
