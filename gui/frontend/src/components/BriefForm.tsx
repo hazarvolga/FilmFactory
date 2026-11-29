@@ -25,8 +25,11 @@ interface Props {
 const DRAFT_KEY: Record<string, string> = { yasak: 'yasaklar' };
 const MAX_ANLATIM = 30000;
 const ANLATIM_KAYIT_GECIKME_MS = 600;
-const CREATIVE_KEYS = new Set(['izleyici', 'ton', 'kurgu', 'referans', 'zorunlu', 'yasak']);
+const TONE_VISUAL_KEYS = new Set(['izleyici', 'ton', 'kurgu', 'referans']);
+const RULES_KEYS = new Set(['zorunlu', 'yasak']);
 const AUDIO_DELIVERY_KEYS = new Set(['ses', 'muzik', 'teslim']);
+
+type AyrintiSubTab = 'ton' | 'kurallar' | 'ses' | 'ozel';
 
 /** Guided brief: tell the film in your own words (sentence to screenplay), check the filled fields, save. */
 export function BriefForm({
@@ -44,6 +47,7 @@ export function BriefForm({
   const briefMd = ensureKurguLine(briefMdRaw);
   const [drafting, setDrafting] = useState(false);
   const [drafted, setDrafted] = useState<Set<number>>(new Set());
+  const [subTab, setSubTab] = useState<AyrintiSubTab>('ton');
   const rows = parseBrief(briefMd).filter((r) => r.key && r.key !== 'bolge');
   const meta = (key: string) => FIELDS.find((f) => f.key === key)!;
   const required = rows.filter((r) => meta(r.key).required);
@@ -137,9 +141,12 @@ export function BriefForm({
   const showTemel = section === 'all' || section === 'temel';
   const showAyrinti = section === 'all' || section === 'ayrinti';
 
-  const creativeRows = optional.filter((r) => CREATIVE_KEYS.has(r.key));
-  const audioDeliveryRows = optional.filter((r) => AUDIO_DELIVERY_KEYS.has(r.key));
-  const otherOptionalRows = optional.filter((r) => !CREATIVE_KEYS.has(r.key) && !AUDIO_DELIVERY_KEYS.has(r.key));
+  const toneVisualRows = optional.filter((r) => TONE_VISUAL_KEYS.has(r.key));
+  const rulesRows = optional.filter((r) => RULES_KEYS.has(r.key));
+  const audioDeliveryRows = optional.filter(
+    (r) => AUDIO_DELIVERY_KEYS.has(r.key) || (!TONE_VISUAL_KEYS.has(r.key) && !RULES_KEYS.has(r.key)),
+  );
+  const activeSubTab: AyrintiSubTab = subTab === 'ozel' && extra.length === 0 ? 'ton' : subTab;
 
   return (
     <div className="brief-form">
@@ -180,32 +187,75 @@ export function BriefForm({
       {section === 'all' && afterRequired}
 
       {showAyrinti && section === 'ayrinti' && (
-        <>
-          <section className="panel">
-            <div className="panel-title">
-              <span>Ton, Kurgu ve Görsel Ayrıntılar</span>
-              <span className="hint mono">
-                {creativeRows.filter((r) => r.value.trim()).length}/{creativeRows.length} dolu
+        <section className="panel brief-ayrinti-panel">
+          <div className="brief-subtabs" role="tablist" aria-label="Yaratıcı ayrıntı alt sekmeleri">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === 'ton'}
+              className={`brief-subtab-btn ${activeSubTab === 'ton' ? 'is-active' : ''}`}
+              onClick={() => setSubTab('ton')}
+            >
+              <span>Ton & Görsel</span>
+              <span className="brief-tab-badge">
+                {toneVisualRows.filter((r) => r.value.trim()).length}/{toneVisualRows.length}
               </span>
-            </div>
-            <div className="brief-grid">{creativeRows.map(field)}</div>
-          </section>
-
-          <section className="panel">
-            <div className="panel-title">
-              <span>Ses, Müzik ve Teslimat</span>
-              <span className="hint mono">
-                {[...audioDeliveryRows, ...otherOptionalRows].filter((r) => r.value.trim()).length}/
-                {audioDeliveryRows.length + otherOptionalRows.length} dolu
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === 'kurallar'}
+              className={`brief-subtab-btn ${activeSubTab === 'kurallar' ? 'is-active' : ''}`}
+              onClick={() => setSubTab('kurallar')}
+            >
+              <span>Kurallar</span>
+              <span className="brief-tab-badge">
+                {rulesRows.filter((r) => r.value.trim()).length}/{rulesRows.length}
               </span>
-            </div>
-            <div className="brief-grid">{[...audioDeliveryRows, ...otherOptionalRows].map(field)}</div>
-          </section>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === 'ses'}
+              className={`brief-subtab-btn ${activeSubTab === 'ses' ? 'is-active' : ''}`}
+              onClick={() => setSubTab('ses')}
+            >
+              <span>Ses, Müzik & Teslimat</span>
+              <span className="brief-tab-badge">
+                {audioDeliveryRows.filter((r) => r.value.trim()).length}/{audioDeliveryRows.length}
+              </span>
+            </button>
+            {extra.length > 0 && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSubTab === 'ozel'}
+                className={`brief-subtab-btn ${activeSubTab === 'ozel' ? 'is-active' : ''}`}
+                onClick={() => setSubTab('ozel')}
+              >
+                <span>Özel Notlar</span>
+                <span className="brief-tab-badge">{extra.length}</span>
+              </button>
+            )}
+          </div>
 
-          {extra.length > 0 && (
-            <section className="panel">
-              <div className="panel-title"><span>Bu filme özel notlar ({extra.length})</span></div>
-              <p className="hint">Brief dosyanızdaki ek satırlar. Olduğu gibi korunur, buradan düzenleyebilirsiniz.</p>
+          {activeSubTab === 'ton' && (
+            <div className="brief-grid">{toneVisualRows.map(field)}</div>
+          )}
+
+          {activeSubTab === 'kurallar' && (
+            <div className="brief-grid">{rulesRows.map(field)}</div>
+          )}
+
+          {activeSubTab === 'ses' && (
+            <div className="brief-grid">{audioDeliveryRows.map(field)}</div>
+          )}
+
+          {activeSubTab === 'ozel' && extra.length > 0 && (
+            <>
+              <p className="hint" style={{ marginBottom: 10 }}>
+                Brief dosyanızdaki ek satırlar. Olduğu gibi korunur, buradan düzenleyebilirsiniz.
+              </p>
               <div className="brief-grid">
                 {extra.map((r) => (
                   <div key={r.index} className="brief-field wide">
@@ -214,9 +264,9 @@ export function BriefForm({
                   </div>
                 ))}
               </div>
-            </section>
+            </>
           )}
-        </>
+        </section>
       )}
 
       {section === 'all' && extra.length > 0 && (

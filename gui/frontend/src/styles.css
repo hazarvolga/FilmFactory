@@ -1167,3 +1167,22 @@ html, body, #root {
 .brief-models-details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .brief-models-details[open] > summary { color: #f8fafc; }
 .brief-story-full { max-width: 1040px; }
+
+.brief-subtabs {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border-subtle);
+}
+.brief-subtab-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.02); color: var(--text-muted);
+  font-size: 12.5px; font-weight: 500; cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.brief-subtab-btn:hover { color: #f8fafc; background: rgba(255, 255, 255, 0.05); }
+.brief-subtab-btn.is-active {
+  background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.45);
+  color: #f8fafc; font-weight: 600;
+}
+.brief-subtab-btn .brief-tab-badge { background: rgba(255, 255, 255, 0.08); color: var(--text-muted); }
+.brief-subtab-btn.is-active .brief-tab-badge { background: rgba(56, 189, 248, 0.22); color: #bae6fd; }
