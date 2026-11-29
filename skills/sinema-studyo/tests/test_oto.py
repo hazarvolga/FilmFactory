@@ -137,7 +137,7 @@ def test_sinema_oto_help_and_durum_cli(tmp_path):
     assert data["h3_lisans_gerekli"] is True
 
 
-def test_baslat_durak1_full_sequence_and_auto_kaynak(tmp_path):
+def test_baslat_durak1_full_sequence_and_auto_kaynak(tmp_path, tam_otomatik):
     film = _seed_film(tmp_path)
     run, calls = _mock_runner_for(film)
 
@@ -166,7 +166,7 @@ def test_baslat_stops_on_baglanti_error(tmp_path):
     assert plan_step["durum"] == "bekliyor"
 
 
-def test_durdur_and_devam_resume(tmp_path):
+def test_durdur_and_devam_resume(tmp_path, tam_otomatik):
     film = _seed_film(tmp_path)
     run, calls = _mock_runner_for(film)
 

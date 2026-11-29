@@ -285,7 +285,7 @@ def k_karakter(a):
     # 3 gorunum: dorduncu "yakin plan" panosu bolme cizgisi ve tutarsiz yuz uretiyordu (2026-11-26 olcumu).
     # Gorunumler on / 3-4 / arka: profil, 3-4 ile ayni cikiyordu; arka gorunum kostum surekliligi icin daha degerli.
     tur = _karakter.karakter_turu(k)
-    prompt = _karakter.istem(tarif, tur)
+    prompt = _karakter.istem(tarif, tur, _ortak.donem(cont))
     neg = negatif_listesi("karakter", cont, ", ".join(p for p in (getattr(a, "negatif", ""), _karakter.negatif_ek(tur)) if p))
     for i in range(a.aday):
         out = kl / f"{a.ad}__kart__s{a.seed + i}.png"
@@ -365,7 +365,8 @@ def k_nesne(a):
     if karar["yol"] == "iskelet":
         try:
             yollar = _referans_yolu.uret(kl, a.ad, tarif, kart, karar["aile"], karar["alt_tur"], a.aday, a.seed, a.dry_run,
-                                         calistir_motor, _sahne_baglami(cont, film, a.ad), kayit.get("iskelet_param"))
+                                         calistir_motor, ", ".join(p for p in (_sahne_baglami(cont, film, a.ad), _ortak.donem_mekan(cont)) if p),
+                                         kayit.get("iskelet_param"))
             for y in yollar:
                 print(f"aday: {y}")
             print(f"Siradaki: gorsel.py onayla {a.film} --nesne {a.ad} --dosya <secilen>")
@@ -378,6 +379,8 @@ def k_nesne(a):
     else:
         prompt, ad_ek = _nesne_pano_istemi(tarif, tasit), "gorunum"
     neg = negatif_listesi("nesne", cont, ", ".join(p for p in (getattr(a, "negatif", ""), SAHNE_NEGATIF if karar["yol"] == "sahne" else "") if p))
+    donem_n = _ortak.donem_mekan(cont)
+    prompt = " ".join(p for p in (prompt, f"Period: {donem_n}." if donem_n else "") if p)
     for i in range(a.aday):
         out = kl / f"{a.ad}__{ad_ek}__s{a.seed + i}.png"
         calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
@@ -438,6 +441,20 @@ def k_isik(a):
     print(f"Siradaki: gorsel.py onayla {a.film} --saat {a.ad} --dosya <secilen>")
 
 
+def _mekan_zamani(film, cont, ad):
+    """Mekanin planlarda EN COK kullanildigi gunun saati tarifi (esitlikte ilk gecen); plan yoksa ''.
+    Plaka gece/dolunay gibi zamani bilmezse gunduz cizilir (amat-v2 Galata, 29.11.2026)."""
+    planlar = (json_oku(Path(film) / "03_previz" / "shotlist.json", {}) or {}).get("shots") or []
+    sayac = {}
+    for pl in planlar:
+        if pl.get("location") == ad and pl.get("time") in (cont.get("time_of_day") or {}):
+            sayac[pl["time"]] = sayac.get(pl["time"], 0) + 1
+    if not sayac:
+        return ""
+    en_cok = max(sayac, key=lambda k: sayac[k])          # max ilk en buyugu verir: esitlikte ilk gecen
+    return _ortak.sureklilik_tarifi(cont["time_of_day"][en_cok]).strip().rstrip(". ")
+
+
 def k_mekan(a):
     film = _ortak.film_yolu(a.film)
     cont = json_oku(film / "continuity.json", {})
@@ -458,6 +475,10 @@ def k_mekan(a):
                   "unobstructed, " + ("screens and displays switched on but showing plain neutral grey, " if ekran else "")
                   + "lighting exactly as described, photographic, faithful to the description with no invented or substituted "
                   "landmarks, no text.")
+        zaman = _mekan_zamani(film, cont, a.ad)
+        donem_m = _ortak.donem_mekan(cont)
+        prompt = " ".join(p for p in (prompt, f"Time and weather: {zaman}." if zaman else "",
+                                      f"Period: {donem_m}." if donem_m else "", "No people.") if p)
     neg = negatif_listesi("mekan", cont, getattr(a, "negatif", ""))
     if grafik:
         neg = _grafik_negatif_temizle(neg)
@@ -1000,6 +1021,7 @@ def k_kare(a):
     look_parcalar = [
         _capture_lock_temizle(cont.get("capture_lock")),
         str(cont.get("grade_lock") or "").strip().rstrip("."),
+        _ortak.donem(cont),
     ]
     look = ", ".join(p for p in look_parcalar if p)
     if a.mod == "eskiz" or grafik:

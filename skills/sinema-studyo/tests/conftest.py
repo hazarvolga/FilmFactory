@@ -18,3 +18,11 @@ def _iskelet_kapali(request, monkeypatch):
         return
     import _iskelet
     monkeypatch.setattr(_iskelet, "hazir", lambda: (False, "test: iskelet kapali"))
+
+
+@pytest.fixture
+def tam_otomatik(tmp_path, monkeypatch):
+    """Pilotu referans durağı olmadan tam otomatik calistirir (referans durağı kendi testinde olculur)."""
+    ayar = tmp_path / "tam_otomatik_config.json"
+    ayar.write_text('{"referans_duraklat": false}', encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(ayar))

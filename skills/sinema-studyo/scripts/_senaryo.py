@@ -111,6 +111,11 @@ def temizle_sahne(ham, ids):
 
 
 def sahne_listesi_uret(sinopsis, anlatim, bilinen, gonder=None):
+    """Anlatimda en az iki numarali pik satiri varsa liste BIREBIR onlardan kurulur (model kisaltip baslik uydurmasin);
+    yoksa model yazar. Donus: (liste, model); satirlardan kurulduysa model 'anlatim'."""
+    pik = pik_satirlari(anlatim)
+    if len(pik) >= 2:
+        return [{"baslik": baslik, "ozet": aciklama} for baslik, aciklama in pik.values()][:MAX_SAHNE], "anlatim"
     mesaj = f"SINOPSIS:\n{sinopsis.strip()}\n\nANLATIM:\n{anlatim.strip()[:12000]}" + (f"\n\nKAYITLI OGELER:\n{bilinen}" if bilinen else "")
     d, model = _model([{"role": "system", "content": SISTEM_LISTE}, {"role": "user", "content": mesaj}], _sema_liste(), "sahne_listesi",
                       gonder, 1500)

@@ -135,7 +135,7 @@ def test_anlatim_brieften_turetilir(tmp_path):
 
 # ------------------------------------------------------------------ uctan uca Durak 1 (mock)
 
-def test_durak1_oneri_zinciri_onizleme_ve_keyframe(tmp_path):
+def test_durak1_oneri_zinciri_onizleme_ve_keyframe(tmp_path, tam_otomatik):
     film = _seed_film(tmp_path)
     _yaz_sl(film, [SABLON_PLAN])
     run, calls, _ = _faz_a_runner(film)
@@ -167,7 +167,7 @@ def test_durak1_oneri_zinciri_onizleme_ve_keyframe(tmp_path):
     assert all(x["durum"] == "tamam" for x in rapor["adimlar"] if x["durak"] == 1)
 
 
-def test_baglanti_kayitsiz_oge_pilotu_durdurmaz(tmp_path):
+def test_baglanti_kayitsiz_oge_pilotu_durdurmaz(tmp_path, tam_otomatik):
     film = _seed_film(tmp_path)
     run, calls, sayac = _faz_a_runner(film, yeni_oneri_ilk=True)
     rc, rapor = oto.baslat(film, durak=1, dry_run=False, calistir=run)

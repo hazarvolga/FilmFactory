@@ -35,7 +35,13 @@ def karakter_turu(kayit):
     return "insan"
 
 
-def istem(tarif, tur):
+def istem(tarif, tur, donem=""):
+    """Referans karti istemi. `donem` (filmin donem anahtari) doluysa sona 'Period: ...' cumlesi eklenir."""
+    ek = f" Period: {str(donem).strip().rstrip('.')}." if str(donem or "").strip() else ""
+    return _istem(tarif, tur) + ek
+
+
+def _istem(tarif, tur):
     if tur == "hayvan":
         return (f"Animal reference sheet of the same single animal: {tarif}. " + _KART_ORTAK + "photograph of the same single animal "
                 "with exactly one head per view; no dividing lines, borders, frames or text. Even soft studio light, natural pose "
@@ -48,8 +54,8 @@ def istem(tarif, tur):
                 "surface details identical across views, no clothing unless described, no text, no labels.")
     return (f"Character reference sheet of the same single person: {tarif}. " + _KART_ORTAK + "photograph of the same single person "
             "with exactly one head per view; no dividing lines, borders, frames or text. Even soft studio light, relaxed natural "
-            "pose, arms at sides, hands visible with five fingers each, realistic proportions, plain clothing details consistent "
-            "across views, no text, no labels.")
+            "pose, arms at sides, hands visible with five fingers each, realistic proportions, clothing exactly as described "
+            "and consistent across views, no text, no labels.")
 
 
 def negatif_ek(tur):

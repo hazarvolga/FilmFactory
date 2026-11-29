@@ -13,6 +13,7 @@ Ayar dosyasi: $SINEMA_CONFIG > ~/.config/sinema-studyo/config.json (yoksa varsay
 import csv
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -41,6 +42,7 @@ VARSAYILAN = {
     "musetalk_root": None,
     "realesrgan": "realesrgan-ncnn-vulkan",
     "kaynak_arama": False,    # True: pilot Durak 1 gercek kaynagi Wikimedia Commons'ta arar (AG GEREKTIRIR); varsayilan cevrimdisi
+    "referans_duraklat": True,   # pilot Durak 1: referans onizlemelerinden sonra yonetmen gozden gecirene kadar durur (false: tam otomatik)
     "h3_mlx_rss_gb_max": 4,   # H3 cekimi oncesi MLX-Serve'in tutabilecegi en fazla bellek (GB), _kapi.mlx_bellek_sorunu
 }
 
@@ -159,6 +161,25 @@ def sureklilik_tarifi(kayit):
     if isinstance(kayit, dict):
         return str(kayit.get("description") or kayit.get("lock_tokens") or kayit.get("tarif") or "")
     return ""
+
+
+def donem(cont):
+    """Filmin donem/dunya anahtari (continuity.json `donem`, Ingilizce); yoksa ''. Her gorsel istemine ayni sekilde girer."""
+    return str((cont or {}).get("donem") or "").strip().rstrip(".")
+
+
+def donem_mekan(cont):
+    """Mekan/nesne istemleri icin donem: kostum/kiyafet sozcukleri cikarilir. 'period-accurate costumes' bos plakaya onlarca
+    kostumlu insan cizdirdi (amat-v2 Galata, 29.11.2026); karakter ve keyframe tam `donem`i kullanir."""
+    d = re.sub(r"\b(?:period[- ](?:accurate|appropriate)\s+)?(?:costumes?|clothing|clothes|outfits|garments)\b,?\s*", "", donem(cont),
+               flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", d).strip(" ,")
+
+
+def donem_eki(cont):
+    """Istem sonuna eklenen cumle: 'Period: ...'; donemsiz (eski) filmde bos."""
+    d = donem(cont)
+    return f"Period: {d}." if d else ""
 
 
 def sureklilik_ref(kayit):

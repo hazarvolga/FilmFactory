@@ -12,6 +12,7 @@ interface Oneri {
   time_of_day: Record<string, string>;
   capture_lock: string;
   grade_lock: string;
+  donem?: string;
   gorsel_kurallar?: Record<string, string>;
   kacinilacaklar?: string;
   kacinilacaklar_en?: string;
@@ -43,7 +44,9 @@ interface Props {
 
 const GROUPS: Group[] = ['characters', 'locations', 'objects', 'time_of_day'];
 const GROUP_LABEL: Record<Group, string> = { characters: 'Karakter', locations: 'Mekân', objects: 'Nesne', time_of_day: 'Günün saati' };
-const LOCK_LABEL: Record<'capture_lock' | 'grade_lock', string> = { capture_lock: 'Kamera dili', grade_lock: 'Renk dili' };
+type LockKey = 'capture_lock' | 'grade_lock' | 'donem';
+const LOCK_KEYS: LockKey[] = ['capture_lock', 'grade_lock', 'donem'];
+const LOCK_LABEL: Record<LockKey, string> = { capture_lock: 'Kamera dili', grade_lock: 'Renk dili', donem: 'Dönem ve dünya' };
 
 /** "Brief'ten oner": the local model proposes continuity from the brief and shots; the director accepts each item. */
 export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoBrief, onAcceptAll }: Props) {
@@ -78,9 +81,9 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
     }
     drop(g, id);
   };
-  const acceptLock = (k: 'capture_lock' | 'grade_lock') => {
+  const acceptLock = (k: LockKey) => {
     if (!oneri) return;
-    onApply({ ...data, [k]: oneri[k] });
+    onApply({ ...data, [k]: oneri[k] ?? '' });
     setOneri({ ...oneri, [k]: '' });
   };
   const acceptAll = () => {
@@ -92,6 +95,7 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
     for (const k of ['capture_lock', 'grade_lock'] as const) {
       if (oneri[k] && isTemplateLock(String(next[k] || ''))) next = { ...next, [k]: oneri[k] };
     }
+    if (oneri.donem && !String(next.donem || '').trim()) next = { ...next, donem: oneri.donem };
     if (oneri.gorsel_kurallar && Object.keys(oneri.gorsel_kurallar).length > 0) {
       next = { ...next, gorsel_kurallar: { ...((next.gorsel_kurallar as Json) || {}), ...oneri.gorsel_kurallar } };
     }
@@ -113,6 +117,7 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
       time_of_day: {},
       capture_lock: '',
       grade_lock: '',
+      donem: '',
       gorsel_kurallar: {},
       kacinilacaklar: '',
       kacinilacaklar_en: '',
@@ -140,7 +145,7 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
 
   const pending = oneri ? GROUPS.flatMap((g) =>
     Object.entries(oneri[g] || {}).map(([id, tarif]) => ({ g, id, tarif }))) : [];
-  const locks = oneri ? (['capture_lock', 'grade_lock'] as const).filter((k) => oneri[k]) : [];
+  const locks = oneri ? LOCK_KEYS.filter((k) => oneri[k]) : [];
 
   return (
     <section className={`panel suggest-panel ${empty && !oneri ? 'suggest-empty' : ''}`} aria-label="Brief'ten öneri">

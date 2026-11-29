@@ -11,6 +11,7 @@ interface Rule { key: string; group: 'cekim' | 'denetim'; title: string; help: s
 const RULES: Rule[] = [
   { key: 'capture_lock', group: 'cekim', title: 'Kamera dili', help: 'Her planın çekim dili: kamera, lens, ışık.', locks: true },
   { key: 'grade_lock', group: 'cekim', title: 'Renk dili', help: 'Renk ve kontrast. Rengi sonra DaVinci Resolve\'da verirsiniz.', locks: true },
+  { key: 'donem', group: 'cekim', title: 'Dönem ve dünya', help: 'Filmin çağı ve dünyası (örn. 1670 İstanbul). Karakter, mekân, nesne ve karelerin hepsine eklenir; modern öğeler girmesin diye.', locks: true },
   { key: 'audio_default', group: 'cekim', title: 'Ses', help: 'Her planda video modeline verilen ses kuralı.', locks: true },
   { key: 'bakis_yonu', group: 'denetim', title: 'Bakış yönü', help: 'Karakterler nereye bakar? Kareler buna göre denetlenir.', locks: false },
   { key: 'anatomi', group: 'denetim', title: 'Anatomi', help: 'Uzuv sayısı ve duruş. Bozuk anatomiyi yakalar.', locks: false },

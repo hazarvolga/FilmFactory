@@ -1707,6 +1707,31 @@ def _durak3_plan(film, boyut):
     ], src, hedef
 
 
+def _referans_kapisi(film, calistirilan, aktif=None):
+    """Referans onizlemeleri bitince, keyframe uretimine (GPU) gecmeden once yonetmenin gozden gecirmesini bekler.
+    Ilk baslatma durur ve `referans_bekliyor` yazar; ikinci baslatma yonetmenin 'devam' demesidir ve `referans_onay` kaydeder.
+    Neden: yanlis referanslarla uretilen tum keyframe'ler cope gider (amat-v2, 29.11.2026)."""
+    if aktif is None:
+        aktif = bool(_ortak.ayarlar().get("referans_duraklat", True))
+    oto = _oto_oku(film)
+    if not aktif or oto.get("referans_onay"):
+        return None
+    if oto.get("referans_bekliyor"):
+        oto.pop("referans_bekliyor", None)
+        oto["referans_onay"] = {"kaynak": "yonetmen", "zaman": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        _oto_yaz(film, oto)
+        return None
+    mesaj = ("Referanslar hazir. Karakter, mekan ve nesne onizlemelerini inceleyin (gerekirse duzeltip yeniden uretin); "
+             "uygunsa pilotu tekrar baslatin, keyframe uretimine ancak o zaman gecilir.")
+    oto["referans_bekliyor"] = True
+    oto["durum"] = "duraklatildi"
+    oto["uyarilar"] = [*(u for u in (oto.get("uyarilar") or []) if u != mesaj), mesaj]
+    _oto_yaz(film, oto)
+    son = durum_hesapla(film)
+    son["calistirilan"] = calistirilan
+    return son
+
+
 def _durdur_kontrol(film, calistirilan):
     oto = _oto_oku(film)
     if oto.get("durdur_istendi"):
@@ -1824,8 +1849,9 @@ def _varsayilan_katman():
     return k if k in ("taslak", "orta", "kilit") else "kilit"
 
 
-def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, boyut="1920x1080", mlx_bosalt_fn=None):
-    """Secilen durak (1, 2 veya 3) adimlarini sirayla yurutur."""
+def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, boyut="1920x1080", mlx_bosalt_fn=None,
+           referans_duraklat=None):
+    """Secilen durak (1, 2 veya 3) adimlarini sirayla yurutur. `referans_duraklat` bos ise config `referans_duraklat` (varsayilan True)."""
     film = Path(film).resolve()
     runner_fn = calistir or _sinema_calistir
     katman = katman or _varsayilan_katman()
@@ -1895,6 +1921,10 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             adim_obj = next((x for x in guncel["adimlar"] if x["id"] == adim_id), None)
             if not adim_obj or adim_obj["durum"] == "tamam":
                 continue
+            if adim_id == "keyframes":
+                bekle = _referans_kapisi(film, calistirilan, referans_duraklat)
+                if bekle is not None:
+                    return 0, bekle
             hata_msg = _durak1_adim_yurut(film, adim_id, adim_obj["durum"], runner_fn, calistirilan, uyarilar)
             if hata_msg:
                 return 1, _hata_kaydet(film, adim_id, hata_msg, calistirilan, uyarilar)

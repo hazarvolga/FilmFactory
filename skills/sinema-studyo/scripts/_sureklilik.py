@@ -16,7 +16,7 @@ import _ortak
 import _yorumcu
 
 GRUPLAR = ("characters", "locations", "objects", "time_of_day")
-KILITLER = ("capture_lock", "grade_lock", "kacinilacaklar", "kacinilacaklar_en")
+KILITLER = ("capture_lock", "grade_lock", "kacinilacaklar", "kacinilacaklar_en", "donem")
 GORSEL_KURAL_ALANLARI = ("bakis_yonu", "anatomi", "fizik")
 NESNE_TURLERI = ("tasit", "yapi", "silah", "donem_esya", "urun", "arac_gerec", "diger")
 # templates/continuity.json varsayilan sablon metinleri: yonetmen degistirmediyse otomatik doldurma bunlari ezebilir.
@@ -49,6 +49,11 @@ SISTEM = """You are a film continuity supervisor. From the brief (Turkish), the 
 propose what must stay the same in every shot. Write every description in ENGLISH, short (one noun phrase, max 25 words),
 concrete and visual.
 - characters: every person, animal or creature that appears on screen (named or described in the story); none if the brief forbids people.
+  EXCEPTION to the short-description rule: for a person write 25 to 45 words: age and build, face and hair, and the clothing
+  piece by piece with its material and colour, exactly as the era and place of the story require (a 17th-century Ottoman sea
+  captain wears a long kaftan, sash and turban, never modern clothes). Two different named people must differ visibly
+  (rank, age, clothing); never describe two characters with the same words.
+  A ghost ship, phantom ship, ghost town or haunted house is a vehicle, place or object, never a character.
   For every character also pick tur: insan (a human person), hayvan (an ordinary animal such as a cat, mouse or horse), yaratik
   (a monster, hybrid or transformed form such as a werewolf). When the story transforms a character (a cat becomes a werewolf), add
   one separate character entry for EACH distinct form. Never write a placeholder entry (none, unknown, n/a).
@@ -67,8 +72,12 @@ concrete and visual.
   main colours, materials, silhouette and proportions, the distinctive details, and the era or nation. Example: "colossal
   pitch-black 58-gun three-masted 17th-century Ottoman war galleon with clean symmetrical square rigging, tall straight
   wooden masts, billowed dark reefed sails, a high carved stern castle with warm glowing lanterns and a long bowsprit".
+  Always say whether the place is open-air or enclosed and name its defining built parts (masts, rigging and open deck for a
+  ship deck; stone walls for a tower); never describe a ship deck as a corridor or an enclosed hall.
 - time_of_day: each distinct time and weather.
 - id: short lowercase snake_case (e.g. "rainy_kitchen", "early_morning_rain", "ifc_wireframe_model").
+- donem: ONE English line naming the era, place and look of the story world (e.g. "1670 Ottoman Istanbul, period-accurate
+  costumes, architecture and objects, no modern elements"), or "" when the story is contemporary or the era is not stated.
 - capture_lock: film-specific camera and lens language for every frame (from brief/story, e.g. sea-level handheld swell, no whip pan).
 - grade_lock: film-specific neutral colour and contrast (no stylized look).
 - gorsel_kurallar: object with ENGLISH film-specific rules: bakis_yonu (subject framing/gaze direction), anatomi (only for characters/creatures present; "" if no people/creatures), fizik (physical grounding for ships/vehicles/props).
@@ -232,14 +241,21 @@ def aksiyon_mekan_uyumu_duzelt(oneri, hikaye, uyarilar=None):
     return duzeltilen
 
 
+# "hayalet gemi/kalyon/ev" bir yaratik degil mekan ya da tasit sifatidir (amat-v2: uydurma `ghost` karakteri, 29.11.2026).
+_HAYALET_BILESIK_RE = re.compile(
+    r"\b(hayalet\s+(gemi\w*|kalyon\w*|tekne\w*|ev\w*|[sş]ehir\w*|kasaba\w*|kale\w*|konak\w*|orman\w*)"
+    r"|(ghost|phantom)\s+(ship|galleon|boat|town|house|city|castle|forest))\b", re.IGNORECASE)
+
+
 def eksik_yaratiklar(oneri, hikaye):
     """Hikayede adi gecen yaratik (kurtadam, vampir, iblis ...) karakter olarak yoksa Ingilizce adlari."""
-    insansiz = bool(_INSAN_YOK_RE.search(str(hikaye or "")))
+    hikaye = _HAYALET_BILESIK_RE.sub(" ", str(hikaye or ""))
+    insansiz = bool(_INSAN_YOK_RE.search(hikaye))
     bulunan = []
     for anahtar, en in HIKAYE_YARATIK.items():
         if insansiz and en == "giant":
             continue
-        if en in bulunan or not _muhendislik.sozcuk_var(anahtar, str(hikaye or "").lower()):
+        if en in bulunan or not _muhendislik.sozcuk_var(anahtar, hikaye.lower()):
             continue
         var = any(_muhendislik.sozcuk_var(en, f"{oid.replace('_', ' ')} {tarif}") for oid, tarif in (oneri.get("characters") or {}).items())
         if not var:
