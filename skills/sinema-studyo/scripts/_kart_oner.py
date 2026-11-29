@@ -104,13 +104,16 @@ def baglam_topla(film: Path, cont: dict[str, Any], group: str, item_id: str) -> 
     kardes = {k: str(_kayit(cont, group, k).get("description") or "")[:80] for k in kardes_idleri[:MAX_KARDES]}
     return {"sahneler": _sahneler(film, group, item_id), "planlar": planlar[:MAX_PLAN], "hikaye": hikaye,
             "donem": str(cont.get("donem") or "").strip(), "mevcut_en": str(kayit.get("description") or "").strip(),
-            "etiket_tr": etiket, "tur": str(kayit.get("tur") or "").strip(), "kardesler": kardes}
+            "etiket_tr": etiket, "tur": str(kayit.get("tur") or "").strip(), "kardesler": kardes,
+            "kayitli": str(kayit.get("kayitli") or "").strip()}
 
 
 def kullanici_mesaji(group: str, item_id: str, b: dict[str, Any], uyari: str = "") -> str:
     tur = f" | kind: {b['tur']}" if b.get("tur") else ""
     satirlar = [f"ITEM: {item_id} ({profil.profil(group).rol}){tur} | Turkish label: {b['etiket_tr'] or '-'}",
                 f"CURRENT ENGLISH DESCRIPTION: {b['mevcut_en'] or '(empty)'}"]
+    if b.get("kayitli"):
+        satirlar.append(f"SAVED CARD (facts the director already approved; keep every one and never contradict them): {b['kayitli']}")
     if b["donem"]:
         satirlar.append(f"FILM ERA (clothing, architecture and objects must belong to this era): {b['donem']}")
     for baslik, anahtar in (("SCREENPLAY SCENES LINKED TO THIS ITEM", "sahneler"), ("PLANS WHERE THIS ITEM APPEARS", "planlar"),
@@ -243,13 +246,22 @@ def yerel_llm(sistem: str, kullanici: str, sicaklik: float, sema: dict[str, Any]
     return json.loads(raw["choices"][0]["message"]["content"]).get("suggestions") or []
 
 
-def _taslak_sureklilik(oneri: dict[str, Any]) -> dict[str, Any]:
-    """"Brief'ten oner" taslagini (id -> tarif) baglam toplayicinin bekledigi sureklilik bicimine cevirir."""
+def _kayitli_ozet(kayitli: dict[str, Any], group: str, oid: str) -> str:
+    """Filmin kayitli surekliligindeki ayni kartin Ingilizce + Turkce tarifi (yoksa bos)."""
+    if oid not in (kayitli.get(group) or {}):
+        return ""
+    kayit = _kayit(kayitli, group, oid)
+    return " | ".join(p for p in (str(kayit.get("description") or "").strip()[:300], str(kayit.get("tr") or "").strip()[:300]) if p)
+
+
+def _taslak_sureklilik(oneri: dict[str, Any], kayitli: dict[str, Any]) -> dict[str, Any]:
+    """"Brief'ten oner" taslagini (id -> tarif) baglam toplayicinin bekledigi sureklilik bicimine cevirir. Ayni kimlikle
+    kayitli bir kart varsa onun tarifi kanit olarak eklenir: taslak yonetmenin onayladigi gercekle celismesin."""
     turler = {"characters": oneri.get("karakter_turleri") or {}, "objects": oneri.get("nesne_turleri") or {}}
     etiketler = oneri.get("tr_etiketler") or {}
     return {"donem": str(oneri.get("donem") or ""),
             **{g: {oid: {"description": str(tarif), "tr": str((etiketler.get(g) or {}).get(oid) or ""),
-                         "tur": str((turler.get(g) or {}).get(oid) or "")}
+                         "tur": str((turler.get(g) or {}).get(oid) or ""), "kayitli": _kayitli_ozet(kayitli, g, oid)}
                    for oid, tarif in (oneri.get(g) or {}).items()} for g in GRUPLAR}}
 
 
@@ -257,7 +269,7 @@ def toplu_zenginlestir(film: Path, oneri: dict[str, Any], llm: Llm | None = None
     """"Brief'ten oner" taslagindaki her karti kendi sekme profiliyle ve senaryo kanitiyla zenginlestirir.
     (yeni_oneri, uyarilar) doner; girdiyi degistirmez, hicbir sey kaydetmez. Gecerli tasarim cikmayan kart kisa tarifiyle
     kalir ve uyarilir; dil modeline ulasilamazsa ilk hatada durur (kalan kartlar kisa tarifle kalir)."""
-    cont = _taslak_sureklilik(oneri)
+    cont = _taslak_sureklilik(oneri, _json(Path(film) / "continuity.json"))
     tarifler = {g: dict(oneri.get(g) or {}) for g in GRUPLAR}
     etiketler = {g: dict((oneri.get("tr_etiketler") or {}).get(g) or {}) for g in GRUPLAR}
     uyarilar: list[str] = []

@@ -139,3 +139,14 @@ def test_nesnede_yuzyil_sirasi_sayi_kilidi_sayilmaz(tmp_path):
     tasarim = _alanlar("objects", 1, parcalar="58 guns, three masts")
     assert len(ko.tasarimlar(_film(tmp_path), cont, "objects", "galleon", "", llm=lambda *a: [tasarim])) == 1
     assert ko.tasarimlar(_film(tmp_path / "b"), cont, "objects", "galleon", "", llm=lambda *a: [_alanlar("objects", 1, parcalar="40 guns")]) == []
+
+
+def test_toplu_zenginlestirme_kayitli_kartin_tarifini_kanit_olarak_tasir(tmp_path):
+    """Gercek modelde goruldu (amat-v2): taslak 'deri terlik' onerdi, oysa kayitli kartta 'ciplak ayakli' yaziyordu. Toplu akis
+    kartin briefden yeni cikan kisa tarifini goruyor, yonetmenin kayitli kartini gormuyordu."""
+    film = _film(tmp_path, {"characters": {"reis": {"description": "Barefoot captain in a torn black cloak", "tr": "Reis, çıplak ayaklı"}}})
+    mesajlar = []
+    ko.toplu_zenginlestir(film, ONERI, lambda s, k, t, sema: mesajlar.append(k) or [])
+    reis = next(m for m in mesajlar if m.startswith("ITEM: reis"))
+    assert "Barefoot captain in a torn black cloak" in reis and "çıplak ayaklı" in reis and "never contradict" in reis
+    assert "SAVED CARD" not in next(m for m in mesajlar if m.startswith("ITEM: quay"))     # kayitli karti olmayan ogede satir yok
