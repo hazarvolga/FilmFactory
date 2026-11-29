@@ -223,50 +223,47 @@ def _take_log_ekle(film, shot_id, take_stem, katman, not_=""):
         w.writerows(mevcut)
 
 
-def _veo3_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll):
-    instance = {"prompt": prompt}
+OMNI_MODEL = "gemini-omni-1.2-flash"      # Veo, Gemini API'de 22.10.2026'da kapandi; yerine Gemini Omni Flash (Interactions API)
+OMNI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+OMNI_EN_BOY = ("16:9", "9:16")              # baska oran (21:9 ...) desteklenmez: 16:9 uretilir, kurgu kirpar
+OMNI_SURE_SN = (3, 15)
+OMNI_ZAMAN_ASIMI_SN = 600                   # es zamanli uretim: klip hazir olana kadar tek istek acik kalir
+
+
+def _omni_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll):
+    """Google Gemini Omni Flash ile klip uretir. Anahtar baslikta gider (URL'de degil: hata mesajina ve loglara sizmaz).
+    Keyframe varsa ilk kare olarak verilir. [fiyat, 29.11.2026] 720p ciktida saniyesi ~0,07 USD, yalniz ucretli katman."""
+    sure = int(max(OMNI_SURE_SN[0], min(OMNI_SURE_SN[1], round(sure_sn))))
+    metin = prompt
+    girdi = [{"type": "text", "text": metin}]
     if kf_yol and Path(kf_yol).is_file():
         mime, b64 = _gorsel_base64(kf_yol)
-        instance["image"] = {"bytesBase64Encoded": b64, "mimeType": mime}
-    q = urllib.parse.urlencode({"key": key})
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/veo-3.0-generate-001:predictLongRunning?{q}"
+        metin = f"Use the image as the first frame of the video and continue the action from it. {prompt}"
+        girdi = [{"type": "image", "data": b64, "mime_type": mime}, {"type": "text", "text": metin}]
     govde = {
-        "instances": [instance],
-        "parameters": {"aspectRatio": aspect, "durationSeconds": int(max(4, min(8, round(sure_sn))))},
+        "model": OMNI_MODEL, "input": girdi, "background": False, "store": False, "stream": False,
+        "response_format": {"type": "video", "aspect_ratio": aspect if aspect in OMNI_EN_BOY else OMNI_EN_BOY[0],
+                            "duration": f"{sure}s", "resolution": "720p"},
     }
-    kod, yanit = _http_json(url, method="POST", body=govde, timeout=60)
-    if kod not in (200, 201, 202) or not yanit.get("name"):
-        raise RuntimeError(f"Veo 3 baslatilamadi (HTTP {kod})")
-    op_name = yanit["name"]
-    op_url = f"https://generativelanguage.googleapis.com/v1beta/{op_name}?{q}"
-    son = yanit
-    for _ in range(max_poll):
-        if son.get("done"):
-            break
-        _bekle(poll_aralik)
-        kod, son = _http_json(op_url, method="GET", timeout=30)
-        if kod != 200:
-            raise RuntimeError(f"Veo 3 durum sorgusu basarisiz (HTTP {kod})")
-    if not son.get("done"):
-        raise RuntimeError("Veo 3 zaman asimina ugradi")
-    if son.get("error"):
-        raise RuntimeError(f"Veo 3 hatasi: {son['error'].get('message') or son['error']}")
-    resp = son.get("response") or {}
-    samples = ((resp.get("generateVideoResponse") or {}).get("generatedSamples")
-               or resp.get("generatedSamples") or [])
-    if not samples:
-        raise RuntimeError("Veo 3 yanitinda video ornegi yok")
-    video = samples[0].get("video") or {}
-    if video.get("bytesBase64Encoded"):
-        return base64.b64decode(video["bytesBase64Encoded"])
-    v_uri = str(video.get("uri") or "").strip()
-    if not v_uri:
-        raise RuntimeError("Veo 3 video URI bos")
-    sep = "&" if "?" in v_uri else "?"
-    dl_kod, mp4_bytes = _http_istek(f"{v_uri}{sep}{q}", method="GET", timeout=120)
-    if dl_kod != 200 or not mp4_bytes:
-        raise RuntimeError(f"Veo 3 video indirilemedi (HTTP {dl_kod})")
-    return mp4_bytes
+    kod, yanit = _http_json(OMNI_URL, method="POST", headers={"x-goog-api-key": key}, body=govde, timeout=OMNI_ZAMAN_ASIMI_SN)
+    hata = yanit.get("error") if isinstance(yanit, dict) else None
+    if kod not in (200, 201) or hata:
+        ayrinti = (hata.get("message") if isinstance(hata, dict) else hata) or ""
+        raise RuntimeError(f"Gemini Omni baslatilamadi (HTTP {kod}){': ' + str(ayrinti) if ayrinti else ''}")
+    for adim in yanit.get("steps") or []:
+        if adim.get("type") != "model_output":
+            continue
+        for parca in adim.get("content") or []:
+            if parca.get("type") != "video":
+                continue
+            if parca.get("data"):
+                return base64.b64decode(parca["data"])
+            if parca.get("uri"):
+                dl_kod, mp4_bytes = _http_istek(parca["uri"], method="GET", headers={"x-goog-api-key": key}, timeout=180)
+                if dl_kod != 200 or not mp4_bytes:
+                    raise RuntimeError(f"Gemini Omni video indirilemedi (HTTP {dl_kod})")
+                return mp4_bytes
+    raise RuntimeError(f"Gemini Omni yanitinda video yok (durum: {yanit.get('status')})")
 
 
 def _minimax_cek(key, prompt, sure_sn, kf_yol, poll_aralik, max_poll):
@@ -391,8 +388,8 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
     kf_yol = (film / kf_rel) if kf_rel else None
 
     if provider == "google_ai":
-        mp4_bytes = _veo3_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
-        katman = "veo3"
+        mp4_bytes = _omni_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
+        katman = "omni"
     elif provider == "minimax_h3":
         mp4_bytes = _minimax_cek(key, prompt, sure_sn, kf_yol, poll_aralik, max_poll)
         katman = "minimax_h3"

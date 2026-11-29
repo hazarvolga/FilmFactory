@@ -88,10 +88,9 @@ def test_video_cek_veo3_minimax_fal_higgsfield(tmp_path, monkeypatch):
     monkeypatch.setattr(bm, "_bekle", lambda _s: None)
 
     def sahte_json(url, method="GET", headers=None, body=None, timeout=30):
-        if "predictLongRunning" in url:
-            return 200, {"name": "operations/veo-op-1", "done": False}
-        if "operations/veo-op-1" in url:
-            return 200, {"done": True, "response": {"generateVideoResponse": {"generatedSamples": [{"video": {"uri": "https://dl.example/veo.mp4"}}]}}}
+        if url.endswith("/v1beta/interactions"):
+            return 200, {"status": "completed", "steps": [{"type": "model_output", "content": [
+                {"type": "video", "mime_type": "video/mp4", "uri": "https://dl.example/omni.mp4"}]}]}
         if "v1/video_generation" in url:
             return 200, {"task_id": "mm-task-1"}
         if "query/video_generation" in url:
@@ -113,7 +112,7 @@ def test_video_cek_veo3_minimax_fal_higgsfield(tmp_path, monkeypatch):
     monkeypatch.setattr(bm, "_http_json", sahte_json)
     monkeypatch.setattr(bm, "_http_istek", lambda url, method="GET", headers=None, body=None, timeout=30: (200, b"\x00\x00\x00\x18ftypmp42"))
 
-    for prov, beklenen_katman in (("google_ai", "veo3"), ("minimax_h3", "minimax_h3"), ("fal_ai", "fal_ai"), ("higgsfield", "higgsfield")):
+    for prov, beklenen_katman in (("google_ai", "omni"), ("minimax_h3", "minimax_h3"), ("fal_ai", "fal_ai"), ("higgsfield", "higgsfield")):
         res = bm.video_cek(film, "sc01_sh01", prov, sure_sn=6, poll_aralik=0, max_poll=3)
         assert res["ok"] is True and res["katman"] == beklenen_katman
         assert (film / res["rel_path"]).is_file()
@@ -121,7 +120,7 @@ def test_video_cek_veo3_minimax_fal_higgsfield(tmp_path, monkeypatch):
     with (film / "04_cekim" / "take-log.csv").open("r", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     assert len(rows) == 4
-    assert {r["katman"] for r in rows} == {"veo3", "minimax_h3", "fal_ai", "higgsfield"}
+    assert {r["katman"] for r in rows} == {"omni", "minimax_h3", "fal_ai", "higgsfield"}
     assert all(r["karar"] == "SECILDI" for r in rows)
 
 
@@ -147,3 +146,44 @@ def test_glb_meshy_ve_ses_elevenlabs(tmp_path, monkeypatch):
 
     s = bm.ses_uret_elevenlabs(film, "Merhaba sinema dunyasi.", cikti_ad="vo_test")
     assert s["ok"] is True and (film / s["rel_path"]).is_file()
+
+
+def test_google_video_gemini_omni_flash_interactions_ile_cekilir(tmp_path, monkeypatch):
+    """Veo, Gemini API'de 22.10.2026'da kapandi (veo-3.0-generate-001 -> HTTP 404, yanki-7 denemesi 29.11.2026). Google yolu
+    gemini-omni-1.2-flash + Interactions API kullanir: anahtar baslikta (URL'de degil), keyframe ilk kare, sure 3-15 sn."""
+    import base64
+    film = _film_hazirla(tmp_path)
+    _sahte_depo(tmp_path, monkeypatch, {"google_ai": "AIzaSyTestKey123456"})
+    kf = film / "03_previz" / "keyframes" / "kf.png"
+    kf.parent.mkdir(parents=True, exist_ok=True)
+    kf.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
+    sl_yol = film / "03_previz" / "shotlist.json"
+    sl = json.loads(sl_yol.read_text(encoding="utf-8"))
+    sl["aspect"] = "21:9"
+    sl["shots"][0]["keyframe"] = "03_previz/keyframes/kf.png"
+    sl_yol.write_text(json.dumps(sl), encoding="utf-8")
+    cagrilar = []
+
+    def sahte_json(url, method="GET", headers=None, body=None, timeout=30):
+        cagrilar.append((url, method, headers, body, timeout))
+        return 200, {"status": "completed", "steps": [
+            {"type": "thought", "content": [{"type": "thought", "text": "..."}]},
+            {"type": "model_output", "content": [{"type": "video", "mime_type": "video/mp4",
+                                                  "data": base64.b64encode(b"\x00\x00\x00\x18ftypmp42OMNI").decode()}]}]}
+    monkeypatch.setattr(bm, "_http_json", sahte_json)
+    res = bm.video_cek(film, "sc01_sh01", "google_ai", sure_sn=1.6)
+    assert res["katman"] == "omni" and (film / res["rel_path"]).read_bytes().endswith(b"OMNI")
+    url, method, headers, body, timeout = cagrilar[0]
+    assert url == "https://generativelanguage.googleapis.com/v1beta/interactions" and method == "POST"
+    assert headers["x-goog-api-key"] == "AIzaSyTestKey123456" and "AIzaSy" not in url          # anahtar URL'ye yazilmaz
+    assert body["model"] == "gemini-omni-1.2-flash" and timeout >= 300
+    assert body["response_format"] == {"type": "video", "aspect_ratio": "16:9", "duration": "3s", "resolution": "720p"}   # 21:9 desteklenmez
+    assert body["input"][0]["type"] == "image" and body["input"][0]["mime_type"] == "image/png"
+    assert body["input"][1]["type"] == "text" and "first frame" in body["input"][1]["text"]
+
+    monkeypatch.setattr(bm, "_http_json", lambda *a, **k: (400, {"error": {"message": "Paid tier required"}}))
+    try:
+        bm.video_cek(film, "sc01_sh01", "google_ai", sure_sn=6)
+        raise AssertionError("hata bekleniyordu")
+    except RuntimeError as exc:
+        assert "Paid tier required" in str(exc) and "AIzaSy" not in str(exc)

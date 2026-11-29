@@ -40,7 +40,7 @@ type CloudVideoProviderId = 'google_ai' | 'minimax_h3' | 'fal_ai' | 'higgsfield'
 
 const CLOUD_VIDEO_IDS: CloudVideoProviderId[] = ['google_ai', 'minimax_h3', 'fal_ai', 'higgsfield'];
 const CLOUD_VIDEO_LABELS: Record<CloudVideoProviderId, string> = {
-  google_ai: 'Google AI Studio (Veo 3)',
+  google_ai: 'Google AI Studio (Gemini Omni Flash)',
   minimax_h3: 'MiniMax H3',
   fal_ai: 'fal.ai',
   higgsfield: 'Higgsfield',
@@ -442,7 +442,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
         </div>
         {cloudProviders.length === 0 ? (
           <p className="hint" style={{ margin: 0 }}>
-            Kurulum → Bulut API&apos;ler&apos;den Google Veo 3, MiniMax, fal.ai veya Higgsfield bağlayabilirsiniz.
+            Kurulum → Bulut API&apos;ler&apos;den Google Gemini Omni Flash, MiniMax, fal.ai veya Higgsfield bağlayabilirsiniz.
           </p>
         ) : (
           <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>

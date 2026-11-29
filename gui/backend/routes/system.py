@@ -45,11 +45,11 @@ _CLOUD_PROVIDERS: list[dict[str, Any]] = [
     },
     {
         "id": "google_ai",
-        "name": "Google AI Studio (Gemini & Veo 3)",
-        "role": "Bulut Video & LLM · Resmi Veo 3 / 3.1 API",
+        "name": "Google AI Studio (Gemini & Omni Flash)",
+        "role": "Bulut Video & LLM · Gemini Omni 1.2 Flash (Veo, API'de 22.10.2026'da kapandı)",
         "env_var": "GEMINI_API_KEY",
         "docs_url": "https://aistudio.google.com/",
-        "pricing_hint": "Google AI Ultra GCP kredisi ile sıfır hesap riski",
+        "pricing_hint": "Video 720p ~0,07 USD/sn (5 sn klip ~0,35 USD) · yalnız ücretli katman",
         "auth_type": "api_key",
     },
     {
