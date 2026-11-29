@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import struct
 from pathlib import Path
 
 import _kod_mimari
@@ -17,6 +18,12 @@ SABLON_HTML = Path(__file__).resolve().parent / "_kod_sahne3d.html"
 KAMERALAR = ("orbit", "dolly", "crane", "push_in", "low_angle")
 ORTAMLAR = ("gece_sis", "studyo_karanlik", "altin_saat", "gun_isigi")
 ANIM_KLIPLER = ("auto", "walk", "run", "idle")
+# standart: nesne/karakter olceginde sahne. yuksek_yapi: kule gibi yuksek mekan modeli kadraja sigar,
+# kamera modelin yuksekligine gore gezer, insan olceginde sokak lambalari eklenmez.
+KADRAJLAR = ("standart", "yuksek_yapi")
+ANIM_BASLANGIC_MAKS_S = 3600.0
+DRACO_UZANTI = "KHR_draco_mesh_compression"
+DRACO_KOK = ("examples", "jsm", "libs", "draco", "gltf")
 
 # Her sahne icin en fazla 6 .glb gomulur (HTML bellek guvenligi; GUI upload limiti ile esit: 35 MB)
 MAX_GLB = 6
@@ -65,6 +72,45 @@ def glb_varliklari_bul(film_dir, shot=None):
     return bulunan[:MAX_GLB]
 
 
+def glb_draco_mu(veri):
+    """.glb'nin JSON parcasi Draco sikistirmasi kullaniyor mu (bozuk dosyada False)."""
+    try:
+        sihir, _surum, _uzunluk = struct.unpack_from("<4sII", veri, 0)
+        parca_boy, parca_tur = struct.unpack_from("<I4s", veri, 12)
+        if sihir != b"glTF" or parca_tur != b"JSON":
+            return False
+        govde = json.loads(veri[20:20 + parca_boy].decode("utf-8"))
+    except (struct.error, ValueError, UnicodeDecodeError):
+        return False
+    return isinstance(govde, dict) and DRACO_UZANTI in (govde.get("extensionsUsed") or [])
+
+
+def draco_cozucu():
+    """three ile gelen Draco cozucusunu sayfaya gomulecek bicimde dondurur.
+
+    Sayfa file:// ile acildigi icin cozucu agdan ya da diskten cekilemez; base64 gomulur.
+    """
+    kok = _kod_mimari.THREE_KOK.joinpath(*DRACO_KOK)
+    js, wasm = kok / "draco_wasm_wrapper.js", kok / "draco_decoder.wasm"
+    if not (js.is_file() and wasm.is_file()):
+        raise FileNotFoundError(f"Draco cozucusu bulunamadi: {kok} (depo kokunde `npm install` calistirin)")
+    return {
+        "js_b64": base64.b64encode(js.read_bytes()).decode("ascii"),
+        "wasm_b64": base64.b64encode(wasm.read_bytes()).decode("ascii"),
+    }
+
+
+def _anim_baslangic(ham):
+    """Animasyonun plan basindaki saniyesi; verilmemis ya da gecersizse None (animasyon 0'dan doner)."""
+    if ham is None or isinstance(ham, bool):
+        return None
+    try:
+        deger = float(ham)
+    except (TypeError, ValueError):
+        return None
+    return deger if 0.0 <= deger <= ANIM_BASLANGIC_MAKS_S else None
+
+
 def _param_coz(shot):
     ham = shot.get("sahne3d") if isinstance(shot.get("sahne3d"), dict) else {}
     kamera = str(ham.get("kamera") or "").strip().lower()
@@ -90,7 +136,11 @@ def _param_coz(shot):
     anim_klip = str(ham.get("anim_klip") or "auto").strip().lower()
     if anim_klip not in ANIM_KLIPLER:
         anim_klip = "auto"
-    return {"kamera": kamera, "ortam": ortam, "suru_sayisi": suru, "anim_klip": anim_klip}
+    kadraj = str(ham.get("kadraj") or "standart").strip().lower()
+    if kadraj not in KADRAJLAR:
+        kadraj = "standart"
+    return {"kamera": kamera, "ortam": ortam, "suru_sayisi": suru, "anim_klip": anim_klip,
+            "kadraj": kadraj, "anim_baslangic_s": _anim_baslangic(ham.get("anim_baslangic_s"))}
 
 
 def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
@@ -104,8 +154,11 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
 
     varliklar = glb_varliklari_bul(film_dir, shot)
     glb_items = []
+    draco_gerekli = False
     for idx, v in enumerate(varliklar):
-        b64 = base64.b64encode(v["path"].read_bytes()).decode("ascii")
+        veri = v["path"].read_bytes()
+        draco_gerekli = draco_gerekli or glb_draco_mu(veri)
+        b64 = base64.b64encode(veri).decode("ascii")
         glb_items.append({
             "ad": v["ad"],
             "rol": v["rol"],
@@ -136,6 +189,9 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
         "ortam": p["ortam"],
         "suru_sayisi": p["suru_sayisi"],
         "anim_klip": p["anim_klip"],
+        "kadraj": p["kadraj"],
+        "anim_baslangic_s": p["anim_baslangic_s"],
+        "draco": draco_cozucu() if draco_gerekli else None,
         "baslik": str(shot.get("purpose") or shot.get("id") or "3B Sahne"),
         "prosedurel_proplar": prosedurel_proplar,
         "varliklar": glb_items,

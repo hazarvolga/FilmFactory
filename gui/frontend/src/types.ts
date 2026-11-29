@@ -116,6 +116,9 @@ export interface Sahne3DParams {
   ortam?: 'gece_sis' | 'studyo_karanlik' | 'altin_saat' | 'gun_isigi';
   suru_sayisi?: number;
   anim_klip?: 'auto' | 'walk' | 'run' | 'idle';
+  kadraj?: 'standart' | 'yuksek_yapi';
+  /** Animasyonun plan başındaki saniyesi; boşsa animasyon 0'dan döner. */
+  anim_baslangic_s?: number;
 }
 
 export interface ShotItem {

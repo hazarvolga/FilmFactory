@@ -47,3 +47,95 @@ def test_html_uret_embeds_glb_and_animation_mixer(tmp_path):
     assert "AnimationMixer" in html
     assert "three-sahne3d-glb" in html
     assert '"ad": "sahin"' in html
+
+
+# --- Yuksek yapi kadraji, animasyon baslangici, Draco ------------------------
+
+import json
+import struct
+
+import pytest
+
+
+def _glb(json_obj):
+    """Gecerli basligi ve JSON parcasi olan en kucuk .glb."""
+    ham = json.dumps(json_obj).encode("utf-8")
+    ham += b" " * (-len(ham) % 4)
+    govde = struct.pack("<I4s", len(ham), b"JSON") + ham
+    return struct.pack("<4sII", b"glTF", 2, 12 + len(govde)) + govde
+
+
+def _cfg(html):
+    satir = next(s for s in html.splitlines() if s.startswith("const CFG = "))
+    return json.loads(satir[len("const CFG = "):].rstrip(";"))
+
+
+def _mekan_glb(tmp_path, veri, ad="kule"):
+    d = tmp_path / "01_bible" / "referans" / "mekan" / "_glb"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{ad}.glb").write_bytes(veri)
+
+
+def test_param_coz_varsayilanlar_eski_davranisi_korur():
+    p = s3d._param_coz({"id": "sc01_sh01"})
+    assert p["kadraj"] == "standart"
+    assert p["anim_baslangic_s"] is None
+
+
+def test_param_coz_kadraj_ve_anim_baslangic_okur():
+    p = s3d._param_coz({"sahne3d": {"kadraj": "yuksek_yapi", "anim_baslangic_s": 22}})
+    assert p["kadraj"] == "yuksek_yapi"
+    assert p["anim_baslangic_s"] == 22.0
+    assert s3d._param_coz({"sahne3d": {"anim_baslangic_s": 0}})["anim_baslangic_s"] == 0.0
+
+
+@pytest.mark.parametrize("ham", [{"kadraj": "dev"}, {"anim_baslangic_s": -3}, {"anim_baslangic_s": "abc"},
+                                 {"anim_baslangic_s": 99999}, {"anim_baslangic_s": True}])
+def test_param_coz_gecersiz_degerde_varsayilana_duser(ham):
+    p = s3d._param_coz({"sahne3d": ham})
+    assert p["kadraj"] == "standart"
+    assert p["anim_baslangic_s"] is None
+
+
+def test_html_cfg_kadraj_ve_anim_baslangic_tasir(tmp_path):
+    _mekan_glb(tmp_path, _glb({"asset": {"version": "2.0"}}))
+    shot = {"id": "sc01_sh03", "duration_s": 7, "location": "kule",
+            "sahne3d": {"kadraj": "yuksek_yapi", "anim_baslangic_s": 15, "kamera": "crane"}}
+    cfg = _cfg(kod.html_uret(shot, "demo", "sahne3d", 1920, 1080, 24, film_dir=tmp_path))
+    assert cfg["kadraj"] == "yuksek_yapi"
+    assert cfg["anim_baslangic_s"] == 15.0
+    assert cfg["kamera"] == "crane"
+
+
+def test_sablon_yuksek_yapi_ve_anim_baslangici_isler():
+    html = s3d.SABLON_HTML.read_text(encoding="utf-8")
+    assert "CFG.anim_baslangic_s" in html
+    assert "yuksek_yapi" in html
+    assert "DRACOLoader" in html
+
+
+def test_glb_draco_mu():
+    assert s3d.glb_draco_mu(_glb({"extensionsUsed": ["KHR_draco_mesh_compression"]})) is True
+    assert s3d.glb_draco_mu(_glb({"extensionsUsed": ["KHR_materials_emissive_strength"]})) is False
+    assert s3d.glb_draco_mu(_glb({"asset": {}})) is False
+    assert s3d.glb_draco_mu(b"glTF-bozuk") is False
+    assert s3d.glb_draco_mu(b"") is False
+
+
+def test_html_draco_cozucuyu_yalniz_gerekince_gomer(tmp_path):
+    _mekan_glb(tmp_path, _glb({"asset": {}}))
+    shot = {"id": "sc01_sh01", "duration_s": 2}
+    assert _cfg(kod.html_uret(shot, "demo", "sahne3d", 640, 360, 24, film_dir=tmp_path))["draco"] is None
+
+    _mekan_glb(tmp_path, _glb({"extensionsUsed": ["KHR_draco_mesh_compression"]}), ad="kule_draco")
+    draco = _cfg(kod.html_uret(shot, "demo", "sahne3d", 640, 360, 24, film_dir=tmp_path))["draco"]
+    assert draco["wasm_b64"] and draco["js_b64"]
+    import base64
+    assert base64.b64decode(draco["wasm_b64"])[:4] == b"\x00asm"
+
+
+def test_sablon_olcegi_animasyonun_son_karesinden_olcer():
+    """Kurulum animasyonunda ilk karede parcalar olcek 0'dir: kutu bitmis halden olculmeli."""
+    html = s3d.SABLON_HTML.read_text(encoding="utf-8")
+    assert "function bitmisPoz(" in html
+    assert html.index("bitmisPoz(baseRoot") < html.index("new THREE.Box3().setFromObject(baseRoot)")

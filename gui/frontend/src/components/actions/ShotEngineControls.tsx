@@ -274,6 +274,46 @@ export function ShotEngineControls({
             <option value="run">Animasyon: Run (Koş)</option>
             <option value="idle">Animasyon: Idle (Bekle)</option>
           </select>
+          <select
+            className="shot-file-select mono"
+            aria-label={`${shotId} 3B kadraj`}
+            value={sahne3d?.kadraj || 'standart'}
+            onChange={async (e) => {
+              const next: Sahne3DParams = { ...sahne3d, kadraj: e.target.value as Sahne3DParams['kadraj'] };
+              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
+                method: 'PATCH',
+                body: JSON.stringify({ sahne3d: next }),
+              });
+              onUpdated?.(res.storyboard);
+            }}
+          >
+            <option value="standart">Kadraj: Standart</option>
+            <option value="yuksek_yapi">Kadraj: Yüksek Yapı</option>
+          </select>
+          <input
+            key={`${shotId}-anim-${sahne3d?.anim_baslangic_s ?? ''}`}
+            className="shot-file-select mono"
+            type="number"
+            min={0}
+            max={3600}
+            step={0.5}
+            style={{ width: 150 }}
+            aria-label={`${shotId} animasyon başlangıç saniyesi`}
+            title="GLB animasyonunun bu planın başındaki saniyesi. Boşsa animasyon 0'dan döner."
+            placeholder="Anim. başlangıç sn"
+            defaultValue={sahne3d?.anim_baslangic_s ?? ''}
+            onBlur={async (e) => {
+              const ham = e.target.value.trim();
+              const { anim_baslangic_s: _eski, ...kalan } = sahne3d || {};
+              const next: Sahne3DParams = ham === '' ? kalan : { ...kalan, anim_baslangic_s: Number(ham) };
+              if ((next.anim_baslangic_s ?? null) === (sahne3d?.anim_baslangic_s ?? null)) return;
+              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
+                method: 'PATCH',
+                body: JSON.stringify({ sahne3d: next }),
+              });
+              onUpdated?.(res.storyboard);
+            }}
+          />
         </div>
       )}
     </div>

@@ -485,7 +485,9 @@ SAHNE3D_SECIM = {
     "kamera": ("orbit", "dolly", "crane", "push_in", "low_angle"),
     "ortam": ("gece_sis", "studyo_karanlik", "altin_saat", "gun_isigi"),
     "anim_klip": ("auto", "walk", "run", "idle"),
+    "kadraj": ("standart", "yuksek_yapi"),
 }
+SAHNE3D_ANIM_BASLANGIC_MAKS_S = 3600.0  # skills/sinema-studyo/scripts/_kod_sahne3d.py ile ayni sinir
 
 
 def sahne3d_dogrula(ham: dict[str, Any]) -> dict[str, Any]:
@@ -505,6 +507,17 @@ def sahne3d_dogrula(ham: dict[str, Any]) -> dict[str, Any]:
         if not 1 <= n <= 24:
             raise HTTPException(status_code=422, detail="sahne3d.suru_sayisi 1..24 araliginda olmali.")
         temiz["suru_sayisi"] = n
+    if "anim_baslangic_s" in ham:
+        ham_s = ham["anim_baslangic_s"]
+        try:
+            if isinstance(ham_s, bool):
+                raise ValueError
+            saniye = float(ham_s)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="sahne3d.anim_baslangic_s sayi olmali.") from None
+        if not 0.0 <= saniye <= SAHNE3D_ANIM_BASLANGIC_MAKS_S:
+            raise HTTPException(status_code=422, detail="sahne3d.anim_baslangic_s 0..3600 araliginda olmali.")
+        temiz["anim_baslangic_s"] = saniye
     return temiz
 # kod 'mimari' (three.js) plan parametreleri: skills/sinema-studyo/scripts/_kod_mimari.py ile ayni sinirlar
 MIMARI_SAYI = {"kat": (3, 120, int), "kat_yuksekligi": (2.8, 6.0, float), "genislik": (8.0, 120.0, float),

@@ -10,6 +10,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 const CFG = __CFG__;
@@ -17,6 +18,11 @@ const W = CFG.width || 1920;
 const H = CFG.height || 1080;
 const FPS = CFG.fps || 24;
 const FRAMES = CFG.frames || 72;
+// yuksek_yapi: kule gibi yuksek bir mekan modeli; olcek, isik ve kamera modelin yuksekligine gore kurulur
+const YUKSEK = CFG.kadraj === 'yuksek_yapi';
+const YUKSEK_HEDEF_BOY = 18.0;
+// Plan basinda animasyonun kacinci saniyesi (null: eski davranis, animasyon 0'dan doner)
+const ANIM_BASLANGIC = (typeof CFG.anim_baslangic_s === 'number') ? CFG.anim_baslangic_s : null;
 
 const out = document.createElement('canvas');
 out.width = W; out.height = H;
@@ -49,7 +55,9 @@ if (!CFG.overlay) {
   }
 }
 
-const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 200);
+if (YUKSEK && scene.fog) scene.fog.density *= 0.45;
+
+const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, YUKSEK ? 500 : 200);
 
 // 3-point + atmospheric cinematic lighting
 const hemi = new THREE.HemisphereLight(
@@ -70,6 +78,13 @@ keyLight.shadow.camera.near = 1;
 keyLight.shadow.camera.far = 60;
 keyLight.shadow.camera.left = -16; keyLight.shadow.camera.right = 16;
 keyLight.shadow.camera.top = 16; keyLight.shadow.camera.bottom = -16;
+if (YUKSEK) {
+  keyLight.position.set(22, 36, 26);
+  keyLight.shadow.camera.far = 130;
+  keyLight.shadow.camera.left = -22; keyLight.shadow.camera.right = 22;
+  keyLight.shadow.camera.top = 26; keyLight.shadow.camera.bottom = -26;
+  keyLight.shadow.mapSize.set(4096, 4096);
+}
 scene.add(keyLight);
 
 const rimLight = new THREE.DirectionalLight(ortam === 'gece_sis' ? 0xffa84c : 0x7cb4e8, 1.35);
@@ -235,7 +250,7 @@ if (!CFG.overlay) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  if (ortam === 'gece_sis' || ortam === 'altin_saat') {
+  if (!YUKSEK && (ortam === 'gece_sis' || ortam === 'altin_saat')) {
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.55, metalness: 0.65 });
     const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffb95a });
     const coords = [[-8.5, -5.5], [8.5, -5.5], [-9.5, 6.5], [9.5, 6.5]];
@@ -305,6 +320,14 @@ function base64ToArrayBuffer(b64) {
 const mixers = [];
 const crowdAgents = [];
 const loader = new GLTFLoader();
+if (CFG.draco) {
+  // Sayfa file:// ile acilir: cozucu agdan cekilemez, Python'un gomdugu kopya verilir
+  const draco = new DRACOLoader();
+  const dracoJs = new TextDecoder().decode(base64ToArrayBuffer(CFG.draco.js_b64));
+  const dracoWasm = base64ToArrayBuffer(CFG.draco.wasm_b64);
+  draco._loadLibrary = (_url, tur) => Promise.resolve(tur === 'arraybuffer' ? dracoWasm : dracoJs);
+  loader.setDRACOLoader(draco);
+}
 const assets = CFG.varliklar || [];
 const SURU_SAYISI = Math.max(1, Math.min(24, Number(CFG.suru_sayisi) || 1));
 const ANIM_KLIP = String(CFG.anim_klip || 'auto').toLowerCase();
@@ -316,6 +339,18 @@ function pickAnimClip(clips) {
     if (match) return match;
   }
   return clips.find((c) => /walk|run|zombie/i.test(c.name || '')) || clips[0];
+}
+
+// Kurulum animasyonlarinda ilk karede parcalar olcek 0 ya da yerinde degildir:
+// olcek ve kadraj icin model, klibin son karesindeki (bitmis) haliyle olculur.
+function bitmisPoz(root, clip) {
+  if (ANIM_BASLANGIC === null || !clip) return;
+  const gecici = new THREE.AnimationMixer(root);
+  gecici.clipAction(clip).play();
+  gecici.setTime(Math.max(0, (clip.duration || 0) - 1 / (FPS * 4)));
+  root.updateMatrixWorld(true);
+  gecici.stopAllAction();
+  gecici.uncacheRoot(root);
 }
 
 async function loadAllAssets() {
@@ -332,6 +367,8 @@ async function loadAllAssets() {
   }
 
   let maxRadius = 2.5;
+  let modelBoy = 0;
+  let modelEn = 0;
   for (let idx = 0; idx < count; idx++) {
     const item = assets[idx];
     let gltf;
@@ -345,14 +382,18 @@ async function loadAllAssets() {
     const baseRoot = gltf.scene || gltf.scenes?.[0];
     if (!baseRoot) continue;
 
+    const clip = pickAnimClip(gltf.animations);
+    bitmisPoz(baseRoot, clip);
+
     // Normalize scale by role
     const box = new THREE.Box3().setFromObject(baseRoot);
     const size = box.getSize(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-    const targetSize = item.rol === 'location' ? 9.0 : (item.rol === 'object' ? 3.8 : 2.1);
+    const targetSize = (YUKSEK && item.rol === 'location')
+      ? YUKSEK_HEDEF_BOY
+      : (item.rol === 'location' ? 9.0 : (item.rol === 'object' ? 3.8 : 2.1));
     const baseScale = targetSize / maxDim;
 
-    const clip = pickAnimClip(gltf.animations);
     const copies = item.rol === 'character' ? SURU_SAYISI : 1;
 
     for (let cIdx = 0; cIdx < copies; cIdx++) {
@@ -378,7 +419,7 @@ async function loadAllAssets() {
         root.rotation.y += Math.PI + (rnd() - 0.5) * 0.32;
       } else if (count > 1) {
         if (item.rol === 'location') {
-          root.position.z -= 4.5;
+          if (!YUKSEK) root.position.z -= 4.5;
         } else {
           const spreadIdx = idx - (count - 1) / 2;
           root.position.x += spreadIdx * 3.4;
@@ -412,7 +453,7 @@ async function loadAllAssets() {
         action.play();
         const phaseOffset = copies > 1 ? rnd() * (clip.duration || 1.5) : 0;
         const speed = copies > 1 ? (0.82 + rnd() * 0.36) : 1.0;
-        mixers.push({ mixer, phaseOffset, speed });
+        mixers.push({ mixer, phaseOffset, speed, sure: clip.duration || 0 });
         if (copies > 1 && ANIM_KLIP !== 'idle') {
           crowdAgents.push({ root, baseZ: root.position.z, walkSpeed: 0.55 * speed });
         }
@@ -421,22 +462,64 @@ async function loadAllAssets() {
       const finalBox = new THREE.Box3().setFromObject(root);
       const sphere = finalBox.getBoundingSphere(new THREE.Sphere());
       maxRadius = Math.max(maxRadius, sphere.radius + sphere.center.length());
+      modelBoy = Math.max(modelBoy, finalBox.max.y);
+      modelEn = Math.max(modelEn, finalBox.max.x - finalBox.min.x, finalBox.max.z - finalBox.min.z);
     }
   }
+  if (YUKSEK && modelBoy > 0) {
+    yapiBoy = modelBoy;
+    // Dikey ve yatay gorus acisina gore modelin tamami kadraja sigacak uzaklik
+    const yariDikey = THREE.MathUtils.degToRad(camera.fov / 2);
+    const yariYatay = Math.atan(Math.tan(yariDikey) * (W / H));
+    const dikey = (modelBoy / 2) / Math.tan(yariDikey);
+    const yatay = (modelEn / 2) / Math.tan(yariYatay);
+    return Math.max(8.0, Math.min(90.0, Math.max(dikey, yatay) * 1.12 + modelEn / 2));
+  }
   return Math.max(4.5, Math.min(20.0, maxRadius * 1.45));
+}
+
+// Animasyon zamani: baslangic verilmisse klip plan basinda o saniyeden surer ve sonunda son karede kalir
+function animZamani(m, timeSec) {
+  if (ANIM_BASLANGIC === null) return timeSec * m.speed + m.phaseOffset;
+  const son = Math.max(0, m.sure - 1 / (FPS * 4));
+  return Math.min(ANIM_BASLANGIC + timeSec * m.speed, son);
 }
 
 function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 function lerp(a, b, t) { return a + (b - a) * t; }
 
 let camDist = 7.5;
+let yapiBoy = 0;
+
+// Yuksek yapi kamerasi: yukseklikler modelin boyunun (B) orani olarak verilir
+function yuksekKamera(e) {
+  const B = yapiBoy, d = camDist;
+  if (CFG.kamera === 'push_in') {
+    camera.position.set(lerp(0.10 * d, 0.03 * d, e), lerp(0.50 * B, 0.45 * B, e), lerp(1.18 * d, 0.62 * d, e));
+    camera.lookAt(0, 0.47 * B, 0);
+  } else if (CFG.kamera === 'crane') {
+    camera.position.set(lerp(0.55 * d, 0.20 * d, e), lerp(0.10 * B, 0.80 * B, e), lerp(1.00 * d, 0.82 * d, e));
+    camera.lookAt(0, lerp(0.30 * B, 0.62 * B, e), 0);
+  } else if (CFG.kamera === 'dolly') {
+    camera.position.set(lerp(-0.50 * d, 0.50 * d, e), 0.40 * B, 0.95 * d);
+    camera.lookAt(0, 0.48 * B, 0);
+  } else if (CFG.kamera === 'low_angle') {
+    const ang = lerp(-0.35, 0.35, e);
+    camera.position.set(Math.sin(ang) * d * 0.60, 0.06 * B, Math.cos(ang) * d * 0.60);
+    camera.lookAt(0, 0.30 * B, 0);
+  } else {
+    const ang = lerp(-0.55, 0.75, e);
+    camera.position.set(Math.sin(ang) * d, lerp(0.50 * B, 0.58 * B, e), Math.cos(ang) * d);
+    camera.lookAt(0, 0.50 * B, 0);
+  }
+}
 
 function renderFrame(i) {
   const t = FRAMES > 1 ? i / (FRAMES - 1) : 0;
   const e = easeInOut(t);
   const timeSec = i / FPS;
 
-  for (const m of mixers) m.mixer.setTime(timeSec * m.speed + m.phaseOffset);
+  for (const m of mixers) m.mixer.setTime(animZamani(m, timeSec));
   for (const ag of crowdAgents) ag.root.position.z = ag.baseZ + timeSec * ag.walkSpeed;
   for (const sp of swayingProps) sp.pivot.rotation.x = Math.sin(timeSec * sp.freq) * sp.amp;
   for (let li = 0; li < streetLamps.length; li++) {
@@ -447,7 +530,9 @@ function renderFrame(i) {
   particles.rotation.y = timeSec * 0.04;
 
   const targetY = Math.min(2.6, camDist * 0.24);
-  if (CFG.kamera === 'push_in') {
+  if (YUKSEK && yapiBoy > 0) {
+    yuksekKamera(e);
+  } else if (CFG.kamera === 'push_in') {
     camera.position.set(lerp(0.8, 0.2, e), lerp(targetY + 0.8, targetY + 0.3, e), lerp(camDist * 1.35, camDist * 0.72, e));
   } else if (CFG.kamera === 'crane') {
     camera.position.set(lerp(camDist * 0.7, camDist * 0.2, e), lerp(camDist * 0.95, targetY + 0.6, e), lerp(camDist * 1.25, camDist * 0.85, e));
@@ -461,7 +546,7 @@ function renderFrame(i) {
     const ang = lerp(-0.55, 0.75, e);
     camera.position.set(Math.sin(ang) * camDist, lerp(targetY + 1.1, targetY + 0.7, e), Math.cos(ang) * camDist);
   }
-  camera.lookAt(0, targetY, 0);
+  if (!(YUKSEK && yapiBoy > 0)) camera.lookAt(0, targetY, 0);
 
   renderer.render(scene, camera);
   ctx.clearRect(0, 0, W, H);
