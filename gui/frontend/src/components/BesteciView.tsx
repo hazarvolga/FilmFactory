@@ -6,11 +6,12 @@ import { MusicCueTools } from './actions/MusicCueTools';
 
 interface Props {
   slug: string;
+  refreshTick?: number;
   notify: (msg: string) => void;
   onJobStarted?: (jobId: string) => void;
 }
 
-export function BesteciView({ slug, notify, onJobStarted }: Props) {
+export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted }: Props) {
   const [music, setMusic] = useState<MusicData | null>(null);
   const [activeCueId, setActiveCueId] = useState<string>('1M1');
   const [activeFile, setActiveFile] = useState<string>('');
@@ -47,6 +48,10 @@ export function BesteciView({ slug, notify, onJobStarted }: Props) {
     setActiveFile('');
     loadMusic();
   }, [slug, loadMusic]);
+
+  useEffect(() => {
+    if (refreshTick > 0) loadMusic();
+  }, [refreshTick, loadMusic]);
 
   useEffect(() => {
     if (!activeCueId || !music?.cues.length) return;

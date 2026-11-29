@@ -5,11 +5,12 @@ import { EditTimeline } from './EditTimeline';
 
 interface Props {
   slug: string;
+  refreshTick?: number;
   notify: (msg: string) => void;
   onJobStarted?: (jobId: string) => void;
 }
 
-export function KurguView({ slug, notify, onJobStarted }: Props) {
+export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props) {
   const [preview, setPreview] = useState('');
   const [data, setData] = useState<EditOverview | null>(null);
   const [stil, setStil] = useState('menke');
@@ -51,7 +52,7 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshTick]);
 
   const handleSaveTimeline = async (klipler: EditClip[], ses: EditAudioLayer[], renderAfter: boolean) => {
     setSavingTimeline(true);
@@ -111,7 +112,11 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
           : 'Kaba kurgu, EDL (CMX3600) ve FCPXML 1.8 üretiliyor...',
       );
       subscribeJobLogs(res.job_id, (ev) => {
-        if (ev.type === 'done') load();
+        if (ev.type === 'done') {
+          load();
+        } else if (ev.type === 'error') {
+          notify(ev.line || 'Kaba kurgu üretimi hata ile sonlandı.');
+        }
       });
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Kaba kurgu başlatılamadı');
@@ -127,7 +132,11 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
       onJobStarted?.(res.job_id);
       notify(`Kinetik kurgu (${mode}) başlatıldı...`);
       subscribeJobLogs(res.job_id, (ev) => {
-        if (ev.type === 'done') load();
+        if (ev.type === 'done') {
+          load();
+        } else if (ev.type === 'error') {
+          notify(ev.line || `Kinetik kurgu (${mode}) hata ile sonlandı.`);
+        }
       });
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Kinetik kurgu başlatılamadı');
@@ -155,10 +164,14 @@ export function KurguView({ slug, notify, onJobStarted }: Props) {
   };
 
   const handleReveal = async (relPath: string) => {
-    await apiFetch('/api/system/reveal', {
-      method: 'POST',
-      body: JSON.stringify({ slug, rel_path: relPath }),
-    });
+    try {
+      await apiFetch('/api/system/reveal', {
+        method: 'POST',
+        body: JSON.stringify({ slug, rel_path: relPath }),
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Finder açılamadı');
+    }
   };
 
   const mp4s = (data?.exports || []).filter((e) => e.ext === 'mp4');

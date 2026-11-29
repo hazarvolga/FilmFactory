@@ -265,8 +265,6 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
         raise HTTPException(status_code=400, detail="katman taslak, orta veya kilit olmalidir.")
 
     eff_seed = body.seed if body.seed is not None else _default_shot_seed(slug, body.shot_id)
-    if not body.dry_run:
-        _ensure_shot_scene_context(slug, body.shot_id)
 
     if _shot_has_locked_refs(slug, body.shot_id):
         subcmd = "gorsel"
@@ -309,6 +307,7 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
         }
 
     dry_run_store.verify_and_consume(body.confirm_token, [subcmd, *argv])
+    _ensure_shot_scene_context(slug, body.shot_id)
     started_at = time.time()
 
     async def _on_done(exit_code: int) -> None:

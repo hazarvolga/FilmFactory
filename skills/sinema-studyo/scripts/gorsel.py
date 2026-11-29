@@ -1544,6 +1544,24 @@ def _glb_studyo_kaynak_uret(film, ref_klasor, grup, ad, kayit, cont):
     return hedef
 
 
+def _mlx_gorsel_bosalt():
+    """Hunyuan3D oncesi 48 GB Unified Memory guvenligi icin MLX-Serve gorsel modelini best-effort bosaltir."""
+    try:
+        import mlx_medya
+        model = mlx_medya.model_sec("image")
+        url = _ortak.mlx_url().rstrip("/") + "/v1/unload-model"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps({"model": model}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5):
+            pass
+    except Exception:
+        pass
+
+
 def k_glb(a):
     """Tek bir gorselden yerel Hunyuan3D-2.1-mlx ile evrensel 3D `.glb` modeli uretir ve continuity.json'a baglar."""
     import _glb_kamera
@@ -1566,6 +1584,7 @@ def k_glb(a):
     kaynak = Path(a.gorsel) if a.gorsel else None
     if not kaynak or not kaynak.is_file():
         kaynak = _glb_studyo_kaynak_uret(film, ref_klasor, grup, a.nesne, kayit, cont)
+        _mlx_gorsel_bosalt()
     # Karakter 3-gorunumlu kart ise yalniz ilk gorunumu kirpip Hunyuan3D'ye ver (3 kopya olmasin)
     if ref_klasor == "karakter" and "__kart__" in kaynak.name:
         tek = _referans.tek_gorunum(kaynak)

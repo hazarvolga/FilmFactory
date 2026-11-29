@@ -128,6 +128,8 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         if (ev.type === 'done') {
           load();
           notify('Storyboard paftasi tamamlandi.');
+        } else if (ev.type === 'error') {
+          notify(ev.line || 'Storyboard paftasi olusturulurken hata olustu.');
         }
       });
     } catch (err: unknown) {
@@ -147,6 +149,8 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         if (ev.type === 'done') {
           load();
           notify('Animatik hazir.');
+        } else if (ev.type === 'error') {
+          notify(ev.line || 'Animatik derlenirken hata olustu.');
         }
       });
     } catch (err: unknown) {
@@ -155,10 +159,14 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
   };
 
   const handleReveal = async (relPath: string) => {
-    await apiFetch('/api/system/reveal', {
-      method: 'POST',
-      body: JSON.stringify({ slug, rel_path: relPath }),
-    });
+    try {
+      await apiFetch('/api/system/reveal', {
+        method: 'POST',
+        body: JSON.stringify({ slug, rel_path: relPath }),
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Finder açılamadı');
+    }
   };
 
   const openRegionalModal = (shot: ShotItem) => {
@@ -227,6 +235,8 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         if (ev.type === 'done') {
           load();
           notify(`${editShot.id} bolgesel duzeltmesi tamamlandi.`);
+        } else if (ev.type === 'error') {
+          notify(ev.line || `${editShot.id} bolgesel duzeltmesi hata ile sonlandi.`);
         }
       });
     } catch (err: unknown) {

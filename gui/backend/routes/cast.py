@@ -209,9 +209,14 @@ async def get_cast(slug: str) -> dict[str, Any]:
                 item["glb_rel_path"] = glb_rel_path
                 item["glb_previews"] = glb_previews
             elif group in ("characters", "locations"):
+                glb_raw = e.get("glb")
+                glb_saved = (film / glb_raw) if isinstance(glb_raw, str) and glb_raw.strip() else None
                 glb_a = film / "01_bible" / "referans" / folder / f"{ad}.glb"
                 glb_b = film / "01_bible" / "referans" / folder / "_glb" / f"{ad}.glb"
-                glb_file = glb_a if glb_a.is_file() else (glb_b if glb_b.is_file() else None)
+                glb_file = (
+                    glb_saved if (glb_saved and glb_saved.is_file())
+                    else (glb_a if glb_a.is_file() else (glb_b if glb_b.is_file() else None))
+                )
                 item["glb_rel_path"] = str(glb_file.relative_to(film)).replace("\\", "/") if glb_file else None
                 prev_dir = film / "01_bible" / "referans" / folder / f"{ad}__glb_onizleme" / "kareler"
                 item["glb_previews"] = (
@@ -563,13 +568,19 @@ async def post_continuity_suggest(slug: str, body: ContinuitySuggestRequest) -> 
     return {"ok": True, "suggestions": suggestions[:3]}
 
 
+_GLB_GROUP_DIR = {"characters": "karakter", "objects": "nesne", "locations": "mekan"}
+_MAX_GLB_UPLOAD = 35 * 1024 * 1024
+
+
 @router.post("/projects/{slug}/cast/object-glb")
 async def post_object_glb(slug: str, body: ObjectGlbRequest) -> dict[str, Any]:
     """Karakter, mekan veya nesne icin yerel 3D GLB uretim isini (`sinema.py gorsel glb`) baslatir."""
     validate_slug(slug)
+    if body.group not in _GLB_GROUP_DIR:
+        raise HTTPException(status_code=422, detail="group yalniz characters, objects veya locations olabilir.")
     if not AD_RE.match(body.name):
         raise HTTPException(status_code=422, detail="Ad yalniz kucuk harf, rakam ve alt cizgi icermeli.")
-    grup_cli = _GLB_GROUP_DIR.get(body.group, "nesne")
+    grup_cli = _GLB_GROUP_DIR[body.group]
     _guard_gpu()
     argv = ["glb", film_arg(slug), "--nesne", body.name, "--grup", grup_cli]
     if body.image_rel_path and body.image_rel_path.strip():
@@ -577,6 +588,7 @@ async def post_object_glb(slug: str, body: ObjectGlbRequest) -> dict[str, Any]:
         if not img_path.is_file():
             raise HTTPException(status_code=422, detail="Verilen 2D gorsel dosyasi bulunamadi.")
         argv += ["--gorsel", str(img_path)]
+    await asyncio.to_thread(_unload_image_model)
     job = await runner.start_job(
         "gorsel",
         argv,
@@ -585,10 +597,6 @@ async def post_object_glb(slug: str, body: ObjectGlbRequest) -> dict[str, Any]:
         is_gpu=True,
     )
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
-
-
-_GLB_GROUP_DIR = {"characters": "karakter", "objects": "nesne", "locations": "mekan"}
-_MAX_GLB_UPLOAD = 35 * 1024 * 1024
 
 
 @router.post("/projects/{slug}/cast/upload-glb")
@@ -617,4 +625,14 @@ async def upload_asset_glb(
     target = glb_dir / f"{name}.glb"
     target.write_bytes(data)
     rel = str(target.relative_to(film)).replace("\\", "/")
+    cont = read_continuity(slug)["continuity"]
+    bolum = cont.setdefault(group, {})
+    cur = bolum.get(name)
+    if isinstance(cur, str):
+        cur = {"description": cur}
+    elif not isinstance(cur, dict):
+        cur = {}
+    cur["glb"] = rel
+    bolum[name] = cur
+    save_continuity(slug, cont)
     return {"ok": True, "glb_rel_path": rel, "bytes": len(data)}

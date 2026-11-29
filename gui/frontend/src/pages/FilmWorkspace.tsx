@@ -132,15 +132,15 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
               onSaved={() => { loadState(); setWorkspaceTick((t) => t + 1); }} notify={notify} />
           )}
           {stage === 'storyboard' && <StoryboardView slug={slug} refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
-          {stage === 'besteci' && <BesteciView slug={slug} notify={notify} onJobStarted={jobStarted} />}
-          {stage === 'ses' && <SesMiksView slug={slug} notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'besteci' && <BesteciView slug={slug} refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'ses' && <SesMiksView slug={slug} refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
           {stage === 'cekim' && (
-            <CekimKuyrukView slug={slug} projectState={state} telemetry={telemetry} notify={notify} onJobStarted={jobStarted} />
+            <CekimKuyrukView slug={slug} refreshTick={effectiveTick} projectState={state} telemetry={telemetry} notify={notify} onJobStarted={jobStarted} />
           )}
-          {stage === 'dailies' && <DailiesView slug={slug} aspect={state?.aspect} notify={notify} />}
-          {stage === 'kurgu' && <KurguView slug={slug} notify={notify} onJobStarted={jobStarted} />}
-          {stage === 'master' && <MasterTeslimView slug={slug} mode="master" notify={notify} onJobStarted={jobStarted} />}
-          {stage === 'lisans' && <MasterTeslimView slug={slug} mode="lisans" notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'dailies' && <DailiesView slug={slug} refreshTick={effectiveTick} aspect={state?.aspect} notify={notify} />}
+          {stage === 'kurgu' && <KurguView slug={slug} refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'master' && <MasterTeslimView slug={slug} mode="master" refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
+          {stage === 'lisans' && <MasterTeslimView slug={slug} mode="lisans" refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
           {!WORKSPACE_TABS.some((t) => t.id === stage) && (
             <p className="hint">Bu adim icin ekran yok: {stage}</p>
           )}

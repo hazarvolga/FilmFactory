@@ -40,7 +40,7 @@ const key = (g: string, id: string) => `${g}/${id}`;
 export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken, tab }: Props) {
   const [cast, setCast] = useState<CastData | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [glbBusyId, setGlbBusyId] = useState<string | null>(null);
+  const [glbBusyKey, setGlbBusyKey] = useState<string | null>(null);
   const [suggestingKey, setSuggestingKey] = useState<string | null>(null);
   const [suggestionsByKey, setSuggestionsByKey] = useState<Record<string, ContinuitySuggestion[]>>({});
   const [open, setOpen] = useState<{ group: CastGroup; id: string } | null>(null);
@@ -287,10 +287,11 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
   };
 
   const generateAssetGlb = async (group: CastGroup, id: string) => {
+    const k = key(group, id);
     const v = grp(group)[id];
     const lockedRef = refOf(v);
     const imageRel = lockedRef && lockedRef.includes('__foto__') ? lockedRef : undefined;
-    setGlbBusyId(id);
+    setGlbBusyKey(k);
     try {
       if (trOf(v).trim() && !enOf(v).trim()) {
         await syncEnglish(group, id, trOf(v));
@@ -305,15 +306,19 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
       );
       notify(`${id} için temiz 1:1 stüdyo kaynağı + 3D .glb üretimi başlatıldı...`);
       subscribeJobLogs(res.job_id, (ev) => {
-        if (ev.type === 'done') {
-          setGlbBusyId((cur) => (cur === id ? null : cur));
+        if (ev.type === 'done' || ev.type === 'error') {
+          setGlbBusyKey((cur) => (cur === k ? null : cur));
           void loadCast();
           void onReload();
-          notify(`${id} 3D .glb işi tamamlandı.`);
+          if (ev.type === 'error' || (ev.exit_code != null && ev.exit_code !== 0)) {
+            notify(ev.line || `${id} 3D .glb üretimi hata ile sonlandı.`);
+          } else {
+            notify(`${id} 3D .glb işi tamamlandı.`);
+          }
         }
       });
     } catch (err: unknown) {
-      setGlbBusyId((cur) => (cur === id ? null : cur));
+      setGlbBusyKey((cur) => (cur === k ? null : cur));
       notify(err instanceof Error ? err.message : '3D .glb başlatılamadı');
     }
   };
@@ -325,7 +330,8 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
   const missingPrev = all.filter((x) => !refOf(x.v) && !(cast?.adaylar[x.g][x.id]?.length)).length;
 
   const uploadAssetGlb = async (group: CastGroup, id: string, file: File) => {
-    setGlbBusyId(id);
+    const k = key(group, id);
+    setGlbBusyKey(k);
     try {
       const res = await fetch(
         `/api/projects/${encodeURIComponent(slug)}/cast/upload-glb?group=${encodeURIComponent(group)}&name=${encodeURIComponent(id)}`,
@@ -336,11 +342,11 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
         throw new Error(err.detail || `GLB yükleme hatası (${res.status})`);
       }
       notify(`${id} için 3D .glb modeli yüklendi (3B Sahne motorunda hazır).`);
-      await onReload();
+      await Promise.all([loadCast(), onReload()]);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'GLB yüklenemedi');
     } finally {
-      setGlbBusyId(null);
+      setGlbBusyKey((cur) => (cur === k ? null : cur));
     }
   };
 
@@ -415,7 +421,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     isObject={g === 'objects'}
                     glbRelPath={glbRel}
                     glbPreviews={objMeta?.glb_previews?.length ? objMeta.glb_previews : (charMeta?.glb_previews?.length ? charMeta.glb_previews : locMeta?.glb_previews)}
-                    glbWorking={glbBusyId === id}
+                    glbWorking={glbBusyKey === k}
                     onGenerateGlb={canGlb ? () => generateAssetGlb(g, id) : undefined}
                     onUploadGlb={canGlb ? (file) => uploadAssetGlb(g, id, file) : undefined}
                     onInspectGlb={glbRel ? () => setGlbInspect({ title: titleOf(id, v), glbRelPath: glbRel }) : undefined}

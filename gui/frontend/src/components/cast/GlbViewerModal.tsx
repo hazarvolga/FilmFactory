@@ -20,6 +20,7 @@ interface ModelStats {
 export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadPct, setLoadPct] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stats, setStats] = useState<ModelStats | null>(null);
   const [autoRotate, setAutoRotate] = useState(true);
@@ -54,6 +55,7 @@ export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Pro
 
     let disposed = false;
     setLoading(true);
+    setLoadPct(null);
     setError(null);
     setStats(null);
 
@@ -152,7 +154,11 @@ export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Pro
         setStats({ meshes, triangles, animations });
         setLoading(false);
       },
-      undefined,
+      (xhr) => {
+        if (!disposed && xhr.lengthComputable && xhr.total > 0) {
+          setLoadPct(Math.min(100, Math.round((xhr.loaded / xhr.total) * 100)));
+        }
+      },
       (err) => {
         if (disposed) return;
         setLoading(false);
@@ -195,7 +201,17 @@ export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Pro
         if (obj instanceof THREE.Mesh) {
           obj.geometry?.dispose();
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (const m of mats) m?.dispose?.();
+          for (const m of mats) {
+            if (!m) continue;
+            const mat = m as Record<string, unknown>;
+            for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
+              const tex = mat[tk];
+              if (tex && typeof (tex as THREE.Texture).dispose === 'function') {
+                (tex as THREE.Texture).dispose();
+              }
+            }
+            m.dispose?.();
+          }
         }
       });
       renderer.dispose();
@@ -259,7 +275,7 @@ export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Pro
 
         <div className="glb-canvas-wrap">
           <div ref={hostRef} className="glb-canvas-host" />
-          {loading && <div className="glb-overlay-msg">3D model yükleniyor…</div>}
+          {loading && <div className="glb-overlay-msg">3D model yükleniyor…{loadPct != null ? ` %${loadPct}` : ''}</div>}
           {error && <div className="glb-overlay-msg is-err">{error}</div>}
           <div className="glb-help-pill">Sol tık: Döndür · Tekerlek: Yakınlaştır · Sağ tık: Kaydır</div>
         </div>

@@ -6,11 +6,12 @@ import { MasterTools } from './actions/MasterTools';
 interface Props {
   slug: string;
   mode: 'master' | 'lisans';
+  refreshTick?: number;
   notify: (msg: string) => void;
   onJobStarted?: (jobId: string) => void;
 }
 
-export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
+export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobStarted }: Props) {
   const [data, setData] = useState<MasterData | null>(null);
   const [engine, setEngine] = useState('realesrgan');
   const [codec, setCodec] = useState('hevc10');
@@ -37,11 +38,19 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (refreshTick > 0) load();
+  }, [refreshTick, load]);
+
   const handleReveal = async (relPath: string) => {
-    await apiFetch('/api/system/reveal', {
-      method: 'POST',
-      body: JSON.stringify({ slug, rel_path: relPath }),
-    });
+    try {
+      await apiFetch('/api/system/reveal', {
+        method: 'POST',
+        body: JSON.stringify({ slug, rel_path: relPath }),
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Finder açılamadı');
+    }
   };
 
   const sizeOptions = data?.aspect === '21:9'
@@ -68,7 +77,11 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
       onJobStarted?.(res.job_id);
       notify(`Cam gibi master (${resolvedSize}, take bazlı ${engine}) başlatıldı...`);
       subscribeJobLogs(res.job_id, (ev) => {
-        if (ev.type === 'done') load();
+        if (ev.type === 'done') {
+          load();
+        } else if (ev.type === 'error') {
+          notify(ev.line || 'Cam gibi master üretimi hata ile sonlandı.');
+        }
       });
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Cam gibi master başlatılamadı');
@@ -112,7 +125,11 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
       onJobStarted?.(res.job_id);
       notify(`Temiz Master (${resolvedSize}, LOOK=0) başlatıldı...`);
       subscribeJobLogs(res.job_id, (ev) => {
-        if (ev.type === 'done') load();
+        if (ev.type === 'done') {
+          load();
+        } else if (ev.type === 'error') {
+          notify(ev.line || 'Cam gibi master üretimi hata ile sonlandı.');
+        }
       });
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Master üretimi başarısız');

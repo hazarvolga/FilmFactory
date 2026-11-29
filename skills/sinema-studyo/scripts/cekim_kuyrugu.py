@@ -568,6 +568,8 @@ def main():
                  en_az=_kapi.NIYET_SURUM)
     _kapi.uygula(film, "BITIS KARESI", _kapi.bitis_karesi_sorunu(film, secili), a.dry_run, a.kapi_atla, "cekim",
                  en_az=_kapi.NIYET_SURUM)
+    if any(s.get("keyframe_kontrol") == "gerekli" for s in shots):
+        _kapi.uygula(film, "KEYFRAME", _kapi.keyframe_sorunu(film), a.dry_run, a.kapi_atla, "cekim")
     if a.katman == "kilit":
         _kapi.uygula(film, "RED TAKE", _kapi.red_secim_sorunu(log, {s["id"] for s in shots}),
                      a.dry_run, a.kapi_atla, "cekim kilit")

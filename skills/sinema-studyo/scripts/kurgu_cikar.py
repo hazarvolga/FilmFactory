@@ -484,9 +484,11 @@ def main():
                                 "take": kurgu_take, "overlay": ov, **gecis_ek})
                 continue
             meta4 = probe(yol)
+            if meta4["kare"] <= 0:
+                hata(f"{k['shot']}: master take okunamadi (0 kare): {yol}")
             if meta4["kare"] != meta["kare"]:
                 cikis = min(cikis, meta4["kare"])
-                giris = min(giris, cikis - 1)
+                giris = min(giris, max(0, cikis - 1))
             meta = meta4
         ov = overlay_bul(film, k.get("shot")) if a.katman_bindir else None
         gecis_ek = {gk_: k[gk_] for gk_ in ("gecis", "gecis_sn") if k.get(gk_) is not None}
@@ -528,8 +530,11 @@ def main():
         for o in olaylar:
             if o["meta"] is None:
                 o["meta"] = probe(o["yol"])
+                if o["meta"]["kare"] <= 0:
+                    hata(f"yukseltilen klip okunamadi (0 kare): {o['yol']}")
                 if o["meta"]["kare"] != o["orj"]["kare"]:
                     o["cikis"] = min(o["cikis"], o["meta"]["kare"])
+                    o["giris"] = min(o["giris"], max(0, o["cikis"] - 1))
 
     sesler = []
     for s_ in ed.get("ses", []):

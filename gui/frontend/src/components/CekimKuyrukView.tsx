@@ -6,6 +6,7 @@ import { ShotEngineControls } from './actions/ShotEngineControls';
 
 interface Props {
   slug: string;
+  refreshTick?: number;
   projectState: ProjectState | null;
   telemetry: TelemetryData | null;
   notify: (msg: string) => void;
@@ -44,7 +45,7 @@ const ADIMLAR: { deger: Adim; ad: string; not: string }[] = [
 ];
 const GECE_TAHMIN_DK: Record<Katman, number> = { taslak: 28, orta: 100, kilit: 180 };
 
-export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobStarted }: Props) {
+export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry, notify, onJobStarted }: Props) {
   const [katman, setKatman] = useState<Katman>('kilit');
   const [adim, setAdim] = useState<Adim>(8);
   const [oncelik, setOncelik] = useState<string[]>([]);
@@ -95,7 +96,7 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
   useEffect(() => {
     loadQueue();
     loadStoryboard();
-  }, [loadQueue, loadStoryboard]);
+  }, [loadQueue, loadStoryboard, refreshTick]);
 
   useEffect(() => {
     setDryRun(null);
@@ -200,9 +201,13 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
   };
 
   const handleStopQueue = async () => {
-    await apiFetch('/api/queue/stop', { method: 'POST' });
-    loadQueue();
-    notify('Gece kuyrugu icin DUR bayragi konuldu.');
+    try {
+      await apiFetch('/api/queue/stop', { method: 'POST' });
+      loadQueue();
+      notify('Gece kuyrugu icin DUR bayragi konuldu.');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Gece kuyruğu durdurulamadı');
+    }
   };
 
   const shots = storyboard?.shots || [];

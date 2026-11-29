@@ -1689,9 +1689,10 @@ def _durak3_plan(film, boyut):
     sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {})
     oran = _aspect_coz(sl)
     hedef_boyut = DIKEY_ESLEME.get(boyut, boyut) if oran == "9:16" else boyut
-    # kaba kurgu yalniz on kosul: AI ham take'lere uygulanir, master kurgu final cozunurlukte yeniden kurulur
+    # kaba kurgu veya edit.json on kosul: AI ham take'lere uygulanir, master kurgu final cozunurlukte yeniden kurulur
     # (ogrenilenler.md 19: 1080'e Lanczos ile buyutulmus kurguya AI uygulamak detay kazandirmaz)
-    src = _en_yeni_rough_mp4(film)
+    edit_yol = film / "05_kurgu" / "edit.json"
+    src = _en_yeni_rough_mp4(film) or (edit_yol if edit_yol.is_file() else None)
     tag = BOYUT_ETIKET.get(hedef_boyut, "4k")
     motor = "realesrgan" if _realesrgan_hazir() else "optical"
     hedef = film / "08_teslim" / "masters" / f"{film.name}_{tag}_{'ai' if motor == 'realesrgan' else motor}_LOOK0.mp4"
@@ -1817,10 +1818,17 @@ def _hata_kaydet(film, adim_id, mesaj, calistirilan, uyarilar=None):
     return son
 
 
-def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=None, boyut="1920x1080", mlx_bosalt_fn=None):
+def _varsayilan_katman():
+    """Durak 2 cekimi icin makine netlik politikasi: config.json `varsayilan_katman`, yoksa 'kilit'."""
+    k = str(_ortak.ayarlar().get("varsayilan_katman") or "").strip().lower()
+    return k if k in ("taslak", "orta", "kilit") else "kilit"
+
+
+def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, boyut="1920x1080", mlx_bosalt_fn=None):
     """Secilen durak (1, 2 veya 3) adimlarini sirayla yurutur."""
     film = Path(film).resolve()
     runner_fn = calistir or _sinema_calistir
+    katman = katman or _varsayilan_katman()
     adim_val = _adim_varsayilan(katman, adim)
     if adim_val == 4 and katman != "taslak":
         rapor = durum_hesapla(film)
@@ -1898,7 +1906,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
             return 0, durdu
         hata_msg = _muzik_yurut(film, runner_fn, calistirilan)
         if hata_msg:
-            return 1, _hata_kaydet(film, "muzik", hata_msg, calistirilan)
+            return 1, _hata_kaydet(film, "muzik", hata_msg, calistirilan, uyarilar)
         durdu = _durdur_kontrol(film, calistirilan)
         if durdu is not None:
             return 0, durdu
@@ -1917,7 +1925,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
             rc, out, err = runner_fn("kod", [str(film), "--json"])
             calistirilan.append({"adim": "kod_cekim", "komut": ["kod", str(film), "--json"], "cikis": rc})
             if rc != 0:
-                return 1, _hata_kaydet(film, "kod_cekim", (err or out or f"kod cikis {rc}").strip()[-400:], calistirilan)
+                return 1, _hata_kaydet(film, "kod_cekim", (err or out or f"kod cikis {rc}").strip()[-400:], calistirilan, uyarilar)
 
         # 2.3 H3 cekimi
         durdu = _durdur_kontrol(film, calistirilan)
@@ -1933,7 +1941,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
             rc, out, err = runner_fn("cekim", args)
             calistirilan.append({"adim": "h3_cekim", "komut": ["cekim", *args], "cikis": rc})
             if rc not in (0, 5):
-                return 1, _hata_kaydet(film, "h3_cekim", (err or out or f"cekim cikis {rc}").strip()[-400:], calistirilan)
+                return 1, _hata_kaydet(film, "h3_cekim", (err or out or f"cekim cikis {rc}").strip()[-400:], calistirilan, uyarilar)
 
         # 2.4 Dailies oto-secim
         durdu = _durdur_kontrol(film, calistirilan)
@@ -1958,13 +1966,13 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
         rc, out, err = runner_fn("kurgu", k_args)
         calistirilan.append({"adim": "kurgu", "komut": ["kurgu", *k_args], "cikis": rc})
         if rc != 0:
-            return 1, _hata_kaydet(film, "kurgu", (err or out or f"kurgu cikis {rc}").strip()[-400:], calistirilan)
+            return 1, _hata_kaydet(film, "kurgu", (err or out or f"kurgu cikis {rc}").strip()[-400:], calistirilan, uyarilar)
         _stil_kurgu_yurut(film, runner_fn, calistirilan, uyarilar)
 
     elif durak == 3:
         plan3, src, hedef = _durak3_plan(film, boyut)
         if not src:
-            return 1, _hata_kaydet(film, "master", "05_kurgu/rough/*.mp4 bulunamadi; once Durak 2 (Kurgu) tamamlanmali.", calistirilan)
+            return 1, _hata_kaydet(film, "master", "05_kurgu/edit.json veya rough/*.mp4 bulunamadi; once Durak 2 (Kurgu) tamamlanmali.", calistirilan, uyarilar)
         hedef.parent.mkdir(parents=True, exist_ok=True)
         for adim_id, komut, args in plan3:
             durdu = _durdur_kontrol(film, calistirilan)
@@ -1976,7 +1984,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=No
                 uyarilar.append("Lisans raporunda kritik uyarilar var (08_teslim/LICENSE_REPORT.md).")
                 continue
             if rc != 0:
-                return 1, _hata_kaydet(film, adim_id, (err or out or f"{komut} cikis {rc}").strip()[-400:], calistirilan)
+                return 1, _hata_kaydet(film, adim_id, (err or out or f"{komut} cikis {rc}").strip()[-400:], calistirilan, uyarilar)
 
     oto = _oto_oku(film)
     oto["durum"] = "tamam"

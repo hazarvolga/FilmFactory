@@ -120,10 +120,11 @@ def test_pilot_kisi_kapisi_ikilenen_kareyi_yeniden_uretir(tmp_path):
     run, calls = _kapi_runner(film, [2, 1])
     uyarilar = []
     assert oto._durak1_adim_yurut(film, "keyframes", "bekliyor", run, [], uyarilar) is None
+    s1, s2 = oto._plan_seedleri(film, "sc01_sh01")
     kareler = [a for k, a in calls if k == "gorsel" and a[0] == "kare"]
-    assert len(kareler) == 2 and kareler[1][kareler[1].index("--seed") + 1] == "43"
+    assert len(kareler) == 2 and kareler[1][kareler[1].index("--seed") + 1] == s2
     sh = _sl(film)["shots"][0]
-    assert sh["keyframe"] == "03_previz/keyframes/sc01_sh01__ref__s43.png"
+    assert sh["keyframe"] == f"03_previz/keyframes/sc01_sh01__ref__s{s2}.png"
     assert "keyframe_kontrol" not in sh and not uyarilar
 
 
@@ -133,8 +134,9 @@ def test_pilot_kisi_kapisi_iki_kez_gecemezse_uyarir(tmp_path):
     run, _ = _kapi_runner(film, [2, 3])
     uyarilar = []
     oto._durak1_adim_yurut(film, "keyframes", "bekliyor", run, [], uyarilar)
+    s1, _ = oto._plan_seedleri(film, "sc01_sh01")
     sh = _sl(film)["shots"][0]
-    assert sh["keyframe"] == "03_previz/keyframes/sc01_sh01__ref__s42.png"   # en yakin sayim (2) secildi
+    assert sh["keyframe"] == f"03_previz/keyframes/sc01_sh01__ref__s{s1}.png"   # en yakin sayim (2) secildi
     assert sh["keyframe_kontrol"] == "gerekli"
     assert any("sc01_sh01" in u and "2 kisi" in u and "beklenen 1" in u for u in uyarilar)
 

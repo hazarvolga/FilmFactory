@@ -264,9 +264,10 @@ def test_keyframe_nesne_kapisi_gecmezse_yeni_seed(tmp_path):
     uyarilar = []
     oto._durak1_adim_yurut(film, "keyframes", "bekliyor", run, [], uyarilar)
     kareler = [a for k, a in calls if k == "gorsel" and a[0] == "kare"]
-    assert [a[a.index("--seed") + 1] for a in kareler] == ["42", "43"]
+    s1, s2 = oto._plan_seedleri(film, "sc01_sh01")
+    assert [a[a.index("--seed") + 1] for a in kareler] == [s1, s2]
     sh = _sl(film)["shots"][0]
-    assert sh["keyframe"].endswith("s43.png") and "keyframe_kontrol" not in sh and not uyarilar
+    assert sh["keyframe"].endswith(f"s{s2}.png") and "keyframe_kontrol" not in sh and not uyarilar
 
 
 def test_keyframe_nesne_kapisi_iki_kez_gecemezse_gerekli_ve_neden(tmp_path):

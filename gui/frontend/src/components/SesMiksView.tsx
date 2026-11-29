@@ -7,11 +7,12 @@ import { SoundTimeline } from './SoundTimeline';
 
 interface Props {
   slug: string;
+  refreshTick?: number;
   notify: (msg: string) => void;
   onJobStarted?: (jobId: string) => void;
 }
 
-export function SesMiksView({ slug, notify, onJobStarted }: Props) {
+export function SesMiksView({ slug, refreshTick = 0, notify, onJobStarted }: Props) {
   const [data, setData] = useState<AudioData | null>(null);
   const [measureOut, setMeasureOut] = useState<string>('');
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,7 @@ export function SesMiksView({ slug, notify, onJobStarted }: Props) {
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshTick]);
 
   const handleRenderMix = async () => {
     setBusy(true);

@@ -3,25 +3,44 @@ import { apiFetch } from '../api';
 import { FIELDS, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
 import { AutoText } from './AutoText';
 
+export type BriefFormSection = 'anlatim' | 'temel' | 'ayrinti' | 'all';
+
 interface Props {
   slug: string;
   briefMd: string;
   anlatim: string;
+  /** Diskten yüklenen son kayıtlı anlatım: ilk yüklemede gereksiz PUT atılmasını önler. */
+  savedAnlatim?: string;
+  /** Yalnız belirli bir sekmeyi göstermek için; varsayılan 'all' (geriye uyumlu). */
+  section?: BriefFormSection;
   onChange: (md: string) => void;
   onAnlatim: (text: string) => void;
   notify: (msg: string) => void;
   /** Called after the story text was saved and the brief draft came back (the story chain starts from there). */
   onDrafted?: () => void;
-  /** Rendered between the required and the optional fields (territory and licence). */
+  /** Rendered between the required and the optional fields (territory and licence) in 'all' mode. */
   afterRequired?: ReactNode;
 }
 
 const DRAFT_KEY: Record<string, string> = { yasak: 'yasaklar' };
 const MAX_ANLATIM = 30000;
 const ANLATIM_KAYIT_GECIKME_MS = 600;
+const CREATIVE_KEYS = new Set(['izleyici', 'ton', 'kurgu', 'referans', 'zorunlu', 'yasak']);
+const AUDIO_DELIVERY_KEYS = new Set(['ses', 'muzik', 'teslim']);
 
 /** Guided brief: tell the film in your own words (sentence to screenplay), check the filled fields, save. */
-export function BriefForm({ slug, briefMd: briefMdRaw, anlatim, onChange, onAnlatim, notify, onDrafted, afterRequired }: Props) {
+export function BriefForm({
+  slug,
+  briefMd: briefMdRaw,
+  anlatim,
+  savedAnlatim,
+  section = 'all',
+  onChange,
+  onAnlatim,
+  notify,
+  onDrafted,
+  afterRequired,
+}: Props) {
   const briefMd = ensureKurguLine(briefMdRaw);
   const [drafting, setDrafting] = useState(false);
   const [drafted, setDrafted] = useState<Set<number>>(new Set());
@@ -35,7 +54,13 @@ export function BriefForm({ slug, briefMd: briefMdRaw, anlatim, onChange, onAnla
   const chars = anlatim.length;
 
   // Yazılan anlatım diske de yazılır (pilot ve süreklilik onu okur): "AI ile Üret"e doğrudan basılınca anlatım kaybolmasın.
-  const kayitli = useRef(anlatim);
+  const kayitli = useRef(savedAnlatim ?? anlatim);
+  useEffect(() => {
+    if (savedAnlatim !== undefined) {
+      kayitli.current = savedAnlatim;
+    }
+  }, [savedAnlatim, slug]);
+
   const anlatimKaydet = async (metin: string) => {
     if (!metin.trim() || metin === kayitli.current || metin.length > MAX_ANLATIM) return;
     try {
@@ -108,41 +133,93 @@ export function BriefForm({ slug, briefMd: briefMdRaw, anlatim, onChange, onAnla
     );
   };
 
+  const showAnlatim = section === 'all' || section === 'anlatim';
+  const showTemel = section === 'all' || section === 'temel';
+  const showAyrinti = section === 'all' || section === 'ayrinti';
+
+  const creativeRows = optional.filter((r) => CREATIVE_KEYS.has(r.key));
+  const audioDeliveryRows = optional.filter((r) => AUDIO_DELIVERY_KEYS.has(r.key));
+  const otherOptionalRows = optional.filter((r) => !CREATIVE_KEYS.has(r.key) && !AUDIO_DELIVERY_KEYS.has(r.key));
+
   return (
     <div className="brief-form">
-      <section className="panel story-panel">
-        <div className="panel-title"><span>1. Filminizi anlatın</span></div>
-        <p className="hint">
-          Bir cümle, bir paragraf, sinopsis ya da tam senaryo yazabilir veya yapıştırabilirsiniz. Yerel dil modeli yalnızca
-          metinde olanlardan brief alanlarını doldurur; yeni olay uydurmaz. Metniniz filmin klasörüne
-          (<span className="mono">00_brief/anlatim.md</span>) kaydedilir ve görsel süreklilik önerisi de ondan beslenir.
-        </p>
-        <textarea className="input-field story-input" rows={6} value={anlatim} onChange={(e) => onAnlatim(e.target.value)}
-          onBlur={(e) => { void anlatimKaydet(e.target.value); }}
-          placeholder="örnek: Yağmurlu bir sabahı anlatan, 10 saniyelik sakin bir YouTube filmi. Kahve, pencere, şehir."
-          aria-label="Filmin anlatımı" />
-        <div className="actions-row story-actions">
-          <span className={`hint mono ${chars > MAX_ANLATIM ? 'warn-text' : ''}`}>{chars.toLocaleString('tr-TR')} / {MAX_ANLATIM.toLocaleString('tr-TR')} karakter</span>
-          <span style={{ flex: 1 }} />
-          <button className="btn btn-primary" disabled={!anlatim.trim() || drafting || chars > MAX_ANLATIM} onClick={draft}>
-            {drafting ? 'Hazırlanıyor...' : "Brief'i doldur"}
-          </button>
-        </div>
-      </section>
+      {showAnlatim && (
+        <section className="panel story-panel">
+          <div className="panel-title"><span>1. Filminizi anlatın</span></div>
+          <p className="hint">
+            Bir cümle, bir paragraf, sinopsis ya da tam senaryo yazabilir veya yapıştırabilirsiniz. Yerel dil modeli yalnızca
+            metinde olanlardan brief alanlarını doldurur; yeni olay uydurmaz. Metniniz filmin klasörüne
+            (<span className="mono">00_brief/anlatim.md</span>) kaydedilir ve görsel süreklilik önerisi de ondan beslenir.
+          </p>
+          <textarea className="input-field story-input" rows={section === 'anlatim' ? 9 : 6} value={anlatim} onChange={(e) => onAnlatim(e.target.value)}
+            onBlur={(e) => { void anlatimKaydet(e.target.value); }}
+            placeholder="örnek: Yağmurlu bir sabahı anlatan, 10 saniyelik sakin bir YouTube filmi. Kahve, pencere, şehir."
+            aria-label="Filmin anlatımı" />
+          <div className="actions-row story-actions">
+            <span className={`hint mono ${chars > MAX_ANLATIM ? 'warn-text' : ''}`}>{chars.toLocaleString('tr-TR')} / {MAX_ANLATIM.toLocaleString('tr-TR')} karakter</span>
+            <span style={{ flex: 1 }} />
+            <button className="btn btn-primary" disabled={!anlatim.trim() || drafting || chars > MAX_ANLATIM} onClick={draft}>
+              {drafting ? 'Hazırlanıyor...' : "Brief'i doldur"}
+            </button>
+          </div>
+        </section>
+      )}
 
-      <section className="panel">
-        <div className="panel-title">
-          <span>2. Zorunlu bilgileri kontrol edin</span>
-          <span className={`gate-badge ${missing.length ? 'flag' : 'pass'}`}>
-            {missing.length ? `${missing.length} alan boş` : 'Tamam'}
-          </span>
-        </div>
-        <div className="brief-grid">{required.map(field)}</div>
-      </section>
+      {showTemel && (
+        <section className="panel">
+          <div className="panel-title">
+            <span>2. Zorunlu bilgileri kontrol edin</span>
+            <span className={`gate-badge ${missing.length ? 'flag' : 'pass'}`}>
+              {missing.length ? `${missing.length} alan boş` : 'Tamam'}
+            </span>
+          </div>
+          <div className="brief-grid">{required.map(field)}</div>
+        </section>
+      )}
 
-      {afterRequired}
+      {section === 'all' && afterRequired}
 
-      {extra.length > 0 && (
+      {showAyrinti && section === 'ayrinti' && (
+        <>
+          <section className="panel">
+            <div className="panel-title">
+              <span>Ton, Kurgu ve Görsel Ayrıntılar</span>
+              <span className="hint mono">
+                {creativeRows.filter((r) => r.value.trim()).length}/{creativeRows.length} dolu
+              </span>
+            </div>
+            <div className="brief-grid">{creativeRows.map(field)}</div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-title">
+              <span>Ses, Müzik ve Teslimat</span>
+              <span className="hint mono">
+                {[...audioDeliveryRows, ...otherOptionalRows].filter((r) => r.value.trim()).length}/
+                {audioDeliveryRows.length + otherOptionalRows.length} dolu
+              </span>
+            </div>
+            <div className="brief-grid">{[...audioDeliveryRows, ...otherOptionalRows].map(field)}</div>
+          </section>
+
+          {extra.length > 0 && (
+            <section className="panel">
+              <div className="panel-title"><span>Bu filme özel notlar ({extra.length})</span></div>
+              <p className="hint">Brief dosyanızdaki ek satırlar. Olduğu gibi korunur, buradan düzenleyebilirsiniz.</p>
+              <div className="brief-grid">
+                {extra.map((r) => (
+                  <div key={r.index} className="brief-field wide">
+                    <label htmlFor={`brief-${r.index}`}>{r.label}</label>
+                    <AutoText id={`brief-${r.index}`} value={r.value} onChange={(e) => set(r.index, e.target.value)} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {section === 'all' && extra.length > 0 && (
         <section className="panel">
           <div className="panel-title"><span>Bu filme özel notlar ({extra.length})</span></div>
           <p className="hint">Brief dosyanızdaki ek satırlar. Olduğu gibi korunur, buradan düzenleyebilirsiniz.</p>
@@ -157,10 +234,12 @@ export function BriefForm({ slug, briefMd: briefMdRaw, anlatim, onChange, onAnla
         </section>
       )}
 
-      <details className="panel brief-optional">
-        <summary>İsteğe bağlı ayrıntılar ({optional.filter((r) => r.value.trim()).length}/{optional.length} dolu)</summary>
-        <div className="brief-grid">{optional.map(field)}</div>
-      </details>
+      {section === 'all' && (
+        <details className="panel brief-optional">
+          <summary>İsteğe bağlı ayrıntılar ({optional.filter((r) => r.value.trim()).length}/{optional.length} dolu)</summary>
+          <div className="brief-grid">{optional.map(field)}</div>
+        </details>
+      )}
     </div>
   );
 }

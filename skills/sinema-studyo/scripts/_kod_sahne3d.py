@@ -18,9 +18,9 @@ KAMERALAR = ("orbit", "dolly", "crane", "push_in", "low_angle")
 ORTAMLAR = ("gece_sis", "studyo_karanlik", "altin_saat", "gun_isigi")
 ANIM_KLIPLER = ("auto", "walk", "run", "idle")
 
-# Her sahne icin en fazla 6 .glb gomulur (HTML bellek guvenligi)
+# Her sahne icin en fazla 6 .glb gomulur (HTML bellek guvenligi; GUI upload limiti ile esit: 35 MB)
 MAX_GLB = 6
-MAX_GLB_BYTES = 25 * 1024 * 1024
+MAX_GLB_BYTES = 35 * 1024 * 1024
 
 
 def glb_varliklari_bul(film_dir, shot=None):

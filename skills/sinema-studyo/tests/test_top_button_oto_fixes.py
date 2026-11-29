@@ -293,8 +293,8 @@ def test_mlx_bellek_sorunu_allows_idle_metal_cache_when_no_models_loaded(monkeyp
 
     monkeypatch.setattr(_kapi, "_mlx_yuklu_model_var_mi", lambda: False)
     assert _kapi.mlx_bellek_sorunu(4.5) == ""
-    assert _kapi.mlx_bellek_sorunu(8.0) == ""
-    assert "8.5 GB" in _kapi.mlx_bellek_sorunu(8.5)
+    assert _kapi.mlx_bellek_sorunu(20.0) == ""
+    assert "20.5 GB" in _kapi.mlx_bellek_sorunu(20.5)
 
     monkeypatch.setattr(_kapi, "_mlx_yuklu_model_var_mi", lambda: True)
     assert "4.5 GB" in _kapi.mlx_bellek_sorunu(4.5)

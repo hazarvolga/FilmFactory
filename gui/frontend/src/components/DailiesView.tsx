@@ -4,11 +4,12 @@ import type { DailiesData } from '../types';
 
 interface Props {
   slug: string;
+  refreshTick?: number;
   aspect?: string;
   notify: (msg: string) => void;
 }
 
-export function DailiesView({ slug, aspect, notify }: Props) {
+export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
   const [data, setData] = useState<DailiesData | null>(null);
   // One <video> at a time: 39 simultaneous players choke the browser (ERR_ABORTED), so takes show their contact sheet first.
   const [playing, setPlaying] = useState<string | null>(null);
@@ -26,7 +27,7 @@ export function DailiesView({ slug, aspect, notify }: Props) {
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshTick]);
 
   const handleVote = async (takeId: string, karar: 'SECILDI' | 'YEDEK' | 'RED', kapi?: string) => {
     let not_: string | undefined;
@@ -113,10 +114,14 @@ export function DailiesView({ slug, aspect, notify }: Props) {
   };
 
   const handleReveal = async (relPath: string) => {
-    await apiFetch('/api/system/reveal', {
-      method: 'POST',
-      body: JSON.stringify({ slug, rel_path: relPath }),
-    });
+    try {
+      await apiFetch('/api/system/reveal', {
+        method: 'POST',
+        body: JSON.stringify({ slug, rel_path: relPath }),
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Finder açılamadı');
+    }
   };
 
   const groupsWithTakes = (data?.groups || []).filter((g) => g.takes.length > 0);

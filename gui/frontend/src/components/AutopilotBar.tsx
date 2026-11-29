@@ -100,6 +100,9 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   useEffect(() => {
     setOto(null);
     setD2Open(false);
+  }, [slug]);
+
+  useEffect(() => {
     load();
   }, [load, refreshTick]);
 

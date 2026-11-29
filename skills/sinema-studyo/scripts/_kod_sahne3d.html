@@ -226,8 +226,14 @@ async function loadAllAssets() {
   let maxRadius = 2.5;
   for (let idx = 0; idx < count; idx++) {
     const item = assets[idx];
-    const buf = base64ToArrayBuffer(item.glb_b64);
-    const gltf = await new Promise((resolve, reject) => loader.parse(buf, '', resolve, reject));
+    let gltf;
+    try {
+      const buf = base64ToArrayBuffer(item.glb_b64);
+      gltf = await new Promise((resolve, reject) => loader.parse(buf, '', resolve, reject));
+    } catch (err) {
+      console.warn('sahne3d: GLB yuklenemedi, atlaniyor:', item.ad || idx, err);
+      continue;
+    }
     const baseRoot = gltf.scene || gltf.scenes?.[0];
     if (!baseRoot) continue;
 
@@ -276,7 +282,15 @@ async function loadAllAssets() {
         if (obj.isMesh) {
           obj.castShadow = true;
           obj.receiveShadow = true;
-          if (obj.material && !obj.material.map && obj.material.roughness === undefined) {
+          const mat = obj.material;
+          const isDefaultClay = !mat || (
+            !Array.isArray(mat) && !mat.map && !mat.vertexColors && !mat.normalMap && (
+              mat.roughness === undefined || (
+                mat.color && mat.color.getHex() === 0xffffff && mat.roughness >= 0.9 && (mat.metalness ?? 0) <= 0.05
+              )
+            )
+          );
+          if (isDefaultClay) {
             obj.material = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.55, metalness: 0.15 });
           }
         }

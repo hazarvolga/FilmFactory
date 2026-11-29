@@ -38,6 +38,14 @@ ASPECT_SPECS = {
         "master_preset": "youtube_4k",
         "preview_res": "1920x1080",
     },
+    "9:16": {
+        "keyframe_res": "768x1344",
+        "keyframe_taslak_res": "384x640",
+        "keyframe_orta_res": "544x960",
+        "master_res": "2160x3840",
+        "master_preset": "youtube_4k_9x16",
+        "preview_res": "1080x1920",
+    },
 }
 
 _WAVEFORM_CACHE: dict[tuple[str, float, int], dict[str, Any]] = {}
@@ -53,8 +61,11 @@ def _read_json(path: Path, default: Any = None) -> Any:
 
 
 def _normalize_aspect(raw: str | None) -> str:
-    if raw and "21" in str(raw):
+    s = str(raw or "").strip()
+    if "21" in s:
         return "21:9"
+    if "9:16" in s or "9x16" in s.lower():
+        return "9:16"
     return "16:9"
 
 
@@ -226,11 +237,17 @@ def _project_updated_at(film_dir: Path) -> int:
 def read_object_glb_info(film_dir: Path, obj_id: str, entry: dict[str, Any]) -> tuple[str | None, list[str]]:
     """Nesnenin diskte mevcut GLB yolunu ve 3D onizleme karelerini (goreli yol) dondurur."""
     glb_raw = entry.get("glb") if isinstance(entry, dict) else None
-    glb_rel_path = (
+    glb_rel_path: str | None = (
         str(glb_raw)
         if isinstance(glb_raw, str) and glb_raw.strip() and (film_dir / glb_raw).is_file()
         else None
     )
+    if glb_rel_path is None:
+        ref_nesne = film_dir / "01_bible" / "referans" / "nesne"
+        for cand in (ref_nesne / f"{obj_id}.glb", ref_nesne / "_glb" / f"{obj_id}.glb"):
+            if cand.is_file():
+                glb_rel_path = cand.relative_to(film_dir).as_posix()
+                break
     prev_dir = film_dir / "01_bible" / "referans" / "nesne" / f"{obj_id}__glb_onizleme" / "kareler"
     glb_previews = (
         [p.relative_to(film_dir).as_posix() for p in sorted(prev_dir.glob("*.png"))]

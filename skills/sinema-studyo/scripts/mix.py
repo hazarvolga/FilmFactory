@@ -34,9 +34,20 @@ def ff(cmd):
         sys.exit("ffmpeg failed: " + r.stderr[-1200:])
     return r
 
+def _loudnorm_json(stderr, path):
+    start = stderr.rfind("{")
+    end = stderr.rfind("}")
+    if start < 0 or end <= start:
+        sys.exit(f"loudnorm olcumu okunamadi ({path}): ses akisi bos veya bozuk")
+    try:
+        return json.loads(stderr[start:end + 1])
+    except ValueError as exc:
+        sys.exit(f"loudnorm JSON okunamadi ({path}): {exc}")
+
+
 def measure(path):
     r = ff(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af", "loudnorm=print_format=json", "-f", "null", "-"])
-    j = json.loads(r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1])
+    j = _loudnorm_json(r.stderr, path)
     return {"integrated_lufs": float(j["input_i"]), "true_peak_dbtp": float(j["input_tp"]), "lra": float(j["input_lra"]),
             "threshold": float(j["input_thresh"]), "offset": float(j["target_offset"])}
 
@@ -102,6 +113,10 @@ def render_plan(film, plan_p, out_mix, stem_dir, carve=False, sub_mono=False):
     kat = plan.get("katmanlar", [])
     if not kat:
         sys.exit("mix.json 'katmanlar' bos")
+    for k in kat:
+        yol = os.path.join(film, str(k.get("file") or ""))
+        if not k.get("file") or not os.path.isfile(yol):
+            sys.exit(f"mix.json ses dosyasi bulunamadi: {yol}")
     sure = plan.get("sure") or max(float(k.get("at", 0)) + (_ortak.ffprobe_sure(os.path.join(film, k["file"])) - float(k.get("trim", 0)))
                                    for k in kat)
     gruplar = {}
@@ -176,7 +191,7 @@ def cmd_sahne(a):
             continue
         rr = ff(["ffmpeg", "-hide_banner", "-nostats", "-ss", str(b0), "-t", str(b1 - b0), "-i", a.file,
                  "-af", "loudnorm=print_format=json", "-f", "null", "-"])
-        j = json.loads(rr.stderr[rr.stderr.rindex("{"):rr.stderr.rindex("}") + 1])
+        j = _loudnorm_json(rr.stderr, a.file)
         sonuc.append({"bas": b0, "son": round(b1, 3), "lufs": float(j["input_i"])})
     for x, y in zip(sonuc, sonuc[1:]):
         if abs(x["lufs"] - y["lufs"]) > 3:

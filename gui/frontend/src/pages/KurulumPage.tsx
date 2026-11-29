@@ -99,7 +99,7 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
   };
 
   const freePct = ram && ram.total_gb > 0 ? Math.min(100, Math.round((ram.available_gb / ram.total_gb) * 100)) : 0;
-  const ramSafe = ram ? ram.available_gb >= 16 : true;
+  const ramSafe = ram ? ram.available_gb >= 20 : true;
 
   const insightTitle = doctor && !doctor.ok
     ? 'Eksik zorunlu araç var — aşağıdan inceleyin'

@@ -202,7 +202,8 @@ async def health() -> dict[str, Any]:
     code, out, _ = await runner.run_capture("doctor", ["--json"], timeout=10.0)
     ffmpeg_ver = "9.0.2"
     try:
-        ff = subprocess.run(
+        ff = await asyncio.to_thread(
+            subprocess.run,
             ["/opt/homebrew/bin/ffmpeg", "-version"],
             capture_output=True,
             text=True,
@@ -368,7 +369,13 @@ async def reveal_in_finder(body: RevealRequest) -> dict[str, Any]:
         if body.rel_path not in (".", "")
         else resolve_project_path(body.slug, "STATE.md", must_exist=False).parent
     )
-    proc = subprocess.run(["open", "-R", str(target)], capture_output=True, text=True)
+    proc = await asyncio.to_thread(
+        subprocess.run,
+        ["open", "-R", str(target)],
+        capture_output=True,
+        text=True,
+        timeout=5.0,
+    )
     if proc.returncode != 0:
         raise HTTPException(status_code=500, detail=proc.stderr.strip() or "Finder acilamadi.")
     return {"ok": True, "path": str(target)}

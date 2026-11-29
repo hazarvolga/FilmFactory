@@ -219,12 +219,19 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
     # 1) Mandatory confirm_token from Phase 1 dry-run
     dry_run_store.verify_and_consume(body.confirm_token, ["cekim", *argv])
 
-    # 2) Check Brief + Territory + H3 gates
+    # 2) Check Brief + Territory + H3 gates + Approval gates
     state = read_project_state(slug)
     if state["brief_gate_error"] or state["h3_gate_error"]:
         raise HTTPException(
             status_code=403,
             detail=state["brief_gate_error"] or state["h3_gate_error"],
+        )
+    approvals = await read_approvals(slug)
+    closed_gates = closed_for(approvals, SHOOT_GATES)
+    if closed_gates:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Cekim oncesi onay kapilari kapali: {', '.join(closed_gates)}.",
         )
 
     # 3) Auto-unload loaded MLX-Serve models before 48 GB Unified Memory pre-flight
@@ -314,9 +321,16 @@ async def post_recommend_dailies(slug: str, body: RecommendDailiesRequest | None
 
 @router.post("/projects/{slug}/kod/render")
 async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
-    """Renders programmatic HTML Canvas 2D shots (`sinema.py kod`, CPU only, no GPU lock)."""
+    """Renders programmatic HTML Canvas 2D or Three.js WebGL2 (`sahne3d`) shots (`sinema.py kod`)."""
     validate_slug(slug)
     argv = _build_kod_argv(slug, body)
+    is_3d = body.sablon == "sahne3d"
+    res_label = (body.seviye or body.size or "1080p").strip()
+    estimate_text = (
+        f"WebGL2 / Three.js 3B · GPU kullanır · {res_label}"
+        if is_3d
+        else f"CPU / HTML Canvas · GPU kullanmaz · {res_label}"
+    )
 
     if body.dry_run:
         code, out, err = await runner.run_capture("kod", [*argv, "--dry-run", "--json"], timeout=30.0)
@@ -343,7 +357,7 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
             "ok": code == 0,
             "exit_code": code,
             "plan": body.plan,
-            "estimate": "CPU / HTML Canvas · GPU kullanmaz · 1080p",
+            "estimate": estimate_text,
             "data": parsed,
             "stdout": out,
             "stderr": err,
@@ -358,7 +372,7 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
         argv,
         label=label,
         slug=slug,
-        is_gpu=False,
+        is_gpu=is_3d,
         on_finish=_on_done,
     )
     return {
