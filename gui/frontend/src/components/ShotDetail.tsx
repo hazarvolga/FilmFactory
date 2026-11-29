@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { mediaUrl } from '../api';
 import type { ContinuityOptions, IntentOverview, IntentShot, ShotItem, StoryboardData } from '../types';
 import { ChainToggle } from './ChainToggle';
+import { useLightbox } from './Lightbox';
 import { ShotCameraControls } from './ShotCameraControls';
 import { EndFramePicker } from './EndFramePicker';
 import { MomentMarker } from './MomentMarker';
@@ -55,8 +56,15 @@ export function ShotDetail({
     return () => window.removeEventListener('keydown', onKey);
   }, [requestClose]);
 
+  const lb = useLightbox();
+  const frames = [
+    ...(shot.keyframe ? [{ src: mediaUrl(slug, shot.keyframe), caption: 'ilk kare' }] : []),
+    ...(intent?.end_keyframe ? [{ src: mediaUrl(slug, intent.end_keyframe), caption: 'son kare' }] : []),
+  ];
+
   return (
     <aside className="shot-detail" aria-label={`${shot.id} ayrintisi`}>
+      {lb.node}
       <div className="shot-detail-head">
         <div>
           <strong>{shot.id}</strong>
@@ -87,7 +95,11 @@ export function ShotDetail({
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
         ) : shot.keyframe ? (
-          <img key={shot.keyframe} src={mediaUrl(slug, shot.keyframe)} alt={`${shot.id} ilk kare`} />
+          <>
+            <img key={shot.keyframe} src={mediaUrl(slug, shot.keyframe)} alt={`${shot.id} ilk kare`} />
+            <button type="button" className="zoom-btn" onClick={() => lb.open(frames, 0, shot.id)}
+              aria-label={`${shot.id} ilk karesini büyük pencerede aç`}>⤢ Büyüt</button>
+          </>
         ) : shot.latest_kod_mp4 ? (
           <video
             key={shot.latest_kod_mp4}
@@ -105,6 +117,8 @@ export function ShotDetail({
       {intent?.end_keyframe && (
         <div className={`shot-frame-wrap ${ratioClass}`} style={{ marginTop: 8 }}>
           <img key={intent.end_keyframe} src={mediaUrl(slug, intent.end_keyframe)} alt={`${shot.id} son kare`} />
+          <button type="button" className="zoom-btn" onClick={() => lb.open(frames, Math.max(frames.length - 1, 0), shot.id)}
+            aria-label={`${shot.id} son karesini büyük pencerede aç`}>⤢ Büyüt</button>
           <div className="frame-overlay-top"><span className="frame-tag">son kare</span></div>
         </div>
       )}

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { mediaUrl } from '../../api';
 import { CharacterKind } from './CharacterKind';
-import { GUVENCE_ETIKET, dict, enOf, refOf, titleOf, trOf, type Candidate, type CastGroup } from '../../lib/cast';
+import { GUVENCE_ETIKET, dict, enOf, lightboxItems, refOf, titleOf, trOf, type Candidate, type CastGroup } from '../../lib/cast';
 import { AutoText } from '../AutoText';
+import { useLightbox } from '../Lightbox';
 import { InfoTip } from '../InfoTip';
 import { DrawerSources } from './DrawerSources';
 import { RealismPanel } from './RealismPanel';
@@ -46,12 +47,13 @@ const REVISE_PLACEHOLDER: Record<CastGroup, string> = {
 export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChanged, onBeforeRealism, onApplyDescription, onFromPhoto, karakter, value, candidates, busy, locking, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
   const ref = refOf(value);
   const [sel, setSel] = useState<string>(ref || candidates[0]?.rel_path || '');
+  const lb = useLightbox();
   const [note, setNote] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const first = candidates[0]?.rel_path;
   useEffect(() => { if (!sel || !candidates.some((c) => c.rel_path === sel)) setSel(ref || first || ''); }, [candidates, sel, ref, first]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) onClose(); };   // lightbox açıkken Esc yalnız onu kapatır
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -65,7 +67,14 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChange
           <button className="btn btn-ghost btn-sm" onClick={onClose}>Kapat</button>
         </div>
 
-        {sel ? <img className="drawer-main" src={mediaUrl(slug, sel)} alt={`${id} seçili aday`} />
+        {lb.node}
+        {sel ? (
+          <div className="zoomable">
+            <img className="drawer-main" src={mediaUrl(slug, sel)} alt={`${id} seçili aday`} />
+            <button type="button" className="zoom-btn" aria-label={`${id} seçili adayı büyük pencerede aç`}
+              onClick={() => { const items = lightboxItems(slug, ref || null, candidates); const at = items.findIndex((x) => x.src === mediaUrl(slug, sel)); lb.open(items, Math.max(at, 0), titleOf(id, value)); }}>⤢ Büyüt</button>
+          </div>
+        )
           : <div className="drawer-main empty"><span className="hint">Henüz aday yok. "Yeni aday üret" ile başlayın.</span></div>}
 
         {candidates.length > 0 && (

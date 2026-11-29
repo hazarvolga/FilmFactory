@@ -1186,3 +1186,31 @@ html, body, #root {
 }
 .brief-subtab-btn .brief-tab-badge { background: rgba(255, 255, 255, 0.08); color: var(--text-muted); }
 .brief-subtab-btn.is-active .brief-tab-badge { background: rgba(56, 189, 248, 0.22); color: #bae6fd; }
+
+/* ---- Lightbox: yerel <dialog>, ekranin ~%95'i (modern-web-guidance: dialog, prevent-page-scroll-under-modal-dialog) ---- */
+dialog.lightbox {
+  width: 96vw; height: 94vh; max-width: none; max-height: none; padding: 0; border: 1px solid var(--border-subtle);
+  border-radius: 10px; background: #0b0a09; color: inherit; overflow: hidden;
+}
+dialog.lightbox[open] { display: flex; flex-direction: column; }
+dialog.lightbox:modal { overscroll-behavior: contain; }
+dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; overscroll-behavior: contain; }
+.lightbox-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
+.lightbox-head h1 { font-size: 15px; margin: 0; font-weight: 600; }
+.lightbox-caption { color: var(--amber); font-size: 13px; }
+.lightbox-count { color: #9a9288; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lightbox-tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.lightbox-zoom { min-width: 44px; text-align: center; font-size: 12px; color: #9a9288; font-variant-numeric: tabular-nums; }
+.lightbox-stage { position: relative; flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; justify-content: flex-start; background: #050505; }
+.lightbox-img { display: block; margin: auto; cursor: zoom-in; }
+.lightbox-img.fit { height: 100%; object-fit: contain; }
+.lightbox-img.zoomed { height: auto; max-width: none; cursor: zoom-out; }
+.lightbox-nav { position: sticky; top: 45%; z-index: 2; align-self: flex-start; width: 44px; height: 64px; font-size: 34px; line-height: 1;
+  background: rgb(0 0 0 / 0.45); color: #fff; border: 0; cursor: pointer; flex: none; }
+.lightbox-nav.prev { left: 0; border-radius: 0 8px 8px 0; }
+.lightbox-nav.next { right: 0; margin-left: auto; border-radius: 8px 0 0 8px; }
+.lightbox-nav:hover, .lightbox-nav:focus-visible { background: rgb(0 0 0 / 0.75); }
+.zoomable, .cast-card { position: relative; }
+.zoom-btn { position: absolute; right: 8px; top: 8px; z-index: 3; padding: 3px 8px; font-size: 12px; background: rgb(0 0 0 / 0.65); color: #fff;
+  border: 1px solid rgb(255 255 255 / 0.25); border-radius: 6px; cursor: zoom-in; opacity: 0.85; }
+.zoom-btn:hover, .zoom-btn:focus-visible { opacity: 1; background: rgb(0 0 0 / 0.85); }

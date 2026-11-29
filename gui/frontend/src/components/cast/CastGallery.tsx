@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../../api';
+import { useLightbox } from '../Lightbox';
 import {
-  enOf, patchEntry, refOf, slugify, titleOf, trOf, uniqueId,
+  enOf, lightboxItems, patchEntry, refOf, slugify, titleOf, trOf, uniqueId,
   type CastData, type CastGroup, type Json,
 } from '../../lib/cast';
 import type { ContinuitySuggestion } from '../../types';
@@ -38,6 +39,7 @@ const GROUPS: CastGroup[] = ['characters', 'locations', 'objects', 'time_of_day'
 const key = (g: string, id: string) => `${g}/${id}`;
 
 export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken, tab }: Props) {
+  const lb = useLightbox();
   const [cast, setCast] = useState<CastData | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [locking, setLocking] = useState(false);
@@ -370,6 +372,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
 
   return (
     <>
+      {lb.node}
       <section className="panel cast-summary">
         <div className="cast-stats">
           <div><b>{GROUPS.reduce((n, g) => n + Object.keys(grp(g)).length, 0)}</b><span>kayıt</span></div>
@@ -442,6 +445,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     glbWorking={glbBusyKey === k}
                     onGenerateGlb={canGlb ? () => generateAssetGlb(g, id) : undefined}
                     onUploadGlb={canGlb ? (file) => uploadAssetGlb(g, id, file) : undefined}
+                    onZoom={() => lb.open(lightboxItems(slug, refOf(v), cast?.adaylar[g][id] || []), 0, titleOf(id, v))}
                     onInspectGlb={glbRel ? () => setGlbInspect({ title: titleOf(id, v), glbRelPath: glbRel }) : undefined}
                     onOpenBlender={canGlb && glbRel ? () => blenderIslemi(g, id, 'blender-ac') : undefined}
                     onTakeBlender={canGlb && glbRel ? () => blenderIslemi(g, id, 'blender-al') : undefined}

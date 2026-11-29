@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
 import type { IntentOverview, ShotItem, StoryboardData } from '../types';
 import { ApprovalPanel } from './ApprovalPanel';
+import { useLightbox } from './Lightbox';
 import { ShotDetail } from './ShotDetail';
 import { ShotViewer } from './ShotViewer';
 import { StoryboardSteps } from './StoryboardSteps';
@@ -257,9 +258,17 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
   const orderChangedAt = data?.order_changed_at ?? null;
   const animaticStale = Boolean(orderChangedAt && data?.animatics?.[0]?.mtime && data.animatics[0].mtime! < orderChangedAt);
   const latestAnimatic = data?.animatics?.[0];
+  const lb = useLightbox();
+  /** Gorunen planlarin keyframe'leri sirayla: lightbox'ta ok tuslariyla sekans boyunca gezilir. */
+  const openFrame = (shotId: string) => {
+    const kareli = filtered.filter((s) => s.keyframe);
+    lb.open(kareli.map((s) => ({ src: mediaUrl(slug, s.keyframe!), caption: `${s.id}${s.purpose ? ` · ${s.purpose}` : ''}` })),
+      Math.max(kareli.findIndex((s) => s.id === shotId), 0), 'Storyboard keyframe\'leri');
+  };
 
   return (
     <div>
+      {lb.node}
       <div className="view-header">
         <div>
           <h1 className="view-title">
@@ -370,7 +379,11 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                     style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                   />
                 ) : shot.keyframe ? (
-                  <img src={mediaUrl(slug, shot.keyframe)} alt={shot.purpose || shot.id} loading="lazy" />
+                  <>
+                    <img src={mediaUrl(slug, shot.keyframe)} alt={shot.purpose || shot.id} loading="lazy" />
+                    <button type="button" className="zoom-btn" onClick={() => openFrame(shot.id)}
+                      aria-label={`${shot.id} keyframe'ini büyük pencerede aç`}>⤢ Büyüt</button>
+                  </>
                 ) : shot.latest_kod_mp4 ? (
                   <video
                     src={mediaUrl(slug, shot.latest_kod_mp4)}

@@ -19,6 +19,8 @@ interface Props {
   onGenerateGlb?: () => void;
   onUploadGlb?: (file: File) => void;
   onInspectGlb?: () => void;
+  /** Görseli büyük pencerede (lightbox) aç. */
+  onZoom?: () => void;
   /** Kartın .glb'si varsa: Blender'da aç ve düzenlenmiş çıkışı geri al. */
   onOpenBlender?: () => void;
   onTakeBlender?: () => void;
@@ -51,6 +53,7 @@ export function CastCard({
   onGenerateGlb,
   onUploadGlb,
   onInspectGlb,
+  onZoom,
   onOpenBlender,
   onTakeBlender,
   suggesting,
@@ -76,6 +79,9 @@ export function CastCard({
         {shown ? <img src={mediaUrl(slug, shown)} alt={`${id} önizleme`} loading="lazy" /> : <span className="hint">Önizleme henüz üretilmedi</span>}
         {(working || glbWorking) && <span className="cast-working">{glbWorking ? '3D üretiliyor…' : 'Üretiliyor…'}</span>}
       </button>
+      {onZoom && shown && (
+        <button type="button" className="zoom-btn" onClick={onZoom} aria-label={`${id} görselini büyük pencerede aç`}>⤢ Büyüt</button>
+      )}
       <div className="cast-body">
         <div className="cast-head">
           <strong>{titleOf(id, value)}</strong>

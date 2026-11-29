@@ -1,3 +1,4 @@
+import { mediaUrl } from '../api';
 /** Cast (characters, locations, times of day): entries in continuity.json are plain text or an object. */
 export type Json = Record<string, unknown>;
 export type CastGroup = 'characters' | 'locations' | 'objects' | 'time_of_day';
@@ -101,3 +102,15 @@ export function uniqueId(base: string, taken: string[]): string {
 }
 
 export const KARAKTER_TURLERI = ['insan', 'hayvan', 'yaratik'] as const;
+
+const ADAY_ETIKET: Record<string, string> = { aday: 'Aday', revize: 'Revize', storyboard: 'Storyboard', foto: 'Fotoğraf', turetilmis: 'Kaynaktan', iskeletten: 'İskeletten' };
+
+/** Lightbox görselleri: önce kilitli referans (varsa), sonra tüm adaylar (kilitli olan tekrar edilmez). */
+export function lightboxItems(slug: string, ref: string | null, candidates: Candidate[]): { src: string; caption: string }[] {
+  const items = ref ? [{ src: mediaUrl(slug, ref), caption: 'Kilitli referans' }] : [];
+  for (const c of candidates) {
+    if (c.rel_path === ref) continue;
+    items.push({ src: mediaUrl(slug, c.rel_path), caption: `${ADAY_ETIKET[c.kind] || 'Aday'} · ${c.name}` });
+  }
+  return items;
+}
