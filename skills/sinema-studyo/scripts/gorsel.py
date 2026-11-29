@@ -1522,7 +1522,23 @@ def k_glb(a):
         if adaylar:
             kaynak = adaylar[0]
     if not kaynak or not kaynak.is_file():
-        hata(f"{a.nesne}: 3D GLB icin kaynak gorsel yok (once 2D onizleme uretin veya --gorsel verin).")
+        print(f"{a.nesne}: 2D kaynak gorsel yok; once tek tikla 2D onizleme uretiliyor ({ref_klasor})...", flush=True)
+        alt_komut = ref_klasor  # 'nesne' | 'karakter' | 'mekan'
+        cmd = [sys.executable, str(Path(__file__).resolve()), alt_komut, str(film), "--ad", a.nesne, "--aday", "1"]
+        proc = subprocess.run(cmd, check=False)
+        if proc.returncode != 0:
+            hata(f"{a.nesne}: otomatik 2D onizleme uretilemedi (cikis={proc.returncode}).")
+        aday_dir = film / "01_bible" / "referans" / ref_klasor
+        adaylar = sorted(aday_dir.glob(f"{a.nesne}__*.png"), key=lambda p: p.stat().st_mtime, reverse=True) if aday_dir.is_dir() else []
+        if adaylar:
+            kaynak = adaylar[0]
+    if not kaynak or not kaynak.is_file():
+        hata(f"{a.nesne}: 3D GLB icin kaynak gorsel olusturulamadi.")
+    # Karakter 3-gorunumlu kart ise yalniz ilk gorunumu kirpip Hunyuan3D'ye ver (3 kopya olmasin)
+    if ref_klasor == "karakter" and "__kart__" in kaynak.name:
+        tek = _referans.tek_gorunum(kaynak)
+        if tek and Path(tek).is_file():
+            kaynak = Path(tek)
     hedef_glb = film / "01_bible" / "referans" / ref_klasor / f"{a.nesne}.glb"
     _glb_kamera.glb_uret(kaynak, hedef_glb, adim=a.adim, cozunurluk=a.cozunurluk)
     kayit["glb"] = hedef_glb.relative_to(film).as_posix()
