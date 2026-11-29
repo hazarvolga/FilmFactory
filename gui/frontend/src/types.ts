@@ -116,7 +116,7 @@ export interface ShotItem {
   scene: number | null;
   priority: string;
   engine: string;
-  kod_sablon?: 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari';
+  kod_sablon?: 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari' | 'sahne3d';
   mimari?: MimariParams;
   latest_kod_mp4?: string | null;
   kod_take_count?: number;

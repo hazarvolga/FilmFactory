@@ -25,9 +25,10 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _kod_mimari  # noqa: E402
+import _kod_sahne3d  # noqa: E402
 import cekim_kuyrugu as ck  # noqa: E402
 
-SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari")  # mimari: three.js, _kod_mimari.py
+SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")  # mimari/sahne3d: three.js
 HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{6})\b")
 BOYUT_RE = re.compile(r"^(\d+)x(\d+)$")
 
@@ -141,8 +142,8 @@ def siradaki_take(takes_dir, shot_id):
     return f"{shot_id}__kod__s{n}", n
 
 
-def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=False):
-    """Internetsiz, deterministik, capture.mjs sozlesmesine uygun Canvas 2D HTML sahnesi uretir."""
+def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=False, film_dir=None):
+    """Internetsiz, deterministik, capture.mjs sozlesmesine uygun Canvas 2D / Three.js HTML sahnesi uretir."""
     if sablon not in SABLONLAR:
         raise ValueError(f"bilinmeyen sablon: {sablon} (secenekler: {', '.join(SABLONLAR)})")
     sure = max(0.5, float(shot.get("duration_s") or 4.0))
@@ -150,6 +151,8 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
     renk = renkleri_cikar(shot, cont)
     if sablon == "mimari":
         return _kod_mimari.html_uret(shot, width, height, fps, renk, overlay=overlay)
+    if sablon == "sahne3d":
+        return _kod_sahne3d.html_uret(shot, film_dir or Path("."), width, height, fps, renk, overlay=overlay)
     metin = plan_metni(shot, film_ad)
     cfg = {
         "width": width,
@@ -644,8 +647,8 @@ def calistir(argv=None):
         )
     if not node:
         uyarilar.append("node bulunamadi (Node 22+ gerekir).")
-    if "mimari" in {a.sablon, *(str(s.get("kod_sablon")) for s in shots)} and not _kod_mimari.three_yolu():
-        uyarilar.append(f"mimari sablonu icin three.js yok: {_kod_mimari.THREE_KOK} (depo kokunde npm install).")
+    if ({"mimari", "sahne3d"} & {a.sablon, *(str(s.get("kod_sablon")) for s in shots)}) and not _kod_mimari.three_yolu():
+        uyarilar.append(f"three.js sablonu icin three.js yok: {_kod_mimari.THREE_KOK} (depo kokunde npm install).")
 
     rapor = {
         "film": sl.get("film") or film.name,
@@ -773,7 +776,7 @@ def calistir(argv=None):
     hatali = False
     for s, kayit, html_yol, hedef_yol, jpg_yol, seed_no in is_listesi:
         if kayit["kaynak"] == "sablon":
-            icerik = html_uret(s, rapor["film"], kayit["sablon"], width, height, a.fps, cont, overlay=a.overlay)
+            icerik = html_uret(s, rapor["film"], kayit["sablon"], width, height, a.fps, cont, overlay=a.overlay, film_dir=film)
             html_yol.write_text(icerik, encoding="utf-8")
         else:
             icerik = html_yol.read_text(encoding="utf-8", errors="replace")

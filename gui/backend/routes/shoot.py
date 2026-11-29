@@ -57,7 +57,7 @@ class VoteRequest(BaseModel):
     not_: str | None = None
 
 
-KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari")
+KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
 # kod render kalite seviyesi -> (yatay, dikey) boyut; film oranindan secilir (mimari three.js master boyutunda render)
 KOD_SEVIYE = {"1080p": ("1920x1080", "1080x1920"), "1440p": ("2560x1440", "1440x2560"), "4k": ("3840x2160", "2160x3840")}
 PLAN_LIST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.,-]{0,200}$")
@@ -66,7 +66,7 @@ SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
 
 class KodRenderRequest(BaseModel):
     plan: str | None = None
-    sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari"] | None = None
+    sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d"] | None = None
     size: str | None = None
     seviye: Literal["1080p", "1440p", "4k"] | None = None
     fps: int | None = None

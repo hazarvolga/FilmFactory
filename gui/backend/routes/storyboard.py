@@ -35,7 +35,7 @@ class GatePatchRequest(BaseModel):
 
 class ShotMetaPatchRequest(BaseModel):
     engine: Literal["h3", "kod"] | None = None
-    kod_sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari"] | None = None
+    kod_sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d"] | None = None
     mimari: dict[str, Any] | None = None
     location: str | None = None
     props: list[str] | None = None
