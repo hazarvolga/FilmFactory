@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiFetch } from '../api';
 import { FIELDS, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
 import { AutoText } from './AutoText';
+import { InfoTip } from './InfoTip';
 
 export type BriefFormSection = 'anlatim' | 'temel' | 'ayrinti' | 'all';
 
@@ -108,7 +109,8 @@ export function BriefForm({
     }
   };
 
-  const field = (r: (typeof rows)[number]) => {
+  // compact: the required-fields row, where a long field starts one line tall and grows as you type.
+  const field = (r: (typeof rows)[number], compact = false) => {
     const m = meta(r.key);
     const id = `brief-${r.index}`;
     const common = {
@@ -117,13 +119,16 @@ export function BriefForm({
     };
     return (
       <div key={r.index} className={`brief-field ${m.long ? 'wide' : ''}`}>
-        <label htmlFor={id}>
-          {r.label}{m.required && <span className="req" aria-label="zorunlu"> *</span>}
+        <div className="brief-label-row">
+          <label htmlFor={id}>
+            {compact ? r.label.replace(/\s*\(.*\)\s*$/, '') : r.label}
+            {m.required && <span className="req" aria-label="zorunlu"> *</span>}
+          </label>
+          {m.help && <InfoTip text={m.help} label={`${r.label} açıklaması`} prose />}
           {drafted.has(r.index) && <span className="draft-tag">Taslaktan</span>}
-        </label>
-        <span className="hint">{m.help}</span>
+        </div>
         {m.long
-          ? <AutoText {...common} onChange={(e) => set(r.index, e.target.value)} />
+          ? <AutoText {...common} rows={compact ? 1 : 2} onChange={(e) => set(r.index, e.target.value)} />
           : <input {...common} onChange={(e) => set(r.index, e.target.value)} />}
         {m.options && (
           <div className="chip-row" role="group" aria-label={`${r.label} seçenekleri`}>
@@ -180,7 +185,7 @@ export function BriefForm({
               {missing.length ? `${missing.length} alan boş` : 'Tamam'}
             </span>
           </div>
-          <div className="brief-grid">{required.map(field)}</div>
+          <div className="brief-grid brief-grid-required">{required.map((r) => field(r, true))}</div>
         </section>
       )}
 
@@ -240,15 +245,15 @@ export function BriefForm({
           </div>
 
           {activeSubTab === 'ton' && (
-            <div className="brief-grid">{toneVisualRows.map(field)}</div>
+            <div className="brief-grid">{toneVisualRows.map((r) => field(r))}</div>
           )}
 
           {activeSubTab === 'kurallar' && (
-            <div className="brief-grid">{rulesRows.map(field)}</div>
+            <div className="brief-grid">{rulesRows.map((r) => field(r))}</div>
           )}
 
           {activeSubTab === 'ses' && (
-            <div className="brief-grid">{audioDeliveryRows.map(field)}</div>
+            <div className="brief-grid">{audioDeliveryRows.map((r) => field(r))}</div>
           )}
 
           {activeSubTab === 'ozel' && extra.length > 0 && (
@@ -287,7 +292,7 @@ export function BriefForm({
       {section === 'all' && (
         <details className="panel brief-optional">
           <summary>İsteğe bağlı ayrıntılar ({optional.filter((r) => r.value.trim()).length}/{optional.length} dolu)</summary>
-          <div className="brief-grid">{optional.map(field)}</div>
+          <div className="brief-grid">{optional.map((r) => field(r))}</div>
         </details>
       )}
     </div>

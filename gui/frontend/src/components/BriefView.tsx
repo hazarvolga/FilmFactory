@@ -31,6 +31,9 @@ interface BriefPayload {
 type BriefTab = 'anlatim' | 'temel' | 'ayrinti' | 'lisans' | 'hikaye';
 type BadgeTone = 'ok' | 'warn' | 'info' | 'muted';
 
+/** "Amaç (bu film ne işe yarayacak)" -> "Amaç": the chip names the field, the tooltip carries the sentence. */
+const shortLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '').replace(/\s+ve\s+en-boy oranı$/, '');
+
 const BRIEF_TABS: { id: BriefTab; label: string }[] = [
   { id: 'anlatim', label: 'Anlatım & Özet' },
   { id: 'temel', label: 'Temel Bilgiler' },
@@ -206,12 +209,13 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
     const optFilled = optRows.filter((r) => r.value.trim()).length;
     const hasTerritory = territoryText.split(/[,;\s]+/).some(Boolean);
 
-    const items: { text: string; target: string; tab: BriefTab }[] = [];
+    // short: what the chip shows; text: the full instruction (tooltip, screen readers, the "first missing" pill).
+    const items: { short: string; text: string; target: string; tab: BriefTab }[] = [];
     for (const r of missingReq) {
-      items.push({ text: `${r.label} alanını doldurun`, target: `brief-${r.index}`, tab: 'temel' });
+      items.push({ short: shortLabel(r.label), text: `${r.label} alanını doldurun`, target: `brief-${r.index}`, tab: 'temel' });
     }
-    if (!hasTerritory) items.push({ text: 'Gösterim bölgesini yazın', target: 'brief-bolge', tab: 'lisans' });
-    if (!h3Accepted) items.push({ text: 'MiniMax H3 lisansını okuyup onaylayın', target: 'brief-h3', tab: 'lisans' });
+    if (!hasTerritory) items.push({ short: 'Gösterim bölgesi', text: 'Gösterim bölgesini yazın', target: 'brief-bolge', tab: 'lisans' });
+    if (!h3Accepted) items.push({ short: 'H3 lisansı', text: 'MiniMax H3 lisansını okuyup onaylayın', target: 'brief-h3', tab: 'lisans' });
 
     let hikayeBadge: { text: string; tone: BadgeTone } = { text: 'Yok', tone: 'muted' };
     if (storyMeta) {
@@ -331,8 +335,9 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
           <strong>Eksikler:</strong>
           <div className="brief-summary-chips">
             {todo.map((t) => (
-              <button key={t.target} type="button" className="brief-todo-chip" onClick={() => goTo(t.target, t.tab)}>
-                {t.text}
+              <button key={t.target} type="button" className="brief-todo-chip" title={t.text} aria-label={t.text}
+                onClick={() => goTo(t.target, t.tab)}>
+                {t.short}
               </button>
             ))}
           </div>
@@ -378,7 +383,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
       {/* Aktif Sekme İçeriği */}
       <div className="brief-tab-body">
         {(activeTab === 'anlatim' || activeTab === 'temel' || activeTab === 'ayrinti') && (
-          <div className="brief-flow">
+          <div className={`brief-flow ${activeTab === 'anlatim' ? '' : 'is-wide'}`}>
             <BriefForm
               slug={slug}
               briefMd={briefMd}

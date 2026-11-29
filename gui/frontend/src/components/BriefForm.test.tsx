@@ -36,3 +36,28 @@ describe('BriefForm anlatım otomatik kaydı', () => {
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+describe('BriefForm sıkışık zorunlu alanlar', () => {
+  const TEMEL = '# Brief: T\n\n- Amaç (bu film ne işe yarayacak):\n- Süre hedefi:\n- Platform ve en-boy oranı:\n';
+  const kur = () => render(
+    <BriefForm slug="film" briefMd={TEMEL} anlatim="" section="temel" onChange={() => {}} onAnlatim={() => {}} notify={vi.fn()} />,
+  );
+
+  it('açıklama satırı yer kaplamaz; bilgi düğmesiyle açılır', async () => {
+    kur();
+    expect(screen.queryByText(/Bağlayıcı değil/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Süre hedefi açıklaması' }));
+    expect(screen.getByRole('tooltip').textContent).toMatch(/Bağlayıcı değil/);
+  });
+
+  it('alan etiketi kutuya bağlı kalır ve seçenekler görünür', () => {
+    kur();
+    expect(screen.getByRole('textbox', { name: /^Süre hedefi/ }).tagName).toBe('INPUT');
+    expect(screen.getByRole('button', { name: '10 sn' })).toBeTruthy();
+  });
+
+  it('Amaç tek satır yükseklikte başlar', () => {
+    kur();
+    expect(screen.getByRole('textbox', { name: /^Amaç/ }).getAttribute('rows')).toBe('1');
+  });
+});

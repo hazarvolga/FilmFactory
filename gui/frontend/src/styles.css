@@ -1214,3 +1214,20 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
 .zoom-btn { position: absolute; right: 8px; top: 8px; z-index: 3; padding: 3px 8px; font-size: 12px; background: rgb(0 0 0 / 0.65); color: #fff;
   border: 1px solid rgb(255 255 255 / 0.25); border-radius: 6px; cursor: zoom-in; opacity: 0.85; }
 .zoom-btn:hover, .zoom-btn:focus-visible { opacity: 1; background: rgb(0 0 0 / 0.85); }
+
+/* ---- Brief: sikisik zorunlu alanlar (aciklama bilgi dugmesinde, panel sayfa genisliginde) ---- */
+.brief-flow.is-wide { max-width: none; }
+.brief-label-row { display: flex; align-items: center; gap: 2px; min-height: 18px; }
+.brief-label-row .infotip { margin-left: 6px; }
+.brief-label-row .draft-tag { margin-left: 8px; }
+.brief-grid-required { grid-template-columns: minmax(260px, 2fr) repeat(3, minmax(170px, 1fr)); gap: 10px 14px; align-items: start; }
+.brief-grid-required .brief-field.wide { grid-column: auto; }
+.brief-grid-required .auto-text { min-height: 0; }
+.brief-grid-required .chip-row { gap: 4px; }
+.brief-grid-required .chip { padding: 2px 8px; font-size: 11px; }
+@media (max-width: 1100px) {
+  .brief-grid-required { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .brief-grid-required .brief-field.wide { grid-column: 1 / -1; }
+}
+.brief-summary-bar { justify-content: flex-start; padding: 6px 12px; }
+.brief-summary-chips { flex-wrap: wrap; }

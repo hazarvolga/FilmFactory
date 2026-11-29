@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 
-/** A small "i" button; clicking it opens a popover with the text (used for what the model actually sees). */
-export function InfoTip({ text, label = 'Modelin gördüğü İngilizce metin' }: { text: string; label?: string }) {
+interface InfoTipProps {
+  text: string;
+  label?: string;
+  /** Plain prose (field help) instead of the default monospace (model prompt text). */
+  prose?: boolean;
+}
+
+/** A small "i" button; clicking it opens a popover with the text (model prompt text, or a field's help). */
+export function InfoTip({ text, label = 'Modelin gördüğü İngilizce metin', prose = false }: InfoTipProps) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -19,7 +26,7 @@ export function InfoTip({ text, label = 'Modelin gördüğü İngilizce metin' }
       {open && (
         <span className="infotip-pop" role="tooltip">
           <b>{label}</b>
-          <span className="mono">{text || 'Henüz yok. Türkçe metin yazılınca çevrilir.'}</span>
+          <span className={prose ? undefined : 'mono'}>{text || 'Henüz yok. Türkçe metin yazılınca çevrilir.'}</span>
         </span>
       )}
     </span>
