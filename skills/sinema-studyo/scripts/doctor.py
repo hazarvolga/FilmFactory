@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _voxcpm2  # noqa: E402
+import finish  # noqa: E402  (Real-ESRGAN / RIFE arama kurali tek yerde)
 
 AJAN_KLASORLERI = {
     "Claude Code": "~/.claude/skills",
@@ -31,6 +32,17 @@ AJAN_KLASORLERI = {
 
 def satir(sonuc, seviye, ad, ok, detay, gerek):
     sonuc.append({"seviye": seviye, "ad": ad, "ok": bool(ok), "detay": detay, "ne_icin": gerek})
+
+
+def yukseltme_araclari():
+    """Real-ESRGAN ve RIFE: finish.py'nin gercekten kullandigi yerde aranir (config, PATH, vendor/videoturko)."""
+    s = []
+    esrgan, _ = finish._realesrgan_bul()
+    satir(s, "OPSIYONEL", "Real-ESRGAN", esrgan, esrgan or "yok (lanczos'a duser)", "4K AI upscale")
+    rife, model = finish._rife_bul()
+    satir(s, "OPSIYONEL", "rife-ncnn-vulkan", rife, f"{rife} ({os.path.basename(model)})" if rife else
+          "yok (ffmpeg minterpolate'e duser)", "48 fps ara kare")
+    return s
 
 
 def main():
@@ -77,9 +89,7 @@ def main():
     vt = _ortak.vt_root()
     satir(s, "OPSIYONEL", "VideoTurko / MiniMax H3", (vt / "engine_mac" / "bin" / "sd-cli").exists(), str(vt),
           "yerel H3 cekim (VT_ROOT veya config.videoturko)")
-    rs = cfg.get("realesrgan", "realesrgan-ncnn-vulkan")
-    satir(s, "OPSIYONEL", "Real-ESRGAN", _ortak.arac(rs), _ortak.arac(rs) or "yok (lanczos'a duser)", "4K AI upscale")
-    satir(s, "OPSIYONEL", "rife-ncnn-vulkan", _ortak.arac("rife-ncnn-vulkan"), "yok (ffmpeg minterpolate'e duser)", "48 fps ara kare")
+    s.extend(yukseltme_araclari())
     satir(s, "OPSIYONEL", "mlx-audio (Chatterbox)", importlib.util.find_spec("mlx_audio"), "pip install mlx-audio",
           "yerel cok dilli TTS (Turkce)")
     vk = _voxcpm2.kok()

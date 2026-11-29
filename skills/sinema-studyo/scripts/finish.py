@@ -3,7 +3,7 @@
 
   finish.py upscale  <in> -o out.mp4 --size 3840x2160|3840x1608 [--engine auto(=optical)|realesrgan|hybrid]
                      [--codec hevc10|prores|h264] [--cas 0.0] [--model realesr-animevideov3|realesrgan-x4plus]   temiz LOOK=0 master, gercek Rec.709
-  finish.py interp   <in> -o out.mp4 --fps 48 [--engine auto|rife|ffmpeg]
+  finish.py interp   <in> -o out.mp4 --fps 48 [--engine auto|rife|ffmpeg] [--model rife-v4.6] [--codec h264|hevc10|prores]
   finish.py card     -o card.mp4 --text "TITLE\\nsubtitle" [--seconds 4 --size 1920x1080 --bg black --fontsize 72 --font F]
   finish.py credits  -o credits.mp4 --file credits.txt [--seconds 20 --size 1920x1080]    scrolling end credits
   finish.py label    <in> -o out.mp4 [--text "Yapay zekâ ile üretilmiştir · AI-generated"] [--seconds 0 (=whole film)]
@@ -95,10 +95,58 @@ def _upscale_video(codec):
         return _ortak.rec709_h264(13), ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"]
     return _ortak.rec709_hevc10(13), ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"]
 
+def _repo_kok():
+    return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+
+
+RIFE_MODEL = "rife-v4.6"      # v4 modelleri hedef kare sayisini (-n) serbest alir: 16->24, 24->48, 24->60
+
+
+def _rife_bul(model=RIFE_MODEL):
+    """config.rife, PATH veya vendor/videoturko/tools/rife altinda ikiliyi arar -> (ikili, model klasoru).
+    Model klasoru ikilinin yaninda degilse kurulu sayilmaz: rife varsayilan modeli calisma dizinine gore arar."""
+    ad = _ortak.ayarlar().get("rife") or "rife-ncnn-vulkan"
+    adaylar = [
+        os.path.expanduser(ad) if os.path.sep in ad else None,
+        shutil.which(ad),
+        os.path.join(_repo_kok(), "vendor", "videoturko", "tools", "rife", "rife-ncnn-vulkan"),
+    ]
+    for yol in adaylar:
+        if yol and os.path.isfile(yol) and os.access(yol, os.X_OK):
+            model_yolu = os.path.join(os.path.dirname(os.path.realpath(yol)), model)
+            if os.path.isdir(model_yolu):
+                return yol, model_yolu
+    return None, None
+
+
+def rife_hedef_kare(kare, kaynak_fps, hedef_fps):
+    """Kaynak kare sayisindan hedef fps'teki kare sayisi (sure ayni kalir)."""
+    if kare <= 0 or kaynak_fps <= 0:
+        raise ValueError("kaynak kare sayisi ve fps okunamadi")
+    if hedef_fps <= kaynak_fps:
+        raise ValueError(f"hedef fps ({hedef_fps:g}) kaynaktan ({kaynak_fps:g}) yuksek olmali")
+    return int(round(kare * hedef_fps / kaynak_fps))
+
+
+def rife_argv(ikili, model_yolu, girdi_klasor, cikti_klasor, hedef_kare):
+    return [ikili, "-i", girdi_klasor, "-o", cikti_klasor, "-n", str(hedef_kare), "-m", model_yolu]
+
+
+def _kare_ve_fps(video):
+    r = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                        "stream=nb_read_frames,r_frame_rate", "-of", "json", video], capture_output=True, text=True)
+    try:
+        akis = json.loads(r.stdout)["streams"][0]
+        pay, payda = akis["r_frame_rate"].split("/")
+        return int(akis["nb_read_frames"]), int(pay) / int(payda)
+    except (KeyError, IndexError, ValueError, ZeroDivisionError, json.JSONDecodeError):
+        return 0, 0.0
+
+
 def _realesrgan_bul():
     """config.realesrgan, PATH veya vendor/videoturko/tools/realesrgan altinda ikiliyi arar."""
     ad = _ortak.ayarlar().get("realesrgan") or "realesrgan-ncnn-vulkan"
-    repo_kok = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    repo_kok = _repo_kok()
     adaylar = [
         os.path.expanduser(ad) if os.path.sep in ad else None,
         shutil.which(ad),
@@ -168,21 +216,33 @@ def cmd_upscale(a):
 
 def cmd_interp(a):
     eng = a.engine
+    ikili, model_yolu = _rife_bul(a.model)
     if eng == "auto":
-        eng = "rife" if shutil.which("rife-ncnn-vulkan") else "ffmpeg"
+        eng = "rife" if ikili else "ffmpeg"
+    if eng == "rife" and not ikili:
+        sys.exit(f"rife-ncnn-vulkan ya da {a.model} modeli bulunamadi (config.rife'a tam yol yaz, "
+                 "vendor/videoturko/tools/rife altina kur, ya da --engine ffmpeg kullan)")
+    # Goruntu kodlamasi: h264 = 8-bit onizleme (eski varsayilan), hevc10 / prores = master (LOOK=0, Rec.709 etiketli).
+    vopt = _ortak.rec709_h264(15) if a.codec == "h264" else _upscale_video(a.codec)[0]
     if eng == "ffmpeg":
         ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, "-vf", f"minterpolate=fps={a.fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1",
-            "-c:v", "libx264", "-crf", "15", "-pix_fmt", "yuv420p", "-c:a", "copy", a.o])
+            *vopt, "-c:a", "copy", a.o])
         note = "ffmpeg minterpolate can smear fast motion: review, prefer rife-ncnn-vulkan"
     else:
-        tmp = tempfile.mkdtemp(); src, dst = os.path.join(tmp, "in"), os.path.join(tmp, "out"); os.makedirs(src); os.makedirs(dst)
-        ff(["ffmpeg", "-v", "error", "-i", a.input, os.path.join(src, "%08d.png")])
-        r = subprocess.run(["rife-ncnn-vulkan", "-i", src, "-o", dst], capture_output=True, text=True)
-        if r.returncode:
-            sys.exit("rife failed: " + r.stderr[-800:])
-        ff(["ffmpeg", "-v", "error", "-y", "-framerate", str(a.fps), "-i", os.path.join(dst, "%08d.png"), "-i", a.input, "-map", "0:v", "-map", "1:a?",
-            "-c:v", "libx264", "-crf", "15", "-pix_fmt", "yuv420p", "-c:a", "copy", a.o])
-        note = "rife doubles frames: --fps must be 2x the source"
+        kare, kaynak_fps = _kare_ve_fps(a.input)
+        try:
+            hedef = rife_hedef_kare(kare, kaynak_fps, float(a.fps))
+        except ValueError as e:
+            sys.exit(f"interp: {e}")
+        with tempfile.TemporaryDirectory(prefix="rife_") as tmp:
+            src, dst = os.path.join(tmp, "in"), os.path.join(tmp, "out"); os.makedirs(src); os.makedirs(dst)
+            ff(["ffmpeg", "-v", "error", "-i", a.input, os.path.join(src, "%08d.png")])
+            r = subprocess.run(rife_argv(ikili, model_yolu, src, dst, hedef), capture_output=True, text=True)
+            if r.returncode or not os.listdir(dst):
+                sys.exit("rife failed: " + (r.stderr or r.stdout)[-800:])
+            ff(["ffmpeg", "-v", "error", "-y", "-framerate", str(a.fps), "-i", os.path.join(dst, "%08d.png"), "-i", a.input, "-map", "0:v", "-map", "1:a?",
+                "-vf", f"scale=iw:ih:{_ortak.REC709_DONUSUM}", *vopt, "-c:a", "copy", "-movflags", "+faststart", a.o])
+        note = f"rife {os.path.basename(model_yolu)}: {kare} kare @ {kaynak_fps:g} fps -> {hedef} kare @ {a.fps} fps"
     print(json.dumps({"out": a.o, "engine": eng, "fps": a.fps, "note": note}))
 
 def text_png(a, text, w, h, fontsize, out, **kw):
@@ -351,6 +411,8 @@ def main():
     p.add_argument("--target-lufs", type=float, default=-14.0, help="hedef LUFS (--loudnorm ile, varsayilan -14.0)")
     p = sp.add_parser("interp"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--fps", type=int, default=48)
     p.add_argument("--engine", default="auto", choices=["auto", "rife", "ffmpeg"])
+    p.add_argument("--model", default=RIFE_MODEL)
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores"])
     for name in ("card", "credits"):
         p = sp.add_parser(name); p.add_argument("-o", required=True); p.add_argument("--size", default="1920x1080"); p.add_argument("--fps", default="24")
         p.add_argument("--font"); p.add_argument("--fontsize", type=int, default=72 if name == "card" else 44)

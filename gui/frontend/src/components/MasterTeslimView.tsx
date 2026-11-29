@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
 import type { MasterData } from '../types';
+import { InterpTools } from './actions/InterpTools';
 import { MasterTools } from './actions/MasterTools';
 import { SubtitleTools } from './actions/SubtitleTools';
 
@@ -249,6 +250,10 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
 
       {mode === 'master' && data && (
         <MasterTools slug={slug} master={data} notify={notify} onJobStarted={onJobStarted} onDone={load} />
+      )}
+
+      {mode === 'master' && data && (
+        <InterpTools slug={slug} master={data} notify={notify} onJobStarted={onJobStarted} onDone={load} />
       )}
 
       {mode === 'master' && <SubtitleTools slug={slug} notify={notify} />}

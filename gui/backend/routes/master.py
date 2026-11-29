@@ -69,6 +69,18 @@ class ExportRequest(BaseModel):
     loudnorm: bool = True
 
 
+INTERP_FPS = (24, 30, 48, 60)
+INTERP_MOTORLARI = ("auto", "rife", "ffmpeg")
+INTERP_UZANTI = {"hevc10": ".mp4", "h264": ".mp4", "prores": ".mov"}
+
+
+class InterpRequest(BaseModel):
+    in_rel_path: str
+    fps: int = 48
+    engine: str = "auto"
+    codec: str = "hevc10"
+
+
 class QCRequest(BaseModel):
     rel_path: str
     target_lufs: float = -14.0
@@ -336,6 +348,33 @@ async def run_master_export(slug: str, body: ExportRequest) -> dict[str, Any]:
         slug=slug,
     )
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+
+
+@router.post("/projects/{slug}/master/interp")
+async def run_master_interp(slug: str, body: InterpRequest) -> dict[str, Any]:
+    """Frame interpolation to a higher frame rate (RIFE when installed, else ffmpeg), written next to the source."""
+    validate_slug(slug)
+    if body.fps not in INTERP_FPS:
+        raise HTTPException(status_code=400, detail=f"fps {', '.join(map(str, INTERP_FPS))} degerlerinden biri olmalidir.")
+    if body.engine not in INTERP_MOTORLARI:
+        raise HTTPException(status_code=400, detail="engine auto, rife veya ffmpeg olmalidir.")
+    if body.codec not in INTERP_UZANTI:
+        raise HTTPException(status_code=400, detail="codec hevc10, prores veya h264 olmalidir.")
+    src = resolve_project_path(slug, body.in_rel_path, must_exist=True)
+    film_dir = resolve_project_path(slug, "STATE.md", must_exist=False).parent
+    dst = src.with_name(f"{src.stem}_{body.fps}fps{INTERP_UZANTI[body.codec]}")
+    if dst == src or src.stem.endswith(f"_{body.fps}fps"):
+        raise HTTPException(status_code=400, detail=f"Bu dosya zaten {body.fps} fps ciktisi; baska bir kaynak secin.")
+    argv = ["interp", str(src), "-o", str(dst), "--fps", str(body.fps), "--engine", body.engine, "--codec", body.codec]
+    job = await runner.start_job(
+        "bitir",
+        argv,
+        label=f"Akicilastirma ({body.fps} fps, {body.engine}): {slug}",
+        slug=slug,
+        is_gpu=body.engine != "ffmpeg",
+    )
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream",
+            "out_rel_path": str(dst.relative_to(film_dir))}
 
 
 @router.post("/projects/{slug}/master/qc")
