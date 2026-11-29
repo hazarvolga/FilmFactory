@@ -459,6 +459,7 @@ def read_brief(slug: str) -> dict[str, Any]:
         "content_line_count": _count_brief_lines(brief_path),
         "territory": _normalize_territory(shotlist.get("territory")),
         "h3_lisans_kabul": shotlist.get("h3_lisans_kabul") is True,
+        "h3_gerekli": film_uses_h3(shotlist),
         "aspect": _normalize_aspect(shotlist.get("aspect")),
         "fps": int(shotlist.get("fps") or 24),
         "brief_gate_error": brief_err,

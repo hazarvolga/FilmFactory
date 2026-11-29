@@ -23,6 +23,7 @@ interface BriefPayload {
   content_line_count: number;
   territory: string[];
   h3_lisans_kabul: boolean;
+  h3_gerekli?: boolean;
   brief_gate_error: string;
   h3_gate_error: string;
   aspect?: string;
@@ -47,6 +48,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
   const [briefMd, setBriefMd] = useState('');
   const [territoryText, setTerritoryText] = useState('TR');
   const [h3Accepted, setH3Accepted] = useState(false);
+  const [h3Gerekli, setH3Gerekli] = useState(true);
   const [briefErr, setBriefErr] = useState('');
   const [h3Err, setH3Err] = useState('');
   const [continuityText, setContinuityText] = useState('{}');
@@ -87,6 +89,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
         }
         setBriefErr(b.brief_gate_error);
         setH3Err(b.h3_gate_error);
+        setH3Gerekli(b.h3_gerekli ?? true);
         setProjectAspect(b.aspect || '');
         setStoryMeta(st);
         if (slugChanged || !dirtyRef.current.cont) {
@@ -126,6 +129,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
       });
       setBriefErr(res.brief.brief_gate_error);
       setH3Err(res.brief.h3_gate_error);
+      setH3Gerekli(res.brief.h3_gerekli ?? true);
       setSaved((p) => ({ ...p, brief: md, territory: territory.join(', '), h3: h3Accepted }));
       notify('Brief kaydedildi (.bak yedeği alındı).');
       const wanted = aspectFromBrief(md);
@@ -215,7 +219,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
       items.push({ short: shortLabel(r.label), text: `${r.label} alanını doldurun`, target: `brief-${r.index}`, tab: 'temel' });
     }
     if (!hasTerritory) items.push({ short: 'Gösterim bölgesi', text: 'Gösterim bölgesini yazın', target: 'brief-bolge', tab: 'lisans' });
-    if (!h3Accepted) items.push({ short: 'H3 lisansı', text: 'MiniMax H3 lisansını okuyup onaylayın', target: 'brief-h3', tab: 'lisans' });
+    if (h3Gerekli && !h3Accepted) items.push({ short: 'H3 lisansı', text: 'MiniMax H3 lisansını okuyup onaylayın', target: 'brief-h3', tab: 'lisans' });
 
     let hikayeBadge: { text: string; tone: BadgeTone } = { text: 'Yok', tone: 'muted' };
     if (storyMeta) {
@@ -238,14 +242,14 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
           : { text: `${missingReq.length} eksik`, tone: 'warn' },
       ayrinti: { text: `${optFilled}/${optRows.length}`, tone: optFilled > 0 ? 'info' : 'muted' },
       lisans:
-        hasTerritory && h3Accepted && !h3Err
+        hasTerritory && (!h3Gerekli || h3Accepted) && !h3Err
           ? { text: 'Açık', tone: 'ok' }
           : { text: 'Onay gerekli', tone: 'warn' },
       hikaye: hikayeBadge,
     };
 
     return { todo: items, tabBadges: badges };
-  }, [briefMd, anlatim, territoryText, h3Accepted, h3Err, storyMeta]);
+  }, [briefMd, anlatim, territoryText, h3Accepted, h3Gerekli, h3Err, storyMeta]);
 
   const goTo = (target: string, tab: BriefTab) => {
     setActiveTab(tab);
@@ -427,13 +431,22 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
                     placeholder="TR"
                   />
                 </div>
-                <label className="check-card" htmlFor="brief-h3">
-                  <input id="brief-h3" type="checkbox" checked={h3Accepted} onChange={(e) => setH3Accepted(e.target.checked)} />
-                  <span>
-                    <b>MiniMax H3 Community License V.4</b> koşullarını okudum ve kabul ediyorum.
-                    <span className="hint"> Video çekimi bu onay olmadan başlamaz.</span>
-                  </span>
-                </label>
+                {h3Gerekli ? (
+                  <label className="check-card" htmlFor="brief-h3">
+                    <input id="brief-h3" type="checkbox" checked={h3Accepted} onChange={(e) => setH3Accepted(e.target.checked)} />
+                    <span>
+                      <b>MiniMax H3 Community License V.4</b> koşullarını okudum ve kabul ediyorum.
+                      <span className="hint"> Video çekimi bu onay olmadan başlamaz.</span>
+                    </span>
+                  </label>
+                ) : (
+                  <div className="check-card" id="brief-h3" role="note" style={{ cursor: 'default' }}>
+                    <span>
+                      <b>MiniMax H3 Community License V.4</b>
+                      <span className="hint"> Bu filmde H3 planı yok; lisans onayı gerekmez.</span>
+                    </span>
+                  </div>
+                )}
               </div>
             </section>
 
