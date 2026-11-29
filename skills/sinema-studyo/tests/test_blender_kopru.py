@@ -15,6 +15,22 @@ import blender_kopru as bko  # noqa: E402
 import sinema  # noqa: E402
 
 
+import _glb_kamera  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _onizleme_kaydedici(monkeypatch):
+    """glb_al onizleme render'ini (Headless Chrome) cagirir: testlerde gercek render yerine cagrilari kaydeder."""
+    cagrilar = []
+
+    def sahte(glb, kameralar, cikti, width=1664, height=928):
+        cagrilar.append({"glb": Path(glb), "kameralar": list(kameralar), "cikti": Path(cikti)})
+        return {i: Path(cikti) / "kareler" / f"{i:06d}.png" for i in range(len(kameralar))}
+
+    monkeypatch.setattr(_glb_kamera, "glb_acilar_render", sahte)
+    return cagrilar
+
+
 def _film(tmp_path, duration=2.0, glb=True):
     film = tmp_path / "blender-film"
     (film / "03_previz").mkdir(parents=True)
@@ -217,3 +233,37 @@ def test_gercek_blender_glb_gidis_donus(tmp_path):
     sonuc = bko.ac(film, "nesne", "gemi", arka=True)
     assert (film / sonuc["export_yolu"]).read_bytes()[:4] == b"glTF"
     assert bko.glb_al(film, "nesne", "gemi")["ok"]
+
+
+def test_glb_al_kilitledikten_sonra_onizleme_resimlerini_yeniler(tmp_path, _onizleme_kaydedici):
+    film = _kart_film(tmp_path)
+    cikis = film / "01_bible" / "referans" / "nesne" / "_blender_cikis" / "gemi.glb"
+    cikis.parent.mkdir(parents=True)
+    cikis.write_bytes(b"glTF" + b"\x02" * 100)
+    sonuc = bko.glb_al(film, "nesne", "gemi")
+    assert len(_onizleme_kaydedici) == 1
+    c = _onizleme_kaydedici[0]
+    assert c["glb"] == film / "01_bible" / "referans" / "nesne" / "gemi.glb" and len(c["kameralar"]) == 3
+    assert c["cikti"] == film / "01_bible" / "referans" / "nesne" / "gemi__glb_onizleme"
+    assert len(sonuc["onizleme"]) == 3 and sonuc["onizleme"][0].endswith(".png")
+
+
+def test_onizleme_render_hata_verirse_kilitleme_yine_basarili_uyari_doner(tmp_path, monkeypatch):
+    film = _kart_film(tmp_path)
+    cikis = film / "01_bible" / "referans" / "nesne" / "_blender_cikis" / "gemi.glb"
+    cikis.parent.mkdir(parents=True)
+    cikis.write_bytes(b"glTF" + b"\x02" * 100)
+
+    def bozuk(*a, **k):
+        raise _glb_kamera.GlbHatasi("Chrome yok")
+    monkeypatch.setattr(_glb_kamera, "glb_acilar_render", bozuk)
+    sonuc = bko.glb_al(film, "nesne", "gemi")
+    assert sonuc["ok"] and sonuc["onizleme"] == [] and "Chrome yok" in sonuc["onizleme_uyari"]
+
+
+def test_onizleme_kapatilirsa_render_cagrilmaz(tmp_path, _onizleme_kaydedici):
+    film = _kart_film(tmp_path)
+    cikis = film / "01_bible" / "referans" / "nesne" / "_blender_cikis" / "gemi.glb"
+    cikis.parent.mkdir(parents=True)
+    cikis.write_bytes(b"glTF" + b"\x02" * 100)
+    assert bko.glb_al(film, "nesne", "gemi", onizleme=False)["ok"] and _onizleme_kaydedici == []

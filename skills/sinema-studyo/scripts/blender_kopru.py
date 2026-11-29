@@ -6,6 +6,7 @@
                          [--kare N] [--sahne dosya.blend] --onay [--json]
   blender_kopru.py ac <film> --grup nesne|karakter|mekan --ad <id> [--arka] [--json]   kartin .glb'sini Blender'da acar
   blender_kopru.py glb-al <film> --grup nesne|karakter|mekan --ad <id> [--dosya yol.glb] [--json]   Blender cikisini karta kilitler
+  blender_kopru.py donanim <film> --ad <id> [--grup nesne] [--pruva -1|1] [--json]   gemi govdesini koruyup direk/seren/yelkeni yeniden kurar
 
 Unity koprusunun ikizi: kareler 04_cekim/blender/<shot>/frames'e cizilir, mp4'e paketlenir, 04_cekim/takes/'e konur ve
 take-log.csv'ye `katman=blender` yazilir. Renk: Standard gorunum, look yok (LOOK=0 temiz master; renk DaVinci'de verilir).
@@ -30,6 +31,7 @@ from unity_kopru import GRUP_ESLEME, _kareleri_paketle, _take_log_ekle  # noqa: 
 BLENDER_APP_GLOB = "/Applications/Blender*.app/Contents/MacOS/Blender"
 RENDER_SCRIPT = Path(__file__).resolve().parent / "_blender_render.py"
 AC_SCRIPT = Path(__file__).resolve().parent / "_blender_ac.py"
+DONANIM_SCRIPT = Path(__file__).resolve().parent / "_blender_donanim.py"
 CIKIS_KLASORU = "_blender_cikis"
 MOTORLAR = {"eevee": "BLENDER_EEVEE", "cycles": "CYCLES"}
 GLB_GRUPLARI = (("objects", "props"), ("characters", "characters"), ("locations", "location"))
@@ -210,7 +212,22 @@ def ac(film, grup, ad, arka=False, baslat=None, blender=None):
     return {"ok": True, "grup": grup, "ad": ad, "glb": glb_rel, "export_yolu": export_rel, "arka": bool(arka)}
 
 
-def glb_al(film, grup, ad, dosya=None):
+ONIZLEME_KAMERALARI = ({"az": 38, "el": 14, "dist": 2.3}, {"az": 88, "el": 10, "dist": 2.4}, {"az": 142, "el": 16, "dist": 2.4})
+
+
+def _onizleme_yenile(film, klasor, ad, glb):
+    """Kilitlenen yeni .glb icin kart onizleme resimlerini (3 aci) yeniler; render olmazsa kilitleme yine gecerlidir.
+    Donus: (film'e gore resim yollari, uyari veya '')."""
+    import _glb_kamera
+    cikti = Path(film) / "01_bible" / "referans" / klasor / f"{ad}__glb_onizleme"
+    try:
+        kareler = _glb_kamera.glb_acilar_render(glb, list(ONIZLEME_KAMERALARI), cikti)
+    except _glb_kamera.GlbHatasi as exc:
+        return [], f"GLB onizleme renderi atlandi: {exc}"
+    return [Path(y).relative_to(film).as_posix() for _, y in sorted(kareler.items())], ""
+
+
+def glb_al(film, grup, ad, dosya=None, onizleme=True):
     """Blender'dan disa aktarilan .glb'yi dogrular, kartin .glb yoluna koyar (eskisi .bak olur) ve continuity.json'a kilitler."""
     film = Path(film)
     cont_grup, klasor, kayit = _kart(film, grup, ad)
@@ -232,7 +249,37 @@ def glb_al(film, grup, ad, dosya=None):
     grup_haritasi = dict(cont.get(cont_grup) or {})
     grup_haritasi[ad] = {**kayit, "glb": hedef_rel, "kaynak_glb": "blender"}
     _ortak.json_yaz(cont_yol, {**cont, cont_grup: grup_haritasi})
-    return {"ok": True, "grup": grup, "ad": ad, "glb": hedef_rel, "bytes": hedef.stat().st_size}
+    oniz, uyari = _onizleme_yenile(film, klasor, ad, hedef) if onizleme else ([], "")
+    sonuc = {"ok": True, "grup": grup, "ad": ad, "glb": hedef_rel, "bytes": hedef.stat().st_size, "onizleme": oniz}
+    return {**sonuc, "onizleme_uyari": uyari} if uyari else sonuc
+
+
+def donanim(film, grup, ad, pruva=None, blender=None, calistir=None):
+    """Gemi kartinin .glb'sinde govdeyi korur, guverte ustu donanimi (direk, seren, siskin yelken, ip) Blender'da yeniden kurar.
+    Sonuc `_blender_cikis/<ad>.glb` ve onizleme goruntuleridir; kartin kendi .glb'si DEGISMEZ (kilitleme: 'glb-al')."""
+    film = Path(film)
+    _, klasor, kayit = _kart(film, grup, ad)
+    glb_rel = kayit.get("glb")
+    if not glb_rel or not (film / glb_rel).is_file():
+        raise ValueError(f"{ad} kartinin .glb dosyasi yok: once '3D .glb Uret' ya da 'Yukle' ile bir 3B model ekleyin.")
+    blender = blender or blender_bul()[0]
+    if not blender and calistir is None:
+        raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
+    export_rel = _export_rel(klasor, ad)
+    onizleme_dizin = film / "04_cekim" / "blender" / "_donanim" / ad
+    job_yol = onizleme_dizin / "job.json"
+    onizleme_dizin.mkdir(parents=True, exist_ok=True)
+    _ortak.json_yaz(job_yol, {"glb": str(film / glb_rel), "export_yolu": str(film / export_rel), "onizleme_dizin": str(onizleme_dizin),
+                              "param": kayit.get("iskelet_param") or {}, "pruva": pruva})
+    cmd = [blender or "Blender", "--background", "--factory-startup", "--python-exit-code", "1",
+           "--python", str(DONANIM_SCRIPT), "--", str(job_yol)]
+    rc, out, err = calistir(cmd, job_yol) if calistir is not None else (lambda p: (p.returncode, p.stdout, p.stderr))(
+        subprocess.run(cmd, capture_output=True, text=True))
+    if rc != 0 or not (film / export_rel).is_file():
+        raise RuntimeError(f"Blender donanim kurulumu basarisiz (cikis {rc}): {(err or out)[-800:]}")
+    ozet = next((ln for ln in out.splitlines() if ln.startswith("DONANIM ")), "")
+    return {"ok": True, "grup": grup, "ad": ad, "glb": glb_rel, "export_yolu": export_rel, "ozet": ozet,
+            "onizleme": [p.relative_to(film).as_posix() for p in sorted(onizleme_dizin.glob("*.png"))]}
 
 
 def main(argv=None):
@@ -262,10 +309,18 @@ def main(argv=None):
         else:
             p.add_argument("--dosya", default=None, help="varsayilan: kartin _blender_cikis/<ad>.glb dosyasi")
         p.add_argument("--json", action="store_true")
+    p = alt.add_parser("donanim")
+    p.add_argument("film")
+    p.add_argument("--ad", required=True)
+    p.add_argument("--grup", default="nesne", choices=list(GRUP_ESLEME))
+    p.add_argument("--pruva", type=int, choices=(-1, 1), default=None, help="pruvanin Y isareti (bos: meshten otomatik)")
+    p.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     try:
         if a.komut == "durum":
             res = durum()
+        elif a.komut == "donanim":
+            res = donanim(_ortak.film_yolu(a.film), a.grup, a.ad, pruva=a.pruva)
         elif a.komut == "ac":
             res = ac(_ortak.film_yolu(a.film), a.grup, a.ad, arka=a.arka)
         elif a.komut == "glb-al":
