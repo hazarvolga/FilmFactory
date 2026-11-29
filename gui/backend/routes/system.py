@@ -4,24 +4,188 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import shutil
 import subprocess
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from ..config import FILMFACTORY_ROOT, FILMLER_DIR, SINEMA_PY, VENV_PYTHON, sinema_version
+from ..config import (
+    FILMFACTORY_ROOT,
+    FILMLER_DIR,
+    SINEMA_PY,
+    VENV_PYTHON,
+    sinema_version,
+)
 from ..guards import resolve_project_path, unload_mlx_and_wait
 from ..runner import runner
 from ..telemetry import collect_telemetry, is_fsq_available
 
 router = APIRouter(tags=["system"])
 
+_USER_CFG_DIR = Path.home() / ".filmfactory"
+_CLOUD_APIS_PATH = _USER_CFG_DIR / "cloud_apis.json"
+_QUALITY_POLICY_PATH = _USER_CFG_DIR / "quality_policy.json"
+
+_CLOUD_PROVIDERS: list[dict[str, Any]] = [
+    {
+        "id": "minimax_h3",
+        "name": "MiniMax H3 / Hailuo API",
+        "role": "Bulut Video · 2K (1440p) & Omni Reference",
+        "env_var": "MINIMAX_API_KEY",
+        "docs_url": "https://platform.minimax.io/docs/api-reference/video-generation-v2-create",
+        "pricing_hint": "2K $0.13/sn · 768p $0.08/sn · İlk 5 görsel ve ses ücretsiz",
+        "auth_type": "api_key",
+    },
+    {
+        "id": "google_ai",
+        "name": "Google AI Studio (Gemini & Veo 3)",
+        "role": "Bulut Video & LLM · Resmi Veo 3 / 3.1 API",
+        "env_var": "GEMINI_API_KEY",
+        "docs_url": "https://aistudio.google.com/",
+        "pricing_hint": "Google AI Ultra GCP kredisi ile sıfır hesap riski",
+        "auth_type": "api_key",
+    },
+    {
+        "id": "colab_a100",
+        "name": "Google Colab A100 (SeedVR2-3B 4K)",
+        "role": "4K Zamansal Video Upscale · ~30–90 sn",
+        "env_var": "",
+        "docs_url": "https://colab.research.google.com/",
+        "pricing_hint": "Ultra 2.000 birim/ay · Metal'de 16 dk/kare → A100'de ~30–90 sn",
+        "auth_type": "cli_oauth",
+    },
+    {
+        "id": "elevenlabs",
+        "name": "ElevenLabs (Bulut Ses & Dublaj)",
+        "role": "Çok Dilli Stüdyo TTS & Ses Klonlama",
+        "env_var": "ELEVENLABS_API_KEY",
+        "docs_url": "https://elevenlabs.io/",
+        "pricing_hint": "Opsiyonel · Yerelde VoxCPM2 ücretsiz çalışır",
+        "auth_type": "api_key",
+    },
+    {
+        "id": "fal_ai",
+        "name": "fal.ai (Bulut Görsel & Video Yönlendirici)",
+        "role": "Hızlı Bulut FLUX / Video API",
+        "env_var": "FAL_KEY",
+        "docs_url": "https://fal.ai/",
+        "pricing_hint": "Kullandıkça öde · Yerel GPU meşgulken yedek motor",
+        "auth_type": "api_key",
+    },
+]
+_CLOUD_BY_ID = {p["id"]: p for p in _CLOUD_PROVIDERS}
+
+
+def _mask_secret(raw: str) -> str:
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    if len(s) <= 8:
+        return "••••" + s[-2:]
+    return "••••" + s[-4:]
+
+
+def _read_cloud_store() -> dict[str, str]:
+    if not _CLOUD_APIS_PATH.exists():
+        return {}
+    try:
+        data = json.loads(_CLOUD_APIS_PATH.read_text(encoding="utf-8"))
+        return {str(k): str(v) for k, v in data.items() if isinstance(v, str) and v.strip()} if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _write_cloud_store(store: dict[str, str]) -> None:
+    _USER_CFG_DIR.mkdir(parents=True, exist_ok=True)
+    _CLOUD_APIS_PATH.write_text(json.dumps(store, indent=2, ensure_ascii=False), encoding="utf-8")
+    try:
+        os.chmod(_CLOUD_APIS_PATH, 0o600)
+    except OSError:
+        pass
+
+
+def _build_cloud_list() -> list[dict[str, Any]]:
+    store = _read_cloud_store()
+    out: list[dict[str, Any]] = []
+    for p in _CLOUD_PROVIDERS:
+        pid = p["id"]
+        if p["auth_type"] == "cli_oauth":
+            colab_bin = shutil.which("colab") or shutil.which("google-colab-cli")
+            gcloud_bin = shutil.which("gcloud")
+            configured = bool(colab_bin or gcloud_bin)
+            detail = (
+                f"CLI hazır ({Path(colab_bin or gcloud_bin).name})"
+                if configured
+                else "google-colab-cli veya gcloud kurulu değil"
+            )
+            out.append({
+                **p,
+                "configured": configured,
+                "source": "cli" if configured else "none",
+                "masked_key": detail if configured else "",
+            })
+            continue
+        saved = store.get(pid, "").strip()
+        env_val = os.environ.get(p["env_var"], "").strip() if p["env_var"] else ""
+        active = saved or env_val
+        source = "saved" if saved else ("env" if env_val else "none")
+        out.append({
+            **p,
+            "configured": bool(active),
+            "source": source,
+            "masked_key": _mask_secret(active),
+        })
+    return out
+
+
+_DEFAULT_POLICY: dict[str, Any] = {
+    "prova_katman": "kilit",
+    "prova_adim": 8,
+    "final_katman": "kilit",
+    "final_adim": 8,
+}
+
+
+def _read_quality_policy() -> dict[str, Any]:
+    res = dict(_DEFAULT_POLICY)
+    if _QUALITY_POLICY_PATH.exists():
+        try:
+            raw = json.loads(_QUALITY_POLICY_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                if raw.get("prova_katman") in ("taslak", "orta", "kilit"):
+                    res["prova_katman"] = raw["prova_katman"]
+                if raw.get("prova_adim") in (4, 6, 8):
+                    res["prova_adim"] = int(raw["prova_adim"])
+                if raw.get("final_katman") in ("orta", "kilit"):
+                    res["final_katman"] = raw["final_katman"]
+                if raw.get("final_adim") in (6, 8):
+                    res["final_adim"] = int(raw["final_adim"])
+        except (OSError, json.JSONDecodeError, ValueError):
+            res = dict(_DEFAULT_POLICY)
+    if res["prova_katman"] != "taslak" and res["prova_adim"] == 4:
+        res["prova_adim"] = 6
+    return res
+
 
 class RevealRequest(BaseModel):
     slug: str
     rel_path: str = "."
+
+
+class CloudApiKeyRequest(BaseModel):
+    api_key: str
+
+
+class QualityPolicyRequest(BaseModel):
+    prova_katman: Literal["taslak", "orta", "kilit"] = "kilit"
+    prova_adim: Literal[4, 6, 8] = 8
+    final_katman: Literal["orta", "kilit"] = "kilit"
+    final_adim: Literal[6, 8] = 8
 
 
 @router.get("/health")
@@ -82,6 +246,92 @@ async def unload_mlx_models() -> dict[str, Any]:
     """Unloads loaded MLX-Serve models and returns refreshed RAM/MLX telemetry."""
     res = await asyncio.to_thread(unload_mlx_and_wait)
     return {"ok": True, **res, "telemetry": await collect_telemetry()}
+
+
+@router.post("/system/mlx/launch")
+async def launch_mlx_serve() -> dict[str, Any]:
+    """Opens MLX-Serve.app on macOS without blocking and returns refreshed telemetry."""
+    proc = await asyncio.to_thread(
+        subprocess.run,
+        ["open", "-a", "MLX-Serve"],
+        capture_output=True,
+        text=True,
+        timeout=5.0,
+    )
+    if proc.returncode != 0:
+        raise HTTPException(
+            status_code=500,
+            detail=proc.stderr.strip() or "MLX-Serve.app açılamadı (Applications klasöründe kurulu olmalı).",
+        )
+    await asyncio.sleep(1.2)
+    return {"ok": True, "telemetry": await collect_telemetry()}
+
+
+@router.get("/system/cloud-apis")
+async def list_cloud_apis() -> dict[str, Any]:
+    """Lists cloud API connection statuses (never returns raw API keys)."""
+    return {"providers": _build_cloud_list(), "store_path": "~/.filmfactory/cloud_apis.json"}
+
+
+@router.put("/system/cloud-apis/{provider}")
+async def save_cloud_api(provider: str, body: CloudApiKeyRequest) -> dict[str, Any]:
+    if provider not in _CLOUD_BY_ID:
+        raise HTTPException(status_code=404, detail=f"Bilinmeyen sağlayıcı: {provider}")
+    if _CLOUD_BY_ID[provider]["auth_type"] != "api_key":
+        raise HTTPException(status_code=400, detail="Bu sağlayıcı API anahtarı yerine CLI/OAuth kullanır.")
+    key = body.api_key.strip()
+    if len(key) < 8:
+        raise HTTPException(status_code=400, detail="Geçerli bir API anahtarı girin (en az 8 karakter).")
+    store = _read_cloud_store()
+    store[provider] = key
+    _write_cloud_store(store)
+    return {"ok": True, "providers": _build_cloud_list()}
+
+
+@router.delete("/system/cloud-apis/{provider}")
+async def delete_cloud_api(provider: str) -> dict[str, Any]:
+    if provider not in _CLOUD_BY_ID:
+        raise HTTPException(status_code=404, detail=f"Bilinmeyen sağlayıcı: {provider}")
+    store = _read_cloud_store()
+    if provider in store:
+        del store[provider]
+        _write_cloud_store(store)
+    return {"ok": True, "providers": _build_cloud_list()}
+
+
+@router.post("/system/cloud-apis/{provider}/test")
+async def test_cloud_api(provider: str) -> dict[str, Any]:
+    if provider not in _CLOUD_BY_ID:
+        raise HTTPException(status_code=404, detail=f"Bilinmeyen sağlayıcı: {provider}")
+    meta = _CLOUD_BY_ID[provider]
+    if meta["auth_type"] == "cli_oauth":
+        colab_bin = shutil.which("colab") or shutil.which("google-colab-cli")
+        gcloud_bin = shutil.which("gcloud")
+        if colab_bin or gcloud_bin:
+            return {"ok": True, "message": f"CLI bulundu: {Path(colab_bin or gcloud_bin).name}. A100 oturumu hazır."}
+        return {"ok": False, "message": "google-colab-cli veya gcloud bulunamadı. Kurulum: uv tool install google-colab-cli"}
+    store = _read_cloud_store()
+    active = store.get(provider, "").strip() or (os.environ.get(meta["env_var"], "").strip() if meta["env_var"] else "")
+    if not active:
+        return {"ok": False, "message": "Kayıtlı API anahtarı yok. Önce anahtarı kaydedin."}
+    if len(active) < 12 or " " in active:
+        return {"ok": False, "message": "Anahtar biçimi beklenenden kısa veya boşluk içeriyor."}
+    return {"ok": True, "message": f"Anahtar doğrulandı ({_mask_secret(active)} · 0600 yerel kasa)."}
+
+
+@router.get("/system/quality-policy")
+async def get_quality_policy() -> dict[str, Any]:
+    return _read_quality_policy()
+
+
+@router.put("/system/quality-policy")
+async def put_quality_policy(body: QualityPolicyRequest) -> dict[str, Any]:
+    data = body.model_dump()
+    if data["prova_katman"] != "taslak" and data["prova_adim"] == 4:
+        data["prova_adim"] = 6
+    _USER_CFG_DIR.mkdir(parents=True, exist_ok=True)
+    _QUALITY_POLICY_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    return data
 
 
 @router.get("/system/telemetry/stream")

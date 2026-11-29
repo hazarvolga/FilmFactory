@@ -45,8 +45,8 @@ const ADIMLAR: { deger: Adim; ad: string; not: string }[] = [
 const GECE_TAHMIN_DK: Record<Katman, number> = { taslak: 28, orta: 100, kilit: 180 };
 
 export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobStarted }: Props) {
-  const [katman, setKatman] = useState<Katman>('orta');
-  const [adim, setAdim] = useState<Adim>(6);
+  const [katman, setKatman] = useState<Katman>('kilit');
+  const [adim, setAdim] = useState<Adim>(8);
   const [oncelik, setOncelik] = useState<string[]>([]);
   const [zorla, setZorla] = useState(false);
   const [sadece, setSadece] = useState('');
@@ -60,6 +60,15 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
   const [activeShootJob, setActiveShootJob] = useState<string | null>(null);
   const [unloadingMlx, setUnloadingMlx] = useState(false);
   const [freshTelemetry, setFreshTelemetry] = useState<TelemetryData | null>(null);
+
+  useEffect(() => {
+    apiFetch<{ prova_katman?: Katman; prova_adim?: Adim }>('/api/system/quality-policy')
+      .then((p) => {
+        if (p.prova_katman) setKatman(p.prova_katman);
+        if (p.prova_adim) setAdim(p.prova_adim);
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     setFreshTelemetry(null);

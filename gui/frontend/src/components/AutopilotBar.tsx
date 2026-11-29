@@ -74,7 +74,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
 
   // Durak 2 GPU confirmation modal state
   const [d2Open, setD2Open] = useState(false);
-  const [d2Katman, setD2Katman] = useState<Durak2Katman>('orta');
+  const [d2Katman, setD2Katman] = useState<Durak2Katman>('kilit');
   const [d2Dry, setD2Dry] = useState<OtoDryRun | null>(null);
   const [d2Loading, setD2Loading] = useState(false);
   const [d2Error, setD2Error] = useState<string | null>(null);
@@ -90,6 +90,12 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
       // keep existing state if oto status transiently unavailable
     }
   }, [slug]);
+
+  useEffect(() => {
+    apiFetch<{ prova_katman?: Durak2Katman }>('/api/system/quality-policy')
+      .then((p) => { if (p.prova_katman) setD2Katman(p.prova_katman); })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     setOto(null);

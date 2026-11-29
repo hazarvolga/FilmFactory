@@ -1533,7 +1533,11 @@ def _en_yeni_rough_mp4(film):
 
 def _adim_varsayilan(katman, adim_val):
     if adim_val is None:
-        return 4 if katman == "taslak" else 6
+        if katman == "taslak":
+            return 4
+        if katman == "kilit":
+            return 8
+        return 6
     return int(adim_val)
 
 
