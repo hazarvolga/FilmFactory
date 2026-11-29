@@ -28,6 +28,7 @@ from ..runner import runner
 from .intent import _image_job_running
 
 import _karakter  # skill module  # isort: skip
+import _kart_oner  # skill module  # isort: skip
 import _ortak  # skill module  # isort: skip
 import _yapi  # skill module (on sys.path via brief_draft)  # isort: skip
 
@@ -401,24 +402,15 @@ async def put_character_kind(slug: str, ad: str, body: KindRequest) -> dict[str,
     return {"id": ad, "tur": body.tur}
 
 
-def _llm_cagri(sistem: str, kullanici: str, sicaklik: float) -> list[dict[str, str]]:
-    """Yerel dil modeline (MLX-Serve) oneri istemini gonderir; ham oneri listesini dondurur."""
-    govde = {
-        "model": _yorumcu._model(),
-        "temperature": sicaklik,
-        "max_tokens": 900,
-        "messages": [{"role": "system", "content": sistem}, {"role": "user", "content": kullanici}],
-        "response_format": {"type": "json_schema",
-                            "json_schema": {"name": "continuity_suggestions", "strict": True, "schema": cast_suggest.SEMA}},
-    }
-    raw = _yorumcu._post("/v1/chat/completions", govde, timeout=40)
-    return json.loads(raw["choices"][0]["message"]["content"]).get("suggestions") or []
+def _llm_cagri(sistem: str, kullanici: str, sicaklik: float, sema: dict[str, Any]) -> list[dict[str, str]]:
+    """Yerel dil modeline grubun kendi semasiyla sorar (cekirdek skill'de: `_kart_oner.yerel_llm`)."""
+    return _kart_oner.yerel_llm(sistem, kullanici, sicaklik, sema)
 
 
 @router.post("/projects/{slug}/continuity/suggest")
 async def post_continuity_suggest(slug: str, body: ContinuitySuggestRequest) -> dict[str, Any]:
-    """Kartin KENDISINE ozel 3 FLUX-optimize tarif onerir (baglam: plan satirlari, hikaye cumleleri, donem, kardes kartlar).
-    Alakasiz cevap elenir, bir kez daha sorulur; model kapaliysa kartin kendi tarifinden turetilen yedek gelir."""
+    """Kartin KENDISINE ozel en cok 3 FLUX tarifi onerir; her sekme kendi alan semasiyla ve senaryo sahnelerinden gelen
+    kanitla calisir. Gecersiz secenek elenir, en cok 3 kez sorulur; model kapaliysa yalniz mevcut tarif + donem doner."""
     validate_slug(slug)
     if body.group not in GROUPS:
         raise HTTPException(status_code=422, detail="Bilinmeyen sureklilik grubu.")

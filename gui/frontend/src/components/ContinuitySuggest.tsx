@@ -157,6 +157,8 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
       </div>
       {!oneri && (
         <p className="hint">Yerel dil modeli brief'inizden (ve varsa anlatımınızdan) karakterleri, mekânları, günün saatlerini ve kamera kurallarını önerir.
+          Her kartın tarifi senaryodaki sahnelerine göre kendi alanlarıyla (karakterde yaş, yüz, kıyafet; mekânda mimari, malzeme, ölçek)
+          zenginleştirilir; bu yüzden kart başına 6-10 saniye, toplamda birkaç dakika sürebilir.
           Hiçbir şey kendiliğinden kaydedilmez; her öneriyi siz kabul edersiniz.
           {!hasBrief && <> Önce <button className="link-btn" onClick={onGoBrief}>Brief'i doldurun</button>.</>}</p>
       )}

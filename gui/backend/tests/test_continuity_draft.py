@@ -75,3 +75,25 @@ def test_story_text_reaches_the_model_when_present():
     assert "STORY" in kullanici and "Yasli balikci" in kullanici
     continuity_draft.draft_continuity("# Brief\n- Amac: test", SHOTS, gonder=gonder)
     assert "STORY" not in yakala["messages"][1]["content"]
+
+
+def test_route_enriches_each_card_with_its_tab_profile_and_keeps_short_text_on_failure(monkeypatch):
+    """"Brief'ten oner" kartlari cikardiktan sonra her birini kendi sekme profiliyle zenginlestirir; hicbir sey kaydetmez."""
+    import _kart_oner
+
+    oneri = {"characters": {}, "locations": {"quay": "A stone quay"}, "objects": {}, "time_of_day": {"night": "Night"}, "plan_baglari": []}
+    monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="": {"oneri": oneri, "uyarilar": ["eski uyari"]})
+    monkeypatch.setattr(projects, "unload_model", lambda: None)
+    monkeypatch.setattr(projects, "_image_job_running", lambda: False)
+
+    def llm(sistem, kullanici, sicaklik, sema):
+        if sema != _kart_oner.profil.sema("locations"):
+            return []
+        en = {a: f"{a} detail" for a, _ in _kart_oner.profil.profil("locations").alanlar}
+        return [{"title_tr": "Rıhtım", **en, **{f"{a}_tr": f"tr {v}" for a, v in en.items()}}]
+    monkeypatch.setattr(_kart_oner, "yerel_llm", llm)
+    onceki = client.get(f"/api/projects/{ORDER_FILM}/continuity").json()["continuity"]
+    yanit = client.post(f"/api/projects/{ORDER_FILM}/continuity/draft").json()
+    assert "mimari detail" in yanit["oneri"]["locations"]["quay"] and yanit["oneri"]["time_of_day"]["night"] == "Night"
+    assert yanit["uyarilar"][0] == "eski uyari" and any(u.startswith("night:") for u in yanit["uyarilar"])
+    assert client.get(f"/api/projects/{ORDER_FILM}/continuity").json()["continuity"] == onceki

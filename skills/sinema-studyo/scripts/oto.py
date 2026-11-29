@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _gecis  # noqa: E402
 import _karakter  # noqa: E402
+import _kart_oner  # noqa: E402
 import _oto_kritik  # noqa: E402
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
@@ -814,11 +815,17 @@ def _zenginlestir_kimlik(film, k, uyarilar):
     if not tarif or _sureklilik.tarif_kelime(tarif) >= ZENGIN_PILOT_MIN_KELIME:
         return
     tur = _karakter.karakter_turu(kayit) if grup == "characters" else ""
-    try:
-        yeni = _sureklilik.zenginlestir_genel(grup, k["id"], tarif, tur=tur)
-    except _sureklilik.OneriHatasi as exc:
-        uyarilar.append(f"{k['id']}: tarif zenginlestirilemedi ({exc.mesaj}); kisa tarifle devam edildi.")
-        return
+    # Once sekme profili ('AI ile Oner' ve "Brief'ten oner" ile ayni cekirdek: senaryo kaniti, alanlardan birlesen tarif);
+    # gecerli tasarim cikmazsa eski genel zenginlestirme.
+    tasarim = _kart_oner.tasarimlar(Path(film), cont, grup, k["id"], adet=1)
+    if tasarim:
+        yeni = tasarim[0]["desc_en"]
+    else:
+        try:
+            yeni = _sureklilik.zenginlestir_genel(grup, k["id"], tarif, tur=tur)
+        except _sureklilik.OneriHatasi as exc:
+            uyarilar.append(f"{k['id']}: tarif zenginlestirilemedi ({exc.mesaj}); kisa tarifle devam edildi.")
+            return
     kayit.update(description=yeni, tarif_onceki=tarif, tarif_kaynak="otomatik")
     _ortak.json_yaz(yol, {**cont, grup: {**cont[grup], k["id"]: kayit}})
 

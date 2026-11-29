@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from ..approvals import skill_error
 from ..brief_draft import draft_brief, unload_model
 from ..config import FILMLER_DIR
-from ..continuity_draft import draft_continuity
+from ..continuity_draft import draft_continuity, enrich_draft
 from ..editors import link_shots, save_aspect, save_brief, save_continuity
 from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
 from ..readers import list_projects, read_brief, read_continuity, read_project_state
@@ -216,7 +216,8 @@ def _screenplay_summary(slug: str) -> str:
 
 @router.post("/projects/{slug}/continuity/draft")
 async def post_continuity_draft(slug: str) -> dict[str, Any]:
-    """Continuity suggestions from brief + shot list (local language model). Nothing is saved."""
+    """Continuity suggestions from brief + shot list (local language model), then every card is enriched with its own
+    tab profile and the screenplay evidence (same core as "AI ile Oner"). Nothing is saved."""
     validate_slug(slug)
     if _image_job_running():
         raise HTTPException(status_code=409, detail="Bir gorsel/cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
@@ -225,7 +226,8 @@ async def post_continuity_draft(slug: str) -> dict[str, Any]:
     shots = json.loads(sl_path.read_text(encoding="utf-8")).get("shots", []) if sl_path.exists() else []
     try:
         anlatim = read_brief(slug).get("anlatim", "") + _screenplay_summary(slug)
-        return await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim)
+        taslak = await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim)
+        return await asyncio.to_thread(enrich_draft, get_project_dir(slug), taslak)
     finally:
         await asyncio.to_thread(unload_model)
 

@@ -26,3 +26,14 @@ def tam_otomatik(tmp_path, monkeypatch):
     ayar = tmp_path / "tam_otomatik_config.json"
     ayar.write_text('{"referans_duraklat": false}', encoding="utf-8")
     monkeypatch.setenv("SINEMA_CONFIG", str(ayar))
+
+
+@pytest.fixture(autouse=True)
+def _kart_modeli_kapali(monkeypatch):
+    """Kart tarifi profili testlerde gercek dil modelini cagirmasin (MLX-Serve gelistirici makinesinde acik olabilir).
+    Profili sinayan test `_kart_oner.yerel_llm`i kendi sahtesiyle degistirir."""
+    import _kart_oner
+
+    def kapali(*_a, **_k):
+        raise OSError("test: dil modeli kapali")
+    monkeypatch.setattr(_kart_oner, "yerel_llm", kapali, raising=False)
