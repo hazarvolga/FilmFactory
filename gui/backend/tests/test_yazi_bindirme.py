@@ -55,3 +55,12 @@ def test_kod_render_yazi_bayragi_ve_plan(monkeypatch):
     args = mock_capture.call_args.args[1]
     assert "--yazi" in args and "--plan" in args and "sc01_sh01" in args
     assert "--sablon" not in args
+
+
+def test_patch_meta_plan_suresini_ayarlar_ve_sinirlar():
+    r = client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"duration_s": 7})
+    assert r.status_code == 200
+    kayit = next(s for s in json.loads(SHOTLIST.read_text(encoding="utf-8"))["shots"] if s["id"] == "sc01_sh01")
+    assert kayit["duration_s"] == 7.0
+    assert client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"duration_s": 0.2}).status_code == 422
+    assert client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"duration_s": 121}).status_code == 422

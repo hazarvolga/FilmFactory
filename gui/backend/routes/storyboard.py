@@ -39,6 +39,7 @@ class ShotMetaPatchRequest(BaseModel):
     mimari: dict[str, Any] | None = None
     sahne3d: dict[str, Any] | None = None
     yazi: dict[str, Any] | None = None
+    duration_s: float | None = None
     location: str | None = None
     props: list[str] | None = None
     characters: list[str] | None = None
@@ -129,6 +130,7 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         mimari=body.mimari,
         sahne3d=body.sahne3d,
         yazi=body.yazi,
+        duration_s=body.duration_s,
         location=body.location,
         props=body.props,
         characters=body.characters,

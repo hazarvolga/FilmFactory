@@ -524,6 +524,7 @@ def sahne3d_dogrula(ham: dict[str, Any]) -> dict[str, Any]:
 YAZI_KONUMLAR = ("sol", "sag")
 YAZI_BASLIK_MAKS, YAZI_ALT_MAKS = 80, 140
 UZUN_TIRE = "\u2014"
+PLAN_SURE_MIN_S, PLAN_SURE_MAKS_S = 0.5, 120.0
 
 
 def yazi_dogrula(ham: dict[str, Any]) -> dict[str, str] | None:
@@ -587,6 +588,7 @@ def update_shot_meta(
     mimari: dict[str, Any] | None = None,
     sahne3d: dict[str, Any] | None = None,
     yazi: dict[str, Any] | None = None,
+    duration_s: float | None = None,
     kamera: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Updates per-shot engine (h3|kod), kod_sablon, and/or continuity links (location, props, characters) atomically in shotlist.json."""
@@ -620,6 +622,11 @@ def update_shot_meta(
 
     if sahne3d is not None:
         target["sahne3d"] = sahne3d_dogrula(sahne3d)
+
+    if duration_s is not None:
+        if not PLAN_SURE_MIN_S <= float(duration_s) <= PLAN_SURE_MAKS_S:
+            raise HTTPException(status_code=422, detail=f"duration_s {PLAN_SURE_MIN_S}..{PLAN_SURE_MAKS_S} saniye araliginda olmali.")
+        target["duration_s"] = round(float(duration_s), 3)
 
     if yazi is not None:
         temiz_yazi = yazi_dogrula(yazi)
