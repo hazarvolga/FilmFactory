@@ -139,3 +139,39 @@ def test_sablon_olcegi_animasyonun_son_karesinden_olcer():
     html = s3d.SABLON_HTML.read_text(encoding="utf-8")
     assert "function bitmisPoz(" in html
     assert html.index("bitmisPoz(baseRoot") < html.index("new THREE.Box3().setFromObject(baseRoot)")
+
+
+def test_sablon_yuksek_yapida_gokyuzu_gunes_ve_gece_isigi_kurar():
+    """yuksek_yapi kipi kendi gokyuzunu, gunesini ve gece isik rampasini kurar; standart kip aynen kalir."""
+    html = s3d.SABLON_HTML.read_text(encoding="utf-8")
+    for ortam in s3d.ORTAMLAR:
+        assert f"{ortam}: {{" in html, ortam          # GOK_AYAR her ortam icin tanimli
+    assert "const GOK_AYAR" in html
+    assert "function gokyuzuKur(" in html and "function gunesKur(" in html
+    assert "function isikOrani(" in html
+    # standart kipin eski sahnesi yerinde: sokak lambalari, toz parcaciklari, 140 birimlik zemin
+    assert "streetLamps.push" in html and "new THREE.Points(" in html and "YUKSEK ? 3000 : 140" in html
+
+
+def test_sablon_betigi_sozdizimi_gecerli(tmp_path):
+    """Sablonun modul betigi node ile ayristirilabilir olmali (fazla ayrac, eksik parantez yakalanir)."""
+    import re
+    import shutil
+    import subprocess
+
+    node = shutil.which("node") or "/opt/homebrew/bin/node"
+    if not Path(node).exists():
+        pytest.skip("node yok")
+    html = s3d.SABLON_HTML.read_text(encoding="utf-8")
+    betik = re.search(r'<script type="module">(.*?)</script>', html, re.S).group(1).replace("__CFG__", "{}")
+    dosya = tmp_path / "sablon.mjs"
+    dosya.write_text(betik, encoding="utf-8")
+    r = subprocess.run([node, "--check", str(dosya)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-600:]
+
+
+def test_sablon_yuksek_yapida_kamera_yukselen_yapiyi_izler():
+    """Kurulum surerken kadraj o an var olan yukseklige gore kurulur (bos gokyuzune bakmaz)."""
+    html = s3d.SABLON_HTML.read_text(encoding="utf-8")
+    assert "function guncelTepe(" in html
+    assert "yuksekKamera(e, " in html

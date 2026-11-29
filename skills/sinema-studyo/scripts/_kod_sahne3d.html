@@ -55,9 +55,7 @@ if (!CFG.overlay) {
   }
 }
 
-if (YUKSEK && scene.fog) scene.fog.density *= 0.45;
-
-const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, YUKSEK ? 500 : 200);
+const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, YUKSEK ? 4000 : 200);
 
 // 3-point + atmospheric cinematic lighting
 const hemi = new THREE.HemisphereLight(
@@ -78,13 +76,6 @@ keyLight.shadow.camera.near = 1;
 keyLight.shadow.camera.far = 60;
 keyLight.shadow.camera.left = -16; keyLight.shadow.camera.right = 16;
 keyLight.shadow.camera.top = 16; keyLight.shadow.camera.bottom = -16;
-if (YUKSEK) {
-  keyLight.position.set(22, 36, 26);
-  keyLight.shadow.camera.far = 130;
-  keyLight.shadow.camera.left = -22; keyLight.shadow.camera.right = 22;
-  keyLight.shadow.camera.top = 26; keyLight.shadow.camera.bottom = -26;
-  keyLight.shadow.mapSize.set(4096, 4096);
-}
 scene.add(keyLight);
 
 const rimLight = new THREE.DirectionalLight(ortam === 'gece_sis' ? 0xffa84c : 0x7cb4e8, 1.35);
@@ -111,6 +102,80 @@ try {
   scene.environment = pmrem.fromScene(envScene, 0.04).texture;
   pmrem.dispose();
 } catch (_e) { /* headless fallback */ }
+
+// yuksek_yapi kipi: acik hava. Her ortamin gokyuzu gradyani, gunes yonu/rengi ve pozu.
+// Renkler ekran (sRGB) degeridir; gece_sis burada mavi saattir.
+const GOK_AYAR = {
+  altin_saat: { zenit: [0.17, 0.29, 0.50], ufuk: [0.99, 0.73, 0.46], yer: 0x4a4641, gunes: 0xffb46e, siddet: 3.4,
+    yukseklik: 14, azimut: -58, hemiUst: 0xb4c4e6, hemiAlt: 0x7a6248, hemiSiddet: 0.7, poz: 0.9, sis: 0.0016 },
+  gun_isigi: { zenit: [0.20, 0.42, 0.76], ufuk: [0.78, 0.86, 0.94], yer: 0x54585c, gunes: 0xfff3e2, siddet: 2.7,
+    yukseklik: 46, azimut: -42, hemiUst: 0xcfe2ff, hemiAlt: 0x70706c, hemiSiddet: 0.75, poz: 0.72, sis: 0.0012 },
+  gece_sis: { zenit: [0.03, 0.06, 0.16], ufuk: [0.26, 0.34, 0.52], yer: 0x1b1f26, gunes: 0xa6c0ee, siddet: 0.7,
+    yukseklik: 30, azimut: -50, hemiUst: 0x5672aa, hemiAlt: 0x1a202c, hemiSiddet: 0.55, poz: 1.05, sis: 0.0018 },
+  studyo_karanlik: { zenit: [0.03, 0.03, 0.04], ufuk: [0.11, 0.11, 0.12], yer: 0x1a1c20, gunes: 0xfff5e8, siddet: 2.8,
+    yukseklik: 44, azimut: -40, hemiUst: 0x8a8f98, hemiAlt: 0x202226, hemiSiddet: 0.7, poz: 1.0, sis: 0.0014 },
+};
+const GOK = YUKSEK ? (GOK_AYAR[ortam] || GOK_AYAR.gun_isigi) : null;
+
+function gunesYonu(g) {
+  const el = THREE.MathUtils.degToRad(g.yukseklik), az = THREE.MathUtils.degToRad(g.azimut);
+  return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+}
+
+// Gokyuzu kubbesi (zenit -> ufuk gradyani, gunes tarafinda yumusak sicaklik) + ayni kubbeden yansima ortami
+function gokyuzuKur(g) {
+  const kubbe = new THREE.Mesh(
+    new THREE.SphereGeometry(1800, 48, 24),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+      uniforms: {
+        zenit: { value: new THREE.Vector3(...g.zenit) }, ufuk: { value: new THREE.Vector3(...g.ufuk) },
+        gunes: { value: gunesYonu(g) }, gunesRenk: { value: new THREE.Color(g.gunes) },
+      },
+      vertexShader: 'varying vec3 vYon; void main(){ vYon = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 vYon; uniform vec3 zenit; uniform vec3 ufuk; uniform vec3 gunes; uniform vec3 gunesRenk;
+        void main(){
+          float h = clamp(vYon.y, -0.25, 1.0);
+          vec3 c = mix(ufuk, zenit, pow(max(h, 0.0), 0.55));
+          if (h < 0.0) c = mix(ufuk, ufuk * 0.72, clamp(-h * 4.0, 0.0, 1.0));
+          float yakin = max(dot(normalize(vYon), gunes), 0.0);
+          c += gunesRenk * (pow(yakin, 6.0) * 0.16) * (1.0 - smoothstep(0.35, 1.0, h));
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    })
+  );
+  scene.background = null;
+  scene.add(kubbe);
+  const ufukRenk = new THREE.Color().setRGB(g.ufuk[0], g.ufuk[1], g.ufuk[2], THREE.SRGBColorSpace);
+  scene.fog = new THREE.FogExp2(ufukRenk, g.sis);
+  hemi.color.set(g.hemiUst); hemi.groundColor.set(g.hemiAlt); hemi.intensity = g.hemiSiddet;
+  keyLight.color.set(g.gunes); keyLight.intensity = g.siddet;
+  rimLight.color.set(g.hemiUst); rimLight.intensity = 0.45;
+  renderer.toneMappingExposure = g.poz;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const ortamSahnesi = new THREE.Scene();
+    ortamSahnesi.add(kubbe.clone());
+    scene.environment = pmrem.fromScene(ortamSahnesi, 0.02, 1, 3000).texture;
+    pmrem.dispose();
+  } catch (_e) { /* headless fallback */ }
+}
+
+// Gunes modelin boyuna gore konumlanir; golge kutusu butun yapiyi kapsar
+function gunesKur(g, boy) {
+  const yon = gunesYonu(g);
+  keyLight.position.copy(yon.multiplyScalar(boy * 4.0)).add(new THREE.Vector3(0, boy * 0.45, 0));
+  keyLight.target.position.set(0, boy * 0.45, 0);
+  scene.add(keyLight.target);
+  const yari = boy * 0.85;
+  keyLight.shadow.camera.left = -yari; keyLight.shadow.camera.right = yari;
+  keyLight.shadow.camera.top = yari; keyLight.shadow.camera.bottom = -yari;
+  keyLight.shadow.camera.near = 1; keyLight.shadow.camera.far = boy * 9;
+  keyLight.shadow.mapSize.set(4096, 4096);
+  keyLight.shadow.bias = -0.0006; keyLight.shadow.normalBias = 0.04;
+  keyLight.shadow.camera.updateProjectionMatrix();
+}
+if (GOK && !CFG.overlay) gokyuzuKur(GOK);
 
 // Procedural micro-detail bump/albedo generator for untextured Hunyuan3D clay meshes
 function makeProceduralPBR(rol) {
@@ -239,13 +304,15 @@ let heroBeam = null;
 
 if (!CFG.overlay) {
   const cobbleTex = makeWetCobbleTexture();
-  const groundMat = new THREE.MeshStandardMaterial({
-    map: ortam === 'gece_sis' ? cobbleTex : null,
-    color: ortam === 'gun_isigi' ? 0x6b7075 : (ortam === 'gece_sis' ? 0xcfd6de : 0x181c22),
-    roughness: ortam === 'gece_sis' ? 0.34 : 0.48,
-    metalness: ortam === 'gece_sis' ? 0.24 : 0.16,
-  });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), groundMat);
+  const groundMat = GOK
+    ? new THREE.MeshStandardMaterial({ color: GOK.yer, roughness: 0.96, metalness: 0.0 })   // mat acik hava zemini, ufka kadar
+    : new THREE.MeshStandardMaterial({
+      map: ortam === 'gece_sis' ? cobbleTex : null,
+      color: ortam === 'gun_isigi' ? 0x6b7075 : (ortam === 'gece_sis' ? 0xcfd6de : 0x181c22),
+      roughness: ortam === 'gece_sis' ? 0.34 : 0.48,
+      metalness: ortam === 'gece_sis' ? 0.24 : 0.16,
+    });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(YUKSEK ? 3000 : 140, YUKSEK ? 3000 : 140), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
@@ -307,7 +374,7 @@ const particles = new THREE.Points(
   pGeo,
   new THREE.PointsMaterial({ color: 0xc8deee, size: 0.06, transparent: true, opacity: 0.45, depthWrite: false })
 );
-scene.add(particles);
+if (!YUKSEK) scene.add(particles);
 
 function base64ToArrayBuffer(b64) {
   const bin = atob(b64);
@@ -442,6 +509,11 @@ async function loadAllAssets() {
           if (isDefaultClay) {
             obj.material = makeProceduralPBR(item.rol);
           }
+          if (GECE_ISIK) geceIsigiKaydet(obj.material);
+          if (YUKSEK) {
+            if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+            yapiMeshleri.push(obj);
+          }
         }
       });
       scene.add(root);
@@ -468,14 +540,33 @@ async function loadAllAssets() {
   }
   if (YUKSEK && modelBoy > 0) {
     yapiBoy = modelBoy;
-    // Dikey ve yatay gorus acisina gore modelin tamami kadraja sigacak uzaklik
-    const yariDikey = THREE.MathUtils.degToRad(camera.fov / 2);
-    const yariYatay = Math.atan(Math.tan(yariDikey) * (W / H));
-    const dikey = (modelBoy / 2) / Math.tan(yariDikey);
-    const yatay = (modelEn / 2) / Math.tan(yariYatay);
-    return Math.max(8.0, Math.min(90.0, Math.max(dikey, yatay) * 1.12 + modelEn / 2));
+    yapiEn = modelEn;
+    if (GOK) gunesKur(GOK, modelBoy);
+    return sigmaUzakligi(modelBoy);
   }
   return Math.max(4.5, Math.min(20.0, maxRadius * 1.45));
+}
+
+// Gece (mavi saat) + yuksek yapi: camlar icten sicak isik alir, isimali malzemeler guclenir.
+// Isiklar kurulum klibinin sonuna dogru yanar (parlama/bloom yok, yalniz malzeme isimasi).
+const GECE_ISIK = YUKSEK && ortam === 'gece_sis';
+const geceIsiklari = new Map();
+function geceIsigiKaydet(mat) {
+  for (const m of (Array.isArray(mat) ? mat : [mat])) {
+    if (!m || !m.emissive || geceIsiklari.has(m)) continue;
+    const isimali = m.emissive.getHex() !== 0x000000;
+    if (isimali) {
+      geceIsiklari.set(m, { taban: m.emissiveIntensity * 0.25, hedef: m.emissiveIntensity * 2.4 });
+    } else if (m.transparent) {
+      m.emissive.setRGB(1.0, 0.58, 0.26);
+      geceIsiklari.set(m, { taban: 0.0, hedef: 0.85 });
+    }
+  }
+}
+function isikOrani(timeSec) {
+  const sure = mixers.reduce((en, m) => Math.max(en, m.sure), 0);
+  if (ANIM_BASLANGIC === null || sure <= 0) return 1.0;
+  return THREE.MathUtils.smoothstep(ANIM_BASLANGIC + timeSec, sure * 0.85, sure * 0.95);
 }
 
 // Animasyon zamani: baslangic verilmisse klip plan basinda o saniyeden surer ve sonunda son karede kalir
@@ -490,27 +581,56 @@ function lerp(a, b, t) { return a + (b - a) * t; }
 
 let camDist = 7.5;
 let yapiBoy = 0;
+let yapiEn = 0;
+const yapiMeshleri = [];
+const _kutu = new THREE.Box3();
+
+// Dikey ve yatay gorus acisina gore verilen yukseklikteki yapinin kadraja sigacagi uzaklik
+function sigmaUzakligi(boy) {
+  const yariDikey = THREE.MathUtils.degToRad(camera.fov / 2);
+  const yariYatay = Math.atan(Math.tan(yariDikey) * (W / H));
+  const dikey = (boy / 2) / Math.tan(yariDikey);
+  const yatay = (yapiEn / 2) / Math.tan(yariYatay);
+  return Math.max(8.0, Math.min(90.0, Math.max(dikey, yatay) * 1.12 + yapiEn / 2));
+}
+
+// O karede var olan (olcegi sifir olmayan) parcalarin en ust kotu: kurulum surerken yapi bu kadar yuksektir.
+// Yalniz o karenin durumundan hesaplanir, kareler hangi sirayla cizilirse cizilsin ayni sonucu verir.
+function guncelTepe() {
+  let tepe = 0;
+  for (const m of yapiMeshleri) {
+    const e = m.matrixWorld.elements;
+    if (Math.hypot(e[4], e[5], e[6]) < 0.01) continue;
+    _kutu.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);
+    if (_kutu.max.y > tepe) tepe = _kutu.max.y;
+  }
+  return tepe;
+}
 
 // Yuksek yapi kamerasi: yukseklikler modelin boyunun (B) orani olarak verilir
-function yuksekKamera(e) {
-  const B = yapiBoy, d = camDist;
+function yuksekKamera(e, tepe) {
+  // Kadraj o an var olan yukseklige gore kurulur; en az yapinin %30'u kadar (temel kesiti hep gorunur)
+  const B = Math.min(yapiBoy, Math.max(tepe * 1.08, yapiBoy * 0.30));
+  const d = sigmaUzakligi(B);
   if (CFG.kamera === 'push_in') {
-    camera.position.set(lerp(0.10 * d, 0.03 * d, e), lerp(0.50 * B, 0.45 * B, e), lerp(1.18 * d, 0.62 * d, e));
-    camera.lookAt(0, 0.47 * B, 0);
+    camera.position.set(lerp(0.24 * d, 0.12 * d, e), lerp(0.44 * B, 0.50 * B, e), lerp(1.08 * d, 0.76 * d, e));
+    camera.lookAt(0, lerp(0.46 * B, 0.50 * B, e), 0);
   } else if (CFG.kamera === 'crane') {
-    camera.position.set(lerp(0.55 * d, 0.20 * d, e), lerp(0.10 * B, 0.80 * B, e), lerp(1.00 * d, 0.82 * d, e));
-    camera.lookAt(0, lerp(0.30 * B, 0.62 * B, e), 0);
+    const ang = lerp(0.45, -0.10, e);
+    const r = lerp(0.96 * d, 0.86 * d, e);
+    camera.position.set(Math.sin(ang) * r, lerp(0.12 * B, 0.62 * B, e), Math.cos(ang) * r);
+    camera.lookAt(0, lerp(0.34 * B, 0.52 * B, e), 0);
   } else if (CFG.kamera === 'dolly') {
-    camera.position.set(lerp(-0.50 * d, 0.50 * d, e), 0.40 * B, 0.95 * d);
-    camera.lookAt(0, 0.48 * B, 0);
+    camera.position.set(lerp(-0.45 * d, 0.45 * d, e), 0.38 * B, 0.80 * d);
+    camera.lookAt(0, 0.44 * B, 0);
   } else if (CFG.kamera === 'low_angle') {
-    const ang = lerp(-0.35, 0.35, e);
-    camera.position.set(Math.sin(ang) * d * 0.60, 0.06 * B, Math.cos(ang) * d * 0.60);
-    camera.lookAt(0, 0.30 * B, 0);
+    const ang = lerp(0.62, 0.30, e);
+    camera.position.set(Math.sin(ang) * d * 0.78, lerp(0.16 * B, 0.22 * B, e), Math.cos(ang) * d * 0.78);
+    camera.lookAt(0, lerp(0.30 * B, 0.36 * B, e), 0);
   } else {
-    const ang = lerp(-0.55, 0.75, e);
-    camera.position.set(Math.sin(ang) * d, lerp(0.50 * B, 0.58 * B, e), Math.cos(ang) * d);
-    camera.lookAt(0, 0.50 * B, 0);
+    const ang = lerp(-0.50, 0.70, e);
+    camera.position.set(Math.sin(ang) * d * 0.92, lerp(0.36 * B, 0.46 * B, e), Math.cos(ang) * d * 0.92);
+    camera.lookAt(0, lerp(0.44 * B, 0.50 * B, e), 0);
   }
 }
 
@@ -520,6 +640,10 @@ function renderFrame(i) {
   const timeSec = i / FPS;
 
   for (const m of mixers) m.mixer.setTime(animZamani(m, timeSec));
+  if (geceIsiklari.size) {
+    const k = isikOrani(timeSec);
+    for (const [mat, a] of geceIsiklari) mat.emissiveIntensity = lerp(a.taban, a.hedef, k);
+  }
   for (const ag of crowdAgents) ag.root.position.z = ag.baseZ + timeSec * ag.walkSpeed;
   for (const sp of swayingProps) sp.pivot.rotation.x = Math.sin(timeSec * sp.freq) * sp.amp;
   for (let li = 0; li < streetLamps.length; li++) {
@@ -531,7 +655,8 @@ function renderFrame(i) {
 
   const targetY = Math.min(2.6, camDist * 0.24);
   if (YUKSEK && yapiBoy > 0) {
-    yuksekKamera(e);
+    scene.updateMatrixWorld(true);
+    yuksekKamera(e, guncelTepe());
   } else if (CFG.kamera === 'push_in') {
     camera.position.set(lerp(0.8, 0.2, e), lerp(targetY + 0.8, targetY + 0.3, e), lerp(camDist * 1.35, camDist * 0.72, e));
   } else if (CFG.kamera === 'crane') {
@@ -555,12 +680,12 @@ function renderFrame(i) {
     // Subtle cinematic edge vignette (threejs-postprocessing lightweight pass)
     const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.36, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.42)');
+    vig.addColorStop(1, YUKSEK ? 'rgba(0,0,0,0.20)' : 'rgba(0,0,0,0.42)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, W, H);
   }
 
-  if (!CFG.overlay) {
+  if (!CFG.overlay && !YUKSEK) {
     const gr = ctx.createRadialGradient(W * 0.5, H * 0.5, H * 0.35, W * 0.5, H * 0.5, W * 0.65);
     gr.addColorStop(0, 'rgba(0,0,0,0)');
     gr.addColorStop(1, 'rgba(3,5,8,0.52)');
@@ -578,7 +703,8 @@ window.captureFrame = function (i, mime, quality) {
 window.READY = loadAllAssets().then((d) => {
   camDist = d;
   renderFrame(0);
-  return { frames: FRAMES, fps: FPS, width: W, height: H, renderer: 'three-sahne3d-glb', glb_count: assets.length };
+  return { frames: FRAMES, fps: FPS, width: W, height: H, renderer: 'three-sahne3d-glb', glb_count: assets.length,
+    kadraj: YUKSEK ? 'yuksek_yapi' : 'standart', gece_isik_malzeme: geceIsiklari.size, animasyon: mixers.length };
 });
 </script>
 </body>
