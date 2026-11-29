@@ -543,13 +543,22 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "anatomi": False if kontrol_gerekli else bool(saved_gate.get("anatomi", default_gate)),
             "fizik": False if kontrol_gerekli else bool(saved_gate.get("fizik", default_gate)),
         }
+        takes_dir = film_dir / "04_cekim" / "takes"
+        kod_mp4s = sorted(
+            takes_dir.glob(f"{sid}__kod__*.mp4"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        ) if takes_dir.is_dir() else []
+        latest_kod_mp4 = str(kod_mp4s[0].relative_to(film_dir)).replace("\\", "/") if kod_mp4s else None
         shots_out.append({
             "id": sid,
             "scene": shot.get("scene"),
             "priority": shot.get("priority", "ESSENTIAL"),
             "engine": shot.get("engine", "h3"),
-            "kod_sablon": shot.get("kod_sablon") or "pafta",
+            "kod_sablon": shot.get("kod_sablon") or shot.get("sablon") or "pafta",
             "mimari": dict(shot.get("mimari") or {}),
+            "latest_kod_mp4": latest_kod_mp4,
+            "kod_take_count": len(kod_mp4s),
             "keyframe_kontrol": shot.get("keyframe_kontrol") or "",
             "keyframe_denetim": dict(shot.get("keyframe_denetim") or {}),
             "size": shot.get("size", ""),

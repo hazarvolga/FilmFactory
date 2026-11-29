@@ -118,6 +118,8 @@ export interface ShotItem {
   engine: string;
   kod_sablon?: 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari';
   mimari?: MimariParams;
+  latest_kod_mp4?: string | null;
+  kod_take_count?: number;
   size: string;
   angle: string;
   move: string;

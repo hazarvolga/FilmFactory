@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch, subscribeJobLogs } from '../api';
+import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
 import type { ProjectState, QueueData, StoryboardData, TelemetryData } from '../types';
 import { QueueTools } from './actions/QueueTools';
 import { ShotEngineControls } from './actions/ShotEngineControls';
@@ -338,12 +338,27 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
                   shotId={shot.id}
                   engine={shot.engine}
                   kodSablon={shot.kod_sablon}
-                  compact
+                  mimari={shot.mimari}
                   showTemplateSelect
                   notify={notify}
                   onUpdated={setStoryboard}
                   onJobStarted={onJobStarted}
                 />
+                {shot.engine === 'kod' && shot.latest_kod_mp4 && (
+                  <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <video
+                      src={mediaUrl(slug, shot.latest_kod_mp4)}
+                      controls
+                      muted
+                      playsInline
+                      preload="metadata"
+                      style={{ width: 260, maxWidth: '100%', borderRadius: 8, border: '1px solid var(--border-subtle)', background: '#000' }}
+                    />
+                    <span className="mono hint">
+                      {shot.latest_kod_mp4.split('/').pop()} ({shot.kod_take_count || 1} take)
+                    </span>
+                  </div>
+                )}
               </div>
             ))}
           </div>

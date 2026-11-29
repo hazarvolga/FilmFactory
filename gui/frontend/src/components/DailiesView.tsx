@@ -205,7 +205,11 @@ export function DailiesView({ slug, aspect, notify }: Props) {
                       <span className="metric-pill">Katman <strong>{t.katman}</strong></span>
                       <span className="metric-pill">Kapı <strong>{t.kapi}</strong></span>
                       <span className="metric-pill">Gürültü <strong>{t.gurultu}</strong></span>
-                      <span className="metric-pill">Akış <strong>{t.orta_akis}</strong></span>
+                      {t.katman === 'kod' ? (
+                        <span className="metric-pill">Akış <strong>Deterministik</strong></span>
+                      ) : t.orta_akis ? (
+                        <span className="metric-pill">Akış <strong>{t.orta_akis}</strong></span>
+                      ) : null}
                     </div>
                     <div className="shot-foot">
                       <div className="actions-row" style={{ gap: 5 }}>

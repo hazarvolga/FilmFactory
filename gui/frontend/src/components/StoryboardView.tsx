@@ -350,11 +350,29 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
               }}
               onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setSelectedId(shot.id); }}>
               <div className={`shot-frame-wrap ${ratioClass}`}>
-                {shot.keyframe ? (
+                {shot.engine === 'kod' && shot.latest_kod_mp4 ? (
+                  <video
+                    src={mediaUrl(slug, shot.latest_kod_mp4)}
+                    controls
+                    muted
+                    playsInline
+                    preload="metadata"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                ) : shot.keyframe ? (
                   <img src={mediaUrl(slug, shot.keyframe)} alt={shot.purpose || shot.id} loading="lazy" />
+                ) : shot.latest_kod_mp4 ? (
+                  <video
+                    src={mediaUrl(slug, shot.latest_kod_mp4)}
+                    controls
+                    muted
+                    playsInline
+                    preload="metadata"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
                 ) : (
                   <div style={{ display: 'grid', placeItems: 'center', height: '100%', color: 'var(--text-muted)' }}>
-                    Keyframe bekleniyor
+                    {shot.engine === 'kod' ? 'Kodla üretilmeyi bekliyor' : 'Keyframe bekleniyor'}
                   </div>
                 )}
                 <div className="frame-overlay-top">
@@ -400,6 +418,8 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                   slug={slug}
                   shotId={shot.id}
                   engine={shot.engine}
+                  kodSablon={shot.kod_sablon}
+                  mimari={shot.mimari}
                   compact
                   notify={notify}
                   onUpdated={setData}
@@ -463,7 +483,12 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                         {shot.candidates.map((c) => <option key={c.rel_path} value={c.rel_path}>{c.name}</option>)}
                       </select>
                     ) : (
-                      <span className="mono">{shot.candidates[0]?.name || 'Henüz keyframe yok'}</span>
+                      <span className="mono">
+                        {shot.candidates[0]?.name
+                          || (shot.latest_kod_mp4
+                            ? `${shot.latest_kod_mp4.split('/').pop()} (${shot.kod_take_count || 1} kod take)`
+                            : shot.engine === 'kod' ? 'Henüz kod çıktısı yok' : 'Henüz keyframe yok')}
+                      </span>
                     )}
                   </div>
                 </div>

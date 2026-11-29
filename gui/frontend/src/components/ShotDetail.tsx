@@ -76,10 +76,30 @@ export function ShotDetail({
       )}
 
       <div className={`shot-frame-wrap ${ratioClass}`}>
-        {shot.keyframe ? (
+        {shot.engine === 'kod' && shot.latest_kod_mp4 ? (
+          <video
+            key={shot.latest_kod_mp4}
+            src={mediaUrl(slug, shot.latest_kod_mp4)}
+            controls
+            muted
+            playsInline
+            preload="metadata"
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          />
+        ) : shot.keyframe ? (
           <img key={shot.keyframe} src={mediaUrl(slug, shot.keyframe)} alt={`${shot.id} ilk kare`} />
+        ) : shot.latest_kod_mp4 ? (
+          <video
+            key={shot.latest_kod_mp4}
+            src={mediaUrl(slug, shot.latest_kod_mp4)}
+            controls
+            muted
+            playsInline
+            preload="metadata"
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          />
         ) : (
-          <div className="frame-empty">Keyframe bekleniyor</div>
+          <div className="frame-empty">{shot.engine === 'kod' ? 'Kodla üretilmeyi bekliyor' : 'Keyframe bekleniyor'}</div>
         )}
       </div>
       {intent?.end_keyframe && (
