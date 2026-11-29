@@ -58,7 +58,8 @@ PROFILLER: dict[str, Profil] = {
         rol="location",
         analiz=("Read the scenes for what happens in this place, which objects and how many characters it must hold and at which "
                 "times of day it is used, then design an EMPTY plate of the place with enough room for that action. "
-                "The plate shows no people and no hero objects: describe the place only, and do not describe the light direction."),
+                "The plate shows no people and no hero objects: describe the place only, and do not describe the light direction. "
+                "Describe the open space by its size (width, depth, height) and never name what will occupy it."),
         alanlar=(("ortam", "interior or exterior and the kind of place"),
                  ("mimari", "architecture or landforms and their layout"),
                  ("malzeme", "ground and wall materials and textures"),
@@ -71,7 +72,8 @@ PROFILLER: dict[str, Profil] = {
         rol="hero object",
         analiz=("Read the scenes for who uses this object, how it is used and how close the camera gets, then design the object "
                 "alone on a plain background. Keep every number stated in the current description exactly (guns, masts, wheels, "
-                "lamps): never change or drop a number, and state countable parts with their number."),
+                "lamps): never change or drop a number, and state countable parts with their number. Name the object and its real parts; "
+                "if the count is unknown describe ONE unit. Never use filler words such as shapes, units, items or objects."),
         alanlar=(("bicim", "overall form and proportions"),
                  ("malzeme", "materials and construction"),
                  ("renk", "colours and surface finish"),
@@ -125,8 +127,9 @@ def _kucuk_bas(metin: str, turkce: bool = False) -> str:
     return (ilk or metin[:1].lower()) + metin[1:]
 
 
-def derle(group: str, ham: Any) -> dict[str, str] | None:
-    """Modelin doldurdugu alanlardan {title_tr, desc_tr, desc_en} kurar; bir alan bile bossa None.
+def derle(group: str, ham: Any, atla: frozenset[str] = frozenset()) -> dict[str, str] | None:
+    """Modelin doldurdugu alanlardan {title_tr, desc_tr, desc_en} kurar; bir alan bile bossa None. `atla`daki alanlar
+    doldurulmus olsa da tarife girmez (yaratikta uydurma giysi gibi).
     Iki tarif de alanlardan kodla birlesir: karta uygulanan Turkce metin sahne cumlesi degil, gorsel alanlardir."""
     if not isinstance(ham, dict):
         return None
@@ -137,7 +140,7 @@ def derle(group: str, ham: Any) -> dict[str, str] | None:
     baslik = _deger(ham.get("title_tr"))
     if not (baslik and all(en.values()) and all(tr.values())) or any(TURKCE_HARF.search(v) for v in en.values()):
         return None
-    dolu = [a for a in adlar if en[a].lower() not in BOS_DEGERLER]
+    dolu = [a for a in adlar if a not in atla and en[a].lower() not in BOS_DEGERLER]
     if not dolu:
         return None
     onek = dict(p.onek)

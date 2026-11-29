@@ -150,3 +150,64 @@ def test_toplu_zenginlestirme_kayitli_kartin_tarifini_kanit_olarak_tasir(tmp_pat
     reis = next(m for m in mesajlar if m.startswith("ITEM: reis"))
     assert "Barefoot captain in a torn black cloak" in reis and "çıplak ayaklı" in reis and "never contradict" in reis
     assert "SAVED CARD" not in next(m for m in mesajlar if m.startswith("ITEM: quay"))     # kayitli karti olmayan ogede satir yok
+
+
+# --- olculen uc puruz (amat-v2, gemma-4-e4b, 29.11.2026) ---
+
+def test_yaratikta_tarifte_giysi_gecmiyorsa_kiyafet_alani_tarife_girmez(tmp_path):
+    """Olculdu: 'ghost' 6 tasarimin 6'sinda 'wearing translucent vapor form' aldi. Yaratikta giysi yalniz kartin tarifi anarsa."""
+    cont = {"characters": {"ghost": {"description": "A spectral, pale, translucent entity", "tur": "yaratik"},
+                           "knight": {"description": "Undead knight in rusted plate armour", "tur": "yaratik"}}}
+    uydurma = _alanlar("characters", 1, kiyafet="translucent vapor form")
+    ghost = ko.tasarimlar(_film(tmp_path), cont, "characters", "ghost", "", llm=lambda *a: [uydurma])[0]
+    assert "wearing" not in ghost["desc_en"] and "vapor form" not in ghost["desc_en"] and "tr translucent vapor form" not in ghost["desc_tr"]
+    zirhli = ko.tasarimlar(_film(tmp_path / "b"), cont, "characters", "knight", "", llm=lambda *a: [_alanlar("characters", 1, kiyafet="rusted plate armour")])[0]
+    assert "wearing rusted plate armour" in zirhli["desc_en"]
+
+
+def test_insanda_kiyafet_alani_her_zaman_tarife_girer(tmp_path):
+    cont = {"characters": {"reis": {"description": "A captain", "tur": "insan"}}}
+    assert "wearing kiyafet detail 1" in ko.tasarimlar(_film(tmp_path), cont, "characters", "reis", "", llm=lambda *a: [_alanlar("characters")])[0]["desc_en"]
+
+
+def _mekan_film(tmp_path):
+    film = tmp_path / "film"
+    (film / "02_senaryo").mkdir(parents=True)
+    (film / "02_senaryo" / "senaryo.json").write_text(json.dumps({"sahneler": [
+        {"id": "s03", "mekan": "boatyard_quay", "saat": "night", "karakterler": [], "nesneler": ["ottoman_war_galleon", "parchment_map"],
+         "olay": "Kalyon rıhtımda bekler."}]}), encoding="utf-8")
+    return film
+
+
+MEKAN_CONT = {"locations": {"boatyard_quay": {"description": "Shipyard quay, foggy"}},
+              "objects": {"ottoman_war_galleon": {"description": "black three-masted war galleon", "tur": "tasit"},
+                          "parchment_map": {"description": "parchment map"}}}
+
+
+def test_mekan_plakasi_sahnesine_bagli_nesneyi_anan_secenegi_eler(tmp_path):
+    """Olculdu: 'boatyard_quay' icin 'mooring area alongside hulls', 'large volume for vessel movement' yazildi. Plaka bostur:
+    sahneye bagli nesnenin adi (galleon, map) ve gemi ise es anlamlilari (ship, vessel, hull) plaka tarifine giremez."""
+    secenekler = [_alanlar("locations", 1, mimari="mooring area alongside hulls"),
+                  _alanlar("locations", 2, olcek="large volume for vessel movement"),
+                  _alanlar("locations", 3, ayirt="a parchment map pinned to a post"),
+                  {**_alanlar("locations", 4), "olcek_tr": "büyük gemi için geniş alan"},
+                  _alanlar("locations", 5, mimari="stone quay of a shipyard, about eighty metres long")]
+    sonuc = ko.tasarimlar(_mekan_film(tmp_path), MEKAN_CONT, "locations", "boatyard_quay", "", llm=lambda *a: secenekler)
+    assert [s["title_tr"] for s in sonuc] == ["Tasarım 5"]                     # 'shipyard' gemi adi degildir
+
+
+def test_mekan_talimati_alani_olcuyle_tarif_ettirir_ve_istem_bagli_nesneleri_yasak_diye_soyler(tmp_path):
+    assert "never name what will occupy it" in ko.profil.sistem("locations")
+    mesajlar = []
+    ko.tasarimlar(_mekan_film(tmp_path), MEKAN_CONT, "locations", "boatyard_quay", "", llm=lambda s, k, t, sema: mesajlar.append(k) or [])
+    assert "DO NOT NAME" in mesajlar[0] and "galleon" in mesajlar[0]
+
+
+def test_nesnede_bos_sozcuklu_bicim_ya_da_parca_elenir(tmp_path):
+    """Olculdu (toplu akis, ince kanit): 'cannon_barrels' icin 'cylinder shapes in formation ... one unit' yazildi."""
+    cont = {"objects": {"cannon_barrels": {"description": "Bronze cannon barrels"}}}
+    secenekler = [_alanlar("objects", 1, bicim="cylinder shapes in formation"), _alanlar("objects", 2, parcalar="one unit"),
+                  _alanlar("objects", 3, bicim="long tapered bronze cannon barrel with flared muzzle", parcalar="one barrel, two trunnions")]
+    sonuc = ko.tasarimlar(_film(tmp_path), cont, "objects", "cannon_barrels", "", llm=lambda *a: secenekler)
+    assert [s["title_tr"] for s in sonuc] == ["Tasarım 3"]
+    assert "ONE" in ko.profil.sistem("objects") and "real parts" in ko.profil.sistem("objects")

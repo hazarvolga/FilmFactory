@@ -32,6 +32,11 @@ MAX_PLAN, MAX_HIKAYE, MAX_KARDES, MAX_SAHNE, MAX_ONERI = 5, 4, 6, 6, 3
 MAX_AD_SOZCUK = 4      # daha uzun etiket bir ad degil cumledir
 MIN_KISI_ADI_SOZCUK = 2   # karakterde tek sozcuk unvandir ('Kaptan'): ad kimlikten turetilir
 SICAKLIKLAR = (0.5, 0.8, 0.9)
+GEMI_ADLARI = ("ship", "vessel", "hull", "warship", "galleon", "boat")      # plakada gemi anilmaz (bagli nesne gemiyse)
+GEMI_KOKLERI_TR = ("gemi", "kalyon", "tekne")
+GIYSI = re.compile(r"\b(cloth\w*|wear\w*|dress\w*|robe\w*|cloak\w*|shroud\w*|armou?r\w*|coat|kaftan|caftan|uniform\w*|tunic\w*|"
+                   r"giy\w*|giysi\w*|kiyafet\w*|kıyafet\w*|zirh\w*|zırh\w*|pelerin\w*|kefen\w*|aba\w*|kaftan\w*)\b", re.IGNORECASE)
+BOS_SOZCUK = re.compile(r"\b(shapes?|units?|items?|objects?|things?|elements?)\b", re.IGNORECASE)
 LLM_HATALARI = (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError)
 
 _TR_KATLA = str.maketrans("çğıöşüâîÇĞİÖŞÜ", "cgiosuaicgiosu")
@@ -89,6 +94,36 @@ def _sahneler(film: Path, group: str, item_id: str) -> list[str]:
     return [_sahne_satiri(s, group) for s in sahneler if isinstance(s, dict) and item_id in _liste(s.get(alan))][:MAX_SAHNE]
 
 
+def _bagli_nesneler(film: Path, item_id: str) -> list[str]:
+    """Bir mekanin sahnelerine ve planlarina bagli nesne kimlikleri (plaka bostur: bunlar tarifte anilmaz)."""
+    sahneler = _json(film / "02_senaryo" / "senaryo.json").get("sahneler") or []
+    planlar = _json(film / "03_previz" / "shotlist.json").get("shots") or []
+    idler = [n for s in sahneler if isinstance(s, dict) and item_id in _liste(s.get("mekan")) for n in _liste(s.get("nesneler"))]
+    idler += [n for s in planlar if isinstance(s, dict) and item_id in _liste(s.get("location")) for n in _liste(s.get("props"))]
+    return list(dict.fromkeys(idler))
+
+
+def _yasak_adlar(cont: dict[str, Any], nesneler: list[str]) -> tuple[list[str], list[str]]:
+    """(Ingilizce adlar, Turkce kokler): her bagli nesnenin ana adi (kimligin son sozcugu); gemi ise es anlamlilari da."""
+    en: list[str] = []
+    tr: list[str] = []
+    for oid in nesneler:
+        ana = [w for w in oid.split("_") if len(w) >= 3][-1:]
+        gemi = _sureklilik.gemi_mi(oid.replace("_", " "), _kayit(cont, "objects", oid).get("description"))
+        en += [*ana, *(GEMI_ADLARI if gemi else ())]
+        tr += GEMI_KOKLERI_TR if gemi else ()
+    return list(dict.fromkeys(en)), list(dict.fromkeys(tr))
+
+
+def _plaka_temiz(ham: dict[str, Any], yasak_en: list[str], yasak_tr: list[str]) -> bool:
+    """Mekan plakasi tarifinde bagli nesnenin adi gecmiyor mu? ('shipyard' serbest: sozcuk sinirina bakilir.)"""
+    ingilizce = " ".join(str(v) for k, v in ham.items() if k != "title_tr" and not k.endswith("_tr")).lower()
+    turkce = " ".join(str(v) for k, v in ham.items() if k == "title_tr" or k.endswith("_tr")).translate(_TR_KATLA).lower()
+    if yasak_en and re.search(r"\b(?:" + "|".join(re.escape(w.rstrip("s")) for w in yasak_en) + r")(?:s|es)?\b", ingilizce):
+        return False
+    return not (yasak_tr and re.search(r"\b(?:" + "|".join(yasak_tr) + r")\w*", turkce))
+
+
 def baglam_topla(film: Path, cont: dict[str, Any], group: str, item_id: str) -> dict[str, Any]:
     """Kartin kimligi, senaryo sahneleri, plan satirlari, hikaye cumleleri, donem ve kardes kartlar."""
     kayit = _kayit(cont, group, item_id)
@@ -105,7 +140,8 @@ def baglam_topla(film: Path, cont: dict[str, Any], group: str, item_id: str) -> 
     return {"sahneler": _sahneler(film, group, item_id), "planlar": planlar[:MAX_PLAN], "hikaye": hikaye,
             "donem": str(cont.get("donem") or "").strip(), "mevcut_en": str(kayit.get("description") or "").strip(),
             "etiket_tr": etiket, "tur": str(kayit.get("tur") or "").strip(), "kardesler": kardes,
-            "kayitli": str(kayit.get("kayitli") or "").strip()}
+            "kayitli": str(kayit.get("kayitli") or "").strip(),
+            "yasak_adlar": _yasak_adlar(cont, _bagli_nesneler(film, item_id)) if group == "locations" else ([], [])}
 
 
 def kullanici_mesaji(group: str, item_id: str, b: dict[str, Any], uyari: str = "") -> str:
@@ -123,6 +159,9 @@ def kullanici_mesaji(group: str, item_id: str, b: dict[str, Any], uyari: str = "
     if b["kardesler"]:
         satirlar.append("OTHER ITEMS IN THE SAME GROUP (do NOT describe or name these):\n- "
                         + "\n- ".join(f"{k}: {v}" for k, v in b["kardesler"].items()))
+    if b.get("yasak_adlar") and b["yasak_adlar"][0]:
+        satirlar.append("DO NOT NAME these in any field, in English or Turkish (the plate is empty; describe space by size only): "
+                        + ", ".join(b["yasak_adlar"][0]))
     satirlar.append(f"Write the 3 alternative designs for {item_id} ONLY. Fill every field.")
     return "\n\n".join(satirlar + ([uyari] if uyari else []))
 
@@ -189,12 +228,18 @@ def _ad(group: str, item_id: str, etiket: str) -> str:
     return etiket if 0 < sozcuk <= MAX_AD_SOZCUK else ""
 
 
-def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Llm | None, adet: int) -> tuple[list[dict[str, str]], dict[str, Any], bool]:
+def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Llm | None, adet: int,
+             current_text: str = "") -> tuple[list[dict[str, str]], dict[str, Any], bool]:
     """(gecerli tasarimlar, baglam, model_hatasi). En cok `adet` tasarim toplanana kadar SICAKLIKLAR boyunca sorar."""
     b = {**baglam_topla(film, cont, group, item_id), "etiket_tam": str(_kayit(cont, group, item_id).get("tr") or "").strip()}
     yabanci = _yabanci(cont, group, item_id, b["donem"])
     sayilar = _parca_sayilari(b["mevcut_en"], b["donem"]) if group == "objects" else set()
     hayvan = group == "characters" and b["tur"] == "hayvan"
+    # Yaratikta giysi yalniz kartin tarifi anarsa: model kiyafet alanina 'vapor form' gibi uydurma yazar, tarife girmez.
+    giysisiz_yaratik = (group == "characters" and b["tur"] == "yaratik"
+                        and not GIYSI.search(" ".join((b["mevcut_en"], b["kayitli"], b["etiket_tam"], current_text))))
+    atla = frozenset({"kiyafet"}) if giysisiz_yaratik else frozenset()
+    yasak_en, yasak_tr = b["yasak_adlar"]
     sistem, sema = profil.sistem(group), profil.sema(group)
     ad = _ad(group, item_id, b["etiket_tr"])
     cagir = llm or (lambda *a: yerel_llm(*a))        # cagri aninda bakilir: testler `yerel_llm`i degistirebilir
@@ -211,7 +256,11 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
             return kabul[:adet], b, True
         gorulen = {_anahtar(o) for o in kabul}
         for ham in ham_liste or []:
-            derlenen = profil.derle(group, ham)
+            derlenen = profil.derle(group, ham, atla)
+            if group == "locations" and isinstance(ham, dict) and not _plaka_temiz(ham, yasak_en, yasak_tr):
+                continue
+            if group == "objects" and isinstance(ham, dict) and BOS_SOZCUK.search(f"{ham.get('bicim', '')} {ham.get('parcalar', '')}"):
+                continue
             if not derlenen or not _uygun(ham, derlenen, yabanci, sayilar) or _anahtar(derlenen) in gorulen:
                 continue
             if hayvan and _sureklilik.HAYVANA_YASAK.search(derlenen["desc_en"]):      # hayvana giysi / insan ozelligi yazilmaz
@@ -226,12 +275,12 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
 def tasarimlar(film: Path, cont: dict[str, Any], group: str, item_id: str, current_text: str = "",
                llm: Llm | None = None, adet: int = MAX_ONERI) -> list[dict[str, str]]:
     """Yalniz GECERLI tasarimlar (bos olabilir; yedek uydurulmaz). `llm` verilmezse yerel dil modeli kullanilir."""
-    return _tasarla(film, cont, group, item_id, llm, adet)[0]
+    return _tasarla(film, cont, group, item_id, llm, adet, current_text)[0]
 
 
 def oner(film: Path, cont: dict[str, Any], group: str, item_id: str, current_text: str, llm: Llm | None = None) -> list[dict[str, str]]:
     """'AI ile Oner': en cok 3 tasarim; hic gecerli tasarim yoksa yalniz "mevcut tarif + donem" tek onerisi."""
-    kabul, b, _ = _tasarla(film, cont, group, item_id, llm, MAX_ONERI)
+    kabul, b, _ = _tasarla(film, cont, group, item_id, llm, MAX_ONERI, current_text)
     return kabul or [tek_oneri(item_id, current_text, b)]
 
 

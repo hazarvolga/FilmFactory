@@ -227,7 +227,7 @@ def test_tek_oneri_donemi_ikinci_kez_eklemez(tmp_path):
 def test_mekan_tarifi_insansiz_biter(tmp_path):
     mekan = _tr({"title_tr": "Sisli rıhtım", "ortam": "exterior waterfront shipyard quay",
              "mimari": "long stone quay with timber slipways", "malzeme": "wet granite blocks and tarred oak planks",
-             "olcek": "wide open quay large enough for a moored warship", "atmosfer": "dense low fog", "ayirt": "iron mooring rings"})
+             "olcek": "wide open quay about ninety metres long", "atmosfer": "dense low fog", "ayirt": "iron mooring rings"})
     llm, cagrilar = _kayitci([[mekan], [], []])
     sonuc = cs.oner(_film(tmp_path), CONT, "locations", "boatyard_quay", "", llm=llm)
     assert sonuc[0]["desc_en"].endswith("no people") and "long stone quay" in sonuc[0]["desc_en"]
