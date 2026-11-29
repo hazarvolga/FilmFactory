@@ -41,22 +41,24 @@ def glb_varliklari_bul(film_dir, shot=None):
             hedef_adlar.add(str(shot["location"]).strip().lower())
 
     bulunan = []
+    gorulen = set()
     gruplar = [("nesne", "object"), ("karakter", "character"), ("mekan", "location")]
     for klasor, rol in gruplar:
-        glb_dir = ref_kok / klasor / "_glb"
-        if not glb_dir.is_dir():
-            continue
-        for p in sorted(glb_dir.glob("*.glb")):
-            if not p.is_file() or p.stat().st_size == 0 or p.stat().st_size > MAX_GLB_BYTES:
+        for glb_dir in (ref_kok / klasor / "_glb", ref_kok / klasor):
+            if not glb_dir.is_dir():
                 continue
-            stem_low = p.stem.lower()
-            eslesti = any(h and (h in stem_low or stem_low in h) for h in hedef_adlar)
-            bulunan.append({
-                "ad": p.stem,
-                "rol": rol,
-                "path": p,
-                "eslesti": eslesti,
-            })
+            for p in sorted(glb_dir.glob("*.glb")):
+                if p.resolve() in gorulen or not p.is_file() or p.stat().st_size == 0 or p.stat().st_size > MAX_GLB_BYTES:
+                    continue
+                gorulen.add(p.resolve())
+                stem_low = p.stem.lower()
+                eslesti = any(h and (h in stem_low or stem_low in h) for h in hedef_adlar)
+                bulunan.append({
+                    "ad": p.stem,
+                    "rol": rol,
+                    "path": p,
+                    "eslesti": eslesti,
+                })
     # Once planla eslesenler, sonra mekan -> nesne -> karakter sirasi
     rol_sira = {"location": 0, "object": 1, "character": 2}
     bulunan.sort(key=lambda x: (0 if x["eslesti"] else 1, rol_sira.get(x["rol"], 9), x["ad"]))

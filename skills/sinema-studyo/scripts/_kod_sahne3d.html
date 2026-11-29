@@ -76,17 +76,96 @@ const rimLight = new THREE.DirectionalLight(ortam === 'gece_sis' ? 0xffa84c : 0x
 rimLight.position.set(-11, 8, -10);
 scene.add(rimLight);
 
-// Ground plane (skip in transparent overlay mode)
+// Procedural wet cobblestone ground texture (realistic specular street reflections)
+function makeWetCobbleTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  let s = 4409;
+  const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  g.fillStyle = '#121519';
+  g.fillRect(0, 0, 512, 512);
+  const rows = 20, cols = 14, rh = 512 / rows, cw = 512 / cols;
+  for (let row = 0; row < rows; row++) {
+    const off = (row % 2) * (cw * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      const v = 26 + Math.floor(r() * 24);
+      g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+      g.fillRect(col * cw + off + 1.5, row * rh + 1.5, cw - 3, rh - 3);
+    }
+  }
+  for (let i = 0; i < 14; i++) {
+    const x = r() * 512, y = r() * 512, rad = 30 + r() * 80;
+    const gr = g.createRadialGradient(x, y, 4, x, y, rad);
+    gr.addColorStop(0, 'rgba(5, 9, 14, 0.62)');
+    gr.addColorStop(1, 'rgba(5, 9, 14, 0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 16);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Ground plane + flickering sodium PointLight streetlamps + dramatic SpotLight beam
+const streetLamps = [];
+let heroSpot = null;
+let heroBeam = null;
+
 if (!CFG.overlay) {
+  const cobbleTex = makeWetCobbleTexture();
   const groundMat = new THREE.MeshStandardMaterial({
-    color: ortam === 'gun_isigi' ? 0x5a5f64 : 0x161a1f,
-    roughness: 0.45,
-    metalness: 0.16,
+    map: ortam === 'gece_sis' ? cobbleTex : null,
+    color: ortam === 'gun_isigi' ? 0x6b7075 : (ortam === 'gece_sis' ? 0xcfd6de : 0x181c22),
+    roughness: ortam === 'gece_sis' ? 0.34 : 0.48,
+    metalness: ortam === 'gece_sis' ? 0.24 : 0.16,
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
+
+  if (ortam === 'gece_sis' || ortam === 'altin_saat') {
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.55, metalness: 0.65 });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffb95a });
+    const coords = [[-8.5, -5.5], [8.5, -5.5], [-9.5, 6.5], [9.5, 6.5]];
+    for (let i = 0; i < coords.length; i++) {
+      const [lx, lz] = coords[i];
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 5.8, 8), poleMat);
+      pole.position.set(lx, 2.9, lz); scene.add(pole);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), bulbMat);
+      bulb.position.set(lx, 5.85, lz); scene.add(bulb);
+      const pl = new THREE.PointLight(0xffa43c, 24, 24, 1.65);
+      pl.position.set(lx, 5.55, lz);
+      scene.add(pl);
+      streetLamps.push({ light: pl, phase: i * 2.1 + 0.7 });
+    }
+    // Dramatic SpotLight + volumetric haze cone sweeping across the hero & crowd
+    heroSpot = new THREE.SpotLight(0xffe9c2, 65, 38, Math.PI / 5.2, 0.55, 1.25);
+    heroSpot.position.set(0.2, 1.15, 2.4);
+    heroSpot.target.position.set(0.0, 0.6, -12.0);
+    heroSpot.castShadow = true;
+    heroSpot.shadow.mapSize.set(1024, 1024);
+    scene.add(heroSpot);
+    scene.add(heroSpot.target);
+
+    heroBeam = new THREE.Mesh(
+      new THREE.ConeGeometry(2.8, 14, 24, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xffecc4,
+        transparent: true,
+        opacity: 0.085,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      })
+    );
+    heroBeam.rotation.x = Math.PI / 2;
+    heroBeam.position.set(0.2, 1.05, -4.6);
+    scene.add(heroBeam);
+  }
 }
 
 // Subtle floating dust/mist particles
@@ -178,10 +257,11 @@ async function loadAllAssets() {
         const row = Math.floor(cIdx / cols);
         const col = cIdx % cols;
         const spreadX = (col - (cols - 1) / 2) * 2.1 + (rnd() - 0.5) * 0.7;
-        const spreadZ = -1.2 - row * 2.2 + (rnd() - 0.5) * 0.8;
+        const spreadZ = -2.2 - row * 2.2 + (rnd() - 0.5) * 0.8;
         root.position.x += spreadX;
         root.position.z += spreadZ;
-        root.rotation.y += (rnd() - 0.5) * 0.35;
+        // Face forward (+Z toward the car & camera) with slight natural variation
+        root.rotation.y += Math.PI + (rnd() - 0.5) * 0.32;
       } else if (count > 1) {
         if (item.rol === 'location') {
           root.position.z -= 4.5;
@@ -236,6 +316,11 @@ function renderFrame(i) {
 
   for (const m of mixers) m.mixer.setTime(timeSec * m.speed + m.phaseOffset);
   for (const ag of crowdAgents) ag.root.position.z = ag.baseZ + timeSec * ag.walkSpeed;
+  for (let li = 0; li < streetLamps.length; li++) {
+    const sl = streetLamps[li];
+    const flick = li === 0 ? (Math.sin(timeSec * 17 + sl.phase) > 0.75 ? 0.3 : 1.0) : (0.9 + 0.1 * Math.sin(timeSec * 3.2 + sl.phase));
+    sl.light.intensity = 24 * flick;
+  }
   particles.rotation.y = timeSec * 0.04;
 
   const targetY = Math.min(2.6, camDist * 0.24);
