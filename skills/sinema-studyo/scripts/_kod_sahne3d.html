@@ -10,6 +10,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 const CFG = __CFG__;
 const W = CFG.width || 1920;
@@ -115,8 +116,20 @@ function base64ToArrayBuffer(b64) {
 }
 
 const mixers = [];
+const crowdAgents = [];
 const loader = new GLTFLoader();
 const assets = CFG.varliklar || [];
+const SURU_SAYISI = Math.max(1, Math.min(24, Number(CFG.suru_sayisi) || 1));
+const ANIM_KLIP = String(CFG.anim_klip || 'auto').toLowerCase();
+
+function pickAnimClip(clips) {
+  if (!clips || !clips.length) return null;
+  if (ANIM_KLIP !== 'auto') {
+    const match = clips.find((c) => (c.name || '').toLowerCase().includes(ANIM_KLIP));
+    if (match) return match;
+  }
+  return clips.find((c) => /walk|run|zombie/i.test(c.name || '')) || clips[0];
+}
 
 async function loadAllAssets() {
   const count = assets.length;
@@ -136,57 +149,79 @@ async function loadAllAssets() {
     const item = assets[idx];
     const buf = base64ToArrayBuffer(item.glb_b64);
     const gltf = await new Promise((resolve, reject) => loader.parse(buf, '', resolve, reject));
-    const root = gltf.scene || gltf.scenes?.[0];
-    if (!root) continue;
+    const baseRoot = gltf.scene || gltf.scenes?.[0];
+    if (!baseRoot) continue;
 
-    // Normalize scale by role and place cleanly on y = 0
-    const box = new THREE.Box3().setFromObject(root);
+    // Normalize scale by role
+    const box = new THREE.Box3().setFromObject(baseRoot);
     const size = box.getSize(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z, 0.001);
     const targetSize = item.rol === 'location' ? 9.0 : (item.rol === 'object' ? 3.8 : 2.1);
-    const s = targetSize / maxDim;
-    root.scale.setScalar(s);
+    const baseScale = targetSize / maxDim;
 
-    const box2 = new THREE.Box3().setFromObject(root);
-    const center = box2.getCenter(new THREE.Vector3());
-    root.position.x -= center.x;
-    root.position.z -= center.z;
-    root.position.y -= box2.min.y;
+    const clip = pickAnimClip(gltf.animations);
+    const copies = item.rol === 'character' ? SURU_SAYISI : 1;
 
-    // Spread multiple assets gracefully in a cinematic staging arc
-    if (count > 1) {
-      if (item.rol === 'location') {
-        root.position.z -= 4.5;
-      } else {
-        const spreadIdx = idx - (count - 1) / 2;
-        root.position.x += spreadIdx * 3.4;
-        root.position.z += Math.abs(spreadIdx) * 0.9;
-      }
-    }
+    for (let cIdx = 0; cIdx < copies; cIdx++) {
+      const root = cIdx === 0 ? baseRoot : SkeletonUtils.clone(baseRoot);
+      const scaleJitter = copies > 1 ? (0.90 + rnd() * 0.20) : 1.0;
+      root.scale.setScalar(baseScale * scaleJitter);
 
-    root.traverse((obj) => {
-      if (obj.isMesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-        if (obj.material && !obj.material.map && obj.material.roughness === undefined) {
-          obj.material = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.55, metalness: 0.15 });
+      const box2 = new THREE.Box3().setFromObject(root);
+      const center = box2.getCenter(new THREE.Vector3());
+      root.position.x -= center.x;
+      root.position.z -= center.z;
+      root.position.y -= box2.min.y;
+
+      if (copies > 1) {
+        const cols = Math.ceil(Math.sqrt(copies));
+        const row = Math.floor(cIdx / cols);
+        const col = cIdx % cols;
+        const spreadX = (col - (cols - 1) / 2) * 2.1 + (rnd() - 0.5) * 0.7;
+        const spreadZ = -1.2 - row * 2.2 + (rnd() - 0.5) * 0.8;
+        root.position.x += spreadX;
+        root.position.z += spreadZ;
+        root.rotation.y += (rnd() - 0.5) * 0.35;
+      } else if (count > 1) {
+        if (item.rol === 'location') {
+          root.position.z -= 4.5;
+        } else {
+          const spreadIdx = idx - (count - 1) / 2;
+          root.position.x += spreadIdx * 3.4;
+          root.position.z += Math.abs(spreadIdx) * 0.9;
         }
       }
-    });
-    scene.add(root);
 
-    // Automatic skeletal animation support when rigged .glb files are provided
-    if (gltf.animations && gltf.animations.length > 0) {
-      const mixer = new THREE.AnimationMixer(root);
-      mixer.clipAction(gltf.animations[0]).play();
-      mixers.push(mixer);
+      root.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          if (obj.material && !obj.material.map && obj.material.roughness === undefined) {
+            obj.material = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.55, metalness: 0.15 });
+          }
+        }
+      });
+      scene.add(root);
+
+      // Automatic skeletal animation (Mixamo / Meshy / Blender rigged .glb) with per-clone phase offset
+      if (clip) {
+        const mixer = new THREE.AnimationMixer(root);
+        const action = mixer.clipAction(clip);
+        action.play();
+        const phaseOffset = copies > 1 ? rnd() * (clip.duration || 1.5) : 0;
+        const speed = copies > 1 ? (0.82 + rnd() * 0.36) : 1.0;
+        mixers.push({ mixer, phaseOffset, speed });
+        if (copies > 1 && ANIM_KLIP !== 'idle') {
+          crowdAgents.push({ root, baseZ: root.position.z, walkSpeed: 0.55 * speed });
+        }
+      }
+
+      const finalBox = new THREE.Box3().setFromObject(root);
+      const sphere = finalBox.getBoundingSphere(new THREE.Sphere());
+      maxRadius = Math.max(maxRadius, sphere.radius + sphere.center.length());
     }
-
-    const finalBox = new THREE.Box3().setFromObject(root);
-    const sphere = finalBox.getBoundingSphere(new THREE.Sphere());
-    maxRadius = Math.max(maxRadius, sphere.radius + sphere.center.length());
   }
-  return Math.max(4.5, Math.min(18.0, maxRadius * 1.45));
+  return Math.max(4.5, Math.min(20.0, maxRadius * 1.45));
 }
 
 function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
@@ -199,7 +234,8 @@ function renderFrame(i) {
   const e = easeInOut(t);
   const timeSec = i / FPS;
 
-  for (const m of mixers) m.setTime(timeSec);
+  for (const m of mixers) m.mixer.setTime(timeSec * m.speed + m.phaseOffset);
+  for (const ag of crowdAgents) ag.root.position.z = ag.baseZ + timeSec * ag.walkSpeed;
   particles.rotation.y = timeSec * 0.04;
 
   const targetY = Math.min(2.6, camDist * 0.24);

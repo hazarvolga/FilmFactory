@@ -111,6 +111,13 @@ export interface KeyframeCandidate {
   active: boolean;
 }
 
+export interface Sahne3DParams {
+  kamera?: 'orbit' | 'dolly' | 'crane' | 'push_in' | 'low_angle';
+  ortam?: 'gece_sis' | 'studyo_karanlik' | 'altin_saat' | 'gun_isigi';
+  suru_sayisi?: number;
+  anim_klip?: 'auto' | 'walk' | 'run' | 'idle';
+}
+
 export interface ShotItem {
   id: string;
   scene: number | null;
@@ -118,6 +125,7 @@ export interface ShotItem {
   engine: string;
   kod_sablon?: 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari' | 'sahne3d';
   mimari?: MimariParams;
+  sahne3d?: Sahne3DParams;
   latest_kod_mp4?: string | null;
   kod_take_count?: number;
   size: string;

@@ -460,7 +460,32 @@ def link_shots(slug: str, links: list[dict[str, Any]]) -> list[str]:
 
 
 VALID_ENGINES = ("h3", "kod")
-VALID_KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari")
+VALID_KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
+SAHNE3D_SECIM = {
+    "kamera": ("orbit", "dolly", "crane", "push_in", "low_angle"),
+    "ortam": ("gece_sis", "studyo_karanlik", "altin_saat", "gun_isigi"),
+    "anim_klip": ("auto", "walk", "run", "idle"),
+}
+
+
+def sahne3d_dogrula(ham: dict[str, Any]) -> dict[str, Any]:
+    """3B Sahne (.glb + Three.js) plan parametrelerini dogrular."""
+    temiz: dict[str, Any] = {}
+    for k, opts in SAHNE3D_SECIM.items():
+        if k in ham:
+            v = str(ham[k]).strip().lower()
+            if v not in opts:
+                raise HTTPException(status_code=422, detail=f"sahne3d.{k} gecersiz: {v}")
+            temiz[k] = v
+    if "suru_sayisi" in ham:
+        try:
+            n = int(ham["suru_sayisi"])
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="sahne3d.suru_sayisi tamsayi olmali.") from None
+        if not 1 <= n <= 24:
+            raise HTTPException(status_code=422, detail="sahne3d.suru_sayisi 1..24 araliginda olmali.")
+        temiz["suru_sayisi"] = n
+    return temiz
 # kod 'mimari' (three.js) plan parametreleri: skills/sinema-studyo/scripts/_kod_mimari.py ile ayni sinirlar
 MIMARI_SAYI = {"kat": (3, 120, int), "kat_yuksekligi": (2.8, 6.0, float), "genislik": (8.0, 120.0, float),
                "derinlik": (8.0, 120.0, float), "modul": (0.8, 6.0, float)}
@@ -501,6 +526,7 @@ def update_shot_meta(
     props: list[str] | None = None,
     kod_sablon: str | None = None,
     mimari: dict[str, Any] | None = None,
+    sahne3d: dict[str, Any] | None = None,
     kamera: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Updates per-shot engine (h3|kod), kod_sablon, and/or continuity links (location, props) atomically in shotlist.json."""
@@ -531,6 +557,9 @@ def update_shot_meta(
 
     if mimari is not None:
         target["mimari"] = mimari_dogrula(mimari)
+
+    if sahne3d is not None:
+        target["sahne3d"] = sahne3d_dogrula(sahne3d)
 
     if location is not None:
         loc_clean = location.strip()

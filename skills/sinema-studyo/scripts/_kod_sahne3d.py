@@ -16,6 +16,7 @@ import _kod_mimari
 SABLON_HTML = Path(__file__).resolve().parent / "_kod_sahne3d.html"
 KAMERALAR = ("orbit", "dolly", "crane", "push_in", "low_angle")
 ORTAMLAR = ("gece_sis", "studyo_karanlik", "altin_saat", "gun_isigi")
+ANIM_KLIPLER = ("auto", "walk", "run", "idle")
 
 # Her sahne icin en fazla 6 .glb gomulur (HTML bellek guvenligi)
 MAX_GLB = 6
@@ -80,7 +81,14 @@ def _param_coz(shot):
     ortam = str(ham.get("ortam") or "gece_sis").strip().lower()
     if ortam not in ORTAMLAR:
         ortam = "gece_sis"
-    return {"kamera": kamera, "ortam": ortam}
+    try:
+        suru = max(1, min(24, int(ham.get("suru_sayisi") or 1)))
+    except (TypeError, ValueError):
+        suru = 1
+    anim_klip = str(ham.get("anim_klip") or "auto").strip().lower()
+    if anim_klip not in ANIM_KLIPLER:
+        anim_klip = "auto"
+    return {"kamera": kamera, "ortam": ortam, "suru_sayisi": suru, "anim_klip": anim_klip}
 
 
 def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
@@ -117,6 +125,8 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
         "overlay": bool(overlay),
         "kamera": p["kamera"],
         "ortam": p["ortam"],
+        "suru_sayisi": p["suru_sayisi"],
+        "anim_klip": p["anim_klip"],
         "baslik": str(shot.get("purpose") or shot.get("id") or "3B Sahne"),
         "varliklar": glb_items,
     }

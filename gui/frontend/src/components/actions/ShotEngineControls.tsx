@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../../api';
-import type { MimariParams, StoryboardData } from '../../types';
+import type { MimariParams, Sahne3DParams, StoryboardData } from '../../types';
 import { MimariParamsForm } from './MimariParamsForm';
 
 export type KodSablon = 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari' | 'sahne3d';
@@ -12,6 +12,7 @@ interface Props {
   engine: string;
   kodSablon?: KodSablon;
   mimari?: MimariParams;
+  sahne3d?: Sahne3DParams;
   compact?: boolean;
   showTemplateSelect?: boolean;
   notify: (msg: string) => void;
@@ -37,6 +38,7 @@ export function ShotEngineControls({
   engine,
   kodSablon,
   mimari,
+  sahne3d,
   compact = false,
   showTemplateSelect = false,
   notify,
@@ -195,6 +197,84 @@ export function ShotEngineControls({
       )}
       {isKod && isMimari && !compact && (
         <MimariParamsForm slug={slug} shotId={shotId} value={mimari} notify={notify} onUpdated={onUpdated} />
+      )}
+      {isKod && isSahne3d && !compact && (
+        <div className="kod-action-row" style={{ marginTop: 6, flexWrap: 'wrap' }}>
+          <select
+            className="shot-file-select mono"
+            aria-label={`${shotId} 3B kamera`}
+            value={sahne3d?.kamera || 'orbit'}
+            onChange={async (e) => {
+              const next: Sahne3DParams = { ...sahne3d, kamera: e.target.value as Sahne3DParams['kamera'] };
+              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
+                method: 'PATCH',
+                body: JSON.stringify({ sahne3d: next }),
+              });
+              onUpdated?.(res.storyboard);
+            }}
+          >
+            <option value="orbit">Kamera: Orbit</option>
+            <option value="dolly">Kamera: Dolly</option>
+            <option value="crane">Kamera: Crane</option>
+            <option value="push_in">Kamera: Push-In</option>
+            <option value="low_angle">Kamera: Alçak Açı</option>
+          </select>
+          <select
+            className="shot-file-select mono"
+            aria-label={`${shotId} 3B ortam`}
+            value={sahne3d?.ortam || 'gece_sis'}
+            onChange={async (e) => {
+              const next: Sahne3DParams = { ...sahne3d, ortam: e.target.value as Sahne3DParams['ortam'] };
+              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
+                method: 'PATCH',
+                body: JSON.stringify({ sahne3d: next }),
+              });
+              onUpdated?.(res.storyboard);
+            }}
+          >
+            <option value="gece_sis">Ortam: Gece Sis</option>
+            <option value="studyo_karanlik">Ortam: Karanlık Stüdyo</option>
+            <option value="altin_saat">Ortam: Altın Saat</option>
+            <option value="gun_isigi">Ortam: Gün Işığı</option>
+          </select>
+          <select
+            className="shot-file-select mono"
+            aria-label={`${shotId} sürü sayısı`}
+            value={String(sahne3d?.suru_sayisi || 1)}
+            onChange={async (e) => {
+              const next: Sahne3DParams = { ...sahne3d, suru_sayisi: Number(e.target.value) };
+              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
+                method: 'PATCH',
+                body: JSON.stringify({ sahne3d: next }),
+              });
+              onUpdated?.(res.storyboard);
+            }}
+          >
+            <option value="1">Karakter: 1 (Tek)</option>
+            <option value="4">Sürü: 4 (SkeletonUtils)</option>
+            <option value="8">Sürü: 8 (SkeletonUtils)</option>
+            <option value="12">Sürü: 12 (SkeletonUtils)</option>
+            <option value="20">Sürü: 20 (Kalabalık)</option>
+          </select>
+          <select
+            className="shot-file-select mono"
+            aria-label={`${shotId} animasyon klibi`}
+            value={sahne3d?.anim_klip || 'auto'}
+            onChange={async (e) => {
+              const next: Sahne3DParams = { ...sahne3d, anim_klip: e.target.value as Sahne3DParams['anim_klip'] };
+              const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
+                method: 'PATCH',
+                body: JSON.stringify({ sahne3d: next }),
+              });
+              onUpdated?.(res.storyboard);
+            }}
+          >
+            <option value="auto">Animasyon: Otomatik</option>
+            <option value="walk">Animasyon: Walk (Yürü)</option>
+            <option value="run">Animasyon: Run (Koş)</option>
+            <option value="idle">Animasyon: Idle (Bekle)</option>
+          </select>
+        </div>
       )}
     </div>
   );

@@ -339,6 +339,7 @@ export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobSt
                   engine={shot.engine}
                   kodSablon={shot.kod_sablon}
                   mimari={shot.mimari}
+                  sahne3d={shot.sahne3d}
                   showTemplateSelect
                   notify={notify}
                   onUpdated={setStoryboard}
