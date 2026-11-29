@@ -60,6 +60,15 @@ _CLOUD_PROVIDERS: list[dict[str, Any]] = [
         "auth_type": "cli_oauth",
     },
     {
+        "id": "meshy_3d",
+        "name": "Meshy 3D API (Rigged .glb & PBR)",
+        "role": "Görselden 3B Model + Otomatik İskelet (Auto-Rig)",
+        "env_var": "MESHY_API_KEY",
+        "docs_url": "https://www.meshy.ai/",
+        "pricing_hint": "Mixamo animasyonlu yürüyen karakterler & PBR .glb için",
+        "auth_type": "api_key",
+    },
+    {
         "id": "elevenlabs",
         "name": "ElevenLabs (Bulut Ses & Dublaj)",
         "role": "Çok Dilli Stüdyo TTS & Ses Klonlama",

@@ -315,6 +315,26 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
   const missingTr = all.filter((x) => !trOf(x.v) && enOf(x.v)).length;
   const missingPrev = all.filter((x) => !refOf(x.v) && !(cast?.adaylar[x.g][x.id]?.length)).length;
 
+  const uploadAssetGlb = async (group: Group, id: string, file: File) => {
+    setGlbBusyId(id);
+    try {
+      const res = await fetch(
+        `/api/projects/${encodeURIComponent(slug)}/cast/upload-glb?group=${encodeURIComponent(group)}&name=${encodeURIComponent(id)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file },
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `GLB yükleme hatası (${res.status})`);
+      }
+      notify(`${id} için 3D .glb modeli yüklendi (3B Sahne motorunda hazır).`);
+      await load();
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'GLB yüklenemedi');
+    } finally {
+      setGlbBusyId(null);
+    }
+  };
+
   return (
     <>
       <section className="panel cast-summary">
@@ -369,7 +389,10 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
             <div className="cast-grid">
               {entries.map(([id, v]) => {
                 const objMeta = g === 'objects' ? cast?.objects?.find((o) => o.id === id) : undefined;
+                const charMeta = g === 'characters' ? cast?.characters?.find((c) => c.id === id) : undefined;
+                const locMeta = g === 'locations' ? cast?.locations?.find((l) => l.id === id) : undefined;
                 const k = key(g, id);
+                const canGlb = g === 'objects' || g === 'characters' || g === 'locations';
                 return (
                   <CastCard
                     key={id}
@@ -378,12 +401,13 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     value={v}
                     candidates={cast?.adaylar[g][id] || []}
                     kritik={objMeta?.kritik}
-                    tur={g === 'objects' ? objMeta?.tur : g === 'characters' ? cast?.characters?.find((c) => c.id === id)?.tur : undefined}
+                    tur={g === 'objects' ? objMeta?.tur : charMeta?.tur}
                     isObject={g === 'objects'}
-                    glbRelPath={objMeta?.glb_rel_path}
+                    glbRelPath={objMeta?.glb_rel_path || (charMeta as { glb_rel_path?: string | null } | undefined)?.glb_rel_path || (locMeta as { glb_rel_path?: string | null } | undefined)?.glb_rel_path}
                     glbPreviews={objMeta?.glb_previews}
-                    glbWorking={g === 'objects' && glbBusyId === id}
+                    glbWorking={glbBusyId === id}
                     onGenerateGlb={g === 'objects' ? () => generateObjectGlb(id) : undefined}
+                    onUploadGlb={canGlb ? (file) => uploadAssetGlb(g, id, file) : undefined}
                     suggesting={suggestingKey === k}
                     suggestions={suggestionsByKey[k]}
                     onSuggest={() => suggestOne(g, id)}

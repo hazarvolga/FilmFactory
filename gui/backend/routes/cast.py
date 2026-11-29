@@ -207,6 +207,9 @@ async def get_cast(slug: str) -> dict[str, Any]:
                 glb_rel_path, glb_previews = read_object_glb_info(film, ad, e)
                 item["glb_rel_path"] = glb_rel_path
                 item["glb_previews"] = glb_previews
+            elif group in ("characters", "locations"):
+                glb_file = film / "01_bible" / "referans" / folder / "_glb" / f"{ad}.glb"
+                item["glb_rel_path"] = str(glb_file.relative_to(film)).replace("\\", "/") if glb_file.is_file() else None
             items.append(item)
         out[group] = items
     return out
@@ -572,3 +575,36 @@ async def post_object_glb(slug: str, body: ObjectGlbRequest) -> dict[str, Any]:
         is_gpu=True,
     )
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+
+
+_GLB_GROUP_DIR = {"characters": "karakter", "objects": "nesne", "locations": "mekan"}
+_MAX_GLB_UPLOAD = 35 * 1024 * 1024
+
+
+@router.post("/projects/{slug}/cast/upload-glb")
+async def upload_asset_glb(
+    slug: str,
+    group: str,
+    name: str,
+    request: Request,
+) -> dict[str, Any]:
+    """Meshy / Mixamo / Blender'dan gelen (rigged veya statik) .glb dosyasini projeye yukler."""
+    validate_slug(slug)
+    if group not in _GLB_GROUP_DIR:
+        raise HTTPException(status_code=422, detail="group yalniz characters, objects veya locations olabilir.")
+    if not AD_RE.match(name):
+        raise HTTPException(status_code=422, detail="Ad yalniz kucuk harf, rakam ve alt cizgi icermeli.")
+    data = await request.body()
+    if not data or len(data) < 12:
+        raise HTTPException(status_code=422, detail="Bos veya gecersiz .glb dosyasi.")
+    if len(data) > _MAX_GLB_UPLOAD:
+        raise HTTPException(status_code=413, detail="GLB dosyasi en fazla 35 MB olabilir.")
+    if data[:4] != b"glTF":
+        raise HTTPException(status_code=422, detail="Gecersiz GLB basligi (binary glTF bekleniyor).")
+    film = get_project_dir(slug)
+    glb_dir = film / "01_bible" / "referans" / _GLB_GROUP_DIR[group] / "_glb"
+    glb_dir.mkdir(parents=True, exist_ok=True)
+    target = glb_dir / f"{name}.glb"
+    target.write_bytes(data)
+    rel = str(target.relative_to(film)).replace("\\", "/")
+    return {"ok": True, "glb_rel_path": rel, "bytes": len(data)}

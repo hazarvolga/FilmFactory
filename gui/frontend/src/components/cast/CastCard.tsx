@@ -17,6 +17,7 @@ interface Props {
   glbPreviews?: string[];
   glbWorking?: boolean;
   onGenerateGlb?: () => void;
+  onUploadGlb?: (file: File) => void;
   /** AI ile Öner durumu ve dönen 3 öneri. */
   suggesting?: boolean;
   suggestions?: ContinuitySuggestion[];
@@ -44,6 +45,7 @@ export function CastCard({
   glbPreviews,
   glbWorking,
   onGenerateGlb,
+  onUploadGlb,
   suggesting,
   suggestions,
   onSuggest,
@@ -163,6 +165,25 @@ export function CastCard({
             >
               {glbWorking ? '3D üretiliyor…' : '3D .glb Üret'}
             </button>
+          )}
+          {onUploadGlb && (
+            <label
+              className="btn btn-sm"
+              style={{ cursor: 'pointer' }}
+              title="Meshy / Mixamo / Blender animasyonlu veya statik .glb 3B model yükle"
+            >
+              3D .glb Yükle
+              <input
+                type="file"
+                accept=".glb"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) onUploadGlb(f);
+                }}
+              />
+            </label>
           )}
           <button className="btn btn-sm" disabled={!candidates.length && !ref} onClick={onOpen}>
             {ref ? 'Aç' : candidates.length ? 'Seç ve kilitle' : 'Aç'}
