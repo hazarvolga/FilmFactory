@@ -293,3 +293,10 @@ def test_plan_ayarla_yazi_gonderir(monkeypatch: pytest.MonkeyPatch):
     calls = _kayitli_api(mod, monkeypatch)
     mod.plan_ayarla("film-x", "sc01_sh01", yazi={"baslik": "4D", "alt": "Zaman", "konum": "sag"})
     assert calls[0]["json_body"] == {"yazi": {"baslik": "4D", "alt": "Zaman", "konum": "sag"}}
+
+
+def test_plan_ayarla_sure_gonderir(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.plan_ayarla("film-x", "sc01_sh01", sure_s=7)
+    assert calls[0]["json_body"] == {"duration_s": 7}

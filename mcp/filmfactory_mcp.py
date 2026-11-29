@@ -244,6 +244,7 @@ def plan_ayarla(
     kod_sablon: KodSablon | None = None,
     sahne3d: dict[str, Any] | None = None,
     yazi: dict[str, Any] | None = None,
+    sure_s: float | None = None,
 ) -> dict[str, Any]:
     """Bir planın üretim motorunu (`h3` AI veya `kod`), kod şablonunu (`sahne3d` vb.) ve 3B sahne ayarlarını kaydeder.
 
@@ -256,6 +257,8 @@ def plan_ayarla(
 
     `yazi` planın kinetik yazı bindirmesidir: `{"baslik": ..., "alt": ..., "konum": "sol"|"sag"}`.
     Yazı kenar üçte bire oturur, modelin üstüne binmez; boş sözlük `{}` yazıyı kaldırır. Metinde uzun tire olmaz.
+
+    `sure_s` planın süresini saniye olarak ayarlar (0,5-120).
     """
     payload: dict[str, Any] = {}
     if engine is not None:
@@ -266,8 +269,10 @@ def plan_ayarla(
         payload["sahne3d"] = sahne3d
     if yazi is not None:
         payload["yazi"] = yazi
+    if sure_s is not None:
+        payload["duration_s"] = sure_s
     if not payload:
-        raise ValueError("En az bir alan (engine, kod_sablon, sahne3d veya yazi) verilmelidir.")
+        raise ValueError("En az bir alan (engine, kod_sablon, sahne3d, yazi veya sure_s) verilmelidir.")
     return _api("PATCH", f"/api/projects/{slug}/shots/{shot_id}/meta", json_body=payload, timeout=20.0)
 
 
