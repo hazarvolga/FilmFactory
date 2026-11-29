@@ -265,3 +265,31 @@ def test_kod_sablon_adlari_sunucunun_kabul_ettikleriyle_ayni():
     mod = _load_mod()
     assert _arac_enum(mod, "plan_ayarla", "kod_sablon") == GERCEK_SABLONLAR
     assert _arac_enum(mod, "kod_render_baslat", "sablon") == GERCEK_SABLONLAR
+
+
+# --- Kod render: tek plan ve yazi bindirmesi ---------------------------------
+
+def test_kod_render_baslat_plani_sunucunun_bekledigi_adla_gonderir(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.kod_render_baslat("film-x", "sc01_sh01")
+    govde = calls[0]["json_body"]
+    assert govde["plan"] == "sc01_sh01"
+    assert "shot_id" not in govde          # sunucu bu alani yok sayip TUM planlari render ediyordu
+    assert govde["sablon"] == "sahne3d" and govde["seviye"] == "1080p"
+
+
+def test_kod_render_baslat_yazi_bindirmesi(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.kod_render_baslat("film-x", "sc01_sh01", yazi=True)
+    govde = calls[0]["json_body"]
+    assert govde["plan"] == "sc01_sh01" and govde["yazi"] is True
+    assert "sablon" not in govde           # yazi bindirmesi kendi yerlesimini kullanir
+
+
+def test_plan_ayarla_yazi_gonderir(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.plan_ayarla("film-x", "sc01_sh01", yazi={"baslik": "4D", "alt": "Zaman", "konum": "sag"})
+    assert calls[0]["json_body"] == {"yazi": {"baslik": "4D", "alt": "Zaman", "konum": "sag"}}

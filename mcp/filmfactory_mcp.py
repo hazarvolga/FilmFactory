@@ -243,6 +243,7 @@ def plan_ayarla(
     engine: Literal["h3", "kod"] | None = None,
     kod_sablon: KodSablon | None = None,
     sahne3d: dict[str, Any] | None = None,
+    yazi: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Bir planın üretim motorunu (`h3` AI veya `kod`), kod şablonunu (`sahne3d` vb.) ve 3B sahne ayarlarını kaydeder.
 
@@ -250,7 +251,11 @@ def plan_ayarla(
     `kamera` (orbit, dolly, crane, push_in, low_angle), `ortam` (gece_sis, studyo_karanlik, altin_saat,
     gun_isigi), `kadraj` (standart, yuksek_yapi: kule gibi yüksek mekân modeli kadraja sığar),
     `anim_baslangic_s` (GLB animasyonunun plan başındaki saniyesi; verilmezse animasyon 0'dan döner),
-    `anim_klip` (auto, walk, run, idle), `suru_sayisi` (1-24).
+    `anim_klip` (auto, walk, run, idle), `suru_sayisi` (1-24), `ortam_son` (plan boyunca ışığın
+    geçeceği ortam; yalnız yuksek_yapi kadrajında).
+
+    `yazi` planın kinetik yazı bindirmesidir: `{"baslik": ..., "alt": ..., "konum": "sol"|"sag"}`.
+    Yazı kenar üçte bire oturur, modelin üstüne binmez; boş sözlük `{}` yazıyı kaldırır. Metinde uzun tire olmaz.
     """
     payload: dict[str, Any] = {}
     if engine is not None:
@@ -259,8 +264,10 @@ def plan_ayarla(
         payload["kod_sablon"] = kod_sablon
     if sahne3d is not None:
         payload["sahne3d"] = sahne3d
+    if yazi is not None:
+        payload["yazi"] = yazi
     if not payload:
-        raise ValueError("En az bir alan (engine, kod_sablon veya sahne3d) verilmelidir.")
+        raise ValueError("En az bir alan (engine, kod_sablon, sahne3d veya yazi) verilmelidir.")
     return _api("PATCH", f"/api/projects/{slug}/shots/{shot_id}/meta", json_body=payload, timeout=20.0)
 
 
@@ -270,14 +277,19 @@ def kod_render_baslat(
     shot_id: str,
     sablon: KodSablon = "sahne3d",
     seviye: Literal["1080p", "1440p", "4k"] = "1080p",
+    yazi: bool = False,
 ) -> dict[str, Any]:
-    """Bir plan için deterministik kod/3B (`sahne3d` vb.) video render işini başlatır."""
-    return _api(
-        "POST",
-        f"/api/projects/{slug}/kod/render",
-        json_body={"shot_id": shot_id, "sablon": sablon, "seviye": seviye},
-        timeout=30.0,
-    )
+    """Yalnız verilen plan için deterministik kod/3B (`sahne3d` vb.) video render işini başlatır.
+
+    `yazi=True` video yerine o planın kinetik yazı bindirmesini (saydam kareler) üretir; kurgu bunları
+    planın videosuna bindirir. Render başlatmadan önce yönetmenden onay alın.
+    """
+    govde: dict[str, Any] = {"plan": shot_id, "seviye": seviye}
+    if yazi:
+        govde["yazi"] = True
+    else:
+        govde["sablon"] = sablon
+    return _api("POST", f"/api/projects/{slug}/kod/render", json_body=govde, timeout=30.0)
 
 
 @mcp.tool()
