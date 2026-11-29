@@ -213,6 +213,12 @@ async def get_cast(slug: str) -> dict[str, Any]:
                 glb_b = film / "01_bible" / "referans" / folder / "_glb" / f"{ad}.glb"
                 glb_file = glb_a if glb_a.is_file() else (glb_b if glb_b.is_file() else None)
                 item["glb_rel_path"] = str(glb_file.relative_to(film)).replace("\\", "/") if glb_file else None
+                prev_dir = film / "01_bible" / "referans" / folder / f"{ad}__glb_onizleme" / "kareler"
+                item["glb_previews"] = (
+                    [str(p.relative_to(film)).replace("\\", "/") for p in sorted(prev_dir.glob("*.png"))[:3]]
+                    if prev_dir.is_dir()
+                    else []
+                )
             items.append(item)
         out[group] = items
     return out

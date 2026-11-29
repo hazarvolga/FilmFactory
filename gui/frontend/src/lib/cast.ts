@@ -19,7 +19,8 @@ export interface CastData {
     glb_rel_path?: string | null;
     glb_previews?: string[];
   }[];
-  characters?: { id: string; tur: string; tur_acik: boolean }[];
+  characters?: { id: string; tur: string; tur_acik: boolean; glb_rel_path?: string | null; glb_previews?: string[] }[];
+  locations?: { id: string; glb_rel_path?: string | null; glb_previews?: string[] }[];
 }
 
 /** Gerçekçilik kritik nesne: kaynak adayı (Commons künyesi), yapı kartı maddesi ve panel verisi. */

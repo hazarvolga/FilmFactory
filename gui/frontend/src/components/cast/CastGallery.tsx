@@ -390,6 +390,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
               {entries.map(([id, v]) => {
                 const objMeta = g === 'objects' ? cast?.objects?.find((o) => o.id === id) : undefined;
                 const charMeta = g === 'characters' ? cast?.characters?.find((c) => c.id === id) : undefined;
+                const locMeta = g === 'locations' ? cast?.locations?.find((l) => l.id === id) : undefined;
                 const k = key(g, id);
                 const canGlb = g === 'objects' || g === 'characters' || g === 'locations';
                 return (
@@ -402,8 +403,8 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     kritik={objMeta?.kritik}
                     tur={g === 'objects' ? objMeta?.tur : charMeta?.tur}
                     isObject={g === 'objects'}
-                    glbRelPath={objMeta?.glb_rel_path || (charMeta as { glb_rel_path?: string | null } | undefined)?.glb_rel_path}
-                    glbPreviews={objMeta?.glb_previews}
+                    glbRelPath={objMeta?.glb_rel_path || charMeta?.glb_rel_path || locMeta?.glb_rel_path}
+                    glbPreviews={objMeta?.glb_previews?.length ? objMeta.glb_previews : (charMeta?.glb_previews?.length ? charMeta.glb_previews : locMeta?.glb_previews)}
                     glbWorking={glbBusyId === id}
                     onGenerateGlb={canGlb ? () => generateAssetGlb(g, id) : undefined}
                     onUploadGlb={canGlb ? (file) => uploadAssetGlb(g, id, file) : undefined}
