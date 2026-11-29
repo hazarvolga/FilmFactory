@@ -38,6 +38,7 @@ class ShotMetaPatchRequest(BaseModel):
     kod_sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d"] | None = None
     mimari: dict[str, Any] | None = None
     sahne3d: dict[str, Any] | None = None
+    yazi: dict[str, Any] | None = None
     location: str | None = None
     props: list[str] | None = None
     characters: list[str] | None = None
@@ -127,6 +128,7 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         kod_sablon=body.kod_sablon,
         mimari=body.mimari,
         sahne3d=body.sahne3d,
+        yazi=body.yazi,
         location=body.location,
         props=body.props,
         characters=body.characters,

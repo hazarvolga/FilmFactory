@@ -18,6 +18,7 @@ lisansıyla sizin makinenize inen ayrı bileşendir.
 | rife-ncnn-vulkan | MIT | Optional prebuilt binary and RIFE models from the author's GitHub release, unpacked by you into `vendor/videoturko/tools/rife/`; used by `sinema.py bitir interp`. Not redistributed. Without it frame interpolation falls back to ffmpeg `minterpolate`. |
 | PySceneDetect (`scenedetect`) | BSD-3-Clause | Optional Python package (`pip install scenedetect`) used by `sinema.py kare split` to find cuts in an uploaded external clip. |
 | pysubs2 | MIT | Optional Python package (`pip install pysubs2`) used by `sinema.py dublaj srt --kelime` to write the word-highlighted `.ass` sidecar; without it only the `.srt` is written. |
+| Space Grotesk, IBM Plex Mono (fonts) | SIL Open Font License 1.1 | Bundled unmodified in `skills/sinema-studyo/templates/fonts/` with their `OFL.txt` files (from the Google Fonts repository); embedded into the generated HTML by `sinema.py kod --yazi` for kinetic title overlays. "Plex" is a Reserved Font Name of IBM Corp. |
 | cinecode (`capture.mjs`) | MIT | Optional external HTML Canvas 2D frame-capture script (`~/.claude/skills/cinecode/scripts/capture.mjs` or `CINECODE_CAPTURE`) invoked by `sinema.py kod`; not copied or bundled into FilmFactory. |
 
 `vendor/videoturko` (the Apple Silicon H3 pipeline) is a separate project and is not part of this repository.

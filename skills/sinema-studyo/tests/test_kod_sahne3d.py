@@ -198,3 +198,17 @@ def test_sablon_isik_gecisi_ve_yuzey_dokusu_isler():
     html = s3d.SABLON_HTML.read_text(encoding="utf-8")
     assert "CFG.ortam_son" in html and "function gokKaris(" in html and "function gokUygula(" in html
     assert "function yuzeyDokusuEkle(" in html
+
+
+def test_yazili_planda_model_yazinin_karsi_tarafina_kayar(tmp_path):
+    """Yazi kenar ucte birde durur; yuksek_yapi kadrajinda model karsi tarafa kaydirilir ki ustune binmesin."""
+    _mekan_glb(tmp_path, _glb({"asset": {}}))
+    shot = {"id": "sc01_sh01", "duration_s": 7, "sahne3d": {"kadraj": "yuksek_yapi"},
+            "yazi": {"baslik": "B I M", "konum": "sol"}}
+    assert _cfg(kod.html_uret(shot, "demo", "sahne3d", 640, 360, 24, film_dir=tmp_path))["yazi_konum"] == "sol"
+    shot["yazi"]["konum"] = "sag"
+    assert _cfg(kod.html_uret(shot, "demo", "sahne3d", 640, 360, 24, film_dir=tmp_path))["yazi_konum"] == "sag"
+    del shot["yazi"]
+    assert _cfg(kod.html_uret(shot, "demo", "sahne3d", 640, 360, 24, film_dir=tmp_path))["yazi_konum"] is None
+    html = s3d.SABLON_HTML.read_text(encoding="utf-8")
+    assert "CFG.yazi_konum" in html and "setViewOffset" in html

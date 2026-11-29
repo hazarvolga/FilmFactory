@@ -11,6 +11,7 @@ Dis arac: cinecode capture.mjs (CINECODE_CAPTURE veya ~/.claude/skills/cinecode/
 Ciktilar 04_cekim/takes/<shot_id>__kod__s<N>.mp4 ve 04_cekim/take-log.csv'ye yazilir.
 """
 import argparse
+import base64
 import datetime
 import hashlib
 import json
@@ -142,9 +143,44 @@ def siradaki_take(takes_dir, shot_id):
     return f"{shot_id}__kod__s{n}", n
 
 
+# Yazi bindirmesi (kinetik tipografi): plan sablonu degil, plandaki `yazi` alanindan uretilen saydam katman.
+# Kurgu `03_previz/kod/overlays/<plan>/` altindaki kareleri planin videosuna bindirir.
+YAZI_SABLON = "yazi"
+YAZI_KONUMLAR = ("sol", "sag")
+FONT_KOK = Path(__file__).resolve().parent.parent / "templates" / "fonts"
+YAZI_FONTLAR = (("Space Grotesk", "100 900", "SpaceGrotesk-Variable.ttf"), ("IBM Plex Mono", "500", "IBMPlexMono-Medium.ttf"))
+
+
+def yazi_coz(shot):
+    """Plandaki yazi bindirmesini temizler: {baslik, alt, konum}; baslik yoksa plan yazisizdir (None)."""
+    ham = shot.get("yazi") if isinstance(shot, dict) else None
+    if not isinstance(ham, dict):
+        return None
+    baslik = str(ham.get("baslik") or "").strip()
+    if not baslik:
+        return None
+    konum = str(ham.get("konum") or "").strip().lower()
+    return {"baslik": baslik, "alt": str(ham.get("alt") or "").strip(),
+            "konum": konum if konum in YAZI_KONUMLAR else YAZI_KONUMLAR[0]}
+
+
+def _font_css():
+    """Yazi tiplerini sayfaya gomulecek @font-face kurallari olarak dondurur (sayfa file:// ile acilir)."""
+    kurallar = []
+    for aile, agirlik, dosya in YAZI_FONTLAR:
+        yol = FONT_KOK / dosya
+        if not yol.is_file():
+            raise FileNotFoundError(f"yazi tipi bulunamadi: {yol}")
+        b64 = base64.b64encode(yol.read_bytes()).decode("ascii")
+        kurallar.append(
+            f"@font-face {{ font-family: '{aile}'; font-weight: {agirlik}; font-style: normal; "
+            f"src: url(data:font/ttf;base64,{b64}) format('truetype'); }}")
+    return "\n".join(kurallar)
+
+
 def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=False, film_dir=None):
     """Internetsiz, deterministik, capture.mjs sozlesmesine uygun Canvas 2D / Three.js HTML sahnesi uretir."""
-    if sablon not in SABLONLAR:
+    if sablon not in SABLONLAR and sablon != YAZI_SABLON:
         raise ValueError(f"bilinmeyen sablon: {sablon} (secenekler: {', '.join(SABLONLAR)})")
     sure = max(0.5, float(shot.get("duration_s") or 4.0))
     frames = max(1, round(sure * fps))
@@ -167,6 +203,7 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
         "etiket": metin["etiket"],
         "baslik": metin["baslik"],
         "aciklama": metin["aciklama"],
+        "yazi": yazi_coz(shot) if sablon == YAZI_SABLON else None,
         "colors": {
             "bg": renk["bg"],
             "accent": renk["accent"],
@@ -175,7 +212,8 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
         },
     }
     cfg_json = json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/")
-    return _HTML_SABLON.replace("__SINEMA_CFG__", cfg_json)
+    font_css = _font_css() if sablon == YAZI_SABLON else ""
+    return _HTML_SABLON.replace("/*__SINEMA_FONT__*/", font_css).replace("__SINEMA_CFG__", cfg_json)
 
 
 _HTML_SABLON = """<!doctype html>
@@ -185,6 +223,7 @@ _HTML_SABLON = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sinema Kod Sahnesi</title>
 <style>
+/*__SINEMA_FONT__*/
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
   canvas { display: block; width: 100vw; height: 100vh; object-fit: contain; }
 </style>
@@ -435,6 +474,95 @@ _HTML_SABLON = """<!doctype html>
     ctx.restore();
   }
 
+  // Yazi bindirmesi: sol ya da sag ucte birde, etiketsiz; baslik harf harf oturur, amber cizgi uzar,
+  // alt satir daktilo gibi yazilir, plan sonunda solar. Yapinin ustune binmez (orta bos kalir).
+  function drawYazi(frame) {
+    const y = CFG.yazi || { baslik: CFG.baslik, alt: CFG.aciklama, konum: 'sol' };
+    const t = frame / FPS;
+    const sure = FRAMES / FPS;
+    const sag = y.konum === 'sag';
+    const x0 = sag ? W * 0.935 : W * 0.065;
+    const maxW = W * 0.27;
+    const BASLIK_FONT = "'Space Grotesk', " + SANS;
+    const ALT_FONT = "'IBM Plex Mono', " + MONO;
+    ctx.clearRect(0, 0, W, H);
+
+    // Baslik boyutu: en uzun sozcuk kenar genisligine sigana kadar kuculur
+    let boy = 96 * S;
+    let satirlar = [];
+    for (; boy >= 40 * S; boy -= 4 * S) {
+      const f = `700 ${Math.round(boy)}px ${BASLIK_FONT}`;
+      satirlar = wrapLines(y.baslik, maxW, f, 4);
+      ctx.font = f;
+      if (satirlar.length <= 3 && satirlar.every((s) => ctx.measureText(s).width <= maxW)) break;
+    }
+    const baslikFont = `700 ${Math.round(boy)}px ${BASLIK_FONT}`;
+    const satirH = boy * 1.08;
+    const altFont = `500 ${Math.round(27 * S)}px ${ALT_FONT}`;
+    const altSatirlar = y.alt ? wrapLines(y.alt, maxW, altFont, 4) : [];
+    const altH = 40 * S;
+    const blokH = satirlar.length * satirH + (altSatirlar.length ? 46 * S + altSatirlar.length * altH : 0);
+    let yy = H * 0.5 - blokH / 2 + boy * 0.82;
+
+    const cikis = 1 - easeInOutCubic(clamp((t - (sure - 0.55)) / 0.5));
+    ctx.save();
+    ctx.globalAlpha = cikis;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.shadowColor = 'rgba(4, 10, 18, 0.55)';   // okunurluk icin koyu golge (parlama degil)
+    ctx.shadowBlur = 10 * S;
+    ctx.shadowOffsetY = 2 * S;
+
+    const HARF_ARA = 0.035, HARF_SURE = 0.45, BASLA = 0.25;
+    let harfNo = 0;
+    ctx.font = baslikFont;
+    for (const satir of satirlar) {
+      const genis = ctx.measureText(satir).width;
+      const sx = sag ? x0 - genis : x0;
+      for (let i = 0; i < satir.length; i++) {
+        const ch = satir[i];
+        if (ch !== ' ') {
+          const e = easeOutCubic((t - (BASLA + harfNo * HARF_ARA)) / HARF_SURE);
+          if (e > 0) {
+            ctx.globalAlpha = cikis * e;
+            ctx.fillStyle = '#F3F6F9';
+            ctx.fillText(ch, sx + ctx.measureText(satir.slice(0, i)).width, yy + (1 - e) * 26 * S);
+          }
+        }
+        harfNo++;
+      }
+      yy += satirH;
+    }
+    ctx.globalAlpha = cikis;
+
+    // Amber cizgi
+    const cizgiT = BASLA + harfNo * HARF_ARA * 0.5;
+    const cizgi = easeInOutCubic((t - cizgiT) / 0.6) * 132 * S;
+    const cy = yy - satirH + boy * 0.42;
+    ctx.shadowColor = 'rgba(4, 10, 18, 0.35)';
+    ctx.fillStyle = '#E9A13B';
+    ctx.fillRect(sag ? x0 - cizgi : x0, cy, cizgi, 3 * S);
+
+    // Alt satir: daktilo
+    if (altSatirlar.length) {
+      const altT = BASLA + harfNo * HARF_ARA + 0.25;
+      let gorunen = Math.floor((t - altT) / 0.024);
+      ctx.font = altFont;
+      ctx.fillStyle = '#CFDCE8';
+      ctx.shadowColor = 'rgba(4, 10, 18, 0.55)';
+      let ay = cy + 46 * S;
+      for (const satir of altSatirlar) {
+        if (gorunen <= 0) break;
+        const parca = satir.slice(0, gorunen);
+        const sx = sag ? x0 - ctx.measureText(satir).width : x0;
+        ctx.fillText(parca, sx, ay);
+        gorunen -= satir.length + 1;
+        ay += altH;
+      }
+    }
+    ctx.restore();
+  }
+
   function drawVeri(frame, p) {
     const { accent, fg, muted } = CFG.colors;
     clearBg();
@@ -522,20 +650,27 @@ _HTML_SABLON = """<!doctype html>
   function render(frameIndex) {
     const f = clamp(Math.round(frameIndex), 0, Math.max(0, FRAMES - 1));
     const p = FRAMES > 1 ? f / (FRAMES - 1) : 1;
-    if (CFG.sablon === 'baslik') drawBaslik(f, p);
+    if (CFG.sablon === 'yazi') drawYazi(f);
+    else if (CFG.sablon === 'baslik') drawBaslik(f, p);
     else if (CFG.sablon === 'veri') drawVeri(f, p);
     else if (CFG.sablon === 'jenerik') drawJenerik(f, p);
     else drawPafta(f, p);
   }
 
-  render(0);
+  // Yazi bindirmesinde gomulu yazi tipleri yuklenmeden kare cizilmez (yoksa sistem yazi tipiyle cikar)
+  const fontlar = (CFG.sablon === 'yazi' && document.fonts)
+    ? Promise.all([document.fonts.load("700 80px 'Space Grotesk'"), document.fonts.load("500 28px 'IBM Plex Mono'")]).catch(() => null)
+    : Promise.resolve();
 
-  window.READY = Promise.resolve({
-    frames: FRAMES,
-    fps: FPS,
-    width: W,
-    height: H,
-    renderer: 'canvas2d-sinema-kod',
+  window.READY = fontlar.then(() => {
+    render(0);
+    return {
+      frames: FRAMES,
+      fps: FPS,
+      width: W,
+      height: H,
+      renderer: 'canvas2d-sinema-kod',
+    };
   });
 
   window.captureFrame = function (i, mime, quality) {
@@ -607,8 +742,12 @@ def calistir(argv=None):
     ap.add_argument("--sablon", choices=SABLONLAR, default=None, help="hazir Canvas 2D sablonu (varsayilan pafta)")
     ap.add_argument("--overlay", action="store_true",
                     help="saydam RGBA PNG sekansi uret (03_previz/kod/overlays/<shot_id>/%%06d.png)")
+    ap.add_argument("--yazi", action="store_true",
+                    help="yalniz `yazi` alani olan planlar icin kinetik yazi bindirmesi uret (--overlay'i de acar)")
     ap.add_argument("--json", dest="as_json", action="store_true", help="JSON cikti")
     a = ap.parse_args(argv)
+    if a.yazi:
+        a.overlay = True
 
     if a.fps <= 0:
         print(f"HATA: --fps pozitif tam sayi olmali: {a.fps}", file=sys.stderr)
@@ -636,9 +775,12 @@ def calistir(argv=None):
         print(f"HATA: {e}", file=sys.stderr)
         return 2
 
+    if a.yazi:
+        shots = [s for s in shots if yazi_coz(s)]
+
     cap = capture_bul()
     node = node_bul()
-    varsayilan_sablon = a.sablon or "pafta"
+    varsayilan_sablon = YAZI_SABLON if a.yazi else (a.sablon or "pafta")
     uyarilar = []
     if not cap:
         uyarilar.append(
@@ -668,7 +810,8 @@ def calistir(argv=None):
 
     if not shots:
         rapor["durum"] = "bos"
-        rapor["mesaj"] = "engine='kod' olan plan bulunamadi. Belirli bir plan icin --plan <shot_id> kullanin."
+        rapor["mesaj"] = ("`yazi` alani olan plan bulunamadi." if a.yazi else
+                          "engine='kod' olan plan bulunamadi. Belirli bir plan icin --plan <shot_id> kullanin.")
         _sonuc_yaz(rapor, a.as_json)
         return 0
 
@@ -683,6 +826,8 @@ def calistir(argv=None):
         sablon = a.sablon or str(s.get("kod_sablon") or "pafta")
         if sablon not in SABLONLAR:
             sablon = "pafta"
+        if a.yazi:
+            sablon = YAZI_SABLON
         sure = max(0.5, float(s.get("duration_s") or 4.0))
         kare = max(1, round(sure * a.fps))
 

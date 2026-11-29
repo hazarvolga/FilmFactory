@@ -56,6 +56,12 @@ if (!CFG.overlay) {
 }
 
 const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, YUKSEK ? 4000 : 200);
+// Yazili planda (kenar ucte birde kinetik yazi) model karsi tarafa kaydirilir: bakis noktasi degil
+// goruntu merkezi kayar, perspektif bozulmaz.
+if (YUKSEK && CFG.yazi_konum) {
+  const kayma = Math.round(W * 0.13) * (CFG.yazi_konum === 'sol' ? -1 : 1);
+  camera.setViewOffset(W, H, kayma, 0, W, H);
+}
 
 // 3-point + atmospheric cinematic lighting
 const hemi = new THREE.HemisphereLight(

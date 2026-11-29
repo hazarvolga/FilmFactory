@@ -76,6 +76,7 @@ class KodRenderRequest(BaseModel):
     seviye: Literal["1080p", "1440p", "4k"] | None = None
     fps: int | None = None
     dry_run: bool = False
+    yazi: bool = False      # yalniz `yazi` alani olan planlarin kinetik yazi bindirmesini uretir (`kod --yazi`)
 
 
 def _seviye_boyut(slug: str, seviye: str) -> str:
@@ -94,7 +95,9 @@ def _build_kod_argv(slug: str, body: KodRenderRequest) -> list[str]:
         if not PLAN_LIST_RE.fullmatch(plan_clean):
             raise HTTPException(status_code=400, detail=f"Gecersiz plan kimligi: {plan_clean!r}")
         argv.extend(["--plan", plan_clean])
-    if body.sablon:
+    if body.yazi:
+        argv.append("--yazi")
+    elif body.sablon:
         argv.extend(["--sablon", body.sablon])
     if body.size and body.size.strip():
         size_clean = body.size.strip()
@@ -467,7 +470,7 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
     """Renders programmatic HTML Canvas 2D or Three.js WebGL2 (`sahne3d`) shots (`sinema.py kod`)."""
     validate_slug(slug)
     argv = _build_kod_argv(slug, body)
-    is_3d = body.sablon == "sahne3d"
+    is_3d = body.sablon == "sahne3d" and not body.yazi
     res_label = (body.seviye or body.size or "1080p").strip()
     estimate_text = (
         f"WebGL2 / Three.js 3B · GPU kullanır · {res_label}"

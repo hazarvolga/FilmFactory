@@ -520,6 +520,30 @@ def sahne3d_dogrula(ham: dict[str, Any]) -> dict[str, Any]:
             raise HTTPException(status_code=422, detail="sahne3d.anim_baslangic_s 0..3600 araliginda olmali.")
         temiz["anim_baslangic_s"] = saniye
     return temiz
+# Plan yazi bindirmesi (kinetik tipografi): skills/sinema-studyo/scripts/kod.py `yazi_coz` ile ayni alanlar
+YAZI_KONUMLAR = ("sol", "sag")
+YAZI_BASLIK_MAKS, YAZI_ALT_MAKS = 80, 140
+UZUN_TIRE = "\u2014"
+
+
+def yazi_dogrula(ham: dict[str, Any]) -> dict[str, str] | None:
+    """Planin yazi bindirmesini dogrular; bos sozluk yaziyi kaldirir (None)."""
+    if not ham:
+        return None
+    baslik = str(ham.get("baslik") or "").strip()
+    alt = str(ham.get("alt") or "").strip()
+    konum = str(ham.get("konum") or YAZI_KONUMLAR[0]).strip().lower()
+    if not baslik:
+        raise HTTPException(status_code=422, detail="yazi.baslik bos olamaz.")
+    if len(baslik) > YAZI_BASLIK_MAKS or len(alt) > YAZI_ALT_MAKS:
+        raise HTTPException(status_code=422, detail=f"yazi.baslik en cok {YAZI_BASLIK_MAKS}, yazi.alt en cok {YAZI_ALT_MAKS} karakter olabilir.")
+    if konum not in YAZI_KONUMLAR:
+        raise HTTPException(status_code=422, detail="yazi.konum sol ya da sag olmali.")
+    if UZUN_TIRE in baslik or UZUN_TIRE in alt:
+        raise HTTPException(status_code=422, detail="Yazi metninde uzun tire kullanilmaz.")
+    return {"baslik": baslik, "alt": alt, "konum": konum}
+
+
 # kod 'mimari' (three.js) plan parametreleri: skills/sinema-studyo/scripts/_kod_mimari.py ile ayni sinirlar
 MIMARI_SAYI = {"kat": (3, 120, int), "kat_yuksekligi": (2.8, 6.0, float), "genislik": (8.0, 120.0, float),
                "derinlik": (8.0, 120.0, float), "modul": (0.8, 6.0, float)}
@@ -562,6 +586,7 @@ def update_shot_meta(
     kod_sablon: str | None = None,
     mimari: dict[str, Any] | None = None,
     sahne3d: dict[str, Any] | None = None,
+    yazi: dict[str, Any] | None = None,
     kamera: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Updates per-shot engine (h3|kod), kod_sablon, and/or continuity links (location, props, characters) atomically in shotlist.json."""
@@ -595,6 +620,13 @@ def update_shot_meta(
 
     if sahne3d is not None:
         target["sahne3d"] = sahne3d_dogrula(sahne3d)
+
+    if yazi is not None:
+        temiz_yazi = yazi_dogrula(yazi)
+        if temiz_yazi is None:
+            target.pop("yazi", None)
+        else:
+            target["yazi"] = temiz_yazi
 
     if location is not None:
         loc_clean = location.strip()

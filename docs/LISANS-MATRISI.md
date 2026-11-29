@@ -63,6 +63,7 @@
 | `nihui/rife-ncnn-vulkan` | MIT (kod ve paketlenen RIFE modelleri) | n/a | Ara kare üretimi (16/24 → 24/48/60 fps); `sinema.py bitir interp`. Hazır macOS ikilisi `vendor/videoturko/tools/rife/` altına kurulur (git dışı, 466 MB) |
 | `Breakthrough/PySceneDetect` | BSD-3-Clause | n/a | Kesim (sahne) tespiti; `sinema.py kare split` ve Dailies "sahnelere böl" bununla çalışır |
 | `tkarabela/pysubs2` | MIT | n/a | Saf Python altyazı kütüphanesi; `dublaj.py srt --kelime` kelime vurgulu `.ass` yan dosyasını bununla yazar |
+| Space Grotesk (`floriankarsten/space-grotesk`), IBM Plex Mono (`IBM/plex`) | SIL OFL 1.1 | n/a | Kinetik yazı bindirmesinin (`sinema.py kod --yazi`) yazı tipleri; `skills/sinema-studyo/templates/fonts/` altında lisans metinleriyle birlikte depoda, üretilen HTML'e gömülür |
 | `alexturkey/VideoTurko` (betikler) | MIT | 131 | `mac_uret.sh`, `dikis_denetim.py`, `zincir.py` (kod MIT; indirdiği MiniMax H3 modeli bölge kısıtlı: AB/UK/GK/ABD hariç) |
 
 ### Ücretsiz ama ticari olmayan / dikkatli

@@ -111,6 +111,14 @@ def _anim_baslangic(ham):
     return deger if 0.0 <= deger <= ANIM_BASLANGIC_MAKS_S else None
 
 
+def _yazi_konumu(shot):
+    """Planin yazi bindirmesi hangi kenarda (sol/sag); yazi yoksa None. Model karsi tarafa kaydirilir."""
+    yazi = shot.get("yazi") if isinstance(shot.get("yazi"), dict) else None
+    if not yazi or not str(yazi.get("baslik") or "").strip():
+        return None
+    return "sag" if str(yazi.get("konum") or "").strip().lower() == "sag" else "sol"
+
+
 def _param_coz(shot):
     ham = shot.get("sahne3d") if isinstance(shot.get("sahne3d"), dict) else {}
     kamera = str(ham.get("kamera") or "").strip().lower()
@@ -192,6 +200,7 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
         "kamera": p["kamera"],
         "ortam": p["ortam"],
         "ortam_son": p["ortam_son"],
+        "yazi_konum": _yazi_konumu(shot),
         "suru_sayisi": p["suru_sayisi"],
         "anim_klip": p["anim_klip"],
         "kadraj": p["kadraj"],

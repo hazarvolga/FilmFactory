@@ -311,3 +311,14 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - **Yuzey dokusu:** dokusuz opak malzemelere dunya konumuna bagli, dusuk frekansli ton oynamasi eklenir (`yuzeyDokusuEkle`, UV gerekmez); frekans bilerek dusuk, yuksek frekans uzak cekimde kare kare titrer.
   - **[olculdu] Gece isigi rengi:** cam isimasi yuksek siddette (1,15) ton eslemede soluk sariya dondu; daha doygun renk (1.0/0.40/0.09) ve dusuk siddet (0,8) amber kaldi.
 - **Acik:** Malzemeler gercek doku tasimiyor (yalniz ton oynamasi). Model `box.min.y` ile zemine oturur: zemin alti parcalar (kazik) modeli sablon zemininin ustune kaldirir.
+
+## 40. Kinetik Yazi Bindirmesi: Plan `yazi` Alani ve `kod --yazi` (29.11.2026, `meridian-tower-bim`)
+- **Sorun:** Kod ile uretilen bir filmde (BIM anlatimi) her planin ustune kinetik tipografi istendi. Bindirme katmanini kurgu zaten tasiyordu (`03_previz/kod/overlays/<plan>/` doluysa pilot kurguya `--katman-bindir` ekler), ama bindirmeyi ureten yol yalniz komut satirindaydi; `baslik` sablonu yaziyi ortaya (modelin ustune) koyuyor ve ustune "SAHNE 01 · SC01_SH01" etiketi basiyordu.
+- **Kalici Kural:**
+  - Plan `yazi: {baslik, alt, konum: sol|sag}` tasir (GUI ucu `PATCH .../shots/<id>/meta`, MCP `plan_ayarla(yazi=...)`; bos sozluk kaldirir; uzun tire reddedilir). `yazi` bir `kod_sablon` DEGILDIR: plan `sahne3d` kalir, yazi ayri saydam katmandir.
+  - `sinema.py kod <film> --yazi` yalniz yazili planlar icin saydam PNG sekansi uretir (kenar ucte bir, etiketsiz; baslik harf harf oturur, amber cizgi uzar, alt satir daktilo gibi yazilir, plan sonunda solar). Pilot Durak 2'de `kod_cekim`den sonra `kod_yazi` adimini kendisi calistirir.
+  - Yazi tipleri (Space Grotesk, IBM Plex Mono; SIL OFL 1.1) `templates/fonts/` altindadir ve sayfaya base64 gomulur; sayfa `document.fonts.load` bitmeden kare cizmez (yoksa ilk kareler sistem yazi tipiyle cikar).
+  - `sahne3d` + `kadraj: yuksek_yapi` planinda yazi varsa model yazinin KARSI tarafina kayar (`camera.setViewOffset`, genisligin %13'u): goruntu merkezi kayar, perspektif bozulmaz.
+- **[olculdu]** `baslik` 96 px'ten baslar, en uzun sozcuk kenar genisligine (%27) sigana kadar kuculur: "5D Maliyet · 6D Sürdürülebilirlik" iki satira ~56 px ile sigdi.
+- **MCP hatasi (duzeltildi):** `kod_render_baslat` plani `shot_id` adiyla gonderiyordu; sunucu `plan` bekledigi icin alani yok sayip TUM kod planlarini render ediyordu.
+- **Acik:** GUI plan formunda `yazi` alani yok (yalniz uc ve MCP). Yazi yalniz kod ile uretilen planlarda pilotca uretilir.

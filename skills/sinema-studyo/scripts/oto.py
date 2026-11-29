@@ -1517,6 +1517,15 @@ def _sfx_gercek_sureye_esle(film, ed, sfx):
     return ses_yeniden_yerlestir(sfx, planli, gercek, tepeler=[o[1] for o in olcum])
 
 
+def _yazili_kod_plani_var(shots):
+    """Kod ile uretilen planlardan en az birinde yazi bindirmesi (`yazi.baslik`) var mi."""
+    return any(
+        str(s.get("engine") or "").lower() == "kod"
+        and isinstance(s.get("yazi"), dict) and str(s["yazi"].get("baslik") or "").strip()
+        for s in shots
+    )
+
+
 def _overlay_var(film):
     d = Path(film) / "03_previz" / "kod" / "overlays"
     if not d.is_dir():
@@ -1658,6 +1667,8 @@ def _durak2_plan(film, katman, adim_val):
     kod_cekilen = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == "kod"}
     if any(sid not in kod_cekilen for sid in kod_var_shots):
         plan.append(("kod_cekim", "kod", [str(film), "--json"]))
+    if _yazili_kod_plani_var(shots):
+        plan.append(("kod_yazi", "kod", [str(film), "--yazi", "--json"]))
 
     h3_shots = [s["id"] for s in shots if str(s.get("engine") or "h3").lower() == "h3"]
     h3_cekilen = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == katman}
@@ -1963,6 +1974,12 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             calistirilan.append({"adim": "kod_cekim", "komut": ["kod", str(film), "--json"], "cikis": rc})
             if rc != 0:
                 return 1, _hata_kaydet(film, "kod_cekim", (err or out or f"kod cikis {rc}").strip()[-400:], calistirilan, uyarilar)
+        # Yazi bindirmesi (kinetik tipografi): kurgu bu kareleri planin videosuna bindirir
+        if _yazili_kod_plani_var(shots):
+            rc, out, err = runner_fn("kod", [str(film), "--yazi", "--json"])
+            calistirilan.append({"adim": "kod_yazi", "komut": ["kod", str(film), "--yazi", "--json"], "cikis": rc})
+            if rc != 0:
+                return 1, _hata_kaydet(film, "kod_yazi", (err or out or f"kod cikis {rc}").strip()[-400:], calistirilan, uyarilar)
 
         # 2.3 H3 cekimi
         durdu = _durdur_kontrol(film, calistirilan)
