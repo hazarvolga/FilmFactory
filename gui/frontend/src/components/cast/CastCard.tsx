@@ -19,6 +19,9 @@ interface Props {
   onGenerateGlb?: () => void;
   onUploadGlb?: (file: File) => void;
   onInspectGlb?: () => void;
+  /** Kartın .glb'si varsa: Blender'da aç ve düzenlenmiş çıkışı geri al. */
+  onOpenBlender?: () => void;
+  onTakeBlender?: () => void;
   /** AI ile Öner durumu ve dönen 3 öneri. */
   suggesting?: boolean;
   suggestions?: ContinuitySuggestion[];
@@ -48,6 +51,8 @@ export function CastCard({
   onGenerateGlb,
   onUploadGlb,
   onInspectGlb,
+  onOpenBlender,
+  onTakeBlender,
   suggesting,
   suggestions,
   onSuggest,
@@ -186,6 +191,28 @@ export function CastCard({
               title="Onaylı veya üretilmiş 2D görselden yerel Hunyuan3D ile 3D .glb modeli üret"
             >
               {glbWorking ? '3D üretiliyor…' : '3D .glb Üret'}
+            </button>
+          )}
+          {glbRelPath && onOpenBlender && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!!glbWorking}
+              onClick={onOpenBlender}
+              title="Kartın 3D .glb modelini Blender'da aç; düzenleyince Dosya > Dışa Aktar > glTF ile panodaki yola kaydet"
+            >
+              Blender'da aç
+            </button>
+          )}
+          {glbRelPath && onTakeBlender && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!!glbWorking}
+              onClick={onTakeBlender}
+              title="Blender'dan dışa aktarılan .glb'yi doğrula ve bu karta kilitle (eski sürüm .bak olur)"
+            >
+              Blender'dan al
             </button>
           )}
           {onUploadGlb && (

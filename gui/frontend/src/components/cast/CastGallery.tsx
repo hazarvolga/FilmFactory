@@ -330,6 +330,23 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
   const missingTr = all.filter((x) => !trOf(x.v) && enOf(x.v)).length;
   const missingPrev = all.filter((x) => !refOf(x.v) && !(cast?.adaylar[x.g][x.id]?.length)).length;
 
+  const blenderIslemi = async (group: CastGroup, id: string, islem: 'blender-ac' | 'blender-al') => {
+    const k = key(group, id);
+    setGlbBusyKey(k);
+    try {
+      const res = await apiFetch<{ mesaj?: string; glb?: string }>(
+        `/api/projects/${encodeURIComponent(slug)}/cast/${group}/${encodeURIComponent(id)}/${islem}`,
+        { method: 'POST' },
+      );
+      notify(res.mesaj || (islem === 'blender-al' ? `${id}: Blender çıkışı karta kilitlendi.` : `${id}: Blender açıldı.`));
+      if (islem === 'blender-al') await Promise.all([loadCast(), onReload()]);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Blender işlemi başarısız');
+    } finally {
+      setGlbBusyKey((cur) => (cur === k ? null : cur));
+    }
+  };
+
   const uploadAssetGlb = async (group: CastGroup, id: string, file: File) => {
     const k = key(group, id);
     setGlbBusyKey(k);
@@ -426,6 +443,8 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     onGenerateGlb={canGlb ? () => generateAssetGlb(g, id) : undefined}
                     onUploadGlb={canGlb ? (file) => uploadAssetGlb(g, id, file) : undefined}
                     onInspectGlb={glbRel ? () => setGlbInspect({ title: titleOf(id, v), glbRelPath: glbRel }) : undefined}
+                    onOpenBlender={canGlb && glbRel ? () => blenderIslemi(g, id, 'blender-ac') : undefined}
+                    onTakeBlender={canGlb && glbRel ? () => blenderIslemi(g, id, 'blender-al') : undefined}
                     suggesting={suggestingKey === k}
                     suggestions={suggestionsByKey[k]}
                     onSuggest={() => suggestOne(g, id)}
