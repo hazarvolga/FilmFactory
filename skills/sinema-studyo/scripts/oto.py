@@ -703,29 +703,46 @@ def _varsayilan_niyet_karti(shot, cont):
     }
 
 
+def _taslak_niyet_mi(kart):
+    """plan_taslagi'nin yazdigi deterministik taslak kartiysa True (LLM ile gercek sahne aksiyonuna yukseltilir)."""
+    if not isinstance(kart, dict):
+        return False
+    kaynak = kart.get("kaynak")
+    if not isinstance(kaynak, dict) or not kaynak:
+        return False
+    if kaynak.get("plan_turu") == "taslak":
+        return True
+    degerler = [v for v in kaynak.values() if v]
+    return bool(degerler) and all(v == "taslak" for v in degerler)
+
+
 def _niyet_yurut(film, runner_fn, calistirilan, uyarilar):
-    """Karti olmayan her AI plani icin senaryo notundan niyet karti (model basarisizsa deterministik taslak kart).
-    Ardindan Durak 1 otomatik niyet onayini kaydeder."""
+    """Karti olmayan ya da yalniz taslak kartli AI planlari icin senaryo notundan LLM niyet karti uretir
+    (model basarisizsa deterministik taslak kart korunur/olusturulur). Ardindan Durak 1 otomatik niyet onayini kaydeder."""
     film = Path(film)
     yol = film / "03_previz" / "shotlist.json"
     sl = _json_oku_sessiz(yol, {}) or {}
     cont = _json_oku_sessiz(film / "continuity.json", {}) or {}
     onceki = []
     ai_ids = []
+    yukseltilen = set()
     for shot in sl.get("shots") or []:
         not_ = str(shot.get("notes_tr") or "")
         if _sablon_plan(shot) or str(shot.get("engine") or "h3").lower() != "h3":
             onceki.append(not_)
             continue
         ai_ids.append(shot["id"])
-        if shot.get("niyet"):
+        mevcut_kart = shot.get("niyet")
+        taslak_mi = _taslak_niyet_mi(mevcut_kart)
+        if mevcut_kart and not taslak_mi:
             onceki.append(not_)
             continue
         soz = ayirt_edici_soz(shot, onceki).strip()
         onceki.append(not_)
         yazildi = False
         if soz:
-            rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "niyet", "niyet", ["yaz", str(film), shot["id"], soz, "--json"])
+            args = ["yaz", str(film), shot["id"], soz, *(["--yeniden"] if taslak_mi else []), "--json"]
+            rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "niyet", "niyet", args)
             if rc == 0:
                 try:
                     j = json.loads(out)
@@ -736,11 +753,13 @@ def _niyet_yurut(film, runner_fn, calistirilan, uyarilar):
                 guncel_sl = _json_oku_sessiz(yol, {}) or {}
                 g_shot = next((x for x in guncel_sl.get("shots") or [] if x.get("id") == shot["id"]), None)
                 yazildi = bool(g_shot and g_shot.get("niyet"))
+                if yazildi and taslak_mi:
+                    yukseltilen.add(shot["id"])
             else:
-                uyarilar.append(f"{shot['id']}: niyet karti dil modeliyle yazilamadi ({(err or out or '').strip()[-120:]}); otomatik taslak kart olusturuldu.")
+                uyarilar.append(f"{shot['id']}: niyet karti dil modeliyle yazilamadi ({(err or out or '').strip()[-120:]}); otomatik taslak kart {'korundu' if taslak_mi else 'olusturuldu'}.")
         else:
-            uyarilar.append(f"{shot['id']}: niyet karti icin not yok; otomatik taslak kart olusturuldu.")
-        if not yazildi:
+            uyarilar.append(f"{shot['id']}: niyet karti icin not yok; otomatik taslak kart {'korundu' if taslak_mi else 'olusturuldu'}.")
+        if not yazildi and not taslak_mi:
             guncel_sl = _json_oku_sessiz(yol, {}) or {}
             kart = _varsayilan_niyet_karti(shot, cont)
             yeni_shots = []
@@ -753,13 +772,13 @@ def _niyet_yurut(film, runner_fn, calistirilan, uyarilar):
                         x["action"] = kart["en"]["action"]
                 yeni_shots.append(x)
             _ortak.json_yaz(yol, {**guncel_sl, "shots": yeni_shots})
-    # Durak 1 otomatik niyet onayi: her kartli AI plani icin (onaylar.json'da kayit yoksa)
+    # Durak 1 otomatik niyet onayi: her kartli AI plani icin (yoksa ya da taslaktan yukseltildiyse guncelle)
     onaylar = (_json_oku_sessiz(film / "onaylar.json", {}) or {}).get("onaylar") or {}
     mevcut_niyet_onay = onaylar.get("niyet") if isinstance(onaylar.get("niyet"), dict) else {}
     guncel_sl = _json_oku_sessiz(yol, {}) or {}
     for x in guncel_sl.get("shots") or []:
         sid = x.get("id")
-        if sid in ai_ids and x.get("niyet") and sid not in mevcut_niyet_onay:
+        if sid in ai_ids and x.get("niyet") and (sid not in mevcut_niyet_onay or sid in yukseltilen):
             _calistir_kaydet(runner_fn, calistirilan, "niyet", "onay",
                              ["ver", str(film), "--kapi", "niyet", "--shot", sid,
                               "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"])

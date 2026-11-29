@@ -40,15 +40,42 @@ ROL = {"dialogue": "dialogue", "music": "music", "effects": "effects", "ambience
 
 MOTORLAR = ("auto", "realesrgan", "optical", "hybrid")
 AI_MODEL = "realesr-animevideov3"
+AI_MODEL_FOTO = "realesrgan-x4plus"
 # sn/kare [olculdu 2026-11-27, 544x960 -> 1080x1920, M5 Max]: animevideov3 22 sn / 56 kare, hibrit (x4plus) 102 sn / 56 kare
 TAHMIN_SN_KARE = {"optical": 0.05, "realesrgan": 0.4, "hybrid": 1.9}
 
 
-def upscale(src, hedef, target_size="3840x2160", motor="optical"):
+def ai_model_coz(grafik=False, modeller_dir=None):
+    """Fotogercekci filmlerde realesrgan-x4plus.bin diskte varsa onu, yoksa ya da grafik/anime ise animevideov3 secer."""
+    if grafik:
+        return AI_MODEL
+    if modeller_dir is None:
+        import finish
+        _, modeller_dir = finish._realesrgan_bul()
+    if modeller_dir and (Path(modeller_dir) / f"{AI_MODEL_FOTO}.bin").is_file():
+        return AI_MODEL_FOTO
+    repo_kok = Path(__file__).resolve().parents[3]
+    if (repo_kok / "vendor" / "videoturko" / "upscaler" / "models" / f"{AI_MODEL_FOTO}.bin").is_file():
+        return AI_MODEL_FOTO
+    return AI_MODEL
+
+
+def taslak_uyarisi(olaylar):
+    """Master uretiminde taslak (640x384) veya 4 adimli (__a4) take kullaniliyorsa uyari metni doner."""
+    for o in olaylar or []:
+        ad = str(o.get("take") or Path(o.get("yol") or "").stem).lower()
+        meta = o.get("orj") or o.get("meta") or {}
+        if "__taslak__" in ad or "__a4" in ad or (meta.get("w") and int(meta["w"]) <= 640):
+            return ("UYARI: Master taslak (640x384 / 4 adim) take'lerden uretiliyor; "
+                    "gercek 2K/4K detay icin once 'kilit' (1344x768 / 6 adim) cekin.")
+    return ""
+
+
+def upscale(src, hedef, target_size="3840x2160", motor="optical", ai_model=AI_MODEL):
     """Take bazli notr master (LOOK=0): skill ici finish.py upscale, gercek Rec.709, 10-bit HEVC tek kodlama.
     motor=realesrgan ham take'e saf AI uygular (kurgudan ONCE; ogrenilenler.md 19)."""
     return subprocess.run([sys.executable, str(_ortak.SCRIPTS / "finish.py"), "upscale", str(src), "-o", str(hedef),
-                           "--size", target_size, "--engine", motor, "--model", AI_MODEL, "--codec", "hevc10"],
+                           "--size", target_size, "--engine", motor, "--model", ai_model, "--codec", "hevc10"],
                           capture_output=True, text=True)
 
 
@@ -472,8 +499,14 @@ def main():
     _kapi.uygula(film, "KESILEMEZ AN", _kapi.kesilemez_sorunu(film, plan_klipleri, fps), a.dry_run, a.kapi_atla,
                  f"kurgu {a.surum}", en_az=_kapi.NIYET_SURUM)
 
+    if a.surum == "master":
+        uyari = taslak_uyarisi(olaylar)
+        if uyari:
+            print(uyari)
+
     if eksik_4k:
-        print(f"Eksik master take ({coz[0]}x{coz[1]}, motor={motor}): {len(eksik_4k)} klip")
+        ai_model = ai_model_coz(grafik=False)
+        print(f"Eksik master take ({coz[0]}x{coz[1]}, motor={motor}, model={ai_model}): {len(eksik_4k)} klip")
         toplam_sn = 0.0
         take_motorlari = {}
         for src, hedef in eksik_4k:
@@ -488,8 +521,8 @@ def main():
             sys.exit(0 if a.dry_run else 2)
         for src, hedef in eksik_4k:
             hedef.parent.mkdir(parents=True, exist_ok=True)
-            print(f"  {coz[0]}x{coz[1]} ({take_motorlari[hedef]}): {hedef.name} ...", flush=True)
-            r = upscale(src, hedef, target_size=f"{coz[0]}x{coz[1]}", motor=take_motorlari[hedef])
+            print(f"  {coz[0]}x{coz[1]} ({take_motorlari[hedef]}/{ai_model}): {hedef.name} ...", flush=True)
+            r = upscale(src, hedef, target_size=f"{coz[0]}x{coz[1]}", motor=take_motorlari[hedef], ai_model=ai_model)
             if r.returncode != 0:
                 hata(f"upscale basarisiz ({src.name}):\n{r.stdout[-800:]}{r.stderr[-800:]}")
         for o in olaylar:

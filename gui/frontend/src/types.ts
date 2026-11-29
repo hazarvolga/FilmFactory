@@ -363,6 +363,8 @@ export interface MasterData {
   rough_cuts?: { name: string; rel_path: string; mtime?: number; size_mb?: number }[];
   license_report_exists: boolean;
   license_report_md: string;
+  draft_take_count?: number;
+  draft_takes_warning?: string | null;
 }
 
 /** Plan intent card (niyet karti), as `sinema.py niyet goster --json` returns it. */

@@ -196,18 +196,42 @@ _TUR_BELIRLE = (
     ("zirve", re.compile(r"\b(zirve|doruk|patlama|climax|finale|showdown)\w*", re.I)),
     ("takip", re.compile(r"\b(kovala|ko[sş]|ka[cç]|takip|pe[sş]inden|chase|pursuit|flee|run|track|race|speeding)\w*", re.I)),
     ("acilis", re.compile(r"\b(belir|ortaya\s+[cç][iı]k|sisten|karanl[iı]ktan|reveal|emerge|tilt\s+up)\w*", re.I)),
-    ("yaklasma", re.compile(r"\b(yak[iı]n|y[uü]z[uü]|g[oö]z[uü]|bak[iı][sş]|f[iı]s[iı]lt|d[oö]n[uü][sş]|close|face|eye|whisper|transform|dolly\s+in|push)\w*", re.I)),
+    ("yaklasma", re.compile(r"\b(yak[iı]n|y[uü]z[uü]|g[oö]z[uü]|bak[iı][sş]|f[iı]s[iı]lt|d[oö]n[uü][sş][uü]m|d[oö]n[uü][sş][uü]r|d[oö]n[uü][sş]t[uü]|close|face|eye|whisper|transform|dolly\s+in|push)\w*", re.I)),
     ("kalabalik", re.compile(r"\b(kalabal[iı]k|s[uü]r[uü]|tayfa|crowd|swarm|fleet)\w*", re.I)),
 )
 _TUR_EYLEM_EN = {
-    "duragan": "holds steady in the scene",
+    "duragan": "holds steady in natural atmospheric motion",
     "takip": "moves rapidly through the environment",
-    "yaklasma": "holds tense focus as tension builds",
+    "yaklasma": "remains clearly framed as physical motion unfolds",
     "acilis": "emerges clearly into view",
-    "darbe": "collides with sudden force",
+    "darbe": "collides with sudden physical force",
     "zirve": "reaches the decisive dramatic climax",
     "kalabalik": "moves together with offset energy",
 }
+
+_FIZIKSEL_EYLEM = (
+    (re.compile(r"(?=.*(?:fener|lighthouse|beam|lamba|[iı][sş][iı][kğ]))(?=.*(?:d[oö]n[eü]|rotat|sweep|reolv|revolving|ayd[iı]nlat|tarar))", re.I),
+     "slowly rotates its bright golden light beam, sweeping dramatically across the dark foggy waves"),
+    (re.compile(r"\b(fener|lighthouse)\b.*\b(d[oö]n[uü][sş]|d[oö]nerek|s[uü]p[uü]r|ayd[iı]nlat)\w*", re.I),
+     "slowly rotates its bright golden light beam, sweeping dramatically across the dark foggy waves"),
+    (re.compile(r"\b([sş]im[sş]ek|y[iı]ld[iı]r[iı]m|lightning)\w*", re.I),
+     "flashes starkly as sudden lightning illuminates the silhouette against the dark stormy sky"),
+    (re.compile(r"(?=.*(?:dalga|waves?|swell))(?=.*(?:t[iı]rman|g[oö]m[uü]l|k[oö]p[uü]k|patla|[cç]arp|surge|crash))", re.I),
+     "surges through towering dark storm waves, sending white sea spray crashing across the hull"),
+    (re.compile(r"(?=.*(?:araba|otomobil|polis|car|vehicle))(?=.*(?:kovala|ka[cç]|h[iı]zla|chase|pursuit|race))", re.I),
+     "races at high speed down the rain-slicked urban avenue with flashing lights"),
+    (re.compile(r"\b(d[oö]nerek|d[oö]n[uü][sş][uü]|d[oö]ner|rotat\w*|revolv\w*|sweep\w*)\b", re.I),
+     "rotates steadily with continuous sweeping physical motion across the scene"),
+)
+
+
+def _fiziksel_eylem_coz(metin, tur):
+    """Turkce/Ingilizce sahne notundan somut fiziksel H3 eylemini korur; bulamazsa _TUR_EYLEM_EN'e duser."""
+    s = str(metin or "").strip()
+    for desen, en in _FIZIKSEL_EYLEM:
+        if desen.search(s):
+            return en
+    return _TUR_EYLEM_EN.get(tur, "holds steady in natural atmospheric motion")
 
 
 def yer_tutucu_mu(metin):
@@ -227,10 +251,15 @@ def _kimlik_tarifleri(cont, grup, idler):
 
 
 def _plan_turu_tahmin(metin, move=""):
-    birlesik = f"{metin} {move}"
+    """Once sahne metnine bakar; taslak 'slow push-in' yuzunden her plani yaklasma yapmaz."""
     for tur, desen in _TUR_BELIRLE:
-        if desen.search(birlesik):
+        if desen.search(str(metin or "")):
             return tur
+    m = str(move or "").strip().lower()
+    if m and m not in ("slow push-in", "slow push in"):
+        for tur, desen in _TUR_BELIRLE:
+            if desen.search(m):
+                return tur
     return "duragan"
 
 
@@ -266,7 +295,7 @@ def varsayilan_niyet_karti(shot, sahne=None, cont=None, soz=""):
     ozneler = chars + props
     ozne_en = ozneler[0] if ozneler else loc_t
     hedef_en = ozneler[1] if len(ozneler) > 1 else ""
-    eylem_en = _TUR_EYLEM_EN.get(tur, "holds steady in the scene")
+    eylem_en = _fiziksel_eylem_coz(f"{ham_soz} {sahne.get('baslik', '')}", tur)
 
     # 25+ kelimelik somut acilis sahnelemesi (asla "establish the place and the scale" ya da 2 kelimelik stub degil)
     ozne_blok = ", ".join(ozneler[:3]) if ozneler else f"the open expanse of {loc_t}"

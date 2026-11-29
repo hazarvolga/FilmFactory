@@ -1123,6 +1123,32 @@ def read_master(slug: str) -> dict[str, Any]:
     lic_path = film_dir / "08_teslim" / "LICENSE_REPORT.md"
     lic_md = lic_path.read_text(encoding="utf-8", errors="replace") if lic_path.exists() else ""
 
+    selected_by_shot: dict[str, list[dict[str, str]]] = {}
+    for row in _read_take_log_rows(film_dir):
+        if (row.get("karar") or "").strip().upper() != "SECILDI":
+            continue
+        shot_key = (row.get("shot") or row.get("take") or "").strip()
+        if not shot_key:
+            continue
+        selected_by_shot.setdefault(shot_key, []).append(row)
+
+    def _is_draft_take(r: dict[str, str]) -> bool:
+        katman = (r.get("katman") or "").strip().lower()
+        take_name = (r.get("take") or "").strip().lower()
+        return katman == "taslak" or "__a4" in take_name
+
+    draft_take_count = 0
+    for shot_rows in selected_by_shot.values():
+        has_non_draft = any(not _is_draft_take(r) for r in shot_rows)
+        if not has_non_draft:
+            draft_take_count += 1
+
+    draft_takes_warning = (
+        f"Seçili {draft_take_count} plan Taslak (640×384, 4 adım) çekim — gerçek 2K/4K detay farkı için önce Çekim sekmesinden Kilit (1344×768, 6 adım) katmanında çekin."
+        if draft_take_count > 0
+        else None
+    )
+
     return {
         "slug": slug,
         "aspect": aspect,
@@ -1138,6 +1164,8 @@ def read_master(slug: str) -> dict[str, Any]:
         "rough_cuts": rough_cuts,
         "license_report_exists": lic_path.exists(),
         "license_report_md": lic_md,
+        "draft_take_count": draft_take_count,
+        "draft_takes_warning": draft_takes_warning,
     }
 
 

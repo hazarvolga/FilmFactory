@@ -237,7 +237,9 @@ def prompt_kur(shot, cont):
         kurallar.append(gk.strip())
     rm_metni = ref_mod_ifadesi(ref_mod_ozeti(shot, cont))
     ek_kurallar = [cumle("; ".join(durum_parca)), " ".join(cumle(x) for x in kurallar), rm_metni]
-    mood_metni = str(shot.get("mood") or "").strip() if _kural_gecerli(shot.get("mood")) else ""
+    mood_ham = str(shot.get("mood") or "").strip()
+    import _yorumcu
+    mood_metni = mood_ham if (_kural_gecerli(mood_ham) and not _yorumcu._turkce_kalan(mood_ham, set())) else ""
     if shot.get("slices"):
         # VideoTurko ISTEM_YAZIMI.md zaman dilimli (timed_slices) surekli cekim bicimi
         dilimler = " ".join(cumle(x) for x in shot["slices"] if x and str(x).strip())

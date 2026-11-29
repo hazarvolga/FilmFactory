@@ -325,7 +325,7 @@ def varsayilan_kapsama(sira):
     return {"size": size, "angle": angle, "move": move}
 
 
-_DONUSUM_RE = re.compile(r"\b(d[oö]n[uü][sş]|transform|turns?\s+into|becomes?\s+a|evrim|metamorfoz)\w*", re.I)
+_DONUSUM_RE = re.compile(r"\b(d[oö]n[uü][sş][uü]m|d[oö]n[uü][sş][uü]r|d[oö]n[uü][sş]t[uü]|transform|turns?\s+into|becomes?\s+a|evrim|metamorfoz)\w*", re.I)
 _TAKIP_RE = re.compile(r"\b(kovala|ko[sş]|ka[cç]|takip|pe[sş]inden|chase|run|flee|pursu)\w*", re.I)
 _YAKIN_RE = re.compile(r"\b(yak[iı]n|y[uü]z[uü]|g[oö]z[uü]|bak[iı][sş]|f[iı]s[iı]lt|elini|pen[cç]e|di[sş]|close|face|eye|whisper|detail)\w*", re.I)
 _DARBE_RE = re.compile(r"\b(sald[iı]r|vuru[sş]|vurur|[cç]arp|patla|at[iı]l|s[iı][cç]ra|yakala|impact|strike|pounce|attack|slam)\w*", re.I)

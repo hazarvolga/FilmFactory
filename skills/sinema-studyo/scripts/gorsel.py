@@ -1169,13 +1169,21 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False,
         if (turler - {"insan"}) and not yakin_kadraj and not hareketli:
             sayi += _karakter.ZEMIN_CUMLESI        # olcum 28.11.2026: olumlu cumle tabak/kaideyi engeller, negative_prompt engellemez
         sayi += olcek_eki
-        nesne_var = any(x.startswith("the object from image") for x in adlar)
+        nesne_adlari = [
+            m.group(1)
+            for x in adlar
+            if (m := re.match(r"^the object from image \d+ \(([^;)]+)", x))
+        ]
+        nesne_var = bool(nesne_adlari)
         if nesne_var:
             # "relative to the people ... held" yalniz kisi varken: insansiz sahnede insan ve oyuncak olcek ekletiyordu
             sayi += ("Each referenced object appears once, at its real-world size relative to the people and the place, "
                      "held or placed naturally; an object reference sheet shows shape only, never enlarged. " if kisi else
                      "Each referenced object appears once, at its true full real-world scale within the place, never a "
                      "miniature, toy or scale model; an object reference sheet shows shape only. ")
+            for pr_ad in dict.fromkeys(nesne_adlari):
+                sayi += (f"Exactly ONE single {pr_ad} in the entire frame; NEVER duplicate {pr_ad} "
+                         "or add any second tower, building, or extra copy nearby. ")
         sayi += yok
         if isik_no:
             sayi += (f"Take the lighting and color mood from image {isik_no} (lighting reference only; do not copy its content or "

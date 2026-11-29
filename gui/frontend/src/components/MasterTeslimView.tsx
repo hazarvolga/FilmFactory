@@ -214,6 +214,12 @@ export function MasterTeslimView({ slug, mode, notify, onJobStarted }: Props) {
         </div>
       </div>
 
+      {data?.draft_takes_warning && (
+        <div className="banner-warn" role="alert" style={{ marginBottom: 0 }}>
+          <span>⚠ {data.draft_takes_warning}</span>
+        </div>
+      )}
+
       {mode === 'master' && data && (
         <MasterTools slug={slug} master={data} notify={notify} onJobStarted={onJobStarted} onDone={load} />
       )}
