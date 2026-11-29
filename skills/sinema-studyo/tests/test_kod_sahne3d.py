@@ -175,3 +175,26 @@ def test_sablon_yuksek_yapida_kamera_yukselen_yapiyi_izler():
     html = s3d.SABLON_HTML.read_text(encoding="utf-8")
     assert "function guncelTepe(" in html
     assert "yuksekKamera(e, " in html
+
+
+# --- Plan ici isik gecisi (ortam_son) ve yuzey dokusu ------------------------
+
+def test_param_coz_ortam_son_okur_ve_gecersizi_atar():
+    assert s3d._param_coz({"sahne3d": {"ortam": "altin_saat", "ortam_son": "gun_isigi"}})["ortam_son"] == "gun_isigi"
+    assert s3d._param_coz({"sahne3d": {"ortam": "altin_saat"}})["ortam_son"] is None
+    assert s3d._param_coz({"sahne3d": {"ortam_son": "ogle"}})["ortam_son"] is None
+    # ayni ortama gecis gecis degildir
+    assert s3d._param_coz({"sahne3d": {"ortam": "gun_isigi", "ortam_son": "gun_isigi"}})["ortam_son"] is None
+
+
+def test_html_cfg_ortam_son_tasir(tmp_path):
+    _mekan_glb(tmp_path, _glb({"asset": {}}))
+    shot = {"id": "sc01_sh06", "duration_s": 8, "sahne3d": {"ortam": "gun_isigi", "ortam_son": "gece_sis", "kadraj": "yuksek_yapi"}}
+    cfg = _cfg(kod.html_uret(shot, "demo", "sahne3d", 640, 360, 24, film_dir=tmp_path))
+    assert cfg["ortam"] == "gun_isigi" and cfg["ortam_son"] == "gece_sis"
+
+
+def test_sablon_isik_gecisi_ve_yuzey_dokusu_isler():
+    html = s3d.SABLON_HTML.read_text(encoding="utf-8")
+    assert "CFG.ortam_son" in html and "function gokKaris(" in html and "function gokUygula(" in html
+    assert "function yuzeyDokusuEkle(" in html

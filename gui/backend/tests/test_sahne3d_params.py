@@ -25,3 +25,10 @@ def test_gecersiz_deger_422(ham):
     with pytest.raises(HTTPException) as e:
         sahne3d_dogrula(ham)
     assert e.value.status_code == 422
+
+
+def test_ortam_son_kabul_edilir_ve_gecersizi_422():
+    assert sahne3d_dogrula({"ortam": "gun_isigi", "ortam_son": "gece_sis"}) == {"ortam": "gun_isigi", "ortam_son": "gece_sis"}
+    with pytest.raises(HTTPException) as e:
+        sahne3d_dogrula({"ortam_son": "ogle"})
+    assert e.value.status_code == 422

@@ -139,7 +139,11 @@ def _param_coz(shot):
     kadraj = str(ham.get("kadraj") or "standart").strip().lower()
     if kadraj not in KADRAJLAR:
         kadraj = "standart"
-    return {"kamera": kamera, "ortam": ortam, "suru_sayisi": suru, "anim_klip": anim_klip,
+    # ortam_son: plan boyunca isik `ortam`dan bu ortama gecer (yalniz yuksek_yapi kadrajinda etkilidir)
+    ortam_son = str(ham.get("ortam_son") or "").strip().lower()
+    if ortam_son not in ORTAMLAR or ortam_son == ortam:
+        ortam_son = None
+    return {"kamera": kamera, "ortam": ortam, "ortam_son": ortam_son, "suru_sayisi": suru, "anim_klip": anim_klip,
             "kadraj": kadraj, "anim_baslangic_s": _anim_baslangic(ham.get("anim_baslangic_s"))}
 
 
@@ -187,6 +191,7 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
         "overlay": bool(overlay),
         "kamera": p["kamera"],
         "ortam": p["ortam"],
+        "ortam_son": p["ortam_son"],
         "suru_sayisi": p["suru_sayisi"],
         "anim_klip": p["anim_klip"],
         "kadraj": p["kadraj"],

@@ -123,14 +123,15 @@ function gunesYonu(g) {
 }
 
 // Gokyuzu kubbesi (zenit -> ufuk gradyani, gunes tarafinda yumusak sicaklik) + ayni kubbeden yansima ortami
+let gokKubbe = null, gokPmrem = null, gokOrtamSahnesi = null, gokOrtamHedef = null, gokZeminMat = null;
 function gokyuzuKur(g) {
-  const kubbe = new THREE.Mesh(
+  gokKubbe = new THREE.Mesh(
     new THREE.SphereGeometry(1800, 48, 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
       uniforms: {
-        zenit: { value: new THREE.Vector3(...g.zenit) }, ufuk: { value: new THREE.Vector3(...g.ufuk) },
-        gunes: { value: gunesYonu(g) }, gunesRenk: { value: new THREE.Color(g.gunes) },
+        zenit: { value: new THREE.Vector3() }, ufuk: { value: new THREE.Vector3() },
+        gunes: { value: new THREE.Vector3(0, 1, 0) }, gunesRenk: { value: new THREE.Color() },
       },
       vertexShader: 'varying vec3 vYon; void main(){ vYon = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec3 vYon; uniform vec3 zenit; uniform vec3 ufuk; uniform vec3 gunes; uniform vec3 gunesRenk;
@@ -145,20 +146,78 @@ function gokyuzuKur(g) {
     })
   );
   scene.background = null;
-  scene.add(kubbe);
-  const ufukRenk = new THREE.Color().setRGB(g.ufuk[0], g.ufuk[1], g.ufuk[2], THREE.SRGBColorSpace);
-  scene.fog = new THREE.FogExp2(ufukRenk, g.sis);
+  scene.add(gokKubbe);
+  scene.fog = new THREE.FogExp2(0xffffff, g.sis);
+  try {
+    gokPmrem = new THREE.PMREMGenerator(renderer);
+    gokOrtamSahnesi = new THREE.Scene();
+    gokOrtamSahnesi.add(new THREE.Mesh(gokKubbe.geometry, gokKubbe.material));
+  } catch (_e) { gokPmrem = null; /* headless fallback */ }
+  gokUygula(g);
+}
+
+// Bir gok ayarini (ya da iki ayarin karisimini) sahneye isler: kubbe, sis, isiklar, poz, zemin, yansima
+function gokUygula(g) {
+  const u = gokKubbe.material.uniforms;
+  u.zenit.value.set(g.zenit[0], g.zenit[1], g.zenit[2]);
+  u.ufuk.value.set(g.ufuk[0], g.ufuk[1], g.ufuk[2]);
+  u.gunes.value.copy(gunesYonu(g));
+  u.gunesRenk.value.set(g.gunes);
+  scene.fog.color.setRGB(g.ufuk[0], g.ufuk[1], g.ufuk[2], THREE.SRGBColorSpace);
+  scene.fog.density = g.sis;
   hemi.color.set(g.hemiUst); hemi.groundColor.set(g.hemiAlt); hemi.intensity = g.hemiSiddet;
   keyLight.color.set(g.gunes); keyLight.intensity = g.siddet;
   rimLight.color.set(g.hemiUst); rimLight.intensity = 0.45;
   renderer.toneMappingExposure = g.poz;
-  try {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const ortamSahnesi = new THREE.Scene();
-    ortamSahnesi.add(kubbe.clone());
-    scene.environment = pmrem.fromScene(ortamSahnesi, 0.02, 1, 3000).texture;
-    pmrem.dispose();
-  } catch (_e) { /* headless fallback */ }
+  if (gokZeminMat) gokZeminMat.color.set(g.yer);
+  if (gokPmrem) {
+    const eski = gokOrtamHedef;
+    gokOrtamHedef = gokPmrem.fromScene(gokOrtamSahnesi, 0.02, 1, 3000);
+    scene.environment = gokOrtamHedef.texture;
+    if (eski) eski.dispose();
+  }
+}
+
+// Iki gok ayari arasinda k (0..1) oraninda karisim: plan ici isik gecisi (ortam -> ortam_son)
+function gokKaris(a, b, k) {
+  const renk = (x, y) => new THREE.Color(x).lerp(new THREE.Color(y), k);
+  const dizi = (x, y) => x.map((v, i) => lerp(v, y[i], k));
+  return {
+    zenit: dizi(a.zenit, b.zenit), ufuk: dizi(a.ufuk, b.ufuk),
+    yer: renk(a.yer, b.yer), gunes: renk(a.gunes, b.gunes), hemiUst: renk(a.hemiUst, b.hemiUst), hemiAlt: renk(a.hemiAlt, b.hemiAlt),
+    siddet: lerp(a.siddet, b.siddet, k), yukseklik: lerp(a.yukseklik, b.yukseklik, k), azimut: lerp(a.azimut, b.azimut, k),
+    hemiSiddet: lerp(a.hemiSiddet, b.hemiSiddet, k), poz: lerp(a.poz, b.poz, k), sis: lerp(a.sis, b.sis, k),
+  };
+}
+const GOK_SON = (GOK && CFG.ortam_son && GOK_AYAR[CFG.ortam_son]) ? GOK_AYAR[CFG.ortam_son] : null;
+
+// Duz renkli (dokusuz) opak malzemelere dunya konumuna bagli hafif ton oynamasi: beton, toprak, tas duz
+// boya gibi gorunmesin. UV gerektirmez; frekans dusuk tutulur ki uzak cekimde kare kare titremesin.
+function yuzeyDokusuEkle(mat) {
+  for (const m of (Array.isArray(mat) ? mat : [mat])) {
+    if (!m || !m.isMeshStandardMaterial || m.transparent || m.map || m.userData.dokulu) continue;
+    if (m.emissive && m.emissive.getHex() !== 0x000000) continue;
+    m.userData.dokulu = true;
+    const guc = m.roughness > 0.6 ? 0.30 : 0.10;
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.dokuGuc = { value: guc };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vDokuPos;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvDokuPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vDokuPos; uniform float dokuGuc;
+          float dokuHash(vec3 p){ p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+          float dokuGurultu(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(mix(dokuHash(i), dokuHash(i + vec3(1,0,0)), f.x), mix(dokuHash(i + vec3(0,1,0)), dokuHash(i + vec3(1,1,0)), f.x), f.y),
+                       mix(mix(dokuHash(i + vec3(0,0,1)), dokuHash(i + vec3(1,0,1)), f.x), mix(dokuHash(i + vec3(0,1,1)), dokuHash(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float dk = dokuGurultu(vDokuPos * 0.9) * 0.55 + dokuGurultu(vDokuPos * 2.6) * 0.45;
+          diffuseColor.rgb *= 1.0 + (dk - 0.5) * dokuGuc;`);
+    };
+    m.customProgramCacheKey = () => 'sahne3d-doku-' + guc;
+    m.needsUpdate = true;
+  }
 }
 
 // Gunes modelin boyuna gore konumlanir; golge kutusu butun yapiyi kapsar
@@ -312,6 +371,7 @@ if (!CFG.overlay) {
       roughness: ortam === 'gece_sis' ? 0.34 : 0.48,
       metalness: ortam === 'gece_sis' ? 0.24 : 0.16,
     });
+  if (GOK) gokZeminMat = groundMat;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(YUKSEK ? 3000 : 140, YUKSEK ? 3000 : 140), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -510,6 +570,7 @@ async function loadAllAssets() {
             obj.material = makeProceduralPBR(item.rol);
           }
           if (GECE_ISIK) geceIsigiKaydet(obj.material);
+          if (YUKSEK) yuzeyDokusuEkle(obj.material);
           if (YUKSEK) {
             if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
             yapiMeshleri.push(obj);
@@ -549,7 +610,12 @@ async function loadAllAssets() {
 
 // Gece (mavi saat) + yuksek yapi: camlar icten sicak isik alir, isimali malzemeler guclenir.
 // Isiklar kurulum klibinin sonuna dogru yanar (parlama/bloom yok, yalniz malzeme isimasi).
-const GECE_ISIK = YUKSEK && ortam === 'gece_sis';
+const GECE_ISIK = YUKSEK && (ortam === 'gece_sis' || CFG.ortam_son === 'gece_sis');
+// Plan boyunca gecenin agirligi: gunduzden geceye gecen planda 0 -> 1, gecede hep 1
+function geceAgirligi(e) {
+  if (ortam === 'gece_sis') return (GOK_SON && CFG.ortam_son !== 'gece_sis') ? 1 - e : 1;
+  return CFG.ortam_son === 'gece_sis' ? e : 0;
+}
 const geceIsiklari = new Map();
 function geceIsigiKaydet(mat) {
   for (const m of (Array.isArray(mat) ? mat : [mat])) {
@@ -558,8 +624,8 @@ function geceIsigiKaydet(mat) {
     if (isimali) {
       geceIsiklari.set(m, { taban: m.emissiveIntensity * 0.25, hedef: m.emissiveIntensity * 2.4 });
     } else if (m.transparent) {
-      m.emissive.setRGB(1.0, 0.58, 0.26);
-      geceIsiklari.set(m, { taban: 0.0, hedef: 0.85 });
+      m.emissive.setRGB(1.0, 0.40, 0.09);     // sicak amber ic isik (dusuk siddet: ton esleme rengi soldurmasin)
+      geceIsiklari.set(m, { taban: 0.0, hedef: 0.8 });
     }
   }
 }
@@ -640,8 +706,13 @@ function renderFrame(i) {
   const timeSec = i / FPS;
 
   for (const m of mixers) m.mixer.setTime(animZamani(m, timeSec));
+  if (GOK && GOK_SON && gokKubbe) {
+    const g = gokKaris(GOK, GOK_SON, e);
+    gokUygula(g);
+    if (yapiBoy > 0) gunesKur(g, yapiBoy);
+  }
   if (geceIsiklari.size) {
-    const k = isikOrani(timeSec);
+    const k = isikOrani(timeSec) * geceAgirligi(e);
     for (const [mat, a] of geceIsiklari) mat.emissiveIntensity = lerp(a.taban, a.hedef, k);
   }
   for (const ag of crowdAgents) ag.root.position.z = ag.baseZ + timeSec * ag.walkSpeed;

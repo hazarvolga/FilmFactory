@@ -486,6 +486,7 @@ SAHNE3D_SECIM = {
     "ortam": ("gece_sis", "studyo_karanlik", "altin_saat", "gun_isigi"),
     "anim_klip": ("auto", "walk", "run", "idle"),
     "kadraj": ("standart", "yuksek_yapi"),
+    "ortam_son": ("gece_sis", "studyo_karanlik", "altin_saat", "gun_isigi"),
 }
 SAHNE3D_ANIM_BASLANGIC_MAKS_S = 3600.0  # skills/sinema-studyo/scripts/_kod_sahne3d.py ile ayni sinir
 

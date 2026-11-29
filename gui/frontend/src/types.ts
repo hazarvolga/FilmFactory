@@ -117,6 +117,8 @@ export interface Sahne3DParams {
   suru_sayisi?: number;
   anim_klip?: 'auto' | 'walk' | 'run' | 'idle';
   kadraj?: 'standart' | 'yuksek_yapi';
+  /** Plan boyunca ışığın geçeceği ortam (yalnız yüksek yapı kadrajında). */
+  ortam_son?: 'gece_sis' | 'studyo_karanlik' | 'altin_saat' | 'gun_isigi';
   /** Animasyonun plan başındaki saniyesi; boşsa animasyon 0'dan döner. */
   anim_baslangic_s?: number;
 }

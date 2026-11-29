@@ -290,6 +290,31 @@ export function ShotEngineControls({
             <option value="standart">Kadraj: Standart</option>
             <option value="yuksek_yapi">Kadraj: Yüksek Yapı</option>
           </select>
+          {sahne3d?.kadraj === 'yuksek_yapi' && (
+            <select
+              className="shot-file-select mono"
+              aria-label={`${shotId} plan sonu ortamı`}
+              title="Plan boyunca ışık, seçili ortamdan bu ortama geçer."
+              value={sahne3d?.ortam_son || ''}
+              onChange={async (e) => {
+                const { ortam_son: _eski, ...kalan } = sahne3d || {};
+                const next: Sahne3DParams = e.target.value
+                  ? { ...kalan, ortam_son: e.target.value as Sahne3DParams['ortam_son'] }
+                  : kalan;
+                const res = await apiFetch<{ storyboard: StoryboardData }>(`/api/projects/${slug}/shots/${shotId}/meta`, {
+                  method: 'PATCH',
+                  body: JSON.stringify({ sahne3d: next }),
+                });
+                onUpdated?.(res.storyboard);
+              }}
+            >
+              <option value="">Işık geçişi: Yok</option>
+              <option value="altin_saat">Geçiş: Altın Saat</option>
+              <option value="gun_isigi">Geçiş: Gün Işığı</option>
+              <option value="gece_sis">Geçiş: Mavi Saat</option>
+              <option value="studyo_karanlik">Geçiş: Karanlık Stüdyo</option>
+            </select>
+          )}
           <input
             key={`${shotId}-anim-${sahne3d?.anim_baslangic_s ?? ''}`}
             className="shot-file-select mono"
