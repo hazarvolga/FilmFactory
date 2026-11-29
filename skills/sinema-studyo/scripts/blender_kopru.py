@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""sinema-studyo Blender koprusu (blender_kopru.py, faz 1): headless Blender ile plan cekimi.
+
+  blender_kopru.py durum [--json]
+  blender_kopru.py cekim <film> --shot <id> [--motor eevee|cycles] [--ornek 64] [--genislik 1920 --yukseklik 1080] [--fps 24]
+                         [--kare N] [--sahne dosya.blend] --onay [--json]
+  blender_kopru.py ac <film> --grup nesne|karakter|mekan --ad <id> [--arka] [--json]   kartin .glb'sini Blender'da acar
+  blender_kopru.py glb-al <film> --grup nesne|karakter|mekan --ad <id> [--dosya yol.glb] [--json]   Blender cikisini karta kilitler
+
+Unity koprusunun ikizi: kareler 04_cekim/blender/<shot>/frames'e cizilir, mp4'e paketlenir, 04_cekim/takes/'e konur ve
+take-log.csv'ye `katman=blender` yazilir. Renk: Standard gorunum, look yok (LOOK=0 temiz master; renk DaVinci'de verilir).
+Agir GPU isidir: `--onay` olmadan calismaz, once tahmini sureyi soyler.
+"""
+import argparse
+import datetime as dt
+import glob
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _blender_kamera  # noqa: E402
+import _ortak  # noqa: E402
+from unity_kopru import GRUP_ESLEME, _kareleri_paketle, _take_log_ekle  # noqa: E402
+
+BLENDER_APP_GLOB = "/Applications/Blender*.app/Contents/MacOS/Blender"
+RENDER_SCRIPT = Path(__file__).resolve().parent / "_blender_render.py"
+AC_SCRIPT = Path(__file__).resolve().parent / "_blender_ac.py"
+CIKIS_KLASORU = "_blender_cikis"
+MOTORLAR = {"eevee": "BLENDER_EEVEE", "cycles": "CYCLES"}
+GLB_GRUPLARI = (("objects", "props"), ("characters", "characters"), ("locations", "location"))
+
+
+def blender_bul(app_glob=BLENDER_APP_GLOB):
+    """Kurulu Blender ikilisini bulur -> (secilen_yol_veya_None, bulunan_liste). BLENDER_PATH oncelikli."""
+    adaylar = []
+    env_yol = os.environ.get("BLENDER_PATH", "").strip()
+    if env_yol and os.path.isfile(env_yol) and os.access(env_yol, os.X_OK):
+        adaylar.append(env_yol)
+    for ad in ("blender", "Blender"):
+        yol = shutil.which(ad)
+        if yol and yol not in adaylar:
+            adaylar.append(yol)
+    for yol in sorted(glob.glob(app_glob), reverse=True):
+        if os.path.isfile(yol) and os.access(yol, os.X_OK) and yol not in adaylar:
+            adaylar.append(yol)
+    return (adaylar[0] if adaylar else None), adaylar
+
+
+def _surum(blender):
+    try:
+        r = subprocess.run([blender, "--version"], capture_output=True, text=True, timeout=30)
+        return (r.stdout.strip().splitlines() or [""])[0] or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def durum(app_glob=BLENDER_APP_GLOB):
+    yol, liste = blender_bul(app_glob=app_glob)
+    return {"ok": bool(yol and RENDER_SCRIPT.is_file()), "blender_path": yol, "surum": _surum(yol) if yol else None,
+            "surumler": liste, "render_script": str(RENDER_SCRIPT), "render_script_mevcut": RENDER_SCRIPT.is_file()}
+
+
+def _glb_yollari(film, cont, shot):
+    """Planin nesne/karakter/mekanlarindan dosyasi gercekten var olan GLB'ler (mutlak yol, sirali, tekrarsiz)."""
+    yollar = []
+    for grup, alan in GLB_GRUPLARI:
+        ids = shot.get(alan) or []
+        for kimlik in ([ids] if isinstance(ids, str) else ids):
+            kayit = (cont.get(grup) or {}).get(kimlik)
+            rel = kayit.get("glb") if isinstance(kayit, dict) else None
+            if rel and (film / rel).is_file() and str(film / rel) not in yollar:
+                yollar.append(str(film / rel))
+    return yollar
+
+
+def _job_kur(film, shot_id, motor="eevee", genislik=1920, yukseklik=1080, fps=24, ornek=64, kare=None, sahne=""):
+    if motor not in MOTORLAR:
+        raise ValueError(f"Gecersiz motor: {motor} (beklenen: {', '.join(MOTORLAR)})")
+    film = Path(film)
+    sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
+    shot = next((s for s in sl.get("shots") or [] if s.get("id") == shot_id), None)
+    if not shot:
+        raise ValueError(f"Plan bulunamadi: {shot_id}")
+    cont = _ortak.json_oku(film / "continuity.json", {}) or {}
+    fps = int(fps or sl.get("fps") or 24)
+    kare_say = max(1, round(float(shot.get("duration_s") or 4.0) * fps))
+    kare_say = min(kare_say, int(kare)) if kare else kare_say
+    cikti = film / "04_cekim" / "blender" / shot_id
+    return {
+        "shot_id": shot_id, "scene_path": str(sahne or ""), "output_dir": str(cikti), "frames_dir": str(cikti / "frames"),
+        "width": int(genislik), "height": int(yukseklik), "fps": fps, "frame_count": kare_say,
+        "engine": MOTORLAR[motor], "samples": int(ornek), "view_transform": "Standard", "look": "None",
+        "glbs": _glb_yollari(film, cont, shot),
+        "kamera": _blender_kamera.kamera_plani(shot.get("size"), shot.get("angle"), shot.get("move"), kare_say),
+        "prompt": str(shot.get("action") or shot.get("start_state") or shot.get("notes_tr") or ""),
+    }
+
+
+def shot_job_hazirla(film, shot_id, **kw):
+    """shotlist.json + continuity.json verisinden Blender icin shot_job.json uretir."""
+    job = _job_kur(film, shot_id, **kw)
+    yol = Path(job["output_dir"]) / "shot_job.json"
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    _ortak.json_yaz(yol, job)
+    return yol, job
+
+
+def tahmin_dk(job):
+    """Kaba sure tahmini (dk): Eevee ~0.8 sn/kare, Cycles ornek*0.05 sn/kare (1080p'ye gore piksel oranli)."""
+    sn_kare = (0.8 if job["engine"] == "BLENDER_EEVEE" else 0.05 * job["samples"]) * job["width"] * job["height"] / (1920 * 1080)
+    return max(1, math.ceil(job["frame_count"] * sn_kare / 60))
+
+
+def _komut(blender, job_yol, sahne=""):
+    return [blender, "--background", "--factory-startup", *([sahne] if sahne else []),
+            "--python-exit-code", "1", "--python", str(RENDER_SCRIPT), "--", str(job_yol)]
+
+
+def _blender_calistir(blender, job_yol, sahne=""):
+    p = subprocess.run(_komut(blender, job_yol, sahne), capture_output=True, text=True)
+    return p.returncode, p.stdout, p.stderr
+
+
+def _mlx_bosalt():
+    """GPU/RAM icin MLX modellerini bellekten bosaltir (en iyi caba)."""
+    try:
+        import oto
+        oto._mlx_bosalt()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def cekim(film, shot_id, motor="eevee", genislik=1920, yukseklik=1080, fps=24, ornek=64, kare=None, sahne="",
+          onay=False, calistir=None, blender=None):
+    """Blender headless ile plani cizer; kareleri mp4'e paketler, 04_cekim/takes/ + take-log.csv'ye (katman=blender) yazar."""
+    film = Path(film)
+    job = _job_kur(film, shot_id, motor, genislik, yukseklik, fps, ornek, kare, sahne)
+    if not onay:
+        raise ValueError(f"Agir GPU isi: onay gerekli. Tahmini sure ~{tahmin_dk(job)} dk ({job['frame_count']} kare, {motor}, "
+                         f"{job['width']}x{job['height']}). Onaylarsaniz --onay ile tekrar calistirin.")
+    blender = blender or blender_bul()[0]
+    if not blender and calistir is None:
+        raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
+    job_yol, job = shot_job_hazirla(film, shot_id, motor=motor, genislik=genislik, yukseklik=yukseklik, fps=fps,
+                                    ornek=ornek, kare=kare, sahne=sahne)
+    cmd = _komut(blender or "Blender", job_yol, sahne)
+    if calistir is not None:
+        rc, out, err = calistir(cmd, job)
+    else:
+        _mlx_bosalt()
+        rc, out, err = _blender_calistir(blender, job_yol, sahne)
+    if rc != 0:
+        raise RuntimeError(f"Blender basarisiz (cikis {rc}): {(err or out)[-600:]}")
+    kare_dizin = Path(job["frames_dir"])
+    if not any(kare_dizin.glob("frame_*.png")):
+        raise RuntimeError(f"Blender kare uretmedi: {kare_dizin}/frame_*.png bulunamadi.")
+    take_stem = f"{shot_id}__blender__{dt.datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    hedef = film / "04_cekim" / "takes" / f"{take_stem}.mp4"
+    hedef.parent.mkdir(parents=True, exist_ok=True)
+    _kareleri_paketle(kare_dizin, hedef, job["fps"])
+    _take_log_ekle(film, shot_id, take_stem, not_=f"blender-{motor}", katman="blender")
+    return {"ok": True, "shot": shot_id, "take": take_stem, "rel_path": hedef.relative_to(film).as_posix(),
+            "job_path": job_yol.relative_to(film).as_posix(), "kare": job["frame_count"], "motor": motor}
+
+
+def _kart(film, grup, ad):
+    """(continuity grubu, referans klasoru, kart kaydi) - bilinmeyen grup/kart ValueError."""
+    if grup not in GRUP_ESLEME:
+        raise ValueError(f"Gecersiz grup: {grup} (beklenen: {', '.join(GRUP_ESLEME)})")
+    cont_grup, klasor = GRUP_ESLEME[grup]
+    kayit = ((_ortak.json_oku(Path(film) / "continuity.json", {}) or {}).get(cont_grup) or {}).get(ad)
+    if kayit is None:
+        raise ValueError(f"Kart bulunamadi: {cont_grup}.{ad}")
+    return cont_grup, klasor, kayit if isinstance(kayit, dict) else {"description": str(kayit)}
+
+
+def _export_rel(klasor, ad):
+    return f"01_bible/referans/{klasor}/{CIKIS_KLASORU}/{ad}.glb"
+
+
+def ac(film, grup, ad, arka=False, baslat=None, blender=None):
+    """Kartin .glb'sini Blender'da acar (arka=True: ice alip kendisi disa aktarir). GUI modunda Blender acik kalir."""
+    film = Path(film)
+    _, klasor, kayit = _kart(film, grup, ad)
+    glb_rel = kayit.get("glb")
+    if not glb_rel or not (film / glb_rel).is_file():
+        raise ValueError(f"{ad} kartinin .glb dosyasi yok: once '3D .glb Uret' ya da 'Yukle' ile bir 3B model ekleyin.")
+    blender = blender or blender_bul()[0]
+    if not blender and baslat is None:
+        raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
+    export_rel = _export_rel(klasor, ad)
+    job_yol = film / "04_cekim" / "blender" / "_ac" / f"{klasor}_{ad}.json"
+    job_yol.parent.mkdir(parents=True, exist_ok=True)
+    _ortak.json_yaz(job_yol, {"glb": str(film / glb_rel), "export_yolu": str(film / export_rel), "arka": bool(arka)})
+    taban = [blender or "Blender", "--background", "--factory-startup", "--python-exit-code", "1"] if arka else [blender or "Blender"]
+    cmd = [*taban, "--python", str(AC_SCRIPT), "--", str(job_yol)]
+    if arka:
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        if p.returncode != 0 or not (film / export_rel).is_file():
+            raise RuntimeError(f"Blender GLB gidis-donusu basarisiz (cikis {p.returncode}): {(p.stderr or p.stdout)[-600:]}")
+    elif baslat is not None:
+        baslat(cmd)
+    else:
+        subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return {"ok": True, "grup": grup, "ad": ad, "glb": glb_rel, "export_yolu": export_rel, "arka": bool(arka)}
+
+
+def glb_al(film, grup, ad, dosya=None):
+    """Blender'dan disa aktarilan .glb'yi dogrular, kartin .glb yoluna koyar (eskisi .bak olur) ve continuity.json'a kilitler."""
+    film = Path(film)
+    cont_grup, klasor, kayit = _kart(film, grup, ad)
+    kaynak = Path(dosya).expanduser().resolve() if dosya else film / _export_rel(klasor, ad)
+    if not kaynak.is_file():
+        raise ValueError(f"Blender cikisi bulunamadi: {kaynak}. Blender'da Dosya > Dışa Aktar > glTF 2.0 (.glb) ile bu yola kaydedin.")
+    veri = kaynak.read_bytes()
+    if len(veri) < 12 or veri[:4] != b"glTF":
+        raise ValueError(f"Gecersiz GLB (binary glTF basligi bekleniyor): {kaynak.name}")
+    hedef_rel = str(kayit.get("glb") or f"01_bible/referans/{klasor}/{ad}.glb")
+    hedef = film / hedef_rel
+    hedef.parent.mkdir(parents=True, exist_ok=True)
+    if hedef.is_file() and hedef.resolve() != kaynak:
+        shutil.copy2(hedef, hedef.with_name(hedef.name + ".bak"))
+    if hedef.resolve() != kaynak:
+        shutil.copy2(kaynak, hedef)
+    cont_yol = film / "continuity.json"
+    cont = _ortak.json_oku(cont_yol, {}) or {}
+    grup_haritasi = dict(cont.get(cont_grup) or {})
+    grup_haritasi[ad] = {**kayit, "glb": hedef_rel, "kaynak_glb": "blender"}
+    _ortak.json_yaz(cont_yol, {**cont, cont_grup: grup_haritasi})
+    return {"ok": True, "grup": grup, "ad": ad, "glb": hedef_rel, "bytes": hedef.stat().st_size}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    alt = ap.add_subparsers(dest="komut", required=True)
+    p = alt.add_parser("durum")
+    p.add_argument("--json", action="store_true")
+    p = alt.add_parser("cekim")
+    p.add_argument("film")
+    p.add_argument("--shot", required=True)
+    p.add_argument("--motor", choices=list(MOTORLAR), default="eevee")
+    p.add_argument("--ornek", type=int, default=64)
+    p.add_argument("--genislik", type=int, default=1920)
+    p.add_argument("--yukseklik", type=int, default=1080)
+    p.add_argument("--fps", type=int, default=24)
+    p.add_argument("--kare", type=int, default=None, help="yalniz ilk N kareyi ciz (deneme)")
+    p.add_argument("--sahne", default="", help="hazir .blend sahnesi (yoksa GLB'lerden kurulur)")
+    p.add_argument("--onay", action="store_true", help="agir GPU isini baslat (onaysiz yalniz tahmin verir)")
+    p.add_argument("--json", action="store_true")
+    for ad_ in ("ac", "glb-al"):
+        p = alt.add_parser(ad_)
+        p.add_argument("film")
+        p.add_argument("--grup", required=True, choices=list(GRUP_ESLEME))
+        p.add_argument("--ad", required=True)
+        if ad_ == "ac":
+            p.add_argument("--arka", action="store_true", help="arayuz acmadan ice al, disa aktar ve kapat (test/otomasyon)")
+        else:
+            p.add_argument("--dosya", default=None, help="varsayilan: kartin _blender_cikis/<ad>.glb dosyasi")
+        p.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    try:
+        if a.komut == "durum":
+            res = durum()
+        elif a.komut == "ac":
+            res = ac(_ortak.film_yolu(a.film), a.grup, a.ad, arka=a.arka)
+        elif a.komut == "glb-al":
+            res = glb_al(_ortak.film_yolu(a.film), a.grup, a.ad, dosya=a.dosya)
+        else:
+            res = cekim(_ortak.film_yolu(a.film), a.shot, motor=a.motor, genislik=a.genislik, yukseklik=a.yukseklik, fps=a.fps,
+                        ornek=a.ornek, kare=a.kare, sahne=a.sahne, onay=a.onay)
+        print(json.dumps(res, ensure_ascii=False) if a.json else json.dumps(res, ensure_ascii=False, indent=2))
+    except (ValueError, RuntimeError) as exc:
+        _ortak.hata(str(exc), 1)
+
+
+if __name__ == "__main__":
+    main()

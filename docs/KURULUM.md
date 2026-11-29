@@ -59,7 +59,7 @@ Ayar şablonu: [`configs/pipeline.env.example`](../configs/pipeline.env.example)
 |---|---|---|---|
 | EffectCraft | https://github.com/storytold/effectcraft/releases | Apache-2.0 | İmzalı universal DMG; `.aep` açmıyor |
 | OpenScreen | https://getopenscreen.com/ | MIT | Ekran kaydı |
-| Blender | https://blender.org | GPL | 3B + VSE |
+| Blender | https://blender.org | GPL | 3B + VSE; `sinema.py blender durum\|cekim` ile headless cekim koprusu (`BLENDER_PATH` ile yol degisir; Blender 5.3 dogrulandi) |
 | Natron | https://natron.fr | GPL-2.0 | Node kompozisyon |
 | DaVinci Resolve | blackmagicdesign.com | Ücretsiz (kapalı) | Fusion node comp |
 | Cavalry | cavalry.scenegroup.co | Bireysel ücretsiz | Kapalı kaynak |

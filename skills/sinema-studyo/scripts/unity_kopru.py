@@ -85,7 +85,7 @@ def shot_job_hazirla(film, shot_id, sahne="", genislik=1920, yukseklik=1080, fps
     return job_yol, job
 
 
-def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode"):
+def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode", katman="unity"):
     csv_yol = Path(film) / "04_cekim" / "take-log.csv"
     csv_yol.parent.mkdir(parents=True, exist_ok=True)
     mevcut = []
@@ -100,7 +100,7 @@ def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode"):
     satir.update({
         "shot": shot_id,
         "take": take_stem,
-        "katman": "unity",
+        "katman": katman,
         "seed": "0",
         "karar": "SECILDI",
         "not": not_,
