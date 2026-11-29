@@ -82,6 +82,18 @@ export function serializeBrief(md: string, values: Record<number, string>): stri
   return lines.join('\n');
 }
 
+export type ProjectAspect = '16:9' | '21:9' | '9:16';
+
+/** Aspect ratio named on the brief's platform line, or null when the line is empty or unrecognized. */
+export function aspectFromBrief(md: string): ProjectAspect | null {
+  const platform = parseBrief(md).find((r) => r.key === 'platform');
+  const value = platform?.value ?? '';
+  if (value.includes('21:9')) return '21:9';
+  if (value.includes('9:16')) return '9:16';
+  if (value.includes('16:9')) return '16:9';
+  return null;
+}
+
 /** Older briefs lack the editing-style line: add the empty template line (after "Ton / duygu", else at the end)
  *  so the form can offer it. Nothing is saved until the user presses "Brief'i kaydet". */
 export function ensureKurguLine(md: string): string {

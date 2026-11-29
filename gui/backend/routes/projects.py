@@ -17,7 +17,7 @@ from ..approvals import skill_error
 from ..brief_draft import draft_brief, unload_model
 from ..config import FILMLER_DIR
 from ..continuity_draft import draft_continuity
-from ..editors import link_shots, save_brief, save_continuity
+from ..editors import link_shots, save_aspect, save_brief, save_continuity
 from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
 from ..readers import list_projects, read_brief, read_continuity, read_project_state
 from ..runner import runner
@@ -123,6 +123,17 @@ async def put_brief(slug: str, body: BriefUpdateRequest) -> dict[str, Any]:
     res = save_brief(slug, body.brief_md, body.territory, body.h3_lisans_kabul)
     await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
     return {**res, "brief": read_brief(slug), "state": read_project_state(slug)}
+
+
+class AspectUpdateRequest(BaseModel):
+    aspect: str
+
+
+@router.put("/projects/{slug}/aspect")
+async def put_aspect(slug: str, body: AspectUpdateRequest) -> dict[str, Any]:
+    res = save_aspect(slug, body.aspect)
+    await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+    return {**res, "state": read_project_state(slug)}
 
 
 @router.get("/projects/{slug}/continuity")

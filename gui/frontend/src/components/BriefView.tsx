@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../api';
-import { FIELDS, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
+import { FIELDS, aspectFromBrief, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
 import { BriefForm } from './BriefForm';
 import { ContinuityForm } from './ContinuityForm';
 import { ModelsCard } from './ModelsCard';
@@ -25,6 +25,7 @@ interface BriefPayload {
   h3_lisans_kabul: boolean;
   brief_gate_error: string;
   h3_gate_error: string;
+  aspect?: string;
 }
 
 type BriefTab = 'anlatim' | 'temel' | 'ayrinti' | 'lisans' | 'hikaye';
@@ -47,6 +48,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
   const [h3Err, setH3Err] = useState('');
   const [continuityText, setContinuityText] = useState('{}');
   const [saving, setSaving] = useState(false);
+  const [projectAspect, setProjectAspect] = useState('');
   const [suggestCont, setSuggestCont] = useState(false);
   const [anlatim, setAnlatim] = useState('');
   const [storyToken, setStoryToken] = useState(0);
@@ -82,6 +84,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
         }
         setBriefErr(b.brief_gate_error);
         setH3Err(b.h3_gate_error);
+        setProjectAspect(b.aspect || '');
         setStoryMeta(st);
         if (slugChanged || !dirtyRef.current.cont) {
           setContinuityText(cont);
@@ -110,7 +113,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
       const bolge = parseBrief(briefMd).find((r) => r.key === 'bolge');
       const md = bolge ? serializeBrief(briefMd, { [bolge.index]: territory.join(', ') }) : briefMd;
       setBriefMd(md);
-      const res = await apiFetch<{ brief: BriefPayload }>(`/api/projects/${slug}/brief`, {
+      const res = await apiFetch<{ brief: BriefPayload; state: { aspect: string } }>(`/api/projects/${slug}/brief`, {
         method: 'PUT',
         body: JSON.stringify({
           brief_md: md,
@@ -122,6 +125,16 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
       setH3Err(res.brief.h3_gate_error);
       setSaved((p) => ({ ...p, brief: md, territory: territory.join(', '), h3: h3Accepted }));
       notify('Brief kaydedildi (.bak yedeği alındı).');
+      const wanted = aspectFromBrief(md);
+      if (wanted && wanted !== res.state.aspect) {
+        try {
+          await apiFetch(`/api/projects/${slug}/aspect`, { method: 'PUT', body: JSON.stringify({ aspect: wanted }) });
+          setProjectAspect(wanted);
+          notify(`En-boy oranı ${wanted} olarak güncellendi.`);
+        } catch (err: unknown) {
+          notify(err instanceof Error ? err.message : 'En-boy oranı değiştirilemedi.');
+        }
+      }
       try {
         const c = JSON.parse(continuityText) as Record<string, Record<string, unknown> | undefined>;
         setSuggestCont(['characters', 'locations', 'time_of_day'].every((g) => !Object.keys(c[g] || {}).length));
@@ -178,7 +191,9 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
     }
   };
 
-  const briefDirty = briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3;
+  const wantedAspect = aspectFromBrief(briefMd);
+  const aspectPending = Boolean(wantedAspect && projectAspect && wantedAspect !== projectAspect);
+  const briefDirty = briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3 || aspectPending;
   const contDirty = continuityText !== saved.cont;
 
   const { todo, tabBadges } = useMemo(() => {

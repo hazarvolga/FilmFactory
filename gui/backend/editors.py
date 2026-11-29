@@ -15,7 +15,7 @@ from fastapi import HTTPException
 
 from .config import H3_FORBIDDEN_TERRITORIES
 from .guards import get_project_dir, resolve_project_path
-from .readers import _normalize_territory
+from .readers import ASPECT_SPECS, _normalize_territory, _read_take_log_rows
 
 
 def atomic_write_text(path: Path, content: str) -> None:
@@ -61,6 +61,26 @@ def save_brief(
     sl["h3_lisans_kabul"] = bool(h3_lisans_kabul)
     atomic_write_json(sl_path, sl)
     return {"ok": True, "territory": clean_ter, "h3_lisans_kabul": bool(h3_lisans_kabul)}
+
+
+def save_aspect(slug: str, aspect: str) -> dict[str, Any]:
+    """Changes the film's aspect ratio, only while no keyframe or take exists (resolutions would stop matching)."""
+    if aspect not in ASPECT_SPECS:
+        raise HTTPException(status_code=422, detail=f"Gecersiz en-boy orani: {aspect}")
+    film_dir = get_project_dir(slug)
+    keyframes_dir = film_dir / "03_previz" / "keyframes"
+    has_keyframes = keyframes_dir.is_dir() and any(keyframes_dir.glob("*.png"))
+    if has_keyframes or _read_take_log_rows(film_dir):
+        raise HTTPException(
+            status_code=409,
+            detail="Bu filmde kare veya take var; en-boy orani degistirilemez. Yeni bir film acin.",
+        )
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    sl: dict[str, Any] = {"film": slug, "fps": 24, "shots": []}
+    if sl_path.exists():
+        sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    atomic_write_json(sl_path, {**sl, "aspect": aspect})
+    return {"ok": True, "aspect": aspect}
 
 
 # Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
