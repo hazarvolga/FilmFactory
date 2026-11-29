@@ -40,6 +40,7 @@ const key = (g: string, id: string) => `${g}/${id}`;
 export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken, tab }: Props) {
   const [cast, setCast] = useState<CastData | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [locking, setLocking] = useState(false);
   const [glbBusyKey, setGlbBusyKey] = useState<string | null>(null);
   const [suggestingKey, setSuggestingKey] = useState<string | null>(null);
   const [suggestionsByKey, setSuggestionsByKey] = useState<Record<string, ContinuitySuggestion[]>>({});
@@ -202,7 +203,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
   };
 
   const lock = async (g: CastGroup, id: string, dosya: string) => {
-    setBusy(key(g, id));
+    setLocking(true);
     try {
       if (!(await onSave())) return;
       const r = await post<{ uyari: string }>(`/cast/${g}/${id}/lock`, { dosya });
@@ -212,12 +213,12 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Kilitlenemedi');
     } finally {
-      setBusy(null);
+      setLocking(false);
     }
   };
 
   const unlock = async (g: CastGroup, id: string) => {
-    setBusy(key(g, id));
+    setLocking(true);
     try {
       await post(`/cast/${g}/${id}/unlock`);
       await onReload();
@@ -226,7 +227,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Kilit açılamadı');
     } finally {
-      setBusy(null);
+      setLocking(false);
     }
   };
 
@@ -457,7 +458,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
             translated.current[key(open.group, open.id)] = trOf(grp(open.group)[open.id]);   // Türkçe metin aynıysa İngilizce yeniden çevrilip ezilmesin
             setEntry(open.group, open.id, { en });
           }}
-          onFromPhoto={(d) => fromPhoto(open.group, open.id, d)} value={grp(open.group)[open.id]} busy={busy}
+          onFromPhoto={(d) => fromPhoto(open.group, open.id, d)} value={grp(open.group)[open.id]} busy={busy} locking={locking}
           karakter={open.group === 'characters' ? (() => { const k = cast?.characters?.find((c) => c.id === open.id); return k ? { tur: k.tur, acik: k.tur_acik } : undefined; })() : undefined}
           candidates={cast?.adaylar[open.group][open.id] || []} onClose={() => setOpen(null)}
           onPreview={() => previewOne(open.group, open.id)}

@@ -86,6 +86,15 @@ _CLOUD_PROVIDERS: list[dict[str, Any]] = [
         "pricing_hint": "Kullandıkça öde · Yerel GPU meşgulken yedek motor",
         "auth_type": "api_key",
     },
+    {
+        "id": "higgsfield",
+        "name": "Higgsfield AI (Cinema / Kling / Seedance API)",
+        "role": "Bulut Sinematik Video API & Harici Take Hattı",
+        "env_var": "HIGGSFIELD_API_KEY",
+        "docs_url": "https://cloud.higgsfield.ai/",
+        "pricing_hint": "API ayrı USD bakiye ($5+) · Yıllık web kredileri için Dailies → Harici Take (.mp4) Yükle",
+        "auth_type": "api_key",
+    },
 ]
 _CLOUD_BY_ID = {p["id"]: p for p in _CLOUD_PROVIDERS}
 

@@ -14,6 +14,8 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
   // One <video> at a time: 39 simultaneous players choke the browser (ERR_ABORTED), so takes show their contact sheet first.
   const [playing, setPlaying] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadShot, setUploadShot] = useState('');
+  const [uploadSource, setUploadSource] = useState('higgsfield');
   const ratioClass = aspect === '21:9' ? 'ratio-21x9' : 'ratio-16x9';
 
   const load = useCallback(async () => {
@@ -124,6 +126,36 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
     }
   };
 
+  const allGroups = data?.groups || [];
+  const selectedUploadShot = uploadShot || allGroups[0]?.shot_id || '';
+
+  const handleUploadTake = async (file: File) => {
+    if (!selectedUploadShot) {
+      notify('Önce en az bir plan (shot) seçin.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const url = `/api/projects/${encodeURIComponent(slug)}/dailies/upload-take?shot_id=${encodeURIComponent(selectedUploadShot)}&source=${encodeURIComponent(uploadSource)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: file,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `Take yükleme hatası (${res.status})`);
+      }
+      const payload = (await res.json()) as { take_id: string; dailies: DailiesData };
+      setData(payload.dailies);
+      notify(`${selectedUploadShot} için harici take (${uploadSource}) yüklendi ve SECILDI işaretlendi.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Harici take yüklenemedi');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const groupsWithTakes = (data?.groups || []).filter((g) => g.takes.length > 0);
   const redCount = groupsWithTakes.reduce(
     (acc, g) => acc + g.takes.filter((t) => t.karar === 'RED').length,
@@ -139,7 +171,54 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
             Çekilen klipleri, 8 kareli paftaları ve otomatik kalite ölçümlerini inceleyip SECILDI / YEDEK / RED işaretleyin.
           </p>
         </div>
-        <div className="actions-row">
+        <div className="actions-row" style={{ flexWrap: 'wrap' }}>
+          {allGroups.length > 0 && (
+            <>
+              <select
+                className="input-field"
+                style={{ width: 'auto', minWidth: 120, padding: '4px 8px', fontSize: 12 }}
+                value={selectedUploadShot}
+                onChange={(e) => setUploadShot(e.target.value)}
+                aria-label="Harici take planı"
+              >
+                {allGroups.map((g) => (
+                  <option key={g.shot_id} value={g.shot_id}>
+                    {g.shot_id}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="input-field"
+                style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+                value={uploadSource}
+                onChange={(e) => setUploadSource(e.target.value)}
+                aria-label="Harici kaynak"
+              >
+                <option value="higgsfield">Higgsfield</option>
+                <option value="flow">Google Flow</option>
+                <option value="kling">Kling</option>
+                <option value="harici">Harici .mp4</option>
+              </select>
+              <label
+                className="btn btn-sm"
+                style={{ cursor: busy ? 'not-allowed' : 'pointer' }}
+                title="Higgsfield / Flow / Kling web çıktısını bu planın take'i olarak yükle"
+              >
+                Harici Take (.mp4) Yükle
+                <input
+                  type="file"
+                  accept=".mp4,.mov,video/mp4"
+                  disabled={busy}
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void handleUploadTake(f);
+                  }}
+                />
+              </label>
+            </>
+          )}
           {groupsWithTakes.length > 0 && (
             <button
               type="button"

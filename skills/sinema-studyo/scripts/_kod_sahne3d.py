@@ -119,6 +119,13 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
             "three/addons/": (_kod_mimari.THREE_KOK / "examples" / "jsm").resolve().as_uri() + "/",
         }
     })
+    metin = " ".join(
+        str(shot.get(k) or "") for k in ("purpose", "notes_tr", "action", "slugline")
+    ).lower()
+    prosedurel_proplar = []
+    if any(k in metin for k in ("karantina", "quarantine", "tabela")):
+        prosedurel_proplar.append("karantina_tabelasi")
+
     cfg = {
         "width": width,
         "height": height,
@@ -130,6 +137,7 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
         "suru_sayisi": p["suru_sayisi"],
         "anim_klip": p["anim_klip"],
         "baslik": str(shot.get("purpose") or shot.get("id") or "3B Sahne"),
+        "prosedurel_proplar": prosedurel_proplar,
         "varliklar": glb_items,
     }
     cfg_json = json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/")

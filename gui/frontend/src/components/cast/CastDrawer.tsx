@@ -24,6 +24,7 @@ interface Props {
   value: unknown;
   candidates: Candidate[];
   busy: string | null;
+  locking?: boolean;
   onClose: () => void;
   onPreview: () => void;
   onRevise: (dosya: string, note: string) => Promise<void>;
@@ -42,7 +43,7 @@ const REVISE_PLACEHOLDER: Record<CastGroup, string> = {
 };
 
 /** Side drawer: candidates side by side, a Turkish revision note, lock. */
-export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChanged, onBeforeRealism, onApplyDescription, onFromPhoto, karakter, value, candidates, busy, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
+export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChanged, onBeforeRealism, onApplyDescription, onFromPhoto, karakter, value, candidates, busy, locking, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
   const ref = refOf(value);
   const [sel, setSel] = useState<string>(ref || candidates[0]?.rel_path || '');
   const [note, setNote] = useState('');
@@ -111,8 +112,8 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChange
         <div className="drawer-actions">
           <button className="btn btn-sm" disabled={!!busy} onClick={onPreview}>Yeni aday üret</button>
           {ref && ref === sel
-            ? <button className="btn btn-sm btn-ghost" disabled={!!busy} onClick={() => onUnlock()}>Kilidi aç</button>
-            : <button className="btn btn-primary" disabled={!!busy || !sel} onClick={() => onLock(sel)}>Kilitle: bu referans olsun</button>}
+            ? <button className="btn btn-sm btn-ghost" disabled={!!locking || busy === `${group}/${id}`} onClick={() => onUnlock()}>{locking ? 'Açılıyor…' : 'Kilidi aç'}</button>
+            : <button className="btn btn-primary" disabled={!!locking || busy === `${group}/${id}` || !sel} onClick={() => onLock(sel)}>{locking ? 'Kilitleniyor…' : 'Kilitle: bu referans olsun'}</button>}
         </div>
         {ref && <p className="hint">Kilitli: keyframe üretimi bu görseli referans alır. Kilidi açmak adayları silmez.</p>}
 

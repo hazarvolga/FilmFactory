@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import csv
+import datetime
 import json
 import re
+import subprocess
 import urllib.error
 import urllib.request
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from ..config import MLX_SERVE_URL
@@ -317,6 +320,105 @@ async def post_recommend_dailies(slug: str, body: RecommendDailiesRequest | None
     if res["selected_count"] > 0:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
     return {**res, "dailies": read_dailies(slug)}
+
+
+_TAKE_LOG_COLS = [
+    "zaman", "shot", "katman", "genislik", "yukseklik", "kare", "seed", "prompt_hash",
+    "baslangic_karesi", "sure_sn", "kapi", "gurultu", "orta_akis", "take", "karar",
+    "not", "hata_sinifi", "izlendi",
+]
+_SHOT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+_SOURCE_RE = re.compile(r"^[a-z0-9_-]{1,24}$")
+_MAX_TAKE_UPLOAD = 250 * 1024 * 1024
+
+
+def _probe_video_meta(mp4_path: Any) -> tuple[int, int, int, float]:
+    """ffprobe ile (genislik, yukseklik, kare, sure_sn) okur; basarisizsa varsayilan doner."""
+    try:
+        proc = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=width,height,nb_frames,duration",
+                "-of", "json", str(mp4_path),
+            ],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            s = (json.loads(proc.stdout).get("streams") or [{}])[0]
+            w = int(s.get("width") or 1920)
+            h = int(s.get("height") or 1080)
+            dur = float(s.get("duration") or 6.0)
+            nb = int(s.get("nb_frames") or round(dur * 24))
+            return w, h, max(1, nb), round(dur, 2)
+    except Exception:
+        pass
+    return 1920, 1080, 144, 6.0
+
+
+@router.post("/projects/{slug}/dailies/upload-take")
+async def post_upload_external_take(
+    slug: str,
+    shot_id: str,
+    request: Request,
+    source: str = "higgsfield",
+) -> dict[str, Any]:
+    """Higgsfield / Google Flow / Kling / harici .mp4 klibini dogrudan projeye take olarak ekler."""
+    validate_slug(slug)
+    if not _SHOT_ID_RE.match(shot_id):
+        raise HTTPException(status_code=422, detail="Gecersiz plan kimligi (shot_id).")
+    src = re.sub(r"[^a-z0-9_-]", "", (source or "harici").lower()) or "harici"
+    if not _SOURCE_RE.match(src):
+        src = "harici"
+    data = await request.body()
+    if not data or len(data) < 128:
+        raise HTTPException(status_code=422, detail="Bos veya gecersiz video dosyasi.")
+    if len(data) > _MAX_TAKE_UPLOAD:
+        raise HTTPException(status_code=413, detail="Video dosyasi en fazla 250 MB olabilir.")
+
+    film_dir = get_project_dir(slug)
+    takes_dir = film_dir / "04_cekim" / "takes"
+    takes_dir.mkdir(parents=True, exist_ok=True)
+    ts = datetime.datetime.now().strftime("%H%M%S")
+    take_id = f"{shot_id}__harici_{src}__{ts}"
+    dest = takes_dir / f"{take_id}.mp4"
+    dest.write_bytes(data)
+
+    w, h, kare, dur = await asyncio.to_thread(_probe_video_meta, dest)
+    csv_path = film_dir / "04_cekim" / "take-log.csv"
+    is_new = not csv_path.exists()
+    row = {
+        "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
+        "shot": shot_id,
+        "katman": "harici",
+        "genislik": str(w),
+        "yukseklik": str(h),
+        "kare": str(kare),
+        "seed": "0",
+        "prompt_hash": src,
+        "baslangic_karesi": "",
+        "sure_sn": str(dur),
+        "kapi": "GECER",
+        "gurultu": "0",
+        "orta_akis": "0",
+        "take": take_id,
+        "karar": "SECILDI",
+        "not": f"Harici take ({src})",
+        "hata_sinifi": "",
+        "izlendi": "1",
+    }
+    with csv_path.open("a", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=_TAKE_LOG_COLS)
+        if is_new:
+            writer.writeheader()
+        writer.writerow(row)
+
+    await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+    return {
+        "ok": True,
+        "take_id": take_id,
+        "rel_path": str(dest.relative_to(film_dir)),
+        "dailies": read_dailies(slug),
+    }
 
 
 @router.post("/projects/{slug}/kod/render")

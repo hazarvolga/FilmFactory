@@ -76,6 +76,114 @@ const rimLight = new THREE.DirectionalLight(ortam === 'gece_sis' ? 0xffa84c : 0x
 rimLight.position.set(-11, 8, -10);
 scene.add(rimLight);
 
+// Procedural PMREM environment reflection (threejs-lighting best practice: realistic PBR speculars offline)
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(ortam === 'gun_isigi' ? 0x88aac8 : (ortam === 'altin_saat' ? 0x2b1912 : 0x0a111a));
+  const envGlow1 = new THREE.Mesh(
+    new THREE.SphereGeometry(4, 12, 12),
+    new THREE.MeshBasicMaterial({ color: ortam === 'gece_sis' ? 0xffa640 : 0xffffff })
+  );
+  envGlow1.position.set(12, 9, 8);
+  envScene.add(envGlow1);
+  const envGlow2 = new THREE.Mesh(
+    new THREE.SphereGeometry(5, 12, 12),
+    new THREE.MeshBasicMaterial({ color: ortam === 'gece_sis' ? 0x3b6fa0 : 0xdbeeff })
+  );
+  envGlow2.position.set(-12, 11, -9);
+  envScene.add(envGlow2);
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  pmrem.dispose();
+} catch (_e) { /* headless fallback */ }
+
+// Procedural micro-detail bump/albedo generator for untextured Hunyuan3D clay meshes
+function makeProceduralPBR(rol) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  let seed = rol === 'character' ? 7717 : (rol === 'location' ? 3191 : 5503);
+  const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const base = rol === 'character' ? [74, 80, 86] : (rol === 'location' ? [146, 138, 124] : [168, 162, 150]);
+  g.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`;
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2400; i++) {
+    const x = r() * 256, y = r() * 256, sz = 1 + r() * 3.5;
+    const d = Math.floor((r() - 0.5) * 38);
+    g.fillStyle = `rgba(${Math.max(0, base[0] + d)},${Math.max(0, base[1] + d)},${Math.max(0, base[2] + d)},0.55)`;
+    g.fillRect(x, y, sz, sz);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    bumpMap: tex,
+    bumpScale: rol === 'character' ? 0.025 : 0.045,
+    roughness: rol === 'character' ? 0.82 : (rol === 'location' ? 0.78 : 0.52),
+    metalness: rol === 'object' ? 0.24 : 0.08,
+    envMapIntensity: 0.9,
+  });
+}
+
+// img2obj-style procedural articulated props (pivots + emissive signage, driven by scene metadata)
+const swayingProps = [];
+function addProceduralProps() {
+  const props = Array.isArray(CFG.prosedurel_proplar) ? CFG.prosedurel_proplar : [];
+  if (props.includes('karantina_tabelasi')) {
+    const group = new THREE.Group();
+    group.position.set(-4.2, 0, 2.2);
+    group.rotation.y = 0.42;
+    const rustMat = new THREE.MeshStandardMaterial({ color: 0x3b302a, roughness: 0.78, metalness: 0.62 });
+    const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 3.3, 10), rustMat);
+    postL.position.set(-1.15, 1.65, 0); postL.castShadow = true; group.add(postL);
+    const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 3.3, 10), rustMat);
+    postR.position.set(1.15, 1.65, 0); postR.castShadow = true; group.add(postR);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.5, 8), rustMat);
+    bar.rotation.z = Math.PI / 2; bar.position.set(0, 3.18, 0); group.add(bar);
+
+    const sc = document.createElement('canvas');
+    sc.width = 512; sc.height = 224;
+    const sg = sc.getContext('2d');
+    sg.fillStyle = '#d4a62a';
+    sg.fillRect(0, 0, 512, 224);
+    sg.strokeStyle = '#181818';
+    sg.lineWidth = 14;
+    sg.strokeRect(10, 10, 492, 204);
+    sg.fillStyle = '#141414';
+    sg.font = 'bold 54px system-ui, sans-serif';
+    sg.textAlign = 'center';
+    sg.fillText('66 YOZGAT', 256, 98);
+    sg.fillStyle = '#8b1616';
+    sg.font = 'bold 46px system-ui, sans-serif';
+    sg.fillText('KARANTİNA', 256, 166);
+    const signTex = new THREE.CanvasTexture(sc);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 3.12, 0);
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 0.92, 0.06),
+      new THREE.MeshStandardMaterial({
+        map: signTex,
+        emissive: new THREE.Color(0x5a4112),
+        emissiveMap: signTex,
+        emissiveIntensity: 0.35,
+        roughness: 0.46,
+        metalness: 0.25,
+      })
+    );
+    board.position.set(0, -0.58, 0);
+    board.castShadow = true;
+    pivot.add(board);
+    group.add(pivot);
+    scene.add(group);
+    swayingProps.push({ pivot, amp: 0.085, freq: 2.3 });
+  }
+}
+addProceduralProps();
+
 // Procedural wet cobblestone ground texture (realistic specular street reflections)
 function makeWetCobbleTexture() {
   const c = document.createElement('canvas');
@@ -291,7 +399,7 @@ async function loadAllAssets() {
             )
           );
           if (isDefaultClay) {
-            obj.material = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.55, metalness: 0.15 });
+            obj.material = makeProceduralPBR(item.rol);
           }
         }
       });
@@ -330,6 +438,7 @@ function renderFrame(i) {
 
   for (const m of mixers) m.mixer.setTime(timeSec * m.speed + m.phaseOffset);
   for (const ag of crowdAgents) ag.root.position.z = ag.baseZ + timeSec * ag.walkSpeed;
+  for (const sp of swayingProps) sp.pivot.rotation.x = Math.sin(timeSec * sp.freq) * sp.amp;
   for (let li = 0; li < streetLamps.length; li++) {
     const sl = streetLamps[li];
     const flick = li === 0 ? (Math.sin(timeSec * 17 + sl.phase) > 0.75 ? 0.3 : 1.0) : (0.9 + 0.1 * Math.sin(timeSec * 3.2 + sl.phase));
@@ -357,6 +466,14 @@ function renderFrame(i) {
   renderer.render(scene, camera);
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(renderer.domElement, 0, 0, W, H);
+  if (!CFG.overlay) {
+    // Subtle cinematic edge vignette (threejs-postprocessing lightweight pass)
+    const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.36, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.42)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   if (!CFG.overlay) {
     const gr = ctx.createRadialGradient(W * 0.5, H * 0.5, H * 0.35, W * 0.5, H * 0.5, W * 0.65);

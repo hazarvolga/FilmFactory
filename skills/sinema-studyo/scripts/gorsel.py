@@ -166,7 +166,8 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
                 return cikti
             import mlx_medya
             alanlar["model"] = mlx_medya.model_sec("image", None, False)
-            sonuc = mlx_medya.istek_form(mlx_medya.UC["image_edit"], alanlar, [("image[]", g) for g in gorseller])
+            gorseller_sinirli = list(gorseller)[:4]  # MLX-Serve /v1/images/edits: 1 image + maks 3 ref_images
+            sonuc = mlx_medya.istek_form(mlx_medya.UC["image_edit"], alanlar, [("image[]", g) for g in gorseller_sinirli])
         veri = (json.loads(sonuc[0]).get("data") or [{}])[0]
         if not veri.get("b64_json") and not veri.get("url"):
             hata("MLX-Serve gorsel dondurmedi: " + sonuc[0][:200].decode("utf-8", "replace"))
