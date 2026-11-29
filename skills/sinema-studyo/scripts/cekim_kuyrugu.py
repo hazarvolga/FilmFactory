@@ -160,11 +160,94 @@ def ref_mod_ifadesi(refler):
     return "Reference lock: " + "; ".join(parca) + "."
 
 
+_ORBIT_RE = re.compile(r"\borbit(?:ing|al)?\b", re.IGNORECASE)
+_GENIS_KADRAJ_RE = re.compile(r"\b(wide|ews|extreme wide|establishing|long shot)\b", re.IGNORECASE)
+_ONDEN_YUZ_RE = re.compile(r"\b(facing camera|frontal face|looks? directly into (?:the )?(?:camera|lens))\b", re.IGNORECASE)
+_MUZIK_IPUCU_RE = re.compile(
+    r"\b(music|score|soundtrack|piano|strings|jazz|oud|synth|orchestra|cello|violin|guitar|drums?|brass|sax)\b",
+    re.IGNORECASE,
+)
+
+
+def _h3_kamera_hareketi_duzenle(move):
+    """MiniMax H3 resmi base_en.md kurali: orbit -> 'truck + pan with amplitude at speed, one continuous take'."""
+    m = (move or "").strip()
+    if not m:
+        return ""
+    if _ORBIT_RE.search(m) and "truck" not in m.lower():
+        sag = "right" in m.lower() and "left" not in m.lower()
+        yon = "truck right + pan left" if sag else "truck left + pan right"
+        hiz = "at slow speed" if ("slow" in m.lower() or "gentle" in m.lower()) else "at steady medium speed"
+        if "continuous" in m.lower():
+            return f"{yon} with medium amplitude {hiz} ({m})"
+        return f"{yon} with medium amplitude {hiz}, one continuous take ({m})"
+    return m
+
+
+def _h3_insan_kurallari(shot, cont):
+    """MiniMax H3 resmi insan cilt ve uzak plan kurali (yalniz insan karakter varsa)."""
+    chars = cont.get("characters") or {}
+    insan_var = any(
+        _karakter.karakter_turu(chars.get(cid)) == "insan"
+        for cid in (shot.get("characters") or [])
+        if cid in chars
+    )
+    if not insan_var:
+        return []
+    ek = ["Realistic matte skin, natural pores, subtle skin texture; avoid glossy, AI-beautified faces."]
+    size = str(shot.get("size") or "")
+    metin = f"{shot.get('angle') or ''} {shot.get('action') or ''}"
+    if _GENIS_KADRAJ_RE.search(size) and not _ONDEN_YUZ_RE.search(metin):
+        ek.append("In wide shots, show the character from behind or rear three-quarter view rather than a distant frontal face.")
+    return ek
+
+
+def _h3_ses_ayir(shot, cont):
+    """VIDEO_PROMPT_WRITING_GUIDE_base_en.md 2 ses alanina ayirir: (overall_soundscape, non_diegetic_music)."""
+    ses_ham = (shot.get("audio") or cont.get("audio_default") or "").strip()
+    muzik_acik = (shot.get("music") or "").strip()
+    if not ses_ham:
+        soundscape = "Natural environmental ambience only; no dialogue, no speech, no voices."
+        muzik = muzik_acik or "N/A"
+        return soundscape, muzik
+    no_music = "no music" in ses_ham.lower() or "non-diegetic music: n/a" in ses_ham.lower()
+    if muzik_acik:
+        return ses_ham, muzik_acik
+    if not no_music and _MUZIK_IPUCU_RE.search(ses_ham):
+        return ses_ham, ses_ham
+    return ses_ham, "N/A"
+
+
+def _h3_kare_basligi(shot):
+    """I2VA / FL2VA icin VIDEO_PROMPT_WRITING_GUIDE_base_en.md <Picture 1>/<Picture 2> basligi."""
+    ilk_var = bool(shot.get("keyframe") or shot.get("chain_from"))
+    son_var = bool(shot.get("end_keyframe"))
+    if ilk_var and son_var:
+        return (
+            "For the target video, at 0.00 seconds into the target video, "
+            "<Picture 1> (from [Shot 1]) is fully referenced. "
+            "At the end of the target video, <Picture 2> (from [Shot 1]) is fully referenced."
+        )
+    if ilk_var:
+        return (
+            "For the target video, at 0.00 seconds into the target video, "
+            "<Picture 1> (from [Shot 1]) is fully referenced."
+        )
+    return ""
+
+
 def prompt_kur(shot, cont):
     if shot.get("prompt_override"):
         p = shot["prompt_override"].strip()
-        if "Audio:" not in p:
-            p += " Audio: " + (shot.get("audio") or cont.get("audio_default", ""))
+        if "integrated_multimodal_description:" not in p and "Audio:" not in p:
+            soundscape, muzik = _h3_ses_ayir(shot, cont)
+            baslik = _h3_kare_basligi(shot)
+            on = (baslik + "\n\n") if baslik else ""
+            return (
+                f"{on}integrated_multimodal_description: [Shot 1] {p}\n"
+                f"overall_soundscape: {soundscape}\n"
+                f"non_diegetic_music: {muzik}"
+            )
         return p
     eksik = []
     karakter = []
@@ -197,7 +280,8 @@ def prompt_kur(shot, cont):
         s = s[0].upper() + s[1:]
         return s if s.endswith((".", "!", "?")) else s + "."
 
-    cagri = ", ".join(x for x in [shot.get("size"), shot.get("angle"), shot.get("move")] if x)
+    hareket = _h3_kamera_hareketi_duzenle(shot.get("move"))
+    cagri = ", ".join(x for x in [shot.get("size"), shot.get("angle"), hareket] if x)
     yer = ", ".join(x for x in [mekan, saat] if x)
     durum_parca = []
     as_raw = shot.get("asset_state")
@@ -235,6 +319,7 @@ def prompt_kur(shot, cont):
                 kurallar.append(str(v).strip())
     elif isinstance(gk, str) and _kural_gecerli(gk):
         kurallar.append(gk.strip())
+    kurallar.extend(_h3_insan_kurallari(shot, cont))
     rm_metni = ref_mod_ifadesi(ref_mod_ozeti(shot, cont))
     ek_kurallar = [cumle("; ".join(durum_parca)), " ".join(cumle(x) for x in kurallar), rm_metni]
     mood_ham = str(shot.get("mood") or "").strip()
@@ -251,8 +336,17 @@ def prompt_kur(shot, cont):
         parcalar = [cumle(cagri), cumle("; ".join(karakter)), cumle(shot["action"]), cumle(yer),
                     cumle(shot.get("lighting")), cumle(cont.get("capture_lock")), cumle(cont.get("grade_lock")),
                     cumle(mood_metni), *ek_kurallar]
-    ses = shot.get("audio") or cont.get("audio_default") or "natural ambience only, no dialogue, no speech, no voices, no music."
-    return " ".join(p for p in parcalar if p) + " Audio: " + ses.strip()
+    govde = " ".join(p for p in parcalar if p)
+    if "watermark" not in govde.lower():
+        govde += " No subtitles, watermarks, or logos."
+    soundscape, muzik = _h3_ses_ayir(shot, cont)
+    baslik = _h3_kare_basligi(shot)
+    on = (baslik + "\n\n") if baslik else ""
+    return (
+        f"{on}integrated_multimodal_description: [Shot 1] {govde}\n"
+        f"overall_soundscape: {soundscape}\n"
+        f"non_diegetic_music: {muzik}"
+    )
 
 
 def bolge_kapisi(sl):

@@ -45,7 +45,7 @@ const ADIMLAR: { deger: Adim; ad: string; not: string }[] = [
 const GECE_TAHMIN_DK: Record<Katman, number> = { taslak: 28, orta: 100, kilit: 180 };
 
 export function CekimKuyrukView({ slug, projectState, telemetry, notify, onJobStarted }: Props) {
-  const [katman, setKatman] = useState<Katman>('taslak');
+  const [katman, setKatman] = useState<Katman>('orta');
   const [adim, setAdim] = useState<Adim>(6);
   const [oncelik, setOncelik] = useState<string[]>([]);
   const [zorla, setZorla] = useState(false);
