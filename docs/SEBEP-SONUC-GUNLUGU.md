@@ -1,0 +1,80 @@
+# FilmFactory Mimari Değişiklikler ve Sebep-Sonuç Günlüğü
+
+Bu belge, FilmFactory uygulamasının kendi kaynak kodunda (`skills/sinema-studyo/`, `gui/backend/`, `gui/frontend/`, `mcp/`) yapılan her büyük iyileştirme dalgasını **Sebep -> Kök Neden -> Uygulanan Çözüm -> Doğrulanmış Sonuç** zinciriyle belgeler.
+Yeni oturumlarda (Claude, Antigravity, Codex) bir değişikliğin *neden* yapıldığını ve *hangi kuralı/kapıyı* koruduğunu anlamak için birincil teknik referanstır. Her yeni dalgada güncellenir.
+
+---
+
+## Dalga 0: BriefView H3 Lisans Uyarısı Düzeltmesi (`98d92e6`, 29.11.2026)
+
+* **Sebep (Görülen Sorun):** `meridian-tower-bim` gibi içinde hiç MiniMax H3 planı bulunmayan (`100% engine=kod`) filmlerde bile GUI Brief ekranı *"H3 lisansı"* eksik uyarısı ve **Yayın & Lisans** sekmesinde *"Onay gerekli"* rozeti gösteriyordu.
+* **Kök Neden:** Backend kapıları (`film_uses_h3(shotlist)`) temiz olmasına rağmen `read_brief()` yanıtı `h3_gerekli` bayrağını dönmüyor, `BriefView.tsx` ise `!h3Accepted` koşulunu koşulsuz olarak uyarıya çeviriyordu.
+* **Uygulanan Çözüm:**
+  * `gui/backend/readers/brief.py` (`read_brief`): yanıt sözlüğüne `"h3_gerekli": film_uses_h3(shotlist)` eklendi.
+  * `gui/frontend/src/components/BriefView.tsx`: `h3_gerekli === false` iken uyarı rozeti gizlendi, sekme rozeti **Açık** yapıldı ve *"Bu filmde H3 planı yok; lisans onayı gerekmez."* bilgi notu eklendi.
+* **Doğrulanmış Sonuç:** `test_brief_h3_gerekli.py` (3/3), `BriefView.test.tsx` (3/3) ve canlı Headless Chrome CDP (`meridian-tower-bim`) doğrulandı (`0` konsol hatası).
+
+---
+
+## Dalga 1: Brutal GAP/BUG & 12-Layer Agent Architecture Audit Düzeltmeleri (`3d9efd9`, 29.11.2026)
+
+Salt-okunur 3 eksenli denetimde (Ajan/Pilot 12 katman, Çekirdek Medya Boru Hattı, GUI/API/MCP) tespit edilen **42 kanıtlı bulgunun** (`11 Critical`, `17 High`, `14 Medium`) kod-öncelikli çözümü.
+
+### 1A. Depolama Bütünlüğü, Güvenlik ve Süreç Yaşam Döngüsü (`gui/backend/`, `mcp/`)
+
+| Sorun (Sebep) | Kök Neden | Uygulanan Çözüm | Doğrulanmış Sonuç |
+| :--- | :--- | :--- | :--- |
+| Eşzamanlı JSON/CSV kayıtlarında dosya bozulması/çökme | `atomic_write_text` aynı Uvicorn PID'li `.tmp.<pid>` kullanıyordu, `fcntl.flock` yoktu; `save_edit` ve `log_external_take` atomik değildi | `gui/backend/editors/_io.py`: dosya bazlı `fcntl.flock` (`<file>.lock`) + `NamedTemporaryFile` + `fsync` + `os.replace`; `save_edit` ve `log_external_take` buna bağlandı | Eşzamanlı yazım testleri ve 339 backend/MCP testi yeşil |
+| Süreklilik formu kaydedilince `.glb` 3B modelleri siliniyordu | `_sunucu_alanlarini_koru` listesinde `"glb"` unutulmuştu; bayat React formu diski eziyordu | `"glb"` alanı `ORTAK_SUNUCU_ALANLARI`'na eklendi; `upload-glb` atomik yazıcıya bağlandı | `.glb` bağları form kayıtlarında korunuyor |
+| Gece GPU kuyruğunda keyfi CLI argüman/yol enjeksiyonu | `POST /api/queue/items` yalnız `komut[0]` kontrol edip kalan argümanları `sinema.py kuyruk ekle`'ye ham iletiyordu | `routes/queue.py`: izinli alt komut (`cekim`, `bitir`, `kod`, `besteci`), flag allowlist, `slug` ve proje içi yol doğrulaması; yıkıcı flagler `400` ile reddediliyor | Güvenlik testleri (`test_audit_storage_security.py`) yeşil |
+| Rotalarda path traversal ve flag enjeksiyonu | `save_edit`, `music`, `shoot`, `storyboard` kullanıcı girdilerini doğrulamadan CLI/glob'a geçiriyordu | `resolve_project_path`, `CUE_ID_RE`, `SHOT_ID_RE`, `PLAN_LIST_RE`, `SEED_LIST_RE` doğrulamaları eklendi | Geçersiz yol/flag girişleri `400`/`422` ile reddediliyor |
+| Sunucu yeniden başlatmada yetim GPU/FFmpeg süreçleri ve TOCTOU GPU yarışı | `runner.py` child `proc` saklamıyor, shutdown hook yoktu; `GPUJobCoordinator.acquire` kilit almadan `await` yapıyordu | `start_new_session=True` + `SinemaRunner.shutdown()` + FastAPI `lifespan`; `guards.py` atomik kilit + `asyncio.to_thread(pgrep)`; `_jobs` bellek temizliği | Temiz kapanma ve TOCTOU koruması doğrulandı |
+| Tarayıcı 6-bağlantı SSE kilitlenmesi | Her sekme ayrı telemetri SSE açıyor (her biri 2 sn'de 7 subprocess) ve `subscribeJobLogs` kapatılmıyordu | Backend'de paylaşımlı `_TelemetryHub`; frontend'de `useJobSubscription()` ile unmount/yeni stream temizliği | Tek telemetri döngüsü + `useJob.test.tsx` yeşil |
+| MCP `hikaye_uret` dry-run takılması ve 17/22 araç kayması | `hikaye_uret` `yaz=True` göndermiyor, `sahneler` eksik, timeout `240s` (backend `1200s`); `/api/system/mcp` 17 araç listeliyordu | `filmfactory_mcp.py`: `sahneler`, `yaz=True`, `cue_uygula`, `1200s` timeout; `system.py` 22 araca ve dinamik `HOST:PORT`'a eşitlendi | `GET /api/system/mcp` canlıda 22 araç döndü |
+
+### 1B. Ajan ve Otonom Pilot 12-Katman Kapı Düzeltmeleri (`skills/sinema-studyo/scripts/`)
+
+| Sorun (Sebep) | Kök Neden | Uygulanan Çözüm | Doğrulanmış Sonuç |
+| :--- | :--- | :--- | :--- |
+| Pilot `baglanti` kapısı %100 ölü (fail-open) ve durum takibi bozuktu | `oto.py` 5 farklı noktada var olmayan JSON anahtarları (`sorunlar`, `kapilar`, `clips`/`file`, eski `en` şeması) okuyordu | `oto.py`: gerçek `_senaryo.baglanti()`, `onaylar.json`, `edit["klipler"]` ve `_tarif.varsayilan_niyet_karti` şemalarına eşitlendi | `test_audit_agent_fixes.py` (18/18) yeşil |
+| 30B LLM, FLUX üretimine geçerken bellekten hiç boşaltılmıyordu | `oto.py` başında `runner_fn = calistir or _sinema_calistir` atandığı için sonraki `if runner_fn is None:` hep `False` kalıyordu | `runner_fn is None or runner_fn is _sinema_calistir` kontrolü; `gorsel.py` VLM çağrılarına `finally: _vlm_bosalt()` eklendi | Ölü bellek boşaltma kodu aktif edildi |
+| Pilot kendi `RED` take, keyframe ve lisans kapılarını deliyordu | `cekim rc==5` yutuluyor, `RED` take'e sahte notla `SECILDI` veriliyor, denetlenmemiş keyframe'e `--bakis/anatomi/fizik=ok` basılıyor, `lisans rc==2` uyarıya düşüyordu | `rc==5` yutulması ve `RED` oto-seçimi kaldırıldı; sahte 3-eksen keyframe onayı kaldırıldı; `lisans rc==2` sert hata (`durum="hata"`, exit `2`) yapıldı; `BELLEK` kapısına `--kapi-atla` kapatıldı | Tüm kapılar fail-closed doğrulandı |
+| `hikaye plan-taslagi` pilot dışında otomatik onay yazıyor; `niyet yaz` LLM kapalıyken sessizce sahte kart üretiyordu | `k_plan_taslagi` koşulsuz `_otomatik_niyet_onayla` çağırıyordu; `niyet.py` `YorumHatasi` yakalayıp `durum="tamam"` dönüyordu | `k_plan_taslagi` otomatik onayı kaldırıldı; `niyet yaz` varsayılan fail-closed (exit `3`), yedek kart yalnız `--yedek-taslak` ile `durum="taslak"`; `niyet duzelt --alan` `en_bayat: True` işaretler ve `en` onay özetine dahil | Kapı ihlali ve sessiz mutasyon kapatıldı |
+| `"Yaratık yok"` metninden yaratık, `"polis"` kelimesinden otoyol üretiliyordu | `_sureklilik.py` olumsuzlama penceresi olmadan regex eşleştiriyor ve `_kapsa` ile zorla yaratık enjekte ediyordu | `eksik_yaratiklar` olumsuzlama penceresi eklendi, `_kapsa` zorunlu enjeksiyonu kaldırıldı; `aksiyon_mekan_uyumu_duzelt` araç+kovalamaca birlikte gerektiriyor; `TUR_KURAL["insan"]` dönem kıyafetiyle hizalandı | Yankı-7 tipi yanlış varlık/mekan bozulmaları testlerle kapatıldı |
+
+### 1C. Çekirdek Medya, Renk, Zaman Çizelgesi ve Köprüler (`skills/sinema-studyo/scripts/`)
+
+| Sorun (Sebep) | Kök Neden | Uygulanan Çözüm | Doğrulanmış Sonuç |
+| :--- | :--- | :--- | :--- |
+| Dissolve/fade geçişlerinden sonra ses/EDL/FCPXML kayıyordu | `rough_cmd()` `xfade` süresi kadar kısaltırken `_ortak.kesmeler()`, EDL ve FCPXML geçişleri yok sayıyordu | `_ortak.kesmeler()` geçiş bindirmesini (`gecis_sn`) hesaba katacak şekilde güncellendi; `--surum master` kare kısalmasında `--clamp-onayla` olmadan exit `2` ile duruyor | `test_audit_pipeline_fixes.py` (17/17) yeşil |
+| Blender/Unity/Cloud ilk take'i `take-log.csv`'yi 8 sütuna kırpıyordu ve oto-`SECILDI` yazıyordu | Her köprü kendi 8 sütunlu başlığını yazıyordu | `_ortak.take_log_yaz()` 18 sütunlu atomik tek yazıcıya birleştirildi; varsayılan `karar=""`, `izlendi=""` | Tüm motorlar tek 18 sütunlu şemada birleşti |
+| Blender 16-bit PNG ve `finish.py` 10-bit master'ları 8-bit'e düşüyor, BT.601->BT.709 renk kayıyordu | `_kareleri_paketle` ve `finish.py` `scale=...:out_color_matrix=bt709` olmadan 8-bit `libx264` basıyordu | Tüm Rec.709 yollarına `out_color_matrix=bt709` ve `--codec h264|hevc10|prores` eklendi; Blender `frames/` render öncesi temizleniyor ve `BLENDER_EEVEE_NEXT`/`BLENDER_EEVEE` dinamik tespit ediliyor | Renk matrisi ve 10-bit zincir korundu |
+| Diyalog/VO sırasında müzik kısılmıyordu | `_ses_seviye.seviyele` yalnız `rol == "effects"` için ducking yapıyordu | `rol in ("effects", "dialogue")` (`DIYALOG_KISMA_DB=8.0`) eklendi | Diyalog ducking test edildi |
+| `end_keyframe` çözünürlük kapısı ölüydü; `bulut_motor` H3 bölge kapısını ve ağ hatalarını atlıyordu | `kilit_keyframe_kontrol` `end_keyframe` türünü erken return ile atlıyordu; `bulut_motor` `h3_bolge_sorunu` çağırmıyordu | `end_keyframe` kapısı açıldı; `bulut_motor` H3 bölge kapısı, `fal_ai` T2V endpoint, 2xx bağlantı testi ve plan bazlı ağ hatası yakalama eklendi | `1388/1388` pytest, `132/132` smoke, `0` ruff |
+
+---
+
+## Dalga 2 (Backend 5. İyileştirme Sırası): Modülerlik, Ruff Hijyeni, Async Job ve Blender Ucu (29.11.2026)
+
+* **Sebep (Görülen Sorun):**
+  1. `readers.py` (`1.218` satır) ve `editors.py` (`1.009` satır) backend kodunun %25'inden fazlasını 2 monolitik dosyada topluyordu.
+  2. `gui/backend` genelinde `80` adet `ruff` uyarısı (`8` adet sessiz `try-except-pass`, `6` adet `check=` belirtilmemiş `subprocess.run`) birikmişti.
+  3. `POST /story/senaryo` (`1200s`) ve `cast/preview|revise` yalnız senkron HTTP isteğiyle çalışıyor, kopma/zaman aşımı riski taşıyordu.
+  4. CLI'daki `sinema.py blender cekim` için GUI backend'de henüz API ucu yoktu.
+* **Uygulanan Çözüm:**
+  * **Modüler Paketler:** `gui/backend/readers/` (`_core.py`, `brief.py`, `storyboard.py`, `production.py`, `__init__.py`) ve `gui/backend/editors/` (`_io.py`, `brief.py`, `shots.py`, `dailies.py`, `__init__.py`) oluşturuldu; eski monolit dosyalar silindi, tüm eski import yolları `__init__.py` üzerinden `%100` geriye dönük korundu.
+  * **Ruff Hijyeni (`80 -> 0`):** Tüm `S110`/`S112` sessiz yakalamalar dar istisna + `logger.debug` ile değiştirildi; tüm `subprocess.run` çağrılarına `check=False` eklendi.
+  * **Geriye Dönük Uyumlu Async Job:** `story.py` (`sinopsis`, `sahneler`, `senaryo`) ve `cast.py` (`preview`, `revise`) uçlarına `async_job: bool = False` eklendi (`True` iken `runner.start_job(..., is_gpu=True)` + `stream_url`).
+  * **Blender Çekim Ucu:** `gui/backend/routes/blender.py` (`GET .../blender/status`, `POST .../shoot/blender/dry-run`, `POST .../shoot/blender/start`) yazılıp `app.py`'ye bağlandı.
+* **Doğrulanmış Sonuç:** `ruff check gui/backend` **0 hata**, `pytest gui/backend/tests mcp/tests` **339 / 339 geçti**, canlı `8742` üzerinde `/api/projects` (`200`) ve `/api/projects/meridian-tower-bim/blender/status` (`200`) doğrulandı.
+
+---
+
+## Dalga 3 (Sırada / Başlatılıyor): MLX-Serve 503 `out_of_memory` Kalıcı 3 Katmanlı Çözüm
+
+* **Sebep (Canlı Olay - 29.11.2026 22:04):** `amat-v2` projesinde `deli_marangoz`, `captain_cabin`, `halic_su_gecesi` önizlemeleri 4 saniyede `HTTP 503 out_of_memory` ile düştü; oysa 48 GB M5 Max'te `37.44 GB` boş alan vardı.
+* **Kök Neden (`~/.mlx-serve/logs/mlx-serve-11234.log`):** `MLX-Serve` `--max-resident-models 1` ile çalışıyordu. `POST /continuity/draft` (`gemma-4`, ~25 sn in-flight) `gpu_coordinator` kilidi almadan çalışırken, `POST /oto/step` (`FLUX.2-klein-4B`) aynı anda geldi. `gemma-4` meşgul olduğu için boşaltılamadı; `mlx_medya.py` ise `503` üzerinde sıfır bekleme/retry yapıp anında `sys.exit(1)` ile çıktı.
+* **Planlanan Kalıcı Çözüm (3 Katman):**
+  1. `skills/sinema-studyo/scripts/_mlx_istemci.py`: süreçler arası `fcntl.flock` (`~/.filmfactory/mlx.lock`) + akıllı `503` sınıflandırması (`gecici_mesgul` kademeli retry + boşta model indirme, gerçek OOM'da hızlı temiz Türkçe hata) + `doctor.py` 48 GB+ Mac'te `--max-resident-models 1` uyarısı.
+  2. `gui/backend/guards.py` + `runner.py` + tüm `routes/*.py`: iki modlu `gpu_coordinator.lease(kind="mlx"|"gpu", wait_timeout_s=...)` ile `14` korumasız ve `3+` kısmi MLX ucunu birleştirme; kısa LLM işi bitene kadar sıraya alma, uzun GPU işinde temiz `409 Conflict` dönme; `_image_job_running()` (`pgrep -x sd-cli`) yamalarını kaldırma.
+  3. `gui/frontend/src/components/TopBar.tsx` + `AutopilotBar.tsx` + `ContinuitySuggest.tsx`: canlı `AI meşgul` / `GPU meşgul` rozeti ve `409` için amber bilgilendirme.

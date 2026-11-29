@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -29,6 +30,7 @@ from ..guards import resolve_project_path, unload_mlx_and_wait
 from ..runner import runner
 from ..telemetry import collect_telemetry, is_fsq_available
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["system"])
 
 _USER_CFG_DIR = Path.home() / ".filmfactory"
@@ -231,7 +233,7 @@ class QualityPolicyRequest(BaseModel):
 
 @router.get("/health")
 async def health() -> dict[str, Any]:
-    code, out, _ = await runner.run_capture("doctor", ["--json"], timeout=10.0)
+    code, _out, _ = await runner.run_capture("doctor", ["--json"], timeout=10.0)
     ffmpeg_ver = "9.0.2"
     try:
         ff = await asyncio.to_thread(
@@ -240,11 +242,12 @@ async def health() -> dict[str, Any]:
             capture_output=True,
             text=True,
             timeout=1.5,
+            check=False,
         )
         if ff.returncode == 0 and ff.stdout:
             ffmpeg_ver = ff.stdout.splitlines()[0].split()[2]
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError, IndexError) as exc:
+        logger.debug("ffmpeg version check failed: %s", exc)
     return {
         "status": "ok",
         "sinema_version": sinema_version(),
@@ -262,7 +265,7 @@ async def system_doctor() -> dict[str, Any]:
     code, out, err = await runner.run_capture("doctor", ["--json"], timeout=15.0)
     try:
         items = json.loads(out)
-    except Exception:
+    except (ValueError, TypeError):
         items = []
     fsq_ok = is_fsq_available()
     return {
@@ -378,7 +381,7 @@ async def test_cloud_api(provider: str) -> dict[str, Any]:
                 return {"ok": ok, "provider": provider, "message": msg}
         except ImportError:
             pass
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             msg = str(exc)
             if active and active in msg:
                 msg = msg.replace(active, _mask_secret(active))
@@ -437,7 +440,7 @@ class _TelemetryHub:
             while self._subscribers:
                 try:
                     payload = await collect_telemetry()
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     payload = {"error": str(exc)}
                 self._broadcast(payload)
                 await asyncio.sleep(self._interval_s)
@@ -611,7 +614,7 @@ def _is_mcp_configured(kind: str, path: Path) -> bool:
         import tomllib
         data = tomllib.loads(raw)
         return isinstance(data, dict) and "filmfactory" in (data.get("mcp_servers") or {})
-    except Exception:
+    except (OSError, ValueError, TypeError):
         return False
 
 

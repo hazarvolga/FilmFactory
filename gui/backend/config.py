@@ -1,10 +1,10 @@
 """FilmFactory Studio GUI configuration and allowlisted sinema.py paths."""
 
-from pathlib import Path
 import json
 import os
 import re
 import sys
+from pathlib import Path
 
 FILMFACTORY_ROOT = Path(
     os.environ.get("FILMFACTORY_ROOT")
@@ -36,7 +36,7 @@ GPU_LOCK_FILE = CONFIG_DIR / "gpu.lock"
 def sinema_version() -> str:
     """Installed sinema-studyo version, read from the skill itself (never hardcoded here)."""
     try:
-        m = re.search(r'^SURUM\s*=\s*"([^"]+)"', (SINEMA_PY.parent / "_ortak.py").read_text(encoding="utf-8"), re.M)
+        m = re.search(r'^SURUM\s*=\s*"([^"]+)"', (SINEMA_PY.parent / "_ortak.py").read_text(encoding="utf-8"), re.MULTILINE)
     except OSError:
         return "?"
     return m.group(1) if m else "?"

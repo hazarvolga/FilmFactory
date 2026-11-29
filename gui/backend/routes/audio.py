@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -12,11 +11,11 @@ from pydantic import BaseModel
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
 from ..editors import save_mix_plan
-from ..guards import resolve_project_path, validate_slug, film_arg
+from ..guards import film_arg, resolve_project_path, validate_slug
 from ..readers import read_audio
 from ..runner import runner
 
-import _voxcpm2  # skill module (VoxCPM2 install check), on sys.path via models_scan
+import _voxcpm2  # skill module (VoxCPM2 install check), on sys.path via models_scan  # isort: skip
 
 router = APIRouter(tags=["audio"])
 
@@ -160,11 +159,11 @@ async def measure_audio(slug: str, body: MeasureAudioRequest) -> dict[str, Any]:
     parsed: dict[str, Any] | None = None
     try:
         parsed = json.loads(out)
-    except Exception:
+    except (ValueError, TypeError):
         m = re.search(r"\{.*\}", out, re.DOTALL)
         if m:
             try:
                 parsed = json.loads(m.group(0))
-            except Exception:
+            except (ValueError, TypeError):
                 parsed = None
     return {"ok": True, "measurement": parsed, "raw": out.strip()}

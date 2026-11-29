@@ -1,0 +1,191 @@
+"""Read-only parsers for storyboard shots, keyframes, and cast/object references."""
+
+from __future__ import annotations
+
+import struct
+from pathlib import Path
+from typing import Any
+
+from ..guards import get_project_dir
+from ._core import ASPECT_SPECS, _normalize_aspect, _read_json
+
+
+def read_object_glb_info(film_dir: Path, obj_id: str, entry: dict[str, Any]) -> tuple[str | None, list[str]]:
+    """Nesnenin diskte mevcut GLB yolunu ve 3D onizleme karelerini (goreli yol) dondurur."""
+    glb_raw = entry.get("glb") if isinstance(entry, dict) else None
+    glb_rel_path: str | None = (
+        str(glb_raw)
+        if isinstance(glb_raw, str) and glb_raw.strip() and (film_dir / glb_raw).is_file()
+        else None
+    )
+    if glb_rel_path is None:
+        ref_nesne = film_dir / "01_bible" / "referans" / "nesne"
+        for cand in (ref_nesne / f"{obj_id}.glb", ref_nesne / "_glb" / f"{obj_id}.glb"):
+            if cand.is_file():
+                glb_rel_path = cand.relative_to(film_dir).as_posix()
+                break
+    prev_dir = film_dir / "01_bible" / "referans" / "nesne" / f"{obj_id}__glb_onizleme" / "kareler"
+    glb_previews = (
+        [p.relative_to(film_dir).as_posix() for p in sorted(prev_dir.glob("*.png"))]
+        if prev_dir.is_dir()
+        else []
+    )
+    return glb_rel_path, glb_previews
+
+
+def _find_shot_candidates(film_dir: Path, shot_id: str, active_rel: str | None) -> list[dict[str, Any]]:
+    kf_dir = film_dir / "03_previz" / "keyframes"
+    candidates: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    if active_rel:
+        seen.add(active_rel)
+        p = film_dir / active_rel
+        if p.exists():
+            candidates.append({
+                "rel_path": active_rel,
+                "name": p.name,
+                "active": True,
+            })
+    if kf_dir.exists():
+        for png in sorted(kf_dir.glob(f"{shot_id}__*.png")):
+            rel = f"03_previz/keyframes/{png.name}"
+            if rel in seen:
+                continue
+            seen.add(rel)
+            candidates.append({
+                "rel_path": rel,
+                "name": png.name,
+                "active": False,
+            })
+    return candidates
+
+
+def _keyframe_meta(film_dir: Path, rel_path: str | None, specs: dict[str, str]) -> tuple[str | None, str | None]:
+    """Reads actual PNG width x height from header and infers layer (taslak|orta|kilit) from filename."""
+    if not rel_path:
+        return None, None
+    p = film_dir / rel_path
+    if not p.exists():
+        return None, None
+    name = p.name.lower()
+    layer: str | None = None
+    if "__taslak__" in name:
+        layer = "taslak"
+    elif "__orta__" in name:
+        layer = "orta"
+    elif "__kilit__" in name:
+        layer = "kilit"
+
+    size_str: str | None = None
+    try:
+        with p.open("rb") as f:
+            head = f.read(24)
+        if len(head) >= 24 and head[:8] == b"\x89PNG\r\n\x1a\n":
+            w, h = struct.unpack(">II", head[16:24])
+            if w > 0 and h > 0:
+                size_str = f"{w}x{h}"
+    except OSError:
+        pass
+
+    if not size_str and layer:
+        key = {"taslak": "keyframe_taslak_res", "orta": "keyframe_orta_res", "kilit": "keyframe_res"}[layer]
+        size_str = specs.get(key)
+    return size_str, layer
+
+
+def read_storyboard(slug: str) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
+    gates_store = _read_json(film_dir / "03_previz" / ".gui_gates.json", {}) or {}
+    cont = _read_json(film_dir / "continuity.json", {}) or {}
+    aspect = _normalize_aspect(shotlist.get("aspect"))
+    specs = ASPECT_SPECS[aspect]
+
+    shots_out: list[dict[str, Any]] = []
+    for shot in shotlist.get("shots", []):
+        sid = shot.get("id", "")
+        active_rel = shot.get("keyframe")
+        if not active_rel:
+            kf_dir = film_dir / "03_previz" / "keyframes"
+            if kf_dir.exists():
+                matches = sorted(kf_dir.glob(f"{sid}__*.png"))
+                if matches:
+                    active_rel = f"03_previz/keyframes/{matches[-1].name}"
+        has_kf = bool(active_rel and (film_dir / active_rel).exists())
+        cands = _find_shot_candidates(film_dir, sid, active_rel if has_kf else None)
+        kf_size, kf_layer = _keyframe_meta(film_dir, active_rel if has_kf else None, specs)
+        saved_gate = gates_store.get(sid, {})
+        kontrol_gerekli = shot.get("keyframe_kontrol") == "gerekli"
+        default_gate = has_kf and not kontrol_gerekli
+        gates = {
+            "bakis_yonu": False if kontrol_gerekli else bool(saved_gate.get("bakis_yonu", default_gate)),
+            "anatomi": False if kontrol_gerekli else bool(saved_gate.get("anatomi", default_gate)),
+            "fizik": False if kontrol_gerekli else bool(saved_gate.get("fizik", default_gate)),
+        }
+        takes_dir = film_dir / "04_cekim" / "takes"
+        kod_mp4s = sorted(
+            takes_dir.glob(f"{sid}__kod__*.mp4"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        ) if takes_dir.is_dir() else []
+        latest_kod_mp4 = str(kod_mp4s[0].relative_to(film_dir)).replace("\\", "/") if kod_mp4s else None
+        shots_out.append({
+            "id": sid,
+            "scene": shot.get("scene"),
+            "priority": shot.get("priority", "ESSENTIAL"),
+            "engine": shot.get("engine", "h3"),
+            "kod_sablon": shot.get("kod_sablon") or shot.get("sablon") or "pafta",
+            "mimari": dict(shot.get("mimari") or {}),
+            "sahne3d": dict(shot.get("sahne3d") or {}),
+            "yazi": dict(shot.get("yazi") or {}),
+            "latest_kod_mp4": latest_kod_mp4,
+            "kod_take_count": len(kod_mp4s),
+            "keyframe_kontrol": shot.get("keyframe_kontrol") or "",
+            "keyframe_denetim": dict(shot.get("keyframe_denetim") or {}),
+            "size": shot.get("size", ""),
+            "angle": shot.get("angle", ""),
+            "move": shot.get("move", ""),
+            "duration_s": shot.get("duration_s", 2.33),
+            "purpose": shot.get("purpose", ""),
+            "emotion": shot.get("emotion", ""),
+            "start_state": shot.get("start_state", ""),
+            "action": shot.get("action", ""),
+            "lighting": shot.get("lighting", ""),
+            "location": shot.get("location") or "",
+            "props": list(shot.get("props") or []),
+            "characters": list(shot.get("characters") or []),
+            "time": shot.get("time") or "",
+            "keyframe": active_rel if has_kf else None,
+            "keyframe_size": kf_size,
+            "keyframe_layer": kf_layer,
+            "candidates": cands,
+            "gates": gates,
+        })
+
+    previz_dir = film_dir / "03_previz"
+    boards = []
+    if previz_dir.exists():
+        for img in sorted(previz_dir.glob("storyboard*.png")):
+            boards.append({"name": img.name, "rel_path": f"03_previz/{img.name}"})
+
+    animatics = []
+    for folder_rel in ("03_previz/animatic", "05_kurgu"):
+        folder = film_dir / folder_rel
+        if folder.exists():
+            for mp4 in sorted(folder.glob("*animatic*.mp4"), reverse=True):
+                animatics.append({"name": mp4.name, "rel_path": f"{folder_rel}/{mp4.name}", "mtime": mp4.stat().st_mtime})
+
+    return {
+        "slug": slug,
+        "aspect": aspect,
+        "aspect_specs": specs,
+        "fps": int(shotlist.get("fps") or 24),
+        "shots": shots_out,
+        "continuity_options": {
+            "locations": sorted((cont.get("locations") or {}).keys()),
+            "objects": sorted((cont.get("objects") or {}).keys()),
+            "characters": sorted((cont.get("characters") or {}).keys()),
+        },
+        "boards": boards,
+        "animatics": animatics,
+    }

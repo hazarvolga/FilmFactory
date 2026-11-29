@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 import subprocess
 from pathlib import Path
@@ -12,6 +13,8 @@ import httpx
 
 from .config import MLX_SERVE_URL, mlx_rss_limit_gb
 from .guards import gpu_coordinator
+
+logger = logging.getLogger(__name__)
 
 PAGE_SIZE_RE = re.compile(r"page size of (\d+) bytes")
 VM_LINE_RE = re.compile(r"^(.+?):\s+(\d+)\.$")
@@ -31,7 +34,8 @@ def detect_fsq_safetensors() -> bool:
             for match in root.rglob("fsq.safetensors"):
                 if match.is_file():
                     return True
-        except Exception:
+        except OSError as exc:
+            logger.debug("fsq.safetensors scan failed under %s: %s", root, exc)
             continue
     return False
 
@@ -58,11 +62,12 @@ def read_macos_ram() -> dict[str, Any]:
             capture_output=True,
             text=True,
             timeout=1.5,
+            check=False,
         ).stdout.strip()
         if raw_total.isdigit():
             total_gb = round(int(raw_total) / (1024 ** 3), 1)
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        logger.debug("sysctl hw.memsize failed: %s", exc)
 
     try:
         vm_raw = subprocess.run(
@@ -70,6 +75,7 @@ def read_macos_ram() -> dict[str, Any]:
             capture_output=True,
             text=True,
             timeout=1.5,
+            check=False,
         ).stdout
         page_size = 16384
         stats: dict[str, int] = {}
@@ -90,8 +96,8 @@ def read_macos_ram() -> dict[str, Any]:
         available_gb = round((avail_pages * page_size) / (1024 ** 3), 1)
         available_gb = min(available_gb, total_gb)
         used_gb = round(max(0.0, total_gb - available_gb), 1)
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        logger.debug("vm_stat failed: %s", exc)
 
     mlx_rss_gb = 0.0
     mlx_pid: int | None = None
@@ -101,6 +107,7 @@ def read_macos_ram() -> dict[str, Any]:
             capture_output=True,
             text=True,
             timeout=1.5,
+            check=False,
         ).stdout
         max_kb = 0
         for line in ps_raw.splitlines():
@@ -115,8 +122,8 @@ def read_macos_ram() -> dict[str, Any]:
                     max_kb = kb
                     mlx_pid = int(pid_s) if pid_s.isdigit() else None
         mlx_rss_gb = round(max_kb / (1024 * 1024), 1)
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        logger.debug("ps mlx-serve scan failed: %s", exc)
 
     mlx_limit = mlx_rss_limit_gb()
     preflight_ok = available_gb >= 24.0 and mlx_rss_gb <= mlx_limit
@@ -153,7 +160,8 @@ async def query_mlx_serve() -> dict[str, Any]:
                         "state": m.get("state", "ready"),
                         "capabilities": m.get("capabilities") or [],
                     })
-    except Exception:
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.debug("MLX-Serve query failed: %s", exc)
         online = False
 
     return {

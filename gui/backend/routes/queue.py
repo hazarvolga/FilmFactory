@@ -11,7 +11,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..config import CONFIG_DIR, FILMFACTORY_ROOT, FILMLER_DIR, QUEUE_DUR_FILE
-from ..guards import check_ram_preflight, dry_run_store, unload_mlx_and_wait, validate_slug
+from ..guards import (
+    check_ram_preflight,
+    dry_run_store,
+    unload_mlx_and_wait,
+    validate_slug,
+)
 from ..readers import read_queue
 from ..runner import runner
 from ..telemetry import collect_telemetry
@@ -137,7 +142,7 @@ async def add_queue_item(body: QueueAddRequest) -> dict[str, Any]:
     argv = [
         "ekle",
         "--tahmin",
-        str(max(1, int(round(body.tahmin_dk)))),
+        str(max(1, round(body.tahmin_dk))),
         "--ad",
         body.ad.strip() or clean_komut[0],
         "--",

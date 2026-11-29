@@ -25,6 +25,7 @@ STATUS = {2: 422, 3: 503, 4: 502}
 
 class SynopsisRequest(BaseModel):
     yeniden: bool = False
+    async_job: bool = False
 
 
 class SaveRequest(BaseModel):
@@ -37,12 +38,14 @@ class ApproveRequest(BaseModel):
 
 class ScenesRequest(BaseModel):
     yeniden: bool = False
+    async_job: bool = False
 
 
 class ScenarioRequest(BaseModel):
     sahne: int | None = None
     not_: str = ""
     yeniden: bool = False
+    async_job: bool = False
 
 
 class SaveScenesRequest(BaseModel):
@@ -94,9 +97,18 @@ async def get_story(slug: str) -> dict[str, Any]:
 async def post_synopsis(slug: str, body: SynopsisRequest) -> dict[str, Any]:
     """Draft a synopsis from the director's story text (local model). An existing one is replaced only with `yeniden`."""
     validate_slug(slug)
-    if _image_job_running():
-        raise HTTPException(status_code=409, detail="Bir cekim isi (sd-cli) calisiyor; bitince tekrar deneyin.")
-    await _hikaye(["sinopsis", film_arg(slug), "--json", *(["--yeniden"] if body.yeniden else [])], timeout=MODEL_TIMEOUT_SN)
+    _guard_gpu()
+    args = ["sinopsis", film_arg(slug), "--json", *(["--yeniden"] if body.yeniden else [])]
+    if body.async_job:
+        job = await runner.start_job(
+            "hikaye",
+            args,
+            label=f"Sinopsis: {slug}",
+            slug=slug,
+            is_gpu=True,
+        )
+        return {"job_id": job.job_id, "status": job.status, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+    await _hikaye(args, timeout=MODEL_TIMEOUT_SN)
     return await _state(slug)
 
 
@@ -163,7 +175,17 @@ async def post_scenes(slug: str, body: ScenesRequest) -> dict[str, Any]:
     validate_slug(slug)
     _guard_gpu()
     await _ensure_continuity(slug)
-    await _hikaye(["sahneler", film_arg(slug), "--json", *(["--yeniden"] if body.yeniden else [])], timeout=MODEL_TIMEOUT_SN)
+    args = ["sahneler", film_arg(slug), "--json", *(["--yeniden"] if body.yeniden else [])]
+    if body.async_job:
+        job = await runner.start_job(
+            "hikaye",
+            args,
+            label=f"Sahneler: {slug}",
+            slug=slug,
+            is_gpu=True,
+        )
+        return {"job_id": job.job_id, "status": job.status, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+    await _hikaye(args, timeout=MODEL_TIMEOUT_SN)
     return await _state(slug)
 
 
@@ -180,6 +202,15 @@ async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
         args += ["--not", body.not_.strip()]
     if body.yeniden:
         args.append("--yeniden")
+    if body.async_job:
+        job = await runner.start_job(
+            "hikaye",
+            args,
+            label=f"Senaryo: {slug}",
+            slug=slug,
+            is_gpu=True,
+        )
+        return {"job_id": job.job_id, "status": job.status, "stream_url": f"/api/jobs/{job.job_id}/stream"}
     await _hikaye(args, timeout=SCENARIO_TIMEOUT_SN)
     return await _state(slug)
 

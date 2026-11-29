@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import subprocess
@@ -16,7 +17,15 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .config import CONFIG_DIR, FILMLER_DIR, GPU_LOCK_FILE, MLX_SERVE_URL, mlx_rss_limit_gb
+from .config import (
+    CONFIG_DIR,
+    FILMLER_DIR,
+    GPU_LOCK_FILE,
+    MLX_SERVE_URL,
+    mlx_rss_limit_gb,
+)
+
+logger = logging.getLogger(__name__)
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,60}$")
 
@@ -76,11 +85,13 @@ def detect_external_gpu_process() -> str | None:
                 capture_output=True,
                 text=True,
                 timeout=1.5,
+                check=False,
             )
             pids = [p.strip() for p in proc.stdout.splitlines() if p.strip()]
             if pids:
                 return f"{label} (PID {', '.join(pids[:3])})"
-        except Exception:
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.debug("pgrep scan failed for %s: %s", pattern, exc)
             continue
     return None
 
@@ -129,8 +140,8 @@ class GPUJobCoordinator:
             if _pid_alive(pid):
                 return data
             GPU_LOCK_FILE.unlink(missing_ok=True)
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError) as exc:
+            logger.debug("GPU lockfile read failed: %s", exc)
         return None
 
     async def acquire(self, job_id: str, label: str) -> None:
@@ -167,8 +178,8 @@ class GPUJobCoordinator:
                     }),
                     encoding="utf-8",
                 )
-            except Exception:
-                pass
+            except (OSError, TypeError, ValueError) as exc:
+                logger.debug("GPU lockfile write failed: %s", exc)
         except BaseException:
             if self._lock.locked():
                 self._lock.release()
@@ -184,8 +195,8 @@ class GPUJobCoordinator:
                     data = json.loads(GPU_LOCK_FILE.read_text(encoding="utf-8"))
                     if data.get("job_id") == job_id:
                         GPU_LOCK_FILE.unlink(missing_ok=True)
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.debug("GPU lockfile cleanup failed: %s", exc)
         if self._lock.locked():
             try:
                 self._lock.release()
@@ -214,7 +225,7 @@ class DryRunTokenStore:
     def issue(self, argv: list[str]) -> str:
         self._prune()
         token = hashlib.sha256(
-            f"{time.time_ns()}:{self._hash_argv(argv)}".encode("utf-8")
+            f"{time.time_ns()}:{self._hash_argv(argv)}".encode()
         ).hexdigest()[:24]
         self._tokens[token] = (self._hash_argv(argv), time.time() + self._ttl)
         return token
@@ -255,6 +266,7 @@ def _current_mlx_rss_gb() -> float:
             capture_output=True,
             text=True,
             timeout=1.5,
+            check=False,
         ).stdout
         max_kb = 0
         for line in ps_raw.splitlines():
@@ -266,7 +278,8 @@ def _current_mlx_rss_gb() -> float:
             if ("mlx-serve" in lower or "mlx_serve" in lower) and rss_s.isdigit():
                 max_kb = max(max_kb, int(rss_s))
         return round(max_kb / (1024 * 1024), 1)
-    except Exception:
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        logger.debug("MLX RSS scan failed: %s", exc)
         return 0.0
 
 

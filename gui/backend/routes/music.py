@@ -10,7 +10,13 @@ from pydantic import BaseModel
 
 from ..approvals import closed_for, read_approvals
 from ..editors import auto_plan_music, update_music_cue
-from ..guards import dry_run_store, film_arg, get_project_dir, resolve_project_path, validate_slug
+from ..guards import (
+    dry_run_store,
+    film_arg,
+    get_project_dir,
+    resolve_project_path,
+    validate_slug,
+)
 from ..readers import _find_cue_sheet, compute_waveform, read_music
 from ..runner import runner
 from ..telemetry import is_fsq_available

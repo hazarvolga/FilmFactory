@@ -6,17 +6,16 @@ import asyncio
 import csv
 import datetime
 import json
+import logging
 import re
 import secrets
 import subprocess
-import urllib.error
-import urllib.request
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from ..config import MLX_SERVE_URL
+from ..approvals import SHOOT_GATES, closed_for, read_approvals
 from ..editors import (
     _file_lock,
     _write_take_log_unlocked,
@@ -25,11 +24,10 @@ from ..editors import (
     recommend_dailies_takes,
     vote_take,
 )
-from ..approvals import SHOOT_GATES, closed_for, read_approvals
 from ..guards import (
-    film_arg,
     check_ram_preflight,
     dry_run_store,
+    film_arg,
     get_project_dir,
     unload_mlx_and_wait,
     validate_slug,
@@ -395,8 +393,8 @@ def _probe_video_meta(mp4_path: Any) -> tuple[int, int, int, float]:
             dur = float(s.get("duration") or 6.0)
             nb = int(s.get("nb_frames") or round(dur * 24))
             return w, h, max(1, nb), round(dur, 2)
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, IndexError) as exc:
+        logging.getLogger(__name__).debug("ffprobe meta failed for %s: %s", mp4_path, exc)
     return 1920, 1080, 144, 6.0
 
 

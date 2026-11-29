@@ -1,0 +1,139 @@
+"""Editors for brief.md, aspect ratio, and continuity.json with server-field preservation."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from fastapi import HTTPException
+
+from ..config import H3_FORBIDDEN_TERRITORIES
+from ..guards import get_project_dir
+from ..readers import (
+    ASPECT_SPECS,
+    _normalize_territory,
+    _read_take_log_rows,
+    film_uses_h3,
+)
+from ._io import atomic_write_json, atomic_write_text
+
+# Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
+# Formun yukleme anindaki eski kopyasi bunlari bilmez: korunmazsa her form kaydi (ornegin "referans uret") alanlari siler
+# (Kalyon canli testi, 28.11).
+ORTAK_SUNUCU_ALANLARI = ("ref", "stres", "kaynak", "kontrol_gerekli", "glb")
+NESNE_SUNUCU_ALANLARI = (
+    *ORTAK_SUNUCU_ALANLARI,
+    "tur",
+    "kritik",
+    "kritik_kaynak",
+    "kaynak_secili",
+    "kaynak_secim",
+    "kaynak_yok",
+    "yapi_karti",
+    "referans_yolu",
+    "iskelet_param",
+)
+KARAKTER_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "tur")
+MEKAN_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
+SAAT_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
+# Pilot kisa tarifi zenginlestirince eski tarifi ve kunyesini yazar (oto._zenginlestir_kimlik); form bunlari bilmez.
+# Tarif degismediyse korunur; yonetmen tarifi yeniden yazdiysa yedek ve "otomatik" kunyesi gecersizdir.
+TARIF_YEDEK_ALANLARI = ("tarif_onceki", "tarif_kaynak")
+
+
+def save_brief(
+    slug: str,
+    brief_md: str,
+    territory: list[str],
+    h3_lisans_kabul: bool,
+) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    clean_ter = _normalize_territory(territory)
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    sl: dict[str, Any] = {}
+    if sl_path.exists():
+        sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    else:
+        sl = {"film": slug, "fps": 24, "aspect": "16:9", "shots": []}
+    # H3 lisansi yalniz H3 ciktisini baglar: hic H3 plani olmayan (yalniz kod ile uretilen) film her bolgede gosterilebilir
+    forbidden = sorted(set(clean_ter) & H3_FORBIDDEN_TERRITORIES)
+    if forbidden and film_uses_h3(sl):
+        raise HTTPException(
+            status_code=400,
+            detail=f"MiniMax H3 lisans kisiti: {', '.join(forbidden)} gosterim bolgesi olarak secilemez "
+                   "(filmde H3 ile uretilecek plan var; yalniz kod ile uretilen filmde bu kisit yoktur).",
+        )
+
+    brief_path = film_dir / "00_brief" / "brief.md"
+    atomic_write_text(brief_path, brief_md)
+    sl["territory"] = clean_ter
+    sl["h3_lisans_kabul"] = bool(h3_lisans_kabul)
+    atomic_write_json(sl_path, sl)
+    return {"ok": True, "territory": clean_ter, "h3_lisans_kabul": bool(h3_lisans_kabul)}
+
+
+def save_aspect(slug: str, aspect: str) -> dict[str, Any]:
+    """Changes the film's aspect ratio, only while no keyframe or take exists (resolutions would stop matching)."""
+    if aspect not in ASPECT_SPECS:
+        raise HTTPException(status_code=422, detail=f"Gecersiz en-boy orani: {aspect}")
+    film_dir = get_project_dir(slug)
+    keyframes_dir = film_dir / "03_previz" / "keyframes"
+    has_keyframes = keyframes_dir.is_dir() and any(keyframes_dir.glob("*.png"))
+    if has_keyframes or _read_take_log_rows(film_dir):
+        raise HTTPException(
+            status_code=409,
+            detail="Bu filmde kare veya take var; en-boy orani degistirilemez. Yeni bir film acin.",
+        )
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    sl: dict[str, Any] = {"film": slug, "fps": 24, "shots": []}
+    if sl_path.exists():
+        sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    atomic_write_json(sl_path, {**sl, "aspect": aspect})
+    return {"ok": True, "aspect": aspect}
+
+
+def _grup_alanlarini_koru(eski_grup: Any, yeni_grup: Any, alanlar: tuple[str, ...]) -> Any:
+    """Var olan kayitta sunucu alanlari her zaman diskten gelir (form bunlari duzenlemez); formda silinen kaydin alanlari da gider."""
+    if not isinstance(yeni_grup, dict):
+        return yeni_grup
+    eski_grup = eski_grup if isinstance(eski_grup, dict) else {}
+    birlesik = {}
+    for nid, kayit in yeni_grup.items():
+        eski = eski_grup.get(nid)
+        if isinstance(eski, dict):
+            kayit = {"description": kayit} if isinstance(kayit, str) else dict(kayit) if isinstance(kayit, dict) else kayit
+            if isinstance(kayit, dict):   # sunucu alanlarinda DISK kazanir: formun sayfa yuklenirken okudugu eski deger mesru degildir
+                kayit = {**{k: v for k, v in kayit.items() if k not in alanlar}, **{k: eski[k] for k in alanlar if k in eski}}
+                # Bayat form, pilotun zenginlestirdigi tarifi eski kisa tarifle ezmesin
+                if eski.get("tarif_onceki") and kayit.get("description") == eski.get("tarif_onceki") and eski.get("description"):
+                    kayit["description"] = eski["description"]
+                yedek = TARIF_YEDEK_ALANLARI if kayit.get("description") == eski.get("description") else ()
+                kayit = {**{k: v for k, v in kayit.items() if k not in TARIF_YEDEK_ALANLARI}, **{k: eski[k] for k in yedek if k in eski}}
+        birlesik[nid] = kayit
+    return birlesik
+
+
+def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any], *, preserve_refs: bool = True) -> dict[str, Any]:
+    sonuc = dict(yeni)
+    drop = () if preserve_refs else ("ref", "stres")
+    gruplar = (
+        ("objects", tuple(a for a in NESNE_SUNUCU_ALANLARI if a not in drop)),
+        ("characters", tuple(a for a in KARAKTER_SUNUCU_ALANLARI if a not in drop)),
+        ("locations", tuple(a for a in MEKAN_SUNUCU_ALANLARI if a not in drop)),
+        ("time_of_day", tuple(a for a in SAAT_SUNUCU_ALANLARI if a not in drop)),
+    )
+    for grup, alanlar in gruplar:
+        if grup in yeni:
+            sonuc[grup] = _grup_alanlarini_koru(onceki.get(grup), yeni[grup], alanlar)
+    return sonuc
+
+
+def save_continuity(slug: str, continuity: dict[str, Any], *, preserve_refs: bool = True) -> dict[str, Any]:
+    film_dir = get_project_dir(slug)
+    cont_path = film_dir / "continuity.json"
+    try:
+        onceki = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
+    except ValueError:
+        onceki = {}
+    atomic_write_json(cont_path, _sunucu_alanlarini_koru(onceki if isinstance(onceki, dict) else {}, continuity, preserve_refs=preserve_refs))
+    return {"ok": True}

@@ -23,7 +23,13 @@ from ..approvals import skill_error
 from ..brief_draft import _yorumcu
 from ..cast_ai import translate, unload_model
 from ..editors import atomic_write_json, save_continuity
-from ..guards import film_arg, get_project_dir, gpu_coordinator, resolve_project_path, validate_slug
+from ..guards import (
+    film_arg,
+    get_project_dir,
+    gpu_coordinator,
+    resolve_project_path,
+    validate_slug,
+)
 from ..readers import read_continuity, read_object_glb_info
 from ..runner import runner
 from .intent import _image_job_running
@@ -50,11 +56,13 @@ class PreviewRequest(BaseModel):
     en: str = ""
     aday: int = 2
     negatif: str = ""  # film-level 'never show' list (English); the skill adds its fixed list
+    async_job: bool = False
 
 
 class ReviseRequest(BaseModel):
     dosya: str
     not_tr: str
+    async_job: bool = False
 
 
 class LockRequest(BaseModel):
@@ -259,8 +267,27 @@ async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> 
     adet = max(1, min(4, body.aday))
     var = sum(1 for c in _candidates(film, folder, ad) if not c["revize"])
     ek = ["--negatif", body.negatif.strip()] if body.negatif.strip() else []
-    await _gorsel([sub, film_arg(slug), "--ad", ad, "--tarif", en, "--aday", str(adet),
-                   "--seed", str(SEED_START + var * SEED_STEP), *ek])
+    argv = [sub, film_arg(slug), "--ad", ad, "--tarif", en, "--aday", str(adet),
+            "--seed", str(SEED_START + var * SEED_STEP), *ek]
+    if body.async_job:
+        async def _on_finish(_code: int) -> None:
+            await asyncio.to_thread(_unload_image_model)
+
+        job = await runner.start_job(
+            "gorsel",
+            argv,
+            label=f"Kadro onizleme ({ad}): {slug}",
+            slug=slug,
+            is_gpu=True,
+            on_finish=_on_finish,
+        )
+        return {
+            "job_id": job.job_id,
+            "status": job.status,
+            "stream_url": f"/api/jobs/{job.job_id}/stream",
+            "en": en,
+        }
+    await _gorsel(argv)
     return {"en": en, "candidates": _candidates(film, folder, ad)}
 
 
@@ -274,7 +301,26 @@ async def post_revise(slug: str, group: str, ad: str, body: ReviseRequest) -> di
         talimat = await asyncio.to_thread(translate, body.not_tr, "note2en", sub, None, context)
     finally:
         await asyncio.to_thread(unload_model)
-    await _gorsel(["revize", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak), "--talimat", talimat])
+    argv = ["revize", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak), "--talimat", talimat]
+    if body.async_job:
+        async def _on_finish(_code: int) -> None:
+            await asyncio.to_thread(_unload_image_model)
+
+        job = await runner.start_job(
+            "gorsel",
+            argv,
+            label=f"Kadro revize ({ad}): {slug}",
+            slug=slug,
+            is_gpu=True,
+            on_finish=_on_finish,
+        )
+        return {
+            "job_id": job.job_id,
+            "status": job.status,
+            "stream_url": f"/api/jobs/{job.job_id}/stream",
+            "talimat": talimat,
+        }
+    await _gorsel(argv)
     return {"talimat": talimat, "candidates": _candidates(film, folder, ad)}
 
 

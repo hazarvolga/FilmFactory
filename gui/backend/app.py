@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
@@ -11,7 +10,26 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import GUI_DIST_DIR, PORT, sinema_version
-from .routes import approvals, audio, cast, cast_realism, intent, master, models, music, oto, projects, queue, shoot, story, storyboard, subtitles, system, take_split
+from .routes import (
+    approvals,
+    audio,
+    blender,
+    cast,
+    cast_realism,
+    intent,
+    master,
+    models,
+    music,
+    oto,
+    projects,
+    queue,
+    shoot,
+    story,
+    storyboard,
+    subtitles,
+    system,
+    take_split,
+)
 from .runner import runner
 
 ALLOWED_HOSTS = frozenset({
@@ -65,6 +83,7 @@ for router in (
     music.router,
     audio.router,
     shoot.router,
+    blender.router,
     take_split.router,
     queue.router,
     master.router,

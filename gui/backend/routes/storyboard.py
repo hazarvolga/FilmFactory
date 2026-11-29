@@ -22,7 +22,13 @@ from ..editors import (
     update_shot_gate,
     update_shot_meta,
 )
-from ..guards import dry_run_store, get_project_dir, resolve_project_path, validate_slug, film_arg
+from ..guards import (
+    dry_run_store,
+    film_arg,
+    get_project_dir,
+    resolve_project_path,
+    validate_slug,
+)
 from ..readers import read_storyboard
 from ..runner import runner
 
@@ -190,7 +196,7 @@ PLACEHOLDER_START_STATES = frozenset({
 
 def _default_shot_seed(slug: str, shot_id: str) -> int:
     """Deterministic per-shot seed from slug + shot_id (avoids duplicate 101 across all shots)."""
-    digest = hashlib.sha256(f"{slug}:{shot_id}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"{slug}:{shot_id}".encode()).digest()
     return 1000 + (int.from_bytes(digest[:4], "big") % 990000)
 
 

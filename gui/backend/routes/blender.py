@@ -1,0 +1,264 @@
+"""Headless Blender rendering routes (status, dry-run estimate + token, RAM/GPU-gated start)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..guards import (
+    check_ram_preflight,
+    dry_run_store,
+    film_arg,
+    get_project_dir,
+    unload_mlx_and_wait,
+    validate_slug,
+)
+from ..runner import runner
+from ..telemetry import collect_telemetry
+
+router = APIRouter(tags=["blender"])
+
+BLENDER_ENGINES = ("eevee", "cycles")
+BLENDER_CODECS = ("h264", "hevc10", "prores")
+SHOT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_ESTIMATE_RE = re.compile(r"tahmini\s+sure\s*~?([\d.]+)\s*(dk|saat)", re.IGNORECASE)
+_FRAMES_RE = re.compile(r"\((\d+)\s*kare", re.IGNORECASE)
+_RES_RE = re.compile(r"\b(\d{3,4}x\d{3,4})\b")
+
+
+class BlenderShootRequest(BaseModel):
+    plan: str | None = None
+    motor: str = "eevee"
+    codec: str = "h264"
+    kare: int | None = None
+    ornek: int | None = None
+    genislik: int | None = None
+    yukseklik: int | None = None
+    fps: int | None = None
+    confirm_token: str | None = None
+
+
+def _parse_json_output(raw: str) -> dict[str, Any] | None:
+    stripped = (raw or "").strip()
+    if not stripped:
+        return None
+    if stripped.startswith("{"):
+        try:
+            obj = json.loads(stripped)
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            pass
+    for line in reversed(stripped.splitlines()):
+        s = line.strip()
+        if s.startswith("{"):
+            try:
+                obj = json.loads(s)
+                if isinstance(obj, dict):
+                    return obj
+            except ValueError:
+                continue
+    return None
+
+
+def _default_shot_id(slug: str) -> str | None:
+    sl_path = get_project_dir(slug) / "03_previz" / "shotlist.json"
+    if not sl_path.is_file():
+        return None
+    try:
+        data = json.loads(sl_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    shots = data.get("shots") if isinstance(data, dict) else None
+    if not isinstance(shots, list):
+        return None
+    for shot in shots:
+        if isinstance(shot, dict):
+            sid = str(shot.get("id") or "").strip()
+            if sid and SHOT_ID_RE.fullmatch(sid):
+                return sid
+    return None
+
+
+def _build_blender_argv(slug: str, body: BlenderShootRequest) -> tuple[list[str], str]:
+    if body.motor not in BLENDER_ENGINES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Gecersiz Blender motoru: {body.motor!r}. Beklenen: {', '.join(BLENDER_ENGINES)}.",
+        )
+    if body.codec not in BLENDER_CODECS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Gecersiz codec: {body.codec!r}. Beklenen: {', '.join(BLENDER_CODECS)}.",
+        )
+    if body.kare is not None and body.kare <= 0:
+        raise HTTPException(
+            status_code=422,
+            detail="Kare sayisi pozitif tam sayi olmalidir.",
+        )
+    if body.ornek is not None and not (1 <= body.ornek <= 4096):
+        raise HTTPException(
+            status_code=422,
+            detail="Ornek sayisi 1 ile 4096 arasinda olmalidir.",
+        )
+    if body.fps is not None and not (12 <= body.fps <= 60):
+        raise HTTPException(
+            status_code=422,
+            detail="FPS 12 ile 60 arasinda olmalidir.",
+        )
+    if body.genislik is not None and not (64 <= body.genislik <= 7680):
+        raise HTTPException(
+            status_code=422,
+            detail="Genislik 64 ile 7680 piksel arasinda olmalidir.",
+        )
+    if body.yukseklik is not None and not (64 <= body.yukseklik <= 4320):
+        raise HTTPException(
+            status_code=422,
+            detail="Yukseklik 64 ile 4320 piksel arasinda olmalidir.",
+        )
+
+    shot_id: str | None = None
+    if body.plan is not None and body.plan.strip():
+        plan_clean = body.plan.strip()
+        if ".." in plan_clean or not SHOT_ID_RE.fullmatch(plan_clean):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Gecersiz plan kimligi: {plan_clean!r}",
+            )
+        shot_id = plan_clean
+    else:
+        shot_id = _default_shot_id(slug)
+        if not shot_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Plan kimligi (plan) belirtilmeli veya shotlist.json icinde en az bir plan bulunmalidir.",
+            )
+
+    argv = ["cekim", film_arg(slug), "--shot", shot_id, "--motor", body.motor, "--codec", body.codec]
+    if body.kare is not None:
+        argv.extend(["--kare", str(body.kare)])
+    if body.ornek is not None:
+        argv.extend(["--ornek", str(body.ornek)])
+    if body.genislik is not None:
+        argv.extend(["--genislik", str(body.genislik)])
+    if body.yukseklik is not None:
+        argv.extend(["--yukseklik", str(body.yukseklik)])
+    if body.fps is not None:
+        argv.extend(["--fps", str(body.fps)])
+    return argv, shot_id
+
+
+@router.get("/projects/{slug}/blender/status")
+async def blender_status(slug: str) -> dict[str, Any]:
+    """Checks local Blender installation, version, render script, and supported engines."""
+    validate_slug(slug)
+    code, out, err = await runner.run_capture("blender", ["durum", "--json"], timeout=30.0)
+    parsed = _parse_json_output(out)
+    if code == 0 and parsed is not None:
+        available = bool(parsed.get("ok"))
+        version = parsed.get("surum")
+        return {
+            "ok": available,
+            "available": available,
+            "blender_path": parsed.get("blender_path"),
+            "version": version,
+            "surum": version,
+            "surumler": parsed.get("surumler") or [],
+            "render_script_mevcut": bool(parsed.get("render_script_mevcut", False)),
+            "engines": list(BLENDER_ENGINES),
+            "codecs": list(BLENDER_CODECS),
+            "exit_code": code,
+            "stderr": err,
+        }
+    return {
+        "ok": False,
+        "available": False,
+        "blender_path": None,
+        "version": None,
+        "surum": None,
+        "surumler": [],
+        "render_script_mevcut": False,
+        "engines": list(BLENDER_ENGINES),
+        "codecs": list(BLENDER_CODECS),
+        "exit_code": code,
+        "stderr": (err or out).strip(),
+    }
+
+
+@router.post("/projects/{slug}/shoot/blender/dry-run")
+async def blender_shoot_dry_run(slug: str, body: BlenderShootRequest) -> dict[str, Any]:
+    """Runs `sinema.py blender cekim` without `--onay` to get time estimate and issue confirm_token."""
+    validate_slug(slug)
+    argv, shot_id = _build_blender_argv(slug, body)
+    code, out, err = await runner.run_capture("blender", argv, timeout=30.0)
+    telemetry = await collect_telemetry()
+
+    combined = f"{out}\n{err}".strip()
+    low = combined.lower()
+    is_estimate_gate = code == 0 or "onay gerekli" in low or "tahmini sure" in low
+
+    est_min: float | None = None
+    m_est = _ESTIMATE_RE.search(combined)
+    if m_est:
+        val = float(m_est.group(1))
+        est_min = round(val * 60.0 if m_est.group(2).lower() == "saat" else val, 1)
+
+    m_frames = _FRAMES_RE.search(combined)
+    frame_count = int(m_frames.group(1)) if m_frames else body.kare
+    m_res = _RES_RE.search(combined)
+    resolution = m_res.group(1) if m_res else None
+
+    confirm_token = dry_run_store.issue(["blender", *argv]) if is_estimate_gate else None
+
+    return {
+        "ok": is_estimate_gate,
+        "exit_code": code,
+        "plan": shot_id,
+        "motor": body.motor,
+        "codec": body.codec,
+        "kare": frame_count,
+        "resolution": resolution,
+        "estimated_minutes": est_min,
+        "ram_preflight": telemetry["ram"],
+        "gpu_status": telemetry["gpu"],
+        "confirm_token": confirm_token,
+        "stdout": out,
+        "stderr": err,
+    }
+
+
+@router.post("/projects/{slug}/shoot/blender/start")
+async def blender_shoot_start(slug: str, body: BlenderShootRequest) -> dict[str, Any]:
+    """Verifies dry-run token, unloads MLX + checks 48 GB RAM, and starts GPU-locked Blender render."""
+    validate_slug(slug)
+    argv, shot_id = _build_blender_argv(slug, body)
+
+    # 1) Mandatory confirm_token from dry-run preview
+    dry_run_store.verify_and_consume(body.confirm_token, ["blender", *argv])
+
+    # 2) Free MLX-Serve memory and verify 48 GB RAM preflight before GPU job
+    await asyncio.to_thread(unload_mlx_and_wait)
+    telemetry = await collect_telemetry()
+    check_ram_preflight(telemetry)
+
+    async def _on_done(_code: int) -> None:
+        await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+
+    job = await runner.start_job(
+        "blender",
+        [*argv, "--onay", "--json"],
+        label=f"Blender Cekim: {slug} / {shot_id} ({body.motor})",
+        slug=slug,
+        is_gpu=True,
+        on_finish=_on_done,
+    )
+    return {
+        "ok": True,
+        "job_id": job.job_id,
+        "stream_url": f"/api/jobs/{job.job_id}/stream",
+    }

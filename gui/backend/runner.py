@@ -9,8 +9,9 @@ import os
 import signal
 import uuid
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 from fastapi import HTTPException
 
@@ -139,7 +140,7 @@ class SinemaRunner:
         )
         try:
             stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             _signal_process_group(proc, signal.SIGKILL)
             await proc.wait()
             raise HTTPException(status_code=504, detail=f"Komut zaman asimina ugradi: {subcommand}")
@@ -210,7 +211,7 @@ class SinemaRunner:
                     job.status = "stopped"
                 else:
                     job.status = "error"
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 job.status = "error"
                 job.exit_code = 1
                 job.emit({"type": "error", "line": f"Alt surec hatasi: {exc}"})
@@ -246,7 +247,7 @@ class SinemaRunner:
                 _signal_process_group(job.proc, signal.SIGTERM)
         waiters = [asyncio.create_task(job.proc.wait()) for job in active if job.proc is not None]
         if waiters:
-            done, pending = await asyncio.wait(waiters, timeout=grace_seconds)
+            _done, pending = await asyncio.wait(waiters, timeout=grace_seconds)
             for task in pending:
                 task.cancel()
         for job in active:
@@ -254,7 +255,7 @@ class SinemaRunner:
                 _signal_process_group(job.proc, signal.SIGKILL)
                 try:
                     await asyncio.wait_for(job.proc.wait(), timeout=1.0)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     pass
             if job.is_gpu:
                 gpu_coordinator.release(job.job_id)

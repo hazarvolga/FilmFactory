@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from typing import Any, Literal
 
@@ -13,11 +14,19 @@ from pydantic import BaseModel
 from ..approvals import skill_error
 from ..brief_autofill import autofill as brief_autofill
 from ..brief_draft import unload_model
-from ..guards import check_ram_preflight, film_arg, get_project_dir, unload_mlx_and_wait, validate_slug
+from ..guards import (
+    check_ram_preflight,
+    film_arg,
+    get_project_dir,
+    unload_mlx_and_wait,
+    validate_slug,
+)
 from ..runner import runner
 from ..telemetry import collect_telemetry
 
 import _ortak  # skill module (on sys.path via brief_draft)  # isort: skip
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["oto"])
 SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
@@ -145,7 +154,8 @@ async def step_oto(slug: str, body: OtoStepRequest) -> dict[str, Any]:
             aktif_durak = int(st.get("aktif_durak") or 1)
             if nxt in _GPU_STEP_IDS or aktif_durak in (2, 3):
                 is_gpu = True
-    except Exception:
+    except (HTTPException, OSError, ValueError, TypeError) as exc:
+        logger.debug("oto status probe failed, defaulting to is_gpu=True: %s", exc)
         is_gpu = True
 
     async def _on_done(_code: int) -> None:
