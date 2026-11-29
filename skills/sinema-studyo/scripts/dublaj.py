@@ -2,10 +2,14 @@
 """sinema-studyo dublaj: cok dilli surum, altyazi ve dudak eslemesi (tamami yerel, ucretsiz).
 
   dublaj.py hazirla <film>                       06_ses/dublaj.json: edit.json diyalog seritleri + sound.json metinleri
-  dublaj.py yazi    <wav> [--dil tr]             mlx-whisper ile transkripsiyon (metin + zaman), JSON yazdirir
+  dublaj.py yazi    <wav> [--dil tr] [--kelime]  mlx-whisper ile transkripsiyon (metin + zaman), JSON yazdirir
+                                                 --kelime: her kelimenin baslangic/bitis zamani da gelir
   dublaj.py uret    <film> --dil en [--saglayici chatterbox] [--dry-run]
                                                  ceviriyi orijinal sesle (klonlayarak) seslendirir, sureyi yuvaya sigdirir
-  dublaj.py srt     <film> --dil en|tr           08_teslim/altyazi/<slug>.<dil>.srt (42 karakter, en fazla 2 satir)
+  dublaj.py srt     <film> --dil en|tr [--kelime]
+                                                 08_teslim/altyazi/<slug>.<dil>.srt (42 karakter, en fazla 2 satir)
+                                                 --kelime: zamani gercek sesten alir (kelime zaman damgasi; metin yine
+                                                 senaryodan) ve kelime vurgulu <slug>.<dil>.ass yan dosyasini da yazar
   dublaj.py surum   <film> --dil en              05_kurgu/edit_en.json (diyalog seritleri dublajla degisir)
   dublaj.py dudak   <film> --dil en [--dry-run]  dublaj.json 'yuzler' planlarini MuseTalk ile yeniden ceker
                                                  -> 04_cekim/takes_en/, edit_en.json bu take'leri kullanir
@@ -24,12 +28,14 @@ import textwrap
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _altyazi  # noqa: E402
 import _ortak  # noqa: E402
 from _ortak import hata, json_oku, json_yaz  # noqa: E402
 
 WHISPER_ARGV = [sys.executable, "-m", "mlx_whisper.cli", "{ses}", "--model", "{model}", "--language", "{dil}",
                 "--output-format", "json", "--output-dir", "{klasor}"]
 TEMPO_MIN, TEMPO_MAX = 0.80, 1.25
+SESSIZLIK_DB, SESSIZLIK_MIN_SN = -35, 0.2      # kelime baslarini konusmanin gercek basina yaslamak icin
 
 
 def yol(film):
@@ -61,12 +67,14 @@ def k_hazirla(a):
     print(f"dublaj.json: {len(sat)} diyalog satiri." + (f" Metni bos: {', '.join(bos)}" if bos else ""))
 
 
-def whisper(ses, dil):
+def whisper(ses, dil, kelime=False):
     cfg = _ortak.ayarlar()
     klasor = tempfile.mkdtemp(prefix="whisper_")
     d = {"ses": str(Path(ses).resolve()), "model": cfg.get("whisper_model", "mlx-community/whisper-large-v3-turbo"),
          "dil": dil, "klasor": klasor}
     argv = [x.format(**d) for x in (cfg.get("whisper_argv") or WHISPER_ARGV)]
+    if kelime and "--word-timestamps" not in argv:
+        argv += ["--word-timestamps", "True"]
     r = subprocess.run(argv, capture_output=True, text=True)
     js = list(Path(klasor).glob("*.json"))
     if r.returncode or not js:
@@ -75,10 +83,14 @@ def whisper(ses, dil):
 
 
 def k_yazi(a):
-    j = whisper(a.ses, a.dil)
-    print(json.dumps({"metin": j.get("text", "").strip(),
-                      "bolumler": [{"bas": round(s["start"], 2), "son": round(s["end"], 2), "metin": s["text"].strip()}
-                                   for s in j.get("segments", [])]}, ensure_ascii=False, indent=1))
+    j = whisper(a.ses, a.dil, kelime=a.kelime)
+    cikti = {"metin": j.get("text", "").strip(),
+             "bolumler": [{"bas": round(s["start"], 2), "son": round(s["end"], 2), "metin": s["text"].strip()}
+                          for s in j.get("segments", [])]}
+    if a.kelime:
+        cikti["kelimeler"] = [{**k, "bas": round(k["bas"], 2), "son": round(k["son"], 2)}
+                              for k in _altyazi.kelime_listesi(j)]
+    print(json.dumps(cikti, ensure_ascii=False, indent=1))
 
 
 def sigdir(girdi, hedef_sure, cikti, ortam):
@@ -134,9 +146,69 @@ def srt_zaman(sn):
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
+def satir_sesi(film, satir, dil, kaynak):
+    """Bir diyalog satirinin o dildeki ses dosyasi (yoksa None): kaynak dilde orijinal, degilse dublaj."""
+    goreli = satir.get("kaynak") if kaynak else (satir.get("dublaj") or {}).get(dil)
+    dosya = film / goreli if goreli else None
+    return dosya if dosya and dosya.exists() else None
+
+
+def sessizlikler(dosya, sure):
+    """Ses dosyasindaki sessiz araliklar (ffmpeg silencedetect); olculemezse bos liste."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(dosya), "-af",
+                        f"silencedetect=noise={SESSIZLIK_DB}dB:d={SESSIZLIK_MIN_SN}", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    return _altyazi.sessizlik_araliklari(r.stderr, sure) if r.returncode == 0 else []
+
+
+def kelimeli_cuelar(film, db, dil, tanima=None, sessizlik=None):
+    """Tum diyalog satirlarini gercek sese oturtur. Doner: (cue listesi, sesi olmadigi icin tahmini kalan satirlar)."""
+    tanima = tanima or whisper
+    sessizlik = sessizlik or sessizlikler
+    kaynak = dil == db.get("kaynak_dil", "tr")
+    kelimeler, tahmini = [], []
+    for s in sorted(db["satirlar"], key=lambda x: x["at"]):
+        m = s.get("metin") if kaynak else (s.get("ceviri") or {}).get(dil)
+        if not m:
+            continue
+        ses_dosyasi = satir_sesi(film, s, dil, kaynak)
+        tanilan = _altyazi.kelime_listesi(tanima(ses_dosyasi, dil, kelime=True)) if ses_dosyasi else []
+        if not tanilan:
+            tahmini.append(s["id"])
+        else:
+            tanilan = _altyazi.sessizlige_yasla(tanilan, sessizlik(ses_dosyasi, s["sure"]))
+        hizali = _altyazi.hizala(m, tanilan, s["sure"])
+        kelimeler += [{**k, "bas": k["bas"] + s["at"], "son": k["son"] + s["at"], **({"yeni": True} if i == 0 else {})}
+                      for i, k in enumerate(hizali)]
+    return _altyazi.cue_kur(kelimeler), tahmini
+
+
+def k_srt_kelime(a, film, db):
+    cues, tahmini = kelimeli_cuelar(film, db, a.dil)
+    if not cues:
+        hata(f"{a.dil} icin metni olan diyalog satiri yok (dublaj.json -> satirlar[].metin / ceviri.{a.dil}).")
+    for n, cps in _altyazi.hizli_cuelar(cues):
+        print(f"UYARI blok {n}: okuma hizi {cps} karakter/sn (>{_altyazi.OKUMA_SINIRI}). Metni kisalt.")
+    if tahmini:
+        print("UYARI sesi bulunamadi ya da taninamadi, zaman tahmini (esit dagitim): " + ", ".join(tahmini))
+    out = film / "08_teslim" / "altyazi" / f"{film.name}.{a.dil}.srt"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(_altyazi.srt_metni(cues), encoding="utf-8")
+    print(f"SRT: {out} ({len(cues)} blok, kelime senkronlu).")
+    boyut = (json_oku(film / "05_kurgu" / "edit.json", {}) or {}).get("cozunurluk") or [1920, 1080]
+    try:
+        _altyazi.ass_yaz(cues, out.with_suffix(".ass"), int(boyut[0]), int(boyut[1]))
+        print(f"ASS: {out.with_suffix('.ass')} (kelime vurgulu; Resolve / YouTube icin yan dosya).")
+    except ImportError:
+        print("ASS yazilmadi: pysubs2 kurulu degil (uv pip install pysubs2). SRT hazir.")
+    print(f"Gommek icin: finish.py subs <video> --srt {out} -o <out> [--burn]")
+
+
 def k_srt(a):
     film = _ortak.film_yolu(a.film)
     db = json_oku(yol(film))
+    if a.kelime:
+        return k_srt_kelime(a, film, db)
     kaynak = a.dil == db.get("kaynak_dil", "tr")
     bloklar, n = [], 0
     for s in sorted(db["satirlar"], key=lambda x: x["at"]):
@@ -240,10 +312,12 @@ def main():
     p = alt.add_parser("hazirla"); p.add_argument("film"); p.add_argument("--kaynak-dil", default="tr")
     p.add_argument("--yeniden", action="store_true")
     p = alt.add_parser("yazi"); p.add_argument("ses"); p.add_argument("--dil", default="tr")
+    p.add_argument("--kelime", action="store_true")
     p = alt.add_parser("uret"); p.add_argument("film"); p.add_argument("--dil", required=True)
     p.add_argument("--saglayici", choices=["chatterbox", "kokoro", "google"]); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--yeniden", action="store_true")
     p = alt.add_parser("srt"); p.add_argument("film"); p.add_argument("--dil", required=True)
+    p.add_argument("--kelime", action="store_true")
     p = alt.add_parser("surum"); p.add_argument("film"); p.add_argument("--dil", required=True)
     p = alt.add_parser("dudak"); p.add_argument("film"); p.add_argument("--dil", required=True)
     p.add_argument("--dry-run", action="store_true")

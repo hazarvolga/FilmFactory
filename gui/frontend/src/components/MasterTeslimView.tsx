@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
 import type { MasterData } from '../types';
 import { MasterTools } from './actions/MasterTools';
+import { SubtitleTools } from './actions/SubtitleTools';
 
 interface Props {
   slug: string;
@@ -249,6 +250,8 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
       {mode === 'master' && data && (
         <MasterTools slug={slug} master={data} notify={notify} onJobStarted={onJobStarted} onDone={load} />
       )}
+
+      {mode === 'master' && <SubtitleTools slug={slug} notify={notify} />}
 
       <div className="banner-safe">
         <span>

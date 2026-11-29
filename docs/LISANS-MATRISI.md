@@ -60,6 +60,7 @@
 | `ItsssssJack/claude-video-2` | MIT | 197 | 21 hazır "look" |
 | `Liamrjohnston/remotion-motion-graphics-skill` | MIT | 176 | Anti-slop Remotion skill'i |
 | `ardha27/motion-superpowers` | MIT | 1 | Disiplinli üretim metodolojisi |
+| `tkarabela/pysubs2` | MIT | n/a | Saf Python altyazı kütüphanesi; `dublaj.py srt --kelime` kelime vurgulu `.ass` yan dosyasını bununla yazar |
 | `alexturkey/VideoTurko` (betikler) | MIT | 131 | `mac_uret.sh`, `dikis_denetim.py`, `zincir.py` (kod MIT; indirdiği MiniMax H3 modeli bölge kısıtlı: AB/UK/GK/ABD hariç) |
 
 ### Ücretsiz ama ticari olmayan / dikkatli
