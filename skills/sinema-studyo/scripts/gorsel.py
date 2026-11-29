@@ -1496,6 +1496,54 @@ def k_denetle(a):
           f"{p.name}: {kisi} kisi" + ("" if a.kisi is None else f" (beklenen {a.kisi}) -> {'GECTI' if sonuc['gecti'] else 'KONTROL'}"))
 
 
+def _glb_studyo_istemi(grup, tarif):
+    """Hunyuan3D-2.1-mlx icin temiz, izole, 1:1 kare studyo kaynak istemi kurar."""
+    t = str(tarif or "").strip().rstrip(".")
+    if grup == "karakter":
+        return (
+            f"isolated single full-body 3D character asset reference of {t}, "
+            "standing neutral A-pose facing slightly three-quarter view, head to toe completely visible and uncropped, "
+            "centered on clean solid plain light grey studio background, soft even diffuse studio lighting, "
+            "crisp realistic costume and material textures, no fog, no other people, no ground clutter, no text, no watermark"
+        )
+    if grup == "mekan":
+        return (
+            f"isolated isometric 3D architectural diorama miniature model of {t}, "
+            "centered full landmark structure on a clean square base, completely visible and uncropped, "
+            "three-quarter elevated view, clean solid plain light grey studio background, soft even studio lighting, "
+            "crisp architectural stonework and surface detail, no fog, no sky, no crowd, no text, no watermark"
+        )
+    return (
+        f"isolated single 3D asset studio product photograph of {t}, "
+        "centered complete object from base to top, completely visible and uncropped, "
+        "three-quarter 3/4 view, clean solid plain light grey studio background, soft even diffuse studio lighting, "
+        "crisp realistic architectural and material detail, no fog, no crowd, no background buildings, no ground clutter, no text, no watermark"
+    )
+
+
+def _glb_studyo_kaynak_uret(film, ref_klasor, grup, ad, kayit, cont):
+    """Her nesne/karakter/mekan icin Hunyuan3D'ye uygun 1024x1024 temiz studyo kaynagi uretir."""
+    tarif = (
+        _ortak.sureklilik_tarifi(kayit)
+        or str(kayit.get("tr") or "").strip()
+        or ad.replace("_", " ")
+    )
+    prompt = _glb_studyo_istemi(grup, tarif)
+    neg = negatif_listesi(
+        "nesne",
+        cont,
+        "fog, mist, night sky, dark shadows, busy background, crowd, multiple objects, cropped, cut off, split view, collage, text, watermark",
+    )
+    hedef = film / "01_bible" / "referans" / ref_klasor / f"{ad}__3d_kaynak.png"
+    hedef.parent.mkdir(parents=True, exist_ok=True)
+    seed = plan_tohumu(film.name, f"glb_{ad}", base=42)
+    print(f"{ad}: 3D icin temiz 1:1 studyo kaynagi uretiliyor ({ref_klasor})...", flush=True)
+    calistir_motor("t2i", prompt, hedef, 1024, 1024, seed, (), False, neg)
+    if not hedef.is_file():
+        hata(f"{ad}: 3D studyo kaynak gorseli olusturulamadi.")
+    return hedef
+
+
 def k_glb(a):
     """Tek bir gorselden yerel Hunyuan3D-2.1-mlx ile evrensel 3D `.glb` modeli uretir ve continuity.json'a baglar."""
     import _glb_kamera
@@ -1515,25 +1563,9 @@ def k_glb(a):
         kayit = {"description": kayit}
     elif not isinstance(kayit, dict):
         kayit = {}
-    kaynak = Path(a.gorsel) if a.gorsel else (film / _ortak.sureklilik_ref(kayit) if _ortak.sureklilik_ref(kayit) else None)
-    if (not kaynak or not kaynak.is_file()):
-        aday_dir = film / "01_bible" / "referans" / ref_klasor
-        adaylar = sorted(aday_dir.glob(f"{a.nesne}__*.png"), key=lambda p: p.stat().st_mtime, reverse=True) if aday_dir.is_dir() else []
-        if adaylar:
-            kaynak = adaylar[0]
+    kaynak = Path(a.gorsel) if a.gorsel else None
     if not kaynak or not kaynak.is_file():
-        print(f"{a.nesne}: 2D kaynak gorsel yok; once tek tikla 2D onizleme uretiliyor ({ref_klasor})...", flush=True)
-        alt_komut = ref_klasor  # 'nesne' | 'karakter' | 'mekan'
-        cmd = [sys.executable, str(Path(__file__).resolve()), alt_komut, str(film), "--ad", a.nesne, "--aday", "1"]
-        proc = subprocess.run(cmd, check=False)
-        if proc.returncode != 0:
-            hata(f"{a.nesne}: otomatik 2D onizleme uretilemedi (cikis={proc.returncode}).")
-        aday_dir = film / "01_bible" / "referans" / ref_klasor
-        adaylar = sorted(aday_dir.glob(f"{a.nesne}__*.png"), key=lambda p: p.stat().st_mtime, reverse=True) if aday_dir.is_dir() else []
-        if adaylar:
-            kaynak = adaylar[0]
-    if not kaynak or not kaynak.is_file():
-        hata(f"{a.nesne}: 3D GLB icin kaynak gorsel olusturulamadi.")
+        kaynak = _glb_studyo_kaynak_uret(film, ref_klasor, grup, a.nesne, kayit, cont)
     # Karakter 3-gorunumlu kart ise yalniz ilk gorunumu kirpip Hunyuan3D'ye ver (3 kopya olmasin)
     if ref_klasor == "karakter" and "__kart__" in kaynak.name:
         tek = _referans.tek_gorunum(kaynak)

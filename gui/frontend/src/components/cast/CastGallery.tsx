@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../../api';
 import {
-  enOf, patchEntry, refOf, slugify, trOf, uniqueId,
+  enOf, patchEntry, refOf, slugify, titleOf, trOf, uniqueId,
   type CastData, type CastGroup, type Json,
 } from '../../lib/cast';
 import type { ContinuitySuggestion } from '../../types';
 import { AutoText } from '../AutoText';
 import { CastCard } from './CastCard';
 import { CastDrawer } from './CastDrawer';
+
+const GlbViewerModal = lazy(() => import('./GlbViewerModal'));
 
 interface Props {
   slug: string;
@@ -42,6 +44,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
   const [suggestingKey, setSuggestingKey] = useState<string | null>(null);
   const [suggestionsByKey, setSuggestionsByKey] = useState<Record<string, ContinuitySuggestion[]>>({});
   const [open, setOpen] = useState<{ group: CastGroup; id: string } | null>(null);
+  const [glbInspect, setGlbInspect] = useState<{ title: string; glbRelPath: string } | null>(null);
   const [adding, setAdding] = useState<CastGroup | null>(null);
   const [draft, setDraft] = useState({ ad: '', tr: '' });
   const [queue, setQueue] = useState<{ done: number; total: number } | null>(null);
@@ -133,6 +136,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
     setBusy(key(g, id));
     try {
       await syncEnglish(g, id, trOf(v));
+      await onSave();
       const en = enOf(grp(g)[id]).trim();
       const r = await enqueue(() => post<{ en: string }>(`/cast/${g}/${id}/preview`, {
         tr: trOf(v), en, aday: 2, negatif: String(dataRef.current.kacinilacaklar_en || ''),
@@ -284,9 +288,14 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
 
   const generateAssetGlb = async (group: CastGroup, id: string) => {
     const v = grp(group)[id];
-    const imageRel = refOf(v) || cast?.adaylar[group]?.[id]?.[0]?.rel_path || undefined;
+    const lockedRef = refOf(v);
+    const imageRel = lockedRef && lockedRef.includes('__foto__') ? lockedRef : undefined;
     setGlbBusyId(id);
     try {
+      if (trOf(v).trim() && !enOf(v).trim()) {
+        await syncEnglish(group, id, trOf(v));
+      }
+      await onSave();
       const res = await apiFetch<{ ok: boolean; job_id: string; stream_url: string }>(
         `/api/projects/${slug}/cast/object-glb`,
         {
@@ -294,7 +303,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
           body: JSON.stringify({ name: id, group, image_rel_path: imageRel }),
         },
       );
-      notify(`${id} için yerel 3D .glb üretimi başlatıldı...`);
+      notify(`${id} için temiz 1:1 stüdyo kaynağı + 3D .glb üretimi başlatıldı...`);
       subscribeJobLogs(res.job_id, (ev) => {
         if (ev.type === 'done') {
           setGlbBusyId((cur) => (cur === id ? null : cur));
@@ -393,6 +402,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                 const locMeta = g === 'locations' ? cast?.locations?.find((l) => l.id === id) : undefined;
                 const k = key(g, id);
                 const canGlb = g === 'objects' || g === 'characters' || g === 'locations';
+                const glbRel = objMeta?.glb_rel_path || charMeta?.glb_rel_path || locMeta?.glb_rel_path || null;
                 return (
                   <CastCard
                     key={id}
@@ -403,11 +413,12 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     kritik={objMeta?.kritik}
                     tur={g === 'objects' ? objMeta?.tur : charMeta?.tur}
                     isObject={g === 'objects'}
-                    glbRelPath={objMeta?.glb_rel_path || charMeta?.glb_rel_path || locMeta?.glb_rel_path}
+                    glbRelPath={glbRel}
                     glbPreviews={objMeta?.glb_previews?.length ? objMeta.glb_previews : (charMeta?.glb_previews?.length ? charMeta.glb_previews : locMeta?.glb_previews)}
                     glbWorking={glbBusyId === id}
                     onGenerateGlb={canGlb ? () => generateAssetGlb(g, id) : undefined}
                     onUploadGlb={canGlb ? (file) => uploadAssetGlb(g, id, file) : undefined}
+                    onInspectGlb={glbRel ? () => setGlbInspect({ title: titleOf(id, v), glbRelPath: glbRel }) : undefined}
                     suggesting={suggestingKey === k}
                     suggestions={suggestionsByKey[k]}
                     onSuggest={() => suggestOne(g, id)}
@@ -448,6 +459,17 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
           onLock={(d) => lock(open.group, open.id, d)} onUnlock={() => unlock(open.group, open.id)}
           onDelete={() => remove(open.group, open.id)}
           onTr={(t) => setEntry(open.group, open.id, { tr: t })} onTrBlur={(t) => syncEnglish(open.group, open.id, t)} />
+      )}
+
+      {glbInspect && (
+        <Suspense fallback={null}>
+          <GlbViewerModal
+            slug={slug}
+            title={glbInspect.title}
+            glbRelPath={glbInspect.glbRelPath}
+            onClose={() => setGlbInspect(null)}
+          />
+        </Suspense>
       )}
     </>
   );

@@ -18,6 +18,7 @@ interface Props {
   glbWorking?: boolean;
   onGenerateGlb?: () => void;
   onUploadGlb?: (file: File) => void;
+  onInspectGlb?: () => void;
   /** AI ile Öner durumu ve dönen 3 öneri. */
   suggesting?: boolean;
   suggestions?: ContinuitySuggestion[];
@@ -46,6 +47,7 @@ export function CastCard({
   glbWorking,
   onGenerateGlb,
   onUploadGlb,
+  onInspectGlb,
   suggesting,
   suggestions,
   onSuggest,
@@ -74,9 +76,14 @@ export function CastCard({
           <strong>{titleOf(id, value)}</strong>
           <span className={`cast-chip st-${status}`}>{label}</span>
           {glbRelPath && (
-            <span className="cast-chip st-glb" title={glbRelPath}>
+            <button
+              type="button"
+              className={`cast-chip st-glb ${onInspectGlb ? 'is-clickable' : ''}`}
+              title={`${glbRelPath} — İnteraktif 3D İnceleyiciyi aç`}
+              onClick={onInspectGlb}
+            >
               3D Kilitli (.glb)
-            </span>
+            </button>
           )}
           {!kritik && (tur === 'hayvan' || tur === 'yaratik') && <span className="cast-chip">{TUR_ETIKET[tur]}</span>}
           {kritik && (
@@ -126,8 +133,13 @@ export function CastCard({
           </div>
         )}
 
-        {isObject && glbPreviews && glbPreviews.length > 0 && (
-          <div className="cast-glb-previews" aria-label={`${id} 3D açı önizlemeleri`}>
+        {glbPreviews && glbPreviews.length > 0 && (
+          <div
+            className={`cast-glb-previews ${onInspectGlb ? 'is-clickable' : ''}`}
+            aria-label={`${id} 3D açı önizlemeleri`}
+            title={onInspectGlb ? 'İnteraktif 3D İnceleyiciyi aç' : undefined}
+            onClick={onInspectGlb}
+          >
             {glbPreviews.slice(0, 6).map((rel) => (
               <img
                 key={rel}
@@ -153,6 +165,16 @@ export function CastCard({
               title="Film brief'ine göre FLUX'a optimize 3 sinematik tarif öner"
             >
               {suggesting ? 'Öneriliyor…' : '✨ AI ile Öner'}
+            </button>
+          )}
+          {glbRelPath && onInspectGlb && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onInspectGlb}
+              title="Üretilen 3D .glb modelini fareyle 360° döndürerek incele"
+            >
+              3D İncele
             </button>
           )}
           {onGenerateGlb && (
