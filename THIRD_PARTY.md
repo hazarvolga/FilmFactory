@@ -15,6 +15,7 @@ lisansıyla sizin makinenize inen ayrı bileşendir.
 | Qwen-Image-Edit, FLUX, ACE-Step, Kokoro, Chatterbox and other models | each model's own license | Downloaded by you; check commercial terms before paid work. |
 | PolyForm Noncommercial tools (anything2explainer, onetake) | PolyForm NC 1.0 | **Not used.** Listed so nobody adds them by mistake. |
 | Remotion | Remotion License | Free for individuals and teams of up to 3; larger companies need a license. |
+| PySceneDetect (`scenedetect`) | BSD-3-Clause | Optional Python package (`pip install scenedetect`) used by `sinema.py kare split` to find cuts in an uploaded external clip. |
 | pysubs2 | MIT | Optional Python package (`pip install pysubs2`) used by `sinema.py dublaj srt --kelime` to write the word-highlighted `.ass` sidecar; without it only the `.srt` is written. |
 | cinecode (`capture.mjs`) | MIT | Optional external HTML Canvas 2D frame-capture script (`~/.claude/skills/cinecode/scripts/capture.mjs` or `CINECODE_CAPTURE`) invoked by `sinema.py kod`; not copied or bundled into FilmFactory. |
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, mediaUrl } from '../api';
 import type { DailiesData } from '../types';
+import { TakeSplitTools } from './actions/TakeSplitTools';
 
 interface Props {
   slug: string;
@@ -241,6 +242,10 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
           )}
         </div>
       </div>
+
+      {allGroups.length > 0 && (
+        <TakeSplitTools slug={slug} shots={allGroups} notify={notify} onDailies={setData} />
+      )}
 
       {groupsWithTakes.length === 0 ? (
         <div className="panel">

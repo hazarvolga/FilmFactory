@@ -382,6 +382,47 @@ def _probe_video_meta(mp4_path: Any) -> tuple[int, int, int, float]:
     return 1920, 1080, 144, 6.0
 
 
+def log_external_take(film_dir: Any, dest: Any, shot_id: str, src: str, take_id: str,
+                      karar: str = "SECILDI", note: str | None = None) -> None:
+    """Appends one external take row to 04_cekim/take-log.csv (used by the upload and by scene-split assignment)."""
+    w, h, kare, dur = _probe_video_meta(dest)
+    csv_path = film_dir / "04_cekim" / "take-log.csv"
+    is_new = not csv_path.exists()
+    row = {
+        "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
+        "shot": shot_id,
+        "katman": "harici",
+        "genislik": str(w),
+        "yukseklik": str(h),
+        "kare": str(kare),
+        "seed": "0",
+        "prompt_hash": src,
+        "baslangic_karesi": "",
+        "sure_sn": str(dur),
+        "kapi": "GECER",
+        "gurultu": "0",
+        "orta_akis": "0",
+        "take": take_id,
+        "karar": karar,
+        "not": note or f"Harici take ({src})",
+        "hata_sinifi": "",
+        "izlendi": "1",
+    }
+    columns = _TAKE_LOG_COLS if is_new else (_existing_log_columns(csv_path) or _TAKE_LOG_COLS)
+    with csv_path.open("a", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore", restval="")
+        if is_new:
+            writer.writeheader()
+        writer.writerow(row)
+
+
+def _existing_log_columns(csv_path: Any) -> list[str]:
+    """Header of an existing take-log.csv: a row is written in the file's own column order, never a fixed one
+    (older films and the shooting queue use a different column set; a fixed order would shift every value)."""
+    with csv_path.open("r", encoding="utf-8", newline="") as f:
+        return next(csv.reader(f), [])
+
+
 @router.post("/projects/{slug}/dailies/upload-take")
 async def post_upload_external_take(
     slug: str,
@@ -410,34 +451,7 @@ async def post_upload_external_take(
     dest = takes_dir / f"{take_id}.mp4"
     dest.write_bytes(data)
 
-    w, h, kare, dur = await asyncio.to_thread(_probe_video_meta, dest)
-    csv_path = film_dir / "04_cekim" / "take-log.csv"
-    is_new = not csv_path.exists()
-    row = {
-        "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
-        "shot": shot_id,
-        "katman": "harici",
-        "genislik": str(w),
-        "yukseklik": str(h),
-        "kare": str(kare),
-        "seed": "0",
-        "prompt_hash": src,
-        "baslangic_karesi": "",
-        "sure_sn": str(dur),
-        "kapi": "GECER",
-        "gurultu": "0",
-        "orta_akis": "0",
-        "take": take_id,
-        "karar": "SECILDI",
-        "not": f"Harici take ({src})",
-        "hata_sinifi": "",
-        "izlendi": "1",
-    }
-    with csv_path.open("a", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=_TAKE_LOG_COLS)
-        if is_new:
-            writer.writeheader()
-        writer.writerow(row)
+    await asyncio.to_thread(log_external_take, film_dir, dest, shot_id, src, take_id)
 
     await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
     return {

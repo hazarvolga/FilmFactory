@@ -6,6 +6,8 @@
                     exact frame grab; 'last' counts frames (never guesses) -> handoff image for the next i2v shot
   frames.py seam    <clipA> <clipB> [-o seam.png] [--n 4]                    last n frames of A next to first n of B
   frames.py count   <video>                                                  frames, fps, duration, audio yes/no
+  frames.py split   <video> -o <dir> [--threshold 27 --min 0.5]              cut an external clip at its scene cuts
+                    (PySceneDetect) into <dir>/parca_NN.mp4 + parcalar.json; prints the segment list as JSON
 
 Look at the PNGs yourself (image viewing) and describe what you see: faces, hands, wardrobe, props,
 screen direction, light. The engine's quality gate never checks motion or continuity.
@@ -80,6 +82,17 @@ def cmd_seam(a):
          "".join(f"[{i}]" for i in range(len(files))) + f"hstack=inputs={len(files)}", out])
     print(json.dumps({"seam": out, "a_last_frames": a.n, "b_first_frames": a.n}))
 
+def cmd_split(a):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _sahne_bol
+    if not _sahne_bol.tespit_hazir():
+        sys.exit("scenedetect is not installed (uv pip install scenedetect)")
+    try:
+        parcalar = _sahne_bol.bol(a.video, a.o, esik=a.threshold, min_sure=a.min)
+    except (ValueError, RuntimeError, OSError) as e:
+        sys.exit(f"split failed: {e}")
+    print(json.dumps({"klasor": a.o, "parcalar": parcalar}, ensure_ascii=False))
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -88,10 +101,12 @@ def main():
     p = sp.add_parser("extract"); p.add_argument("video"); p.add_argument("--at", default="last"); p.add_argument("-o", required=True); p.add_argument("--size")
     p = sp.add_parser("seam"); p.add_argument("a"); p.add_argument("b"); p.add_argument("-o"); p.add_argument("--n", type=int, default=4)
     p = sp.add_parser("count"); p.add_argument("video")
+    p = sp.add_parser("split"); p.add_argument("video"); p.add_argument("-o", required=True)
+    p.add_argument("--threshold", type=float, default=27.0); p.add_argument("--min", type=float, default=0.5)
     a = ap.parse_args()
     if a.cmd == "count":
         print(json.dumps(probe(a.video))); return
-    {"sheet": cmd_sheet, "extract": cmd_extract, "seam": cmd_seam}[a.cmd](a)
+    {"sheet": cmd_sheet, "extract": cmd_extract, "seam": cmd_seam, "split": cmd_split}[a.cmd](a)
 
 if __name__ == "__main__":
     main()
