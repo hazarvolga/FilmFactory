@@ -68,3 +68,182 @@ def test_is_durumu_filters_by_job_id(monkeypatch: pytest.MonkeyPatch):
     )
     res = mod.is_durumu("j2")
     assert res == {"found": True, "job": {"job_id": "j2", "status": "running"}}
+
+
+# --- Otomatik pilot ve GLB yukleme araclari ---------------------------------
+
+OTO_ARACLARI = {"oto_durum", "oto_baslat", "oto_adim", "oto_durdur", "kadro_glb_yukle"}
+
+
+def _kayitli_api(mod, monkeypatch: pytest.MonkeyPatch, yanit: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+
+    def fake_api(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        calls.append({"method": method, "path": path, **kwargs})
+        return yanit if yanit is not None else {"ok": True}
+
+    monkeypatch.setattr(mod, "_api", fake_api)
+    return calls
+
+
+def test_oto_ve_glb_araclari_kayitli():
+    mod = _load_mod()
+    tools = {t.name for t in mod.mcp._tool_manager.list_tools()}
+    assert OTO_ARACLARI.issubset(tools)
+
+
+def test_oto_durum_dogru_yolu_cagirir(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch, {"durum": "hazir"})
+    assert mod.oto_durum("meridian-tower-bim") == {"durum": "hazir"}
+    assert calls[0]["method"] == "GET"
+    assert calls[0]["path"] == "/api/projects/meridian-tower-bim/oto"
+
+
+def test_oto_baslat_varsayilan_govde(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.oto_baslat("film-x")
+    assert calls[0]["method"] == "POST"
+    assert calls[0]["path"] == "/api/projects/film-x/oto/start"
+    assert calls[0]["json_body"] == {
+        "durak": 1, "dry_run": False, "katman": "taslak", "adim": None, "boyut": "1920x1080",
+    }
+    assert calls[0]["timeout"] == 60.0
+
+
+def test_oto_baslat_parametreleri_iletir(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.oto_baslat("film-x", durak=2, dry_run=True, katman="kilit", adim=6, boyut="3840x2160")
+    assert calls[0]["json_body"] == {
+        "durak": 2, "dry_run": True, "katman": "kilit", "adim": 6, "boyut": "3840x2160",
+    }
+
+
+def test_oto_adim_govdesi_ve_not(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.oto_adim("film-x")
+    mod.oto_adim("film-x", onayla=False, not_="kamera daha yavas")
+    assert calls[0]["method"] == "POST"
+    assert calls[0]["path"] == "/api/projects/film-x/oto/step"
+    assert calls[0]["json_body"] == {"onayla": True, "not_": ""}
+    assert calls[0]["timeout"] == 60.0
+    assert calls[1]["json_body"] == {"onayla": False, "not_": "kamera daha yavas"}
+
+
+def test_oto_durdur_dogru_yolu_cagirir(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.oto_durdur("film-x")
+    assert (calls[0]["method"], calls[0]["path"]) == ("POST", "/api/projects/film-x/oto/stop")
+
+
+def test_kadro_glb_yukle_ham_bayt_gonderir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    mod = _load_mod()
+    veri = b"glTF" + b"\x02\x00\x00\x00" + b"\x00" * 32
+    dosya = tmp_path / "kule.glb"
+    dosya.write_bytes(veri)
+    calls = _kayitli_api(mod, monkeypatch, {"ok": True, "bytes": len(veri)})
+    out = mod.kadro_glb_yukle("film-x", "locations", "meridian_tower", str(dosya))
+    assert out == {"ok": True, "bytes": len(veri)}
+    c = calls[0]
+    assert (c["method"], c["path"]) == ("POST", "/api/projects/film-x/cast/upload-glb")
+    assert c["params"] == {"group": "locations", "name": "meridian_tower"}
+    assert c["content"] == veri
+    assert c["headers"] == {"Content-Type": "model/gltf-binary"}
+    assert c["timeout"] == 120.0
+    assert c.get("json_body") is None
+
+
+@pytest.mark.parametrize("ad", ["Meridian", "meridian-tower", "kule 1", "", "a" * 41, "çatı"])
+def test_kadro_glb_yukle_gecersiz_adi_reddeder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ad: str):
+    mod = _load_mod()
+    dosya = tmp_path / "k.glb"
+    dosya.write_bytes(b"glTF" + b"\x00" * 32)
+    calls = _kayitli_api(mod, monkeypatch)
+    with pytest.raises(ValueError, match="Ad"):
+        mod.kadro_glb_yukle("film-x", "locations", ad, str(dosya))
+    assert calls == []
+
+
+def test_kadro_glb_yukle_35mb_ustunu_reddeder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    mod = _load_mod()
+    dosya = tmp_path / "buyuk.glb"
+    with dosya.open("wb") as f:
+        f.write(b"glTF")
+        f.truncate(mod.MAX_GLB_BAYT + 1)
+    calls = _kayitli_api(mod, monkeypatch)
+    with pytest.raises(ValueError, match="35 MB"):
+        mod.kadro_glb_yukle("film-x", "locations", "kule", str(dosya))
+    assert calls == []
+
+
+def test_kadro_glb_yukle_tam_35mb_kabul(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    mod = _load_mod()
+    dosya = tmp_path / "sinir.glb"
+    with dosya.open("wb") as f:
+        f.write(b"glTF")
+        f.truncate(mod.MAX_GLB_BAYT)
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.kadro_glb_yukle("film-x", "objects", "kule", str(dosya))
+    assert len(calls[0]["content"]) == 35 * 1024 * 1024
+
+
+def test_kadro_glb_yukle_eksik_dosya_ve_bozuk_baslik(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    with pytest.raises(ValueError, match="bulunamadı"):
+        mod.kadro_glb_yukle("film-x", "locations", "kule", str(tmp_path / "yok.glb"))
+    bozuk = tmp_path / "bozuk.glb"
+    bozuk.write_bytes(b"NOPE" + b"\x00" * 32)
+    with pytest.raises(ValueError, match="glTF"):
+        mod.kadro_glb_yukle("film-x", "locations", "kule", str(bozuk))
+    assert calls == []
+
+
+class _SahteYanit:
+    status_code = 200
+
+    def json(self) -> dict[str, Any]:
+        return {"ok": True}
+
+
+def _sahte_istemci(kayit: list[dict[str, Any]]):
+    class _Istemci:
+        def __init__(self, **_kw: Any) -> None:
+            pass
+
+        def __enter__(self) -> "_Istemci":
+            return self
+
+        def __exit__(self, *_a: Any) -> None:
+            return None
+
+        def request(self, method: str, url: str, **kwargs: Any) -> _SahteYanit:
+            kayit.append({"method": method, "url": url, **kwargs})
+            return _SahteYanit()
+
+    return _Istemci
+
+
+def test_api_content_ve_headers_iletir(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    kayit: list[dict[str, Any]] = []
+    monkeypatch.setattr(mod.httpx, "Client", _sahte_istemci(kayit))
+    mod._api("POST", "/api/x", params={"a": 1}, content=b"abc", headers={"Content-Type": "model/gltf-binary"})
+    assert kayit[0]["content"] == b"abc"
+    assert kayit[0]["headers"] == {"Content-Type": "model/gltf-binary"}
+    assert kayit[0]["params"] == {"a": 1}
+    assert kayit[0]["json"] is None
+
+
+def test_api_eski_cagrilar_bozulmaz(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    kayit: list[dict[str, Any]] = []
+    monkeypatch.setattr(mod.httpx, "Client", _sahte_istemci(kayit))
+    assert mod._api("POST", "/api/x", json_body={"k": 1}) == {"ok": True}
+    assert kayit[0]["json"] == {"k": 1}
+    assert kayit[0]["content"] is None
+    assert kayit[0]["headers"] is None

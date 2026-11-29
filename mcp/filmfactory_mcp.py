@@ -8,6 +8,8 @@ doğrudan tarayıcıdaki FilmFactory arayüzüyle canlı senkronize olur.
 from __future__ import annotations
 
 import os
+import re
+from pathlib import Path
 from typing import Any, Literal
 
 import httpx
@@ -36,12 +38,14 @@ def _api(
     json_body: dict[str, Any] | None = None,
     params: dict[str, Any] | None = None,
     timeout: float = DEFAULT_TIMEOUT,
+    content: bytes | None = None,
+    headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """FilmFactory FastAPI sunucusuna güvenli HTTP çağrısı yapar."""
+    """FilmFactory FastAPI sunucusuna güvenli HTTP çağrısı yapar (`content`: ham bayt gövde)."""
     url = f"{API_BASE}{path}"
     try:
         with httpx.Client(timeout=timeout) as client:
-            resp = client.request(method, url, json=json_body, params=params)
+            resp = client.request(method, url, json=json_body, params=params, content=content, headers=headers)
     except httpx.ConnectError as exc:
         raise RuntimeError(
             f"FilmFactory GUI sunucusuna bağlanılamadı ({API_BASE}). "
@@ -282,6 +286,96 @@ def is_durumu(job_id: str | None = None) -> dict[str, Any]:
         match = next((j for j in jobs if j.get("job_id") == job_id), None)
         return {"found": match is not None, "job": match}
     return {"total": len(jobs), "jobs": jobs[-15:]}
+
+
+@mcp.tool()
+def oto_durum(slug: str) -> dict[str, Any]:
+    """Otomatik pilotun (`sinema.py oto`) durumunu döndürür: durak, sıradaki adım, bekleyen onay ve son hata."""
+    return _api("GET", f"/api/projects/{slug}/oto", timeout=30.0)
+
+
+@mcp.tool()
+def oto_baslat(
+    slug: str,
+    durak: Literal[1, 2, 3] = 1,
+    dry_run: bool = False,
+    katman: Literal["taslak", "orta", "kilit"] = "taslak",
+    adim: Literal[4, 6, 8] | None = None,
+    boyut: Literal[
+        "1920x1080", "2560x1440", "3840x2160", "1080x1920", "1440x2560", "2160x3840"
+    ] = "1920x1080",
+) -> dict[str, Any]:
+    """Otomatik pilotu seçili durakta başlatır (arka plan işi; `is_durumu` ile izlenir).
+
+    `dry_run=True` hiçbir şey üretmeden planı gösterir. `katman` ve `adim` yalnız Durak 2'de,
+    `boyut` yalnız Durak 3'te kullanılır. Gerçek başlatma GPU yoğun olabilir: önce yönetmenden onay alın.
+    """
+    return _api(
+        "POST",
+        f"/api/projects/{slug}/oto/start",
+        json_body={"durak": durak, "dry_run": dry_run, "katman": katman, "adim": adim, "boyut": boyut},
+        timeout=60.0,
+    )
+
+
+@mcp.tool()
+def oto_adim(slug: str, onayla: bool = True, not_: str = "") -> dict[str, Any]:
+    """Otomatik pilotta bekleyen adımı onaylayıp sıradakine geçer (arka plan işi).
+
+    `not_` yönetmenin kendi sözleridir: yönetmen söylemeden not uydurulmaz, boş bırakılır.
+    Bu araç yalnız yönetmen açıkça onay verdikten sonra çağrılır.
+    """
+    return _api(
+        "POST",
+        f"/api/projects/{slug}/oto/step",
+        json_body={"onayla": onayla, "not_": not_},
+        timeout=60.0,
+    )
+
+
+@mcp.tool()
+def oto_durdur(slug: str) -> dict[str, Any]:
+    """Çalışan otomatik pilotu temiz biçimde durdurur."""
+    return _api("POST", f"/api/projects/{slug}/oto/stop", timeout=30.0)
+
+
+MAX_GLB_BAYT = 35 * 1024 * 1024
+GLB_AD_RE = re.compile(r"[a-z0-9_]{1,40}")
+GLB_BASLIK = b"glTF"
+
+
+@mcp.tool()
+def kadro_glb_yukle(
+    slug: str,
+    group: Literal["characters", "objects", "locations"],
+    ad: str,
+    dosya_yolu: str,
+) -> dict[str, Any]:
+    """Diskteki bir `.glb` dosyasını (Blender, Meshy, Mixamo) filmin kadro kaydına yükler.
+
+    Dosya `01_bible/referans/<grup>/_glb/<ad>.glb` olur ve kaydın `glb` alanına yazılır; aynı adlı
+    dosya varsa üzerine yazılır. `ad` yalnız küçük harf, rakam ve alt çizgi (en fazla 40 karakter),
+    dosya en fazla 35 MB.
+    """
+    if not GLB_AD_RE.fullmatch(ad or ""):
+        raise ValueError("Ad yalnız küçük harf, rakam ve alt çizgi içermeli (1-40 karakter).")
+    yol = Path(dosya_yolu).expanduser()
+    if not yol.is_file():
+        raise ValueError(f"GLB dosyası bulunamadı: {yol}")
+    boyut = yol.stat().st_size
+    if boyut > MAX_GLB_BAYT:
+        raise ValueError(f"GLB dosyası en fazla 35 MB olabilir (bu dosya {boyut / 1024 / 1024:.1f} MB).")
+    veri = yol.read_bytes()
+    if veri[:4] != GLB_BASLIK:
+        raise ValueError("Geçersiz GLB başlığı (binary glTF bekleniyor).")
+    return _api(
+        "POST",
+        f"/api/projects/{slug}/cast/upload-glb",
+        params={"group": group, "name": ad},
+        content=veri,
+        headers={"Content-Type": "model/gltf-binary"},
+        timeout=120.0,
+    )
 
 
 def main() -> None:
