@@ -25,7 +25,10 @@ router = APIRouter(tags=["blender"])
 
 BLENDER_ENGINES = ("eevee", "cycles")
 BLENDER_CODECS = ("h264", "hevc10", "prores")
+POLYHAVEN_TYPES = ("hdri", "texture", "model")
 SHOT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+ASSET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+POLYHAVEN_RES_RE = re.compile(r"^[0-9]{1,2}[kK]$")
 _ESTIMATE_RE = re.compile(r"tahmini\s+sure\s*~?([\d.]+)\s*(dk|saat)", re.IGNORECASE)
 _FRAMES_RE = re.compile(r"\((\d+)\s*kare", re.IGNORECASE)
 _RES_RE = re.compile(r"\b(\d{3,4}x\d{3,4})\b")
@@ -304,3 +307,119 @@ async def blender_shot_keyframes(slug: str, shot_id: str, body: BlenderKeyframes
         "job_id": job.job_id,
         "stream_url": f"/api/jobs/{job.job_id}/stream",
     }
+
+
+class FloorplanRequest(BaseModel):
+    svg: bool = True
+    blend: bool = False
+
+
+class PolyHavenImportRequest(BaseModel):
+    asset_id: str
+    tur: str = "hdri"
+    cozunurluk: str = "2k"
+
+
+@router.post("/projects/{slug}/scenes/{scene_id}/floorplan")
+async def blender_scene_floorplan(
+    slug: str,
+    scene_id: str,
+    body: FloorplanRequest | None = None,
+) -> dict[str, Any]:
+    """Generates a 2D SVG (and optional Blender .blend/.png) floor plan for a scene."""
+    validate_slug(slug)
+    sid = scene_id.strip()
+    if ".." in sid or not SHOT_ID_RE.fullmatch(sid):
+        raise HTTPException(status_code=400, detail=f"Gecersiz sahne kimligi: {scene_id!r}")
+    req = body or FloorplanRequest()
+    argv = ["floorplan", film_arg(slug), "--sahne", sid, "--json"]
+    if req.svg:
+        argv.append("--svg")
+    if req.blend:
+        argv.append("--blend")
+
+    code, out, err = await runner.run_capture("blender", argv, timeout=120.0 if req.blend else 30.0)
+    parsed = _parse_json_output(out)
+    if code != 0 or parsed is None:
+        raise HTTPException(
+            status_code=400 if code != 0 else 500,
+            detail=(err or out).strip() or "Floor plan uretilemedi.",
+        )
+    return parsed
+
+
+@router.get("/polyhaven/search")
+async def polyhaven_search(
+    tur: str = "hdri",
+    sorgu: str = "",
+    kategori: str = "",
+    limit: int = 20,
+) -> dict[str, Any]:
+    """Searches Poly Haven CC0 assets (HDRI, PBR texture, 3D model) via sinema.py."""
+    if tur not in POLYHAVEN_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Gecersiz Poly Haven turu: {tur!r}. Beklenen: {', '.join(POLYHAVEN_TYPES)}.",
+        )
+    if not (1 <= limit <= 100):
+        raise HTTPException(status_code=422, detail="limit 1 ile 100 arasinda olmalidir.")
+
+    argv = [
+        "kaynak",
+        "polyhaven",
+        "--tur",
+        tur,
+        "--ara",
+        sorgu.strip()[:200],
+        "--kategori",
+        kategori.strip()[:100],
+        "--limit",
+        str(limit),
+        "--json",
+    ]
+    code, out, err = await runner.run_capture("blender", argv, timeout=30.0)
+    parsed = _parse_json_output(out)
+    if code != 0 or parsed is None:
+        raise HTTPException(
+            status_code=502,
+            detail=(err or out).strip() or "Poly Haven aramasi basarisiz.",
+        )
+    return parsed
+
+
+@router.post("/projects/{slug}/polyhaven/import")
+async def polyhaven_import(slug: str, body: PolyHavenImportRequest) -> dict[str, Any]:
+    """Downloads a Poly Haven CC0 asset into the project and registers it in rights.json."""
+    validate_slug(slug)
+    if body.tur not in POLYHAVEN_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Gecersiz Poly Haven turu: {body.tur!r}. Beklenen: {', '.join(POLYHAVEN_TYPES)}.",
+        )
+    aid = body.asset_id.strip()
+    if ".." in aid or "/" in aid or "\\" in aid or not ASSET_ID_RE.fullmatch(aid):
+        raise HTTPException(status_code=400, detail=f"Gecersiz Poly Haven varlik kimligi: {body.asset_id!r}")
+    res_clean = body.cozunurluk.strip().lower()
+    if not POLYHAVEN_RES_RE.fullmatch(res_clean):
+        raise HTTPException(status_code=422, detail="Cozunurluk bicimi gecersiz (orn. 1k, 2k, 4k).")
+
+    argv = [
+        "kaynak",
+        "polyhaven",
+        film_arg(slug),
+        "--tur",
+        body.tur,
+        "--indir",
+        aid,
+        "--cozunurluk",
+        res_clean,
+        "--json",
+    ]
+    code, out, err = await runner.run_capture("blender", argv, timeout=120.0)
+    parsed = _parse_json_output(out)
+    if code != 0 or parsed is None:
+        raise HTTPException(
+            status_code=502,
+            detail=(err or out).strip() or "Poly Haven indirme basarisiz.",
+        )
+    return parsed

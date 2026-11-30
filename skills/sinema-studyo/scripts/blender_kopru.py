@@ -25,10 +25,12 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _asset_state  # noqa: E402
+import _blender_floorplan  # noqa: E402
 import _blender_kamera  # noqa: E402
 import _isik_cevirici  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
+import _polyhaven  # noqa: E402
 from unity_kopru import GRUP_ESLEME, _kareleri_paketle, _take_log_ekle  # noqa: E402
 
 BLENDER_APP_GLOB = "/Applications/Blender*.app/Contents/MacOS/Blender"
@@ -504,6 +506,54 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
     }
 
 
+def floorplan(film, sahne, svg=True, blend=False, blender=None, calistir=None):
+    """Sahne icin 2B SVG ve istege bagli headless Blender .blend/.png floor plan uretir."""
+    film = Path(film)
+    if blend and calistir is None:
+        blender = blender or blender_bul()[0]
+        if not blender:
+            raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
+    return _blender_floorplan.floorplan_uret(
+        film, sahne, svg=bool(svg), blend=bool(blend), blender=blender, calistir=calistir
+    )
+
+
+def kaynak_polyhaven(
+    film=None,
+    tur="hdri",
+    ara="",
+    kategori="",
+    limit=20,
+    indir=None,
+    cozunurluk="2k",
+    fetch=None,
+    indirici=None,
+):
+    """Poly Haven CC0 varlik arama veya filme indirip rights.json'a kaydetme."""
+    if indir:
+        if not film:
+            raise ValueError("Poly Haven indirme icin film yolu gereklidir.")
+        res = _polyhaven.indir(
+            Path(film),
+            indir,
+            tur=tur,
+            cozunurluk=cozunurluk,
+            fetch=fetch,
+            indirici=indirici,
+        )
+        return {"ok": True, "islem": "indir", **res}
+    sonuclar = _polyhaven.ara(tur=tur, sorgu=ara, kategori=kategori, limit=int(limit), fetch=fetch)
+    return {
+        "ok": True,
+        "islem": "ara",
+        "tur": tur,
+        "sorgu": ara,
+        "kategori": kategori,
+        "toplam": len(sonuclar),
+        "sonuclar": sonuclar,
+    }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
@@ -546,6 +596,23 @@ def main(argv=None):
     p.add_argument("--talimat", default="", help="ozel FLUX boyama talimati (bos: plandan otomatik)")
     p.add_argument("--sahne", default="", help="istege bagli .blend sahnesi")
     p.add_argument("--json", action="store_true")
+    p = alt.add_parser("floorplan")
+    p.add_argument("film")
+    p.add_argument("--sahne", required=True, help="sahne kimligi veya no (orn. sc01 veya 1)")
+    p.add_argument("--svg", action="store_true", help="2B SVG floorplan uret (varsayilan)")
+    p.add_argument("--blend", action="store_true", help="headless Blender ile .blend/.png uret")
+    p.add_argument("--json", action="store_true")
+    p_kaynak = alt.add_parser("kaynak")
+    kaynak_alt = p_kaynak.add_subparsers(dest="saglayici", required=True)
+    p_ph = kaynak_alt.add_parser("polyhaven")
+    p_ph.add_argument("film", nargs="?", default=None, help="film yolu (indirme icin zorunlu, aramada opsiyonel)")
+    p_ph.add_argument("--tur", choices=["hdri", "texture", "model"], default="hdri")
+    p_ph.add_argument("--ara", default="", help="arama sorgusu")
+    p_ph.add_argument("--kategori", default="", help="kategori filtresi")
+    p_ph.add_argument("--limit", type=int, default=20, help="en fazla sonuc sayisi")
+    p_ph.add_argument("--indir", default=None, help="indirilecek Poly Haven varlik kimligi")
+    p_ph.add_argument("--cozunurluk", default="2k", help="cozunurluk (orn. 1k, 2k, 4k)")
+    p_ph.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     try:
         if a.komut == "durum":
@@ -559,11 +626,25 @@ def main(argv=None):
         elif a.komut == "kareler":
             res = kareler(_ortak.film_yolu(a.film), a.shot, seed=a.seed, boyut=a.boyut,
                           talimat=a.talimat, sahne=a.sahne)
+        elif a.komut == "floorplan":
+            svg_bayrak = True if (a.svg or not a.blend) else False
+            res = floorplan(_ortak.film_yolu(a.film), a.sahne, svg=svg_bayrak, blend=a.blend)
+        elif a.komut == "kaynak":
+            film_yolu = _ortak.film_yolu(a.film) if a.film else None
+            res = kaynak_polyhaven(
+                film=film_yolu,
+                tur=a.tur,
+                ara=a.ara,
+                kategori=a.kategori,
+                limit=a.limit,
+                indir=a.indir,
+                cozunurluk=a.cozunurluk,
+            )
         else:
             res = cekim(_ortak.film_yolu(a.film), a.shot, motor=a.motor, genislik=a.genislik, yukseklik=a.yukseklik, fps=a.fps,
                         ornek=a.ornek, kare=a.kare, sahne=a.sahne, onay=a.onay, codec=a.codec)
         print(json.dumps(res, ensure_ascii=False) if a.json else json.dumps(res, ensure_ascii=False, indent=2))
-    except (ValueError, RuntimeError) as exc:
+    except (_polyhaven.PolyHavenHatasi, ValueError, RuntimeError) as exc:
         _ortak.hata(str(exc), 1)
 
 

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""sinema-studyo yaratici gramer uyarilari (2.5.0).
+"""sinema-studyo yaratici gramer uyarilari (3.0.0).
 
 Kapilardan (_kapi.py) farki: buradaki hicbir kontrol komut durdurmaz. Guvenlik, lisans ve maliyet
 engeller; yaratici gramer yalniz uyarir ve yonetmen gerekceyle susturabilir. Her fonksiyon uyari
 metinlerinin listesini doner (bos liste = sorun yok).
 
-  olcek merdiveni   ayni sahnede ardisik planlar en az 2 kademe farkli olmali (plan: olcek_kabul)
+  olcek merdiveni   ayni sahnede ardisik planlar en az 2 kademe farkli olmali + 3+ monotonluk (plan: olcek_kabul)
   coverage          cok karakterli sahnede tepki/yakin plan; bos beat alani (plan: coverage_kabul)
   izlenmemis secim  take oynatilip izlenmeden SECILDI yapilmis (take-log: izlendi)
   stres testi       karakter/mekan referansi 2 farkli kosulda denenmeden kilitlenmis
   deger degisimi    sahne dokumunde giris/cikis degeri bos veya ayni
   ses baglantisi    kartin ses_olayi'ni tasiyan mix katmani yok veya kilit anla oturmuyor (2.6)
   karmasiklik       tek planda birden fazla kamera hareketi (plan: karmasiklik_kabul) (2.6)
+  motivasyon        statik olmayan kamera hareketinde camera_motivation bos (plan: motivasyon_kabul) (3.0)
+  eksen_180         ayni sahnede ekran yonu (L2R<->R2L) veya bakis yonu kirilimi (plan: eksen_kabul) (3.0)
+  z_ekseni          genis planlarda (MLS/FS/WS/EWS) z_layers bos / flat staging (plan: z_kabul) (3.0)
 
 Kurallar kullanicinin cinema-make bilgi kutuphanesinden uyarlandi (CREDITS.md).
 """
@@ -23,6 +26,7 @@ import _tarif
 
 MIN_KADEME_FARKI = 2
 MIN_STRES = 2
+MONOTON_ESIK = 3
 MERDIVEN_DISI = re.compile(r"insert|over[- ]the[- ]shoulder|\bots\b|two[- ]shot|three[- ]shot|\b2[- ]?shot\b")
 # Sira onemli: 'medium close' once, 'close' sonra; 'extreme wide' once, 'wide' sonra.
 MERDIVEN = [
@@ -36,6 +40,25 @@ MERDIVEN = [
     (7, r"wide|long shot|\bws\b|\bls\b"),
 ]
 YAKIN_COVERAGE = {"reaction", "close-up", "closeup", "close up"}
+STATIK_HAREKET = re.compile(
+    r"^(?:static|locked(?:[- ]?off)?|lock[- ]?off|fixed|still|tripod|sabit|kilitli|hareketsiz|none|yok|-)"
+    r"(?:[\s/,.;:-]+(?:static|locked(?:[- ]?off)?|lock[- ]?off|fixed|still|tripod|sabit|kilitli|hareketsiz|none|yok|-))*$",
+    re.I,
+)
+EKRAN_YONU_ZIT = {("L2R", "R2L"), ("R2L", "L2R")}
+BAKIS_YONU_NORM = {
+    "left": "left",
+    "offscreen_left": "left",
+    "right": "right",
+    "offscreen_right": "right",
+}
+
+
+def _shots_al(sl):
+    """shotlist sozlugu ({'shots': [...]}) veya dogrudan plan listesini dondurur."""
+    if isinstance(sl, dict):
+        return sl.get("shots") or []
+    return list(sl or [])
 
 
 # ---------------------------------------------------------------- C1 olcek merdiveni
@@ -47,8 +70,30 @@ def olcek_kademesi(size):
     return next((kademe for kademe, desen in MERDIVEN if re.search(desen, metin)), None)
 
 
+def olcek_grubu(kademe):
+    """8 kademeli olcegi 3 ana gruba ayirir: 'yakin' (1-3), 'orta' (4-5), 'genis' (6-8)."""
+    if kademe is None:
+        return None
+    if kademe <= 3:
+        return "yakin"
+    if kademe <= 5:
+        return "orta"
+    return "genis"
+
+
+def _monoton_uyari_ekle(uyari, sahne, grup, seri):
+    if len(seri) >= MONOTON_ESIK and not any(str(x.get("olcek_kabul") or "").strip() for x in seri):
+        ids = ", ".join(str(x.get("id", "?")) for x in seri)
+        uyari.append(
+            f"olcek: sahne {sahne} arka arkaya {len(seri)} plan ayni '{grup}' olcek grubunda ({ids}); "
+            "gorsel monotonluk riski (bilincliyse plana olcek_kabul yaz)"
+        )
+
+
 def olcek_uyarilari(shots):
+    shots = _shots_al(shots)
     uyari, onceki = [], None
+    monoton_sahne, monoton_grup, monoton_seri = None, None, []
     for s in shots:
         kademe = olcek_kademesi(s.get("size"))
         if kademe is None:
@@ -59,6 +104,13 @@ def olcek_uyarilari(shots):
                          f"{abs(onceki[1] - kademe)} kademe; en az {MIN_KADEME_FARKI} olmali, kesme sicrar "
                          "(bilincliyse plana olcek_kabul yaz)")
         onceki = (s, kademe)
+        sahne, grup = s.get("scene"), olcek_grubu(kademe)
+        if sahne == monoton_sahne and grup == monoton_grup:
+            monoton_seri.append(s)
+        else:
+            _monoton_uyari_ekle(uyari, monoton_sahne, monoton_grup, monoton_seri)
+            monoton_sahne, monoton_grup, monoton_seri = sahne, grup, [s]
+    _monoton_uyari_ekle(uyari, monoton_sahne, monoton_grup, monoton_seri)
     return uyari
 
 
@@ -205,6 +257,93 @@ def karmasiklik_uyarilari(shots):
     return uyari
 
 
+# ---------------------------------------------------------------- 3.0 kamera motivasyonu
+def _statik_hareket_mi(move):
+    metin = str(move or "").strip()
+    return not metin or bool(STATIK_HAREKET.match(metin))
+
+
+def motivasyon_uyarilari(sl):
+    """Statik olmayan kamera hareketinde camera_motivation bos ise uyari verir (plan: motivasyon_kabul)."""
+    uyari = []
+    for s in _shots_al(sl):
+        if str(s.get("motivasyon_kabul") or "").strip():
+            continue
+        move = str(s.get("move") or "").strip()
+        if _statik_hareket_mi(move):
+            continue
+        if not str(s.get("camera_motivation") or "").strip():
+            uyari.append(
+                f"motivasyon: {s.get('id')} planinda '{move}' hareketi var ama camera_motivation bos; "
+                "motivasyonsuz kamera hareketi, gerekce yaz veya sabit tut (bilincliyse plana motivasyon_kabul yaz)"
+            )
+    return uyari
+
+
+# ---------------------------------------------------------------- 3.0 180 derece aksi ve eyeline
+def _ayni_tek_karakter_mi(onceki, simdiki):
+    c1 = {str(c).strip().lower() for c in (onceki.get("characters") or []) if str(c).strip()}
+    c2 = {str(c).strip().lower() for c in (simdiki.get("characters") or []) if str(c).strip()}
+    if len(c1) == 1 and c1 == c2:
+        cov2 = str(simdiki.get("coverage") or "").strip().lower()
+        return cov2 not in {"reaction", "reverse"}
+    return False
+
+
+def eksen_180_uyarilari(sl):
+    """Ayni sahnede ters ekran yonu (L2R<->R2L) veya ayni tarafa bakan eyeline ciftlerini uyarir (plan: eksen_kabul)."""
+    uyari, onceki = [], None
+    for s in _shots_al(sl):
+        if onceki is not None and onceki.get("scene") == s.get("scene"):
+            if not str(s.get("eksen_kabul") or "").strip():
+                prev_sd = str(onceki.get("screen_direction") or "").strip().upper()
+                sd = str(s.get("screen_direction") or "").strip().upper()
+                if (prev_sd, sd) in EKRAN_YONU_ZIT:
+                    uyari.append(
+                        f"eksen_180: {onceki.get('id')} ({prev_sd}) -> {s.get('id')} ({sd}) ekran yonu tersine "
+                        "donuyor; 180 derece aksi kirilabilir (bilincliyse plana eksen_kabul yaz)"
+                    )
+                prev_el_raw = str(onceki.get("eyeline_dir") or "").strip().lower()
+                el_raw = str(s.get("eyeline_dir") or "").strip().lower()
+                prev_el = BAKIS_YONU_NORM.get(prev_el_raw)
+                el = BAKIS_YONU_NORM.get(el_raw)
+                if prev_el and prev_el == el and not _ayni_tek_karakter_mi(onceki, s):
+                    uyari.append(
+                        f"eksen_180: {onceki.get('id')} ({prev_el_raw}) -> {s.get('id')} ({el_raw}) bakis yonu "
+                        f"ayni tarafa ({el}); karsilikli bakis/180 derece aksi kirilabilir "
+                        "(bilincliyse plana eksen_kabul yaz)"
+                    )
+        onceki = s
+    return uyari
+
+
+# ---------------------------------------------------------------- 3.0 Z-ekseni derinligi
+def _z_katmanlari_dolu_mu(z_layers):
+    if isinstance(z_layers, dict):
+        return any(str(v or "").strip() for v in z_layers.values())
+    if isinstance(z_layers, (list, tuple)):
+        return any(str(v or "").strip() for v in z_layers)
+    return bool(str(z_layers or "").strip())
+
+
+def z_ekseni_uyarilari(sl):
+    """Genis planlarda (MLS/FS/WS/EWS) z_layers bos ise flat-staging uyarisi verir (plan: z_kabul)."""
+    uyari = []
+    for s in _shots_al(sl):
+        if str(s.get("z_kabul") or "").strip():
+            continue
+        kademe = olcek_kademesi(s.get("size"))
+        if kademe is None or kademe < 5:
+            continue
+        if not _z_katmanlari_dolu_mu(s.get("z_layers")):
+            uyari.append(
+                f"z_ekseni: {s.get('id')} ({s.get('size')}) genis planinda z_layers bos; "
+                "duz duvar (flat staging) riski - on/orta/arka plan katmanlarini tanimla "
+                "(bilincliyse plana z_kabul yaz)"
+            )
+    return uyari
+
+
 # ---------------------------------------------------------------- film geneli
 def film_uyarilari(film, stres=True):
     """Bir filmin tum gramer uyarilari. stres=False: 2.5.0 oncesi filmde stres testi sorulmaz."""
@@ -212,12 +351,57 @@ def film_uyarilari(film, stres=True):
     shots = _ortak.json_oku(film / "03_previz" / "shotlist.json", {"shots": []}).get("shots", [])
     dokum = film / "02_senaryo" / "07-scene-breakdown.md"
     uyari = olcek_uyarilari(shots) + coverage_uyarilari(shots)
+    if any("camera_motivation" in s for s in shots):
+        uyari += motivasyon_uyarilari(shots)
+    uyari += eksen_180_uyarilari(shots)
+    if any("z_layers" in s for s in shots):
+        uyari += z_ekseni_uyarilari(shots)
     uyari += ses_olayi_uyarilari(film) + karmasiklik_uyarilari(shots)
     uyari += izlenmemis_secim_uyarilari(_ortak.take_log(film))
     if stres:
         uyari += stres_uyarilari(_ortak.json_oku(film / "continuity.json", {}))
     uyari += deger_degisimi_uyarilari(dokum.read_text(encoding="utf-8")) if dokum.exists() else []
     return uyari
+
+
+def denetle_v3(film, stres=True):
+    """v3 yapilandirilmis gramer denetimi: [{'kod': ..., 'mesaj': ...}] doner.
+
+    `film` bir proje klasoru (Path/str) veya dogrudan shotlist (dict/list) olabilir.
+    """
+    bulgular = []
+    if isinstance(film, (dict, list)):
+        shots = _shots_al(film)
+        gruplar = [
+            ("olcek", olcek_uyarilari(shots)),
+            ("coverage", coverage_uyarilari(shots)),
+            ("motivasyon", motivasyon_uyarilari(shots)),
+            ("eksen_180", eksen_180_uyarilari(shots)),
+            ("z_ekseni", z_ekseni_uyarilari(shots)),
+            ("karmasiklik", karmasiklik_uyarilari(shots)),
+        ]
+    else:
+        film = Path(film)
+        shots = _ortak.json_oku(film / "03_previz" / "shotlist.json", {"shots": []}).get("shots", [])
+        dokum = film / "02_senaryo" / "07-scene-breakdown.md"
+        gruplar = [
+            ("olcek", olcek_uyarilari(shots)),
+            ("coverage", coverage_uyarilari(shots)),
+            ("motivasyon", motivasyon_uyarilari(shots)),
+            ("eksen_180", eksen_180_uyarilari(shots)),
+            ("z_ekseni", z_ekseni_uyarilari(shots)),
+            ("ses", ses_olayi_uyarilari(film)),
+            ("karmasiklik", karmasiklik_uyarilari(shots)),
+            ("izlenmemis_secim", izlenmemis_secim_uyarilari(_ortak.take_log(film))),
+        ]
+        if stres:
+            gruplar.append(("stres", stres_uyarilari(_ortak.json_oku(film / "continuity.json", {}))))
+        if dokum.exists():
+            gruplar.append(("deger_degisimi", deger_degisimi_uyarilari(dokum.read_text(encoding="utf-8"))))
+    for kod, liste in gruplar:
+        for mesaj in liste:
+            bulgular.append({"kod": kod, "mesaj": mesaj})
+    return bulgular
 
 
 def yazdir(uyarilar):
