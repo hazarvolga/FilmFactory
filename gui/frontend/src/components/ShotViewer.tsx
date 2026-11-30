@@ -45,10 +45,22 @@ export function ShotViewer({
   const [takes, setTakes] = useState<Record<string, string>>({});
   const [justGenerated, setJustGenerated] = useState(false);
   const [previewRunning, setPreviewRunning] = useState(false);
+  const [previewElapsed, setPreviewElapsed] = useState(0);
+  const [previewStage, setPreviewStage] = useState('');
+  const [takeVersion, setTakeVersion] = useState(0);
   const [previewNotice, setPreviewNotice] = useState<string | null>(null);
   const stopAt = useRef<number | null>(null);
   const jobSub = useJobSubscription();
   const lb = useLightbox();
+
+  useEffect(() => {
+    if (!previewRunning) {
+      setPreviewElapsed(0);
+      return;
+    }
+    const id = window.setInterval(() => setPreviewElapsed((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [previewRunning]);
 
   const loadTakes = useCallback(() => {
     apiFetch<DailiesData>(`/api/projects/${slug}/dailies`)
@@ -92,6 +104,7 @@ export function ShotViewer({
   const handleQuickVideoPreview = async () => {
     if (!selected) return;
     setPreviewNotice(null);
+    setPreviewStage('Ön kontrol yapılıyor...');
     setPreviewRunning(true);
     try {
       const dry = await apiFetch<{
@@ -103,7 +116,7 @@ export function ShotViewer({
         estimated_minutes?: number;
       }>(`/api/projects/${slug}/shoot/dry-run`, {
         method: 'POST',
-        body: JSON.stringify({ katman: 'taslak', adim: 4, sadece: selected.id, onizleme: true }),
+        body: JSON.stringify({ katman: 'taslak', adim: 4, sadece: selected.id, onizleme: true, zorla: true }),
       });
       if (!dry.gates_ok || !dry.confirm_token) {
         const reasons = [
@@ -113,8 +126,10 @@ export function ShotViewer({
         ].filter(Boolean);
         setPreviewNotice(reasons.join(' · ') || 'Önizleme için onay kapıları eksik.');
         setPreviewRunning(false);
+        setPreviewStage('');
         return;
       }
+      setPreviewStage('GPU hazırlanıyor...');
       const started = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shoot/start`, {
         method: 'POST',
         body: JSON.stringify({
@@ -122,6 +137,7 @@ export function ShotViewer({
           adim: 4,
           sadece: selected.id,
           onizleme: true,
+          zorla: true,
           confirm_token: dry.confirm_token,
           auto_manage_mlx: true,
         }),
@@ -129,10 +145,16 @@ export function ShotViewer({
       onJobStarted?.(started.job_id);
       notify?.(`${selected.id}: Taslak video önizlemesi başladı (~${dry.estimated_minutes ?? 1.5} dk)...`);
       jobSub.subscribe(started.job_id, (ev) => {
+        if (ev.type === 'log' && ev.line) {
+          const ln = ev.line.trim();
+          if (ln) setPreviewStage(ln.slice(0, 68));
+        }
         if (ev.type === 'done' || ev.type === 'error') {
           setPreviewRunning(false);
+          setPreviewStage('');
           if (ev.exit_code === 0) {
             setJustGenerated(true);
+            setTakeVersion((v) => v + 1);
             loadTakes();
             notify?.(`${selected.id}: Taslak video önizlemesi hazır.`);
           } else {
@@ -142,6 +164,7 @@ export function ShotViewer({
       });
     } catch (err) {
       setPreviewRunning(false);
+      setPreviewStage('');
       if (isBusyConflictError(err)) {
         setPreviewNotice(err.message);
       } else {
@@ -190,7 +213,14 @@ export function ShotViewer({
       {lb.node}
       <div className="panel-title">
         <span>{title}</span>
-        <span className="actions-row" style={{ gap: 6 }}>
+        <span className="actions-row" style={{ gap: 8 }}>
+          {previewRunning && (
+            <span className="preview-loading-pill" role="status" aria-live="polite" title={previewStage || 'Üretim sürüyor'}>
+              <span className="preview-loading-track"><span className="preview-loading-bar" /></span>
+              <span className="mono">{Math.floor(previewElapsed / 60)}:{String(previewElapsed % 60).padStart(2, '0')}</span>
+              {previewStage && <span className="preview-loading-text">{previewStage}</span>}
+            </span>
+          )}
           {selected && canQuickPreview && (
             <button
               type="button"
@@ -198,7 +228,7 @@ export function ShotViewer({
               disabled={previewRunning}
               onClick={handleQuickVideoPreview}
             >
-              {previewRunning ? 'Taslak video üretiliyor...' : 'Taslak Video Önizle (4 adım)'}
+              {previewRunning ? 'Video üretiliyor...' : 'Taslak Video Önizle (4 adım)'}
             </button>
           )}
           {selected && animatic && (
@@ -271,25 +301,42 @@ export function ShotViewer({
             </div>
             <div className={`triptych-stage ${ratioClass}`}>
               {selectedTake ? (
-                <video
-                  key={selectedTake}
-                  src={mediaUrl(slug, selectedTake)}
-                  controls
-                  autoPlay={justGenerated}
-                  playsInline
-                  preload="metadata"
-                />
+                <>
+                  <video
+                    key={`${selectedTake}-${takeVersion}`}
+                    src={`${mediaUrl(slug, selectedTake)}${takeVersion ? `?v=${takeVersion}` : ''}`}
+                    controls
+                    autoPlay={justGenerated}
+                    playsInline
+                    preload="metadata"
+                  />
+                  {previewRunning && (
+                    <div className="triptych-busy-overlay">
+                      <span className="preview-loading-track"><span className="preview-loading-bar" /></span>
+                      <span>Yeni taslak video üretiliyor ({Math.floor(previewElapsed / 60)}:{String(previewElapsed % 60).padStart(2, '0')})...</span>
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="triptych-empty">
-                  <span>{previewRunning ? 'Taslak video üretiliyor...' : 'Henüz video çekilmedi'}</span>
-                  {canQuickPreview && !previewRunning && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      onClick={handleQuickVideoPreview}
-                    >
-                      Taslak Video Önizle (4 adım)
-                    </button>
+                  {previewRunning ? (
+                    <>
+                      <span className="preview-loading-track" style={{ width: 140 }}><span className="preview-loading-bar" /></span>
+                      <span>Taslak video üretiliyor ({Math.floor(previewElapsed / 60)}:{String(previewElapsed % 60).padStart(2, '0')})...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Henüz video çekilmedi</span>
+                      {canQuickPreview && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={handleQuickVideoPreview}
+                        >
+                          Taslak Video Önizle (4 adım)
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               )}
