@@ -42,8 +42,8 @@ def _durumlar(sonuc):
 def test_workflow_json_gecerli_ve_sekiz_adim():
     tan = _akis.tanim()
     # Yonetmenin sirasi: ozet -> ton ve stil -> kadro ve mekanlar -> senaryo; onizleme ve kapilar uretim hazirligi.
-    assert [a["id"] for a in tan["adimlar"]] == ["temel", "anlatim", "sahneler", "gorsel_kurallar", "kimlikler", "senaryo", "gorsel_kimlik", "kapilar"]
-    assert [a["ad"] for a in tan["adimlar"]][3:5] == ["Ton ve stil", "Kadro ve mekânlar"]
+    assert [a["id"] for a in tan["adimlar"]] == ["temel", "anlatim", "gorsel_kurallar", "sahneler", "kimlikler", "senaryo", "gorsel_kimlik", "kapilar"]
+    assert [a["ad"] for a in tan["adimlar"]][2:5] == ["Ton ve stil", "Sahneler", "Kadro ve mekânlar"]
     assert {a["grup"] for a in tan["adimlar"]} == {"Hikâye", "Görsel dünya", "Senaryo", "Çekim öncesi"}
 
 
@@ -57,10 +57,11 @@ def test_bos_film_temel_bilgilerden_baslar(tmp_path):
 
 def test_plan_listesi_filmi_ton_ve_stil_adiminda_bekler(tmp_path):
     r = _akis.hesapla(_film(tmp_path, sahne=2))
-    assert _durumlar(r)["temel"] == _durumlar(r)["anlatim"] == _durumlar(r)["sahneler"] == "yapildi"
-    assert r["simdi"] == "gorsel_kurallar" and r["sonra"] == "kimlikler"
+    assert _durumlar(r)["temel"] == _durumlar(r)["anlatim"] == "yapildi"
+    assert r["simdi"] == "gorsel_kurallar" and r["sonra"] == "sahneler"
+    assert _durumlar(r)["sahneler"] == "kilitli"      # sahneler hazir olsa da ton ve stil onayindan once gorunmez
     assert next(a for a in r["adimlar"] if a["id"] == "sahneler")["ozet"] == "2 sahne"
-    assert r["ilerleme"] == {"yapildi": 3, "toplam": 8}
+    assert r["ilerleme"] == {"yapildi": 2, "toplam": 8}
     assert _durumlar(r)["kapilar"] == "kilitli"      # kapilar dosyalari hazir olsa da sira bozulmaz
 
 
@@ -119,6 +120,7 @@ def test_tum_adimlar_bitince_bitti_ve_sonraki_ekran(tmp_path, monkeypatch):
 
 def test_temel_bilgiler_degisince_temele_bagli_biten_adimlar_bayat(tmp_path, monkeypatch):
     film = _film(tmp_path, sahne=2)
+    _onayla(film)
     monkeypatch.setattr(_akis._brief_temel, "temel_kaynak_oku", lambda f: "eski-ozet")
     r = _akis.hesapla(film)
     bayat = {a["id"] for a in r["adimlar"] if a["bayat"]}

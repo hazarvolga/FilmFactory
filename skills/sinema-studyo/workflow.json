@@ -32,6 +32,20 @@
       }
     },
     {
+      "id": "gorsel_kurallar",
+      "ad": "Ton ve stil",
+      "grup": "Hikâye",
+      "temele_bagli": false,
+      "neden": "Hikâyenin tonu renk, kamera, ışık ve ses dilini belirler; sonraki her adım buna dayanır. Bu sizin kararınız: onaylayınca kilitlenir.",
+      "eylem": "Ton ve stili belirle",
+      "hedef": {
+        "sekme": "mimari",
+        "alt": "rules"
+      },
+      "onay": true,
+      "onay_eylem": "Ton ve stili onayla"
+    },
+    {
       "id": "sahneler",
       "ad": "Sahneler",
       "grup": "Hikâye",
@@ -43,20 +57,6 @@
         "alt": "hikaye",
         "hikaye_sekmesi": "sinopsis"
       }
-    },
-    {
-      "id": "gorsel_kurallar",
-      "ad": "Ton ve stil",
-      "grup": "Görsel dünya",
-      "temele_bagli": false,
-      "neden": "Hikâyenin tonu renk, kamera, ışık ve ses dilini belirler; sonraki her adım buna dayanır. Bu sizin kararınız: onaylayınca kilitlenir.",
-      "eylem": "Ton ve stili belirle",
-      "hedef": {
-        "sekme": "mimari",
-        "alt": "rules"
-      },
-      "onay": true,
-      "onay_eylem": "Ton ve stili onayla"
     },
     {
       "id": "kimlikler",

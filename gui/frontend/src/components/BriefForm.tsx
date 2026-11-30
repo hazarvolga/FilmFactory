@@ -50,6 +50,17 @@ interface Props {
 }
 
 /** Senaryodan öner'in önerdiği brief alanları (FIELDS anahtarları). */
+/** Üretim hattında doğrudan tüketicisi olmayan Brief satırları (Codex incelemesi, 2026-11-30): kullanıcıya "etkiler" demeyelim. */
+const BAGLI_DEGIL: Record<string, string> = {
+  ton: "Yalnız Kurgu 'otomatik' iken kurgu stilini seçmek için kullanılır.",
+  referans: 'Henüz üretime bağlı değil: öneri ve onay özetinde yer alır.',
+  zorunlu: 'Henüz üretime bağlı değil: anlatım yoksa taslağa kopyalanır.',
+  izleyici: 'Henüz üretime bağlı değil: anlatım yoksa taslağa kopyalanır.',
+  ses: 'Henüz üretime bağlı değil: anlatım yoksa taslağa kopyalanır.',
+  muzik: 'Henüz üretime bağlı değil: anlatım yoksa taslağa kopyalanır.',
+  yasak: "Henüz üretime bağlı değil: görsel yasaklar için Görsel dünya > 'Bu filmde hiç görünmemesi gerekenler' alanını kullanın.",
+};
+
 const ONERI_ANAHTARLARI = ['ton', 'yasak', 'referans', 'kurgu', 'zorunlu', 'izleyici', 'ses', 'muzik'] as const;
 
 /** "Amaç (bu film ne işe yarayacak)" -> "Amaç" */
@@ -291,6 +302,7 @@ export function BriefForm({
         {m.long
           ? <AutoText {...common} rows={compact ? 1 : 2} onChange={(e) => set(r.index, e.target.value)} />
           : <input {...common} onChange={(e) => set(r.index, e.target.value)} />}
+        {BAGLI_DEGIL[r.key] && <p className="hint bagli-degil" data-testid={`bagli-degil-${r.key}`}>{BAGLI_DEGIL[r.key]}</p>}
         {drafted.has(r.index) && dayanaklar[r.key] && (
           <p className="hint dayanak" data-testid={`dayanak-${r.key}`}>Dayanak: &ldquo;{dayanaklar[r.key]}&rdquo;</p>
         )}

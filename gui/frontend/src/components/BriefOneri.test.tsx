@@ -167,3 +167,15 @@ describe('Ton ve stil: dayanak ve tek kayıt', () => {
     expect(screen.queryByRole('button', { name: /Sürekliliği kaydet/ })).toBeNull();
   });
 });
+
+describe('Üretime bağlı olmayan alanlar', () => {
+  it('ses, müzik, yasak, referans alanları "henüz üretime bağlı değil" der; kurgu demez', async () => {
+    stub();
+    kur();
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
+    expect(await screen.findByTestId('bagli-degil-ses')).toHaveTextContent('Henüz üretime bağlı değil');
+    expect(screen.getByTestId('bagli-degil-muzik')).toBeTruthy();
+    expect(screen.getByTestId('bagli-degil-ton')).toHaveTextContent("'otomatik'");
+    expect(screen.queryByTestId('bagli-degil-kurgu')).toBeNull();
+  });
+});
