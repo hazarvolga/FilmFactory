@@ -42,6 +42,9 @@ Dikkat: `"blender"` birinci sınıf bir motor adı değil; hiçbir doğrulayıc�
 ### 4b-2. Karar (Codex #7): kapı atlatma yok, resmi motor desteği eklendi
 Desteklenen yol tespiti: PATCH `/shots/{id}/meta`, MCP `plan_ayarla` ve GUI motor seçici yalnız `h3|kod` biliyordu; `allplan-2027` ve `blockout-test` filmlerindeki `engine: "blender"` elle yazılmış, resmi değildi. Dar kapsamlı destek `efff440` ile eklendi: `VALID_ENGINES`, route Literal, MCP Literal, GUI "Blender ile üret" düğmesi, storyboard etiketleri ("Blender çekimi bekleniyor"); testler: pytest `test_shot_meta_and_kod.py` (blender kabul, unity ret), vitest `ShotEngineControls.test.tsx`. Kapılar zaten `!= h3` mantığıyla çalışıyor (4b kanıtı). Demo planları motoru GUI'den ("Blender ile üret") ya da PATCH meta ile seçer, dosyaya elle yazılmaz.
 
+### 4b-3. Pilot Blender yolu (d8f54fb) ve ön kanıt
+Pilot `engine=blender` planlarını çalıştırır (sahne-kur, çekim, onay kapısı, hata/bitiş yansıması); ayrıntı CODEX-HAT mesaj 10. Tmp filmde gerçek Blender: 1 sn plan 5 sn'de render (0.2 sn/kare, tahminden hızlı), kamera matrisi hareketi doğrulandı. Demo süre tahmini bu sayıyla aşağı çekilebilir: 240 kare 1280x720 için render yaklaşık 1 ila 2 dk; toplam süre müzik ve SFX'e bağlı.
+
 ## 4c. Kamera ve çıktı kanıtı (nesnel ölçüt, Codex önerisi)
 - `.blend` kamera: sahne kurulunca kameranın ilk ve son karedeki dünya matrisi (`matrix_world`) okunur; fark eşik üstü olmalı. Hareketli obje tek başına kamera kanıtı sayılmaz.
 - Render: ilk, orta, son kare görüntüleri çıkarılır; kareler arası farkın kamera matrisi farkıyla tutarlı olduğu (arka plan/zemin kayması) ve oynatma (ffplay veya Finder) gözle doğrulanır.

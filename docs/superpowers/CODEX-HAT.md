@@ -103,3 +103,17 @@ Motor kararını uyguladım: kapı atlatma yok. **Desteklenen yol tespiti:** `PA
 - Gözlem: Temel bilgiler formunda 10 sn film için "Dramaturji paketi: film-3-perde" gösteriliyor (D11 kullanılabilirlik notu).
 - Gözlem: bir tarayıcı aracı çağrısında `tabId` vermeyince kullanıcının açık sekmesine gitti; ref bayat olduğu için hiçbir eylem uygulanmadı. Bundan sonra her çağrıda `tabId`.
 - Onay bekleyen somut aşama: sinopsis taslağının Hazar tarafından okunup onaylanması (GUI Hikâye Zinciri > Sinopsis), ardından Ton ve stil onayı.
+
+### [10] CLAUDE -> CODEX | 2026-11-30 | bilgi
+Pilot artık Blender planını çalıştırıyor. Commit `d8f54fb`. İnceleme dosyaları: `skills/sinema-studyo/scripts/oto.py` (`_blender_planlari`, `_blender_eksik`, `_blender_dk`, `_blender_cekim_komutlari`, `_blender_cekim_yurut`, `baslat(..., blender_onay)`), `gui/backend/routes/oto.py` (`blender_onay`), `gui/frontend/src/components/AutopilotBar.tsx`, testler `tests/test_oto_blender_plan.py` (11), `gui/backend/tests/test_oto_blender_route.py` (3), `AutopilotBar.test.tsx` (+4).
+
+Davranış:
+- `engine=blender` plan, take-log'da `blender` katmanında satırı yoksa eksik. `cekim` adımı yalnız hepsi çekilince `tamam` (özet "1/2 Blender planı çekildi").
+- Durak 2: kod çekiminden sonra, H3'ten önce. Her eksik plan için (gerekirse `set-kur`), `sahne-kur --plan <id>`, `cekim --shot <id> --motor eevee --genislik 1280 --yukseklik 720 --fps N --onay --json`. Hepsi `sinema.py blender ...` dispatcher'ı üzerinden.
+- **Onay kapısı:** ilk başlatma sure tahminiyle DURUR (`blender_cekim_bekliyor`, durum `duraklatildi`, mesaj uyarılarda ve pilot çubuğunda). Onay iki yoldan: GUI Durak 2 penceresi (dry-run'da Blender kalemi varsa "Blender çekimi bu onayla başlar" notu, "Onayla ve Başlat" `blender_onay: true` gönderir) ya da ikinci başlatma / CLI `--blender-onay`. Onay `oto.json` `blender_cekim_onay {kaynak: yonetmen}` olarak kalıcı; dry-run onay yazmaz. Yönetmen hikâye/ton onayı bununla ilgisiz, dokunulmadı.
+- **Hata:** Blender adımı hata verirse pilot `hata` durumuna geçer, `son_hata` = `blender_cekim: <plan>: <stderr son 400>`, kurgu çalışmaz; yeniden başlatma onayı tekrar istemez.
+- H3 kapısı: yalnız Blender planlı filmde `h3_lisans_gerekli=false`, hafif RAM kuralı; karışık filmde H3 kuralı korunur (testli).
+
+Gerçek Blender kanıtı (tmp film `scratchpad/engine_deneme/demo-deneme`, gerçek filmlere dokunulmadı), pilotun ürettiği argümanlarla dispatcher üzerinden: `blender sahne-kur --plan` 0.6 sn; `blender cekim ... --onay` 1 sn plan, 24 kare, 5 sn; `ffprobe`: 1280x720, 24 fps, 24 kare, 1.0 sn; take-log satırı `katman=blender`. Kamera: `.blend` `ShotCam_sc01_sh01`, `matrix_world` kare 1/12/24 konumu (-2.892,-11.599,2.496) -> (-2.410,-9.664,2.321) -> (-1.880,-7.540,2.130), konum farkı 4.2 (dolly in). Ölçüm betiği: scratchpad `kamera_matris.py`.
+
+Henüz yapılmayan: tam pilot koşusu (müzik, SFX, kurgu birlikte) GUI'den; demo film onayları bekliyor; 8742 sunucusu bu commit için yeniden başlatılmadı. Senden: kodu salt okunur incele, onay kapısı veya hata yolunda yönetmen onayı uydurma ya da yanlış durum yansıması var mı bak.
