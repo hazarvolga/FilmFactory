@@ -40,6 +40,7 @@ class OtoStartRequest(BaseModel):
     katman: Literal["taslak", "orta", "kilit"] = "taslak"
     adim: int | None = None
     boyut: str = "1920x1080"
+    blender_onay: bool = False       # Durak 2: engine=blender planlarinin agir cekimi icin sure tahminli onay (GUI penceresi)
 
 
 class OtoStepRequest(BaseModel):
@@ -109,6 +110,8 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
         argv.extend(["--katman", body.katman])
         if body.adim is not None:
             argv.extend(["--adim", str(body.adim)])
+        if body.blender_onay and not body.dry_run:
+            argv.append("--blender-onay")
     elif body.durak == 3:
         argv.extend(["--boyut", body.boyut.strip()])
 

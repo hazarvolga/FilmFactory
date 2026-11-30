@@ -82,13 +82,18 @@ const STEP_LABEL_TR: Record<string, string> = {
   storyboard_tahta: 'Storyboard Tahtası',
   muzik: 'Müzik Adayları',
   sfx: 'Ses Efekti ve Ortam',
-  cekim: 'Çekim (AI / Kod)',
+  cekim: 'Çekim (AI / Kod / Blender)',
   kurgu: 'Kurgu',
   master: '1080p / 4K Master',
   lisans: 'Lisans Raporu',
 };
 
 const stepLabel = (st: OtoStep): string => STEP_LABEL_TR[st.id] || st.ad;
+
+/** Sunucunun ASCII mesajı ("Blender cekimi onay bekliyor: ...") okunur Türkçeye çevrilir. */
+const blenderMesaji = (m: string): string => m
+  .replace('Blender cekimi onay bekliyor', 'Blender çekimi onay bekliyor')
+  .replace('Agir is oldugu icin onaylamak istiyorsaniz pilotu yeniden baslatin (Devam).', 'Ağır iş olduğu için onay gerekir: Durak 2 penceresinden onaylayın.');
 
 const HIKAYE_IDS = new Set(['brief', 'sinopsis', 'sahneler', 'senaryo']);
 const SUREKLILIK_IDS = new Set(['sureklilik', 'baglanti', 'kaynaklar', 'referanslar']);
@@ -139,6 +144,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   const [d2Open, setD2Open] = useState(false);
   const [d2Katman, setD2Katman] = useState<Durak2Katman>('kilit');
   const [d2Dry, setD2Dry] = useState<OtoDryRun | null>(null);
+  const d2BlenderVar = (d2Dry?.calistirilan || d2Dry?.planlanan_komutlar || []).some((x) => typeof x !== 'string' && x.adim === 'blender_cekim');
   const [d2Loading, setD2Loading] = useState(false);
   const [d2Error, setD2Error] = useState<string | null>(null);
   const [d2BusyNotice, setD2BusyNotice] = useState<string | null>(null);
@@ -297,7 +303,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${encodeURIComponent(slug)}/oto/start`, {
         method: 'POST',
-        body: JSON.stringify({ durak: 2, katman: d2Katman, dry_run: false }),
+        body: JSON.stringify({ durak: 2, katman: d2Katman, dry_run: false, ...(d2BlenderVar ? { blender_onay: true } : {}) }),
       });
       notify(`Durak 2 (Müzik + Çekim [${d2Katman}] + Kurgu) başlatıldı...`);
       watchJob(res.job_id, false);
@@ -373,12 +379,13 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   const progressPct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
   const nextStep = allSteps.find((a) => a.id === oto.sonraki_adim) || null;
   const d2LicenseBlocked = Boolean(d2Dry?.h3_lisans_gerekli ?? oto.h3_lisans_gerekli);
+  const blenderBekliyor = oto.durum === 'duraklatildi' ? (oto.uyarilar || []).find((u) => u.startsWith('Blender cekimi onay bekliyor')) : undefined;
   const stepGroups = groupSteps(activeSteps, activeDurak);
 
   // Single concise message: never duplicate son_hata when ozet already carries the error text.
   const hasError = Boolean(oto.son_hata);
   // Tek rehber: "sıradaki adım" cümlesini rehber şeridi söyler; pilot yalnız hata ya da çalışma bilgisini gösterir.
-  const statusMessage = hasError ? oto.son_hata! : (isRunning ? (oto.ozet || `Durak ${activeDurak} çalışıyor`) : '');
+  const statusMessage = hasError ? oto.son_hata! : blenderBekliyor ? blenderMesaji(blenderBekliyor) : (isRunning ? (oto.ozet || `Durak ${activeDurak} çalışıyor`) : '');
 
   return (
     <>
@@ -392,6 +399,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
               <span
                 className={`autopilot-summary${hasError ? ' is-error' : ''}`}
                 title={statusMessage}
+                data-testid={blenderBekliyor && !hasError ? 'blender-bekliyor' : undefined}
               >
                 {statusMessage}
               </span>
@@ -590,6 +598,15 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                   >
                     1 Brief&apos;e Git
                   </button>
+                </div>
+              )}
+
+              {d2BlenderVar && (
+                <div className="banner-warn" data-testid="blender-onay-notu" role="note" style={{ marginBottom: 0 }}>
+                  <span>
+                    Blender çekimi bu onayla başlar (H3 gerekmez). Süre tahmini aşağıdadır; bitince kurgu kendiliğinden çalışır,
+                    hata olursa pilot çubuğunda hatanın nedeni görünür.
+                  </span>
                 </div>
               )}
 

@@ -51,6 +51,8 @@ BOYUT_ETIKET = {"1920x1080": "1080p", "1080x1920": "1080p", "2560x1440": "1440p"
 KATMAN_DK = {"taslak": 1.7, "orta": 6.0, "kilit": 14.0}
 # Durak 2 GPU tahmini (MLX): ACE-Step muzik adayi basina, ses efekti ve konusma (Kokoro) basina yaklasik dakika (F14)
 MUZIK_ADAY_DK = 1.5
+BLENDER_GENISLIK, BLENDER_YUKSEKLIK = 1280, 720     # demo/prova boyutu: hizli, temiz (LOOK=0)
+BLENDER_EEVEE_SN_KARE = 0.8                         # blender_kopru.tahmin_dk ile ayni kaba olcut (1080p'de sn/kare)
 SFX_EFEKT_DK = 0.3
 SES_KONUSMA_DK = 0.2
 # kurgu stili take puani: orta_akis bu degerde tavan yapar, hizli stil +, sakin stil - bu kadar puan alir
@@ -318,7 +320,10 @@ def durum_hesapla(film):
     previz_dir = film / "03_previz"
     tahta_var = previz_dir.is_dir() and any(previz_dir.glob("storyboard*.png"))
 
-    cekim_tamam = len(takes) > 0
+    _shots_bl = shotlist.get("shots") if isinstance(shotlist.get("shots"), list) else []
+    blender_planlari = _blender_planlari(_shots_bl)
+    blender_eksik = _blender_eksik(_shots_bl, takes)
+    cekim_tamam = len(takes) > 0 and not blender_eksik
     _, cs_d = _cue_sheet_oku(film)
     cues_d = cs_d.get("cues") or []
     muzik_secili = sum(1 for c in cues_d if c.get("secili"))
@@ -451,10 +456,11 @@ def durum_hesapla(film):
             f"{sfx_hazir}/{len(sfx_items)} efekt/ortam hazir" if sfx_items else "Henuz onerilmedi",
         ),
         _adim(
-            "cekim", "Cekim (AI / Kod)", 2, "cekim",
+            "cekim", "Cekim (AI / Kod / Blender)", 2, "cekim",
             "tamam" if cekim_tamam else "bekliyor",
             None,
-            f"{len(takes)} take" if cekim_tamam else "Cekim bekleniyor",
+            (f"{len(blender_planlari) - len(blender_eksik)}/{len(blender_planlari)} Blender plani cekildi, {len(takes)} take"
+             if blender_planlari and not cekim_tamam else f"{len(takes)} take" if cekim_tamam else "Cekim bekleniyor"),
         ),
         _adim(
             "kurgu", "Kurgu", 2, "kurgu",
@@ -1657,6 +1663,39 @@ def _sfx_ogeleri(film):
     return [i for i in plan.get("items") or [] if i.get("kaynak") == "otomatik" and i.get("rol") in ("effects", "ambience")]
 
 
+def _blender_planlari(shots):
+    return [s for s in shots if isinstance(s, dict) and s.get("id") and str(s.get("engine") or "").lower() == "blender"]
+
+
+def _blender_eksik(shots, log):
+    """engine=blender olup take-log'da `blender` katmaninda satiri olmayan planlar (kimlik listesi, sirali)."""
+    cekilen = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == "blender"}
+    return [s["id"] for s in _blender_planlari(shots) if s["id"] not in cekilen]
+
+
+def _blender_dk(shot, fps=24):
+    """Plan basina kaba sure (dk): EEVEE kare suresi * kare sayisi + ~0.5 dk Blender acilisi/sahne kurulumu."""
+    kare = max(1, round(float(shot.get("duration_s") or 5) * fps))
+    sn_kare = BLENDER_EEVEE_SN_KARE * BLENDER_GENISLIK * BLENDER_YUKSEKLIK / (1920 * 1080)
+    return round(kare * sn_kare / 60 + 0.5, 1)
+
+
+def _blender_cekim_komutlari(film, shot, fps=24):
+    """Bir Blender plani icin: (gerekirse mekan set-kur), sahne-kur, cekim. `--onay` yalniz onay kapisindan sonra buraya gelinir."""
+    film = Path(film)
+    sid = shot["id"]
+    komutlar = []
+    mekan = str(shot.get("location") or "").strip()
+    if mekan and not (film / "01_bible" / "referans" / "mekan" / f"{mekan}.blend").exists():
+        komutlar.append(("blender_sahne", "blender", ["set-kur", str(film), "--mekan", mekan, "--json"]))
+    if not (film / "03_previz" / "blender" / f"{sid}.blend").exists():
+        komutlar.append(("blender_sahne", "blender", ["sahne-kur", str(film), "--plan", sid, "--json"]))
+    komutlar.append(("blender_cekim", "blender", ["cekim", str(film), "--shot", sid, "--motor", "eevee",
+                                                  "--genislik", str(BLENDER_GENISLIK), "--yukseklik", str(BLENDER_YUKSEKLIK),
+                                                  "--fps", str(fps), "--onay", "--json"]))
+    return komutlar
+
+
 def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME):
     """Durak 2 icin planlanan komut listesi ve GPU dakika tahminini uretir."""
     film = Path(film)
@@ -1685,6 +1724,14 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
     if blender_sahne:
         for komut, args in _blender_komutlari(film):
             plan.append(("blender_sahne", komut, args))
+
+    _sl_bl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
+    _shots_bl = _sl_bl.get("shots") or []
+    _fps_bl = int(_sl_bl.get("fps") or 24)
+    _bl_ids = set(_blender_eksik(_shots_bl, log))
+    for sh in _blender_planlari(_shots_bl):
+        if sh["id"] in _bl_ids:
+            plan.extend(_blender_cekim_komutlari(film, sh, _fps_bl))
 
     eksik_h3 = _eksik_h3(shots, log, katman)
     if eksik_h3:
@@ -1734,6 +1781,12 @@ def _gpu_kalemleri(film, plan, eksik_h3, katman):
     kalemler = []
     if eksik_h3:
         kalemler.append((f"MiniMax H3 cekim: {len(eksik_h3)} plan ({katman})", len(eksik_h3) * KATMAN_DK.get(katman, 1.7)))
+    bl_ids = [a[a.index("--shot") + 1] for ad, k, a in plan if ad == "blender_cekim" and "--shot" in a]
+    if bl_ids:
+        sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
+        by_id = {x.get("id"): x for x in sl.get("shots") or [] if isinstance(x, dict)}
+        toplam = sum(_blender_dk(by_id.get(i) or {}, int(sl.get("fps") or 24)) for i in bl_ids)
+        kalemler.append((f"Blender EEVEE cekim: {len(bl_ids)} plan ({BLENDER_GENISLIK}x{BLENDER_YUKSEKLIK})", toplam))
     cue_n = sum(1 for _, k, args in plan if k == "besteci" and args and args[0] == "uret")
     if cue_n:
         kalemler.append((f"ACE-Step muzik: {cue_n} cue x {MUZIK_ADAY} aday", cue_n * MUZIK_ADAY * MUZIK_ADAY_DK))
@@ -1881,6 +1934,48 @@ def _blender_sahne_yurut(film, runner_fn, calistirilan, uyarilar):
     return None
 
 
+def _blender_cekim_yurut(film, runner_fn, calistirilan, uyarilar, bosalt_fn):
+    """engine=blender planlari: ilk baslatma agir is onayi icin DURUR (`blender_cekim_bekliyor`, sure tahminiyle),
+    ikinci baslatma onaydir (`blender_cekim_onay`, kalici). Sonra her plan icin sahne-kur + cekim. Hata: pilot `hata` durumuna gecer.
+    Donus: None (devam) ya da (cikis_kodu, rapor)."""
+    sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
+    shots = sl.get("shots") or []
+    fps = int(sl.get("fps") or 24)
+    eksik = set(_blender_eksik(shots, _take_log_satirlari(film)))
+    hedefler = [s for s in _blender_planlari(shots) if s["id"] in eksik]
+    if not hedefler:
+        return None
+    oto = _oto_oku(film)
+    if not oto.get("blender_cekim_onay"):
+        if not oto.get("blender_cekim_bekliyor"):
+            dk = round(sum(_blender_dk(s, fps) for s in hedefler), 1)
+            mesaj = (f"Blender cekimi onay bekliyor: {len(hedefler)} plan, tahmini ~{dk} dk (EEVEE, {BLENDER_GENISLIK}x{BLENDER_YUKSEKLIK}). "
+                     "Agir is oldugu icin onaylamak istiyorsaniz pilotu yeniden baslatin (Devam).")
+            oto["blender_cekim_bekliyor"] = True
+            oto["durum"] = "duraklatildi"
+            oto["uyarilar"] = [*(u for u in (oto.get("uyarilar") or []) if not str(u).startswith("Blender cekimi onay bekliyor")), mesaj]
+            _oto_yaz(film, oto)
+            son = durum_hesapla(film)
+            son["calistirilan"] = calistirilan
+            son["uyarilar"] = list(oto["uyarilar"])
+            return 0, son
+        oto.pop("blender_cekim_bekliyor", None)
+        oto["blender_cekim_onay"] = {"kaynak": "yonetmen", "zaman": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        _oto_yaz(film, oto)
+    bosalt_fn()
+    for sh in hedefler:
+        for adim_id, komut, args in _blender_cekim_komutlari(film, sh, fps):
+            durdu = _durdur_kontrol(film, calistirilan)
+            if durdu is not None:
+                return 0, durdu
+            rc, out, err = runner_fn(komut, args)
+            calistirilan.append({"adim": adim_id, "komut": [komut, *args], "cikis": rc})
+            if rc != 0:
+                mesaj = (err or out or f"blender cikis {rc}").strip()[-400:]
+                return 1, _hata_kaydet(film, adim_id, f"{sh['id']}: {mesaj}", calistirilan, uyarilar)
+    return None
+
+
 def _durdur_kontrol(film, calistirilan):
     oto = _oto_oku(film)
     if oto.get("durdur_istendi"):
@@ -1982,10 +2077,11 @@ def _varsayilan_katman():
 
 
 def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, boyut="1920x1080", mlx_bosalt_fn=None,
-           referans_duraklat=None, blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME):
+           referans_duraklat=None, blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME, blender_onay=False):
     """Secilen durak (1, 2 veya 3) adimlarini sirayla yurutur. `referans_duraklat` bos ise config `referans_duraklat` (varsayilan True).
     `blender_sahne` (varsayilan KAPALI) opsiyonel Blender sahne-kur adimini acar; yine de ayri bir onay baslatmasi ister.
-    `yeniden_dene` cekim'e `--yeniden-dene N` olarak gecer (kurtarma, 0-3)."""
+    `yeniden_dene` cekim'e `--yeniden-dene N` olarak gecer (kurtarma, 0-3).
+    `blender_onay`: engine=blender planlarinin agir cekimi icin onay (GUI'de sure tahminli onay penceresi); verilmezse ilk baslatma onay icin durur."""
     film = Path(film).resolve()
     runner_fn = calistir or _sinema_calistir
     katman = katman or _varsayilan_katman()
@@ -2043,6 +2139,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         return 0, rapor
 
     oto = _oto_oku(film)
+    if blender_onay and durak == 2 and not oto.get("blender_cekim_onay"):
+        oto.pop("blender_cekim_bekliyor", None)
+        oto["blender_cekim_onay"] = {"kaynak": "yonetmen", "zaman": time.strftime("%Y-%m-%dT%H:%M:%S")}
     oto["durum"] = "calisiyor"
     oto["aktif_durak"] = durak
     oto["durdur_istendi"] = False
@@ -2111,6 +2210,11 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             bekle = _blender_sahne_yurut(film, runner_fn, calistirilan, uyarilar)
             if bekle is not None:
                 return 0, bekle
+
+        # 2.2c Blender plani cekimi (engine=blender): onay kapisi, sahne-kur, cekim
+        bl_sonuc = _blender_cekim_yurut(film, runner_fn, calistirilan, uyarilar, mlx_bosalt_fn or _mlx_bosalt)
+        if bl_sonuc is not None:
+            return bl_sonuc
 
         # 2.3 H3 cekimi
         durdu = _durdur_kontrol(film, calistirilan)
@@ -2336,7 +2440,7 @@ def durdur(film):
 
 
 def devam(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=None, boyut="1920x1080", mlx_bosalt_fn=None,
-          blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME):
+          blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME, blender_onay=False):
     film = Path(film).resolve()
     if not dry_run:
         oto = _oto_oku(film)
@@ -2345,7 +2449,7 @@ def devam(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=Non
         oto["son_hata"] = None
         _oto_yaz(film, oto)
     return baslat(film, durak=durak, dry_run=dry_run, calistir=calistir, katman=katman, adim=adim, boyut=boyut, mlx_bosalt_fn=mlx_bosalt_fn,
-                  blender_sahne=blender_sahne, yeniden_dene=yeniden_dene)
+                  blender_sahne=blender_sahne, yeniden_dene=yeniden_dene, blender_onay=blender_onay)
 
 
 def _yazdir(rapor, as_json):
@@ -2373,6 +2477,7 @@ def main(argv=None):
     p.add_argument("--adim", type=int, choices=ADIM_SECENEK, default=None)
     p.add_argument("--boyut", choices=BOYUT_SECENEK, default="1920x1080")
     p.add_argument("--blender-sahne", action="store_true", help="opsiyonel Blender set-kur/sahne-kur (varsayilan kapali; ikinci baslatmada onaylanir)")
+    p.add_argument("--blender-onay", action="store_true", help="engine=blender planlarinin agir cekimini onaylar (verilmezse ilk baslatma sure tahminiyle durur)")
     p.add_argument("--yeniden-dene", type=int, choices=range(0, _kurtarma.MAX_DENEME + 1), default=_kurtarma.MAX_DENEME, metavar="N")
     p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", dest="as_json", action="store_true")
 
@@ -2388,6 +2493,7 @@ def main(argv=None):
     p.add_argument("--adim", type=int, choices=ADIM_SECENEK, default=None)
     p.add_argument("--boyut", choices=BOYUT_SECENEK, default="1920x1080")
     p.add_argument("--blender-sahne", action="store_true", help="opsiyonel Blender set-kur/sahne-kur (varsayilan kapali; ikinci baslatmada onaylanir)")
+    p.add_argument("--blender-onay", action="store_true", help="engine=blender planlarinin agir cekimini onaylar (verilmezse ilk baslatma sure tahminiyle durur)")
     p.add_argument("--yeniden-dene", type=int, choices=range(0, _kurtarma.MAX_DENEME + 1), default=_kurtarma.MAX_DENEME, metavar="N")
     p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", dest="as_json", action="store_true")
 
@@ -2401,14 +2507,14 @@ def main(argv=None):
         rc, rapor = 0, durum_hesapla(film)
     elif a.komut == "baslat":
         rc, rapor = baslat(film, durak=a.durak, dry_run=a.dry_run, katman=a.katman, adim=a.adim, boyut=a.boyut,
-                          blender_sahne=a.blender_sahne, yeniden_dene=a.yeniden_dene)
+                          blender_sahne=a.blender_sahne, yeniden_dene=a.yeniden_dene, blender_onay=a.blender_onay)
     elif a.komut == "adim":
         rc, rapor = adim(film, onayla=a.onayla, not_=a.not_, dry_run=a.dry_run)
     elif a.komut == "durdur":
         rc, rapor = durdur(film)
     else:
         rc, rapor = devam(film, durak=a.durak, dry_run=a.dry_run, katman=a.katman, adim=a.adim, boyut=a.boyut,
-                          blender_sahne=a.blender_sahne, yeniden_dene=a.yeniden_dene)
+                          blender_sahne=a.blender_sahne, yeniden_dene=a.yeniden_dene, blender_onay=a.blender_onay)
 
     _yazdir(rapor, a.as_json)
     sys.exit(rc)

@@ -197,3 +197,70 @@ describe('AutopilotBar kendiliğinden yenilenme (F16)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /Otomatik ilerle: Brief/ })).toBeNull());
   });
 });
+
+describe('AutopilotBar Blender planı (engine=blender)', () => {
+  const BLENDER_DRY = {
+    dry_run: true, ozet: 'Durak 2 dry-run', gpu_tahmin_dk: 3.2,
+    gpu_kalemleri: ['Blender EEVEE cekim: 2 plan (1280x720) ~3.2 dk'],
+    calistirilan: [
+      { adim: 'blender_sahne', komut: ['blender', 'sahne-kur', '/f', '--plan', 'sc01_sh01', '--json'] },
+      { adim: 'blender_cekim', komut: ['blender', 'cekim', '/f', '--shot', 'sc01_sh01', '--onay'] },
+    ],
+  };
+
+  function izle(dry: Record<string, unknown>) {
+    const govdeler: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      const cevap = (b: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(b) }) as Response;
+      if (url.endsWith('/api/system/quality-policy')) return cevap({ prova_katman: 'kilit' });
+      if (url.endsWith('/oto/start') && init?.method === 'POST') {
+        const g = JSON.parse(String(init.body));
+        govdeler.push(g);
+        return cevap(g.dry_run ? dry : { ok: true, job_id: 'j1' });
+      }
+      if (url.endsWith('/oto')) {
+        return cevap({ film: 'demo', durum: 'hazir', aktif_durak: 2, mevcut_asama: 'muzik', sonraki_adim: 'muzik', sonraki_sekme: 'besteci',
+          ozet: 'x', otomatik_onay_sayisi: 0, h3_lisans_gerekli: false, adimlar: [...D1_TAMAM, D2_STEP], son_hata: null });
+      }
+      return cevap({});
+    }));
+    return govdeler;
+  }
+
+  it('onay penceresi Blender çekiminin bu onayla başlayacağını söyler ve blender_onay gönderir', async () => {
+    const govdeler = izle(BLENDER_DRY);
+    await durak2Ac();
+    expect(await screen.findByTestId('blender-onay-notu')).toHaveTextContent('Blender çekimi bu onayla başlar');
+    await userEvent.click(screen.getByRole('button', { name: 'Onayla ve Başlat' }));
+    await waitFor(() => expect(govdeler.some((g) => g.dry_run === false)).toBe(true));
+    expect(govdeler.find((g) => g.dry_run === false)).toMatchObject({ durak: 2, blender_onay: true });
+  });
+
+  it('Blender planı yoksa not da blender_onay da yoktur', async () => {
+    const govdeler = izle({ dry_run: true, ozet: 'Durak 2 dry-run', gpu_tahmin_dk: 0, gpu_kalemleri: [] });
+    await durak2Ac();
+    await screen.findByText(/GPU gerektiren adım yok/);
+    expect(screen.queryByTestId('blender-onay-notu')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Onayla ve Başlat' }));
+    await waitFor(() => expect(govdeler.some((g) => g.dry_run === false)).toBe(true));
+    expect(govdeler.find((g) => g.dry_run === false)).not.toHaveProperty('blender_onay', true);
+  });
+
+  it('pilot Blender onayı için durakladıysa mesaj üst çubukta görünür (gizli uyarı listesinde kalmaz)', async () => {
+    const mesaj = 'Blender cekimi onay bekliyor: 2 plan, tahmini ~3.2 dk (EEVEE, 1280x720). Agir is oldugu icin onaylamak istiyorsaniz pilotu yeniden baslatin (Devam).';
+    stubOto({ film: 'demo', durum: 'duraklatildi', aktif_durak: 2, mevcut_asama: 'cekim', sonraki_adim: 'cekim', sonraki_sekme: 'cekim',
+      ozet: 'x', otomatik_onay_sayisi: 0, h3_lisans_gerekli: false, adimlar: [...D1_TAMAM, D2_STEP], son_hata: null, uyarilar: [mesaj] });
+    render(<AutopilotBar slug="demo" refreshTick={0} onNavigateStage={vi.fn()} onJobStarted={vi.fn()} onStateChanged={vi.fn()} notify={vi.fn()} />);
+    expect(await screen.findByTestId('blender-bekliyor')).toHaveTextContent('Blender çekimi onay bekliyor');
+  });
+
+  it('çekim adımı Blender de içerdiğini adında söyler', async () => {
+    stubOto({ film: 'demo', durum: 'hazir', aktif_durak: 2, mevcut_asama: 'cekim', sonraki_adim: 'cekim', sonraki_sekme: 'cekim',
+      ozet: 'x', otomatik_onay_sayisi: 0, h3_lisans_gerekli: false,
+      adimlar: [...D1_TAMAM, { id: 'cekim', ad: 'Cekim (AI / Kod / Blender)', durak: 2, sekme: 'cekim', durum: 'bekliyor', kaynak: null, ozet: '0/2 Blender plani cekildi, 0 take' }], son_hata: null });
+    render(<AutopilotBar slug="demo" refreshTick={0} onNavigateStage={vi.fn()} onJobStarted={vi.fn()} onStateChanged={vi.fn()} notify={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Adımları Göster/ }));
+    expect(await screen.findByText('Çekim (AI / Kod / Blender)')).toBeTruthy();
+  });
+});
