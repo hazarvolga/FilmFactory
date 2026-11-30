@@ -59,6 +59,7 @@ KOMUT = {
     "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "dna": "_look_dna.py", "kamera": "kamera.py",
     "bulut": "bulut_motor.py", "unity": "unity_kopru.py", "blender": "blender_kopru.py",
     "kurtarma": "_kurtarma.py", "pickup": "_pickup.py", "kapilar": "_uretim_kapilari.py", "durum-ekle": "_asset_state.py",
+    "goc": "_goc.py",
 }
 
 
