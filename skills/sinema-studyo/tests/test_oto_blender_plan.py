@@ -83,14 +83,14 @@ def test_ilk_kosu_onay_icin_durur_sure_tahminini_soyler_ve_blender_cagirmaz(tmp_
     assert not any(k == "blender" for k, _ in calls)
     assert _oto_json(film)["blender_cekim_bekliyor"] is True
     mesaj = " ".join(_oto_json(film)["uyarilar"])
-    assert "Blender" in mesaj and "dk" in mesaj and "yeniden baslatin" in mesaj
+    assert "Blender" in mesaj and "dk" in mesaj and "--blender-onay" in mesaj and "yeniden baslatin" not in mesaj
 
 
-def test_ikinci_kosu_onaylar_her_plan_icin_sahne_kur_sonra_cekim_ve_kurguya_gecer(tmp_path):
+def test_acik_onayla_her_plan_icin_sahne_kur_sonra_cekim_ve_kurguya_gecer(tmp_path):
     film = _blender_film(tmp_path)
     run, calls = _runner(film)
     _kos(film, run)
-    rc, r = _kos(film, run)
+    rc, r = _kos(film, run, blender_onay=True)
     assert rc == 0, r.get("son_hata")
     sirali = [(a[0], a[a.index("--plan") + 1] if a[0] == "sahne-kur" else a[a.index("--shot") + 1]) for k, a in calls if k == "blender"]
     assert sirali == [("sahne-kur", "sc01_sh01"), ("cekim", "sc01_sh01"), ("sahne-kur", "sc01_sh02"), ("cekim", "sc01_sh02")]
@@ -98,42 +98,81 @@ def test_ikinci_kosu_onaylar_her_plan_icin_sahne_kur_sonra_cekim_ve_kurguya_gece
     assert "--onay" in cekim and cekim[cekim.index("--motor") + 1] == "eevee"
     assert any(k == "kurgu" for k, _ in calls)
     assert r["durum"] == "tamam"
-    onay = _oto_json(film)["blender_cekim_onay"]
-    assert onay["kaynak"] == "yonetmen" and "blender_cekim_bekliyor" not in _oto_json(film)
+    assert "blender_cekim_onay" not in _oto_json(film)        # basariyla bitince tuketilir: yeni is yeni onay ister
+    assert "blender_cekim_bekliyor" not in _oto_json(film)
 
 
 def test_cekim_hatasi_gui_icin_hata_durumu_ve_mesaj_birakir_kurguya_gecmez(tmp_path):
     film = _blender_film(tmp_path)
     run, calls = _runner(film, rc_cekim=1)
     _kos(film, run)
-    rc, r = _kos(film, run)
+    rc, r = _kos(film, run, blender_onay=True)
     assert rc == 1 and r["durum"] == "hata"
     assert "blender_cekim" in r["son_hata"] and "kamera yok" in r["son_hata"]
     assert not any(k == "kurgu" for k, _ in calls)
     assert _oto_json(film)["durum"] == "hata"
 
 
-def test_hatadan_sonra_yeniden_baslatma_onayi_tekrar_istemez(tmp_path):
+def test_hatadan_sonra_ayni_plan_icin_yeniden_baslatma_onayi_tekrar_istemez(tmp_path):
     film = _blender_film(tmp_path)
     run, _ = _runner(film, rc_cekim=1)
-    _kos(film, run)
-    _kos(film, run)
+    _kos(film, run, blender_onay=True)
     run2, calls2 = _runner(film)
     rc, r = _kos(film, run2)
     assert rc == 0 and r["durum"] == "tamam"
     assert any(k == "blender" and a[0] == "cekim" for k, a in calls2)
 
 
+def _satir(film, sid, take=None, kapi="OK", hata="", dosya=True):
+    """take-log satiri (basliktaki sirayla) ve istenirse take dosyasi."""
+    take = take or f"{sid}__blender"
+    (film / "04_cekim" / "takes").mkdir(parents=True, exist_ok=True)
+    if dosya:
+        (film / "04_cekim" / "takes" / f"{take}.mp4").write_bytes(b"mp4")
+    return f"{sid},blender,{kapi},,{take},,blender-eevee\n" if not hata else f"{sid},blender,{kapi},,{take},,{hata}\n"
+
+
+def _log(film, *satirlar):
+    (film / "04_cekim").mkdir(exist_ok=True)
+    (film / "04_cekim" / "take-log.csv").write_text(LOG_BASLIK + "".join(satirlar), encoding="utf-8")
+
+
+def _cekim(film):
+    return next(a for a in oto.durum_hesapla(film)["adimlar"] if a["id"] == "cekim")
+
+
 def test_cekim_adimi_blender_planlarinin_hepsi_cekilince_tamam_olur(tmp_path):
     film = _blender_film(tmp_path)
-    cekim = lambda: next(a for a in oto.durum_hesapla(film)["adimlar"] if a["id"] == "cekim")  # noqa: E731
-    assert cekim()["durum"] == "bekliyor"
-    (film / "04_cekim").mkdir(exist_ok=True)
-    (film / "04_cekim" / "take-log.csv").write_text(LOG_BASLIK + "sc01_sh01,blender,,,sc01_sh01__blender,,\n", encoding="utf-8")
-    assert cekim()["durum"] == "bekliyor" and "1/2" in cekim()["ozet"] and "Blender" in cekim()["ozet"]
-    (film / "04_cekim" / "take-log.csv").write_text(
-        LOG_BASLIK + "sc01_sh01,blender,,,a,,\nsc01_sh02,blender,,,b,,\n", encoding="utf-8")
-    assert cekim()["durum"] == "tamam"
+    assert _cekim(film)["durum"] == "bekliyor"
+    _log(film, _satir(film, "sc01_sh01"))
+    assert _cekim(film)["durum"] == "bekliyor" and "1/2" in _cekim(film)["ozet"] and "Blender" in _cekim(film)["ozet"]
+    _log(film, _satir(film, "sc01_sh01"), _satir(film, "sc01_sh02"))
+    assert _cekim(film)["durum"] == "tamam"
+
+
+def test_take_dosyasi_yoksa_satir_sahte_tamam_sayilmaz(tmp_path):
+    film = _blender_film(tmp_path)
+    _log(film, _satir(film, "sc01_sh01"), _satir(film, "sc01_sh02", dosya=False))
+    assert _cekim(film)["durum"] == "bekliyor" and "1/2" in _cekim(film)["ozet"]
+
+
+def test_bos_take_dosyasi_ve_red_kapisi_tamam_sayilmaz(tmp_path):
+    film = _blender_film(tmp_path)
+    _log(film, _satir(film, "sc01_sh01"), _satir(film, "sc01_sh02", kapi="RED"))
+    assert _cekim(film)["durum"] == "bekliyor"
+    _log(film, _satir(film, "sc01_sh01"), _satir(film, "sc01_sh02"))
+    (film / "04_cekim" / "takes" / "sc01_sh02__blender.mp4").write_bytes(b"")
+    assert _cekim(film)["durum"] == "bekliyor"
+
+
+def test_eksik_dosyali_plan_yeniden_cekilir(tmp_path):
+    film = _blender_film(tmp_path)
+    _log(film, _satir(film, "sc01_sh01"), _satir(film, "sc01_sh02", dosya=False))
+    run, calls = _runner(film)
+    rc, _ = _kos(film, run, blender_onay=True)
+    assert rc == 0
+    cekilen = [a[a.index("--shot") + 1] for k, a in calls if k == "blender" and a[0] == "cekim"]
+    assert cekilen == ["sc01_sh02"]
 
 
 def test_blender_ve_h3_karisik_filmde_h3_kapisi_korunur(tmp_path):
@@ -141,23 +180,71 @@ def test_blender_ve_h3_karisik_filmde_h3_kapisi_korunur(tmp_path):
     assert oto.durum_hesapla(film)["h3_lisans_gerekli"] is True
 
 
-def test_blender_onay_parametresi_ilk_kosuda_bekletmeden_calistirir_ve_onayi_kaydeder(tmp_path):
+def test_blender_onay_parametresi_ilk_kosuda_bekletmeden_calistirir(tmp_path):
     film = _blender_film(tmp_path)
     run, calls = _runner(film)
     rc, r = _kos(film, run, blender_onay=True)
     assert rc == 0 and r["durum"] == "tamam", r.get("son_hata")
     assert sum(1 for k, a in calls if k == "blender" and a[0] == "cekim") == 2
-    assert _oto_json(film)["blender_cekim_onay"]["kaynak"] == "yonetmen"
-
-
-def test_blender_onay_dry_run_onay_kaydetmez(tmp_path):
-    film = _blender_film(tmp_path)
-    rc, _ = oto.baslat(film, durak=2, dry_run=True, blender_onay=True)
-    assert rc == 0
-    assert not (film / "oto.json").exists() or "blender_cekim_onay" not in _oto_json(film)
 
 
 def test_cli_blender_onay_bayragi_taninir():
     import subprocess
     cikti = subprocess.run([sys.executable, str(SCRIPTS_DIR / "oto.py"), "baslat", "--help"], capture_output=True, text=True).stdout
     assert "--blender-onay" in cikti
+
+
+def test_ikinci_duz_baslatma_onay_sayilmaz_bekleme_surer(tmp_path):
+    film = _blender_film(tmp_path)
+    run, calls = _runner(film)
+    _kos(film, run)
+    rc, r = _kos(film, run)           # acik parametre yok: onay degil
+    assert rc == 0 and r["durum"] == "duraklatildi"
+    assert not any(k == "blender" for k, _ in calls)
+
+
+def test_onay_plan_degisince_bayatlar(tmp_path):
+    film = _blender_film(tmp_path)
+    run, _ = _runner(film, rc_cekim=1)
+    _kos(film, run, blender_onay=True)          # hata: onay ozeti kalir
+    sl_yol = film / "03_previz" / "shotlist.json"
+    sl = json.loads(sl_yol.read_text(encoding="utf-8"))
+    sl["shots"][0]["duration_s"] = 9.0           # plan degisti
+    sl_yol.write_text(json.dumps(sl), encoding="utf-8")
+    run2, calls2 = _runner(film)
+    rc, r = _kos(film, run2)
+    assert r["durum"] == "duraklatildi" and not any(k == "blender" for k, _ in calls2)
+
+
+def test_yeni_plan_eklenince_eski_onay_gecmez(tmp_path):
+    film = _blender_film(tmp_path)
+    run, _ = _runner(film, rc_cekim=1)
+    _kos(film, run, blender_onay=True)
+    sl_yol = film / "03_previz" / "shotlist.json"
+    sl = json.loads(sl_yol.read_text(encoding="utf-8"))
+    sl["shots"].append({"id": "sc01_sh03", "engine": "blender", "duration_s": 5.0})
+    sl_yol.write_text(json.dumps(sl), encoding="utf-8")
+    run2, calls2 = _runner(film)
+    rc, r = _kos(film, run2)
+    assert r["durum"] == "duraklatildi" and not any(k == "blender" for k, _ in calls2)
+
+
+def test_basarili_kosudan_sonra_eklenen_plan_yeniden_onay_ister(tmp_path):
+    film = _blender_film(tmp_path)
+    run, _ = _runner(film)
+    rc, _ = _kos(film, run, blender_onay=True)
+    assert rc == 0
+    sl_yol = film / "03_previz" / "shotlist.json"
+    sl = json.loads(sl_yol.read_text(encoding="utf-8"))
+    sl["shots"].append({"id": "sc01_sh03", "engine": "blender", "duration_s": 5.0})
+    sl_yol.write_text(json.dumps(sl), encoding="utf-8")
+    run2, calls2 = _runner(film)
+    _, r = _kos(film, run2)
+    assert r["durum"] == "duraklatildi" and not any(k == "blender" for k, _ in calls2)
+
+
+def test_dry_run_bekleyen_durumu_ve_onay_yazmaz(tmp_path):
+    film = _blender_film(tmp_path)
+    rc, _ = oto.baslat(film, durak=2, dry_run=True, blender_onay=True)
+    assert rc == 0
+    assert not (film / "oto.json").exists() or "blender_cekim_onay" not in _oto_json(film)

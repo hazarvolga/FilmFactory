@@ -248,11 +248,13 @@ describe('AutopilotBar Blender planı (engine=blender)', () => {
   });
 
   it('pilot Blender onayı için durakladıysa mesaj üst çubukta görünür (gizli uyarı listesinde kalmaz)', async () => {
-    const mesaj = 'Blender cekimi onay bekliyor: 2 plan, tahmini ~3.2 dk (EEVEE, 1280x720). Agir is oldugu icin onaylamak istiyorsaniz pilotu yeniden baslatin (Devam).';
+    const mesaj = 'Blender cekimi onay bekliyor: 2 plan, tahmini ~3.2 dk (EEVEE, 1280x720). Agir is oldugu icin onay gerekir: Durak 2 penceresinden onaylayin ya da --blender-onay ile baslatin.';
     stubOto({ film: 'demo', durum: 'duraklatildi', aktif_durak: 2, mevcut_asama: 'cekim', sonraki_adim: 'cekim', sonraki_sekme: 'cekim',
       ozet: 'x', otomatik_onay_sayisi: 0, h3_lisans_gerekli: false, adimlar: [...D1_TAMAM, D2_STEP], son_hata: null, uyarilar: [mesaj] });
     render(<AutopilotBar slug="demo" refreshTick={0} onNavigateStage={vi.fn()} onJobStarted={vi.fn()} onStateChanged={vi.fn()} notify={vi.fn()} />);
     expect(await screen.findByTestId('blender-bekliyor')).toHaveTextContent('Blender çekimi onay bekliyor');
+    expect(screen.getByTestId('blender-bekliyor')).toHaveTextContent('Durak 2 penceresinden onaylayın');
+    expect(screen.getByTestId('blender-bekliyor')).not.toHaveTextContent('--blender-onay');
   });
 
   it('çekim adımı Blender de içerdiğini adında söyler', async () => {

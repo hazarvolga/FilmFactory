@@ -14,6 +14,7 @@ ve `--kapi-atla` pilot tarafindan ASLA kullanilmaz.
 import argparse
 import csv
 import datetime
+import hashlib
 import json
 import os
 import subprocess
@@ -322,7 +323,7 @@ def durum_hesapla(film):
 
     _shots_bl = shotlist.get("shots") if isinstance(shotlist.get("shots"), list) else []
     blender_planlari = _blender_planlari(_shots_bl)
-    blender_eksik = _blender_eksik(_shots_bl, takes)
+    blender_eksik = _blender_eksik(film, _shots_bl, takes)
     cekim_tamam = len(takes) > 0 and not blender_eksik
     _, cs_d = _cue_sheet_oku(film)
     cues_d = cs_d.get("cues") or []
@@ -1667,10 +1668,42 @@ def _blender_planlari(shots):
     return [s for s in shots if isinstance(s, dict) and s.get("id") and str(s.get("engine") or "").lower() == "blender"]
 
 
-def _blender_eksik(shots, log):
-    """engine=blender olup take-log'da `blender` katmaninda satiri olmayan planlar (kimlik listesi, sirali)."""
-    cekilen = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == "blender"}
+def _blender_take_gecerli(film, satir):
+    """Gercek, kullanilabilir Blender take'i: `blender` katmani, RED/hata_sinifi yok, take dosyasi diskte ve bos degil."""
+    if str(satir.get("katman") or "").lower() != "blender":
+        return False
+    if str(satir.get("kapi") or "").strip().upper() == "RED" or str(satir.get("hata_sinifi") or "").strip():
+        return False
+    take = str(satir.get("take") or "").strip()
+    if not take:
+        return False
+    yol = Path(film) / "04_cekim" / "takes" / f"{take}.mp4"
+    return yol.is_file() and yol.stat().st_size > 0
+
+
+def _blender_eksik(film, shots, log):
+    """engine=blender olup gecerli (dosyasi var, RED/hatali olmayan) Blender take'i olmayan planlar (kimlik listesi, sirali)."""
+    cekilen = {r.get("shot") for r in log if _blender_take_gecerli(film, r)}
     return [s["id"] for s in _blender_planlari(shots) if s["id"] not in cekilen]
+
+
+def _blender_onay_ozeti(shots, fps):
+    """Onayin bagli oldugu plan/ayar ozeti: tum Blender planlari (kimlik, sure, hareket, kadraj, baglar) + fps + boyut + motor.
+    Plan eklenir/degisirse ozet degisir ve eski onay gecmez; yalniz tek bir take'in tamamlanmasi ozeti degistirmez."""
+    alanlar = ("id", "duration_s", "move", "size", "angle", "location", "characters", "props", "engine")
+    veri = {"fps": fps, "boyut": [BLENDER_GENISLIK, BLENDER_YUKSEKLIK], "motor": "eevee",
+            "planlar": [{k: sh.get(k) for k in alanlar} for sh in _blender_planlari(shots)]}
+    return hashlib.sha256(json.dumps(veri, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16]
+
+
+def _blender_onay_kaydet(film):
+    """Acik `blender_onay` parametresi: onay, o anki plan/ayar ozetine baglanarak yazilir (kalici degil, ozet degisince gecersiz)."""
+    sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
+    oto = _oto_oku(film)
+    oto.pop("blender_cekim_bekliyor", None)
+    oto["blender_cekim_onay"] = {"kaynak": "yonetmen", "zaman": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                 "ozet": _blender_onay_ozeti(sl.get("shots") or [], int(sl.get("fps") or 24))}
+    _oto_yaz(film, oto)
 
 
 def _blender_dk(shot, fps=24):
@@ -1728,7 +1761,7 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
     _sl_bl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
     _shots_bl = _sl_bl.get("shots") or []
     _fps_bl = int(_sl_bl.get("fps") or 24)
-    _bl_ids = set(_blender_eksik(_shots_bl, log))
+    _bl_ids = set(_blender_eksik(film, _shots_bl, log))
     for sh in _blender_planlari(_shots_bl):
         if sh["id"] in _bl_ids:
             plan.extend(_blender_cekim_komutlari(film, sh, _fps_bl))
@@ -1941,27 +1974,26 @@ def _blender_cekim_yurut(film, runner_fn, calistirilan, uyarilar, bosalt_fn):
     sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
     shots = sl.get("shots") or []
     fps = int(sl.get("fps") or 24)
-    eksik = set(_blender_eksik(shots, _take_log_satirlari(film)))
+    eksik = set(_blender_eksik(film, shots, _take_log_satirlari(film)))
     hedefler = [s for s in _blender_planlari(shots) if s["id"] in eksik]
     if not hedefler:
         return None
     oto = _oto_oku(film)
-    if not oto.get("blender_cekim_onay"):
-        if not oto.get("blender_cekim_bekliyor"):
-            dk = round(sum(_blender_dk(s, fps) for s in hedefler), 1)
-            mesaj = (f"Blender cekimi onay bekliyor: {len(hedefler)} plan, tahmini ~{dk} dk (EEVEE, {BLENDER_GENISLIK}x{BLENDER_YUKSEKLIK}). "
-                     "Agir is oldugu icin onaylamak istiyorsaniz pilotu yeniden baslatin (Devam).")
-            oto["blender_cekim_bekliyor"] = True
-            oto["durum"] = "duraklatildi"
-            oto["uyarilar"] = [*(u for u in (oto.get("uyarilar") or []) if not str(u).startswith("Blender cekimi onay bekliyor")), mesaj]
-            _oto_yaz(film, oto)
-            son = durum_hesapla(film)
-            son["calistirilan"] = calistirilan
-            son["uyarilar"] = list(oto["uyarilar"])
-            return 0, son
-        oto.pop("blender_cekim_bekliyor", None)
-        oto["blender_cekim_onay"] = {"kaynak": "yonetmen", "zaman": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    onay = oto.get("blender_cekim_onay")
+    if not (isinstance(onay, dict) and onay.get("ozet") == _blender_onay_ozeti(shots, fps)):
+        # Onay yok ya da plan/ayar degisti (bayat): sure tahminiyle durur. Ikinci duz baslatma onay SAYILMAZ; yalniz acik `blender_onay`.
+        dk = round(sum(_blender_dk(s, fps) for s in hedefler), 1)
+        mesaj = (f"Blender cekimi onay bekliyor: {len(hedefler)} plan, tahmini ~{dk} dk (EEVEE, {BLENDER_GENISLIK}x{BLENDER_YUKSEKLIK}). "
+                 "Agir is oldugu icin onay gerekir: Durak 2 penceresinden onaylayin ya da --blender-onay ile baslatin.")
+        oto.pop("blender_cekim_onay", None)
+        oto["blender_cekim_bekliyor"] = True
+        oto["durum"] = "duraklatildi"
+        oto["uyarilar"] = [*(u for u in (oto.get("uyarilar") or []) if not str(u).startswith("Blender cekimi onay bekliyor")), mesaj]
         _oto_yaz(film, oto)
+        son = durum_hesapla(film)
+        son["calistirilan"] = calistirilan
+        son["uyarilar"] = list(oto["uyarilar"])
+        return 0, son
     bosalt_fn()
     for sh in hedefler:
         for adim_id, komut, args in _blender_cekim_komutlari(film, sh, fps):
@@ -1973,6 +2005,10 @@ def _blender_cekim_yurut(film, runner_fn, calistirilan, uyarilar, bosalt_fn):
             if rc != 0:
                 mesaj = (err or out or f"blender cikis {rc}").strip()[-400:]
                 return 1, _hata_kaydet(film, adim_id, f"{sh['id']}: {mesaj}", calistirilan, uyarilar)
+    oto = _oto_oku(film)           # basariyla bitti: onay tuketilir, sonraki yeni/degisen plan yeni onay ister
+    oto.pop("blender_cekim_onay", None)
+    oto.pop("blender_cekim_bekliyor", None)
+    _oto_yaz(film, oto)
     return None
 
 
@@ -2081,7 +2117,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
     """Secilen durak (1, 2 veya 3) adimlarini sirayla yurutur. `referans_duraklat` bos ise config `referans_duraklat` (varsayilan True).
     `blender_sahne` (varsayilan KAPALI) opsiyonel Blender sahne-kur adimini acar; yine de ayri bir onay baslatmasi ister.
     `yeniden_dene` cekim'e `--yeniden-dene N` olarak gecer (kurtarma, 0-3).
-    `blender_onay`: engine=blender planlarinin agir cekimi icin onay (GUI'de sure tahminli onay penceresi); verilmezse ilk baslatma onay icin durur."""
+    `blender_onay`: engine=blender planlarinin agir cekimi icin ACIK onay (GUI'de sure tahminli onay penceresi, CLI --blender-onay); o anki plan/ayar ozetine baglanir, basariyla bitince ya da plan degisince gecersiz olur. Verilmezse pilot sure tahminiyle durur."""
     film = Path(film).resolve()
     runner_fn = calistir or _sinema_calistir
     katman = katman or _varsayilan_katman()
@@ -2139,9 +2175,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         return 0, rapor
 
     oto = _oto_oku(film)
-    if blender_onay and durak == 2 and not oto.get("blender_cekim_onay"):
-        oto.pop("blender_cekim_bekliyor", None)
-        oto["blender_cekim_onay"] = {"kaynak": "yonetmen", "zaman": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    if blender_onay and durak == 2:
+        _blender_onay_kaydet(film)
+        oto = _oto_oku(film)
     oto["durum"] = "calisiyor"
     oto["aktif_durak"] = durak
     oto["durdur_istendi"] = False

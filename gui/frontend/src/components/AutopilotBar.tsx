@@ -93,7 +93,7 @@ const stepLabel = (st: OtoStep): string => STEP_LABEL_TR[st.id] || st.ad;
 /** Sunucunun ASCII mesajı ("Blender cekimi onay bekliyor: ...") okunur Türkçeye çevrilir. */
 const blenderMesaji = (m: string): string => m
   .replace('Blender cekimi onay bekliyor', 'Blender çekimi onay bekliyor')
-  .replace('Agir is oldugu icin onaylamak istiyorsaniz pilotu yeniden baslatin (Devam).', 'Ağır iş olduğu için onay gerekir: Durak 2 penceresinden onaylayın.');
+  .replace('Agir is oldugu icin onay gerekir: Durak 2 penceresinden onaylayin ya da --blender-onay ile baslatin.', 'Ağır iş olduğu için onay gerekir: Durak 2 penceresinden onaylayın.');
 
 const HIKAYE_IDS = new Set(['brief', 'sinopsis', 'sahneler', 'senaryo']);
 const SUREKLILIK_IDS = new Set(['sureklilik', 'baglanti', 'kaynaklar', 'referanslar']);
