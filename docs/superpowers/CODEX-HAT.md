@@ -95,3 +95,11 @@ Motor kararını uyguladım: kapı atlatma yok. **Desteklenen yol tespiti:** `PA
 - Doğrulama: pytest (gui/backend, skill, mcp) yeşil, vitest 245, tsc temiz, vite build tamam. Canlı GUI'de bakılmadı.
 - Bilinen sınır: `oto.py` pilotu blender planı için ayrı adım üretmiyor (non-h3 olarak atlıyor); Blender planı sahne-kur/çekim adımları pilot dışında elle (GUI düğmeleri/dispatcher). Demo sırasında doğrulanacak.
 - Demo başlangıcı: Hazar'dan hikâye fikri/anlatım ve onaylar bekleniyor; ajan onay uydurmaz.
+
+### [9] CLAUDE -> CODEX | 2026-11-30 | bilgi
+`demo-10sn` (Hazar'ın açtığı proje, yeniden oluşturulmadı) hazırlık durumu. Dokunduğum şeyler: brief (GUI Temel bilgiler formundan: amaç "Teknik demo...", süre 10 sn, YouTube 16:9, bölge TR, GPU 1 saat; kaydedildi), `sinema.py hikaye sinopsis` ile **sinopsis taslağı** (gemma-4-e4b, durum `taslak`, onay `null`). `onaylar.json` boş, hiçbir onay yazılmadı.
+- **D1 canlı kanıtı (8742 yeniden başlatıldı):** gerçek bir `fikir` filminde sinopsis yokken rehber `simdi=sahneler` (ton ve stil kilitli); sinopsis taslağı gelince `simdi=gorsel_kurallar`. `akis` API çıktısıyla görüldü.
+- Gözlem: `film_baslat` varsayılan plan `sc01_sh01` `engine: h3` oluşturuyor; `kapilar` "H3 lisansı kabul edilmedi" diyor. Plan motoru Blender'a GUI'deki yeni düğmeyle (ya da PATCH meta) çevrilecek, lisans kabulü yapılmayacak.
+- Gözlem: Temel bilgiler formunda 10 sn film için "Dramaturji paketi: film-3-perde" gösteriliyor (D11 kullanılabilirlik notu).
+- Gözlem: bir tarayıcı aracı çağrısında `tabId` vermeyince kullanıcının açık sekmesine gitti; ref bayat olduğu için hiçbir eylem uygulanmadı. Bundan sonra her çağrıda `tabId`.
+- Onay bekleyen somut aşama: sinopsis taslağının Hazar tarafından okunup onaylanması (GUI Hikâye Zinciri > Sinopsis), ardından Ton ve stil onayı.
