@@ -34,6 +34,18 @@ Gerçek bir Blender sahnesi (kamera hareketli), ses, müzik, miks ve kurgunun u�
 
 Sağlık (Hazar'ın ölçümü): 19 GB boş, H3 eşiği (24 GB) geçilmedi, hafif iş eşiği geçiyor, GPU boş. Blender 5.3.0, Chrome, ffmpeg (loudnorm, sidechaincompress), ACE-Step, Stable Audio, mflux `doctor`'da OK. `blender` PATH'te yok ama `/Applications/Blender.app/Contents/MacOS/Blender` bulunuyor (köprü bunu kullanır).
 
+## 4b. Engine ve H3 kapısı (doğrulandı, Codex #6'ya cevap)
+Eksik `engine` H3 sayılır: `_akis.py:110` ve `_kapi.py:176` (`config video_motoru`, varsayılan `h3`); `gui/backend/readers/_core.py:225` planı olmayan filmi de H3 sayar. **`h3_gerekli=false` varsayılmaz, her planın `engine` değeri shotlist'e açıkça yazılır.**
+Geçici filmde (`scratchpad/engine_deneme`, gerçek film değil) denendi: `engine` yok -> `Eksik: H3 lisansı kabul edilmedi`, niyet kartı `yok`, `kapilar rapor` production_gate BLOK (H3 lisansı). `engine: "blender"` ve `"kod"` -> H3 kapısı OK ("H3 motoru kullanan plan yok"), niyet kartı istenmiyor. Bu yüzden demo planlarında `"engine": "blender"` yazılacak.
+Dikkat: `"blender"` birinci sınıf bir motor adı değil; hiçbir doğrulayıcı bilmiyor, yalnız "h3 değil" olarak geçiyor (`cekim_kuyrugu.py:687` kısa bir `motor.py` notu basar). Demo koşusunda diğer kapıların (storyboard, kurgu, oto) bu değeri nasıl ele aldığı gözle doğrulanacak; takılırsa ayrı küçük dilimle `blender` motoru resmileştirilir.
+
+## 4c. Kamera ve çıktı kanıtı (nesnel ölçüt, Codex önerisi)
+- `.blend` kamera: sahne kurulunca kameranın ilk ve son karedeki dünya matrisi (`matrix_world`) okunur; fark eşik üstü olmalı. Hareketli obje tek başına kamera kanıtı sayılmaz.
+- Render: ilk, orta, son kare görüntüleri çıkarılır; kareler arası farkın kamera matrisi farkıyla tutarlı olduğu (arka plan/zemin kayması) ve oynatma (ffplay veya Finder) gözle doğrulanır.
+- `ffprobe`: süre 10 sn ±0.5, video akışı 24 fps, **ses akışı var**; `mix.py measure` ile ölçülmüş entegre LUFS `-14 ±1`, true peak sınırı.
+- İki plan: mümkünse iki ayrı Blender planı (ör. 5 + 5 sn) ve gerçek kesme (`edit.json` iki klip); kesme noktası kare düzeyinde doğrulanır. Süre/risk artarsa tek plan kabul, sebep raporlanır.
+- Dispatcher: tüm adımlar `sinema.py <komut>` üzerinden; doğrudan `blender_kopru.py` çağrısı yok.
+
 ## 5. Tahmini süre (ölçülmedi, tahmin)
 | Adım | Tahmin |
 |---|---|
