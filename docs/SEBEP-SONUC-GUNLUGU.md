@@ -91,3 +91,17 @@ Salt-okunur 3 eksenli denetimde (Ajan/Pilot 12 katman, Çekirdek Medya Boru Hatt
   * `gui/frontend` (`vitest`, `tsc -b`, `vite build`): **42 / 42 geçti**, temiz üretim derlemesi.
   * **Restore Point (yerel git tag):** `restore/2026-11-29-audit-backend-mlx-kalici`.
 
+---
+
+## Dalga 4 (Tamamlandı & Ölçüldü): Blender Blockout -> AI Video Karşılaştırma Deneyi ve `ref_video`/`ref_image` Desteği (30.11.2026)
+
+* **Sebep:** Blender'da üretilen düşük kaliteli (kutu/blockout) sahne ve kamera hareketlerini yerel MiniMax H3 ile fotogerçekçi videoya çevirme akışının gerçek performansını ve sınırlarını ölçmek.
+* **Uygulanan Kod Değişikliği:** `skills/sinema-studyo/scripts/cekim_kuyrugu.py` içine `ref_video` (mp4 veya 24 fps PNG klasörü) ve `ref_image` plan alanları + 9 birim testi (`test_cekim_ref_girdi.py`) eklendi (referanssız planların hash'i değişmez).
+* **Ölçülen 4'lü Deney (`Filmler/blockout-test`, 640×384, 56 kare, seed 42, M5 Max 48 GB):**
+  1. **Blender Blockout (`eevee`):** `5 sn`.
+  2. **`bt01_a` (H3 T2V, yalnız metin):** `64 sn`. Gerçekçi ama kamera açısı kontrolsüz.
+  3. **`bt01_b` (Blender ilk+son kare -> `gorsel duzelt --bolge 0,0,640,384 --sert` FLUX boyama -> H3 FLF2V `--init-img` + `--end-img`):** **`128 sn (~2 dk)` — KESİN KAZANAN.** Sıfır kutu dokusu, tutarlı siyah kalyon, dolunay, fenerler, pürüzsüz kamera dönüşü. Kalıcı çalışma biçimi olarak `ogrenilenler.md §42`'ye işlendi.
+  4. **`bt01_c` (H3 Ref2VA `--ref-video` + `-r`):** `1207 sn (~20 dk)`. H3 Ref2VA ControlNet/Depth değil görünüm kopyalama referansı olduğu için kahverengi kutuyu gerçek obje sanıp korudu; 56 kare 3B VAE encode ~16 dk sürdü.
+* **Sonraki Adım:** Bölge kısıtsız (`Apache-2.0`) yerel video + gerçek derinlik/hareket takibi için **Wan 2.2 A14B (`Q4_K_M` + LightX2V 4-adım LoRA)** ve **Wan 2.2 VACE (`--control-video`)** indirilip M5 Max'te ölçülecek.
+
+

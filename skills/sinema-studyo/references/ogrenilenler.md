@@ -330,3 +330,14 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - `gui/backend/editors.save_brief`: yasakli bolge yalniz `film_uses_h3` dogruysa reddedilir. H3 lisansi yalniz H3 ciktisini baglar.
   - Guvence ters yonde de var: yasakli bolgeli filmde bir plan `engine=h3` yapilamaz (`update_shot_meta` 400); `_ortak.h3_bolge_sorunu` cekim kapisi ve lisans raporu degismedi.
 - **Not:** Pilot planlari varsayilan `h3` motoruyla cikarir; kod filmi icin planlar Durak 1'in plan taslagindan SONRA `plan_ayarla` ile `kod`a cevrilir. Bu yuzden ilk calistirmada pilot referans adiminda hata verir; planlar cevrilip pilot yeniden baslatilinca gecer.
+
+## 42. Blender Kutu Blockout -> FLUX Ilk/Son Kare Boyama -> H3 FLF2V vs Ref2VA (30.11.2026, `blockout-test`)
+- **Deney (640x384, 56 kare, seed 42, ayni kalyon sahnesi, M5 Max 48 GB) [olculdu]:**
+  - **Blender kutu blockout (`sinema.py blender cekim`, EEVEE):** 5 sn.
+  - **A (yalniz metin, H3 T2V):** 64 sn. Gercekci ama karanlik; kamera acisini model kendi secti.
+  - **B (Blender ilk + son kare -> `sinema.py gorsel duzelt --bolge 0,0,W,H --sert` FLUX boyama -> H3 `--init-img` + `--end-img`):** **128 sn (~2 dk)** — **KESIN KAZANAN (kalici çalışma bicimi).** Sifir kutu dokusu; sinematik siyah kalyon, dolunay, amber fenerler, dalgalar, bastan sona tutarli kamera donusu ve yakinlasma. (`gurultu=2.03` yogun halat/dalga dokusunda yanlis `RED` alarmi verdi, goruntu gozle temiz.)
+  - **C (H3 Ref2VA `--ref-video` + `-r`, `cekim_kuyrugu.py` `ref_video`/`ref_image`):** **1207 sn (~20 dk, B'den 9,4x yavas).** 56 kare 3B VAE encode (`conv3d direct: off`) ~16 dk surdu; ustelik H3 `--ref-video` ControlNet/Depth degil **gorunum/nesne kopyalama** referansi oldugu icin Blender'daki duz kahverengi kutuyu "korunmasi gereken obje" sanip firtinada yuzen karton kutu gemi uretti.
+- **Kalici Kural:**
+  - Kaba/low-poly 3B blockout sahneden fotogercekci AI video uretirken **H3 `--ref-video` KULLANILMAZ**. Standart yol **Yontem B**'dir: Blender'dan ilk + son kare al -> FLUX ile fotogercekci boya (`gorsel duzelt --bolge 0,0,W,H --sert`, dikkat: `--bolge` piksel koordinati alir, `0..1` oran degil) -> H3 `--init-img` + `--end-img` (FLF2V) ile cek.
+  - `cekim_kuyrugu.py` `ref_video` / `ref_image` alanlari yalnizca **zaten fotogercekci** referans kliplerden nesne/kimlik tasimak icin kullanilir.
+  - Tam video hareket/derinlik takibi (kutu dokusunu kopyalamadan) icin Blender'dan renkli kutu degil **Depth (derinlik) videosu** + `--control-video` destekli motor (**Wan 2.2 VACE** veya bulut motion-control) gerekir.

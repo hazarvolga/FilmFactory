@@ -33,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _kapi  # noqa: E402
@@ -157,6 +158,65 @@ def ref_mod_ifadesi(refler):
         for i, r in enumerate(refler, 1)
     ]
     return "Reference lock: " + "; ".join(parca) + "."
+
+
+def _ref_yolu(film, goreli, shot_id, alan, dry_run):
+    """Planin ref_video / ref_image yolunu film klasoru icinde cozer; disina cikani ya da (gercek cekimde) olmayani reddeder."""
+    kok = Path(film).resolve()
+    yol = (kok / str(goreli)).resolve()
+    if not yol.is_relative_to(kok):
+        hata(f"{shot_id}: {alan} film klasorunun disina cikamaz: {goreli}")
+    if not yol.exists():
+        if not dry_run:
+            hata(f"{shot_id}: {alan} yok: {yol}")
+        print(f"    UYARI: {shot_id}: {alan} yok (dry-run, gercek cekimde durur): {yol}")
+    return str(yol)
+
+
+def ref_girdi_ozeti(shot, film, dry_run=False):
+    """Plandaki `ref_video` (mp4 ya da kare klasoru) ve `ref_image` (yol ya da liste) -> H3 Ref2VA girdileri."""
+    sid = (shot or {}).get("id", "?")
+    video = (shot or {}).get("ref_video")
+    gorseller = (shot or {}).get("ref_image") or []
+    if isinstance(gorseller, str):
+        gorseller = [gorseller]
+    return {
+        "video": _ref_yolu(film, video, sid, "ref_video", dry_run) if video else None,
+        "gorseller": [_ref_yolu(film, g, sid, "ref_image", dry_run) for g in gorseller],
+    }
+
+
+def ref_argv(video_klasoru, gorseller):
+    """sd-cli bayraklari: --ref-video <kare klasoru> ve her gorsel icin -r <png>."""
+    argv = ["--ref-video", str(video_klasoru)] if video_klasoru else []
+    for g in gorseller or []:
+        argv += ["-r", str(g)]
+    return argv
+
+
+def hash_kaynak_kur(prompt, end_kaynak, ref):
+    """Prompt hash'inin girdisi. Referanssiz planda eski deger aynen kalir (var olan take'ler ezilmez)."""
+    kaynak = prompt + (f"\n__end__:{end_kaynak[1]}" if end_kaynak else "")
+    if ref and (ref.get("video") or ref.get("gorseller")):
+        kaynak += f"\n__ref__:{ref.get('video') or ''}|{'|'.join(ref.get('gorseller') or [])}"
+    return kaynak
+
+
+def ref_video_kareleri(kaynak, hedef, w, h, fps=24):
+    """ref_video bir klasorse oldugu gibi, mp4 ise 24 fps ve katman boyutunda PNG karelerine acilir (H3 Ref2VA beklentisi)."""
+    kaynak = Path(kaynak)
+    if kaynak.is_dir():
+        return str(kaynak)
+    hedef = Path(hedef)
+    hedef.mkdir(parents=True, exist_ok=True)
+    for eski in hedef.glob("*.png"):
+        eski.unlink()
+    vf = f"fps={fps},scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}"
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(kaynak), "-vf", vf, str(hedef / "%05d.png")],
+                       capture_output=True, text=True, check=False)
+    if r.returncode != 0 or not any(hedef.glob("*.png")):
+        hata(f"ref_video kareleri cikarilamadi ({kaynak}): {r.stderr[-300:]}")
+    return str(hedef)
 
 
 _ORBIT_RE = re.compile(r"\borbit(?:ing|al)?\b", re.IGNORECASE)
@@ -609,14 +669,15 @@ def main():
         if kare > tavan:
             uyari = (uyari + "; " if uyari else "") + f"--zorla: {kare} kare bu katmanda olculmedi"
         prompt = prompt_kur(s, cont)
-        hash_kaynak = prompt + (f"\n__end__:{end_kaynak[1]}" if end_kaynak else "")
+        ref = ref_girdi_ozeti(s, film, a.dry_run)
+        hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref)
         ph = hashlib.sha1(hash_kaynak.encode("utf-8")).hexdigest()[:7]
         seeds = [int(x) for x in a.seed.split(",")] if a.seed else [int(x) for x in (s.get("seeds") or [42])]
         onceden.add(s["id"])
         ref_mods = ref_mod_ozeti(s, cont)
         for seed in seeds:
             plan.append({"shot": s, "seed": seed, "kare": kare, "uyari": uyari, "prompt": prompt, "ph": ph,
-                         "init": init_kaynak, "end": end_kaynak, "ref_mods": ref_mods,
+                         "init": init_kaynak, "end": end_kaynak, "ref_mods": ref_mods, "ref": ref,
                          "take": take_adi(s["id"], a.katman, seed, ph, a.adim)})
 
     toplam = 0.0
@@ -629,6 +690,10 @@ def main():
         init = f" | baslangic: {p['init'][0]}" if p["init"] else ""
         if p.get("end"):
             init += f" -> bitis: {p['end'][0]}"
+        ref = p.get("ref") or {}
+        if ref.get("video") or ref.get("gorseller"):
+            init += (f" | ref: video={'var' if ref.get('video') else 'yok'}, "
+                     f"gorsel={len(ref.get('gorseller') or [])}")
         print(f"- {p['take']}: {p['kare']} kare ({p['kare'] / FPS:.2f} sn){init} | {durum}")
         if p["uyari"]:
             print(f"    UYARI: {p['uyari']}")
@@ -707,6 +772,11 @@ def main():
             cmd += ["--init-img", str(init_png)]
         if end_png:
             cmd += ["--end-img", str(end_png)]
+        ref = p.get("ref") or {}
+        if ref.get("video") or ref.get("gorseller"):
+            ref_klasor = ref_video_kareleri(ref["video"], d["devir"] / f"{p['take']}__refvideo", kt["w"], kt["h"]) \
+                if ref.get("video") else None
+            cmd += ref_argv(ref_klasor, ref.get("gorseller"))
         t0 = time.time()
         rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf)
         sure = time.time() - t0
