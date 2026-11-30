@@ -36,6 +36,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _asset_state  # noqa: E402
 import _isik_cevirici  # noqa: E402
 import _kapi  # noqa: E402
 import _karakter  # noqa: E402
@@ -368,6 +369,12 @@ def prompt_kur(shot, cont, film=None):
             v = as_map.get(anahtar)
             if v:
                 durum_parca.append(str(v).strip())
+    dinamik_durum = _asset_state.durum_ozeti(film, shot, cont)
+    if dinamik_durum and dinamik_durum not in durum_parca:
+        durum_parca.append(dinamik_durum)
+    mekan_yerlesim = _asset_state.spatial_layout_ozeti(cont, shot.get("location", ""))
+    if mekan_yerlesim:
+        durum_parca.append(mekan_yerlesim)
     def _kural_gecerli(deger):
         t = str(deger or "").strip()
         k = t.rstrip(".,;:!? ").lower()

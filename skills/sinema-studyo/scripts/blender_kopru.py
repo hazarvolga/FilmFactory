@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _asset_state  # noqa: E402
 import _blender_kamera  # noqa: E402
 import _isik_cevirici  # noqa: E402
 import _look_dna  # noqa: E402
@@ -343,6 +344,12 @@ def _boyama_talimati(shot, cont, ozel="", son=False, film=None):
             nesneler.append(str(n["description"]).strip().rstrip("."))
     if nesneler:
         parcalar.append("Subject details: " + "; ".join(nesneler) + ".")
+    durum_metin = _asset_state.durum_ozeti(film, shot, cont)
+    if durum_metin:
+        parcalar.append(f"Asset state: {durum_metin.rstrip('.')}.")
+    yerlesim_metin = _asset_state.spatial_layout_ozeti(cont, mekan_id)
+    if yerlesim_metin:
+        parcalar.append(f"Spatial layout: {yerlesim_metin.rstrip('.')}.")
     if dna_parca:
         parcalar.append(f"Look DNA & lighting: {dna_parca.rstrip('.')}.")
     parcalar.append(

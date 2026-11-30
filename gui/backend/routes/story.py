@@ -266,6 +266,11 @@ class SoundDraftRequest(BaseModel):
     cue_uygula: bool = False
 
 
+class PromoteSuggestionsRequest(BaseModel):
+    adlar: list[str] | None = None
+    tumu: bool = True
+
+
 @router.post("/projects/{slug}/story/plan-taslagi")
 async def post_plan_draft(slug: str, body: PlanDraftRequest) -> dict[str, Any]:
     """Plan skeletons for scenes that have none (ids, duration, sound); `yaz` appends them to shotlist.json (approved screenplay needed)."""
@@ -278,4 +283,27 @@ async def post_sound_draft(slug: str, body: SoundDraftRequest) -> dict[str, Any]
     """Sound plan + music cue draft from the scene notes (06_ses/*_taslagi.json); never overwrites an existing cue_sheet."""
     validate_slug(slug)
     args = ["ses-taslagi", film_arg(slug), "--json", *(["--yaz"] if body.yaz else []), *(["--cue-olarak-uygula"] if body.cue_uygula else [])]
+    return await _hikaye(args)
+
+
+@router.post("/projects/{slug}/story/promote-suggestions")
+async def post_promote_suggestions(slug: str, body: PromoteSuggestionsRequest) -> dict[str, Any]:
+    """Promotes unregistered screenplay suggestions (`yeni_oneriler` / `serbest_beyan`) into `continuity.json` atomically."""
+    validate_slug(slug)
+    if body.adlar is not None and len(body.adlar) == 0 and not body.tumu:
+        return {"eklenen": [], "atlanan": [], "yedek": "", "yazildi": False}
+    args = ["oneri-terfi", film_arg(slug), "--yaz", "--json"]
+    if body.adlar:
+        for ad in body.adlar:
+            args += ["--id", ad]
+    elif body.tumu:
+        args.append("--tumu")
+    return await _hikaye(args)
+
+
+@router.get("/projects/{slug}/story/coverage-map")
+async def get_coverage_map(slug: str, yaz: bool = False) -> dict[str, Any]:
+    """Computes Script Lining & Coverage Map (`_lining.lining_hesapla`); `?yaz=true` persists `03_previz/coverage_map.json`."""
+    validate_slug(slug)
+    args = ["lining", film_arg(slug), "--json", *(["--yaz"] if yaz else [])]
     return await _hikaye(args)

@@ -2,14 +2,19 @@
 
 Veri: 02_senaryo/senaryo.json. Sahne mekan/saat/karakter/nesne alanlari yalniz continuity.json kimlikleridir; kayitta
 olmayan bir sey 'yeni_oneriler'e gider (modelin ayri ogeleri birbirine karistirmasini yapi ile engeller)."""
+import fcntl
 import http.client
 import json
+import os
 import re
+import shutil
+from pathlib import Path
 
 import _ortak
 import _tarif
 import _yorumcu
 
+SCHEMA_VERSION = "2.0"
 KIMLIK_GRUPLARI = {"karakterler": "characters", "mekan": "locations", "saat": "time_of_day", "nesneler": "objects"}
 TUR_ETIKET = {"karakterler": "karakter", "mekan": "mekan", "saat": "saat", "nesneler": "nesne"}
 MAX_SAHNE = 24
@@ -23,15 +28,25 @@ Kurallar: yalniz sinopsis ve anlatimda olanlardan yaz; yeni olay uydurma. `olay`
 sahnelerde anlatilan cumleleri (ozellikle acilis cumlesini) tekrar etme. mekan, saat, karakterler ve nesneler yalniz
 verilen kayitli kimliklerden secilir. Kayitta olmayan bir yer, kisi ya da nesne gerekiyorsa onu alanlara degil
 'yeni_oneriler'e yaz (tur, ad, neden). Replik yoksa bos birak. Ses notlari kisa: ortam, muzik, efekt.
+Her sahnede deger_degisimi, mizansen, blocking ve chion_ses alanlarini da doldur.
 sure_sn YALNIZ bu tek sahnenin suresi olsun (saniye; tum filmin toplam suresini tek sahneye yazma). Sadece JSON dondur."""
+SISTEM_SAHNE_GECIS1 = """Sen bir film yapimcisinin yazi asistanisin. Verilen SAHNE icin GECIS 1 (serbest yapisal) senaryo ayrintisini yaz (Turkce).
+Kurallar: yalniz sinopsis ve anlatimda olanlardan yaz; yeni olay uydurma. `olay` yalniz BU sahnede olanlari anlatir: onceki
+sahnelerde anlatilan cumleleri tekrar etme.
+Bu GECIS 1 asamasinda mekan, saat, karakterler ve nesneler mevcut kayitli kimliklere ZORLA sikistirilmaz: sahne yeni bir mekan
+(ornegin acik deniz) gerektiriyorsa `serbest_beyan` icinde serbestce beyan et ve kayitli olmayan her varligi `yeni_oneriler`e ekle (tur, ad, neden).
+Her sahnede deger_degisimi (giris, cikis, kutuplasma), mizansen (alan_derinligi, isik_kontrasti, kompozisyon_notu),
+blocking (ozne_hareketi, kamera_iliskisi, eksen_180) ve chion_ses (diegetik, non_diegetik, akuzmatik, synchresis_ani, eklenen_deger) alanlarini doldur.
+Replik yoksa bos birak. Ses notlari kisa: ortam, muzik, efekt.
+sure_sn YALNIZ bu tek sahnenin suresi olsun. Sadece JSON dondur."""
 
 
 def yol(film):
-    return film / "02_senaryo" / "senaryo.json"
+    return Path(film) / "02_senaryo" / "senaryo.json"
 
 
 def kimlikler(film):
-    c = _ortak.json_oku(film / "continuity.json", {}) or {}
+    c = _ortak.json_oku(Path(film) / "continuity.json", {}) or {}
     return {g: list((c.get(src) or {}).keys()) for g, src in KIMLIK_GRUPLARI.items()}, c
 
 
@@ -39,14 +54,117 @@ def yukle(film):
     return _ortak.json_oku(yol(film), {}) or {}
 
 
-def kaydet(film, veri):
-    _ortak.json_yaz(yol(film), veri)
+def yedekle_v1(dosya_yolu):
+    """Verilen dosya varsa ayni dizinde '<ad>.v1.bak' yedeği alir ve yolunu dondurur."""
+    p = Path(dosya_yolu)
+    if not p.exists():
+        return None
+    yedek = p.with_name(p.name + ".v1.bak")
+    shutil.copy2(p, yedek)
+    return yedek
+
+
+def kaydet(film, veri, yedek_v1=False):
+    p = yol(film)
+    if yedek_v1 and p.exists():
+        yedekle_v1(p)
+    _ortak.json_yaz(p, veri)
+
+
+def geri_al(film, hedef="senaryo"):
+    """senaryo.json.v1.bak veya continuity.json.v1.bak yedegini atomik flock ile geri yukler."""
+    film = Path(film)
+    if hedef == "senaryo":
+        hedef_yol = yol(film)
+    elif hedef == "continuity":
+        hedef_yol = film / "continuity.json"
+    else:
+        raise ValueError(f"gecersiz geri-al hedefi: {hedef!r} (beklenen: 'senaryo' veya 'continuity')")
+    yedek_yol = hedef_yol.with_name(hedef_yol.name + ".v1.bak")
+    if not yedek_yol.exists():
+        raise FileNotFoundError(f"geri alinacak yedek bulunamadi: {yedek_yol}")
+    hedef_yol.parent.mkdir(parents=True, exist_ok=True)
+    kilit_yol = hedef_yol.with_name(hedef_yol.name + ".lock")
+    with open(kilit_yol, "a+", encoding="utf-8") as kf:
+        fcntl.flock(kf.fileno(), fcntl.LOCK_EX)
+        try:
+            veri_bytes = yedek_yol.read_bytes()
+            tmp = hedef_yol.with_name(f".{hedef_yol.name}.restore.{os.getpid()}.tmp")
+            tmp.write_bytes(veri_bytes)
+            os.replace(tmp, hedef_yol)
+        finally:
+            fcntl.flock(kf.fileno(), fcntl.LOCK_UN)
+    return {"hedef": hedef, "dosya": str(hedef_yol), "yedek": str(yedek_yol), "geri_yuklendi": True}
 
 
 def _sema_liste():
     return {"type": "object", "additionalProperties": False, "required": ["sahneler"], "properties": {"sahneler": {
         "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["baslik", "ozet"],
                                    "properties": {"baslik": {"type": "string"}, "ozet": {"type": "string"}}}}}}
+
+
+def _sema_v2_zengin():
+    return {
+        "deger_degisimi": {
+            "type": "object", "additionalProperties": False,
+            "required": ["giris", "cikis", "kutuplasma"],
+            "properties": {k: {"type": "string"} for k in ("giris", "cikis", "kutuplasma")},
+        },
+        "mizansen": {
+            "type": "object", "additionalProperties": False,
+            "required": ["alan_derinligi", "isik_kontrasti", "kompozisyon_notu"],
+            "properties": {k: {"type": "string"} for k in ("alan_derinligi", "isik_kontrasti", "kompozisyon_notu")},
+        },
+        "blocking": {
+            "type": "object", "additionalProperties": False,
+            "required": ["ozne_hareketi", "kamera_iliskisi", "eksen_180"],
+            "properties": {k: {"type": "string"} for k in ("ozne_hareketi", "kamera_iliskisi", "eksen_180")},
+        },
+        "chion_ses": {
+            "type": "object", "additionalProperties": False,
+            "required": ["diegetik", "non_diegetik", "akuzmatik", "synchresis_ani", "eklenen_deger"],
+            "properties": {k: {"type": "string"} for k in ("diegetik", "non_diegetik", "akuzmatik", "synchresis_ani", "eklenen_deger")},
+        },
+    }
+
+
+def _sema_sahne_gecis1():
+    """Gecis 1 (serbest yapisal cikarim) JSON semasi: mekan/saat/karakter/nesne icin kati enum kilidi YOKTUR."""
+    ses = {"type": "object", "additionalProperties": False, "required": ["ortam", "muzik", "efekt"],
+           "properties": {k: {"type": "string"} for k in ("ortam", "muzik", "efekt")}}
+    replik = {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["kim", "soz"],
+                                         "properties": {"kim": {"type": "string"}, "soz": {"type": "string"}}}}
+    yeni = {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["tur", "ad", "neden"],
+                                       "properties": {"tur": {"type": "string", "enum": list(TUR_ETIKET.values())},
+                                                      "ad": {"type": "string"}, "neden": {"type": "string"}}}}
+    donusum = {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["from_id", "to_id"],
+                                          "properties": {"from_id": {"type": "string"}, "to_id": {"type": "string"}}}}
+    serbest = {
+        "type": "object", "additionalProperties": False,
+        "required": ["mekan", "saat", "karakterler", "nesneler"],
+        "properties": {
+            "mekan": {"type": "string"},
+            "saat": {"type": "string"},
+            "karakterler": {"type": "array", "items": {"type": "string"}},
+            "nesneler": {"type": "array", "items": {"type": "string"}},
+        },
+    }
+    props = {
+        "slugline": {"type": "string"},
+        "mekan": {"type": "string"},
+        "saat": {"type": "string"},
+        "karakterler": {"type": "array", "items": {"type": "string"}},
+        "nesneler": {"type": "array", "items": {"type": "string"}},
+        "olay": {"type": "string"},
+        "replik": replik,
+        "ses": ses,
+        "sure_sn": {"type": "number"},
+        "yeni_oneriler": yeni,
+        "form_transition": donusum,
+        "serbest_beyan": serbest,
+        **_sema_v2_zengin(),
+    }
+    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 def _sema_sahne(ids):
@@ -65,7 +183,7 @@ def _sema_sahne(ids):
     props = {"slugline": {"type": "string"}, "mekan": {"type": "string", "enum": ids["mekan"] or ["_yok"]},
              "saat": {"type": "string", "enum": ids["saat"] or ["_yok"]}, "karakterler": enum_dizi("karakterler"),
              "nesneler": enum_dizi("nesneler"), "olay": {"type": "string"}, "replik": replik, "ses": ses,
-             "sure_sn": {"type": "number"}, "yeni_oneriler": yeni, "form_transition": donusum}
+             "sure_sn": {"type": "number"}, "yeni_oneriler": yeni, "form_transition": donusum, **_sema_v2_zengin()}
     return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
@@ -81,29 +199,154 @@ def _model(govde_mesajlar, sema, ad, gonder, max_tokens):
         _ortak.hata("dil modelinin yaniti okunamadi; tekrar deneyin", 4)
 
 
-def temizle_sahne(ham, ids):
-    """Modelin sahnesini dogrular: bilinmeyen kimlikler alanlardan cikar, 'yeni_oneriler'e gecer (sema bozulsa da korur)."""
+def _v2_zengin_normalize(s):
+    """v2 sahne zengin alanlarini geriye donuk uyumlu bicimde normalize eder."""
+    dd = s.get("deger_degisimi") if isinstance(s.get("deger_degisimi"), dict) else {}
+    s["deger_degisimi"] = {
+        "giris": str(dd.get("giris") or "").strip(),
+        "cikis": str(dd.get("cikis") or "").strip(),
+        "kutuplasma": str(dd.get("kutuplasma") or "").strip(),
+    }
+    mz = s.get("mizansen") if isinstance(s.get("mizansen"), dict) else {}
+    s["mizansen"] = {
+        "alan_derinligi": str(mz.get("alan_derinligi") or "").strip(),
+        "isik_kontrasti": str(mz.get("isik_kontrasti") or "").strip(),
+        "kompozisyon_notu": str(mz.get("kompozisyon_notu") or "").strip(),
+    }
+    bl = s.get("blocking") if isinstance(s.get("blocking"), dict) else {}
+    s["blocking"] = {
+        "ozne_hareketi": str(bl.get("ozne_hareketi") or "").strip(),
+        "kamera_iliskisi": str(bl.get("kamera_iliskisi") or "").strip(),
+        "eksen_180": str(bl.get("eksen_180") or "").strip(),
+    }
+    cs = s.get("chion_ses") if isinstance(s.get("chion_ses"), dict) else {}
+    s["chion_ses"] = {
+        "diegetik": str(cs.get("diegetik") or "").strip(),
+        "non_diegetik": str(cs.get("non_diegetik") or "").strip(),
+        "akuzmatik": str(cs.get("akuzmatik") or "").strip(),
+        "synchresis_ani": str(cs.get("synchresis_ani") or "").strip(),
+        "eklenen_deger": str(cs.get("eklenen_deger") or "").strip(),
+    }
+    s["dramaturji_ek"] = dict(s.get("dramaturji_ek")) if isinstance(s.get("dramaturji_ek"), dict) else {}
+
+
+def _serbest_beyan_normalize(ham_sb, ham_sahne=None):
+    """serbest_beyan yapisini {mekan, saat, karakterler, nesneler} olarak normalize eder."""
+    sb = ham_sb if isinstance(ham_sb, dict) else {}
+    kaynak = ham_sahne if isinstance(ham_sahne, dict) else {}
+    mekan = str(sb.get("mekan") or "").strip()
+    if not mekan and kaynak:
+        m = str(kaynak.get("mekan") or "").strip()
+        if m and m != "_yok":
+            mekan = m
+    saat = str(sb.get("saat") or "").strip()
+    if not saat and kaynak:
+        st = str(kaynak.get("saat") or "").strip()
+        if st and st != "_yok":
+            saat = st
+    kar = [str(x).strip() for x in (sb.get("karakterler") or []) if str(x).strip() and str(x).strip() != "_yok"]
+    if not kar and kaynak and isinstance(kaynak.get("karakterler"), list):
+        kar = [str(x).strip() for x in kaynak.get("karakterler") if str(x).strip() and str(x).strip() != "_yok"]
+    nes = [str(x).strip() for x in (sb.get("nesneler") or []) if str(x).strip() and str(x).strip() != "_yok"]
+    if not nes and kaynak and isinstance(kaynak.get("nesneler"), list):
+        nes = [str(x).strip() for x in kaynak.get("nesneler") if str(x).strip() and str(x).strip() != "_yok"]
+    return {"mekan": mekan, "saat": saat, "karakterler": kar, "nesneler": nes}
+
+
+def _yeni_oneri_ekle(yeni, gorulen, tur, ad, neden):
+    ad_temiz = str(ad or "").strip()
+    if not ad_temiz or ad_temiz == "_yok":
+        return
+    anahtar = (tur, ad_temiz.lower())
+    if anahtar in gorulen:
+        return
+    gorulen.add(anahtar)
+    yeni.append({"tur": tur, "ad": ad_temiz, "neden": neden})
+
+
+def temizle_sahne(ham, ids, gecis=2):
+    """Modelin sahnesini dogrular.
+    gecis=1: serbest_beyan korunur, kayitsiz her varlik yeni_oneriler'e eklenir, alakasiz mevcut mekan ZORLANMAZ, kimlik_kilitli=False.
+    gecis=2: continuity.json kimliklerine kilitlenir, bilinmeyenler yeni_oneriler'e gecer, hepsi cozulduyse kimlik_kilitli=True."""
     s = dict(ham or {})
-    yeni = [dict(y) for y in (s.get("yeni_oneriler") or []) if isinstance(y, dict) and y.get("ad")]
-    for g, tur in TUR_ETIKET.items():
-        deger = s.get(g)
-        liste = deger if isinstance(deger, list) else ([deger] if deger else [])
-        iyi = [x for x in liste if x in ids[g]]
-        for x in liste:
-            if x not in iyi and x != "_yok":
-                yeni.append({"tur": tur, "ad": str(x), "neden": "kayitli degil"})
-        s[g] = iyi if g in ("karakterler", "nesneler") else (iyi[0] if iyi else "")
-    gecisler = []
-    for ft in s.get("form_transition") or []:
-        if not isinstance(ft, dict):
-            continue
-        f_id, t_id = str(ft.get("from_id") or "").strip(), str(ft.get("to_id") or "").strip()
-        if f_id in ids["karakterler"] and t_id in ids["karakterler"] and f_id != t_id:
-            gecisler.append({"from_id": f_id, "to_id": t_id})
-    if gecisler:
-        s["form_transition"] = gecisler
-    elif "form_transition" in s:
-        s["form_transition"] = []
+    yeni = []
+    gorulen = set()
+    for y in s.get("yeni_oneriler") or []:
+        if isinstance(y, dict) and y.get("ad"):
+            _yeni_oneri_ekle(yeni, gorulen, y.get("tur"), y.get("ad"), str(y.get("neden") or ""))
+
+    if gecis == 1:
+        serbest = _serbest_beyan_normalize(s.get("serbest_beyan"), s)
+        s["serbest_beyan"] = serbest
+        for g, tur in TUR_ETIKET.items():
+            kayitli_set = set(ids.get(g) or [])
+            if g in ("karakterler", "nesneler"):
+                adaylar = list(dict.fromkeys(
+                    [str(x).strip() for x in (s.get(g) or []) if str(x).strip() and str(x).strip() != "_yok"]
+                    + list(serbest.get(g) or [])
+                ))
+                iyi = [x for x in adaylar if x in kayitli_set]
+                for x in adaylar:
+                    if x not in kayitli_set:
+                        _yeni_oneri_ekle(yeni, gorulen, tur, x, "kayitli degil (gecis 1)")
+                s[g] = iyi
+            else:
+                ham_v = str(s.get(g) or "").strip()
+                sb_v = str(serbest.get(g) or "").strip()
+                # Serbest beyan farkli bir yeni yer/saat bildirdiyse mevcut alakasiz kaydi zorlama.
+                if sb_v and sb_v not in kayitli_set:
+                    _yeni_oneri_ekle(yeni, gorulen, tur, sb_v, "kayitli degil (gecis 1)")
+                    s[g] = ""
+                elif ham_v and ham_v != "_yok" and ham_v not in kayitli_set:
+                    _yeni_oneri_ekle(yeni, gorulen, tur, ham_v, "kayitli degil (gecis 1)")
+                    if not sb_v:
+                        serbest[g] = ham_v
+                    s[g] = ""
+                elif sb_v and sb_v in kayitli_set:
+                    s[g] = sb_v
+                elif ham_v and ham_v in kayitli_set:
+                    s[g] = ham_v
+                else:
+                    s[g] = ""
+        gecisler = []
+        for ft in s.get("form_transition") or []:
+            if not isinstance(ft, dict):
+                continue
+            f_id, t_id = str(ft.get("from_id") or "").strip(), str(ft.get("to_id") or "").strip()
+            if f_id and t_id and f_id != t_id and f_id != "_yok" and t_id != "_yok":
+                gecisler.append({"from_id": f_id, "to_id": t_id})
+        if gecisler:
+            s["form_transition"] = gecisler
+        elif "form_transition" in s:
+            s["form_transition"] = []
+        s["kimlik_kilitli"] = False
+    else:
+        for g, tur in TUR_ETIKET.items():
+            deger = s.get(g)
+            liste = deger if isinstance(deger, list) else ([deger] if deger else [])
+            iyi = [x for x in liste if x in ids[g]]
+            for x in liste:
+                if x not in iyi and x != "_yok":
+                    _yeni_oneri_ekle(yeni, gorulen, tur, x, "kayitli degil")
+            s[g] = iyi if g in ("karakterler", "nesneler") else (iyi[0] if iyi else "")
+        gecisler = []
+        for ft in s.get("form_transition") or []:
+            if not isinstance(ft, dict):
+                continue
+            f_id, t_id = str(ft.get("from_id") or "").strip(), str(ft.get("to_id") or "").strip()
+            if f_id in ids["karakterler"] and t_id in ids["karakterler"] and f_id != t_id:
+                gecisler.append({"from_id": f_id, "to_id": t_id})
+        if gecisler:
+            s["form_transition"] = gecisler
+        elif "form_transition" in s:
+            s["form_transition"] = []
+        if "serbest_beyan" in s and isinstance(s.get("serbest_beyan"), dict):
+            s["serbest_beyan"] = _serbest_beyan_normalize(s.get("serbest_beyan"))
+        else:
+            s.setdefault("serbest_beyan", {"mekan": "", "saat": "", "karakterler": [], "nesneler": []})
+        s["kimlik_kilitli"] = len(yeni) == 0
+
+    _v2_zengin_normalize(s)
     s["yeni_oneriler"] = yeni
     s.setdefault("replik", [])
     s.setdefault("ses", {"ortam": "", "muzik": "", "efekt": ""})
@@ -125,7 +368,7 @@ def sahne_listesi_uret(sinopsis, anlatim, bilinen, gonder=None):
     return liste, model
 
 
-def sahne_detay_uret(sahne, tum, sinopsis, anlatim, ids, bilinen, gonder=None):
+def sahne_detay_uret(sahne, tum, sinopsis, anlatim, ids, bilinen, gonder=None, gecis=2):
     ozetler = "\n".join(f"{x['no']}. {x['baslik']}: {x.get('ozet', '')}" for x in tum)
     onceki = next((x for x in reversed(tum) if x.get("no", 0) < sahne["no"] and str(x.get("olay") or "").strip()), None)
     onceki_blok = f"\nONCEKI SAHNE OLAYI (tekrar etme): {str(onceki['olay']).strip()[:400]}\n" if onceki else ""
@@ -135,15 +378,29 @@ def sahne_detay_uret(sahne, tum, sinopsis, anlatim, ids, bilinen, gonder=None):
     kimlik_blok = (f"KAYITLI KIMLIKLER:\nmekan: {ids['mekan']} | saat: {ids['saat']} | "
                    f"karakterler: {ids['karakterler']} | nesneler: {ids['nesneler']}\n"
                    + (f"TARIFLER:\n{bilinen}\n" if bilinen else ""))
+    sb_blok = ""
+    if gecis == 2 and isinstance(sahne.get("serbest_beyan"), dict):
+        sb = sahne["serbest_beyan"]
+        if any(sb.get(k) for k in ("mekan", "saat", "karakterler", "nesneler")):
+            sb_blok = f"\nGECIS 1 SERBEST BEYAN (uygun kayitli kimliklere kilitle): {json.dumps(sb, ensure_ascii=False)}\n"
     mesaj = (f"SINOPSIS:\n{sinopsis.strip()}\n{anlatim_blok}\nTUM SAHNELER (akis):\n{ozetler}\n{onceki_blok}\n"
-             f"{kimlik_blok}\nYAZILACAK SAHNE {sahne['no']}: {sahne['baslik']} - {sahne.get('ozet', '')}")
+             f"{kimlik_blok}{sb_blok}\nYAZILACAK SAHNE {sahne['no']}: {sahne['baslik']} - {sahne.get('ozet', '')}")
+    if gecis == 1:
+        d, model = _model(
+            [{"role": "system", "content": SISTEM_SAHNE_GECIS1}, {"role": "user", "content": mesaj}],
+            _sema_sahne_gecis1(), "sahne_gecis1", gonder, 1800,
+        )
+        return temizle_sahne(d, ids, gecis=1), model
     d, model = _model([{"role": "system", "content": SISTEM_SAHNE}, {"role": "user", "content": mesaj}], _sema_sahne(ids), "sahne",
-                      gonder, 1200)
-    return temizle_sahne(d, ids), model
+                      gonder, 1600)
+    return temizle_sahne(d, ids, gecis=2), model
 
 
 def birlestir(sahne, detay):
-    return {**sahne, **{k: v for k, v in detay.items() if k != "yeni_oneriler"}, "detay": True}
+    sonuc = {**sahne, **{k: v for k, v in detay.items() if k != "yeni_oneriler"}, "detay": True}
+    if isinstance(sahne.get("dramaturji_ek"), dict) and sahne["dramaturji_ek"] and not sonuc.get("dramaturji_ek"):
+        sonuc["dramaturji_ek"] = dict(sahne["dramaturji_ek"])
+    return sonuc
 
 
 def yeni_oneri_topla(sahneler, ek=None):

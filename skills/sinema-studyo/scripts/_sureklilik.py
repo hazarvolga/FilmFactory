@@ -7,6 +7,7 @@ Hatalar `OneriHatasi(kod, mesaj)` ile doner; kod HTTP benzeridir (422 girdi, 502
 """
 import json
 import re
+import shutil
 import urllib.error
 from pathlib import Path
 
@@ -671,3 +672,122 @@ def senaryo_ozeti(film):
                 + "".join(f" [new: {y.get('ad')}]" for y in s.get("yeni_oneriler") or [] if isinstance(y, dict))
                 for s in sen.get("sahneler") or [] if isinstance(s, dict)]
     return ("\n\nSCREENPLAY SCENES:\n" + "\n".join(satirlar)) if satirlar else ""
+
+
+TUR_GRUP = {
+    "karakter": "characters",
+    "karakterler": "characters",
+    "characters": "characters",
+    "mekan": "locations",
+    "locations": "locations",
+    "nesne": "objects",
+    "nesneler": "objects",
+    "objects": "objects",
+    "saat": "time_of_day",
+    "time_of_day": "time_of_day",
+}
+_SERBEST_GRUP = (
+    ("mekan", "locations", False),
+    ("saat", "time_of_day", False),
+    ("karakterler", "characters", True),
+    ("nesneler", "objects", True),
+)
+
+
+def onerileri_terfi_et(film, adlar=None, yaz=False):
+    """02_senaryo/senaryo.json icindeki yeni_oneriler ve kayitsiz serbest_beyan ogelerini continuity.json'a terfi ettirir.
+    yaz=True iken mevcut continuity.json icin continuity.json.v1.bak yedegi alir; asset_states ve spatial_layouts alanlarini korur."""
+    film = Path(film)
+    sen_yol = film / "02_senaryo" / "senaryo.json"
+    cont_yol = film / "continuity.json"
+    sen = _ortak.json_oku(sen_yol, {}) or {}
+    cont = _ortak.json_oku(cont_yol, {}) or {}
+
+    filtre = None
+    if adlar is not None:
+        ham_filtre = [adlar] if isinstance(adlar, str) else list(adlar)
+        filtre = set()
+        for x in ham_filtre:
+            xs = str(x or "").strip()
+            if xs:
+                filtre.add(xs.lower())
+                tid = temiz_id(xs)
+                if tid:
+                    filtre.add(tid)
+
+    adaylar = []
+    gorulen = set()
+
+    def _aday_ekle(grup, ham_ad, neden=""):
+        ad_str = str(ham_ad or "").strip()
+        if not ad_str or ad_str == "_yok":
+            return
+        oid = temiz_id(ad_str)
+        if not oid or placeholder_mi(oid, ad_str):
+            return
+        if filtre is not None and oid not in filtre and ad_str.lower() not in filtre:
+            return
+        anahtar = (grup, oid)
+        if anahtar in gorulen:
+            return
+        gorulen.add(anahtar)
+        adaylar.append((grup, oid, ad_str, str(neden or "").strip()))
+
+    for y in sen.get("yeni_oneriler") or []:
+        if not isinstance(y, dict):
+            continue
+        grup = TUR_GRUP.get(str(y.get("tur") or "").strip().lower())
+        if grup:
+            _aday_ekle(grup, y.get("ad"), y.get("neden") or "")
+
+    for s in sen.get("sahneler") or []:
+        if not isinstance(s, dict):
+            continue
+        for y in s.get("yeni_oneriler") or []:
+            if not isinstance(y, dict):
+                continue
+            grup = TUR_GRUP.get(str(y.get("tur") or "").strip().lower())
+            if grup:
+                _aday_ekle(grup, y.get("ad"), y.get("neden") or "")
+        sb = s.get("serbest_beyan")
+        if isinstance(sb, dict):
+            for alan, grup, liste_mi in _SERBEST_GRUP:
+                deger = sb.get(alan)
+                ogeler = deger if (liste_mi and isinstance(deger, list)) else ([deger] if deger else [])
+                for oge in ogeler:
+                    _aday_ekle(grup, oge, "gecis 1 serbest_beyan")
+
+    yeni = dict(cont)
+    for g in GRUPLAR:
+        yeni[g] = dict(cont.get(g) or {})
+    if "asset_states" in cont:
+        yeni["asset_states"] = dict(cont["asset_states"]) if isinstance(cont["asset_states"], dict) else cont["asset_states"]
+    if "spatial_layouts" in cont:
+        yeni["spatial_layouts"] = dict(cont["spatial_layouts"]) if isinstance(cont["spatial_layouts"], dict) else cont["spatial_layouts"]
+
+    eklenen = []
+    atlanan = []
+    for grup, oid, ham_ad, neden in adaylar:
+        if oid in yeni[grup]:
+            atlanan.append({"grup": grup, "id": oid, "ad": ham_ad, "neden": "zaten_kayitli"})
+            continue
+        kayit = {"description": ham_ad, "tr": ham_ad, "kaynak": "senaryo_terfi"}
+        if neden:
+            kayit["not"] = neden
+        if grup == "characters":
+            kayit["tur"] = _karakter.karakter_turu(ham_ad)
+        elif grup == "objects":
+            kayit["tur"] = "diger"
+        yeni[grup][oid] = kayit
+        eklenen.append({"grup": grup, "id": oid, "ad": ham_ad, "neden": neden})
+
+    yedek_str = ""
+    if yaz and eklenen:
+        yeni["schema_version"] = "2.0"
+        if cont_yol.exists():
+            yedek_yol = cont_yol.with_name(cont_yol.name + ".v1.bak")
+            shutil.copy2(cont_yol, yedek_yol)
+            yedek_str = str(yedek_yol)
+        _ortak.json_yaz(cont_yol, yeni)
+
+    return {"eklenen": eklenen, "atlanan": atlanan, "yedek": yedek_str, "yazildi": bool(yaz and eklenen)}

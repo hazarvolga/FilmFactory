@@ -55,6 +55,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _asset_state  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _kaynak_komut  # noqa: E402
@@ -951,6 +952,12 @@ def kare_sahnesi(shot, hangi, cont=None, film=None):
     mood = "" if ham_mood.rstrip(".,;:!? ").lower() in ("", "yok", "none", "n/a", "null", "-") else ham_mood
     baglam = [_baglam_tarifi(cont, "locations", shot.get("location")),
               _baglam_tarifi(cont, "time_of_day", shot.get("time")), dna_parca or isik, mood]
+    durum_metin = _asset_state.durum_ozeti(film, shot, cont)
+    if durum_metin:
+        baglam.append(durum_metin)
+    yerlesim_metin = _asset_state.spatial_layout_ozeti(cont, shot.get("location", ""))
+    if yerlesim_metin:
+        baglam.append(yerlesim_metin)
     if hangi == "bitis":
         if not shot.get("end_prompt") and shot.get("niyet"):
             hata(f"{shot.get('id')}: kartta Ingilizce hedef ya da bitis durumu yok, bitis istemi kurulamadi. "

@@ -306,25 +306,32 @@ def k_senaryo(a, gonder=None):
         _ortak.hata("once sahne listesi: hikaye.py sahneler", 2)
     if a.sahne is not None and not any(s["no"] == a.sahne for s in sahneler):
         _ortak.hata(f"sahne yok: {a.sahne}", 2)
-    hedef = [s for s in sahneler if (s["no"] == a.sahne if a.sahne is not None else (a.yeniden or not s.get("detay")))]
+    gecis = getattr(a, "gecis", 2) or 2
+    hedef = [
+        s for s in sahneler
+        if (s["no"] == a.sahne if a.sahne is not None
+            else (a.yeniden or not s.get("detay") or (gecis == 2 and s.get("kimlik_kilitli") is False)))
+    ]
     ids, _ = _senaryo.kimlikler(film)
     bilinen, anlatim = bilinenler(film), _oku(yollar(film)[0])
     model = ""
+    if hedef and _senaryo.yol(film).exists():
+        _senaryo.yedekle_v1(_senaryo.yol(film))
     for s in hedef:
         sahne = dict(s)
         if a.not_:
             sahne["ozet"] = f"{s.get('ozet', '')} (Yonetmen notu: {a.not_.strip()})"
-        detay, model = _senaryo.sahne_detay_uret(sahne, sahneler, sin, anlatim, ids, bilinen, gonder)
+        detay, model = _senaryo.sahne_detay_uret(sahne, sahneler, sin, anlatim, ids, bilinen, gonder, gecis=gecis)
         i = sahneler.index(s)
         sahneler[i] = {**_senaryo.birlestir(s, detay), "yeni_oneriler": detay["yeni_oneriler"]}
-        _senaryo_yaz(film, {**veri, "sahneler": sahneler})
+        _senaryo_yaz(film, {**veri, "schema_version": _senaryo.SCHEMA_VERSION, "son_gecis": gecis, "sahneler": sahneler})
         _senaryo_durum_yaz(film, "taslak", model, ust=ust)
     if not hedef:
         _senaryo_yaz(film, {**veri, "sahneler": sahneler})
         _senaryo_durum_yaz(film, "taslak", model, ust=ust)
     if gonder is None:
         _yorumcu.bosalt()
-    _cikti(a, durum_hesapla(film), f"{len(hedef)} sahne yazildi")
+    _cikti(a, durum_hesapla(film), f"{len(hedef)} sahne yazildi (gecis {gecis})")
 
 
 def k_baglanti(a):
@@ -525,6 +532,53 @@ def k_olay_sfx(a, gonder=None):
            f"{olay_sayisi} olay ({len(calisan)}/{len(veri)} take cozuldu)" + (f"; sound.json: {len(gidecek)} efekt degisti, {len(yeni)} olay efekti" if a.yaz else ""))
 
 
+def k_oneri_terfi(a):
+    """Senaryodaki yeni_oneriler ve kayitsiz serbest_beyan ogelerini continuity.json'a terfi ettirir."""
+    import _sureklilik
+    film = _ortak.film_yolu(a.film)
+    adlar = None if (getattr(a, "tumu", False) or not getattr(a, "id", None)) else list(a.id)
+    sonuc = _sureklilik.onerileri_terfi_et(film, adlar=adlar, yaz=bool(getattr(a, "yaz", False)))
+    _cikti(
+        a,
+        sonuc,
+        f"{len(sonuc['eklenen'])} oge terfi"
+        + (" edildi" if sonuc.get("yazildi") else " adayi (kaydetmek icin --yaz)")
+        + (f", {len(sonuc['atlanan'])} atlandi" if sonuc.get("atlanan") else ""),
+    )
+
+
+def k_lining(a):
+    """Script Lining & Coverage Map uretir (_lining modulu lazy-import edilir)."""
+    try:
+        import _lining
+    except ImportError:
+        _ortak.hata("_lining modulu henuz yuklu degil", 2)
+    film = _ortak.film_yolu(a.film)
+    yaz = bool(getattr(a, "yaz", False))
+    if yaz and hasattr(_lining, "lining_yaz"):
+        _, sonuc = _lining.lining_yaz(film)
+    elif hasattr(_lining, "lining_hesapla"):
+        sonuc = _lining.lining_hesapla(film)
+    else:
+        fn = getattr(_lining, "lining_uret", None) or getattr(_lining, "coverage_map_uret", None) or getattr(_lining, "olustur", None)
+        if fn is None:
+            _ortak.hata("_lining modulunde uygun uretim fonksiyonu bulunamadi", 2)
+        sonuc = fn(film, yaz=yaz)
+    sahneler = (sonuc or {}).get("sahneler") or []
+    eksik = sum(int(s.get("eksik_beat_sayisi") or 0) for s in sahneler if isinstance(s, dict))
+    _cikti(a, sonuc, f"{len(sahneler)} sahne coverage map ({eksik} eksik beat)" + (" yazildi" if yaz else ""))
+
+
+def k_geri_al(a):
+    """senaryo.json.v1.bak veya continuity.json.v1.bak yedegini geri yukler."""
+    film = _ortak.film_yolu(a.film)
+    try:
+        sonuc = _senaryo.geri_al(film, hedef=a.hedef)
+    except (FileNotFoundError, ValueError) as exc:
+        _ortak.hata(str(exc), 2)
+    _cikti(a, sonuc, f"{a.hedef} geri yuklendi: {sonuc['dosya']} <- {sonuc['yedek']}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
@@ -532,7 +586,13 @@ def main(argv=None):
     p = alt.add_parser("sinopsis"); p.add_argument("film"); p.add_argument("--yeniden", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("sahneler"); p.add_argument("film"); p.add_argument("--yeniden", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("senaryo"); p.add_argument("film"); p.add_argument("--sahne", type=int); p.add_argument("--not", dest="not_", default="")
+    p.add_argument("--gecis", type=int, choices=[1, 2], default=2)
     p.add_argument("--yeniden", action="store_true"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("oneri-terfi"); p.add_argument("film"); p.add_argument("--tumu", action="store_true")
+    p.add_argument("--id", action="append", default=[]); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("lining"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("geri-al"); p.add_argument("film"); p.add_argument("--hedef", choices=["senaryo", "continuity"], required=True)
+    p.add_argument("--json", action="store_true")
     p = alt.add_parser("plan-taslagi"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("ses-taslagi"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p.add_argument("--cue-olarak-uygula", dest="cue_olarak_uygula", action="store_true")
@@ -557,6 +617,7 @@ def main(argv=None):
     if a.komut == "onayla" and a.halka == "senaryo":
         return k_onayla_senaryo(a)
     {"anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
+     "oneri-terfi": k_oneri_terfi, "lining": k_lining, "geri-al": k_geri_al,
      "baglanti": k_baglanti, "sureklilik": k_sureklilik, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
 
 
