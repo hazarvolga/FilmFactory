@@ -493,7 +493,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
       )}
 
       {glbInspect && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<div className="muted" role="status">3B gorunum yukleniyor...</div>}>
           <GlbViewerModal
             slug={slug}
             title={glbInspect.title}

@@ -26,6 +26,7 @@ router = APIRouter(tags=["blender"])
 BLENDER_ENGINES = ("eevee", "cycles")
 BLENDER_CODECS = ("h264", "hevc10", "prores")
 POLYHAVEN_TYPES = ("hdri", "texture", "model")
+POLYHAVEN_IMPORT_TIMEOUT_S = 600.0  # 8k HDRI indirmeleri buyuk; ag yeniden denemeleri dahil
 SHOT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 LOCATION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 ASSET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -423,7 +424,7 @@ async def polyhaven_import(slug: str, body: PolyHavenImportRequest) -> dict[str,
         res_clean,
         "--json",
     ]
-    code, out, err = await runner.run_capture("blender", argv, timeout=120.0)
+    code, out, err = await runner.run_capture("blender", argv, timeout=POLYHAVEN_IMPORT_TIMEOUT_S)
     parsed = _parse_json_output(out)
     if code != 0 or parsed is None:
         raise HTTPException(

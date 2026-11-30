@@ -98,3 +98,33 @@ def test_sureklilik_refleri_tam_sahne_ve_mekan_plakasini_dislar(tmp_path):
     refs = blender_kopru._sureklilik_refleri(film, shot, cont)
     rels = [r.relative_to(film.resolve()).as_posix() for r in refs]
     assert rels == ["01_bible/referans/karakter/kahraman.png", "01_bible/referans/nesne/gemi.png"]
+
+
+def test_kareler_boya_none_flux_yolu_son_kare_ilk_kareyi_ref_alir(tmp_path, monkeypatch):
+    """P2-8: boya enjekte edilmediginde gercek `_flux_boya` yolu: ilk kare refs ile, son kare ilk boyali kareyi ilk ref alir."""
+    film = _film_hazirla(tmp_path, glb_ekle=True)
+    cagrilar = []
+
+    def sahte_flux(ham, hedef, w, h, istem, seed, refs=None):
+        cagrilar.append((ham.name, hedef, istem, refs))
+        hedef.write_bytes(b"PAINTED")
+
+    monkeypatch.setattr(blender_kopru, "_flux_boya", sahte_flux)
+
+    def fake_blender(_cmd, job):
+        d = Path(job["frames_dir"])
+        (d / "frame_00001.png").write_bytes(b"PNG1")
+        (d / "frame_00002.png").write_bytes(b"PNG2")
+        return 0, "", ""
+
+    blender_kopru.kareler(film, "sc01_sh01", seed=5, calistir=fake_blender)
+
+    assert len(cagrilar) == 2
+    (_, hedef_ilk, istem_ilk, refs_ilk), (_, _, istem_son, refs_son) = cagrilar
+    assert refs_son[0] == hedef_ilk                       # son kare: ilk boyali kare birinci ref
+    assert len(refs_son) <= 3
+    assert "strictly preserve" in istem_son and "strictly preserve" not in istem_ilk
+    assert refs_ilk is not None
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    assert sl["shots"][0]["keyframe"].endswith("__b3d_ilk__s5.png")
+    assert sl["shots"][0]["end_keyframe"].endswith("__b3d_son__s5.png")

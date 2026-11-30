@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,6 +24,9 @@ API_TABAN = "https://api.polyhaven.com"
 SAYFA_TABAN = "https://polyhaven.com/a"
 USER_AGENT = "FilmFactory/3.0"
 VARSAYILAN_ZAMAN_ASIMI = 30
+DENEME_SAYISI = 3
+GERI_CEKILME_TABAN_S = 1.0  # 1s, 2s, ... (ustel)
+PARCA_BOYUTU = 1024 * 1024  # indirme akis parcasi (1 MiB)
 
 # Kullanici dostu tekil/cogul tur adlari -> (normalize_tur, api_t_parametresi)
 TUR_ESLEME = {
@@ -83,15 +87,80 @@ def _url_guvenli_mi(url: str) -> bool:
     return p.scheme in ("https", "http") and bool(p.netloc)
 
 
+def _uyku(saniye: float) -> None:
+    time.sleep(saniye)
+
+
+def _gecici_hata_mi(exc: BaseException) -> bool:
+    """Gecici (yeniden denenebilir) ag hatasi mi? 4xx (429 haric) kalici sayilir."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code >= 500 or exc.code == 429
+    return isinstance(exc, (urllib.error.URLError, OSError))
+
+
+def _yeniden_dene(islem, url: str):
+    """`islem()` gecici hatada geri cekilmeyle DENEME_SAYISI kez denenir."""
+    son_hata: BaseException | None = None
+    for deneme in range(DENEME_SAYISI):
+        try:
+            return islem()
+        except (urllib.error.URLError, OSError) as exc:
+            son_hata = exc
+            if not _gecici_hata_mi(exc) or deneme == DENEME_SAYISI - 1:
+                break
+            _uyku(GERI_CEKILME_TABAN_S * (2**deneme))
+    raise PolyHavenHatasi(f"Poly Haven istegi basarisiz ({url}): {son_hata}") from son_hata
+
+
 def _getir_bayt(url: str, timeout: int = VARSAYILAN_ZAMAN_ASIMI) -> bytes:
     if not _url_guvenli_mi(url):
         raise PolyHavenHatasi(f"Gecersiz URL: {url!r}")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
+
+    def _islem() -> bytes:
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
             return resp.read()
-    except (urllib.error.URLError, OSError) as exc:
-        raise PolyHavenHatasi(f"Poly Haven istegi basarisiz ({url}): {exc}") from exc
+
+    return _yeniden_dene(_islem, url)
+
+
+def _indir_dosyaya(url: str, hedef: Path, timeout: int = VARSAYILAN_ZAMAN_ASIMI) -> int:
+    """URL'yi parca parca diske akitir (RAM'e tamamini almaz); atomik yer degistirir.
+
+    Gecici hatada 3 kez dener; her basarisiz denemede/hatada kismi dosya silinir.
+    Donus: yazilan bayt sayisi.
+    """
+    if not _url_guvenli_mi(url):
+        raise PolyHavenHatasi(f"Gecersiz URL: {url!r}")
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    hedef.parent.mkdir(parents=True, exist_ok=True)
+
+    def _islem() -> int:
+        tmp_yol = None
+        toplam = 0
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+                with tempfile.NamedTemporaryFile(mode="wb", dir=hedef.parent, delete=False) as f:
+                    tmp_yol = f.name
+                    while True:
+                        parca = resp.read(PARCA_BOYUTU)
+                        if not parca:
+                            break
+                        f.write(parca)
+                        toplam += len(parca)
+                    f.flush()
+                    os.fsync(f.fileno())
+            os.replace(tmp_yol, hedef)
+            return toplam
+        except BaseException:
+            if tmp_yol and os.path.exists(tmp_yol):
+                try:
+                    os.unlink(tmp_yol)
+                except OSError:
+                    pass
+            raise
+
+    return _yeniden_dene(_islem, url)
 
 
 def _getir_json(url: str, fetch=None) -> dict:
@@ -411,11 +480,14 @@ def indir(
     if not hedef.is_relative_to(taban):
         raise ValueError(f"Guvenli olmayan hedef yolu: {hedef}")
 
-    ham_bayt = indirici(bilgi["url"]) if indirici is not None else _getir_bayt(bilgi["url"])
-    if not isinstance(ham_bayt, (bytes, bytearray)):
-        raise PolyHavenHatasi("Indirici bytes donmelidir")
-
-    _atomik_bayt_yaz(hedef, bytes(ham_bayt))
+    if indirici is not None:
+        ham_bayt = indirici(bilgi["url"])
+        if not isinstance(ham_bayt, (bytes, bytearray)):
+            raise PolyHavenHatasi("Indirici bytes donmelidir")
+        _atomik_bayt_yaz(hedef, bytes(ham_bayt))
+        yazilan = len(ham_bayt)
+    else:
+        yazilan = _indir_dosyaya(bilgi["url"], hedef)
 
     rel_yol = hedef.relative_to(film_yol).as_posix()
     sayfa_url = f"{SAYFA_TABAN}/{temiz_id}"
@@ -442,7 +514,7 @@ def indir(
         "dosya_adi": dosya_adi,
         "local_path": rel_yol,
         "dosya_yolu": str(hedef),
-        "boyut": len(ham_bayt),
+        "boyut": yazilan,
         "license": "CC0 1.0",
         "commercial_ok": True,
         "rights_path": str(rights_yol),

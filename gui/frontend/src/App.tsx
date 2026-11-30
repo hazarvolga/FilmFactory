@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
 import { JobsModal } from './components/JobsModal';
 import { NewFilmModal } from './components/NewFilmModal';
 import { TopBar } from './components/TopBar';
 import { DEFAULT_STAGE, useRoute } from './hooks/useRoute';
-import { FilmWorkspace } from './pages/FilmWorkspace';
 import { KurulumPage } from './pages/KurulumPage';
 import { PanoPage } from './pages/PanoPage';
 import { ProjelerPage } from './pages/ProjelerPage';
 import type { JobSummary, ProjectSummary, TelemetryData } from './types';
+
+const FilmWorkspace = lazy(() => import('./pages/FilmWorkspace').then((m) => ({ default: m.FilmWorkspace })));
 
 const SCANNED_KEY = 'ff.kurulum.goruldu';
 const DETAIL_KEY = 'ff.ayrinti';
@@ -109,10 +110,12 @@ export default function App() {
         onToggleDetail={toggleDetail} onNavigate={go} onOpenJobs={() => { loadJobs(); setJobsOpen(true); }} />
 
       {route.page === 'film' ? (
-        <FilmWorkspace slug={route.slug} stage={route.stage}
-          onStage={(stage) => go({ page: 'film', slug: route.slug, stage })}
-          telemetry={telemetry} notify={notify} onJobsChanged={loadJobs} onProjectsChanged={loadProjects}
-          jobDoneTick={jobDoneTick} />
+        <Suspense fallback={<main className="page-body"><p className="muted">Film calisma alani yukleniyor...</p></main>}>
+          <FilmWorkspace slug={route.slug} stage={route.stage}
+            onStage={(stage) => go({ page: 'film', slug: route.slug, stage })}
+            telemetry={telemetry} notify={notify} onJobsChanged={loadJobs} onProjectsChanged={loadProjects}
+            jobDoneTick={jobDoneTick} />
+        </Suspense>
       ) : (
         <main className="page-body">
           {route.page === 'kurulum' && (

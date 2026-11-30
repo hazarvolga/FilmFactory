@@ -1374,6 +1374,24 @@ def _bpy_kamera_anim_kur(scene, cam_cfg: dict, shot_id: str) -> None:
         cam_obj.keyframe_insert(data_path="rotation_euler", frame=fr)
 
 
+def _bpy_varlik_ekle(ch: dict) -> None:
+    """Insan olmayan varlik: glb_path varsa GLB ice aktarilir, yoksa kure yer tutucu."""
+    import bpy  # type: ignore[import-not-found]
+
+    loc = ch.get("location") or [0.0, 0.0, 0.0]
+    bx, by, bz = float(loc[0]), float(loc[1]), float(loc[2])
+    glb_path = ch.get("glb_path")
+    if glb_path and Path(glb_path).is_file():
+        onceki = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=str(glb_path))
+        for ob in bpy.data.objects:
+            if ob not in onceki and ob.parent is None:
+                ob.location = (bx, by, bz)
+        return
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.55, location=(bx, by, bz + 0.6))
+    bpy.context.active_object.name = f"Char_{ch.get('id', 'entity')}"
+
+
 def _bpy_plan_sahnesi_kur(job: dict) -> None:
     import bpy  # type: ignore[import-not-found]
 
@@ -1416,10 +1434,7 @@ def _bpy_plan_sahnesi_kur(job: dict) -> None:
         if ch.get("tur") == "insan":
             _bpy_insan_silueti_ekle(scene, ch)
         else:
-            loc = ch.get("location") or [0.0, 0.0, 0.0]
-            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.55, location=(float(loc[0]), float(loc[1]), float(loc[2]) + 0.6))
-            ob = bpy.context.active_object
-            ob.name = f"Char_{ch.get('id', 'entity')}"
+            _bpy_varlik_ekle(ch)
 
     # Plan kamerasi + animasyon
     _bpy_kamera_anim_kur(scene, job.get("camera") or {}, str(job.get("shot_id") or "shot"))

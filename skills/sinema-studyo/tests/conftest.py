@@ -1,5 +1,6 @@
 """Ortak test kurulumu: iskelet hatti varsayilan KAPALI (testler gercek Chrome render'i ya da model cagirmasin).
 Gercek hazirlik/render deneyen testler `@pytest.mark.iskelet_gercek` ile isaretlenir."""
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "zenginlestir_gercek: oto._zenginlestir_kimlik'in gercek govdesini sinar (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "ffmpeg_gerekli: PATH'te ffmpeg yoksa atlanir")
     config.addinivalue_line("markers", "three_gerekli: kokte node_modules/three yoksa atlanir (CI'da `npm ci` kurar)")
+    config.addinivalue_line("markers", "blender: gercek headless Blender calistirir; Blender ikilisi VE FF_BLENDER_TESTS=1 yoksa atlanir")
 
 
 def _three_var_mi():
@@ -21,8 +23,22 @@ def _three_var_mi():
     return _kod_mimari.three_yolu() is not None
 
 
+def _blender_testi_acik_mi():
+    if os.environ.get("FF_BLENDER_TESTS") != "1":
+        return False
+    import _blender_sahne_kur
+    return _blender_sahne_kur.blender_bul() is not None
+
+
 def pytest_collection_modifyitems(config, items):
     ffmpeg_yok = shutil.which("ffmpeg") is None
+    blender_kapali = None
+    for item in items:
+        if item.get_closest_marker("blender"):
+            if blender_kapali is None:
+                blender_kapali = not _blender_testi_acik_mi()
+            if blender_kapali:
+                item.add_marker(pytest.mark.skip(reason="gercek Blender testi: FF_BLENDER_TESTS=1 ve Blender ikilisi gerekir"))
     three_yok = None
     for item in items:
         if ffmpeg_yok and item.get_closest_marker("ffmpeg_gerekli"):
