@@ -13,24 +13,27 @@ interface Props {
 /** One-click Blender first+last frame render -> FLUX photorealistic paint -> binds keyframe & end_keyframe. */
 export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStarted }: Props) {
   const [running, setRunning] = useState(false);
+  const [lastSeed, setLastSeed] = useState<number | null>(null);
   const [busyNotice, setBusyNotice] = useState<string | null>(null);
   const jobSub = useJobSubscription();
 
   const run = async () => {
     setBusyNotice(null);
     setRunning(true);
+    const freshSeed = Math.floor(100 + Math.random() * 9899);
+    setLastSeed(freshSeed);
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shots/${shotId}/blender-keyframes`, {
         method: 'POST',
-        body: JSON.stringify({ seed: 42 }),
+        body: JSON.stringify({ seed: freshSeed }),
       });
       onJobStarted?.(res.job_id);
-      notify(`${shotId}: Blender 3B ilk+son kare çiziliyor ve FLUX ile boyanıyor...`);
+      notify(`${shotId}: Blender 3B ilk+son kare çiziliyor ve yeni varyasyonla (seed ${freshSeed}) boyanıyor...`);
       jobSub.subscribe(res.job_id, (ev) => {
-        if (ev.type === 'done') {
+        if (ev.type === 'done' || ev.type === 'error') {
           setRunning(false);
           if (ev.exit_code === 0) {
-            notify(`${shotId}: 3B ilk ve son kare hazırlandı (FLF2V).`);
+            notify(`${shotId}: Yeni 3B ilk+son kare hazır (seed ${freshSeed}).`);
             reload();
           } else {
             notify(`${shotId}: 3B ilk+son kare üretimi başarısız (kod ${ev.exit_code ?? '?'}). Günlüğe bakın.`);
@@ -51,7 +54,7 @@ export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStar
     <div className="shot-detail-section">
       <div className="sidebar-label">3B Blockout → FLUX İlk + Son Kare</div>
       <p className="hint" style={{ marginBottom: 6 }}>
-        Plana bağlı .glb modelinden Blender kamera açısıyla ilk ve son kareyi çekip FLUX ile fotogerçekçi boyar.
+        Her tıklamada yeni seed ile taze ilk+son kare üretir; eski görseller önbelleğe takılmaz ve aday listesinde saklanır.
       </p>
       {busyNotice && (
         <div className="banner-warn" role="status" style={{ marginBottom: 6 }}>
@@ -59,9 +62,14 @@ export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStar
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBusyNotice(null)}>Kapat</button>
         </div>
       )}
-      <button type="button" className="btn btn-sm btn-accent" disabled={running} onClick={run}>
-        {running ? '3B + FLUX üretiliyor...' : '3B’den İlk + Son Kare Üret'}
-      </button>
+      <div className="actions-row" style={{ gap: 8 }}>
+        <button type="button" className="btn btn-sm btn-accent" disabled={running} onClick={run}>
+          {running ? `3B + FLUX üretiliyor (seed ${lastSeed})...` : 'Yeni 3B İlk + Son Kare Üret'}
+        </button>
+        {running && (
+          <span className="preview-loading-track"><span className="preview-loading-bar" /></span>
+        )}
+      </div>
     </div>
   );
 }
