@@ -96,6 +96,8 @@ const blenderMesaji = (m: string): string => m
   .replace('Agir is oldugu icin onay gerekir: Durak 2 penceresinden onaylayin ya da --blender-onay ile baslatin.', 'Ağır iş olduğu için onay gerekir: Durak 2 penceresinden onaylayın.');
 
 const HIKAYE_IDS = new Set(['brief', 'sinopsis', 'sahneler', 'senaryo']);
+/** Yönetmenin kendi sözüyle onayladığı halkalar: pilot bunları onaylamaz. */
+const YONETMEN_ONAYLI_ADIMLAR = new Set(['sinopsis', 'senaryo']);
 const SUREKLILIK_IDS = new Set(['sureklilik', 'baglanti', 'kaynaklar', 'referanslar']);
 
 function groupSteps(steps: OtoStep[], activeDurak: number): { title: string; items: OtoStep[] }[] {
@@ -237,6 +239,19 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
 
   const handleStep = async () => {
     if (busy) return;
+    // Rehber yönetmen kararı bekliyorsa (örn. Ton ve stil onayı) pilot onun yerine ilerlemez: kararın sayfasına gider.
+    if (oto?.rehber_karar) {
+      notify(`Önce sizin kararınız: ${oto.rehber_karar.ad}. Onay düğmesi o sayfadadır.`);
+      onNavigateStage(oto.rehber_karar.hedef.sekme);
+      return;
+    }
+    const sonraki = (oto?.adimlar || []).find((a) => a.id === oto?.sonraki_adim);
+    // Hikâye halkası (sinopsis/senaryo) taslağı hazırsa onay YÖNETMENİNDİR: pilot onaylamaz, taslağı incelemeye götürür.
+    if (sonraki && YONETMEN_ONAYLI_ADIMLAR.has(sonraki.id) && sonraki.durum === 'hazir') {
+      notify(`${stepLabel(sonraki)} taslağı hazır. Onay sizin: Hikâye sekmesinde okuyup onaylayın (pilot onay vermez).`);
+      onNavigateStage('brief');
+      return;
+    }
     if (oto?.sonraki_adim === 'cekim') {
       openDurak2Modal();
       return;
@@ -250,12 +265,12 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
     try {
       const res = await apiFetch<{ job_id: string; brief_doldurulan?: string[] }>(`/api/projects/${encodeURIComponent(slug)}/oto/step`, {
         method: 'POST',
-        body: JSON.stringify({ onayla: true }),
+        body: JSON.stringify({ onayla: false }),
       });
       if ((res.brief_doldurulan?.length ?? 0) > 0) {
         onStateChanged();
       }
-      notify('Mevcut aşama onaylanıyor ve sonraki aşama hazırlanıyor...');
+      notify('Sonraki adım hazırlanıyor (onay vermez; onaylar sizindir)...');
       watchJob(res.job_id, true);
     } catch (err: unknown) {
       setBusy(false);
@@ -378,6 +393,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   const totalCount = activeSteps.length;
   const progressPct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
   const nextStep = allSteps.find((a) => a.id === oto.sonraki_adim) || null;
+  const incelemeAdimi = Boolean(nextStep && YONETMEN_ONAYLI_ADIMLAR.has(nextStep.id) && nextStep.durum === 'hazir');
   const d2LicenseBlocked = Boolean(d2Dry?.h3_lisans_gerekli ?? oto.h3_lisans_gerekli);
   const blenderBekliyor = oto.durum === 'duraklatildi' ? (oto.uyarilar || []).find((u) => u.startsWith('Blender cekimi onay bekliyor')) : undefined;
   const stepGroups = groupSteps(activeSteps, activeDurak);
@@ -447,7 +463,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                     <button
                       type="button"
                       className="btn btn-sm"
-                      title="GPU H3 yok · istediğiniz an durdurabilirsiniz"
+                      title="GPU H3 yok · istediğiniz an durdurabilirsiniz. Dikkat: hikâye taslaklarını kaynak=otomatik olarak onaylar; kendi onayınızı vermek için tek tek ilerleyin."
                       onClick={handleStartDurak1}
                     >
                       AI ile Üret (Durak 1)
@@ -487,15 +503,26 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                       </button>
                     </>
                   )}
-                  {oto.sonraki_adim && (
+                  {oto.sonraki_adim && oto.rehber_karar && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      aria-label={`Önce sizin kararınız: ${oto.rehber_karar.ad}`}
+                      title="Rehberin sıradaki adımı sizin onayınızı bekliyor; pilot onun yerine ilerlemez."
+                      onClick={handleStep}
+                    >
+                      Önce karar: {oto.rehber_karar.ad} ▸
+                    </button>
+                  )}
+                  {oto.sonraki_adim && !oto.rehber_karar && (
                     <button
                       type="button"
                       className="btn btn-sm"
-                      aria-label={nextStep ? `Otomatik ilerle: ${stepLabel(nextStep)} (Durak ${nextStep.durak})` : 'Otomatik ilerle: sonraki aşamaya geç'}
+                      aria-label={incelemeAdimi && nextStep ? `Taslağı incele: ${stepLabel(nextStep)} (onay sizin)` : nextStep ? `Otomatik ilerle: ${stepLabel(nextStep)} (Durak ${nextStep.durak})` : 'Otomatik ilerle: sonraki aşamaya geç'}
                       title={nextStep ? `Pilotun sıradaki adımını çalıştırır: ${stepLabel(nextStep)} (Durak ${nextStep.durak}). Onay sizindedir.` : 'Onayla ve sonraki aşamaya geç'}
                       onClick={handleStep}
                     >
-                      Otomatik ilerle ▸
+                      {incelemeAdimi ? 'Taslağı incele ▸' : 'Otomatik ilerle ▸'}
                     </button>
                   )}
                 </>

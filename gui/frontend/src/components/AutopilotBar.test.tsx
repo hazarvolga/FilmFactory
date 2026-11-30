@@ -266,3 +266,58 @@ describe('AutopilotBar Blender planı (engine=blender)', () => {
     expect(await screen.findByText('Çekim (AI / Kod / Blender)')).toBeTruthy();
   });
 });
+
+describe('AutopilotBar: onay tuzağı ve rehber kararı', () => {
+  const SENARYO_HAZIR: OtoStep[] = THIRTEEN_STEPS.map((a) => (a.id === 'senaryo' ? { ...a, durum: 'hazir' as const, kaynak: null, ozet: 'Taslak hazir, onay bekliyor' } : a))
+    .map((a) => (['baglanti', 'plan_taslagi', 'niyet', 'kaynaklar', 'referanslar', 'keyframes'].includes(a.id) ? { ...a, durum: 'bekliyor' as const } : a));
+  const BASE = { film: 'demo', durum: 'hazir' as const, aktif_durak: 1, mevcut_asama: 'senaryo', sonraki_adim: 'senaryo', sonraki_sekme: 'brief',
+    ozet: 'x', otomatik_onay_sayisi: 0, h3_lisans_gerekli: false, son_hata: null };
+
+  function izle(status: Record<string, unknown>) {
+    const posts: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      const cevap = (b: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(b) }) as Response;
+      if (url.endsWith('/api/system/quality-policy')) return cevap({ prova_katman: 'kilit' });
+      if (init?.method === 'POST') { posts.push({ url, body: JSON.parse(String(init.body || '{}')) }); return cevap({ ok: true, job_id: 'j1' }); }
+      if (url.endsWith('/oto')) return cevap(status);
+      return cevap({});
+    }));
+    return posts;
+  }
+
+  it('senaryo taslağı hazırken "Otomatik ilerle" onay GÖNDERMEZ: Hikâye sekmesine götürür ve onayın yönetmene ait olduğunu söyler', async () => {
+    const posts = izle({ ...BASE, adimlar: SENARYO_HAZIR });
+    const onNavigateStage = vi.fn();
+    const notify = vi.fn();
+    render(<AutopilotBar slug="demo" refreshTick={0} onNavigateStage={onNavigateStage} onJobStarted={vi.fn()} onStateChanged={vi.fn()} notify={notify} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Taslağı incele: Senaryo (onay sizin)' }));
+    expect(screen.queryByRole('button', { name: /Otomatik ilerle/ })).toBeNull();
+    expect(posts.filter((p) => p.url.endsWith('/oto/step'))).toHaveLength(0);
+    expect(onNavigateStage).toHaveBeenCalledWith('brief');
+    expect(notify).toHaveBeenCalledWith(expect.stringMatching(/onay.*sizin|yönetmen/i));
+  });
+
+  it('taslak üretilecek adımda istek onayla:false gider ve otomatik_onay hiç gönderilmez', async () => {
+    const adimlar = THIRTEEN_STEPS.map((a) => (a.id === 'sahneler' ? { ...a, durum: 'bekliyor' as const } : a));
+    const posts = izle({ ...BASE, mevcut_asama: 'sahneler', sonraki_adim: 'sahneler', adimlar });
+    render(<AutopilotBar slug="demo" refreshTick={0} onNavigateStage={vi.fn()} onJobStarted={vi.fn()} onStateChanged={vi.fn()} notify={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Otomatik ilerle/ }));
+    await waitFor(() => expect(posts.some((p) => p.url.endsWith('/oto/step'))).toBe(true));
+    const govde = posts.find((p) => p.url.endsWith('/oto/step'))!.body;
+    expect(govde.onayla).toBe(false);
+    expect(govde).not.toHaveProperty('otomatik_onay');
+  });
+
+  it('rehber yönetmen kararı bekliyorsa pilot ilerlemez: "Önce karar" düğmesi kararın sayfasına götürür', async () => {
+    const posts = izle({ ...BASE, adimlar: THIRTEEN_STEPS,
+      rehber_karar: { adim: 'gorsel_kurallar', ad: 'Ton ve stil', ozet: 'onay bekliyor', onay_eylem: 'Ton ve stili onayla', hedef: { sekme: 'mimari', alt: 'rules' } } });
+    const onNavigateStage = vi.fn();
+    render(<AutopilotBar slug="demo" refreshTick={0} onNavigateStage={onNavigateStage} onJobStarted={vi.fn()} onStateChanged={vi.fn()} notify={vi.fn()} />);
+    const dugme = await screen.findByRole('button', { name: 'Önce sizin kararınız: Ton ve stil' });
+    expect(screen.queryByRole('button', { name: /Otomatik ilerle/ })).toBeNull();
+    await userEvent.click(dugme);
+    expect(onNavigateStage).toHaveBeenCalledWith('mimari');
+    expect(posts.filter((p) => p.url.endsWith('/oto/step'))).toHaveLength(0);
+  });
+});

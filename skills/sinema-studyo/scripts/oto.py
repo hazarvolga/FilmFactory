@@ -2337,9 +2337,11 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
     return 0, son
 
 
-def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
+def adim(film, onayla=False, not_="", dry_run=False, calistir=None, otomatik_onay=False):
     """Mevcut asamayi (istenirse) onaylar ve yalnizca tek bir sonraki adimi hazirlar.
-    Sinopsis/senaryo icin yalniz taslak uretilir (onay yonetmenin dugmesiyle); diger Durak 1 adimlari tam yurutulur."""
+    Sinopsis/senaryo icin yalniz taslak uretilir (onay yonetmenin dugmesiyle); diger Durak 1 adimlari tam yurutulur.
+    KORUMA: sinopsis/senaryo onayi yalniz yonetmen sozuyle (`not_`) ya da ACIK `otomatik_onay=True` ile kaydedilir;
+    yalniz `onayla=True` (GUI "Otomatik ilerle" gibi) hikaye halkasini ONAYLAMAZ, taslak uretir ve yonetmene birakir."""
     film = Path(film).resolve()
     runner_fn = calistir or _sinema_calistir
     if not dry_run:
@@ -2352,7 +2354,16 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
     hikaye_halkasi = ("sinopsis", "senaryo")
     adim_durak23 = ("muzik", "sfx", "kurgu", "lisans")
     plan = []   # (adim_id, kip): onay | ilk | tam | durak23
-    if onayla and hedef["id"] in hikaye_halkasi and hedef["durum"] == "hazir":
+    yonetmen_sozu = bool((not_ or "").strip())
+    onayla_etkin = bool(onayla and (yonetmen_sozu or otomatik_onay))
+    bekle_uyari = None
+    if onayla and not onayla_etkin and hedef["id"] in hikaye_halkasi:
+        bekle_uyari = (f"{hedef['ad']} onayi yonetmene kalir: otomatik ilerleme onay vermez. "
+                       "Taslagi okuyup Hikaye sekmesinden onaylayin.")
+    onayla = onayla_etkin
+    if bekle_uyari and hedef["id"] in hikaye_halkasi and hedef["durum"] == "hazir":
+        pass    # taslak hazir ve onay yonetmende: yapilacak is yok
+    elif onayla and hedef["id"] in hikaye_halkasi and hedef["durum"] == "hazir":
         plan.append((hedef["id"], "onay"))
         idx = rapor["adimlar"].index(hedef)
         sonrakiler = rapor["adimlar"][idx + 1:]
@@ -2390,9 +2401,13 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
                 if not secili:
                     onizleme.append({"adim": aid, "komut": ["oto", aid], "durum": "planlandi"})
         rapor["calistirilan"] = onizleme
+        if bekle_uyari:
+            rapor["uyarilar"] = [bekle_uyari]
         return 0, rapor
 
     calistirilan, uyarilar = [], []
+    if bekle_uyari:
+        uyarilar.append(bekle_uyari)
     hata_msg = None
     for aid, kip in plan:
         if kip == "onay":
@@ -2519,6 +2534,7 @@ def main(argv=None):
 
     p = alt.add_parser("adim"); p.add_argument("film")
     p.add_argument("--onayla", action="store_true"); p.add_argument("--not", dest="not_", default="")
+    p.add_argument("--otomatik-onay", action="store_true", help="--not olmadan sinopsis/senaryo onayini kaynak=otomatik kaydeder (yonetmen onayi yerine GECMEZ; acik izin)")
     p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", dest="as_json", action="store_true")
 
     p = alt.add_parser("durdur"); p.add_argument("film"); p.add_argument("--json", dest="as_json", action="store_true")
@@ -2545,7 +2561,7 @@ def main(argv=None):
         rc, rapor = baslat(film, durak=a.durak, dry_run=a.dry_run, katman=a.katman, adim=a.adim, boyut=a.boyut,
                           blender_sahne=a.blender_sahne, yeniden_dene=a.yeniden_dene, blender_onay=a.blender_onay)
     elif a.komut == "adim":
-        rc, rapor = adim(film, onayla=a.onayla, not_=a.not_, dry_run=a.dry_run)
+        rc, rapor = adim(film, onayla=a.onayla, not_=a.not_, dry_run=a.dry_run, otomatik_onay=a.otomatik_onay)
     elif a.komut == "durdur":
         rc, rapor = durdur(film)
     else:

@@ -154,7 +154,7 @@ def test_adim_senaryo_recognizes_detay_and_auto_approves_without_looping(tmp_pat
             return 0, json.dumps({"temiz": True, "sorunlar": [], "yeni_oneriler": []}), ""
         return 0, "ok", ""
 
-    rc, r = oto.adim(film, onayla=True, calistir=fake_runner)
+    rc, r = oto.adim(film, onayla=True, otomatik_onay=True, calistir=fake_runner)    # acik izin: eski otomatik onay davranisi
     assert rc == 0
     assert next(x for x in r["adimlar"] if x["id"] == "senaryo")["durum"] == "tamam"
     assert next(x for x in r["adimlar"] if x["id"] == "baglanti")["durum"] == "tamam"

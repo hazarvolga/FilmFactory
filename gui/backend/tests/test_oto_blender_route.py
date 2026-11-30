@@ -55,3 +55,47 @@ def test_blender_onay_acikca_verilince_argv_e_gecer(monkeypatch):
 def test_blender_onay_durak1de_gecmez(monkeypatch):
     _, _, argvler = _baslat(monkeypatch, {"durak": 1, "dry_run": False, "blender_onay": True})
     assert "--blender-onay" not in " ".join(argvler[0] if argvler else [])
+
+
+# ---- Pilot "Otomatik ilerle": onay tuzagi ve rehber karari ----
+def _adim_argvleri(monkeypatch, govde):
+    argvler = []
+
+    async def sahte(_cmd, argv, **_kw):
+        argvler.append(list(argv))
+        return type("J", (), {"job_id": "j1"})()
+
+    monkeypatch.setattr(oto_route.runner, "start_job", sahte)
+    monkeypatch.setattr(oto_route, "brief_autofill", lambda _s: [])
+    r = client.post(f"/api/projects/{NEW_FILM}/oto/step", json=govde)
+    return r, argvler
+
+
+def test_oto_step_varsayilan_onay_vermez(monkeypatch):
+    r, argvler = _adim_argvleri(monkeypatch, {})
+    assert r.status_code == 200
+    assert "--onayla" not in argvler[0] and "--otomatik-onay" not in argvler[0]
+
+
+def test_oto_step_onayla_tek_basina_otomatik_onay_izni_degildir(monkeypatch):
+    _, argvler = _adim_argvleri(monkeypatch, {"onayla": True})
+    assert "--onayla" in argvler[0] and "--otomatik-onay" not in argvler[0]
+
+
+def test_oto_step_otomatik_onay_yalniz_acik_izinle_gecer(monkeypatch):
+    _, argvler = _adim_argvleri(monkeypatch, {"onayla": True, "otomatik_onay": True})
+    assert "--otomatik-onay" in argvler[0]
+
+
+def test_oto_durum_rehberin_yonetmen_kararini_bildirir(monkeypatch):
+    akis = {"simdi": "gorsel_kurallar", "adimlar": [{"id": "gorsel_kurallar", "ad": "Ton ve stil", "ozet": "onay bekliyor",
+            "onay": True, "onay_eylem": "Ton ve stili onayla", "hedef": {"sekme": "mimari", "alt": "rules"}}]}
+    monkeypatch.setattr(oto_route._akis, "hesapla", lambda _f: akis)
+    obj = client.get(f"/api/projects/{NEW_FILM}/oto").json()
+    assert obj["rehber_karar"]["adim"] == "gorsel_kurallar" and obj["rehber_karar"]["hedef"]["sekme"] == "mimari"
+
+
+def test_oto_durum_rehber_karar_gerektirmiyorsa_alan_yoktur(monkeypatch):
+    akis = {"simdi": "sahneler", "adimlar": [{"id": "sahneler", "ad": "Sahneler", "ozet": "", "onay": False, "onay_eylem": "", "hedef": {}}]}
+    monkeypatch.setattr(oto_route._akis, "hesapla", lambda _f: akis)
+    assert "rehber_karar" not in client.get(f"/api/projects/{NEW_FILM}/oto").json()

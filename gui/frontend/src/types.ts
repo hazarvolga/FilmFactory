@@ -513,6 +513,8 @@ export interface OtoStatus {
   adimlar: OtoStep[];
   uyarilar?: string[];
   son_hata: string | null;
+  /** Rehberin "şimdi" adımı yönetmen kararı bekliyorsa (örn. Ton ve stil onayı); pilot onun yerine ilerlemez. */
+  rehber_karar?: { adim: string; ad: string; ozet: string; onay_eylem: string; hedef: { sekme: string; alt?: string; hikaye_sekmesi?: string } };
 }
 
 /** kod 'mimari' (three.js) plan parametreleri; bos alanlar sablon varsayilanini kullanir. */

@@ -182,7 +182,7 @@ def test_adim_tek_adim_yeni_adimlari_da_yurutur(tmp_path):
     film = _seed_film(tmp_path)
     run, calls, _ = _faz_a_runner(film)
     for _ in range(30):
-        rc, r = oto.adim(film, onayla=True, calistir=run)
+        rc, r = oto.adim(film, onayla=True, otomatik_onay=True, calistir=run)    # acik izin: tek tus otomatik mod
         assert rc == 0, r.get("son_hata")
         if all(x["durum"] == "tamam" for x in r["adimlar"] if x["durak"] == 1):
             break

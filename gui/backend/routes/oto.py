@@ -26,6 +26,7 @@ from ..guards import (
 from ..runner import runner
 from ..telemetry import collect_telemetry
 
+import _akis  # skill module (on sys.path via brief_draft)  # isort: skip
 import _ortak  # skill module (on sys.path via brief_draft)  # isort: skip
 
 logger = logging.getLogger(__name__)
@@ -44,8 +45,10 @@ class OtoStartRequest(BaseModel):
 
 
 class OtoStepRequest(BaseModel):
-    onayla: bool = True
+    # KORUMA: varsayilan onay YOK. `onayla` tek basina sinopsis/senaryoyu onaylamaz (yonetmen sozu `not_` ya da acik `otomatik_onay` gerekir).
+    onayla: bool = False
     not_: str = ""
+    otomatik_onay: bool = False
 
 
 def _parse_oto_json(out: str) -> dict[str, Any]:
@@ -83,6 +86,12 @@ async def get_oto_status(slug: str) -> dict[str, Any]:
         obj["son_hata"] = None      # brief sonradan dolduruldu: eski hata basligi kalmasin
         if obj.get("durum") == "hata":
             obj["durum"] = "hazir"
+    # Rehber ile pilot tek sirayi izler: rehberin "simdi" adimi yonetmen karari bekliyorsa pilot onun yerine ilerlemez.
+    akis = await asyncio.to_thread(_akis.hesapla, get_project_dir(slug))
+    simdi = next((a for a in akis.get("adimlar", []) if a.get("id") == akis.get("simdi")), None)
+    if simdi and simdi.get("onay"):
+        obj["rehber_karar"] = {"adim": simdi["id"], "ad": simdi["ad"], "ozet": simdi.get("ozet", ""),
+                               "onay_eylem": simdi.get("onay_eylem", ""), "hedef": simdi.get("hedef", {})}
     return obj
 
 
@@ -154,6 +163,8 @@ async def step_oto(slug: str, body: OtoStepRequest) -> dict[str, Any]:
     argv = ["adim", film_arg(slug), "--json"]
     if body.onayla:
         argv.append("--onayla")
+    if body.onayla and body.otomatik_onay:
+        argv.append("--otomatik-onay")
     if body.not_.strip():
         argv.extend(["--not", body.not_.strip()])
 
