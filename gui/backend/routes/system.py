@@ -646,6 +646,17 @@ _MCP_TOOLS_SUMMARY = [
     ("oto_adim", "Otomatik pilotta bekleyen adımı onayla ve ilerlet"),
     ("oto_durdur", "Çalışan otomatik pilotu temiz biçimde durdur"),
     ("kadro_glb_yukle", "Diskteki .glb modelini kadro kaydına yükle"),
+    ("look_dna_getir", "Projenin Look DNA kaydını ve kilit durumunu oku"),
+    ("look_dna_kilitle", "Look DNA'yı yönetmen onayıyla kilitle"),
+    ("kurtarma_plani", "Başarısız çekim için minimal fark kurtarma planı"),
+    ("pickup_listele", "Pickup (ek çekim) kuyruğunu listele"),
+    ("pickup_ekle", "Pickup kuyruğuna ek çekim ekle"),
+    ("pickup_guncelle", "Pickup durumunu güncelle"),
+    ("kapilar_raporu", "Dört üretim kapısı raporu (süreklilik, miks, teslim, lisans)"),
+    ("blender_set_kur", "Mekan için Blender Master Set kur (GPU, yönetmen onayı)"),
+    ("blender_sahne_kur", "Plan için Blender sahnesi kur (GPU, yönetmen onayı)"),
+    ("polyhaven_ara", "Poly Haven CC0 HDRI/doku ara"),
+    ("polyhaven_ice_aktar", "Poly Haven varlığını içe aktar ve lisansa işle"),
 ]
 
 

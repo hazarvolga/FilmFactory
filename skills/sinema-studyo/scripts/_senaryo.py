@@ -12,6 +12,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+import _gramer
 import _ortak
 import _tarif
 import _yorumcu
@@ -407,9 +408,22 @@ def sahne_detay_uret(sahne, tum, sinopsis, anlatim, ids, bilinen, gonder=None, g
             _sema_sahne_gecis1(), "sahne_gecis1", gonder, 1800,
         )
         return temizle_sahne(d, ids, gecis=1), model
-    d, model = _model([{"role": "system", "content": SISTEM_SAHNE}, {"role": "user", "content": mesaj}], _sema_sahne(ids), "sahne",
-                      gonder, 1600)
-    return temizle_sahne(d, ids, gecis=2), model
+    mesajlar = [{"role": "system", "content": SISTEM_SAHNE}, {"role": "user", "content": mesaj}]
+    d, model = _model(mesajlar, _sema_sahne(ids), "sahne", gonder, 1600)
+    sahne_ham = temizle_sahne(d, ids, gecis=2)
+    # B14: bos derinlik alani sessizce kabul edilmez; bir kez yeniden uretim istenir, yine bossa uyari baglanti'da kalir.
+    eksik = _gramer.sahne_derinlik_eksikleri({**sahne_ham, "detay": True})
+    if eksik:
+        mesajlar = mesajlar[:1] + [{"role": "user", "content": mesaj + "\nONCEKI DENEMEDE BOS KALAN ALANLAR (mutlaka doldur): "
+                                    + ", ".join(eksik)}]
+        try:
+            d2, model2 = _model(mesajlar, _sema_sahne(ids), "sahne", gonder, 1600)
+        except SystemExit:
+            return sahne_ham, model   # yeniden uretim basarisiz: ilk sahne korunur, uyari baglanti'da kalir
+        yeniden = temizle_sahne(d2, ids, gecis=2)
+        if len(_gramer.sahne_derinlik_eksikleri({**yeniden, "detay": True})) < len(eksik):
+            sahne_ham, model = yeniden, model2
+    return sahne_ham, model
 
 
 def birlestir(sahne, detay):
@@ -460,6 +474,8 @@ def baglanti(film):
         "sahne_planisiz": [s["id"] for s in sahneler if s["id"] not in planli],
         "sahne_sessiz": [s["id"] for s in sahneler if not any((s.get("ses") or {}).values())],
         "detaysiz": [s["id"] for s in sahneler if not s.get("detay")],
+        "derinlik_eksik": {s["id"]: e for s in sahneler if (e := _gramer.sahne_derinlik_eksikleri(s))},
+        "derinlik_uyarilari": _gramer.sahne_derinligi_uyarilari(film),
     }
 
 

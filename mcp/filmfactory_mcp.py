@@ -415,6 +415,119 @@ def kadro_glb_yukle(
     )
 
 
+# --- Dalga B10: look-dna, kurtarma, pickup, kapilar, blender, polyhaven -------
+
+PolyHavenTur = Literal["hdri", "texture", "model"]
+
+
+@mcp.tool()
+def look_dna_getir(slug: str) -> dict[str, Any]:
+    """Filmin Look DNA kaydını (`01_bible/look_dna.json`), doğrulama uyarılarını ve kilit durumunu döndürür."""
+    return _api("GET", f"/api/projects/{slug}/look-dna", timeout=20.0)
+
+
+@mcp.tool()
+def look_dna_kilitle(slug: str, not_: str = "") -> dict[str, Any]:
+    """Look DNA'yı kilitler. Yalnız yönetmen açıkça onay verdikten sonra çağrılır; `not_` yönetmenin sözleridir, uydurulmaz."""
+    return _api("POST", f"/api/projects/{slug}/look-dna/lock", json_body={"not_": not_}, timeout=20.0)
+
+
+@mcp.tool()
+def kurtarma_plani(slug: str, shot_id: str, hata_sinifi: str = "genel", deneme_no: int = 1) -> dict[str, Any]:
+    """Başarısız bir plan için asgari farklı yeniden deneme (kurtarma) önerisi üretir. Salt okunur; çekim başlatmaz."""
+    return _api(
+        "POST",
+        f"/api/projects/{slug}/kurtarma/plan",
+        json_body={"shot_id": shot_id, "hata_sinifi": hata_sinifi, "deneme_no": deneme_no},
+        timeout=20.0,
+    )
+
+
+@mcp.tool()
+def pickup_listele(slug: str, durum: str | None = None) -> dict[str, Any]:
+    """Pickup (ek çekim) kuyruğunu listeler; `durum` verilirse yalnız o durumdakiler gelir."""
+    params = {"durum": durum} if durum else None
+    return _api("GET", f"/api/projects/{slug}/pickup", params=params, timeout=20.0)
+
+
+@mcp.tool()
+def pickup_ekle(
+    slug: str,
+    kaynak_shot: str,
+    coverage_turu: str,
+    gerekce: str,
+    oncelik: str = "onemli",
+    hedef_sure_s: float = 3.0,
+) -> dict[str, Any]:
+    """Pickup kuyruğuna ek çekim kaydı ekler (çekimi başlatmaz). Geçerli türler için `pickup_listele` yanıtına bakın."""
+    return _api(
+        "POST",
+        f"/api/projects/{slug}/pickup",
+        json_body={
+            "kaynak_shot": kaynak_shot,
+            "coverage_turu": coverage_turu,
+            "gerekce": gerekce,
+            "oncelik": oncelik,
+            "hedef_sure_s": hedef_sure_s,
+        },
+        timeout=20.0,
+    )
+
+
+@mcp.tool()
+def pickup_guncelle(slug: str, pickup_id: str, durum: str) -> dict[str, Any]:
+    """Bir pickup kaydının durumunu günceller (geçerli durumlar `pickup_listele` yanıtındaki `gecerli_durumlar`)."""
+    return _api("PUT", f"/api/projects/{slug}/pickup/{pickup_id}", json_body={"durum": durum}, timeout=20.0)
+
+
+@mcp.tool()
+def kapilar_raporu(slug: str) -> dict[str, Any]:
+    """Dört üretim kapısı (senaryo, look, üretim, kurgu) raporunu döndürür. Salt okunur."""
+    return _api("GET", f"/api/projects/{slug}/kapilar", timeout=30.0)
+
+
+@mcp.tool()
+def blender_set_kur(slug: str, location_id: str) -> dict[str, Any]:
+    """Mekân için Blender master set kurar (GPU/RAM yoğun, arka plan işi; `is_durumu` ile izlenir).
+
+    Çağırmadan önce yönetmenden onay alın ve `filmfactory_saglik` ile RAM durumunu kontrol edin.
+    """
+    return _api("POST", f"/api/projects/{slug}/locations/{location_id}/blender-set", timeout=60.0)
+
+
+@mcp.tool()
+def blender_sahne_kur(slug: str, shot_id: str) -> dict[str, Any]:
+    """Plan için Blender sahnesini kurar (GPU/RAM yoğun, arka plan işi; `is_durumu` ile izlenir).
+
+    Çağırmadan önce yönetmenden onay alın ve `filmfactory_saglik` ile RAM durumunu kontrol edin.
+    """
+    return _api("POST", f"/api/projects/{slug}/shots/{shot_id}/blender-scene", timeout=60.0)
+
+
+@mcp.tool()
+def polyhaven_ara(tur: PolyHavenTur = "hdri", sorgu: str = "", kategori: str = "", limit: int = 20) -> dict[str, Any]:
+    """Poly Haven CC0 varlıklarını (HDRI, doku, model) arar. Salt okunur."""
+    return _api(
+        "GET",
+        "/api/polyhaven/search",
+        params={"tur": tur, "sorgu": sorgu, "kategori": kategori, "limit": limit},
+        timeout=60.0,
+    )
+
+
+@mcp.tool()
+def polyhaven_ice_aktar(
+    slug: str, asset_id: str, tur: PolyHavenTur = "hdri", cozunurluk: str = "2k"
+) -> dict[str, Any]:
+    """Poly Haven CC0 varlığını filme indirir ve `rights.json`a kaydeder. İndirme yapar: yönetmenden onay alın."""
+    return _api(
+        "POST",
+        f"/api/projects/{slug}/polyhaven/import",
+        json_body={"asset_id": asset_id, "tur": tur, "cozunurluk": cozunurluk},
+        timeout=300.0,
+    )
+
+
 def main() -> None:
     mcp.run(transport="stdio")
 

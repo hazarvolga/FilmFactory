@@ -14,6 +14,7 @@ metinlerinin listesini doner (bos liste = sorun yok).
   karmasiklik       tek planda birden fazla kamera hareketi (plan: karmasiklik_kabul) (2.6)
   motivasyon        statik olmayan kamera hareketinde camera_motivation bos (plan: motivasyon_kabul) (3.0)
   eksen_180         ayni sahnede ekran yonu (L2R<->R2L) veya bakis yonu kirilimi (plan: eksen_kabul) (3.0)
+  sahne_derinligi   detayli sahnede deger_degisimi / mizansen / blocking / chion_ses alanlari bos (B14)
   z_ekseni          genis planlarda (MLS/FS/WS/EWS) z_layers bos / flat staging (plan: z_kabul) (3.0)
 
 Kurallar kullanicinin cinema-make bilgi kutuphanesinden uyarlandi (CREDITS.md).
@@ -173,6 +174,38 @@ def deger_degisimi_uyarilari(metin):
             uyari.append(f"senaryo: sahne {no} giris/cikis degeri bos; sahnenin neyi degistirdigi yazili degil")
         elif giris.lower() == cikis.lower():
             uyari.append(f"senaryo: sahne {no} ayni degerle ('{giris}') baslayip bitiyor; deger degismeyen sahne kesilebilir")
+    return uyari
+
+
+# ---------------------------------------------------------------- B14 sahne derinligi
+DERINLIK_ALANLARI = {
+    "deger_degisimi": ("giris", "cikis", "kutuplasma"),
+    "mizansen": ("alan_derinligi", "isik_kontrasti", "kompozisyon_notu"),
+    "blocking": ("ozne_hareketi", "kamera_iliskisi", "eksen_180"),
+    "chion_ses": ("diegetik", "non_diegetik", "akuzmatik", "synchresis_ani", "eklenen_deger"),
+}
+
+
+def sahne_derinlik_eksikleri(sahne):
+    """Detayli sahnenin bos derinlik alanlari ('grup.alan' listesi). Detaysiz sahne denetlenmez."""
+    if not isinstance(sahne, dict) or not sahne.get("detay"):
+        return []
+    eksik = []
+    for grup, alanlar in DERINLIK_ALANLARI.items():
+        blok = sahne.get(grup) if isinstance(sahne.get(grup), dict) else {}
+        eksik += [f"{grup}.{a}" for a in alanlar if not str(blok.get(a) or "").strip()]
+    return eksik
+
+
+def sahne_derinligi_uyarilari(film):
+    """senaryo.json'daki detayli sahneler icin SAHNE_DERINLIGI_BOS uyarilari (yalniz uyari, engellemez)."""
+    veri = _ortak.json_oku(Path(film) / "02_senaryo" / "senaryo.json", {}) or {}
+    uyari = []
+    for s in veri.get("sahneler") or []:
+        eksik = sahne_derinlik_eksikleri(s)
+        if eksik:
+            uyari.append(f"SAHNE_DERINLIGI_BOS: sahne {s.get('no', s.get('id', '?'))} bos alanlar: {', '.join(eksik)}; "
+                         "sahne derinligi (deger degisimi, mizansen, blocking, ses) yazili degil")
     return uyari
 
 
@@ -357,6 +390,7 @@ def film_uyarilari(film, stres=True):
     if any("z_layers" in s for s in shots):
         uyari += z_ekseni_uyarilari(shots)
     uyari += ses_olayi_uyarilari(film) + karmasiklik_uyarilari(shots)
+    uyari += sahne_derinligi_uyarilari(film)
     uyari += izlenmemis_secim_uyarilari(_ortak.take_log(film))
     if stres:
         uyari += stres_uyarilari(_ortak.json_oku(film / "continuity.json", {}))
@@ -396,6 +430,7 @@ def denetle_v3(film, stres=True):
         ]
         if stres:
             gruplar.append(("stres", stres_uyarilari(_ortak.json_oku(film / "continuity.json", {}))))
+        gruplar.append(("sahne_derinligi", sahne_derinligi_uyarilari(film)))
         if dokum.exists():
             gruplar.append(("deger_degisimi", deger_degisimi_uyarilari(dokum.read_text(encoding="utf-8"))))
     for kod, liste in gruplar:

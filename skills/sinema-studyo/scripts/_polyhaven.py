@@ -311,6 +311,81 @@ def _haklar_kaydet(film: Path, kayit: dict) -> Path:
     return rights_yol
 
 
+# --- Mekan + saat bazli yerel HDRI secimi (B7 / P1-20) ---
+_HDRI_GECE_IPUCLARI = (
+    "night", "moon", "starry", "star", "midnight", "dark", "dusk", "twilight", "city_lights",
+)
+_HDRI_GUNDUZ_IPUCLARI = (
+    "day", "noon", "sunny", "sun", "clear", "cloud", "sky", "afternoon", "morning",
+    "dawn", "sunrise", "sunset", "golden", "overcast", "field", "park",
+)
+_HDRI_IC_IPUCLARI = (
+    "studio", "room", "interior", "indoor", "hall", "church", "cathedral", "loft",
+    "warehouse", "abandoned", "factory", "workshop", "lobby", "bathroom", "kitchen",
+    "bedroom", "garage", "tunnel", "cellar", "photo", "apartment", "library",
+)
+_HDRI_UZANTILAR = (".exr", ".hdr")
+
+
+def _hdri_ad_parcalari(yol: Path) -> str:
+    """HDRI yolundaki asset klasoru + dosya adini kucuk harfli aranabilir metne cevirir."""
+    return f"{yol.parent.name}_{yol.stem}".lower().replace("-", "_")
+
+
+def _ipucu_var(metin: str, ipuclari: tuple[str, ...]) -> bool:
+    parcalar = set(re.split(r"[_\W]+", metin))
+    return any(i in parcalar for i in ipuclari)
+
+
+def hdri_puani(yol: Path, gece: bool | None, ic_mekan: bool | None) -> int:
+    """HDRI adayinin mekan/saat uyum puani; yuksek = daha uygun. Ipucu yoksa nofr (0)."""
+    ad = _hdri_ad_parcalari(yol)
+    puan = 0
+    if gece is not None:
+        ad_gece = _ipucu_var(ad, _HDRI_GECE_IPUCLARI)
+        ad_gunduz = _ipucu_var(ad, _HDRI_GUNDUZ_IPUCLARI) and not ad_gece
+        if gece:
+            puan += 4 if ad_gece else (-4 if ad_gunduz else 0)
+        else:
+            puan += 4 if ad_gunduz else (-4 if ad_gece else 0)
+    if ic_mekan is not None:
+        ad_ic = _ipucu_var(ad, _HDRI_IC_IPUCLARI)
+        if ic_mekan:
+            puan += 5 if ad_ic else 0
+        else:
+            puan += -3 if ad_ic else 0
+    return puan
+
+
+def hdri_sec(adaylar: list[Path], gece: bool | None = None, ic_mekan: bool | None = None) -> Path | None:
+    """Adaylar arasindan mekan + saate en uygun HDRI'yi secer (deterministik).
+
+    gece/ic_mekan `None` ise o eksen yok sayilir. Ipucu yoksa eski siralama
+    (hdri/ klasoru, .exr, alfabetik) geri-dusus olarak kalir.
+    """
+    if not adaylar:
+        return None
+    return sorted(
+        adaylar,
+        key=lambda p: (
+            -hdri_puani(p, gece, ic_mekan),
+            0 if "hdri" in p.parts else 1,
+            0 if p.suffix.lower() == ".exr" else 1,
+            p.as_posix(),
+        ),
+    )[0]
+
+
+def yerel_hdri_bul(film: str | Path, gece: bool | None = None, ic_mekan: bool | None = None) -> str | None:
+    """`<film>/01_bible/referans/polyhaven/` altindaki indirilmis HDRI'lerden uygun olani doner."""
+    kok = Path(film) / "01_bible" / "referans" / "polyhaven"
+    if not kok.is_dir():
+        return None
+    adaylar = [p for p in kok.rglob("*") if p.is_file() and p.suffix.lower() in _HDRI_UZANTILAR]
+    secilen = hdri_sec(adaylar, gece=gece, ic_mekan=ic_mekan)
+    return str(secilen.resolve()) if secilen else None
+
+
 def indir(
     film: str | Path,
     asset_id: str,

@@ -37,6 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _karakter  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
+import _polyhaven  # noqa: E402
 
 BLENDER_APP_GLOB = "/Applications/Blender*.app/Contents/MacOS/Blender"
 BLENDER_ZAMAN_ASIMI_S = _ortak.zaman_asimi_oku("BLENDER_ZAMAN_ASIMI_S", 3600)
@@ -328,20 +329,12 @@ def set_arketipi_bul(location_id: str, loc_data: dict | str | None = None) -> st
     return "genis_arazi"
 
 
-def _polyhaven_hdri_bul(film: Path) -> str | None:
-    """<film>/01_bible/referans/polyhaven/ altinda indirilmis CC0 HDRI (.exr/.hdr) arar."""
-    kok = film / "01_bible" / "referans" / "polyhaven"
-    if not kok.is_dir():
-        return None
-    adaylar: list[Path] = []
-    for p in kok.rglob("*"):
-        if p.is_file() and p.suffix.lower() in (".exr", ".hdr"):
-            adaylar.append(p)
-    if not adaylar:
-        return None
-    # hdri/ altindaki ve .exr dosyalarina oncelik ver, deterministik sirala
-    adaylar.sort(key=lambda p: (0 if "hdri" in p.parts else 1, 0 if p.suffix.lower() == ".exr" else 1, p.as_posix()))
-    return str(adaylar[0].resolve())
+def _polyhaven_hdri_bul(film: Path, gece: bool | None = None, ic_mekan: bool | None = None) -> str | None:
+    """<film>/01_bible/referans/polyhaven/ altindaki CC0 HDRI'lerden mekan/saate uygun olani secer.
+
+    gece/ic_mekan verilmezse eski davranis (deterministik ilk aday) korunur.
+    """
+    return _polyhaven.yerel_hdri_bul(film, gece=gece, ic_mekan=ic_mekan)
 
 
 def _cozunurluk_coz(look_dna: dict) -> tuple[int, int]:
@@ -510,8 +503,8 @@ def master_set_spec_kur(film, location_id: str) -> dict:
     en_m = _float_al((layout or {}).get("en_m") if isinstance(layout, dict) else None, def_en)
     boy_m = _float_al((layout or {}).get("boy_m") if isinstance(layout, dict) else None, def_boy)
 
-    hdri_path = _polyhaven_hdri_bul(film_p)
     gece = _gece_mi(loc_data, look_dna)
+    hdri_path = _polyhaven_hdri_bul(film_p, gece=gece, ic_mekan=(arketip == "kapali_oda"))
     w, h = _cozunurluk_coz(look_dna)
 
     loc_glb = None
@@ -857,7 +850,7 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
     fps = int(sl.get("fps") or 24)
     w, h = _cozunurluk_coz(look_dna)
     gece = _gece_mi(loc_data, look_dna, shot=shot)
-    hdri_path = _polyhaven_hdri_bul(film_p)
+    hdri_path = _polyhaven_hdri_bul(film_p, gece=gece, ic_mekan=(arketip == "kapali_oda"))
 
     blend_rel = f"03_previz/blender/{sid}.blend"
     blend_abs = str((film_p / blend_rel).resolve())

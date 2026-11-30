@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "iskelet_gercek: gercek iskelet render'i / hazir() denetimi (varsayilan kapali fixture'i atlar)")
+    config.addinivalue_line("markers", "zenginlestir_gercek: oto._zenginlestir_kimlik'in gercek govdesini sinar (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "ffmpeg_gerekli: PATH'te ffmpeg yoksa atlanir")
     config.addinivalue_line("markers", "three_gerekli: kokte node_modules/three yoksa atlanir (CI'da `npm ci` kurar)")
 
@@ -58,3 +59,14 @@ def _kart_modeli_kapali(monkeypatch):
     def kapali(*_a, **_k):
         raise OSError("test: dil modeli kapali")
     monkeypatch.setattr(_kart_oner, "yerel_llm", kapali, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _pilot_zenginlestirme_kapali(request, monkeypatch):
+    """Otomatik pilotun tarif zenginlestirmesi testlerde canli MLX-Serve'i cagirmasin (gelistirici makinesinde acik olabilir,
+    model yuklenirken test dakikalarca bekler; CI'da hizli hata verdigi icin orada fark edilmez).
+    Fonksiyonun govdesini kendi sahtesiyle sinayan testler `@pytest.mark.zenginlestir_gercek` ile isaretlenir."""
+    if request.node.get_closest_marker("zenginlestir_gercek"):
+        return
+    import oto
+    monkeypatch.setattr(oto, "_zenginlestir_kimlik", lambda film, k, uyarilar: None)

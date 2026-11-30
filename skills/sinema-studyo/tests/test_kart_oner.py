@@ -8,6 +8,8 @@ import _kart_oner as ko
 import _sureklilik as su
 import oto
 
+pytestmark = pytest.mark.zenginlestir_gercek
+
 GERCEK_YEREL_LLM = ko.yerel_llm      # conftest her testte `yerel_llm`i kapatir; gercek islev burada saklanir
 
 

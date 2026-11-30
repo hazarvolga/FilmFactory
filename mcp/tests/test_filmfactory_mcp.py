@@ -325,3 +325,88 @@ def test_hikaye_uret_sahneler_yaz_cue_uygula_ve_senaryo_timeout(monkeypatch: pyt
     assert calls[3]["path"] == "/api/projects/film-x/story/ses-taslagi"
     assert calls[3]["json_body"] == {"yaz": True, "cue_uygula": True}
 
+
+
+# --- Dalga B10 araclari ------------------------------------------------------
+
+B10_ARACLARI = {
+    "look_dna_getir", "look_dna_kilitle", "kurtarma_plani", "pickup_listele", "pickup_ekle",
+    "pickup_guncelle", "kapilar_raporu", "blender_set_kur", "blender_sahne_kur",
+    "polyhaven_ara", "polyhaven_ice_aktar",
+}
+
+
+def test_b10_araclari_kayitli():
+    mod = _load_mod()
+    tools = {t.name for t in mod.mcp._tool_manager.list_tools()}
+    assert B10_ARACLARI.issubset(tools)
+
+
+def test_b10_gpu_araclari_onay_ve_ram_uyarir():
+    mod = _load_mod()
+    for fn in (mod.blender_set_kur, mod.blender_sahne_kur):
+        assert "yönetmenden onay" in fn.__doc__
+        assert "RAM" in fn.__doc__
+
+
+def test_look_dna_getir_ve_kilitle(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.look_dna_getir("f")
+    mod.look_dna_kilitle("f", "tamam")
+    assert (calls[0]["method"], calls[0]["path"]) == ("GET", "/api/projects/f/look-dna")
+    assert (calls[1]["method"], calls[1]["path"]) == ("POST", "/api/projects/f/look-dna/lock")
+    assert calls[1]["json_body"] == {"not_": "tamam"}
+
+
+def test_kurtarma_plani_govde(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.kurtarma_plani("f", "P01", "anatomi", 2)
+    assert calls[0]["path"] == "/api/projects/f/kurtarma/plan"
+    assert calls[0]["json_body"] == {"shot_id": "P01", "hata_sinifi": "anatomi", "deneme_no": 2}
+
+
+def test_pickup_araclari(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.pickup_listele("f")
+    mod.pickup_listele("f", "bekliyor")
+    mod.pickup_ekle("f", "P01", "cutaway", "ritim")
+    mod.pickup_guncelle("f", "pk1", "cekildi")
+    assert (calls[0]["method"], calls[0]["path"], calls[0]["params"]) == ("GET", "/api/projects/f/pickup", None)
+    assert calls[1]["params"] == {"durum": "bekliyor"}
+    assert calls[2]["method"] == "POST"
+    assert calls[2]["json_body"] == {
+        "kaynak_shot": "P01", "coverage_turu": "cutaway", "gerekce": "ritim",
+        "oncelik": "onemli", "hedef_sure_s": 3.0,
+    }
+    assert (calls[3]["method"], calls[3]["path"]) == ("PUT", "/api/projects/f/pickup/pk1")
+    assert calls[3]["json_body"] == {"durum": "cekildi"}
+
+
+def test_kapilar_raporu(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.kapilar_raporu("f")
+    assert (calls[0]["method"], calls[0]["path"]) == ("GET", "/api/projects/f/kapilar")
+
+
+def test_blender_araclari_yollar(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.blender_set_kur("f", "loc1")
+    mod.blender_sahne_kur("f", "P02")
+    assert (calls[0]["method"], calls[0]["path"]) == ("POST", "/api/projects/f/locations/loc1/blender-set")
+    assert (calls[1]["method"], calls[1]["path"]) == ("POST", "/api/projects/f/shots/P02/blender-scene")
+
+
+def test_polyhaven_ara_ve_ice_aktar(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.polyhaven_ara("texture", "wood", limit=5)
+    mod.polyhaven_ice_aktar("f", "kloofendal", cozunurluk="4k")
+    assert (calls[0]["method"], calls[0]["path"]) == ("GET", "/api/polyhaven/search")
+    assert calls[0]["params"] == {"tur": "texture", "sorgu": "wood", "kategori": "", "limit": 5}
+    assert (calls[1]["method"], calls[1]["path"]) == ("POST", "/api/projects/f/polyhaven/import")
+    assert calls[1]["json_body"] == {"asset_id": "kloofendal", "tur": "hdri", "cozunurluk": "4k"}

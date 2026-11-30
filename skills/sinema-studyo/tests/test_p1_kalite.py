@@ -220,6 +220,7 @@ def test_zenginlestir_genel_mekan_istemi_sahne_ogesi_yasaklar():
     assert "never add characters" in sistem and "environment" in sistem.lower()
 
 
+@pytest.mark.zenginlestir_gercek
 def test_pilot_kisa_karakter_ve_mekan_tarifini_referanstan_once_zenginlestirir(tmp_path, monkeypatch):
     film = _pilot_film(tmp_path, "kitten", tarif="Small kitten")
     cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
@@ -237,6 +238,7 @@ def test_pilot_kisa_karakter_ve_mekan_tarifini_referanstan_once_zenginlestirir(t
     assert c["characters"]["rat"]["description"].startswith("A large grey rat")
 
 
+@pytest.mark.zenginlestir_gercek
 def test_pilot_zenginlestirme_hata_verirse_eski_tarifle_devam_eder(tmp_path, monkeypatch):
     film = _pilot_film(tmp_path, "kitten", tarif="Small kitten")
 
