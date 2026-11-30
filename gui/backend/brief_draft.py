@@ -121,24 +121,31 @@ def unload_model() -> None:
 # ------------------------------------------------------------------ Senaryodan oner (ikinci taslak gecisi)
 KURGU_IDLERI = ("otomatik", "murch", "schoonmaker", "kahn", "menke", "lee-smith", "sixel", "walker", "machliss",
                 "allen", "eisenstein", "godard", "tarkovsky", "kurosawa", "fragman-evi")
-ONERI_ALANLARI = ("kurgu", "zorunlu", "izleyici", "ses", "muzik")
+ONERI_ALANLARI = ("ton", "yasak", "referans", "zorunlu", "izleyici", "ses", "muzik", "kurgu")
+# Dayanak (metinden alinti) ZORUNLU alanlar: ton, yasak, referans, zorunlu. Alinti kaynak metinde bulunmazsa alan onerilmez (uydurma onlemi).
+DAYANAKLI_ALANLAR = ("ton", "yasak", "referans", "zorunlu")
 ONERI_KAYNAK_DOSYASI = "00_brief/oneri_kaynak.json"
 MAX_KAYNAK = 24000
+MAX_ANLATIM = 6000
 MAX_ALAN = 300
 
-ONERI_SISTEM = """Sen bir film yapimcisinin asistanisin. Yonetmenin senaryosunu (ya da sinopsisini) okuyup brief'in yaratici alanlari icin kisa oneriler yazarsin.
-Yalniz metinde olanlardan cikar; yeni olay, karakter, sahne ya da nesne uydurma. Sade, kisa Turkce yaz (her alan en fazla bir cumle).
+ONERI_SISTEM = """Sen bir film yapimcisinin asistanisin. Yonetmenin hikayesini (anlatim ve sahneler) okuyup brief'in yaratici alanlari icin kisa Turkce oneriler yazarsin.
+Yeni olay, karakter, sahne ya da nesne uydurma. Her alan en fazla bir cumle.
+DAYANAK KURALI: ton, yasak, referans ve zorunlu icin ayri bir dayanak yaz: metinden ayni sozcuklerle alinmis KISA bir alinti (en fazla 12 sozcuk).
+Alinti metinde birebir gecmiyorsa alani ve dayanagini bos birak.
+ton: filmin duygusu ve havasi (metindeki sifat ve imgelerden). yasak: yonetmenin ya da metnin acikca istemedigi seyler ("spoiler-free", "olmasin" gibi).
+referans: metinde adi gecen yazar, eser, film ya da tarz. zorunlu: metinde mutlaka gorunmesi gereken ozel nesne, mesaj ya da kart.
+izleyici: kimler izler (akla yakin, sade bir varsayim). ses: anlatim, diyalog ve ortam sesi ipuclari. muzik: muzigin karakteri (calgi ve duygu, parca adi degil).
 kurgu: yalniz su kimliklerden biri ya da bos metin (bos = duz kurgu): otomatik, murch, schoonmaker, kahn, menke, lee-smith, sixel, walker, machliss, allen, eisenstein, godard, tarkovsky, kurosawa, fragman-evi.
-zorunlu: senaryoda mutlaka gorunmesi gereken seyler (nesne, mesaj, jenerik); metinde dayanak yoksa bos birak.
-izleyici: kimler izler (senaryonun tonundan akla yakin, sade bir varsayim). ses: anlatim, diyalog ve ortam sesi var mi.
-muzik: muzigin karakteri (calgi ve duygu, parca adi degil).
-Emin degilsen alani bos birak. Yalniz istenen JSON'u dondur."""
+Emin degilsen alani ve dayanagini bos birak. Yalniz istenen JSON'u dondur."""
 
+_ONERI_OZELLIKLER = {k: {"type": "string"} for k in ONERI_ALANLARI}
+_ONERI_OZELLIKLER.update({f"{k}_dayanak": {"type": "string"} for k in DAYANAKLI_ALANLAR})
 ONERI_SEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": list(ONERI_ALANLARI),
-    "properties": {k: {"type": "string"} for k in ONERI_ALANLARI},
+    "required": list(_ONERI_OZELLIKLER),
+    "properties": _ONERI_OZELLIKLER,
 }
 
 
@@ -175,7 +182,11 @@ def kaynak_metni(film_dir: Path) -> tuple[str, str]:
     sen = _guvenli_json(film_dir / "02_senaryo" / "senaryo.json")
     sahneler = [s for s in (sen.get("sahneler") or []) if isinstance(s, dict)] if isinstance(sen, dict) else []
     if sahneler:
-        return "\n\n".join(_sahne_metni(s) for s in sahneler)[:MAX_KAYNAK], "senaryo"
+        # Sahne metni ana kaynak; yonetmenin kendi anlatimi (referans, "spoiler-free" gibi ipuclari) de eklenir.
+        anlatim_yolu = film_dir / "00_brief" / "anlatim.md"
+        anlatim = anlatim_yolu.read_text(encoding="utf-8").strip()[:MAX_ANLATIM] if anlatim_yolu.is_file() else ""
+        govde = "\n\n".join(_sahne_metni(s) for s in sahneler)[:MAX_KAYNAK]
+        return (govde + (f"\n\nANLATIM:\n{anlatim}" if anlatim else "")), "senaryo"
     def oku(rel: str) -> str:
         p = film_dir / rel
         return p.read_text(encoding="utf-8").strip() if p.is_file() else ""
@@ -196,22 +207,46 @@ def oneri_kaynak(film_dir: Path) -> dict[str, Any] | None:
     return veri if isinstance(veri, dict) and veri.get("hash") else None
 
 
-def normalle_oneri(alanlar: dict[str, Any]) -> dict[str, str]:
-    """Modelin yanitini sinirlar: kurgu yalniz izinli kimlik (degilse bos = duz kurgu), diger alanlar kisa ve tek satir."""
+_TR_ASCII = str.maketrans("çğıöşüâîûÇĞİÖŞÜÂÎÛ", "cgiosuaiucgiosuaiu")
+
+
+def _norm(metin: Any) -> str:
+    """Dayanak karsilastirmasi: kucuk harf, Turkce karaktersiz, noktalama ve bosluk tekil."""
+    govde = str(metin or "").translate(_TR_ASCII).lower()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", govde).split())
+
+
+def normalle_oneri(alanlar: dict[str, Any], kaynak: str = "") -> tuple[dict[str, str], dict[str, str], list[str]]:
+    """(fields, dayanaklar, uyarilar). kurgu yalniz izinli kimlik (degilse bos = duz kurgu); diger alanlar kisa ve tek satir.
+    ton, yasak, referans, zorunlu: dayanak alintisi kaynak metinde bulunmazsa alan bos birakilir ve uyari yazilir."""
     sonuc = {k: _kisalt(alanlar.get(k, ""), MAX_ALAN) for k in ONERI_ALANLARI}
     kurgu = sonuc["kurgu"].lower()
     sonuc["kurgu"] = kurgu if kurgu in KURGU_IDLERI else ""
-    return sonuc
+    dayanaklar: dict[str, str] = {}
+    uyarilar: list[str] = []
+    kaynak_norm = _norm(kaynak)
+    for k in DAYANAKLI_ALANLAR:
+        if not sonuc[k]:
+            continue
+        alinti = _kisalt(alanlar.get(f"{k}_dayanak", ""), MAX_ALAN)
+        n = _norm(alinti)
+        if len(n) >= 3 and n in kaynak_norm:
+            dayanaklar[k] = alinti
+        else:
+            uyarilar.append(f"{k}: dayanak metinde bulunamadi, onerilmedi")
+            sonuc[k] = ""
+    return sonuc, dayanaklar, uyarilar
 
 
 def suggest_from_script(film_dir: Path, gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> dict[str, Any]:
-    """Senaryodan (yoksa sinopsis + anlatimdan) kurgu, zorunlu icerik, izleyici, ses ve muzik onerisi.
-    Hicbir sey brief'e yazilmaz; yalniz 00_brief/oneri_kaynak.json (hash + zaman) kaydedilir."""
+    """Hikayeden (sahneler + anlatim; senaryo yoksa sinopsis + anlatim) ton, yasak, referans, zorunlu icerik, izleyici, ses, muzik ve kurgu onerisi.
+    ton, yasak, referans, zorunlu metinden alintiyla dayandirilir; dayanaksiz alan onerilmez. Hicbir sey brief'e yazilmaz;
+    yalniz 00_brief/oneri_kaynak.json (hash + zaman) kaydedilir. Donus: {fields, dayanaklar, uyarilar, kaynak}."""
     metin, tur = kaynak_metni(film_dir)
     if not metin:
         raise HTTPException(status_code=422, detail="Once bir senaryo ya da sinopsis olusturun; oneriler ondan hazirlanir.")
     govde = {
-        "model": _yorumcu._model(), "temperature": 0, "max_tokens": 500,
+        "model": _yorumcu._model(), "temperature": 0, "max_tokens": 900,
         "messages": [{"role": "system", "content": ONERI_SISTEM}, {"role": "user", "content": metin}],
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "brief_onerisi", "strict": True, "schema": ONERI_SEMA}},
@@ -228,4 +263,5 @@ def suggest_from_script(film_dir: Path, gonder: Callable[[dict[str, Any]], dict[
         raise HTTPException(status_code=502, detail="Dil modelinin yaniti beklenen bicimde degil.")
     kaynak = {"hash": kaynak_hash(film_dir), "zaman": datetime.now(UTC).isoformat(timespec="seconds"), "tur": tur}
     _ortak.json_guncelle(film_dir / ONERI_KAYNAK_DOSYASI, lambda _eski: dict(kaynak), {})
-    return {"fields": normalle_oneri(alanlar), "kaynak": kaynak}
+    fields, dayanaklar, uyarilar = normalle_oneri(alanlar, metin)
+    return {"fields": fields, "dayanaklar": dayanaklar, "uyarilar": uyarilar, "kaynak": kaynak}

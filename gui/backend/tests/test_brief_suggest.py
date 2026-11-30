@@ -19,7 +19,11 @@ KAYNAK = FILM / "00_brief" / "oneri_kaynak.json"
 STORY_FILM = ROOT / NEW_FILM
 SAHNELER = {"sahneler": [{"id": "s1", "no": 1, "baslik": "Mutfak", "olay": "Kadin kahve yapar.",
                           "ses": {"ortam": "yagmur", "muzik": "", "efekt": ""}}]}
-YANIT = {"kurgu": "murch", "zorunlu": "kahve fincani", "izleyici": "genel izleyici", "ses": "anlatim yok", "muzik": "sakin piyano"}
+YANIT = {"ton": "sakin, gunluk", "yasak": "", "referans": "", "zorunlu": "kahve fincani", "izleyici": "genel izleyici", "ses": "anlatim yok",
+         "muzik": "sakin piyano", "kurgu": "murch",
+         "ton_dayanak": "Kadin kahve yapar", "yasak_dayanak": "", "referans_dayanak": "", "zorunlu_dayanak": "Kadin kahve yapar."}
+ALANLAR = ("ton", "yasak", "referans", "zorunlu", "izleyici", "ses", "muzik", "kurgu")
+BEKLENEN = {k: YANIT[k] for k in ALANLAR}
 
 
 @pytest.fixture(autouse=True)
@@ -50,7 +54,8 @@ def test_suggests_from_scenes_sends_schema_and_writes_marker_only():
 
     brief_before = (FILM / "00_brief" / "brief.md").read_text(encoding="utf-8")
     res = brief_draft.suggest_from_script(FILM, gonder=gonder)
-    assert res["fields"] == YANIT
+    assert res["fields"] == BEKLENEN
+    assert res["dayanaklar"] == {"ton": "Kadin kahve yapar", "zorunlu": "Kadin kahve yapar."} and res["uyarilar"] == []
     assert "Kadin kahve yapar." in yakala["messages"][1]["content"] and yakala["response_format"]["type"] == "json_schema"
     marker = json.loads(KAYNAK.read_text(encoding="utf-8"))
     assert marker["hash"] == brief_draft.kaynak_hash(FILM) and marker["zaman"] and res["kaynak"]["hash"] == marker["hash"]
@@ -64,6 +69,33 @@ def test_kurgu_outside_allowed_ids_becomes_empty_and_text_is_trimmed():
     ok = brief_draft.suggest_from_script(FILM, gonder=_sahte({**YANIT, "kurgu": "Tarkovsky"}))
     assert ok["fields"]["kurgu"] == "tarkovsky"
     assert set(brief_draft.KURGU_IDLERI) >= {"otomatik", "fragman-evi", "lee-smith"}
+
+
+def test_ungrounded_quote_drops_the_field_with_a_warning_and_accents_are_ignored():
+    _senaryo()
+    res = brief_draft.suggest_from_script(FILM, gonder=_sahte({**YANIT, "ton": "karanlik", "ton_dayanak": "bu cumle metinde yok",
+                                                              "referans": "Kadın Kahve", "referans_dayanak": "KADIN kahve yapar"}))
+    assert res["fields"]["ton"] == "" and "ton" not in res["dayanaklar"]
+    assert any("ton" in u and "dayanak" in u for u in res["uyarilar"])
+    assert res["fields"]["referans"] == "Kadın Kahve"          # buyuk/kucuk harf ve aksan farki dayanagi bozmaz
+
+
+def test_story_text_is_part_of_the_source_even_when_scenes_exist():
+    _senaryo()
+    anlatim = FILM / "00_brief" / "anlatim.md"
+    anlatim.write_text("AMAT (Ihsan Oktay Anar), spoiler-free hikaye.", encoding="utf-8")
+    try:
+        metin, tur = brief_draft.kaynak_metni(FILM)
+        assert tur == "senaryo" and "Kadin kahve yapar." in metin and "spoiler-free" in metin
+        res = brief_draft.suggest_from_script(FILM, gonder=_sahte({**YANIT, "yasak": "olay ozetlemesi yok", "yasak_dayanak": "spoiler-free"}))
+        assert res["fields"]["yasak"] == "olay ozetlemesi yok" and res["dayanaklar"]["yasak"] == "spoiler-free"
+    finally:
+        anlatim.unlink(missing_ok=True)
+
+
+def test_prompt_asks_for_tone_bans_references_with_quotes():
+    assert {"ton", "yasak", "referans"} <= set(brief_draft.ONERI_ALANLARI)
+    assert "dayanak" in brief_draft.ONERI_SISTEM.lower()
 
 
 def test_falls_back_to_synopsis_and_story_text_then_422_when_nothing():

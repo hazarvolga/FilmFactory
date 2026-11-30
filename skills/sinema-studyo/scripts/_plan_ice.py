@@ -52,7 +52,7 @@ def _sahne(s, i):
     return {
         "id": f"s{i:02d}", "no": i, "perde": s["perde"], "baslik": s["baslik"], "ozet": s["aciklama"], "slugline": "",
         "mekan": "", "saat": "", "karakterler": [], "nesneler": [], "olay": s["aciklama"], "replik": [],
-        "ses": {"ortam": "", "muzik": "", "efekt": ""}, "sure_sn": s["sure_sn"], "planlar": [s["id"]], "detay": True,
+        "ses": {"ortam": "", "muzik": "", "efekt": ""}, "sure_sn": s["sure_sn"], "planlar": [s["id"]], "detay": True, "zenginlestirildi": False,
         "kaynak": KAYNAK, "kaynak_satir": s["satir"], "yeni_oneriler": [],
     }
 

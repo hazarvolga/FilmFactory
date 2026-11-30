@@ -3,6 +3,7 @@ Every write goes through `sinema.py hikaye`; the model is unloaded by the skill 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import tempfile
 from pathlib import Path
@@ -12,11 +13,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..approvals import skill_error
-from ..brief_draft import kaynak_hash, oneri_kaynak
-from ..guards import film_arg, get_project_dir, validate_slug
+from ..brief_draft import kaynak_hash, oneri_kaynak, unload_model
+from ..guards import film_arg, get_project_dir, gpu_coordinator, validate_slug
 from ..runner import runner
 
 import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
+import _hazirlik  # skill module  # isort: skip
+import _sahne_zengin  # skill module  # isort: skip
 import _sosyal_profil  # skill module  # isort: skip
 
 router = APIRouter(tags=["story"])
@@ -286,6 +289,40 @@ async def approve_scenario(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
     await _hikaye(["onayla", film_arg(slug), "senaryo", "--not", body.not_, "--json"])
     return await _state(slug)
+
+
+class EnrichRequest(BaseModel):
+    yaz: bool = False
+
+
+@router.post("/projects/{slug}/story/sahne-zenginlestir")
+async def post_scene_enrich(slug: str, body: EnrichRequest) -> dict[str, Any]:
+    """Plan listesi sahnelerinin BOS alanlarini kayitli kimliklerle doldurur (mekan, saat, karakter, nesne, ses).
+    yaz=false: yalniz onizleme. Dolu alana, yonetmenin cumlesine ve onayli senaryoya dokunmaz."""
+    validate_slug(slug)
+    film = get_project_dir(slug)
+    async with gpu_coordinator.lease(f"Sahne ayrintilari: {slug}", kind="mlx", wait_timeout_s=15.0):
+        try:
+            oneri = await asyncio.to_thread(_sahne_zengin.oner, film)
+        except _sahne_zengin.ZenginHatasi as exc:
+            raise HTTPException(status_code=exc.kod, detail=exc.mesaj) from exc
+        finally:
+            await asyncio.to_thread(unload_model)
+    if not body.yaz:
+        return {**oneri, "yazildi": False, "guncellenen": []}
+    try:
+        sonuc = await asyncio.to_thread(_sahne_zengin.uygula, film, oneri["sahneler"])
+    except _sahne_zengin.ZenginHatasi as exc:
+        raise HTTPException(status_code=exc.kod, detail=exc.mesaj) from exc
+    return {**oneri, "yazildi": True, **sonuc}
+
+
+@router.get("/projects/{slug}/story/hazirlik")
+async def get_plan_hazirlik(slug: str) -> dict[str, Any]:
+    """Plan basina hazirlik (kimlik, isik, kamera, sure, ses, niyet). Salt okunur; 'sahne ayrintili' sayisinin yerini alir."""
+    validate_slug(slug)
+    film = get_project_dir(slug)
+    return await asyncio.to_thread(_hazirlik.hesapla, film)
 
 
 @router.get("/projects/{slug}/story/baglanti")

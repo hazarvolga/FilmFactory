@@ -137,6 +137,52 @@ SEMA = {
 }
 
 
+_CANLI_INSAN = ("boy", "girl", "child", "youth", "youthful", "kid", "man", "woman", "person", "teenager", "infant", "baby", "figure", "figures")
+# "Silhouette of a young boy", "The eyes of a shadowed figure": asil konu "of" sonrasindadir.
+_TEMSIL_ONEKI = re.compile(r"^\W*(?:the |a |an )?(?:silhouette|shadow|profile|face|eyes|eye|hands|hand|voice|reflection|outline|image) of (?:a |an |the )?",
+                           re.IGNORECASE)
+# "bird cage", "mouse trap", "boy statue" gibi canli olmayan nesne adlari: konu sozcugunden sonra bunlardan biri geliyorsa nesnedir.
+_CANSIZ_ESLIK = ("cage", "statue", "figurine", "toy", "painting", "carving", "model", "mask", "skin", "fur", "feather", "pelt",
+                 "bone", "bones", "nest", "house", "trap", "doll", "puppet", "portrait", "sculpture", "sized", "size", "height", "carved",
+                 "head", "headed")
+
+
+def _canli_tur(oid, tarif):
+    """Nesne diye gelen kayit aslinda canli bir varlik mi? 'insan' | 'hayvan' | None. Konu, tarifin ilk uc sozcugudur
+    (govdede gecen 'lion prow' ya da 'human scale' canli saymaz); hayvan icin kimlik sozcukleri de bakilir."""
+    sozcukler = re.findall(r"[A-Za-z']+", _TEMSIL_ONEKI.sub("", str(tarif), count=1))
+    ilk = " ".join(sozcukler[:3])
+    if any(_muhendislik.sozcuk_var(k, " ".join(sozcukler[:4])) for k in _CANSIZ_ESLIK):
+        return None
+    if any(_muhendislik.sozcuk_var(k, ilk) for k in _CANLI_INSAN):
+        return "insan"
+    kimlik = str(oid).replace("_", " ")
+    if any(_muhendislik.sozcuk_var(k, ilk) or _muhendislik.sozcuk_var(k, kimlik) for k in _karakter.HAYVAN + ("rodent*", "rodents")):
+        return "hayvan"
+    return None
+
+
+def _canlilari_karaktere_tasi(oneri, tr_etiketler, uyarilar):
+    """Modelin nesne diye verdigi cocuk/hayvan kayitlarini karakterlere tasir (tur ile); ayni kimlik zaten karakterse nesne kopyasi atilir."""
+    for oid, tarif in list(oneri["objects"].items()):
+        tur = _canli_tur(oid, tarif)
+        if not tur:
+            continue
+        oneri["objects"].pop(oid)
+        oneri.get("nesne_turleri", {}).pop(oid, None)
+        tr = (tr_etiketler.get("objects") or {}).pop(oid, "")
+        if oid in oneri["characters"]:
+            uyarilar.append(f"{oid}: karakter olarak zaten var, nesne kopyası atıldı")
+            continue
+        oneri["characters"][oid] = tarif
+        oneri.setdefault("karakter_turleri", {})[oid] = tur
+        if tr:
+            tr_etiketler.setdefault("characters", {})[oid] = tr
+        uyarilar.append(f"{oid}: nesne olarak çıkmıştı, canlı varlık ({tur}) olduğu için karakter olarak alındı")
+    if not tr_etiketler.get("objects"):
+        tr_etiketler.pop("objects", None)
+
+
 def cikti_butcesi(plan_sayisi):
     """Modelin uretebilecegi azami token: plan sayisi arttikca buyur, MAX_CIKTI_TOKEN'da durur."""
     return min(MAX_CIKTI_TOKEN, TABAN_CIKTI_TOKEN + PLAN_BASI_TOKEN * max(0, int(plan_sayisi) - TABAN_PLAN_SAYISI))
@@ -422,6 +468,7 @@ def temizle(ham, brief_md, plan_idleri, anlatim=""):
                 if oid in ogeler and tur:
                     turler[oid] = tur if tur in NESNE_TURLERI else "diger"
             oneri["nesne_turleri"] = turler
+    _canlilari_karaktere_tasi(oneri, tr_etiketler, uyarilar)
     if tr_etiketler:
         oneri["tr_etiketler"] = tr_etiketler
     for kilit in KILITLER:

@@ -1,0 +1,111 @@
+{
+  "surum": 2,
+  "aciklama": "Yonlendirici akis: yonetmenin yaratici sirasi (ozet -> ton ve stil -> kadro ve mekanlar -> senaryo), sonra onizleme ve kapilar. Durum gercek dosyalardan hesaplanir (scripts/_akis.py), burada yalniz ad, sira, neden ve hedef durur.",
+  "sonraki_ekran": {
+    "sekme": "storyboard",
+    "ad": "Niyet ve storyboard"
+  },
+  "adimlar": [
+    {
+      "id": "temel",
+      "ad": "Temel bilgiler",
+      "grup": "Hikâye",
+      "temele_bagli": false,
+      "neden": "Tür, süre ve en-boy her şeyi biçimlendirir: sahne sayısı, tempo, kurallar.",
+      "eylem": "Temel bilgileri doldur",
+      "hedef": {
+        "sekme": "brief",
+        "alt": "temel"
+      }
+    },
+    {
+      "id": "anlatim",
+      "ad": "Anlatım",
+      "grup": "Hikâye",
+      "temele_bagli": false,
+      "neden": "Her şey bu metinden türer: fikir, sinopsis, plan listesi ya da senaryo.",
+      "eylem": "Filmi anlat",
+      "hedef": {
+        "sekme": "brief",
+        "alt": "hikaye",
+        "hikaye_sekmesi": "anlatim"
+      }
+    },
+    {
+      "id": "sahneler",
+      "ad": "Sahneler",
+      "grup": "Hikâye",
+      "temele_bagli": true,
+      "neden": "Senaryo bu listenin ayrıntılı hali.",
+      "eylem": "Sahneleri oluştur",
+      "hedef": {
+        "sekme": "brief",
+        "alt": "hikaye",
+        "hikaye_sekmesi": "sinopsis"
+      }
+    },
+    {
+      "id": "gorsel_kurallar",
+      "ad": "Ton ve stil",
+      "grup": "Görsel dünya",
+      "temele_bagli": false,
+      "neden": "Hikâyenin tonu renk, kamera, ışık ve ses dilini belirler; sonraki her adım buna dayanır. Bu sizin kararınız: onaylayınca kilitlenir.",
+      "eylem": "Ton ve stili belirle",
+      "hedef": {
+        "sekme": "mimari",
+        "alt": "rules"
+      },
+      "onay": true,
+      "onay_eylem": "Ton ve stili onayla"
+    },
+    {
+      "id": "kimlikler",
+      "ad": "Kadro ve mekânlar",
+      "grup": "Görsel dünya",
+      "temele_bagli": false,
+      "neden": "Kim, nerede, hangi saat: senaryo yalnız kayıtlı kimlikleri kullanır.",
+      "eylem": "Kadroyu ve mekânları öner",
+      "hedef": {
+        "sekme": "mimari",
+        "alt": "characters"
+      }
+    },
+    {
+      "id": "senaryo",
+      "ad": "Senaryo",
+      "grup": "Senaryo",
+      "temele_bagli": true,
+      "neden": "Onay sizindir; sonraki adımlar buna dayanır.",
+      "eylem": "Senaryoyu incele ve onayla",
+      "hedef": {
+        "sekme": "brief",
+        "alt": "hikaye",
+        "hikaye_sekmesi": "senaryo"
+      }
+    },
+    {
+      "id": "gorsel_kimlik",
+      "ad": "Önizleme ve kilit",
+      "grup": "Çekim öncesi",
+      "temele_bagli": false,
+      "neden": "Ton ve kadro kilitli olduğu için tarifler tutarlı çıkar.",
+      "eylem": "Önizlemeleri üret ve kilitle",
+      "hedef": {
+        "sekme": "mimari",
+        "alt": "characters"
+      }
+    },
+    {
+      "id": "kapilar",
+      "ad": "Kapılar",
+      "grup": "Çekim öncesi",
+      "temele_bagli": false,
+      "neden": "GPU bütçesi, plan bilinmeden tahmin edilemez.",
+      "eylem": "Bölge, lisans ve bütçeyi onayla",
+      "hedef": {
+        "sekme": "brief",
+        "alt": "lisans"
+      }
+    }
+  ]
+}

@@ -397,7 +397,8 @@ def read_project_state(slug: str) -> dict[str, Any]:
             "id": "mimari",
             "index": 2,
             "name": "Mimari ve Gorunum",
-            "status": s2["status"] if s2["status"] == "tamam" else s1["status"],
+            # Sekme kimlik/gorunum asamasini (2) izler: bible asamasi (1) hikaye zinciriyle "tamam" sayilsa bile kimlik yokken yesil olmaz.
+            "status": s2["status"],
             "meta": s2["evidence"] or s1["evidence"] or "Karakter ve mekan kilidi",
         },
         {
