@@ -1,8 +1,11 @@
 # Brief: {{BASLIK}}
 
+- Tür: Kısa film
+- Yayın hedefi:
 - Amaç (bu film ne işe yarayacak):
 - İzleyici:
 - Süre hedefi:
+- Tahmini plan sayısı:
 - Platform ve en-boy oranı:
 - **Gösterim bölgesi (ülkeler, ISO kodu):** (aynısını `03_previz/shotlist.json → territory`'ye yaz)
 - Ton / duygu:

@@ -171,6 +171,10 @@ def niyet_durumlari(film):
     kayit = onay_oku(film)["onaylar"].get("niyet", {})
     durum = {}
     for s in _planlar(film):
+        # Kodla uretilen (h3 olmayan) planda niyet karti yapay zeka keyframe isteminin girdisidir; kart ve onay istenmez
+        # (otomatik pilotun niyet adimi da yalniz h3 planlarina kart yazar, yoksa kod planli film storyboard kapisini hic gecemezdi).
+        if str(s.get("engine") or "h3").strip().lower() != "h3":
+            continue
         kart = s.get("niyet")
         if not kart:
             durum[s["id"]] = "yok"

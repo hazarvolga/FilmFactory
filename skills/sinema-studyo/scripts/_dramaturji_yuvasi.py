@@ -241,6 +241,17 @@ def secili(veri):
     return sonuc
 
 
+TUR_PAKET = {"fragman": "film-3-perde", "kisa film": "film-3-perde", "belgesel": "film-3-perde", "klip": "film-3-perde",
+             "reklam": "reklam-av", "sosyal medya": "dikey-9-16"}
+VARSAYILAN_PAKET = "film-3-perde"
+
+
+def paket_icin_tur(tur):
+    """Brief Tur degerinden dramaturji paketi (F7); bos ya da bilinmeyen -> film-3-perde."""
+    sade = re.sub(r"\s+", " ", str(tur or "").translate(str.maketrans("çğıöşüâîÇĞİÖŞÜÂÎ", "cgiosuaiCGIOSUAI")).lower()).strip()
+    return TUR_PAKET.get(sade, VARSAYILAN_PAKET)
+
+
 def coz(kimlikler):
     """Kimlikleri 'dahil' paketlerle genisletir, tekil ve sirali doner."""
     out = []

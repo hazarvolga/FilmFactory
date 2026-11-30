@@ -16,11 +16,13 @@ from ..brief_draft import kaynak_hash, oneri_kaynak
 from ..guards import film_arg, get_project_dir, validate_slug
 from ..runner import runner
 
+import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
+
 router = APIRouter(tags=["story"])
 MODEL_TIMEOUT_SN = 300.0
 SCENARIO_TIMEOUT_SN = 1200.0  # one model call per scene
 # skill exit codes -> HTTP status (2 bad request, 3 model offline, 4 unreadable model answer)
-STATUS = {2: 422, 3: 503, 4: 502}
+STATUS = {2: 422, 3: 503, 4: 502, 5: 409}
 
 
 class SynopsisRequest(BaseModel):
@@ -50,6 +52,15 @@ class ScenarioRequest(BaseModel):
 
 class SaveScenesRequest(BaseModel):
     sahneler: list[dict[str, Any]]
+
+
+class InputTypeRequest(BaseModel):
+    tur: str
+
+
+class PlanImportRequest(BaseModel):
+    yaz: bool = False
+    yeniden: bool = False
 
 
 class ImportRequest(BaseModel):
@@ -97,13 +108,37 @@ async def _state(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     return {**d, "sinopsis_metin": p.read_text(encoding="utf-8") if p.exists() else "",
             "sahneler": sen.get("sahneler") or [], "yeni_oneriler": sen.get("yeni_oneriler") or [],
-            "senaryo_hash": kaynak_hash(film_dir), "oneri_kaynak": oneri_kaynak(film_dir)}
+            "senaryo_hash": kaynak_hash(film_dir), "oneri_kaynak": oneri_kaynak(film_dir),
+            **_brief_temel.temel_durum(film_dir)}
 
 
 @router.get("/projects/{slug}/story")
 async def get_story(slug: str) -> dict[str, Any]:
     validate_slug(slug)
     return await _state(slug)
+
+
+INPUT_TYPES = ("fikir", "sinopsis", "plan_listesi", "tam_senaryo")
+
+
+@router.post("/projects/{slug}/story/anlatim-tur")
+async def post_input_type(slug: str, body: InputTypeRequest) -> dict[str, Any]:
+    """The director fixes the input type of the story text (idea, synopsis, plan list, full screenplay)."""
+    validate_slug(slug)
+    if body.tur not in INPUT_TYPES:
+        raise HTTPException(status_code=422, detail=f"Bilinmeyen anlatim turu: {body.tur!r} (gecerli: {', '.join(INPUT_TYPES)}).")
+    res = await _hikaye(["anlatim-tur", film_arg(slug), "--tur", body.tur, "--json"])
+    return {"anlatim_tur": res["anlatim_tur"]}
+
+
+@router.post("/projects/{slug}/story/plan-ice-aktar")
+async def post_plan_import(slug: str, body: PlanImportRequest) -> dict[str, Any]:
+    """Builds plans and scenes straight from a structured plan list without a model; dry run unless `yaz`. Never approves anything."""
+    validate_slug(slug)
+    args = ["plan-ice-aktar", film_arg(slug), "--json", *(["--yaz"] if body.yaz else []), *(["--yeniden"] if body.yeniden else [])]
+    res = await _hikaye(args)
+    return {"yazildi": bool(res.get("yazildi")), "planlar": res.get("planlar") or [], "sahneler": int(res.get("sahneler") or 0),
+            "atlanan": res.get("atlanan") or [], "yedek": str(res.get("yedek") or "")}
 
 
 @router.post("/projects/{slug}/story/sinopsis")
@@ -167,7 +202,8 @@ async def _ensure_continuity(slug: str) -> None:
         return
     try:
         durum = await _hikaye(["durum", film_arg(slug), "--json"])
-        if (durum.get("sinopsis") or {}).get("durum") != "onayli":
+        sin_durum = str((durum.get("sinopsis") or {}).get("durum") or "")
+        if sin_durum != "onayli" and not sin_durum.startswith("atlandi"):
             return
         await _hikaye(
             ["sureklilik", film_arg(slug), "--yaz", "--kaynak", "otomatik", "--json"],

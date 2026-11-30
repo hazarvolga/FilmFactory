@@ -1853,3 +1853,24 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
 }
 
 .plan-chip.warn { border-color: rgba(204, 139, 60, 0.55); color: #ecc185; }
+
+/* F7: Temel Bilgiler (tür, tempo) ve Hikâye Zinciri üst şeridi */
+.brief-temel-grid { display: grid; grid-template-columns: repeat(2, minmax(240px, 1fr)); gap: 10px 16px; align-items: start; margin-top: 10px; }
+.brief-temel-grid .brief-field.wide { grid-column: 1 / -1; }
+@media (max-width: 760px) { .brief-temel-grid { grid-template-columns: 1fr; } }
+.field-label { font-size: 12px; font-weight: 500; color: var(--text-primary); }
+.tur-secici .chip-row .chip { padding: 4px 12px; font-size: 12px; }
+.tempo-satir { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; }
+.tempo-satir p { margin: 0; }
+.tempo-ipucu.tempo-ok strong { color: #9ddcb3; }
+.tempo-ipucu.tempo-warn strong { color: #ecc185; }
+.hikaye-ust { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.hikaye-baglam { margin: 0; }
+.hikaye-ust .banner-warn { margin-bottom: 0; }
+.hikaye-adimlar { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.hikaye-adim { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border-subtle); border-radius: 999px; font-size: 12px; }
+.hikaye-adim-no { font-size: 10.5px; color: var(--text-muted); }
+.hikaye-adim-not { font-size: 11px; }
+.hikaye-adim.st-locked { border-color: rgba(94, 163, 119, 0.45); background: var(--sage-soft); }
+.hikaye-adim.st-pending { border-color: var(--border-amber); background: var(--amber-soft); }
+.hikaye-adim.st-stale { border-color: rgba(199, 83, 74, 0.45); background: rgba(199, 83, 74, 0.12); }

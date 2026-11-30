@@ -27,9 +27,11 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _gecis  # noqa: E402
+import _girdi_turu  # noqa: E402
 import _karakter  # noqa: E402
 import _kurtarma  # noqa: E402
 import _pickup  # noqa: E402
+import _plan_ice  # noqa: E402
 import _uretim_kapilari  # noqa: E402
 import _kart_oner  # noqa: E402
 import _mlx_istemci  # noqa: E402
@@ -203,6 +205,14 @@ def _anlatim_oku(film):
     return p.read_text(encoding="utf-8").strip() if p.exists() else ""
 
 
+def _dogrudan_yol(film):
+    """Kayitli anlatim turu plan_listesi/tam_senaryo ve metinden plan satirlari cikiyorsa True: sinopsis sikistirmasi atlanir,
+    sahneler LLM yerine `hikaye plan-ice-aktar` ile kurulur. Alan kayitli degilse (eski film) her zaman False."""
+    hikaye = _json_oku_sessiz(Path(film) / "02_senaryo" / "hikaye.json", {}) or {}
+    tur = (hikaye.get("anlatim_tur") or {}).get("tur") if isinstance(hikaye.get("anlatim_tur"), dict) else None
+    return tur in ("plan_listesi", "tam_senaryo") and bool(_plan_ice.satirlari_ayir(_anlatim_oku(film))[0]), tur
+
+
 def _anlatim_turet(film):
     """Anlatim yoksa brief alanlarindan kisa bir anlatim yazar (GUI'de brief formu elle doldurulunca; kok neden 11).
     Var olan anlatim ezilmez."""
@@ -275,6 +285,7 @@ def durum_hesapla(film):
     sin_dosya = (film / "02_senaryo" / "sinopsis.md").exists()
     sin_meta = hikaye.get("sinopsis") if isinstance(hikaye.get("sinopsis"), dict) else {}
     sin_onayli = sin_dosya and sin_meta.get("durum") == "onayli"
+    dogrudan, anlatim_tur = _dogrudan_yol(film)
 
     sahneler = senaryo.get("sahneler") if isinstance(senaryo.get("sahneler"), list) else []
     sahneler_var = len(sahneler) > 0
@@ -350,9 +361,10 @@ def durum_hesapla(film):
         ),
         _adim(
             "sinopsis", "Sinopsis", 1, "brief",
-            "tamam" if sin_onayli else ("hazir" if sin_dosya else "bekliyor"),
+            "tamam" if (sin_onayli or dogrudan) else ("hazir" if sin_dosya else "bekliyor"),
             _kaynak_norm(sin_meta) if sin_onayli else None,
-            "Onayli" if sin_onayli else ("Taslak hazir, onay bekliyor" if sin_dosya else "Henuz uretilmedi"),
+            f"Atlandi ({anlatim_tur}): metniniz ozetlenmez, dogrudan plan ve sahneye cevrilir" if dogrudan
+            else ("Onayli" if sin_onayli else ("Taslak hazir, onay bekliyor" if sin_dosya else "Henuz uretilmedi")),
         ),
         _adim(
             "sahneler", "Sahne Listesi", 1, "brief",
@@ -537,6 +549,9 @@ def _senaryo_son_gecis(film):
 def _senaryo_komutlari(film, adim_durum):
     """Senaryo hatti: gecis 1 -> oneri-terfi --yaz -> sureklilik -> gecis 2 -> onay."""
     f = str(film)
+    if _dogrudan_yol(film)[0]:
+        # sahneler plan listesinden kuruldu (detayli, gecis yok): yalniz onay adimi kalir
+        return [("hikaye", ["onayla", f, "senaryo", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"])]
     taslak_var = adim_durum == "hazir"
     gecis2_gerekli = (not taslak_var) or _senaryo_son_gecis(film) == 1
     cmds = []
@@ -553,13 +568,18 @@ def _senaryo_komutlari(film, adim_durum):
 def _durak1_komutlari(film, adim_id, adim_durum):
     """Bir Durak 1 adimi icin calistirilacak (komut, args, aciklama) listesini dondurur."""
     f = str(film)
+    dogrudan = _dogrudan_yol(film)[0]
     if adim_id == "sinopsis":
+        if dogrudan:
+            return []       # plan listesi/tam senaryo: sikistirma yok (sinopsis yalniz istenirse turetilmis ozet)
         cmds = []
         if adim_durum != "hazir":
             cmds.append(("hikaye", ["sinopsis", f]))
         cmds.append(("hikaye", ["onayla", f, "sinopsis", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"]))
         return cmds
     if adim_id == "sahneler":
+        if dogrudan:
+            return [("hikaye", ["plan-ice-aktar", f, "--yaz", "--json"])]
         return [("hikaye", ["sahneler", f])]
     if adim_id == "senaryo":
         return _senaryo_komutlari(film, adim_durum)
@@ -1192,7 +1212,7 @@ def _baglanti_sorunu_var(stdout):
         parcalar.append(f"sahnesiz plan ({', '.join(str(x) for x in sahnesiz)})")
     planisiz = j.get("sahne_planisiz") or []
     sayilar = j.get("sayilar") if isinstance(j.get("sayilar"), dict) else None
-    plan_sayisi = sayilar.get("plan") if (sayilar and "plan" in sayilar) else None
+    plan_sayisi = j["gercek_plan"] if isinstance(j.get("gercek_plan"), int) else (sayilar.get("plan") if (sayilar and "plan" in sayilar) else None)
     if planisiz and (plan_sayisi is None or plan_sayisi > 0):
         parcalar.append(f"plansiz sahne ({', '.join(str(x) for x in planisiz)})")
     if parcalar:
@@ -1927,6 +1947,8 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         rapor["ozet"] = rapor["son_hata"]
         return 2, rapor
 
+    if durak == 1 and not dry_run:
+        _girdi_turu.taze_zincirde_kaydet(film)    # F6 oncesi anlatim: sinopsis adimindan once turu kaydet (sikistirma yoluna dusme)
     rapor = durum_hesapla(film)
     rapor["katman"] = katman
     rapor["adim"] = adim_val
@@ -2126,6 +2148,8 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
     Sinopsis/senaryo icin yalniz taslak uretilir (onay yonetmenin dugmesiyle); diger Durak 1 adimlari tam yurutulur."""
     film = Path(film).resolve()
     runner_fn = calistir or _sinema_calistir
+    if not dry_run:
+        _girdi_turu.taze_zincirde_kaydet(film)
     rapor = durum_hesapla(film)
     hedef = next((x for x in rapor["adimlar"] if x["durum"] != "tamam"), None)
     if not hedef:

@@ -192,8 +192,8 @@ describe('BriefView başlık ve Yaratıcı Ayrıntılar 2 sütunlu düzen', () =
     const ayrintiTab = await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ });
     await userEvent.click(ayrintiTab);
 
-    // İç içe alt sekme yok (yalnız üstteki 5 ana sekme)
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    // İç içe alt sekme yok (yalnız üstteki 4 ana sekme)
+    expect(screen.getAllByRole('tab')).toHaveLength(4);
 
     // İki sütun başlığı ve tüm alanlar aynı anda görünür
     expect(screen.getByText('Görsel & Anlatı Anayasası')).toBeTruthy();

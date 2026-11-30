@@ -17,6 +17,7 @@ import _gramer  # noqa: E402
 import hikaye  # noqa: E402
 import _kapi  # noqa: E402
 import _ortak  # noqa: E402
+import _senaryo  # noqa: E402
 
 BAS, SON = "<!-- otomatik:baslangic -->", "<!-- otomatik:bitis -->"
 SERBEST = (7,)   # Muzik: Music-First islerde previzden once biter; erken bitmesi cekimi/kurguyu ATLANDI yapmaz
@@ -70,8 +71,9 @@ def tara(film):
     hk_ok = bool(hk) and hk["senaryo"]["durum"] == "onayli"
     hk_kanit = (f"sinopsis {hk['sinopsis']['durum']}, senaryo {hk['senaryo']['durum']} ({hk['senaryo']['detayli']}/{hk['senaryo']['sahne']} sahne)"
                 if hk else "")
-    hk_uyari = (f"hikaye zinciri atlandi: senaryo {hk['senaryo']['durum']} ama {len(kf)} keyframe / {len(shots)} plan uretilmis"
-                if hk and not hk_ok and (kf or shots) else "")
+    uretilen = [x for x in shots if not _senaryo.sablon_plan_mi(x)]     # film_baslat'in bos ornek plani uretilmis plan degildir (F5)
+    hk_uyari = (f"hikaye zinciri atlandi: senaryo {hk['senaryo']['durum']} ama {len(kf)} keyframe / {len(uretilen)} plan uretilmis"
+                if hk and not hk_ok and (kf or uretilen) else "")
     asamalar = [
         ("0 Brief", not _kapi.brief_sorunu(film) and bool(bolgeler),
          f"{_ortak.brief_dolu_satir(film / '00_brief' / 'brief.md')} icerikli satir, bolge: {', '.join(bolgeler) or 'YOK'}"),

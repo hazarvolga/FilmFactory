@@ -1,6 +1,7 @@
 """Intent (niyet) routes on a throwaway 2.6 film (film_root.INTENT_FILM). No language or image model runs."""
 import subprocess
 
+import pytest
 from fastapi.testclient import TestClient
 
 from gui.backend import guards
@@ -86,6 +87,7 @@ def test_bad_shot_id_and_legacy_film():
     assert data["zorunlu"] is False and all(s["card"] is None for s in data["shots"])
 
 
+@pytest.mark.gpu_algilama_gercek
 def test_gpu_guard_detects_external_gpu_process(monkeypatch):
     yakala = []
 
@@ -99,7 +101,7 @@ def test_gpu_guard_detects_external_gpu_process(monkeypatch):
 
     monkeypatch.setattr(guards.subprocess, "run", calistir)
     assert guards.detect_external_gpu_process() is None
-    assert any("sd-cli" in a for a in yakala)
+    assert any("[s]d-cli" in arg for a in yakala for arg in a)   # bracket hilesi: pgrep kendi komut satirinda eslesmesin
     assert intent  # intent routes delegate to unified gpu_coordinator
 
 

@@ -12,6 +12,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+import _brief_temel
 import _dramaturji_yuvasi
 import _gramer
 import _ortak
@@ -22,6 +23,7 @@ SCHEMA_VERSION = "2.0"
 KIMLIK_GRUPLARI = {"karakterler": "characters", "mekan": "locations", "saat": "time_of_day", "nesneler": "objects"}
 TUR_ETIKET = {"karakterler": "karakter", "mekan": "mekan", "saat": "saat", "nesneler": "nesne"}
 MAX_SAHNE = 24
+MIN_SAHNE_SN = 2  # brief olcegi: bir sahne ortalama en az bu kadar surmeli
 PIK = re.compile(r"^\s*\d+\.\s*`?(sc\d+_sh\w+?)`?\s*(?:\([^)]*\))?\s*[·\-]\s*([^:]+?)\s*:\s*(.+)$")
 
 SISTEM_LISTE = """Sen bir film yapimcisinin yazi asistanisin. Onayli sinopsisten SAHNE LISTESI cikar.
@@ -371,16 +373,34 @@ def temizle_sahne(ham, ids, gecis=2):
     return s
 
 
-def sahne_listesi_uret(sinopsis, anlatim, bilinen, gonder=None):
+def sahne_tavani(olcek):
+    """Brief olcegine gore sahne sayisi tavani: tahmini plan sayisi varsa o, yoksa sure/2 sn (en az 1); olcek yoksa MAX_SAHNE."""
+    olcek = olcek or {}
+    plan = olcek.get("plan_sayisi")
+    if isinstance(plan, int) and plan > 0:
+        return min(plan, MAX_SAHNE)
+    sure = olcek.get("sure_sn")
+    if isinstance(sure, (int, float)) and sure > 0:
+        return max(1, min(int(sure // MIN_SAHNE_SN), MAX_SAHNE))
+    return MAX_SAHNE
+
+
+def sahne_listesi_uret(sinopsis, anlatim, bilinen, gonder=None, olcek=None):
     """Anlatimda en az iki numarali pik satiri varsa liste BIREBIR onlardan kurulur (model kisaltip baslik uydurmasin);
     yoksa model yazar. Donus: (liste, model); satirlardan kurulduysa model 'anlatim'."""
     pik = pik_satirlari(anlatim)
     if len(pik) >= 2:
         return [{"baslik": baslik, "ozet": aciklama} for baslik, aciklama in pik.values()][:MAX_SAHNE], "anlatim"
+    tavan = sahne_tavani(olcek)
     mesaj = f"SINOPSIS:\n{sinopsis.strip()}\n\nANLATIM:\n{anlatim.strip()[:12000]}" + (f"\n\nKAYITLI OGELER:\n{bilinen}" if bilinen else "")
+    if olcek and tavan < MAX_SAHNE:
+        sure = olcek.get("sure_sn")
+        mesaj += ("\n\nOLCEK (yonetmenin brief'i): " + (f"filmin toplam suresi {sure:g} sn; " if sure else "")
+                  + (f"tahmini plan sayisi {olcek['plan_sayisi']}; " if olcek.get("plan_sayisi") else "")
+                  + f"EN FAZLA {tavan} sahne yaz, her sahne ortalama en az {MIN_SAHNE_SN} sn surmeli.")
     d, model = _model([{"role": "system", "content": SISTEM_LISTE}, {"role": "user", "content": mesaj}], _sema_liste(), "sahne_listesi",
                       gonder, 1500)
-    liste = [x for x in (d.get("sahneler") or []) if isinstance(x, dict) and str(x.get("baslik", "")).strip()][:MAX_SAHNE]
+    liste = [x for x in (d.get("sahneler") or []) if isinstance(x, dict) and str(x.get("baslik", "")).strip()][:tavan]
     if not liste:
         _ortak.hata("model sahne listesi uretemedi; tekrar deneyin", 4)
     return liste, model
@@ -468,7 +488,9 @@ def baglanti(film):
         elif not bagli:
             sahne_planlari[nolar[str(p.get("scene"))]["id"]].add(p.get("id"))
     planli = {sid for sid, ps in sahne_planlari.items() if ps}
+    olcek = _brief_temel.olcek(film)
     return {
+        "gercek_plan": sum(1 for p in planlar if not sablon_plan_mi(p)),
         "sayilar": {"sahne": len(sahneler), "plan": len(planlar), **{TUR_ETIKET[g]: len(ids[g]) for g in ids}},
         "eksik_kayit": yeni_oneri_topla(sahneler),
         "kullanilmayan": {TUR_ETIKET[g]: sorted(set(ids[g]) - kullanilan[g]) for g in ids},
@@ -478,7 +500,9 @@ def baglanti(film):
         "detaysiz": [s["id"] for s in sahneler if not s.get("detay")],
         "derinlik_eksik": {s["id"]: e for s in sahneler if (e := _gramer.sahne_derinlik_eksikleri(s))},
         "derinlik_uyarilari": _gramer.sahne_derinligi_uyarilari(film),
-        **({"dramaturji_uyarilari": ek} if (ek := _gramer.ek_dramaturji_uyarilari(veri)) else {}),
+        **({"dramaturji_uyarilari": ek} if (ek := _gramer.ek_dramaturji_uyarilari(_brief_temel.etkin_veri(film, veri))) else {}),
+        "olcek": olcek,
+        **({"olcek_uyarilari": [olcek["uyari"]]} if olcek["uyari"] else {}),
     }
 
 

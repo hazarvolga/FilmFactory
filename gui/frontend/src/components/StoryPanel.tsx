@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api';
-import { DURUM_ETIKET, durumClass, type Story, type Suggestion } from '../lib/story';
+import { DURUM_ETIKET, durumClass, yapisalMi, type Story, type Suggestion } from '../lib/story';
 import { AutoText } from './AutoText';
 import { LinksTab } from './story/LinksTab';
+import { PlanIceAktar } from './story/PlanIceAktar';
 import { ScenarioTab } from './story/ScenarioTab';
 
 interface Props {
@@ -19,10 +20,12 @@ interface Props {
   onGoContinuity: () => void;
   /** Called when story state changes (e.g., synopsis/screenplay approved) so PilotBar refreshes. */
   onChanged?: () => void;
+  /** Hikâye durumu her güncellendiğinde (üst sekme rozeti bayat kalmasın). */
+  onStory?: (s: Story) => void;
 }
 
 /** Story chain on the right of the brief: synopsis now, screenplay and links next. Each link is approved by the director. */
-export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity, onChanged }: Props) {
+export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity, onChanged, onStory }: Props) {
   const [tab, setTab] = useState<'sinopsis' | 'senaryo' | 'baglanti'>('sinopsis');
   const [story, setStory] = useState<Story | null>(null);
   const [text, setText] = useState('');
@@ -31,7 +34,7 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
   const base = `/api/projects/${slug}`;
   const last = useRef(trigger);
 
-  const apply = (s: Story) => { setStory(s); setText(s.sinopsis_metin); };
+  const apply = (s: Story) => { setStory(s); setText(s.sinopsis_metin); onStory?.(s); };
   const load = useCallback(async () => {
     try { apply(await apiFetch<Story>(`${base}/story`)); } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Hikâye durumu okunamadı');
@@ -88,6 +91,7 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
   const activeOnay = tab === 'sinopsis' ? story?.sinopsis.onay : story?.senaryo.onay;
   const isAutoApproved = badgeDurum === 'onayli' && activeOnay?.kaynak === 'otomatik';
   const canWrite = !!anlatim.trim() && !busy;
+  const yapisal = yapisalMi(story?.anlatim_tur?.tur);
   return (
     <section className="panel story-panel-r">
       <div className="panel-title">
@@ -117,7 +121,16 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
       )}
       {busy === 'write' && <p className="hint working-line">Sinopsis yazılıyor… yerel model çalışıyor, birkaç on saniye sürebilir.</p>}
 
-      {d === 'yok' && busy !== 'write' ? (
+      {yapisal && (
+        <PlanIceAktar slug={slug} beforeRun={saveAnlatim} notify={notify} disabled={!canWrite}
+          onWritten={() => { void load(); onChanged?.(); }} />
+      )}
+      {d === 'yok' && busy !== 'write' && yapisal ? (
+        <div className="empty-state">
+          <span className="hint">İsterseniz metninizden kısa bir özet de üretilebilir. Bu yalnız türetilmiş bir özettir; plan ve sahneler metninizden gelir.</span>
+          <button className="btn btn-sm" disabled={!canWrite} onClick={() => write(false)}>İsterseniz kısa özet üret</button>
+        </div>
+      ) : d === 'yok' && busy !== 'write' ? (
         <div className="empty-state">
           <span className="hint">Anlatımınızdan 150-300 kelimelik bir sinopsis yazılır. Yalnız anlatımda olanlardan; yeni olay uydurmaz. Siz düzenleyip onaylarsınız.</span>
           <button className="btn btn-primary btn-sm" disabled={!canWrite} onClick={() => write(false)}>Sinopsisi yaz</button>
@@ -126,7 +139,7 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
         <>
           <AutoText className="story-text" value={text} aria-label="Sinopsis" onChange={(e) => setText(e.target.value)} />
           <div className="actions-row">
-            <button className="btn btn-sm" disabled={!canWrite} onClick={() => write(true)}>Yeniden yaz</button>
+            <button className="btn btn-sm" disabled={!canWrite} onClick={() => write(true)}>{yapisal ? 'Özeti yeniden üret' : 'Yeniden yaz'}</button>
             <button className="btn btn-sm" disabled={!dirty || !!busy} onClick={save}>Kaydet</button>
           </div>
           {d !== 'onayli' && d !== 'bayat' && !dirty && (

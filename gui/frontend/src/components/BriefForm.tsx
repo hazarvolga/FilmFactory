@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiFetch } from '../api';
-import { FIELDS, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
+import { FIELDS, TEMEL_EK_ANAHTAR, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
+import { briefDegeri, setBriefLine, turSecimi } from '../lib/briefTemel';
 import { AutoText } from './AutoText';
 import { InfoTip } from './InfoTip';
-import type { OneriKaynak } from '../lib/story';
+import type { AnlatimTur, OneriKaynak } from '../lib/story';
+import { AnlatimTurRozet } from './AnlatimTurRozet';
+import { TurSecici } from './brief/TurSecici';
+import { TempoIpucu } from './brief/TempoIpucu';
 
 export type BriefFormSection = 'anlatim' | 'temel' | 'ayrinti' | 'all';
 
@@ -27,6 +31,15 @@ interface Props {
   /** Son "Senaryodan öner" izi (00_brief/oneri_kaynak.json). */
   oneriKaynak?: OneriKaynak | null;
   onOneriKaynak?: (kaynak: OneriKaynak) => void;
+  /** GET /story içindeki anlatım türü (eski sunucuda yok). */
+  anlatimTur?: AnlatimTur | null;
+  /** Elle tür seçimi sonrası yeni değer. */
+  onAnlatimTur?: (t: AnlatimTur) => void;
+  /** Anlatım diske yazıldı: üst bileşen türü yeniden okusun. */
+  onAnlatimKaydedildi?: () => void;
+  /** Gösterim bölgesi (ülke kodları, virgülle): Temel Bilgiler sekmesinde düzenlenir. Verilmezse alan gösterilmez. */
+  territoryText?: string;
+  onTerritory?: (text: string) => void;
 }
 
 /** Senaryodan öner'in önerdiği brief alanları (FIELDS anahtarları). */
@@ -73,13 +86,18 @@ export function BriefForm({
   senaryoHash = '',
   oneriKaynak = null,
   onOneriKaynak,
+  anlatimTur = null,
+  onAnlatimTur,
+  onAnlatimKaydedildi,
+  territoryText,
+  onTerritory,
 }: Props) {
   const briefMd = ensureKurguLine(briefMdRaw);
   const [drafting, setDrafting] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [drafted, setDrafted] = useState<Set<number>>(new Set());
   const [customKurguMode, setCustomKurguMode] = useState(false);
-  const rows = parseBrief(briefMd).filter((r) => r.key && r.key !== 'bolge');
+  const rows = parseBrief(briefMd).filter((r) => r.key && r.key !== 'bolge' && !TEMEL_EK_ANAHTAR.has(r.key));
   const meta = (key: string) => FIELDS.find((f) => f.key === key)!;
   const required = rows.filter((r) => meta(r.key).required);
   const optional = rows.filter((r) => !meta(r.key).required);
@@ -101,6 +119,7 @@ export function BriefForm({
     try {
       await apiFetch(`/api/projects/${hedefSlug}/brief/anlatim`, { method: 'PUT', body: JSON.stringify({ metin }) });
       kayitli.current = metin;
+      onAnlatimKaydedildi?.();
     } catch {
       /* sessiz: "Brief'i doldur" ve "Brief'i kaydet" aynı metni yine yazar */
     }
@@ -267,6 +286,11 @@ export function BriefForm({
     );
   };
 
+  const byKey = Object.fromEntries(required.map((r) => [r.key, r])) as Record<string, (typeof rows)[number] | undefined>;
+  const planDeger = briefDegeri(briefMd, 'plan');
+  const bolgeDolu = !onTerritory || (territoryText ?? '').split(/[,;\s]+/).some(Boolean);
+  const eksikTemel = missing.length + (bolgeDolu ? 0 : 1);
+
   const showAnlatim = section === 'all' || section === 'anlatim';
   const showTemel = section === 'all' || section === 'temel';
   const showAyrinti = section === 'all' || section === 'ayrinti';
@@ -290,20 +314,18 @@ export function BriefForm({
         <section className="panel story-panel">
           <div className="panel-title"><span>1. Filminizi anlatın</span></div>
           <p className="hint">
-            Bir cümle, bir paragraf, sinopsis ya da tam senaryo yazabilir veya yapıştırabilirsiniz. Yerel dil modeli yalnızca
-            metinde olanlardan brief alanlarını doldurur; yeni olay uydurmaz. Metniniz filmin klasörüne
+            Bir cümle, bir paragraf, sinopsis, plan listesi ya da tam senaryo yazabilir veya yapıştırabilirsiniz. Fikir ve sinopsis yerel
+            modelle sinopsise genişletilir ya da düzenlenir; plan listesi ve tam senaryo özetlenmeden plan ve sahnelere çevrilir.
+            Yeni olay uydurulmaz. Metniniz filmin klasörüne
             (<span className="mono">00_brief/anlatim.md</span>) kaydedilir ve görsel süreklilik önerisi de ondan beslenir.
           </p>
           <textarea className="input-field story-input" rows={section === 'anlatim' ? 9 : 6} value={anlatim} onChange={(e) => onAnlatim(e.target.value)}
             onBlur={(e) => { void anlatimKaydet(e.target.value); }}
             placeholder="örnek: Yağmurlu bir sabahı anlatan, 10 saniyelik sakin bir YouTube filmi. Kahve, pencere, şehir."
             aria-label="Filmin anlatımı" />
+          <AnlatimTurRozet slug={slug} tur={anlatimTur} onTur={(t) => onAnlatimTur?.(t)} notify={notify} />
           <div className="actions-row story-actions">
             <span className={`hint mono ${chars > MAX_ANLATIM ? 'warn-text' : ''}`}>{chars.toLocaleString('tr-TR')} / {MAX_ANLATIM.toLocaleString('tr-TR')} karakter</span>
-            <span style={{ flex: 1 }} />
-            <button className="btn btn-primary" disabled={!anlatim.trim() || drafting || chars > MAX_ANLATIM} onClick={draft}>
-              {drafting ? 'Hazırlanıyor...' : "Brief'i doldur"}
-            </button>
           </div>
         </section>
       )}
@@ -311,12 +333,45 @@ export function BriefForm({
       {showTemel && (
         <section className="panel">
           <div className="panel-title">
-            <span>2. Zorunlu bilgileri kontrol edin</span>
-            <span className={`gate-badge ${missing.length ? 'flag' : 'pass'}`}>
-              {missing.length ? `${missing.length} alan boş` : 'Tamam'}
+            <span>Temel bilgiler: ilk kapı</span>
+            <span className={`gate-badge ${eksikTemel ? 'flag' : 'pass'}`}>
+              {eksikTemel ? `${eksikTemel} alan boş` : 'Tamam'}
             </span>
           </div>
-          <div className="brief-grid brief-grid-required">{required.map((r) => field(r, true))}</div>
+          <TurSecici briefMd={briefMd} onChange={onChange} />
+          <div className="brief-temel-grid">
+            {byKey.amac && field(byKey.amac, true)}
+            {byKey.sure && field(byKey.sure, true)}
+            <div className="brief-field">
+              <div className="brief-label-row">
+                <label htmlFor="brief-plan">Tahmini plan sayısı</label>
+                <InfoTip text="Filmin yaklaşık kaç plandan (çekimden) oluşacağı. Süreyle birlikte ortalama plan süresini ve tempoyu gösterir." label="Tahmini plan sayısı açıklaması" prose />
+              </div>
+              <input id="brief-plan" className="input-field" inputMode="numeric" value={planDeger} placeholder="örnek: 17"
+                onChange={(e) => onChange(setBriefLine(briefMd, 'plan', e.target.value))} />
+            </div>
+            {byKey.platform && field(byKey.platform, true)}
+            {onTerritory && (
+              <div className="brief-field">
+                <div className="brief-label-row">
+                  <label htmlFor="brief-bolge">Gösterim bölgesi<span className="req" aria-label="zorunlu"> *</span></label>
+                  <InfoTip text="Film hangi ülkelerde gösterilecek? Ülke kodlarını virgülle yazın. AB, UK, KR ve ABD, MiniMax H3 lisansı gereği seçilemez. H3 lisans onayı Yayın & Lisans sekmesindedir." label="Gösterim bölgesi açıklaması" prose />
+                </div>
+                <input id="brief-bolge" className="input-field mono" value={territoryText ?? ''} aria-invalid={!bolgeDolu}
+                  onChange={(e) => onTerritory(e.target.value)} placeholder="TR" />
+              </div>
+            )}
+            {byKey.gpu && field(byKey.gpu, true)}
+          </div>
+          <TempoIpucu sure={byKey.sure?.value ?? ''} plan={planDeger} tur={turSecimi(briefMd)} />
+          {anlatim.trim() && (
+            <div className="actions-row story-actions">
+              <span className="hint" style={{ flex: 1 }}>Anlatımınızdan yalnız boş alanlar doldurulur; yazdığınız metne dokunulmaz.</span>
+              <button type="button" className="btn" disabled={drafting || chars > MAX_ANLATIM} onClick={draft}>
+                {drafting ? 'Hazırlanıyor...' : 'Anlatımdan boşları doldur'}
+              </button>
+            </div>
+          )}
         </section>
       )}
 

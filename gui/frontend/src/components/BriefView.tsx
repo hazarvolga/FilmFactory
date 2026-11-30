@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../api';
-import { FIELDS, aspectFromBrief, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
+import { FIELDS, TEMEL_EK_ANAHTAR, aspectFromBrief, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
 import { BriefForm } from './BriefForm';
 import { Blender3DPanel } from './actions/Blender3DPanel';
 import { LookDnaPanel } from './LookDnaPanel';
@@ -8,6 +8,7 @@ import { locationIds } from '../lib/continuityIds';
 import { ContinuityForm } from './ContinuityForm';
 import { ModelsCard } from './ModelsCard';
 import { StoryPanel } from './StoryPanel';
+import { HikayeUst } from './brief/HikayeUst';
 import { slugify, uniqueId } from '../lib/cast';
 import type { OneriKaynak, Story, Suggestion } from '../lib/story';
 
@@ -32,14 +33,13 @@ interface BriefPayload {
   aspect?: string;
 }
 
-type BriefTab = 'anlatim' | 'temel' | 'ayrinti' | 'lisans' | 'hikaye';
+type BriefTab = 'temel' | 'hikaye' | 'ayrinti' | 'lisans';
 type BadgeTone = 'ok' | 'warn' | 'info' | 'muted';
 
 /** "Amaç (bu film ne işe yarayacak)" -> "Amaç": the chip names the field, the tooltip carries the sentence. */
 const shortLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '').replace(/\s+ve\s+en-boy oranı$/, '');
 
 const BRIEF_TABS: { id: BriefTab; label: string }[] = [
-  { id: 'anlatim', label: 'Anlatım & Özet' },
   { id: 'temel', label: 'Temel Bilgiler' },
   { id: 'hikaye', label: 'Hikâye Zinciri' },
   { id: 'ayrinti', label: 'Yaratıcı Ayrıntılar' },
@@ -47,7 +47,7 @@ const BRIEF_TABS: { id: BriefTab; label: string }[] = [
 ];
 
 export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify }: Props) {
-  const [activeTab, setActiveTab] = useState<BriefTab>('anlatim');
+  const [activeTab, setActiveTab] = useState<BriefTab>('temel');
   const [briefMd, setBriefMd] = useState('');
   const [territoryText, setTerritoryText] = useState('TR');
   const [h3Accepted, setH3Accepted] = useState(false);
@@ -59,7 +59,6 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
   const [projectAspect, setProjectAspect] = useState('');
   const [suggestCont, setSuggestCont] = useState(false);
   const [anlatim, setAnlatim] = useState('');
-  const [storyToken, setStoryToken] = useState(0);
   const [storyMeta, setStoryMeta] = useState<Story | null>(null);
   const [senaryoHash, setSenaryoHash] = useState('');
   const [oneriKaynak, setOneriKaynak] = useState<OneriKaynak | null>(null);
@@ -75,7 +74,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
     let cancelled = false;
     const slugChanged = lastSlug.current !== slug;
     lastSlug.current = slug;
-    if (slugChanged) setActiveTab('anlatim');
+    if (slugChanged) setActiveTab('temel');
     Promise.all([
       apiFetch<BriefPayload>(`/api/projects/${slug}/brief`),
       apiFetch<{ continuity: Record<string, unknown> }>(`/api/projects/${slug}/continuity`),
@@ -139,6 +138,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
       setH3Gerekli(res.brief.h3_gerekli ?? true);
       setSaved((p) => ({ ...p, brief: md, territory: territory.join(', '), h3: h3Accepted }));
       notify('Brief kaydedildi (.bak yedeği alındı).');
+      // Temel bilgiler değişmiş olabilir: sunucu temel_hash'i yenilesin, bayat uyarısı güncellensin.
+      void apiFetch<Story>(`/api/projects/${slug}/story`).then(setStoryMeta).catch(() => undefined);
       const wanted = aspectFromBrief(md);
       if (wanted && wanted !== res.state.aspect) {
         try {
@@ -213,7 +214,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
   const { todo, tabBadges } = useMemo(() => {
     const normalized = ensureKurguLine(briefMd);
     const parsed = parseBrief(normalized);
-    const known = parsed.filter((r) => r.key && r.key !== 'bolge');
+    const known = parsed.filter((r) => r.key && r.key !== 'bolge' && !TEMEL_EK_ANAHTAR.has(r.key));
     const reqRows = known.filter((r) => FIELDS.find((f) => f.key === r.key)?.required);
     const optRows = known.filter((r) => !FIELDS.find((f) => f.key === r.key)?.required);
     const missingReq = reqRows.filter((r) => !r.value.trim());
@@ -225,7 +226,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
     for (const r of missingReq) {
       items.push({ short: shortLabel(r.label), text: `${r.label} alanını doldurun`, target: `brief-${r.index}`, tab: 'temel' });
     }
-    if (!hasTerritory) items.push({ short: 'Gösterim bölgesi', text: 'Gösterim bölgesini yazın', target: 'brief-bolge', tab: 'lisans' });
+    if (!hasTerritory) items.push({ short: 'Gösterim bölgesi', text: 'Gösterim bölgesini yazın', target: 'brief-bolge', tab: 'temel' });
     if (h3Gerekli && !h3Accepted) items.push({ short: 'H3 lisansı', text: 'MiniMax H3 lisansını okuyup onaylayın', target: 'brief-h3', tab: 'lisans' });
 
     let hikayeBadge: { text: string; tone: BadgeTone } = { text: 'Yok', tone: 'muted' };
@@ -237,16 +238,17 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
       } else if (storyMeta.sinopsis.durum === 'onayli') {
         hikayeBadge = { text: 'Sinopsis ✓', tone: 'ok' };
       } else if (storyMeta.sinopsis.durum && storyMeta.sinopsis.durum !== 'yok') {
-        hikayeBadge = { text: 'Sinopsis', tone: 'warn' };
+        hikayeBadge = { text: storyMeta.sinopsis.durum === 'taslak' ? 'Taslak' : 'Sinopsis', tone: 'warn' };
       }
     }
 
     const badges: Record<BriefTab, { text: string; tone: BadgeTone }> = {
-      anlatim: anlatim.trim() ? { text: 'Hazır', tone: 'ok' } : { text: 'Boş', tone: 'muted' },
-      temel:
-        reqRows.length > 0 && missingReq.length === 0
-          ? { text: `${reqRows.length}/${reqRows.length}`, tone: 'ok' }
-          : { text: `${missingReq.length} eksik`, tone: 'warn' },
+      // Zorunlu alanlar: Amaç, Süre, Platform, GPU (brief satırları) + Gösterim bölgesi.
+      temel: (() => {
+        const toplam = reqRows.length + 1;
+        const dolu = reqRows.length - missingReq.length + (hasTerritory ? 1 : 0);
+        return { text: `${dolu}/${toplam}`, tone: dolu === toplam ? 'ok' : 'warn' };
+      })(),
       ayrinti: { text: `${optFilled}/${optRows.length}`, tone: optFilled > 0 ? 'info' : 'muted' },
       lisans:
         hasTerritory && (!h3Gerekli || h3Accepted) && !h3Err
@@ -256,7 +258,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
     };
 
     return { todo: items, tabBadges: badges };
-  }, [briefMd, anlatim, territoryText, h3Accepted, h3Gerekli, h3Err, storyMeta]);
+  }, [briefMd, territoryText, h3Accepted, h3Gerekli, h3Err, storyMeta]);
 
   const goTo = (target: string, tab: BriefTab) => {
     setActiveTab(tab);
@@ -379,7 +381,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
         </div>
       ) : null}
 
-      {/* 5 Sekmeli Brief Gezinti Çubuğu */}
+      {/* 4 Sekmeli Brief Gezinti Çubuğu */}
       <nav className="brief-tabs" role="tablist" aria-label="Brief bölümleri">
         {BRIEF_TABS.map((t) => {
           const b = tabBadges[t.id];
@@ -402,21 +404,28 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
 
       {/* Aktif Sekme İçeriği */}
       <div className="brief-tab-body">
-        {(activeTab === 'anlatim' || activeTab === 'temel' || activeTab === 'ayrinti') && (
-          <div className={`brief-flow ${activeTab === 'anlatim' ? '' : 'is-wide'}`}>
+        {activeTab === 'hikaye' && (
+          <HikayeUst story={storyMeta} briefMd={briefMd} projeEnBoy={projectAspect} anlatimVar={Boolean(anlatim.trim())} />
+        )}
+        {(activeTab === 'temel' || activeTab === 'hikaye' || activeTab === 'ayrinti') && (
+          <div className={`brief-flow ${activeTab === 'hikaye' ? '' : 'is-wide'}`}>
             <BriefForm
               slug={slug}
               briefMd={briefMd}
               anlatim={anlatim}
               savedAnlatim={saved.anlatim}
-              section={activeTab}
+              section={activeTab === 'hikaye' ? 'anlatim' : activeTab}
               onChange={setBriefMd}
               onAnlatim={setAnlatim}
               notify={notify}
-              onDrafted={() => setStoryToken((n) => n + 1)}
               senaryoHash={senaryoHash}
               oneriKaynak={oneriKaynak}
               onOneriKaynak={(k) => { setOneriKaynak(k); setSenaryoHash(k.hash); }}
+              anlatimTur={storyMeta?.anlatim_tur ?? null}
+              onAnlatimTur={(t) => setStoryMeta((m) => (m ? { ...m, anlatim_tur: t } : m))}
+              onAnlatimKaydedildi={() => { void apiFetch<Story>(`/api/projects/${slug}/story`).then(setStoryMeta).catch(() => undefined); }}
+              territoryText={territoryText}
+              onTerritory={setTerritoryText}
             />
             {activeTab === 'ayrinti' && (
               <details className="panel detail-only-block">
@@ -436,20 +445,12 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
         {activeTab === 'lisans' && (
           <div className="brief-flow">
             <section className="panel">
-              <div className="panel-title"><span>4. Yayın ve lisans</span></div>
+              <div className="panel-title"><span>Yayın ve lisans</span></div>
               <div className="license-grid">
-                <div className="brief-field">
-                  <label htmlFor="brief-bolge">Gösterim bölgesi <span className="req" aria-label="zorunlu">*</span></label>
-                  <span className="hint">Film hangi ülkelerde gösterilecek? Ülke kodlarını virgülle yazın. AB, UK, KR ve ABD, MiniMax H3 lisansı gereği seçilemez.</span>
-                  <input
-                    id="brief-bolge"
-                    className="input-field mono"
-                    value={territoryText}
-                    aria-invalid={!territoryText.trim()}
-                    onChange={(e) => setTerritoryText(e.target.value)}
-                    placeholder="TR"
-                  />
-                </div>
+                <p className="hint" data-testid="lisans-bolge-notu">
+                  Gösterim bölgesi: <span className="mono">{territoryText.trim() || 'yazılmadı'}</span>. Temel Bilgiler sekmesinde düzenlenir;
+                  AB, UK, KR ve ABD, MiniMax H3 lisansı gereği seçilemez.
+                </p>
                 {h3Gerekli ? (
                   <label className="check-card" htmlFor="brief-h3">
                     <input id="brief-h3" type="checkbox" checked={h3Accepted} onChange={(e) => setH3Accepted(e.target.checked)} />
@@ -478,17 +479,18 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
           </div>
         )}
 
-        {/* StoryPanel gizli tutularak Brief'i doldur -> otomatik sinopsis tetigi korunur, 3. sekmede tam genislikte gosterilir */}
+        {/* StoryPanel her zaman bağlı kalır (hikâye durumu rozetleri için); yalnız Hikâye Zinciri sekmesinde, anlatım adımının altında görünür */}
         <div className="brief-story-full" hidden={activeTab !== 'hikaye'}>
           <StoryPanel
             slug={slug}
             anlatim={anlatim}
             refreshTick={refreshTick}
             notify={notify}
-            trigger={storyToken}
+            trigger={0}
             onAddEntity={addEntity}
             onGoContinuity={() => onMode('mimari')}
             onChanged={onSaved}
+            onStory={setStoryMeta}
           />
         </div>
       </div>

@@ -32,11 +32,15 @@ logger = logging.getLogger(__name__)
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,60}$")
 
+# `pgrep -f` komut satirinin TAMAMINA bakar ve yalniz kendisini dislar: ayni anda calisan baska bir `pgrep` (birden fazla sekme/istemci
+# sagligi ayni anda sorgulayinca) desendeki kelimeyi kendi komut satirinda tasir ve "dis GPU sureci" sanilirdi (sahte "GPU mesgul").
+# Bu yuzden her desen (1) koptions-bracket hilesiyle (`[s]d-cli`) yazilir: pgrep'in kendi komut satirindaki `[s]d-cli` metni desenle
+# eslesmez, (2) ikili adina sabitlenir (`(^|/)...( |$)`): metninde bu kelime gecen bir kabuk/ajan sureci eslesmez.
 GPU_PROCESS_PATTERNS = (
-    ("sd-cli (MiniMax H3)", "sd-cli -M vid_gen"),
-    ("sd-cli", "sd-cli"),
-    ("mflux-generate", "mflux-generate"),
-    ("realesrgan", "realesrgan-ncnn-vulkan"),
+    ("sd-cli (MiniMax H3)", r"(^|/)[s]d-cli -M vid_gen"),
+    ("sd-cli", r"(^|/)[s]d-cli( |$)"),
+    ("mflux-generate", r"(^|/)[m]flux-generate( |$)"),
+    ("realesrgan", r"(^|/)[r]ealesrgan-ncnn-vulkan( |$)"),
 )
 
 

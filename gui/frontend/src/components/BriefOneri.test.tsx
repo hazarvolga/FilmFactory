@@ -37,6 +37,7 @@ function stub(story: Record<string, unknown> = {}, oneri: unknown = OneriYaniti,
       return cevap({ brief_md: BRIEF, anlatim: 'Anlatım.', content_line_count: 6, territory: ['TR'], h3_lisans_kabul: true, h3_gerekli: false,
         brief_gate_error: '', h3_gate_error: '', aspect: '16:9' });
     }
+    if (url.includes('/models')) return cevap({ roles: [], cache_only: [] });
     if (url.endsWith('/continuity')) return cevap({ continuity: {} });
     if (url.endsWith('/story')) {
       return cevap({ anlatim: { var: true, karakter: 5 }, sinopsis: { durum: 'yok', model: '', zaman: '', onay: null, karakter: 0 },
@@ -56,22 +57,27 @@ afterEach(() => {
 });
 
 describe('Brief sekme sırası', () => {
-  it('Anlatım, Temel, Hikâye Zinciri, Yaratıcı Ayrıntılar, Yayın & Lisans sırasıyla gelir', async () => {
+  it('Temel Bilgiler, Hikâye Zinciri, Yaratıcı Ayrıntılar, Yayın & Lisans: tam dört sekme, Temel Bilgiler açık', async () => {
     stub();
     kur();
     await screen.findByRole('tab', { name: /Hikâye Zinciri/ });
-    const adlar = screen.getAllByRole('tab').map((t) => t.textContent || '');
-    const sira = ['Anlatım & Özet', 'Temel Bilgiler', 'Hikâye Zinciri', 'Yaratıcı Ayrıntılar', 'Yayın & Lisans'];
-    sira.forEach((ad, i) => expect(adlar[i]).toContain(ad));
+    const sekmeler = screen.getAllByRole('tab');
+    expect(sekmeler).toHaveLength(4);
+    ['Temel Bilgiler', 'Hikâye Zinciri', 'Yaratıcı Ayrıntılar', 'Yayın & Lisans'].forEach((ad, i) => expect(sekmeler[i].textContent).toContain(ad));
+    expect(sekmeler[0].getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('tab', { name: /Anlatım & Özet/ })).toBeNull();
   });
 
-  it('sıradaki adım düğmesi yeni sırayı izler: Temel Bilgiler sonrası Hikâye Zinciri', async () => {
+  it('sıradaki adım düğmeleri yeni sırayı izler: Temel -> Hikâye Zinciri -> Yaratıcı Ayrıntılar -> Yayın & Lisans', async () => {
     stub();
     kur();
-    await userEvent.click(await screen.findByRole('tab', { name: /Temel Bilgiler/ }));
+    await screen.findByRole('tab', { name: /Temel Bilgiler/ });
     await userEvent.click(screen.getByRole('button', { name: 'Hikâye Zinciri →' }));
     expect(screen.getByRole('tab', { name: /Hikâye Zinciri/ }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Yaratıcı Ayrıntılar →' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Yaratıcı Ayrıntılar →' }));
+    expect(screen.getByRole('tab', { name: /Yaratıcı Ayrıntılar/ }).getAttribute('aria-selected')).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Yayın & Lisans →' }));
+    expect(screen.getByRole('tab', { name: /Yayın & Lisans/ }).getAttribute('aria-selected')).toBe('true');
   });
 });
 

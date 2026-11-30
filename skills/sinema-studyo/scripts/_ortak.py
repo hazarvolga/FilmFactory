@@ -100,6 +100,16 @@ def h3_bolge_sorunu(sl):
 
 
 BRIEF_MIN_ALAN = 5   # dolu sayilmasi icin brief.md'de gereken en az icerikli satir
+# F7 Temel Bilgiler satirlari: varsayilanli ya da secmeli alanlar; zorunlu alan ve "icerikli satir" sayimina GIRMEZ
+# (eski ve yeni sablonda kapi sayimi ayni kalir). Etiketler kucuk harf, Turkce karaktersiz.
+BRIEF_SAYIM_DISI = ("tur", "yayin hedefi", "tahmini plan sayisi")
+_TR_ASCII = str.maketrans("çğıöşüâîÇĞİÖŞÜÂÎ", "cgiosuaiCGIOSUAI")
+
+
+def brief_etiket_sade(satir):
+    """'- **Yayin hedefi (secmeli):** x' -> 'yayin hedefi' (kucuk harf, Turkce karaktersiz, parantez ve isaretsiz)."""
+    etiket = str(satir).lstrip("-* \t").split(":", 1)[0]
+    return re.sub(r"\s+", " ", etiket.split("(")[0].replace("*", "").translate(_TR_ASCII).lower()).strip()
 
 
 def brief_dolu_satir(yol):
@@ -113,6 +123,8 @@ def brief_dolu_satir(yol):
         if not x or x.startswith("#") or x.startswith(">") or x.endswith(":") or x.endswith(":**"):
             continue
         if "{{" in x:
+            continue
+        if ":" in x and brief_etiket_sade(x) in BRIEF_SAYIM_DISI:
             continue
         deger = x.split(":", 1)[1].strip().strip("*").strip() if ":" in x else x
         if not deger or (deger.startswith("(") and deger.endswith(")")):   # bos alan veya sablon aciklamasi

@@ -50,8 +50,14 @@ const ROOTS: [string, string][] = [
   ['muzik', 'muzik'], ['teslim', 'teslim'], ['gpu', 'gpu'],
 ];
 
+/** Temel Bilgiler'in yeni satırları (Tür, Yayın hedefi, Tahmini plan sayısı): form alanı değil, kendi bileşenleriyle düzenlenir. */
+export const TEMEL_EK_ANAHTAR: ReadonlySet<string> = new Set(['tur', 'yayin', 'plan']);
+
 function keyOf(label: string): string {
-  const s = sade(label.split('(')[0]);
+  const s = sade(label.split('(')[0]).trim();
+  if (s === 'tur') return 'tur';
+  if (s.startsWith('yayin hedefi')) return 'yayin';
+  if (s.startsWith('tahmini plan')) return 'plan';
   return ROOTS.find(([, root]) => s.includes(root))?.[0] || '';
 }
 

@@ -11,7 +11,35 @@ export interface Scene {
 export interface Stage { durum: Durum; sahne: number; detayli: number; model: string; zaman: string; onay: { not: string; zaman: string; kaynak?: 'yonetmen' | 'otomatik' } | null; kaynak: string }
 /** Senaryodan öner'in kaydettiği iz (00_brief/oneri_kaynak.json): hangi senaryo özetinden, ne zaman. */
 export interface OneriKaynak { hash: string; zaman: string; tur?: string }
+/** Anlatımın algılanan (ya da elle seçilen) türü; GET /story içinde `anlatim_tur`. */
+export type AnlatimTurAd = 'fikir' | 'sinopsis' | 'plan_listesi' | 'tam_senaryo';
+export interface AnlatimTur {
+  tur: AnlatimTurAd;
+  otomatik: boolean;
+  kanit: { kelime: number; pik_satir: number; kimlikli: number; slugline: number };
+}
+export const TUR_AD: Record<AnlatimTurAd, string> = { fikir: 'Fikir', sinopsis: 'Sinopsis', plan_listesi: 'Plan listesi', tam_senaryo: 'Tam senaryo' };
+/** Plan listesi ve tam senaryo özetlenmez; doğrudan plan ve sahnelere çevrilir. */
+export const yapisalMi = (t?: AnlatimTurAd | null) => t === 'plan_listesi' || t === 'tam_senaryo';
+/** Rozet metni: "Algılandı: Plan listesi (17 satır, 17 kimlikli)"; elle seçildiyse "Elle seçildi: ...". Eski sunucuda alan yok: null (rozet yok). */
+export function turRozetMetni(a?: AnlatimTur | null): string | null {
+  if (!a) return null;
+  const k = a.kanit ?? { kelime: 0, pik_satir: 0, kimlikli: 0, slugline: 0 };
+  const onek = a.otomatik ? 'Algılandı' : 'Elle seçildi';
+  if (a.tur === 'plan_listesi') return `${onek}: ${TUR_AD.plan_listesi} (${k.pik_satir} satır, ${k.kimlikli} kimlikli)`;
+  if (a.tur === 'tam_senaryo') return `${onek}: ${TUR_AD.tam_senaryo} (${k.slugline} sahne başlığı)`;
+  return `${onek}: ${TUR_AD[a.tur]}`;
+}
+export function turAciklamasi(t?: AnlatimTurAd | null): string {
+  if (yapisalMi(t)) return 'Metniniz özetlenmeyecek; doğrudan plan ve sahnelere çevrilecek.';
+  if (t === 'sinopsis') return 'Metniniz yerel modelle sinopsise düzenlenecek.';
+  return 'Metniniz yerel modelle sinopsise genişletilecek.';
+}
+export interface PlanIceAktarSonuc { yazildi: boolean; planlar: string[]; sahneler: number; atlanan: { id: string; neden: string }[]; yedek: string }
+
 export interface Story {
+  /** Eski sunucularda ve filmlerde yok: 'fikir' say, rozet gösterme. */
+  anlatim_tur?: AnlatimTur;
   anlatim: { var: boolean; karakter: number };
   sinopsis: { durum: Durum; model: string; zaman: string; onay: { not: string; zaman: string; kaynak?: 'yonetmen' | 'otomatik' } | null; karakter: number };
   senaryo: Stage;
@@ -21,6 +49,9 @@ export interface Story {
   /** Şimdiki senaryo (yoksa sinopsis + anlatım) özeti; öneri izinden farklıysa öneriler bayattır. */
   senaryo_hash?: string;
   oneri_kaynak?: OneriKaynak | null;
+  /** Temel bilgilerin (süre, tür, en-boy vb.) şimdiki özeti ve zincirin üretildiği andaki özeti; farklıysa zincir "güncelle?" işareti alır. Eski sunucuda yok. */
+  temel_hash?: string;
+  temel_kaynak?: string;
 }
 export interface Links {
   sayilar: Record<string, number>;
