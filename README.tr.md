@@ -2,7 +2,7 @@
 
 [English](README.md) | **Türkçe**
 
-[![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-blue.svg)](LICENSE)
+[![Lisans: Ticari Olmayan Test](https://img.shields.io/badge/lisans-Ticari%20Olmayan%20Test-red.svg)](LICENSE)
 ![Platform: macOS, Apple Silicon](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Apple%20Silicon-lightgrey)
 ![Durum: alfa](https://img.shields.io/badge/durum-alfa-orange)
 
@@ -109,7 +109,7 @@ brief ya da kişisel veri makinenizden çıkmaz) ve yapılandırırsanız isteğ
 
 ## Lisanslar
 
-FilmFactory'nin kendi kodu [MIT](LICENSE) lisanslıdır. Üçüncü taraf araç ve modeller kendi lisanslarını korur:
+FilmFactory'nin kendi kodu [Ticari Olmayan Test ve Değerlendirme Lisansı (Tüm Hakları Saklıdır)](LICENSE) kapsamındadır: geliştiriciler yalnızca kişisel test ve değerlendirme amacıyla çalıştırabilir; yazılı izin olmadan ticari kullanım ve yeniden dağıtım kesinlikle yasaktır. Üçüncü taraf araç ve modeller kendi lisanslarını korur:
 [THIRD_PARTY.md](THIRD_PARTY.md) ve [docs/LISANS-MATRISI.md](docs/LISANS-MATRISI.md). Modelleri kendi koşullarıyla siz
 indirirsiniz; ücretli işten önce ticari koşulları kontrol edin. Yalnızca ticari olmayan araçlar kabul edilmez
 ([CONTRIBUTING.md](CONTRIBUTING.md)).

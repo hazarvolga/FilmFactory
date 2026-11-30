@@ -2,7 +2,7 @@
 
 **English** | [Türkçe](README.tr.md)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: Non-Commercial Evaluation](https://img.shields.io/badge/license-Non--Commercial%20Evaluation%20Only-red.svg)](LICENSE)
 ![Platform: macOS, Apple Silicon](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Apple%20Silicon-lightgrey)
 ![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 
@@ -108,7 +108,7 @@ title, brief or personal data leaves your machine), and an optional Google text-
 
 ## Licenses
 
-FilmFactory's own code is [MIT](LICENSE). Third-party tools and models keep their own licenses: see
+FilmFactory's own code is licensed under a [Non-Commercial Evaluation & Testing License (All Rights Reserved)](LICENSE): developers may run it locally for personal testing and evaluation only; commercial use and redistribution are strictly prohibited without written permission. Third-party tools and models keep their own licenses: see
 [THIRD_PARTY.md](THIRD_PARTY.md) and [docs/LISANS-MATRISI.md](docs/LISANS-MATRISI.md). Models are downloaded by you
 under their own terms; check commercial terms before paid work. Noncommercial-only tools are not accepted
 (see [CONTRIBUTING.md](CONTRIBUTING.md)).

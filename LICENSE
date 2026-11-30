@@ -1,21 +1,37 @@
-MIT License
+FilmFactory Non-Commercial Evaluation & Testing License
+Copyright (c) 2026 Hazar Volga Ekiz. All Rights Reserved.
 
-Copyright (c) 2026 FilmFactory Contributors
+1. Permitted Use (Developer Evaluation & Testing Only)
+Permission is hereby granted, free of charge, to individual developers to clone,
+inspect, and run a local copy of this software and associated documentation files
+(the "Software") solely for personal, non-commercial testing, learning, and
+evaluation purposes.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+2. Strictly Prohibited Uses
+Without prior express written permission from the copyright holder (Hazar Volga Ekiz),
+you may NOT:
+  (a) Use the Software, in whole or in part, for any commercial purpose, including
+      but not limited to commercial video/film/audio production, client or agency
+      work, internal business operations, revenue-generating content, or paid
+      services (SaaS, API, or hosted deployments);
+  (b) Sell, rent, lease, sublicense, or otherwise monetize the Software or access
+      to it;
+  (c) Redistribute, republish, mirror, or distribute modified or unmodified copies
+      or derivative works of the Software in any form.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+3. Ownership & Commercial Licensing
+All right, title, and interest in and to the Software remain exclusively with
+Hazar Volga Ekiz. Any commercial use requires a separate written commercial
+license agreement with the copyright holder.
 
+4. Third-Party Components
+Third-party libraries, tools, and AI models referenced or downloaded separately
+by the user remain subject to their respective licenses (see THIRD_PARTY.md).
+
+5. No Warranty & Limitation of Liability
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
+AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

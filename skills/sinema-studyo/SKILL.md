@@ -1,7 +1,7 @@
 ---
 name: sinema-studyo
 description: Yerel AI film stüdyosu (Apple Silicon). Kısa film, reklam, fragman, müzik klibi, belgesel veya çok planlı AI video için brief, senaryo, storyboard, süreklilik, MiniMax H3 ve diğer motorlarla çekim, kurgu (DaVinci FCPXML/EDL), renk (.cube LUT), film müziği bestesi (ACE-Step; cue sheet, leitmotif, tempo haritası, hit point), seslendirme (Chatterbox, Kokoro, Google TTS), dudak senkronu, miks (LUFS, stem), jenerik, AI etiketi, 4K teslim, lisans raporu, dublaj ve altyazı, sosyal medya kesimleri (9:16), afiş ve basın kiti, inceleme notları, gece GPU kuyruğu ve proje arşivi. Use when the user says film yapalım, kısa film, reklam filmi, müzik klibi, senaryo, storyboard, keyframe, süreklilik, H3, kurgu, DaVinci, color grade, film müziği, soundtrack, besteci, score, cue, ACE-Step, seslendirme, TTS, dublaj, altyazı, lip sync, miks, LUFS, jenerik, teslim, reels, dikey video, afiş, poster, basın kiti, festival, inceleme notu, gece kuyruğu, arşiv, or when a folder has a STATE.md written by sinema-studyo.
-license: MIT
+license: Proprietary (Non-Commercial Evaluation & Testing Only - All Rights Reserved)
 ---
 
 # Sinema Stüdyo
@@ -51,6 +51,7 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 | Yapım ofisi: film klasörü, durum, mekân keşfi | `baslat <slug>`, `durum <film>` | `templates/STATE.md`, `templates/mekan-kesif.md` |
 | **Onay kaydı:** keyframe göz denetimi, storyboard ve tema onayı | `onay ver --kapi keyframe|storyboard|tema`, `onay geri-al`, `onay liste [--json]` | `scripts/_kapi.py` |
 | Yönetmen beyni: modlar, kapılar, CAPP şablonları | (sohbet) | `references/capp/CAPP-CORE.md`, `references/capp/` |
+| **Tam Sinema Bilgi Kütüphanesi (sıfır kırpma, 15 kitap):** sinema tarihi, görüntü yönetimi, ACES renk, ses/Chion, senaryo/mizansen/coverage, AI süreklilik/recovery, kurgu/pickup, ışık, yönetmen matrisi | (aktif aşamaya göre oku) | `references/kutuphane/INDEX.md` |
 | Format, yönetmenlik ve animasyon zanaatı | (sohbet) | `references/formats.md`, `references/directing-craft.md`, `references/animasyon-prensipleri.md` |
 | Süreklilik masası: karakter/mekân kilidi | `continuity.json` | `references/sureklilik.md` |
 | **Plan niyeti:** yönetmenin cümlesi, plan türü, asıl an, bitiş durumu, ses olayı, kesilemez bayrağı | `niyet yaz|goster|duzelt|an` | `references/tarifler.json`, `scripts/_tarif.py` |
