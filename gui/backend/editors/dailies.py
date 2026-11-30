@@ -15,7 +15,7 @@ from fastapi import HTTPException
 
 from ..guards import get_project_dir
 from ..readers import ASPECT_SPECS, _normalize_aspect
-from ._io import _write_take_log_atomic, atomic_write_json
+from ._io import _file_lock, _write_take_log_atomic, _write_take_log_unlocked, atomic_write_json
 
 TAKE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$")
 
@@ -74,6 +74,36 @@ def _validate_take_id(take_id: str) -> str:
     if not clean or ".." in clean or "/" in clean or "\\" in clean or not TAKE_ID_RE.fullmatch(clean):
         raise HTTPException(status_code=400, detail=f"Gecersiz take kimligi: {take_id!r}")
     return clean
+
+
+def mark_take_watched(slug: str, take_id: str) -> dict[str, Any]:
+    """Marks `izlendi=evet` for a take in 04_cekim/take-log.csv under an exclusive per-file lock."""
+    clean_id = _validate_take_id(take_id)
+    film_dir = get_project_dir(slug)
+    csv_path = film_dir / "04_cekim" / "take-log.csv"
+    if not csv_path.exists():
+        raise HTTPException(status_code=404, detail="take-log.csv bulunamadi.")
+
+    with _file_lock(csv_path):
+        with csv_path.open("r", encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f)
+            fieldnames = list(reader.fieldnames or [])
+            rows = list(reader)
+
+        target_row = next((r for r in rows if (r.get("take") or "").strip() == clean_id), None)
+        if target_row is None and clean_id.endswith(".mp4"):
+            stem = clean_id.removesuffix(".mp4")
+            target_row = next((r for r in rows if (r.get("take") or "").strip() == stem), None)
+        if target_row is None:
+            raise HTTPException(status_code=404, detail=f"Take bulunamadi: {clean_id}")
+
+        if "izlendi" not in fieldnames:
+            fieldnames.append("izlendi")
+        target_row["izlendi"] = "evet"
+        _write_take_log_unlocked(csv_path, fieldnames, rows)
+        matched_id = (target_row.get("take") or clean_id).strip()
+
+    return {"ok": True, "take": matched_id, "izlendi": "evet"}
 
 
 def _move_take_files_to_trash(film_dir: Path, take_id: str, dest_dir: Path) -> list[str]:

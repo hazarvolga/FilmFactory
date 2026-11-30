@@ -21,7 +21,13 @@ from ..editors import _trash_root
 from ..guards import film_arg, get_project_dir, validate_slug
 from ..readers import read_dailies
 from ..runner import runner
-from .shoot import _MAX_TAKE_UPLOAD, _SHOT_ID_RE, _SOURCE_RE, log_external_take
+from .shoot import (
+    _MAX_TAKE_UPLOAD,
+    _SHOT_ID_RE,
+    _SOURCE_RE,
+    log_external_take,
+    stream_request_to_file,
+)
 
 router = APIRouter(tags=["take-split"])
 
@@ -93,16 +99,16 @@ async def get_split_batches(slug: str) -> dict[str, Any]:
 async def post_split_take(slug: str, request: Request, source: str = "higgsfield") -> dict[str, Any]:
     """Saves the uploaded clip to a staging batch and cuts it at its scene cuts. Adds no take."""
     validate_slug(slug)
-    data = await request.body()
-    if not data or len(data) < MIN_UPLOAD_BYTES:
-        raise HTTPException(status_code=422, detail="Bos veya gecersiz video dosyasi.")
-    if len(data) > _MAX_TAKE_UPLOAD:
-        raise HTTPException(status_code=413, detail="Video dosyasi en fazla 250 MB olabilir.")
     film_dir = get_project_dir(slug)
     folder = _staging(film_dir) / datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     folder.mkdir(parents=True, exist_ok=False)
     try:
-        (folder / SOURCE_NAME).write_bytes(data)
+        await stream_request_to_file(
+            request,
+            folder / SOURCE_NAME,
+            min_bytes=MIN_UPLOAD_BYTES,
+            max_bytes=_MAX_TAKE_UPLOAD,
+        )
         code, out, err = await runner.run_capture("kare", ["split", str(folder / SOURCE_NAME), "-o", str(folder)],
                                                   timeout=SPLIT_TIMEOUT_S)
         if code != 0:
@@ -117,6 +123,9 @@ async def post_split_take(slug: str, request: Request, source: str = "higgsfield
     except (OSError, json.JSONDecodeError) as exc:
         shutil.rmtree(folder, ignore_errors=True)
         raise HTTPException(status_code=500, detail=f"Bolme sonucu okunamadi: {exc}") from exc
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     batch = _read_batch(folder)
     if not batch or not batch["parcalar"]:
         shutil.rmtree(folder, ignore_errors=True)

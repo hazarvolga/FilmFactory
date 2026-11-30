@@ -7,9 +7,12 @@ import csv
 import datetime
 import json
 import logging
+import os
 import re
 import secrets
 import subprocess
+import tempfile
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -20,6 +23,7 @@ from ..editors import (
     _file_lock,
     _write_take_log_unlocked,
     delete_take,
+    mark_take_watched,
     purge_rejected_takes,
     recommend_dailies_takes,
     vote_take,
@@ -352,6 +356,14 @@ async def patch_take_vote(slug: str, take_id: str, body: VoteRequest) -> dict[st
     return {**res, "dailies": read_dailies(slug)}
 
 
+@router.post("/projects/{slug}/takes/{take}/watched")
+async def post_take_watched(slug: str, take: str) -> dict[str, Any]:
+    """Marks a take as watched (`izlendi=evet`) in 04_cekim/take-log.csv."""
+    validate_slug(slug)
+    res = await asyncio.to_thread(mark_take_watched, slug, take)
+    return {**res, "dailies": read_dailies(slug)}
+
+
 @router.delete("/projects/{slug}/dailies/{take_id}")
 async def delete_dailies_take(slug: str, take_id: str) -> dict[str, Any]:
     """Moves a take's media files to Trash and removes its take-log.csv entry."""
@@ -469,6 +481,53 @@ def _existing_log_columns(csv_path: Any) -> list[str]:
         return next(csv.reader(f), [])
 
 
+async def stream_request_to_file(
+    request: Request,
+    dest: Path,
+    *,
+    min_bytes: int = 128,
+    max_bytes: int = _MAX_TAKE_UPLOAD,
+) -> int:
+    """Streams request body to a temp file in `dest.parent`, enforcing size limits mid-stream, then atomically replaces `dest`."""
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > max_bytes:
+                raise HTTPException(status_code=413, detail="Video dosyasi en fazla 250 MB olabilir.")
+        except ValueError:
+            pass
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    total = 0
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=dest.parent,
+            prefix=f".{dest.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp:
+            tmp_path = Path(tmp.name)
+            async for chunk in request.stream():
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    raise HTTPException(status_code=413, detail="Video dosyasi en fazla 250 MB olabilir.")
+                await asyncio.to_thread(tmp.write, chunk)
+            if total < min_bytes:
+                raise HTTPException(status_code=422, detail="Bos veya gecersiz video dosyasi.")
+            await asyncio.to_thread(tmp.flush)
+            await asyncio.to_thread(os.fsync, tmp.fileno())
+        os.replace(tmp_path, dest)
+        tmp_path = None
+        return total
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
 @router.post("/projects/{slug}/dailies/upload-take")
 async def post_upload_external_take(
     slug: str,
@@ -483,11 +542,6 @@ async def post_upload_external_take(
     src = re.sub(r"[^a-z0-9_-]", "", (source or "harici").lower()) or "harici"
     if not _SOURCE_RE.match(src):
         src = "harici"
-    data = await request.body()
-    if not data or len(data) < 128:
-        raise HTTPException(status_code=422, detail="Bos veya gecersiz video dosyasi.")
-    if len(data) > _MAX_TAKE_UPLOAD:
-        raise HTTPException(status_code=413, detail="Video dosyasi en fazla 250 MB olabilir.")
 
     film_dir = get_project_dir(slug)
     takes_dir = film_dir / "04_cekim" / "takes"
@@ -495,7 +549,7 @@ async def post_upload_external_take(
     ts = f"{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(2)}"
     take_id = f"{shot_id}__harici_{src}__{ts}"
     dest = takes_dir / f"{take_id}.mp4"
-    dest.write_bytes(data)
+    await stream_request_to_file(request, dest, min_bytes=128, max_bytes=_MAX_TAKE_UPLOAD)
 
     await asyncio.to_thread(log_external_take, film_dir, dest, shot_id, src, take_id)
 

@@ -37,6 +37,9 @@
   bulut       7/7 bulut video/3D/ses API koprusu        (bulut_motor.py)
   unity       Unity 3B batchmode cekim & GLB koprusu    (unity_kopru.py)
   blender     Blender headless cekim koprusu (LOOK=0)   (blender_kopru.py)
+  kurtarma    minimal-diff tekrar ve kurtarma planlari  (_kurtarma.py)
+  pickup      kaba kurgu -> pickup kuyrugu              (_pickup.py)
+  kapilar     4 uretim kapisi raporu (script/look/prod/edit) (_uretim_kapilari.py)
   arsiv       yeniden uretilebilir proje arsivi         (arsiv.py)
 
 Ornek: sinema.py besteci tempo Filmler/kisa-film --cue 1M1
@@ -54,6 +57,7 @@ KOMUT = {
     "gorsel": "gorsel.py", "dinamik": "dinamik.py", "onay": "onay.py", "oto": "oto.py",
     "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "dna": "_look_dna.py", "kamera": "kamera.py",
     "bulut": "bulut_motor.py", "unity": "unity_kopru.py", "blender": "blender_kopru.py",
+    "kurtarma": "_kurtarma.py", "pickup": "_pickup.py", "kapilar": "_uretim_kapilari.py",
 }
 
 
