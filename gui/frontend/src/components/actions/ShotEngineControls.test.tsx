@@ -217,4 +217,21 @@ describe('ShotEngineControls', () => {
     unmount();
     expect(unsub).toHaveBeenCalledTimes(1);
   });
+
+  it('Blender seçeneği motoru "blender" olarak kaydeder ve H3/Kod düğmeleri seçili görünmez', async () => {
+    const notify = vi.fn();
+    const onUpdated = vi.fn();
+    const f = vi.fn(async (_u: string | URL, _i?: RequestInit) => ({
+      ok: true, status: 200, statusText: 'OK', text: async () => JSON.stringify({ storyboard: {} }),
+    }) as Response);
+    vi.stubGlobal('fetch', f);
+    render(<ShotEngineControls slug="demo-film" shotId="sc01_sh01" engine="blender" notify={notify} onUpdated={onUpdated} />);
+    expect(screen.getByRole('button', { name: 'Blender ile üret' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'AI ile üret' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Kodla üret' })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: 'Kodla üret' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Blender ile üret' }));   // zaten seçili: istek göndermez
+    const govdeler = f.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => JSON.parse(String(i?.body)));
+    expect(govdeler).toEqual([{ engine: 'kod' }]);
+  });
 });

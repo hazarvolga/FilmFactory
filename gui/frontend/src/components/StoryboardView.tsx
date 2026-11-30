@@ -440,7 +440,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                   />
                 ) : (
                   <div style={{ display: 'grid', placeItems: 'center', height: '100%', color: 'var(--text-muted)' }}>
-                    {shot.engine === 'kod' ? 'Kodla üretilmeyi bekliyor' : 'Keyframe bekleniyor'}
+                    {shot.engine === 'kod' ? 'Kodla üretilmeyi bekliyor' : shot.engine === 'blender' ? 'Blender çekimi bekleniyor' : 'Keyframe bekleniyor'}
                   </div>
                 )}
                 <div className="frame-overlay-top">
@@ -560,7 +560,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                         {shot.candidates[0]?.name
                           || (shot.latest_kod_mp4
                             ? `${shot.latest_kod_mp4.split('/').pop()} (${shot.kod_take_count || 1} kod take)`
-                            : shot.engine === 'kod' ? 'Henüz kod çıktısı yok' : 'Henüz keyframe yok')}
+                            : shot.engine === 'kod' ? 'Henüz kod çıktısı yok' : shot.engine === 'blender' ? 'Henüz Blender çekimi yok' : 'Henüz keyframe yok')}
                       </span>
                     )}
                   </div>

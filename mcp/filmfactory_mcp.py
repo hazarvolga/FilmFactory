@@ -249,13 +249,13 @@ KodSablon = Literal["pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d"]
 def plan_ayarla(
     slug: str,
     shot_id: str,
-    engine: Literal["h3", "kod"] | None = None,
+    engine: Literal["h3", "kod", "blender"] | None = None,
     kod_sablon: KodSablon | None = None,
     sahne3d: dict[str, Any] | None = None,
     yazi: dict[str, Any] | None = None,
     sure_s: float | None = None,
 ) -> dict[str, Any]:
-    """Bir planın üretim motorunu (`h3` AI veya `kod`), kod şablonunu (`sahne3d` vb.) ve 3B sahne ayarlarını kaydeder.
+    """Bir planın üretim motorunu (`h3` AI, `kod` HTML Canvas veya `blender` headless Blender), kod şablonunu (`sahne3d` vb.) ve 3B sahne ayarlarını kaydeder.
 
     `sahne3d` sözlüğü planın 3B ayarlarının TAMAMINI değiştirir (verilmeyen alan silinir). Alanlar:
     `kamera` (orbit, dolly, crane, push_in, low_angle), `ortam` (gece_sis, studyo_karanlik, altin_saat,

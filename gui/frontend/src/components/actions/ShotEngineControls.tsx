@@ -63,6 +63,7 @@ export function ShotEngineControls({
   const isSahne3d = sablon === 'sahne3d';
   const isThree = isMimari || isSahne3d;
   const isKod = engine === 'kod';
+  const isBlender = engine === 'blender';
   const hasYazi = Boolean(yazi?.baslik?.trim());
 
   useEffect(() => {
@@ -192,8 +193,8 @@ export function ShotEngineControls({
     }
   };
 
-  const switchEngine = async (next: 'h3' | 'kod') => {
-    if ((next === 'kod') === isKod || saving) return;
+  const switchEngine = async (next: 'h3' | 'kod' | 'blender') => {
+    if (next === (isKod ? 'kod' : isBlender ? 'blender' : 'h3') || saving) return;
     setSaving(true);
     try {
       const res = await apiFetch<{ storyboard: StoryboardData }>(
@@ -204,7 +205,7 @@ export function ShotEngineControls({
         },
       );
       onUpdated(res.storyboard);
-      notify(`${shotId} motoru: ${next === 'kod' ? 'Kodla üret (CPU Canvas)' : 'AI ile üret (MiniMax H3)'}.`);
+      notify(`${shotId} motoru: ${next === 'kod' ? 'Kodla üret (CPU Canvas)' : next === 'blender' ? 'Blender ile üret (headless, H3 gerekmez)' : 'AI ile üret (MiniMax H3)'}.`);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Motor guncellenemedi');
     } finally {
@@ -274,9 +275,9 @@ export function ShotEngineControls({
       <div className="engine-seg" role="group" aria-label={`${shotId} uretim motoru`}>
         <button
           type="button"
-          className={`engine-btn ${!isKod ? 'on' : ''}`}
+          className={`engine-btn ${!isKod && !isBlender ? 'on' : ''}`}
           disabled={saving}
-          aria-pressed={!isKod}
+          aria-pressed={!isKod && !isBlender}
           onClick={() => switchEngine('h3')}
         >
           AI ile üret
@@ -289,6 +290,15 @@ export function ShotEngineControls({
           onClick={() => switchEngine('kod')}
         >
           Kodla üret
+        </button>
+        <button
+          type="button"
+          className={`engine-btn ${isBlender ? 'on' : ''}`}
+          disabled={saving}
+          aria-pressed={isBlender}
+          onClick={() => switchEngine('blender')}
+        >
+          Blender ile üret
         </button>
       </div>
 

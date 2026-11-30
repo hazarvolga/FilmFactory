@@ -49,7 +49,7 @@ class GatePatchRequest(BaseModel):
 
 
 class ShotMetaPatchRequest(BaseModel):
-    engine: Literal["h3", "kod"] | None = None
+    engine: Literal["h3", "kod", "blender"] | None = None
     kod_sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d"] | None = None
     mimari: dict[str, Any] | None = None
     sahne3d: dict[str, Any] | None = None
@@ -136,7 +136,7 @@ async def patch_shot_gate(slug: str, shot_id: str, body: GatePatchRequest) -> di
 
 @router.patch("/projects/{slug}/shots/{shot_id}/meta")
 async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -> dict[str, Any]:
-    """Updates a shot's engine (h3|kod), kod_sablon, and/or continuity links (location, props, characters) in shotlist.json."""
+    """Updates a shot's engine (h3|kod|blender), kod_sablon, and/or continuity links (location, props, characters) in shotlist.json."""
     validate_slug(slug)
     shot_id = _validate_shot_id(shot_id)
     res = update_shot_meta(

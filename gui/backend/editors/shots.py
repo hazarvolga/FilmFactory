@@ -23,7 +23,7 @@ ORDER_BACKUP_GLOB = "shotlist.json.bak-*"
 ORDER_BACKUP_KEEP = 10
 ORDER_MARKER = ".gui_sira_degisti"
 
-VALID_ENGINES = ("h3", "kod")
+VALID_ENGINES = ("h3", "kod", "blender")
 VALID_KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
 SAHNE3D_SECIM = {
     "kamera": ("orbit", "dolly", "crane", "push_in", "low_angle"),
@@ -328,7 +328,7 @@ def update_shot_meta(
     duration_s: float | None = None,
     kamera: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Updates per-shot engine (h3|kod), kod_sablon, and/or continuity links (location, props, characters) atomically in shotlist.json."""
+    """Updates per-shot engine (h3|kod|blender), kod_sablon, and/or continuity links (location, props, characters) atomically in shotlist.json."""
     film_dir = get_project_dir(slug)
     sl_path = film_dir / "03_previz" / "shotlist.json"
     if not sl_path.exists():
@@ -346,7 +346,7 @@ def update_shot_meta(
 
     if engine is not None:
         if engine not in VALID_ENGINES:
-            raise HTTPException(status_code=422, detail=f"Gecersiz motor: {engine!r} (h3 veya kod olmali).")
+            raise HTTPException(status_code=422, detail=f"Gecersiz motor: {engine!r} (h3, kod veya blender olmali).")
         yasak_bolge = sorted(set(_normalize_territory(sl.get("territory"))) & H3_FORBIDDEN_TERRITORIES)
         if engine == "h3" and yasak_bolge:
             raise HTTPException(

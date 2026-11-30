@@ -144,3 +144,21 @@ def test_patch_shot_meta_sets_characters_and_drops_deleted_ids():
     assert client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"characters": ["yok_kisi"]}).status_code == 422
     assert client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"characters": []}).json()["characters"] == []
     assert client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"engine": "h3"}).json()["characters"] == []   # verilmezse dokunulmaz
+
+
+def test_patch_shot_meta_engine_blender_kabul_edilir_unity_reddedilir():
+    onceki = json.loads(SHOTLIST.read_text(encoding="utf-8"))
+    eski = next(s for s in onceki["shots"] if s["id"] == "sc01_sh01").get("engine", "h3")
+    try:
+        r = client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"engine": "blender"})
+        assert r.status_code == 200
+        assert r.json()["engine"] == "blender"
+        sb = r.json()["storyboard"]
+        assert next(s for s in sb["shots"] if s["id"] == "sc01_sh01")["engine"] == "blender"
+        kayit = json.loads(SHOTLIST.read_text(encoding="utf-8"))
+        assert next(s for s in kayit["shots"] if s["id"] == "sc01_sh01")["engine"] == "blender"
+        # bilinmeyen motor hala reddedilir ve hata uc secenegi soyler
+        bad = client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"engine": "unity"})
+        assert bad.status_code == 422 and "blender" in str(bad.json()["detail"])
+    finally:
+        client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"engine": eski})
