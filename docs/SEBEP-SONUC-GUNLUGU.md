@@ -141,3 +141,18 @@ Salt-okunur 3 eksenli denetimde (Ajan/Pilot 12 katman, Çekirdek Medya Boru Hatt
 
 
 
+---
+
+## Dalga 7 (Tamamlandı): `amat-v2` Look Bible & Blender Yeniden İnşaları, Kayıpsız `kutuphane/`, Lisans Değişikliği (`4e2f9f6`), Production Audit (`54/100`) ve v3 Yol Haritası (30.11.2026)
+
+* **Sebep:**
+  1. `amat-v2` için tutarlı görsel anayasa, H3-güçlü kamera haritası ve sorunlu Blender sahnelerinin (`sh03/sh04/sh05/sh13`) sağlamlaştırılması gerekiyordu.
+  2. `cinema-make` bilgi kütüphanesinin kırpılmadan `sinema-studyo` içine alınması, depo lisansının ticari olmayan değerlendirme/test lisansına çekilmesi ve tüm sistemin acımasız bir üretim denetiminden geçirilmesi gerekiyordu.
+* **Kök Neden (Audit Bulguları):**
+  * Süreklilik-önce-senaryo (`oto.py:54` + `_senaryo.py:65`) yumurta/tavuk kilidi yeni mekânları mevcut tek mekâna sıkıştırıyordu; `02-film-dna.md` / `05-look-bible.md` ve `kutuphane/` çalışma zamanında 0 kez okunuyordu; `/api/health` koşulsuz `"ok"` ve sahte FFmpeg `"9.0.2"` dönüyordu; CI/`ruff` kapısı yoktu.
+* **Yapılanlar:**
+  1. **`amat-v2` & Blender:** DNA/Look Bible kilitlendi, 15-plan H3-güçlü kamera haritası çıkarıldı, Blender `sh03`, `sh04`, `sh05`, `sh13` sahneleri yeniden inşa edildi.
+  2. **Kayıpsız Kütüphane & Lisans (`4e2f9f6`):** `skills/sinema-studyo/references/kutuphane/` (16 dosya, 3.919 satır) + `ogrenilenler.md §46` + `skills-sync.sh` tamamlandı; depo Non-Commercial Evaluation & Testing License (All Rights Reserved) lisansına geçirildi ve `origin/main`'e push edildi.
+  3. **Production Audit & v3 Yol Haritası:** Sistem **54/100 (Riskli)** puanlandı (5 blocker, 8 high-value fix); 5 fazlı mimari yol haritası `docs/superpowers/plans/2026-11-30-sinema-studyo-v3-yol-haritasi.md` dosyasına yazıldı ve `HANDOFF.md` (`0000af`) güncellendi.
+* **Doğrulanmış Sonuç:** Backend `318/318`, Frontend `42/42`, Skill + MCP `~1.111/1.111` test yeşil; yol haritası ve devir dokümanları güncel.
+* **Sonraki Adım:** v3 yol haritasında **Faz 1 (P0)** (Look DNA `look_dna.json` + Observable Lighting Translator + `/api/health` gerçek kontrolü + CI/`ruff`) uygulaması, ardından **Faz 2** Two-Pass Senaryo -> Süreklilik omurgası.
