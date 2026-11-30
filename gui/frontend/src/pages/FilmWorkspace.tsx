@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 import { AutopilotBar } from '../components/AutopilotBar';
 import { BesteciView } from '../components/BesteciView';
+import { AkisRehberi } from '../components/AkisRehberi';
 import { BriefView } from '../components/BriefView';
 import { CekimKuyrukView } from '../components/CekimKuyrukView';
 import { DailiesView } from '../components/DailiesView';
@@ -9,13 +10,15 @@ import { KurguView } from '../components/KurguView';
 import { MasterTeslimView } from '../components/MasterTeslimView';
 import { SesMiksView } from '../components/SesMiksView';
 import { StoryboardView } from '../components/StoryboardView';
+import type { AkisHedef } from '../lib/akis';
+import { RehberSeridi } from '../components/RehberSeridi';
 import { PILOT_STORAGE_KEY, pilotToggleLabel, readShowPilot } from '../lib/pilotPref';
 import { tabInfo } from '../lib/stages';
 import type { ProjectState, TelemetryData } from '../types';
 
 export const WORKSPACE_TABS = [
   { id: 'brief', label: 'Brief' },
-  { id: 'mimari', label: 'Görsel süreklilik' },
+  { id: 'mimari', label: 'Görsel dünya' },
   { id: 'storyboard', label: 'Niyet & Storyboard' },
   { id: 'besteci', label: 'Müzik' },
   { id: 'ses', label: 'Ses & Miks' },
@@ -53,6 +56,12 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
     });
   };
   const effectiveTick = jobDoneTick + workspaceTick;
+  /** Yönlendirici akıştan gelen derin bağlantı isteği: hedef alt sekme. */
+  const [acilis, setAcilis] = useState<{ alt: string; hikaye_sekmesi?: string; n: number } | null>(null);
+  const akistanGit = (h: AkisHedef) => {
+    setAcilis((o) => ({ alt: h.alt, hikaye_sekmesi: h.hikaye_sekmesi, n: (o?.n ?? 0) + 1 }));
+    onStage(h.sekme);
+  };
 
   const pilotChanged = useCallback(() => setPilotTick((t) => t + 1), []);
 
@@ -115,6 +124,8 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
         )}
         <div className="workspace-tabs">
           <div className="tab-strip" role="tablist" aria-label="Film adımları">
+            <button role="tab" aria-selected={stage === 'akis'} className={`tab-btn tab-akis ${stage === 'akis' ? 'active' : ''}`}
+              onClick={() => onStage('akis')} title="Yönlendirici akış: şimdi ne yapmalıyım?">Akış</button>
             {WORKSPACE_TABS.map((tab, i) => {
               const info = tabInfo(tab.id, state?.gui_stages);
               return (
@@ -145,6 +156,8 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
             </button>
           </div>
         </div>
+        {stage !== 'akis' && <RehberSeridi slug={slug} stage={stage} onGit={akistanGit} onTumAdimlar={() => onStage('akis')} notify={notify}
+          onOnay={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }} refreshTick={effectiveTick + pilotTick} />}
         {showPilot && (
           <AutopilotBar
             slug={slug}
@@ -156,8 +169,9 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
           />
         )}
         <div className="view-body" key={slug}>
+          {stage === 'akis' && <AkisRehberi slug={slug} onGit={akistanGit} refreshTick={effectiveTick} />}
           {(stage === 'brief' || stage === 'mimari') && (
-            <BriefView slug={slug} mode={stage} refreshTick={effectiveTick} onMode={(m) => onStage(m)}
+            <BriefView slug={slug} mode={stage} refreshTick={effectiveTick} onMode={(m) => onStage(m)} acilis={acilis}
               onPilotChanged={pilotChanged}
               onSaved={() => { loadState(); setWorkspaceTick((t) => t + 1); }} notify={notify} />
           )}
@@ -171,7 +185,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
           {stage === 'kurgu' && <KurguView slug={slug} refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
           {stage === 'master' && <MasterTeslimView slug={slug} mode="master" refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
           {stage === 'lisans' && <MasterTeslimView slug={slug} mode="lisans" refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}
-          {!WORKSPACE_TABS.some((t) => t.id === stage) && (
+          {stage !== 'akis' && !WORKSPACE_TABS.some((t) => t.id === stage) && (
             <p className="hint">Bu adim icin ekran yok: {stage}</p>
           )}
         </div>

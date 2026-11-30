@@ -7,6 +7,8 @@ export interface Scene {
   karakterler?: string[]; nesneler?: string[]; olay?: string; replik?: { kim: string; soz: string }[];
   ses?: { ortam: string; muzik: string; efekt: string }; sure_sn?: number; planlar?: string[]; detay?: boolean;
   perde?: number | string; kaynak?: string; yeni_oneriler?: Suggestion[];
+  /** Plan listesi sahnesi: kimlikli ayrıntı (mekân, saat, kişi, nesne, ses) yazıldı mı. */
+  zenginlestirildi?: boolean;
 }
 export interface Stage { durum: Durum; sahne: number; detayli: number; model: string; zaman: string; onay: { not: string; zaman: string; kaynak?: 'yonetmen' | 'otomatik' } | null; kaynak: string }
 /** Senaryodan öner'in kaydettiği iz (00_brief/oneri_kaynak.json): hangi senaryo özetinden, ne zaman. */

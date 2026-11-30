@@ -377,9 +377,8 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
 
   // Single concise message: never duplicate son_hata when ozet already carries the error text.
   const hasError = Boolean(oto.son_hata);
-  const statusMessage = hasError
-    ? oto.son_hata!
-    : (oto.ozet || `Durak ${activeDurak} · ${oto.mevcut_asama}`);
+  // Tek rehber: "sıradaki adım" cümlesini rehber şeridi söyler; pilot yalnız hata ya da çalışma bilgisini gösterir.
+  const statusMessage = hasError ? oto.son_hata! : (isRunning ? (oto.ozet || `Durak ${activeDurak} çalışıyor`) : '');
 
   return (
     <>
@@ -389,12 +388,14 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
             <span className={`cast-chip ${pilotDurum === 'tamam' ? 'st-locked' : pilotDurum === 'hata' ? 'st-stale' : 'st-pending'}`}>
               Pilot · {DURUM_LABEL[pilotDurum] || pilotDurum}
             </span>
-            <span
-              className={`autopilot-summary${hasError ? ' is-error' : ''}`}
-              title={statusMessage}
-            >
-              {statusMessage}
-            </span>
+            {statusMessage && (
+              <span
+                className={`autopilot-summary${hasError ? ' is-error' : ''}`}
+                title={statusMessage}
+              >
+                {statusMessage}
+              </span>
+            )}
             {oto.otomatik_onay_sayisi > 0 && (
               <span className="cast-chip oto-badge" title="Otomatik pilot tarafından onaylanan adım sayısı">
                 {oto.otomatik_onay_sayisi} Otomatik Onay
@@ -414,7 +415,6 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                   </div>
                   <span className="oto-progress-text">
                     {doneCount}/{totalCount} adım tamamlandı
-                    {nextStep && nextStep.durak === activeDurak ? ` · Sıradaki: ${stepLabel(nextStep)}` : ''}
                   </span>
                 </div>
                 <button
@@ -482,11 +482,12 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                   {oto.sonraki_adim && (
                     <button
                       type="button"
-                      className="btn btn-sm btn-primary"
-                      title={nextStep ? `Onayla ve sıradaki adımı çalıştır: ${stepLabel(nextStep)} (Durak ${nextStep.durak})` : 'Onayla ve sonraki aşamaya geç'}
+                      className="btn btn-sm"
+                      aria-label={nextStep ? `Otomatik ilerle: ${stepLabel(nextStep)} (Durak ${nextStep.durak})` : 'Otomatik ilerle: sonraki aşamaya geç'}
+                      title={nextStep ? `Pilotun sıradaki adımını çalıştırır: ${stepLabel(nextStep)} (Durak ${nextStep.durak}). Onay sizindedir.` : 'Onayla ve sonraki aşamaya geç'}
                       onClick={handleStep}
                     >
-                      {nextStep ? `Sıradaki: ${stepLabel(nextStep)} →` : 'Onayla ve Sonraki Aşamaya Geç →'}
+                      Otomatik ilerle ▸
                     </button>
                   )}
                 </>

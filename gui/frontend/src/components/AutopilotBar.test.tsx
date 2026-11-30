@@ -72,7 +72,8 @@ describe('AutopilotBar kompakt tasarım', () => {
     expect(screen.getAllByText(new RegExp(errText))).toHaveLength(1);
     expect(screen.getByText('2 Otomatik Onay')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'AI ile Üret (Durak 1)' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Sıradaki: Referans Önizlemeleri →' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Otomatik ilerle: Referans Önizlemeleri/ })).toBeTruthy();
+    expect(screen.getByText('Otomatik ilerle ▸')).toBeTruthy();
   });
 
   it('13 adım varsayılan olarak daraltılmıştır; açılınca Hikâye, Süreklilik, Previz kümeleri görünür', async () => {
@@ -102,7 +103,9 @@ describe('AutopilotBar kompakt tasarım', () => {
       />,
     );
 
-    expect(await screen.findByText(/10\/13 adım tamamlandı · Sıradaki: Referans Önizlemeleri/)).toBeTruthy();
+    expect(await screen.findByText(/10\/13 adım tamamlandı/)).toBeTruthy();
+    // Tek rehber: pilot kendi "sıradaki" cümlesini ve etiketini göstermez (rehber şeridi söyler).
+    expect(screen.queryByText(/Sıradaki/)).toBeNull();
     expect(screen.queryByText('Storyboard Tahtası')).toBeNull();
 
     const toggle = screen.getByRole('button', { name: 'Adımları Göster (13)' });
@@ -188,9 +191,9 @@ describe('AutopilotBar kendiliğinden yenilenme (F16)', () => {
     }));
     const props = { slug: 'demo', onNavigateStage: vi.fn(), onJobStarted: vi.fn(), onStateChanged: vi.fn(), notify: vi.fn() };
     const { rerender } = render(<AutopilotBar {...props} refreshTick={0} />);
-    expect(await screen.findByRole('button', { name: 'Sıradaki: Brief →' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /Otomatik ilerle: Brief/ })).toBeTruthy();
     brief = 'sonraki';
     rerender(<AutopilotBar {...props} refreshTick={1} />);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sıradaki: Brief →' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Otomatik ilerle: Brief/ })).toBeNull());
   });
 });

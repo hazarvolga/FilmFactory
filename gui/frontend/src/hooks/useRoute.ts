@@ -6,7 +6,7 @@ export type Route =
   | { page: 'projeler' }
   | { page: 'film'; slug: string; stage: string };
 
-export const DEFAULT_STAGE = 'brief';
+export const DEFAULT_STAGE = 'akis';
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
