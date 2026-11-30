@@ -438,15 +438,24 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
         istem_son_ham = f"{istem_son_ham}{ref_ek}"
     fizik_profili = str((cont or {}).get("fizik_profili") or "gercekci").strip().lower()
     fizik_aktif = (shot.get("fizik_kilidi") is not False) and fizik_profili not in ("fantastik", "fantasy", "serbest", "off")
+    son_tutarlilik = (
+        " The second image is the painted opening frame of this exact same shot: strictly preserve its "
+        "exact environment, quay, buildings, props, lighting, and color palette, updating ONLY the subject "
+        "and camera position to match the first image (the 3D Blender closing frame)."
+    )
     istem_son = (
-        f"{istem_son_ham} Maintain identical rigid architecture, tower heights, skyline scale, and horizon line "
-        f"as the opening frame; stationary stone buildings, walls, and towers must never grow, rise, or warp."
-        if fizik_aktif else istem_son_ham
+        f"{istem_son_ham}{son_tutarlilik}"
+        + (
+            " Maintain identical rigid architecture, tower heights, skyline scale, and horizon line "
+            "as the opening frame; stationary stone buildings, walls, and towers must never grow, rise, or warp."
+            if fizik_aktif else ""
+        )
     )
     boya_fn = boya or _flux_boya
     if boya is None:
         boya_fn(ham_ilk, hedef_ilk, w, h, istem, seed, refs=refs)
-        boya_fn(ham_son, hedef_son, w, h, istem_son, seed, refs=refs)
+        refs_son = [hedef_ilk, *refs][:3]
+        boya_fn(ham_son, hedef_son, w, h, istem_son, seed, refs=refs_son)
     else:
         boya_fn(ham_ilk, hedef_ilk, w, h, istem, seed)
         boya_fn(ham_son, hedef_son, w, h, istem_son, seed)
