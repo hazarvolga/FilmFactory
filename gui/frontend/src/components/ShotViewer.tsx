@@ -198,9 +198,10 @@ export function ShotViewer({
       : (takes[selected.id] || selected.latest_kod_mp4))
     : undefined;
   const endFrame = selectedIntent?.end_keyframe || null;
+  const imgQ = refreshTick ? `?v=${refreshTick}` : '';
   const lbFrames = selected ? [
-    ...(selected.keyframe ? [{ src: mediaUrl(slug, selected.keyframe), caption: `${selected.id} · İlk Kare` }] : []),
-    ...(endFrame ? [{ src: mediaUrl(slug, endFrame), caption: `${selected.id} · Son Kare` }] : []),
+    ...(selected.keyframe ? [{ src: `${mediaUrl(slug, selected.keyframe)}${imgQ}`, caption: `${selected.id} · İlk Kare` }] : []),
+    ...(endFrame ? [{ src: `${mediaUrl(slug, endFrame)}${imgQ}`, caption: `${selected.id} · Son Kare` }] : []),
   ] : [];
   const canQuickPreview = Boolean(selected && selected.keyframe && selected.engine !== 'kod');
 
@@ -273,8 +274,8 @@ export function ShotViewer({
               {selected.keyframe ? (
                 <>
                   <img
-                    key={selected.keyframe}
-                    src={mediaUrl(slug, selected.keyframe)}
+                    key={`${selected.keyframe}-${refreshTick}`}
+                    src={`${mediaUrl(slug, selected.keyframe)}${imgQ}`}
                     alt={`${selected.id} ilk kare`}
                     className="zoom-img"
                     onClick={() => lb.open(lbFrames, 0, selected.id)}
@@ -352,8 +353,8 @@ export function ShotViewer({
               {endFrame ? (
                 <>
                   <img
-                    key={endFrame}
-                    src={mediaUrl(slug, endFrame)}
+                    key={`${endFrame}-${refreshTick}`}
+                    src={`${mediaUrl(slug, endFrame)}${imgQ}`}
                     alt={`${selected.id} son kare`}
                     className="zoom-img"
                     onClick={() => lb.open(lbFrames, Math.max(lbFrames.length - 1, 0), selected.id)}
