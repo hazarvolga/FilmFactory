@@ -179,3 +179,16 @@ describe('Üretime bağlı olmayan alanlar', () => {
     expect(screen.queryByTestId('bagli-degil-kurgu')).toBeNull();
   });
 });
+
+describe('Kaydedilmemiş değişiklik bildirimi', () => {
+  it('forma yazınca onKirli(true), kapanınca onKirli(false) bildirir', async () => {
+    stub();
+    const onKirli = vi.fn();
+    const { unmount } = render(<BriefView slug="film" mode="mimari" onMode={vi.fn()} onSaved={vi.fn()} notify={vi.fn()} onKirli={onKirli} />);
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
+    await userEvent.type(await screen.findByLabelText('Ses'), 'yok');
+    await waitFor(() => expect(onKirli).toHaveBeenLastCalledWith(true));
+    unmount();
+    expect(onKirli).toHaveBeenLastCalledWith(false);
+  });
+});

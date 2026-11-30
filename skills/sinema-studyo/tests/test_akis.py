@@ -183,3 +183,33 @@ def test_onay_dosya_olarak_00_brief_altinda_ve_hesap_yazmaz(tmp_path):
     once = {p: p.stat().st_mtime_ns for p in film.rglob("*") if p.is_file()}
     _akis.hesapla(film)
     assert {p: p.stat().st_mtime_ns for p in film.rglob("*") if p.is_file()} == once
+
+
+def _tur(film, tur, sinopsis=None):
+    js = {"anlatim_tur": {"tur": tur, "otomatik": False}}
+    (film / "02_senaryo" / "hikaye.json").write_text(json.dumps(js), encoding="utf-8")
+    if sinopsis:
+        (film / "02_senaryo" / "sinopsis.md").write_text(sinopsis, encoding="utf-8")
+
+
+def test_fikir_sinopsis_yokken_ton_ve_stil_beklemez_once_sahneler(tmp_path):
+    film = _film(tmp_path, anlatim="Bir kule ve bir marangoz.")
+    _tur(film, "fikir")
+    r = _akis.hesapla(film)
+    assert [a["id"] for a in r["adimlar"]][2:4] == ["sahneler", "gorsel_kurallar"]   # sinopsis once: sira kendiliginden doner
+    assert r["simdi"] == "sahneler" and _durumlar(r)["gorsel_kurallar"] == "kilitli"
+
+
+def test_fikirde_sinopsis_taslagi_gelince_ton_ve_stil_acilir(tmp_path):
+    film = _film(tmp_path, anlatim="Bir kule ve bir marangoz.")
+    _tur(film, "fikir", sinopsis="Kule ve marangoz arasinda bir gece.")
+    r = _akis.hesapla(film)
+    assert [a["id"] for a in r["adimlar"]][2:4] == ["gorsel_kurallar", "sahneler"]
+    assert r["simdi"] == "gorsel_kurallar"
+
+
+@pytest.mark.parametrize("tur", ["sinopsis", "plan_listesi", "tam_senaryo"])
+def test_yapilandirilmis_anlatimda_ton_ve_stil_hemen_acilir(tmp_path, tur):
+    film = _film(tmp_path)
+    _tur(film, tur)
+    assert _akis.hesapla(film)["simdi"] == "gorsel_kurallar"

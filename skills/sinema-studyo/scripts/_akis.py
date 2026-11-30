@@ -126,10 +126,28 @@ def _ton_ve_stil(film, cont, kilit_tamam):
     return False, "Kurallar belirlendi, onayınızı bekliyor" if kilit_tamam else "Şablon kurallar, film için belirlenmedi"
 
 
-def _olc(film):
+def _sinopsis_bekler(hk):
+    """Ham fikir (anlatim_tur=fikir) ve sinopsis henuz yazilmadiysa ton ve stil beklemeli: ton, sinopsisten dogar.
+    Sinopsis/plan listesi/tam senaryo yazilmis anlatimda sinopsis duzeyi zaten vardir."""
+    return (hk.get("anlatim_tur") or {}).get("tur") == "fikir" and hk["sinopsis"]["durum"] == "yok"
+
+
+def _sirala(adimlar, hk):
+    """workflow.json sirasi; sinopsis bekleniyorsa 'sahneler' (sinopsisi ve sahneleri uretir) 'gorsel_kurallar'dan once gelir."""
+    if not _sinopsis_bekler(hk):
+        return list(adimlar)
+    ids = [a["id"] for a in adimlar]
+    if "sahneler" not in ids or "gorsel_kurallar" not in ids or ids.index("sahneler") < ids.index("gorsel_kurallar"):
+        return list(adimlar)
+    sirali = list(adimlar)
+    sirali.insert(ids.index("gorsel_kurallar"), sirali.pop(ids.index("sahneler")))
+    return sirali
+
+
+def _olc(film, hk=None):
     """adim kimligi -> (tamam, ozet)."""
     film = Path(film)
-    hk = hikaye.durum_hesapla(film)
+    hk = hk or hikaye.durum_hesapla(film)
     sahne = _senaryo.yukle(film).get("sahneler") or []
     kimlikler, cont = _kimlikler(film)
     anlatim_var = bool(hk["anlatim"]["var"])
@@ -158,13 +176,15 @@ def hesapla(film):
     """{adimlar: [...], simdi, sonra, ilerleme, bitti, sonraki_ekran}. Hicbir dosya yazmaz."""
     film = Path(film)
     tan = tanim()
-    olcum = _olc(film)
-    simdi = next((a["id"] for a in tan["adimlar"] if not olcum[a["id"]][0]), None)
-    simdi_ad = next((a["ad"] for a in tan["adimlar"] if a["id"] == simdi), "")
+    hk = hikaye.durum_hesapla(film)
+    olcum = _olc(film, hk)
+    sirali_adimlar = _sirala(tan["adimlar"], hk)
+    simdi = next((a["id"] for a in sirali_adimlar if not olcum[a["id"]][0]), None)
+    simdi_ad = next((a["ad"] for a in sirali_adimlar if a["id"] == simdi), "")
     temel_bayat = bool(_brief_temel.temel_kaynak_oku(film)) and _brief_temel.temel_hash(film) != _brief_temel.temel_kaynak_oku(film)
     adimlar = []
     simdi_goruldu = False
-    for a in tan["adimlar"]:
+    for a in sirali_adimlar:
         tamam, ozet = olcum[a["id"]]
         # Simdi'den sonraki adimlar kendi dosyalari hazir olsa bile kilitli gorunur: sira bozulmaz, gelince otomatik gecilir.
         durum = "simdi" if a["id"] == simdi else "kilitli" if simdi_goruldu else "yapildi"

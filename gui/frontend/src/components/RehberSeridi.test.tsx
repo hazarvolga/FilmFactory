@@ -71,6 +71,15 @@ describe('RehberSeridi', () => {
     expect(onOnay).toHaveBeenCalled();
   });
 
+  it('kaydedilmemiş değişiklik varken onay düğmesi yoktur, "Önce kaydedin" uyarısı çıkar ve hiçbir şey gönderilmez', async () => {
+    const f = vi.fn(async (_u: string | URL, _i?: RequestInit) => ({ ok: true, status: 200, statusText: '', text: async () => JSON.stringify(AKIS) }) as Response);
+    vi.stubGlobal('fetch', f);
+    render(<RehberSeridi slug="f" stage="mimari" onGit={vi.fn()} onTumAdimlar={vi.fn()} kirli />);
+    expect(await screen.findByTestId('rehber-kirli')).toHaveTextContent('Önce kaydedin');
+    expect(screen.queryByRole('button', { name: 'Ton ve stili onayla' })).toBeNull();
+    expect(f.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
+  });
+
   it('şablon kurallar hâlâ şablonsa onaydan önce sorar; vazgeçilirse göndermez', async () => {
     const sablon = { ...AKIS, adimlar: AKIS.adimlar.map((a) => (a.id === 'gorsel_kurallar' ? { ...a, ozet: 'Şablon kurallar, film için belirlenmedi' } : a)) };
     const f = vi.fn(async (_u: string | URL, _i?: RequestInit) => ({ ok: true, status: 200, statusText: '', text: async () => JSON.stringify(sablon) }) as Response);

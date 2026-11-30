@@ -21,6 +21,8 @@ interface Props {
   /** Pilot çubuğunun kendiliğinden yenilenmesi için: anlatım, hikâye ya da motor/şablon değişti (sekmeyi yeniden yüklemeden). */
   onPilotChanged?: () => void;
   notify: (msg: string) => void;
+  /** Kaydedilmemiş brief/süreklilik değişikliği var mı (rehber onay düğmesini bununla engeller). Sayfa kapanınca false döner. */
+  onKirli?: (kirli: boolean) => void;
   /** Yönlendirici akıştan derin bağlantı: hangi alt sekme açılsın (`n` her istekte artar). */
   acilis?: { alt: string; hikaye_sekmesi?: string; n: number } | null;
 }
@@ -49,7 +51,7 @@ const BRIEF_TABS: { id: BriefTab; label: string }[] = [
   { id: 'lisans', label: 'Yayın & Lisans' },
 ];
 
-export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilotChanged, notify, acilis }: Props) {
+export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilotChanged, onKirli, notify, acilis }: Props) {
   const [activeTab, setActiveTab] = useState<BriefTab>('temel');
   const [briefMd, setBriefMd] = useState('');
   const [territoryText, setTerritoryText] = useState('TR');
@@ -228,6 +230,9 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   const aspectPending = Boolean(wantedAspect && projectAspect && wantedAspect !== projectAspect);
   const briefDirty = briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3 || aspectPending;
   const contDirty = continuityText !== saved.cont;
+  const kirliMi = briefDirty || contDirty;
+  useEffect(() => { onKirli?.(kirliMi); }, [kirliMi]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onKirli?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { todo, tabBadges } = useMemo(() => {
     const normalized = ensureKurguLine(briefMd);

@@ -47,6 +47,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
   const [workspaceTick, setWorkspaceTick] = useState(0);
   /** Yalnız pilot çubuğunu yeniler (anlatım/hikâye/motor değişti); sekme içeriğini yeniden yüklemez. */
   const [pilotTick, setPilotTick] = useState(0);
+  const [kirli, setKirli] = useState(false);
   const [showPilot, setShowPilot] = useState<boolean>(() => readShowPilot(localStorage));
   const togglePilot = () => {
     setShowPilot((prev) => {
@@ -157,7 +158,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
           </div>
         </div>
         {stage !== 'akis' && <RehberSeridi slug={slug} stage={stage} onGit={akistanGit} onTumAdimlar={() => onStage('akis')} notify={notify}
-          onOnay={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }} refreshTick={effectiveTick + pilotTick} />}
+          onOnay={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }} refreshTick={effectiveTick + pilotTick} kirli={kirli} />}
         {showPilot && (
           <AutopilotBar
             slug={slug}
@@ -172,7 +173,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
           {stage === 'akis' && <AkisRehberi slug={slug} onGit={akistanGit} refreshTick={effectiveTick} />}
           {(stage === 'brief' || stage === 'mimari') && (
             <BriefView slug={slug} mode={stage} refreshTick={effectiveTick} onMode={(m) => onStage(m)} acilis={acilis}
-              onPilotChanged={pilotChanged}
+              onPilotChanged={pilotChanged} onKirli={setKirli}
               onSaved={() => { loadState(); setWorkspaceTick((t) => t + 1); }} notify={notify} />
           )}
           {stage === 'storyboard' && <StoryboardView slug={slug} refreshTick={effectiveTick} notify={notify} onJobStarted={jobStarted} />}

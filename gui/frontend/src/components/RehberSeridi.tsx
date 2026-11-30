@@ -13,10 +13,12 @@ interface Props {
   onOnay?: () => void;
   notify?: (msg: string) => void;
   refreshTick?: number;
+  /** Açık sayfada kaydedilmemiş değişiklik var: onay diskteki eski değeri onaylar, bu yüzden engellenir. */
+  kirli?: boolean;
 }
 
 /** Her ekranın üstündeki tek rehber: "Şimdi" ve "Sonra". Hedef sayfadaysanız ana eylem adımın kendisidir (örn. kararı onaylamak); değilseniz oraya götürür. */
-export function RehberSeridi({ slug, stage, onGit, onTumAdimlar, onOnay, notify, refreshTick = 0 }: Props) {
+export function RehberSeridi({ slug, stage, onGit, onTumAdimlar, onOnay, notify, refreshTick = 0, kirli = false }: Props) {
   const [akis, setAkis] = useState<Akis | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -48,6 +50,9 @@ export function RehberSeridi({ slug, stage, onGit, onTumAdimlar, onOnay, notify,
   const anaEylem = () => {
     if (akis.bitti) return <button type="button" className="btn btn-sm btn-primary" onClick={() => onGit(sonrakiHedef(akis))}>{akis.sonraki_ekran.ad} →</button>;
     if (!simdi) return null;
+    if (sayfada && simdi.onay && kirli) {
+      return <span className="hint warn-text" data-testid="rehber-kirli" role="status">Önce kaydedin: ekrandaki değişiklikler henüz yazılmadı, onay eski değeri onaylardı.</span>;
+    }
     if (sayfada && simdi.onay) {
       return <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => { void onayla(); }}>{simdi.onay_eylem || 'Onayla'}</button>;
     }
