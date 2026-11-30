@@ -10,11 +10,14 @@ Yol oncelik sirasi (ilk bulunan kazanir):
   MLX-Serve   : $MLX_SERVE_URL > config.mlx_serve_url > http://127.0.0.1:11234
 Ayar dosyasi: $SINEMA_CONFIG > ~/.config/sinema-studyo/config.json (yoksa varsayilanlar).
 """
+import contextlib
 import csv
+import fcntl
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -292,6 +295,58 @@ LOG_SUTUN = [
 ]
 
 
+@contextlib.contextmanager
+def dosya_kilidi(yol):
+    """<dosya>.lock uzerinde flock (GUI editors/_io.py ile ayni sozlesme); tekrar girilemez (reentrant degil)."""
+    p = Path(yol)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    kilit_yolu = p.with_name(f"{p.name}.lock")
+    with kilit_yolu.open("a+", encoding="utf-8") as kf:
+        fcntl.flock(kf.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(kf.fileno(), fcntl.LOCK_UN)
+
+
+def json_guncelle(yol, fn, varsayilan=None):
+    """Kilit altinda oku-degistir-yaz. fn(veri) yeni deger donerse o yazilir, None donerse veri yerinde
+    degistirilmis sayilir. Yazilan veriyi doner."""
+    p = Path(yol)
+    with dosya_kilidi(p):
+        veri = json_oku(p, {} if varsayilan is None else varsayilan)
+        sonuc = fn(veri)
+        if sonuc is not None:
+            veri = sonuc
+        json_yaz(p, veri)
+        return veri
+
+
+def sinirli_calistir(cmd, zaman_asimi_s, etiket="alt surec"):
+    """subprocess.run(capture_output, text) + zaman asimi. Asilirsa surec oldurulur ve anlasilir RuntimeError atilir."""
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=zaman_asimi_s, check=False)
+    except subprocess.TimeoutExpired as e:
+        kismi = e.stderr or e.stdout or ""
+        if isinstance(kismi, bytes):
+            kismi = kismi.decode("utf-8", "replace")
+        raise RuntimeError(
+            f"{etiket} zaman asimina ugradi ({zaman_asimi_s:g} sn) ve durduruldu; "
+            f"sureyi BLENDER_ZAMAN_ASIMI_S ile artirabilirsiniz. Son cikti: {str(kismi)[-300:]}"
+        ) from e
+    except OSError as e:
+        raise RuntimeError(f"{etiket} baslatilamadi: {e}") from e
+
+
+def zaman_asimi_oku(ad, varsayilan):
+    """Ortam degiskeninden saniye cinsinden pozitif zaman asimi okur; gecersizse varsayilan."""
+    try:
+        v = float(os.environ.get(ad, ""))
+        return v if v > 0 else float(varsayilan)
+    except ValueError:
+        return float(varsayilan)
+
+
 def json_yaz(yol, veri):
     p = Path(yol)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -325,6 +380,11 @@ def take_log_yaz(film, satir):
     """04_cekim/take-log.csv'ye atomik ve 18 sutunlu (LOG_SUTUN) satir ekler.
     Mevcut 8 sutunlu eski basliklari veri kaybetmeden 18 sutuna genisletir; ozel sutunlari korur."""
     p = Path(film) / "04_cekim" / "take-log.csv"
+    with dosya_kilidi(p):
+        _take_log_yaz_kilitli(p, satir)
+
+
+def _take_log_yaz_kilitli(p, satir):
     p.parent.mkdir(parents=True, exist_ok=True)
     mevcut = []
     eski_baslik = []

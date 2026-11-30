@@ -7,7 +7,6 @@ Hatalar `OneriHatasi(kod, mesaj)` ile doner; kod HTTP benzeridir (422 girdi, 502
 """
 import json
 import re
-import shutil
 import urllib.error
 from pathlib import Path
 
@@ -695,8 +694,16 @@ _SERBEST_GRUP = (
 
 
 def onerileri_terfi_et(film, adlar=None, yaz=False):
+    """Kilitli giris: yaz=True iken continuity.json oku-degistir-yaz dongusu flock altinda calisir."""
+    if not yaz:
+        return _onerileri_terfi_et_ic(film, adlar, yaz)
+    with _ortak.dosya_kilidi(Path(film) / "continuity.json"):
+        return _onerileri_terfi_et_ic(film, adlar, yaz)
+
+
+def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
     """02_senaryo/senaryo.json icindeki yeni_oneriler ve kayitsiz serbest_beyan ogelerini continuity.json'a terfi ettirir.
-    yaz=True iken mevcut continuity.json icin continuity.json.v1.bak yedegi alir; asset_states ve spatial_layouts alanlarini korur."""
+    yaz=True iken mevcut continuity.json icin zaman damgali continuity.json.<zaman>.v1.bak yedegi alir (oncekiler korunur); asset_states ve spatial_layouts alanlarini korur."""
     film = Path(film)
     sen_yol = film / "02_senaryo" / "senaryo.json"
     cont_yol = film / "continuity.json"
@@ -785,9 +792,8 @@ def onerileri_terfi_et(film, adlar=None, yaz=False):
     if yaz and eklenen:
         yeni["schema_version"] = "2.0"
         if cont_yol.exists():
-            yedek_yol = cont_yol.with_name(cont_yol.name + ".v1.bak")
-            shutil.copy2(cont_yol, yedek_yol)
-            yedek_str = str(yedek_yol)
+            import _senaryo  # zaman damgali yedek yardimcisi (dairesel import olmasin diye yerel)
+            yedek_str = str(_senaryo.yedekle_v1(cont_yol))
         _ortak.json_yaz(cont_yol, yeni)
 
     return {"eklenen": eklenen, "atlanan": atlanan, "yedek": yedek_str, "yazildi": bool(yaz and eklenen)}

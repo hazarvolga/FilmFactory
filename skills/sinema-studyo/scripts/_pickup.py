@@ -128,22 +128,23 @@ def pickup_ekle(
     if sure <= 0:
         raise ValueError(f"hedef_sure_s 0'dan buyuk olmalidir: {sure}")
 
-    veri = _kuyruk_oku(film)
-    pid = _yeni_pickup_id(kaynak, veri["pickups"])
-    zaman = _simdi_iso()
-    kayit = {
-        "pickup_id": pid,
-        "kaynak_shot": kaynak,
-        "coverage_turu": tur,
-        "gerekce": neden,
-        "oncelik": onc,
-        "hedef_sure_s": sure,
-        "durum": "acik",
-        "olusturma_zamani": zaman,
-        "guncelleme_zamani": zaman,
-    }
-    veri["pickups"].append(kayit)
-    _ortak.json_yaz(_kuyruk_yolu(film), veri)
+    with _ortak.dosya_kilidi(_kuyruk_yolu(film)):
+        veri = _kuyruk_oku(film)
+        pid = _yeni_pickup_id(kaynak, veri["pickups"])
+        zaman = _simdi_iso()
+        kayit = {
+            "pickup_id": pid,
+            "kaynak_shot": kaynak,
+            "coverage_turu": tur,
+            "gerekce": neden,
+            "oncelik": onc,
+            "hedef_sure_s": sure,
+            "durum": "acik",
+            "olusturma_zamani": zaman,
+            "guncelleme_zamani": zaman,
+        }
+        veri["pickups"].append(kayit)
+        _ortak.json_yaz(_kuyruk_yolu(film), veri)
     return dict(kayit)
 
 
@@ -181,13 +182,14 @@ def pickup_durum_guncelle(film, pickup_id: str, yeni_durum: str) -> dict:
             f"gecersiz yeni_durum: {durum_temiz!r}; gecerli degerler: {', '.join(GECERLI_DURUMLAR)}"
         )
 
-    veri = _kuyruk_oku(film)
-    for oge in veri["pickups"]:
-        if isinstance(oge, dict) and oge.get("pickup_id") == pid:
-            oge["durum"] = durum_temiz
-            oge["guncelleme_zamani"] = _simdi_iso()
-            _ortak.json_yaz(_kuyruk_yolu(film), veri)
-            return dict(oge)
+    with _ortak.dosya_kilidi(_kuyruk_yolu(film)):
+        veri = _kuyruk_oku(film)
+        for oge in veri["pickups"]:
+            if isinstance(oge, dict) and oge.get("pickup_id") == pid:
+                oge["durum"] = durum_temiz
+                oge["guncelleme_zamani"] = _simdi_iso()
+                _ortak.json_yaz(_kuyruk_yolu(film), veri)
+                return dict(oge)
 
     raise ValueError(f"pickup bulunamadi: {pid!r}")
 

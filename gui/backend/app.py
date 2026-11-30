@@ -17,10 +17,14 @@ from .routes import (
     cast,
     cast_realism,
     intent,
+    kapilar,
+    kurtarma,
+    look_dna,
     master,
     models,
     music,
     oto,
+    pickup,
     projects,
     queue,
     shoot,
@@ -93,6 +97,10 @@ for router in (
     models.router,
     story.router,
     oto.router,
+    look_dna.router,
+    kurtarma.router,
+    pickup.router,
+    kapilar.router,
 ):
     app.include_router(router, prefix="/api")
 

@@ -268,7 +268,8 @@ class SoundDraftRequest(BaseModel):
 
 class PromoteSuggestionsRequest(BaseModel):
     adlar: list[str] | None = None
-    tumu: bool = True
+    ids: list[str] | None = None
+    tumu: bool = False
 
 
 @router.post("/projects/{slug}/story/plan-taslagi")
@@ -290,20 +291,27 @@ async def post_sound_draft(slug: str, body: SoundDraftRequest) -> dict[str, Any]
 async def post_promote_suggestions(slug: str, body: PromoteSuggestionsRequest) -> dict[str, Any]:
     """Promotes unregistered screenplay suggestions (`yeni_oneriler` / `serbest_beyan`) into `continuity.json` atomically."""
     validate_slug(slug)
-    if body.adlar is not None and len(body.adlar) == 0 and not body.tumu:
+    secili = [ad.strip() for ad in [*(body.adlar or []), *(body.ids or [])] if ad and ad.strip()]
+    if not secili and not body.tumu:
         return {"eklenen": [], "atlanan": [], "yedek": "", "yazildi": False}
     args = ["oneri-terfi", film_arg(slug), "--yaz", "--json"]
-    if body.adlar:
-        for ad in body.adlar:
+    if secili:
+        for ad in secili:
             args += ["--id", ad]
-    elif body.tumu:
+    else:
         args.append("--tumu")
     return await _hikaye(args)
 
 
 @router.get("/projects/{slug}/story/coverage-map")
-async def get_coverage_map(slug: str, yaz: bool = False) -> dict[str, Any]:
-    """Computes Script Lining & Coverage Map (`_lining.lining_hesapla`); `?yaz=true` persists `03_previz/coverage_map.json`."""
+async def get_coverage_map(slug: str) -> dict[str, Any]:
+    """Computes Script Lining & Coverage Map (`_lining.lining_hesapla`); read-only, never writes."""
     validate_slug(slug)
-    args = ["lining", film_arg(slug), "--json", *(["--yaz"] if yaz else [])]
-    return await _hikaye(args)
+    return await _hikaye(["lining", film_arg(slug), "--json"])
+
+
+@router.post("/projects/{slug}/story/coverage-map")
+async def post_coverage_map(slug: str) -> dict[str, Any]:
+    """Computes the Coverage Map and persists it to `03_previz/coverage_map.json`."""
+    validate_slug(slug)
+    return await _hikaye(["lining", film_arg(slug), "--json", "--yaz"])

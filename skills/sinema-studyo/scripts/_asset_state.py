@@ -119,37 +119,38 @@ def durum_ekle(
         raise ValueError("tarif_en bos olamaz")
 
     yol = _cont_yolu(film)
-    cont = _ortak.json_oku(yol, {}) if yol.exists() else {}
-    if not isinstance(cont, dict):
-        cont = {}
+    with _ortak.dosya_kilidi(yol):
+        cont = _ortak.json_oku(yol, {}) if yol.exists() else {}
+        if not isinstance(cont, dict):
+            cont = {}
 
-    as_map = cont.get("asset_states")
-    if not isinstance(as_map, dict):
-        as_map = {}
-        cont["asset_states"] = as_map
+        as_map = cont.get("asset_states")
+        if not isinstance(as_map, dict):
+            as_map = {}
+            cont["asset_states"] = as_map
 
-    mevcut = as_map.get(aid)
-    liste = [dict(x) for x in mevcut if isinstance(x, dict)] if isinstance(mevcut, list) else []
+        mevcut = as_map.get(aid)
+        liste = [dict(x) for x in mevcut if isinstance(x, dict)] if isinstance(mevcut, list) else []
 
-    yeni = {
-        "sahne_no": sno,
-        "durum": durum_temiz,
-        "tarif_en": tarif_temiz,
-        "not_tr": str(not_tr or "").strip(),
-    }
+        yeni = {
+            "sahne_no": sno,
+            "durum": durum_temiz,
+            "tarif_en": tarif_temiz,
+            "not_tr": str(not_tr or "").strip(),
+        }
 
-    guncellendi = False
-    for idx, kayit in enumerate(liste):
-        if _int_sahne(kayit.get("sahne_no")) == sno:
-            liste[idx] = yeni
-            guncellendi = True
-            break
-    if not guncellendi:
-        liste.append(yeni)
+        guncellendi = False
+        for idx, kayit in enumerate(liste):
+            if _int_sahne(kayit.get("sahne_no")) == sno:
+                liste[idx] = yeni
+                guncellendi = True
+                break
+        if not guncellendi:
+            liste.append(yeni)
 
-    liste.sort(key=lambda x: (_int_sahne(x.get("sahne_no")) or 0))
-    as_map[aid] = liste
-    _ortak.json_yaz(yol, cont)
+        liste.sort(key=lambda x: (_int_sahne(x.get("sahne_no")) or 0))
+        as_map[aid] = liste
+        _ortak.json_yaz(yol, cont)
     return dict(yeni)
 
 

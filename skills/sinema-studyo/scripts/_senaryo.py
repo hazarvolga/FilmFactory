@@ -3,11 +3,13 @@
 Veri: 02_senaryo/senaryo.json. Sahne mekan/saat/karakter/nesne alanlari yalniz continuity.json kimlikleridir; kayitta
 olmayan bir sey 'yeni_oneriler'e gider (modelin ayri ogeleri birbirine karistirmasini yapi ile engeller)."""
 import fcntl
+import glob
 import http.client
 import json
 import os
 import re
 import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 
 import _ortak
@@ -54,12 +56,25 @@ def yukle(film):
     return _ortak.json_oku(yol(film), {}) or {}
 
 
+def yedekler(dosya_yolu):
+    """'<ad>.<zaman>.v1.bak' yedeklerini (eski tek-slot '<ad>.v1.bak' dahil) eskiden yeniye dondurur."""
+    p = Path(dosya_yolu)
+    zamanli = sorted(p.parent.glob(f"{glob.escape(p.name)}.*.v1.bak"), key=lambda y: y.name)
+    eski = p.with_name(p.name + ".v1.bak")
+    return ([eski] if eski.exists() else []) + zamanli
+
+
 def yedekle_v1(dosya_yolu):
-    """Verilen dosya varsa ayni dizinde '<ad>.v1.bak' yedeği alir ve yolunu dondurur."""
+    """Verilen dosya varsa ayni dizinde zaman damgali '<ad>.<UTC>.v1.bak' yedegi alir (oncekilere dokunmaz) ve yolunu dondurur."""
     p = Path(dosya_yolu)
     if not p.exists():
         return None
-    yedek = p.with_name(p.name + ".v1.bak")
+    damga = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    sayac = 0
+    yedek = p.with_name(f"{p.name}.{damga}-{sayac:02d}.v1.bak")
+    while yedek.exists():
+        sayac += 1
+        yedek = p.with_name(f"{p.name}.{damga}-{sayac:02d}.v1.bak")
     shutil.copy2(p, yedek)
     return yedek
 
@@ -72,7 +87,7 @@ def kaydet(film, veri, yedek_v1=False):
 
 
 def geri_al(film, hedef="senaryo"):
-    """senaryo.json.v1.bak veya continuity.json.v1.bak yedegini atomik flock ile geri yukler."""
+    """senaryo.json veya continuity.json icin en yeni *.v1.bak yedegini atomik flock ile geri yukler."""
     film = Path(film)
     if hedef == "senaryo":
         hedef_yol = yol(film)
@@ -80,9 +95,10 @@ def geri_al(film, hedef="senaryo"):
         hedef_yol = film / "continuity.json"
     else:
         raise ValueError(f"gecersiz geri-al hedefi: {hedef!r} (beklenen: 'senaryo' veya 'continuity')")
-    yedek_yol = hedef_yol.with_name(hedef_yol.name + ".v1.bak")
-    if not yedek_yol.exists():
-        raise FileNotFoundError(f"geri alinacak yedek bulunamadi: {yedek_yol}")
+    mevcut = yedekler(hedef_yol)
+    if not mevcut:
+        raise FileNotFoundError(f"geri alinacak yedek bulunamadi: {hedef_yol.name}.<zaman>.v1.bak")
+    yedek_yol = mevcut[-1]
     hedef_yol.parent.mkdir(parents=True, exist_ok=True)
     kilit_yol = hedef_yol.with_name(hedef_yol.name + ".lock")
     with open(kilit_yol, "a+", encoding="utf-8") as kf:

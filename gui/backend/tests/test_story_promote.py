@@ -35,14 +35,16 @@ def restore_film_state():
     sen_p = FILM / "02_senaryo" / "senaryo.json"
     sl_p = FILM / "03_previz" / "shotlist.json"
     cov_p = FILM / "03_previz" / "coverage_map.json"
-    cont_bak = FILM / "continuity.json.v1.bak"
+    def _baks():
+        return [*FILM.glob("continuity.json.v1.bak"), *FILM.glob("continuity.json.*.v1.bak")]
 
     orig_cont = cont_p.read_text(encoding="utf-8") if cont_p.exists() else None
     orig_sen = sen_p.read_text(encoding="utf-8") if sen_p.exists() else None
     orig_sl = sl_p.read_text(encoding="utf-8") if sl_p.exists() else None
 
     cov_p.unlink(missing_ok=True)
-    cont_bak.unlink(missing_ok=True)
+    for b in _baks():
+        b.unlink(missing_ok=True)
     yield
     if orig_cont is not None:
         cont_p.write_text(orig_cont, encoding="utf-8")
@@ -53,7 +55,8 @@ def restore_film_state():
     if orig_sl is not None:
         sl_p.write_text(orig_sl, encoding="utf-8")
     cov_p.unlink(missing_ok=True)
-    cont_bak.unlink(missing_ok=True)
+    for b in _baks():
+        b.unlink(missing_ok=True)
 
 
 def test_promote_suggestions_endpoint_all_and_preserves_phase2_fields(restore_film_state):
@@ -102,7 +105,7 @@ def test_promote_suggestions_endpoint_all_and_preserves_phase2_fields(restore_fi
     data = resp.json()
     assert data["yazildi"] is True
     assert len(data["eklenen"]) >= 2
-    assert (FILM / "continuity.json.v1.bak").exists()
+    assert list(FILM.glob("continuity.json.*.v1.bak"))
 
     updated = json.loads(cont_p.read_text(encoding="utf-8"))
     assert "acik_deniz" in updated.get("locations", {})
@@ -139,6 +142,59 @@ def test_promote_suggestions_selective_and_empty_noop(restore_film_state):
     updated = json.loads(cont_p.read_text(encoding="utf-8"))
     assert "fener_kulesi" in updated.get("locations", {})
     assert "tersane_ic" not in updated.get("locations", {})
+
+
+def _two_suggestions(sen_p):
+    sen_p.parent.mkdir(parents=True, exist_ok=True)
+    sen_p.write_text(
+        json.dumps(
+            {
+                "film": LEGACY_FILM,
+                "sahneler": [],
+                "yeni_oneriler": [
+                    {"tur": "mekan", "ad": "fener_kulesi", "tarif": "Stone lighthouse cliff"},
+                    {"tur": "mekan", "ad": "tersane_ic", "tarif": "Wooden shipyard interior"},
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_promote_empty_body_promotes_nothing(restore_film_state):
+    cont_p = FILM / "continuity.json"
+    _two_suggestions(FILM / "02_senaryo" / "senaryo.json")
+    before = cont_p.read_text(encoding="utf-8")
+    resp = client.post(f"{BASE}/promote-suggestions", json={})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["yazildi"] is False and resp.json()["eklenen"] == []
+    assert cont_p.read_text(encoding="utf-8") == before
+    assert not list(FILM.glob("continuity.json.*.v1.bak"))
+
+
+def test_promote_selected_ids_only_those(restore_film_state):
+    cont_p = FILM / "continuity.json"
+    _two_suggestions(FILM / "02_senaryo" / "senaryo.json")
+    resp = client.post(f"{BASE}/promote-suggestions", json={"ids": ["tersane_ic"]})
+    assert resp.status_code == 200, resp.text
+    updated = json.loads(cont_p.read_text(encoding="utf-8"))
+    assert "tersane_ic" in updated.get("locations", {})
+    assert "fener_kulesi" not in updated.get("locations", {})
+
+
+def test_two_promotions_keep_first_backup(restore_film_state):
+    _two_suggestions(FILM / "02_senaryo" / "senaryo.json")
+    r1 = client.post(f"{BASE}/promote-suggestions", json={"adlar": ["fener_kulesi"]})
+    assert r1.status_code == 200, r1.text
+    baks1 = sorted(FILM.glob("continuity.json.*.v1.bak"))
+    assert len(baks1) == 1
+    first_content = baks1[0].read_text(encoding="utf-8")
+    r2 = client.post(f"{BASE}/promote-suggestions", json={"adlar": ["tersane_ic"]})
+    assert r2.status_code == 200, r2.text
+    baks2 = sorted(FILM.glob("continuity.json.*.v1.bak"))
+    assert len(baks2) == 2
+    assert baks1[0] in baks2 and baks1[0].read_text(encoding="utf-8") == first_content
 
 
 def test_coverage_map_endpoint_readonly_and_persist(restore_film_state):
@@ -188,7 +244,11 @@ def test_coverage_map_endpoint_readonly_and_persist(restore_film_state):
     assert d_read["eksik_beat_sayisi"] == 1
     assert not cov_p.exists()
 
-    r_write = client.get(f"{BASE}/coverage-map", params={"yaz": "true"})
+    # GET stays read-only even with legacy ?yaz=true
+    assert client.get(f"{BASE}/coverage-map", params={"yaz": "true"}).status_code == 200
+    assert not cov_p.exists()
+
+    r_write = client.post(f"{BASE}/coverage-map")
     assert r_write.status_code == 200, r_write.text
     d_write = r_write.json()
     assert d_write["toplam_beat"] == 3 and d_write["ortulu_beat"] == 2

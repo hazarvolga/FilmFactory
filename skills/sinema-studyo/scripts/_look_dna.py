@@ -252,7 +252,8 @@ def kaydet(film, veri: dict) -> Path:
         )
         yd["isim_yasagi_dogrulandi"] = not isim_var
     yol = _dna_yolu(film)
-    _ortak.json_yaz(yol, kayit)
+    with _ortak.dosya_kilidi(yol):
+        _ortak.json_yaz(yol, kayit)
     return yol
 
 

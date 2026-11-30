@@ -169,7 +169,7 @@ def test_gecis1_tek_mekanli_continuityde_acik_denizi_limana_zorlamaz(tmp_path, m
     # Ayni mekan iki kez tekrar edilmemeli
     assert sum(1 for y in s1["yeni_oneriler"] if y["tur"] == "mekan" and y["ad"] == "acik_deniz") == 1
     # senaryo.json.v1.bak yedegi alinmis olmali
-    assert (film / "02_senaryo" / "senaryo.json.v1.bak").exists()
+    assert list((film / "02_senaryo").glob("senaryo.json.*.v1.bak"))
 
 
 def test_oneri_terfi_gecis2_kilidi_ve_geri_al(tmp_path, monkeypatch):
@@ -204,15 +204,15 @@ def test_oneri_terfi_gecis2_kilidi_ve_geri_al(tmp_path, monkeypatch):
     assert any(e["grup"] == "locations" and e["id"] == "acik_deniz" for e in dry["eklenen"])
     assert dry["yazildi"] is False
     assert dry["yedek"] == ""
-    assert not (film / "continuity.json.v1.bak").exists()
+    assert not list(film.glob("continuity.json.*.v1.bak"))
 
     # 3) Gercek terfi (yaz=True): acik_deniz continuity.json'a eklenir, v1.bak alinir, asset_states & spatial_layouts korunur
     terfi = _sureklilik.onerileri_terfi_et(film, yaz=True)
     assert terfi["yazildi"] is True
     assert any(e["grup"] == "locations" and e["id"] == "acik_deniz" for e in terfi["eklenen"])
     assert any(a["id"] == "kaptan" for a in terfi["atlanan"])
-    assert (film / "continuity.json.v1.bak").exists()
-    assert terfi["yedek"].endswith("continuity.json.v1.bak")
+    assert list(film.glob("continuity.json.*.v1.bak"))
+    assert terfi["yedek"].endswith(".v1.bak")
 
     cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
     assert "acik_deniz" in cont["locations"]
@@ -283,3 +283,16 @@ def test_hikaye_cli_alt_komutlari_oneri_terfi_geri_al_ve_lining(tmp_path, monkey
     out_lin = json.loads(capsys.readouterr().out)
     assert out_lin["yazildi"] is True
     assert out_lin["sahneler"][0]["eksik_beat_sayisi"] == 0
+
+
+def test_yedekle_v1_zaman_damgali_ve_geri_al_en_yeni(tmp_path):
+    hedef = tmp_path / "continuity.json"
+    hedef.write_text('{"s": 1}', encoding="utf-8")
+    y1 = _senaryo.yedekle_v1(hedef)
+    hedef.write_text('{"s": 2}', encoding="utf-8")
+    y2 = _senaryo.yedekle_v1(hedef)
+    assert y1 != y2 and y1.exists() and y2.exists()
+    assert json.loads(y1.read_text(encoding="utf-8")) == {"s": 1}
+    hedef.write_text('{"s": 3}', encoding="utf-8")
+    _senaryo.geri_al(tmp_path, hedef="continuity")
+    assert json.loads(hedef.read_text(encoding="utf-8")) == {"s": 2}

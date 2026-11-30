@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from ..config import (
@@ -266,7 +266,9 @@ def _probe_ffmpeg_version() -> tuple[bool, str | None]:
 
 
 @router.get("/health")
-async def health() -> dict[str, Any]:
+async def health() -> JSONResponse:
+    """Body always carries status/issues. HTTP 503 only for status "error"; "ok" and "degraded" stay 200
+    because TopBar reads sinema_version through apiFetch, which throws on any non-2xx response."""
     issues: list[str] = []
     doctor_items: list[dict[str, Any]] = []
     try:
@@ -310,7 +312,7 @@ async def health() -> dict[str, Any]:
     else:
         status = "degraded"
 
-    return {
+    body = {
         "status": status,
         "sinema_version": sinema_version(),
         "doctor_ok": doctor_ok,
@@ -323,6 +325,7 @@ async def health() -> dict[str, Any]:
         "film_root": str(FILMLER_DIR),
         "workspace": str(FILMFACTORY_ROOT),
     }
+    return JSONResponse(status_code=503 if status == "error" else 200, content=body)
 
 
 @router.get("/system/doctor")

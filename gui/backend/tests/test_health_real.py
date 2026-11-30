@@ -76,6 +76,7 @@ def test_health_not_ok_when_doctor_exits_nonzero_with_structured_output(monkeypa
     data = resp.json()
     assert data["status"] in ("degraded", "error")
     assert data["status"] != "ok"
+    assert resp.status_code == (503 if data["status"] == "error" else 200)
     assert data["doctor_ok"] is False
     assert data["doctor_exit_code"] == 1
     assert data["issues"]
@@ -95,7 +96,7 @@ def test_health_error_when_doctor_crashes_without_json(monkeypatch) -> None:
     )
 
     resp = client.get("/api/health")
-    assert resp.status_code == 200
+    assert resp.status_code == 503
     data = resp.json()
     assert data["status"] == "error"
     assert data["doctor_ok"] is False
@@ -127,7 +128,7 @@ def test_health_ffmpeg_subprocess_error_never_returns_fake_version(monkeypatch) 
     monkeypatch.setattr(system_route.subprocess, "run", _raise_missing)
 
     resp = client.get("/api/health")
-    assert resp.status_code == 200
+    assert resp.status_code == 503
     data = resp.json()
     assert data["ffmpeg"] != "9.0.2"
     assert data["ffmpeg"] is None

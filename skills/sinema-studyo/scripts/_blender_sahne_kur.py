@@ -30,7 +30,6 @@ import math
 import os
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -40,6 +39,7 @@ import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 
 BLENDER_APP_GLOB = "/Applications/Blender*.app/Contents/MacOS/Blender"
+BLENDER_ZAMAN_ASIMI_S = _ortak.zaman_asimi_oku("BLENDER_ZAMAN_ASIMI_S", 3600)
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 
 ARKETIPLER = ("acik_deniz", "liman_rihtim", "dar_sokak", "kapali_oda", "genis_arazi")
@@ -790,6 +790,37 @@ def _prop_spec_kur(film: Path, cont: dict, shot: dict) -> list[dict]:
     return sonuc
 
 
+def _kare_sayisi(shot: dict, fps: int = 24) -> int:
+    """Plan suresinden (duration_s * fps) bitis karesi; sure yoksa/gecersizse eski 56 varsayilani."""
+    try:
+        sure = float(shot.get("duration_s"))
+    except (TypeError, ValueError):
+        return 56
+    if not (sure > 0):
+        return 56
+    return max(2, round(sure * int(fps or 24)))
+
+
+def _alternatif_master_bul(film_p: Path, loc_id: str, loc_data) -> str | None:
+    """Kanonik master yolu yoksa el yapimi/amat-v2 tarzi set .blend dosyasini bulur (film'e gore goreli yol).
+
+    Sira: (1) continuity mekan kaydinda `master_blend`; (2) 03_previz/blender/*_set_*.blend icinde
+    dosya adi mekan kimliginin (>=4 harfli) bir parcasini iceren ilk dosya (alfabetik, deterministik)."""
+    kok = film_p.resolve()
+    acik = str((loc_data or {}).get("master_blend") or "").strip() if isinstance(loc_data, dict) else ""
+    if acik:
+        aday = (kok / acik).resolve()
+        if aday.is_file() and aday.is_relative_to(kok):
+            return aday.relative_to(kok).as_posix()
+    parcalar = [t for t in loc_id.lower().split("_") if len(t) >= 4]
+    klasor = kok / "03_previz" / "blender"
+    if parcalar and klasor.is_dir():
+        for f in sorted(klasor.glob("*_set_*.blend")):
+            if any(t in f.stem.lower() for t in parcalar):
+                return f.relative_to(kok).as_posix()
+    return None
+
+
 def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
     """Katman 2 (Saf Python): Plan bazli 3D Blender sahne spesifikasyonunu kurar.
 
@@ -816,6 +847,12 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
     master_rel = f"01_bible/referans/mekan/{loc_id}.blend" if loc_id else None
     master_expected = str((film_p / master_rel).resolve()) if master_rel else None
     master_mevcut = bool(master_expected and Path(master_expected).is_file())
+    if loc_id and not master_mevcut:
+        alt_rel = _alternatif_master_bul(film_p, loc_id, loc_data)
+        if alt_rel:
+            master_rel = alt_rel
+            master_expected = str((film_p / alt_rel).resolve())
+            master_mevcut = True
 
     fps = int(sl.get("fps") or 24)
     w, h = _cozunurluk_coz(look_dna)
@@ -824,6 +861,7 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
 
     blend_rel = f"03_previz/blender/{sid}.blend"
     blend_abs = str((film_p / blend_rel).resolve())
+    frame_end = _kare_sayisi(shot, fps)
 
     return {
         "tier": "plan_sahnesi",
@@ -839,7 +877,7 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
         "blend_path": blend_abs,
         "blend_rel": blend_rel,
         "hdri_path": hdri_path,
-        "camera": _kamera_anim_spec_kur(shot, look_dna, arketip, fps=fps, frame_end=56),
+        "camera": _kamera_anim_spec_kur(shot, look_dna, arketip, fps=fps, frame_end=frame_end),
         "characters": _karakter_spec_kur(film_p, cont, shot),
         "props": _prop_spec_kur(film_p, cont, shot),
         "shot_lights": [
@@ -859,7 +897,7 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
             "look": "None",
             "fps": fps,
             "frame_start": 1,
-            "frame_end": 56,
+            "frame_end": frame_end,
             "width": w,
             "height": h,
         },
@@ -872,7 +910,7 @@ def _headless_calistir(cmd: list[str], spec: dict, blender_bin: str | None, cali
     else:
         if not blender_bin:
             raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
-        p = subprocess.run(cmd, capture_output=True, text=True)
+        p = _ortak.sinirli_calistir(cmd, BLENDER_ZAMAN_ASIMI_S, "Blender sahne kurulumu")
         rc, out, err = p.returncode, p.stdout, p.stderr
     if rc != 0:
         raise RuntimeError(f"Blender sahne kurulumu basarisiz (cikis {rc}): {(err or out)[-600:]}")
@@ -922,10 +960,29 @@ def plan_sahnesi_kur(
     master_olustur: bool = True,
     blender: str | None = None,
     calistir=None,
+    uzerine_yaz: bool = False,
 ) -> dict:
-    """Katman 2: Master Set'i miras alarak plan bazli `.blend` sahnesini kurar ve kaydeder."""
+    """Katman 2: Master Set'i miras alarak plan bazli `.blend` sahnesini kurar ve kaydeder.
+
+    Hedef `.blend` zaten varsa (el yapimi olabilir) `uzerine_yaz=True` olmadikca dokunulmaz ve Blender calistirilmaz."""
     film_p = Path(film)
     spec = plan_sahnesi_spec_kur(film_p, shot_id)
+
+    if Path(spec["blend_path"]).is_file() and not uzerine_yaz:
+        return {
+            "ok": True,
+            "tier": "plan_sahnesi",
+            "atlandi": True,
+            "neden": "mevcut_blend",
+            "mesaj": f"{spec['blend_rel']} zaten var; ezmek icin --uzerine-yaz kullanin.",
+            "shot_id": spec["shot_id"],
+            "location_id": spec["location_id"],
+            "arketip": spec["arketip"],
+            "master_miras": spec["master_miras"],
+            "master_olusturuldu": False,
+            "master_blend_path": spec["master_blend_rel"],
+            "blend_path": spec["blend_rel"],
+        }
 
     master_sonuc = None
     if master_olustur and spec["location_id"] and not spec["master_miras"]:

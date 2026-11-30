@@ -8,7 +8,7 @@
   blender_kopru.py glb-al <film> --grup nesne|karakter|mekan --ad <id> [--dosya yol.glb] [--json]   Blender cikisini karta kilitler
   blender_kopru.py donanim <film> --ad <id> [--grup nesne] [--pruva -1|1] [--json]   gemi govdesini koruyup direk/seren/yelkeni yeniden kurar
   blender_kopru.py set-kur <film> --mekan <location_id> [--json]   Master 3D Set (.blend) kurar (Katman 1)
-  blender_kopru.py sahne-kur <film> (--plan <shot_id> | --tumu) [--json]   Plan bazli 3D sahne (.blend) kurar (Katman 2)
+  blender_kopru.py sahne-kur <film> (--plan <shot_id> | --tumu) [--uzerine-yaz] [--json]   Plan bazli 3D sahne (.blend) kurar (Katman 2)
 
 Unity koprusunun ikizi: kareler 04_cekim/blender/<shot>/frames'e cizilir, mp4'e paketlenir, 04_cekim/takes/'e konur ve
 take-log.csv'ye `katman=blender` yazilir. Renk: Standard gorunum, look yok (LOOK=0 temiz master; renk DaVinci'de verilir).
@@ -42,6 +42,8 @@ AC_SCRIPT = Path(__file__).resolve().parent / "_blender_ac.py"
 DONANIM_SCRIPT = Path(__file__).resolve().parent / "_blender_donanim.py"
 CIKIS_KLASORU = "_blender_cikis"
 MOTORLAR = {"eevee": "BLENDER_EEVEE", "cycles": "CYCLES"}
+BLENDER_ZAMAN_ASIMI_S = _ortak.zaman_asimi_oku("BLENDER_ZAMAN_ASIMI_S", 3600)
+FLUX_ZAMAN_ASIMI_S = _ortak.zaman_asimi_oku("FLUX_ZAMAN_ASIMI_S", 1800)
 GLB_GRUPLARI = (("objects", "props"), ("characters", "characters"), ("locations", "location"))
 
 
@@ -132,7 +134,7 @@ def _komut(blender, job_yol, sahne=""):
 
 
 def _blender_calistir(blender, job_yol, sahne=""):
-    p = subprocess.run(_komut(blender, job_yol, sahne), capture_output=True, text=True)
+    p = _ortak.sinirli_calistir(_komut(blender, job_yol, sahne), BLENDER_ZAMAN_ASIMI_S, "Blender render")
     return p.returncode, p.stdout, p.stderr
 
 
@@ -216,7 +218,7 @@ def ac(film, grup, ad, arka=False, baslat=None, blender=None):
     taban = [blender or "Blender", "--background", "--factory-startup", "--python-exit-code", "1"] if arka else [blender or "Blender"]
     cmd = [*taban, "--python", str(AC_SCRIPT), "--", str(job_yol)]
     if arka:
-        p = subprocess.run(cmd, capture_output=True, text=True)
+        p = _ortak.sinirli_calistir(cmd, BLENDER_ZAMAN_ASIMI_S, "Blender GLB gidis-donusu")
         if p.returncode != 0 or not (film / export_rel).is_file():
             raise RuntimeError(f"Blender GLB gidis-donusu basarisiz (cikis {p.returncode}): {(p.stderr or p.stdout)[-600:]}")
     elif baslat is not None:
@@ -288,7 +290,7 @@ def donanim(film, grup, ad, pruva=None, blender=None, calistir=None):
     cmd = [blender or "Blender", "--background", "--factory-startup", "--python-exit-code", "1",
            "--python", str(DONANIM_SCRIPT), "--", str(job_yol)]
     rc, out, err = calistir(cmd, job_yol) if calistir is not None else (lambda p: (p.returncode, p.stdout, p.stderr))(
-        subprocess.run(cmd, capture_output=True, text=True))
+        _ortak.sinirli_calistir(cmd, BLENDER_ZAMAN_ASIMI_S, "Blender donanim kurulumu"))
     if rc != 0 or not (film / export_rel).is_file():
         raise RuntimeError(f"Blender donanim kurulumu basarisiz (cikis {rc}): {(err or out)[-800:]}")
     ozet = next((ln for ln in out.splitlines() if ln.startswith("DONANIM ")), "")
@@ -402,7 +404,7 @@ def _flux_boya(ham_png, hedef_png, w, h, talimat, seed, refs=()):
            "-o", str(hedef_png), "--seed", str(seed)]
     for ref in (refs or [])[:3]:
         cmd.extend(["--ref", str(ref)])
-    p = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    p = _ortak.sinirli_calistir(cmd, FLUX_ZAMAN_ASIMI_S, "FLUX kare boyama")
     if p.returncode != 0 or not Path(hedef_png).is_file():
         raise RuntimeError(f"FLUX kare boyama basarisiz (cikis {p.returncode}): {(p.stderr or p.stdout)[-600:]}")
 
@@ -491,11 +493,21 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
 
     rel_ilk = hedef_ilk.relative_to(film).as_posix()
     rel_son = hedef_son.relative_to(film).as_posix()
-    yeni_shots = [
-        ({**s, "keyframe": rel_ilk, "end_keyframe": rel_son} if isinstance(s, dict) and s.get("id") == shot_id else s)
-        for s in (sl.get("shots") or [])
-    ]
-    _ortak.json_yaz(sl_yol, {**sl, "shots": yeni_shots})
+    # Blender + FLUX dakikalar surebilir: basta okunan kopya bayat olabilir. Kilit altinda taze oku, yalniz
+    # kendi iki alanimizi (keyframe, end_keyframe) yaz; arada GUI'de yapilan plan duzenlemeleri korunur.
+    baglandi = []
+
+    def _anahtarlari_bagla(taze):
+        taze = taze if isinstance(taze, dict) else {}
+        shots = []
+        for s in (taze.get("shots") or []):
+            if isinstance(s, dict) and s.get("id") == shot_id:
+                s = {**s, "keyframe": rel_ilk, "end_keyframe": rel_son}
+                baglandi.append(True)
+            shots.append(s)
+        return {**taze, "shots": shots}
+
+    _ortak.json_guncelle(sl_yol, _anahtarlari_bagla, {"shots": []})
     return {
         "ok": True,
         "shot": shot_id,
@@ -506,6 +518,7 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
         "referanslar": [r.relative_to(film.resolve()).as_posix() for r in refs],
         "boyut": f"{w}x{h}",
         "seed": seed,
+        "plan_baglandi": bool(baglandi),
     }
 
 
@@ -567,7 +580,7 @@ def set_kur(film, mekan, blender=None, calistir=None):
     return _blender_sahne_kur.master_set_kur(film_p, mekan, blender=blender, calistir=calistir)
 
 
-def sahne_kur(film, plan=None, tumu=False, master_olustur=True, blender=None, calistir=None):
+def sahne_kur(film, plan=None, tumu=False, master_olustur=True, blender=None, calistir=None, uzerine_yaz=False):
     """Katman 2: Tek bir plan veya tum shotlist icin 3D `.blend` sahnesini headless Blender ile kurar."""
     if not plan and not tumu:
         raise ValueError("Plan kimligi (--plan) veya --tumu belirtilmelidir.")
@@ -580,7 +593,8 @@ def sahne_kur(film, plan=None, tumu=False, master_olustur=True, blender=None, ca
             raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
     if plan:
         return _blender_sahne_kur.plan_sahnesi_kur(
-            film_p, plan, master_olustur=bool(master_olustur), blender=blender, calistir=calistir
+            film_p, plan, master_olustur=bool(master_olustur), blender=blender, calistir=calistir,
+            uzerine_yaz=bool(uzerine_yaz),
         )
     sl = _ortak.json_oku(film_p / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
     shot_ids = [
@@ -590,13 +604,20 @@ def sahne_kur(film, plan=None, tumu=False, master_olustur=True, blender=None, ca
     ]
     if not shot_ids:
         raise ValueError("shotlist.json icinde plan bulunamadi.")
-    sahneler = [
-        _blender_sahne_kur.plan_sahnesi_kur(
-            film_p, sid, master_olustur=bool(master_olustur), blender=blender, calistir=calistir
-        )
-        for sid in shot_ids
-    ]
-    return {"ok": True, "tumu": True, "toplam": len(sahneler), "sahneler": sahneler}
+    sahneler = []
+    hatalar = []
+    for sid in shot_ids:
+        try:
+            sahneler.append(_blender_sahne_kur.plan_sahnesi_kur(
+                film_p, sid, master_olustur=bool(master_olustur), blender=blender, calistir=calistir,
+                uzerine_yaz=bool(uzerine_yaz),
+            ))
+        except Exception as e:  # noqa: BLE001 - kismi sonuc: bir plan hatasi digerlerini kesmez
+            hatalar.append({"shot_id": sid, "hata": f"{type(e).__name__}: {e}"})
+    return {
+        "ok": not hatalar, "tumu": True, "toplam": len(shot_ids), "basarili": len(sahneler),
+        "basarisiz": len(hatalar), "sahneler": sahneler, "hatalar": hatalar,
+    }
 
 
 def main(argv=None):
@@ -667,6 +688,7 @@ def main(argv=None):
     g_sahne = p_sahne.add_mutually_exclusive_group(required=True)
     g_sahne.add_argument("--plan", default=None, help="shotlist.json plan kimligi (shot_id)")
     g_sahne.add_argument("--tumu", action="store_true", help="shotlist.json icindeki tum planlar icin sahne kur")
+    p_sahne.add_argument("--uzerine-yaz", action="store_true", help="mevcut (el yapimi olabilir) .blend dosyasini ez")
     p_sahne.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     try:
@@ -687,7 +709,8 @@ def main(argv=None):
         elif a.komut == "set-kur":
             res = set_kur(_ortak.film_yolu(a.film), a.mekan)
         elif a.komut == "sahne-kur":
-            res = sahne_kur(_ortak.film_yolu(a.film), plan=a.plan, tumu=a.tumu)
+            ek = {"uzerine_yaz": True} if a.uzerine_yaz else {}
+            res = sahne_kur(_ortak.film_yolu(a.film), plan=a.plan, tumu=a.tumu, **ek)
         elif a.komut == "kaynak":
             film_yolu = _ortak.film_yolu(a.film) if a.film else None
             res = kaynak_polyhaven(
