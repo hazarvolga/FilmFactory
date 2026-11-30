@@ -122,5 +122,22 @@ Salt-okunur 3 eksenli denetimde (Ajan/Pilot 12 katman, Çekirdek Medya Boru Hatt
      * `CekimKuyrukView.tsx`: 4 KPI şeridi, `Yerel Çekim (MiniMax H3)` başlığı, canlı video/keyframe önizleme paneli ve açılır gelişmiş ayarlar.
 * **Doğrulanmış Sonuç:** `ruff` 0 hata, `pytest` (33/33 hedef test), `vitest` (42/42), `tsc -b`, `vite build` temiz; `8742` canlı `dry-run` `onizleme: true` ile `gates_ok: true` doğrulandı.
 
+---
+
+## Dalga 6 (Tamamlandı): Blender Süreklilik `--ref` Koruması (§43), Fizik Kilidi (§44), `amat-v2` 15-Sekans Revizyonu ve Wan 2.2 Test 1 (30.11.2026)
+
+* **Sebep:**
+  1. `Blender İlk + Son Kare` onaylı karakter/nesne referanslarını FLUX'a göndermiyordu; tam sahne keyframe referansı verildiğinde ise FLUX 2. görselin arka planını kopyalıyordu (`sc01_sh03` -> `sc01_sh02` kopyası).
+  2. `ShotCameraControls` `<datalist>` yüzünden seçenekleri gizliyordu; `BlenderKeyframesButton` sabit `seed=42` ile tekrar tıklamada aynı görseli/tarayıcı önbelleğini veriyordu; `ShotViewer` eski videoyu atlayıp 1 sn'de duruyordu.
+  3. FLF2V ilk/son kare arasında arka plandaki sabit kuleleri yukarı yükseltiyordu.
+  4. Yerel bölge kısıtsız (`Apache-2.0`) Wan 2.2 A14B + Wan 2.1 VACE indirilip M5 Max'te ilk ölçüm alındı.
+* **Yapılanlar (`9fa1d95` → `9ae6229`):**
+  1. **Blender `.blend` Otomatik Keşif & Süreklilik Koruması (§43):** `03_previz/blender/<shot_id>.blend` otomatik tanınır, `.blend` kamerası korunur; `gorsel.py duzelt --ref` ile yalnız `01_bible/referans/` karakter/nesne kartları gönderilir (`03_previz/keyframes/` ve `locations` plakaları otomatik dışlanır).
+  2. **Gerçek Dünya Fiziği Kilidi (§44) & Fantastik Profili:** `cekim_kuyrugu.py` (`GERCEK_DUNYA_FIZIK_KILIDI`) + `blender_kopru.py` son kare mimari kilidi; `continuity.fizik_profili="fantastik"` veya `shot.fizik_kilidi=false` ile esnek kapatma.
+  3. **GUI İyileştirmeleri:** `ShotCameraControls` 3 sütunlu flat `<select>`, `CastCard` 2 adımlı `Sil`, `ShotViewer` canlı yükleme şeridi + `zorla: true` + `?v=` önbellek kırıcı, `BlenderKeyframesButton` otomatik taze seed (`100..9999`) + yükleme şeridi.
+  4. **Wan 2.2 Test 1 (`wan22_i2v_sh01.mp4`, 640×384, 49 kare, 4 adım):** Difüzyon yalnız **`125.6 sn (~2 dk)`** sürdü; untiled VAE `685 sn` yedi; `<high_noise_lora:...>` uygulanmadığı için `HighNoise` LoRA'sız 2 adımda çalışıp son karelerde gemiyi dağıttı.
+* **Sıradaki Adım:** `--conv-direct on --flash-attn on --vae-tiling` ile **Test 2 (Wan 2.1 VACE `--control-video` derinlik pası)** ve/veya düzeltilmiş Wan 2.2 FLF2V ölçümü.
+
+
 
 
