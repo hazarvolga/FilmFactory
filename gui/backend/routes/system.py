@@ -231,30 +231,95 @@ class QualityPolicyRequest(BaseModel):
     final_adim: Literal[6, 8] = 8
 
 
-@router.get("/health")
-async def health() -> dict[str, Any]:
-    code, _out, _ = await runner.run_capture("doctor", ["--json"], timeout=10.0)
-    ffmpeg_ver = "9.0.2"
+def _find_ffmpeg_binary() -> str | None:
+    """Locate ffmpeg on PATH or Homebrew without hardcoding a fake fallback."""
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    hb = Path("/opt/homebrew/bin/ffmpeg")
+    return str(hb) if hb.is_file() else None
+
+
+def _probe_ffmpeg_version() -> tuple[bool, str | None]:
+    """Return (available, version_string) by invoking the real ffmpeg binary."""
+    ffmpeg_bin = _find_ffmpeg_binary()
+    if not ffmpeg_bin:
+        return False, None
     try:
-        ff = await asyncio.to_thread(
-            subprocess.run,
-            ["/opt/homebrew/bin/ffmpeg", "-version"],
+        ff = subprocess.run(
+            [ffmpeg_bin, "-version"],
             capture_output=True,
             text=True,
             timeout=1.5,
             check=False,
         )
-        if ff.returncode == 0 and ff.stdout:
-            ffmpeg_ver = ff.stdout.splitlines()[0].split()[2]
+        if ff.returncode != 0 or not ff.stdout:
+            return False, None
+        first_line = ff.stdout.splitlines()[0].strip()
+        parts = first_line.split()
+        if len(parts) >= 3 and parts[0].lower().startswith("ffmpeg") and parts[1].lower() == "version":
+            return True, parts[2]
+        return True, first_line
     except (OSError, subprocess.SubprocessError, IndexError) as exc:
         logger.debug("ffmpeg version check failed: %s", exc)
+        return False, None
+
+
+@router.get("/health")
+async def health() -> dict[str, Any]:
+    issues: list[str] = []
+    doctor_items: list[dict[str, Any]] = []
+    try:
+        code, out, err = await runner.run_capture("doctor", ["--json"], timeout=10.0)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("health doctor check raised: %s", exc)
+        code, out, err = -1, "", str(exc)
+
+    if out:
+        try:
+            parsed = json.loads(out)
+            if isinstance(parsed, list):
+                doctor_items = [item for item in parsed if isinstance(item, dict)]
+        except (ValueError, TypeError):
+            doctor_items = []
+
+    missing_required = [
+        str(item.get("ad", "unknown"))
+        for item in doctor_items
+        if item.get("seviye") == "ZORUNLU" and not item.get("ok")
+    ]
+    doctor_ok = (code == 0) and not missing_required
+    if code != 0:
+        detail = (err or "").strip() or f"exit code {code}"
+        issues.append(f"doctor failed ({detail})")
+    if missing_required:
+        issues.append(f"missing required checks: {', '.join(missing_required)}")
+
+    ffmpeg_ok, ffmpeg_ver = await asyncio.to_thread(_probe_ffmpeg_version)
+    if not ffmpeg_ok:
+        issues.append("ffmpeg unavailable")
+
+    sinema_py_ok = SINEMA_PY.is_file()
+    if not sinema_py_ok:
+        issues.append("sinema.py not found")
+
+    if doctor_ok and ffmpeg_ok and sinema_py_ok:
+        status: Literal["ok", "degraded", "error"] = "ok"
+    elif (not doctor_ok and not ffmpeg_ok) or not sinema_py_ok or (code != 0 and not doctor_items):
+        status = "error"
+    else:
+        status = "degraded"
+
     return {
-        "status": "ok",
+        "status": status,
         "sinema_version": sinema_version(),
-        "doctor_ok": code == 0,
+        "doctor_ok": doctor_ok,
+        "doctor_exit_code": code,
+        "ffmpeg_ok": ffmpeg_ok,
+        "ffmpeg": ffmpeg_ver,
+        "issues": issues,
         "python": str(VENV_PYTHON),
         "sinema_py": str(SINEMA_PY),
-        "ffmpeg": ffmpeg_ver,
         "film_root": str(FILMLER_DIR),
         "workspace": str(FILMFACTORY_ROOT),
     }

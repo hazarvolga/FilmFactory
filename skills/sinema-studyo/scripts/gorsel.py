@@ -55,6 +55,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _kaynak_komut  # noqa: E402
 import _referans  # noqa: E402
@@ -937,15 +938,19 @@ def plan_tohumu(film_slug, shot_id, base=42):
     return 100 + (int.from_bytes(ham[:4], "big") % 900000)
 
 
-def kare_sahnesi(shot, hangi, cont=None):
+def kare_sahnesi(shot, hangi, cont=None, film=None):
     """Keyframe sahne metni. baslangic: gecerli start_state (+ tekrar etmeyen poz/sahneleme action'i) + baglam;
     yer tutucu veya bos start_state durumunda 3 bloklu [KARAKTER/NESNE] + [MEKAN/ISIK] + [AKSIYON/BASLIK] kurulur."""
     boyut, aci = shot.get("size"), shot.get("angle")
     isik = shot.get("lighting") or shot.get("light")
+    dna_parca = ""
+    if film is not None:
+        s_dna = shot if shot.get("lighting") else {**shot, "lighting": shot.get("light") or ""}
+        dna_parca = _look_dna.dna_prompt_parca(film, s_dna)
     ham_mood = str(shot.get("mood") or "").strip()
     mood = "" if ham_mood.rstrip(".,;:!? ").lower() in ("", "yok", "none", "n/a", "null", "-") else ham_mood
     baglam = [_baglam_tarifi(cont, "locations", shot.get("location")),
-              _baglam_tarifi(cont, "time_of_day", shot.get("time")), isik, mood]
+              _baglam_tarifi(cont, "time_of_day", shot.get("time")), dna_parca or isik, mood]
     if hangi == "bitis":
         if not shot.get("end_prompt") and shot.get("niyet"):
             hata(f"{shot.get('id')}: kartta Ingilizce hedef ya da bitis durumu yok, bitis istemi kurulamadi. "
@@ -1042,7 +1047,8 @@ def k_kare(a):
     hangi = a.hangi or varsayilan_hangi(s)
     setler = [("baslangic", "")] * (hangi != "bitis") + [("bitis", "__bitis")] * (hangi != "baslangic")
     s_etkin = {**s, **({"location": loc} if loc else {}), **({"time": zaman} if zaman else {})}
-    sahneler = {ne: kare_sahnesi(s_etkin, ne, cont) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
+    dna_film = None if (a.mod == "eskiz" or grafik) else film
+    sahneler = {ne: kare_sahnesi(s_etkin, ne, cont, film=dna_film) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
     baslangic_cikti = None
     for ne, sonek in setler:
         aktif_kar = (s.get("start_characters") if ne == "baslangic" else s.get("end_characters")) or s.get("characters") or []

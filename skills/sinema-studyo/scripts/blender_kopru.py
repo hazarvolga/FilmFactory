@@ -25,6 +25,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _blender_kamera  # noqa: E402
+import _isik_cevirici  # noqa: E402
+import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 from unity_kopru import GRUP_ESLEME, _kareleri_paketle, _take_log_ekle  # noqa: E402
 
@@ -300,10 +302,21 @@ def _kare_boyutu(aspect, boyut=None):
     return _ORAN_BOYUT.get(str(aspect or "16:9").strip(), (1344, 768))
 
 
-def _boyama_talimati(shot, cont, ozel="", son=False):
+def _boyama_talimati(shot, cont, ozel="", son=False, film=None):
     """Blender 3B blok/model karesini fotogercekci film karesine donusturen FLUX edit talimati."""
     if str(ozel or "").strip():
         return str(ozel).strip()
+    dna_veri = _look_dna.yukle(film) if film is not None else {}
+    dna_parca = _look_dna.dna_prompt_parca(film, shot) if dna_veri else ""
+    ek_yasaklar = dna_veri.get("yasakli_terimler") if isinstance(dna_veri.get("yasakli_terimler"), list) else []
+
+    def _dna_temiz(metin):
+        if not dna_parca or not metin:
+            return metin
+        if _isik_cevirici.yasakli_terim_tara(metin, ek_yasaklar=ek_yasaklar):
+            return _isik_cevirici.metin_temizle(metin, ek_yasaklar=ek_yasaklar)["metin"]
+        return metin
+
     parcalar = [
         "Transform this 3D Blender reference render into a photorealistic 35mm cinematic film still, "
         "preserving the exact subject silhouette, object placement, angle, and camera perspective."
@@ -315,7 +328,9 @@ def _boyama_talimati(shot, cont, ozel="", son=False):
     for key in anahtarlar:
         val = str((shot or {}).get(key) or "").strip()
         if val:
-            parcalar.append(val.rstrip(".") + ".")
+            val = _dna_temiz(val)
+            if val:
+                parcalar.append(val.rstrip(".") + ".")
             break
     mekan_id = str((shot or {}).get("location") or "").strip()
     mekan = ((cont or {}).get("locations") or {}).get(mekan_id) if mekan_id else None
@@ -328,6 +343,8 @@ def _boyama_talimati(shot, cont, ozel="", son=False):
             nesneler.append(str(n["description"]).strip().rstrip("."))
     if nesneler:
         parcalar.append("Subject details: " + "; ".join(nesneler) + ".")
+    if dna_parca:
+        parcalar.append(f"Look DNA & lighting: {dna_parca.rstrip('.')}.")
     parcalar.append(
         "Rich authentic physical materials, atmospheric cinematic lighting, natural textures, "
         "no flat untextured CGI boxes, no 3D viewport look."
@@ -424,8 +441,8 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
     kf_dir.mkdir(parents=True, exist_ok=True)
     hedef_ilk = kf_dir / f"{shot_id}__b3d_ilk__s{seed}.png"
     hedef_son = kf_dir / f"{shot_id}__b3d_son__s{seed}.png"
-    istem = _boyama_talimati(shot, cont, talimat, son=False)
-    istem_son_ham = _boyama_talimati(shot, cont, talimat, son=True)
+    istem = _boyama_talimati(shot, cont, talimat, son=False, film=film)
+    istem_son_ham = _boyama_talimati(shot, cont, talimat, son=True, film=film)
     refs = _sureklilik_refleri(film, shot, cont)
     ref_ek = (
         " Image 1 (the 3D Blender blockout) strictly defines the camera angle, composition, "

@@ -10,6 +10,7 @@
   oto         3 durakli otonom pilot ve adim-adim rehber (oto.py)
   niyet       plan niyet karti: yonetmen cumlesi -> kart -> plan alanlari (niyet.py)
   ayar        model secimi: kurulu modelleri listele, rol bazinda sec (ayar.py)
+  dna         Look DNA goruntule, kilitle, isik testi   (_look_dna.py)
   kamera      kamera hareketi katalogu: 92 hareket, istem, tuzak, H3 uyumu (kamera.py)
   hikaye      anlatim -> sinopsis (-> senaryo) zinciri, her halka onayli ve bagli (hikaye.py)
   storyboard  storyboard tahtasi ve animatic            (storyboard.py)
@@ -51,7 +52,7 @@ KOMUT = {
     "renk": "color.py", "bitir": "finish.py", "lisans": "lisans_raporu.py", "dublaj": "dublaj.py",
     "sosyal": "sosyal.py", "afis": "afis.py", "inceleme": "inceleme.py", "kuyruk": "kuyruk.py", "arsiv": "arsiv.py",
     "gorsel": "gorsel.py", "dinamik": "dinamik.py", "onay": "onay.py", "oto": "oto.py",
-    "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "kamera": "kamera.py",
+    "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "dna": "_look_dna.py", "kamera": "kamera.py",
     "bulut": "bulut_motor.py", "unity": "unity_kopru.py", "blender": "blender_kopru.py",
 }
 

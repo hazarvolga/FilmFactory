@@ -180,11 +180,12 @@ Lokal güvenlik sınırları (`app.py` loopback Host/Origin filtresi, `guards.py
 
 ### 3.1. Hedef Dosyalar
 - **Yeni:** `skills/sinema-studyo/scripts/_blender_floorplan.py` (Headless Blender içinde `spatial_layout` -> 3B floor plan sahnesi + kamera frustumları + 180° aks çizgisi + üstten 2B PNG/SVG plan ihracı)
+- **Yeni:** `skills/sinema-studyo/scripts/_polyhaven.py` (Ücretsiz, anahtarsız `https://api.polyhaven.com` istemcisi: CC0 HDRI `.exr`, PBR malzeme dokuları ve yan prop `.gltf`/`.glb` arama, yerel önbelleğe indirme ve otomatik `rights.json` CC0 lisans kaydı)
 - **Güncellenecek:**
   - `skills/sinema-studyo/scripts/_gramer.py` (`motivasyon_uyarilari()`, `eksen_180_uyarilari()`, `z_ekseni_uyarilari()`, `olcek_uyarilari()` 8 kademe raporu zenginleştirme)
-  - `skills/sinema-studyo/scripts/blender_kopru.py` (`floorplan` alt komutu: `sinema.py blender floorplan <film> --sahne <sc01>`)
-  - `gui/backend/routes/blender.py` (`POST /api/projects/{slug}/scenes/{scene_id}/floorplan`)
-  - `gui/frontend/src/views/StoryboardView.tsx` ve `ShotDetail.tsx` (Kamera motivasyonu alanı, 8 kademeli ölçek grafiği, sahne başı 2B/3B Floor Plan önizleme kartı)
+  - `skills/sinema-studyo/scripts/blender_kopru.py` (`floorplan` alt komutu: `sinema.py blender floorplan <film> --sahne <sc01>` ve `kaynak` alt komutu: `sinema.py blender kaynak polyhaven <film> --tur hdri|texture|model --ara "<sorgu>" [--indir <id>]`)
+  - `gui/backend/routes/blender.py` (`POST /api/projects/{slug}/scenes/{scene_id}/floorplan`, `GET /api/polyhaven/search`, `POST /api/projects/{slug}/polyhaven/import`)
+  - `gui/frontend/src/views/StoryboardView.tsx` ve `ShotDetail.tsx` (Kamera motivasyonu alanı, 8 kademeli ölçek grafiği, sahne başı 2B/3B Floor Plan önizleme kartı ve CC0 HDRI/Prop seçici)
 
 ### 3.2. Veri Şeması Değişiklikleri (`03_previz/shotlist.json`)
 - Her `shot` kaydına eklenen opsiyonel gramer ve uzamsal alanlar:
@@ -207,6 +208,7 @@ Lokal güvenlik sınırları (`app.py` loopback Host/Origin filtresi, `guards.py
 ### 3.5. TDD Doğrulama Testleri
 - `skills/sinema-studyo/tests/test_gramer_v3.py`: motivasyonsuz dolly/pan yakalama, 180°/eyeline kırılım yakalama, 8 kademe monotonluk ve `eksen_kabul` susturma testleri.
 - `skills/sinema-studyo/tests/test_blender_floorplan.py`: `spatial_layout` -> Blender job JSON üretimi, kamera frustum hesaplama ve mock Blender çalıştırma ile `sc01_floorplan.png` çıktısı doğrulaması.
+- `skills/sinema-studyo/tests/test_polyhaven.py`: mock Poly Haven API arama/filtreleme, yerel önbellek indirme ve `rights.json` içine CC0 kaynak kaydı doğrulaması.
 
 ---
 

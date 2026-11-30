@@ -36,8 +36,10 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _isik_cevirici  # noqa: E402
 import _kapi  # noqa: E402
 import _karakter  # noqa: E402
+import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 
 VT = _ortak.vt_root()
@@ -310,7 +312,7 @@ def _fizik_kilidi_aktif(shot, cont):
     return profil not in ("fantastik", "fantasy", "serbest", "off")
 
 
-def prompt_kur(shot, cont):
+def prompt_kur(shot, cont, film=None):
     if shot.get("prompt_override"):
         p = shot["prompt_override"].strip()
         if "integrated_multimodal_description:" not in p and "Audio:" not in p:
@@ -401,16 +403,30 @@ def prompt_kur(shot, cont):
     mood_ham = str(shot.get("mood") or "").strip()
     import _yorumcu
     mood_metni = mood_ham if (_kural_gecerli(mood_ham) and not _yorumcu._turkce_kalan(mood_ham, set())) else ""
+    dna_veri = _look_dna.yukle(film) if film is not None else {}
+    dna_parca = _look_dna.dna_prompt_parca(film, shot) if dna_veri else ""
+    ek_yasaklar = dna_veri.get("yasakli_terimler") if isinstance(dna_veri.get("yasakli_terimler"), list) else []
+
+    def _dna_temiz(metin):
+        if not dna_parca or not metin:
+            return metin
+        if _isik_cevirici.yasakli_terim_tara(metin, ek_yasaklar=ek_yasaklar):
+            return _isik_cevirici.metin_temizle(metin, ek_yasaklar=ek_yasaklar)["metin"]
+        return metin
+
+    isik_parca = cumle(dna_parca) if dna_parca else cumle(shot.get("lighting"))
+    cap_parca = cumle(_dna_temiz(cont.get("capture_lock")))
+    grade_parca = cumle(_dna_temiz(cont.get("grade_lock")))
     if shot.get("slices"):
         # VideoTurko ISTEM_YAZIMI.md zaman dilimli (timed_slices) surekli cekim bicimi
-        dilimler = " ".join(cumle(x) for x in shot["slices"] if x and str(x).strip())
+        dilimler = " ".join(cumle(_dna_temiz(x)) for x in shot["slices"] if x and str(x).strip())
         acilis = f"One continuous shot with no cuts, no edits and no transitions, {cagri}: " if cagri else "One continuous shot with no cuts, no edits and no transitions: "
         parcalar = [acilis + dilimler, cumle("; ".join(karakter)), cumle(yer),
-                    cumle(shot.get("lighting")), cumle(cont.get("capture_lock")), cumle(cont.get("grade_lock")),
+                    isik_parca, cap_parca, grade_parca,
                     cumle(mood_metni), *ek_kurallar]
     else:
-        parcalar = [cumle(cagri), cumle("; ".join(karakter)), cumle(shot["action"]), cumle(yer),
-                    cumle(shot.get("lighting")), cumle(cont.get("capture_lock")), cumle(cont.get("grade_lock")),
+        parcalar = [cumle(cagri), cumle("; ".join(karakter)), cumle(_dna_temiz(shot["action"])), cumle(yer),
+                    isik_parca, cap_parca, grade_parca,
                     cumle(mood_metni), *ek_kurallar]
     govde = " ".join(p for p in parcalar if p)
     if "watermark" not in govde.lower():
@@ -685,7 +701,7 @@ def main():
             kare = tavan
         if kare > tavan:
             uyari = (uyari + "; " if uyari else "") + f"--zorla: {kare} kare bu katmanda olculmedi"
-        prompt = prompt_kur(s, cont)
+        prompt = prompt_kur(s, cont, film=film)
         ref = ref_girdi_ozeti(s, film, a.dry_run)
         hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref)
         ph = hashlib.sha1(hash_kaynak.encode("utf-8")).hexdigest()[:7]

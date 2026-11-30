@@ -2,6 +2,7 @@
 # Boylece vendor/ (36 GB), Filmler/, out/ ve kisisel notlar yanlislikla commit'lenmez.
 /*
 !/.gitignore
+!/.github/
 !/README.md
 !/README.tr.md
 !/LICENSE

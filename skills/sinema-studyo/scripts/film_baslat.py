@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 
 PKG = _ortak.SKILL_DIR
@@ -124,6 +125,12 @@ def main():
             icerik = icerik + H3_TESLIM_SATIRI
         govde = f"# {baslik_capp}: {baslik}\n\n> CAPP sablonu. Bos alanlari jenerik dolguyla doldurma.\n\n{icerik}"
         yaz(film / CAPP_BOLUM[no], govde, a.dry_run, olusan)
+
+    look_dna_yol = film / _look_dna.DNA_REL
+    if not look_dna_yol.exists():
+        olusan.append(look_dna_yol)
+        if not a.dry_run:
+            _look_dna.kaydet(film, _look_dna.sablon())
 
     # Onay kapilari yalniz bu surumle ACILAN filmde zorunlu: var olan klasore hat surumu yazilmaz (_kapi.py).
     onay = film / "onaylar.json"
