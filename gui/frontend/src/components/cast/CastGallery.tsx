@@ -466,6 +466,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     onTrBlur={(t) => syncEnglish(g, id, t)}
                     onOpen={() => setOpen({ group: g, id })}
                     onPreview={() => previewOne(g, id)}
+                    onDelete={() => remove(g, id)}
                   />
                 );
               })}

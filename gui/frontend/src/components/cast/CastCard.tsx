@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { mediaUrl } from '../../api';
 import { enOf, refOf, titleOf, trOf, TUR_ETIKET, type Candidate } from '../../lib/cast';
 import type { ContinuitySuggestion } from '../../types';
@@ -36,6 +37,7 @@ interface Props {
   onTrBlur: (text: string) => void;
   onOpen: () => void;
   onPreview: () => void;
+  onDelete?: () => void;
 }
 
 /** One cast member as a card: big preview first, Turkish text, status, one row of actions. */
@@ -67,7 +69,9 @@ export function CastCard({
   onTrBlur,
   onOpen,
   onPreview,
+  onDelete,
 }: Props) {
+  const [confirmDel, setConfirmDel] = useState(false);
   const ref = refOf(value);
   const shown = ref || candidates[0]?.rel_path || null;
   const tr = trOf(value);
@@ -250,6 +254,33 @@ export function CastCard({
           <button className="btn btn-sm" disabled={!candidates.length && !ref} onClick={onOpen}>
             {ref ? 'Aç' : candidates.length ? 'Seç ve kilitle' : 'Aç'}
           </button>
+          {onDelete && (
+            confirmDel ? (
+              <span className="actions-row" style={{ gap: 4 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  disabled={!!busy}
+                  onClick={() => { setConfirmDel(false); onDelete(); }}
+                >
+                  Silmeyi Onayla
+                </button>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmDel(false)}>
+                  Vazgeç
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                disabled={!!busy}
+                onClick={() => setConfirmDel(true)}
+                title={`${id} kartını sil`}
+              >
+                Sil
+              </button>
+            )
+          )}
         </div>
       </div>
     </article>
