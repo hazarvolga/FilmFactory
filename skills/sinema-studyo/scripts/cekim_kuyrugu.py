@@ -295,6 +295,13 @@ def _h3_kare_basligi(shot):
     return ""
 
 
+GERCEK_DUNYA_FIZIK_KILIDI = (
+    "Real-world physics and rigid architecture: stone towers, shoreline buildings, walls, terrain, "
+    "moon, and horizon stay completely solid, stationary, and undistorted with no rising, warping, "
+    "or morphing structures; only natural dynamic elements move under real gravity."
+)
+
+
 def prompt_kur(shot, cont):
     if shot.get("prompt_override"):
         p = shot["prompt_override"].strip()
@@ -379,6 +386,8 @@ def prompt_kur(shot, cont):
     elif isinstance(gk, str) and _kural_gecerli(gk):
         kurallar.append(gk.strip())
     kurallar.extend(_h3_insan_kurallari(shot, cont))
+    if not any("rigid architecture" in x.lower() for x in kurallar):
+        kurallar.append(GERCEK_DUNYA_FIZIK_KILIDI)
     rm_metni = ref_mod_ifadesi(ref_mod_ozeti(shot, cont))
     ek_kurallar = [cumle("; ".join(durum_parca)), " ".join(cumle(x) for x in kurallar), rm_metni]
     mood_ham = str(shot.get("mood") or "").strip()

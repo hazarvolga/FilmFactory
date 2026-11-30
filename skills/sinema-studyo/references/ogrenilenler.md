@@ -348,3 +348,9 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Blender 3B blockout boyamaya yalniz **`01_bible/referans/`** altindaki **karakter ve nesne** kartlari `--ref` olarak verilir.
   - Baska planlarin **`03_previz/keyframes/`** tam sahneleri ve 2B **`locations`** plakalari Blender kamerasiyla catismamasi icin otomatik dislanir; bir kareden karakter begenildiginde yalniz figur kirpilarak `01_bible/referans/karakter/` altina kaydedilir.
   - Prompt'ta *"1. gorsel (Blender) kamera acisini ve mekan yerlesimini belirler; ek referanslardan yalniz karakter yuzu/kostumu ve obje tasarimini al, arka plani kopyalama"* kurali zorunlu tutulur.
+
+### 44. Gercek Dunya Fizigi ve Sabit Mimari Kilidi (`GERCEK_DUNYA_FIZIK_KILIDI`, 30.11.2026)
+- **Gozlem (`amat-v2`, `sc01_sh01`):** FLF2V iki kareyi birlestirirken arka plandaki sabit tas kuleler yukari dogru yukseliyormus/buyuyormus gibi morph olusturdu.
+- **Kalici cozum:**
+  - `cekim_kuyrugu.py` (`prompt_kur`): Tum projelerin her cekim prompt'una otomatik `GERCEK_DUNYA_FIZIK_KILIDI` eklenir (tas kuleler, kiyi binalari, duvarlar, arazi, ay ve ufuk cizgisi tamamen katı ve sabit kalir; yalniz gercek dinamik ogeler yercekimi altinda hareket eder).
+  - `blender_kopru.py` (`kareler`): Son kare boyanirken kule boyu, siluet olcegi ve ufuk cizgisinin ilk kareyle ayni sabit mimari olcekte tutulmasi zorunlu kilinir.

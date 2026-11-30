@@ -432,13 +432,17 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
             f"and object design from the additional reference images; NEVER copy the background, walls, sky, "
             f"or scene layout of any additional reference image."
         )
+    istem_son = (
+        f"{istem} Maintain identical rigid architecture, tower heights, skyline scale, and horizon line "
+        f"as the opening frame; stationary stone buildings, walls, and towers must never grow, rise, or warp."
+    )
     boya_fn = boya or _flux_boya
     if boya is None:
         boya_fn(ham_ilk, hedef_ilk, w, h, istem, seed, refs=refs)
-        boya_fn(ham_son, hedef_son, w, h, istem, seed, refs=refs)
+        boya_fn(ham_son, hedef_son, w, h, istem_son, seed, refs=refs)
     else:
         boya_fn(ham_ilk, hedef_ilk, w, h, istem, seed)
-        boya_fn(ham_son, hedef_son, w, h, istem, seed)
+        boya_fn(ham_son, hedef_son, w, h, istem_son, seed)
 
     rel_ilk = hedef_ilk.relative_to(film).as_posix()
     rel_son = hedef_son.relative_to(film).as_posix()
