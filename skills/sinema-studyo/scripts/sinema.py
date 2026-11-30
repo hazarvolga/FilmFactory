@@ -6,6 +6,7 @@
   doctor      kurulum ve bagimlilik kontrolu            (doctor.py)
   baslat      yeni film klasoru                         (film_baslat.py)
   durum       STATE.md'yi dosyalardan gunceller         (durum.py)
+  durum-ekle  varlik durumu (asset_states) ekle/guncelle (_asset_state.py)
   onay        yonetmen onayi ve keyframe goz denetimi kaydi (onay.py)
   oto         3 durakli otonom pilot ve adim-adim rehber (oto.py)
   niyet       plan niyet karti: yonetmen cumlesi -> kart -> plan alanlari (niyet.py)
@@ -57,7 +58,7 @@ KOMUT = {
     "gorsel": "gorsel.py", "dinamik": "dinamik.py", "onay": "onay.py", "oto": "oto.py",
     "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "dna": "_look_dna.py", "kamera": "kamera.py",
     "bulut": "bulut_motor.py", "unity": "unity_kopru.py", "blender": "blender_kopru.py",
-    "kurtarma": "_kurtarma.py", "pickup": "_pickup.py", "kapilar": "_uretim_kapilari.py",
+    "kurtarma": "_kurtarma.py", "pickup": "_pickup.py", "kapilar": "_uretim_kapilari.py", "durum-ekle": "_asset_state.py",
 }
 
 

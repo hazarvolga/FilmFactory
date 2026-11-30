@@ -259,3 +259,28 @@ def spatial_layout_ozeti(cont: dict, location_id: str) -> str:
                 tekil.append(p)
         return "; ".join(tekil)
     return ""
+
+
+def _cli(argv=None) -> int:
+    import argparse
+    import json
+
+    p = argparse.ArgumentParser(prog="sinema.py durum-ekle", description="continuity.json asset_states kaydi ekler/gunceller")
+    p.add_argument("film", help="film klasoru")
+    p.add_argument("asset_id")
+    p.add_argument("sahne_no", help="sahne numarasi (tam sayi)")
+    p.add_argument("durum")
+    p.add_argument("--tarif-en", required=True, help="Ingilizce gorsel tarif")
+    p.add_argument("--not-tr", default="")
+    a = p.parse_args(argv)
+    try:
+        sonuc = durum_ekle(a.film, a.asset_id, a.sahne_no, a.durum, a.tarif_en, a.not_tr)
+    except ValueError as e:
+        print(f"HATA: {e}", file=sys.stderr)
+        return 2
+    print(json.dumps(sonuc, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_cli())

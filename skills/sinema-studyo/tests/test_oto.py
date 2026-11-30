@@ -210,11 +210,11 @@ def test_adim_runs_single_step_and_approves(tmp_path):
     sin = next(x for x in r1["adimlar"] if x["id"] == "sinopsis")
     assert sin["durum"] == "hazir"
 
-    # Second adim with --onayla approves sinopsis and prepares the next step: sureklilik (before sahneler, Faz A)
+    # Second adim with --onayla approves sinopsis and prepares the next step: sahneler (sureklilik now runs inside the senaryo chain, Dalga B1)
     rc2, r2 = oto.adim(film, onayla=True, not_="Begendim", calistir=run)
     assert rc2 == 0
     sin2 = next(x for x in r2["adimlar"] if x["id"] == "sinopsis")
-    sur2 = next(x for x in r2["adimlar"] if x["id"] == "sureklilik")
+    sur2 = next(x for x in r2["adimlar"] if x["id"] == "sahneler")
     assert sin2["durum"] == "tamam"
     assert sin2["kaynak"] == "yonetmen"
     assert sur2["durum"] == "tamam"

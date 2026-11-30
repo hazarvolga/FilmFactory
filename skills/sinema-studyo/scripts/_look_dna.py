@@ -49,7 +49,7 @@ _SABLON = {
         "odak_araligi_mm": [],
         "en_boy_orani": "",
         "kamera_hareket_siniri": "",
-        "renk_notrlugu": "neutral filmic tones, no baked LUT (LOOK=0)",
+        "renk_notrlugu": "",
     },
     "isik_profili": {
         "ana_yon": "",
@@ -76,6 +76,10 @@ _LOOK_BIBLE_ALANLARI = {
     "forbidden aesthetics / negative constraints": "yasakli",
     "immutable prompt tokens": "degismez_tokenlar",
 }
+
+
+# Boru hatti bayraklari (LOOK=0, baked LUT) renk mirasi/master icindir; goruntu promptuna asla girmez.
+_BORU_HATTI_BAYRAGI = re.compile(r"LOOK\s*=\s*0|baked\s+LUT", re.IGNORECASE)
 
 
 def sablon() -> dict:
@@ -155,13 +159,35 @@ def _look_bible_oku(film) -> dict:
     return veri
 
 
+_BOS = ("", None, [], {})
+
+
+def _bosluk_doldur(hedef: dict, kaynak: dict) -> dict:
+    """JSON (hedef) degerleri onceliklidir; yalniz bos alanlar bible (kaynak) ile doldurulur. Yeni sozluk doner."""
+    sonuc = copy.deepcopy(hedef)
+    for k, v in kaynak.items():
+        if k not in sonuc or (not isinstance(sonuc[k], bool) and sonuc[k] in _BOS):
+            sonuc[k] = copy.deepcopy(v)
+        elif isinstance(sonuc[k], dict) and isinstance(v, dict):
+            sonuc[k] = _bosluk_doldur(sonuc[k], v)
+        elif k == "yasakli_terimler" and isinstance(sonuc[k], list) and isinstance(v, list):
+            sonuc[k] = sonuc[k] + [x for x in v if x not in sonuc[k]]
+    return sonuc
+
+
 def yukle(film) -> dict:
-    """Filmin Look DNA sozlugunu yukler; yoksa 05-look-bible.md fallback'ine bakar, ikisi de bossa {} doner."""
+    """Filmin Look DNA sozlugunu yukler.
+
+    look_dna.json varsa ve dolu 05-look-bible.md de varsa ikisi birlestirilir (JSON onceliklidir,
+    bos alanlar bible ile dolar). Yalniz bible varsa onu, ikisi de yoksa/bossa {} doner.
+    """
     yol = _dna_yolu(film)
+    bible = _look_bible_oku(film)
     if yol.exists():
         veri = _ortak.json_oku(yol)
-        return veri if isinstance(veri, dict) else {}
-    return _look_bible_oku(film)
+        veri = veri if isinstance(veri, dict) else {}
+        return _bosluk_doldur(veri, bible) if bible and veri else (veri or bible)
+    return bible
 
 
 def _tum_metin_alanlari(veri: dict) -> list:
@@ -256,7 +282,7 @@ def dna_prompt_parca(film, shot: dict | None = None) -> str:
     parcalar = []
 
     def ekle_temiz(metin: str) -> None:
-        if not metin or not str(metin).strip():
+        if not metin or not str(metin).strip() or _BORU_HATTI_BAYRAGI.search(str(metin)):
             return
         sonuc = _isik_cevirici.metin_temizle(str(metin), ek_yasaklar=ek_yasaklar)
         if not sonuc["metin"]:

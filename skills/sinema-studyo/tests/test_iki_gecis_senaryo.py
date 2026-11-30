@@ -273,10 +273,11 @@ def test_hikaye_cli_alt_komutlari_oneri_terfi_geri_al_ve_lining(tmp_path, monkey
 
     # Lazy-import _lining testi
     sahte_lining = types.ModuleType("_lining")
-    sahte_lining.lining_uret = lambda f, yaz=False: {
+    _veri = {
         "sahneler": [{"sahne_id": "s01", "beatler": [{"beat_id": "b1", "tur": "aksiyon", "planlar": ["sc01_sh01"], "ortulu": True}], "eksik_beat_sayisi": 0}],
-        "yazildi": yaz,
     }
+    sahte_lining.lining_hesapla = lambda f: _veri
+    sahte_lining.lining_yaz = lambda f: (Path(f) / "coverage_map.json", {**_veri, "yazildi": True})
     monkeypatch.setitem(sys.modules, "_lining", sahte_lining)
     hikaye.main(["lining", "f", "--yaz", "--json"])
     out_lin = json.loads(capsys.readouterr().out)

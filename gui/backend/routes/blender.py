@@ -339,7 +339,14 @@ async def blender_scene_floorplan(
     if req.blend:
         argv.append("--blend")
 
-    code, out, err = await runner.run_capture("blender", argv, timeout=120.0 if req.blend else 30.0)
+    gpu_kwargs: dict[str, Any] = (
+        {"gpu_label": f"Blender kat plani: {slug} / {sid}", "gpu_kind": "gpu", "wait_timeout_s": 5.0}
+        if req.blend
+        else {}
+    )
+    code, out, err = await runner.run_capture(
+        "blender", argv, timeout=120.0 if req.blend else 30.0, **gpu_kwargs
+    )
     parsed = _parse_json_output(out)
     if code != 0 or parsed is None:
         raise HTTPException(
@@ -444,7 +451,14 @@ async def blender_location_master_set(slug: str, location_id: str) -> dict[str, 
         raise HTTPException(status_code=400, detail=f"Gecersiz mekan kimligi: {location_id!r}")
 
     argv = ["set-kur", film_arg(slug), "--mekan", lid, "--json"]
-    code, out, err = await runner.run_capture("blender", argv, timeout=180.0)
+    code, out, err = await runner.run_capture(
+        "blender",
+        argv,
+        timeout=180.0,
+        gpu_label=f"Blender Master Set: {slug} / {lid}",
+        gpu_kind="gpu",
+        wait_timeout_s=5.0,
+    )
     parsed = _parse_json_output(out)
     if code != 0 or parsed is None:
         raise HTTPException(
@@ -472,7 +486,14 @@ async def blender_shot_scene_build(slug: str, shot_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Gecersiz plan kimligi: {shot_id!r}")
 
     argv = ["sahne-kur", film_arg(slug), "--plan", sid, "--json"]
-    code, out, err = await runner.run_capture("blender", argv, timeout=180.0)
+    code, out, err = await runner.run_capture(
+        "blender",
+        argv,
+        timeout=180.0,
+        gpu_label=f"Blender Plan Sahnesi: {slug} / {sid}",
+        gpu_kind="gpu",
+        wait_timeout_s=5.0,
+    )
     parsed = _parse_json_output(out)
     if code != 0 or parsed is None:
         raise HTTPException(

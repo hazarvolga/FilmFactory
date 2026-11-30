@@ -152,7 +152,8 @@ def test_dna_prompt_parca_deterministik_hash_ve_temizlik(tmp_path):
     assert p1 == p2
     assert hashlib.sha256(p1.encode()).hexdigest() == hashlib.sha256(p2.encode()).hexdigest()
     assert "controlled slow dolly" in p1
-    assert "LOOK=0" in p1
+    assert "LOOK=0" not in p1
+    assert "baked LUT" not in p1
     assert "4:1" not in p1
     assert "3200K" not in p1
     assert "HMI" not in p1
@@ -224,3 +225,50 @@ def test_cli_isik_test_bilinmeyen_shot_cikis_2(tmp_path):
     with pytest.raises(SystemExit) as e:
         _look_dna.k_dna(["isik-test", str(film), "--shot", "yok99"])
     assert e.value.code == 2
+
+
+# ---- B6: bos sablon -> bos prompt_eki; bible + JSON birlesimi ----
+def test_yeni_film_sablonu_bos_prompt_eki_ve_looku_sizdirmaz(tmp_path):
+    film = _bos_film(tmp_path)
+    _look_dna.kaydet(film, _look_dna.sablon())
+    assert _look_dna.dna_prompt_parca(film) == ""
+    assert _look_dna.dna_prompt_parca(film, shot={"lighting": "", "time_of_day": ""}) == ""
+
+
+def test_eski_json_renk_notrlugu_bayragi_prompta_girmez(tmp_path):
+    film = _bos_film(tmp_path)
+    veri = _look_dna.sablon()
+    veri["dp_lens_kilidi"]["renk_notrlugu"] = "neutral filmic tones, no baked LUT (LOOK=0)"
+    veri["yonetmen_dili"]["kamera_mizaci"] = "locked frames"
+    _look_dna.kaydet(film, veri)
+    parca = _look_dna.dna_prompt_parca(film)
+    assert "locked frames" in parca
+    assert "LOOK=0" not in parca and "LUT" not in parca
+
+
+def test_json_ve_dolu_bible_birlesir_bible_golgelenmez(tmp_path):
+    film = _bos_film(tmp_path)
+    _look_dna.kaydet(film, _look_dna.sablon())  # bos sablon JSON
+    (film / "01_bible" / "05-look-bible.md").write_text(
+        "# Look Bible\n\n"
+        "- Capture format / camera feel: 35mm filmic texture\n"
+        "- Immutable prompt tokens: weathered oak hull\n",
+        encoding="utf-8",
+    )
+    parca = _look_dna.dna_prompt_parca(film)
+    assert "weathered oak hull" in parca
+    assert "35mm filmic texture" in parca
+
+
+def test_birlesimde_json_degeri_bible_degerini_ezer(tmp_path):
+    film = _bos_film(tmp_path)
+    veri = _look_dna.sablon()
+    veri["degismez_tokenlar"] = "json tokens win"
+    _look_dna.kaydet(film, veri)
+    (film / "01_bible" / "05-look-bible.md").write_text(
+        "- Immutable prompt tokens: bible tokens\n- Capture format / camera feel: bible camera\n",
+        encoding="utf-8",
+    )
+    yuklu = _look_dna.yukle(film)
+    assert yuklu["degismez_tokenlar"] == "json tokens win"
+    assert yuklu["yonetmen_dili"]["kamera_mizaci"] == "bible camera"

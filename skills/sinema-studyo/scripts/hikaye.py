@@ -548,22 +548,14 @@ def k_oneri_terfi(a):
 
 
 def k_lining(a):
-    """Script Lining & Coverage Map uretir (_lining modulu lazy-import edilir)."""
-    try:
-        import _lining
-    except ImportError:
-        _ortak.hata("_lining modulu henuz yuklu degil", 2)
+    """Script Lining & Coverage Map uretir (_lining.lining_hesapla / lining_yaz)."""
+    import _lining
     film = _ortak.film_yolu(a.film)
     yaz = bool(getattr(a, "yaz", False))
-    if yaz and hasattr(_lining, "lining_yaz"):
+    if yaz:
         _, sonuc = _lining.lining_yaz(film)
-    elif hasattr(_lining, "lining_hesapla"):
-        sonuc = _lining.lining_hesapla(film)
     else:
-        fn = getattr(_lining, "lining_uret", None) or getattr(_lining, "coverage_map_uret", None) or getattr(_lining, "olustur", None)
-        if fn is None:
-            _ortak.hata("_lining modulunde uygun uretim fonksiyonu bulunamadi", 2)
-        sonuc = fn(film, yaz=yaz)
+        sonuc = _lining.lining_hesapla(film)
     sahneler = (sonuc or {}).get("sahneler") or []
     eksik = sum(int(s.get("eksik_beat_sayisi") or 0) for s in sahneler if isinstance(s, dict))
     _cikti(a, sonuc, f"{len(sahneler)} sahne coverage map ({eksik} eksik beat)" + (" yazildi" if yaz else ""))

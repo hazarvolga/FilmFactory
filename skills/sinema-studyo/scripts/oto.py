@@ -51,10 +51,10 @@ KATMAN_PUAN = {"kilit": 40.0, "orta": 30.0, "kod": 25.0, "taslak": 10.0}
 DURAK1_ADIMLAR = (
     "brief",
     "sinopsis",
-    "sureklilik",        # senaryodan ONCE: senaryo yalniz kayitli kimlikleri kullanir (debug Faz A, kok neden 1)
     "sahneler",
-    "senaryo",
-    "baglanti",
+    "senaryo",           # gecis 1 -> oneri-terfi -> sureklilik -> gecis 2 -> onay (iki gecisli hat, Dalga B1)
+    "sureklilik",        # senaryo adimi icinde yurur; tek basina yalniz eski filmlerde calisir
+    "baglanti",          # denetim + lining --yaz
     "plan_taslagi",
     "niyet",             # Turkce plan notu -> Ingilizce kadraj/aksiyon/baslangic (keyframe istemi bunlardan kurulur)
     "kaynaklar",         # gerceklik kritik nesne: gercek kaynak gorsel (Commons) + yapi karti; kaynak yoksa uyari
@@ -352,12 +352,6 @@ def durum_hesapla(film):
             "Onayli" if sin_onayli else ("Taslak hazir, onay bekliyor" if sin_dosya else "Henuz uretilmedi"),
         ),
         _adim(
-            "sureklilik", "Sureklilik Onerisi", 1, "mimari",
-            "tamam" if sureklilik_tamam else "bekliyor",
-            "otomatik" if any(k["kaynak"] == "otomatik" for k in kimlikler) else None,
-            f"{len(kimlikler)} kimlik (karakter, mekan, nesne, saat)" if kimlikler else "Henuz onerilmedi",
-        ),
-        _adim(
             "sahneler", "Sahne Listesi", 1, "brief",
             "tamam" if sahneler_var else "bekliyor",
             None,
@@ -368,6 +362,12 @@ def durum_hesapla(film):
             "tamam" if sen_onayli else ("hazir" if sen_detayli else "bekliyor"),
             _kaynak_norm(sen_meta) if sen_onayli else None,
             "Onayli" if sen_onayli else ("Taslak hazir, onay bekliyor" if sen_detayli else "Henuz yazilmadi"),
+        ),
+        _adim(
+            "sureklilik", "Sureklilik Onerisi", 1, "mimari",
+            "tamam" if sureklilik_tamam else "bekliyor",
+            "otomatik" if any(k["kaynak"] == "otomatik" for k in kimlikler) else None,
+            f"{len(kimlikler)} kimlik (karakter, mekan, nesne, saat)" if kimlikler else "Henuz onerilmedi",
         ),
         _adim(
             "baglanti", "Baglanti Denetimi", 1, "mimari",
@@ -526,6 +526,27 @@ def durum_hesapla(film):
     }
 
 
+def _senaryo_son_gecis(film):
+    veri = _json_oku_sessiz(Path(film) / "02_senaryo" / "senaryo.json", {}) or {}
+    return int(veri.get("son_gecis") or 0) if isinstance(veri, dict) else 0
+
+
+def _senaryo_komutlari(film, adim_durum):
+    """Senaryo hatti: gecis 1 -> oneri-terfi --yaz -> sureklilik -> gecis 2 -> onay."""
+    f = str(film)
+    taslak_var = adim_durum == "hazir"
+    gecis2_gerekli = (not taslak_var) or _senaryo_son_gecis(film) == 1
+    cmds = []
+    if not taslak_var:
+        cmds.append(("hikaye", ["senaryo", f, "--gecis", "1"]))
+    if gecis2_gerekli:
+        cmds.append(("hikaye", ["oneri-terfi", f, "--yaz"]))
+        cmds.append(("hikaye", ["sureklilik", f, "--yaz", "--kaynak", "otomatik", "--json"]))
+        cmds.append(("hikaye", ["senaryo", f, "--gecis", "2"]))
+    cmds.append(("hikaye", ["onayla", f, "senaryo", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"]))
+    return cmds
+
+
 def _durak1_komutlari(film, adim_id, adim_durum):
     """Bir Durak 1 adimi icin calistirilacak (komut, args, aciklama) listesini dondurur."""
     f = str(film)
@@ -538,13 +559,9 @@ def _durak1_komutlari(film, adim_id, adim_durum):
     if adim_id == "sahneler":
         return [("hikaye", ["sahneler", f])]
     if adim_id == "senaryo":
-        cmds = []
-        if adim_durum != "hazir":
-            cmds.append(("hikaye", ["senaryo", f]))
-        cmds.append(("hikaye", ["onayla", f, "senaryo", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"]))
-        return cmds
+        return _senaryo_komutlari(film, adim_durum)
     if adim_id == "baglanti":
-        return [("hikaye", ["baglanti", f, "--json"])]
+        return [("hikaye", ["baglanti", f, "--json"]), ("hikaye", ["lining", f, "--yaz"])]
     if adim_id == "plan_taslagi":
         return [("hikaye", ["plan-taslagi", f, "--yaz"])]
     if adim_id == "ses_taslagi":
@@ -597,6 +614,9 @@ def _baglanti_yurut(film, runner_fn, calistirilan, uyarilar):
             uyarilar.append(f"Senaryoda {len(yeni)} kayitsiz oge kaldi ({adlar}); Sureklilik'ten ekleyebilirsiniz.")
             _oto_bayrak(film, baglanti_tamam=False)
             return None
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "baglanti", "hikaye", ["lining", f, "--yaz"])
+    if rc != 0:
+        return (err or out or f"lining cikis {rc}").strip()[-400:]
     _oto_bayrak(film, baglanti_tamam=True)
     return None
 
@@ -2022,7 +2042,10 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
     if onayla and hedef["id"] in hikaye_halkasi and hedef["durum"] == "hazir":
         plan.append((hedef["id"], "onay"))
         idx = rapor["adimlar"].index(hedef)
-        sonraki = rapor["adimlar"][idx + 1] if idx + 1 < len(rapor["adimlar"]) else None
+        sonrakiler = rapor["adimlar"][idx + 1:]
+        # senaryo hatti sureklilik adimini zaten icinde yurutur: tamam olan sureklilik atlanir
+        sonrakiler = [x for x in sonrakiler if not (x["id"] == "sureklilik" and x["durum"] == "tamam")]
+        sonraki = sonrakiler[0] if sonrakiler else None
         if sonraki and sonraki["id"] in DURAK1_ADIMLAR and sonraki["durum"] != "tamam":
             plan.append((sonraki["id"], "ilk" if sonraki["id"] in hikaye_halkasi else "tam"))
     elif hedef["id"] in DURAK1_ADIMLAR:
@@ -2064,7 +2087,8 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None):
             rc, out, err = _calistir_kaydet(runner_fn, calistirilan, aid, k, args)
             hata_msg = None if rc == 0 else (err or out or f"cikis {rc}").strip()[-300:]
         elif kip == "ilk":
-            ilk = _durak1_komutlari(film, aid, durumlar.get(aid))[:1]
+            tum = _durak1_komutlari(film, aid, durumlar.get(aid))
+            ilk = [c for c in tum if c[1][0] != "onayla"] if aid == "senaryo" else tum[:1]
             for k, args in ilk:
                 rc, out, err = _calistir_kaydet(runner_fn, calistirilan, aid, k, args)
                 hata_msg = None if rc == 0 else (err or out or f"cikis {rc}").strip()[-300:]

@@ -116,9 +116,9 @@ def test_baglanti_kisayolu_yok_ama_cekilmis_film_korunur(tmp_path):
     assert _adim(oto.durum_hesapla(film), "baglanti")["durum"] == "tamam"
 
 
-def test_durak1_sirasi_sureklilik_senaryodan_once_gorseller_tahtadan_once():
+def test_durak1_sirasi_sureklilik_senaryo_gecisleri_arasinda_gorseller_tahtadan_once():
     s = list(oto.DURAK1_ADIMLAR)
-    assert s.index("sureklilik") < s.index("sahneler")
+    assert s.index("sahneler") < s.index("senaryo") < s.index("sureklilik") < s.index("baglanti")
     assert s.index("plan_taslagi") < s.index("referanslar") < s.index("keyframes") < s.index("storyboard_tahta")
 
 
@@ -143,7 +143,7 @@ def test_durak1_oneri_zinciri_onizleme_ve_keyframe(tmp_path, tam_otomatik):
     rc, rapor = oto.baslat(film, durak=1, dry_run=False, calistir=run)
     assert rc == 0, rapor.get("son_hata")
     sira = [(k, a[0]) for k, a in calls]
-    assert sira.index(("hikaye", "sureklilik")) < sira.index(("hikaye", "sahneler"))
+    assert sira.index(("hikaye", "sahneler")) < sira.index(("hikaye", "sureklilik")) < sira.index(("hikaye", "baglanti"))
     sur = next(a for k, a in calls if k == "hikaye" and a[0] == "sureklilik")
     assert "--yaz" in sur and sur[sur.index("--kaynak") + 1] == "otomatik"
 
