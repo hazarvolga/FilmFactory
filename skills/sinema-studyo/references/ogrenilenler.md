@@ -341,3 +341,10 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Kaba/low-poly 3B blockout sahneden fotogercekci AI video uretirken **H3 `--ref-video` KULLANILMAZ**. Standart yol **Yontem B**'dir: Blender'dan ilk + son kare al -> FLUX ile fotogercekci boya (`gorsel duzelt --bolge 0,0,W,H --sert`, dikkat: `--bolge` piksel koordinati alir, `0..1` oran degil) -> H3 `--init-img` + `--end-img` (FLF2V) ile cek.
   - `cekim_kuyrugu.py` `ref_video` / `ref_image` alanlari yalnizca **zaten fotogercekci** referans kliplerden nesne/kimlik tasimak icin kullanilir.
   - Tam video hareket/derinlik takibi (kutu dokusunu kopyalamadan) icin Blender'dan renkli kutu degil **Depth (derinlik) videosu** + `--control-video` destekli motor (**Wan 2.2 VACE** veya bulut motion-control) gerekir.
+
+### 43. Blender Blockout Boyamada `--ref` Sahne Kopyasi Korumasi (30.11.2026)
+- **Gözlem (`amat-v2`, `sc01_sh03`):** Karakter referansi olarak baska bir planin 21:9 tam sahne keyframe'i (`03_previz/keyframes/sc01_sh02__b3d_ilk__s42.png`) kilitlendiginde, FLUX/Qwen-Image-Edit koyu gri Blender blockout'u birakip 2. gorseldeki hazir sahneyi arka planiyla birlikte birebir kopyaladi.
+- **Kalici kural (`blender_kopru.py` -> `_sureklilik_refleri`):**
+  - Blender 3B blockout boyamaya yalniz **`01_bible/referans/`** altindaki **karakter ve nesne** kartlari `--ref` olarak verilir.
+  - Baska planlarin **`03_previz/keyframes/`** tam sahneleri ve 2B **`locations`** plakalari Blender kamerasiyla catismamasi icin otomatik dislanir; bir kareden karakter begenildiginde yalniz figur kirpilarak `01_bible/referans/karakter/` altina kaydedilir.
+  - Prompt'ta *"1. gorsel (Blender) kamera acisini ve mekan yerlesimini belirler; ek referanslardan yalniz karakter yuzu/kostumu ve obje tasarimini al, arka plani kopyalama"* kurali zorunlu tutulur.

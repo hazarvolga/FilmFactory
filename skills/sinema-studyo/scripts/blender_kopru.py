@@ -335,26 +335,33 @@ def _boyama_talimati(shot, cont, ozel=""):
 
 
 def _sureklilik_refleri(film, shot, cont):
-    """Plana bagli onayli karakter, nesne ve mekan referans PNG'lerini (en fazla 3) toplar."""
+    """Plana bagli onayli karakter ve nesne referans PNG'lerini (en fazla 3) toplar.
+
+    Kalici kural: Baska bir planin tam sahne keyframe'i (`03_previz/keyframes/`) ve 2B mekan
+    plakalari (`locations`) Blender 3B kamera acisiyla catisip sahneyi kopyaladigi icin
+    dislanir; yalniz 01_bible/referans altindaki karakter ve nesne kartlari gonderilir.
+    """
     bulunan, gorulen = [], set()
+    film_kok = Path(film).resolve()
+
     def _ekle(kayit):
         yol_str = _ortak.sureklilik_ref(kayit)
         if not yol_str:
             return
-        p = (Path(film) / yol_str).resolve()
+        norm = yol_str.replace("\\", "/").lstrip("./")
+        if norm.startswith("03_previz/keyframes/"):
+            return
+        p = (film_kok / norm).resolve()
         if p.is_file() and str(p) not in gorulen:
             gorulen.add(str(p))
             bulunan.append(p)
 
     chars = (cont or {}).get("characters") or {}
     objs = (cont or {}).get("objects") or {}
-    locs = (cont or {}).get("locations") or {}
     for cid in (shot.get("characters") or []):
         _ekle(chars.get(cid))
     for oid in (shot.get("props") or []):
         _ekle(objs.get(oid))
-    if shot.get("location"):
-        _ekle(locs.get(shot["location"]))
     return bulunan[:3]
 
 
@@ -420,8 +427,10 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
     refs = _sureklilik_refleri(film, shot, cont)
     if refs:
         istem = (
-            f"{istem} Strictly preserve the exact character face, costume, object design and environment style "
-            f"from the attached reference images while keeping the exact 3D camera angle and spatial layout of the first image."
+            f"{istem} Image 1 (the 3D Blender blockout) strictly defines the camera angle, composition, "
+            f"horizon, background architecture and subject placement. Extract ONLY the character face/costume "
+            f"and object design from the additional reference images; NEVER copy the background, walls, sky, "
+            f"or scene layout of any additional reference image."
         )
     boya_fn = boya or _flux_boya
     if boya is None:

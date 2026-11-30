@@ -72,3 +72,29 @@ def test_kareler_iki_kare_cizer_boyar_ve_shotliste_baglar(tmp_path):
     sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
     assert sl["shots"][0]["keyframe"] == res["keyframe"]
     assert sl["shots"][0]["end_keyframe"] == res["end_keyframe"]
+
+
+def test_sureklilik_refleri_tam_sahne_ve_mekan_plakasini_dislar(tmp_path):
+    film = tmp_path / "f"
+    (film / "01_bible" / "referans" / "karakter").mkdir(parents=True)
+    (film / "01_bible" / "referans" / "nesne").mkdir(parents=True)
+    (film / "01_bible" / "referans" / "mekan").mkdir(parents=True)
+    (film / "03_previz" / "keyframes").mkdir(parents=True)
+    k_ok = film / "01_bible" / "referans" / "karakter" / "kahraman.png"
+    k_kf = film / "03_previz" / "keyframes" / "sc01_sh02.png"
+    o_ok = film / "01_bible" / "referans" / "nesne" / "gemi.png"
+    m_plaka = film / "01_bible" / "referans" / "mekan" / "sokak.png"
+    for p in (k_ok, k_kf, o_ok, m_plaka):
+        p.write_bytes(b"PNG")
+    cont = {
+        "characters": {
+            "kahraman": {"ref": "01_bible/referans/karakter/kahraman.png"},
+            "sahne_kopyasi": {"ref": "03_previz/keyframes/sc01_sh02.png"},
+        },
+        "objects": {"gemi": {"ref": "01_bible/referans/nesne/gemi.png"}},
+        "locations": {"sokak": {"ref": "01_bible/referans/mekan/sokak.png"}},
+    }
+    shot = {"characters": ["kahraman", "sahne_kopyasi"], "props": ["gemi"], "location": "sokak"}
+    refs = blender_kopru._sureklilik_refleri(film, shot, cont)
+    rels = [r.relative_to(film.resolve()).as_posix() for r in refs]
+    assert rels == ["01_bible/referans/karakter/kahraman.png", "01_bible/referans/nesne/gemi.png"]
