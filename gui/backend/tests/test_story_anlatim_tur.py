@@ -12,7 +12,7 @@ from gui.backend.app import app
 from gui.backend.tests.film_root import BRIEF, ROOT, SCRIPTS
 
 sys.path.insert(0, str(SCRIPTS.parent / "tests"))
-from _amat_anlatim import AMAT_ANLATIM
+from _ornek_anlatim import ORNEK_ANLATIM
 
 client = TestClient(app)
 KANIT = {"kelime", "pik_satir", "kimlikli", "slugline"}
@@ -26,13 +26,13 @@ def slug(request):
     return ad
 
 
-def _yaz_anlatim(slug, metin=AMAT_ANLATIM):
+def _yaz_anlatim(slug, metin=ORNEK_ANLATIM):
     subprocess.run([sys.executable, str(SCRIPTS / "sinema.py"), "hikaye", "anlatim", str(ROOT / slug), "--metin", metin, "--json"],
                    check=True, capture_output=True)
 
 
 def test_get_story_anlik_algi_yazmaz(slug):
-    (ROOT / slug / "00_brief" / "anlatim.md").write_text(AMAT_ANLATIM, encoding="utf-8")
+    (ROOT / slug / "00_brief" / "anlatim.md").write_text(ORNEK_ANLATIM, encoding="utf-8")
     r = client.get(f"/api/projects/{slug}/story")
     assert r.status_code == 200
     t = r.json()["anlatim_tur"]
