@@ -22,8 +22,8 @@ Kullanıcının sırası: 1) fikir/brif + sinopsis, 2) ton ve stil (yönetmen, r
 | Katman | Yer | Rol |
 |---|---|---|
 | Tek komut hattı | `skills/sinema-studyo/scripts/sinema.py` (+ `_*.py` modülleri) | baslat, hikaye, gorsel, besteci, cekim, kurgu, miks, lisans, oto, durum, doctor. **Üretimin tek yetkili yolu.** |
-| Akış tanımı | `skills/sinema-studyo/workflow.json`, `scripts/_akis.py` | adım sırası, yapıldı/şimdi/kilitli, açık onay (`00_brief/akis_onay.json`) |
-| Otopilot | `scripts/oto.py`, `_oto_kritik.py` | üç duraklı: ön prodüksiyon, prodüksiyon, teslim |
+| Akış tanımı | `skills/sinema-studyo/workflow.json`, `skills/sinema-studyo/scripts/_akis.py` | adım sırası, yapıldı/şimdi/kilitli, açık onay (`00_brief/akis_onay.json`) |
+| Otopilot | `skills/sinema-studyo/scripts/oto.py`, `_oto_kritik.py` | üç duraklı: ön prodüksiyon, prodüksiyon, teslim |
 | Hikâye zinciri | `hikaye.py`, `_senaryo.py`, `_plan_ice.py`, `_sahne_zengin.py`, `_hazirlik.py` | anlatım, sinopsis, senaryo sahneleri, bağlantı denetimi, plan listesi içe aktarma |
 | Süreklilik | `_sureklilik.py`, `_kimlik*.py`, `_look_dna.py`, `continuity.json` | karakter/mekân/nesne/saat kimlikleri, kilitli referanslar, Look DNA |
 | Görsel | `gorsel.py`, `storyboard.py`, `_kamera.py`, Blender/GLB parçaları, cinecode (kodla sahne) | keyframe, kadro önizleme, 3B mekân |
