@@ -302,6 +302,14 @@ GERCEK_DUNYA_FIZIK_KILIDI = (
 )
 
 
+def _fizik_kilidi_aktif(shot, cont):
+    """Varsayilan 'gercekci' filmlerde aktif; continuity.fizik_profili='fantastik' ya da shot.fizik_kilidi=False ise kapanir."""
+    if shot.get("fizik_kilidi") is False:
+        return False
+    profil = str((cont or {}).get("fizik_profili") or "gercekci").strip().lower()
+    return profil not in ("fantastik", "fantasy", "serbest", "off")
+
+
 def prompt_kur(shot, cont):
     if shot.get("prompt_override"):
         p = shot["prompt_override"].strip()
@@ -386,7 +394,7 @@ def prompt_kur(shot, cont):
     elif isinstance(gk, str) and _kural_gecerli(gk):
         kurallar.append(gk.strip())
     kurallar.extend(_h3_insan_kurallari(shot, cont))
-    if not any("rigid architecture" in x.lower() for x in kurallar):
+    if _fizik_kilidi_aktif(shot, cont) and not any("rigid architecture" in x.lower() for x in kurallar):
         kurallar.append(GERCEK_DUNYA_FIZIK_KILIDI)
     rm_metni = ref_mod_ifadesi(ref_mod_ozeti(shot, cont))
     ek_kurallar = [cumle("; ".join(durum_parca)), " ".join(cumle(x) for x in kurallar), rm_metni]

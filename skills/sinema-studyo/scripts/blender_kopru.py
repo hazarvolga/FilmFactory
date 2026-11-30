@@ -432,9 +432,12 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
             f"and object design from the additional reference images; NEVER copy the background, walls, sky, "
             f"or scene layout of any additional reference image."
         )
+    fizik_profili = str((cont or {}).get("fizik_profili") or "gercekci").strip().lower()
+    fizik_aktif = (shot.get("fizik_kilidi") is not False) and fizik_profili not in ("fantastik", "fantasy", "serbest", "off")
     istem_son = (
         f"{istem} Maintain identical rigid architecture, tower heights, skyline scale, and horizon line "
         f"as the opening frame; stationary stone buildings, walls, and towers must never grow, rise, or warp."
+        if fizik_aktif else istem
     )
     boya_fn = boya or _flux_boya
     if boya is None:
