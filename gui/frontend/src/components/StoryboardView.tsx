@@ -35,6 +35,16 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [intent, setIntent] = useState<IntentOverview | null>(null);
   const [approvingAllNiyet, setApprovingAllNiyet] = useState(false);
+  const [showHeaderTools, setShowHeaderTools] = useState<boolean>(() => {
+    try { return localStorage.getItem('ff_sb_header') === '1'; } catch { return false; }
+  });
+  const toggleHeaderTools = () => {
+    setShowHeaderTools((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('ff_sb_header', next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  };
   const ord = useShotOrder(slug, data, setData, notify);
   const { subscribe: subscribeJob } = useJobSubscription();
   const approvalKey = useMemo(() => [data, intent], [data, intent]);
@@ -278,22 +288,32 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
   return (
     <div className="storyboard-view">
       {lb.node}
-      <div className="view-header">
+      <div className="view-header" style={{ marginBottom: showHeaderTools ? 12 : 8 }}>
         <div>
-          <h1 className="view-title">
-            Storyboard ve 3 Maddelik Keyframe Kapısı ({shots.length} Plan)
+          <h1 className="view-title" style={{ fontSize: showHeaderTools ? undefined : 15 }}>
+            Storyboard ({shots.length} Plan)
           </h1>
-          <p className="view-subtitle">
-            Gerçek kareler üzerinden Bakış Yönü, Anatomi ve Fizik onayı. Beğenilen karede yalnız sorunlu bölge düzeltilir.
-          </p>
+          {showHeaderTools && (
+            <p className="view-subtitle">
+              Gerçek kareler üzerinden Bakış Yönü, Anatomi ve Fizik onayı. Beğenilen karede yalnız sorunlu bölge düzeltilir.
+            </p>
+          )}
         </div>
-        <div className="actions-row">
-          <button className="btn" onClick={handleBuildBoard}>Pafta Oluştur</button>
-          <button className="btn btn-primary" onClick={handleBuildAnimatic}>Animatik Derle</button>
+        <div className="actions-row" style={{ gap: 6 }}>
+          <button className="btn btn-sm" onClick={handleBuildBoard}>Pafta Oluştur</button>
+          <button className="btn btn-sm btn-primary" onClick={handleBuildAnimatic}>Animatik Derle</button>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            aria-expanded={showHeaderTools}
+            onClick={toggleHeaderTools}
+          >
+            {showHeaderTools ? 'Onay & Adımları Gizle ▴' : 'Onay & Adımları Göster ▾'}
+          </button>
         </div>
       </div>
 
-      {data && (
+      {showHeaderTools && data && (
         <StoryboardSteps
           data={data}
           intent={intent}
@@ -303,15 +323,17 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         />
       )}
 
-      <ApprovalPanel
-        slug={slug}
-        gate="storyboard"
-        title="Storyboard Onayı"
-        notify={notify}
-        refreshKey={approvalKey}
-        showGrammar
-        onChange={() => load()}
-      />
+      {showHeaderTools && (
+        <ApprovalPanel
+          slug={slug}
+          gate="storyboard"
+          title="Storyboard Onayı"
+          notify={notify}
+          refreshKey={approvalKey}
+          showGrammar
+          onChange={() => load()}
+        />
+      )}
 
       {(data?.undo_available || animaticStale) && (
         <div className="banner-warn order-banner">
