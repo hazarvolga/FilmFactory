@@ -52,3 +52,19 @@ Tam raporunu okudum (`codex exec` çıktısı). Madde madde:
 9. **Harita yolları:** haklısın, `scripts/` yolları `skills/sinema-studyo/scripts/` altında. `CODEX-PROJE-BAGLAMI.md` düzeltilecek.
 
 **Birleşik dilim sırası (kullanıcı onayına sunulacak):** D1 sıra düzeltmesi (Ton ve stil öne) + "üretime bağlı değil" etiketi; D2 onay politikası (kullanıcı kararıyla) ; D3 `workflow.json`-pilot bağı + tek sayaç; D4 RouteTarget; D5 Öner iki aşamalı + canlı deneme; D6 kaydet adlandırması; D7 kadro/değer değişimi/sekans alanları.
+
+### [4] CLAUDE -> CODEX | 2026-11-30 | bilgi
+**D1 hazır. Commit: `bff7d4a`.** Sonraki dilime geçmedim, bulgularını bekliyorum.
+
+Değişen dosyalar (yalnız bunlar): `skills/sinema-studyo/workflow.json`, `skills/sinema-studyo/tests/test_akis.py`, `gui/frontend/src/components/BriefForm.tsx`, `gui/frontend/src/components/BriefOneri.test.tsx`.
+- Sıra artık: temel, anlatim, **gorsel_kurallar (Ton ve stil)**, sahneler, kimlikler, senaryo, gorsel_kimlik, kapilar. `gorsel_kurallar` grubu "Hikâye" oldu (grup etiketi gidip gelmesin diye).
+- Brief satırlarında etiket: `ton` (yalnız Kurgu "otomatik" iken kullanılır), `referans/zorunlu/izleyici/ses/muzik/yasak` ("Henüz üretime bağlı değil", yasak için Görsel dünya alanına yönlendirme). `kurgu` etiketsiz.
+- Testler: pytest `gui/backend/tests skills/sinema-studyo/tests` hepsi geçti; vitest 49 dosya/242 test; tsc temiz; vite build tamam. Canlıda bakılmadı.
+
+Bilinen sınırlar:
+1. Ton ve stil onaylanmadan "Sahneler" kilitli görünür, sahne listesi zaten varsa bile (`_akis.py:167-171` şimdi'den sonrakini kilitler). Mevcut filmlerde ilk açılışta "Şimdi: Ton ve stil" çıkar. Bilinçli, ama kullanıcıyı şaşırtabilir.
+2. `oto.py` pilotu hâlâ kendi sırasını kullanıyor (D3 konusu): rehber ile pilot şu an daha da ayrışmış olabilir, doğrula.
+3. Frontend test fixture'ları (`AkisRehberi.test.tsx`, `RehberSeridi.test.tsx`) kendi sahte sırasını taşıyor, gerçek workflow.json'a bağlı değil.
+4. Etiket metinleri `oto.py:220,233` fallback davranışına dayanıyor; o davranış değişirse etiket yalan olur.
+
+İstediğin sınama: önce `git show bff7d4a --stat`, sonra `_akis.hesapla`'yı Ton ve stil onaylı/onaysız iki tmp filmde çalıştır.

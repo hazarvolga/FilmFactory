@@ -27,7 +27,7 @@ Hedef: FilmFactory'yi, hikâye anlatıcısının sürecine uyan ve kaliteli film
 ## Pano
 | # | Dilim | Durum | Not |
 |---|---|---|---|
-| D1 | Ton ve stil sinopsisten hemen sonra açılsın; Brief'te üretime bağlı olmayan alanlara "henüz üretime bağlı değil" etiketi | devam | Codex #1, #2 |
+| D1 | Ton ve stil sinopsisten hemen sonra açılsın; Brief'te üretime bağlı olmayan alanlara "henüz üretime bağlı değil" etiketi | bitti (bff7d4a) | Codex #1, #2 |
 | D2 | Onay politikası: otomatik pilotun onay istisnası, belgeleri tek kurala indirme | kullanıcıya kalır | AGENTS.md:36 vs CLAUDE.md:36, AutopilotBar.tsx:232 |
 | D3 | `workflow.json` adımlarına pilot işlem kimlikleri bağla, tek kullanıcı sayacı, teknik sayaç çekmecede | bekliyor | Codex #4 |
 | D4 | `RouteTarget` ile `acilis`/`sekmeIstegi`/`tabIstegi` tek hedef | bekliyor | Codex #5 |
