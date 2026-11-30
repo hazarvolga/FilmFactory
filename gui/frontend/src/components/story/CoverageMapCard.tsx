@@ -32,10 +32,14 @@ export function CoverageMapCard({ slug, refreshKey, notify }: Props) {
 
   if (!map || map.sahneler.length === 0) return null;
   const pct = Math.round(map.kapsama_orani * 100);
+  const tamam = map.eksik_beat_sayisi === 0 && map.uyarilar.length === 0;
+  const Kap = tamam ? 'details' : 'article';
   return (
-    <article className="link-card">
-      <h4>Kapsama haritası</h4>
-      <span className="hint">{map.ortulu_beat}/{map.toplam_beat} beat planla örtülü (%{pct}); {map.eksik_beat_sayisi} eksik.</span>
+    <Kap className="link-card">
+      {tamam
+        ? <summary>Kapsama: {map.ortulu_beat}/{map.toplam_beat} beat (%{pct}), eksik yok</summary>
+        : <><h4>Kapsama haritası</h4>
+          <span className="hint">{map.ortulu_beat}/{map.toplam_beat} beat planla örtülü (%{pct}); {map.eksik_beat_sayisi} eksik.</span></>}
       <div className="plan-chips">
         {map.sahneler.map((s) => (
           <span key={s.sahne_id} className={`plan-chip${s.ortulu_beat < s.toplam_beat ? ' warn' : ''}`}
@@ -46,6 +50,6 @@ export function CoverageMapCard({ slug, refreshKey, notify }: Props) {
       </div>
       {map.uyarilar.length > 0 && <span className="hint warn-text">{map.uyarilar.slice(0, 3).join(' · ')}{map.uyarilar.length > 3 ? ` (+${map.uyarilar.length - 3})` : ''}</span>}
       <span className="actions-row"><button type="button" className="btn btn-sm" disabled={saving} onClick={save}>{saving ? 'Kaydediliyor...' : 'Haritayı kaydet'}</button></span>
-    </article>
+    </Kap>
   );
 }

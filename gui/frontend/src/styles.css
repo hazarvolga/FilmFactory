@@ -1913,3 +1913,14 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
   padding: 8px 10px 4px; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--text-muted); cursor: default;
 }
+
+/* Brief sayfası sadeleştirme: tıklanabilir adım şeridi, bilgi şeridi, açılır kontrol kartları */
+.hikaye-adim { padding: 0; }
+.hikaye-adim-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.hikaye-adim-btn:hover { background: var(--fill-ghost-hover, rgba(255, 255, 255, 0.06)); }
+.hikaye-adim-btn:focus-visible { outline: 2px solid var(--accent, #d9a548); outline-offset: 2px; }
+.banner-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--radius-lg, 10px); background: var(--bg-neutral, rgba(255, 255, 255, 0.05)); font-size: 13px; }
+.banner-info > span { flex: 1; min-width: 200px; }
+details.link-card > summary { cursor: pointer; font-size: 13px; color: var(--text-secondary, inherit); }
+details.link-card[open] > summary { margin-bottom: 8px; }
+.banner-warn .btn { flex: none; }

@@ -72,12 +72,17 @@ def tara(film):
     hk_kanit = (f"sinopsis {hk['sinopsis']['durum']}, senaryo {hk['senaryo']['durum']} ({hk['senaryo']['detayli']}/{hk['senaryo']['sahne']} sahne)"
                 if hk else "")
     uretilen = [x for x in shots if not _senaryo.sablon_plan_mi(x)]     # film_baslat'in bos ornek plani uretilmis plan degildir (F5)
+    # Plan listesi / tam senaryo girdisinde planlar yonetmenin metninden gelir (sinopsis atlanir): yalniz plan sayisi uyari sebebi degildir.
+    hk_dogrudan = bool(hk) and str(hk["sinopsis"]["durum"]).startswith("atlandi")
     hk_uyari = (f"hikaye zinciri atlandi: senaryo {hk['senaryo']['durum']} ama {len(kf)} keyframe / {len(uretilen)} plan uretilmis"
-                if hk and not hk_ok and (kf or uretilen) else "")
+                if hk and not hk_ok and (kf or (uretilen and not hk_dogrudan)) else "")
+    # Hikaye zinciri (anlatim/sinopsis) kullanildiysa logline ve karakter bible'in yerini tutar; Mimari bible dosyalarini beklemez.
+    hk_zincir_var = bool(hk) and hk["sinopsis"]["durum"] != "yok"
     asamalar = [
         ("0 Brief", not _kapi.brief_sorunu(film) and bool(bolgeler),
          f"{_ortak.brief_dolu_satir(film / '00_brief' / 'brief.md')} icerikli satir, bolge: {', '.join(bolgeler) or 'YOK'}"),
-        ("1 Mimari", all(dolu(film / "01_bible" / f) for f in ("01-concept-logline.md", "04-character-bible.md")), ""),
+        ("1 Mimari", hk_zincir_var or all(dolu(film / "01_bible" / f) for f in ("01-concept-logline.md", "04-character-bible.md")),
+         "hikaye zinciri (anlatim/sinopsis) bible yerine kullaniliyor" if hk_zincir_var else ""),
         ("2 Gorunum ve ses dunyasi", bool(cont.get("characters") or cont.get("locations")), f"{len(cont.get('characters', {}))} karakter, "
          f"{len(cont.get('locations', {}))} mekan kilidi"),
         ("3 Senaryo", hk_ok if hk else (any(dolu(p) for p in (film / "02_senaryo").glob("*")) if (film / "02_senaryo").exists() else False), hk_kanit),

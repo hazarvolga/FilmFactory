@@ -3,12 +3,12 @@ import { apiFetch } from '../api';
 import { FIELDS, TEMEL_EK_ANAHTAR, aspectFromBrief, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
 import { BriefForm } from './BriefForm';
 import { Blender3DPanel } from './actions/Blender3DPanel';
-import { LookDnaPanel } from './LookDnaPanel';
 import { locationIds } from '../lib/continuityIds';
 import { ContinuityForm } from './ContinuityForm';
 import { ModelsCard } from './ModelsCard';
 import { StoryPanel } from './StoryPanel';
 import { HikayeUst } from './brief/HikayeUst';
+import { siradakiHikaye } from '../lib/hikayeAdim';
 import { slugify, uniqueId } from '../lib/cast';
 import type { OneriKaynak, SosyalUygulama, Story, Suggestion } from '../lib/story';
 import { sosyalUygulamaMetni } from '../lib/briefTemel';
@@ -63,6 +63,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   const [suggestCont, setSuggestCont] = useState(false);
   const [anlatim, setAnlatim] = useState('');
   const [storyMeta, setStoryMeta] = useState<Story | null>(null);
+  const [tabIstegi, setTabIstegi] = useState<{ tab: 'sinopsis' | 'senaryo' | 'baglanti'; n: number } | null>(null);
   const [senaryoHash, setSenaryoHash] = useState('');
   const [oneriKaynak, setOneriKaynak] = useState<OneriKaynak | null>(null);
   const [sosyalDurum, setSosyalDurum] = useState<{ metin: string; uyari: boolean }>({ metin: '', uyari: false });
@@ -307,15 +308,29 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
           </div>
         </div>
         <ContinuityForm slug={slug} text={continuityText} onChange={setContinuityText} notify={notify}
-          hasBrief={!!briefMd.trim()} onGoBrief={() => onMode('brief')} onSave={handleSaveContinuity} onReload={reloadContinuity} />
-        <div className="two-col" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', marginTop: 16 }}>
-          <LookDnaPanel slug={slug} notify={notify} />
+          hasBrief={!!briefMd.trim()} onGoBrief={() => onMode('brief')} onSave={handleSaveContinuity} onReload={reloadContinuity}
+          aspectHint={aspectFromBrief(briefMd) || undefined} />
+        <details className="panel" style={{ marginTop: 16 }} open={locationIds(continuityText).length > 0}>
+          <summary>Gelişmiş: mekân master 3B seti, kat planı, Poly Haven</summary>
           <Blender3DPanel slug={slug} locations={locationIds(continuityText)} notify={notify} />
-        </div>
+        </details>
       </div>
     );
   }
 
+  const hikayeyeGit = (tab: 'sinopsis' | 'senaryo' | 'baglanti') => {
+    setActiveTab('hikaye');
+    setTabIstegi((o) => ({ tab, n: (o?.n ?? 0) + 1 }));
+  };
+  const adimaGit = (id: string) => hikayeyeGit(id === 'baglanti' ? 'baglanti' : id === 'senaryo' || id === 'sahneler' ? 'senaryo' : 'sinopsis');
+  const siradaki = siradakiHikaye(storyMeta, Boolean(anlatim.trim()));
+  const siradakineGit = () => {
+    if (siradaki.eylem === 'mimari') onMode('mimari');
+    else hikayeyeGit(siradaki.eylem === 'senaryo' ? 'senaryo' : siradaki.eylem === 'baglanti' ? 'baglanti' : 'sinopsis');
+  };
+  const durumCumlesi = todo.length > 0 ? `Önce ${todo.length} eksik alanı doldurun.`
+    : (briefErr || h3Err) ? 'Çekim kapısı kapalı.'
+      : briefDirty ? 'Kaydedilmemiş değişiklikler var.' : siradaki.cumle;
   const activeIdx = BRIEF_TABS.findIndex((t) => t.id === activeTab);
   const nextTab = activeIdx >= 0 && activeIdx < BRIEF_TABS.length - 1 ? BRIEF_TABS[activeIdx + 1] : null;
   const gatesOpen = todo.length === 0 && !briefDirty && !briefErr && !h3Err;
@@ -339,33 +354,22 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
               <span className="brief-gate-pill is-info">Kaydetmeye hazır</span>
             ) : (briefErr || h3Err) ? (
               <span className="brief-gate-pill is-warn" title={briefErr || h3Err}>Kapı kapalı</span>
-            ) : (
-              <span
-                className="brief-gate-pill is-ok"
-                title={suggestCont
-                  ? 'Brief kaydedildi. Görsel süreklilik (karakter, mekân ve ışık) hazırlanabilir.'
-                  : 'Brief ve MiniMax H3 bölge kapısı açık. Çekim ve keyframe üretimi hazır.'}
-              >
-                Kapı açık
-              </span>
-            )}
+            ) : null}
             {(suggestCont || gatesOpen) && (
               <button
                 type="button"
-                className="btn btn-sm btn-primary brief-head-cta"
-                onClick={() => onMode('mimari')}
+                className={`btn btn-sm brief-head-cta${briefDirty ? '' : ' btn-primary'}`}
+                onClick={siradakineGit}
               >
-                Görsel Sürekliliğe Geç →
+                {siradaki.etiket} →
               </button>
             )}
           </div>
-          <p className="view-subtitle">
-            Sekmelerden ilerleyin; üstteki &quot;Brief&apos;i kaydet&quot; her sekmede geçerlidir.
-          </p>
+          <p className="view-subtitle" data-testid="brief-durum">{durumCumlesi}</p>
         </div>
         <div className="actions-row">
           {briefDirty && <span className="hint warn-text">Kaydedilmemiş</span>}
-          <button className="btn btn-primary" onClick={handleSaveBrief} disabled={saving || !briefDirty}>
+          <button className={`btn${briefDirty ? ' btn-primary' : ''}`} onClick={handleSaveBrief} disabled={saving || !briefDirty}>
             {saving ? 'Kaydediliyor...' : "Brief'i kaydet"}
           </button>
           {nextTab ? (
@@ -373,8 +377,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
               {nextTab.label} →
             </button>
           ) : !(suggestCont || gatesOpen) ? (
-            <button type="button" className="btn btn-primary" onClick={() => onMode('mimari')}>
-              Görsel Sürekliliğe Geç →
+            <button type="button" className="btn" onClick={() => onMode('mimari')}>
+              Görsel sürekliliğe geç →
             </button>
           ) : null}
         </div>
@@ -423,7 +427,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
       {/* Aktif Sekme İçeriği */}
       <div className="brief-tab-body">
         {activeTab === 'hikaye' && (
-          <HikayeUst story={storyMeta} briefMd={briefMd} projeEnBoy={projectAspect} anlatimVar={Boolean(anlatim.trim())} />
+          <HikayeUst story={storyMeta} briefMd={briefMd} projeEnBoy={projectAspect} anlatimVar={Boolean(anlatim.trim())}
+            onAdim={adimaGit} onGozdenGecir={() => hikayeyeGit('senaryo')} />
         )}
         {(activeTab === 'temel' || activeTab === 'hikaye' || activeTab === 'ayrinti') && (
           <div className={`brief-flow ${activeTab === 'hikaye' ? '' : 'is-wide'}`}>
@@ -515,6 +520,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
             onGoContinuity={() => onMode('mimari')}
             onChanged={onSaved}
             onStory={hikayeDegisti}
+            tabIstegi={tabIstegi}
           />
         </div>
       </div>

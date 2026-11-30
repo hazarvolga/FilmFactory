@@ -97,3 +97,18 @@ def test_route_enriches_each_card_with_its_tab_profile_and_keeps_short_text_on_f
     assert "mimari detail" in yanit["oneri"]["locations"]["quay"] and yanit["oneri"]["time_of_day"]["night"] == "Night"
     assert yanit["uyarilar"][0] == "eski uyari" and any(u.startswith("night:") for u in yanit["uyarilar"])
     assert client.get(f"/api/projects/{ORDER_FILM}/continuity").json()["continuity"] == onceki
+
+
+def test_links_fill_empty_scene_cards_from_screenplay(tmp_path):
+    """F23: plan listesi girdisinde sahne kartlari bos; plana baglanan kimlik sahnenin bos alanina da yazilir."""
+    base = f"/api/projects/{ORDER_FILM}"
+    cont = client.get(f"{base}/continuity").json()["continuity"]
+    client.put(f"{base}/continuity", json={"continuity": {**cont, "locations": {"galata": "wet stone street"}}})
+    sen = ROOT / ORDER_FILM / "02_senaryo"
+    sen.mkdir(parents=True, exist_ok=True)
+    (sen / "senaryo.json").write_text(json.dumps({"sahneler": [
+        {"id": "s01", "mekan": "", "saat": "", "karakterler": [], "planlar": ["sc01_sh01"]}]}), encoding="utf-8")
+    r = client.put(f"{base}/shots/links", json={"links": [{"shot": "sc01_sh01", "location": "galata", "time": "", "characters": []}]})
+    assert r.status_code == 200
+    sahne = json.loads((sen / "senaryo.json").read_text(encoding="utf-8"))["sahneler"][0]
+    assert sahne["mekan"] == "galata"

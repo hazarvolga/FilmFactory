@@ -39,7 +39,7 @@ export function PlanIceAktar({ slug, beforeRun, notify, onWritten, disabled }: P
 
   return (
     <div className="empty-state col" data-testid="plan-ice-aktar">
-      <span className="hint">Metniniz özetlenmeyecek; doğrudan plan ve sahnelere çevrilecek. Önce ne yazılacağını görürsünüz, siz onaylarsınız.</span>
+      <span className="hint">Önce ne yazılacağını görürsünüz, siz onaylarsınız.</span>
       <label className="hint"><input type="checkbox" checked={yeniden} onChange={(e) => { setYeniden(e.target.checked); setPreview(null); }} /> Var olan plan ve sahnelerin üzerine yaz (yedek alınır)</label>
       <button className="btn btn-primary btn-sm" disabled={disabled || busy} onClick={() => { void run(false); }}>
         {busy && !preview ? 'Hazırlanıyor...' : 'Plan ve sahneleri oluştur (özetlemeden)'}

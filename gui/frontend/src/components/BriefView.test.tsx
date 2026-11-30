@@ -13,7 +13,7 @@ const COMPLETE_BRIEF = [
   '- Kurgu modu: standart',
 ].join('\n');
 
-function stubBriefApi(briefOverrides: Record<string, unknown> = {}) {
+function stubBriefApi(briefOverrides: Record<string, unknown> = {}, senaryo: Record<string, unknown> = {}) {
   const briefPayload = {
     brief_md: COMPLETE_BRIEF,
     anlatim: 'Kısa bir anlatım.',
@@ -44,7 +44,7 @@ function stubBriefApi(briefOverrides: Record<string, unknown> = {}) {
             JSON.stringify({
               anlatim: { var: true, karakter: 18 },
               sinopsis: { durum: 'yok', model: '', zaman: '', onay: null, karakter: 0 },
-              senaryo: { durum: 'yok', sahne: 0, detayli: 0, model: '', zaman: '', onay: null, kaynak: '' },
+              senaryo: { durum: 'yok', sahne: 0, detayli: 0, model: '', zaman: '', onay: null, kaynak: '', ...senaryo },
               sinopsis_metin: '',
               sahneler: [],
               yeni_oneriler: [],
@@ -154,7 +154,7 @@ describe('BriefView başlık ve Yaratıcı Ayrıntılar 2 sütunlu düzen', () =
     '- Özel Kamera Notu: 35mm anamorfik',
   ].join('\n');
 
-  it('kapı açıkken kalın yeşil şerit göstermez, Görsel Sürekliliğe Geç CTA üst başlıkta yer alır', async () => {
+  it('kapı açıkken yeşil şerit ve "Kapı açık" rozeti yok; tek ana eylem durum cümlesiyle başlıkta yer alır', async () => {
     const onMode = vi.fn();
     stubBriefApi({ brief_md: FULL_BRIEF, h3_gerekli: false, h3_lisans_kabul: false, h3_gate_error: '' });
 
@@ -168,11 +168,23 @@ describe('BriefView başlık ve Yaratıcı Ayrıntılar 2 sütunlu düzen', () =
       />,
     );
 
-    expect(await screen.findByText('Kapı açık')).toBeTruthy();
+    expect(await screen.findByTestId('brief-durum')).toHaveTextContent('Sinopsis ve sahneler henüz yazılmadı.');
+    expect(screen.queryByText('Kapı açık')).toBeNull();
     expect(screen.queryByText(/Brief ve MiniMax H3 bölge kapısı açık/)).toBeNull();
 
-    const cta = screen.getByRole('button', { name: /Görsel Sürekliliğe Geç →/ });
-    await userEvent.click(cta);
+    await userEvent.click(screen.getByRole('button', { name: /Sinopsise git →/ }));
+    expect(onMode).not.toHaveBeenCalled();
+    expect(await screen.findByRole('tab', { name: /Sinopsis/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('senaryo onaylıyken ana eylem Görsel sürekliliğe geç olur', async () => {
+    const onMode = vi.fn();
+    stubBriefApi({ brief_md: FULL_BRIEF, h3_gerekli: false, h3_lisans_kabul: false, h3_gate_error: '' },
+      { durum: 'onayli', sahne: 17, detayli: 17 });
+    render(<BriefView slug="meridian-tower-bim" mode="brief" onMode={onMode} onSaved={vi.fn()} notify={vi.fn()} />);
+
+    expect(await screen.findByTestId('brief-durum')).toHaveTextContent('Hikâye hazır');
+    await userEvent.click(screen.getByRole('button', { name: /Görsel sürekliliğe geç →/ }));
     expect(onMode).toHaveBeenCalledWith('mimari');
   });
 

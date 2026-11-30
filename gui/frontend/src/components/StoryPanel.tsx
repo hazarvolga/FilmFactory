@@ -22,11 +22,17 @@ interface Props {
   onChanged?: () => void;
   /** Hikâye durumu her güncellendiğinde (üst sekme rozeti bayat kalmasın). */
   onStory?: (s: Story) => void;
+  /** Dışarıdan sekme isteği (adım şeridi, başlıktaki ana eylem); `n` her istekte artar. */
+  tabIstegi?: { tab: HikayeSekme; n: number } | null;
 }
 
+type HikayeSekme = 'sinopsis' | 'senaryo' | 'baglanti';
+
 /** Story chain on the right of the brief: synopsis now, screenplay and links next. Each link is approved by the director. */
-export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity, onChanged, onStory }: Props) {
-  const [tab, setTab] = useState<'sinopsis' | 'senaryo' | 'baglanti'>('sinopsis');
+export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity, onChanged, onStory, tabIstegi }: Props) {
+  const [tab, setTab] = useState<HikayeSekme>('sinopsis');
+  const sekmeDokunuldu = useRef(false);
+  const secTab = (t: HikayeSekme) => { sekmeDokunuldu.current = true; setTab(t); };
   const [story, setStory] = useState<Story | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -41,6 +47,12 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
     }
   }, [base, notify]);
   useEffect(() => { void load(); }, [load, refreshTick]);
+  useEffect(() => { if (tabIstegi) secTab(tabIstegi.tab); }, [tabIstegi?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sahneler zaten varsa (plan listesi, yazılmış senaryo) ilk bakılacak yer sahne listesidir; kullanıcı sekme seçtiyse dokunma.
+  useEffect(() => {
+    if (!story || sekmeDokunuldu.current) return;
+    if (story.senaryo.sahne > 0) { sekmeDokunuldu.current = true; setTab('senaryo'); }
+  }, [story]);
 
   const saveAnlatim = async () => {
     if (anlatim.trim()) await apiFetch(`${base}/brief/anlatim`, { method: 'PUT', body: JSON.stringify({ metin: anlatim }) });
@@ -92,6 +104,9 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
   const isAutoApproved = badgeDurum === 'onayli' && activeOnay?.kaynak === 'otomatik';
   const canWrite = !!anlatim.trim() && !busy;
   const yapisal = yapisalMi(story?.anlatim_tur?.tur);
+  const sekmeler: readonly (readonly [HikayeSekme, string])[] = yapisal
+    ? [['sinopsis', 'Plan listesi'], ['senaryo', 'Sahneler ve senaryo'], ['baglanti', 'Kontroller']]
+    : [['sinopsis', 'Sinopsis'], ['senaryo', 'Senaryo'], ['baglanti', 'Kontroller']];
   return (
     <section className="panel story-panel-r">
       <div className="panel-title">
@@ -104,8 +119,8 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
         </span>
       </div>
       <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları">
-        {([['sinopsis', 'Sinopsis'], ['senaryo', 'Senaryo'], ['baglanti', 'Bağlantılar']] as const).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={`sub-tab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>
+        {sekmeler.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} className={`sub-tab ${tab === id ? 'on' : ''}`} onClick={() => secTab(id)}>
             {label}{id === 'senaryo' && story && story.senaryo.sahne > 0 && <span className="count">{story.senaryo.sahne}</span>}
           </button>
         ))}

@@ -113,6 +113,8 @@ export function BriefForm({
   // Lines this film's own brief has that the guided form does not know (e.g. AMAT: Görsel Dil, Dil & Ses): kept editable.
   const extra = parseBrief(briefMd).filter((r) => !r.key && r.label);
   const chars = anlatim.length;
+  const [genis, setGenis] = useState(false);
+  const uzunAnlatim = anlatim.split('\n').length > 6 || chars > 600;
 
   // Yazılan anlatım diske de yazılır (pilot ve süreklilik onu okur): "AI ile Üret"e doğrudan basılınca anlatım kaybolmasın.
   const kayitli = useRef(savedAnlatim ?? anlatim);
@@ -322,18 +324,20 @@ export function BriefForm({
         <section className="panel story-panel">
           <div className="panel-title"><span>1. Filminizi anlatın</span></div>
           <p className="hint">
-            Bir cümle, bir paragraf, sinopsis, plan listesi ya da tam senaryo yazabilir veya yapıştırabilirsiniz. Fikir ve sinopsis yerel
-            modelle sinopsise genişletilir ya da düzenlenir; plan listesi ve tam senaryo özetlenmeden plan ve sahnelere çevrilir.
-            Yeni olay uydurulmaz. Metniniz filmin klasörüne
-            (<span className="mono">00_brief/anlatim.md</span>) kaydedilir ve görsel süreklilik önerisi de ondan beslenir.
+            Fikir, sinopsis, plan listesi ya da tam senaryo yazabilir veya yapıştırabilirsiniz. Metniniz olduğu gibi kaydedilir.
+            <InfoTip prose label="Anlatım kutusu hakkında"
+              text="Fikir ve sinopsis yerel modelle sinopsise genişletilir ya da düzenlenir; plan listesi ve tam senaryo özetlenmeden plan ve sahnelere çevrilir. Yeni olay uydurulmaz. Metniniz filmin klasörüne (00_brief/anlatim.md) kaydedilir ve görsel süreklilik önerisi de ondan beslenir." />
           </p>
-          <textarea className="input-field story-input" rows={section === 'anlatim' ? 9 : 6} value={anlatim} onChange={(e) => onAnlatim(e.target.value)}
+          <textarea className="input-field story-input" rows={genis ? 18 : 6} value={anlatim} onChange={(e) => onAnlatim(e.target.value)}
             onBlur={(e) => { void anlatimKaydet(e.target.value); }}
             placeholder="örnek: Yağmurlu bir sabahı anlatan, 10 saniyelik sakin bir YouTube filmi. Kahve, pencere, şehir."
             aria-label="Filmin anlatımı" />
           <AnlatimTurRozet slug={slug} tur={anlatimTur} onTur={(t) => onAnlatimTur?.(t)} notify={notify} />
           <div className="actions-row story-actions">
             <span className={`hint mono ${chars > MAX_ANLATIM ? 'warn-text' : ''}`}>{chars.toLocaleString('tr-TR')} / {MAX_ANLATIM.toLocaleString('tr-TR')} karakter</span>
+            {uzunAnlatim && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGenis((g) => !g)}>{genis ? 'Küçült' : 'Tamamını göster'}</button>
+            )}
           </div>
         </section>
       )}

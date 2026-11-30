@@ -337,7 +337,7 @@ describe('Hikâye Zinciri sekmesi', () => {
     stub({ story: { temel_hash: 'yeni', temel_kaynak: 'eski' } });
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Hikâye Zinciri/ }));
-    expect((await screen.findByTestId('temel-bayat')).textContent).toContain('Temel bilgiler değişti, hikâye zincirini gözden geçirin');
+    expect((await screen.findByTestId('temel-bayat')).textContent).toContain('Temel bilgiler değişti');
   });
 
   it('özetler aynıysa, alanlar yoksa ya da biri eksikse uyarı yok', async () => {

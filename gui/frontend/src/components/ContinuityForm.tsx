@@ -4,6 +4,7 @@ import { AutoText } from './AutoText';
 import { CastGallery } from './cast/CastGallery';
 import { RuleCards } from './cast/RuleCards';
 import { ContinuitySuggest } from './ContinuitySuggest';
+import { LookDnaPanel } from './LookDnaPanel';
 
 interface Props {
   slug: string;
@@ -14,23 +15,27 @@ interface Props {
   onGoBrief: () => void;
   onSave: () => Promise<boolean>;
   onReload: () => Promise<void>;
+  /** Brief'teki en-boy oranı (tek kaynak); Look DNA ipucu olarak gösterilir. */
+  aspectHint?: string;
 }
 
 type Json = Record<string, unknown>;
 
 type Tab = 'characters' | 'locations' | 'objects' | 'time_of_day' | 'rules';
+// Sıra: önce dünya ve çekim dili (dönem, kamera, renk, yasaklar: diğer her tarifin girdisi), sonra kimlikler (mekâna bağlı olanlar mekândan sonra).
 const TABS: { id: Tab; label: string }[] = [
+  { id: 'rules', label: 'Dünya ve çekim dili' },
   { id: 'characters', label: 'Karakterler' },
   { id: 'locations', label: 'Mekânlar' },
-  { id: 'objects', label: 'Nesneler' },
   { id: 'time_of_day', label: 'Günün saatleri' },
-  { id: 'rules', label: 'Çekim dili ve kurallar' },
+  { id: 'objects', label: 'Nesneler' },
 ];
+const ENTITY_GROUPS: Tab[] = ['characters', 'locations', 'objects', 'time_of_day'];
 
 /** continuity.json as a cast gallery (cards with previews) plus advanced rules; unknown keys are kept as they are. */
-export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload }: Props) {
+export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint }: Props) {
   const [autoToken, setAutoToken] = useState(0);
-  const [tab, setTab] = useState<Tab>('characters');
+  const [userTab, setTab] = useState<Tab | null>(null);
   let data: Json | null = null;
   try {
     const parsed: unknown = JSON.parse(text);
@@ -50,6 +55,8 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
   );
   if (!data) return raw;
   const d = data;
+  const hasEntities = ENTITY_GROUPS.some((g) => Object.keys((d[g] as Json) || {}).length > 0);
+  const tab: Tab = userTab ?? (hasEntities ? 'characters' : 'rules');
   const neverEn = async (tr: string) => {
     if (!tr.trim()) { emit({ ...d, kacinilacaklar: '', kacinilacaklar_en: '' }); return; }
     try {
@@ -97,6 +104,7 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
       </section>
 
       <RuleCards slug={slug} data={d} emit={emit} notify={notify} />
+      <LookDnaPanel slug={slug} notify={notify} aspectHint={aspectHint} />
       </div>
       {raw}
     </div>

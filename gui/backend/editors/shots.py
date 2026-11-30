@@ -8,8 +8,10 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import _senaryo
 from fastapi import HTTPException
 
+from ..brief_draft import _yorumcu  # noqa: F401  (puts the skill scripts on sys.path)
 from ..config import H3_FORBIDDEN_TERRITORIES
 from ..guards import get_project_dir, resolve_project_path
 from ..kod_sablon import nesne_ayarlari_dogrula, sablon_bilgisi
@@ -215,6 +217,8 @@ def link_shots(slug: str, links: list[dict[str, Any]]) -> list[str]:
     if changes:
         shutil.copy2(sl_path, sl_path.with_name("shotlist.json.bak"))
         atomic_write_json(sl_path, {**sl, "shots": [{**s, **changes.get(s.get("id"), {})} for s in sl["shots"]]})
+        # Plan listesi girdisinde sahne kartlari bos kimlik tasir: baglanan kimlikleri bos alanlara yay (dolu alana dokunmaz).
+        _senaryo.kimlikleri_sahnelere_yay(film_dir, [{"shot": sid, **upd} for sid, upd in changes.items()])
     return sorted(changes)
 
 

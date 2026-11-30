@@ -45,6 +45,13 @@ YER_TUTUCU_TARIF = re.compile(
 ID_TEMIZ = str.maketrans("çğıöşüâîÇĞİÖŞÜ", "cgiosuaicgiosu")
 MAX_GIRDI = 12000
 MAX_ANLATIM = 8000
+# Cikti butcesi: kimlik tarifleri (EN + TR) ve her plan icin bir plan_baglari satiri tokeni tuketir; sabit 2400 17 planlik filmde
+# yaniti yarida kesiyordu (debug F25). Butce plan sayisiyla buyur, ustten sinirlidir.
+TABAN_CIKTI_TOKEN = 2400
+PLAN_BASI_TOKEN = 130
+TABAN_PLAN_SAYISI = 6
+MAX_CIKTI_TOKEN = 8000
+_PLAN_BAGLARI_BASLANGICI = re.compile(r',\s*"plan_baglari"\s*:')
 
 SISTEM = """You are a film continuity supervisor. From the brief (Turkish), the director's story and the shot list,
 propose what must stay the same in every shot. Write every description in ENGLISH, short (one noun phrase, max 25 words),
@@ -128,6 +135,32 @@ SEMA = {
                            "characters": {"type": "array", "items": {"type": "string"}}}}},
     },
 }
+
+
+def cikti_butcesi(plan_sayisi):
+    """Modelin uretebilecegi azami token: plan sayisi arttikca buyur, MAX_CIKTI_TOKEN'da durur."""
+    return min(MAX_CIKTI_TOKEN, TABAN_CIKTI_TOKEN + PLAN_BASI_TOKEN * max(0, int(plan_sayisi) - TABAN_PLAN_SAYISI))
+
+
+class _Kesildi(Exception):
+    """Model yaniti token sinirinda kesildi ve kurtarilamadi."""
+
+
+def _yaniti_oku(yanit):
+    """(ham_sozluk, uyarilar). finish_reason=length ise: kimlik gruplari tamsa plan_baglari atilarak kurtarilir, degilse _Kesildi."""
+    secim = yanit["choices"][0]
+    metin = secim["message"]["content"]
+    if secim.get("finish_reason") != "length":
+        return json.loads(metin), []
+    eslesme = _PLAN_BAGLARI_BASLANGICI.search(metin)
+    if not eslesme:
+        raise _Kesildi()
+    try:
+        ham = json.loads(metin[:eslesme.start()] + "}")
+    except ValueError as exc:
+        raise _Kesildi() from exc
+    ham["plan_baglari"] = []
+    return ham, ["yanit kesildi (cok fazla plan): kimlikler alindi, planlari kimliklere elle baglayin"]
 
 
 class OneriHatasi(Exception):
@@ -306,14 +339,21 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     if not brief_md.strip():
         raise OneriHatasi(422, "Once brief'i doldurun; oneri briefden hazirlanir.")
     govde = {
-        "model": _yorumcu._model(), "temperature": 0, "max_tokens": 2400,
+        "model": _yorumcu._model(), "temperature": 0, "max_tokens": cikti_butcesi(len(shots)),
         "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _girdi(brief_md, shots, anlatim, kayitli)}],
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "sureklilik_onerisi", "strict": True, "schema": SEMA}},
     }
     gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
     try:
-        ham = json.loads(gonder(govde)["choices"][0]["message"]["content"])
+        try:
+            ham, kesme_uyarilari = _yaniti_oku(gonder(govde))
+        except _Kesildi:     # kimlikler bile tamamlanmadi: butceyi ikiye katlayip bir kez daha dene
+            govde = {**govde, "max_tokens": min(MAX_CIKTI_TOKEN, govde["max_tokens"] * 2)}
+            ham, kesme_uyarilari = _yaniti_oku(gonder(govde))
+    except _Kesildi as exc:
+        raise OneriHatasi(502, "Dil modelinin yaniti kesildi (cok fazla plan veya kimlik). Kimlikleri 'Karakter ekle' gibi "
+                               "dugmelerle elle ekleyebilir ya da plan sayisini azaltabilirsiniz.") from exc
     except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
         raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except (urllib.error.URLError, OSError) as exc:
@@ -321,6 +361,7 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise OneriHatasi(502, "Dil modelinin yaniti okunamadi; tekrar deneyin.") from exc
     sonuc = temizle(ham, brief_md, {s.get("id") for s in shots}, anlatim=anlatim)
+    sonuc["uyarilar"].extend(kesme_uyarilari)
     hikaye = f"{anlatim}\n{brief_md}"
     eksik = eksik_yaratiklar(sonuc["oneri"], hikaye)
     if eksik:       # hikayenin ana unsuru (donusum formu) atlandi: bir kez geri bildirimle yeniden iste

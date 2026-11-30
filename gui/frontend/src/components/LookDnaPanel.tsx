@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 import { DNA_FIELDS, readField, writeField, type Dna, type LookDnaState } from '../lib/lookDna';
 
-interface Props { slug: string; notify: (msg: string) => void }
+interface Props { slug: string; notify: (msg: string) => void; aspectHint?: string }
 
 /** Look DNA (01_bible/look_dna.json): düzenle, kaydet, yönetmen sözleriyle kilitle. Kilitliyken salt okunur. */
-export function LookDnaPanel({ slug, notify }: Props) {
+export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
   const base = `/api/projects/${encodeURIComponent(slug)}/look-dna`;
   const [state, setState] = useState<LookDnaState | null>(null);
   const [draft, setDraft] = useState<Dna>({});
@@ -45,7 +45,7 @@ export function LookDnaPanel({ slug, notify }: Props) {
         {DNA_FIELDS.map((f) => (
           <label key={`${f.group}.${f.key}`} className="hint" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             {f.label}
-            <input className="input-field" value={readField(draft, f)} placeholder={f.placeholder} disabled={locked || busy}
+            <input className="input-field" value={readField(draft, f)} placeholder={f.key === 'en_boy_orani' && aspectHint ? `${aspectHint} (brief'ten)` : f.placeholder} disabled={locked || busy}
               onChange={(e) => setDraft((d) => writeField(d, f, e.target.value))} />
           </label>
         ))}

@@ -164,3 +164,101 @@ Look DNA: yeni film şablonu boş gelmeli (prompta "LOOK=0" sızmamalı). Kilit 
 - F15 bellek mesajı, F17 proje kartları, F21 aşağı açılan özel Select canlı doğrulandı.
 - F20: Tür=Sosyal medya + Yayın hedefi=Instagram Reels seçilip kaydedilince en-boy 9:16, Platform ve Süre (30 sn) otomatik yazıldı, shotlist aspect=9:16 (canlı kanıt).
 - Açık: F8 gerçek Sosyal Merkez ile canlı kullanım yapılmadı (yalnız mock); Reels/TikTok/X/LinkedIn limitleri `dogrulandi:false`.
+
+## F22 (not, uygulanmadı): Brief "1. Filminizi anlatın" + "Hikâye" alanı dağınık
+- Kaynak: yönetmenin AMAT v3 testi, ekran görüntüsü (2026-11-30).
+- Gözlem: Anlatım kutusu, Tür rozeti, "Metniniz özetlenmeyecek" açıklaması, ardından Hikâye kartı (Sinopsis/Senaryo/Bağlantılar sekmeleri), PlanIceAktar kutusu (onay kutusu + düğme) ve sinopsis metni alt alta yığılıyor. Aynı uyarı metni iki yerde tekrar ediyor ("özetlenmeyecek"). Plan listesi algılandığında sinopsis sekmesi hâlâ model özeti gibi görünüyor, kafa karıştırıcı.
+- İstek: bu alan derli toplu olmalı; sekmeli tek bir yapı kurulabilir (örn. Anlatım | Sinopsis | Senaryo | Plan | Bağlantılar), girdi türüne göre ilgili sekme öne çıksın, tekrar eden açıklamalar tek yerde toplansın.
+- Durum: yalnız not. Yönetmen testini bitirene kadar hiçbir değişiklik yapılmayacak.
+
+## F23 (not, uygulanmadı): Plan listesinden gelen sekans kartları yetersiz (amat-v03, salt okuma analizi)
+- Kaynak: yönetmenin ekran görüntüsü (sahne kartları: başlık + özet + boş Ortam/Müzik/Efekt) ve `amat-v03/02_senaryo/senaryo.json`, `03_previz/shotlist.json` incelemesi.
+- Bulgu: 17 sahne kartının hepsinde yalnız `baslik` ve tek cümlelik `ozet`/`olay` dolu (plan listesi satırı kelimesi kelimesine, tasarım gereği). `mekan`, `saat`, `slugline` 17/17 boş; `karakterler`, `nesneler` 17/17 boş; `ses.ortam/muzik/efekt` 17/17 boş; `replik` yok; `sure_sn` 16/17 sıfır. Shotlist'te `location`/`characters` 17/17 boş; süre hepsi 4.0 sn (varsayılan), kullanıcı süresi değil. `continuity.json` içinde `characters`/`locations`/`time_of_day` boş.
+- Sonuç: Metin, sahneyi anlatmak için yeterli ama üretim hattı için yetersiz. Plan listesi metinde adı geçen kimlikleri (Deli Marangoz, Süleyman Reis, Diyavol Paşa, Miço, AMAT, Galata Kulesi, Kasımpaşa rıhtımı, ambar, kaptan kamarası) sahne alanlarına ve süreklilik kaydına taşımıyor. "17 kimlik" rozeti kimlik saydığını söylüyor ama sahne kartlarında kimlik alanı boş kalıyor. Sonraki adımlar (süreklilik, keyframe, bağlantı denetimi) bu yüzden boş kimlikle ilerler.
+- Eksikler (öncelik sırasıyla):
+  1. Karakter/mekan/saat/nesne çıkarımı: plan metninden yalnız metinde geçen adları `yeni_oneriler`e yazmak (uydurma yok), yönetmen onayıyla `continuity.json` kimliğine bağlamak.
+  2. Yönetmenin yazdığı kamera/ışık ipuçlarını ("arkadan takip", "üç çeyrek profil", "gerçek alevli çok loş gaz lambası", "kamera yaklaşımı") ayrıştırmak: şu an `size/angle/move` "taslak" varsayılan (Wide shot, eye level, slow push-in) ve bu ipuçlarını yok sayıyor.
+  3. "(Revize)", "(Yeni Pik)", "Uzun 3.75 sn" gibi etiketleri yorumlamak: 3.75 sn yalnız plan 10'a yansımış, diğer etiketler yalnız başlıkta kalmış.
+  4. Süre: kaynakta açık süre yoksa 4.0 sn varsayılan olduğunu kartta açıkça göstermek.
+  5. Ses alanları boş kalabilir (kaynakta yok), ama kartta "kaynakta yok" diye işaretlenmeli ki yönetmen doldurması gerektiğini anlasın.
+- Durum: yalnız not. Yönetmenin toplu değerlendirmesinde ele alınacak; testi bitene kadar değişiklik yok.
+
+## F24 (not, uygulanmadı): Görsel süreklilik sayfası UI/UX gözlemleri (amat-v03, yalnız ekran görüntüsü, kodda doğrulanmadı)
+- Kaynak: yönetmenin ekran görüntüsü (Karakterler sekmesi, Look DNA, 3B Set / Kat Planı / Poly Haven).
+- G1. Kimlik sekmeleri boş: Karakterler 0, Mekânlar 0, Nesneler 0, Günün saatleri 0, çünkü plan listesi girdisi adları süreklilik kaydına taşımıyor (bkz. F23). Kullanıcı 17 adı kendisi yazdığı hâlde sayfa "henüz yok" diyor.
+- G2. Boş durum metni "Yukarıdaki 'Brief'ten öner' ile doldurulabilir" diyor; öneri düğmesi ve bilgi şeridi sayfanın üstünde, görüntüde kırpık. Boş durumda ana eylem ("Brief'ten öner") metnin içinde bir cümle olarak kalıyor, düğme olarak yanında değil.
+- G3. Dört sıfır sayaç (kayıt, kilitli, seçim bekliyor, önizlemesiz) + soluk "Tüm önizlemeleri üret (0)" düğmesi boş durumda gürültü; kayıt yokken gizlenmeli ya da tek satıra inmeli.
+- G4. Look DNA 9+ alanın hepsi boş ve "Taslak": brief/senaryodan (dönem 1670, gece, sis, loş mum ışığı) öneri gelmiyor. En-boy oranı örneği "2.39:1" sabit ipucu; filmin brief'teki en-boy oranıyla çelişebilir, ipucu brief'ten gelmeli.
+- G5. "Kaydet" ile "Kilitle" arasındaki tek kilit notu alanı iki eylemi ayırt ettirmiyor; Kilitle soluk (pasif) görünüyor, nedeni (not yok / kayıt yok) yazılmıyor.
+- G6. Sağ kolonda 3B Set, Sahne Kat Planı ve Poly Haven aynı görsel ağırlıkta; "Kayıtlı mekân yok" iken Sahne Kat Planı s01 seçimi ve "SVG kat planı / SVG + Blender" düğmeleri etkin görünüyor (mekânsız plan üretilir mi?). İleri düzey araçlar ana akışı gölgeliyor; katlanır "Gelişmiş" grubu daha uygun.
+- G7. Düzen: iki sütunun yükseklikleri dengesiz (Poly Haven kartı kısa, sağ alt boş), sayfa altında büyük boş alan; görüntünün sağ kenarında ikinci bir panel/kaydırma çubuğu kırpık görünüyor (genişlik taşması olabilir, doğrulanmalı).
+- Durum: yalnız not. Yönetmenin toplu değerlendirmesinde ele alınacak; testi bitene kadar değişiklik yok.
+
+## F25 (not, uygulanmadı): "Brief'ten öner" (Görsel süreklilik) 17 planlık filmde sessizce başarısız (amat-v03)
+- Belirti: yönetmen "Brief'ten öner"e tıkladı, sonuç yok. 8742 günlüğü: `POST /api/projects/amat-v03/continuity/draft` iki kez 502 Bad Gateway.
+- Kod izi: `ContinuitySuggest.ask` -> `routes/projects.py::post_continuity_draft` -> `continuity_draft.draft_continuity` -> `_sureklilik.oner`. `oner` modele `max_tokens: 2400` sabitiyle JSON şema (`SEMA`) isteği gönderiyor; yanıt `json.loads` ile okunuyor, `ValueError` yakalanınca `OneriHatasi(502, "Dil modelinin yaniti okunamadi; tekrar deneyin.")`.
+- Kök neden (aynı istek elle yeniden üretildi, salt okuma): model yanıtı `finish_reason = length`, completion_tokens = 2400/2400. JSON `plan_baglari` bölümünün ortasında (sc03_sh01b civarı) kesiliyor, bu yüzden ayrıştırma düşüyor. Kimlik grupları (3 karakter, 7 mekân, 5 nesne, 2 zaman) kesilmeden önce eksiksiz yazılmıştı; kayıp yalnız son bölümde. `finish_reason` hiçbir yerde kontrol edilmiyor (`_sureklilik.py`, `_yorumcu.py`, `_mlx_istemci.py`'de eşleşme yok).
+- Neden şimdi: bütçe plan sayısına göre ölçeklenmiyor. Her kimlik için İngilizce `tarif` + Türkçe `tr` (~100-130 token), artı 17 planın her biri için `plan_baglari` satırı (~40 token), artı kilitler, `gorsel_kurallar`, `kurallar_tr`. 17 planlı filmde toplam 2400'ü aşıyor. Önceki 7 sn ve 3-5 planlık denemeler sığdığı için görünmedi. Sıcaklık 0 olduğundan "tekrar deneyin" tavsiyesi hiç işe yaramaz (aynı sonuç).
+- Kullanıcıya yansıma: hata `notify` ile geçici bildirim olarak çıkıyor ve metin ("yanıtı okunamadı, tekrar deneyin") gerçek nedeni (kesilme) söylemiyor; kalıcı bir hata/boş durum kartı yok.
+- Ek içerik gözlemleri (kesilmiş yanıttan): "Miço" (sc03_sh06) karakter olarak çıkmadı; "Altin_Kum_Saati" ASCII yazım; "Gemi_Güverte", "Kalyon_İç_Alanları" ve "58_Toplu_Kara_Kalyon" birbirine yakın/yinelenebilir kimlikler; "Galata_Kulesi_ve_Haliç" iki mekânı tek kimliğe birleştiriyor.
+- Önerilen düzeltmeler (yapılmadı): (1) `max_tokens`'ı plan ve kimlik sayısına göre hesapla (örn. taban + n_plan x ~60 + kimlik x ~150, bağlam sınırına kadar). (2) `finish_reason == "length"` kontrolü: dürüst mesaj ("yanıt kesildi") ve otomatik ikinci deneme, ya da çağrıyı ikiye böl (önce kimlikler, sonra yalnız `plan_baglari`). (3) Kimlik grupları tamsa kesik JSON'dan kurtarma: `plan_baglari`ı at, uyarı ekle, kimlikleri sun. (4) Arayüzde hatayı geçici bildirim yerine kartta kalıcı göster. (5) 17 planlı fixture ile regresyon testi (sahte `gonder` `finish_reason: length` döndürsün).
+- Durum: yalnız not; yönetmenin testi bitene kadar kod değişikliği yok. Etkilenen akış yönetmenin elle ekleme yoluyla (+ Karakter ekle) geçici olarak aşılabilir.
+
+## F26 (not, uygulanmadı): Toptan süreç analizi, "akış yok, deneme yanılma ile buluyorum" (amat-v03, 2026-11-30)
+Kanıt: `amat-v03/STATE.md` (durum.py), `GET /api/projects/amat-v03/oto` (19 adım), `onaylar.json`, `hikaye.json`, `senaryo.json`, `shotlist.json`, 8742 günlüğü, F1-F25.
+
+### Çekirdek bulgu
+Üç ayrı "neredeyim" modeli elle ayrı ayrı tutuluyor ve birbiriyle çelişiyor:
+1. STATE.md / durum.py: 11 aşama (0 Brief ... 10 Arşiv). Şu an "Sıradaki tek adım: 1 Mimari: logline ve karakter bible'ini yönetmenle doldur" diyor ve "hikaye zinciri atlandı: senaryo taslak ama 0 keyframe / 17 plan üretilmiş" uyarısı veriyor (F5'in plan listesi yolundaki tekrarı: planlar yönetmenin listesinden geldi, atlanan bir şey yok).
+2. Pilot (oto.py): 19 adım, 3 durak (D1: 13, D2: 4, D3: 2). Aynı anda "Öneri hazır (Senaryo)... onaylayabilirsiniz" diyor. Sıra: senaryo -> süreklilik -> bağlantı -> plan taslağı..., oysa `_sureklilik.py` başlığı süreklilik önerisinin senaryodan ÖNCE çalıştığını söylüyor.
+3. Arayüz üst çubuk: 10 adım (Brief, Görsel süreklilik, Niyet & Storyboard, Müzik, Ses & Miks, Çekim, Dailies, Kurgu, 4K Master, Lisans) + Brief sayfasında kendi 4 sekmesi + "Hikâye Zinciri ->" ve "Görsel Sürekliliğe Geç ->" düğmeleri.
+Adlar da tutmuyor (Süreklilik önerisi = pilotta "mimari" sekmesi = çubukta "Görsel süreklilik" = STATE'te "2 Görünüm ve ses dünyası"). Sonuç: yönetmen "şimdi ne yapmalıyım" sorusuna üç farklı cevap alıyor.
+
+### Bu oturumda yaşanan kırılmalar (kanıtlı)
+- Girdi: plan listesi doğru algılandı (F6) ama yalnız metni taşıdı; mekân/saat/karakter/nesne/ses/süre 17/17 boş (F23). Yani yeni giriş yolu eklendi, onu sonraki adımların beklediği zenginliğe çeviren köprü adım eklenmedi.
+- Süreklilik: "Brief'ten öner" 17 planda token sınırı yüzünden 502 (F25); hata nedeni söylenmiyor, "tekrar deneyin" aynı sonucu verir.
+- Zincirleme tıkanma: süreklilik boş -> `kaynaklar` "Süreklilik bekleniyor", `referanslar` "Kimlik yok", `niyet` 0/17, `keyframes` 0/17, `storyboard_tahta` hepsi bekliyor. Tek bir LLM çağrısı 7 adımı kilitliyor ve ekranda kurtarma yolu görünmüyor (elle ekleme gizli).
+- Onay: `onaylar.json` boş; "senaryo hazır, onay bekliyor", "niyet 0/17 onaylı"; neyi, nerede, hangi sırayla onaylayacağınız belli değil.
+- Gürültü: "19 yaratıcı gramer uyarısı (engellemez)", yanlış "zincir atlandı" uyarısı; gerçek engelle sahte uyarı ayırt edilemiyor.
+- Sayfa düzeni: Brief tek sayfada yığın (F22), süreklilik sayfası boş durumda sayaç/araç gürültüsü (F24).
+
+### Kök nedenler (süreç düzeyi)
+K1. Tek doğruluk kaynağı yok: adım tanımı üç yerde (durum.py, oto.py, frontend) elle yazılı.
+K2. Yan girişler ana hatta bağlanmadı: plan listesi, tam senaryo, sosyal profil gibi girişler eklendi; her biri için "hangi adımlar atlanır, hangi alanlar nasıl doldurulur" tablosu yok.
+K3. LLM adımları dürüst başarısızlık/kısmi sonuç sözleşmesine sahip değil (sabit bütçe, finish_reason kontrolsüz, geçici bildirim).
+K4. Bağımlılık tıkanması: bir adım başarısızsa aşağıdakiler "bekliyor" kalıyor; elle geçiş/atla seçeneği ve nedeni görünmüyor.
+K5. Arayüz araç/artifact odaklı (sekmeler), yönetmen görev odaklı değil ("Şimdi: X. Neden: Y. Sonra: Z.").
+K6. Doğrulama kapsamı: benim uçtan uca denemem 7 sn, tek planlı sentetik filmdi; 17 planlı Türkçe plan listesi gerçek yolunu ve ölçek davranışını sınamadı. F13-F21'i "kapandı" derken bu açık vardı.
+
+### Önerilen onarım sırası (yapılmadı; yönetmen testini bitirince tasarım gösterilecek)
+0. Acil: F25 (bütçe+finish_reason+kalıcı hata), F23 (plan listesinden kimlik/kamera çıkarma, kaynakta yoksa "kaynakta yok" işareti).
+1. Tek iş akışı tanımı: `workflow.json` (adım id, ad, kapı, girdi, çıktı, sahibi: yönetmen/AI/otomatik, sekme, atlanabilir mi, girdi türüne göre atlama kuralı). durum.py, oto.py ve arayüz çubuğu bundan türesin; ad çelişkileri biter.
+2. "Şimdi ne yapmalıyım" kartı: tek sıradaki eylem, neden, neyi bekliyor, alternatif (elle/atla).
+3. Her LLM adımı için standart sözleşme: bütçe ölçekleme, kesilme tespiti, kısmi sonuç, kalıcı hata kartı, elle devam yolu.
+4. Brief sayfası sekmeli yeniden düzen (F22) ve süreklilik boş durumu (F24).
+5. Kabul testi: AMAT benzeri 17 planlı plan listesi fixture'ı, sahte modelle CI'da uçtan uca; "tüm adımlar bir kez ilerler" ve "tek adım düşerse elle devam edilebilir".
+- Durum: yalnız not.
+
+## F27 (not, uygulanmadı): Görsel süreklilik sayfası sekme sırası ve çift "çekim dili" yeri
+- Kod: `ContinuityForm.tsx` TABS = Karakterler, Mekânlar, Nesneler, Günün saatleri, Çekim dili ve kurallar (en sonda). `BriefView.tsx` sayfa altında, sekmeden bağımsız her zaman `LookDnaPanel` + `Blender3DPanel`(3B Set, Kat Planı, Poly Haven) gösteriyor.
+- Bulgu 1 (sıra): "Çekim dili ve kurallar" sekmesi `Dönem ve dünya`, `Kamera dili`, `Renk dili`, `Ses`, "hiç görünmemesi gerekenler" ve kare denetim kurallarını (bakış yönü, anatomi, fizik) içeriyor. `Dönem ve dünya` yardım metni kendi başına "karakter, mekân, nesne ve karelerin hepsine eklenir" diyor; yani diğer sekmelerin girdisi. Ama en sonda ve gizli. İlk karar olması gereken şey son sırada (F1/F7 ile aynı ilke: temel kapılar önce).
+- Bulgu 2 (çift yer): Kamera/ışık/renk iki ayrı yerde, iki ayrı kayıt düğmesiyle: sekmedeki `capture_lock`/`grade_lock` ve sayfa altındaki Look DNA (kamera mizacı, alan derinliği, en-boy, hareket sınırı, renk nötrlüğü, ışık yönü, kontrast, sıcaklık, gölge). Üretim yolunda ikisi de okunuyor (`cekim_kuyrugu.py` hem Look DNA hem `capture_lock`). Hangisinin öncelikli olduğu kullanıcıya gösterilmiyor (kod düzeyinde öncelik ayrıntısı doğrulanmadı).
+- Bulgu 3 (en-boy üç yerde): Brief "Platform ve en-boy oranı" (Sinema 21:9), Look DNA "En-boy oranı" (ipucu 2.39:1) ve pilot `aspect_ratio` (21:9).
+- Bulgu 4: 3B Set/Kat Planı/Poly Haven mekân gerektiriyor ama mekân yokken de görünür (F24 G6).
+- Öneri (yapılmadı): sıra = 1 Dünya ve çekim dili (Dönem, Kamera dili, Renk dili, Ses, Yasaklar, Look DNA tek bölümde) -> 2 Karakterler -> 3 Mekânlar (3B/Poly Haven "Gelişmiş" altında) -> 4 Günün saatleri -> 5 Nesneler -> 6 Kare denetimi (bakış yönü, anatomi, fizik). Boş filmde ilk sekme açılır. Look DNA ile kilitleri tek yerde birleştir, öncelik etiketi göster, en-boy tek kaynaktan (brief) okunsun.
+
+## Dalga 1 uygulama kaydı (2026-11-30, onaylı kontrat; commit bekliyor)
+- F25: `_sureklilik.cikti_butcesi(n)` (2400 + 130 x (plan-6), tavan 8000; 17 planda 3830). `finish_reason=length` algılanır: kimlikler tamsa `plan_baglari` atılıp uyarıyla kurtarılır, değilse bütçe 2 katına çıkarılıp bir kez yeniden denenir, hâlâ kesilirse "yanıt kesildi" 502 (yanıltıcı "tekrar deneyin" yok). Arayüz: hata `ContinuitySuggest` içinde kalıcı `role=alert` kartı + "Yeniden dene". Canlı kanıt (amat-v03 girdisi, gerçek model, hiçbir şey kaydedilmedi): 32 sn, 3 karakter, 5 mekân, 6 nesne, 1 saat, plan_baglari 17/17, uyarı yok.
+- F23: `_senaryo.kimlikleri_sahnelere_yay` + `link_shots` bağlantısı: plana bağlanan mekân/saat/karakter, planlarını içeren sahnenin BOŞ alanlarına yazılır; dolu alana ve onaylı senaryoya dokunmaz, v1 yedek alır. Kapsam dışı kaldı: kamera ipucu ayrıştırma (mevcut `sahne_kapsama` takip/yakın/darbe anahtar kelimelerini zaten kullanıyor; "üç çeyrek profil" gibi ifadeler eklenmedi) ve "kaynakta yok" işareti (arayüz).
+- F26 (kısmi): `durum.py` plan listesi/tam senaryo girdisinde plan sayısı yüzünden "hikaye zinciri atlandi" demez (keyframe varsa yine uyarır); hikaye zinciri varsa "1 Mimari" bible dosyası beklemez. Pilot sırası (senaryo önce, süreklilik sonra) ile durum.py sırası (görünüm önce, senaryo sonra) çelişkisi AÇIK (tam çözüm Dalga 2: workflow.json).
+- F27: `ContinuityForm` sekme sırası Dünya ve çekim dili, Karakterler, Mekânlar, Günün saatleri, Nesneler; boş filmde ilk sekme açılır, kimlik varsa Karakterler. Look DNA bu sekmeye taşındı; en-boy ipucu brief'ten. 3B set/kat planı/Poly Haven "Gelişmiş" `<details>` altına alındı (mekân varsa açık). Kare denetim kuralları (bakış/anatomi/fizik) ayrı sekmeye taşınmadı, kural kartlarında kaldı.
+- Testler: yeni `test_sureklilik_kesilme.py` (5), `test_kimlik_sahne_yayma.py` (4), `test_durum_plan_listesi.py` (3), `test_continuity_draft.py` (+1), frontend `ContinuitySuggest.test.tsx` (1), `ContinuityForm.test.tsx` (4). Frontend tsc temiz, vitest 186/186, build temiz.
+
+## Dalga 2a uygulama kaydı: Brief sayfası sadeleştirme (F22, onaylı kontrat; commit bekliyor)
+- Başlık: "Kapı açık" rozeti ve "Sekmelerden ilerleyin" alt yazısı kalktı; yerine tek durum cümlesi (`siradakiHikaye`: örn. "17 sahne hazır. Sıradaki: senaryoyu inceleyip onaylamanız.") ve tek ana eylem ("Senaryoyu incele" / "Görsel sürekliliğe geç" / "Sinopsise git" / "Anlatıma git"). Birincil düğme tek: kaydedilmemiş değişiklik varsa "Brief'i kaydet", yoksa ana eylem.
+- Adım şeridi tıklanabilir; Bağlantı adımı "Kontroller sekmesinde". Bayat uyarısı eyleme döndü: "Gözden geçir" ve "Şimdilik yoksay".
+- Hikâye kartı: plan listesi girdisinde sekmeler Plan listesi, Sahneler ve senaryo, Kontroller (diğer girdilerde Sinopsis, Senaryo, Kontroller); sahne varsa ilk açılan sekme sahneler. Dışarıdan sekme isteği (`tabIstegi`).
+- Anlatım kartı: tek kısa açıklama + bilgi ipucu (ayrıntı), uzun metinde 6 satır + "Tamamını göster/Küçült"; tekrar eden "özetlenmeyecek" cümlesi bir yerde kaldı.
+- Kontroller: kimlik sayıları sıfırken neden + "Görsel sürekliliğe geç"; "Ses notu olmayan sahneler" ve tam kapsama 17 düğmesi kapalı `<details>` içinde tek satır.
+- Canlı doğrulama (8742, amat-v03, kayıt yapılmadı): üst cümle ve düğme, CTA ile Hikâye Zinciri/Sahneler sekmesine geçiş, yeni sekme adları, bayat uyarısı düğmeleri, Kontroller sadeleşmesi ekran görüntüsüyle görüldü. Testler: vitest 204/204 (yeni: hikayeAdim, HikayeUst, StoryPanelSekme, LinksTabSade, BriefFormAnlatimSade; güncellenen: BriefView, BriefTemel), tsc ve build temiz.
+- Kalan: Kontroller sekmesindeki "Aşağı akış: senaryodan devam" bölümü hâlâ uzun ve "Görsel sürekliliğe geç" üç yerde (uyarı şeridi, kart, başlık); pilot çubuğunun "Sıradaki: Senaryo" düğmesi de ana eylemle aynı iş. Dalga 2b (workflow.json, tek "Şimdi ne yapmalıyım" kartı) bunu birleştirecek.

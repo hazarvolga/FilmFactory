@@ -52,6 +52,12 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
         {Object.entries(links.sayilar).map(([k, v]) => <div key={k}><b>{v}</b><span>{SAYI_ETIKET[k] || k}</span></div>)}
       </div>
       {!links.sayilar.sahne && <p className="hint">Henüz sahne yok: önce Senaryo sekmesinde sahneleri yazın ya da içe aktarın.</p>}
+      {links.sayilar.sahne > 0 && ['karakter', 'mekan', 'saat', 'nesne'].every((k) => !links.sayilar[k]) && (
+        <div className="banner-info" role="status">
+          <span>Karakter, mekân, saat ve nesne henüz tanımlı değil. Sonraki adımda metninizden çıkarılır.</span>
+          <button type="button" className="btn btn-sm" onClick={onGoContinuity}>Görsel sürekliliğe geç</button>
+        </div>
+      )}
       {clean && links.sayilar.sahne > 0 && <div className="banner-safe"><span>Bağlantılarda eksik görünmüyor: her kayıt kullanılıyor, her plan bir sahneye bağlı.</span></div>}
 
       {links.eksik_kayit.length > 0 && (
@@ -84,8 +90,10 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
           <div className="plan-chips">{links.sahne_planisiz.map((p) => <span key={p} className="plan-chip">{p}</span>)}</div></article>
       )}
       {links.sahne_sessiz.length > 0 && (
-        <article className="link-card"><h4>Ses notu olmayan sahneler</h4>
-          <div className="plan-chips">{links.sahne_sessiz.map((p) => <span key={p} className="plan-chip">{p}</span>)}</div></article>
+        <details className="link-card">
+          <summary>Ses notu olmayan sahneler: {links.sahne_sessiz.length} (zorunlu değil, sonra yazılabilir)</summary>
+          <div className="plan-chips">{links.sahne_sessiz.map((p) => <span key={p} className="plan-chip">{p}</span>)}</div>
+        </details>
       )}
 
       {links.sayilar.sahne > 0 && <CoverageMapCard slug={slug} refreshKey={refreshKey} notify={notify} />}

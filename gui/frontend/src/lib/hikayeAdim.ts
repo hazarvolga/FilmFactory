@@ -17,7 +17,7 @@ export function hikayeAdimlari(story: Story | null, anlatimVar: boolean): Hikaye
       : { id: 'sinopsis', ad: 'Sinopsis', durum: sin, not: DURUM_ETIKET[sin] },
     { id: 'sahneler', ad: 'Sahneler', durum: sahne > 0 ? 'taslak' : 'yok', not: sahne > 0 ? `${sahne} sahne` : DURUM_ETIKET.yok },
     { id: 'senaryo', ad: 'Senaryo', durum: sen?.durum ?? 'yok', not: DURUM_ETIKET[sen?.durum ?? 'yok'] },
-    { id: 'baglanti', ad: 'Bağlantı', durum: 'bos', not: 'Bağlantılar sekmesinde' },
+    { id: 'baglanti', ad: 'Bağlantı', durum: 'bos', not: 'Kontroller sekmesinde' },
   ];
 }
 
@@ -34,4 +34,24 @@ export function hikayeBaglamSatiri(briefMd: string, projeEnBoy = ''): string {
 /** Temel bilgiler, zincir üretildiğinden beri değişti mi? İki alan da metin ve farklıysa. Alan yoksa: hayır. */
 export function temelBayatMi(story: Story | null): boolean {
   return typeof story?.temel_hash === 'string' && typeof story.temel_kaynak === 'string' && story.temel_hash !== story.temel_kaynak;
+}
+
+export type HikayeEylem = 'anlatim' | 'sinopsis' | 'senaryo' | 'baglanti' | 'mimari';
+export interface Siradaki { cumle: string; etiket: string; eylem: HikayeEylem }
+
+/** Sayfa başlığındaki tek durum cümlesi ve tek ana eylem. Hikâye durumu bilinmiyorsa eski davranış: görsel sürekliliğe geç. */
+export function siradakiHikaye(story: Story | null, anlatimVar: boolean): Siradaki {
+  const gecis: Siradaki = { cumle: 'Hikâye hazır. Sıradaki: görsel süreklilik.', etiket: 'Görsel sürekliliğe geç', eylem: 'mimari' };
+  if (!story) return gecis;
+  if (!anlatimVar && !story.anlatim.var) return { cumle: 'Önce filminizi anlatın.', etiket: 'Anlatıma git', eylem: 'anlatim' };
+  const sahne = story.senaryo.sahne;
+  if (sahne === 0) {
+    return yapisalMi(story.anlatim_tur?.tur)
+      ? { cumle: 'Plan listeniz sahnelere çevrilmeyi bekliyor.', etiket: 'Plan ve sahnelere çevir', eylem: 'sinopsis' }
+      : { cumle: 'Sinopsis ve sahneler henüz yazılmadı.', etiket: 'Sinopsise git', eylem: 'sinopsis' };
+  }
+  if (story.senaryo.durum !== 'onayli') {
+    return { cumle: `${sahne} sahne hazır. Sıradaki: senaryoyu inceleyip onaylamanız.`, etiket: 'Senaryoyu incele', eylem: 'senaryo' };
+  }
+  return gecis;
 }

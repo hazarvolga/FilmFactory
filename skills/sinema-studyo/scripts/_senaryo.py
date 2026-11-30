@@ -90,6 +90,34 @@ def kaydet(film, veri, yedek_v1=False):
     _ortak.json_yaz(p, veri)
 
 
+def kimlikleri_sahnelere_yay(film, plan_baglari):
+    """Plana baglanan mekan/saat/karakter kimliklerini planlarini iceren sahnelerin BOS alanlarina yazar (plan listesi girdisinde
+    sahne kartlari yalniz metin tasir). Yonetmenin dolu alanina ve onayli senaryoya dokunmaz. Guncellenen sahne idlerini doner."""
+    veri = yukle(film)
+    sahneler = veri.get("sahneler") or []
+    hikaye = _ortak.json_oku(Path(film) / "02_senaryo" / "hikaye.json", {}) or {}
+    if not sahneler or (hikaye.get("senaryo") or {}).get("onay"):
+        return []
+    baglar = {b["shot"]: b for b in plan_baglari or [] if isinstance(b, dict) and b.get("shot")}
+    yeni, degisen = [], []
+    for sahne in sahneler:
+        bagli = [baglar[p] for p in sahne.get("planlar") or [] if p in baglar]
+        guncel = {}
+        for alan, kaynak in (("mekan", "location"), ("saat", "time")):
+            deger = next((b[kaynak] for b in bagli if b.get(kaynak)), "")
+            if deger and not sahne.get(alan):
+                guncel[alan] = deger
+        kisiler = list(dict.fromkeys(c for b in bagli for c in b.get("characters") or []))
+        if kisiler and not sahne.get("karakterler"):
+            guncel["karakterler"] = kisiler
+        yeni.append({**sahne, **guncel} if guncel else sahne)
+        if guncel:
+            degisen.append(sahne.get("id"))
+    if degisen:
+        kaydet(film, {**veri, "sahneler": yeni}, yedek_v1=True)
+    return degisen
+
+
 def geri_al(film, hedef="senaryo"):
     """senaryo.json veya continuity.json icin en yeni *.v1.bak yedegini atomik flock ile geri yukler."""
     film = Path(film)

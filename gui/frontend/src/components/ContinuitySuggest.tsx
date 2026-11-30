@@ -54,12 +54,14 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
   const [uyarilar, setUyarilar] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [busyNotice, setBusyNotice] = useState<string | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
   const groupOf = (g: Group) => (data[g] as Record<string, unknown>) || {};
   const empty = GROUPS.every((g) => !Object.keys(groupOf(g)).length);
 
   const ask = async () => {
     setBusyNotice(null);
+    setHata(null);
     setBusy(true);
     try {
       const res = await apiFetch<{ oneri: Oneri; uyarilar: string[] }>(`/api/projects/${slug}/continuity/draft`, { method: 'POST' });
@@ -69,7 +71,9 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
       if (isBusyConflictError(err)) {
         setBusyNotice(err.message);
       } else {
-        notify(err instanceof Error ? err.message : 'Öneri hazırlanamadı');
+        const mesaj = err instanceof Error ? err.message : 'Öneri hazırlanamadı';
+        setHata(mesaj);
+        notify(mesaj);
       }
     } finally {
       setBusy(false);
@@ -179,6 +183,13 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBusyNotice(null)}>
             Kapat
           </button>
+        </div>
+      )}
+      {hata && (
+        <div className="banner-warn" role="alert" style={{ marginTop: 8, marginBottom: 8 }}>
+          <span>Öneri hazırlanamadı: {hata}</span>
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={ask}>Yeniden dene</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHata(null)}>Kapat</button>
         </div>
       )}
       {uyarilar.length > 0 && <p className="hint warn-text">{uyarilar.join(' · ')}</p>}
