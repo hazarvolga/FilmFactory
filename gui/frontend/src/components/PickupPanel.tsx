@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../api';
+import { Select } from './ui/Select';
 
 interface Pickup {
   pickup_id: string; kaynak_shot: string; coverage_turu: string; gerekce: string; oncelik: string; hedef_sure_s: number; durum: string;
@@ -56,12 +57,12 @@ export function PickupPanel({ slug, shotIds = [], refreshTick = 0, notify }: Pro
       <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <input className="input-field" aria-label="Kaynak plan" list="pickup-shots" placeholder="kaynak plan" style={{ width: 120 }} value={shot} onChange={(e) => setShot(e.target.value)} />
         <datalist id="pickup-shots">{shotIds.map((s) => <option key={s} value={s} />)}</datalist>
-        <select className="input-field" aria-label="Kapsama türü" style={{ width: 'auto' }} value={tur || data.gecerli_coverage_turleri[0]} onChange={(e) => setTur(e.target.value)}>
+        <Select className="input-field" aria-label="Kapsama türü" style={{ width: 'auto' }} value={tur || data.gecerli_coverage_turleri[0]} onChange={(v) => setTur(v)}>
           {data.gecerli_coverage_turleri.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <select className="input-field" aria-label="Öncelik" style={{ width: 'auto' }} value={oncelik} onChange={(e) => setOncelik(e.target.value)}>
+        </Select>
+        <Select className="input-field" aria-label="Öncelik" style={{ width: 'auto' }} value={oncelik} onChange={(v) => setOncelik(v)}>
           {data.gecerli_oncelikler.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
+        </Select>
         <input className="input-field" aria-label="Hedef süre (sn)" type="number" min="0.5" step="0.5" style={{ width: 70 }} value={sure} onChange={(e) => setSure(e.target.value)} />
         <input className="input-field" aria-label="Gerekçe" placeholder="neden gerekli?" style={{ flex: 1, minWidth: 160 }} value={gerekce} onChange={(e) => setGerekce(e.target.value)} />
         <button type="button" className="btn btn-sm btn-primary" disabled={busy || !shot.trim() || !gerekce.trim()} onClick={add}>Ekle</button>
@@ -72,10 +73,10 @@ export function PickupPanel({ slug, shotIds = [], refreshTick = 0, notify }: Pro
             <li key={p.pickup_id} className="link-row">
               <span className="mono">{p.pickup_id}</span>
               <span className="hint">{p.kaynak_shot} · {p.coverage_turu} · {p.oncelik} · {p.hedef_sure_s}s · {p.gerekce}</span>
-              <select className="input-field" aria-label={`${p.pickup_id} durumu`} style={{ width: 'auto', padding: '3px 6px', fontSize: 11.5 }}
-                value={p.durum} onChange={(e) => { void setDurum(p.pickup_id, e.target.value); }}>
+              <Select className="input-field" aria-label={`${p.pickup_id} durumu`} style={{ width: 'auto', padding: '3px 6px', fontSize: 11.5 }}
+                value={p.durum} onChange={(v) => { void setDurum(p.pickup_id, v); }}>
                 {data.gecerli_durumlar.map((d) => <option key={d} value={d}>{d}</option>)}
-              </select>
+              </Select>
             </li>
           ))}
         </ul>

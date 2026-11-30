@@ -184,6 +184,41 @@ def _with_live_stages(film_dir: Path, state_info: dict[str, Any]) -> dict[str, A
     return {**state_info, "stages": stages, "skipped_stages": skipped, "current_stage": current}
 
 
+# Proje listesi onbellegi: film basina, okunan dosyalarin mtime anahtariyla (10+ film listelenirken hizli kalsin)
+_STAGE_CACHE_FILES = (
+    "STATE.md",
+    "00_brief/brief.md",
+    "03_previz/shotlist.json",
+    "senaryo.json",
+    "onaylar.json",
+    "continuity.json",
+    "04_cekim/take-log.csv",
+    "05_kurgu/edit.json",
+)
+_STAGE_CACHE: dict[str, tuple[tuple[int, ...], dict[str, Any]]] = {}
+
+
+def _stage_cache_key(film_dir: Path) -> tuple[int, ...]:
+    key: list[int] = []
+    for rel in _STAGE_CACHE_FILES:
+        try:
+            key.append((film_dir / rel).stat().st_mtime_ns)
+        except OSError:
+            key.append(0)
+    return tuple(key)
+
+
+def _live_state_cached(film_dir: Path) -> dict[str, Any]:
+    """STATE.md parse overlaid with live stages, cached per film by file mtimes. Read-only; falls back to the parse."""
+    key = _stage_cache_key(film_dir)
+    hit = _STAGE_CACHE.get(str(film_dir))
+    if hit and hit[0] == key:
+        return hit[1]
+    info = _with_live_stages(film_dir, _parse_state_md(film_dir))
+    _STAGE_CACHE[str(film_dir)] = (key, info)
+    return info
+
+
 def film_uses_h3(shotlist: dict[str, Any]) -> bool:
     """Filmde MiniMax H3 ile uretilecek plan var mi (plani olmayan yeni film varsayilan olarak H3 sayilir)."""
     shots = shotlist.get("shots", [])
@@ -273,7 +308,7 @@ def list_projects() -> list[dict[str, Any]]:
         if not entry.is_dir() or entry.name.startswith((".", "_")):
             continue
         shotlist = _read_json(entry / "03_previz" / "shotlist.json", {}) or {}
-        state_info = _parse_state_md(entry)
+        state_info = _live_state_cached(entry)
         takes = _read_take_log_rows(entry)
         selected_shots = {r.get("shot") for r in takes if (r.get("karar") or "").upper() == "SECILDI"}
         aspect = _normalize_aspect(shotlist.get("aspect"))

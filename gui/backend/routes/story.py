@@ -17,6 +17,7 @@ from ..guards import film_arg, get_project_dir, validate_slug
 from ..runner import runner
 
 import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
+import _sosyal_profil  # skill module  # isort: skip
 
 router = APIRouter(tags=["story"])
 MODEL_TIMEOUT_SN = 300.0
@@ -116,6 +117,12 @@ async def _state(slug: str) -> dict[str, Any]:
 async def get_story(slug: str) -> dict[str, Any]:
     validate_slug(slug)
     return await _state(slug)
+
+
+@router.get("/sosyal/profiller")
+async def get_social_profiles() -> dict[str, Any]:
+    """Read-only table of social-media profiles (soft defaults; `dogrulandi` says whether the numbers were confirmed)."""
+    return {"profiller": _sosyal_profil.tablo(), "dogrulama_tarihi": _sosyal_profil.DOGRULAMA_TARIHI}
 
 
 INPUT_TYPES = ("fikir", "sinopsis", "plan_listesi", "tam_senaryo")

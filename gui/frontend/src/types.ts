@@ -114,6 +114,13 @@ export interface Sahne3DParams {
   ortam_son?: 'gece_sis' | 'studyo_karanlik' | 'altin_saat' | 'gun_isigi';
   /** Animasyonun plan başındaki saniyesi; boşsa animasyon 0'dan döner. */
   anim_baslangic_s?: number;
+  /** Ana nesne rengi: Türkçe/ASCII ad (ör. 'turuncu') ya da #rgb/#rrggbb. */
+  nesne_renk?: string;
+  /** Işık saçma, 0..5. */
+  emisyon?: number;
+  hareket?: 'sabit' | 'yukselme' | 'alcalma' | 'yorunge';
+  /** Hareket mesafesi (metre), 0.01..50, varsayılan 1.5. */
+  hareket_mesafe?: number;
 }
 
 export interface ShotYazi {
@@ -128,6 +135,10 @@ export interface ShotItem {
   priority: string;
   engine: string;
   kod_sablon?: 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari' | 'sahne3d';
+  /** Kayıtlı açık şablon seçimi; null ise şablon otomatik seçilir. */
+  kod_sablon_acik?: 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari' | 'sahne3d' | null;
+  kod_sablon_otomatik?: boolean;
+  kod_sablonlar?: string[];
   mimari?: MimariParams;
   sahne3d?: Sahne3DParams;
   yazi?: ShotYazi | null;

@@ -199,8 +199,8 @@ describe('BriefView başlık ve Yaratıcı Ayrıntılar 2 sütunlu düzen', () =
     expect(screen.getByText('Görsel & Anlatı Anayasası')).toBeTruthy();
     expect(screen.getByText('Kurallar, Ses & Teslimat')).toBeTruthy();
     expect(screen.getByLabelText('Ton / duygu')).toHaveValue('sakin, sinematik');
-    expect(screen.getByLabelText('Kurgu / yönetmen tarzı').tagName).toBe('SELECT');
-    expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveValue('tarkovsky');
+    expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('role', 'combobox');
+    expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('data-value', 'tarkovsky');
     expect(screen.getByLabelText('Referanslar')).toHaveValue('Blade Runner 2049');
     expect(screen.getByLabelText('Yasaklar')).toHaveValue('logo yok');
     expect(screen.getByLabelText('Ses')).toHaveValue('anlatım yok');

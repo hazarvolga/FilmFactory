@@ -12,6 +12,7 @@ from fastapi import HTTPException
 
 from ..config import H3_FORBIDDEN_TERRITORIES
 from ..guards import get_project_dir, resolve_project_path
+from ..kod_sablon import nesne_ayarlari_dogrula, sablon_bilgisi
 from ..readers import _normalize_territory
 from ._io import atomic_write_json
 
@@ -245,6 +246,20 @@ def sahne3d_dogrula(ham: dict[str, Any]) -> dict[str, Any]:
         if not 0.0 <= saniye <= SAHNE3D_ANIM_BASLANGIC_MAKS_S:
             raise HTTPException(status_code=422, detail="sahne3d.anim_baslangic_s 0..3600 araliginda olmali.")
         temiz["anim_baslangic_s"] = saniye
+    # Ana nesne: renk, emisyon, hareket (yalniz verilen anahtarlar yazilir; eski planlar degismez)
+    if any(k in ham for k in ("nesne_renk", "emisyon", "hareket", "hareket_mesafe")):
+        try:
+            cozulen = nesne_ayarlari_dogrula(ham)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        if "nesne_renk" in ham and cozulen["nesne_renk"]:
+            temiz["nesne_renk"] = str(ham["nesne_renk"]).strip().lower()
+        if "emisyon" in ham and ham["emisyon"] not in (None, ""):
+            temiz["emisyon"] = cozulen["emisyon"]
+        if "hareket" in ham and ham["hareket"] not in (None, ""):
+            temiz["hareket"] = cozulen["hareket"]
+        if "hareket_mesafe" in ham and ham["hareket_mesafe"] not in (None, ""):
+            temiz["hareket_mesafe"] = cozulen["hareket_mesafe"]
     return temiz
 
 
@@ -388,7 +403,7 @@ def update_shot_meta(
         "ok": True,
         "shot_id": shot_id,
         "engine": target.get("engine", "h3"),
-        "kod_sablon": target.get("kod_sablon") or "pafta",
+        **sablon_bilgisi(target, film_dir),
         "mimari": dict(target.get("mimari") or {}),
         "sahne3d": dict(target.get("sahne3d") or {}),
         "yazi": dict(target["yazi"]) if isinstance(target.get("yazi"), dict) else None,

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiFetch } from '../../api';
 import { KARAKTER_TURLERI, TUR_ETIKET } from '../../lib/cast';
+import { Select } from '../ui/Select';
 
 interface Props {
   slug: string;
@@ -31,9 +32,9 @@ export function CharacterKind({ slug, id, tur, acik, disabled, notify, onChanged
   return (
     <div className="drawer-row">
       <label htmlFor="cast-kind">Karakter türü</label>
-      <select id="cast-kind" className="input-field" value={tur} disabled={disabled || work} onChange={(e) => degistir(e.target.value)}>
+      <Select id="cast-kind" className="input-field" value={tur} disabled={disabled || work} onChange={(v) => degistir(v)}>
         {KARAKTER_TURLERI.map((t) => <option key={t} value={t}>{TUR_ETIKET[t]}</option>)}
-      </select>
+      </Select>
       <span className="hint">{acik ? 'Yönetmen kararı.' : 'Tariften çıkarıldı; yanlışsa değiştirin.'} Hayvan ve yaratık kartları insan gibi giyinik çizilmez.</span>
     </div>
   );

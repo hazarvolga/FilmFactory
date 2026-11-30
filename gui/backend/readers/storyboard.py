@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ..guards import get_project_dir
+from ..kod_sablon import sablon_bilgisi
 from ._core import ASPECT_SPECS, _normalize_aspect, _read_json
 
 
@@ -134,7 +135,7 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "scene": shot.get("scene"),
             "priority": shot.get("priority", "ESSENTIAL"),
             "engine": shot.get("engine", "h3"),
-            "kod_sablon": shot.get("kod_sablon") or shot.get("sablon") or "pafta",
+            **sablon_bilgisi(shot, film_dir),
             "mimari": dict(shot.get("mimari") or {}),
             "sahne3d": dict(shot.get("sahne3d") or {}),
             "yazi": dict(shot.get("yazi") or {}),

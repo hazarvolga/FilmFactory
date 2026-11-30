@@ -17,6 +17,7 @@ from ..brief_draft import unload_model
 from ..guards import (
     check_ram_preflight,
     film_arg,
+    film_has_h3_shots,
     get_project_dir,
     gpu_coordinator,
     unload_mlx_and_wait,
@@ -120,7 +121,9 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
     async def _pre_start() -> None:
         await asyncio.to_thread(unload_mlx_and_wait)
         telemetry = await collect_telemetry()
-        check_ram_preflight(telemetry)
+        # H3 esigi (24 GB) yalniz Durak 2 ve filmde H3 plani varsa; muzik/kod/Durak 3 icin hafif kural
+        uses_h3 = body.durak == 2 and film_has_h3_shots(get_project_dir(slug))
+        check_ram_preflight(telemetry, h3=uses_h3)
 
     async def _on_done(_code: int) -> None:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)

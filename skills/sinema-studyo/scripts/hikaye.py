@@ -5,6 +5,7 @@
   hikaye.py sinopsis <film> [--yeniden] [--json]                 anlatimdan sinopsis taslagi (yerel model)
   hikaye.py kaydet <film> sinopsis (--dosya f | --metin "...") [--json]   elle duzenlenen metni taslak olarak kaydeder
   hikaye.py onayla <film> sinopsis --not "..." [--json]          yonetmen onayi (not zorunlu)
+  hikaye.py kimlik-birlestir <film> [--yaz] [--json]  yinelenen TR+EN kimlikleri bul/birlestir (varsayilan salt okunur)
   hikaye.py sureklilik <film> [--yaz] [--kaynak otomatik] [--json]  brief+anlatim(+senaryo)dan karakter/mekan/nesne/saat onerisi
   hikaye.py sahneler <film> [--yeniden] [--json]                 onayli sinopsisten sahne listesi (baslik + ozet)
   hikaye.py senaryo <film> [--sahne N] [--not "..."] [--yeniden] [--json]   sahne ayrintisi: kayitli kimliklerle sinirli
@@ -443,7 +444,7 @@ def k_denetle(a):
         _senaryo_yaz(film, veri)
     elif ayar:
         veri = {**veri, "dramaturji_ayar": {**(veri.get("dramaturji_ayar") or {}), **ayar}}
-    uyari = _dramaturji_yuvasi.denetle(istenen, veri) if istenen else []
+    uyari = _dramaturji_yuvasi.denetle(istenen, _brief_temel.etkin_veri(film, veri)) if istenen else []   # sosyal medya: format en-boydan turetilir
     _cikti(a, {"paketler": _dramaturji_yuvasi.coz(istenen), "uyarilar": uyari},
            "\n".join([f"paketler: {', '.join(_dramaturji_yuvasi.coz(istenen)) or '(secili yok)'}"] + [f"  UYARI {u}" for u in uyari]))
 
@@ -607,6 +608,7 @@ def k_durum(a):
 
 def k_sureklilik(a, gonder=None):
     """Sureklilik onerisi; --yaz ile continuity.json'a eklenir (var olan kimlik ve kilit ezilmez)."""
+    import _kimlik
     import _sureklilik
     film = _ortak.film_yolu(a.film)
     brief_p, anlatim_p = film / "00_brief" / "brief.md", yollar(film)[0]
@@ -614,17 +616,30 @@ def k_sureklilik(a, gonder=None):
     anlatim = (anlatim_p.read_text(encoding="utf-8") if anlatim_p.exists() else "") + _sureklilik.senaryo_ozeti(film)
     shots = (_ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}).get("shots") or []
     try:
-        sonuc = _sureklilik.oner(brief, shots, gonder=gonder, anlatim=anlatim)
+        kayitli = _kimlik.kayitli_ozet(_ortak.json_oku(film / "continuity.json", {}) or {})
+        sonuc = _sureklilik.oner(brief, shots, gonder=gonder, anlatim=anlatim, kayitli=kayitli)
     except _sureklilik.OneriHatasi as exc:
         _ortak.hata(exc.mesaj, 3 if exc.kod == 503 else 1)
     finally:
         if gonder is None:
             _yorumcu.bosalt()   # dil modeli bellekten cikar: sonraki adim gorsel uretimi (48 GB)
-    eklenen = _sureklilik.yaz(film, sonuc["oneri"], kaynak=a.kaynak) if a.yaz else []
+    eklenen, es = _sureklilik.yaz_ayrintili(film, sonuc["oneri"], kaynak=a.kaynak) if a.yaz else ([], [])
+    sonuc["uyarilar"] = [*sonuc["uyarilar"], *(f"{i}: kayitli '{k}' ile ayni varlik, ayri kimlik eklenmedi" for _, i, k in es)]
     sayi = {g: len(sonuc["oneri"].get(g) or {}) for g in _sureklilik.GRUPLAR}
     _cikti(a, {**sonuc, "yazildi": bool(a.yaz), "eklenen": [f"{g}.{i}" for g, i in eklenen]},
            f"oneri: {sayi}" + (f"; continuity.json'a eklenen: {len(eklenen)}" if a.yaz else " (kaydetmek icin --yaz)")
            + "".join(f"\nUYARI: {u}" for u in sonuc["uyarilar"]))
+
+
+def k_kimlik_birlestir(a):
+    """Mevcut filmde yinelenen (TR+EN) kimlikleri listeler; --yaz ile tek kimlikte birlestirir (varsayilan salt okunur)."""
+    import _kimlik
+    film = _ortak.film_yolu(a.film)
+    s = _kimlik.kimlik_birlestir(film, yaz=bool(a.yaz))
+    satir = [f"{len(s['birlestirilecek'])} yinelenen kimlik" + (" birlestirildi" if s["yazildi"] else " (kaydetmek icin --yaz)")]
+    satir += [f"  {b['grup']}: {b['silinen']} -> {b['kanonik']} ({b['neden']})" for b in s["birlestirilecek"]]
+    satir += [f"  OLASI (elle bakin): {o['grup']}: {' ~ '.join(o['kimlikler'])} ({o['neden']})" for o in s["olasi"]]
+    _cikti(a, s, "\n".join(satir))
 
 
 def k_sfx_oner(a, gonder=None):
@@ -750,6 +765,7 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p = alt.add_parser("sureklilik"); p.add_argument("film"); p.add_argument("--yaz", action="store_true")
     p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("kimlik-birlestir"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("ice-aktar"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--yeniden", action="store_true")
     p.add_argument("--json", action="store_true")
     p = alt.add_parser("anlatim-tur"); p.add_argument("film"); p.add_argument("--tur"); p.add_argument("--json", action="store_true")
@@ -769,7 +785,7 @@ def main(argv=None):
         return k_onayla_senaryo(a)
     {"anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
      "oneri-terfi": k_oneri_terfi, "lining": k_lining, "geri-al": k_geri_al,
-     "baglanti": k_baglanti, "paketler": k_paketler, "denetle": k_denetle, "sureklilik": k_sureklilik, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "anlatim-tur": k_anlatim_tur,
+     "baglanti": k_baglanti, "paketler": k_paketler, "denetle": k_denetle, "sureklilik": k_sureklilik, "kimlik-birlestir": k_kimlik_birlestir, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "anlatim-tur": k_anlatim_tur,
      "plan-ice-aktar": k_plan_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
 
 

@@ -4,7 +4,9 @@ import { CloudApisPanel } from '../components/CloudApisPanel';
 import { DoctorList } from '../components/DoctorList';
 import { McpSetupPanel } from '../components/McpSetupPanel';
 import { ModelsCard } from '../components/ModelsCard';
+import { mlxUnloadGosterim, type MlxUnloadGosterim, type MlxUnloadSonuc } from '../lib/mlxUnload';
 import type { DoctorResult, TelemetryData } from '../types';
+import { Select } from '../components/ui/Select';
 
 interface Props {
   telemetry: TelemetryData | null;
@@ -68,12 +70,17 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
     }
   };
 
+  const [unloadSonuc, setUnloadSonuc] = useState<MlxUnloadGosterim | null>(null);
+
   const unloadMlx = async () => {
     setMlxBusy(true);
     try {
-      await apiFetch('/api/system/mlx/unload', { method: 'POST' });
-      notify('MLX-Serve modelleri bellekten boşaltıldı.');
+      const res = await apiFetch<MlxUnloadSonuc>('/api/system/mlx/unload', { method: 'POST' });
+      const g = mlxUnloadGosterim(res ?? {});
+      setUnloadSonuc(g);
+      notify(g.ipucu ? `${g.mesaj} ${g.ipucu}` : g.mesaj);
     } catch (err: unknown) {
+      setUnloadSonuc(null);
       notify(err instanceof Error ? err.message : 'Bellek boşaltılamadı');
     } finally {
       setMlxBusy(false);
@@ -145,6 +152,12 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
               </button>
             </div>
           )}
+          {unloadSonuc && (
+            <div data-testid="unload-sonuc" style={{ marginTop: 8 }}>
+              <p className="hint" role="status">{unloadSonuc.mesaj}</p>
+              {unloadSonuc.ipucu && <div className="banner-warn" role="status" data-testid="unload-ipucu"><span>{unloadSonuc.ipucu}</span></div>}
+            </div>
+          )}
         </section>
 
         <section className="panel kpi-card">
@@ -194,32 +207,32 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
           <div className="policy-grid">
             <label className="policy-row">
               <span>Prova (Durak 2)</span>
-              <select
+              <Select
                 className="input-field"
                 aria-label="Prova çekim katmanı"
                 value={policy.prova_katman}
-                onChange={(e) => updatePolicy({ prova_katman: e.target.value as QualityPolicy['prova_katman'] })}
+                onChange={(v) => updatePolicy({ prova_katman: v as QualityPolicy['prova_katman'] })}
               >
                 <option value="orta">Orta · 960×544 (6 adım)</option>
                 <option value="kilit">Kilit · 1344×768 (yüksek)</option>
                 <option value="taslak">Taslak · 640×384 (hızlı)</option>
-              </select>
+              </Select>
             </label>
             <label className="policy-row">
               <span>Final Master</span>
-              <select
+              <Select
                 className="input-field"
                 aria-label="Final çekim katmanı"
                 value={`${policy.final_katman}:${policy.final_adim}`}
-                onChange={(e) => {
-                  const [k, a] = e.target.value.split(':');
+                onChange={(v) => {
+                  const [k, a] = v.split(':');
                   updatePolicy({ final_katman: k as 'orta' | 'kilit', final_adim: Number(a) as 6 | 8 });
                 }}
               >
                 <option value="kilit:8">Kilit · 1344×768 (8 adım)</option>
                 <option value="kilit:6">Kilit · 1344×768 (6 adım)</option>
                 <option value="orta:6">Orta · 960×544 (6 adım)</option>
-              </select>
+              </Select>
             </label>
           </div>
           <p className="hint" style={{ marginTop: 6 }}>Tüm yeni projelerde otomatik seçili gelir.</p>

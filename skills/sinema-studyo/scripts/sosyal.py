@@ -12,6 +12,8 @@
   sosyal.py guvenli <video> --platform reels|tiktok|shorts [--at 2.0] -o kontrol.png
         platform arayuzunun kapattigi bolgeleri isaretler (yaklasik degerler [tahmin]; guncel platforma bak)
 
+  sosyal.py hesaplar | durum | taslak <film> --hesap N [--kind K] [--gercek --onay]   (Sosyal Merkez'e TASLAK; varsayilan dry-run; yayinlamaz)
+
 Platform dosyasi icin son adim: finish.py export <mp4> -o <ad> --preset instagram_reels|tiktok|youtube_1080
 """
 import argparse
@@ -188,6 +190,9 @@ def k_guvenli(a):
 
 
 def main():
+    if sys.argv[1:2] in (["hesaplar"], ["durum"], ["taslak"]):      # Sosyal Merkez taslak koprusu (F8), yalniz taslak
+        import _sosyal_merkez
+        return _sosyal_merkez.cli(sys.argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
     p = alt.add_parser("cerceve"); p.add_argument("video"); p.add_argument("--oran", default="9:16")

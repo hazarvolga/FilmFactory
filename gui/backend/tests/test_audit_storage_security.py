@@ -313,7 +313,7 @@ def test_oto_step_sets_is_gpu_and_durak2_enforces_ram_preflight(tmp_path: Path, 
     monkeypatch.setattr(
         oto_route,
         "collect_telemetry",
-        AsyncMock(return_value={"ram": {"available_gb": 12.0, "mlx_serve_rss_gb": 8.0}}),
+        AsyncMock(return_value={"ram": {"available_gb": 5.0, "mlx_serve_rss_gb": 8.0}}),  # film is code-only: light rule (min 8 GB)
     )
     r_low = client.post("/api/projects/audit-film/oto/start", json={"durak": 2, "dry_run": False})
     assert r_low.status_code == 412
@@ -473,7 +473,7 @@ def test_telemetry_hub_shares_single_sampler_across_subscribers(monkeypatch: pyt
     asyncio.run(_run())
 
 
-def test_mcp_summary_matches_all_33_tools_and_dynamic_port(monkeypatch: pytest.MonkeyPatch):
+def test_mcp_summary_matches_all_34_tools_and_dynamic_port(monkeypatch: pytest.MonkeyPatch):
     mcp_path = Path(__file__).resolve().parents[3] / "mcp" / "filmfactory_mcp.py"
     spec = importlib.util.spec_from_file_location("filmfactory_mcp_check", mcp_path)
     assert spec and spec.loader
@@ -482,7 +482,7 @@ def test_mcp_summary_matches_all_33_tools_and_dynamic_port(monkeypatch: pytest.M
 
     registered = {t.name for t in mod.mcp._tool_manager.list_tools()}
     summarized = {name for name, _ in sys_route._MCP_TOOLS_SUMMARY}
-    assert len(registered) == 33
+    assert len(registered) == 34
     assert summarized == registered
 
     monkeypatch.setattr(sys_route, "HOST", "127.0.0.1")

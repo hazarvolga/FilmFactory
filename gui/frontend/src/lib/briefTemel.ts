@@ -1,6 +1,7 @@
 /** Temel Bilgiler: Tür, Yayın hedefi, tahmini plan sayısı ve tempo ipucu. Satırlar brief.md içinde düz satırdır
  *  (`- Tür:`, `- Yayın hedefi:`, `- Tahmini plan sayısı:`); diğer satırlar olduğu gibi korunur. */
 import { parseBrief, serializeBrief } from './brief';
+import type { GuvenliAlan, SosyalProfil, SosyalUygulama } from './story';
 
 export const TUR_SECENEKLERI = ['Fragman', 'Kısa film', 'Reklam', 'Klip', 'Belgesel', 'Sosyal medya'] as const;
 export type TurAd = (typeof TUR_SECENEKLERI)[number];
@@ -10,8 +11,50 @@ export const SOSYAL_MEDYA: TurAd = 'Sosyal medya';
 
 export const YAYIN_HEDEFLERI = ['Instagram Reels', 'YouTube Shorts', 'TikTok', 'X', 'LinkedIn'] as const;
 export const DIKEY_ENBOY = '9:16';
-/** Yayın hedefi seçilince Platform ve en-boy satırına önerilen metin: "TikTok 9:16". */
-export const hedefPlatformMetni = (hedef: string) => `${hedef} ${DIKEY_ENBOY}`;
+
+/** "0.083" -> "%8". */
+const yuzde = (v: number) => `%${Math.round(v * 100)}`;
+
+/** Güvenli alan, okunur biçimde: "üst %8, alt %23, yanlar %7, sağda eylem sütunu %11 x %38". */
+export function guvenliAlanMetni(g: GuvenliAlan | undefined | null): string {
+  if (!g) return '';
+  const parcalar = [`üst ${yuzde(g.ust)}`, `alt ${yuzde(g.alt)}`, `yanlar ${yuzde(g.yan)}`];
+  if (g.sag_eylem_genislik && g.sag_eylem_yukseklik) {
+    parcalar.push(`sağda eylem sütunu ${yuzde(g.sag_eylem_genislik)} x ${yuzde(g.sag_eylem_yukseklik)}`);
+  }
+  return parcalar.join(', ');
+}
+
+/** "2026-11-30" -> "30.11.2026"; okunamazsa metin olduğu gibi. */
+export function tarihTr(iso: string | undefined): string {
+  const m = (iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : (iso ?? '');
+}
+
+/** Rozet: doğrulanmadıysa "Varsayılan, platformdan doğrulayın", doğrulandıysa "Doğrulandı <tarih>". */
+export function dogrulamaRozeti(p: Pick<SosyalProfil, 'dogrulandi' | 'dogrulama_tarihi'>): string {
+  return p.dogrulandi ? `Doğrulandı ${tarihTr(p.dogrulama_tarihi)}`.trim() : 'Varsayılan, platformdan doğrulayın';
+}
+
+/** Yayın hedefine uyan profil (tablo satırı); eşleşme yoksa hedefsiz varsayılan satır. */
+export function profilSec(profiller: SosyalProfil[], hedef: string): SosyalProfil | null {
+  const h = hedef.trim();
+  return profiller.find((p) => (p.hedef ?? '') === h) ?? profiller.find((p) => !p.hedef) ?? null;
+}
+
+const DOLDURULAN_AD: Record<string, string> = { platform: 'Platform ve en-boy', sure_hedefi: 'Süre hedefi' };
+
+/** Kayıttan sonra tek satırlık durum: ne otomatik ayarlandı ya da neden uygulanamadı. */
+export function sosyalUygulamaMetni(u: SosyalUygulama | null | undefined, enBoy = DIKEY_ENBOY): string {
+  if (!u) return '';
+  const adlar = (u.doldurulan ?? []).map((k) => DOLDURULAN_AD[k] ?? k);
+  if (u.uygulandi) {
+    const yapilan = [...(u.aspect_degisti ? [`en-boy ${enBoy}`] : []), ...adlar];
+    return yapilan.length ? `Otomatik ayarlandı: ${yapilan.join(', ')}.` : `Ölçüler zaten uygun (en-boy ${enBoy}).`;
+  }
+  const neden = u.uygulanmadi_nedeni || 'Ölçüler uygulanamadı.';
+  return adlar.length ? `${neden} Yine de dolduruldu: ${adlar.join(', ')}.` : neden;
+}
 
 /** Ortalama plan süresi bu aralıktaysa (sn, uçlar dahil) tempo tutarlı sayılır. */
 export const TEMPO_MIN_SN = 2;

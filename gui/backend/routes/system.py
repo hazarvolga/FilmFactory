@@ -24,9 +24,16 @@ from ..config import (
     PORT,
     SINEMA_PY,
     VENV_PYTHON,
+    mlx_rss_limit_gb,
     sinema_version,
 )
-from ..guards import gpu_coordinator, resolve_project_path, unload_mlx_and_wait
+from ..guards import (
+    MLX_HOLD_HINT,
+    _current_mlx_rss_gb,
+    gpu_coordinator,
+    resolve_project_path,
+    unload_mlx_and_wait,
+)
 from ..runner import runner
 from ..telemetry import collect_telemetry, is_fsq_available
 
@@ -359,8 +366,26 @@ async def unload_mlx_models(force: bool = False) -> dict[str, Any]:
     """Unloads loaded MLX-Serve models and returns refreshed RAM/MLX telemetry."""
     if not force and gpu_coordinator.is_locked:
         raise gpu_coordinator.busy_error()
+    rss_before = await asyncio.to_thread(_current_mlx_rss_gb)
     res = await asyncio.to_thread(unload_mlx_and_wait)
-    return {"ok": True, **res, "telemetry": await collect_telemetry()}
+    rss_after = await asyncio.to_thread(_current_mlx_rss_gb)
+    # MLX-Serve'de bellek/onbellek temizleme ucu YOK (yalniz /v1/unload-model); surec tamponlari tutar.
+    held = rss_after > mlx_rss_limit_gb()
+    out: dict[str, Any] = {
+        "ok": True,
+        **res,
+        "mlx_rss_before_gb": rss_before,
+        "mlx_rss_after_gb": rss_after,
+        "mlx_rss_freed_gb": round(max(0.0, rss_before - rss_after), 1),
+        "bellek_serbest_birakilmadi": held,
+    }
+    if held:
+        out["mlx_rss_held_gb"] = rss_after
+        out["bellek_ipucu"] = (
+            f"MLX-Serve sureci {rss_after:.1f} GB tutuyor (esik {mlx_rss_limit_gb():g} GB); yuklu model kalmasa da "
+            "surec tamponlari birakmaz. " + MLX_HOLD_HINT
+        )
+    return {**out, "telemetry": await collect_telemetry()}
 
 
 @router.post("/system/mlx/launch")
@@ -657,6 +682,7 @@ _MCP_TOOLS_SUMMARY = [
     ("blender_sahne_kur", "Plan için Blender sahnesi kur (GPU, yönetmen onayı)"),
     ("polyhaven_ara", "Poly Haven CC0 HDRI/doku ara"),
     ("polyhaven_ice_aktar", "Poly Haven varlığını içe aktar ve lisansa işle"),
+    ("sosyal_taslak", "Sosyal Merkez'e yalnız taslak gönder (yönetmen onayı; yayınlamaz)"),
 ]
 
 

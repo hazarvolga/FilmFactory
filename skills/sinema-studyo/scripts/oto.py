@@ -49,6 +49,10 @@ DIKEY_ESLEME = {"1920x1080": "1080x1920", "2560x1440": "1440x2560", "3840x2160":
 BOYUT_ETIKET = {"1920x1080": "1080p", "1080x1920": "1080p", "2560x1440": "1440p", "1440x2560": "1440p",
                 "3840x2160": "4k", "2160x3840": "4k"}
 KATMAN_DK = {"taslak": 1.7, "orta": 6.0, "kilit": 14.0}
+# Durak 2 GPU tahmini (MLX): ACE-Step muzik adayi basina, ses efekti ve konusma (Kokoro) basina yaklasik dakika (F14)
+MUZIK_ADAY_DK = 1.5
+SFX_EFEKT_DK = 0.3
+SES_KONUSMA_DK = 0.2
 # kurgu stili take puani: orta_akis bu degerde tavan yapar, hizli stil +, sakin stil - bu kadar puan alir
 STIL_AKIS_TAVAN = 0.5
 STIL_HAREKET_PUANI = 4.0
@@ -1682,9 +1686,7 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
         for komut, args in _blender_komutlari(film):
             plan.append(("blender_sahne", komut, args))
 
-    h3_shots = [s["id"] for s in shots if str(s.get("engine") or "h3").lower() == "h3"]
-    h3_cekilen = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == katman}
-    eksik_h3 = [sid for sid in h3_shots if sid not in h3_cekilen]
+    eksik_h3 = _eksik_h3(shots, log, katman)
     if eksik_h3:
         plan.append(("h3_cekim", "cekim", [str(film), "--katman", katman, "--adim", str(adim_val),
                                            "--yeniden-dene", str(yeniden_dene)]))
@@ -1698,8 +1700,56 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
         plan.append(("ritim", "dinamik", ["ritim", str(film), "--stil", stil, "--muzik", "<secili muzik>"]))
         plan.append(("ritim_kurgu", "kurgu", [str(film), "--edit", "05_kurgu/edit_ritim.json", "--etiket", "ritim"]))
 
-    gpu_dk = round(len(eksik_h3) * KATMAN_DK.get(katman, 1.7), 1)
+    gpu_dk = round(sum(dk for _, dk in _gpu_kalemleri(film, plan, eksik_h3, katman)), 1)
     return plan, gpu_dk
+
+
+def _eksik_h3(shots, log, katman):
+    h3_shots = [s["id"] for s in shots if str(s.get("engine") or "h3").lower() == "h3"]
+    h3_cekilen = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == katman}
+    return [sid for sid in h3_shots if sid not in h3_cekilen]
+
+
+def _sfx_bekleyen(film):
+    """sound.json'daki henuz uretilmemis (cikti dosyasi yok) efekt/muzik ve konusma ogeleri: (efekt_muzik, konusma)."""
+    veri = _json_oku_sessiz(Path(film) / "06_ses" / "sound.json", {}) or {}
+    efekt = konusma = 0
+    for it in (veri.get("items") or []) if isinstance(veri, dict) else []:
+        if not isinstance(it, dict) or not it.get("out"):
+            continue
+        out = Path(it["out"]) if os.path.isabs(str(it["out"])) else Path(film) / str(it["out"])
+        if out.exists():
+            continue
+        if it.get("tur") == "ses":
+            konusma += 1
+        elif it.get("tur") in ("efekt", "muzik"):
+            efekt += 1
+    return efekt, konusma
+
+
+def _gpu_kalemleri(film, plan, eksik_h3, katman):
+    """Durak 2 planindaki GPU (MLX) adimlari: [(aciklama, dakika)]. Bos liste = GPU gerektiren adim yok.
+    Muzik: planda `besteci uret` basina MUZIK_ADAY aday; sfx/konusma: mevcut sound.json'daki uretilmemis ogeler
+    (`sfx-oner` plan icinde yeni oge ekleyebilir, o yuzden alt sinirdir)."""
+    kalemler = []
+    if eksik_h3:
+        kalemler.append((f"MiniMax H3 cekim: {len(eksik_h3)} plan ({katman})", len(eksik_h3) * KATMAN_DK.get(katman, 1.7)))
+    cue_n = sum(1 for _, k, args in plan if k == "besteci" and args and args[0] == "uret")
+    if cue_n:
+        kalemler.append((f"ACE-Step muzik: {cue_n} cue x {MUZIK_ADAY} aday", cue_n * MUZIK_ADAY * MUZIK_ADAY_DK))
+    efekt, konusma = _sfx_bekleyen(film)
+    if efekt:
+        kalemler.append((f"ses efekti/muzik (sound.json): {efekt} oge", efekt * SFX_EFEKT_DK))
+    if konusma:
+        kalemler.append((f"konusma (Kokoro): {konusma} oge", konusma * SES_KONUSMA_DK))
+    return kalemler
+
+
+def _gpu_ozet_metni(film, plan, katman):
+    """Dry-run ozeti icin GPU kalemleri (metin listesi)."""
+    sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
+    eksik = _eksik_h3(sl.get("shots") or [], _take_log_satirlari(film), katman)
+    return [f"{ad} ~{round(dk, 1)} dk" for ad, dk in _gpu_kalemleri(film, plan, eksik, katman)]
 
 
 def _realesrgan_hazir():
@@ -1981,7 +2031,11 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             plan, gpu_dk = _durak2_plan(film, katman, adim_val, blender_sahne, yeniden_dene)
             rapor["gpu_tahmin_dk"] = gpu_dk
             rapor["calistirilan"] = [{"adim": a_id, "komut": [k, *args], "durum": "planlandi"} for a_id, k, args in plan]
-            rapor["ozet"] = f"Durak 2 dry-run ({katman}, {adim_val} adim): {len(plan)} komut, tahmini GPU ~{gpu_dk} dk."
+            kalemler = _gpu_ozet_metni(film, [(a, k, args) for a, k, args in plan], katman)
+            rapor["gpu_kalemleri"] = kalemler
+            gpu_metni = (f"tahmini GPU ~{gpu_dk} dk ({'; '.join(kalemler)})" if kalemler
+                         else "GPU gerektiren adim yok")
+            rapor["ozet"] = f"Durak 2 dry-run ({katman}, {adim_val} adim): {len(plan)} komut, {gpu_metni}."
             return 0, rapor
         plan, _, _ = _durak3_plan(film, boyut)
         rapor["calistirilan"] = [{"adim": a_id, "komut": [k, *args], "durum": "planlandi"} for a_id, k, args in plan]

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiFetch } from '../api';
 import { TUR_AD, turAciklamasi, turRozetMetni, type AnlatimTur, type AnlatimTurAd } from '../lib/story';
+import { Select } from './ui/Select';
 
 interface Props {
   slug: string;
@@ -32,9 +33,9 @@ export function AnlatimTurRozet({ slug, tur, onTur, notify }: Props) {
         {tur && (
           <label className="hint" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
             Tür
-            <select className="input-field" aria-label="Anlatım türü" value={tur.tur} disabled={busy} onChange={(e) => { void change(e.target.value as AnlatimTurAd); }}>
+            <Select className="input-field" aria-label="Anlatım türü" value={tur.tur} disabled={busy} onChange={(v) => { void change(v as AnlatimTurAd); }}>
               {(Object.keys(TUR_AD) as AnlatimTurAd[]).map((k) => <option key={k} value={k}>{TUR_AD[k]}</option>)}
-            </select>
+            </Select>
           </label>
         )}
       </div>

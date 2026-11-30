@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 import { InfoTip } from './InfoTip';
+import { Select } from './ui/Select';
 
 interface Option { id: string; label: string; size_gb?: number; loaded?: boolean; installed?: boolean; fits?: boolean; note?: string; verified?: boolean }
 interface Role { role: string; title: string; help: string; current: string | null; options: Option[] }
@@ -33,7 +34,7 @@ function cleanOptionLabel(role: string, opt: Option): string {
 }
 
 /** Models on this computer, one card per role (text, image, edit, video, music, sfx, speech, transcription). */
-export function ModelsCard({ notify }: { notify: (msg: string) => void }) {
+export function ModelsCard({ notify, onSaved }: { notify: (msg: string) => void; onSaved?: () => void }) {
   const [scan, setScan] = useState<Scan | null>(null);
   const [pick, setPick] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -57,6 +58,7 @@ export function ModelsCard({ notify }: { notify: (msg: string) => void }) {
       setScan(await apiFetch<Scan>('/api/settings/models', { method: 'PUT', body: JSON.stringify({ secimler: pick }) }));
       setPick({});
       notify('Model seçimleri kaydedildi (config.json.bak yedeği alındı).');
+      onSaved?.();
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Seçimler kaydedilemedi');
     } finally {
@@ -89,9 +91,9 @@ export function ModelsCard({ notify }: { notify: (msg: string) => void }) {
             <article key={r.role} className="rule-card model-card">
               <h3>{r.title}{opt?.note && <InfoTip text={opt.note} label="Not" />}</h3>
               <p className="hint">{r.help}</p>
-              <select className="input-field" value={value} aria-label={`${r.title} modeli`} disabled={!r.options.length}
+              <Select className="input-field" value={value} aria-label={`${r.title} modeli`} disabled={!r.options.length}
                 title={opt ? `${opt.label}${opt.note ? ` — ${opt.note}` : ''}` : ''}
-                onChange={(e) => setPick({ ...pick, [r.role]: e.target.value })}>
+                onChange={(v) => setPick({ ...pick, [r.role]: v })}>
                 {!r.options.length && <option value="">Kurulu seçenek yok</option>}
                 {value && !opt && <option value={value}>{value} (kurulu değil)</option>}
                 {r.options.map((o) => (
@@ -99,7 +101,7 @@ export function ModelsCard({ notify }: { notify: (msg: string) => void }) {
                     {cleanOptionLabel(r.role, o)}{o.size_gb ? ` · ${o.size_gb} GB` : ''}{o.installed === false ? ' · kurulu değil' : ''}
                   </option>
                 ))}
-              </select>
+              </Select>
               <div className="tag-row">
                 {opt?.loaded && <span className="cast-chip st-locked">Yüklü</span>}
                 {opt && opt.fits === false && <span className="tag">Belleğe sığmayabilir</span>}

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AnlatimTurRozet } from './AnlatimTurRozet';
 import { PlanIceAktar } from './story/PlanIceAktar';
 import { turRozetMetni, type AnlatimTur } from '../lib/story';
+import { secimYap } from '../test-utils/select';
 
 const kanit = { kelime: 400, pik_satir: 17, kimlikli: 17, slugline: 0 };
 const plan: AnlatimTur = { tur: 'plan_listesi', otomatik: true, kanit };
@@ -53,7 +54,7 @@ describe('AnlatimTurRozet', () => {
     const f = stubFetch(() => ({ body: { anlatim_tur: yeni } }));
     const onTur = vi.fn();
     render(<AnlatimTurRozet slug="film" tur={plan} onTur={onTur} notify={vi.fn()} />);
-    await userEvent.selectOptions(screen.getByLabelText('Anlatım türü'), 'sinopsis');
+    await secimYap(userEvent, screen.getByLabelText('Anlatım türü'), 'sinopsis');
     await waitFor(() => expect(onTur).toHaveBeenCalledWith(yeni));
     const [url, init] = f.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('/api/projects/film/story/anlatim-tur');

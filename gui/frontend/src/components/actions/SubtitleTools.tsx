@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../api';
+import { Select } from '../ui/Select';
 
 interface SubtitleFile {
   name: string;
@@ -83,10 +84,10 @@ export function SubtitleTools({ slug, notify }: Props) {
     <section className="panel" style={{ marginBottom: 16 }} aria-label="Altyazı">
       <div className="panel-title"><span>Altyazı</span></div>
       <div className="actions-row">
-        <select className="input-field mono" style={{ width: 110 }} value={lang} onChange={(e) => setLang(e.target.value)}
+        <Select className="input-field mono" style={{ width: 110 }} value={lang} onChange={(v) => setLang(v)}
           aria-label="Altyazı dili" disabled={busy}>
           {languages.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
-        </select>
+        </Select>
         <label className="cleanup-check">
           <input type="checkbox" checked={wordSync} onChange={(e) => setWordSync(e.target.checked)} disabled={busy} />
           <span>Kelime senkronu (zamanı gerçek sesten al)</span>

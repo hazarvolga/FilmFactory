@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiFetch } from '../../api';
 import { BlenderCallStatus } from './BlenderCallStatus';
 import { useBlenderCall } from './useBlenderCall';
+import { Select } from '../ui/Select';
 
 interface Props {
   slug: string;
@@ -72,10 +73,10 @@ export function Blender3DPanel({ slug, locations, notify }: Props) {
           <h4>Mekân Master 3B Seti</h4>
           <span className="hint">Süreklilik + Look DNA + HDRI ile .blend kurar. Eşzamanlı çalışır; GPU meşgulse beklemeden uyarır.</span>
           <div className="actions-row" style={{ gap: 8 }}>
-            <select className="input-field" aria-label="Mekân" style={{ width: 'auto' }} value={selectedLocation} onChange={(e) => setLocation(e.target.value)}>
+            <Select className="input-field" aria-label="Mekân" style={{ width: 'auto' }} value={selectedLocation} onChange={(v) => setLocation(v)}>
               {locations.length === 0 && <option value="">Kayıtlı mekân yok</option>}
               {locations.map((l) => <option key={l} value={l}>{l}</option>)}
-            </select>
+            </Select>
             <button type="button" className="btn btn-sm btn-accent" disabled={!selectedLocation || setCall.running} onClick={buildSet}>
               {setCall.running ? 'Set kuruluyor...' : 'Master Seti Kur'}
             </button>
@@ -84,10 +85,10 @@ export function Blender3DPanel({ slug, locations, notify }: Props) {
 
           <h4 style={{ marginTop: 8 }}>Sahne Kat Planı</h4>
           <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <select className="input-field" aria-label="Sahne" style={{ width: 'auto' }} value={selectedScene} onChange={(e) => setScene(e.target.value)}>
+            <Select className="input-field" aria-label="Sahne" style={{ width: 'auto' }} value={selectedScene} onChange={(v) => setScene(v)}>
               {scenes.length === 0 && <option value="">Sahne yok</option>}
               {scenes.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            </Select>
             <button type="button" className="btn btn-sm" disabled={!selectedScene || planCall.running} onClick={() => floorplan(false)}>SVG kat planı</button>
             <button type="button" className="btn btn-sm" disabled={!selectedScene || planCall.running} onClick={() => floorplan(true)}>SVG + Blender</button>
           </div>
@@ -97,15 +98,15 @@ export function Blender3DPanel({ slug, locations, notify }: Props) {
         <div className="link-card">
           <h4>Poly Haven (CC0)</h4>
           <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <select className="input-field" aria-label="Varlık türü" style={{ width: 'auto' }} value={tur}
-              onChange={(e) => { setTur(e.target.value as typeof tur); setFound(null); }}>
+            <Select className="input-field" aria-label="Varlık türü" style={{ width: 'auto' }} value={tur}
+              onChange={(v) => { setTur(v as typeof tur); setFound(null); }}>
               {TURLER.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
             <input className="input-field" aria-label="Arama" placeholder="ara: gece, sokak, beton..." style={{ flex: 1, minWidth: 120 }}
               value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void search(); }} />
-            <select className="input-field" aria-label="Çözünürlük" style={{ width: 'auto' }} value={res} onChange={(e) => setRes(e.target.value)}>
+            <Select className="input-field" aria-label="Çözünürlük" style={{ width: 'auto' }} value={res} onChange={(v) => setRes(v)}>
               {['1k', '2k', '4k'].map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
+            </Select>
             <button type="button" className="btn btn-sm" disabled={searching} onClick={search}>{searching ? 'Aranıyor...' : 'Ara'}</button>
           </div>
           {found && found.length > 0 && (

@@ -327,7 +327,7 @@ html, body, #root {
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
 .setting-row:last-child { border-bottom: none; }
 
-.input-field, textarea.input-field, select.input-field {
+.input-field, textarea.input-field {
   width: 100%; background: var(--bg-input); border: 1px solid var(--border-strong);
   border-radius: 8px; padding: 9px 11px; color: var(--text-primary); font-family: var(--font-sans); font-size: 12.5px; outline: none;
 }
@@ -487,7 +487,7 @@ html, body, #root {
 .ram-meter-fill.warn { background: var(--amber); }
 .policy-grid { display: grid; gap: 8px; margin-top: 4px; }
 .policy-row { display: grid; gap: 4px; font-size: 11.5px; color: var(--text-secondary); }
-.policy-row select { padding: 5px 8px; font-size: 12px; }
+.policy-row .ff-select-trigger { padding: 5px 8px; font-size: 12px; }
 .cloud-api-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
@@ -1267,7 +1267,6 @@ html, body, #root {
   min-width: 0;
 }
 .brief-ayrinti-stack .input-field,
-.brief-ayrinti-stack select.input-field,
 .brief-ayrinti-stack textarea.input-field {
   width: 100%;
   box-sizing: border-box;
@@ -1748,7 +1747,7 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.camera-select-grid select.input-field {
+.camera-select-grid .ff-select-trigger {
   border-radius: 2px;
   padding: 6px 8px;
   font-size: 11.5px;
@@ -1874,3 +1873,43 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
 .hikaye-adim.st-locked { border-color: rgba(94, 163, 119, 0.45); background: var(--sage-soft); }
 .hikaye-adim.st-pending { border-color: var(--border-amber); background: var(--amber-soft); }
 .hikaye-adim.st-stale { border-color: rgba(199, 83, 74, 0.45); background: rgba(199, 83, 74, 0.12); }
+
+/* ---- Select: tasarima uygun acilir liste (components/ui/Select.tsx) ---- */
+:where(.ff-select-trigger) {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  text-align: left; cursor: pointer; font-family: var(--font-sans); color: inherit;
+  background: none; border: 0; min-width: 0;
+}
+.ff-select-trigger:disabled { opacity: 0.55; cursor: not-allowed; }
+.ff-select-trigger[aria-expanded="true"] { border-color: var(--amber); }
+.ff-select-trigger:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+.ff-select-trigger--sm { padding: 5px 8px; font-size: 12px; }
+.ff-select-value { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ff-select-value.is-placeholder { color: var(--text-muted); }
+.ff-select-chevron { flex: none; color: var(--text-muted); transition: transform 0.12s ease; }
+.ff-select-trigger[aria-expanded="true"] .ff-select-chevron { transform: rotate(180deg); color: var(--amber); }
+.ff-select-popup {
+  position: fixed; z-index: 10000; box-sizing: border-box; width: max-content; max-width: min(520px, calc(100vw - 16px));
+  overflow-y: auto; overscroll-behavior: contain; padding: 4px;
+  background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: 8px;
+  box-shadow: var(--shadow-elevated); font-family: var(--font-sans); font-size: 12.5px; color: var(--text-primary);
+  transform-origin: top center; animation: ffSelectIn 0.11s ease-out;
+}
+.ff-select-popup[data-placement="top"] { transform-origin: bottom center; }
+.ff-select-popup.is-reduced-motion { animation: none; }
+@media (prefers-reduced-motion: reduce) { .ff-select-popup, .ff-select-chevron { animation: none; transition: none; } }
+@keyframes ffSelectIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.ff-select-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 32px; padding: 0 10px; border-radius: 6px; cursor: pointer; user-select: none;
+}
+.ff-select-option-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ff-select-option.is-active { background: var(--bg-hover); }
+.ff-select-option.is-selected { color: var(--amber-bright); background: var(--amber-soft); }
+.ff-select-option.is-selected.is-active { background: var(--amber-glow); }
+.ff-select-option.is-disabled { opacity: 0.4; cursor: not-allowed; }
+.ff-select-check { flex: none; color: var(--amber); }
+.ff-select-group {
+  padding: 8px 10px 4px; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-muted); cursor: default;
+}

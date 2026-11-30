@@ -28,6 +28,7 @@ from .routes import (
     projects,
     queue,
     shoot,
+    sosyal,
     story,
     storyboard,
     subtitles,
@@ -101,6 +102,7 @@ for router in (
     kurtarma.router,
     pickup.router,
     kapilar.router,
+    sosyal.router,
 ):
     app.include_router(router, prefix="/api")
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../../api';
 import type { MimariParams, StoryboardData } from '../../types';
+import { Select } from '../ui/Select';
 
 interface Props {
   slug: string;
@@ -77,23 +78,23 @@ export function MimariParamsForm({ slug, shotId, value, notify, onUpdated }: Pro
       </label>
       <label className="mimari-field">
         <span>Plan</span>
-        <select
+        <Select
           className="shot-file-select"
           value={params.plan || 'kare'}
-          onChange={(e) => save({ ...params, plan: e.target.value as MimariParams['plan'] })}
+          onChange={(v) => save({ ...params, plan: v as MimariParams['plan'] })}
         >
           {PLANLAR.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="mimari-field">
         <span>Kamera</span>
-        <select
+        <Select
           className="shot-file-select"
           value={params.hareket || 'crane'}
-          onChange={(e) => save({ ...params, hareket: e.target.value as MimariParams['hareket'] })}
+          onChange={(v) => save({ ...params, hareket: v as MimariParams['hareket'] })}
         >
           {HAREKETLER.map((h) => <option key={h.id} value={h.id}>{h.label}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="mimari-field mimari-check">
         <input

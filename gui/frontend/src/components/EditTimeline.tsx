@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { mediaUrl } from '../api';
 import type { EditAudioLayer, EditClip, EditClipMeta } from '../types';
+import { Select } from './ui/Select';
 
 interface Props {
   slug: string;
@@ -940,15 +941,14 @@ export function EditTimeline({
                 {activeVideo.index > 0 && (
                   <label className="nle-field">
                     <span>Giriş Geçişi</span>
-                    <select
+                    <Select
                       className="input-field"
                       value={
                         activeVideo.gecisSn > 0
                           ? `dissolve:${activeVideo.gecisSn.toFixed(2)}`
                           : 'cut'
                       }
-                      onChange={(e) => {
-                        const v = e.target.value;
+                      onChange={(v) => {
                         if (v === 'cut') {
                           updateClip(activeVideo.index, { gecis: undefined, gecis_sn: undefined });
                         } else {
@@ -961,7 +961,7 @@ export function EditTimeline({
                       <option value="dissolve:0.25">Dissolve 0.25 sn (Sinematik)</option>
                       <option value="dissolve:0.50">Dissolve 0.50 sn (Yumuşak)</option>
                       <option value="dissolve:0.75">Dissolve 0.75 sn (Ağır)</option>
-                    </select>
+                    </Select>
                   </label>
                 )}
                 <div className="nle-field" style={{ justifyContent: 'flex-end' }}>

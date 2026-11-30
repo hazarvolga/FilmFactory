@@ -15,6 +15,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "zenginlestir_gercek: oto._zenginlestir_kimlik'in gercek govdesini sinar (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "ffmpeg_gerekli: PATH'te ffmpeg yoksa atlanir")
     config.addinivalue_line("markers", "three_gerekli: kokte node_modules/three yoksa atlanir (CI'da `npm ci` kurar)")
+    config.addinivalue_line("markers", "kod_render: gercek headless Chrome ile sahne3d render eder; FF_KOD_TESTS=1, node, capture.mjs ve three.js yoksa atlanir")
     config.addinivalue_line("markers", "blender: gercek headless Blender calistirir; Blender ikilisi VE FF_BLENDER_TESTS=1 yoksa atlanir")
 
 
@@ -30,6 +31,18 @@ def _blender_testi_acik_mi():
     return _blender_sahne_kur.blender_bul() is not None
 
 
+def _kod_render_engeli():
+    """Gercek sahne3d render testinin atlanma nedeni (hazirsa None)."""
+    if os.environ.get("FF_KOD_TESTS") != "1":
+        return "FF_KOD_TESTS=1 gerekir"
+    import kod
+    if not _three_var_mi():
+        return "node_modules/three yok"
+    if not kod.capture_bul() or not kod.node_bul():
+        return "capture.mjs ya da node yok"
+    return None
+
+
 def pytest_collection_modifyitems(config, items):
     ffmpeg_yok = shutil.which("ffmpeg") is None
     blender_kapali = None
@@ -39,8 +52,14 @@ def pytest_collection_modifyitems(config, items):
                 blender_kapali = not _blender_testi_acik_mi()
             if blender_kapali:
                 item.add_marker(pytest.mark.skip(reason="gercek Blender testi: FF_BLENDER_TESTS=1 ve Blender ikilisi gerekir"))
+    kod_kapali = None
     three_yok = None
     for item in items:
+        if item.get_closest_marker("kod_render"):
+            if kod_kapali is None:
+                kod_kapali = _kod_render_engeli()
+            if kod_kapali:
+                item.add_marker(pytest.mark.skip(reason=f"kod_render: {kod_kapali}"))
         if ffmpeg_yok and item.get_closest_marker("ffmpeg_gerekli"):
             item.add_marker(pytest.mark.skip(reason="ffmpeg PATH'te yok"))
         if item.get_closest_marker("three_gerekli"):

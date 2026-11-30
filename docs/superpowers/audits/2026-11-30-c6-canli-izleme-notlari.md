@@ -158,3 +158,9 @@ Look DNA: yeni film şablonu boş gelmeli (prompta "LOOK=0" sızmamalı). Kilit 
 
 ### Olumlu gözlem
 - Brief sayfası engel nedenini açıkça yazıyor ("2 eksik adım: Gösterim bölgesi, H3 lisansı"), bir sonraki adım düğmesi var ("Yayın & Lisans →"), kaydedilmemiş durum rozeti var. UI/UX denetim ölçütüne uyuyor.
+
+## Kapanış: F13–F21 (2026-11-30)
+- F13–F19 + F8 (mock) kodla kapatıldı; tam pytest rc=0, frontend tsc/vitest 181/build temiz, ruff temiz.
+- F15 bellek mesajı, F17 proje kartları, F21 aşağı açılan özel Select canlı doğrulandı.
+- F20: Tür=Sosyal medya + Yayın hedefi=Instagram Reels seçilip kaydedilince en-boy 9:16, Platform ve Süre (30 sn) otomatik yazıldı, shotlist aspect=9:16 (canlı kanıt).
+- Açık: F8 gerçek Sosyal Merkez ile canlı kullanım yapılmadı (yalnız mock); Reels/TikTok/X/LinkedIn limitleri `dogrulandi:false`.

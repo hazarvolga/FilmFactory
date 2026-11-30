@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { apiFetch } from '../../api';
 import { useJobSubscription } from '../../hooks/useJob';
 import type { MimariParams, Sahne3DParams, ShotYazi, StoryboardData } from '../../types';
+import { KodSablonSecici } from './KodSablonSecici';
 import { MimariParamsForm } from './MimariParamsForm';
+import { Sahne3DNesneAyarlari } from './Sahne3DNesneAyarlari';
+import { Select } from '../ui/Select';
 
 export type KodSablon = 'pafta' | 'baslik' | 'veri' | 'jenerik' | 'mimari' | 'sahne3d';
 type KodSeviye = '1080p' | '1440p' | '4k';
@@ -12,6 +15,8 @@ interface Props {
   shotId: string;
   engine: string;
   kodSablon?: KodSablon;
+  /** true ise şablon planın içeriğine göre otomatik seçilmiştir (kayıtlı açık seçim yok). */
+  kodSablonOtomatik?: boolean;
   mimari?: MimariParams;
   sahne3d?: Sahne3DParams;
   durationS?: number;
@@ -23,15 +28,6 @@ interface Props {
   onJobStarted?: (jobId: string) => void;
 }
 
-const SABLONLAR: { id: KodSablon; label: string }[] = [
-  { id: 'pafta', label: 'Pafta' },
-  { id: 'baslik', label: 'Başlık' },
-  { id: 'veri', label: 'Veri' },
-  { id: 'jenerik', label: 'Jenerik' },
-  { id: 'mimari', label: 'Mimari (3B · düz çizgi)' },
-  { id: 'sahne3d', label: '3B Sahne (.glb · Three.js)' },
-];
-
 const SEVIYELER: KodSeviye[] = ['1080p', '1440p', '4k'];
 
 /** Per-shot engine selector (`AI ile üret` vs `Kodla üret`) + CPU HTML Canvas render trigger. */
@@ -40,6 +36,7 @@ export function ShotEngineControls({
   shotId,
   engine,
   kodSablon,
+  kodSablonOtomatik = false,
   mimari,
   sahne3d,
   durationS,
@@ -54,6 +51,8 @@ export function ShotEngineControls({
   const [saving, setSaving] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [sablon, setSablon] = useState<KodSablon>(kodSablon || 'pafta');
+  const [sablonHata, setSablonHata] = useState<string | null>(null);
+  const [sahne3dHata, setSahne3dHata] = useState<string | null>(null);
   const [seviye, setSeviye] = useState<KodSeviye>('1080p');
   const [durText, setDurText] = useState<string>(durationS != null ? String(durationS) : '');
   const [yaziBaslik, setYaziBaslik] = useState<string>(yazi?.baslik || '');
@@ -100,9 +99,12 @@ export function ShotEngineControls({
           body: JSON.stringify({ sahne3d: next }),
         },
       );
+      setSahne3dHata(null);
       onUpdated?.(res.storyboard);
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : '3B sahne parametresi kaydedilemedi');
+      const mesaj = err instanceof Error ? err.message : '3B sahne parametresi kaydedilemedi';
+      setSahne3dHata(mesaj);
+      notify(mesaj);
     }
   };
 
@@ -181,9 +183,12 @@ export function ShotEngineControls({
           body: JSON.stringify({ kod_sablon: next }),
         },
       );
+      setSablonHata(null);
       onUpdated(res.storyboard);
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Kod şablonu kaydedilemedi');
+      const mesaj = err instanceof Error ? err.message : 'Kod şablonu kaydedilemedi';
+      setSablonHata(mesaj);
+      notify(mesaj);
     }
   };
 
@@ -290,26 +295,23 @@ export function ShotEngineControls({
       {isKod && (
         <div className="kod-action-row">
           {showTemplateSelect && (
-            <select
-              className="shot-file-select mono"
-              aria-label={`${shotId} kod şablonu`}
+            <KodSablonSecici
+              shotId={shotId}
               value={sablon}
-              onChange={(e) => changeSablon(e.target.value as KodSablon)}
-            >
-              {SABLONLAR.map((s) => (
-                <option key={s.id} value={s.id}>{s.label}</option>
-              ))}
-            </select>
+              otomatik={kodSablonOtomatik}
+              hata={sablonHata}
+              onChange={(n) => void changeSablon(n)}
+            />
           )}
           {showTemplateSelect && isThree && (
-            <select
+            <Select
               className="shot-file-select mono"
               aria-label={`${shotId} render kalitesi`}
               value={seviye}
-              onChange={(e) => setSeviye(e.target.value as KodSeviye)}
+              onChange={(v) => setSeviye(v as KodSeviye)}
             >
               {SEVIYELER.map((sv) => <option key={sv} value={sv}>{sv === '4k' ? '4K' : sv}</option>)}
-            </select>
+            </Select>
           )}
           <button
             type="button"
@@ -338,72 +340,75 @@ export function ShotEngineControls({
         <MimariParamsForm slug={slug} shotId={shotId} value={mimari} notify={notify} onUpdated={onUpdated} />
       )}
       {isKod && isSahne3d && !compact && (
+        <Sahne3DNesneAyarlari shotId={shotId} sahne3d={sahne3d} hata={sahne3dHata} onPatch={patchSahne3d} />
+      )}
+      {isKod && isSahne3d && !compact && (
         <div className="kod-action-row" style={{ marginTop: 6, flexWrap: 'wrap' }}>
-          <select
+          <Select
             className="shot-file-select mono"
             aria-label={`${shotId} 3B kamera`}
             value={sahne3d?.kamera || 'orbit'}
-            onChange={(e) => void patchSahne3d({ ...sahne3d, kamera: e.target.value as Sahne3DParams['kamera'] })}
+            onChange={(v) => void patchSahne3d({ ...sahne3d, kamera: v as Sahne3DParams['kamera'] })}
           >
             <option value="orbit">Kamera: Orbit</option>
             <option value="dolly">Kamera: Dolly</option>
             <option value="crane">Kamera: Crane</option>
             <option value="push_in">Kamera: Push-In</option>
             <option value="low_angle">Kamera: Alçak Açı</option>
-          </select>
-          <select
+          </Select>
+          <Select
             className="shot-file-select mono"
             aria-label={`${shotId} 3B ortam`}
             value={sahne3d?.ortam || 'gece_sis'}
-            onChange={(e) => void patchSahne3d({ ...sahne3d, ortam: e.target.value as Sahne3DParams['ortam'] })}
+            onChange={(v) => void patchSahne3d({ ...sahne3d, ortam: v as Sahne3DParams['ortam'] })}
           >
             <option value="gece_sis">Ortam: Gece Sis</option>
             <option value="studyo_karanlik">Ortam: Karanlık Stüdyo</option>
             <option value="altin_saat">Ortam: Altın Saat</option>
             <option value="gun_isigi">Ortam: Gün Işığı</option>
-          </select>
-          <select
+          </Select>
+          <Select
             className="shot-file-select mono"
             aria-label={`${shotId} sürü sayısı`}
             value={String(sahne3d?.suru_sayisi || 1)}
-            onChange={(e) => void patchSahne3d({ ...sahne3d, suru_sayisi: Number(e.target.value) })}
+            onChange={(v) => void patchSahne3d({ ...sahne3d, suru_sayisi: Number(v) })}
           >
             <option value="1">Karakter: 1 (Tek)</option>
             <option value="4">Sürü: 4 (SkeletonUtils)</option>
             <option value="8">Sürü: 8 (SkeletonUtils)</option>
             <option value="12">Sürü: 12 (SkeletonUtils)</option>
             <option value="20">Sürü: 20 (Kalabalık)</option>
-          </select>
-          <select
+          </Select>
+          <Select
             className="shot-file-select mono"
             aria-label={`${shotId} animasyon klibi`}
             value={sahne3d?.anim_klip || 'auto'}
-            onChange={(e) => void patchSahne3d({ ...sahne3d, anim_klip: e.target.value as Sahne3DParams['anim_klip'] })}
+            onChange={(v) => void patchSahne3d({ ...sahne3d, anim_klip: v as Sahne3DParams['anim_klip'] })}
           >
             <option value="auto">Animasyon: Otomatik</option>
             <option value="walk">Animasyon: Walk (Yürü)</option>
             <option value="run">Animasyon: Run (Koş)</option>
             <option value="idle">Animasyon: Idle (Bekle)</option>
-          </select>
-          <select
+          </Select>
+          <Select
             className="shot-file-select mono"
             aria-label={`${shotId} 3B kadraj`}
             value={sahne3d?.kadraj || 'standart'}
-            onChange={(e) => void patchSahne3d({ ...sahne3d, kadraj: e.target.value as Sahne3DParams['kadraj'] })}
+            onChange={(v) => void patchSahne3d({ ...sahne3d, kadraj: v as Sahne3DParams['kadraj'] })}
           >
             <option value="standart">Kadraj: Standart</option>
             <option value="yuksek_yapi">Kadraj: Yüksek Yapı</option>
-          </select>
+          </Select>
           {sahne3d?.kadraj === 'yuksek_yapi' && (
-            <select
+            <Select
               className="shot-file-select mono"
               aria-label={`${shotId} plan sonu ortamı`}
               title="Plan boyunca ışık, seçili ortamdan bu ortama geçer."
               value={sahne3d?.ortam_son || ''}
-              onChange={(e) => {
+              onChange={(v) => {
                 const { ortam_son: _eski, ...kalan } = sahne3d || {};
-                const next: Sahne3DParams = e.target.value
-                  ? { ...kalan, ortam_son: e.target.value as Sahne3DParams['ortam_son'] }
+                const next: Sahne3DParams = v
+                  ? { ...kalan, ortam_son: v as Sahne3DParams['ortam_son'] }
                   : kalan;
                 void patchSahne3d(next);
               }}
@@ -413,7 +418,7 @@ export function ShotEngineControls({
               <option value="gun_isigi">Geçiş: Gün Işığı</option>
               <option value="gece_sis">Geçiş: Mavi Saat</option>
               <option value="studyo_karanlik">Geçiş: Karanlık Stüdyo</option>
-            </select>
+            </Select>
           )}
           <input
             key={`${shotId}-anim-${sahne3d?.anim_baslangic_s ?? ''}`}
@@ -473,15 +478,15 @@ export function ShotEngineControls({
             value={yaziAlt}
             onChange={(e) => setYaziAlt(e.target.value)}
           />
-          <select
+          <Select
             className="shot-file-select mono"
             aria-label={`${shotId} yazı konumu`}
             value={yaziKonum}
-            onChange={(e) => setYaziKonum(e.target.value as 'sol' | 'sag')}
+            onChange={(v) => setYaziKonum(v as 'sol' | 'sag')}
           >
             <option value="sol">Konum: Sol</option>
             <option value="sag">Konum: Sağ</option>
-          </select>
+          </Select>
           <button type="button" className="btn btn-sm" onClick={() => void saveYazi()}>
             Yazıyı kaydet
           </button>

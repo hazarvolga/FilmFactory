@@ -5,6 +5,7 @@ import { useJobSubscription } from '../hooks/useJob';
 import type { DailiesData, ProjectState, QueueData, StoryboardData, TelemetryData } from '../types';
 import { QueueTools } from './actions/QueueTools';
 import { ShotEngineControls } from './actions/ShotEngineControls';
+import { Select } from './ui/Select';
 
 interface Props {
   slug: string;
@@ -639,12 +640,12 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
                   <span>Canlı Önizleme {activeShot ? `· ${activeShot.id}` : ''}</span>
                   <div className="actions-row" style={{ gap: 6 }}>
                     {shots.length > 0 && (
-                      <select
+                      <Select
                         className="input-field mono"
                         aria-label="Önizlenecek plan"
                         style={{ width: 'auto', padding: '3px 8px', fontSize: 11.5 }}
                         value={activeId}
-                        onChange={(e) => { setPreviewShotId(e.target.value); setSelectedTakeIdx(0); }}
+                        onChange={(v) => { setPreviewShotId(v); setSelectedTakeIdx(0); }}
                       >
                         {shots.map((s) => {
                           const cnt = (groupsByShot.get(s.id)?.takes || []).filter((t) => Boolean(t.mp4_rel)).length;
@@ -654,7 +655,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
                             </option>
                           );
                         })}
-                      </select>
+                      </Select>
                     )}
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => { loadDailies(); loadStoryboard(); }}>
                       Yenile
@@ -750,31 +751,31 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
               </p>
             ) : (
               <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <select
+                <Select
                   className="input-field"
                   style={{ width: 'auto', minWidth: 170 }}
                   aria-label="Bulut video motoru"
                   value={cloudProvider}
                   disabled={cloudRunning}
-                  onChange={(e) => setCloudProvider(e.target.value as CloudVideoProviderId)}
+                  onChange={(v) => setCloudProvider(v as CloudVideoProviderId)}
                 >
                   {cloudProviders.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
-                </select>
-                <select
+                </Select>
+                <Select
                   className="input-field mono"
                   style={{ width: 'auto', minWidth: 150 }}
                   aria-label="Bulut çekim planı"
                   value={cloudShotId}
                   disabled={cloudRunning}
-                  onChange={(e) => setCloudShotId(e.target.value)}
+                  onChange={(v) => setCloudShotId(v)}
                 >
                   <option value="">Tüm planlar ({shots.length})</option>
                   {shots.map((s) => (
                     <option key={s.id} value={s.id}>{s.id}{s.purpose ? ` · ${s.purpose.slice(0, 22)}` : ''}</option>
                   ))}
-                </select>
+                </Select>
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
@@ -875,6 +876,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
                       shotId={shot.id}
                       engine={shot.engine}
                       kodSablon={shot.kod_sablon}
+                      kodSablonOtomatik={shot.kod_sablon_otomatik}
                       mimari={shot.mimari}
                       sahne3d={shot.sahne3d}
                       durationS={shot.duration_s}

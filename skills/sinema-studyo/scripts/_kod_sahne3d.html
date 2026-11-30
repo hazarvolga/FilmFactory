@@ -452,6 +452,60 @@ function base64ToArrayBuffer(b64) {
 
 const mixers = [];
 const crowdAgents = [];
+// Ana nesne: renk, emisyon (+ nokta isik) ve plan suresince hareket (yukselme/alcalma/yorunge)
+const HAREKET = String(CFG.hareket || 'sabit');
+const HAREKET_MESAFE = Number(CFG.hareket_mesafe) || 1.5;
+const EMISYON = Math.max(0, Number(CFG.emisyon) || 0);
+// ACES ton esleme yuksek isimada rengi sariya/beyaza solar: gorunen parlaklik olcekli, renk korunur
+const EMISYON_PARLAKLIK = 0.15;
+const hareketliler = [];
+function anaNesneUygula(root, item) {
+  const renk = CFG.nesne_renk ? new THREE.Color(CFG.nesne_renk) : null;
+  if (renk || EMISYON > 0) {
+    root.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const yeni = (Array.isArray(obj.material) ? obj.material : [obj.material]).map((m) => {
+        const k = m.clone();
+        if (renk) { k.color.copy(renk); k.map = null; k.vertexColors = false; }
+        if (EMISYON > 0 && k.emissive) {
+          k.emissive.copy(renk || k.color);
+          k.emissiveMap = null;
+          k.emissiveIntensity = EMISYON * EMISYON_PARLAKLIK;
+        }
+        k.needsUpdate = true;
+        return k;
+      });
+      obj.material = Array.isArray(obj.material) ? yeni : yeni[0];
+    });
+  }
+  root.updateMatrixWorld(true);
+  const kutu = new THREE.Box3().setFromObject(root);
+  const merkez = kutu.getCenter(new THREE.Vector3());
+  let isik = null;
+  if (EMISYON > 0) {
+    // Nesne isir: zemini ve duvarlari aydinlatan nokta isik (fiziksel birim: candela, decay 2)
+    isik = new THREE.PointLight(renk ? renk.getHex() : 0xffffff, EMISYON * 14, 0, 2);
+    isik.position.copy(merkez);
+    scene.add(isik);
+  }
+  if (HAREKET !== 'sabit' || isik) {
+    hareketliler.push({ root, taban: root.position.clone(), isik, isikOfset: merkez.clone().sub(root.position) });
+  }
+}
+function hareketUygula(e) {
+  for (const h of hareketliler) {
+    const p = h.taban.clone();
+    if (HAREKET === 'yukselme') p.y += HAREKET_MESAFE * e;
+    else if (HAREKET === 'alcalma') p.y += HAREKET_MESAFE * (1 - e);
+    else if (HAREKET === 'yorunge') {
+      const a = e * Math.PI * 2;
+      p.x += HAREKET_MESAFE * (Math.cos(a) - 1);
+      p.z += HAREKET_MESAFE * Math.sin(a);
+    }
+    h.root.position.copy(p);
+    if (h.isik) h.isik.position.copy(p).add(h.isikOfset);
+  }
+}
 const loader = new GLTFLoader();
 if (CFG.draco) {
   // Sayfa file:// ile acilir: cozucu agdan cekilemez, Python'un gomdugu kopya verilir
@@ -583,6 +637,7 @@ async function loadAllAssets() {
           }
         }
       });
+      if (item.ana && cIdx === 0) anaNesneUygula(root, item);
       scene.add(root);
 
       // Automatic skeletal animation (Mixamo / Meshy / Blender rigged .glb) with per-clone phase offset
@@ -603,6 +658,10 @@ async function loadAllAssets() {
       maxRadius = Math.max(maxRadius, sphere.radius + sphere.center.length());
       modelBoy = Math.max(modelBoy, finalBox.max.y);
       modelEn = Math.max(modelEn, finalBox.max.x - finalBox.min.x, finalBox.max.z - finalBox.min.z);
+      if (item.ana && cIdx === 0 && HAREKET !== 'sabit') {
+        maxRadius += HAREKET_MESAFE * (HAREKET === 'yorunge' ? 1.0 : 0.5);
+        modelBoy = Math.max(modelBoy, finalBox.max.y + (HAREKET === 'yukselme' || HAREKET === 'alcalma' ? HAREKET_MESAFE : 0));
+      }
     }
   }
   if (YUKSEK && modelBoy > 0) {
@@ -712,6 +771,7 @@ function renderFrame(i) {
   const timeSec = i / FPS;
 
   for (const m of mixers) m.mixer.setTime(animZamani(m, timeSec));
+  hareketUygula(e);
   if (GOK && GOK_SON && gokKubbe) {
     const g = gokKaris(GOK, GOK_SON, e);
     gokUygula(g);
@@ -781,7 +841,8 @@ window.READY = loadAllAssets().then((d) => {
   camDist = d;
   renderFrame(0);
   return { frames: FRAMES, fps: FPS, width: W, height: H, renderer: 'three-sahne3d-glb', glb_count: assets.length,
-    kadraj: YUKSEK ? 'yuksek_yapi' : 'standart', gece_isik_malzeme: geceIsiklari.size, animasyon: mixers.length };
+    kadraj: YUKSEK ? 'yuksek_yapi' : 'standart', hareket: HAREKET, emisyon: EMISYON,
+    ana_konum: hareketliler.length ? hareketliler[0].root.position.toArray() : null, gece_isik_malzeme: geceIsiklari.size, animasyon: mixers.length };
 });
 </script>
 </body>

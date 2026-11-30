@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { RealismData, SkeletonInfo } from '../../lib/cast';
 import { RealismPanel } from './RealismPanel';
+import { secimYap } from '../../test-utils/select';
 
 const KAYNAKLAR = ['a', 'b', 'c'].map((k, i) => ({
   dosya: `01_bible/referans/nesne/g__foto__${i + 1}.jpg`, baslik: `Galleon ${k}.jpg`, sayfa_url: 'https://commons.wikimedia.org/wiki/File:x',
@@ -127,7 +128,7 @@ describe('RealismPanel', () => {
       : veri({ kritik: true, iskelet: ISKELET() })));
     render(<RealismPanel {...props()} />);
     const sec = await screen.findByLabelText('Referans yolu');
-    await userEvent.selectOptions(sec, 'sahne');
+    await secimYap(userEvent, sec, 'sahne');
     await waitFor(() => expect(cagrilar.some((c) => c.method === 'PUT')).toBe(true));
     const put = cagrilar.find((c) => c.method === 'PUT');
     expect(put?.url).toMatch(/reference-path$/);

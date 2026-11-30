@@ -4,6 +4,7 @@ import { useJobSubscription } from '../hooks/useJob';
 import type { EditAudioLayer, EditClip, EditOverview } from '../types';
 import { EditTimeline } from './EditTimeline';
 import { PickupPanel } from './PickupPanel';
+import { Select } from './ui/Select';
 
 interface Props {
   slug: string;
@@ -192,11 +193,11 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
           </p>
         </div>
         <div className="actions-row">
-          <select
+          <Select
             className="input-field"
             style={{ width: 'auto', maxWidth: 260 }}
             value={stil}
-            onChange={(e) => setStil(e.target.value)}
+            onChange={(v) => setStil(v)}
             title={data?.oneriler?.stil_nedeni || 'Kurgu / yönetmen ritim stili'}
           >
             {(data?.oneriler?.stil_secenekleri || [
@@ -210,7 +211,7 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
                 {st.id === data?.oneriler?.stil ? `★ ${st.ad} (Önerilen)` : st.ad}
               </option>
             ))}
-          </select>
+          </Select>
           <button className="btn" onClick={() => handleKinetic('hareket')}>Hareket Analizi</button>
           <button className="btn" onClick={() => handleKinetic('anlar')}>An Havuzu</button>
           <button className="btn" onClick={() => handleKinetic('fragman')}>Kinetik Fragman</button>

@@ -29,13 +29,25 @@ function d3Seviye(boyut: Durak3Boyut): Durak3Seviye {
 
 type OtoCmdItem = string | { adim?: string; komut?: string[]; durum?: string; cikis?: number };
 
+type GpuKalemi = string | { ad?: string; etiket?: string; dk?: number; aciklama?: string };
+
 interface OtoDryRun extends OtoStatus {
   dry_run?: boolean;
   aspect_ratio?: string;
   calistirilan?: OtoCmdItem[];
   planlanan_komutlar?: OtoCmdItem[];
   gpu_tahmin_dk?: number;
+  /** Sunucu dizeleri ("ACE-Step muzik: 2 cue x 3 aday ~4.5 dk") döndürür; nesne ({ad|etiket, dk, aciklama}) biçimi de kabul edilir. */
+  gpu_kalemleri?: GpuKalemi[];
   uyarilar?: string[];
+}
+
+/** Tek GPU kalemi -> satır metni ("ad ~X dk · açıklama"); dize olduğu gibi gelir. */
+export function gpuKalemiMetni(k: GpuKalemi): string {
+  if (typeof k === 'string') return k;
+  const ad = k.ad || k.etiket || 'GPU adımı';
+  const dk = typeof k.dk === 'number' ? ` ~${k.dk.toFixed(1)} dk` : '';
+  return `${ad}${dk}${k.aciklama ? ` · ${k.aciklama}` : ''}`;
 }
 
 function formatCmdItem(item: OtoCmdItem): string {
@@ -583,12 +595,17 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
               {d2Dry && (
                 <div className="panel" style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div className="hint"><strong>Plan özeti:</strong> {d2Dry.ozet}</div>
-                  {typeof d2Dry.gpu_tahmin_dk === 'number' && (
+                  {(typeof d2Dry.gpu_tahmin_dk === 'number' || (d2Dry.gpu_kalemleri || []).length > 0) && (
                     <div className="hint mono">
-                      {d2Dry.gpu_tahmin_dk > 0
-                        ? `Tahmini GPU süresi: ~${d2Dry.gpu_tahmin_dk.toFixed(1)} dk`
+                      {(d2Dry.gpu_tahmin_dk ?? 0) > 0 || (d2Dry.gpu_kalemleri || []).length > 0
+                        ? `Tahmini GPU süresi: ~${(d2Dry.gpu_tahmin_dk ?? 0).toFixed(1)} dk`
                         : 'GPU gerektiren adım yok: hazır take ve müzikler atlanır, yalnız ses ve kurgu çalışır.'}
                     </div>
+                  )}
+                  {(d2Dry.gpu_kalemleri || []).length > 0 && (
+                    <ul className="plain-list hint" data-testid="gpu-kalemleri" style={{ margin: 0 }}>
+                      {(d2Dry.gpu_kalemleri || []).map((k, i) => <li key={i} className="mono">{gpuKalemiMetni(k)}</li>)}
+                    </ul>
                   )}
                   {(d2Dry.uyarilar || []).length > 0 && (
                     <div className="hint warn-text">{(d2Dry.uyarilar || []).join(' · ')}</div>

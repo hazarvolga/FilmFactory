@@ -4,10 +4,11 @@ import { FIELDS, TEMEL_EK_ANAHTAR, ensureKurguLine, parseBrief, serializeBrief }
 import { briefDegeri, setBriefLine, turSecimi } from '../lib/briefTemel';
 import { AutoText } from './AutoText';
 import { InfoTip } from './InfoTip';
-import type { AnlatimTur, OneriKaynak } from '../lib/story';
+import type { AnlatimTur, OneriKaynak, SosyalProfil } from '../lib/story';
 import { AnlatimTurRozet } from './AnlatimTurRozet';
 import { TurSecici } from './brief/TurSecici';
 import { TempoIpucu } from './brief/TempoIpucu';
+import { Select } from './ui/Select';
 
 export type BriefFormSection = 'anlatim' | 'temel' | 'ayrinti' | 'all';
 
@@ -40,6 +41,10 @@ interface Props {
   /** Gösterim bölgesi (ülke kodları, virgülle): Temel Bilgiler sekmesinde düzenlenir. Verilmezse alan gösterilmez. */
   territoryText?: string;
   onTerritory?: (text: string) => void;
+  /** F20: GET /story `sosyal_profil` ve son kayıttan gelen otomatik uygulama durumu (Tür = Sosyal medya). */
+  sosyalProfil?: SosyalProfil | null;
+  sosyalDurum?: string;
+  sosyalDurumUyari?: boolean;
 }
 
 /** Senaryodan öner'in önerdiği brief alanları (FIELDS anahtarları). */
@@ -91,6 +96,9 @@ export function BriefForm({
   onAnlatimKaydedildi,
   territoryText,
   onTerritory,
+  sosyalProfil = null,
+  sosyalDurum = '',
+  sosyalDurumUyari = false,
 }: Props) {
   const briefMd = ensureKurguLine(briefMdRaw);
   const [drafting, setDrafting] = useState(false);
@@ -225,12 +233,12 @@ export function BriefForm({
             {m.help && <InfoTip text={m.help} label={`${r.label} açıklaması`} prose />}
             {drafted.has(r.index) && <span className="draft-tag">Taslaktan</span>}
           </div>
-          <select
+          <Select
             id={id}
             className="input-field"
             value={selectVal}
-            onChange={(e) => {
-              const next = e.target.value;
+            onChange={(v) => {
+              const next = v;
               if (next === CUSTOM_KURGU) {
                 setCustomKurguMode(true);
               } else {
@@ -246,7 +254,7 @@ export function BriefForm({
               </option>
             ))}
             <option value={CUSTOM_KURGU}>Özel tarz yaz…</option>
-          </select>
+          </Select>
           {showCustomInput && (
             <input
               type="text"
@@ -338,7 +346,7 @@ export function BriefForm({
               {eksikTemel ? `${eksikTemel} alan boş` : 'Tamam'}
             </span>
           </div>
-          <TurSecici briefMd={briefMd} onChange={onChange} />
+          <TurSecici briefMd={briefMd} onChange={onChange} sosyalProfil={sosyalProfil} sosyalDurum={sosyalDurum} sosyalDurumUyari={sosyalDurumUyari} />
           <div className="brief-temel-grid">
             {byKey.amac && field(byKey.amac, true)}
             {byKey.sure && field(byKey.sure, true)}

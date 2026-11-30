@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, mediaUrl } from '../api';
 import type { DailiesData, DailiesTake, IntentOverview, IntentShot } from '../types';
+import { Select } from './ui/Select';
 
 interface Props {
   slug: string;
@@ -59,9 +60,9 @@ export function MomentMarker({ slug, shot, notify, onChange }: Props) {
         <p className="hint">Bu plan icin cekilmis take yok. Cekimden sonra burada anı secersiniz.</p>
       ) : (
         <>
-          <select className="input-field" value={take} onChange={(e) => setTake(e.target.value)} aria-label="Take">
+          <Select className="input-field" value={take} onChange={(v) => setTake(v)} aria-label="Take">
             {takes.map((t) => <option key={t.take} value={t.take}>{t.take} · {t.katman} · {t.karar || 'karar yok'}</option>)}
-          </select>
+          </Select>
           {current?.mp4_rel && (
             <video ref={video} key={current.mp4_rel} className="moment-video" controls preload="metadata"
               src={mediaUrl(slug, current.mp4_rel)}

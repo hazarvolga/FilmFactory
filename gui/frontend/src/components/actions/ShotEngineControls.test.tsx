@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StoryboardData } from '../../types';
 import { ShotEngineControls } from './ShotEngineControls';
+import { secimYap } from '../../test-utils/select';
 
 const { subscribeJobLogsMock } = vi.hoisted(() => ({
   subscribeJobLogsMock: vi.fn(),
@@ -67,7 +68,7 @@ describe('ShotEngineControls', () => {
     );
 
     const kameraSelect = screen.getByLabelText('sc01_sh01 3B kamera');
-    await userEvent.selectOptions(kameraSelect, 'dolly');
+    await secimYap(userEvent, kameraSelect, 'dolly');
 
     await waitFor(() => {
       expect(notify).toHaveBeenCalledWith('Sunucu 3B parametreyi reddetti');
@@ -165,7 +166,7 @@ describe('ShotEngineControls', () => {
 
     await userEvent.type(baslikInput, 'MERIDIAN TOWER');
     await userEvent.type(altInput, '48 Kat · Karma Yapı');
-    await userEvent.selectOptions(konumSelect, 'sag');
+    await secimYap(userEvent, konumSelect, 'sag');
     await userEvent.click(screen.getByRole('button', { name: /Yazıyı kaydet/i }));
 
     await waitFor(() => {

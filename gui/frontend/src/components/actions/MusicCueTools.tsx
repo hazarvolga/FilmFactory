@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../../api';
 import type { CueItem, MusicData } from '../../types';
+import { Select } from '../ui/Select';
 
 interface Props {
   slug: string;
@@ -67,11 +68,11 @@ export function MusicCueTools({ slug, cue, notify, onMusic, onJobStarted }: Prop
       </div>
       <details className="niyet-more">
         <summary>Bir araligi yeniden boya (repaint)</summary>
-        <select className="input-field" value={repaint.dosya} aria-label="Repaint adayi"
-          onChange={(e) => setRepaint({ ...repaint, dosya: e.target.value })}>
+        <Select className="input-field" value={repaint.dosya} aria-label="Repaint adayi"
+          onChange={(v) => setRepaint({ ...repaint, dosya: v })}>
           <option value="">Aday secin</option>
           {files.map((a) => <option key={a.rel_path} value={a.rel_path}>{a.name}</option>)}
-        </select>
+        </Select>
         <div className="actions-row">
           <input className="input-field" inputMode="decimal" placeholder="bas (sn)" aria-label="Baslangic saniyesi"
             value={repaint.bas} onChange={(e) => setRepaint({ ...repaint, bas: e.target.value })} />

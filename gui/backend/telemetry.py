@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 
 from .config import MLX_SERVE_URL, mlx_rss_limit_gb
-from .guards import gpu_coordinator
+from .guards import H3_MIN_FREE_GB, LIGHT_MIN_FREE_GB, MLX_HOLD_HINT, gpu_coordinator
 
 logger = logging.getLogger(__name__)
 
@@ -126,12 +126,18 @@ def read_macos_ram() -> dict[str, Any]:
         logger.debug("ps mlx-serve scan failed: %s", exc)
 
     mlx_limit = mlx_rss_limit_gb()
-    preflight_ok = available_gb >= 24.0 and mlx_rss_gb <= mlx_limit
+    preflight_ok = available_gb >= H3_MIN_FREE_GB and mlx_rss_gb <= mlx_limit
+    light_ok = available_gb >= LIGHT_MIN_FREE_GB
     warning = None
     if not preflight_ok:
         warning = (
-            f"Bos RAM {available_gb:.1f} GB (min 24 GB) · MLX-Serve {mlx_rss_gb:.1f} GB (maks {mlx_limit:g} GB)"
+            f"H3 kurali: Bos RAM {available_gb:.1f} GB (min {H3_MIN_FREE_GB:g} GB) · "
+            f"MLX-Serve {mlx_rss_gb:.1f} GB (maks {mlx_limit:g} GB)"
         )
+        if mlx_rss_gb > mlx_limit:
+            warning += f". {MLX_HOLD_HINT}"
+        if light_ok:
+            warning += f". H3 disi isler (muzik, kod, gorsel) icin hafif kural (min {LIGHT_MIN_FREE_GB:g} GB) gecerli ve saglanıyor."
 
     return {
         "total_gb": total_gb,
@@ -140,6 +146,7 @@ def read_macos_ram() -> dict[str, Any]:
         "mlx_serve_rss_gb": mlx_rss_gb,
         "mlx_serve_pid": mlx_pid,
         "h3_preflight_ok": preflight_ok,
+        "light_preflight_ok": light_ok,
         "h3_warning": warning,
     }
 

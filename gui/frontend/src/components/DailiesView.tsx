@@ -3,6 +3,7 @@ import { apiFetch, mediaUrl } from '../api';
 import type { DailiesData } from '../types';
 import { TakeSplitTools } from './actions/TakeSplitTools';
 import { RecoveryPanel } from './RecoveryPanel';
+import { Select } from './ui/Select';
 
 interface Props {
   slug: string;
@@ -188,11 +189,11 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
         <div className="actions-row" style={{ flexWrap: 'wrap' }}>
           {allGroups.length > 0 && (
             <>
-              <select
+              <Select
                 className="input-field"
                 style={{ width: 'auto', minWidth: 120, padding: '4px 8px', fontSize: 12 }}
                 value={selectedUploadShot}
-                onChange={(e) => setUploadShot(e.target.value)}
+                onChange={(v) => setUploadShot(v)}
                 aria-label="Harici take planı"
               >
                 {allGroups.map((g) => (
@@ -200,19 +201,19 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
                     {g.shot_id}
                   </option>
                 ))}
-              </select>
-              <select
+              </Select>
+              <Select
                 className="input-field"
                 style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
                 value={uploadSource}
-                onChange={(e) => setUploadSource(e.target.value)}
+                onChange={(v) => setUploadSource(v)}
                 aria-label="Harici kaynak"
               >
                 <option value="higgsfield">Higgsfield</option>
                 <option value="flow">Google Flow</option>
                 <option value="kling">Kling</option>
                 <option value="harici">Harici .mp4</option>
-              </select>
+              </Select>
               <label
                 className="btn btn-sm"
                 style={{ cursor: busy ? 'not-allowed' : 'pointer' }}

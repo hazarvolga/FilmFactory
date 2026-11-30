@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { CharacterKind } from './CharacterKind';
+import { secimYap } from '../../test-utils/select';
 
 describe('CharacterKind', () => {
   it('seçilen türü sunucuya yazar ve listeyi yeniler', async () => {
@@ -13,7 +14,7 @@ describe('CharacterKind', () => {
     const onChanged = vi.fn(async () => {});
     render(<CharacterKind slug="film" id="kitten" tur="hayvan" acik={false} disabled={false} notify={vi.fn()} onChanged={onChanged} />);
     expect(screen.getByText(/Tariften çıkarıldı/)).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText('Karakter türü'), 'yaratik');
+    await secimYap(userEvent, screen.getByLabelText('Karakter türü'), 'yaratik');
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(cagrilar[0].url).toMatch(/cast\/characters\/kitten\/kind$/);
     expect(cagrilar[0].body).toEqual({ tur: 'yaratik' });

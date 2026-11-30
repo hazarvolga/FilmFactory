@@ -238,7 +238,7 @@ def test_durak2_full_pipeline_mocked(tmp_path):
     # Dry-run returns planned commands + GPU estimate
     rc_dry, r_dry = oto.baslat(film, durak=2, dry_run=True, katman="taslak")
     assert rc_dry == 0
-    assert r_dry["gpu_tahmin_dk"] == 1.7
+    assert r_dry["gpu_tahmin_dk"] == round(1.7 + oto.MUZIK_ADAY * oto.MUZIK_ADAY_DK, 1)  # H3 plani + 1 muzik cue (F14)
     assert any(x["adim"] == "h3_cekim" for x in r_dry["calistirilan"])
     assert any("--katman-bindir" in x["komut"] for x in r_dry["calistirilan"] if x["adim"] == "kurgu")
 
@@ -335,3 +335,32 @@ def test_durak3_master_qc_and_lisans_warning(tmp_path):
     assert len(rapor["uyarilar"]) == 1
     assert any((film / "08_teslim" / "masters").glob("oto-deneme_1080p_*_LOOK0.mp4"))
     assert (film / "08_teslim" / "LICENSE_REPORT.md").exists()
+
+
+def test_durak2_dry_run_muzik_gpu_tahmini_f14(tmp_path):
+    """F14: yalniz muzik cue'su varken dry-run 'GPU gerektiren adim yok' dememeli; ACE-Step sayilmali."""
+    film = _seed_film(tmp_path, h3_ok=True)
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    sl["shots"] = [{"id": "sc01_sh01", "engine": "kod", "duration_s": 3.0}]
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
+    (film / "06_ses" / "cue_sheet.json").write_text(
+        json.dumps({"cues": [{"id": "1M1", "tema": "A", "giris": 0, "cikis": 7, "adaylar": [], "secili": None},
+                             {"id": "1M2", "tema": "A", "giris": 7, "cikis": 14, "adaylar": [], "secili": None}]}),
+        encoding="utf-8")
+    rc, r = oto.baslat(film, durak=2, dry_run=True, katman="taslak")
+    assert rc == 0
+    beklenen = round(2 * oto.MUZIK_ADAY * oto.MUZIK_ADAY_DK, 1)
+    assert r["gpu_tahmin_dk"] == beklenen > 0
+    assert "GPU gerektiren adim yok" not in r["ozet"]
+    assert "ACE-Step muzik: 2 cue" in r["ozet"]
+    assert any("ACE-Step" in k for k in r["gpu_kalemleri"])
+
+
+def test_durak2_dry_run_gpu_yoksa_durust_metin_f14(tmp_path):
+    film = _seed_film(tmp_path, h3_ok=True)
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    sl["shots"] = [{"id": "sc01_sh01", "engine": "kod", "duration_s": 3.0}]
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
+    rc, r = oto.baslat(film, durak=2, dry_run=True, katman="taslak")
+    assert r["gpu_tahmin_dk"] == 0.0 and r["gpu_kalemleri"] == []
+    assert "GPU gerektiren adim yok" in r["ozet"]

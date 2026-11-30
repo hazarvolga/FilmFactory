@@ -28,8 +28,10 @@ def test_glb_discovery_prioritizes_shot_linked_assets(tmp_path):
     shot = {"id": "sc01_sh01", "props": ["white_sahin"], "characters": ["zombie"]}
     found = s3d.glb_varliklari_bul(tmp_path, shot)
     names = [x["ad"] for x in found]
-    assert names[:2] == ["white_sahin", "zombie"]
-    assert "other_box" in names
+    assert names == ["white_sahin", "zombie"]      # plan baska varliga basvurmaz: ilgisiz model yuklenmez
+    assert "other_box" not in names
+    # plan hicbir varliga basvurmazsa eski davranis: tum modeller
+    assert {x["ad"] for x in s3d.glb_varliklari_bul(tmp_path, {"id": "x"})} == {"other_box", "white_sahin", "zombie"}
 
 
 @pytest.mark.three_gerekli

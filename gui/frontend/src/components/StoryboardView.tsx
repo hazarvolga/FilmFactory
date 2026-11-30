@@ -11,6 +11,7 @@ import { useShotOrder } from '../hooks/useShotOrder';
 import { KeyframeGenerate } from './actions/KeyframeGenerate';
 import { ShotContinuityChips } from './actions/ShotContinuityChips';
 import { ShotEngineControls } from './actions/ShotEngineControls';
+import { Select } from './ui/Select';
 
 interface Props {
   slug: string;
@@ -550,10 +551,10 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                   </div>
                   <div className="shot-file">
                     {shot.candidates.length > 1 ? (
-                      <select className="shot-file-select mono" aria-label={`${shot.id} aktif keyframe`}
-                        value={shot.keyframe || ''} onChange={(e) => selectCandidate(shot, e.target.value)}>
+                      <Select className="shot-file-select mono" aria-label={`${shot.id} aktif keyframe`}
+                        value={shot.keyframe || ''} onChange={(v) => selectCandidate(shot, v)}>
                         {shot.candidates.map((c) => <option key={c.rel_path} value={c.rel_path}>{c.name}</option>)}
-                      </select>
+                      </Select>
                     ) : (
                       <span className="mono">
                         {shot.candidates[0]?.name

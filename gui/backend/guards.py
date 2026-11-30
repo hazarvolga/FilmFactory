@@ -397,19 +397,50 @@ def unload_mlx_and_wait(max_wait_s: float = 5.0) -> dict[str, Any]:
     return {"unloaded": unloaded, "count": len(unloaded)}
 
 
-def check_ram_preflight(telemetry: dict[str, Any]) -> None:
-    """Enforces 48 GB Unified Memory safety before MiniMax H3 shoots."""
+H3_MIN_FREE_GB = 24.0       # MiniMax H3 cekimi: en az bu kadar bos RAM
+LIGHT_MIN_FREE_GB = 8.0     # H3 disi GPU/MLX isleri (muzik, gorsel model, kod render): daha hafif esik
+MLX_HOLD_HINT = (
+    "MLX-Serve sureci modeller bosaltilsa bile tampon bellek tutar; "
+    "serbest birakmak icin MLX-Serve uygulamasindan yeniden baslatin."
+)
+
+
+def film_has_h3_shots(film_dir: Path) -> bool:
+    """True when the film plans H3 shots (engine missing = h3). No readable/empty shot list counts as H3, as in the skill. Read-only."""
+    try:
+        data = json.loads((Path(film_dir) / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    shots = data.get("shots") if isinstance(data, dict) else None
+    if not isinstance(shots, list) or not shots:
+        return True
+    return any(isinstance(s, dict) and str(s.get("engine") or "h3").lower() == "h3" for s in shots)
+
+
+def check_ram_preflight(telemetry: dict[str, Any], *, h3: bool = True) -> None:
+    """48 GB Unified Memory safety. h3=True keeps the strict MiniMax H3 rule; h3=False uses the light rule."""
     ram = telemetry.get("ram", {})
     avail = float(ram.get("available_gb", 0.0))
     mlx_rss = float(ram.get("mlx_serve_rss_gb", 0.0))
+    if not h3:
+        if avail < LIGHT_MIN_FREE_GB:
+            raise HTTPException(
+                status_code=412,
+                detail=(
+                    f"Bellek On Kontrolu (hafif kural, H3 disi is) basarisiz: Kullanilabilir RAM {avail:.1f} GB "
+                    f"(en az {LIGHT_MIN_FREE_GB:g} GB gerekir), MLX-Serve bellegi {mlx_rss:.1f} GB. "
+                    "Bu is H3 cekimi icermedigi icin 24 GB esigi uygulanmadi. " + MLX_HOLD_HINT
+                ),
+            )
+        return
     mlx_limit = mlx_rss_limit_gb()
-    if avail < 24.0 or mlx_rss > mlx_limit:
+    if avail < H3_MIN_FREE_GB or mlx_rss > mlx_limit:
         raise HTTPException(
             status_code=412,
             detail=(
-                f"48 GB Bellek On Kontrolu basarisiz: Kullanilabilir RAM {avail:.1f} GB "
-                f"(en az 24.0 GB gerekir), MLX-Serve bellegi {mlx_rss:.1f} GB (en fazla {mlx_limit:g} GB). "
-                "MiniMax H3 cekimi oncesi 'MLX Modellerini Bosalt ve Tekrar Kontrol Et' butonuna basin."
+                f"48 GB Bellek On Kontrolu basarisiz (H3 kurali): Kullanilabilir RAM {avail:.1f} GB "
+                f"(en az {H3_MIN_FREE_GB:.1f} GB gerekir), MLX-Serve bellegi {mlx_rss:.1f} GB (en fazla {mlx_limit:g} GB). "
+                "MiniMax H3 cekimi oncesi 'MLX Modellerini Bosalt ve Tekrar Kontrol Et' butonuna basin. " + MLX_HOLD_HINT
             ),
         )
 

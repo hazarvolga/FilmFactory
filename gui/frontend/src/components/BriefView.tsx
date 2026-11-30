@@ -10,7 +10,8 @@ import { ModelsCard } from './ModelsCard';
 import { StoryPanel } from './StoryPanel';
 import { HikayeUst } from './brief/HikayeUst';
 import { slugify, uniqueId } from '../lib/cast';
-import type { OneriKaynak, Story, Suggestion } from '../lib/story';
+import type { OneriKaynak, SosyalUygulama, Story, Suggestion } from '../lib/story';
+import { sosyalUygulamaMetni } from '../lib/briefTemel';
 
 interface Props {
   slug: string;
@@ -18,6 +19,8 @@ interface Props {
   refreshTick?: number;
   onMode: (mode: 'brief' | 'mimari') => void;
   onSaved: () => void;
+  /** Pilot çubuğunun kendiliğinden yenilenmesi için: anlatım, hikâye ya da motor/şablon değişti (sekmeyi yeniden yüklemeden). */
+  onPilotChanged?: () => void;
   notify: (msg: string) => void;
 }
 
@@ -46,7 +49,7 @@ const BRIEF_TABS: { id: BriefTab; label: string }[] = [
   { id: 'lisans', label: 'Yayın & Lisans' },
 ];
 
-export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify }: Props) {
+export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilotChanged, notify }: Props) {
   const [activeTab, setActiveTab] = useState<BriefTab>('temel');
   const [briefMd, setBriefMd] = useState('');
   const [territoryText, setTerritoryText] = useState('TR');
@@ -62,6 +65,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
   const [storyMeta, setStoryMeta] = useState<Story | null>(null);
   const [senaryoHash, setSenaryoHash] = useState('');
   const [oneriKaynak, setOneriKaynak] = useState<OneriKaynak | null>(null);
+  const [sosyalDurum, setSosyalDurum] = useState<{ metin: string; uyari: boolean }>({ metin: '', uyari: false });
+  const sonHikayeImza = useRef<string | null>(null);
   const [saved, setSaved] = useState({ brief: '', territory: 'TR', h3: false, cont: '{}', anlatim: '' });
   const dirtyRef = useRef({ brief: false, cont: false });
   const lastSlug = useRef(slug);
@@ -74,7 +79,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
     let cancelled = false;
     const slugChanged = lastSlug.current !== slug;
     lastSlug.current = slug;
-    if (slugChanged) setActiveTab('temel');
+    if (slugChanged) { setActiveTab('temel'); setSosyalDurum({ metin: '', uyari: false }); sonHikayeImza.current = null; }
     Promise.all([
       apiFetch<BriefPayload>(`/api/projects/${slug}/brief`),
       apiFetch<{ continuity: Record<string, unknown> }>(`/api/projects/${slug}/continuity`),
@@ -125,7 +130,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
       const bolge = parseBrief(briefMd).find((r) => r.key === 'bolge');
       const md = bolge ? serializeBrief(briefMd, { [bolge.index]: territory.join(', ') }) : briefMd;
       setBriefMd(md);
-      const res = await apiFetch<{ brief: BriefPayload; state: { aspect: string } }>(`/api/projects/${slug}/brief`, {
+      const res = await apiFetch<{ brief: BriefPayload; state: { aspect: string }; sosyal_uygulama?: SosyalUygulama }>(`/api/projects/${slug}/brief`, {
         method: 'PUT',
         body: JSON.stringify({
           brief_md: md,
@@ -140,8 +145,12 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
       notify('Brief kaydedildi (.bak yedeği alındı).');
       // Temel bilgiler değişmiş olabilir: sunucu temel_hash'i yenilesin, bayat uyarısı güncellensin.
       void apiFetch<Story>(`/api/projects/${slug}/story`).then(setStoryMeta).catch(() => undefined);
+      // Sosyal medya: en-boy ve boş satırları sunucu uyguladı; sonucu tek satırda göster, en-boyu ayrıca değiştirmeye çalışma.
+      setSosyalDurum(res.sosyal_uygulama
+        ? { metin: sosyalUygulamaMetni(res.sosyal_uygulama), uyari: !res.sosyal_uygulama.uygulandi }
+        : { metin: '', uyari: false });
       const wanted = aspectFromBrief(md);
-      if (wanted && wanted !== res.state.aspect) {
+      if (!res.sosyal_uygulama && wanted && wanted !== res.state.aspect) {
         try {
           await apiFetch(`/api/projects/${slug}/aspect`, { method: 'PUT', body: JSON.stringify({ aspect: wanted }) });
           setProjectAspect(wanted);
@@ -204,6 +213,15 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
     } catch {
       notify('Süreklilik dosyası okunamadı; önce Görsel süreklilik sekmesini kontrol edin.');
     }
+  };
+
+  /** Hikâye zinciri yazıldı (sinopsis, senaryo, sahne, plan-içe-aktar): özet imzası değiştiyse pilot bir kez yenilenir. İlk okuma sayılmaz. */
+  const hikayeDegisti = (st: Story) => {
+    setStoryMeta(st);
+    const imza = [st.sinopsis?.durum, st.sinopsis?.zaman, st.senaryo?.durum, st.senaryo?.sahne, st.senaryo?.zaman, st.sahneler?.length].join('|');
+    const onceki = sonHikayeImza.current;
+    sonHikayeImza.current = imza;
+    if (onceki !== null && onceki !== imza) onPilotChanged?.();
   };
 
   const wantedAspect = aspectFromBrief(briefMd);
@@ -422,8 +440,14 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
               oneriKaynak={oneriKaynak}
               onOneriKaynak={(k) => { setOneriKaynak(k); setSenaryoHash(k.hash); }}
               anlatimTur={storyMeta?.anlatim_tur ?? null}
-              onAnlatimTur={(t) => setStoryMeta((m) => (m ? { ...m, anlatim_tur: t } : m))}
-              onAnlatimKaydedildi={() => { void apiFetch<Story>(`/api/projects/${slug}/story`).then(setStoryMeta).catch(() => undefined); }}
+              onAnlatimTur={(t) => { setStoryMeta((m) => (m ? { ...m, anlatim_tur: t } : m)); onPilotChanged?.(); }}
+              onAnlatimKaydedildi={() => {
+                void apiFetch<Story>(`/api/projects/${slug}/story`).then(setStoryMeta).catch(() => undefined);
+                onPilotChanged?.();
+              }}
+              sosyalProfil={storyMeta?.sosyal_profil ?? null}
+              sosyalDurum={sosyalDurum.metin}
+              sosyalDurumUyari={sosyalDurum.uyari}
               territoryText={territoryText}
               onTerritory={setTerritoryText}
             />
@@ -473,7 +497,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
             <details className="panel brief-models-details">
               <summary>Makine Model Seçimleri (Kurulum sayfasıyla ortak · isteğe bağlı)</summary>
               <div style={{ marginTop: 12 }}>
-                <ModelsCard notify={notify} />
+                <ModelsCard notify={notify} onSaved={onPilotChanged} />
               </div>
             </details>
           </div>
@@ -490,7 +514,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
             onAddEntity={addEntity}
             onGoContinuity={() => onMode('mimari')}
             onChanged={onSaved}
-            onStory={setStoryMeta}
+            onStory={hikayeDegisti}
           />
         </div>
       </div>

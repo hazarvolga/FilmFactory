@@ -88,7 +88,7 @@ describe('Senaryodan öner', () => {
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
-    await waitFor(() => expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveValue('murch'));
+    await waitFor(() => expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('data-value', 'murch'));
     expect(screen.getByLabelText('Zorunlu içerik')).toHaveValue('kahve fincanı');
     expect(screen.getByLabelText('Ses')).toHaveValue('anlatım yok');
     expect(screen.getByLabelText('Müzik')).toHaveValue('sakin piyano');

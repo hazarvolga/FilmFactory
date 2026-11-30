@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from ..brief_draft import _ortak  # noqa: F401  (puts the skill scripts on sys.path)
 from ..config import H3_FORBIDDEN_TERRITORIES
 from ..guards import get_project_dir
 from ..readers import (
@@ -16,6 +17,8 @@ from ..readers import (
     film_uses_h3,
 )
 from ._io import atomic_write_json, atomic_write_text
+
+import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
 
 # Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
 # Formun yukleme anindaki eski kopyasi bunlari bilmez: korunmazsa her form kaydi (ornegin "referans uret") alanlari siler
@@ -69,7 +72,10 @@ def save_brief(
     sl["territory"] = clean_ter
     sl["h3_lisans_kabul"] = bool(h3_lisans_kabul)
     atomic_write_json(sl_path, sl)
-    return {"ok": True, "territory": clean_ter, "h3_lisans_kabul": bool(h3_lisans_kabul)}
+    # Tur=Sosyal medya: en-boy, Platform satiri ve sure otomatik (kare/take varsa dokunmaz, nedeni doner; kilitler yukarida birakildi)
+    sosyal = _brief_temel.sosyal_uygula(film_dir)
+    return {"ok": True, "territory": clean_ter, "h3_lisans_kabul": bool(h3_lisans_kabul),
+            **({"sosyal_uygulama": sosyal} if sosyal is not None else {})}
 
 
 def save_aspect(slug: str, aspect: str) -> dict[str, Any]:

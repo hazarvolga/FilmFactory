@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { YOL_ETIKET, type SkeletonInfo } from '../../lib/cast';
+import { Select } from '../ui/Select';
 
 const ETIKET: Record<string, string> = {
   direk_sayisi: 'Direk sayısı', top_sirasi: 'Top sırası', top_adedi: 'Sıra başına top deliği', kic_fener: 'Kıç feneri',
@@ -23,9 +24,9 @@ export function SkeletonPanel({ info, kilit, onYol, onParam }: Props) {
     <div className="struct-card skeleton-panel">
       <strong>Referans yolu</strong>
       <span className="hint">{info.aile}: yapı (direk, seren, ratline, top sırası, kıç) kodla kurulur, görsel model yalnız boyar. İnternet gerekmez.</span>
-      <select className="input-field" aria-label="Referans yolu" value={info.referans_yolu} disabled={kilit} onChange={(e) => onYol(e.target.value)}>
+      <Select className="input-field" aria-label="Referans yolu" value={info.referans_yolu} disabled={kilit} onChange={(v) => onYol(v)}>
         {Object.entries(YOL_ETIKET).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-      </select>
+      </Select>
       {iskeletDusecek && <p className="hint warn-text">İskelet şu an kullanılamıyor ({info.hazir.neden}); sahne karesine düşer.</p>}
       <div className="skeleton-params">
         {Object.entries(info.sinirlar).map(([ad, [alt, ust]]) => (

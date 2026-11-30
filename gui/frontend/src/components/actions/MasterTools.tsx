@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../../api';
 import type { MasterData } from '../../types';
+import { Select } from '../ui/Select';
 
 // finish.py PRESETS
 const PRESETS = ['youtube_4k', 'youtube_4k_21x9', 'youtube_2k_21x9', 'youtube_1080', 'vimeo_master',
@@ -56,17 +57,17 @@ export function MasterTools({ slug, master, notify, onJobStarted, onDone }: Prop
         <button className="btn btn-sm" onClick={() => setConfirm('conform')}>4K conform (eksik 4K&apos;leri üret)</button>
       </div>
       <div className="actions-row" style={{ marginTop: 10 }}>
-        <select className="input-field" value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Kaynak master">
+        <Select className="input-field" value={src} onChange={(v) => setSrc(v)} aria-label="Kaynak master">
           <option value="">Kaynak master seçin</option>
           {master.masters.map((m) => <option key={m.rel_path} value={m.rel_path}>{m.name}</option>)}
           {(master.rough_cuts || []).map((r) => (
             <option key={r.rel_path} value={r.rel_path}>Kaba Kurgu · {r.name}</option>
           ))}
-        </select>
-        <select className="input-field mono" style={{ width: 170 }} value={preset} onChange={(e) => setPreset(e.target.value)}
+        </Select>
+        <Select className="input-field mono" style={{ width: 170 }} value={preset} onChange={(v) => setPreset(v)}
           aria-label="Export preset">
           {[...new Set([master.default_preset, ...PRESETS])].map((p) => <option key={p} value={p}>{p}</option>)}
-        </select>
+        </Select>
         <button className="btn btn-sm" disabled={!src || !preset.trim()} onClick={() => setConfirm('export')}>Export</button>
       </div>
       {outRel && <p className="hint mono">Çıktı: {outRel}</p>}

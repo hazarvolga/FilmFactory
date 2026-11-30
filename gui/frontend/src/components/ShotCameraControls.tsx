@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 import type { ShotItem } from '../types';
+import { Select } from './ui/Select';
 
 interface Props {
   slug: string;
@@ -17,7 +18,7 @@ const SECENEK = {
 const ETIKET = { size: 'Ölçek', angle: 'Açı', move: 'Kamera Hareketi' } as const;
 type Alan = keyof typeof SECENEK;
 
-/** Shot size, angle and camera move (English prompt fields). Real <select> dropdowns so all presets stay visible. */
+/** Shot size, angle and camera move (English prompt fields). Real Select dropdowns so all presets stay visible. */
 export function ShotCameraControls({ slug, shot, notify, onSaved }: Props) {
   const [deger, setDeger] = useState({ size: shot.size || '', angle: shot.angle || '', move: shot.move || '' });
   const [busy, setBusy] = useState(false);
@@ -52,15 +53,15 @@ export function ShotCameraControls({ slug, shot, notify, onSaved }: Props) {
           return (
             <div key={k} className="brief-field">
               <label htmlFor={`kam-${shot.id}-${k}`}>{ETIKET[k]}</label>
-              <select
+              <Select
                 id={`kam-${shot.id}-${k}`}
                 className="input-field"
                 value={cur}
-                onChange={(e) => setDeger({ ...deger, [k]: e.target.value })}
+                onChange={(v) => setDeger({ ...deger, [k]: v })}
               >
                 <option value="">Seçiniz...</option>
                 {opts.map((o) => <option key={o} value={o}>{o}</option>)}
-              </select>
+              </Select>
             </div>
           );
         })}

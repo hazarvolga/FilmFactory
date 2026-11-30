@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../../api';
 import type { AudioData } from '../../types';
+import { Select } from '../ui/Select';
 
 interface Props {
   slug: string;
@@ -83,9 +84,9 @@ export function AudioTools({ slug, audio, notify, onAudio }: Props) {
           </ul>
         )}
         <div className="actions-row" style={{ marginTop: 8 }}>
-          <select className="input-field" value={ortam} onChange={(e) => setOrtam(e.target.value)} aria-label="Ortam">
+          <Select className="input-field" value={ortam} onChange={(v) => setOrtam(v)} aria-label="Ortam">
             {ORTAMLAR.map((o) => <option key={o} value={o}>{o}</option>)}
-          </select>
+          </Select>
           <input className="input-field" style={{ width: 80 }} value={lufs} onChange={(e) => setLufs(e.target.value)}
             aria-label="Hedef LUFS" inputMode="decimal" />
           <button className="btn btn-sm" disabled={!files.length || busy || !lufsOk} onClick={treat}>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch, subscribeJobLogs } from '../../api';
 import type { MasterData } from '../../types';
+import { Select } from '../ui/Select';
 
 interface Props {
   slug: string;
@@ -64,18 +65,18 @@ export function InterpTools({ slug, master, notify, onJobStarted, onDone }: Prop
     <section className="panel" style={{ marginBottom: 16 }} aria-label="Akıcılaştırma">
       <div className="panel-title"><span>Akıcılaştırma (ara kare)</span></div>
       <div className="actions-row">
-        <select className="input-field" value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Akıcılaştırılacak video" disabled={busy}>
+        <Select className="input-field" value={src} onChange={(v) => setSrc(v)} aria-label="Akıcılaştırılacak video" disabled={busy}>
           {sources.length === 0 && <option value="">Kaynak video bulunamadı</option>}
           {sources.map((s) => <option key={s.rel} value={s.rel}>{s.label}</option>)}
-        </select>
-        <select className="input-field mono" style={{ width: 110 }} value={fps} onChange={(e) => setFps(Number(e.target.value))}
+        </Select>
+        <Select className="input-field mono" style={{ width: 110 }} value={String(fps)} onChange={(v) => setFps(Number(v))}
           aria-label="Hedef kare hızı" disabled={busy}>
           {FPS_OPTIONS.map((f) => <option key={f} value={f}>{f} fps</option>)}
-        </select>
-        <select className="input-field" style={{ width: 260 }} value={engine} onChange={(e) => setEngine(e.target.value)}
+        </Select>
+        <Select className="input-field" style={{ width: 260 }} value={engine} onChange={(v) => setEngine(v)}
           aria-label="Akıcılaştırma motoru" disabled={busy}>
           {ENGINES.map((en) => <option key={en.value} value={en.value}>{en.label}</option>)}
-        </select>
+        </Select>
         <button className="btn btn-sm btn-primary" onClick={handleStart} disabled={busy || !src}>
           {busy ? 'Çalışıyor…' : 'Akıcılaştır'}
         </button>

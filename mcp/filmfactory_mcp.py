@@ -263,6 +263,14 @@ def plan_ayarla(
     `anim_baslangic_s` (GLB animasyonunun plan başındaki saniyesi; verilmezse animasyon 0'dan döner),
     `anim_klip` (auto, walk, run, idle), `suru_sayisi` (1-24), `ortam_son` (plan boyunca ışığın
     geçeceği ortam; yalnız yuksek_yapi kadrajında).
+    Ana nesne (planın ilk nesnesi) için: `nesne_renk` (`#ff7a1a` ya da turuncu/orange, kirmizi/red, mavi/blue,
+    yesil/green, sari/yellow, mor/purple, pembe/pink, beyaz/white, siyah/black, gri/gray, turkuaz/cyan, altin/gold),
+    `emisyon` (0-5: nesne ışır ve çevresine nokta ışık verir), `hareket` (sabit, yukselme, alcalma, yorunge) ve
+    `hareket_mesafe` (metre, varsayılan 1,5; hareket plan süresince yumuşak geçişle uygulanır). Geçersiz değer 422 verir.
+
+    Sahne yalnız planın başvurduğu (props/characters/location) varlıkların .glb dosyasını yükler. `kod_sablon`
+    verilmezse motor `kod` iken şablon otomatik seçilir (planlı varlığın .glb'si varsa `sahne3d`, yoksa `pafta`);
+    yanıtta `kod_sablon` (geçerli), `kod_sablon_acik`, `kod_sablon_otomatik` ve `kod_sablonlar` döner.
 
     `yazi` planın kinetik yazı bindirmesidir: `{"baslik": ..., "alt": ..., "konum": "sol"|"sag"}`.
     Yazı kenar üçte bire oturur, modelin üstüne binmez; boş sözlük `{}` yazıyı kaldırır. Metinde uzun tire olmaz.
@@ -526,6 +534,29 @@ def polyhaven_ice_aktar(
         json_body={"asset_id": asset_id, "tur": tur, "cozunurluk": cozunurluk},
         timeout=300.0,
     )
+
+
+@mcp.tool()
+def sosyal_taslak(
+    slug: str,
+    hesap_id: int,
+    kind: Literal["post", "video", "reel", "short"] = "video",
+    govde: str = "",
+    planli_zaman: str = "",
+    dry_run: bool = True,
+    onay: bool = False,
+) -> dict[str, Any]:
+    """Sosyal Merkez'e yalnız TASLAK gönderir; yayınlamaz, zamanlamaz, onaylamaz.
+
+    Dış sisteme yazar: yönetmenin onayı gerekir. Varsayılan `dry_run=True` (önizleme, hiçbir şey yazılmaz).
+    Gerçek taslak için `dry_run=False` VE `onay=True` birlikte gerekir; `onay` yalnız yönetmen açıkça evet dedikten sonra verilir.
+    Boş `govde` ise filmin varsayılan açıklaması kullanılır. Ön koşullar (master, lisans raporu, AI/telif beyanı) yoksa 412 döner.
+    """
+    govde = govde.strip() or _api("GET", f"/api/projects/{slug}/sosyal/hazirlik", timeout=30.0).get("govde", "")
+    body: dict[str, Any] = {"hesap_id": hesap_id, "kind": kind, "govde": govde, "dry_run": dry_run, "onay": onay}
+    if planli_zaman:
+        body["planli_zaman"] = planli_zaman
+    return _api("POST", f"/api/projects/{slug}/sosyal/taslak", json_body=body, timeout=60.0)
 
 
 def main() -> None:

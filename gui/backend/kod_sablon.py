@@ -1,0 +1,44 @@
+"""Kod motoru sablon secimi: skill'in `kod.sablon_sec` / `_kod_sahne3d` kodunun ince sarmalayicisi (tek dogruluk kaynagi)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+
+from .config import SINEMA_PY
+
+if str(SINEMA_PY.parent) not in sys.path:
+    sys.path.insert(0, str(SINEMA_PY.parent))
+import _kod_sahne3d  # skill module
+import kod as _kod  # skill module
+
+KOD_SABLONLAR: tuple[str, ...] = tuple(_kod.SABLONLAR)
+
+
+def sablon_bilgisi(shot: dict[str, Any], film_dir: Path) -> dict[str, Any]:
+    """Planin kod sablonu API alanlari.
+
+    `kod_sablon`: gecerli sablon (acik secim ya da otomatik). `kod_sablon_acik`: kayitli acik secim ya da None.
+    `kod_sablon_otomatik`: True ise sablon planin varligina gore secildi (acik secim yok).
+    `kod_sablonlar`: secilebilir sablon adlari.
+    """
+    ham = shot.get("kod_sablon") or shot.get("sablon")
+    acik = str(ham) if ham and str(ham) in KOD_SABLONLAR else None
+    if acik is not None:
+        gecerli = acik
+    elif shot.get("engine") == "kod":
+        gecerli = _kod_sahne3d.sablon_otomatik(shot, film_dir)
+    else:
+        gecerli = "pafta"
+    return {
+        "kod_sablon": gecerli,
+        "kod_sablon_acik": acik,
+        "kod_sablon_otomatik": acik is None,
+        "kod_sablonlar": list(KOD_SABLONLAR),
+    }
+
+
+def nesne_ayarlari_dogrula(ham: dict[str, Any]) -> dict[str, Any]:
+    """sahne3d ana nesne alanlarini dogrular ve normallestirir (gecersiz -> ValueError)."""
+    return _kod_sahne3d.nesne_ayarlari_coz(ham)

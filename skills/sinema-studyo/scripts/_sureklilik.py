@@ -76,6 +76,9 @@ concrete and visual.
   Always say whether the place is open-air or enclosed and name its defining built parts (masts, rigging and open deck for a
   ship deck; stone walls for a tower); never describe a ship deck as a corridor or an enclosed hall.
 - time_of_day: each distinct time and weather.
+- REUSE: when the input has a REGISTERED block, every thing listed there is already in the film under that exact id (id = Turkish name).
+  If a character, place, object or time is the same thing as a registered one, use THAT id (never invent a second id for it, never
+  translate the id) and give it a full English description. Add a new id only for something that is not registered.
 - id: short lowercase snake_case (e.g. "rainy_kitchen", "early_morning_rain", "ifc_wireframe_model").
 - donem: ONE English line naming the era, place and look of the story world (e.g. "1670 Ottoman Istanbul, period-accurate
   costumes, architecture and objects, no modern elements"), or "" when the story is contemporary or the era is not stated.
@@ -139,11 +142,12 @@ def temiz_id(deger):
     return s[:40]
 
 
-def _girdi(brief_md, shots, anlatim=""):
+def _girdi(brief_md, shots, anlatim="", kayitli=""):
     planlar = [{k: s.get(k, "") for k in ("id", "purpose", "size", "location", "time", "characters", "lighting", "mood")}
                for s in shots]
     hikaye = f"STORY (director's own words):\n{anlatim.strip()[:MAX_ANLATIM]}\n\n" if anlatim.strip() else ""
-    metin = f"BRIEF:\n{brief_md.strip()}\n\n{hikaye}SHOTS:\n{json.dumps(planlar, ensure_ascii=False)}"
+    kayit = f"REGISTERED (reuse these exact ids):\n{kayitli.strip()}\n\n" if kayitli.strip() else ""
+    metin = f"BRIEF:\n{brief_md.strip()}\n\n{kayit}{hikaye}SHOTS:\n{json.dumps(planlar, ensure_ascii=False)}"
     return metin[:MAX_GIRDI + MAX_ANLATIM]
 
 
@@ -297,13 +301,13 @@ def _kapsa(oneri, uyarilar, eksik):
         uyarilar.append(f"{en}: hikayede gecen yaratik modelin onerisinde yok; gerekirse Sureklilik'ten elle ekleyin")
 
 
-def oner(brief_md, shots, gonder=None, anlatim=""):
+def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     """{oneri: {...}, uyarilar: [...]} doner; hicbir sey kaydetmez."""
     if not brief_md.strip():
         raise OneriHatasi(422, "Once brief'i doldurun; oneri briefden hazirlanir.")
     govde = {
         "model": _yorumcu._model(), "temperature": 0, "max_tokens": 2400,
-        "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _girdi(brief_md, shots, anlatim)}],
+        "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _girdi(brief_md, shots, anlatim, kayitli)}],
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "sureklilik_onerisi", "strict": True, "schema": SEMA}},
     }
@@ -611,11 +615,19 @@ def _sablon_kilit_mi(deger):
 
 
 def yaz(film, oneri, kaynak="otomatik"):
-    """Oneriyi continuity.json'a ekler: var olan kimlik ve yonetmenin ozel kilidi ASLA ezilmez; dokunulmamis sablon kilitleri guncellenir."""
+    """Oneriyi continuity.json'a ekler: var olan kimlik ve yonetmenin ozel kilidi ASLA ezilmez; dokunulmamis sablon kilitleri guncellenir.
+    Kayitli bir kimlikle ayni varlik olan (guclu kanit, `_kimlik.esles`) yeni kimlik EKLENMEZ (F13)."""
+    return yaz_ayrintili(film, oneri, kaynak)[0]
+
+
+def yaz_ayrintili(film, oneri, kaynak="otomatik"):
+    """(eklenen, es_sayilan): es_sayilan = [(grup, yeni_id, kayitli_id)] yeni kimligi kayitliyla ayni sayilip eklenmeyenler."""
+    import _kimlik
     film = Path(film)
     yol = film / "continuity.json"
     cont = _ortak.json_oku(yol, {}) or {}
     eklenen = []
+    es_sayilan = []
     yeni = dict(cont)
     tr_etiketler = oneri.get("tr_etiketler") if isinstance(oneri.get("tr_etiketler"), dict) else {}
     for g in GRUPLAR:
@@ -625,6 +637,13 @@ def yaz(film, oneri, kaynak="otomatik"):
             if oid in grup:
                 continue
             tr_metin = str(grup_tr.get(oid) or "").strip()
+            kayitli = next((k for k, v in grup.items() if isinstance(v, dict)
+                            and _kimlik.esles(k, v, oid, {"tr": tr_metin, "description": tarif})[0] == "kesin"), None)
+            if kayitli:
+                es_sayilan.append((g, oid, kayitli))
+                if _kimlik._terse_mi(grup[kayitli], kayitli):
+                    grup[kayitli] = {**grup[kayitli], "tarif_onceki": grup[kayitli].get("description", ""), "description": tarif}
+                continue
             grup[oid] = {"description": tarif, "kaynak": kaynak}
             if tr_metin:
                 grup[oid]["tr"] = tr_metin
@@ -661,7 +680,7 @@ def yaz(film, oneri, kaynak="otomatik"):
     if mevcut_ktr:
         yeni["kurallar_tr"] = mevcut_ktr
     _ortak.json_yaz(yol, yeni)
-    return eklenen
+    return eklenen, es_sayilan
 
 
 def senaryo_ozeti(film):

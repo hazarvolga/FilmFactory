@@ -22,6 +22,25 @@ ANIM_KLIPLER = ("auto", "walk", "run", "idle")
 # kamera modelin yuksekligine gore gezer, insan olceginde sokak lambalari eklenmez.
 KADRAJLAR = ("standart", "yuksek_yapi")
 ANIM_BASLANGIC_MAKS_S = 3600.0
+# Ana nesne (planin ilk nesnesi) icin renk, isima ve hareket
+HAREKETLER = ("sabit", "yukselme", "alcalma", "yorunge")
+EMISYON_MAKS = 5.0
+HAREKET_MESAFE_VARSAYILAN = 1.5
+HAREKET_MESAFE_MAKS = 50.0
+RENK_ADLARI = {
+    "turuncu": "#ff7a1a", "orange": "#ff7a1a",
+    "kirmizi": "#e02020", "red": "#e02020",
+    "mavi": "#2a6df4", "blue": "#2a6df4",
+    "yesil": "#22b04a", "green": "#22b04a",
+    "sari": "#ffd21a", "yellow": "#ffd21a",
+    "mor": "#8a3fd1", "purple": "#8a3fd1",
+    "pembe": "#ff6fae", "pink": "#ff6fae",
+    "beyaz": "#ffffff", "white": "#ffffff",
+    "siyah": "#111111", "black": "#111111",
+    "gri": "#808080", "gray": "#808080", "grey": "#808080",
+    "turkuaz": "#1fc7c7", "cyan": "#1fc7c7",
+    "altin": "#e6b422", "gold": "#e6b422",
+}
 DRACO_UZANTI = "KHR_draco_mesh_compression"
 DRACO_KOK = ("examples", "jsm", "libs", "draco", "gltf")
 
@@ -30,25 +49,35 @@ MAX_GLB = 6
 MAX_GLB_BYTES = 35 * 1024 * 1024
 
 
-def glb_varliklari_bul(film_dir, shot=None):
-    """Film klasorundeki .glb 3B modelleri oncelik sirasina gore listeler.
+def plan_varlik_adlari(shot):
+    """Planin basvurdugu varlik kimlikleri (props, characters, location), kucuk harfle."""
+    adlar = set()
+    if isinstance(shot, dict):
+        for k in ("props", "characters"):
+            for v in (shot.get(k) or []):
+                if str(v).strip():
+                    adlar.add(str(v).strip().lower())
+        if str(shot.get("location") or "").strip():
+            adlar.add(str(shot["location"]).strip().lower())
+    return adlar
 
-    Planda gecen props/characters/location adlariyla eslesen .glb'ler one alinir.
+
+def glb_varliklari_bul(film_dir, shot=None):
+    """Film klasorundeki .glb 3B modelleri listeler.
+
+    Plan bir varliga (props/characters/location) basvuruyorsa YALNIZ eslesen .glb'ler doner: projede ayni
+    varlik icin yinelenen model (ornegin turuncu_kure.glb + orange_sphere.glb) sahnede ikinci nesne olmaz.
+    Plan hicbir varliga basvurmuyorsa eski davranis: tum .glb'ler (rol sirasiyla).
     """
     film = Path(film_dir)
     ref_kok = film / "01_bible" / "referans"
     if not ref_kok.is_dir():
         return []
-    hedef_adlar = set()
-    if isinstance(shot, dict):
-        for k in ("props", "characters"):
-            for v in (shot.get(k) or []):
-                hedef_adlar.add(str(v).strip().lower())
-        if shot.get("location"):
-            hedef_adlar.add(str(shot["location"]).strip().lower())
+    hedef_adlar = plan_varlik_adlari(shot)
 
     bulunan = []
     gorulen = set()
+    gorulen_ad = set()
     gruplar = [("nesne", "object"), ("karakter", "character"), ("mekan", "location")]
     for klasor, rol in gruplar:
         for glb_dir in (ref_kok / klasor / "_glb", ref_kok / klasor):
@@ -59,6 +88,9 @@ def glb_varliklari_bul(film_dir, shot=None):
                     continue
                 gorulen.add(p.resolve())
                 stem_low = p.stem.lower()
+                if (rol, stem_low) in gorulen_ad:
+                    continue
+                gorulen_ad.add((rol, stem_low))
                 eslesti = any(h and (h in stem_low or stem_low in h) for h in hedef_adlar)
                 bulunan.append({
                     "ad": p.stem,
@@ -69,7 +101,21 @@ def glb_varliklari_bul(film_dir, shot=None):
     # Once planla eslesenler, sonra mekan -> nesne -> karakter sirasi
     rol_sira = {"location": 0, "object": 1, "character": 2}
     bulunan.sort(key=lambda x: (0 if x["eslesti"] else 1, rol_sira.get(x["rol"], 9), x["ad"]))
+    if hedef_adlar:
+        bulunan = [x for x in bulunan if x["eslesti"]]
     return bulunan[:MAX_GLB]
+
+
+def planli_glb_var_mi(film_dir, shot):
+    """Plan bir varliga basvuruyor VE o varligin .glb'si diskte var mi (kod sablonu otomatik secimi)."""
+    return bool(plan_varlik_adlari(shot)) and any(v["eslesti"] for v in glb_varliklari_bul(film_dir, shot))
+
+
+def sablon_otomatik(shot, film_dir, three_var=None):
+    """Acik `kod_sablon` yokken sablon: planli varligin .glb'si ve three.js varsa `sahne3d`, yoksa `pafta`."""
+    if three_var is None:
+        three_var = _kod_mimari.three_yolu() is not None
+    return "sahne3d" if three_var and planli_glb_var_mi(film_dir, shot) else "pafta"
 
 
 def glb_draco_mu(veri):
@@ -119,6 +165,48 @@ def _yazi_konumu(shot):
     return "sag" if str(yazi.get("konum") or "").strip().lower() == "sag" else "sol"
 
 
+def renk_coz(ham):
+    """'#ff7a1a', '#f80' ya da TR/EN renk adi -> '#rrggbb'; bos -> None; taninmayan -> ValueError."""
+    if ham is None or (isinstance(ham, str) and not ham.strip()):
+        return None
+    if not isinstance(ham, str):
+        raise ValueError(f"sahne3d.nesne_renk metin olmali: {ham!r}")
+    v = ham.strip().lower()
+    if v in RENK_ADLARI:
+        return RENK_ADLARI[v]
+    if v.startswith("#") and all(c in "0123456789abcdef" for c in v[1:]):
+        if len(v) == 4:
+            return "#" + "".join(c * 2 for c in v[1:])
+        if len(v) == 7:
+            return v
+    raise ValueError(f"sahne3d.nesne_renk taninmadi: {ham!r} (#rrggbb ya da {', '.join(sorted(RENK_ADLARI))})")
+
+
+def _sayi(ham, ad, alt, ust):
+    if isinstance(ham, bool):
+        raise ValueError(f"sahne3d.{ad} sayi olmali.")
+    try:
+        v = float(ham)
+    except (TypeError, ValueError):
+        raise ValueError(f"sahne3d.{ad} sayi olmali: {ham!r}") from None
+    if not alt <= v <= ust:
+        raise ValueError(f"sahne3d.{ad} {alt:g}..{ust:g} araliginda olmali: {v:g}")
+    return v
+
+
+def nesne_ayarlari_coz(ham):
+    """sahne3d sozlugunden ana nesne ayarlari: renk, emisyon, hareket, hareket_mesafe (gecersiz -> ValueError)."""
+    ham = ham if isinstance(ham, dict) else {}
+    hareket = str(ham.get("hareket") or "sabit").strip().lower()
+    if hareket not in HAREKETLER:
+        raise ValueError(f"sahne3d.hareket gecersiz: {hareket!r} (secenekler: {', '.join(HAREKETLER)})")
+    emisyon = 0.0 if ham.get("emisyon") in (None, "") else _sayi(ham["emisyon"], "emisyon", 0.0, EMISYON_MAKS)
+    mesafe = (HAREKET_MESAFE_VARSAYILAN if ham.get("hareket_mesafe") in (None, "")
+              else _sayi(ham["hareket_mesafe"], "hareket_mesafe", 0.01, HAREKET_MESAFE_MAKS))
+    return {"nesne_renk": renk_coz(ham.get("nesne_renk")), "emisyon": emisyon,
+            "hareket": hareket, "hareket_mesafe": mesafe}
+
+
 def _param_coz(shot):
     ham = shot.get("sahne3d") if isinstance(shot.get("sahne3d"), dict) else {}
     kamera = str(ham.get("kamera") or "").strip().lower()
@@ -152,7 +240,17 @@ def _param_coz(shot):
     if ortam_son not in ORTAMLAR or ortam_son == ortam:
         ortam_son = None
     return {"kamera": kamera, "ortam": ortam, "ortam_son": ortam_son, "suru_sayisi": suru, "anim_klip": anim_klip,
-            "kadraj": kadraj, "anim_baslangic_s": _anim_baslangic(ham.get("anim_baslangic_s"))}
+            "kadraj": kadraj, "anim_baslangic_s": _anim_baslangic(ham.get("anim_baslangic_s")),
+            **nesne_ayarlari_coz(ham)}
+
+
+def ana_nesne_indeksi(varliklar):
+    """Renk/isima/hareketin uygulanacagi ana nesne: ilk 'object' rolu, yoksa ilk karakter, yoksa None (mekan degil)."""
+    for rol in ("object", "character"):
+        for i, v in enumerate(varliklar):
+            if v["rol"] == rol:
+                return i
+    return None
 
 
 def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
@@ -167,6 +265,7 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
     varliklar = glb_varliklari_bul(film_dir, shot)
     glb_items = []
     draco_gerekli = False
+    ana_idx = ana_nesne_indeksi(varliklar)
     for idx, v in enumerate(varliklar):
         veri = v["path"].read_bytes()
         draco_gerekli = draco_gerekli or glb_draco_mu(veri)
@@ -175,6 +274,7 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
             "ad": v["ad"],
             "rol": v["rol"],
             "index": idx,
+            "ana": idx == ana_idx,
             "glb_b64": b64,
         })
 
@@ -205,6 +305,10 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
         "anim_klip": p["anim_klip"],
         "kadraj": p["kadraj"],
         "anim_baslangic_s": p["anim_baslangic_s"],
+        "nesne_renk": p["nesne_renk"],
+        "emisyon": p["emisyon"],
+        "hareket": p["hareket"],
+        "hareket_mesafe": p["hareket_mesafe"],
         "draco": draco_cozucu() if draco_gerekli else None,
         "baslik": str(shot.get("purpose") or shot.get("id") or "3B Sahne"),
         "prosedurel_proplar": prosedurel_proplar,

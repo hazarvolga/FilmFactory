@@ -115,6 +115,7 @@ export function ShotDetail({
                 shotId={shot.id}
                 engine={shot.engine}
                 kodSablon={shot.kod_sablon}
+                kodSablonOtomatik={shot.kod_sablon_otomatik}
                 mimari={shot.mimari}
                 sahne3d={shot.sahne3d}
                 durationS={shot.duration_s}
@@ -214,6 +215,7 @@ export function ShotDetail({
           shotId={shot.id}
           engine={shot.engine}
           kodSablon={shot.kod_sablon}
+          kodSablonOtomatik={shot.kod_sablon_otomatik}
           mimari={shot.mimari}
           sahne3d={shot.sahne3d}
           durationS={shot.duration_s}

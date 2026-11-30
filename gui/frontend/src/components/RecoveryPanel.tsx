@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { apiFetch } from '../api';
+import { Select } from './ui/Select';
 
 interface RecoveryPlan {
   deneme_no: number; hata_sinifi: string; degisen_alan: string | null; eski: unknown; yeni: unknown; diff_ozeti: string; limit_asildi?: boolean;
@@ -37,15 +38,15 @@ export function RecoveryPanel({ slug, shotIds, notify }: Props) {
     <section className="panel" aria-label="Kurtarma planı">
       <div className="panel-title"><span>Başarısız Plan İçin Kurtarma</span></div>
       <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <select className="input-field" aria-label="Kurtarılacak plan" style={{ width: 'auto' }} value={selected} onChange={(e) => setShot(e.target.value)}>
+        <Select className="input-field" aria-label="Kurtarılacak plan" style={{ width: 'auto' }} value={selected} onChange={(v) => setShot(v)}>
           {shotIds.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <select className="input-field" aria-label="Hata sınıfı" style={{ width: 'auto' }} value={hata} onChange={(e) => setHata(e.target.value)}>
+        </Select>
+        <Select className="input-field" aria-label="Hata sınıfı" style={{ width: 'auto' }} value={hata} onChange={(v) => setHata(v)}>
           {HATA_SINIFLARI.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <select className="input-field" aria-label="Deneme no" style={{ width: 'auto' }} value={deneme} onChange={(e) => setDeneme(Number(e.target.value))}>
+        </Select>
+        <Select className="input-field" aria-label="Deneme no" style={{ width: 'auto' }} value={String(deneme)} onChange={(v) => setDeneme(Number(v))}>
           {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}. deneme</option>)}
-        </select>
+        </Select>
         <button type="button" className="btn btn-sm" disabled={busy || !selected} onClick={plan}>Plan öner</button>
       </div>
       {result && (

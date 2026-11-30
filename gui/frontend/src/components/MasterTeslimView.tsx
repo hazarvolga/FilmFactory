@@ -4,6 +4,8 @@ import type { MasterData } from '../types';
 import { InterpTools } from './actions/InterpTools';
 import { MasterTools } from './actions/MasterTools';
 import { SubtitleTools } from './actions/SubtitleTools';
+import { SosyalMerkezPanel } from './sosyal/SosyalMerkezPanel';
+import { Select } from './ui/Select';
 
 interface Props {
   slug: string;
@@ -204,6 +206,7 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
             {data?.license_report_md || 'Henüz LICENSE_REPORT.md üretilmedi. Yukarıdaki butonla oluşturabilirsiniz.'}
           </pre>
         </div>
+        <SosyalMerkezPanel slug={slug} notify={notify} />
       </div>
     );
   }
@@ -270,39 +273,39 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
 
           <div>
             <label className="sidebar-label" style={{ display: 'block' }}>Kaynak Video</label>
-            <select className="input-field mono" value={sourceRel} onChange={(e) => setSourceRel(e.target.value)}>
+            <Select className="input-field mono" value={sourceRel} onChange={(v) => setSourceRel(v)}>
               {sourceOptions.length === 0 && <option value="">Kaynak video bulunamadı</option>}
               {sourceOptions.map((opt) => (
                 <option key={opt.rel_path} value={opt.rel_path}>{opt.label}</option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div>
             <label className="sidebar-label" style={{ display: 'block' }}>Hedef Çözünürlük</label>
-            <select className="input-field mono" value={resolvedSize} onChange={(e) => setTargetSize(e.target.value)}>
+            <Select className="input-field mono" value={resolvedSize} onChange={(v) => setTargetSize(v)}>
               {sizeOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div>
             <label className="sidebar-label" style={{ display: 'block' }}>Yükseltme Motoru</label>
-            <select className="input-field" value={engine} onChange={(e) => setEngine(e.target.value)}>
+            <Select className="input-field" value={engine} onChange={(v) => setEngine(v)}>
               <option value="realesrgan">AI · Real-ESRGAN animevideov3 (Önerilen)</option>
               <option value="optical">Optik (Lanczos + hafif keskinleştirme, AI yok)</option>
               <option value="hybrid">Hibrit (%55 optik · yumuşak)</option>
-            </select>
+            </Select>
           </div>
 
           <div>
             <label className="sidebar-label" style={{ display: 'block' }}>Codec</label>
-            <select className="input-field" value={codec} onChange={(e) => setCodec(e.target.value)}>
+            <Select className="input-field" value={codec} onChange={(v) => setCodec(v)}>
               <option value="hevc10">10-bit HEVC (hvc1 · yuv420p10le)</option>
               <option value="prores">Apple ProRes 422 HQ</option>
               <option value="h264">H.264 8-bit Rec.709</option>
-            </select>
+            </Select>
           </div>
 
           <label className="cleanup-check" style={{ marginTop: 2 }}>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, mediaUrl } from '../../api';
 import type { DailiesData } from '../../types';
+import { Select } from '../ui/Select';
 
 interface Segment {
   sira: number;
@@ -128,10 +129,10 @@ export function TakeSplitTools({ slug, shots, notify, onDailies }: Props) {
       <div className="panel-title">
         <span>Uzun klibi sahnelere böl</span>
         <span className="actions-row" style={{ gap: 6 }}>
-          <select className="input-field" style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }} value={source}
-            onChange={(e) => setSource(e.target.value)} aria-label="Bölünecek klibin kaynağı" disabled={busy}>
+          <Select className="input-field" style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }} value={source}
+            onChange={(v) => setSource(v)} aria-label="Bölünecek klibin kaynağı" disabled={busy}>
             {SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
+          </Select>
           <label className="btn btn-sm" style={{ cursor: busy ? 'not-allowed' : 'pointer' }}
             title="Birden çok plan içeren klibi kesim noktalarından parçalara ayırır">
             {busy ? 'Çalışıyor…' : 'Klip seç ve böl (.mp4)'}
@@ -181,12 +182,12 @@ export function TakeSplitTools({ slug, shots, notify, onDailies }: Props) {
                         <strong className="mono" style={{ fontSize: 11 }}>Parça {p.sira}</strong>
                         <span className="metric-pill">{p.bas.toFixed(1)} – {p.son.toFixed(1)} sn · <strong>{p.sure.toFixed(1)} sn</strong></span>
                       </div>
-                      <select className="input-field" style={{ marginTop: 8, fontSize: 12 }} value={choice[key] || ''}
-                        onChange={(e) => setChoice((prev) => ({ ...prev, [key]: e.target.value }))}
+                      <Select className="input-field" style={{ marginTop: 8, fontSize: 12 }} value={choice[key] || ''}
+                        onChange={(v) => setChoice((prev) => ({ ...prev, [key]: v }))}
                         aria-label={`Parça ${p.sira} için plan`} disabled={busy}>
                         <option value="">Plan seçin (atama yok)</option>
                         {shots.map((s) => <option key={s.shot_id} value={s.shot_id}>{s.shot_id} · {s.purpose}</option>)}
-                      </select>
+                      </Select>
                     </div>
                   </div>
                 );

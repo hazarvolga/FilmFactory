@@ -37,6 +37,18 @@ export function turAciklamasi(t?: AnlatimTurAd | null): string {
 }
 export interface PlanIceAktarSonuc { yazildi: boolean; planlar: string[]; sahneler: number; atlanan: { id: string; neden: string }[]; yedek: string }
 
+/** F20: Sosyal medya filminin otomatik ölçüleri (GET /story `sosyal_profil`, GET /sosyal/profiller satırları). */
+export interface GuvenliAlan { ust: number; alt: number; yan: number; sag_eylem_genislik?: number; sag_eylem_yukseklik?: number }
+export interface SosyalProfil {
+  hedef: string | null; aspect: string; master_res: string; preview_res: string; teslim_res?: string; keyframe_res?: string;
+  max_sure_sn: number; platform_limit_sn?: number | null; kanca_sn: number; varsayilan_sure_sn: number;
+  guvenli_alan: GuvenliAlan; dogrulandi: boolean; dogrulama_tarihi?: string; dogrulama_notu?: string; fps?: number; fps_notu?: string;
+  /** Yalnız GET /story içinde (kayıtlı filme göre). */
+  uygulandi?: boolean; uygulanmadi_nedeni?: string | null;
+}
+/** PUT /brief yanıtındaki `sosyal_uygulama` (yalnız sosyal filmlerde). */
+export interface SosyalUygulama { uygulandi: boolean; uygulanmadi_nedeni?: string | null; doldurulan?: string[]; aspect_degisti?: boolean }
+
 export interface Story {
   /** Eski sunucularda ve filmlerde yok: 'fikir' say, rozet gösterme. */
   anlatim_tur?: AnlatimTur;
@@ -52,6 +64,8 @@ export interface Story {
   /** Temel bilgilerin (süre, tür, en-boy vb.) şimdiki özeti ve zincirin üretildiği andaki özeti; farklıysa zincir "güncelle?" işareti alır. Eski sunucuda yok. */
   temel_hash?: string;
   temel_kaynak?: string;
+  /** Tür Sosyal medya değilse null; eski sunucuda yok. */
+  sosyal_profil?: SosyalProfil | null;
 }
 export interface Links {
   sayilar: Record<string, number>;

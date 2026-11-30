@@ -197,6 +197,18 @@ def _font_css():
     return "\n".join(kurallar)
 
 
+def sablon_sec(shot, film_dir, acik=None):
+    """Plan icin kod sablonu: acik secim (CLI --sablon, sonra plandaki kod_sablon) her zaman kazanir.
+
+    Acik secim yoksa: plan bir varliga basvuruyor, o varligin .glb'si var ve three.js kuruluysa `sahne3d`,
+    aksi halde `pafta` (eski varsayilan).
+    """
+    for aday in (acik, shot.get("kod_sablon")):
+        if aday and str(aday) in SABLONLAR:
+            return str(aday)
+    return _kod_sahne3d.sablon_otomatik(shot, film_dir)
+
+
 def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=False, film_dir=None):
     """Internetsiz, deterministik, capture.mjs sozlesmesine uygun Canvas 2D / Three.js HTML sahnesi uretir."""
     if sablon not in SABLONLAR and sablon != YAZI_SABLON:
@@ -808,7 +820,7 @@ def calistir(argv=None):
         )
     if not node:
         uyarilar.append("node bulunamadi (Node 22+ gerekir).")
-    if ({"mimari", "sahne3d"} & {a.sablon, *(str(s.get("kod_sablon")) for s in shots)}) and not _kod_mimari.three_yolu():
+    if ({"mimari", "sahne3d"} & {a.sablon, *(sablon_sec(s, film, a.sablon) for s in shots)}) and not _kod_mimari.three_yolu():
         uyarilar.append(f"three.js sablonu icin three.js yok: {_kod_mimari.THREE_KOK} (depo kokunde npm install).")
 
     rapor = {
@@ -842,9 +854,7 @@ def calistir(argv=None):
     is_listesi = []
     for s in shots:
         sid = s["id"]
-        sablon = a.sablon or str(s.get("kod_sablon") or "pafta")
-        if sablon not in SABLONLAR:
-            sablon = "pafta"
+        sablon = sablon_sec(s, film, a.sablon)
         if a.yazi:
             sablon = YAZI_SABLON
         sure = max(0.5, float(s.get("duration_s") or 4.0))

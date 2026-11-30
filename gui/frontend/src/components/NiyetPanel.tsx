@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 import type { IntentCard, IntentOverview, IntentShot } from '../types';
+import { Select } from './ui/Select';
 
 const PLAN_TURLERI = ['duragan', 'takip', 'yaklasma', 'acilis', 'darbe', 'zirve', 'kalabalik'];
 const ALANLAR: { key: keyof IntentCard; label: string }[] = [
@@ -118,16 +119,16 @@ export function NiyetPanel({ slug, shot, notify, onChange, onDirty }: Props) {
                     {isEditing ? (
                       <span className="niyet-edit">
                         {key === 'plan_turu' ? (
-                          <select className="input-field" value={editing.value}
-                            onChange={(e) => setEditing({ key, value: e.target.value })}>
+                          <Select className="input-field" value={editing.value}
+                            onChange={(v) => setEditing({ key, value: v })}>
                             {PLAN_TURLERI.map((t) => <option key={t} value={t}>{t}</option>)}
-                          </select>
+                          </Select>
                         ) : key === 'kesilemez' ? (
-                          <select className="input-field" value={editing.value}
-                            onChange={(e) => setEditing({ key, value: e.target.value })}>
+                          <Select className="input-field" value={editing.value}
+                            onChange={(v) => setEditing({ key, value: v })}>
                             <option value="evet">evet</option>
                             <option value="hayir">hayir</option>
-                          </select>
+                          </Select>
                         ) : (
                           <input className="input-field" value={editing.value} autoFocus
                             onChange={(e) => setEditing({ key, value: e.target.value })} />
