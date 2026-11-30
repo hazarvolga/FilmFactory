@@ -10,14 +10,14 @@ interface Props {
 }
 
 const SECENEK = {
-  size: ['Extreme wide shot', 'Wide shot', 'Medium shot', 'Medium close-up', 'Close-up', 'Extreme close-up'],
-  angle: ['eye level', 'low angle', 'high angle', "bird's-eye view", 'water level'],
-  move: ['static', 'slow push-in', 'slow dolly out', 'subtle handheld drift', 'slow tracking alongside', 'slow crane up', 'slow pan'],
+  size: ['Extreme wide shot', 'Wide shot', 'Medium shot', 'Medium close-up', 'Close-up', 'Close-up detail shot', 'Extreme close-up'],
+  angle: ['eye level', 'low angle', 'low angle three-quarter side view', 'dramatic low angle', 'high angle', 'high angle establishing view', 'rear three-quarter high angle', "bird's-eye view", 'water level'],
+  move: ['locked-off static frame', 'static', 'slow push-in', 'slow dolly out', 'subtle handheld drift', 'tracking shot, truck alongside the subject', 'slow tracking alongside', 'slow crane up', 'slow pan'],
 };
-const ETIKET = { size: 'Olcek', angle: 'Aci', move: 'Kamera hareketi' } as const;
+const ETIKET = { size: 'Ölçek', angle: 'Açı', move: 'Kamera Hareketi' } as const;
 type Alan = keyof typeof SECENEK;
 
-/** Shot size, angle and camera move (English prompt fields). Empty fields gave identical frontal frames. */
+/** Shot size, angle and camera move (English prompt fields). Real <select> dropdowns so all presets stay visible. */
 export function ShotCameraControls({ slug, shot, notify, onSaved }: Props) {
   const [deger, setDeger] = useState({ size: shot.size || '', angle: shot.angle || '', move: shot.move || '' });
   const [busy, setBusy] = useState(false);
@@ -28,7 +28,7 @@ export function ShotCameraControls({ slug, shot, notify, onSaved }: Props) {
     setBusy(true);
     try {
       await apiFetch(`/api/projects/${slug}/shots/${shot.id}/meta`, { method: 'PATCH', body: JSON.stringify(deger) });
-      notify(`${shot.id}: kamera bilgisi kaydedildi. Kareyi yeniden uretince yeni kadraj kullanilir.`);
+      notify(`${shot.id}: kamera bilgisi kaydedildi. Kareyi veya videoyu yeniden üretince yeni kadraj kullanılır.`);
       onSaved();
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Kamera bilgisi kaydedilemedi');
@@ -39,21 +39,36 @@ export function ShotCameraControls({ slug, shot, notify, onSaved }: Props) {
 
   return (
     <section className="panel" aria-label={`${shot.id} kamera`}>
-      <div className="panel-title"><span>Kamera</span></div>
-      <div className="brief-grid">
-        {(Object.keys(SECENEK) as Alan[]).map((k) => (
-          <div key={k} className="brief-field">
-            <label htmlFor={`kam-${shot.id}-${k}`}>{ETIKET[k]}</label>
-            <input id={`kam-${shot.id}-${k}`} className="input-field" list={`kam-${k}-ops`} value={deger[k]}
-              placeholder={SECENEK[k][1]} onChange={(e) => setDeger({ ...deger, [k]: e.target.value })} />
-            <datalist id={`kam-${k}-ops`}>{SECENEK[k].map((o) => <option key={o} value={o} />)}</datalist>
-          </div>
-        ))}
+      <div className="panel-title">
+        <span>Kamera</span>
+        <button className="btn btn-sm btn-primary" disabled={!degisti || busy} onClick={kaydet}>
+          {busy ? 'Kaydediliyor...' : 'Kaydet'}
+        </button>
       </div>
-      {!shot.size && !shot.move && <p className="hint warn-text">Olcek ve hareket bos: kare ve video tek tip onden kadraj olur.</p>}
-      <div className="actions-row" style={{ marginTop: 8 }}>
-        <button className="btn btn-sm btn-primary" disabled={!degisti || busy} onClick={kaydet}>{busy ? 'Kaydediliyor...' : 'Kaydet'}</button>
+      <div className="camera-select-grid">
+        {(Object.keys(SECENEK) as Alan[]).map((k) => {
+          const cur = deger[k];
+          const opts = cur && !SECENEK[k].includes(cur) ? [cur, ...SECENEK[k]] : SECENEK[k];
+          return (
+            <div key={k} className="brief-field">
+              <label htmlFor={`kam-${shot.id}-${k}`}>{ETIKET[k]}</label>
+              <select
+                id={`kam-${shot.id}-${k}`}
+                className="input-field"
+                value={cur}
+                onChange={(e) => setDeger({ ...deger, [k]: e.target.value })}
+              >
+                <option value="">Seçiniz...</option>
+                {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </div>
+          );
+        })}
       </div>
+      {!shot.size && !shot.move && <p className="hint warn-text" style={{ marginTop: 6 }}>Ölçek ve hareket boş: kare ve video tek tip önden kadraj olur.</p>}
+      <p className="hint" style={{ marginTop: 6 }}>
+        Video prompt&apos;una gider; <code>.blend</code> sahnesi kullanılıyorsa Blender kamera yönüyle uyumlu tutun.
+      </p>
     </section>
   );
 }

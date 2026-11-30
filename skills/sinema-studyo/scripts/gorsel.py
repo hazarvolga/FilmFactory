@@ -1273,7 +1273,8 @@ def k_duzelt(a):
     else:
         talimat = (f"{a.talimat}. Change only what is described; keep everything else, the camera angle, lighting, "
                    "perspective and colors exactly the same.")
-    calistir_motor("edit", talimat, tmp / "yeni.png", mw, mh, a.seed, [tmp / "kirp.png"], a.dry_run)
+    ek_refs = [Path(r).resolve() for r in (getattr(a, "ref", None) or []) if r and Path(r).is_file()][:3]
+    calistir_motor("edit", talimat, tmp / "yeni.png", mw, mh, a.seed, [tmp / "kirp.png", *ek_refs], a.dry_run)
     if a.dry_run:
         print(f"bolge {x0},{y0},{x1 - x0}x{y1 - y0}; kirpma {cx0},{cy0},{cw}x{ch} -> model {mw}x{mh}")
         return
@@ -1690,6 +1691,7 @@ def main():
     p.add_argument("--mod", choices=["foto", "eskiz"], default="foto"); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--hangi", choices=["baslangic", "bitis", "ikisi"], help="varsayilan: kartta iki_kare ise ikisi, yoksa baslangic")
     p = alt.add_parser("duzelt"); p.add_argument("goruntu"); p.add_argument("--bolge"); p.add_argument("--maske")
+    p.add_argument("--ref", action="append", default=[], help="ek sureklilik referans gorseli (en fazla 3)")
     p.add_argument("--talimat", required=True); p.add_argument("-o"); p.add_argument("--yumusak", type=float, default=8)
     p.add_argument("--sert", action="store_true", help="yumusatma yalniz bolge icinde (disari tasmaz)")
     p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")

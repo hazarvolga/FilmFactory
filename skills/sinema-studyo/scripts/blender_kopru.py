@@ -334,11 +334,37 @@ def _boyama_talimati(shot, cont, ozel=""):
     return " ".join(parcalar)
 
 
-def _flux_boya(ham_png, hedef_png, w, h, talimat, seed):
+def _sureklilik_refleri(film, shot, cont):
+    """Plana bagli onayli karakter, nesne ve mekan referans PNG'lerini (en fazla 3) toplar."""
+    bulunan, gorulen = [], set()
+    def _ekle(kayit):
+        yol_str = _ortak.sureklilik_ref(kayit)
+        if not yol_str:
+            return
+        p = (Path(film) / yol_str).resolve()
+        if p.is_file() and str(p) not in gorulen:
+            gorulen.add(str(p))
+            bulunan.append(p)
+
+    chars = (cont or {}).get("characters") or {}
+    objs = (cont or {}).get("objects") or {}
+    locs = (cont or {}).get("locations") or {}
+    for cid in (shot.get("characters") or []):
+        _ekle(chars.get(cid))
+    for oid in (shot.get("props") or []):
+        _ekle(objs.get(oid))
+    if shot.get("location"):
+        _ekle(locs.get(shot["location"]))
+    return bulunan[:3]
+
+
+def _flux_boya(ham_png, hedef_png, w, h, talimat, seed, refs=()):
     gorsel_py = Path(__file__).resolve().parent / "gorsel.py"
     cmd = [sys.executable, str(gorsel_py), "duzelt", str(ham_png),
            "--bolge", f"0,0,{w},{h}", "--sert", "--talimat", talimat,
            "-o", str(hedef_png), "--seed", str(seed)]
+    for ref in (refs or [])[:3]:
+        cmd.extend(["--ref", str(ref)])
     p = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if p.returncode != 0 or not Path(hedef_png).is_file():
         raise RuntimeError(f"FLUX kare boyama basarisiz (cikis {p.returncode}): {(p.stderr or p.stdout)[-600:]}")
@@ -391,9 +417,19 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
     hedef_ilk = kf_dir / f"{shot_id}__b3d_ilk__s{seed}.png"
     hedef_son = kf_dir / f"{shot_id}__b3d_son__s{seed}.png"
     istem = _boyama_talimati(shot, cont, talimat)
+    refs = _sureklilik_refleri(film, shot, cont)
+    if refs:
+        istem = (
+            f"{istem} Strictly preserve the exact character face, costume, object design and environment style "
+            f"from the attached reference images while keeping the exact 3D camera angle and spatial layout of the first image."
+        )
     boya_fn = boya or _flux_boya
-    boya_fn(ham_ilk, hedef_ilk, w, h, istem, seed)
-    boya_fn(ham_son, hedef_son, w, h, istem, seed)
+    if boya is None:
+        boya_fn(ham_ilk, hedef_ilk, w, h, istem, seed, refs=refs)
+        boya_fn(ham_son, hedef_son, w, h, istem, seed, refs=refs)
+    else:
+        boya_fn(ham_ilk, hedef_ilk, w, h, istem, seed)
+        boya_fn(ham_son, hedef_son, w, h, istem, seed)
 
     rel_ilk = hedef_ilk.relative_to(film).as_posix()
     rel_son = hedef_son.relative_to(film).as_posix()
@@ -409,6 +445,7 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
         "end_keyframe": rel_son,
         "ham_ilk": ham_ilk.relative_to(film).as_posix(),
         "ham_son": ham_son.relative_to(film).as_posix(),
+        "referanslar": [r.relative_to(film.resolve()).as_posix() for r in refs],
         "boyut": f"{w}x{h}",
         "seed": seed,
     }
