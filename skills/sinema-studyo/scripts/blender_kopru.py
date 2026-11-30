@@ -354,6 +354,10 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
     shot = next((s for s in sl.get("shots") or [] if isinstance(s, dict) and s.get("id") == shot_id), None)
     if not shot:
         raise ValueError(f"Plan bulunamadi: {shot_id}")
+    if not sahne:
+        oto_blend = film / "03_previz" / "blender" / f"{shot_id}.blend"
+        if oto_blend.is_file():
+            sahne = str(oto_blend)
     w, h = _kare_boyutu(sl.get("aspect"), boyut)
     job = _job_kur(film, shot_id, "eevee", w, h, 24, ornek, 2, sahne)
     if not sahne and not job.get("glbs"):

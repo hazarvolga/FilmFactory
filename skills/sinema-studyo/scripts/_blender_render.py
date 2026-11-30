@@ -118,20 +118,39 @@ def _kamera_yerlestir(kamera, merkez, boyut, plan, i):
 def main():
     job = _job()
     scene = _sahne_hazirla(job)
+    has_blend = bool(job.get("scene_path"))
+    _motor_ayarla(scene, job)
+    kare_dizin = Path(job["frames_dir"])
+    kare_dizin.mkdir(parents=True, exist_ok=True)
+    frame_count = int(job["frame_count"])
+
+    if has_blend and scene.camera is not None:
+        f0 = int(scene.frame_start)
+        f1 = int(scene.frame_end)
+        if frame_count <= 1 or f1 <= f0:
+            frames = [f0]
+        elif frame_count == 2:
+            frames = [f0, f1]
+        else:
+            frames = [round(f0 + (f1 - f0) * i / (frame_count - 1)) for i in range(frame_count)]
+        for idx, frame_no in enumerate(frames):
+            scene.frame_set(frame_no)
+            scene.render.filepath = str(kare_dizin / f"frame_{idx + 1:05d}.png")
+            bpy.ops.render.render(write_still=True)
+            print(f"KARE {idx + 1}/{len(frames)} (f={frame_no}) -> {scene.render.filepath}")
+        return
+
     merkez, boyut = _glb_ice_aktar(job.get("glbs") or [])
     _isik_ve_dunya(scene)
     kamera = bpy.data.objects.new("kamera", bpy.data.cameras.new("kamera"))
     scene.collection.objects.link(kamera)
     scene.camera = kamera
-    _motor_ayarla(scene, job)
-    kare_dizin = Path(job["frames_dir"])
-    kare_dizin.mkdir(parents=True, exist_ok=True)
     plan = job["kamera"]
-    for i in range(int(job["frame_count"])):
+    for i in range(frame_count):
         _kamera_yerlestir(kamera, merkez, boyut, plan, i)
         scene.render.filepath = str(kare_dizin / f"frame_{i + 1:05d}.png")
         bpy.ops.render.render(write_still=True)
-        print(f"KARE {i + 1}/{job['frame_count']} -> {scene.render.filepath}")
+        print(f"KARE {i + 1}/{frame_count} -> {scene.render.filepath}")
 
 
 if __name__ == "__main__":

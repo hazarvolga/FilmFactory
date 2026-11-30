@@ -10,6 +10,7 @@ interface Props {
   selectedId: string | null;
   selectedIntent?: IntentShot | null;
   ratioClass?: string;
+  refreshTick?: number;
   animatic: { name: string; rel_path: string } | null;
   /** The shot order changed after this animatic was built: its timing no longer matches the cards. */
   stale?: boolean;
@@ -31,6 +32,7 @@ export function ShotViewer({
   selectedId,
   selectedIntent = null,
   ratioClass = 'ratio-21x9',
+  refreshTick = 0,
   animatic,
   stale = false,
   onClearSelection,
@@ -66,7 +68,7 @@ export function ShotViewer({
 
   useEffect(() => {
     loadTakes();
-  }, [loadTakes]);
+  }, [loadTakes, selectedId, refreshTick]);
 
   useEffect(() => {
     setJustGenerated(false);

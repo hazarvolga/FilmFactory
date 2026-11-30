@@ -331,6 +331,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         selectedId={selectedId}
         selectedIntent={selectedIntent}
         ratioClass={ratioClass}
+        refreshTick={refreshTick}
         animatic={latestAnimatic || null}
         stale={animaticStale}
         onClearSelection={() => setSelectedId(null)}
