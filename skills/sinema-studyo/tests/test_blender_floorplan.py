@@ -200,6 +200,6 @@ def test_blender_kopru_cli_floorplan_and_kaynak_polyhaven(tmp_path, capsys, monk
     assert res_indir["islem"] == "indir"
     assert res_indir["license"] == "CC0 1.0"
     assert (film / res_indir["local_path"]).is_file()
-    rights = json.loads((film / "rights.json").read_text(encoding="utf-8"))
-    assert any(a["id"] == "kloofendal_48d_partly_cloudy" for a in rights.get("assets", []))
+    rights = json.loads((film / "08_teslim" / "rights.json").read_text(encoding="utf-8"))
+    assert any(a["id"] == "kloofendal_48d_partly_cloudy" for a in rights.get("stock", []))
 

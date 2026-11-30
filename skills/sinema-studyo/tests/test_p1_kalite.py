@@ -86,7 +86,10 @@ def _runner(cevaplar, kayit):
     return calis
 
 
-def test_pilot_yanlis_turde_referansi_yeni_tohumla_dener_dogruyu_kilitler(tmp_path):
+def test_pilot_yanlis_turde_referansi_yeni_tohumla_dener_dogruyu_kilitler(tmp_path, monkeypatch):
+    # Tarif zenginlestirme ve MLX bosaltma canli MLX-Serve'e gitmesin (CI'da sunucu yok).
+    monkeypatch.setattr(oto, "_zenginlestir_kimlik", lambda film, k, uyarilar: None)
+    monkeypatch.setattr(oto, "_mlx_dil_modellerini_bosalt", lambda *a, **k: None)
     film = _pilot_film(tmp_path, "kitten")
     kayit, turler = [], iter(["insan", "hayvan"])
 

@@ -15,7 +15,12 @@ from fastapi import HTTPException
 
 from ..guards import get_project_dir
 from ..readers import ASPECT_SPECS, _normalize_aspect
-from ._io import _file_lock, _write_take_log_atomic, _write_take_log_unlocked, atomic_write_json
+from ._io import (
+    _file_lock,
+    _write_take_log_atomic,
+    _write_take_log_unlocked,
+    atomic_write_json,
+)
 
 TAKE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$")
 

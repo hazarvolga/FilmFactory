@@ -1,0 +1,11 @@
+# CI icin Python bagimliliklari (.github/workflows/ci.yml). Yerel uretim ortami vendor/videoturko/.venv'dir.
+pytest
+fastapi
+httpx
+pydantic
+python-multipart
+uvicorn
+numpy
+opencv-python-headless
+mcp
+ruff==0.17.6

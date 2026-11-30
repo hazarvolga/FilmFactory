@@ -159,3 +159,61 @@ def test_ek_yasaklar_taranir_ve_silinir():
     sonuc = _isik_cevirici.isik_cevir(shot_lighting="wet street with neon glow", ek_yasaklar=["neon glow"])
     assert "neon glow" not in sonuc["prompt_en"].lower()
     assert "wet street" in sonuc["prompt_en"].lower()
+
+
+# ---- Dalga A1: baglama bagli ceviri (negatif testler) ----
+@pytest.mark.parametrize(
+    "metin",
+    [
+        "woman in a silk dress",
+        "the fresnel lens of a lighthouse sweeps the bay",
+        "grid cloth texture on the table",
+        "2:1 aspect ratio widescreen",
+        "4:1 odds in favour",
+        "old man looks like Lang",
+        "a man named Anderson walks in",
+        "Willis opens the door",
+    ],
+)
+def test_baglamsiz_kullanimlar_degismez(metin):
+    assert _isik_cevirici.yasakli_terim_tara(metin) == []
+    sonuc = _isik_cevirici.metin_temizle(metin)
+    assert sonuc["metin"] == metin
+    assert sonuc["temizlenen"] == []
+
+
+@pytest.mark.parametrize(
+    ("metin", "beklenen"),
+    [
+        ("silk diffusion overhead the set", "diffused"),
+        ("full grid cloth on the key", "diffused"),
+        ("fresnel backlight", "hard-edged"),
+        ("in the style of Lang", ""),
+        ("shot by Anderson", ""),
+        ("a la Welles", ""),
+        ("key light at 4:1 contrast", "detail still readable"),
+        ("8:1 ratio, hard key", "near-black"),
+    ],
+)
+def test_baglamli_kullanimlar_hala_cevrilir(metin, beklenen):
+    sonuc = _isik_cevirici.metin_temizle(metin)
+    assert sonuc["temizlenen"], metin
+    if beklenen:
+        assert beklenen in sonuc["metin"].lower()
+    for yasak in ("lang", "anderson", "welles", "silk", "fresnel"):
+        assert yasak not in sonuc["metin"].lower()
+
+
+def test_karakter_beyaz_listesi_stil_kalibini_korur():
+    metin = "in the style of Lang"
+    assert _isik_cevirici.yasakli_terim_tara(metin, koru_adlar=["Lang"]) == []
+    assert _isik_cevirici.metin_temizle(metin, koru_adlar=["Lang"])["metin"] == metin
+    assert _isik_cevirici.metin_temizle("Kubrick style", koru_adlar=["Kubrick"])["metin"] == "Kubrick style"
+    # beyaz listede olmayan ad yine silinir
+    assert _isik_cevirici.metin_temizle("in the style of Lang", koru_adlar=["Anna"])["temizlenen"]
+
+
+def test_warm_warm_tekrari_tekillenir():
+    sonuc = _isik_cevirici.isik_cevir(shot_lighting="warm 3200K key")
+    assert "warm warm" not in sonuc["prompt_en"].lower()
+    assert "warm amber" in sonuc["prompt_en"].lower()

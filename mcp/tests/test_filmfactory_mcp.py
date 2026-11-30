@@ -215,10 +215,10 @@ def _sahte_istemci(kayit: list[dict[str, Any]]):
         def __init__(self, **_kw: Any) -> None:
             pass
 
-        def __enter__(self) -> "_Istemci":
+        def __enter__(self) -> _Istemci:  # noqa: PYI034
             return self
 
-        def __exit__(self, *_a: Any) -> None:
+        def __exit__(self, *_a: object) -> None:
             return None
 
         def request(self, method: str, url: str, **kwargs: Any) -> _SahteYanit:

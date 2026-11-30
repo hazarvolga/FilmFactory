@@ -62,6 +62,7 @@ def test_sahne_yapilandirmasi_parametrelere_uyar():
     assert len([s for s in g["direkler"][1]["serenler"] if s["tip"] == "kare"]) == 3
 
 
+@pytest.mark.three_gerekli
 def test_html_yerel_three_ve_cfg_gomer_ag_adresi_yok():
     aile = isk.aile_icin(GEMI)
     html = isk.html_uret(aile, isk.varsayilan(aile), 640, 360)

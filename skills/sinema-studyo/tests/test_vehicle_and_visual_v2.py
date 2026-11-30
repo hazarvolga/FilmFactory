@@ -10,6 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import _iskelet as isk  # noqa: E402
@@ -34,6 +36,7 @@ def test_nesne_muhendisligi_has_otomobil_and_polis_araci_sayilabilir():
     assert {"wheels", "headlights", "windshield", "doors"} <= sayilabilir_a
 
 
+@pytest.mark.three_gerekli
 def test_iskelet_otomobil_and_polis_araci_params_cfg_and_offline_html():
     for alt_id, beklenen_lamba in (("otomobil", 0), ("polis_araci", 1)):
         aile = isk.aile_icin(alt_id)

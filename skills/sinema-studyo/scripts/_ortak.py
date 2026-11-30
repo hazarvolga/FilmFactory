@@ -48,6 +48,17 @@ VARSAYILAN = {
 }
 
 
+# Film klasoru yol sabitleri ve haklar semasi (tek kaynak: kapilar, lisans raporu, Poly Haven kaydi).
+CONTINUITY_DOSYA = "continuity.json"                      # film kokunde
+MIX_YOLU = ("06_ses", "mix", "mix.json")                  # mix.py plan girdisi
+TESLIM_DIZINI = "08_teslim"                               # masters/, 4k/, sosyal/ ... rglob ile taranir
+TESLIM_VIDEO_UZANTILARI = (".mp4", ".mov")
+HAKLAR_YOLU = (TESLIM_DIZINI, "rights.json")
+HAKLAR_ALANLARI = ("music", "people", "brands", "fonts", "stock", "other_models")
+HAKLAR_STOK_ALANI = "stock"                               # Poly Haven vb. CC0/stok varliklari buraya yazilir
+HAKLAR_STOK_KAYNAK_POLYHAVEN = "Poly Haven"
+
+
 # MiniMax H3 Community License V.4: model ve ciktilari AB (27 uye), Birlesik Krallik, Guney Kore ve ABD'de
 # kullanilamaz. Kuresel / belirsiz hedefler de yasakli sayilir. Tek kaynak: cekim, lisans, afis ve durum bunu kullanir.
 H3_YASAKLI_BOLGE = frozenset({

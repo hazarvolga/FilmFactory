@@ -4,6 +4,7 @@ cloud motor gates/endpoints/batch resilience, audio/CLI hygiene, kod, doctor."""
 import csv
 import json
 import math
+import shutil
 import subprocess
 import sys
 import types
@@ -30,7 +31,8 @@ import mix  # noqa: E402
 import ses  # noqa: E402
 import unity_kopru as uk  # noqa: E402
 
-FF = "/opt/homebrew/bin/ffmpeg"
+FF = shutil.which("ffmpeg") or "ffmpeg"
+ffmpeg_gerekli = pytest.mark.ffmpeg_gerekli
 
 
 # ---------------------------------------------------------------- 1. Atomic JSON & unified 18-col take-log.csv
@@ -129,6 +131,7 @@ def _make_mp4(yol, frames=24, with_audio=True):
     subprocess.run(cmd, check=True, capture_output=True)
 
 
+@ffmpeg_gerekli
 def test_kurgu_cikar_red_take_check_covers_prefilled_take(tmp_path, monkeypatch):
     film = tmp_path / "red-film"
     (film / "05_kurgu").mkdir(parents=True)
@@ -152,6 +155,7 @@ def test_kurgu_cikar_red_take_check_covers_prefilled_take(tmp_path, monkeypatch)
     assert exc.value.code == 3
 
 
+@ffmpeg_gerekli
 def test_kurgu_cikar_master_short_take_fails_without_clamp_onayla(tmp_path, monkeypatch):
     film = tmp_path / "clamp-film"
     (film / "05_kurgu").mkdir(parents=True)
@@ -331,6 +335,7 @@ def test_bulut_motor_h3_region_gate_fal_t2v_2xx_and_batch_catch(tmp_path, monkey
 
 
 # ---------------------------------------------------------------- 4. Audio/CLI hygiene, kod, doctor
+@ffmpeg_gerekli
 def test_mix_silent_audio_and_layer_without_audio_stream(tmp_path):
     # Silent wav for cmd_master (integrated_lufs == -inf) -> must not crash, creates parent dir
     silent = tmp_path / "silent.wav"
@@ -351,6 +356,7 @@ def test_mix_silent_audio_and_layer_without_audio_stream(tmp_path):
     assert out_vid.is_file() and mix._video_ses_var(out_vid)
 
 
+@ffmpeg_gerekli
 def test_besteci_birlestir_creates_parent_dir_and_preserves_fades_and_sure(tmp_path):
     film = tmp_path / "score-film"
     (film / "05_kurgu").mkdir(parents=True)

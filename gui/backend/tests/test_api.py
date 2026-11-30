@@ -14,7 +14,7 @@ from gui.backend.tests.film_root import (
 )
 
 sys.path.insert(0, str(SCRIPTS))
-import _ortak  # noqa: E402
+import _ortak
 
 client = TestClient(app)
 GATES_OK = {"bakis_yonu": True, "anatomi": True, "fizik": True}

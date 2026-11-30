@@ -284,6 +284,7 @@ def test_path_traversal_ve_gecersiz_asset_id_engellenir(tmp_path, kotu_id):
         _polyhaven.indir(film, kotu_id, tur="hdri", fetch=patlayan_fetch, indirici=patlayan_fetch)
 
     assert cagrildi == []
+    assert not (film / "08_teslim" / "rights.json").exists()
     assert not (film / "rights.json").exists()
 
 
@@ -292,7 +293,8 @@ def test_indir_dosyayi_kaydeder_ve_rights_json_cc0_islenir(tmp_path):
     film.mkdir()
 
     # Mevcut rights.json icindeki diger alanlarin korundugunu dogrula
-    _ortak.json_yaz(film / "rights.json", {"music": [{"file": "tema.wav"}], "assets": []})
+    (film / "08_teslim").mkdir()
+    _ortak.json_yaz(film / "08_teslim" / "rights.json", {"music": [{"file": "tema.wav"}], "stock": []})
 
     files_yanit = {
         "hdri": {
@@ -327,10 +329,10 @@ def test_indir_dosyayi_kaydeder_ve_rights_json_cc0_islenir(tmp_path):
     assert sonuc["license"] == "CC0 1.0"
     assert sonuc["commercial_ok"] is True
 
-    rights = _ortak.json_oku(film / "rights.json")
+    rights = _ortak.json_oku(film / "08_teslim" / "rights.json")
     assert rights["music"] == [{"file": "tema.wav"}]
-    assert len(rights["assets"]) == 1
-    kayit = rights["assets"][0]
+    assert len(rights["stock"]) == 1
+    kayit = rights["stock"][0]
     assert kayit["id"] == "venice_sunset"
     assert kayit["source"] == "Poly Haven"
     assert kayit["license"] == "CC0 1.0"
@@ -338,6 +340,8 @@ def test_indir_dosyayi_kaydeder_ve_rights_json_cc0_islenir(tmp_path):
     assert kayit["local_path"] == "01_bible/referans/polyhaven/hdri/venice_sunset/venice_sunset_2k.exr"
     assert kayit["commercial_ok"] is True
     assert kayit["downloaded_at"].endswith("Z")
+    assert kayit["file"] == kayit["local_path"]
+    assert not (film / "rights.json").exists()  # eski konum (film koku) artik yazilmaz
 
     # Ayni asset tekrar indirildiginde cift kayit acmaz, mevcut kaydi gunceller
     _polyhaven.indir(
@@ -349,8 +353,8 @@ def test_indir_dosyayi_kaydeder_ve_rights_json_cc0_islenir(tmp_path):
         indirici=lambda _u: b"EXR_BINARY_V2",
     )
     assert beklenen_yol.read_bytes() == b"EXR_BINARY_V2"
-    rights2 = _ortak.json_oku(film / "rights.json")
-    assert len(rights2["assets"]) == 1
+    rights2 = _ortak.json_oku(film / "08_teslim" / "rights.json")
+    assert len(rights2["stock"]) == 1
 
     # Farkli bir model indirildiginde listeye eklenir
     model_files = {
@@ -374,5 +378,5 @@ def test_indir_dosyayi_kaydeder_ve_rights_json_cc0_islenir(tmp_path):
     model_yol = film / "01_bible" / "referans" / "polyhaven" / "model" / "lantern_01" / "lantern_01_2k.glb"
     assert model_yol.exists()
     assert sonuc_m["local_path"] == "01_bible/referans/polyhaven/model/lantern_01/lantern_01_2k.glb"
-    rights3 = _ortak.json_oku(film / "rights.json")
-    assert [a["id"] for a in rights3["assets"]] == ["venice_sunset", "lantern_01"]
+    rights3 = _ortak.json_oku(film / "08_teslim" / "rights.json")
+    assert [a["id"] for a in rights3["stock"]] == ["venice_sunset", "lantern_01"]

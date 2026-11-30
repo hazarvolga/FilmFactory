@@ -18,7 +18,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "skills" / "sinema-studyo" /
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-import blender_kopru  # noqa: E402
+import blender_kopru
 
 _test_app = FastAPI()
 _test_app.include_router(blender_route.router, prefix="/api")

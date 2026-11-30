@@ -89,7 +89,7 @@ def _tam_hazir_film(tmp_path: Path) -> Path:
     dna["yonetmen_dili"]["kamera_mizaci"] = "locked architectural framing"
     _look_dna.kaydet(film, dna)
     _look_dna.kilitle(film, not_metni="Yonetmen onayladi")
-    (film / "01_bible" / "continuity.json").write_text(
+    (film / "continuity.json").write_text(
         json.dumps({"characters": {}, "locations": {}, "props": {}}),
         encoding="utf-8",
     )
@@ -105,12 +105,14 @@ def _tam_hazir_film(tmp_path: Path) -> Path:
         json.dumps({"fps": 24, "klipler": [{"shot": "sc01_sh01", "take": "sc01_sh01_t01"}]}),
         encoding="utf-8",
     )
-    (film / "06_ses" / "mix.json").write_text(
+    (film / "06_ses" / "mix").mkdir(parents=True, exist_ok=True)
+    (film / "06_ses" / "mix" / "mix.json").write_text(
         json.dumps({"hedef_lufs": -14.0, "kanallar": []}),
         encoding="utf-8",
     )
     (film / "08_teslim" / "LICENSE_REPORT.md").write_text("# License Report\nTR only.\n", encoding="utf-8")
-    (film / "08_teslim" / "hazir-film_4k_master.mp4").write_bytes(b"mp4-placeholder")
+    (film / "08_teslim" / "masters").mkdir(parents=True, exist_ok=True)
+    (film / "08_teslim" / "masters" / "hazir-film_master.mp4").write_bytes(b"mp4-placeholder")
     return film
 
 
@@ -170,8 +172,9 @@ def test_uyari_durumunda_hazir_true_tam_hazir_false(tmp_path):
     film = _tam_hazir_film(tmp_path)
     # Coverage map ve master video kaldirilsin -> yalniz uyari olusur, blok degil
     (film / "03_previz" / "coverage_map.json").unlink()
-    (film / "08_teslim" / "hazir-film_4k_master.mp4").unlink()
-    (film / "06_ses" / "mix.json").write_text(json.dumps({"hedef_lufs": -8.0}), encoding="utf-8")
+    (film / "08_teslim" / "masters" / "hazir-film_master.mp4").unlink()
+    (film / "06_ses" / "mix").mkdir(parents=True, exist_ok=True)
+    (film / "06_ses" / "mix" / "mix.json").write_text(json.dumps({"hedef_lufs": -8.0}), encoding="utf-8")
 
     rapor = _uretim_kapilari.dort_kapi_raporu(film)
     assert rapor["durum"] == "uyari"

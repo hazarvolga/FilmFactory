@@ -19,9 +19,9 @@ SCRIPTS = Path(__file__).resolve().parents[3] / "skills" / "sinema-studyo" / "sc
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-import blender_kopru  # noqa: E402
-import cekim_kuyrugu  # noqa: E402
-import gorsel  # noqa: E402
+import blender_kopru
+import cekim_kuyrugu
+import gorsel
 
 client = TestClient(app)
 BASE = f"/api/projects/{LEGACY_FILM}/story"

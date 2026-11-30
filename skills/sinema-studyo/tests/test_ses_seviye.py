@@ -1,15 +1,20 @@
 """Kurgu ses seviyesi: efekt normalizasyonu ve muzik kisma (gercek ffmpeg ile olculur)."""
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import _ses_seviye as sv  # noqa: E402
 import kurgu_cikar as kc  # noqa: E402
 
-FF = "/opt/homebrew/bin/ffmpeg"
+FF = shutil.which("ffmpeg") or "ffmpeg"
+
+ffmpeg_gerekli = pytest.mark.ffmpeg_gerekli
 
 
 def test_normalize_tepeyi_hedefe_tasir_ve_sinirlar():
@@ -39,6 +44,7 @@ def _rms(yol, bas, sure):
     return float(re.search(r"mean_volume:\s*(-?[\d.]+) dB", r.stderr).group(1))
 
 
+@ffmpeg_gerekli
 def test_ffmpeg_ifadesi_muzigi_pencerede_kisar(tmp_path):
     ifade = sv.kisma_ifadesi([(1.0, 2.0)], 6)
     out = tmp_path / "o.wav"

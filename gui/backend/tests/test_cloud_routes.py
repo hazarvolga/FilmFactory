@@ -7,8 +7,8 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from gui.backend.app import app
 from gui.backend import guards
+from gui.backend.app import app
 from gui.backend.routes import master as master_routes
 from gui.backend.routes import shoot as shoot_routes
 from gui.backend.routes import system as sys_routes

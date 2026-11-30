@@ -3,7 +3,7 @@
 
 FilmFactory Faz 3 (P1): Dis kutuphane gerektirmez (saf Python stdlib).
 Indirilen her varlik `<film>/01_bible/referans/polyhaven/<tur>/<asset_id>/<dosya>` altina
-kaydedilir ve `<film>/rights.json` icindeki `assets` listesine CC0 1.0 olarak islenir.
+kaydedilir ve `<film>/08_teslim/rights.json` icindeki `stock` listesine CC0 1.0 olarak islenir.
 """
 from __future__ import annotations
 
@@ -288,23 +288,24 @@ def _atomik_bayt_yaz(hedef: Path, veri: bytes) -> None:
 
 
 def _haklar_kaydet(film: Path, kayit: dict) -> Path:
-    rights_yol = film / "rights.json"
-    veri = _ortak.json_oku(rights_yol, {"assets": []})
+    """Kaydi tek sema altinda `08_teslim/rights.json` -> `stock` listesine yazar (kimlik: id + source)."""
+    rights_yol = film.joinpath(*_ortak.HAKLAR_YOLU)
+    alan = _ortak.HAKLAR_STOK_ALANI
+    veri = _ortak.json_oku(rights_yol, {})
     if not isinstance(veri, dict):
-        veri = {"assets": []}
-    assets = veri.setdefault("assets", [])
-    if not isinstance(assets, list):
-        assets = []
-        veri["assets"] = assets
+        veri = {}
+    for ad in _ortak.HAKLAR_ALANLARI:
+        if not isinstance(veri.get(ad), list):
+            veri[ad] = []
+    stok = veri[alan]
 
-    guncellendi = False
-    for i, mevcut in enumerate(assets):
+    kayit = {**kayit, "file": kayit.get("local_path")}
+    for i, mevcut in enumerate(stok):
         if isinstance(mevcut, dict) and mevcut.get("id") == kayit["id"] and mevcut.get("source") == kayit["source"]:
-            assets[i] = kayit
-            guncellendi = True
+            stok[i] = kayit
             break
-    if not guncellendi:
-        assets.append(kayit)
+    else:
+        stok.append(kayit)
 
     _ortak.json_yaz(rights_yol, veri)
     return rights_yol
@@ -318,7 +319,7 @@ def indir(
     fetch=None,
     indirici=None,
 ) -> dict:
-    """Poly Haven varligini indirir ve `<film>/rights.json` icinde CC0 1.0 olarak kaydeder.
+    """Poly Haven varligini indirir ve `<film>/08_teslim/rights.json` (`stock`) icinde CC0 1.0 olarak kaydeder.
 
     Hedef: `<film>/01_bible/referans/polyhaven/<tur>/<asset_id>/<filename>`
     `indirici` verilirse `indirici(url) -> bytes` olarak cagirilir.
@@ -347,7 +348,7 @@ def indir(
 
     rights_kaydi = {
         "id": temiz_id,
-        "source": "Poly Haven",
+        "source": _ortak.HAKLAR_STOK_KAYNAK_POLYHAVEN,
         "license": "CC0 1.0",
         "url": sayfa_url,
         "local_path": rel_yol,

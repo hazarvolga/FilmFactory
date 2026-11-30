@@ -4,7 +4,6 @@ from fastapi.testclient import TestClient
 
 from gui.backend import guards
 from gui.backend.app import app
-from gui.backend.routes import story
 from gui.backend.tests.film_root import LEGACY_FILM, ROOT
 
 client = TestClient(app)

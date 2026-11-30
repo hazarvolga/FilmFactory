@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import httpx
+
 try:
     from mcp.server.mcpserver import MCPServer as _MCPServer
 except ImportError:  # mcp 1.x uyumlulugu

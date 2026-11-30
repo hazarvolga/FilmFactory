@@ -1,5 +1,6 @@
 """Ortak test kurulumu: iskelet hatti varsayilan KAPALI (testler gercek Chrome render'i ya da model cagirmasin).
 Gercek hazirlik/render deneyen testler `@pytest.mark.iskelet_gercek` ile isaretlenir."""
+import shutil
 import sys
 from pathlib import Path
 
@@ -10,6 +11,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "iskelet_gercek: gercek iskelet render'i / hazir() denetimi (varsayilan kapali fixture'i atlar)")
+    config.addinivalue_line("markers", "ffmpeg_gerekli: PATH'te ffmpeg yoksa atlanir")
+    config.addinivalue_line("markers", "three_gerekli: kokte node_modules/three yoksa atlanir (CI'da `npm ci` kurar)")
+
+
+def _three_var_mi():
+    import _kod_mimari
+    return _kod_mimari.three_yolu() is not None
+
+
+def pytest_collection_modifyitems(config, items):
+    ffmpeg_yok = shutil.which("ffmpeg") is None
+    three_yok = None
+    for item in items:
+        if ffmpeg_yok and item.get_closest_marker("ffmpeg_gerekli"):
+            item.add_marker(pytest.mark.skip(reason="ffmpeg PATH'te yok"))
+        if item.get_closest_marker("three_gerekli"):
+            if three_yok is None:
+                three_yok = not _three_var_mi()
+            if three_yok:
+                item.add_marker(pytest.mark.skip(reason="node_modules/three yok (kokte `npm ci` calistirin)"))
 
 
 @pytest.fixture(autouse=True)

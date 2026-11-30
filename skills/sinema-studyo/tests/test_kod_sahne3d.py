@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -30,6 +32,7 @@ def test_glb_discovery_prioritizes_shot_linked_assets(tmp_path):
     assert "other_box" in names
 
 
+@pytest.mark.three_gerekli
 def test_html_uret_embeds_glb_and_animation_mixer(tmp_path):
     glb_dir = tmp_path / "01_bible" / "referans" / "nesne" / "_glb"
     glb_dir.mkdir(parents=True)
@@ -97,6 +100,7 @@ def test_param_coz_gecersiz_degerde_varsayilana_duser(ham):
     assert p["anim_baslangic_s"] is None
 
 
+@pytest.mark.three_gerekli
 def test_html_cfg_kadraj_ve_anim_baslangic_tasir(tmp_path):
     _mekan_glb(tmp_path, _glb({"asset": {"version": "2.0"}}))
     shot = {"id": "sc01_sh03", "duration_s": 7, "location": "kule",
@@ -122,6 +126,7 @@ def test_glb_draco_mu():
     assert s3d.glb_draco_mu(b"") is False
 
 
+@pytest.mark.three_gerekli
 def test_html_draco_cozucuyu_yalniz_gerekince_gomer(tmp_path):
     _mekan_glb(tmp_path, _glb({"asset": {}}))
     shot = {"id": "sc01_sh01", "duration_s": 2}
@@ -187,6 +192,7 @@ def test_param_coz_ortam_son_okur_ve_gecersizi_atar():
     assert s3d._param_coz({"sahne3d": {"ortam": "gun_isigi", "ortam_son": "gun_isigi"}})["ortam_son"] is None
 
 
+@pytest.mark.three_gerekli
 def test_html_cfg_ortam_son_tasir(tmp_path):
     _mekan_glb(tmp_path, _glb({"asset": {}}))
     shot = {"id": "sc01_sh06", "duration_s": 8, "sahne3d": {"ortam": "gun_isigi", "ortam_son": "gece_sis", "kadraj": "yuksek_yapi"}}
@@ -200,6 +206,7 @@ def test_sablon_isik_gecisi_ve_yuzey_dokusu_isler():
     assert "function yuzeyDokusuEkle(" in html
 
 
+@pytest.mark.three_gerekli
 def test_yazili_planda_model_yazinin_karsi_tarafina_kayar(tmp_path):
     """Yazi kenar ucte birde durur; yuksek_yapi kadrajinda model karsi tarafa kaydirilir ki ustune binmesin."""
     _mekan_glb(tmp_path, _glb({"asset": {}}))

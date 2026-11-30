@@ -86,10 +86,16 @@ YONETMEN_DP_ADLARI = (
 _EKIPMAN_KURALLARI = (
     (r"\b(?:(?:12x12|8x8|6x6|4x4)\s+)?soft\s*box(?:es)?\b", "large soft source with gentle falloff"),
     (r"\bdiffusion\s+(?:frame|cloth|paper|sheet|panel)s?\b", "soft diffused light with gradual shadow transitions"),
-    (r"\b(?:diffuser|silk|grid\s+cloth)\b", "soft diffused light with gradual shadow transitions"),
+    # "silk dress", "grid cloth texture" gibi kostum/nesne kullanimlari degismez: yalniz set ekipmani baglaminda
+    (r"\bdiffuser\b", "soft diffused light with gradual shadow transitions"),
+    (r"\b(?:(?:4x4|6x6|8x8|12x12|20x20)\s+)?silk\s+(?:light|diffusion|frame|sheet|panel|overhead)s?\b",
+     "soft diffused light with gradual shadow transitions"),
+    (r"\b(?:diffusion|overhead|bounce)\s+silks?\b", "soft diffused light with gradual shadow transitions"),
+    (r"\b(?:(?:full|half|quarter|1/2|1/4)\s+grid\s+cloth|grid\s+cloth\s+(?:diffusion|frame|on\s+the\s+(?:key|light)))\b",
+     "soft diffused light with gradual shadow transitions"),
     (r"\b(?:bounce\s+boards?|bead\s*boards?|foam\s*core)\b", "gentle reflected fill softening the shadows"),
     (r"\bkino\s*-?\s*flo(?:s)?\b", "even soft tubular ambient light"),
-    (r"\b(?:tungsten\s+)?fresnel(?:s)?\b", "focused hard-edged beam with crisp shadows"),
+    (r"\b(?:tungsten\s+)?fresnels?\b(?!\s+(?:lens|effect|reflections?|equation|term|zone|shading))", "focused hard-edged beam with crisp shadows"),
     (r"\bhmi(?:\s+(?:lamp|light|fixture|unit|spot)s?)?\b", "intense crisp daylight beam"),
     (r"\barri(?:\s+(?:skypanel|m18|m40|m90|orbiter|signature\s+primes?|master\s+primes?|alexa|mini\s+lf))?\b", ""),
     (r"\baputure(?:\s+(?:600d|1200d|300d|300x|600x|nova|amaran))?\b", "focused directional light source"),
@@ -106,21 +112,84 @@ _ORAN_RE = re.compile(
     re.IGNORECASE,
 )
 
+_ORAN_ENBOY_SONRA_RE = re.compile(
+    r"\s*(?:aspect|widescreen|wide[- ]screen|anamorphic|cinemascope|letterbox|screen\b|frame\b|odds|chance|"
+    r"win|vote|majority|score|margin|ratio\s+(?:aspect|widescreen|wide[- ]screen))",
+    re.IGNORECASE,
+)
+_ORAN_ISIK_ONCE_RE = re.compile(
+    r"(?:contrast|lighting|light|fill|key[- ]to[- ]fill|key/fill)\s*(?:ratio\s*)?(?:of|at|is|=|:)?\s*$",
+    re.IGNORECASE,
+)
+_ORAN_ISIK_SONRA_RE = re.compile(r"\s*(?:contrast|lighting|key|fill)\b", re.IGNORECASE)
+
+
+_ORAN_ISIK_SOZLUK_RE = re.compile(
+    r"\b(?:low|high)[- ]key\b|\b(?:noir|chiaroscuro|shadows?|backlight|kelvin|softbox|hmi|arri|aputure|key|fill|"
+    r"lamp|lantern)\b|\b[1-9]\d{3,4}\s*k\b",
+    re.IGNORECASE,
+)
+
+
+def _oran_isik_orani_mi(s: str, m: re.Match) -> bool:
+    """N:1 yalniz isik/kontrast baglaminda isik orani sayilir; en-boy, bahis orani vb. korunur."""
+    onceki = s[max(0, m.start() - 40):m.start()].lower()
+    sonraki = s[m.end():m.end() + 30]
+    if "aspect" in onceki[-20:] or _ORAN_ENBOY_SONRA_RE.match(sonraki):
+        return False
+    govde = m.group(0).lower()
+    if "ratio" in govde or govde.endswith("+") or sonraki.startswith("+"):
+        return True
+    if _ORAN_ISIK_ONCE_RE.search(onceki) or _ORAN_ISIK_SONRA_RE.match(sonraki):
+        return True
+    pencere = (onceki + " " + sonraki.lower())
+    return bool(_ORAN_ISIK_SOZLUK_RE.search(pencere))
+
+
 # Kelvin renk sicakligi: 1000K .. 25000K (4K/8K cozunurluklerini yakalamaz)
 _KELVIN_RE = re.compile(
     r"\b(?P<val>[1-9]\d{3,4})\s*[kK]\b(?:\s*(?:kelvin|color\s+temp(?:erature)?|tungsten|daylight|balanced?))?",
     re.IGNORECASE,
 )
 
-# Yonetmen/DP adlari ve hemen yanindaki stil dolgu sozcukleri
-_YONETMEN_ALT = "|".join(re.escape(ad) for ad in sorted(YONETMEN_DP_ADLARI, key=len, reverse=True))
-_YONETMEN_AD_RE = re.compile(rf"(?<!\w)({_YONETMEN_ALT})(?!\w)", re.IGNORECASE)
+# Tek soyadlar karakter adiyla cakisabilir (Lang, Anderson...): yalniz stil kalibinda silinir.
+_BELIRSIZ_SOYADLAR = frozenset({"lang", "anderson", "willis", "welles", "toland", "yeoman", "eggers"})
+_KESIN_ADLAR = tuple(a for a in YONETMEN_DP_ADLARI if a.lower() not in _BELIRSIZ_SOYADLAR)
+_BELIRSIZ_ADLAR = tuple(a for a in YONETMEN_DP_ADLARI if a.lower() in _BELIRSIZ_SOYADLAR)
+_STIL_SONEK = (r"(?:\s+(?:style|aesthetic|inspired|look|lighting|cinematography|visuals?|framing|palette))?")
+
+
+def _alt(adlar) -> str:
+    return "|".join(re.escape(ad) for ad in sorted(adlar, key=len, reverse=True))
+
+
+_YONETMEN_ALT = _alt(YONETMEN_DP_ADLARI)
+# Tam adlar ve ayirt edici soyadlar: bagimsiz yakalanir
+_YONETMEN_AD_RE = re.compile(rf"(?<!\w)({_alt(_KESIN_ADLAR)})(?!\w)", re.IGNORECASE)
 _YONETMEN_STIL_RE = re.compile(
-    rf"(?:\b(?:in\s+the\s+style\s+of|inspired\s+by|like|by|a\s+la)\s+)?"
-    rf"(?<!\w)({_YONETMEN_ALT})(?:'s|s')?(?!\w)"
-    rf"(?:\s+(?:style|aesthetic|inspired|look|lighting|cinematography|visuals?|framing|palette))?",
+    rf"(?:\b(?:in\s+the\s+style\s+of|inspired\s+by|like|by|a\s+la|\u00e0\s+la)\s+)?"
+    rf"(?<!\w)({_alt(_KESIN_ADLAR)})(?:'s|s')?(?!\w)" + _STIL_SONEK,
     re.IGNORECASE,
 )
+# Belirsiz tek soyadlar: yalniz "in the style of / shot by / a la" kalibindan sonra
+_BELIRSIZ_STIL_RE = re.compile(
+    rf"\b(?:in\s+the\s+style\s+of|shot\s+by|directed\s+by|lit\s+by|inspired\s+by|a\s+la|\u00e0\s+la)\s+"
+    rf"(?<!\w)({_alt(_BELIRSIZ_ADLAR)})(?:'s|s')?(?!\w)" + _STIL_SONEK,
+    re.IGNORECASE,
+)
+
+
+def _beyaz_liste_kumesi(koru_adlar) -> frozenset:
+    """Karakter adlarini (tam ad ve sozcukleri) kucuk harfli kume yapar."""
+    kume = set()
+    for ad in koru_adlar or ():
+        t = str(ad or "").strip().lower()
+        if not t:
+            continue
+        kume.add(t)
+        kume.update(x for x in re.split(r"[\s_\-]+", t) if x)
+    return frozenset(kume)
+
 
 # ------------------------------------------------------------------ Profil alan sozlukleri
 _ANA_YON_MAP = {
@@ -260,7 +329,13 @@ def _kelvin_karsiligi(val: int) -> str:
     return "deep cool blue twilight shade"
 
 
+def _tekrar_sozcuk_sil(metin: str) -> str:
+    """Art arda tekrar eden sozcugu tekille ("warm warm amber" -> "warm amber")."""
+    return re.sub(r"\b(\w+)(?:\s+\1\b)+", r"\1", metin, flags=re.IGNORECASE)
+
+
 def _temiz_bosluk(metin: str) -> str:
+    s = _tekrar_sozcuk_sil(metin)
     s = re.sub(r"\s*,\s*,+", ", ", metin)
     s = re.sub(r"\s+([,;:.])", r"\1", s)
     s = re.sub(r"\s{2,}", " ", s)
@@ -276,19 +351,26 @@ def _benzersiz_ekle(hedef: list, oge: str) -> None:
         hedef.append(temiz)
 
 
-def yonetmen_adi_tara(metin: str) -> list:
-    """Metinde gecen yonetmen veya goruntu yonetmeni ozel adlarini dondurur."""
+def yonetmen_adi_tara(metin: str, koru_adlar: list | None = None) -> list:
+    """Metinde gecen yonetmen veya goruntu yonetmeni ozel adlarini dondurur.
+
+    koru_adlar: karakter adlari beyaz listesi; bu adlarla birebir ortusen eslesmeler sayilmaz.
+    """
     if not metin:
         return []
+    korunan = _beyaz_liste_kumesi(koru_adlar)
     bulunan = []
-    for m in _YONETMEN_AD_RE.finditer(str(metin)):
-        ad = m.group(1)
-        if all(x.lower() != ad.lower() for x in bulunan):
-            bulunan.append(ad)
+    for rx in (_YONETMEN_AD_RE, _BELIRSIZ_STIL_RE):
+        for m in rx.finditer(str(metin)):
+            ad = m.group(1)
+            if ad.lower() in korunan:
+                continue
+            if all(x.lower() != ad.lower() for x in bulunan):
+                bulunan.append(ad)
     return bulunan
 
 
-def yasakli_terim_tara(metin: str, ek_yasaklar: list | None = None) -> list:
+def yasakli_terim_tara(metin: str, ek_yasaklar: list | None = None, koru_adlar: list | None = None) -> list:
     """Prompt metnindeki yasakli oran, Kelvin, ekipman ve yonetmen/DP adlarini dondurur."""
     if not metin:
         return []
@@ -302,9 +384,7 @@ def yasakli_terim_tara(metin: str, ek_yasaklar: list | None = None) -> list:
 
     # 1. Sayisal kontrast oranlari (1:1..64:1)
     for m in _ORAN_RE.finditer(s):
-        # "aspect ratio 1:1" gibi en-boy orani kullanimini haric tut
-        onceki = s[max(0, m.start() - 16):m.start()].lower()
-        if m.group("sol") == "1" and "aspect" in onceki:
+        if not _oran_isik_orani_mi(s, m):
             continue
         ekle(f"{m.group('sol')}:1")
 
@@ -320,7 +400,7 @@ def yasakli_terim_tara(metin: str, ek_yasaklar: list | None = None) -> list:
             ekle(m.group(0))
 
     # 4. Yonetmen / DP ozel adlari
-    for ad in yonetmen_adi_tara(s):
+    for ad in yonetmen_adi_tara(s, koru_adlar=koru_adlar):
         ekle(ad)
 
     # 5. Ek ozel yasakli terimler (look_dna.json -> yasakli_terimler)
@@ -335,7 +415,7 @@ def yasakli_terim_tara(metin: str, ek_yasaklar: list | None = None) -> list:
     return bulunan
 
 
-def metin_temizle(metin: str, ek_yasaklar: list | None = None) -> dict:
+def metin_temizle(metin: str, ek_yasaklar: list | None = None, koru_adlar: list | None = None) -> dict:
     """Tek bir metin parcasindaki yasakli terimleri cevirir veya temizler."""
     if not metin or not str(metin).strip():
         return {"metin": "", "uyarilar": [], "temizlenen": []}
@@ -351,8 +431,12 @@ def metin_temizle(metin: str, ek_yasaklar: list | None = None) -> dict:
             temizlenen.append(t)
 
     # 1. Yonetmen / DP adlarini tespit et ve temizle
+    korunan = _beyaz_liste_kumesi(koru_adlar)
+
     def _yonetmen_degistir(m: re.Match) -> str:
         ad = m.group(1)
+        if ad.lower() in korunan:
+            return m.group(0)
         temiz_kaydet(ad)
         uyari = f"Yonetmen/DP ozel adi kaldirildi ('{ad}'): prompta isim degil gozlenebilir nitelik yazilir."
         if uyari not in uyarilar:
@@ -360,12 +444,12 @@ def metin_temizle(metin: str, ek_yasaklar: list | None = None) -> dict:
         return ""
 
     s = _YONETMEN_STIL_RE.sub(_yonetmen_degistir, s)
+    s = _BELIRSIZ_STIL_RE.sub(_yonetmen_degistir, s)
 
     # 2. Kontrast oranlarini gozlenebilir karsiliga cevir
     def _oran_degistir(m: re.Match) -> str:
-        onceki = s[max(0, m.start() - 16):m.start()].lower()
         sol = int(m.group("sol"))
-        if sol == 1 and "aspect" in onceki:
+        if not _oran_isik_orani_mi(s, m):
             return m.group(0)
         tok = f"{sol}:1"
         temiz_kaydet(tok)
@@ -416,21 +500,21 @@ def metin_temizle(metin: str, ek_yasaklar: list | None = None) -> dict:
         _benzersiz_ekle(parcalar, p)
 
     return {
-        "metin": ", ".join(parcalar),
+        "metin": _tekrar_sozcuk_sil(", ".join(parcalar)) if temizlenen else ", ".join(parcalar),
         "uyarilar": uyarilar,
         "temizlenen": temizlenen,
     }
 
 
 def _profil_alani_cevir(deger: str, sozluk: dict, ek_yasaklar: list | None,
-                        uyarilar: list, temizlenen: list) -> str:
+                        uyarilar: list, temizlenen: list, koru_adlar: list | None = None) -> str:
     if not deger or not str(deger).strip():
         return ""
     anahtar = _norm_anahtar(deger)
     if anahtar in sozluk:
         return sozluk[anahtar]
     ham = str(deger).replace("_", " ").strip()
-    sonuc = metin_temizle(ham, ek_yasaklar=ek_yasaklar)
+    sonuc = metin_temizle(ham, ek_yasaklar=ek_yasaklar, koru_adlar=koru_adlar)
     for u in sonuc["uyarilar"]:
         if u not in uyarilar:
             uyarilar.append(u)
@@ -441,7 +525,8 @@ def _profil_alani_cevir(deger: str, sozluk: dict, ek_yasaklar: list | None,
 
 
 def isik_cevir(isik_profili: dict | None = None, shot_lighting: str = "",
-               time_of_day: str = "", ek_yasaklar: list | None = None) -> dict:
+               time_of_day: str = "", ek_yasaklar: list | None = None,
+               koru_adlar: list | None = None) -> dict:
     """isik_profili + shot_lighting + time_of_day girdilerini gozlenebilir Ingilizce isik promptuna cevirir.
 
     Donus:
@@ -458,7 +543,7 @@ def isik_cevir(isik_profili: dict | None = None, shot_lighting: str = "",
 
     # 1. Gun saati (time_of_day)
     if time_of_day and str(time_of_day).strip():
-        saat_txt = _profil_alani_cevir(str(time_of_day), _SAAT_MAP, ek_yasaklar, uyarilar, temizlenen)
+        saat_txt = _profil_alani_cevir(str(time_of_day), _SAAT_MAP, ek_yasaklar, uyarilar, temizlenen, koru_adlar)
         _benzersiz_ekle(parcalar, saat_txt)
 
     # 2. Isik profili alanlari
@@ -470,7 +555,7 @@ def isik_cevir(isik_profili: dict | None = None, shot_lighting: str = "",
     ):
         val = profil.get(alan)
         if val:
-            txt = _profil_alani_cevir(str(val), sozluk, ek_yasaklar, uyarilar, temizlenen)
+            txt = _profil_alani_cevir(str(val), sozluk, ek_yasaklar, uyarilar, temizlenen, koru_adlar)
             _benzersiz_ekle(parcalar, txt)
 
     # Pratik kaynaklar
@@ -480,7 +565,7 @@ def isik_cevir(isik_profili: dict | None = None, shot_lighting: str = "",
     if isinstance(pratikler, (list, tuple)):
         temiz_pratik = []
         for p in pratikler:
-            s = metin_temizle(str(p), ek_yasaklar=ek_yasaklar)
+            s = metin_temizle(str(p), ek_yasaklar=ek_yasaklar, koru_adlar=koru_adlar)
             for u in s["uyarilar"]:
                 if u not in uyarilar:
                     uyarilar.append(u)
@@ -500,7 +585,7 @@ def isik_cevir(isik_profili: dict | None = None, shot_lighting: str = "",
 
     # 3. Plan bazli shot_lighting
     if shot_lighting and str(shot_lighting).strip():
-        s = metin_temizle(str(shot_lighting), ek_yasaklar=ek_yasaklar)
+        s = metin_temizle(str(shot_lighting), ek_yasaklar=ek_yasaklar, koru_adlar=koru_adlar)
         for u in s["uyarilar"]:
             if u not in uyarilar:
                 uyarilar.append(u)

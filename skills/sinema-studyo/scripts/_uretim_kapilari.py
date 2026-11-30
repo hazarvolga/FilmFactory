@@ -4,7 +4,7 @@
 Film projesinin uretim hazirligini 4 ayri kapida somut kontrol maddeleriyle degerlendirir:
   1. script_gate     : brief, senaryo/sinopsis, shotlist ve coverage map
   2. look_gate       : Look DNA kilidi, renk mirasi (LOOK=0 / HDR->SDR), keyframe goz denetimi
-  3. production_gate : bolge/H3 lisansi, secili take kapsami, continuity.json kaydi
+  3. production_gate : bolge/H3 lisansi, secili take kapsami, continuity.json kaydi (film kokunde)
   4. editorial_gate  : edit.json zaman cizelgesi, mix.json (-14 LUFS), lisans/haklar, teslim ciktisi
 
 Her kapi ve her madde icin durum: "ok" | "uyari" | "blok".
@@ -165,12 +165,12 @@ def _production_gate(film: Path, sl: dict) -> dict:
         else:
             maddeler.append(_madde("take_secimi", "Secili Take Kapsami", "uyari", f"{len(secili_planlar)}/{len(shots)} planin secili take'i tamam."))
 
-    # 3. Sureklilik kaydi (01_bible/continuity.json)
-    cont_yol = film / "01_bible" / "continuity.json"
+    # 3. Sureklilik kaydi (film kokunde continuity.json)
+    cont_yol = film / _ortak.CONTINUITY_DOSYA
     if cont_yol.exists() and cont_yol.stat().st_size > 2:
-        maddeler.append(_madde("sureklilik", "Sureklilik Kaydi (continuity.json)", "ok", "01_bible/continuity.json mevcut."))
+        maddeler.append(_madde("sureklilik", "Sureklilik Kaydi (continuity.json)", "ok", f"{_ortak.CONTINUITY_DOSYA} mevcut."))
     else:
-        maddeler.append(_madde("sureklilik", "Sureklilik Kaydi (continuity.json)", "uyari", "01_bible/continuity.json bulunamadi."))
+        maddeler.append(_madde("sureklilik", "Sureklilik Kaydi (continuity.json)", "uyari", f"{_ortak.CONTINUITY_DOSYA} (film kokunde) bulunamadi."))
 
     return _kapi_ozetle(maddeler)
 
@@ -186,8 +186,9 @@ def _editorial_gate(film: Path) -> dict:
     else:
         maddeler.append(_madde("edit_json", "Kurgu Zaman Cizelgesi (edit.json)", "blok", "05_kurgu/edit.json bos veya klip yok."))
 
-    # 2. Ses miksi (06_ses/mix.json, -14 LUFS)
-    mix_yol = film / "06_ses" / "mix.json"
+    # 2. Ses miksi (06_ses/mix/mix.json, -14 LUFS)
+    mix_yol = film.joinpath(*_ortak.MIX_YOLU)
+    mix_rel = "/".join(_ortak.MIX_YOLU)
     if mix_yol.exists():
         mix = _ortak.json_oku(mix_yol, {})
         hedef_lufs = mix.get("hedef_lufs", mix.get("target_lufs", -14.0))
@@ -198,21 +199,30 @@ def _editorial_gate(film: Path) -> dict:
         if abs(lufs_f - (-14.0)) > 2.0:
             maddeler.append(_madde("ses_miks", "Ses Miksi (-14 LUFS)", "uyari", f"Hedef LUFS {lufs_f:g} (-14 LUFS yayin standardindan farkli)."))
         else:
-            maddeler.append(_madde("ses_miks", "Ses Miksi (-14 LUFS)", "ok", f"06_ses/mix.json mevcut (hedef {lufs_f:g} LUFS)."))
+            maddeler.append(_madde("ses_miks", "Ses Miksi (-14 LUFS)", "ok", f"{mix_rel} mevcut (hedef {lufs_f:g} LUFS)."))
     else:
-        maddeler.append(_madde("ses_miks", "Ses Miksi (-14 LUFS)", "uyari", "06_ses/mix.json henuz olusturulmamis."))
+        maddeler.append(_madde("ses_miks", "Ses Miksi (-14 LUFS)", "uyari", f"{mix_rel} henuz olusturulmamis."))
 
-    # 3. Lisans ve haklar raporu (08_teslim)
-    lisans_md = film / "08_teslim" / "LICENSE_REPORT.md"
-    rights_json = film / "08_teslim" / "rights.json"
+    # 3. Lisans ve haklar raporu (08_teslim); Poly Haven/stok varliklari `stock` alanindan sayilir
+    teslim_dir = film / _ortak.TESLIM_DIZINI
+    lisans_md = teslim_dir / "LICENSE_REPORT.md"
+    rights_json = film.joinpath(*_ortak.HAKLAR_YOLU)
     if lisans_md.exists() or rights_json.exists():
-        maddeler.append(_madde("lisans_raporu", "Lisans & Haklar Raporu", "ok", "08_teslim altinda lisans/hak kaydi mevcut."))
+        detay = "08_teslim altinda lisans/hak kaydi mevcut."
+        haklar = _ortak.json_oku(rights_json, {}) if rights_json.exists() else {}
+        stok = haklar.get(_ortak.HAKLAR_STOK_ALANI) if isinstance(haklar, dict) else None
+        ph = [k for k in (stok or []) if isinstance(k, dict) and k.get("source") == _ortak.HAKLAR_STOK_KAYNAK_POLYHAVEN]
+        if ph:
+            detay += f" Poly Haven (CC0) varligi: {len(ph)} kayit."
+        maddeler.append(_madde("lisans_raporu", "Lisans & Haklar Raporu", "ok", detay))
     else:
         maddeler.append(_madde("lisans_raporu", "Lisans & Haklar Raporu", "uyari", "08_teslim/LICENSE_REPORT.md veya rights.json yok."))
 
-    # 4. Teslim / kurgu ciktisi
-    teslim_dir = film / "08_teslim"
-    teslim_video = [p for p in teslim_dir.glob("*") if p.suffix.lower() in (".mp4", ".mov")] if teslim_dir.exists() else []
+    # 4. Teslim / kurgu ciktisi (masters/, 4k/ ... alt klasorler dahil)
+    teslim_video = (
+        [p for p in teslim_dir.rglob("*") if p.is_file() and p.suffix.lower() in _ortak.TESLIM_VIDEO_UZANTILARI]
+        if teslim_dir.exists() else []
+    )
     if teslim_video:
         maddeler.append(_madde("teslim_master", "Teslim Master Ciktisi", "ok", f"{len(teslim_video)} teslim videosu mevcut."))
     else:

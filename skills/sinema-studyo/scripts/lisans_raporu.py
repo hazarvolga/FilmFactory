@@ -15,6 +15,13 @@ import os
 import sys
 from pathlib import Path
 
+# Haklar semasi `_ortak.HAKLAR_ALANLARI` icinde tanimli; burada yalniz rapor basliklari.
+HAKLAR_BASLIKLARI = {
+    "music": "Muzik", "people": "Gercek Kisiler / Seslendirme", "brands": "Marka / Logo",
+    "fonts": "Fontlar", "stock": "Stok Medya (Poly Haven CC0 dahil)", "other_models": "Ek AI Modelleri",
+}
+
+
 def yapay_ses_uyarisi(film):
     """06_ses altinda VoxCPM2 ile uretilmis VO varsa tek ZORUNLU satir (Apache-2.0; yapay ses izleyiciye belirtilir)."""
     kok = film / "06_ses"
@@ -46,7 +53,7 @@ def main():
         sys.exit(f"HATA: shotlist.json bulunamadi: {sl_yol}")
     sl = json.loads(sl_yol.read_text(encoding="utf-8"))
 
-    rights_yol = film / "08_teslim" / "rights.json"
+    rights_yol = film.joinpath(*_ortak.HAKLAR_YOLU)
     rights = json.loads(rights_yol.read_text(encoding="utf-8")) if rights_yol.exists() else {}
 
     log_yol = film / "04_cekim" / "take-log.csv"
@@ -126,11 +133,7 @@ def main():
         satirlar.append("- Kritik lisans engeli gorulmedi.")
 
     satirlar += ["", "## 3. Haklar Envanteri (`08_teslim/rights.json`)"]
-    for anahtar, baslik in [
-        ("music", "Muzik"), ("people", "Gercek Kisiler / Seslendirme"),
-        ("brands", "Marka / Logo"), ("fonts", "Fontlar"),
-        ("stock", "Stok Medya"), ("other_models", "Ek AI Modelleri"),
-    ]:
+    for anahtar, baslik in [(k, HAKLAR_BASLIKLARI.get(k, k)) for k in _ortak.HAKLAR_ALANLARI]:
         liste = rights.get(anahtar) or []
         satirlar.append(f"### {baslik} ({len(liste)})")
         if not liste:

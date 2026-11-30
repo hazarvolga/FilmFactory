@@ -22,12 +22,9 @@ from fastapi.testclient import TestClient
 from gui.backend import editors, guards
 from gui.backend.app import _lifespan, app
 from gui.backend.routes import cast as cast_route
-from gui.backend.routes import master as master_route
-from gui.backend.routes import music as music_route
 from gui.backend.routes import oto as oto_route
 from gui.backend.routes import queue as queue_route
 from gui.backend.routes import shoot as shoot_route
-from gui.backend.routes import storyboard as sb_route
 from gui.backend.routes import system as sys_route
 from gui.backend.runner import JobRecord, SinemaRunner
 
@@ -79,7 +76,7 @@ def test_atomic_write_text_uses_lock_and_survives_concurrent_writes(tmp_path: Pa
         try:
             for j in range(10):
                 editors.atomic_write_json(target, {"worker": idx, "iter": j})
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - thread hatasi toplanip dogrulanir
             errors.append(exc)
 
     threads = [threading.Thread(target=_writer, args=(i,)) for i in range(4)]
@@ -262,7 +259,6 @@ def test_gpu_coordinator_prevents_toctou_race(monkeypatch: pytest.MonkeyPatch):
     def _slow_detect() -> None:
         import time
         time.sleep(0.05)
-        return None
 
     monkeypatch.setattr(guards, "detect_external_gpu_process", _slow_detect)
     monkeypatch.setattr(coord, "_read_lockfile", lambda: None)
