@@ -265,3 +265,42 @@ async def blender_shoot_start(slug: str, body: BlenderShootRequest) -> dict[str,
         "job_id": job.job_id,
         "stream_url": f"/api/jobs/{job.job_id}/stream",
     }
+
+
+class BlenderKeyframesRequest(BaseModel):
+    seed: int = 42
+    talimat: str = ""
+    boyut: str | None = None
+
+
+@router.post("/projects/{slug}/shots/{shot_id}/blender-keyframes")
+async def blender_shot_keyframes(slug: str, shot_id: str, body: BlenderKeyframesRequest) -> dict[str, Any]:
+    """Renders first+last frames of the shot from its 3D .glb in Blender and paints them photorealistically via FLUX."""
+    validate_slug(slug)
+    sid = shot_id.strip()
+    if ".." in sid or not SHOT_ID_RE.fullmatch(sid):
+        raise HTTPException(status_code=400, detail=f"Gecersiz plan kimligi: {shot_id!r}")
+    if not (0 <= body.seed <= 2**31 - 1):
+        raise HTTPException(status_code=422, detail="Tohum (seed) 0 ile 2147483647 arasinda olmalidir.")
+
+    argv = ["kareler", film_arg(slug), "--shot", sid, "--seed", str(body.seed), "--json"]
+    if body.boyut and body.boyut.strip():
+        if not _RES_RE.fullmatch(body.boyut.strip()):
+            raise HTTPException(status_code=422, detail="Boyut WxH biciminde olmalidir (orn. 1344x768).")
+        argv.extend(["--boyut", body.boyut.strip()])
+    if body.talimat and body.talimat.strip():
+        argv.extend(["--talimat", body.talimat.strip()[:1200]])
+
+    job = await runner.start_job(
+        "blender",
+        argv,
+        label=f"3B İlk+Son Kare: {slug} / {sid}",
+        slug=slug,
+        is_gpu=True,
+        wait_timeout_s=20.0,
+    )
+    return {
+        "ok": True,
+        "job_id": job.job_id,
+        "stream_url": f"/api/jobs/{job.job_id}/stream",
+    }

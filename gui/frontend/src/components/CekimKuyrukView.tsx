@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, mediaUrl } from '../api';
 import { useJobSubscription } from '../hooks/useJob';
-import type { ProjectState, QueueData, StoryboardData, TelemetryData } from '../types';
+import type { DailiesData, ProjectState, QueueData, StoryboardData, TelemetryData } from '../types';
 import { QueueTools } from './actions/QueueTools';
 import { ShotEngineControls } from './actions/ShotEngineControls';
 
@@ -77,6 +77,35 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
   const [cloudProvider, setCloudProvider] = useState<CloudVideoProviderId | ''>('');
   const [cloudShotId, setCloudShotId] = useState('');
   const [cloudRunning, setCloudRunning] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showPlanMotors, setShowPlanMotors] = useState(false);
+  const [dailies, setDailies] = useState<DailiesData | null>(null);
+  const [previewShotId, setPreviewShotId] = useState<string>('');
+  const [selectedTakeIdx, setSelectedTakeIdx] = useState<number>(0);
+
+  const selectedShotIds = sadece.split(',').map((x) => x.trim()).filter(Boolean);
+  const toggleShotInSadece = (id: string) => {
+    setDryRun(null);
+    setPreviewShotId(id);
+    setSelectedTakeIdx(0);
+    const next = selectedShotIds.includes(id)
+      ? selectedShotIds.filter((x) => x !== id)
+      : [...selectedShotIds, id];
+    setSadece(next.join(','));
+  };
+
+  const loadDailies = useCallback(async () => {
+    try {
+      const d = await apiFetch<DailiesData>(`/api/projects/${slug}/dailies`);
+      setDailies(d);
+    } catch {
+      // ignore if dailies not ready
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    loadDailies();
+  }, [loadDailies, refreshTick]);
 
   useEffect(() => {
     apiFetch<{ prova_katman?: Katman; prova_adim?: Adim }>('/api/system/quality-policy')
@@ -180,6 +209,8 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
         if (ev.type === 'done' || ev.type === 'error') {
           setActiveShootJob(null);
           setDryRun(null);
+          loadDailies();
+          loadStoryboard();
           notify('Cekim isi sonuclandi.');
         }
       });
@@ -375,228 +406,184 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
       )}
 
       {shots.length > 0 && (
-        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="panel-title">
-            <span>
-              Plan Motorları ({h3Shots.length} AI · {kodShots.length} Kod)
-            </span>
-            {kodShots.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-sm btn-kod"
-                disabled={kodBatchRunning}
-                onClick={handleRenderAllKod}
-              >
-                {kodBatchRunning ? 'Kod planları üretiliyor...' : `Tüm Kod Planlarını Üret (${kodShots.length})`}
-              </button>
-            )}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            gap: 10,
+          }}
+        >
+          <div className="panel" style={{ padding: '10px 12px' }}>
+            <div className="sidebar-label" style={{ marginBottom: 2 }}>Planlar</div>
+            <div className="mono" style={{ fontSize: 16, fontWeight: 600 }}>
+              {h3Shots.length} AI · {kodShots.length} Kod
+            </div>
           </div>
-          <p className="hint" style={{ margin: 0 }}>
-            Her plan için <strong>AI ile üret</strong> (MiniMax H3 · GPU) veya <strong>Kodla üret</strong> (CPU / HTML Canvas · GPU kullanmaz · 1080p) seçebilirsiniz.
-          </p>
-          <div className="kod-plan-list">
-            {shots.map((shot) => (
-              <div key={shot.id} className={`kod-plan-row ${shot.engine === 'kod' ? 'is-kod' : ''}`}>
-                <div className="kod-plan-info">
-                  <span className="mono" style={{ fontWeight: 600 }}>{shot.id}</span>
-                  <span className="kod-plan-purpose">{shot.purpose || shot.size || '—'}</span>
-                  <span className="mono hint">{shot.duration_s}s</span>
-                </div>
-                <ShotEngineControls
-                  slug={slug}
-                  shotId={shot.id}
-                  engine={shot.engine}
-                  kodSablon={shot.kod_sablon}
-                  mimari={shot.mimari}
-                  sahne3d={shot.sahne3d}
-                  durationS={shot.duration_s}
-                  yazi={shot.yazi}
-                  showTemplateSelect
-                  notify={notify}
-                  onUpdated={setStoryboard}
-                  onJobStarted={onJobStarted}
-                />
-                {shot.engine === 'kod' && shot.latest_kod_mp4 && (
-                  <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                    <video
-                      src={mediaUrl(slug, shot.latest_kod_mp4)}
-                      controls
-                      muted
-                      playsInline
-                      preload="metadata"
-                      style={{ width: 260, maxWidth: '100%', borderRadius: 8, border: '1px solid var(--border-subtle)', background: '#000' }}
-                    />
-                    <span className="mono hint">
-                      {shot.latest_kod_mp4.split('/').pop()} ({shot.kod_take_count || 1} take)
-                    </span>
-                  </div>
-                )}
-              </div>
-            ))}
+          <div className="panel" style={{ padding: '10px 12px' }}>
+            <div className="sidebar-label" style={{ marginBottom: 2 }}>Hazır Keyframe</div>
+            <div className="mono" style={{ fontSize: 16, fontWeight: 600 }}>
+              {shots.filter((s) => Boolean(s.keyframe)).length} / {shots.length}
+            </div>
+          </div>
+          <div className="panel" style={{ padding: '10px 12px' }}>
+            <div className="sidebar-label" style={{ marginBottom: 2 }}>GPU &amp; Bellek</div>
+            <div className="mono" style={{ fontSize: 16, fontWeight: 600, color: gpu?.busy ? 'var(--amber)' : 'var(--text-primary)' }}>
+              {gpu?.busy ? 'Meşgul' : 'Hazır'} · {ram ? `${ram.available_gb.toFixed(1)} GB` : '-'}
+            </div>
+          </div>
+          <div className="panel" style={{ padding: '10px 12px' }}>
+            <div className="sidebar-label" style={{ marginBottom: 2 }}>Gece Kuyruğu</div>
+            <div className="mono" style={{ fontSize: 16, fontWeight: 600 }}>
+              {queue?.items.length || 0} iş · ~{queue?.pending_minutes || 0} dk
+            </div>
           </div>
         </div>
       )}
 
-      <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div className="panel-title">
-          <span>Bulut Video Çekimi (Yerel GPU Kullanmaz)</span>
-          <span className={`gate-badge ${cloudProviders.length > 0 ? 'pass' : 'wait'}`}>
-            {cloudProviders.length > 0 ? `${cloudProviders.length} motor bağlı` : 'Bağlı değil'}
-          </span>
-        </div>
-        {cloudProviders.length === 0 ? (
-          <p className="hint" style={{ margin: 0 }}>
-            Kurulum → Bulut API&apos;ler&apos;den Google Gemini Omni Flash, MiniMax, fal.ai veya Higgsfield bağlayabilirsiniz.
-          </p>
-        ) : (
-          <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <select
-              className="input-field"
-              style={{ width: 'auto', minWidth: 210 }}
-              aria-label="Bulut video motoru"
-              value={cloudProvider}
-              disabled={cloudRunning}
-              onChange={(e) => setCloudProvider(e.target.value as CloudVideoProviderId)}
-            >
-              {cloudProviders.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-            <select
-              className="input-field mono"
-              style={{ width: 'auto', minWidth: 180 }}
-              aria-label="Bulut çekim planı"
-              value={cloudShotId}
-              disabled={cloudRunning}
-              onChange={(e) => setCloudShotId(e.target.value)}
-            >
-              <option value="">Tüm planlar ({shots.length})</option>
-              {shots.map((s) => (
-                <option key={s.id} value={s.id}>{s.id}{s.purpose ? ` · ${s.purpose.slice(0, 28)}` : ''}</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={cloudRunning || !cloudProvider}
-              onClick={handleCloudShoot}
-            >
-              {cloudRunning ? 'Bulut çekimi sürüyor...' : 'Bulut ile Çek (~60 sn/plan)'}
-            </button>
-          </div>
-        )}
-      </div>
-
       <div className="two-col">
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="panel-title"><span>Çekim Katmanı ve Parametreler</span></div>
+          <div className="panel-title">
+            <span>Yerel Çekim (MiniMax H3)</span>
+            <span className="mono hint" style={{ fontSize: 11 }}>
+              {katmanRes[katman]} ({katmanAd[katman]}, {adim} adım)
+            </span>
+          </div>
 
           <div className="mode-toggle" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
             <button className={`mode-option ${katman === 'taslak' ? 'active' : ''}`} onClick={() => katmanSec('taslak')}>
               <div className="mode-option-title">Taslak</div>
-              <div className="mode-option-sub">{taslakRes} · ~1.7 dk / plan</div>
+              <div className="mode-option-sub">{taslakRes} · ~1.7 dk</div>
             </button>
             <button className={`mode-option ${katman === 'orta' ? 'active' : ''}`} onClick={() => katmanSec('orta')}>
-              <div className="mode-option-title">Orta <span className="tag">denenmedi</span></div>
-              <div className="mode-option-sub">{ortaRes} · süre ölçülmedi</div>
+              <div className="mode-option-title">Orta</div>
+              <div className="mode-option-sub">{ortaRes} · denenmedi</div>
             </button>
             <button className={`mode-option ${katman === 'kilit' ? 'active' : ''}`} onClick={() => katmanSec('kilit')}>
               <div className="mode-option-title">Kilit (final)</div>
-              <div className="mode-option-sub">{kilitRes} · ~14 dk / plan</div>
+              <div className="mode-option-sub">{kilitRes} · ~14 dk</div>
             </button>
           </div>
 
           <div>
-            <label className="sidebar-label" style={{ display: 'block' }}>Adım sayısı (hız ve kalite)</label>
-            <div className="chip-row">
-              {ADIMLAR.map((a) => (
-                <button
-                  key={a.deger}
-                  className={`chip ${adim === a.deger ? 'on' : ''}`}
-                  disabled={a.deger === 4 && katman !== 'taslak'}
-                  title={a.deger === 4 && katman !== 'taslak' ? '4 adım yalnız taslak katmanda kullanılır' : a.not}
-                  onClick={() => setAdim(a.deger)}
-                >
-                  {a.ad} · {a.not}
-                </button>
-              ))}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <label className="sidebar-label" style={{ margin: 0 }}>Hangi planlar çekilsin?</label>
+              <span className="mono hint" style={{ fontSize: 11 }}>
+                {selectedShotIds.length === 0 ? `Tümü (${shots.length})` : `${selectedShotIds.length} plan seçili`}
+              </span>
             </div>
-            {adim !== 6 && (
-              <div className="mode-option-sub" style={{ marginTop: 6 }}>
-                {adim} adım bu makinede denenmedi: süre tahmini 6 adıma göredir. Take adı sonuna __a{adim} eklenir,
-                6 adımlı take&apos;ler silinmez.
+            {shots.length > 0 && (
+              <div className="chip-row" style={{ marginBottom: 8 }}>
+                <button
+                  type="button"
+                  className={`chip ${selectedShotIds.length === 0 ? 'on' : ''}`}
+                  onClick={() => { setDryRun(null); setSadece(''); }}
+                >
+                  Tümü
+                </button>
+                {shots.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`chip mono ${selectedShotIds.includes(s.id) ? 'on' : ''}`}
+                    title={s.purpose || s.id}
+                    onClick={() => toggleShotInSadece(s.id)}
+                  >
+                    {s.id}
+                  </button>
+                ))}
               </div>
             )}
-          </div>
-
-          <div>
-            <label className="sidebar-label" style={{ display: 'block' }}>Öncelik (seçilmezse hepsi)</label>
-            <div className="chip-row">
-              {ONCELIKLER.map((o) => (
-                <button key={o} className={`chip ${oncelik.includes(o) ? 'on' : ''}`} onClick={() => oncelikDegistir(o)}>
-                  {o}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="sidebar-label" style={{ display: 'block' }}>Yalnız belirli planlar (isteğe bağlı)</label>
             <input
               className="input-field mono"
-              placeholder="örneğin: sc01_sh01 veya sc01_sh01,sc01_sh02"
+              aria-label="Yalnız belirli planlar"
+              placeholder="Tümü (veya tıklayarak seçin: sc01_sh01)"
               value={sadece}
-              onChange={(e) => setSadece(e.target.value)}
+              onChange={(e) => { setDryRun(null); setSadece(e.target.value); }}
             />
           </div>
 
-          <div>
-            <label className="sidebar-label" style={{ display: 'block' }}>Seed (isteğe bağlı)</label>
-            <input
-              className="input-field mono"
-              placeholder="boş bırakılırsa shotlist.json seed kullanılır"
-              value={seed}
-              onChange={(e) => setSeed(e.target.value)}
-            />
-          </div>
-
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-            <input type="checkbox" checked={secilenler} onChange={(e) => setSecilenler(e.target.checked)} />
-            <span>Yalnız taslakta SEÇİLDİ take&apos;i olan planları çek</span>
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-            <input type="checkbox" checked={autoManageMlx} onChange={(e) => setAutoManageMlx(e.target.checked)} />
-            <span>Çekim başlarken MLX-Serve&apos;i otomatik kapat, bitince geri aç</span>
-          </label>
-
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
-            <input type="checkbox" checked={zorla} onChange={(e) => setZorla(e.target.checked)} style={{ marginTop: 3 }} />
-            <span>
-              Zorla: ölçülmemiş kare sayısına izin ver
-              {zorla && (
-                <span className="mode-option-sub" style={{ display: 'block' }}>
-                  Bu katmanda denenmemiş uzunlukta klip çekilir; bellek yetmezse çekim geçersiz çıkabilir.
-                </span>
-              )}
-            </span>
-          </label>
-
-          <div className="setting-row">
-            <span style={{ color: 'var(--text-secondary)' }}>Çıkış ve master hedefi</span>
-            <span className="mono" style={{ fontSize: 11.5 }}>
-              {katmanRes[katman]} ({katmanAd[katman]}, {adim} adım) -&gt;{' '}
-              {projectState?.aspect_specs.master_res} ({projectState?.aspect})
-            </span>
-          </div>
-
-          <div className="actions-row" style={{ marginTop: 4 }}>
+          <div className="actions-row" style={{ marginTop: 2 }}>
             <button className="btn btn-primary" onClick={handleDryRun}>
               1. Süre Bütçesini Hesapla
             </button>
             <button className="btn" onClick={handleAddToNightQueue}>
               Gece Kuyruğuna Ekle
             </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ marginLeft: 'auto' }}
+              onClick={() => setShowAdvanced((v) => !v)}
+            >
+              Gelişmiş Ayarlar {showAdvanced ? '▾' : '▸'}
+            </button>
           </div>
+
+          {showAdvanced && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
+              <div>
+                <label className="sidebar-label" style={{ display: 'block' }}>Adım sayısı (hız ve kalite)</label>
+                <div className="chip-row">
+                  {ADIMLAR.map((a) => (
+                    <button
+                      key={a.deger}
+                      className={`chip ${adim === a.deger ? 'on' : ''}`}
+                      disabled={a.deger === 4 && katman !== 'taslak'}
+                      title={a.deger === 4 && katman !== 'taslak' ? '4 adım yalnız taslak katmanda kullanılır' : a.not}
+                      onClick={() => setAdim(a.deger)}
+                    >
+                      {a.ad} · {a.not}
+                    </button>
+                  ))}
+                </div>
+                {adim !== 6 && (
+                  <div className="mode-option-sub" style={{ marginTop: 6 }}>
+                    {adim} adım bu makinede denenmedi: süre tahmini 6 adıma göredir. Take adı sonuna __a{adim} eklenir.
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="sidebar-label" style={{ display: 'block' }}>Öncelik (seçilmezse hepsi)</label>
+                <div className="chip-row">
+                  {ONCELIKLER.map((o) => (
+                    <button key={o} className={`chip ${oncelik.includes(o) ? 'on' : ''}`} onClick={() => oncelikDegistir(o)}>
+                      {o}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="sidebar-label" style={{ display: 'block' }}>Seed (isteğe bağlı)</label>
+                <input
+                  className="input-field mono"
+                  placeholder="boş bırakılırsa shotlist.json seed kullanılır"
+                  value={seed}
+                  onChange={(e) => setSeed(e.target.value)}
+                />
+              </div>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <input type="checkbox" checked={secilenler} onChange={(e) => setSecilenler(e.target.checked)} />
+                <span>Yalnız taslakta SEÇİLDİ take&apos;i olan planları çek</span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <input type="checkbox" checked={autoManageMlx} onChange={(e) => setAutoManageMlx(e.target.checked)} />
+                <span>Çekim başlarken MLX-Serve&apos;i otomatik kapat, bitince geri aç</span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
+                <input type="checkbox" checked={zorla} onChange={(e) => setZorla(e.target.checked)} style={{ marginTop: 3 }} />
+                <span>Zorla: ölçülmemiş kare sayısına izin ver</span>
+              </label>
+              <div className="setting-row">
+                <span style={{ color: 'var(--text-secondary)' }}>Master hedefi</span>
+                <span className="mono" style={{ fontSize: 11.5 }}>
+                  {projectState?.aspect_specs.master_res} ({projectState?.aspect})
+                </span>
+              </div>
+            </div>
+          )}
 
           {dryRun && (
             <div className="panel" style={{ background: '#0e0c0a', borderColor: 'var(--border-amber)' }}>
@@ -633,12 +620,108 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
           )}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {(() => {
+            const groupsByShot = new Map((dailies?.groups || []).map((g) => [g.shot_id, g]));
+            const firstWithVideo = shots.find((s) => (groupsByShot.get(s.id)?.takes || []).some((t) => Boolean(t.mp4_rel)));
+            const activeId = previewShotId || selectedShotIds[0] || firstWithVideo?.id || shots[0]?.id || '';
+            const activeShot = shots.find((s) => s.id === activeId) || null;
+            const activeGroup = activeId ? groupsByShot.get(activeId) : undefined;
+            const videoTakes = (activeGroup?.takes || []).filter((t) => Boolean(t.mp4_rel)).slice().reverse();
+            const safeIdx = Math.min(selectedTakeIdx, Math.max(0, videoTakes.length - 1));
+            const currentTake = videoTakes[safeIdx] || null;
+            return (
+              <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div className="panel-title">
+                  <span>Canlı Önizleme {activeShot ? `· ${activeShot.id}` : ''}</span>
+                  <div className="actions-row" style={{ gap: 6 }}>
+                    {shots.length > 0 && (
+                      <select
+                        className="input-field mono"
+                        aria-label="Önizlenecek plan"
+                        style={{ width: 'auto', padding: '3px 8px', fontSize: 11.5 }}
+                        value={activeId}
+                        onChange={(e) => { setPreviewShotId(e.target.value); setSelectedTakeIdx(0); }}
+                      >
+                        {shots.map((s) => {
+                          const cnt = (groupsByShot.get(s.id)?.takes || []).filter((t) => Boolean(t.mp4_rel)).length;
+                          return (
+                            <option key={s.id} value={s.id}>
+                              {s.id}{cnt > 0 ? ` (${cnt} video)` : s.keyframe ? ' (keyframe)' : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    )}
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => { loadDailies(); loadStoryboard(); }}>
+                      Yenile
+                    </button>
+                  </div>
+                </div>
+                {currentTake?.mp4_rel ? (
+                  <>
+                    <video
+                      key={currentTake.mp4_rel}
+                      src={mediaUrl(slug, currentTake.mp4_rel)}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      style={{ width: '100%', maxHeight: 260, borderRadius: 8, background: '#000', border: '1px solid var(--border-subtle)' }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11.5 }}>
+                      <span className="mono" style={{ color: 'var(--text-secondary)' }}>
+                        {currentTake.katman} · {currentTake.sure_sn ? `${currentTake.sure_sn}s` : ''} · {currentTake.karar || currentTake.kapi || 'take'}
+                      </span>
+                      {videoTakes.length > 1 && (
+                        <div className="chip-row">
+                          {videoTakes.slice(0, 5).map((t, idx) => (
+                            <button
+                              key={t.take}
+                              type="button"
+                              className={`chip mono ${idx === safeIdx ? 'on' : ''}`}
+                              onClick={() => setSelectedTakeIdx(idx)}
+                            >
+                              #{videoTakes.length - idx} ({t.katman})
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : activeShot?.latest_kod_mp4 ? (
+                  <video
+                    key={activeShot.latest_kod_mp4}
+                    src={mediaUrl(slug, activeShot.latest_kod_mp4)}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    style={{ width: '100%', maxHeight: 260, borderRadius: 8, background: '#000', border: '1px solid var(--border-subtle)' }}
+                  />
+                ) : activeShot?.keyframe ? (
+                  <>
+                    <img
+                      src={mediaUrl(slug, activeShot.keyframe)}
+                      alt={`${activeShot.id} keyframe`}
+                      style={{ width: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 8, background: '#000', border: '1px solid var(--border-subtle)' }}
+                    />
+                    <span className="hint" style={{ fontSize: 11.5 }}>
+                      Henüz video çekilmedi · hazır keyframe. Soldan <strong>{activeShot.id}</strong> seçip çekince video anında burada oynar.
+                    </span>
+                  </>
+                ) : (
+                  <div className="hint" style={{ padding: '14px 0', textAlign: 'center' }}>
+                    Bu plan için henüz keyframe veya video yok.
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           <div className="panel">
             <div className="panel-title">
-              <span>Apple M5 Max · 48 GB Birlesik Bellek Durumu</span>
+              <span>48 GB Birleşik Bellek</span>
               <span className="mono" style={{ fontSize: 11.5 }}>
-                Bos {ram ? ram.available_gb.toFixed(1) : '-'} GB / {ram ? ram.total_gb.toFixed(0) : '48'} GB
+                Boş {ram ? ram.available_gb.toFixed(1) : '-'} / {ram ? ram.total_gb.toFixed(0) : '48'} GB
               </span>
             </div>
             <div className="ram-meter-bar">
@@ -646,19 +729,69 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
               <div className="ram-seg" style={{ width: `${mlxPct}%`, background: '#d9a452' }} />
             </div>
             <div className="foot-row">
-              <span>Sistem Kullanimi</span>
-              <span className="mono">MLX-Serve: {ram ? ram.mlx_serve_rss_gb.toFixed(1) : '0.0'} GB (sinir 4.0 GB)</span>
+              <span>Sistem</span>
+              <span className="mono">MLX-Serve: {ram ? ram.mlx_serve_rss_gb.toFixed(1) : '0.0'} GB (sınır 4.0 GB)</span>
             </div>
+          </div>
+
+          <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="panel-title">
+              <span>Bulut Video Çekimi</span>
+              <span className={`gate-badge ${cloudProviders.length > 0 ? 'pass' : 'wait'}`}>
+                {cloudProviders.length > 0 ? `${cloudProviders.length} motor` : 'Bağlı değil'}
+              </span>
+            </div>
+            {cloudProviders.length === 0 ? (
+              <p className="hint" style={{ margin: 0 }}>
+                Kurulum → Bulut API&apos;ler&apos;den Gemini Omni Flash, MiniMax, fal.ai veya Higgsfield bağlayabilirsiniz.
+              </p>
+            ) : (
+              <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <select
+                  className="input-field"
+                  style={{ width: 'auto', minWidth: 170 }}
+                  aria-label="Bulut video motoru"
+                  value={cloudProvider}
+                  disabled={cloudRunning}
+                  onChange={(e) => setCloudProvider(e.target.value as CloudVideoProviderId)}
+                >
+                  {cloudProviders.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+                <select
+                  className="input-field mono"
+                  style={{ width: 'auto', minWidth: 150 }}
+                  aria-label="Bulut çekim planı"
+                  value={cloudShotId}
+                  disabled={cloudRunning}
+                  onChange={(e) => setCloudShotId(e.target.value)}
+                >
+                  <option value="">Tüm planlar ({shots.length})</option>
+                  {shots.map((s) => (
+                    <option key={s.id} value={s.id}>{s.id}{s.purpose ? ` · ${s.purpose.slice(0, 22)}` : ''}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={cloudRunning || !cloudProvider}
+                  onClick={handleCloudShoot}
+                >
+                  {cloudRunning ? 'Sürüyor...' : 'Bulutla Çek'}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="panel">
             <div className="panel-title">
-              <span>Gece Kuyrugu ({queue?.items.length || 0} is · ~{queue?.pending_minutes || 0} dk bekliyor)</span>
-              <button className="btn btn-sm btn-danger" onClick={handleStopQueue}>Kuyruga DUR Koy</button>
+              <span>Gece Kuyruğu ({queue?.items.length || 0} iş · ~{queue?.pending_minutes || 0} dk)</span>
+              <button className="btn btn-sm btn-danger" onClick={handleStopQueue}>DUR Koy</button>
             </div>
             <div className="queue-list">
               {(queue?.items || []).length === 0 ? (
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>Gece kuyrugu bos.</div>
+                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>Gece kuyruğu boş.</div>
               ) : (
                 (queue?.items || []).map((item) => (
                   <div key={item.id} className="queue-row">
@@ -684,6 +817,93 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
           {logs.length > 0 && <div className="log-console">{logs.join('\n')}</div>}
         </div>
       </div>
+
+      {shots.length > 0 && (
+        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="panel-title" style={{ cursor: 'pointer' }} onClick={() => setShowPlanMotors((v) => !v)}>
+            <span>
+              Plan Motorları &amp; Kinetik Yazı ({h3Shots.length} AI · {kodShots.length} Kod) {showPlanMotors ? '▾' : '▸'}
+            </span>
+            <div className="actions-row" onClick={(e) => e.stopPropagation()}>
+              {kodShots.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-kod"
+                  disabled={kodBatchRunning}
+                  onClick={handleRenderAllKod}
+                >
+                  {kodBatchRunning ? 'Kod planları üretiliyor...' : `Tüm Kod Planlarını Üret (${kodShots.length})`}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowPlanMotors((v) => !v)}
+              >
+                {showPlanMotors ? 'Gizle' : 'Aç'}
+              </button>
+            </div>
+          </div>
+          {showPlanMotors && (
+            <>
+              <p className="hint" style={{ margin: 0 }}>
+                Her plan için <strong>AI ile üret</strong> (GPU) veya <strong>Kodla üret</strong> (CPU / HTML Canvas · 1080p) seçebilirsiniz.
+              </p>
+              <div className="kod-plan-list">
+                {shots.map((shot) => {
+                  const takeCount = (dailies?.groups.find((g) => g.shot_id === shot.id)?.takes || []).filter((t) => Boolean(t.mp4_rel)).length;
+                  return (
+                  <div key={shot.id} className={`kod-plan-row ${shot.engine === 'kod' ? 'is-kod' : ''}`}>
+                    <div className="kod-plan-info" style={{ cursor: 'pointer' }} onClick={() => { setPreviewShotId(shot.id); setSelectedTakeIdx(0); }}>
+                      {shot.keyframe && (
+                        <img
+                          src={mediaUrl(slug, shot.keyframe)}
+                          alt={shot.id}
+                          style={{ width: 56, height: 32, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--border-subtle)' }}
+                        />
+                      )}
+                      <span className="mono" style={{ fontWeight: 600 }}>{shot.id}</span>
+                      <span className="kod-plan-purpose">{shot.purpose || shot.size || '—'}</span>
+                      <span className="mono hint">{shot.duration_s}s</span>
+                      {takeCount > 0 && <span className="gate-badge pass">{takeCount} video</span>}
+                    </div>
+                    <ShotEngineControls
+                      slug={slug}
+                      shotId={shot.id}
+                      engine={shot.engine}
+                      kodSablon={shot.kod_sablon}
+                      mimari={shot.mimari}
+                      sahne3d={shot.sahne3d}
+                      durationS={shot.duration_s}
+                      yazi={shot.yazi}
+                      showTemplateSelect
+                      notify={notify}
+                      onUpdated={setStoryboard}
+                      onJobStarted={onJobStarted}
+                    />
+                    {shot.engine === 'kod' && shot.latest_kod_mp4 && (
+                      <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                        <video
+                          src={mediaUrl(slug, shot.latest_kod_mp4)}
+                          controls
+                          muted
+                          playsInline
+                          preload="metadata"
+                          style={{ width: 260, maxWidth: '100%', borderRadius: 8, border: '1px solid var(--border-subtle)', background: '#000' }}
+                        />
+                        <span className="mono hint">
+                          {shot.latest_kod_mp4.split('/').pop()} ({shot.kod_take_count || 1} take)
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

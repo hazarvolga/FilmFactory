@@ -268,8 +268,11 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
       Math.max(kareli.findIndex((s) => s.id === shotId), 0), 'Storyboard keyframe\'leri');
   };
 
+  const selectedShot = selectedId ? shots.find((x) => x.id === selectedId) || null : null;
+  const selectedIntent = selectedShot ? intent?.shots.find((x) => x.id === selectedShot.id) || null : null;
+
   return (
-    <div>
+    <div className="storyboard-view">
       {lb.node}
       <div className="view-header">
         <div>
@@ -322,9 +325,19 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         </div>
       )}
 
-      <ShotViewer slug={slug} shots={shots} selectedId={selectedId} animatic={latestAnimatic || null}
+      <ShotViewer
+        slug={slug}
+        shots={shots}
+        selectedId={selectedId}
+        selectedIntent={selectedIntent}
+        ratioClass={ratioClass}
+        animatic={latestAnimatic || null}
         stale={animaticStale}
-        onClearSelection={() => setSelectedId(null)} onReveal={handleReveal} />
+        onClearSelection={() => setSelectedId(null)}
+        onReveal={handleReveal}
+        notify={notify}
+        onJobStarted={onJobStarted}
+      />
 
       {busyJobLog.length > 0 && (
         <div className="log-console" style={{ marginBottom: 16 }}>
@@ -354,7 +367,8 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         </div>
       </div>
 
-      <div className="storyboard-grid">
+      <div className={`storyboard-workspace ${selectedShot ? 'has-detail' : ''}`}>
+        <div className={`storyboard-grid ${selectedShot ? 'is-rail' : ''}`}>
         {filtered.map((shot, idx) => {
           const allOk = shot.gates.bakis_yonu && shot.gates.anatomi && shot.gates.fizik;
           return (
@@ -402,60 +416,65 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                   </div>
                 )}
                 <div className="frame-overlay-top">
-                  <span className={`frame-tag ${shot.priority === 'HERO' ? 'hero' : ''}`}>
-                    {shot.id} · {shot.priority}
-                  </span>
-                  <span className="frame-tag">{shot.duration_s}s</span>
-                  {(() => {
-                    const it = intent?.shots.find((x) => x.id === shot.id);
-                    return it && (it.two_frame || it.end_keyframe)
-                      ? <span className="frame-tag flf2v" title="Başlangıç ve bitiş karesiyle çekilir">FLF2V · +son kare{it.end_keyframe ? '' : ' (eksik)'}</span> : null;
-                  })()}
-                  {intent?.zorunlu && (() => {
-                    const st = intent.shots.find((x) => x.id === shot.id)?.state;
-                    return <span className={`frame-tag niyet-${st || 'yok'}`}>niyet: {st === 'ok' ? 'onaylı' : st || 'yok'}</span>;
-                  })()}
-                </div>
-                <div className="frame-overlay-bot">
-                  <span className="frame-tag">
-                    {shot.keyframe
-                      ? `${shot.keyframe_size || data?.aspect_specs.keyframe_res}${shot.keyframe_layer ? ` · ${shot.keyframe_layer}` : ''}`
-                      : `hedef ${data?.aspect_specs.keyframe_res}`}
-                  </span>
-                  {shot.keyframe_kontrol === 'gerekli' && (
-                    <span className="frame-tag niyet-eksik" title={Object.entries(shot.keyframe_denetim || {}).map(([n, d]) =>
-                      `${n}: ${d.maddeler.filter((m) => !m.uygun).map((m) => `${m.ad} (${m.gozlem})`).join(', ') || 'uyum düşük'}`).join(' · ') || 'Kişi sayısı ya da nesne yapısı denetimden geçmedi'}>
-                      Denetim: kontrol gerekli
+                  <div className="frame-overlay-group">
+                    <span className={`frame-tag ${shot.priority === 'HERO' ? 'hero' : ''}`}>
+                      {shot.id} · {shot.priority}
                     </span>
-                  )}
-                  <span className="frame-tag">
-                    {allOk ? '3/3 Geçti' : shot.approval_status === 'bayat' ? 'Bayat · yeniden denetle' : 'Kontrol'}
-                  </span>
+                    <span className="frame-tag">{shot.duration_s}s</span>
+                  </div>
+                  <div className="frame-overlay-group">
+                    {(() => {
+                      const it = intent?.shots.find((x) => x.id === shot.id);
+                      return it && (it.two_frame || it.end_keyframe)
+                        ? <span className="frame-tag flf2v" title="Başlangıç ve bitiş karesiyle çekilir">FLF2V{it.end_keyframe ? '' : ' · son kare eksik'}</span> : null;
+                    })()}
+                    {intent?.zorunlu && (() => {
+                      const st = intent.shots.find((x) => x.id === shot.id)?.state;
+                      return <span className={`frame-tag niyet-${st || 'yok'}`}>niyet: {st === 'ok' ? 'onaylı' : st || 'yok'}</span>;
+                    })()}
+                  </div>
                 </div>
+                {(shot.keyframe_kontrol === 'gerekli' || allOk || shot.approval_status === 'bayat') && (
+                  <div className="frame-overlay-bot">
+                    {shot.keyframe_kontrol === 'gerekli' && (
+                      <span className="frame-tag niyet-eksik" title={Object.entries(shot.keyframe_denetim || {}).map(([n, d]) =>
+                        `${n}: ${d.maddeler.filter((m) => !m.uygun).map((m) => `${m.ad} (${m.gozlem})`).join(', ') || 'uyum düşük'}`).join(' · ') || 'Kişi sayısı ya da nesne yapısı denetimden geçmedi'}>
+                        Denetim gerekli
+                      </span>
+                    )}
+                    <span className={`frame-tag ${allOk ? 'pass' : ''}`}>
+                      {allOk ? '3/3 Geçti' : shot.approval_status === 'bayat' ? 'Bayat' : ''}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="shot-body">
-                <div className="shot-purpose">{shot.purpose || shot.id}</div>
-                <div className="shot-desc">
-                  {shot.size} · {shot.angle} · {shot.move}
+                <div className="shot-head-row">
+                  <div className="shot-head-meta">
+                    <div className="shot-purpose" title={shot.purpose || shot.id}>{shot.purpose || shot.id}</div>
+                    <div className="shot-desc" title={`${shot.size} · ${shot.angle} · ${shot.move}`}>
+                      {shot.size} · {shot.angle} · {shot.move}
+                    </div>
+                  </div>
+                  <ShotEngineControls
+                    slug={slug}
+                    shotId={shot.id}
+                    engine={shot.engine}
+                    kodSablon={shot.kod_sablon}
+                    mimari={shot.mimari}
+                    compact
+                    notify={notify}
+                    onUpdated={setData}
+                    onJobStarted={onJobStarted}
+                  />
                 </div>
-
-                <ShotEngineControls
-                  slug={slug}
-                  shotId={shot.id}
-                  engine={shot.engine}
-                  kodSablon={shot.kod_sablon}
-                  mimari={shot.mimari}
-                  compact
-                  notify={notify}
-                  onUpdated={setData}
-                  onJobStarted={onJobStarted}
-                />
 
                 <ShotContinuityChips
                   slug={slug}
                   shot={shot}
                   options={data?.continuity_options}
+                  compact
                   notify={notify}
                   onUpdated={setData}
                 />
@@ -465,19 +484,19 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                     className={`gate-badge ${shot.gates.bakis_yonu ? 'pass' : 'flag'}`}
                     onClick={() => toggleGate(shot, 'bakis_yonu')}
                   >
-                    Bakış Yönü
+                    {shot.gates.bakis_yonu ? '✓ ' : '· '}Bakış Yönü
                   </button>
                   <button
                     className={`gate-badge ${shot.gates.anatomi ? 'pass' : 'flag'}`}
                     onClick={() => toggleGate(shot, 'anatomi')}
                   >
-                    Anatomi
+                    {shot.gates.anatomi ? '✓ ' : '· '}Anatomi
                   </button>
                   <button
                     className={`gate-badge ${shot.gates.fizik ? 'pass' : 'flag'}`}
                     onClick={() => toggleGate(shot, 'fizik')}
                   >
-                    Fizik / Prop
+                    {shot.gates.fizik ? '✓ ' : '· '}Fizik / Prop
                   </button>
                 </div>
 
@@ -522,21 +541,27 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
             </article>
           );
         })}
-      </div>
+        </div>
 
-      {selectedId && (() => {
-        const sel = shots.find((x) => x.id === selectedId);
-        if (!sel) return null;
-        return (
-          <ShotDetail slug={slug} shot={sel} intent={intent?.shots.find((x) => x.id === sel.id) || null}
-            continuityOptions={data?.continuity_options}
-            ratioClass={ratioClass} notify={notify}
-            onIntent={(o) => { setIntent(o); load(); }}
-            onStoryboard={setData}
-            reload={() => { load(); loadIntent(); }}
-            onClose={() => setSelectedId(null)} onJobStarted={onJobStarted} />
-        );
-      })()}
+        {selectedShot && (
+          <div className="storyboard-detail-pane">
+            <ShotDetail
+              slug={slug}
+              shot={selectedShot}
+              intent={selectedIntent}
+              continuityOptions={data?.continuity_options}
+              ratioClass={ratioClass}
+              inline
+              notify={notify}
+              onIntent={(o) => { setIntent(o); load(); }}
+              onStoryboard={setData}
+              reload={() => { load(); loadIntent(); }}
+              onClose={() => setSelectedId(null)}
+              onJobStarted={onJobStarted}
+            />
+          </div>
+        )}
+      </div>
 
       {editShot && editShot.keyframe && data && (
         <div className="modal-backdrop">

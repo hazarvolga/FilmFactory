@@ -59,6 +59,7 @@ class ShootRequest(BaseModel):
     seed: str | None = None
     secilenler: bool = False
     zorla: bool = False
+    onizleme: bool = False
     confirm_token: str | None = None
     auto_manage_mlx: bool = False
 
@@ -139,6 +140,19 @@ def _clean_priorities(oncelik: str | None) -> str:
     return ",".join(items)
 
 
+def _is_single_shot_preview(body: ShootRequest) -> bool:
+    """True when director explicitly requests a fast single-shot draft preview (no full-film board gate)."""
+    if not body.onizleme:
+        return False
+    sadece_clean = (body.sadece or "").strip()
+    if body.katman != "taslak" or not sadece_clean or "," in sadece_clean:
+        raise HTTPException(
+            status_code=400,
+            detail="Tek plan taslak önizleme modu yalnız katman='taslak' ve tek bir plan (sadece) ile kullanılır.",
+        )
+    return True
+
+
 def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
     if body.katman not in LAYER_SPECS:
         raise HTTPException(status_code=400, detail="katman taslak, orta veya kilit olmalidir.")
@@ -146,6 +160,7 @@ def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
         raise HTTPException(status_code=400, detail="Adım sayısı 4, 6 veya 8 olmalıdır.")
     if body.adim < DEFAULT_STEPS and body.katman != "taslak":
         raise HTTPException(status_code=400, detail="4 adım yalnız taslak katmanda kullanılır.")
+    is_preview = _is_single_shot_preview(body)
     oncelik = _clean_priorities(body.oncelik)
     argv = [film_arg(slug), "--katman", body.katman]
     if body.adim != DEFAULT_STEPS:
@@ -166,6 +181,8 @@ def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
         argv.append("--secilenler")
     if body.zorla:
         argv.append("--zorla")
+    if is_preview:
+        argv.extend(["--kapi-atla", "Yonetmen tek plan taslak onizleme"])
     return argv
 
 
@@ -196,7 +213,8 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
         est_min = round(val * 60.0 if m_est.group(2).lower() == "saat" else val, 1)
 
     approvals = await read_approvals(slug)
-    closed_gates = closed_for(approvals, SHOOT_GATES)
+    is_preview = _is_single_shot_preview(body)
+    closed_gates = [] if is_preview else closed_for(approvals, SHOOT_GATES)
     gates_ok = (code != 3) and not state["brief_gate_error"] and not state["h3_gate_error"] and not closed_gates
     confirm_token = dry_run_store.issue(["cekim", *argv]) if gates_ok else None
 
@@ -248,7 +266,8 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
             detail=state["brief_gate_error"] or state["h3_gate_error"],
         )
     approvals = await read_approvals(slug)
-    closed_gates = closed_for(approvals, SHOOT_GATES)
+    is_preview = _is_single_shot_preview(body)
+    closed_gates = [] if is_preview else closed_for(approvals, SHOOT_GATES)
     if closed_gates:
         raise HTTPException(
             status_code=403,

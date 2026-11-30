@@ -104,4 +104,23 @@ Salt-okunur 3 eksenli denetimde (Ajan/Pilot 12 katman, Çekirdek Medya Boru Hatt
   4. **`bt01_c` (H3 Ref2VA `--ref-video` + `-r`):** `1207 sn (~20 dk)`. H3 Ref2VA ControlNet/Depth değil görünüm kopyalama referansı olduğu için kahverengi kutuyu gerçek obje sanıp korudu; 56 kare 3B VAE encode ~16 dk sürdü.
 * **Sonraki Adım:** Bölge kısıtsız (`Apache-2.0`) yerel video + gerçek derinlik/hareket takibi için **Wan 2.2 A14B (`Q4_K_M` + LightX2V 4-adım LoRA)** ve **Wan 2.2 VACE (`--control-video`)** indirilip M5 Max'te ölçülecek.
 
+---
+
+## Dalga 5 (Tamamlandı): Blender İlk+Son Kare Otomasyonu, Flat Storyboard Master-Detail UX ve Tek Plan Taslak Video Önizleme (30.11.2026)
+
+* **Sebep:**
+  1. Dalga 4'te kazanan Blender ilk+son kare -> FLUX boyama -> FLF2V akışının tek tıkla GUI ve CLI'dan çalışması gerekiyordu.
+  2. `5 Çekim & Kuyruk` ve `3 Storyboard` ekranları dar 5 sütunlu uzun chip yığınları, yanda ekranı kapatan drawer ve 21 satırlık engellemeyen gramer uyarısı yüzünden kullanım sürtünmesi üretiyordu.
+  3. İlk planı (`sc01_sh01`) 4 adımlık hızlı taslak video ile önizlemek isteyen yönetmen, tüm 15 planın keyframe ve pafta onayını beklemek zorunda kalıyordu.
+* **Yapılanlar:**
+  1. **Blender İlk+Son Kare Köprüsü:** `skills/sinema-studyo/scripts/blender_kopru.py` (`kareler` alt komutu) + `test_blender_kareler.py`, `gui/backend/routes/blender.py` (`POST /projects/{slug}/shots/{shot_id}/blender-keyframes`), `BlenderKeyframesButton.tsx`.
+  2. **Tek Plan Taslak Video Önizleme (`onizleme: true`):** `gui/backend/routes/shoot.py` içinde yalnız `katman='taslak'` + tek plan (`sadece`) için `--kapi-atla "Yonetmen tek plan taslak onizleme"` izni (final `kilit`, `orta` ve toplu çekim kapıları aynen korunur).
+  3. **Storyboard Flat Master-Detail & 3'lü Triptik Monitör:**
+     * `ShotViewer.tsx`: 3 sütunlu monitör (`1 · İlk Kare | 2 · Video Ön İzleme | 3 · Son Kare (FLF2V)`) + `Taslak Video Önizle (4 adım)` butonu.
+     * `StoryboardView.tsx` + `ShotDetail.tsx` + `ShotContinuityChips.tsx` + `styles.css`: 3'lü flat (`2px`) genel bakış gridi; plan seçilince sol tek sütun kaydırılabilir kart listesi + sağda sticky `Plan Ayrıntıları` Master-Detail çalışma alanı; kompakt bağlı süreklilik etiketleri (`+ Bağla` / `Düzenle ▾`).
+     * `ApprovalPanel.tsx`: 21 satırlık engellemeyen uyarı duvarı kaldırılıp varsayılan kapalı kategorize flat özet rozetlerine (`Ses: 15 ▾`, `Stres Testi: 6 ▾`) ve tek şerit kompakt onay barına dönüştürüldü.
+     * `CekimKuyrukView.tsx`: 4 KPI şeridi, `Yerel Çekim (MiniMax H3)` başlığı, canlı video/keyframe önizleme paneli ve açılır gelişmiş ayarlar.
+* **Doğrulanmış Sonuç:** `ruff` 0 hata, `pytest` (33/33 hedef test), `vitest` (42/42), `tsc -b`, `vite build` temiz; `8742` canlı `dry-run` `onizleme: true` ile `gates_ok: true` doğrulandı.
+
+
 

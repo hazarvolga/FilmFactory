@@ -288,6 +288,128 @@ def donanim(film, grup, ad, pruva=None, blender=None, calistir=None):
             "onizleme": [p.relative_to(film).as_posix() for p in sorted(onizleme_dizin.glob("*.png"))]}
 
 
+_ORAN_BOYUT = {"21:9": (1344, 576), "2.39:1": (1344, 576), "9:16": (768, 1344), "16:9": (1344, 768)}
+
+
+def _kare_boyutu(aspect, boyut=None):
+    if boyut:
+        p = str(boyut).lower().split("x")
+        if len(p) != 2 or not p[0].isdigit() or not p[1].isdigit():
+            raise ValueError(f"Gecersiz boyut: {boyut} (beklenen WxH, orn. 1344x768)")
+        return int(p[0]), int(p[1])
+    return _ORAN_BOYUT.get(str(aspect or "16:9").strip(), (1344, 768))
+
+
+def _boyama_talimati(shot, cont, ozel=""):
+    """Blender 3B blok/model karesini fotogercekci film karesine donusturen FLUX edit talimati."""
+    if str(ozel or "").strip():
+        return str(ozel).strip()
+    parcalar = [
+        "Transform this 3D Blender reference render into a photorealistic 35mm cinematic film still, "
+        "preserving the exact subject silhouette, object placement, angle, and camera perspective."
+    ]
+    donem = str((cont or {}).get("donem") or "").strip()
+    if donem:
+        parcalar.append(f"Period and world: {donem}.")
+    for key in ("start_state", "action"):
+        val = str((shot or {}).get(key) or "").strip()
+        if val:
+            parcalar.append(val.rstrip(".") + ".")
+            break
+    mekan_id = str((shot or {}).get("location") or "").strip()
+    mekan = ((cont or {}).get("locations") or {}).get(mekan_id) if mekan_id else None
+    if isinstance(mekan, dict) and mekan.get("description"):
+        parcalar.append(f"Environment: {str(mekan['description']).strip().rstrip('.')}.")
+    nesneler = []
+    for pid in (shot or {}).get("props") or []:
+        n = ((cont or {}).get("objects") or {}).get(pid)
+        if isinstance(n, dict) and n.get("description"):
+            nesneler.append(str(n["description"]).strip().rstrip("."))
+    if nesneler:
+        parcalar.append("Subject details: " + "; ".join(nesneler) + ".")
+    parcalar.append(
+        "Rich authentic physical materials, atmospheric cinematic lighting, natural textures, "
+        "no flat untextured CGI boxes, no 3D viewport look."
+    )
+    return " ".join(parcalar)
+
+
+def _flux_boya(ham_png, hedef_png, w, h, talimat, seed):
+    gorsel_py = Path(__file__).resolve().parent / "gorsel.py"
+    cmd = [sys.executable, str(gorsel_py), "duzelt", str(ham_png),
+           "--bolge", f"0,0,{w},{h}", "--sert", "--talimat", talimat,
+           "-o", str(hedef_png), "--seed", str(seed)]
+    p = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if p.returncode != 0 or not Path(hedef_png).is_file():
+        raise RuntimeError(f"FLUX kare boyama basarisiz (cikis {p.returncode}): {(p.stderr or p.stdout)[-600:]}")
+
+
+def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
+            blender=None, calistir=None, boya=None):
+    """Blender EEVEE ile planin ilk+son karesini (2 kare) cizer, FLUX ile fotogercekci boyar ve shotlist.json'a baglar."""
+    film = Path(film)
+    sl_yol = film / "03_previz" / "shotlist.json"
+    sl = _ortak.json_oku(sl_yol, {}) or {}
+    cont = _ortak.json_oku(film / "continuity.json", {}) or {}
+    shot = next((s for s in sl.get("shots") or [] if isinstance(s, dict) and s.get("id") == shot_id), None)
+    if not shot:
+        raise ValueError(f"Plan bulunamadi: {shot_id}")
+    w, h = _kare_boyutu(sl.get("aspect"), boyut)
+    job = _job_kur(film, shot_id, "eevee", w, h, 24, ornek, 2, sahne)
+    if not sahne and not job.get("glbs"):
+        raise ValueError(
+            f"{shot_id} planina bagli .glb 3B model yok. Once Kadro'dan bir nesne/mekana .glb ekleyip plana baglayin."
+        )
+    blender = blender or blender_bul()[0]
+    if not blender and calistir is None:
+        raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
+    kf_ham = film / "04_cekim" / "blender" / shot_id / "kf_ham"
+    kf_ham.mkdir(parents=True, exist_ok=True)
+    for eski in kf_ham.glob("frame_*.png"):
+        eski.unlink()
+    job["frames_dir"] = str(kf_ham)
+    job_yol = film / "04_cekim" / "blender" / shot_id / "kf_job.json"
+    _ortak.json_yaz(job_yol, job)
+    cmd = _komut(blender or "Blender", job_yol, sahne)
+    if calistir is not None:
+        rc, out, err = calistir(cmd, job)
+    else:
+        rc, out, err = _blender_calistir(blender, job_yol, sahne)
+    if rc != 0:
+        raise RuntimeError(f"Blender 2 kare cizimi basarisiz (cikis {rc}): {(err or out)[-600:]}")
+    hamlar = sorted(kf_ham.glob("frame_*.png"))
+    if len(hamlar) < 2:
+        raise RuntimeError(f"Blender 2 kare uretmedi (bulunan: {len(hamlar)}): {kf_ham}")
+    ham_ilk, ham_son = hamlar[0], hamlar[-1]
+
+    kf_dir = film / "03_previz" / "keyframes"
+    kf_dir.mkdir(parents=True, exist_ok=True)
+    hedef_ilk = kf_dir / f"{shot_id}__b3d_ilk__s{seed}.png"
+    hedef_son = kf_dir / f"{shot_id}__b3d_son__s{seed}.png"
+    istem = _boyama_talimati(shot, cont, talimat)
+    boya_fn = boya or _flux_boya
+    boya_fn(ham_ilk, hedef_ilk, w, h, istem, seed)
+    boya_fn(ham_son, hedef_son, w, h, istem, seed)
+
+    rel_ilk = hedef_ilk.relative_to(film).as_posix()
+    rel_son = hedef_son.relative_to(film).as_posix()
+    yeni_shots = [
+        ({**s, "keyframe": rel_ilk, "end_keyframe": rel_son} if isinstance(s, dict) and s.get("id") == shot_id else s)
+        for s in (sl.get("shots") or [])
+    ]
+    _ortak.json_yaz(sl_yol, {**sl, "shots": yeni_shots})
+    return {
+        "ok": True,
+        "shot": shot_id,
+        "keyframe": rel_ilk,
+        "end_keyframe": rel_son,
+        "ham_ilk": ham_ilk.relative_to(film).as_posix(),
+        "ham_son": ham_son.relative_to(film).as_posix(),
+        "boyut": f"{w}x{h}",
+        "seed": seed,
+    }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
@@ -322,6 +444,14 @@ def main(argv=None):
     p.add_argument("--grup", default="nesne", choices=list(GRUP_ESLEME))
     p.add_argument("--pruva", type=int, choices=(-1, 1), default=None, help="pruvanin Y isareti (bos: meshten otomatik)")
     p.add_argument("--json", action="store_true")
+    p = alt.add_parser("kareler")
+    p.add_argument("film")
+    p.add_argument("--shot", required=True)
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--boyut", default=None, help="WxH (bos: filmin en-boy oranina gore)")
+    p.add_argument("--talimat", default="", help="ozel FLUX boyama talimati (bos: plandan otomatik)")
+    p.add_argument("--sahne", default="", help="istege bagli .blend sahnesi")
+    p.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     try:
         if a.komut == "durum":
@@ -332,6 +462,9 @@ def main(argv=None):
             res = ac(_ortak.film_yolu(a.film), a.grup, a.ad, arka=a.arka)
         elif a.komut == "glb-al":
             res = glb_al(_ortak.film_yolu(a.film), a.grup, a.ad, dosya=a.dosya)
+        elif a.komut == "kareler":
+            res = kareler(_ortak.film_yolu(a.film), a.shot, seed=a.seed, boyut=a.boyut,
+                          talimat=a.talimat, sahne=a.sahne)
         else:
             res = cekim(_ortak.film_yolu(a.film), a.shot, motor=a.motor, genislik=a.genislik, yukseklik=a.yukseklik, fps=a.fps,
                         ornek=a.ornek, kare=a.kare, sahne=a.sahne, onay=a.onay, codec=a.codec)

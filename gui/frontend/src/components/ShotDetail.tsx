@@ -9,6 +9,7 @@ import { MomentMarker } from './MomentMarker';
 import { NiyetPanel } from './NiyetPanel';
 import { ShotContinuityChips } from './actions/ShotContinuityChips';
 import { ShotEngineControls } from './actions/ShotEngineControls';
+import { BlenderKeyframesButton } from './actions/BlenderKeyframesButton';
 
 interface Props {
   slug: string;
@@ -16,6 +17,7 @@ interface Props {
   intent: IntentShot | null;
   continuityOptions?: ContinuityOptions;
   ratioClass: string;
+  inline?: boolean;
   notify: (msg: string) => void;
   onIntent: (overview: IntentOverview) => void;
   onStoryboard?: (storyboard: StoryboardData) => void;
@@ -24,13 +26,14 @@ interface Props {
   onJobStarted?: (jobId: string) => void;
 }
 
-/** Side panel for the shot the director clicked: large preview, engine & continuity, intent card, end frame, moment. */
+/** Detail panel for the shot the director clicked: inline below ShotViewer (or side drawer when inline=false). */
 export function ShotDetail({
   slug,
   shot,
   intent,
   continuityOptions,
   ratioClass,
+  inline = false,
   notify,
   onIntent,
   onStoryboard,
@@ -61,6 +64,83 @@ export function ShotDetail({
     ...(shot.keyframe ? [{ src: mediaUrl(slug, shot.keyframe), caption: 'ilk kare' }] : []),
     ...(intent?.end_keyframe ? [{ src: mediaUrl(slug, intent.end_keyframe), caption: 'son kare' }] : []),
   ];
+
+  if (inline) {
+    return (
+      <section className="panel shot-detail-inline" aria-label={`${shot.id} ayrintisi`}>
+        <div className="shot-detail-inline-head">
+          <div style={{ minWidth: 0 }}>
+            <strong>{shot.id} · Plan Ayrıntıları</strong>
+            <span className="hint" style={{ marginLeft: 10 }}>
+              {shot.purpose || [shot.size, shot.angle, shot.move].filter(Boolean).join(' · ')}
+            </span>
+          </div>
+          <button className="btn btn-ghost btn-sm" onClick={requestClose} aria-label="Paneli kapat">Kapat</button>
+        </div>
+        {asking && (
+          <div className="banner-warn" role="alertdialog" aria-label="Gonderilmemis metin" style={{ marginBottom: 10 }}>
+            <span>Yazdığınız ama göndermediğiniz metin var; kapatırsanız kaybolur.</span>
+            <span className="actions-row">
+              <button className="btn btn-sm" onClick={() => setAsking(false)}>Geri dön</button>
+              <button className="btn btn-sm btn-danger" onClick={onClose}>Yine de kapat</button>
+            </span>
+          </div>
+        )}
+        <div className="shot-detail-inline-grid">
+          <div className="shot-detail-col">
+            {intent ? (
+              <NiyetPanel key={shot.id} slug={slug} shot={intent} notify={notify} onChange={onIntent} onDirty={setDirty} />
+            ) : (
+              <p className="hint">Niyet bilgisi okunuyor...</p>
+            )}
+            <div className="shot-detail-section">
+              <div className="sidebar-label">Süreklilik Referansları (Karakter / Mekân / Nesne)</div>
+              <ShotContinuityChips
+                slug={slug}
+                shot={shot}
+                options={continuityOptions}
+                showEmptyHint
+                notify={notify}
+                onUpdated={(sb) => onStoryboard?.(sb)}
+              />
+            </div>
+          </div>
+
+          <div className="shot-detail-col">
+            <div className="shot-detail-section" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
+              <div className="sidebar-label">Üretim Motoru</div>
+              <ShotEngineControls
+                slug={slug}
+                shotId={shot.id}
+                engine={shot.engine}
+                kodSablon={shot.kod_sablon}
+                mimari={shot.mimari}
+                sahne3d={shot.sahne3d}
+                durationS={shot.duration_s}
+                yazi={shot.yazi}
+                showTemplateSelect
+                notify={notify}
+                onUpdated={(sb) => onStoryboard?.(sb)}
+                onJobStarted={onJobStarted}
+              />
+            </div>
+            {intent && (
+              <>
+                <ShotCameraControls slug={slug} shot={shot} notify={notify} onSaved={reload} />
+                <BlenderKeyframesButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} />
+                {intent.two_frame && (
+                  <EndFramePicker slug={slug} shot={intent} notify={notify} onChange={onIntent} reload={reload}
+                    onJobStarted={onJobStarted} />
+                )}
+                <ChainToggle slug={slug} shot={intent} notify={notify} onChange={onIntent} />
+                {intent.card?.kesilemez && <MomentMarker slug={slug} shot={intent} notify={notify} onChange={onIntent} />}
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <aside className="shot-detail" aria-label={`${shot.id} ayrintisi`}>
@@ -160,6 +240,7 @@ export function ShotDetail({
           <NiyetPanel key={shot.id} slug={slug} shot={intent} notify={notify} onChange={onIntent} onDirty={setDirty} />
           <ChainToggle slug={slug} shot={intent} notify={notify} onChange={onIntent} />
           <ShotCameraControls slug={slug} shot={shot} notify={notify} onSaved={reload} />
+          <BlenderKeyframesButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} />
           {intent.two_frame && (
             <EndFramePicker slug={slug} shot={intent} notify={notify} onChange={onIntent} reload={reload}
               onJobStarted={onJobStarted} />

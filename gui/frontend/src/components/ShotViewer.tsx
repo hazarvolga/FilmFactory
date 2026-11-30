@@ -1,16 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch, mediaUrl } from '../api';
-import type { DailiesData, ShotItem } from '../types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch, isBusyConflictError, mediaUrl } from '../api';
+import { useJobSubscription } from '../hooks/useJob';
+import type { DailiesData, IntentShot, ShotItem } from '../types';
+import { useLightbox } from './Lightbox';
 
 interface Props {
   slug: string;
   shots: ShotItem[];
   selectedId: string | null;
+  selectedIntent?: IntentShot | null;
+  ratioClass?: string;
   animatic: { name: string; rel_path: string } | null;
   /** The shot order changed after this animatic was built: its timing no longer matches the cards. */
   stale?: boolean;
   onClearSelection: () => void;
   onReveal: (rel: string) => void;
+  notify?: (msg: string) => void;
+  onJobStarted?: (jobId: string) => void;
 }
 
 /** Tolerance for treating an animatic as one segment per shot in shotlist order (skill `storyboard animatic`). */
@@ -18,25 +24,54 @@ const ALIGN_TOLERANCE = 0.03;
 const DEFAULT_SHOT_S = 3;
 
 /** Main viewer: the animatic, jumping to the clicked shot when the animatic is shot-aligned;
- *  otherwise the clicked shot itself (selected take, else keyframe). */
-export function ShotViewer({ slug, shots, selectedId, animatic, stale = false, onClearSelection, onReveal }: Props) {
+ *  otherwise the clicked shot itself (latest/selected take, else keyframe) with quick draft video preview. */
+export function ShotViewer({
+  slug,
+  shots,
+  selectedId,
+  selectedIntent = null,
+  ratioClass = 'ratio-21x9',
+  animatic,
+  stale = false,
+  onClearSelection,
+  onReveal,
+  notify,
+  onJobStarted,
+}: Props) {
   const video = useRef<HTMLVideoElement | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
   const [takes, setTakes] = useState<Record<string, string>>({});
+  const [justGenerated, setJustGenerated] = useState(false);
+  const [previewRunning, setPreviewRunning] = useState(false);
+  const [previewNotice, setPreviewNotice] = useState<string | null>(null);
   const stopAt = useRef<number | null>(null);
+  const jobSub = useJobSubscription();
+  const lb = useLightbox();
 
-  useEffect(() => {
+  const loadTakes = useCallback(() => {
     apiFetch<DailiesData>(`/api/projects/${slug}/dailies`)
       .then((d) => {
         const map: Record<string, string> = {};
         for (const g of d.groups) {
-          const pick = g.takes.find((t) => t.take === g.selected_take && t.mp4_rel) || null;
+          const pick =
+            g.takes.find((t) => t.take === g.selected_take && t.mp4_rel) ||
+            [...g.takes].reverse().find((t) => t.mp4_rel) ||
+            null;
           if (pick?.mp4_rel) map[g.shot_id] = pick.mp4_rel;
         }
         setTakes(map);
       })
       .catch(() => setTakes({}));
   }, [slug]);
+
+  useEffect(() => {
+    loadTakes();
+  }, [loadTakes]);
+
+  useEffect(() => {
+    setJustGenerated(false);
+    setPreviewNotice(null);
+  }, [selectedId]);
 
   const starts = useMemo(() => {
     let t = 0;
@@ -50,7 +85,68 @@ export function ShotViewer({ slug, shots, selectedId, animatic, stale = false, o
   const total = starts.length ? starts[starts.length - 1].end : 0;
   const aligned = !stale && Boolean(animatic && duration && total && Math.abs(duration - total) / total <= ALIGN_TOLERANCE);
   const selected = shots.find((s) => s.id === selectedId) || null;
-  const showAnimatic = Boolean(animatic) && (!selected || aligned);
+  const showAnimatic = Boolean(animatic) && !selected;
+
+  const handleQuickVideoPreview = async () => {
+    if (!selected) return;
+    setPreviewNotice(null);
+    setPreviewRunning(true);
+    try {
+      const dry = await apiFetch<{
+        gates_ok: boolean;
+        confirm_token: string | null;
+        brief_gate_error?: string;
+        h3_gate_error?: string;
+        closed_gates?: { ad: string; sorun: string }[];
+        estimated_minutes?: number;
+      }>(`/api/projects/${slug}/shoot/dry-run`, {
+        method: 'POST',
+        body: JSON.stringify({ katman: 'taslak', adim: 4, sadece: selected.id, onizleme: true }),
+      });
+      if (!dry.gates_ok || !dry.confirm_token) {
+        const reasons = [
+          dry.brief_gate_error,
+          dry.h3_gate_error,
+          ...(dry.closed_gates || []).map((g) => `${g.ad}: ${g.sorun}`),
+        ].filter(Boolean);
+        setPreviewNotice(reasons.join(' · ') || 'Önizleme için onay kapıları eksik.');
+        setPreviewRunning(false);
+        return;
+      }
+      const started = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shoot/start`, {
+        method: 'POST',
+        body: JSON.stringify({
+          katman: 'taslak',
+          adim: 4,
+          sadece: selected.id,
+          onizleme: true,
+          confirm_token: dry.confirm_token,
+          auto_manage_mlx: true,
+        }),
+      });
+      onJobStarted?.(started.job_id);
+      notify?.(`${selected.id}: Taslak video önizlemesi başladı (~${dry.estimated_minutes ?? 1.5} dk)...`);
+      jobSub.subscribe(started.job_id, (ev) => {
+        if (ev.type === 'done' || ev.type === 'error') {
+          setPreviewRunning(false);
+          if (ev.exit_code === 0) {
+            setJustGenerated(true);
+            loadTakes();
+            notify?.(`${selected.id}: Taslak video önizlemesi hazır.`);
+          } else {
+            setPreviewNotice(`Taslak video önizlemesi tamamlanamadı (kod ${ev.exit_code ?? '?'}). Günlüğe bakın.`);
+          }
+        }
+      });
+    } catch (err) {
+      setPreviewRunning(false);
+      if (isBusyConflictError(err)) {
+        setPreviewNotice(err.message);
+      } else {
+        setPreviewNotice(err instanceof Error ? err.message : 'Video önizlemesi başlatılamadı');
+      }
+    }
+  };
 
   useEffect(() => {
     if (!showAnimatic || !aligned || !selectedId || !video.current) return;
@@ -71,23 +167,55 @@ export function ShotViewer({ slug, shots, selectedId, animatic, stale = false, o
 
   if (!animatic && !selected) return null;
 
+  const selectedTake = selected
+    ? (selected.engine === 'kod' && selected.latest_kod_mp4
+      ? selected.latest_kod_mp4
+      : (takes[selected.id] || selected.latest_kod_mp4))
+    : undefined;
+  const endFrame = selectedIntent?.end_keyframe || null;
+  const lbFrames = selected ? [
+    ...(selected.keyframe ? [{ src: mediaUrl(slug, selected.keyframe), caption: `${selected.id} · İlk Kare` }] : []),
+    ...(endFrame ? [{ src: mediaUrl(slug, endFrame), caption: `${selected.id} · Son Kare` }] : []),
+  ] : [];
+  const canQuickPreview = Boolean(selected && selected.keyframe && selected.engine !== 'kod');
+
   const title = showAnimatic
-    ? `Animatik: ${animatic?.name}${selected && aligned ? ` · ${selected.id}` : ''}`
-    : `${selected?.id} · ${takes[selected?.id || ''] ? 'secili take' : 'keyframe'}`;
+    ? `Animatik: ${animatic?.name}`
+    : `${selected?.id}${selected?.purpose ? ` · ${selected.purpose}` : ''}`;
 
   return (
-    <div className="panel shot-viewer" style={{ marginBottom: 16 }}>
+    <div className="panel shot-viewer" style={{ marginBottom: 12 }}>
+      {lb.node}
       <div className="panel-title">
         <span>{title}</span>
-        <span className="actions-row">
-          {selected && !aligned && animatic && (
-            <button className="btn btn-sm" onClick={onClearSelection}>Animatige don</button>
+        <span className="actions-row" style={{ gap: 6 }}>
+          {selected && canQuickPreview && (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={previewRunning}
+              onClick={handleQuickVideoPreview}
+            >
+              {previewRunning ? 'Taslak video üretiliyor...' : 'Taslak Video Önizle (4 adım)'}
+            </button>
+          )}
+          {selected && animatic && (
+            <button type="button" className="btn btn-sm" onClick={onClearSelection}>Animatiğe dön</button>
+          )}
+          {selected && !animatic && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={onClearSelection}>Seçimi Kapat</button>
           )}
           {showAnimatic && animatic && (
-            <button className="btn btn-sm" onClick={() => onReveal(animatic.rel_path)}>Finder&apos;da goster</button>
+            <button type="button" className="btn btn-sm" onClick={() => onReveal(animatic.rel_path)}>Finder&apos;da göster</button>
           )}
         </span>
       </div>
+      {previewNotice && (
+        <div className="banner-warn" role="status" style={{ marginBottom: 8 }}>
+          <span>{previewNotice}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPreviewNotice(null)}>Kapat</button>
+        </div>
+      )}
       {showAnimatic && animatic ? (
         <>
           <div className="viewer-stage">
@@ -98,22 +226,109 @@ export function ShotViewer({ slug, shots, selectedId, animatic, stale = false, o
           {animatic && duration !== null && !aligned && !stale && (
             <p className="hint">
               Bu animatik plan sırasıyla birebir örtüşmüyor ({duration.toFixed(1)} sn, planların toplamı {total.toFixed(1)} sn);
-              bir karta tıklayınca o plan burada ayrı gösterilir.
+              bir karta tıklayınca o plan burada 3 sütunlu ön izlemede açılır.
             </p>
           )}
         </>
-      ) : selected && takes[selected.id] ? (
-        <div className="viewer-stage">
-          <video key={takes[selected.id]} controls autoPlay preload="metadata" className="viewer-media"
-            src={mediaUrl(slug, takes[selected.id])} />
+      ) : selected ? (
+        <div className="shot-viewer-triptych">
+          <div className="triptych-col">
+            <div className="triptych-label">
+              <span>1 · İlk Kare</span>
+              {selected.keyframe && <span className="mono">{selected.keyframe_size || ''}</span>}
+            </div>
+            <div className={`triptych-stage ${ratioClass}`}>
+              {selected.keyframe ? (
+                <>
+                  <img
+                    key={selected.keyframe}
+                    src={mediaUrl(slug, selected.keyframe)}
+                    alt={`${selected.id} ilk kare`}
+                    className="zoom-img"
+                    onClick={() => lb.open(lbFrames, 0, selected.id)}
+                  />
+                  <button
+                    type="button"
+                    className="zoom-btn"
+                    onClick={() => lb.open(lbFrames, 0, selected.id)}
+                    aria-label={`${selected.id} ilk karesini büyük pencerede aç`}
+                  >
+                    ⤢ Büyüt
+                  </button>
+                </>
+              ) : (
+                <div className="triptych-empty">İlk kare bekleniyor</div>
+              )}
+            </div>
+          </div>
+
+          <div className="triptych-col triptych-col-center">
+            <div className="triptych-label">
+              <span>2 · Video Ön İzleme</span>
+              {selectedTake && <span className="mono">{selectedTake.split('/').pop()}</span>}
+            </div>
+            <div className={`triptych-stage ${ratioClass}`}>
+              {selectedTake ? (
+                <video
+                  key={selectedTake}
+                  src={mediaUrl(slug, selectedTake)}
+                  controls
+                  autoPlay={justGenerated}
+                  playsInline
+                  preload="metadata"
+                />
+              ) : (
+                <div className="triptych-empty">
+                  <span>{previewRunning ? 'Taslak video üretiliyor...' : 'Henüz video çekilmedi'}</span>
+                  {canQuickPreview && !previewRunning && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={handleQuickVideoPreview}
+                    >
+                      Taslak Video Önizle (4 adım)
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="triptych-col">
+            <div className="triptych-label">
+              <span>3 · Son Kare (FLF2V)</span>
+              {selectedIntent?.two_frame && !endFrame && <span className="triptych-badge-warn">eksik</span>}
+            </div>
+            <div className={`triptych-stage ${ratioClass}`}>
+              {endFrame ? (
+                <>
+                  <img
+                    key={endFrame}
+                    src={mediaUrl(slug, endFrame)}
+                    alt={`${selected.id} son kare`}
+                    className="zoom-img"
+                    onClick={() => lb.open(lbFrames, Math.max(lbFrames.length - 1, 0), selected.id)}
+                  />
+                  <button
+                    type="button"
+                    className="zoom-btn"
+                    onClick={() => lb.open(lbFrames, Math.max(lbFrames.length - 1, 0), selected.id)}
+                    aria-label={`${selected.id} son karesini büyük pencerede aç`}
+                  >
+                    ⤢ Büyüt
+                  </button>
+                </>
+              ) : (
+                <div className="triptych-empty">
+                  {selectedIntent?.two_frame
+                    ? 'Son kare bekleniyor (alttan üretin)'
+                    : 'Tek kare (I2V) · Son kare opsiyonel'}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-      ) : selected?.keyframe ? (
-        <div className="viewer-stage">
-          <img key={selected.keyframe} className="viewer-media" src={mediaUrl(slug, selected.keyframe)} alt={`${selected.id} keyframe`} />
-        </div>
-      ) : (
-        <p className="hint">Bu planın henüz keyframe&apos;i ya da take&apos;i yok.</p>
-      )}
+      ) : null}
     </div>
   );
 }

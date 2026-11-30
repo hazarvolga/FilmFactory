@@ -7,13 +7,15 @@ interface Props {
   shot: ShotItem;
   options?: ContinuityOptions;
   showEmptyHint?: boolean;
+  compact?: boolean;
   notify: (msg: string) => void;
   onUpdated: (storyboard: StoryboardData) => void;
 }
 
 /** Click-to-toggle Mekân, Nesneler and Karakterler chips from continuity.json bound directly on a shot. */
-export function ShotContinuityChips({ slug, shot, options, showEmptyHint = false, notify, onUpdated }: Props) {
+export function ShotContinuityChips({ slug, shot, options, showEmptyHint = false, compact = false, notify, onUpdated }: Props) {
   const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const locations = options?.locations || [];
   const objects = options?.objects || [];
   const characters = options?.characters || [];
@@ -82,8 +84,84 @@ export function ShotContinuityChips({ slug, shot, options, showEmptyHint = false
     );
   };
 
+  const linkedKnownChars = linkedChars.filter((c) => characters.includes(c));
+  const hasAnyLinked = linkedKnownChars.length > 0 || Boolean(shot.location) || linkedProps.length > 0 || orphanChars.length > 0;
+
+  if (compact && !expanded) {
+    return (
+      <div className="shot-continuity shot-continuity-compact">
+        <div className="chip-row">
+          {linkedKnownChars.map((ch) => (
+            <button
+              key={`c-${ch}`}
+              type="button"
+              disabled={busy}
+              className="chip cont-chip cont-char on"
+              title="Karakteri plandan kaldırmak için tıklayın"
+              onClick={() => toggleCharacter(ch)}
+            >
+              {ch}
+            </button>
+          ))}
+          {orphanChars.map((ch) => (
+            <button
+              key={`o-${ch}`}
+              type="button"
+              disabled={busy}
+              className="chip cont-chip cont-orphan"
+              title="Kart silinmiş; kaldırmak için tıklayın"
+              onClick={dropOrphans}
+            >
+              {ch} ×
+            </button>
+          ))}
+          {shot.location && (
+            <button
+              type="button"
+              disabled={busy}
+              className="chip cont-chip cont-loc on"
+              title="Mekân bağlantısını kaldırmak için tıklayın"
+              onClick={() => toggleLocation(shot.location!)}
+            >
+              {shot.location}
+            </button>
+          )}
+          {linkedProps.map((obj) => (
+            <button
+              key={`p-${obj}`}
+              type="button"
+              disabled={busy}
+              className="chip cont-chip cont-obj on"
+              title="Nesneyi plandan kaldırmak için tıklayın"
+              onClick={() => toggleProp(obj)}
+            >
+              {obj}
+            </button>
+          ))}
+          {!hasAnyLinked && <span className="shot-cont-empty">Süreklilik bağlı değil</span>}
+          <button
+            type="button"
+            className="chip cont-chip cont-toggle"
+            onClick={() => setExpanded(true)}
+            title="Karakter, mekân ve nesne bağlantılarını düzenle"
+          >
+            {hasAnyLinked ? 'Düzenle ▾' : '+ Bağla'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="shot-continuity">
+      {compact && (
+        <div className="shot-cont-head">
+          <span className="shot-cont-label">Süreklilik Bağlantıları</span>
+          <button type="button" className="chip cont-chip cont-toggle" onClick={() => setExpanded(false)}>
+            Daralt ▴
+          </button>
+        </div>
+      )}
       {(characters.length > 0 || orphanChars.length > 0) && (
         <div className="shot-cont-group">
           <span className="shot-cont-label">Karakterler</span>
