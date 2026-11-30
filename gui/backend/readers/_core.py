@@ -6,10 +6,11 @@ import csv
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
-from ..config import FILMLER_DIR, H3_FORBIDDEN_TERRITORIES
+from ..config import FILMLER_DIR, H3_FORBIDDEN_TERRITORIES, SINEMA_PY
 from ..guards import get_project_dir
 
 ASPECT_SPECS = {
@@ -160,6 +161,29 @@ def _parse_state_md(film_dir: Path) -> dict[str, Any]:
     }
 
 
+def _live_stages(film_dir: Path) -> list[dict[str, str]]:
+    """Stage table computed live and read-only by the skill's durum.py (no STATE.md write)."""
+    scripts = str(SINEMA_PY.parent)
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import durum  # skill module
+
+    return durum.asama_listesi(film_dir)
+
+
+def _with_live_stages(film_dir: Path, state_info: dict[str, Any]) -> dict[str, Any]:
+    """Overlay live stage statuses on the STATE.md parse; fall back to the parse if the live compute fails."""
+    try:
+        stages = _live_stages(film_dir)
+    except Exception:  # noqa: BLE001 - a stale stepper beats a failing state endpoint
+        return state_info
+    if not stages:
+        return state_info
+    skipped = [s["key"] for s in stages if s["status"].upper() == "ATLANDI"]
+    current = next((s["key"] for s in stages if s["status"] == "SIRADAKI"), stages[-1]["key"])
+    return {**state_info, "stages": stages, "skipped_stages": skipped, "current_stage": current}
+
+
 def film_uses_h3(shotlist: dict[str, Any]) -> bool:
     """Filmde MiniMax H3 ile uretilecek plan var mi (plani olmayan yeni film varsayilan olarak H3 sayilir)."""
     shots = shotlist.get("shots", [])
@@ -280,7 +304,7 @@ def list_projects() -> list[dict[str, Any]]:
 def read_project_state(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {}) or {}
-    state_info = _parse_state_md(film_dir)
+    state_info = _with_live_stages(film_dir, _parse_state_md(film_dir))
     brief_err, h3_err = _check_gates(film_dir, shotlist)
     aspect = _normalize_aspect(shotlist.get("aspect"))
     takes = _read_take_log_rows(film_dir)
@@ -320,7 +344,10 @@ def read_project_state(slug: str) -> dict[str, Any]:
     )
 
     audio_done = bool(mix_wavs)
-    audio_status = "tamam" if audio_done else ("SIRADAKI" if (film_dir / "06_ses" / "mix" / "mix.json").exists() else "bekliyor")
+    mix_plan = _read_json(film_dir / "06_ses" / "mix" / "mix.json", {}) or {}
+    mix_layers = mix_plan.get("katmanlar") if isinstance(mix_plan, dict) else None
+    # film_baslat writes an empty template (katmanlar: []); only a filled plan makes Ses ve Miks the next step.
+    audio_status = "tamam" if audio_done else ("SIRADAKI" if isinstance(mix_layers, list) and mix_layers else "bekliyor")
     audio_ev = f"{len(mix_wavs)} miks surumu" if mix_wavs else "Miks bekleniyor"
 
     gui_stages = [

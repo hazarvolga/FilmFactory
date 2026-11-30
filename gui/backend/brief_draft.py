@@ -6,11 +6,14 @@ Uses the skill's own model client (`_yorumcu`: MLX-Serve URL, configured model, 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
 import urllib.error
 from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
@@ -19,6 +22,7 @@ from .config import SINEMA_PY
 
 if str(SINEMA_PY.parent) not in sys.path:
     sys.path.insert(0, str(SINEMA_PY.parent))
+import _ortak  # skill module: locked json helpers
 import _yorumcu  # skill module: MLX-Serve client
 
 ALANLAR = ("amac", "izleyici", "sure", "platform", "ton", "yasaklar", "ses", "muzik", "teslim", "gpu")
@@ -112,3 +116,116 @@ def draft_brief(cumle: str, gonder: Callable[[dict[str, Any]], dict[str, Any]] |
 
 def unload_model() -> None:
     _yorumcu.bosalt()
+
+
+# ------------------------------------------------------------------ Senaryodan oner (ikinci taslak gecisi)
+KURGU_IDLERI = ("otomatik", "murch", "schoonmaker", "kahn", "menke", "lee-smith", "sixel", "walker", "machliss",
+                "allen", "eisenstein", "godard", "tarkovsky", "kurosawa", "fragman-evi")
+ONERI_ALANLARI = ("kurgu", "zorunlu", "izleyici", "ses", "muzik")
+ONERI_KAYNAK_DOSYASI = "00_brief/oneri_kaynak.json"
+MAX_KAYNAK = 24000
+MAX_ALAN = 300
+
+ONERI_SISTEM = """Sen bir film yapimcisinin asistanisin. Yonetmenin senaryosunu (ya da sinopsisini) okuyup brief'in yaratici alanlari icin kisa oneriler yazarsin.
+Yalniz metinde olanlardan cikar; yeni olay, karakter, sahne ya da nesne uydurma. Sade, kisa Turkce yaz (her alan en fazla bir cumle).
+kurgu: yalniz su kimliklerden biri ya da bos metin (bos = duz kurgu): otomatik, murch, schoonmaker, kahn, menke, lee-smith, sixel, walker, machliss, allen, eisenstein, godard, tarkovsky, kurosawa, fragman-evi.
+zorunlu: senaryoda mutlaka gorunmesi gereken seyler (nesne, mesaj, jenerik); metinde dayanak yoksa bos birak.
+izleyici: kimler izler (senaryonun tonundan akla yakin, sade bir varsayim). ses: anlatim, diyalog ve ortam sesi var mi.
+muzik: muzigin karakteri (calgi ve duygu, parca adi degil).
+Emin degilsen alani bos birak. Yalniz istenen JSON'u dondur."""
+
+ONERI_SEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": list(ONERI_ALANLARI),
+    "properties": {k: {"type": "string"} for k in ONERI_ALANLARI},
+}
+
+
+def _kisalt(deger: Any, sinir: int) -> str:
+    s = " ".join(str(deger or "").split())
+    return s if len(s) <= sinir else s[: sinir - 1] + "…"
+
+
+def _sahne_metni(sahne: dict[str, Any]) -> str:
+    parcalar = [f"Sahne {sahne.get('no', '')}: {_kisalt(sahne.get('baslik'), 120)}"]
+    for etiket, anahtar in (("mekan", "mekan"), ("saat", "saat"), ("ozet", "ozet"), ("olay", "olay")):
+        if sahne.get(anahtar):
+            parcalar.append(f"{etiket}: {_kisalt(sahne[anahtar], 500)}")
+    if sahne.get("karakterler"):
+        parcalar.append("karakterler: " + ", ".join(str(k) for k in sahne["karakterler"][:10]))
+    for r in (sahne.get("replik") or [])[:3]:
+        if isinstance(r, dict):
+            parcalar.append(f"replik {_kisalt(r.get('kim'), 40)}: {_kisalt(r.get('soz'), 120)}")
+    ses = sahne.get("ses")
+    if isinstance(ses, dict) and any(ses.values()):
+        parcalar.append("ses: " + "; ".join(_kisalt(ses.get(k), 120) for k in ("ortam", "muzik", "efekt") if ses.get(k)))
+    return "\n".join(parcalar)
+
+
+def _guvenli_json(yol: Path) -> Any:
+    try:
+        return json.loads(yol.read_text(encoding="utf-8")) if yol.is_file() else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def kaynak_metni(film_dir: Path) -> tuple[str, str]:
+    """(metin, tur): onayli ya da taslak senaryonun sahneleri; senaryo yoksa sinopsis + anlatim. Hicbiri yoksa ('', '')."""
+    sen = _guvenli_json(film_dir / "02_senaryo" / "senaryo.json")
+    sahneler = [s for s in (sen.get("sahneler") or []) if isinstance(s, dict)] if isinstance(sen, dict) else []
+    if sahneler:
+        return "\n\n".join(_sahne_metni(s) for s in sahneler)[:MAX_KAYNAK], "senaryo"
+    def oku(rel: str) -> str:
+        p = film_dir / rel
+        return p.read_text(encoding="utf-8").strip() if p.is_file() else ""
+    sinopsis, anlatim = oku("02_senaryo/sinopsis.md"), oku("00_brief/anlatim.md")
+    metin = "\n\n".join(x for x in (f"Sinopsis:\n{sinopsis}" if sinopsis else "", f"Anlatim:\n{anlatim}" if anlatim else "") if x)
+    return (metin[:MAX_KAYNAK], "sinopsis") if metin else ("", "")
+
+
+def kaynak_hash(film_dir: Path) -> str:
+    """Senaryo metninin kisa ozeti: oneriler uretildiginden beri senaryo degisti mi? Kaynak yoksa bos metin."""
+    metin, _ = kaynak_metni(film_dir)
+    return hashlib.sha256(metin.encode("utf-8")).hexdigest()[:16] if metin else ""
+
+
+def oneri_kaynak(film_dir: Path) -> dict[str, Any] | None:
+    """00_brief/oneri_kaynak.json: onerilerin hangi senaryo ozetinden uretildigi (yoksa None)."""
+    veri = _guvenli_json(film_dir / ONERI_KAYNAK_DOSYASI)
+    return veri if isinstance(veri, dict) and veri.get("hash") else None
+
+
+def normalle_oneri(alanlar: dict[str, Any]) -> dict[str, str]:
+    """Modelin yanitini sinirlar: kurgu yalniz izinli kimlik (degilse bos = duz kurgu), diger alanlar kisa ve tek satir."""
+    sonuc = {k: _kisalt(alanlar.get(k, ""), MAX_ALAN) for k in ONERI_ALANLARI}
+    kurgu = sonuc["kurgu"].lower()
+    sonuc["kurgu"] = kurgu if kurgu in KURGU_IDLERI else ""
+    return sonuc
+
+
+def suggest_from_script(film_dir: Path, gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Senaryodan (yoksa sinopsis + anlatimdan) kurgu, zorunlu icerik, izleyici, ses ve muzik onerisi.
+    Hicbir sey brief'e yazilmaz; yalniz 00_brief/oneri_kaynak.json (hash + zaman) kaydedilir."""
+    metin, tur = kaynak_metni(film_dir)
+    if not metin:
+        raise HTTPException(status_code=422, detail="Once bir senaryo ya da sinopsis olusturun; oneriler ondan hazirlanir.")
+    govde = {
+        "model": _yorumcu._model(), "temperature": 0, "max_tokens": 500,
+        "messages": [{"role": "system", "content": ONERI_SISTEM}, {"role": "user", "content": metin}],
+        "response_format": {"type": "json_schema",
+                            "json_schema": {"name": "brief_onerisi", "strict": True, "schema": ONERI_SEMA}},
+    }
+    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    try:
+        yanit = gonder(govde)
+        alanlar = json.loads(yanit["choices"][0]["message"]["content"])
+    except (urllib.error.URLError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Dil modelinin yaniti okunamadi; tekrar deneyin.") from exc
+    if not isinstance(alanlar, dict):
+        raise HTTPException(status_code=502, detail="Dil modelinin yaniti beklenen bicimde degil.")
+    kaynak = {"hash": kaynak_hash(film_dir), "zaman": datetime.now(UTC).isoformat(timespec="seconds"), "tur": tur}
+    _ortak.json_guncelle(film_dir / ONERI_KAYNAK_DOSYASI, lambda _eski: dict(kaynak), {})
+    return {"fields": normalle_oneri(alanlar), "kaynak": kaynak}

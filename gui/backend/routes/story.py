@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..approvals import skill_error
+from ..brief_draft import kaynak_hash, oneri_kaynak
 from ..guards import film_arg, get_project_dir, validate_slug
 from ..runner import runner
 
@@ -93,8 +94,10 @@ async def _state(slug: str) -> dict[str, Any]:
     p = get_project_dir(slug) / "02_senaryo" / "sinopsis.md"
     sp = get_project_dir(slug) / "02_senaryo" / "senaryo.json"
     sen = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
+    film_dir = get_project_dir(slug)
     return {**d, "sinopsis_metin": p.read_text(encoding="utf-8") if p.exists() else "",
-            "sahneler": sen.get("sahneler") or [], "yeni_oneriler": sen.get("yeni_oneriler") or []}
+            "sahneler": sen.get("sahneler") or [], "yeni_oneriler": sen.get("yeni_oneriler") or [],
+            "senaryo_hash": kaynak_hash(film_dir), "oneri_kaynak": oneri_kaynak(film_dir)}
 
 
 @router.get("/projects/{slug}/story")

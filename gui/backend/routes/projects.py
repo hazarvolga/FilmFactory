@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..approvals import skill_error
-from ..brief_draft import draft_brief, unload_model
+from ..brief_draft import draft_brief, suggest_from_script, unload_model
 from ..config import FILMLER_DIR
 from ..continuity_draft import draft_continuity, enrich_draft
 from ..editors import link_shots, save_aspect, save_brief, save_continuity
@@ -118,6 +118,19 @@ async def post_brief_draft(slug: str, body: BriefDraftRequest) -> dict[str, Any]
             if body.kaydet:
                 await save_story_text(slug, body.cumle)
             return {"fields": fields}
+        finally:
+            await asyncio.to_thread(unload_model)
+
+
+@router.post("/projects/{slug}/brief/draft-from-script")
+async def post_brief_draft_from_script(slug: str) -> dict[str, Any]:
+    """Second suggestion pass: kurgu, zorunlu icerik, izleyici, ses and muzik from the screenplay (or synopsis + story text).
+    Nothing is saved to the brief; only 00_brief/oneri_kaynak.json (screenplay hash + time) so a later change can be flagged."""
+    validate_slug(slug)
+    film_dir = get_project_dir(slug)
+    async with gpu_coordinator.lease(f"Senaryodan brief onerisi: {slug}", kind="mlx", wait_timeout_s=15.0):
+        try:
+            return await asyncio.to_thread(suggest_from_script, film_dir)
         finally:
             await asyncio.to_thread(unload_model)
 

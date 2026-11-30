@@ -132,6 +132,14 @@ def siradaki_adim(asamalar, etiket):
     return "tum asamalar tamam"
 
 
+def asama_listesi(film):
+    """Asama tablosunu canli hesaplar, hicbir dosya yazmaz (GUI durum ucu icin).
+    Donus: [{"key": "0 Brief", "status": "tamam|SIRADAKI|ATLANDI|bekliyor", "evidence": "..."}]"""
+    asamalar, _gpu, _lisans = tara(film)
+    etiket = durum_etiketleri(asamalar, serbest=SERBEST)
+    return [{"key": ad, "status": e, "evidence": kanit} for (ad, _, kanit), e in zip(asamalar, etiket)]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("film")

@@ -9,7 +9,7 @@ import { ContinuityForm } from './ContinuityForm';
 import { ModelsCard } from './ModelsCard';
 import { StoryPanel } from './StoryPanel';
 import { slugify, uniqueId } from '../lib/cast';
-import type { Story, Suggestion } from '../lib/story';
+import type { OneriKaynak, Story, Suggestion } from '../lib/story';
 
 interface Props {
   slug: string;
@@ -41,9 +41,9 @@ const shortLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '').replace
 const BRIEF_TABS: { id: BriefTab; label: string }[] = [
   { id: 'anlatim', label: 'Anlatım & Özet' },
   { id: 'temel', label: 'Temel Bilgiler' },
+  { id: 'hikaye', label: 'Hikâye Zinciri' },
   { id: 'ayrinti', label: 'Yaratıcı Ayrıntılar' },
   { id: 'lisans', label: 'Yayın & Lisans' },
-  { id: 'hikaye', label: 'Hikâye Zinciri' },
 ];
 
 export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify }: Props) {
@@ -61,6 +61,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
   const [anlatim, setAnlatim] = useState('');
   const [storyToken, setStoryToken] = useState(0);
   const [storyMeta, setStoryMeta] = useState<Story | null>(null);
+  const [senaryoHash, setSenaryoHash] = useState('');
+  const [oneriKaynak, setOneriKaynak] = useState<OneriKaynak | null>(null);
   const [saved, setSaved] = useState({ brief: '', territory: 'TR', h3: false, cont: '{}', anlatim: '' });
   const dirtyRef = useRef({ brief: false, cont: false });
   const lastSlug = useRef(slug);
@@ -95,6 +97,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
         setH3Gerekli(b.h3_gerekli ?? true);
         setProjectAspect(b.aspect || '');
         setStoryMeta(st);
+        setSenaryoHash(st?.senaryo_hash || '');
+        setOneriKaynak(st?.oneri_kaynak || null);
         if (slugChanged || !dirtyRef.current.cont) {
           setContinuityText(cont);
         }
@@ -410,6 +414,9 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
               onAnlatim={setAnlatim}
               notify={notify}
               onDrafted={() => setStoryToken((n) => n + 1)}
+              senaryoHash={senaryoHash}
+              oneriKaynak={oneriKaynak}
+              onOneriKaynak={(k) => { setOneriKaynak(k); setSenaryoHash(k.hash); }}
             />
             {activeTab === 'ayrinti' && (
               <details className="panel detail-only-block">
@@ -429,7 +436,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
         {activeTab === 'lisans' && (
           <div className="brief-flow">
             <section className="panel">
-              <div className="panel-title"><span>3. Yayın ve lisans</span></div>
+              <div className="panel-title"><span>4. Yayın ve lisans</span></div>
               <div className="license-grid">
                 <div className="brief-field">
                   <label htmlFor="brief-bolge">Gösterim bölgesi <span className="req" aria-label="zorunlu">*</span></label>
@@ -471,7 +478,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
           </div>
         )}
 
-        {/* StoryPanel gizli tutularak Brief'i doldur -> otomatik sinopsis tetigi korunur, 5. sekmede tam genislikte gosterilir */}
+        {/* StoryPanel gizli tutularak Brief'i doldur -> otomatik sinopsis tetigi korunur, 3. sekmede tam genislikte gosterilir */}
         <div className="brief-story-full" hidden={activeTab !== 'hikaye'}>
           <StoryPanel
             slug={slug}

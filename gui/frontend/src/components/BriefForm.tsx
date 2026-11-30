@@ -3,6 +3,7 @@ import { apiFetch } from '../api';
 import { FIELDS, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
 import { AutoText } from './AutoText';
 import { InfoTip } from './InfoTip';
+import type { OneriKaynak } from '../lib/story';
 
 export type BriefFormSection = 'anlatim' | 'temel' | 'ayrinti' | 'all';
 
@@ -21,8 +22,18 @@ interface Props {
   onDrafted?: () => void;
   /** Rendered between the required and the optional fields (territory and licence) in 'all' mode. */
   afterRequired?: ReactNode;
+  /** Şimdiki senaryo özeti (GET /story); öneri izinden farklıysa "Senaryo değişti" uyarısı çıkar. */
+  senaryoHash?: string;
+  /** Son "Senaryodan öner" izi (00_brief/oneri_kaynak.json). */
+  oneriKaynak?: OneriKaynak | null;
+  onOneriKaynak?: (kaynak: OneriKaynak) => void;
 }
 
+/** Senaryodan öner'in önerdiği brief alanları (FIELDS anahtarları). */
+const ONERI_ANAHTARLARI = ['kurgu', 'zorunlu', 'izleyici', 'ses', 'muzik'] as const;
+
+/** "Amaç (bu film ne işe yarayacak)" -> "Amaç" */
+const shortLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '');
 const DRAFT_KEY: Record<string, string> = { yasak: 'yasaklar' };
 const MAX_ANLATIM = 30000;
 const ANLATIM_KAYIT_GECIKME_MS = 600;
@@ -59,9 +70,13 @@ export function BriefForm({
   notify,
   onDrafted,
   afterRequired,
+  senaryoHash = '',
+  oneriKaynak = null,
+  onOneriKaynak,
 }: Props) {
   const briefMd = ensureKurguLine(briefMdRaw);
   const [drafting, setDrafting] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
   const [drafted, setDrafted] = useState<Set<number>>(new Set());
   const [customKurguMode, setCustomKurguMode] = useState(false);
   const rows = parseBrief(briefMd).filter((r) => r.key && r.key !== 'bolge');
@@ -130,6 +145,45 @@ export function BriefForm({
       setDrafting(false);
     }
   };
+
+  /** Senaryodan öneri: yalnız BOŞ alanları (ve hâlâ "Taslaktan" işaretli, elle değişmemiş alanları) doldurur.
+   *  Yönetmenin yazdığı dolu alan, açık onay olmadan ezilmez. Hiçbir şey kaydedilmez: "Brief'i kaydet" yönetmende. */
+  const suggestFromScript = async () => {
+    setSuggesting(true);
+    try {
+      const res = await apiFetch<{ fields: Record<string, string>; kaynak: OneriKaynak }>(
+        `/api/projects/${slug}/brief/draft-from-script`, { method: 'POST' },
+      );
+      const fills: Record<number, string> = {};
+      const clashes: { index: number; label: string; value: string }[] = [];
+      for (const r of rows) {
+        if (!(ONERI_ANAHTARLARI as readonly string[]).includes(r.key)) continue;
+        const v = (res.fields[r.key] || '').trim();
+        if (!v || v === r.value.trim()) continue;
+        if (!r.value.trim() || drafted.has(r.index)) fills[r.index] = v;
+        else clashes.push({ index: r.index, label: shortLabel(r.label), value: v });
+      }
+      if (clashes.length && window.confirm(
+        `Şu alanlarda yazdığınız metin var: ${clashes.map((c) => c.label).join(', ')}. Önerilerle değiştirilsin mi? (İptal: dokunulmaz)`,
+      )) {
+        for (const c of clashes) fills[c.index] = c.value;
+      }
+      if (Object.keys(fills).length) {
+        onChange(serializeBrief(briefMd, fills));
+        setDrafted(new Set([...drafted, ...Object.keys(fills).map(Number)]));
+      }
+      onOneriKaynak?.(res.kaynak);
+      notify(Object.keys(fills).length
+        ? `${Object.keys(fills).length} alan senaryodan önerildi. Kontrol edip "Brief'i kaydet" deyin.`
+        : 'Senaryodan yeni bir öneri çıkmadı; dolu alanlara dokunulmadı.');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Senaryodan öneri hazırlanamadı');
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
+  const oneriBayat = Boolean(oneriKaynak && senaryoHash && oneriKaynak.hash !== senaryoHash);
 
   // compact: the required-fields row, where a long field starts one line tall and grows as you type.
   const field = (r: (typeof rows)[number], compact = false) => {
@@ -267,6 +321,28 @@ export function BriefForm({
       )}
 
       {section === 'all' && afterRequired}
+
+      {showAyrinti && section === 'ayrinti' && (
+        <section className="panel brief-oneri">
+          <div className="actions-row">
+            <p className="hint" style={{ flex: 1, margin: 0 }}>
+              Senaryonuzdan kurgu tarzı, zorunlu içerik, izleyici, ses ve müzik önerilir. Yalnızca boş alanlar dolar ve
+              &quot;Taslaktan&quot; etiketi alır; hiçbir şey siz kaydedene kadar yazılmaz.
+            </p>
+            <button type="button" className="btn" disabled={suggesting} onClick={() => { void suggestFromScript(); }}>
+              {suggesting ? 'Öneriler hazırlanıyor...' : 'Senaryodan öner'}
+            </button>
+          </div>
+          {oneriBayat && (
+            <div className="brief-summary-bar is-warn" role="status">
+              <span>Senaryo değişti, önerileri güncelle?</span>
+              <button type="button" className="btn btn-sm" disabled={suggesting} onClick={() => { void suggestFromScript(); }}>
+                Güncelle
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       {showAyrinti && section === 'ayrinti' && (
         <div className="brief-ayrinti-grid">

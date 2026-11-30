@@ -20,7 +20,7 @@ export interface FieldMeta {
 }
 
 const sade = (s: string) =>
-  s.toLowerCase().replace(/[çğıöşüâî]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i' }[c] || c));
+  s.toLowerCase().replace(/\u0307/g, '').replace(/[çğıöşüâî]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i' }[c] || c));
 
 export const FIELDS: FieldMeta[] = [
   { key: 'amac', required: true, help: 'Bu film ne işe yarayacak?', placeholder: 'örnek: kısa, sakin bir atmosfer filmi', long: true },

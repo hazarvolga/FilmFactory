@@ -9,6 +9,7 @@ import { KurguView } from '../components/KurguView';
 import { MasterTeslimView } from '../components/MasterTeslimView';
 import { SesMiksView } from '../components/SesMiksView';
 import { StoryboardView } from '../components/StoryboardView';
+import { PILOT_STORAGE_KEY, pilotToggleLabel, readShowPilot } from '../lib/pilotPref';
 import { tabInfo } from '../lib/stages';
 import type { ProjectState, TelemetryData } from '../types';
 
@@ -41,13 +42,11 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
   const [state, setState] = useState<ProjectState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [workspaceTick, setWorkspaceTick] = useState(0);
-  const [showPilot, setShowPilot] = useState<boolean>(() => {
-    try { return localStorage.getItem('ff_show_pilot') === '1'; } catch { return false; }
-  });
+  const [showPilot, setShowPilot] = useState<boolean>(() => readShowPilot(localStorage));
   const togglePilot = () => {
     setShowPilot((prev) => {
       const next = !prev;
-      try { localStorage.setItem('ff_show_pilot', next ? '1' : '0'); } catch { /* ignore */ }
+      try { localStorage.setItem(PILOT_STORAGE_KEY, next ? '1' : '0'); } catch { /* ignore */ }
       return next;
     });
   };
@@ -135,9 +134,10 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
               className="btn btn-ghost btn-sm pilot-toggle-btn"
               aria-expanded={showPilot}
               onClick={togglePilot}
-              title={showPilot ? 'Otomatik pilot çubuğunu ve uyarıları gizle (daha geniş çalışma alanı)' : 'Otomatik pilot çubuğunu göster'}
+              aria-label="Otomatik pilot çubuğu ve uyarılar"
+              title={showPilot ? 'Otomatik pilot çubuğunu ve uyarıları gizle (daha geniş çalışma alanı)' : 'Otomatik pilot çubuğunu ve uyarıları göster'}
             >
-              {showPilot ? 'Üst Alanı Gizle ▴' : 'Üst Alanı Göster ▾'}
+              {pilotToggleLabel(showPilot)}
             </button>
           </div>
         </div>

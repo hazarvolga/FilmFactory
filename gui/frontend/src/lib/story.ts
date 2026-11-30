@@ -9,6 +9,8 @@ export interface Scene {
   perde?: number | string; kaynak?: string; yeni_oneriler?: Suggestion[];
 }
 export interface Stage { durum: Durum; sahne: number; detayli: number; model: string; zaman: string; onay: { not: string; zaman: string; kaynak?: 'yonetmen' | 'otomatik' } | null; kaynak: string }
+/** Senaryodan öner'in kaydettiği iz (00_brief/oneri_kaynak.json): hangi senaryo özetinden, ne zaman. */
+export interface OneriKaynak { hash: string; zaman: string; tur?: string }
 export interface Story {
   anlatim: { var: boolean; karakter: number };
   sinopsis: { durum: Durum; model: string; zaman: string; onay: { not: string; zaman: string; kaynak?: 'yonetmen' | 'otomatik' } | null; karakter: number };
@@ -16,6 +18,9 @@ export interface Story {
   sinopsis_metin: string;
   sahneler: Scene[];
   yeni_oneriler: Suggestion[];
+  /** Şimdiki senaryo (yoksa sinopsis + anlatım) özeti; öneri izinden farklıysa öneriler bayattır. */
+  senaryo_hash?: string;
+  oneri_kaynak?: OneriKaynak | null;
 }
 export interface Links {
   sayilar: Record<string, number>;

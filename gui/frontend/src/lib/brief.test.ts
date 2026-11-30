@@ -14,3 +14,10 @@ describe('aspectFromBrief', () => {
     expect(aspectFromBrief('- Ton: sakin\n')).toBeNull();
   });
 });
+
+describe('büyük İ ile başlayan etiketler (şablondaki "İzleyici")', () => {
+  it('İzleyici satırı izleyici alanı olarak tanınır', async () => {
+    const { parseBrief } = await import('./brief');
+    expect(parseBrief('- İzleyici: aile').find((r) => r.label === 'İzleyici')?.key).toBe('izleyici');
+  });
+});
