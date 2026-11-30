@@ -1,0 +1,1403 @@
+#!/usr/bin/env python3
+"""sinema-studyo Otonom Blender 3B Sahne Kurucu (_blender_sahne_kur.py).
+
+2 Katmanli Studyo Hiyerarsisi (saf Python spec uretimi + headless Blender kurucusu):
+  - Katman 1 · Master 3D Set (`01_bible/referans/mekan/<location_id>.blend`):
+      `continuity.json` (`locations`, `spatial_layouts`, `donem`), `look_dna.json`
+      ve `<film>/01_bible/referans/polyhaven/` altindaki CC0 HDRI dosyalarindan
+      mekan arketipini (`acik_deniz`, `liman_rihtim`, `dar_sokak`, `kapali_oda`,
+      `genis_arazi`) otomatik siniflandirir, temel geometri, referans noktalari,
+      HDRI/dunya dugumu ve motive temel isiklarla Master Set `.blend` dosyasini kurar.
+  - Katman 2 · Plan Sahnesi (`03_previz/blender/<shot_id>.blend`):
+      `shotlist.json`, `continuity.json`, `look_dna.json` ve varsa Master Set
+      `.blend` dosyasini taban (miras) olarak acar; kamera animasyonunu (`1..56`
+      kare, 24fps, lens mm, `crane/dolly/push/pull/arc/static` + deniz salinimi),
+      taninabilir insan siluetlerini (bas kuresi + govde/pelerin konisi + 2 kol +
+      adim atan 2 bacak — duz silindir yasak, ogrenilenler.md §45) ve prop `.glb`
+      yollarini ekleyip plan `.blend` sahnesini kaydeder.
+
+Tum sahneler `BLENDER_EEVEE`, `view_transform='Standard'`, `look='None'` (`LOOK=0`)
+ile temiz master olarak kaydedilir.
+
+Headless Blender icinden `--background --factory-startup --python-exit-code 1
+--python _blender_sahne_kur.py -- <job.json>` ile calisir.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _karakter  # noqa: E402
+import _look_dna  # noqa: E402
+import _ortak  # noqa: E402
+
+BLENDER_APP_GLOB = "/Applications/Blender*.app/Contents/MacOS/Blender"
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
+
+ARKETIPLER = ("acik_deniz", "liman_rihtim", "dar_sokak", "kapali_oda", "genis_arazi")
+
+# Oncelik sirali arketip anahtar kelimeleri: liman/rihtim acik denizden once kontrol edilir.
+_ARKETIP_KURALLARI: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "liman_rihtim",
+        (
+            "liman",
+            "rihtim",
+            "rıhtım",
+            "iskele",
+            "tersane",
+            "harbor",
+            "harbour",
+            "quay",
+            "pier",
+            "dock",
+            "wharf",
+            "port",
+            "shipyard",
+            "boatyard",
+            "waterfront",
+            "galata",
+            "marina",
+        ),
+    ),
+    (
+        "acik_deniz",
+        (
+            "acik_deniz",
+            "açık deniz",
+            "open sea",
+            "high seas",
+            "ocean",
+            "okyanus",
+            "deniz",
+            "maritime",
+            "galleon",
+            "kalyon",
+            "frigate",
+            "ship deck",
+            "guverte",
+            "güverte",
+            "deck",
+            "gemi",
+            "vessel",
+            "sea storm",
+            "dalga",
+            "waves",
+        ),
+    ),
+    (
+        "dar_sokak",
+        (
+            "dar_sokak",
+            "sokak",
+            "cadde",
+            "alley",
+            "alleyway",
+            "street",
+            "cobblestone",
+            "lane",
+            "bazaar",
+            "carsi",
+            "çarşı",
+            "pasaj",
+            "gecit",
+            "geçit",
+            "narrow",
+            "courtyard",
+            "avlu",
+        ),
+    ),
+    (
+        "kapali_oda",
+        (
+            "kapali_oda",
+            "oda",
+            "room",
+            "interior",
+            "ic_mekan",
+            "iç mekan",
+            "cabin",
+            "kamara",
+            "chamber",
+            "cellar",
+            "mahzen",
+            "basement",
+            "tavern",
+            "meyhane",
+            "study",
+            "library",
+            "office",
+            "ofis",
+            "salon",
+            "hall",
+            "bunker",
+            "depo",
+            "warehouse",
+            "atolye",
+            "atölye",
+            "lab",
+            "corridor",
+            "koridor",
+            "tunnel",
+            "tunel",
+            "tünel",
+        ),
+    ),
+)
+
+_ARKETIP_BOUNDS: dict[str, tuple[float, float]] = {
+    "acik_deniz": (120.0, 120.0),
+    "liman_rihtim": (48.0, 40.0),
+    "dar_sokak": (10.0, 36.0),
+    "kapali_oda": (10.0, 12.0),
+    "genis_arazi": (80.0, 80.0),
+}
+
+_SIZE_DISTANCE: tuple[tuple[str, float], ...] = (
+    ("EWS", 18.0),
+    ("EXTREME WIDE", 18.0),
+    ("WS", 12.0),
+    ("WIDE", 12.0),
+    ("FS", 8.5),
+    ("FULL", 8.5),
+    ("MLS", 7.0),
+    ("MEDIUM LONG", 7.0),
+    ("MS", 5.2),
+    ("MEDIUM SHOT", 5.2),
+    ("MCU", 3.4),
+    ("MEDIUM CLOSE", 3.4),
+    ("ECU", 1.6),
+    ("EXTREME CLOSE", 1.6),
+    ("DETAIL", 1.6),
+    ("CU", 2.4),
+    ("CLOSE", 2.4),
+    ("MEDIUM", 5.2),
+)
+
+_SIZE_LENS_RATIO: tuple[tuple[str, float], ...] = (
+    ("EWS", 0.0),
+    ("EXTREME WIDE", 0.0),
+    ("WS", 0.15),
+    ("WIDE", 0.15),
+    ("FS", 0.35),
+    ("FULL", 0.35),
+    ("MLS", 0.45),
+    ("MEDIUM LONG", 0.45),
+    ("MS", 0.55),
+    ("MEDIUM", 0.55),
+    ("MCU", 0.75),
+    ("MEDIUM CLOSE", 0.75),
+    ("CU", 0.9),
+    ("CLOSE", 0.9),
+    ("ECU", 1.0),
+    ("EXTREME CLOSE", 1.0),
+    ("DETAIL", 1.0),
+)
+
+_HUMAN_SILHOUETTE_PARTS = (
+    "head_sphere",
+    "torso_cloak_cone",
+    "arm_left",
+    "arm_right",
+    "leg_left_stride",
+    "leg_right_stride",
+)
+
+_GECE_ANAHTARLARI = (
+    "night",
+    "gece",
+    "moon",
+    "dolunay",
+    "ay isigi",
+    "ay ışığı",
+    "midnight",
+    "dark",
+    "karanlik",
+    "karanlık",
+    "torch",
+    "lantern",
+    "fener",
+    "candle",
+    "mum",
+    "chiaroscuro",
+    "storm",
+    "firtina",
+    "fırtına",
+)
+
+_DENIZ_ANAHTARLARI = (
+    "sea",
+    "ocean",
+    "deniz",
+    "okyanus",
+    "galleon",
+    "kalyon",
+    "deck",
+    "guverte",
+    "güverte",
+    "ship",
+    "gemi",
+    "wave",
+    "dalga",
+    "maritime",
+    "storm",
+    "firtina",
+)
+
+
+def _guvenli_kimlik(deger: str, alan: str = "kimlik") -> str:
+    """Path traversal icermeyen tek segmentli guvenli kimlik dogrulamasi."""
+    if not isinstance(deger, str):
+        raise ValueError(f"Gecersiz {alan}: {deger!r}")
+    temiz = deger.strip()
+    if (
+        not temiz
+        or temiz != deger
+        or temiz in (".", "..")
+        or ".." in temiz
+        or "/" in temiz
+        or "\\" in temiz
+        or "\x00" in temiz
+        or not _SAFE_ID_RE.fullmatch(temiz)
+    ):
+        raise ValueError(f"Guvenli olmayan {alan}: {deger!r}")
+    return temiz
+
+
+def _guvenli_film_ici_yol(film: Path, rel_yol: str) -> Path | None:
+    """Film klasoru icinde kalan gercek dosya yolunu dondurur; disari tasan yollari reddeder."""
+    if not rel_yol or not isinstance(rel_yol, str):
+        return None
+    if "\x00" in rel_yol:
+        return None
+    try:
+        kok = film.resolve()
+        hedef = (film / rel_yol).resolve()
+        hedef.relative_to(kok)
+    except (OSError, ValueError):
+        return None
+    return hedef if hedef.is_file() else None
+
+
+def _float_al(val, varsayilan: float = 0.0) -> float:
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return float(varsayilan)
+
+
+def blender_bul(app_glob: str = BLENDER_APP_GLOB) -> str | None:
+    """Kurulu Blender ikilisini bulur (BLENDER_PATH > PATH > /Applications/Blender*.app)."""
+    env_yol = os.environ.get("BLENDER_PATH", "").strip()
+    if env_yol and os.path.isfile(env_yol) and os.access(env_yol, os.X_OK):
+        return env_yol
+    for ad in ("blender", "Blender"):
+        yol = shutil.which(ad)
+        if yol:
+            return yol
+    for yol in sorted(glob.glob(app_glob), reverse=True):
+        if os.path.isfile(yol) and os.access(yol, os.X_OK):
+            return yol
+    return None
+
+
+def set_arketipi_bul(location_id: str, loc_data: dict | str | None = None) -> str:
+    """Mekan kimligi ve aciklamasindan 5 studyo arketipinden birini secer (tam kelime eslesmesi)."""
+    parcalar = [str(location_id or "")]
+    if isinstance(loc_data, dict):
+        for k in ("name", "ad", "label", "description", "tarif", "lock_tokens", "notes", "ortam", "mimari"):
+            v = loc_data.get(k)
+            if v:
+                parcalar.append(str(v))
+    elif isinstance(loc_data, str):
+        parcalar.append(loc_data)
+    metin = re.sub(r"[_-]+", " ", " ".join(parcalar).lower())
+    for arketip, kelimeler in _ARKETIP_KURALLARI:
+        for k in kelimeler:
+            kn = re.sub(r"[_-]+", " ", k.lower())
+            if re.search(rf"(?<![a-z0-9çğıöşü]){re.escape(kn)}(?![a-z0-9çğıöşü])", metin):
+                return arketip
+    return "genis_arazi"
+
+
+def _polyhaven_hdri_bul(film: Path) -> str | None:
+    """<film>/01_bible/referans/polyhaven/ altinda indirilmis CC0 HDRI (.exr/.hdr) arar."""
+    kok = film / "01_bible" / "referans" / "polyhaven"
+    if not kok.is_dir():
+        return None
+    adaylar: list[Path] = []
+    for p in kok.rglob("*"):
+        if p.is_file() and p.suffix.lower() in (".exr", ".hdr"):
+            adaylar.append(p)
+    if not adaylar:
+        return None
+    # hdri/ altindaki ve .exr dosyalarina oncelik ver, deterministik sirala
+    adaylar.sort(key=lambda p: (0 if "hdri" in p.parts else 1, 0 if p.suffix.lower() == ".exr" else 1, p.as_posix()))
+    return str(adaylar[0].resolve())
+
+
+def _cozunurluk_coz(look_dna: dict) -> tuple[int, int]:
+    """look_dna en-boy oranindan temiz previz cozunurlugu cikarir."""
+    oran = str(((look_dna.get("dp_lens_kilidi") or {}).get("en_boy_orani")) or "").strip().lower()
+    if any(k in oran for k in ("2.39", "2.35", "21:9", "scope")):
+        return 1344, 576
+    if any(k in oran for k in ("9:16", "vertical", "dikey")):
+        return 768, 1344
+    return 1344, 768
+
+
+def _gece_mi(loc_data: dict | str | None, look_dna: dict, shot: dict | None = None) -> bool:
+    parcalar: list[str] = []
+    if isinstance(loc_data, dict):
+        for k in ("description", "tarif", "lock_tokens", "time_of_day", "atmosfer"):
+            if loc_data.get(k):
+                parcalar.append(str(loc_data[k]))
+    elif isinstance(loc_data, str):
+        parcalar.append(loc_data)
+    isik = look_dna.get("isik_profili") or {}
+    for k in ("sicaklik_tanim", "kontrast_duzeyi", "ana_yon"):
+        if isik.get(k):
+            parcalar.append(str(isik[k]))
+    if isinstance(shot, dict):
+        for k in ("time_of_day", "lighting", "start_state", "action"):
+            if shot.get(k):
+                parcalar.append(str(shot[k]))
+    metin = " ".join(parcalar).lower()
+    return any(k in metin for k in _GECE_ANAHTARLARI)
+
+
+def _landmarks_coz(layout) -> list[dict]:
+    """spatial_layouts icindeki ogeler/landmarks listesini standartlastirir."""
+    sonuc: list[dict] = []
+    if not isinstance(layout, dict):
+        return sonuc
+    ham = (
+        layout.get("ogeler")
+        or layout.get("elements")
+        or layout.get("landmarks")
+        or layout.get("anchor_points")
+        or layout.get("referans_noktalari")
+        or []
+    )
+    if not isinstance(ham, list):
+        return sonuc
+    for idx, item in enumerate(ham):
+        if isinstance(item, dict):
+            oid = str(item.get("id") or item.get("ad") or item.get("name") or f"landmark_{idx + 1}").strip()
+            sonuc.append(
+                {
+                    "id": oid,
+                    "label": str(item.get("label") or item.get("ad") or oid),
+                    "x": _float_al(item.get("x"), 0.0),
+                    "y": _float_al(item.get("y"), 0.0),
+                    "z": _float_al(item.get("z"), 0.0),
+                    "yon_deg": _float_al(item.get("yon_deg") if "yon_deg" in item else item.get("rot_deg"), 0.0),
+                    "tur": str(item.get("tur") or item.get("type") or "landmark"),
+                    "scale": [
+                        _float_al(item.get("sx"), 2.0),
+                        _float_al(item.get("sy"), 2.0),
+                        _float_al(item.get("sz"), 3.0),
+                    ],
+                }
+            )
+        elif isinstance(item, str) and item.strip():
+            aci = (idx / max(1, len(ham))) * 2.0 * math.pi
+            sonuc.append(
+                {
+                    "id": item.strip(),
+                    "label": item.strip(),
+                    "x": round(math.cos(aci) * 6.0, 2),
+                    "y": round(math.sin(aci) * 6.0, 2),
+                    "z": 0.0,
+                    "yon_deg": 0.0,
+                    "tur": "landmark",
+                    "scale": [2.0, 2.0, 3.0],
+                }
+            )
+    return sonuc
+
+
+def _temel_isiklar_kur(arketip: str, gece: bool, look_dna: dict) -> list[dict]:
+    """Arketip ve Look DNA isik profiline gore motive temel isiklari uretir."""
+    isik_prof = look_dna.get("isik_profili") or {}
+    pratikler = isik_prof.get("pratik_kaynaklar") or []
+    sicak_pratik = any(
+        any(k in str(p).lower() for k in ("lantern", "fener", "torch", "candle", "mum", "fire", "lamp"))
+        for p in pratikler
+    )
+
+    if gece:
+        isiklar = [
+            {
+                "name": "MasterKey_Moon",
+                "type": "SUN",
+                "location": [0.0, 0.0, 20.0],
+                "rotation_deg": [52.0, 0.0, 38.0],
+                "energy": 1.4 if arketip != "kapali_oda" else 0.6,
+                "color": [0.62, 0.74, 0.96],
+                "size": 2.0,
+            },
+            {
+                "name": "MasterPractical_Warm",
+                "type": "POINT",
+                "location": [-3.5, 2.5, 2.4] if arketip != "kapali_oda" else [-1.5, 1.0, 1.8],
+                "rotation_deg": [0.0, 0.0, 0.0],
+                "energy": 420.0 if (sicak_pratik or arketip in ("liman_rihtim", "dar_sokak", "kapali_oda")) else 240.0,
+                "color": [1.0, 0.64, 0.28],
+                "size": 0.35,
+            },
+            {
+                "name": "MasterRim_Cool",
+                "type": "AREA",
+                "location": [7.0, 8.0, 5.5],
+                "rotation_deg": [65.0, 0.0, 145.0],
+                "energy": 180.0,
+                "color": [0.55, 0.70, 0.95],
+                "size": 4.0,
+            },
+        ]
+    else:
+        isiklar = [
+            {
+                "name": "MasterKey_Sun",
+                "type": "SUN",
+                "location": [0.0, 0.0, 24.0],
+                "rotation_deg": [48.0, 0.0, 35.0],
+                "energy": 3.4,
+                "color": [1.0, 0.95, 0.88],
+                "size": 1.5,
+            },
+            {
+                "name": "MasterFill_Sky",
+                "type": "AREA",
+                "location": [-8.0, -6.0, 7.0],
+                "rotation_deg": [60.0, 0.0, -40.0],
+                "energy": 140.0,
+                "color": [0.76, 0.86, 1.0],
+                "size": 6.0,
+            },
+        ]
+    return isiklar
+
+
+def master_set_spec_kur(film, location_id: str) -> dict:
+    """Katman 1 (Saf Python): Master 3D Set spesifikasyonunu kurar.
+
+    `continuity.json` (`locations[location_id]`, `spatial_layouts[location_id]`, `donem`),
+    `look_dna.json` ve `<film>/01_bible/referans/polyhaven/` icindeki CC0 HDRI'yi okur.
+    """
+    loc_id = _guvenli_kimlik(location_id, "location_id")
+    film_p = Path(film)
+    cont = _ortak.json_oku(film_p / "continuity.json", {}) or {}
+    look_dna = _look_dna.yukle(film_p) or {}
+
+    locations = cont.get("locations") if isinstance(cont.get("locations"), dict) else {}
+    loc_data = locations.get(loc_id) if isinstance(locations, dict) else None
+
+    layouts = cont.get("spatial_layouts") if isinstance(cont.get("spatial_layouts"), dict) else {}
+    layout = layouts.get(loc_id) if isinstance(layouts, dict) else None
+
+    arketip = set_arketipi_bul(loc_id, loc_data)
+    def_en, def_boy = _ARKETIP_BOUNDS[arketip]
+    en_m = _float_al((layout or {}).get("en_m") if isinstance(layout, dict) else None, def_en)
+    boy_m = _float_al((layout or {}).get("boy_m") if isinstance(layout, dict) else None, def_boy)
+
+    hdri_path = _polyhaven_hdri_bul(film_p)
+    gece = _gece_mi(loc_data, look_dna)
+    w, h = _cozunurluk_coz(look_dna)
+
+    loc_glb = None
+    if isinstance(loc_data, dict) and loc_data.get("glb"):
+        glb_p = _guvenli_film_ici_yol(film_p, str(loc_data["glb"]))
+        if glb_p is not None:
+            loc_glb = str(glb_p)
+
+    blend_rel = f"01_bible/referans/mekan/{loc_id}.blend"
+    blend_abs = str((film_p / blend_rel).resolve())
+
+    return {
+        "tier": "master_set",
+        "location_id": loc_id,
+        "arketip": arketip,
+        "donem": str(cont.get("donem") or ""),
+        "gece": gece,
+        "blend_path": blend_abs,
+        "blend_rel": blend_rel,
+        "hdri_path": hdri_path,
+        "location_glb": loc_glb,
+        "bounds": {"en_m": max(4.0, en_m), "boy_m": max(4.0, boy_m)},
+        "landmarks": _landmarks_coz(layout),
+        "lights": _temel_isiklar_kur(arketip, gece, look_dna),
+        "world": {
+            "hdri_path": hdri_path,
+            "bg_color": [0.015, 0.022, 0.038] if gece else [0.16, 0.22, 0.30],
+            "strength": 0.45 if (hdri_path and gece) else (0.95 if hdri_path else (0.25 if gece else 0.8)),
+        },
+        "render": {
+            "engine": "BLENDER_EEVEE",
+            "view_transform": "Standard",
+            "look": "None",
+            "fps": 24,
+            "width": w,
+            "height": h,
+        },
+    }
+
+
+def _lens_mm_sec(shot_size: str, look_dna: dict) -> float:
+    """look_dna.json `dp_lens_kilidi.odak_araligi_mm` ve shot.size'dan odak uzunlugu (mm) secer."""
+    odaklar_ham = ((look_dna.get("dp_lens_kilidi") or {}).get("odak_araligi_mm")) or []
+    odaklar = sorted(
+        {float(x) for x in odaklar_ham if isinstance(x, (int, float)) and not isinstance(x, bool) and 10 <= x <= 300}
+    )
+    if not odaklar:
+        odaklar = [24.0, 35.0, 50.0, 85.0]
+    if len(odaklar) == 1:
+        return odaklar[0]
+
+    s = str(shot_size or "").strip().upper()
+    oran = 0.5
+    for anahtar, r in _SIZE_LENS_RATIO:
+        if anahtar in s:
+            oran = r
+            break
+    idx = min(len(odaklar) - 1, max(0, round(oran * (len(odaklar) - 1))))
+    return odaklar[idx]
+
+
+def _kamera_hareket_turu(move: str) -> str:
+    m = str(move or "").strip().lower().replace("_", "-")
+    if not m or "static" in m or "locked" in m or "sabit" in m or "tripod" in m:
+        return "static-shot"
+    if "crane-up" in m or "crane up" in m or "jib-up" in m or "jib up" in m or "pedestal-up" in m:
+        return "crane-up"
+    if "crane-down" in m or "crane down" in m or "jib-down" in m or "jib down" in m or "pedestal-down" in m:
+        return "crane-down"
+    if "dolly-in" in m or "dolly in" in m:
+        return "dolly-in"
+    if "dolly-out" in m or "dolly out" in m:
+        return "dolly-out"
+    if "push-in" in m or "push in" in m or "zoom-in" in m or "zoom in" in m:
+        return "push-in"
+    if "pull-out" in m or "pull out" in m or "pull-back" in m or "pull back" in m or "zoom-out" in m:
+        return "pull-out"
+    if "arc-left" in m or "arc left" in m or "orbit-left" in m or "orbit left" in m:
+        return "arc-left"
+    if "arc-right" in m or "arc right" in m or "orbit-right" in m or "orbit right" in m:
+        return "arc-right"
+    if "orbit" in m or "arc" in m or "circle" in m:
+        return "arc-right"
+    if "crane" in m:
+        return "crane-up"
+    if "dolly" in m or "track" in m:
+        return "dolly-in"
+    return "static-shot"
+
+
+def _taban_mesafe(size: str) -> float:
+    s = str(size or "").strip().upper()
+    for anahtar, dist in _SIZE_DISTANCE:
+        if anahtar in s:
+            return dist
+    return 6.5
+
+
+def _aci_yukselme_deg(angle: str) -> float:
+    a = str(angle or "").strip().lower()
+    if any(k in a for k in ("bird", "top", "overhead", "kus bakisi", "kuş bakışı")):
+        return 58.0
+    if any(k in a for k in ("high", "ust", "üst")):
+        return 26.0
+    if any(k in a for k in ("worm", "ground")):
+        return -18.0
+    if any(k in a for k in ("low", "alt")):
+        return -10.0
+    return 5.0
+
+
+def _kamera_anim_spec_kur(shot: dict, look_dna: dict, arketip: str, fps: int = 24, frame_end: int = 56) -> dict:
+    """`shot.size`, `shot.angle`, `shot.move` ve `look_dna` lens kilidinden 1..56 kamera spec'i kurar."""
+    size = str(shot.get("size") or "MS")
+    angle = str(shot.get("angle") or "eye-level")
+    move_raw = str(shot.get("move") or "static-shot")
+    move_type = _kamera_hareket_turu(move_raw)
+    lens_mm = _lens_mm_sec(size, look_dna)
+
+    base_dist = _taban_mesafe(size)
+    elev_deg = _aci_yukselme_deg(angle)
+    target = [0.0, 0.0, 1.45]
+
+    az_start_deg = -14.0
+    az_end_deg = -14.0
+    dist_start = base_dist
+    dist_end = base_dist
+    z_offset_start = 0.0
+    z_offset_end = 0.0
+
+    if move_type == "crane-up":
+        z_offset_start = 0.0
+        z_offset_end = max(2.2, base_dist * 0.42)
+        dist_end = base_dist * 1.12
+    elif move_type == "crane-down":
+        z_offset_start = max(2.2, base_dist * 0.42)
+        z_offset_end = 0.0
+        dist_start = base_dist * 1.12
+    elif move_type in ("dolly-in", "push-in"):
+        dist_end = max(1.1, base_dist * 0.65)
+    elif move_type in ("dolly-out", "pull-out"):
+        dist_end = base_dist * 1.45
+    elif move_type == "arc-left":
+        az_end_deg = az_start_deg - 36.0
+    elif move_type == "arc-right":
+        az_end_deg = az_start_deg + 36.0
+    # static-shot: start == end
+
+    def _pos(dist: float, az_deg: float, z_off: float) -> list[float]:
+        az = math.radians(az_deg)
+        el = math.radians(elev_deg)
+        x = target[0] + math.sin(az) * math.cos(el) * dist
+        y = target[1] - math.cos(az) * math.cos(el) * dist
+        z = max(0.35, target[2] + math.sin(el) * dist + z_off)
+        return [round(x, 3), round(y, 3), round(z, 3)]
+
+    start_loc = _pos(dist_start, az_start_deg, z_offset_start)
+    end_loc = _pos(dist_end, az_end_deg, z_offset_end)
+
+    deniz_metin = " ".join(
+        str(shot.get(k) or "") for k in ("location", "action", "start_state", "notes_tr")
+    ).lower()
+    maritime = arketip in ("acik_deniz", "liman_rihtim") or any(k in deniz_metin for k in _DENIZ_ANAHTARLARI)
+    sea_swell = {
+        "enabled": bool(maritime),
+        "roll_deg": 2.4 if arketip == "acik_deniz" else (1.2 if maritime else 0.0),
+        "heave_m": 0.28 if arketip == "acik_deniz" else (0.12 if maritime else 0.0),
+        "period_frames": 28,
+    }
+
+    return {
+        "frame_start": 1,
+        "frame_end": int(frame_end),
+        "fps": int(fps),
+        "size": size,
+        "angle": angle,
+        "move_raw": move_raw,
+        "move_type": move_type,
+        "lens_mm": lens_mm,
+        "target": target,
+        "az_start_deg": az_start_deg,
+        "az_end_deg": az_end_deg,
+        "dist_start": round(dist_start, 3),
+        "dist_end": round(dist_end, 3),
+        "z_offset_start": round(z_offset_start, 3),
+        "z_offset_end": round(z_offset_end, 3),
+        "elev_deg": elev_deg,
+        "start_location": start_loc,
+        "end_location": end_loc,
+        "sea_swell": sea_swell,
+    }
+
+
+def _karakter_spec_kur(film: Path, cont: dict, shot: dict) -> list[dict]:
+    """Plandaki her karakter icin siluet/GLB spesifikasyonu kurar (insanlar asla duz silindir olmaz, §45)."""
+    char_ids = shot.get("characters") or []
+    if isinstance(char_ids, str):
+        char_ids = [char_ids]
+    char_map = cont.get("characters") if isinstance(cont.get("characters"), dict) else {}
+
+    sonuc: list[dict] = []
+    n = len(char_ids)
+    for idx, cid_raw in enumerate(char_ids):
+        cid = str(cid_raw or "").strip()
+        if not cid:
+            continue
+        kayit = char_map.get(cid) if isinstance(char_map, dict) else None
+        tur = _karakter.karakter_turu(kayit) if kayit is not None else "insan"
+        glb_path = None
+        if isinstance(kayit, dict) and kayit.get("glb"):
+            gp = _guvenli_film_ici_yol(film, str(kayit["glb"]))
+            if gp is not None:
+                glb_path = str(gp)
+
+        x = round((idx - (n - 1) / 2.0) * 1.6, 3)
+        y = 0.0
+        z = 0.0
+
+        if tur == "insan":
+            sonuc.append(
+                {
+                    "id": cid,
+                    "tur": "insan",
+                    "silhouette_type": "human_articulated",
+                    "parts": list(_HUMAN_SILHOUETTE_PARTS),
+                    "height_m": 1.75,
+                    "location": [x, y, z],
+                    "glb_path": glb_path,
+                }
+            )
+        else:
+            sonuc.append(
+                {
+                    "id": cid,
+                    "tur": tur,
+                    "silhouette_type": f"{tur}_blockout",
+                    "parts": ["body_hull", "head_sphere", "limbs"],
+                    "height_m": 1.2 if tur == "hayvan" else 2.2,
+                    "location": [x, y, z],
+                    "glb_path": glb_path,
+                }
+            )
+    return sonuc
+
+
+def _prop_spec_kur(film: Path, cont: dict, shot: dict) -> list[dict]:
+    """Plandaki nesnelerin continuity.json (`objects`) GLB yollarini toplar."""
+    prop_ids: list[str] = []
+    for alan in ("props", "objects"):
+        val = shot.get(alan) or []
+        if isinstance(val, str):
+            val = [val]
+        for pid in val:
+            s = str(pid or "").strip()
+            if s and s not in prop_ids:
+                prop_ids.append(s)
+
+    obj_map = cont.get("objects") if isinstance(cont.get("objects"), dict) else {}
+    sonuc: list[dict] = []
+    n = len(prop_ids)
+    for idx, pid in enumerate(prop_ids):
+        kayit = obj_map.get(pid) if isinstance(obj_map, dict) else None
+        glb_path = None
+        if isinstance(kayit, dict) and kayit.get("glb"):
+            gp = _guvenli_film_ici_yol(film, str(kayit["glb"]))
+            if gp is not None:
+                glb_path = str(gp)
+        x = round((idx - (n - 1) / 2.0) * 3.0, 3)
+        sonuc.append(
+            {
+                "id": pid,
+                "glb_path": glb_path,
+                "location": [x, 2.5, 0.0],
+            }
+        )
+    return sonuc
+
+
+def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
+    """Katman 2 (Saf Python): Plan bazli 3D Blender sahne spesifikasyonunu kurar.
+
+    `shotlist.json`, `continuity.json`, `look_dna.json` okur ve varsa
+    `<film>/01_bible/referans/mekan/<location_id>.blend` Master Set dosyasini miras alir.
+    """
+    sid = _guvenli_kimlik(shot_id, "shot_id")
+    film_p = Path(film)
+    sl = _ortak.json_oku(film_p / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
+    shot = next((s for s in (sl.get("shots") or []) if isinstance(s, dict) and s.get("id") == sid), None)
+    if shot is None:
+        raise ValueError(f"Plan bulunamadi: {sid}")
+
+    cont = _ortak.json_oku(film_p / "continuity.json", {}) or {}
+    look_dna = _look_dna.yukle(film_p) or {}
+
+    raw_loc = str(shot.get("location") or "").strip()
+    loc_id = _guvenli_kimlik(raw_loc, "location_id") if raw_loc else ""
+
+    locations = cont.get("locations") if isinstance(cont.get("locations"), dict) else {}
+    loc_data = locations.get(loc_id) if (loc_id and isinstance(locations, dict)) else None
+    arketip = set_arketipi_bul(loc_id, loc_data) if loc_id else "genis_arazi"
+
+    master_rel = f"01_bible/referans/mekan/{loc_id}.blend" if loc_id else None
+    master_expected = str((film_p / master_rel).resolve()) if master_rel else None
+    master_mevcut = bool(master_expected and Path(master_expected).is_file())
+
+    fps = int(sl.get("fps") or 24)
+    w, h = _cozunurluk_coz(look_dna)
+    gece = _gece_mi(loc_data, look_dna, shot=shot)
+    hdri_path = _polyhaven_hdri_bul(film_p)
+
+    blend_rel = f"03_previz/blender/{sid}.blend"
+    blend_abs = str((film_p / blend_rel).resolve())
+
+    return {
+        "tier": "plan_sahnesi",
+        "shot_id": sid,
+        "location_id": loc_id,
+        "arketip": arketip,
+        "donem": str(cont.get("donem") or ""),
+        "gece": gece,
+        "master_miras": master_mevcut,
+        "master_blend_path": master_expected if master_mevcut else None,
+        "master_blend_rel": master_rel if master_mevcut else None,
+        "master_blend_expected": master_expected,
+        "blend_path": blend_abs,
+        "blend_rel": blend_rel,
+        "hdri_path": hdri_path,
+        "camera": _kamera_anim_spec_kur(shot, look_dna, arketip, fps=fps, frame_end=56),
+        "characters": _karakter_spec_kur(film_p, cont, shot),
+        "props": _prop_spec_kur(film_p, cont, shot),
+        "shot_lights": [
+            {
+                "name": f"ShotAccent_{sid}",
+                "type": "AREA",
+                "location": [2.2, -2.8, 2.4],
+                "rotation_deg": [68.0, 0.0, 32.0],
+                "energy": 95.0 if gece else 160.0,
+                "color": [1.0, 0.72, 0.42] if gece else [1.0, 0.96, 0.90],
+                "size": 1.6,
+            }
+        ],
+        "render": {
+            "engine": "BLENDER_EEVEE",
+            "view_transform": "Standard",
+            "look": "None",
+            "fps": fps,
+            "frame_start": 1,
+            "frame_end": 56,
+            "width": w,
+            "height": h,
+        },
+    }
+
+
+def _headless_calistir(cmd: list[str], spec: dict, blender_bin: str | None, calistir=None) -> None:
+    if calistir is not None:
+        rc, out, err = calistir(cmd, spec)
+    else:
+        if not blender_bin:
+            raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        rc, out, err = p.returncode, p.stdout, p.stderr
+    if rc != 0:
+        raise RuntimeError(f"Blender sahne kurulumu basarisiz (cikis {rc}): {(err or out)[-600:]}")
+
+
+def master_set_kur(film, location_id: str, blender: str | None = None, calistir=None) -> dict:
+    """Katman 1: Headless Blender ile Master Set `.blend` dosyasini kurar ve kaydeder."""
+    film_p = Path(film)
+    spec = master_set_spec_kur(film_p, location_id)
+    blend_yol = Path(spec["blend_path"])
+    blend_yol.parent.mkdir(parents=True, exist_ok=True)
+
+    job_yol = blend_yol.parent / f"{spec['location_id']}__master_job.json"
+    _ortak.json_yaz(job_yol, spec)
+
+    blender_bin = blender or blender_bul()
+    cmd = [
+        blender_bin or "Blender",
+        "--background",
+        "--factory-startup",
+        "--python-exit-code",
+        "1",
+        "--python",
+        str(Path(__file__).resolve()),
+        "--",
+        str(job_yol),
+    ]
+    _headless_calistir(cmd, spec, blender_bin, calistir=calistir)
+
+    return {
+        "ok": True,
+        "tier": "master_set",
+        "location_id": spec["location_id"],
+        "arketip": spec["arketip"],
+        "blend_path": spec["blend_rel"],
+        "blend_abs": spec["blend_path"],
+        "hdri_path": spec["hdri_path"],
+        "landmark_sayisi": len(spec["landmarks"]),
+        "isik_sayisi": len(spec["lights"]),
+        "job_path": job_yol.relative_to(film_p.resolve()).as_posix(),
+    }
+
+
+def plan_sahnesi_kur(
+    film,
+    shot_id: str,
+    master_olustur: bool = True,
+    blender: str | None = None,
+    calistir=None,
+) -> dict:
+    """Katman 2: Master Set'i miras alarak plan bazli `.blend` sahnesini kurar ve kaydeder."""
+    film_p = Path(film)
+    spec = plan_sahnesi_spec_kur(film_p, shot_id)
+
+    master_sonuc = None
+    if master_olustur and spec["location_id"] and not spec["master_miras"]:
+        master_sonuc = master_set_kur(film_p, spec["location_id"], blender=blender, calistir=calistir)
+        spec["master_blend_path"] = spec["master_blend_expected"]
+        spec["master_blend_rel"] = f"01_bible/referans/mekan/{spec['location_id']}.blend"
+        spec["master_miras"] = True
+
+    blend_yol = Path(spec["blend_path"])
+    blend_yol.parent.mkdir(parents=True, exist_ok=True)
+    job_yol = blend_yol.parent / f"{spec['shot_id']}__scene_job.json"
+    _ortak.json_yaz(job_yol, spec)
+
+    blender_bin = blender or blender_bul()
+    cmd = [
+        blender_bin or "Blender",
+        "--background",
+        "--factory-startup",
+        "--python-exit-code",
+        "1",
+        "--python",
+        str(Path(__file__).resolve()),
+        "--",
+        str(job_yol),
+    ]
+    _headless_calistir(cmd, spec, blender_bin, calistir=calistir)
+
+    return {
+        "ok": True,
+        "tier": "plan_sahnesi",
+        "shot_id": spec["shot_id"],
+        "location_id": spec["location_id"],
+        "arketip": spec["arketip"],
+        "master_miras": spec["master_miras"],
+        "master_olusturuldu": master_sonuc is not None,
+        "master_blend_path": spec["master_blend_rel"],
+        "blend_path": spec["blend_rel"],
+        "blend_abs": spec["blend_path"],
+        "kamera": spec["camera"],
+        "karakter_sayisi": len(spec["characters"]),
+        "prop_sayisi": len(spec["props"]),
+        "job_path": job_yol.relative_to(film_p.resolve()).as_posix(),
+    }
+
+
+# ------------------------------------------------------------------ Headless Blender (bpy)
+
+
+def _bpy_eevee_motoru(scene) -> str:
+    """Blender 4.x'te BLENDER_EEVEE_NEXT, 3.x ve 5.x'te BLENDER_EEVEE dinamik secilir."""
+    try:
+        secenekler = {it.identifier for it in scene.render.bl_rna.properties["engine"].enum_items}
+        if "BLENDER_EEVEE" in secenekler:
+            return "BLENDER_EEVEE"
+        if "BLENDER_EEVEE_NEXT" in secenekler:
+            return "BLENDER_EEVEE_NEXT"
+    except (AttributeError, KeyError, TypeError):
+        pass
+    return "BLENDER_EEVEE"
+
+
+def _bpy_render_ayarla(scene, render_cfg: dict) -> None:
+    scene.render.engine = _bpy_eevee_motoru(scene)
+    scene.render.resolution_x = int(render_cfg.get("width") or 1344)
+    scene.render.resolution_y = int(render_cfg.get("height") or 576)
+    scene.render.resolution_percentage = 100
+    scene.render.fps = int(render_cfg.get("fps") or 24)
+    if "frame_start" in render_cfg:
+        scene.frame_start = int(render_cfg["frame_start"])
+    if "frame_end" in render_cfg:
+        scene.frame_end = int(render_cfg["frame_end"])
+    scene.view_settings.view_transform = str(render_cfg.get("view_transform") or "Standard")
+    scene.view_settings.look = str(render_cfg.get("look") or "None")
+
+
+def _bpy_malzeme(ad: str, rgba: tuple[float, float, float, float], roughness: float = 0.7, metallic: float = 0.0):
+    import bpy  # type: ignore[import-not-found]
+
+    mat = bpy.data.materials.get(ad) or bpy.data.materials.new(ad)
+    try:
+        mat.use_nodes = True
+        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+        if bsdf is not None:
+            bsdf.inputs["Base Color"].default_value = rgba
+            bsdf.inputs["Roughness"].default_value = roughness
+            bsdf.inputs["Metallic"].default_value = metallic
+    except (AttributeError, KeyError):
+        mat.diffuse_color = rgba
+    return mat
+
+
+def _bpy_malzeme_ata(obj, mat) -> None:
+    if obj.data.materials:
+        obj.data.materials[0] = mat
+    else:
+        obj.data.materials.append(mat)
+
+
+def _bpy_dunya_kur(scene, world_cfg: dict) -> None:
+    import bpy  # type: ignore[import-not-found]
+
+    dunya = bpy.data.worlds.new("StudioWorld")
+    scene.world = dunya
+    bg_col = world_cfg.get("bg_color") or [0.02, 0.025, 0.04]
+    strength = _float_al(world_cfg.get("strength"), 0.5)
+    hdri_path = world_cfg.get("hdri_path")
+
+    try:
+        dunya.use_nodes = True
+        nt = dunya.node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new("ShaderNodeOutputWorld")
+        bg = nt.nodes.new("ShaderNodeBackground")
+        bg.inputs["Strength"].default_value = strength
+        nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
+
+        if hdri_path and Path(hdri_path).is_file():
+            env = nt.nodes.new("ShaderNodeTexEnvironment")
+            env.image = bpy.data.images.load(str(hdri_path), check_existing=True)
+            nt.links.new(env.outputs["Color"], bg.inputs["Color"])
+        else:
+            bg.inputs["Color"].default_value = (bg_col[0], bg_col[1], bg_col[2], 1.0)
+    except Exception as exc:  # noqa: BLE001
+        print(f"UYARI: dunya dugumu kurulamadi ({exc})")
+        dunya.color = (bg_col[0], bg_col[1], bg_col[2])
+
+
+def _bpy_isik_ekle(scene, isik_cfg: dict) -> None:
+    import bpy  # type: ignore[import-not-found]
+
+    ltype = str(isik_cfg.get("type") or "AREA").upper()
+    if ltype not in ("POINT", "SUN", "SPOT", "AREA"):
+        ltype = "AREA"
+    ldata = bpy.data.lights.new(str(isik_cfg.get("name") or "StudioLight"), type=ltype)
+    ldata.energy = _float_al(isik_cfg.get("energy"), 100.0)
+    col = isik_cfg.get("color") or [1.0, 1.0, 1.0]
+    ldata.color = (float(col[0]), float(col[1]), float(col[2]))
+    if ltype == "AREA" and hasattr(ldata, "size"):
+        ldata.size = _float_al(isik_cfg.get("size"), 2.0)
+    elif ltype == "POINT" and hasattr(ldata, "shadow_soft_size"):
+        ldata.shadow_soft_size = _float_al(isik_cfg.get("size"), 0.25)
+
+    lob = bpy.data.objects.new(ldata.name, ldata)
+    loc = isik_cfg.get("location") or [0.0, 0.0, 5.0]
+    rot = isik_cfg.get("rotation_deg") or [0.0, 0.0, 0.0]
+    lob.location = (float(loc[0]), float(loc[1]), float(loc[2]))
+    lob.rotation_euler = (math.radians(float(rot[0])), math.radians(float(rot[1])), math.radians(float(rot[2])))
+    scene.collection.objects.link(lob)
+
+
+def _bpy_arketip_geometrisi_kur(arketip: str, en_m: float, boy_m: float) -> None:
+    import bpy  # type: ignore[import-not-found]
+
+    mat_su = _bpy_malzeme("Set_Water", (0.015, 0.035, 0.055, 1.0), roughness=0.14, metallic=0.1)
+    mat_tas = _bpy_malzeme("Set_Stone", (0.14, 0.14, 0.15, 1.0), roughness=0.85)
+    mat_ahsap = _bpy_malzeme("Set_Wood", (0.12, 0.08, 0.05, 1.0), roughness=0.78)
+    mat_toprak = _bpy_malzeme("Set_Terrain", (0.11, 0.12, 0.09, 1.0), roughness=0.92)
+
+    if arketip == "acik_deniz":
+        bpy.ops.mesh.primitive_grid_add(x_subdivisions=24, y_subdivisions=24, size=max(en_m, boy_m), location=(0, 0, 0))
+        deniz = bpy.context.active_object
+        deniz.name = "Set_OpenSea"
+        for v in deniz.data.vertices:
+            v.co.z = 0.22 * math.sin(v.co.x * 0.22) * math.cos(v.co.y * 0.18)
+        deniz.data.update()
+        _bpy_malzeme_ata(deniz, mat_su)
+    elif arketip == "liman_rihtim":
+        bpy.ops.mesh.primitive_plane_add(size=max(en_m, boy_m) * 2.0, location=(0.0, -boy_m * 0.35, -0.4))
+        su = bpy.context.active_object
+        su.name = "Set_HarborWater"
+        _bpy_malzeme_ata(su, mat_su)
+
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, boy_m * 0.2, 0.0))
+        rihtim = bpy.context.active_object
+        rihtim.name = "Set_QuayWall"
+        rihtim.scale = (en_m * 0.9, boy_m * 0.45, 1.4)
+        _bpy_malzeme_ata(rihtim, mat_tas)
+
+        for idx, bx in enumerate((-en_m * 0.25, 0.0, en_m * 0.25)):
+            bpy.ops.mesh.primitive_cube_add(size=1.0, location=(bx, 0.2, 1.05))
+            bollard = bpy.context.active_object
+            bollard.name = f"Set_Bollard_{idx + 1}"
+            bollard.scale = (0.45, 0.45, 0.7)
+            _bpy_malzeme_ata(bollard, mat_ahsap)
+    elif arketip == "dar_sokak":
+        bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0.0, 0.0, 0.0))
+        zemin = bpy.context.active_object
+        zemin.name = "Set_CobblestoneStreet"
+        zemin.scale = (en_m, boy_m, 1.0)
+        _bpy_malzeme_ata(zemin, mat_tas)
+
+        for taraf, sign in (("Left", -1.0), ("Right", 1.0)):
+            bpy.ops.mesh.primitive_cube_add(size=1.0, location=(sign * (en_m * 0.5 + 1.5), 0.0, 4.5))
+            duvar = bpy.context.active_object
+            duvar.name = f"Set_AlleyFacade_{taraf}"
+            duvar.scale = (3.0, boy_m, 9.0)
+            _bpy_malzeme_ata(duvar, mat_tas)
+    elif arketip == "kapali_oda":
+        bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0.0, 0.0, 0.0))
+        zemin = bpy.context.active_object
+        zemin.name = "Set_RoomFloor"
+        zemin.scale = (en_m, boy_m, 1.0)
+        _bpy_malzeme_ata(zemin, mat_ahsap)
+
+        duvarlar = (
+            ("Back", (0.0, boy_m * 0.5, 2.0), (en_m, 0.3, 4.0)),
+            ("Left", (-en_m * 0.5, 0.0, 2.0), (0.3, boy_m, 4.0)),
+            ("Right", (en_m * 0.5, 0.0, 2.0), (0.3, boy_m, 4.0)),
+            ("Ceiling", (0.0, 0.0, 4.0), (en_m, boy_m, 0.25)),
+        )
+        for ad, loc, scl in duvarlar:
+            bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
+            d = bpy.context.active_object
+            d.name = f"Set_RoomWall_{ad}"
+            d.scale = scl
+            _bpy_malzeme_ata(d, mat_tas)
+    else:
+        bpy.ops.mesh.primitive_grid_add(x_subdivisions=16, y_subdivisions=16, size=max(en_m, boy_m), location=(0, 0, 0))
+        arazi = bpy.context.active_object
+        arazi.name = "Set_Terrain"
+        for v in arazi.data.vertices:
+            r = math.hypot(v.co.x, v.co.y)
+            if r > 10.0:
+                v.co.z = 0.6 * math.sin(v.co.x * 0.08) * math.cos(v.co.y * 0.08) + (r - 10.0) * 0.04
+        arazi.data.update()
+        _bpy_malzeme_ata(arazi, mat_toprak)
+
+
+def _bpy_master_set_kur(job: dict) -> None:
+    import bpy  # type: ignore[import-not-found]
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+
+    bounds = job.get("bounds") or {}
+    en_m = _float_al(bounds.get("en_m"), 24.0)
+    boy_m = _float_al(bounds.get("boy_m"), 24.0)
+
+    _bpy_arketip_geometrisi_kur(str(job.get("arketip") or "genis_arazi"), en_m, boy_m)
+
+    # Mekan GLB varsa ice aktar
+    loc_glb = job.get("location_glb")
+    if loc_glb and Path(loc_glb).is_file():
+        bpy.ops.import_scene.gltf(filepath=str(loc_glb))
+
+    # Landmarks (spatial_layouts)
+    mat_lm = _bpy_malzeme("Set_Landmark", (0.20, 0.19, 0.18, 1.0), roughness=0.82)
+    for lm in job.get("landmarks") or []:
+        scl = lm.get("scale") or [2.0, 2.0, 3.0]
+        sx, sy, sz = float(scl[0]), float(scl[1]), float(scl[2])
+        bpy.ops.mesh.primitive_cube_add(
+            size=1.0,
+            location=(_float_al(lm.get("x")), _float_al(lm.get("y")), _float_al(lm.get("z")) + sz * 0.5),
+        )
+        ob = bpy.context.active_object
+        ob.name = f"Landmark_{lm.get('id', 'ref')}"
+        ob.scale = (sx, sy, sz)
+        ob.rotation_euler = (0.0, 0.0, math.radians(_float_al(lm.get("yon_deg"))))
+        _bpy_malzeme_ata(ob, mat_lm)
+
+    _bpy_dunya_kur(scene, job.get("world") or {})
+    for isik in job.get("lights") or []:
+        _bpy_isik_ekle(scene, isik)
+
+    _bpy_render_ayarla(scene, job.get("render") or {})
+
+    blend_yol = Path(job["blend_path"])
+    blend_yol.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_yol))
+
+
+def _bpy_insan_silueti_ekle(scene, char_cfg: dict) -> None:
+    """Taninabilir insan silueti: bas kuresi + govde/pelerin konisi + 2 kol + adim atan 2 bacak (duz silindir yasak)."""
+    import bpy  # type: ignore[import-not-found]
+
+    cid = str(char_cfg.get("id") or "char")
+    loc = char_cfg.get("location") or [0.0, 0.0, 0.0]
+    bx, by, bz = float(loc[0]), float(loc[1]), float(loc[2])
+
+    glb_path = char_cfg.get("glb_path")
+    if glb_path and Path(glb_path).is_file():
+        onceki = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=str(glb_path))
+        for ob in bpy.data.objects:
+            if ob not in onceki and ob.parent is None:
+                ob.location = (bx, by, bz)
+        return
+
+    mat_cloak = _bpy_malzeme(f"Char_{cid}_Cloak", (0.16, 0.14, 0.13, 1.0), roughness=0.82)
+    mat_skin = _bpy_malzeme(f"Char_{cid}_Head", (0.45, 0.35, 0.28, 1.0), roughness=0.65)
+
+    root = bpy.data.objects.new(f"Char_{cid}", None)
+    root.location = (bx, by, bz)
+    scene.collection.objects.link(root)
+
+    # 1. Bas kuresi (head_sphere)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=12, radius=0.13, location=(bx, by, bz + 1.62))
+    head = bpy.context.active_object
+    head.name = f"Char_{cid}_head_sphere"
+    _bpy_malzeme_ata(head, mat_skin)
+    head.parent = root
+    head.matrix_parent_inverse = root.matrix_world.inverted()
+
+    # 2. Govde / pelerin konisi (torso_cloak_cone)
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=16, radius1=0.34, radius2=0.20, depth=0.86, location=(bx, by, bz + 1.05)
+    )
+    torso = bpy.context.active_object
+    torso.name = f"Char_{cid}_torso_cloak_cone"
+    _bpy_malzeme_ata(torso, mat_cloak)
+    torso.parent = root
+    torso.matrix_parent_inverse = root.matrix_world.inverted()
+
+    # 3. Iki kol (arm_left, arm_right)
+    for ad, sign, pitch in (("arm_left", -1.0, 12.0), ("arm_right", 1.0, -10.0)):
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(bx + sign * 0.29, by, bz + 1.12))
+        arm = bpy.context.active_object
+        arm.name = f"Char_{cid}_{ad}"
+        arm.scale = (0.10, 0.11, 0.62)
+        arm.rotation_euler = (math.radians(pitch), math.radians(sign * -10.0), 0.0)
+        _bpy_malzeme_ata(arm, mat_cloak)
+        arm.parent = root
+        arm.matrix_parent_inverse = root.matrix_world.inverted()
+
+    # 4. Adim atan iki bacak (leg_left_stride, leg_right_stride)
+    for ad, sign, stride_y, stride_deg in (
+        ("leg_left_stride", -1.0, 0.14, 14.0),
+        ("leg_right_stride", 1.0, -0.14, -14.0),
+    ):
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(bx + sign * 0.12, by + stride_y, bz + 0.38))
+        leg = bpy.context.active_object
+        leg.name = f"Char_{cid}_{ad}"
+        leg.scale = (0.12, 0.14, 0.76)
+        leg.rotation_euler = (math.radians(stride_deg), 0.0, 0.0)
+        _bpy_malzeme_ata(leg, mat_cloak)
+        leg.parent = root
+        leg.matrix_parent_inverse = root.matrix_world.inverted()
+
+
+def _bpy_kamera_anim_kur(scene, cam_cfg: dict, shot_id: str) -> None:
+    import bpy  # type: ignore[import-not-found]
+    from mathutils import Euler, Vector  # type: ignore[import-not-found]
+
+    cam_data = bpy.data.cameras.new(f"ShotCam_{shot_id}")
+    cam_data.lens = _float_al(cam_cfg.get("lens_mm"), 35.0)
+    cam_obj = bpy.data.objects.new(f"ShotCam_{shot_id}", cam_data)
+    scene.collection.objects.link(cam_obj)
+    scene.camera = cam_obj
+
+    f0 = int(cam_cfg.get("frame_start") or 1)
+    f1 = int(cam_cfg.get("frame_end") or 56)
+    target = Vector(cam_cfg.get("target") or [0.0, 0.0, 1.45])
+
+    az0 = _float_al(cam_cfg.get("az_start_deg"), -14.0)
+    az1 = _float_al(cam_cfg.get("az_end_deg"), -14.0)
+    d0 = _float_al(cam_cfg.get("dist_start"), 6.0)
+    d1 = _float_al(cam_cfg.get("dist_end"), 6.0)
+    z0 = _float_al(cam_cfg.get("z_offset_start"), 0.0)
+    z1 = _float_al(cam_cfg.get("z_offset_end"), 0.0)
+    elev = math.radians(_float_al(cam_cfg.get("elev_deg"), 5.0))
+
+    swell = cam_cfg.get("sea_swell") or {}
+    swell_on = bool(swell.get("enabled"))
+    roll_deg = _float_al(swell.get("roll_deg"), 0.0)
+    heave_m = _float_al(swell.get("heave_m"), 0.0)
+    period = max(4.0, _float_al(swell.get("period_frames"), 28.0))
+
+    # Deterministik kare ornekleme (hem yay hem deniz salinimi puruzsuz olsun)
+    step = 4 if (f1 - f0) >= 8 else 1
+    frames = list(range(f0, f1 + 1, step))
+    if frames[-1] != f1:
+        frames.append(f1)
+
+    for fr in frames:
+        t = 0.0 if f1 <= f0 else (fr - f0) / float(f1 - f0)
+        az = math.radians(az0 + (az1 - az0) * t)
+        dist = d0 + (d1 - d0) * t
+        z_off = z0 + (z1 - z0) * t
+        heave = heave_m * math.sin(2.0 * math.pi * (fr - f0) / period) if swell_on else 0.0
+
+        loc = Vector(
+            (
+                target.x + math.sin(az) * math.cos(elev) * dist,
+                target.y - math.cos(az) * math.cos(elev) * dist,
+                max(0.35, target.z + math.sin(elev) * dist + z_off + heave),
+            )
+        )
+        cam_obj.location = loc
+        rot_quat = (target - loc).to_track_quat("-Z", "Y")
+        rot_eul = rot_quat.to_euler("XYZ")
+        if swell_on and roll_deg != 0.0:
+            roll_rad = math.radians(roll_deg * math.sin(2.0 * math.pi * (fr - f0) / period))
+            rot_eul = Euler((rot_eul.x, rot_eul.y + roll_rad, rot_eul.z), "XYZ")
+        cam_obj.rotation_euler = rot_eul
+        cam_obj.keyframe_insert(data_path="location", frame=fr)
+        cam_obj.keyframe_insert(data_path="rotation_euler", frame=fr)
+
+
+def _bpy_plan_sahnesi_kur(job: dict) -> None:
+    import bpy  # type: ignore[import-not-found]
+
+    master_path = job.get("master_blend_path")
+    if master_path and Path(master_path).is_file():
+        bpy.ops.wm.open_mainfile(filepath=str(master_path))
+    else:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        _bpy_arketip_geometrisi_kur(str(job.get("arketip") or "genis_arazi"), 24.0, 24.0)
+        _bpy_dunya_kur(
+            bpy.context.scene,
+            {
+                "hdri_path": job.get("hdri_path"),
+                "bg_color": [0.02, 0.025, 0.04] if job.get("gece") else [0.16, 0.22, 0.30],
+                "strength": 0.45,
+            },
+        )
+
+    scene = bpy.context.scene
+
+    # Proplar (.glb veya yer tutucu)
+    mat_prop = _bpy_malzeme("Shot_Prop", (0.28, 0.22, 0.16, 1.0), roughness=0.68)
+    for prop in job.get("props") or []:
+        glb = prop.get("glb_path")
+        loc = prop.get("location") or [0.0, 2.5, 0.0]
+        if glb and Path(glb).is_file():
+            onceki = set(bpy.data.objects)
+            bpy.ops.import_scene.gltf(filepath=str(glb))
+            for ob in bpy.data.objects:
+                if ob not in onceki and ob.parent is None:
+                    ob.location = (float(loc[0]), float(loc[1]), float(loc[2]))
+        else:
+            bpy.ops.mesh.primitive_cube_add(size=1.0, location=(float(loc[0]), float(loc[1]), float(loc[2]) + 0.5))
+            ob = bpy.context.active_object
+            ob.name = f"Prop_{prop.get('id', 'obj')}"
+            _bpy_malzeme_ata(ob, mat_prop)
+
+    # Karakterler (insan silueti: bas + govde/pelerin konisi + 2 kol + 2 bacak)
+    for ch in job.get("characters") or []:
+        if ch.get("tur") == "insan":
+            _bpy_insan_silueti_ekle(scene, ch)
+        else:
+            loc = ch.get("location") or [0.0, 0.0, 0.0]
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.55, location=(float(loc[0]), float(loc[1]), float(loc[2]) + 0.6))
+            ob = bpy.context.active_object
+            ob.name = f"Char_{ch.get('id', 'entity')}"
+
+    # Plan kamerasi + animasyon
+    _bpy_kamera_anim_kur(scene, job.get("camera") or {}, str(job.get("shot_id") or "shot"))
+
+    # Plan ek isiklari
+    for isik in job.get("shot_lights") or []:
+        _bpy_isik_ekle(scene, isik)
+
+    _bpy_render_ayarla(scene, job.get("render") or {})
+
+    blend_yol = Path(job["blend_path"])
+    blend_yol.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_yol))
+
+
+def _bpy_calistir(job_path: str) -> None:
+    job = json.loads(Path(job_path).read_text(encoding="utf-8"))
+    tier = job.get("tier")
+    if tier == "master_set":
+        _bpy_master_set_kur(job)
+    elif tier == "plan_sahnesi":
+        _bpy_plan_sahnesi_kur(job)
+    else:
+        raise ValueError(f"Bilinmeyen sahne kurulum katmani: {tier!r}")
+
+
+if __name__ == "__main__":
+    if "--" in sys.argv:
+        idx = sys.argv.index("--")
+        if idx + 1 < len(sys.argv):
+            _bpy_calistir(sys.argv[idx + 1])

@@ -7,6 +7,8 @@
   blender_kopru.py ac <film> --grup nesne|karakter|mekan --ad <id> [--arka] [--json]   kartin .glb'sini Blender'da acar
   blender_kopru.py glb-al <film> --grup nesne|karakter|mekan --ad <id> [--dosya yol.glb] [--json]   Blender cikisini karta kilitler
   blender_kopru.py donanim <film> --ad <id> [--grup nesne] [--pruva -1|1] [--json]   gemi govdesini koruyup direk/seren/yelkeni yeniden kurar
+  blender_kopru.py set-kur <film> --mekan <location_id> [--json]   Master 3D Set (.blend) kurar (Katman 1)
+  blender_kopru.py sahne-kur <film> (--plan <shot_id> | --tumu) [--json]   Plan bazli 3D sahne (.blend) kurar (Katman 2)
 
 Unity koprusunun ikizi: kareler 04_cekim/blender/<shot>/frames'e cizilir, mp4'e paketlenir, 04_cekim/takes/'e konur ve
 take-log.csv'ye `katman=blender` yazilir. Renk: Standard gorunum, look yok (LOOK=0 temiz master; renk DaVinci'de verilir).
@@ -27,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _asset_state  # noqa: E402
 import _blender_floorplan  # noqa: E402
 import _blender_kamera  # noqa: E402
+import _blender_sahne_kur  # noqa: E402
 import _isik_cevirici  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
@@ -554,6 +557,48 @@ def kaynak_polyhaven(
     }
 
 
+def set_kur(film, mekan, blender=None, calistir=None):
+    """Katman 1: Mekan icin Master 3D Set `.blend` sahnesini headless Blender ile kurar."""
+    film_p = Path(film)
+    if calistir is None:
+        blender = blender or blender_bul()[0]
+        if not blender:
+            raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
+    return _blender_sahne_kur.master_set_kur(film_p, mekan, blender=blender, calistir=calistir)
+
+
+def sahne_kur(film, plan=None, tumu=False, master_olustur=True, blender=None, calistir=None):
+    """Katman 2: Tek bir plan veya tum shotlist icin 3D `.blend` sahnesini headless Blender ile kurar."""
+    if not plan and not tumu:
+        raise ValueError("Plan kimligi (--plan) veya --tumu belirtilmelidir.")
+    if plan and tumu:
+        raise ValueError("--plan ve --tumu ayni anda kullanilamaz.")
+    film_p = Path(film)
+    if calistir is None:
+        blender = blender or blender_bul()[0]
+        if not blender:
+            raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
+    if plan:
+        return _blender_sahne_kur.plan_sahnesi_kur(
+            film_p, plan, master_olustur=bool(master_olustur), blender=blender, calistir=calistir
+        )
+    sl = _ortak.json_oku(film_p / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
+    shot_ids = [
+        str(s.get("id")).strip()
+        for s in (sl.get("shots") or [])
+        if isinstance(s, dict) and str(s.get("id") or "").strip()
+    ]
+    if not shot_ids:
+        raise ValueError("shotlist.json icinde plan bulunamadi.")
+    sahneler = [
+        _blender_sahne_kur.plan_sahnesi_kur(
+            film_p, sid, master_olustur=bool(master_olustur), blender=blender, calistir=calistir
+        )
+        for sid in shot_ids
+    ]
+    return {"ok": True, "tumu": True, "toplam": len(sahneler), "sahneler": sahneler}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
@@ -613,6 +658,16 @@ def main(argv=None):
     p_ph.add_argument("--indir", default=None, help="indirilecek Poly Haven varlik kimligi")
     p_ph.add_argument("--cozunurluk", default="2k", help="cozunurluk (orn. 1k, 2k, 4k)")
     p_ph.add_argument("--json", action="store_true")
+    p_set = alt.add_parser("set-kur")
+    p_set.add_argument("film")
+    p_set.add_argument("--mekan", required=True, help="continuity.json mekan kimligi (location_id)")
+    p_set.add_argument("--json", action="store_true")
+    p_sahne = alt.add_parser("sahne-kur")
+    p_sahne.add_argument("film")
+    g_sahne = p_sahne.add_mutually_exclusive_group(required=True)
+    g_sahne.add_argument("--plan", default=None, help="shotlist.json plan kimligi (shot_id)")
+    g_sahne.add_argument("--tumu", action="store_true", help="shotlist.json icindeki tum planlar icin sahne kur")
+    p_sahne.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     try:
         if a.komut == "durum":
@@ -629,6 +684,10 @@ def main(argv=None):
         elif a.komut == "floorplan":
             svg_bayrak = True if (a.svg or not a.blend) else False
             res = floorplan(_ortak.film_yolu(a.film), a.sahne, svg=svg_bayrak, blend=a.blend)
+        elif a.komut == "set-kur":
+            res = set_kur(_ortak.film_yolu(a.film), a.mekan)
+        elif a.komut == "sahne-kur":
+            res = sahne_kur(_ortak.film_yolu(a.film), plan=a.plan, tumu=a.tumu)
         elif a.komut == "kaynak":
             film_yolu = _ortak.film_yolu(a.film) if a.film else None
             res = kaynak_polyhaven(

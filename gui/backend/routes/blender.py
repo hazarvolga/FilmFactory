@@ -27,6 +27,7 @@ BLENDER_ENGINES = ("eevee", "cycles")
 BLENDER_CODECS = ("h264", "hevc10", "prores")
 POLYHAVEN_TYPES = ("hdri", "texture", "model")
 SHOT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+LOCATION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 ASSET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 POLYHAVEN_RES_RE = re.compile(r"^[0-9]{1,2}[kK]$")
 _ESTIMATE_RE = re.compile(r"tahmini\s+sure\s*~?([\d.]+)\s*(dk|saat)", re.IGNORECASE)
@@ -421,5 +422,61 @@ async def polyhaven_import(slug: str, body: PolyHavenImportRequest) -> dict[str,
         raise HTTPException(
             status_code=502,
             detail=(err or out).strip() or "Poly Haven indirme basarisiz.",
+        )
+    return parsed
+
+
+@router.post("/projects/{slug}/locations/{location_id}/blender-set")
+async def blender_location_master_set(slug: str, location_id: str) -> dict[str, Any]:
+    """Builds a Tier 1 Master 3D Set `.blend` for a location from continuity + Look DNA + HDRI."""
+    validate_slug(slug)
+    lid = location_id.strip()
+    if (
+        not lid
+        or lid != location_id
+        or lid in (".", "..")
+        or ".." in lid
+        or "/" in lid
+        or "\\" in lid
+        or "\x00" in lid
+        or not LOCATION_ID_RE.fullmatch(lid)
+    ):
+        raise HTTPException(status_code=400, detail=f"Gecersiz mekan kimligi: {location_id!r}")
+
+    argv = ["set-kur", film_arg(slug), "--mekan", lid, "--json"]
+    code, out, err = await runner.run_capture("blender", argv, timeout=180.0)
+    parsed = _parse_json_output(out)
+    if code != 0 or parsed is None:
+        raise HTTPException(
+            status_code=400 if code != 0 else 500,
+            detail=(err or out).strip() or "Master 3D Set kurulamadi.",
+        )
+    return parsed
+
+
+@router.post("/projects/{slug}/shots/{shot_id}/blender-scene")
+async def blender_shot_scene_build(slug: str, shot_id: str) -> dict[str, Any]:
+    """Builds a Tier 2 per-shot 3D `.blend` scene inheriting the location's Master Set."""
+    validate_slug(slug)
+    sid = shot_id.strip()
+    if (
+        not sid
+        or sid != shot_id
+        or sid in (".", "..")
+        or ".." in sid
+        or "/" in sid
+        or "\\" in sid
+        or "\x00" in sid
+        or not SHOT_ID_RE.fullmatch(sid)
+    ):
+        raise HTTPException(status_code=400, detail=f"Gecersiz plan kimligi: {shot_id!r}")
+
+    argv = ["sahne-kur", film_arg(slug), "--plan", sid, "--json"]
+    code, out, err = await runner.run_capture("blender", argv, timeout=180.0)
+    parsed = _parse_json_output(out)
+    if code != 0 or parsed is None:
+        raise HTTPException(
+            status_code=400 if code != 0 else 500,
+            detail=(err or out).strip() or "Plan 3D sahnesi kurulamadi.",
         )
     return parsed
