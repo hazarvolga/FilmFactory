@@ -3,6 +3,7 @@ import { apiFetch, mediaUrl } from '../api';
 import { useJobSubscription } from '../hooks/useJob';
 import type { EditAudioLayer, EditClip, EditOverview } from '../types';
 import { EditTimeline } from './EditTimeline';
+import { PickupPanel } from './PickupPanel';
 
 interface Props {
   slug: string;
@@ -219,6 +220,8 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
           <button className="btn btn-primary" onClick={handleRoughCut}>Kaba Kurgu + EDL/FCPXML</button>
         </div>
       </div>
+
+      <PickupPanel slug={slug} refreshTick={refreshTick} notify={notify} />
 
       {data?.oneriler && (
         <div className="panel nle-rec-bar">

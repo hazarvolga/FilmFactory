@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../api';
 import { FIELDS, aspectFromBrief, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
 import { BriefForm } from './BriefForm';
+import { Blender3DPanel } from './actions/Blender3DPanel';
+import { LookDnaPanel } from './LookDnaPanel';
+import { locationIds } from '../lib/continuityIds';
 import { ContinuityForm } from './ContinuityForm';
 import { ModelsCard } from './ModelsCard';
 import { StoryPanel } from './StoryPanel';
@@ -281,6 +284,10 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
         </div>
         <ContinuityForm slug={slug} text={continuityText} onChange={setContinuityText} notify={notify}
           hasBrief={!!briefMd.trim()} onGoBrief={() => onMode('brief')} onSave={handleSaveContinuity} onReload={reloadContinuity} />
+        <div className="two-col" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', marginTop: 16 }}>
+          <LookDnaPanel slug={slug} notify={notify} />
+          <Blender3DPanel slug={slug} locations={locationIds(continuityText)} notify={notify} />
+        </div>
       </div>
     );
   }

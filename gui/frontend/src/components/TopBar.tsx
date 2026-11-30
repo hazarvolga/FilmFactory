@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiFetch } from '../api';
+import { fetchHealth, HEALTH_LABEL, type Health } from '../lib/health';
 import type { Route } from '../hooks/useRoute';
 import type { JobSummary, ProjectSummary, TelemetryData } from '../types';
 
@@ -32,10 +32,13 @@ export function TopBar({ route, projects, telemetry, jobs, detail, onToggleDetai
     ? `${isMlxBusy ? 'AI meşgul' : 'GPU meşgul'}: ${gpuActiveName}${gpuWaiters > 0 ? ` (+${gpuWaiters} sırada)` : ''}`
     : 'GPU uygun';
   const runningJobs = jobs.filter((j) => j.status === 'running').length;
-  const [version, setVersion] = useState('');
+  const [health, setHealth] = useState<Health | null>(null);
+  const version = health?.sinema_version ?? '';
 
   useEffect(() => {
-    apiFetch<{ sinema_version: string }>('/api/health').then((h) => setVersion(h.sinema_version)).catch(() => setVersion(''));
+    let alive = true;
+    void fetchHealth().then((h) => { if (alive) setHealth(h); });
+    return () => { alive = false; };
   }, []);
 
   return (
@@ -67,6 +70,13 @@ export function TopBar({ route, projects, telemetry, jobs, detail, onToggleDetai
       </div>
 
       <div className="topbar-right">
+        {health && (
+          <div className={`telemetry-pill${health.status === 'ok' ? ' detail-only' : ''}`} role="status" data-testid="health-badge"
+            title={health.issues.length ? health.issues.join('\n') : HEALTH_LABEL[health.status]}>
+            <span className={`dot ${health.status === 'ok' ? 'dot-sage' : health.status === 'degraded' ? 'dot-amber' : 'dot-crimson'}`} />
+            <span>{HEALTH_LABEL[health.status]}{health.issues.length > 0 ? ` (${health.issues.length} sorun)` : ''}</span>
+          </div>
+        )}
         <button className="telemetry-pill" onClick={onOpenJobs} title="Arka plan işleri">
           <span className={`dot ${runningJobs > 0 ? 'dot-amber' : 'dot-sage'}`} />
           <span>{runningJobs > 0 ? `${runningJobs} iş sürüyor` : 'İş yok'}</span>

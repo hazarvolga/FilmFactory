@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TopBar } from './TopBar';
 import type { TelemetryData } from '../types';
@@ -121,5 +121,36 @@ describe('TopBar MLX/GPU meşgul göstergesi', () => {
       />,
     );
     expect(screen.getByText('AI meşgul: Brief doldurma')).toBeInTheDocument();
+  });
+});
+
+describe('TopBar sağlık rozeti', () => {
+  it('503 gövdesini okuyup hatalı rozeti ve sorun sayısını gösterir', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 503,
+      text: async () => JSON.stringify({ status: 'error', issues: ['sinema.py not found', 'ffmpeg unavailable'], sinema_version: '2.0.0' }),
+    }) as Response));
+    render(<TopBar {...baseProps} telemetry={makeTelemetry()} />);
+    const badge = await screen.findByTestId('health-badge');
+    expect(badge).toHaveTextContent('Sistem hatalı (2 sorun)');
+    expect(badge).not.toHaveClass('detail-only');
+    expect(badge.querySelector('.dot')).toHaveClass('dot-crimson');
+    expect(badge).toHaveAttribute('title', 'sinema.py not found\nffmpeg unavailable');
+  });
+
+  it('degraded durumda amber rozet gösterir; ok durumda detay moduna saklar', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true, status: 200,
+      text: async () => JSON.stringify({ status: 'degraded', issues: ['ffmpeg unavailable'], sinema_version: '2.0.0' }),
+    }) as Response));
+    const { unmount } = render(<TopBar {...baseProps} telemetry={makeTelemetry()} />);
+    expect((await screen.findByTestId('health-badge')).querySelector('.dot')).toHaveClass('dot-amber');
+    unmount();
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true, status: 200, text: async () => JSON.stringify({ status: 'ok', issues: [], sinema_version: '2.0.0' }),
+    }) as Response));
+    render(<TopBar {...baseProps} telemetry={makeTelemetry()} />);
+    await waitFor(() => expect(screen.getByTestId('health-badge')).toHaveClass('detail-only'));
   });
 });

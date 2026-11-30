@@ -1851,3 +1851,5 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
     order: -1;
   }
 }
+
+.plan-chip.warn { border-color: rgba(204, 139, 60, 0.55); color: #ecc185; }

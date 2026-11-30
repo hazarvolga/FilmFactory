@@ -1,3 +1,4 @@
+import { GatesPanel } from './GatesPanel';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, mediaUrl } from '../api';
 import { useJobSubscription } from '../hooks/useJob';
@@ -380,6 +381,8 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
           </button>
         </div>
       </div>
+
+      <GatesPanel slug={slug} refreshTick={refreshTick} notify={notify} />
 
       {gpu?.busy && (
         <div className="banner-danger">

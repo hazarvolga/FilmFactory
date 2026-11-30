@@ -81,17 +81,24 @@ export function BriefForm({
     }
   }, [savedAnlatim, slug]);
 
-  const anlatimKaydet = async (metin: string) => {
-    if (!metin.trim() || metin === kayitli.current || metin.length > MAX_ANLATIM) return;
+  const anlatimKaydet = async (metin: string, hedefSlug: string = slug) => {
+    if (hedefSlug !== sonSlug.current || !metin.trim() || metin === kayitli.current || metin.length > MAX_ANLATIM) return;
     try {
-      await apiFetch(`/api/projects/${slug}/brief/anlatim`, { method: 'PUT', body: JSON.stringify({ metin }) });
+      await apiFetch(`/api/projects/${hedefSlug}/brief/anlatim`, { method: 'PUT', body: JSON.stringify({ metin }) });
       kayitli.current = metin;
     } catch {
       /* sessiz: "Brief'i doldur" ve "Brief'i kaydet" aynı metni yine yazar */
     }
   };
+  // Slug değişince `anlatim` prop'u bir süre eski filmin metnini taşır: o metin yeni slug'a yazılmasın.
+  // Yalnız slug'ın kendi anlatımı değişirse (yazı yazılırsa) kayıt zamanlanır.
+  const sonSlug = useRef(slug);
   useEffect(() => {
-    const t = setTimeout(() => { void anlatimKaydet(anlatim); }, ANLATIM_KAYIT_GECIKME_MS);
+    if (sonSlug.current !== slug) {
+      sonSlug.current = slug;
+      return undefined;
+    }
+    const t = setTimeout(() => { void anlatimKaydet(anlatim, slug); }, ANLATIM_KAYIT_GECIKME_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anlatim, slug]);

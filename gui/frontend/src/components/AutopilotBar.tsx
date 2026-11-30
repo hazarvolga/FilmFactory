@@ -204,7 +204,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
             }
             if (ev.type === 'error' || next.son_hata) {
               notify(next.son_hata || 'Otomatik pilot hata verdi; günlükleri inceleyin.');
-            } else if ((next.uyarilar?.length ?? 0) > prevWarnCount || (next.uyarilar?.length ?? 0) > 0) {
+            } else if ((next.uyarilar?.length ?? 0) > prevWarnCount) {
               notify(`Otomatik pilot uyarılarla tamamlandı (${next.uyarilar!.length} uyarı); uyarıları inceleyin.`);
             } else {
               notify('Otomatik pilot adımı tamamlandı.');

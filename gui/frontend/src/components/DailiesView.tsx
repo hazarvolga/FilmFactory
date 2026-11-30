@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, mediaUrl } from '../api';
 import type { DailiesData } from '../types';
 import { TakeSplitTools } from './actions/TakeSplitTools';
+import { RecoveryPanel } from './RecoveryPanel';
 
 interface Props {
   slug: string;
@@ -15,6 +16,7 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
   // One <video> at a time: 39 simultaneous players choke the browser (ERR_ABORTED), so takes show their contact sheet first.
   const [playing, setPlaying] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [watched, setWatched] = useState<Set<string>>(new Set());
   const [uploadShot, setUploadShot] = useState('');
   const [uploadSource, setUploadSource] = useState('higgsfield');
   const ratioClass = aspect === '21:9' ? 'ratio-21x9' : 'ratio-16x9';
@@ -113,6 +115,17 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
       notify(err instanceof Error ? err.message : 'RED take\'ler temizlenemedi');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleWatched = async (takeId: string) => {
+    try {
+      const res = await apiFetch<{ dailies: DailiesData }>(`/api/projects/${slug}/takes/${encodeURIComponent(takeId)}/watched`, { method: 'POST' });
+      setData(res.dailies);
+      setWatched((prev) => new Set(prev).add(takeId));
+      notify(`${takeId} izlendi olarak işaretlendi.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'İzlendi işaretlenemedi');
     }
   };
 
@@ -246,6 +259,7 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
       {allGroups.length > 0 && (
         <TakeSplitTools slug={slug} shots={allGroups} notify={notify} onDailies={setData} />
       )}
+      {allGroups.length > 0 && <RecoveryPanel slug={slug} shotIds={allGroups.map((g) => g.shot_id)} notify={notify} />}
 
       {groupsWithTakes.length === 0 ? (
         <div className="panel">
@@ -307,6 +321,10 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
                         <button className={`btn btn-sm btn-danger vote ${t.karar === 'RED' ? 'on' : ''}`} aria-pressed={t.karar === 'RED'} onClick={() => handleVote(t.take, 'RED', t.kapi)}>RED</button>
                       </div>
                       <div className="actions-row" style={{ gap: 5 }}>
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={watched.has(t.take)} aria-pressed={watched.has(t.take)}
+                          title="Bu take'i izledim (take-log.csv izlendi=evet)" onClick={() => handleWatched(t.take)}>
+                          {watched.has(t.take) ? 'İzlendi ✓' : 'İzledim'}
+                        </button>
                         {t.mp4_rel && (
                           <button className="btn btn-ghost btn-sm" onClick={() => handleReveal(t.mp4_rel!)}>
                             Finder

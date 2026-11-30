@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../api';
 import type { Links, Suggestion } from '../../lib/story';
+import { CoverageMapCard } from './CoverageMapCard';
+import { PromoteSuggestions } from './PromoteSuggestions';
 
 interface Props {
   slug: string;
@@ -62,6 +64,7 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
               <button className="btn btn-sm" onClick={() => onAddEntity(e)}>Süreklilik'e ekle</button>
             </div>
           ))}
+          <PromoteSuggestions slug={slug} suggestions={links.eksik_kayit} notify={notify} onDone={() => { void load(); void loadDrafts(); }} />
         </article>
       )}
       {unused.length > 0 && (
@@ -84,6 +87,8 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
         <article className="link-card"><h4>Ses notu olmayan sahneler</h4>
           <div className="plan-chips">{links.sahne_sessiz.map((p) => <span key={p} className="plan-chip">{p}</span>)}</div></article>
       )}
+
+      {links.sayilar.sahne > 0 && <CoverageMapCard slug={slug} refreshKey={refreshKey} notify={notify} />}
 
       {links.sayilar.sahne > 0 && (
         <>

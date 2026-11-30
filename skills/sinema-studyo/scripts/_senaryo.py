@@ -12,6 +12,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+import _dramaturji_yuvasi
 import _gramer
 import _ortak
 import _tarif
@@ -401,7 +402,8 @@ def sahne_detay_uret(sahne, tum, sinopsis, anlatim, ids, bilinen, gonder=None, g
         if any(sb.get(k) for k in ("mekan", "saat", "karakterler", "nesneler")):
             sb_blok = f"\nGECIS 1 SERBEST BEYAN (uygun kayitli kimliklere kilitle): {json.dumps(sb, ensure_ascii=False)}\n"
     mesaj = (f"SINOPSIS:\n{sinopsis.strip()}\n{anlatim_blok}\nTUM SAHNELER (akis):\n{ozetler}\n{onceki_blok}\n"
-             f"{kimlik_blok}{sb_blok}\nYAZILACAK SAHNE {sahne['no']}: {sahne['baslik']} - {sahne.get('ozet', '')}")
+             f"{kimlik_blok}{sb_blok}\nYAZILACAK SAHNE {sahne['no']}: {sahne['baslik']} - {sahne.get('ozet', '')}"
+             + _dramaturji_yuvasi.prompt_eki(sahne.get("dramaturji_ek")))
     if gecis == 1:
         d, model = _model(
             [{"role": "system", "content": SISTEM_SAHNE_GECIS1}, {"role": "user", "content": mesaj}],
@@ -476,6 +478,7 @@ def baglanti(film):
         "detaysiz": [s["id"] for s in sahneler if not s.get("detay")],
         "derinlik_eksik": {s["id"]: e for s in sahneler if (e := _gramer.sahne_derinlik_eksikleri(s))},
         "derinlik_uyarilari": _gramer.sahne_derinligi_uyarilari(film),
+        **({"dramaturji_uyarilari": ek} if (ek := _gramer.ek_dramaturji_uyarilari(veri)) else {}),
     }
 
 

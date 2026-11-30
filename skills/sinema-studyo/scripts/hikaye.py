@@ -9,6 +9,8 @@
   hikaye.py sahneler <film> [--yeniden] [--json]                 onayli sinopsisten sahne listesi (baslik + ozet)
   hikaye.py senaryo <film> [--sahne N] [--not "..."] [--yeniden] [--json]   sahne ayrintisi: kayitli kimliklerle sinirli
   hikaye.py baglanti <film> [--json]                             kuralla baglanti denetimi (sahne, kayit, plan, ses)
+  hikaye.py paketler [--json]                                    dramaturji paketlerini listeler (film, reklam-av, dikey-9-16, ai-seffaflik)
+  hikaye.py denetle <film> [--paket a,b] [--ayar k=v] [--kaydet] [--json]   paket lint'i (yalniz uyari); --kaydet secimi senaryo.json'a yazar
   hikaye.py ice-aktar <film> [--yaz] [--yeniden] [--json]        mevcut plan + anlatim pik satirlarindan sahneler kurar
   hikaye.py plan-taslagi <film> [--yaz] [--json]                 plani olmayan sahneler icin plan iskeleti (onayli senaryo gerekir)
   hikaye.py ses-taslagi <film> [--yaz] [--cue-olarak-uygula]     sahne notlarindan ses plani + muzik cue taslagi (06_ses/)
@@ -33,6 +35,7 @@ import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _dramaturji_yuvasi  # noqa: E402
 import _ortak  # noqa: E402
 import _senaryo  # noqa: E402
 import _yorumcu  # noqa: E402
@@ -317,12 +320,14 @@ def k_senaryo(a, gonder=None):
     model = ""
     if hedef and _senaryo.yol(film).exists():
         _senaryo.yedekle_v1(_senaryo.yol(film))
-    for s in hedef:
+    pk_ek = _dramaturji_yuvasi.sahne_ek(veri)
+    for s0 in hedef:
+        s = {**s0, "dramaturji_ek": {**(s0.get("dramaturji_ek") or {}), **pk_ek}} if pk_ek else s0
         sahne = dict(s)
         if a.not_:
             sahne["ozet"] = f"{s.get('ozet', '')} (Yonetmen notu: {a.not_.strip()})"
         detay, model = _senaryo.sahne_detay_uret(sahne, sahneler, sin, anlatim, ids, bilinen, gonder, gecis=gecis)
-        i = sahneler.index(s)
+        i = sahneler.index(s0)
         sahneler[i] = {**_senaryo.birlestir(s, detay), "yeni_oneriler": detay["yeni_oneriler"]}
         _senaryo_yaz(film, {**veri, "schema_version": _senaryo.SCHEMA_VERSION, "son_gecis": gecis, "sahneler": sahneler})
         _senaryo_durum_yaz(film, "taslak", model, ust=ust)
@@ -339,6 +344,48 @@ def k_baglanti(a):
     b = _senaryo.baglanti(film)
     _cikti(a, b, f"sahne {b['sayilar']['sahne']}, plan {b['sayilar']['plan']}, eksik kayit {len(b['eksik_kayit'])}, "
                  f"sahnesiz plan {len(b['planlar_sahnesiz'])}")
+
+
+def _ayar_coz(ciftler):
+    out = {}
+    for c in ciftler or []:
+        k, _, v = str(c).partition("=")
+        if not k.strip() or not _:
+            _ortak.hata(f"--ayar KEY=DEGER bekleniyor: {c}", 2)
+        try:
+            out[k.strip()] = json.loads(v)
+        except ValueError:
+            out[k.strip()] = v
+    return out
+
+
+def k_paketler(a):
+    liste = _dramaturji_yuvasi.paketler()
+    if a.json:
+        print(json.dumps(liste, ensure_ascii=False))
+        return
+    for p in liste:
+        print(f"{p['id']:14} [{p['tur']}] v{p['surum']}  {p['ad']}: {p['aciklama']}")
+
+
+def k_denetle(a):
+    """Paket lint'i: yalniz UYARI uretir (cikis kodu hep 0). --kaydet secimi senaryo.json'a yazar (onayi dusurmez)."""
+    film = _ortak.film_yolu(a.film)
+    veri = _senaryo.yukle(film)
+    istenen = [x.strip() for x in (a.paket or "").split(",") if x.strip()] or _dramaturji_yuvasi.secili(veri)
+    bilinmeyen = [x for x in istenen if x not in _dramaturji_yuvasi.PAKETLER]
+    if bilinmeyen:
+        _ortak.hata(f"bilinmeyen paket: {', '.join(bilinmeyen)} (hikaye.py paketler)", 2)
+    ayar = _ayar_coz(a.ayar)
+    if a.kaydet and (istenen or ayar):
+        veri = {**veri, "dramaturji_paket": istenen or veri.get("dramaturji_paket") or [],
+                "dramaturji_ayar": {**(veri.get("dramaturji_ayar") or {}), **ayar}}
+        _senaryo_yaz(film, veri)
+    elif ayar:
+        veri = {**veri, "dramaturji_ayar": {**(veri.get("dramaturji_ayar") or {}), **ayar}}
+    uyari = _dramaturji_yuvasi.denetle(istenen, veri) if istenen else []
+    _cikti(a, {"paketler": _dramaturji_yuvasi.coz(istenen), "uyarilar": uyari},
+           "\n".join([f"paketler: {', '.join(_dramaturji_yuvasi.coz(istenen)) or '(secili yok)'}"] + [f"  UYARI {u}" for u in uyari]))
 
 
 def k_ice_aktar(a):
@@ -589,6 +636,9 @@ def main(argv=None):
     p = alt.add_parser("ses-taslagi"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p.add_argument("--cue-olarak-uygula", dest="cue_olarak_uygula", action="store_true")
     p = alt.add_parser("baglanti"); p.add_argument("film"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("paketler"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("denetle"); p.add_argument("film"); p.add_argument("--paket", default="")
+    p.add_argument("--ayar", action="append", default=[]); p.add_argument("--kaydet", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("olay-sfx"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("sfx-oner"); p.add_argument("film"); p.add_argument("--yaz", action="store_true")
     p.add_argument("--json", action="store_true")
@@ -610,7 +660,7 @@ def main(argv=None):
         return k_onayla_senaryo(a)
     {"anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
      "oneri-terfi": k_oneri_terfi, "lining": k_lining, "geri-al": k_geri_al,
-     "baglanti": k_baglanti, "sureklilik": k_sureklilik, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
+     "baglanti": k_baglanti, "paketler": k_paketler, "denetle": k_denetle, "sureklilik": k_sureklilik, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
 
 
 if __name__ == "__main__":

@@ -37,6 +37,18 @@ describe('BriefForm anlatım otomatik kaydı', () => {
   });
 });
 
+describe('BriefForm slug değişimi (P2-7)', () => {
+  it('slug değişince eski filmin anlatımını yeni slug\'a PUT etmez', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, text: async () => '{}' } as Response));
+    vi.stubGlobal('fetch', f);
+    const props = { briefMd: SABLON, onChange: () => {}, onAnlatim: () => {}, notify: vi.fn(), savedAnlatim: '' };
+    const { rerender } = render(<BriefForm slug="eski" anlatim="" {...props} />);
+    rerender(<BriefForm slug="yeni" anlatim="Eski filmin metni." {...props} />);
+    await new Promise((r) => setTimeout(r, 1200));
+    expect((f.mock.calls as unknown[][]).filter((c) => String(c[0]).includes('/yeni/'))).toHaveLength(0);
+  });
+});
+
 describe('BriefForm sıkışık zorunlu alanlar', () => {
   const TEMEL = '# Brief: T\n\n- Amaç (bu film ne işe yarayacak):\n- Süre hedefi:\n- Platform ve en-boy oranı:\n';
   const kur = () => render(

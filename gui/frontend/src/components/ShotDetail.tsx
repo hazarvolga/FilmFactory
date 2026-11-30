@@ -10,6 +10,7 @@ import { NiyetPanel } from './NiyetPanel';
 import { ShotContinuityChips } from './actions/ShotContinuityChips';
 import { ShotEngineControls } from './actions/ShotEngineControls';
 import { BlenderKeyframesButton } from './actions/BlenderKeyframesButton';
+import { BlenderSceneButton } from './actions/BlenderSceneButton';
 
 interface Props {
   slug: string;
@@ -128,6 +129,7 @@ export function ShotDetail({
               <>
                 <ShotCameraControls slug={slug} shot={shot} notify={notify} onSaved={reload} />
                 <BlenderKeyframesButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} />
+                <BlenderSceneButton slug={slug} shotId={shot.id} notify={notify} />
                 {intent.two_frame && (
                   <EndFramePicker slug={slug} shot={intent} notify={notify} onChange={onIntent} reload={reload}
                     onJobStarted={onJobStarted} />
@@ -241,6 +243,7 @@ export function ShotDetail({
           <ChainToggle slug={slug} shot={intent} notify={notify} onChange={onIntent} />
           <ShotCameraControls slug={slug} shot={shot} notify={notify} onSaved={reload} />
           <BlenderKeyframesButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} />
+          <BlenderSceneButton slug={slug} shotId={shot.id} notify={notify} />
           {intent.two_frame && (
             <EndFramePicker slug={slug} shot={intent} notify={notify} onChange={onIntent} reload={reload}
               onJobStarted={onJobStarted} />

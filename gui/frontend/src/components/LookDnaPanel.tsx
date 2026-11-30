@@ -1,0 +1,74 @@
+import { useCallback, useEffect, useState } from 'react';
+import { apiFetch } from '../api';
+import { DNA_FIELDS, readField, writeField, type Dna, type LookDnaState } from '../lib/lookDna';
+
+interface Props { slug: string; notify: (msg: string) => void }
+
+/** Look DNA (01_bible/look_dna.json): düzenle, kaydet, yönetmen sözleriyle kilitle. Kilitliyken salt okunur. */
+export function LookDnaPanel({ slug, notify }: Props) {
+  const base = `/api/projects/${encodeURIComponent(slug)}/look-dna`;
+  const [state, setState] = useState<LookDnaState | null>(null);
+  const [draft, setDraft] = useState<Dna>({});
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const apply = (s: LookDnaState) => { setState(s); setDraft(s.var ? s.dna : s.sablon); };
+  const load = useCallback(async () => {
+    try { apply(await apiFetch<LookDnaState>(base)); } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Look DNA okunamadı');
+    }
+  }, [base, notify]);
+  useEffect(() => { void load(); }, [load]);
+
+  const act = async (fn: () => Promise<LookDnaState>, ok: string) => {
+    setBusy(true);
+    try { apply(await fn()); notify(ok); } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Look DNA işlemi başarısız');
+    } finally { setBusy(false); }
+  };
+  const save = () => act(() => apiFetch<LookDnaState>(base, { method: 'PUT', body: JSON.stringify({ dna: draft }) }), 'Look DNA kaydedildi.');
+  const lock = () => act(
+    async () => { const s = await apiFetch<LookDnaState>(`${base}/lock`, { method: 'POST', body: JSON.stringify({ not_: note.trim() }) }); setNote(''); return s; },
+    'Look DNA kilitlendi.',
+  );
+
+  if (!state) return <section className="panel"><p className="hint">Look DNA okunuyor...</p></section>;
+  const locked = state.kilitli;
+  return (
+    <section className="panel" aria-label="Look DNA">
+      <div className="panel-title">
+        <span>Look DNA</span>
+        <span className={`cast-chip ${locked ? 'st-locked' : state.var ? 'st-pending' : ''}`}>{locked ? 'Kilitli' : state.var ? 'Taslak' : 'Henüz yok'}</span>
+      </div>
+      {!state.var && <p className="hint">Henüz look_dna.json yok; aşağıdaki şablonu doldurup kaydedin. Yönetmen/DP adı yazmayın, gözlenebilir nitelik yazın.</p>}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
+        {DNA_FIELDS.map((f) => (
+          <label key={`${f.group}.${f.key}`} className="hint" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {f.label}
+            <input className="input-field" value={readField(draft, f)} placeholder={f.placeholder} disabled={locked || busy}
+              onChange={(e) => setDraft((d) => writeField(d, f, e.target.value))} />
+          </label>
+        ))}
+      </div>
+      {state.uyarilar.length > 0 && (
+        <div className="banner-warn" role="status" style={{ marginTop: 10, marginBottom: 0, flexDirection: 'column', alignItems: 'flex-start' }}>
+          {state.uyarilar.map((u) => <span key={u}>{u}</span>)}
+        </div>
+      )}
+      {locked ? (
+        <p className="hint" style={{ marginTop: 8 }}>Kilitli: değiştirmek için önce yönetmen kilidi açılmalı.</p>
+      ) : (
+        <div className="actions-row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={save}>Kaydet</button>
+          {state.var && (
+            <>
+              <input className="input-field" aria-label="Kilit notu" placeholder="Kilit notu (yönetmenin kendi sözleri)" style={{ flex: 1, minWidth: 180 }}
+                value={note} onChange={(e) => setNote(e.target.value)} />
+              <button type="button" className="btn btn-sm" disabled={busy || !note.trim()} onClick={lock}>Kilitle</button>
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

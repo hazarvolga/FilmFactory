@@ -15,6 +15,7 @@ metinlerinin listesini doner (bos liste = sorun yok).
   motivasyon        statik olmayan kamera hareketinde camera_motivation bos (plan: motivasyon_kabul) (3.0)
   eksen_180         ayni sahnede ekran yonu (L2R<->R2L) veya bakis yonu kirilimi (plan: eksen_kabul) (3.0)
   sahne_derinligi   detayli sahnede deger_degisimi / mizansen / blocking / chion_ses alanlari bos (B14)
+  dramaturji paketi secili paketin senaryo uyarilari (ek_dramaturji_uyarilari, B16)
   z_ekseni          genis planlarda (MLS/FS/WS/EWS) z_layers bos / flat staging (plan: z_kabul) (3.0)
 
 Kurallar kullanicinin cinema-make bilgi kutuphanesinden uyarlandi (CREDITS.md).
@@ -22,6 +23,7 @@ Kurallar kullanicinin cinema-make bilgi kutuphanesinden uyarlandi (CREDITS.md).
 import re
 from pathlib import Path
 
+import _dramaturji_yuvasi
 import _ortak
 import _tarif
 
@@ -207,6 +209,12 @@ def sahne_derinligi_uyarilari(film):
             uyari.append(f"SAHNE_DERINLIGI_BOS: sahne {s.get('no', s.get('id', '?'))} bos alanlar: {', '.join(eksik)}; "
                          "sahne derinligi (deger degisimi, mizansen, blocking, ses) yazili degil")
     return uyari
+
+
+def ek_dramaturji_uyarilari(senaryo_veri):
+    """Secili dramaturji paketlerinin (B16) senaryo uyarilari; paket secili degilse [] (yan etki yok)."""
+    kimlikler = _dramaturji_yuvasi.secili(senaryo_veri if isinstance(senaryo_veri, dict) else {})
+    return _dramaturji_yuvasi.denetle(kimlikler, senaryo_veri) if kimlikler else []
 
 
 # ---------------------------------------------------------------- 2.6 ses baglantisi
