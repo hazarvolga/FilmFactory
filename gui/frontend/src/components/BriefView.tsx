@@ -6,9 +6,8 @@ import { Blender3DPanel } from './actions/Blender3DPanel';
 import { locationIds } from '../lib/continuityIds';
 import { ContinuityForm } from './ContinuityForm';
 import { ModelsCard } from './ModelsCard';
-import { StoryPanel } from './StoryPanel';
+import { StoryPanel, type HikayeSekme } from './StoryPanel';
 import { HikayeUst } from './brief/HikayeUst';
-import { siradakiHikaye } from '../lib/hikayeAdim';
 import { slugify, uniqueId } from '../lib/cast';
 import type { OneriKaynak, SosyalUygulama, Story, Suggestion } from '../lib/story';
 import { sosyalUygulamaMetni } from '../lib/briefTemel';
@@ -22,6 +21,8 @@ interface Props {
   /** Pilot çubuğunun kendiliğinden yenilenmesi için: anlatım, hikâye ya da motor/şablon değişti (sekmeyi yeniden yüklemeden). */
   onPilotChanged?: () => void;
   notify: (msg: string) => void;
+  /** Yönlendirici akıştan derin bağlantı: hangi alt sekme açılsın (`n` her istekte artar). */
+  acilis?: { alt: string; hikaye_sekmesi?: string; n: number } | null;
 }
 
 interface BriefPayload {
@@ -36,7 +37,7 @@ interface BriefPayload {
   aspect?: string;
 }
 
-type BriefTab = 'temel' | 'hikaye' | 'ayrinti' | 'lisans';
+type BriefTab = 'temel' | 'hikaye' | 'lisans';
 type BadgeTone = 'ok' | 'warn' | 'info' | 'muted';
 
 /** "Amaç (bu film ne işe yarayacak)" -> "Amaç": the chip names the field, the tooltip carries the sentence. */
@@ -45,11 +46,10 @@ const shortLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '').replace
 const BRIEF_TABS: { id: BriefTab; label: string }[] = [
   { id: 'temel', label: 'Temel Bilgiler' },
   { id: 'hikaye', label: 'Hikâye Zinciri' },
-  { id: 'ayrinti', label: 'Yaratıcı Ayrıntılar' },
   { id: 'lisans', label: 'Yayın & Lisans' },
 ];
 
-export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilotChanged, notify }: Props) {
+export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilotChanged, notify, acilis }: Props) {
   const [activeTab, setActiveTab] = useState<BriefTab>('temel');
   const [briefMd, setBriefMd] = useState('');
   const [territoryText, setTerritoryText] = useState('TR');
@@ -60,10 +60,9 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   const [continuityText, setContinuityText] = useState('{}');
   const [saving, setSaving] = useState(false);
   const [projectAspect, setProjectAspect] = useState('');
-  const [suggestCont, setSuggestCont] = useState(false);
   const [anlatim, setAnlatim] = useState('');
   const [storyMeta, setStoryMeta] = useState<Story | null>(null);
-  const [tabIstegi, setTabIstegi] = useState<{ tab: 'sinopsis' | 'senaryo' | 'baglanti'; n: number } | null>(null);
+  const [tabIstegi, setTabIstegi] = useState<{ tab: HikayeSekme; n: number } | null>(null);
   const [senaryoHash, setSenaryoHash] = useState('');
   const [oneriKaynak, setOneriKaynak] = useState<OneriKaynak | null>(null);
   const [sosyalDurum, setSosyalDurum] = useState<{ metin: string; uyari: boolean }>({ metin: '', uyari: false });
@@ -160,12 +159,6 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
           notify(err instanceof Error ? err.message : 'En-boy oranı değiştirilemedi.');
         }
       }
-      try {
-        const c = JSON.parse(continuityText) as Record<string, Record<string, unknown> | undefined>;
-        setSuggestCont(['characters', 'locations', 'time_of_day'].every((g) => !Object.keys(c[g] || {}).length));
-      } catch {
-        setSuggestCont(false);
-      }
       onSaved();
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Kayit hatasi');
@@ -194,6 +187,12 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
     }
   };
 
+  /** Görsel dünya sayfasının tek kaydı: brief'in yaratıcı satırları ve süreklilik birlikte yazılır; biri başarısızsa diğeri yine denenir. */
+  const handleSaveHepsi = async () => {
+    if (briefDirty) await handleSaveBrief();
+    if (contDirty) await handleSaveContinuity();
+  };
+
   /** Re-reads continuity.json from disk (after the server wrote a reference) and treats it as saved. */
   const reloadContinuity = async () => {
     const c = await apiFetch<{ continuity: Record<string, unknown> }>(`/api/projects/${slug}/continuity`);
@@ -210,9 +209,9 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
       const cur = c[group] || {};
       const id = uniqueId(slugify(s.ad), Object.keys(cur));
       setContinuityText(JSON.stringify({ ...c, [group]: { ...cur, [id]: { tr: `${s.ad}${s.neden ? `: ${s.neden}` : ''}`.slice(0, 200) } } }, null, 2));
-      notify(`${s.ad} süreklilik formuna eklendi. Görsel süreklilik sekmesinde tarifini yazıp kaydedin.`);
+      notify(`${s.ad} süreklilik formuna eklendi. Görsel dünya sayfasında tarifini yazıp kaydedin.`);
     } catch {
-      notify('Süreklilik dosyası okunamadı; önce Görsel süreklilik sekmesini kontrol edin.');
+      notify('Süreklilik dosyası okunamadı; önce Görsel dünya sayfasını kontrol edin.');
     }
   };
 
@@ -235,9 +234,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
     const parsed = parseBrief(normalized);
     const known = parsed.filter((r) => r.key && r.key !== 'bolge' && !TEMEL_EK_ANAHTAR.has(r.key));
     const reqRows = known.filter((r) => FIELDS.find((f) => f.key === r.key)?.required);
-    const optRows = known.filter((r) => !FIELDS.find((f) => f.key === r.key)?.required);
     const missingReq = reqRows.filter((r) => !r.value.trim());
-    const optFilled = optRows.filter((r) => r.value.trim()).length;
     const hasTerritory = territoryText.split(/[,;\s]+/).some(Boolean);
 
     // short: what the chip shows; text: the full instruction (tooltip, screen readers, the "first missing" pill).
@@ -268,7 +265,6 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
         const dolu = reqRows.length - missingReq.length + (hasTerritory ? 1 : 0);
         return { text: `${dolu}/${toplam}`, tone: dolu === toplam ? 'ok' : 'warn' };
       })(),
-      ayrinti: { text: `${optFilled}/${optRows.length}`, tone: optFilled > 0 ? 'info' : 'muted' },
       lisans:
         hasTerritory && (!h3Gerekli || h3Accepted) && !h3Err
           ? { text: 'Açık', tone: 'ok' }
@@ -290,26 +286,62 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
     });
   };
 
+  useEffect(() => {
+    if (!acilis || mode !== 'brief') return;
+    if (['temel', 'hikaye', 'lisans'].includes(acilis.alt)) setActiveTab(acilis.alt as BriefTab);
+    const hs = acilis.hikaye_sekmesi;
+    if (hs === 'anlatim' || hs === 'sinopsis' || hs === 'senaryo' || hs === 'baglanti') setTabIstegi((o) => ({ tab: hs, n: (o?.n ?? 0) + 1 }));
+  }, [acilis?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const briefFormu = (bolum: 'anlatim' | 'temel' | 'ayrinti', chrome = true) => (
+    <BriefForm
+      slug={slug}
+      briefMd={briefMd}
+      anlatim={anlatim}
+      savedAnlatim={saved.anlatim}
+      section={bolum}
+      chrome={chrome}
+      onChange={setBriefMd}
+      onAnlatim={setAnlatim}
+      notify={notify}
+      senaryoHash={senaryoHash}
+      oneriKaynak={oneriKaynak}
+      onOneriKaynak={(k) => { setOneriKaynak(k); setSenaryoHash(k.hash); }}
+      anlatimTur={storyMeta?.anlatim_tur ?? null}
+      onAnlatimTur={(t) => { setStoryMeta((m) => (m ? { ...m, anlatim_tur: t } : m)); onPilotChanged?.(); }}
+      onAnlatimKaydedildi={() => {
+        void apiFetch<Story>(`/api/projects/${slug}/story`).then(setStoryMeta).catch(() => undefined);
+        onPilotChanged?.();
+      }}
+      sosyalProfil={storyMeta?.sosyal_profil ?? null}
+      sosyalDurum={sosyalDurum.metin}
+      sosyalDurumUyari={sosyalDurum.uyari}
+      territoryText={territoryText}
+      onTerritory={setTerritoryText}
+    />
+  );
+
   if (mode === 'mimari') {
     return (
       <div>
         <div className="view-header sticky-head">
           <div>
-            <h1 className="view-title">Görsel süreklilik</h1>
+            <h1 className="view-title">Görsel dünya</h1>
             <p className="view-subtitle">
               Filmde hep aynı kalması gerekenler: kim, nerede, günün hangi saati ve nasıl bir kamera.
             </p>
           </div>
           <div className="actions-row">
-            {contDirty && <span className="hint warn-text">Kaydedilmemiş değişiklik var</span>}
-            <button className="btn btn-primary" onClick={() => { void handleSaveContinuity(); }} disabled={saving || !contDirty}>
-              {saving ? 'Kaydediliyor...' : 'Sürekliliği kaydet'}
+            {(contDirty || briefDirty) && <span className="hint warn-text">Kaydedilmemiş değişiklik var</span>}
+            <button className="btn btn-primary" onClick={() => { void handleSaveHepsi(); }} disabled={saving || !(contDirty || briefDirty)}>
+              {saving ? 'Kaydediliyor...' : 'Kaydet'}
             </button>
           </div>
         </div>
         <ContinuityForm slug={slug} text={continuityText} onChange={setContinuityText} notify={notify}
           hasBrief={!!briefMd.trim()} onGoBrief={() => onMode('brief')} onSave={handleSaveContinuity} onReload={reloadContinuity}
-          aspectHint={aspectFromBrief(briefMd) || undefined} />
+          aspectHint={aspectFromBrief(briefMd) || undefined} sekmeIstegi={acilis ? { tab: acilis.alt, n: acilis.n } : null}
+          tonPaneli={briefFormu('ayrinti', false)} />
         <details className="panel" style={{ marginTop: 16 }} open={locationIds(continuityText).length > 0}>
           <summary>Gelişmiş: mekân master 3B seti, kat planı, Poly Haven</summary>
           <Blender3DPanel slug={slug} locations={locationIds(continuityText)} notify={notify} />
@@ -318,22 +350,16 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
     );
   }
 
-  const hikayeyeGit = (tab: 'sinopsis' | 'senaryo' | 'baglanti') => {
+  const hikayeyeGit = (tab: HikayeSekme) => {
     setActiveTab('hikaye');
     setTabIstegi((o) => ({ tab, n: (o?.n ?? 0) + 1 }));
   };
-  const adimaGit = (id: string) => hikayeyeGit(id === 'baglanti' ? 'baglanti' : id === 'senaryo' || id === 'sahneler' ? 'senaryo' : 'sinopsis');
-  const siradaki = siradakiHikaye(storyMeta, Boolean(anlatim.trim()));
-  const siradakineGit = () => {
-    if (siradaki.eylem === 'mimari') onMode('mimari');
-    else hikayeyeGit(siradaki.eylem === 'senaryo' ? 'senaryo' : siradaki.eylem === 'baglanti' ? 'baglanti' : 'sinopsis');
-  };
-  const durumCumlesi = todo.length > 0 ? `Önce ${todo.length} eksik alanı doldurun.`
+  // Tek rehber: "sıradaki adım" cümlesini rehber şeridi söyler; başlık yalnız bu sayfanın eksiğini ve kayıt durumunu bildirir.
+  const durumCumlesi = todo.length > 0 ? `${todo[0].text}.${todo.length > 1 ? ` (+${todo.length - 1} eksik daha)` : ''}`
     : (briefErr || h3Err) ? 'Çekim kapısı kapalı.'
-      : briefDirty ? 'Kaydedilmemiş değişiklikler var.' : siradaki.cumle;
+      : briefDirty ? 'Kaydedilmemiş değişiklikler var.' : '';
   const activeIdx = BRIEF_TABS.findIndex((t) => t.id === activeTab);
   const nextTab = activeIdx >= 0 && activeIdx < BRIEF_TABS.length - 1 ? BRIEF_TABS[activeIdx + 1] : null;
-  const gatesOpen = todo.length === 0 && !briefDirty && !briefErr && !h3Err;
 
   return (
     <div className="brief-workspace">
@@ -355,17 +381,17 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
             ) : (briefErr || h3Err) ? (
               <span className="brief-gate-pill is-warn" title={briefErr || h3Err}>Kapı kapalı</span>
             ) : null}
-            {(suggestCont || gatesOpen) && (
+            {todo.length > 0 ? (
               <button
                 type="button"
                 className={`btn btn-sm brief-head-cta${briefDirty ? '' : ' btn-primary'}`}
-                onClick={siradakineGit}
+                onClick={() => goTo(todo[0].target, todo[0].tab)}
               >
-                {siradaki.etiket} →
+                {todo[0].short} →
               </button>
-            )}
+            ) : null}
           </div>
-          <p className="view-subtitle" data-testid="brief-durum">{durumCumlesi}</p>
+          {durumCumlesi && <p className="view-subtitle" data-testid="brief-durum">{durumCumlesi}</p>}
         </div>
         <div className="actions-row">
           {briefDirty && <span className="hint warn-text">Kaydedilmemiş</span>}
@@ -375,10 +401,6 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
           {nextTab ? (
             <button type="button" className="btn" onClick={() => setActiveTab(nextTab.id)}>
               {nextTab.label} →
-            </button>
-          ) : !(suggestCont || gatesOpen) ? (
-            <button type="button" className="btn" onClick={() => onMode('mimari')}>
-              Görsel sürekliliğe geç →
             </button>
           ) : null}
         </div>
@@ -427,47 +449,11 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
       {/* Aktif Sekme İçeriği */}
       <div className="brief-tab-body">
         {activeTab === 'hikaye' && (
-          <HikayeUst story={storyMeta} briefMd={briefMd} projeEnBoy={projectAspect} anlatimVar={Boolean(anlatim.trim())}
-            onAdim={adimaGit} onGozdenGecir={() => hikayeyeGit('senaryo')} />
+          <HikayeUst story={storyMeta} briefMd={briefMd} projeEnBoy={projectAspect} onGozdenGecir={() => hikayeyeGit('senaryo')} />
         )}
-        {(activeTab === 'temel' || activeTab === 'hikaye' || activeTab === 'ayrinti') && (
-          <div className={`brief-flow ${activeTab === 'hikaye' ? '' : 'is-wide'}`}>
-            <BriefForm
-              slug={slug}
-              briefMd={briefMd}
-              anlatim={anlatim}
-              savedAnlatim={saved.anlatim}
-              section={activeTab === 'hikaye' ? 'anlatim' : activeTab}
-              onChange={setBriefMd}
-              onAnlatim={setAnlatim}
-              notify={notify}
-              senaryoHash={senaryoHash}
-              oneriKaynak={oneriKaynak}
-              onOneriKaynak={(k) => { setOneriKaynak(k); setSenaryoHash(k.hash); }}
-              anlatimTur={storyMeta?.anlatim_tur ?? null}
-              onAnlatimTur={(t) => { setStoryMeta((m) => (m ? { ...m, anlatim_tur: t } : m)); onPilotChanged?.(); }}
-              onAnlatimKaydedildi={() => {
-                void apiFetch<Story>(`/api/projects/${slug}/story`).then(setStoryMeta).catch(() => undefined);
-                onPilotChanged?.();
-              }}
-              sosyalProfil={storyMeta?.sosyal_profil ?? null}
-              sosyalDurum={sosyalDurum.metin}
-              sosyalDurumUyari={sosyalDurum.uyari}
-              territoryText={territoryText}
-              onTerritory={setTerritoryText}
-            />
-            {activeTab === 'ayrinti' && (
-              <details className="panel detail-only-block">
-                <summary>Ham metin (00_brief/brief.md)</summary>
-                <textarea
-                  className="input-field"
-                  rows={14}
-                  value={briefMd}
-                  onChange={(e) => setBriefMd(e.target.value)}
-                  aria-label="Brief ham metni"
-                />
-              </details>
-            )}
+        {activeTab === 'temel' && (
+          <div className="brief-flow is-wide">
+            {briefFormu('temel')}
           </div>
         )}
 
@@ -521,6 +507,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
             onChanged={onSaved}
             onStory={hikayeDegisti}
             tabIstegi={tabIstegi}
+            anlatimPaneli={activeTab === 'hikaye' ? briefFormu('anlatim', false) : null}
           />
         </div>
       </div>

@@ -10,10 +10,12 @@ interface Props {
   /** Yazıldıktan sonra hikâye durumu yeniden okunur. */
   onWritten: () => void;
   disabled?: boolean;
+  /** Plan ve sahneler zaten aktarıldı: ana düğme yerine kapalı bir "Yeniden aktar" bölümü gösterilir. */
+  aktarildi?: boolean;
 }
 
 /** Plan listesi / tam senaryo: özetlemeden plan ve sahne oluşturur. Önce kuru çalıştırma önizlemesi, sonra yönetmen onayıyla yazma. */
-export function PlanIceAktar({ slug, beforeRun, notify, onWritten, disabled }: Props) {
+export function PlanIceAktar({ slug, beforeRun, notify, onWritten, disabled, aktarildi = false }: Props) {
   const [preview, setPreview] = useState<PlanIceAktarSonuc | null>(null);
   const [yeniden, setYeniden] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,6 +30,7 @@ export function PlanIceAktar({ slug, beforeRun, notify, onWritten, disabled }: P
       const r = await apiFetch<PlanIceAktarSonuc>(url, { method: 'POST', body: JSON.stringify({ yaz, ...(yeniden ? { yeniden: true } : {}) }) });
       if (!yaz) { setPreview(r); return; }
       setPreview(null);
+      setYeniden(false);      // üzerine yaz seçeneği tek seferliktir: bir sonraki tıkta yanlışlıkla ezme olmasın
       notify(`${r.planlar.length} plan ve ${r.sahneler} sahne yazıldı${r.yedek ? ` (yedek: ${r.yedek})` : ''}. Sahneleri Senaryo sekmesinde okuyup siz onaylayın.`);
       onWritten();
     } catch (err: unknown) {
@@ -37,13 +40,27 @@ export function PlanIceAktar({ slug, beforeRun, notify, onWritten, disabled }: P
     } finally { setBusy(false); }
   };
 
-  return (
-    <div className="empty-state col" data-testid="plan-ice-aktar">
-      <span className="hint">Önce ne yazılacağını görürsünüz, siz onaylarsınız.</span>
-      <label className="hint"><input type="checkbox" checked={yeniden} onChange={(e) => { setYeniden(e.target.checked); setPreview(null); }} /> Var olan plan ve sahnelerin üzerine yaz (yedek alınır)</label>
-      <button className="btn btn-primary btn-sm" disabled={disabled || busy} onClick={() => { void run(false); }}>
+  const aktarSatiri = (dugmeSinifi: string) => (
+    <div className="plan-ice-satir">
+      <button className={dugmeSinifi} disabled={disabled || busy} onClick={() => { void run(false); }}>
         {busy && !preview ? 'Hazırlanıyor...' : 'Plan ve sahneleri oluştur (özetlemeden)'}
       </button>
+      <label className="hint"><input type="checkbox" checked={yeniden} onChange={(e) => { setYeniden(e.target.checked); setPreview(null); }} /> Var olanların üzerine yaz (yedek alınır)</label>
+    </div>
+  );
+
+  return (
+    <div className="empty-state col" data-testid="plan-ice-aktar">
+      {aktarildi ? (
+        <>
+          <span className="hint" data-testid="plan-aktarildi">Plan ve sahneler aktarıldı. Sahneleri &quot;Sahneler ve senaryo&quot; sekmesinde okuyup onaylayın.</span>
+          <details className="yeniden-aktar">
+            <summary>Yeniden aktar (var olanların üzerine yazar)</summary>
+            {aktarSatiri('btn btn-sm')}
+          </details>
+        </>
+      ) : aktarSatiri('btn btn-primary btn-sm')}
+      <span className="hint">Önce ne yazılacağını görürsünüz, siz onaylarsınız.</span>
       {error && <p className="hint warn-text" role="alert">{error}</p>}
       {preview && (
         <div className="banner-warn col" role="status">

@@ -66,7 +66,7 @@ describe('HTTP 409 meşgul uyarısı (amber banner-warn)', () => {
       />,
     );
 
-    const stepBtn = await screen.findByRole('button', { name: /Sıradaki: Keyframe/i });
+    const stepBtn = await screen.findByRole('button', { name: /Otomatik ilerle: Keyframe/i });
     await userEvent.click(stepBtn);
 
     const notice = await screen.findByRole('status');

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { apiFetch } from '../api';
 import { AutoText } from './AutoText';
 import { CastGallery } from './cast/CastGallery';
@@ -17,6 +17,10 @@ interface Props {
   onReload: () => Promise<void>;
   /** Brief'teki en-boy oranı (tek kaynak); Look DNA ipucu olarak gösterilir. */
   aspectHint?: string;
+  /** Dışarıdan sekme isteği (yönlendirici akış); `n` her istekte artar. */
+  sekmeIstegi?: { tab: string; n: number } | null;
+  /** Ton ve stil sekmesinin en üstünde gösterilen ek panel (Brief'in yaratıcı satırları). */
+  tonPaneli?: ReactNode;
 }
 
 type Json = Record<string, unknown>;
@@ -24,7 +28,7 @@ type Json = Record<string, unknown>;
 type Tab = 'characters' | 'locations' | 'objects' | 'time_of_day' | 'rules';
 // Sıra: önce dünya ve çekim dili (dönem, kamera, renk, yasaklar: diğer her tarifin girdisi), sonra kimlikler (mekâna bağlı olanlar mekândan sonra).
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'rules', label: 'Dünya ve çekim dili' },
+  { id: 'rules', label: 'Ton ve stil' },
   { id: 'characters', label: 'Karakterler' },
   { id: 'locations', label: 'Mekânlar' },
   { id: 'time_of_day', label: 'Günün saatleri' },
@@ -33,9 +37,12 @@ const TABS: { id: Tab; label: string }[] = [
 const ENTITY_GROUPS: Tab[] = ['characters', 'locations', 'objects', 'time_of_day'];
 
 /** continuity.json as a cast gallery (cards with previews) plus advanced rules; unknown keys are kept as they are. */
-export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint }: Props) {
+export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint, sekmeIstegi, tonPaneli }: Props) {
   const [autoToken, setAutoToken] = useState(0);
   const [userTab, setTab] = useState<Tab | null>(null);
+  useEffect(() => {
+    if (sekmeIstegi && TABS.some((t) => t.id === sekmeIstegi.tab)) setTab(sekmeIstegi.tab as Tab);
+  }, [sekmeIstegi?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   let data: Json | null = null;
   try {
     const parsed: unknown = JSON.parse(text);
@@ -73,7 +80,7 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
     <div className="brief-form">
       <ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
         onAcceptAll={() => setAutoToken((n) => n + 1)} />
-      <nav className="sub-tabs" role="tablist" aria-label="Görsel süreklilik bölümleri">
+      <nav className="sub-tabs" role="tablist" aria-label="Görsel dünya bölümleri">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={`sub-tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>
             {t.label}
@@ -88,6 +95,7 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
       </div>
 
       <div hidden={tab !== 'rules'} className="tab-pane">
+      {tonPaneli}
       <section className="panel never-card">
         <div className="panel-title"><span>Bu filmde hiç görünmemesi gerekenler</span></div>
         <p className="hint">

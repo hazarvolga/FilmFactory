@@ -31,6 +31,13 @@ describe('Anlatım kartı sadeliği', () => {
     expect(kutu).toHaveAttribute('rows', '6');
   });
 
+  it('sekme içinde (chrome=false) kart başlığı yok ve metin kutusu 10 satır', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, text: async () => '{}' }) as Response));
+    render(<BriefForm slug="film" briefMd={SABLON} anlatim="kısa" savedAnlatim="kısa" onChange={() => {}} onAnlatim={() => {}} notify={vi.fn()} chrome={false} section="anlatim" />);
+    expect(screen.queryByText('1. Filminizi anlatın')).toBeNull();
+    expect(screen.getByLabelText('Filmin anlatımı')).toHaveAttribute('rows', '10');
+  });
+
   it('kısa metinde genişletme düğmesi yok', () => {
     kur('Tek cümlelik fikir.');
     expect(screen.queryByRole('button', { name: 'Tamamını göster' })).toBeNull();

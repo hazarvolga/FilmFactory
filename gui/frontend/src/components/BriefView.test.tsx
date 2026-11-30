@@ -33,6 +33,9 @@ function stubBriefApi(briefOverrides: Record<string, unknown> = {}, senaryo: Rec
       if (url.endsWith('/brief')) {
         return { ok: true, status: 200, text: async () => JSON.stringify(briefPayload) } as Response;
       }
+      if (url.includes('/look-dna')) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ var: false, kilitli: false, dna: {}, sablon: {}, uyarilar: [] }) } as Response;
+      }
       if (url.endsWith('/continuity')) {
         return { ok: true, status: 200, text: async () => JSON.stringify({ continuity: {} }) } as Response;
       }
@@ -61,6 +64,17 @@ function stubBriefApi(briefOverrides: Record<string, unknown> = {}, senaryo: Rec
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('BriefView eksik varken tutarlı yönlendirme', () => {
+  it('eksik adıyla söylenir, ana düğme eksiğe gider; senaryo düğmesi çıkmaz', async () => {
+    stubBriefApi({ h3_gerekli: true, h3_lisans_kabul: false }, { durum: 'taslak', sahne: 17, detayli: 17 });
+    render(<BriefView slug="f" mode="brief" onMode={vi.fn()} onSaved={vi.fn()} notify={vi.fn()} />);
+    expect(await screen.findByTestId('brief-durum')).toHaveTextContent('MiniMax H3 lisansını okuyup onaylayın.');
+    expect(screen.queryByRole('button', { name: /Senaryoyu incele/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /^H3 lisansı →/ }));
+    expect(await screen.findByRole('tab', { name: /Yayın & Lisans/, selected: true })).toBeInTheDocument();
+  });
 });
 
 describe('BriefView H3 lisans durumu', () => {
@@ -168,44 +182,38 @@ describe('BriefView başlık ve Yaratıcı Ayrıntılar 2 sütunlu düzen', () =
       />,
     );
 
-    expect(await screen.findByTestId('brief-durum')).toHaveTextContent('Sinopsis ve sahneler henüz yazılmadı.');
+    // Tek rehber: eksik yokken başlık "sıradaki" demez; bunu yalnız rehber şeridi söyler.
+    await screen.findByRole('heading', { name: 'Filminizi tanımlayın' });
+    expect(screen.queryByTestId('brief-durum')).toBeNull();
     expect(screen.queryByText('Kapı açık')).toBeNull();
-    expect(screen.queryByText(/Brief ve MiniMax H3 bölge kapısı açık/)).toBeNull();
-
-    await userEvent.click(screen.getByRole('button', { name: /Sinopsise git →/ }));
+    expect(screen.queryByRole('button', { name: /Senaryoyu incele|Sinopsise git|Anlatıma git|Görsel sürekliliğe geç/ })).toBeNull();
     expect(onMode).not.toHaveBeenCalled();
-    expect(await screen.findByRole('tab', { name: /Sinopsis/ })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('senaryo onaylıyken ana eylem Görsel sürekliliğe geç olur', async () => {
-    const onMode = vi.fn();
+  it('senaryo onaylıyken de başlıkta sıradaki eylem yok', async () => {
     stubBriefApi({ brief_md: FULL_BRIEF, h3_gerekli: false, h3_lisans_kabul: false, h3_gate_error: '' },
       { durum: 'onayli', sahne: 17, detayli: 17 });
-    render(<BriefView slug="meridian-tower-bim" mode="brief" onMode={onMode} onSaved={vi.fn()} notify={vi.fn()} />);
-
-    expect(await screen.findByTestId('brief-durum')).toHaveTextContent('Hikâye hazır');
-    await userEvent.click(screen.getByRole('button', { name: /Görsel sürekliliğe geç →/ }));
-    expect(onMode).toHaveBeenCalledWith('mimari');
+    render(<BriefView slug="meridian-tower-bim" mode="brief" onMode={vi.fn()} onSaved={vi.fn()} notify={vi.fn()} />);
+    await screen.findByRole('heading', { name: 'Filminizi tanımlayın' });
+    expect(screen.queryByTestId('brief-durum')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Görsel sürekliliğe geç/ })).toBeNull();
   });
 
-  it('Yaratıcı Ayrıntılar iç içe alt sekme olmadan 2 sütunlu ızgara ve Kurgu select açılır listesi gösterir', async () => {
+  it('Yaratıcı satırlar Görsel dünya > Ton ve stil sekmesinde 2 sütunlu ızgara ve Kurgu select ile gelir; Brief sekmelerinde yoktur', async () => {
     stubBriefApi({ brief_md: FULL_BRIEF, h3_gerekli: false, h3_lisans_kabul: false, h3_gate_error: '' });
 
     render(
       <BriefView
         slug="meridian-tower-bim"
-        mode="brief"
+        mode="mimari"
         onMode={vi.fn()}
         onSaved={vi.fn()}
         notify={vi.fn()}
       />,
     );
 
-    const ayrintiTab = await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ });
-    await userEvent.click(ayrintiTab);
-
-    // İç içe alt sekme yok (yalnız üstteki 4 ana sekme)
-    expect(screen.getAllByRole('tab')).toHaveLength(4);
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
+    expect(screen.queryByRole('tab', { name: /Yaratıcı Ayrıntılar/ })).toBeNull();
 
     // İki sütun başlığı ve tüm alanlar aynı anda görünür
     expect(screen.getByText('Görsel & Anlatı Anayasası')).toBeTruthy();

@@ -24,19 +24,19 @@ describe('ContinuityForm sekme düzeni', () => {
   it('sekmeler dünya ve çekim dili önce gelecek sırada', () => {
     kur({});
     const adlar = screen.getAllByRole('tab').map((t) => (t.textContent || '').replace(/\d+$/, '').trim());
-    expect(adlar).toEqual(['Dünya ve çekim dili', 'Karakterler', 'Mekânlar', 'Günün saatleri', 'Nesneler']);
+    expect(adlar).toEqual(['Ton ve stil', 'Karakterler', 'Mekânlar', 'Günün saatleri', 'Nesneler']);
   });
 
   it('boş filmde dünya ve çekim dili sekmesi açılır, kayıt varsa karakterler', () => {
     kur({});
-    expect(screen.getByRole('tab', { name: /Dünya ve çekim dili/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Ton ve stil/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('kimlik varsa karakterler sekmesi açılır ve kullanıcı sekmeyi değiştirebilir', async () => {
     kur({ characters: { marangoz: 'a carpenter' } });
     expect(screen.getByRole('tab', { name: /Karakterler/ })).toHaveAttribute('aria-selected', 'true');
-    await userEvent.click(screen.getByRole('tab', { name: /Dünya ve çekim dili/ }));
-    expect(screen.getByRole('tab', { name: /Dünya ve çekim dili/ })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('tab', { name: /Ton ve stil/ }));
+    expect(screen.getByRole('tab', { name: /Ton ve stil/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('Look DNA dünya ve çekim dili sekmesinde, en-boy ipucu brief kaynaklı', async () => {

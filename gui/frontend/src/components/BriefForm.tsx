@@ -38,6 +38,8 @@ interface Props {
   onAnlatimTur?: (t: AnlatimTur) => void;
   /** Anlatım diske yazıldı: üst bileşen türü yeniden okusun. */
   onAnlatimKaydedildi?: () => void;
+  /** false: hikâye kartının Anlatım sekmesi içinde (kart başlığı ve çerçeve yok). */
+  chrome?: boolean;
   /** Gösterim bölgesi (ülke kodları, virgülle): Temel Bilgiler sekmesinde düzenlenir. Verilmezse alan gösterilmez. */
   territoryText?: string;
   onTerritory?: (text: string) => void;
@@ -48,7 +50,7 @@ interface Props {
 }
 
 /** Senaryodan öner'in önerdiği brief alanları (FIELDS anahtarları). */
-const ONERI_ANAHTARLARI = ['kurgu', 'zorunlu', 'izleyici', 'ses', 'muzik'] as const;
+const ONERI_ANAHTARLARI = ['ton', 'yasak', 'referans', 'kurgu', 'zorunlu', 'izleyici', 'ses', 'muzik'] as const;
 
 /** "Amaç (bu film ne işe yarayacak)" -> "Amaç" */
 const shortLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '');
@@ -99,12 +101,15 @@ export function BriefForm({
   sosyalProfil = null,
   sosyalDurum = '',
   sosyalDurumUyari = false,
+  chrome = true,
 }: Props) {
   const briefMd = ensureKurguLine(briefMdRaw);
   const [drafting, setDrafting] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [drafted, setDrafted] = useState<Set<number>>(new Set());
   const [customKurguMode, setCustomKurguMode] = useState(false);
+  const [dayanaklar, setDayanaklar] = useState<Record<string, string>>({});
+  const [oneriUyari, setOneriUyari] = useState<string[]>([]);
   const rows = parseBrief(briefMd).filter((r) => r.key && r.key !== 'bolge' && !TEMEL_EK_ANAHTAR.has(r.key));
   const meta = (key: string) => FIELDS.find((f) => f.key === key)!;
   const required = rows.filter((r) => meta(r.key).required);
@@ -180,7 +185,7 @@ export function BriefForm({
   const suggestFromScript = async () => {
     setSuggesting(true);
     try {
-      const res = await apiFetch<{ fields: Record<string, string>; kaynak: OneriKaynak }>(
+      const res = await apiFetch<{ fields: Record<string, string>; dayanaklar?: Record<string, string>; uyarilar?: string[]; kaynak: OneriKaynak }>(
         `/api/projects/${slug}/brief/draft-from-script`, { method: 'POST' },
       );
       const fills: Record<number, string> = {};
@@ -201,6 +206,8 @@ export function BriefForm({
         onChange(serializeBrief(briefMd, fills));
         setDrafted(new Set([...drafted, ...Object.keys(fills).map(Number)]));
       }
+      setDayanaklar(res.dayanaklar || {});
+      setOneriUyari(res.uyarilar || []);
       onOneriKaynak?.(res.kaynak);
       notify(Object.keys(fills).length
         ? `${Object.keys(fills).length} alan senaryodan önerildi. Kontrol edip "Brief'i kaydet" deyin.`
@@ -284,6 +291,9 @@ export function BriefForm({
         {m.long
           ? <AutoText {...common} rows={compact ? 1 : 2} onChange={(e) => set(r.index, e.target.value)} />
           : <input {...common} onChange={(e) => set(r.index, e.target.value)} />}
+        {drafted.has(r.index) && dayanaklar[r.key] && (
+          <p className="hint dayanak" data-testid={`dayanak-${r.key}`}>Dayanak: &ldquo;{dayanaklar[r.key]}&rdquo;</p>
+        )}
         {m.options && (
           <div className="chip-row" role="group" aria-label={`${r.label} seçenekleri`}>
             {m.options.map((o) => (
@@ -320,7 +330,7 @@ export function BriefForm({
 
   return (
     <div className="brief-form">
-      {showAnlatim && (
+      {showAnlatim && (chrome ? (
         <section className="panel story-panel">
           <div className="panel-title"><span>1. Filminizi anlatın</span></div>
           <p className="hint">
@@ -328,7 +338,7 @@ export function BriefForm({
             <InfoTip prose label="Anlatım kutusu hakkında"
               text="Fikir ve sinopsis yerel modelle sinopsise genişletilir ya da düzenlenir; plan listesi ve tam senaryo özetlenmeden plan ve sahnelere çevrilir. Yeni olay uydurulmaz. Metniniz filmin klasörüne (00_brief/anlatim.md) kaydedilir ve görsel süreklilik önerisi de ondan beslenir." />
           </p>
-          <textarea className="input-field story-input" rows={genis ? 18 : 6} value={anlatim} onChange={(e) => onAnlatim(e.target.value)}
+          <textarea className="input-field story-input" rows={genis ? 22 : (chrome ? 6 : 10)} value={anlatim} onChange={(e) => onAnlatim(e.target.value)}
             onBlur={(e) => { void anlatimKaydet(e.target.value); }}
             placeholder="örnek: Yağmurlu bir sabahı anlatan, 10 saniyelik sakin bir YouTube filmi. Kahve, pencere, şehir."
             aria-label="Filmin anlatımı" />
@@ -340,7 +350,26 @@ export function BriefForm({
             )}
           </div>
         </section>
-      )}
+      ) : (
+        <div className="anlatim-govde">
+          <p className="hint">
+            Fikir, sinopsis, plan listesi ya da tam senaryo yazabilir veya yapıştırabilirsiniz. Metniniz olduğu gibi kaydedilir.
+            <InfoTip prose label="Anlatım kutusu hakkında"
+              text="Fikir ve sinopsis yerel modelle sinopsise genişletilir ya da düzenlenir; plan listesi ve tam senaryo özetlenmeden plan ve sahnelere çevrilir. Yeni olay uydurulmaz. Metniniz filmin klasörüne (00_brief/anlatim.md) kaydedilir ve görsel süreklilik önerisi de ondan beslenir." />
+          </p>
+          <textarea className="input-field story-input" rows={genis ? 22 : (chrome ? 6 : 10)} value={anlatim} onChange={(e) => onAnlatim(e.target.value)}
+            onBlur={(e) => { void anlatimKaydet(e.target.value); }}
+            placeholder="örnek: Yağmurlu bir sabahı anlatan, 10 saniyelik sakin bir YouTube filmi. Kahve, pencere, şehir."
+            aria-label="Filmin anlatımı" />
+          <AnlatimTurRozet slug={slug} tur={anlatimTur} onTur={(t) => onAnlatimTur?.(t)} notify={notify} />
+          <div className="actions-row story-actions">
+            <span className={`hint mono ${chars > MAX_ANLATIM ? 'warn-text' : ''}`}>{chars.toLocaleString('tr-TR')} / {MAX_ANLATIM.toLocaleString('tr-TR')} karakter</span>
+            {uzunAnlatim && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGenis((g) => !g)}>{genis ? 'Küçült' : 'Tamamını göster'}</button>
+            )}
+          </div>
+        </div>
+      ))}
 
       {showTemel && (
         <section className="panel">
@@ -393,13 +422,16 @@ export function BriefForm({
         <section className="panel brief-oneri">
           <div className="actions-row">
             <p className="hint" style={{ flex: 1, margin: 0 }}>
-              Senaryonuzdan kurgu tarzı, zorunlu içerik, izleyici, ses ve müzik önerilir. Yalnızca boş alanlar dolar ve
+              Senaryonuzdan ton, yasaklar, referans, kurgu tarzı, zorunlu içerik, izleyici, ses ve müzik önerilir; ton, yasak, referans ve zorunlu içerik metinden alıntıyla dayanır. Yalnızca boş alanlar dolar ve
               &quot;Taslaktan&quot; etiketi alır; hiçbir şey siz kaydedene kadar yazılmaz.
             </p>
             <button type="button" className="btn" disabled={suggesting} onClick={() => { void suggestFromScript(); }}>
               {suggesting ? 'Öneriler hazırlanıyor...' : 'Senaryodan öner'}
             </button>
           </div>
+          {oneriUyari.length > 0 && (
+            <ul className="hint" role="status">{oneriUyari.map((u) => <li key={u}>{u}</li>)}</ul>
+          )}
           {oneriBayat && (
             <div className="brief-summary-bar is-warn" role="status">
               <span>Senaryo değişti, önerileri güncelle?</span>

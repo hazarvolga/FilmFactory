@@ -1242,7 +1242,7 @@ html, body, #root {
 .brief-tab-body { min-width: 0; }
 .brief-models-details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .brief-models-details[open] > summary { color: #f8fafc; }
-.brief-story-full { max-width: 1040px; }
+.brief-story-full { max-width: none; }
 
 .brief-head-cta { margin-left: 2px; }
 .brief-ayrinti-grid {
@@ -1924,3 +1924,67 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
 details.link-card > summary { cursor: pointer; font-size: 13px; color: var(--text-secondary, inherit); }
 details.link-card[open] > summary { margin-bottom: 8px; }
 .banner-warn .btn { flex: none; }
+
+/* Yönlendirici akış (AkisRehberi) */
+.tab-akis { font-weight: 600; margin-right: 6px; }
+.akis { display: flex; flex-direction: column; gap: 6px; max-width: 880px; margin: 0 auto; }
+.akis-ust { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg, 12px); padding: 14px 16px; margin-bottom: 10px; background: var(--surface-1, transparent); }
+.akis-ust-satir { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); }
+.akis-baslik { font-size: 20px; font-weight: 600; margin: 4px 0 10px; }
+.akis-ok { color: var(--text-success, #5ea377); }
+.akis-cubuk { height: 4px; border-radius: 2px; background: var(--border-subtle); }
+.akis-cubuk > div { height: 4px; border-radius: 2px; background: var(--amber, #d9a548); transition: width .2s ease; }
+.akis-grup { font-size: 12px; color: var(--text-muted); margin: 12px 2px 6px; }
+.akis-satir { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius, 8px); margin-bottom: 6px; font-size: 14px; }
+.akis-satir.is-kilitli { border-style: dashed; color: var(--text-muted); }
+.akis-isaret { width: 14px; text-align: center; color: var(--text-muted); }
+.akis-satir.is-yapildi .akis-isaret { color: var(--text-success, #5ea377); }
+.akis-ad { font-weight: 500; }
+.akis-ozet { flex: 1; min-width: 0; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.akis-satir.is-kilitli .akis-ozet { text-align: right; font-size: 12px; }
+.akis-bayat { font-size: 12px; color: var(--amber, #d9a548); }
+.akis-kart { border: 1.5px solid var(--amber, #d9a548); border-radius: var(--radius-lg, 12px); padding: 14px 16px; margin-bottom: 6px; }
+.akis-kart-baslik { display: flex; align-items: center; gap: 10px; }
+.akis-kart-baslik h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.akis-rozet { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--amber-soft, rgba(217, 165, 72, 0.18)); color: var(--amber, #d9a548); }
+.akis-durum { color: var(--text-secondary); font-size: 14px; margin: 8px 0 0; }
+.akis-kart-alt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+
+/* Hikâye Zinciri kompakt yerleşim: geniş ekranda anlatım solda, hikâye sonuçları sağda; dar ekranda alt alta */
+.hikaye-grid-yok { display: block; }
+.hikaye-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.hikaye-grid > .brief-flow, .hikaye-grid > .brief-story-full { max-width: none; min-width: 0; }
+@media (min-width: 1180px) {
+  .hikaye-grid { grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr); }
+  .hikaye-grid > .brief-flow { position: sticky; top: 8px; }
+}
+.hikaye-grid .story-panel .story-input { min-height: 0; }
+.turetilmis-ozet { border: 1px solid var(--border-subtle); border-radius: var(--radius, 8px); padding: 8px 12px; }
+.turetilmis-ozet > summary { cursor: pointer; font-size: 13px; color: var(--text-secondary); }
+.turetilmis-ozet[open] > summary { margin-bottom: 8px; }
+.plan-ice-satir { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ses-detay > summary { cursor: pointer; font-size: 12px; color: var(--text-muted); }
+.ses-detay[open] > summary { margin-bottom: 6px; }
+.scene-card { gap: 6px; }
+
+/* Plan hazırlığı göstergesi */
+.hazirlik-ozet { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--text-secondary); padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius, 8px); }
+.plan-cipleri { display: flex; flex-wrap: wrap; gap: 4px; }
+.plan-cip { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border-subtle); }
+.plan-cip.tamam { color: var(--text-success, #5ea377); border-color: rgba(94, 163, 119, 0.45); }
+.plan-cip.eksik { color: var(--text-muted); }
+.hazirlik-tablo-sarma { display: flex; flex-direction: column; gap: 8px; }
+.hazirlik-tablo { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.hazirlik-tablo th, .hazirlik-tablo td { padding: 4px 8px; border-bottom: 1px solid var(--border-subtle); text-align: left; }
+.hazirlik-tablo th { font-weight: 500; color: var(--text-muted); font-size: 12px; }
+.hazirlik-tablo td.tamam { color: var(--text-success, #5ea377); }
+.hazirlik-tablo td.eksik { color: var(--text-muted); }
+.yeniden-aktar { border: 1px dashed var(--border-subtle); border-radius: var(--radius, 8px); padding: 6px 10px; }
+.yeniden-aktar > summary { cursor: pointer; font-size: 12.5px; color: var(--text-muted); }
+.yeniden-aktar[open] > summary { margin-bottom: 8px; }
+
+/* Rehber şeridi: her ekranın üstünde tek "şimdi / sonra" */
+.rehber-seridi { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px; border: 1px solid var(--border-subtle); border-left: 3px solid var(--amber, #d9a548); border-radius: var(--radius, 8px); background: var(--surface-1, transparent); margin: 0 0 8px; }
+.rehber-metin { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 200px; }
+.rehber-ust { font-size: 12px; color: var(--text-muted); }
+.rehber-eylem { display: flex; align-items: center; gap: 8px; }

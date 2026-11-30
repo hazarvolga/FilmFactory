@@ -12,7 +12,7 @@ const story = (tur: string | null, sinDurum = 'yok') => ({
   sahneler: [], yeni_oneriler: [],
 });
 const stub = (body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, text: async () => JSON.stringify(body) } as Response)));
-const kur = () => render(<StoryPanel slug="f" anlatim="x" notify={vi.fn()} trigger={0} onAddEntity={vi.fn()} onGoContinuity={vi.fn()} />);
+const kur = () => render(<StoryPanel slug="f" anlatim="x" notify={vi.fn()} trigger={0} onAddEntity={vi.fn()} onGoContinuity={vi.fn()} tabIstegi={{ tab: 'sinopsis', n: 1 }} />);
 afterEach(() => vi.unstubAllGlobals());
 
 describe('StoryPanel anlatım türüne göre yol', () => {

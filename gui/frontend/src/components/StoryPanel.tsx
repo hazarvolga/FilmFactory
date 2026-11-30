@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiFetch } from '../api';
 import { DURUM_ETIKET, durumClass, yapisalMi, type Story, type Suggestion } from '../lib/story';
 import { AutoText } from './AutoText';
@@ -24,13 +24,15 @@ interface Props {
   onStory?: (s: Story) => void;
   /** Dışarıdan sekme isteği (adım şeridi, başlıktaki ana eylem); `n` her istekte artar. */
   tabIstegi?: { tab: HikayeSekme; n: number } | null;
+  /** Anlatım sekmesinin içeriği (metin kutusu); yoksa kısa bir yönlendirme gösterilir. */
+  anlatimPaneli?: ReactNode;
 }
 
-type HikayeSekme = 'sinopsis' | 'senaryo' | 'baglanti';
+export type HikayeSekme = 'anlatim' | 'sinopsis' | 'senaryo' | 'baglanti';
 
 /** Story chain on the right of the brief: synopsis now, screenplay and links next. Each link is approved by the director. */
-export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity, onChanged, onStory, tabIstegi }: Props) {
-  const [tab, setTab] = useState<HikayeSekme>('sinopsis');
+export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity, onChanged, onStory, tabIstegi, anlatimPaneli }: Props) {
+  const [tab, setTab] = useState<HikayeSekme>('anlatim');
   const sekmeDokunuldu = useRef(false);
   const secTab = (t: HikayeSekme) => { sekmeDokunuldu.current = true; setTab(t); };
   const [story, setStory] = useState<Story | null>(null);
@@ -104,18 +106,36 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
   const isAutoApproved = badgeDurum === 'onayli' && activeOnay?.kaynak === 'otomatik';
   const canWrite = !!anlatim.trim() && !busy;
   const yapisal = yapisalMi(story?.anlatim_tur?.tur);
+  const sinopsisAlani = (
+    <>
+      <AutoText className="story-text" value={text} aria-label="Sinopsis" onChange={(e) => setText(e.target.value)} />
+      <div className="actions-row">
+        <button className="btn btn-sm" disabled={!canWrite} onClick={() => write(true)}>{yapisal ? 'Özeti yeniden üret' : 'Yeniden yaz'}</button>
+        <button className="btn btn-sm" disabled={!dirty || !!busy} onClick={save}>Kaydet</button>
+      </div>
+      {!yapisal && d !== 'onayli' && d !== 'bayat' && !dirty && (
+        <div className="approve-row">
+          <AutoText value={note} placeholder="Onay notu (kendi sözlerinizle): örn. 'akış doğru, ton tutuyor'" aria-label="Onay notu" onChange={(e) => setNote(e.target.value)} />
+          <button className="btn btn-primary btn-sm" disabled={!note.trim() || !!busy} onClick={approve}>Sinopsisi onayla</button>
+        </div>
+      )}
+      {d === 'onayli' && story?.sinopsis.onay && <p className="hint">Onay notu: {story.sinopsis.onay.not}</p>}
+    </>
+  );
   const sekmeler: readonly (readonly [HikayeSekme, string])[] = yapisal
-    ? [['sinopsis', 'Plan listesi'], ['senaryo', 'Sahneler ve senaryo'], ['baglanti', 'Kontroller']]
-    : [['sinopsis', 'Sinopsis'], ['senaryo', 'Senaryo'], ['baglanti', 'Kontroller']];
+    ? [['anlatim', 'Anlatım'], ['sinopsis', 'Plan listesi'], ['senaryo', 'Sahneler ve senaryo'], ['baglanti', 'Kontroller']]
+    : [['anlatim', 'Anlatım'], ['sinopsis', 'Sinopsis'], ['senaryo', 'Senaryo'], ['baglanti', 'Kontroller']];
   return (
     <section className="panel story-panel-r">
       <div className="panel-title">
         <span>Hikâye</span>
         <span className="actions-row" style={{ gap: 6 }}>
           {isAutoApproved && <span className="cast-chip oto-badge">Otomatik Onay</span>}
-          <span className={`cast-chip ${durumClass(badgeDurum)}`}>
-            {DURUM_ETIKET[badgeDurum]}
-          </span>
+          {tab !== 'anlatim' && (
+            <span className={`cast-chip ${durumClass(badgeDurum)}`}>
+              {DURUM_ETIKET[badgeDurum]}
+            </span>
+          )}
         </span>
       </div>
       <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları">
@@ -126,6 +146,7 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
         ))}
       </nav>
 
+      {tab === 'anlatim' && (anlatimPaneli ?? <p className="hint">Filminizi anlattığınız metin burada düzenlenir.</p>)}
       {tab === 'senaryo' && story && <ScenarioTab slug={slug} story={story} apply={(s) => { apply(s); onChanged?.(); }} notify={notify} onAddEntity={onAddEntity} />}
       {tab === 'baglanti' && <LinksTab slug={slug} refreshKey={`${story?.senaryo.zaman}|${story?.senaryo.sahne}|${story?.senaryo.durum}`} onAddEntity={onAddEntity}
         senaryoDurum={story?.senaryo.durum ?? 'yok'} onGoContinuity={onGoContinuity} notify={notify} />}
@@ -137,7 +158,7 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
       {busy === 'write' && <p className="hint working-line">Sinopsis yazılıyor… yerel model çalışıyor, birkaç on saniye sürebilir.</p>}
 
       {yapisal && (
-        <PlanIceAktar slug={slug} beforeRun={saveAnlatim} notify={notify} disabled={!canWrite}
+        <PlanIceAktar slug={slug} beforeRun={saveAnlatim} notify={notify} disabled={!canWrite} aktarildi={(story?.senaryo.sahne ?? 0) > 0}
           onWritten={() => { void load(); onChanged?.(); }} />
       )}
       {d === 'yok' && busy !== 'write' && yapisal ? (
@@ -152,18 +173,12 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
         </div>
       ) : (
         <>
-          <AutoText className="story-text" value={text} aria-label="Sinopsis" onChange={(e) => setText(e.target.value)} />
-          <div className="actions-row">
-            <button className="btn btn-sm" disabled={!canWrite} onClick={() => write(true)}>{yapisal ? 'Özeti yeniden üret' : 'Yeniden yaz'}</button>
-            <button className="btn btn-sm" disabled={!dirty || !!busy} onClick={save}>Kaydet</button>
-          </div>
-          {d !== 'onayli' && d !== 'bayat' && !dirty && (
-            <div className="approve-row">
-              <AutoText value={note} placeholder="Onay notu (kendi sözlerinizle): örn. 'akış doğru, ton tutuyor'" aria-label="Onay notu" onChange={(e) => setNote(e.target.value)} />
-              <button className="btn btn-primary btn-sm" disabled={!note.trim() || !!busy} onClick={approve}>Sinopsisi onayla</button>
-            </div>
-          )}
-          {d === 'onayli' && story?.sinopsis.onay && <p className="hint">Onay notu: {story.sinopsis.onay.not}</p>}
+          {yapisal ? (
+            <details className="turetilmis-ozet">
+              <summary>Türetilmiş kısa özet (zorunlu değil)</summary>
+              {sinopsisAlani}
+            </details>
+          ) : sinopsisAlani}
         </>
       )}
       <p className="hint">Her halka bir öncekine bağlı: sinopsis → senaryo → bağlantılar. Üst değişirse alttakiler "bayat" olur.</p>

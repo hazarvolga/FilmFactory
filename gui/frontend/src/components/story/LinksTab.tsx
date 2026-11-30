@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../api';
 import type { Links, Suggestion } from '../../lib/story';
 import { CoverageMapCard } from './CoverageMapCard';
+import { HazirlikTablosu, usePlanHazirlik } from './PlanHazirlik';
 import { PromoteSuggestions } from './PromoteSuggestions';
 
 interface Props {
@@ -24,6 +25,7 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
   const [plan, setPlan] = useState<PlanDraft | null>(null);
   const [sound, setSound] = useState<SoundDraft | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const hazirlik = usePlanHazirlik(slug, refreshKey);
   const base = `/api/projects/${slug}/story`;
   const post = <T,>(path: string, body: unknown) => apiFetch<T>(`${base}${path}`, { method: 'POST', body: JSON.stringify(body) });
   const load = useCallback(async () => {
@@ -48,6 +50,7 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
   const clean = !links.eksik_kayit.length && !unused.length && !links.planlar_sahnesiz.length && !links.sahne_planisiz.length && !links.sahne_sessiz.length;
   return (
     <div className="links">
+      {hazirlik && hazirlik.planlar.length > 0 && <HazirlikTablosu h={hazirlik} />}
       <div className="cast-stats">
         {Object.entries(links.sayilar).map(([k, v]) => <div key={k}><b>{v}</b><span>{SAYI_ETIKET[k] || k}</span></div>)}
       </div>
@@ -55,7 +58,7 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
       {links.sayilar.sahne > 0 && ['karakter', 'mekan', 'saat', 'nesne'].every((k) => !links.sayilar[k]) && (
         <div className="banner-info" role="status">
           <span>Karakter, mekân, saat ve nesne henüz tanımlı değil. Sonraki adımda metninizden çıkarılır.</span>
-          <button type="button" className="btn btn-sm" onClick={onGoContinuity}>Görsel sürekliliğe geç</button>
+          <button type="button" className="btn btn-sm" onClick={onGoContinuity}>Görsel dünyaya geç</button>
         </div>
       )}
       {clean && links.sayilar.sahne > 0 && <div className="banner-safe"><span>Bağlantılarda eksik görünmüyor: her kayıt kullanılıyor, her plan bir sahneye bağlı.</span></div>}
@@ -105,7 +108,7 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
           <article className="link-card">
             <h4>Süreklilik önerisi</h4>
             <span className="hint">Karakter, mekân, saat ve nesne önerisi artık senaryo sahnelerinden hazırlanır (anlatımın yanında).</span>
-            <button className="btn btn-sm" onClick={onGoContinuity}>Görsel sürekliliğe geç</button>
+            <button className="btn btn-sm" onClick={onGoContinuity}>Görsel dünyaya geç</button>
           </article>
           <article className="link-card">
             <h4>Plan taslağı</h4>

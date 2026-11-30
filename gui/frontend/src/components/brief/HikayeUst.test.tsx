@@ -18,7 +18,7 @@ function hikaye(bayat: boolean): Story {
 describe('HikayeUst', () => {
   it('bayat uyarısı eyleme dönüşür: gözden geçir ve şimdilik yoksay', async () => {
     const onGozdenGecir = vi.fn();
-    render(<HikayeUst story={hikaye(true)} briefMd="" projeEnBoy="" anlatimVar onAdim={vi.fn()} onGozdenGecir={onGozdenGecir} />);
+    render(<HikayeUst story={hikaye(true)} briefMd="" projeEnBoy="" onGozdenGecir={onGozdenGecir} />);
     expect(screen.getByTestId('temel-bayat')).toHaveTextContent('Temel bilgiler değişti');
     await userEvent.click(screen.getByRole('button', { name: 'Gözden geçir' }));
     expect(onGozdenGecir).toHaveBeenCalledTimes(1);
@@ -26,10 +26,8 @@ describe('HikayeUst', () => {
     expect(screen.queryByTestId('temel-bayat')).toBeNull();
   });
 
-  it('adım şeridindeki adımlar tıklanabilir', async () => {
-    const onAdim = vi.fn();
-    render(<HikayeUst story={hikaye(false)} briefMd="" projeEnBoy="" anlatimVar onAdim={onAdim} onGozdenGecir={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: /Senaryo/ }));
-    expect(onAdim).toHaveBeenCalledWith('senaryo');
+  it('adım şeridi yok: rehber şeridi ve kart sekmeleri tek gezinme', () => {
+    render(<HikayeUst story={hikaye(false)} briefMd="" projeEnBoy="" onGozdenGecir={vi.fn()} />);
+    expect(screen.queryByRole('list', { name: 'Hikâye zinciri adımları' })).toBeNull();
   });
 });

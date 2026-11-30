@@ -38,6 +38,7 @@ function stub(story: Record<string, unknown> = {}, oneri: unknown = OneriYaniti,
         brief_gate_error: '', h3_gate_error: '', aspect: '16:9' });
     }
     if (url.includes('/models')) return cevap({ roles: [], cache_only: [] });
+    if (url.includes('/look-dna')) return cevap({ var: false, kilitli: false, dna: {}, sablon: {}, uyarilar: [] });
     if (url.endsWith('/continuity')) return cevap({ continuity: {} });
     if (url.endsWith('/story')) {
       return cevap({ anlatim: { var: true, karakter: 5 }, sinopsis: { durum: 'yok', model: '', zaman: '', onay: null, karakter: 0 },
@@ -49,7 +50,7 @@ function stub(story: Record<string, unknown> = {}, oneri: unknown = OneriYaniti,
   return cagrilar;
 }
 
-const kur = () => render(<BriefView slug="film" mode="brief" onMode={vi.fn()} onSaved={vi.fn()} notify={vi.fn()} />);
+const kur = (mode: 'brief' | 'mimari' = 'mimari') => render(<BriefView slug="film" mode={mode} onMode={vi.fn()} onSaved={vi.fn()} notify={vi.fn()} />);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -57,25 +58,23 @@ afterEach(() => {
 });
 
 describe('Brief sekme sırası', () => {
-  it('Temel Bilgiler, Hikâye Zinciri, Yaratıcı Ayrıntılar, Yayın & Lisans: tam dört sekme, Temel Bilgiler açık', async () => {
+  it('Temel Bilgiler, Hikâye Zinciri, Yayın & Lisans: tam üç sekme, Temel Bilgiler açık', async () => {
     stub();
-    kur();
+    kur('brief');
     await screen.findByRole('tab', { name: /Hikâye Zinciri/ });
     const sekmeler = screen.getAllByRole('tab');
-    expect(sekmeler).toHaveLength(4);
-    ['Temel Bilgiler', 'Hikâye Zinciri', 'Yaratıcı Ayrıntılar', 'Yayın & Lisans'].forEach((ad, i) => expect(sekmeler[i].textContent).toContain(ad));
+    expect(sekmeler).toHaveLength(3);
+    ['Temel Bilgiler', 'Hikâye Zinciri', 'Yayın & Lisans'].forEach((ad, i) => expect(sekmeler[i].textContent).toContain(ad));
     expect(sekmeler[0].getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('tab', { name: /Anlatım & Özet/ })).toBeNull();
   });
 
-  it('sıradaki adım düğmeleri yeni sırayı izler: Temel -> Hikâye Zinciri -> Yaratıcı Ayrıntılar -> Yayın & Lisans', async () => {
+  it('sıradaki adım düğmeleri sırayı izler: Temel -> Hikâye Zinciri -> Yayın & Lisans', async () => {
     stub();
-    kur();
+    kur('brief');
     await screen.findByRole('tab', { name: /Temel Bilgiler/ });
     await userEvent.click(screen.getByRole('button', { name: 'Hikâye Zinciri →' }));
     expect(screen.getByRole('tab', { name: /Hikâye Zinciri/ }).getAttribute('aria-selected')).toBe('true');
-    await userEvent.click(screen.getByRole('button', { name: 'Yaratıcı Ayrıntılar →' }));
-    expect(screen.getByRole('tab', { name: /Yaratıcı Ayrıntılar/ }).getAttribute('aria-selected')).toBe('true');
     await userEvent.click(screen.getByRole('button', { name: 'Yayın & Lisans →' }));
     expect(screen.getByRole('tab', { name: /Yayın & Lisans/ }).getAttribute('aria-selected')).toBe('true');
   });
@@ -86,7 +85,7 @@ describe('Senaryodan öner', () => {
     const cagrilar = stub();
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     kur();
-    await userEvent.click(await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ }));
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
     await waitFor(() => expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('data-value', 'murch'));
     expect(screen.getByLabelText('Zorunlu içerik')).toHaveValue('kahve fincanı');
@@ -102,7 +101,7 @@ describe('Senaryodan öner', () => {
     stub();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     kur();
-    await userEvent.click(await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ }));
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
     await waitFor(() => expect(screen.getByLabelText('İzleyici')).toHaveValue('genel izleyici'));
   });
@@ -110,8 +109,8 @@ describe('Senaryodan öner', () => {
   it('model kapalıysa notify ile açık Türkçe hata verir ve alanları bozmaz', async () => {
     const notify = vi.fn();
     stub({}, null, 'Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).');
-    render(<BriefView slug="film" mode="brief" onMode={vi.fn()} onSaved={vi.fn()} notify={notify} />);
-    await userEvent.click(await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ }));
+    render(<BriefView slug="film" mode="mimari" onMode={vi.fn()} onSaved={vi.fn()} notify={notify} />);
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/MLX-Serve/)));
     expect(screen.getByLabelText('Ses')).toHaveValue('');
@@ -122,19 +121,19 @@ describe('Bayat öneri uyarısı', () => {
   it('senaryo özeti öneri izinden farklıysa "Senaryo değişti, önerileri güncelle?" gösterir', async () => {
     stub({ senaryo_hash: 'yeni-senaryo', oneri_kaynak: { hash: 'eski', zaman: 't' } });
     kur();
-    await userEvent.click(await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ }));
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     expect(await screen.findByText('Senaryo değişti, önerileri güncelle?')).toBeTruthy();
   });
 
   it('özetler aynıysa ya da hiç öneri üretilmediyse uyarı çıkmaz', async () => {
     stub({ senaryo_hash: 'ayni', oneri_kaynak: { hash: 'ayni', zaman: 't' } });
     const { unmount } = kur();
-    await userEvent.click(await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ }));
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     expect(screen.queryByText(/Senaryo değişti/)).toBeNull();
     unmount();
     stub({ senaryo_hash: 'x', oneri_kaynak: null });
     kur();
-    await userEvent.click(await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ }));
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     expect(screen.queryByText(/Senaryo değişti/)).toBeNull();
   });
 
@@ -142,8 +141,29 @@ describe('Bayat öneri uyarısı', () => {
     stub({ senaryo_hash: 'yeni', oneri_kaynak: { hash: 'eski', zaman: 't' } }, { ...OneriYaniti, kaynak: { hash: 'yeni', zaman: 't2' } });
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     kur();
-    await userEvent.click(await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ }));
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Güncelle' }));
     await waitFor(() => expect(screen.queryByText(/Senaryo değişti/)).toBeNull());
+  });
+});
+
+describe('Ton ve stil: dayanak ve tek kayıt', () => {
+  it('ton önerisi metinden alıntıyla gelir ve alanın altında "Dayanak" olarak gösterilir', async () => {
+    stub({}, { ...OneriYaniti, fields: { ton: 'soğuk, gergin' }, dayanaklar: { ton: 'koridor buz gibiydi' }, uyarilar: ['Bir alan dayanaksız kaldı.'] });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    kur();
+    await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
+    await waitFor(() => expect(screen.getByLabelText('Ton / duygu')).toHaveValue('soğuk, gergin'));
+    expect(screen.getByTestId('dayanak-ton').textContent).toContain('koridor buz gibiydi');
+    expect(screen.getByText('Bir alan dayanaksız kaldı.')).toBeTruthy();
+  });
+
+  it('Görsel dünya sayfasında tek "Kaydet" vardır; ayrı "Sürekliliği kaydet" kalmadı', async () => {
+    stub();
+    kur();
+    await screen.findByRole('tab', { name: /Ton ve stil/ });
+    expect(screen.getAllByRole('button', { name: 'Kaydet' })[0].closest('.sticky-head')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: /Sürekliliği kaydet/ })).toBeNull();
   });
 });

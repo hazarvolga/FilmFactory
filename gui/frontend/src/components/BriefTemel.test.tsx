@@ -310,27 +310,17 @@ describe('Hikâye Zinciri sekmesi', () => {
     expect(screen.getByLabelText('Filmin anlatımı')).toHaveValue('Yağmurlu bir sabah.');
     expect((await screen.findByTestId('anlatim-tur-rozet')).textContent).toContain('Plan listesi');
     expect(screen.getByTestId('anlatim-tur-aciklama').textContent).toContain('özetlenmeyecek');
+    await userEvent.click(screen.getByRole('tab', { name: 'Plan listesi' }));
     expect(await screen.findByRole('button', { name: /Plan ve sahneleri oluştur \(özetlemeden\)/ })).toBeTruthy();
   });
 
-  it('tek adım göstergesi ve Temel Bilgiler bağlam satırı', async () => {
+  it('Temel Bilgiler bağlam satırı var; ayrı adım şeridi yok (tek gezinme: kart sekmeleri)', async () => {
     stub({ brief: `${BRIEF}\n- Tür: Fragman`, story: { senaryo: { durum: 'taslak', sahne: 4, detayli: 0, model: '', zaman: '', onay: null, kaynak: '' } } });
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Hikâye Zinciri/ }));
-    const adimlar = screen.getByRole('list', { name: 'Hikâye zinciri adımları' });
-    await waitFor(() => expect(within(adimlar).getAllByRole('listitem').map((li) => li.querySelector('.hikaye-adim-ad')?.textContent))
-      .toEqual(['Anlatım', 'Sinopsis', 'Sahneler', 'Senaryo', 'Bağlantı']));
-    expect(screen.getByTestId('adim-sahneler').textContent).toContain('4 sahne');
-    expect(screen.getByTestId('hikaye-baglam').textContent).toBe('Tür: Fragman · 60 sn · 16:9');
-  });
-
-  it('plan listesi türünde ikinci adım "Plan listesi" olur', async () => {
-    const kanit = { kelime: 40, pik_satir: 17, kimlikli: 17, slugline: 0 };
-    stub({ story: { anlatim_tur: { tur: 'plan_listesi', otomatik: true, kanit } } });
-    kur();
-    await userEvent.click(await screen.findByRole('tab', { name: /Hikâye Zinciri/ }));
-    await waitFor(() => expect(screen.getByTestId('adim-plan')).toBeTruthy());
-    expect(screen.queryByTestId('adim-sinopsis')).toBeNull();
+    expect((await screen.findByTestId('hikaye-baglam')).textContent).toBe('Tür: Fragman · 60 sn · 16:9');
+    expect(screen.queryByRole('list', { name: 'Hikâye zinciri adımları' })).toBeNull();
+    expect(screen.getByRole('tablist', { name: 'Hikâye halkaları' })).toBeTruthy();
   });
 
   it('temel_hash ile temel_kaynak farklıysa bayat uyarısı çıkar', async () => {

@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api';
 import { DURUM_ETIKET, durumClass, type Scene, type Story, type Suggestion } from '../../lib/story';
 import { AutoText } from '../AutoText';
+import { HazirlikOzeti, PlanCipleri, usePlanHazirlik } from './PlanHazirlik';
+import { SahneZenginlestir } from './SahneZenginlestir';
 
 interface Props {
   slug: string;
@@ -16,6 +18,8 @@ const TURLER: [keyof Scene, string][] = [['mekan', 'mekan'], ['saat', 'saat'], [
 /** Screenplay as scene cards: linked entities as chips, the sound notes, a Turkish note to rewrite one scene. */
 export function ScenarioTab({ slug, story, apply, notify, onAddEntity }: Props) {
   const [scenes, setScenes] = useState<Scene[]>(story.sahneler);
+  const hazirlik = usePlanHazirlik(slug, `${story.senaryo.zaman}|${story.senaryo.sahne}`);
+  const planHaritasi = useMemo(() => new Map((hazirlik?.planlar ?? []).map((p) => [p.id, p])), [hazirlik]);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [rewrite, setRewrite] = useState<number | null>(null);
@@ -80,7 +84,7 @@ export function ScenarioTab({ slug, story, apply, notify, onAddEntity }: Props) 
     <div className="scenario">
       <div className="scenario-head">
         <span className={`cast-chip ${durumClass(d)}`}>{DURUM_ETIKET[d]}</span>
-        <span className="hint">{story.senaryo.detayli}/{story.senaryo.sahne} sahne ayrıntılı{story.senaryo.kaynak === 'shotlist' ? ' · içe aktarıldı' : ''}</span>
+        <span className="hint">{story.senaryo.detayli}/{story.senaryo.sahne} sahne metni yazılı{story.senaryo.kaynak === 'shotlist' ? ' · içe aktarıldı' : ''}</span>
         <span className="actions-row" style={{ marginLeft: 'auto' }}>
           {story.senaryo.detayli < story.senaryo.sahne && (
             <button className="btn btn-primary btn-sm" disabled={!!busy || !sinOk}
@@ -90,6 +94,10 @@ export function ScenarioTab({ slug, story, apply, notify, onAddEntity }: Props) 
             onClick={() => run('kaydet', () => apiFetch<Story>(`${base}/senaryo`, { method: 'PUT', body: JSON.stringify({ sahneler: scenes }) }), 'Senaryo taslak olarak kaydedildi.')}>Kaydet</button>
         </span>
       </div>
+      {scenes.some((x) => x.zenginlestirildi === false) && (
+        <SahneZenginlestir slug={slug} kirli={dirty} notify={notify} onYazildi={(s) => apply(s)} />
+      )}
+      {hazirlik && <HazirlikOzeti h={hazirlik} />}
       {d === 'bayat' && <div className="banner-warn"><span>Sinopsis değişti, senaryo bayat. Sahneleri gözden geçirip "Kaydet" deyin ya da yeniden yazın.</span></div>}
       {story.senaryo.detayli < story.senaryo.sahne && (
         <p className="hint">Senaryoyu onaylamak için önce &apos;Ayrıntıları yaz&apos;ı çalıştırın.</p>
@@ -108,6 +116,7 @@ export function ScenarioTab({ slug, story, apply, notify, onAddEntity }: Props) 
                 <button className="btn btn-ghost btn-sm" aria-label="Sahneyi sil" onClick={() => setScenes(scenes.filter((_, j) => j !== i).map((x, k) => ({ ...x, no: k + 1 })))}>Sil</button>
               </span>
             </div>
+            {(() => { const pl = planHaritasi.get((s.planlar || [])[0] || ''); return pl ? <PlanCipleri plan={pl} /> : null; })()}
             <div className="tag-row ent-row">
               {TURLER.flatMap(([k, tur]) => {
                 const v = s[k] as string | string[] | undefined;
@@ -123,14 +132,17 @@ export function ScenarioTab({ slug, story, apply, notify, onAddEntity }: Props) 
                 {(s.replik || []).length > 0 && (
                   <ul className="replik">{s.replik!.map((r, k) => <li key={k}><b>{r.kim}</b>: {r.soz}</li>)}</ul>
                 )}
-                <div className="ses-grid">
-                  {(['ortam', 'muzik', 'efekt'] as const).map((k) => (
-                    <label key={k}>
-                      <span className="hint">{{ ortam: 'Ortam sesi', muzik: 'Müzik', efekt: 'Efekt' }[k]}</span>
-                      <input className="input-field" value={s.ses?.[k] || ''} onChange={(e) => patch(i, { ses: { ortam: '', muzik: '', efekt: '', ...s.ses, [k]: e.target.value } })} />
-                    </label>
-                  ))}
-                </div>
+                <details className="ses-detay" open={Boolean(s.ses?.ortam || s.ses?.muzik || s.ses?.efekt)}>
+                  <summary>{s.ses?.ortam || s.ses?.muzik || s.ses?.efekt ? 'Ses notu' : 'Ses notu ekle'}</summary>
+                  <div className="ses-grid">
+                    {(['ortam', 'muzik', 'efekt'] as const).map((k) => (
+                      <label key={k}>
+                        <span className="hint">{{ ortam: 'Ortam sesi', muzik: 'Müzik', efekt: 'Efekt' }[k]}</span>
+                        <input className="input-field" value={s.ses?.[k] || ''} onChange={(e) => patch(i, { ses: { ortam: '', muzik: '', efekt: '', ...s.ses, [k]: e.target.value } })} />
+                      </label>
+                    ))}
+                  </div>
+                </details>
               </>
             ) : <p className="hint">{s.ozet || 'Ayrıntı henüz yazılmadı.'}</p>}
             {rewrite === s.no ? (
