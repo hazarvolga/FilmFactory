@@ -2,9 +2,11 @@
 import json
 import sys
 
+import pytest
 from fastapi.testclient import TestClient
 
 from gui.backend.app import app
+from gui.backend.config import GUI_DIST_DIR
 from gui.backend.tests.film_root import (
     LEGACY_FILM,
     NEW_FILM,
@@ -17,6 +19,10 @@ sys.path.insert(0, str(SCRIPTS))
 import _ortak
 
 client = TestClient(app)
+_ARAYUZ_YOK = pytest.mark.skipif(
+    not (GUI_DIST_DIR / "index.html").exists(),
+    reason="gui/frontend/dist derlenmemis (CI backend isi frontend derlemez)",
+)
 GATES_OK = {"bakis_yonu": True, "anatomi": True, "fizik": True}
 
 
@@ -79,12 +85,14 @@ def test_path_sandbox_blocks_traversal():
     assert client.get(f"/api/media/{NEW_FILM}/../../AGENTS.md").status_code in (403, 404)
 
 
+@_ARAYUZ_YOK
 def test_spa_index_served():
     r = client.get("/")
     assert r.status_code == 200
     assert "FilmFactory Studio" in r.text
 
 
+@_ARAYUZ_YOK
 def test_spa_index_is_not_cached_so_new_builds_show_without_hard_refresh():
     assert "no-cache" in client.get("/").headers.get("cache-control", "")
 
