@@ -41,6 +41,16 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
   const [state, setState] = useState<ProjectState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [workspaceTick, setWorkspaceTick] = useState(0);
+  const [showPilot, setShowPilot] = useState<boolean>(() => {
+    try { return localStorage.getItem('ff_show_pilot') !== '0'; } catch { return true; }
+  });
+  const togglePilot = () => {
+    setShowPilot((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('ff_show_pilot', next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  };
   const effectiveTick = jobDoneTick + workspaceTick;
 
   const loadState = useCallback(async () => {
@@ -98,7 +108,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
             <button className="btn btn-ghost btn-sm" onClick={revealRoot}>Finder&apos;da aç</button>
           </div>
         </div>
-        <div className="workspace-tabs">
+        <div className="workspace-tabs is-sticky">
           <div className="tab-strip" role="tablist" aria-label="Film adımları">
             {WORKSPACE_TABS.map((tab, i) => {
               const info = tabInfo(tab.id, state?.gui_stages);
@@ -114,18 +124,31 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
               );
             })}
           </div>
-          <div className="rec709-badge detail-only">
-            <span>Rec.709 (bt709 · tv)</span><span>·</span><span>LOOK=0</span><span>·</span><span>-14 LUFS</span>
+          <div className="actions-row" style={{ gap: 8 }}>
+            <div className="rec709-badge detail-only">
+              <span>Rec.709 (bt709 · tv)</span><span>·</span><span>LOOK=0</span><span>·</span><span>-14 LUFS</span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm pilot-toggle-btn"
+              aria-expanded={showPilot}
+              onClick={togglePilot}
+              title={showPilot ? 'Otomatik pilot çubuğunu ve uyarıları gizle (daha geniş çalışma alanı)' : 'Otomatik pilot çubuğunu göster'}
+            >
+              {showPilot ? 'Pilotu Gizle ▴' : 'Pilotu Göster ▾'}
+            </button>
           </div>
         </div>
-        <AutopilotBar
-          slug={slug}
-          refreshTick={effectiveTick}
-          onNavigateStage={onStage}
-          onJobStarted={jobStarted}
-          onStateChanged={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }}
-          notify={notify}
-        />
+        {showPilot && (
+          <AutopilotBar
+            slug={slug}
+            refreshTick={effectiveTick}
+            onNavigateStage={onStage}
+            onJobStarted={jobStarted}
+            onStateChanged={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }}
+            notify={notify}
+          />
+        )}
         <div className="view-body" key={slug}>
           {(stage === 'brief' || stage === 'mimari') && (
             <BriefView slug={slug} mode={stage} refreshTick={effectiveTick} onMode={(m) => onStage(m)}

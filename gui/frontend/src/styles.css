@@ -1716,6 +1716,21 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
   color: var(--amber);
   z-index: 4;
 }
+
+/* ---- Sticky sekme seridi + acilir/kapanir pilot dugmesi ---- */
+.workspace-tabs.is-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background: var(--bg-canvas, #0d0b09);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.pilot-toggle-btn {
+  border-radius: 2px;
+  font-size: 11px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
 @media (max-width: 1120px) {
   .storyboard-workspace.has-detail {
     grid-template-columns: 1fr;
