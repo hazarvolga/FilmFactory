@@ -354,3 +354,9 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
 - **Kalici cozum:**
   - `cekim_kuyrugu.py` (`prompt_kur`): Tum projelerin her cekim prompt'una otomatik `GERCEK_DUNYA_FIZIK_KILIDI` eklenir (tas kuleler, kiyi binalari, duvarlar, arazi, ay ve ufuk cizgisi tamamen katı ve sabit kalir; yalniz gercek dinamik ogeler yercekimi altinda hareket eder).
   - `blender_kopru.py` (`kareler`): Son kare boyanirken kule boyu, siluet olcegi ve ufuk cizgisinin ilk kareyle ayni sabit mimari olcekte tutulmasi zorunlu kilinir.
+
+### 45. Blender Blockout'ta Taninabilir Insan Silueti ve `end_prompt` Zorunlulugu (30.11.2026)
+- **Gozlem (`amat-v2`, `sc01_sh02`):** Blender'da insan karakteri kafasiz/kolsuz duz silindir olarak birakildiginda ve son kare de `start_state` ile boyandiginda, FLUX silindiri insan olarak okuyamadi; iki farkli Blender karesine ragmen ayni seed + metinle ilk ve son karede karakteri neredeyse ayni yere boyadi.
+- **Kalici kural:**
+  - Blender blockout sahnelerindeki tum insan karakterleri en azindan **bas kuresi + omuz/pelerin konisi + iki kol + adim atan iki bacak** siluetiyle kurulur (duz silindir yasak).
+  - `blender_kopru.py` (`_boyama_talimati(..., son=True)`): Ilk kare `start_state`, son kare `end_prompt` ile boyanir ki FLUX kapanis anindaki yeni konum ve yakinlasmayi dogrudan gorsun.

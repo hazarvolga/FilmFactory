@@ -300,7 +300,7 @@ def _kare_boyutu(aspect, boyut=None):
     return _ORAN_BOYUT.get(str(aspect or "16:9").strip(), (1344, 768))
 
 
-def _boyama_talimati(shot, cont, ozel=""):
+def _boyama_talimati(shot, cont, ozel="", son=False):
     """Blender 3B blok/model karesini fotogercekci film karesine donusturen FLUX edit talimati."""
     if str(ozel or "").strip():
         return str(ozel).strip()
@@ -311,7 +311,8 @@ def _boyama_talimati(shot, cont, ozel=""):
     donem = str((cont or {}).get("donem") or "").strip()
     if donem:
         parcalar.append(f"Period and world: {donem}.")
-    for key in ("start_state", "action"):
+    anahtarlar = ("end_prompt", "action", "start_state") if son else ("start_state", "action")
+    for key in anahtarlar:
         val = str((shot or {}).get(key) or "").strip()
         if val:
             parcalar.append(val.rstrip(".") + ".")
@@ -423,21 +424,24 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
     kf_dir.mkdir(parents=True, exist_ok=True)
     hedef_ilk = kf_dir / f"{shot_id}__b3d_ilk__s{seed}.png"
     hedef_son = kf_dir / f"{shot_id}__b3d_son__s{seed}.png"
-    istem = _boyama_talimati(shot, cont, talimat)
+    istem = _boyama_talimati(shot, cont, talimat, son=False)
+    istem_son_ham = _boyama_talimati(shot, cont, talimat, son=True)
     refs = _sureklilik_refleri(film, shot, cont)
+    ref_ek = (
+        " Image 1 (the 3D Blender blockout) strictly defines the camera angle, composition, "
+        "horizon, background architecture and subject placement. Extract ONLY the character face/costume "
+        "and object design from the additional reference images; NEVER copy the background, walls, sky, "
+        "or scene layout of any additional reference image."
+    )
     if refs:
-        istem = (
-            f"{istem} Image 1 (the 3D Blender blockout) strictly defines the camera angle, composition, "
-            f"horizon, background architecture and subject placement. Extract ONLY the character face/costume "
-            f"and object design from the additional reference images; NEVER copy the background, walls, sky, "
-            f"or scene layout of any additional reference image."
-        )
+        istem = f"{istem}{ref_ek}"
+        istem_son_ham = f"{istem_son_ham}{ref_ek}"
     fizik_profili = str((cont or {}).get("fizik_profili") or "gercekci").strip().lower()
     fizik_aktif = (shot.get("fizik_kilidi") is not False) and fizik_profili not in ("fantastik", "fantasy", "serbest", "off")
     istem_son = (
-        f"{istem} Maintain identical rigid architecture, tower heights, skyline scale, and horizon line "
+        f"{istem_son_ham} Maintain identical rigid architecture, tower heights, skyline scale, and horizon line "
         f"as the opening frame; stationary stone buildings, walls, and towers must never grow, rise, or warp."
-        if fizik_aktif else istem
+        if fizik_aktif else istem_son_ham
     )
     boya_fn = boya or _flux_boya
     if boya is None:
