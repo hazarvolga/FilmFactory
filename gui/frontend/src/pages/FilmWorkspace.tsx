@@ -42,7 +42,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
   const [refreshing, setRefreshing] = useState(false);
   const [workspaceTick, setWorkspaceTick] = useState(0);
   const [showPilot, setShowPilot] = useState<boolean>(() => {
-    try { return localStorage.getItem('ff_show_pilot') !== '0'; } catch { return true; }
+    try { return localStorage.getItem('ff_show_pilot') === '1'; } catch { return false; }
   });
   const togglePilot = () => {
     setShowPilot((prev) => {
@@ -95,20 +95,22 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
   return (
     <>
       <main className="workspace">
-        <div className="film-strip">
-          <div className="film-strip-title">{state?.title || slug}</div>
-          <div className="film-strip-meta">
-            <span className="mono">{state ? `${state.aspect} · ${state.fps} fps` : '...'}</span>
-            <span>Bölge <b className="mono">{state ? state.territory.join(', ') || 'YOK' : '...'}</b></span>
-            <span className="detail-only">GPU <b className="mono">{state ? `${state.gpu_hours_total.toFixed(2)} s` : '...'}</b></span>
+        {showPilot && (
+          <div className="film-strip">
+            <div className="film-strip-title">{state?.title || slug}</div>
+            <div className="film-strip-meta">
+              <span className="mono">{state ? `${state.aspect} · ${state.fps} fps` : '...'}</span>
+              <span>Bölge <b className="mono">{state ? state.territory.join(', ') || 'YOK' : '...'}</b></span>
+              <span className="detail-only">GPU <b className="mono">{state ? `${state.gpu_hours_total.toFixed(2)} s` : '...'}</b></span>
+            </div>
+            <div className="film-strip-actions">
+              <button className="btn btn-ghost btn-sm" onClick={refreshDurum} disabled={refreshing}
+                title="Durum dosyasını (STATE.md) yeniden tara">{refreshing ? '...' : 'Yenile'}</button>
+              <button className="btn btn-ghost btn-sm" onClick={revealRoot}>Finder&apos;da aç</button>
+            </div>
           </div>
-          <div className="film-strip-actions">
-            <button className="btn btn-ghost btn-sm" onClick={refreshDurum} disabled={refreshing}
-              title="Durum dosyasını (STATE.md) yeniden tara">{refreshing ? '...' : 'Yenile'}</button>
-            <button className="btn btn-ghost btn-sm" onClick={revealRoot}>Finder&apos;da aç</button>
-          </div>
-        </div>
-        <div className="workspace-tabs is-sticky">
+        )}
+        <div className="workspace-tabs">
           <div className="tab-strip" role="tablist" aria-label="Film adımları">
             {WORKSPACE_TABS.map((tab, i) => {
               const info = tabInfo(tab.id, state?.gui_stages);
@@ -135,7 +137,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
               onClick={togglePilot}
               title={showPilot ? 'Otomatik pilot çubuğunu ve uyarıları gizle (daha geniş çalışma alanı)' : 'Otomatik pilot çubuğunu göster'}
             >
-              {showPilot ? 'Pilotu Gizle ▴' : 'Pilotu Göster ▾'}
+              {showPilot ? 'Üst Alanı Gizle ▴' : 'Üst Alanı Göster ▾'}
             </button>
           </div>
         </div>

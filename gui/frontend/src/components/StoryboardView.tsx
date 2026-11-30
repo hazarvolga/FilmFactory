@@ -23,6 +23,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
   const [data, setData] = useState<StoryboardData | null>(null);
   const [filter, setFilter] = useState<string>('ALL');
   const [editShot, setEditShot] = useState<ShotItem | null>(null);
+  const [editTargetRel, setEditTargetRel] = useState<string | null>(null);
   const [instructionEn, setInstructionEn] = useState('');
   const [editMode, setEditMode] = useState<'duzelt' | 'detay'>('duzelt');
   const [dragBox, setDragBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -172,8 +173,9 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
     }
   };
 
-  const openRegionalModal = (shot: ShotItem) => {
+  const openRegionalModal = (shot: ShotItem, targetRelPath?: string) => {
     setEditShot(shot);
+    setEditTargetRel(targetRelPath || shot.keyframe || null);
     setInstructionEn('');
     setImgDims(null);
     const [w, h] = (data?.aspect_specs.keyframe_res || '1344x576').split('x').map(Number);
@@ -199,7 +201,8 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
   };
 
   const submitRegionalEdit = async () => {
-    if (!editShot || !editShot.keyframe || !dragBox || !instructionEn.trim()) return;
+    const srcRel = editTargetRel || editShot?.keyframe;
+    if (!editShot || !srcRel || !dragBox || !instructionEn.trim()) return;
     try {
       const dry = await apiFetch<{ confirm_token: string; bolge: string }>(
         `/api/projects/${slug}/keyframes/regional-edit`,
@@ -207,7 +210,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
           method: 'POST',
           body: JSON.stringify({
             shot_id: editShot.id,
-            source_rel_path: editShot.keyframe,
+            source_rel_path: srcRel,
             mode: editMode,
             box: dragBox,
             instruction_en: instructionEn.trim(),
@@ -221,7 +224,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
           method: 'POST',
           body: JSON.stringify({
             shot_id: editShot.id,
-            source_rel_path: editShot.keyframe,
+            source_rel_path: srcRel,
             mode: editMode,
             box: dragBox,
             instruction_en: instructionEn.trim(),
@@ -231,6 +234,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         },
       );
       setEditShot(null);
+      setEditTargetRel(null);
       setBusyJobLog([`Bolgesel duzeltme basladi (${dry.bolge})...`]);
       onJobStarted?.(startRes.job_id);
       subscribeJob(startRes.job_id, (ev) => {
@@ -336,6 +340,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         stale={animaticStale}
         onClearSelection={() => setSelectedId(null)}
         onReveal={handleReveal}
+        onRegionalEdit={openRegionalModal}
         notify={notify}
         onJobStarted={onJobStarted}
       />
@@ -397,10 +402,9 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                   />
                 ) : shot.keyframe ? (
                   <>
-                    <img src={mediaUrl(slug, shot.keyframe)} alt={shot.purpose || shot.id} loading="lazy" className="zoom-img"
-                      onClick={(e) => { e.stopPropagation(); openFrame(shot.id); }} />
-                    <button type="button" className="zoom-btn" onClick={() => openFrame(shot.id)}
-                      aria-label={`${shot.id} keyframe'ini büyük pencerede aç`}>⤢ Büyüt</button>
+                    <img src={mediaUrl(slug, shot.keyframe)} alt={shot.purpose || shot.id} loading="lazy" />
+                    <button type="button" className="zoom-btn" onClick={(e) => { e.stopPropagation(); openFrame(shot.id); }}
+                      aria-label={`${shot.id} keyframe'ini büyük pencerede aç`} title="Büyüt">⤢</button>
                   </>
                 ) : shot.latest_kod_mp4 ? (
                   <video
@@ -564,19 +568,42 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
         )}
       </div>
 
-      {editShot && editShot.keyframe && data && (
+      {editShot && (editTargetRel || editShot.keyframe) && data && (
         <div className="modal-backdrop">
           <div className="modal">
             <div className="modal-head">
               <div>
-                <strong>Bolgesel Keyframe Duzeltme ({editShot.id})</strong>
+                <strong>Bölgesel Keyframe Düzeltme ({editShot.id})</strong>
                 <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                  Fotokopi Yasagi: Sifirdan kare uretilmez; eski surum _eski_vN altina arsivlenir.
+                  Fotokopi Yasağı: Sıfırdan kare üretilmez; eski sürüm _eski_vN altına arşivlenir.
                 </div>
               </div>
-              <button className="btn btn-ghost btn-sm" onClick={() => setEditShot(null)}>Kapat</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => { setEditShot(null); setEditTargetRel(null); }}>Kapat</button>
             </div>
             <div className="modal-body">
+              {(() => {
+                const it = intent?.shots.find((x) => x.id === editShot.id);
+                const endRel = it?.end_keyframe;
+                if (!editShot.keyframe || !endRel) return null;
+                return (
+                  <div className="pill-group">
+                    <button
+                      type="button"
+                      className={`filter-pill ${(editTargetRel || editShot.keyframe) === editShot.keyframe ? 'active' : ''}`}
+                      onClick={() => setEditTargetRel(editShot.keyframe!)}
+                    >
+                      1 · İlk Kare
+                    </button>
+                    <button
+                      type="button"
+                      className={`filter-pill ${editTargetRel === endRel ? 'active' : ''}`}
+                      onClick={() => setEditTargetRel(endRel)}
+                    >
+                      3 · Son Kare (FLF2V)
+                    </button>
+                  </div>
+                );
+              })()}
               <div
                 ref={stageRef}
                 className={`edit-stage ${ratioClass}`}
@@ -597,7 +624,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                 }}
                 onMouseUp={() => setDragging(null)}
               >
-                <img src={mediaUrl(slug, editShot.keyframe)} alt={editShot.id}
+                <img src={mediaUrl(slug, (editTargetRel || editShot.keyframe)!)} alt={editShot.id}
                   onLoad={(e) => setImgDims([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />
                 {dragBox && (() => {
                   const [maxW, maxH] = editDims();

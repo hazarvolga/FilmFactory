@@ -1731,6 +1731,15 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.82); overflow: hidden; ove
   padding: 3px 9px;
   white-space: nowrap;
 }
+.triptych-corner-actions {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 @media (max-width: 1120px) {
   .storyboard-workspace.has-detail {
     grid-template-columns: 1fr;

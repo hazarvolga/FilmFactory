@@ -16,6 +16,7 @@ interface Props {
   stale?: boolean;
   onClearSelection: () => void;
   onReveal: (rel: string) => void;
+  onRegionalEdit?: (shot: ShotItem, targetRelPath: string) => void;
   notify?: (msg: string) => void;
   onJobStarted?: (jobId: string) => void;
 }
@@ -37,6 +38,7 @@ export function ShotViewer({
   stale = false,
   onClearSelection,
   onReveal,
+  onRegionalEdit,
   notify,
   onJobStarted,
 }: Props) {
@@ -277,17 +279,30 @@ export function ShotViewer({
                     key={`${selected.keyframe}-${refreshTick}`}
                     src={`${mediaUrl(slug, selected.keyframe)}${imgQ}`}
                     alt={`${selected.id} ilk kare`}
-                    className="zoom-img"
-                    onClick={() => lb.open(lbFrames, 0, selected.id)}
                   />
-                  <button
-                    type="button"
-                    className="zoom-btn"
-                    onClick={() => lb.open(lbFrames, 0, selected.id)}
-                    aria-label={`${selected.id} ilk karesini büyük pencerede aç`}
-                  >
-                    ⤢ Büyüt
-                  </button>
+                  <div className="triptych-corner-actions">
+                    {onRegionalEdit && (
+                      <button
+                        type="button"
+                        className="zoom-btn"
+                        style={{ position: 'static' }}
+                        onClick={() => onRegionalEdit(selected, selected.keyframe!)}
+                        title="İlk karede bölgesel düzeltme yap"
+                      >
+                        Düzelt
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="zoom-btn"
+                      style={{ position: 'static' }}
+                      onClick={() => lb.open(lbFrames, 0, selected.id)}
+                      aria-label={`${selected.id} ilk karesini büyük pencerede aç`}
+                      title="Büyüt"
+                    >
+                      ⤢
+                    </button>
+                  </div>
                 </>
               ) : (
                 <div className="triptych-empty">İlk kare bekleniyor</div>
@@ -356,17 +371,30 @@ export function ShotViewer({
                     key={`${endFrame}-${refreshTick}`}
                     src={`${mediaUrl(slug, endFrame)}${imgQ}`}
                     alt={`${selected.id} son kare`}
-                    className="zoom-img"
-                    onClick={() => lb.open(lbFrames, Math.max(lbFrames.length - 1, 0), selected.id)}
                   />
-                  <button
-                    type="button"
-                    className="zoom-btn"
-                    onClick={() => lb.open(lbFrames, Math.max(lbFrames.length - 1, 0), selected.id)}
-                    aria-label={`${selected.id} son karesini büyük pencerede aç`}
-                  >
-                    ⤢ Büyüt
-                  </button>
+                  <div className="triptych-corner-actions">
+                    {onRegionalEdit && (
+                      <button
+                        type="button"
+                        className="zoom-btn"
+                        style={{ position: 'static' }}
+                        onClick={() => onRegionalEdit(selected, endFrame)}
+                        title="Son karede bölgesel düzeltme yap"
+                      >
+                        Düzelt
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="zoom-btn"
+                      style={{ position: 'static' }}
+                      onClick={() => lb.open(lbFrames, Math.max(lbFrames.length - 1, 0), selected.id)}
+                      aria-label={`${selected.id} son karesini büyük pencerede aç`}
+                      title="Büyüt"
+                    >
+                      ⤢
+                    </button>
+                  </div>
                 </>
               ) : (
                 <div className="triptych-empty">
