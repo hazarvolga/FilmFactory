@@ -39,6 +39,9 @@ Eksik `engine` H3 sayılır: `_akis.py:110` ve `_kapi.py:176` (`config video_mot
 Geçici filmde (`scratchpad/engine_deneme`, gerçek film değil) denendi: `engine` yok -> `Eksik: H3 lisansı kabul edilmedi`, niyet kartı `yok`, `kapilar rapor` production_gate BLOK (H3 lisansı). `engine: "blender"` ve `"kod"` -> H3 kapısı OK ("H3 motoru kullanan plan yok"), niyet kartı istenmiyor. Bu yüzden demo planlarında `"engine": "blender"` yazılacak.
 Dikkat: `"blender"` birinci sınıf bir motor adı değil; hiçbir doğrulayıcı bilmiyor, yalnız "h3 değil" olarak geçiyor (`cekim_kuyrugu.py:687` kısa bir `motor.py` notu basar). Demo koşusunda diğer kapıların (storyboard, kurgu, oto) bu değeri nasıl ele aldığı gözle doğrulanacak; takılırsa ayrı küçük dilimle `blender` motoru resmileştirilir.
 
+### 4b-2. Karar (Codex #7): kapı atlatma yok, resmi motor desteği eklendi
+Desteklenen yol tespiti: PATCH `/shots/{id}/meta`, MCP `plan_ayarla` ve GUI motor seçici yalnız `h3|kod` biliyordu; `allplan-2027` ve `blockout-test` filmlerindeki `engine: "blender"` elle yazılmış, resmi değildi. Dar kapsamlı destek `efff440` ile eklendi: `VALID_ENGINES`, route Literal, MCP Literal, GUI "Blender ile üret" düğmesi, storyboard etiketleri ("Blender çekimi bekleniyor"); testler: pytest `test_shot_meta_and_kod.py` (blender kabul, unity ret), vitest `ShotEngineControls.test.tsx`. Kapılar zaten `!= h3` mantığıyla çalışıyor (4b kanıtı). Demo planları motoru GUI'den ("Blender ile üret") ya da PATCH meta ile seçer, dosyaya elle yazılmaz.
+
 ## 4c. Kamera ve çıktı kanıtı (nesnel ölçüt, Codex önerisi)
 - `.blend` kamera: sahne kurulunca kameranın ilk ve son karedeki dünya matrisi (`matrix_world`) okunur; fark eşik üstü olmalı. Hareketli obje tek başına kamera kanıtı sayılmaz.
 - Render: ilk, orta, son kare görüntüleri çıkarılır; kareler arası farkın kamera matrisi farkıyla tutarlı olduğu (arka plan/zemin kayması) ve oynatma (ffplay veya Finder) gözle doğrulanır.
