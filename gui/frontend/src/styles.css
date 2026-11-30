@@ -833,24 +833,94 @@ html, body, #root {
 .cleanup-check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
 
 /* ---- v5: Otomatik Pilot cubugu (AutopilotBar) & Otomatik Onay rozeti ---- */
+.autopilot-wrap {
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(217, 164, 82, 0.04);
+  flex-shrink: 0;
+}
 .autopilot-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 7px 24px; background: rgba(217, 164, 82, 0.045);
-  border-bottom: 1px solid var(--border-subtle); flex-shrink: 0;
+  padding: 7px 24px;
 }
-.autopilot-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.autopilot-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.autopilot-summary { font-size: 12px; color: var(--text-primary); }
-.oto-steps { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.autopilot-left {
+  display: flex; align-items: center; gap: 8px; flex: 1 1 300px; min-width: 0;
+}
+.autopilot-right {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0;
+}
+.autopilot-summary {
+  font-size: 12px; color: var(--text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  min-width: 0; flex: 0 1 auto; max-width: 520px;
+}
+.autopilot-summary.is-error {
+  color: #f3a19a; font-weight: 500;
+}
+.oto-progress-box {
+  display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.oto-progress-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.03);
+}
+.oto-progress-track {
+  width: 52px; height: 5px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09); overflow: hidden; flex-shrink: 0;
+}
+.oto-progress-fill {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--sage), #93d6aa);
+  transition: width 200ms ease;
+}
+.oto-progress-text {
+  font-size: 11px; color: var(--text-secondary);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.oto-steps-toggle {
+  font-size: 11px; padding: 3px 9px;
+  border: 1px solid var(--border-subtle);
+}
+.oto-steps-toggle.is-open {
+  border-color: var(--border-strong); color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+.oto-steps-drawer {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+  padding: 10px 24px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(0, 0, 0, 0.18);
+}
+@media (max-width: 960px) {
+  .oto-steps-drawer { grid-template-columns: 1fr; }
+}
+.oto-step-cluster {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 10px; border-radius: var(--radius);
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.02);
+}
+.oto-cluster-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.oto-cluster-title {
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.oto-cluster-count {
+  font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums;
+}
+.oto-steps { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .oto-pill {
   border: 1px solid var(--border-subtle); background: transparent; color: var(--text-muted);
-  border-radius: 999px; padding: 2px 8px; font-size: 10.5px; cursor: pointer;
+  border-radius: 999px; padding: 2px 8px; font-size: 11px; cursor: pointer;
 }
 .oto-pill:hover { color: var(--text-primary); border-color: var(--border-strong); }
 .oto-pill.st-tamam { color: #93d6aa; border-color: rgba(94, 163, 119, 0.4); background: var(--sage-soft); }
 .oto-pill.st-hazir, .oto-pill.st-calisiyor { color: var(--amber); border-color: var(--border-amber); background: var(--amber-soft); }
 .oto-pill.st-hata { color: #f3a19a; border-color: rgba(199, 83, 74, 0.45); background: var(--crimson-soft); }
-.oto-badge { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+.oto-badge { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); flex-shrink: 0; }
 
 /* ---- ses efekti kartlari ---- */
 .sfx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 10px; }
@@ -1174,24 +1244,51 @@ html, body, #root {
 .brief-models-details[open] > summary { color: #f8fafc; }
 .brief-story-full { max-width: 1040px; }
 
-.brief-subtabs {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border-subtle);
+.brief-head-cta { margin-left: 2px; }
+.brief-ayrinti-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
 }
-.brief-subtab-btn {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border-subtle);
-  background: rgba(255, 255, 255, 0.02); color: var(--text-muted);
-  font-size: 12.5px; font-weight: 500; cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+@media (max-width: 900px) {
+  .brief-ayrinti-grid { grid-template-columns: 1fr; }
 }
-.brief-subtab-btn:hover { color: #f8fafc; background: rgba(255, 255, 255, 0.05); }
-.brief-subtab-btn.is-active {
-  background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.45);
-  color: #f8fafc; font-weight: 600;
+.brief-ayrinti-col {
+  margin: 0;
+  min-width: 0;
 }
-.brief-subtab-btn .brief-tab-badge { background: rgba(255, 255, 255, 0.08); color: var(--text-muted); }
-.brief-subtab-btn.is-active .brief-tab-badge { background: rgba(56, 189, 248, 0.22); color: #bae6fd; }
+.brief-ayrinti-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.brief-ayrinti-stack .brief-field {
+  min-width: 0;
+}
+.brief-ayrinti-stack .input-field,
+.brief-ayrinti-stack select.input-field,
+.brief-ayrinti-stack textarea.input-field {
+  width: 100%;
+  box-sizing: border-box;
+}
+.brief-extra-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+.brief-extra-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
 
 /* ---- Lightbox: yerel <dialog>, ekranin ~%95'i (modern-web-guidance: dialog, prevent-page-scroll-under-modal-dialog) ---- */
 dialog.lightbox {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, isBusyConflictError } from '../api';
 import { useJobSubscription } from '../hooks/useJob';
-import type { OtoStatus } from '../types';
+import type { OtoStatus, OtoStep } from '../types';
 
 interface Props {
   slug: string;
@@ -53,6 +53,53 @@ const DURUM_LABEL: Record<OtoStatus['durum'], string> = {
   hata: 'Hata',
 };
 
+/** Proper Turkish diacritics for backend ASCII step labels (keeps custom/test names intact). */
+const STEP_LABEL_TR: Record<string, string> = {
+  brief: 'Brief',
+  sinopsis: 'Sinopsis',
+  sahneler: 'Sahne Listesi',
+  senaryo: 'Senaryo',
+  sureklilik: 'Süreklilik Önerisi',
+  baglanti: 'Bağlantı Denetimi',
+  kaynaklar: 'Gerçek Kaynaklar',
+  referanslar: 'Referans Önizlemeleri',
+  plan_taslagi: 'Plan Taslağı',
+  niyet: 'Niyet Kartları',
+  keyframes: 'Keyframe Önerileri',
+  ses_taslagi: 'Ses ve Müzik Taslağı',
+  storyboard_tahta: 'Storyboard Tahtası',
+  muzik: 'Müzik Adayları',
+  sfx: 'Ses Efekti ve Ortam',
+  cekim: 'Çekim (AI / Kod)',
+  kurgu: 'Kurgu',
+  master: '1080p / 4K Master',
+  lisans: 'Lisans Raporu',
+};
+
+const stepLabel = (st: OtoStep): string => STEP_LABEL_TR[st.id] || st.ad;
+
+const HIKAYE_IDS = new Set(['brief', 'sinopsis', 'sahneler', 'senaryo']);
+const SUREKLILIK_IDS = new Set(['sureklilik', 'baglanti', 'kaynaklar', 'referanslar']);
+
+function groupSteps(steps: OtoStep[], activeDurak: number): { title: string; items: OtoStep[] }[] {
+  if (activeDurak === 1) {
+    const hikaye = steps.filter((s) => HIKAYE_IDS.has(s.id));
+    const sureklilik = steps.filter((s) => SUREKLILIK_IDS.has(s.id));
+    const previz = steps.filter((s) => !HIKAYE_IDS.has(s.id) && !SUREKLILIK_IDS.has(s.id));
+    return [
+      { title: 'Hikâye', items: hikaye },
+      { title: 'Süreklilik', items: sureklilik },
+      { title: 'Previz', items: previz },
+    ].filter((g) => g.items.length > 0);
+  }
+  return [
+    {
+      title: activeDurak === 2 ? 'Üretim & Kurgu' : 'Master & Lisans',
+      items: steps,
+    },
+  ].filter((g) => g.items.length > 0);
+}
+
 function katmanSecenekleri(aspect?: string): { id: Durak2Katman; label: string; sub: string }[] {
   if (aspect === '9:16') {
     return [
@@ -73,6 +120,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   const [oto, setOto] = useState<OtoStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [busyNotice, setBusyNotice] = useState<string | null>(null);
+  const [stepsOpen, setStepsOpen] = useState(false);
   const { subscribe: subscribeJob, close: closeJobLog } = useJobSubscription();
 
   // Durak 2 GPU confirmation modal state
@@ -107,6 +155,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
     setBusyNotice(null);
     setD2BusyNotice(null);
     setD2Open(false);
+    setStepsOpen(false);
   }, [slug, closeJobLog]);
 
   useEffect(() => {
@@ -307,112 +356,161 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
 
   const activeDurak = !durak1Done ? 1 : !durak2Done ? 2 : 3;
   const activeSteps = allSteps.filter((a) => a.durak === activeDurak);
+  const doneCount = activeSteps.filter((a) => a.durum === 'tamam').length;
+  const totalCount = activeSteps.length;
+  const progressPct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
   const nextStep = allSteps.find((a) => a.id === oto.sonraki_adim) || null;
   const d2LicenseBlocked = Boolean(d2Dry?.h3_lisans_gerekli ?? oto.h3_lisans_gerekli);
+  const stepGroups = groupSteps(activeSteps, activeDurak);
+
+  // Single concise message: never duplicate son_hata when ozet already carries the error text.
+  const hasError = Boolean(oto.son_hata);
+  const statusMessage = hasError
+    ? oto.son_hata!
+    : (oto.ozet || `Durak ${activeDurak} · ${oto.mevcut_asama}`);
 
   return (
     <>
-      <section className="autopilot-bar" aria-label="Otomatik Pilot">
-        <div className="autopilot-left">
-          <span className={`cast-chip ${pilotDurum === 'tamam' ? 'st-locked' : pilotDurum === 'hata' ? 'st-stale' : 'st-pending'}`}>
-            Pilot · {DURUM_LABEL[pilotDurum] || pilotDurum}
-          </span>
-          <span className="autopilot-summary" title={oto.ozet}>
-            {oto.ozet || `Durak ${activeDurak} · ${oto.mevcut_asama}`}
-          </span>
-          {oto.otomatik_onay_sayisi > 0 && (
-            <span className="cast-chip oto-badge" title="Otomatik pilot tarafından onaylanan adım sayısı">
-              {oto.otomatik_onay_sayisi} Otomatik Onay
+      <section className="autopilot-wrap" aria-label="Otomatik Pilot">
+        <div className="autopilot-bar">
+          <div className="autopilot-left">
+            <span className={`cast-chip ${pilotDurum === 'tamam' ? 'st-locked' : pilotDurum === 'hata' ? 'st-stale' : 'st-pending'}`}>
+              Pilot · {DURUM_LABEL[pilotDurum] || pilotDurum}
             </span>
-          )}
-          {oto.son_hata && (
-            <span className="hint warn-text" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }} title={oto.son_hata}>
-              {oto.son_hata}
+            <span
+              className={`autopilot-summary${hasError ? ' is-error' : ''}`}
+              title={statusMessage}
+            >
+              {statusMessage}
             </span>
-          )}
-        </div>
+            {oto.otomatik_onay_sayisi > 0 && (
+              <span className="cast-chip oto-badge" title="Otomatik pilot tarafından onaylanan adım sayısı">
+                {oto.otomatik_onay_sayisi} Otomatik Onay
+              </span>
+            )}
+          </div>
 
-        <div className="autopilot-right">
-          {activeSteps.length > 0 && (
-            <div className="oto-steps detail-only" aria-label="Durak adımları">
-              {activeSteps.map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  className={`oto-pill st-${st.durum}`}
-                  title={`${st.ad}: ${st.ozet || st.durum}`}
-                  onClick={() => st.sekme && onNavigateStage(st.sekme)}
+          <div className="autopilot-right">
+            {totalCount > 0 && (
+              <div className="oto-progress-box">
+                <div
+                  className="oto-progress-pill"
+                  title={`Durak ${activeDurak}: ${doneCount}/${totalCount} adım tamamlandı`}
                 >
-                  {st.ad}
+                  <div className="oto-progress-track" aria-hidden="true">
+                    <div className="oto-progress-fill" style={{ width: `${progressPct}%` }} />
+                  </div>
+                  <span className="oto-progress-text">
+                    {doneCount}/{totalCount} adım tamamlandı
+                    {nextStep && nextStep.durak === activeDurak ? ` · Sıradaki: ${stepLabel(nextStep)}` : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={`btn btn-sm btn-ghost oto-steps-toggle${stepsOpen ? ' is-open' : ''}`}
+                  aria-expanded={stepsOpen}
+                  onClick={() => setStepsOpen((v) => !v)}
+                >
+                  {stepsOpen ? 'Adımları Gizle' : `Adımları Göster (${totalCount})`}
                 </button>
-              ))}
-            </div>
-          )}
-          <div className="actions-row" style={{ gap: 6 }}>
-            {isRunning ? (
-              <button type="button" className="btn btn-sm btn-danger" onClick={handleStop}>
-                Durdur / İncele
-              </button>
-            ) : (
-              <>
-                {!durak1Done && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    title="GPU H3 yok · istediğiniz an durdurabilirsiniz"
-                    onClick={handleStartDurak1}
-                  >
-                    AI ile Üret (Durak 1)
-                  </button>
-                )}
-                {durak1Done && !durak2Done && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    title="GPU H3 kullanır · önce önizleme ve onay açılır"
-                    onClick={openDurak2Modal}
-                  >
-                    Durak 2: Müzik + Çekim + Kurgu
-                  </button>
-                )}
-                {durak1Done && durak2Done && !durak3Done && (
-                  <>
-                    <div className="engine-seg" role="group" aria-label="Master çözünürlüğü">
-                      {(Object.keys(D3_BOYUT) as Durak3Seviye[]).map((sv) => (
-                        <button
-                          key={sv}
-                          type="button"
-                          className={`engine-btn ${d3Aktif === sv ? 'on' : ''}`}
-                          onClick={() => setD3Boyut(isPortrait ? D3_BOYUT[sv].dikey : D3_BOYUT[sv].yatay)}
-                        >
-                          {isPortrait ? `${sv} (9:16)` : sv}
-                        </button>
-                      ))}
-                    </div>
+              </div>
+            )}
+
+            <div className="actions-row" style={{ gap: 6 }}>
+              {isRunning ? (
+                <button type="button" className="btn btn-sm btn-danger" onClick={handleStop}>
+                  Durdur / İncele
+                </button>
+              ) : (
+                <>
+                  {!durak1Done && (
                     <button
                       type="button"
                       className="btn btn-sm"
-                      title={`Take bazlı AI (animevideov3) · Rec.709 LOOK=0 · ${effectiveD3Boyut} · -14 LUFS Master + QC + Lisans`}
-                      onClick={handleStartDurak3}
+                      title="GPU H3 yok · istediğiniz an durdurabilirsiniz"
+                      onClick={handleStartDurak1}
                     >
-                      Durak 3: {d3Aktif} Master + QC + Lisans
+                      AI ile Üret (Durak 1)
                     </button>
-                  </>
-                )}
-                {oto.sonraki_adim && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    title={nextStep ? `Onayla ve sıradaki adımı çalıştır: ${nextStep.ad} (Durak ${nextStep.durak})` : 'Onayla ve sonraki aşamaya geç'}
-                    onClick={handleStep}
-                  >
-                    {nextStep ? `Sıradaki: ${nextStep.ad} →` : 'Onayla ve Sonraki Aşamaya Geç →'}
-                  </button>
-                )}
-              </>
-            )}
+                  )}
+                  {durak1Done && !durak2Done && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      title="GPU H3 kullanır · önce önizleme ve onay açılır"
+                      onClick={openDurak2Modal}
+                    >
+                      Durak 2: Müzik + Çekim + Kurgu
+                    </button>
+                  )}
+                  {durak1Done && durak2Done && !durak3Done && (
+                    <>
+                      <div className="engine-seg" role="group" aria-label="Master çözünürlüğü">
+                        {(Object.keys(D3_BOYUT) as Durak3Seviye[]).map((sv) => (
+                          <button
+                            key={sv}
+                            type="button"
+                            className={`engine-btn ${d3Aktif === sv ? 'on' : ''}`}
+                            onClick={() => setD3Boyut(isPortrait ? D3_BOYUT[sv].dikey : D3_BOYUT[sv].yatay)}
+                          >
+                            {isPortrait ? `${sv} (9:16)` : sv}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        title={`Take bazlı AI (animevideov3) · Rec.709 LOOK=0 · ${effectiveD3Boyut} · -14 LUFS Master + QC + Lisans`}
+                        onClick={handleStartDurak3}
+                      >
+                        Durak 3: {d3Aktif} Master + QC + Lisans
+                      </button>
+                    </>
+                  )}
+                  {oto.sonraki_adim && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      title={nextStep ? `Onayla ve sıradaki adımı çalıştır: ${stepLabel(nextStep)} (Durak ${nextStep.durak})` : 'Onayla ve sonraki aşamaya geç'}
+                      onClick={handleStep}
+                    >
+                      {nextStep ? `Sıradaki: ${stepLabel(nextStep)} →` : 'Onayla ve Sonraki Aşamaya Geç →'}
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         </div>
+
+        {stepsOpen && stepGroups.length > 0 && (
+          <div className="oto-steps-drawer" aria-label="Durak adımları">
+            {stepGroups.map((group) => {
+              const gDone = group.items.filter((s) => s.durum === 'tamam').length;
+              return (
+                <div key={group.title} className="oto-step-cluster">
+                  <div className="oto-cluster-head">
+                    <span className="oto-cluster-title">{group.title}</span>
+                    <span className="oto-cluster-count">{gDone}/{group.items.length}</span>
+                  </div>
+                  <div className="oto-steps">
+                    {group.items.map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        className={`oto-pill st-${st.durum}`}
+                        title={`${stepLabel(st)}: ${st.ozet || st.durum}`}
+                        onClick={() => st.sekme && onNavigateStage(st.sekme)}
+                      >
+                        {stepLabel(st)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {busyNotice && (

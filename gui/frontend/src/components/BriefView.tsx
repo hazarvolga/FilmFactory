@@ -309,7 +309,23 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
             ) : (briefErr || h3Err) ? (
               <span className="brief-gate-pill is-warn" title={briefErr || h3Err}>Kapı kapalı</span>
             ) : (
-              <span className="brief-gate-pill is-ok">Kapı açık</span>
+              <span
+                className="brief-gate-pill is-ok"
+                title={suggestCont
+                  ? 'Brief kaydedildi. Görsel süreklilik (karakter, mekân ve ışık) hazırlanabilir.'
+                  : 'Brief ve MiniMax H3 bölge kapısı açık. Çekim ve keyframe üretimi hazır.'}
+              >
+                Kapı açık
+              </span>
+            )}
+            {(suggestCont || gatesOpen) && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary brief-head-cta"
+                onClick={() => onMode('mimari')}
+              >
+                Görsel Sürekliliğe Geç →
+              </button>
             )}
           </div>
           <p className="view-subtitle">
@@ -325,15 +341,15 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
             <button type="button" className="btn" onClick={() => setActiveTab(nextTab.id)}>
               {nextTab.label} →
             </button>
-          ) : (
+          ) : !(suggestCont || gatesOpen) ? (
             <button type="button" className="btn btn-primary" onClick={() => onMode('mimari')}>
               Görsel Sürekliliğe Geç →
             </button>
-          )}
+          ) : null}
         </div>
       </div>
 
-      {/* Tek satırlık özet kapı / yönlendirme şeridi */}
+      {/* Yalnız eksik adım veya kapalı kapı varsa kompakt uyarı şeridi göster */}
       {todo.length > 0 ? (
         <div className="brief-summary-bar is-warn" role="status">
           <strong>Eksikler:</strong>
@@ -347,19 +363,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, notify
           </div>
         </div>
       ) : (briefErr || h3Err) ? (
-        <div className="brief-summary-bar is-warn">
+        <div className="brief-summary-bar is-warn" role="status">
           <span>Çekim kapısı kapalı: {briefErr || h3Err}</span>
-        </div>
-      ) : (suggestCont || gatesOpen) ? (
-        <div className="brief-summary-bar is-ok">
-          <span>
-            {suggestCont
-              ? "Brief kaydedildi. Sırada görsel süreklilik var: karakter, mekân ve ışık önerisi hazırlanabilir."
-              : 'Brief ve MiniMax H3 bölge kapısı açık. Çekim ve keyframe üretimi hazır.'}
-          </span>
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => onMode('mimari')}>
-            Görsel Sürekliliğe Geç →
-          </button>
         </div>
       ) : null}
 

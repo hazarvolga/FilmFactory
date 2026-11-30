@@ -134,3 +134,78 @@ describe('BriefView H3 lisans durumu', () => {
     expect(screen.getByText('H3 lisansı')).toBeTruthy();
   });
 });
+
+describe('BriefView başlık ve Yaratıcı Ayrıntılar 2 sütunlu düzen', () => {
+  const FULL_BRIEF = [
+    '# Brief: Test Film',
+    '',
+    '- Amaç (bu film ne işe yarayacak): Mimari tanıtım filmi',
+    '- Süre hedefi: 30 sn',
+    '- Platform ve en-boy oranı: YouTube 16:9',
+    '- Gösterim bölgesi: TR',
+    '- GPU bütçesi: 1 saat',
+    '- Ton / duygu: sakin, sinematik',
+    '- Kurgu / yönetmen tarzı: tarkovsky',
+    '- Referanslar: Blade Runner 2049',
+    '- Yasaklar: logo yok',
+    '- Ses: anlatım yok',
+    '- Müzik: minimal piyano',
+    '- Teslim: MP4',
+    '- Özel Kamera Notu: 35mm anamorfik',
+  ].join('\n');
+
+  it('kapı açıkken kalın yeşil şerit göstermez, Görsel Sürekliliğe Geç CTA üst başlıkta yer alır', async () => {
+    const onMode = vi.fn();
+    stubBriefApi({ brief_md: FULL_BRIEF, h3_gerekli: false, h3_lisans_kabul: false, h3_gate_error: '' });
+
+    render(
+      <BriefView
+        slug="meridian-tower-bim"
+        mode="brief"
+        onMode={onMode}
+        onSaved={vi.fn()}
+        notify={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Kapı açık')).toBeTruthy();
+    expect(screen.queryByText(/Brief ve MiniMax H3 bölge kapısı açık/)).toBeNull();
+
+    const cta = screen.getByRole('button', { name: /Görsel Sürekliliğe Geç →/ });
+    await userEvent.click(cta);
+    expect(onMode).toHaveBeenCalledWith('mimari');
+  });
+
+  it('Yaratıcı Ayrıntılar iç içe alt sekme olmadan 2 sütunlu ızgara ve Kurgu select açılır listesi gösterir', async () => {
+    stubBriefApi({ brief_md: FULL_BRIEF, h3_gerekli: false, h3_lisans_kabul: false, h3_gate_error: '' });
+
+    render(
+      <BriefView
+        slug="meridian-tower-bim"
+        mode="brief"
+        onMode={vi.fn()}
+        onSaved={vi.fn()}
+        notify={vi.fn()}
+      />,
+    );
+
+    const ayrintiTab = await screen.findByRole('tab', { name: /Yaratıcı Ayrıntılar/ });
+    await userEvent.click(ayrintiTab);
+
+    // İç içe alt sekme yok (yalnız üstteki 5 ana sekme)
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
+
+    // İki sütun başlığı ve tüm alanlar aynı anda görünür
+    expect(screen.getByText('Görsel & Anlatı Anayasası')).toBeTruthy();
+    expect(screen.getByText('Kurallar, Ses & Teslimat')).toBeTruthy();
+    expect(screen.getByLabelText('Ton / duygu')).toHaveValue('sakin, sinematik');
+    expect(screen.getByLabelText('Kurgu / yönetmen tarzı').tagName).toBe('SELECT');
+    expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveValue('tarkovsky');
+    expect(screen.getByLabelText('Referanslar')).toHaveValue('Blade Runner 2049');
+    expect(screen.getByLabelText('Yasaklar')).toHaveValue('logo yok');
+    expect(screen.getByLabelText('Ses')).toHaveValue('anlatım yok');
+    expect(screen.getByLabelText('Müzik')).toHaveValue('minimal piyano');
+    expect(screen.getByLabelText('Teslim')).toHaveValue('MP4');
+    expect(screen.getByLabelText('Özel Kamera Notu')).toHaveValue('35mm anamorfik');
+  });
+});

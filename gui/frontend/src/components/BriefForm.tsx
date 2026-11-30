@@ -26,11 +26,26 @@ interface Props {
 const DRAFT_KEY: Record<string, string> = { yasak: 'yasaklar' };
 const MAX_ANLATIM = 30000;
 const ANLATIM_KAYIT_GECIKME_MS = 600;
-const TONE_VISUAL_KEYS = new Set(['izleyici', 'ton', 'kurgu', 'referans']);
-const RULES_KEYS = new Set(['zorunlu', 'yasak']);
-const AUDIO_DELIVERY_KEYS = new Set(['ses', 'muzik', 'teslim']);
+const LEFT_COL_KEYS = new Set(['ton', 'kurgu', 'izleyici', 'referans']);
+const CUSTOM_KURGU = '__custom__';
 
-type AyrintiSubTab = 'ton' | 'kurallar' | 'ses' | 'ozel';
+const KURGU_OPTION_LABELS: Record<string, string> = {
+  otomatik: 'Otomatik (ton ve süreden öner)',
+  murch: 'Walter Murch (duygusal ritim)',
+  schoonmaker: 'Thelma Schoonmaker (enerjik kesme)',
+  kahn: 'Michael Kahn (klasik anlatı)',
+  menke: 'Sally Menke (diyalog & gerilim)',
+  'lee-smith': 'Lee Smith (paralel gerilim)',
+  sixel: 'Margaret Sixel (yüksek kinetik)',
+  walker: 'Joe Walker (atmosferik & derin)',
+  machliss: 'Paul Machliss (müzik-senkron)',
+  allen: 'Dede Allen (sert geçiş)',
+  eisenstein: 'Eisenstein (çarpışan montaj)',
+  godard: 'Godard (jump-cut & ritim)',
+  tarkovsky: 'Tarkovsky (uzun plan & nefes)',
+  kurosawa: 'Kurosawa (hareket & aksiyon)',
+  'fragman-evi': 'Fragman Evi (hızlı vurgu)',
+};
 
 /** Guided brief: tell the film in your own words (sentence to screenplay), check the filled fields, save. */
 export function BriefForm({
@@ -48,7 +63,7 @@ export function BriefForm({
   const briefMd = ensureKurguLine(briefMdRaw);
   const [drafting, setDrafting] = useState(false);
   const [drafted, setDrafted] = useState<Set<number>>(new Set());
-  const [subTab, setSubTab] = useState<AyrintiSubTab>('ton');
+  const [customKurguMode, setCustomKurguMode] = useState(false);
   const rows = parseBrief(briefMd).filter((r) => r.key && r.key !== 'bolge');
   const meta = (key: string) => FIELDS.find((f) => f.key === key)!;
   const required = rows.filter((r) => meta(r.key).required);
@@ -117,6 +132,55 @@ export function BriefForm({
       id, className: 'input-field', value: r.value, placeholder: r.hint || m.placeholder,
       'aria-invalid': m.required && !r.value.trim(),
     };
+
+    if (r.key === 'kurgu' && m.options) {
+      const trimmed = r.value.trim();
+      const isKnownOption = trimmed === '' || m.options.includes(trimmed);
+      const showCustomInput = !isKnownOption || customKurguMode;
+      const selectVal = showCustomInput ? CUSTOM_KURGU : trimmed;
+      return (
+        <div key={r.index} className="brief-field">
+          <div className="brief-label-row">
+            <label htmlFor={id}>{r.label}</label>
+            {m.help && <InfoTip text={m.help} label={`${r.label} açıklaması`} prose />}
+            {drafted.has(r.index) && <span className="draft-tag">Taslaktan</span>}
+          </div>
+          <select
+            id={id}
+            className="input-field"
+            value={selectVal}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === CUSTOM_KURGU) {
+                setCustomKurguMode(true);
+              } else {
+                setCustomKurguMode(false);
+                set(r.index, next);
+              }
+            }}
+          >
+            <option value="">Düz kurgu (varsayılan)</option>
+            {m.options.map((o) => (
+              <option key={o} value={o}>
+                {KURGU_OPTION_LABELS[o] || o}
+              </option>
+            ))}
+            <option value={CUSTOM_KURGU}>Özel tarz yaz…</option>
+          </select>
+          {showCustomInput && (
+            <input
+              type="text"
+              className="input-field"
+              value={r.value}
+              placeholder="Özel kurgu veya yönetmen tarzı yazın"
+              aria-label={`${r.label} (özel)`}
+              onChange={(e) => set(r.index, e.target.value)}
+            />
+          )}
+        </div>
+      );
+    }
+
     return (
       <div key={r.index} className={`brief-field ${m.long ? 'wide' : ''}`}>
         <div className="brief-label-row">
@@ -146,12 +210,18 @@ export function BriefForm({
   const showTemel = section === 'all' || section === 'temel';
   const showAyrinti = section === 'all' || section === 'ayrinti';
 
-  const toneVisualRows = optional.filter((r) => TONE_VISUAL_KEYS.has(r.key));
-  const rulesRows = optional.filter((r) => RULES_KEYS.has(r.key));
-  const audioDeliveryRows = optional.filter(
-    (r) => AUDIO_DELIVERY_KEYS.has(r.key) || (!TONE_VISUAL_KEYS.has(r.key) && !RULES_KEYS.has(r.key)),
-  );
-  const activeSubTab: AyrintiSubTab = subTab === 'ozel' && extra.length === 0 ? 'ton' : subTab;
+  const leftOrder = ['ton', 'kurgu', 'izleyici', 'referans'];
+  const rightOrder = ['zorunlu', 'yasak', 'ses', 'muzik', 'teslim'];
+  const leftColRows = optional
+    .filter((r) => LEFT_COL_KEYS.has(r.key))
+    .sort((a, b) => leftOrder.indexOf(a.key) - leftOrder.indexOf(b.key));
+  const rightColRows = optional
+    .filter((r) => !LEFT_COL_KEYS.has(r.key))
+    .sort((a, b) => {
+      const ia = rightOrder.indexOf(a.key);
+      const ib = rightOrder.indexOf(b.key);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
 
   return (
     <div className="brief-form">
@@ -192,86 +262,52 @@ export function BriefForm({
       {section === 'all' && afterRequired}
 
       {showAyrinti && section === 'ayrinti' && (
-        <section className="panel brief-ayrinti-panel">
-          <div className="brief-subtabs" role="tablist" aria-label="Yaratıcı ayrıntı alt sekmeleri">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSubTab === 'ton'}
-              className={`brief-subtab-btn ${activeSubTab === 'ton' ? 'is-active' : ''}`}
-              onClick={() => setSubTab('ton')}
-            >
-              <span>Ton & Görsel</span>
-              <span className="brief-tab-badge">
-                {toneVisualRows.filter((r) => r.value.trim()).length}/{toneVisualRows.length}
+        <div className="brief-ayrinti-grid">
+          <section className="panel brief-ayrinti-col">
+            <div className="panel-title">
+              <span>Görsel &amp; Anlatı Anayasası</span>
+              <span className="brief-tab-badge tone-info">
+                {leftColRows.filter((r) => r.value.trim()).length}/{leftColRows.length}
               </span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSubTab === 'kurallar'}
-              className={`brief-subtab-btn ${activeSubTab === 'kurallar' ? 'is-active' : ''}`}
-              onClick={() => setSubTab('kurallar')}
-            >
-              <span>Kurallar</span>
-              <span className="brief-tab-badge">
-                {rulesRows.filter((r) => r.value.trim()).length}/{rulesRows.length}
+            </div>
+            <div className="brief-ayrinti-stack">
+              {leftColRows.map((r) => field(r, r.key === 'referans' ? false : true))}
+            </div>
+          </section>
+
+          <section className="panel brief-ayrinti-col">
+            <div className="panel-title">
+              <span>Kurallar, Ses &amp; Teslimat</span>
+              <span className="brief-tab-badge tone-info">
+                {rightColRows.filter((r) => r.value.trim()).length + extra.filter((r) => r.value.trim()).length}/
+                {rightColRows.length + extra.length}
               </span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSubTab === 'ses'}
-              className={`brief-subtab-btn ${activeSubTab === 'ses' ? 'is-active' : ''}`}
-              onClick={() => setSubTab('ses')}
-            >
-              <span>Ses, Müzik & Teslimat</span>
-              <span className="brief-tab-badge">
-                {audioDeliveryRows.filter((r) => r.value.trim()).length}/{audioDeliveryRows.length}
-              </span>
-            </button>
-            {extra.length > 0 && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeSubTab === 'ozel'}
-                className={`brief-subtab-btn ${activeSubTab === 'ozel' ? 'is-active' : ''}`}
-                onClick={() => setSubTab('ozel')}
-              >
-                <span>Özel Notlar</span>
-                <span className="brief-tab-badge">{extra.length}</span>
-              </button>
-            )}
-          </div>
-
-          {activeSubTab === 'ton' && (
-            <div className="brief-grid">{toneVisualRows.map((r) => field(r))}</div>
-          )}
-
-          {activeSubTab === 'kurallar' && (
-            <div className="brief-grid">{rulesRows.map((r) => field(r))}</div>
-          )}
-
-          {activeSubTab === 'ses' && (
-            <div className="brief-grid">{audioDeliveryRows.map((r) => field(r))}</div>
-          )}
-
-          {activeSubTab === 'ozel' && extra.length > 0 && (
-            <>
-              <p className="hint" style={{ marginBottom: 10 }}>
-                Brief dosyanızdaki ek satırlar. Olduğu gibi korunur, buradan düzenleyebilirsiniz.
-              </p>
-              <div className="brief-grid">
-                {extra.map((r) => (
-                  <div key={r.index} className="brief-field wide">
-                    <label htmlFor={`brief-${r.index}`}>{r.label}</label>
-                    <AutoText id={`brief-${r.index}`} value={r.value} onChange={(e) => set(r.index, e.target.value)} />
+            </div>
+            <div className="brief-ayrinti-stack">
+              {rightColRows.map((r) => field(r, true))}
+              {extra.length > 0 && (
+                <div className="brief-extra-group">
+                  <div className="brief-extra-head">
+                    <span>Özel Notlar</span>
+                    <span className="hint">Brief dosyasındaki ek satırlar</span>
                   </div>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
+                  {extra.map((r) => (
+                    <div key={r.index} className="brief-field">
+                      <label htmlFor={`brief-${r.index}`}>{r.label}</label>
+                      <AutoText
+                        id={`brief-${r.index}`}
+                        className="input-field"
+                        rows={1}
+                        value={r.value}
+                        onChange={(e) => set(r.index, e.target.value)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
       )}
 
       {section === 'all' && extra.length > 0 && (
