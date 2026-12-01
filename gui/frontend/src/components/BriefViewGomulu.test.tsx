@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BriefView } from './BriefView';
 
@@ -22,11 +23,11 @@ const STORY = {
 
 const ok = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) }) as Response;
 
-function stub() {
+function stub(kapi: { brief_gate_error?: string; h3_gate_error?: string } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
     const url = String(input);
     if (url.endsWith('/brief')) {
-      return ok({ brief_md: BRIEF, anlatim: 'Kısa bir anlatım.', content_line_count: 5, territory: ['TR'], h3_lisans_kabul: false, brief_gate_error: '', h3_gate_error: '', aspect: '16:9' });
+      return ok({ brief_md: BRIEF, anlatim: 'Kısa bir anlatım.', content_line_count: 5, territory: ['TR'], h3_lisans_kabul: false, brief_gate_error: '', h3_gate_error: '', aspect: '16:9', ...kapi });
     }
     if (url.includes('/look-dna')) return ok({ var: false, kilitli: false, dna: {}, sablon: {}, uyarilar: [] });
     // Kimlik var: kilitsiz ContinuityForm varsayılan olarak Karakterler'i açardı; kilit Ton ve stil'i göstermeli.
@@ -71,8 +72,59 @@ describe('BriefView gomulu kipi', () => {
     await waitFor(() => expect(kural.closest('[hidden]')).toBeNull());
     expect(screen.queryByRole('tablist', { name: 'Görsel dünya bölümleri' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Görsel dünya' })).toBeNull();
-    // Sayfanın tek kaydı (brief + süreklilik) ilk Kaydet düğmesidir; alt kartların kendi Kaydet düğmeleri de olabilir.
-    expect(screen.getAllByRole('button', { name: 'Kaydet' })[0].closest('.actions-row')?.parentElement?.className ?? '').not.toContain('view-header');
+    // Sayfanın tek kaydı (brief + süreklilik): kirli değilken pasif, değişiklikten sonra etkin ve ipucu görünür.
+    const kaydet = screen.getByTestId('gomulu-kaydet');
+    expect(kaydet).toHaveTextContent('Kaydet');
+    expect(kaydet).toBeVisible();
+    expect(kaydet).toBeDisabled();
+    await userEvent.type(screen.getByPlaceholderText(/örnek: kale, mazgal/), 'kale');
+    await waitFor(() => expect(kaydet).toBeEnabled());
+    expect(screen.getByText('Kaydedilmemiş değişiklik var')).toBeInTheDocument();
+  });
+
+  it('kapılar (lisans) adımında kapı hatasının nedeni görünür; hata yokken ek şerit yok', async () => {
+    stub({ h3_gate_error: 'H3 lisansı onaylanmadı' });
+    const { unmount } = render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} />);
+    expect(await screen.findByText(/Çekim kapısı kapalı: H3 lisansı onaylanmadı/)).toBeInTheDocument();
+    expect(screen.queryByText('Eksikler:')).toBeNull();
+    unmount();
+    vi.unstubAllGlobals();
+    stub();
+    render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} />);
+    expect(await screen.findByText('Yayın ve lisans')).toBeInTheDocument();
+    expect(screen.queryByText(/Çekim kapısı kapalı/)).toBeNull();
+    expect(screen.queryByText('Eksikler:')).toBeNull();
+  });
+
+  it('aynı örnekte acilis değişince (n aynı) adım bölümü ve hikâye iç sekmesi güncellenir', async () => {
+    stub();
+    const { rerender } = render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'hikaye', hikaye_sekmesi: 'sinopsis', n: 1 }} />);
+    expect(await screen.findByRole('textbox', { name: 'Sinopsis' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sahne listesini yaz' })).toBeNull();
+
+    rerender(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'hikaye', hikaye_sekmesi: 'senaryo', n: 1 }} />);
+    expect(await screen.findByRole('button', { name: 'Sahne listesini yaz' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Sinopsis' })).toBeNull();
+
+    rerender(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'temel', n: 1 }} />);
+    expect((await screen.findAllByLabelText(/Süre hedefi/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Yayın ve lisans')).toBeNull();
+
+    rerender(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} />);
+    expect(await screen.findByText('Yayın ve lisans')).toBeInTheDocument();
+    expect(screen.queryAllByLabelText(/Süre hedefi/)).toHaveLength(0);
+  });
+
+  it('kaydedilmemiş değişiklikte ipucu görünür ve Kaydet etkinleşir', async () => {
+    stub();
+    render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} />);
+    const kaydet = await screen.findByTestId('gomulu-kaydet');
+    await screen.findByText('Yayın ve lisans');
+    expect(kaydet).toBeDisabled();
+    expect(screen.queryByText('Kaydedilmemiş değişiklik var')).toBeNull();
+    await userEvent.click(await screen.findByRole('checkbox', { name: /MiniMax H3 Community License/ }));
+    expect(screen.getByText('Kaydedilmemiş değişiklik var')).toBeInTheDocument();
+    expect(kaydet).toBeEnabled();
   });
 
   it('gomulu yokken eski görünüm: Brief bölümleri şeridi ve başlık var', async () => {

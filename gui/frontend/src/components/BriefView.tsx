@@ -345,7 +345,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
           </div>}
           <div className="actions-row">
             {(contDirty || briefDirty) && <span className="hint warn-text">Kaydedilmemiş değişiklik var</span>}
-            <button className="btn btn-primary" onClick={() => { void handleSaveHepsi(); }} disabled={saving || !(contDirty || briefDirty)}>
+            <button className="btn btn-primary" onClick={() => { void handleSaveHepsi(); }} disabled={saving || !(contDirty || briefDirty)}
+              data-testid={gomulu ? 'gomulu-kaydet' : undefined}>
               {saving ? 'Kaydediliyor...' : 'Kaydet'}
             </button>
           </div>
@@ -374,7 +375,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   const kayitDugmesi = (
     <>
       {briefDirty && <span className="hint warn-text">{gomulu ? 'Kaydedilmemiş değişiklik var' : 'Kaydedilmemiş'}</span>}
-      <button className={`btn${briefDirty ? ' btn-primary' : ''}`} onClick={handleSaveBrief} disabled={saving || !briefDirty}>
+      <button className={`btn${briefDirty ? ' btn-primary' : ''}`} onClick={handleSaveBrief} disabled={saving || !briefDirty}
+        data-testid={gomulu ? 'gomulu-kaydet' : undefined}>
         {saving ? 'Kaydediliyor...' : "Brief'i kaydet"}
       </button>
     </>
@@ -426,7 +428,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
       </div>}
 
       {/* Yalnız eksik adım veya kapalı kapı varsa kompakt uyarı şeridi göster */}
-      {gomulu ? null : todo.length > 0 ? (
+      {/* Gömülü kipte eksik çipleri (sekme değiştirir) gizlenir; kapı hatasının nedeni yine görünür. */}
+      {!gomulu && todo.length > 0 ? (
         <div className="brief-summary-bar is-warn" role="status">
           <strong>Eksikler:</strong>
           <div className="brief-summary-chips">
