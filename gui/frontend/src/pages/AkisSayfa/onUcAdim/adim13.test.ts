@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { adim13Etiketi, adimlar13, kapsayan } from './adim13';
+import { birlesik, evreler, gercekSayfa, hAdim } from './testVerisi';
+
+describe('adimlar13', () => {
+  const b = birlesik(gercekSayfa(), evreler());
+  const a13 = adimlar13(b);
+
+  it('gerçek 8 hazırlık + 8 üretim: 15 öğe, no 1–13 sırası ve iki kapı', () => {
+    expect(a13).toHaveLength(15);
+    expect(a13.map((a) => a.id)).toEqual(['brief', 'senaryo', 'look', 'sureklilik', 'storyboard', 'animatik', 'kilit-1',
+      'cekim', 'dailies', 'kurgu', 'kilit-2', 'skor', 'ses', 'master', 'teslim']);
+    expect(a13.filter((a) => a.no !== null).map((a) => a.no)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(a13.filter((a) => a.kapi).map((a) => a.id)).toEqual(['kilit-1', 'kilit-2']);
+    expect(a13.find((a) => a.id === 'kilit-1')?.faz).toBeNull();
+  });
+
+  it('alt adımlar spec §6.1 tablosundaki gibidir', () => {
+    const alt = (id: string) => a13.find((a) => a.id === id)?.altlar;
+    expect(alt('brief')).toEqual(['temel', 'anlatim']);
+    expect(alt('senaryo')).toEqual(['sahneler', 'senaryo']);
+    expect(alt('look')).toEqual(['gorsel_kurallar']);
+    expect(alt('sureklilik')).toEqual(['kimlikler', 'gorsel_kimlik']);
+    expect(alt('animatik')).toEqual(['uretim:besteci']);
+    expect(alt('skor')).toEqual(['uretim:besteci']);
+    expect(alt('teslim')).toEqual(['uretim:lisans']);
+    expect(alt('kilit-1')).toEqual(['kapilar']);
+    expect(alt('kilit-2')).toEqual([]);
+  });
+
+  it('Brief "Bölge ve lisans" alt sekmesi kapilar formunu bildirir, altlar\'a eklenmez', () => {
+    expect(a13[0].bolgeAlti).toBe('kapilar');
+    expect(a13[0].altlar).not.toContain('kapilar');
+  });
+
+  it('her birleşik kimlik bir kapsayana düşer (16/16)', () => {
+    expect(b).toHaveLength(16);
+    for (const x of b) expect(kapsayan(x.id, a13), x.id).not.toBeNull();
+    expect(kapsayan('uretim:besteci', a13)?.id).toBe('animatik');
+  });
+
+  it('kapsanmayan hazırlık adımı (hedef brief) Geliştirme sonunda, mimari Ön prodüksiyon sonunda ayrı adım', () => {
+    const s = gercekSayfa({}, null, [hAdim('deneme', 'Deneme', 'brief'), hAdim('yeni_m', 'Yeni M', 'mimari')]);
+    const l = adimlar13(birlesik(s));
+    const ids = l.map((a) => a.id);
+    expect(ids.indexOf('deneme')).toBe(ids.indexOf('senaryo') + 1);
+    expect(ids.indexOf('yeni_m')).toBe(ids.indexOf('animatik') + 1);
+    expect(l.find((a) => a.id === 'deneme')).toMatchObject({ no: null, faz: 'gelistirme', altlar: ['deneme'] });
+    for (const x of birlesik(s)) expect(kapsayan(x.id, l), x.id).not.toBeNull();
+  });
+
+  it('varsayılan alt: ilk bitmemiş hazırlık alt adımı, hepsi bittiyse ilki', () => {
+    const l = adimlar13(birlesik(gercekSayfa({ temel: 'yapildi', sahneler: 'yapildi', senaryo: 'yapildi' })));
+    expect(l[0].varsayilanAlt).toBe('anlatim');
+    expect(l[1].varsayilanAlt).toBe('sahneler');
+  });
+
+  it('alt adımı olmayan hazırlık adımı düşer, kapılar kalır', () => {
+    const s = { ...gercekSayfa(), adimlar: gercekSayfa().adimlar.filter((a) => a.id !== 'gorsel_kurallar' && a.id !== 'kapilar') };
+    const l = adimlar13(birlesik(s));
+    expect(l.some((a) => a.id === 'look')).toBe(false);
+    expect(l.find((a) => a.id === 'kilit-1')?.altlar).toEqual([]);
+    expect(l[0].bolgeAlti).toBeNull();
+  });
+
+  it('etiket: "7 Çekim", kapılarda "KİLİT 1/2", numarasızda ad', () => {
+    expect(adim13Etiketi(a13.find((a) => a.id === 'cekim')!)).toBe('7 Çekim');
+    expect(adim13Etiketi(a13.find((a) => a.id === 'kilit-1')!)).toBe('KİLİT 1');
+    expect(adim13Etiketi(a13.find((a) => a.id === 'kilit-2')!)).toBe('KİLİT 2');
+    expect(adim13Etiketi({ id: 'x', no: null, ad: 'Deneme', kapi: false })).toBe('Deneme');
+  });
+});
