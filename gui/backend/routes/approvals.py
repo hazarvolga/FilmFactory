@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
-from ..approvals import approve, read_approvals, revoke
+from ..approvals import approve, read_approvals, remove_record, revoke
 from ..guards import get_project_dir, validate_slug
 
 import _uretim_durum  # skill module, on sys.path via models_scan  # isort: skip
@@ -76,18 +76,24 @@ async def revoke_storyboard(slug: str) -> dict[str, Any]:
     validate_slug(slug)
     film = get_project_dir(slug)
     try:
-        onceki = await asyncio.to_thread(_uretim_durum.kilit_gecmisi_yaz, film, "kilit_1", True)
+        onceki, yazilan = await asyncio.to_thread(_uretim_durum.kilit_kaldir, film, "kilit_1")
     except Exception as exc:
         logger.exception("KILIT 1 gecmisi yazilamadi, onay kaldirilmadi (%s)", slug)
         raise HTTPException(status_code=500, detail="Kilit geçmişi yazılamadı; storyboard onayı kaldırılmadı.") from exc
     try:
-        return await revoke(slug, "storyboard")
+        await remove_record(slug, "storyboard")
     except Exception:
+        # the record was NOT removed: undo our history write, but only if nobody changed it meanwhile
         try:
-            await asyncio.to_thread(_uretim_durum.kilit_gecmisi_geri_yukle, film, "kilit_1", onceki)
+            await asyncio.to_thread(_uretim_durum.kilit_gecmisi_geri_yukle, film, "kilit_1", onceki, yazilan)
         except Exception:
             logger.warning("KILIT 1 gecmisi geri alinamadi (%s)", slug, exc_info=True)
         raise
+    try:  # the record is gone from here on: the history stays whatever the re-read does
+        return await read_approvals(slug)
+    except Exception:
+        logger.warning("Storyboard onayi kaldirildi ama onay durumu yeniden okunamadi (%s)", slug, exc_info=True)
+        return {"geri_alindi": "storyboard"}
 
 
 @router.post("/projects/{slug}/approvals/tema")

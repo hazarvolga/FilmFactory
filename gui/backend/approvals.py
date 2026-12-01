@@ -134,9 +134,14 @@ async def approve(slug: str, gate: str, note: str, tema: str | None = None) -> d
     return await read_approvals(slug)
 
 
-async def revoke(slug: str, gate: str) -> dict[str, Any]:
-    """Removes the director's storyboard or picture-lock record (`onay geri-al`); no record is a 409."""
+async def remove_record(slug: str, gate: str) -> None:
+    """Only the `onay geri-al` step (no re-read): no record is a 409. Returning means the record is gone."""
     code, out, err = await _onay(["geri-al", film_arg(slug), "--kapi", gate])
     if code != 0:
         raise HTTPException(status_code=409, detail=skill_error(out, err))
+
+
+async def revoke(slug: str, gate: str) -> dict[str, Any]:
+    """Removes the director's storyboard or picture-lock record (`onay geri-al`) and returns the new gate state."""
+    await remove_record(slug, gate)
     return await read_approvals(slug)

@@ -176,7 +176,7 @@ def test_storyboard_kaldirma_gecmis_yazilamazsa_onay_kalir(slug, monkeypatch):
 
     def patla(*_a, **_k):
         raise OSError("disk dolu")
-    monkeypatch.setattr(rota._uretim_durum, "kilit_gecmisi_yaz", patla)
+    monkeypatch.setattr(rota._uretim_durum, "kilit_kaldir", patla)
     yol = _storyboard_kaydi(slug)
     r = client.delete(f"/api/projects/{slug}/approvals/storyboard")
     assert r.status_code == 500 and "kilit geçmişi" in r.json()["detail"].lower()
@@ -208,4 +208,32 @@ def test_storyboard_onayi_gecmis_temizlenemezse_uyari_doner(slug, monkeypatch):
     monkeypatch.setattr(rota, "approve", sahte_onay)
     monkeypatch.setattr(rota._uretim_durum, "kilit_gecmisi_yaz", patla)
     r = client.post(f"/api/projects/{slug}/approvals/storyboard", json={"note": "tahta dogru"})
+    assert r.status_code == 200 and r.json()["kilit_uyarisi"]
+
+
+# ---------------------------------------------------------------- tur 3: basarili geri almadan sonra gecmis silinmez
+def test_sb_geri_al_sonrasi_okuma_hatasi_gecmisi_silmez(slug, monkeypatch):
+    from fastapi import HTTPException
+
+    from gui.backend.routes import approvals as rota
+
+    async def okunamadi(_slug):
+        raise HTTPException(status_code=502, detail="Onay durumu okunamadi")
+    monkeypatch.setattr(rota, "read_approvals", okunamadi)
+    yol = _storyboard_kaydi(slug)
+    r = client.delete(f"/api/projects/{slug}/approvals/storyboard")
+    assert r.status_code == 200 and r.json()["geri_alindi"] == "storyboard"
+    assert "storyboard" not in json.loads(yol.read_text(encoding="utf-8"))["onaylar"]
+    gecmis = json.loads((ROOT / slug / "00_brief" / "kilit_gecmisi.json").read_text(encoding="utf-8"))
+    assert gecmis["kilit_1"]["kaldirildi"]
+
+
+def test_kilit_uyarisi_yanitta(slug, monkeypatch):
+    from gui.backend.routes import approvals as rota
+
+    def patla(*_a, **_k):
+        raise OSError("disk dolu")
+    monkeypatch.setattr(rota._uretim_durum, "kilit_gecmisi_yaz", patla)
+    _kurgu(slug)
+    r = client.post(f"/api/projects/{slug}/approvals/picture-lock", json={"note": "k"})
     assert r.status_code == 200 and r.json()["kilit_uyarisi"]

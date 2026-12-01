@@ -236,3 +236,40 @@ def test_hata_nedeni_ham_ingilizce_metin_icermez(film):
     (film / "onaylar.json").write_text("[]", encoding="utf-8")
     d = _uretim_durum.hesapla(film)
     assert d["hatalar"] and all("(" not in h and "Error" not in h for h in d["hatalar"])
+
+
+# ---------------------------------------------------------------- tur 3: yaris ve paylasilan okuyucu
+def test_geri_yukleme_yalniz_kendi_yazdigimiz_deger_duruyorsa(film):
+    yol = film / "00_brief" / "kilit_gecmisi.json"
+    yol.write_text(json.dumps({"kilit_1": {"kaldirildi": "eski"}}), encoding="utf-8")
+    onceki, yazilan = _uretim_durum.kilit_kaldir(film, "kilit_1")
+    assert onceki == {"kaldirildi": "eski"} and yazilan["kaldirildi"]
+    _uretim_durum.kilit_gecmisi_yaz(film, "kilit_1", False)          # araya giren POST storyboard anahtari sildi
+    _uretim_durum.kilit_gecmisi_geri_yukle(film, "kilit_1", onceki, yazilan)
+    assert "kilit_1" not in json.loads(yol.read_text(encoding="utf-8"))
+    onceki, yazilan = _uretim_durum.kilit_kaldir(film, "kilit_1")
+    _uretim_durum.kilit_gecmisi_geri_yukle(film, "kilit_1", onceki, yazilan)
+    assert "kilit_1" not in json.loads(yol.read_text(encoding="utf-8"))
+
+
+def test_bicimi_bozuk_gecmis_studio_da_kaldirilmis_sayilir(film):
+    (film / "00_brief" / "kilit_gecmisi.json").write_text(json.dumps({"kilit_1": "evet"}), encoding="utf-8")
+    d = _uretim_durum.hesapla(film)
+    assert d["kilit_1"]["durum"] == "kaldirildi" and d["kilit_2"]["durum"] == "yok"
+    assert any("Kilit geçmişi" in h and "okunamadı" in h for h in d["hatalar"])
+
+
+def test_bozuk_gecmis_dosyasi_studio_da_kaldirilmis_sayilir(film):
+    (film / "00_brief" / "kilit_gecmisi.json").write_text("{bozuk", encoding="utf-8")
+    d = _uretim_durum.hesapla(film)
+    assert d["kilit_1"]["durum"] == "kaldirildi" and d["kilit_2"]["durum"] == "kaldirildi"
+    assert any("Kilit geçmişi" in h for h in d["hatalar"])
+
+
+def test_okuyucu_pilotla_ayni(film):
+    import oto
+    yol = film / "00_brief" / "kilit_gecmisi.json"
+    for metin in ("{bozuk", "[]", json.dumps({"kilit_1": "x"}), json.dumps({"kilit_1": {}}),
+                  json.dumps({"kilit_1": {"kaldirildi": "t"}}), json.dumps({})):
+        yol.write_text(metin, encoding="utf-8")
+        assert _uretim_durum.kilit_gecmisi_durumu(film, "kilit_1")[0] == oto._kilit1_durumu(film), metin

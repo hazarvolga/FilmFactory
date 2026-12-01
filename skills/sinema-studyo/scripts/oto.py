@@ -42,6 +42,7 @@ import _oto_kritik  # noqa: E402
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
 import _tarif  # noqa: E402
+import _uretim_durum  # noqa: E402  (KILIT 1 gecmisi: Studio ile ayni okuyucu)
 from _ses_zaman import belirgin_tepe, ses_yeniden_yerlestir  # noqa: E402
 
 VIDEO_UZANTI = frozenset({".mp4", ".mov", ".mkv"})
@@ -2213,21 +2214,7 @@ def _kilit1_durumu(film):
     """KILIT 1 kaldirma kaydi: None (kaldirilmadi) | 'kaldirildi' | 'okunamadi'. Kayit: 00_brief/kilit_gecmisi.json
     (yazan: Studio DELETE ucu; yeniden onay anahtari siler). DOSYA YOK = kaldirilmadi (eski filmler). Dosya var ama
     okunamiyor ya da bicimi bozuk = guvenli taraf: kaldirilmis sayilir (pilot otomatik onay yazmaz)."""
-    yol = Path(film) / "00_brief" / "kilit_gecmisi.json"
-    if not yol.exists():
-        return None
-    try:
-        gecmis = json.loads(yol.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return "okunamadi"
-    if not isinstance(gecmis, dict):
-        return "okunamadi"
-    k = gecmis.get("kilit_1")
-    if k is None:
-        return None
-    if not isinstance(k, dict):
-        return "okunamadi"
-    return "kaldirildi" if k.get("kaldirildi") else "okunamadi"
+    return _uretim_durum.kilit_gecmisi_durumu(film, "kilit_1")[0]
 
 
 def _kilit1_kaldirildi(film):
@@ -2466,6 +2453,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             hata_msg = _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar)
             if hata_msg:
                 return 1, _hata_kaydet(film, "h3_cekim", hata_msg, calistirilan, uyarilar)
+            # ikinci denetim: kod/Blender surerken KILIT 1 kaldirildiysa H3'e gecilmez (kilit duruyorsa sira degismez)
+            if _kilit1_bekliyor(film) and list((film / "03_previz").glob("storyboard_p*.png")):
+                return 0, _kilit1_duraklat(film, calistirilan, uyarilar)
             (mlx_bosalt_fn or _mlx_bosalt)()
             args = [str(film), "--katman", katman, "--adim", str(adim_val), "--yeniden-dene", str(yeniden_dene)]
             rc, out, err = runner_fn("cekim", args)

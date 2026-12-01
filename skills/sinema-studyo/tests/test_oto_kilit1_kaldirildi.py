@@ -167,3 +167,26 @@ def test_adim_otomatik_onay_kaldirilan_kilidi_geri_yazmaz(tmp_path):
     assert any(k == "storyboard" and a[0] == "tahta" for k, a in calls)
     assert _otomatik_onaylar(calls) == []
     assert oto.KILIT1_UYARI in rapor["uyarilar"]
+
+
+def test_kod_sirasinda_kaldirilan_kilit_h3_oncesi_yakalanir(tmp_path):
+    film = _durak2_filmi(tmp_path)
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    sl["shots"].append({"id": "sc01_sh02", "engine": "kod", "duration_s": 3.0})
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
+    (film / "onaylar.json").write_text(json.dumps({"onaylar": {"storyboard": {"ozet": "x", "kaynak": "yonetmen"}}}),
+                                       encoding="utf-8")
+    calls = []
+
+    def run(komut, args):
+        calls.append((komut, list(args)))
+        if komut == "kod" and "--yazi" not in args:          # yonetmen kod cekimi surerken KILIT 1'i kaldirdi
+            (film / "onaylar.json").write_text(json.dumps({"onaylar": {}}), encoding="utf-8")
+            _kaldir(film)
+        return 0, "ok", ""
+
+    rc, rapor = oto.baslat(film, durak=2, calistir=run, katman="taslak", mlx_bosalt_fn=lambda: None)
+    assert rc == 0
+    assert [k for k, _ in calls if k == "kod"]
+    assert not [k for k, _ in calls if k == "cekim"] and _otomatik_onaylar(calls) == []
+    assert oto.KILIT1_UYARI in rapor["uyarilar"]

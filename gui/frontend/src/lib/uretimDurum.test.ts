@@ -58,6 +58,15 @@ describe('uretimDurum istemcisi', () => {
     await storyboardOnayiVer('film', 'tahta doğru');
     expect(apiFetch).toHaveBeenCalledWith('/api/projects/film/approvals/storyboard', { method: 'POST', body: JSON.stringify({ note: 'tahta doğru' }) });
   });
+
+  it('kilit uyarısını döndürür, yoksa null', async () => {
+    apiFetch.mockResolvedValueOnce({ kilit_uyarisi: 'geçmiş yazılamadı' });
+    expect(await storyboardOnayiVer('film', 'n')).toEqual({ kilitUyarisi: 'geçmiş yazılamadı' });
+    apiFetch.mockResolvedValueOnce({});
+    expect(await pictureLockVer('film', 'n')).toEqual({ kilitUyarisi: null });
+    apiFetch.mockResolvedValueOnce({ kilit_uyarisi: 'x' });
+    expect(await pictureLockKaldir('film')).toEqual({ kilitUyarisi: 'x' });
+  });
 });
 
 describe('useUretimDurum', () => {

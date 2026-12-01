@@ -46,17 +46,27 @@ export function muzikModuYaz(slug: string, mod: MuzikModu): Promise<UretimDurum>
   });
 }
 
+/** Onay kaydedildi ama kilit geçmişi yazılamadıysa sunucunun uyarısı (yoksa null); arayüz bunu gösterebilir. */
+export interface KilitYaniti {
+  kilitUyarisi: string | null;
+}
+
+function kilitYaniti(govde: { kilit_uyarisi?: unknown } | null | undefined): KilitYaniti {
+  const u = govde?.kilit_uyarisi;
+  return { kilitUyarisi: typeof u === 'string' && u ? u : null };
+}
+
 /** KİLİT 2: yönetmenin kendi sözüyle picture lock (not boşsa sunucu 422 döner). */
-export async function pictureLockVer(slug: string, not: string): Promise<void> {
-  await apiFetch<unknown>(`/api/projects/${encodeURIComponent(slug)}/approvals/picture-lock`, {
+export async function pictureLockVer(slug: string, not: string): Promise<KilitYaniti> {
+  return kilitYaniti(await apiFetch<{ kilit_uyarisi?: unknown }>(`/api/projects/${encodeURIComponent(slug)}/approvals/picture-lock`, {
     method: 'POST',
     body: JSON.stringify({ note: not }),
-  });
+  }));
 }
 
 /** KİLİT 2'yi kaldırır (alt adımlar eskimiş görünür). */
-export async function pictureLockKaldir(slug: string): Promise<void> {
-  await apiFetch<unknown>(`/api/projects/${encodeURIComponent(slug)}/approvals/picture-lock`, { method: 'DELETE' });
+export async function pictureLockKaldir(slug: string): Promise<KilitYaniti> {
+  return kilitYaniti(await apiFetch<{ kilit_uyarisi?: unknown }>(`/api/projects/${encodeURIComponent(slug)}/approvals/picture-lock`, { method: 'DELETE' }));
 }
 
 /** KİLİT 1'i (storyboard onayını) kaldırır. */
@@ -65,11 +75,11 @@ export async function storyboardOnayiKaldir(slug: string): Promise<void> {
 }
 
 /** KİLİT 1: mevcut storyboard onay ucu, yönetmenin kendi sözüyle. */
-export async function storyboardOnayiVer(slug: string, not: string): Promise<void> {
-  await apiFetch<unknown>(`/api/projects/${encodeURIComponent(slug)}/approvals/storyboard`, {
+export async function storyboardOnayiVer(slug: string, not: string): Promise<KilitYaniti> {
+  return kilitYaniti(await apiFetch<{ kilit_uyarisi?: unknown }>(`/api/projects/${encodeURIComponent(slug)}/approvals/storyboard`, {
     method: 'POST',
     body: JSON.stringify({ note: not }),
-  });
+  }));
 }
 
 /**

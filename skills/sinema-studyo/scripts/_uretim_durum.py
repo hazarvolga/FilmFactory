@@ -116,11 +116,6 @@ def muzik_modu_yaz(film, mod):
 
 
 # ---------------------------------------------------------------- kilit gecmisi
-def _kilit_gecmisi_oku(film):
-    veri = _json(Path(film) / KILIT_GECMISI_REL, {})
-    return veri if isinstance(veri, dict) else {}
-
-
 def _gecmis_degistir(film, kilit, yeni_deger_fn):
     """Kilit altinda oku-degistir-yaz. yeni_deger_fn(onceki_kayit) -> yeni kayit (None: anahtar silinir).
     Bozuk dosya once `<ad>.<zaman>.bak` olarak yedeklenir, sonra ayni kilit altinda temiz yeniden yazilir. Onceki kaydi doner."""
@@ -137,9 +132,20 @@ def _gecmis_degistir(film, kilit, yeni_deger_fn):
         gecmis = gecmis if isinstance(gecmis, dict) else {}
         onceki = gecmis.get(kilit)
         yeni = yeni_deger_fn(onceki)
+        if yeni is _KORU:
+            return onceki
         digerleri = {k: v for k, v in gecmis.items() if k != kilit}
         _ortak.json_yaz(yol, digerleri if yeni is None else {**digerleri, kilit: yeni})
     return onceki
+
+
+_KORU = object()  # yeni_deger_fn bunu donerse dosyaya dokunulmaz
+
+
+def kilit_kaldir(film, kilit):
+    """Kaldirma anini yazar; (onceki_kayit, yazilan_kayit) doner (geri alma yalniz yazilan hala duruyorsa yapilir)."""
+    yazilan = {"kaldirildi": _kapi.simdi()}
+    return _gecmis_degistir(film, kilit, lambda _o: yazilan), yazilan
 
 
 def kilit_gecmisi_yaz(film, kilit, kaldirildi):
@@ -147,17 +153,44 @@ def kilit_gecmisi_yaz(film, kilit, kaldirildi):
     Onceki kaydi doner (geri alma icin); dosya yokken False hicbir sey yazmaz."""
     if kilit in KILITLER and not kaldirildi and not (Path(film) / KILIT_GECMISI_REL).is_file():
         return None
-    return _gecmis_degistir(film, kilit, lambda _o: {"kaldirildi": _kapi.simdi()} if kaldirildi else None)
+    if kaldirildi:
+        return kilit_kaldir(film, kilit)[0]
+    return _gecmis_degistir(film, kilit, lambda _o: None)
 
 
-def kilit_gecmisi_geri_yukle(film, kilit, onceki):
-    """Basarisiz bir kaldirmanin ardindan anahtari onceki degerine dondurur (onceki None ise anahtar silinir)."""
-    _gecmis_degistir(film, kilit, lambda _o: onceki)
+def kilit_gecmisi_geri_yukle(film, kilit, onceki, yazilan=None):
+    """Basarisiz bir kaldirmanin ardindan anahtari onceki degerine dondurur (onceki None ise anahtar silinir).
+    `yazilan` verilirse yalniz bugunku deger hala o ise geri yukler (araya giren bir onay/kaldirma ezilmez)."""
+    _gecmis_degistir(film, kilit, lambda simdi: onceki if yazilan is None or simdi == yazilan else _KORU)
 
 
-def _kaldirilma(gecmis, kilit):
+KILIT_GECMISI_BOZUK = ("Kilit geçmişi (00_brief/kilit_gecmisi.json) okunamadı; kilit kaldırılmış sayıldı, "
+                       "otomatik onay yazılmaz. Storyboard'u yönetmen olarak onaylayın.")
+
+
+def kilit_gecmisi_durumu(film, kilit):
+    """Pilotla (oto._kilit1_durumu) paylasilan tek okuyucu: (None | 'kaldirildi' | 'okunamadi', zaman).
+    Dosya yok ya da anahtar yok = kaldirilmadi; dosya okunamiyor ya da kayit bicimi bozuk = guvenli taraf, kaldirilmis."""
+    yol = Path(film) / KILIT_GECMISI_REL
+    if not yol.exists():
+        return None, None
+    try:
+        gecmis = json.loads(yol.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "okunamadi", None
+    if not isinstance(gecmis, dict):
+        return "okunamadi", None
     k = gecmis.get(kilit)
-    return k.get("kaldirildi") if isinstance(k, dict) else None
+    if k is None:
+        return None, None
+    if isinstance(k, dict) and k.get("kaldirildi"):
+        return "kaldirildi", k["kaldirildi"]
+    return "okunamadi", None
+
+
+def _kaldirildi_satiri(film, kilit):
+    durum, zaman = kilit_gecmisi_durumu(film, kilit)
+    return _kilit_satiri("kaldirildi", zaman=zaman) if durum else _kilit_satiri("yok")
 
 
 def _kilit_satiri(durum, kayit=None, zaman=None):
@@ -166,22 +199,20 @@ def _kilit_satiri(durum, kayit=None, zaman=None):
     return {"durum": durum, "zaman": zaman or kayit.get("zaman"), "not": kayit.get("not"), "kaynak": kaynak}
 
 
-def _kilit_1(film, onaylar, gecmis):
+def _kilit_1(film, onaylar):
     kayit = onaylar.get("storyboard")
     if not isinstance(kayit, dict):
-        zaman = _kaldirilma(gecmis, "kilit_1")
-        return _kilit_satiri("kaldirildi", zaman=zaman) if zaman else _kilit_satiri("yok")
+        return _kaldirildi_satiri(film, "kilit_1")
     ozet = _tahta_ozeti(film)
     if ozet is None or kayit.get("ozet") != ozet:
         return _kilit_satiri("bayat", kayit)
     return _kilit_satiri("otomatik" if _kapi.onay_kaynagi(kayit) == "otomatik" else "ok", kayit)
 
 
-def _kilit_2(film, onaylar, gecmis):
+def _kilit_2(film, onaylar):
     kayit = onaylar.get("picture_lock")
     if not isinstance(kayit, dict):
-        zaman = _kaldirilma(gecmis, "kilit_2")
-        return _kilit_satiri("kaldirildi", zaman=zaman) if zaman else _kilit_satiri("yok")
+        return _kaldirildi_satiri(film, "kilit_2")
     return _kilit_satiri("ok" if kayit.get("ozet") == _kurgu_imzasi(film) else "bayat", kayit)
 
 
@@ -193,20 +224,17 @@ def _onaylar(film):
     return onaylar
 
 
-def _gecmis_guvenli(film):
-    """Bozuk gecmis dosyasi kilidi dusurmez: 'kaldirma kaydi yok' sayilir (fail-closed: eskimis uretmez)."""
-    try:
-        return _kilit_gecmisi_oku(film)
-    except ValueError:
-        return {}
-
-
 def _kilit_1_bolumu(film):
-    return _kilit_1(film, _onaylar(film), _gecmis_guvenli(film))
+    return _kilit_1(film, _onaylar(film))
 
 
 def _kilit_2_bolumu(film):
-    return _kilit_2(film, _onaylar(film), _gecmis_guvenli(film))
+    return _kilit_2(film, _onaylar(film))
+
+
+def _gecmis_hatalari(film):
+    """Kilit gecmisi okunamiyorsa (pilot bunu kaldirilmis sayar) yonetmene ayni anlamla soylenir."""
+    return [KILIT_GECMISI_BOZUK] if any(kilit_gecmisi_durumu(film, k)[0] == "okunamadi" for k in KILITLER) else []
 
 
 # ---------------------------------------------------------------- diger sinyaller
@@ -331,5 +359,5 @@ def hesapla(film):
         "tema_bayat": _bolum(film, "tema", _tema_bayat, hatalar),
         "miks": _bolum(film, "miks", _miks, hatalar),
         "lisans": _bolum(film, "lisans", _lisans, hatalar),
-        "hatalar": hatalar,
+        "hatalar": [*hatalar, *_gecmis_hatalari(film)],
     }
