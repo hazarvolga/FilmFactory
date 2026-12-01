@@ -22,7 +22,8 @@ interface Props {
   sekmeIstegi?: { tab: string; n: number } | null;
   /** Ton ve stil sekmesinin en üstünde gösterilen ek panel (Brief'in yaratıcı satırları). */
   tonPaneli?: ReactNode;
-  /** Gömülü kullanım (akış sayfası): kendi sekme şeridi gizlenir, yalnız `sekmeIstegi` sekmesi gösterilir. */
+  /** Gömülü kullanım (akış sayfası): tam şerit gizlenir. `sekmeIstegi` kuralsa yalnız kurallar; bir kimlik grubuysa
+   * şerit yalnız kimlik gruplarıyla çıkar (adımın hedefi varsayılan, seçim yerel durumda). */
   sekmeKilitli?: boolean;
 }
 
@@ -67,7 +68,11 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
   const d = data;
   const hasEntities = ENTITY_GROUPS.some((g) => Object.keys((d[g] as Json) || {}).length > 0);
   const kilitliTab = sekmeKilitli && sekmeIstegi && TABS.some((t) => t.id === sekmeIstegi.tab) ? (sekmeIstegi.tab as Tab) : null;
-  const tab: Tab = kilitliTab ?? userTab ?? (hasEntities ? 'characters' : 'rules');
+  const kimlikKilidi = kilitliTab !== null && ENTITY_GROUPS.includes(kilitliTab);
+  const tab: Tab = kimlikKilidi
+    ? (userTab && ENTITY_GROUPS.includes(userTab) ? userTab : kilitliTab)
+    : kilitliTab ?? userTab ?? (hasEntities ? 'characters' : 'rules');
+  const seritSekmeleri = !sekmeKilitli ? TABS : kimlikKilidi ? TABS.filter((t) => ENTITY_GROUPS.includes(t.id)) : [];
   const neverEn = async (tr: string) => {
     if (!tr.trim()) { emit({ ...d, kacinilacaklar: '', kacinilacaklar_en: '' }); return; }
     try {
@@ -84,8 +89,8 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
     <div className="brief-form">
       <ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
         onAcceptAll={() => setAutoToken((n) => n + 1)} />
-      {!sekmeKilitli && <nav className="sub-tabs" role="tablist" aria-label="Görsel dünya bölümleri" onKeyDown={onTablistKeyDown}>
-        {TABS.map((t) => (
+      {seritSekmeleri.length > 0 && <nav className="sub-tabs" role="tablist" aria-label={sekmeKilitli ? 'Kimlik grupları' : 'Görsel dünya bölümleri'} onKeyDown={onTablistKeyDown}>
+        {seritSekmeleri.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} tabIndex={rovingTabIndex(tab === t.id, true, false)} className={`sub-tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>
             {t.label}
             {t.id !== 'rules' && <span className="count">{Object.keys((d[t.id] as Json) || {}).length}</span>}
