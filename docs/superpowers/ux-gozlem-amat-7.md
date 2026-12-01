@@ -46,3 +46,21 @@ Silinmeden önceki oturumun istek satırları (zaman damgası yok, sıra korunuy
 
 ## Özet ve öneri
 - (oturum sonunda doldurulur)
+
+## Dilim 2 kabul turu (denetleyici, salt okunur gezinme)
+Tarih: 2026-12-01 · Yöntem: stüdyo yeniden başlatıldı (iş yoktu), yeni sekmede `#/film/amat-7/akis2`, 8 adım gezildi. Hiçbir kayıt, onay ya da üretim yapılmadı; kaydet/onay davranışları birim testleriyle doğrulandı, canlıda yalnız görünüm denetlendi.
+
+| Ölçüt | Sonuç | Kanıt |
+|---|---|---|
+| (a) Adımlar arası sayfa değişimi 0 | Geçti: 8 adımın hepsi `#/film/amat-7/akis2` içinde; Temel, Ton ve stil, Kadro ve mekânlar, Senaryo, Önizleme ve kilit, Kapılar gezildi, adres değişmedi | ekran görüntüleri |
+| Menü durumları | Geçti: 5 adım yapıldı (yeşil şerit), Senaryo kırmızı "sizden bekleniyor", 2 adım "sırada" | ekran görüntüsü |
+| (b) Gözlem 4: Senaryo yanlış sinopsis uyarısı | Geçti (Dilim 0): plan listesi girdisinde Senaryo adımında "Sahne ayrıntılarını yaz" ve sahne kartları açık, sinopsis ön koşulu yok | Senaryo adımı |
+| (b) Gözlem 11: "sahnelerden sonra kayboldum" | Geçti: kullanıcı başka sayfaya taşınmıyor; sıradaki adım kırmızı, "Şimdi · adım 6/8" ve alt çubukta "İleri / Şimdiki adıma dön" | Senaryo adımı |
+| (b) Gözlem 2: kayıt görünmüyor | Kısmen: Anlatım kaydı için Dilim 0 durum satırı gömülü formda; canlı kayıt yapılmadığı için gözle doğrulanmadı | birim test |
+| (b) Gözlem 6-7: GPU meşgul / Ton ve stil boş | Birim testle: 409 iletisi kim/süre/otomatik yeniden denenmez bilgisini taşıyor; canlı GPU çakışması üretilmedi | test |
+| (b) Gözlem 9: onay = ilerleme anahtarı | Geçti: Ton ve stil ve Senaryo adımlarında "Neyi onaylıyorsunuz" özeti, görünür not alanı ve "Not yok: onay notsuz kaydedilir." uyarısı | Senaryo ve Ton ve stil ekranı |
+| (d) Kayıt sonrası görünür geri bildirim | Birim testle (BriefForm durum satırı, onay kutusu, "Sıradaki adıma geçildi" iletisi) | testler |
+| (e) Boş onay açıkça işaretli | Geçti: "Not yok" uyarısı notsuz onayda görünür | ekran görüntüsü |
+| Sert kapı | Geçti: Kapılar adımında kilit açma sunulmuyor | Kapılar ekranı |
+
+Açık notlar: (1) Senaryo adımında onay kutusu, sahne ayrıntıları yazılmadan da "Onayla" gösteriyor ("17/17 sahnenin ayrıntısı yok" özeti yanında); sunucu bunu engellemiyor, yalnız görünürlük sağlandı. (2) Pilot GPU tutmuyorsa 5 sn yenileme çalışmaz; odak ve eylem sonrası okuma çalışır. (3) Kabul ölçütü (c) 5 saniye testi Hazar'ın gözüyle yapılacak.
