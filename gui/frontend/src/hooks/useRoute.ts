@@ -7,6 +7,8 @@ export type Route =
   | { page: 'film'; slug: string; stage: string };
 
 export const DEFAULT_STAGE = 'akis';
+/** Akış tek sayfa (opt-in, yeni görünüm). */
+export const AKIS_YENI_STAGE = 'akis2';
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);

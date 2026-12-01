@@ -15,6 +15,8 @@ import { RehberSeridi } from '../components/RehberSeridi';
 import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 import { PILOT_STORAGE_KEY, pilotToggleLabel, readShowPilot } from '../lib/pilotPref';
 import { tabInfo } from '../lib/stages';
+import { AKIS_YENI_STAGE } from '../hooks/useRoute';
+import { AkisSayfaGorunumu } from './AkisSayfa';
 import type { ProjectState, TelemetryData } from '../types';
 
 export const WORKSPACE_TABS = [
@@ -29,6 +31,8 @@ export const WORKSPACE_TABS = [
   { id: 'master', label: '4K Master' },
   { id: 'lisans', label: 'Lisans' },
 ];
+
+const SEKME_ADLARI: Record<string, string> = Object.fromEntries(WORKSPACE_TABS.map((t) => [t.id, t.label]));
 
 interface Props {
   slug: string;
@@ -106,6 +110,10 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
   const jobStarted = () => onJobsChanged();
   const tabActive = (id: string) => stage === id;
 
+  if (stage === AKIS_YENI_STAGE) {
+    return <AkisSayfaGorunumu slug={slug} sekmeAdlari={SEKME_ADLARI} />;
+  }
+
   return (
     <>
       <main className="workspace">
@@ -144,6 +152,9 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
             })}
           </div>
           <div className="actions-row" style={{ gap: 8 }}>
+            {stage === 'akis' && (
+              <a className="btn btn-ghost btn-sm" href={`#/film/${encodeURIComponent(slug)}/${AKIS_YENI_STAGE}`}>Yeni görünüm</a>
+            )}
             <div className="rec709-badge detail-only">
               <span>Rec.709 (bt709 · tv)</span><span>·</span><span>LOOK=0</span><span>·</span><span>-14 LUFS</span>
             </div>

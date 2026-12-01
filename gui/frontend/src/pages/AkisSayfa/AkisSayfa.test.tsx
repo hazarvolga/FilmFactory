@@ -1,0 +1,180 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { parseHash } from '../../hooks/useRoute';
+import { FilmWorkspace } from '../FilmWorkspace';
+import { AkisSayfaGorunumu } from './index';
+
+const adim = (id: string, ad: string, durum: string, sekme: string, ek: object = {}) => ({
+  id, ad, aciklama: `${ad} açıklaması`, durum, ozet: `${ad} özeti`, bagli_adimlar: [], sert_kapi: false,
+  kilit: 'sirali', hedef: { sekme, alt: 'x' }, eylem: 'Devam', onay: false, ...ek,
+});
+
+const SAYFA = {
+  adimlar: [
+    adim('temel', 'Temel bilgiler', 'yapildi', 'brief'),
+    adim('anlatim', 'Anlatım', 'yapildi', 'brief'),
+    adim('gorsel_kurallar', 'Ton ve stil', 'bekleniyor', 'mimari'),
+    adim('sahneler', 'Sahneler', 'eskimis', 'brief'),
+    adim('kimlikler', 'Kadro ve mekânlar', 'sirada', 'mimari'),
+    adim('senaryo', 'Senaryo', 'sirada', 'brief'),
+    adim('gorsel_kimlik', 'Önizleme ve kilit', 'sirada', 'mimari'),
+    adim('kapilar', 'Kapılar', 'sirada', 'lisans', { sert_kapi: true }),
+  ],
+  simdi: 'gorsel_kurallar', toplam: 8, yapilan: 2, kilit: { tumu_acik: false, kayitlar: [] },
+};
+
+type Cevap = { ok?: boolean; status?: number; govde: unknown };
+
+function stub(cevap: (url: string, init?: RequestInit) => Cevap = () => ({ govde: SAYFA })) {
+  const f = vi.fn(async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const c = url.endsWith('/state')
+      ? { govde: { title: 'f', aspect: '16:9', fps: 24, territory: ['TR'], gpu_hours_total: 0, gui_stages: [] } }
+      : url.endsWith('/akis') ? { govde: { film: 'f', adimlar: [], simdi: null, sonra: null, bitti: false, ilerleme: { yapildi: 0, toplam: 0 }, sonraki_ekran: { sekme: 'storyboard', ad: 'x' } } }
+        : cevap(url, init);
+    const ok = c.ok ?? true;
+    return { ok, status: c.status ?? (ok ? 200 : 500), statusText: '', text: async () => JSON.stringify(c.govde) } as Response;
+  });
+  vi.stubGlobal('fetch', f);
+  return f;
+}
+
+const menu = () => screen.findByRole('navigation', { name: 'Akış adımları' });
+
+describe('Akış tek sayfa kabuğu', () => {
+  it('menüde 8 adım, yalnız biri "sizden bekleniyor"; başlangıçta şimdiki adım seçili', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    const nav = await menu();
+    const dugmeler = within(nav).getAllByRole('button');
+    expect(dugmeler).toHaveLength(8);
+    expect(nav.querySelectorAll('.d-bekleniyor')).toHaveLength(1);
+    expect(within(nav).getAllByText(/sizden bekleniyor/i)).toHaveLength(1);
+    const secili = dugmeler.filter((d) => d.getAttribute('aria-current') === 'step');
+    expect(secili).toHaveLength(1);
+    expect(secili[0]).toHaveTextContent('Ton ve stil');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Ton ve stil');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Ton ve stil açıklaması');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 3/8');
+  });
+
+  it('yapıldı adımında görünür yazı yok ama durum ekran okuyucuya söylenir', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    const temel = within(await menu()).getByRole('button', { name: /Temel bilgiler/ });
+    expect(temel).toHaveClass('d-yapildi');
+    expect(temel).toHaveAccessibleName(/yapıldı/i);
+  });
+
+  it('eskimiş adım turuncu durum sınıfını taşır', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    const sahneler = within(await menu()).getByRole('button', { name: /Sahneler/ });
+    expect(sahneler).toHaveClass('d-eskimis');
+    expect(sahneler).toHaveTextContent(/eskimiş/i);
+  });
+
+  it('sırada adım seçilince neden ve "Kilidi aç" görünür; başlıkta durum etiketi', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Sırada · adım 6/8');
+    expect(screen.getByTestId('akis-baslik')).not.toHaveTextContent('Şimdi');
+    expect(screen.getByText(/Önce: Ton ve stil/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kilidi aç' })).toBeInTheDocument();
+  });
+
+  it('sert kapı adımında kilit açma sunulmaz', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Kapılar/ }));
+    expect(screen.queryByRole('button', { name: 'Kilidi aç' })).toBeNull();
+    expect(screen.getByText(/sert kapı/i)).toBeInTheDocument();
+  });
+
+  it('kilit açma boş gerekçeyle gönderilmez; gerekçeyle PUT gider', async () => {
+    const f = stub((url, init) => (init?.method === 'PUT' ? { govde: SAYFA } : { govde: SAYFA }));
+    render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Kilidi aç' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Gerekçeyle aç' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/gerekçe/i);
+    const putVar = () => f.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method === 'PUT');
+    expect(putVar()).toBe(false);
+    await userEvent.type(screen.getByLabelText(/Kilidi açma gerekçesi/), '  sahneleri önceden görmek istiyorum ');
+    await userEvent.click(screen.getByRole('button', { name: 'Gerekçeyle aç' }));
+    const put = f.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === 'PUT');
+    expect(put).toBeDefined();
+    expect(String(put![0])).toBe('/api/projects/f/akis-kilit');
+    expect(JSON.parse(String((put![1] as RequestInit).body))).toEqual({ adim: 'senaryo', acik: true, neden: 'sahneleri önceden görmek istiyorum' });
+  });
+
+  it('çalışma alanı özet ve eski ekrana bağlantı gösterir; alt çubuk şimdiki adıma döndürür', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Kadro ve mekânlar/ }));
+    expect(screen.getByText('Kadro ve mekânlar özeti')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Eski ekranda aç/ })).toHaveAttribute('href', '#/film/f/mimari');
+    const cubuk = screen.getByTestId('akis-aksiyon');
+    await userEvent.click(within(cubuk).getByRole('button', { name: /Şimdiki adıma dön/ }));
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 3/8');
+    await userEvent.click(within(cubuk).getByRole('button', { name: /İleri: Sahneler/ }));
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Eskimiş · adım 4/8');
+    await userEvent.click(within(cubuk).getByRole('button', { name: /Geri: Ton ve stil/ }));
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 3/8');
+  });
+
+  it('yüklenirken ve hata olunca Türkçe ileti gösterir', async () => {
+    stub(() => ({ ok: false, status: 500, govde: { detail: 'sunucu düştü' } }));
+    render(<AkisSayfaGorunumu slug="f" />);
+    expect(screen.getByText(/Akış yükleniyor/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Akış yüklenemedi: sunucu düştü/);
+    expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeInTheDocument();
+  });
+
+  it('yenilemede hata olursa önceki veri korunur ve uyarı gösterilir', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let n = 0;
+      stub(() => (n++ === 0 ? { govde: SAYFA } : { ok: false, status: 500, govde: { detail: 'bağlantı koptu' } }));
+      render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await act(async () => { window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(5100); });
+      expect(await screen.findByRole('alert')).toHaveTextContent('Güncel durum alınamadı: bağlantı koptu');
+      expect(screen.getByRole('navigation', { name: 'Akış adımları' })).toBeInTheDocument();
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Ton ve stil');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('"Eski görünüm" bağlantısı eski akışa gider', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    await menu();
+    expect(screen.getByRole('link', { name: 'Eski görünüm' })).toHaveAttribute('href', '#/film/f/akis');
+  });
+});
+
+describe('Akış tek sayfa rotası', () => {
+  const ws = (stage: string) => render(<FilmWorkspace slug="f" stage={stage} onStage={vi.fn()} telemetry={null}
+    notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
+
+  it('#/film/f/akis2 yeni sayfayı açar', async () => {
+    expect(parseHash('#/film/f/akis2')).toEqual({ page: 'film', slug: 'f', stage: 'akis2' });
+    stub();
+    ws('akis2');
+    expect(await menu()).toBeInTheDocument();
+    expect(screen.queryByRole('tablist', { name: 'Film adımları' })).toBeNull();
+    expect(screen.queryByText(/Bu adim icin ekran yok/)).toBeNull();
+  });
+
+  it('#/film/f/akis eski sayfayı açar ve "Yeni görünüm" bağlantısı verir', async () => {
+    stub();
+    ws('akis');
+    expect(await screen.findByRole('tablist', { name: 'Film adımları' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Akış adımları' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Yeni görünüm' })).toHaveAttribute('href', '#/film/f/akis2');
+  });
+});
