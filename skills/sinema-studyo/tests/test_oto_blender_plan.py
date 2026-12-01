@@ -263,8 +263,14 @@ def test_durum_h3_plani_var_alani_arayuzun_H3_ifadelerini_surer(tmp_path):
 
 def _gecis_sert_rapor(monkeypatch):
     klip = lambda: [{"shot": "sc01_sh01", "take": "t1.mp4"}, {"shot": "sc01_sh02", "take": "t2.mp4"}]  # noqa: E731
-    monkeypatch.setattr(oto._gecis, "planla_ve_uygula", lambda film, klipler, fps: (
-        klipler, [{"kimden": "sc01_sh01", "kime": "sc01_sh02", "skor": 0.08, "onceki_skor": 0.08, "uygulandi": False, "sert": True}]))
+
+    def sahte(film, klipler, fps, elle=None):
+        kayit = {"kimden": "sc01_sh01", "kime": "sc01_sh02", "skor": 0.08, "onceki_skor": 0.08, "uygulandi": False, "sert": True}
+        if (elle or {}).get("sc01_sh02"):          # gercek davranis: acik tercihte eslestirme atlanir, sert isareti yazilmaz
+            kayit = {**kayit, "sert": False, "skor": 0.0, "onceki_skor": 0.0, "elle": elle["sc01_sh02"]}
+        return klipler, [kayit]
+
+    monkeypatch.setattr(oto._gecis, "planla_ve_uygula", sahte)
     return klip
 
 

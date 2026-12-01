@@ -405,12 +405,15 @@ def _brief_kurgu_onerileri(film_dir: Path, cont: dict[str, Any], gecis_veri: dic
         secili = _stil.stil_oner(ton, sure)
         nedeni = f"Brief tonu/süresine göre önerildi ({ton or sure or 'varsayılan'})"
 
-    sert_sayisi = sum(1 for g in (gecis_veri.get("gecisler") or []) if g.get("sert"))
-    gecis_onerisi = (
-        f"Dissolve 0.25 sn ({sert_sayisi} sert açı geçişinde otomatik uygulandı)"
-        if sert_sayisi
-        else "Kesme (Cut) — açı uyumu yüksek"
-    )
+    gecisler = [g for g in (gecis_veri.get("gecisler") or []) if isinstance(g, dict)]
+    sert_sayisi = sum(1 for g in gecisler if g.get("sert"))
+    elle = [g.get("elle") for g in gecisler if g.get("elle")]      # yonetmenin plan basina acik gecis tercihi (olculmus skor yok)
+    if sert_sayisi:
+        gecis_onerisi = f"Dissolve 0.25 sn ({sert_sayisi} sert açı geçişinde otomatik uygulandı)"
+    elif elle:
+        gecis_onerisi = f"Elle seçildi: {', '.join(sorted(set(elle)))} ({len(elle)} geçiş; kare eşleştirmesi yapılmadı)"
+    else:
+        gecis_onerisi = "Kesme (Cut) — açı uyumu yüksek"
     grade = str(cont.get("grade_lock") or "").strip()
     capture = str(cont.get("capture_lock") or "").strip()
     renk_notu = grade or capture or "Temiz Rec.709 (LOOK=0 — DaVinci Resolve renk düzenlemesine hazır)"

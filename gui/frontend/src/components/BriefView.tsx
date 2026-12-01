@@ -286,7 +286,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
     requestAnimationFrame(() => {
       setTimeout(() => {
         const el = document.getElementById(target);
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
         (el as HTMLElement | null)?.focus();
       }, 30);
     });

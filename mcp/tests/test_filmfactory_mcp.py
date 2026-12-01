@@ -410,3 +410,10 @@ def test_polyhaven_ara_ve_ice_aktar(monkeypatch: pytest.MonkeyPatch):
     assert calls[0]["params"] == {"tur": "texture", "sorgu": "wood", "kategori": "", "limit": 5}
     assert (calls[1]["method"], calls[1]["path"]) == ("POST", "/api/projects/f/polyhaven/import")
     assert calls[1]["json_body"] == {"asset_id": "kloofendal", "tur": "hdri", "cozunurluk": "4k"}
+
+
+def test_plan_ayarla_gecis_gonderir(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.plan_ayarla("film-x", "sc01_sh02", gecis="kesme")
+    assert calls[0]["json_body"] == {"gecis": "kesme"}

@@ -150,6 +150,8 @@ export interface ShotItem {
   size: string;
   angle: string;
   move: string;
+  /** Önceki plana geçiş: "kesme" | "dissolve" | boş (otomatik). */
+  gecis?: string;
   duration_s: number;
   purpose: string;
   emotion: string;

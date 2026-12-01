@@ -327,6 +327,7 @@ def update_shot_meta(
     yazi: dict[str, Any] | None = None,
     duration_s: float | None = None,
     kamera: dict[str, str] | None = None,
+    gecis: str | None = None,
 ) -> dict[str, Any]:
     """Updates per-shot engine (h3|kod|blender), kod_sablon, and/or continuity links (location, props, characters) atomically in shotlist.json."""
     film_dir = get_project_dir(slug)
@@ -402,6 +403,14 @@ def update_shot_meta(
         if alan in ("size", "angle", "move"):
             target[alan] = " ".join(str(deger).split())
 
+    if gecis is not None:     # onceki plana gecis: "kesme" | "dissolve" | "otomatik" (alan kalkar, pilot kare eslestirir)
+        if gecis not in ("kesme", "dissolve", "otomatik"):
+            raise HTTPException(status_code=422, detail=f"Gecersiz gecis: {gecis!r} (otomatik, kesme veya dissolve olmali).")
+        if gecis == "otomatik":
+            target.pop("gecis", None)
+        else:
+            target["gecis"] = gecis
+
     atomic_write_json(sl_path, sl)
     return {
         "ok": True,
@@ -418,6 +427,7 @@ def update_shot_meta(
         "size": target.get("size", ""),
         "angle": target.get("angle", ""),
         "move": target.get("move", ""),
+        "gecis": target.get("gecis", ""),
     }
 
 

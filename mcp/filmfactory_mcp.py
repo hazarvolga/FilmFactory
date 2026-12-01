@@ -254,6 +254,7 @@ def plan_ayarla(
     sahne3d: dict[str, Any] | None = None,
     yazi: dict[str, Any] | None = None,
     sure_s: float | None = None,
+    gecis: Literal["otomatik", "kesme", "dissolve"] | None = None,
 ) -> dict[str, Any]:
     """Bir planın üretim motorunu (`h3` AI, `kod` HTML Canvas veya `blender` headless Blender), kod şablonunu (`sahne3d` vb.) ve 3B sahne ayarlarını kaydeder.
 
@@ -276,6 +277,9 @@ def plan_ayarla(
     Yazı kenar üçte bire oturur, modelin üstüne binmez; boş sözlük `{}` yazıyı kaldırır. Metinde uzun tire olmaz.
 
     `sure_s` planın süresini saniye olarak ayarlar (0,5-120).
+
+    `gecis` ÖNCEKİ plana geçiştir: `kesme` (gerçek kesme, otomatik kırpma yok), `dissolve` (0,25 sn yumuşak geçiş) ya da
+    `otomatik` (varsayılan: kare benzerliğiyle eşleştirme; sert atlamada yumuşak geçiş).
     """
     payload: dict[str, Any] = {}
     if engine is not None:
@@ -288,8 +292,10 @@ def plan_ayarla(
         payload["yazi"] = yazi
     if sure_s is not None:
         payload["duration_s"] = sure_s
+    if gecis is not None:
+        payload["gecis"] = gecis
     if not payload:
-        raise ValueError("En az bir alan (engine, kod_sablon, sahne3d, yazi veya sure_s) verilmelidir.")
+        raise ValueError("En az bir alan (engine, kod_sablon, sahne3d, yazi, sure_s veya gecis) verilmelidir.")
     return _api("PATCH", f"/api/projects/{slug}/shots/{shot_id}/meta", json_body=payload, timeout=20.0)
 
 

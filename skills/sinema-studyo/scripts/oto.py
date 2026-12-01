@@ -1475,28 +1475,39 @@ def _olay_sfx_yurut(film, runner_fn, calistirilan, uyarilar):
         uyarilar.append("Olay efektleri uretilemedi: " + (err or out or f"cikis {rc}").strip()[-160:])
 
 
+def _gecis_tercihleri(film):
+    """shotlist `gecis` alani -> {plan_id: "kesme"|"dissolve"}; bos/"otomatik" = otomatik (eslestirme + gerekirse yumusak gecis)."""
+    ad = {"kesme": "kesme", "cut": "kesme", "hard-cut": "kesme", "dissolve": "dissolve"}
+    sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {}) or {}
+    return {x["id"]: ad[str(x.get("gecis") or "").strip().lower()] for x in sl.get("shots") or []
+            if isinstance(x, dict) and x.get("id") and str(x.get("gecis") or "").strip().lower() in ad}
+
+
 def _gecisleri_esle(film, klipler, fps):
     """Ardisik planlar arasinda kare benzerligiyle eslesen kesme/giris uygular; raporu 05_kurgu/gecis.json'a yazar.
     Sert gorunum atlamasi (fark >= 0.008) kalan kesmelere yumusak sinematik dissolve (0.25 sn) ekler.
+    Planin `gecis` alani "kesme"/"dissolve" ise o cift icin otomatik eslestirme/kirpma YAPILMAZ (sure korunur);
+    "dissolve" acikca 0.25 sn yumusak gecis ekler, "kesme" hicbir sey eklemez.
     Okunamayan videolarda klipler aynen kalir (hata rapora yazilir, pilot durmaz)."""
     film = Path(film)
+    elle = _gecis_tercihleri(film)
     try:
-        yeni, rapor = _gecis.planla_ve_uygula(film, klipler, fps)
+        yeni, rapor = _gecis.planla_ve_uygula(film, klipler, fps, elle=elle)
         sert_hedefler = set()
         for g in rapor or []:
+            if g.get("elle"):
+                continue
             skor = float((g.get("skor") if g.get("uygulandi") else g.get("onceki_skor")) or 0.0)
             if (g.get("sert") or skor >= 0.008) and g.get("kime"):
                 sert_hedefler.add(g["kime"])
-        # Planin `gecis` alani "kesme"/"cut" ise yonetmen gercek kesme ister: yumusak dissolve eklenmez.
-        kesme_isteyen = {x.get("id") for x in ((_json_oku_sessiz(film / "03_previz" / "shotlist.json", {}) or {}).get("shots") or [])
-                         if isinstance(x, dict) and str(x.get("gecis") or "").strip().lower() in ("kesme", "cut", "hard-cut")}
-        sert_hedefler -= kesme_isteyen
-        if sert_hedefler:
-            yeni = [dict(k) for k in yeni]
-            for idx in range(1, len(yeni)):
-                if yeni[idx].get("shot") in sert_hedefler and not yeni[idx].get("gecis"):
-                    yeni[idx]["gecis"] = "dissolve"
-                    yeni[idx]["gecis_sn"] = 0.25
+        yeni = [dict(k) for k in yeni]
+        for idx in range(1, len(yeni)):
+            hedef = yeni[idx].get("shot")
+            if yeni[idx].get("gecis"):
+                continue
+            if elle.get(hedef) == "dissolve" or hedef in sert_hedefler:
+                yeni[idx]["gecis"] = "dissolve"
+                yeni[idx]["gecis_sn"] = 0.25
         veri = {"gecisler": rapor}
     except Exception as e:  # cv2 yok / video okunamadi: kurgu yine de kurulur
         yeni, veri = klipler, {"gecisler": [], "hata": str(e)[:200]}
@@ -1927,7 +1938,12 @@ def _referans_kapisi(film, calistirilan, aktif=None):
     return son
 
 
-def _kapi_uyarilari(film, uyarilar, rapor_alani, asama):
+# Asamaya gore HENUZ var olmasi beklenmeyen kapi maddeleri: "engel" diye raporlanmaz (nedeni gercek eksik degil, sira henuz gelmedi).
+CEKIM_ONCESI_HENUZ_OLMAYAN = ("take_secimi", "edit_json", "teslim_master")
+KURGU_SONRASI_HENUZ_OLMAYAN = ("teslim_master",)
+
+
+def _kapi_uyarilari(film, uyarilar, rapor_alani, asama, haric=()):
     """Dalga B13: 4 uretim kapisini (yalniz okuma) degerlendirir; uyari/blok maddelerini `uyarilar`a ekler.
     ENGELLEMEZ: gercek zorlama `cekim` icindeki `_kapi` denetimlerinde kalir. h3_lisans_kabul ve --kapi-atla'ya dokunmaz."""
     try:
@@ -1937,6 +1953,8 @@ def _kapi_uyarilari(film, uyarilar, rapor_alani, asama):
         return None
     for ad in ("script_gate", "look_gate", "production_gate", "editorial_gate"):
         for m in (r.get(ad) or {}).get("maddeler", []):
+            if m.get("id") in haric:
+                continue
             if m.get("durum") in ("uyari", "blok"):
                 u = f"[kapilar:{asama}] {ad}/{m.get('id')} ({m['durum']}): {m.get('detay')}"
                 if u not in uyarilar:
@@ -2284,7 +2302,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         durdu = _durdur_kontrol(film, calistirilan)
         if durdu is not None:
             return 0, durdu
-        _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak2_cekim_oncesi")
+        _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak2_cekim_oncesi", haric=CEKIM_ONCESI_HENUZ_OLMAYAN)
         log = _take_log_satirlari(film)
         h3_shots = [s["id"] for s in shots if str(s.get("engine") or "h3").lower() == "h3"]
         h3_done = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == katman}
@@ -2329,7 +2347,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         miks_hata = _miks_yurut(film, runner_fn, calistirilan, uyarilar)
         if miks_hata:
             return 1, _hata_kaydet(film, "miks", miks_hata, calistirilan, uyarilar)
-        _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak2_kurgu_sonrasi")
+        _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak2_kurgu_sonrasi", haric=KURGU_SONRASI_HENUZ_OLMAYAN)
 
     elif durak == 3:
         plan3, src, hedef = _durak3_plan(film, boyut)

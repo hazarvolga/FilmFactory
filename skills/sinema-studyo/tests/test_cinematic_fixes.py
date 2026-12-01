@@ -105,7 +105,7 @@ def test_oto_gecisleri_esle_sert_atlamada_dissolve_ekler(tmp_path, monkeypatch):
         {"kimden": "sc01_sh01", "kime": "sc01_sh02", "sert": True, "uygulandi": True, "skor": 0.0095, "onceki_skor": 0.012},
         {"kimden": "sc01_sh02", "kime": "sc01_sh03", "sert": False, "uygulandi": True, "skor": 0.003, "onceki_skor": 0.004},
     ]
-    monkeypatch.setattr(oto._gecis, "planla_ve_uygula", lambda f, k, fps: (k, rapor))
+    monkeypatch.setattr(oto._gecis, "planla_ve_uygula", lambda f, k, fps, elle=None: (k, rapor))
 
     sonuc = oto._gecisleri_esle(film, klipler, 24)
     assert "gecis" not in sonuc[0]

@@ -61,6 +61,7 @@ class ShotMetaPatchRequest(BaseModel):
     size: str | None = Field(default=None, max_length=80)
     angle: str | None = Field(default=None, max_length=80)
     move: str | None = Field(default=None, max_length=120)
+    gecis: Literal["otomatik", "kesme", "dissolve"] | None = None    # onceki plana gecis: otomatik (kare eslestirme) | kesme | dissolve
 
 
 class KeyframeGenerateRequest(BaseModel):
@@ -152,6 +153,7 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         props=body.props,
         characters=body.characters,
         kamera={k: v for k, v in (("size", body.size), ("angle", body.angle), ("move", body.move)) if v is not None},
+        gecis=body.gecis,
     )
     return {**res, "storyboard": await _storyboard(slug)}
 

@@ -56,17 +56,33 @@ def karar(s, n_a):
     return {**s, "uygulandi": bool(iyilesti), "sert": (s["skor"] if iyilesti else s["onceki_skor"]) > ESIK_UYUM}
 
 
-def planla_ve_uygula(film, klipler, fps):
+def planla_ve_uygula(film, klipler, fps, elle=None):
     """klipler: [{shot, take, giris?, cikis?}] (take filme gore yol). Ardisik her cift icin eslesen kesme/giris bulunur,
-    iyilesenler klibin giris/cikis karesine yazilir (yeni liste doner). Rapor: gecis basina bir kayit."""
+    iyilesenler klibin giris/cikis karesine yazilir (yeni liste doner). Rapor: gecis basina bir kayit.
+    `elle`: {hedef_shot_id: "kesme"|"dissolve"}: yonetmenin plan basina ACIK gecis tercihi. Bu ciftte eslestirme yapilmaz,
+    klipler kirpilmaz (sure korunur); rapor kaydi `elle` alanini tasir."""
     film = Path(film)
-    kareler = [kucuk_kareler(film / k["take"]) for k in klipler]
+    elle = elle or {}
+    onbellek = {}
+
+    def kareler(i):
+        if i not in onbellek:
+            onbellek[i] = kucuk_kareler(film / klipler[i]["take"])
+        return onbellek[i]
+
     yeni = [dict(k) for k in klipler]
     rapor = []
     for i in range(len(yeni) - 1):
+        if elle.get(yeni[i + 1]["shot"]):
+            # Acik tercihte kare eslestirmesi OLCULMEZ: olculmeyen alanlar sahte 0 degil null (None) yazilir.
+            rapor.append({"kimden": yeni[i]["shot"], "kime": yeni[i + 1]["shot"], "onceki_skor": None, "skor": None,
+                          "uygulandi": False, "sert": False, "kesme_kare": None, "giris_kare": None,
+                          "elle": elle[yeni[i + 1]["shot"]]})
+            continue
         g_a = int(yeni[i].get("giris", 0))
-        a = kareler[i][g_a:int(yeni[i].get("cikis", len(kareler[i])))]
-        b = kareler[i + 1]
+        ka, kb = kareler(i), kareler(i + 1)
+        a = ka[g_a:int(yeni[i].get("cikis", len(ka)))]
+        b = kb
         if not a or not b:
             continue
         s = karar(en_iyi_gecis(a, b, fps), len(a))

@@ -162,3 +162,23 @@ def test_patch_shot_meta_engine_blender_kabul_edilir_unity_reddedilir():
         assert bad.status_code == 422 and "blender" in str(bad.json()["detail"])
     finally:
         client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"engine": eski})
+
+
+def test_patch_shot_meta_gecis_kesme_dissolve_otomatik_dogrulanir_ve_okuyucuya_yansir():
+    orig = SHOTLIST.read_text(encoding="utf-8")
+    sl = json.loads(orig)
+    sid = sl["shots"][0]["id"]
+    try:
+        r = client.patch(f"{BASE}/shots/{sid}/meta", json={"gecis": "kesme"})
+        assert r.status_code == 200 and r.json()["gecis"] == "kesme"
+        assert next(s for s in r.json()["storyboard"]["shots"] if s["id"] == sid)["gecis"] == "kesme"
+        assert next(s for s in json.loads(SHOTLIST.read_text(encoding="utf-8"))["shots"] if s["id"] == sid)["gecis"] == "kesme"
+        assert client.patch(f"{BASE}/shots/{sid}/meta", json={"gecis": "dissolve"}).json()["gecis"] == "dissolve"
+        # otomatik: alan kalkar (pilot kare eslestirmesine geri doner)
+        r = client.patch(f"{BASE}/shots/{sid}/meta", json={"gecis": "otomatik"})
+        assert r.status_code == 200 and r.json()["gecis"] == ""
+        assert "gecis" not in next(s for s in json.loads(SHOTLIST.read_text(encoding="utf-8"))["shots"] if s["id"] == sid)
+        bad = client.patch(f"{BASE}/shots/{sid}/meta", json={"gecis": "wipe"})
+        assert bad.status_code == 422
+    finally:
+        SHOTLIST.write_text(orig, encoding="utf-8")

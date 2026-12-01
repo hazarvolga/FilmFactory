@@ -11,6 +11,7 @@ import { useShotOrder } from '../hooks/useShotOrder';
 import { KeyframeGenerate } from './actions/KeyframeGenerate';
 import { ShotContinuityChips } from './actions/ShotContinuityChips';
 import { ShotEngineControls } from './actions/ShotEngineControls';
+import { ShotGecisSecici } from './actions/ShotGecisSecici';
 import { Select } from './ui/Select';
 
 interface Props {
@@ -515,6 +516,10 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                   notify={notify}
                   onUpdated={setData}
                 />
+
+                {(data?.shots || []).findIndex((x) => x.id === shot.id) > 0 && (
+                  <ShotGecisSecici slug={slug} shotId={shot.id} gecis={shot.gecis} notify={notify} onUpdated={setData} />
+                )}
 
                 {shot.engine !== 'blender' && (
                 <div className="gate-row">
