@@ -267,3 +267,29 @@ def test_onizleme_kapatilirsa_render_cagrilmaz(tmp_path, _onizleme_kaydedici):
     cikis.parent.mkdir(parents=True)
     cikis.write_bytes(b"glTF" + b"\x02" * 100)
     assert bko.glb_al(film, "nesne", "gemi", onizleme=False)["ok"] and _onizleme_kaydedici == []
+
+
+def test_cekim_plan_blendi_varsa_bos_sahne_yerine_onu_cizer(tmp_path):
+    film = _film(tmp_path)
+    blend = film / "03_previz" / "blender" / "sc01_sh01.blend"
+    blend.parent.mkdir(parents=True, exist_ok=True)
+    blend.write_bytes(b"BLEND")
+    gorulen = []
+
+    def sahte(cmd, job):
+        gorulen.append((cmd, job["scene_path"]))
+        kare_dizin = Path(job["frames_dir"])
+        kare_dizin.mkdir(parents=True, exist_ok=True)
+        for i in range(1, job["frame_count"] + 1):
+            (kare_dizin / f"frame_{i:05d}.png").write_bytes(b"\x89PNG")
+        return 0, "", ""
+
+    import pytest as _p
+    mp = _p.MonkeyPatch()
+    try:
+        mp.setattr(bko, "_kareleri_paketle", lambda d, h, fps: Path(h).write_bytes(b"mp4"))
+        bko.cekim(film, "sc01_sh01", onay=True, calistir=sahte, blender="/x/Blender", genislik=320, yukseklik=180)
+    finally:
+        mp.undo()
+    cmd, sahne = gorulen[0]
+    assert sahne == str(blend) and str(blend) in cmd

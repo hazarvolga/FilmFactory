@@ -151,6 +151,10 @@ def cekim(film, shot_id, motor="eevee", genislik=1920, yukseklik=1080, fps=24, o
           onay=False, codec="h264", calistir=None, blender=None):
     """Blender headless ile plani cizer; kareleri mp4'e paketler, 04_cekim/takes/ + take-log.csv'ye (katman=blender) yazar."""
     film = Path(film)
+    if not sahne:                       # plan .blend'i varsa onu cek (yoksa bos yedek sahne, koyu dunya ve yer tutucu kup)
+        plan_blend = film / "03_previz" / "blender" / f"{shot_id}.blend"
+        if plan_blend.is_file():
+            sahne = str(plan_blend)
     job = _job_kur(film, shot_id, motor, genislik, yukseklik, fps, ornek, kare, sahne)
     if not onay:
         raise ValueError(f"Agir GPU isi: onay gerekli. Tahmini sure ~{tahmin_dk(job)} dk ({job['frame_count']} kare, {motor}, "
