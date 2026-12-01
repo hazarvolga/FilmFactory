@@ -264,3 +264,65 @@ describe('tema.css seçili durum göstergeleri ve ortak yapı taşları', () => 
     expect(govde).not.toMatch(/box-shadow:\s*(?!none)/);
   });
 });
+
+// ---------- Görev 4: üst çubuk ve kabuk ----------
+describe('tema.css üst çubuk ve kabuk', () => {
+  const govde = (s: string) => kurallarIcin(s).map((k) => k.govde).join(';');
+
+  it.each([
+    '.topbar',
+    '.brand',
+    '.brand-mark',
+    '.main-nav .nav-btn',
+    '.main-nav .nav-btn.active',
+    '.telemetry-pill',
+    '.doctor-btn',
+    '.film-select',
+    '.film-select .ff-select-trigger',
+  ])('%s .tema-yeni altında tanımlı', (s) => {
+    expect(TEMA_SECICILER.has(`.tema-yeni ${s}`)).toBe(true);
+  });
+
+  it('üst çubuk en az 56px, düz, alt kenarlıklı ve sabit yükseklik yok', () => {
+    const g = govde('.topbar');
+    expect(g).toMatch(/min-height:\s*56px/);
+    expect(g).toMatch(/border-bottom:\s*1px solid var\(--border-subtle\)/);
+    expect(g).not.toMatch(/(^|;)\s*height:/);
+    expect(g).not.toMatch(/box-shadow:\s(?!none)/);
+  });
+
+  it('marka işareti düz kare ve gradyansız', () => {
+    const g = govde('.brand-mark');
+    expect(g).toMatch(/border-radius:\s*0/);
+    expect(g).toMatch(/background:\s*var\(--bg-elevated\)/);
+  });
+
+  it('aktif gezinme düğmesi saydam olmayan 3px amber alt şeridi taşır', () => {
+    const g = govde('.main-nav .nav-btn.active');
+    expect(g).toMatch(/border-bottom-color:\s*var\(--amber\)/);
+    expect(g).not.toMatch(/border-bottom-color:\s*transparent/);
+    expect(govde('.main-nav .nav-btn')).toMatch(/border-bottom:\s*3px solid transparent/);
+  });
+
+  it('durum etiketleri köşeli, noktayı ve yazıyı korur', () => {
+    for (const s of ['.telemetry-pill', '.doctor-btn']) {
+      expect(govde(s)).toMatch(/border-radius:\s*0/);
+    }
+    expect(govde('.telemetry-pill')).toMatch(/min-height:/);
+  });
+
+  it('film seçici düz ve gölgesiz', () => {
+    const g = govde('.film-select .ff-select-trigger');
+    expect(g).toMatch(/border-radius:\s*0/);
+    expect(g).toMatch(/box-shadow:\s*none/);
+  });
+
+  it('yeni bölümde gölge yalnız none, yarıçap yalnız 0', () => {
+    const kendi = TUM.filter((k) => tekSeciciler(k).some((s) => /^\.tema-yeni (\.topbar|\.brand|\.main-nav|\.telemetry-pill|\.doctor-btn|\.film-select)/.test(s)));
+    const metin = kendi.map((k) => k.govde).join(';');
+    const golgeler = [...metin.matchAll(/box-shadow:\s*([^;]+)/g)].map((m) => m[1].trim());
+    expect(golgeler.every((g) => g === 'none')).toBe(true);
+    const yaricaplar = [...metin.matchAll(/border(-[a-z]+)*-radius:\s*([^;]+)/g)].map((m) => m[2].trim());
+    expect(yaricaplar.every((y) => y === '0')).toBe(true);
+  });
+});

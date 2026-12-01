@@ -562,6 +562,64 @@
   font-weight: 600;
 }
 
+/* ---------- 10. Üst çubuk ve kabuk ---------- */
+/* Tek satır, düz yüzey, alt kenarlık. Yükseklik min-height ile verilir:
+   styles.css 640px altında height:auto ile sarar, sabit yükseklik bunu bozardı.
+   .app-shell satır düzeni (56px 1fr) styles.css'te kalır. Marka işareti
+   gradyansızlığı bölüm 5, yarıçap bölüm 2'dedir. */
+.tema-yeni .topbar {
+  min-height: 56px;
+  background: var(--bg-obsidian);
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
+.tema-yeni .brand {
+  border-radius: 0;
+}
+
+.tema-yeni .brand-mark {
+  border: 1px solid var(--amber);
+  box-shadow: none;
+}
+
+/* Gezinme: etkin sayfa = 3px amber alt şerit + açık zemin + koyu olmayan yazı.
+   Şerit her düğmede saydam durur, seçim değişince yükseklik kaymaz. */
+.tema-yeni .main-nav .nav-btn {
+  border-radius: 0;
+  border: 1px solid transparent;
+  border-bottom: 3px solid transparent;
+  padding-bottom: 4px;
+}
+
+.tema-yeni .main-nav .nav-btn.active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-bottom-color: var(--amber);
+}
+
+/* Ayrıntı düğmesi (aria-pressed): aynı şerit dili. */
+.tema-yeni .topbar-right .nav-btn[aria-pressed="true"] {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-bottom-color: var(--amber);
+}
+
+/* Durum etiketleri: köşeli, nokta + yazı korunur (renk tek başına taşımaz). */
+.tema-yeni .telemetry-pill,
+.tema-yeni .doctor-btn {
+  border-radius: 0;
+  min-height: 28px;
+  box-shadow: none;
+}
+
+/* Açık film seçici: düz tetikleyici. */
+.tema-yeni .film-select,
+.tema-yeni .film-select .ff-select-trigger {
+  border-radius: 0;
+  box-shadow: none;
+}
+
 /* ---------- 7. Azaltılmış hareket ---------- */
 /* Tek !important istisnası: bileşen düzeyindeki geçiş/animasyonları kullanıcı
    tercihine göre bastırmak için gerekli. İlerleme çubukları değerini yine
