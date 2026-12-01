@@ -151,7 +151,7 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
       </nav>}
 
       {tab === 'anlatim' && (anlatimPaneli ?? <p className="hint">Filminizi anlattığınız metin burada düzenlenir.</p>)}
-      {tab === 'senaryo' && story && <ScenarioTab slug={slug} story={story} apply={(s) => { apply(s); onChanged?.(); }} notify={notify} onAddEntity={onAddEntity} />}
+      {tab === 'senaryo' && story && <ScenarioTab slug={slug} story={story} apply={(s) => { apply(s); onChanged?.(); }} notify={notify} onAddEntity={onAddEntity} gomulu={sekmeKilitli} />}
       {tab === 'baglanti' && <LinksTab slug={slug} refreshKey={`${story?.senaryo.zaman}|${story?.senaryo.sahne}|${story?.senaryo.durum}`} onAddEntity={onAddEntity}
         senaryoDurum={story?.senaryo.durum ?? 'yok'} onGoContinuity={onGoContinuity} notify={notify} />}
       {tab !== 'sinopsis' ? null : <>

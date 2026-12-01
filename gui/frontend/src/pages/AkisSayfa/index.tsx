@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { akisKilitKapat, akisKilitYaz, useAkisSayfa, type AkisSayfa } from '../../lib/akisSayfa';
+import { akisKilitKapat, akisKilitTemizle, akisKilitYaz, useAkisSayfa, type AkisSayfa } from '../../lib/akisSayfa';
 import { AdimMenusu } from './AdimMenusu';
 import { AksiyonCubugu } from './AksiyonCubugu';
 import { BaslikSatiri } from './BaslikSatiri';
@@ -159,6 +159,8 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
 
   const kaydedildi = () => {
     onSaved();
+    // Kayıtla tamamlanan adımda eski kilit kaydı kalmasın (en iyi çaba; ilerleme mantığını etkilemez).
+    void akisKilitTemizle(slug).catch(() => undefined);
     void eylemBitti();
   };
 

@@ -11,12 +11,14 @@ interface Props {
   apply: (s: Story) => void;
   notify: (msg: string) => void;
   onAddEntity: (s: Suggestion) => void;
+  /** Akış tek sayfa içinde gömülü: onay arayüzü sayfanın OnayKutusu'dur, burada gösterilmez. */
+  gomulu?: boolean;
 }
 
 const TURLER: [keyof Scene, string][] = [['mekan', 'mekan'], ['saat', 'saat'], ['karakterler', 'karakter'], ['nesneler', 'nesne']];
 
 /** Screenplay as scene cards: linked entities as chips, the sound notes, a Turkish note to rewrite one scene. */
-export function ScenarioTab({ slug, story, apply, notify, onAddEntity }: Props) {
+export function ScenarioTab({ slug, story, apply, notify, onAddEntity, gomulu = false }: Props) {
   const [scenes, setScenes] = useState<Scene[]>(story.sahneler);
   const hazirlik = usePlanHazirlik(slug, `${story.senaryo.zaman}|${story.senaryo.sahne}`);
   const planHaritasi = useMemo(() => new Map((hazirlik?.planlar ?? []).map((p) => [p.id, p])), [hazirlik]);
@@ -165,7 +167,7 @@ export function ScenarioTab({ slug, story, apply, notify, onAddEntity }: Props) 
         ))}
       </div>
 
-      {d !== 'onayli' && d !== 'bayat' && !dirty && story.senaryo.detayli === story.senaryo.sahne && (
+      {!gomulu && d !== 'onayli' && d !== 'bayat' && !dirty && story.senaryo.detayli === story.senaryo.sahne && (
         <div className="approve-row">
           <AutoText value={approveNote} placeholder="Onay notu (kendi sözlerinizle): örn. 'akış ve sahneler doğru'" aria-label="Senaryo onay notu" onChange={(e) => setApproveNote(e.target.value)} />
           <button className="btn btn-primary btn-sm" disabled={!approveNote.trim() || !!busy}

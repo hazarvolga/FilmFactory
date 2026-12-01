@@ -724,3 +724,46 @@ describe('Canlı yenileme ve "Durum değişti" şeridi', () => {
     });
   });
 });
+
+describe('Son inceleme dalgası', () => {
+  const wsProps = { onStage: vi.fn(), telemetry: null, notify: vi.fn(), onJobsChanged: vi.fn() };
+  const briefOkumalari = (f: ReturnType<typeof stub>) => f.mock.calls.filter(([u, i]) => String(u).endsWith('/brief') && !(i as RequestInit | undefined)?.method).length;
+
+  it('FilmWorkspace akis2: OnayKutusu onayı sonrası gömülü BriefView yeniden yüklenir ve projeler güncellenir', async () => {
+    const f = stub();
+    const onProjectsChanged = vi.fn();
+    render(<FilmWorkspace slug="f" stage="akis2" {...wsProps} onProjectsChanged={onProjectsChanged} />);
+    await menu();
+    await waitFor(() => expect(briefOkumalari(f)).toBeGreaterThan(0));
+    const once = briefOkumalari(f);
+    await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(onProjectsChanged).toHaveBeenCalled());
+    await waitFor(() => expect(briefOkumalari(f)).toBeGreaterThan(once));
+  });
+
+  it('gömülü formdan kayıt tam bir kez /akis-kilit/temizle çağırır', async () => {
+    const temelSimdi = { ...SAYFA, simdi: 'temel', adimlar: SAYFA.adimlar.map((a) => (a.id === 'temel' ? { ...a, durum: 'bekleniyor' } : a)) };
+    const f = stub((_url, init) => (init?.method === 'PUT'
+      ? { govde: { brief: { brief_gate_error: '', h3_gate_error: '' }, state: { aspect: '16:9' } } }
+      : { govde: temelSimdi }));
+    const { container } = render(<AkisSayfaGorunumu slug="f" />);
+    await menu();
+    await userEvent.type(await screen.findByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ }), 'x');
+    container.querySelector<HTMLButtonElement>('[data-ornek="brief"] [data-testid="gomulu-kaydet"]')!.click();
+    await waitFor(() => expect(f.mock.calls.filter(([u]) => String(u).endsWith('/akis-kilit/temizle')).length).toBe(1));
+    expect(f.mock.calls.filter(([u, i]) => String(u).endsWith('/akis-kilit/temizle') && (i as RequestInit).method === 'POST')).toHaveLength(1);
+  });
+
+  it('film değişince önceki filmin adımları yeni slug altında hiç çizilmez', async () => {
+    const f = stub();
+    const props = { ...wsProps, onProjectsChanged: vi.fn() };
+    const { rerender } = render(<FilmWorkspace slug="f" stage="akis2" {...props} />);
+    await menu();
+    const ikincisi = vi.fn(async (input: string | URL, init?: RequestInit) => (
+      String(input).includes('/projects/g/akis-sayfa') ? new Promise<Response>(() => undefined) : f(input, init)));
+    vi.stubGlobal('fetch', ikincisi);
+    rerender(<FilmWorkspace slug="g" stage="akis2" {...props} />);
+    expect(screen.queryByRole('navigation', { name: 'Akış adımları' })).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Akış yükleniyor');
+  });
+});
