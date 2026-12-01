@@ -22,6 +22,8 @@ interface Props {
   sekmeIstegi?: { tab: string; n: number } | null;
   /** Ton ve stil sekmesinin en üstünde gösterilen ek panel (Brief'in yaratıcı satırları). */
   tonPaneli?: ReactNode;
+  /** Gömülü kullanım (akış sayfası): kendi sekme şeridi gizlenir, yalnız `sekmeIstegi` sekmesi gösterilir. */
+  sekmeKilitli?: boolean;
 }
 
 type Json = Record<string, unknown>;
@@ -38,7 +40,7 @@ const TABS: { id: Tab; label: string }[] = [
 const ENTITY_GROUPS: Tab[] = ['characters', 'locations', 'objects', 'time_of_day'];
 
 /** continuity.json as a cast gallery (cards with previews) plus advanced rules; unknown keys are kept as they are. */
-export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint, sekmeIstegi, tonPaneli }: Props) {
+export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint, sekmeIstegi, tonPaneli, sekmeKilitli = false }: Props) {
   const [autoToken, setAutoToken] = useState(0);
   const [userTab, setTab] = useState<Tab | null>(null);
   useEffect(() => {
@@ -64,7 +66,8 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
   if (!data) return raw;
   const d = data;
   const hasEntities = ENTITY_GROUPS.some((g) => Object.keys((d[g] as Json) || {}).length > 0);
-  const tab: Tab = userTab ?? (hasEntities ? 'characters' : 'rules');
+  const kilitliTab = sekmeKilitli && sekmeIstegi && TABS.some((t) => t.id === sekmeIstegi.tab) ? (sekmeIstegi.tab as Tab) : null;
+  const tab: Tab = kilitliTab ?? userTab ?? (hasEntities ? 'characters' : 'rules');
   const neverEn = async (tr: string) => {
     if (!tr.trim()) { emit({ ...d, kacinilacaklar: '', kacinilacaklar_en: '' }); return; }
     try {
@@ -81,14 +84,14 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
     <div className="brief-form">
       <ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
         onAcceptAll={() => setAutoToken((n) => n + 1)} />
-      <nav className="sub-tabs" role="tablist" aria-label="Görsel dünya bölümleri" onKeyDown={onTablistKeyDown}>
+      {!sekmeKilitli && <nav className="sub-tabs" role="tablist" aria-label="Görsel dünya bölümleri" onKeyDown={onTablistKeyDown}>
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} tabIndex={rovingTabIndex(tab === t.id, true, false)} className={`sub-tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>
             {t.label}
             {t.id !== 'rules' && <span className="count">{Object.keys((d[t.id] as Json) || {}).length}</span>}
           </button>
         ))}
-      </nav>
+      </nav>}
 
       <div hidden={tab === 'rules'} className="tab-pane">
         <CastGallery slug={slug} data={d} emit={emit} notify={notify} onSave={onSave} onReload={onReload} autoToken={autoToken}

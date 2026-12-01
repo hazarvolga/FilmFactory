@@ -26,6 +26,8 @@ interface Props {
   onKirli?: (kirli: boolean) => void;
   /** Yönlendirici akıştan derin bağlantı: hangi alt sekme açılsın (`n` her istekte artar). */
   acilis?: { alt: string; hikaye_sekmesi?: string; n: number } | null;
+  /** Akış sayfasına gömülü: başlık ve sekme şeritleri gizlenir, yalnız `acilis` ile seçilen bölüm gösterilir; Kaydet kalır. */
+  gomulu?: boolean;
 }
 
 interface BriefPayload {
@@ -41,6 +43,8 @@ interface BriefPayload {
 }
 
 type BriefTab = 'temel' | 'hikaye' | 'lisans';
+const isBriefTab = (x: string | undefined): x is BriefTab => x === 'temel' || x === 'hikaye' || x === 'lisans';
+const isHikayeSekme = (x: string | undefined): x is HikayeSekme => x === 'anlatim' || x === 'sinopsis' || x === 'senaryo' || x === 'baglanti';
 type BadgeTone = 'ok' | 'warn' | 'info' | 'muted';
 
 /** "Amaç (bu film ne işe yarayacak)" -> "Amaç": the chip names the field, the tooltip carries the sentence. */
@@ -52,8 +56,10 @@ const BRIEF_TABS: { id: BriefTab; label: string }[] = [
   { id: 'lisans', label: 'Yayın & Lisans' },
 ];
 
-export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilotChanged, onKirli, notify, acilis }: Props) {
-  const [activeTab, setActiveTab] = useState<BriefTab>('temel');
+export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilotChanged, onKirli, notify, acilis, gomulu = false }: Props) {
+  const [secilenTab, setActiveTab] = useState<BriefTab>('temel');
+  // Gömülü kipte etkin sekme adımın istediği bölümdür; kullanıcı sekme değiştiremez.
+  const activeTab: BriefTab = gomulu && isBriefTab(acilis?.alt) ? acilis.alt : secilenTab;
   const [briefMd, setBriefMd] = useState('');
   const [territoryText, setTerritoryText] = useState('TR');
   const [h3Accepted, setH3Accepted] = useState(false);
@@ -330,13 +336,13 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   if (mode === 'mimari') {
     return (
       <div>
-        <div className="view-header sticky-head">
-          <div>
+        <div className={gomulu ? undefined : 'view-header sticky-head'}>
+          {!gomulu && <div>
             <h1 className="view-title">Görsel dünya</h1>
             <p className="view-subtitle">
               Filmde hep aynı kalması gerekenler: kim, nerede, günün hangi saati ve nasıl bir kamera.
             </p>
-          </div>
+          </div>}
           <div className="actions-row">
             {(contDirty || briefDirty) && <span className="hint warn-text">Kaydedilmemiş değişiklik var</span>}
             <button className="btn btn-primary" onClick={() => { void handleSaveHepsi(); }} disabled={saving || !(contDirty || briefDirty)}>
@@ -346,7 +352,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
         </div>
         <ContinuityForm slug={slug} text={continuityText} onChange={setContinuityText} notify={notify}
           hasBrief={!!briefMd.trim()} onGoBrief={() => onMode('brief')} onSave={handleSaveContinuity} onReload={reloadContinuity}
-          aspectHint={aspectFromBrief(briefMd) || undefined} sekmeIstegi={acilis ? { tab: acilis.alt, n: acilis.n } : null}
+          aspectHint={aspectFromBrief(briefMd) || undefined} sekmeIstegi={acilis ? { tab: acilis.alt, n: acilis.n } : null} sekmeKilitli={gomulu}
           tonPaneli={briefFormu('ayrinti', false)} />
         <details className="panel" style={{ marginTop: 16 }} open={locationIds(continuityText).length > 0}>
           <summary>Gelişmiş: mekân master 3B seti, kat planı, Poly Haven</summary>
@@ -364,12 +370,22 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   const durumCumlesi = todo.length > 0 ? `${todo[0].text}.${todo.length > 1 ? ` (+${todo.length - 1} eksik daha)` : ''}`
     : (briefErr || h3Err) ? 'Çekim kapısı kapalı.'
       : briefDirty ? 'Kaydedilmemiş değişiklikler var.' : '';
+  const kilitliHikaye = gomulu && acilis && isHikayeSekme(acilis.hikaye_sekmesi) ? { tab: acilis.hikaye_sekmesi, n: acilis.n } : null;
+  const kayitDugmesi = (
+    <>
+      {briefDirty && <span className="hint warn-text">{gomulu ? 'Kaydedilmemiş değişiklik var' : 'Kaydedilmemiş'}</span>}
+      <button className={`btn${briefDirty ? ' btn-primary' : ''}`} onClick={handleSaveBrief} disabled={saving || !briefDirty}>
+        {saving ? 'Kaydediliyor...' : "Brief'i kaydet"}
+      </button>
+    </>
+  );
   const activeIdx = BRIEF_TABS.findIndex((t) => t.id === activeTab);
   const nextTab = activeIdx >= 0 && activeIdx < BRIEF_TABS.length - 1 ? BRIEF_TABS[activeIdx + 1] : null;
 
   return (
     <div className="brief-workspace">
-      <div className="view-header sticky-head">
+      {gomulu && <div className="actions-row">{kayitDugmesi}</div>}
+      {!gomulu && <div className="view-header sticky-head">
         <div className="brief-head-left">
           <div className="brief-title-row">
             <h1 className="view-title">Filminizi tanımlayın</h1>
@@ -400,20 +416,17 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
           {durumCumlesi && <p className="view-subtitle" data-testid="brief-durum">{durumCumlesi}</p>}
         </div>
         <div className="actions-row">
-          {briefDirty && <span className="hint warn-text">Kaydedilmemiş</span>}
-          <button className={`btn${briefDirty ? ' btn-primary' : ''}`} onClick={handleSaveBrief} disabled={saving || !briefDirty}>
-            {saving ? 'Kaydediliyor...' : "Brief'i kaydet"}
-          </button>
+          {kayitDugmesi}
           {nextTab ? (
             <button type="button" className="btn" onClick={() => setActiveTab(nextTab.id)}>
               {nextTab.label} →
             </button>
           ) : null}
         </div>
-      </div>
+      </div>}
 
       {/* Yalnız eksik adım veya kapalı kapı varsa kompakt uyarı şeridi göster */}
-      {todo.length > 0 ? (
+      {gomulu ? null : todo.length > 0 ? (
         <div className="brief-summary-bar is-warn" role="status">
           <strong>Eksikler:</strong>
           <div className="brief-summary-chips">
@@ -432,7 +445,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
       ) : null}
 
       {/* 4 Sekmeli Brief Gezinti Çubuğu */}
-      <nav className="brief-tabs" role="tablist" aria-label="Brief bölümleri" onKeyDown={onTablistKeyDown}>
+      {!gomulu && <nav className="brief-tabs" role="tablist" aria-label="Brief bölümleri" onKeyDown={onTablistKeyDown}>
         {BRIEF_TABS.map((t) => {
           const b = tabBadges[t.id];
           const isActive = activeTab === t.id;
@@ -451,11 +464,11 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
             </button>
           );
         })}
-      </nav>
+      </nav>}
 
       {/* Aktif Sekme İçeriği */}
       <div className="brief-tab-body">
-        {activeTab === 'hikaye' && (
+        {activeTab === 'hikaye' && !gomulu && (
           <HikayeUst story={storyMeta} briefMd={briefMd} projeEnBoy={projectAspect} onGozdenGecir={() => hikayeyeGit('senaryo')} />
         )}
         {activeTab === 'temel' && (
@@ -513,7 +526,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
             onGoContinuity={() => onMode('mimari')}
             onChanged={onSaved}
             onStory={hikayeDegisti}
-            tabIstegi={tabIstegi}
+            tabIstegi={kilitliHikaye ?? tabIstegi}
+            sekmeKilitli={gomulu}
             anlatimPaneli={activeTab === 'hikaye' ? briefFormu('anlatim', false) : null}
           />
         </div>

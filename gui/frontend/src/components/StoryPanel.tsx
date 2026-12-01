@@ -27,13 +27,16 @@ interface Props {
   tabIstegi?: { tab: HikayeSekme; n: number } | null;
   /** Anlatım sekmesinin içeriği (metin kutusu); yoksa kısa bir yönlendirme gösterilir. */
   anlatimPaneli?: ReactNode;
+  /** Gömülü kullanım (akış sayfası): kendi sekme şeridi gizlenir, yalnız `tabIstegi` sekmesi gösterilir. */
+  sekmeKilitli?: boolean;
 }
 
 export type HikayeSekme = 'anlatim' | 'sinopsis' | 'senaryo' | 'baglanti';
 
 /** Story chain on the right of the brief: synopsis now, screenplay and links next. Each link is approved by the director. */
-export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity, onChanged, onStory, tabIstegi, anlatimPaneli }: Props) {
-  const [tab, setTab] = useState<HikayeSekme>('anlatim');
+export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, onAddEntity, onGoContinuity, onChanged, onStory, tabIstegi, anlatimPaneli, sekmeKilitli = false }: Props) {
+  const [secilenTab, setTab] = useState<HikayeSekme>('anlatim');
+  const tab: HikayeSekme = sekmeKilitli && tabIstegi ? tabIstegi.tab : secilenTab;
   const sekmeDokunuldu = useRef(false);
   const secTab = (t: HikayeSekme) => { sekmeDokunuldu.current = true; setTab(t); };
   const [story, setStory] = useState<Story | null>(null);
@@ -139,13 +142,13 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
           )}
         </span>
       </div>
-      <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları" onKeyDown={onTablistKeyDown}>
+      {!sekmeKilitli && <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları" onKeyDown={onTablistKeyDown}>
         {sekmeler.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} tabIndex={rovingTabIndex(tab === id, true, false)} className={`sub-tab ${tab === id ? 'on' : ''}`} onClick={() => secTab(id)}>
             {label}{id === 'senaryo' && story && story.senaryo.sahne > 0 && <span className="count">{story.senaryo.sahne}</span>}
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {tab === 'anlatim' && (anlatimPaneli ?? <p className="hint">Filminizi anlattığınız metin burada düzenlenir.</p>)}
       {tab === 'senaryo' && story && <ScenarioTab slug={slug} story={story} apply={(s) => { apply(s); onChanged?.(); }} notify={notify} onAddEntity={onAddEntity} />}
