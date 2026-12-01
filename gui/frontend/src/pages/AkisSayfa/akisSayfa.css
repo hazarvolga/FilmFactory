@@ -14,6 +14,7 @@
   --as-eskimis: var(--ochre);
   --as-eskimis-t: var(--ochre-soft);
   --as-sirada: var(--text-muted);
+  --as-siradaki: var(--amber);
   --as-bilgi-t: var(--sage-soft);
   --as-odak: var(--amber-bright);
   --as-sel: var(--text-primary);
@@ -55,6 +56,10 @@
 
 /* adım menüsü: yatay sekmeler, durum alt şeritte */
 .akis-menu { display: flex; border-bottom: 1px solid var(--as-line); background: var(--as-panel); overflow-x: auto; }
+.akis-grup { display: flex; flex-direction: column; flex: 1 0 auto; border-right: 1px solid var(--as-line2); }
+.akis-grup:last-child { border-right: 0; }
+.akis-grup-ad { padding: 4px 12px 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--as-muted); }
+.akis-grup-adimlar { display: flex; flex: 1 1 auto; }
 .akis-adim {
   flex: 1 1 0; min-width: 136px; display: flex; gap: 8px; align-items: flex-start; text-align: left; font: inherit; color: var(--as-fg);
   background: transparent; border: 0; border-right: 1px solid var(--as-line); border-bottom: 3px solid transparent; padding: 8px 12px 6px; cursor: pointer;
@@ -74,6 +79,11 @@
 .akis-adim.d-eskimis { border-bottom-color: var(--as-eskimis); }
 .akis-adim.d-eskimis .akis-isaret { color: var(--as-eskimis); }
 .akis-adim.d-sirada { opacity: .6; }
+.akis-adim.u-tamam { border-bottom-color: var(--as-yapildi); }
+.akis-adim.u-siradaki { border-bottom-color: var(--as-siradaki); }
+.akis-adim.u-siradaki .akis-isaret { color: var(--as-siradaki); }
+.akis-adim.u-bekliyor, .akis-adim.u-atlandi { opacity: .7; }
+.akis-adim.u-bilinmiyor { opacity: .7; }
 
 /* başlık satırı: tek satır, üç sütun */
 .akis-baslik {

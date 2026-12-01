@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { akisKilitKapat, akisKilitTemizle, akisKilitYaz, useAkisSayfa, type AkisSayfa } from '../../lib/akisSayfa';
 import { AdimMenusu } from './AdimMenusu';
+import { birlesikAdimlar } from './adimModeli';
 import { AksiyonCubugu } from './AksiyonCubugu';
 import { BaslikSatiri } from './BaslikSatiri';
 import { CalismaAlani } from './CalismaAlani';
@@ -11,7 +12,6 @@ import { sonrakiSecim } from './otomatikIlerle';
 import './akisSayfa.css';
 
 export { durumImzasi } from './canliVeri';
-
 interface Props {
   slug: string;
   /** Eski sekme kimliği → görünen ad (bağlantı metni için). */
@@ -166,7 +166,7 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   return (
     <div className="akis-sayfa">
       <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} ekranlar={uretimEkranlari} />
-      <AdimMenusu adimlar={veri.adimlar} seciliId={adim.id} onSec={sec} />
+      <AdimMenusu adimlar={birlesikAdimlar(veri, undefined).filter((a) => a.faz === 'hazirlik')} seciliId={adim.id} onSec={sec} />
       <BaslikSatiri adim={adim} sira={sira + 1} toplam={veri.toplam} simdiMi={adim.id === veri.simdi} />
       <div className="akis-kaydirma">
         {durumDegisti && gelen && (
