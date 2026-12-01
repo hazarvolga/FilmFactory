@@ -109,3 +109,11 @@
   .akis-baslik { grid-template-columns: 1fr; }
   .akis-baslik-durum { text-align: left; }
 }
+
+.akis-onay { border: 1px solid var(--as-line); background: var(--as-panel); padding: 10px 12px; margin: 0 0 14px; }
+.akis-onay h2 { margin: 0 0 6px; font-size: 15px; }
+.akis-onay p { margin: 0 0 8px; }
+.akis-onay-etiket { display: block; margin-bottom: 8px; font-size: 13px; }
+.akis-onay-etiket textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; }
+.akis-onay-uyari { border-left: 3px solid var(--as-eskimis); padding-left: 8px; }
+.akis-onay-eylem { display: flex; align-items: center; gap: 10px; }

@@ -55,6 +55,24 @@ export function akisKilitTemizle(slug: string): Promise<AkisSayfa> {
   return apiFetch<AkisSayfa>(yol(slug, 'akis-kilit/temizle'), { method: 'POST' });
 }
 
+const ONAY_ADIMLARI = ['gorsel_kurallar', 'senaryo'];
+
+/** Onay kutusu yalnız bu adımlarda gösterilir (kayıtlı onay uçları olan adımlar). */
+export function onayGerekli(adim: Pick<SayfaAdim, 'id'>): boolean {
+  return ONAY_ADIMLARI.includes(adim.id);
+}
+
+/** Yönetmen onayını kaydeder; not boş olabilir (sunucuda "not yok" olarak kalır). */
+export async function akisOnayVer(slug: string, adim: string, not: string): Promise<void> {
+  if (adim === 'gorsel_kurallar') {
+    await apiFetch<unknown>(yol(slug, 'akis/onay'), { method: 'POST', body: JSON.stringify({ adim, not_: not }) });
+  } else if (adim === 'senaryo') {
+    await apiFetch<unknown>(yol(slug, 'story/senaryo/approve'), { method: 'POST', body: JSON.stringify({ not_: not }) });
+  } else {
+    throw new Error(`Bu adım için onay ucu yok: ${adim}`);
+  }
+}
+
 const ARALIK_MS = 5000;
 
 export interface AkisSayfaSecenek {

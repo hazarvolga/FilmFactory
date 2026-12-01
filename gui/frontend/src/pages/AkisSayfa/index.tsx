@@ -16,6 +16,8 @@ interface Props {
   /** Çalışma alanı sürümü; canlı yenileme bunu artırmaz. */
   refreshTick?: number;
   onKirli?: (kirli: boolean) => void;
+  /** Onay başarıyla kaydedilince çağrılır (Görev 6 kullanır). */
+  onEylemBitti?: () => void;
 }
 
 const BOS: Record<string, string> = {};
@@ -33,7 +35,7 @@ function UstCubuk({ slug, simdiAd }: { slug: string; simdiAd: string | null }) {
 }
 
 /** Akış tek sayfa (opt-in rota `akis2`): üst menü, başlık satırı, çalışma alanı, yapışkan alt çubuk. */
-export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK }: Props) {
+export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK }: Props) {
   const { veri: gelen, yukleniyor, hata, yenile } = useAkisSayfa(slug);
   // Kilit yazımının döndürdüğü güncel sayfa; kısmalı yenile() gelene kadar hemen gösterilir.
   const [taze, setTaze] = useState<AkisSayfa | null>(null);
@@ -71,6 +73,12 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
     void yenile();
   };
 
+  const onaylandi = () => {
+    setTaze(null);
+    void yenile();
+    onEylemBitti();
+  };
+
   return (
     <div className="akis-sayfa">
       <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} />
@@ -81,7 +89,7 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
           <p className="akis-serit s-eskimis" role="alert">Güncel durum alınamadı: {hata}. Son bilinen durum gösteriliyor.</p>
         )}
         <CalismaAlani slug={slug} adim={adim} simdi={simdi} sekmeAdlari={sekmeAdlari} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
-          notify={notify} refreshTick={refreshTick} onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={onSaved} />
+          notify={notify} refreshTick={refreshTick} onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={onSaved} onOnaylandi={onaylandi} />
       </div>
       <AksiyonCubugu onceki={veri.adimlar[sira - 1] ?? null} sonraki={veri.adimlar[sira + 1] ?? null}
         simdi={simdi} simdiSecili={adim.id === veri.simdi} onSec={setSecili} />

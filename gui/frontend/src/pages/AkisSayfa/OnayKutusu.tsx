@@ -1,0 +1,67 @@
+import { useRef, useState } from 'react';
+import { akisOnayVer, type SayfaAdim } from '../../lib/akisSayfa';
+
+interface Props {
+  slug: string;
+  adim: SayfaAdim;
+  /** Şimdiki adım; seçili adım sıradaysa "Önce: ..." nedeninde gösterilir. */
+  simdi?: SayfaAdim | null;
+  onOnaylandi: () => void;
+}
+
+const ACIKLAMA: Record<string, string> = {
+  gorsel_kurallar: 'Film için kilitli ton ve stil kuralları onaylanır; sonradan değişirse onay eskir.',
+  senaryo: 'Sahne senaryosu yönetmen kararı olarak onaylanır; anlatım ya da sinopsis değişirse onay eskir.',
+};
+const GENEL_HATA = 'Onay kaydedilemedi. Lütfen tekrar deneyin.';
+
+function hataMetni(e: unknown): string {
+  const m = e instanceof Error ? e.message.trim() : '';
+  return !m || m.includes('[object Object]') ? GENEL_HATA : m;
+}
+
+/** Yönetmen kararı kutusu: neyi onayladığınız, görünür not, "not yok" uyarısı; onay yalnız tıklamayla. */
+export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi }: Props) {
+  const [not, setNot] = useState('');
+  const [calisiyor, setCalisiyor] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+  const surer = useRef(false);
+  const aciklama = ACIKLAMA[adim.id];
+  if (!aciklama) return null;
+  const sirada = adim.durum === 'sirada';
+
+  const onayla = async () => {
+    if (surer.current || sirada) return;
+    surer.current = true;
+    setCalisiyor(true);
+    setHata(null);
+    try {
+      await akisOnayVer(slug, adim.id, not.trim());
+      setNot('');
+      onOnaylandi();
+    } catch (e) {
+      setHata(hataMetni(e));
+    } finally {
+      surer.current = false;
+      setCalisiyor(false);
+    }
+  };
+
+  return (
+    <section className="akis-onay" aria-label="Yönetmen kararı">
+      <h2>Yönetmen kararı</h2>
+      <p><b>Neyi onaylıyorsunuz:</b> {adim.ozet || adim.ad}</p>
+      <p className="akis-not">{aciklama}</p>
+      <label className="akis-onay-etiket">
+        Yönetmen notu (isteğe bağlı)
+        <textarea rows={3} value={not} onChange={(e) => setNot(e.target.value)} />
+      </label>
+      {not.trim() === '' && <p className="akis-onay-uyari" role="status">Not yok: onay notsuz kaydedilir.</p>}
+      {hata && <p className="akis-hata" role="alert">{hata}</p>}
+      <div className="akis-onay-eylem">
+        <button type="button" className="akis-dugme akis-dugme-ana" disabled={calisiyor || sirada} onClick={() => { void onayla(); }}>Onayla</button>
+        {sirada && <span className="akis-not">{simdi ? `Önce: ${simdi.ad}` : 'Önce sıradaki adımı tamamlayın'}</span>}
+      </div>
+    </section>
+  );
+}

@@ -2,6 +2,8 @@ import type { SayfaAdim } from '../../lib/akisSayfa';
 import { KilitAcma } from './KilitAcma';
 import { KilitKapat } from './KilitKapat';
 import { AdimIcerigi } from './AdimIcerigi';
+import { OnayKutusu } from './OnayKutusu';
+import { onayGerekli } from '../../lib/akisSayfa';
 
 interface Props {
   slug: string;
@@ -15,6 +17,7 @@ interface Props {
   onKirli: (kirli: boolean) => void;
   onPilotChanged: () => void;
   onSaved: () => void;
+  onOnaylandi: () => void;
 }
 
 /** Adımın hedefindeki eski ekran sekmesi (sunucudan gelen veri doğrulanır). */
@@ -44,12 +47,13 @@ function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat }: Pick<Props, 'adim
 }
 
 /** Çalışma alanı: durum şeridi, tek satır özet, adımın gömülü aracı ve küçük bir eski ekran kaçış yolu. */
-export function CalismaAlani({ slug, adim, simdi, sekmeAdlari, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved }: Props) {
+export function CalismaAlani({ slug, adim, simdi, sekmeAdlari, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi }: Props) {
   const sekme = hedefSekme(adim.hedef);
   return (
     <main className="akis-calisma">
       <DurumSeridi adim={adim} simdi={simdi} onKilitAc={onKilitAc} onKilitKapat={onKilitKapat} />
       {adim.ozet && <p className="akis-ozet">{adim.ozet}</p>}
+      {onayGerekli(adim) && <OnayKutusu key={adim.id} slug={slug} adim={adim} simdi={simdi} onOnaylandi={onOnaylandi} />}
       <AdimIcerigi slug={slug} adim={adim} notify={notify} refreshTick={refreshTick}
         onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={onSaved} />
       {sekme && (

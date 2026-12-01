@@ -93,7 +93,7 @@ describe('Akış tek sayfa kabuğu', () => {
     await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
     expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Sırada · adım 6/8');
     expect(screen.getByTestId('akis-baslik')).not.toHaveTextContent('Şimdi');
-    expect(screen.getByText(/Önce: Ton ve stil/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Önce: Ton ve stil/).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Kilidi aç' })).toBeInTheDocument();
   });
 
