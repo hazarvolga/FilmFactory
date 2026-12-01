@@ -27,30 +27,18 @@
    .oto-progress-track, .oto-progress-fill, .preview-loading-track, .akis-cubuk,
    [data-yuvarlak]. */
 
-/* Üst çubuk, proje seçici, kenar çubuğu */
-.tema-yeni .brand-mark,
-.tema-yeni .project-switcher,
-.tema-yeni .proj-btn,
-.tema-yeni .proj-btn.new-film,
-.tema-yeni .aspect-tag,
+/* Üst çubuk, durum çipleri, gezinme */
 .tema-yeni .telemetry-pill,
-.tema-yeni .doctor-btn,
-.tema-yeni .stage-item,
-.tema-yeni .stage-num,
 .tema-yeni .gate-chip,
-.tema-yeni .finder-btn,
 .tema-yeni .nav-btn,
 .tema-yeni .disk-pill {
   border-radius: 0;
 }
 
 /* Sekmeler ve alt çizgiler */
-.tema-yeni .tab-btn.active::after,
 .tema-yeni .kurulum-tabs .tab-btn,
 .tema-yeni .sub-tab.on::after,
 .tema-yeni .sub-tab .count,
-.tema-yeni .seg,
-.tema-yeni .seg-btn,
 .tema-yeni .view-toggle,
 .tema-yeni .brief-tabs,
 .tema-yeni .brief-tab-btn,
@@ -100,8 +88,6 @@
 .tema-yeni .brief-gate-pill,
 .tema-yeni .brief-todo-chip,
 .tema-yeni .akis-rozet,
-.tema-yeni .hikaye-adim,
-.tema-yeni .hikaye-adim-btn,
 .tema-yeni .sb-steps li,
 .tema-yeni .preview-loading-pill,
 .tema-yeni .triptych-badge-warn,
@@ -177,11 +163,10 @@
 }
 
 /* ---------- 3. Gölgeler (yalnız süs amaçlı yükseltme) ---------- */
-/* Seçim/durum yalnız gölgeyle gösterilenler (.proj-btn.active, .seg-btn.on,
-   .engine-btn.on, .shot-card.selected/.take-selected/.drop-*, .vote.on,
-   .cast-card.st-locked, .nle-clip.is-*, .nle-audio-bar.is-selected) Görev 3'te
-   kenarlık/şeride çevrilecek; burada dokunulmaz. Nokta haleleri (.dot-*,
-   .tab-dot.st-next) istisna grubundadır. */
+/* Seçim/durum yalnız gölgeyle gösterilenler (.engine-btn.on,
+   .shot-card.selected/.take-selected/.drop-*, .vote.on, .cast-card.st-locked,
+   .nle-clip.is-*, .nle-audio-bar.is-selected) bölüm 7'de kenarlık/şeride
+   çevrilmiştir. Nokta haleleri (.dot-*, .tab-dot.st-next) istisna grubundadır. */
 .tema-yeni .toast,
 .tema-yeni .infotip-pop,
 .tema-yeni .film-autocomplete-menu,
@@ -209,10 +194,6 @@
 }
 
 /* ---------- 5. Gradyan yerine düz renk (anlam korunur) ---------- */
-.tema-yeni .brand-mark {
-  background: var(--bg-elevated);
-}
-
 .tema-yeni .workspace {
   background: var(--bg-obsidian);
 }
@@ -242,7 +223,6 @@
 .tema-yeni .shot-file-select:focus-visible,
 .tema-yeni .shot-card:focus-visible,
 .tema-yeni .ff-select-trigger:focus-visible,
-.tema-yeni .hikaye-adim-btn:focus-visible,
 .tema-yeni .nav-btn:focus-visible,
 .tema-yeni .film-card:focus-visible,
 .tema-yeni .tab-btn:focus-visible,
@@ -254,7 +234,7 @@
   border-radius: 0;
 }
 
-/* ---------- 8. Seçili durum göstergeleri (box-shadow yerine) ---------- */
+/* ---------- 7. Seçili durum göstergeleri (box-shadow yerine) ---------- */
 /* Dil: seçili = zemin + çerçeve/şerit; durum = 3px şerit. Renk tek başına
    taşımaz: şerit ve çerçeve şekil ipucudur. Gölge hiçbir yerde geri gelmez. */
 
@@ -264,35 +244,6 @@
   height: 3px;
   background: var(--amber);
   border-radius: 0;
-}
-
-.tema-yeni .proj-btn {
-  border-bottom: 3px solid transparent;
-  padding-bottom: 2px;
-}
-
-.tema-yeni .proj-btn.active {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  border-bottom-color: var(--amber);
-  box-shadow: none;
-}
-
-.tema-yeni .seg {
-  background: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-}
-
-.tema-yeni .seg-btn {
-  border-bottom: 3px solid transparent;
-  padding-bottom: 3px;
-}
-
-.tema-yeni .seg-btn.on {
-  background: var(--bg-elevated);
-  color: var(--amber);
-  border-bottom-color: var(--amber);
-  box-shadow: none;
 }
 
 /* Motor düğmeleri: storyboard'daki .compact kuralı dolguyu (0,3,1) ezdiği
@@ -408,24 +359,9 @@
   background: var(--amber);
 }
 
-.tema-yeni .nav-btn {
-  border-bottom-width: 3px;
-  padding-bottom: 4px;
-}
-
 .tema-yeni .nav-btn.active,
 .tema-yeni .nav-btn[aria-pressed="true"] {
   border-bottom-color: var(--amber);
-}
-
-.tema-yeni .stage-item.active {
-  border-left: 3px solid var(--amber);
-  padding-left: 8px;
-}
-
-.tema-yeni .stage-item.current .stage-num {
-  border-color: var(--amber);
-  font-weight: 700;
 }
 
 .tema-yeni .mode-option.active {
@@ -449,11 +385,6 @@
 
 /* .cand dolgusuzdur (görsel kenara dayalı); şerit görseli 2px daraltır. */
 .tema-yeni .cand.on {
-  border-left: 3px solid var(--amber);
-}
-
-/* .file-row'un styles.css'te taban kuralı ve TSX kullanımı yok; tutarlılık için. */
-.tema-yeni .file-row.current {
   border-left: 3px solid var(--amber);
 }
 
@@ -485,7 +416,7 @@
   outline-offset: 1px;
 }
 
-/* ---------- 9. Ortak yapı taşları ---------- */
+/* ---------- 8. Ortak yapı taşları ---------- */
 /* .btn ve .panel'de zemin/kenarlık rengi ezilmez: .btn-danger, .btn-kod ve
    bileşene özgü (0,1,0) varyantlar styles.css'te .btn'den sonra gelir;
    (0,2,0) bir zemin onları ezerdi. Yarıçap/gölge jetonla zaten düz. */
@@ -495,12 +426,6 @@
   border-width: 1px;
   border-style: solid;
   box-shadow: none;
-}
-
-.tema-yeni .btn-primary {
-  background: var(--amber);
-  border-color: var(--amber);
-  color: #120e08;
 }
 
 /* .btn-ghost zemini zaten saydam; hover'da yalnız renk değişiyordu. */
@@ -529,24 +454,8 @@
   border-left: 3px solid var(--ochre);
 }
 
-.tema-yeni .modal {
-  background: var(--bg-panel);
-  border: 1px solid var(--border-strong);
-  box-shadow: none;
-}
-
-.tema-yeni .modal-backdrop {
-  background: rgba(5, 4, 3, 0.78);
-  backdrop-filter: none;
-}
-
 .tema-yeni .toast {
   border-left: 3px solid var(--amber);
-}
-
-.tema-yeni .infotip-pop {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
 }
 
 /* Select açılır listesi (body'ye portal; body.tema-yeni ile kapsanır). */
@@ -562,11 +471,10 @@
   font-weight: 600;
 }
 
-/* ---------- 10. Üst çubuk ve kabuk ---------- */
+/* ---------- 9. Üst çubuk ve kabuk ---------- */
 /* Tek satır, düz yüzey, alt kenarlık. Yükseklik min-height ile verilir:
    styles.css 640px altında height:auto ile sarar, sabit yükseklik bunu bozardı.
-   .app-shell satır düzeni (56px 1fr) styles.css'te kalır. Marka işareti
-   gradyansızlığı bölüm 5, yarıçap bölüm 2'dedir. */
+   .app-shell satır düzeni (56px 1fr) styles.css'te kalır. */
 .tema-yeni .topbar {
   min-height: 56px;
   background: var(--bg-obsidian);
@@ -579,6 +487,8 @@
 }
 
 .tema-yeni .brand-mark {
+  border-radius: 0;
+  background: var(--bg-elevated);
   border: 1px solid var(--amber);
   box-shadow: none;
 }
@@ -598,7 +508,15 @@
   border-bottom-color: var(--amber);
 }
 
-/* Ayrıntı düğmesi (aria-pressed): aynı şerit dili. */
+/* Ayrıntı düğmesi (aria-pressed): ana gezinmeyle aynı şerit dili. styles.css
+   basılıyken dört kenarı amber yapar; burada kenarlar saydam kalır, yalnız alt
+   3px şerit amber olur. Alt şerit her iki durumda ayrılı, yükseklik kaymaz. */
+.tema-yeni .topbar-right .nav-btn {
+  border: 1px solid transparent;
+  border-bottom: 3px solid transparent;
+  padding-bottom: 4px;
+}
+
 .tema-yeni .topbar-right .nav-btn[aria-pressed="true"] {
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -606,8 +524,7 @@
 }
 
 /* Durum etiketleri: köşeli, nokta + yazı korunur (renk tek başına taşımaz). */
-.tema-yeni .telemetry-pill,
-.tema-yeni .doctor-btn {
+.tema-yeni .telemetry-pill {
   border-radius: 0;
   min-height: 28px;
   box-shadow: none;
@@ -620,7 +537,7 @@
   box-shadow: none;
 }
 
-/* ---------- 11. Sayfa kabuğu: Pano, Projeler, Kurulum ---------- */
+/* ---------- 10. Sayfa kabuğu: Pano, Projeler, Kurulum ---------- */
 /* SayfaKabugu eski DOM'u aynen üretir (div.page > header.view-header >
    div[h1.view-title + p.view-subtitle] + .actions-row). Yeni yerleşim yalnız
    burada: tam genişlik, tek satır üç sütunlu başlık (AkisSayfa .akis-baslik),
@@ -705,15 +622,17 @@
   min-width: 0;
 }
 
-/* Tablo görünümü: hücreler uzun sözcükte kırılır; yine sığmazsa kaydırma
-   sayfada değil tablo kabının içinde olur. */
+/* Tablo görünümü: yine sığmazsa kaydırma sayfada değil tablo kabının
+   içinde olur. */
 .tema-yeni .film-table-wrap {
   max-width: 100%;
   min-width: 0;
   overflow-x: auto;
 }
 
-.tema-yeni .film-table td {
+/* Yalnız ad ve slug hücreleri kırılır (1. ve 2. sütun); sayı/rozet sütunları
+   sıkışmaz, geri kalanı kabın kendi yatay kaydırmasına bırakır. */
+.tema-yeni .film-table td:nth-child(-n+2) {
   overflow-wrap: anywhere;
 }
 
@@ -722,7 +641,7 @@
 }
 
 /* Kurulum sekmeleri: düz sekme şeridi, etkin sekme 3px tam genişlik şerit
-   (yükseklik bölüm 8'deki .tab-btn.active::after kuralından gelir). */
+   (yükseklik bölüm 7'deki .tab-btn.active::after kuralından gelir). */
 .tema-yeni .kurulum-tabs {
   gap: 0;
   padding-bottom: 0;
@@ -762,28 +681,31 @@
   }
 }
 
-/* ---------- 12. Film çalışma alanı çerçevesi ---------- */
+/* ---------- 11. Film çalışma alanı çerçevesi ---------- */
 /* Tasarım Görevi 6 denetimi: film şeridi (.film-strip), sekme şeridi
    (.workspace-tabs, .tab-strip, .tab-btn), .rec709-badge, .pilot-toggle-btn,
    pilot çubuğu (.autopilot-*, .oto-*), .rehber-seridi, .sticky-head,
    .log-console ve .edit-stage için styles.css'te kalan yuvarlak/gölge/gradyan
    Görev 2-5 kurallarıyla zaten kapalıdır (yarıçap listeleri, --radius jetonu,
-   bölüm 4 düz sekme zemini, bölüm 8 3px sekme şeridi); burada yeniden
+   bölüm 4 düz sekme zemini, bölüm 7 3px sekme şeridi); burada yeniden
    yazılmaz. .tab-dot, .oto-progress-track/-fill ve ölçerler yuvarlak kalır.
    Eksik olan tek şey satır içi style="border-radius: ..." taşıyan medya
    öğeleridir (çekim/kurgu/master önizlemeleri, MCP satırı). Eski tema aynı
    satır içi değerle kalır; bileşen öğeyi data-yuvarlak-yok ile işaretler.
    !important burada ZORUNLUDUR: satır içi stil, hiçbir seçici özgüllüğüyle
-   yenilemez (planın izin verdiği tek istisna, azaltılmış hareketten sonra).
+   yenilemez. Dosyadaki iki !important istisnasından biri budur (diğeri
+   azaltılmış hareket bloğu, bölüm 12).
    Renk örneği (data-yuvarlak) hiçbir kuralla düzleşmez, yuvarlak kalır. */
 .tema-yeni [data-yuvarlak-yok] {
   border-radius: 0 !important;
 }
 
-/* ---------- 7. Azaltılmış hareket ---------- */
-/* Tek !important istisnası: bileşen düzeyindeki geçiş/animasyonları kullanıcı
-   tercihine göre bastırmak için gerekli. İlerleme çubukları değerini yine
-   gösterir; yalnız geçiş anında olur. */
+/* ---------- 12. Azaltılmış hareket ---------- */
+/* İki !important istisnasından ikincisi (ilki bölüm 11'deki [data-yuvarlak-yok]):
+   bileşen düzeyindeki geçiş/animasyonları kullanıcı tercihine göre bastırmak
+   için gerekli. İlerleme çubukları değerini yine gösterir; yalnız geçiş anında
+   olur. Belirsiz yükleme çubuğu donunca %40'ta kalıp kısmi ilerleme gibi
+   okunmasın diye tam genişlik ve soluk gösterilir. */
 @media (prefers-reduced-motion: reduce) {
   .tema-yeni *,
   .tema-yeni *::before,
@@ -792,5 +714,10 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
+  }
+
+  .tema-yeni .preview-loading-bar {
+    width: 100%;
+    opacity: 0.5;
   }
 }

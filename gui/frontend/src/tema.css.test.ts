@@ -126,8 +126,6 @@ const kurallarIcin = (secici: string) =>
 
 /** styles.css'te seçili/durum göstergesi yalnız box-shadow ile verilenler. */
 const GOLGE_GOSTERGE = [
-  '.proj-btn.active',
-  '.seg-btn.on',
   '.engine-btn.on',
   '.engine-btn.on.kod',
   '.shot-card.selected',
@@ -143,17 +141,14 @@ const GOLGE_GOSTERGE = [
 
 const YAPI_TASLARI = [
   '.btn',
-  '.btn-primary',
   '.btn-sm',
   '.btn-ghost',
   '.panel',
   '.input-field',
   '.banner-warn',
-  '.modal',
   '.modal-backdrop',
   '.toast',
   '.infotip-pop',
-  '.seg',
   '.tab-btn.active::after',
   '.cast-card.st-pending',
   '.cand-card.selected',
@@ -171,9 +166,6 @@ const RENK_YALNIZ = [
   '.sub-tab.on::after',
   '.cand.on',
   '.src-card.on',
-  '.file-row.current',
-  '.stage-item.active',
-  '.stage-item.current .stage-num',
   '.mode-option.active',
   '.cleanup-option.active',
   '.cleanup-option.danger.active',
@@ -280,7 +272,6 @@ describe('tema.css üst çubuk ve kabuk', () => {
     '.main-nav .nav-btn',
     '.main-nav .nav-btn.active',
     '.telemetry-pill',
-    '.doctor-btn',
     '.film-select',
     '.film-select .ff-select-trigger',
   ])('%s .tema-yeni altında tanımlı', (s) => {
@@ -308,10 +299,25 @@ describe('tema.css üst çubuk ve kabuk', () => {
     expect(govde('.main-nav .nav-btn')).toMatch(/border-bottom:\s*3px solid transparent/);
   });
 
+  it('Ayrıntı düğmesi ana gezinmeyle aynı şerit dilini kullanır, yükseklik kaymaz', () => {
+    const taban = govde('.topbar-right .nav-btn');
+    expect(taban).toMatch(/border:\s*1px solid transparent/);
+    expect(taban).toMatch(/border-bottom:\s*3px solid transparent/);
+    const basili = govde('.topbar-right .nav-btn[aria-pressed="true"]');
+    expect(basili).toMatch(/border-bottom-color:\s*var\(--amber\)/);
+    // Yan/üst kenarlar amber olmaz: basılı kuralda yalnız alt kenar rengi vardır.
+    expect(basili).not.toMatch(/(^|;)\s*border(-(top|left|right))?(-color)?\s*:/);
+    expect(basili).not.toMatch(/(^|;)\s*border(-bottom)?(-width)?\s*:/);
+  });
+
+  it('azaltılmış harekette belirsiz yükleme çubuğu tam genişlik ve soluk', () => {
+    const k = TUM.find((x) => x.medyaIcinde && x.secici === '.tema-yeni .preview-loading-bar');
+    expect(k?.govde).toMatch(/width:\s*100%/);
+    expect(k?.govde).toMatch(/opacity:\s*0?\.5/);
+  });
+
   it('durum etiketleri köşeli, noktayı ve yazıyı korur', () => {
-    for (const s of ['.telemetry-pill', '.doctor-btn']) {
-      expect(govde(s)).toMatch(/border-radius:\s*0/);
-    }
+    expect(govde('.telemetry-pill')).toMatch(/border-radius:\s*0/);
     expect(govde('.telemetry-pill')).toMatch(/min-height:/);
   });
 
@@ -399,7 +405,9 @@ describe('tema.css sayfa kabuğu yerleşimi', () => {
     const tablo = govde('.film-table-wrap');
     expect(tablo).toMatch(/overflow-x:\s*auto/);
     expect(tablo).toMatch(/max-width:\s*100%/);
-    expect(govde('.film-table td')).toMatch(/overflow-wrap:\s*anywhere/);
+    // Yalnız ad ve slug sütunu (1-2) kırılır; sayı/rozet sütunları sıkışmaz.
+    expect(govde('.film-table td:nth-child(-n+2)')).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(TEMA_SECICILER.has('.tema-yeni .film-table td')).toBe(false);
   });
 
   it('çalışma alanı görünümlerindeki .view-header etkilenmez (yalnız .page altı)', () => {

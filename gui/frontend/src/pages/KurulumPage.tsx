@@ -134,7 +134,7 @@ export function KurulumPage({ telemetry, notify, onDone, tema, onTema }: Props) 
         <>
           {tema && onTema && (
             <div className="actions-row" role="group" aria-label="Arayüz teması">
-              <span className="muted">Arayüz teması:</span>
+              <span className="hint">Arayüz teması:</span>
               <button className={`btn${tema === 'yeni' ? ' btn-primary' : ''}`} aria-pressed={tema === 'yeni'}
                 onClick={() => onTema('yeni')}>Yeni</button>
               <button className={`btn${tema === 'eski' ? ' btn-primary' : ''}`} aria-pressed={tema === 'eski'}
