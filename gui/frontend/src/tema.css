@@ -16,6 +16,9 @@
   --radius-md: 0;
   --radius-lg: 0;
   --shadow-elevated: none;
+  /* #6f6659 panelde 3.36:1 idi; #908676 panel 5.30, bg-elevated 5.03,
+     bg-hover 4.67, obsidian 5.52 (WCAG AA metin >= 4.5). */
+  --text-muted: #908676;
 }
 
 /* ---------- 2. Kare köşeler (styles.css'teki sabit px yarıçaplar) ---------- */
@@ -249,6 +252,233 @@
   outline: 2px solid var(--amber-bright);
   outline-offset: 1px;
   border-radius: 0;
+}
+
+/* ---------- 8. Seçili durum göstergeleri (box-shadow yerine) ---------- */
+/* Dil: seçili = zemin + çerçeve/şerit; durum = 3px şerit. Renk tek başına
+   taşımaz: şerit ve çerçeve şekil ipucudur. Gölge hiçbir yerde geri gelmez. */
+
+/* Sekme benzeri düğmeler: 3px alt şerit. Şerit her düğmede saydam durur,
+   böylece seçim değişince yükseklik kaymaz (üst/alt dolgu şeritle dengelenir). */
+.tema-yeni .tab-btn.active::after {
+  height: 3px;
+  background: var(--amber);
+  border-radius: 0;
+}
+
+.tema-yeni .proj-btn {
+  border-bottom: 3px solid transparent;
+  padding-bottom: 2px;
+}
+
+.tema-yeni .proj-btn.active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-bottom-color: var(--amber);
+  box-shadow: none;
+}
+
+.tema-yeni .seg {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+}
+
+.tema-yeni .seg-btn {
+  border-bottom: 3px solid transparent;
+  padding-bottom: 3px;
+}
+
+.tema-yeni .seg-btn.on {
+  background: var(--bg-elevated);
+  color: var(--amber);
+  border-bottom-color: var(--amber);
+  box-shadow: none;
+}
+
+/* Motor düğmeleri: storyboard'daki .compact kuralı dolguyu (0,3,1) ezdiği
+   için şerit yerine iç çerçeve. */
+.tema-yeni .engine-btn.on {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.tema-yeni .engine-btn.on.kod {
+  outline: 2px solid #38bdf8;
+  box-shadow: none;
+}
+
+/* Kartlar: amber kenarlık + dışta 2px çerçeve. İçte çizilen çerçeve kartın
+   konumlu görsel kabının (.shot-frame-wrap) altında kalabilir; dışta kalmaz. */
+.tema-yeni .shot-card.selected {
+  border-color: var(--amber);
+  outline: 2px solid var(--amber);
+  outline-offset: 0;
+  box-shadow: none;
+}
+
+.tema-yeni .shot-card.take-selected {
+  border-color: var(--sage);
+  outline: 2px solid var(--sage);
+  outline-offset: 0;
+  box-shadow: none;
+}
+
+.tema-yeni .cand-card.selected {
+  border-color: var(--amber);
+  outline: 2px solid var(--amber);
+  outline-offset: 0;
+  box-shadow: none;
+}
+
+/* Sürükle-bırak: hedef tarafında 3px çizgi (yalnız sürükleme sırasında). */
+.tema-yeni .shot-card.drop-before {
+  border-left: 3px solid var(--amber);
+  box-shadow: none;
+}
+
+.tema-yeni .shot-card.drop-after {
+  border-right: 3px solid var(--amber);
+  box-shadow: none;
+}
+
+/* Oy düğmeleri: seçilen oy kendi metin renginde iç çerçeve alır
+   (SECILDI amber zeminde koyu, YEDEK açık, RED kırmızı). */
+.tema-yeni .vote.on {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+  box-shadow: none;
+}
+
+/* Kadro kartı durumu: 3px sol şerit (kilitli = sage, bekleyen = amber). */
+.tema-yeni .cast-card.st-locked {
+  border-color: rgba(94, 163, 119, 0.55);
+  border-left: 3px solid var(--sage);
+  box-shadow: none;
+}
+
+.tema-yeni .cast-card.st-pending {
+  border-left: 3px solid var(--amber);
+}
+
+/* NLE: seçili klip/ses çubuğu iç çerçeve; bırakma hedefi 3px sol çizgi. */
+.tema-yeni .nle-clip.is-selected {
+  border-color: var(--amber);
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.tema-yeni .nle-clip.is-drop-target {
+  border-color: #38bdf8;
+  border-left: 3px solid #38bdf8;
+  box-shadow: none;
+}
+
+.tema-yeni .nle-audio-bar.is-selected {
+  border-color: var(--amber);
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+/* Klip küçük resmi üstündeki etiketler: gölge yerine düz koyu zemin. */
+.tema-yeni .nle-clip-id,
+.tema-yeni .nle-clip-dur {
+  text-shadow: none;
+  background: var(--bg-obsidian);
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0 4px;
+}
+
+/* Seçili ve odaklı öğe: seçim çerçevesi odak halkasını ezmesin. */
+.tema-yeni .shot-card.selected:focus-visible,
+.tema-yeni .shot-card.take-selected:focus-visible,
+.tema-yeni .cand-card.selected:focus-visible,
+.tema-yeni .vote.on:focus-visible,
+.tema-yeni .engine-btn.on:focus-visible,
+.tema-yeni .nle-clip.is-selected:focus-visible,
+.tema-yeni .nle-audio-bar.is-selected:focus-visible {
+  outline: 2px solid var(--amber-bright);
+  outline-offset: 1px;
+}
+
+/* ---------- 9. Ortak yapı taşları ---------- */
+/* .btn ve .panel'de zemin/kenarlık rengi ezilmez: .btn-danger, .btn-kod ve
+   bileşene özgü (0,1,0) varyantlar styles.css'te .btn'den sonra gelir;
+   (0,2,0) bir zemin onları ezerdi. Yarıçap/gölge jetonla zaten düz. */
+.tema-yeni .btn,
+.tema-yeni .btn-sm,
+.tema-yeni .btn-ghost {
+  border-width: 1px;
+  border-style: solid;
+  box-shadow: none;
+}
+
+.tema-yeni .btn-primary {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #120e08;
+}
+
+/* .btn-ghost zemini zaten saydam; hover'da yalnız renk değişiyordu. */
+.tema-yeni .btn-ghost:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.tema-yeni .panel {
+  box-shadow: none;
+}
+
+/* Zemin (bg-input) ve 1px border-strong styles.css'ten gelir; bileşen
+   varyantlarını (.approval-compact-form .input-field vb.) ezmemek için
+   burada yeniden yazılmaz. Odak: amber kenarlık + genel halka (bölüm 6). */
+.tema-yeni .input-field,
+.tema-yeni textarea.input-field {
+  box-shadow: none;
+}
+
+.tema-yeni .input-field:focus {
+  border-color: var(--amber);
+}
+
+/* Uyarı bandı: durum = 3px sol şerit + metin. */
+.tema-yeni .banner-warn {
+  border-left: 3px solid var(--ochre);
+}
+
+.tema-yeni .modal {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: none;
+}
+
+.tema-yeni .modal-backdrop {
+  background: rgba(5, 4, 3, 0.78);
+  backdrop-filter: none;
+}
+
+.tema-yeni .toast {
+  border-left: 3px solid var(--amber);
+}
+
+.tema-yeni .infotip-pop {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+}
+
+/* Select açılır listesi (body'ye portal; body.tema-yeni ile kapsanır). */
+.tema-yeni .ff-select-popup {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: none;
+}
+
+.tema-yeni .ff-select-option.is-selected {
+  border-left: 3px solid var(--amber);
+  padding-left: 7px;
+  font-weight: 600;
 }
 
 /* ---------- 7. Azaltılmış hareket ---------- */
