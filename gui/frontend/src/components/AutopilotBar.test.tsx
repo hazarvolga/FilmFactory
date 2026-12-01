@@ -296,6 +296,8 @@ describe('AutopilotBar: onay tuzağı ve rehber kararı', () => {
     expect(posts.filter((p) => p.url.endsWith('/oto/step'))).toHaveLength(0);
     expect(onNavigateStage).toHaveBeenCalledWith('brief');
     expect(notify).toHaveBeenCalledWith(expect.stringMatching(/onay.*sizin|yönetmen/i));
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining('akıştaki "Senaryo" adımında'));
+    expect(notify).not.toHaveBeenCalledWith(expect.stringContaining('Hikâye sekmesinde'));
   });
 
   it('taslak üretilecek adımda istek onayla:false gider ve otomatik_onay hiç gönderilmez', async () => {

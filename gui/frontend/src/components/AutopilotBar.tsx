@@ -6,7 +6,8 @@ import type { OtoStatus, OtoStep } from '../types';
 interface Props {
   slug: string;
   refreshTick: number;
-  onNavigateStage: (stage: string) => void;
+  /** `otomatik`: iş bitince pilotun kendi gezinmesi (adres geçmişe eklenmeden yazılır). */
+  onNavigateStage: (stage: string, otomatik?: boolean) => void;
   onJobStarted: () => void;
   onStateChanged: () => void;
   notify: (msg: string) => void;
@@ -98,6 +99,8 @@ const blenderMesaji = (m: string): string => m
 const HIKAYE_IDS = new Set(['brief', 'sinopsis', 'sahneler', 'senaryo']);
 /** Yönetmenin kendi sözüyle onayladığı halkalar: pilot bunları onaylamaz. */
 const YONETMEN_ONAYLI_ADIMLAR = new Set(['sinopsis', 'senaryo']);
+/** Pilot adımının akış sayfasındaki adım adı (onay orada verilir). */
+const AKIS_ADIM_ADI: Record<string, string> = { sinopsis: 'Sahneler', senaryo: 'Senaryo' };
 const SUREKLILIK_IDS = new Set(['sureklilik', 'baglanti', 'kaynaklar', 'referanslar']);
 
 function groupSteps(steps: OtoStep[], activeDurak: number): { title: string; items: OtoStep[] }[] {
@@ -220,7 +223,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
           .then((next) => {
             setOto(next);
             if (ev.type === 'done' && navigateAfter && next.sonraki_sekme) {
-              onNavigateStage(next.sonraki_sekme);
+              onNavigateStage(next.sonraki_sekme, true);
             }
             if (ev.type === 'error' || next.son_hata) {
               notify(next.son_hata || 'Otomatik pilot hata verdi; günlükleri inceleyin.');
@@ -248,7 +251,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
     const sonraki = (oto?.adimlar || []).find((a) => a.id === oto?.sonraki_adim);
     // Hikâye halkası (sinopsis/senaryo) taslağı hazırsa onay YÖNETMENİNDİR: pilot onaylamaz, taslağı incelemeye götürür.
     if (sonraki && YONETMEN_ONAYLI_ADIMLAR.has(sonraki.id) && sonraki.durum === 'hazir') {
-      notify(`${stepLabel(sonraki)} taslağı hazır. Onay sizin: Hikâye sekmesinde okuyup onaylayın (pilot onay vermez).`);
+      notify(`${stepLabel(sonraki)} taslağı hazır. Onay sizin: akıştaki "${AKIS_ADIM_ADI[sonraki.id] ?? stepLabel(sonraki)}" adımında okuyup onaylayın (pilot onay vermez).`);
       onNavigateStage('brief');
       return;
     }

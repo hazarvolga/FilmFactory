@@ -6,13 +6,19 @@ import { AdimIcerigi, hedefCozumle } from './AdimIcerigi';
 
 const BRIEF = '# Brief: T\n\n- Amaç (bu film ne işe yarayacak): Mimari\n- Süre hedefi: 30 sn\n- Platform ve en-boy oranı: YouTube 16:9\n- Gösterim bölgesi: TR\n- Kurgu modu: standart';
 
-function stubApi() {
+function stubApi(ek: { bosBrief?: boolean; story?: object } = {}) {
   const f = vi.fn(async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     const kayit = init?.method === 'PUT' && url.endsWith('/brief');
     const govde = kayit ? { brief: { brief_gate_error: '', h3_gate_error: '' }, state: { aspect: '16:9' } }
       : url.endsWith('/brief')
-      ? { brief_md: BRIEF, anlatim: '', content_line_count: 5, territory: ['TR'], h3_lisans_kabul: false, brief_gate_error: '', h3_gate_error: '', aspect: '16:9' }
+      ? { brief_md: ek.bosBrief ? '' : BRIEF, anlatim: '', content_line_count: 5, territory: ['TR'], h3_lisans_kabul: false, brief_gate_error: '', h3_gate_error: '', aspect: '16:9' }
+      : url.endsWith('/story') && ek.story ? ek.story
+      : url.endsWith('/story/baglanti') ? LINKS
+      : url.endsWith('/coverage-map') ? { sahneler: [], uyarilar: [] }
+      : url.endsWith('/plan-taslagi') ? { planlar: [], yazildi: false }
+      : url.endsWith('/ses-taslagi') ? { sahne: 0, cue: 0, toplam_sn: 0, yazildi: false, uygulandi: false }
+      : url.endsWith('/cast') ? { adaylar: { characters: {}, locations: {}, objects: {}, time_of_day: {} }, isler: [] }
       : url.endsWith('/story') ? {
         anlatim: { var: true, karakter: 18 }, sinopsis: { durum: 'yok', model: '', zaman: '', onay: null, karakter: 0 },
         senaryo: { durum: 'yok', sahne: 0, detayli: 0, model: '', zaman: '', onay: null, kaynak: '' },
@@ -27,6 +33,7 @@ function stubApi() {
   vi.stubGlobal('fetch', f);
   return f;
 }
+const LINKS = { sayilar: { sahne: 1, plan: 0, karakter: 0, mekan: 0, saat: 0, nesne: 0 }, eksik_kayit: [], kullanilmayan: {}, planlar_sahnesiz: [], sahne_planisiz: [], sahne_sessiz: [], detaysiz: [] };
 const briefGet = (f: ReturnType<typeof vi.fn>) => f.mock.calls.filter((c) => String(c[0]).endsWith('/brief') && !(c[1] as RequestInit | undefined)?.method).length;
 
 const adim = (id: string, hedef: unknown): SayfaAdim => ({
@@ -34,14 +41,15 @@ const adim = (id: string, hedef: unknown): SayfaAdim => ({
   kilit: 'sirali', hedef, eylem: null, onay: null,
 });
 const TEMEL = adim('temel', { sekme: 'brief', alt: 'temel' });
-const KIMLIK = adim('kimlikler', { sekme: 'mimari', alt: 'cast' });
+const KIMLIK = adim('kimlikler', { sekme: 'mimari', alt: 'characters' });
+const SENARYO = adim('senaryo', { sekme: 'brief', alt: 'hikaye', hikaye_sekmesi: 'senaryo' });
 const KURAL = adim('gorsel_kurallar', { sekme: 'mimari', alt: 'rules' });
 
 const AMAC = { name: /^Amaç(\s*zorunlu)?$/ };
 const findAmac = () => screen.findByRole('textbox', AMAC);
 
 function goster(a: SayfaAdim, notify = vi.fn()) {
-  const props = { slug: 'f', notify, refreshTick: 0, onKirli: vi.fn(), onPilotChanged: vi.fn(), onSaved: vi.fn() };
+  const props = { slug: 'f', notify, refreshTick: 0, onKirli: vi.fn(), onEtkinKirli: vi.fn(), onAracaGit: vi.fn(), onPilotChanged: vi.fn(), onSaved: vi.fn() };
   const r = render(<AdimIcerigi {...props} adim={a} />);
   return { ...r, props, degistir: (b: SayfaAdim) => r.rerender(<AdimIcerigi {...props} adim={b} />) };
 }
@@ -129,5 +137,52 @@ describe('AdimIcerigi', () => {
     degistir(TEMEL);
     kutu(container, 'brief')!.querySelector<HTMLButtonElement>('[data-testid="gomulu-kaydet"]')!.click();
     await waitFor(() => expect(props.onKirli).toHaveBeenLastCalledWith(false));
+  });
+});
+
+describe('AdimIcerigi: gömülü araç düğmeleri ve etkin form kirliliği', () => {
+  it('Görsel dünya adımında "Brief\'i doldurun" brief adımına gönderir', async () => {
+    stubApi({ bosBrief: true });
+    const { props } = goster(KURAL);
+    await userEvent.click(await screen.findByRole('button', { name: "Brief'i doldurun" }));
+    expect(props.onAracaGit).toHaveBeenCalledWith('brief');
+  });
+
+  it('Senaryo adımında Kontroller > "Görsel dünyaya geç" kimlik adımına gönderir', async () => {
+    const story = {
+      anlatim: { var: true, karakter: 18 }, sinopsis: { durum: 'onayli', model: '', zaman: '', onay: null, karakter: 10 },
+      senaryo: { durum: 'taslak', sahne: 1, detayli: 1, model: '', zaman: '', onay: null, kaynak: '' },
+      sinopsis_metin: 'x', sahneler: [], yeni_oneriler: [],
+    };
+    stubApi({ story });
+    const { props } = goster(SENARYO);
+    await userEvent.click(await screen.findByRole('tab', { name: /Kontroller/ }));
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Görsel dünyaya geç' }))[0]);
+    expect(props.onAracaGit).toHaveBeenCalledWith('mimari');
+  });
+
+  it('etkin kirlilik yalnız görünen örnekten gelir: gizli kirli form etkin adımı kirli saymaz', async () => {
+    stubApi();
+    const { degistir, props } = goster(TEMEL);
+    await userEvent.type(await findAmac(), 'x');
+    await waitFor(() => expect(props.onEtkinKirli).toHaveBeenLastCalledWith(true));
+    degistir(KURAL);
+    await waitFor(() => expect(props.onEtkinKirli).toHaveBeenLastCalledWith(false));
+    expect(props.onKirli).toHaveBeenLastCalledWith(true);
+    degistir(TEMEL);
+    await waitFor(() => expect(props.onEtkinKirli).toHaveBeenLastCalledWith(true));
+  });
+
+  it('Kadro ve mekânlar adımında Mekânlar seçilip eklenen kayıt, başka adıma gidip dönünce kaybolmaz', async () => {
+    stubApi();
+    const { degistir } = goster(KIMLIK);
+    await userEvent.click(await screen.findByRole('tab', { name: /Mekânlar/ }));
+    await userEvent.click(screen.getByRole('button', { name: '+ Mekân ekle' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Ad' }), 'Liman');
+    await userEvent.click(screen.getByRole('button', { name: 'Ekle' }));
+    degistir(TEMEL);
+    degistir(KIMLIK);
+    await userEvent.click(await screen.findByRole('tab', { name: /Mekânlar/ }));
+    expect(screen.getByRole('tab', { name: /Mekânlar/ })).toHaveTextContent('1');
   });
 });

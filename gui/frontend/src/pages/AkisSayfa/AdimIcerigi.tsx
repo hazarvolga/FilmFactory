@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BriefView } from '../../components/BriefView';
 import type { SayfaAdim } from '../../lib/akisSayfa';
 
@@ -26,6 +26,10 @@ interface Props {
   notify: (msg: string) => void;
   refreshTick: number;
   onKirli: (kirli: boolean) => void;
+  /** Yalnız görünen (etkin) örneğin kaydedilmemiş değişikliği; onay kutusu buna göre kilitlenir. */
+  onEtkinKirli?: (kirli: boolean) => void;
+  /** Gömülü aracın "Brief'e / Görsel dünyaya git" isteği; akış ilgili adımı seçer. */
+  onAracaGit?: (sekme: Sekme) => void;
   onPilotChanged: () => void;
   onSaved: () => void;
 }
@@ -33,9 +37,10 @@ interface Props {
 type Sekme = Hedef['sekme'];
 type Acilis = { alt: string; hikaye_sekmesi?: string; n: number };
 const SEKMELER: Sekme[] = ['brief', 'mimari'];
-const yok = () => undefined;
-
-interface Kancalar { notify: (m: string) => void; onKirli: (k: boolean) => void; onPilotChanged: () => void; onSaved: () => void }
+interface Kancalar {
+  notify: (m: string) => void; onKirli: (k: boolean) => void; onEtkinKirli?: (k: boolean) => void;
+  onAracaGit?: (s: Sekme) => void; onPilotChanged: () => void; onSaved: () => void;
+}
 
 /** Her örneğe kimliği hiç değişmeyen geri çağrılar verir (BriefView `notify` değişince yeniden yükler). */
 function useKararliKancalar(props: Kancalar, etkin: Sekme | null) {
@@ -45,20 +50,25 @@ function useKararliKancalar(props: Kancalar, etkin: Sekme | null) {
   const [kancalar] = useState(() => {
     const yap = (s: Sekme) => ({
       notify: (m: string) => { if (son.current.etkin === s) son.current.props.notify(m); },
-      onKirli: (k: boolean) => { kirli.current = { ...kirli.current, [s]: k }; son.current.props.onKirli(kirli.current.brief || kirli.current.mimari); },
+      onKirli: (k: boolean) => {
+        kirli.current = { ...kirli.current, [s]: k };
+        son.current.props.onKirli(kirli.current.brief || kirli.current.mimari);
+        if (son.current.etkin === s) son.current.props.onEtkinKirli?.(k);
+      },
+      onMode: (m: Sekme) => son.current.props.onAracaGit?.(m),
       onPilotChanged: () => son.current.props.onPilotChanged(),
       onSaved: () => son.current.props.onSaved(),
     });
     return { brief: yap('brief'), mimari: yap('mimari') };
   });
-  return kancalar;
+  return { kancalar, kirli };
 }
 
 /**
  * Adımın gerçek aracı. Brief ve mimari örnekleri ilk ihtiyaçta bağlanır, sonra bağlı kalır
  * (adımlar arası geçişte yazılan metin korunur); etkin olmayan örnek `hidden` + `inert` taşır.
  */
-export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onPilotChanged, onSaved }: Props) {
+export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onEtkinKirli, onAracaGit, onPilotChanged, onSaved }: Props) {
   const hedef = adim ? hedefCozumle(adim.hedef) : null;
   const [baglanan, setBaglanan] = useState<Sekme[]>(hedef ? [hedef.sekme] : []);
   const [n, setN] = useState(1);
@@ -69,7 +79,9 @@ export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onPilotC
   if (hedef && !baglanan.includes(hedef.sekme)) setBaglanan([...baglanan, hedef.sekme]);
 
   const etkin = hedef?.sekme ?? null;
-  const kancalar = useKararliKancalar({ notify, onKirli, onPilotChanged, onSaved }, etkin);
+  const { kancalar, kirli } = useKararliKancalar({ notify, onKirli, onEtkinKirli, onAracaGit, onPilotChanged, onSaved }, etkin);
+  // Etkin örnek değişince onun kirliliği bildirilir (gizli kalan kirli form onayı kilitlemez).
+  useEffect(() => { onEtkinKirli?.(etkin ? kirli.current[etkin] : false); }, [etkin]); // eslint-disable-line react-hooks/exhaustive-deps
   // Gizli örnek son `acilis`ını korur; altağacı yer değiştirmez.
   const sonAcilis = useRef<Partial<Record<Sekme, Acilis>>>({});
   if (hedef) sonAcilis.current[hedef.sekme] = { alt: hedef.alt, hikaye_sekmesi: hedef.hikaye_sekmesi, n };
@@ -84,7 +96,7 @@ export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onPilotC
         return (
           <div key={s} data-ornek={s} hidden={!aktif} inert={!aktif}>
             <BriefView slug={slug} mode={s} refreshTick={refreshTick} gomulu
-              acilis={sonAcilis.current[s]} onMode={yok} {...kancalar[s]} />
+              acilis={sonAcilis.current[s]} {...kancalar[s]} />
           </div>
         );
       })}

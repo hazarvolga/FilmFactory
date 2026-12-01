@@ -13,7 +13,7 @@ import { useGosterilenVeri } from './canliVeri';
 import { sonrakiSecim } from './otomatikIlerle';
 import { useAdimSecimi } from './useAdimSecimi';
 import { pilotHedefi } from './pilotYonlendir';
-import { adimAdresi, VARSAYILAN_ADRES } from './adresHedefi';
+import { adimAdresi, aracHedefi, VARSAYILAN_ADRES } from './adresHedefi';
 import { useAdresSecimi, type AdresYaz } from './useAdres';
 import type { ProjectState, TelemetryData } from '../../types';
 import './akisSayfa.css';
@@ -47,8 +47,11 @@ interface Props {
   /** Otomatik pilot çubuğu: göster/gizle tercihi (FilmWorkspace sahibi) ve çubuğu üreten render-prop (gezinme işleyicisini sayfa verir). */
   pilotGoster?: boolean;
   onPilotGosterDegis?: () => void;
-  pilot?: (onNavigate: (sekme: string) => void) => ReactNode;
+  pilot?: (onNavigate: PilotGit) => ReactNode;
 }
+
+/** Pilotun gezinme isteği; `otomatik`: iş bitince kendiliğinden (adres geçmişe eklenmez). */
+type PilotGit = (sekme: string, otomatik?: boolean) => void;
 
 const YOK = () => undefined;
 const CANLI_ARALIK_MS = 5000;
@@ -56,7 +59,7 @@ const CANLI_ARALIK_MS = 5000;
 interface Yonlendirme { metin: string; oncekiId: string | null; oncekiAd: string | null }
 
 /** Render-prop hata sınırının içinde çağrılır: çubuğun üretimi de sınırın kapsamındadır. */
-function PilotAlani({ uret, onNavigate }: { uret: NonNullable<Props['pilot']>; onNavigate: (sekme: string) => void }) {
+function PilotAlani({ uret, onNavigate }: { uret: NonNullable<Props['pilot']>; onNavigate: PilotGit }) {
   return <>{uret(onNavigate)}</>;
 }
 
@@ -78,8 +81,8 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
   const veriRef = useRef<AkisSayfa | null>(null);
   const seciliRef = useRef<string | null>(null);
   // AutopilotBar iş aboneliğinden dakikalar sonra çağırabilir: kararlı sarmalayıcı hep güncel pilotGit'i çağırır.
-  const pilotGitRef = useRef<(sekme: string) => void>(() => undefined);
-  const pilotGitKararli = useCallback((sekme: string) => pilotGitRef.current(sekme), []);
+  const pilotGitRef = useRef<PilotGit>(() => undefined);
+  const pilotGitKararli = useCallback<PilotGit>((sekme, otomatik) => pilotGitRef.current(sekme, otomatik), []);
   const slugRef = useRef(slug);
   slugRef.current = slug;
   veriRef.current = veri;
@@ -134,10 +137,17 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
   const anaId = se && typeof se.sekme === 'string' ? `uretim:${se.sekme}` : null;
   const ana = anaId && veri.simdi === null && adimlar.some((a) => a.id === anaId) ? { id: anaId, ad: se?.ad ?? '', etiket: se?.ad ?? '' } : null;
 
-  /** Pilotun eski sekme adı → bu sayfadaki adım. Kullanıcı gezinmesi gibi `sec` yolunu kullanır; istek göndermez. */
-  const pilotGit = (sekme: string) => {
+  /** Pilotun eski sekme adı → bu sayfadaki adım. Tıklama adresi geçmişe ekler; iş sonrası otomatik gezinme yerine yazar. İstek göndermez. */
+  const pilotGit: PilotGit = (sekme, otomatik = false) => {
     const id = pilotHedefi(sekme, adimlar, veri);
-    if (id === null) notify(`Pilot hedefi bu sayfada bulunamadı: ${sekme}`);
+    if (id === null) { notify(`Pilot hedefi bu sayfada bulunamadı: ${sekme}`); return; }
+    setYonlendirme(null);
+    secVeYaz(id, otomatik);
+  };
+  /** Gömülü araç düğmeleri ("Brief'i doldurun", "Görsel dünyaya geç"): kullanıcı gezinmesi gibi seçer. */
+  const aracaGit = (sekme: 'brief' | 'mimari') => {
+    const id = aracHedefi(sekme, adimlar, veri);
+    if (id === null) notify('Bu isteğin adımı akışta bulunamadı.');
     else sec(id);
   };
   pilotGitRef.current = pilotGit;
@@ -193,7 +203,7 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
         )}
         {secimBekliyor ? <main className="akis-calisma"><p role="status">Yükleniyor…</p></main> : (
           <CalismaAlani slug={slug} adim={adim} simdi={simdi} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
-            notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }} kirli={kirli}
+            notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }} onAracaGit={aracaGit}
             projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} />)}
       </div>
       {yonlendirme && <YonlendirmeSeridi {...yonlendirme} onGeriDon={sec} />}

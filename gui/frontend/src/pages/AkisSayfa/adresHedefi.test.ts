@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AkisSayfa } from '../../lib/akisSayfa';
 import { birlesikAdimlar } from './adimModeli';
-import { adimAdresi, adresHedefi, kanonikAdres, VARSAYILAN_ADRES } from './adresHedefi';
+import { adimAdresi, adresHedefi, aracHedefi, kanonikAdres, VARSAYILAN_ADRES } from './adresHedefi';
 
 const a = (id: string, durum: string, sekme: string) => ({
   id, ad: id, aciklama: '', durum, ozet: '', bagli_adimlar: [], sert_kapi: false, kilit: 'sirali', hedef: { sekme }, eylem: '', onay: false,
@@ -61,5 +61,23 @@ describe('adimAdresi ve kanonikAdres', () => {
     for (const adim of birlesikAdimlar(p, undefined)) {
       expect(hedef(adimAdresi(adim.id), p)).toBe(adim.id);
     }
+  });
+});
+
+describe('aracHedefi (gömülü araçlardaki "Brief\'e / Görsel dünyaya git" düğmeleri)', () => {
+  const git = (sekme: 'brief' | 'mimari', p: AkisSayfa = sayfa('anlatim')) => aracHedefi(sekme, birlesikAdimlar(p, undefined), p);
+
+  it('mimari: kimlik kabul edilecek yer, Kadro ve mekânlar (kimlikler) adımı', () => {
+    expect(git('mimari', sayfa('gorsel_kurallar'))).toBe('kimlikler');
+  });
+
+  it('mimari: kimlikler adımı yoksa pilot eşlemesine düşer', () => {
+    const p = { ...sayfa('anlatim'), adimlar: sayfa('anlatim').adimlar.filter((a) => a.id !== 'kimlikler') } as AkisSayfa;
+    expect(git('mimari', p)).toBe('gorsel_kurallar');
+  });
+
+  it('brief: pilot eşlemesi (şimdiki ya da ilk bitmemiş brief adımı)', () => {
+    expect(git('brief', sayfa('anlatim'))).toBe('anlatim');
+    expect(git('brief', sayfa('gorsel_kurallar'))).toBe('anlatim');
   });
 });

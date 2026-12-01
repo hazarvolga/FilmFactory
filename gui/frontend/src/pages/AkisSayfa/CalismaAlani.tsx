@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { SayfaAdim } from '../../lib/akisSayfa';
 import { KilitAcma } from './KilitAcma';
 import { KilitKapat } from './KilitKapat';
@@ -22,8 +23,8 @@ interface Props {
   onSaved: () => void;
   onOnaylandi: () => void;
   onYenile: () => void;
-  /** Gömülü formda kaydedilmemiş değişiklik (onay kutusu kilitlenir). */
-  kirli: boolean;
+  /** Gömülü aracın "Brief'e / Görsel dünyaya git" isteği (akış ilgili adımı seçer). */
+  onAracaGit: (sekme: 'brief' | 'mimari') => void;
   projectState: ProjectState | null;
   telemetry: TelemetryData | null;
   onJobStarted?: (jobId: string) => void;
@@ -54,17 +55,19 @@ function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile }: SeritPr
  * Çalışma alanı. Hazırlık adımında: durum şeridi, tek satır özet, onay kutusu ve gömülü araç.
  * Üretim adımında: o adımın ekranı (kilit/onay şeridi yok); hazırlık örnekleri gizli bağlı kalır.
  */
-export function CalismaAlani({ slug, adim: secili, simdi, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile, kirli, projectState, telemetry, onJobStarted }: Props) {
+export function CalismaAlani({ slug, adim: secili, simdi, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile, onAracaGit, projectState, telemetry, onJobStarted }: Props) {
   const adim = secili.hazirlik ?? null;
+  // Yalnız görünen formun kaydedilmemiş değişikliği onayı kilitler (gizli kirli form kilitlemez).
+  const [etkinKirli, setEtkinKirli] = useState(false);
   return (
     <main className="akis-calisma">
       {adim && <DurumSeridi adim={adim} simdi={simdi} onKilitAc={onKilitAc} onKilitKapat={onKilitKapat} onYenile={onYenile} />}
       {adim?.ozet && <p className="akis-ozet">{adim.ozet}</p>}
-      {adim && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={slug} adim={adim} simdi={simdi} kirli={kirli} onOnaylandi={onOnaylandi} onYenile={onYenile} />}
+      {adim && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={slug} adim={adim} simdi={simdi} kirli={etkinKirli} onOnaylandi={onOnaylandi} onYenile={onYenile} />}
       {/* key yok: gizli bağlı BriefView örnekleri adım değişince yeniden bağlanmaz; hata yalnız `sifirla` ile temizlenir. */}
       <AkisHataSiniri sifirla={adim?.id ?? null}>
         <AdimIcerigi slug={slug} adim={adim} notify={notify} refreshTick={refreshTick}
-          onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={onSaved} />
+          onKirli={onKirli} onEtkinKirli={setEtkinKirli} onAracaGit={onAracaGit} onPilotChanged={onPilotChanged} onSaved={onSaved} />
       </AkisHataSiniri>
       {secili.uretim && (
         <UretimIcerigi slug={slug} sekme={secili.uretim.sekme} refreshTick={refreshTick} notify={notify}

@@ -13,6 +13,7 @@ vi.mock('../../components/AutopilotBar', async () => {
       const d = (ad: string, f: () => void) => createElement('button', { type: 'button', onClick: f }, ad);
       return createElement('div', { 'data-testid': 'pilot' },
         d('git-storyboard', () => props.onNavigateStage('storyboard')),
+        d('otomatik-storyboard', () => (props.onNavigateStage as (s: string, o?: boolean) => void)('storyboard', true)),
         d('git-brief', () => props.onNavigateStage('brief')),
         d('git-bilinmeyen', () => props.onNavigateStage('bilinmeyen')),
         d('durum-degisti', () => props.onStateChanged()));
@@ -54,10 +55,11 @@ function stub() {
 const sayfaOkumalari = (f: ReturnType<typeof stub>) => f.mock.calls.filter(([u]) => String(u).endsWith('/akis-sayfa')).length;
 const yazmalar = (f: ReturnType<typeof stub>) => f.mock.calls.filter((c) => { const m = (c as unknown[])[1] as RequestInit | undefined; return m?.method && m.method !== 'GET'; });
 const notify = vi.fn();
-const ac = () => render(<FilmWorkspace slug="f" stage="akis2" onStage={vi.fn()} telemetry={null} notify={notify} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
+const onStage = vi.fn();
+const ac = () => render(<FilmWorkspace slug="f" stage="akis2" onStage={onStage} telemetry={null} notify={notify} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
 const seciliAd = () => screen.getByRole('navigation', { name: 'Akış adımları' }).querySelector('[aria-current="step"]')?.textContent ?? '';
 
-beforeEach(() => { simdi = 'kurallar'; durumlar = {}; pilotProplari.length = 0; notify.mockReset(); localStorage.clear(); });
+beforeEach(() => { onStage.mockReset(); simdi = 'kurallar'; durumlar = {}; pilotProplari.length = 0; notify.mockReset(); localStorage.clear(); });
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
@@ -97,15 +99,23 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     expect(localStorage.getItem(PILOT_STORAGE_KEY)).toBe('1');
   });
 
-  it('onNavigateStage("storyboard") üretim adımını seçer, adres değişmez', async () => {
+  it('onNavigateStage("storyboard") üretim adımını seçer ve adresi geçmişe ekleyerek yazar', async () => {
     stub();
     ac();
     await screen.findByTestId('pilot');
-    const hash = window.location.hash;
     await userEvent.click(screen.getByRole('button', { name: 'git-storyboard' }));
     expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
     expect(seciliAd()).toContain('Niyet & Storyboard');
-    expect(window.location.hash).toBe(hash);
+    expect(onStage).toHaveBeenLastCalledWith('storyboard', false);
+  });
+
+  it('iş bitince pilotun otomatik gezinmesi adresi geçmişe eklemeden yazar', async () => {
+    stub();
+    ac();
+    await screen.findByTestId('pilot');
+    await userEvent.click(screen.getByRole('button', { name: 'otomatik-storyboard' }));
+    expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
+    expect(onStage).toHaveBeenLastCalledWith('storyboard', true);
   });
 
   it('onNavigateStage("brief"): şimdi brief değilse ilk bitmemiş brief adımı', async () => {

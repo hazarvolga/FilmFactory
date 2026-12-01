@@ -7,10 +7,13 @@ import { AkisSayfaGorunumu } from './index';
 const { baglanma } = vi.hoisted(() => ({ baglanma: {} as Record<string, number> }));
 vi.mock('../../components/BriefView', async () => {
   const { createElement, useEffect, useState } = await import('react');
-  return { BriefView: ({ mode, onKirli }: { mode: string; onKirli?: (k: boolean) => void }) => {
+  return { BriefView: ({ mode, onKirli, onMode }: { mode: string; onKirli?: (k: boolean) => void; onMode?: (m: string) => void }) => {
     const [metin, setMetin] = useState('');
     useEffect(() => { baglanma[mode] = (baglanma[mode] ?? 0) + 1; }, [mode]);
-    return createElement('input', { 'aria-label': `taslak-${mode}`, value: metin, onChange: (e: { target: { value: string } }) => { setMetin(e.target.value); onKirli?.(true); } });
+    const hedef = mode === 'brief' ? 'mimari' : 'brief';
+    return createElement('div', null,
+      createElement('input', { 'aria-label': `taslak-${mode}`, value: metin, onChange: (e: { target: { value: string } }) => { setMetin(e.target.value); onKirli?.(true); } }),
+      createElement('button', { type: 'button', onClick: () => onMode?.(hedef) }, `${mode}-araci-${hedef}e-gonder`));
   } };
 });
 vi.mock('../../components/KurguView', async () => {
@@ -27,7 +30,7 @@ const adim = (id: string, durum: string, sekme: string) => ({
   kilit: 'sirali', hedef: { sekme, alt: 'temel' }, eylem: 'Devam', onay: false,
 });
 const SAYFA = {
-  adimlar: [adim('temel', 'yapildi', 'brief'), adim('anlatim', 'yapildi', 'brief'), adim('kurallar', 'bekleniyor', 'mimari'), adim('kimlik', 'sirada', 'mimari')],
+  adimlar: [adim('temel', 'yapildi', 'brief'), adim('anlatim', 'yapildi', 'brief'), adim('kurallar', 'bekleniyor', 'mimari'), adim('kimlikler', 'sirada', 'mimari')],
   simdi: 'kurallar', toplam: 4, yapilan: 2, kilit: { tumu_acik: false, kayitlar: [] },
   sonraki_ekran: { sekme: 'storyboard', ad: 'Niyet ve storyboard' },
 };
@@ -87,8 +90,8 @@ describe('Adım seçimi → adres', () => {
     await userEvent.click(within(nav).getByRole('button', { name: /Kurgu/ }));
     expect(onAdres).toHaveBeenCalledWith('kurgu', false);
     adresle('kurgu');
-    await userEvent.click(within(nav).getByRole('button', { name: /Ad kimlik/ }));
-    expect(onAdres).toHaveBeenLastCalledWith('kimlik', false);
+    await userEvent.click(within(nav).getByRole('button', { name: /Ad kimlikler/ }));
+    expect(onAdres).toHaveBeenLastCalledWith('kimlikler', false);
     expect(onAdres).toHaveBeenCalledTimes(2);
   });
 
@@ -129,5 +132,36 @@ describe('Kaydedilmemiş gömülü form onayı kilitler', () => {
     await userEvent.type(await screen.findByLabelText('taslak-mimari'), 'x');
     expect(screen.getByRole('button', { name: 'Onayla' })).toBeDisabled();
     expect(screen.getByTestId('onay-kirli')).toBeInTheDocument();
+  });
+});
+
+describe('Gömülü araçların "Brief\'e / Görsel dünyaya git" istekleri adım seçer', () => {
+  it('mimari aracından brief isteği brief adımına, brief aracından mimari isteği Kadro ve mekânlar adımına gider; adres yazılır', async () => {
+    const { onAdres } = ciz('akis2');
+    await menu();
+    await userEvent.click(await screen.findByRole('button', { name: 'mimari-araci-briefe-gonder' }));
+    await waitFor(() => expect(seciliAd()).toMatch(/Ad temel/));
+    expect(onAdres).toHaveBeenLastCalledWith('temel', false);
+    await userEvent.click(await screen.findByRole('button', { name: 'brief-araci-mimarie-gonder' }));
+    await waitFor(() => expect(seciliAd()).toMatch(/Ad kimlikler/));
+    expect(onAdres).toHaveBeenLastCalledWith('kimlikler', false);
+  });
+});
+
+describe('Onay kilidi yalnız görünen formun kirliliğine bakar', () => {
+  it('gizli kalan kirli brief formu Ton ve stil onayını kilitlemez', async () => {
+    const onayli = { ...SAYFA, simdi: 'gorsel_kurallar',
+      adimlar: [adim('temel', 'yapildi', 'brief'), { ...adim('gorsel_kurallar', 'bekleniyor', 'mimari'), onay: true }] };
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const govde = String(input).endsWith('/akis-sayfa') ? onayli : {};
+      return { ok: true, status: 200, statusText: '', text: async () => JSON.stringify(govde) } as Response;
+    }));
+    const { adresle } = ciz('temel');
+    await menu();
+    await userEvent.type(await screen.findByLabelText('taslak-brief'), 'x');
+    adresle('gorsel_kurallar');
+    await waitFor(() => expect(seciliAd()).toMatch(/Ad gorsel_kurallar/));
+    expect(screen.getByRole('button', { name: 'Onayla' })).toBeEnabled();
+    expect(screen.queryByTestId('onay-kirli')).toBeNull();
   });
 });

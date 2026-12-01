@@ -33,3 +33,15 @@ export function adimAdresi(id: string): string {
 export function kanonikAdres(hedef: string | null): string {
   return hedef ? adimAdresi(hedef) : VARSAYILAN_ADRES;
 }
+
+/** Kimliklerin kabul edildiği adım: gömülü araçların "Görsel dünyaya geç" düğmelerinin amacı. */
+const KIMLIK_ADIMI = 'kimlikler';
+
+/**
+ * Gömülü araçların eski `onMode` isteği (`brief` / `mimari`) → adım. `mimari` isteyenler (senaryo Kontrolleri,
+ * StoryPanel) kimlik kabulüne gönderir; yoksa ve `brief` için pilot eşlemesi. Eşleşme yoksa null.
+ */
+export function aracHedefi(sekme: 'brief' | 'mimari', adimlar: ReadonlyArray<BirlesikAdim>, sayfa: AkisSayfa): string | null {
+  if (sekme === 'mimari' && adimlar.some((a) => a.id === KIMLIK_ADIMI)) return KIMLIK_ADIMI;
+  return pilotHedefi(sekme, adimlar, sayfa);
+}
