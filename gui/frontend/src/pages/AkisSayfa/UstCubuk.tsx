@@ -1,4 +1,5 @@
 import { yazGorunum } from '../../lib/akisGorunum';
+import { pilotToggleLabel } from '../../lib/pilotPref';
 
 interface Props {
   slug: string;
@@ -10,10 +11,13 @@ interface Props {
   onDurumYenile?: () => void | Promise<void>;
   durumYenileniyor?: boolean;
   onFinderAc?: () => void;
+  /** Pilot çubuğu açık mı; düğme yalnız `onPilotGosterDegis` verilince çıkar. */
+  pilotGoster?: boolean;
+  onPilotGosterDegis?: () => void;
 }
 
 /** Akış sayfasının üst çubuğu: film bilgisi, Yenile / Finder'da aç, şimdiki adım, eski görünüme dönüş. */
-export function UstCubuk({ slug, simdiAd, baslik, bicim, onDurumYenile, durumYenileniyor = false, onFinderAc }: Props) {
+export function UstCubuk({ slug, simdiAd, baslik, bicim, onDurumYenile, durumYenileniyor = false, onFinderAc, pilotGoster = false, onPilotGosterDegis }: Props) {
   return (
     <header className="akis-ust">
       <h1>Akış</h1>
@@ -27,6 +31,11 @@ export function UstCubuk({ slug, simdiAd, baslik, bicim, onDurumYenile, durumYen
       )}
       {onFinderAc && (
         <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={onFinderAc}>Finder&apos;da aç</button>
+      )}
+      {onPilotGosterDegis && (
+        <button type="button" className="akis-dugme akis-dugme-kucuk" aria-expanded={pilotGoster} aria-label="Otomatik pilot çubuğu ve uyarılar"
+          title={pilotGoster ? 'Otomatik pilot çubuğunu ve uyarıları gizle' : 'Otomatik pilot çubuğunu ve uyarıları göster'}
+          onClick={onPilotGosterDegis}>{pilotToggleLabel(pilotGoster)}</button>
       )}
       <a className="akis-dugme akis-dugme-kucuk" href={`#/film/${encodeURIComponent(slug)}/akis`} onClick={() => yazGorunum('eski')}>Eski görünüm</a>
     </header>

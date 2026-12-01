@@ -73,6 +73,17 @@ function stub(cevap: (url: string, init?: RequestInit) => Cevap = () => ({ govde
 
 const menu = () => screen.findByRole('navigation', { name: 'Akış adımları' });
 
+describe('Eski sunucu yükü (sonraki_ekran yok)', () => {
+  const eski = (simdi: string | null) => { const { sonraki_ekran: _yok, ...geri } = SAYFA; void _yok; return { ...geri, simdi }; };
+  it.each([['gorsel_kurallar'], [null]])('simdi=%s: sayfa çökmez, 16 adım, "→" ana düğmesi yok', async (simdi) => {
+    stub(() => ({ govde: eski(simdi) }));
+    render(<AkisSayfaGorunumu slug="f" />);
+    const nav = await menu();
+    expect(within(nav).getAllByRole('button')).toHaveLength(16);
+    expect(within(screen.getByTestId('akis-aksiyon')).queryByRole('button', { name: /Niyet ve storyboard/ })).toBeNull();
+  });
+});
+
 describe('Akış tek sayfa kabuğu', () => {
   it('menüde 8 adım, yalnız biri "sizden bekleniyor"; başlangıçta şimdiki adım seçili', async () => {
     stub();

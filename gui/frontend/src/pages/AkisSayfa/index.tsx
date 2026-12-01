@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { akisKilitKapat, akisKilitTemizle, akisKilitYaz, useAkisSayfa, type AkisSayfa } from '../../lib/akisSayfa';
 import { AdimMenusu } from './AdimMenusu';
 import { AksiyonCubugu } from './AksiyonCubugu';
@@ -11,6 +11,7 @@ import { useCanliYenileme } from './useCanliYenileme';
 import { useGosterilenVeri } from './canliVeri';
 import { sonrakiSecim } from './otomatikIlerle';
 import { useAdimSecimi } from './useAdimSecimi';
+import { pilotHedefi } from './pilotYonlendir';
 import type { ProjectState, TelemetryData } from '../../types';
 import './akisSayfa.css';
 
@@ -38,6 +39,10 @@ interface Props {
   durumYenileniyor?: boolean;
   /** Üst çubuk: film klasörünü Finder'da aç (FilmWorkspace `revealRoot`); yoksa düğme çıkmaz. */
   onFinderAc?: () => void;
+  /** Otomatik pilot çubuğu: göster/gizle tercihi (FilmWorkspace sahibi) ve çubuğu üreten render-prop (gezinme işleyicisini sayfa verir). */
+  pilotGoster?: boolean;
+  onPilotGosterDegis?: () => void;
+  pilot?: (onNavigate: (sekme: string) => void) => ReactNode;
 }
 
 const BOS: Record<string, string> = {};
@@ -47,7 +52,7 @@ const CANLI_ARALIK_MS = 5000;
 interface Yonlendirme { metin: string; oncekiId: string | null; oncekiAd: string | null }
 
 /** Akış tek sayfa (opt-in rota `akis2`): üst menü, başlık satırı, çalışma alanı, yapışkan alt çubuk. */
-export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false, projectState, telemetry = null, onJobStarted, onDurumYenile, durumYenileniyor = false, onFinderAc }: Props) {
+export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false, projectState, telemetry = null, onJobStarted, onDurumYenile, durumYenileniyor = false, onFinderAc, pilotGoster = false, onPilotGosterDegis, pilot }: Props) {
   const { veri: gelen, yukleniyor, hata, yenile, uygula } = useAkisSayfa(slug, { aralikMs: isCalisiyor ? CANLI_ARALIK_MS : null });
   // Gömülü formda kaydedilmemiş değişiklik: arka plandan gelen farklı durum bekletilir (şerit çıkar).
   const [kirli, setKirli] = useState(false);
@@ -108,9 +113,17 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   const simdi = veri.adimlar.find((a) => a.id === veri.simdi) ?? null;
   const donusHedef = simdi ?? adimlar.find((a) => a.uretim?.durum === 'siradaki') ?? null;
   const donus = donusHedef && donusHedef.id !== adim.id ? { id: donusHedef.id, ad: donusHedef.ad, sirada: simdi === null } : null;
-  const sonrakiEkran = veri.sonraki_ekran;
-  const anaId = `uretim:${sonrakiEkran.sekme}`;
-  const ana = veri.simdi === null && adimlar.some((a) => a.id === anaId) ? { id: anaId, ad: sonrakiEkran.ad, etiket: sonrakiEkran.ad } : null;
+  // Eski sunucu `sonraki_ekran` göndermeyebilir: yoksa ana eylem düğmesi çıkmaz.
+  const se = veri.sonraki_ekran;
+  const anaId = se && typeof se.sekme === 'string' ? `uretim:${se.sekme}` : null;
+  const ana = anaId && veri.simdi === null && adimlar.some((a) => a.id === anaId) ? { id: anaId, ad: se?.ad ?? '', etiket: se?.ad ?? '' } : null;
+
+  /** Pilotun eski sekme adı → bu sayfadaki adım. Kullanıcı gezinmesi gibi `sec` yolunu kullanır; istek göndermez. */
+  const pilotGit = (sekme: string) => {
+    const id = pilotHedefi(sekme, adimlar, veri);
+    if (id === null) notify(`Pilot hedefi bu sayfada bulunamadı: ${sekme}`);
+    else sec(id);
+  };
 
   /** PUT sonucu yalnız istek başladığındaki film hâlâ açıksa uygulanır (s = istekten önce yakalanan slug). */
   const kilitSonrasi = async (s: string, yeni: AkisSayfa) => {
@@ -142,8 +155,10 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
     <div className="akis-sayfa">
       <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} baslik={projectState?.title || slug}
         bicim={projectState ? `${projectState.aspect} · ${projectState.fps} fps` : null}
-        onDurumYenile={onDurumYenile} durumYenileniyor={durumYenileniyor} onFinderAc={onFinderAc} />
+        onDurumYenile={onDurumYenile} durumYenileniyor={durumYenileniyor} onFinderAc={onFinderAc}
+        pilotGoster={pilotGoster} onPilotGosterDegis={onPilotGosterDegis} />
       <AdimMenusu adimlar={adimlar} seciliId={adim.id} onSec={sec} />
+      {pilotGoster && pilot && <div className="akis-pilot">{pilot(pilotGit)}</div>}
       <BaslikSatiri adim={adim} sira={sira + 1} toplam={adimlar.length} simdiMi={adim.id === veri.simdi} />
       <div className="akis-kaydirma">
         {hazirlik && durumDegisti && gelen && (

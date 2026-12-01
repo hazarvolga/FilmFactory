@@ -118,7 +118,12 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
         onEylemBitti={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }}
         isCalisiyor={Boolean(telemetry?.gpu.busy || telemetry?.gpu.active_job_id)}
         projectState={state} telemetry={telemetry} onJobStarted={jobStarted}
-        onDurumYenile={refreshDurum} durumYenileniyor={refreshing} onFinderAc={revealRoot} />
+        onDurumYenile={refreshDurum} durumYenileniyor={refreshing} onFinderAc={revealRoot}
+        pilotGoster={showPilot} onPilotGosterDegis={togglePilot}
+        pilot={(git) => (
+          <AutopilotBar slug={slug} refreshTick={effectiveTick + pilotTick} onNavigateStage={git} onJobStarted={jobStarted}
+            onStateChanged={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }} notify={notify} />
+        )} />
     );
   }
 

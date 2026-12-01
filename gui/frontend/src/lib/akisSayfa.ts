@@ -25,8 +25,8 @@ export interface AkisSayfa {
   toplam: number;
   yapilan: number;
   kilit: { tumu_acik: boolean; kayitlar: AkisKilitKaydi[] };
-  /** Rehber bitince gidilecek üretim ekranı (sunucu hesaplar). */
-  sonraki_ekran: { sekme: string; ad: string };
+  /** Rehber bitince gidilecek üretim ekranı (sunucu hesaplar); eski sunucu göndermeyebilir. */
+  sonraki_ekran?: { sekme: string; ad: string };
 }
 
 const ETIKETLER: Record<SayfaDurum, string> = {
