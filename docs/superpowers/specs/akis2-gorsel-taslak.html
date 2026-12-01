@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Akış 2 görsel taslak</title>
+<style>
+:root{
+  --bg:#f6f6f4; --panel:#ffffff; --fg:#14181a; --muted:#566067; --line:#d4d8da; --line2:#b9bfc2;
+  --bos:#6b757b; --oneri:#8a5a00; --onayli:#1d6b3c; --kilitli:#1f4f8f; --eski:#b3261e; --izlenmiyor:#6b757b; --atlandi:#6b757b;
+  --bos-t:#eceff0; --oneri-t:#fbf0d8; --onayli-t:#e0f1e6; --kilitli-t:#e0eaf7; --eski-t:#fbe3e1; --izl-t:#eceff0;
+  --sel:#14181a;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#101315; --panel:#171b1e; --fg:#e8ecee; --muted:#9aa5ab; --line:#2b3236; --line2:#3d474c;
+  --bos:#9aa5ab; --oneri:#e3b341; --onayli:#58c27d; --kilitli:#79a8ee; --eski:#ff7b72; --izlenmiyor:#9aa5ab; --atlandi:#9aa5ab;
+  --bos-t:#1d2327; --oneri-t:#2f2813; --onayli-t:#14291d; --kilitli-t:#16253d; --eski-t:#35191a; --izl-t:#1d2327;
+  --sel:#e8ecee;
+}}
+*{box-sizing:border-box;border-radius:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:16px}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:0 0 12px;border-bottom:1px solid var(--line)}
+header.top h1{font-size:17px;font-weight:600;margin:0}
+header.top .film{color:var(--muted);font-size:14px}
+header.top .sp{flex:1}
+a.lnk,button{font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line2);padding:5px 12px;cursor:pointer;text-decoration:none;display:inline-block}
+a.lnk:hover,button:hover{background:var(--bos-t)}
+button.on{background:var(--sel);color:var(--bg);border-color:var(--sel)}
+:focus-visible{outline:2px solid var(--kilitli);outline-offset:1px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 0;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sim{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 0 12px}
+.sim .lb{font-size:13px;color:var(--muted);margin-right:4px}
+.phases{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border:1px solid var(--line);background:var(--panel)}
+.phase{border-right:1px solid var(--line);min-width:0}
+.phase:last-child{border-right:0}
+.phase h2{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--bg)}
+.tabs{display:flex;flex-direction:column}
+.tab{display:flex;align-items:center;gap:8px;text-align:left;border:0;border-bottom:1px solid var(--line);padding:7px 10px;min-height:44px;width:100%;background:transparent}
+.tab:last-child{border-bottom:0}
+.tab .nm{font-size:14px;font-weight:500;line-height:1.2}
+.tab .st{font-size:12px;color:var(--muted);display:block;line-height:1.2}
+.tab[aria-selected="true"]{background:var(--sel);color:var(--bg)}
+.tab[aria-selected="true"] .st{color:var(--bg);opacity:.85}
+.g{font-size:15px;width:18px;text-align:center;flex:none;font-weight:700}
+.s-bos{color:var(--bos)} .s-oneri{color:var(--oneri)} .s-onayli{color:var(--onayli)} .s-kilitli{color:var(--kilitli)} .s-eski{color:var(--eski)} .s-izlenmiyor{color:var(--izlenmiyor)} .s-atlandi{color:var(--atlandi)}
+.tab[aria-selected="true"] .g{color:var(--bg)}
+.detail{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0;border:1px solid var(--line);border-top:0;background:var(--panel)}
+.detail>div{padding:14px 16px;min-width:0}
+.detail>div+div{border-left:1px solid var(--line)}
+.detail h3{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.big{display:flex;align-items:center;gap:10px;margin:0 0 4px}
+.big .g{font-size:22px;width:26px}
+.big b{font-size:19px;font-weight:600}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border:1px solid currentColor}
+.t-bos{background:var(--bos-t)} .t-oneri{background:var(--oneri-t)} .t-onayli{background:var(--onayli-t)} .t-kilitli{background:var(--kilitli-t)} .t-eski{background:var(--eski-t)} .t-izlenmiyor{background:var(--izl-t)} .t-atlandi{background:var(--izl-t)}
+p{margin:6px 0}
+.why{border-left:3px solid var(--eski);background:var(--eski-t);padding:8px 12px;margin:10px 0}
+.kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;font-size:14px;margin:8px 0}
+.kv dt{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding-top:2px}
+.kv dd{margin:0}
+code{font:13px ui-monospace,Menlo,monospace;background:var(--bos-t);padding:1px 5px}
+ul.dep{list-style:none;margin:0;padding:0}
+ul.dep li{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+ul.dep li:last-child{border-bottom:0}
+ul.dep li:hover{background:var(--bos-t)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+table{width:100%;border-collapse:collapse;margin-top:16px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+th,td{text-align:left;padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);background:var(--bg);font-weight:600}
+tr.row{cursor:pointer;height:32px}
+tr.row:hover td{background:var(--bos-t)}
+tr.row.sel td{background:var(--bos-t);font-weight:600}
+td.c-st{white-space:nowrap}
+.note{font-size:13px;color:var(--muted);margin:14px 0 0}
+@media (max-width:760px){
+  .phases{grid-template-columns:1fr}.phase{border-right:0;border-bottom:1px solid var(--line)}
+  .detail{grid-template-columns:1fr}.detail>div+div{border-left:0;border-top:1px solid var(--line)}
+  th:nth-child(4),td:nth-child(4){display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Akış</h1>
+    <span class="film">10 Saniye Blender Demo · <code>demo-10sn</code> · taslak: yeni sayfa</span>
+    <span class="sp"></span>
+    <a class="lnk" href="#" onclick="return false">Eski görünüm</a>
+  </header>
+
+  <div class="legend" aria-label="Durum açıklaması">
+    <span><b class="g s-bos">○</b> boş: çıktı yok</span>
+    <span><b class="g s-oneri">◐</b> öneri: taslak var, onay yok</span>
+    <span><b class="g s-onayli">●</b> onaylı</span>
+    <span><b class="g s-kilitli">■</b> kilitli</span>
+    <span><b class="g s-eski">▲</b> eskimiş: üst adım değişti</span>
+    <span><b class="g s-izlenmiyor">?</b> izlenmiyor: eskimişliği bilinemiyor</span>
+    <span><b class="g s-atlandi">–</b> atlandı: bilerek yapılmadı</span>
+  </div>
+
+  <div class="sim" role="group" aria-label="Simülasyon">
+    <span class="lb">Simülasyon, bir üst adım değişirse:</span>
+    <button data-sim="" class="on">Hiçbiri (şimdiki durum)</button>
+    <button data-sim="hikaye">Senaryo değişti</button>
+    <button data-sim="ton">Ton ve stil değişti</button>
+    <button data-sim="look">Look DNA değişti</button>
+    <button data-sim="kurgu">Kurgu değişti</button>
+  </div>
+
+  <div class="phases" id="phases" role="tablist" aria-label="Akış adımları"></div>
+  <div class="detail" id="detail" role="tabpanel"></div>
+
+  <table id="tbl" aria-label="Tüm adımlar">
+    <thead><tr><th>Adım</th><th>Durum</th><th>Neden</th><th>Bağlı olduğu</th></tr></thead>
+    <tbody></tbody>
+  </table>
+
+  <p class="note">Bu bir görsel taslaktır: veri `demo-10sn` durumundan elle girildi, hiçbir şey okunmuyor ya da yazılmıyor. Onay bekleyen tasarım belgesi: <code>docs/superpowers/specs/2026-12-01-akis-durum-modeli-design.md</code>.</p>
+</div>
+
+<script>
+const ST = {
+  bos:{g:'○',ad:'boş'}, oneri:{g:'◐',ad:'öneri'}, onayli:{g:'●',ad:'onaylı'}, kilitli:{g:'■',ad:'kilitli'},
+  eski:{g:'▲',ad:'eskimiş'}, izlenmiyor:{g:'?',ad:'izlenmiyor'}, atlandi:{g:'–',ad:'atlandı'}
+};
+const FAZ = ['Hikâye','Görsel dünya','Ön prodüksiyon','Üretim','Teslim'];
+const ADIM = [
+  {id:'brief',  ad:'Brief',            faz:0, d:'onayli', kanit:'5 içerikli satır, bölge TR', kaynak:'00_brief/brief.md', dep:[], sekme:'Brief'},
+  {id:'hikaye', ad:'Hikâye',           faz:0, d:'onayli', kanit:'sinopsis ve senaryo onaylı, 2/2 sahne', kaynak:'02_senaryo/hikaye.json', dep:['brief'], sekme:'Brief > Hikâye'},
+  {id:'ton',    ad:'Ton ve stil',      faz:1, d:'onayli', kanit:'kurallar onaylı (akis_onay.json)', kaynak:'00_brief/akis_onay.json', dep:['hikaye'], sekme:'Görsel dünya > Ton ve stil'},
+  {id:'kimlik', ad:'Kadro ve mekân',   faz:1, d:'kilitli',kanit:'0 karakter, 1 mekân kilidi', kaynak:'continuity.json', dep:['hikaye','ton'], sekme:'Görsel dünya'},
+  {id:'look',   ad:'Look DNA',         faz:1, d:'kilitli',kanit:'kilitli: “nötr, aydınlık stüdyo görünümünü seçiyorum”', kaynak:'01_bible/look_dna.json', dep:['ton'], sekme:'Görsel dünya > Look DNA'},
+  {id:'niyet',  ad:'Plan niyetleri',   faz:2, d:'onayli', kanit:'2/2 onaylı (isteğe bağlı, Blender planları)', kaynak:'onaylar.json > niyet', dep:['hikaye','kimlik'], sekme:'Niyet ve storyboard'},
+  {id:'story',  ad:'Storyboard',       faz:2, d:'onayli', kanit:'tahta 1 sayfa, onay: “Storyboard’u onaylıyorum.”', kaynak:'onaylar.json > storyboard', dep:['niyet','look','kimlik'], sekme:'Niyet ve storyboard'},
+  {id:'muzik',  ad:'Müzik',            faz:2, d:'onayli', kanit:'tema A onaylı, 1/1 cue seçili', kaynak:'06_ses/cue_sheet.json', dep:['brief','ton'], sekme:'Müzik'},
+  {id:'cekim',  ad:'Çekim',            faz:3, d:'onayli', kanit:'2 take, 2/2 plan SEÇİLDİ', kaynak:'04_cekim/take-log.csv', dep:['story'], sekme:'Çekim', izlenmez:true},
+  {id:'dailies',ad:'Dailies',          faz:3, d:'onayli', kanit:'2 kayıt, seçim yapıldı', kaynak:'04_cekim/take-log.csv', dep:['cekim'], sekme:'Dailies', izlenmez:true},
+  {id:'kurgu',  ad:'Kurgu',            faz:3, d:'onayli', kanit:'2 klip, 4 ses şeridi, dissolve 0,25 sn', kaynak:'05_kurgu/edit.json', dep:['dailies','muzik'], sekme:'Kurgu'},
+  {id:'miks',   ad:'Ses ve miks',      faz:3, d:'onayli', kanit:'v13_14LUFS mevcut kurguyla eşleşiyor (-14,1 LUFS)', kaynak:'05_kurgu/rough/…14LUFS.mp4.kaynak.json', dep:['kurgu','muzik'], sekme:'Ses ve miks'},
+  {id:'master', ad:'4K Master',        faz:4, d:'atlandi',kanit:'0 4K klip, 0 master (bilerek yapılmadı)', kaynak:'08_teslim/4k/', dep:['kurgu'], sekme:'4K Master'},
+  {id:'lisans', ad:'Lisans',           faz:4, d:'onayli', kanit:'rapor kurgudan yeni, sonuç TEMİZ', kaynak:'08_teslim/LICENSE_REPORT.md', dep:['kurgu','miks'], sekme:'Lisans'}
+];
+const BY = Object.fromEntries(ADIM.map(a=>[a.id,a]));
+const SIM_ACIKLAMA = {hikaye:'Senaryo', ton:'Ton ve stil', look:'Look DNA', kurgu:'Kurgu'};
+let sim = '', sec = 'hikaye';
+
+function kapsam(kok){            // kok degisirse etkilenen (dolayli dahil) adimlar
+  const s = new Set([kok]); let ch = true;
+  while(ch){ ch=false; ADIM.forEach(a=>{ if(!s.has(a.id) && a.dep.some(d=>s.has(d))){ s.add(a.id); ch=true; } }); }
+  s.delete(kok); return s;
+}
+function durum(a){
+  if(sim && kapsam(sim).has(a.id) && a.d!=='atlandi' && a.d!=='bos'){
+    if(a.izlenmez) return {k:'izlenmiyor', neden:`${SIM_ACIKLAMA[sim]} değişti; bu adım için eskimişlik sinyali bugün yok, güncel DEMEZ.`};
+    const dogrudan = a.dep.includes(sim);
+    const ara = a.dep.filter(d=>kapsam(sim).has(d)).map(d=>BY[d].ad);
+    const nasil = dogrudan ? ' (doğrudan bağlı)' : ' (dolaylı: ' + ara.join(', ') + ' üzerinden)';
+    return {k:'eski', neden:`${SIM_ACIKLAMA[sim]} değişti${nasil}; bu adımın onayı/çıktısı eski hâle dayanıyor.`};
+  }
+  return {k:a.d, neden:a.kanit};
+}
+function glyph(k){ return `<b class="g s-${k}" aria-hidden="true">${ST[k].g}</b>`; }
+
+function ciz(){
+  const P = document.getElementById('phases');
+  P.innerHTML = FAZ.map((f,i)=>`<div class="phase"><h2>${f}</h2><div class="tabs">`+
+    ADIM.filter(a=>a.faz===i).map(a=>{const d=durum(a);
+      return `<button class="tab" role="tab" data-id="${a.id}" aria-selected="${a.id===sec}">${glyph(d.k)}<span><span class="nm">${a.ad}</span><span class="st">${ST[d.k].ad}</span></span></button>`;}).join('')+
+    `</div></div>`).join('');
+  P.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{sec=b.dataset.id;ciz();});
+  const a = BY[sec], d = durum(a);
+  const alt = ADIM.filter(x=>x.dep.includes(a.id));
+  const li = (x)=>{const dx=durum(x);return `<li data-id="${x.id}">${glyph(dx.k)}<span>${x.ad}</span><span style="margin-left:auto;color:var(--muted);font-size:12px">${ST[dx.k].ad}</span></li>`;};
+  document.getElementById('detail').innerHTML = `
+    <div>
+      <h3>Durum</h3>
+      <div class="big">${glyph(d.k)}<b>${a.ad}</b><span class="badge t-${d.k} s-${d.k}">${ST[d.k].ad}</span></div>
+      ${d.k==='eski'||d.k==='izlenmiyor'?`<div class="why"><b>${d.k==='eski'?'Neden eskimiş:':'Neden izlenmiyor:'}</b> ${d.neden}</div>`:`<p>${d.neden}</p>`}
+      <dl class="kv"><dt>Kaynak</dt><dd><code>${a.kaynak}</code></dd><dt>Ekran</dt><dd>${a.sekme}</dd></dl>
+      <div class="acts"><button>Sekmeyi aç</button>${d.k==='eski'?'<button>Yönetmen sözüyle yeniden onayla</button>':''}</div>
+    </div>
+    <div>
+      <h3>Bağlı olduğu adımlar</h3>
+      <ul class="dep">${a.dep.length?a.dep.map(i=>li(BY[i])).join(''):'<li style="cursor:default">Yok (hattın başı)</li>'}</ul>
+      <h3 style="margin-top:14px">Buna bağlı adımlar</h3>
+      <ul class="dep">${alt.length?alt.map(li).join(''):'<li style="cursor:default">Yok (hattın sonu)</li>'}</ul>
+    </div>`;
+  document.querySelectorAll('#detail li[data-id]').forEach(l=>l.onclick=()=>{sec=l.dataset.id;ciz();});
+  document.querySelector('#tbl tbody').innerHTML = ADIM.map(x=>{const dx=durum(x);
+    return `<tr class="row ${x.id===sec?'sel':''}" data-id="${x.id}"><td>${x.ad}</td><td class="c-st">${glyph(dx.k)} ${ST[dx.k].ad}</td><td>${dx.neden}</td><td>${x.dep.map(i=>BY[i].ad).join(', ')||'—'}</td></tr>`;}).join('');
+  document.querySelectorAll('#tbl tr.row').forEach(r=>r.onclick=()=>{sec=r.dataset.id;ciz();});
+}
+document.querySelectorAll('[data-sim]').forEach(b=>b.onclick=()=>{
+  sim=b.dataset.sim; document.querySelectorAll('[data-sim]').forEach(x=>x.classList.toggle('on',x===b));
+  if(sim) sec = ADIM.find(a=>kapsam(sim).has(a.id)&&a.d!=='atlandi').id;
+  ciz();
+});
+ciz();
+</script>
+</body>
+</html>
