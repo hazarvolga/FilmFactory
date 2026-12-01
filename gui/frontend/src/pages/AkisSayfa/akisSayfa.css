@@ -276,3 +276,64 @@
 .akis-cekmece-ileti.hata { border-left-color: var(--as-bekleniyor); background: var(--as-bekleniyor-t); }
 .akis-eksik-onay ul { flex-basis: 100%; margin: 0; padding-left: 18px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
 .akis-uk-son { margin: 0; font-weight: 600; }
+
+/* 13 adımlık şerit (spec §12): tek satır, faz grupları, kapılar arada; dar ekranda kendi içinde kayar */
+.akis-serit13 { display: flex; align-items: stretch; border-bottom: 1px solid var(--as-line); background: var(--as-panel); overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.akis-serit13-faz { display: flex; flex-direction: column; flex: 1 0 auto; min-width: 0; border-right: 1px solid var(--as-line2); }
+.akis-serit13-faz.kapali { flex: 0 0 auto; justify-content: center; }
+.akis-serit13-fazad { padding: 3px 10px 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--as-muted); white-space: nowrap; }
+.akis-serit13-adimlar { display: flex; flex: 1 1 auto; }
+.akis-serit13-fazdugme {
+  font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--as-muted);
+  background: transparent; border: 0; border-bottom: 3px solid var(--as-yapildi); padding: 8px 12px; cursor: pointer; white-space: nowrap; height: 100%;
+}
+.akis-serit13-fazdugme:hover { background: var(--as-hover); color: var(--as-fg); }
+.akis-serit13-oge {
+  position: relative; flex: 1 1 0; min-width: 92px; display: flex; flex-direction: column; align-items: flex-start; gap: 0; text-align: left;
+  font: inherit; color: var(--as-fg); background: transparent; border: 0; border-right: 1px solid var(--as-line);
+  border-bottom: 3px solid transparent; padding: 5px 10px 4px; cursor: pointer; white-space: nowrap;
+}
+.akis-serit13-oge:last-child { border-right: 0; }
+.akis-serit13-oge:hover { background: var(--as-hover); }
+.akis-serit13-oge[aria-current="step"] { background: var(--as-bg); }
+.akis-serit13-oge[aria-current="step"] .akis-serit13-ad { font-weight: 800; }
+.akis-serit13-n { font-size: 11px; font-weight: 700; color: var(--as-muted); }
+.akis-serit13-ad { font-size: 14px; font-weight: 600; line-height: 1.2; }
+.akis-serit13-durum { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--as-muted); }
+.akis-serit13-oge.kapi {
+  flex: 0 0 auto; min-width: 40px; align-items: center; justify-content: center; padding: 5px 8px;
+  border-left: 2px solid var(--as-siradaki); border-right: 2px solid var(--as-siradaki); background: var(--as-bg);
+}
+.akis-serit13-oge.kapi .akis-serit13-n { font-size: 13px; color: var(--as-fg); }
+.akis-serit13-oge.s13-onayli { border-bottom-color: var(--as-yapildi); }
+.akis-serit13-oge.s13-kilitli { border-bottom: 5px solid var(--as-yapildi); }
+.akis-serit13-oge.s13-kilitli .akis-isaret { color: var(--as-yapildi); }
+.akis-serit13-oge.s13-oneri { border-bottom-color: var(--as-siradaki); }
+.akis-serit13-oge.s13-oneri .akis-isaret { color: var(--as-siradaki); }
+.akis-serit13-oge.s13-eskimis { border-bottom-color: var(--as-eskimis); }
+.akis-serit13-oge.s13-eskimis .akis-isaret { color: var(--as-eskimis); }
+.akis-serit13-oge.s13-bos .akis-isaret { color: var(--as-sirada); }
+.akis-serit13-oge.simdi { box-shadow: inset 0 -3px 0 var(--as-bekleniyor); }
+@media (max-width: 979px) {
+  .akis-serit13-faz { flex: 0 0 auto; }
+  .akis-serit13-oge { flex: 0 0 auto; }
+}
+
+/* hazırlık/kapı adımlarının orta kolonu: alt sekmeler, müzik sırası, kapı durumu */
+.akis-baslik-alt { font-weight: 400; color: var(--as-muted); }
+.akis-hazirlik-orta { min-width: 0; }
+.akis-altsekmeler { display: flex; flex-wrap: wrap; gap: 0; margin: 0 0 12px; border-bottom: 1px solid var(--as-line2); }
+.akis-altsekme {
+  font: inherit; font-size: 14px; color: var(--as-muted); background: transparent; border: 0; border-bottom: 2px solid transparent;
+  padding: 5px 12px; margin-bottom: -1px; cursor: pointer;
+}
+.akis-altsekme:hover { color: var(--as-fg); background: var(--as-hover); }
+.akis-altsekme[aria-selected="true"] { color: var(--as-fg); font-weight: 700; border-bottom-color: var(--as-sel); }
+.akis-muzik-modu { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--as-line); background: var(--as-panel); }
+.akis-muzik-modu legend { padding: 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--as-muted); }
+.akis-muzik-secenek { display: flex; align-items: baseline; gap: 6px; font-size: 13px; flex: 1 1 260px; min-width: 0; }
+.akis-kapi-paneli { border: 1px solid var(--as-line); border-left: 3px solid var(--as-siradaki); background: var(--as-panel); padding: 10px 12px; margin: 0 0 14px; }
+.akis-kapi-paneli h3 { margin: 0 0 6px; font-size: 15px; }
+.akis-kapi-paneli p { margin: 0 0 6px; }
+.akis-kapi-durum.s13-kilitli { color: var(--as-yapildi); }
+.akis-kapi-durum.s13-eskimis { color: var(--as-eskimis); }

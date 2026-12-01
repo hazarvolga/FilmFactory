@@ -3,7 +3,7 @@ import type { DailiesData, QueueData } from '../../../../types';
 import type { KolonBaglami } from '../kolonTipleri';
 import { dailiesKolonlari } from './dailies';
 
-const B: KolonBaglami = { ileri: { id: 'uretim:kurgu', ad: 'Kurgu' }, hatalar: {} };
+const B: KolonBaglami = { ileri: { id: 'kurgu', ad: '9 Kurgu' }, hatalar: {} };
 const grup = (shot_id: string, kararlar: string[], selected_take: string | null = null) => ({
   shot_id, selected_take, takes: kararlar.map((karar, i) => ({ take: `${shot_id}_t${i + 1}`, karar })),
 });
@@ -11,7 +11,7 @@ const grup = (shot_id: string, kararlar: string[], selected_take: string | null 
 describe('dailiesKolonlari', () => {
   it('SECILDI yok: eylem açık kalır, yumuşak uyarı; adım tamamsa uyarı yok; karar küçük harfli olsa da sayılır', () => {
     const v = { dailies: { groups: [grup('A', ['RED', ''])] } as unknown as DailiesData };
-    expect(dailiesKolonlari(v, B).eylem).toMatchObject({ metin: 'Devam → 9 Kurgu', hedefId: 'uretim:kurgu', devreDisi: false, neden: 'Kurgu için seçili take yok. Yine de geçebilirsiniz.' });
+    expect(dailiesKolonlari(v, B).eylem).toMatchObject({ metin: 'Devam → 9 Kurgu', hedefId: 'kurgu', devreDisi: false, neden: 'Kurgu için seçili take yok. Yine de geçebilirsiniz.' });
     expect(dailiesKolonlari(v, { ...B, asama: 'tamam' }).eylem.neden).toBeNull();
     expect(dailiesKolonlari({ dailies: { groups: [grup('A', ['secildi'])] } as unknown as DailiesData }, B).eylem.neden).toBeNull();
   });

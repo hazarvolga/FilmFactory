@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AkisSayfaGorunumu } from './index';
+import { adimaGit, baslikMetni, seciliAdim, serit } from '../../test/akis13';
 
 // Gömülü ekranlar hafif sahteler; BriefView kendi yerel metnini tutar (yeniden bağlanırsa metin kaybolur).
 const { baglanma } = vi.hoisted(() => ({ baglanma: {} as Record<string, number> }));
@@ -44,8 +45,9 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const menu = () => screen.findByRole('navigation', { name: 'Akış adımları' });
-const seciliAd = () => screen.getByRole('navigation', { name: 'Akış adımları' }).querySelector('[aria-current="step"]')?.textContent ?? '';
+const menu = serit;
+/** Seçili adım: başlık satırı (13 adım + alt sekme adı). */
+const seciliAd = baslikMetni;
 const ciz = (adres: string, onAdres = vi.fn()) => {
   const r = render(<AkisSayfaGorunumu slug="f" adres={adres} onAdres={onAdres} />);
   return { ...r, onAdres, adresle: (yeni: string) => r.rerender(<AkisSayfaGorunumu slug="f" adres={yeni} onAdres={onAdres} />) };
@@ -55,7 +57,8 @@ describe('Adres → adım seçimi', () => {
   it('eski üretim sekmesi adresi o üretim adımını açar; kanonik olduğu için adres yazılmaz', async () => {
     const { onAdres } = ciz('kurgu');
     await menu();
-    await waitFor(() => expect(seciliAd()).toMatch(/^8?\s*Kurgu|Kurgu/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^9 Kurgu/));
+    expect(seciliAdim()).toMatch(/^9 Kurgu/);
     expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
     expect(onAdres).not.toHaveBeenCalled();
   });
@@ -78,7 +81,7 @@ describe('Adres → adım seçimi', () => {
   it('eski hazırlık sekmesi (brief) eşleşen adımı açar ve adresi o adımın kimliğine çevirir', async () => {
     const { onAdres } = ciz('brief');
     await menu();
-    await waitFor(() => expect(seciliAd()).toMatch(/Ad temel/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^1 Brief · Ad temel/));
     expect(onAdres).toHaveBeenCalledWith('temel', true);
   });
 });
@@ -87,10 +90,10 @@ describe('Adım seçimi → adres', () => {
   it('menüden seçim adresi geçmişe ekleyerek yazar; aynı adres geri gelince ikinci yazım olmaz', async () => {
     const { onAdres, adresle } = ciz('akis2');
     const nav = await menu();
-    await userEvent.click(within(nav).getByRole('button', { name: /Kurgu/ }));
+    await userEvent.click(within(nav).getByRole('button', { name: /^9 Kurgu/ }));
     expect(onAdres).toHaveBeenCalledWith('kurgu', false);
     adresle('kurgu');
-    await userEvent.click(within(nav).getByRole('button', { name: /Ad kimlikler/ }));
+    await adimaGit(/^4 Süreklilik/);
     expect(onAdres).toHaveBeenLastCalledWith('kimlikler', false);
     expect(onAdres).toHaveBeenCalledTimes(2);
   });
@@ -100,7 +103,7 @@ describe('Adım seçimi → adres', () => {
     await menu();
     adresle('storyboard');
     expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
-    expect(seciliAd()).toMatch(/Storyboard/);
+    expect(seciliAd()).toMatch(/^5 Storyboard/);
     adresle('akis2');
     await waitFor(() => expect(seciliAd()).toMatch(/Ad kurallar/));
   });
@@ -109,6 +112,31 @@ describe('Adım seçimi → adres', () => {
     const { adresle } = ciz('temel');
     await menu();
     await userEvent.type(await screen.findByLabelText('taslak-brief'), 'yarım');
+    adresle('kurgu');
+    expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
+    adresle('temel');
+    await waitFor(() => expect(seciliAd()).toMatch(/Ad temel/));
+    expect(screen.getByLabelText('taslak-brief')).toHaveValue('yarım');
+    expect(baglanma.brief).toBe(1);
+  });
+
+  it('alt sekme ve kapı değişimi (Temel → Anlatım → Bölge ve lisans → KİLİT 1 → Temel) gizli brief formunu yeniden bağlamaz', async () => {
+    const kapili = { ...SAYFA, adimlar: [...SAYFA.adimlar, adim('kapilar', 'sirada', 'brief')] };
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const govde = String(input).endsWith('/akis-sayfa') ? kapili : {};
+      return { ok: true, status: 200, statusText: '', text: async () => JSON.stringify(govde) } as Response;
+    }));
+    const { onAdres, adresle } = ciz('temel');
+    await menu();
+    await userEvent.type(await screen.findByLabelText('taslak-brief'), 'yarım');
+    await userEvent.click(screen.getByRole('tab', { name: 'Ad anlatim' }));
+    expect(onAdres).toHaveBeenLastCalledWith('anlatim', false);
+    await userEvent.click(screen.getByRole('tab', { name: 'Bölge ve lisans' }));
+    expect(onAdres).toHaveBeenLastCalledWith('bolge', false);
+    expect(screen.getByLabelText('taslak-brief')).toHaveValue('yarım');
+    await adimaGit(/^K1 /);
+    expect(onAdres).toHaveBeenLastCalledWith('kilit-1', false);
+    expect(screen.getByLabelText('taslak-brief')).toHaveValue('yarım');
     adresle('kurgu');
     expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
     adresle('temel');
@@ -143,7 +171,7 @@ describe('Gömülü araçların "Brief\'e / Görsel dünyaya git" istekleri adı
     await waitFor(() => expect(seciliAd()).toMatch(/Ad temel/));
     expect(onAdres).toHaveBeenLastCalledWith('temel', false);
     await userEvent.click(await screen.findByRole('button', { name: 'brief-araci-mimarie-gonder' }));
-    await waitFor(() => expect(seciliAd()).toMatch(/Ad kimlikler/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^4 Süreklilik · Ad kimlikler/));
     expect(onAdres).toHaveBeenLastCalledWith('kimlikler', false);
   });
 });

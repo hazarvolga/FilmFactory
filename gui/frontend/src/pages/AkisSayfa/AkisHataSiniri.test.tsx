@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { AkisHataSiniri } from './AkisHataSiniri';
 import { AkisSayfaGorunumu } from './index';
+import { adimaGit, serit } from '../../test/akis13';
 
 // Kurgu ekranı çöker; diğer gömülü ekranlar hafif sahtelerdir.
 vi.mock('../../components/KurguView', () => ({
@@ -38,7 +39,7 @@ function stub() {
   }));
 }
 
-const menu = () => screen.findByRole('navigation', { name: 'Akış adımları' });
+const menu = serit;
 let hataSpy: MockInstance;
 
 beforeEach(() => { bayrak.briefBozuk = false; hataSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -88,13 +89,13 @@ describe('Akış tek sayfa: çöken ekran sayfayı karartmaz', () => {
   it('çöken üretim ekranında menü kalır, başka adım seçilip çizilir', async () => {
     stub();
     render(<AkisSayfaGorunumu slug="f" />);
-    const nav = await menu();
-    await userEvent.click(within(nav).getByRole('button', { name: /^Kurgu/ }));
+    await menu();
+    await adimaGit(/^9 Kurgu/);
     const uyari = await screen.findByRole('alert');
     expect(uyari).toHaveTextContent('Bu adımın ekranı açılamadı: kurgu patladı');
     expect(within(uyari).queryByRole('link')).toBeNull();
-    expect(screen.getByRole('navigation', { name: 'Akış adımları' })).toBeInTheDocument();
-    await userEvent.click(within(nav).getByRole('button', { name: /^Niyet & Storyboard/ }));
+    expect(screen.getByRole('navigation', { name: 'Üretim adımları' })).toBeInTheDocument();
+    await adimaGit(/^5 Storyboard/);
     expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
     expect(screen.queryByText(/Bu adımın ekranı açılamadı/)).toBeNull();
   });
@@ -103,12 +104,12 @@ describe('Akış tek sayfa: çöken ekran sayfayı karartmaz', () => {
     bayrak.briefBozuk = true;
     stub();
     render(<AkisSayfaGorunumu slug="f" />);
-    const nav = await menu();
+    await menu();
     const uyari = await screen.findByRole('alert');
     expect(uyari).toHaveTextContent('Bu adımın ekranı açılamadı: brief patladı');
     expect(within(uyari).queryByRole('link')).toBeNull();
     bayrak.briefBozuk = false;
-    await userEvent.click(within(nav).getByRole('button', { name: /Ad temel/ }));
+    await adimaGit(/^1 Brief/);
     expect(await screen.findByTestId('arac-BriefView')).toBeInTheDocument();
     expect(screen.queryByText(/açılamadı/)).toBeNull();
   });

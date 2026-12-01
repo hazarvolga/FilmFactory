@@ -66,7 +66,7 @@ describe('UretimIcerigi', () => {
   it('cekim: üç bölge çizilir, ekran bugünkü prop\'lar + disSecim alır, yan kolonlar yalnız GET atar', async () => {
     kayit.CekimKuyrukView = [];
     const cekimSecimi = { planlar: ['sc01_sh01'], n: 3 };
-    render(<UretimIcerigi {...ORTAK} sekme="cekim" cekimSecimi={cekimSecimi} onSec={vi.fn()} ileri={{ id: 'uretim:dailies', ad: 'Dailies' }} />);
+    render(<UretimIcerigi {...ORTAK} sekme="cekim" cekimSecimi={cekimSecimi} onSec={vi.fn()} ileri={{ id: 'dailies', ad: '8 Dailies' }} />);
     expect(await screen.findByTestId('arac-CekimKuyrukView')).toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: 'Önceki adımdan gelen' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Çekim: bu adımın işi' })).toContainElement(screen.getByTestId('arac-CekimKuyrukView'));
@@ -119,6 +119,20 @@ describe('UretimIcerigi', () => {
     rerender(<UretimIcerigi {...ORTAK} sekme="lisans" />);
     await screen.findByTestId('arac-MasterTeslimView');
     expect(baglanmalar).toEqual(['MasterTeslimView:master', 'MasterTeslimView:lisans']);
+  });
+
+  it('Animatik ve Skor aynı BesteciView\'in iki ayrı örneği (R15): aynı prop\'lar, geçişte yeniden bağlanır, kendi kolonları', async () => {
+    baglanmalar.length = 0;
+    kayit.BesteciView = [];
+    const { rerender } = render(<UretimIcerigi {...ORTAK} sekme="besteci" adimId="animatik" onSec={vi.fn()} ileri={{ id: 'kilit-1', ad: 'KİLİT 1' }} />);
+    expect(await screen.findByRole('region', { name: 'Animatik: bu adımın işi' })).toContainElement(screen.getByTestId('arac-BesteciView'));
+    expect(screen.getByRole('complementary', { name: 'Sonraki adım bunu kullanacak: KİLİT 1' })).toBeInTheDocument();
+    expect(screen.getByText('KİLİT 1 için')).toBeInTheDocument();
+    rerender(<UretimIcerigi {...ORTAK} sekme="besteci" adimId="skor" onSec={vi.fn()} ileri={{ id: 'ses', ad: '11 Ses & miks' }} />);
+    expect(await screen.findByRole('region', { name: 'Skor: bu adımın işi' })).toContainElement(screen.getByTestId('arac-BesteciView'));
+    expect(screen.getByText('Ses için')).toBeInTheDocument();
+    expect(baglanmalar).toEqual(['BesteciView:', 'BesteciView:']);
+    for (const p of kayit.BesteciView) expect(Object.keys(p).sort()).toEqual(Object.keys(isPropu).sort());
   });
 
   it('bilinmeyen sekme için yedek ileti gösterir, hiçbir ekran çizilmez', () => {

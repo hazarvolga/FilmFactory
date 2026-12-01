@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { adimlar13 } from '../../onUcAdim/adim13';
+import { birlesik, evreler, gercekSayfa, udYap } from '../../onUcAdim/testVerisi';
+import type { AdimBag, KolonSatiri } from '../kolonTipleri';
+import { hazirlikKolonlari } from './hazirlik';
+
+type H = Parameters<typeof gercekSayfa>[0];
+const bul = (s: KolonSatiri[], id: string) => s.find((x) => x.id === id);
+
+function kolon(id: string, h: H = {}, ileri: AdimBag | null = { id: 'gorsel_kurallar', ad: '3 Look' }, ud = udYap(), ps: object | null = null) {
+  const b = birlesik(gercekSayfa(h), evreler());
+  const adim = adimlar13(b).find((a) => a.id === id)!;
+  return hazirlikKolonlari(adim, b, ud, ps as never, ileri);
+}
+
+describe('hazirlikKolonlari', () => {
+  it('Senaryo onaysız → eylem onay türü "Onayla → 3 Look" (yazmaz, kapanmaz)', () => {
+    expect(kolon('senaryo').eylem).toEqual({ metin: 'Onayla → 3 Look', tur: 'onay', hedefId: 'gorsel_kurallar', devreDisi: false, neden: null });
+  });
+
+  it('Senaryo onaylı → "Devam → 3 Look"', () => {
+    expect(kolon('senaryo', { senaryo: 'yapildi' }).eylem).toMatchObject({ metin: 'Devam → 3 Look', tur: 'devam', hedefId: 'gorsel_kurallar' });
+  });
+
+  it('Look: kurallar onay gerektiriyor ve onaysız → onay; sağda Look DNA uretim-durum\'dan, yoksa "bilinmiyor"', () => {
+    const t = kolon('look', {}, { id: 'kimlikler', ad: '4 Süreklilik' }, udYap({ look_dna: { var: true, kilitli: true, uyari_sayisi: 0 } }));
+    expect(t.eylem).toMatchObject({ metin: 'Onayla → 4 Süreklilik', tur: 'onay' });
+    expect(bul(t.sag.satirlar, 'look')).toMatchObject({ deger: 'kilitli', durum: 'ok' });
+    const yok = kolon('look', {}, null, null as never);
+    expect(bul(yok.sag.satirlar, 'look')).toMatchObject({ deger: 'bilinmiyor', durum: 'bilgi' });
+  });
+
+  it('Brief: sol film künyesi (projectState), sağ anlatım + bölge + müzik modu; Devam', () => {
+    const t = kolon('brief', {}, { id: 'sahneler', ad: '2 Senaryo' }, udYap({ muzik_modu: 'picture_first', muzik_modu_kayitli: true }),
+      { title: 'Deniz', aspect: '16:9', fps: 24, territory: ['TR'] });
+    expect(bul(t.sol.satirlar, 'baslik')).toMatchObject({ deger: 'Deniz', durum: 'ok' });
+    expect(bul(t.sol.satirlar, 'bicim')).toMatchObject({ deger: '16:9 · 24 fps' });
+    expect(bul(t.sag.satirlar, 'mod')).toMatchObject({ deger: 'Picture-First' });
+    expect(bul(t.sag.satirlar, 'anlatim')).toBeDefined();
+    expect(t.eylem).toMatchObject({ metin: 'Devam → 2 Senaryo', tur: 'devam' });
+  });
+
+  it('Süreklilik: sol Look onayı ve DNA, sağ kimlikler ve önizleme kilidi; Devam → 5 Storyboard', () => {
+    const t = kolon('sureklilik', { gorsel_kurallar: 'yapildi', gorsel_kimlik: 'yapildi' }, { id: 'storyboard', ad: '5 Storyboard' });
+    expect(bul(t.sol.satirlar, 'gorsel_kurallar')).toMatchObject({ durum: 'ok', adimId: 'gorsel_kurallar' });
+    expect(bul(t.sag.satirlar, 'gorsel_kimlik')).toMatchObject({ durum: 'ok' });
+    expect(t.eylem).toMatchObject({ metin: 'Devam → 5 Storyboard', tur: 'devam' });
+  });
+
+  it('K1: kontrol listesi (senaryo, Look, kimlik kilidi, kapılar, storyboard onayı); ud yoksa kilit "bilinmiyor"; eylem Devam (kilit düğmesi yok)', () => {
+    const t = kolon('kilit-1', { senaryo: 'yapildi' }, { id: 'cekim', ad: '7 Çekim' }, null as never);
+    expect(t.sol.satirlar.map((s) => s.id)).toEqual(['k:senaryo', 'k:gorsel_kurallar', 'k:gorsel_kimlik', 'k:kapilar', 'kilit1']);
+    expect(bul(t.sol.satirlar, 'k:senaryo')).toMatchObject({ durum: 'ok' });
+    expect(bul(t.sol.satirlar, 'k:kapilar')).toMatchObject({ durum: 'eksik' });
+    expect(bul(t.sol.satirlar, 'kilit1')?.deger).toMatch(/^bilinmiyor/);
+    expect(t.eylem).toMatchObject({ metin: 'Devam → 7 Çekim', tur: 'devam', devreDisi: false });
+  });
+
+  it('K2: kurgu özeti ve picture lock durumu uretim-durum\'dan; Devam → 10 Skor', () => {
+    const t = kolon('kilit-2', {}, { id: 'skor', ad: '10 Skor' }, udYap({ klip_sayisi: 9, miks: 'bayat', kilit_2: { durum: 'ok', zaman: 'z', not: 'n', kaynak: 'yonetmen' } }));
+    expect(bul(t.sol.satirlar, 'klip')).toMatchObject({ deger: '9 klip', durum: 'ok' });
+    expect(bul(t.sol.satirlar, 'miks')).toMatchObject({ deger: 'bayat', durum: 'uyari' });
+    expect(bul(t.sag.satirlar, 'kilit2')).toMatchObject({ deger: 'kilitli', durum: 'ok' });
+    expect(t.eylem).toMatchObject({ metin: 'Devam → 10 Skor', tur: 'devam' });
+  });
+});

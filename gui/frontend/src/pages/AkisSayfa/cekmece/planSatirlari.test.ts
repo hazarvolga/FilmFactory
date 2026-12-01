@@ -31,6 +31,8 @@ describe('planSatirlari', () => {
     expect(bul('6 Animatik')).toMatchObject({ izlenmiyor: true, durum: 'plan bazında izlenmiyor' });
     expect(bul('10 Skor')?.izlenmiyor).toBe(true);
     expect(bul('7 Çekim')?.izlenmiyor).toBe(false);
+    // "Git" hedefleri 13 adım kimliğidir: Animatik ve Skor iki ayrı adım (eskiden ikisi de uretim:besteci).
+    expect(s.map((x) => x.adim)).toEqual(['storyboard', 'animatik', 'cekim', 'dailies', 'kurgu', 'kurgu', 'skor', 'ses', 'master', 'teslim']);
   });
 
   it('take ve kayıt yokken sade metinler', () => {

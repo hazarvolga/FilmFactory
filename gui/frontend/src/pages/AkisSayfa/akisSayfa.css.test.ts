@@ -72,4 +72,18 @@ describe('akisSayfa.css gömülü araçlara sızmaz', () => {
     expect(k).toMatch(/flex-wrap:\s*wrap/);
     expect(k).toMatch(/gap:/);
   });
+
+  it('13 adımlık şerit sayfayı taşırmaz: kendi içinde yatay kayar, öğeler konumlandırılmış', () => {
+    const k = CSS.match(/\.akis-serit13\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(k).toMatch(/overflow-x:\s*auto/);
+    expect(k).toMatch(/min-width:\s*0/);
+    const oge = CSS.match(/\.akis-serit13-oge\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(oge).toMatch(/position:\s*relative/);
+  });
+
+  it('yeni seçiciler yalnız akis- önekiyle (styles.css\'e dokunulmaz)', () => {
+    const yeni = SECICILER.filter((s) => /serit13|altsekme|muzik-|kapi-paneli|hazirlik-orta/.test(s));
+    expect(yeni.length).toBeGreaterThan(5);
+    expect(yeni.every((s) => /^\.akis-/.test(s))).toBe(true);
+  });
 });

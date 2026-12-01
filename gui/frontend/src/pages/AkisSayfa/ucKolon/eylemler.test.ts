@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { adimEtiketi, devamEylemi, sayimUyarisi } from './eylemler';
+import { adimEtiketi, devamEylemi, onayEylemi, sayimUyarisi } from './eylemler';
 
 describe('eylemler', () => {
-  it('13 adımlık ad; bilinmeyen adımda kendi adı', () => {
-    expect(adimEtiketi({ id: 'uretim:dailies', ad: 'Dailies' })).toBe('8 Dailies');
-    expect(adimEtiketi({ id: 'temel', ad: 'Temel bilgiler' })).toBe('Temel bilgiler');
+  it('ad sayfanın verdiği 13 adım etiketidir (sabit tablo yok)', () => {
+    expect(adimEtiketi({ id: 'dailies', ad: '8 Dailies' })).toBe('8 Dailies');
+    expect(adimEtiketi({ id: 'uretim:dailies', ad: 'Dailies' })).toBe('Dailies');
+    expect(adimEtiketi({ id: 'kilit-1', ad: 'KİLİT 1' })).toBe('KİLİT 1');
     expect(adimEtiketi(null)).toBeNull();
   });
 
+  it('onayEylemi: tür onay, metin "Onayla → <N Ad>", hedef sonraki adım, kapanmaz', () => {
+    expect(onayEylemi({ id: 'gorsel_kurallar', ad: '3 Look' })).toEqual({ metin: 'Onayla → 3 Look', tur: 'onay', hedefId: 'gorsel_kurallar', devreDisi: false, neden: null });
+    expect(onayEylemi(null)).toMatchObject({ metin: 'Onayla', hedefId: null, devreDisi: false });
+  });
+
   it('devamEylemi hedefi sayfa listesinden alır; sonraki yoksa hedef yok', () => {
-    expect(devamEylemi({ id: 'uretim:kurgu', ad: 'Kurgu' })).toEqual({ metin: 'Devam → 9 Kurgu', tur: 'devam', hedefId: 'uretim:kurgu', devreDisi: false, neden: null });
+    expect(devamEylemi({ id: 'kurgu', ad: '9 Kurgu' })).toEqual({ metin: 'Devam → 9 Kurgu', tur: 'devam', hedefId: 'kurgu', devreDisi: false, neden: null });
     expect(devamEylemi(null).hedefId).toBeNull();
   });
 

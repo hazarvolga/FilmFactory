@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { usePlanCekmecesi, type PlanCekmecesiDurumu } from '../cekmece/usePlanCekmecesi';
 
-export const CEKIM_ADIMI = 'uretim:cekim';
+/** Çekim adımının seçim anahtarı (13 adım kimliği ve kanonik adres). */
+export const CEKIM_ADIMI = 'cekim';
 
 export interface CekimSecimi { planlar: string[]; n: number }
 

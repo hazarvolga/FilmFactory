@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRoute } from '../hooks/useRoute';
 import { FilmWorkspace } from './FilmWorkspace';
+import { baslikMetni, serit } from '../test/akis13';
 
 // Film sayfası yalnız akış tek sayfasıdır; eski adresler akışın ilgili adımına yönlenir.
 vi.mock('../components/AutopilotBar', () => ({ AutopilotBar: () => null }));
@@ -55,8 +56,9 @@ const ac = (hash: string) => {
   window.history.replaceState(null, '', hash);
   return render(<Kabuk />);
 };
-const menu = () => screen.findByRole('navigation', { name: 'Akış adımları' });
-const seciliAd = () => screen.getByRole('navigation', { name: 'Akış adımları' }).querySelector('[aria-current="step"]')?.textContent ?? '';
+const menu = serit;
+/** Seçili adım: başlık satırı (13 adım + alt sekme adı, ör. "3 Look · Ad gorsel_kurallar"). */
+const seciliAd = baslikMetni;
 const sayfaOkumalari = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/akis-sayfa')).length;
 
 describe('Film sayfası: yalnız akış tek sayfası', () => {
@@ -80,14 +82,14 @@ describe('Eski adresler akışa yönlenir', () => {
   it.each([['#/film/f'], ['#/film/f/akis'], ['#/film/f/olmayan']])('%s varsayılan adımı açar', async (hash) => {
     ac(hash);
     await menu();
-    await waitFor(() => expect(seciliAd()).toMatch(/Ad gorsel_kurallar/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^3 Look · Ad gorsel_kurallar/));
     if (hash !== '#/film/f') await waitFor(() => expect(window.location.hash).toBe('#/film/f/akis2'));
   });
 
   it('#/film/f/kurgu üretim adımını açar', async () => {
     ac('#/film/f/kurgu');
     expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
-    expect(seciliAd()).toMatch(/Kurgu/);
+    expect(seciliAd()).toMatch(/^9 Kurgu/);
     expect(window.location.hash).toBe('#/film/f/kurgu');
   });
 
@@ -95,14 +97,14 @@ describe('Eski adresler akışa yönlenir', () => {
     ac('#/film/f/mimari');
     await menu();
     await waitFor(() => expect(window.location.hash).toBe('#/film/f/gorsel_kurallar'));
-    expect(seciliAd()).toMatch(/Ad gorsel_kurallar/);
+    expect(seciliAd()).toMatch(/^3 Look · Ad gorsel_kurallar/);
   });
 
   it('sayfa içi bağlantı (#/film/f/kimlikler) o adımı seçer', async () => {
     ac('#/film/f/akis2');
     await menu();
     act(() => { window.location.hash = '#/film/f/kimlikler'; });
-    await waitFor(() => expect(seciliAd()).toMatch(/Ad kimlikler/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^4 Süreklilik · Ad kimlikler/));
   });
 });
 
@@ -110,11 +112,11 @@ describe('Seçim adresi yazar; sayfa yeniden kurulmaz', () => {
   it('menüden seçim adresi değiştirir, adrese dönüş varsayılan adımı seçer; akış yalnız bir kez yüklenir', async () => {
     ac('#/film/f/akis2');
     const nav = await menu();
-    await userEvent.click(within(nav).getByRole('button', { name: /Kurgu/ }));
+    await userEvent.click(within(nav).getByRole('button', { name: /^9 Kurgu/ }));
     await waitFor(() => expect(window.location.hash).toBe('#/film/f/kurgu'));
     expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
     act(() => { window.location.hash = '#/film/f/akis2'; });
-    await waitFor(() => expect(seciliAd()).toMatch(/Ad gorsel_kurallar/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^3 Look · Ad gorsel_kurallar/));
     expect(sayfaOkumalari()).toBe(1);
   });
 });

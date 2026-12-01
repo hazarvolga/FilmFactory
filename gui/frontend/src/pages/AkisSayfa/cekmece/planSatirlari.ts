@@ -2,7 +2,7 @@ import type { DailiesGroup, ShotItem } from '../../../types';
 import { pickupDurumAdi } from '../ucKolon/pickupEtiketleri';
 import type { KolonVerisi } from '../ucKolon/useKolonVerisi';
 
-/** Çekmecede tek satır: "adım · durum · Git". `adim` birleşik adım kimliğidir (Git hedefi). */
+/** Çekmecede tek satır: "adım · durum · Git". `adim` 13 adım kimliğidir (Git hedefi; 6 Animatik ve 10 Skor ayrı adımlar). */
 export interface PlanSatiri {
   adim: string;
   adimAd: string;
@@ -51,15 +51,15 @@ export function planSatirlari(planId: string, v: KolonVerisi): PlanSatiri[] {
   const takeSayisi = Array.isArray(grup?.takes) ? grup.takes.length : 0;
   const klipler = Array.isArray(v.edit?.edit_json?.klipler) ? v.edit.edit_json.klipler : [];
   return [
-    satir('uretim:storyboard', '5 Storyboard', storyboardDurumu(plan, v)),
-    izlenmeyen('uretim:besteci', '6 Animatik'),
-    satir('uretim:cekim', '7 Çekim', `motor ${plan?.engine || 'bilinmiyor'} · ${takeSayisi > 0 ? `${takeSayisi} take` : 'take yok'}`),
-    satir('uretim:dailies', '8 Dailies', dailiesDurumu(grup)),
-    satir('uretim:kurgu', '9 Kurgu', klipler.some((k) => k.shot === planId) ? 'kurguda' : 'kurguda değil'),
-    satir('uretim:kurgu', 'Pickup', pickupDurumu(planId, v)),
-    izlenmeyen('uretim:besteci', '10 Skor'),
-    izlenmeyen('uretim:ses', '11 Ses & miks'),
-    izlenmeyen('uretim:master', '12 Master'),
-    izlenmeyen('uretim:lisans', '13 Teslim'),
+    satir('storyboard', '5 Storyboard', storyboardDurumu(plan, v)),
+    izlenmeyen('animatik', '6 Animatik'),
+    satir('cekim', '7 Çekim', `motor ${plan?.engine || 'bilinmiyor'} · ${takeSayisi > 0 ? `${takeSayisi} take` : 'take yok'}`),
+    satir('dailies', '8 Dailies', dailiesDurumu(grup)),
+    satir('kurgu', '9 Kurgu', klipler.some((k) => k.shot === planId) ? 'kurguda' : 'kurguda değil'),
+    satir('kurgu', 'Pickup', pickupDurumu(planId, v)),
+    izlenmeyen('skor', '10 Skor'),
+    izlenmeyen('ses', '11 Ses & miks'),
+    izlenmeyen('master', '12 Master'),
+    izlenmeyen('teslim', '13 Teslim'),
   ];
 }

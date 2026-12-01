@@ -1,19 +1,30 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SayfaAdim } from '../../lib/akisSayfa';
-import { KilitAcma } from './KilitAcma';
-import { KilitKapat } from './KilitKapat';
-import { AdimIcerigi } from './AdimIcerigi';
-import { AkisHataSiniri } from './AkisHataSiniri';
-import { OnayKutusu } from './OnayKutusu';
-import { onayGerekli } from '../../lib/akisSayfa';
+import type { UretimDurum } from '../../lib/uretimDurum';
 import type { ProjectState, TelemetryData } from '../../types';
 import type { BirlesikAdim } from './adimModeli';
+import { BOLGE_ALTI } from './onUcAdim/adres13';
+import type { AdimDurumu } from './onUcAdim/durumTipleri';
+import type { Hedefler13 } from './onUcAdim/hedefler13';
+import { HazirlikOrta } from './onUcAdim/HazirlikOrta';
+import { AdimEylemi } from './ucKolon/AdimEylemi';
+import { KolonListesi } from './ucKolon/KolonListesi';
+import { hazirlikKolonlari, onayAlti } from './ucKolon/tanimlar/hazirlik';
+import { UcKolon } from './ucKolon/UcKolon';
+import type { CozulmusSecim } from './useAdimSecimi';
 import { UretimIcerigi, type UretimIcerigiProps } from './UretimIcerigi';
 
 interface Props {
   slug: string;
-  adim: BirlesikAdim;
-  simdi: SayfaAdim | null;
+  secim: CozulmusSecim;
+  birlesik: ReadonlyArray<BirlesikAdim>;
+  durum: AdimDurumu | null;
+  hedefler: Hedefler13;
+  ud: UretimDurum | null;
+  udHata: string | null;
+  onUdYenile: () => void;
+  /** Seçim anahtarıyla (adres) seçer: alt sekme, Geri/Devam, yan kolon "Git". */
+  onSec: (anahtar: string) => void;
   onKilitAc: (neden: string) => Promise<void>;
   onKilitKapat: () => Promise<void>;
   notify: (msg: string) => void;
@@ -23,57 +34,67 @@ interface Props {
   onSaved: () => void;
   onOnaylandi: () => void;
   onYenile: () => void;
-  /** Gömülü aracın "Brief'e / Görsel dünyaya git" isteği (akış ilgili adımı seçer). */
   onAracaGit: (sekme: 'brief' | 'mimari') => void;
   projectState: ProjectState | null;
   telemetry: TelemetryData | null;
   onJobStarted?: (jobId: string) => void;
-  /** Üç kolonlu üretim ekranları: gezinme, plan çekmecesi ve Çekim plan seçimi (sayfa sahibi). */
+  /** Üretim adımlarının gezinme, plan çekmecesi ve Çekim seçimi bağı (sayfa sahibi). */
   kolon?: Pick<UretimIcerigiProps, 'cekimSecimi' | 'onSec' | 'onPlan' | 'onCekimSecimi' | 'geri' | 'donus' | 'ileri' | 'planSecici' | 'ekTick' | 'asama'>;
 }
 
-type SeritProps = Pick<Props, 'simdi' | 'onKilitAc' | 'onKilitKapat' | 'onYenile'> & { adim: SayfaAdim };
+/** Alt eylemin "Onayla → …" düğmesi: onay alt sekmesine geçip (gerekirse) not alanına odaklanır; hiçbir şey yazmaz. */
+function useOnayOdak(alt: string | null, onayAltId: string | null, onSec: (a: string) => void) {
+  const notRef = useRef<HTMLTextAreaElement>(null);
+  const [bekliyor, setBekliyor] = useState(false);
+  useEffect(() => {
+    if (!bekliyor || alt !== onayAltId) return;
+    notRef.current?.focus();
+    setBekliyor(false);
+  }, [bekliyor, alt, onayAltId]);
+  const odakla = () => {
+    if (onayAltId && alt !== onayAltId) { setBekliyor(true); onSec(onayAltId); return; }
+    notRef.current?.focus();
+  };
+  return { notRef, odakla };
+}
 
-function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile }: SeritProps) {
-  if (adim.durum === 'sirada') {
-    return (
-      <div className="akis-serit s-sirada">
-        <p>Bu adım sırada bekliyor. {simdi ? `Önce: ${simdi.ad}.` : ''} İçeriği görebilirsiniz.</p>
-        <KilitAcma key={adim.id} adim={adim} onAc={onKilitAc} onYenile={onYenile} />
-        <KilitKapat key={`k-${adim.id}`} adim={adim} onKapat={onKilitKapat} onYenile={onYenile} />
-      </div>
-    );
-  }
-  if (adim.durum === 'eskimis') {
-    return <div className="akis-serit s-eskimis"><p><b>Eskimiş:</b> bu adımın çıktısı, sonradan değişen bir üst adıma dayanıyor. Gözden geçirin.</p><KilitKapat key={`k-${adim.id}`} adim={adim} onKapat={onKilitKapat} onYenile={onYenile} /></div>;
-  }
-  if (adim.durum === 'yapildi') {
-    return <div className="akis-serit s-yapildi"><p>Bu adım yapıldı.</p></div>;
-  }
-  return null;
+function altSekmeleri(secim: CozulmusSecim, birlesik: ReadonlyArray<BirlesikAdim>) {
+  const ad = (id: string) => birlesik.find((b) => b.id === id)?.ad ?? id;
+  const altlar = secim.adim.altlar.map((id) => ({ id, ad: ad(id) }));
+  return secim.adim.bolgeAlti ? [...altlar, { id: BOLGE_ALTI, ad: 'Bölge ve lisans' }] : altlar;
 }
 
 /**
- * Çalışma alanı. Hazırlık adımında: durum şeridi, tek satır özet, onay kutusu ve gömülü araç.
- * Üretim adımında: o adımın ekranı (kilit/onay şeridi yok); hazırlık örnekleri gizli bağlı kalır.
+ * Çalışma alanı. Hazırlık ve kapı adımında: üç kolon kabuğu (orta: alt sekmeler, durum şeridi, onay kutusu, gömülü araç).
+ * Üretim adımında: o adımın ekranı kendi üç kolonunda; hazırlık kabuğu gizli bağlı kalır (yarım formlar korunur).
  */
-export function CalismaAlani({ slug, adim: secili, simdi, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile, onAracaGit, projectState, telemetry, onJobStarted, kolon }: Props) {
-  const adim = secili.hazirlik ?? null;
-  // Yalnız görünen formun kaydedilmemiş değişikliği onayı kilitler (gizli kirli form kilitlemez).
-  const [etkinKirli, setEtkinKirli] = useState(false);
+export function CalismaAlani(p: Props) {
+  const { secim } = p;
+  const uretim = secim.birlesik?.uretim ?? null;
+  const hazirlik: SayfaAdim | null = secim.birlesik?.hazirlik ?? null;
+  const bul = (id: string) => p.birlesik.find((b) => b.id === id)?.hazirlik;
+  const onay = uretim ? null : onayAlti(secim.adim, bul);
+  const { notRef, odakla } = useOnayOdak(secim.alt, onay?.id ?? null, p.onSec);
+  const tanim = uretim ? null : hazirlikKolonlari(secim.adim, p.birlesik, p.ud, p.projectState, p.hedefler.sonraki);
+  const orta = (
+    <HazirlikOrta slug={p.slug} adim13={uretim ? null : secim.adim} alt={secim.alt} adim={uretim ? null : hazirlik}
+      altlar={altSekmeleri(secim, p.birlesik)} onAltSec={p.onSec} durum={p.durum} ud={p.ud} udHata={p.udHata} onUdYenile={p.onUdYenile}
+      simdi={p.hedefler.simdi} onKilitAc={p.onKilitAc} onKilitKapat={p.onKilitKapat} notify={p.notify} refreshTick={p.refreshTick}
+      onKirli={p.onKirli} onPilotChanged={p.onPilotChanged} onSaved={p.onSaved} onOnaylandi={p.onOnaylandi} onYenile={p.onYenile}
+      onAracaGit={p.onAracaGit} notRef={notRef} />
+  );
   return (
     <main className="akis-calisma">
-      {adim && <DurumSeridi adim={adim} simdi={simdi} onKilitAc={onKilitAc} onKilitKapat={onKilitKapat} onYenile={onYenile} />}
-      {adim?.ozet && <p className="akis-ozet">{adim.ozet}</p>}
-      {adim && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={slug} adim={adim} simdi={simdi} kirli={etkinKirli} onOnaylandi={onOnaylandi} onYenile={onYenile} />}
-      {/* key yok: gizli bağlı BriefView örnekleri adım değişince yeniden bağlanmaz; hata yalnız `sifirla` ile temizlenir. */}
-      <AkisHataSiniri sifirla={adim?.id ?? null}>
-        <AdimIcerigi slug={slug} adim={adim} notify={notify} refreshTick={refreshTick}
-          onKirli={onKirli} onEtkinKirli={setEtkinKirli} onAracaGit={onAracaGit} onPilotChanged={onPilotChanged} onSaved={onSaved} />
-      </AkisHataSiniri>
-      {secili.uretim && (
-        <UretimIcerigi slug={slug} sekme={secili.uretim.sekme} refreshTick={refreshTick} notify={notify}
-          onJobStarted={onJobStarted} projectState={projectState} telemetry={telemetry} {...kolon} />
+      <div className="akis-hazirlik-kabugu" hidden={uretim !== null}>
+        <UcKolon adimAd={secim.adim.ad} sonrakiAd={p.hedefler.sonraki?.ad ?? null} orta={orta}
+          sol={tanim && <KolonListesi icerik={tanim.sol} onAdim={p.onSec} />}
+          sag={tanim && <KolonListesi icerik={tanim.sag} onAdim={p.onSec} />}
+          eylem={tanim && <AdimEylemi tanim={tanim.eylem} geri={p.hedefler.onceki} donus={p.hedefler.donus} onSec={p.onSec}
+            onOnayOdak={odakla} ana={p.hedefler.ana} />} />
+      </div>
+      {uretim && (
+        <UretimIcerigi slug={p.slug} sekme={uretim.sekme} adimId={secim.adim.id} refreshTick={p.refreshTick} notify={p.notify}
+          onJobStarted={p.onJobStarted} projectState={p.projectState} telemetry={p.telemetry} ud={p.ud} {...p.kolon} />
       )}
     </main>
   );

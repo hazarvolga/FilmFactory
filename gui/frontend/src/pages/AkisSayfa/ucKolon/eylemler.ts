@@ -1,24 +1,13 @@
 import type { AdimBag, AdimEylemTanimi } from './kolonTipleri';
 
-/**
- * Üretim adımlarının 13 adımlık modeldeki adları (spec §6.1). Müzik Faz 3'te Animatik ve Skor'a ayrılır;
- * o zamana kadar numarasız "Müzik" kalır. Hedefin kendisi her zaman sayfanın listesinden gelir.
- */
-const AD13: Record<string, string> = {
-  'uretim:storyboard': '5 Storyboard',
-  'uretim:besteci': 'Müzik',
-  'uretim:cekim': '7 Çekim',
-  'uretim:dailies': '8 Dailies',
-  'uretim:kurgu': '9 Kurgu',
-  'uretim:ses': '11 Ses & miks',
-  'uretim:master': '12 Master',
-  'uretim:lisans': '13 Teslim',
-};
-
-/** Adımın kolon başlıklarında ve alt eylemde görünen adı. */
+/** Adımın kolon başlıklarında ve alt eylemde görünen adı: sayfa `AdimBag.ad`'ı 13 adım etiketiyle verir ("7 Çekim"). */
 export function adimEtiketi(b: AdimBag | null): string | null {
-  if (!b) return null;
-  return AD13[b.id] ?? b.ad;
+  return b ? b.ad : null;
+}
+
+/** "Onayla → <sonraki>": düğme onayı yazmaz, odağı ortadaki onay kutusunun not alanına taşır (R12). */
+export function onayEylemi(ileri: AdimBag | null): AdimEylemTanimi {
+  return { metin: ileri ? `Onayla → ${ileri.ad}` : 'Onayla', tur: 'onay', hedefId: ileri?.id ?? null, devreDisi: false, neden: null };
 }
 
 /** Alt eylemin yanındaki uyarı; gezinme hiçbir zaman kapanmaz (etkin "ileri" pasifleşmez, spec §4). */

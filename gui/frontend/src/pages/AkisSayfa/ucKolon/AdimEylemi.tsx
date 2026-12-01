@@ -8,10 +8,12 @@ interface Props {
   onSec: (id: string) => void;
   /** `tur: 'onay'`: düğme onayı yazmaz, odağı ortadaki onay kutusunun not alanına taşır. */
   onOnayOdak?: () => void;
+  /** Rehber bitince sunucunun önerdiği ekran (eski alt çubuğun ana eylemi); Devam'dan farklıysa ek düğme. */
+  ana?: { id: string; etiket: string } | null;
 }
 
-/** Tek alt eylem: solda "← Geri", gerekirse "Şimdiki/Sıradaki adıma dön", sağda tek ana düğme (neden ya da not yanında). */
-export function AdimEylemi({ tanim, geri, donus, onSec, onOnayOdak }: Props) {
+/** Tek alt eylem: solda "← Geri", gerekirse "Şimdiki/Sıradaki adıma dön" ve rehber bitince ana eylem, sağda tek ana düğme. */
+export function AdimEylemi({ tanim, geri, donus, onSec, onOnayOdak, ana = null }: Props) {
   const nedenId = useId();
   const tikla = () => {
     if (tanim.tur === 'onay') { onOnayOdak?.(); return; }
@@ -27,6 +29,7 @@ export function AdimEylemi({ tanim, geri, donus, onSec, onOnayOdak }: Props) {
           {donus.sirada ? 'Sıradaki' : 'Şimdiki'} adıma dön: {donus.ad}
         </button>
       )}
+      {ana && <button type="button" className="akis-dugme akis-dugme-ana" onClick={() => onSec(ana.id)}>{ana.etiket} →</button>}
       {tanim.hedefId === null && tanim.tur === 'devam' ? (
         <p className="akis-uk-son" role="status">{tanim.metin}{tanim.neden ? ` · ${tanim.neden}` : ''}</p>
       ) : (

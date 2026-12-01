@@ -1,46 +1,76 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AkisSayfa } from '../../lib/akisSayfa';
+import type { UretimDurum } from '../../lib/uretimDurum';
 import type { GuiStage } from '../../types';
-import { birlesikAdimlar, ilkAcikAdim, type BirlesikAdim } from './adimModeli';
+import { birlesikAdimlar, type BirlesikAdim } from './adimModeli';
+import { adimlar13, type Adim13 } from './onUcAdim/adim13';
+import { adresHedefi13, BOLGE_ALTI, ilkAcikAdim13, kanonikAdres13 } from './onUcAdim/adres13';
+import { durumlar13, type AdimDurumu } from './onUcAdim/durum13';
 
-interface AdimSecimi {
-  /** Birleşik liste: hazırlık adımları, sonra 8 üretim adımı. */
-  adimlar: BirlesikAdim[];
-  /** Etkin seçim (`BirlesikAdim.id`); veri yokken null. */
-  seciliId: string | null;
-  setSecili: (id: string | null) => void;
+/** Çözülmüş seçim: 13 adımdan biri, açık alt sekme ve o sekmenin birleşik adımı (K2'de yok). */
+export interface CozulmusSecim {
+  adim: Adim13;
+  alt: string | null;
+  /** Orta kolonun aracı: alt sekmenin birleşik adımı; Brief bölge sekmesinde `kapilar`. */
+  birlesik: BirlesikAdim | null;
+  /** Kanonik adres (seçim anahtarı). */
+  anahtar: string;
+}
+
+export interface AdimSecimi {
+  birlesik: BirlesikAdim[];
+  a13: Adim13[];
+  durumlar: Record<string, AdimDurumu>;
+  /** Etkin seçim; veri yokken null. */
+  secim: CozulmusSecim | null;
+  /** Seçim anahtarı: herhangi bir adres (`adresHedefi13` ile çözülür); null → ilk açık adım. */
+  setSecili: (anahtar: string | null) => void;
   /** İlk seçim üretim durumları için bekliyor (en çok `BEKLEME_ZAMAN_ASIMI_MS`): çalışma alanı yer tutucu gösterir. */
   secimBekliyor: boolean;
 }
 
 export const BEKLEME_ZAMAN_ASIMI_MS = 4000;
 
+interface Model { birlesik: BirlesikAdim[]; a13: Adim13[]; durumlar: Record<string, AdimDurumu> }
+
+function coz(anahtar: string | null, m: Model, veri: AkisSayfa): CozulmusSecim | null {
+  const h = anahtar === null ? null : adresHedefi13(anahtar, m.a13, m.birlesik, veri, m.durumlar);
+  const s = h ?? ilkAcikAdim13(m.a13, m.birlesik, m.durumlar, veri);
+  const adim = s ? m.a13.find((a) => a.id === s.adim) : undefined;
+  if (!s || !adim) return null;
+  const birlesikId = s.alt === BOLGE_ALTI ? adim.bolgeAlti ?? null : s.alt;
+  return { adim, alt: s.alt, birlesik: m.birlesik.find((b) => b.id === birlesikId) ?? null, anahtar: kanonikAdres13(s) };
+}
+
 /**
- * Birleşik adım listesi ve seçim. Seçim ilk veride `ilkAcikAdim` ile sabitlenir; arka plan yenilemesi
- * onu oynatmaz. Seçili kimlik listede yoksa (ör. sunucu adımı kaldırdı) `ilkAcikAdim`a düşülür.
- * `stagesBekleniyor`: rehber bitmiş ama üretim durumları henüz gelmemişse (FilmWorkspace `state` yükleniyor)
- * sabitleme en çok 4 sn beklenir (`secimBekliyor`); o arada gösterilen seçim yine `ilkAcikAdim`dır. Yalnız seçimdir: istek göndermez.
+ * 13 adımlık model ve seçim. Seçim ilk veride ilk açık adımla sabitlenir; arka plan yenilemesi onu oynatmaz.
+ * Seçili anahtar artık çözülmüyorsa (ör. sunucu adımı kaldırdı) ilk açık adıma düşülür. `stagesBekleniyor`: rehber
+ * bitmiş ama üretim durumları gelmemişse sabitleme en çok 4 sn beklenir. Yalnız seçimdir: istek göndermez.
  */
-export function useAdimSecimi(slug: string, veri: AkisSayfa | null, stages: GuiStage[] | undefined, stagesBekleniyor: boolean): AdimSecimi {
+export function useAdimSecimi(slug: string, veri: AkisSayfa | null, stages: GuiStage[] | undefined, stagesBekleniyor: boolean, ud: UretimDurum | null): AdimSecimi {
   const [secili, setSecili] = useState<string | null>(null);
   useEffect(() => { setSecili(null); }, [slug]);
-  const adimlar = useMemo(() => (veri ? birlesikAdimlar(veri, stages) : []), [veri, stages]);
-  const gecerli = secili !== null && adimlar.some((a) => a.id === secili);
-  const seciliId = gecerli ? secili : (veri ? ilkAcikAdim(adimlar, veri) : null);
+  const model = useMemo<Model>(() => {
+    const birlesik = veri ? birlesikAdimlar(veri, stages) : [];
+    const a13 = adimlar13(birlesik);
+    return { birlesik, a13, durumlar: durumlar13(a13, birlesik, ud) };
+  }, [veri, stages, ud]);
+  const cozulen = veri && secili !== null ? coz(secili, model, veri) : null;
+  const secim = cozulen ?? (veri ? coz(null, model, veri) : null);
   const [zamanAsimi, setZamanAsimi] = useState(false);
   useEffect(() => { setZamanAsimi(false); }, [slug]);
   const bekle = stagesBekleniyor && veri !== null && veri.simdi === null && !zamanAsimi;
   const secimBekliyor = bekle && secili === null;
-  // State yüklemesi başarısız olursa seçim sonsuza dek açıkta kalmasın: süre dolunca yedek adıma sabitlenir.
   useEffect(() => {
     if (!secimBekliyor) return;
     const t = setTimeout(() => setZamanAsimi(true), BEKLEME_ZAMAN_ASIMI_MS);
     return () => clearTimeout(t);
   }, [secimBekliyor]);
 
+  const ilk = veri ? coz(null, model, veri)?.anahtar ?? null : null;
   useEffect(() => {
-    if (veri && secili === null && !bekle) setSecili(ilkAcikAdim(adimlar, veri));
-  }, [veri, secili, adimlar, bekle]);
+    if (veri && secili === null && !bekle && ilk) setSecili(ilk);
+  }, [veri, secili, ilk, bekle]);
 
-  return { adimlar, seciliId, setSecili, secimBekliyor };
+  return { ...model, secim, setSecili, secimBekliyor };
 }

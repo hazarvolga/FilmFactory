@@ -1,3 +1,5 @@
+import type { UretimDurum } from '../../../lib/uretimDurum';
+
 /** Üç kolon kabuğunun saf veri tipleri: yan kolonlar ve tek alt eylem bu tanımlardan çizilir. */
 export type SatirDurumu = 'ok' | 'uyari' | 'eksik' | 'bilgi';
 
@@ -8,7 +10,7 @@ export interface KolonSatiri {
   durum?: SatirDurumu;
   /** Varsa satırda "Çekmecede aç" düğmesi çıkar. */
   planId?: string;
-  /** Varsa satırda "Git" düğmesi çıkar (birleşik adım kimliği). */
+  /** Varsa satırda "Git" düğmesi çıkar (seçim anahtarı: 13 adım kimliği ya da adres). */
   adimId?: string;
   /** Aynı kolondaki satır grubu; değiştiği yerde ara başlık çizilir. */
   bolum?: string;
@@ -61,4 +63,6 @@ export interface KolonBaglami {
   asama?: string;
   /** Film kimliği (kuyruk satırını bu filme süzmek için). */
   slug?: string;
+  /** `GET /uretim-durum` (doğrulanmış); alınamadıysa null: yeni sinyaller "bilinmiyor". */
+  ud?: UretimDurum | null;
 }

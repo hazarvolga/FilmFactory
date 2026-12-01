@@ -82,7 +82,7 @@ export function cekimKolonlari(v: KolonVerisi, b: KolonBaglami): KolonTanimi {
       baslik: 'Çekime girecekler',
       satirlar: [...planlar(v).map((s) => planSatiri(v, s)), ...donenSatirlari(v), ...pickupSatirlari(v)],
       bos: 'Plan listesi yok: önce Niyet & Storyboard adımında planları hazırlayın.',
-      bosHedef: { id: 'uretim:storyboard', ad: 'Niyet & Storyboard' },
+      bosHedef: { id: 'storyboard', ad: '5 Storyboard' },
     },
     sag: {
       baslik: toplam > 0 ? `Plan başına take (toplam ${toplam})` : 'Plan başına take',

@@ -45,13 +45,23 @@ describe('AdimEylemi', () => {
   });
 
   it('dönüş hedefi sıradaki üretim adımıysa "Sıradaki adıma dön"', () => {
-    render(<AdimEylemi tanim={DEVAM} geri={null} donus={{ id: 'uretim:ses', ad: 'Ses & Miks', sirada: true }} onSec={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Sıradaki adıma dön: Ses & Miks' })).toBeInTheDocument();
+    render(<AdimEylemi tanim={DEVAM} geri={null} donus={{ id: 'ses', ad: '11 Ses & miks', sirada: true }} onSec={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Sıradaki adıma dön: 11 Ses & miks' })).toBeInTheDocument();
   });
 
   it('engel olmayan not da düğmenin yanında yazar', () => {
     render(<AdimEylemi tanim={{ ...DEVAM, neden: 'Take sayısı okunamadı' }} geri={null} donus={null} onSec={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Devam → 8 Dailies' })).toBeEnabled();
     expect(screen.getByText('Take sayısı okunamadı')).toBeVisible();
+  });
+
+  it('ana eylem (rehber bitince sunucunun önerdiği ekran): ana düğme, tıklanınca hedefi seçer; Devam yine vardır', async () => {
+    const onSec = vi.fn();
+    render(<AdimEylemi tanim={DEVAM} geri={null} donus={null} onSec={onSec} ana={{ id: 'storyboard', etiket: 'Niyet ve storyboard' }} />);
+    const ana = screen.getByRole('button', { name: 'Niyet ve storyboard →' });
+    expect(ana).toHaveClass('akis-dugme-ana');
+    await userEvent.click(ana);
+    expect(onSec).toHaveBeenCalledWith('storyboard');
+    expect(screen.getByRole('button', { name: 'Devam → 8 Dailies' })).toBeEnabled();
   });
 });

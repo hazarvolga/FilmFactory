@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PILOT_STORAGE_KEY } from '../../lib/pilotPref';
 import { FilmWorkspace } from '../FilmWorkspace';
+import { baslikMetni, seciliAdim } from '../../test/akis13';
 
 const { pilotProplari } = vi.hoisted(() => ({ pilotProplari: [] as Record<string, unknown>[] }));
 vi.mock('../../components/AutopilotBar', async () => {
@@ -16,6 +17,8 @@ vi.mock('../../components/AutopilotBar', async () => {
         d('otomatik-storyboard', () => (props.onNavigateStage as (s: string, o?: boolean) => void)('storyboard', true)),
         d('git-brief', () => props.onNavigateStage('brief')),
         d('git-bilinmeyen', () => props.onNavigateStage('bilinmeyen')),
+        d('git-lisans', () => props.onNavigateStage('lisans')),
+        d('git-besteci', () => props.onNavigateStage('besteci')),
         d('durum-degisti', () => props.onStateChanged()));
     },
   };
@@ -57,7 +60,8 @@ const yazmalar = (f: ReturnType<typeof stub>) => f.mock.calls.filter((c) => { co
 const notify = vi.fn();
 const onStage = vi.fn();
 const ac = () => render(<FilmWorkspace slug="f" stage="akis2" onStage={onStage} telemetry={null} notify={notify} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
-const seciliAd = () => screen.getByRole('navigation', { name: 'Akış adımları' }).querySelector('[aria-current="step"]')?.textContent ?? '';
+/** Seçili adım: başlık satırı (13 adım + alt sekme adı, ör. "1 Brief · Ad anlatim"). */
+const seciliAd = baslikMetni;
 
 beforeEach(() => { onStage.mockReset(); simdi = 'kurallar'; durumlar = {}; pilotProplari.length = 0; notify.mockReset(); localStorage.clear(); });
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
@@ -78,7 +82,7 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     localStorage.setItem(PILOT_STORAGE_KEY, '0');
     stub();
     ac();
-    await screen.findByRole('navigation', { name: 'Akış adımları' });
+    await screen.findByRole('navigation', { name: 'Üretim adımları' });
     expect(screen.queryByTestId('pilot')).toBeNull();
     expect(screen.getByRole('button', { name: 'Otomatik pilot çubuğu ve uyarılar' })).toHaveAttribute('aria-expanded', 'false');
   });
@@ -105,7 +109,8 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await screen.findByTestId('pilot');
     await userEvent.click(screen.getByRole('button', { name: 'git-storyboard' }));
     expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
-    expect(seciliAd()).toContain('Niyet & Storyboard');
+    expect(seciliAd()).toContain('5 Storyboard');
+    expect(seciliAdim()).toMatch(/^5 Storyboard/);
     expect(onStage).toHaveBeenLastCalledWith('storyboard', false);
   });
 
@@ -173,7 +178,7 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await new Promise((r) => setTimeout(r, 100));
     expect(sayfaOkumalari(f)).toBe(once + 1);
     dateSpy.mockRestore();
-    expect(seciliAd()).toContain('Niyet & Storyboard');
+    expect(seciliAd()).toContain('5 Storyboard');
   });
 
   it('açılışta ve gezinmede hiçbir yazma isteği gitmez', async () => {
@@ -201,5 +206,17 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await waitFor(() => expect(sayfaOkumalari(f)).toBe(once + 1));
     await waitFor(() => { act(() => eski('brief')); expect(seciliAd()).toContain('Ad temel'); });
     vi.restoreAllMocks();
+  });
+
+  it('onNavigateStage("lisans") 13 Teslim\'i, "besteci" (Storyboard onaylı değil) 6 Animatik\'i seçer; adres kanonik', async () => {
+    stub();
+    ac();
+    await screen.findByTestId('pilot');
+    await userEvent.click(screen.getByRole('button', { name: 'git-lisans' }));
+    await waitFor(() => expect(seciliAdim()).toMatch(/^13 Teslim/));
+    expect(onStage).toHaveBeenLastCalledWith('teslim', false);
+    await userEvent.click(screen.getByRole('button', { name: 'git-besteci' }));
+    await waitFor(() => expect(seciliAdim()).toMatch(/^6 Animatik/));
+    expect(onStage).toHaveBeenLastCalledWith('animatik', false);
   });
 });

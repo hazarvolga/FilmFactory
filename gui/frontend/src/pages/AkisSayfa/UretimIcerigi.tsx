@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
+import type { UretimDurum } from '../../lib/uretimDurum';
 import type { ProjectState, TelemetryData } from '../../types';
 import { URETIM_SEKMELERI } from './adimModeli';
 import { AkisHataSiniri } from './AkisHataSiniri';
@@ -17,6 +18,8 @@ const MasterTeslimView = lazy(() => import('../../components/MasterTeslimView').
 export interface UretimIcerigiProps {
   slug: string;
   sekme: string;
+  /** 13 adım kimliği: Animatik ve Skor aynı `besteci` ekranının iki ayrı örneğidir (`key`, R15). */
+  adimId?: string;
   refreshTick: number;
   notify: (msg: string) => void;
   onJobStarted?: (jobId: string) => void;
@@ -37,12 +40,14 @@ export interface UretimIcerigiProps {
   planSecici?: (planlar: string[]) => ReactNode;
   /** Sayfa içi yazan eylemden (RED oyu, pickup) sonra ekran ve kolonları yeniden okutmak için `refreshTick`'e eklenir. */
   ekTick?: number;
+  /** Sayfa düzeyi `uretim-durum` (yan kolonlar için; ekranlara geçmez). */
+  ud?: UretimDurum | null;
 }
 
 const YOK = () => undefined;
 
 /** Her ekran yalnız kendi kullandığı prop'ları alır. */
-function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, telemetry, cekimSecimi }: UretimIcerigiProps) {
+function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, telemetry, cekimSecimi }: Omit<UretimIcerigiProps, 'ud'>) {
   switch (sekme) {
     case 'storyboard': return <StoryboardView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
     case 'besteci': return <BesteciView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
@@ -59,24 +64,26 @@ function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, te
 
 /**
  * Seçili üretim adımının ekranı. Yalnız seçili adım bağlıdır: bu ekranlar ağırdır ve bağlanınca
- * durumlarını sunucudan yeniden okur. `key={sekme}`: 4K Master ↔ Lisans geçişi ekranı yeniden bağlar.
+ * durumlarını sunucudan yeniden okur. `key={adimId}`: Master ↔ Teslim ve Animatik ↔ Skor geçişi ekranı yeniden bağlar.
  */
 export function UretimIcerigi({ ekTick = 0, ...geriKalan }: UretimIcerigiProps) {
   const props = { ...geriKalan, refreshTick: geriKalan.refreshTick + ekTick };
   if (!URETIM_SEKMELERI.some((s) => s.id === props.sekme)) {
     return <p className="akis-not" role="status">Bu adımın aracı bulunamadı.</p>;
   }
+  const anahtar = props.adimId ?? props.sekme;
+  const { ud, ...aracProplari } = props;
   const orta = (
-    <AkisHataSiniri key={props.sekme}>
+    <AkisHataSiniri key={anahtar}>
       <Suspense fallback={<p role="status">Yükleniyor…</p>}>
-        <Arac key={props.sekme} {...props} />
+        <Arac key={anahtar} {...aracProplari} />
       </Suspense>
     </AkisHataSiniri>
   );
   const { planSecici } = props;
   return (
-    <div className="akis-uretim-icerigi" data-sekme={props.sekme}>
-      <UretimKolonlari slug={props.slug} sekme={props.sekme} refreshTick={props.refreshTick} orta={orta}
+    <div className="akis-uretim-icerigi" data-sekme={props.sekme} data-adim={anahtar}>
+      <UretimKolonlari slug={props.slug} sekme={props.sekme} adimId={props.adimId} ud={ud} refreshTick={props.refreshTick} orta={orta}
         onSec={props.onSec ?? YOK} onPlan={props.onPlan} onCekimSecimi={props.onCekimSecimi ?? YOK}
         geri={props.geri} donus={props.donus} ileri={props.ileri} bolge={props.projectState?.territory} asama={props.asama}
         ust={planSecici} />

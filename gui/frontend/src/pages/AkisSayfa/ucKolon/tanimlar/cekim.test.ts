@@ -3,7 +3,7 @@ import type { Approvals, DailiesData, DailiesTake, IntentOverview, PickupListesi
 import { cekimKolonlari } from './cekim';
 import type { KolonBaglami } from '../kolonTipleri';
 
-const B: KolonBaglami = { ileri: { id: 'uretim:dailies', ad: 'Dailies' }, hatalar: {} };
+const B: KolonBaglami = { ileri: { id: 'dailies', ad: '8 Dailies' }, hatalar: {} };
 
 const take = (shot: string, ad: string, karar: string) => ({ take: ad, shot, karar }) as DailiesTake;
 const grup = (shot_id: string, takes: DailiesTake[]) => ({ shot_id, purpose: '', priority: '', selected_take: null, takes });
@@ -19,7 +19,7 @@ const BOS_DAILIES = { slug: 'f', total_takes: 0, dur_active: false, groups: [] }
 describe('cekimKolonlari', () => {
   it('3 plan, 0 take: eylem açık, yumuşak uyarı "Henüz take yok. Yine de geçebilirsiniz."', () => {
     const t = cekimKolonlari({ storyboard: STORYBOARD, dailies: BOS_DAILIES }, B);
-    expect(t.eylem).toEqual({ metin: 'Devam → 8 Dailies', tur: 'devam', hedefId: 'uretim:dailies', devreDisi: false, neden: 'Henüz take yok. Yine de geçebilirsiniz.' });
+    expect(t.eylem).toEqual({ metin: 'Devam → 8 Dailies', tur: 'devam', hedefId: 'dailies', devreDisi: false, neden: 'Henüz take yok. Yine de geçebilirsiniz.' });
     expect(cekimKolonlari({ storyboard: STORYBOARD, dailies: BOS_DAILIES }, { ...B, asama: 'atlandi' }).eylem.neden).toBeNull();
     expect(t.sol.satirlar.filter((s) => s.id.startsWith('plan:'))).toHaveLength(3);
   });
@@ -71,7 +71,7 @@ describe('cekimKolonlari', () => {
 
   it('dailies okunamadıysa eylem açık, not "Take sayısı okunamadı"', () => {
     const t = cekimKolonlari({ storyboard: STORYBOARD }, { ...B, hatalar: { dailies: 'ağ yok' } });
-    expect(t.eylem).toMatchObject({ devreDisi: false, neden: 'Take sayısı okunamadı', hedefId: 'uretim:dailies' });
+    expect(t.eylem).toMatchObject({ devreDisi: false, neden: 'Take sayısı okunamadı', hedefId: 'dailies' });
   });
 
   it('sonraki adım listede yoksa hedef yok', () => {
@@ -84,6 +84,6 @@ describe('cekimKolonlari', () => {
     const t = cekimKolonlari({ storyboard: STORYBOARD, intent }, B);
     expect(t.sol.satirlar.find((s) => s.id === 'plan:A')).toMatchObject({ durum: 'uyari' });
     expect(t.sol.satirlar.find((s) => s.id === 'plan:A')?.deger).toContain('niyet bayat');
-    expect(cekimKolonlari({}, B).sol.bosHedef).toEqual({ id: 'uretim:storyboard', ad: 'Niyet & Storyboard' });
+    expect(cekimKolonlari({}, B).sol.bosHedef).toEqual({ id: 'storyboard', ad: '5 Storyboard' });
   });
 });

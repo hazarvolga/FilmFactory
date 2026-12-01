@@ -156,7 +156,7 @@ describe('PlanCekmecesi', () => {
     const p = kur();
     const git = await screen.findByRole('button', { name: 'Git: 8 Dailies' });
     await userEvent.click(git);
-    expect(p.onAdim).toHaveBeenCalledWith('uretim:dailies');
+    expect(p.onAdim).toHaveBeenCalledWith('dailies');
   });
 
   it('plan listede yoksa bilgi metni', async () => {

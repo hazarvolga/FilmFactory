@@ -30,7 +30,7 @@ function sonEylem(v: KolonVerisi, b: KolonBaglami): AdimEylemTanimi {
 /** 13 Teslim: sol masterlar ve lisans raporu; sağ bölge; son adımsa teslim durumu. */
 export function teslimKolonlari(v: KolonVerisi, b: KolonBaglami): KolonTanimi {
   return {
-    sol: { baslik: 'Masterlar ve lisans', satirlar: solSatirlari(v), bos: 'Bu adımın girdisi henüz okunmadı.', bosHedef: { id: 'uretim:master', ad: '4K Master' } },
+    sol: { baslik: 'Masterlar ve lisans', satirlar: solSatirlari(v), bos: 'Bu adımın girdisi henüz okunmadı.', bosHedef: { id: 'master', ad: '12 Master' } },
     sag: { baslik: 'Teslim', satirlar: sagSatirlari(v, b), bos: 'Bu adımdan henüz çıktı yok.' },
     eylem: b.ileri ? devamEylemi(b.ileri) : sonEylem(v, b),
   };

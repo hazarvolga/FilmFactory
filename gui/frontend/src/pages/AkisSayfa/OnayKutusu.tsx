@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type Ref } from 'react';
 import { busyAyrintisi } from '../../api';
 import { BusyBandi } from './BusyBandi';
 import { akisOnayGeriAl, akisOnayVer, type SayfaAdim } from '../../lib/akisSayfa';
@@ -13,6 +13,8 @@ interface Props {
   onYenile?: () => void;
   /** Gömülü formda kaydedilmemiş değişiklik: onay diskteki eski değeri onaylayacağı için kilitlenir. */
   kirli?: boolean;
+  /** Not alanı: alt eylemin "Onayla → …" düğmesi odağı buraya taşır (onayı kendisi yazmaz, R12). */
+  notRef?: Ref<HTMLTextAreaElement>;
 }
 
 const ACIKLAMA: Record<string, string> = {
@@ -29,7 +31,7 @@ function hataMetni(e: unknown, genel = GENEL_HATA): string {
 }
 
 /** Yönetmen kararı kutusu: neyi onayladığınız, görünür not, "not yok" uyarısı; onay yalnız tıklamayla. */
-export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, kirli = false }: Props) {
+export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, kirli = false, notRef }: Props) {
   const [not, setNot] = useState('');
   const [calisiyor, setCalisiyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, ki
       {adim.durum === 'yapildi' && <p className="akis-onay-uyari">Yeniden onay önceki notun yerine geçer.</p>}
       <label className="akis-onay-etiket">
         Yönetmen notu (isteğe bağlı)
-        <textarea rows={3} value={not} onChange={(e) => setNot(e.target.value)} />
+        <textarea ref={notRef} rows={3} value={not} onChange={(e) => setNot(e.target.value)} />
       </label>
       {not.trim() === '' && <p className="akis-onay-uyari" role="status">Not yok: onay notsuz kaydedilir.</p>}
       {mesgul && <BusyBandi {...mesgul} onYenile={() => onYenile?.()} />}

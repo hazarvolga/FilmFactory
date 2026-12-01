@@ -29,7 +29,7 @@ function sagSatirlari(v: KolonVerisi): KolonSatiri[] {
 export function kurguKolonlari(v: KolonVerisi, b: KolonBaglami): KolonTanimi {
   const klip = kesimOzeti(v.edit).klip;
   return {
-    sol: { baslik: 'Seçili take\'ler', satirlar: solSatirlari(v), bos: 'Seçili take yok.', bosHedef: { id: 'uretim:dailies', ad: 'Dailies' } },
+    sol: { baslik: 'Seçili take\'ler', satirlar: solSatirlari(v), bos: 'Seçili take yok.', bosHedef: { id: 'dailies', ad: '8 Dailies' } },
     sag: { baslik: 'Kilitlenecek kesim', satirlar: sagSatirlari(v), bos: 'Bu adımdan henüz çıktı yok.' },
     eylem: devamEylemi(b.ileri, sayimUyarisi(v.edit !== undefined, b.hatalar.edit, klip, 'Kurguda klip yok', 'Kurgu okunamadı', b.asama)),
   };

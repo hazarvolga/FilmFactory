@@ -4,7 +4,8 @@ import { AdimEylemi } from './AdimEylemi';
 import { adimEtiketi } from './eylemler';
 import { KolonListesi } from './KolonListesi';
 import type { AdimBag, KolonBaglami } from './kolonTipleri';
-import { KOLON_TANIMLARI, type KolonTanimKaydi, type UretimSekme } from './tanimlar';
+import type { UretimDurum } from '../../../lib/uretimDurum';
+import { KOLON_TANIMLARI, SEKME_ADIMI, type KolonTanimKaydi, type UretimAdimi } from './tanimlar';
 import { UcKolon } from './UcKolon';
 import { hataOzeti, useKolonVerisi } from './useKolonVerisi';
 
@@ -14,6 +15,8 @@ export type PlanAc = (planId: string, acan: HTMLElement | null, planlar: string[
 export interface UretimKolonlariProps {
   slug: string;
   sekme: string;
+  /** 13 adım kimliği (Animatik/Skor aynı sekmenin iki adımı); verilmezse sekmeden türetilir. */
+  adimId?: string;
   refreshTick: number;
   orta: ReactNode;
   /** Birleşik adım kimliğiyle seçim (sayfanın `sec`'i). */
@@ -30,16 +33,20 @@ export interface UretimKolonlariProps {
   asama?: string;
   /** Ortanın üstündeki araç satırı (plan seçici); planlar `GET /storyboard`'dan. */
   ust?: (planlar: string[]) => ReactNode;
+  /** Sayfa düzeyi `uretim-durum` (doğrulanmış; yoksa null). */
+  ud?: UretimDurum | null;
 }
 
-export function kolonluSekme(sekme: string): boolean {
-  return sekme in KOLON_TANIMLARI;
+/** Üretim adımının kolon kaydı: 13 adım kimliği, yoksa eski sekme adı. */
+export function kolonKaydi(adimId: string | undefined, sekme: string): KolonTanimKaydi | undefined {
+  const id = (adimId && adimId in KOLON_TANIMLARI ? adimId : SEKME_ADIMI[sekme]) as UretimAdimi | undefined;
+  return id ? KOLON_TANIMLARI[id] : undefined;
 }
 
 function KolonluEkran({ kayit, p }: { kayit: KolonTanimKaydi; p: UretimKolonlariProps }) {
   const { veri, yukleniyor, hatalar, yenile } = useKolonVerisi(p.slug, kayit.kaynaklar, p.refreshTick);
   const ileri = p.ileri ?? null;
-  const baglam: KolonBaglami = { ileri, hatalar, bolge: p.bolge, asama: p.asama, slug: p.slug };
+  const baglam: KolonBaglami = { ileri, hatalar, bolge: p.bolge, asama: p.asama, slug: p.slug, ud: p.ud ?? null };
   const tanim = kayit.tanim(veri, baglam);
   const planlar = (Array.isArray(veri.storyboard?.shots) ? veri.storyboard.shots : []).map((x) => x.id);
   const { onPlan, onSec, onCekimSecimi } = p;
@@ -61,9 +68,9 @@ function KolonluEkran({ kayit, p }: { kayit: KolonTanimKaydi; p: UretimKolonlari
   );
 }
 
-/** Üretim ekranını üç kolon kabuğuna oturtur; kolon tanımı olmayan sekmede `orta`yı olduğu gibi döndürür. */
+/** Üretim ekranını üç kolon kabuğuna oturtur; kolon tanımı olmayan adımda `orta`yı olduğu gibi döndürür. */
 export function UretimKolonlari(props: UretimKolonlariProps) {
-  const kayit = KOLON_TANIMLARI[props.sekme as UretimSekme];
+  const kayit = kolonKaydi(props.adimId, props.sekme);
   if (!kayit) return <>{props.orta}</>;
-  return <KolonluEkran key={props.sekme} kayit={kayit} p={props} />;
+  return <KolonluEkran key={props.adimId ?? props.sekme} kayit={kayit} p={props} />;
 }

@@ -38,7 +38,7 @@ function sagSatirlari(v: KolonVerisi): KolonSatiri[] {
 export function dailiesKolonlari(v: KolonVerisi, b: KolonBaglami): KolonTanimi {
   const secili = gruplar(v).filter(seciliVar).length;
   return {
-    sol: { baslik: 'Çekimden gelen take\'ler', satirlar: solSatirlari(v, b.slug), bos: 'Henüz take yok.', bosHedef: { id: 'uretim:cekim', ad: 'Çekim' } },
+    sol: { baslik: 'Çekimden gelen take\'ler', satirlar: solSatirlari(v, b.slug), bos: 'Henüz take yok.', bosHedef: { id: 'cekim', ad: '7 Çekim' } },
     sag: { baslik: 'Kurgu için', satirlar: sagSatirlari(v), bos: 'Bu adımdan henüz çıktı yok.' },
     eylem: devamEylemi(b.ileri, sayimUyarisi(v.dailies !== undefined, b.hatalar.dailies, secili, 'Kurgu için seçili take yok', 'Seçim durumu okunamadı', b.asama)),
   };

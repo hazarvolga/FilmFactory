@@ -1,32 +1,40 @@
 import { sayfaDurumEtiketi } from '../../lib/akisSayfa';
-import type { BirlesikAdim } from './adimModeli';
+import { adim13Etiketi } from './onUcAdim/adim13';
+import { BOLGE_ALTI } from './onUcAdim/adres13';
+import type { AdimDurumu } from './onUcAdim/durumTipleri';
+import type { CozulmusSecim } from './useAdimSecimi';
 
 interface Props {
-  adim: BirlesikAdim;
-  sira: number;
-  toplam: number;
+  secim: CozulmusSecim;
+  durum: AdimDurumu | null;
   simdiMi: boolean;
 }
 
-/** Menünün altında tek satır, üç sütun: adım adı · açıklama · "Şimdi · adım n/8" (üretimde "<durum> · adım n/16"). */
-export function BaslikSatiri({ adim, sira, toplam, simdiMi }: Props) {
-  const h = adim.hazirlik;
-  if (h) {
-    const etiket = simdiMi ? 'Şimdi' : sayfaDurumEtiketi(h.durum);
-    return (
-      <section className="akis-baslik" data-testid="akis-baslik" aria-live="polite">
-        <h2 className="akis-baslik-ad">{h.ad}</h2>
-        <p className="akis-baslik-aciklama">{h.aciklama}</p>
-        <p className={`akis-baslik-durum d-${h.durum}`}>{etiket} · adım {sira}/{toplam}</p>
-      </section>
-    );
-  }
-  const u = adim.uretim;
+const BUYUK = (s: string) => (s ? s.charAt(0).toLocaleUpperCase('tr') + s.slice(1) : s);
+
+/** Konum: "adım N/13"; kapıda "kapı"; numarasız (kapsanmayan) adımda yok. */
+function konum(s: CozulmusSecim): string | null {
+  if (s.adim.kapi) return 'kapı';
+  return s.adim.no !== null ? `adım ${s.adim.no}/13` : null;
+}
+
+/**
+ * Şeridin altında tek satır: "<N Ad>[ · <alt sekme>]" · açıklama · "<durum> · adım N/13". Hazırlık alt sekmesinde durum
+ * sunucunun adım durumudur ("Şimdi", "Sırada"…), üretimde `gui_stages` etiketi, kapıda beş durumun etiketi.
+ */
+export function BaslikSatiri({ secim, durum, simdiMi }: Props) {
+  const kapi = secim.adim.kapi;
+  const h = kapi ? undefined : secim.birlesik?.hazirlik;
+  const u = secim.birlesik?.uretim;
+  const altAd = secim.alt === BOLGE_ALTI ? 'Bölge ve lisans' : h && secim.birlesik?.ad !== secim.adim.ad ? secim.birlesik?.ad ?? null : null;
+  const etiket = h ? (simdiMi ? 'Şimdi' : sayfaDurumEtiketi(h.durum)) : u ? u.etiket : BUYUK(durum?.etiket ?? '');
+  const sinif = h ? `d-${h.durum}` : u ? `u-${u.durum}` : `s13-${durum?.durum ?? 'bos'}`;
+  const metin = [etiket, konum(secim)].filter(Boolean).join(' · ');
   return (
     <section className="akis-baslik" data-testid="akis-baslik" aria-live="polite">
-      <h2 className="akis-baslik-ad">{adim.ad}</h2>
-      <p className="akis-baslik-aciklama">{u?.ozet ?? ''}</p>
-      <p className={`akis-baslik-durum u-${u?.durum ?? 'bilinmiyor'}`}>{u?.etiket ? `${u.etiket} · ` : ''}adım {sira}/{toplam}</p>
+      <h2 className="akis-baslik-ad">{adim13Etiketi(secim.adim)}{altAd && <span className="akis-baslik-alt"> · {altAd}</span>}</h2>
+      <p className="akis-baslik-aciklama">{h ? h.aciklama : u ? u.ozet : durum?.neden ?? ''}</p>
+      <p className={`akis-baslik-durum ${sinif}`}>{metin}</p>
     </section>
   );
 }
