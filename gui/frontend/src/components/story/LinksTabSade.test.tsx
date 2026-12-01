@@ -30,7 +30,7 @@ describe('LinksTab sadeleşmesi', () => {
   it('kimlik sayıları sıfırken nedenini açıklar ve görsel sürekliliğe yönlendirir', async () => {
     const git = kur();
     expect(await screen.findByText(/Karakter, mekân, saat ve nesne henüz tanımlı değil/)).toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole('button', { name: /Görsel dünyaya geç/ })[0]);
+    await userEvent.click(screen.getAllByRole('button', { name: /Kadro ve mekânlar adımına geç/ })[0]);
     expect(git).toHaveBeenCalled();
   });
 

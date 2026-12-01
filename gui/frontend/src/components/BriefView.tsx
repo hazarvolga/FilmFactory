@@ -9,6 +9,7 @@ import { ModelsCard } from './ModelsCard';
 import { StoryPanel, type HikayeSekme } from './StoryPanel';
 import { HikayeUst } from './brief/HikayeUst';
 import { slugify, uniqueId } from '../lib/cast';
+import { terfiEt } from '../lib/promote';
 import type { OneriKaynak, SosyalUygulama, Story, Suggestion } from '../lib/story';
 import { sosyalUygulamaMetni } from '../lib/briefTemel';
 import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
@@ -215,17 +216,33 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
     setSaved((p) => ({ ...p, cont }));
   };
 
-  /** An entity the screenplay mentions: added to the continuity form (unsaved until "Sürekliliği kaydet"). */
-  const addEntity = (s: Suggestion) => {
+  /** Gömülü kip: öneri sunucuda continuity.json'a terfi eder (oneri-terfi; yedekli, kayıtlı olan atlanır).
+   * Bu örnek kirlenmez; kayıt bildirimi diğer örnekleri yeniden okutur (kirli örnek kendi metnini korur). */
+  const surekliligeTerfi = async (s: Suggestion) => {
+    try {
+      const r = await terfiEt(slug, { adlar: [s.ad] });
+      if (r.yazildi) {
+        notify(`${s.ad} süreklilik'e eklendi. Tarifini Kadro ve mekânlar adımında yazın.`);
+        onSaved();
+      } else if (r.atlanan.length > 0) notify(`${s.ad} zaten süreklilikte kayıtlı.`);
+      else notify(`${s.ad} süreklilik'e eklenemedi: senaryo önerilerinde bulunamadı.`);
+    } catch (err: unknown) {
+      notify(`${s.ad} süreklilik'e eklenemedi: ${err instanceof Error ? err.message : 'bilinmeyen hata'}`);
+    }
+  };
+
+  /** An entity the screenplay mentions: embedded → persisted on the server; otherwise added to the continuity form (unsaved until saved). */
+  const addEntity = (s: Suggestion): Promise<void> | void => {
+    if (gomulu) return surekliligeTerfi(s);
     const group = { karakter: 'characters', mekan: 'locations', saat: 'time_of_day', nesne: 'objects' }[s.tur];
     try {
       const c = JSON.parse(continuityText) as Record<string, Record<string, unknown> | undefined>;
       const cur = c[group] || {};
       const id = uniqueId(slugify(s.ad), Object.keys(cur));
       setContinuityText(JSON.stringify({ ...c, [group]: { ...cur, [id]: { tr: `${s.ad}${s.neden ? `: ${s.neden}` : ''}`.slice(0, 200) } } }, null, 2));
-      notify(`${s.ad} süreklilik formuna eklendi. Görsel dünya sayfasında tarifini yazıp kaydedin.`);
+      notify(`${s.ad} süreklilik formuna eklendi. Kadro ve mekânlar adımında tarifini yazıp kaydedin.`);
     } catch {
-      notify('Süreklilik dosyası okunamadı; önce Görsel dünya sayfasını kontrol edin.');
+      notify('Süreklilik dosyası okunamadı; önce Kadro ve mekânlar adımını kontrol edin.');
     }
   };
 
@@ -492,7 +509,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
               <div className="panel-title"><span>Yayın ve lisans</span></div>
               <div className="license-grid">
                 <p className="hint" data-testid="lisans-bolge-notu">
-                  Gösterim bölgesi: <span className="mono">{territoryText.trim() || 'yazılmadı'}</span>. Temel Bilgiler sekmesinde düzenlenir;
+                  Gösterim bölgesi: <span className="mono">{territoryText.trim() || 'yazılmadı'}</span>. Temel bilgiler adımında düzenlenir;
                   AB, UK, KR ve ABD, MiniMax H3 lisansı gereği seçilemez.
                 </p>
                 {h3Gerekli ? (

@@ -10,7 +10,7 @@ interface Props {
   story: Story;
   apply: (s: Story) => void;
   notify: (msg: string) => void;
-  onAddEntity: (s: Suggestion) => void;
+  onAddEntity: (s: Suggestion) => void | Promise<void>;
   /** Akış tek sayfa içinde gömülü: onay arayüzü sayfanın OnayKutusu'dur, burada gösterilmez. */
   gomulu?: boolean;
 }
@@ -65,7 +65,7 @@ export function ScenarioTab({ slug, story, apply, notify, onAddEntity, gomulu = 
           Henüz senaryo yok. Onaylı sinopsisten sahne listesi yazılır; her sahne yalnız kayıtlı karakter, mekân, saat ve nesnelerle bağlanır.
           Planları zaten olan bir filmse mevcut planlardan sahne kurabilirsiniz.
         </span>
-        {!sinOk && <span className="hint warn-text">Önce Sinopsis sekmesinde sinopsisi onaylayın.</span>}
+        {!sinOk && <span className="hint warn-text">Önce Sahneler adımında sinopsisi onaylayın.</span>}
         <div className="actions-row">
           <button className="btn btn-primary btn-sm" disabled={!sinOk || !!busy}
             onClick={() => run('liste', () => post('/sahneler', {}), 'Sahne listesi yazıldı. Gözden geçirip ayrıntıları yazdırın.')}>

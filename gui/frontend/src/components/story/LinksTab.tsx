@@ -8,7 +8,8 @@ import { PromoteSuggestions } from './PromoteSuggestions';
 interface Props {
   slug: string;
   refreshKey: string;
-  onAddEntity: (s: Suggestion) => void;
+  /** Gömülü kipte sunucuya yazar (Promise); bitince bağlantılar yeniden okunur. */
+  onAddEntity: (s: Suggestion) => void | Promise<void>;
   senaryoDurum: string;
   onGoContinuity: () => void;
   notify: (msg: string) => void;
@@ -54,11 +55,11 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
       <div className="cast-stats">
         {Object.entries(links.sayilar).map(([k, v]) => <div key={k}><b>{v}</b><span>{SAYI_ETIKET[k] || k}</span></div>)}
       </div>
-      {!links.sayilar.sahne && <p className="hint">Henüz sahne yok: önce Senaryo sekmesinde sahneleri yazın ya da içe aktarın.</p>}
+      {!links.sayilar.sahne && <p className="hint">Henüz sahne yok: önce Senaryo adımında sahneleri yazın ya da içe aktarın.</p>}
       {links.sayilar.sahne > 0 && ['karakter', 'mekan', 'saat', 'nesne'].every((k) => !links.sayilar[k]) && (
         <div className="banner-info" role="status">
           <span>Karakter, mekân, saat ve nesne henüz tanımlı değil. Sonraki adımda metninizden çıkarılır.</span>
-          <button type="button" className="btn btn-sm" onClick={onGoContinuity}>Görsel dünyaya geç</button>
+          <button type="button" className="btn btn-sm" onClick={onGoContinuity}>Kadro ve mekânlar adımına geç</button>
         </div>
       )}
       {clean && links.sayilar.sahne > 0 && <div className="banner-safe"><span>Bağlantılarda eksik görünmüyor: her kayıt kullanılıyor, her plan bir sahneye bağlı.</span></div>}
@@ -70,7 +71,7 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
             <div key={`${e.tur}-${e.ad}`} className="link-row">
               <span className={`ent ent-${e.tur}`}>{e.ad}</span>
               <span className="hint">{e.tur} · sahne {(e.sahneler || []).join(', ')}{e.neden ? ` · ${e.neden}` : ''}</span>
-              <button className="btn btn-sm" onClick={() => onAddEntity(e)}>Süreklilik'e ekle</button>
+              <button className="btn btn-sm" onClick={() => { void Promise.resolve(onAddEntity(e)).then(load); }}>Süreklilik'e ekle</button>
             </div>
           ))}
           <PromoteSuggestions slug={slug} suggestions={links.eksik_kayit} notify={notify} onDone={() => { void load(); void loadDrafts(); }} />
@@ -104,11 +105,11 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
       {links.sayilar.sahne > 0 && (
         <>
           <h4 className="rule-group">Aşağı akış: senaryodan devam</h4>
-          {!approved && <p className="hint warn-text">Plan ve ses taslağı yazmak için önce Senaryo sekmesinde senaryoyu onaylayın. Önizleme her zaman görünür.</p>}
+          {!approved && <p className="hint warn-text">Plan ve ses taslağı yazmak için önce Senaryo adımında senaryoyu onaylayın. Önizleme her zaman görünür.</p>}
           <article className="link-card">
             <h4>Süreklilik önerisi</h4>
             <span className="hint">Karakter, mekân, saat ve nesne önerisi artık senaryo sahnelerinden hazırlanır (anlatımın yanında).</span>
-            <button className="btn btn-sm" onClick={onGoContinuity}>Görsel dünyaya geç</button>
+            <button className="btn btn-sm" onClick={onGoContinuity}>Kadro ve mekânlar adımına geç</button>
           </article>
           <article className="link-card">
             <h4>Plan taslağı</h4>
@@ -135,7 +136,7 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
                   <button className="btn btn-sm" disabled={!approved || !!busy || sound.cue === 0}
                     onClick={() => act('cue', () => post('/ses-taslagi', { yaz: true, cue_uygula: true }), 'Cue taslağı cue_sheet.json olarak uygulandı.')}>Cue sheet olarak uygula (yoksa)</button>
                 </span>
-                {sound.cue === 0 && <span className="hint">Sahnelerde müzik notu yazılı değil; önce Senaryo sekmesinde "Müzik" alanlarını doldurun.</span>}
+                {sound.cue === 0 && <span className="hint">Sahnelerde müzik notu yazılı değil; önce Senaryo adımında "Müzik" alanlarını doldurun.</span>}
               </>
             )}
           </article>

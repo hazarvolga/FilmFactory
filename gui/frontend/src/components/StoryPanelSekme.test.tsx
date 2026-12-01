@@ -55,7 +55,7 @@ describe('StoryPanel gömülü (akış adımı) sekme kilidi', () => {
     expect(screen.getByRole('tab', { name: /Senaryo/ })).toHaveAttribute('aria-selected', 'true');
     await userEvent.click(screen.getByRole('tab', { name: /Kontroller/ }));
     expect(screen.getByRole('tab', { name: /Kontroller/ })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText('Henüz sahne yok: önce Senaryo sekmesinde sahneleri yazın ya da içe aktarın.')).toBeInTheDocument();
+    expect(await screen.findByText('Henüz sahne yok: önce Senaryo adımında sahneleri yazın ya da içe aktarın.')).toBeInTheDocument();
   });
 
   it.each([['anlatim'], ['sinopsis']] as const)('%s adımında şerit yok', async (tab) => {

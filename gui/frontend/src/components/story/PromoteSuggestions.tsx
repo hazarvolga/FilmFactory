@@ -1,9 +1,6 @@
 import { useState } from 'react';
-import { apiFetch } from '../../api';
-import { PROMOTE_ALL_BODY, buildPromoteBody, suggestionKey } from '../../lib/promote';
+import { PROMOTE_ALL_BODY, buildPromoteBody, suggestionKey, terfiEt, type PromoteBody } from '../../lib/promote';
 import type { Suggestion } from '../../lib/story';
-
-interface PromoteResult { eklenen: unknown[]; atlanan: unknown[]; yazildi: boolean; yedek?: string }
 
 interface Props {
   slug: string;
@@ -25,10 +22,10 @@ export function PromoteSuggestions({ slug, suggestions, notify, onDone }: Props)
       return next;
     });
 
-  const send = async (body: unknown, label: string) => {
+  const send = async (body: PromoteBody, label: string) => {
     setBusy(true);
     try {
-      const res = await apiFetch<PromoteResult>(`/api/projects/${slug}/story/promote-suggestions`, { method: 'POST', body: JSON.stringify(body) });
+      const res = await terfiEt(slug, body);
       notify(res.yazildi
         ? `${res.eklenen.length} öğe ${label} ve süreklilik dosyasına yazıldı${res.atlanan.length ? `, ${res.atlanan.length} atlandı` : ''}.`
         : 'Hiçbir öğe terfi etmedi.');

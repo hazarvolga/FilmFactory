@@ -148,7 +148,7 @@ describe('AdimIcerigi: gömülü araç düğmeleri ve etkin form kirliliği', ()
     expect(props.onAracaGit).toHaveBeenCalledWith('brief');
   });
 
-  it('Senaryo adımında Kontroller > "Görsel dünyaya geç" kimlik adımına gönderir', async () => {
+  it('Senaryo adımında Kontroller > "Kadro ve mekânlar adımına geç" kimlik adımına gönderir', async () => {
     const story = {
       anlatim: { var: true, karakter: 18 }, sinopsis: { durum: 'onayli', model: '', zaman: '', onay: null, karakter: 10 },
       senaryo: { durum: 'taslak', sahne: 1, detayli: 1, model: '', zaman: '', onay: null, kaynak: '' },
@@ -157,7 +157,7 @@ describe('AdimIcerigi: gömülü araç düğmeleri ve etkin form kirliliği', ()
     stubApi({ story });
     const { props } = goster(SENARYO);
     await userEvent.click(await screen.findByRole('tab', { name: /Kontroller/ }));
-    await userEvent.click((await screen.findAllByRole('button', { name: 'Görsel dünyaya geç' }))[0]);
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Kadro ve mekânlar adımına geç' }))[0]);
     expect(props.onAracaGit).toHaveBeenCalledWith('mimari');
   });
 

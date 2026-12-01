@@ -16,7 +16,7 @@ interface Props {
   /** Increases when the brief draft finished: writes the synopsis straight away when there is none. */
   trigger: number;
   /** Adds an entity the screenplay mentions to the continuity form (saved in the Görsel süreklilik tab). */
-  onAddEntity: (s: Suggestion) => void;
+  onAddEntity: (s: Suggestion) => void | Promise<void>;
   /** Opens the Görsel süreklilik tab. */
   onGoContinuity: () => void;
   /** Called when story state changes (e.g., synopsis/screenplay approved) so PilotBar refreshes. */
