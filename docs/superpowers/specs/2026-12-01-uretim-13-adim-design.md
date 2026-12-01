@@ -223,14 +223,16 @@ Tek ana düğme + solda "← Geri: <N Ad>" metin düğmesi + (şimdi başka adı
 | 5 Storyboard | Kimlik özeti, Look DNA | Animatik için: plan sayısı, toplam süre, tahta sayısı, niyet bayat planlar | `GET /storyboard`, `uretim-durum` | Devam → 6 Animatik |
 | 6 Animatik | Plan süreleri, tahta | KİLİT 1 için: animatik dosyaları, maketli cue | `GET /storyboard` `animatics`, `GET /music` | Devam → KİLİT 1 |
 | K1 | Kontrol listesi: senaryo, Look, kimlik kilidi, storyboard onayı, kapılar | Açılınca: Çekim'e girecek plan sayısı | `akis-sayfa`, `uretim-durum.kilit_1`, `GET /storyboard` | Onayla → 7 Çekim (storyboard onayı) |
-| 7 Çekim | Planlar (keyframe, göz denetimi, niyet), Dailies'ten dönenler, bekleyen pickup | Dailies için: plan başına take sayısı, son koşu | `GET /storyboard`, `GET /approvals` `keyframe`, `GET /dailies`, `GET /pickup` | Devam → 8 Dailies (take yoksa devre dışı: "Henüz take yok") |
-| 8 Dailies | Çekim: plan başına take, kuyrukta bekleyen | Kurgu için: seçili take'ler, seçimsiz planlar; "Yeniden çek" / "Ek çekim iste" | `GET /dailies`, `GET /api/queue` | Devam → 9 Kurgu (hiç SECILDI yoksa devre dışı) |
+| 7 Çekim | Planlar (keyframe, göz denetimi, niyet), Dailies'ten dönenler, bekleyen pickup | Dailies için: plan başına take sayısı, son koşu | `GET /storyboard`, `GET /approvals` `keyframe`, `GET /dailies`, `GET /pickup` | Devam → 8 Dailies (take yoksa uyarı: "Henüz take yok. Yine de geçebilirsiniz.") |
+| 8 Dailies | Çekim: plan başına take, kuyrukta bekleyen | Kurgu için: seçili take'ler, seçimsiz planlar; "Yeniden çek" / "Ek çekim iste" | `GET /dailies`, `GET /api/queue` | Devam → 9 Kurgu (hiç SECILDI yoksa uyarı, düğme açık) |
 | 9 Kurgu | Seçili take listesi | KİLİT 2 için: klip sayısı, süre, son çıktı ve miks durumu | `GET /dailies`, `GET /edit` | Devam → KİLİT 2 |
 | K2 | Kurgu: klip, süre, çıktılar | Post'un kullanacağı kilitli kesim | `GET /edit`, `uretim-durum.kilit_2` | Onayla → 10 Skor (picture lock) |
 | 10 Skor | Kesim (klip, süre), tema onayları, müzik modu | Ses için: MX_tam, seçili cue sayısı | `GET /edit`, `GET /music`, `uretim-durum` | Devam → 11 Ses & miks |
 | 11 Ses & miks | MX_tam, VO dosyaları | Master için: son miks, miks durumu | `GET /music`, `GET /audio`, `uretim-durum.miks` | Devam → 12 Master |
 | 12 Master | Son miks / -14 LUFS çıktısı ve imza durumu | Teslim için: master listesi, 4K klipler | `GET /edit` `exports`, `GET /master` | Devam → 13 Teslim |
-| 13 Teslim | Masterlar, lisans raporu var/eski | Son adım: bölge ve rapor yolu | `GET /master`, `projectState.territory` | (yok; "Film teslime hazır" ya da eksik nedeni) |
+| 13 Teslim | Masterlar, lisans raporu var/eski | Son adım: bölge ve rapor yolu | `GET /master`, `projectState.territory` | (düğme yok; durum metni "Film teslime hazır" ya da "Lisans raporu yok") |
+
+- Uygulama notu (Faz 2 düzeltmesi): alt eylem hiçbir adımda devre dışı bırakılmaz; eksik veri düğmenin yanında yumuşak uyarı olur, adımın `gui_stages` durumu TAMAM/ATLANDI iken uyarı da çıkmaz. Neden: etkin bir "ileri" asla pasifleşmemeli (§4).
 
 Her yan kolon `refreshTick` değişince ve adım açılınca kendi GET'lerini bir kez çeker (`useKolonVerisi`); yükleniyor/boş/hata halleri §14.
 

@@ -38,11 +38,10 @@ describe('AdimEylemi', () => {
     expect(onSec).toHaveBeenCalledWith('temel');
   });
 
-  it('hedefId null iken düğme hiçbir şey seçmez', async () => {
-    const onSec = vi.fn();
-    render(<AdimEylemi tanim={{ ...DEVAM, hedefId: null, metin: 'Film teslime hazır' }} geri={null} donus={null} onSec={onSec} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Film teslime hazır' }));
-    expect(onSec).not.toHaveBeenCalled();
+  it('hedefId null (son adım): düğme yok, durum metni', () => {
+    render(<AdimEylemi tanim={{ ...DEVAM, hedefId: null, metin: 'Lisans raporu yok' }} geri={null} donus={null} onSec={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Lisans raporu yok' })).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Lisans raporu yok');
   });
 
   it('dönüş hedefi sıradaki üretim adımıysa "Sıradaki adıma dön"', () => {

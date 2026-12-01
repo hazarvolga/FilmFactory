@@ -1,4 +1,5 @@
 import type { DailiesGroup, ShotItem } from '../../../types';
+import { pickupDurumAdi } from '../ucKolon/pickupEtiketleri';
 import type { KolonVerisi } from '../ucKolon/useKolonVerisi';
 
 /** Çekmecede tek satır: "adım · durum · Git". `adim` birleşik adım kimliğidir (Git hedefi). */
@@ -12,7 +13,6 @@ export interface PlanSatiri {
 const IZLENMIYOR = 'plan bazında izlenmiyor';
 const GOZ: Record<string, string> = { ok: 'tamam', eksik: 'eksik', bayat: 'bayat' };
 const NIYET: Record<string, string> = { ok: 'onaylı', onaysiz: 'onaysız', eksik: 'eksik', yok: 'yok', bayat: 'bayat' };
-const PICKUP_DURUM: Record<string, string> = { acik: 'açık', planlandi: 'planlandı', uretildi: 'üretildi', eklendi: 'eklendi', kabul: 'kabul' };
 
 const izlenmeyen = (adim: string, adimAd: string): PlanSatiri => ({ adim, adimAd, durum: IZLENMIYOR, izlenmiyor: true });
 const satir = (adim: string, adimAd: string, durum: string): PlanSatiri => ({ adim, adimAd, durum, izlenmiyor: false });
@@ -29,9 +29,9 @@ function storyboardDurumu(plan: ShotItem | undefined, v: KolonVerisi): string {
 
 function dailiesDurumu(g: DailiesGroup | undefined): string {
   const takeler = Array.isArray(g?.takes) ? g.takes : [];
-  const secili = g?.selected_take ?? takeler.find((t) => t.karar === 'SECILDI')?.take ?? null;
-  const red = takeler.filter((t) => t.karar === 'RED').length;
-  const yedek = takeler.filter((t) => t.karar === 'YEDEK').length;
+  const secili = g?.selected_take ?? takeler.find((t) => (t.karar ?? '').toUpperCase() === 'SECILDI')?.take ?? null;
+  const red = takeler.filter((t) => (t.karar ?? '').toUpperCase() === 'RED').length;
+  const yedek = takeler.filter((t) => (t.karar ?? '').toUpperCase() === 'YEDEK').length;
   const ilk = secili ? `seçili: ${secili}` : 'seçili take yok';
   return red || yedek ? `${ilk} · ${red} RED, ${yedek} YEDEK` : ilk;
 }
@@ -39,7 +39,7 @@ function dailiesDurumu(g: DailiesGroup | undefined): string {
 function pickupDurumu(planId: string, v: KolonVerisi): string {
   const kayitlar = (Array.isArray(v.pickup?.pickups) ? v.pickup.pickups : []).filter((p) => p.kaynak_shot === planId);
   if (kayitlar.length === 0) return 'kayıt yok';
-  const durumlar = [...new Set(kayitlar.map((p) => PICKUP_DURUM[p.durum] ?? p.durum))];
+  const durumlar = [...new Set(kayitlar.map((p) => pickupDurumAdi(p.durum)))];
   return `${kayitlar.length} kayıt (${durumlar.join(', ')})`;
 }
 

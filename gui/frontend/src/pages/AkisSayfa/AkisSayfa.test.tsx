@@ -977,7 +977,7 @@ describe('Üretim adımları tek sayfada', () => {
     expect(await screen.findByRole('region', { name: 'Çekim: bu adımın işi' })).toBeInTheDocument();
     expect(screen.queryByTestId('akis-aksiyon')).toBeNull();
     const eylem = screen.getByTestId('akis-adim-eylemi');
-    expect(within(eylem).getByRole('button', { name: 'Devam → 8 Dailies' })).toBeDisabled();
+    expect(within(eylem).getByRole('button', { name: 'Devam → 8 Dailies' })).toBeEnabled();
     expect(degistirenler(f)).toHaveLength(0);
     await userEvent.click(within(eylem).getByRole('button', { name: '← Geri: Ses & Miks' }));
     expect(await seciliAd()).toHaveTextContent('Ses & Miks');

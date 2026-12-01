@@ -17,9 +17,10 @@ const STORYBOARD = { shots: [shot('A', 'a.png'), shot('B', 'b.png'), shot('C', n
 const BOS_DAILIES = { slug: 'f', total_takes: 0, dur_active: false, groups: [] } as DailiesData;
 
 describe('cekimKolonlari', () => {
-  it('3 plan, 0 take: eylem devre dışı ve neden "Henüz take yok"', () => {
+  it('3 plan, 0 take: eylem açık, yumuşak uyarı "Henüz take yok. Yine de geçebilirsiniz."', () => {
     const t = cekimKolonlari({ storyboard: STORYBOARD, dailies: BOS_DAILIES }, B);
-    expect(t.eylem).toEqual({ metin: 'Devam → 8 Dailies', tur: 'devam', hedefId: 'uretim:dailies', devreDisi: true, neden: 'Henüz take yok' });
+    expect(t.eylem).toEqual({ metin: 'Devam → 8 Dailies', tur: 'devam', hedefId: 'uretim:dailies', devreDisi: false, neden: 'Henüz take yok. Yine de geçebilirsiniz.' });
+    expect(cekimKolonlari({ storyboard: STORYBOARD, dailies: BOS_DAILIES }, { ...B, asama: 'atlandi' }).eylem.neden).toBeNull();
     expect(t.sol.satirlar.filter((s) => s.id.startsWith('plan:'))).toHaveLength(3);
   });
 

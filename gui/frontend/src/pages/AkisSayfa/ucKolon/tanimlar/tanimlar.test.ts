@@ -69,14 +69,27 @@ describe('sesKolonlari', () => {
 });
 
 describe('kurguKolonlari', () => {
-  it('klip yoksa eylem devre dışı "Kurguda klip yok"; okunamadıysa kapanmaz', () => {
+  it('klip yoksa eylem açık, "Kurguda klip yok. Yine de geçebilirsiniz."; okunamadıysa not', () => {
     const t = kurguKolonlari(v({ edit: { edit_json: { klipler: [] }, exports: [] } }), B('master'));
-    expect(t.eylem).toMatchObject({ devreDisi: true, neden: 'Kurguda klip yok' });
-    expect(kurguKolonlari({}, { ...B('master'), hatalar: { edit: 'x' } }).eylem.devreDisi).toBe(false);
+    expect(t.eylem).toMatchObject({ devreDisi: false, neden: 'Kurguda klip yok. Yine de geçebilirsiniz.' });
+    expect(kurguKolonlari({}, { ...B('master'), hatalar: { edit: 'x' } }).eylem).toMatchObject({ devreDisi: false, neden: 'Kurgu okunamadı' });
   });
 
-  it('sağ: klip sayısı, süre ve son çıktının miks durumu', () => {
-    const t = kurguKolonlari(v({ edit: { edit_json: { klipler: [{ shot: 'a', giris: 0, cikis: 2.5 }, { shot: 'b', giris: 1, cikis: 3 }] },
+  it('süre KARE cinsinden giris/cikis ve fps\'ten: amat edit.json biçimi 21 × 56 kare @24 → 49 sn (1404 sn değil)', () => {
+    const take = (i: number) => ({ shot: `sc01_sh${String(i).padStart(2, '0')}`, take: `04_cekim/takes/sc01_sh${i}__taslak__s60${i}.mp4`, giris: 0, cikis: 56 });
+    const edit = { fps: 24, baslik: 'amat', cozunurluk: [1920, 1080], klipler: Array.from({ length: 21 }, (_, i) => take(i + 1)), ses: [] };
+    const t = kurguKolonlari(v({ edit: { edit_json: edit, exports: [] } }), B('master'));
+    expect(bul(t.sag.satirlar, 'klip')).toMatchObject({ deger: '21 klip · 49 sn' });
+  });
+
+  it('dissolve bindirmesi düşülür, cikis yoksa süresi bilinmeyen sayılır', () => {
+    const klipler = [{ shot: 'a', giris: 0, cikis: 48 }, { shot: 'b', giris: 0, cikis: 48, gecis: 'dissolve', gecis_sn: 0.5 }, { shot: 'c' }];
+    const t = kurguKolonlari(v({ edit: { edit_json: { fps: 24, klipler }, exports: [] } }), B('master'));
+    expect(bul(t.sag.satirlar, 'klip')).toMatchObject({ deger: '3 klip · 3.5 sn (1 klibin süresi bilinmiyor)' });
+  });
+
+  it('sağ: son çıktının miks durumu', () => {
+    const t = kurguKolonlari(v({ edit: { edit_json: { fps: 24, klipler: [{ shot: 'a', giris: 0, cikis: 60 }, { shot: 'b', giris: 24, cikis: 72 }] },
       exports: [{ name: 'eski.mp4', mtime: 1, miks_durum: 'tamam' }, { name: 'son.mp4', mtime: 9, miks_durum: 'bayat' }] } }), B('master'));
     expect(bul(t.sag.satirlar, 'klip')).toMatchObject({ deger: '2 klip · 4.5 sn' });
     expect(bul(t.sag.satirlar, 'cikti')).toMatchObject({ etiket: 'son.mp4', durum: 'uyari' });
@@ -92,10 +105,11 @@ describe('masterKolonlari', () => {
 });
 
 describe('teslimKolonlari', () => {
-  it('son adım: rapor yoksa devre dışı "Lisans raporu yok"; varsa "Film teslime hazır"; bölge sağda', () => {
+  it('son adım: hedef yok, durum metni "Lisans raporu yok" / "Film teslime hazır"; bölge sağda, rapor yolu satırı yok', () => {
     const yok = teslimKolonlari(v({ master: { masters: [{ name: 'm.mov' }], license_report_exists: false } }), { ...B(null), bolge: ['TR', 'EU'] });
-    expect(yok.eylem).toMatchObject({ hedefId: null, devreDisi: true, neden: 'Lisans raporu yok' });
+    expect(yok.eylem).toMatchObject({ metin: 'Lisans raporu yok', hedefId: null, devreDisi: false });
     expect(bul(yok.sag.satirlar, 'bolge')).toMatchObject({ deger: 'TR, EU' });
+    expect(bul(yok.sag.satirlar, 'yol')).toBeUndefined();
     const var_ = teslimKolonlari(v({ master: { masters: [], license_report_exists: true } }), B(null));
     expect(var_.eylem).toMatchObject({ metin: 'Film teslime hazır', hedefId: null, devreDisi: false });
   });

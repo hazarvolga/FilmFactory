@@ -13,7 +13,7 @@ export interface EkCekimGirdisi {
 export function redYapilacaklar(dailies: DailiesData, planId: string): string[] {
   const grup = (Array.isArray(dailies?.groups) ? dailies.groups : []).find((g) => g.shot_id === planId);
   const takeler = Array.isArray(grup?.takes) ? grup.takes : [];
-  return takeler.filter((t) => t.karar !== 'SECILDI' && t.karar !== 'RED').map((t) => t.take);
+  return takeler.filter((t) => (t.karar ?? '').toUpperCase() !== 'SECILDI' && (t.karar ?? '').toUpperCase() !== 'RED').map((t) => t.take);
 }
 
 /**

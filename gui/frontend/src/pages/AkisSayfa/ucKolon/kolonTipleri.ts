@@ -26,8 +26,10 @@ export interface KolonIcerigi {
 export interface AdimEylemTanimi {
   metin: string;
   tur: 'devam' | 'onay';
+  /** null: son adım, düğme yerine durum metni çizilir. */
   hedefId: string | null;
   devreDisi: boolean;
+  /** Düğmenin yanındaki uyarı ya da (hedef yoksa) durumun nedeni. */
   neden: string | null;
 }
 
@@ -55,4 +57,8 @@ export interface KolonBaglami {
   hatalar: Partial<Record<string, string>>;
   /** Filmin gösterim bölgesi (`projectState.territory`). */
   bolge?: string[];
+  /** Bu adımın `gui_stages` durumu (`tamam`, `atlandi`, `siradaki`…); tamam/atlandı iken alt eylem uyarı göstermez. */
+  asama?: string;
+  /** Film kimliği (kuyruk satırını bu filme süzmek için). */
+  slug?: string;
 }

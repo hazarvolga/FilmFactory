@@ -43,9 +43,30 @@ export function ciktiSatiri(edit: EditOverview | undefined, bolum?: string): Kol
   return { id: 'cikti', etiket: c.name, deger: c.miks_neden ? `${m.metin} (${c.miks_neden})` : m.metin, durum: m.durum, bolum };
 }
 
-/** Kurgu klip sayısı ve toplam süresi. */
-export function kesimOzeti(edit: EditOverview | undefined): { klip: number; sure: number } {
+const VARSAYILAN_FPS = 24;
+
+/**
+ * Kurgu klip sayısı ve süresi. `edit.json` klipleri `giris`/`cikis`'i KARE olarak tutar (`edit_json.fps`, yoksa 24);
+ * dissolve/fade bindirmesi skill'in kuralıyla düşülür (`_ses_gecis.klip_baslari`: `gecis_sn`, önceki toplam ve klibin
+ * 0.4'üyle sınırlı, bir kareden kısaysa yok). `cikis`'i olmayan klibin süresi bilinmez: `bilinmeyen` sayılır.
+ */
+export function kesimOzeti(edit: EditOverview | undefined): { klip: number; sure: number; bilinmeyen: number } {
   const klipler = dizi(edit?.edit_json?.klipler);
-  const sure = klipler.reduce((t, k) => t + Math.max(0, (k.cikis ?? 0) - (k.giris ?? 0)), 0);
-  return { klip: klipler.length, sure };
+  const fps = Number(edit?.edit_json?.fps) > 0 ? Number(edit?.edit_json?.fps) : VARSAYILAN_FPS;
+  let toplam = 0;
+  let bilinmeyen = 0;
+  klipler.forEach((k, i) => {
+    if (typeof k.cikis !== 'number') { bilinmeyen += 1; return; }
+    const d = Math.max(0, k.cikis - (k.giris ?? 0)) / fps;
+    const g = i > 0 && (k.gecis === 'dissolve' || k.gecis === 'fade') ? Math.min(Number(k.gecis_sn) || 0, Math.min(toplam, d) * 0.4) : 0;
+    toplam += d - (g >= 1 / fps ? g : 0);
+  });
+  return { klip: klipler.length, sure: toplam, bilinmeyen };
+}
+
+/** "21 klip · 58.5 sn" (+ süresi bilinmeyen klip notu). */
+export function kesimMetni(edit: EditOverview | undefined): string {
+  const k = kesimOzeti(edit);
+  const ek = k.bilinmeyen ? ` (${k.bilinmeyen} klibin süresi bilinmiyor)` : '';
+  return `${k.klip} klip · ${sn(k.sure)}${ek}`;
 }

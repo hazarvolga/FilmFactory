@@ -31,6 +31,8 @@ export interface UretimIcerigiProps {
   geri?: AdimBag | null;
   donus?: AdimBag | null;
   ileri?: AdimBag | null;
+  /** Seçili adımın `gui_stages` durumu (birleşik adımın `uretim.durum`'u). */
+  asama?: string;
   /** Ortanın üstündeki araç satırı (plan seçici); planlar `GET /storyboard`'dan. */
   planSecici?: (planlar: string[]) => ReactNode;
   /** Sayfa içi yazan eylemden (RED oyu, pickup) sonra ekran ve kolonları yeniden okutmak için `refreshTick`'e eklenir. */
@@ -76,7 +78,7 @@ export function UretimIcerigi({ ekTick = 0, ...geriKalan }: UretimIcerigiProps) 
     <div className="akis-uretim-icerigi" data-sekme={props.sekme}>
       <UretimKolonlari slug={props.slug} sekme={props.sekme} refreshTick={props.refreshTick} orta={orta}
         onSec={props.onSec ?? YOK} onPlan={props.onPlan} onCekimSecimi={props.onCekimSecimi ?? YOK}
-        geri={props.geri} donus={props.donus} ileri={props.ileri} bolge={props.projectState?.territory}
+        geri={props.geri} donus={props.donus} ileri={props.ileri} bolge={props.projectState?.territory} asama={props.asama}
         ust={planSecici} />
     </div>
   );

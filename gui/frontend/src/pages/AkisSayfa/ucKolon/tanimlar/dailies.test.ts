@@ -9,9 +9,11 @@ const grup = (shot_id: string, kararlar: string[], selected_take: string | null 
 });
 
 describe('dailiesKolonlari', () => {
-  it('SECILDI yok: eylem devre dışı ve nedeni', () => {
-    const t = dailiesKolonlari({ dailies: { groups: [grup('A', ['RED', ''])] } as unknown as DailiesData }, B);
-    expect(t.eylem).toMatchObject({ metin: 'Devam → 9 Kurgu', hedefId: 'uretim:kurgu', devreDisi: true, neden: 'Kurgu için seçili take yok' });
+  it('SECILDI yok: eylem açık kalır, yumuşak uyarı; adım tamamsa uyarı yok; karar küçük harfli olsa da sayılır', () => {
+    const v = { dailies: { groups: [grup('A', ['RED', ''])] } as unknown as DailiesData };
+    expect(dailiesKolonlari(v, B).eylem).toMatchObject({ metin: 'Devam → 9 Kurgu', hedefId: 'uretim:kurgu', devreDisi: false, neden: 'Kurgu için seçili take yok. Yine de geçebilirsiniz.' });
+    expect(dailiesKolonlari(v, { ...B, asama: 'tamam' }).eylem.neden).toBeNull();
+    expect(dailiesKolonlari({ dailies: { groups: [grup('A', ['secildi'])] } as unknown as DailiesData }, B).eylem.neden).toBeNull();
   });
 
   it('seçili take sağda ok, seçimsiz plan uyarı ve çekmeceye açılır', () => {
@@ -21,9 +23,12 @@ describe('dailiesKolonlari', () => {
     expect(t.eylem.devreDisi).toBe(false);
   });
 
-  it('sol: plan başına take ve kuyrukta bekleyen iş sayısı', () => {
-    const queue = { items: [{ id: 1, durum: 'bekliyor' }, { id: 2, durum: 'tamam' }, { id: 3, durum: 'bekliyor' }] } as unknown as QueueData;
-    const t = dailiesKolonlari({ dailies: { groups: [grup('A', ['', ''])] } as unknown as DailiesData, queue }, B);
+  it('sol: plan başına take ve kuyrukta bekleyen (yalnız bu filmin) iş sayısı', () => {
+    const queue = { items: [
+      { id: 1, durum: 'bekliyor', komut: ['cekim', 'Filmler/f'] }, { id: 2, durum: 'tamam', komut: ['cekim', 'Filmler/f'] },
+      { id: 3, durum: 'bekliyor', komut: ['cekim', 'Filmler/f'] }, { id: 4, durum: 'bekliyor', komut: ['cekim', 'Filmler/baska'] },
+    ] } as unknown as QueueData;
+    const t = dailiesKolonlari({ dailies: { groups: [grup('A', ['', ''])] } as unknown as DailiesData, queue }, { ...B, slug: 'f' });
     expect(t.sol.satirlar.find((s) => s.id === 'take:A')).toMatchObject({ deger: '2 take' });
     expect(t.sol.satirlar.find((s) => s.id === 'kuyruk')).toMatchObject({ deger: '2 iş bekliyor' });
   });

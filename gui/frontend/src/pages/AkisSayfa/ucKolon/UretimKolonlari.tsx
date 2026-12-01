@@ -26,6 +26,8 @@ export interface UretimKolonlariProps {
   donus?: AdimBag | null;
   ileri?: AdimBag | null;
   bolge?: string[];
+  /** Bu adımın `gui_stages` durumu (tamam/atlandı iken alt eylem uyarısı yok). */
+  asama?: string;
   /** Ortanın üstündeki araç satırı (plan seçici); planlar `GET /storyboard`'dan. */
   ust?: (planlar: string[]) => ReactNode;
 }
@@ -37,7 +39,7 @@ export function kolonluSekme(sekme: string): boolean {
 function KolonluEkran({ kayit, p }: { kayit: KolonTanimKaydi; p: UretimKolonlariProps }) {
   const { veri, yukleniyor, hatalar, yenile } = useKolonVerisi(p.slug, kayit.kaynaklar, p.refreshTick);
   const ileri = p.ileri ?? null;
-  const baglam: KolonBaglami = { ileri, hatalar, bolge: p.bolge };
+  const baglam: KolonBaglami = { ileri, hatalar, bolge: p.bolge, asama: p.asama, slug: p.slug };
   const tanim = kayit.tanim(veri, baglam);
   const planlar = (Array.isArray(veri.storyboard?.shots) ? veri.storyboard.shots : []).map((x) => x.id);
   const { onPlan, onSec, onCekimSecimi } = p;

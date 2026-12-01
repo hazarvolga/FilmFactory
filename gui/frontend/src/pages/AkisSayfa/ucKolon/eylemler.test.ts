@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adimEtiketi, devamEylemi, sayimEngeli } from './eylemler';
+import { adimEtiketi, devamEylemi, sayimUyarisi } from './eylemler';
 
 describe('eylemler', () => {
   it('13 adımlık ad; bilinmeyen adımda kendi adı', () => {
@@ -13,10 +13,13 @@ describe('eylemler', () => {
     expect(devamEylemi(null).hedefId).toBeNull();
   });
 
-  it('sayimEngeli: bilinmiyorsa engel yok, hata notu, kesin 0 engel', () => {
-    expect(sayimEngeli(false, undefined, 0, 'yok', 'okunamadı')).toEqual({ devreDisi: false, neden: null });
-    expect(sayimEngeli(false, 'x', 0, 'yok', 'okunamadı')).toEqual({ devreDisi: false, neden: 'okunamadı' });
-    expect(sayimEngeli(true, undefined, 0, 'yok', 'okunamadı')).toEqual({ devreDisi: true, neden: 'yok' });
-    expect(sayimEngeli(true, undefined, 2, 'yok', 'okunamadı')).toEqual({ devreDisi: false, neden: null });
+  it('sayimUyarisi: hiçbir zaman kapatmaz; bilinmiyorsa uyarı yok, hata notu, kesin 0 yumuşak uyarı; tamam/atlandı iken yok', () => {
+    expect(sayimUyarisi(false, undefined, 0, 'Yok', 'okunamadı')).toEqual({ neden: null });
+    expect(sayimUyarisi(false, 'x', 0, 'Yok', 'okunamadı')).toEqual({ neden: 'okunamadı' });
+    expect(sayimUyarisi(true, undefined, 0, 'Yok', 'okunamadı')).toEqual({ neden: 'Yok. Yine de geçebilirsiniz.' });
+    expect(sayimUyarisi(true, undefined, 2, 'Yok', 'okunamadı')).toEqual({ neden: null });
+    expect(sayimUyarisi(true, undefined, 0, 'Yok', 'okunamadı', 'tamam')).toEqual({ neden: null });
+    expect(sayimUyarisi(true, undefined, 0, 'Yok', 'okunamadı', 'atlandi')).toEqual({ neden: null });
+    expect(devamEylemi({ id: 'a', ad: 'A' }, { neden: 'x' }).devreDisi).toBe(false);
   });
 });

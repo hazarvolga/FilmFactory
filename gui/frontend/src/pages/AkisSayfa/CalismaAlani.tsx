@@ -29,7 +29,7 @@ interface Props {
   telemetry: TelemetryData | null;
   onJobStarted?: (jobId: string) => void;
   /** Üç kolonlu üretim ekranları: gezinme, plan çekmecesi ve Çekim plan seçimi (sayfa sahibi). */
-  kolon?: Pick<UretimIcerigiProps, 'cekimSecimi' | 'onSec' | 'onPlan' | 'onCekimSecimi' | 'geri' | 'donus' | 'ileri' | 'planSecici' | 'ekTick'>;
+  kolon?: Pick<UretimIcerigiProps, 'cekimSecimi' | 'onSec' | 'onPlan' | 'onCekimSecimi' | 'geri' | 'donus' | 'ileri' | 'planSecici' | 'ekTick' | 'asama'>;
 }
 
 type SeritProps = Pick<Props, 'simdi' | 'onKilitAc' | 'onKilitKapat' | 'onYenile'> & { adim: SayfaAdim };

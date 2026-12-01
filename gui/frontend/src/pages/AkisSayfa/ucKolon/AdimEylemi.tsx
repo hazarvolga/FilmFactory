@@ -27,9 +27,15 @@ export function AdimEylemi({ tanim, geri, donus, onSec, onOnayOdak }: Props) {
           {donus.sirada ? 'Sıradaki' : 'Şimdiki'} adıma dön: {donus.ad}
         </button>
       )}
-      {nedenGoster && <span id={nedenId} className="akis-uk-neden">{tanim.neden}</span>}
-      <button type="button" className="akis-dugme akis-dugme-ana" disabled={tanim.devreDisi}
-        aria-describedby={nedenGoster ? nedenId : undefined} onClick={tikla}>{tanim.metin}</button>
+      {tanim.hedefId === null && tanim.tur === 'devam' ? (
+        <p className="akis-uk-son" role="status">{tanim.metin}{tanim.neden ? ` · ${tanim.neden}` : ''}</p>
+      ) : (
+        <>
+          {nedenGoster && <span id={nedenId} className="akis-uk-neden" role="note">{tanim.neden}</span>}
+          <button type="button" className="akis-dugme akis-dugme-ana" disabled={tanim.devreDisi}
+            aria-describedby={nedenGoster ? nedenId : undefined} onClick={tikla}>{tanim.metin}</button>
+        </>
+      )}
     </footer>
   );
 }

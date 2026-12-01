@@ -1,7 +1,7 @@
 import { devamEylemi } from '../eylemler';
 import type { KolonBaglami, KolonSatiri, KolonTanimi } from '../kolonTipleri';
 import type { KolonVerisi } from '../useKolonVerisi';
-import { dizi, izlenmiyor, kesimOzeti, sayimSatiri, sn } from './ortak';
+import { dizi, izlenmiyor, kesimMetni, kesimOzeti, sayimSatiri, sn } from './ortak';
 
 function solSatirlari(v: KolonVerisi): KolonSatiri[] {
   const satirlar: KolonSatiri[] = [];
@@ -13,11 +13,11 @@ function solSatirlari(v: KolonVerisi): KolonSatiri[] {
   }
   if (v.edit) {
     const k = kesimOzeti(v.edit);
-    satirlar.push({ id: 'kesim', etiket: 'Kesim', deger: k.klip ? `${k.klip} klip · ${sn(k.sure)}` : 'kurguda klip yok', durum: k.klip ? 'ok' : 'bilgi', bolum: 'Skor' });
+    satirlar.push({ id: 'kesim', etiket: 'Kesim', deger: k.klip ? kesimMetni(v.edit) : 'kurguda klip yok', durum: k.klip ? 'ok' : 'bilgi', bolum: 'Skor' });
   }
   if (v.approvals) {
     const tema = Object.keys(v.approvals.kaynak?.tema ?? {}).length;
-    satirlar.push({ id: 'tema', etiket: 'Tema onayı', deger: tema ? `${tema} tema onaylı` : 'onaylı tema yok', durum: tema ? 'ok' : 'bilgi', bolum: 'Skor' });
+    satirlar.push({ id: 'tema', etiket: 'Tema onayı', deger: tema ? `${tema} tema onay kaydı` : 'tema onay kaydı yok', durum: tema ? 'ok' : 'bilgi', bolum: 'Skor' });
   }
   return [...satirlar, izlenmiyor('mod', 'Müzik modu', 'müzik modu kaydı henüz yok', 'Skor')];
 }

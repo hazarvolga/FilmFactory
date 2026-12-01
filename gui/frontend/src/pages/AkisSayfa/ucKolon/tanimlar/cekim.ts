@@ -1,6 +1,7 @@
 import type { ShotItem } from '../../../../types';
-import { devamEylemi, sayimEngeli } from '../eylemler';
+import { devamEylemi, sayimUyarisi } from '../eylemler';
 import type { KolonBaglami, KolonSatiri, KolonTanimi } from '../kolonTipleri';
+import { coverageAdi, pickupDurumAdi } from '../pickupEtiketleri';
 import { bekleyenPickuplar, planTakeSayisi, yenidenCekilecekler } from '../planHesaplari';
 import type { KolonVerisi } from '../useKolonVerisi';
 
@@ -57,7 +58,7 @@ function pickupSatirlari(v: KolonVerisi): KolonSatiri[] {
   if (bekleyen.length === 0) return [];
   const satirlar: KolonSatiri[] = bekleyen.map((p) => ({
     id: `pickup:${p.pickup_id}`, etiket: p.kaynak_shot, planId: p.kaynak_shot, durum: 'bilgi',
-    deger: `${p.coverage_turu} · ${p.durum === 'acik' ? 'açık' : 'planlandı'}${p.gerekce ? ` · ${p.gerekce}` : ''}`, bolum: 'Bekleyen pickup',
+    deger: `${coverageAdi(p.coverage_turu)} · ${pickupDurumAdi(p.durum)}${p.gerekce ? ` · ${p.gerekce}` : ''}`, bolum: 'Bekleyen pickup',
   }));
   return [...satirlar, { id: 'pickup:bilgi', etiket: PICKUP_BILGI, durum: 'bilgi', bolum: 'Bekleyen pickup' }];
 }
@@ -88,7 +89,7 @@ export function cekimKolonlari(v: KolonVerisi, b: KolonBaglami): KolonTanimi {
       satirlar: sagSatirlari(v),
       bos: 'Bu adımdan henüz çıktı yok.',
     },
-    eylem: devamEylemi(b.ileri, sayimEngeli(v.dailies !== undefined, b.hatalar.dailies, toplam, 'Henüz take yok', 'Take sayısı okunamadı')),
+    eylem: devamEylemi(b.ileri, sayimUyarisi(v.dailies !== undefined, b.hatalar.dailies, toplam, 'Henüz take yok', 'Take sayısı okunamadı', b.asama)),
     secim: donenler.length > 0 ? { metin: `Kuyrukta seç (${donenler.length} plan)`, planlar: donenler } : undefined,
   };
 }

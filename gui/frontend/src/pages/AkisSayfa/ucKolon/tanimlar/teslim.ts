@@ -1,7 +1,7 @@
 import type { AdimEylemTanimi, KolonBaglami, KolonSatiri, KolonTanimi } from '../kolonTipleri';
 import { devamEylemi } from '../eylemler';
 import type { KolonVerisi } from '../useKolonVerisi';
-import { dizi, izlenmiyor } from './ortak';
+import { dizi } from './ortak';
 
 function solSatirlari(v: KolonVerisi): KolonSatiri[] {
   if (!v.master) return [];
@@ -16,17 +16,15 @@ function sagSatirlari(v: KolonVerisi, b: KolonBaglami): KolonSatiri[] {
   const bolge = dizi(b.bolge);
   return [
     { id: 'bolge', etiket: 'Gösterim bölgesi', deger: bolge.length ? bolge.join(', ') : 'bölge yok', durum: bolge.length ? 'ok' : 'eksik' },
-    izlenmiyor('yol', 'Rapor yolu', 'master verisi yolu bildirmiyor'),
   ];
 }
 
-/** Son adım: hedef yok; rapor varsa "Film teslime hazır", yoksa (biliniyorsa) devre dışı. */
+/** Son adım: hedef yok, düğme yerine durum metni (rapor varsa "Film teslime hazır", yoksa "Lisans raporu yok"). */
 function sonEylem(v: KolonVerisi, b: KolonBaglami): AdimEylemTanimi {
-  if (b.hatalar.master) return { metin: 'Son adım', tur: 'devam', hedefId: null, devreDisi: false, neden: 'Lisans durumu okunamadı' };
-  if (!v.master) return { metin: 'Son adım', tur: 'devam', hedefId: null, devreDisi: false, neden: null };
-  return v.master.license_report_exists
-    ? { metin: 'Film teslime hazır', tur: 'devam', hedefId: null, devreDisi: false, neden: null }
-    : { metin: 'Film teslime hazır', tur: 'devam', hedefId: null, devreDisi: true, neden: 'Lisans raporu yok' };
+  const durum = (metin: string): AdimEylemTanimi => ({ metin, tur: 'devam', hedefId: null, devreDisi: false, neden: null });
+  if (b.hatalar.master) return durum('Lisans durumu okunamadı');
+  if (!v.master) return durum('Son adım');
+  return durum(v.master.license_report_exists ? 'Film teslime hazır' : 'Lisans raporu yok');
 }
 
 /** 13 Teslim: sol masterlar ve lisans raporu; sağ bölge; son adımsa teslim durumu. */

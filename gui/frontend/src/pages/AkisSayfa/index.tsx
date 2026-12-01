@@ -174,7 +174,7 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
     geri: onceki ? { id: onceki.id, ad: onceki.ad } : null,
     donus: donus ? { id: donus.id, ad: donus.ad, sirada: donus.sirada } : null,
     ileri: sonraki ? { id: sonraki.id, ad: sonraki.ad } : null,
-    onPlan: cekmece.ac, ekTick: duzen.ekTick,
+    onPlan: cekmece.ac, ekTick: duzen.ekTick, asama: adim.uretim?.durum,
     planSecici: (planlar: string[]) => <PlanSecici planlar={planlar} onSec={(id, acan) => cekmece.ac(id, acan, planlar)} />,
   };
 

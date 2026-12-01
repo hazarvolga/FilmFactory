@@ -21,24 +21,26 @@ export function adimEtiketi(b: AdimBag | null): string | null {
   return AD13[b.id] ?? b.ad;
 }
 
-/** Engel yalnız veri okunmuş ve kesin biliniyorsa düğmeyi kapatır; `not` engel olmadan da yanında yazar. */
-export interface EylemEngeli {
-  devreDisi: boolean;
+/** Alt eylemin yanındaki uyarı; gezinme hiçbir zaman kapanmaz (etkin "ileri" pasifleşmez, spec §4). */
+export interface EylemUyarisi {
   neden: string | null;
 }
 
-/** "Devam → <sonraki adım>"; hedef sayfanın listesinden. Sonraki adım yoksa düğme bir şey seçmez. */
-export function devamEylemi(ileri: AdimBag | null, engel: EylemEngeli = { devreDisi: false, neden: null }): AdimEylemTanimi {
-  if (!ileri) return { metin: 'Son adım', tur: 'devam', hedefId: null, devreDisi: true, neden: 'Sonraki adım bulunamadı' };
-  return { metin: `Devam → ${adimEtiketi(ileri)}`, tur: 'devam', hedefId: ileri.id, devreDisi: engel.devreDisi, neden: engel.neden };
+const UYARISIZ_ASAMA = new Set(['tamam', 'atlandi']);
+
+/** "Devam → <sonraki adım>"; hedef sayfanın listesinden. Sonraki adım yoksa düğme yok (durum metni). */
+export function devamEylemi(ileri: AdimBag | null, uyari: EylemUyarisi = { neden: null }): AdimEylemTanimi {
+  if (!ileri) return { metin: 'Son adım', tur: 'devam', hedefId: null, devreDisi: false, neden: null };
+  return { metin: `Devam → ${adimEtiketi(ileri)}`, tur: 'devam', hedefId: ileri.id, devreDisi: false, neden: uyari.neden };
 }
 
 /**
- * Sayım tabanlı engel: kaynak okunamadıysa `okunamadi` notu (engel yok), henüz yüklenmediyse hiçbir şey,
- * yüklendi ve sayı 0 ise `bos` nedeniyle devre dışı.
+ * Sayım tabanlı yumuşak uyarı: kaynak okunamadıysa `okunamadi`, henüz yüklenmediyse yok, yüklendi ve sayı 0 ise
+ * "<bos> Yine de geçebilirsiniz.". Adımın `gui_stages` durumu tamam ya da atlandı ise hiç uyarı yok.
  */
-export function sayimEngeli(yuklendi: boolean, hata: string | undefined, sayi: number, bos: string, okunamadi: string): EylemEngeli {
-  if (hata) return { devreDisi: false, neden: okunamadi };
-  if (!yuklendi) return { devreDisi: false, neden: null };
-  return sayi === 0 ? { devreDisi: true, neden: bos } : { devreDisi: false, neden: null };
+export function sayimUyarisi(yuklendi: boolean, hata: string | undefined, sayi: number, bos: string, okunamadi: string, asama?: string): EylemUyarisi {
+  if (asama && UYARISIZ_ASAMA.has(asama)) return { neden: null };
+  if (hata) return { neden: okunamadi };
+  if (!yuklendi || sayi > 0) return { neden: null };
+  return { neden: `${bos}. Yine de geçebilirsiniz.` };
 }

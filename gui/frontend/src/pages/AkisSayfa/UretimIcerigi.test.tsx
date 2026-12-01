@@ -74,7 +74,8 @@ describe('UretimIcerigi', () => {
     const props = kayit.CekimKuyrukView.at(-1) ?? {};
     expect(Object.keys(props).sort()).toEqual(['disSecim', 'notify', 'onJobStarted', 'projectState', 'refreshTick', 'slug', 'telemetry']);
     expect(props.disSecim).toBe(cekimSecimi);
-    expect(await screen.findByRole('button', { name: 'Devam → 8 Dailies' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Devam → 8 Dailies' })).toBeEnabled();
+    expect(await screen.findByText('Henüz take yok. Yine de geçebilirsiniz.')).toBeInTheDocument();
     expect(istekler.length).toBeGreaterThan(0);
     for (const [u, init] of istekler) {
       expect(init?.method ?? 'GET').toBe('GET');

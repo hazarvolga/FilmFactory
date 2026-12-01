@@ -13,7 +13,7 @@ function takeler(g: DailiesGroup) {
 
 /** Planın seçili take'i var mı (oy SECILDI ya da sunucunun bildirdiği `selected_take`). */
 export function seciliVar(g: DailiesGroup): boolean {
-  return Boolean(g.selected_take) || takeler(g).some((t) => t.karar === 'SECILDI');
+  return Boolean(g.selected_take) || takeler(g).some((t) => (t.karar ?? '').toUpperCase() === 'SECILDI');
 }
 
 /**
@@ -22,7 +22,7 @@ export function seciliVar(g: DailiesGroup): boolean {
  */
 export function yenidenCekilecekler(dailies: DailiesData | undefined): string[] {
   return gruplar(dailies)
-    .filter((g) => takeler(g).length > 0 && !seciliVar(g) && takeler(g).some((t) => t.karar === 'RED'))
+    .filter((g) => takeler(g).length > 0 && !seciliVar(g) && takeler(g).some((t) => (t.karar ?? '').toUpperCase() === 'RED'))
     .map((g) => g.shot_id);
 }
 
