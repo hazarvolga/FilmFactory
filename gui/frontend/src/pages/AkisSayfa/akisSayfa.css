@@ -46,6 +46,12 @@
 .akis-ust { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 8px 16px; border-bottom: 1px solid var(--as-line); background: var(--as-panel); }
 .akis-ust h1 { font-size: 16px; font-weight: 700; margin: 0; }
 .akis-ust-film { color: var(--as-muted); font-size: 13px; }
+.akis-uretim { position: relative; }
+.akis-uretim-liste { position: absolute; right: 0; top: 100%; z-index: 5; margin: 2px 0 0; padding: 0; list-style: none; min-width: 200px; background: var(--as-panel); border: 1px solid var(--as-line2); border-radius: 0; box-shadow: none; }
+.akis-uretim-liste[hidden] { display: none; }
+.akis-uretim-liste a { display: block; padding: 7px 12px; color: var(--as-fg); text-decoration: none; font-size: 14px; border-bottom: 1px solid var(--as-line); }
+.akis-uretim-liste li:last-child a { border-bottom: 0; }
+.akis-uretim-liste a:hover { background: var(--as-hover); }
 
 /* adım menüsü: yatay sekmeler, durum alt şeritte */
 .akis-menu { display: flex; border-bottom: 1px solid var(--as-line); background: var(--as-panel); overflow-x: auto; }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { akisKilitKapat, akisKilitTemizle, akisKilitYaz, sayfaDurumEtiketi, useAkisSayfa, type AkisSayfa } from './akisSayfa';
 
 function sayfa(simdi: string | null = 'brief'): AkisSayfa {
-  return { adimlar: [], simdi, toplam: 0, yapilan: 0, kilit: { tumu_acik: false, kayitlar: [] } };
+  return { adimlar: [], simdi, toplam: 0, yapilan: 0, kilit: { tumu_acik: false, kayitlar: [] }, sonraki_ekran: { sekme: 'storyboard', ad: 'Niyet ve storyboard' } };
 }
 const yanit = (govde: unknown, ok = true) =>
   ({ ok, status: ok ? 200 : 500, statusText: 'Hata', text: async () => JSON.stringify(govde) }) as Response;

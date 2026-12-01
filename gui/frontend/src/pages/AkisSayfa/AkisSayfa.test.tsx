@@ -23,6 +23,7 @@ const SAYFA = {
     adim('kapilar', 'Kapılar', 'sirada', 'lisans', { sert_kapi: true }),
   ],
   simdi: 'gorsel_kurallar', toplam: 8, yapilan: 2, kilit: { tumu_acik: false, kayitlar: [] },
+  sonraki_ekran: { sekme: 'storyboard', ad: 'Niyet ve storyboard' },
 };
 
 // Gömülü araç (BriefView) kendi uçlarını çağırır; sayfa gövdesi onlara verilmez.
@@ -797,5 +798,40 @@ describe('Son inceleme dalgası', () => {
     rerender(<FilmWorkspace slug="g" stage="akis2" {...props} />);
     expect(screen.queryByRole('navigation', { name: 'Akış adımları' })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('Akış yükleniyor');
+  });
+});
+
+describe('Üretim ekranlarına geçiş', () => {
+  const EKRANLAR = [{ id: 'storyboard', ad: 'Niyet & Storyboard' }, { id: 'lisans', ad: 'Lisans' }];
+  const HEPSI = { ...SAYFA, simdi: null, yapilan: 8, adimlar: SAYFA.adimlar.map((a) => ({ ...a, durum: 'yapildi', onay: false })) };
+
+  it('rehber bitmemişken de menü erişilebilir; ana düğme "<ad> →" yok', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" uretimEkranlari={EKRANLAR} />);
+    await menu();
+    const dugme = screen.getByRole('button', { name: 'Üretim ekranları' });
+    await userEvent.click(dugme);
+    expect(screen.getByRole('link', { name: 'Lisans' })).toHaveAttribute('href', '#/film/f/lisans');
+    expect(screen.queryByRole('link', { name: /Niyet ve storyboard →/ })).toBeNull();
+  });
+
+  it('simdi null iken alt çubukta "<ad> →" ana bağlantısı doğru hash ile çıkar, İleri yok', async () => {
+    stub(() => ({ govde: HEPSI }));
+    render(<AkisSayfaGorunumu slug="f" uretimEkranlari={EKRANLAR} />);
+    await menu();
+    const ana = within(screen.getByTestId('akis-aksiyon')).getByRole('link', { name: 'Niyet ve storyboard →' });
+    expect(ana).toHaveAttribute('href', '#/film/f/storyboard');
+    expect(ana).toHaveClass('akis-dugme-ana');
+    expect(screen.queryByRole('button', { name: /İleri/ })).toBeNull();
+  });
+
+  it('menüde gezinmek POST göndermez', async () => {
+    const f = stub();
+    render(<AkisSayfaGorunumu slug="f" uretimEkranlari={EKRANLAR} />);
+    await menu();
+    const once = f.mock.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: 'Üretim ekranları' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Lisans' }));
+    expect(f.mock.calls.slice(once).filter(([, i]) => (i as RequestInit | undefined)?.method === 'POST')).toHaveLength(0);
   });
 });

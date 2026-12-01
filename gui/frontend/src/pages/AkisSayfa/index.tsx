@@ -4,9 +4,10 @@ import { AdimMenusu } from './AdimMenusu';
 import { AksiyonCubugu } from './AksiyonCubugu';
 import { BaslikSatiri } from './BaslikSatiri';
 import { CalismaAlani } from './CalismaAlani';
+import { UstCubuk } from './UstCubuk';
+import type { UretimEkrani } from './UretimGecisi';
 import { useGosterilenVeri } from './canliVeri';
 import { sonrakiSecim } from './otomatikIlerle';
-import { yazGorunum } from '../../lib/akisGorunum';
 import './akisSayfa.css';
 
 export { durumImzasi } from './canliVeri';
@@ -25,29 +26,21 @@ interface Props {
   onEylemBitti?: () => void;
   /** Arka planda iş (pilot, model) çalışıyorsa sayfa 5 sn'de bir yeniden okunur. */
   isCalisiyor?: boolean;
+  /** Üst çubuk menüsü: üretim ekranları (yalnız bağlantı; kapıları atlatmaz). */
+  uretimEkranlari?: UretimEkrani[];
 }
 
 const BOS: Record<string, string> = {};
 const YOK = () => undefined;
+const BOS_EKRAN: UretimEkrani[] = [];
 const CANLI_ARALIK_MS = 5000;
 
 interface Yonlendirme { metin: string; oncekiId: string | null; oncekiAd: string | null }
 
 const sonAdimId = (v: AkisSayfa) => v.adimlar[v.adimlar.length - 1]?.id ?? null;
 
-function UstCubuk({ slug, simdiAd }: { slug: string; simdiAd: string | null }) {
-  return (
-    <header className="akis-ust">
-      <h1>Akış</h1>
-      <span className="akis-ust-film">{slug}{simdiAd ? ` · şimdiki adım: ${simdiAd}` : ' · tüm adımlar tamam'}</span>
-      <span className="akis-bosluk" />
-      <a className="akis-dugme akis-dugme-kucuk" href={`#/film/${encodeURIComponent(slug)}/akis`} onClick={() => yazGorunum('eski')}>Eski görünüm</a>
-    </header>
-  );
-}
-
 /** Akış tek sayfa (opt-in rota `akis2`): üst menü, başlık satırı, çalışma alanı, yapışkan alt çubuk. */
-export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false }: Props) {
+export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false, uretimEkranlari = BOS_EKRAN }: Props) {
   const { veri: gelen, yukleniyor, hata, yenile, uygula } = useAkisSayfa(slug, { aralikMs: isCalisiyor ? CANLI_ARALIK_MS : null });
   // Gömülü formda kaydedilmemiş değişiklik: arka plandan gelen farklı durum bekletilir (şerit çıkar).
   const [kirli, setKirli] = useState(false);
@@ -172,7 +165,7 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
 
   return (
     <div className="akis-sayfa">
-      <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} />
+      <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} ekranlar={uretimEkranlari} />
       <AdimMenusu adimlar={veri.adimlar} seciliId={adim.id} onSec={sec} />
       <BaslikSatiri adim={adim} sira={sira + 1} toplam={veri.toplam} simdiMi={adim.id === veri.simdi} />
       <div className="akis-kaydirma">
@@ -199,7 +192,8 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
         </div>
       )}
       <AksiyonCubugu onceki={veri.adimlar[sira - 1] ?? null} sonraki={veri.adimlar[sira + 1] ?? null}
-        simdi={simdi} simdiSecili={adim.id === veri.simdi} onSec={sec} />
+        simdi={simdi} simdiSecili={adim.id === veri.simdi} onSec={sec}
+        slug={slug} sonrakiEkran={veri.sonraki_ekran} bitti={veri.simdi === null} />
     </div>
   );
 }

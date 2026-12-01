@@ -8,7 +8,7 @@ const adim = (id: string, ek: Partial<SayfaAdim> = {}): SayfaAdim => ({
 });
 const sayfa = (simdi: string | null): AkisSayfa => ({
   adimlar: [adim('a'), adim('b'), adim('c'), adim('kapilar', { sert_kapi: true })],
-  simdi, toplam: 4, yapilan: 0, kilit: { tumu_acik: false, kayitlar: [] },
+  simdi, toplam: 4, yapilan: 0, kilit: { tumu_acik: false, kayitlar: [] }, sonraki_ekran: { sekme: 'storyboard', ad: 'Niyet ve storyboard' },
 });
 const YOK = { secilecek: null, ileti: null };
 

@@ -33,6 +33,8 @@ export const WORKSPACE_TABS = [
   { id: 'lisans', label: 'Lisans' },
 ];
 
+const URETIM_EKRANLARI = WORKSPACE_TABS.filter((t) => t.id !== 'brief' && t.id !== 'mimari').map((t) => ({ id: t.id, ad: t.label }));
+
 const SEKME_ADLARI: Record<string, string> = Object.fromEntries(WORKSPACE_TABS.map((t) => [t.id, t.label]));
 
 interface Props {
@@ -116,7 +118,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
       <AkisSayfaGorunumu key={slug} slug={slug} sekmeAdlari={SEKME_ADLARI} notify={notify} refreshTick={effectiveTick}
         onPilotChanged={pilotChanged} onSaved={() => { loadState(); setWorkspaceTick((t) => t + 1); }} onKirli={setKirli}
         onEylemBitti={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }}
-        isCalisiyor={Boolean(telemetry?.gpu.busy || telemetry?.gpu.active_job_id)} />
+        isCalisiyor={Boolean(telemetry?.gpu.busy || telemetry?.gpu.active_job_id)} uretimEkranlari={URETIM_EKRANLARI} />
     );
   }
 
@@ -141,7 +143,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
         <div className="workspace-tabs">
           <div className="tab-strip" role="tablist" aria-label="Film adımları" onKeyDown={onTablistKeyDown}>
             <button role="tab" aria-selected={stage === 'akis'} tabIndex={rovingTabIndex(stage === 'akis', stage === 'akis' || WORKSPACE_TABS.some((t) => tabActive(t.id)), true)} className={`tab-btn tab-akis ${stage === 'akis' ? 'active' : ''}`}
-              onClick={() => onStage(varsayilanAkisAsamasi())} title="Yönlendirici akış: şimdi ne yapmalıyım?">Akış</button>
+              onClick={() => stage === 'akis' ? undefined : onStage(varsayilanAkisAsamasi())} title="Yönlendirici akış: şimdi ne yapmalıyım?">Akış</button>
             {WORKSPACE_TABS.map((tab, i) => {
               const info = tabInfo(tab.id, state?.gui_stages);
               return (

@@ -122,8 +122,29 @@ describe('FilmWorkspace sekme klavyesi', () => {
     expect(onStage).toHaveBeenLastCalledWith('brief');
     await userEvent.keyboard('{End}');
     expect(onStage).toHaveBeenCalledTimes(2);
+    expect(onStage).toHaveBeenLastCalledWith('lisans');
     await userEvent.keyboard('{Home}');
-    expect(onStage).toHaveBeenLastCalledWith('akis');
+    // Seçili Akış sekmesine (Home) tıklamak yerinde kalır; sahneyi değiştirmez.
+    expect(onStage).toHaveBeenCalledTimes(2);
+  });
+
+  it('seçili Akış sekmesine tıklamak eski açık akış sayfasından atmaz (tercih yeni olsa da)', async () => {
+    yazGorunum('yeni');
+    const onStage = kur('akis');
+    const akis = await screen.findByRole('tab', { name: 'Akış', selected: true });
+    await userEvent.click(akis);
+    akis.focus();
+    await userEvent.keyboard('{Home}');
+    expect(onStage).not.toHaveBeenCalled();
+  });
+
+  it('başka sekmeden Home tercihi izler (tercih yeni: akis2)', async () => {
+    yazGorunum('yeni');
+    const onStage = kur('storyboard');
+    const sekme = await screen.findByRole('tab', { name: /Niyet & Storyboard/ });
+    sekme.focus();
+    await userEvent.keyboard('{Home}');
+    expect(onStage).toHaveBeenLastCalledWith('akis2');
   });
 
   it('bilinmeyen aşamada hiçbir sekme seçili değilken Akış sekmesine Tab ile ulaşılır', async () => {
