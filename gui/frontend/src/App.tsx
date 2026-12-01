@@ -3,8 +3,7 @@ import { apiFetch } from './api';
 import { JobsModal } from './components/JobsModal';
 import { NewFilmModal } from './components/NewFilmModal';
 import { TopBar } from './components/TopBar';
-import { useRoute } from './hooks/useRoute';
-import { varsayilanAkisAsamasi } from './lib/akisGorunum';
+import { AKIS_VARSAYILAN, useRoute } from './hooks/useRoute';
 import { okuTema, yazTema, type Tema } from './lib/tema';
 import { KurulumPage } from './pages/KurulumPage';
 import { PanoPage } from './pages/PanoPage';
@@ -116,7 +115,7 @@ export default function App() {
     yazTema(t);
     setTema(t);
   };
-  const openFilm = (slug: string) => go({ page: 'film', slug, stage: varsayilanAkisAsamasi() });
+  const openFilm = (slug: string) => go({ page: 'film', slug, stage: AKIS_VARSAYILAN });
 
   return (
     <div className={`app-shell ${detail ? 'detail' : 'calm'} page-${route.page}${tema === 'yeni' ? ' tema-yeni' : ''}`}>
@@ -126,7 +125,7 @@ export default function App() {
       {route.page === 'film' ? (
         <Suspense fallback={<main className="page-body"><p className="muted">Film calisma alani yukleniyor...</p></main>}>
           <FilmWorkspace slug={route.slug} stage={route.stage}
-            onStage={(stage) => go({ page: 'film', slug: route.slug, stage })}
+            onStage={(stage, yerine) => go({ page: 'film', slug: route.slug, stage }, { yerine })}
             telemetry={telemetry} notify={notify} onJobsChanged={loadJobs} onProjectsChanged={loadProjects}
             jobDoneTick={jobDoneTick} />
         </Suspense>

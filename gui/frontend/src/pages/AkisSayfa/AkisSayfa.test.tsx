@@ -2,7 +2,6 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { parseHash } from '../../hooks/useRoute';
-import { okuGorunum } from '../../lib/akisGorunum';
 import { FilmWorkspace } from '../FilmWorkspace';
 import { AkisSayfaGorunumu, durumImzasi } from './index';
 
@@ -61,9 +60,8 @@ function stub(cevap: (url: string, init?: RequestInit) => Cevap = () => ({ govde
     const url = String(input);
     const c = url.endsWith('/state')
       ? { govde: { title: 'f', aspect: '16:9', fps: 24, territory: ['TR'], gpu_hours_total: 0, gui_stages: [] } }
-      : url.endsWith('/akis') ? { govde: { film: 'f', adimlar: [], simdi: null, sonra: null, bitti: false, ilerleme: { yapildi: 0, toplam: 0 }, sonraki_ekran: { sekme: 'storyboard', ad: 'x' } } }
-        : !(init?.method === 'PUT' && url.endsWith('/brief')) && GOMULU_ARAC.some((u) => url.endsWith(u)) ? { govde: GOMULU_ARAC_GOVDE[url.split('/').pop() ?? ''] ?? {} }
-          : cevap(url, init);
+      : !(init?.method === 'PUT' && url.endsWith('/brief')) && GOMULU_ARAC.some((u) => url.endsWith(u)) ? { govde: GOMULU_ARAC_GOVDE[url.split('/').pop() ?? ''] ?? {} }
+        : cevap(url, init);
     const ok = c.ok ?? true;
     return { ok, status: c.status ?? (ok ? 200 : 500), statusText: '', text: async () => JSON.stringify(c.govde) } as Response;
   });
@@ -196,12 +194,12 @@ describe('Akış tek sayfa kabuğu', () => {
     expect(screen.queryByRole('button', { name: 'Kilidi geri kapat' })).toBeNull();
   });
 
-  it('çalışma alanı özet ve eski ekrana bağlantı gösterir; alt çubuk şimdiki adıma döndürür', async () => {
+  it('çalışma alanı özeti gösterir (eski ekran bağlantısı yok); alt çubuk şimdiki adıma döndürür', async () => {
     stub();
     render(<AkisSayfaGorunumu slug="f" />);
     await userEvent.click(within(await menu()).getByRole('button', { name: /Kadro ve mekânlar/ }));
     expect(screen.getByText('Kadro ve mekânlar özeti')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Eski ekranda aç/ })).toHaveAttribute('href', '#/film/f/mimari');
+    expect(screen.queryByRole('link', { name: /Eski ekranda aç/ })).toBeNull();
     const cubuk = screen.getByTestId('akis-aksiyon');
     await userEvent.click(within(cubuk).getByRole('button', { name: /Şimdiki adıma dön/ }));
     expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 3/16');
@@ -268,23 +266,13 @@ describe('Akış tek sayfa kabuğu', () => {
     }
   });
 
-  it('"Eski görünüm" bağlantısı eski akışa gider', async () => {
-    stub();
-    render(<AkisSayfaGorunumu slug="f" />);
-    await menu();
-    expect(screen.getByRole('link', { name: 'Eski görünüm' })).toHaveAttribute('href', '#/film/f/akis');
-  });
-
-  it('"Eski görünüm" tıklanınca tercih eski yazılır; tıklamadan yazılmaz', async () => {
+  it('"Eski görünüm" bağlantısı yok ve görünüm tercihi yazılmaz', async () => {
     window.localStorage.clear();
     stub();
     render(<AkisSayfaGorunumu slug="f" />);
     await menu();
-    expect(okuGorunum()).toBe('yeni');
+    expect(screen.queryByRole('link', { name: 'Eski görünüm' })).toBeNull();
     expect(window.localStorage.getItem('filmfactory.akisGorunum')).toBeNull();
-    await userEvent.click(screen.getByRole('link', { name: 'Eski görünüm' }));
-    expect(window.localStorage.getItem('filmfactory.akisGorunum')).toBe('eski');
-    window.localStorage.clear();
   });
 });
 
@@ -559,31 +547,26 @@ describe('Akış tek sayfa rotası', () => {
     expect(screen.queryByText(/Bu adim icin ekran yok/)).toBeNull();
   });
 
-  it('#/film/f/akis eski sayfayı açar ve "Yeni görünüm" bağlantısı verir', async () => {
-    stub();
-    ws('akis');
-    expect(await screen.findByRole('tablist', { name: 'Film adımları' })).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Akış adımları' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Yeni görünüm' })).toHaveAttribute('href', '#/film/f/akis2');
-  });
-
-  it('akis ve akis2 birbirine kendiliğinden yönlenmez (adres ve tercih değişmez)', async () => {
-    window.localStorage.clear();
-    window.location.hash = '#/film/f/akis';
+  it('eski #/film/f/akis da akış sayfasını açar ve adresi geçmişe eklemeden akis2 yapar', async () => {
     stub();
     const onStage = vi.fn();
-    const { unmount } = render(<FilmWorkspace slug="f" stage="akis" onStage={onStage} telemetry={null}
+    render(<FilmWorkspace slug="f" stage="akis" onStage={onStage} telemetry={null}
       notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
-    await screen.findByRole('tablist', { name: 'Film adımları' });
-    expect(window.location.hash).toBe('#/film/f/akis');
-    unmount();
-    window.location.hash = '#/film/f/akis2';
-    ws('akis2');
+    expect(await menu()).toBeInTheDocument();
+    expect(screen.queryByRole('tablist', { name: 'Film adımları' })).toBeNull();
+    await waitFor(() => expect(onStage).toHaveBeenCalledWith('akis2', true));
+    expect(onStage).toHaveBeenCalledTimes(1);
+  });
+
+  it('akis2 açılışında adres yazılmaz, görünüm tercihi okunmaz/yazılmaz', async () => {
+    window.localStorage.clear();
+    stub();
+    const onStage = vi.fn();
+    render(<FilmWorkspace slug="f" stage="akis2" onStage={onStage} telemetry={null}
+      notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
     await menu();
-    expect(window.location.hash).toBe('#/film/f/akis2');
     expect(onStage).not.toHaveBeenCalled();
     expect(window.localStorage.getItem('filmfactory.akisGorunum')).toBeNull();
-    window.location.hash = '';
   });
 });
 
@@ -836,12 +819,12 @@ describe('Son inceleme dalgası', () => {
 describe('Üretim ekranları menüsü kalktı; "<ad> →" düğmesi', () => {
   const HEPSI = { ...SAYFA, simdi: null, yapilan: 8, adimlar: SAYFA.adimlar.map((a) => ({ ...a, durum: 'yapildi', onay: false })) };
 
-  it('üst çubukta "Üretim ekranları" menüsü yok; "Eski görünüm" bağlantısı kalır', async () => {
+  it('üst çubukta "Üretim ekranları" menüsü ve "Eski görünüm" bağlantısı yok', async () => {
     stub();
     render(<AkisSayfaGorunumu slug="f" />);
     await menu();
     expect(screen.queryByRole('button', { name: 'Üretim ekranları' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Eski görünüm' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Eski görünüm' })).toBeNull();
   });
 
   it('simdi null iken hazırlık adımında alt çubukta "<ad> →" ana düğmesi çıkar, İleri yok; tıklanınca üretim adımı seçilir, adres değişmez', async () => {

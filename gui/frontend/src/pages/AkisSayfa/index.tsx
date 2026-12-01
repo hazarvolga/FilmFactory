@@ -5,7 +5,7 @@ import { AkisHataSiniri } from './AkisHataSiniri';
 import { AksiyonCubugu } from './AksiyonCubugu';
 import { BaslikSatiri } from './BaslikSatiri';
 import { CalismaAlani } from './CalismaAlani';
-import { filmBicimi, UstCubuk } from './UstCubuk';
+import { filmBicimi, filmBolge, filmGpu, UstCubuk } from './UstCubuk';
 import { VeriDurumu } from './VeriDurumu';
 import { YonlendirmeSeridi } from './YonlendirmeSeridi';
 import { useCanliYenileme } from './useCanliYenileme';
@@ -13,14 +13,18 @@ import { useGosterilenVeri } from './canliVeri';
 import { sonrakiSecim } from './otomatikIlerle';
 import { useAdimSecimi } from './useAdimSecimi';
 import { pilotHedefi } from './pilotYonlendir';
+import { adimAdresi, VARSAYILAN_ADRES } from './adresHedefi';
+import { useAdresSecimi, type AdresYaz } from './useAdres';
 import type { ProjectState, TelemetryData } from '../../types';
 import './akisSayfa.css';
 
 export { durumImzasi } from './canliVeri';
 interface Props {
   slug: string;
-  /** Eski sekme kimliği → görünen ad (bağlantı metni için). */
-  sekmeAdlari?: Record<string, string>;
+  /** Rotanın aşama parçası; açılışta ve geri/ileri ile seçilecek adımı belirler (şema: `adresHedefi.ts`). */
+  adres?: string;
+  /** Seçim değişince adresi yazar (FilmWorkspace rotayı günceller); verilmezse adres hiç değişmez. */
+  onAdres?: AdresYaz;
   notify?: (msg: string) => void;
   onPilotChanged?: () => void;
   onSaved?: () => void;
@@ -46,7 +50,6 @@ interface Props {
   pilot?: (onNavigate: (sekme: string) => void) => ReactNode;
 }
 
-const BOS: Record<string, string> = {};
 const YOK = () => undefined;
 const CANLI_ARALIK_MS = 5000;
 
@@ -57,14 +60,15 @@ function PilotAlani({ uret, onNavigate }: { uret: NonNullable<Props['pilot']>; o
   return <>{uret(onNavigate)}</>;
 }
 
-/** Akış tek sayfa (opt-in rota `akis2`): üst menü, başlık satırı, çalışma alanı, yapışkan alt çubuk. */
-export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false, projectState, telemetry = null, onJobStarted, onDurumYenile, durumYenileniyor = false, onFinderAc, pilotGoster = false, onPilotGosterDegis, pilot }: Props) {
+/** Akış tek sayfa (filmin tek ekranı): üst menü, başlık satırı, çalışma alanı, yapışkan alt çubuk. */
+export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false, projectState, telemetry = null, onJobStarted, onDurumYenile, durumYenileniyor = false, onFinderAc, pilotGoster = false, onPilotGosterDegis, pilot }: Props) {
   const { veri: gelen, yukleniyor, hata, yenile, uygula } = useAkisSayfa(slug, { aralikMs: isCalisiyor ? CANLI_ARALIK_MS : null });
   // Gömülü formda kaydedilmemiş değişiklik: arka plandan gelen farklı durum bekletilir (şerit çıkar).
   const [kirli, setKirli] = useState(false);
   const { veri, durumDegisti, goster } = useGosterilenVeri(slug, gelen, kirli);
   // projectState === null: FilmWorkspace durumu henüz yüklüyor (undefined: hiç verilmedi).
   const { adimlar, seciliId, setSecili, secimBekliyor } = useAdimSecimi(slug, veri, projectState?.gui_stages, projectState === null);
+  useAdresSecimi({ slug, veri, adimlar, adres, setSecili, onAdres });
   const [tekrarDeniyor, setTekrarDeniyor] = useState(false);
   useEffect(() => { setTekrarDeniyor(false); }, [slug]);
   const kirliBildir = (k: boolean) => { setKirli(k); onKirli(k); };
@@ -81,7 +85,9 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   veriRef.current = veri;
   seciliRef.current = seciliId;
 
-  const sec = (id: string) => { setYonlendirme(null); setSecili(id); };
+  /** Seçim adresi de yazar: `yerine` false ise geri/ileri ile bu adıma dönülebilir. */
+  const secVeYaz = (id: string, yerine: boolean) => { setSecili(id); onAdres?.(adimAdresi(id), yerine); };
+  const sec = (id: string) => { setYonlendirme(null); secVeYaz(id, false); };
 
   /** Eylem sonrası taze veriyle karar: yalnız slug ve seçim eylemden beri değişmediyse uygulanır.
    * Yalnız hazırlıkta etkilidir: `sonrakiSecim` yalnız eski "şimdi" seçiliyken ve hazırlık adımına ilerletir. */
@@ -90,7 +96,8 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
     const k = sonrakiSecim(onceki, yeni, seciliId, true);
     if (!k.ileti) { setYonlendirme(null); return; }
     const eski = onceki.adimlar.find((a) => a.id === seciliId);
-    setSecili(k.secilecek ?? seciliId);
+    if (k.secilecek) secVeYaz(k.secilecek, true);
+    else setSecili(seciliId);
     setYonlendirme({ metin: k.ileti, oncekiId: k.secilecek ? seciliId : null, oncekiAd: k.secilecek ? (eski?.ad ?? null) : null });
   };
 
@@ -163,8 +170,8 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
 
   return (
     <div className="akis-sayfa">
-      <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} baslik={projectState?.title || slug}
-        bicim={filmBicimi(projectState)}
+      <UstCubuk simdiAd={simdi?.ad ?? null} baslik={projectState?.title || slug}
+        bicim={filmBicimi(projectState)} bolge={filmBolge(projectState)} gpu={filmGpu(projectState)}
         onDurumYenile={onDurumYenile} durumYenileniyor={durumYenileniyor} onFinderAc={onFinderAc}
         pilotGoster={pilotGoster} onPilotGosterDegis={onPilotGosterDegis} />
       <AdimMenusu adimlar={adimlar} seciliId={adim.id} onSec={sec} />
@@ -185,7 +192,7 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
           <p className="akis-serit s-eskimis" role="alert">Güncel durum alınamadı: {hata}. Son bilinen durum gösteriliyor.</p>
         )}
         {secimBekliyor ? <main className="akis-calisma"><p role="status">Yükleniyor…</p></main> : (
-          <CalismaAlani slug={slug} adim={adim} simdi={simdi} sekmeAdlari={sekmeAdlari} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
+          <CalismaAlani slug={slug} adim={adim} simdi={simdi} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
             notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }}
             projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} />)}
       </div>

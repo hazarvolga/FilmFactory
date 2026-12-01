@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { varsayilanAkisAsamasi } from '../lib/akisGorunum';
 
 export type Route =
   | { page: 'kurulum' }
@@ -7,14 +6,19 @@ export type Route =
   | { page: 'projeler' }
   | { page: 'film'; slug: string; stage: string };
 
-/** Akış tek sayfa (yeni görünüm). Aşamasız film adresinde varsayılan, tercih 'eski' ise eski 'akis'. */
-export const AKIS_YENI_STAGE = 'akis2';
+/** Film adresinin varsayılan aşaması: akış tek sayfa, ilk açık adım (şema: pages/AkisSayfa/adresHedefi.ts). */
+export const AKIS_VARSAYILAN = 'akis2';
+
+export interface GitSecenegi {
+  /** Geçmişe yeni kayıt eklemeden adresi değiştirir (yönlendirme ve otomatik ilerleme için). */
+  yerine?: boolean;
+}
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   if (parts[0] === 'kurulum') return { page: 'kurulum' };
   if (parts[0] === 'projeler') return { page: 'projeler' };
-  if (parts[0] === 'film' && parts[1]) return { page: 'film', slug: parts[1], stage: parts[2] || varsayilanAkisAsamasi() };
+  if (parts[0] === 'film' && parts[1]) return { page: 'film', slug: parts[1], stage: parts[2] || AKIS_VARSAYILAN };
   return { page: 'pano' };
 }
 
@@ -24,17 +28,24 @@ export function routeHash(route: Route): string {
 }
 
 /** Hash-based routing: back/forward work and every screen has a shareable local address. */
-export function useRoute(): [Route, (r: Route) => void] {
+export function useRoute(): [Route, (r: Route, secenek?: GitSecenegi) => void] {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  const go = useCallback((r: Route) => {
+  const go = useCallback((r: Route, secenek?: GitSecenegi) => {
     const next = routeHash(r);
-    if (window.location.hash !== next) window.location.hash = next;
-    else setRoute(r);
+    if (window.location.hash === next) {
+      setRoute(r);
+    } else if (secenek?.yerine) {
+      // replaceState hashchange olayı çıkarmaz: rota burada güncellenir.
+      window.history.replaceState(window.history.state, '', next);
+      setRoute(r);
+    } else {
+      window.location.hash = next;
+    }
   }, []);
   return [route, go];
 }

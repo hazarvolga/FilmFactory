@@ -45,17 +45,12 @@ beforeEach(() => { bayrak.briefBozuk = false; hataSpy = vi.spyOn(console, 'error
 afterEach(() => { hataSpy.mockRestore(); vi.unstubAllGlobals(); });
 
 describe('AkisHataSiniri', () => {
-  it('çocuk çökünce iletiyi ve eski ekran bağlantısını gösterir', () => {
-    const Cok = () => { throw new Error('bozuk'); };
-    render(<AkisHataSiniri eskiEkranHref="#/film/f/kurgu"><Cok /></AkisHataSiniri>);
-    const uyari = screen.getByRole('alert');
-    expect(uyari).toHaveTextContent('Bu adımın ekranı açılamadı: bozuk');
-    expect(within(uyari).getByRole('link', { name: 'Eski ekranda aç' })).toHaveAttribute('href', '#/film/f/kurgu');
-  });
-
-  it('eskiEkranHref yoksa bağlantı çıkmaz', () => {
+  it('çocuk çökünce iletiyi ve "Yeniden dene" düğmesini gösterir; eski ekrana bağlantı yok', () => {
     const Cok = () => { throw new Error('bozuk'); };
     render(<AkisHataSiniri><Cok /></AkisHataSiniri>);
+    const uyari = screen.getByRole('alert');
+    expect(uyari).toHaveTextContent('Bu adımın ekranı açılamadı: bozuk');
+    expect(within(uyari).getByRole('button', { name: 'Yeniden dene' })).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -89,7 +84,7 @@ describe('Akış tek sayfa: çöken ekran sayfayı karartmaz', () => {
     await userEvent.click(within(nav).getByRole('button', { name: /^Kurgu/ }));
     const uyari = await screen.findByRole('alert');
     expect(uyari).toHaveTextContent('Bu adımın ekranı açılamadı: kurgu patladı');
-    expect(within(uyari).getByRole('link', { name: 'Eski ekranda aç' })).toHaveAttribute('href', '#/film/f/kurgu');
+    expect(within(uyari).queryByRole('link')).toBeNull();
     expect(screen.getByRole('navigation', { name: 'Akış adımları' })).toBeInTheDocument();
     await userEvent.click(within(nav).getByRole('button', { name: /^Niyet & Storyboard/ }));
     expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
@@ -103,7 +98,7 @@ describe('Akış tek sayfa: çöken ekran sayfayı karartmaz', () => {
     const nav = await menu();
     const uyari = await screen.findByRole('alert');
     expect(uyari).toHaveTextContent('Bu adımın ekranı açılamadı: brief patladı');
-    expect(within(uyari).getByRole('link', { name: 'Eski ekranda aç' })).toHaveAttribute('href', '#/film/f/mimari');
+    expect(within(uyari).queryByRole('link')).toBeNull();
     bayrak.briefBozuk = false;
     await userEvent.click(within(nav).getByRole('button', { name: /Ad temel/ }));
     expect(await screen.findByTestId('arac-BriefView')).toBeInTheDocument();

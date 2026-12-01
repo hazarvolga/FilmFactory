@@ -86,6 +86,11 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "GET /api/projects/{slug}/master/colab-notebook": (
         "Colab 4K defterinin yolunu ve bağlantısını döndüren salt okunur uç; 4K Master ekranı "
         "Colab'a doğrudan bağlantı ve `POST master/colab-reveal` (Finder) kullanır."),
+    "GET /api/projects/{slug}/akis": (
+        "Eski yönlendirici akışın (8 adım) salt okunur özeti. Tek çağıranları eski Akış sayfası (AkisRehberi) ve "
+        "sekme rehber şeridiydi (RehberSeridi); ikisi eski sekmeli görünümle birlikte kaldırıldı (2026-12-01). "
+        "Akış tek sayfa `GET akis-sayfa` okur; onay hâlâ `POST akis/onay` ile yazılır. Rota silinmedi, kaldırılması "
+        "yönetmen kararına bırakıldı."),
     "GET /api/sosyal/durum": (
         "Sosyal Merkez bağlantı durumunu döndüren salt okunur teşhis ucu; panel `GET /api/sosyal/hesaplar` "
         "ile okur ve bağlantı hatasını o çağrıdan gösterir."),

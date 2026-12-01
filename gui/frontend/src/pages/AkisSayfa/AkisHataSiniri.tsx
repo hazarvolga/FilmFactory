@@ -4,8 +4,6 @@ interface Props {
   children: ReactNode;
   /** Uyarıdaki özne; yoksa "Bu adımın ekranı". */
   baslik?: string;
-  /** Verilirse aynı aracın eski sekmeli çalışma alanındaki adresi bağlantı olarak çıkar. */
-  eskiEkranHref?: string;
   /** Değişince hata durumu temizlenir (çocuklar hata yokken yeniden bağlanmaz). */
   sifirla?: unknown;
 }
@@ -29,12 +27,11 @@ export class AkisHataSiniri extends Component<Props, Durum> {
   render() {
     const { hata } = this.state;
     if (!hata) return this.props.children;
-    const { baslik = 'Bu adımın ekranı', eskiEkranHref } = this.props;
+    const { baslik = 'Bu adımın ekranı' } = this.props;
     return (
       <div className="akis-serit s-eskimis" role="alert">
         <p>{baslik} açılamadı: {hata.message}</p>
         <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={this.yenidenDene}>Yeniden dene</button>
-        {eskiEkranHref && <a className="akis-dugme akis-dugme-kucuk" href={eskiEkranHref}>Eski ekranda aç</a>}
       </div>
     );
   }

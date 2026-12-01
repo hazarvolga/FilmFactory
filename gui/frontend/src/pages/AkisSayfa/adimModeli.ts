@@ -15,7 +15,7 @@ export interface BirlesikAdim {
   uretim?: { sekme: string; durum: UretimDurum; etiket: string; ozet: string };
 }
 
-/** Adlar çalışma alanı sekme etiketleriyle aynıdır (testle doğrulanır). */
+/** Kimlikler eski sekme adresleridir (`#/film/<slug>/<id>` bu adıma yönlenir); adlar eski sekme etiketleridir. */
 export const URETIM_SEKMELERI: ReadonlyArray<{ id: 'storyboard' | 'besteci' | 'ses' | 'cekim' | 'dailies' | 'kurgu' | 'master' | 'lisans'; ad: string }> = [
   { id: 'storyboard', ad: 'Niyet & Storyboard' },
   { id: 'besteci', ad: 'Müzik' },

@@ -1,29 +1,41 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { yazGorunum } from '../lib/akisGorunum';
-import { parseHash, routeHash } from './useRoute';
+import { parseHash, routeHash, useRoute } from './useRoute';
 
-afterEach(() => window.localStorage.clear());
+afterEach(() => {
+  window.localStorage.clear();
+  window.history.replaceState(null, '', '#');
+});
 
 describe('parseHash akış varsayılanı', () => {
-  it('aşamasız film adresi tercih yokken akis2', () => {
+  it('aşamasız film adresi akis2', () => {
     expect(parseHash('#/film/f')).toEqual({ page: 'film', slug: 'f', stage: 'akis2' });
   });
 
-  it('tercih eski iken aşamasız adres akis', () => {
-    yazGorunum('eski');
-    expect(parseHash('#/film/f')).toEqual({ page: 'film', slug: 'f', stage: 'akis' });
+  it('eski görünüm tercihi (filmfactory.akisGorunum) artık okunmaz', () => {
+    window.localStorage.setItem('filmfactory.akisGorunum', 'eski');
+    expect(parseHash('#/film/f')).toEqual({ page: 'film', slug: 'f', stage: 'akis2' });
   });
 
-  it('açık aşama tercihten bağımsız aynen döner', () => {
-    for (const tercih of ['yeni', 'eski'] as const) {
-      yazGorunum(tercih);
-      expect(parseHash('#/film/f/akis')).toEqual({ page: 'film', slug: 'f', stage: 'akis' });
-      expect(parseHash('#/film/f/akis2')).toEqual({ page: 'film', slug: 'f', stage: 'akis2' });
-      expect(parseHash('#/film/f/brief')).toEqual({ page: 'film', slug: 'f', stage: 'brief' });
-    }
+  it('açık aşama aynen döner (yönlendirme akış sayfasında yapılır)', () => {
+    expect(parseHash('#/film/f/akis')).toEqual({ page: 'film', slug: 'f', stage: 'akis' });
+    expect(parseHash('#/film/f/akis2')).toEqual({ page: 'film', slug: 'f', stage: 'akis2' });
+    expect(parseHash('#/film/f/brief')).toEqual({ page: 'film', slug: 'f', stage: 'brief' });
   });
 
   it('routeHash değişmez', () => {
     expect(routeHash({ page: 'film', slug: 'f', stage: 'akis2' })).toBe('#/film/f/akis2');
+  });
+});
+
+describe('useRoute go', () => {
+  it('yerine: true geçmişe yeni kayıt eklemez, adresi değiştirir ve rotayı günceller', () => {
+    window.history.replaceState(null, '', '#/film/f/akis');
+    const { result } = renderHook(() => useRoute());
+    const uzunluk = window.history.length;
+    act(() => { result.current[1]({ page: 'film', slug: 'f', stage: 'akis2' }, { yerine: true }); });
+    expect(window.location.hash).toBe('#/film/f/akis2');
+    expect(window.history.length).toBe(uzunluk);
+    expect(result.current[0]).toEqual({ page: 'film', slug: 'f', stage: 'akis2' });
   });
 });

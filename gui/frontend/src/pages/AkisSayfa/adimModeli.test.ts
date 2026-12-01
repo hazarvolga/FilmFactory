@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { AkisSayfa, SayfaAdim } from '../../lib/akisSayfa';
 import { STATUS_TEXT } from '../../lib/stages';
 import type { GuiStage } from '../../types';
-import { WORKSPACE_TABS } from '../FilmWorkspace';
 import { birlesikAdimlar, ilkAcikAdim, URETIM_SEKMELERI } from './adimModeli';
 
 const HAZIRLIK_KIMLIKLERI = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8'];
@@ -29,11 +28,9 @@ function hepsi(status: string): GuiStage[] {
 }
 
 describe('URETIM_SEKMELERI', () => {
-  it('etiketleri çalışma alanı sekmeleriyle aynıdır', () => {
-    for (const s of URETIM_SEKMELERI) {
-      expect(WORKSPACE_TABS.find((t) => t.id === s.id)?.label).toBe(s.ad);
-    }
+  it('kimlikler eski sekme adresleriyle, adlar eski sekme etiketleriyle aynıdır', () => {
     expect(URETIM_SEKMELERI.map((s) => s.id)).toEqual(['storyboard', 'besteci', 'ses', 'cekim', 'dailies', 'kurgu', 'master', 'lisans']);
+    expect(URETIM_SEKMELERI.map((s) => s.ad)).toEqual(['Niyet & Storyboard', 'Müzik', 'Ses & Miks', 'Çekim', 'Dailies', 'Kurgu', '4K Master', 'Lisans']);
   });
 });
 

@@ -13,7 +13,6 @@ interface Props {
   slug: string;
   adim: BirlesikAdim;
   simdi: SayfaAdim | null;
-  sekmeAdlari: Record<string, string>;
   onKilitAc: (neden: string) => Promise<void>;
   onKilitKapat: () => Promise<void>;
   notify: (msg: string) => void;
@@ -26,13 +25,6 @@ interface Props {
   projectState: ProjectState | null;
   telemetry: TelemetryData | null;
   onJobStarted?: (jobId: string) => void;
-}
-
-/** Adımın hedefindeki eski ekran sekmesi (sunucudan gelen veri doğrulanır). */
-function hedefSekme(hedef: unknown): string | null {
-  if (typeof hedef !== 'object' || hedef === null) return null;
-  const sekme = (hedef as { sekme?: unknown }).sekme;
-  return typeof sekme === 'string' && sekme ? sekme : null;
 }
 
 type SeritProps = Pick<Props, 'simdi' | 'onKilitAc' | 'onKilitKapat' | 'onYenile'> & { adim: SayfaAdim };
@@ -57,33 +49,24 @@ function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile }: SeritPr
 }
 
 /**
- * Çalışma alanı. Hazırlık adımında: durum şeridi, tek satır özet, onay kutusu, gömülü araç ve eski ekran
- * kaçış yolu. Üretim adımında: eski sekmenin ekranı (kilit/onay şeridi yok); hazırlık örnekleri gizli bağlı kalır.
+ * Çalışma alanı. Hazırlık adımında: durum şeridi, tek satır özet, onay kutusu ve gömülü araç.
+ * Üretim adımında: o adımın ekranı (kilit/onay şeridi yok); hazırlık örnekleri gizli bağlı kalır.
  */
-export function CalismaAlani({ slug, adim: secili, simdi, sekmeAdlari, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile, projectState, telemetry, onJobStarted }: Props) {
+export function CalismaAlani({ slug, adim: secili, simdi, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile, projectState, telemetry, onJobStarted }: Props) {
   const adim = secili.hazirlik ?? null;
-  const sekme = adim ? hedefSekme(adim.hedef) : null;
   return (
     <main className="akis-calisma">
       {adim && <DurumSeridi adim={adim} simdi={simdi} onKilitAc={onKilitAc} onKilitKapat={onKilitKapat} onYenile={onYenile} />}
       {adim?.ozet && <p className="akis-ozet">{adim.ozet}</p>}
       {adim && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={slug} adim={adim} simdi={simdi} onOnaylandi={onOnaylandi} onYenile={onYenile} />}
       {/* key yok: gizli bağlı BriefView örnekleri adım değişince yeniden bağlanmaz; hata yalnız `sifirla` ile temizlenir. */}
-      <AkisHataSiniri sifirla={adim?.id ?? null}
-        eskiEkranHref={sekme ? `#/film/${encodeURIComponent(slug)}/${encodeURIComponent(sekme)}` : undefined}>
+      <AkisHataSiniri sifirla={adim?.id ?? null}>
         <AdimIcerigi slug={slug} adim={adim} notify={notify} refreshTick={refreshTick}
           onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={onSaved} />
       </AkisHataSiniri>
       {secili.uretim && (
         <UretimIcerigi slug={slug} sekme={secili.uretim.sekme} refreshTick={refreshTick} notify={notify}
           onJobStarted={onJobStarted} projectState={projectState} telemetry={telemetry} />
-      )}
-      {sekme && (
-        <p className="akis-not">
-          <a className="akis-dugme akis-dugme-kucuk" href={`#/film/${encodeURIComponent(slug)}/${encodeURIComponent(sekme)}`}>
-            Eski ekranda aç: {sekmeAdlari[sekme] ?? sekme}
-          </a>
-        </p>
       )}
     </main>
   );

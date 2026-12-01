@@ -77,10 +77,7 @@ export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onPilotC
   return (
     <div className="akis-adim-icerigi" hidden={!adim}>
       {adim && !hedef && (
-        <p className="akis-not" role="status">
-          Bu adımın aracı bulunamadı.{' '}
-          <a href={`#/film/${encodeURIComponent(slug)}/akis`}>Eski ekranda aç</a>
-        </p>
+        <p className="akis-not" role="status">Bu adımın aracı bulunamadı.</p>
       )}
       {SEKMELER.filter((s) => baglanan.includes(s)).map((s) => {
         const aktif = s === etkin;

@@ -3,7 +3,7 @@ import type { ProjectState, TelemetryData } from '../../types';
 import { URETIM_SEKMELERI } from './adimModeli';
 import { AkisHataSiniri } from './AkisHataSiniri';
 
-// Eski sekmeli çalışma alanının kullandığı ekranların kendisi (yeniden yazım değil, gömme).
+// Üretim ekranlarının kendisi (yeniden yazım değil, gömme).
 const StoryboardView = lazy(() => import('../../components/StoryboardView').then((m) => ({ default: m.StoryboardView })));
 const BesteciView = lazy(() => import('../../components/BesteciView').then((m) => ({ default: m.BesteciView })));
 const SesMiksView = lazy(() => import('../../components/SesMiksView').then((m) => ({ default: m.SesMiksView })));
@@ -22,7 +22,7 @@ export interface UretimIcerigiProps {
   telemetry: TelemetryData | null;
 }
 
-/** Prop'lar `FilmWorkspace` sekmelerindekiyle birebir aynıdır (eksik ya da fazla prop yok). */
+/** Her ekran yalnız kendi kullandığı prop'ları alır. */
 function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, telemetry }: UretimIcerigiProps) {
   switch (sekme) {
     case 'storyboard': return <StoryboardView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
@@ -40,8 +40,7 @@ function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, te
 
 /**
  * Seçili üretim adımının ekranı. Yalnız seçili adım bağlıdır: bu ekranlar ağırdır ve bağlanınca
- * durumlarını sunucudan yeniden okur. `key={sekme}`: 4K Master ↔ Lisans geçişi, eski sekmelerdeki gibi
- * ekranı yeniden bağlar.
+ * durumlarını sunucudan yeniden okur. `key={sekme}`: 4K Master ↔ Lisans geçişi ekranı yeniden bağlar.
  */
 export function UretimIcerigi(props: UretimIcerigiProps) {
   if (!URETIM_SEKMELERI.some((s) => s.id === props.sekme)) {
@@ -49,7 +48,7 @@ export function UretimIcerigi(props: UretimIcerigiProps) {
   }
   return (
     <div className="akis-uretim-icerigi" data-sekme={props.sekme}>
-      <AkisHataSiniri key={props.sekme} eskiEkranHref={`#/film/${encodeURIComponent(props.slug)}/${encodeURIComponent(props.sekme)}`}>
+      <AkisHataSiniri key={props.sekme}>
         <Suspense fallback={<p role="status">Yükleniyor…</p>}>
           <Arac key={props.sekme} {...props} />
         </Suspense>
