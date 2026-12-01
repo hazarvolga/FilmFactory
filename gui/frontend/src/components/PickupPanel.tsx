@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../api';
+import type { PickupListesi as PickupList } from '../types';
 import { Select } from './ui/Select';
-
-interface Pickup {
-  pickup_id: string; kaynak_shot: string; coverage_turu: string; gerekce: string; oncelik: string; hedef_sure_s: number; durum: string;
-}
-interface PickupList {
-  pickups: Pickup[]; gecerli_durumlar: string[]; gecerli_coverage_turleri: string[]; gecerli_oncelikler: string[];
-}
 
 interface Props { slug: string; shotIds?: string[]; refreshTick?: number; notify: (msg: string) => void }
 

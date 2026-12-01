@@ -8,7 +8,7 @@ import { OnayKutusu } from './OnayKutusu';
 import { onayGerekli } from '../../lib/akisSayfa';
 import type { ProjectState, TelemetryData } from '../../types';
 import type { BirlesikAdim } from './adimModeli';
-import { UretimIcerigi } from './UretimIcerigi';
+import { UretimIcerigi, type UretimIcerigiProps } from './UretimIcerigi';
 
 interface Props {
   slug: string;
@@ -28,6 +28,8 @@ interface Props {
   projectState: ProjectState | null;
   telemetry: TelemetryData | null;
   onJobStarted?: (jobId: string) => void;
+  /** Üç kolonlu üretim ekranları: gezinme, plan çekmecesi ve Çekim plan seçimi (sayfa sahibi). */
+  kolon?: Pick<UretimIcerigiProps, 'cekimSecimi' | 'onSec' | 'onPlan' | 'onCekimSecimi' | 'geri' | 'donus' | 'planSecici'>;
 }
 
 type SeritProps = Pick<Props, 'simdi' | 'onKilitAc' | 'onKilitKapat' | 'onYenile'> & { adim: SayfaAdim };
@@ -55,7 +57,7 @@ function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile }: SeritPr
  * Çalışma alanı. Hazırlık adımında: durum şeridi, tek satır özet, onay kutusu ve gömülü araç.
  * Üretim adımında: o adımın ekranı (kilit/onay şeridi yok); hazırlık örnekleri gizli bağlı kalır.
  */
-export function CalismaAlani({ slug, adim: secili, simdi, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile, onAracaGit, projectState, telemetry, onJobStarted }: Props) {
+export function CalismaAlani({ slug, adim: secili, simdi, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile, onAracaGit, projectState, telemetry, onJobStarted, kolon }: Props) {
   const adim = secili.hazirlik ?? null;
   // Yalnız görünen formun kaydedilmemiş değişikliği onayı kilitler (gizli kirli form kilitlemez).
   const [etkinKirli, setEtkinKirli] = useState(false);
@@ -71,7 +73,7 @@ export function CalismaAlani({ slug, adim: secili, simdi, onKilitAc, onKilitKapa
       </AkisHataSiniri>
       {secili.uretim && (
         <UretimIcerigi slug={slug} sekme={secili.uretim.sekme} refreshTick={refreshTick} notify={notify}
-          onJobStarted={onJobStarted} projectState={projectState} telemetry={telemetry} />
+          onJobStarted={onJobStarted} projectState={projectState} telemetry={telemetry} {...kolon} />
       )}
     </main>
   );

@@ -1,7 +1,9 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import type { ProjectState, TelemetryData } from '../../types';
 import { URETIM_SEKMELERI } from './adimModeli';
 import { AkisHataSiniri } from './AkisHataSiniri';
+import type { AdimBag } from './ucKolon/kolonTipleri';
+import { UretimKolonlari } from './ucKolon/UretimKolonlari';
 
 // Üretim ekranlarının kendisi (yeniden yazım değil, gömme).
 const StoryboardView = lazy(() => import('../../components/StoryboardView').then((m) => ({ default: m.StoryboardView })));
@@ -20,16 +22,28 @@ export interface UretimIcerigiProps {
   onJobStarted?: (jobId: string) => void;
   projectState: ProjectState | null;
   telemetry: TelemetryData | null;
+  /** Çekim'in plan seçimine dışarıdan yazım (yan kolon "Kuyrukta seç", çekmece "Çekim'de seç"). */
+  cekimSecimi?: { planlar: string[]; n: number };
+  /** Yan kolon ve alt eylem gezinmesi (birleşik adım kimliği). */
+  onSec?: (id: string) => void;
+  onPlan?: (planId: string, acan: HTMLElement | null) => void;
+  onCekimSecimi?: (planlar: string[]) => void;
+  geri?: AdimBag | null;
+  donus?: AdimBag | null;
+  /** Ortanın üstündeki araç satırı (plan seçici); planlar `GET /storyboard`'dan. */
+  planSecici?: (planlar: string[]) => ReactNode;
 }
 
+const YOK = () => undefined;
+
 /** Her ekran yalnız kendi kullandığı prop'ları alır. */
-function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, telemetry }: UretimIcerigiProps) {
+function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, telemetry, cekimSecimi }: UretimIcerigiProps) {
   switch (sekme) {
     case 'storyboard': return <StoryboardView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
     case 'besteci': return <BesteciView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
     case 'ses': return <SesMiksView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
     case 'cekim':
-      return <CekimKuyrukView slug={slug} refreshTick={refreshTick} projectState={projectState} telemetry={telemetry} notify={notify} onJobStarted={onJobStarted} />;
+      return <CekimKuyrukView slug={slug} refreshTick={refreshTick} projectState={projectState} telemetry={telemetry} notify={notify} onJobStarted={onJobStarted} disSecim={cekimSecimi} />;
     case 'dailies': return <DailiesView slug={slug} refreshTick={refreshTick} aspect={projectState?.aspect} notify={notify} />;
     case 'kurgu': return <KurguView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
     case 'master': return <MasterTeslimView slug={slug} mode="master" refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
@@ -46,13 +60,20 @@ export function UretimIcerigi(props: UretimIcerigiProps) {
   if (!URETIM_SEKMELERI.some((s) => s.id === props.sekme)) {
     return <p className="akis-not" role="status">Bu adımın aracı bulunamadı.</p>;
   }
+  const orta = (
+    <AkisHataSiniri key={props.sekme}>
+      <Suspense fallback={<p role="status">Yükleniyor…</p>}>
+        <Arac key={props.sekme} {...props} />
+      </Suspense>
+    </AkisHataSiniri>
+  );
+  const { planSecici } = props;
   return (
     <div className="akis-uretim-icerigi" data-sekme={props.sekme}>
-      <AkisHataSiniri key={props.sekme}>
-        <Suspense fallback={<p role="status">Yükleniyor…</p>}>
-          <Arac key={props.sekme} {...props} />
-        </Suspense>
-      </AkisHataSiniri>
+      <UretimKolonlari slug={props.slug} sekme={props.sekme} refreshTick={props.refreshTick} orta={orta}
+        onSec={props.onSec ?? YOK} onPlan={props.onPlan} onCekimSecimi={props.onCekimSecimi ?? YOK}
+        geri={props.geri} donus={props.donus}
+        ust={planSecici ? (v) => planSecici((v.storyboard?.shots ?? []).map((s) => s.id)) : undefined} />
     </div>
   );
 }

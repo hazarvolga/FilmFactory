@@ -177,7 +177,10 @@
 .akis-uk-liste ul { list-style: none; margin: 0; padding: 0; }
 .akis-uk-bos { margin: 0; color: var(--as-muted); }
 .akis-uk-satir { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; border-top: 1px solid var(--as-line); }
-.akis-uk-satir:first-child { border-top: 0; }
+.akis-uk-satir:first-child, .akis-uk-bolum + .akis-uk-satir { border-top: 0; }
+.akis-uk-bolum { margin: 10px 0 2px; padding-top: 6px; border-top: 1px solid var(--as-line2); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--as-muted); }
+.akis-uk-bolum:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.akis-uk-kuyruk { margin-top: 8px; }
 .akis-uk-isaret { flex: none; width: 12px; text-align: center; font-weight: 700; color: var(--as-muted); }
 .akis-uk-satir.d-ok .akis-uk-isaret { color: var(--as-yapildi); }
 .akis-uk-satir.d-uyari .akis-uk-isaret { color: var(--as-eskimis); }

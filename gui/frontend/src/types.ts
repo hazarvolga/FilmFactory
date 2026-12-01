@@ -336,6 +336,15 @@ export interface DailiesData {
   groups: DailiesGroup[];
 }
 
+/** Pickup (ek çekim) kaydı: `05_kurgu/pickup_kuyrugu.json`, `GET /pickup`. */
+export interface PickupKaydi {
+  pickup_id: string; kaynak_shot: string; coverage_turu: string; gerekce: string; oncelik: string; hedef_sure_s: number; durum: string;
+}
+
+export interface PickupListesi {
+  pickups: PickupKaydi[]; gecerli_durumlar: string[]; gecerli_coverage_turleri: string[]; gecerli_oncelikler: string[];
+}
+
 export interface QueueItem {
   id: number;
   ad: string;

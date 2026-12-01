@@ -14,6 +14,8 @@ interface Props {
   telemetry: TelemetryData | null;
   notify: (msg: string) => void;
   onJobStarted?: (jobId: string) => void;
+  /** Dışarıdan plan seçimi (akış yan kolonu / plan çekmecesi): `n` değişince `sadece` = planlar, prova sıfırlanır. */
+  disSecim?: { planlar: string[]; n: number };
 }
 
 interface ShootDryRunResult {
@@ -57,7 +59,7 @@ const ADIMLAR: { deger: Adim; ad: string; not: string }[] = [
 ];
 const GECE_TAHMIN_DK: Record<Katman, number> = { taslak: 28, orta: 100, kilit: 180 };
 
-export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry, notify, onJobStarted }: Props) {
+export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry, notify, onJobStarted, disSecim }: Props) {
   const { subscribe: subscribeJob } = useJobSubscription();
   const [katman, setKatman] = useState<Katman>('kilit');
   const [adim, setAdim] = useState<Adim>(8);
@@ -84,6 +86,16 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
   const [dailies, setDailies] = useState<DailiesData | null>(null);
   const [previewShotId, setPreviewShotId] = useState<string>('');
   const [selectedTakeIdx, setSelectedTakeIdx] = useState<number>(0);
+
+  const disSecimN = disSecim?.n;
+  const disPlanlar = disSecim?.planlar;
+  useEffect(() => {
+    if (disSecimN === undefined || !disPlanlar) return;
+    setSadece(disPlanlar.join(','));
+    setDryRun(null);
+    // Yalnız n değişince uygulanır: aynı n ile gelen yeni dizi kullanıcının seçimini ezmez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disSecimN]);
 
   const selectedShotIds = sadece.split(',').map((x) => x.trim()).filter(Boolean);
   const toggleShotInSadece = (id: string) => {

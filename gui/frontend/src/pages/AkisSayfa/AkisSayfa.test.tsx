@@ -964,6 +964,20 @@ describe('Üretim adımları tek sayfada', () => {
     }
   });
 
+  it('Çekim adımı üç kolonda; tek alt eylem kabuktadır, eski alt çubuk çizilmez; Geri bir önceki adıma gider', async () => {
+    const f = stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /^Çekim/ }));
+    expect(await screen.findByRole('region', { name: 'Çekim: bu adımın işi' })).toBeInTheDocument();
+    expect(screen.queryByTestId('akis-aksiyon')).toBeNull();
+    const eylem = screen.getByTestId('akis-adim-eylemi');
+    expect(within(eylem).getByRole('button', { name: 'Devam → 8 Dailies' })).toBeDisabled();
+    expect(degistirenler(f)).toHaveLength(0);
+    await userEvent.click(within(eylem).getByRole('button', { name: '← Geri: Ses & Miks' }));
+    expect(await seciliAd()).toHaveTextContent('Ses & Miks');
+    expect(screen.getByTestId('akis-aksiyon')).toBeInTheDocument();
+  });
+
   it('FilmWorkspace akis2: Çekim adımı projectState, telemetry ve onJobStarted\'ı eski sekmedeki gibi alır', async () => {
     stub();
     const onJobsChanged = vi.fn();
@@ -975,7 +989,8 @@ describe('Üretim adımları tek sayfada', () => {
     await screen.findByTestId('arac-CekimKuyrukView');
     await waitFor(() => expect(aracProplari.CekimKuyrukView.at(-1)?.projectState).toMatchObject({ title: 'f', aspect: '16:9' }));
     const p = aracProplari.CekimKuyrukView.at(-1)!;
-    expect(Object.keys(p).sort()).toEqual(['notify', 'onJobStarted', 'projectState', 'refreshTick', 'slug', 'telemetry']);
+    // Tek ek: isteğe bağlı `disSecim` (yan kolon / çekmece plan seçimi; spec R2).
+    expect(Object.keys(p).sort()).toEqual(['disSecim', 'notify', 'onJobStarted', 'projectState', 'refreshTick', 'slug', 'telemetry']);
     expect(p.telemetry).toBe(telemetry);
     expect(p.slug).toBe('f');
     (p.onJobStarted as (id: string) => void)('j1');

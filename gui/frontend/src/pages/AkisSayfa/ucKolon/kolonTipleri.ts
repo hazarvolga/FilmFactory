@@ -10,6 +10,8 @@ export interface KolonSatiri {
   planId?: string;
   /** Varsa satırda "Git" düğmesi çıkar (birleşik adım kimliği). */
   adimId?: string;
+  /** Aynı kolondaki satır grubu; değiştiği yerde ara başlık çizilir. */
+  bolum?: string;
 }
 
 export interface KolonIcerigi {

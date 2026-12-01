@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectState, TelemetryData } from '../../types';
 import { UretimIcerigi } from './UretimIcerigi';
 
@@ -37,7 +37,7 @@ const DURUMLAR: Array<[string, string, Record<string, unknown>]> = [
   ['storyboard', 'StoryboardView', isPropu],
   ['besteci', 'BesteciView', isPropu],
   ['ses', 'SesMiksView', isPropu],
-  ['cekim', 'CekimKuyrukView', { slug: 'f', refreshTick: 7, projectState, telemetry, notify, onJobStarted }],
+  ['cekim', 'CekimKuyrukView', { slug: 'f', refreshTick: 7, projectState, telemetry, notify, onJobStarted, disSecim: undefined }],
   ['dailies', 'DailiesView', { slug: 'f', refreshTick: 7, aspect: '21:9', notify }],
   ['kurgu', 'KurguView', isPropu],
   ['master', 'MasterTeslimView', { slug: 'f', mode: 'master', refreshTick: 7, notify, onJobStarted }],
@@ -45,7 +45,43 @@ const DURUMLAR: Array<[string, string, Record<string, unknown>]> = [
 ];
 const ADLAR = [...new Set(DURUMLAR.map(([, ad]) => ad))];
 
+// Yan kolonlar salt okunur GET'ler atar: sahte fetch boş yanıt döner.
+const istekler: Array<[string, RequestInit | undefined]> = [];
+beforeEach(() => {
+  istekler.length = 0;
+  vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
+    istekler.push([String(u), init]);
+    return { ok: true, status: 200, text: async () => '{}' } as Response;
+  }));
+});
+
 describe('UretimIcerigi', () => {
+  it('cekim: üç bölge çizilir, ekran bugünkü prop\'lar + disSecim alır, yan kolonlar yalnız GET atar', async () => {
+    kayit.CekimKuyrukView = [];
+    const cekimSecimi = { planlar: ['sc01_sh01'], n: 3 };
+    render(<UretimIcerigi {...ORTAK} sekme="cekim" cekimSecimi={cekimSecimi} onSec={vi.fn()} />);
+    expect(await screen.findByTestId('arac-CekimKuyrukView')).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Önceki adımdan gelen' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Çekim: bu adımın işi' })).toContainElement(screen.getByTestId('arac-CekimKuyrukView'));
+    expect(screen.getByRole('complementary', { name: 'Sonraki adım bunu kullanacak: 8 Dailies' })).toBeInTheDocument();
+    const props = kayit.CekimKuyrukView.at(-1) ?? {};
+    expect(Object.keys(props).sort()).toEqual(['disSecim', 'notify', 'onJobStarted', 'projectState', 'refreshTick', 'slug', 'telemetry']);
+    expect(props.disSecim).toBe(cekimSecimi);
+    expect(await screen.findByRole('button', { name: 'Devam → 8 Dailies' })).toBeDisabled();
+    expect(istekler.length).toBeGreaterThan(0);
+    for (const [u, init] of istekler) {
+      expect(init?.method ?? 'GET').toBe('GET');
+      expect(u).not.toMatch(/\/shoot\/|\/oto\//);
+    }
+  });
+
+  it('dailies: kolon bölgesi yok (Faz 1 kapsamı)', async () => {
+    render(<UretimIcerigi {...ORTAK} sekme="dailies" onSec={vi.fn()} />);
+    expect(await screen.findByTestId('arac-DailiesView')).toBeInTheDocument();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(istekler).toHaveLength(0);
+  });
+
   it('ekran yüklenirken "Yükleniyor…" durumu görünür', async () => {
     render(<UretimIcerigi {...ORTAK} sekme="kurgu" />);
     expect(screen.getByRole('status')).toHaveTextContent('Yükleniyor…');

@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { KolonIcerigi, KolonSatiri } from './kolonTipleri';
 
 interface Props {
@@ -39,7 +40,12 @@ export function KolonListesi({ icerik, onPlan, onAdim }: Props) {
       <h4 className="akis-uk-altbaslik">{icerik.baslik}</h4>
       {icerik.satirlar.length === 0 ? <p className="akis-uk-bos">{icerik.bos}</p> : (
         <ul>
-          {icerik.satirlar.map((s) => <Satir key={s.id} s={s} onPlan={onPlan} onAdim={onAdim} />)}
+          {icerik.satirlar.map((s, i) => (
+            <Fragment key={s.id}>
+              {s.bolum && s.bolum !== icerik.satirlar[i - 1]?.bolum && <li className="akis-uk-bolum" role="presentation">{s.bolum}</li>}
+              <Satir s={s} onPlan={onPlan} onAdim={onAdim} />
+            </Fragment>
+          ))}
         </ul>
       )}
     </div>

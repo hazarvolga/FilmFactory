@@ -15,6 +15,7 @@ import { useAdimSecimi } from './useAdimSecimi';
 import { pilotHedefi } from './pilotYonlendir';
 import { adimAdresi, aracHedefi, VARSAYILAN_ADRES } from './adresHedefi';
 import { useAdresSecimi, type AdresYaz } from './useAdres';
+import { kolonluSekme } from './ucKolon/UretimKolonlari';
 import type { ProjectState, TelemetryData } from '../../types';
 import './akisSayfa.css';
 
@@ -73,7 +74,9 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
   const { adimlar, seciliId, setSecili, secimBekliyor } = useAdimSecimi(slug, veri, projectState?.gui_stages, projectState === null);
   useAdresSecimi({ slug, veri, adimlar, adres, setSecili, onAdres });
   const [tekrarDeniyor, setTekrarDeniyor] = useState(false);
-  useEffect(() => { setTekrarDeniyor(false); }, [slug]);
+  // Çekim'in plan seçimine dışarıdan yazım: her istek `n`'i artırır (CekimKuyrukView `disSecim`).
+  const [cekimSecimi, setCekimSecimi] = useState<{ planlar: string[]; n: number } | undefined>(undefined);
+  useEffect(() => { setTekrarDeniyor(false); setCekimSecimi(undefined); }, [slug]);
   const kirliBildir = (k: boolean) => { setKirli(k); onKirli(k); };
 
   useCanliYenileme(isCalisiyor, refreshTick, yenile);
@@ -152,6 +155,18 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
   };
   pilotGitRef.current = pilotGit;
 
+  /** Planları Çekim'in plan seçimine yazar (iş başlatmaz); Çekim seçili değilse onu seçer. */
+  const cekimdeSec = (planlar: string[]) => {
+    setCekimSecimi((o) => ({ planlar, n: (o?.n ?? 0) + 1 }));
+    if (adim.id !== 'uretim:cekim' && adimlar.some((a) => a.id === 'uretim:cekim')) sec('uretim:cekim');
+  };
+  const onceki = adimlar[sira - 1] ?? null;
+  const kolonlu = adim.uretim ? kolonluSekme(adim.uretim.sekme) : false;
+  const kolon = {
+    cekimSecimi, onSec: sec, onCekimSecimi: cekimdeSec,
+    geri: onceki ? { id: onceki.id, ad: onceki.ad } : null, donus: donus ? { id: donus.id, ad: donus.ad } : null,
+  };
+
   /** PUT sonucu yalnız istek başladığındaki film hâlâ açıksa uygulanır (s = istekten önce yakalanan slug). */
   const kilitSonrasi = async (s: string, yeni: AkisSayfa) => {
     if (slugRef.current !== s) return;
@@ -204,11 +219,14 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
         {secimBekliyor ? <main className="akis-calisma"><p role="status">Yükleniyor…</p></main> : (
           <CalismaAlani slug={slug} adim={adim} simdi={simdi} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
             notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }} onAracaGit={aracaGit}
-            projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} />)}
+            projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} kolon={kolon} />)}
       </div>
       {yonlendirme && <YonlendirmeSeridi {...yonlendirme} onGeriDon={sec} />}
-      <AksiyonCubugu onceki={adimlar[sira - 1] ?? null} sonraki={adimlar[sira + 1] ?? null}
-        donus={donus} onSec={sec} ana={ana} hazirlikSecili={hazirlik} />
+      {/* Üç kolonlu adımda tek alt eylem kabuğun içindedir (AdimEylemi); bu çubuk çizilmez. */}
+      {!kolonlu && (
+        <AksiyonCubugu onceki={onceki} sonraki={adimlar[sira + 1] ?? null}
+          donus={donus} onSec={sec} ana={ana} hazirlikSecili={hazirlik} />
+      )}
     </div>
   );
 }
