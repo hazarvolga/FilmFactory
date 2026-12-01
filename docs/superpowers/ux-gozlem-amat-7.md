@@ -64,3 +64,15 @@ Tarih: 2026-12-01 · Yöntem: stüdyo yeniden başlatıldı (iş yoktu), yeni se
 | Sert kapı | Geçti: Kapılar adımında kilit açma sunulmuyor | Kapılar ekranı |
 
 Açık notlar: (1) Senaryo adımında onay kutusu, sahne ayrıntıları yazılmadan da "Onayla" gösteriyor ("17/17 sahnenin ayrıntısı yok" özeti yanında); sunucu bunu engellemiyor, yalnız görünürlük sağlandı. (2) Pilot GPU tutmuyorsa 5 sn yenileme çalışmaz; odak ve eylem sonrası okuma çalışır. (3) Kabul ölçütü (c) 5 saniye testi Hazar'ın gözüyle yapılacak.
+
+## Dilim 3 kabul turu, Adım 1 (denetleyici, salt okunur)
+Tarih: 2026-12-01 · Yöntem: `npm run build` sonrası canlı sunucu `dist` dosyalarını doğrudan sunuyor; sunucu yeniden BAŞLATILMADI (Hazar aynı anda başka filmlerde çalışıyordu), bu yüzden arka uç `sonraki_ekran` alanını henüz taşımıyor. Yeni sekmede `demo-10sn` ile gezildi, `localStorage` tercihi sonunda silinerek (varsayılan yeni) geri alındı.
+
+| Ölçüt | Sonuç | Kanıt |
+|---|---|---|
+| Aşamasız adres `#/film/<slug>` yeni sayfayı açar | Geçti: `demo-10sn` için tek sayfa Akış açıldı, "tüm adımlar tamam", 8 adım yeşil, adres değişmedi | ekran görüntüsü |
+| Üretim ekranları menüsü | Geçti: "Üretim ekranları" tıklanınca 8 bağlantı (Niyet & Storyboard … Lisans) açıldı, adım menüsünün üstünde, kesilmeden; `#/film/demo-10sn/storyboard` bağlantısı doğrulandı | ekran görüntüsü, bağlantı |
+| "Eski görünüm" tercihi yazar, aşamasız adres eskiyi açar | Geçti: tıklama sonrası `filmfactory.akisGorunum = eski`, aşamasız adres eski Akış sayfasını (Hepsi tamam, "Niyet ve storyboard →") açtı; eski sayfada "Yeni görünüm" bağlantısı var | tarayıcı durumu |
+| Tercih temizlenince varsayılan yeni | Geçti: değer silindi (`null`), tercih yokken yeni sayfa varsayılan | tarayıcı durumu |
+| Rehber bitince alt çubukta "Niyet ve storyboard →" | **Doğrulanamadı canlıda**: arka uç yeniden başlatılmadığı için `sonraki_ekran` gelmiyor, alt çubukta yalnız "Geri" göründü; birim testle doğrulandı. Sunucu yeniden başlatılınca tekrar bakılacak | ekran görüntüsü |
+| Açıkça yazılmış `#/film/<slug>/akis` | Birim testle (tercihten bağımsız); canlıda yalnız "Eski görünüm" yolu denendi | test |
