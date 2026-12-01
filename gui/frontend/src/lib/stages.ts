@@ -22,8 +22,9 @@ export interface TabInfo {
   meta: string;
 }
 
-const norm = (s: string): TabStatus => {
-  const v = s.toUpperCase();
+/** Sunucu verisi doğrulanmaz: durumu eksik ya da metin olmayan evre "bekliyor" sayılır. */
+const norm = (s: unknown): TabStatus => {
+  const v = String(s ?? '').toUpperCase();
   if (v === 'TAMAM') return 'done';
   if (v === 'SIRADAKI') return 'next';
   if (v === 'ATLANDI') return 'skip';

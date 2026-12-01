@@ -5,7 +5,7 @@ import { AkisHataSiniri } from './AkisHataSiniri';
 import { AksiyonCubugu } from './AksiyonCubugu';
 import { BaslikSatiri } from './BaslikSatiri';
 import { CalismaAlani } from './CalismaAlani';
-import { UstCubuk } from './UstCubuk';
+import { filmBicimi, UstCubuk } from './UstCubuk';
 import { VeriDurumu } from './VeriDurumu';
 import { YonlendirmeSeridi } from './YonlendirmeSeridi';
 import { useCanliYenileme } from './useCanliYenileme';
@@ -164,7 +164,7 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   return (
     <div className="akis-sayfa">
       <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} baslik={projectState?.title || slug}
-        bicim={projectState ? `${projectState.aspect} · ${projectState.fps} fps` : null}
+        bicim={filmBicimi(projectState)}
         onDurumYenile={onDurumYenile} durumYenileniyor={durumYenileniyor} onFinderAc={onFinderAc}
         pilotGoster={pilotGoster} onPilotGosterDegis={onPilotGosterDegis} />
       <AdimMenusu adimlar={adimlar} seciliId={adim.id} onSec={sec} />

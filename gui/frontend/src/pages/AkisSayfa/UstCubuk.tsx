@@ -1,5 +1,13 @@
 import { yazGorunum } from '../../lib/akisGorunum';
 import { pilotToggleLabel } from '../../lib/pilotPref';
+import type { ProjectState } from '../../types';
+
+/** "16:9 · 24 fps"; eksik alan atlanır, hiçbiri yoksa (ya da durum yoksa) null. */
+export function filmBicimi(ps: Pick<ProjectState, 'aspect' | 'fps'> | null | undefined): string | null {
+  if (!ps) return null;
+  const parcalar = [ps.aspect ? String(ps.aspect) : null, ps.fps != null ? `${ps.fps} fps` : null].filter((p): p is string => p !== null);
+  return parcalar.length ? parcalar.join(' · ') : null;
+}
 
 interface Props {
   slug: string;
