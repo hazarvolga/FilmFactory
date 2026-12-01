@@ -102,6 +102,20 @@ describe('PlanCekmecesi', () => {
     expect(screen.queryByTestId('plan-duzenle')).toBeNull();
   });
 
+  it('dailies yüklüyken iki eksik eylemi görünür; RED onaylanınca çekmece ve sayfa tazelenir, çekim başlamaz', async () => {
+    const DAILIES = { groups: [{ shot_id: 'sc01_sh01', selected_take: null, takes: [{ take: 't1', karar: '' }] }] };
+    apiFetch.mockImplementation(async (url: string) => (url.endsWith('/storyboard') ? SB : url.endsWith('/dailies') ? DAILIES : url.endsWith('/vote') ? { dailies: DAILIES } : {}));
+    const onTazele = vi.fn();
+    kur({ onTazele });
+    await userEvent.click(await screen.findByRole('button', { name: 'Yeniden çek' }));
+    expect(screen.getByRole('button', { name: 'Ek çekim iste' })).toBeInTheDocument();
+    const once = apiFetch.mock.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(onTazele).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(apiFetch.mock.calls.length).toBeGreaterThan(once + 1));
+    expect(apiFetch.mock.calls.some(([u]) => String(u).includes('/shoot/'))).toBe(false);
+  });
+
   it('"Git" ilgili adımı seçer', async () => {
     const p = kur();
     const git = await screen.findByRole('button', { name: 'Git: 8 Dailies' });

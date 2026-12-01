@@ -259,3 +259,16 @@
   .akis-cekmece { width: 100vw; border-left: 0; }
   .akis-cekmece-satirlar li { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+/* eksik plan eylemleri (çekmece): yeniden çek, ek çekim, seed önerisi */
+.akis-eksik { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1px solid var(--as-line); border-left: 3px solid var(--as-eskimis); }
+.akis-eksik h3 { margin: 0; font-size: 13px; font-weight: 700; }
+.akis-eksik-satir { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.akis-eksik-onay { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: var(--as-eskimis-t); }
+.akis-eksik-onay p { flex-basis: 100%; margin: 0; }
+.akis-eksik-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; align-items: center; font-size: 13px; }
+.akis-eksik-form label { color: var(--as-muted); }
+.akis-eksik-form select, .akis-eksik-form textarea {
+  font: inherit; color: var(--as-fg); background: var(--bg-input); border: 1px solid var(--as-line2); border-radius: 0; padding: 3px 6px; min-width: 0;
+}
+.akis-eksik-form .akis-eksik-satir { grid-column: 1 / -1; }

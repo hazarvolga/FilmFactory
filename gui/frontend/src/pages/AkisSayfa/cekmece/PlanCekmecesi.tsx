@@ -16,6 +16,8 @@ export interface PlanCekmecesiProps {
   onJobStarted?: (id: string) => void;
   /** Açan kolonun elindeki veri: bu kaynaklar yeniden çekilmez. */
   onbellek?: KolonVerisi;
+  /** Çekmeceden yazan eylem (RED oyu, pickup) bitince sayfanın kolonlarını ve ortadaki ekranı tazeler. */
+  onTazele?: () => void;
 }
 
 function yaziAlani(el: EventTarget | null): boolean {
@@ -42,7 +44,7 @@ export function PlanCekmecesi(props: PlanCekmecesiProps) {
   const ref = useRef<HTMLDialogElement | null>(null);
   const baslikId = useId();
   const [duzenle, setDuzenle] = useState(false);
-  const { veri, yukleniyor, hatalar } = useCekmeceVerisi(slug, onbellek, refreshTick);
+  const { veri, yukleniyor, hatalar, yenile } = useCekmeceVerisi(slug, onbellek, refreshTick);
   useModal(ref);
   useEffect(() => { setDuzenle(false); }, [planId]);
 
@@ -75,7 +77,7 @@ export function PlanCekmecesi(props: PlanCekmecesiProps) {
       <AkisHataSiniri baslik="Plan çekmecesinin içeriği" sifirla={planId}>
         <CekmeceGovdesi slug={slug} planId={planId} veri={veri} yukleniyor={yukleniyor} hatalar={hatalar}
           duzenle={duzenle} onDuzenle={setDuzenle} onAdim={props.onAdim} onCekimdeSec={props.onCekimdeSec}
-          notify={props.notify} onJobStarted={props.onJobStarted} />
+          notify={props.notify} onJobStarted={props.onJobStarted} onEksikBitti={() => { yenile(); props.onTazele?.(); }} />
       </AkisHataSiniri>
     </dialog>
   );

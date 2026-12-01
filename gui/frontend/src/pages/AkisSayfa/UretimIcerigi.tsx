@@ -33,6 +33,8 @@ export interface UretimIcerigiProps {
   ileri?: AdimBag | null;
   /** Ortanın üstündeki araç satırı (plan seçici); planlar `GET /storyboard`'dan. */
   planSecici?: (planlar: string[]) => ReactNode;
+  /** Sayfa içi yazan eylemden (RED oyu, pickup) sonra ekran ve kolonları yeniden okutmak için `refreshTick`'e eklenir. */
+  ekTick?: number;
 }
 
 const YOK = () => undefined;
@@ -57,7 +59,8 @@ function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, te
  * Seçili üretim adımının ekranı. Yalnız seçili adım bağlıdır: bu ekranlar ağırdır ve bağlanınca
  * durumlarını sunucudan yeniden okur. `key={sekme}`: 4K Master ↔ Lisans geçişi ekranı yeniden bağlar.
  */
-export function UretimIcerigi(props: UretimIcerigiProps) {
+export function UretimIcerigi({ ekTick = 0, ...geriKalan }: UretimIcerigiProps) {
+  const props = { ...geriKalan, refreshTick: geriKalan.refreshTick + ekTick };
   if (!URETIM_SEKMELERI.some((s) => s.id === props.sekme)) {
     return <p className="akis-not" role="status">Bu adımın aracı bulunamadı.</p>;
   }

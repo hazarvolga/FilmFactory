@@ -75,11 +75,16 @@ describe('UretimIcerigi', () => {
     }
   });
 
-  it('dailies: kolon bölgesi yok (Faz 1 kapsamı)', async () => {
-    render(<UretimIcerigi {...ORTAK} sekme="dailies" onSec={vi.fn()} />);
+  it('dailies: üç bölge, alt eylem Kurgu\'ya; ses henüz tek kolon (G5 kapsamı)', async () => {
+    const { unmount } = render(<UretimIcerigi {...ORTAK} sekme="dailies" onSec={vi.fn()} ileri={{ id: 'uretim:kurgu', ad: 'Kurgu' }} />);
     expect(await screen.findByTestId('arac-DailiesView')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Dailies: bu adımın işi' })).toContainElement(screen.getByTestId('arac-DailiesView'));
+    expect(await screen.findByRole('button', { name: /^Devam → 9 Kurgu/ })).toBeInTheDocument();
+    unmount();
+    istekler.length = 0;
+    render(<UretimIcerigi {...ORTAK} sekme="ses" onSec={vi.fn()} />);
+    expect(await screen.findByTestId('arac-SesMiksView')).toBeInTheDocument();
     expect(screen.queryByRole('complementary')).toBeNull();
-    expect(istekler).toHaveLength(0);
   });
 
   it('ekran yüklenirken "Yükleniyor…" durumu görünür', async () => {
