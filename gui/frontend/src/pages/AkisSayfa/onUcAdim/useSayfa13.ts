@@ -1,5 +1,4 @@
-import { useEffect, useMemo } from 'react';
-import { yazimDinle } from '../../../api';
+import { useMemo } from 'react';
 import type { AkisSayfa } from '../../../lib/akisSayfa';
 import { useUretimDurum } from '../../../lib/uretimDurum';
 import type { ProjectState } from '../../../types';
@@ -7,6 +6,7 @@ import { useAdimSecimi } from '../useAdimSecimi';
 import { useAdresSecimi, type AdresYaz } from '../useAdres';
 import { adimAnahtari, adresHedefi13, kanonikAdres13, BOLGE_ALTI } from './adres13';
 import { uretimDurumuDogrula } from './udDogrula';
+import { useUdTazeleme } from './useUdTazeleme';
 
 interface Girdi {
   slug: string;
@@ -25,13 +25,12 @@ export function useSayfa13({ slug, veri, projectState, adres, onAdres, refreshTi
   const udHam = useUretimDurum(slug, refreshTick);
   const ud = useMemo(() => uretimDurumuDogrula(udHam.veri), [udHam.veri]);
   const udHata = udHam.hata ?? (udHam.veri !== null && ud === null ? 'tanınmayan yanıt' : null);
-  // Bu filme yapılan yazımdan sonra (tahta, kurgu, oy…) şerit durumları tek okumayla tazelenir.
-  const { yenile: udYenile } = udHam;
-  useEffect(() => yazimDinle((s) => { if (s === slug) void udYenile(); }), [slug, udYenile]);
   // projectState === null: FilmWorkspace durumu henüz yüklüyor (undefined: hiç verilmedi).
   const secimDurumu = useAdimSecimi(slug, veri, projectState?.gui_stages, projectState === null, ud);
-  const { birlesik, a13, durumlar, secim, setSecili } = secimDurumu;
-  useAdresSecimi({ slug, veri, birlesik, a13, durumlar, adres, setSecili, onAdres });
+  const { birlesik, a13, durumlar, secim, setSecili, durumBekleniyor } = secimDurumu;
+  useAdresSecimi({ slug, veri, birlesik, a13, durumlar, adres, setSecili, onAdres, bekle: durumBekleniyor });
+  // Bu filme yapılan yazımdan sonra (tahta, kurgu, oy…) şerit durumları gecikmeli tek okumayla tazelenir.
+  const udYenile = useUdTazeleme(slug, udHam.yenile, secim?.adim.id ?? null);
 
   /** Anahtarı (herhangi bir adres) kanonik biçime çevirip seçer ve yazar; `yerine` false ise geçmişe eklenir. */
   const secVeYaz = (anahtar: string, yerine: boolean) => {

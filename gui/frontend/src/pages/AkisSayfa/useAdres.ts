@@ -18,14 +18,19 @@ interface Girdi {
   adres: string;
   setSecili: (anahtar: string | null) => void;
   onAdres?: AdresYaz;
+  /** Üretim durumları bekleniyor (`useAdimSecimi.durumBekleniyor`, zaman aşımı dahil). */
+  bekle?: boolean;
 }
+
+/** Çözümü aşama/onay durumuna bağlı adresler: `besteci` Storyboard onaylıysa Skor, değilse Animatik (spec §6.4). */
+const DURUMA_BAGLI = new Set(['besteci', 'uretim:besteci']);
 
 /**
  * Adres değişince (ilk açılış, geri/ileri, sayfa içi bağlantı) eşleşen 13 adımı ve alt sekmeyi seçer. Her adres bir kez
  * uygulanır; arka plan yenilemesi (ve sonradan gelen `uretim-durum`) seçimi oynatmaz. Kanonik olmayan adres geçmişe
  * eklenmeden düzeltilir. İlk açılışta varsayılan adres seçime dokunmaz; sonradan varsayılana dönüşte seçim sıfırlanır.
  */
-export function useAdresSecimi({ slug, veri, birlesik, a13, durumlar, adres, setSecili, onAdres }: Girdi): void {
+export function useAdresSecimi({ slug, veri, birlesik, a13, durumlar, adres, setSecili, onAdres, bekle = false }: Girdi): void {
   const uygulanan = useRef<string | null>(null);
   const yaz = useRef(onAdres);
   yaz.current = onAdres;
@@ -34,6 +39,8 @@ export function useAdresSecimi({ slug, veri, birlesik, a13, durumlar, adres, set
   useEffect(() => { uygulanan.current = null; }, [slug]);
   useEffect(() => {
     if (!veri || a13.length === 0 || uygulanan.current === adres) return;
+    // Aşamalar gelmeden çözülürse yanlış adıma düşer ve adres de yanlış düzeltilir: durumlar gelince uygulanır.
+    if (bekle && DURUMA_BAGLI.has(adres)) return;
     const ilk = uygulanan.current === null;
     uygulanan.current = adres;
     const m = son.current;
@@ -45,5 +52,5 @@ export function useAdresSecimi({ slug, veri, birlesik, a13, durumlar, adres, set
     // Düzeltilen adres geri geldiğinde yeniden uygulanmaz (seçim zaten bu adımda).
     uygulanan.current = kanonik;
     yaz.current?.(kanonik, true);
-  }, [veri, a13, adres, setSecili]);
+  }, [veri, a13, adres, setSecili, bekle]);
 }

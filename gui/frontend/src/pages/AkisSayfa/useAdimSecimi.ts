@@ -27,6 +27,11 @@ export interface AdimSecimi {
   setSecili: (anahtar: string | null) => void;
   /** İlk seçim üretim durumları için bekliyor (en çok `BEKLEME_ZAMAN_ASIMI_MS`): çalışma alanı yer tutucu gösterir. */
   secimBekliyor: boolean;
+  /**
+   * Üretim durumları bekleniyor (rehber bitmiş, state yükleniyor; zaman aşımına kadar). Çözümü aşama/onay durumuna
+   * bağlı adresler (`besteci`) bu sürede uygulanmaz (`useAdresSecimi`).
+   */
+  durumBekleniyor: boolean;
 }
 
 export const BEKLEME_ZAMAN_ASIMI_MS = 4000;
@@ -72,5 +77,5 @@ export function useAdimSecimi(slug: string, veri: AkisSayfa | null, stages: GuiS
     if (veri && secili === null && !bekle && ilk) setSecili(ilk);
   }, [veri, secili, ilk, bekle]);
 
-  return { ...model, secim, setSecili, secimBekliyor };
+  return { ...model, secim, setSecili, secimBekliyor, durumBekleniyor: bekle };
 }

@@ -64,10 +64,21 @@ interface Durum { anahtar: string; veri: KolonVerisi; hatalar: Partial<Record<Ka
 
 const hataMetni = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+type Tazelik = (k: Kaynak) => string;
+
+/**
+ * Kaynağın tazelik anahtarı: `tick:film nesli`, kaynak nesli varsa (film dışı paylaşılan kuyruk yazımı) `:n` eki.
+ * Ek yalnız sıfırdan büyükken eklenir: yazım görmemiş kaynakların anahtarı değişmez.
+ */
+function tazelikYap(o: KolonOnbellegi, slug: string, tick: number): Tazelik {
+  const taban = `${tick}:${o.nesil(slug)}`;
+  return (k) => { const n = o.kaynakNesli(k); return n ? `${taban}:${n}` : taban; };
+}
+
 /** Önbellekte bu tazelikle bitmiş kaynaklardan anında durum (adım değişince boş kare ve yeniden istek yok). */
-function onbellektenDurum(o: KolonOnbellegi, slug: string, kaynaklar: ReadonlyArray<Kaynak>, tazelik: string, anahtar: string): Durum {
+function onbellektenDurum(o: KolonOnbellegi, slug: string, kaynaklar: ReadonlyArray<Kaynak>, tazelik: Tazelik, anahtar: string): Durum {
   return kaynaklar.reduce<Durum>((d, k) => {
-    const kayit = o.al(slug, k, tazelik);
+    const kayit = o.al(slug, k, tazelik(k));
     if (!kayit || !kayit.bitti) return { ...d, bekleyen: d.bekleyen + 1 };
     if (kayit.hata !== undefined) return { ...d, hatalar: { ...d.hatalar, [k]: kayit.hata } };
     return { ...d, veri: { ...d.veri, [k]: kayit.deger } };
@@ -88,25 +99,27 @@ export function useKolonVerisi(slug: string, kaynaklar: ReadonlyArray<Kaynak>, t
   const yerel = useRef<KolonOnbellegi | null>(null);
   if (!paylasilan && !yerel.current) yerel.current = onbellekOlustur();
   const onbellek = paylasilan ?? (yerel.current as KolonOnbellegi);
-  // Film nesli önbellektedir (yazım ve "Yeniden dene" artırır): kolonlar ve çekmece aynı tazelikte buluşur.
-  const tazelik = `${tick}:${onbellek.nesil(slug)}`;
+  // Film nesli ve kaynak nesli önbellektedir (yazım ve "Yeniden dene" artırır): kolonlar ve çekmece aynı tazelikte buluşur.
+  const tazelik = tazelikYap(onbellek, slug, tick);
+  const imza = kaynaklar.map(tazelik).join(',');
   const [durum, setDurum] = useState<Durum>(() => onbellektenDurum(onbellek, slug, kaynaklar, tazelik, anahtar));
   const nesil = useRef(0);
 
   useEffect(() => {
     const benim = ++nesil.current;
     const secilen = (liste ? liste.split(',') : []) as Kaynak[];
-    const taze = onbellektenDurum(onbellek, slug, secilen, tazelik, anahtar);
+    const tz = tazelikYap(onbellek, slug, tick);
+    const taze = onbellektenDurum(onbellek, slug, secilen, tz, anahtar);
     setDurum((d) => (d.anahtar === anahtar && taze.bekleyen > 0 ? birlestir(d, taze) : taze));
     const s = encodeURIComponent(slug);
     for (const k of secilen) {
-      if (onbellek.al(slug, k, tazelik)?.bitti) continue;
-      onbellek.getir(slug, k, tazelik, () => getir(k, s)).then(
+      if (onbellek.al(slug, k, tz(k))?.bitti) continue;
+      onbellek.getir(slug, k, tz(k), () => getir(k, s)).then(
         (v) => { if (nesil.current === benim) setDurum((d) => tamam(d, k, v)); },
         (e: unknown) => { if (nesil.current === benim) setDurum((d) => hatali(d, k, hataMetni(e))); },
       );
     }
-  }, [onbellek, slug, liste, anahtar, tazelik]);
+  }, [onbellek, slug, liste, anahtar, tick, imza]);
 
   const yenile = useCallback(() => { onbellek.bayatla(slug); setElle((n) => n + 1); }, [onbellek, slug]);
   const goster = durum.anahtar === anahtar ? durum : onbellektenDurum(onbellek, slug, kaynaklar, tazelik, anahtar);

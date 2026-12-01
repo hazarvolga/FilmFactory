@@ -18,6 +18,10 @@ export interface KolonOnbellegi {
   nesil: (slug: string) => number;
   /** Filmi bayat sayar (ortadaki ekranın yazımı, "Yeniden dene"): sonraki okuma her kaynağı yeniden çeker. */
   bayatla: (slug: string) => void;
+  /** Film dışı paylaşılan kaynağın nesli (`/api/queue`): yalnız o kaynağın tazelik anahtarına katılır. */
+  kaynakNesli: (kaynak: string) => number;
+  /** Paylaşılan kaynağı bütün filmler için bayat sayar (kuyruk yazımı); diğer kaynaklar yeniden çekilmez. */
+  kaynakBayatla: (kaynak: string) => void;
 }
 
 const hataMetni = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -30,6 +34,7 @@ const hataMetni = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function onbellekOlustur(): KolonOnbellegi {
   const kayitlar = new Map<string, OnbellekKaydi>();
   const nesiller = new Map<string, number>();
+  const kaynakNesilleri = new Map<string, number>();
   const anahtar = (slug: string, kaynak: string) => `${slug}|${kaynak}`;
   const gecerli = (k: OnbellekKaydi | undefined, tazelik: string) => k !== undefined && k.tazelik === tazelik && k.hata === undefined;
   return {
@@ -52,6 +57,8 @@ export function onbellekOlustur(): KolonOnbellegi {
     },
     nesil: (slug) => nesiller.get(slug) ?? 0,
     bayatla: (slug) => { nesiller.set(slug, (nesiller.get(slug) ?? 0) + 1); },
+    kaynakNesli: (kaynak) => kaynakNesilleri.get(kaynak) ?? 0,
+    kaynakBayatla: (kaynak) => { kaynakNesilleri.set(kaynak, (kaynakNesilleri.get(kaynak) ?? 0) + 1); },
   };
 }
 

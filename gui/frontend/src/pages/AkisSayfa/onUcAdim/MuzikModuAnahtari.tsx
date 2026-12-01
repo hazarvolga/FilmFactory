@@ -4,7 +4,7 @@ import { muzikModuYaz, type MuzikModu } from '../../../lib/uretimDurum';
 interface Props {
   slug: string;
   mod: MuzikModu;
-  /** Yazım başarılı: sayfa `uretim-durum`u yeniden okur. */
+  /** Yazım başarılı: sayfa `uretim-durum`u hemen (tek) okur. */
   onDegisti: () => void;
   notify: (msg: string) => void;
 }

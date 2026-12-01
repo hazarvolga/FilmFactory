@@ -35,4 +35,13 @@ describe('kolon önbelleği', () => {
     expect(o.nesil('f')).toBe(2);
     expect(o.nesil('g')).toBe(0);
   });
+
+  it('kaynakBayatla yalnız o kaynağın neslini artırır (film bağımsız); film nesli değişmez', () => {
+    const o = onbellekOlustur();
+    expect(o.kaynakNesli('queue')).toBe(0);
+    o.kaynakBayatla('queue');
+    expect(o.kaynakNesli('queue')).toBe(1);
+    expect(o.kaynakNesli('dailies')).toBe(0);
+    expect(o.nesil('f')).toBe(0);
+  });
 });

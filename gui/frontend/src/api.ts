@@ -55,18 +55,43 @@ export function yazimDinle(f: YazimDinleyici): () => void {
   return () => { yazimDinleyicileri.delete(f); };
 }
 
+const kuyrukDinleyicileri = new Set<() => void>();
+
+/**
+ * GPU kuyruğuna (`/api/queue…`: öğe ekleme/silme, temizleme) başarılı her yazımı dinler. Kuyruk film yolunda değildir,
+ * `yazimDinle` onu duymaz; kuyruğu okuyan kolonlar (Dailies "Gece GPU kuyruğu") bununla bayatlar. Dönen işlev aboneliği kaldırır.
+ */
+export function kuyrukYazimiDinle(f: () => void): () => void {
+  kuyrukDinleyicileri.add(f);
+  return () => { kuyrukDinleyicileri.delete(f); };
+}
+
 const FILM_YOLU = /^\/api\/projects\/([^/?#]+)\//;
+const KUYRUK_YOLU = /^\/api\/queue(?:[/?#]|$)/;
+
+function hepsineBildir<A extends unknown[]>(dinleyiciler: Set<(...a: A) => void>, ...a: A): void {
+  for (const f of [...dinleyiciler]) {
+    try { f(...a); } catch { /* bir dinleyicinin hatası yanıtı ve diğerlerini etkilemez */ }
+  }
+}
+
+/**
+ * `apiFetch`ten geçmeyen bir yazımı (ham `fetch` ile dosya yükleme) film dinleyicilerine elle duyurur: kolon önbelleği
+ * o filmi bayat sayar, sayfa `uretim-durum`u yeniden okur.
+ */
+export function filmYazimiDuyur(slug: string): void {
+  hepsineBildir(yazimDinleyicileri, slug);
+}
 
 function yazimBildir(url: string, method: string | undefined): void {
   const m = (method ?? 'GET').toUpperCase();
-  if (m === 'GET' || m === 'HEAD' || yazimDinleyicileri.size === 0) return;
+  if (m === 'GET' || m === 'HEAD') return;
+  if (KUYRUK_YOLU.test(url)) { hepsineBildir(kuyrukDinleyicileri); return; }
   const eslesme = FILM_YOLU.exec(url);
-  if (!eslesme) return;
+  if (!eslesme || yazimDinleyicileri.size === 0) return;
   let slug = eslesme[1];
   try { slug = decodeURIComponent(slug); } catch { /* bozuk kodlama: ham kimlik */ }
-  for (const f of [...yazimDinleyicileri]) {
-    try { f(slug); } catch { /* bir dinleyicinin hatası yanıtı ve diğerlerini etkilemez */ }
-  }
+  hepsineBildir(yazimDinleyicileri, slug);
 }
 
 export function mediaUrl(slug: string, relPath: string): string {

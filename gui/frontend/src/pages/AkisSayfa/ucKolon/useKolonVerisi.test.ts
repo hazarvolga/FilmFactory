@@ -95,4 +95,22 @@ describe('useKolonVerisi', () => {
     rerender({ t: 1 });
     expect(result.current.veri.storyboard).toEqual({ shots: [{ id: 'taze' }] });
   });
+
+  it('kuyruk yazımı (kaynakBayatla queue) bağlı Dailies kolonunda yalnız kuyruğu yeniden çeker, her film için', async () => {
+    const o = onbellekOlustur();
+    const sarmal = ({ children }: { children: ReactNode }) => createElement(KolonOnbellegiBaglami.Provider, { value: o }, children);
+    apiFetch.mockResolvedValue({ items: [] });
+    const a = renderHook(() => useKolonVerisi('f', ['dailies', 'queue'], 0), { wrapper: sarmal });
+    const b = renderHook(() => useKolonVerisi('g', ['queue'], 0), { wrapper: sarmal });
+    await waitFor(() => expect(a.result.current.yukleniyor).toBe(false));
+    await waitFor(() => expect(b.result.current.yukleniyor).toBe(false));
+    const kuyrukGet = () => apiFetch.mock.calls.filter(([u]) => u === '/api/queue').length;
+    const dailiesGet = () => apiFetch.mock.calls.filter(([u]) => String(u).endsWith('/dailies')).length;
+    expect([kuyrukGet(), dailiesGet()]).toEqual([2, 1]);
+    act(() => o.kaynakBayatla('queue'));
+    a.rerender();
+    b.rerender();
+    await waitFor(() => expect(kuyrukGet()).toBe(4));
+    expect(dailiesGet()).toBe(1);
+  });
 });

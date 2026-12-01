@@ -1109,11 +1109,15 @@ describe('Üretim adımları tek sayfada', () => {
       await git('Çekim');
       await screen.findByRole('region', { name: 'Çekim: bu adımın işi' });
       await waitFor(() => expect(sayim()['/api/projects/f/intent']).toBe(1));
-      await git('Dailies');
-      await waitFor(() => expect(sayim()['/api/queue']).toBe(1));
+      // Aynı tazelikte gidip gelmek (Çekim ↔ Kurgu; ikisi de dailies okur) yeniden çekmez. Dailies'ten çıkış ise
+      // ham yüklemeler yüzünden filmi bayatlatır (ayrı testte): gidiş-dönüş Dailies üzerinden yapılmaz.
+      await git('Kurgu');
+      await screen.findByRole('region', { name: 'Kurgu: bu adımın işi' });
+      await waitFor(() => expect(sayim()['/api/projects/f/edit']).toBe(1));
       await git('Çekim');
       await screen.findByRole('region', { name: 'Çekim: bu adımın işi' });
       await git('Dailies');
+      await waitFor(() => expect(sayim()['/api/queue']).toBe(1));
       const once = sayim();
       expect(Object.values(once).every((n) => n === 1)).toBe(true);
       // uretim-durum sayfa başına bir kez okunur: adımlar arası gezinme yeni GET göndermez.
@@ -1121,6 +1125,7 @@ describe('Üretim adımları tek sayfada', () => {
       const sol = await screen.findByRole('complementary', { name: 'Önceki adımdan gelen' });
       await userEvent.click(await within(sol).findByRole('button', { name: 'Çekmecede aç: sc01_sh01' }));
       await waitFor(() => expect(sayim()['/api/projects/f/edit']).toBe(1));
+      await new Promise((r) => setTimeout(r, 20));
       const acikken = sayim();
       await userEvent.click(await screen.findByRole('button', { name: 'Yeniden çek' }));
       await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
@@ -1136,12 +1141,12 @@ describe('Üretim adımları tek sayfada', () => {
       const okuma = (uc: string) => f.mock.calls.filter(([u, i]) => String(u) === `/api/projects/f/${uc}` && !(i as RequestInit | undefined)?.method).length;
       render(<AkisSayfaGorunumu slug="f" />);
       await menu();
-      await git('Dailies');
-      await screen.findByRole('region', { name: 'Dailies: bu adımın işi' });
+      await git('Çekim');
+      await screen.findByRole('region', { name: 'Çekim: bu adımın işi' });
       await waitFor(() => expect(okuma('dailies')).toBe(1));
       await git('Kurgu');
       await screen.findByRole('region', { name: 'Kurgu: bu adımın işi' });
-      await git('Dailies');
+      await git('Çekim');
       await new Promise((r) => setTimeout(r, 20));
       expect(okuma('dailies')).toBe(1);
       // DailiesView'in kendi oyu: apiFetch ile PATCH (ekran kodu değişmez, sayfa tiki değişmez).
@@ -1149,10 +1154,29 @@ describe('Üretim adımları tek sayfada', () => {
       await git('Kurgu');
       await screen.findByRole('region', { name: 'Kurgu: bu adımın işi' });
       await waitFor(() => expect(okuma('dailies')).toBe(2));
-      await git('Dailies');
+      await git('Çekim');
       await git('Kurgu');
       await new Promise((r) => setTimeout(r, 20));
       expect(okuma('dailies')).toBe(2);
+    });
+
+    it('Dailies\'ten çıkış (ham fetch yüklemeleri dinleyiciden geçmez): yazım olmasa da kolonlar dailies\'i yeniden okur ve uretim-durum bir kez tazelenir', async () => {
+      const f = stub(govde);
+      const okuma = (uc: string) => f.mock.calls.filter(([u, i]) => String(u) === `/api/projects/f/${uc}` && !(i as RequestInit | undefined)?.method).length;
+      render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await git('Dailies');
+      await screen.findByRole('region', { name: 'Dailies: bu adımın işi' });
+      await waitFor(() => expect(okuma('dailies')).toBe(1));
+      await new Promise((r) => setTimeout(r, 20));
+      const ud = okuma('uretim-durum');
+      await git('Kurgu');
+      await screen.findByRole('region', { name: 'Kurgu: bu adımın işi' });
+      await waitFor(() => expect(okuma('dailies')).toBe(2));
+      await waitFor(() => expect(okuma('uretim-durum')).toBe(ud + 1));
+      await new Promise((r) => setTimeout(r, 500));
+      expect(okuma('uretim-durum')).toBe(ud + 1);
+      expect(f.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method)).toEqual([]);
     });
 
     it('rehber bitmişken Çekim\'in alt eyleminde "Sıradaki adıma dön"', async () => {
@@ -1316,6 +1340,26 @@ describe('Başlık, alt eylem ve üst çubuk 13 adımı kapsar', () => {
     expect(screen.queryByTestId('arac-StoryboardView')).toBeNull();
   });
 
+  it.each([['TAMAM', 'skor', /^10 Skor/], ['BEKLIYOR', 'animatik', /^6 Animatik/]])(
+    '#/film/f/besteci state yüklenirken (null) çözülmez; storyboard %s gelince "%s" seçilir, adres geçmişe eklenmeden bir kez düzelir',
+    async (sb, kanonik, oge) => {
+      stub(() => ({ govde: HEPSI }));
+      const onAdres = vi.fn();
+      const { rerender } = render(<AkisSayfaGorunumu slug="f" adres="besteci" onAdres={onAdres} projectState={null} />);
+      await menu();
+      expect(onAdres).not.toHaveBeenCalled();
+      expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent('Yükleniyor…');
+      rerender(<AkisSayfaGorunumu slug="f" adres="besteci" onAdres={onAdres} projectState={stateOf({ storyboard: sb })} />);
+      await waitFor(() => expect(onAdres).toHaveBeenCalledWith(kanonik, true));
+      expect(onAdres).toHaveBeenCalledTimes(1);
+      expect(onAdres.mock.calls.some(([, yerine]) => yerine === false)).toBe(false);
+      expect(seciliAdim()).toMatch(oge);
+      // Arka plan yenilemesi ya da aynı adresin geri gelmesi yeniden düzeltmez.
+      rerender(<AkisSayfaGorunumu slug="f" adres={kanonik} onAdres={onAdres} projectState={stateOf({ storyboard: sb })} />);
+      expect(onAdres).toHaveBeenCalledTimes(1);
+      expect(seciliAdim()).toMatch(oge);
+    });
+
   it('state 4 sn içinde gelmezse seçim yedek adıma sabitlenir ve ekran açılır', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -1472,9 +1516,14 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     const once = sira();
     const grup = await screen.findByRole('radiogroup', { name: 'Müzik sırası' });
     expect(yazanlar(f)).toEqual([]);
+    const udOkuma = () => f.mock.calls.filter(([u]) => String(u).endsWith('/uretim-durum')).length;
+    const okumaOnce = udOkuma();
     await userEvent.click(within(grup).getByRole('radio', { name: /Picture-First/ }));
     await waitFor(() => expect(yazanlar(f)).toEqual(['PUT /api/projects/f/muzik-modu']));
     await waitFor(() => expect(within(grup).getByRole('radio', { name: /Picture-First/ })).toBeChecked());
     expect(sira()).toEqual(once);
+    // Tıklama tam bir okuma yapar (yazım dinleyicisinin gecikmeli okuması iptal edilir).
+    await new Promise((r) => setTimeout(r, 600));
+    expect(udOkuma()).toBe(okumaOnce + 1);
   });
 });

@@ -62,6 +62,17 @@ export function Serit13({ adimlar, durumlar, seciliId, simdiId, onSec }: Props) 
   const [odakId, setOdakId] = useState<string | null>(null);
   const dar = useDarEkran(640);
   const durak = odakId && kok.current?.querySelector(`[data-serit="${odakId}"]`) ? odakId : seciliId;
+  // Açılan fazın ilk öğesi: faz düğmesi kaybolunca odak body'ye düşmesin.
+  const [odaklanacak, setOdaklanacak] = useState<string | null>(null);
+  useEffect(() => {
+    if (!odaklanacak) return;
+    kok.current?.querySelector<HTMLButtonElement>(`[data-serit="${odaklanacak}"]`)?.focus();
+    setOdaklanacak(null);
+  }, [odaklanacak]);
+  const ac = (p: Extract<Parca, { tur: 'faz' }>) => {
+    setAcilan([...acilan, p.faz]);
+    setOdaklanacak(p.adimlar[0]?.id ?? null);
+  };
 
   useEffect(() => {
     const s = kok.current?.querySelector<HTMLElement>('button[aria-current="step"]');
@@ -84,7 +95,7 @@ export function Serit13({ adimlar, durumlar, seciliId, simdiId, onSec }: Props) 
         if (kapali(p)) {
           const id = `faz:${p.faz}`;
           return <KapaliFaz key={p.faz} ad={ad} biten={p.adimlar.filter((a) => BITTI.has(durumlar[a.id]?.durum ?? 'bos')).length}
-            toplam={p.adimlar.length} id={id} odak={durak === id} onOdak={setOdakId} onAc={() => setAcilan([...acilan, p.faz])} />;
+            toplam={p.adimlar.length} id={id} odak={durak === id} onOdak={setOdakId} onAc={() => ac(p)} />;
         }
         return (
           <div key={p.faz} className="akis-serit13-faz" role="group" aria-label={ad}>

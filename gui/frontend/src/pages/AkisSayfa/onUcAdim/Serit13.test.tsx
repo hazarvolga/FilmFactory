@@ -67,6 +67,16 @@ describe('Serit13', () => {
     expect(within(nav).getByRole('button', { name: /^2 Senaryo/ })).toBeInTheDocument();
   });
 
+  it('kapalı faz açılınca odak o fazın ilk öğesine taşınır (body\'ye düşmez) ve roving durağı odur', async () => {
+    const { nav } = ciz('cekim', {}, HEPSI);
+    const dugme = within(within(nav).getByRole('group', { name: 'Geliştirme' })).getByRole('button');
+    dugme.focus();
+    await userEvent.keyboard('{Enter}');
+    const brief = within(nav).getByRole('button', { name: /^1 Brief/ });
+    expect(brief).toHaveFocus();
+    expect(brief).toHaveAttribute('tabindex', '0');
+  });
+
   it('seçili adımı içeren faz hep açıktır', () => {
     const { nav } = ciz('brief', {}, HEPSI);
     expect(within(nav).getByRole('button', { name: /^1 Brief/ })).toHaveAttribute('aria-current', 'step');
