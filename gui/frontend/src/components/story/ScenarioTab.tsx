@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api';
-import { DURUM_ETIKET, durumClass, type Scene, type Story, type Suggestion } from '../../lib/story';
+import { DURUM_ETIKET, durumClass, yapisalMi, type Scene, type Story, type Suggestion } from '../../lib/story';
 import { AutoText } from '../AutoText';
 import { HazirlikOzeti, PlanCipleri, usePlanHazirlik } from './PlanHazirlik';
 import { SahneZenginlestir } from './SahneZenginlestir';
@@ -30,7 +30,8 @@ export function ScenarioTab({ slug, story, apply, notify, onAddEntity }: Props) 
 
   const dirty = JSON.stringify(scenes) !== JSON.stringify(story.sahneler);
   const d = story.senaryo.durum;
-  const sinOk = story.sinopsis.durum === 'onayli';
+  // Backend (hikaye.py _onayli_sinopsis): doğrudan yolda (plan listesi/tam senaryo) sinopsis onayı aranmaz.
+  const sinOk = yapisalMi(story.anlatim_tur?.tur) || story.sinopsis.durum === 'onayli';
   const run = async (key: string, fn: () => Promise<Story>, ok: string) => {
     setBusy(key);
     try { apply(await fn()); notify(ok); } catch (err: unknown) { notify(err instanceof Error ? err.message : 'İşlem başarısız'); } finally { setBusy(null); }
