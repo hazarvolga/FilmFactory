@@ -51,6 +51,19 @@ describe('akisSayfa.css gömülü araçlara sızmaz', () => {
     expect(k).toMatch(/position:\s*relative/);
   });
 
+  it('üç kolon ızgarası orta kolonu minmax(0, 1fr) ile esnetir; orta min-width 0', () => {
+    const k = CSS.match(/\.akis-uk\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(k).toMatch(/grid-template-columns:[^;]*minmax\(0,\s*1fr\)/);
+    const orta = CSS.match(/\.akis-uk-orta\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(orta).toMatch(/min-width:\s*0/);
+  });
+
+  it('979 px ve altında üç kolon tek kolona iner', () => {
+    const blok = CSS.match(/@media \(max-width: 979px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const k = blok.match(/\.akis-uk\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(k).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;/);
+  });
+
   it('onay eylem satırı dar ekranda alt satıra kayar (flex-wrap, gap)', () => {
     const k = CSS.match(/\.akis-onay-eylem\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(k).toMatch(/flex-wrap:\s*wrap/);

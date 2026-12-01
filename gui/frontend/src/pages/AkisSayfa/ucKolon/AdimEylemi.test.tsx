@@ -1,0 +1,47 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { AdimEylemi } from './AdimEylemi';
+import type { AdimEylemTanimi } from './kolonTipleri';
+
+const DEVAM: AdimEylemTanimi = { metin: 'Devam → 8 Dailies', tur: 'devam', hedefId: 'dailies', devreDisi: false, neden: null };
+
+describe('AdimEylemi', () => {
+  it('devam: düğme hedefi seçer', async () => {
+    const onSec = vi.fn();
+    render(<AdimEylemi tanim={DEVAM} geri={null} donus={null} onSec={onSec} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Devam → 8 Dailies' }));
+    expect(onSec).toHaveBeenCalledWith('dailies');
+  });
+
+  it('devre dışı: düğme disabled ve neden yanında yazar', () => {
+    render(<AdimEylemi tanim={{ ...DEVAM, devreDisi: true, neden: 'Henüz take yok' }} geri={null} donus={null} onSec={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Devam → 8 Dailies' })).toBeDisabled();
+    expect(screen.getByText('Henüz take yok')).toBeVisible();
+  });
+
+  it('onay: tıklama onOnayOdak çağırır, onSec çağırmaz', async () => {
+    const onSec = vi.fn();
+    const onOnayOdak = vi.fn();
+    render(<AdimEylemi tanim={{ ...DEVAM, tur: 'onay', metin: 'Onayla → 3 Look' }} geri={null} donus={null} onSec={onSec} onOnayOdak={onOnayOdak} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Onayla → 3 Look' }));
+    expect(onOnayOdak).toHaveBeenCalledTimes(1);
+    expect(onSec).not.toHaveBeenCalled();
+  });
+
+  it('geri ve dönüş düğmeleri', async () => {
+    const onSec = vi.fn();
+    render(<AdimEylemi tanim={DEVAM} geri={{ id: 'animatik', ad: '6 Animatik' }} donus={{ id: 'temel', ad: 'Temel bilgiler' }} onSec={onSec} />);
+    await userEvent.click(screen.getByRole('button', { name: '← Geri: 6 Animatik' }));
+    expect(onSec).toHaveBeenCalledWith('animatik');
+    await userEvent.click(screen.getByRole('button', { name: 'Şimdiki adıma dön: Temel bilgiler' }));
+    expect(onSec).toHaveBeenCalledWith('temel');
+  });
+
+  it('hedefId null iken düğme hiçbir şey seçmez', async () => {
+    const onSec = vi.fn();
+    render(<AdimEylemi tanim={{ ...DEVAM, hedefId: null, metin: 'Film teslime hazır' }} geri={null} donus={null} onSec={onSec} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Film teslime hazır' }));
+    expect(onSec).not.toHaveBeenCalled();
+  });
+});
