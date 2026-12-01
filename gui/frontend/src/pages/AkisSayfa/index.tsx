@@ -133,7 +133,7 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
           <p className="akis-serit s-eskimis" role="alert">Güncel durum alınamadı: {hata}. Son bilinen durum gösteriliyor.</p>
         )}
         <CalismaAlani slug={slug} adim={adim} simdi={simdi} sekmeAdlari={sekmeAdlari} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
-          notify={notify} refreshTick={refreshTick} onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} />
+          notify={notify} refreshTick={refreshTick} onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }} />
       </div>
       {yonlendirme && (
         <div className="akis-serit s-yapildi akis-yonlendirme" role="status" data-testid="akis-yonlendirme">

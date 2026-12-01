@@ -136,7 +136,11 @@ class GPUJobCoordinator:
         elapsed = elapsed_s if elapsed_s is not None else (int(time.time() - self.started_at) if self.started_at else 0)
         return HTTPException(
             status_code=409,
-            detail=f"Yerel AI/GPU motoru şu anda meşgul: {active_label} ({elapsed} sn). Bitince tekrar deneyin.",
+            detail=(
+                f"Yerel AI/GPU motoru meşgul: {active_label} ({elapsed} sn). "
+                "Otomatik yeniden denenmez; iş bitince aynı düğmeye tekrar basın. "
+                "Kimin başlattığını ve kuyruğu 'Arka plan işleri' penceresinde görebilirsiniz."
+            ),
         )
 
     def current_status(self) -> dict[str, Any]:

@@ -404,6 +404,33 @@ describe('Eylem sonrası yönlendirme: veriye bağlılık', () => {
   });
 });
 
+describe('GPU meşgul (409) bandı', () => {
+  const MESGUL = "Yerel AI/GPU motoru meşgul: Kadro önizleme: amat-7 (24 sn). Otomatik yeniden denenmez; iş bitince aynı düğmeye tekrar basın. Kimin başlattığını ve kuyruğu 'Arka plan işleri' penceresinde görebilirsiniz.";
+  const akisGet = (f: ReturnType<typeof stub>) => f.mock.calls.filter(([u, i]) => String(u).endsWith('/akis-sayfa') && !(i as RequestInit | undefined)?.method).length;
+
+  it('onay 409 alırsa bant görünür, otomatik yeniden deneme olmaz, Yenile tam bir çekim yapar', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const f = stub((_u, init) => (init?.method === 'POST' ? { ok: false, status: 409, govde: { detail: MESGUL } } : { govde: SAYFA }));
+      render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      const bant = await screen.findByRole('status', { name: 'GPU meşgul' });
+      expect(bant).toHaveTextContent('GPU meşgul: Kadro önizleme: amat-7, 24 sn.');
+      expect(screen.queryByText(/Otomatik yeniden denenmez/)).toBeNull();
+      const toplam = f.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+      expect(f.mock.calls.length).toBe(toplam);
+      const once = akisGet(f);
+      await userEvent.click(screen.getByRole('button', { name: 'Yenile' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+      expect(akisGet(f)).toBe(once + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('Akış tek sayfa rotası', () => {
   const ws = (stage: string) => render(<FilmWorkspace slug="f" stage={stage} onStage={vi.fn()} telemetry={null}
     notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);

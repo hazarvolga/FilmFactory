@@ -10,6 +10,15 @@ export function isBusyConflictError(err: unknown): err is ApiError {
   return err instanceof ApiError && err.status === 409;
 }
 
+const BUSY_DESEN = /(?:şu anda )?meşgul: (.+) \((\d+) sn\)/;
+
+/** 409 meşgul iletisinden etiket ve süreyi çözer (eski "şu anda meşgul" metni de); çözemezse null. */
+export function busyAyrintisi(err: unknown): { etiket: string; sn: number } | null {
+  if (!isBusyConflictError(err)) return null;
+  const m = BUSY_DESEN.exec(err.message);
+  return m ? { etiket: m[1], sn: Number(m[2]) } : null;
+}
+
 export async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     headers: {

@@ -1,18 +1,22 @@
 import { useState, type FormEvent } from 'react';
+import { busyAyrintisi } from '../../api';
+import { BusyBandi } from './BusyBandi';
 import type { SayfaAdim } from '../../lib/akisSayfa';
 
 interface Props {
   adim: SayfaAdim;
   onAc: (neden: string) => Promise<void>;
+  onYenile?: () => void;
 }
 
 const hataMetni = (e: unknown) => (e instanceof Error ? e.message : 'Kilit açılamadı.');
 
 /** Sırada adımın yumuşak kilidi: gerekçe zorunlu; sert kapı adımı bu yolla açılamaz. */
-export function KilitAcma({ adim, onAc }: Props) {
+export function KilitAcma({ adim, onAc, onYenile }: Props) {
   const [acik, setAcik] = useState(false);
   const [neden, setNeden] = useState('');
   const [hata, setHata] = useState<string | null>(null);
+  const [mesgul, setMesgul] = useState<{ etiket: string; sn: number } | null>(null);
   const [gonderiliyor, setGonderiliyor] = useState(false);
 
   if (adim.sert_kapi) {
@@ -33,10 +37,12 @@ export function KilitAcma({ adim, onAc }: Props) {
     if (!temiz) { setHata('Kilidi açmak için bir gerekçe yazın.'); return; }
     setGonderiliyor(true);
     setHata(null);
+    setMesgul(null);
     try {
       await onAc(temiz);
     } catch (err: unknown) {
-      setHata(hataMetni(err));
+      const b = busyAyrintisi(err);
+      if (b) setMesgul(b); else setHata(hataMetni(err));
     } finally {
       setGonderiliyor(false);
     }
@@ -49,6 +55,7 @@ export function KilitAcma({ adim, onAc }: Props) {
         onChange={(e) => setNeden(e.target.value)} placeholder="Örn. sahneleri önceden görmek istiyorum" />
       <button type="submit" className="akis-dugme akis-dugme-ana" disabled={gonderiliyor}>Gerekçeyle aç</button>
       <button type="button" className="akis-dugme" onClick={() => { setAcik(false); setHata(null); }}>Vazgeç</button>
+      {mesgul && <BusyBandi {...mesgul} onYenile={() => onYenile?.()} />}
       {hata && <p className="akis-hata" role="alert">{hata}</p>}
     </form>
   );

@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { busyAyrintisi } from '../../api';
+import { BusyBandi } from './BusyBandi';
 import { akisOnayVer, type SayfaAdim } from '../../lib/akisSayfa';
 
 interface Props {
@@ -7,6 +9,8 @@ interface Props {
   /** Şimdiki adım; seçili adım sıradaysa "Önce: ..." nedeninde gösterilir. */
   simdi?: SayfaAdim | null;
   onOnaylandi: () => void;
+  /** GPU meşgul bandındaki "Yenile" için; yalnız tıklamayla çağrılır. */
+  onYenile?: () => void;
 }
 
 const ACIKLAMA: Record<string, string> = {
@@ -21,10 +25,11 @@ function hataMetni(e: unknown): string {
 }
 
 /** Yönetmen kararı kutusu: neyi onayladığınız, görünür not, "not yok" uyarısı; onay yalnız tıklamayla. */
-export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi }: Props) {
+export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile }: Props) {
   const [not, setNot] = useState('');
   const [calisiyor, setCalisiyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
+  const [mesgul, setMesgul] = useState<{ etiket: string; sn: number } | null>(null);
   const [yeniden, setYeniden] = useState(false);
   const surer = useRef(false);
   const aciklama = ACIKLAMA[adim.id];
@@ -37,13 +42,15 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi }: Props) {
     surer.current = true;
     setCalisiyor(true);
     setHata(null);
+    setMesgul(null);
     try {
       await akisOnayVer(slug, adim.id, not.trim());
       setNot('');
       setYeniden(false);
       onOnaylandi();
     } catch (e) {
-      setHata(hataMetni(e));
+      const b = busyAyrintisi(e);
+      if (b) setMesgul(b); else setHata(hataMetni(e));
     } finally {
       surer.current = false;
       setCalisiyor(false);
@@ -67,6 +74,7 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi }: Props) {
         <textarea rows={3} value={not} onChange={(e) => setNot(e.target.value)} />
       </label>
       {not.trim() === '' && <p className="akis-onay-uyari" role="status">Not yok: onay notsuz kaydedilir.</p>}
+      {mesgul && <BusyBandi {...mesgul} onYenile={() => onYenile?.()} />}
       {hata && <p className="akis-hata" role="alert">{hata}</p>}
       <div className="akis-onay-eylem">
         <button type="button" className="akis-dugme akis-dugme-ana" disabled={calisiyor || sirada} onClick={() => { void onayla(); }}>Onayla</button>

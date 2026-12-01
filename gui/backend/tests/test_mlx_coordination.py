@@ -93,8 +93,11 @@ def test_gpu_holder_fails_fast_with_409_even_when_wait_timeout_positive(monkeypa
     elapsed, exc = asyncio.run(_run())
     assert exc.status_code == 409
     assert elapsed < 0.5  # must fail fast, never sleep 5s
-    assert "Yerel AI/GPU motoru şu anda meşgul: MiniMax H3 Cekim: demo" in exc.detail
-    assert "Bitince tekrar deneyin." in exc.detail
+    assert exc.status_code == 409
+    assert exc.detail.startswith("Yerel AI/GPU motoru meşgul: MiniMax H3 Cekim: demo (")
+    assert " sn). Otomatik yeniden denenmez; iş bitince aynı düğmeye tekrar basın. " in exc.detail
+    assert exc.detail.endswith("Kimin başlattığını ve kuyruğu 'Arka plan işleri' penceresinde görebilirsiniz.")
+    assert "Bitince tekrar deneyin" not in exc.detail
 
 
 def test_mlx_holder_times_out_with_409_when_wait_expires(monkeypatch: pytest.MonkeyPatch):

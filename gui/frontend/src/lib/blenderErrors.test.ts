@@ -8,6 +8,12 @@ describe('describeBlenderError', () => {
     expect(r.busy).toBe(true);
     expect(r.message).toContain('GPU meşgul');
   });
+  it('sunucunun uzun meşgul iletisini tekrarlamadan olduğu gibi gösterir', () => {
+    const m = "Yerel AI/GPU motoru meşgul: Kadro önizleme (12 sn). Otomatik yeniden denenmez; iş bitince aynı düğmeye tekrar basın.";
+    const r = describeBlenderError(new ApiError(409, m), 'x');
+    expect(r).toEqual({ busy: true, message: m });
+    expect(r.message).not.toContain('Bitince tekrar deneyin');
+  });
   it('diğer hatalarda mesajı korur', () => {
     const r = describeBlenderError(new ApiError(400, 'Gecersiz mekan'), 'x');
     expect(r).toEqual({ busy: false, message: 'Gecersiz mekan' });

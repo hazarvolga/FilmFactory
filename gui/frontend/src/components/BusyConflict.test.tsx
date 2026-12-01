@@ -5,7 +5,7 @@ import { AutopilotBar } from './AutopilotBar';
 import { ContinuitySuggest } from './ContinuitySuggest';
 import type { OtoStatus } from '../types';
 
-const BUSY_409_MSG = 'Yerel AI/GPU motoru şu anda meşgul: Süreklilik önerisi (14 sn). Bitince tekrar deneyin.';
+const BUSY_409_MSG = 'Yerel AI/GPU motoru meşgul: Süreklilik önerisi (14 sn). Otomatik yeniden denenmez; iş bitince aynı düğmeye tekrar basın. Kimin başlattığını ve kuyruğu \'Arka plan işleri\' penceresinde görebilirsiniz.';
 
 function makeOtoStatus(overrides: Partial<OtoStatus> = {}): OtoStatus {
   return {

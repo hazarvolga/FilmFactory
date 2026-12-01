@@ -121,7 +121,7 @@ describe('SSE EventSource abonelik temizliği', () => {
   });
 
   it('useConfirmedJob 409 Conflict aldığında busyNotice alanını doldurur ve temizleyebilir', async () => {
-    const detail = 'Yerel AI/GPU motoru şu anda meşgul: MiniMax H3 Çekim (22 sn). Bitince tekrar deneyin.';
+    const detail = 'Yerel AI/GPU motoru meşgul: MiniMax H3 Çekim (22 sn). Otomatik yeniden denenmez; iş bitince aynı düğmeye tekrar basın. Kimin başlattığını ve kuyruğu \'Arka plan işleri\' penceresinde görebilirsiniz.';
     const notify = vi.fn();
     vi.stubGlobal(
       'fetch',
