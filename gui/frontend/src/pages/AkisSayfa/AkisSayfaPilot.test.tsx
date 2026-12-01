@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PILOT_STORAGE_KEY } from '../../lib/pilotPref';
@@ -153,11 +153,13 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await screen.findByTestId('arac-StoryboardView');
     await new Promise((r) => setTimeout(r, 50));
     const once = sayfaOkumalari(f);
+    const tickOnce = Number(pilotProplari[pilotProplari.length - 1].refreshTick);
     // Sayfa okumaları 5 sn'de bir sınırlıdır: pencere dolmuş gibi saati ileri al.
     const simdiMs = Date.now();
     const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(simdiMs + 6000);
     await userEvent.click(screen.getByRole('button', { name: 'durum-degisti' }));
     await waitFor(() => expect(sayfaOkumalari(f)).toBe(once + 1));
+    expect(Number(pilotProplari[pilotProplari.length - 1].refreshTick)).toBeGreaterThan(tickOnce);
     await new Promise((r) => setTimeout(r, 100));
     expect(sayfaOkumalari(f)).toBe(once + 1);
     dateSpy.mockRestore();
@@ -171,5 +173,23 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await userEvent.click(screen.getByRole('button', { name: 'git-storyboard' }));
     await userEvent.click(screen.getByRole('button', { name: 'git-brief' }));
     expect(yazmalar(f)).toEqual([]);
+  });
+
+  it('önceden yakalanan onNavigateStage kararlıdır ve güncel adım verisiyle karar verir', async () => {
+    const f = stub();
+    ac();
+    await screen.findByTestId('pilot');
+    const eski = pilotProplari[0].onNavigateStage as (s: string) => void;
+    await userEvent.click(screen.getByRole('button', { name: 'git-brief' }));
+    await waitFor(() => expect(seciliAd()).toContain('Ad anlatim'));
+    expect(new Set(pilotProplari.map((p) => p.onNavigateStage)).size).toBe(1);
+    // Veri değişir: anlatim yapıldı, hiçbir brief adımı kalmadı; doğru hedef ilk brief adımı (temel) olur.
+    durumlar = { anlatim: 'yapildi' };
+    const once = sayfaOkumalari(f);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6000);
+    await userEvent.click(screen.getByRole('button', { name: 'durum-degisti' }));
+    await waitFor(() => expect(sayfaOkumalari(f)).toBe(once + 1));
+    await waitFor(() => { act(() => eski('brief')); expect(seciliAd()).toContain('Ad temel'); });
+    vi.restoreAllMocks();
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { akisKilitKapat, akisKilitTemizle, akisKilitYaz, useAkisSayfa, type AkisSayfa } from '../../lib/akisSayfa';
 import { AdimMenusu } from './AdimMenusu';
 import { AksiyonCubugu } from './AksiyonCubugu';
@@ -67,6 +67,9 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   const [yonlendirme, setYonlendirme] = useState<Yonlendirme | null>(null);
   const veriRef = useRef<AkisSayfa | null>(null);
   const seciliRef = useRef<string | null>(null);
+  // AutopilotBar iş aboneliğinden dakikalar sonra çağırabilir: kararlı sarmalayıcı hep güncel pilotGit'i çağırır.
+  const pilotGitRef = useRef<(sekme: string) => void>(() => undefined);
+  const pilotGitKararli = useCallback((sekme: string) => pilotGitRef.current(sekme), []);
   const slugRef = useRef(slug);
   slugRef.current = slug;
   veriRef.current = veri;
@@ -124,6 +127,7 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
     if (id === null) notify(`Pilot hedefi bu sayfada bulunamadı: ${sekme}`);
     else sec(id);
   };
+  pilotGitRef.current = pilotGit;
 
   /** PUT sonucu yalnız istek başladığındaki film hâlâ açıksa uygulanır (s = istekten önce yakalanan slug). */
   const kilitSonrasi = async (s: string, yeni: AkisSayfa) => {
@@ -158,7 +162,7 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
         onDurumYenile={onDurumYenile} durumYenileniyor={durumYenileniyor} onFinderAc={onFinderAc}
         pilotGoster={pilotGoster} onPilotGosterDegis={onPilotGosterDegis} />
       <AdimMenusu adimlar={adimlar} seciliId={adim.id} onSec={sec} />
-      {pilotGoster && pilot && <div className="akis-pilot">{pilot(pilotGit)}</div>}
+      {pilotGoster && pilot && <div className="akis-pilot">{pilot(pilotGitKararli)}</div>}
       <BaslikSatiri adim={adim} sira={sira + 1} toplam={adimlar.length} simdiMi={adim.id === veri.simdi} />
       <div className="akis-kaydirma">
         {hazirlik && durumDegisti && gelen && (
