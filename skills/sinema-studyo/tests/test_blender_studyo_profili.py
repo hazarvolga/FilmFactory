@@ -37,8 +37,8 @@ def test_master_set_studyo_profilinde_yumusak_notr_isik_ve_acik_fon_kurar(tmp_pa
     spec = bsk.master_set_spec_kur(_film(tmp_path, STUDYO_DNA), "studio_space")
     assert spec["profil"] == "studyo_aydinlik" and spec["gece"] is False
     assert spec["hdri_path"] is None and spec["world"]["hdri_path"] is None
-    assert min(spec["world"]["bg_color"]) >= 0.7 and spec["world"]["strength"] >= 1.0       # acik, notr fon
-    assert spec["zemin_rgba"][0] >= 0.5                                                     # acik zemin (koyu arazi degil)
+    assert min(spec["world"]["bg_color"]) >= 0.7 and 0.8 <= spec["world"]["strength"] <= 1.0   # acik, notr fon
+    assert 0.35 <= spec["zemin_rgba"][0] <= 0.55                                            # acik ama beyaza kirpilmayan zemin (koyu arazi de degil)
     adlar = {i["name"] for i in spec["lights"]}
     assert "MasterKey_Sun" not in adlar and any(a.startswith("StudioKey") for a in adlar)  # sert gunes yok, yumusak isik kutusu
     for i in spec["lights"]:
@@ -49,7 +49,7 @@ def test_master_set_studyo_profilinde_yumusak_notr_isik_ve_acik_fon_kurar(tmp_pa
 
 def test_plan_sahnesi_studyo_profili_acik_zemin_ve_notr_yumusak_plan_isigi(tmp_path):
     spec = bsk.plan_sahnesi_spec_kur(_film(tmp_path, STUDYO_DNA), "sc01_sh01")
-    assert spec["profil"] == "studyo_aydinlik" and spec["zemin_rgba"][0] >= 0.5
+    assert spec["profil"] == "studyo_aydinlik" and 0.35 <= spec["zemin_rgba"][0] <= 0.55
     assert min(spec["world"]["bg_color"]) >= 0.7
     sl = spec["shot_lights"][0]
     assert sl["type"] == "AREA" and sl["size"] >= 3.0 and max(sl["color"]) - min(sl["color"]) <= 0.08

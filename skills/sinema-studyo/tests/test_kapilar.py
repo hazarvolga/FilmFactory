@@ -644,3 +644,51 @@ def test_bilinmeyen_plan_turlu_kart_kapilari_cokertmez(tmp_path):
     assert _kapi.niyet_durumlari(film) == {"a": "eksik"}
     assert _kapi.bitis_karesi_sorunu(film) == ""
     assert "işaretlenmemiş" in _kapi.kesilemez_sorunu(film, [{"shot": "a", "take": "t1", "giris": 0, "cikis": 24}], 24)
+
+
+# ---------------------------------------------------------------- istege bagli niyet onayi (Blender/kod planlari)
+def _blender_plani(film, shot_id):
+    yol = _niyet.shotlist_yolu(film)
+    veri = _ortak.json_oku(yol)
+    veri["shots"] = [{**s, "engine": "blender"} if s.get("id") == shot_id else s for s in veri["shots"]]
+    _ortak.json_yaz(yol, veri)
+
+
+def test_blender_plani_niyet_kapisinda_yok_sayilir_ama_istege_bagli_durumu_vardir(tmp_path):
+    film = _film26(tmp_path, shots=["a", "b"])
+    _kartla(film, "a", DARBE)
+    _blender_plani(film, "a")
+    assert "a" not in _kapi.niyet_durumlari(film) and "b" in _kapi.niyet_durumlari(film)
+    assert _kapi.niyet_istege_bagli_durumlari(film) == {"a": "onaysiz"}
+
+
+def test_blender_plani_niyeti_yonetmen_sozuyle_istege_bagli_onaylanir_kapi_degismez(tmp_path):
+    film = _film26(tmp_path, shots=["a"])
+    _kartla(film, "a", DARBE)
+    _blender_plani(film, "a")
+    assert _kapi.niyet_sorunu(film) == ""
+    assert onay.ver_niyet(film, "a", "Plan niyetlerini de onaylıyorum.") == ""
+    kayit = _kapi.onay_oku(film)["onaylar"]["niyet"]["a"]
+    assert kayit["not"] == "Plan niyetlerini de onaylıyorum." and kayit["kaynak"] == "yonetmen"
+    assert _kapi.niyet_istege_bagli_durumlari(film)["a"] == "ok"
+    assert _kapi.niyet_sorunu(film) == "" and _kapi.niyet_durumlari(film) == {}
+    _kartla(film, "a", {**DARBE, "asil_an": "başka an"})
+    assert _kapi.niyet_istege_bagli_durumlari(film)["a"] == "bayat"
+    assert _kapi.niyet_sorunu(film) == ""
+
+
+def test_blender_plani_istege_bagli_onay_sozsuz_ve_kartsiz_reddedilir(tmp_path):
+    film = _film26(tmp_path, shots=["a", "b"])
+    _kartla(film, "a", DARBE)
+    _blender_plani(film, "a")
+    _blender_plani(film, "b")
+    assert onay.ver_niyet(film, "a", " ")
+    assert onay.ver_niyet(film, "b", "evet")
+    assert "niyet" not in _kapi.onay_oku(film)["onaylar"]
+
+
+def test_h3_plani_niyet_kapisi_ayni_kalir(tmp_path):
+    film = _film26(tmp_path, shots=["a"])
+    _kartla(film, "a", DARBE)
+    assert _kapi.niyet_istege_bagli_durumlari(film) == {}
+    assert _kapi.niyet_durumlari(film) == {"a": "onaysiz"} and _kapi.niyet_sorunu(film)

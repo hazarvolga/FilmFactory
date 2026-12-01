@@ -117,7 +117,8 @@ async def intent_overview(slug: str) -> dict[str, Any]:
     validate_slug(slug)
     cards = {c["id"]: c for c in await _niyet_json(["goster", film_arg(slug)])}
     approvals = await read_approvals(slug)
-    states = approvals.get("niyet", {}) or {}
+    # H3 olmayan planlarin istege bagli niyet onayi yalniz gosterim icindir; kapi durumunu etkilemez.
+    states = {**(approvals.get("niyet_istege_bagli", {}) or {}), **(approvals.get("niyet", {}) or {})}
     shotlist, two_frame = _shotlist(slug), _two_frame_types()
     shots = []
     sirali = [s for s in shotlist.get("shots", []) if s.get("id")]

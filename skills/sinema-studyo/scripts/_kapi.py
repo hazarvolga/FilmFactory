@@ -164,27 +164,38 @@ def _planlar(film):
     return _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []}).get("shots", [])
 
 
+def _niyet_plan_durumu(kayit, s):
+    kart = s.get("niyet")
+    if not kart:
+        return "yok"
+    if _tarif.eksik_soru(kart):
+        return "eksik"
+    if s["id"] not in kayit:
+        return "onaysiz"
+    return "ok" if kayit[s["id"]].get("ozet") == _niyet.icerik_ozeti(kart) else "bayat"
+
+
+def _h3_plan_mi(s):
+    return str(s.get("engine") or "h3").strip().lower() == "h3"
+
+
 def niyet_durumlari(film):
     """Plan basina 'yok' | 'eksik' | 'onaysiz' | 'bayat' | 'ok'. Hat 2.6 oncesi filmde bos sozluk."""
     if not zorunlu_mu(film, en_az=NIYET_SURUM):
         return {}
     kayit = onay_oku(film)["onaylar"].get("niyet", {})
-    durum = {}
-    for s in _planlar(film):
-        # Kodla uretilen (h3 olmayan) planda niyet karti yapay zeka keyframe isteminin girdisidir; kart ve onay istenmez
-        # (otomatik pilotun niyet adimi da yalniz h3 planlarina kart yazar, yoksa kod planli film storyboard kapisini hic gecemezdi).
-        if str(s.get("engine") or "h3").strip().lower() != "h3":
-            continue
-        kart = s.get("niyet")
-        if not kart:
-            durum[s["id"]] = "yok"
-        elif _tarif.eksik_soru(kart):
-            durum[s["id"]] = "eksik"
-        elif s["id"] not in kayit:
-            durum[s["id"]] = "onaysiz"
-        else:
-            durum[s["id"]] = "ok" if kayit[s["id"]].get("ozet") == _niyet.icerik_ozeti(kart) else "bayat"
-    return durum
+    # Kodla uretilen (h3 olmayan) planda niyet karti yapay zeka keyframe isteminin girdisidir; kart ve onay istenmez
+    # (otomatik pilotun niyet adimi da yalniz h3 planlarina kart yazar, yoksa kod planli film storyboard kapisini hic gecemezdi).
+    return {s["id"]: _niyet_plan_durumu(kayit, s) for s in _planlar(film) if _h3_plan_mi(s)}
+
+
+def niyet_istege_bagli_durumlari(film):
+    """H3 olmayan (Blender/kod) planlarda yonetmen isterse verdigi niyet onayinin durumu. Kapiyi ETKILEMEZ:
+    yalniz gosterim ve kayit icindir. Karti olmayan plan icin 'yok'."""
+    if not zorunlu_mu(film, en_az=NIYET_SURUM):
+        return {}
+    kayit = onay_oku(film)["onaylar"].get("niyet", {})
+    return {s["id"]: _niyet_plan_durumu(kayit, s) for s in _planlar(film) if not _h3_plan_mi(s)}
 
 
 NIYET_ACIKLAMA = (("yok", "niyet karti yok"), ("eksik", "kart eksik"),

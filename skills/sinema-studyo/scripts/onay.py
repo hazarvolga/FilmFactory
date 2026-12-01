@@ -99,6 +99,9 @@ def ver_niyet(film, shot_id, not_, kaynak="yonetmen"):
         return "niyet onayi yonetmenin sozuyle verilir: --not \"<yonetmenin onay sozu>\""
     durum = _kapi.niyet_durumlari(film).get(shot_id)
     if durum is None:
+        # H3 olmayan planda niyet onayi zorunlu degil ama yonetmen isterse sozuyle kaydedilir (kapiyi etkilemez).
+        durum = _kapi.niyet_istege_bagli_durumlari(film).get(shot_id)
+    if durum is None:
         return f"{shot_id}: plan yok veya film 2.6 oncesi hatta"
     if durum == "yok":
         return f"{shot_id}: niyet karti yok ('niyet yaz' ile yaz)"
@@ -141,6 +144,7 @@ def durum_ozeti(film):
     return {"hat_surumu": veri["hat_surumu"], "zorunlu": zorunlu, "brief": _kapi.brief_sorunu(film),
             "kapilar": [{"ad": ad, "sorun": sorun} for ad, sorun in kapi_satirlari(film)],
             "keyframe": _kapi.keyframe_durumlari(film), "niyet": _kapi.niyet_durumlari(film),
+            "niyet_istege_bagli": _kapi.niyet_istege_bagli_durumlari(film),
             "kaynaklar": _kapi.onay_kaynaklari_ozeti(film),
             "atlamalar": veri["atlamalar"],
             "gramer": _gramer.film_uyarilari(film, stres=zorunlu)}

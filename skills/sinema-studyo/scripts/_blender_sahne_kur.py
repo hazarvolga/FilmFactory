@@ -368,8 +368,10 @@ def _gece_mi(loc_data: dict | str | None, look_dna: dict, shot: dict | None = No
 
 
 _STUDYO_ANAHTARLARI = ("aydinlik", "aydınlık", "high-key", "high key", "bright studio")
-_STUDYO_ZEMIN_RGBA = [0.64, 0.65, 0.66, 1.0]
+_STUDYO_ZEMIN_RGBA = [0.44, 0.45, 0.46, 1.0]   # orta acik nötr gri: zemin 3 genis isikla yanip beyaza kirpilmasin
 _STUDYO_FON_RGB = [0.86, 0.87, 0.89]
+_STUDYO_FON_GUCU = 0.85
+_STUDYO_ISIK_CARPANI = 0.5                    # olculdu: 1.0 iken kareler %22-40 kirpik beyaz, 0.5 iken %0.2
 
 
 def aydinlik_studyo_mu(look_dna: dict) -> bool:
@@ -385,11 +387,11 @@ def _studyo_isiklari() -> list[dict]:
     """Notr, yumusak (genis alan isigi) studyo aydinlatmasi: sert gunes yok, golgeler cok yumusak."""
     return [
         {"name": "StudioKey_Soft", "type": "AREA", "location": [0.0, -7.0, 9.0], "rotation_deg": [40.0, 0.0, 0.0],
-         "energy": 1100.0, "color": [1.0, 0.99, 0.97], "size": 8.0},
+         "energy": 1100.0 * _STUDYO_ISIK_CARPANI, "color": [1.0, 0.99, 0.97], "size": 8.0},
         {"name": "StudioFill_Soft", "type": "AREA", "location": [-8.0, -4.0, 6.0], "rotation_deg": [55.0, 0.0, -50.0],
-         "energy": 600.0, "color": [0.98, 0.99, 1.0], "size": 10.0},
+         "energy": 600.0 * _STUDYO_ISIK_CARPANI, "color": [0.98, 0.99, 1.0], "size": 10.0},
         {"name": "StudioTop_Soft", "type": "AREA", "location": [0.0, 0.0, 12.0], "rotation_deg": [0.0, 0.0, 0.0],
-         "energy": 500.0, "color": [1.0, 1.0, 1.0], "size": 12.0},
+         "energy": 500.0 * _STUDYO_ISIK_CARPANI, "color": [1.0, 1.0, 1.0], "size": 12.0},
     ]
 
 
@@ -902,7 +904,7 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
         "hdri_path": hdri_path,
         "profil": "studyo_aydinlik" if studyo else "standart",
         "zemin_rgba": list(_STUDYO_ZEMIN_RGBA) if studyo else None,
-        "world": ({"hdri_path": None, "bg_color": list(_STUDYO_FON_RGB), "strength": 1.0} if studyo else
+        "world": ({"hdri_path": None, "bg_color": list(_STUDYO_FON_RGB), "strength": _STUDYO_FON_GUCU} if studyo else
                   {"hdri_path": hdri_path, "bg_color": [0.02, 0.025, 0.04] if gece else [0.16, 0.22, 0.30], "strength": 0.45}),
         "camera": _kamera_anim_spec_kur(shot, look_dna, arketip, fps=fps, frame_end=frame_end),
         "characters": _karakter_spec_kur(film_p, cont, shot),
@@ -913,7 +915,7 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
                 "type": "AREA",
                 "location": [2.2, -2.8, 2.4],
                 "rotation_deg": [68.0, 0.0, 32.0],
-                "energy": 95.0 if gece else (260.0 if studyo else 160.0),
+                "energy": 95.0 if gece else (260.0 * _STUDYO_ISIK_CARPANI if studyo else 160.0),
                 "color": [1.0, 0.72, 0.42] if gece else ([1.0, 0.99, 0.97] if studyo else [1.0, 0.96, 0.90]),
                 "size": 1.6 if not studyo else 4.0,
             }
