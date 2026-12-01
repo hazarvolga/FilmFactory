@@ -1211,7 +1211,7 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
         if not isinstance(onaylar.get("storyboard"), dict) and not otomatik_onay:
             uyarilar.append("Storyboard onayi yonetmene kalir: tahtayi inceleyip kendi sozunuzle onaylayin (pilot onay vermez).")
         elif not isinstance(onaylar.get("storyboard"), dict) and _kilit1_kaldirildi(film):
-            uyarilar.append(KILIT1_UYARI)      # yonetmen KILIT 1'i kaldirdi: pilot onayi geri yazmaz (baslat burada durur)
+            uyarilar.append(_kilit1_uyarisi(film))      # yonetmen KILIT 1'i kaldirdi: pilot onayi geri yazmaz (baslat burada durur)
         elif not isinstance(onaylar.get("storyboard"), dict):
             rc, out, err = _calistir_kaydet(runner_fn, calistirilan, adim_id, "onay",
                                             ["ver", f, "--kapi", "storyboard", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"])
@@ -2205,12 +2205,37 @@ KILIT1_UYARI = ("[kilit] Yönetmen ön prodüksiyon onayını kaldırdı; otomat
                 "Storyboard'u yeniden onaylayın.")
 
 
+KILIT1_BOZUK_UYARI = ("[kilit] Kilit geçmişi (00_brief/kilit_gecmisi.json) okunamadı; otomatik onay yazılmadı. "
+                      "Storyboard'u yönetmen olarak onaylayın.")
+
+
+def _kilit1_durumu(film):
+    """KILIT 1 kaldirma kaydi: None (kaldirilmadi) | 'kaldirildi' | 'okunamadi'. Kayit: 00_brief/kilit_gecmisi.json
+    (yazan: Studio DELETE ucu; yeniden onay anahtari siler). DOSYA YOK = kaldirilmadi (eski filmler). Dosya var ama
+    okunamiyor ya da bicimi bozuk = guvenli taraf: kaldirilmis sayilir (pilot otomatik onay yazmaz)."""
+    yol = Path(film) / "00_brief" / "kilit_gecmisi.json"
+    if not yol.exists():
+        return None
+    try:
+        gecmis = json.loads(yol.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "okunamadi"
+    if not isinstance(gecmis, dict):
+        return "okunamadi"
+    k = gecmis.get("kilit_1")
+    if k is None:
+        return None
+    if not isinstance(k, dict):
+        return "okunamadi"
+    return "kaldirildi" if k.get("kaldirildi") else "okunamadi"
+
+
 def _kilit1_kaldirildi(film):
-    """Yonetmen KILIT 1'i (storyboard onayini) kaldirdi mi? Kayit: 00_brief/kilit_gecmisi.json (yazan: Studio DELETE ucu).
-    Yonetmen yeniden onaylayinca anahtar silinir; bozuk/eksik dosya 'kaldirilmadi' sayilir (eski davranis)."""
-    gecmis = _json_oku_sessiz(Path(film) / "00_brief" / "kilit_gecmisi.json", {}) or {}
-    k = gecmis.get("kilit_1") if isinstance(gecmis, dict) else None
-    return isinstance(k, dict) and bool(k.get("kaldirildi"))
+    return _kilit1_durumu(film) is not None
+
+
+def _kilit1_uyarisi(film):
+    return KILIT1_BOZUK_UYARI if _kilit1_durumu(film) == "okunamadi" else KILIT1_UYARI
 
 
 def _kilit1_bekliyor(film):
@@ -2224,7 +2249,7 @@ def _kilit1_bekliyor(film):
 def _kilit1_duraklat(film, calistirilan, uyarilar):
     """Referans kapisiyla ayni duraklatma bicimi: durum 'duraklatildi' + uyari. Ikinci baslatma onay SAYILMAZ;
     yalniz yonetmenin storyboard onayi (kilit gecmisini temizler) pilotu yeniden yurutur."""
-    uyarilar[:] = [*(u for u in uyarilar if u != KILIT1_UYARI), KILIT1_UYARI]
+    uyarilar[:] = [*(u for u in uyarilar if u not in (KILIT1_UYARI, KILIT1_BOZUK_UYARI)), _kilit1_uyarisi(film)]
     oto = _oto_oku(film)
     oto["durum"] = "duraklatildi"
     oto["uyarilar"] = list(uyarilar)
@@ -2397,6 +2422,10 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         durdu = _durdur_kontrol(film, calistirilan)
         if durdu is not None:
             return 0, durdu
+        # KILIT 1 kaldirildiysa (ya da kilit gecmisi okunamiyorsa) hicbir cekim yolu (kod, Blender, bitis karesi, H3) kosmaz:
+        # yalniz `cekim`/`motor` storyboard kapisina bakar, digerleri bakmaz.
+        if _kilit1_bekliyor(film) and list((film / "03_previz").glob("storyboard_p*.png")):
+            return 0, _kilit1_duraklat(film, calistirilan, uyarilar)
         sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {"shots": []})
         shots = sl.get("shots") or []
         log = _take_log_satirlari(film)
@@ -2437,8 +2466,6 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             hata_msg = _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar)
             if hata_msg:
                 return 1, _hata_kaydet(film, "h3_cekim", hata_msg, calistirilan, uyarilar)
-            if _kilit1_bekliyor(film) and list((film / "03_previz").glob("storyboard_p*.png")):
-                return 0, _kilit1_duraklat(film, calistirilan, uyarilar)
             (mlx_bosalt_fn or _mlx_bosalt)()
             args = [str(film), "--katman", katman, "--adim", str(adim_val), "--yeniden-dene", str(yeniden_dene)]
             rc, out, err = runner_fn("cekim", args)

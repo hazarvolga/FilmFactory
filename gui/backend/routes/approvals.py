@@ -10,7 +10,7 @@ import asyncio
 import logging
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
@@ -37,12 +37,23 @@ class PictureLockRequest(BaseModel):
     note: str = ""
 
 
-async def _lock_history(slug: str, kilit: str, kaldirildi: bool) -> None:
-    """Best effort: the approval record already changed; a history write failure never turns that into a 500."""
+KILIT_UYARISI = ("Onay kaydedildi ancak kilit geçmişi güncellenemedi; otomatik pilot bu filmde duraklatılmış kalabilir. "
+                 "Sorun sürerse 00_brief/kilit_gecmisi.json dosyasını kontrol edin.")
+
+
+async def _lock_history(slug: str, kilit: str, kaldirildi: bool) -> str:
+    """Best effort (used AFTER the approval changed): a history failure never turns that into a 500.
+    Returns a Turkish warning for the response, or "". Not used for KILIT 1 removal (see revoke_storyboard)."""
     try:
         await asyncio.to_thread(_uretim_durum.kilit_gecmisi_yaz, get_project_dir(slug), kilit, kaldirildi)
     except Exception:
         logger.warning("Kilit gecmisi yazilamadi (%s, %s)", slug, kilit, exc_info=True)
+        return KILIT_UYARISI
+    return ""
+
+
+def _with_warning(result: dict[str, Any], uyari: str) -> dict[str, Any]:
+    return {**result, "kilit_uyarisi": uyari} if uyari else result
 
 
 @router.get("/projects/{slug}/approvals")
@@ -55,16 +66,28 @@ async def get_approvals(slug: str) -> dict[str, Any]:
 async def approve_storyboard(slug: str, body: StoryboardApprovalRequest) -> dict[str, Any]:
     validate_slug(slug)
     result = await approve(slug, "storyboard", body.note)
-    await _lock_history(slug, "kilit_1", False)
-    return result
+    return _with_warning(result, await _lock_history(slug, "kilit_1", False))
 
 
 @router.delete("/projects/{slug}/approvals/storyboard")
 async def revoke_storyboard(slug: str) -> dict[str, Any]:
+    """KILIT 1 removal is a safety input for the autopilot: the history record is written FIRST and must succeed,
+    otherwise the approval stays and the pilot cannot silently re-approve. A failed revoke rolls the history back."""
     validate_slug(slug)
-    result = await revoke(slug, "storyboard")
-    await _lock_history(slug, "kilit_1", True)
-    return result
+    film = get_project_dir(slug)
+    try:
+        onceki = await asyncio.to_thread(_uretim_durum.kilit_gecmisi_yaz, film, "kilit_1", True)
+    except Exception as exc:
+        logger.exception("KILIT 1 gecmisi yazilamadi, onay kaldirilmadi (%s)", slug)
+        raise HTTPException(status_code=500, detail="Kilit geçmişi yazılamadı; storyboard onayı kaldırılmadı.") from exc
+    try:
+        return await revoke(slug, "storyboard")
+    except Exception:
+        try:
+            await asyncio.to_thread(_uretim_durum.kilit_gecmisi_geri_yukle, film, "kilit_1", onceki)
+        except Exception:
+            logger.warning("KILIT 1 gecmisi geri alinamadi (%s)", slug, exc_info=True)
+        raise
 
 
 @router.post("/projects/{slug}/approvals/tema")
@@ -77,13 +100,11 @@ async def approve_theme(slug: str, body: ThemeApprovalRequest) -> dict[str, Any]
 async def approve_picture_lock(slug: str, body: PictureLockRequest) -> dict[str, Any]:
     validate_slug(slug)
     result = await approve(slug, "picture_lock", body.note)
-    await _lock_history(slug, "kilit_2", False)
-    return result
+    return _with_warning(result, await _lock_history(slug, "kilit_2", False))
 
 
 @router.delete("/projects/{slug}/approvals/picture-lock")
 async def revoke_picture_lock(slug: str) -> dict[str, Any]:
     validate_slug(slug)
     result = await revoke(slug, "picture_lock")
-    await _lock_history(slug, "kilit_2", True)
-    return result
+    return _with_warning(result, await _lock_history(slug, "kilit_2", True))

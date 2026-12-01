@@ -160,3 +160,52 @@ def test_picture_lock_yoklugu_kapilari_etkilemez(slug):
     j = client.get(f"/api/projects/{slug}/approvals").json()
     adlar = [g["ad"] for g in j["kapilar"]] + [g["ad"] for g in j["closed_gates"]]
     assert not [a for a in adlar if "picture" in a]
+
+
+# ---------------------------------------------------------------- tur 2: KILIT 1 kaldirma gecmisi once ve zorunlu
+def _storyboard_kaydi(slug):
+    yol = ROOT / slug / "onaylar.json"
+    veri = json.loads(yol.read_text(encoding="utf-8"))
+    veri["onaylar"]["storyboard"] = {"ozet": "x", "sayfa": 1, "not": "tamam", "kaynak": "yonetmen", "zaman": "t"}
+    yol.write_text(json.dumps(veri), encoding="utf-8")
+    return yol
+
+
+def test_storyboard_kaldirma_gecmis_yazilamazsa_onay_kalir(slug, monkeypatch):
+    from gui.backend.routes import approvals as rota
+
+    def patla(*_a, **_k):
+        raise OSError("disk dolu")
+    monkeypatch.setattr(rota._uretim_durum, "kilit_gecmisi_yaz", patla)
+    yol = _storyboard_kaydi(slug)
+    r = client.delete(f"/api/projects/{slug}/approvals/storyboard")
+    assert r.status_code == 500 and "kilit geçmişi" in r.json()["detail"].lower()
+    assert "storyboard" in json.loads(yol.read_text(encoding="utf-8"))["onaylar"]
+
+
+def test_storyboard_kaldirma_basarisizsa_gecmis_geri_alinir(slug):
+    gecmis = ROOT / slug / "00_brief" / "kilit_gecmisi.json"
+    gecmis.write_text(json.dumps({"kilit_1": {"kaldirildi": "eski"}}), encoding="utf-8")
+    assert client.delete(f"/api/projects/{slug}/approvals/storyboard").status_code == 409     # kayit yok
+    assert json.loads(gecmis.read_text(encoding="utf-8")) == {"kilit_1": {"kaldirildi": "eski"}}
+
+
+def test_sb_geri_alma_hatasinda_yeni_gecmis_silinir(slug):
+    assert client.delete(f"/api/projects/{slug}/approvals/storyboard").status_code == 409
+    gecmis = ROOT / slug / "00_brief" / "kilit_gecmisi.json"
+    assert not gecmis.exists() or "kilit_1" not in json.loads(gecmis.read_text(encoding="utf-8"))
+    assert _durum(slug)["kilit_1"]["durum"] == "yok"
+
+
+def test_storyboard_onayi_gecmis_temizlenemezse_uyari_doner(slug, monkeypatch):
+    from gui.backend.routes import approvals as rota
+
+    async def sahte_onay(_slug, gate, note, tema=None):
+        return {}
+
+    def patla(*_a, **_k):
+        raise OSError("disk dolu")
+    monkeypatch.setattr(rota, "approve", sahte_onay)
+    monkeypatch.setattr(rota._uretim_durum, "kilit_gecmisi_yaz", patla)
+    r = client.post(f"/api/projects/{slug}/approvals/storyboard", json={"note": "tahta dogru"})
+    assert r.status_code == 200 and r.json()["kilit_uyarisi"]

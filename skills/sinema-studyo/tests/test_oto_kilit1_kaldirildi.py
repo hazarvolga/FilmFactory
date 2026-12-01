@@ -123,3 +123,47 @@ def test_durak1_baslat_storyboard_sonrasi_durur(tmp_path):
     assert _otomatik_onaylar(calls) == []
     assert oto.KILIT1_UYARI in rapor["uyarilar"]
     assert oto._oto_oku(film)["durum"] == "duraklatildi"
+
+
+# ---------------------------------------------------------------- tur 2: bozuk gecmis guvenli tarafta, durak 2 cekim oncesi her yol
+def test_bozuk_gecmis_kaldirilmis_sayilir(tmp_path):
+    film = _durak2_filmi(tmp_path)
+    (film / "00_brief").mkdir(parents=True, exist_ok=True)
+    (film / "00_brief" / "kilit_gecmisi.json").write_text("{bozuk", encoding="utf-8")
+    rc, rapor, calls = _kos(film)
+    assert rc == 0
+    assert _otomatik_onaylar(calls) == [] and not [k for k, _ in calls if k == "cekim"]
+    assert oto.KILIT1_BOZUK_UYARI in rapor["uyarilar"]
+    assert oto._oto_oku(film)["durum"] == "duraklatildi"
+
+
+def test_bicimi_bozuk_gecmis_de_kaldirilmis_sayilir(tmp_path):
+    film = _durak2_filmi(tmp_path)
+    (film / "00_brief").mkdir(parents=True, exist_ok=True)
+    (film / "00_brief" / "kilit_gecmisi.json").write_text(json.dumps({"kilit_1": "evet"}), encoding="utf-8")
+    _, rapor, calls = _kos(film)
+    assert _otomatik_onaylar(calls) == [] and oto.KILIT1_BOZUK_UYARI in rapor["uyarilar"]
+
+
+def test_kaldirilan_kilitte_kod_blender_ve_bitis_karesi_calismaz(tmp_path):
+    film = _durak2_filmi(tmp_path)
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    sl["shots"] += [{"id": "sc01_sh02", "engine": "kod", "duration_s": 3.0},
+                    {"id": "sc01_sh03", "engine": "blender", "duration_s": 3.0}]
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
+    _kaldir(film)
+    rc, rapor, calls = _kos(film)
+    assert rc == 0
+    assert not [k for k, _ in calls if k in ("kod", "blender", "gorsel", "cekim")]
+    assert oto.KILIT1_UYARI in rapor["uyarilar"]
+
+
+def test_adim_otomatik_onay_kaldirilan_kilidi_geri_yazmaz(tmp_path):
+    from test_oto_adim_onay_korumasi import _storyboard_adim_filmi
+    film, runner, calls = _storyboard_adim_filmi(tmp_path)
+    _kaldir(film)
+    rc, rapor = oto.adim(film, onayla=True, otomatik_onay=True, calistir=runner)
+    assert rc == 0
+    assert any(k == "storyboard" and a[0] == "tahta" for k, a in calls)
+    assert _otomatik_onaylar(calls) == []
+    assert oto.KILIT1_UYARI in rapor["uyarilar"]

@@ -10,8 +10,10 @@ Yazan yalniz iki kucuk kayit vardir, ikisi de yonetmenin tiklamasindan gelen ucl
 Picture lock danisma niteligindedir (R14): burada yalniz okunur, hicbir kapi onu beklemez.
 """
 import csv
+import datetime
 import json
 import logging
+import shutil
 import threading
 from pathlib import Path
 
@@ -119,24 +121,38 @@ def _kilit_gecmisi_oku(film):
     return veri if isinstance(veri, dict) else {}
 
 
-def kilit_gecmisi_yaz(film, kilit, kaldirildi):
-    """kaldirildi=True: kilidin kaldirilma anini yazar; False: anahtari siler (kilit yeniden verildi)."""
+def _gecmis_degistir(film, kilit, yeni_deger_fn):
+    """Kilit altinda oku-degistir-yaz. yeni_deger_fn(onceki_kayit) -> yeni kayit (None: anahtar silinir).
+    Bozuk dosya once `<ad>.<zaman>.bak` olarak yedeklenir, sonra ayni kilit altinda temiz yeniden yazilir. Onceki kaydi doner."""
     if kilit not in KILITLER:
         raise ValueError(f"gecersiz kilit: {kilit!r} (beklenen: {', '.join(KILITLER)})")
     yol = Path(film) / KILIT_GECMISI_REL
-    if not kaldirildi and not yol.is_file():
-        return
-
-    def degistir(gecmis):
+    with _ortak.dosya_kilidi(yol):
+        try:
+            gecmis = _json(yol, {})
+        except ValueError:
+            damga = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            shutil.copy2(yol, yol.with_name(f"{yol.name}.{damga}.bak"))
+            gecmis = None
         gecmis = gecmis if isinstance(gecmis, dict) else {}
-        if kaldirildi:
-            return {**gecmis, kilit: {"kaldirildi": _kapi.simdi()}}
-        return {k: v for k, v in gecmis.items() if k != kilit}
+        onceki = gecmis.get(kilit)
+        yeni = yeni_deger_fn(onceki)
+        digerleri = {k: v for k, v in gecmis.items() if k != kilit}
+        _ortak.json_yaz(yol, digerleri if yeni is None else {**digerleri, kilit: yeni})
+    return onceki
 
-    try:
-        _ortak.json_guncelle(yol, degistir)
-    except SystemExit:  # bozuk gecmis dosyasi yonetmenin tiklamasini engellemez: temiz yeniden yazilir
-        _ortak.json_yaz(yol, degistir({}))
+
+def kilit_gecmisi_yaz(film, kilit, kaldirildi):
+    """kaldirildi=True: kilidin kaldirilma anini yazar; False: anahtari siler (kilit yeniden verildi).
+    Onceki kaydi doner (geri alma icin); dosya yokken False hicbir sey yazmaz."""
+    if kilit in KILITLER and not kaldirildi and not (Path(film) / KILIT_GECMISI_REL).is_file():
+        return None
+    return _gecmis_degistir(film, kilit, lambda _o: {"kaldirildi": _kapi.simdi()} if kaldirildi else None)
+
+
+def kilit_gecmisi_geri_yukle(film, kilit, onceki):
+    """Basarisiz bir kaldirmanin ardindan anahtari onceki degerine dondurur (onceki None ise anahtar silinir)."""
+    _gecmis_degistir(film, kilit, lambda _o: onceki)
 
 
 def _kaldirilma(gecmis, kilit):
@@ -291,9 +307,8 @@ def _bolum(film, ad, hesap, hatalar):
     try:
         return hesap(film)
     except (Exception, SystemExit) as exc:  # noqa: BLE001  (bozuk dosyanin her bicimi alan duzeyinde yutulur)
-        logger.warning("uretim durumu bolumu okunamadi (%s, %s): %r", ad, film, exc)
-        ayrinti = str(exc).strip() or type(exc).__name__
-        hatalar.append(f"{KAYNAKLAR.get(ad, ad + ' okunamadı')} ({ayrinti[:160]})")
+        logger.warning("uretim durumu bolumu okunamadi (%s, %s): %r", ad, film, exc)  # ayrinti yalniz gunlukte
+        hatalar.append(KAYNAKLAR.get(ad, f"{ad} okunamadı"))
         return None
 
 

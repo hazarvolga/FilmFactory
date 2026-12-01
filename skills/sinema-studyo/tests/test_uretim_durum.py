@@ -209,3 +209,30 @@ def test_hesapla_kurgu_ve_miks_varken_dosya_yazmaz(film):
     d = _uretim_durum.hesapla(film)
     assert _anlik(film) == once
     assert d["kilit_2"]["durum"] == "ok" and d["miks"] == "tamam" and d["hatalar"] == []
+
+
+# ---------------------------------------------------------------- tur 2: bozuk gecmis yedeklenir, geri yukleme
+def test_bozuk_gecmis_yedeklenir(film):
+    yol = film / "00_brief" / "kilit_gecmisi.json"
+    yol.write_text("{bozuk", encoding="utf-8")
+    _uretim_durum.kilit_gecmisi_yaz(film, "kilit_2", True)
+    yedekler = list(yol.parent.glob("kilit_gecmisi.json.*.bak"))
+    assert len(yedekler) == 1 and yedekler[0].read_text(encoding="utf-8") == "{bozuk"
+    assert "kilit_2" in json.loads(yol.read_text(encoding="utf-8"))
+
+
+def test_gecmis_onceki_degere_geri_yuklenir(film):
+    yol = film / "00_brief" / "kilit_gecmisi.json"
+    yol.write_text(json.dumps({"kilit_1": {"kaldirildi": "eski"}, "kilit_2": {"kaldirildi": "k2"}}), encoding="utf-8")
+    onceki = _uretim_durum.kilit_gecmisi_yaz(film, "kilit_1", True)
+    assert onceki == {"kaldirildi": "eski"}
+    _uretim_durum.kilit_gecmisi_geri_yukle(film, "kilit_1", onceki)
+    assert json.loads(yol.read_text(encoding="utf-8")) == {"kilit_1": {"kaldirildi": "eski"}, "kilit_2": {"kaldirildi": "k2"}}
+    _uretim_durum.kilit_gecmisi_geri_yukle(film, "kilit_1", None)
+    assert json.loads(yol.read_text(encoding="utf-8")) == {"kilit_2": {"kaldirildi": "k2"}}
+
+
+def test_hata_nedeni_ham_ingilizce_metin_icermez(film):
+    (film / "onaylar.json").write_text("[]", encoding="utf-8")
+    d = _uretim_durum.hesapla(film)
+    assert d["hatalar"] and all("(" not in h and "Error" not in h for h in d["hatalar"])
