@@ -81,3 +81,11 @@ def test_kapi_satirlarina_eklenmez(film):
     _kurgu(film)
     onay.ver_picture_lock(film, "kilit")
     assert all("picture" not in ad for ad, _ in onay.kapi_satirlari(film))
+
+
+def test_eksik_take_dosyasi_reddedilir(film):
+    _kurgu(film)
+    (film / "04_cekim" / "takes" / "t1.mp4").unlink()
+    sorun = onay.ver_picture_lock(film, "kilit")
+    assert "04_cekim/takes/t1.mp4" in sorun and "bulunamadı" in sorun
+    assert _kayit(film) is None

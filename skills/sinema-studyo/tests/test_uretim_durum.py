@@ -111,3 +111,101 @@ def test_sayimlar(film):
     assert d["tahta_sayisi"] == 2
     assert d["animatik_sayisi"] == 1
     assert d["klip_sayisi"] == 2
+
+
+# ---------------------------------------------------------------- I1/M3: bicimi bozuk ama gecerli JSON ucu dusurmez
+def _yaz(film, rel, veri):
+    yol = film / rel
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    yol.write_text(json.dumps(veri), encoding="utf-8")
+
+
+def _hata_var(d, parca):
+    return any(parca in h for h in d["hatalar"])
+
+
+def test_onaylar_liste_ise_yalniz_ilgili_alanlar_none(film):
+    _yaz(film, "onaylar.json", [])
+    d = _uretim_durum.hesapla(film)
+    assert d["kilit_1"] is None and d["kilit_2"] is None
+    assert _hata_var(d, "onaylar.json okunamadı")
+    assert d["look_dna"] is not None and isinstance(d["tahta_sayisi"], int) and d["lisans"] == "yok"
+
+
+def test_cue_sheet_liste_ise_yalniz_cue_alani_none(film):
+    _yaz(film, "06_ses/cue_sheet.json", [1])
+    d = _uretim_durum.hesapla(film)
+    assert d["maketli_cue_sayisi"] is None
+    assert _hata_var(d, "cue_sheet.json okunamadı")
+    assert d["kilit_1"]["durum"] == "yok" and d["kilit_2"]["durum"] == "yok"
+
+
+def test_edit_json_liste_ise_kilitler_saglam(film):
+    _yaz(film, "05_kurgu/edit.json", [])
+    d = _uretim_durum.hesapla(film)
+    assert d["klip_sayisi"] is None
+    assert _hata_var(d, "edit.json okunamadı")
+    assert d["kilit_1"]["durum"] == "yok" and d["kilit_2"]["durum"] == "yok"
+
+
+def test_edit_json_klipler_metin_ise_klip_sayisi_none(film):
+    _yaz(film, "05_kurgu/edit.json", {"klipler": "ab"})
+    d = _uretim_durum.hesapla(film)
+    assert d["klip_sayisi"] is None
+    assert _hata_var(d, "edit.json okunamadı")
+
+
+def test_edit_json_take_sayi_ise_yalniz_kilit_2_none(film):
+    _storyboard_kaydi(film, "yonetmen")
+    _yaz(film, "05_kurgu/edit.json", {"klipler": [{"take": 5}]})
+    yol = film / "onaylar.json"
+    veri = json.loads(yol.read_text(encoding="utf-8"))
+    veri["onaylar"]["picture_lock"] = {"ozet": {}, "klip": 1, "not": "k", "kaynak": "yonetmen", "zaman": "t"}
+    yol.write_text(json.dumps(veri), encoding="utf-8")
+    d = _uretim_durum.hesapla(film)
+    assert d["kilit_2"] is None
+    assert d["kilit_1"]["durum"] == "ok"
+    assert _hata_var(d, "KİLİT 2")
+
+
+# ---------------------------------------------------------------- M6: kilit kaynagi
+def test_kilit_1_kaynak_alani(film):
+    tahta = _storyboard_kaydi(film, "otomatik")
+    assert _uretim_durum.hesapla(film)["kilit_1"]["kaynak"] == "otomatik"
+    tahta.write_bytes(b"degisti")
+    d = _uretim_durum.hesapla(film)
+    assert d["kilit_1"]["durum"] == "bayat" and d["kilit_1"]["kaynak"] == "otomatik"
+    assert _uretim_durum.hesapla(film)["kilit_2"]["kaynak"] is None
+
+
+# ---------------------------------------------------------------- M8: Turkce hata
+def test_muzik_modu_turkce_hata(film):
+    with pytest.raises(ValueError, match="Geçersiz müzik modu"):
+        _uretim_durum.muzik_modu_yaz(film, "x")
+
+
+# ---------------------------------------------------------------- M2: bozuk gecmis dosyasi tiklamayi engellemez
+def test_kilit_gecmisi_bozuk_dosyada_yeniden_yazilir(film):
+    (film / "00_brief" / "kilit_gecmisi.json").write_text("{bozuk", encoding="utf-8")
+    _uretim_durum.kilit_gecmisi_yaz(film, "kilit_2", True)
+    assert _uretim_durum.hesapla(film)["kilit_2"]["durum"] == "kaldirildi"
+
+
+def test_kilit_gecmisi_yokken_yeniden_verme_dosya_acmaz(film):
+    _uretim_durum.kilit_gecmisi_yaz(film, "kilit_1", False)
+    assert not (film / "00_brief" / "kilit_gecmisi.json").exists()
+
+
+# ---------------------------------------------------------------- M9: imza yolu da salt okunur
+def test_hesapla_kurgu_ve_miks_varken_dosya_yazmaz(film):
+    from yardimci import imzali_kaba_kurgu
+
+    import onay
+    _yaz(film, "05_kurgu/edit.json", {"fps": 24, "klipler": [{"take": "04_cekim/takes/t1.mp4"}],
+                                      "ses": [{"dosya": "06_ses/muzik/MX_tam.wav"}]})
+    imzali_kaba_kurgu(film, "f_rough_v1.mp4")
+    assert onay.ver_picture_lock(film, "kilit") == ""
+    once = _anlik(film)
+    d = _uretim_durum.hesapla(film)
+    assert _anlik(film) == once
+    assert d["kilit_2"]["durum"] == "ok" and d["miks"] == "tamam" and d["hatalar"] == []

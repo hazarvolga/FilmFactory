@@ -7,6 +7,7 @@ Picture lock is advisory (spec R14): no gate or command waits for it.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 from fastapi import APIRouter
@@ -17,6 +18,8 @@ from ..approvals import approve, read_approvals, revoke
 from ..guards import get_project_dir, validate_slug
 
 import _uretim_durum  # skill module, on sys.path via models_scan  # isort: skip
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["approvals"])
 
@@ -35,7 +38,11 @@ class PictureLockRequest(BaseModel):
 
 
 async def _lock_history(slug: str, kilit: str, kaldirildi: bool) -> None:
-    await asyncio.to_thread(_uretim_durum.kilit_gecmisi_yaz, get_project_dir(slug), kilit, kaldirildi)
+    """Best effort: the approval record already changed; a history write failure never turns that into a 500."""
+    try:
+        await asyncio.to_thread(_uretim_durum.kilit_gecmisi_yaz, get_project_dir(slug), kilit, kaldirildi)
+    except Exception:
+        logger.warning("Kilit gecmisi yazilamadi (%s, %s)", slug, kilit, exc_info=True)
 
 
 @router.get("/projects/{slug}/approvals")

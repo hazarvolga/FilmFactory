@@ -9,6 +9,8 @@ export interface KilitSatiri<D extends string> {
   durum: D;
   zaman: string | null;
   not: string | null;
+  /** Kaydı kim yazdı: pilot önerisi (`otomatik`) eskiyince arayüz bunu söyleyebilsin; kayıt yoksa null. */
+  kaynak: 'yonetmen' | 'otomatik' | null;
 }
 
 /** `GET /uretim-durum` yanıtı (spec §8). Bozuk dosyanın alanı null gelir, nedeni `hatalar`'dadır. */

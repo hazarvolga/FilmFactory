@@ -1210,6 +1210,8 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
         onaylar = (_json_oku_sessiz(Path(film) / "onaylar.json", {}) or {}).get("onaylar") or {}
         if not isinstance(onaylar.get("storyboard"), dict) and not otomatik_onay:
             uyarilar.append("Storyboard onayi yonetmene kalir: tahtayi inceleyip kendi sozunuzle onaylayin (pilot onay vermez).")
+        elif not isinstance(onaylar.get("storyboard"), dict) and _kilit1_kaldirildi(film):
+            uyarilar.append(KILIT1_UYARI)      # yonetmen KILIT 1'i kaldirdi: pilot onayi geri yazmaz (baslat burada durur)
         elif not isinstance(onaylar.get("storyboard"), dict):
             rc, out, err = _calistir_kaydet(runner_fn, calistirilan, adim_id, "onay",
                                             ["ver", f, "--kapi", "storyboard", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"])
@@ -2199,6 +2201,40 @@ def _kesilemez_anlari_isaretle(film, runner_fn, calistirilan):
         )
 
 
+KILIT1_UYARI = ("[kilit] Yönetmen ön prodüksiyon onayını kaldırdı; otomatik onay yazılmadı. "
+                "Storyboard'u yeniden onaylayın.")
+
+
+def _kilit1_kaldirildi(film):
+    """Yonetmen KILIT 1'i (storyboard onayini) kaldirdi mi? Kayit: 00_brief/kilit_gecmisi.json (yazan: Studio DELETE ucu).
+    Yonetmen yeniden onaylayinca anahtar silinir; bozuk/eksik dosya 'kaldirilmadi' sayilir (eski davranis)."""
+    gecmis = _json_oku_sessiz(Path(film) / "00_brief" / "kilit_gecmisi.json", {}) or {}
+    k = gecmis.get("kilit_1") if isinstance(gecmis, dict) else None
+    return isinstance(k, dict) and bool(k.get("kaldirildi"))
+
+
+def _kilit1_bekliyor(film):
+    """KILIT 1 kaldirilmis ve yonetmen henuz yeniden onaylamamis: pilot bu durakta durur."""
+    veri = _json_oku_sessiz(Path(film) / "onaylar.json", {})
+    onaylar = veri.get("onaylar") if isinstance(veri, dict) else None
+    sb = onaylar.get("storyboard") if isinstance(onaylar, dict) else None
+    return not isinstance(sb, dict) and _kilit1_kaldirildi(film)
+
+
+def _kilit1_duraklat(film, calistirilan, uyarilar):
+    """Referans kapisiyla ayni duraklatma bicimi: durum 'duraklatildi' + uyari. Ikinci baslatma onay SAYILMAZ;
+    yalniz yonetmenin storyboard onayi (kilit gecmisini temizler) pilotu yeniden yurutur."""
+    uyarilar[:] = [*(u for u in uyarilar if u != KILIT1_UYARI), KILIT1_UYARI]
+    oto = _oto_oku(film)
+    oto["durum"] = "duraklatildi"
+    oto["uyarilar"] = list(uyarilar)
+    _oto_yaz(film, oto)
+    son = durum_hesapla(film)
+    son["calistirilan"] = calistirilan
+    son["uyarilar"] = list(uyarilar)
+    return son
+
+
 def _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar=None):
     """Yonetmen Durak 2'yi acikca baslattiginda, eksik FLF2V bitis karelerini uretir ve mevcut storyboard
     paftasinin eksik onayini `--kaynak otomatik` ile tamamlar. Keyframe 3-eksen goz denetimi (bakis/anatomi/fizik)
@@ -2216,6 +2252,8 @@ def _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar=None):
                 bosaltildi = True
             _bitis_karesi_uret(film, s, runner_fn, calistirilan, uyarilar, adim_id="h3_cekim")
     onaylar = (_json_oku_sessiz(film / "onaylar.json", {}) or {}).get("onaylar") or {}
+    if "storyboard" not in onaylar and _kilit1_kaldirildi(film):
+        return None                        # yonetmen KILIT 1'i kaldirdi: onay geri yazilmaz, baslat cekimden once durur
     if "storyboard" not in onaylar and list((film / "03_previz").glob("storyboard_p*.png")):
         rc, out, err = _calistir_kaydet(
             runner_fn, calistirilan, "h3_cekim", "onay",
@@ -2338,6 +2376,8 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             hata_msg = _durak1_adim_yurut(film, adim_id, adim_obj["durum"], runner_fn, calistirilan, uyarilar)
             if hata_msg:
                 return 1, _hata_kaydet(film, adim_id, hata_msg, calistirilan, uyarilar)
+            if adim_id == "storyboard_tahta" and _kilit1_bekliyor(film):
+                return 0, _kilit1_duraklat(film, calistirilan, uyarilar)
         _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak1")
 
     elif durak == 2:
@@ -2397,6 +2437,8 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             hata_msg = _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar)
             if hata_msg:
                 return 1, _hata_kaydet(film, "h3_cekim", hata_msg, calistirilan, uyarilar)
+            if _kilit1_bekliyor(film) and list((film / "03_previz").glob("storyboard_p*.png")):
+                return 0, _kilit1_duraklat(film, calistirilan, uyarilar)
             (mlx_bosalt_fn or _mlx_bosalt)()
             args = [str(film), "--katman", katman, "--adim", str(adim_val), "--yeniden-dene", str(yeniden_dene)]
             rc, out, err = runner_fn("cekim", args)

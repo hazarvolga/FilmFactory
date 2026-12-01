@@ -6,7 +6,7 @@ GET never writes. PUT /muzik-modu is the Brief toggle's click; it changes only f
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -20,7 +20,7 @@ router = APIRouter(tags=["uretim-durum"])
 
 
 class MuzikModuRequest(BaseModel):
-    mod: Literal["music_first", "picture_first"]
+    mod: str  # checked by the skill so the 422 carries its Turkish message
 
 
 @router.get("/projects/{slug}/uretim-durum")

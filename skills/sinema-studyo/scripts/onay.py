@@ -127,7 +127,11 @@ def ver_picture_lock(film, not_, kaynak="yonetmen"):
     klipler = _ortak.json_oku(film / "05_kurgu" / "edit.json", {}).get("klipler") or []
     if not klipler:
         return "kurgu bos: 05_kurgu/edit.json icinde klip yok"
-    _kaydet(film, "picture_lock", None, {"ozet": _miks_kaynak.imza(film), "klip": len(klipler), "not": not_.strip(),
+    imza = _miks_kaynak.imza(film)
+    eksik = sorted(rel for rel, ozet in imza["dosyalar"].items() if ozet == "yok")
+    if eksik:
+        return f"kurgunun bağlı dosyası bulunamadı: {', '.join(eksik)} (picture lock eksik kurguya verilmez)"
+    _kaydet(film, "picture_lock", None, {"ozet": imza, "klip": len(klipler), "not": not_.strip(),
                                          "kaynak": "yonetmen", "zaman": _kapi.simdi()})
     return ""
 

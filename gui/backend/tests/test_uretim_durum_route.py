@@ -97,3 +97,66 @@ def test_storyboard_onayi_geri_alinir(slug):
     assert client.delete(f"/api/projects/{slug}/approvals/storyboard").status_code == 200
     assert "storyboard" not in json.loads(yol.read_text(encoding="utf-8"))["onaylar"]
     assert _durum(slug)["kilit_1"]["durum"] == "kaldirildi"
+
+
+# ---------------------------------------------------------------- I1: bicimi bozuk JSON ucu dusurmez
+@pytest.mark.parametrize(("rel", "veri", "alan"), [
+    ("onaylar.json", [], "kilit_1"),
+    ("06_ses/cue_sheet.json", [1], "maketli_cue_sayisi"),
+    ("05_kurgu/edit.json", [], "klip_sayisi"),
+    ("05_kurgu/edit.json", {"klipler": "ab"}, "klip_sayisi"),
+])
+def test_bicimi_bozuk_json_get_200(slug, rel, veri, alan):
+    yol = ROOT / slug / rel
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    yol.write_text(json.dumps(veri), encoding="utf-8")
+    d = _durum(slug)
+    assert d[alan] is None and d["hatalar"]
+    assert d["look_dna"] is not None and d["lisans"] == "yok"
+
+
+def test_take_sayi_olan_edit_get_200(slug):
+    _kurgu(slug)
+    assert client.post(f"/api/projects/{slug}/approvals/picture-lock", json={"note": "k"}).status_code == 200
+    (ROOT / slug / "05_kurgu" / "edit.json").write_text(json.dumps({"klipler": [{"take": 5}]}), encoding="utf-8")
+    d = _durum(slug)
+    assert d["kilit_2"] is None and d["kilit_1"]["durum"] == "yok"
+
+
+# ---------------------------------------------------------------- M8: Turkce 422
+def test_muzik_modu_gecersiz_turkce_mesaj(slug):
+    r = client.put(f"/api/projects/{slug}/muzik-modu", json={"mod": "x"})
+    assert r.status_code == 422 and "Geçersiz müzik modu" in r.json()["detail"]
+
+
+# ---------------------------------------------------------------- M1: gecmis yazimi en iyi gayret
+def test_gecmis_yazimi_basarisizsa_onay_yine_200(slug, monkeypatch):
+    from gui.backend.routes import approvals as rota
+
+    def patla(*_a, **_k):
+        raise OSError("disk dolu")
+    monkeypatch.setattr(rota._uretim_durum, "kilit_gecmisi_yaz", patla)
+    _kurgu(slug)
+    assert client.post(f"/api/projects/{slug}/approvals/picture-lock", json={"note": "k"}).status_code == 200
+    assert client.delete(f"/api/projects/{slug}/approvals/picture-lock").status_code == 200
+
+
+# ---------------------------------------------------------------- M9: POST storyboard gecmisi temizler; picture lock danisma
+def test_storyboard_onayi_kilit_1_gecmisini_temizler(slug, monkeypatch):
+    from gui.backend.routes import approvals as rota
+
+    async def sahte_onay(_slug, gate, note, tema=None):
+        assert gate == "storyboard" and note == "tahta dogru"
+        return {}
+    monkeypatch.setattr(rota, "approve", sahte_onay)
+    rota._uretim_durum.kilit_gecmisi_yaz(ROOT / slug, "kilit_1", True)
+    assert client.post(f"/api/projects/{slug}/approvals/storyboard", json={"note": "tahta dogru"}).status_code == 200
+    gecmis = json.loads((ROOT / slug / "00_brief" / "kilit_gecmisi.json").read_text(encoding="utf-8"))
+    assert "kilit_1" not in gecmis
+
+
+def test_picture_lock_yoklugu_kapilari_etkilemez(slug):
+    _kurgu(slug)
+    j = client.get(f"/api/projects/{slug}/approvals").json()
+    adlar = [g["ad"] for g in j["kapilar"]] + [g["ad"] for g in j["closed_gates"]]
+    assert not [a for a in adlar if "picture" in a]

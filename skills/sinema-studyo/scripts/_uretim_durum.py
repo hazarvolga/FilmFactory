@@ -11,6 +11,7 @@ Picture lock danisma niteligindedir (R14): burada yalniz okunur, hicbir kapi onu
 """
 import csv
 import json
+import logging
 import threading
 from pathlib import Path
 
@@ -29,6 +30,8 @@ ANIMATIK_KLASORLERI = ("03_previz/animatic", "05_kurgu")
 LISANS_REL = Path("08_teslim") / "LICENSE_REPORT.md"
 EDIT_REL = Path("05_kurgu") / "edit.json"
 
+logger = logging.getLogger(__name__)
+
 _ONBELLEK_SINIR = 64
 _ONBELLEK = {}  # (tur, yollarin (yol, boyut, mtime_ns) demeti) -> deger; en eski girdi atilir
 _ONBELLEK_KILIT = threading.Lock()
@@ -41,6 +44,17 @@ def _json(yol, varsayilan):
     if not yol.is_file():
         return varsayilan
     return json.loads(yol.read_text(encoding="utf-8"))
+
+
+def _edit_oku(film):
+    """05_kurgu/edit.json; yoksa {}. Bicimi bozuksa (sozluk degil, klipler/ses liste degil) ValueError."""
+    ed = _json(Path(film) / EDIT_REL, {})
+    if not isinstance(ed, dict):
+        raise ValueError("edit.json sozluk degil")
+    for alan in ("klipler", "ses"):
+        if not isinstance(ed.get(alan) or [], list):
+            raise ValueError(f"edit.json '{alan}' liste degil")
+    return ed
 
 
 def _imza_anahtari(yollar):
@@ -72,7 +86,7 @@ def _tahta_ozeti(film):
 
 
 def _kurgu_imzasi(film):
-    ed = _json(Path(film) / EDIT_REL, {})
+    ed = _edit_oku(film)
     bagli = [Path(film) / k["take"] for k in ed.get("klipler") or [] if isinstance(k, dict) and k.get("take")]
     bagli += [Path(film) / s["dosya"] for s in ed.get("ses") or [] if isinstance(s, dict) and s.get("dosya")]
     yollar = [p for p in [Path(film) / EDIT_REL, *bagli] if p.is_file()]
@@ -93,7 +107,7 @@ def muzik_modu_oku(film):
 def muzik_modu_yaz(film, mod):
     """Yonetmenin Brief'teki secimi. Gecersiz mod ValueError."""
     if mod not in MUZIK_MODLARI:
-        raise ValueError(f"gecersiz muzik modu: {mod!r} (beklenen: {', '.join(MUZIK_MODLARI)})")
+        raise ValueError(f"Geçersiz müzik modu: {mod!r} (beklenen: {', '.join(MUZIK_MODLARI)})")
     kayit = {"mod": mod, "zaman": _kapi.simdi(), "kaynak": "yonetmen"}
     _ortak.json_yaz(Path(film) / MUZIK_MODU_REL, kayit)
     return kayit
@@ -109,17 +123,20 @@ def kilit_gecmisi_yaz(film, kilit, kaldirildi):
     """kaldirildi=True: kilidin kaldirilma anini yazar; False: anahtari siler (kilit yeniden verildi)."""
     if kilit not in KILITLER:
         raise ValueError(f"gecersiz kilit: {kilit!r} (beklenen: {', '.join(KILITLER)})")
-    try:
-        gecmis = _kilit_gecmisi_oku(film)
-    except ValueError:
-        gecmis = {}  # bozuk gecmis dosyasi yonetmenin tiklamasini engellemez; yeniden yazilir
-    if kaldirildi:
-        yeni = {**gecmis, kilit: {"kaldirildi": _kapi.simdi()}}
-    elif kilit in gecmis:
-        yeni = {k: v for k, v in gecmis.items() if k != kilit}
-    else:
+    yol = Path(film) / KILIT_GECMISI_REL
+    if not kaldirildi and not yol.is_file():
         return
-    _ortak.json_yaz(Path(film) / KILIT_GECMISI_REL, yeni)
+
+    def degistir(gecmis):
+        gecmis = gecmis if isinstance(gecmis, dict) else {}
+        if kaldirildi:
+            return {**gecmis, kilit: {"kaldirildi": _kapi.simdi()}}
+        return {k: v for k, v in gecmis.items() if k != kilit}
+
+    try:
+        _ortak.json_guncelle(yol, degistir)
+    except SystemExit:  # bozuk gecmis dosyasi yonetmenin tiklamasini engellemez: temiz yeniden yazilir
+        _ortak.json_yaz(yol, degistir({}))
 
 
 def _kaldirilma(gecmis, kilit):
@@ -129,7 +146,8 @@ def _kaldirilma(gecmis, kilit):
 
 def _kilit_satiri(durum, kayit=None, zaman=None):
     kayit = kayit if isinstance(kayit, dict) else {}
-    return {"durum": durum, "zaman": zaman or kayit.get("zaman"), "not": kayit.get("not")}
+    kaynak = _kapi.onay_kaynagi(kayit) if kayit else None
+    return {"durum": durum, "zaman": zaman or kayit.get("zaman"), "not": kayit.get("not"), "kaynak": kaynak}
 
 
 def _kilit_1(film, onaylar, gecmis):
@@ -151,10 +169,28 @@ def _kilit_2(film, onaylar, gecmis):
     return _kilit_satiri("ok" if kayit.get("ozet") == _kurgu_imzasi(film) else "bayat", kayit)
 
 
-def _kilitler(film):
-    onaylar = _kapi.onay_oku(film)["onaylar"]
-    gecmis = _kilit_gecmisi_oku(film)
-    return {"kilit_1": _kilit_1(film, onaylar, gecmis), "kilit_2": _kilit_2(film, onaylar, gecmis)}
+def _onaylar(film):
+    veri = _json(_kapi.onay_yolu(film), {})
+    onaylar = veri.get("onaylar", {}) if isinstance(veri, dict) else None
+    if not isinstance(onaylar, dict):
+        raise ValueError("onaylar.json okunamadı: beklenen biçimde değil")
+    return onaylar
+
+
+def _gecmis_guvenli(film):
+    """Bozuk gecmis dosyasi kilidi dusurmez: 'kaldirma kaydi yok' sayilir (fail-closed: eskimis uretmez)."""
+    try:
+        return _kilit_gecmisi_oku(film)
+    except ValueError:
+        return {}
+
+
+def _kilit_1_bolumu(film):
+    return _kilit_1(film, _onaylar(film), _gecmis_guvenli(film))
+
+
+def _kilit_2_bolumu(film):
+    return _kilit_2(film, _onaylar(film), _gecmis_guvenli(film))
 
 
 # ---------------------------------------------------------------- diger sinyaller
@@ -189,7 +225,10 @@ def _maketli_cue_sayisi(film):
     for rel in CUE_SHEET_RELS:
         yol = Path(film) / rel
         if yol.is_file():
-            cues = (_json(yol, {}) or {}).get("cues") or []
+            veri = _json(yol, {})
+            cues = veri.get("cues") or [] if isinstance(veri, dict) else None
+            if not isinstance(cues, list):
+                raise ValueError("cue_sheet.json bicimi beklenen gibi degil")
             return sum(1 for c in cues if isinstance(c, dict) and c.get("maket"))
     return 0
 
@@ -206,8 +245,7 @@ def _take_sayisi(film):
 
 
 def _klip_sayisi(film):
-    ed = _json(Path(film) / EDIT_REL, {})
-    return len(ed.get("klipler") or []) if isinstance(ed, dict) else 0
+    return len(_edit_oku(film).get("klipler") or [])
 
 
 def _en_yeni_kurgu(film):
@@ -232,15 +270,30 @@ def _lisans(film):
     return "eski" if edit.is_file() and edit.stat().st_mtime > rapor.stat().st_mtime else "guncel"
 
 
-HATA_TURLERI = (SystemExit, OSError, ValueError)
+# Bolum -> okudugu kaynak (hata metni yonetmene bunu soyler)
+KAYNAKLAR = {
+    "kilit_1": "KİLİT 1: onaylar.json ya da storyboard tahtası okunamadı",
+    "kilit_2": "KİLİT 2: onaylar.json ya da 05_kurgu/edit.json okunamadı",
+    "look_dna": "Look DNA: 01_bible/look_dna.json okunamadı",
+    "niyet": "Niyet: 03_previz/shotlist.json ya da onaylar.json okunamadı",
+    "sayim": "Sayım: 03_previz ya da animatik klasörü okunamadı",
+    "cue_sheet": "Müzik: 06_ses/cue_sheet.json okunamadı",
+    "take_log": "Çekim: 04_cekim/take-log.csv okunamadı",
+    "edit": "Kurgu: 05_kurgu/edit.json okunamadı",
+    "tema": "Tema: 06_ses/score_plan.json ya da onaylar.json okunamadı",
+    "miks": "Miks: kurgu imzası (.kaynak.json) ya da 05_kurgu/edit.json okunamadı",
+    "lisans": "Lisans: 08_teslim/LICENSE_REPORT.md okunamadı",
+}
 
 
 def _bolum(film, ad, hesap, hatalar):
+    """Bir bolumun her hatasi (bicimi bozuk JSON dahil) yalniz o alani None yapar; uc hic dusmez."""
     try:
         return hesap(film)
-    except HATA_TURLERI as exc:
-        neden = str(exc) or type(exc).__name__
-        hatalar.append(f"{ad}: {neden}")
+    except (Exception, SystemExit) as exc:  # noqa: BLE001  (bozuk dosyanin her bicimi alan duzeyinde yutulur)
+        logger.warning("uretim durumu bolumu okunamadi (%s, %s): %r", ad, film, exc)
+        ayrinti = str(exc).strip() or type(exc).__name__
+        hatalar.append(f"{KAYNAKLAR.get(ad, ad + ' okunamadı')} ({ayrinti[:160]})")
         return None
 
 
@@ -249,10 +302,11 @@ def hesapla(film):
     film = Path(film)
     hatalar = []
     mod, kayitli = muzik_modu_oku(film)
-    kilitler = _bolum(film, "kilitler", _kilitler, hatalar) or {"kilit_1": None, "kilit_2": None}
     sayim = _bolum(film, "sayim", _sayimlar, hatalar) or {"tahta_sayisi": None, "animatik_sayisi": None}
     return {
-        "muzik_modu": mod, "muzik_modu_kayitli": kayitli, **kilitler,
+        "muzik_modu": mod, "muzik_modu_kayitli": kayitli,
+        "kilit_1": _bolum(film, "kilit_1", _kilit_1_bolumu, hatalar),
+        "kilit_2": _bolum(film, "kilit_2", _kilit_2_bolumu, hatalar),
         "look_dna": _bolum(film, "look_dna", _look_dna_ozeti, hatalar),
         "niyet_bayat": _bolum(film, "niyet", _niyet_bayat, hatalar),
         **sayim,
