@@ -1,6 +1,6 @@
 # Akış yeniden kurgusu, 1. parça: durum modeli (paralel sayfa)
 
-Tarih: 2026-12-01 · Durum: ONAY BEKLİYOR · Kapsam: küçük/orta · Geri dönüş: `restore/2026-12-01-akis-yeniden-kurgu-oncesi`
+Tarih: 2026-12-01 · Durum: **YERİNE GEÇİLDİ** (bkz. `2026-12-01-akis-tek-sayfa-design.md`; durum modeli oradaki tek sayfa tasarımına birleştirildi) · Eski durum: ONAY BEKLİYOR · Kapsam: küçük/orta · Geri dönüş: `restore/2026-12-01-akis-yeniden-kurgu-oncesi`
 
 ## Niyet ve neden
 Bugün "bu adım güncel mi?" sorusunun cevabı parça parça (hikâye halkaları, niyet, storyboard, tema, miks imzası, lisans) ve ekran bunu tek dille göstermiyor; GUI durum hataları (yanlış "Tamam") hep bu dağınıklıktan çıktı. Hedef: her adım için tek bir durum sözlüğü ve "eskimiş" nedeninin görünür olması. Yönetmen neyi yeniden üretmesi gerektiğini her an görsün.
