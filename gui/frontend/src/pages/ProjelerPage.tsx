@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ProjectCleanupModal } from '../components/ProjectCleanupModal';
+import { SayfaKabugu } from '../components/SayfaKabugu';
 import type { ProjectSummary } from '../types';
 import {
   FilmCard,
@@ -27,20 +28,18 @@ export function ProjelerPage({ projects, onOpenFilm, onNewFilm, onProjectsChange
   const shown = useMemo(() => filterProjects(projects, q), [projects, q]);
 
   return (
-    <div className="page">
-      <header className="view-header">
-        <div>
-          <h1 className="view-title">Projeler</h1>
-          <p className="view-subtitle">
-            {q.trim() ? `${shown.length} / ${projects.length} film` : `${projects.length} film klasörü`}
-          </p>
-        </div>
-        <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+    <SayfaKabugu
+      baslik="Projeler"
+      aciklama={q.trim() ? `${shown.length} / ${projects.length} film` : `${projects.length} film klasörü`}
+      eylemStili={{ gap: 8, flexWrap: 'wrap' }}
+      eylemler={
+        <>
           <FilmSearchBox projects={projects} value={q} onChange={setQ} onSelectFilm={onOpenFilm} />
           <FilmViewToggle mode={viewMode} onChange={setViewMode} />
           <button className="btn btn-primary" onClick={onNewFilm}>Yeni film</button>
-        </div>
-      </header>
+        </>
+      }
+    >
       {shown.length === 0 ? (
         <p className="hint">Eşleşen film yok.</p>
       ) : viewMode === 'table' ? (
@@ -60,6 +59,6 @@ export function ProjelerPage({ projects, onOpenFilm, onNewFilm, onProjectsChange
           notify={notify}
         />
       )}
-    </div>
+    </SayfaKabugu>
   );
 }

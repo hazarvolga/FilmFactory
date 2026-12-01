@@ -7,6 +7,7 @@ import { ModelsCard } from '../components/ModelsCard';
 import { mlxUnloadGosterim, type MlxUnloadGosterim, type MlxUnloadSonuc } from '../lib/mlxUnload';
 import type { DoctorResult, TelemetryData } from '../types';
 import { Select } from '../components/ui/Select';
+import { SayfaKabugu } from '../components/SayfaKabugu';
 import type { Tema } from '../lib/tema';
 import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 
@@ -121,16 +122,16 @@ export function KurulumPage({ telemetry, notify, onDone, tema, onTema }: Props) 
       : 'Stüdyo çekime ve üretime tamamen hazır';
 
   return (
-    <div className="page">
-      <header className="view-header">
-        <div>
-          <h1 className="view-title">{insightTitle}</h1>
-          <p className="view-subtitle">
-            Makine sağlığı, yerel/bulut AI motorları ve tüm projelere uygulanan otomatik netlik politikası.
-            {lastScan && <> · Son tarama: <span className="mono">{lastScan}</span></>}
-          </p>
-        </div>
-        <div className="actions-row">
+    <SayfaKabugu
+      baslik={insightTitle}
+      aciklama={
+        <>
+          Makine sağlığı, yerel/bulut AI motorları ve tüm projelere uygulanan otomatik netlik politikası.
+          {lastScan && <> · Son tarama: <span className="mono">{lastScan}</span></>}
+        </>
+      }
+      eylemler={
+        <>
           {tema && onTema && (
             <div className="actions-row" role="group" aria-label="Arayüz teması">
               <span className="muted">Arayüz teması:</span>
@@ -144,8 +145,9 @@ export function KurulumPage({ telemetry, notify, onDone, tema, onTema }: Props) 
             {scanning ? 'Taranıyor...' : 'Yeniden tara'}
           </button>
           <button className="btn" onClick={onDone}>Panoya geç</button>
-        </div>
-      </header>
+        </>
+      }
+    >
 
       {/* Level 1: 4 Headline Operational KPIs */}
       <div className="cards-4">
@@ -316,6 +318,6 @@ export function KurulumPage({ telemetry, notify, onDone, tema, onTema }: Props) 
           </section>
         )}
       </div>
-    </div>
+    </SayfaKabugu>
   );
 }

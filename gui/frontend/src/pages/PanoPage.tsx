@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../api';
 import { JobList } from '../components/JobsModal';
 import { formatBytes, ProjectCleanupModal } from '../components/ProjectCleanupModal';
+import { SayfaKabugu } from '../components/SayfaKabugu';
 import type { JobSummary, ProjectSummary, QueueData, TelemetryData } from '../types';
 
 export type FilmViewMode = 'cards' | 'table';
@@ -240,16 +241,11 @@ export function PanoPage({ projects, jobs, telemetry, onOpenFilm, onNewFilm, onA
   }, [projects, q]);
 
   return (
-    <div className="page">
-      <header className="view-header">
-        <div>
-          <h1 className="view-title">Pano</h1>
-          <p className="view-subtitle">Filmleriniz ve şu an çalışan işler.</p>
-        </div>
-        <div className="actions-row">
-          <button className="btn btn-primary" onClick={onNewFilm}>Yeni film</button>
-        </div>
-      </header>
+    <SayfaKabugu
+      baslik="Pano"
+      aciklama="Filmleriniz ve şu an çalışan işler."
+      eylemler={<button className="btn btn-primary" onClick={onNewFilm}>Yeni film</button>}
+    >
 
       <div className="cards-3">
         <section className="panel">
@@ -308,7 +304,7 @@ export function PanoPage({ projects, jobs, telemetry, onOpenFilm, onNewFilm, onA
           notify={notify}
         />
       )}
-    </div>
+    </SayfaKabugu>
   );
 }
 

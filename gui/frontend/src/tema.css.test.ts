@@ -326,3 +326,76 @@ describe('tema.css üst çubuk ve kabuk', () => {
     expect(yaricaplar.every((y) => y === '0')).toBe(true);
   });
 });
+
+// ---------- Görev 5: Pano, Projeler, Kurulum yerleşimi (sayfa kabuğu) ----------
+describe('tema.css sayfa kabuğu yerleşimi', () => {
+  const govde = (s: string) => kurallarIcin(s).map((k) => k.govde).join(';');
+  const BASLIK = '.page > .view-header';
+
+  it.each([
+    '.page',
+    BASLIK,
+    `${BASLIK} > div:not(.actions-row)`,
+    `${BASLIK} > .actions-row`,
+    `${BASLIK} .view-title`,
+    `${BASLIK} .view-subtitle`,
+    '.cards-3',
+    '.cards-4',
+    '.film-grid',
+    '.film-card',
+    '.kurulum-tabs',
+    '.kurulum-tabs .tab-btn',
+    '.kurulum-tabs .tab-btn.active',
+    '.kurulum-tabs .tab-btn.active::after',
+  ])('%s .tema-yeni altında tanımlı', (s) => {
+    expect(TEMA_SECICILER.has(`.tema-yeni ${s}`)).toBe(true);
+  });
+
+  it('sayfa genişlik sınırı yeni temada kalkar', () => {
+    expect(govde('.page')).toMatch(/max-width:\s*none/);
+  });
+
+  it('başlık tek satırda üç sütunlu ızgara, düz alt kenarlık', () => {
+    const g = govde(BASLIK);
+    expect(g).toMatch(/display:\s*grid/);
+    expect(g).toMatch(/grid-template-columns:\s*minmax\(150px,\s*auto\)\s+minmax\(0,\s*1fr\)\s+auto/);
+    expect(g).toMatch(/border-bottom:\s*1px solid var\(--border-subtle\)/);
+    // başlık metin sarmalayıcısı ızgaraya açılır: h1 ve açıklama ayrı sütunlar olur
+    expect(govde(`${BASLIK} > div:not(.actions-row)`)).toMatch(/display:\s*contents/);
+    expect(govde(`${BASLIK} > .actions-row`)).toMatch(/grid-column:\s*3/);
+  });
+
+  it('760px altında başlık alt alta dizilir', () => {
+    const temiz = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+    const blok = /@media\s*\(max-width:\s*760px\)\s*\{([\s\S]*?)\}\s*\}/.exec(temiz)?.[1] ?? '';
+    expect(blok).toMatch(/\.tema-yeni \.page > \.view-header\s*\{[^}]*grid-template-columns:\s*1fr/);
+    expect(blok).toMatch(/\.tema-yeni \.page > \.view-header > \.actions-row\s*\{[^}]*grid-column:\s*auto/);
+  });
+
+  it('çalışma alanı görünümlerindeki .view-header etkilenmez (yalnız .page altı)', () => {
+    const kacak = [...TEMA_SECICILER].filter((s) => /^\.tema-yeni \.view-header/.test(s));
+    expect(kacak).toEqual([]);
+  });
+
+  it('kurulum sekmeleri düz şerit: kenarlıksız düğme, etkin sekmede tam genişlik 3px şerit', () => {
+    expect(govde('.kurulum-tabs .tab-btn')).toMatch(/border:\s*none/);
+    expect(govde('.kurulum-tabs .tab-btn')).toMatch(/background:\s*transparent/);
+    const sonra = govde('.kurulum-tabs .tab-btn.active::after');
+    expect(sonra).toMatch(/left:\s*0/);
+    expect(sonra).toMatch(/right:\s*0/);
+    expect(govde('.tab-btn.active::after')).toMatch(/height:\s*3px/);
+  });
+
+  it('yeni bölümde gölge yalnız none, yarıçap yalnız 0, dönüşüm yok', () => {
+    const kendi = TUM.filter((k) => tekSeciciler(k).some((s) =>
+      /^\.tema-yeni (\.page|\.cards-3|\.cards-4|\.film-grid|\.film-card|\.kurulum-tabs)/.test(s)));
+    expect(kendi.length).toBeGreaterThan(5);
+    const metin = kendi.map((k) => k.govde).join(';');
+    const golgeler = [...metin.matchAll(/box-shadow:\s*([^;]+)/g)].map((m) => m[1].trim());
+    expect(golgeler.every((g) => g === 'none')).toBe(true);
+    const yaricaplar = [...metin.matchAll(/border(-[a-z]+)*-radius:\s*([^;]+)/g)].map((m) => m[2].trim());
+    expect(yaricaplar.every((y) => y === '0')).toBe(true);
+    const donusum = [...metin.matchAll(/transform:\s*([^;]+)/g)].map((m) => m[1].trim());
+    expect(donusum.every((d) => d === 'none')).toBe(true);
+  });
+});

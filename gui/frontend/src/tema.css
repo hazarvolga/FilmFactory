@@ -620,6 +620,126 @@
   box-shadow: none;
 }
 
+/* ---------- 11. Sayfa kabuğu: Pano, Projeler, Kurulum ---------- */
+/* SayfaKabugu eski DOM'u aynen üretir (div.page > header.view-header >
+   div[h1.view-title + p.view-subtitle] + .actions-row). Yeni yerleşim yalnız
+   burada: tam genişlik, tek satır üç sütunlu başlık (AkisSayfa .akis-baslik),
+   altında .page-body'de kayan içerik. Seçiciler .page altıyla sınırlı:
+   çalışma alanı görünümlerindeki div.view-header etkilenmez. */
+.tema-yeni .page {
+  max-width: none;
+  margin: 0;
+  padding: 0 20px 48px;
+}
+
+/* Başlık tam kenara dayanır (negatif yan boşluk), kaydırırken üstte kalır. */
+.tema-yeni .page > .view-header {
+  display: grid;
+  grid-template-columns: minmax(150px, auto) minmax(0, 1fr) auto;
+  gap: 4px 24px;
+  align-items: baseline;
+  margin: 0 -20px 18px;
+  padding: 10px 20px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+/* Başlık ve açıklamayı saran div ızgaraya açılır: h1 ve p ayrı sütun olur. */
+.tema-yeni .page > .view-header > div:not(.actions-row) {
+  display: contents;
+}
+
+.tema-yeni .page > .view-header .view-title {
+  font-size: 22px;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.tema-yeni .page > .view-header .view-subtitle {
+  margin: 0;
+  max-width: 80ch;
+}
+
+/* Açıklama yoksa da eylemler üçüncü sütunda kalır. */
+.tema-yeni .page > .view-header > .actions-row {
+  grid-column: 3;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+/* Metin blokları için okunur satır uzunluğu. */
+.tema-yeni .page > p.hint,
+.tema-yeni .page .empty-state p {
+  max-width: 72ch;
+}
+
+/* Düz paneller: KPI kartları ve film ızgarası. */
+.tema-yeni .cards-3,
+.tema-yeni .cards-4,
+.tema-yeni .film-grid {
+  gap: 12px;
+}
+
+.tema-yeni .cards-3 > .panel,
+.tema-yeni .cards-4 > .panel {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.tema-yeni .film-card {
+  border-radius: 0;
+  box-shadow: none;
+  transition: border-color 0.16s ease;
+}
+
+.tema-yeni .film-card:active {
+  transform: none;
+}
+
+/* Kurulum sekmeleri: düz sekme şeridi, etkin sekme 3px tam genişlik şerit
+   (yükseklik bölüm 8'deki .tab-btn.active::after kuralından gelir). */
+.tema-yeni .kurulum-tabs {
+  gap: 0;
+  padding-bottom: 0;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tema-yeni .kurulum-tabs .tab-btn {
+  border: none;
+  background: transparent;
+  padding: 10px 14px;
+}
+
+.tema-yeni .kurulum-tabs .tab-btn:hover {
+  background: var(--bg-hover);
+}
+
+.tema-yeni .kurulum-tabs .tab-btn.active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.tema-yeni .kurulum-tabs .tab-btn.active::after {
+  left: 0;
+  right: 0;
+}
+
+@media (max-width: 760px) {
+  .tema-yeni .page > .view-header {
+    grid-template-columns: 1fr;
+    position: static;
+  }
+
+  .tema-yeni .page > .view-header > .actions-row {
+    grid-column: auto;
+    justify-content: flex-start;
+  }
+}
+
 /* ---------- 7. Azaltılmış hareket ---------- */
 /* Tek !important istisnası: bileşen düzeyindeki geçiş/animasyonları kullanıcı
    tercihine göre bastırmak için gerekli. İlerleme çubukları değerini yine
