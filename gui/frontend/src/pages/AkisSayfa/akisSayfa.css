@@ -28,7 +28,9 @@
   font-size: 15px;
   line-height: 1.5;
 }
-.akis-sayfa * { border-radius: 0; }
+/* Köşe sıfırlaması yalnız sayfanın kendi akis- öğelerine: gömülü araçların yuvarlak noktaları/ölçerleri bozulmaz. */
+.akis-sayfa, .akis-sayfa [class^="akis-"], .akis-sayfa [class*=" akis-"],
+.akis-kilit-form input, .akis-onay textarea { border-radius: 0; }
 .akis-sayfa :focus-visible { outline: 2px solid var(--as-odak); outline-offset: 1px; }
 .akis-sayfa-ileti { display: block; padding: 24px; }
 
@@ -47,12 +49,8 @@
 .akis-ust { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 8px 16px; border-bottom: 1px solid var(--as-line); background: var(--as-panel); }
 .akis-ust h1 { font-size: 16px; font-weight: 700; margin: 0; }
 .akis-ust-film { color: var(--as-muted); font-size: 13px; }
-.akis-uretim { position: relative; }
-.akis-uretim-liste { position: absolute; right: 0; top: 100%; z-index: 5; margin: 2px 0 0; padding: 0; list-style: none; min-width: 200px; background: var(--as-panel); border: 1px solid var(--as-line2); border-radius: 0; box-shadow: none; }
-.akis-uretim-liste[hidden] { display: none; }
-.akis-uretim-liste a { display: block; padding: 7px 12px; color: var(--as-fg); text-decoration: none; font-size: 14px; border-bottom: 1px solid var(--as-line); }
-.akis-uretim-liste li:last-child a { border-bottom: 0; }
-.akis-uretim-liste a:hover { background: var(--as-hover); }
+.akis-ust-baslik { font-size: 15px; font-weight: 600; }
+.akis-ust-bicim { font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; color: var(--as-muted); }
 
 /* adım menüsü: yatay sekmeler, durum alt şeritte */
 .akis-menu { display: flex; border-bottom: 1px solid var(--as-line); background: var(--as-panel); overflow-x: auto; }
@@ -97,7 +95,7 @@
 /* çalışma alanı: kendi içinde kayar */
 .akis-kaydirma { overflow-y: auto; min-width: 0; padding: 18px 24px 24px; }
 .akis-calisma { display: block; max-width: none; }
-.akis-calisma p { margin: 0 0 12px; }
+.akis-calisma > p { margin: 0 0 12px; }
 .akis-serit { border-left: 3px solid var(--as-sirada); background: var(--as-panel); padding: 8px 12px; margin: 0 0 14px; }
 .akis-serit p { margin: 0 0 8px; }
 .akis-serit p:last-child { margin-bottom: 0; }

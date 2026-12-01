@@ -33,8 +33,6 @@ export const WORKSPACE_TABS = [
   { id: 'lisans', label: 'Lisans' },
 ];
 
-const URETIM_EKRANLARI = WORKSPACE_TABS.filter((t) => t.id !== 'brief' && t.id !== 'mimari').map((t) => ({ id: t.id, ad: t.label }));
-
 const SEKME_ADLARI: Record<string, string> = Object.fromEntries(WORKSPACE_TABS.map((t) => [t.id, t.label]));
 
 interface Props {
@@ -118,8 +116,9 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
       <AkisSayfaGorunumu key={slug} slug={slug} sekmeAdlari={SEKME_ADLARI} notify={notify} refreshTick={effectiveTick}
         onPilotChanged={pilotChanged} onSaved={() => { loadState(); setWorkspaceTick((t) => t + 1); }} onKirli={setKirli}
         onEylemBitti={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }}
-        isCalisiyor={Boolean(telemetry?.gpu.busy || telemetry?.gpu.active_job_id)} uretimEkranlari={URETIM_EKRANLARI}
-        projectState={state} telemetry={telemetry} onJobStarted={jobStarted} />
+        isCalisiyor={Boolean(telemetry?.gpu.busy || telemetry?.gpu.active_job_id)}
+        projectState={state} telemetry={telemetry} onJobStarted={jobStarted}
+        onDurumYenile={refreshDurum} durumYenileniyor={refreshing} onFinderAc={revealRoot} />
     );
   }
 

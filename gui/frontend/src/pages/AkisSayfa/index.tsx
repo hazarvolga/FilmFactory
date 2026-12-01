@@ -5,7 +5,9 @@ import { AksiyonCubugu } from './AksiyonCubugu';
 import { BaslikSatiri } from './BaslikSatiri';
 import { CalismaAlani } from './CalismaAlani';
 import { UstCubuk } from './UstCubuk';
-import type { UretimEkrani } from './UretimGecisi';
+import { VeriDurumu } from './VeriDurumu';
+import { YonlendirmeSeridi } from './YonlendirmeSeridi';
+import { useCanliYenileme } from './useCanliYenileme';
 import { useGosterilenVeri } from './canliVeri';
 import { sonrakiSecim } from './otomatikIlerle';
 import { useAdimSecimi } from './useAdimSecimi';
@@ -27,48 +29,36 @@ interface Props {
   onEylemBitti?: () => void;
   /** Arka planda iş (pilot, model) çalışıyorsa sayfa 5 sn'de bir yeniden okunur. */
   isCalisiyor?: boolean;
-  /** Üst çubuk menüsü: üretim ekranları (yalnız bağlantı; kapıları atlatmaz). */
-  uretimEkranlari?: UretimEkrani[];
   /** Üretim adımları: durumlar (`gui_stages`) ve gömülü ekranların prop'ları (FilmWorkspace'ten). */
   projectState?: ProjectState | null;
   telemetry?: TelemetryData | null;
   onJobStarted?: (jobId: string) => void;
+  /** Üst çubuk: durum dosyasını yeniden tara (FilmWorkspace `refreshDurum`); yoksa "Yenile" çıkmaz. */
+  onDurumYenile?: () => void | Promise<void>;
+  durumYenileniyor?: boolean;
+  /** Üst çubuk: film klasörünü Finder'da aç (FilmWorkspace `revealRoot`); yoksa düğme çıkmaz. */
+  onFinderAc?: () => void;
 }
 
 const BOS: Record<string, string> = {};
 const YOK = () => undefined;
-const BOS_EKRAN: UretimEkrani[] = [];
 const CANLI_ARALIK_MS = 5000;
 
 interface Yonlendirme { metin: string; oncekiId: string | null; oncekiAd: string | null }
 
 /** Akış tek sayfa (opt-in rota `akis2`): üst menü, başlık satırı, çalışma alanı, yapışkan alt çubuk. */
-export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false, uretimEkranlari = BOS_EKRAN, projectState, telemetry = null, onJobStarted }: Props) {
+export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false, projectState, telemetry = null, onJobStarted, onDurumYenile, durumYenileniyor = false, onFinderAc }: Props) {
   const { veri: gelen, yukleniyor, hata, yenile, uygula } = useAkisSayfa(slug, { aralikMs: isCalisiyor ? CANLI_ARALIK_MS : null });
   // Gömülü formda kaydedilmemiş değişiklik: arka plandan gelen farklı durum bekletilir (şerit çıkar).
   const [kirli, setKirli] = useState(false);
   const { veri, durumDegisti, goster } = useGosterilenVeri(slug, gelen, kirli);
   // projectState === null: FilmWorkspace durumu henüz yüklüyor (undefined: hiç verilmedi).
-  const { adimlar, seciliId, setSecili } = useAdimSecimi(slug, veri, projectState?.gui_stages, projectState === null);
+  const { adimlar, seciliId, setSecili, secimBekliyor } = useAdimSecimi(slug, veri, projectState?.gui_stages, projectState === null);
   const [tekrarDeniyor, setTekrarDeniyor] = useState(false);
   useEffect(() => { setTekrarDeniyor(false); }, [slug]);
   const kirliBildir = (k: boolean) => { setKirli(k); onKirli(k); };
 
-  // İş bitişi (true → false) ve refreshTick değişimi: best-effort ek okuma. Bu tetikler, işin
-  // on_finish adımı bitmeden de ateşlenebilir; sayfa dosyalardan canlı hesaplandığı için zararsızdır.
-  // Kalanı odak/görünürlük okumaları ve 5 sn'lik canlı yenileme kapsar. Okuma arka plan verisidir
-  // (kirli formda bekletilir); karar/otomatik ilerleme yapmaz, refreshTick'i artırmaz.
-  const sonCalisiyor = useRef(isCalisiyor);
-  useEffect(() => {
-    if (sonCalisiyor.current && !isCalisiyor) void yenile();
-    sonCalisiyor.current = isCalisiyor;
-  }, [isCalisiyor, yenile]);
-  const sonTick = useRef(refreshTick);
-  useEffect(() => {
-    if (sonTick.current === refreshTick) return;
-    sonTick.current = refreshTick;
-    void yenile();
-  }, [refreshTick, yenile]);
+  useCanliYenileme(isCalisiyor, refreshTick, yenile);
   const [yonlendirme, setYonlendirme] = useState<Yonlendirme | null>(null);
   const veriRef = useRef<AkisSayfa | null>(null);
   const seciliRef = useRef<string | null>(null);
@@ -108,33 +98,19 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
     try { await yenile(); } finally { setTekrarDeniyor(false); }
   };
 
-  if (!veri) {
-    if (tekrarDeniyor) {
-      return (
-        <div className="akis-sayfa akis-sayfa-ileti">
-          <p role="status">Yükleniyor…</p>
-          <button type="button" className="akis-dugme" disabled>Yeniden dene</button>
-        </div>
-      );
-    }
-    if (hata && !yukleniyor) {
-      return (
-        <div className="akis-sayfa akis-sayfa-ileti">
-          <p className="akis-hata" role="alert">Akış yüklenemedi: {hata}</p>
-          <button type="button" className="akis-dugme" onClick={() => { void tekrarDene(); }}>Yeniden dene</button>
-        </div>
-      );
-    }
-    return <div className="akis-sayfa akis-sayfa-ileti"><p role="status">Akış yükleniyor…</p></div>;
-  }
-  if (veri.adimlar.length === 0) {
-    return <div className="akis-sayfa akis-sayfa-ileti"><p>Bu film için akış adımı bulunamadı.</p></div>;
+  if (!veri || veri.adimlar.length === 0) {
+    return <VeriDurumu bos={veri !== null} tekrarDeniyor={tekrarDeniyor} hata={hata} yukleniyor={yukleniyor} onTekrarDene={() => { void tekrarDene(); }} />;
   }
 
   const sira = Math.max(0, adimlar.findIndex((a) => a.id === seciliId));
   const adim = adimlar[sira];
   const hazirlik = adim.faz === 'hazirlik';
   const simdi = veri.adimlar.find((a) => a.id === veri.simdi) ?? null;
+  const donusHedef = simdi ?? adimlar.find((a) => a.uretim?.durum === 'siradaki') ?? null;
+  const donus = donusHedef && donusHedef.id !== adim.id ? { id: donusHedef.id, ad: donusHedef.ad, sirada: simdi === null } : null;
+  const sonrakiEkran = veri.sonraki_ekran;
+  const anaId = `uretim:${sonrakiEkran.sekme}`;
+  const ana = veri.simdi === null && adimlar.some((a) => a.id === anaId) ? { id: anaId, ad: sonrakiEkran.ad, etiket: sonrakiEkran.ad } : null;
 
   /** PUT sonucu yalnız istek başladığındaki film hâlâ açıksa uygulanır (s = istekten önce yakalanan slug). */
   const kilitSonrasi = async (s: string, yeni: AkisSayfa) => {
@@ -164,9 +140,11 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
 
   return (
     <div className="akis-sayfa">
-      <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} ekranlar={uretimEkranlari} />
+      <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} baslik={projectState?.title || slug}
+        bicim={projectState ? `${projectState.aspect} · ${projectState.fps} fps` : null}
+        onDurumYenile={onDurumYenile} durumYenileniyor={durumYenileniyor} onFinderAc={onFinderAc} />
       <AdimMenusu adimlar={adimlar} seciliId={adim.id} onSec={sec} />
-      <BaslikSatiri adim={adim} sira={sira + 1} toplam={hazirlik ? veri.toplam : adimlar.length} simdiMi={adim.id === veri.simdi} />
+      <BaslikSatiri adim={adim} sira={sira + 1} toplam={adimlar.length} simdiMi={adim.id === veri.simdi} />
       <div className="akis-kaydirma">
         {hazirlik && durumDegisti && gelen && (
           <div className="akis-serit s-eskimis akis-durum-degisti" role="status" data-testid="akis-durum-degisti">
@@ -177,23 +155,14 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
         {hata && (
           <p className="akis-serit s-eskimis" role="alert">Güncel durum alınamadı: {hata}. Son bilinen durum gösteriliyor.</p>
         )}
-        <CalismaAlani slug={slug} adim={adim} simdi={simdi} sekmeAdlari={sekmeAdlari} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
-          notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }}
-          projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} />
+        {secimBekliyor ? <main className="akis-calisma"><p role="status">Yükleniyor…</p></main> : (
+          <CalismaAlani slug={slug} adim={adim} simdi={simdi} sekmeAdlari={sekmeAdlari} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
+            notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }}
+            projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} />)}
       </div>
-      {yonlendirme && (
-        <div className="akis-serit s-yapildi akis-yonlendirme" role="status" data-testid="akis-yonlendirme">
-          <p>{yonlendirme.metin}</p>
-          {yonlendirme.oncekiId && (
-            <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => sec(yonlendirme.oncekiId ?? '')}>
-              Geri dön: {yonlendirme.oncekiAd}
-            </button>
-          )}
-        </div>
-      )}
+      {yonlendirme && <YonlendirmeSeridi {...yonlendirme} onGeriDon={sec} />}
       <AksiyonCubugu onceki={adimlar[sira - 1] ?? null} sonraki={adimlar[sira + 1] ?? null}
-        simdi={simdi} simdiSecili={adim.id === veri.simdi} onSec={sec}
-        sonrakiEkran={veri.sonraki_ekran} bitti={veri.simdi === null} hazirlikSecili={hazirlik} />
+        donus={donus} onSec={sec} ana={ana} hazirlikSecili={hazirlik} />
     </div>
   );
 }
