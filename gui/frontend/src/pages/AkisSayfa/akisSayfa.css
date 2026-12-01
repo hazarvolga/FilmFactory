@@ -272,3 +272,7 @@
   font: inherit; color: var(--as-fg); background: var(--bg-input); border: 1px solid var(--as-line2); border-radius: 0; padding: 3px 6px; min-width: 0;
 }
 .akis-eksik-form .akis-eksik-satir { grid-column: 1 / -1; }
+.akis-cekmece-ileti { flex-basis: 100%; margin: 0; padding: 4px 8px; font-size: 13px; border-left: 3px solid var(--as-yapildi); background: var(--as-bilgi-t); }
+.akis-cekmece-ileti.hata { border-left-color: var(--as-bekleniyor); background: var(--as-bekleniyor-t); }
+.akis-eksik-onay ul { flex-basis: 100%; margin: 0; padding-left: 18px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+.akis-uk-son { margin: 0; font-weight: 600; }

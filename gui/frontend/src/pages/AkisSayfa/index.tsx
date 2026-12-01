@@ -240,7 +240,7 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
       )}
       {/* Yerel modal <dialog>: üst katmanda açılır, sayfanın geri kalanını tarayıcı kilitler (elle `inert` yok). */}
       {cekmece.planId !== null && (
-        <AkisHataSiniri baslik="Plan çekmecesi" sifirla={cekmece.planId}>
+        <AkisHataSiniri baslik="Plan çekmecesi" sifirla={cekmece.planId} eylem={{ metin: 'Kapat', onClick: cekmece.kapat }}>
           <PlanCekmecesi slug={slug} planId={cekmece.planId} planlar={cekmece.planlar} refreshTick={refreshTick + duzen.ekTick}
             onbellek={cekmece.onbellek} onTazele={duzen.tazele} onKapat={cekmece.kapat} onGezin={(yon) => cekmece.sonraki(cekmece.planlar, yon)}
             onAdim={(id) => { cekmece.kapat(); sec(id); }}

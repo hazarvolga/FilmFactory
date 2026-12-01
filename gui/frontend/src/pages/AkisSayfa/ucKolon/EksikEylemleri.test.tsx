@@ -10,11 +10,11 @@ import type { DailiesData, PickupListesi } from '../../../types';
 import { EksikEylemleri } from './EksikEylemleri';
 
 const DAILIES = { groups: [{ shot_id: 'A', selected_take: null, takes: [{ take: 'A1', karar: 'YEDEK' }, { take: 'A2', karar: '' }] }] } as unknown as DailiesData;
-const PICKUP = { pickups: [], gecerli_durumlar: ['acik'], gecerli_coverage_turleri: ['insert', 'reaction'], gecerli_oncelikler: ['kritik', 'onemli'] } as PickupListesi;
+const PICKUP = { pickups: [], gecerli_durumlar: ['acik'], gecerli_coverage_turleri: ['insert', 'reaction', 'alternate_angle'], gecerli_oncelikler: ['blocker', 'onemli'] } as PickupListesi;
 
-function kur(dailies = DAILIES) {
+function kur(dailies = DAILIES, pickup: PickupListesi | undefined = PICKUP) {
   const p = { notify: vi.fn(), onBitti: vi.fn() };
-  render(<EksikEylemleri slug="f" planId="A" dailies={dailies} pickup={PICKUP} {...p} />);
+  render(<EksikEylemleri slug="f" planId="A" dailies={dailies} pickup={pickup} {...p} />);
   return p;
 }
 
@@ -27,6 +27,8 @@ describe('EksikEylemleri', () => {
     const p = kur();
     await userEvent.click(screen.getByRole('button', { name: 'Yeniden çek' }));
     expect(screen.getByText('2 take RED olarak işaretlenecek. Çekim başlamaz.')).toBeInTheDocument();
+    expect(screen.getByText('A1 (YEDEK) → RED')).toBeInTheDocument();
+    expect(screen.getByText('A2 (oysuz) → RED')).toBeInTheDocument();
     expect(apiFetch).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
     await waitFor(() => expect(p.onBitti).toHaveBeenCalledTimes(1));
@@ -50,13 +52,15 @@ describe('EksikEylemleri', () => {
     const gonder = screen.getByRole('button', { name: 'Ek çekimi kuyruğa ekle' });
     expect(gonder).toBeDisabled();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Kapsama türü' }), 'reaction');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Öncelik' }), 'kritik');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Öncelik' }), 'blocker');
+    expect(screen.getByRole('option', { name: 'Başka açı' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Engelleyici' })).toBeInTheDocument();
     await userEvent.type(screen.getByRole('textbox', { name: 'Gerekçe' }), 'tepki planı yok');
     await userEvent.click(gonder);
     await waitFor(() => expect(p.onBitti).toHaveBeenCalled());
     const [url, init] = apiFetch.mock.calls[0];
     expect(url).toBe('/api/projects/f/pickup');
-    expect(JSON.parse((init as RequestInit).body as string)).toEqual({ kaynak_shot: 'A', coverage_turu: 'reaction', gerekce: 'tepki planı yok', oncelik: 'kritik', hedef_sure_s: 3 });
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({ kaynak_shot: 'A', coverage_turu: 'reaction', gerekce: 'tepki planı yok', oncelik: 'blocker', hedef_sure_s: 3 });
     expect(yazmaYok()).toHaveLength(0);
   });
 
@@ -66,7 +70,7 @@ describe('EksikEylemleri', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ek çekim iste' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Gerekçe' }), 'x');
     await userEvent.click(screen.getByRole('button', { name: 'Ek çekimi kuyruğa ekle' }));
-    await waitFor(() => expect(p.notify).toHaveBeenCalledWith('gerekce bos olamaz'));
+    await waitFor(() => expect(p.notify).toHaveBeenCalledWith('gerekce bos olamaz', 'hata'));
     expect(p.onBitti).not.toHaveBeenCalled();
   });
 
@@ -76,5 +80,21 @@ describe('EksikEylemleri', () => {
     apiFetch.mockResolvedValue({ plan: { degisen_alan: 'seed', yeni: 77 } });
     await userEvent.click(screen.getByRole('button', { name: 'Seed önerisi' }));
     expect(await screen.findByText(/öneri: seed 77/)).toBeInTheDocument();
+  });
+
+  it('kısmi hata: ilerleme görünür, sonuç kaç take yazıldığını ve hangisinin kaldığını söyler, yine de tazelenir', async () => {
+    const p = kur();
+    apiFetch.mockReset();
+    apiFetch.mockResolvedValueOnce({ dailies: DAILIES }).mockRejectedValueOnce(new ApiError(409, 'take kilitli'));
+    await userEvent.click(screen.getByRole('button', { name: 'Yeniden çek' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(p.onBitti).toHaveBeenCalledTimes(1));
+    expect(p.notify).toHaveBeenCalledWith('1/2 take RED işaretlendi; yazılamayan: A2 (take kilitli).', 'hata');
+  });
+
+  it('seçenekler okunamadıysa ek çekim formu açılmaz', () => {
+    kur(DAILIES, { ...PICKUP, gecerli_coverage_turleri: [] });
+    expect(screen.queryByRole('button', { name: 'Ek çekim iste' })).toBeNull();
+    expect(screen.getByText('Ek çekim: kapsama türleri okunamadı.')).toBeInTheDocument();
   });
 });

@@ -20,14 +20,22 @@ describe('eksikIstemcisi', () => {
     expect(redYapilacaklar(DAILIES, 'yok')).toEqual([]);
   });
 
-  it('yenidenCekIste: sırayla PATCH vote {karar: RED}, son yanıtın dailies\'i', async () => {
+  it('yenidenCekIste: sırayla PATCH vote {karar: RED}; ilerleme bildirir; son yanıtın dailies\'i', async () => {
     apiFetch.mockResolvedValueOnce({ dailies: { groups: [1] } }).mockResolvedValueOnce({ dailies: { groups: [2] } });
-    const d = await yenidenCekIste('f', ['A2', 'A4']);
+    const ilerleme = vi.fn();
+    const r = await yenidenCekIste('f', ['A2', 'A4'], ilerleme);
     expect(apiFetch.mock.calls).toEqual([
       ['/api/projects/f/dailies/A2/vote', { method: 'PATCH', body: JSON.stringify({ karar: 'RED' }) }],
       ['/api/projects/f/dailies/A4/vote', { method: 'PATCH', body: JSON.stringify({ karar: 'RED' }) }],
     ]);
-    expect(d).toEqual({ groups: [2] });
+    expect(ilerleme.mock.calls).toEqual([[1, 2], [2, 2]]);
+    expect(r).toEqual({ yapilan: ['A2', 'A4'], hatalar: [], dailies: { groups: [2] } });
+  });
+
+  it('yenidenCekIste: kısmi hata kalanları durdurmaz, hangisinin kaldığını söyler', async () => {
+    apiFetch.mockResolvedValueOnce({ dailies: { groups: [1] } }).mockRejectedValueOnce(new Error('kilitli')).mockResolvedValueOnce({ dailies: { groups: [3] } });
+    const r = await yenidenCekIste('f', ['A1', 'A2', 'A3']);
+    expect(r).toEqual({ yapilan: ['A1', 'A3'], hatalar: [{ take: 'A2', mesaj: 'kilitli' }], dailies: { groups: [3] } });
   });
 
   it('ekCekimIste: POST pickup gövdesi', async () => {

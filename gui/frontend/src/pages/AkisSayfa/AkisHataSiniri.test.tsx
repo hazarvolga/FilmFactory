@@ -54,6 +54,14 @@ describe('AkisHataSiniri', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  it('isteğe bağlı ikinci eylem (çekmecede "Kapat") uyarıda çıkar ve çağrılır', async () => {
+    const Cok = () => { throw new Error('bozuk'); };
+    const kapat = vi.fn();
+    render(<AkisHataSiniri eylem={{ metin: 'Kapat', onClick: kapat }}><Cok /></AkisHataSiniri>);
+    await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Kapat' }));
+    expect(kapat).toHaveBeenCalledTimes(1);
+  });
+
   it('"Yeniden dene" çocukları yeniden çizer', async () => {
     let bozuk = true;
     const Belki = () => { if (bozuk) throw new Error('bir kez'); return <p>iyileşti</p>; };

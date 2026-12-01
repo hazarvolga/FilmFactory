@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ vi.mock('./planSatirlari', async (asil) => {
   const m = await asil<typeof import('./planSatirlari')>();
   return { ...m, planSatirlari: (...a: Parameters<typeof m.planSatirlari>) => { if (cokert.evet) throw new Error('bozuk veri'); return m.planSatirlari(...a); } };
 });
-import { dialogSahtesiKur, esc } from '../../../test/dialogSahte';
+import { dialogSahtesiKur, esc, iptalEdilemezEsc } from '../../../test/dialogSahte';
 
 import { PlanCekmecesi } from './PlanCekmecesi';
 import { usePlanCekmecesi } from './usePlanCekmecesi';
@@ -104,7 +104,9 @@ describe('PlanCekmecesi', () => {
 
   it('dailies yüklüyken iki eksik eylemi görünür; RED onaylanınca çekmece ve sayfa tazelenir, çekim başlamaz', async () => {
     const DAILIES = { groups: [{ shot_id: 'sc01_sh01', selected_take: null, takes: [{ take: 't1', karar: '' }] }] };
-    apiFetch.mockImplementation(async (url: string) => (url.endsWith('/storyboard') ? SB : url.endsWith('/dailies') ? DAILIES : url.endsWith('/vote') ? { dailies: DAILIES } : {}));
+    const PICKUP = { pickups: [], gecerli_durumlar: [], gecerli_coverage_turleri: ['insert'], gecerli_oncelikler: ['onemli'] };
+    apiFetch.mockImplementation(async (url: string) => (url.endsWith('/storyboard') ? SB : url.endsWith('/dailies') ? DAILIES
+      : url.endsWith('/vote') ? { dailies: DAILIES } : url.endsWith('/pickup') ? PICKUP : {}));
     const onTazele = vi.fn();
     kur({ onTazele });
     await userEvent.click(await screen.findByRole('button', { name: 'Yeniden çek' }));
@@ -114,6 +116,41 @@ describe('PlanCekmecesi', () => {
     await waitFor(() => expect(onTazele).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(apiFetch.mock.calls.length).toBeGreaterThan(once + 1));
     expect(apiFetch.mock.calls.some(([u]) => String(u).includes('/shoot/'))).toBe(false);
+  });
+
+  it('çekmece içindeki bildirim metni dialogun içinde görünür (pickup 422 sunucu metni)', async () => {
+    const DAILIES = { groups: [{ shot_id: 'sc01_sh01', selected_take: null, takes: [{ take: 't1', karar: '' }] }] };
+    const PICKUP = { pickups: [], gecerli_durumlar: [], gecerli_coverage_turleri: ['insert'], gecerli_oncelikler: ['onemli'] };
+    apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') throw new Error('gecersiz coverage_turu');
+      return url.endsWith('/storyboard') ? SB : url.endsWith('/dailies') ? DAILIES : url.endsWith('/pickup') ? PICKUP : {};
+    });
+    const p = kur();
+    await userEvent.click(await screen.findByRole('button', { name: 'Ek çekim iste' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Gerekçe' }), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Ek çekimi kuyruğa ekle' }));
+    const uyari = await within(screen.getByRole('dialog')).findByRole('alert');
+    expect(uyari).toHaveTextContent('gecersiz coverage_turu');
+    expect(p.notify).toHaveBeenCalledWith('gecersiz coverage_turu');
+  });
+
+  it('closedby="none"; plan ayrıntısı açıkken Esc ve iptal edilemez kapanış çekmeceyi kapatmaz, dialog yeniden açılır', async () => {
+    const p = kur();
+    const d = screen.getByRole('dialog');
+    expect(d).toHaveAttribute('closedby', 'none');
+    await userEvent.click(screen.getByRole('button', { name: 'Plan ayrıntısını düzenle' }));
+    fireEvent.keyDown(d, { key: 'Escape' });
+    iptalEdilemezEsc(d);
+    expect(p.onKapat).not.toHaveBeenCalled();
+    expect(sahte.showModal).toHaveBeenCalledTimes(2);
+    expect(d).toHaveAttribute('open');
+    expect(screen.getByTestId('plan-duzenle')).toBeInTheDocument();
+  });
+
+  it('plan ayrıntısı kapalıyken Esc (keydown) çekmeceyi kapatır', () => {
+    const p = kur();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(p.onKapat).toHaveBeenCalledTimes(1);
   });
 
   it('"Git" ilgili adımı seçer', async () => {

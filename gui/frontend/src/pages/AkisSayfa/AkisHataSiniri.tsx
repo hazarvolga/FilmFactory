@@ -6,6 +6,8 @@ interface Props {
   baslik?: string;
   /** Değişince hata durumu temizlenir (çocuklar hata yokken yeniden bağlanmaz). */
   sifirla?: unknown;
+  /** Uyarıda "Yeniden dene"nin yanında ikinci eylem (ör. çekmeceyi kapat). */
+  eylem?: { metin: string; onClick: () => void };
 }
 
 interface Durum { hata: Error | null }
@@ -32,6 +34,9 @@ export class AkisHataSiniri extends Component<Props, Durum> {
       <div className="akis-serit s-eskimis" role="alert">
         <p>{baslik} açılamadı: {hata.message}</p>
         <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={this.yenidenDene}>Yeniden dene</button>
+        {this.props.eylem && (
+          <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={this.props.eylem.onClick}>{this.props.eylem.metin}</button>
+        )}
       </div>
     );
   }

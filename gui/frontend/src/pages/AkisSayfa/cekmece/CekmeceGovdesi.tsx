@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import type { CekmeceBildir } from '../ucKolon/bildirim';
 import { EksikEylemleri } from '../ucKolon/EksikEylemleri';
 import { hataOzeti, useKolonVerisi, type Kaynak, type KolonVerisi } from '../ucKolon/useKolonVerisi';
 import { PlanDuzenle } from './PlanDuzenle';
@@ -29,7 +30,7 @@ export interface CekmeceGovdesiProps {
   onDuzenle: (acik: boolean) => void;
   onAdim: (adimId: string) => void;
   onCekimdeSec: (planId: string) => void;
-  notify: (m: string) => void;
+  notify: CekmeceBildir;
   onJobStarted?: (id: string) => void;
   /** Eksik eylemi (RED oyu, pickup) bitince: çekmece verisi ve sayfa tazelenir. */
   onEksikBitti: () => void;

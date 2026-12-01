@@ -17,8 +17,17 @@ export function dialogSahtesiKur() {
   return { showModal, close };
 }
 
+/** Tarayıcı sırası: önce `keydown` (Escape), sonra (closedby desteklenmiyorsa) iptal edilebilir `cancel`. */
 export function esc(d: HTMLElement) {
+  fireEvent.keyDown(d, { key: 'Escape' });
+  if (!d.isConnected) return;
   const ev = new Event('cancel', { cancelable: true });
   fireEvent(d, ev);
   if (!ev.defaultPrevented) (d as HTMLDialogElement).close();
+}
+
+/** Chrome'un kullanıcı etkinliği olmadan gelen ikinci Esc'i: iptal edilemez `cancel`, ardından kapanış. */
+export function iptalEdilemezEsc(d: HTMLElement) {
+  fireEvent(d, new Event('cancel', { cancelable: false }));
+  (d as HTMLDialogElement).close();
 }
