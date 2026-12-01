@@ -73,7 +73,7 @@ export function AkisSayfaGorunumu(props: AkisSayfaProps) {
               onKilitAc={(n) => eylem.kilitAc(eylemId, n)} onKilitKapat={() => eylem.kilitKapat(eylemId)}
               notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={eylem.kaydedildi} onOnaylandi={eylem.onaylandi}
               onYenile={() => { void yenile(); }} onAracaGit={aracaGit} projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} kolon={kolon}
-              onDurumYenile={props.onDurumYenile ? () => { void props.onDurumYenile?.(); } : undefined} />)}
+              onDurumOku={props.onDurumOku ? () => { void props.onDurumOku?.(); } : undefined} />)}
         </div>
         {eylem.yonlendirme && <YonlendirmeSeridi {...eylem.yonlendirme} onGeriDon={sec} />}
         <SayfaCekmecesi slug={slug} duzen={duzen} refreshTick={refreshTick} sec={sec} cekimdeSec={cekimdeSec} notify={notify} onJobStarted={onJobStarted} />

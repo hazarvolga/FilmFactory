@@ -86,7 +86,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
       onPilotChanged={pilotChanged} onSaved={() => { loadState(); tikle(); }}
       onEylemBitti={durumDegisti} isCalisiyor={Boolean(telemetry?.gpu.busy || telemetry?.gpu.active_job_id)}
       projectState={state} telemetry={telemetry} onJobStarted={onJobsChanged}
-      onDurumYenile={refreshDurum} durumYenileniyor={refreshing} onFinderAc={revealRoot}
+      onDurumYenile={refreshDurum} durumYenileniyor={refreshing} onDurumOku={loadState} onFinderAc={revealRoot}
       pilotGoster={showPilot} onPilotGosterDegis={togglePilot}
       pilot={(git) => (
         <AutopilotBar slug={slug} refreshTick={effectiveTick + pilotTick} onNavigateStage={git} onJobStarted={onJobsChanged}

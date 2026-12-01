@@ -22,6 +22,13 @@ describe('uretimDurumuDogrula', () => {
     expect(sonuc?.kilit_1).toBeNull();
     expect(sonuc?.kilit_2).toBeNull();
   });
+  it('izinli küme dışı durum (K2\'de otomatik dahil) kilidi bilinmiyor yapar', () => {
+    const s1 = uretimDurumuDogrula({ ...udYap(), kilit_1: { durum: 'acik', zaman: null, not: null, kaynak: null }, kilit_2: { durum: 'otomatik', zaman: null, not: null, kaynak: null } });
+    expect(s1?.kilit_1).toBeNull();
+    expect(s1?.kilit_2).toBeNull();
+    expect(uretimDurumuDogrula({ ...udYap(), kilit_1: { durum: 'otomatik', zaman: null, not: null, kaynak: 'otomatik' } })?.kilit_1?.durum).toBe('otomatik');
+  });
+
   it('eksik not/zaman/kaynak null olur', () => {
     expect(uretimDurumuDogrula({ ...udYap(), kilit_1: { durum: 'yok' } })?.kilit_1).toEqual({ durum: 'yok', zaman: null, not: null, kaynak: null });
   });

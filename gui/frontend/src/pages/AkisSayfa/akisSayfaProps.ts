@@ -26,6 +26,11 @@ export interface AkisSayfaProps {
   /** Üst çubuk: durum dosyasını yeniden tara (FilmWorkspace `refreshDurum`); yoksa "Yenile" çıkmaz. */
   onDurumYenile?: () => void | Promise<void>;
   durumYenileniyor?: boolean;
+  /**
+   * Proje durumunu salt okunur yeniden okur (FilmWorkspace `loadState`: GET state; alt süreç, bildirim, tik yok).
+   * Kilit kapısı başarılı yazımdan sonra çağırır; `gui_stages` okumada canlı hesaplanır (onaylar.json dahil).
+   */
+  onDurumOku?: () => void | Promise<void>;
   /** Üst çubuk: film klasörünü Finder'da aç (FilmWorkspace `revealRoot`); yoksa düğme çıkmaz. */
   onFinderAc?: () => void;
   /** Otomatik pilot çubuğu: göster/gizle tercihi (FilmWorkspace sahibi) ve çubuğu üreten render-prop (gezinme işleyicisini sayfa verir). */

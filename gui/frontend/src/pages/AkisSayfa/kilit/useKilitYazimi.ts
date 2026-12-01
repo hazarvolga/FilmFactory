@@ -29,7 +29,7 @@ const hataMetni = (e: unknown) => (e instanceof Error && e.message.trim() ? e.me
 interface Kancalar {
   /** Her yazımdan sonra: `uretim-durum`u hemen okur. */
   onDegisti: () => void;
-  /** Yalnız başarılı yazımdan sonra: proje durumunu (`gui_stages`) okur; `onSaved` değil (ikinci okuma yapmasın). */
+  /** Yalnız başarılı yazımdan sonra: proje durumunu (`gui_stages`) salt okunur GET ile okur (yazım yok, uretim-durum dinleyicisini oynatmaz). */
   onBasari?: () => void;
 }
 

@@ -38,8 +38,8 @@ export interface HazirlikOrtaProps {
   onYenile: () => void;
   onAracaGit: (sekme: 'brief' | 'mimari') => void;
   notRef: Ref<HTMLTextAreaElement>;
-  /** Proje durumunu (`gui_stages`) yeniden okur: kilit yazımı Storyboard durumunu ve `besteci` yönünü değiştirir. */
-  onDurumYenile?: () => void;
+  /** Proje durumunu (`gui_stages`) salt okunur yeniden okur: kilit yazımı Storyboard durumunu ve `besteci` yönünü değiştirir. */
+  onDurumOku?: () => void;
 }
 
 type SeritProps = Pick<HazirlikOrtaProps, 'simdi' | 'onKilitAc' | 'onKilitKapat' | 'onYenile'> & { adim: SayfaAdim; kapida: boolean };
@@ -90,7 +90,7 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
       {kapi && (
         <AkisHataSiniri baslik="Kilit kapısı" sifirla={p.ud}>
           <KilitKapisi key={kapi} tur={kapi} slug={p.slug} durum={p.durum} ud={p.ud} udHata={p.udHata} onUdYenile={p.onUdYenile}
-            onDurumYenile={p.onDurumYenile} notify={p.notify} notRef={p.notRef} />
+            onDurumOku={p.onDurumOku} notify={p.notify} notRef={p.notRef} />
         </AkisHataSiniri>
       )}
       {adim && !bolge && (

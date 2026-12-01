@@ -1640,30 +1640,67 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
       expect(yazanlar(f)).toEqual([]);
     });
 
-    it('K1 kaldırma başarılı olunca proje durumu (onDurumYenile) tam bir kez, uretim-durum tam bir kez yeniden okunur', async () => {
-      let ud: Record<string, unknown> = { ...UD, kilit_1: { durum: 'ok', zaman: 'z', not: 'n', kaynak: 'yonetmen' } };
+    // Gerçek FilmWorkspace bağlantısı: kapı yazımından sonra yalnız salt okunur GET state (loadState); `durum/refresh`
+    // POST'u, "Durum dosyadan yeniden okundu." bildirimi ve tik artışı (gömülü araçların yeniden yüklenmesi) yok.
+    const kapiYazimi = async (o: { tur: 1 | 2; ilk: string; sonra: string; yol: string; yontem: 'POST' | 'DELETE'; basarisiz?: boolean }) => {
+      const kilit = (durum: string) => ({ durum, zaman: 'z', not: 'n', kaynak: durum === 'yok' ? null : 'yonetmen' });
+      let ud: Record<string, unknown> = { ...UD, kilit_1: kilit(o.tur === 1 ? o.ilk : 'ok'), kilit_2: kilit(o.tur === 2 ? o.ilk : 'yok') };
       const f = stub((url, init) => {
-        if (url.endsWith('/approvals/storyboard') && init?.method === 'DELETE') {
-          ud = { ...ud, kilit_1: { durum: 'kaldirildi', zaman: 'z2', not: null, kaynak: null } };
-          return { govde: { geri_alindi: 'storyboard' } };
+        if (url.endsWith(o.yol) && init?.method === o.yontem) {
+          if (o.basarisiz) return { ok: false, status: 409, govde: { detail: 'sunucu reddetti' } };
+          ud = { ...ud, [o.tur === 1 ? 'kilit_1' : 'kilit_2']: kilit(o.sonra) };
+          return { govde: { ok: true } };
         }
         return url.endsWith('/uretim-durum') ? { govde: ud } : { govde: HEPSI_ };
       });
-      const onDurumYenile = vi.fn();
-      render(<AkisSayfaGorunumu slug="f" projectState={st({ storyboard: 'TAMAM' })} onDurumYenile={onDurumYenile} />);
-      await menu();
-      await git('Kapılar');
-      const kapi = screen.getByRole('region', { name: 'KİLİT 1 · Ön prodüksiyon onayı' });
-      await waitFor(() => expect(kapi).toHaveTextContent('Kayıt: onaylı, kilitli'));
-      const okuma = () => f.mock.calls.filter(([u]) => String(u).endsWith('/uretim-durum')).length;
-      const once = okuma();
+      const notify = vi.fn();
+      render(<FilmWorkspace slug="f" stage={o.tur === 1 ? 'kilit-1' : 'kilit-2'} onStage={vi.fn()} telemetry={null}
+        notify={notify} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
+      const ad = o.tur === 1 ? 'KİLİT 1 · Ön prodüksiyon onayı' : 'KİLİT 2 · Picture lock';
+      const kapi = await screen.findByRole('region', { name: ad });
+      await waitFor(() => expect(kapi).not.toHaveTextContent('Kayıt: bilinmiyor'));
+      await new Promise((r) => setTimeout(r, 450));
+      const say = (yol: string) => f.mock.calls.filter(([u, i]) => String(u) === yol && !(i as RequestInit | undefined)?.method).length;
+      const once = { ud: say('/api/projects/f/uretim-durum'), st: say('/api/projects/f/state'), brief: say('/api/projects/f/brief') };
+      return { f, notify, kapi, say, once };
+    };
+    const yazanlarHam = (f: ReturnType<typeof stub>) => f.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method)
+      .map(([u, i]) => `${(i as RequestInit).method} ${String(u)}`);
+
+    it('FilmWorkspace: K1 kaldırma başarılı → tek DELETE, uretim-durum 1, GET state 1; durum/refresh, bildirim ve araç yeniden yüklemesi yok', async () => {
+      const { f, notify, kapi, say, once } = await kapiYazimi({ tur: 1, ilk: 'ok', sonra: 'kaldirildi', yol: '/approvals/storyboard', yontem: 'DELETE' });
       await userEvent.click(within(kapi).getByRole('button', { name: 'Onayı kaldır' }));
       await userEvent.click(within(kapi).getByRole('button', { name: 'Evet, onayı kaldır' }));
       await waitFor(() => expect(kapi).toHaveTextContent('Kayıt: kaldırıldı'));
       await new Promise((r) => setTimeout(r, 450));
-      expect(onDurumYenile).toHaveBeenCalledTimes(1);
-      expect(okuma()).toBe(once + 1);
-      expect(yazanlar(f)).toEqual(['DELETE /api/projects/f/approvals/storyboard']);
+      expect(yazanlarHam(f)).toEqual(['DELETE /api/projects/f/approvals/storyboard']);
+      expect(say('/api/projects/f/uretim-durum')).toBe(once.ud + 1);
+      expect(say('/api/projects/f/state')).toBe(once.st + 1);
+      expect(say('/api/projects/f/brief')).toBe(once.brief);
+      expect(notify).not.toHaveBeenCalledWith('Durum dosyadan yeniden okundu.');
+    });
+
+    it('FilmWorkspace: K2 picture lock başarılı → tek POST, uretim-durum 1, GET state 1, bildirim yok', async () => {
+      const { f, notify, kapi, say, once } = await kapiYazimi({ tur: 2, ilk: 'yok', sonra: 'ok', yol: '/approvals/picture-lock', yontem: 'POST' });
+      await userEvent.type(within(kapi).getByLabelText('Yönetmenin sözü'), 'Kesim tamam');
+      await userEvent.click(within(kapi).getByRole('button', { name: 'Picture lock ver' }));
+      await waitFor(() => expect(kapi).toHaveTextContent('Kayıt: onaylı, kilitli'));
+      await new Promise((r) => setTimeout(r, 450));
+      expect(yazanlarHam(f)).toEqual(['POST /api/projects/f/approvals/picture-lock']);
+      expect(say('/api/projects/f/uretim-durum')).toBe(once.ud + 1);
+      expect(say('/api/projects/f/state')).toBe(once.st + 1);
+      expect(notify).not.toHaveBeenCalledWith('Durum dosyadan yeniden okundu.');
+    });
+
+    it('FilmWorkspace: başarısız kapı yazımı → durum yeniden okunmaz, uretim-durum 1, hata kapıda', async () => {
+      const { f, kapi, say, once } = await kapiYazimi({ tur: 2, ilk: 'yok', sonra: 'ok', yol: '/approvals/picture-lock', yontem: 'POST', basarisiz: true });
+      await userEvent.type(within(kapi).getByLabelText('Yönetmenin sözü'), 'Kesim tamam');
+      await userEvent.click(within(kapi).getByRole('button', { name: 'Picture lock ver' }));
+      expect(await within(kapi).findByRole('alert')).toHaveTextContent('sunucu reddetti');
+      await new Promise((r) => setTimeout(r, 450));
+      expect(yazanlarHam(f)).toEqual(['POST /api/projects/f/approvals/picture-lock']);
+      expect(say('/api/projects/f/uretim-durum')).toBe(once.ud + 1);
+      expect(say('/api/projects/f/state')).toBe(once.st);
     });
 
     it('uretim-durum okuma hatasında (son veri dursa da) K1/K2 şeritte "bilinmiyor", kapı yazma sunmaz, alt eylem düz "Devam →"', async () => {
