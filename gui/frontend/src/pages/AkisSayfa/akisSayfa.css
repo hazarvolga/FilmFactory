@@ -59,7 +59,7 @@
 .akis-grup-ad { padding: 4px 12px 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--as-muted); }
 .akis-grup-adimlar { display: flex; flex: 1 1 auto; }
 .akis-adim {
-  flex: 1 1 0; min-width: 136px; display: flex; gap: 8px; align-items: flex-start; text-align: left; font: inherit; color: var(--as-fg);
+  position: relative; flex: 1 1 0; min-width: 136px; display: flex; gap: 8px; align-items: flex-start; text-align: left; font: inherit; color: var(--as-fg);
   background: transparent; border: 0; border-right: 1px solid var(--as-line); border-bottom: 3px solid transparent; padding: 8px 12px 6px; cursor: pointer;
 }
 .akis-adim:last-child { border-right: 0; }
@@ -134,7 +134,7 @@
 .akis-onay-etiket { display: block; margin-bottom: 8px; font-size: 13px; }
 .akis-onay-etiket textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; }
 .akis-onay-uyari { border-left: 3px solid var(--as-eskimis); padding-left: 8px; }
-.akis-onay-eylem { display: flex; align-items: center; gap: 10px; }
+.akis-onay-eylem { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
 /* otomatik pilot çubuğu: menünün altında düz satır; taşan içerik kendi içinde kayar */
 .akis-pilot { border-bottom: 1px solid var(--as-line); background: var(--as-panel); overflow-x: auto; max-width: 100%; }

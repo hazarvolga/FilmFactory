@@ -45,4 +45,15 @@ describe('akisSayfa.css gömülü araçlara sızmaz', () => {
     expect(k).toMatch(/top:\s*0/);
     expect(k).toMatch(/margin-top:\s*0/);
   });
+
+  it('menü adımı konumlandırılmıştır: .sr-only çocuğu yatay kayan menüden sayfayı genişletmez', () => {
+    const k = CSS.match(/\.akis-adim\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(k).toMatch(/position:\s*relative/);
+  });
+
+  it('onay eylem satırı dar ekranda alt satıra kayar (flex-wrap, gap)', () => {
+    const k = CSS.match(/\.akis-onay-eylem\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(k).toMatch(/flex-wrap:\s*wrap/);
+    expect(k).toMatch(/gap:/);
+  });
 });
