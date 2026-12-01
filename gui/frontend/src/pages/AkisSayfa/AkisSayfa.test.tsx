@@ -211,6 +211,70 @@ describe('Akış tek sayfa kabuğu', () => {
   });
 });
 
+describe('Eylem sonrası sıradaki adıma yönlendirme', () => {
+  const ILERI = { ...SAYFA, simdi: 'sahneler', yapilan: 3, adimlar: SAYFA.adimlar.map((a) => (a.id === 'gorsel_kurallar' ? { ...a, durum: 'yapildi' } : a)) };
+  const kur = () => {
+    let onaylandi = false;
+    const f = stub((url, init) => {
+      if (init?.method === 'POST') { onaylandi = true; return { govde: {} }; }
+      return { govde: onaylandi ? ILERI : SAYFA };
+    });
+    return f;
+  };
+  const seciliBaslik = () => screen.getByTestId('akis-baslik');
+
+  it('onay sonrası yenileme yeni şimdiyi getirince seçim ilerler; ileti ve "Geri dön" görünür; "Geri dön" geri alır', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      kur();
+      render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+      expect(await screen.findByText('Sıradaki adıma geçildi: Sahneler')).toBeInTheDocument();
+      expect(seciliBaslik()).toHaveTextContent('Şimdi · adım 4/8');
+      await userEvent.click(screen.getByRole('button', { name: 'Geri dön: Ton ve stil' }));
+      expect(seciliBaslik()).toHaveTextContent('Ton ve stil');
+      expect(screen.queryByText(/Sıradaki adıma geçildi/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /Geri dön:/ })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ileti, kullanıcı başka adım seçince kaybolur', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      kur();
+      render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+      await screen.findByText('Sıradaki adıma geçildi: Sahneler');
+      await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+      expect(screen.queryByText(/Sıradaki adıma geçildi/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('odak yenilemesi farklı şimdi getirse de seçim yerinde kalır', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let n = 0;
+      stub(() => ({ govde: n++ === 0 ? SAYFA : ILERI }));
+      render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await act(async () => { window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(5100); });
+      expect(n).toBeGreaterThan(1);
+      expect(seciliBaslik()).toHaveTextContent('Ton ve stil');
+      expect(screen.queryByText(/Sıradaki adıma geçildi/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('Akış tek sayfa rotası', () => {
   const ws = (stage: string) => render(<FilmWorkspace slug="f" stage={stage} onStage={vi.fn()} telemetry={null}
     notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
