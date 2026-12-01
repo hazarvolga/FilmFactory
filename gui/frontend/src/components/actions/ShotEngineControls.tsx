@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../api';
 import { useJobSubscription } from '../../hooks/useJob';
 import type { MimariParams, Sahne3DParams, ShotYazi, StoryboardData } from '../../types';
@@ -55,6 +55,7 @@ export function ShotEngineControls({
   const [sahne3dHata, setSahne3dHata] = useState<string | null>(null);
   const [seviye, setSeviye] = useState<KodSeviye>('1080p');
   const [durText, setDurText] = useState<string>(durationS != null ? String(durationS) : '');
+  const sonSure = useRef<number | null>(durationS ?? null);   // blur ve 'Süreyi kaydet' çift istek atmasın
   const [yaziBaslik, setYaziBaslik] = useState<string>(yazi?.baslik || '');
   const [yaziAlt, setYaziAlt] = useState<string>(yazi?.alt || '');
   const [yaziKonum, setYaziKonum] = useState<'sol' | 'sag'>(yazi?.konum === 'sag' ? 'sag' : 'sol');
@@ -65,6 +66,8 @@ export function ShotEngineControls({
   const isKod = engine === 'kod';
   const isBlender = engine === 'blender';
   const hasYazi = Boolean(yazi?.baslik?.trim());
+  // Yazı bindirmesi yalnız AI/kod planlarında anlamlı; Blender planında (yazısı yoksa) gösterilmez: süre kaydıyla karışmasın.
+  const showYazi = !isBlender || hasYazi;
 
   useEffect(() => {
     if (kodSablon) setSablon(kodSablon);
@@ -72,6 +75,7 @@ export function ShotEngineControls({
 
   useEffect(() => {
     setDurText(durationS != null ? String(durationS) : '');
+    sonSure.current = durationS ?? null;
   }, [durationS]);
 
   useEffect(() => {
@@ -121,7 +125,9 @@ export function ShotEngineControls({
       setDurText(durationS != null ? String(durationS) : '');
       return;
     }
-    if (durationS != null && val === durationS) return;
+    if (val === sonSure.current) return;
+    const onceki = sonSure.current;
+    sonSure.current = val;                       // istekten ÖNCE işaretle: blur + düğme aynı anda tek istek atar
     try {
       const res = await apiFetch<{ storyboard: StoryboardData }>(
         `/api/projects/${slug}/shots/${shotId}/meta`,
@@ -131,7 +137,9 @@ export function ShotEngineControls({
         },
       );
       onUpdated(res.storyboard);
+      notify(`${shotId} plan süresi ${val} sn olarak kaydedildi.`);
     } catch (err: unknown) {
+      sonSure.current = onceki;
       notify(err instanceof Error ? err.message : 'Plan süresi kaydedilemedi');
     }
   };
@@ -454,20 +462,29 @@ export function ShotEngineControls({
       )}
       {!compact && (
         <div className="kod-action-row" style={{ marginTop: 6, flexWrap: 'wrap' }}>
-          <input
-            className="shot-file-select mono"
-            type="number"
-            min={0.5}
-            max={120}
-            step={0.5}
-            style={{ width: 110 }}
-            aria-label={`${shotId} plan süresi (sn)`}
-            title="Plan süresi (0.5..120 saniye)"
-            placeholder="Süre (sn)"
-            value={durText}
-            onChange={(e) => setDurText(e.target.value)}
-            onBlur={() => void saveDuration()}
-          />
+          <label className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span>Plan süresi (sn)</span>
+            <input
+              className="shot-file-select mono"
+              type="number"
+              min={0.5}
+              max={120}
+              step={0.25}
+              style={{ width: 90 }}
+              aria-label={`${shotId} plan süresi (sn)`}
+              title="Plan süresi (0.5..120 saniye). Enter ya da Süreyi kaydet ile kaydedilir."
+              placeholder="Süre (sn)"
+              value={durText}
+              onChange={(e) => setDurText(e.target.value)}
+              onBlur={() => void saveDuration()}
+              onKeyDown={(e) => { if (e.key === 'Enter') void saveDuration(); }}
+            />
+          </label>
+          <button type="button" className="btn btn-sm" aria-label={`${shotId} plan süresini kaydet`} onClick={() => void saveDuration()}>
+            Süreyi kaydet
+          </button>
+          {showYazi && (
+            <>
           <input
             className="shot-file-select"
             type="text"
@@ -500,6 +517,8 @@ export function ShotEngineControls({
           <button type="button" className="btn btn-sm" onClick={() => void saveYazi()}>
             Yazıyı kaydet
           </button>
+            </>
+          )}
           {hasYazi && (
             <>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => void clearYazi()}>

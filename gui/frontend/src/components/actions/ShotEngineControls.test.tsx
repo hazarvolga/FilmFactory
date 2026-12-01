@@ -234,4 +234,41 @@ describe('ShotEngineControls', () => {
     const govdeler = f.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => JSON.parse(String(i?.body)));
     expect(govdeler).toEqual([{ engine: 'kod' }]);
   });
+  it('Blender planında süre kendi düğmesiyle kaydedilir; yazı alanları gösterilmez, "Yazı başlığı boş olamaz" çıkmaz', async () => {
+    const notify = vi.fn();
+    const onUpdated = vi.fn();
+    const f = vi.fn(async (_u: string | URL, _i?: RequestInit) => ({
+      ok: true, status: 200, statusText: 'OK', text: async () => JSON.stringify({ storyboard: {} }),
+    }) as Response);
+    vi.stubGlobal('fetch', f);
+    render(<ShotEngineControls slug="demo-film" shotId="sc01_sh02" engine="blender" durationS={5} notify={notify} onUpdated={onUpdated} />);
+    expect(screen.queryByLabelText('sc01_sh02 yazı başlığı')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Yazıyı kaydet/i })).toBeNull();
+    const sure = screen.getByLabelText('sc01_sh02 plan süresi (sn)');
+    await userEvent.clear(sure);
+    await userEvent.type(sure, '5.25');
+    await userEvent.click(screen.getByRole('button', { name: 'sc01_sh02 plan süresini kaydet' }));   // blur + düğme: tek istek
+    await waitFor(() => expect(onUpdated).toHaveBeenCalled());
+    const govdeler = f.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => JSON.parse(String(i?.body)));
+    expect(govdeler).toEqual([{ duration_s: 5.25 }]);
+    expect(notify).toHaveBeenCalledWith('sc01_sh02 plan süresi 5.25 sn olarak kaydedildi.');
+    expect(notify).not.toHaveBeenCalledWith(expect.stringMatching(/Yazı başlığı boş/));
+  });
+
+  it('Enter süreyi kaydeder; AI planında yazı alanları ve boş başlık uyarısı eskisi gibi çalışır', async () => {
+    const notify = vi.fn();
+    const f = vi.fn(async (_u: string | URL, _i?: RequestInit) => ({
+      ok: true, status: 200, statusText: 'OK', text: async () => JSON.stringify({ storyboard: {} }),
+    }) as Response);
+    vi.stubGlobal('fetch', f);
+    render(<ShotEngineControls slug="demo-film" shotId="sc01_sh01" engine="h3" durationS={5} notify={notify} onUpdated={vi.fn()} />);
+    const sure = screen.getByLabelText('sc01_sh01 plan süresi (sn)');
+    await userEvent.clear(sure);
+    await userEvent.type(sure, '6{Enter}');
+    await waitFor(() => expect(f).toHaveBeenCalled());
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ duration_s: 6 });
+    expect(screen.getByLabelText('sc01_sh01 yazı başlığı')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Yazıyı kaydet/i }));
+    expect(notify).toHaveBeenCalledWith('Yazı başlığı boş olamaz.');
+  });
 });
