@@ -248,3 +248,21 @@ def test_h3_plani_varsa_onizleme_ve_kilit_hala_referans_ister(tmp_path, monkeypa
 def test_plan_yokken_onizleme_ve_kilit_eski_davranisi_korur(tmp_path, monkeypatch):
     film = _kimlikli_film(tmp_path, monkeypatch)
     assert _akis.hesapla(film)["simdi"] == "gorsel_kimlik"
+
+
+def test_workflow_bagliliklari_gecerli_ve_dongusuz():
+    adimlar = _akis.tanim()["adimlar"]
+    sira = {a["id"]: i for i, a in enumerate(adimlar)}
+    for a in adimlar:
+        assert isinstance(a.get("bagli_oldugu"), list), a["id"]
+        assert a["id"] not in a["bagli_oldugu"], f"{a['id']} kendine bagli"
+        for ust in a["bagli_oldugu"]:
+            assert ust in sira, f"{a['id']} -> bilinmeyen {ust}"
+            assert sira[ust] < sira[a["id"]], f"{a['id']} -> {ust} sirada daha sonra (topolojik degil)"
+    assert next(a for a in adimlar if a["id"] == "temel")["bagli_oldugu"] == []
+
+
+def test_yalniz_kapilar_sert_kapi():
+    adimlar = _akis.tanim()["adimlar"]
+    assert all(isinstance(a.get("sert_kapi"), bool) for a in adimlar)
+    assert [a["id"] for a in adimlar if a["sert_kapi"]] == ["kapilar"]
