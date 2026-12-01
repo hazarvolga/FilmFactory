@@ -6,6 +6,7 @@ import { BaslikSatiri } from './BaslikSatiri';
 import { CalismaAlani } from './CalismaAlani';
 import { useGosterilenVeri } from './canliVeri';
 import { sonrakiSecim } from './otomatikIlerle';
+import { yazGorunum } from '../../lib/akisGorunum';
 import './akisSayfa.css';
 
 export { durumImzasi } from './canliVeri';
@@ -40,7 +41,7 @@ function UstCubuk({ slug, simdiAd }: { slug: string; simdiAd: string | null }) {
       <h1>Akış</h1>
       <span className="akis-ust-film">{slug}{simdiAd ? ` · şimdiki adım: ${simdiAd}` : ' · tüm adımlar tamam'}</span>
       <span className="akis-bosluk" />
-      <a className="akis-dugme akis-dugme-kucuk" href={`#/film/${encodeURIComponent(slug)}/akis`}>Eski görünüm</a>
+      <a className="akis-dugme akis-dugme-kucuk" href={`#/film/${encodeURIComponent(slug)}/akis`} onClick={() => yazGorunum('eski')}>Eski görünüm</a>
     </header>
   );
 }

@@ -3,7 +3,8 @@ import { apiFetch } from './api';
 import { JobsModal } from './components/JobsModal';
 import { NewFilmModal } from './components/NewFilmModal';
 import { TopBar } from './components/TopBar';
-import { DEFAULT_STAGE, useRoute } from './hooks/useRoute';
+import { useRoute } from './hooks/useRoute';
+import { varsayilanAkisAsamasi } from './lib/akisGorunum';
 import { KurulumPage } from './pages/KurulumPage';
 import { PanoPage } from './pages/PanoPage';
 import { ProjelerPage } from './pages/ProjelerPage';
@@ -102,7 +103,7 @@ export default function App() {
       return !d;
     });
   };
-  const openFilm = (slug: string) => go({ page: 'film', slug, stage: DEFAULT_STAGE });
+  const openFilm = (slug: string) => go({ page: 'film', slug, stage: varsayilanAkisAsamasi() });
 
   return (
     <div className={`app-shell ${detail ? 'detail' : 'calm'} page-${route.page}`}>

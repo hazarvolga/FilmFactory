@@ -16,6 +16,7 @@ import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 import { PILOT_STORAGE_KEY, pilotToggleLabel, readShowPilot } from '../lib/pilotPref';
 import { tabInfo } from '../lib/stages';
 import { AKIS_YENI_STAGE } from '../hooks/useRoute';
+import { varsayilanAkisAsamasi, yazGorunum } from '../lib/akisGorunum';
 import { AkisSayfaGorunumu } from './AkisSayfa';
 import type { ProjectState, TelemetryData } from '../types';
 
@@ -140,7 +141,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
         <div className="workspace-tabs">
           <div className="tab-strip" role="tablist" aria-label="Film adımları" onKeyDown={onTablistKeyDown}>
             <button role="tab" aria-selected={stage === 'akis'} tabIndex={rovingTabIndex(stage === 'akis', stage === 'akis' || WORKSPACE_TABS.some((t) => tabActive(t.id)), true)} className={`tab-btn tab-akis ${stage === 'akis' ? 'active' : ''}`}
-              onClick={() => onStage('akis')} title="Yönlendirici akış: şimdi ne yapmalıyım?">Akış</button>
+              onClick={() => onStage(varsayilanAkisAsamasi())} title="Yönlendirici akış: şimdi ne yapmalıyım?">Akış</button>
             {WORKSPACE_TABS.map((tab, i) => {
               const info = tabInfo(tab.id, state?.gui_stages);
               return (
@@ -158,7 +159,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
           </div>
           <div className="actions-row" style={{ gap: 8 }}>
             {stage === 'akis' && (
-              <a className="btn btn-ghost btn-sm" href={`#/film/${encodeURIComponent(slug)}/${AKIS_YENI_STAGE}`}>Yeni görünüm</a>
+              <a className="btn btn-ghost btn-sm" href={`#/film/${encodeURIComponent(slug)}/${AKIS_YENI_STAGE}`} onClick={() => yazGorunum('yeni')}>Yeni görünüm</a>
             )}
             <div className="rec709-badge detail-only">
               <span>Rec.709 (bt709 · tv)</span><span>·</span><span>LOOK=0</span><span>·</span><span>-14 LUFS</span>
@@ -175,7 +176,7 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
             </button>
           </div>
         </div>
-        {stage !== 'akis' && <RehberSeridi slug={slug} stage={stage} onGit={akistanGit} onTumAdimlar={() => onStage('akis')} notify={notify}
+        {stage !== 'akis' && <RehberSeridi slug={slug} stage={stage} onGit={akistanGit} onTumAdimlar={() => onStage(varsayilanAkisAsamasi())} notify={notify}
           onOnay={() => { loadState(); onProjectsChanged(); setWorkspaceTick((t) => t + 1); }} refreshTick={effectiveTick + pilotTick} kirli={kirli} />}
         {showPilot && (
           <AutopilotBar

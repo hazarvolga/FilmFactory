@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_STAGE, parseHash } from '../hooks/useRoute';
+import { parseHash } from '../hooks/useRoute';
+import { okuGorunum, yazGorunum } from '../lib/akisGorunum';
 import { FilmWorkspace } from './FilmWorkspace';
 
 const adim = (id: string, ad: string, durum: string, hedef: object, eylem = 'Devam') =>
@@ -21,11 +22,12 @@ function stub() {
   }));
 }
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 describe('FilmWorkspace yönlendirici akış', () => {
-  it('film varsayılan olarak akış ekranında açılır', () => {
-    expect(DEFAULT_STAGE).toBe('akis');
+  it('film varsayılan olarak yeni akış sayfasında açılır; tercih eski ise eski akışta', () => {
+    expect(parseHash('#/film/amat-v03')).toEqual({ page: 'film', slug: 'amat-v03', stage: 'akis2' });
+    yazGorunum('eski');
     expect(parseHash('#/film/amat-v03')).toEqual({ page: 'film', slug: 'amat-v03', stage: 'akis' });
   });
 
@@ -45,7 +47,33 @@ describe('FilmWorkspace yönlendirici akış', () => {
     const onStage = vi.fn();
     render(<FilmWorkspace slug="f" stage="bilinmeyen" onStage={onStage} telemetry={null} notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
     await userEvent.click(await screen.findByRole('tab', { name: 'Akış' }));
+    expect(onStage).toHaveBeenCalledWith('akis2');
+  });
+
+  it('tercih eski iken Akış sekmesi ve "Tüm adımlar" eski akışa gider', async () => {
+    yazGorunum('eski');
+    stub();
+    const onStage = vi.fn();
+    render(<FilmWorkspace slug="f" stage="bilinmeyen" onStage={onStage} telemetry={null} notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Akış' }));
+    expect(onStage).toHaveBeenLastCalledWith('akis');
+    onStage.mockClear();
+    await userEvent.click(within(await screen.findByTestId('rehber-seridi')).getByRole('button', { name: 'Tüm adımlar' }));
     expect(onStage).toHaveBeenCalledWith('akis');
+  });
+
+  it('eski sayfadaki "Yeni görünüm" tıklanınca tercih yeni yazılır, aşama kendiliğinden değişmez', async () => {
+    yazGorunum('eski');
+    stub();
+    const onStage = vi.fn();
+    render(<FilmWorkspace slug="f" stage="akis" onStage={onStage} telemetry={null} notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
+    const baglanti = await screen.findByRole('link', { name: 'Yeni görünüm' });
+    expect(baglanti).toHaveAttribute('href', '#/film/f/akis2');
+    expect(okuGorunum()).toBe('eski');
+    expect(onStage).not.toHaveBeenCalled();
+    await userEvent.click(baglanti);
+    expect(okuGorunum()).toBe('yeni');
+    expect(onStage).not.toHaveBeenCalled();
   });
 
   it('rehber şeridi akış dışındaki ekranlarda görünür, ana eylemi doğru yere götürür', async () => {
@@ -57,7 +85,7 @@ describe('FilmWorkspace yönlendirici akış', () => {
     await userEvent.click(within(serit).getByRole('button', { name: /Kimlikleri öner/ }));
     expect(onStage).toHaveBeenCalledWith('mimari');
     await userEvent.click(within(serit).getByRole('button', { name: 'Tüm adımlar' }));
-    expect(onStage).toHaveBeenCalledWith('akis');
+    expect(onStage).toHaveBeenCalledWith('akis2');
   });
 
   it('akış sayfasında ayrı şerit yok (sayfa zaten tüm adımları gösterir)', async () => {
@@ -86,6 +114,7 @@ describe('FilmWorkspace sekme klavyesi', () => {
   });
 
   it('ArrowRight Akış sekmesinden ilk adıma geçer ve onStage çağırır; End son sekmeye, Home Akış\'a', async () => {
+    yazGorunum('eski');
     const onStage = kur('akis');
     const akis = await screen.findByRole('tab', { name: 'Akış' });
     akis.focus();

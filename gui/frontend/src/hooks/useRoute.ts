@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { varsayilanAkisAsamasi } from '../lib/akisGorunum';
 
 export type Route =
   | { page: 'kurulum' }
@@ -6,15 +7,14 @@ export type Route =
   | { page: 'projeler' }
   | { page: 'film'; slug: string; stage: string };
 
-export const DEFAULT_STAGE = 'akis';
-/** Akış tek sayfa (opt-in, yeni görünüm). */
+/** Akış tek sayfa (yeni görünüm). Aşamasız film adresinde varsayılan, tercih 'eski' ise eski 'akis'. */
 export const AKIS_YENI_STAGE = 'akis2';
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   if (parts[0] === 'kurulum') return { page: 'kurulum' };
   if (parts[0] === 'projeler') return { page: 'projeler' };
-  if (parts[0] === 'film' && parts[1]) return { page: 'film', slug: parts[1], stage: parts[2] || DEFAULT_STAGE };
+  if (parts[0] === 'film' && parts[1]) return { page: 'film', slug: parts[1], stage: parts[2] || varsayilanAkisAsamasi() };
   return { page: 'pano' };
 }
 

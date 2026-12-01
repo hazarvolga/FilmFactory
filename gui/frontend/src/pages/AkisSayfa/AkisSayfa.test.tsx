@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { parseHash } from '../../hooks/useRoute';
+import { okuGorunum } from '../../lib/akisGorunum';
 import { FilmWorkspace } from '../FilmWorkspace';
 import { AkisSayfaGorunumu, durumImzasi } from './index';
 
@@ -241,6 +242,18 @@ describe('Akış tek sayfa kabuğu', () => {
     render(<AkisSayfaGorunumu slug="f" />);
     await menu();
     expect(screen.getByRole('link', { name: 'Eski görünüm' })).toHaveAttribute('href', '#/film/f/akis');
+  });
+
+  it('"Eski görünüm" tıklanınca tercih eski yazılır; tıklamadan yazılmaz', async () => {
+    window.localStorage.clear();
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    await menu();
+    expect(okuGorunum()).toBe('yeni');
+    expect(window.localStorage.getItem('filmfactory.akisGorunum')).toBeNull();
+    await userEvent.click(screen.getByRole('link', { name: 'Eski görünüm' }));
+    expect(window.localStorage.getItem('filmfactory.akisGorunum')).toBe('eski');
+    window.localStorage.clear();
   });
 });
 
@@ -519,6 +532,25 @@ describe('Akış tek sayfa rotası', () => {
     expect(await screen.findByRole('tablist', { name: 'Film adımları' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Akış adımları' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Yeni görünüm' })).toHaveAttribute('href', '#/film/f/akis2');
+  });
+
+  it('akis ve akis2 birbirine kendiliğinden yönlenmez (adres ve tercih değişmez)', async () => {
+    window.localStorage.clear();
+    window.location.hash = '#/film/f/akis';
+    stub();
+    const onStage = vi.fn();
+    const { unmount } = render(<FilmWorkspace slug="f" stage="akis" onStage={onStage} telemetry={null}
+      notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
+    await screen.findByRole('tablist', { name: 'Film adımları' });
+    expect(window.location.hash).toBe('#/film/f/akis');
+    unmount();
+    window.location.hash = '#/film/f/akis2';
+    ws('akis2');
+    await menu();
+    expect(window.location.hash).toBe('#/film/f/akis2');
+    expect(onStage).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem('filmfactory.akisGorunum')).toBeNull();
+    window.location.hash = '';
   });
 });
 
