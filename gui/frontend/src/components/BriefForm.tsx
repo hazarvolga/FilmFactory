@@ -1,3 +1,4 @@
+import { AnlatimKaydetSatiri } from './brief/AnlatimKaydetSatiri';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiFetch } from '../api';
 import { FIELDS, TEMEL_EK_ANAHTAR, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
@@ -140,14 +141,25 @@ export function BriefForm({
     }
   }, [savedAnlatim, slug]);
 
-  const anlatimKaydet = async (metin: string, hedefSlug: string = slug) => {
-    if (hedefSlug !== sonSlug.current || !metin.trim() || metin === kayitli.current || metin.length > MAX_ANLATIM) return;
+  const [anlatimDurum, setAnlatimDurum] = useState('');
+  const [anlatimKaydediliyor, setAnlatimKaydediliyor] = useState(false);
+  const anlatimKaydet = async (metin: string, hedefSlug: string = slug, acik = false) => {
+    if (hedefSlug !== sonSlug.current || !metin.trim() || metin.length > MAX_ANLATIM) return;
+    if (metin === kayitli.current) {
+      if (acik) setAnlatimDurum('Değişiklik yok');
+      return;
+    }
+    setAnlatimKaydediliyor(true);
     try {
       await apiFetch(`/api/projects/${hedefSlug}/brief/anlatim`, { method: 'PUT', body: JSON.stringify({ metin }) });
       kayitli.current = metin;
+      setAnlatimDurum(`Kaydedildi · ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`);
       onAnlatimKaydedildi?.();
     } catch {
-      /* sessiz: "Brief'i doldur" ve "Brief'i kaydet" aynı metni yine yazar */
+      if (acik) setAnlatimDurum('Kaydedilemedi');
+      /* otomatik kayıtta sessiz: "Brief'i doldur" ve "Brief'i kaydet" aynı metni yine yazar */
+    } finally {
+      setAnlatimKaydediliyor(false);
     }
   };
   // Slug değişince `anlatim` prop'u bir süre eski filmin metnini taşır: o metin yeni slug'a yazılmasın.
@@ -357,6 +369,7 @@ export function BriefForm({
           <AnlatimTurRozet slug={slug} tur={anlatimTur} onTur={(t) => onAnlatimTur?.(t)} notify={notify} />
           <div className="actions-row story-actions">
             <span className={`hint mono ${chars > MAX_ANLATIM ? 'warn-text' : ''}`}>{chars.toLocaleString('tr-TR')} / {MAX_ANLATIM.toLocaleString('tr-TR')} karakter</span>
+            <AnlatimKaydetSatiri durum={anlatimDurum} kaydediliyor={anlatimKaydediliyor} bos={!anlatim.trim()} onKaydet={() => { void anlatimKaydet(anlatim, slug, true); }} />
             {uzunAnlatim && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGenis((g) => !g)}>{genis ? 'Küçült' : 'Tamamını göster'}</button>
             )}
@@ -376,6 +389,7 @@ export function BriefForm({
           <AnlatimTurRozet slug={slug} tur={anlatimTur} onTur={(t) => onAnlatimTur?.(t)} notify={notify} />
           <div className="actions-row story-actions">
             <span className={`hint mono ${chars > MAX_ANLATIM ? 'warn-text' : ''}`}>{chars.toLocaleString('tr-TR')} / {MAX_ANLATIM.toLocaleString('tr-TR')} karakter</span>
+            <AnlatimKaydetSatiri durum={anlatimDurum} kaydediliyor={anlatimKaydediliyor} bos={!anlatim.trim()} onKaydet={() => { void anlatimKaydet(anlatim, slug, true); }} />
             {uzunAnlatim && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGenis((g) => !g)}>{genis ? 'Küçült' : 'Tamamını göster'}</button>
             )}
