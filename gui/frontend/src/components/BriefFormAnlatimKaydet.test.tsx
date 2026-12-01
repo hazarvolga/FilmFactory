@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BriefForm } from './BriefForm';
 
@@ -36,5 +37,27 @@ describe('Anlatım kaydı görünür geri bildirim', () => {
     expect(screen.getByRole('button', { name: 'Kaydediliyor...' })).toBeDisabled();
     bitir({ ok: true, status: 200, text: async () => '{}' } as Response);
     expect(await screen.findByText(/^Kaydedildi/)).toBeInTheDocument();
+  });
+
+  it('kayıttan sonra metin düzenlenince durum "Kaydedildi" demeyi bırakır', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, text: async () => '{}' }) as Response));
+    function Sarmal() {
+      const [m, setM] = useState('yeni metin');
+      return <BriefForm slug="film" briefMd={SABLON} anlatim={m} savedAnlatim="eski" onChange={() => {}} onAnlatim={setM} notify={vi.fn()} />;
+    }
+    render(<Sarmal />);
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText(/^Kaydedildi/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Filmin anlatımı'), ' daha');
+    expect(screen.queryByText(/^Kaydedildi/)).toBeNull();
+    expect(screen.getByText('Kaydedilmedi')).toBeInTheDocument();
+  });
+
+  it('hata yolunda "Kaydedilemedi" gösterir, "Kaydedildi" göstermez', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, statusText: 'x', text: async () => '{"detail":"x"}' }) as Response));
+    render(<BriefForm slug="film" briefMd={SABLON} anlatim="yeni" savedAnlatim="eski" onChange={() => {}} onAnlatim={() => {}} notify={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Kaydedilemedi')).toBeInTheDocument();
+    expect(screen.queryByText(/^Kaydedildi/)).toBeNull();
   });
 });

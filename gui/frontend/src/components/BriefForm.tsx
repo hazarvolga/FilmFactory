@@ -141,27 +141,36 @@ export function BriefForm({
     }
   }, [savedAnlatim, slug]);
 
-  const [anlatimDurum, setAnlatimDurum] = useState('');
+  // Durum satırı metne bağlıdır: "Kaydedildi" yalnız kaydedilen metin kutudakiyle aynıysa görünür.
+  const [kaydedilen, setKaydedilen] = useState<{ metin: string; zaman: string } | null>(null);
+  const [gecici, setGecici] = useState<{ metin: string; mesaj: string } | null>(null);
   const [anlatimKaydediliyor, setAnlatimKaydediliyor] = useState(false);
   const anlatimKaydet = async (metin: string, hedefSlug: string = slug, acik = false) => {
-    if (hedefSlug !== sonSlug.current || !metin.trim() || metin.length > MAX_ANLATIM) return;
+    if (hedefSlug !== sonSlug.current || !metin.trim()) return;
+    if (metin.length > MAX_ANLATIM) {
+      if (acik) setGecici({ metin, mesaj: 'Metin çok uzun, kaydedilmedi' });
+      return;
+    }
     if (metin === kayitli.current) {
-      if (acik) setAnlatimDurum('Değişiklik yok');
+      if (acik) setGecici({ metin, mesaj: 'Değişiklik yok' });
       return;
     }
     setAnlatimKaydediliyor(true);
     try {
       await apiFetch(`/api/projects/${hedefSlug}/brief/anlatim`, { method: 'PUT', body: JSON.stringify({ metin }) });
       kayitli.current = metin;
-      setAnlatimDurum(`Kaydedildi · ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`);
+      setGecici(null);
+      setKaydedilen({ metin, zaman: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) });
       onAnlatimKaydedildi?.();
     } catch {
-      if (acik) setAnlatimDurum('Kaydedilemedi');
-      /* otomatik kayıtta sessiz: "Brief'i doldur" ve "Brief'i kaydet" aynı metni yine yazar */
+      setGecici({ metin, mesaj: 'Kaydedilemedi' });
     } finally {
       setAnlatimKaydediliyor(false);
     }
   };
+  const anlatimDurum = gecici && gecici.metin === anlatim ? gecici.mesaj
+    : kaydedilen && kaydedilen.metin === anlatim ? `Kaydedildi · ${kaydedilen.zaman}`
+    : kaydedilen || gecici ? 'Kaydedilmedi' : '';
   // Slug değişince `anlatim` prop'u bir süre eski filmin metnini taşır: o metin yeni slug'a yazılmasın.
   // Yalnız slug'ın kendi anlatımı değişirse (yazı yazılırsa) kayıt zamanlanır.
   const sonSlug = useRef(slug);
