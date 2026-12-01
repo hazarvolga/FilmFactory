@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiFetch } from '../api';
+
+export type SayfaDurum = 'yapildi' | 'bekleniyor' | 'eskimis' | 'sirada';
+
+export interface SayfaAdim {
+  id: string;
+  ad: string;
+  aciklama: string;
+  durum: SayfaDurum;
+  ozet: string;
+  bagli_adimlar: string[];
+  sert_kapi: boolean;
+  kilit: 'sirali' | 'acik';
+  hedef: unknown;
+  eylem: unknown;
+  onay: unknown;
+}
+
+export interface AkisKilitKaydi { adim: string | null; acik: boolean; neden: string; zaman: string }
+
+export interface AkisSayfa {
+  adimlar: SayfaAdim[];
+  simdi: string | null;
+  toplam: number;
+  yapilan: number;
+  kilit: { tumu_acik: boolean; kayitlar: AkisKilitKaydi[] };
+}
+
+const ETIKETLER: Record<SayfaDurum, string> = {
+  yapildi: 'Yapıldı',
+  bekleniyor: 'Sizden bekleniyor',
+  eskimis: 'Eskimiş',
+  sirada: 'Sırada',
+};
+
+export function sayfaDurumEtiketi(d: SayfaDurum): string {
+  return ETIKETLER[d];
+}
+
+const yol = (slug: string, uc: string) => `/api/projects/${encodeURIComponent(slug)}/${uc}`;
+
+/** Sıra kilidini açar/kapatır (adim null = tüm adımlar). Güncel sayfayı döndürür. */
+export function akisKilitYaz(slug: string, adim: string | null, acik: boolean, neden: string): Promise<AkisSayfa> {
+  return apiFetch<AkisSayfa>(yol(slug, 'akis-kilit'), { method: 'PUT', body: JSON.stringify({ adim, acik, neden }) });
+}
+
+const ARALIK_MS = 5000;
+
+/**
+ * Akış sayfası verisi. Canlılık: açılışta/slug değişince, yenile() ile, pencere odağı ve
+ * sekme görünür olunca çekilir; zamanlayıcı ile yoklama yoktur.
+ * Kısma: iki istek başlangıcı arasında en az 5 sn. Aralık içindeki çağrılar tek bir "sondaki"
+ * çağrıya birleştirilir (pencere bitiminde çalışır); yenile() o isteğin bitiminde çözülür.
+ * Hata: önceki veri korunur, hata dolar. Eski slug yanıtları ve unmount sonrası güncellemeler yok sayılır.
+ */
+export function useAkisSayfa(slug: string): { veri: AkisSayfa | null; yukleniyor: boolean; hata: string | null; yenile: () => Promise<void> } {
+  const [veri, setVeri] = useState<AkisSayfa | null>(null);
+  const [yukleniyor, setYukleniyor] = useState(true);
+  const [hata, setHata] = useState<string | null>(null);
+  const nesil = useRef(0);
+  const sonBaslama = useRef(-Infinity);
+  const zamanlayici = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bekleyen = useRef<{ sonuc: Promise<void>; coz: () => void } | null>(null);
+
+  const getir = useCallback(async (s: string, n: number) => {
+    sonBaslama.current = Date.now();
+    try {
+      const v = await apiFetch<AkisSayfa>(yol(s, 'akis-sayfa'));
+      if (n !== nesil.current) return;
+      setVeri(v);
+      setHata(null);
+    } catch (e: unknown) {
+      if (n !== nesil.current) return;
+      setHata(e instanceof Error ? e.message : 'Akış yüklenemedi');
+    } finally {
+      if (n === nesil.current) setYukleniyor(false);
+    }
+  }, []);
+
+  const iptal = useCallback(() => {
+    if (zamanlayici.current) clearTimeout(zamanlayici.current);
+    zamanlayici.current = null;
+    bekleyen.current?.coz();
+    bekleyen.current = null;
+  }, []);
+
+  const yenile = useCallback((): Promise<void> => {
+    const n = nesil.current;
+    const kalan = ARALIK_MS - (Date.now() - sonBaslama.current);
+    if (kalan <= 0) return getir(slug, n);
+    if (bekleyen.current) return bekleyen.current.sonuc;
+    let coz = () => {};
+    const sonuc = new Promise<void>((r) => { coz = r; });
+    bekleyen.current = { sonuc, coz };
+    zamanlayici.current = setTimeout(() => {
+      zamanlayici.current = null;
+      bekleyen.current = null;
+      if (n !== nesil.current) { coz(); return; }
+      void getir(slug, n).then(coz);
+    }, kalan);
+    return sonuc;
+  }, [slug, getir]);
+
+  useEffect(() => {
+    nesil.current += 1;
+    sonBaslama.current = -Infinity;
+    setVeri(null);
+    setHata(null);
+    setYukleniyor(true);
+    void getir(slug, nesil.current);
+    return () => { nesil.current += 1; iptal(); };
+  }, [slug, getir, iptal]);
+
+  useEffect(() => {
+    const odak = () => { void yenile(); };
+    const gorunur = () => { if (document.visibilityState === 'visible') void yenile(); };
+    window.addEventListener('focus', odak);
+    document.addEventListener('visibilitychange', gorunur);
+    return () => {
+      window.removeEventListener('focus', odak);
+      document.removeEventListener('visibilitychange', gorunur);
+    };
+  }, [yenile]);
+
+  return { veri, yukleniyor, hata, yenile };
+}
