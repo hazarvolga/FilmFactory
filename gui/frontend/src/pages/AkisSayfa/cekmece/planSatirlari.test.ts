@@ -34,7 +34,7 @@ describe('planSatirlari', () => {
     // "Git" hedefleri 13 adım kimliğidir: Animatik ve Skor iki ayrı adım (eskiden ikisi de uretim:besteci).
     expect(s.map((x) => x.adim)).toEqual(['storyboard', 'animatik', 'kilit-1', 'cekim', 'dailies', 'kurgu', 'kurgu', 'kilit-2', 'skor', 'ses', 'master', 'teslim']);
     // Kapılar film bazında: satır yalnız kapıya götürür, plan durumu uydurmaz.
-    expect(bul('KİLİT 1')).toMatchObject({ izlenmiyor: true, durum: 'film bazında kilit; kapıda bakın' });
+    expect(bul('KİLİT 1')).toMatchObject({ izlenmiyor: true, durum: 'film bazında kilit; kapıya bakın' });
     expect(bul('KİLİT 2')?.adim).toBe('kilit-2');
   });
 

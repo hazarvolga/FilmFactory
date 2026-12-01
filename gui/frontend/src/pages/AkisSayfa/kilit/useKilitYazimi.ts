@@ -26,7 +26,14 @@ const hataMetni = (e: unknown) => (e instanceof Error && e.message.trim() ? e.me
  * gönderim yok. Her yazımdan sonra (başarılı ya da değil) `onDegisti` `uretim-durum`u yeniden okur: yanıt gövdesine
  * güvenilmez (`DELETE approvals/storyboard` kısa `{geri_alindi}` dönebilir).
  */
-export function useKilitYazimi(tur: KilitTuru, slug: string, onDegisti: () => void, notify: (m: string) => void): KilitYazimi {
+interface Kancalar {
+  /** Her yazımdan sonra: `uretim-durum`u hemen okur. */
+  onDegisti: () => void;
+  /** Yalnız başarılı yazımdan sonra: proje durumunu (`gui_stages`) okur; `onSaved` değil (ikinci okuma yapmasın). */
+  onBasari?: () => void;
+}
+
+export function useKilitYazimi(tur: KilitTuru, slug: string, { onDegisti, onBasari }: Kancalar, notify: (m: string) => void): KilitYazimi {
   const [not, setNot] = useState('');
   const [gonderiliyor, setGonderiliyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
@@ -48,6 +55,7 @@ export function useKilitYazimi(tur: KilitTuru, slug: string, onDegisti: () => vo
       setBilgi(basari);
       setNot('');
       setSoruAcik(false);
+      onBasari?.();
     } catch (e) {
       setHata(hataMetni(e));
       notify(hataMetni(e));

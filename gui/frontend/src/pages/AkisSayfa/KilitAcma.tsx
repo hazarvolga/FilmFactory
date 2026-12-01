@@ -7,12 +7,14 @@ interface Props {
   adim: SayfaAdim;
   onAc: (neden: string) => Promise<void>;
   onYenile?: () => void;
+  /** Kapı adımında: kilidin kapının değil `Kapılar` adımının sırası olduğunu söyleyen metinler. */
+  etiketler?: { ac: string; gonder: string };
 }
 
 const hataMetni = (e: unknown) => (e instanceof Error ? e.message : 'Kilit açılamadı.');
 
 /** Sırada adımın yumuşak kilidi: gerekçe zorunlu; sert kapı adımı bu yolla açılamaz. */
-export function KilitAcma({ adim, onAc, onYenile }: Props) {
+export function KilitAcma({ adim, onAc, onYenile, etiketler = { ac: 'Kilidi aç', gonder: 'Gerekçeyle aç' } }: Props) {
   const [acik, setAcik] = useState(false);
   const [neden, setNeden] = useState('');
   const [hata, setHata] = useState<string | null>(null);
@@ -28,7 +30,7 @@ export function KilitAcma({ adim, onAc, onYenile }: Props) {
   }
   if (adim.kilit === 'acik') return <p className="akis-not">Bu adımın kilidi açık; adımı sırası gelmeden düzenleyebilirsiniz.</p>;
   if (!acik) {
-    return <button type="button" className="akis-dugme" onClick={() => setAcik(true)}>Kilidi aç</button>;
+    return <button type="button" className="akis-dugme" onClick={() => setAcik(true)}>{etiketler.ac}</button>;
   }
 
   const gonder = async (e: FormEvent) => {
@@ -53,7 +55,7 @@ export function KilitAcma({ adim, onAc, onYenile }: Props) {
       <label htmlFor={`kilit-neden-${adim.id}`}>Kilidi açma gerekçesi</label>
       <input id={`kilit-neden-${adim.id}`} type="text" value={neden} autoFocus
         onChange={(e) => setNeden(e.target.value)} placeholder="Örn. sahneleri önceden görmek istiyorum" />
-      <button type="submit" className="akis-dugme akis-dugme-ana" disabled={gonderiliyor}>Gerekçeyle aç</button>
+      <button type="submit" className="akis-dugme akis-dugme-ana" disabled={gonderiliyor}>{etiketler.gonder}</button>
       <button type="button" className="akis-dugme" onClick={() => { setAcik(false); setHata(null); }}>Vazgeç</button>
       {mesgul && <BusyBandi {...mesgul} onYenile={() => onYenile?.()} />}
       {hata && <p className="akis-hata" role="alert">{hata}</p>}

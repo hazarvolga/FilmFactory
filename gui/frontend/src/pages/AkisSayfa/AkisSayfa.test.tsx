@@ -1363,6 +1363,34 @@ describe('Başlık, alt eylem ve üst çubuk 13 adımı kapsar', () => {
       expect(seciliAdim()).toMatch(oge);
     });
 
+  it('rehber bitmemiş + storyboard onaylı: #/film/f/besteci state gelene kadar çözülmez, sonra 10 Skor ve adres "skor" (geçmişe eklenmeden)', async () => {
+    stub();
+    const onAdres = vi.fn();
+    const { rerender } = render(<AkisSayfaGorunumu slug="f" adres="besteci" onAdres={onAdres} projectState={null} />);
+    await menu();
+    expect(onAdres).not.toHaveBeenCalled();
+    rerender(<AkisSayfaGorunumu slug="f" adres="besteci" onAdres={onAdres} projectState={stateOf({ storyboard: 'TAMAM' })} />);
+    await waitFor(() => expect(onAdres).toHaveBeenCalledWith('skor', true));
+    expect(onAdres).toHaveBeenCalledTimes(1);
+    expect(seciliAdim()).toMatch(/^10 Skor/);
+  });
+
+  it('rehber bitmemişken state hiç gelmezse 4 sn sonra besteci yedek kuralla çözülür (Animatik)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      stub();
+      const onAdres = vi.fn();
+      render(<AkisSayfaGorunumu slug="f" adres="besteci" onAdres={onAdres} projectState={null} />);
+      await menu();
+      await act(async () => { await vi.advanceTimersByTimeAsync(3900); });
+      expect(onAdres).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      await waitFor(() => expect(onAdres).toHaveBeenCalledWith('animatik', true));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('state 4 sn içinde gelmezse seçim yedek adıma sabitlenir ve ekran açılır', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -1610,6 +1638,51 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
       await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onayla → 10 Skor' }));
       await new Promise((r) => setTimeout(r, 450));
       expect(yazanlar(f)).toEqual([]);
+    });
+
+    it('K1 kaldırma başarılı olunca proje durumu (onDurumYenile) tam bir kez, uretim-durum tam bir kez yeniden okunur', async () => {
+      let ud: Record<string, unknown> = { ...UD, kilit_1: { durum: 'ok', zaman: 'z', not: 'n', kaynak: 'yonetmen' } };
+      const f = stub((url, init) => {
+        if (url.endsWith('/approvals/storyboard') && init?.method === 'DELETE') {
+          ud = { ...ud, kilit_1: { durum: 'kaldirildi', zaman: 'z2', not: null, kaynak: null } };
+          return { govde: { geri_alindi: 'storyboard' } };
+        }
+        return url.endsWith('/uretim-durum') ? { govde: ud } : { govde: HEPSI_ };
+      });
+      const onDurumYenile = vi.fn();
+      render(<AkisSayfaGorunumu slug="f" projectState={st({ storyboard: 'TAMAM' })} onDurumYenile={onDurumYenile} />);
+      await menu();
+      await git('Kapılar');
+      const kapi = screen.getByRole('region', { name: 'KİLİT 1 · Ön prodüksiyon onayı' });
+      await waitFor(() => expect(kapi).toHaveTextContent('Kayıt: onaylı, kilitli'));
+      const okuma = () => f.mock.calls.filter(([u]) => String(u).endsWith('/uretim-durum')).length;
+      const once = okuma();
+      await userEvent.click(within(kapi).getByRole('button', { name: 'Onayı kaldır' }));
+      await userEvent.click(within(kapi).getByRole('button', { name: 'Evet, onayı kaldır' }));
+      await waitFor(() => expect(kapi).toHaveTextContent('Kayıt: kaldırıldı'));
+      await new Promise((r) => setTimeout(r, 450));
+      expect(onDurumYenile).toHaveBeenCalledTimes(1);
+      expect(okuma()).toBe(once + 1);
+      expect(yazanlar(f)).toEqual(['DELETE /api/projects/f/approvals/storyboard']);
+    });
+
+    it('uretim-durum okuma hatasında (son veri dursa da) K1/K2 şeritte "bilinmiyor", kapı yazma sunmaz, alt eylem düz "Devam →"', async () => {
+      let bozuk = false;
+      stub((url) => (url.endsWith('/uretim-durum')
+        ? (bozuk ? { ok: false, status: 500, govde: { detail: 'okunamadı' } } : { govde: { ...UD, kilit_1: { durum: 'yok', zaman: null, not: null, kaynak: null } } })
+        : { govde: HEPSI_ }));
+      const { rerender } = render(<AkisSayfaGorunumu slug="f" projectState={st({})} refreshTick={0} />);
+      const nav = await menu();
+      await git('Kapılar');
+      await waitFor(() => expect(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onayla → 7 Çekim' })).toBeInTheDocument());
+      bozuk = true;
+      rerender(<AkisSayfaGorunumu slug="f" projectState={st({})} refreshTick={1} />);
+      await waitFor(() => expect(within(nav).getByRole('button', { name: /^K1 / })).toHaveAccessibleName(/^K1 Ön prodüksiyon onayı, bilinmiyor/));
+      expect(within(nav).getByRole('button', { name: /^K2 / })).toHaveAccessibleName(/^K2 Picture lock, bilinmiyor/);
+      expect(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Devam → 7 Çekim' })).toBeInTheDocument();
+      const kapi = screen.getByRole('region', { name: 'KİLİT 1 · Ön prodüksiyon onayı' });
+      expect(kapi).toHaveTextContent('Kayıt: bilinmiyor');
+      expect(within(kapi).queryByRole('button', { name: 'Ön prodüksiyonu onayla' })).toBeNull();
     });
 
     it('K1 onayı yalnız düğmeyle: POST /approvals/storyboard {note} gider, sonra uretim-durum yeniden okunur ve kapı kilitli görünür', async () => {

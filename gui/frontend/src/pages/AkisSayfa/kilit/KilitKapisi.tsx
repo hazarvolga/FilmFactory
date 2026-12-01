@@ -13,6 +13,8 @@ interface Props {
   udHata: string | null;
   /** `uretim-durum`u hemen yeniden okur (yazım sonrası ve "Yeniden dene"). */
   onUdYenile: () => void;
+  /** Başarılı yazımdan sonra proje durumunu (`gui_stages`: Storyboard durumu, `besteci` yönü) yeniden okur. */
+  onDurumYenile?: () => void;
   notify: (m: string) => void;
   /** Alt eylem "Onayla → …" odağı buraya taşır (R12: düğme yazmaz). */
   notRef?: Ref<HTMLTextAreaElement>;
@@ -81,9 +83,9 @@ function Form({ tur, y, verilebilir, kaldirilabilir, notRef }: { tur: KilitTuru;
  * açık düğmeler. Hiçbir şey düğme tıklaması olmadan yazılmaz; kaldırma önce neyin eskimiş görüneceğini sorar. Durum
  * okunamazsa "bilinmiyor" der ve yazma düğmesi sunmaz.
  */
-export function KilitKapisi({ tur, slug, durum, ud, udHata, onUdYenile, notify, notRef }: Props) {
+export function KilitKapisi({ tur, slug, durum, ud, udHata, onUdYenile, onDurumYenile, notify, notRef }: Props) {
   const m = KILIT_METINLERI[tur];
-  const y = useKilitYazimi(tur, slug, onUdYenile, notify);
+  const y = useKilitYazimi(tur, slug, { onDegisti: onUdYenile, onBasari: onDurumYenile }, notify);
   // Okuma hatasında (önceki veri dursa da) bilinmiyor: eski kayda göre yazma sunulmaz.
   const k = kayitDurumu(tur, udHata ? null : ud);
   const ayrinti = kayitAyrintisi(k.kayit);

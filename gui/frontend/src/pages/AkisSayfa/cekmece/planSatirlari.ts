@@ -15,7 +15,7 @@ const GOZ: Record<string, string> = { ok: 'tamam', eksik: 'eksik', bayat: 'bayat
 const NIYET: Record<string, string> = { ok: 'onaylı', onaysiz: 'onaysız', eksik: 'eksik', yok: 'yok', bayat: 'bayat' };
 
 /** Kapılar film bazındadır (plan bazında kayıt yok): satır yalnız kapıya götürür. */
-const KAPI_DURUMU = 'film bazında kilit; kapıda bakın';
+const KAPI_DURUMU = 'film bazında kilit; kapıya bakın';
 const kapi = (adim: string, adimAd: string): PlanSatiri => ({ adim, adimAd, durum: KAPI_DURUMU, izlenmiyor: true });
 
 const izlenmeyen = (adim: string, adimAd: string): PlanSatiri => ({ adim, adimAd, durum: IZLENMIYOR, izlenmiyor: true });

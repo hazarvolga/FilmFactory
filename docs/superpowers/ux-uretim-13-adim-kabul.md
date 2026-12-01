@@ -56,9 +56,9 @@ Son otomatik doğrulama (`74567bc` üstünde): `tsc --noEmit` temiz; vitest 118 
 - Look DNA kilidini açma ucu (spec §17.5; bugün yok, eklenmedi).
 - Animatik/Çekim/Dailies/Kurgu/Master'ın kendi eskimişlik sinyali (R6): arayüz bunları "izlenmiyor" diye gösterir; yalnız kilitten türeyen eskimişlik var.
 - K2 sol kolonunda kesim süresi ve çıktı listesi (spec §10.3 `GET /edit`): kapı kolonları bugün yalnız `uretim-durum` okur (klip sayısı, miks). Süre için kapı kolonlarına `edit` kaynağı eklenmeli.
-- Kapı yazımından sonra başarı/hata metnine odak taşınması: metin `role="status"`/`alert` ile duyurulur, odak düğmede kalmaz (düğme durum değişince kaybolabilir).
+- Kapı yazımından sonra proje durumu (`onDurumYenile`) ve `uretim-durum` birer kez yeniden okunur (giderildi). Ertelenen: başarı/hata metnine odak taşınması: metin `role="status"`/`alert` ile duyurulur, odak düğmede kalmaz (düğme durum değişince kaybolabilir).
 - Çekmecenin yerel `<dialog>` davranışı testlerde taklitle sınandı; canlıda doğrulanmalı.
-- `besteci` adresi yalnız rehber bitmişken (`simdi === null`) ve state yüklenirken bekletilir (`useAdimSecimi`'nin `bekle` bayrağı); rehber bitmemişken state geç gelirse eski davranış sürer.
+- (Giderildi) `besteci` adresi artık rehberden bağımsız olarak state yüklenirken bekletilir (`useAdimSecimi.durumBekleniyor`). Kalan yedek: state 4 sn içinde gelmezse adres son bilinen durumla çözülür (Storyboard onayı bilinmediği için Animatik) ve böyle düzeltilir.
 
 ## 5. Hazar'a ait açık kararlar (güvenli varsayılanla)
 

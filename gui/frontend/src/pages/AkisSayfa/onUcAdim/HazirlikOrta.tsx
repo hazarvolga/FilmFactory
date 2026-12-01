@@ -38,22 +38,29 @@ export interface HazirlikOrtaProps {
   onYenile: () => void;
   onAracaGit: (sekme: 'brief' | 'mimari') => void;
   notRef: Ref<HTMLTextAreaElement>;
+  /** Proje durumunu (`gui_stages`) yeniden okur: kilit yazımı Storyboard durumunu ve `besteci` yönünü değiştirir. */
+  onDurumYenile?: () => void;
 }
 
-type SeritProps = Pick<HazirlikOrtaProps, 'simdi' | 'onKilitAc' | 'onKilitKapat' | 'onYenile'> & { adim: SayfaAdim };
+type SeritProps = Pick<HazirlikOrtaProps, 'simdi' | 'onKilitAc' | 'onKilitKapat' | 'onYenile'> & { adim: SayfaAdim; kapida: boolean };
 
-function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile }: SeritProps) {
+/** Kapı adımında sıra kilidi kapının değil `Kapılar` adımının sırasıdır: metin bunu söyler ("KİLİT 1'i aç" gibi okunmaz). */
+const KAPI_ACMA = { ac: 'Kapılar adımının sırasını aç', gonder: 'Gerekçeyle sırasını aç' };
+const KAPI_KAPAMA = 'Kapılar adımının sırasını geri kapat';
+
+function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile, kapida }: SeritProps) {
+  const kapat = <KilitKapat key={`k-${adim.id}`} adim={adim} onKapat={onKilitKapat} onYenile={onYenile} etiket={kapida ? KAPI_KAPAMA : undefined} />;
   if (adim.durum === 'sirada') {
     return (
       <div className="akis-serit s-sirada">
         <p>Bu adım sırada bekliyor. {simdi ? `Önce: ${simdi.ad}.` : ''} İçeriği görebilirsiniz.</p>
-        <KilitAcma key={adim.id} adim={adim} onAc={onKilitAc} onYenile={onYenile} />
-        <KilitKapat key={`k-${adim.id}`} adim={adim} onKapat={onKilitKapat} onYenile={onYenile} />
+        <KilitAcma key={adim.id} adim={adim} onAc={onKilitAc} onYenile={onYenile} etiketler={kapida ? KAPI_ACMA : undefined} />
+        {kapat}
       </div>
     );
   }
   if (adim.durum === 'eskimis') {
-    return <div className="akis-serit s-eskimis"><p><b>Eskimiş:</b> bu adımın çıktısı, sonradan değişen bir üst adıma dayanıyor. Gözden geçirin.</p><KilitKapat key={`k-${adim.id}`} adim={adim} onKapat={onKilitKapat} onYenile={onYenile} /></div>;
+    return <div className="akis-serit s-eskimis"><p><b>Eskimiş:</b> bu adımın çıktısı, sonradan değişen bir üst adıma dayanıyor. Gözden geçirin.</p>{kapat}</div>;
   }
   if (adim.durum === 'yapildi') return <div className="akis-serit s-yapildi"><p>Bu adım yapıldı.</p></div>;
   return null;
@@ -73,12 +80,24 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
   return (
     <div className="akis-hazirlik-orta" id={panelId}>
       {adim13 && p.altlar.length > 1 && p.alt && <AltSekmeler altlar={p.altlar} seciliAlt={p.alt} onSec={p.onAltSec} panelId={panelId} />}
-      {adim13?.id === 'brief' && (p.ud
-        ? <MuzikModuAnahtari slug={p.slug} mod={p.ud.muzik_modu} onDegisti={p.onUdYenile} notify={p.notify} />
-        : <p className="akis-not akis-muzik-modu-yok">Müzik sırası okunamadı{p.udHata ? ` (${p.udHata})` : ''}; anahtar şu an kullanılamıyor.</p>)}
-      {kapi && <KilitKapisi key={kapi} tur={kapi} slug={p.slug} durum={p.durum} ud={p.ud} udHata={p.udHata} onUdYenile={p.onUdYenile}
-        notify={p.notify} notRef={p.notRef} />}
-      {adim && !bolge && <DurumSeridi adim={adim} simdi={p.simdi} onKilitAc={p.onKilitAc} onKilitKapat={p.onKilitKapat} onYenile={p.onYenile} />}
+      {/* Her bölüm kendi hata sınırında: biri çökerse diğerleri ve gömülü araç (aynı konumda, yeniden bağlanmaz) kullanılır. */}
+      {adim13?.id === 'brief' && (
+        <AkisHataSiniri baslik="Müzik sırası" sifirla={p.ud}>
+          {p.ud ? <MuzikModuAnahtari slug={p.slug} mod={p.ud.muzik_modu} onDegisti={p.onUdYenile} notify={p.notify} />
+            : <p className="akis-not akis-muzik-modu-yok">Müzik sırası okunamadı{p.udHata ? ` (${p.udHata})` : ''}; anahtar şu an kullanılamıyor.</p>}
+        </AkisHataSiniri>
+      )}
+      {kapi && (
+        <AkisHataSiniri baslik="Kilit kapısı" sifirla={p.ud}>
+          <KilitKapisi key={kapi} tur={kapi} slug={p.slug} durum={p.durum} ud={p.ud} udHata={p.udHata} onUdYenile={p.onUdYenile}
+            onDurumYenile={p.onDurumYenile} notify={p.notify} notRef={p.notRef} />
+        </AkisHataSiniri>
+      )}
+      {adim && !bolge && (
+        <AkisHataSiniri baslik="Durum şeridi" sifirla={adim}>
+          <DurumSeridi adim={adim} simdi={p.simdi} onKilitAc={p.onKilitAc} onKilitKapat={p.onKilitKapat} onYenile={p.onYenile} kapida={kapi !== null} />
+        </AkisHataSiniri>
+      )}
       {adim?.ozet && !bolge && <p className="akis-ozet">{adim.ozet}</p>}
       {adim && !bolge && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={p.slug} adim={adim} simdi={p.simdi} kirli={etkinKirli}
         onOnaylandi={p.onOnaylandi} onYenile={p.onYenile} notRef={p.notRef} />}

@@ -28,7 +28,7 @@ export interface AdimSecimi {
   /** İlk seçim üretim durumları için bekliyor (en çok `BEKLEME_ZAMAN_ASIMI_MS`): çalışma alanı yer tutucu gösterir. */
   secimBekliyor: boolean;
   /**
-   * Üretim durumları bekleniyor (rehber bitmiş, state yükleniyor; zaman aşımına kadar). Çözümü aşama/onay durumuna
+   * Üretim durumları bekleniyor (state yükleniyor, rehberden bağımsız; zaman aşımına kadar). Çözümü aşama/onay durumuna
    * bağlı adresler (`besteci`) bu sürede uygulanmaz (`useAdresSecimi`).
    */
   durumBekleniyor: boolean;
@@ -64,18 +64,21 @@ export function useAdimSecimi(slug: string, veri: AkisSayfa | null, stages: GuiS
   const secim = cozulen ?? (veri ? coz(null, model, veri) : null);
   const [zamanAsimi, setZamanAsimi] = useState(false);
   useEffect(() => { setZamanAsimi(false); }, [slug]);
-  const bekle = stagesBekleniyor && veri !== null && veri.simdi === null && !zamanAsimi;
+  // Durumlar (state) bekleniyor: rehberden bağımsız; zaman aşımı bu durumda hep işler.
+  const durumBekleniyor = stagesBekleniyor && veri !== null && !zamanAsimi;
+  // İlk seçimin bekletilmesi yalnız rehber bitmişken (açılış adımı üretim durumuna bağlı).
+  const bekle = durumBekleniyor && veri !== null && veri.simdi === null;
   const secimBekliyor = bekle && secili === null;
   useEffect(() => {
-    if (!secimBekliyor) return;
+    if (!durumBekleniyor) return;
     const t = setTimeout(() => setZamanAsimi(true), BEKLEME_ZAMAN_ASIMI_MS);
     return () => clearTimeout(t);
-  }, [secimBekliyor]);
+  }, [durumBekleniyor]);
 
   const ilk = veri ? coz(null, model, veri)?.anahtar ?? null : null;
   useEffect(() => {
     if (veri && secili === null && !bekle && ilk) setSecili(ilk);
   }, [veri, secili, ilk, bekle]);
 
-  return { ...model, secim, setSecili, secimBekliyor, durumBekleniyor: bekle };
+  return { ...model, secim, setSecili, secimBekliyor, durumBekleniyor };
 }

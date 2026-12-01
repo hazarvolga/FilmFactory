@@ -38,6 +38,8 @@ interface Props {
   projectState: ProjectState | null;
   telemetry: TelemetryData | null;
   onJobStarted?: (jobId: string) => void;
+  /** Proje durumunu yeniden okur (FilmWorkspace `refreshDurum`); kilit kapısı başarılı yazımdan sonra çağırır. */
+  onDurumYenile?: () => void;
   /** Üretim adımlarının gezinme, plan çekmecesi ve Çekim seçimi bağı (sayfa sahibi). */
   kolon?: Pick<UretimIcerigiProps, 'cekimSecimi' | 'onSec' | 'onPlan' | 'onCekimSecimi' | 'geri' | 'donus' | 'ileri' | 'planSecici' | 'ekTick' | 'asama'>;
 }
@@ -81,7 +83,7 @@ export function CalismaAlani(p: Props) {
       altlar={altSekmeleri(secim, p.birlesik)} onAltSec={p.onSec} durum={p.durum} ud={p.ud} udHata={p.udHata} onUdYenile={p.onUdYenile}
       simdi={p.hedefler.simdi} onKilitAc={p.onKilitAc} onKilitKapat={p.onKilitKapat} notify={p.notify} refreshTick={p.refreshTick}
       onKirli={p.onKirli} onPilotChanged={p.onPilotChanged} onSaved={p.onSaved} onOnaylandi={p.onOnaylandi} onYenile={p.onYenile}
-      onAracaGit={p.onAracaGit} notRef={notRef} />
+      onAracaGit={p.onAracaGit} notRef={notRef} onDurumYenile={p.onDurumYenile} />
   );
   return (
     <main className="akis-calisma">

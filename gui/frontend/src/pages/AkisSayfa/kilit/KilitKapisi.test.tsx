@@ -94,7 +94,8 @@ describe('KilitKapisi', () => {
     await userEvent.click(within(panel).getByRole('button', { name: "Picture lock'u kaldır" }));
     const soru = within(panel).getByRole('alertdialog', { name: "Picture lock'u kaldır" });
     expect(soru).toHaveAccessibleDescription(/eskimiş görünür/);
-    expect(soru).toHaveTextContent('10 Skor, 11 Ses & miks, 12 Master ve 13 Teslim\'de çıktısı olan adımlar eskimiş görünür; hiçbir dosya silinmez.');
+    expect(soru).toHaveTextContent('Picture lock kaydı kaldırılacak. Dosyalar ve diğer onaylar silinmez.');
+    expect(soru).toHaveTextContent('10 Skor, 11 Ses & miks, 12 Master ve 13 Teslim\'de çıktısı olan adımlar eskimiş görünür.');
     await userEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
     expect(ist).toEqual([]);
     await userEvent.click(within(panel).getByRole('button', { name: "Picture lock'u kaldır" }));
@@ -118,8 +119,10 @@ describe('KilitKapisi', () => {
     expect(panel).toHaveTextContent('Onayı kaldırırsanız otomatik pilot onayı kendiliğinden yeniden vermez ve siz yeniden onaylayana kadar çekim yapmaz.');
     await userEvent.click(within(panel).getByRole('button', { name: 'Onayı kaldır' }));
     const soru = within(panel).getByRole('alertdialog');
+    expect(soru).toHaveTextContent('Storyboard onayı kaldırılacak. Dosyalar ve diğer onaylar (keyframe, niyet, senaryo…) silinmez.');
+    expect(soru).not.toHaveTextContent(/onay silinmez/);
     expect(soru).toHaveTextContent('7 Çekim, 8 Dailies ve 9 Kurgu\'da çıktısı olan adımlar eskimiş görünür');
-    expect(soru).toHaveTextContent('Otomatik pilot bu onayı yeniden yazmaz ve siz yeniden onaylayana kadar çekim başlatmaz.');
+    expect(soru).toHaveTextContent('Otomatik pilot onayı yeniden vermez ve siz yeniden onaylayana kadar çekim başlatmaz.');
     await userEvent.click(within(soru).getByRole('button', { name: 'Evet, onayı kaldır' }));
     await waitFor(() => expect(onUdYenile).toHaveBeenCalledTimes(1));
     expect(yazanlar(ist)).toEqual([{ method: 'DELETE', url: '/api/projects/f/approvals/storyboard', govde: undefined }]);

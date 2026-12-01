@@ -5,7 +5,7 @@ import type { ProjectState } from '../../../types';
 import { useAdimSecimi } from '../useAdimSecimi';
 import { useAdresSecimi, type AdresYaz } from '../useAdres';
 import { adimAnahtari, adresHedefi13, kanonikAdres13, BOLGE_ALTI } from './adres13';
-import { uretimDurumuDogrula } from './udDogrula';
+import { hataliOkumada, uretimDurumuDogrula } from './udDogrula';
 import { useUdTazeleme } from './useUdTazeleme';
 
 interface Girdi {
@@ -23,8 +23,9 @@ interface Girdi {
  */
 export function useSayfa13({ slug, veri, projectState, adres, onAdres, refreshTick }: Girdi) {
   const udHam = useUretimDurum(slug, refreshTick);
-  const ud = useMemo(() => uretimDurumuDogrula(udHam.veri), [udHam.veri]);
-  const udHata = udHam.hata ?? (udHam.veri !== null && ud === null ? 'tanınmayan yanıt' : null);
+  const dogru = useMemo(() => uretimDurumuDogrula(udHam.veri), [udHam.veri]);
+  const udHata = udHam.hata ?? (udHam.veri !== null && dogru === null ? 'tanınmayan yanıt' : null);
+  const ud = useMemo(() => hataliOkumada(dogru, udHata), [dogru, udHata]);
   // projectState === null: FilmWorkspace durumu henüz yüklüyor (undefined: hiç verilmedi).
   const secimDurumu = useAdimSecimi(slug, veri, projectState?.gui_stages, projectState === null, ud);
   const { birlesik, a13, durumlar, secim, setSecili, durumBekleniyor } = secimDurumu;

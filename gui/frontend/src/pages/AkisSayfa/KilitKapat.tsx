@@ -7,10 +7,12 @@ interface Props {
   adim: SayfaAdim;
   onKapat: () => Promise<void>;
   onYenile?: () => void;
+  /** Kapı adımında `Kapılar` adımının sırasını geri kapattığını söyleyen metin. */
+  etiket?: string;
 }
 
 /** Açılmış yumuşak kilidi geri kapatır; sert kapı adımında ve sıralı kilitte görünmez. */
-export function KilitKapat({ adim, onKapat, onYenile }: Props) {
+export function KilitKapat({ adim, onKapat, onYenile, etiket = 'Kilidi geri kapat' }: Props) {
   const [hata, setHata] = useState<string | null>(null);
   const [mesgul, setMesgul] = useState<{ etiket: string; sn: number } | null>(null);
   const [calisiyor, setCalisiyor] = useState(false);
@@ -33,7 +35,7 @@ export function KilitKapat({ adim, onKapat, onYenile }: Props) {
 
   return (
     <>
-      <button type="button" className="akis-dugme" disabled={calisiyor} onClick={() => { void kapat(); }}>Kilidi geri kapat</button>
+      <button type="button" className="akis-dugme" disabled={calisiyor} onClick={() => { void kapat(); }}>{etiket}</button>
       {mesgul && <BusyBandi {...mesgul} onYenile={() => onYenile?.()} />}
       {hata && <p className="akis-hata" role="alert">{hata}</p>}
     </>
