@@ -30,7 +30,10 @@ describe('Çekim sayfası: H3 olmayan film', () => {
   it('Blender planlı filmde başlık H3 demez, H3 başlatma denetimleri yerine pilot yönlendirmesi gösterir', async () => {
     kur(['blender', 'blender']);
     expect(await screen.findByRole('heading', { name: 'Çekim ve Gece GPU Kuyruğu' })).toBeTruthy();
-    expect(await screen.findByTestId('h3-yok-paneli')).toHaveTextContent('H3 planı yok');
+    const panel = await screen.findByTestId('h3-yok-paneli');
+    expect(panel).toHaveTextContent('H3 planı yok');
+    expect(panel).toHaveTextContent('Durak 2');
+    expect(panel).toHaveTextContent('Tek bir planı "Niyet & Storyboard" adımında planı açıp "Blender ile çek" düğmesiyle çekebilirsiniz.');
     expect(screen.queryByRole('button', { name: /Süre Bütçesini Hesapla/ })).toBeNull();
     expect(screen.queryByText('Yerel Çekim (MiniMax H3)')).toBeNull();
   });

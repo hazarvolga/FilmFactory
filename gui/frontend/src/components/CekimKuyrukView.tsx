@@ -275,7 +275,8 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
   };
 
   const shots = storyboard?.shots || [];
-  /** Hiçbir plan H3 değilse (Blender/kod): H3 başlatma denetimleri gösterilmez, çekim Otomatik pilotun Durak 2'sindedir. */
+  /** Hiçbir plan H3 değilse (Blender/kod): H3 başlatma denetimleri gösterilmez. Toplu çekim Otomatik pilotun Durak 2'sinde,
+   * tek plan "Niyet & Storyboard" adımındaki "Blender ile çek" düğmesindedir. */
   const h3Yok = shots.length > 0 && shots.every((s) => s.engine !== 'h3');
   const kodShots = shots.filter((s) => s.engine === 'kod');
   const h3Shots = shots.filter((s) => s.engine !== 'kod');
@@ -453,6 +454,9 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
             <p className="hint" style={{ margin: 0 }}>
               H3 planı yok: bu filmin planları Blender (ya da kod) ile üretilir. Çekimi Otomatik pilotun Durak 2 penceresinden
               (süre tahmini ve onayla) başlatın; müzik, ses, çekim, kurgu ve miks orada tek akışta çalışır. H3 çekimi başlatılmaz.
+            </p>
+            <p className="hint" style={{ margin: 0 }}>
+              Tek bir planı "Niyet &amp; Storyboard" adımında planı açıp "Blender ile çek" düğmesiyle çekebilirsiniz.
             </p>
           </div>
         ) : (
