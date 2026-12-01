@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiFetch, isBusyConflictError } from '../../api';
 import { useJobSubscription } from '../../hooks/useJob';
+import { sonHataSatiri } from '../../lib/sonHataSatiri';
 
 interface Props {
   slug: string;
@@ -13,13 +14,6 @@ interface Props {
 }
 
 const GLB_YOK = 'Bu plana bağlı .glb 3B model yok. Önce Görsel dünya > Kadro ve mekânlar bölümünde bir nesneye ya da mekâna .glb ekleyip plana bağlayın.';
-const BITTI_SATIRI = /^\[bitti\b/;
-
-/** Son anlamlı günlük satırı: "[bitti · cikis=…]" atlanır, baştaki "HATA: " ayıklanır. */
-function sonHataSatiri(satirlar: string[]): string | null {
-  const son = [...satirlar].reverse().map((l) => l.trim()).find((l) => l && !BITTI_SATIRI.test(l));
-  return son ? son.replace(/^HATA:\s*/, '') || null : null;
-}
 
 /** One-click Blender first+last frame render -> FLUX photorealistic paint -> binds keyframe & end_keyframe. */
 export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStarted, glbVar }: Props) {

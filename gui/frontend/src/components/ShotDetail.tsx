@@ -10,6 +10,7 @@ import { NiyetPanel } from './NiyetPanel';
 import { ShotContinuityChips } from './actions/ShotContinuityChips';
 import { ShotEngineControls } from './actions/ShotEngineControls';
 import { BlenderKeyframesButton } from './actions/BlenderKeyframesButton';
+import { BlenderShootButton } from './actions/BlenderShootButton';
 import { BlenderSceneButton } from './actions/BlenderSceneButton';
 
 interface Props {
@@ -125,6 +126,9 @@ export function ShotDetail({
                 onUpdated={(sb) => onStoryboard?.(sb)}
                 onJobStarted={onJobStarted}
               />
+              {shot.engine === 'blender' && (
+                <BlenderShootButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} />
+              )}
             </div>
             {intent && (
               <>
@@ -225,6 +229,9 @@ export function ShotDetail({
           onUpdated={(sb) => onStoryboard?.(sb)}
           onJobStarted={onJobStarted}
         />
+        {shot.engine === 'blender' && (
+          <BlenderShootButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} />
+        )}
       </div>
 
       <div className="shot-detail-section">
