@@ -104,3 +104,10 @@ Canlıda SINANMAYANLAR (gerçek filme yazardı): onay verme ve kaldırma düğme
 | Faz 5: sözleşme testi, yeni rotaların hepsinin çağıranı var | Geçti (pytest 521 içinde) |
 
 640 pikselde plan çekmecesi bu turda açılmadı (yan kolonlar kapalıyken satır düğmesi görünmüyor; "Plan aç" seçicisi üstte duruyor). Çekmece genişliği testlerle ve masaüstünde doğrulandı.
+
+### Son düzeltme turunun incelemesi ve son derleme
+
+- `375c707` ayrı yeniden incelendi: 7 maddenin 6'sı doğru; biri yalnız testte doğruydu (kapı yazımından sonra durum taraması, bildirim ve üç okuma). `e0c71eb` ile düzeltildi: kapı yazımından sonra tek yazım isteği, 1 `uretim-durum` okuması, 1 `state` okuması; gerçek `FilmWorkspace` bağlantısıyla testli.
+- Son doğrulama (`e0c71eb`): tsc temiz; vitest 119 dosya / 1068 test; `gui/backend/tests` 521.
+- Canlı 8742 `e0c71eb` derlemesiyle yeniden başlatıldı (iş kuyruğu boş). amat'ta 13 adım + K1 + K2 açıldı: hata yok, taşma yok, konsol temiz, yazma isteği 0.
+- `e0c71eb` için ayrı bir yeniden inceleme yapılmadı (tek dosya hattı, gerçek bağlantı testi var).
