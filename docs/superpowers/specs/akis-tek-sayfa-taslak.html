@@ -210,7 +210,7 @@ function noteOnay(i){
 function ciz(){
   document.getElementById('rehber').textContent = durum.every(d=>d==='done') ? 'tüm adımlar tamam' : 'şimdiki adım: '+ADIM[now].ad;
   const R=document.getElementById('rail');
-  R.innerHTML = ADIM.map((a,i)=>`<button class="step ${kilitli(i)?'locked':''}" data-i="${i}" ${i===cur?'aria-current="step"':''}><span class="n">${i+1}</span><span><span class="nm">${a.ad}</span><span class="st"><span class="dot d-${durum[i]}" aria-hidden="true">${GLF[durum[i]]}</span>${kilitli(i)?'sırada':AD[durum[i]]}</span></span></button>`).join('')
+  R.innerHTML = ADIM.map((a,i)=>`<button class="step ${kilitli(i)?'locked':''}" data-i="${i}" ${i===cur?'aria-current="step"':''}><span class="n">${i+1}</span><span><span class="nm">${a.ad}</span><span class="st" ${durum[i]==='done'?`title="yapıldı" aria-label="${a.ad}: yapıldı"`:''}><span class="dot d-${durum[i]}" aria-hidden="true">${GLF[durum[i]]}</span>${durum[i]==='done'?'':kilitli(i)?'sırada':AD[durum[i]]}</span></span></button>`).join('')
 ;
   R.querySelectorAll('.step').forEach(b=>b.onclick=()=>git(+b.dataset.i));
   document.getElementById('serbest').checked=serbest;
