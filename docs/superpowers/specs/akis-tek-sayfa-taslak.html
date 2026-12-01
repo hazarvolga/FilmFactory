@@ -28,29 +28,25 @@ button.sm{padding:3px 10px;font-size:13px}
 button.ghost{border-color:transparent;text-decoration:underline;padding:4px 6px}
 :focus-visible{outline:2px solid var(--now);outline-offset:1px}
 
-/* tum ekran: ust cubuk / orta (serit + calisma + baglam) / alt eylem cubugu */
-.app{height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+/* tum ekran: ust cubuk / ust menu (adimlar) / calisma alani / alt eylem cubugu */
+.app{height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
 .top{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
 .top h1{font-size:16px;font-weight:700;margin:0}
 .top .film{color:var(--muted);font-size:13px}
 .top .sp{flex:1}
-.mid{display:grid;grid-template-columns:236px minmax(0,1fr) 300px;min-height:0}
-.mid.noctx{grid-template-columns:236px minmax(0,1fr) 0}
-.mid.noctx .ctx{display:none}
+.top label.sw{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);cursor:pointer}
 
-/* sol dikey serit */
-.rail{border-right:1px solid var(--line);background:var(--panel);overflow-y:auto;display:flex;flex-direction:column}
-.step{display:flex;gap:10px;align-items:flex-start;text-align:left;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;padding:10px 12px;width:100%;background:transparent}
-.step .n{font-size:12px;font-weight:700;color:var(--muted);width:16px;flex:none;padding-top:1px}
+/* ust menu: adimlar (yatay sekmeler) */
+.rail{display:flex;border-bottom:1px solid var(--line);background:var(--panel);overflow-x:auto}
+.step{flex:1 1 0;min-width:136px;display:flex;gap:8px;align-items:flex-start;text-align:left;border:0;border-right:1px solid var(--line);border-bottom:3px solid transparent;padding:8px 12px 6px;background:transparent}
+.step:last-child{border-right:0}
+.step .n{font-size:12px;font-weight:700;color:var(--muted);flex:none;padding-top:1px}
 .step .nm{font-size:15px;font-weight:600;line-height:1.25;display:block}
 .step .st{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;margin-top:1px}
-.step[aria-current="step"]{border-left-color:var(--sel);background:var(--bg)}
+.step[aria-current="step"]{border-bottom-color:var(--sel);background:var(--bg)}
 .step.locked{opacity:.6}
 .dot{font-weight:700}
 .d-done{color:var(--ok)} .d-now{color:var(--now)} .d-stale{color:var(--stale)} .d-wait{color:var(--wait)}
-.railfoot{margin-top:auto;padding:10px 12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
-.railfoot label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
-.railfoot input{margin-top:3px}
 
 /* orta calisma alani: tum alani kullanir, kendi icinde kayar */
 .work{overflow-y:auto;padding:18px 24px 24px;min-width:0;animation:in .2s ease-out}
@@ -91,25 +87,17 @@ code{font:13px ui-monospace,Menlo,monospace;background:var(--wait-t);padding:1px
 .chip{font-size:11px;font-weight:700;padding:0 6px;border:1px solid currentColor;color:var(--muted)}
 .md .it.on .chip{color:var(--bg)}
 
-/* sag baglam paneli */
-.ctx{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:14px 16px}
-ul.rel{list-style:none;margin:0 0 14px;padding:0}
-ul.rel li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
-ul.rel li:last-child{border-bottom:0}
-ul.rel .go{margin-left:auto}
+/* bagli adimlar: calisma alaninda satir */
+.relbar{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;border:1px solid var(--line);background:var(--panel);padding:6px 12px;margin:0 0 14px;font-size:14px}
+.relbar b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.relbar .r{display:inline-flex;gap:6px;align-items:center}
+.relbar .none{color:var(--muted)}
 
 /* alt eylem cubugu: tam genislik */
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--line);background:var(--panel)}
 .bar .sp{flex:1}
-.tools{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
-@media (max-width:980px){
-  .mid,.mid.noctx{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
-  .rail{flex-direction:row;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--line)}
-  .step{min-width:150px;border-bottom:0;border-left:0;border-bottom:3px solid transparent}
-  .step[aria-current="step"]{border-bottom-color:var(--sel)}
-  .railfoot{display:none}.ctx{display:none}
-  .md{grid-template-columns:1fr;height:auto}
-}
+.tools{font-size:12px;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+@media (max-width:980px){.md{grid-template-columns:1fr;height:auto}.step{min-width:150px}}
 </style>
 </head>
 <body>
@@ -118,18 +106,15 @@ ul.rel .go{margin-left:auto}
     <h1>Akış</h1>
     <span class="film">amat-7 · <span id="rehber"></span></span>
     <span class="sp"></span>
+    <label class="sw"><input type="checkbox" id="serbest"> Sırayı aç: ileri adımlara atlayabilirim</label>
     <span class="tools">Taslak:
       <button class="sm" id="resetAmat">amat-7 (şimdi: Senaryo)</button>
       <button class="sm" id="resetYeni">Yeni film</button>
     </span>
-    <button class="sm" id="ctxBtn" aria-pressed="true">Bağlam paneli</button>
     <a class="lnk sm" href="#" onclick="return false">Eski görünüm</a>
   </header>
-  <div class="mid" id="mid">
-    <nav class="rail" id="rail" aria-label="Akış adımları"></nav>
-    <main class="work" id="work"></main>
-    <aside class="ctx" id="ctx" aria-label="Bağlam"></aside>
-  </div>
+  <nav class="rail" id="rail" aria-label="Akış adımları"></nav>
+  <main class="work" id="work"></main>
   <footer class="bar" id="bar"></footer>
 </div>
 
@@ -226,9 +211,9 @@ function ciz(){
   document.getElementById('rehber').textContent = durum.every(d=>d==='done') ? 'tüm adımlar tamam' : 'şimdiki adım: '+ADIM[now].ad;
   const R=document.getElementById('rail');
   R.innerHTML = ADIM.map((a,i)=>`<button class="step ${kilitli(i)?'locked':''}" data-i="${i}" ${i===cur?'aria-current="step"':''}><span class="n">${i+1}</span><span><span class="nm">${a.ad}</span><span class="st"><span class="dot d-${durum[i]}" aria-hidden="true">${GLF[durum[i]]}</span>${kilitli(i)?'sırada':AD[durum[i]]}</span></span></button>`).join('')
-    + `<div class="railfoot"><label><input type="checkbox" id="serbest" ${serbest?'checked':''}><span>Sırayı aç: ileri adımlara atlayabilirim</span></label></div>`;
+;
   R.querySelectorAll('.step').forEach(b=>b.onclick=()=>git(+b.dataset.i));
-  document.getElementById('serbest').onchange=e=>{serbest=e.target.checked;ciz();};
+  document.getElementById('serbest').checked=serbest;
 
   const a=ADIM[cur], d=durum[cur], kil=kilitli(cur);
   let ust='';
@@ -237,15 +222,14 @@ function ciz(){
   else if(d==='done') ust=`<div class="banner info">Bu adım yapıldı. Düzenlerseniz sonraki adımlar "eskimiş" olur, silinmez.</div>`;
   const W=document.getElementById('work');
   W.style.animation='none'; void W.offsetWidth; W.style.animation='';
-  W.innerHTML=`<p class="eyebrow">${d==='now'?'Şimdi':d==='stale'?'Eskimiş':d==='done'?'Yapıldı':'Sırada'} · adım ${cur+1}/${ADIM.length}</p><h2>${a.ad}</h2><p class="why">${a.neden}</p>${ust}${icerik(cur)}`;
+  W.innerHTML=`<p class="eyebrow">${d==='now'?'Şimdi':d==='stale'?'Eskimiş':d==='done'?'Yapıldı':'Sırada'} · adım ${cur+1}/${ADIM.length}</p><h2>${a.ad}</h2><p class="why">${a.neden}</p><div class="relbar" id="relbar"></div>${ust}${icerik(cur)}`;
   W.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{secSahne=+x.dataset.s;ciz();});
   W.scrollTop=0;
 
-  const rel=a.ilgili.map(id=>{const j=IX[id];return `<li><span class="dot d-${durum[j]}" aria-hidden="true">${GLF[durum[j]]}</span><span>${ADIM[j].ad}</span><button class="ghost go" data-go="${j}">Git</button></li>`;}).join('');
-  const alt=ADIM.map((x,j)=>({x,j})).filter(o=>o.x.ilgili.includes(a.id)).map(o=>`<li><span class="dot d-${durum[o.j]}" aria-hidden="true">${GLF[durum[o.j]]}</span><span>${o.x.ad}</span><button class="ghost go" data-go="${o.j}">Git</button></li>`).join('');
-  document.getElementById('ctx').innerHTML=`<h3 class="t">Bu adım şunlara bağlı</h3>${rel?`<ul class="rel">${rel}</ul>`:'<p class="note">Yok, hattın başı.</p>'}
-    <h3 class="t">Buna bağlı adımlar</h3>${alt?`<ul class="rel">${alt}</ul>`:'<p class="note">Yok, hattın sonu.</p>'}
-    <p class="note">Başka adıma gidip dönerseniz kaldığınız yer korunur. Bağlı bir adımı düzenlerseniz bu adım eskimiş olabilir.</p>`;
+  const chip=(j)=>`<span class="r"><span class="dot d-${durum[j]}" aria-hidden="true">${GLF[durum[j]]}</span>${ADIM[j].ad}<button class="ghost go" data-go="${j}">Git</button></span>`;
+  const rel=a.ilgili.map(id=>chip(IX[id])).join('');
+  const alt=ADIM.map((x,j)=>({x,j})).filter(o=>o.x.ilgili.includes(a.id)).map(o=>chip(o.j)).join('');
+  document.getElementById('relbar').innerHTML=`<b>Bu adım şunlara bağlı</b>${rel||'<span class="none">yok, hattın başı</span>'}<b>Buna bağlı</b>${alt||'<span class="none">yok, hattın sonu</span>'}`;
   document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>git(+b.dataset.go));
 
   const onceki=cur>0?ADIM[cur-1]:null, sonraki=cur<ADIM.length-1?ADIM[cur+1]:null;
@@ -264,10 +248,7 @@ function ciz(){
 }
 document.getElementById('resetAmat').onclick=()=>{kur(IX.senaryo);ciz();};
 document.getElementById('resetYeni').onclick=()=>{kur(0);ciz();};
-document.getElementById('ctxBtn').onclick=e=>{
-  const m=document.getElementById('mid'); const kapali=m.classList.toggle('noctx');
-  e.target.setAttribute('aria-pressed',!kapali);
-};
+document.getElementById('serbest').onchange=e=>{serbest=e.target.checked;ciz();};
 kur(IX.senaryo); ciz();
 </script>
 </body>
