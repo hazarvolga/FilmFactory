@@ -221,3 +221,49 @@ describe('useAkisSayfa canlı yenileme aralığı', () => {
     expect(f).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('useAkisSayfa sıra ve aralık temizliği', () => {
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 0])('aralikMs %s ise zamanlayıcı yok', async (aralik) => {
+    const f = vi.fn(async () => yanit(sayfa()));
+    vi.stubGlobal('fetch', f);
+    renderHook(() => useAkisSayfa('film', { aralikMs: aralik }));
+    await bosalt();
+    await act(async () => { vi.advanceTimersByTime(30000); });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('geç dönen eski istek daha yeni veriyi ezmez ve null ile çözülür', async () => {
+    const cozler: Array<(r: Response) => void> = [];
+    const f = vi.fn(() => new Promise<Response>((r) => { cozler.push(r); }));
+    vi.stubGlobal('fetch', f);
+    const { result } = renderHook(() => useAkisSayfa('film'));
+    await act(async () => { cozler[0](yanit(sayfa('a'))); });
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    let eski: Promise<AkisSayfa | null> = Promise.resolve(null);
+    act(() => { eski = result.current.yenile(); });
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    let yeni: Promise<AkisSayfa | null> = Promise.resolve(null);
+    act(() => { yeni = result.current.yenile(); });
+    expect(f).toHaveBeenCalledTimes(3);
+    await act(async () => { cozler[2](yanit(sayfa('c'))); });
+    expect(result.current.veri?.simdi).toBe('c');
+    await act(async () => { cozler[1](yanit(sayfa('b'))); });
+    expect(result.current.veri?.simdi).toBe('c');
+    expect((await yeni)?.simdi).toBe('c');
+    expect(await eski).toBeNull();
+  });
+
+  it('uygula() ile verilen eylem sonucu, ondan önce başlamış isteğin geç yanıtıyla ezilmez', async () => {
+    const cozler: Array<(r: Response) => void> = [];
+    const f = vi.fn(() => new Promise<Response>((r) => { cozler.push(r); }));
+    vi.stubGlobal('fetch', f);
+    const { result } = renderHook(() => useAkisSayfa('film'));
+    await act(async () => { cozler[0](yanit(sayfa('a'))); });
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    act(() => { void result.current.yenile(); });
+    act(() => { result.current.uygula(sayfa('eylem')); });
+    expect(result.current.veri?.simdi).toBe('eylem');
+    await act(async () => { cozler[1](yanit(sayfa('eski'))); });
+    expect(result.current.veri?.simdi).toBe('eylem');
+  });
+});

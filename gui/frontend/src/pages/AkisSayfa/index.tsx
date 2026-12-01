@@ -4,8 +4,11 @@ import { AdimMenusu } from './AdimMenusu';
 import { AksiyonCubugu } from './AksiyonCubugu';
 import { BaslikSatiri } from './BaslikSatiri';
 import { CalismaAlani } from './CalismaAlani';
+import { useGosterilenVeri } from './canliVeri';
 import { sonrakiSecim } from './otomatikIlerle';
 import './akisSayfa.css';
+
+export { durumImzasi } from './canliVeri';
 
 interface Props {
   slug: string;
@@ -19,10 +22,13 @@ interface Props {
   onKirli?: (kirli: boolean) => void;
   /** Onay başarıyla kaydedilince de çağrılır (yönlendirmeden bağımsız bildirim). */
   onEylemBitti?: () => void;
+  /** Arka planda iş (pilot, model) çalışıyorsa sayfa 5 sn'de bir yeniden okunur. */
+  isCalisiyor?: boolean;
 }
 
 const BOS: Record<string, string> = {};
 const YOK = () => undefined;
+const CANLI_ARALIK_MS = 5000;
 
 interface Yonlendirme { metin: string; oncekiId: string | null; oncekiAd: string | null }
 
@@ -40,14 +46,14 @@ function UstCubuk({ slug, simdiAd }: { slug: string; simdiAd: string | null }) {
 }
 
 /** Akış tek sayfa (opt-in rota `akis2`): üst menü, başlık satırı, çalışma alanı, yapışkan alt çubuk. */
-export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK }: Props) {
-  const { veri: gelen, yukleniyor, hata, yenile } = useAkisSayfa(slug);
-  // Kilit yazımının döndürdüğü güncel sayfa; kısmalı yenile() gelene kadar hemen gösterilir.
-  const [taze, setTaze] = useState<AkisSayfa | null>(null);
+export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false }: Props) {
+  const { veri: gelen, yukleniyor, hata, yenile, uygula } = useAkisSayfa(slug, { aralikMs: isCalisiyor ? CANLI_ARALIK_MS : null });
+  // Gömülü formda kaydedilmemiş değişiklik: arka plandan gelen farklı durum bekletilir (şerit çıkar).
+  const [kirli, setKirli] = useState(false);
+  const { veri, durumDegisti, goster } = useGosterilenVeri(slug, gelen, kirli);
   const [secili, setSecili] = useState<string | null>(null);
-  useEffect(() => { setTaze(null); }, [gelen]);
   useEffect(() => { setSecili(null); }, [slug]);
-  const veri = taze ?? gelen;
+  const kirliBildir = (k: boolean) => { setKirli(k); onKirli(k); };
   const [yonlendirme, setYonlendirme] = useState<Yonlendirme | null>(null);
   const veriRef = useRef<AkisSayfa | null>(null);
   const seciliRef = useRef<string | null>(null);
@@ -60,8 +66,8 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
 
   // Seçimi ilk veride sabitle: arka plan yenilemesi "şimdi"yi değiştirse de seçim yerinde kalır.
   useEffect(() => {
-    if (gelen && secili === null) setSecili(gelen.simdi ?? sonAdimId(gelen));
-  }, [gelen, secili]);
+    if (veri && secili === null) setSecili(veri.simdi ?? sonAdimId(veri));
+  }, [veri, secili]);
 
   const sec = (id: string) => { setYonlendirme(null); setSecili(id); };
 
@@ -76,12 +82,15 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   };
 
   // yenile() eylemden sonra başlayan istekten gelen veriyle çözülür; arka plan yenilemeleri karar vermez.
+  // Eylem sonucu kullanıcının kendi işidir: form kirli olsa da gösterilir.
   const eylemBitti = async () => {
     const onceki = veriRef.current;
     const seciliId = seciliRef.current;
     const s = slug;
     const yeni = await yenile();
-    if (yeni && onceki && seciliId) karar(onceki, yeni, seciliId, s);
+    if (!yeni || slugRef.current !== s) return;
+    goster(yeni);
+    if (onceki && seciliId) karar(onceki, yeni, seciliId, s);
   };
 
   if (!veri) {
@@ -105,8 +114,11 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
 
   const kilitSonrasi = async (yeni: AkisSayfa) => {
     karar(veri, yeni, adim.id, slug);
-    setTaze(yeni);
-    await yenile();
+    uygula(yeni);
+    goster(yeni);
+    const s = slug;
+    const son = await yenile();
+    if (son && slugRef.current === s) goster(son);
   };
 
   const kilitAc = async (neden: string) => kilitSonrasi(await akisKilitYaz(slug, adim.id, true, neden));
@@ -129,11 +141,17 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
       <AdimMenusu adimlar={veri.adimlar} seciliId={adim.id} onSec={sec} />
       <BaslikSatiri adim={adim} sira={sira + 1} toplam={veri.toplam} simdiMi={adim.id === veri.simdi} />
       <div className="akis-kaydirma">
+        {durumDegisti && gelen && (
+          <div className="akis-serit s-eskimis akis-durum-degisti" role="status" data-testid="akis-durum-degisti">
+            <p>Durum değişti.</p>
+            <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => goster(gelen)}>Yenile</button>
+          </div>
+        )}
         {hata && (
           <p className="akis-serit s-eskimis" role="alert">Güncel durum alınamadı: {hata}. Son bilinen durum gösteriliyor.</p>
         )}
         <CalismaAlani slug={slug} adim={adim} simdi={simdi} sekmeAdlari={sekmeAdlari} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
-          notify={notify} refreshTick={refreshTick} onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }} />
+          notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }} />
       </div>
       {yonlendirme && (
         <div className="akis-serit s-yapildi akis-yonlendirme" role="status" data-testid="akis-yonlendirme">

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { parseHash } from '../../hooks/useRoute';
 import { FilmWorkspace } from '../FilmWorkspace';
-import { AkisSayfaGorunumu } from './index';
+import { AkisSayfaGorunumu, durumImzasi } from './index';
 
 const adim = (id: string, ad: string, durum: string, sekme: string, ek: object = {}) => ({
   id, ad, aciklama: `${ad} açıklaması`, durum, ozet: `${ad} özeti`, bagli_adimlar: [], sert_kapi: false,
@@ -450,5 +450,139 @@ describe('Akış tek sayfa rotası', () => {
     expect(await screen.findByRole('tablist', { name: 'Film adımları' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Akış adımları' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Yeni görünüm' })).toHaveAttribute('href', '#/film/f/akis2');
+  });
+});
+
+describe('Canlı yenileme ve "Durum değişti" şeridi', () => {
+  const DEGISIK = {
+    ...SAYFA, simdi: 'sahneler',
+    adimlar: SAYFA.adimlar.map((a) => (a.id === 'gorsel_kurallar' ? { ...a, durum: 'yapildi' } : a)),
+  };
+  const zamanli = async (govde: () => Promise<void>) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try { await govde(); } finally { vi.useRealTimers(); }
+  };
+  const ilerle = (ms = 5100) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const okumalar = (f: ReturnType<typeof stub>) => f.mock.calls.filter(([u, i]) => String(u).endsWith('/akis-sayfa') && !(i as RequestInit | undefined)?.method).length;
+  const tonStil = async () => within(await menu()).getByRole('button', { name: /Ton ve stil/ });
+  const serit = () => screen.queryByTestId('akis-durum-degisti');
+  /** Sunucu durumu değiştirilebilir; /akis-sayfa okumaları `durum.sayfa`yı döndürür. */
+  const degisenStub = () => {
+    const durum = { sayfa: SAYFA as typeof SAYFA };
+    const f = stub((_u, init) => (init?.method === 'PUT' ? (durum.sayfa = DEGISIK, { govde: DEGISIK }) : { govde: durum.sayfa }));
+    return { f, durum };
+  };
+  /** Sahneler (brief) adımını seçip Amaç alanına yazar: form kirli olur. */
+  const kirlet = async () => {
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Sahneler/ }));
+    const alan = await screen.findByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ });
+    await userEvent.type(alan, 'x');
+    return alan as HTMLInputElement;
+  };
+
+  it('durumImzasi adım durumları ve şimdiyi kapsar', () => {
+    expect(durumImzasi(SAYFA as never)).toBe(durumImzasi({ ...SAYFA, toplam: 99 } as never));
+    expect(durumImzasi(SAYFA as never)).not.toBe(durumImzasi(DEGISIK as never));
+    expect(durumImzasi(SAYFA as never)).not.toBe(durumImzasi({ ...SAYFA, simdi: 'temel' } as never));
+  });
+
+  it('isCalisiyor true iken 5 sn\'de yeniden okur; false iken okumaz', async () => {
+    await zamanli(async () => {
+      const f = stub();
+      const { rerender } = render(<AkisSayfaGorunumu slug="f" isCalisiyor={false} />);
+      await menu();
+      await ilerle(20000);
+      expect(okumalar(f)).toBe(1);
+      rerender(<AkisSayfaGorunumu slug="f" isCalisiyor />);
+      await ilerle();
+      expect(okumalar(f)).toBe(2);
+    });
+  });
+
+  it('form kirliyken farklı durum gelirse şerit çıkar, menü eski kalır, yazı korunur; "Yenile" uygular', async () => {
+    await zamanli(async () => {
+      const { durum } = degisenStub();
+      render(<AkisSayfaGorunumu slug="f" isCalisiyor />);
+      const alan = await kirlet();
+      durum.sayfa = DEGISIK;
+      await ilerle();
+      const s = await screen.findByTestId('akis-durum-degisti');
+      expect(s).toHaveAttribute('role', 'status');
+      expect(s).toHaveTextContent('Durum değişti.');
+      expect(await tonStil()).toHaveClass('d-bekleniyor');
+      expect(alan.value).toMatch(/x$/);
+      await userEvent.click(within(s).getByRole('button', { name: 'Yenile' }));
+      expect(serit()).toBeNull();
+      expect(await tonStil()).toHaveClass('d-yapildi');
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Sahneler');
+      expect(alan.value).toMatch(/x$/);
+    });
+  });
+
+  it('form kirliyken aynı durum gelirse şerit çıkmaz', async () => {
+    await zamanli(async () => {
+      const { durum } = degisenStub();
+      render(<AkisSayfaGorunumu slug="f" isCalisiyor />);
+      await kirlet();
+      durum.sayfa = { ...SAYFA, adimlar: SAYFA.adimlar.map((a) => ({ ...a })) };
+      await ilerle();
+      expect(serit()).toBeNull();
+    });
+  });
+
+  it('form temizken yeni durum doğrudan uygulanır', async () => {
+    await zamanli(async () => {
+      const { durum } = degisenStub();
+      render(<AkisSayfaGorunumu slug="f" isCalisiyor />);
+      await menu();
+      durum.sayfa = DEGISIK;
+      await ilerle();
+      await waitFor(async () => expect(await tonStil()).toHaveClass('d-yapildi'));
+      expect(serit()).toBeNull();
+    });
+  });
+
+  it('form temizlenince bekletilen durum kendiliğinden uygulanır', async () => {
+    await zamanli(async () => {
+      const { durum } = degisenStub();
+      render(<AkisSayfaGorunumu slug="f" isCalisiyor />);
+      const alan = await kirlet();
+      durum.sayfa = DEGISIK;
+      await ilerle();
+      expect(await screen.findByTestId('akis-durum-degisti')).toBeInTheDocument();
+      await userEvent.type(alan, '{Backspace}');
+      await waitFor(() => expect(serit()).toBeNull());
+      expect(await tonStil()).toHaveClass('d-yapildi');
+    });
+  });
+
+  it('kullanıcının kendi eyleminin sonucu form kirliyken de uygulanır', async () => {
+    await zamanli(async () => {
+      degisenStub();
+      render(<AkisSayfaGorunumu slug="f" />);
+      await kirlet();
+      await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Kilidi aç' }));
+      await userEvent.type(screen.getByLabelText(/Kilidi açma gerekçesi/), 'deneme');
+      await userEvent.click(screen.getByRole('button', { name: 'Gerekçeyle aç' }));
+      await waitFor(async () => expect(await tonStil()).toHaveClass('d-yapildi'));
+      expect(serit()).toBeNull();
+      await ilerle();
+      expect(serit()).toBeNull();
+      expect(await tonStil()).toHaveClass('d-yapildi');
+    });
+  });
+
+  it('FilmWorkspace: GPU meşgulken akis2 sayfası 5 sn\'de yeniden okur', async () => {
+    await zamanli(async () => {
+      const f = stub();
+      const gpu = { busy: true, external_sd_cli_running: false, external_process: null, active_job_id: 'j1', active_job_label: 'Çekim', elapsed_s: 3 };
+      render(<FilmWorkspace slug="f" stage="akis2" onStage={vi.fn()} telemetry={{ gpu } as never}
+        notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
+      await menu();
+      expect(okumalar(f)).toBe(1);
+      await ilerle();
+      expect(okumalar(f)).toBe(2);
+    });
   });
 });

@@ -113,7 +113,8 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
   if (stage === AKIS_YENI_STAGE) {
     return (
       <AkisSayfaGorunumu slug={slug} sekmeAdlari={SEKME_ADLARI} notify={notify} refreshTick={effectiveTick}
-        onPilotChanged={pilotChanged} onSaved={() => { loadState(); setWorkspaceTick((t) => t + 1); }} onKirli={setKirli} />
+        onPilotChanged={pilotChanged} onSaved={() => { loadState(); setWorkspaceTick((t) => t + 1); }} onKirli={setKirli}
+        isCalisiyor={Boolean(telemetry?.gpu.busy || telemetry?.gpu.active_job_id)} />
     );
   }
 

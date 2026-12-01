@@ -73,8 +73,14 @@ export async function akisOnayVer(slug: string, adim: string, not: string): Prom
 
 const ARALIK_MS = 5000;
 
+/** Aralığı temizler: sonlu ve pozitif değilse null; 5000'in altı 5000'e yükseltilir. */
+function aralikTemizle(ham: number | null | undefined): number | null {
+  if (typeof ham !== 'number' || !Number.isFinite(ham) || ham <= 0) return null;
+  return Math.max(ARALIK_MS, ham);
+}
+
 export interface AkisSayfaSecenek {
-  /** Canlı yenileme aralığı (ms); 5000'in altı 5000'e yükseltilir. null/yok = zamanlayıcı yok. */
+  /** Canlı yenileme aralığı (ms); 5000'in altı 5000'e yükseltilir. null/yok/sonsuz/NaN/≤0 = zamanlayıcı yok. */
   aralikMs?: number | null;
 }
 
@@ -84,27 +90,33 @@ export interface AkisSayfaSecenek {
  * Kısma: iki istek başlangıcı arasında en az 5 sn. Aralık içindeki çağrılar tek bir "sondaki"
  * çağrıya birleştirilir (pencere bitiminde çalışır); yenile() o isteğin bitiminde çekilen veriyle (hata/eski nesil: null) çözülür; çağrının çözdüğü veri her zaman çağrıdan sonra başlayan istekten gelir.
  * Hata: önceki veri korunur, hata dolar. Eski slug yanıtları ve unmount sonrası güncellemeler yok sayılır.
+ * Sıra: her istek başlarken sıra numarası alır; daha yeni bir istek ya da uygula() verisi uygulanmışsa
+ * geç dönen yanıt yok sayılır ve yenile() null ile çözülür. uygula(): eylem sonucunu en yeni veri yapar.
  */
-export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: AkisSayfa | null; yukleniyor: boolean; hata: string | null; yenile: () => Promise<AkisSayfa | null> } {
-  const aralikMs = secenek?.aralikMs ?? null;
+export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: AkisSayfa | null; yukleniyor: boolean; hata: string | null; yenile: () => Promise<AkisSayfa | null>; uygula: (v: AkisSayfa) => void } {
+  const aralikMs = aralikTemizle(secenek?.aralikMs);
   const [veri, setVeri] = useState<AkisSayfa | null>(null);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
   const nesil = useRef(0);
+  const sira = useRef(0);
+  const uygulanan = useRef(0);
   const sonBaslama = useRef(-Infinity);
   const zamanlayici = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bekleyen = useRef<{ sonuc: Promise<AkisSayfa | null>; coz: (v: AkisSayfa | null) => void } | null>(null);
 
   const getir = useCallback(async (s: string, n: number): Promise<AkisSayfa | null> => {
     sonBaslama.current = Date.now();
+    const benim = ++sira.current;
     try {
       const v = await apiFetch<AkisSayfa>(yol(s, 'akis-sayfa'));
-      if (n !== nesil.current) return null;
+      if (n !== nesil.current || benim < uygulanan.current) return null;
+      uygulanan.current = benim;
       setVeri(v);
       setHata(null);
       return v;
     } catch (e: unknown) {
-      if (n !== nesil.current) return null;
+      if (n !== nesil.current || benim < uygulanan.current) return null;
       setHata(e instanceof Error ? e.message : 'Akış yüklenemedi');
       return null;
     } finally {
@@ -136,6 +148,11 @@ export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: 
     return sonuc;
   }, [slug, getir]);
 
+  const uygula = useCallback((v: AkisSayfa) => {
+    uygulanan.current = ++sira.current;
+    setVeri(v);
+  }, []);
+
   useEffect(() => {
     nesil.current += 1;
     sonBaslama.current = -Infinity;
@@ -161,9 +178,9 @@ export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: 
     if (aralikMs === null) return undefined;
     const kimlik = setInterval(() => {
       if (document.visibilityState !== 'hidden') void yenile();
-    }, Math.max(ARALIK_MS, aralikMs));
+    }, aralikMs);
     return () => clearInterval(kimlik);
   }, [aralikMs, yenile]);
 
-  return { veri, yukleniyor, hata, yenile };
+  return { veri, yukleniyor, hata, yenile, uygula };
 }
