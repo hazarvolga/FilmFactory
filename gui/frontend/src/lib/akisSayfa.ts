@@ -45,16 +45,32 @@ export function akisKilitYaz(slug: string, adim: string | null, acik: boolean, n
   return apiFetch<AkisSayfa>(yol(slug, 'akis-kilit'), { method: 'PUT', body: JSON.stringify({ adim, acik, neden }) });
 }
 
+/** Adımın kilidini geri kapatır (acik=false, sabit gerekçe). Güncel sayfayı döndürür. */
+export function akisKilitKapat(slug: string, adim: string): Promise<AkisSayfa> {
+  return akisKilitYaz(slug, adim, false, 'Kilit geri kapatıldı');
+}
+
+/** Tüm kilit kayıtlarını temizler (sıra kilidi yeniden uygulanır). Güncel sayfayı döndürür. */
+export function akisKilitTemizle(slug: string): Promise<AkisSayfa> {
+  return apiFetch<AkisSayfa>(yol(slug, 'akis-kilit/temizle'), { method: 'POST' });
+}
+
 const ARALIK_MS = 5000;
+
+export interface AkisSayfaSecenek {
+  /** Canlı yenileme aralığı (ms); 5000'in altı 5000'e yükseltilir. null/yok = zamanlayıcı yok. */
+  aralikMs?: number | null;
+}
 
 /**
  * Akış sayfası verisi. Canlılık: açılışta/slug değişince, yenile() ile, pencere odağı ve
- * sekme görünür olunca çekilir; zamanlayıcı ile yoklama yoktur.
+ * sekme görünür olunca çekilir; `aralikMs` verilirse ayrıca belge görünürken aralıklı yoklanır.
  * Kısma: iki istek başlangıcı arasında en az 5 sn. Aralık içindeki çağrılar tek bir "sondaki"
  * çağrıya birleştirilir (pencere bitiminde çalışır); yenile() o isteğin bitiminde çözülür.
  * Hata: önceki veri korunur, hata dolar. Eski slug yanıtları ve unmount sonrası güncellemeler yok sayılır.
  */
-export function useAkisSayfa(slug: string): { veri: AkisSayfa | null; yukleniyor: boolean; hata: string | null; yenile: () => Promise<void> } {
+export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: AkisSayfa | null; yukleniyor: boolean; hata: string | null; yenile: () => Promise<void> } {
+  const aralikMs = secenek?.aralikMs ?? null;
   const [veri, setVeri] = useState<AkisSayfa | null>(null);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
@@ -122,6 +138,14 @@ export function useAkisSayfa(slug: string): { veri: AkisSayfa | null; yukleniyor
       document.removeEventListener('visibilitychange', gorunur);
     };
   }, [yenile]);
+
+  useEffect(() => {
+    if (aralikMs === null) return undefined;
+    const kimlik = setInterval(() => {
+      if (document.visibilityState !== 'hidden') void yenile();
+    }, Math.max(ARALIK_MS, aralikMs));
+    return () => clearInterval(kimlik);
+  }, [aralikMs, yenile]);
 
   return { veri, yukleniyor, hata, yenile };
 }

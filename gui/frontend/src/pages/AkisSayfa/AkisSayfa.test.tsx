@@ -110,6 +110,37 @@ describe('Akış tek sayfa kabuğu', () => {
     expect(JSON.parse(String((put![1] as RequestInit).body))).toEqual({ adim: 'senaryo', acik: true, neden: 'sahneleri önceden görmek istiyorum' });
   });
 
+  it('kilidi açık sırada adımda "Kilidi geri kapat" görünür; tıklanınca PUT gider ve düğme kaybolur', async () => {
+    const acik = { ...SAYFA, adimlar: SAYFA.adimlar.map((a) => (a.id === 'senaryo' ? { ...a, kilit: 'acik' } : a)) };
+    const f = stub((_u, init) => ({ govde: init?.method === 'PUT' ? SAYFA : acik }));
+    render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Kilidi geri kapat' }));
+    const put = f.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === 'PUT');
+    expect(JSON.parse(String((put![1] as RequestInit).body))).toEqual({ adim: 'senaryo', acik: false, neden: 'Kilit geri kapatıldı' });
+    expect(screen.queryByRole('button', { name: 'Kilidi geri kapat' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Kilidi aç' })).toBeInTheDocument();
+  });
+
+  it('geri kapatma hata verirse uyarı gösterilir', async () => {
+    const acik = { ...SAYFA, adimlar: SAYFA.adimlar.map((a) => (a.id === 'senaryo' ? { ...a, kilit: 'acik' } : a)) };
+    stub((_u, init) => (init?.method === 'PUT' ? { ok: false, govde: { detail: 'kapatılamadı' } } : { govde: acik }));
+    render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Kilidi geri kapat' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('kapatılamadı');
+  });
+
+  it('sert kapı adımında ve kilidi sıralı adımda "Kilidi geri kapat" görünmez', async () => {
+    const acik = { ...SAYFA, adimlar: SAYFA.adimlar.map((a) => (a.id === 'kapilar' ? { ...a, kilit: 'acik' } : a)) };
+    stub(() => ({ govde: acik }));
+    render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Kapılar/ }));
+    expect(screen.queryByRole('button', { name: 'Kilidi geri kapat' })).toBeNull();
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+    expect(screen.queryByRole('button', { name: 'Kilidi geri kapat' })).toBeNull();
+  });
+
   it('çalışma alanı özet ve eski ekrana bağlantı gösterir; alt çubuk şimdiki adıma döndürür', async () => {
     stub();
     render(<AkisSayfaGorunumu slug="f" />);

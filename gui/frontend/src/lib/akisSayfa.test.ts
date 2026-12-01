@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { akisKilitYaz, sayfaDurumEtiketi, useAkisSayfa, type AkisSayfa } from './akisSayfa';
+import { akisKilitKapat, akisKilitTemizle, akisKilitYaz, sayfaDurumEtiketi, useAkisSayfa, type AkisSayfa } from './akisSayfa';
 
 function sayfa(simdi: string | null = 'brief'): AkisSayfa {
   return { adimlar: [], simdi, toplam: 0, yapilan: 0, kilit: { tumu_acik: false, kayitlar: [] } };
@@ -111,5 +111,90 @@ describe('akisKilitYaz', () => {
     expect(init.method).toBe('PUT');
     expect(JSON.parse(String(init.body))).toEqual({ adim: 'storyboard', acik: true, neden: 'öne almak istiyorum' });
     expect(s.simdi).toBe('x');
+  });
+});
+
+describe('akisKilitKapat / akisKilitTemizle', () => {
+  it('akisKilitKapat acik=false ve sabit gerekçeyle PUT gönderir', async () => {
+    const f = vi.fn(async () => yanit(sayfa('x')));
+    vi.stubGlobal('fetch', f);
+    await akisKilitKapat('film', 'senaryo');
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/projects/film/akis-kilit');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(String(init.body))).toEqual({ adim: 'senaryo', acik: false, neden: 'Kilit geri kapatıldı' });
+  });
+
+  it('akisKilitTemizle POST ile temizle ucunu çağırır', async () => {
+    const f = vi.fn(async () => yanit(sayfa('t')));
+    vi.stubGlobal('fetch', f);
+    const s = await akisKilitTemizle('film');
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/projects/film/akis-kilit/temizle');
+    expect(init.method).toBe('POST');
+    expect(s.simdi).toBe('t');
+  });
+});
+
+describe('useAkisSayfa canlı yenileme aralığı', () => {
+  const gorunurluk = (d: DocumentVisibilityState) =>
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => d });
+  afterEach(() => { gorunurluk('visible'); });
+
+  it('aralikMs 5000: 4 sn sonra yeni istek yok, 5 sn sonra var', async () => {
+    const f = vi.fn(async () => yanit(sayfa()));
+    vi.stubGlobal('fetch', f);
+    renderHook(() => useAkisSayfa('film', { aralikMs: 5000 }));
+    await bosalt();
+    expect(f).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(4000); });
+    expect(f).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(1100); });
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('5 sn altı aralık 5 sn\'ye yükseltilir', async () => {
+    const f = vi.fn(async () => yanit(sayfa()));
+    vi.stubGlobal('fetch', f);
+    renderHook(() => useAkisSayfa('film', { aralikMs: 1000 }));
+    await bosalt();
+    await act(async () => { vi.advanceTimersByTime(4000); });
+    expect(f).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(1100); });
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('aralikMs null veya yoksa zamanlayıcı yok', async () => {
+    const f = vi.fn(async () => yanit(sayfa()));
+    vi.stubGlobal('fetch', f);
+    renderHook(() => useAkisSayfa('film', { aralikMs: null }));
+    renderHook(() => useAkisSayfa('film2'));
+    await bosalt();
+    await act(async () => { vi.advanceTimersByTime(60000); });
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('unmount sonrası zamanlayıcı kalmaz', async () => {
+    const f = vi.fn(async () => yanit(sayfa()));
+    vi.stubGlobal('fetch', f);
+    const { unmount } = renderHook(() => useAkisSayfa('film', { aralikMs: 5000 }));
+    await bosalt();
+    unmount();
+    await act(async () => { vi.advanceTimersByTime(60000); });
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('belge gizliyken istek atılmaz', async () => {
+    const f = vi.fn(async () => yanit(sayfa()));
+    vi.stubGlobal('fetch', f);
+    renderHook(() => useAkisSayfa('film', { aralikMs: 5000 }));
+    await bosalt();
+    gorunurluk('hidden');
+    await act(async () => { vi.advanceTimersByTime(30000); });
+    expect(f).toHaveBeenCalledTimes(1);
+    gorunurluk('visible');
+    await act(async () => { vi.advanceTimersByTime(5100); });
+    expect(f).toHaveBeenCalledTimes(2);
   });
 });

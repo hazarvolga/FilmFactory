@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { akisKilitYaz, useAkisSayfa, type AkisSayfa } from '../../lib/akisSayfa';
+import { akisKilitKapat, akisKilitYaz, useAkisSayfa, type AkisSayfa } from '../../lib/akisSayfa';
 import { AdimMenusu } from './AdimMenusu';
 import { AksiyonCubugu } from './AksiyonCubugu';
 import { BaslikSatiri } from './BaslikSatiri';
@@ -59,6 +59,11 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS }: Props) {
     void yenile();
   };
 
+  const kilitKapat = async () => {
+    setTaze(await akisKilitKapat(slug, adim.id));
+    void yenile();
+  };
+
   return (
     <div className="akis-sayfa">
       <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} />
@@ -68,7 +73,7 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS }: Props) {
         {hata && (
           <p className="akis-serit s-eskimis" role="alert">Güncel durum alınamadı: {hata}. Son bilinen durum gösteriliyor.</p>
         )}
-        <CalismaAlani slug={slug} adim={adim} simdi={simdi} sekmeAdlari={sekmeAdlari} onKilitAc={kilitAc} />
+        <CalismaAlani slug={slug} adim={adim} simdi={simdi} sekmeAdlari={sekmeAdlari} onKilitAc={kilitAc} onKilitKapat={kilitKapat} />
       </div>
       <AksiyonCubugu onceki={veri.adimlar[sira - 1] ?? null} sonraki={veri.adimlar[sira + 1] ?? null}
         simdi={simdi} simdiSecili={adim.id === veri.simdi} onSec={setSecili} />
