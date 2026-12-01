@@ -89,4 +89,18 @@ Yöntem: tarayıcıda, salt okunur; hiçbir yazma düğmesine tıklanmadı, hiç
 | Konsol hatası | 8742 | Yok |
 | Canlı sunucu yeni derlemeyle | 8742, `dist` `375c707` | Yeni tasarım ve yeni arka uç uçları çalışıyor |
 
-Canlıda SINANMAYANLAR (gerçek filme yazardı): onay verme ve kaldırma düğmeleri, "Evet, kaldır" onayları, müzik sırası anahtarı, "Yeniden çek" ve "Ek çekim iste", her türlü iş başlatma. Bunlar birim testleriyle doğrulandı. 640 piksel genişlik bu son turda yeniden ölçülmedi (Faz 1-2 turunda ve testlerde doğrulandı).
+Canlıda SINANMAYANLAR (gerçek filme yazardı): onay verme ve kaldırma düğmeleri, "Evet, kaldır" onayları, müzik sırası anahtarı, "Yeniden çek" ve "Ek çekim iste", her türlü iş başlatma. Bunlar birim testleriyle doğrulandı. 640 piksel genişlik son turda da ölçüldü (aşağıda).
+
+### Faz 4 ve Faz 5 faz sonu kabulü (canlı, 8742, `dist` `375c707`)
+
+| Kontrol | Sonuç |
+|---|---|
+| 640 piksel genişlikte 13 adım + K1 + K2 (amat, 15 açılış): yatay taşma | 0 piksel, hepsinde |
+| 640 pikselde kolonlar | Tek sütuna diziliyor (üçü de sol kenarda, alt alta); yan kolonlar varsayılan kapalı, "Genişlet" ile açılıyor |
+| 640 pikselde şerit | Kendi içinde kayıyor, sayfayı taşırmıyor; seçili adım görünür |
+| 640 pikselde alt eylem | Yapışkan, tek satır; Teslim'de düğme yerine durum metni ("Lisans raporu yok") |
+| Faz 4: K1 ve K2 kapı arayüzü gerçek durumla | Geçti (masaüstü turu, yukarıdaki tablo) |
+| Faz 4: Look ve Teslim kolonları | Geçti (Teslim: master sayısı, lisans raporu durumu, bölge) |
+| Faz 5: sözleşme testi, yeni rotaların hepsinin çağıranı var | Geçti (pytest 521 içinde) |
+
+640 pikselde plan çekmecesi bu turda açılmadı (yan kolonlar kapalıyken satır düğmesi görünmüyor; "Plan aç" seçicisi üstte duruyor). Çekmece genişliği testlerle ve masaüstünde doğrulandı.
