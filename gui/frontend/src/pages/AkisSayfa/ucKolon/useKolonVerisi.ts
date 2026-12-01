@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../../api';
 import type { LookDnaState } from '../../../lib/lookDna';
+import { KolonOnbellegiBaglami, onbellekOlustur, type KolonOnbellegi } from './kolonOnbellegi';
 import type {
   Approvals, AudioData, DailiesData, EditOverview, IntentOverview, MasterData, MusicData, PickupListesi, QueueData, StoryboardData,
 } from '../../../types';
@@ -63,38 +64,51 @@ interface Durum { anahtar: string; veri: KolonVerisi; hatalar: Partial<Record<Ka
 
 const hataMetni = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Önbellekte bu tazelikle bitmiş kaynaklardan anında durum (adım değişince boş kare ve yeniden istek yok). */
+function onbellektenDurum(o: KolonOnbellegi, slug: string, kaynaklar: ReadonlyArray<Kaynak>, tazelik: string, anahtar: string): Durum {
+  return kaynaklar.reduce<Durum>((d, k) => {
+    const kayit = o.al(slug, k, tazelik);
+    if (!kayit || !kayit.bitti) return { ...d, bekleyen: d.bekleyen + 1 };
+    if (kayit.hata !== undefined) return { ...d, hatalar: { ...d.hatalar, [k]: kayit.hata } };
+    return { ...d, veri: { ...d.veri, [k]: kayit.deger } };
+  }, { anahtar, veri: {}, hatalar: {}, bekleyen: 0 });
+}
+
 /**
- * Yan kolonların salt okunur verisi: her kaynak mevcut GET ucundan ayrı çekilir; bir kaynağın hatası
- * diğerlerini etkilemez. `tick` ya da `yenile()` yeniden çeker; slug değişince eski yanıtlar yok sayılır.
+ * Yan kolonların salt okunur verisi: her kaynak mevcut GET ucundan ayrı çekilir; bir kaynağın hatası diğerlerini
+ * etkilemez. Sayfa düzeyi önbellek (sağlayıcı varsa) aynı (slug, kaynak, tazelik) için tek istek gönderir ve
+ * kolonlar ile çekmece aynı okumayı paylaşır. `tick` ya da `yenile()` yeniden çeker; tazelenirken eski veri görünür kalır.
  */
 export function useKolonVerisi(slug: string, kaynaklar: ReadonlyArray<Kaynak>, tick: number): KolonVerisiSonucu {
   const liste = kaynaklar.join(',');
   const anahtar = `${slug}|${liste}`;
   const [elle, setElle] = useState(0);
-  const [durum, setDurum] = useState<Durum>({ anahtar, veri: {}, hatalar: {}, bekleyen: kaynaklar.length });
+  const tazelik = `${tick}:${elle}`;
+  const paylasilan = useContext(KolonOnbellegiBaglami);
+  const yerel = useRef<KolonOnbellegi | null>(null);
+  if (!paylasilan && !yerel.current) yerel.current = onbellekOlustur();
+  const onbellek = paylasilan ?? (yerel.current as KolonOnbellegi);
+  const [durum, setDurum] = useState<Durum>(() => onbellektenDurum(onbellek, slug, kaynaklar, tazelik, anahtar));
   const nesil = useRef(0);
 
   useEffect(() => {
     const benim = ++nesil.current;
     const secilen = (liste ? liste.split(',') : []) as Kaynak[];
-    setDurum((d) => (d.anahtar === anahtar ? { ...d, bekleyen: secilen.length } : { anahtar, veri: {}, hatalar: {}, bekleyen: secilen.length }));
+    const taze = onbellektenDurum(onbellek, slug, secilen, tazelik, anahtar);
+    setDurum((d) => (d.anahtar === anahtar && taze.bekleyen > 0 ? { ...d, bekleyen: taze.bekleyen } : taze));
     const s = encodeURIComponent(slug);
     for (const k of secilen) {
-      getir(k, s).then(
+      if (onbellek.al(slug, k, tazelik)?.bitti) continue;
+      onbellek.getir(slug, k, tazelik, () => getir(k, s)).then(
         (v) => { if (nesil.current === benim) setDurum((d) => tamam(d, k, v)); },
         (e: unknown) => { if (nesil.current === benim) setDurum((d) => hatali(d, k, hataMetni(e))); },
       );
     }
-  }, [slug, liste, anahtar, tick, elle]);
+  }, [onbellek, slug, liste, anahtar, tazelik]);
 
   const yenile = useCallback(() => setElle((n) => n + 1), []);
-  const gecerli = durum.anahtar === anahtar;
-  return {
-    veri: gecerli ? durum.veri : {},
-    yukleniyor: !gecerli || durum.bekleyen > 0,
-    hatalar: gecerli ? durum.hatalar : {},
-    yenile,
-  };
+  const goster = durum.anahtar === anahtar ? durum : onbellektenDurum(onbellek, slug, kaynaklar, tazelik, anahtar);
+  return { veri: goster.veri, yukleniyor: goster.bekleyen > 0, hatalar: goster.hatalar, yenile };
 }
 
 function tamam(d: Durum, k: Kaynak, v: unknown): Durum {

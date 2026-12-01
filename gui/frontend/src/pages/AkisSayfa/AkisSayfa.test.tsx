@@ -1059,6 +1059,38 @@ describe('Üretim adımları tek sayfada', () => {
         expect(degistirenler(f)).toHaveLength(0);
       });
 
+    it('GET sayısı: aynı tazelikte adımlar arası gidip gelmek aynı kaynağı yeniden çekmez; çekmeceden yazım her kaynağı bir kez tazeler', async () => {
+      dialogSahtesiKur();
+      const dailies = { groups: [{ shot_id: 'sc01_sh01', selected_take: null, takes: [{ take: 't1', karar: '' }] }] };
+      const f = stub((url, init) => ({ govde: init?.method === 'PATCH' ? { dailies } : url.endsWith('/dailies') ? dailies : govde(url).govde }));
+      const KAYNAK = /\/api\/(projects\/f\/(storyboard|dailies|approvals|pickup|edit|intent|music|audio|master)|queue)$/;
+      const sayim = () => f.mock.calls.filter(([u, i]) => KAYNAK.test(String(u)) && !(i as RequestInit | undefined)?.method)
+        .reduce<Record<string, number>>((a, [u]) => ({ ...a, [String(u)]: (a[String(u)] ?? 0) + 1 }), {});
+      render(<AkisSayfaGorunumu slug="f" />);
+      const nav = await menu();
+      await userEvent.click(within(nav).getByRole('button', { name: /^Çekim/ }));
+      await screen.findByRole('region', { name: 'Çekim: bu adımın işi' });
+      await waitFor(() => expect(sayim()['/api/projects/f/intent']).toBe(1));
+      await userEvent.click(within(nav).getByRole('button', { name: /^Dailies/ }));
+      await waitFor(() => expect(sayim()['/api/queue']).toBe(1));
+      await userEvent.click(within(nav).getByRole('button', { name: /^Çekim/ }));
+      await screen.findByRole('region', { name: 'Çekim: bu adımın işi' });
+      await userEvent.click(within(nav).getByRole('button', { name: /^Dailies/ }));
+      const once = sayim();
+      expect(Object.values(once).every((n) => n === 1)).toBe(true);
+      const sol = await screen.findByRole('complementary', { name: 'Önceki adımdan gelen' });
+      await userEvent.click(await within(sol).findByRole('button', { name: 'Çekmecede aç: sc01_sh01' }));
+      await waitFor(() => expect(sayim()['/api/projects/f/edit']).toBe(1));
+      const acikken = sayim();
+      await userEvent.click(await screen.findByRole('button', { name: 'Yeniden çek' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      await waitFor(() => expect(sayim()['/api/projects/f/dailies']).toBe(2));
+      await new Promise((r) => setTimeout(r, 20));
+      const sonra = sayim();
+      for (const u of Object.keys(acikken)) expect(sonra[u], u).toBe(acikken[u] + 1);
+      expect(f.mock.calls.some(([u]) => String(u).includes('/shoot/'))).toBe(false);
+    });
+
     it('rehber bitmişken Çekim\'in alt eyleminde "Sıradaki adıma dön"', async () => {
       const HEPSI_ = { ...SAYFA, simdi: null, yapilan: 8, adimlar: SAYFA.adimlar.map((a) => ({ ...a, durum: 'yapildi', onay: false })) };
       stub((url) => (url.endsWith('/akis-sayfa') || !url.includes('/projects/f/') ? { govde: HEPSI_ } : govde(url)));

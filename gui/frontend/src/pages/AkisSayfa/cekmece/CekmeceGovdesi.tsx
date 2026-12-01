@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import type { CekmeceBildir } from '../ucKolon/bildirim';
 import { EksikEylemleri } from '../ucKolon/EksikEylemleri';
 import { hataOzeti, useKolonVerisi, type Kaynak, type KolonVerisi } from '../ucKolon/useKolonVerisi';
@@ -7,17 +6,9 @@ import { planSatirlari, type PlanSatiri } from './planSatirlari';
 
 const KAYNAKLAR: ReadonlyArray<Kaynak> = ['storyboard', 'approvals', 'intent', 'dailies', 'edit', 'pickup'];
 
-/**
- * Çekmecenin verisi: açan kolonun elindeki kaynaklar yeniden çekilmez, yalnız eksikler çekilir.
- * `tick` değişince (iş bitti, elle yenileme) hepsi tazelenir.
- */
-export function useCekmeceVerisi(slug: string, onbellek: KolonVerisi | undefined, tick: number) {
-  const ilkTick = useRef(tick);
-  const tazele = tick !== ilkTick.current;
-  const istenen = tazele ? KAYNAKLAR : KAYNAKLAR.filter((k) => onbellek?.[k] === undefined);
-  const sonuc = useKolonVerisi(slug, istenen, tick);
-  const veri: KolonVerisi = tazele ? sonuc.veri : { ...onbellek, ...sonuc.veri };
-  return { ...sonuc, veri };
+/** Çekmecenin verisi: sayfa önbelleği sayesinde açan kolonun okuduğu kaynaklar yeniden çekilmez. */
+export function useCekmeceVerisi(slug: string, tick: number) {
+  return useKolonVerisi(slug, KAYNAKLAR, tick);
 }
 
 export interface CekmeceGovdesiProps {

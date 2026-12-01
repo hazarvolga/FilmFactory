@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject, type SyntheticEvent } from 'react';
 import { AkisHataSiniri } from '../AkisHataSiniri';
-import type { KolonVerisi } from '../ucKolon/useKolonVerisi';
 import type { CekmeceBildir } from '../ucKolon/bildirim';
 import { CekmeceGovdesi, useCekmeceVerisi } from './CekmeceGovdesi';
 
@@ -15,9 +14,7 @@ export interface PlanCekmecesiProps {
   onCekimdeSec: (planId: string) => void;
   notify: (m: string) => void;
   onJobStarted?: (id: string) => void;
-  /** Açan kolonun elindeki veri: bu kaynaklar yeniden çekilmez. */
-  onbellek?: KolonVerisi;
-  /** Çekmeceden yazan eylem (RED oyu, pickup) bitince sayfanın kolonlarını ve ortadaki ekranı tazeler. */
+  /** Çekmeceden yazan eylem (RED oyu, pickup) bitince tek tazeleme: sayfanın tazelik sayacı (kolonlar, çekmece ve ortadaki ekran aynı okumayı paylaşır). */
   onTazele?: () => void;
 }
 
@@ -41,12 +38,12 @@ function useModal(ref: RefObject<HTMLDialogElement | null>) {
  * "Yeniden dene" çalışır. Kapatmak her zaman durumu temizler (dialog DOM'dan kalkar, üst katman biter).
  */
 export function PlanCekmecesi(props: PlanCekmecesiProps) {
-  const { slug, planId, planlar, refreshTick, onKapat, onGezin, onbellek } = props;
+  const { slug, planId, planlar, refreshTick, onKapat, onGezin } = props;
   const ref = useRef<HTMLDialogElement | null>(null);
   const baslikId = useId();
   const [duzenle, setDuzenle] = useState(false);
   const [ileti, setIleti] = useState<{ metin: string; hata: boolean } | null>(null);
-  const { veri, yukleniyor, hatalar, yenile } = useCekmeceVerisi(slug, onbellek, refreshTick);
+  const { veri, yukleniyor, hatalar, yenile } = useCekmeceVerisi(slug, refreshTick);
   useModal(ref);
   useEffect(() => { setDuzenle(false); setIleti(null); }, [planId]);
   // Uygulama bildirimi modal üst katmanın altında kalır: çekmece kendi satırında da gösterir.
@@ -90,7 +87,7 @@ export function PlanCekmecesi(props: PlanCekmecesiProps) {
       <AkisHataSiniri baslik="Plan çekmecesinin içeriği" sifirla={planId}>
         <CekmeceGovdesi slug={slug} planId={planId} veri={veri} yukleniyor={yukleniyor} hatalar={hatalar}
           duzenle={duzenle} onDuzenle={setDuzenle} onAdim={props.onAdim} onCekimdeSec={props.onCekimdeSec}
-          notify={bildir} onJobStarted={props.onJobStarted} onEksikBitti={() => { yenile(); props.onTazele?.(); }} />
+          notify={bildir} onJobStarted={props.onJobStarted} onEksikBitti={() => (props.onTazele ? props.onTazele() : yenile())} />
       </AkisHataSiniri>
     </dialog>
   );

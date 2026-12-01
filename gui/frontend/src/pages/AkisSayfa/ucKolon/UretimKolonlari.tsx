@@ -6,10 +6,10 @@ import { KolonListesi } from './KolonListesi';
 import type { AdimBag, KolonBaglami } from './kolonTipleri';
 import { KOLON_TANIMLARI, type KolonTanimKaydi, type UretimSekme } from './tanimlar';
 import { UcKolon } from './UcKolon';
-import { hataOzeti, useKolonVerisi, type KolonVerisi } from './useKolonVerisi';
+import { hataOzeti, useKolonVerisi } from './useKolonVerisi';
 
-/** Çekmeceyi açan istek: plan, odağın döneceği öğe, ← / → sırası ve (yeniden çekmemek için) kolonun elindeki veri. */
-export type PlanAc = (planId: string, acan: HTMLElement | null, planlar: string[], veri?: KolonVerisi) => void;
+/** Çekmeceyi açan istek: plan, odağın döneceği öğe ve ← / → sırası. */
+export type PlanAc = (planId: string, acan: HTMLElement | null, planlar: string[]) => void;
 
 export interface UretimKolonlariProps {
   slug: string;
@@ -43,7 +43,7 @@ function KolonluEkran({ kayit, p }: { kayit: KolonTanimKaydi; p: UretimKolonlari
   const tanim = kayit.tanim(veri, baglam);
   const planlar = (Array.isArray(veri.storyboard?.shots) ? veri.storyboard.shots : []).map((x) => x.id);
   const { onPlan, onSec, onCekimSecimi } = p;
-  const planAc = onPlan ? (id: string, acan: HTMLElement | null) => onPlan(id, acan, planlar, veri) : undefined;
+  const planAc = onPlan ? (id: string, acan: HTMLElement | null) => onPlan(id, acan, planlar) : undefined;
   const sol = (
     <AkisHataSiniri baslik="Sol kolon">
       <KolonListesi icerik={tanim.sol} onPlan={planAc} onAdim={onSec} />

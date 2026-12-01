@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import type { KolonVerisi } from '../ucKolon/useKolonVerisi';
 
 export interface PlanCekmecesiDurumu {
   planId: string | null;
   /** Açanın bildirdiği plan sırası (← / → gezinmesi için); bilinmiyorsa boş. */
   planlar: string[];
-  /** Açan kolonun elindeki veri (çekmece eksik kaynakları ayrıca çeker). */
-  onbellek: KolonVerisi | undefined;
-  ac: (planId: string, acan: HTMLElement | null, planlar?: string[], veri?: KolonVerisi) => void;
+  ac: (planId: string, acan: HTMLElement | null, planlar?: string[]) => void;
   /** Kapalıyken hiçbir şey yapmaz (odak oynamaz). */
   kapat: () => void;
   sonraki: (planlar: string[], yon: 1 | -1) => void;
@@ -20,16 +17,14 @@ export interface PlanCekmecesiDurumu {
 export function usePlanCekmecesi(yedek?: RefObject<HTMLElement | null>): PlanCekmecesiDurumu {
   const [planId, setPlanId] = useState<string | null>(null);
   const [planlar, setPlanlar] = useState<string[]>([]);
-  const [onbellek, setOnbellek] = useState<KolonVerisi | undefined>(undefined);
   const acanRef = useRef<HTMLElement | null>(null);
   const acikRef = useRef(false);
   const [donus, setDonus] = useState(0);
 
-  const ac = useCallback((id: string, acan: HTMLElement | null, liste?: string[], veri?: KolonVerisi) => {
+  const ac = useCallback((id: string, acan: HTMLElement | null, liste?: string[]) => {
     acanRef.current = acan;
     acikRef.current = true;
     if (liste) setPlanlar(liste);
-    setOnbellek(veri);
     setPlanId(id);
   }, []);
 
@@ -37,7 +32,6 @@ export function usePlanCekmecesi(yedek?: RefObject<HTMLElement | null>): PlanCek
     if (!acikRef.current) return;
     acikRef.current = false;
     setPlanId(null);
-    setOnbellek(undefined);
     setDonus((n) => n + 1);
   }, []);
 
@@ -57,5 +51,5 @@ export function usePlanCekmecesi(yedek?: RefObject<HTMLElement | null>): PlanCek
     });
   }, []);
 
-  return { planId, planlar, onbellek, ac, kapat, sonraki };
+  return { planId, planlar, ac, kapat, sonraki };
 }

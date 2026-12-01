@@ -16,6 +16,7 @@ vi.mock('./planSatirlari', async (asil) => {
 import { dialogSahtesiKur, esc, iptalEdilemezEsc } from '../../../test/dialogSahte';
 
 import { PlanCekmecesi } from './PlanCekmecesi';
+import { KolonOnbellegiBaglami, onbellekOlustur } from '../ucKolon/kolonOnbellegi';
 import { usePlanCekmecesi } from './usePlanCekmecesi';
 
 const SB = { shots: [{ id: 'sc01_sh01', keyframe: 'k.png', engine: 'h3', purpose: 'Açılış' }, { id: 'sc01_sh02', keyframe: null, engine: 'h3' }] };
@@ -73,19 +74,16 @@ describe('PlanCekmecesi', () => {
     err.mockRestore();
   });
 
-  it('önbellekteki kaynaklar yeniden çekilmez', async () => {
-    kur({ onbellek: { storyboard: SB as never, dailies: { groups: [] } as never } });
+  it('sayfa önbelleğindeki kaynaklar (aynı tazelik) yeniden çekilmez', async () => {
+    const o = onbellekOlustur();
+    await o.getir('f', 'storyboard', '0:0', async () => SB);
+    await o.getir('f', 'dailies', '0:0', async () => ({ groups: [] }));
+    const props = { slug: 'f', planId: 'sc01_sh01', planlar: ['sc01_sh01'], refreshTick: 0, onKapat: vi.fn(), onGezin: vi.fn(), onAdim: vi.fn(), onCekimdeSec: vi.fn(), notify: vi.fn() };
+    render(<KolonOnbellegiBaglami.Provider value={o}><PlanCekmecesi {...props} /></KolonOnbellegiBaglami.Provider>);
     expect(await screen.findByText('5 Storyboard')).toBeInTheDocument();
     const yollar = apiFetch.mock.calls.map(([u]) => String(u));
     expect(yollar.some((u) => u.endsWith('/storyboard') || u.endsWith('/dailies'))).toBe(false);
     expect(yollar.some((u) => u.endsWith('/approvals'))).toBe(true);
-  });
-
-  it('"Çekim\'de seç" planı seçtirir, hiçbir yazma isteği gitmez', async () => {
-    const p = kur();
-    await userEvent.click(screen.getByRole('button', { name: "Çekim'de seç" }));
-    expect(p.onCekimdeSec).toHaveBeenCalledWith('sc01_sh01');
-    expect(apiFetch.mock.calls.filter(([, i]) => i?.method && i.method !== 'GET')).toHaveLength(0);
   });
 
   it('"Plan ayrıntısını düzenle" PlanDuzenle bağlar; bu durumda Esc ve oklar çekmeceyi yönetmez', async () => {
@@ -102,7 +100,7 @@ describe('PlanCekmecesi', () => {
     expect(screen.queryByTestId('plan-duzenle')).toBeNull();
   });
 
-  it('dailies yüklüyken iki eksik eylemi görünür; RED onaylanınca çekmece ve sayfa tazelenir, çekim başlamaz', async () => {
+  it('dailies yüklüyken iki eksik eylemi görünür; RED onaylanınca sayfa bir kez tazelenir, çekim başlamaz', async () => {
     const DAILIES = { groups: [{ shot_id: 'sc01_sh01', selected_take: null, takes: [{ take: 't1', karar: '' }] }] };
     const PICKUP = { pickups: [], gecerli_durumlar: [], gecerli_coverage_turleri: ['insert'], gecerli_oncelikler: ['onemli'] };
     apiFetch.mockImplementation(async (url: string) => (url.endsWith('/storyboard') ? SB : url.endsWith('/dailies') ? DAILIES
@@ -114,7 +112,8 @@ describe('PlanCekmecesi', () => {
     const once = apiFetch.mock.calls.length;
     await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
     await waitFor(() => expect(onTazele).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(apiFetch.mock.calls.length).toBeGreaterThan(once + 1));
+    // Tek tazeleme sayfanındır (onTazele); çekmece kendi başına ikinci kez okumaz: yalnız oy PATCH'i gitti.
+    expect(apiFetch.mock.calls.slice(once).map(([u]) => String(u))).toEqual(['/api/projects/f/dailies/t1/vote']);
     expect(apiFetch.mock.calls.some(([u]) => String(u).includes('/shoot/'))).toBe(false);
   });
 

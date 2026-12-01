@@ -19,6 +19,7 @@ import { kolonluSekme } from './ucKolon/UretimKolonlari';
 import { PlanCekmecesi } from './cekmece/PlanCekmecesi';
 import { PlanSecici } from './cekmece/PlanSecici';
 import { CEKIM_ADIMI, useUretimDuzeni } from './ucKolon/useUretimDuzeni';
+import { KolonOnbellegiBaglami, onbellekOlustur } from './ucKolon/kolonOnbellegi';
 import type { ProjectState, TelemetryData } from '../../types';
 import './akisSayfa.css';
 
@@ -80,6 +81,8 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
   // Plan çekmecesi ve Çekim plan seçimi; çekmece kapanınca açan öğe yoksa odak kaydırma alanına döner.
   const kaydirmaRef = useRef<HTMLDivElement | null>(null);
   const duzen = useUretimDuzeni(seciliId, kaydirmaRef);
+  // Kolon ve çekmece verisi için tek önbellek (sayfa slug başına yeniden bağlanır: FilmWorkspace `key={slug}`).
+  const [onbellek] = useState(onbellekOlustur);
   const { cekmece } = duzen;
   useEffect(() => { setTekrarDeniyor(false); }, [slug]);
   const kirliBildir = (k: boolean) => { setKirli(k); onKirli(k); };
@@ -205,6 +208,7 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
   };
 
   return (
+    <KolonOnbellegiBaglami.Provider value={onbellek}>
     <div className="akis-sayfa">
       <UstCubuk simdiAd={simdi?.ad ?? null} baslik={projectState?.title || slug}
         bicim={filmBicimi(projectState)} bolge={filmBolge(projectState)} gpu={filmGpu(projectState)}
@@ -242,12 +246,13 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
       {cekmece.planId !== null && (
         <AkisHataSiniri baslik="Plan çekmecesi" sifirla={cekmece.planId} eylem={{ metin: 'Kapat', onClick: cekmece.kapat }}>
           <PlanCekmecesi slug={slug} planId={cekmece.planId} planlar={cekmece.planlar} refreshTick={refreshTick + duzen.ekTick}
-            onbellek={cekmece.onbellek} onTazele={duzen.tazele} onKapat={cekmece.kapat} onGezin={(yon) => cekmece.sonraki(cekmece.planlar, yon)}
+            onTazele={duzen.tazele} onKapat={cekmece.kapat} onGezin={(yon) => cekmece.sonraki(cekmece.planlar, yon)}
             onAdim={(id) => { cekmece.kapat(); sec(id); }}
             onCekimdeSec={(id) => { cekmece.kapat(); cekimdeSec([id]); }}
             notify={notify} onJobStarted={onJobStarted} />
         </AkisHataSiniri>
       )}
     </div>
+    </KolonOnbellegiBaglami.Provider>
   );
 }
