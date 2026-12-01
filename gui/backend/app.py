@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import GUI_DIST_DIR, PORT, sinema_version
 from .routes import (
     akis,
+    akis_sayfa,
     approvals,
     audio,
     blender,
@@ -105,6 +106,7 @@ for router in (
     kapilar.router,
     sosyal.router,
     akis.router,
+    akis_sayfa.router,
 ):
     app.include_router(router, prefix="/api")
 
