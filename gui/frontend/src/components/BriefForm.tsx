@@ -42,7 +42,7 @@ interface Props {
   onAnlatimKaydedildi?: (metin: string) => void;
   /** false: hikâye kartının Anlatım sekmesi içinde (kart başlığı ve çerçeve yok). */
   chrome?: boolean;
-  /** Gösterim bölgesi (ülke kodları, virgülle): Temel Bilgiler sekmesinde düzenlenir. Verilmezse alan gösterilmez. */
+  /** Gösterim bölgesi (ülke kodları, virgülle): Temel bilgiler adımında düzenlenir. Verilmezse alan gösterilmez. */
   territoryText?: string;
   onTerritory?: (text: string) => void;
   /** F20: GET /story `sosyal_profil` ve son kayıttan gelen otomatik uygulama durumu (Tür = Sosyal medya). */
@@ -60,7 +60,7 @@ const BAGLI_DEGIL: Record<string, string> = {
   izleyici: 'Henüz üretime bağlı değil: anlatım yoksa taslağa kopyalanır.',
   ses: 'Henüz üretime bağlı değil: anlatım yoksa taslağa kopyalanır.',
   muzik: 'Henüz üretime bağlı değil: anlatım yoksa taslağa kopyalanır.',
-  yasak: "Henüz üretime bağlı değil: görsel yasaklar için Görsel dünya > 'Bu filmde hiç görünmemesi gerekenler' alanını kullanın.",
+  yasak: "Henüz üretime bağlı değil: görsel yasaklar için Ton ve stil adımındaki 'Bu filmde hiç görünmemesi gerekenler' alanını kullanın.",
 };
 
 const ONERI_ANAHTARLARI = ['ton', 'yasak', 'referans', 'kurgu', 'zorunlu', 'izleyici', 'ses', 'muzik'] as const;
@@ -433,7 +433,7 @@ export function BriefForm({
               <div className="brief-field">
                 <div className="brief-label-row">
                   <label htmlFor="brief-bolge">Gösterim bölgesi<span className="req" aria-label="zorunlu"> *</span></label>
-                  <InfoTip text="Film hangi ülkelerde gösterilecek? Ülke kodlarını virgülle yazın. AB, UK, KR ve ABD, MiniMax H3 lisansı gereği seçilemez. H3 lisans onayı Yayın & Lisans sekmesindedir." label="Gösterim bölgesi açıklaması" prose />
+                  <InfoTip text="Film hangi ülkelerde gösterilecek? Ülke kodlarını virgülle yazın. AB, UK, KR ve ABD, MiniMax H3 lisansı gereği seçilemez. H3 lisans onayı Kapılar adımındadır." label="Gösterim bölgesi açıklaması" prose />
                 </div>
                 <input id="brief-bolge" className="input-field mono" value={territoryText ?? ''} aria-invalid={!bolgeDolu}
                   onChange={(e) => onTerritory(e.target.value)} placeholder="TR" />

@@ -34,7 +34,7 @@ export function kanonikAdres(hedef: string | null): string {
   return hedef ? adimAdresi(hedef) : VARSAYILAN_ADRES;
 }
 
-/** Kimliklerin kabul edildiği adım: gömülü araçların "Görsel dünyaya geç" düğmelerinin amacı. */
+/** Kimliklerin kabul edildiği adım: gömülü araçların "Kadro ve mekânlar adımına geç" düğmelerinin amacı. */
 const KIMLIK_ADIMI = 'kimlikler';
 
 /**

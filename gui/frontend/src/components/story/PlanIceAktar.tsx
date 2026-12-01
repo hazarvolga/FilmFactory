@@ -31,7 +31,7 @@ export function PlanIceAktar({ slug, beforeRun, notify, onWritten, disabled, akt
       if (!yaz) { setPreview(r); return; }
       setPreview(null);
       setYeniden(false);      // üzerine yaz seçeneği tek seferliktir: bir sonraki tıkta yanlışlıkla ezme olmasın
-      notify(`${r.planlar.length} plan ve ${r.sahneler} sahne yazıldı${r.yedek ? ` (yedek: ${r.yedek})` : ''}. Sahneleri Senaryo sekmesinde okuyup siz onaylayın.`);
+      notify(`${r.planlar.length} plan ve ${r.sahneler} sahne yazıldı${r.yedek ? ` (yedek: ${r.yedek})` : ''}. Sahneleri Senaryo adımında okuyup siz onaylayın.`);
       onWritten();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Plan ve sahneler oluşturulamadı';
@@ -53,7 +53,7 @@ export function PlanIceAktar({ slug, beforeRun, notify, onWritten, disabled, akt
     <div className="empty-state col" data-testid="plan-ice-aktar">
       {aktarildi ? (
         <>
-          <span className="hint" data-testid="plan-aktarildi">Plan ve sahneler aktarıldı. Sahneleri &quot;Sahneler ve senaryo&quot; sekmesinde okuyup onaylayın.</span>
+          <span className="hint" data-testid="plan-aktarildi">Plan ve sahneler aktarıldı. Sahneleri Senaryo adımında okuyup onaylayın.</span>
           <details className="yeniden-aktar">
             <summary>Yeniden aktar (var olanların üzerine yazar)</summary>
             {aktarSatiri('btn btn-sm')}

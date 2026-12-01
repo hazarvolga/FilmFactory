@@ -144,7 +144,7 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
     setYonlendirme(null);
     secVeYaz(id, otomatik);
   };
-  /** Gömülü araç düğmeleri ("Brief'i doldurun", "Görsel dünyaya geç"): kullanıcı gezinmesi gibi seçer. */
+  /** Gömülü araç düğmeleri ("Brief'i doldurun", "Kadro ve mekânlar adımına geç"): kullanıcı gezinmesi gibi seçer. */
   const aracaGit = (sekme: 'brief' | 'mimari') => {
     const id = aracHedefi(sekme, adimlar, veri);
     if (id === null) notify('Bu isteğin adımı akışta bulunamadı.');
