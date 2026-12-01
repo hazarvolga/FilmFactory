@@ -7,7 +7,11 @@
 
 /* ---------- 1. Jetonlar ---------- */
 /* var(--radius-*) ve var(--shadow-elevated) kullanan her kural buradan düzleşir. */
+/* --radius styles.css'te tanımsızdır; var(--radius, 8px) kullanan .akis-satir,
+   .turetilmis-ozet, .hazirlik-ozet, .yeniden-aktar, .rehber-seridi ve
+   var(--radius) kullanan .oto-step-cluster bu jetonla kare olur. */
 .tema-yeni {
+  --radius: 0;
   --radius-sm: 0;
   --radius-md: 0;
   --radius-lg: 0;
@@ -189,9 +193,10 @@
   background: var(--bg-panel);
 }
 
+/* Arka plan değişmez: özgün rgba bulanıklıksız da okunur ve .frame-tag.flf2v
+   amber zemini korunur. */
 .tema-yeni .frame-tag {
   backdrop-filter: none;
-  background: var(--bg-obsidian);
 }
 
 /* Kip arka planları: koyu rgba katman korunur, yalnız bulanıklık kalkar. */

@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  document.body.classList.remove('tema-yeni');
   vi.unstubAllGlobals();
   window.localStorage.clear();
   window.location.hash = '';
@@ -59,5 +60,32 @@ describe('arayüz teması: kabuk sınıfı ve Kurulum anahtarı', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Yeni' }));
     expect(kabuk().classList.contains('tema-yeni')).toBe(true);
     expect(window.localStorage.getItem('filmfactory.tema')).toBe('yeni');
+  });
+
+  it('body de tema sınıfını taşır (portal ile body altına giden açılır listeler için)', async () => {
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Eski' }));
+    expect(document.body.classList.contains('tema-yeni')).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni' }));
+    expect(document.body.classList.contains('tema-yeni')).toBe(true);
+  });
+
+  it('varsayılanda body tema-yeni sınıfını taşır, eski tercihinde taşımaz', async () => {
+    const { unmount } = render(<App />);
+    await screen.findByRole('button', { name: 'Yeni' });
+    expect(document.body.classList.contains('tema-yeni')).toBe(true);
+    unmount();
+    window.localStorage.setItem('filmfactory.tema', 'eski');
+    render(<App />);
+    await screen.findByRole('button', { name: 'Eski' });
+    expect(document.body.classList.contains('tema-yeni')).toBe(false);
+  });
+
+  it('kaldırılınca body sınıfı temizlenir', async () => {
+    const { unmount } = render(<App />);
+    await screen.findByRole('button', { name: 'Yeni' });
+    expect(document.body.classList.contains('tema-yeni')).toBe(true);
+    unmount();
+    expect(document.body.classList.contains('tema-yeni')).toBe(false);
   });
 });

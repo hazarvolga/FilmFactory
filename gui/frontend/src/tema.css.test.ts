@@ -66,7 +66,7 @@ describe('tema.css çekirdeği', () => {
   });
 
   it('her seçici .tema-yeni ile başlar', () => {
-    const kacak = TUM.flatMap(tekSeciciler).filter((s) => !s.startsWith('.tema-yeni'));
+    const kacak = TUM.flatMap(tekSeciciler).filter((s) => !/^\.tema-yeni(?![\w-])/.test(s));
     expect(kacak).toEqual([]);
   });
 
@@ -78,12 +78,15 @@ describe('tema.css çekirdeği', () => {
     expect(g).toMatch(/--radius-md:\s*0\s*;/);
     expect(g).toMatch(/--radius-lg:\s*0\s*;/);
     expect(g).toMatch(/--shadow-elevated:\s*none\s*;/);
+    // styles.css'te tanımsız --radius, var(--radius, 8px) yedeğiyle yuvarlak kalıyordu.
+    expect(g).toMatch(/(^|[\s;{])--radius:\s*0\s*;/);
   });
 
   it('istisnalar (nokta, ölçer, renk örneği) yarıçapı sıfırlanan kurallarda yer almaz', () => {
     const duzlestiren = TUM.filter((k) => /border(-[a-z]+)*-radius:\s*0\s*[;}]?/.test(k.govde + ';'));
     expect(duzlestiren.length).toBeGreaterThan(0);
-    const yasak = /\.dot\b|\.dot-|\.tab-dot|\.dirty-dot|\.ram-meter|\.legend-swatch|\.swatch|data-yuvarlak/;
+    const yasak =
+      /\.dot\b|\.dot-|\.tab-dot|\.dirty-dot|\.ram-meter|\.legend-swatch|\.swatch|data-yuvarlak|\.cast-progress|\.oto-progress-track|\.oto-progress-fill|\.preview-loading-track|\.akis-cubuk/;
     const ihlal = duzlestiren.flatMap(tekSeciciler).filter((s) => yasak.test(s));
     expect(ihlal).toEqual([]);
   });

@@ -46,6 +46,13 @@ export default function App() {
   const prevRunningIds = useRef<Set<string>>(new Set());
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
 
+  // Portal ile document.body altına giden açılır listeler (Select) .app-shell
+  // dışında kalır; tema sınıfı body'ye de konur ki tema.css onlara da uysun.
+  useEffect(() => {
+    document.body.classList.toggle('tema-yeni', tema === 'yeni');
+    return () => document.body.classList.remove('tema-yeni');
+  }, [tema]);
+
   const notify = useCallback((text: string) => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev.slice(-3), { id, text }]);
