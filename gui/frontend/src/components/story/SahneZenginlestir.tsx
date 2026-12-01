@@ -64,7 +64,7 @@ export function SahneZenginlestir({ slug, kirli, onYazildi, notify }: Props) {
           title={kimliksiz ? 'Önce kimlikleri kabul edin' : kirli ? 'Önce Kaydet deyin' : 'Kayıtlı kimliklerle mekân, saat, kişi, nesne ve ses önerir'}>
           Sahne ayrıntılarını yaz
         </button>
-        {kimliksiz && <a className="hint warn-text" href={`#/film/${encodeURIComponent(slug)}/mimari`}>Önce Görsel dünya &gt; Kadro ve mekânlar bölümünde kimlikleri kabul edin</a>}
+        {kimliksiz && <a className="hint warn-text" href={`#/film/${encodeURIComponent(slug)}/kimlikler`}>Önce Görsel dünya &gt; Kadro ve mekânlar bölümünde kimlikleri kabul edin</a>}
         {busy === 'oner' && <span className="hint working-line">Öneri hazırlanıyor… yerel model çalışıyor, bir dakika kadar sürebilir.</span>}
       </div>
       {hata && <p className="hint warn-text" role="alert">{hata}</p>}

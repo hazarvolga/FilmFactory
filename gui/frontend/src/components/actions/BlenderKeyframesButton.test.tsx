@@ -35,7 +35,7 @@ describe('BlenderKeyframesButton ön koşul', () => {
     const dugme = screen.getByRole('button', { name: BUTON });
     expect(dugme).toBeDisabled();
     expect(screen.getByText(SEBEP)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Kadro ve mekânlar/ })).toHaveAttribute('href', '#/film/amat/mimari');
+    expect(screen.getByRole('link', { name: /Kadro ve mekânlar/ })).toHaveAttribute('href', '#/film/amat/kimlikler');
     await userEvent.click(dugme);
     expect(f).not.toHaveBeenCalled();
   });

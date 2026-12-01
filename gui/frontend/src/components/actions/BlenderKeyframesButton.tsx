@@ -75,7 +75,7 @@ export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStar
       {glbVar === false && (
         <p className="hint warn-text" style={{ marginBottom: 6 }}>
           {GLB_YOK}{' '}
-          <a href={`#/film/${encodeURIComponent(slug)}/mimari`}>Kadro ve mekânlar bölümüne git</a>
+          <a href={`#/film/${encodeURIComponent(slug)}/kimlikler`}>Kadro ve mekânlar bölümüne git</a>
         </p>
       )}
       <div className="actions-row" style={{ gap: 8 }}>
