@@ -119,6 +119,19 @@ describe('ilkAcikAdim', () => {
     expect(ilkAcikAdim(birlesikAdimlar(s, hepsi('TAMAM')), s)).toBe('uretim:lisans');
   });
 
+  it('gui_stages yokken (üretim adımları bilinmiyor) rehber bitmişse ilk üretim adımını seçer, sonuncuyu değil', () => {
+    const s = sayfa(null);
+    expect(ilkAcikAdim(birlesikAdimlar(s, undefined), s)).toBe('uretim:storyboard');
+    expect(ilkAcikAdim(birlesikAdimlar(s, []), s)).toBe('uretim:storyboard');
+  });
+
+  it('listede olmayan simdi bir sonraki kurala düşer', () => {
+    const s = sayfa('yok-boyle-adim');
+    const st = [evre('storyboard', 'TAMAM'), evre('besteci', 'SIRADAKI')];
+    expect(ilkAcikAdim(birlesikAdimlar(s, st), s)).toBe('uretim:besteci');
+    expect(ilkAcikAdim(birlesikAdimlar(s, undefined), s)).toBe('uretim:storyboard');
+  });
+
   it('boş listede boş dize döner', () => {
     expect(ilkAcikAdim([], sayfa(null))).toBe('');
   });

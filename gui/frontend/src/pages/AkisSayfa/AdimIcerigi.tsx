@@ -21,7 +21,8 @@ export function hedefCozumle(h: unknown): Hedef | null {
 
 interface Props {
   slug: string;
-  adim: SayfaAdim;
+  /** null: üretim adımı seçili; bağlanmış örnekler gizli + inert bağlı kalır (yarım form korunur). */
+  adim: SayfaAdim | null;
   notify: (msg: string) => void;
   refreshTick: number;
   onKirli: (kirli: boolean) => void;
@@ -58,12 +59,13 @@ function useKararliKancalar(props: Kancalar, etkin: Sekme | null) {
  * (adımlar arası geçişte yazılan metin korunur); etkin olmayan örnek `hidden` + `inert` taşır.
  */
 export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onPilotChanged, onSaved }: Props) {
-  const hedef = hedefCozumle(adim.hedef);
+  const hedef = adim ? hedefCozumle(adim.hedef) : null;
   const [baglanan, setBaglanan] = useState<Sekme[]>(hedef ? [hedef.sekme] : []);
   const [n, setN] = useState(1);
-  const sonAdim = useRef(adim.id);
-  // Seçili adım değişince n artar (render sırasında türetilir; efekt gecikmesi yok).
-  if (sonAdim.current !== adim.id) { sonAdim.current = adim.id; setN(n + 1); }
+  const sonAdim = useRef(adim?.id ?? null);
+  // Seçili hazırlık adımı değişince n artar (render sırasında türetilir; efekt gecikmesi yok).
+  // Üretim adımına gidip aynı adıma dönmek açılışı yinelemez (null kimlik izlenmez).
+  if (adim && sonAdim.current !== adim.id) { sonAdim.current = adim.id; setN(n + 1); }
   if (hedef && !baglanan.includes(hedef.sekme)) setBaglanan([...baglanan, hedef.sekme]);
 
   const etkin = hedef?.sekme ?? null;
@@ -73,8 +75,8 @@ export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onPilotC
   if (hedef) sonAcilis.current[hedef.sekme] = { alt: hedef.alt, hikaye_sekmesi: hedef.hikaye_sekmesi, n };
 
   return (
-    <div className="akis-adim-icerigi">
-      {!hedef && (
+    <div className="akis-adim-icerigi" hidden={!adim}>
+      {adim && !hedef && (
         <p className="akis-not" role="status">
           Bu adımın aracı bulunamadı.{' '}
           <a href={`#/film/${encodeURIComponent(slug)}/akis`}>Eski ekranda aç</a>

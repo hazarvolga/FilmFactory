@@ -6,6 +6,23 @@ import { okuGorunum } from '../../lib/akisGorunum';
 import { FilmWorkspace } from '../FilmWorkspace';
 import { AkisSayfaGorunumu, durumImzasi } from './index';
 
+// Gömülen üretim ekranları hafif sahtelerle değiştirilir; aldıkları prop'lar kaydedilir.
+const { aracProplari } = vi.hoisted(() => ({ aracProplari: {} as Record<string, Record<string, unknown>[]> }));
+async function sahteArac(ad: string) {
+  const { createElement } = await import('react');
+  return (props: Record<string, unknown>) => {
+    (aracProplari[ad] ??= []).push(props);
+    return createElement('div', { 'data-testid': `arac-${ad}` }, ad);
+  };
+}
+vi.mock('../../components/StoryboardView', async () => ({ StoryboardView: await sahteArac('StoryboardView') }));
+vi.mock('../../components/BesteciView', async () => ({ BesteciView: await sahteArac('BesteciView') }));
+vi.mock('../../components/SesMiksView', async () => ({ SesMiksView: await sahteArac('SesMiksView') }));
+vi.mock('../../components/CekimKuyrukView', async () => ({ CekimKuyrukView: await sahteArac('CekimKuyrukView') }));
+vi.mock('../../components/DailiesView', async () => ({ DailiesView: await sahteArac('DailiesView') }));
+vi.mock('../../components/KurguView', async () => ({ KurguView: await sahteArac('KurguView') }));
+vi.mock('../../components/MasterTeslimView', async () => ({ MasterTeslimView: await sahteArac('MasterTeslimView') }));
+
 const adim = (id: string, ad: string, durum: string, sekme: string, ek: object = {}) => ({
   id, ad, aciklama: `${ad} açıklaması`, durum, ozet: `${ad} özeti`, bagli_adimlar: [], sert_kapi: false,
   kilit: 'sirali', hedef: { sekme, alt: 'x' }, eylem: 'Devam', onay: false, ...ek,
@@ -62,7 +79,9 @@ describe('Akış tek sayfa kabuğu', () => {
     render(<AkisSayfaGorunumu slug="f" />);
     const nav = await menu();
     const dugmeler = within(nav).getAllByRole('button');
-    expect(dugmeler).toHaveLength(8);
+    expect(dugmeler).toHaveLength(16);
+    expect(within(within(nav).getByRole('group', { name: 'Hazırlık' })).getAllByRole('button')).toHaveLength(8);
+    expect(within(within(nav).getByRole('group', { name: 'Üretim' })).getAllByRole('button')).toHaveLength(8);
     expect(nav.querySelectorAll('.d-bekleniyor')).toHaveLength(1);
     expect(within(nav).getAllByText(/sizden bekleniyor/i)).toHaveLength(1);
     const secili = dugmeler.filter((d) => d.getAttribute('aria-current') === 'step');
@@ -264,13 +283,15 @@ describe('Tüm adımlar tamam ve kaybolan seçim', () => {
     adimlar: SAYFA.adimlar.map((a) => ({ ...a, durum: 'yapildi', onay: false })),
   };
 
-  it('simdi null: çökmez, son adım seçili, başlık "Yapıldı · adım 8/8", "Şimdiki adıma dön" yok, üst çubuk "tüm adımlar tamam"', async () => {
+  it('simdi null: çökmez, ilk üretim adımı seçili (gui_stages yok), son hazırlık adımı "Yapıldı · adım 8/8", "Şimdiki adıma dön" yok, üst çubuk "tüm adımlar tamam"', async () => {
     stub(() => ({ govde: HEPSI }));
     render(<AkisSayfaGorunumu slug="f" />);
     const nav = await menu();
     const secili = within(nav).getAllByRole('button').filter((d) => d.getAttribute('aria-current') === 'step');
     expect(secili).toHaveLength(1);
-    expect(secili[0]).toHaveTextContent('Kapılar');
+    expect(secili[0]).toHaveTextContent('Niyet & Storyboard');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('adım 9/16');
+    await userEvent.click(within(nav).getByRole('button', { name: /Kapılar/ }));
     expect(screen.getByTestId('akis-baslik')).toHaveTextContent(`Yapıldı · adım ${HEPSI.toplam}/${HEPSI.toplam}`);
     expect(screen.queryByRole('button', { name: /Şimdiki adıma dön/ })).not.toBeInTheDocument();
     expect(screen.getByText(/tüm adımlar tamam/)).toBeInTheDocument();
@@ -813,16 +834,25 @@ describe('Üretim ekranlarına geçiş', () => {
     await userEvent.click(dugme);
     expect(screen.getByRole('link', { name: 'Lisans' })).toHaveAttribute('href', '#/film/f/lisans');
     expect(screen.queryByRole('link', { name: /Niyet ve storyboard →/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Niyet ve storyboard →/ })).toBeNull();
   });
 
-  it('simdi null iken alt çubukta "<ad> →" ana bağlantısı doğru hash ile çıkar, İleri yok', async () => {
+  it('simdi null iken hazırlık adımında alt çubukta "<ad> →" ana düğmesi çıkar, İleri yok; tıklanınca üretim adımı seçilir, adres değişmez', async () => {
     stub(() => ({ govde: HEPSI }));
+    window.location.hash = '#/film/f/akis2';
     render(<AkisSayfaGorunumu slug="f" uretimEkranlari={EKRANLAR} />);
-    await menu();
-    const ana = within(screen.getByTestId('akis-aksiyon')).getByRole('link', { name: 'Niyet ve storyboard →' });
-    expect(ana).toHaveAttribute('href', '#/film/f/storyboard');
+    const nav = await menu();
+    await userEvent.click(within(nav).getByRole('button', { name: /Kapılar/ }));
+    const cubuk = screen.getByTestId('akis-aksiyon');
+    expect(within(cubuk).queryByRole('link', { name: /Niyet ve storyboard →/ })).toBeNull();
+    const ana = within(cubuk).getByRole('button', { name: 'Niyet ve storyboard →' });
     expect(ana).toHaveClass('akis-dugme-ana');
     expect(screen.queryByRole('button', { name: /İleri/ })).toBeNull();
+    await userEvent.click(ana);
+    expect(within(nav).getByRole('button', { name: /Niyet & Storyboard/ })).toHaveAttribute('aria-current', 'step');
+    expect(window.location.hash).toBe('#/film/f/akis2');
+    expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
+    window.location.hash = '';
   });
 
   it('menüde gezinmek POST göndermez', async () => {
@@ -833,5 +863,127 @@ describe('Üretim ekranlarına geçiş', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Üretim ekranları' }));
     await userEvent.click(screen.getByRole('link', { name: 'Lisans' }));
     expect(f.mock.calls.slice(once).filter(([, i]) => (i as RequestInit | undefined)?.method === 'POST')).toHaveLength(0);
+  });
+});
+
+describe('Üretim adımları tek sayfada', () => {
+  const HEPSI = { ...SAYFA, simdi: null, yapilan: 8, adimlar: SAYFA.adimlar.map((a) => ({ ...a, durum: 'yapildi', onay: false })) };
+  const URETIM = ['Niyet & Storyboard', 'Müzik', 'Ses & Miks', 'Çekim', 'Dailies', 'Kurgu', '4K Master', 'Lisans'];
+  const evreler = (durumlar: Record<string, string>) => ['storyboard', 'besteci', 'ses', 'cekim', 'dailies', 'kurgu', 'master', 'lisans']
+    .map((id, index) => ({ id, index, name: id, status: durumlar[id] ?? 'BEKLIYOR', meta: `${id} meta` }));
+  const seciliAd = async () => within(await menu()).getAllByRole('button').find((d) => d.getAttribute('aria-current') === 'step');
+  const degistirenler = (f: ReturnType<typeof stub>) => f.mock.calls.filter(([, i]) => {
+    const m = (i as RequestInit | undefined)?.method;
+    return m === 'POST' || m === 'PUT' || m === 'DELETE';
+  });
+
+  it('üretim adımı seçmek hiçbir POST/PUT/DELETE göndermez ve ilgili ekranı gösterir', async () => {
+    const f = stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    const nav = await menu();
+    const once = f.mock.calls.length;
+    for (const ad of URETIM) {
+      await userEvent.click(within(nav).getByRole('button', { name: new RegExp(`^${ad}`) }));
+    }
+    expect(await screen.findByTestId('arac-MasterTeslimView')).toBeInTheDocument();
+    expect(degistirenler({ mock: { calls: f.mock.calls.slice(once) } } as never)).toHaveLength(0);
+  });
+
+  it('üretim adımında onay kutusu, kilit ve durum şeridi yok; başlık "adım n/16"', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /^Kurgu/ }));
+    expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Kilidi aç' })).toBeNull();
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Kurgu');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('adım 14/16');
+  });
+
+  it('hazırlık formuna yazılan kaydedilmemiş metin üretim adımına gidip dönünce korunur', async () => {
+    const temelSimdi = { ...SAYFA, simdi: 'temel', adimlar: SAYFA.adimlar.map((a) => (a.id === 'temel' ? { ...a, durum: 'bekleniyor' } : a)) };
+    stub(() => ({ govde: temelSimdi }));
+    render(<AkisSayfaGorunumu slug="f" />);
+    const nav = await menu();
+    const amac = await screen.findByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ });
+    await userEvent.clear(amac);
+    await userEvent.type(amac, 'yarımKalanMetin');
+    await userEvent.click(within(nav).getByRole('button', { name: /^Niyet & Storyboard/ }));
+    expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ })).toBeNull();
+    await userEvent.click(within(nav).getByRole('button', { name: /Temel bilgiler/ }));
+    expect(screen.queryByTestId('arac-StoryboardView')).toBeNull();
+    expect(screen.getByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ })).toHaveValue('yarımKalanMetin');
+  });
+
+  it('8. adımdan İleri 9. adıma (Niyet & Storyboard) geçer; oradan Geri 8. adıma döner', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Kapılar/ }));
+    const cubuk = screen.getByTestId('akis-aksiyon');
+    await userEvent.click(within(cubuk).getByRole('button', { name: /İleri: Niyet & Storyboard/ }));
+    expect(await seciliAd()).toHaveTextContent('Niyet & Storyboard');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('adım 9/16');
+    expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
+    expect(within(cubuk).getByRole('button', { name: /İleri: Müzik/ })).toBeInTheDocument();
+    expect(within(cubuk).getByRole('button', { name: /Şimdiki adıma dön: Ton ve stil/ })).toBeInTheDocument();
+    await userEvent.click(within(cubuk).getByRole('button', { name: /Geri: Kapılar/ }));
+    expect(await seciliAd()).toHaveTextContent('Kapılar');
+  });
+
+  it('rehber bitmiş, gui_stages storyboard "sıradaki": ilk seçim uretim:storyboard', async () => {
+    stub(() => ({ govde: HEPSI }));
+    render(<AkisSayfaGorunumu slug="f" projectState={{ gui_stages: evreler({ storyboard: 'SIRADAKI' }) } as never} />);
+    expect(await seciliAd()).toHaveTextContent('Niyet & Storyboard');
+    expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
+  });
+
+  it('rehber bitmiş, storyboard tamam ve müzik sıradaki: ilk seçim Müzik', async () => {
+    stub(() => ({ govde: HEPSI }));
+    render(<AkisSayfaGorunumu slug="f" projectState={{ gui_stages: evreler({ storyboard: 'TAMAM', besteci: 'SIRADAKI' }) } as never} />);
+    expect(await seciliAd()).toHaveTextContent('Müzik');
+  });
+
+  it('rehber bitmemişse gui_stages ne derse desin ilk seçim şimdiki hazırlık adımıdır', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" projectState={{ gui_stages: evreler({ storyboard: 'SIRADAKI' }) } as never} />);
+    expect(await seciliAd()).toHaveTextContent('Ton ve stil');
+  });
+
+  it('arka plan yenilemesi seçili üretim adımını değiştirmez', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let n = 0;
+      const ILERI = { ...SAYFA, simdi: 'sahneler', adimlar: SAYFA.adimlar.map((a) => (a.id === 'gorsel_kurallar' ? { ...a, durum: 'yapildi' } : a)) };
+      stub(() => ({ govde: n++ === 0 ? SAYFA : (n % 2 ? ILERI : HEPSI) }));
+      render(<AkisSayfaGorunumu slug="f" isCalisiyor />);
+      await userEvent.click(within(await menu()).getByRole('button', { name: /^Kurgu/ }));
+      await act(async () => { window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(5100); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+      expect(n).toBeGreaterThan(2);
+      expect(await seciliAd()).toHaveTextContent('Kurgu');
+      expect(screen.getByTestId('arac-KurguView')).toBeInTheDocument();
+      expect(screen.queryByTestId('akis-yonlendirme')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('FilmWorkspace akis2: Çekim adımı projectState, telemetry ve onJobStarted\'ı eski sekmedeki gibi alır', async () => {
+    stub();
+    const onJobsChanged = vi.fn();
+    const telemetry = { gpu: { busy: false, active_job_id: null } } as never;
+    render(<FilmWorkspace slug="f" stage="akis2" onStage={vi.fn()} telemetry={telemetry}
+      notify={vi.fn()} onJobsChanged={onJobsChanged} onProjectsChanged={vi.fn()} />);
+    aracProplari.CekimKuyrukView = [];
+    await userEvent.click(within(await menu()).getByRole('button', { name: /^Çekim/ }));
+    await screen.findByTestId('arac-CekimKuyrukView');
+    await waitFor(() => expect(aracProplari.CekimKuyrukView.at(-1)?.projectState).toMatchObject({ title: 'f', aspect: '16:9' }));
+    const p = aracProplari.CekimKuyrukView.at(-1)!;
+    expect(Object.keys(p).sort()).toEqual(['notify', 'onJobStarted', 'projectState', 'refreshTick', 'slug', 'telemetry']);
+    expect(p.telemetry).toBe(telemetry);
+    expect(p.slug).toBe('f');
+    (p.onJobStarted as (id: string) => void)('j1');
+    expect(onJobsChanged).toHaveBeenCalledTimes(1);
   });
 });

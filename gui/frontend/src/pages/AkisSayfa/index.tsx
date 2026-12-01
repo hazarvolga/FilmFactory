@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { akisKilitKapat, akisKilitTemizle, akisKilitYaz, useAkisSayfa, type AkisSayfa } from '../../lib/akisSayfa';
 import { AdimMenusu } from './AdimMenusu';
-import { birlesikAdimlar } from './adimModeli';
 import { AksiyonCubugu } from './AksiyonCubugu';
 import { BaslikSatiri } from './BaslikSatiri';
 import { CalismaAlani } from './CalismaAlani';
@@ -9,6 +8,8 @@ import { UstCubuk } from './UstCubuk';
 import type { UretimEkrani } from './UretimGecisi';
 import { useGosterilenVeri } from './canliVeri';
 import { sonrakiSecim } from './otomatikIlerle';
+import { useAdimSecimi } from './useAdimSecimi';
+import type { ProjectState, TelemetryData } from '../../types';
 import './akisSayfa.css';
 
 export { durumImzasi } from './canliVeri';
@@ -28,6 +29,10 @@ interface Props {
   isCalisiyor?: boolean;
   /** Üst çubuk menüsü: üretim ekranları (yalnız bağlantı; kapıları atlatmaz). */
   uretimEkranlari?: UretimEkrani[];
+  /** Üretim adımları: durumlar (`gui_stages`) ve gömülü ekranların prop'ları (FilmWorkspace'ten). */
+  projectState?: ProjectState | null;
+  telemetry?: TelemetryData | null;
+  onJobStarted?: (jobId: string) => void;
 }
 
 const BOS: Record<string, string> = {};
@@ -37,17 +42,16 @@ const CANLI_ARALIK_MS = 5000;
 
 interface Yonlendirme { metin: string; oncekiId: string | null; oncekiAd: string | null }
 
-const sonAdimId = (v: AkisSayfa) => v.adimlar[v.adimlar.length - 1]?.id ?? null;
-
 /** Akış tek sayfa (opt-in rota `akis2`): üst menü, başlık satırı, çalışma alanı, yapışkan alt çubuk. */
-export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false, uretimEkranlari = BOS_EKRAN }: Props) {
+export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false, uretimEkranlari = BOS_EKRAN, projectState, telemetry = null, onJobStarted }: Props) {
   const { veri: gelen, yukleniyor, hata, yenile, uygula } = useAkisSayfa(slug, { aralikMs: isCalisiyor ? CANLI_ARALIK_MS : null });
   // Gömülü formda kaydedilmemiş değişiklik: arka plandan gelen farklı durum bekletilir (şerit çıkar).
   const [kirli, setKirli] = useState(false);
   const { veri, durumDegisti, goster } = useGosterilenVeri(slug, gelen, kirli);
-  const [secili, setSecili] = useState<string | null>(null);
+  // projectState === null: FilmWorkspace durumu henüz yüklüyor (undefined: hiç verilmedi).
+  const { adimlar, seciliId, setSecili } = useAdimSecimi(slug, veri, projectState?.gui_stages, projectState === null);
   const [tekrarDeniyor, setTekrarDeniyor] = useState(false);
-  useEffect(() => { setSecili(null); setTekrarDeniyor(false); }, [slug]);
+  useEffect(() => { setTekrarDeniyor(false); }, [slug]);
   const kirliBildir = (k: boolean) => { setKirli(k); onKirli(k); };
 
   // İş bitişi (true → false) ve refreshTick değişimi: best-effort ek okuma. Bu tetikler, işin
@@ -71,18 +75,12 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   const slugRef = useRef(slug);
   slugRef.current = slug;
   veriRef.current = veri;
-  // Seçili kimlik veride yoksa "şimdi"ye (o da yoksa son adıma) düşülür; ilk adıma değil.
-  const gecerli = veri && secili !== null && veri.adimlar.some((a) => a.id === secili);
-  seciliRef.current = gecerli ? secili : (veri ? (veri.simdi ?? sonAdimId(veri)) : null);
-
-  // Seçimi ilk veride sabitle: arka plan yenilemesi "şimdi"yi değiştirse de seçim yerinde kalır.
-  useEffect(() => {
-    if (veri && secili === null) setSecili(veri.simdi ?? sonAdimId(veri));
-  }, [veri, secili]);
+  seciliRef.current = seciliId;
 
   const sec = (id: string) => { setYonlendirme(null); setSecili(id); };
 
-  /** Eylem sonrası taze veriyle karar: yalnız slug ve seçim eylemden beri değişmediyse uygulanır. */
+  /** Eylem sonrası taze veriyle karar: yalnız slug ve seçim eylemden beri değişmediyse uygulanır.
+   * Yalnız hazırlıkta etkilidir: `sonrakiSecim` yalnız eski "şimdi" seçiliyken ve hazırlık adımına ilerletir. */
   const karar = (onceki: AkisSayfa, yeni: AkisSayfa, seciliId: string, s: string) => {
     if (slugRef.current !== s || seciliRef.current !== seciliId) return;
     const k = sonrakiSecim(onceki, yeni, seciliId, true);
@@ -133,8 +131,9 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
     return <div className="akis-sayfa akis-sayfa-ileti"><p>Bu film için akış adımı bulunamadı.</p></div>;
   }
 
-  const sira = Math.max(0, veri.adimlar.findIndex((a) => a.id === seciliRef.current));
-  const adim = veri.adimlar[sira];
+  const sira = Math.max(0, adimlar.findIndex((a) => a.id === seciliId));
+  const adim = adimlar[sira];
+  const hazirlik = adim.faz === 'hazirlik';
   const simdi = veri.adimlar.find((a) => a.id === veri.simdi) ?? null;
 
   /** PUT sonucu yalnız istek başladığındaki film hâlâ açıksa uygulanır (s = istekten önce yakalanan slug). */
@@ -166,10 +165,10 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   return (
     <div className="akis-sayfa">
       <UstCubuk slug={slug} simdiAd={simdi?.ad ?? null} ekranlar={uretimEkranlari} />
-      <AdimMenusu adimlar={birlesikAdimlar(veri, undefined).filter((a) => a.faz === 'hazirlik')} seciliId={adim.id} onSec={sec} />
-      <BaslikSatiri adim={adim} sira={sira + 1} toplam={veri.toplam} simdiMi={adim.id === veri.simdi} />
+      <AdimMenusu adimlar={adimlar} seciliId={adim.id} onSec={sec} />
+      <BaslikSatiri adim={adim} sira={sira + 1} toplam={hazirlik ? veri.toplam : adimlar.length} simdiMi={adim.id === veri.simdi} />
       <div className="akis-kaydirma">
-        {durumDegisti && gelen && (
+        {hazirlik && durumDegisti && gelen && (
           <div className="akis-serit s-eskimis akis-durum-degisti" role="status" data-testid="akis-durum-degisti">
             <p>Durum değişti.</p>
             <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => goster(gelen)}>Yenile</button>
@@ -179,7 +178,8 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
           <p className="akis-serit s-eskimis" role="alert">Güncel durum alınamadı: {hata}. Son bilinen durum gösteriliyor.</p>
         )}
         <CalismaAlani slug={slug} adim={adim} simdi={simdi} sekmeAdlari={sekmeAdlari} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
-          notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }} />
+          notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }}
+          projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} />
       </div>
       {yonlendirme && (
         <div className="akis-serit s-yapildi akis-yonlendirme" role="status" data-testid="akis-yonlendirme">
@@ -191,9 +191,9 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
           )}
         </div>
       )}
-      <AksiyonCubugu onceki={veri.adimlar[sira - 1] ?? null} sonraki={veri.adimlar[sira + 1] ?? null}
+      <AksiyonCubugu onceki={adimlar[sira - 1] ?? null} sonraki={adimlar[sira + 1] ?? null}
         simdi={simdi} simdiSecili={adim.id === veri.simdi} onSec={sec}
-        slug={slug} sonrakiEkran={veri.sonraki_ekran} bitti={veri.simdi === null} />
+        sonrakiEkran={veri.sonraki_ekran} bitti={veri.simdi === null} hazirlikSecili={hazirlik} />
     </div>
   );
 }

@@ -4,10 +4,13 @@ import { KilitKapat } from './KilitKapat';
 import { AdimIcerigi } from './AdimIcerigi';
 import { OnayKutusu } from './OnayKutusu';
 import { onayGerekli } from '../../lib/akisSayfa';
+import type { ProjectState, TelemetryData } from '../../types';
+import type { BirlesikAdim } from './adimModeli';
+import { UretimIcerigi } from './UretimIcerigi';
 
 interface Props {
   slug: string;
-  adim: SayfaAdim;
+  adim: BirlesikAdim;
   simdi: SayfaAdim | null;
   sekmeAdlari: Record<string, string>;
   onKilitAc: (neden: string) => Promise<void>;
@@ -19,6 +22,9 @@ interface Props {
   onSaved: () => void;
   onOnaylandi: () => void;
   onYenile: () => void;
+  projectState: ProjectState | null;
+  telemetry: TelemetryData | null;
+  onJobStarted?: (jobId: string) => void;
 }
 
 /** Adımın hedefindeki eski ekran sekmesi (sunucudan gelen veri doğrulanır). */
@@ -28,7 +34,9 @@ function hedefSekme(hedef: unknown): string | null {
   return typeof sekme === 'string' && sekme ? sekme : null;
 }
 
-function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile }: Pick<Props, 'adim' | 'simdi' | 'onKilitAc' | 'onKilitKapat' | 'onYenile'>) {
+type SeritProps = Pick<Props, 'simdi' | 'onKilitAc' | 'onKilitKapat' | 'onYenile'> & { adim: SayfaAdim };
+
+function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile }: SeritProps) {
   if (adim.durum === 'sirada') {
     return (
       <div className="akis-serit s-sirada">
@@ -47,16 +55,24 @@ function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile }: Pick<Pr
   return null;
 }
 
-/** Çalışma alanı: durum şeridi, tek satır özet, adımın gömülü aracı ve küçük bir eski ekran kaçış yolu. */
-export function CalismaAlani({ slug, adim, simdi, sekmeAdlari, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile }: Props) {
-  const sekme = hedefSekme(adim.hedef);
+/**
+ * Çalışma alanı. Hazırlık adımında: durum şeridi, tek satır özet, onay kutusu, gömülü araç ve eski ekran
+ * kaçış yolu. Üretim adımında: eski sekmenin ekranı (kilit/onay şeridi yok); hazırlık örnekleri gizli bağlı kalır.
+ */
+export function CalismaAlani({ slug, adim: secili, simdi, sekmeAdlari, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile, projectState, telemetry, onJobStarted }: Props) {
+  const adim = secili.hazirlik ?? null;
+  const sekme = adim ? hedefSekme(adim.hedef) : null;
   return (
     <main className="akis-calisma">
-      <DurumSeridi adim={adim} simdi={simdi} onKilitAc={onKilitAc} onKilitKapat={onKilitKapat} onYenile={onYenile} />
-      {adim.ozet && <p className="akis-ozet">{adim.ozet}</p>}
-      {onayGerekli(adim) && <OnayKutusu key={adim.id} slug={slug} adim={adim} simdi={simdi} onOnaylandi={onOnaylandi} onYenile={onYenile} />}
+      {adim && <DurumSeridi adim={adim} simdi={simdi} onKilitAc={onKilitAc} onKilitKapat={onKilitKapat} onYenile={onYenile} />}
+      {adim?.ozet && <p className="akis-ozet">{adim.ozet}</p>}
+      {adim && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={slug} adim={adim} simdi={simdi} onOnaylandi={onOnaylandi} onYenile={onYenile} />}
       <AdimIcerigi slug={slug} adim={adim} notify={notify} refreshTick={refreshTick}
         onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={onSaved} />
+      {secili.uretim && (
+        <UretimIcerigi slug={slug} sekme={secili.uretim.sekme} refreshTick={refreshTick} notify={notify}
+          onJobStarted={onJobStarted} projectState={projectState} telemetry={telemetry} />
+      )}
       {sekme && (
         <p className="akis-not">
           <a className="akis-dugme akis-dugme-kucuk" href={`#/film/${encodeURIComponent(slug)}/${encodeURIComponent(sekme)}`}>

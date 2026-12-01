@@ -50,12 +50,17 @@ export function birlesikAdimlar(sayfa: AkisSayfa, stages: GuiStage[] | undefined
   return [...hazirlik, ...uretim];
 }
 
-/** Açılışta açık duracak adım: hazırlıkta şimdi, yoksa ilk sıradaki, ilk bekleyen, hepsi tamamsa son adım. */
+/**
+ * Açılışta açık duracak adım: listede bulunan hazırlık `simdi`si, yoksa ilk sıradaki üretim adımı,
+ * ilk bekleyen, üretim durumları hiç bilinmiyorsa (gui_stages yok) ilk üretim adımı, hepsi tamamsa son adım.
+ */
 export function ilkAcikAdim(adimlar: ReadonlyArray<BirlesikAdim>, sayfa: AkisSayfa): string {
-  if (sayfa.simdi) return sayfa.simdi;
+  if (sayfa.simdi && adimlar.some((a) => a.id === sayfa.simdi)) return sayfa.simdi;
   const siradaki = adimlar.find((a) => a.uretim?.durum === 'siradaki');
   if (siradaki) return siradaki.id;
   const bekliyor = adimlar.find((a) => a.uretim?.durum === 'bekliyor');
   if (bekliyor) return bekliyor.id;
+  const uretim = adimlar.filter((a) => a.uretim);
+  if (uretim.length && uretim.every((a) => a.uretim?.durum === 'bilinmiyor')) return uretim[0].id;
   return adimlar.length ? adimlar[adimlar.length - 1].id : '';
 }
