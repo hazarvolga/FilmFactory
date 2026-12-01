@@ -21,8 +21,8 @@
 
   height: 100%;
   min-height: 0;
-  display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   background: var(--as-bg);
   color: var(--as-fg);
   font-size: 15px;
@@ -93,7 +93,11 @@
 .akis-baslik-durum { margin: 0; text-align: right; white-space: nowrap; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--as-muted); }
 
 /* çalışma alanı: kendi içinde kayar */
-.akis-kaydirma { overflow-y: auto; min-width: 0; padding: 18px 24px 24px; }
+.akis-sayfa > * { flex: 0 0 auto; min-width: 0; }
+/* Seçmeli satır sayısı (pilot, yönlendirme) düzeni bozmaz: yalnız kaydırma alanı esner. */
+.akis-sayfa > .akis-kaydirma { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px 24px 24px; }
+/* Gömülü araçların kendi yapışkan başlığı (styles.css .sticky-head: top -20px, margin-top -10px) sayfa başlığının üstüne taşmasın. */
+.akis-kaydirma .sticky-head { top: 0; margin-top: 0; }
 .akis-calisma { display: block; max-width: none; }
 .akis-calisma > p { margin: 0 0 12px; }
 .akis-serit { border-left: 3px solid var(--as-sirada); background: var(--as-panel); padding: 8px 12px; margin: 0 0 14px; }

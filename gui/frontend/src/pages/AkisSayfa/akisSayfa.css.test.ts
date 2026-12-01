@@ -28,4 +28,21 @@ describe('akisSayfa.css gömülü araçlara sızmaz', () => {
     expect(SECICILER).not.toContain('.akis-calisma p');
     expect(SECICILER).toContain('.akis-calisma > p');
   });
+
+  it('düzen sabit iz sayısına bağlı değildir: .akis-sayfa esnek sütun, kaydırma alanı esner', () => {
+    expect(CSS).not.toMatch(/grid-template-rows/);
+    const kok = CSS.match(/\.akis-sayfa\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(kok).toMatch(/display:\s*flex/);
+    expect(kok).toMatch(/flex-direction:\s*column/);
+    const kay = CSS.match(/\.akis-sayfa\s*>\s*\.akis-kaydirma\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(kay).toMatch(/flex:\s*1 1 auto/);
+    expect(kay).toMatch(/min-height:\s*0/);
+    expect(kay).toMatch(/overflow:\s*auto/);
+  });
+
+  it('gömülü yapışkan başlık sayfa başlığının üstüne taşmaz (top 0, margin-top 0)', () => {
+    const k = CSS.match(/\.akis-kaydirma \.sticky-head\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(k).toMatch(/top:\s*0/);
+    expect(k).toMatch(/margin-top:\s*0/);
+  });
 });

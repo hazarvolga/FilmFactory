@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { SayfaDurum } from '../../lib/akisSayfa';
 import type { BirlesikAdim, Faz, UretimDurum } from './adimModeli';
 
@@ -60,6 +60,12 @@ export function AdimMenusu({ adimlar, seciliId, onSec }: Props) {
   const [odakId, setOdakId] = useState<string | null>(null);
   const durakId = adimlar.some((a) => a.id === odakId) ? odakId : seciliId;
   const durak = adimlar.some((a) => a.id === durakId) ? durakId : adimlar[0]?.id;
+
+  // Seçili adım (pilot ya da ileri/geri ile değişse de) menüde görünür kalsın; jsdom'da scrollIntoView olmayabilir.
+  useEffect(() => {
+    const secili = kok.current?.querySelector<HTMLElement>('button.akis-adim[aria-current="step"]');
+    if (secili && typeof secili.scrollIntoView === 'function') secili.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [seciliId]);
 
   const tusa = (e: KeyboardEvent<HTMLElement>) => {
     const dugmeler = Array.from(kok.current?.querySelectorAll<HTMLButtonElement>('button.akis-adim') ?? []);

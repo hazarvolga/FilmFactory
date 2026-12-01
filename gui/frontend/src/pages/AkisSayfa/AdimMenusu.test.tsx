@@ -109,4 +109,23 @@ describe('AdimMenusu', () => {
     expect(within(nav).queryByRole('group', { name: 'Üretim' })).toBeNull();
     expect(within(nav).queryByText('Üretim')).toBeNull();
   });
+
+  it('seçili adım değişince menüde görünür alana kaydırılır; scrollIntoView yoksa çökmez', () => {
+    const orijinal = Element.prototype.scrollIntoView;
+    const kaydir = vi.fn();
+    Element.prototype.scrollIntoView = kaydir;
+    try {
+      const { rerender } = render(<AdimMenusu adimlar={tum()} seciliId="a1" onSec={vi.fn()} />);
+      kaydir.mockClear();
+      rerender(<AdimMenusu adimlar={tum()} seciliId="uretim:lisans" onSec={vi.fn()} />);
+      expect(kaydir).toHaveBeenCalledTimes(1);
+      expect(kaydir).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+      expect(kaydir.mock.contexts[0]).toHaveAttribute('aria-current', 'step');
+      // @ts-expect-error jsdom benzeri ortam: yöntem yok
+      delete Element.prototype.scrollIntoView;
+      expect(() => rerender(<AdimMenusu adimlar={tum()} seciliId="a2" onSec={vi.fn()} />)).not.toThrow();
+    } finally {
+      Element.prototype.scrollIntoView = orijinal;
+    }
+  });
 });
