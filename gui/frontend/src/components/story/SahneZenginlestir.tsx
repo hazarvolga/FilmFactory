@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch } from '../../api';
 import type { Story } from '../../lib/story';
 
@@ -13,6 +13,15 @@ interface Props {
   notify: (msg: string) => void;
 }
 
+const KIMLIK_GRUPLARI = ['characters', 'locations', 'objects', 'time_of_day'] as const;
+
+/** continuity.json'daki kayıtlı kimlik toplamı (sunucudaki ön koşulla aynı gruplar). */
+const kimlikToplami = (c: Record<string, unknown> | undefined): number =>
+  KIMLIK_GRUPLARI.reduce((t, g) => {
+    const v = c?.[g];
+    return t + (v && typeof v === 'object' ? Object.keys(v).length : 0);
+  }, 0);
+
 const say = (o: Onerim, f: (s: SahneOneri) => boolean) => Object.values(o.sahneler).filter(f).length;
 
 /** Plan listesi sahneleri: kimlikler kabul edildikten sonra boş alanları (mekân, saat, kişi, nesne, ses) önerir; önizleme, sonra onayla yaz. */
@@ -20,6 +29,16 @@ export function SahneZenginlestir({ slug, kirli, onYazildi, notify }: Props) {
   const [oneri, setOneri] = useState<Onerim | null>(null);
   const [busy, setBusy] = useState<'oner' | 'yaz' | null>(null);
   const [hata, setHata] = useState('');
+  // null: henüz okunmadı ya da okunamadı; o zaman engelleme, sunucu zaten 422 verir.
+  const [kimlik, setKimlik] = useState<number | null>(null);
+  useEffect(() => {
+    let iptal = false;
+    apiFetch<{ continuity?: Record<string, unknown> }>(`/api/projects/${slug}/continuity`)
+      .then((r) => { if (!iptal) setKimlik(kimlikToplami(r?.continuity)); })
+      .catch(() => { if (!iptal) setKimlik(null); });
+    return () => { iptal = true; };
+  }, [slug]);
+  const kimliksiz = kimlik === 0;
   const url = `/api/projects/${slug}/story/sahne-zenginlestir`;
 
   const calistir = async (yaz: boolean) => {
@@ -41,10 +60,11 @@ export function SahneZenginlestir({ slug, kirli, onYazildi, notify }: Props) {
   return (
     <div className="sahne-zengin">
       <div className="actions-row">
-        <button type="button" className="btn btn-sm" disabled={!!busy || kirli} onClick={() => { void calistir(false); }}
-          title={kirli ? 'Önce Kaydet deyin' : 'Kayıtlı kimliklerle mekân, saat, kişi, nesne ve ses önerir'}>
+        <button type="button" className="btn btn-sm" disabled={!!busy || kirli || kimliksiz} onClick={() => { void calistir(false); }}
+          title={kimliksiz ? 'Önce kimlikleri kabul edin' : kirli ? 'Önce Kaydet deyin' : 'Kayıtlı kimliklerle mekân, saat, kişi, nesne ve ses önerir'}>
           Sahne ayrıntılarını yaz
         </button>
+        {kimliksiz && <a className="hint warn-text" href={`#/film/${encodeURIComponent(slug)}/mimari`}>Önce Görsel dünya &gt; Kadro ve mekânlar bölümünde kimlikleri kabul edin</a>}
         {busy === 'oner' && <span className="hint working-line">Öneri hazırlanıyor… yerel model çalışıyor, bir dakika kadar sürebilir.</span>}
       </div>
       {hata && <p className="hint warn-text" role="alert">{hata}</p>}

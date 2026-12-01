@@ -119,7 +119,7 @@ def oner(film, gonder=None):
     film = Path(film)
     kayit = _kayitli(film)
     if not any(kayit.values()):
-        raise ZenginHatasi(422, "Once kimlikleri kabul edin (Gorsel sureklilik > Brief'ten oner); ayrinti kayitli kimliklerle yazilir.")
+        raise ZenginHatasi(422, "Once Görsel dünya > Kadro ve mekânlar bölümünde kimlikleri kabul edin; ayrinti kayitli kimliklerle yazilir.")
     bekleyen = _bekleyen(film)
     sonuc, uyarilar = {}, []
     for i in range(0, len(bekleyen), PARCA):

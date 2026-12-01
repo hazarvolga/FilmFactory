@@ -87,7 +87,7 @@ def test_kimlik_yoksa_acik_hata(tmp_path):
     film = _film(tmp_path, [_sahne(1)], cont={"characters": {}, "locations": {}, "time_of_day": {}, "objects": {}})
     with pytest.raises(sz.ZenginHatasi) as e:
         sz.oner(film, gonder=lambda g: _yanit([]))
-    assert e.value.kod == 422 and "kimlik" in e.value.mesaj.lower()
+    assert e.value.kod == 422 and "Görsel dünya > Kadro ve mekânlar" in e.value.mesaj
 
 
 def test_kesilen_yanit_durust_hata(tmp_path):

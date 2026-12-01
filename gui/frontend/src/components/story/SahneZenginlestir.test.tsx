@@ -19,10 +19,14 @@ const ONIZLEME = {
   },
 };
 
-function kur(zengin = false, yanit: (url: string, init?: RequestInit) => { ok: boolean; status?: number; body: unknown } = () => ({ ok: true, body: ONIZLEME })) {
+const KIMLIKLI = { continuity: { characters: { marangoz: { tr: 'marangoz' } }, locations: {}, objects: {}, time_of_day: {} } };
+const KIMLIKSIZ = { continuity: { characters: {}, locations: {}, objects: {}, time_of_day: {} } };
+
+function kur(zengin = false, yanit: (url: string, init?: RequestInit) => { ok: boolean; status?: number; body: unknown } = () => ({ ok: true, body: ONIZLEME }), kimlik: unknown = KIMLIKLI) {
   const f = vi.fn(async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith('/story/hazirlik')) return { ok: false, status: 500, statusText: '', text: async () => '{}' } as Response;
+    if (url.endsWith('/continuity')) return { ok: true, status: 200, statusText: '', text: async () => JSON.stringify(kimlik) } as Response;
     const r = yanit(url, init);
     return { ok: r.ok, status: r.status ?? 200, statusText: '', text: async () => JSON.stringify(r.body) } as Response;
   });
@@ -38,6 +42,21 @@ describe('Sahne ayrıntılarını yaz (plan listesi sahneleri)', () => {
   it('zenginleştirilmemiş sahne varsa düğme görünür; hepsi tamamsa görünmez', () => {
     kur(false);
     expect(screen.getByRole('button', { name: 'Sahne ayrıntılarını yaz' })).toBeInTheDocument();
+  });
+
+  it('kayıtlı kimlik yoksa tıklamadan önce düğme pasif ve doğru yere bağlantı var', async () => {
+    kur(false, undefined, KIMLIKSIZ);
+    const dugme = screen.getByRole('button', { name: 'Sahne ayrıntılarını yaz' });
+    await waitFor(() => expect(dugme).toBeDisabled());
+    const bag = screen.getByRole('link', { name: /Önce Görsel dünya > Kadro ve mekânlar bölümünde kimlikleri kabul edin/ });
+    expect(bag).toHaveAttribute('href', '#/film/f/mimari');
+  });
+
+  it('kayıtlı kimlik varsa düğme etkin ve bağlantı yok', async () => {
+    const { f } = kur(false);
+    await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).endsWith('/continuity'))).toBe(true));
+    expect(screen.getByRole('button', { name: 'Sahne ayrıntılarını yaz' })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: /Kadro ve mekânlar/ })).toBeNull();
   });
 
   it('hepsi zenginleştirilmişse düğme yok', () => {
