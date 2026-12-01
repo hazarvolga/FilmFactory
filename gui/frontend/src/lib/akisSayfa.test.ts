@@ -54,6 +54,29 @@ describe('useAkisSayfa', () => {
     expect(f).toHaveBeenCalledTimes(2);
   });
 
+  it('yenile() çekilen veriyle çözülür; hata ve birleşen çağrılarda doğru değer', async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(yanit(sayfa('a')))
+      .mockResolvedValueOnce(yanit(sayfa('b')))
+      .mockResolvedValueOnce(yanit({ detail: 'düştü' }, false));
+    vi.stubGlobal('fetch', f);
+    const { result } = renderHook(() => useAkisSayfa('film'));
+    await bosalt();
+    let birlesen: Array<AkisSayfa | null> = [];
+    await act(async () => {
+      const p = [result.current.yenile(), result.current.yenile()];
+      await vi.advanceTimersByTimeAsync(5100);
+      birlesen = await Promise.all(p);
+    });
+    expect(birlesen.map((v) => v?.simdi)).toEqual(['b', 'b']);
+    let hatali: AkisSayfa | null = sayfa('x');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5100);
+      hatali = await result.current.yenile();
+    });
+    expect(hatali).toBeNull();
+  });
+
   it('eski slug yanıtı yok sayılır', async () => {
     const bekleyenler: Array<(r: Response) => void> = [];
     const f = vi.fn(() => new Promise<Response>((coz) => { bekleyenler.push(coz); }));

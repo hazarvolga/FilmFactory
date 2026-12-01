@@ -82,10 +82,10 @@ export interface AkisSayfaSecenek {
  * Akış sayfası verisi. Canlılık: açılışta/slug değişince, yenile() ile, pencere odağı ve
  * sekme görünür olunca çekilir; `aralikMs` verilirse ayrıca belge görünürken aralıklı yoklanır.
  * Kısma: iki istek başlangıcı arasında en az 5 sn. Aralık içindeki çağrılar tek bir "sondaki"
- * çağrıya birleştirilir (pencere bitiminde çalışır); yenile() o isteğin bitiminde çözülür.
+ * çağrıya birleştirilir (pencere bitiminde çalışır); yenile() o isteğin bitiminde çekilen veriyle (hata/eski nesil: null) çözülür; çağrının çözdüğü veri her zaman çağrıdan sonra başlayan istekten gelir.
  * Hata: önceki veri korunur, hata dolar. Eski slug yanıtları ve unmount sonrası güncellemeler yok sayılır.
  */
-export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: AkisSayfa | null; yukleniyor: boolean; hata: string | null; yenile: () => Promise<void> } {
+export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: AkisSayfa | null; yukleniyor: boolean; hata: string | null; yenile: () => Promise<AkisSayfa | null> } {
   const aralikMs = secenek?.aralikMs ?? null;
   const [veri, setVeri] = useState<AkisSayfa | null>(null);
   const [yukleniyor, setYukleniyor] = useState(true);
@@ -93,18 +93,20 @@ export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: 
   const nesil = useRef(0);
   const sonBaslama = useRef(-Infinity);
   const zamanlayici = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const bekleyen = useRef<{ sonuc: Promise<void>; coz: () => void } | null>(null);
+  const bekleyen = useRef<{ sonuc: Promise<AkisSayfa | null>; coz: (v: AkisSayfa | null) => void } | null>(null);
 
-  const getir = useCallback(async (s: string, n: number) => {
+  const getir = useCallback(async (s: string, n: number): Promise<AkisSayfa | null> => {
     sonBaslama.current = Date.now();
     try {
       const v = await apiFetch<AkisSayfa>(yol(s, 'akis-sayfa'));
-      if (n !== nesil.current) return;
+      if (n !== nesil.current) return null;
       setVeri(v);
       setHata(null);
+      return v;
     } catch (e: unknown) {
-      if (n !== nesil.current) return;
+      if (n !== nesil.current) return null;
       setHata(e instanceof Error ? e.message : 'Akış yüklenemedi');
+      return null;
     } finally {
       if (n === nesil.current) setYukleniyor(false);
     }
@@ -113,22 +115,22 @@ export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: 
   const iptal = useCallback(() => {
     if (zamanlayici.current) clearTimeout(zamanlayici.current);
     zamanlayici.current = null;
-    bekleyen.current?.coz();
+    bekleyen.current?.coz(null);
     bekleyen.current = null;
   }, []);
 
-  const yenile = useCallback((): Promise<void> => {
+  const yenile = useCallback((): Promise<AkisSayfa | null> => {
     const n = nesil.current;
     const kalan = ARALIK_MS - (Date.now() - sonBaslama.current);
     if (kalan <= 0) return getir(slug, n);
     if (bekleyen.current) return bekleyen.current.sonuc;
-    let coz = () => {};
-    const sonuc = new Promise<void>((r) => { coz = r; });
+    let coz: (v: AkisSayfa | null) => void = () => {};
+    const sonuc = new Promise<AkisSayfa | null>((r) => { coz = r; });
     bekleyen.current = { sonuc, coz };
     zamanlayici.current = setTimeout(() => {
       zamanlayici.current = null;
       bekleyen.current = null;
-      if (n !== nesil.current) { coz(); return; }
+      if (n !== nesil.current) { coz(null); return; }
       void getir(slug, n).then(coz);
     }, kalan);
     return sonuc;

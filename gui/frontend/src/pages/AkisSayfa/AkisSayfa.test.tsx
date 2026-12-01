@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { parseHash } from '../../hooks/useRoute';
@@ -27,7 +27,7 @@ const SAYFA = {
 // Gömülü araç (BriefView) kendi uçlarını çağırır; sayfa gövdesi onlara verilmez.
 const GOMULU_ARAC = ['/brief', '/story', '/continuity', '/look-dna', '/models'];
 const GOMULU_ARAC_GOVDE: Record<string, unknown> = {
-  brief: { brief_md: '# Brief: f', content_line_count: 0, territory: ['TR'], h3_lisans_kabul: false, brief_gate_error: '', h3_gate_error: '' },
+  brief: { brief_md: '# Brief: f\n\n- Amaç (bu film ne işe yarayacak): Mimari\n- Süre hedefi: 30 sn\n- Platform ve en-boy oranı: YouTube 16:9\n- Gösterim bölgesi: TR\n- Kurgu modu: standart', content_line_count: 0, territory: ['TR'], h3_lisans_kabul: false, brief_gate_error: '', h3_gate_error: '' },
   story: { anlatim: { var: false, karakter: 0 }, sinopsis: { durum: 'yok', model: '', zaman: '', onay: null, karakter: 0 },
     senaryo: { durum: 'yok', sahne: 0, detayli: 0, model: '', zaman: '', onay: null, kaynak: '' }, sinopsis_metin: '', sahneler: [], yeni_oneriler: [] },
   continuity: { continuity: {} },
@@ -43,7 +43,7 @@ function stub(cevap: (url: string, init?: RequestInit) => Cevap = () => ({ govde
     const c = url.endsWith('/state')
       ? { govde: { title: 'f', aspect: '16:9', fps: 24, territory: ['TR'], gpu_hours_total: 0, gui_stages: [] } }
       : url.endsWith('/akis') ? { govde: { film: 'f', adimlar: [], simdi: null, sonra: null, bitti: false, ilerleme: { yapildi: 0, toplam: 0 }, sonraki_ekran: { sekme: 'storyboard', ad: 'x' } } }
-        : GOMULU_ARAC.some((u) => url.endsWith(u)) ? { govde: GOMULU_ARAC_GOVDE[url.split('/').pop() ?? ''] ?? {} }
+        : !(init?.method === 'PUT' && url.endsWith('/brief')) && GOMULU_ARAC.some((u) => url.endsWith(u)) ? { govde: GOMULU_ARAC_GOVDE[url.split('/').pop() ?? ''] ?? {} }
           : cevap(url, init);
     const ok = c.ok ?? true;
     return { ok, status: c.status ?? (ok ? 200 : 500), statusText: '', text: async () => JSON.stringify(c.govde) } as Response;
@@ -272,6 +272,135 @@ describe('Eylem sonrası sıradaki adıma yönlendirme', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Eylem sonrası yönlendirme: veriye bağlılık', () => {
+  const yap = (sayfa: typeof SAYFA, simdi: string, ek: Record<string, object> = {}) => ({
+    ...sayfa, simdi,
+    adimlar: sayfa.adimlar.map((a) => ({ ...a, ...(ek[a.id] ?? {}) })),
+  });
+  const ILERI = yap(SAYFA, 'sahneler', { gorsel_kurallar: { durum: 'yapildi' } });
+  const baslik = () => screen.getByTestId('akis-baslik');
+  const zamanli = async (govde: () => Promise<void>) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try { await govde(); } finally { vi.useRealTimers(); }
+  };
+  const ilerle = (ms = 5100) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const mesaj = () => screen.queryByText(/Sıradaki adıma geçildi/);
+  const postlar = (f: ReturnType<typeof stub>) => f.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method);
+
+  /** Onay sonrası /akis-sayfa `sonra` verisini döndürür. */
+  const onayliStub = (sonra: typeof SAYFA) => {
+    let onay = false;
+    return stub((url, init) => {
+      if (init?.method === 'POST') { onay = true; return { govde: {} }; }
+      return { govde: onay ? sonra : SAYFA };
+    });
+  };
+
+  it('onaydan sonra veri gelmeden başka adıma geçen kullanıcı yerinden oynatılmaz', async () => {
+    await zamanli(async () => {
+      onayliStub(ILERI);
+      render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+      await ilerle();
+      expect(baslik()).toHaveTextContent('Senaryo');
+      expect(mesaj()).toBeNull();
+    });
+  });
+
+  it('eylemden önce başlayan istek eylemi tüketmez ve ilerletmez; eylem sonrası veri ilerletir', async () => {
+    await zamanli(async () => {
+      onayliStub(ILERI);
+      const gercek = globalThis.fetch;
+      let birak: () => void = () => {};
+      let tut = false;
+      vi.stubGlobal('fetch', async (u: string | URL, i?: RequestInit) => {
+        if (tut && String(u).endsWith('/akis-sayfa')) { tut = false; await new Promise<void>((r) => { birak = r; }); }
+        return gercek(u, i);
+      });
+      render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await ilerle();
+      tut = true;
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      await act(async () => { birak(); });
+      expect(baslik()).toHaveTextContent('Ton ve stil');
+      expect(mesaj()).toBeNull();
+      await ilerle();
+      expect(await screen.findByText('Sıradaki adıma geçildi: Sahneler')).toBeInTheDocument();
+    });
+  });
+
+  it('gömülü formdan kayıt, seçili adım şimdi iken sıradaki adıma geçirir', async () => {
+    await zamanli(async () => {
+      let kayit = false;
+      const ilk = yap(SAYFA, 'temel', { temel: { durum: 'bekleniyor' }, gorsel_kurallar: { durum: 'sirada' } });
+      const sonra = yap(SAYFA, 'anlatim', { temel: { durum: 'yapildi' } });
+      stub((url, init) => {
+        if (init?.method === 'PUT') { kayit = true; return { govde: { brief: { brief_gate_error: '', h3_gate_error: '' }, state: { aspect: '16:9' } } }; }
+        return { govde: kayit ? sonra : ilk };
+      });
+      const onSaved = vi.fn();
+      const { container } = render(<AkisSayfaGorunumu slug="f" onSaved={onSaved} />);
+      await menu();
+      await userEvent.type(await screen.findByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ }), 'x');
+      container.querySelector<HTMLButtonElement>('[data-ornek="brief"] [data-testid="gomulu-kaydet"]')!.click();
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      await ilerle();
+      expect(await screen.findByText('Sıradaki adıma geçildi: Anlatım')).toBeInTheDocument();
+      expect(baslik()).toHaveTextContent('Anlatım');
+    });
+  });
+
+  it('kilit açma sonrası seçili adım şimdi değilse seçim yerinde kalır ve ileti çıkmaz', async () => {
+    await zamanli(async () => {
+      stub((_u, init) => ({ govde: init?.method === 'PUT' ? ILERI : SAYFA }));
+      render(<AkisSayfaGorunumu slug="f" />);
+      await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Kilidi aç' }));
+      await userEvent.type(screen.getByLabelText(/Kilidi açma gerekçesi/), 'deneme');
+      await userEvent.click(screen.getByRole('button', { name: 'Gerekçeyle aç' }));
+      await ilerle();
+      expect(baslik()).toHaveTextContent('Senaryo');
+      expect(mesaj()).toBeNull();
+    });
+  });
+
+  it('yeni şimdi sert kapı adımıysa yalnız seçilir; onay ve kilit isteği yapılmaz', async () => {
+    await zamanli(async () => {
+      const KAPI = yap(SAYFA, 'kapilar', { gorsel_kurallar: { durum: 'yapildi' } });
+      const f = onayliStub(KAPI);
+      render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      await ilerle();
+      expect(await screen.findByText('Sıradaki adıma geçildi: Kapılar')).toBeInTheDocument();
+      const yazanlar = postlar(f).map(([u, i]) => `${(i as RequestInit).method} ${String(u)}`);
+      expect(yazanlar).toEqual(['POST /api/projects/f/akis/onay']);
+    });
+  });
+
+  it('eylem beklerken slug değişirse eski filmin verisi yeni filmi ilerletmez', async () => {
+    await zamanli(async () => {
+      let onay = false;
+      stub((url, init) => {
+        if (init?.method === 'POST') { onay = true; return { govde: {} }; }
+        return { govde: onay && url.includes('/projects/f/') ? ILERI : SAYFA };
+      });
+      const { rerender } = render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      rerender(<AkisSayfaGorunumu slug="g" />);
+      await ilerle(11000);
+      await menu();
+      expect(baslik()).toHaveTextContent('Ton ve stil');
+      expect(mesaj()).toBeNull();
+    });
   });
 });
 

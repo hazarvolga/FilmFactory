@@ -23,10 +23,8 @@ interface Props {
 
 const BOS: Record<string, string> = {};
 const YOK = () => undefined;
-const SONLANMA_MS = 1000;
 
 interface Yonlendirme { metin: string; oncekiId: string | null; oncekiAd: string | null }
-interface Bekleyen { onceki: AkisSayfa; seciliId: string }
 
 const sonAdimId = (v: AkisSayfa) => v.adimlar[v.adimlar.length - 1]?.id ?? null;
 
@@ -51,39 +49,39 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   useEffect(() => { setSecili(null); }, [slug]);
   const veri = taze ?? gelen;
   const [yonlendirme, setYonlendirme] = useState<Yonlendirme | null>(null);
-  const bekleyen = useRef<Bekleyen | null>(null);
   const veriRef = useRef<AkisSayfa | null>(null);
   const seciliRef = useRef<string | null>(null);
+  const slugRef = useRef(slug);
+  slugRef.current = slug;
   veriRef.current = veri;
-  seciliRef.current = secili ?? veri?.simdi ?? (veri ? sonAdimId(veri) : null);
+  // Seçili kimlik veride yoksa "şimdi"ye (o da yoksa son adıma) düşülür; ilk adıma değil.
+  const gecerli = veri && secili !== null && veri.adimlar.some((a) => a.id === secili);
+  seciliRef.current = gecerli ? secili : (veri ? (veri.simdi ?? sonAdimId(veri)) : null);
 
   // Seçimi ilk veride sabitle: arka plan yenilemesi "şimdi"yi değiştirse de seçim yerinde kalır.
   useEffect(() => {
     if (gelen && secili === null) setSecili(gelen.simdi ?? sonAdimId(gelen));
   }, [gelen, secili]);
 
-  // Eylemden sonra gelen ilk taze veri: seçim kararı tam bir kez uygulanır.
-  useEffect(() => {
-    const b = bekleyen.current;
-    if (!b || !veri || veri === b.onceki) return;
-    bekleyen.current = null;
-    const karar = sonrakiSecim(b.onceki, veri, b.seciliId, true);
-    if (!karar.ileti) return;
-    const onceki = b.onceki.adimlar.find((a) => a.id === b.seciliId);
-    setSecili(karar.secilecek ?? b.seciliId);
-    setYonlendirme({ metin: karar.ileti, oncekiId: karar.secilecek ? b.seciliId : null, oncekiAd: karar.secilecek ? (onceki?.ad ?? null) : null });
-  }, [veri]);
-
   const sec = (id: string) => { setYonlendirme(null); setSecili(id); };
 
+  /** Eylem sonrası taze veriyle karar: yalnız slug ve seçim eylemden beri değişmediyse uygulanır. */
+  const karar = (onceki: AkisSayfa, yeni: AkisSayfa, seciliId: string, s: string) => {
+    if (slugRef.current !== s || seciliRef.current !== seciliId) return;
+    const k = sonrakiSecim(onceki, yeni, seciliId, true);
+    if (!k.ileti) { setYonlendirme(null); return; }
+    const eski = onceki.adimlar.find((a) => a.id === seciliId);
+    setSecili(k.secilecek ?? seciliId);
+    setYonlendirme({ metin: k.ileti, oncekiId: k.secilecek ? seciliId : null, oncekiAd: k.secilecek ? (eski?.ad ?? null) : null });
+  };
+
+  // yenile() eylemden sonra başlayan istekten gelen veriyle çözülür; arka plan yenilemeleri karar vermez.
   const eylemBitti = async () => {
-    const mevcut = veriRef.current;
-    if (mevcut && seciliRef.current) bekleyen.current = { onceki: mevcut, seciliId: seciliRef.current };
-    await yenile();
-    // Yenileme veri getirmediyse sonraki arka plan yenilemesi seçimi oynatmasın. Kısma (5 sn) sayesinde
-    // bu pencerede başka bir istek başlamaz; React'in yeni veriyi işlemesi için kısa bir süre tanınır.
-    const b = bekleyen.current;
-    setTimeout(() => { if (bekleyen.current === b) bekleyen.current = null; }, SONLANMA_MS);
+    const onceki = veriRef.current;
+    const seciliId = seciliRef.current;
+    const s = slug;
+    const yeni = await yenile();
+    if (yeni && onceki && seciliId) karar(onceki, yeni, seciliId, s);
   };
 
   if (!veri) {
@@ -105,19 +103,15 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   const adim = veri.adimlar[sira];
   const simdi = veri.adimlar.find((a) => a.id === veri.simdi) ?? null;
 
-  const kilitAc = async (neden: string) => {
-    const yeni = await akisKilitYaz(slug, adim.id, true, neden);
-    const bitti = eylemBitti();
+  const kilitSonrasi = async (yeni: AkisSayfa) => {
+    karar(veri, yeni, adim.id, slug);
     setTaze(yeni);
-    await bitti;
+    await yenile();
   };
 
-  const kilitKapat = async () => {
-    const yeni = await akisKilitKapat(slug, adim.id);
-    const bitti = eylemBitti();
-    setTaze(yeni);
-    await bitti;
-  };
+  const kilitAc = async (neden: string) => kilitSonrasi(await akisKilitYaz(slug, adim.id, true, neden));
+
+  const kilitKapat = async () => kilitSonrasi(await akisKilitKapat(slug, adim.id));
 
   const kaydedildi = () => {
     onSaved();
