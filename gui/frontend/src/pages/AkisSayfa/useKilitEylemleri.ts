@@ -46,19 +46,25 @@ export function useKilitEylemleri(g: Girdi) {
     if (onceki && seciliId) karar(onceki, yeni, seciliId, s);
   };
 
-  /** PUT sonucu yalnız istek başladığındaki film hâlâ açıksa uygulanır. */
-  const kilitSonrasi = async (s: string, adimId: string, yeni: AkisSayfa) => {
+  /** PUT sonucu yalnız istek başladığındaki film hâlâ açıksa uygulanır; karar istekten ÖNCEKİ veriyle verilir. */
+  const kilitSonrasi = async (s: string, adimId: string, onceki: AkisSayfa | null, yeni: AkisSayfa) => {
     const c = son.current;
-    if (c.slug !== s || !c.veri) return;
-    karar(c.veri, yeni, adimId, s);
+    if (c.slug !== s || !onceki) return;
+    karar(onceki, yeni, adimId, s);
     c.uygula(yeni);
     c.goster(yeni);
     const taze = await c.yenile();
     if (taze && son.current.slug === s) son.current.goster(taze);
   };
 
-  const kilitAc = async (adimId: string, neden: string) => { const s = g.slug; await kilitSonrasi(s, adimId, await akisKilitYaz(s, adimId, true, neden)); };
-  const kilitKapat = async (adimId: string) => { const s = g.slug; await kilitSonrasi(s, adimId, await akisKilitKapat(s, adimId)); };
+  const kilitAc = async (adimId: string, neden: string) => {
+    const { slug: s, veri: onceki } = son.current;
+    await kilitSonrasi(s, adimId, onceki, await akisKilitYaz(s, adimId, true, neden));
+  };
+  const kilitKapat = async (adimId: string) => {
+    const { slug: s, veri: onceki } = son.current;
+    await kilitSonrasi(s, adimId, onceki, await akisKilitKapat(s, adimId));
+  };
   const kaydedildi = () => {
     g.onSaved();
     // Kayıtla tamamlanan adımda eski kilit kaydı kalmasın (en iyi çaba; ilerleme mantığını etkilemez).

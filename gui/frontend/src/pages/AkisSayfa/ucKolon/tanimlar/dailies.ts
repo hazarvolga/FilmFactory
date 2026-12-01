@@ -13,15 +13,29 @@ function seciliTake(g: DailiesGroup): string | null {
   return g.selected_take ?? takeler.find((t) => (t.karar ?? '').toUpperCase() === 'SECILDI')?.take ?? null;
 }
 
+/** Komut parçası bu filmin klasörünü (ya da içini) gösteriyor mu: göreli/mutlak `…/Filmler/<slug>[/…]`, `--film=…`. */
+export function filmYolu(parca: unknown, slug: string): boolean {
+  if (typeof parca !== 'string') return false;
+  const son = `Filmler/${slug}`;
+  let i = parca.indexOf(son);
+  while (i >= 0) {
+    const once = i === 0 ? '' : parca.charAt(i - 1);
+    const sonra = parca.charAt(i + son.length);
+    if ((once === '' || once === '/' || once === '=') && (sonra === '' || sonra === '/')) return true;
+    i = parca.indexOf(son, i + 1);
+  }
+  return false;
+}
+
 function solSatirlari(v: KolonVerisi, slug?: string): KolonSatiri[] {
   const planlar: KolonSatiri[] = gruplar(v).map((g) => {
     const n = Array.isArray(g.takes) ? g.takes.length : 0;
     return { id: `take:${g.shot_id}`, etiket: g.shot_id, planId: g.shot_id, deger: n ? `${n} take` : 'take yok', durum: n ? 'ok' : 'eksik', bolum: 'Plan başına take' };
   });
   if (!v.queue || !slug) return planlar;
-  // Kuyruk tüm filmlerindir: yalnız bu filmin işleri (`komut` içinde `Filmler/<slug>`) sayılır.
+  // Kuyruk tüm filmlerindir: yalnız bu filmin işleri sayılır (`komut`ta göreli ya da mutlak `…/Filmler/<slug>` yolu).
   const bizim = (Array.isArray(v.queue.items) ? v.queue.items : [])
-    .filter((i) => i.durum === 'bekliyor' && Array.isArray(i.komut) && i.komut.includes(`Filmler/${slug}`)).length;
+    .filter((i) => i.durum === 'bekliyor' && Array.isArray(i.komut) && i.komut.some((p) => filmYolu(p, slug))).length;
   return [...planlar, { id: 'kuyruk', etiket: 'Gece GPU kuyruğu', deger: `${bizim} iş bekliyor`, durum: 'bilgi', bolum: 'Kuyruk' }];
 }
 

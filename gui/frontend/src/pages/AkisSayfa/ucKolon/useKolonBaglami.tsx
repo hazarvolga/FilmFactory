@@ -1,4 +1,5 @@
-import { useState, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
+import { yazimDinle } from '../../../api';
 import { PlanSecici } from '../cekmece/PlanSecici';
 import type { Adim13 } from '../onUcAdim/adim13';
 import type { Hedefler13 } from '../onUcAdim/hedefler13';
@@ -27,6 +28,9 @@ interface BagGirdisi {
 export function useKolonBaglami(seciliAnahtar: string | null, yedek: RefObject<HTMLElement | null>) {
   const duzen = useUretimDuzeni(seciliAnahtar, yedek);
   const [onbellek] = useState(onbellekOlustur);
+  // Ortadaki ekranların yazımları (oy, pickup, plan düzenleme, kuyruğa ekleme) sayfa tikini oynatmaz: başarılı her
+  // yazım o filmi bayat sayar, kolonlar ve çekmece sonraki okumada (adım açılınca) yeniden çeker.
+  useEffect(() => yazimDinle((s) => onbellek.bayatla(s)), [onbellek]);
   const { cekmece } = duzen;
 
   const bagla = ({ a13, adimId, hedefler, sec, asama }: BagGirdisi) => {

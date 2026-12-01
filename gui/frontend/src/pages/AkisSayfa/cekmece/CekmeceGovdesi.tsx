@@ -54,11 +54,11 @@ export function CekmeceGovdesi({ slug, planId, veri, yukleniyor, hatalar, duzenl
       {!yukleniyor && satirlar.length === 0 && <p className="akis-not">Bu plan artık plan listesinde yok</p>}
       {satirlar.length > 0 && <Satirlar satirlar={satirlar} onAdim={onAdim} />}
       {veri.dailies && satirlar.length > 0 && (
-        <EksikEylemleri slug={slug} planId={planId} dailies={veri.dailies} pickup={veri.pickup} notify={notify} onBitti={onEksikBitti} />
+        <EksikEylemleri slug={slug} planId={planId} dailies={veri.dailies} pickup={veri.pickup} pickupHata={hatalar.pickup} notify={notify} onBitti={onEksikBitti} />
       )}
       <div className="akis-cekmece-eylem">
         <button type="button" className="akis-dugme" onClick={() => onCekimdeSec(planId)}>Çekim'de seç</button>
-        <button type="button" className="akis-dugme" onClick={() => onDuzenle(true)}>Plan ayrıntısını düzenle</button>
+        <button type="button" className="akis-dugme" onClick={() => { notify(null); onDuzenle(true); }}>Plan ayrıntısını düzenle</button>
       </div>
       <p className="akis-not">"Çekim'de seç" planı Çekim'in plan seçimine yazar; çekim yalnız orada Prova ve onayla başlar.</p>
       {duzenle && <PlanDuzenle slug={slug} planId={planId} notify={notify} onJobStarted={onJobStarted} onKapat={() => onDuzenle(false)} />}

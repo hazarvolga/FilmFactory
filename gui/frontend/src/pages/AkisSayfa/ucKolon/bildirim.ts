@@ -1,2 +1,3 @@
 /** Çekmece içi bildirim: uygulama bildirimi modal üst katmanın altında kalır, çekmece kendi satırında da gösterir. */
-export type CekmeceBildir = (mesaj: string, tur?: 'hata') => void;
+/** `null`: çekmecenin ileti satırını temizler (Vazgeç ya da yeni bir eylem başlarken); uygulama bildirimi gitmez. */
+export type CekmeceBildir = (mesaj: string | null, tur?: 'hata') => void;

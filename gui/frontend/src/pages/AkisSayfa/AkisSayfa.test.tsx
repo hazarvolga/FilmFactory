@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { parseHash } from '../../hooks/useRoute';
+import { apiFetch } from '../../api';
 import { FilmWorkspace } from '../FilmWorkspace';
 import { AkisSayfaGorunumu, durumImzasi } from './index';
 import { dialogSahtesiKur, esc } from '../../test/dialogSahte';
@@ -1128,6 +1129,30 @@ describe('Üretim adımları tek sayfada', () => {
       const sonra = sayim();
       for (const u of Object.keys(acikken)) expect(sonra[u], u).toBe(acikken[u] + 1);
       expect(f.mock.calls.some(([u]) => String(u).includes('/shoot/'))).toBe(false);
+    });
+
+    it('ortadaki ekranın yazımı (Dailies oyu) sayfa tikini oynatmasa da Kurgu açılınca dailies yeniden okunur; yazımsız dönüş yeni GET göndermez', async () => {
+      const f = stub(govde);
+      const okuma = (uc: string) => f.mock.calls.filter(([u, i]) => String(u) === `/api/projects/f/${uc}` && !(i as RequestInit | undefined)?.method).length;
+      render(<AkisSayfaGorunumu slug="f" />);
+      await menu();
+      await git('Dailies');
+      await screen.findByRole('region', { name: 'Dailies: bu adımın işi' });
+      await waitFor(() => expect(okuma('dailies')).toBe(1));
+      await git('Kurgu');
+      await screen.findByRole('region', { name: 'Kurgu: bu adımın işi' });
+      await git('Dailies');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(okuma('dailies')).toBe(1);
+      // DailiesView'in kendi oyu: apiFetch ile PATCH (ekran kodu değişmez, sayfa tiki değişmez).
+      await act(async () => { await apiFetch('/api/projects/f/dailies/t1/vote', { method: 'PATCH', body: JSON.stringify({ karar: 'SECILDI' }) }); });
+      await git('Kurgu');
+      await screen.findByRole('region', { name: 'Kurgu: bu adımın işi' });
+      await waitFor(() => expect(okuma('dailies')).toBe(2));
+      await git('Dailies');
+      await git('Kurgu');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(okuma('dailies')).toBe(2);
     });
 
     it('rehber bitmişken Çekim\'in alt eyleminde "Sıradaki adıma dön"', async () => {

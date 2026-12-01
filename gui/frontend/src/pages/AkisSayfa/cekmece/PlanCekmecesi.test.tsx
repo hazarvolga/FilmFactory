@@ -131,6 +131,11 @@ describe('PlanCekmecesi', () => {
     const uyari = await within(screen.getByRole('dialog')).findByRole('alert');
     expect(uyari).toHaveTextContent('gecersiz coverage_turu');
     expect(p.notify).toHaveBeenCalledWith('gecersiz coverage_turu');
+    // Vazgeç ileti satırını temizler; uygulama bildirimi boş metinle çağrılmaz.
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Vazgeç' }));
+    expect(within(screen.getByRole('dialog')).queryByText('gecersiz coverage_turu')).toBeNull();
+    expect(p.notify).not.toHaveBeenCalledWith(null);
+    expect(p.notify).toHaveBeenCalledTimes(1);
   });
 
   it('closedby="none"; plan ayrıntısı açıkken Esc ve iptal edilemez kapanış çekmeceyi kapatmaz, dialog yeniden açılır', async () => {

@@ -230,7 +230,7 @@ Tek ana düğme + solda "← Geri: <N Ad>" metin düğmesi + (şimdi başka adı
 | 10 Skor | Kesim (klip, süre), tema onayları, müzik modu | Ses için: MX_tam, seçili cue sayısı | `GET /edit`, `GET /music`, `uretim-durum` | Devam → 11 Ses & miks |
 | 11 Ses & miks | MX_tam, VO dosyaları | Master için: son miks, miks durumu | `GET /music`, `GET /audio`, `uretim-durum.miks` | Devam → 12 Master |
 | 12 Master | Son miks / -14 LUFS çıktısı ve imza durumu | Teslim için: master listesi, 4K klipler | `GET /edit` `exports`, `GET /master` | Devam → 13 Teslim |
-| 13 Teslim | Masterlar, lisans raporu var/eski | Son adım: bölge ve rapor yolu | `GET /master`, `projectState.territory` | (düğme yok; durum metni "Film teslime hazır" ya da "Lisans raporu yok") |
+| 13 Teslim | Masterlar, lisans raporu var/eski | Son adım: bölge | `GET /master`, `projectState.territory` | (düğme yok; durum metni "Film teslime hazır" ya da "Lisans raporu yok") |
 
 - Uygulama notu (Faz 2 düzeltmesi): alt eylem hiçbir adımda devre dışı bırakılmaz; eksik veri düğmenin yanında yumuşak uyarı olur, adımın `gui_stages` durumu TAMAM/ATLANDI iken uyarı da çıkmaz. Neden: etkin bir "ileri" asla pasifleşmemeli (§4).
 

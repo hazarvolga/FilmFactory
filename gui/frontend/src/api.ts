@@ -37,7 +37,36 @@ export async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   if (!resp.ok) {
     throw new ApiError(resp.status, String(data.detail || resp.statusText || 'Beklenmeyen hata'));
   }
+  yazimBildir(url, init?.method);
   return data as T;
+}
+
+/** Bir filme başarıyla yazılınca (GET/HEAD dışı `apiFetch`) çağrılır; argüman film kimliği (çözülmüş). */
+export type YazimDinleyici = (slug: string) => void;
+
+const yazimDinleyicileri = new Set<YazimDinleyici>();
+
+/**
+ * `/api/projects/<slug>/…` adresine başarılı her yazımı dinler (ör. sayfa düzeyi kolon önbelleği o filmi bayat sayar).
+ * Ekranların kodu değişmez: yazım `apiFetch`ten geçtiği sürece duyulur. Dönen işlev aboneliği kaldırır.
+ */
+export function yazimDinle(f: YazimDinleyici): () => void {
+  yazimDinleyicileri.add(f);
+  return () => { yazimDinleyicileri.delete(f); };
+}
+
+const FILM_YOLU = /^\/api\/projects\/([^/?#]+)\//;
+
+function yazimBildir(url: string, method: string | undefined): void {
+  const m = (method ?? 'GET').toUpperCase();
+  if (m === 'GET' || m === 'HEAD' || yazimDinleyicileri.size === 0) return;
+  const eslesme = FILM_YOLU.exec(url);
+  if (!eslesme) return;
+  let slug = eslesme[1];
+  try { slug = decodeURIComponent(slug); } catch { /* bozuk kodlama: ham kimlik */ }
+  for (const f of [...yazimDinleyicileri]) {
+    try { f(slug); } catch { /* bir dinleyicinin hatası yanıtı ve diğerlerini etkilemez */ }
+  }
 }
 
 export function mediaUrl(slug: string, relPath: string): string {

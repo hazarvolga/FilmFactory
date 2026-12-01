@@ -10,6 +10,8 @@ interface Props {
   planId: string;
   dailies: DailiesData;
   pickup: PickupListesi | undefined;
+  /** `GET /pickup` okuma hatası; yoksa ve `pickup` da yoksa liste hâlâ yükleniyor. */
+  pickupHata?: string;
   notify: CekmeceBildir;
   onBitti: () => void;
 }
@@ -44,14 +46,23 @@ function EkCekimFormu({ turler, oncelikler, mesgul, onGonder, onVazgec }: FormPr
   );
 }
 
-/** "Ek çekim iste": mevcut pickup ucu. Seçenekler `GET /pickup`'tan; okunamadıysa form açılmaz (boş tür gönderilmez). */
-function EkCekim({ slug, planId, pickup, notify, onBitti }: Omit<Props, 'dailies'>) {
+/** Seçenekler hazır değilse nedeni: yükleniyor, okunamadı (sunucu metni) ya da sunucu liste vermedi; hazırsa null. */
+function seceneklerDurumu(pickup: PickupListesi | undefined, hata: string | undefined, bos: boolean) {
+  if (hata) return <p className="akis-not" role="alert">Ek çekim: kapsama türleri okunamadı ({hata}).</p>;
+  if (!pickup) return <p className="akis-not" role="status">Ek çekim: kapsama türleri yükleniyor…</p>;
+  return bos ? <p className="akis-not">Ek çekim: sunucu kapsama türü ya da öncelik listesi vermedi.</p> : null;
+}
+
+/** "Ek çekim iste": mevcut pickup ucu. Seçenekler `GET /pickup`'tan; hazır değilse form açılmaz (boş tür gönderilmez). */
+function EkCekim({ slug, planId, pickup, pickupHata, notify, onBitti }: Omit<Props, 'dailies'>) {
   const turler = pickup?.gecerli_coverage_turleri ?? [];
   const oncelikler = pickup?.gecerli_oncelikler ?? [];
   const [acik, setAcik] = useState(false);
   const [mesgul, setMesgul] = useState(false);
-  if (turler.length === 0 || oncelikler.length === 0) return <p className="akis-not">Ek çekim: kapsama türleri okunamadı.</p>;
+  const engel = seceneklerDurumu(pickup, pickupHata, turler.length === 0 || oncelikler.length === 0);
+  if (engel) return engel;
   const gonder = async (g: { tur: string; oncelik: string; gerekce: string }) => {
+    notify(null);
     setMesgul(true);
     try {
       await ekCekimIste(slug, { kaynak_shot: planId, coverage_turu: g.tur, gerekce: g.gerekce, oncelik: g.oncelik, hedef_sure_s: 3 });
@@ -62,13 +73,14 @@ function EkCekim({ slug, planId, pickup, notify, onBitti }: Omit<Props, 'dailies
       notify(hataMetni(e), 'hata');
     } finally { setMesgul(false); }
   };
-  if (!acik) return <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => setAcik(true)}>Ek çekim iste</button>;
-  return <EkCekimFormu turler={turler} oncelikler={oncelikler} mesgul={mesgul} onGonder={(g) => { void gonder(g); }} onVazgec={() => setAcik(false)} />;
+  if (!acik) return <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => { notify(null); setAcik(true); }}>Ek çekim iste</button>;
+  return <EkCekimFormu turler={turler} oncelikler={oncelikler} mesgul={mesgul} onGonder={(g) => { void gonder(g); }} onVazgec={() => { notify(null); setAcik(false); }} />;
 }
 
 function SeedOnerisi({ slug, planId, notify }: Pick<Props, 'slug' | 'planId' | 'notify'>) {
   const [seed, setSeed] = useState<string | null | undefined>(undefined);
   const iste = async () => {
+    notify(null);
     try { setSeed(await seedOnerisi(slug, planId)); } catch (e: unknown) { notify(hataMetni(e), 'hata'); }
   };
   return (
@@ -87,7 +99,7 @@ export function EksikEylemleri(props: Props) {
     <section className="akis-eksik" aria-label="Eksik plan">
       <h3>Eksik mi?</h3>
       <YenidenCek slug={props.slug} planId={props.planId} dailies={props.dailies} notify={props.notify} onBitti={props.onBitti} />
-      <EkCekim slug={props.slug} planId={props.planId} pickup={props.pickup} notify={props.notify} onBitti={props.onBitti} />
+      <EkCekim slug={props.slug} planId={props.planId} pickup={props.pickup} pickupHata={props.pickupHata} notify={props.notify} onBitti={props.onBitti} />
       <SeedOnerisi slug={props.slug} planId={props.planId} notify={props.notify} />
     </section>
   );

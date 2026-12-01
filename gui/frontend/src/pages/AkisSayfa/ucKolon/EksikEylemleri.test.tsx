@@ -12,9 +12,9 @@ import { EksikEylemleri } from './EksikEylemleri';
 const DAILIES = { groups: [{ shot_id: 'A', selected_take: null, takes: [{ take: 'A1', karar: 'YEDEK' }, { take: 'A2', karar: '' }] }] } as unknown as DailiesData;
 const PICKUP = { pickups: [], gecerli_durumlar: ['acik'], gecerli_coverage_turleri: ['insert', 'reaction', 'alternate_angle'], gecerli_oncelikler: ['blocker', 'onemli'] } as PickupListesi;
 
-function kur(dailies = DAILIES, pickup: PickupListesi | undefined = PICKUP) {
+function kur(dailies = DAILIES, pickup: PickupListesi | undefined = PICKUP, ek: { pickupHata?: string; yok?: boolean } = {}) {
   const p = { notify: vi.fn(), onBitti: vi.fn() };
-  render(<EksikEylemleri slug="f" planId="A" dailies={dailies} pickup={pickup} {...p} />);
+  render(<EksikEylemleri slug="f" planId="A" dailies={dailies} pickup={ek.yok ? undefined : pickup} pickupHata={ek.pickupHata} {...p} />);
   return p;
 }
 
@@ -92,9 +92,38 @@ describe('EksikEylemleri', () => {
     expect(p.notify).toHaveBeenCalledWith('1/2 take RED işaretlendi; yazılamayan: A2 (take kilitli).', 'hata');
   });
 
-  it('seçenekler okunamadıysa ek çekim formu açılmaz', () => {
+  it('sunucu seçenek listesi vermediyse ek çekim formu açılmaz', () => {
     kur(DAILIES, { ...PICKUP, gecerli_coverage_turleri: [] });
     expect(screen.queryByRole('button', { name: 'Ek çekim iste' })).toBeNull();
-    expect(screen.getByText('Ek çekim: kapsama türleri okunamadı.')).toBeInTheDocument();
+    expect(screen.getByText('Ek çekim: sunucu kapsama türü ya da öncelik listesi vermedi.')).toBeInTheDocument();
+  });
+
+  it('pickup henüz yüklenmediyse "yükleniyor" (okunamadı değil); okuma hatasında sunucu nedeniyle "okunamadı"', () => {
+    kur(DAILIES, undefined, { yok: true });
+    expect(screen.getByRole('status')).toHaveTextContent('Ek çekim: kapsama türleri yükleniyor…');
+    expect(screen.queryByText(/okunamadı/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ek çekim iste' })).toBeNull();
+  });
+
+  it('pickup okunamadıysa nedeniyle uyarı; form açılmaz', () => {
+    kur(DAILIES, undefined, { yok: true, pickupHata: '500' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Ek çekim: kapsama türleri okunamadı (500).');
+    expect(screen.queryByRole('button', { name: 'Ek çekim iste' })).toBeNull();
+  });
+
+  it('Vazgeç ve yeni eylem çekmecenin ileti satırını temizler (notify(null)), uygulama bildirimi göndermez', async () => {
+    const p = kur();
+    await userEvent.click(screen.getByRole('button', { name: 'Yeniden çek' }));
+    expect(p.notify).toHaveBeenLastCalledWith(null);
+    p.notify.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect(p.notify).toHaveBeenCalledWith(null);
+    p.notify.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Ek çekim iste' }));
+    expect(p.notify).toHaveBeenCalledWith(null);
+    p.notify.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect(p.notify).toHaveBeenCalledWith(null);
+    expect(apiFetch).not.toHaveBeenCalled();
   });
 });

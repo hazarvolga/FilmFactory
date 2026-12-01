@@ -47,7 +47,11 @@ export function PlanCekmecesi(props: PlanCekmecesiProps) {
   useModal(ref);
   useEffect(() => { setDuzenle(false); setIleti(null); }, [planId]);
   // Uygulama bildirimi modal üst katmanın altında kalır: çekmece kendi satırında da gösterir.
-  const bildir: CekmeceBildir = (metin, tur) => { setIleti({ metin, hata: tur === 'hata' }); props.notify(metin); };
+  const bildir: CekmeceBildir = (metin, tur) => {
+    if (metin === null) { setIleti(null); return; }
+    setIleti({ metin, hata: tur === 'hata' });
+    props.notify(metin);
+  };
 
   // Esc burada yönetilir (closedby="none"): plan ayrıntısı açıkken Esc ShotDetail'in kaydedilmemiş metin sorusuna gider.
   const iptal = (e: SyntheticEvent<HTMLDialogElement>) => { e.preventDefault(); };

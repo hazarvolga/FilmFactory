@@ -77,17 +77,19 @@ function onbellektenDurum(o: KolonOnbellegi, slug: string, kaynaklar: ReadonlyAr
 /**
  * Yan kolonların salt okunur verisi: her kaynak mevcut GET ucundan ayrı çekilir; bir kaynağın hatası diğerlerini
  * etkilemez. Sayfa düzeyi önbellek (sağlayıcı varsa) aynı (slug, kaynak, tazelik) için tek istek gönderir ve
- * kolonlar ile çekmece aynı okumayı paylaşır. `tick` ya da `yenile()` yeniden çeker; tazelenirken eski veri görünür kalır.
+ * kolonlar ile çekmece aynı okumayı paylaşır. `tick`, `yenile()` ya da filme yapılan bir yazım (önbellek nesli)
+ * sonraki okumada yeniden çeker; hatalı okuma önbellekte kalmaz. Tazelenirken eski veri görünür kalır.
  */
 export function useKolonVerisi(slug: string, kaynaklar: ReadonlyArray<Kaynak>, tick: number): KolonVerisiSonucu {
   const liste = kaynaklar.join(',');
   const anahtar = `${slug}|${liste}`;
-  const [elle, setElle] = useState(0);
-  const tazelik = `${tick}:${elle}`;
+  const [, setElle] = useState(0);
   const paylasilan = useContext(KolonOnbellegiBaglami);
   const yerel = useRef<KolonOnbellegi | null>(null);
   if (!paylasilan && !yerel.current) yerel.current = onbellekOlustur();
   const onbellek = paylasilan ?? (yerel.current as KolonOnbellegi);
+  // Film nesli önbellektedir (yazım ve "Yeniden dene" artırır): kolonlar ve çekmece aynı tazelikte buluşur.
+  const tazelik = `${tick}:${onbellek.nesil(slug)}`;
   const [durum, setDurum] = useState<Durum>(() => onbellektenDurum(onbellek, slug, kaynaklar, tazelik, anahtar));
   const nesil = useRef(0);
 
@@ -95,7 +97,7 @@ export function useKolonVerisi(slug: string, kaynaklar: ReadonlyArray<Kaynak>, t
     const benim = ++nesil.current;
     const secilen = (liste ? liste.split(',') : []) as Kaynak[];
     const taze = onbellektenDurum(onbellek, slug, secilen, tazelik, anahtar);
-    setDurum((d) => (d.anahtar === anahtar && taze.bekleyen > 0 ? { ...d, bekleyen: taze.bekleyen } : taze));
+    setDurum((d) => (d.anahtar === anahtar && taze.bekleyen > 0 ? birlestir(d, taze) : taze));
     const s = encodeURIComponent(slug);
     for (const k of secilen) {
       if (onbellek.al(slug, k, tazelik)?.bitti) continue;
@@ -106,9 +108,15 @@ export function useKolonVerisi(slug: string, kaynaklar: ReadonlyArray<Kaynak>, t
     }
   }, [onbellek, slug, liste, anahtar, tazelik]);
 
-  const yenile = useCallback(() => setElle((n) => n + 1), []);
+  const yenile = useCallback(() => { onbellek.bayatla(slug); setElle((n) => n + 1); }, [onbellek, slug]);
   const goster = durum.anahtar === anahtar ? durum : onbellektenDurum(onbellek, slug, kaynaklar, tazelik, anahtar);
   return { veri: goster.veri, yukleniyor: goster.bekleyen > 0, hatalar: goster.hatalar, yenile };
+}
+
+/** Tazelenirken eski veri görünür kalır; önbellekte zaten taze olan kaynaklar hemen üstüne yazılır (eski değer kalmaz). */
+function birlestir(d: Durum, taze: Durum): Durum {
+  const hatalar = Object.fromEntries(Object.entries(d.hatalar).filter(([k]) => !(k in taze.veri))) as Durum['hatalar'];
+  return { ...d, veri: { ...d.veri, ...taze.veri }, hatalar: { ...hatalar, ...taze.hatalar }, bekleyen: taze.bekleyen };
 }
 
 function tamam(d: Durum, k: Kaynak, v: unknown): Durum {

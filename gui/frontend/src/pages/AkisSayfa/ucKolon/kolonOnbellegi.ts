@@ -10,30 +10,37 @@ export interface OnbellekKaydi {
 }
 
 export interface KolonOnbellegi {
-  /** Aynı (slug, kaynak, tazelik) için bitmiş ya da süren kayıt; yoksa undefined. */
+  /** Aynı (slug, kaynak, tazelik) için başarıyla bitmiş ya da süren kayıt; hatalı kayıt yok sayılır (sonraki okuma yeniden çeker). */
   al: (slug: string, kaynak: string, tazelik: string) => OnbellekKaydi | undefined;
-  /** Kayıt yoksa `uret` ile başlatır, varsa aynı sözü döndürür (aynı anda iki istek gitmez). */
+  /** Kayıt yoksa (ya da hatalıysa) `uret` ile başlatır, süren varsa aynı sözü döndürür (aynı anda iki istek gitmez). */
   getir: (slug: string, kaynak: string, tazelik: string, uret: () => Promise<unknown>) => Promise<unknown>;
+  /** Filmin tazelik nesli: yazım ya da elle yenileme artırır; okuyanlar tazelik anahtarına katar. */
+  nesil: (slug: string) => number;
+  /** Filmi bayat sayar (ortadaki ekranın yazımı, "Yeniden dene"): sonraki okuma her kaynağı yeniden çeker. */
+  bayatla: (slug: string) => void;
 }
 
 const hataMetni = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * Sayfa düzeyi kolon verisi önbelleği: anahtar (slug, kaynak); yalnız en son tazelik tutulur. Adımlar arası
- * geçişte aynı kaynak yeniden çekilmez; çekmece ile kolonlar aynı okumayı paylaşır.
+ * Sayfa düzeyi kolon verisi önbelleği: anahtar (slug, kaynak); yalnız en son tazelik tutulur. Adımlar arası geçişte
+ * aynı kaynak yeniden çekilmez; çekmece ile kolonlar aynı okumayı paylaşır. Film nesli (yazım/elle yenileme) tazelik
+ * anahtarının parçasıdır: bir kolonda "Yeniden dene" ile yeni açılan çekmece aynı tazelikte buluşur.
  */
 export function onbellekOlustur(): KolonOnbellegi {
   const kayitlar = new Map<string, OnbellekKaydi>();
+  const nesiller = new Map<string, number>();
   const anahtar = (slug: string, kaynak: string) => `${slug}|${kaynak}`;
+  const gecerli = (k: OnbellekKaydi | undefined, tazelik: string) => k !== undefined && k.tazelik === tazelik && k.hata === undefined;
   return {
     al: (slug, kaynak, tazelik) => {
       const k = kayitlar.get(anahtar(slug, kaynak));
-      return k && k.tazelik === tazelik ? k : undefined;
+      return gecerli(k, tazelik) ? k : undefined;
     },
     getir: (slug, kaynak, tazelik, uret) => {
       const a = anahtar(slug, kaynak);
       const var_ = kayitlar.get(a);
-      if (var_ && var_.tazelik === tazelik) return var_.soz;
+      if (var_ && gecerli(var_, tazelik)) return var_.soz;
       const soz = uret();
       const kayit: OnbellekKaydi = { tazelik, soz, bitti: false };
       kayitlar.set(a, kayit);
@@ -43,6 +50,8 @@ export function onbellekOlustur(): KolonOnbellegi {
       );
       return soz;
     },
+    nesil: (slug) => nesiller.get(slug) ?? 0,
+    bayatla: (slug) => { nesiller.set(slug, (nesiller.get(slug) ?? 0) + 1); },
   };
 }
 

@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { yazimDinle } from '../../../api';
 import type { AkisSayfa } from '../../../lib/akisSayfa';
 import { useUretimDurum } from '../../../lib/uretimDurum';
 import type { ProjectState } from '../../../types';
@@ -24,6 +25,9 @@ export function useSayfa13({ slug, veri, projectState, adres, onAdres, refreshTi
   const udHam = useUretimDurum(slug, refreshTick);
   const ud = useMemo(() => uretimDurumuDogrula(udHam.veri), [udHam.veri]);
   const udHata = udHam.hata ?? (udHam.veri !== null && ud === null ? 'tanınmayan yanıt' : null);
+  // Bu filme yapılan yazımdan sonra (tahta, kurgu, oy…) şerit durumları tek okumayla tazelenir.
+  const { yenile: udYenile } = udHam;
+  useEffect(() => yazimDinle((s) => { if (s === slug) void udYenile(); }), [slug, udYenile]);
   // projectState === null: FilmWorkspace durumu henüz yüklüyor (undefined: hiç verilmedi).
   const secimDurumu = useAdimSecimi(slug, veri, projectState?.gui_stages, projectState === null, ud);
   const { birlesik, a13, durumlar, secim, setSecili } = secimDurumu;
@@ -45,5 +49,5 @@ export function useSayfa13({ slug, veri, projectState, adres, onAdres, refreshTi
   const eylemId = secim ? (secim.alt === BOLGE_ALTI ? BOLGE_ALTI : secim.birlesik?.hazirlik ? secim.birlesik.id : secim.anahtar) : null;
   const simdiId = veri?.simdi ? adresHedefi13(veri.simdi, a13, birlesik, veri, durumlar)?.adim ?? null : null;
 
-  return { ...secimDurumu, ud, udHata, udYenile: udHam.yenile, secVeYaz, adimAnahtariOf, eylemId, simdiId };
+  return { ...secimDurumu, ud, udHata, udYenile, secVeYaz, adimAnahtariOf, eylemId, simdiId };
 }

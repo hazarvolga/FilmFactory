@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DailiesData, QueueData } from '../../../../types';
 import type { KolonBaglami } from '../kolonTipleri';
-import { dailiesKolonlari } from './dailies';
+import { dailiesKolonlari, filmYolu } from './dailies';
 
 const B: KolonBaglami = { ileri: { id: 'kurgu', ad: '9 Kurgu' }, hatalar: {} };
 const grup = (shot_id: string, kararlar: string[], selected_take: string | null = null) => ({
@@ -31,6 +31,23 @@ describe('dailiesKolonlari', () => {
     const t = dailiesKolonlari({ dailies: { groups: [grup('A', ['', ''])] } as unknown as DailiesData, queue }, { ...B, slug: 'f' });
     expect(t.sol.satirlar.find((s) => s.id === 'take:A')).toMatchObject({ deger: '2 take' });
     expect(t.sol.satirlar.find((s) => s.id === 'kuyruk')).toMatchObject({ deger: '2 iş bekliyor' });
+  });
+
+  it('kuyruk süzgeci mutlak film yollarını da tanır; başka filmi ve önek benzerini saymaz', () => {
+    expect(filmYolu('/Users/x/dev/shared/FilmFactory/Filmler/f', 'f')).toBe(true);
+    expect(filmYolu('/Users/x/Filmler/f/', 'f')).toBe(true);
+    expect(filmYolu('--film=/abs/Filmler/f', 'f')).toBe(true);
+    expect(filmYolu('Filmler/f', 'f')).toBe(true);
+    expect(filmYolu('/abs/Filmler/af', 'f')).toBe(false);
+    expect(filmYolu('/abs/Filmler/f/04_cekim/takes', 'f')).toBe(true);
+    expect(filmYolu('/abs/Filmler/f2', 'f')).toBe(false);
+    expect(filmYolu(3, 'f')).toBe(false);
+    const queue = { items: [
+      { id: 1, durum: 'bekliyor', komut: ['python', 'sinema.py', 'cekim', '/Users/x/Filmler/f'] },
+      { id: 2, durum: 'bekliyor', komut: ['cekim', '/Users/x/Filmler/baska'] },
+    ] } as unknown as QueueData;
+    const t = dailiesKolonlari({ queue }, { ...B, slug: 'f' });
+    expect(t.sol.satirlar.find((s) => s.id === 'kuyruk')).toMatchObject({ deger: '1 iş bekliyor' });
   });
 
   it('dailies yüklenmemiş ya da okunamamışsa eylem kapanmaz', () => {

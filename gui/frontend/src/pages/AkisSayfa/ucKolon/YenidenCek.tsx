@@ -41,6 +41,7 @@ export function YenidenCek({ slug, planId, dailies, notify, onBitti }: Props) {
   const engel = engeli(dailies, planId, hedefler.length);
   const kararlar = new Map(takeleri(dailies, planId).takeler.map((t) => [t.take, (t.karar ?? '').toUpperCase()]));
   const onayla = async () => {
+    notify(null);
     let r: YenidenCekSonucu = { yapilan: [], hatalar: [], dailies: null };
     try {
       r = await yenidenCekIste(slug, hedefler, (n, toplam) => setIlerleme(`İşaretleniyor ${n}/${toplam}…`));
@@ -53,7 +54,7 @@ export function YenidenCek({ slug, planId, dailies, notify, onBitti }: Props) {
   };
   return (
     <div className="akis-eksik-satir">
-      <button type="button" className="akis-dugme akis-dugme-kucuk" disabled={engel !== null || ilerleme !== null} onClick={() => setSoruluyor(true)}>Yeniden çek</button>
+      <button type="button" className="akis-dugme akis-dugme-kucuk" disabled={engel !== null || ilerleme !== null} onClick={() => { notify(null); setSoruluyor(true); }}>Yeniden çek</button>
       {engel && <span className="akis-not">{engel}</span>}
       {ilerleme && <span className="akis-not" role="status">{ilerleme}</span>}
       {soruluyor && !engel && (
@@ -61,7 +62,7 @@ export function YenidenCek({ slug, planId, dailies, notify, onBitti }: Props) {
           <p>{hedefler.length} take RED olarak işaretlenecek. Çekim başlamaz.</p>
           <ul>{hedefler.map((t) => <li key={t}>{t} ({KARAR_ADI[kararlar.get(t) ?? ''] ?? kararlar.get(t)}) → RED</li>)}</ul>
           <button type="button" className="akis-dugme akis-dugme-kucuk akis-dugme-ana" disabled={ilerleme !== null} onClick={() => { void onayla(); }}>Onayla</button>
-          <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => setSoruluyor(false)}>Vazgeç</button>
+          <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => { notify(null); setSoruluyor(false); }}>Vazgeç</button>
         </div>
       )}
     </div>
