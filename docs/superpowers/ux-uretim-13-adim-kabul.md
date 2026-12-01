@@ -69,3 +69,24 @@ Son otomatik doğrulama (`74567bc` üstünde): `tsc --noEmit` temiz; vitest 118 
 5. Look DNA kilidini açma ucu eklensin mi? Varsayılan: **eklenmez**.
 6. Plan niyet kartları Senaryo'ya taşınsın mı? Varsayılan: **Storyboard'da kalır**.
 7. `dist` derlemesi ve 8742 yeniden başlatma zamanı (iş kuyruğu boşken; yeni uçlar ve yeni ön yüz bunu bekliyor).
+
+## Canlı doğrulama (denetleyici, 01.12.2026 akşam)
+
+Yöntem: tarayıcıda, salt okunur; hiçbir yazma düğmesine tıklanmadı, hiçbir iş başlatılmadı. Gezinme boyunca giden GET dışı istekler sayıldı.
+
+| Kontrol | Nerede | Sonuç |
+|---|---|---|
+| 13 adım + K1 + K2, üç filmde tek tek açıldı (amat, sektor-09, allplan-2027; 45 açılış) | 5173, `375c707` | Hata metni yok, üç kolon var, yatay taşma yok |
+| Gezinme sırasında yazma isteği | 5173 ve 8742 | 0 |
+| Şerit: 4 faz, 15 düğüm; tamamlanan faz daralıyor (sektor-09 "PRODÜKSİYON ✓ 3/3") | 5173 | Geçti |
+| KİLİT 1: kayıt durumu, not kutusu, not boşken "Ön prodüksiyonu onayla" kapalı | 5173 ve 8742 | Geçti |
+| Alt eylem "Onayla → 7 Çekim" yalnız odağı not kutusuna taşıyor | 5173 | Geçti (odak TEXTAREA, istek yok) |
+| KİLİT 2: picture lock metni ve kapsadığı adımlar | 5173 | Geçti |
+| Müzik sırası anahtarı Brief'te görünüyor | 5173 | Geçti (tıklanmadı) |
+| Eski adresler: `besteci` → skor, `lisans` → teslim, `akis` → akis2 | 8742 | Geçti |
+| Plan çekmecesi: gerçek pencere (modal), üst çubuk altında tıklanamıyor, Esc odağı geri veriyor | 5173 (Faz 1-2 turu) | Geçti |
+| Kurgu sağ kolonu: "21 klip · 58.5 sn" | 5173 | Geçti |
+| Konsol hatası | 8742 | Yok |
+| Canlı sunucu yeni derlemeyle | 8742, `dist` `375c707` | Yeni tasarım ve yeni arka uç uçları çalışıyor |
+
+Canlıda SINANMAYANLAR (gerçek filme yazardı): onay verme ve kaldırma düğmeleri, "Evet, kaldır" onayları, müzik sırası anahtarı, "Yeniden çek" ve "Ek çekim iste", her türlü iş başlatma. Bunlar birim testleriyle doğrulandı. 640 piksel genişlik bu son turda yeniden ölçülmedi (Faz 1-2 turunda ve testlerde doğrulandı).
