@@ -52,11 +52,11 @@ button.ghost{border-color:transparent;text-decoration:underline;padding:4px 6px}
 .d-done{color:var(--ok)} .d-now{color:var(--now)} .d-stale{color:var(--stale)} .d-wait{color:var(--wait)}
 
 /* adim basligi: ust menunun hemen altinda, tek satir, uc sutun */
-.head{display:grid;grid-template-columns:190px minmax(0,1fr) auto;gap:4px 20px;align-items:baseline;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
-.head .eyebrow{margin:0}
-.head .ttl{font-size:22px;font-weight:600;line-height:1.2;margin:0;text-align:right}
+.head{display:grid;grid-template-columns:minmax(150px,auto) minmax(0,1fr) auto;gap:4px 24px;align-items:baseline;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+.head .eyebrow{margin:0;text-align:right;white-space:nowrap}
+.head .ttl{font-size:22px;font-weight:600;line-height:1.2;margin:0;white-space:nowrap}
 .head .why{margin:0;max-width:none;font-size:15px}
-@media (max-width:760px){.head{grid-template-columns:1fr}.head .ttl{text-align:left}}
+@media (max-width:760px){.head{grid-template-columns:1fr}.head .eyebrow{text-align:left}}
 
 /* orta calisma alani: tum alani kullanir, kendi icinde kayar */
 .work{overflow-y:auto;padding:18px 24px 24px;min-width:0;animation:in .2s ease-out}
@@ -236,7 +236,7 @@ function ciz(){
   else if(d==='done') ust=`<div class="banner info">Bu adım yapıldı. Düzenlerseniz sonraki adımlar "eskimiş" olur, silinmez.</div>`;
   const W=document.getElementById('work');
   W.style.animation='none'; void W.offsetWidth; W.style.animation='';
-  document.getElementById('head').innerHTML=`<p class="eyebrow">${d==='now'?'Şimdi':d==='stale'?'Eskimiş':d==='done'?'Yapıldı':'Sırada'} · adım ${cur+1}/${ADIM.length}</p><p class="why">${a.neden}</p><h2 class="ttl">${a.ad}</h2>`;
+  document.getElementById('head').innerHTML=`<h2 class="ttl">${a.ad}</h2><p class="why">${a.neden}</p><p class="eyebrow">${d==='now'?'Şimdi':d==='stale'?'Eskimiş':d==='done'?'Yapıldı':'Sırada'} · adım ${cur+1}/${ADIM.length}</p>`;
   W.innerHTML=`<div class="relbar" id="relbar"></div>${ust}${icerik(cur)}`;
   W.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{secSahne=+x.dataset.s;ciz();});
   W.scrollTop=0;
