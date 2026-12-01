@@ -10,19 +10,23 @@ interface Props {
   onOnayOdak?: () => void;
 }
 
-/** Tek alt eylem: solda "← Geri", gerekirse "Şimdiki adıma dön", sağda tek ana düğme (devre dışıysa nedeni yanında). */
+/** Tek alt eylem: solda "← Geri", gerekirse "Şimdiki/Sıradaki adıma dön", sağda tek ana düğme (neden ya da not yanında). */
 export function AdimEylemi({ tanim, geri, donus, onSec, onOnayOdak }: Props) {
   const nedenId = useId();
   const tikla = () => {
     if (tanim.tur === 'onay') { onOnayOdak?.(); return; }
     if (tanim.hedefId) onSec(tanim.hedefId);
   };
-  const nedenGoster = tanim.devreDisi && tanim.neden;
+  const nedenGoster = Boolean(tanim.neden);
   return (
     <footer className="akis-aksiyon akis-uk-alt" data-testid="akis-adim-eylemi">
       {geri && <button type="button" className="akis-dugme" onClick={() => onSec(geri.id)}>← Geri: {geri.ad}</button>}
       <span className="akis-bosluk" />
-      {donus && <button type="button" className="akis-dugme" onClick={() => onSec(donus.id)}>Şimdiki adıma dön: {donus.ad}</button>}
+      {donus && (
+        <button type="button" className="akis-dugme" onClick={() => onSec(donus.id)}>
+          {donus.sirada ? 'Sıradaki' : 'Şimdiki'} adıma dön: {donus.ad}
+        </button>
+      )}
       {nedenGoster && <span id={nedenId} className="akis-uk-neden">{tanim.neden}</span>}
       <button type="button" className="akis-dugme akis-dugme-ana" disabled={tanim.devreDisi}
         aria-describedby={nedenGoster ? nedenId : undefined} onClick={tikla}>{tanim.metin}</button>

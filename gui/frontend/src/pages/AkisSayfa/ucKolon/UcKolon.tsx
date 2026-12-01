@@ -26,17 +26,16 @@ interface YanProps {
   kisa: string;
   acik: boolean;
   onDegis: () => void;
-  durumlar?: KolonDurumlari;
   children: ReactNode;
 }
 
 function DurumSatiri({ durumlar }: { durumlar?: KolonDurumlari }) {
   if (!durumlar) return null;
-  if (durumlar.yukleniyor) return <p className="akis-uk-durum" role="status">Yükleniyor…</p>;
+  if (durumlar.yukleniyor) return <p className="akis-uk-durum" role="status">Yan kolonlar yükleniyor…</p>;
   if (!durumlar.hata) return null;
   return (
     <p className="akis-uk-durum akis-uk-hata" role="alert">
-      <span>Okunamadı: {durumlar.hata}</span>
+      <span>Yan kolon verisi okunamadı: {durumlar.hata}</span>
       {durumlar.yenidenDene && (
         <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={durumlar.yenidenDene}>Yeniden dene</button>
       )}
@@ -44,8 +43,12 @@ function DurumSatiri({ durumlar }: { durumlar?: KolonDurumlari }) {
   );
 }
 
+function durumGorunur(d?: KolonDurumlari): boolean {
+  return Boolean(d && (d.yukleniyor || d.hata));
+}
+
 /** Yan kolon: başlık + daralt düğmesi; daraltılınca 32 px dikey ray, içerik `hidden`. */
-function YanKolon({ taraf, baslik, kisa, acik, onDegis, durumlar, children }: YanProps) {
+function YanKolon({ taraf, baslik, kisa, acik, onDegis, children }: YanProps) {
   const id = useId();
   const icerikId = `${id}-icerik`;
   return (
@@ -60,7 +63,6 @@ function YanKolon({ taraf, baslik, kisa, acik, onDegis, durumlar, children }: Ya
         </button>
       </div>
       <div id={icerikId} className="akis-uk-icerik" hidden={!acik}>
-        <DurumSatiri durumlar={durumlar} />
         {children}
       </div>
     </aside>
@@ -77,11 +79,14 @@ export function UcKolon({ adimAd, sonrakiAd, sol, orta, sag, eylem, durumlar, us
   const sinif = `akis-uk${solAcik ? '' : ' sol-kapali'}${sagAcik ? '' : ' sag-kapali'}`;
   return (
     <div className="akis-uk-kabuk">
-      {ust && <div className="akis-uk-ust">{ust}</div>}
+      {/* Yükleniyor/hata tek satırda: iki yan kolon için bir kez duyurulur, kolon daraltılsa da görünür. */}
+      {(ust || durumGorunur(durumlar)) && (
+        <div className="akis-uk-ust">{ust}<DurumSatiri durumlar={durumlar} /></div>
+      )}
       <div className={sinif}>
-        <YanKolon taraf="sol" baslik="Önceki adımdan gelen" kisa="Gelen" acik={solAcik} onDegis={solDegis} durumlar={durumlar}>{sol}</YanKolon>
+        <YanKolon taraf="sol" baslik="Önceki adımdan gelen" kisa="Gelen" acik={solAcik} onDegis={solDegis}>{sol}</YanKolon>
         <section className="akis-uk-orta" aria-label={`${adimAd}: bu adımın işi`}>{orta}</section>
-        <YanKolon taraf="sag" baslik={sagBaslik} kisa="Giden" acik={sagAcik} onDegis={sagDegis} durumlar={durumlar}>{sag}</YanKolon>
+        <YanKolon taraf="sag" baslik={sagBaslik} kisa="Giden" acik={sagAcik} onDegis={sagDegis}>{sag}</YanKolon>
       </div>
       <div className="akis-uk-eylem">{eylem}</div>
     </div>

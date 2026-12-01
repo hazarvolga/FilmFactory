@@ -44,4 +44,15 @@ describe('AdimEylemi', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Film teslime hazır' }));
     expect(onSec).not.toHaveBeenCalled();
   });
+
+  it('dönüş hedefi sıradaki üretim adımıysa "Sıradaki adıma dön"', () => {
+    render(<AdimEylemi tanim={DEVAM} geri={null} donus={{ id: 'uretim:ses', ad: 'Ses & Miks', sirada: true }} onSec={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Sıradaki adıma dön: Ses & Miks' })).toBeInTheDocument();
+  });
+
+  it('engel olmayan not da düğmenin yanında yazar', () => {
+    render(<AdimEylemi tanim={{ ...DEVAM, neden: 'Take sayısı okunamadı' }} geri={null} donus={null} onSec={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Devam → 8 Dailies' })).toBeEnabled();
+    expect(screen.getByText('Take sayısı okunamadı')).toBeVisible();
+  });
 });

@@ -3,7 +3,7 @@ import type { ProjectState, TelemetryData } from '../../types';
 import { URETIM_SEKMELERI } from './adimModeli';
 import { AkisHataSiniri } from './AkisHataSiniri';
 import type { AdimBag } from './ucKolon/kolonTipleri';
-import { UretimKolonlari } from './ucKolon/UretimKolonlari';
+import { UretimKolonlari, type PlanAc } from './ucKolon/UretimKolonlari';
 
 // Üretim ekranlarının kendisi (yeniden yazım değil, gömme).
 const StoryboardView = lazy(() => import('../../components/StoryboardView').then((m) => ({ default: m.StoryboardView })));
@@ -26,10 +26,11 @@ export interface UretimIcerigiProps {
   cekimSecimi?: { planlar: string[]; n: number };
   /** Yan kolon ve alt eylem gezinmesi (birleşik adım kimliği). */
   onSec?: (id: string) => void;
-  onPlan?: (planId: string, acan: HTMLElement | null, planlar: string[]) => void;
+  onPlan?: PlanAc;
   onCekimSecimi?: (planlar: string[]) => void;
   geri?: AdimBag | null;
   donus?: AdimBag | null;
+  ileri?: AdimBag | null;
   /** Ortanın üstündeki araç satırı (plan seçici); planlar `GET /storyboard`'dan. */
   planSecici?: (planlar: string[]) => ReactNode;
 }
@@ -72,8 +73,8 @@ export function UretimIcerigi(props: UretimIcerigiProps) {
     <div className="akis-uretim-icerigi" data-sekme={props.sekme}>
       <UretimKolonlari slug={props.slug} sekme={props.sekme} refreshTick={props.refreshTick} orta={orta}
         onSec={props.onSec ?? YOK} onPlan={props.onPlan} onCekimSecimi={props.onCekimSecimi ?? YOK}
-        geri={props.geri} donus={props.donus}
-        ust={planSecici ? (v) => planSecici((v.storyboard?.shots ?? []).map((s) => s.id)) : undefined} />
+        geri={props.geri} donus={props.donus} ileri={props.ileri} bolge={props.projectState?.territory}
+        ust={planSecici} />
     </div>
   );
 }

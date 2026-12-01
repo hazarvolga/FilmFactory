@@ -41,9 +41,10 @@ describe('UcKolon', () => {
     expect(screen.getByRole('complementary', { name: 'Son adım' })).toBeInTheDocument();
   });
 
-  it('yükleniyor ve hata durumları yan kolonlarda görünür, orta etkilenmez', () => {
+  it('hata tek satırda bir kez duyurulur, orta etkilenmez', () => {
     ciz('8 Dailies', { yukleniyor: false, hata: 'ağ yok' });
-    expect(screen.getAllByText('Okunamadı: ağ yok')).toHaveLength(2);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Yan kolon verisi okunamadı: ağ yok');
     expect(screen.getByText('orta içerik')).toBeInTheDocument();
   });
 });
@@ -74,5 +75,12 @@ describe('KolonListesi', () => {
     expect(screen.queryByRole('button', { name: /Çekmecede aç/ })).toBeNull();
     rerender(<KolonListesi icerik={{ ...icerik, satirlar: [] }} />);
     expect(screen.getByText('Bu adımdan henüz çıktı yok')).toBeInTheDocument();
+  });
+
+  it('boşken hedef varsa "Git" düğmesi', async () => {
+    const onAdim = vi.fn();
+    render(<KolonListesi icerik={{ ...icerik, satirlar: [], bosHedef: { id: 'uretim:storyboard', ad: 'Niyet & Storyboard' } }} onAdim={onAdim} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Niyet & Storyboard adımına git' }));
+    expect(onAdim).toHaveBeenCalledWith('uretim:storyboard');
   });
 });

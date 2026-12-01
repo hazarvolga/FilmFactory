@@ -19,6 +19,8 @@ export interface KolonIcerigi {
   satirlar: KolonSatiri[];
   /** Satır yokken gösterilen metin. */
   bos: string;
+  /** Satır yokken "<ad>'a git" düğmesinin hedefi (spec §14). */
+  bosHedef?: AdimBag;
 }
 
 export interface AdimEylemTanimi {
@@ -33,10 +35,24 @@ export interface KolonTanimi {
   sol: KolonIcerigi;
   sag: KolonIcerigi;
   eylem: AdimEylemTanimi;
+  /** Sol kolonun altında Çekim'in plan seçimine yazan düğme (iş başlatmaz). */
+  secim?: { metin: string; planlar: string[] };
 }
 
 /** Alt eylemdeki "Geri" ve "Şimdiki adıma dön" hedefi. */
 export interface AdimBag {
   id: string;
   ad: string;
+  /** Dönüş hedefi hazırlık `simdi`si değil, ilk "sıradaki" üretim adımıysa (metin "Sıradaki adıma dön"). */
+  sirada?: boolean;
+}
+
+/** Kolon tanımı işlevlerinin veri dışı girdisi: sayfanın sonraki adımı ve kaynak okuma hataları. */
+export interface KolonBaglami {
+  /** Sayfanın birleşik listesinde bir sonraki adım; yoksa son adım. */
+  ileri: AdimBag | null;
+  /** Kaynak kimliği → okuma hatası (kaynak okunamadıysa veri "bilinmiyor"dur, engel sayılmaz). */
+  hatalar: Partial<Record<string, string>>;
+  /** Filmin gösterim bölgesi (`projectState.territory`). */
+  bolge?: string[];
 }

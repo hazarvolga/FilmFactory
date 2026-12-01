@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseHash } from '../../hooks/useRoute';
 import { FilmWorkspace } from '../FilmWorkspace';
 import { AkisSayfaGorunumu, durumImzasi } from './index';
+import { dialogSahtesiKur, esc } from '../../test/dialogSahte';
 
 // Gömülen üretim ekranları hafif sahtelerle değiştirilir; aldıkları prop'lar kaydedilir.
 const { aracProplari } = vi.hoisted(() => ({ aracProplari: {} as Record<string, Record<string, unknown>[]> }));
@@ -978,7 +979,8 @@ describe('Üretim adımları tek sayfada', () => {
     expect(screen.getByTestId('akis-aksiyon')).toBeInTheDocument();
   });
 
-  it('plan çekmecesi Çekim sol kolonundan açılır: sayfa inert, Esc odağı geri verir, "Çekim\'de seç" seçimi yazar ve iş başlatmaz', async () => {
+  it('plan çekmecesi Çekim sol kolonundan açılır: yerel modal, Esc odağı geri verir, "Çekim\'de seç" seçimi yazar ve iş başlatmaz', async () => {
+    const { showModal } = dialogSahtesiKur();
     const sb = { shots: [{ id: 'sc01_sh01', keyframe: null, engine: 'h3' }, { id: 'sc01_sh02', keyframe: 'k.png', engine: 'h3' }] };
     const f = stub((url) => ({ govde: url.endsWith('/storyboard') ? sb : url.endsWith('/dailies') ? { groups: [] } : SAYFA }));
     const { container } = render(<AkisSayfaGorunumu slug="f" />);
@@ -987,12 +989,12 @@ describe('Üretim adımları tek sayfada', () => {
     const ac = await within(sol).findByRole('button', { name: 'Çekmecede aç: sc01_sh01' });
     await userEvent.click(ac);
     const d = await screen.findByRole('dialog', { name: /Plan sc01_sh01/ });
-    expect(container.querySelector('.akis-sayfa')).toHaveAttribute('inert');
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.akis-sayfa')).not.toHaveAttribute('inert');
     await userEvent.keyboard('{ArrowRight}');
     expect(within(d).getByRole('heading', { name: 'Plan sc01_sh02' })).toBeInTheDocument();
-    await userEvent.keyboard('{Escape}');
+    esc(d);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(container.querySelector('.akis-sayfa')).not.toHaveAttribute('inert');
     await waitFor(() => expect(document.activeElement).toBe(ac));
     aracProplari.CekimKuyrukView = [];
     await userEvent.click(ac);
@@ -1000,6 +1002,54 @@ describe('Üretim adımları tek sayfada', () => {
     await waitFor(() => expect(aracProplari.CekimKuyrukView.at(-1)?.disSecim).toEqual({ planlar: ['sc01_sh01'], n: 1 }));
     expect(degistirenler(f)).toHaveLength(0);
     expect(f.mock.calls.some(([u]) => String(u).includes('/shoot/'))).toBe(false);
+  });
+
+  describe('Çekim seçimi ve çekmece yaşam döngüsü', () => {
+    const sb = { shots: [{ id: 'sc01_sh01', keyframe: null, engine: 'h3' }, { id: 'sc01_sh02', keyframe: 'k.png', engine: 'h3' }] };
+    const govde = (url: string) => ({ govde: url.endsWith('/storyboard') ? sb : url.endsWith('/dailies') ? { groups: [] } : SAYFA });
+    const cekmecedenSec = async () => {
+      const sol = await screen.findByRole('complementary', { name: 'Önceki adımdan gelen' });
+      await userEvent.click(await within(sol).findByRole('button', { name: 'Çekmecede aç: sc01_sh01' }));
+      await userEvent.click(await screen.findByRole('button', { name: "Çekim'de seç" }));
+    };
+
+    it('Çekim\'den çıkıp dönünce eski seçim yeniden yazılmaz; tekrar istek yine "değişti" sayılır', async () => {
+      dialogSahtesiKur();
+      stub(govde);
+      render(<AkisSayfaGorunumu slug="f" />);
+      const nav = await menu();
+      await userEvent.click(within(nav).getByRole('button', { name: /^Çekim/ }));
+      await cekmecedenSec();
+      await waitFor(() => expect(aracProplari.CekimKuyrukView.at(-1)?.disSecim).toEqual({ planlar: ['sc01_sh01'], n: 1 }));
+      await cekmecedenSec();
+      await waitFor(() => expect(aracProplari.CekimKuyrukView.at(-1)?.disSecim).toEqual({ planlar: ['sc01_sh01'], n: 2 }));
+      await userEvent.click(within(nav).getByRole('button', { name: /^Dailies/ }));
+      aracProplari.CekimKuyrukView = [];
+      await userEvent.click(within(nav).getByRole('button', { name: /^Çekim/ }));
+      await screen.findByTestId('arac-CekimKuyrukView');
+      expect(aracProplari.CekimKuyrukView.at(-1)?.disSecim).toBeUndefined();
+    });
+
+    it('adres geri/ileri ile değişince çekmece kapanır, odak body\'ye düşmez', async () => {
+      dialogSahtesiKur();
+      stub(govde);
+      const { rerender } = render(<AkisSayfaGorunumu slug="f" adres="cekim" onAdres={vi.fn()} />);
+      const sol = await screen.findByRole('complementary', { name: 'Önceki adımdan gelen' });
+      await userEvent.click(await within(sol).findByRole('button', { name: 'Çekmecede aç: sc01_sh01' }));
+      expect(await screen.findByRole('dialog')).toBeInTheDocument();
+      rerender(<AkisSayfaGorunumu slug="f" adres="dailies" onAdres={vi.fn()} />);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    });
+
+    it('rehber bitmişken Çekim\'in alt eyleminde "Sıradaki adıma dön"', async () => {
+      const HEPSI_ = { ...SAYFA, simdi: null, yapilan: 8, adimlar: SAYFA.adimlar.map((a) => ({ ...a, durum: 'yapildi', onay: false })) };
+      stub((url) => (url.endsWith('/akis-sayfa') || !url.includes('/projects/f/') ? { govde: HEPSI_ } : govde(url)));
+      render(<AkisSayfaGorunumu slug="f" projectState={{ gui_stages: evreler({ storyboard: 'TAMAM', besteci: 'TAMAM', ses: 'SIRADAKI' }) } as never} />);
+      await userEvent.click(within(await menu()).getByRole('button', { name: /^Çekim/ }));
+      const eylem = await screen.findByTestId('akis-adim-eylemi');
+      expect(within(eylem).getByRole('button', { name: 'Sıradaki adıma dön: Ses & Miks' })).toBeInTheDocument();
+    });
   });
 
   it('FilmWorkspace akis2: Çekim adımı projectState, telemetry ve onJobStarted\'ı eski sekmedeki gibi alır', async () => {

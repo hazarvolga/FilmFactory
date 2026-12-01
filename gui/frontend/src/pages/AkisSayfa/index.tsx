@@ -18,7 +18,7 @@ import { useAdresSecimi, type AdresYaz } from './useAdres';
 import { kolonluSekme } from './ucKolon/UretimKolonlari';
 import { PlanCekmecesi } from './cekmece/PlanCekmecesi';
 import { PlanSecici } from './cekmece/PlanSecici';
-import { usePlanCekmecesi } from './cekmece/usePlanCekmecesi';
+import { CEKIM_ADIMI, useUretimDuzeni } from './ucKolon/useUretimDuzeni';
 import type { ProjectState, TelemetryData } from '../../types';
 import './akisSayfa.css';
 
@@ -77,10 +77,11 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
   const { adimlar, seciliId, setSecili, secimBekliyor } = useAdimSecimi(slug, veri, projectState?.gui_stages, projectState === null);
   useAdresSecimi({ slug, veri, adimlar, adres, setSecili, onAdres });
   const [tekrarDeniyor, setTekrarDeniyor] = useState(false);
-  // Çekim'in plan seçimine dışarıdan yazım: her istek `n`'i artırır (CekimKuyrukView `disSecim`).
-  const cekmece = usePlanCekmecesi();
-  const [cekimSecimi, setCekimSecimi] = useState<{ planlar: string[]; n: number } | undefined>(undefined);
-  useEffect(() => { setTekrarDeniyor(false); setCekimSecimi(undefined); }, [slug]);
+  // Plan çekmecesi ve Çekim plan seçimi; çekmece kapanınca açan öğe yoksa odak kaydırma alanına döner.
+  const kaydirmaRef = useRef<HTMLDivElement | null>(null);
+  const duzen = useUretimDuzeni(seciliId, kaydirmaRef);
+  const { cekmece } = duzen;
+  useEffect(() => { setTekrarDeniyor(false); }, [slug]);
   const kirliBildir = (k: boolean) => { setKirli(k); onKirli(k); };
 
   useCanliYenileme(isCalisiyor, refreshTick, yenile);
@@ -159,20 +160,23 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
   };
   pilotGitRef.current = pilotGit;
 
-  /** Planları Çekim'in plan seçimine yazar (iş başlatmaz); Çekim seçili değilse onu seçer. */
+  /** Planları Çekim'in plan seçimine yazar (iş başlatmaz); Çekim'i aynı işleyicide seçer (seçim temizlenmesin). */
   const cekimdeSec = (planlar: string[]) => {
-    setCekimSecimi((o) => ({ planlar, n: (o?.n ?? 0) + 1 }));
-    if (adim.id !== 'uretim:cekim' && adimlar.some((a) => a.id === 'uretim:cekim')) sec('uretim:cekim');
+    if (!adimlar.some((a) => a.id === CEKIM_ADIMI)) return;
+    duzen.cekimSecimiYaz(planlar);
+    if (adim.id !== CEKIM_ADIMI) sec(CEKIM_ADIMI);
   };
   const onceki = adimlar[sira - 1] ?? null;
+  const sonraki = adimlar[sira + 1] ?? null;
   const kolonlu = adim.uretim ? kolonluSekme(adim.uretim.sekme) : false;
   const kolon = {
-    cekimSecimi, onSec: sec, onCekimSecimi: cekimdeSec,
-    geri: onceki ? { id: onceki.id, ad: onceki.ad } : null, donus: donus ? { id: donus.id, ad: donus.ad } : null,
+    cekimSecimi: duzen.cekimSecimi, onSec: sec, onCekimSecimi: cekimdeSec,
+    geri: onceki ? { id: onceki.id, ad: onceki.ad } : null,
+    donus: donus ? { id: donus.id, ad: donus.ad, sirada: donus.sirada } : null,
+    ileri: sonraki ? { id: sonraki.id, ad: sonraki.ad } : null,
     onPlan: cekmece.ac,
     planSecici: (planlar: string[]) => <PlanSecici planlar={planlar} onSec={(id, acan) => cekmece.ac(id, acan, planlar)} />,
   };
-  const cekmeceAcik = cekmece.planId !== null;
 
   /** PUT sonucu yalnız istek başladığındaki film hâlâ açıksa uygulanır (s = istekten önce yakalanan slug). */
   const kilitSonrasi = async (s: string, yeni: AkisSayfa) => {
@@ -201,51 +205,49 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
   };
 
   return (
-    <>
-      {/* Çekmece açıkken sayfanın geri kalanı `inert`: odak çekmecede kalır (gizli bağlı BriefView örnekleri yeniden bağlanmaz). */}
-      <div className="akis-sayfa" inert={cekmeceAcik}>
-        <UstCubuk simdiAd={simdi?.ad ?? null} baslik={projectState?.title || slug}
-          bicim={filmBicimi(projectState)} bolge={filmBolge(projectState)} gpu={filmGpu(projectState)}
-          onDurumYenile={onDurumYenile} durumYenileniyor={durumYenileniyor} onFinderAc={onFinderAc}
-          pilotGoster={pilotGoster} onPilotGosterDegis={onPilotGosterDegis} />
-        <AdimMenusu adimlar={adimlar} seciliId={adim.id} onSec={sec} />
-        {pilotGoster && pilot && (
-          <div className="akis-pilot">
-            <AkisHataSiniri baslik="Otomatik pilot çubuğu"><PilotAlani uret={pilot} onNavigate={pilotGitKararli} /></AkisHataSiniri>
+    <div className="akis-sayfa">
+      <UstCubuk simdiAd={simdi?.ad ?? null} baslik={projectState?.title || slug}
+        bicim={filmBicimi(projectState)} bolge={filmBolge(projectState)} gpu={filmGpu(projectState)}
+        onDurumYenile={onDurumYenile} durumYenileniyor={durumYenileniyor} onFinderAc={onFinderAc}
+        pilotGoster={pilotGoster} onPilotGosterDegis={onPilotGosterDegis} />
+      <AdimMenusu adimlar={adimlar} seciliId={adim.id} onSec={sec} />
+      {pilotGoster && pilot && (
+        <div className="akis-pilot">
+          <AkisHataSiniri baslik="Otomatik pilot çubuğu"><PilotAlani uret={pilot} onNavigate={pilotGitKararli} /></AkisHataSiniri>
+        </div>
+      )}
+      <BaslikSatiri adim={adim} sira={sira + 1} toplam={adimlar.length} simdiMi={adim.id === veri.simdi} />
+      <div className="akis-kaydirma" ref={kaydirmaRef} tabIndex={-1}>
+        {hazirlik && durumDegisti && gelen && (
+          <div className="akis-serit s-eskimis akis-durum-degisti" role="status" data-testid="akis-durum-degisti">
+            <p>Durum değişti.</p>
+            <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => goster(gelen)}>Yenile</button>
           </div>
         )}
-        <BaslikSatiri adim={adim} sira={sira + 1} toplam={adimlar.length} simdiMi={adim.id === veri.simdi} />
-        <div className="akis-kaydirma">
-          {hazirlik && durumDegisti && gelen && (
-            <div className="akis-serit s-eskimis akis-durum-degisti" role="status" data-testid="akis-durum-degisti">
-              <p>Durum değişti.</p>
-              <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => goster(gelen)}>Yenile</button>
-            </div>
-          )}
-          {hata && (
-            <p className="akis-serit s-eskimis" role="alert">Güncel durum alınamadı: {hata}. Son bilinen durum gösteriliyor.</p>
-          )}
-          {secimBekliyor ? <main className="akis-calisma"><p role="status">Yükleniyor…</p></main> : (
-            <CalismaAlani slug={slug} adim={adim} simdi={simdi} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
-              notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }} onAracaGit={aracaGit}
-              projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} kolon={kolon} />)}
-        </div>
-        {yonlendirme && <YonlendirmeSeridi {...yonlendirme} onGeriDon={sec} />}
-        {/* Üç kolonlu adımda tek alt eylem kabuğun içindedir (AdimEylemi); bu çubuk çizilmez. */}
-        {!kolonlu && (
-          <AksiyonCubugu onceki={onceki} sonraki={adimlar[sira + 1] ?? null}
-            donus={donus} onSec={sec} ana={ana} hazirlikSecili={hazirlik} />
+        {hata && (
+          <p className="akis-serit s-eskimis" role="alert">Güncel durum alınamadı: {hata}. Son bilinen durum gösteriliyor.</p>
         )}
+        {secimBekliyor ? <main className="akis-calisma"><p role="status">Yükleniyor…</p></main> : (
+          <CalismaAlani slug={slug} adim={adim} simdi={simdi} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
+            notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }} onAracaGit={aracaGit}
+            projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} kolon={kolon} />)}
       </div>
+      {yonlendirme && <YonlendirmeSeridi {...yonlendirme} onGeriDon={sec} />}
+      {/* Üç kolonlu adımda tek alt eylem kabuğun içindedir (AdimEylemi); bu çubuk çizilmez. */}
+      {!kolonlu && (
+        <AksiyonCubugu onceki={onceki} sonraki={sonraki}
+          donus={donus} onSec={sec} ana={ana} hazirlikSecili={hazirlik} />
+      )}
+      {/* Yerel modal <dialog>: üst katmanda açılır, sayfanın geri kalanını tarayıcı kilitler (elle `inert` yok). */}
       {cekmece.planId !== null && (
         <AkisHataSiniri baslik="Plan çekmecesi" sifirla={cekmece.planId}>
-          <PlanCekmecesi slug={slug} planId={cekmece.planId} planlar={cekmece.planlar} refreshTick={refreshTick}
-            onKapat={cekmece.kapat} onGezin={(yon) => cekmece.sonraki(cekmece.planlar, yon)}
+          <PlanCekmecesi slug={slug} planId={cekmece.planId} planlar={cekmece.planlar} refreshTick={refreshTick + duzen.ekTick}
+            onbellek={cekmece.onbellek} onKapat={cekmece.kapat} onGezin={(yon) => cekmece.sonraki(cekmece.planlar, yon)}
             onAdim={(id) => { cekmece.kapat(); sec(id); }}
             onCekimdeSec={(id) => { cekmece.kapat(); cekimdeSec([id]); }}
             notify={notify} onJobStarted={onJobStarted} />
         </AkisHataSiniri>
       )}
-    </>
+    </div>
   );
 }

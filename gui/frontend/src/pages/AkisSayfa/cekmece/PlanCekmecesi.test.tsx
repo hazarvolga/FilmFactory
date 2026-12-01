@@ -3,12 +3,17 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { apiFetch, duzenleProplari } = vi.hoisted(() => ({ apiFetch: vi.fn(), duzenleProplari: [] as Record<string, unknown>[] }));
+const { apiFetch, duzenleProplari, cokert } = vi.hoisted(() => ({ apiFetch: vi.fn(), duzenleProplari: [] as Record<string, unknown>[], cokert: { evet: false } }));
 vi.mock('../../../api', () => ({ apiFetch }));
 vi.mock('./PlanDuzenle', async () => {
   const { createElement } = await import('react');
   return { PlanDuzenle: (p: Record<string, unknown>) => { duzenleProplari.push(p); return createElement('div', { 'data-testid': 'plan-duzenle' }, 'düzenle'); } };
 });
+vi.mock('./planSatirlari', async (asil) => {
+  const m = await asil<typeof import('./planSatirlari')>();
+  return { ...m, planSatirlari: (...a: Parameters<typeof m.planSatirlari>) => { if (cokert.evet) throw new Error('bozuk veri'); return m.planSatirlari(...a); } };
+});
+import { dialogSahtesiKur, esc } from '../../../test/dialogSahte';
 
 import { PlanCekmecesi } from './PlanCekmecesi';
 import { usePlanCekmecesi } from './usePlanCekmecesi';
@@ -25,16 +30,22 @@ function kur(ek: Partial<Parameters<typeof PlanCekmecesi>[0]> = {}) {
 }
 
 describe('PlanCekmecesi', () => {
+  let sahte: ReturnType<typeof dialogSahtesiKur>;
   beforeEach(() => {
+    sahte = dialogSahtesiKur();
+    cokert.evet = false;
     apiFetch.mockReset();
     duzenleProplari.length = 0;
     apiFetch.mockImplementation(async (url: string) => (url.endsWith('/storyboard') ? SB : {}));
   });
 
-  it('etiketli modal pencere; satırlar ve yalnız GET istekleri', async () => {
+  it('yerel modal dialog (showModal: üst katman, arka plan erişilmez); satırlar ve yalnız GET istekleri', async () => {
     kur();
     const d = screen.getByRole('dialog', { name: /Plan sc01_sh01/ });
-    expect(d).toHaveAttribute('aria-modal', 'true');
+    expect(d.tagName).toBe('DIALOG');
+    expect(sahte.showModal).toHaveBeenCalledTimes(1);
+    expect(d).toHaveAttribute('open');
+    expect(d).toContainElement(document.activeElement as HTMLElement);
     expect(await screen.findByText('5 Storyboard')).toBeInTheDocument();
     for (const [, init] of apiFetch.mock.calls) expect(init).toBeUndefined();
   });
@@ -45,8 +56,29 @@ describe('PlanCekmecesi', () => {
     expect(p.onGezin).toHaveBeenCalledWith(1);
     await userEvent.keyboard('{ArrowLeft}');
     expect(p.onGezin).toHaveBeenCalledWith(-1);
-    await userEvent.keyboard('{Escape}');
+    esc(screen.getByRole('dialog'));
     expect(p.onKapat).toHaveBeenCalledTimes(1);
+  });
+
+  it('gövde çökerse başlık ve Kapat çalışır, "Yeniden dene" görünür', async () => {
+    cokert.evet = true;
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const p = kur();
+    expect(await screen.findByText(/Plan çekmecesinin içeriği açılamadı: bozuk veri/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    expect(p.onKapat).toHaveBeenCalledTimes(1);
+    esc(screen.getByRole('dialog'));
+    expect(p.onKapat).toHaveBeenCalledTimes(2);
+    err.mockRestore();
+  });
+
+  it('önbellekteki kaynaklar yeniden çekilmez', async () => {
+    kur({ onbellek: { storyboard: SB as never, dailies: { groups: [] } as never } });
+    expect(await screen.findByText('5 Storyboard')).toBeInTheDocument();
+    const yollar = apiFetch.mock.calls.map(([u]) => String(u));
+    expect(yollar.some((u) => u.endsWith('/storyboard') || u.endsWith('/dailies'))).toBe(false);
+    expect(yollar.some((u) => u.endsWith('/approvals'))).toBe(true);
   });
 
   it('"Çekim\'de seç" planı seçtirir, hiçbir yazma isteği gitmez', async () => {
@@ -61,8 +93,10 @@ describe('PlanCekmecesi', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Plan ayrıntısını düzenle' }));
     expect(screen.getByTestId('plan-duzenle')).toBeInTheDocument();
     expect(duzenleProplari.at(-1)).toMatchObject({ slug: 'f', planId: 'sc01_sh01' });
-    await userEvent.keyboard('{Escape}{ArrowRight}');
+    esc(screen.getByRole('dialog'));
+    await userEvent.keyboard('{ArrowRight}');
     expect(p.onKapat).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toContainElement(screen.getByTestId('plan-duzenle'));
     expect(p.onGezin).not.toHaveBeenCalled();
     act(() => { (duzenleProplari.at(-1)?.onKapat as () => void)(); });
     expect(screen.queryByTestId('plan-duzenle')).toBeNull();
@@ -102,6 +136,9 @@ describe('usePlanCekmecesi', () => {
     await waitFor(() => expect(document.activeElement).toBe(ac));
 
     const { result } = renderHook(() => usePlanCekmecesi());
+    act(() => { result.current.ac('b', null); });
+    act(() => { result.current.kapat(); result.current.kapat(); });
+    expect(result.current.planId).toBeNull();
     act(() => { result.current.ac('b', null); });
     act(() => { result.current.sonraki(['a', 'b', 'c'], 1); });
     expect(result.current.planId).toBe('c');

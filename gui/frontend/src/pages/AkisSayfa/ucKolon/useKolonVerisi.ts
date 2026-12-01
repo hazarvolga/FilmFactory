@@ -19,6 +19,18 @@ export interface KolonVerisi {
   intent?: IntentOverview;
 }
 
+/** Hata metinlerinde kaynak kimliği yerine görünen ad. */
+export const KAYNAK_ADLARI: Record<Kaynak, string> = {
+  storyboard: 'plan listesi', dailies: 'dailies', approvals: 'onaylar', pickup: 'pickup kuyruğu', edit: 'kurgu',
+  music: 'müzik', audio: 'ses', master: 'master', queue: 'GPU kuyruğu', intent: 'niyet kartları',
+};
+
+/** "plan listesi (ağ yok), kurgu (404)" biçiminde tek satır; hata yoksa null. */
+export function hataOzeti(hatalar: Partial<Record<Kaynak, string>>): string | null {
+  const satirlar = (Object.entries(hatalar) as [Kaynak, string][]).map(([k, m]) => `${KAYNAK_ADLARI[k] ?? k} (${m})`);
+  return satirlar.length ? satirlar.join(', ') : null;
+}
+
 export interface KolonVerisiSonucu {
   veri: KolonVerisi;
   yukleniyor: boolean;

@@ -33,12 +33,24 @@ function Satir({ s, onPlan, onAdim }: { s: KolonSatiri } & Omit<Props, 'icerik'>
   );
 }
 
+function Bos({ icerik, onAdim }: Pick<Props, 'icerik' | 'onAdim'>) {
+  const h = icerik.bosHedef;
+  return (
+    <p className="akis-uk-bos">
+      {icerik.bos}
+      {h && onAdim && (
+        <button type="button" className="akis-uk-bag akis-uk-bos-git" onClick={() => onAdim(h.id)}>{h.ad} adımına git</button>
+      )}
+    </p>
+  );
+}
+
 /** Yan kolonun salt okunur listesi: her satır bir `<li>`; gezinme düğmeleri dışında yazan eylem yok. */
 export function KolonListesi({ icerik, onPlan, onAdim }: Props) {
   return (
     <div className="akis-uk-liste">
       <h4 className="akis-uk-altbaslik">{icerik.baslik}</h4>
-      {icerik.satirlar.length === 0 ? <p className="akis-uk-bos">{icerik.bos}</p> : (
+      {icerik.satirlar.length === 0 ? <Bos icerik={icerik} onAdim={onAdim} /> : (
         <ul>
           {icerik.satirlar.map((s, i) => (
             <Fragment key={s.id}>

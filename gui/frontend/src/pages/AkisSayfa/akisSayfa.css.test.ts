@@ -56,6 +56,9 @@ describe('akisSayfa.css gömülü araçlara sızmaz', () => {
     expect(k).toMatch(/grid-template-columns:[^;]*minmax\(0,\s*1fr\)/);
     const orta = CSS.match(/\.akis-uk-orta\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(orta).toMatch(/min-width:\s*0/);
+    // auto orta kolonu kaydırma kabı yapar ve içerideki position: sticky öğeleri öldürür.
+    expect(orta).toMatch(/overflow-x:\s*clip/);
+    expect(orta).not.toMatch(/overflow(-x)?:\s*auto/);
   });
 
   it('979 px ve altında üç kolon tek kolona iner', () => {

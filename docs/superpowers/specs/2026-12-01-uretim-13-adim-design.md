@@ -203,6 +203,7 @@ Var olan (§5.5) korunur; eklenen yalnız ön yüz yolu ve bir isteğe bağlı p
 
 ### 10.1 Kabuk `UcKolon`
 - Izgara: `grid-template-columns: var(--uk-sol, 260px) minmax(0, 1fr) var(--uk-sag, 260px)`; orta kolon `min-width: 0; overflow-x: auto` (gömülü ekranın kendi genişliği sayfayı taşırmaz).
+  - Uygulama notu (Faz 1 düzeltmesi): orta kolonda `overflow-x: auto` yerine `overflow-x: clip` kullanıldı. `auto` orta kolonu kaydırma kabı yapıyor ve gömülü ekranlardaki her `position: sticky` öğeyi (Çekim `.sticky-head`, Storyboard `.storyboard-detail-pane`) öldürüyordu; `clip` taşmayı yine keser ama kaydırma kabı oluşturmaz. Yatay kayması gereken geniş bir çocuk varsa kendi `overflow-x: auto`'sunu alır.
 - Kolon başlıkları sabit: sol "Önceki adımdan gelen", sağ "Sonraki adım bunu kullanacak: <N Ad>"; bölgeler `<aside aria-label>`, orta `<section aria-label="<Ad>: bu adımın işi">`.
 - Daraltma: her yan kolon başlığında "Daralt/Genişlet" düğmesi (`aria-expanded`, `aria-controls`); daraltılmış kolon 32 px dikey ray, başlık yazısı döndürülmeden kısaltılmış. Tercih tarayıcı başına `localStorage` `ff.ucKolon.sol` / `ff.ucKolon.sag` (`'1'` açık, `'0'` kapalı; okuma/yazma try/catch, erişilemezse varsayılan açık).
 - Kırılımlar: ≥1280 px üç kolon; 980–1279 px yan kolonlar 220 px; <980 px tek kolon: sol kolon ortanın üstünde, sağ kolon altında, ikisi de varsayılan kapalı `<details>` gibi davranır (aynı düğme, aynı tercih anahtarı değil: dar ekran tercihi `ff.ucKolon.dar.<sol|sag>`). 640 px'te sayfa `scrollWidth <= innerWidth`.

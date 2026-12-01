@@ -59,7 +59,7 @@ describe('UretimIcerigi', () => {
   it('cekim: üç bölge çizilir, ekran bugünkü prop\'lar + disSecim alır, yan kolonlar yalnız GET atar', async () => {
     kayit.CekimKuyrukView = [];
     const cekimSecimi = { planlar: ['sc01_sh01'], n: 3 };
-    render(<UretimIcerigi {...ORTAK} sekme="cekim" cekimSecimi={cekimSecimi} onSec={vi.fn()} />);
+    render(<UretimIcerigi {...ORTAK} sekme="cekim" cekimSecimi={cekimSecimi} onSec={vi.fn()} ileri={{ id: 'uretim:dailies', ad: 'Dailies' }} />);
     expect(await screen.findByTestId('arac-CekimKuyrukView')).toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: 'Önceki adımdan gelen' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Çekim: bu adımın işi' })).toContainElement(screen.getByTestId('arac-CekimKuyrukView'));
