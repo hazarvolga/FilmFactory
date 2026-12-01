@@ -152,9 +152,16 @@ def test_mevcut_el_yapimi_blend_korunur(tmp_path):
     res = bsk.plan_sahnesi_kur(film, "s1", blender="/fake", calistir=lambda c, s: cagri.append(s) or (0, "", ""))
     assert res["atlandi"] is True and res["neden"] == "mevcut_blend"
     assert cagri == [] and elle.read_bytes() == b"ELLE-YAPILDI"
-    res2 = bsk.plan_sahnesi_kur(film, "s1", blender="/fake", calistir=lambda c, s: cagri.append(s) or (0, "", ""),
+    def kur(cmd, spec):
+        cagri.append(spec)
+        Path(spec["blend_path"]).write_bytes(b"YENI")
+        return 0, "", ""
+
+    res2 = bsk.plan_sahnesi_kur(film, "s1", blender="/fake", calistir=kur,
                                 uzerine_yaz=True)
     assert "atlandi" not in res2 and cagri
+    assert elle.read_bytes() == b"YENI"
+    assert elle.with_suffix(".blend.bak").read_bytes() == b"ELLE-YAPILDI"
 
 
 def test_amat_set_blend_master_yoluna_eslenir(tmp_path):

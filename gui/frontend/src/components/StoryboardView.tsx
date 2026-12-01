@@ -459,6 +459,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                       {shot.id} · {shot.priority}
                     </span>
                     <span className="frame-tag">{shot.duration_s}s</span>
+                    {shot.blender_plan && <span className="frame-tag">3B sahne · {shot.blender_plan.durum}</span>}
                   </div>
                   <div className="frame-overlay-group">
                     {(() => {

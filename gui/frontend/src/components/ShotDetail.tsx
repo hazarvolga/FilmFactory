@@ -133,8 +133,8 @@ export function ShotDetail({
             {intent && (
               <>
                 <ShotCameraControls slug={slug} shot={shot} notify={notify} onSaved={reload} />
-                <BlenderKeyframesButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} />
-                <BlenderSceneButton slug={slug} shotId={shot.id} notify={notify} />
+                <BlenderSceneButton slug={slug} shotId={shot.id} notify={notify} shot={shot} reload={reload} />
+                <BlenderKeyframesButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} glbVar={shot.blender_plan?.kare_uygun} sahneDurumu={shot.blender_plan?.durum} />
                 {intent.two_frame && (
                   <EndFramePicker slug={slug} shot={intent} notify={notify} onChange={onIntent} reload={reload}
                     onJobStarted={onJobStarted} />
@@ -251,8 +251,8 @@ export function ShotDetail({
           <NiyetPanel key={shot.id} slug={slug} shot={intent} notify={notify} onChange={onIntent} onDirty={setDirty} />
           <ChainToggle slug={slug} shot={intent} notify={notify} onChange={onIntent} />
           <ShotCameraControls slug={slug} shot={shot} notify={notify} onSaved={reload} />
-          <BlenderKeyframesButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} />
-          <BlenderSceneButton slug={slug} shotId={shot.id} notify={notify} />
+          <BlenderSceneButton slug={slug} shotId={shot.id} notify={notify} shot={shot} reload={reload} />
+          <BlenderKeyframesButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} glbVar={shot.blender_plan?.kare_uygun} sahneDurumu={shot.blender_plan?.durum} />
           {intent.two_frame && (
             <EndFramePicker slug={slug} shot={intent} notify={notify} onChange={onIntent} reload={reload}
               onJobStarted={onJobStarted} />

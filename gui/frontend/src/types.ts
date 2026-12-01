@@ -141,6 +141,7 @@ export interface ShotItem {
   kod_sablonlar?: string[];
   mimari?: MimariParams;
   sahne3d?: Sahne3DParams;
+  blender_plan?: { durum: string; varliklar: { ad: string; glb: boolean }[]; kare_uygun: boolean; onizleme?: string[] };
   yazi?: ShotYazi | null;
   latest_kod_mp4?: string | null;
   kod_take_count?: number;

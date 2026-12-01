@@ -31,6 +31,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1095,7 +1096,6 @@ def plan_sahnesi_kur(
     blend_yol = Path(spec["blend_path"])
     blend_yol.parent.mkdir(parents=True, exist_ok=True)
     job_yol = blend_yol.parent / f"{spec['shot_id']}__scene_job.json"
-    _ortak.json_yaz(job_yol, spec)
 
     blender_bin = blender or blender_bul()
     cmd = [
@@ -1109,7 +1109,21 @@ def plan_sahnesi_kur(
         "--",
         str(job_yol),
     ]
-    _headless_calistir(cmd, spec, blender_bin, calistir=calistir)
+    with tempfile.TemporaryDirectory(dir=blend_yol.parent) as gecici:
+        gecici_job = Path(gecici) / "job.json"
+        # Keep the output in the same directory so Blender's relative links survive the rename.
+        aday = blend_yol.with_name(f".{blend_yol.stem}-{Path(gecici).name}.blend")
+        is_spec = {**spec, "blend_path": str(aday)} if blend_yol.exists() else spec
+        _ortak.json_yaz(gecici_job, is_spec)
+        cmd[-1] = str(gecici_job)
+        try:
+            _headless_calistir(cmd, is_spec, blender_bin, calistir=calistir)
+            if is_spec is not spec:
+                shutil.copy2(blend_yol, blend_yol.with_suffix(".blend.bak"))
+                aday.replace(blend_yol)
+            _ortak.json_yaz(job_yol, spec)
+        finally:
+            aday.unlink(missing_ok=True)
 
     return {
         "ok": True,
@@ -1530,7 +1544,8 @@ def _bpy_plan_sahnesi_kur(job: dict) -> None:
             bpy.ops.import_scene.gltf(filepath=str(glb))
             for ob in bpy.data.objects:
                 if ob not in onceki and ob.parent is None:
-                    ob.location = (float(loc[0]), float(loc[1]), float(loc[2]))
+                    for axis, offset in enumerate(loc):
+                        ob.location[axis] += float(offset)
         else:
             bpy.ops.mesh.primitive_cube_add(size=1.0, location=(float(loc[0]), float(loc[1]), float(loc[2]) + 0.5))
             ob = bpy.context.active_object

@@ -469,8 +469,12 @@ async def blender_location_master_set(slug: str, location_id: str) -> dict[str, 
     return parsed
 
 
+class SceneBuildRequest(BaseModel):
+    yenile: bool = False
+
+
 @router.post("/projects/{slug}/shots/{shot_id}/blender-scene")
-async def blender_shot_scene_build(slug: str, shot_id: str) -> dict[str, Any]:
+async def blender_shot_scene_build(slug: str, shot_id: str, body: SceneBuildRequest | None = None) -> dict[str, Any]:
     """Builds a Tier 2 per-shot 3D `.blend` scene inheriting the location's Master Set."""
     validate_slug(slug)
     sid = shot_id.strip()
@@ -487,6 +491,11 @@ async def blender_shot_scene_build(slug: str, shot_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Gecersiz plan kimligi: {shot_id!r}")
 
     argv = ["sahne-kur", film_arg(slug), "--plan", sid, "--json"]
+    if body and body.yenile:
+        film = get_project_dir(slug)
+        if not (film / "03_previz" / "blender" / f"{sid}__scene_job.json").is_file():
+            raise HTTPException(status_code=409, detail="El yapımı sahne korunuyor.")
+        argv.append("--uzerine-yaz")
     code, out, err = await runner.run_capture(
         "blender",
         argv,

@@ -31,7 +31,15 @@ export function routeHash(route: Route): string {
 export function useRoute(): [Route, (r: Route, secenek?: GitSecenegi) => void] {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   useEffect(() => {
-    const onHash = () => setRoute(parseHash(window.location.hash));
+    const onHash = () => {
+      const hash = window.location.hash;
+      const next = parseHash(hash);
+      if (next.page === 'film' && /^#\/?film\/[^/]+\/*$/.test(hash)) {
+        window.history.replaceState(window.history.state, '', routeHash(next));
+      }
+      setRoute(next);
+    };
+    onHash();
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);

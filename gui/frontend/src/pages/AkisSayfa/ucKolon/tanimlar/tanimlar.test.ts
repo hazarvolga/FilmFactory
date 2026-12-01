@@ -105,7 +105,14 @@ describe('teslimKolonlari', () => {
     expect(yok.eylem).toMatchObject({ metin: 'Lisans raporu yok', hedefId: null, devreDisi: false });
     expect(bul(yok.sag.satirlar, 'bolge')).toMatchObject({ deger: 'TR, EU' });
     expect(bul(yok.sag.satirlar, 'yol')).toBeUndefined();
-    const var_ = teslimKolonlari(v({ master: { masters: [], license_report_exists: true } }), B(null));
+    const guncel = { ...B(null), ud: { lisans: 'guncel' } as never };
+    const mastersiz = teslimKolonlari(v({ master: { masters: [], license_report_exists: true } }), guncel);
+    expect(mastersiz.eylem.metin).toBe('Master yok');
+    const masterli = v({ master: { masters: [{ name: 'm.mov' }], license_report_exists: true } });
+    const bilinmiyor = teslimKolonlari(masterli, B(null));
+    expect(bilinmiyor.eylem.metin).toBe('Lisans raporunun güncelliği bilinmiyor');
+    expect(bul(bilinmiyor.sol.satirlar, 'rapor')?.durum).toBe('uyari');
+    const var_ = teslimKolonlari(masterli, guncel);
     expect(var_.eylem).toMatchObject({ metin: 'Film teslime hazır', hedefId: null, devreDisi: false });
   });
 

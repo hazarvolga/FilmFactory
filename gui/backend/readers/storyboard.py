@@ -11,6 +11,49 @@ from ..kod_sablon import sablon_bilgisi
 from ._core import ASPECT_SPECS, _normalize_aspect, _read_json
 
 
+def _blender_plan(film: Path, shot: dict, cont: dict) -> dict:
+    from _blender_sahne_kur import _guvenli_film_ici_yol, plan_sahnesi_spec_kur
+
+    varliklar = []
+    kaynaklar = []
+    for grup, alan in (("locations", "location"), ("characters", "characters"), ("objects", "props")):
+        ids = shot.get(alan) or []
+        for ad in ([ids] if isinstance(ids, str) else ids):
+            kayit = (cont.get(grup) or {}).get(ad)
+            rel = kayit.get("glb") if isinstance(kayit, dict) else None
+            yol = _guvenli_film_ici_yol(film, rel)
+            var = yol is not None
+            varliklar.append({"ad": ad, "glb": var})
+            if var:
+                kaynaklar.append(yol)
+    sid = str(shot.get("id") or "")
+    klasor = film / "03_previz" / "blender"
+    blend = klasor / f"{sid}.blend"
+    durum = "yok"
+    if sid and sid == Path(sid).name and blend.resolve().is_relative_to(film.resolve()) and blend.is_file():
+        kayit = _read_json(klasor / f"{sid}__scene_job.json", None)
+        durum = "harici"
+        if isinstance(kayit, dict):
+            try:
+                spec = plan_sahnesi_spec_kur(film, sid)
+                for key in ("master_blend_path", "hdri_path"):
+                    if spec.get(key):
+                        kaynaklar.append(Path(spec[key]))
+                eski = kayit != spec or any(p.stat().st_mtime_ns > blend.stat().st_mtime_ns for p in kaynaklar)
+                durum = "eskimiş" if eski else "hazır"
+            except (OSError, ValueError, TypeError):
+                durum = "denetlenemedi"
+    raw = film / "04_cekim" / "blender" / sid / "kf_ham"
+    previews = []
+    if sid and sid == Path(sid).name and raw.resolve().is_relative_to(film.resolve()):
+        for name in ("frame_00001.png", "frame_00002.png"):
+            frame = raw / name
+            if frame.is_file():
+                previews.append(frame.relative_to(film).as_posix())
+    return {"durum": durum, "varliklar": varliklar, "onizleme": previews,
+            "kare_uygun": durum in ("hazır", "harici") or (durum == "yok" and bool(kaynaklar))}
+
+
 def read_object_glb_info(film_dir: Path, obj_id: str, entry: dict[str, Any]) -> tuple[str | None, list[str]]:
     """Nesnenin diskte mevcut GLB yolunu ve 3D onizleme karelerini (goreli yol) dondurur."""
     glb_raw = entry.get("glb") if isinstance(entry, dict) else None
@@ -148,6 +191,7 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "latest_kod_mp4": latest_kod_mp4,
             "kod_take_count": len(kod_mp4s),
             "latest_blender_mp4": latest_blender_mp4,
+            "blender_plan": _blender_plan(film_dir, shot, cont),
             "blender_take_count": len(blender_mp4s),
             "keyframe_kontrol": shot.get("keyframe_kontrol") or "",
             "keyframe_denetim": dict(shot.get("keyframe_denetim") or {}),

@@ -11,12 +11,13 @@ interface Props {
   onJobStarted?: (jobId: string) => void;
   /** Plana bağlı en az bir .glb var mı (true), hiç yok mu (false), bilinmiyor mu (null/undefined: sunucu karar verir). */
   glbVar?: boolean | null;
+  sahneDurumu?: string;
 }
 
 const GLB_YOK = 'Bu plana bağlı .glb 3B model yok. Önce Kadro ve mekânlar adımında bir nesneye ya da mekâna .glb ekleyip plana bağlayın.';
 
 /** One-click Blender first+last frame render -> FLUX photorealistic paint -> binds keyframe & end_keyframe. */
-export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStarted, glbVar }: Props) {
+export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStarted, glbVar, sahneDurumu }: Props) {
   const [running, setRunning] = useState(false);
   const [lastSeed, setLastSeed] = useState<number | null>(null);
   const [busyNotice, setBusyNotice] = useState<string | null>(null);
@@ -74,7 +75,9 @@ export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStar
       )}
       {glbVar === false && (
         <p className="hint warn-text" style={{ marginBottom: 6 }}>
-          {GLB_YOK}{' '}
+          {sahneDurumu === 'eskimiş' || sahneDurumu === 'denetlenemedi'
+            ? 'Plan sahnesini kontrol edip güncelleyin.'
+            : GLB_YOK}{' '}
           <a href={`#/film/${encodeURIComponent(slug)}/kimlikler`}>Kadro ve mekânlar adımına git</a>
         </p>
       )}

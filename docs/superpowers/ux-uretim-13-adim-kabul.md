@@ -2,7 +2,41 @@
 
 Tarih: 2026-12-01 · Belge: `specs/2026-12-01-uretim-13-adim-design.md` · Plan: `plans/2026-12-01-uretim-13-adim.md` (G14)
 
-Durum sütunu: **testle doğrulandı** (otomatik testle kanıtlı) ya da **canlı kontrol bekliyor** (yalnız tarayıcıda görülebilir). "Canlı" sütununu denetleyici doldurur; bu belge canlı doğrulama iddia etmez. Canlı kontrol için 8742 arka ucunun yeniden başlatılması gerekir (yeni uçlar `uretim-durum`, `muzik-modu`, `approvals/picture-lock`, `DELETE approvals/storyboard` eski süreçte yok).
+İlk tablolardaki durumlar ilgili fazın teslim anını gösterir. Son canlı sonuçlar aşağıdaki üç film matrisi ve izole Studio kabulünde kayıtlıdır.
+
+| §19 ölçütü | amat | sektor-09 | allplan-2027 |
+|---|---|---|---|
+| 1 Şerit ve kapsanan adımlar | Canlı + birim | Canlı + birim | Canlı + birim |
+| 2 Eski adresler ve boş adres düzeltmesi | Canlı + adres testleri | Canlı + adres testleri | Canlı + adres testleri |
+| 3 Üç kolon | Canlı + bileşen | Canlı + bileşen | Canlı + bileşen |
+| 4 Plan çekmecesi | Ortak bileşen ve izole film testi | Aynı | Aynı |
+| 5 Yeniden çek / ek çekim | İzole filmde yazım doğrulandı | Aynı | Aynı |
+| 6 K2 yönetmen onayı | İzole film + sunucu testi | Aynı | Aynı |
+| 7 Salt okunur durum ve bozuk veri | Ortak arka uç testi | Aynı | Aynı |
+| 8 Mobil ve masaüstü taşması | 640/1280 px geçti | 640/1280 px geçti | 640/1280 px geçti |
+| 9 Derleme ve sözleşme | Ortak derleme ve test | Aynı | Aynı |
+| 10 Gezinme | 40 adres/genişlik, 0 yazım | 40 adres/genişlik, 0 yazım | 40 adres/genişlik, 0 yazım |
+
+8742 üzerinde son turda üç filmde de sayfa çalışma zamanı hatası ve yatay taşma sayısı sıfırdı. Boş film adresi `akis2` oldu. Eski 16 adımın karşılıkları:
+
+| Eski adım (adres) | Studio'da erişim |
+|---|---|
+| Temel bilgiler (temel) | Brief → Temel bilgiler |
+| Anlatım (anlatim) | Brief → Anlatım |
+| Ton ve stil (gorsel_kurallar) | Look |
+| Sahneler (sahneler) | Senaryo → Sahneler |
+| Kadro ve mekânlar (kimlikler) | Süreklilik → Kadro ve mekânlar |
+| Senaryo (senaryo) | Senaryo → Senaryo |
+| Önizleme ve kilit (gorsel_kimlik) | Süreklilik → Önizleme ve kilit |
+| Kapılar (kapilar) | Kilit 1 |
+| Niyet ve Storyboard (storyboard) | Storyboard |
+| Müzik (besteci) | Storyboard onayına göre Animatik veya Skor |
+| Ses ve miks (ses) | Ses ve miks |
+| Çekim (cekim) | Çekim |
+| Dailies (dailies) | Dailies |
+| Kurgu (kurgu) | Kurgu |
+| 4K Master (master) | Master |
+| Lisans (lisans) | Teslim |
 
 Son otomatik doğrulama (`74567bc` üstünde): `tsc --noEmit` temiz; vitest 118 dosya / 1052 test geçti; `gui/backend/tests` 521 geçti (sözleşme testi dahil); yedek derleme (`.superpowers/build-check`) başarılı.
 
@@ -111,3 +145,15 @@ Canlıda SINANMAYANLAR (gerçek filme yazardı): onay verme ve kaldırma düğme
 - Son doğrulama (`e0c71eb`): tsc temiz; vitest 119 dosya / 1068 test; `gui/backend/tests` 521.
 - Canlı 8742 `e0c71eb` derlemesiyle yeniden başlatıldı (iş kuyruğu boş). amat'ta 13 adım + K1 + K2 açıldı: hata yok, taşma yok, konsol temiz, yazma isteği 0.
 - `e0c71eb` için ayrı bir yeniden inceleme yapılmadı (tek dosya hattı, gerçek bağlantı testi var).
+
+### İzole Studio kabulü (1 Aralık 2026)
+
+8743 üzerindeki `kabul-deneme` filminde tarayıcıdan doğrulanan işlemler:
+
+| İşlem | Gözlenen sonuç |
+|---|---|
+| Kilit 1 | Önceki oturumun devir kaydında (§20) ret, onay, vazgeçme ve kaldırma geçti. |
+| Kilit 2 | Notla POST 200. Yenilemeden sonra kaldırma düğmesi görüldü. Onaylı kaldırma DELETE 200. İkinci yenilemede kayıt “kaldırıldı” gösterdi. |
+| Müzik sırası | Picture-First ve ardından Music-First seçimleri PUT 200 döndürdü. Her seçim sayfa yenilendiğinde işaretli kaldı. |
+| Ek çekim | Plan çekmecesinden oluşturulan insert isteği POST 200 döndürdü. Yenileme sonrası listede `sc01_sh01_pk01` açık ve `sc01_sh01` planına bağlıydı. |
+| Yeniden çek | 1 saniyelik deneme klibi Dailies üzerinden yüklendi ve YEDEK yapıldı. Çekmecede onaylanan yeniden çekim isteği PATCH 200 döndürdü. Yenilemeden sonra aynı take RED olarak okundu. |

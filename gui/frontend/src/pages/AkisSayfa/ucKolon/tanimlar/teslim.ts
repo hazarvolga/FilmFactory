@@ -7,7 +7,8 @@ import { dizi } from './ortak';
 function raporSatiri(var_: boolean, b: KolonBaglami): KolonSatiri {
   if (!var_) return { id: 'rapor', etiket: 'Lisans raporu', deger: 'yok', durum: 'eksik' };
   if (b.ud?.lisans === 'eski') return { id: 'rapor', etiket: 'Lisans raporu', deger: 'var · kurgudan eski', durum: 'uyari' };
-  return { id: 'rapor', etiket: 'Lisans raporu', deger: b.ud?.lisans === 'guncel' ? 'var · güncel' : 'var', durum: 'ok' };
+  const guncel = b.ud?.lisans === 'guncel';
+  return { id: 'rapor', etiket: 'Lisans raporu', deger: guncel ? 'var · güncel' : 'var · güncelliği bilinmiyor', durum: guncel ? 'ok' : 'uyari' };
 }
 
 function solSatirlari(v: KolonVerisi, b: KolonBaglami): KolonSatiri[] {
@@ -26,13 +27,16 @@ function sagSatirlari(v: KolonVerisi, b: KolonBaglami): KolonSatiri[] {
   ];
 }
 
-/** Son adım: hedef yok, düğme yerine durum metni (rapor varsa "Film teslime hazır", yoksa "Lisans raporu yok"). */
+/** Teslim özeti master dosyası ve güncel rapor gerektirir. */
 function sonEylem(v: KolonVerisi, b: KolonBaglami): AdimEylemTanimi {
   const durum = (metin: string): AdimEylemTanimi => ({ metin, tur: 'devam', hedefId: null, devreDisi: false, neden: null });
   if (b.hatalar.master) return durum('Lisans durumu okunamadı');
   if (!v.master) return durum('Son adım');
   if (!v.master.license_report_exists) return durum('Lisans raporu yok');
-  return durum(b.ud?.lisans === 'eski' ? 'Lisans raporu kurgudan eski' : 'Film teslime hazır');
+  if (b.ud?.lisans === 'eski') return durum('Lisans raporu kurgudan eski');
+  if (!dizi(v.master.masters).length) return durum('Master yok');
+  if (b.ud?.lisans !== 'guncel') return durum('Lisans raporunun güncelliği bilinmiyor');
+  return durum('Film teslime hazır');
 }
 
 /** 13 Teslim: sol masterlar ve lisans raporu (var/eski); sağ bölge; son adımsa teslim durumu. Yazan yol yok. */

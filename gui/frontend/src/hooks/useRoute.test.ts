@@ -29,6 +29,16 @@ describe('parseHash akış varsayılanı', () => {
 });
 
 describe('useRoute go', () => {
+  it.each(['#/film/f', '#/film/f/'])('aşamasız %s adresini aynı filmde ve aynı geçmiş kaydında düzeltir', (hash) => {
+    window.history.replaceState({ marker: 1 }, '', hash);
+    const uzunluk = window.history.length;
+    const { result } = renderHook(() => useRoute());
+    expect(window.location.hash).toBe('#/film/f/akis2');
+    expect(window.history.state).toEqual({ marker: 1 });
+    expect(window.history.length).toBe(uzunluk);
+    expect(result.current[0]).toEqual({ page: 'film', slug: 'f', stage: 'akis2' });
+  });
+
   it('yerine: true geçmişe yeni kayıt eklemez, adresi değiştirir ve rotayı günceller', () => {
     window.history.replaceState(null, '', '#/film/f/akis');
     const { result } = renderHook(() => useRoute());
