@@ -154,4 +154,61 @@ describe('OnayKutusu', () => {
     await waitFor(() => expect(f).toHaveBeenCalledTimes(1));
     expect(govde(f).not_).toBe('');
   });
+
+  describe('Onayı geri al', () => {
+    const geriAl = () => screen.getByRole('button', { name: 'Onayı geri al' });
+    const goster = (id: string, durum: SayfaAdim['durum'], bitti: () => void = () => undefined) =>
+      render(<OnayKutusu slug="f" adim={adim(id, durum)} onOnaylandi={bitti} />);
+
+    it('yalnız onaylı gorsel_kurallar adımında görünür', () => {
+      stub();
+      const { unmount } = goster('gorsel_kurallar', 'yapildi');
+      expect(geriAl()).toBeTruthy();
+      unmount();
+      const b = goster('gorsel_kurallar', 'bekleniyor');
+      expect(screen.queryByRole('button', { name: 'Onayı geri al' })).toBeNull();
+      b.unmount();
+      goster('senaryo', 'yapildi');
+      expect(screen.queryByRole('button', { name: 'Onayı geri al' })).toBeNull();
+    });
+
+    it('ilk tıklama istek göndermez ve soruyu açar; Vazgeç kapatır, yine istek yok', async () => {
+      const f = stub();
+      goster('gorsel_kurallar', 'yapildi');
+      await userEvent.click(geriAl());
+      expect(screen.getByText('Onay geri alınsın mı? Adım yeniden sizden beklenecek.')).toBeTruthy();
+      expect(f).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+      expect(screen.queryByText(/Onay geri alınsın mı/)).toBeNull();
+      expect(f).not.toHaveBeenCalled();
+    });
+
+    it('Evet tek DELETE gönderir (uçuştayken pasif) ve onOnaylandi çağrılır', async () => {
+      let bitir: (r: Response) => void = () => undefined;
+      const f = vi.fn((_u: string | URL, _i?: RequestInit) => new Promise<Response>((r) => { bitir = r; }));
+      vi.stubGlobal('fetch', f);
+      const bitti = vi.fn();
+      goster('gorsel_kurallar', 'yapildi', bitti);
+      await userEvent.click(geriAl());
+      const evet = screen.getByRole('button', { name: 'Evet, geri al' });
+      await userEvent.click(evet);
+      await userEvent.click(evet);
+      expect(f).toHaveBeenCalledTimes(1);
+      expect(String(f.mock.calls[0][0])).toBe('/api/projects/f/akis/onay/gorsel_kurallar');
+      expect(f.mock.calls[0][1]?.method).toBe('DELETE');
+      expect((evet as HTMLButtonElement).disabled).toBe(true);
+      bitir({ ok: true, status: 200, statusText: '', text: async () => '{}' } as Response);
+      await waitFor(() => expect(bitti).toHaveBeenCalledTimes(1));
+    });
+
+    it('hata role=alert ile görünür, onOnaylandi çağrılmaz', async () => {
+      stub({ ok: false, status: 500, govde: { detail: 'Disk dolu' } });
+      const bitti = vi.fn();
+      goster('gorsel_kurallar', 'yapildi', bitti);
+      await userEvent.click(geriAl());
+      await userEvent.click(screen.getByRole('button', { name: 'Evet, geri al' }));
+      expect((await screen.findByRole('alert')).textContent).toBeTruthy();
+      expect(bitti).not.toHaveBeenCalled();
+    });
+  });
 });

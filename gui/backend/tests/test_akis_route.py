@@ -78,3 +78,15 @@ def test_onay_geri_alinabilir(slug):
     assert r.status_code == 200
     adim = next(a for a in r.json()["adimlar"] if a["id"] == "gorsel_kurallar")
     assert adim["durum"] != "yapildi"
+
+
+def test_onay_geri_alma_bilinmeyen_slug_404_onaysiz_adim_zararsiz_200(slug):
+    assert client.delete("/api/projects/yok-boyle-film/akis/onay/gorsel_kurallar").status_code == 404
+    r = client.delete(f"/api/projects/{slug}/akis/onay/gorsel_kurallar")  # hic onaylanmamis: zararsiz
+    assert r.status_code == 200 and "adimlar" in r.json()
+    client.post(f"/api/projects/{slug}/akis/onay", json={"adim": "gorsel_kurallar"})
+    client.delete(f"/api/projects/{slug}/akis/onay/gorsel_kurallar")
+    ikinci = client.delete(f"/api/projects/{slug}/akis/onay/gorsel_kurallar")  # ikinci kez de 200
+    assert ikinci.status_code == 200
+    adim = next(a for a in ikinci.json()["adimlar"] if a["id"] == "gorsel_kurallar")
+    assert adim["durum"] != "yapildi"

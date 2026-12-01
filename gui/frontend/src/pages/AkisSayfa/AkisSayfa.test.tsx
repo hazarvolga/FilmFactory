@@ -1143,3 +1143,30 @@ describe('Başlık, alt çubuk ve üst çubuk 16 adımı kapsar', () => {
     }
   });
 });
+
+describe('Onayı geri alınca seçim yerinde kalır', () => {
+  const ONAYLI = { ...SAYFA, simdi: 'sahneler', yapilan: 3, adimlar: SAYFA.adimlar.map((a) => (a.id === 'gorsel_kurallar' ? { ...a, durum: 'yapildi' } : a)) };
+
+  it('yapildi -> bekleniyor olunca seçili adım şimdi olur, ileri atlama ve yönlendirme iletisi yok', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let silindi = false;
+      const f = stub((_url, init) => {
+        if (init?.method === 'DELETE') { silindi = true; return { govde: {} }; }
+        return { govde: silindi ? SAYFA : ONAYLI };
+      });
+      render(<AkisSayfaGorunumu slug="f" />);
+      await userEvent.click(within(await menu()).getByRole('button', { name: /Ton ve stil/ }));
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Ton ve stil');
+      await userEvent.click(screen.getByRole('button', { name: 'Onayı geri al' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Evet, geri al' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Onayla' })).toBeInTheDocument());
+      expect(f.mock.calls.filter(([, i]) => i?.method === 'DELETE')).toHaveLength(1);
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Ton ve stil');
+      expect(screen.queryByText(/Sıradaki adıma geçildi/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

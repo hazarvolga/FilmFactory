@@ -73,6 +73,12 @@ export async function akisOnayVer(slug: string, adim: string, not: string): Prom
   }
 }
 
+/** Onayı geri alır (adım yeniden sizden beklenir). Yalnız `gorsel_kurallar`: senaryo için arka uçta karşılığı yok. */
+export async function akisOnayGeriAl(slug: string, adim: string): Promise<void> {
+  if (adim !== 'gorsel_kurallar') throw new Error(`Bu adım için onay geri alma ucu yok: ${adim}`);
+  await apiFetch<unknown>(yol(slug, `akis/onay/${encodeURIComponent(adim)}`), { method: 'DELETE' });
+}
+
 const ARALIK_MS = 5000;
 
 /** Aralığı temizler: sonlu ve pozitif değilse null; 5000'in altı 5000'e yükseltilir. */

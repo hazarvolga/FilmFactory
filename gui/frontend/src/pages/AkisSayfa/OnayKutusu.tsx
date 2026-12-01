@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { busyAyrintisi } from '../../api';
 import { BusyBandi } from './BusyBandi';
-import { akisOnayVer, type SayfaAdim } from '../../lib/akisSayfa';
+import { akisOnayGeriAl, akisOnayVer, type SayfaAdim } from '../../lib/akisSayfa';
 
 interface Props {
   slug: string;
@@ -18,10 +18,11 @@ const ACIKLAMA: Record<string, string> = {
   senaryo: 'Sahne senaryosu yönetmen kararı olarak onaylanır; anlatım ya da sinopsis değişirse onay eskir.',
 };
 const GENEL_HATA = 'Onay kaydedilemedi. Lütfen tekrar deneyin.';
+const GERI_AL_HATA = 'Onay geri alınamadı. Lütfen tekrar deneyin.';
 
-function hataMetni(e: unknown): string {
+function hataMetni(e: unknown, genel = GENEL_HATA): string {
   const m = e instanceof Error ? e.message.trim() : '';
-  return !m || m.includes('[object Object]') ? GENEL_HATA : m;
+  return !m || m.includes('[object Object]') ? genel : m;
 }
 
 /** Yönetmen kararı kutusu: neyi onayladığınız, görünür not, "not yok" uyarısı; onay yalnız tıklamayla. */
@@ -31,6 +32,7 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile }: 
   const [hata, setHata] = useState<string | null>(null);
   const [mesgul, setMesgul] = useState<{ etiket: string; sn: number } | null>(null);
   const [yeniden, setYeniden] = useState(false);
+  const [soru, setSoru] = useState(false);
   const surer = useRef(false);
   const aciklama = ACIKLAMA[adim.id];
   if (!aciklama) return null;
@@ -57,6 +59,23 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile }: 
     }
   };
 
+  const geriAl = async () => {
+    if (surer.current) return;
+    surer.current = true;
+    setCalisiyor(true);
+    setHata(null);
+    try {
+      await akisOnayGeriAl(slug, adim.id);
+      setSoru(false);
+      onOnaylandi();
+    } catch (e) {
+      setHata(hataMetni(e, GERI_AL_HATA));
+    } finally {
+      surer.current = false;
+      setCalisiyor(false);
+    }
+  };
+
   return (
     <section className="akis-onay" aria-label="Yönetmen kararı">
       <h2>Yönetmen kararı</h2>
@@ -66,6 +85,15 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile }: 
         <div className="akis-onay-eylem">
           <p role="status">Onaylandı. Bu karar kayıtlı.</p>
           <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => setYeniden(true)}>Yeniden onayla…</button>
+          {adim.id === 'gorsel_kurallar' && !soru && (
+            <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => setSoru(true)}>Onayı geri al</button>
+          )}
+          {soru && (<>
+            <span className="akis-not">Onay geri alınsın mı? Adım yeniden sizden beklenecek.</span>
+            <button type="button" className="akis-dugme akis-dugme-kucuk" disabled={calisiyor} onClick={() => { void geriAl(); }}>Evet, geri al</button>
+            <button type="button" className="akis-dugme akis-dugme-kucuk" disabled={calisiyor} onClick={() => setSoru(false)}>Vazgeç</button>
+          </>)}
+          {hata && <p className="akis-hata" role="alert">{hata}</p>}
         </div>
       ) : (<>
       {adim.durum === 'yapildi' && <p className="akis-onay-uyari">Yeniden onay önceki notun yerine geçer.</p>}
