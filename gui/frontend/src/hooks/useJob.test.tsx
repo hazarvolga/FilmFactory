@@ -2,7 +2,7 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JobsModal } from '../components/JobsModal';
-import { useConfirmedJob } from './useJob';
+import { useConfirmedJob, useJobSubscription } from './useJob';
 import type { JobSummary } from '../types';
 
 const { subscribeJobLogsMock } = vi.hoisted(() => ({
@@ -147,5 +147,44 @@ describe('SSE EventSource abonelik temizliği', () => {
       result.current.clearBusyNotice();
     });
     expect(result.current.busyNotice).toBeNull();
+  });
+});
+
+describe('useJobSubscription bağlantı kesildikten sonra', () => {
+  it('unmount sonrası gelen subscribe çağrısı EventSource açmaz', () => {
+    const unsub = vi.fn();
+    subscribeJobLogsMock.mockReturnValue(unsub);
+    const { result, unmount } = renderHook(() => useJobSubscription());
+    const { subscribe } = result.current;
+    unmount();
+    subscribe('gec-is', vi.fn());
+    expect(subscribeJobLogsMock).not.toHaveBeenCalled();
+  });
+
+  it('bağlıyken abone olur ve unmount aboneliği kapatır', () => {
+    const unsub = vi.fn();
+    subscribeJobLogsMock.mockReturnValue(unsub);
+    const { result, unmount } = renderHook(() => useJobSubscription());
+    result.current.subscribe('is-1', vi.fn());
+    expect(subscribeJobLogsMock).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(unsub).toHaveBeenCalledTimes(1);
+  });
+
+  it('useConfirmedJob: başlatma yanıtı unmount sonrası gelirse abonelik açılmaz', async () => {
+    let coz: (r: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_u: string | URL, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (body.dry_run) return { ok: true, status: 200, text: async () => JSON.stringify({ confirm_token: 't' }) } as Response;
+      return new Promise<Response>((r) => { coz = r; });
+    }));
+    const { result, unmount } = renderHook(() => useConfirmedJob(vi.fn()));
+    await act(async () => { await result.current.prepare('/api/test', {}, 'İş'); });
+    let bitti: Promise<void> = Promise.resolve();
+    act(() => { bitti = result.current.confirm(); });
+    unmount();
+    coz({ ok: true, status: 200, text: async () => JSON.stringify({ job_id: 'gec' }) } as Response);
+    await bitti;
+    expect(subscribeJobLogsMock).not.toHaveBeenCalled();
   });
 });

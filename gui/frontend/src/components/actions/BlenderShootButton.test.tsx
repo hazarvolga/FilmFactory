@@ -113,6 +113,59 @@ describe('BlenderShootButton prova ve onay', () => {
   });
 });
 
+describe('BlenderShootButton başlatma: meşgul durumu, süresi geçen jeton, çift tıklama', () => {
+  it('Başlat ile yanıt arasında ana düğme kilitli ve "Başlatılıyor..." der', async () => {
+    let coz: (r: Response) => void = () => undefined;
+    const f = vi.fn((u: string | URL) => (String(u) === DRY_URL
+      ? Promise.resolve(yanitla({ status: 200, body: PROVA_OK }))
+      : new Promise<Response>((r) => { coz = r; })));
+    vi.stubGlobal('fetch', f);
+    render(<BlenderShootButton slug="amat" shotId="sc01_sh01" notify={vi.fn()} reload={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: DUGME }));
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Başlat' }));
+    const ana = await screen.findByRole('button', { name: 'Başlatılıyor...' });
+    expect(ana).toBeDisabled();
+    coz(yanitla({ status: 200, body: { ok: true, job_id: 'j9' } }));
+    expect(await screen.findByRole('button', { name: 'Blender çekiyor...' })).toBeDisabled();
+  });
+
+  it('428 (jetonun süresi geçti): neden gösterilir; sonraki tıklama TAZE prova ister ve YENİ jetonu kullanır', async () => {
+    let n = 0;
+    let baslatSayisi = 0;
+    const f = vi.fn(async (u: string | URL) => {
+      if (String(u) === DRY_URL) return yanitla({ status: 200, body: { ...PROVA_OK, confirm_token: `tok-${++n}` } });
+      baslatSayisi += 1;
+      return baslatSayisi === 1
+        ? yanitla({ status: 428, body: { detail: 'Onay jetonunun süresi doldu; provayı yeniden çalıştırın.' } })
+        : yanitla({ status: 200, body: { ok: true, job_id: 'j10' } });
+    });
+    vi.stubGlobal('fetch', f);
+    const notify = vi.fn();
+    render(<BlenderShootButton slug="amat" shotId="sc01_sh01" notify={notify} reload={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: DUGME }));
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Başlat' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Onay jetonunun süresi doldu; provayı yeniden çalıştırın.'));
+    await userEvent.click(await screen.findByRole('button', { name: DUGME }));
+    await screen.findByRole('dialog');
+    expect(cagrilar(f, DRY_URL)).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Başlat' }));
+    await waitFor(() => expect(cagrilar(f, START_URL)).toHaveLength(2));
+    expect(govde(cagrilar(f, START_URL)[0]).confirm_token).toBe('tok-1');
+    expect(govde(cagrilar(f, START_URL)[1]).confirm_token).toBe('tok-2');
+  });
+
+  it('Başlat\'a çift tıklama tek başlatma isteği gönderir', async () => {
+    const { f } = kur();
+    await userEvent.click(screen.getByRole('button', { name: DUGME }));
+    await screen.findByRole('dialog');
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Başlat' }));
+    await waitFor(() => expect(cagrilar(f, START_URL)).toHaveLength(1));
+    expect(cagrilar(f, START_URL)).toHaveLength(1);
+  });
+});
+
 describe('BlenderShootButton iş sonucu', () => {
   const calistir = async () => {
     const t = kur();

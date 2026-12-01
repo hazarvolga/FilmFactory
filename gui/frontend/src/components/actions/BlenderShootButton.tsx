@@ -52,7 +52,8 @@ function provaOzeti(p: ProvaYaniti, motor: Motor): string {
 /** Blender motorlu tek planın çekimi: önce prova (süre tahmini + onay jetonu), yönetmen onaylarsa başlatır. */
 export function BlenderShootButton({ slug, shotId, notify, reload, onJobStarted }: Props) {
   const [motor, setMotor] = useState<Motor>('eevee');
-  const [mesgul, setMesgul] = useState(false);
+  /** Prova ya da başlatma isteği yanıt bekliyor; ana düğme kilitli. */
+  const [mesgul, setMesgul] = useState<false | 'prova' | 'baslat'>(false);
   const [calisiyor, setCalisiyor] = useState(false);
   const [bekleyen, setBekleyen] = useState<Bekleyen | null>(null);
   const [provaHatasi, setProvaHatasi] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export function BlenderShootButton({ slug, shotId, notify, reload, onJobStarted 
   const prova = async () => {
     if (kilit.current) return;
     kilit.current = true;
-    setMesgul(true);
+    setMesgul('prova');
     setProvaHatasi(null);
     setBusyNotice(null);
     const govde = { plan: shotId, motor, codec: 'h264' as const };
@@ -96,6 +97,7 @@ export function BlenderShootButton({ slug, shotId, notify, reload, onJobStarted 
     const { govde, token } = bekleyen;
     kilit.current = true;
     setBekleyen(null);
+    setMesgul('baslat');
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shoot/blender/start`, {
         method: 'POST', body: JSON.stringify({ ...govde, confirm_token: token }),
@@ -122,6 +124,7 @@ export function BlenderShootButton({ slug, shotId, notify, reload, onJobStarted 
       hataGoster(err, 'Blender çekimi başlatılamadı');
     } finally {
       kilit.current = false;
+      setMesgul(false);
     }
   };
 
@@ -133,7 +136,7 @@ export function BlenderShootButton({ slug, shotId, notify, reload, onJobStarted 
         <option value="cycles">Motor: Cycles (gerçekçi)</option>
       </Select>
       <button type="button" className="btn btn-sm btn-accent" disabled={mesgul || calisiyor} onClick={() => void prova()}>
-        {calisiyor ? 'Blender çekiyor...' : mesgul ? 'Prova yapılıyor...' : 'Blender ile çek'}
+        {calisiyor ? 'Blender çekiyor...' : mesgul === 'baslat' ? 'Başlatılıyor...' : mesgul ? 'Prova yapılıyor...' : 'Blender ile çek'}
       </button>
       {provaHatasi && <p className="hint warn-text" role="alert">Prova: {provaHatasi}</p>}
       {busyNotice && (

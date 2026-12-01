@@ -3,9 +3,13 @@ import { apiFetch, isBusyConflictError, subscribeJobLogs } from '../api';
 
 export type JobLogEvent = { type: string; line?: string; status?: string; exit_code?: number };
 
-/** Manages a single SSE job log subscription, closing any prior stream and cleaning up on unmount. */
+/**
+ * Manages a single SSE job log subscription, closing any prior stream and cleaning up on unmount.
+ * `subscribe` calls arriving after unmount (e.g. a start response that resolves late) are ignored.
+ */
 export function useJobSubscription() {
   const unsubRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef(false);
 
   const close = useCallback(() => {
     unsubRef.current?.();
@@ -13,6 +17,7 @@ export function useJobSubscription() {
   }, []);
 
   const subscribe = useCallback((jobId: string, onEvent: (ev: JobLogEvent) => void) => {
+    if (!mountedRef.current) return;
     unsubRef.current?.();
     unsubRef.current = subscribeJobLogs(jobId, (ev) => {
       if (ev.type === 'done' || ev.type === 'error') {
@@ -22,7 +27,13 @@ export function useJobSubscription() {
     });
   }, []);
 
-  useEffect(() => close, [close]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      close();
+    };
+  }, [close]);
 
   return { subscribe, close };
 }
