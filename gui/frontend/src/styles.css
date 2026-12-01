@@ -2009,3 +2009,18 @@ details.link-card[open] > summary { margin-bottom: 8px; }
 .sub-tab:focus-visible, .brief-tab-btn:focus-visible, .kurulum-tabs .tab-btn:focus-visible, .nav-btn:focus-visible {
   outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 4px;
 }
+
+@media (max-width: 640px) {
+  .workspace-tabs { height: auto; flex-wrap: wrap; padding: 0 10px; gap: 4px 8px; }
+  .tab-strip { flex: 1 1 100%; min-width: 0; scrollbar-width: thin; }
+  .workspace-tabs .actions-row { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; padding-bottom: 4px; }
+  .view-body { padding: 14px 12px 28px; }
+}
+
+@media (max-width: 640px) {
+  .autopilot-bar { padding: 7px 10px; }
+  .autopilot-right { flex-shrink: 1; min-width: 0; width: 100%; }
+  .autopilot-right .actions-row { flex-wrap: wrap; min-width: 0; }
+  .oto-warnings { display: block; }
+  .oto-warnings ul { max-height: 28vh; overflow: auto; }
+}
