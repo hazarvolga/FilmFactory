@@ -30,8 +30,28 @@ interface Props {
 }
 
 type Sekme = Hedef['sekme'];
+type Acilis = { alt: string; hikaye_sekmesi?: string; n: number };
 const SEKMELER: Sekme[] = ['brief', 'mimari'];
 const yok = () => undefined;
+
+interface Kancalar { notify: (m: string) => void; onKirli: (k: boolean) => void; onPilotChanged: () => void; onSaved: () => void }
+
+/** Her örneğe kimliği hiç değişmeyen geri çağrılar verir (BriefView `notify` değişince yeniden yükler). */
+function useKararliKancalar(props: Kancalar, etkin: Sekme | null) {
+  const son = useRef({ props, etkin });
+  son.current = { props, etkin };
+  const kirli = useRef<Record<Sekme, boolean>>({ brief: false, mimari: false });
+  const [kancalar] = useState(() => {
+    const yap = (s: Sekme) => ({
+      notify: (m: string) => { if (son.current.etkin === s) son.current.props.notify(m); },
+      onKirli: (k: boolean) => { kirli.current = { ...kirli.current, [s]: k }; son.current.props.onKirli(kirli.current.brief || kirli.current.mimari); },
+      onPilotChanged: () => son.current.props.onPilotChanged(),
+      onSaved: () => son.current.props.onSaved(),
+    });
+    return { brief: yap('brief'), mimari: yap('mimari') };
+  });
+  return kancalar;
+}
 
 /**
  * Adımın gerçek aracı. Brief ve mimari örnekleri ilk ihtiyaçta bağlanır, sonra bağlı kalır
@@ -47,6 +67,11 @@ export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onPilotC
   if (hedef && !baglanan.includes(hedef.sekme)) setBaglanan([...baglanan, hedef.sekme]);
 
   const etkin = hedef?.sekme ?? null;
+  const kancalar = useKararliKancalar({ notify, onKirli, onPilotChanged, onSaved }, etkin);
+  // Gizli örnek son `acilis`ını korur; altağacı yer değiştirmez.
+  const sonAcilis = useRef<Partial<Record<Sekme, Acilis>>>({});
+  if (hedef) sonAcilis.current[hedef.sekme] = { alt: hedef.alt, hikaye_sekmesi: hedef.hikaye_sekmesi, n };
+
   return (
     <div className="akis-adim-icerigi">
       {!hedef && (
@@ -60,10 +85,7 @@ export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onPilotC
         return (
           <div key={s} data-ornek={s} hidden={!aktif} inert={!aktif}>
             <BriefView slug={slug} mode={s} refreshTick={refreshTick} gomulu
-              acilis={aktif && hedef ? { alt: hedef.alt, hikaye_sekmesi: hedef.hikaye_sekmesi, n } : undefined}
-              notify={aktif ? notify : yok} onMode={yok}
-              onKirli={aktif ? onKirli : undefined}
-              onPilotChanged={onPilotChanged} onSaved={onSaved} />
+              acilis={sonAcilis.current[s]} onMode={yok} {...kancalar[s]} />
           </div>
         );
       })}

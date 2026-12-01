@@ -7,9 +7,11 @@ import { AdimIcerigi, hedefCozumle } from './AdimIcerigi';
 const BRIEF = '# Brief: T\n\n- Amaç (bu film ne işe yarayacak): Mimari\n- Süre hedefi: 30 sn\n- Platform ve en-boy oranı: YouTube 16:9\n- Gösterim bölgesi: TR\n- Kurgu modu: standart';
 
 function stubApi() {
-  vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+  const f = vi.fn(async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
-    const govde = url.endsWith('/brief')
+    const kayit = init?.method === 'PUT' && url.endsWith('/brief');
+    const govde = kayit ? { brief: { brief_gate_error: '', h3_gate_error: '' }, state: { aspect: '16:9' } }
+      : url.endsWith('/brief')
       ? { brief_md: BRIEF, anlatim: '', content_line_count: 5, territory: ['TR'], h3_lisans_kabul: false, brief_gate_error: '', h3_gate_error: '', aspect: '16:9' }
       : url.endsWith('/story') ? {
         anlatim: { var: true, karakter: 18 }, sinopsis: { durum: 'yok', model: '', zaman: '', onay: null, karakter: 0 },
@@ -21,8 +23,11 @@ function stubApi() {
           : url.includes('/models') ? { roles: [], cache_only: [] }
             : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(govde) } as Response;
-  }));
+  });
+  vi.stubGlobal('fetch', f);
+  return f;
 }
+const briefGet = (f: ReturnType<typeof vi.fn>) => f.mock.calls.filter((c) => String(c[0]).endsWith('/brief') && !(c[1] as RequestInit | undefined)?.method).length;
 
 const adim = (id: string, hedef: unknown): SayfaAdim => ({
   id, ad: id, aciklama: '', durum: 'sirada', ozet: '', bagli_adimlar: [], sert_kapi: false,
@@ -97,5 +102,32 @@ describe('AdimIcerigi', () => {
     kaydet().click();
     await new Promise((r) => setTimeout(r, 50));
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('örnekler arası geçiş yeniden yükleme başlatmaz (kararlı notify)', async () => {
+    const f = stubApi();
+    const { degistir } = goster(TEMEL);
+    await findAmac();
+    degistir(KURAL);
+    await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/look-dna') || String(c[0]).endsWith('/continuity'))).toBe(true));
+    const once = briefGet(f);
+    const toplamOnce = f.mock.calls.length;
+    degistir(TEMEL); degistir(KURAL); degistir(TEMEL);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(briefGet(f)).toBe(once);
+    expect(f.mock.calls.length).toBe(toplamOnce);
+  });
+
+  it('kirli bayrağı örnek başına tutulur; üst bileşene ikisinin birleşimi gider', async () => {
+    stubApi();
+    const { degistir, props, container } = goster(TEMEL);
+    await userEvent.type(await findAmac(), 'x');
+    await waitFor(() => expect(props.onKirli).toHaveBeenLastCalledWith(true));
+    degistir(KURAL);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(props.onKirli).toHaveBeenLastCalledWith(true);
+    degistir(TEMEL);
+    kutu(container, 'brief')!.querySelector<HTMLButtonElement>('[data-testid="gomulu-kaydet"]')!.click();
+    await waitFor(() => expect(props.onKirli).toHaveBeenLastCalledWith(false));
   });
 });
