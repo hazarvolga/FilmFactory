@@ -102,7 +102,7 @@ describe('PlanIceAktar', () => {
     stubFetch(() => ({ body: { yazildi: false, planlar: [], sahneler: 0, atlanan: [], yedek: '' } }));
     render(<PlanIceAktar slug="film" beforeRun={async () => undefined} notify={vi.fn()} onWritten={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: /Plan ve sahneleri oluştur/ }));
-    expect(await screen.findByText(/Yazılacak plan bulunamadı/)).toBeTruthy();
+    expect(await screen.findByText(/Aktarılacak yeni plan ya da sahne yok/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Onayla ve yaz/ })).toBeNull();
   });
 });

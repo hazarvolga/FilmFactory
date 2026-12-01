@@ -42,4 +42,19 @@ describe('PlanIceAktar güvenli yeniden aktarım', () => {
     await screen.findByText(/Atlanan satır yok|Onayla/).catch(() => undefined);
     await vi.waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked());
   });
+
+  it('plan yok ama sahne varsa onay düğmesi görünür', async () => {
+    kur(false, [{ ...ONIZLEME, planlar: [], sahneler: 2 }]);
+    await userEvent.click(screen.getByRole('button', { name: /Plan ve sahneleri oluştur/ }));
+    expect(await screen.findByRole('button', { name: /Onayla ve yaz/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Aktarılacak yeni plan ya da sahne yok/)).toBeNull();
+  });
+
+  it('plan ve sahne yoksa açıklama gösterilir, düğme yok, atlanan nedeni listelenir', async () => {
+    kur(false, [{ ...ONIZLEME, planlar: [], sahneler: 0, atlanan: [{ id: 'p1', neden: 'zaten aktarılmış' }] }]);
+    await userEvent.click(screen.getByRole('button', { name: /Plan ve sahneleri oluştur/ }));
+    expect(await screen.findByText('Aktarılacak yeni plan ya da sahne yok; her şey zaten aktarılmış.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Onayla ve yaz/ })).toBeNull();
+    expect(screen.getByText(/zaten aktarılmış/, { selector: 'li' })).toBeInTheDocument();
+  });
 });
