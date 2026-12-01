@@ -1487,6 +1487,10 @@ def _gecisleri_esle(film, klipler, fps):
             skor = float((g.get("skor") if g.get("uygulandi") else g.get("onceki_skor")) or 0.0)
             if (g.get("sert") or skor >= 0.008) and g.get("kime"):
                 sert_hedefler.add(g["kime"])
+        # Planin `gecis` alani "kesme"/"cut" ise yonetmen gercek kesme ister: yumusak dissolve eklenmez.
+        kesme_isteyen = {x.get("id") for x in ((_json_oku_sessiz(film / "03_previz" / "shotlist.json", {}) or {}).get("shots") or [])
+                         if isinstance(x, dict) and str(x.get("gecis") or "").strip().lower() in ("kesme", "cut", "hard-cut")}
+        sert_hedefler -= kesme_isteyen
         if sert_hedefler:
             yeni = [dict(k) for k in yeni]
             for idx in range(1, len(yeni)):
@@ -1644,6 +1648,20 @@ def _sfx_yurut(film, runner_fn, calistirilan, uyarilar):
         if rc != 0:
             uyarilar.append("Ses efektleri uretilemedi: " + (err or out or f"cikis {rc}").strip()[-160:])
     _oto_bayrak(film, sfx_tamam=True)
+
+
+def _miks_yurut(film, runner_fn, calistirilan, uyarilar):
+    """Kurgudan sonra en yeni kaba kurgunun SESINI -14 LUFS (youtube profili) olcer ve normalize eder: `<ad>_14LUFS.mp4`.
+    Video akisi kopyalanir (AI upscale/4K yok). Basarisizlik pilotu durdurmaz (uyari). Donus: None."""
+    rough = _en_yeni_rough_mp4(film)
+    if not rough or Path(rough).stem.endswith("_14LUFS"):
+        return None
+    cikti = Path(rough).with_name(f"{Path(rough).stem}_14LUFS.mp4")
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "miks", "miks",
+                                    ["master", str(rough), "-o", str(cikti), "--target", "youtube"])
+    if rc != 0:
+        uyarilar.append("-14 LUFS miks cikti uretilemedi: " + (err or out or f"cikis {rc}").strip()[-160:])
+    return None
 
 
 def _stil_kurgu_yurut(film, runner_fn, calistirilan, uyarilar):
@@ -2307,6 +2325,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         if rc != 0:
             return 1, _hata_kaydet(film, "kurgu", (err or out or f"kurgu cikis {rc}").strip()[-400:], calistirilan, uyarilar)
         _stil_kurgu_yurut(film, runner_fn, calistirilan, uyarilar)
+        _miks_yurut(film, runner_fn, calistirilan, uyarilar)
         _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak2_kurgu_sonrasi")
 
     elif durak == 3:
@@ -2450,6 +2469,7 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None, otomatik_ona
                 hata_msg = None if rc == 0 else (err or out or f"kurgu cikis {rc}").strip()[-300:]
                 if not hata_msg:
                     _stil_kurgu_yurut(film, runner_fn, calistirilan, uyarilar)
+                    _miks_yurut(film, runner_fn, calistirilan, uyarilar)
             elif aid == "lisans":
                 rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "lisans", "lisans", [str(film)])
                 if rc == 2:

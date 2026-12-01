@@ -168,3 +168,23 @@ def test_ritimde_olay_efekti_yeni_pencereye_gore_yerlesir():
     assert sonuc["o1.wav"]["at"] == 0.0 and sonuc["o1.wav"]["sure"] == 1.0 and sonuc["o1.wav"]["trim"] == 0.58   # basi kesildi
     assert sonuc["o2.wav"]["at"] == 3.17 and sonuc["o2.wav"]["sure"] == 0.66 and "trim" not in sonuc["o2.wav"]
     assert olay_yeniden_yerlestir(ses, {"t1.mp4": (0.0, 2.5, 3.0)}) == []                 # pencere olayin disinda: dusurulur
+
+
+def _gonder_olay_yok(govde):
+    return {"choices": [{"message": {"content": json.dumps({"gozlem": "no change", "ne_tr": "degisim yok", "ses": "no change"})}}]}
+
+
+def test_olay_sfx_goruntuden_olay_cikmazsa_senaryo_efektlerini_silmez(tmp_path):
+    """Goru modeli hicbir olay bulmazsa (sade Blender kamera planlari) not tabanli efektler korunur: ses sessizce kaybolmaz."""
+    import argparse
+
+    import hikaye
+    film = _film_olay(tmp_path)
+    onceki = json.loads((film / "06_ses" / "sound.json").read_text(encoding="utf-8"))
+    try:
+        hikaye.k_olay_sfx(argparse.Namespace(film=str(film), yaz=True, json=True), gonder=_gonder_olay_yok)
+    except SystemExit:
+        pass
+    sonra = json.loads((film / "06_ses" / "sound.json").read_text(encoding="utf-8"))
+    assert {i["id"] for i in sonra["items"]} == {i["id"] for i in onceki["items"]}
+    assert (film / "06_ses" / "sfx" / "sfx01.wav").exists()

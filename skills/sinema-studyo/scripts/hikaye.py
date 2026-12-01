@@ -688,6 +688,9 @@ def k_olay_sfx(a, gonder=None):
     plan_yol = film / "06_ses" / "sound.json"
     plan = _ortak.json_oku(plan_yol, {"items": []}) or {"items": []}
     gidecek = [i for i in plan.get("items") or [] if i.get("kaynak") == "olay" or (i.get("kaynak") == "otomatik" and i.get("rol") == "effects")]
+    if not yeni:
+        # Goruntuden hic olay cikmadiysa (sade kamera planlari) not tabanli efektler olay efektlerinin YERINE gecmez: korunur.
+        gidecek = [i for i in gidecek if i.get("kaynak") == "olay"]
     kalan = [i for i in plan.get("items") or [] if i not in gidecek]
     if a.yaz:
         for i in gidecek:

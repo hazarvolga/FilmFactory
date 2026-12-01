@@ -259,3 +259,69 @@ def test_durum_h3_plani_var_alani_arayuzun_H3_ifadelerini_surer(tmp_path):
     sl["shots"] = []
     (sade / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
     assert oto.durum_hesapla(sade)["h3_plani_var"] is True      # plan yokken muhafazakar: H3 sayilir
+
+
+def _gecis_sert_rapor(monkeypatch):
+    klip = lambda: [{"shot": "sc01_sh01", "take": "t1.mp4"}, {"shot": "sc01_sh02", "take": "t2.mp4"}]  # noqa: E731
+    monkeypatch.setattr(oto._gecis, "planla_ve_uygula", lambda film, klipler, fps: (
+        klipler, [{"kimden": "sc01_sh01", "kime": "sc01_sh02", "skor": 0.08, "onceki_skor": 0.08, "uygulandi": False, "sert": True}]))
+    return klip
+
+
+def test_gorunum_atlamasinda_varsayilan_yumusak_dissolve_eklenir(tmp_path, monkeypatch):
+    film = _blender_film(tmp_path)
+    klip = _gecis_sert_rapor(monkeypatch)
+    sonuc = oto._gecisleri_esle(film, klip(), 24)
+    assert sonuc[1].get("gecis") == "dissolve"
+
+
+def test_plan_gecisi_kesme_ise_dissolve_eklenmez_gercek_kesme_kalir(tmp_path, monkeypatch):
+    film = _blender_film(tmp_path)
+    sl_yol = film / "03_previz" / "shotlist.json"
+    sl = json.loads(sl_yol.read_text(encoding="utf-8"))
+    sl["shots"][1]["gecis"] = "kesme"
+    sl_yol.write_text(json.dumps(sl), encoding="utf-8")
+    klip = _gecis_sert_rapor(monkeypatch)
+    sonuc = oto._gecisleri_esle(film, klip(), 24)
+    assert "gecis" not in sonuc[1]
+
+
+def _miks_cagrilari(calls):
+    return [a for k, a in calls if k == "miks"]
+
+
+def test_durak2_kurgudan_sonra_14_lufs_miks_cikti_uretir(tmp_path):
+    film = _blender_film(tmp_path)
+    run, calls = _runner(film)
+    rc, r = _kos(film, run, blender_onay=True)
+    assert rc == 0, r.get("son_hata")
+    miks = _miks_cagrilari(calls)
+    assert len(miks) == 1 and miks[0][0] == "master"
+    assert miks[0][miks[0].index("--target") + 1] == "youtube"          # -14 LUFS profili, 4K/AI upscale yok
+    cikti = miks[0][miks[0].index("-o") + 1]
+    assert cikti.endswith("_14LUFS.mp4") and "rough" in cikti
+    assert [k for k, _ in calls].index("miks") > [k for k, _ in calls].index("kurgu")
+
+
+def test_miks_hatasi_pilotu_durdurmaz_uyari_birakir(tmp_path):
+    film = _blender_film(tmp_path)
+    run, calls = _runner(film)
+
+    def run_miks_hata(komut, args):
+        if komut == "miks":
+            calls.append((komut, list(args)))
+            return 1, "", "loudnorm hata"
+        return run(komut, args)
+
+    rc, r = _kos(film, run_miks_hata, blender_onay=True)
+    assert rc == 0 and r["durum"] == "tamam"
+    assert any("14 LUFS miks" in u for u in r["uyarilar"])
+
+
+def test_miks_14lufs_ciktiyi_yeniden_miksleme_dongusune_sokmaz(tmp_path):
+    film = _blender_film(tmp_path)
+    (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
+    (film / "05_kurgu" / "rough" / "x_14LUFS.mp4").write_bytes(b"mp4")
+    calls = []
+    sonuc = oto._miks_yurut(film, lambda k, a: (calls.append((k, a)) or (0, "", "")), [], [])
+    assert sonuc is None and calls == []
