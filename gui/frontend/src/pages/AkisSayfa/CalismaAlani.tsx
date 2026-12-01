@@ -1,6 +1,7 @@
 import type { SayfaAdim } from '../../lib/akisSayfa';
 import { KilitAcma } from './KilitAcma';
 import { KilitKapat } from './KilitKapat';
+import { AdimIcerigi } from './AdimIcerigi';
 
 interface Props {
   slug: string;
@@ -9,6 +10,11 @@ interface Props {
   sekmeAdlari: Record<string, string>;
   onKilitAc: (neden: string) => Promise<void>;
   onKilitKapat: () => Promise<void>;
+  notify: (msg: string) => void;
+  refreshTick: number;
+  onKirli: (kirli: boolean) => void;
+  onPilotChanged: () => void;
+  onSaved: () => void;
 }
 
 /** Adımın hedefindeki eski ekran sekmesi (sunucudan gelen veri doğrulanır). */
@@ -37,24 +43,22 @@ function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat }: Pick<Props, 'adim
   return null;
 }
 
-/** Bu dilimde çalışma alanı: durum şeridi, özet ve ilgili eski ekrana bağlantı (içerik gömme sonraki dilimde). */
-export function CalismaAlani({ slug, adim, simdi, sekmeAdlari, onKilitAc, onKilitKapat }: Props) {
+/** Çalışma alanı: durum şeridi, tek satır özet, adımın gömülü aracı ve küçük bir eski ekran kaçış yolu. */
+export function CalismaAlani({ slug, adim, simdi, sekmeAdlari, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved }: Props) {
   const sekme = hedefSekme(adim.hedef);
   return (
     <main className="akis-calisma">
       <DurumSeridi adim={adim} simdi={simdi} onKilitAc={onKilitAc} onKilitKapat={onKilitKapat} />
-      <dl className="akis-kv">
-        <dt>Durum özeti</dt>
-        <dd>{adim.ozet || 'Özet yok.'}</dd>
-      </dl>
+      {adim.ozet && <p className="akis-ozet">{adim.ozet}</p>}
+      <AdimIcerigi slug={slug} adim={adim} notify={notify} refreshTick={refreshTick}
+        onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={onSaved} />
       {sekme && (
-        <p>
-          <a className="akis-dugme" href={`#/film/${encodeURIComponent(slug)}/${encodeURIComponent(sekme)}`}>
+        <p className="akis-not">
+          <a className="akis-dugme akis-dugme-kucuk" href={`#/film/${encodeURIComponent(slug)}/${encodeURIComponent(sekme)}`}>
             Eski ekranda aç: {sekmeAdlari[sekme] ?? sekme}
           </a>
         </p>
       )}
-      <p className="akis-not">Bu adımın aracı bu sayfaya bir sonraki aşamada taşınacak; şimdilik eski ekranda çalışılır.</p>
     </main>
   );
 }

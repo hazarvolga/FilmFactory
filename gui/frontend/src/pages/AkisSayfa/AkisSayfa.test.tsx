@@ -24,6 +24,17 @@ const SAYFA = {
   simdi: 'gorsel_kurallar', toplam: 8, yapilan: 2, kilit: { tumu_acik: false, kayitlar: [] },
 };
 
+// Gömülü araç (BriefView) kendi uçlarını çağırır; sayfa gövdesi onlara verilmez.
+const GOMULU_ARAC = ['/brief', '/story', '/continuity', '/look-dna', '/models'];
+const GOMULU_ARAC_GOVDE: Record<string, unknown> = {
+  brief: { brief_md: '# Brief: f', content_line_count: 0, territory: ['TR'], h3_lisans_kabul: false, brief_gate_error: '', h3_gate_error: '' },
+  story: { anlatim: { var: false, karakter: 0 }, sinopsis: { durum: 'yok', model: '', zaman: '', onay: null, karakter: 0 },
+    senaryo: { durum: 'yok', sahne: 0, detayli: 0, model: '', zaman: '', onay: null, kaynak: '' }, sinopsis_metin: '', sahneler: [], yeni_oneriler: [] },
+  continuity: { continuity: {} },
+  'look-dna': { var: false, kilitli: false, dna: {}, sablon: {}, uyarilar: [] },
+  models: { roles: [], cache_only: [] },
+};
+
 type Cevap = { ok?: boolean; status?: number; govde: unknown };
 
 function stub(cevap: (url: string, init?: RequestInit) => Cevap = () => ({ govde: SAYFA })) {
@@ -32,7 +43,8 @@ function stub(cevap: (url: string, init?: RequestInit) => Cevap = () => ({ govde
     const c = url.endsWith('/state')
       ? { govde: { title: 'f', aspect: '16:9', fps: 24, territory: ['TR'], gpu_hours_total: 0, gui_stages: [] } }
       : url.endsWith('/akis') ? { govde: { film: 'f', adimlar: [], simdi: null, sonra: null, bitti: false, ilerleme: { yapildi: 0, toplam: 0 }, sonraki_ekran: { sekme: 'storyboard', ad: 'x' } } }
-        : cevap(url, init);
+        : GOMULU_ARAC.some((u) => url.endsWith(u)) ? { govde: GOMULU_ARAC_GOVDE[url.split('/').pop() ?? ''] ?? {} }
+          : cevap(url, init);
     const ok = c.ok ?? true;
     return { ok, status: c.status ?? (ok ? 200 : 500), statusText: '', text: async () => JSON.stringify(c.govde) } as Response;
   });
