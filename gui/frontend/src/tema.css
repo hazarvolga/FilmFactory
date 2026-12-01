@@ -1,2 +1,262 @@
-/* Yeni tasarım dili: yalnız .tema-yeni kapsamında geçerli kurallar buraya eklenir.
-   styles.css'ten sonra yüklenir. Şimdilik boş. */
+/* Yeni tasarım dili: yalnız .tema-yeni kapsamında geçerli kurallar.
+   styles.css'ten sonra yüklenir; her seçici .tema-yeni ile başlar.
+   Kaynak dil: pages/AkisSayfa/akisSayfa.css (kare köşe, düz yüzey, odak halkası).
+   :where(*) sıfır özgüllüklüdür, .btn { border-radius: 8px } gibi kuralları
+   yenemez; bu yüzden (1) jetonlar ezilir, (2) sabit px yarıçaplar açık liste
+   ile sıfırlanır. Yuvarlak kalanlar (nokta, ölçer, renk örneği) listede yoktur. */
+
+/* ---------- 1. Jetonlar ---------- */
+/* var(--radius-*) ve var(--shadow-elevated) kullanan her kural buradan düzleşir. */
+.tema-yeni {
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --shadow-elevated: none;
+}
+
+/* ---------- 2. Kare köşeler (styles.css'teki sabit px yarıçaplar) ---------- */
+/* Yuvarlak kalır, burada YOK: .dot, .dot-*, .tab-dot, .dirty-dot, .ram-meter,
+   .ram-meter-bar, .ram-meter-fill, .legend-swatch, .cast-progress,
+   .oto-progress-track, .oto-progress-fill, .preview-loading-track, .akis-cubuk,
+   [data-yuvarlak]. */
+
+/* Üst çubuk, proje seçici, kenar çubuğu */
+.tema-yeni .brand-mark,
+.tema-yeni .project-switcher,
+.tema-yeni .proj-btn,
+.tema-yeni .proj-btn.new-film,
+.tema-yeni .aspect-tag,
+.tema-yeni .telemetry-pill,
+.tema-yeni .doctor-btn,
+.tema-yeni .stage-item,
+.tema-yeni .stage-num,
+.tema-yeni .gate-chip,
+.tema-yeni .finder-btn,
+.tema-yeni .nav-btn,
+.tema-yeni .disk-pill {
+  border-radius: 0;
+}
+
+/* Sekmeler ve alt çizgiler */
+.tema-yeni .tab-btn.active::after,
+.tema-yeni .kurulum-tabs .tab-btn,
+.tema-yeni .sub-tab.on::after,
+.tema-yeni .sub-tab .count,
+.tema-yeni .seg,
+.tema-yeni .seg-btn,
+.tema-yeni .view-toggle,
+.tema-yeni .brief-tabs,
+.tema-yeni .brief-tab-btn,
+.tema-yeni .brief-tab-badge,
+.tema-yeni .engine-seg,
+.tema-yeni .engine-btn {
+  border-radius: 0;
+}
+
+/* Düğmeler, girişler, seçim kutusu */
+.tema-yeni .btn,
+.tema-yeni .btn-sm,
+.tema-yeni .play-btn,
+.tema-yeni .infotip-btn,
+.tema-yeni .zoom-btn,
+.tema-yeni .pilot-toggle-btn,
+.tema-yeni .nle-mute-btn,
+.tema-yeni .input-field,
+.tema-yeni textarea.input-field,
+.tema-yeni .approval-compact-form .input-field,
+.tema-yeni .camera-select-grid .ff-select-trigger,
+.tema-yeni .ff-select-popup,
+.tema-yeni .ff-select-option,
+.tema-yeni .film-autocomplete-menu {
+  border-radius: 0;
+}
+
+/* Hap, çip ve rozetler */
+.tema-yeni .filter-pill,
+.tema-yeni .metric-pill,
+.tema-yeni .gate-badge,
+.tema-yeni .frame-tag,
+.tema-yeni .source-tag,
+.tema-yeni .cloud-api-mask,
+.tema-yeni .draft-tag,
+.tema-yeni .chip,
+.tema-yeni .tag,
+.tema-yeni .plan-chip,
+.tema-yeni .plan-cip,
+.tema-yeni .ent,
+.tema-yeni .scene-no,
+.tema-yeni .cast-working,
+.tema-yeni .cast-chip,
+.tema-yeni .oto-pill,
+.tema-yeni .oto-progress-pill,
+.tema-yeni .glb-help-pill,
+.tema-yeni .brief-gate-pill,
+.tema-yeni .brief-todo-chip,
+.tema-yeni .akis-rozet,
+.tema-yeni .hikaye-adim,
+.tema-yeni .hikaye-adim-btn,
+.tema-yeni .sb-steps li,
+.tema-yeni .preview-loading-pill,
+.tema-yeni .triptych-badge-warn,
+.tema-yeni .approval-warn-chip {
+  border-radius: 0;
+}
+
+/* Kartlar, paneller, sahneler, görseller */
+.tema-yeni .wave-canvas-wrap,
+.tema-yeni .mode-option,
+.tema-yeni .queue-row,
+.tema-yeni .edit-stage,
+.tema-yeni .mask-rect,
+.tema-yeni .log-console,
+.tema-yeni .viewer-stage,
+.tema-yeni .viewer-media,
+.tema-yeni .src-card,
+.tema-yeni .src-card img,
+.tema-yeni .cast-suggest-box,
+.tema-yeni .cast-suggest-item,
+.tema-yeni .cast-glb-previews img,
+.tema-yeni .brief-summary-bar,
+.tema-yeni .triptych-stage,
+.tema-yeni .shot-detail-inline,
+.tema-yeni .approval-compact,
+.tema-yeni .approval-grammar-drawer,
+.tema-yeni .zoom-hint {
+  border-radius: 0;
+}
+
+/* Kip pencereleri, bildirim, ışık kutusu */
+.tema-yeni .modal,
+.tema-yeni .glb-modal-card,
+.tema-yeni .toast,
+.tema-yeni dialog.lightbox,
+.tema-yeni .lightbox-nav.prev,
+.tema-yeni .lightbox-nav.next {
+  border-radius: 0;
+}
+
+/* Zaman çizelgesi ve NLE */
+.tema-yeni .tl-track,
+.tema-yeni .tl-bar,
+.tema-yeni .nle-toolbar,
+.tema-yeni .nle-v2-track,
+.tema-yeni .nle-v2-chip,
+.tema-yeni .nle-video-track,
+.tema-yeni .nle-clip,
+.tema-yeni .nle-trans-badge,
+.tema-yeni .nle-audio-bar,
+.tema-yeni .nle-inspector {
+  border-radius: 0;
+}
+
+/* Storyboard'un 2px'lik kendi grubu (styles.css ~1365), aynı özgüllükle + 1 */
+.tema-yeni .storyboard-view .btn,
+.tema-yeni .storyboard-view .btn-sm,
+.tema-yeni .storyboard-view .filter-pill,
+.tema-yeni .storyboard-view .chip,
+.tema-yeni .storyboard-view .cont-chip,
+.tema-yeni .storyboard-view .gate-badge,
+.tema-yeni .storyboard-view .frame-tag,
+.tema-yeni .storyboard-view .shot-card,
+.tema-yeni .storyboard-view .shot-file-select,
+.tema-yeni .storyboard-view .engine-seg,
+.tema-yeni .storyboard-view .engine-seg button,
+.tema-yeni .storyboard-view .zoom-btn,
+.tema-yeni .storyboard-view .panel,
+.tema-yeni .storyboard-view .banner-warn,
+.tema-yeni .storyboard-view .banner-safe,
+.tema-yeni .storyboard-view .banner-danger {
+  border-radius: 0;
+}
+
+/* ---------- 3. Gölgeler (yalnız süs amaçlı yükseltme) ---------- */
+/* Seçim/durum yalnız gölgeyle gösterilenler (.proj-btn.active, .seg-btn.on,
+   .engine-btn.on, .shot-card.selected/.take-selected/.drop-*, .vote.on,
+   .cast-card.st-locked, .nle-clip.is-*, .nle-audio-bar.is-selected) Görev 3'te
+   kenarlık/şeride çevrilecek; burada dokunulmaz. Nokta haleleri (.dot-*,
+   .tab-dot.st-next) istisna grubundadır. */
+.tema-yeni .toast,
+.tema-yeni .infotip-pop,
+.tema-yeni .film-autocomplete-menu,
+.tema-yeni .glb-modal-card,
+.tema-yeni .nle-trans-badge {
+  box-shadow: none;
+}
+
+/* ---------- 4. Bulanıklık yerine düz katman ---------- */
+.tema-yeni .workspace-tabs {
+  backdrop-filter: none;
+  background: var(--bg-panel);
+}
+
+.tema-yeni .frame-tag {
+  backdrop-filter: none;
+  background: var(--bg-obsidian);
+}
+
+/* Kip arka planları: koyu rgba katman korunur, yalnız bulanıklık kalkar. */
+.tema-yeni .modal-backdrop,
+.tema-yeni .glb-modal-backdrop {
+  backdrop-filter: none;
+}
+
+/* ---------- 5. Gradyan yerine düz renk (anlam korunur) ---------- */
+.tema-yeni .brand-mark {
+  background: var(--bg-elevated);
+}
+
+.tema-yeni .workspace {
+  background: var(--bg-obsidian);
+}
+
+/* Seçili aday ve boş öneri paneli: amber vurgu düz tonla sürer. */
+.tema-yeni .cand-card.selected,
+.tema-yeni .suggest-panel.suggest-empty {
+  background: var(--amber-soft);
+}
+
+.tema-yeni .oto-progress-fill {
+  background: var(--sage);
+}
+
+/* .tl-bar.tl-missing çapraz şeridi (styles.css ~940) bilinçli olarak kalır:
+   "eksik" anlamını taşır ve şerit onaylı dilin parçasıdır. */
+
+/* ---------- 6. Odak halkası ---------- */
+.tema-yeni :focus-visible {
+  outline: 2px solid var(--amber-bright);
+  outline-offset: 1px;
+}
+
+/* styles.css'te odakta outline'ı kaldıran ya da farklı halka çizen,
+   özgüllüğü (0,2,0)+ olan kurallar için hedefli düzeltmeler. */
+.tema-yeni .niyet-value:focus-visible,
+.tema-yeni .shot-file-select:focus-visible,
+.tema-yeni .shot-card:focus-visible,
+.tema-yeni .ff-select-trigger:focus-visible,
+.tema-yeni .hikaye-adim-btn:focus-visible,
+.tema-yeni .nav-btn:focus-visible,
+.tema-yeni .film-card:focus-visible,
+.tema-yeni .tab-btn:focus-visible,
+.tema-yeni .sub-tab:focus-visible,
+.tema-yeni .brief-tab-btn:focus-visible,
+.tema-yeni .kurulum-tabs .tab-btn:focus-visible {
+  outline: 2px solid var(--amber-bright);
+  outline-offset: 1px;
+  border-radius: 0;
+}
+
+/* ---------- 7. Azaltılmış hareket ---------- */
+/* Tek !important istisnası: bileşen düzeyindeki geçiş/animasyonları kullanıcı
+   tercihine göre bastırmak için gerekli. İlerleme çubukları değerini yine
+   gösterir; yalnız geçiş anında olur. */
+@media (prefers-reduced-motion: reduce) {
+  .tema-yeni *,
+  .tema-yeni *::before,
+  .tema-yeni *::after {
+    transition: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
