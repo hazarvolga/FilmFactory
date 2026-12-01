@@ -865,7 +865,10 @@ describe('Üretim ekranları menüsü kalktı; "<ad> →" düğmesi', () => {
     await git('Kapılar');
     const cubuk = screen.getByTestId('akis-adim-eylemi');
     const ana = within(cubuk).getByRole('button', { name: 'Niyet ve storyboard →' });
-    expect(ana).toHaveClass('akis-dugme-ana');
+    // Tek birincil düğme: Devam; sunucunun önerdiği ekran ikincil (iki birincil düğme yok).
+    expect(ana).not.toHaveClass('akis-dugme-ana');
+    expect(cubuk.querySelectorAll('.akis-dugme-ana')).toHaveLength(1);
+    expect(within(cubuk).getByRole('button', { name: 'Devam → 7 Çekim' })).toHaveClass('akis-dugme-ana');
     expect(within(cubuk).getByRole('button', { name: 'Devam → 7 Çekim' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: /İleri/ })).toBeNull();
     await userEvent.click(ana);

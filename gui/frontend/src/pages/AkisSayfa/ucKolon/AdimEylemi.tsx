@@ -29,7 +29,8 @@ export function AdimEylemi({ tanim, geri, donus, onSec, onOnayOdak, ana = null }
           {donus.sirada ? 'Sıradaki' : 'Şimdiki'} adıma dön: {donus.ad}
         </button>
       )}
-      {ana && <button type="button" className="akis-dugme akis-dugme-ana" onClick={() => onSec(ana.id)}>{ana.etiket} →</button>}
+      {/* Tek birincil düğme sağdaki ana eylemdir; sunucunun önerdiği ekran ikincildir. */}
+      {ana && <button type="button" className="akis-dugme" onClick={() => onSec(ana.id)}>{ana.etiket} →</button>}
       {tanim.hedefId === null && tanim.tur === 'devam' ? (
         <p className="akis-uk-son" role="status">{tanim.metin}{tanim.neden ? ` · ${tanim.neden}` : ''}</p>
       ) : (

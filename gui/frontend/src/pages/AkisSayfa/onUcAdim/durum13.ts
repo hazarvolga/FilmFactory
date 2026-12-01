@@ -8,6 +8,8 @@ import { uretimSinyali } from './uretimSinyali';
 
 export type { AdimDurumu, Durum5 } from './durumTipleri';
 
+const ONERILI = new Set(['senaryo', 'sureklilik']);
+
 function hazirlikDurumu(adim: Adim13, alt: SayfaAdim[], ud: UretimDurum | null): AdimDurumu {
   const eski = alt.find((a) => a.durum === 'eskimis');
   if (eski) return durumYap('eskimis', 'eskimiş', `${eski.ad}: bir üst adım sonradan değişti`);
@@ -17,7 +19,8 @@ function hazirlikDurumu(adim: Adim13, alt: SayfaAdim[], ud: UretimDurum | null):
     if (adim.id === 'look' && ud?.look_dna?.kilitli === true) return durumYap('kilitli', 'kilitli', 'Look DNA kilitli');
     return durumYap('onayli', alt.some((a) => a.onay === true || a.id === 'senaryo') ? 'onaylı' : 'tamam');
   }
-  if (yapilan.length > 0) return durumYap('oneri', 'öneri');
+  // Kısmi tamamlanma yalnız Senaryo ve Süreklilik'te öneridir: ilk alt adım yapıldı, ikincisi değil (spec §12).
+  if (ONERILI.has(adim.id) && alt[0]?.durum === 'yapildi') return durumYap('oneri', 'öneri');
   return durumYap('bos', 'boş');
 }
 

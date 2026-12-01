@@ -55,11 +55,14 @@ describe('AdimEylemi', () => {
     expect(screen.getByText('Take sayısı okunamadı')).toBeVisible();
   });
 
-  it('ana eylem (rehber bitince sunucunun önerdiği ekran): ana düğme, tıklanınca hedefi seçer; Devam yine vardır', async () => {
+  it('ana eylem (rehber bitince sunucunun önerdiği ekran): ikincil düğme, tıklanınca hedefi seçer; tek birincil düğme Devam\'dır', async () => {
     const onSec = vi.fn();
-    render(<AdimEylemi tanim={DEVAM} geri={null} donus={null} onSec={onSec} ana={{ id: 'storyboard', etiket: 'Niyet ve storyboard' }} />);
+    const { container } = render(<AdimEylemi tanim={DEVAM} geri={null} donus={null} onSec={onSec} ana={{ id: 'storyboard', etiket: 'Niyet ve storyboard' }} />);
     const ana = screen.getByRole('button', { name: 'Niyet ve storyboard →' });
-    expect(ana).toHaveClass('akis-dugme-ana');
+    expect(ana).not.toHaveClass('akis-dugme-ana');
+    const birincil = container.querySelectorAll('.akis-dugme-ana');
+    expect(birincil).toHaveLength(1);
+    expect(birincil[0]).toHaveTextContent('Devam → 8 Dailies');
     await userEvent.click(ana);
     expect(onSec).toHaveBeenCalledWith('storyboard');
     expect(screen.getByRole('button', { name: 'Devam → 8 Dailies' })).toBeEnabled();
