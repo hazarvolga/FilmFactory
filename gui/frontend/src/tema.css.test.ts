@@ -86,7 +86,7 @@ describe('tema.css çekirdeği', () => {
     const duzlestiren = TUM.filter((k) => /border(-[a-z]+)*-radius:\s*0\s*[;}]?/.test(k.govde + ';'));
     expect(duzlestiren.length).toBeGreaterThan(0);
     const yasak =
-      /\.dot\b|\.dot-|\.tab-dot|\.dirty-dot|\.ram-meter|\.legend-swatch|\.swatch|data-yuvarlak(?!-yok)|\.cast-progress|\.oto-progress-track|\.oto-progress-fill|\.preview-loading-track|\.akis-cubuk/;
+      /\.dot\b|\.dot-|\.tab-dot|\.dirty-dot|\.ram-meter|\.legend-swatch|\.swatch|data-yuvarlak(?!-yok)|\.cast-progress|\.oto-progress-track|\.oto-progress-fill|\.preview-loading-track/;
     const ihlal = duzlestiren.flatMap(tekSeciciler).filter((s) => yasak.test(s));
     expect(ihlal).toEqual([]);
   });
@@ -458,8 +458,7 @@ describe('tema.css film çalışma alanı çerçevesi', () => {
     expect(digerleri).toEqual([]);
   });
 
-  it.each(['.film-strip', '.workspace-tabs', '.tab-strip', '.tab-btn', '.rec709-badge', '.pilot-toggle-btn',
-    '.autopilot-bar', '.rehber-seridi', '.sticky-head', '.log-console', '.edit-stage'])(
+  it.each(['.tab-btn', '.autopilot-bar', '.sticky-head', '.log-console', '.edit-stage'])(
     '%s yeni temada yuvarlak/gölge geri getirmez',
     (s) => {
       const g = kurallarIcin(s).map((k) => k.govde).join(';');

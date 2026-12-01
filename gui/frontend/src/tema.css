@@ -7,9 +7,9 @@
 
 /* ---------- 1. Jetonlar ---------- */
 /* var(--radius-*) ve var(--shadow-elevated) kullanan her kural buradan düzleşir. */
-/* --radius styles.css'te tanımsızdır; var(--radius, 8px) kullanan .akis-satir,
-   .turetilmis-ozet, .hazirlik-ozet, .yeniden-aktar, .rehber-seridi ve
-   var(--radius) kullanan .oto-step-cluster bu jetonla kare olur. */
+/* --radius styles.css'te tanımsızdır; var(--radius, 8px) kullanan
+   .turetilmis-ozet, .hazirlik-ozet, .yeniden-aktar ve var(--radius) kullanan
+   .oto-step-cluster bu jetonla kare olur. */
 .tema-yeni {
   --radius: 0;
   --radius-sm: 0;
@@ -24,7 +24,7 @@
 /* ---------- 2. Kare köşeler (styles.css'teki sabit px yarıçaplar) ---------- */
 /* Yuvarlak kalır, burada YOK: .dot, .dot-*, .tab-dot, .dirty-dot, .ram-meter,
    .ram-meter-bar, .ram-meter-fill, .legend-swatch, .cast-progress,
-   .oto-progress-track, .oto-progress-fill, .preview-loading-track, .akis-cubuk,
+   .oto-progress-track, .oto-progress-fill, .preview-loading-track,
    [data-yuvarlak]. */
 
 /* Üst çubuk, durum çipleri, gezinme */
@@ -54,7 +54,6 @@
 .tema-yeni .play-btn,
 .tema-yeni .infotip-btn,
 .tema-yeni .zoom-btn,
-.tema-yeni .pilot-toggle-btn,
 .tema-yeni .nle-mute-btn,
 .tema-yeni .input-field,
 .tema-yeni textarea.input-field,
@@ -87,7 +86,6 @@
 .tema-yeni .glb-help-pill,
 .tema-yeni .brief-gate-pill,
 .tema-yeni .brief-todo-chip,
-.tema-yeni .akis-rozet,
 .tema-yeni .sb-steps li,
 .tema-yeni .preview-loading-pill,
 .tema-yeni .triptych-badge-warn,
@@ -176,11 +174,6 @@
 }
 
 /* ---------- 4. Bulanıklık yerine düz katman ---------- */
-.tema-yeni .workspace-tabs {
-  backdrop-filter: none;
-  background: var(--bg-panel);
-}
-
 /* Arka plan değişmez: özgün rgba bulanıklıksız da okunur ve .frame-tag.flf2v
    amber zemini korunur. */
 .tema-yeni .frame-tag {
@@ -194,10 +187,6 @@
 }
 
 /* ---------- 5. Gradyan yerine düz renk (anlam korunur) ---------- */
-.tema-yeni .workspace {
-  background: var(--bg-obsidian);
-}
-
 /* Seçili aday ve boş öneri paneli: amber vurgu düz tonla sürer. */
 .tema-yeni .cand-card.selected,
 .tema-yeni .suggest-panel.suggest-empty {
@@ -682,12 +671,11 @@
 }
 
 /* ---------- 11. Film çalışma alanı çerçevesi ---------- */
-/* Tasarım Görevi 6 denetimi: film şeridi (.film-strip), sekme şeridi
-   (.workspace-tabs, .tab-strip, .tab-btn), .rec709-badge, .pilot-toggle-btn,
-   pilot çubuğu (.autopilot-*, .oto-*), .rehber-seridi, .sticky-head,
-   .log-console ve .edit-stage için styles.css'te kalan yuvarlak/gölge/gradyan
-   Görev 2-5 kurallarıyla zaten kapalıdır (yarıçap listeleri, --radius jetonu,
-   bölüm 4 düz sekme zemini, bölüm 7 3px sekme şeridi); burada yeniden
+/* Tasarım Görevi 6 denetimi: film sayfası akış tek sayfasıdır (çerçevesi
+   pages/AkisSayfa/akisSayfa.css). Pilot çubuğu (.autopilot-*, .oto-*),
+   .sticky-head, .log-console ve .edit-stage için styles.css'te kalan
+   yuvarlak/gölge/gradyan Görev 2-5 kurallarıyla zaten kapalıdır (yarıçap
+   listeleri, --radius jetonu, bölüm 7 3px sekme şeridi); burada yeniden
    yazılmaz. .tab-dot, .oto-progress-track/-fill ve ölçerler yuvarlak kalır.
    Eksik olan tek şey satır içi style="border-radius: ..." taşıyan medya
    öğeleridir (çekim/kurgu/master önizlemeleri, MCP satırı). Eski tema aynı
