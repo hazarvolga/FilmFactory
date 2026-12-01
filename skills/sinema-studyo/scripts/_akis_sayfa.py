@@ -113,6 +113,14 @@ def _durumlar(adimlar):
     return sonuc
 
 
+def _sonraki_ekran(akis):
+    """_akis'in sonraki_ekran degerini aynen gecirir; eksik/bozuksa workflow.json varsayilani."""
+    e = akis.get("sonraki_ekran")
+    if isinstance(e, dict) and all(isinstance(e.get(k), str) and e[k] for k in ("sekme", "ad")):
+        return {"sekme": e["sekme"], "ad": e["ad"]}
+    return dict(_akis.tanim()["sonraki_ekran"])
+
+
 def hesapla_sayfa(film):
     film = Path(film)
     akis = _akis.hesapla(film)
@@ -134,4 +142,5 @@ def hesapla_sayfa(film):
     return {"adimlar": adimlar,
             "simdi": next((a["id"] for a in adimlar if a["durum"] == "bekleniyor"), None),
             "toplam": len(adimlar), "yapilan": sum(1 for a in adimlar if a["durum"] == "yapildi"),
-            "kilit": {"tumu_acik": kilit["tumu_acik"], "kayitlar": kilit["kayitlar"]}}
+            "kilit": {"tumu_acik": kilit["tumu_acik"], "kayitlar": kilit["kayitlar"]},
+            "sonraki_ekran": _sonraki_ekran(akis)}

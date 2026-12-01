@@ -36,7 +36,9 @@ def test_get_sema(slug):
     r = client.get(f"/api/projects/{slug}/akis-sayfa")
     assert r.status_code == 200
     j = r.json()
-    assert {"adimlar", "simdi", "toplam", "yapilan", "kilit"} <= set(j)
+    assert {"adimlar", "simdi", "toplam", "yapilan", "kilit", "sonraki_ekran"} <= set(j)
+    assert isinstance(j["sonraki_ekran"]["sekme"], str) and j["sonraki_ekran"]["sekme"]
+    assert isinstance(j["sonraki_ekran"]["ad"], str) and j["sonraki_ekran"]["ad"]
     assert j["toplam"] == len(j["adimlar"])
     for a in j["adimlar"]:
         assert {"id", "ad", "aciklama", "durum", "bagli_adimlar", "sert_kapi", "kilit"} <= set(a)

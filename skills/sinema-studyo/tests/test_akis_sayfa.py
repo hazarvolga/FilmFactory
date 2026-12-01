@@ -223,3 +223,48 @@ def test_kilit_yaz_olmayan_film_klasorunu_olusturmaz(tmp_path):
     with pytest.raises(ValueError):
         _akis_sayfa.kilit_yaz(tmp_path / "yok", "sahneler", True, "neden")
     assert not (tmp_path / "yok").exists()
+
+
+# --- sonraki_ekran: _akis degeri aynen gecer, eksik/bozuksa workflow varsayilani ---
+def _ekran_gecerli(e):
+    return isinstance(e, dict) and isinstance(e.get("sekme"), str) and e["sekme"] and isinstance(e.get("ad"), str) and e["ad"]
+
+
+def test_sonraki_ekran_gercek_sablon_film(tmp_path):
+    r = _akis_sayfa.hesapla_sayfa(_film(tmp_path, sahne=2))
+    assert r["sonraki_ekran"]["sekme"] == "storyboard"
+    assert r["sonraki_ekran"]["ad"]
+
+
+def test_sonraki_ekran_bos_filmde_de_var(tmp_path):
+    r = _akis_sayfa.hesapla_sayfa(tmp_path / "yok")
+    assert r["sonraki_ekran"] == {"sekme": "storyboard", "ad": "Niyet ve storyboard"}
+
+
+def test_sonraki_ekran_tum_adimlar_yapildi_da_var(tmp_path, monkeypatch):
+    _sahte(monkeypatch, {i: "yapildi" for i in SIRA})
+    r = _akis_sayfa.hesapla_sayfa(tmp_path)
+    assert r["simdi"] is None and _ekran_gecerli(r["sonraki_ekran"])
+
+
+def test_sonraki_ekran_akis_degerini_aynen_gecirir(tmp_path, monkeypatch):
+    gercek = _akis.hesapla
+
+    def hesapla(film):
+        return {**gercek(film), "sonraki_ekran": {"sekme": "kurgu", "ad": "Kurgu"}}
+    monkeypatch.setattr(_akis, "hesapla", hesapla)
+    assert _akis_sayfa.hesapla_sayfa(tmp_path)["sonraki_ekran"] == {"sekme": "kurgu", "ad": "Kurgu"}
+
+
+@pytest.mark.parametrize("bozuk", [None, "storyboard", {}, {"sekme": "x"}, {"sekme": 1, "ad": "a"}, {"sekme": "", "ad": "a"}])
+def test_sonraki_ekran_eksik_ya_da_bozuksa_varsayilan(tmp_path, monkeypatch, bozuk):
+    gercek = _akis.hesapla
+
+    def hesapla(film):
+        s = {**gercek(film)}
+        s.pop("sonraki_ekran", None)
+        if bozuk is not None:
+            s["sonraki_ekran"] = bozuk
+        return s
+    monkeypatch.setattr(_akis, "hesapla", hesapla)
+    assert _akis_sayfa.hesapla_sayfa(tmp_path)["sonraki_ekran"] == _akis.tanim()["sonraki_ekran"]
