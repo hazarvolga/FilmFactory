@@ -448,6 +448,26 @@ def _take_kare_haritasi(film_dir: Path) -> dict[str, int]:
     return sonuc
 
 
+def _surum_ve_miks(name: str) -> tuple[int, int]:
+    """(rough surum no, -14 LUFS miks mi) sirlama anahtari; surum yoksa (-1, 0)."""
+    import re
+    m = re.search(r"_v(\d+)", name)
+    return (int(m.group(1)) if m else -1, 1 if name.endswith("_14LUFS.mp4") else 0)
+
+
+def _miks_durumu(film_dir: Path, f: Path) -> dict[str, str]:
+    """Kurgu ciktisi (rough MP4) icin `.kaynak.json` imzasinin simdiki kurguyla eslesme durumu: tamam | bayat | kayitsiz."""
+    if f.suffix.lower() != ".mp4" or f.parent.name != "rough":
+        return {}
+    scripts = str(Path(__file__).resolve().parents[3] / "skills" / "sinema-studyo" / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import _miks_kaynak  # skill module
+
+    durum, neden = _miks_kaynak.denetle(film_dir, f)
+    return {"miks_durum": durum, "miks_neden": neden}
+
+
 def read_edit_overview(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     edit_json = _read_json(film_dir / "05_kurgu" / "edit.json", {"fps": 24, "klipler": [], "ses": []}) or {}
@@ -513,8 +533,14 @@ def read_edit_overview(slug: str) -> dict[str, Any]:
                             "rel_path": rel,
                             "ext": f.suffix.lower().lstrip("."),
                             "mtime": int(f.stat().st_mtime),
+                            "_mtime_f": f.stat().st_mtime,
+                            **_miks_durumu(film_dir, f),
                         })
-    exports.sort(key=lambda e: e["mtime"], reverse=True)  # newest first: the latest cut is the default preview
+    # Newest first: the latest cut is the default preview. Same-second ties (a cut and its -14 LUFS mix are written within one
+    # second) fall back to version number, then the normalized mix first, so the preview is the mixed file, never the raw cut.
+    exports.sort(key=lambda e: (e["_mtime_f"], *_surum_ve_miks(e["name"])), reverse=True)
+    for e in exports:
+        e.pop("_mtime_f", None)
     return {
         "slug": slug,
         "edit_json": edit_json,

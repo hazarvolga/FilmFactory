@@ -2028,3 +2028,5 @@ details.link-card[open] > summary { margin-bottom: 8px; }
 /* Plan basina "onceki plana gecis" secici (Otomatik / Kesme / Yumusak gecis) */
 .gecis-secici { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
 .gecis-secici .hint { margin: 0; }
+
+.panel-title .warn { color: var(--amber); font-size: 0.85em; font-weight: 500; }

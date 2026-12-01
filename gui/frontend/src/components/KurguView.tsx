@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, mediaUrl } from '../api';
 import { useJobSubscription } from '../hooks/useJob';
+import { miksUyari } from '../lib/miksUyari';
 import type { EditAudioLayer, EditClip, EditOverview } from '../types';
 import { EditTimeline } from './EditTimeline';
 import { PickupPanel } from './PickupPanel';
@@ -284,6 +285,7 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
         <div className="panel">
           <div className="panel-title">
             <span>Önizleme: {current.name}</span>
+            {miksUyari(current) && <span className="warn" role="alert">{miksUyari(current)}</span>}
             <button className="btn btn-sm" onClick={() => handleReveal(current.rel_path)}>Finder&apos;da Aç</button>
           </div>
           <video

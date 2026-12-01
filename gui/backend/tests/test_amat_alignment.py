@@ -81,3 +81,50 @@ def test_layer_resolution_follows_the_film_aspect():
     assert shoot._layer_resolution("kilit", specs, "1344x768") == "1344x576"
     assert shoot._layer_resolution("orta", readers.ASPECT_SPECS["16:9"], "x") == "960x544"
     assert shoot._layer_resolution("taslak", {}, "640x384") == "640x384"
+
+
+def _rough(name, mtime, icerik=b"x"):
+    p = ROOT / LEGACY_FILM / "05_kurgu" / "rough" / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(icerik)
+    os.utime(p, (mtime, mtime))
+    return p
+
+
+def test_onizleme_ayni_saniyedeki_ham_ve_normalize_kurgudan_normalize_miksi_one_alir():
+    """Regresyon: v12.mp4 ile v12_14LUFS.mp4 ayni saniyede uretilince alfabetik sira ham dosyayi one koyuyordu."""
+    t = 1_900_000_000
+    adlar = ["zz_rough_v12.mp4", "zz_rough_v12_14LUFS.mp4", "zz_rough_v11.mp4", "zz_rough_v11_14LUFS.mp4"]
+    dosyalar = [_rough(a, t) for a in adlar]
+    try:
+        ex = [e["name"] for e in readers.read_edit_overview(LEGACY_FILM)["exports"] if e["name"].startswith("zz_rough")]
+        assert ex[0] == "zz_rough_v12_14LUFS.mp4"            # varsayilan onizleme: en yeni surumun normalize miksi
+        assert ex.index("zz_rough_v12.mp4") < ex.index("zz_rough_v11_14LUFS.mp4")
+    finally:
+        for p in dosyalar:
+            p.unlink(missing_ok=True)
+
+
+def test_onizleme_miks_eslesme_durumunu_tasir_bayat_miks_isaretlenir():
+    import _miks_kaynak as mk
+    t = 1_900_000_000
+    ham, miks = _rough("zy_rough_v1.mp4", t), _rough("zy_rough_v1_14LUFS.mp4", t, b"loud")
+    film = ROOT / LEGACY_FILM
+    edit = film / "05_kurgu" / "edit.json"
+    onceki = edit.read_text(encoding="utf-8") if edit.exists() else None
+    try:
+        edit.write_text('{"fps": 24, "klipler": [], "ses": []}', encoding="utf-8")
+        mk.yaz(ham, film)
+        mk.yaz_miks(miks, ham)
+        durum = {e["name"]: e.get("miks_durum") for e in readers.read_edit_overview(LEGACY_FILM)["exports"]}
+        assert durum["zy_rough_v1_14LUFS.mp4"] == "tamam" and durum["zy_rough_v1.mp4"] == "tamam"
+        edit.write_text('{"fps": 24, "klipler": [], "ses": [{"dosya": "x.wav", "rol": "music"}]}', encoding="utf-8")
+        ex = {e["name"]: e for e in readers.read_edit_overview(LEGACY_FILM)["exports"]}
+        assert ex["zy_rough_v1_14LUFS.mp4"]["miks_durum"] == "bayat" and "degismis" in ex["zy_rough_v1_14LUFS.mp4"]["miks_neden"]
+    finally:
+        for p in (ham, miks, ham.with_name(ham.name + ".kaynak.json"), miks.with_name(miks.name + ".kaynak.json")):
+            p.unlink(missing_ok=True)
+        if onceki is None:
+            edit.unlink(missing_ok=True)
+        else:
+            edit.write_text(onceki, encoding="utf-8")

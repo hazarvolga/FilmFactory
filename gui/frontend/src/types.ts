@@ -492,7 +492,7 @@ export interface EditOverview {
   hareket_ready: boolean;
   anlar_ready: boolean;
   overlay_shots?: string[];
-  exports: { name: string; rel_path: string; ext: string; mtime?: number }[];
+  exports: { name: string; rel_path: string; ext: string; mtime?: number; miks_durum?: 'tamam' | 'bayat' | 'kayitsiz'; miks_neden?: string }[];
 }
 
 export interface OtoStep {
