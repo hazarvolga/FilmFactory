@@ -8,6 +8,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import _miks_kaynak  # noqa: E402
 import oto  # noqa: E402
 from test_oto import _seed_film  # noqa: E402
 
@@ -45,6 +46,7 @@ def _runner(film, rc_cekim=0, rc_sahne=0):
         elif komut == "kurgu":
             (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
             (film / "05_kurgu" / "rough" / "r.mp4").write_bytes(b"mp4")
+            _miks_kaynak.yaz(film / "05_kurgu" / "rough" / "r.mp4", film)       # gercek kurgu_cikar imzayi yazar
         return 0, "ok", ""
 
     return run, calls
@@ -362,8 +364,46 @@ def test_adim_yolunda_kurgu_miks_hatasi_da_hata_verir(tmp_path):
     assert hata is None or "miks" in hata.lower()
     (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
     (film / "05_kurgu" / "rough" / "r.mp4").write_bytes(b"mp4")
+    _miks_kaynak.yaz(film / "05_kurgu" / "rough" / "r.mp4", film)         # kurgu imzali: miks denenir ve hata verir
     hata = oto._miks_yurut(film, run_hata, [], [])
     assert hata and "miks yok" in hata
+
+
+def test_miks_imzasiz_veya_bayat_kaba_kurguyu_miksleyip_tamam_demez(tmp_path):
+    film = _blender_film(tmp_path)
+    rough = film / "05_kurgu" / "rough" / "r_v1.mp4"
+    rough.parent.mkdir(parents=True, exist_ok=True)
+    rough.write_bytes(b"mp4")
+    calls = []
+
+    def run(komut, args):
+        calls.append(komut)
+        return 0, "", ""
+
+    hata = oto._miks_yurut(film, run, [], [])                      # imzasiz
+    assert hata and "mevcut kurguya ait degil" in hata and calls == []
+    ed = film / "05_kurgu" / "edit.json"
+    ed.parent.mkdir(parents=True, exist_ok=True)
+    ed.write_text(json.dumps({"fps": 24, "klipler": [], "ses": []}), encoding="utf-8")
+    _miks_kaynak.yaz(rough, film)
+    ed.write_text(json.dumps({"fps": 24, "klipler": [], "ses": [{"dosya": "x.wav", "rol": "music"}]}), encoding="utf-8")   # kurgu sonradan degisti
+    hata = oto._miks_yurut(film, run, [], [])
+    assert hata and "mevcut kurguya ait degil" in hata and calls == []
+
+
+def test_miks_imzali_kurgudan_14lufs_uretir_ve_miks_imzasini_yazar(tmp_path):
+    film = _blender_film(tmp_path)
+    rough = film / "05_kurgu" / "rough" / "r_v1.mp4"
+    rough.parent.mkdir(parents=True, exist_ok=True)
+    rough.write_bytes(b"mp4")
+    _miks_kaynak.yaz(rough, film)
+
+    def run(komut, args):
+        (rough.parent / "r_v1_14LUFS.mp4").write_bytes(b"loud")
+        return 0, "", ""
+
+    assert oto._miks_yurut(film, run, [], []) is None
+    assert _miks_kaynak.denetle(film, rough.parent / "r_v1_14LUFS.mp4")[0] == "tamam"
 
 
 def test_miks_14lufs_ciktiyi_yeniden_miksleme_dongusune_sokmaz(tmp_path):
@@ -439,3 +479,30 @@ def test_devam_uyarisi_uygulanamayan_ve_zincirden_once_kurulan_sahnede_verilir(t
     assert len(uyarilar) == 2
     assert any(u.startswith("c:") and "farkli mekan" in u for u in uyarilar)
     assert any(u.startswith("d:") and "once kurulmus" in u for u in uyarilar)
+
+
+def test_edit_json_dissolve_efekt_zamani_kopru_ve_muzik_basi_kirpma(tmp_path, monkeypatch):
+    film = _blender_film(tmp_path)
+    (film / "04_cekim" / "takes").mkdir(parents=True, exist_ok=True)
+    for sid in ("sc01_sh01", "sc01_sh02"):
+        (film / "04_cekim" / "takes" / f"{sid}__blender.mp4").write_bytes(b"mp4")
+    (film / "04_cekim" / "take-log.csv").write_text(
+        LOG_BASLIK + "sc01_sh01,blender,OK,,sc01_sh01__blender,SECILDI,\nsc01_sh02,blender,OK,,sc01_sh02__blender,SECILDI,\n",
+        encoding="utf-8")
+    (film / "06_ses" / "muzik").mkdir(parents=True, exist_ok=True)
+    (film / "06_ses" / "muzik" / "MX_tam.wav").write_bytes(b"w")
+    monkeypatch.setattr(oto, "_muzik_bas_sessizligi", lambda y: 0.75)
+    monkeypatch.setattr(oto, "_klip_sureleri", lambda f, e: [5.0, 5.0])
+    monkeypatch.setattr(oto, "_gecisleri_esle", lambda f, k, fps: [k[0], {**k[1], "gecis": "dissolve", "gecis_sn": 0.25}])
+    monkeypatch.setattr(oto, "_sfx_ogeleri", lambda f: [{"id": "e1", "out": "06_ses/sfx/e1.wav", "rol": "effects", "gain_db": -6,
+                                                         "yerlesim": [{"at": 5.3, "sure": 3.0}]}])
+    (film / "06_ses" / "sfx").mkdir(parents=True, exist_ok=True)
+    (film / "06_ses" / "sfx" / "e1.wav").write_bytes(b"w")
+    monkeypatch.setattr(oto, "_sfx_gercek_sureye_esle", lambda f, e, s: s)
+    monkeypatch.setattr(oto, "_olay_sfx_yerlestir", lambda f, e: [])
+    ed = oto._edit_json_hazirla(film)
+    muzik = next(x for x in ed["ses"] if x["rol"] == "music")
+    assert muzik["trim"] == 0.7 and muzik["fade_in"] == 0.05
+    efekt = next(x for x in ed["ses"] if x["rol"] == "effects")
+    assert efekt["kopru"] is True and efekt["at"] == round(5.3 - 0.25 - 0.25, 3)       # dissolve -0.25, kopru -0.25
+    assert efekt["gain_db"] == -3.0                                                      # -6 + EFEKT_KAZANC_ARTIS_DB

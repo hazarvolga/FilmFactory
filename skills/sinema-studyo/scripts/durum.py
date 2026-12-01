@@ -64,7 +64,10 @@ def tara(film):
     arsiv = [x for x in (film / "09_arsiv").glob("*") if x.is_dir() or x.suffix == ".zip"]
     sb_onay = _kapi.storyboard_sorunu(film) if _kapi.zorunlu_mu(film) else ""
     niyet_yeni = _kapi.zorunlu_mu(film, en_az=_kapi.NIYET_SURUM)
-    niyet_ok = sum(1 for d in _kapi.niyet_durumlari(film).values() if d == "ok")
+    niyet_h3 = _kapi.niyet_durumlari(film)                       # kapi: yalniz H3 planlari
+    niyet_ok = sum(1 for d in niyet_h3.values() if d == "ok")
+    niyet_istege = _kapi.niyet_istege_bagli_durumlari(film)      # Blender/kod planlari: istege bagli, kapiyi etkilemez
+    niyet_istege_ok = sum(1 for d in niyet_istege.values() if d == "ok")
     niyet_sorun = _kapi.niyet_sorunu(film) if niyet_yeni else ""
     # Hikaye zinciri (anlatim -> sinopsis -> senaryo) kullanildiysa Senaryo asamasi onayli senaryodur; kullanilmadiysa eski olcut.
     hk = hikaye.durum_hesapla(film) if ((film / "02_senaryo" / "hikaye.json").exists() or (film / "02_senaryo" / "senaryo.json").exists()) else None
@@ -88,7 +91,8 @@ def tara(film):
         ("3 Senaryo", hk_ok if hk else (any(dolu(p) for p in (film / "02_senaryo").glob("*")) if (film / "02_senaryo").exists() else False), hk_kanit),
         ("4 Previz", bool(shots) and bool(sb) and not sb_onay and not niyet_sorun,
          f"{len(shots)} plan, {len(kf)} keyframe, {len(sb)} tahta sayfasi"
-         + (f", niyet {niyet_ok}/{len(shots)} onaylı" if niyet_yeni else "")
+         + (f", niyet {niyet_ok}/{len(niyet_h3)} onaylı" if niyet_yeni and niyet_h3 else "")
+         + (f", {niyet_istege_ok}/{len(niyet_istege)} Blender/kod plan niyeti onaylı (istege bagli)" if niyet_yeni and niyet_istege else "")
          + (f"; {sb_onay}" if sb and sb_onay else "")
          + (f" (+{len(sb_elle)} hat disi storyboard" + ("" if sb else "; 'storyboard tahta' ile yeniden uret") + ")"
             if sb_elle else "")),

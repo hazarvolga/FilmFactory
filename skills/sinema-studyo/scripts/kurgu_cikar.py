@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _miks_kaynak  # noqa: E402
 import _ses_seviye  # noqa: E402
 
 ROL = {"dialogue": "dialogue", "music": "music", "effects": "effects", "ambience": "effects", "foley": "effects"}
@@ -591,6 +592,11 @@ def main():
         rough_render(cikti, fps, coz, olaylar, sesler, ed.get("klip_sesi_db", 0),
                      yuksek=a.surum == "master", loudnorm=a.loudnorm)
         print(f"MP4   : {cikti}")
+        try:
+            edit_rel = ed_yol.resolve().relative_to(film.resolve()).as_posix()
+        except ValueError:
+            edit_rel = None
+        _miks_kaynak.yaz(cikti, film, edit_rel)       # bu MP4 hangi kurgudan geldi: GUI ve pilot bayat ciktiyi tamam saymaz
     print("DaVinci: File > Import > Timeline > .fcpxml (sorun olursa EDL).")
 
 

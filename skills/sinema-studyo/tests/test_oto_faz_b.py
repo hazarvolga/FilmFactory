@@ -129,7 +129,7 @@ def _durak2_runner(film, sfx_hata=False):
                 "shot,katman,kapi,gurultu,take,karar,not\nsc01_sh01,taslak,GECTI,0.1,sc01_sh01__taslak__s42,,\n", encoding="utf-8")
         elif komut == "kurgu":
             (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
-            (film / "05_kurgu" / "rough" / "oto-deneme_rough_v1.mp4").write_bytes(b"mp4")
+            __import__("yardimci").imzali_kaba_kurgu(film, "oto-deneme_rough_v1.mp4")   # gercek kurgu_cikar: bagli dosyalar + imza
         return 0, "ok", ""
 
     return run, calls

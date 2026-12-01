@@ -35,6 +35,8 @@ import _pickup  # noqa: E402
 import _plan_ice  # noqa: E402
 import _uretim_kapilari  # noqa: E402
 import _kart_oner  # noqa: E402
+import _miks_kaynak  # noqa: E402
+import _ses_gecis  # noqa: E402
 import _mlx_istemci  # noqa: E402
 import _oto_kritik  # noqa: E402
 import _stil  # noqa: E402
@@ -1382,6 +1384,41 @@ def _en_yeni_ses_dosyasi(film):
     return None
 
 
+EFEKT_KAZANC_ARTIS_DB = 3.0      # olculdu (v11): efektler muzigin ~12 dB altinda, kurguda duyulmuyordu; ses plani -6 dB'yi -3 dB yapar
+
+
+def _efekt_kazanci(rol, gain_db):
+    """Otomatik yerlesen efektin kurgu kazanci: efektler kisik kalmasin diye +EFEKT_KAZANC_ARTIS_DB (en cok 0 dB)."""
+    g = float(gain_db)
+    return round(min(0.0, g + EFEKT_KAZANC_ARTIS_DB), 2) if rol == "effects" else g
+
+
+def _muzik_bas_sessizligi(yol):
+    """Muzik dosyasinin basindaki sessizligin bitisi (sn) ya da None (ffmpeg silencedetect)."""
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-t", "4", "-i", str(yol), "-af",
+                            f"silencedetect=noise={_ses_gecis.SESSIZLIK_ESIK_DB}dB:d=0.05", "-f", "null", "-"],
+                           capture_output=True, text=True, check=False, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return _ses_gecis.sessizlik_bitisi(r.stderr)
+
+
+def _klip_sureleri(film, ed):
+    """Kurgudaki her klibin tutulan suresi (sn); okunamayan klip varsa bos liste (yerlesim aynen kalir)."""
+    fps = int(ed.get("fps") or 24)
+    sureler = []
+    for k in ed.get("klipler") or []:
+        if not k.get("take"):
+            return []
+        g = int(k.get("giris", 0)) / fps
+        c = int(k["cikis"]) / fps if "cikis" in k else _ortak.ffprobe_sure(Path(film) / k["take"])
+        if not c or c - g <= 0:
+            return []
+        sureler.append(round(c - g, 6))
+    return sureler
+
+
 def _edit_json_hazirla(film):
     """SECILDI take'lerden ve secili muzikten 05_kurgu/edit.json'i otomatik doldurur."""
     film = Path(film)
@@ -1409,14 +1446,23 @@ def _edit_json_hazirla(film):
     if not any(x.get("rol") == "music" for x in ed.get("ses") or []):
         ses_rel = _en_yeni_ses_dosyasi(film)
         if ses_rel:
-            ed["ses"] = [{"dosya": ses_rel, "at": 0.0, "rol": "music", "gain_db": 0}, *(ed.get("ses") or [])]
+            muzik = {"dosya": ses_rel, "at": 0.0, "rol": "music", "gain_db": 0}
+            kirp = _ses_gecis.bas_kirpma_sn(_muzik_bas_sessizligi(film / ses_rel))
+            if kirp:                                # film sessiz acilmasin: muzigin basindaki bosluk kirpilir
+                muzik.update({"trim": kirp, "fade_in": 0.05})
+            ed["ses"] = [muzik, *(ed.get("ses") or [])]
     # otomatik efekt/ortam yerlesimi: eskiler cikar, uretilmis olanlar yerlesir (elle eklenen ses korunur)
-    sfx = [{"dosya": it["out"], "at": y["at"], "sure": y["sure"], "rol": it["rol"], "gain_db": it.get("gain_db", -12),
+    sfx = [{"dosya": it["out"], "at": y["at"], "sure": y["sure"], "rol": it["rol"],
+            "gain_db": _efekt_kazanci(it["rol"], it.get("gain_db", -12)),
             "ad": it["id"], "kaynak": "otomatik",
             **({"fade_in": 0.5, "fade_out": 0.5} if it["rol"] == "ambience" else {"fade_in": 0.25, "fade_out": 0.25})}
            for it in _sfx_ogeleri(film) if (film / it["out"]).is_file() for y in it.get("yerlesim") or []]
     sfx = _sfx_gercek_sureye_esle(film, ed, sfx) + _olay_sfx_yerlestir(film, ed)
     ed["ses"] = [x for x in ed.get("ses") or [] if x.get("kaynak") != "otomatik"] + sfx
+    # dissolve ortusmesine gore efekt zamani + kesmeye ses koprusu (otomatik efektler; muzik/ortam/elle ses aynen)
+    sureler = _klip_sureleri(film, ed)
+    if len(sureler) >= 2:
+        ed["ses"] = _ses_gecis.hizala(ed["ses"], ed.get("klipler") or [], sureler, int(ed.get("fps") or 24))
     if ed.get("ses"):
         ed["klip_sesi_db"] = None
 
@@ -1668,11 +1714,16 @@ def _miks_yurut(film, runner_fn, calistirilan, uyarilar):
     rough = _en_yeni_rough_mp4(film)
     if not rough or Path(rough).stem.endswith("_14LUFS"):
         return None
+    durum_k, neden = _miks_kaynak.denetle(film, rough)
+    if durum_k != "tamam":                      # eski/imzasiz kaba kurgu miksleyip "tamam" demek yok
+        return f"-14 LUFS miks yapilmadi: en yeni kaba kurgu ({Path(rough).name}) mevcut kurguya ait degil ({neden})."
     cikti = Path(rough).with_name(f"{Path(rough).stem}_14LUFS.mp4")
     rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "miks", "miks",
                                     ["master", str(rough), "-o", str(cikti), "--target", "youtube"])
     if rc != 0:
         return "-14 LUFS miks cikti uretilemedi: " + (err or out or f"miks cikis {rc}").strip()[-300:]
+    if Path(cikti).is_file():
+        _miks_kaynak.yaz_miks(cikti, rough)
     return None
 
 

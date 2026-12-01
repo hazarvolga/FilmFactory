@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kurgu ses seviyesi: olay efektlerini ortak tepeye normalize eder, efekt aninda muzigi kisar (ducking).
+"""Kurgu ses seviyesi: olay efektlerini ortak tepeye normalize eder, ortam yatagini ortalama seviyeye oturtur, efekt aninda muzigi kisar (ducking).
 
 Neden (2026-11-27, v03): olay efektleri karisimda muzikten ~13 dB kisik kaldi (olay01 tepe -13,5 dB, -6 dB kazancla
 ~-32 dB; muzik -17 dB). Efekt dosyalari farkli seviyede uretildigi icin sabit kazanc yetmiyor; once tepe olculur.
@@ -10,6 +10,7 @@ import subprocess
 EFEKT_TEPE_DB = -3.0      # efektin kurguya girmeden onceki tepe hedefi (dBFS)
 MUZIK_KISMA_DB = 5.0      # efekt suresince muzik bu kadar kisilir (0 = kapali)
 DIYALOG_KISMA_DB = 8.0    # diyalog suresince muzik bu kadar kisilir (0 = kapali)
+AMBIYANS_ORTALAMA_DB = -30.0   # ortam yatagi (ortalama seviye, kazanc dahil): muzigin (~-14) 16 dB altinda, duyulur ama baski kurmaz
 RAMPA_SN = 0.08           # kisma giris/cikis yumusamasi (tik sesi olmasin)
 NORM_ALT, NORM_UST = -12.0, 24.0   # normalize kazanc siniri: bos/bozuk dosya asiri yukseltilmez
 
@@ -19,6 +20,16 @@ def tepe_db(yol):
     r = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-i", str(yol), "-af", "volumedetect", "-f", "null", "-"],
                        capture_output=True, text=True, check=False)
     m = re.search(r"max_volume:\s*(-?[\d.]+|-inf) dB", r.stderr)
+    if not m or m.group(1) == "-inf":
+        return None
+    return float(m.group(1))
+
+
+def ortalama_db(yol):
+    """ffmpeg volumedetect ile ortalama seviye (dBFS); okunamazsa None."""
+    r = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-i", str(yol), "-af", "volumedetect", "-f", "null", "-"],
+                       capture_output=True, text=True, check=False)
+    m = re.search(r"mean_volume:\s*(-?[\d.]+|-inf) dB", r.stderr)
     if not m or m.group(1) == "-inf":
         return None
     return float(m.group(1))
@@ -47,7 +58,7 @@ def kisma_ifadesi(pencereler, db=MUZIK_KISMA_DB, rampa=RAMPA_SN):
 
 
 def seviyele(sesler, fps, tepe_olc=tepe_db, efekt_tepe=EFEKT_TEPE_DB, kisma_db=MUZIK_KISMA_DB,
-             diyalog_kisma_db=DIYALOG_KISMA_DB):
+             diyalog_kisma_db=DIYALOG_KISMA_DB, ortalama_olc=ortalama_db, ambiyans_hedef=AMBIYANS_ORTALAMA_DB):
     """Ses seritlerini YENI listeyle doner: efektlere `norm_db`, muzige efekt ve diyalog anlari icin `kisma` eklenir.
     `kisma_db <= 0` ise muzik kisma tamamen kapatilir (muzik_kisma_db: 0 uyumlulugu)."""
     kisma = None
@@ -66,6 +77,11 @@ def seviyele(sesler, fps, tepe_olc=tepe_db, efekt_tepe=EFEKT_TEPE_DB, kisma_db=M
     for s in sesler:
         if s.get("rol") == "effects":
             sonuc.append({**s, "norm_db": normalize_db(tepe_olc(s["yol"]), efekt_tepe)})
+        elif s.get("rol") == "ambience" and ambiyans_hedef is not None:
+            ort = ortalama_olc(s["yol"])
+            kazanc = float(s.get("gain_db") or 0)      # kurgu `gain_db + norm_db` uygular: norm, ortalamayi hedefe tasir
+            norm = 0.0 if ort is None else round(max(NORM_ALT, min(NORM_UST, ambiyans_hedef - (ort + kazanc))), 2)
+            sonuc.append({**s, "norm_db": norm})
         elif s.get("rol") == "music" and kisma:
             sonuc.append({**s, "kisma": kisma})
         else:

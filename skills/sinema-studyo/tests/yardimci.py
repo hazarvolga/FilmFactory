@@ -99,3 +99,25 @@ def _kartla(film, shot_id, alanlar):
         for s in veri["shots"]
     ]
     _ortak.json_yaz(yol, veri)
+
+
+def imzali_kaba_kurgu(film, ad):
+    """Gercek kurgu_cikar gibi: edit.json'un bagli dosyalari (yoksa bos olusturulur) + kaba kurgu MP4 + .kaynak.json imzasi."""
+    import json
+    from pathlib import Path
+
+    import _miks_kaynak
+
+    film = Path(film)
+    ed_yol = film / "05_kurgu" / "edit.json"
+    ed = json.loads(ed_yol.read_text(encoding="utf-8")) if ed_yol.is_file() else {}
+    for rel in [k["take"] for k in ed.get("klipler") or [] if k.get("take")] + [s["dosya"] for s in ed.get("ses") or [] if s.get("dosya")]:
+        yol = film / rel
+        if not yol.is_file():
+            yol.parent.mkdir(parents=True, exist_ok=True)
+            yol.write_bytes(b"x")
+    mp4 = film / "05_kurgu" / "rough" / ad
+    mp4.parent.mkdir(parents=True, exist_ok=True)
+    mp4.write_bytes(b"mp4")
+    _miks_kaynak.yaz(mp4, film)
+    return mp4

@@ -161,6 +161,22 @@ def _parse_state_md(film_dir: Path) -> dict[str, Any]:
     }
 
 
+def _cut_mix_status(film_dir: Path) -> tuple[str, str]:
+    """Status of the newest `*_14LUFS.mp4` in 05_kurgu/rough: ("tamam"|"SIRADAKI", evidence), or ("", "") if there is none."""
+    scripts = str(SINEMA_PY.parent)
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import _miks_kaynak  # skill module
+
+    mp4 = _miks_kaynak.en_yeni_miks(film_dir)
+    if mp4 is None:
+        return "", ""
+    verdict, reason = _miks_kaynak.denetle(film_dir, mp4)
+    if verdict == "tamam":
+        return "tamam", f"{mp4.stem}: mevcut kurguyla eslesiyor (-14 LUFS)"
+    return "SIRADAKI", f"{mp4.stem}: {reason}"
+
+
 def _live_stages(film_dir: Path) -> list[dict[str, str]]:
     """Stage table computed live and read-only by the skill's durum.py (no STATE.md write)."""
     scripts = str(SINEMA_PY.parent)
@@ -378,12 +394,17 @@ def read_project_state(slug: str) -> dict[str, Any]:
         else "Henuz cue yok"
     )
 
-    audio_done = bool(mix_wavs)
     mix_plan = _read_json(film_dir / "06_ses" / "mix" / "mix.json", {}) or {}
     mix_layers = mix_plan.get("katmanlar") if isinstance(mix_plan, dict) else None
     # film_baslat writes an empty template (katmanlar: []); only a filled plan makes Ses ve Miks the next step.
-    audio_status = "tamam" if audio_done else ("SIRADAKI" if isinstance(mix_layers, list) and mix_layers else "bekliyor")
+    audio_status = "tamam" if mix_wavs else ("SIRADAKI" if isinstance(mix_layers, list) and mix_layers else "bekliyor")
     audio_ev = f"{len(mix_wavs)} miks surumu" if mix_wavs else "Miks bekleniyor"
+    # The pilot mixes straight into the cut (`*_14LUFS.mp4`), producing no mix-v*.wav. Count that mix as done ONLY when its
+    # .kaynak.json signature still matches today's edit.json and files; a stale or unsigned one is never "tamam".
+    if not mix_wavs:
+        mix_status, mix_ev = _cut_mix_status(film_dir)
+        if mix_status:
+            audio_status, audio_ev = mix_status, mix_ev
 
     gui_stages = [
         {

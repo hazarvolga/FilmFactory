@@ -29,12 +29,12 @@ def test_kisma_yoksa_ifade_yok():
     assert sv.kisma_ifadesi([(1, 2)], 0) is None
 
 
-def test_seviyele_efekte_norm_muzige_kisma_ortam_dokunulmaz():
+def test_seviyele_efekte_norm_muzige_kisma_ortam_kisilmaz_ama_seviyelenir():
     sesler = [{"rol": "music", "yol": "m.wav", "at": 0, "kare": 480},
               {"rol": "effects", "yol": "e.wav", "at": 1.0, "sure": 0.5, "kare": 12},
               {"rol": "ambience", "yol": "a.wav", "at": 0, "kare": 100}]
-    yeni = sv.seviyele(sesler, 24, tepe_olc=lambda y: -13.5)
-    assert yeni[1]["norm_db"] == 10.5 and "kisma" in yeni[0] and "norm_db" not in yeni[2] and "kisma" not in yeni[2]
+    yeni = sv.seviyele(sesler, 24, tepe_olc=lambda y: -13.5, ortalama_olc=lambda y: None)    # olculemeyen ortam: norm 0
+    assert yeni[1]["norm_db"] == 10.5 and "kisma" in yeni[0] and yeni[2]["norm_db"] == 0.0 and "kisma" not in yeni[2]
     assert "norm_db" not in sesler[1]                       # girdi degismez
 
 
@@ -70,3 +70,24 @@ def test_surum_no_arsivdeki_surumleri_de_sayar(tmp_path):
     (tmp_path / "_arsiv" / "f_rough_v2.mp4").write_bytes(b"")
     (tmp_path / "f_rough_v3.mp4").write_bytes(b"")
     assert kc.surum_no(tmp_path, "f_rough", ".mp4").name == "f_rough_v4.mp4"
+
+
+def test_ortam_yatagi_ortalama_seviyeye_oturtulur_kazanc_dahil():
+    sesler = [{"rol": "ambience", "at": 0.0, "sure": 10.0, "gain_db": -18.0, "yol": "amb.wav", "kare": 240}]
+    yeni = sv.seviyele(sesler, 24, ortalama_olc=lambda y: -24.0)            # kaynak ort. -24, kazanc -18 => -42; hedef -30
+    assert yeni[0]["norm_db"] == 12.0
+    assert -24.0 + -18.0 + yeni[0]["norm_db"] == sv.AMBIYANS_ORTALAMA_DB
+
+
+def test_ortam_olculemezse_norm_sifir_ve_asiri_yukseltme_sinirlidir():
+    s = [{"rol": "ambience", "at": 0, "sure": 5, "gain_db": 0, "yol": "x.wav", "kare": 120}]
+    assert sv.seviyele(s, 24, ortalama_olc=lambda y: None)[0]["norm_db"] == 0.0
+    assert sv.seviyele(s, 24, ortalama_olc=lambda y: -80.0)[0]["norm_db"] == sv.NORM_UST      # bos/bozuk dosya sinirli
+
+
+def test_ortam_hedefi_kapaliysa_dokunulmaz_ve_efekt_muzik_davranisi_ayni():
+    s = [{"rol": "ambience", "at": 0, "sure": 5, "gain_db": 0, "yol": "x.wav", "kare": 120},
+         {"rol": "effects", "at": 1, "sure": 2, "gain_db": -6, "yol": "e.wav", "kare": 48},
+         {"rol": "music", "at": 0, "yol": "m.wav", "kare": 240}]
+    yeni = sv.seviyele(s, 24, tepe_olc=lambda y: -13.5, ortalama_olc=lambda y: -20.0, ambiyans_hedef=None)
+    assert "norm_db" not in yeni[0] and yeni[1]["norm_db"] == 10.5 and yeni[2].get("kisma")

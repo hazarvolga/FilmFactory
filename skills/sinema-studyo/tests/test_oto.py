@@ -277,7 +277,7 @@ def test_durak2_full_pipeline_mocked(tmp_path):
                 f.write("sc01_sh02,taslak,GECTI,0.40,sc01_sh02__taslak__s42,,\n")
         elif komut == "kurgu":
             (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
-            (film / "05_kurgu" / "rough" / "oto-deneme_rough_v1.mp4").write_bytes(b"mp4")
+            __import__("yardimci").imzali_kaba_kurgu(film, "oto-deneme_rough_v1.mp4")   # gercek kurgu_cikar: bagli dosyalar + imza
         return 0, "ok", ""
 
     rc, rapor = oto.baslat(
@@ -309,7 +309,7 @@ def test_durak2_full_pipeline_mocked(tmp_path):
 def test_durak3_master_qc_and_lisans_warning(tmp_path):
     film = _seed_film(tmp_path, h3_ok=True)
     (film / "05_kurgu" / "rough").mkdir(parents=True)
-    (film / "05_kurgu" / "rough" / "oto-deneme_rough_v1.mp4").write_bytes(b"mp4")
+    __import__("yardimci").imzali_kaba_kurgu(film, "oto-deneme_rough_v1.mp4")   # gercek kurgu_cikar: bagli dosyalar + imza
 
     rc_dry, r_dry = oto.baslat(film, durak=3, dry_run=True, boyut="3840x2160")
     assert rc_dry == 0

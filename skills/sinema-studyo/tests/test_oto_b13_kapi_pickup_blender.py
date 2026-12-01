@@ -34,7 +34,7 @@ def _runner(film, rc_blender=0):
                 "shot,katman,kapi,gurultu,take,karar,not\nsc01_sh02,taslak,GECTI,0.1,sc01_sh02__taslak__s42,,\n", encoding="utf-8")
         elif komut == "kurgu":
             (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
-            (film / "05_kurgu" / "rough" / "r.mp4").write_bytes(b"mp4")
+            __import__("yardimci").imzali_kaba_kurgu(film, "r.mp4")   # gercek kurgu_cikar: bagli dosyalar + imza
         elif komut == "blender":
             return rc_blender, "", "blender yok" if rc_blender else ""
         return 0, "ok", ""
