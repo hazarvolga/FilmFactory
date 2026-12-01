@@ -321,3 +321,42 @@ describe('AutopilotBar: onay tuzağı ve rehber kararı', () => {
     expect(posts.filter((p) => p.url.endsWith('/oto/step'))).toHaveLength(0);
   });
 });
+
+
+describe('AutopilotBar: H3 olmayan filmde H3 ifadeleri ve seçenekleri', () => {
+  function kurDurak2(h3PlaniVar: boolean) {
+    const dry = { dry_run: true, ozet: 'Durak 2 dry-run', gpu_tahmin_dk: 2.4, h3_plani_var: h3PlaniVar,
+      gpu_kalemleri: [h3PlaniVar ? 'MiniMax H3 cekim: 2 plan (kilit) ~28 dk' : 'Blender EEVEE cekim: 2 plan (1280x720) ~2.4 dk'], calistirilan: [] };
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      const cevap = (b: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(b) }) as Response;
+      if (url.endsWith('/api/system/quality-policy')) return cevap({ prova_katman: 'kilit' });
+      if (url.endsWith('/oto/start') && init?.method === 'POST') return cevap(dry);
+      if (url.endsWith('/oto')) {
+        return cevap({ film: 'demo', durum: 'hazir', aktif_durak: 2, mevcut_asama: 'muzik', sonraki_adim: 'muzik', sonraki_sekme: 'besteci',
+          ozet: 'x', otomatik_onay_sayisi: 0, h3_lisans_gerekli: false, h3_plani_var: h3PlaniVar, adimlar: [...D1_TAMAM, D2_STEP], son_hata: null });
+      }
+      return cevap({});
+    }));
+    render(<AutopilotBar slug="demo" refreshTick={0} onNavigateStage={vi.fn()} onJobStarted={vi.fn()} onStateChanged={vi.fn()} notify={vi.fn()} />);
+  }
+
+  it('H3 planı yokken düğme başlığı "GPU H3 kullanır" demez ve pencere H3 katman seçeneklerini göstermez', async () => {
+    kurDurak2(false);
+    const dugme = await screen.findByRole('button', { name: /Durak 2: Müzik/ });
+    expect(dugme.getAttribute('title') || '').not.toMatch(/H3/);
+    await userEvent.click(dugme);
+    expect(await screen.findByText('Tahmini GPU süresi: ~2.4 dk')).toBeTruthy();
+    expect(screen.queryByText('Taslak (hızlı)')).toBeNull();
+    expect(screen.getByTestId('h3-yok-notu')).toHaveTextContent('H3 planı yok');
+  });
+
+  it('H3 planı varsa eski başlık ve katman seçenekleri korunur', async () => {
+    kurDurak2(true);
+    const dugme = await screen.findByRole('button', { name: /Durak 2: Müzik/ });
+    expect(dugme.getAttribute('title')).toMatch(/GPU H3 kullanır/);
+    await userEvent.click(dugme);
+    expect(await screen.findByText('Taslak (hızlı)')).toBeTruthy();
+    expect(screen.queryByTestId('h3-yok-notu')).toBeNull();
+  });
+});

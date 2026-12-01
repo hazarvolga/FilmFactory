@@ -395,6 +395,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
   const nextStep = allSteps.find((a) => a.id === oto.sonraki_adim) || null;
   const incelemeAdimi = Boolean(nextStep && YONETMEN_ONAYLI_ADIMLAR.has(nextStep.id) && nextStep.durum === 'hazir');
   const d2LicenseBlocked = Boolean(d2Dry?.h3_lisans_gerekli ?? oto.h3_lisans_gerekli);
+  const h3PlaniVar = (d2Dry?.h3_plani_var ?? oto.h3_plani_var) !== false;
   const blenderBekliyor = oto.durum === 'duraklatildi' ? (oto.uyarilar || []).find((u) => u.startsWith('Blender cekimi onay bekliyor')) : undefined;
   const stepGroups = groupSteps(activeSteps, activeDurak);
 
@@ -473,7 +474,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                     <button
                       type="button"
                       className="btn btn-sm"
-                      title="GPU H3 kullanır · önce önizleme ve onay açılır"
+                      title={h3PlaniVar ? 'GPU H3 kullanır · önce önizleme ve onay açılır' : 'Müzik, Blender/kod çekimi ve kurgu · önce önizleme ve onay açılır'}
                       onClick={openDurak2Modal}
                     >
                       Durak 2: Müzik + Çekim + Kurgu
@@ -589,11 +590,19 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
             <div className="modal-head">
               <div>
                 <strong>Durak 2: Müzik + Çekim + Kurgu Onayı</strong>
-                <div className="hint">Önce GPU planını seçin ve onaylayın; MLX-Serve modelleri çekim öncesi otomatik boşaltılır.</div>
+                <div className="hint">{h3PlaniVar
+                  ? 'Önce GPU planını seçin ve onaylayın; MLX-Serve modelleri çekim öncesi otomatik boşaltılır.'
+                  : 'GPU planını gözden geçirip onaylayın; MLX-Serve modelleri çekim öncesi otomatik boşaltılır.'}</div>
               </div>
               <button className="btn btn-ghost btn-sm" onClick={() => setD2Open(false)}>Kapat</button>
             </div>
             <div className="modal-body">
+              {!h3PlaniVar && (
+                <div className="hint" data-testid="h3-yok-notu" role="note">
+                  H3 planı yok: çekim katmanı seçimi gerekmez (Blender çekimi 1280x720, H3 kullanılmaz).
+                </div>
+              )}
+              {h3PlaniVar && (
               <div className="mode-toggle" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 0 }}>
                 {katmanList.map((opt) => (
                   <button
@@ -610,6 +619,7 @@ export function AutopilotBar({ slug, refreshTick, onNavigateStage, onJobStarted,
                   </button>
                 ))}
               </div>
+              )}
 
               {d2Loading && <p className="hint">GPU bütçesi ve adımlar hesaplanıyor…</p>}
               {d2BusyNotice && <div className="banner-warn" role="status" style={{ marginBottom: 0 }}><span>{d2BusyNotice}</span></div>}

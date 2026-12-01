@@ -12,6 +12,7 @@ import { SesMiksView } from '../components/SesMiksView';
 import { StoryboardView } from '../components/StoryboardView';
 import type { AkisHedef } from '../lib/akis';
 import { RehberSeridi } from '../components/RehberSeridi';
+import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 import { PILOT_STORAGE_KEY, pilotToggleLabel, readShowPilot } from '../lib/pilotPref';
 import { tabInfo } from '../lib/stages';
 import type { ProjectState, TelemetryData } from '../types';
@@ -124,13 +125,14 @@ export function FilmWorkspace({ slug, stage, onStage, telemetry, notify, onJobsC
           </div>
         )}
         <div className="workspace-tabs">
-          <div className="tab-strip" role="tablist" aria-label="Film adımları">
-            <button role="tab" aria-selected={stage === 'akis'} className={`tab-btn tab-akis ${stage === 'akis' ? 'active' : ''}`}
+          <div className="tab-strip" role="tablist" aria-label="Film adımları" onKeyDown={onTablistKeyDown}>
+            <button role="tab" aria-selected={stage === 'akis'} tabIndex={rovingTabIndex(stage === 'akis', stage === 'akis' || WORKSPACE_TABS.some((t) => tabActive(t.id)), true)} className={`tab-btn tab-akis ${stage === 'akis' ? 'active' : ''}`}
               onClick={() => onStage('akis')} title="Yönlendirici akış: şimdi ne yapmalıyım?">Akış</button>
             {WORKSPACE_TABS.map((tab, i) => {
               const info = tabInfo(tab.id, state?.gui_stages);
               return (
                 <button key={tab.id} role="tab" aria-selected={tabActive(tab.id)}
+                  tabIndex={rovingTabIndex(tabActive(tab.id), stage === 'akis' || WORKSPACE_TABS.some((t) => tabActive(t.id)), false)}
                   className={`tab-btn ${tabActive(tab.id) ? 'active' : ''}`} onClick={() => onStage(tab.id)}
                   title={[info.label, info.meta].filter(Boolean).join(': ')}>
                   <span className={`tab-dot st-${info.status}`} aria-hidden="true" />

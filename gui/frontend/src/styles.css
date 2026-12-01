@@ -1988,3 +1988,24 @@ details.link-card[open] > summary { margin-bottom: 8px; }
 .rehber-metin { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 200px; }
 .rehber-ust { font-size: 12px; color: var(--text-muted); }
 .rehber-eylem { display: flex; align-items: center; gap: 8px; }
+
+/* ---- Mobil (<= 640px): ust bar kirpilmaz; proje secici ve gezinme ikinci satira iner, telemetri yatay kaydirilir ---- */
+@media (max-width: 640px) {
+  .app-shell { grid-template-rows: auto 1fr; }
+  .topbar { flex-wrap: wrap; height: auto; padding: 6px 10px; gap: 6px 10px; align-items: flex-start; }
+  .topbar-left { flex-wrap: wrap; overflow: visible; width: 100%; gap: 6px 10px; }
+  .brand-title { display: none; }
+  .main-nav { flex-wrap: nowrap; }
+  .film-select { flex: 1 1 100%; width: 100%; min-width: 0; max-width: none; }
+  .topbar-right { width: 100%; flex-shrink: 1; min-width: 0; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; scrollbar-width: thin; }
+  .topbar-right > * { flex-shrink: 0; }
+  .film-strip { flex-wrap: wrap; padding: 8px 12px; gap: 6px 12px; }
+  .film-strip-title { white-space: normal; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+  .film-strip-meta { flex: 1 1 100%; gap: 6px 12px; }
+  .film-strip-actions { flex-wrap: wrap; }
+}
+
+/* Klavye odagi gorunur: sekme gruplari (roving tabindex ile ok tuslari odagi tasir) */
+.sub-tab:focus-visible, .brief-tab-btn:focus-visible, .kurulum-tabs .tab-btn:focus-visible, .nav-btn:focus-visible {
+  outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 4px;
+}

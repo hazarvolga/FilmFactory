@@ -7,6 +7,7 @@ import { ModelsCard } from '../components/ModelsCard';
 import { mlxUnloadGosterim, type MlxUnloadGosterim, type MlxUnloadSonuc } from '../lib/mlxUnload';
 import type { DoctorResult, TelemetryData } from '../types';
 import { Select } from '../components/ui/Select';
+import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 
 interface Props {
   telemetry: TelemetryData | null;
@@ -240,10 +241,11 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
       </div>
 
       {/* Compact Tab Navigation — keeps the whole control center inside one viewport */}
-      <div className="kurulum-tabs" role="tablist" aria-label="Kurulum bölümleri">
+      <div className="kurulum-tabs" role="tablist" aria-label="Kurulum bölümleri" onKeyDown={onTablistKeyDown}>
         <button
           role="tab"
           aria-selected={tab === 'cloud'}
+          tabIndex={rovingTabIndex(tab === 'cloud', true, false)}
           className={`tab-btn ${tab === 'cloud' ? 'active' : ''}`}
           onClick={() => setTab('cloud')}
         >
@@ -252,6 +254,7 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
         <button
           role="tab"
           aria-selected={tab === 'models'}
+          tabIndex={rovingTabIndex(tab === 'models', true, false)}
           className={`tab-btn ${tab === 'models' ? 'active' : ''}`}
           onClick={() => setTab('models')}
         >
@@ -260,6 +263,7 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
         <button
           role="tab"
           aria-selected={tab === 'mcp'}
+          tabIndex={rovingTabIndex(tab === 'mcp', true, false)}
           className={`tab-btn ${tab === 'mcp' ? 'active' : ''}`}
           onClick={() => setTab('mcp')}
         >
@@ -268,6 +272,7 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
         <button
           role="tab"
           aria-selected={tab === 'doctor'}
+          tabIndex={rovingTabIndex(tab === 'doctor', true, false)}
           className={`tab-btn ${tab === 'doctor' ? 'active' : ''}`}
           onClick={() => setTab('doctor')}
         >

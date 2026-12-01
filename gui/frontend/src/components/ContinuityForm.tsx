@@ -5,6 +5,7 @@ import { CastGallery } from './cast/CastGallery';
 import { RuleCards } from './cast/RuleCards';
 import { ContinuitySuggest } from './ContinuitySuggest';
 import { LookDnaPanel } from './LookDnaPanel';
+import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 
 interface Props {
   slug: string;
@@ -80,9 +81,9 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
     <div className="brief-form">
       <ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
         onAcceptAll={() => setAutoToken((n) => n + 1)} />
-      <nav className="sub-tabs" role="tablist" aria-label="Görsel dünya bölümleri">
+      <nav className="sub-tabs" role="tablist" aria-label="Görsel dünya bölümleri" onKeyDown={onTablistKeyDown}>
         {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`sub-tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>
+          <button key={t.id} role="tab" aria-selected={tab === t.id} tabIndex={rovingTabIndex(tab === t.id, true, false)} className={`sub-tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>
             {t.label}
             {t.id !== 'rules' && <span className="count">{Object.keys((d[t.id] as Json) || {}).length}</span>}
           </button>

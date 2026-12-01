@@ -275,6 +275,8 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
   };
 
   const shots = storyboard?.shots || [];
+  /** Hiçbir plan H3 değilse (Blender/kod): H3 başlatma denetimleri gösterilmez, çekim Otomatik pilotun Durak 2'sindedir. */
+  const h3Yok = shots.length > 0 && shots.every((s) => s.engine !== 'h3');
   const kodShots = shots.filter((s) => s.engine === 'kod');
   const h3Shots = shots.filter((s) => s.engine !== 'kod');
 
@@ -370,7 +372,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">Çekim (MiniMax H3) ve Gece GPU Kuyruğu</h1>
+          <h1 className="view-title">{h3Yok ? 'Çekim ve Gece GPU Kuyruğu' : 'Çekim (MiniMax H3) ve Gece GPU Kuyruğu'}</h1>
           <p className="view-subtitle">
             48 GB birleşik bellek ön kontrolü, tekil GPU kilidi ve iki aşamalı süre bütçesi onayı.
           </p>
@@ -445,6 +447,15 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
       )}
 
       <div className="two-col">
+        {h3Yok ? (
+          <div className="panel" data-testid="h3-yok-paneli" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="panel-title"><span>Çekim bu filmde Otomatik pilottadır</span></div>
+            <p className="hint" style={{ margin: 0 }}>
+              H3 planı yok: bu filmin planları Blender (ya da kod) ile üretilir. Çekimi Otomatik pilotun Durak 2 penceresinden
+              (süre tahmini ve onayla) başlatın; müzik, ses, çekim, kurgu ve miks orada tek akışta çalışır. H3 çekimi başlatılmaz.
+            </p>
+          </div>
+        ) : (
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="panel-title">
             <span>Yerel Çekim (MiniMax H3)</span>
@@ -623,6 +634,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
             </div>
           )}
         </div>
+        )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {(() => {

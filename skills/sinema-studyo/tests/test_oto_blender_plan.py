@@ -248,3 +248,14 @@ def test_dry_run_bekleyen_durumu_ve_onay_yazmaz(tmp_path):
     rc, _ = oto.baslat(film, durak=2, dry_run=True, blender_onay=True)
     assert rc == 0
     assert not (film / "oto.json").exists() or "blender_cekim_onay" not in _oto_json(film)
+
+
+def test_durum_h3_plani_var_alani_arayuzun_H3_ifadelerini_surer(tmp_path):
+    assert oto.durum_hesapla(_blender_film(tmp_path / "a"))["h3_plani_var"] is False
+    assert oto.durum_hesapla(_blender_film(tmp_path / "b", motorlar=("blender", "h3")))["h3_plani_var"] is True
+    assert oto.durum_hesapla(_blender_film(tmp_path / "c", motorlar=("kod", "blender")))["h3_plani_var"] is False
+    sade = _blender_film(tmp_path / "d")
+    sl = json.loads((sade / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    sl["shots"] = []
+    (sade / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
+    assert oto.durum_hesapla(sade)["h3_plani_var"] is True      # plan yokken muhafazakar: H3 sayilir

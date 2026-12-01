@@ -516,6 +516,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                   onUpdated={setData}
                 />
 
+                {shot.engine !== 'blender' && (
                 <div className="gate-row">
                   <button
                     className={`gate-badge ${shot.gates.bakis_yonu ? 'pass' : 'flag'}`}
@@ -536,6 +537,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                     {shot.gates.fizik ? '✓ ' : '· '}Fizik / Prop
                   </button>
                 </div>
+                )}
 
                 <div className="shot-foot">
                   <div className="shot-actions">
@@ -547,9 +549,11 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                           disabled={idx === filtered.length - 1 || ord.saving} onClick={() => ord.move(shot.id, 1)}>&rarr;</button>
                       </span>
                     )}
-                    <KeyframeGenerate slug={slug} shotId={shot.id} notify={notify}
-                      onDone={() => { load(); loadIntent(); }} onJobStarted={onJobStarted} />
-                    {shot.keyframe && (
+                    {shot.engine !== 'blender' && (
+                      <KeyframeGenerate slug={slug} shotId={shot.id} notify={notify}
+                        onDone={() => { load(); loadIntent(); }} onJobStarted={onJobStarted} />
+                    )}
+                    {shot.engine !== 'blender' && shot.keyframe && (
                       <button
                         className="btn btn-sm"
                         onClick={() => openRegionalModal(shot)}

@@ -513,6 +513,8 @@ export interface OtoStatus {
   ozet: string;
   otomatik_onay_sayisi: number;
   h3_lisans_gerekli: boolean;
+  /** Filmde H3 ile üretilecek plan var mı (yoksa arayüz H3 ifade/seçeneklerini gizler); eski sunucuda yok = var say. */
+  h3_plani_var?: boolean;
   adimlar: OtoStep[];
   uyarilar?: string[];
   son_hata: string | null;

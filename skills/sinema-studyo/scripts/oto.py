@@ -179,6 +179,12 @@ def _niyet_otomatik_mi(kart):
     return k in ("model", "taslak", "tarif")
 
 
+def _h3_plani_var(shotlist):
+    """Filmde H3 ile uretilecek plan var mi (plan yoksa muhafazakar: var). Arayuz H3 ifadelerini/seceneklerini buna gore gosterir."""
+    shots = shotlist.get("shots") or []
+    return any(str(s.get("engine") or "h3").lower() == "h3" for s in shots) if shots else True
+
+
 def _h3_lisans_gerekli(shotlist):
     shots = shotlist.get("shots") or []
     uses_h3 = any(str(s.get("engine") or "h3").lower() == "h3" for s in shots) if shots else True
@@ -540,6 +546,7 @@ def durum_hesapla(film):
         "ozet": ozet,
         "otomatik_onay_sayisi": _otomatik_onay_sayisi(hikaye, onaylar),
         "h3_lisans_gerekli": _h3_lisans_gerekli(shotlist),
+        "h3_plani_var": _h3_plani_var(shotlist),
         "durdur_istendi": bool(oto.get("durdur_istendi")),
         "gpu_tahmin_dk": 0.0,
         "katman": "taslak",

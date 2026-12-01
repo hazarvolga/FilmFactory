@@ -22,10 +22,13 @@ export function StoryboardSteps({ data, intent, onBuildBoard, onApproveAllNiyet,
   const approvableNiyet = intent?.zorunlu
     ? intent.shots.filter((s) => Boolean(s.card) && !s.question && s.state !== 'ok').length
     : 0;
-  const withFrame = shots.filter((s) => s.keyframe).length;
+  // Keyframe ve göz denetimi yalnız AI (H3) planları içindir; Blender/kod planları keyframe gerektirmez.
+  const kfShots = shots.filter((s) => (s.engine ?? 'h3') === 'h3');
+  const nk = kfShots.length;
+  const withFrame = kfShots.filter((s) => s.keyframe).length;
   const twoFrame = intent?.shots.filter((s) => s.two_frame) || [];
   const endOk = twoFrame.filter((s) => s.end_keyframe).length;
-  const eyeOk = shots.filter((s) => s.approval_status === 'ok' || (s.gates.bakis_yonu && s.gates.anatomi && s.gates.fizik)).length;
+  const eyeOk = kfShots.filter((s) => s.approval_status === 'ok' || (s.gates.bakis_yonu && s.gates.anatomi && s.gates.fizik)).length;
   const boardReady = data.boards.length > 0;
   const sbGate = data.approvals?.kapilar.find((k) => k.ad === 'storyboard');
   const sbOk = Boolean(sbGate) && !sbGate?.sorun;
@@ -34,10 +37,10 @@ export function StoryboardSteps({ data, intent, onBuildBoard, onApproveAllNiyet,
   const steps: Step[] = [
     { label: 'Plan niyetleri', done: niyetOk === n,
       hint: `${niyetOk}/${n} onaylı. Karta tıklayın, cümlenizi yazın ve "Niyeti onayla" deyin.` },
-    { label: 'Kareler', done: withFrame === n && endOk === twoFrame.length,
-      hint: `${withFrame}/${n} keyframe${twoFrame.length ? `, ${endOk}/${twoFrame.length} bitiş karesi` : ''}. Kartta "Keyframe üret".` },
-    { label: 'Göz denetimi', done: eyeOk === n,
-      hint: `${eyeOk}/${n} kare. Her kartta Bakış yönü, Anatomi ve Fizik rozetlerini kontrol edip işaretleyin.` },
+    { label: 'Kareler', done: nk === 0 || (withFrame === nk && endOk === twoFrame.length),
+      hint: nk === 0 ? 'Bu filmde keyframe gerekmez (Blender/kod planları).' : `${withFrame}/${nk} keyframe${twoFrame.length ? `, ${endOk}/${twoFrame.length} bitiş karesi` : ''}. Kartta "Keyframe üret".` },
+    { label: 'Göz denetimi', done: nk === 0 || eyeOk === nk,
+      hint: nk === 0 ? 'Bu filmde göz denetimi gerekmez (keyframe yok).' : `${eyeOk}/${nk} kare. Her kartta Bakış yönü, Anatomi ve Fizik rozetlerini kontrol edip işaretleyin.` },
     { label: 'Pafta', done: boardReady, hint: boardReady ? 'Pafta hazır.' : 'Kareler tamamsa paftayı oluşturun.' },
     { label: 'Storyboard onayı', done: sbOk, hint: sbRequired
         ? 'Paftaya bakıp aşağıdaki onay kutusuna kendi notunuzu yazın.'

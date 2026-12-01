@@ -11,6 +11,7 @@ import { HikayeUst } from './brief/HikayeUst';
 import { slugify, uniqueId } from '../lib/cast';
 import type { OneriKaynak, SosyalUygulama, Story, Suggestion } from '../lib/story';
 import { sosyalUygulamaMetni } from '../lib/briefTemel';
+import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 
 interface Props {
   slug: string;
@@ -431,7 +432,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
       ) : null}
 
       {/* 4 Sekmeli Brief Gezinti Çubuğu */}
-      <nav className="brief-tabs" role="tablist" aria-label="Brief bölümleri">
+      <nav className="brief-tabs" role="tablist" aria-label="Brief bölümleri" onKeyDown={onTablistKeyDown}>
         {BRIEF_TABS.map((t) => {
           const b = tabBadges[t.id];
           const isActive = activeTab === t.id;
@@ -441,6 +442,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
               type="button"
               role="tab"
               aria-selected={isActive}
+              tabIndex={rovingTabIndex(isActive, true, false)}
               className={`brief-tab-btn${isActive ? ' active' : ''}`}
               onClick={() => setActiveTab(t.id)}
             >

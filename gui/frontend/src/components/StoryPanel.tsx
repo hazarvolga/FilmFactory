@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiFetch } from '../api';
+import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 import { DURUM_ETIKET, durumClass, yapisalMi, type Story, type Suggestion } from '../lib/story';
 import { AutoText } from './AutoText';
 import { LinksTab } from './story/LinksTab';
@@ -138,9 +139,9 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
           )}
         </span>
       </div>
-      <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları">
+      <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları" onKeyDown={onTablistKeyDown}>
         {sekmeler.map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={`sub-tab ${tab === id ? 'on' : ''}`} onClick={() => secTab(id)}>
+          <button key={id} role="tab" aria-selected={tab === id} tabIndex={rovingTabIndex(tab === id, true, false)} className={`sub-tab ${tab === id ? 'on' : ''}`} onClick={() => secTab(id)}>
             {label}{id === 'senaryo' && story && story.senaryo.sahne > 0 && <span className="count">{story.senaryo.sahne}</span>}
           </button>
         ))}

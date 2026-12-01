@@ -16,7 +16,7 @@ const AKIS = {
 function stub() {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
     const url = String(input);
-    const govde = url.endsWith('/akis') ? AKIS : url.endsWith('/state') ? { title: 'f', aspect: '16:9', fps: 24, territory: ['TR'], gpu_hours_total: 0 } : {};
+    const govde = url.endsWith('/akis') ? AKIS : url.endsWith('/storyboard') ? { slug: 'f', aspect: '16:9', aspect_specs: { keyframe_res: '1344x768', master_res: '3840x2160' }, fps: 24, shots: [], boards: [], animatics: [] } : url.endsWith('/intent') ? { zorunlu: false, shots: [], niyet_gate: null } : url.endsWith('/state') ? { title: 'f', aspect: '16:9', fps: 24, territory: ['TR'], gpu_hours_total: 0, aspect_specs: { keyframe_res: '1344x768', master_res: '3840x2160' }, gui_stages: [] } : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(govde) } as Response;
   }));
 }
@@ -65,5 +65,41 @@ describe('FilmWorkspace yönlendirici akış', () => {
     render(<FilmWorkspace slug="f" stage="akis" onStage={vi.fn()} telemetry={null} notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
     await screen.findByTestId('akis-simdi');
     expect(screen.queryByTestId('rehber-seridi')).toBeNull();
+  });
+});
+
+describe('FilmWorkspace sekme klavyesi', () => {
+  const kur = (stage: string, onStage = vi.fn()) => {
+    stub();
+    render(<FilmWorkspace slug="f" stage={stage} onStage={onStage} telemetry={null} notify={vi.fn()} onJobsChanged={vi.fn()} onProjectsChanged={vi.fn()} />);
+    return onStage;
+  };
+
+  it('Tab sekme grubuna yalnız aktif sekmeden girer (Akış değil)', async () => {
+    kur('storyboard');
+    const grup = await screen.findByRole('tablist', { name: 'Film adımları' });
+    const sekmeler = within(grup).getAllByRole('tab');
+    const tabbable = sekmeler.filter((t) => t.getAttribute('tabindex') === '0');
+    expect(tabbable).toHaveLength(1);
+    expect(tabbable[0]).toHaveAttribute('aria-selected', 'true');
+    expect(within(grup).getByRole('tab', { name: 'Akış' })).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('ArrowRight Akış sekmesinden ilk adıma geçer ve onStage çağırır; End son sekmeye, Home Akış\'a', async () => {
+    const onStage = kur('akis');
+    const akis = await screen.findByRole('tab', { name: 'Akış' });
+    akis.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onStage).toHaveBeenLastCalledWith('brief');
+    await userEvent.keyboard('{End}');
+    expect(onStage).toHaveBeenCalledTimes(2);
+    await userEvent.keyboard('{Home}');
+    expect(onStage).toHaveBeenLastCalledWith('akis');
+  });
+
+  it('bilinmeyen aşamada hiçbir sekme seçili değilken Akış sekmesine Tab ile ulaşılır', async () => {
+    kur('bilinmeyen');
+    const akis = await screen.findByRole('tab', { name: 'Akış' });
+    expect(akis).toHaveAttribute('tabindex', '0');
   });
 });
