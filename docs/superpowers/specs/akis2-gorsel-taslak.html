@@ -20,7 +20,7 @@
 *{box-sizing:border-box;border-radius:0}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 .wrap{max-width:1040px;margin:0 auto;padding:16px}
-header.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:0 0 12px;border-bottom:1px solid var(--line)}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:0 0 12px}
 header.top h1{font-size:17px;font-weight:600;margin:0}
 header.top .film{color:var(--muted);font-size:14px}
 header.top .sp{flex:1}
@@ -28,25 +28,33 @@ a.lnk,button{font:inherit;color:var(--fg);background:transparent;border:1px soli
 a.lnk:hover,button:hover{background:var(--bos-t)}
 button.on{background:var(--sel);color:var(--bg);border-color:var(--sel)}
 :focus-visible{outline:2px solid var(--kilitli);outline-offset:1px}
-.legend{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 0;font-size:13px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 0 10px;font-size:13px;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
-.sim{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 0 12px}
+.sim{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 0 12px}
 .sim .lb{font-size:13px;color:var(--muted);margin-right:4px}
-.phases{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border:1px solid var(--line);background:var(--panel)}
-.phase{border-right:1px solid var(--line);min-width:0}
-.phase:last-child{border-right:0}
-.phase h2{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--bg)}
-.tabs{display:flex;flex-direction:column}
-.tab{display:flex;align-items:center;gap:8px;text-align:left;border:0;border-bottom:1px solid var(--line);padding:7px 10px;min-height:44px;width:100%;background:transparent}
-.tab:last-child{border-bottom:0}
-.tab .nm{font-size:14px;font-weight:500;line-height:1.2}
-.tab .st{font-size:12px;color:var(--muted);display:block;line-height:1.2}
-.tab[aria-selected="true"]{background:var(--sel);color:var(--bg)}
-.tab[aria-selected="true"] .st{color:var(--bg);opacity:.85}
+
+/* ana sekmeler */
+.mains{display:flex;border:1px solid var(--line);background:var(--panel)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:0;border-right:1px solid var(--line);border-bottom:3px solid transparent;padding:9px 12px 7px;background:transparent}
+.main:last-child{border-right:0}
+.main .nm{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.main .ct{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 10px}
+.main .ct i{font-style:normal;display:inline-flex;gap:3px;align-items:center}
+.main[aria-selected="true"]{border-bottom-color:var(--sel);background:var(--bg)}
+.main[aria-selected="true"] .nm{color:var(--fg)}
+.panel{border:1px solid var(--line);border-top:0;background:var(--panel)}
+.intro{padding:8px 14px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
+
+/* adim alt sekmeleri */
+.subs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.sub{display:flex;align-items:center;gap:7px;border:0;border-right:1px solid var(--line);border-bottom:3px solid transparent;padding:7px 14px 5px;min-height:42px;background:transparent}
+.sub .nm{font-size:14px;font-weight:500;line-height:1.2}
+.sub .st{font-size:12px;color:var(--muted);display:block;line-height:1.2}
+.sub[aria-selected="true"]{border-bottom-color:var(--sel);background:var(--bg)}
 .g{font-size:15px;width:18px;text-align:center;flex:none;font-weight:700}
 .s-bos{color:var(--bos)} .s-oneri{color:var(--oneri)} .s-onayli{color:var(--onayli)} .s-kilitli{color:var(--kilitli)} .s-eski{color:var(--eski)} .s-izlenmiyor{color:var(--izlenmiyor)} .s-atlandi{color:var(--atlandi)}
-.tab[aria-selected="true"] .g{color:var(--bg)}
-.detail{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0;border:1px solid var(--line);border-top:0;background:var(--panel)}
+
+.detail{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
 .detail>div{padding:14px 16px;min-width:0}
 .detail>div+div{border-left:1px solid var(--line)}
 .detail h3{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
@@ -65,9 +73,14 @@ ul.dep{list-style:none;margin:0;padding:0}
 ul.dep li{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
 ul.dep li:last-child{border-bottom:0}
 ul.dep li:hover{background:var(--bos-t)}
+ul.dep .fz{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-table{width:100%;border-collapse:collapse;margin-top:16px;background:var(--panel);border:1px solid var(--line);font-size:14px}
-th,td{text-align:left;padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+
+.tblhead{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line);background:var(--bg)}
+.tblhead h3{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+.tblhead .sp{flex:1}
+table{width:100%;border-collapse:collapse;background:var(--panel);font-size:14px}
+th,td{text-align:left;padding:5px 12px;border-top:1px solid var(--line);vertical-align:top}
 th{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);background:var(--bg);font-weight:600}
 tr.row{cursor:pointer;height:32px}
 tr.row:hover td{background:var(--bos-t)}
@@ -75,7 +88,7 @@ tr.row.sel td{background:var(--bos-t);font-weight:600}
 td.c-st{white-space:nowrap}
 .note{font-size:13px;color:var(--muted);margin:14px 0 0}
 @media (max-width:760px){
-  .phases{grid-template-columns:1fr}.phase{border-right:0;border-bottom:1px solid var(--line)}
+  .mains{flex-wrap:wrap}.main{flex:1 1 33%;border-bottom:1px solid var(--line)}
   .detail{grid-template-columns:1fr}.detail>div+div{border-left:0;border-top:1px solid var(--line)}
   th:nth-child(4),td:nth-child(4){display:none}
 }
@@ -91,17 +104,17 @@ td.c-st{white-space:nowrap}
   </header>
 
   <div class="legend" aria-label="Durum açıklaması">
-    <span><b class="g s-bos">○</b> boş: çıktı yok</span>
-    <span><b class="g s-oneri">◐</b> öneri: taslak var, onay yok</span>
+    <span><b class="g s-bos">○</b> boş</span>
+    <span><b class="g s-oneri">◐</b> öneri: onay yok</span>
     <span><b class="g s-onayli">●</b> onaylı</span>
     <span><b class="g s-kilitli">■</b> kilitli</span>
     <span><b class="g s-eski">▲</b> eskimiş: üst adım değişti</span>
-    <span><b class="g s-izlenmiyor">?</b> izlenmiyor: eskimişliği bilinemiyor</span>
+    <span><b class="g s-izlenmiyor">?</b> izlenmiyor</span>
     <span><b class="g s-atlandi">–</b> atlandı: bilerek yapılmadı</span>
   </div>
 
   <div class="sim" role="group" aria-label="Simülasyon">
-    <span class="lb">Simülasyon, bir üst adım değişirse:</span>
+    <span class="lb">Simülasyon, bir adım değişirse:</span>
     <button data-sim="" class="on">Hiçbiri (şimdiki durum)</button>
     <button data-sim="hikaye">Senaryo değişti</button>
     <button data-sim="ton">Ton ve stil değişti</button>
@@ -109,15 +122,19 @@ td.c-st{white-space:nowrap}
     <button data-sim="kurgu">Kurgu değişti</button>
   </div>
 
-  <div class="phases" id="phases" role="tablist" aria-label="Akış adımları"></div>
-  <div class="detail" id="detail" role="tabpanel"></div>
+  <div class="mains" id="mains" role="tablist" aria-label="Ana bölümler"></div>
+  <div class="panel" id="panel">
+    <div class="intro" id="intro"></div>
+    <div class="subs" id="subs" role="tablist" aria-label="Bölümün adımları"></div>
+    <div class="detail" id="detail" role="tabpanel"></div>
+    <div class="tblhead"><h3 id="tbltitle">Bu bölümün adımları</h3><span class="sp"></span><button id="toggle">Tüm bölümleri göster</button></div>
+    <table id="tbl" aria-label="Adımlar">
+      <thead><tr><th>Adım</th><th>Durum</th><th>Neden</th><th>Bağlı olduğu</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
 
-  <table id="tbl" aria-label="Tüm adımlar">
-    <thead><tr><th>Adım</th><th>Durum</th><th>Neden</th><th>Bağlı olduğu</th></tr></thead>
-    <tbody></tbody>
-  </table>
-
-  <p class="note">Bu bir görsel taslaktır: veri `demo-10sn` durumundan elle girildi, hiçbir şey okunmuyor ya da yazılmıyor. Onay bekleyen tasarım belgesi: <code>docs/superpowers/specs/2026-12-01-akis-durum-modeli-design.md</code>.</p>
+  <p class="note">Görsel taslak: veri <code>demo-10sn</code> durumundan elle girildi, hiçbir şey okunmuyor ya da yazılmıyor. Adımlar sırayla ilerlemez: her adıma her an gidilir, hiçbiri kilitli gelmez; neyin neye bağlı olduğu ve neyin eskidiği durumdan okunur. Tasarım belgesi: <code>docs/superpowers/specs/2026-12-01-akis-durum-modeli-design.md</code>.</p>
 </div>
 
 <script>
@@ -125,7 +142,13 @@ const ST = {
   bos:{g:'○',ad:'boş'}, oneri:{g:'◐',ad:'öneri'}, onayli:{g:'●',ad:'onaylı'}, kilitli:{g:'■',ad:'kilitli'},
   eski:{g:'▲',ad:'eskimiş'}, izlenmiyor:{g:'?',ad:'izlenmiyor'}, atlandi:{g:'–',ad:'atlandı'}
 };
-const FAZ = ['Hikâye','Görsel dünya','Ön prodüksiyon','Üretim','Teslim'];
+const FAZ = [
+  {ad:'Hikâye',          not:'Ne anlatılıyor: brief, anlatım, sinopsis ve senaryo.'},
+  {ad:'Görsel dünya',    not:'Filmin görünümü: ton ve stil, kadro ve mekân, Look DNA.'},
+  {ad:'Ön prodüksiyon',  not:'Çekmeden önce görmek ve onaylamak: plan niyetleri, storyboard, müzik.'},
+  {ad:'Üretim',          not:'Görüntü ve ses üretilir: çekim, seçim, kurgu, miks.'},
+  {ad:'Teslim',          not:'Master ve haklar: 4K master, lisans.'}
+];
 const ADIM = [
   {id:'brief',  ad:'Brief',            faz:0, d:'onayli', kanit:'5 içerikli satır, bölge TR', kaynak:'00_brief/brief.md', dep:[], sekme:'Brief'},
   {id:'hikaye', ad:'Hikâye',           faz:0, d:'onayli', kanit:'sinopsis ve senaryo onaylı, 2/2 sahne', kaynak:'02_senaryo/hikaye.json', dep:['brief'], sekme:'Brief > Hikâye'},
@@ -143,43 +166,54 @@ const ADIM = [
   {id:'lisans', ad:'Lisans',           faz:4, d:'onayli', kanit:'rapor kurgudan yeni, sonuç TEMİZ', kaynak:'08_teslim/LICENSE_REPORT.md', dep:['kurgu','miks'], sekme:'Lisans'}
 ];
 const BY = Object.fromEntries(ADIM.map(a=>[a.id,a]));
-const SIM_ACIKLAMA = {hikaye:'Senaryo', ton:'Ton ve stil', look:'Look DNA', kurgu:'Kurgu'};
-let sim = '', sec = 'hikaye';
+const SIM_AD = {hikaye:'Senaryo', ton:'Ton ve stil', look:'Look DNA', kurgu:'Kurgu'};
+let sim = '', faz = 0, sec = 'brief', hepsi = false;
 
-function kapsam(kok){            // kok degisirse etkilenen (dolayli dahil) adimlar
+function kapsam(kok){
   const s = new Set([kok]); let ch = true;
   while(ch){ ch=false; ADIM.forEach(a=>{ if(!s.has(a.id) && a.dep.some(d=>s.has(d))){ s.add(a.id); ch=true; } }); }
   s.delete(kok); return s;
 }
 function durum(a){
+  if(sim && a.id===sim) return {k:'oneri', neden:'Bu adım değiştirildi: yeni hâli öneri sayılır, yönetmenin yeniden onayını bekler (eski onay geçersiz).'};
   if(sim && kapsam(sim).has(a.id) && a.d!=='atlandi' && a.d!=='bos'){
-    if(a.izlenmez) return {k:'izlenmiyor', neden:`${SIM_ACIKLAMA[sim]} değişti; bu adım için eskimişlik sinyali bugün yok, güncel DEMEZ.`};
+    if(a.izlenmez) return {k:'izlenmiyor', neden:`${SIM_AD[sim]} değişti; bu adım için eskimişlik sinyali bugün yok, güncel DEMEZ.`};
     const dogrudan = a.dep.includes(sim);
     const ara = a.dep.filter(d=>kapsam(sim).has(d)).map(d=>BY[d].ad);
     const nasil = dogrudan ? ' (doğrudan bağlı)' : ' (dolaylı: ' + ara.join(', ') + ' üzerinden)';
-    return {k:'eski', neden:`${SIM_ACIKLAMA[sim]} değişti${nasil}; bu adımın onayı/çıktısı eski hâle dayanıyor.`};
+    return {k:'eski', neden:`${SIM_AD[sim]} değişti${nasil}; bu adımın onayı/çıktısı eski hâle dayanıyor.`};
   }
   return {k:a.d, neden:a.kanit};
 }
-function glyph(k){ return `<b class="g s-${k}" aria-hidden="true">${ST[k].g}</b>`; }
+const glyph = k => `<b class="g s-${k}" aria-hidden="true">${ST[k].g}</b>`;
+const git = id => { sec = id; faz = BY[id].faz; ciz(); };
 
 function ciz(){
-  const P = document.getElementById('phases');
-  P.innerHTML = FAZ.map((f,i)=>`<div class="phase"><h2>${f}</h2><div class="tabs">`+
-    ADIM.filter(a=>a.faz===i).map(a=>{const d=durum(a);
-      return `<button class="tab" role="tab" data-id="${a.id}" aria-selected="${a.id===sec}">${glyph(d.k)}<span><span class="nm">${a.ad}</span><span class="st">${ST[d.k].ad}</span></span></button>`;}).join('')+
-    `</div></div>`).join('');
-  P.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{sec=b.dataset.id;ciz();});
+  // ana sekmeler: faz adi + durum ozeti (yalniz sifirdan buyuk sayilar)
+  document.getElementById('mains').innerHTML = FAZ.map((f,i)=>{
+    const sayi = {};
+    ADIM.filter(a=>a.faz===i).forEach(a=>{const k=durum(a).k; sayi[k]=(sayi[k]||0)+1;});
+    const ozet = Object.keys(ST).filter(k=>sayi[k]).map(k=>`<i title="${ST[k].ad}">${glyph(k)}${sayi[k]}</i>`).join('');
+    return `<button class="main" role="tab" data-faz="${i}" aria-selected="${i===faz}"><span class="nm">${f.ad}</span><span class="ct">${ozet}</span></button>`;
+  }).join('');
+  document.querySelectorAll('.main').forEach(b=>b.onclick=()=>{ faz=+b.dataset.faz; sec=ADIM.find(a=>a.faz===faz).id; ciz(); });
+
+  document.getElementById('intro').textContent = FAZ[faz].not + ' Adımlar sırayla yapılmak zorunda değil.';
+  const adimlar = ADIM.filter(a=>a.faz===faz);
+  document.getElementById('subs').innerHTML = adimlar.map(a=>{const d=durum(a);
+    return `<button class="sub" role="tab" data-id="${a.id}" aria-selected="${a.id===sec}">${glyph(d.k)}<span><span class="nm">${a.ad}</span><span class="st">${ST[d.k].ad}</span></span></button>`;}).join('');
+  document.querySelectorAll('.sub').forEach(b=>b.onclick=()=>git(b.dataset.id));
+
   const a = BY[sec], d = durum(a);
   const alt = ADIM.filter(x=>x.dep.includes(a.id));
-  const li = (x)=>{const dx=durum(x);return `<li data-id="${x.id}">${glyph(dx.k)}<span>${x.ad}</span><span style="margin-left:auto;color:var(--muted);font-size:12px">${ST[dx.k].ad}</span></li>`;};
+  const li = x=>{const dx=durum(x);return `<li data-id="${x.id}">${glyph(dx.k)}<span>${x.ad}</span><span class="fz">${x.faz!==faz?FAZ[x.faz].ad+' · ':''}${ST[dx.k].ad}</span></li>`;};
   document.getElementById('detail').innerHTML = `
     <div>
       <h3>Durum</h3>
       <div class="big">${glyph(d.k)}<b>${a.ad}</b><span class="badge t-${d.k} s-${d.k}">${ST[d.k].ad}</span></div>
       ${d.k==='eski'||d.k==='izlenmiyor'?`<div class="why"><b>${d.k==='eski'?'Neden eskimiş:':'Neden izlenmiyor:'}</b> ${d.neden}</div>`:`<p>${d.neden}</p>`}
       <dl class="kv"><dt>Kaynak</dt><dd><code>${a.kaynak}</code></dd><dt>Ekran</dt><dd>${a.sekme}</dd></dl>
-      <div class="acts"><button>Sekmeyi aç</button>${d.k==='eski'?'<button>Yönetmen sözüyle yeniden onayla</button>':''}</div>
+      <div class="acts"><button>Ekranı aç</button>${d.k==='eski'?'<button>Yönetmen sözüyle yeniden onayla</button>':''}</div>
     </div>
     <div>
       <h3>Bağlı olduğu adımlar</h3>
@@ -187,15 +221,19 @@ function ciz(){
       <h3 style="margin-top:14px">Buna bağlı adımlar</h3>
       <ul class="dep">${alt.length?alt.map(li).join(''):'<li style="cursor:default">Yok (hattın sonu)</li>'}</ul>
     </div>`;
-  document.querySelectorAll('#detail li[data-id]').forEach(l=>l.onclick=()=>{sec=l.dataset.id;ciz();});
-  document.querySelector('#tbl tbody').innerHTML = ADIM.map(x=>{const dx=durum(x);
-    return `<tr class="row ${x.id===sec?'sel':''}" data-id="${x.id}"><td>${x.ad}</td><td class="c-st">${glyph(dx.k)} ${ST[dx.k].ad}</td><td>${dx.neden}</td><td>${x.dep.map(i=>BY[i].ad).join(', ')||'—'}</td></tr>`;}).join('');
-  document.querySelectorAll('#tbl tr.row').forEach(r=>r.onclick=()=>{sec=r.dataset.id;ciz();});
+  document.querySelectorAll('#detail li[data-id]').forEach(l=>l.onclick=()=>git(l.dataset.id));
+
+  const satirlar = hepsi ? ADIM : adimlar;
+  document.getElementById('tbltitle').textContent = hepsi ? 'Tüm adımlar' : 'Bu bölümün adımları';
+  document.getElementById('toggle').textContent = hepsi ? 'Yalnız bu bölümü göster' : 'Tüm bölümleri göster';
+  document.querySelector('#tbl tbody').innerHTML = satirlar.map(x=>{const dx=durum(x);
+    return `<tr class="row ${x.id===sec?'sel':''}" data-id="${x.id}"><td>${hepsi?FAZ[x.faz].ad+' › ':''}${x.ad}</td><td class="c-st">${glyph(dx.k)} ${ST[dx.k].ad}</td><td>${dx.neden}</td><td>${x.dep.map(i=>BY[i].ad).join(', ')||'—'}</td></tr>`;}).join('');
+  document.querySelectorAll('#tbl tr.row').forEach(r=>r.onclick=()=>git(r.dataset.id));
 }
+document.getElementById('toggle').onclick = ()=>{ hepsi=!hepsi; ciz(); };
 document.querySelectorAll('[data-sim]').forEach(b=>b.onclick=()=>{
   sim=b.dataset.sim; document.querySelectorAll('[data-sim]').forEach(x=>x.classList.toggle('on',x===b));
-  if(sim) sec = ADIM.find(a=>kapsam(sim).has(a.id)&&a.d!=='atlandi').id;
-  ciz();
+  if(sim){ const ilk=ADIM.find(a=>kapsam(sim).has(a.id)&&a.d!=='atlandi'); git(ilk.id); } else ciz();
 });
 ciz();
 </script>
