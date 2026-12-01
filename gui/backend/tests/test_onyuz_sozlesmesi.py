@@ -379,8 +379,32 @@ def yol_uyar(onyuz: str, arka: str) -> bool:
 SPA_YEDEGI = "/{full_path}"
 
 
+def _duz_segment_sayisi(yol: str) -> int:
+    return sum(1 for s in yol.strip("/").split("/") if not (s.startswith("{") and s.endswith("}")))
+
+
+def en_ozel(yollar: Iterable[str]) -> list[str]:
+    """En çok düz segmenti olan rotalar (eşitlikte hepsi): bir çağrı yalnız bunlara sayılır.
+
+    Böylece `/api/x/durum` çağrısı kardeş `/api/x/{ad}` rotasını da "çağrılmış" göstermez.
+    """
+    liste = list(yollar)
+    if not liste:
+        return []
+    enfazla = max(_duz_segment_sayisi(y) for y in liste)
+    return [y for y in liste if _duz_segment_sayisi(y) == enfazla]
+
+
+def yol_yalniz_denetlenen(c: Cagri) -> bool:
+    return any(c.dosya == k.split(":", 1)[0] for k in YOLU_YALNIZ_DENETLENEN)
+
+
 def denetle(cagrilar: Iterable[Cagri], rotalar: dict[str, frozenset[str]]) -> tuple[list[str], set[str]]:
-    """(hatalar, çağrılan "METOT /yol" kümesi). Hata: eşleşen rota yok ya da metot uyumsuz."""
+    """(hatalar, çağrılan "METOT /yol" kümesi).
+
+    Hata: eşleşen rota yok, metot uyumsuz ya da metodu belirsiz (YOLU_YALNIZ_DENETLENEN'de değilse).
+    Çağrı yalnız en özel eşleşen rotaya (bkz. `en_ozel`) sayılır.
+    """
     hatalar: list[str] = []
     cagrilan: set[str] = set()
     for c in cagrilar:
@@ -390,12 +414,15 @@ def denetle(cagrilar: Iterable[Cagri], rotalar: dict[str, frozenset[str]]) -> tu
             hatalar.append(f"arka uçta rota yok: {yer}")
             continue
         if c.metot is None:
-            cagrilan.update(f"{m} {y}" for y in adaylar for m in rotalar[y])
+            if yol_yalniz_denetlenen(c):
+                cagrilan.update(f"{m} {y}" for y in en_ozel(adaylar) for m in rotalar[y])
+            else:
+                hatalar.append(f"metodu belirsiz: {yer} (YARDIMCI_METOTLARI ya da YOLU_YALNIZ_DENETLENEN'e ekleyin)")
             continue
         uyan = [y for y in adaylar if c.metot in rotalar[y]]
         if not uyan:
             hatalar.append(f"metot uyumsuz: {yer} (arka uç: {', '.join(f'{sorted(rotalar[y])} {y}' for y in adaylar)})")
-        cagrilan.update(f"{c.metot} {y}" for y in uyan)
+        cagrilan.update(f"{c.metot} {y}" for y in en_ozel(uyan))
     return hatalar, cagrilan
 
 
@@ -418,7 +445,7 @@ def test_her_arka_uc_rotasinin_onyuzde_cagirani_var_ya_da_izinli() -> None:
 
 def test_metodu_belirsiz_cagrilar_belgelenmis() -> None:
     belirsiz = sorted({f"{c.dosya}:{c.satir} {c.yol}" for c in onyuz_cagrilari()
-                       if c.metot is None and not any(c.dosya == k.split(":")[0] for k in YOLU_YALNIZ_DENETLENEN)})
+                       if c.metot is None and not yol_yalniz_denetlenen(c)})
     assert not belirsiz, "Metodu belirlenemeyen çağrı: YARDIMCI_METOTLARI ya da YOLU_YALNIZ_DENETLENEN'e ekleyin:\n" + "\n".join(belirsiz)
 
 
@@ -465,3 +492,40 @@ def test_dinamik_segment_duz_rota_segmentine_uymaz() -> None:
     assert not yol_uyar("/api/projects/{p}/master/{p}", "/api/projects/{slug}/master/conform")
     assert yol_uyar("/api/projects/amat/master/conform", "/api/projects/{slug}/master/conform")
     assert yol_uyar("/api/media/{p}/a/b/c.png", "/api/media/{slug}/{rel_path}")
+
+
+def test_tarama_bos_gecmez() -> None:
+    """Taban sınırlar: kök taşınır ya da çıkarıcı bozulursa test sessizce yeşil kalmaz."""
+    assert ONYUZ_KOK.is_dir(), ONYUZ_KOK
+    cagrilar = onyuz_cagrilari()
+    assert len(cagrilar) >= 200, len(cagrilar)
+    assert len({c.dosya for c in cagrilar}) >= 60, len({c.dosya for c in cagrilar})
+    assert len(arka_uc_rotalari()) >= 150, len(arka_uc_rotalari())
+
+
+def test_cagri_yalniz_en_ozel_rotaya_sayilir() -> None:
+    rotalar = {
+        "/api/x/{slug}/durum": frozenset({"GET"}),
+        "/api/x/{slug}/{ad}": frozenset({"GET"}),
+        "/api/x/{slug}/kayit": frozenset({"GET", "POST"}),
+        "/api/y/{slug}/{ad}": frozenset({"GET"}),
+    }
+    cagrilar = [
+        Cagri("a.ts", 1, "", "/api/x/f/durum", "GET"),
+        Cagri("a.ts", 2, "", "/api/x/f/kayit", "POST"),
+        Cagri("a.ts", 3, "", "/api/y/f/herhangi", "GET"),
+    ]
+    hatalar, cagrilan = denetle(cagrilar, rotalar)
+    assert hatalar == []
+    assert cagrilan == {"GET /api/x/{slug}/durum", "POST /api/x/{slug}/kayit", "GET /api/y/{slug}/{ad}"}
+    assert en_ozel(["/a/{b}/c", "/a/{b}/{c}", "/a/x/c"]) == ["/a/x/c"]
+    assert en_ozel(["/a/{b}/c", "/a/b/{c}"]) == ["/a/{b}/c", "/a/b/{c}"]
+    assert en_ozel([]) == []
+
+
+def test_metodu_belirsiz_cagri_tum_metotlara_sayilmaz() -> None:
+    rotalar = {"/api/z/{slug}": frozenset({"GET", "DELETE"})}
+    hatalar, cagrilan = denetle([Cagri("belgesiz.ts", 4, "", "/api/z/f", None)], rotalar)
+    assert len(hatalar) == 1 and hatalar[0].startswith("metodu belirsiz: belgesiz.ts:4 ? /api/z/f")
+    assert cagrilan == set()
+
