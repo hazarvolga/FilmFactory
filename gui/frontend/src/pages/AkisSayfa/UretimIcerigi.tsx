@@ -26,7 +26,7 @@ export interface UretimIcerigiProps {
   cekimSecimi?: { planlar: string[]; n: number };
   /** Yan kolon ve alt eylem gezinmesi (birleşik adım kimliği). */
   onSec?: (id: string) => void;
-  onPlan?: (planId: string, acan: HTMLElement | null) => void;
+  onPlan?: (planId: string, acan: HTMLElement | null, planlar: string[]) => void;
   onCekimSecimi?: (planlar: string[]) => void;
   geri?: AdimBag | null;
   donus?: AdimBag | null;

@@ -1,6 +1,7 @@
 /* Akış tek sayfa (akis2): flat, kare köşe, okunurluk öncelikli. Taslak: docs/superpowers/specs/akis-tek-sayfa-taslak.html.
    Uygulama yalnız koyu temalıdır; renkler uygulamanın kendi değişkenlerinden türetilen yerel belirteçlerdir. */
-.akis-sayfa {
+/* Belirteçler çekmece katmanında da geçerli: çekmece `.akis-sayfa`nın kardeşidir (sayfa `inert` olurken). */
+.akis-sayfa, .akis-cekmece-katman {
   --as-bg: var(--bg-obsidian);
   --as-panel: var(--bg-panel);
   --as-fg: var(--text-primary);
@@ -18,7 +19,8 @@
   --as-bilgi-t: var(--sage-soft);
   --as-odak: var(--amber-bright);
   --as-sel: var(--text-primary);
-
+}
+.akis-sayfa {
   height: 100%;
   min-height: 0;
   display: flex;
@@ -30,8 +32,9 @@
 }
 /* Köşe sıfırlaması yalnız sayfanın kendi akis- öğelerine: gömülü araçların yuvarlak noktaları/ölçerleri bozulmaz. */
 .akis-sayfa, .akis-sayfa [class^="akis-"], .akis-sayfa [class*=" akis-"],
+.akis-cekmece-katman [class^="akis-"], .akis-cekmece-katman [class*=" akis-"],
 .akis-kilit-form input, .akis-onay textarea { border-radius: 0; }
-.akis-sayfa :focus-visible { outline: 2px solid var(--as-odak); outline-offset: 1px; }
+.akis-sayfa :focus-visible, .akis-cekmece-katman :focus-visible { outline: 2px solid var(--as-odak); outline-offset: 1px; }
 .akis-sayfa-ileti { display: block; padding: 24px; }
 
 .akis-dugme {
@@ -211,4 +214,49 @@
   .akis-uk-yan.kapali .akis-uk-daralt { font-size: 12px; padding: 1px 7px; }
   .akis-uk-yan.kapali .akis-uk-daralt::before { content: none; }
   .akis-uk-eylem { margin-top: 10px; }
+}
+
+/* plan seçici (üç kolonun üst satırı) */
+.akis-plan-secici { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--as-muted); }
+.akis-plan-secici select {
+  font: inherit; font-family: var(--font-mono, ui-monospace, monospace); color: var(--as-fg); background: var(--bg-input);
+  border: 1px solid var(--as-line2); border-radius: 0; padding: 3px 6px; max-width: 100%;
+}
+
+/* plan çekmecesi: sağdan panel, düz ve köşesiz; ShotDetail (kendi çekmece kipi, z 40) üstüne açılır */
+.akis-cekmece-katman { position: fixed; inset: 0; z-index: 30; color: var(--as-fg); font-size: 14px; line-height: 1.45; }
+.akis-cekmece-perde { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); }
+.akis-cekmece {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 0 16px 16px;
+  background: var(--as-panel); border-left: 1px solid var(--as-line2);
+}
+.akis-cekmece-bas {
+  position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 -16px; padding: 10px 16px; background: var(--as-panel); border-bottom: 1px solid var(--as-line);
+}
+.akis-cekmece-bas:focus { outline: none; }
+.akis-cekmece-bas:focus-visible { outline: 2px solid var(--as-odak); outline-offset: -2px; }
+.akis-cekmece-bas h2 { margin: 0; font-size: 15px; font-weight: 700; font-family: var(--font-mono, ui-monospace, monospace); }
+.akis-cekmece-amac { margin: 0; color: var(--as-muted); }
+.akis-cekmece-satirlar { list-style: none; margin: 0; padding: 0; border: 1px solid var(--as-line); }
+.akis-cekmece-satirlar li {
+  display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 8px; align-items: baseline;
+  padding: 5px 8px; border-top: 1px solid var(--as-line); font-size: 13px;
+}
+.akis-cekmece-satirlar li:first-child { border-top: 0; }
+.akis-cekmece-satirlar li.izlenmiyor { color: var(--as-muted); }
+.akis-cekmece-adim { font-weight: 600; }
+.akis-cekmece-durum { overflow-wrap: anywhere; }
+.akis-cekmece-eylem { display: flex; flex-wrap: wrap; gap: 8px; }
+.akis-cekmece .akis-not { margin: 0; }
+.akis-cekmece .shot-detail { box-shadow: none; animation: none; border-radius: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .akis-cekmece { animation: akis-cekmece-gir .16s ease-out; }
+}
+@keyframes akis-cekmece-gir { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (max-width: 640px) {
+  .akis-cekmece { width: 100vw; border-left: 0; }
+  .akis-cekmece-satirlar li { grid-template-columns: minmax(0, 1fr) auto; }
+  .akis-cekmece-durum { grid-column: 1 / 2; }
 }

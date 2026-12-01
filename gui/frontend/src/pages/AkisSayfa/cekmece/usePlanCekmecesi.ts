@@ -1,0 +1,47 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+export interface PlanCekmecesiDurumu {
+  planId: string | null;
+  /** Açanın bildirdiği plan sırası (← / → gezinmesi için); bilinmiyorsa boş. */
+  planlar: string[];
+  ac: (planId: string, acan: HTMLElement | null, planlar?: string[]) => void;
+  kapat: () => void;
+  sonraki: (planlar: string[], yon: 1 | -1) => void;
+}
+
+/** Plan çekmecesinin açık planı; kapanınca odak çekmeceyi açan öğeye döner. */
+export function usePlanCekmecesi(): PlanCekmecesiDurumu {
+  const [planId, setPlanId] = useState<string | null>(null);
+  const [planlar, setPlanlar] = useState<string[]>([]);
+  const acanRef = useRef<HTMLElement | null>(null);
+  const [donus, setDonus] = useState(0);
+
+  const ac = useCallback((id: string, acan: HTMLElement | null, liste?: string[]) => {
+    acanRef.current = acan;
+    if (liste) setPlanlar(liste);
+    setPlanId(id);
+  }, []);
+
+  const kapat = useCallback(() => {
+    setPlanId(null);
+    setDonus((n) => n + 1);
+  }, []);
+
+  // Odak, çekmece DOM'dan kalktıktan ve sayfadaki `inert` kalktıktan sonra döner.
+  useEffect(() => {
+    if (donus === 0) return;
+    const acan = acanRef.current;
+    if (acan && acan.isConnected) acan.focus();
+  }, [donus]);
+
+  const sonraki = useCallback((liste: string[], yon: 1 | -1) => {
+    setPlanId((simdi) => {
+      if (!liste.length) return simdi;
+      const i = simdi === null ? -1 : liste.indexOf(simdi);
+      const j = i < 0 ? 0 : (i + yon + liste.length) % liste.length;
+      return liste[j];
+    });
+  }, []);
+
+  return { planId, planlar, ac, kapat, sonraki };
+}

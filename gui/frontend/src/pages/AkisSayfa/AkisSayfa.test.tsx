@@ -978,6 +978,30 @@ describe('Üretim adımları tek sayfada', () => {
     expect(screen.getByTestId('akis-aksiyon')).toBeInTheDocument();
   });
 
+  it('plan çekmecesi Çekim sol kolonundan açılır: sayfa inert, Esc odağı geri verir, "Çekim\'de seç" seçimi yazar ve iş başlatmaz', async () => {
+    const sb = { shots: [{ id: 'sc01_sh01', keyframe: null, engine: 'h3' }, { id: 'sc01_sh02', keyframe: 'k.png', engine: 'h3' }] };
+    const f = stub((url) => ({ govde: url.endsWith('/storyboard') ? sb : url.endsWith('/dailies') ? { groups: [] } : SAYFA }));
+    const { container } = render(<AkisSayfaGorunumu slug="f" />);
+    await userEvent.click(within(await menu()).getByRole('button', { name: /^Çekim/ }));
+    const sol = await screen.findByRole('complementary', { name: 'Önceki adımdan gelen' });
+    const ac = await within(sol).findByRole('button', { name: 'Çekmecede aç: sc01_sh01' });
+    await userEvent.click(ac);
+    const d = await screen.findByRole('dialog', { name: /Plan sc01_sh01/ });
+    expect(container.querySelector('.akis-sayfa')).toHaveAttribute('inert');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(within(d).getByRole('heading', { name: 'Plan sc01_sh02' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(container.querySelector('.akis-sayfa')).not.toHaveAttribute('inert');
+    await waitFor(() => expect(document.activeElement).toBe(ac));
+    aracProplari.CekimKuyrukView = [];
+    await userEvent.click(ac);
+    await userEvent.click(await screen.findByRole('button', { name: "Çekim'de seç" }));
+    await waitFor(() => expect(aracProplari.CekimKuyrukView.at(-1)?.disSecim).toEqual({ planlar: ['sc01_sh01'], n: 1 }));
+    expect(degistirenler(f)).toHaveLength(0);
+    expect(f.mock.calls.some(([u]) => String(u).includes('/shoot/'))).toBe(false);
+  });
+
   it('FilmWorkspace akis2: Çekim adımı projectState, telemetry ve onJobStarted\'ı eski sekmedeki gibi alır', async () => {
     stub();
     const onJobsChanged = vi.fn();

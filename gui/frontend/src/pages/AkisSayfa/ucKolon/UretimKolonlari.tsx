@@ -15,8 +15,8 @@ export interface UretimKolonlariProps {
   refreshTick: number;
   orta: ReactNode;
   onSec: (id: string) => void;
-  /** Verilmezse yan kolonlarda "Çekmecede aç" çizilmez. */
-  onPlan?: (planId: string, acan: HTMLElement | null) => void;
+  /** Verilmezse yan kolonlarda "Çekmecede aç" çizilmez. `planlar`: çekmecede ← / → sırası (plan listesi). */
+  onPlan?: (planId: string, acan: HTMLElement | null, planlar: string[]) => void;
   onCekimSecimi: (planlar: string[]) => void;
   /** Alt eylemin "← Geri" ve "Şimdiki adıma dön" hedefleri (sayfanın birleşik listesinden). */
   geri?: AdimBag | null;
@@ -47,9 +47,11 @@ function CekimKolonlari({ slug, refreshTick, orta, onSec, onPlan, onCekimSecimi,
   const tanim = cekimKolonlari(veri);
   const donenler = yenidenCekilecekler(veri.dailies);
   const sec = (id: string) => onSec(adimKimligi(id));
+  const planSirasi = (veri.storyboard?.shots ?? []).map((x) => x.id);
+  const planAc = onPlan ? (id: string, acan: HTMLElement | null) => onPlan(id, acan, planSirasi) : undefined;
   const sol = (
     <AkisHataSiniri baslik="Sol kolon">
-      <KolonListesi icerik={tanim.sol} onPlan={onPlan} onAdim={sec} />
+      <KolonListesi icerik={tanim.sol} onPlan={planAc} onAdim={sec} />
       {donenler.length > 0 && (
         <button type="button" className="akis-dugme akis-dugme-kucuk akis-uk-kuyruk" onClick={() => onCekimSecimi(donenler)}>
           Kuyrukta seç ({donenler.length} plan)
@@ -57,7 +59,7 @@ function CekimKolonlari({ slug, refreshTick, orta, onSec, onPlan, onCekimSecimi,
       )}
     </AkisHataSiniri>
   );
-  const sag = <AkisHataSiniri baslik="Sağ kolon"><KolonListesi icerik={tanim.sag} onPlan={onPlan} onAdim={sec} /></AkisHataSiniri>;
+  const sag = <AkisHataSiniri baslik="Sağ kolon"><KolonListesi icerik={tanim.sag} onPlan={planAc} onAdim={sec} /></AkisHataSiniri>;
   const durumlar = { yukleniyor: yukleniyor && Object.keys(veri).length === 0, hata: hataOzeti(hatalar), yenidenDene: yenile };
   return (
     <UcKolon adimAd="Çekim" sonrakiAd="8 Dailies" sol={sol} orta={orta} sag={sag} durumlar={durumlar}
