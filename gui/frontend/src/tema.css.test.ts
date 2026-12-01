@@ -160,6 +160,31 @@ const YAPI_TASLARI = [
   '.ff-select-option.is-selected',
 ];
 
+/** Vurgu jetonu ya da styles.css'te zaten kullanılan NLE/kod mavisi. */
+const VURGU = /var\(--(amber|sage|ochre|crimson)[\w-]*\)|#38bdf8/;
+
+/** styles.css'te seçili durumu yalnız renkle (zemin/kenarlık/metin) verenler. */
+const RENK_YALNIZ = [
+  '.sub-tab.on::after',
+  '.cand.on',
+  '.src-card.on',
+  '.file-row.current',
+  '.stage-item.active',
+  '.stage-item.current .stage-num',
+  '.mode-option.active',
+  '.cleanup-option.active',
+  '.cleanup-option.danger.active',
+  '.nav-btn.active',
+  '.nav-btn[aria-pressed="true"]',
+  '.filter-pill.active',
+  '.chip.on',
+  '.plan-chip.on',
+  '.cont-chip.cont-loc.on',
+  '.cont-chip.cont-obj.on',
+  '.cont-chip.cont-char.on',
+  '.approval-warn-chip.active',
+];
+
 describe('tema.css seçili durum göstergeleri ve ortak yapı taşları', () => {
   it.each([...GOLGE_GOSTERGE, ...YAPI_TASLARI])('%s .tema-yeni altında tanımlı', (s) => {
     expect(TEMA_SECICILER.has(`.tema-yeni ${s}`)).toBe(true);
@@ -171,7 +196,20 @@ describe('tema.css seçili durum göstergeleri ve ortak yapı taşları', () => 
     expect(govde).toMatch(/box-shadow:\s*none/);
     const golgeler = [...govde.matchAll(/box-shadow:\s*([^;]+)/g)].map((m) => m[1].trim());
     expect(golgeler.every((g) => g === 'none')).toBe(true);
-    expect(govde).toMatch(/outline:\s*2px solid|border(-(left|right|bottom))?(-color)?:/);
+    const gostergeler = [
+      ...govde.matchAll(/(?:^|;)\s*(outline|border(?:-(?:left|right|bottom))?(?:-color)?)\s*:\s*([^;]+)/g),
+    ].map((m) => ({ ozellik: m[1], deger: m[2].trim() }));
+    expect(gostergeler.length).toBeGreaterThan(0);
+    for (const { ozellik, deger } of gostergeler) {
+      expect(deger).not.toMatch(/transparent|none/);
+      // currentColor yalnız oy düğmelerinde: her oy kendi vurgu metin rengini taşır.
+      const renk = s === '.vote.on' ? /currentColor/ : VURGU;
+      expect(deger).toMatch(renk);
+      if (ozellik === 'outline' || /^border(-(left|right|bottom))?$/.test(ozellik)) {
+        const genislik = Number(/^(\d+(?:\.\d+)?)px/.exec(deger)?.[1] ?? 0);
+        expect(genislik).toBeGreaterThanOrEqual(ozellik === 'outline' ? 2 : 3);
+      }
+    }
   });
 
   it('hiçbir kural none dışında box-shadow koymaz', () => {
@@ -206,5 +244,23 @@ describe('tema.css seçili durum göstergeleri ve ortak yapı taşları', () => 
   it('soluk metin jetonu panelde 4.5:1 için açılır', () => {
     const kok = TUM.find((k) => k.secici === '.tema-yeni' && !k.medyaIcinde);
     expect(kok?.govde).toMatch(/--text-muted:\s*#908676\s*;/);
+  });
+
+  it('ray görünümü dış seçim çerçevesini kırpmaz', () => {
+    const govde = kurallarIcin('.storyboard-grid.is-rail').map((k) => k.govde).join(';');
+    expect(govde).toMatch(/padding:\s*2px 4px 2px 2px/);
+  });
+
+  it('aday kartı çerçevesi içte çizilir (kaydırma kabında kırpılmaz)', () => {
+    const govde = kurallarIcin('.cand-card.selected').map((k) => k.govde).join(';');
+    expect(govde).toMatch(/outline-offset:\s*-2px/);
+  });
+
+  it.each(RENK_YALNIZ)('%s renk dışı ipucu taşır', (s) => {
+    const govde = kurallarIcin(s).map((k) => k.govde).join(';');
+    expect(govde).toMatch(
+      /border-(left|bottom):\s*3px solid|border-bottom-color:\s*var\(--amber\)|border-left-color:\s*var\(--crimson\)|outline:\s*2px solid|height:\s*3px|font-weight:\s*[67]00/,
+    );
+    expect(govde).not.toMatch(/box-shadow:\s*(?!none)/);
   });
 });
