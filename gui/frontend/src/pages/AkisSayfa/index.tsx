@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { akisKilitKapat, akisKilitTemizle, akisKilitYaz, useAkisSayfa, type AkisSayfa } from '../../lib/akisSayfa';
 import { AdimMenusu } from './AdimMenusu';
+import { AkisHataSiniri } from './AkisHataSiniri';
 import { AksiyonCubugu } from './AksiyonCubugu';
 import { BaslikSatiri } from './BaslikSatiri';
 import { CalismaAlani } from './CalismaAlani';
@@ -50,6 +51,11 @@ const YOK = () => undefined;
 const CANLI_ARALIK_MS = 5000;
 
 interface Yonlendirme { metin: string; oncekiId: string | null; oncekiAd: string | null }
+
+/** Render-prop hata sınırının içinde çağrılır: çubuğun üretimi de sınırın kapsamındadır. */
+function PilotAlani({ uret, onNavigate }: { uret: NonNullable<Props['pilot']>; onNavigate: (sekme: string) => void }) {
+  return <>{uret(onNavigate)}</>;
+}
 
 /** Akış tek sayfa (opt-in rota `akis2`): üst menü, başlık satırı, çalışma alanı, yapışkan alt çubuk. */
 export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPilotChanged = YOK, onSaved = YOK, refreshTick = 0, onKirli = YOK, onEylemBitti = YOK, isCalisiyor = false, projectState, telemetry = null, onJobStarted, onDurumYenile, durumYenileniyor = false, onFinderAc, pilotGoster = false, onPilotGosterDegis, pilot }: Props) {
@@ -162,7 +168,11 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
         onDurumYenile={onDurumYenile} durumYenileniyor={durumYenileniyor} onFinderAc={onFinderAc}
         pilotGoster={pilotGoster} onPilotGosterDegis={onPilotGosterDegis} />
       <AdimMenusu adimlar={adimlar} seciliId={adim.id} onSec={sec} />
-      {pilotGoster && pilot && <div className="akis-pilot">{pilot(pilotGitKararli)}</div>}
+      {pilotGoster && pilot && (
+        <div className="akis-pilot">
+          <AkisHataSiniri baslik="Otomatik pilot çubuğu"><PilotAlani uret={pilot} onNavigate={pilotGitKararli} /></AkisHataSiniri>
+        </div>
+      )}
       <BaslikSatiri adim={adim} sira={sira + 1} toplam={adimlar.length} simdiMi={adim.id === veri.simdi} />
       <div className="akis-kaydirma">
         {hazirlik && durumDegisti && gelen && (

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import type { ProjectState, TelemetryData } from '../../types';
 import { URETIM_SEKMELERI } from './adimModeli';
+import { AkisHataSiniri } from './AkisHataSiniri';
 
 // Eski sekmeli çalışma alanının kullandığı ekranların kendisi (yeniden yazım değil, gömme).
 const StoryboardView = lazy(() => import('../../components/StoryboardView').then((m) => ({ default: m.StoryboardView })));
@@ -48,9 +49,11 @@ export function UretimIcerigi(props: UretimIcerigiProps) {
   }
   return (
     <div className="akis-uretim-icerigi" data-sekme={props.sekme}>
-      <Suspense fallback={<p role="status">Yükleniyor…</p>}>
-        <Arac key={props.sekme} {...props} />
-      </Suspense>
+      <AkisHataSiniri key={props.sekme} eskiEkranHref={`#/film/${encodeURIComponent(props.slug)}/${encodeURIComponent(props.sekme)}`}>
+        <Suspense fallback={<p role="status">Yükleniyor…</p>}>
+          <Arac key={props.sekme} {...props} />
+        </Suspense>
+      </AkisHataSiniri>
     </div>
   );
 }

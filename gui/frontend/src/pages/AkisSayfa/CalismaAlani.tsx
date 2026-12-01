@@ -2,6 +2,7 @@ import type { SayfaAdim } from '../../lib/akisSayfa';
 import { KilitAcma } from './KilitAcma';
 import { KilitKapat } from './KilitKapat';
 import { AdimIcerigi } from './AdimIcerigi';
+import { AkisHataSiniri } from './AkisHataSiniri';
 import { OnayKutusu } from './OnayKutusu';
 import { onayGerekli } from '../../lib/akisSayfa';
 import type { ProjectState, TelemetryData } from '../../types';
@@ -67,8 +68,12 @@ export function CalismaAlani({ slug, adim: secili, simdi, sekmeAdlari, onKilitAc
       {adim && <DurumSeridi adim={adim} simdi={simdi} onKilitAc={onKilitAc} onKilitKapat={onKilitKapat} onYenile={onYenile} />}
       {adim?.ozet && <p className="akis-ozet">{adim.ozet}</p>}
       {adim && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={slug} adim={adim} simdi={simdi} onOnaylandi={onOnaylandi} onYenile={onYenile} />}
-      <AdimIcerigi slug={slug} adim={adim} notify={notify} refreshTick={refreshTick}
-        onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={onSaved} />
+      {/* key yok: gizli bağlı BriefView örnekleri adım değişince yeniden bağlanmaz; hata yalnız `sifirla` ile temizlenir. */}
+      <AkisHataSiniri sifirla={adim?.id ?? null}
+        eskiEkranHref={sekme ? `#/film/${encodeURIComponent(slug)}/${encodeURIComponent(sekme)}` : undefined}>
+        <AdimIcerigi slug={slug} adim={adim} notify={notify} refreshTick={refreshTick}
+          onKirli={onKirli} onPilotChanged={onPilotChanged} onSaved={onSaved} />
+      </AkisHataSiniri>
       {secili.uretim && (
         <UretimIcerigi slug={slug} sekme={secili.uretim.sekme} refreshTick={refreshTick} notify={notify}
           onJobStarted={onJobStarted} projectState={projectState} telemetry={telemetry} />
