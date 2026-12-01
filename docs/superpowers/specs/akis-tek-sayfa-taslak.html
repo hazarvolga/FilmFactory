@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Akış tek sayfa taslak</title>
+<style>
+:root{
+  --bg:#f6f6f4; --panel:#ffffff; --fg:#14181a; --muted:#566067; --line:#d4d8da; --line2:#b9bfc2;
+  --ok:#1d6b3c; --now:#1f4f8f; --stale:#b3261e; --wait:#6b757b; --warn:#8a5a00;
+  --ok-t:#e0f1e6; --now-t:#e0eaf7; --stale-t:#fbe3e1; --wait-t:#eceff0; --warn-t:#fbf0d8;
+  --sel:#14181a;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#101315; --panel:#171b1e; --fg:#e8ecee; --muted:#9aa5ab; --line:#2b3236; --line2:#3d474c;
+  --ok:#58c27d; --now:#79a8ee; --stale:#ff7b72; --wait:#9aa5ab; --warn:#e3b341;
+  --ok-t:#14291d; --now-t:#16253d; --stale-t:#35191a; --wait-t:#1d2327; --warn-t:#2f2813;
+  --sel:#e8ecee;
+}}
+*{box-sizing:border-box;border-radius:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:16px}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:0 0 12px}
+header.top h1{font-size:17px;font-weight:600;margin:0}
+header.top .film{color:var(--muted);font-size:14px}
+header.top .sp{flex:1}
+button,a.lnk{font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line2);padding:7px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,a.lnk:hover{background:var(--wait-t)}
+button.primary{background:var(--sel);color:var(--bg);border-color:var(--sel);font-weight:600}
+button.primary:hover{opacity:.9;background:var(--sel)}
+button[disabled]{opacity:.45;cursor:not-allowed}
+button.ghost{border-color:transparent;text-decoration:underline;padding:7px 6px}
+:focus-visible{outline:2px solid var(--now);outline-offset:1px}
+
+/* ilerleme seridi */
+.rail{display:flex;border:1px solid var(--line);background:var(--panel);overflow-x:auto}
+.step{flex:1;min-width:104px;display:flex;flex-direction:column;gap:2px;text-align:left;border:0;border-right:1px solid var(--line);border-bottom:3px solid transparent;padding:8px 10px 6px;background:transparent}
+.step:last-child{border-right:0}
+.step .n{font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+.step .nm{font-size:14px;font-weight:600;line-height:1.2}
+.step .st{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px}
+.step[aria-current="step"]{border-bottom-color:var(--sel);background:var(--bg)}
+.dot{font-weight:700;font-size:13px}
+.d-done{color:var(--ok)} .d-now{color:var(--now)} .d-stale{color:var(--stale)} .d-wait{color:var(--wait)}
+.step.locked{opacity:.6}
+.railtools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;font-size:13px;color:var(--muted)}
+.railtools label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.railtools input{width:16px;height:16px}
+
+/* odak alani */
+.stage{border:1px solid var(--line);border-top:0;background:var(--panel);overflow:hidden}
+.slide{padding:18px 20px 8px;animation:in .22s ease-out}
+@keyframes in{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.slide{animation:none}}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 4px}
+.slide h2{font-size:22px;font-weight:600;margin:0 0 4px}
+.why{color:var(--muted);margin:0 0 14px;max-width:70ch}
+.banner{border-left:3px solid var(--warn);background:var(--warn-t);padding:8px 12px;margin:0 0 14px;font-size:14px}
+.banner.stale{border-left-color:var(--stale);background:var(--stale-t)}
+.banner.info{border-left-color:var(--now);background:var(--now-t)}
+.work{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0;border:1px solid var(--line);margin:0 0 14px}
+.work>div{padding:14px 16px;min-width:0}
+.work>div+div{border-left:1px solid var(--line);background:var(--bg)}
+.work h3{font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+label.f{display:block;font-size:13px;color:var(--muted);margin:10px 0 3px}
+input[type=text],textarea{width:100%;font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line2);padding:7px 9px}
+textarea{min-height:92px;resize:vertical}
+.kv{display:grid;grid-template-columns:120px minmax(0,1fr);gap:4px 12px;font-size:15px;margin:0}
+.kv dt{color:var(--muted);font-size:13px}
+.kv dd{margin:0}
+ul.rel{list-style:none;margin:0;padding:0}
+ul.rel li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+ul.rel li:last-child{border-bottom:0}
+ul.rel .go{margin-left:auto}
+.note{font-size:13px;color:var(--muted);margin:6px 0}
+.list{margin:0;padding:0;list-style:none;font-size:14px}
+.list li{padding:4px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+code{font:13px ui-monospace,Menlo,monospace;background:var(--wait-t);padding:1px 5px}
+
+/* alt eylem cubugu */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:var(--bg)}
+.bar .sp{flex:1}
+.tools{margin-top:14px;padding:10px 12px;border:1px dashed var(--line2);font-size:13px;color:var(--muted)}
+.tools button{padding:4px 10px;font-size:13px}
+@media (max-width:760px){.work{grid-template-columns:1fr}.work>div+div{border-left:0;border-top:1px solid var(--line)}.slide{padding:14px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Akış</h1>
+    <span class="film">amat-7 · taslak: tek sayfa</span>
+    <span class="sp"></span>
+    <a class="lnk" href="#" onclick="return false">Eski görünüm</a>
+  </header>
+
+  <nav class="rail" id="rail" aria-label="Akış adımları"></nav>
+  <div class="railtools">
+    <label><input type="checkbox" id="serbest"> Sırayı aç (ileri adımlara atlayabilirim)</label>
+    <span id="rehber"></span>
+  </div>
+  <main class="stage"><div id="slide"></div><div class="bar" id="bar"></div></main>
+
+  <div class="tools">
+    Taslak kontrolleri:
+    <button id="resetAmat">amat-7 durumu (şimdi: Senaryo)</button>
+    <button id="resetYeni">Yeni film (şimdi: Temel bilgiler)</button>
+  </div>
+  <p class="note">Görsel taslak: veri amat-7 oturumundan elle girildi, hiçbir şey okunmuyor ya da yazılmıyor. Adımlar rehberin (workflow.json) 8 adımıdır; her adımın işi o adımın içinde yapılır, sayfa değişmez.</p>
+</div>
+
+<script>
+const ADIM = [
+  {id:'temel',   ad:'Temel bilgiler',    neden:'Tür, süre ve en-boy her şeyi biçimlendirir: sahne sayısı, tempo, kurallar.',
+   ozet:'Fragman · 1 dk · Sinema 21:9 · bölge TR', onay:false, ilgili:[]},
+  {id:'anlatim', ad:'Anlatım',           neden:'Her şey bu metinden türer: fikir, sinopsis, plan listesi ya da senaryo.',
+   ozet:'plan listesi, 17 satır', onay:false, ilgili:['temel']},
+  {id:'ton',     ad:'Ton ve stil',       neden:'Hikâyenin tonu renk, kamera, ışık ve ses dilini belirler. Bu sizin kararınız.',
+   ozet:'kurallar belirlendi', onay:true, ilgili:['anlatim']},
+  {id:'sahneler',ad:'Sahneler',          neden:'Senaryo bu listenin ayrıntılı hâli. Plan listenizden plan ve sahneler kurulur.',
+   ozet:'17 sahne', onay:false, ilgili:['anlatim']},
+  {id:'kimlik',  ad:'Kadro ve mekânlar', neden:'Kim, nerede, hangi saat: senaryo yalnız kayıtlı kimlikleri kullanır.',
+   ozet:'1 mekân, 1 saat, 1 nesne, 0 karakter', onay:false, ilgili:['anlatim','ton']},
+  {id:'senaryo', ad:'Senaryo',           neden:'Sahnelerin ayrıntılarını yazarsınız, okur ve onaylarsınız. Sonraki adımlar buna dayanır.',
+   ozet:'17 sahne, ayrıntı yok', onay:true, ilgili:['sahneler','kimlik']},
+  {id:'kilit',   ad:'Önizleme ve kilit', neden:'Ton ve kadro kilitli olunca tarifler tutarlı çıkar. Her kimlik için bir önizleme seçip kilitlersiniz.',
+   ozet:'0/3 kimlik kilitli', onay:true, ilgili:['ton','kimlik','senaryo']},
+  {id:'kapilar', ad:'Kapılar',           neden:'Bölge, lisans ve GPU bütçesi, planlar bilinmeden tahmin edilemez. Çekimden önce onaylarsınız.',
+   ozet:'bölge TR; H3 lisansı bekliyor', onay:true, ilgili:['senaryo','kilit']}
+];
+const IX = Object.fromEntries(ADIM.map((a,i)=>[a.id,i]));
+let durum, now, cur, serbest=false, degisti=null;   // durum[i]: done|now|stale|wait
+
+function kur(ilkBekleyen){
+  durum = ADIM.map((a,i)=> i<ilkBekleyen ? 'done' : i===ilkBekleyen ? 'now' : 'wait');
+  now = ilkBekleyen; cur = ilkBekleyen; degisti = null;
+}
+function hesapla(){          // tek "simdi": ilk bitmemis adim; digerleri bekler (eskimis olanlar eskimis kalir)
+  const k=durum.findIndex(d=>d!=='done'); now = k<0 ? ADIM.length-1 : k;
+  durum.forEach((d,i)=>{ if(d==='now' && i!==now) durum[i]='wait'; });
+  if(durum[now]==='wait') durum[now]='now';
+}
+function kilitli(i){ return !serbest && i>now && durum[i]==='wait'; }
+const GLF = {done:'✓',now:'●',stale:'▲',wait:'⊘'};
+const AD  = {done:'yapıldı',now:'sizden bekleniyor',stale:'eskimiş',wait:'sırada'};
+
+function git(i){
+  if(kilitli(i)){ cur=i; ciz(true); return; }
+  cur=i; ciz();
+}
+function ilerle(){                 // mevcut adimi bitir, siradakine gec
+  if(cur===now || durum[cur]==='stale'){ durum[cur]='done'; }
+  if(degisti!==null && cur>=degisti){ /* gozden gecirme sirasi */ }
+  const sonraki = durum.findIndex((d,i)=> i>cur && d!=='done');
+  hesapla(); if(durum[now]==='wait') durum[now]='now';
+  cur = sonraki<0 ? now : sonraki;
+  if(durum[cur]==='wait') durum[cur]='now';
+  hesapla(); ciz();
+}
+function degistirdim(i){           // tamamlanmis adimi degistirdi: alttakiler eskir
+  degisti=i;
+  for(let k=i+1;k<ADIM.length;k++) if(durum[k]==='done') durum[k]='stale';
+  durum[i]='now'; hesapla(); ciz();
+}
+
+function calisma(i){
+  const a=ADIM[i], d=durum[i], oku = d==='done';
+  const sag = (()=>{
+    const l = a.ilgili.map(id=>{const j=IX[id];return `<li><span class="dot d-${durum[j]}" aria-hidden="true">${GLF[durum[j]]}</span><span>${ADIM[j].ad}</span><button class="ghost go" data-go="${j}">Git</button></li>`;}).join('');
+    return `<h3>Bağlı olduğu adımlar</h3>${l?`<ul class="rel">${l}</ul>`:'<p class="note">Yok, hattın başı.</p>'}<p class="note">Başka adıma gidip dönerseniz kaldığınız yer korunur.</p>`;
+  })();
+  let sol='';
+  if(a.id==='temel') sol=`<dl class="kv"><dt>Tür</dt><dd>Fragman</dd><dt>Süre</dt><dd>1 dk</dd><dt>En-boy</dt><dd>Sinema 21:9</dd><dt>Bölge</dt><dd>TR</dd></dl>`;
+  if(a.id==='anlatim') sol=`<label class="f" for="t1">Filmi anlatın (fikir, sinopsis ya da plan listesi)</label><textarea id="t1" ${oku?'readonly':''}>1. sc01_sh01 (Giriş · 3 sn) · Başlık: açıklama
+2. sc01_sh02 · Başlık: açıklama
+… 17 satır</textarea><p class="note">Plan listesi olarak tanındı (17 satır). Sinopsis gerekmez.</p>`;
+  if(a.id==='ton') sol=`<label class="f" for="t2">Yakalama ve renk kuralları</label><textarea id="t2" ${oku?'readonly':''}>17th Century Ottoman setting, period-accurate architecture and atmosphere.</textarea><button style="margin-top:8px">Brief'ten öner</button>`;
+  if(a.id==='sahneler') sol=`<p>Planlarınızdan <b>17 plan ve 17 sahne</b> kurulur.</p>${oku?'<p class="note">Oluşturuldu (taslak).</p>':'<button class="primary">Plan ve sahneleri oluştur</button>'}`;
+  if(a.id==='kimlik') sol=`<ul class="list"><li><b>Mekân:</b> galata_setting</li><li><b>Saat:</b> silver_full_moon</li><li><b>Nesne:</b> ottoman_galleon</li><li><b>Karakter:</b> yok</li></ul><div class="banner" style="margin-top:10px">Öneri: hikâyede bir dönüşüm geçiyor ama 2'den az karakter kayıtlı. Dönüşümün her biçimini ayrı karakter olarak ekleyebilirsiniz. Atlayıp devam edebilirsiniz.</div><button>Brief'ten öner</button>`;
+  if(a.id==='senaryo') sol=`<p><b>17 sahne</b> taslak halinde. Ayrıntıları (mekân, saat, kişi, nesne, ses) kayıtlı kimliklerle yazılır.</p>${oku?'<p class="note">Ayrıntılar yazıldı.</p>':'<button class="primary">Sahne ayrıntılarını yaz</button>'}<label class="f" for="t3">Onay notu (kendi sözünüz)</label><input id="t3" type="text" placeholder="Örn. senaryoyu okudum, onaylıyorum" ${oku?'value="Senaryoyu onaylıyorum." readonly':''}><p class="note" id="nn">Not boşsa kayda "not yok" düşer; yalnızca ilerlemek için onaylıyorsanız bunu bilerek yapın.</p>`;
+  if(a.id==='kilit') sol=`<p>Her kimlik için bir önizleme seçip kilitlersiniz: <b>0/3</b> kilitli.</p><ul class="list"><li>galata_setting <span class="note">önizleme 2 aday</span></li><li>ottoman_galleon <span class="note">önizleme 2 aday</span></li><li>silver_full_moon <span class="note">önizleme 2 aday</span></li></ul>`;
+  if(a.id==='kapilar') sol=`<dl class="kv"><dt>Bölge</dt><dd>TR</dd><dt>H3 lisansı</dt><dd>17 planın hepsi H3: kabul sizin kararınız</dd><dt>GPU bütçesi</dt><dd>plan sayısına göre hesaplanır</dd></dl><p class="note">H3 istemiyorsanız önce planların motorunu (Blender, kod) değiştirin.</p>`;
+  return `<div class="work"><div><h3>${oku?'Bu adım (yapıldı)':'Bu adımda yapılacak'}</h3>${sol}</div><div>${sag}</div></div>`;
+}
+
+function ciz(kilitUyari){
+  const R=document.getElementById('rail');
+  R.innerHTML = ADIM.map((a,i)=>`<button class="step ${kilitli(i)?'locked':''}" data-i="${i}" ${i===cur?'aria-current="step"':''}>
+    <span class="n">${i+1}</span><span class="nm">${a.ad}</span><span class="st"><span class="dot d-${durum[i]}" aria-hidden="true">${GLF[durum[i]]}</span>${kilitli(i)?'sırada':AD[durum[i]]}</span></button>`).join('');
+  R.querySelectorAll('.step').forEach(b=>b.onclick=()=>git(+b.dataset.i));
+  document.getElementById('rehber').textContent = durum.every(d=>d==='done') ? 'Tüm adımlar tamam.' : 'Şimdiki adım: ' + ADIM[now].ad;
+
+  const a=ADIM[cur], d=durum[cur];
+  let ust='';
+  if(kilitUyari || kilitli(cur)) ust=`<div class="banner">Bu adım sırada bekliyor: önce <b>${ADIM[now].ad}</b> tamamlanmalı. Adımı görebilirsiniz; üstteki "Sırayı aç" ile ileri adımlara geçebilirsiniz.</div>`;
+  else if(d==='stale') ust=`<div class="banner stale"><b>Eskimiş:</b> ${ADIM[degisti!==null?degisti:cur].ad} adımını değiştirdiniz; bu adımın çıktısı eski hâle dayanıyor. Gözden geçirip devam edin.</div>`;
+  else if(d==='done') ust=`<div class="banner info">Bu adım yapıldı. Düzenlerseniz sonraki adımlar "eskimiş" olur, silinmez.</div>`;
+  document.getElementById('slide').innerHTML = `<section class="slide" key="${cur}"><p class="eyebrow">${d==='now'?'Şimdi':d==='stale'?'Eskimiş':d==='done'?'Yapıldı':'Sırada'} · adım ${cur+1}/${ADIM.length}</p><h2>${a.ad}</h2><p class="why">${a.neden}</p>${ust}${calisma(cur)}</section>`;
+  document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>git(+b.dataset.go));
+
+  const onceki = cur>0 ? ADIM[cur-1] : null;
+  const sonraki = cur<ADIM.length-1 ? ADIM[cur+1] : null;
+  const kil = kilitli(cur);
+  let b = '';
+  b += onceki ? `<button id="geri">← Geri: ${onceki.ad}</button>` : '';
+  if(d==='done') b += `<button id="duzenle">Bu adımı düzenle</button>`;
+  b += `<span class="sp"></span>`;
+  if(now!==cur && !(d==='stale')) b += `<button id="simdi">Şimdiki adıma dön: ${ADIM[now].ad}</button>`;
+  if(!kil && d!=='done'){
+    b += `<button class="primary" id="ileri">${a.onay?'Onayla ve devam':'Kaydet ve devam'}${sonraki?': '+sonraki.ad:' (bitir)'} →</button>`;
+  } else if(d==='done' && sonraki){
+    b += `<button class="primary" id="ileri">Sıradaki: ${sonraki.ad} →</button>`;
+  }
+  document.getElementById('bar').innerHTML = b;
+  const E=id=>document.getElementById(id);
+  if(E('geri')) E('geri').onclick=()=>git(cur-1);
+  if(E('simdi')) E('simdi').onclick=()=>git(now);
+  if(E('duzenle')) E('duzenle').onclick=()=>degistirdim(cur);
+  if(E('ileri')) E('ileri').onclick=()=>{ if(d==='done'){ git(cur+1); } else ilerle(); };
+}
+document.getElementById('serbest').onchange=e=>{ serbest=e.target.checked; ciz(); };
+document.getElementById('resetAmat').onclick=()=>{ kur(IX.senaryo); ciz(); };
+document.getElementById('resetYeni').onclick=()=>{ kur(0); ciz(); };
+kur(IX.senaryo); ciz();
+</script>
+</body>
+</html>
