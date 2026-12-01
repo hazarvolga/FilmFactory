@@ -1,7 +1,6 @@
 """Look DNA "notr, aydinlik studyo": sahne tek tek karanlik varsayilanlara degil Look DNA'ya uyar (yumusak isik, notr renk, acik zemin/fon).
 Varsayilan (DNA'siz) ve gece davranisi degismez."""
 import json
-from pathlib import Path
 
 import _blender_sahne_kur as bsk
 
