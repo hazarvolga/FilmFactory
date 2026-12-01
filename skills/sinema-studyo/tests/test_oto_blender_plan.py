@@ -373,3 +373,41 @@ def test_miks_14lufs_ciktiyi_yeniden_miksleme_dongusune_sokmaz(tmp_path):
     calls = []
     sonuc = oto._miks_yurut(film, lambda k, a: (calls.append((k, a)) or (0, "", "")), [], [])
     assert sonuc is None and calls == []
+
+
+def _dna_ve_blend(film, dna_zamani, blend_zamani, master=False):
+    import os
+    (film / "01_bible").mkdir(exist_ok=True)
+    dna = film / "01_bible" / "look_dna.json"
+    dna.write_text("{}", encoding="utf-8")
+    os.utime(dna, (dna_zamani, dna_zamani))
+    for yol in ([film / "03_previz" / "blender" / "sc01_sh01.blend"] + ([film / "01_bible" / "referans" / "mekan" / "m.blend"] if master else [])):
+        yol.parent.mkdir(parents=True, exist_ok=True)
+        yol.write_bytes(b"BLENDER")
+        os.utime(yol, (blend_zamani, blend_zamani))
+
+
+def test_look_dna_sahneden_yeniyse_eskimis_sahne_uyarisi_verir_ama_dosyayi_ezmez(tmp_path):
+    film = _blender_film(tmp_path)
+    _dna_ve_blend(film, dna_zamani=2000, blend_zamani=1000)
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    uyarilar = []
+    oto._blender_eskimis_uyari(film, sl["shots"], uyarilar)
+    assert len(uyarilar) == 1 and "Look DNA" in uyarilar[0] and "sc01_sh01" in uyarilar[0]
+    assert (film / "03_previz" / "blender" / "sc01_sh01.blend").read_bytes() == b"BLENDER"      # eski .blend korunur
+
+
+def test_sahne_look_dna_dan_yeniyse_uyari_yok(tmp_path):
+    film = _blender_film(tmp_path)
+    _dna_ve_blend(film, dna_zamani=1000, blend_zamani=2000)
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    uyarilar = []
+    oto._blender_eskimis_uyari(film, sl["shots"], uyarilar)
+    assert uyarilar == []
+
+
+def test_look_dna_dosyasi_yoksa_uyari_yok(tmp_path):
+    film = _blender_film(tmp_path)
+    uyarilar = []
+    oto._blender_eskimis_uyari(film, [{"id": "sc01_sh01", "engine": "blender"}], uyarilar)
+    assert uyarilar == []

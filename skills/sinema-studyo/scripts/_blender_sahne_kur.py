@@ -367,6 +367,32 @@ def _gece_mi(loc_data: dict | str | None, look_dna: dict, shot: dict | None = No
     return any(k in metin for k in _GECE_ANAHTARLARI)
 
 
+_STUDYO_ANAHTARLARI = ("aydinlik", "aydınlık", "high-key", "high key", "bright studio")
+_STUDYO_ZEMIN_RGBA = [0.64, 0.65, 0.66, 1.0]
+_STUDYO_FON_RGB = [0.86, 0.87, 0.89]
+
+
+def aydinlik_studyo_mu(look_dna: dict) -> bool:
+    """Look DNA isik profili "aydinlik / high-key studyo" mu? Gece belirtisi varsa HAYIR (gece kazanir)."""
+    isik = (look_dna or {}).get("isik_profili") or {}
+    metin = " ".join(str(isik.get(k) or "") for k in ("ana_yon", "kontrast_duzeyi", "sicaklik_tanim", "golge_sertligi")).lower()
+    if any(k in metin for k in _GECE_ANAHTARLARI):
+        return False
+    return any(k in metin for k in _STUDYO_ANAHTARLARI)
+
+
+def _studyo_isiklari() -> list[dict]:
+    """Notr, yumusak (genis alan isigi) studyo aydinlatmasi: sert gunes yok, golgeler cok yumusak."""
+    return [
+        {"name": "StudioKey_Soft", "type": "AREA", "location": [0.0, -7.0, 9.0], "rotation_deg": [40.0, 0.0, 0.0],
+         "energy": 1100.0, "color": [1.0, 0.99, 0.97], "size": 8.0},
+        {"name": "StudioFill_Soft", "type": "AREA", "location": [-8.0, -4.0, 6.0], "rotation_deg": [55.0, 0.0, -50.0],
+         "energy": 600.0, "color": [0.98, 0.99, 1.0], "size": 10.0},
+        {"name": "StudioTop_Soft", "type": "AREA", "location": [0.0, 0.0, 12.0], "rotation_deg": [0.0, 0.0, 0.0],
+         "energy": 500.0, "color": [1.0, 1.0, 1.0], "size": 12.0},
+    ]
+
+
 def _landmarks_coz(layout) -> list[dict]:
     """spatial_layouts icindeki ogeler/landmarks listesini standartlastirir."""
     sonuc: list[dict] = []
@@ -504,7 +530,8 @@ def master_set_spec_kur(film, location_id: str) -> dict:
     boy_m = _float_al((layout or {}).get("boy_m") if isinstance(layout, dict) else None, def_boy)
 
     gece = _gece_mi(loc_data, look_dna)
-    hdri_path = _polyhaven_hdri_bul(film_p, gece=gece, ic_mekan=(arketip == "kapali_oda"))
+    studyo = (not gece) and aydinlik_studyo_mu(look_dna)
+    hdri_path = None if studyo else _polyhaven_hdri_bul(film_p, gece=gece, ic_mekan=(arketip == "kapali_oda"))
     w, h = _cozunurluk_coz(look_dna)
 
     loc_glb = None
@@ -528,11 +555,13 @@ def master_set_spec_kur(film, location_id: str) -> dict:
         "location_glb": loc_glb,
         "bounds": {"en_m": max(4.0, en_m), "boy_m": max(4.0, boy_m)},
         "landmarks": _landmarks_coz(layout),
-        "lights": _temel_isiklar_kur(arketip, gece, look_dna),
+        "profil": "studyo_aydinlik" if studyo else "standart",
+        "zemin_rgba": list(_STUDYO_ZEMIN_RGBA) if studyo else None,
+        "lights": _studyo_isiklari() if studyo else _temel_isiklar_kur(arketip, gece, look_dna),
         "world": {
             "hdri_path": hdri_path,
-            "bg_color": [0.015, 0.022, 0.038] if gece else [0.16, 0.22, 0.30],
-            "strength": 0.45 if (hdri_path and gece) else (0.95 if hdri_path else (0.25 if gece else 0.8)),
+            "bg_color": list(_STUDYO_FON_RGB) if studyo else ([0.015, 0.022, 0.038] if gece else [0.16, 0.22, 0.30]),
+            "strength": 1.0 if studyo else (0.45 if (hdri_path and gece) else (0.95 if hdri_path else (0.25 if gece else 0.8))),
         },
         "render": {
             "engine": "BLENDER_EEVEE",
@@ -850,7 +879,8 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
     fps = int(sl.get("fps") or 24)
     w, h = _cozunurluk_coz(look_dna)
     gece = _gece_mi(loc_data, look_dna, shot=shot)
-    hdri_path = _polyhaven_hdri_bul(film_p, gece=gece, ic_mekan=(arketip == "kapali_oda"))
+    studyo = (not gece) and aydinlik_studyo_mu(look_dna)
+    hdri_path = None if studyo else _polyhaven_hdri_bul(film_p, gece=gece, ic_mekan=(arketip == "kapali_oda"))
 
     blend_rel = f"03_previz/blender/{sid}.blend"
     blend_abs = str((film_p / blend_rel).resolve())
@@ -870,6 +900,10 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
         "blend_path": blend_abs,
         "blend_rel": blend_rel,
         "hdri_path": hdri_path,
+        "profil": "studyo_aydinlik" if studyo else "standart",
+        "zemin_rgba": list(_STUDYO_ZEMIN_RGBA) if studyo else None,
+        "world": ({"hdri_path": None, "bg_color": list(_STUDYO_FON_RGB), "strength": 1.0} if studyo else
+                  {"hdri_path": hdri_path, "bg_color": [0.02, 0.025, 0.04] if gece else [0.16, 0.22, 0.30], "strength": 0.45}),
         "camera": _kamera_anim_spec_kur(shot, look_dna, arketip, fps=fps, frame_end=frame_end),
         "characters": _karakter_spec_kur(film_p, cont, shot),
         "props": _prop_spec_kur(film_p, cont, shot),
@@ -879,9 +913,9 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
                 "type": "AREA",
                 "location": [2.2, -2.8, 2.4],
                 "rotation_deg": [68.0, 0.0, 32.0],
-                "energy": 95.0 if gece else 160.0,
-                "color": [1.0, 0.72, 0.42] if gece else [1.0, 0.96, 0.90],
-                "size": 1.6,
+                "energy": 95.0 if gece else (260.0 if studyo else 160.0),
+                "color": [1.0, 0.72, 0.42] if gece else ([1.0, 0.99, 0.97] if studyo else [1.0, 0.96, 0.90]),
+                "size": 1.6 if not studyo else 4.0,
             }
         ],
         "render": {
@@ -1126,13 +1160,13 @@ def _bpy_isik_ekle(scene, isik_cfg: dict) -> None:
     scene.collection.objects.link(lob)
 
 
-def _bpy_arketip_geometrisi_kur(arketip: str, en_m: float, boy_m: float) -> None:
+def _bpy_arketip_geometrisi_kur(arketip: str, en_m: float, boy_m: float, zemin_rgba=None) -> None:
     import bpy  # type: ignore[import-not-found]
 
     mat_su = _bpy_malzeme("Set_Water", (0.015, 0.035, 0.055, 1.0), roughness=0.14, metallic=0.1)
     mat_tas = _bpy_malzeme("Set_Stone", (0.14, 0.14, 0.15, 1.0), roughness=0.85)
     mat_ahsap = _bpy_malzeme("Set_Wood", (0.12, 0.08, 0.05, 1.0), roughness=0.78)
-    mat_toprak = _bpy_malzeme("Set_Terrain", (0.11, 0.12, 0.09, 1.0), roughness=0.92)
+    mat_toprak = _bpy_malzeme("Set_Terrain", tuple(zemin_rgba) if zemin_rgba else (0.11, 0.12, 0.09, 1.0), roughness=0.92)
 
     if arketip == "acik_deniz":
         bpy.ops.mesh.primitive_grid_add(x_subdivisions=24, y_subdivisions=24, size=max(en_m, boy_m), location=(0, 0, 0))
@@ -1214,7 +1248,7 @@ def _bpy_master_set_kur(job: dict) -> None:
     en_m = _float_al(bounds.get("en_m"), 24.0)
     boy_m = _float_al(bounds.get("boy_m"), 24.0)
 
-    _bpy_arketip_geometrisi_kur(str(job.get("arketip") or "genis_arazi"), en_m, boy_m)
+    _bpy_arketip_geometrisi_kur(str(job.get("arketip") or "genis_arazi"), en_m, boy_m, job.get("zemin_rgba"))
 
     # Mekan GLB varsa ice aktar
     loc_glb = job.get("location_glb")
@@ -1400,10 +1434,10 @@ def _bpy_plan_sahnesi_kur(job: dict) -> None:
         bpy.ops.wm.open_mainfile(filepath=str(master_path))
     else:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        _bpy_arketip_geometrisi_kur(str(job.get("arketip") or "genis_arazi"), 24.0, 24.0)
+        _bpy_arketip_geometrisi_kur(str(job.get("arketip") or "genis_arazi"), 24.0, 24.0, job.get("zemin_rgba"))
         _bpy_dunya_kur(
             bpy.context.scene,
-            {
+            job.get("world") or {
                 "hdri_path": job.get("hdri_path"),
                 "bg_color": [0.02, 0.025, 0.04] if job.get("gece") else [0.16, 0.22, 0.30],
                 "strength": 0.45,

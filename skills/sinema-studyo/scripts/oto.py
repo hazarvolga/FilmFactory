@@ -2013,6 +2013,22 @@ def _blender_sahne_yurut(film, runner_fn, calistirilan, uyarilar):
     return None
 
 
+def _blender_eskimis_uyari(film, shots, uyarilar):
+    """Kurulu Blender sahnesi (plan .blend) Look DNA'dan ESKI ise uyarir: Look DNA degisikligi mevcut .blend'e kendiliginden
+    yansimaz. Dosya EZILMEZ (elle duzenlenmis olabilir); yeniden kurmak kullanicinin karari (sahne-kur --uzerine-yaz)."""
+    dna = Path(film) / "01_bible" / "look_dna.json"
+    if not dna.is_file():
+        return
+    eskiler = []
+    for sh in _blender_planlari(shots):
+        blend = Path(film) / "03_previz" / "blender" / f"{sh['id']}.blend"
+        if blend.is_file() and blend.stat().st_mtime < dna.stat().st_mtime:
+            eskiler.append(sh["id"])
+    if eskiler:
+        uyarilar.append(f"Look DNA kurulu Blender sahnelerinden yeni ({', '.join(eskiler)}): secim bu sahnelere yansimadi; "
+                        "yeniden kurmak icin sahne-kur --uzerine-yaz (eski .blend once yedeklenir/arsivlenir).")
+
+
 def _blender_cekim_yurut(film, runner_fn, calistirilan, uyarilar, bosalt_fn):
     """engine=blender planlari: ilk baslatma agir is onayi icin DURUR (`blender_cekim_bekliyor`, sure tahminiyle),
     ikinci baslatma onaydir (`blender_cekim_onay`, kalici). Sonra her plan icin sahne-kur + cekim. Hata: pilot `hata` durumuna gecer.
@@ -2024,6 +2040,7 @@ def _blender_cekim_yurut(film, runner_fn, calistirilan, uyarilar, bosalt_fn):
     hedefler = [s for s in _blender_planlari(shots) if s["id"] in eksik]
     if not hedefler:
         return None
+    _blender_eskimis_uyari(film, shots, uyarilar)
     oto = _oto_oku(film)
     onay = oto.get("blender_cekim_onay")
     if not (isinstance(onay, dict) and onay.get("ozet") == _blender_onay_ozeti(shots, fps)):
