@@ -144,6 +144,9 @@ export interface ShotItem {
   yazi?: ShotYazi | null;
   latest_kod_mp4?: string | null;
   kod_take_count?: number;
+  /** engine=blender planının en yeni gerçek (boş olmayan) take'i ve sayısı. */
+  latest_blender_mp4?: string | null;
+  blender_take_count?: number;
   size: string;
   angle: string;
   move: string;

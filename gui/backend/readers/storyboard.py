@@ -130,6 +130,12 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             reverse=True,
         ) if takes_dir.is_dir() else []
         latest_kod_mp4 = str(kod_mp4s[0].relative_to(film_dir)).replace("\\", "/") if kod_mp4s else None
+        blender_mp4s = sorted(
+            (p for p in takes_dir.glob(f"{sid}__blender__*.mp4") if p.stat().st_size > 0),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        ) if takes_dir.is_dir() and str(shot.get("engine") or "").lower() == "blender" else []
+        latest_blender_mp4 = str(blender_mp4s[0].relative_to(film_dir)).replace("\\", "/") if blender_mp4s else None
         shots_out.append({
             "id": sid,
             "scene": shot.get("scene"),
@@ -141,6 +147,8 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "yazi": dict(shot.get("yazi") or {}),
             "latest_kod_mp4": latest_kod_mp4,
             "kod_take_count": len(kod_mp4s),
+            "latest_blender_mp4": latest_blender_mp4,
+            "blender_take_count": len(blender_mp4s),
             "keyframe_kontrol": shot.get("keyframe_kontrol") or "",
             "keyframe_denetim": dict(shot.get("keyframe_denetim") or {}),
             "size": shot.get("size", ""),

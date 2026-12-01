@@ -107,7 +107,7 @@ def test_storyboard_otomatik_onayi_yalniz_acik_izinle_verilir(tmp_path):
     assert err is None and len(_storyboard_onay_cagrilari(calls)) == 1
 
 
-def test_otomatik_ilerle_adim_yolu_storyboard_onayi_vermez(tmp_path):
+def _storyboard_adim_filmi(tmp_path):
     from test_top_button_oto_fixes import _make_durak1_complete_film
     film = _make_durak1_complete_film(tmp_path)
     (film / "03_previz" / "storyboard_p01.png").unlink()
@@ -120,7 +120,18 @@ def test_otomatik_ilerle_adim_yolu_storyboard_onayi_vermez(tmp_path):
         return 0, "ok", ""
 
     hedef = next(x for x in oto.durum_hesapla(film)["adimlar"] if x["durum"] != "tamam")
-    if hedef["id"] != "storyboard_tahta":
-        return          # bu film uretilmis varyantta baska adimdan basliyor: yol ayrica test edilir
+    assert hedef["id"] == "storyboard_tahta", hedef      # on kosul: erken donus yok, test bu adimi GERCEKTEN calistirir
+    return film, runner, calls
+
+
+def test_otomatik_ilerle_adim_yolu_storyboard_onayi_vermez(tmp_path):
+    film, runner, calls = _storyboard_adim_filmi(tmp_path)
     oto.adim(film, onayla=True, calistir=runner)
+    assert any(k == "storyboard" and a[0] == "tahta" for k, a in calls)      # adim gercekten kosuldu
     assert _storyboard_onay_cagrilari(calls) == []
+
+
+def test_ayni_adim_yolu_acik_izinle_storyboard_onayi_verir_boylece_test_yanlis_yesil_olamaz(tmp_path):
+    film, runner, calls = _storyboard_adim_filmi(tmp_path)
+    oto.adim(film, onayla=True, otomatik_onay=True, calistir=runner)
+    assert len(_storyboard_onay_cagrilari(calls)) == 1

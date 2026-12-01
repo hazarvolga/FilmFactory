@@ -414,7 +414,16 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
               }}
               onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setSelectedId(shot.id); }}>
               <div className={`shot-frame-wrap ${ratioClass}`}>
-                {shot.engine === 'kod' && shot.latest_kod_mp4 ? (
+                {shot.engine === 'blender' && shot.latest_blender_mp4 ? (
+                  <video
+                    src={mediaUrl(slug, shot.latest_blender_mp4)}
+                    controls
+                    muted
+                    playsInline
+                    preload="metadata"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                ) : shot.engine === 'kod' && shot.latest_kod_mp4 ? (
                   <video
                     src={mediaUrl(slug, shot.latest_kod_mp4)}
                     controls
@@ -558,7 +567,9 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                     ) : (
                       <span className="mono">
                         {shot.candidates[0]?.name
-                          || (shot.latest_kod_mp4
+                          || (shot.engine === 'blender' && shot.latest_blender_mp4
+                            ? `${shot.latest_blender_mp4.split('/').pop()} (${shot.blender_take_count || 1} Blender take)`
+                            : shot.latest_kod_mp4
                             ? `${shot.latest_kod_mp4.split('/').pop()} (${shot.kod_take_count || 1} kod take)`
                             : shot.engine === 'kod' ? 'Henüz kod çıktısı yok' : shot.engine === 'blender' ? 'Henüz Blender çekimi yok' : 'Henüz keyframe yok')}
                       </span>
