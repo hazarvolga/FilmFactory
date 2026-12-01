@@ -131,11 +131,11 @@ export function BlenderShootButton({ slug, shotId, notify, reload, onJobStarted 
   return (
     <div className="kod-action-row" style={{ marginTop: 6, flexWrap: 'wrap' }}>
       <Select className="shot-file-select mono" aria-label={`${shotId} Blender motoru`} value={motor}
-        onChange={(v) => setMotor(v === 'cycles' ? 'cycles' : 'eevee')} disabled={mesgul || calisiyor}>
+        onChange={(v) => setMotor(v === 'cycles' ? 'cycles' : 'eevee')} disabled={mesgul !== false || calisiyor}>
         <option value="eevee">Motor: Eevee (hızlı)</option>
         <option value="cycles">Motor: Cycles (gerçekçi)</option>
       </Select>
-      <button type="button" className="btn btn-sm btn-accent" disabled={mesgul || calisiyor} onClick={() => void prova()}>
+      <button type="button" className="btn btn-sm btn-accent" disabled={mesgul !== false || calisiyor} onClick={() => void prova()}>
         {calisiyor ? 'Blender çekiyor...' : mesgul === 'baslat' ? 'Başlatılıyor...' : mesgul ? 'Prova yapılıyor...' : 'Blender ile çek'}
       </button>
       {provaHatasi && <p className="hint warn-text" role="alert">Prova: {provaHatasi}</p>}
