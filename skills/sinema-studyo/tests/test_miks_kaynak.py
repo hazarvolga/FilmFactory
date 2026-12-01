@@ -137,3 +137,54 @@ def test_cikti_ozeti_olmayan_eski_kayit_guvenilmez_kayitsiz(tmp_path):
     del kayit["cikti_ozet"]
     yol.write_text(json.dumps(kayit), encoding="utf-8")
     assert mk.denetle(film, p)[0] == "kayitsiz"
+
+
+def _sayac(monkeypatch):
+    cagri = []
+    gercek = mk._hash_hesapla
+
+    def sarmal(yol):
+        cagri.append(str(yol))
+        return gercek(yol)
+
+    monkeypatch.setattr(mk, "_hash_hesapla", sarmal)
+    mk._OZET_ONBELLEK.clear()
+    return cagri
+
+
+def test_ozet_degismeyen_dosyada_bir_kez_hesaplanir(tmp_path, monkeypatch):
+    cagri = _sayac(monkeypatch)
+    p = tmp_path / "a.bin"
+    p.write_bytes(b"icerik")
+    assert mk._dosya_ozeti(p) == mk._dosya_ozeti(p)
+    assert len(cagri) == 1
+
+
+def test_ozet_dosya_degisince_yeniden_hesaplanir(tmp_path, monkeypatch):
+    cagri = _sayac(monkeypatch)
+    p = tmp_path / "a.bin"
+    p.write_bytes(b"bir")
+    ilk = mk._dosya_ozeti(p)
+    p.write_bytes(b"iki-daha-uzun")
+    ikinci = mk._dosya_ozeti(p)
+    assert ilk != ikinci
+    assert len(cagri) == 2
+
+
+def test_ozet_eksik_dosya_onbellege_alinmaz(tmp_path, monkeypatch):
+    cagri = _sayac(monkeypatch)
+    p = tmp_path / "yok.bin"
+    assert mk._dosya_ozeti(p) == "yok"
+    p.write_bytes(b"geldi")
+    assert mk._dosya_ozeti(p) != "yok"
+    assert len(cagri) == 1
+    assert not any(k[0] == str(p) and k[1] == 0 for k in mk._OZET_ONBELLEK)
+
+
+def test_ozet_onbellek_sinirlidir(tmp_path, monkeypatch):
+    _sayac(monkeypatch)
+    for i in range(mk._OZET_ONBELLEK_SINIR + 5):
+        p = tmp_path / f"{i}.bin"
+        p.write_bytes(b"x")
+        mk._dosya_ozeti(p)
+    assert len(mk._OZET_ONBELLEK) <= mk._OZET_ONBELLEK_SINIR

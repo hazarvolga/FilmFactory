@@ -8,21 +8,45 @@ icerik ozeti (take'ler, muzik, efektler). Kurgu, ses seridi veya bir take degisi
 import hashlib
 import json
 import re
+import threading
 from pathlib import Path
 
 SURUM = 1
 EDIT_ALANLARI = ("fps", "cozunurluk", "klipler", "ses", "klip_sesi_db", "efekt_tepe_db", "muzik_kisma_db", "diyalog_kisma_db")
 
 
-def _dosya_ozeti(yol):
-    yol = Path(yol)
-    if not yol.is_file():
-        return "yok"
+_OZET_ONBELLEK_SINIR = 256
+_OZET_ONBELLEK = {}  # (cozulmus yol, boyut, mtime_ns) -> ozet; en eski girdi atilir
+_OZET_KILIT = threading.Lock()
+
+
+def _hash_hesapla(yol):
     h = hashlib.sha256()
     with yol.open("rb") as f:
         for blok in iter(lambda: f.read(1 << 20), b""):
             h.update(blok)
     return h.hexdigest()[:20]
+
+
+def _dosya_ozeti(yol):
+    yol = Path(yol)
+    if not yol.is_file():
+        return "yok"
+    try:
+        st = yol.stat()
+        anahtar = (str(yol.resolve()), st.st_size, st.st_mtime_ns)
+    except OSError:
+        return _hash_hesapla(yol)  # onbellegi atla; hata eskisi gibi yukari cikar
+    with _OZET_KILIT:
+        if anahtar in _OZET_ONBELLEK:
+            return _OZET_ONBELLEK[anahtar]
+    ozet = _hash_hesapla(yol)  # hata onbellege girmez
+    # Ayni boyut + ayni mtime_ns ile yeniden yazim fark edilmez (kabul edilen sinir).
+    with _OZET_KILIT:
+        _OZET_ONBELLEK[anahtar] = ozet
+        while len(_OZET_ONBELLEK) > _OZET_ONBELLEK_SINIR:
+            _OZET_ONBELLEK.pop(next(iter(_OZET_ONBELLEK)))
+    return ozet
 
 
 def _edit_oku(film, edit_yolu):
