@@ -384,7 +384,7 @@ def read_project_state(slug: str) -> dict[str, Any]:
     s4 = _status_for("4")
     s5 = _status_for("5")
     s6 = _status_for("6")
-    s7 = _status_for("7")
+    s8 = _status_for("8")   # durum.py: "8 Kilit + 4K" (7 artik Muzik; master adimi onu okuyunca muzik bitince 0 4K ile tamam gorunuyordu)
 
     music_done = bool(selected_cues) and (film_dir / "06_ses" / "muzik" / "MX_tam.wav").exists()
     music_status = "tamam" if music_done else ("SIRADAKI" if cues else "bekliyor")
@@ -405,6 +405,16 @@ def read_project_state(slug: str) -> dict[str, Any]:
         mix_status, mix_ev = _cut_mix_status(film_dir)
         if mix_status:
             audio_status, audio_ev = mix_status, mix_ev
+
+    # A license report written BEFORE the current cut was last changed describes an older film: not "tamam".
+    license_status, license_meta = "bekliyor", "Rapor uretilmedi"
+    if license_exists:
+        report_t = (film_dir / "08_teslim" / "LICENSE_REPORT.md").stat().st_mtime
+        edit_path = film_dir / "05_kurgu" / "edit.json"
+        if edit_path.exists() and edit_path.stat().st_mtime > report_t:
+            license_status, license_meta = "bekliyor", "Rapor eski: kurgu rapordan sonra degisti, lisans yenilenmeli"
+        else:
+            license_status, license_meta = "tamam", "Rapor hazir"
 
     gui_stages = [
         {
@@ -468,15 +478,15 @@ def read_project_state(slug: str) -> dict[str, Any]:
             "id": "master",
             "index": 9,
             "name": "4K Rec.709 Master",
-            "status": s7["status"],
+            "status": s8["status"],
             "meta": f"{len(k4)} 4K klip · {len(masters)} master",
         },
         {
             "id": "lisans",
             "index": 10,
             "name": "Lisans ve Teslim",
-            "status": "tamam" if license_exists else "bekliyor",
-            "meta": "Rapor hazir" if license_exists else "Rapor uretilmedi",
+            "status": license_status,
+            "meta": license_meta,
         },
     ]
 

@@ -101,3 +101,62 @@ def test_ses_miks_pilot_mp4_kurguyla_eslesirse_tamam_bayatsa_siradaki(tmp_path):
             edit.unlink(missing_ok=True)
         else:
             edit.write_text(edit_before, encoding="utf-8")
+
+
+def _durumlar(slug):
+    return {s["id"]: s for s in client.get(f"/api/projects/{slug}/state").json()["gui_stages"]}
+
+
+def test_4k_master_adimi_muzik_tamam_diye_tamam_olmaz_yalniz_4k_ve_klip_varsa_olur():
+    """Regresyon: GUI 'master' durumu durum.py'nin '7' (Muzik) asamasini okuyordu; muzik bitince 0 4K klip ile 'Tamam' yaziyordu."""
+    film = ROOT / NEW_FILM
+    edit = film / "05_kurgu" / "edit.json"
+    cue = film / "06_ses" / "cue_sheet.json"
+    k4 = film / "08_teslim" / "4k" / "zz_a_kilit.mp4"
+    mx = film / "06_ses" / "muzik" / "MX_tam.wav"
+    eski = {p: (p.read_bytes() if p.exists() else None) for p in (edit, cue, mx)}
+    try:
+        edit.parent.mkdir(parents=True, exist_ok=True)
+        mx.parent.mkdir(parents=True, exist_ok=True)
+        mx.write_bytes(b"w")
+        edit.write_text(json.dumps({"fps": 24, "klipler": [{"shot": "a", "take": "04_cekim/takes/a.mp4"}], "ses": []}), encoding="utf-8")
+        cue.write_text(json.dumps({"cues": [{"id": "1M1", "secili": "06_ses/muzik/x.wav"}]}), encoding="utf-8")
+        d = _durumlar(NEW_FILM)
+        assert d["besteci"]["status"] == "tamam"                       # muzik tamam...
+        assert d["master"]["status"] != "tamam" and d["master"]["meta"].startswith("0 4K klip")   # ...ama master degil
+        k4.parent.mkdir(parents=True, exist_ok=True)
+        k4.write_bytes(b"4k")
+        assert _durumlar(NEW_FILM)["master"]["status"] == "tamam"       # 4K klip + kurgu klibi: gercekten tamam
+    finally:
+        k4.unlink(missing_ok=True)
+        for p, v in eski.items():
+            if v is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_bytes(v)
+
+
+def test_lisans_raporu_kurgudan_eskiyse_tamam_sayilmaz():
+    film = ROOT / NEW_FILM
+    rapor = film / "08_teslim" / "LICENSE_REPORT.md"
+    edit = film / "05_kurgu" / "edit.json"
+    eski = {p: (p.read_bytes() if p.exists() else None) for p in (rapor, edit)}
+    try:
+        rapor.parent.mkdir(parents=True, exist_ok=True)
+        edit.parent.mkdir(parents=True, exist_ok=True)
+        edit.write_text(json.dumps({"fps": 24, "klipler": [], "ses": []}), encoding="utf-8")
+        rapor.write_text("rapor", encoding="utf-8")
+        os.utime(rapor, (1_800_000_000, 1_800_000_000))
+        os.utime(edit, (1_800_000_100, 1_800_000_100))                  # kurgu rapordan SONRA degisti
+        s = _durumlar(NEW_FILM)["lisans"]
+        assert s["status"] != "tamam" and "eski" in s["meta"].lower()
+        os.utime(edit, (1_800_000_000, 1_800_000_000))
+        os.utime(rapor, (1_800_000_100, 1_800_000_100))                 # rapor kurgudan sonra
+        s = _durumlar(NEW_FILM)["lisans"]
+        assert s["status"] == "tamam" and s["meta"] == "Rapor hazir"
+    finally:
+        for p, v in eski.items():
+            if v is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_bytes(v)

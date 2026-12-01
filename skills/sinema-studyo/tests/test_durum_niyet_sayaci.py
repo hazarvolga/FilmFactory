@@ -38,3 +38,19 @@ def test_yalniz_blender_planli_filmde_h3_niyet_sayaci_yok(tmp_path):
     kanit = _kanit(film)
     assert "niyet 0/" not in kanit and "0/1 Blender/kod plan niyeti onaylı" in kanit
     assert json.dumps(kanit)
+
+
+def test_lisans_raporu_kurgudan_eskiyse_teslim_asamasi_tamam_degil(tmp_path):
+    import os
+    film = _film26(tmp_path, shots=["a"])
+    (film / "05_kurgu").mkdir(exist_ok=True)
+    (film / "08_teslim").mkdir(exist_ok=True)
+    edit, rapor = film / "05_kurgu" / "edit.json", film / "08_teslim" / "LICENSE_REPORT.md"
+    edit.write_text("{}", encoding="utf-8")
+    rapor.write_text("r", encoding="utf-8")
+    teslim = lambda: next(x for x in durum.asama_listesi(film) if x["key"].startswith("9"))   # noqa: E731
+    os.utime(rapor, (1_800_000_100, 1_800_000_100))
+    os.utime(edit, (1_800_000_000, 1_800_000_000))
+    assert teslim()["status"] == "tamam" and "guncel" in teslim()["evidence"]
+    os.utime(edit, (1_800_000_200, 1_800_000_200))                     # kurgu rapordan sonra degisti
+    assert teslim()["status"] != "tamam" and "eski" in teslim()["evidence"]

@@ -59,6 +59,9 @@ def tara(film):
     sb_elle = [x for x in (film / "03_previz").glob("storyboard*.png") if not x.name.startswith("storyboard_p")]
     k4 = list((film / "08_teslim" / "4k").glob("*.mp4"))
     rapor = film / "08_teslim" / "LICENSE_REPORT.md"
+    ed_dosya = film / "05_kurgu" / "edit.json"
+    # kurgu rapordan SONRA degistiyse rapor eski filmi anlatir: asama tamam sayilmaz
+    rapor_guncel = rapor.exists() and not (ed_dosya.exists() and ed_dosya.stat().st_mtime > rapor.stat().st_mtime)
     cues = cs.get("cues", [])
     secili_cue = sum(1 for c in cues if c.get("secili"))
     arsiv = [x for x in (film / "09_arsiv").glob("*") if x.is_dir() or x.suffix == ".zip"]
@@ -101,7 +104,7 @@ def tara(film):
         ("6 Kurgu", bool(ed.get("klipler")), f"{len(ed.get('klipler', []))} klip, {len(ed.get('ses', []))} ses seridi"),
         ("7 Muzik", bool(cues) and secili_cue == len(cues), f"{secili_cue}/{len(cues)} cue secili"),
         ("8 Kilit + 4K", bool(k4) and len(k4) >= len(ed.get("klipler", [])) > 0, f"{len(k4)} 4K master"),
-        ("9 Ses/Renk/Teslim", rapor.exists(), f"lisans raporu {'var' if rapor.exists() else 'yok'}"),
+        ("9 Ses/Renk/Teslim", rapor_guncel, f"lisans raporu {'guncel' if rapor_guncel else ('eski (kurgu rapordan sonra degisti)' if rapor.exists() else 'yok')}"),
         ("10 Dagitim/Arsiv", bool(arsiv), f"{len(arsiv)} arsiv paketi"),
     ]
     h3 = any(x.get("engine", _ortak.varsayilan_motor()) == "h3" for x in shots)
