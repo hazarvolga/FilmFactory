@@ -52,11 +52,14 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   const [kirli, setKirli] = useState(false);
   const { veri, durumDegisti, goster } = useGosterilenVeri(slug, gelen, kirli);
   const [secili, setSecili] = useState<string | null>(null);
-  useEffect(() => { setSecili(null); }, [slug]);
+  const [tekrarDeniyor, setTekrarDeniyor] = useState(false);
+  useEffect(() => { setSecili(null); setTekrarDeniyor(false); }, [slug]);
   const kirliBildir = (k: boolean) => { setKirli(k); onKirli(k); };
 
-  // İş bitişi (true → false) ve refreshTick değişimi: son durumu bir kez daha oku. Bu okuma arka plan
-  // verisidir (kirli formda bekletilir); karar/otomatik ilerleme yapmaz, refreshTick'i artırmaz.
+  // İş bitişi (true → false) ve refreshTick değişimi: best-effort ek okuma. Bu tetikler, işin
+  // on_finish adımı bitmeden de ateşlenebilir; sayfa dosyalardan canlı hesaplandığı için zararsızdır.
+  // Kalanı odak/görünürlük okumaları ve 5 sn'lik canlı yenileme kapsar. Okuma arka plan verisidir
+  // (kirli formda bekletilir); karar/otomatik ilerleme yapmaz, refreshTick'i artırmaz.
   const sonCalisiyor = useRef(isCalisiyor);
   useEffect(() => {
     if (sonCalisiyor.current && !isCalisiyor) void yenile();
@@ -108,12 +111,25 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
     if (onceki && seciliId) karar(onceki, yeni, seciliId, s);
   };
 
+  const tekrarDene = async () => {
+    setTekrarDeniyor(true);
+    try { await yenile(); } finally { setTekrarDeniyor(false); }
+  };
+
   if (!veri) {
+    if (tekrarDeniyor) {
+      return (
+        <div className="akis-sayfa akis-sayfa-ileti">
+          <p role="status">Yükleniyor…</p>
+          <button type="button" className="akis-dugme" disabled>Yeniden dene</button>
+        </div>
+      );
+    }
     if (hata && !yukleniyor) {
       return (
         <div className="akis-sayfa akis-sayfa-ileti">
           <p className="akis-hata" role="alert">Akış yüklenemedi: {hata}</p>
-          <button type="button" className="akis-dugme" onClick={() => { void yenile(); }}>Yeniden dene</button>
+          <button type="button" className="akis-dugme" onClick={() => { void tekrarDene(); }}>Yeniden dene</button>
         </div>
       );
     }

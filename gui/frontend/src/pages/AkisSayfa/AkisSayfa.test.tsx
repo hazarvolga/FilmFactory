@@ -187,6 +187,39 @@ describe('Akış tek sayfa kabuğu', () => {
     expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeInTheDocument();
   });
 
+  it('"Yeniden dene": tıklanınca "Yükleniyor…" görünür, düğme kilitlenir; başarıda veri gelir', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let n = 0;
+      stub(() => (n++ === 0 ? { ok: false, status: 500, govde: { detail: 'sunucu düştü' } } : { govde: SAYFA }));
+      render(<AkisSayfaGorunumu slug="f" />);
+      const dene = await screen.findByRole('button', { name: 'Yeniden dene' });
+      await userEvent.click(dene);
+      expect(screen.getByRole('status')).toHaveTextContent('Yükleniyor…');
+      expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeDisabled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+      expect(await menu()).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('"Yeniden dene" yine hata verirse hata ve düğme geri gelir', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      stub(() => ({ ok: false, status: 500, govde: { detail: 'sunucu düştü' } }));
+      render(<AkisSayfaGorunumu slug="f" />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
+      expect(screen.getByRole('status')).toHaveTextContent('Yükleniyor…');
+      await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Akış yüklenemedi: sunucu düştü/);
+      expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('yenilemede hata olursa önceki veri korunur ve uyarı gösterilir', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -208,6 +241,42 @@ describe('Akış tek sayfa kabuğu', () => {
     render(<AkisSayfaGorunumu slug="f" />);
     await menu();
     expect(screen.getByRole('link', { name: 'Eski görünüm' })).toHaveAttribute('href', '#/film/f/akis');
+  });
+});
+
+describe('Tüm adımlar tamam ve kaybolan seçim', () => {
+  const HEPSI = {
+    ...SAYFA, simdi: null, yapilan: 8,
+    adimlar: SAYFA.adimlar.map((a) => ({ ...a, durum: 'yapildi', onay: false })),
+  };
+
+  it('simdi null: çökmez, son adım seçili, başlık "Yapıldı · adım 8/8", "Şimdiki adıma dön" yok, üst çubuk "tüm adımlar tamam"', async () => {
+    stub(() => ({ govde: HEPSI }));
+    render(<AkisSayfaGorunumu slug="f" />);
+    const nav = await menu();
+    const secili = within(nav).getAllByRole('button').filter((d) => d.getAttribute('aria-current') === 'step');
+    expect(secili).toHaveLength(1);
+    expect(secili[0]).toHaveTextContent('Kapılar');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent(`Yapıldı · adım ${HEPSI.toplam}/${HEPSI.toplam}`);
+    expect(screen.queryByRole('button', { name: /Şimdiki adıma dön/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/tüm adımlar tamam/)).toBeInTheDocument();
+  });
+
+  it('seçili adım yeni veride yoksa şimdiki adıma düşer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let n = 0;
+      const AZ = { ...SAYFA, adimlar: SAYFA.adimlar.filter((a) => a.id !== 'sahneler'), toplam: 7 };
+      stub(() => ({ govde: n++ === 0 ? SAYFA : AZ }));
+      render(<AkisSayfaGorunumu slug="f" />);
+      await userEvent.click(within(await menu()).getByRole('button', { name: /Sahneler/ }));
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Sahneler');
+      await act(async () => { window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(5100); });
+      await waitFor(() => expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Ton ve stil'));
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 3/7');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
