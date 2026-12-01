@@ -40,7 +40,7 @@ import _oto_kritik  # noqa: E402
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
 import _tarif  # noqa: E402
-from _ses_zaman import hareket_tepesi, ses_yeniden_yerlestir  # noqa: E402
+from _ses_zaman import belirgin_tepe, ses_yeniden_yerlestir  # noqa: E402
 
 VIDEO_UZANTI = frozenset({".mp4", ".mov", ".mkv"})
 KATMAN_SECENEK = ("taslak", "orta", "kilit")
@@ -1525,7 +1525,7 @@ def _klip_sure_ve_tepe(film, klip, hareket, fps):
         giris = int(klip.get("giris", 0))
         sure = max(0.0, _ortak.ffprobe_sure(film / klip["take"]) - giris / fps)   # cikis yoksa takenin sonuna kadar
     kayit = hareket.get(klip.get("take") or "") or {}
-    tepe = hareket_tepesi(kayit.get("egri") or [], kayit.get("analiz_fps") or 12, giris / fps, giris / fps + sure) if sure else None
+    tepe = belirgin_tepe(kayit.get("egri") or [], kayit.get("analiz_fps") or 12, giris / fps, giris / fps + sure) if sure else None
     return sure, tepe
 
 
@@ -1652,7 +1652,8 @@ def _sfx_yurut(film, runner_fn, calistirilan, uyarilar):
 
 def _miks_yurut(film, runner_fn, calistirilan, uyarilar):
     """Kurgudan sonra en yeni kaba kurgunun SESINI -14 LUFS (youtube profili) olcer ve normalize eder: `<ad>_14LUFS.mp4`.
-    Video akisi kopyalanir (AI upscale/4K yok). Basarisizlik pilotu durdurmaz (uyari). Donus: None."""
+    Video akisi kopyalanir (AI upscale/4K yok). Donus: None (basarili ya da yapilacak is yok) ya da HATA metni:
+    -14 LUFS cikti uretilemediyse cagiran pilotu `hata` durumuna getirir (sahte "tamam" yok)."""
     rough = _en_yeni_rough_mp4(film)
     if not rough or Path(rough).stem.endswith("_14LUFS"):
         return None
@@ -1660,7 +1661,7 @@ def _miks_yurut(film, runner_fn, calistirilan, uyarilar):
     rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "miks", "miks",
                                     ["master", str(rough), "-o", str(cikti), "--target", "youtube"])
     if rc != 0:
-        uyarilar.append("-14 LUFS miks cikti uretilemedi: " + (err or out or f"cikis {rc}").strip()[-160:])
+        return "-14 LUFS miks cikti uretilemedi: " + (err or out or f"miks cikis {rc}").strip()[-300:]
     return None
 
 
@@ -2325,7 +2326,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         if rc != 0:
             return 1, _hata_kaydet(film, "kurgu", (err or out or f"kurgu cikis {rc}").strip()[-400:], calistirilan, uyarilar)
         _stil_kurgu_yurut(film, runner_fn, calistirilan, uyarilar)
-        _miks_yurut(film, runner_fn, calistirilan, uyarilar)
+        miks_hata = _miks_yurut(film, runner_fn, calistirilan, uyarilar)
+        if miks_hata:
+            return 1, _hata_kaydet(film, "miks", miks_hata, calistirilan, uyarilar)
         _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak2_kurgu_sonrasi")
 
     elif durak == 3:
@@ -2469,7 +2472,7 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None, otomatik_ona
                 hata_msg = None if rc == 0 else (err or out or f"kurgu cikis {rc}").strip()[-300:]
                 if not hata_msg:
                     _stil_kurgu_yurut(film, runner_fn, calistirilan, uyarilar)
-                    _miks_yurut(film, runner_fn, calistirilan, uyarilar)
+                    hata_msg = _miks_yurut(film, runner_fn, calistirilan, uyarilar)
             elif aid == "lisans":
                 rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "lisans", "lisans", [str(film)])
                 if rc == 2:

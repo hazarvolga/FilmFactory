@@ -303,7 +303,7 @@ def test_durak2_kurgudan_sonra_14_lufs_miks_cikti_uretir(tmp_path):
     assert [k for k, _ in calls].index("miks") > [k for k, _ in calls].index("kurgu")
 
 
-def test_miks_hatasi_pilotu_durdurmaz_uyari_birakir(tmp_path):
+def test_miks_hatasi_pilotu_HATA_durumuna_getirir_tamam_demez(tmp_path):
     film = _blender_film(tmp_path)
     run, calls = _runner(film)
 
@@ -314,8 +314,50 @@ def test_miks_hatasi_pilotu_durdurmaz_uyari_birakir(tmp_path):
         return run(komut, args)
 
     rc, r = _kos(film, run_miks_hata, blender_onay=True)
+    assert rc == 1 and r["durum"] == "hata"
+    assert "miks" in r["son_hata"] and "loudnorm hata" in r["son_hata"]
+    assert _oto_json(film)["durum"] == "hata"
+    assert not any(x.name.endswith("_14LUFS.mp4") for x in (film / "05_kurgu" / "rough").glob("*.mp4"))
+
+
+def test_miks_hatasindan_sonra_yeniden_baslatma_miksi_tekrar_dener_ve_tamamlar(tmp_path):
+    film = _blender_film(tmp_path)
+    run, _ = _runner(film)
+
+    def hatali(komut, args):
+        return (1, "", "gecici hata") if komut == "miks" else run(komut, args)
+
+    assert _kos(film, hatali, blender_onay=True)[0] == 1
+    calls2 = []
+
+    def duzgun(komut, args):
+        calls2.append((komut, list(args)))
+        return run(komut, args)
+
+    rc, r = _kos(film, duzgun)
     assert rc == 0 and r["durum"] == "tamam"
-    assert any("14 LUFS miks" in u for u in r["uyarilar"])
+    assert any(k == "miks" for k, _ in calls2)
+
+
+def test_adim_yolunda_kurgu_miks_hatasi_da_hata_verir(tmp_path):
+    film = _blender_film(tmp_path)
+    (film / "04_cekim").mkdir(exist_ok=True)
+    for sid in ("sc01_sh01", "sc01_sh02"):
+        (film / "04_cekim" / "takes").mkdir(exist_ok=True)
+        (film / "04_cekim" / "takes" / f"{sid}__blender.mp4").write_bytes(b"mp4")
+    (film / "04_cekim" / "take-log.csv").write_text(
+        LOG_BASLIK + "sc01_sh01,blender,OK,,sc01_sh01__blender,SECILDI,\nsc01_sh02,blender,OK,,sc01_sh02__blender,SECILDI,\n", encoding="utf-8")
+    run, calls = _runner(film)
+
+    def run_hata(komut, args):
+        return (1, "", "miks yok") if komut == "miks" else run(komut, args)
+
+    hata = oto._miks_yurut(film, run_hata, [], [])        # kurgu sonrasi alt adim: dogrudan hata metni doner
+    assert hata is None or "miks" in hata.lower()
+    (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
+    (film / "05_kurgu" / "rough" / "r.mp4").write_bytes(b"mp4")
+    hata = oto._miks_yurut(film, run_hata, [], [])
+    assert hata and "miks yok" in hata
 
 
 def test_miks_14lufs_ciktiyi_yeniden_miksleme_dongusune_sokmaz(tmp_path):

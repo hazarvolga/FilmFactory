@@ -47,6 +47,26 @@ def hareket_tepesi(egri, analiz_fps, giris_sn, cikis_sn):
     return round(i / analiz_fps - giris_sn, 6) if v > 0 else None
 
 
+def belirgin_tepe(egri, analiz_fps, giris_sn, cikis_sn, kenar_sn=0.5, en_az_oran=2.0, en_az_pencere_sn=2.0):
+    """`hareket_tepesi` ama yalniz GERCEK bir darbe/tepe icin: tepe pencere ortalamasinin en az `en_az_oran` kati olmali ve
+    pencere kenarlarindan en az `kenar_sn` uzakta olmali. Surekli kamera hareketinde (rampa, baslangicta ya da sonda en yuksek
+    hiz) tepe yoktur: None doner, efektler oransal konumda kalir (kesmenin yanina kumelenmez). Kisa pencerede (< en_az_pencere_sn)
+    eski davranis korunur."""
+    tepe = hareket_tepesi(egri, analiz_fps, giris_sn, cikis_sn)
+    if tepe is None:
+        return None
+    pencere = cikis_sn - giris_sn
+    if pencere < en_az_pencere_sn:
+        return tepe
+    degerler = [v for i, v in enumerate(egri) if giris_sn <= i / analiz_fps < cikis_sn]
+    ort = sum(degerler) / len(degerler) if degerler else 0.0
+    if ort <= 0 or max(degerler) < en_az_oran * ort:
+        return None
+    if tepe < kenar_sn or pencere - tepe < kenar_sn:
+        return None
+    return tepe
+
+
 def olay_yeniden_yerlestir(ses, harita, min_sn=0.3):
     """Goruntu olayina bagli efektleri (ses ogesinde `olay`: take, bas, bit) yeni kliplere tasir. harita: {take: (kurgudaki
     baslangic, klipten tutulan baslangic_sn, tutulan bitis_sn)}. Olay tutulan aralikla kesisir; baslangic kesildiyse `trim`."""
