@@ -69,3 +69,7 @@ def test_gece_dna_gece_kalir_studyo_profili_uygulanmaz(tmp_path):
     film = _film(tmp_path, GECE_DNA)
     spec = bsk.master_set_spec_kur(film, "studio_space")
     assert spec["profil"] == "standart" and spec["gece"] is True
+
+
+def test_studyo_plan_vurgu_isigi_zeminde_leke_birakmayacak_kadar_kisik():
+    assert bsk._STUDYO_VURGU_W <= 80.0

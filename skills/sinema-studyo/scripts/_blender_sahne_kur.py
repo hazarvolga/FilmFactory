@@ -371,6 +371,7 @@ _STUDYO_ANAHTARLARI = ("aydinlik", "aydınlık", "high-key", "high key", "bright
 _STUDYO_ZEMIN_RGBA = [0.44, 0.45, 0.46, 1.0]   # orta acik nötr gri: zemin 3 genis isikla yanip beyaza kirpilmasin
 _STUDYO_FON_RGB = [0.86, 0.87, 0.89]
 _STUDYO_FON_GUCU = 0.85
+_STUDYO_VURGU_W = 60.0                       # plan vurgu isigi yakin kamerada zeminde parlak leke (%5 kirpik) birakiyordu; 60 W iken %0
 _STUDYO_ISIK_CARPANI = 0.5                    # olculdu: 1.0 iken kareler %22-40 kirpik beyaz, 0.5 iken %0.2
 
 
@@ -915,7 +916,7 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
                 "type": "AREA",
                 "location": [2.2, -2.8, 2.4],
                 "rotation_deg": [68.0, 0.0, 32.0],
-                "energy": 95.0 if gece else (260.0 * _STUDYO_ISIK_CARPANI if studyo else 160.0),
+                "energy": 95.0 if gece else (_STUDYO_VURGU_W if studyo else 160.0),
                 "color": [1.0, 0.72, 0.42] if gece else ([1.0, 0.99, 0.97] if studyo else [1.0, 0.96, 0.90]),
                 "size": 1.6 if not studyo else 4.0,
             }
