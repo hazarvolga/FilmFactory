@@ -16,10 +16,10 @@ export function filmBolge(ps: Pick<ProjectState, 'territory'> | null | undefined
   return bolgeler.length ? bolgeler.join(', ') : 'YOK';
 }
 
-/** Toplam GPU saati "1.25 s"; sayı değilse null. */
+/** Toplam GPU saati "1.25 sa"; sayı değilse null. */
 export function filmGpu(ps: Pick<ProjectState, 'gpu_hours_total'> | null | undefined): string | null {
   const saat: unknown = ps?.gpu_hours_total;
-  return typeof saat === 'number' && Number.isFinite(saat) ? `${saat.toFixed(2)} s` : null;
+  return typeof saat === 'number' && Number.isFinite(saat) ? `${saat.toFixed(2)} sa` : null;
 }
 
 interface Props {

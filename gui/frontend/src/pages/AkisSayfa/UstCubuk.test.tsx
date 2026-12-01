@@ -42,8 +42,8 @@ describe('filmBolge', () => {
 
 describe('filmGpu', () => {
   it('toplam GPU saatini iki basamakla yazar', () => {
-    expect(filmGpu(durum({ gpu_hours_total: 1.256 }))).toBe('1.26 s');
-    expect(filmGpu(durum({ gpu_hours_total: 0 }))).toBe('0.00 s');
+    expect(filmGpu(durum({ gpu_hours_total: 1.256 }))).toBe('1.26 sa');
+    expect(filmGpu(durum({ gpu_hours_total: 0 }))).toBe('0.00 sa');
   });
 
   it('sayı değilse ya da durum yoksa null', () => {
@@ -62,7 +62,7 @@ describe('UstCubuk film künyesi', () => {
   it('Bölge ve GPU saatini gösterir', () => {
     ciz(durum({ aspect: '16:9', fps: 24, territory: ['TR'], gpu_hours_total: 2.5 }));
     expect(screen.getByTestId('akis-ust-bolge')).toHaveTextContent('Bölge TR');
-    expect(screen.getByTestId('akis-ust-gpu')).toHaveTextContent('GPU 2.50 s');
+    expect(screen.getByTestId('akis-ust-gpu')).toHaveTextContent('GPU 2.50 sa');
   });
 
   it('eksik alanlar atlanır, hiçbir yerde "undefined" yazmaz', () => {

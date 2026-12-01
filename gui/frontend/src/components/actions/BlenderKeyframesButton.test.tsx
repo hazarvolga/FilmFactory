@@ -14,7 +14,7 @@ vi.mock('../../api', async (orijinal) => ({
 }));
 
 const BUTON = 'Yeni 3B İlk + Son Kare Üret';
-const SEBEP = 'Bu plana bağlı .glb 3B model yok. Önce Görsel dünya > Kadro ve mekânlar bölümünde bir nesneye ya da mekâna .glb ekleyip plana bağlayın.';
+const SEBEP = 'Bu plana bağlı .glb 3B model yok. Önce Kadro ve mekânlar adımında bir nesneye ya da mekâna .glb ekleyip plana bağlayın.';
 
 function kur(glbVar?: boolean | null) {
   const f = vi.fn(async (_u: string | URL, _i?: RequestInit) => (

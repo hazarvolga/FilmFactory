@@ -48,7 +48,7 @@ describe('Sahne ayrıntılarını yaz (plan listesi sahneleri)', () => {
     kur(false, undefined, KIMLIKSIZ);
     const dugme = screen.getByRole('button', { name: 'Sahne ayrıntılarını yaz' });
     await waitFor(() => expect(dugme).toBeDisabled());
-    const bag = screen.getByRole('link', { name: /Önce Görsel dünya > Kadro ve mekânlar bölümünde kimlikleri kabul edin/ });
+    const bag = screen.getByRole('link', { name: /Önce Kadro ve mekânlar adımında kimlikleri kabul edin/ });
     expect(bag).toHaveAttribute('href', '#/film/f/kimlikler');
   });
 

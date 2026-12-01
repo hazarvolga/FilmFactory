@@ -71,7 +71,7 @@ describe('Film sayfası: yalnız akış tek sayfası', () => {
     ac('#/film/f/akis2');
     await menu();
     await waitFor(() => expect(screen.getByTestId('akis-ust-bolge')).toHaveTextContent('Bölge TR'));
-    expect(screen.getByTestId('akis-ust-gpu')).toHaveTextContent('GPU 1.50 s');
+    expect(screen.getByTestId('akis-ust-gpu')).toHaveTextContent('GPU 1.50 sa');
     expect(screen.getByText('Deneme')).toBeInTheDocument();
   });
 });

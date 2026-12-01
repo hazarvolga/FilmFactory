@@ -123,7 +123,7 @@ export default function App() {
         onToggleDetail={toggleDetail} onNavigate={go} onOpenJobs={() => { loadJobs(); setJobsOpen(true); }} />
 
       {route.page === 'film' ? (
-        <Suspense fallback={<main className="page-body"><p className="muted">Film calisma alani yukleniyor...</p></main>}>
+        <Suspense fallback={<main className="page-body"><p className="muted">Film çalışma alanı yükleniyor...</p></main>}>
           <FilmWorkspace slug={route.slug} stage={route.stage}
             onStage={(stage, yerine) => go({ page: 'film', slug: route.slug, stage }, { yerine })}
             telemetry={telemetry} notify={notify} onJobsChanged={loadJobs} onProjectsChanged={loadProjects}
