@@ -648,8 +648,12 @@ def _aci_yukselme_deg(angle: str) -> float:
     return 5.0
 
 
-def _kamera_anim_spec_kur(shot: dict, look_dna: dict, arketip: str, fps: int = 24, frame_end: int = 56) -> dict:
-    """`shot.size`, `shot.angle`, `shot.move` ve `look_dna` lens kilidinden 1..56 kamera spec'i kurar."""
+def _kamera_anim_spec_kur(shot: dict, look_dna: dict, arketip: str, fps: int = 24, frame_end: int = 56,
+                          onceki: dict | None = None) -> dict:
+    """`shot.size`, `shot.angle`, `shot.move` ve `look_dna` lens kilidinden 1..56 kamera spec'i kurar.
+
+    `onceki` (onceki planin kamera spec'i) verilirse plan onun SON pozundan baslar (lens, mesafe, eksen, yukseklik, hedef);
+    planin kendi hareketi (yay, itme, vinc) bu baslangica gore korunur: kesme noktasinda kadraj atlamaz."""
     size = str(shot.get("size") or "MS")
     angle = str(shot.get("angle") or "eye-level")
     move_raw = str(shot.get("move") or "static-shot")
@@ -661,20 +665,30 @@ def _kamera_anim_spec_kur(shot: dict, look_dna: dict, arketip: str, fps: int = 2
     target = [0.0, 0.0, 1.45]
 
     az_start_deg = -14.0
-    az_end_deg = -14.0
+    z_taban = 0.0
+    if onceki:
+        lens_mm = float(onceki["lens_mm"])
+        elev_deg = float(onceki["elev_deg"])
+        target = list(onceki["target"])
+        az_start_deg = float(onceki["az_end_deg"])
+        base_dist = float(onceki["dist_end"])
+        z_taban = float(onceki["z_offset_end"])
+    az_end_deg = az_start_deg
     dist_start = base_dist
     dist_end = base_dist
-    z_offset_start = 0.0
-    z_offset_end = 0.0
+    z_offset_start = z_taban
+    z_offset_end = z_taban
 
     if move_type == "crane-up":
-        z_offset_start = 0.0
-        z_offset_end = max(2.2, base_dist * 0.42)
+        z_offset_end = z_taban + max(2.2, base_dist * 0.42)
         dist_end = base_dist * 1.12
     elif move_type == "crane-down":
-        z_offset_start = max(2.2, base_dist * 0.42)
-        z_offset_end = 0.0
-        dist_start = base_dist * 1.12
+        if onceki:
+            z_offset_end = max(0.0, z_taban - max(2.2, base_dist * 0.42))
+        else:
+            z_offset_start = max(2.2, base_dist * 0.42)
+            z_offset_end = 0.0
+            dist_start = base_dist * 1.12
     elif move_type in ("dolly-in", "push-in"):
         dist_end = max(1.1, base_dist * 0.65)
     elif move_type in ("dolly-out", "pull-out"):
@@ -728,6 +742,63 @@ def _kamera_anim_spec_kur(shot: dict, look_dna: dict, arketip: str, fps: int = 2
         "end_location": end_loc,
         "sea_swell": sea_swell,
     }
+
+
+_DEVAM_ANAHTARLARI = ("lens_mm", "elev_deg", "target", "az_end_deg", "dist_end", "z_offset_end")
+
+
+def _devam_pozu_tam(cam) -> bool:
+    return isinstance(cam, dict) and all(cam.get(k) is not None for k in _DEVAM_ANAHTARLARI)
+
+
+def _plan_mekan_kimligi(shot: dict) -> str:
+    return str(shot.get("location") or "").strip()
+
+
+def _plan_arketipi(cont: dict, shot: dict) -> str:
+    loc_id = _plan_mekan_kimligi(shot)
+    if not loc_id:
+        return "genis_arazi"
+    locations = cont.get("locations") if isinstance(cont.get("locations"), dict) else {}
+    return set_arketipi_bul(_guvenli_kimlik(loc_id, "location_id"), locations.get(loc_id) if isinstance(locations, dict) else None)
+
+
+def _onceki_kamera_pozu(film_p: Path, cont: dict, shots: list, onceki_shot: dict, look_dna: dict, fps: int) -> tuple[dict, str]:
+    """Onceki planin SON kamera pozu. Once o plan icin GERCEKTE kurulmus sahnenin kaydi (`<plan>__scene_job.json`),
+    yoksa onceki planin KENDI mekan/fps/sure degerleriyle (bu planinkilerle degil) hesaplanan spec. Dondurur: (spec, kaynak)."""
+    kayit = _ortak.json_oku(film_p / "03_previz" / "blender" / f"{onceki_shot.get('id')}__scene_job.json", {}) or {}
+    cam = kayit.get("camera") if isinstance(kayit, dict) else None
+    if _devam_pozu_tam(cam) and str(kayit.get("location_id") or "") == _plan_mekan_kimligi(onceki_shot):
+        return cam, "cizilmis_sahne"
+    return _zincirli_kamera_spec(film_p, cont, shots, onceki_shot, look_dna, fps), "hesap"
+
+
+def _zincirli_kamera_spec(film_p: Path, cont: dict, shots: list, shot: dict, look_dna: dict, fps: int) -> dict:
+    """`chain_from` ("Onceki planin devami") varsa plan kamerasini onceki planin SON pozundan baslatir (zincir boyunca).
+    Uygulanmayan durumlar (zincir yok sayilir, kamera planin kendi spec'ine duser; sebep `devam_uyari`):
+    kaynak plan listede bu plandan ONCE degil (dongu/gecersiz kimlik) ya da kaynak plan FARKLI mekanda (kamera pozu o mekana ait)."""
+    ids = [x.get("id") for x in shots if isinstance(x, dict)]
+    arketip = _plan_arketipi(cont, shot)
+    frame_end = _kare_sayisi(shot, fps)
+    kaynak = str(shot.get("chain_from") or "").strip()
+    onceki, devam_kaynagi, uyari = None, "", ""
+    if kaynak:
+        if shot.get("id") not in ids or kaynak not in ids or ids.index(kaynak) >= ids.index(shot.get("id")):
+            uyari = f"chain_from={kaynak}: kaynak plan bu plandan once degil ya da yok; kamera devami uygulanmadi."
+        else:
+            onceki_shot = shots[ids.index(kaynak)]
+            if _plan_mekan_kimligi(onceki_shot) != _plan_mekan_kimligi(shot):
+                uyari = (f"chain_from={kaynak}: farkli mekan ({_plan_mekan_kimligi(onceki_shot) or '-'} / "
+                         f"{_plan_mekan_kimligi(shot) or '-'}); kamera devami uygulanmadi.")
+            else:
+                onceki, devam_kaynagi = _onceki_kamera_pozu(film_p, cont, shots, onceki_shot, look_dna, fps)
+    spec = _kamera_anim_spec_kur(shot, look_dna, arketip, fps=fps, frame_end=frame_end, onceki=onceki)
+    if onceki:
+        spec["devam_kaynak"] = kaynak
+        spec["devam_onceki"] = devam_kaynagi
+    if uyari:
+        spec["devam_uyari"] = uyari
+    return spec
 
 
 def _karakter_spec_kur(film: Path, cont: dict, shot: dict) -> list[dict]:
@@ -907,7 +978,7 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
         "zemin_rgba": list(_STUDYO_ZEMIN_RGBA) if studyo else None,
         "world": ({"hdri_path": None, "bg_color": list(_STUDYO_FON_RGB), "strength": _STUDYO_FON_GUCU} if studyo else
                   {"hdri_path": hdri_path, "bg_color": [0.02, 0.025, 0.04] if gece else [0.16, 0.22, 0.30], "strength": 0.45}),
-        "camera": _kamera_anim_spec_kur(shot, look_dna, arketip, fps=fps, frame_end=frame_end),
+        "camera": _zincirli_kamera_spec(film_p, cont, sl.get("shots") or [], shot, look_dna, fps),
         "characters": _karakter_spec_kur(film_p, cont, shot),
         "props": _prop_spec_kur(film_p, cont, shot),
         "shot_lights": [

@@ -411,3 +411,31 @@ def test_look_dna_dosyasi_yoksa_uyari_yok(tmp_path):
     uyarilar = []
     oto._blender_eskimis_uyari(film, [{"id": "sc01_sh01", "engine": "blender"}], uyarilar)
     assert uyarilar == []
+
+
+def _devam_sahnesi(film, sid, camera):
+    d = film / "03_previz" / "blender"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{sid}__scene_job.json").write_text(json.dumps({"camera": camera}), encoding="utf-8")
+
+
+def test_devam_uyarilari_zincir_yoksa_sessiz_sahne_yoksa_sessiz(tmp_path):
+    film = _blender_film(tmp_path)
+    shots = [{"id": "a", "engine": "blender"}, {"id": "b", "engine": "blender", "chain_from": "a"}]
+    uyarilar = []
+    oto._blender_devam_uyarilari(film, shots, uyarilar)           # sahne henuz kurulmadi
+    assert uyarilar == []
+
+
+def test_devam_uyarisi_uygulanamayan_ve_zincirden_once_kurulan_sahnede_verilir(tmp_path):
+    film = _blender_film(tmp_path)
+    shots = [{"id": "a", "engine": "blender"}, {"id": "b", "engine": "blender", "chain_from": "a"},
+             {"id": "c", "engine": "blender", "chain_from": "b"}, {"id": "d", "engine": "blender", "chain_from": "c"}]
+    _devam_sahnesi(film, "b", {"devam_kaynak": "a"})                                   # uygulanmis: sessiz
+    _devam_sahnesi(film, "c", {"devam_uyari": "chain_from=b: farkli mekan (x / y); kamera devami uygulanmadi."})
+    _devam_sahnesi(film, "d", {"lens_mm": 24.0})                                       # zincirden once kurulmus
+    uyarilar = []
+    oto._blender_devam_uyarilari(film, shots, uyarilar)
+    assert len(uyarilar) == 2
+    assert any(u.startswith("c:") and "farkli mekan" in u for u in uyarilar)
+    assert any(u.startswith("d:") and "once kurulmus" in u for u in uyarilar)

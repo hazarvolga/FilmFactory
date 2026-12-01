@@ -2029,6 +2029,24 @@ def _blender_eskimis_uyari(film, shots, uyarilar):
                         "yeniden kurmak icin sahne-kur --uzerine-yaz (eski .blend once yedeklenir/arsivlenir).")
 
 
+def _blender_devam_uyarilari(film, shots, uyarilar):
+    """`chain_from` ("Onceki planin devami") olan Blender planlari icin: zincir uygulanamadiysa (farkli mekan, gecersiz kaynak)
+    ya da kurulu sahne zincirden ONCE kurulmussa (kamera hala eski, sicrama surer) uyarir. Dosya EZILMEZ."""
+    for sh in _blender_planlari(shots):
+        kaynak = str(sh.get("chain_from") or "").strip()
+        if not kaynak:
+            continue
+        kayit = _json_oku_sessiz(Path(film) / "03_previz" / "blender" / f"{sh['id']}__scene_job.json", {})
+        if not kayit:
+            continue                                   # sahne henuz kurulmadi: kurulurken zincir uygulanir
+        cam = kayit.get("camera") or {}
+        if cam.get("devam_uyari"):
+            uyarilar.append(f"{sh['id']}: {cam['devam_uyari']}")
+        elif cam.get("devam_kaynak") != kaynak:
+            uyarilar.append(f"{sh['id']}: kurulu sahne '{kaynak}' devamindan once kurulmus, kamera hala eski pozdan basliyor; "
+                            "yeniden kurmak icin sahne-kur --uzerine-yaz (eski .blend once arsivlenir).")
+
+
 def _blender_cekim_yurut(film, runner_fn, calistirilan, uyarilar, bosalt_fn):
     """engine=blender planlari: ilk baslatma agir is onayi icin DURUR (`blender_cekim_bekliyor`, sure tahminiyle),
     ikinci baslatma onaydir (`blender_cekim_onay`, kalici). Sonra her plan icin sahne-kur + cekim. Hata: pilot `hata` durumuna gecer.
@@ -2041,6 +2059,7 @@ def _blender_cekim_yurut(film, runner_fn, calistirilan, uyarilar, bosalt_fn):
     if not hedefler:
         return None
     _blender_eskimis_uyari(film, shots, uyarilar)
+    _blender_devam_uyarilari(film, shots, uyarilar)
     oto = _oto_oku(film)
     onay = oto.get("blender_cekim_onay")
     if not (isinstance(onay, dict) and onay.get("ozet") == _blender_onay_ozeti(shots, fps)):
