@@ -144,6 +144,14 @@ def _sirala(adimlar, hk):
     return sirali
 
 
+def _h3_plani_yok(film):
+    """Gercek planlar var ve hicbiri H3 degil (Blender/kod/still): kimlik referans onizlemesi (AI video girdisi) gerekmez.
+    Plan hic yoksa muhafazakar: H3 sayilir (eski davranis)."""
+    sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
+    shots = [s for s in sl.get("shots") or [] if isinstance(s, dict) and s.get("id")]
+    return bool(shots) and all(str(s.get("engine") or _ortak.varsayilan_motor()).strip().lower() != "h3" for s in shots)
+
+
 def _olc(film, hk=None):
     """adim kimligi -> (tamam, ozet)."""
     film = Path(film)
@@ -167,7 +175,9 @@ def _olc(film, hk=None):
                     else f"{ayrintisiz}/{len(sahne)} sahnenin ayrıntısı yok: Sahne ayrıntılarını yaz" if ayrintisiz
                     else f"Taslak, {baglanan}/{len(sahne)} sahneye kimlik bağlı" if sahne else "Henüz yok"),
         "gorsel_kurallar": _ton_ve_stil(film, cont, kilit_tamam),
-        "gorsel_kimlik": (bool(kimlikler) and kilitli_ref == len(kimlikler), f"{kilitli_ref}/{len(kimlikler)} kimlik kilitli" if kimlikler else "Önce kimlikler gerekli"),
+        "gorsel_kimlik": ((True, "H3 planı yok: referans önizlemesi gerekmez") if kimlikler and _h3_plani_yok(film)
+                          else (bool(kimlikler) and kilitli_ref == len(kimlikler),
+                                f"{kilitli_ref}/{len(kimlikler)} kimlik kilitli" if kimlikler else "Önce kimlikler gerekli")),
         "kapilar": _kapilar(film),
     }
 

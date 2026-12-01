@@ -213,3 +213,38 @@ def test_yapilandirilmis_anlatimda_ton_ve_stil_hemen_acilir(tmp_path, tur):
     film = _film(tmp_path)
     _tur(film, tur)
     assert _akis.hesapla(film)["simdi"] == "gorsel_kurallar"
+
+
+def _planlar(film, motorlar):
+    yol = film / "03_previz" / "shotlist.json"
+    sl = json.loads(yol.read_text(encoding="utf-8"))
+    sl["shots"] = [{"id": f"sc01_sh0{i + 1}", "engine": m, "duration_s": 5.0} for i, m in enumerate(motorlar)]
+    yol.write_text(json.dumps(sl), encoding="utf-8")
+
+
+def _kimlikli_film(tmp_path, monkeypatch):
+    film = _film(tmp_path, sahne=2, kimlik={"locations": {"stüdyo": {"tr": "Stüdyo", "description": "studio"}}},
+                 kilitler={"capture_lock": "Slow push-in.", "grade_lock": "Neutral grade."})
+    _onayla(film)
+    gercek = _akis.hikaye.durum_hesapla
+    monkeypatch.setattr(_akis.hikaye, "durum_hesapla", lambda f: {**gercek(f), "senaryo": {**gercek(f)["senaryo"], "durum": "onayli"}})
+    return film
+
+
+def test_yalniz_blender_planlari_olan_filmde_onizleme_ve_kilit_referans_istemez(tmp_path, monkeypatch):
+    film = _kimlikli_film(tmp_path, monkeypatch)
+    _planlar(film, ["blender", "blender"])
+    adim = next(a for a in _akis.hesapla(film)["adimlar"] if a["id"] == "gorsel_kimlik")
+    assert adim["durum"] == "yapildi" and "gerekmez" in adim["ozet"]
+
+
+def test_h3_plani_varsa_onizleme_ve_kilit_hala_referans_ister(tmp_path, monkeypatch):
+    film = _kimlikli_film(tmp_path, monkeypatch)
+    _planlar(film, ["blender", "h3"])
+    r = _akis.hesapla(film)
+    assert r["simdi"] == "gorsel_kimlik" and "0/1" in next(a for a in r["adimlar"] if a["id"] == "gorsel_kimlik")["ozet"]
+
+
+def test_plan_yokken_onizleme_ve_kilit_eski_davranisi_korur(tmp_path, monkeypatch):
+    film = _kimlikli_film(tmp_path, monkeypatch)
+    assert _akis.hesapla(film)["simdi"] == "gorsel_kimlik"
