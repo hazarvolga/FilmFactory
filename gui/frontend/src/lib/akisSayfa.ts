@@ -55,11 +55,9 @@ export function akisKilitTemizle(slug: string): Promise<AkisSayfa> {
   return apiFetch<AkisSayfa>(yol(slug, 'akis-kilit/temizle'), { method: 'POST' });
 }
 
-const ONAY_ADIMLARI = ['gorsel_kurallar', 'senaryo'];
-
-/** Onay kutusu yalnız bu adımlarda gösterilir (kayıtlı onay uçları olan adımlar). */
-export function onayGerekli(adim: Pick<SayfaAdim, 'id'>): boolean {
-  return ONAY_ADIMLARI.includes(adim.id);
+/** Onay kutusu: senaryo her zaman; gorsel_kurallar yalnız iş akışında `onay: true` ise. */
+export function onayGerekli(adim: Pick<SayfaAdim, 'id' | 'onay'>): boolean {
+  return adim.id === 'senaryo' || (adim.id === 'gorsel_kurallar' && adim.onay === true);
 }
 
 /** Yönetmen onayını kaydeder; not boş olabilir (sunucuda "not yok" olarak kalır). */

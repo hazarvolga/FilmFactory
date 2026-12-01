@@ -5,9 +5,9 @@ import type { SayfaAdim } from '../../lib/akisSayfa';
 import { onayGerekli } from '../../lib/akisSayfa';
 import { OnayKutusu } from './OnayKutusu';
 
-const adim = (id: string, durum: SayfaAdim['durum'] = 'bekleniyor'): SayfaAdim => ({
+const adim = (id: string, durum: SayfaAdim['durum'] = 'bekleniyor', ek: Partial<SayfaAdim> = {}): SayfaAdim => ({
   id, ad: id === 'senaryo' ? 'Senaryo' : 'Ton ve stil', aciklama: '', durum, ozet: `${id} özeti`,
-  bagli_adimlar: [], sert_kapi: false, kilit: 'sirali', hedef: {}, eylem: 'x', onay: false,
+  bagli_adimlar: [], sert_kapi: false, kilit: 'sirali', hedef: {}, eylem: 'x', onay: true, ...ek,
 });
 
 function stub(cevap: { ok?: boolean; status?: number; govde?: unknown } = {}) {
@@ -110,5 +110,48 @@ describe('OnayKutusu', () => {
     expect(onayGerekli(adim('gorsel_kurallar'))).toBe(true);
     expect(onayGerekli(adim('senaryo'))).toBe(true);
     expect(onayGerekli(adim('sahneler'))).toBe(false);
+    expect(onayGerekli(adim('gorsel_kurallar', 'bekleniyor', { onay: false }))).toBe(false);
+  });
+
+  it('yapıldı adımda onaylı durum görünür, Onayla düğmesi ve Not yok yok; yeniden onay yalnız tıklamayla', async () => {
+    const f = stub();
+    render(<OnayKutusu slug="f" adim={adim('senaryo', 'yapildi')} onOnaylandi={() => undefined} />);
+    expect(screen.getByRole('status').textContent).toBe('Onaylandı. Bu karar kayıtlı.');
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+    expect(screen.queryByText(/Not yok/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Yeniden onayla…' }));
+    expect(screen.getByText('Yeniden onay önceki notun yerine geçer.')).toBeTruthy();
+    expect(screen.getByLabelText('Yönetmen notu (isteğe bağlı)')).toBeTruthy();
+    expect(f).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(f).toHaveBeenCalledTimes(1));
+  });
+
+  it('eskimiş ve bekleyen adım onaylanabilir kalır', () => {
+    const { unmount } = render(<OnayKutusu slug="f" adim={adim('senaryo', 'eskimis')} onOnaylandi={() => undefined} />);
+    expect((screen.getByRole('button', { name: 'Onayla' }) as HTMLButtonElement).disabled).toBe(false);
+    unmount();
+    render(<OnayKutusu slug="f" adim={adim('senaryo', 'bekleniyor')} onOnaylandi={() => undefined} />);
+    expect((screen.getByRole('button', { name: 'Onayla' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('kilidi açık sırada adımda onay yapılabilir', async () => {
+    const f = stub();
+    render(<OnayKutusu slug="f" adim={adim('senaryo', 'sirada', { kilit: 'acik' })} simdi={adim('gorsel_kurallar')} onOnaylandi={() => undefined} />);
+    const d = screen.getByRole('button', { name: 'Onayla' }) as HTMLButtonElement;
+    expect(d.disabled).toBe(false);
+    expect(screen.queryByText(/Önce:/)).toBeNull();
+    await userEvent.click(d);
+    await waitFor(() => expect(f).toHaveBeenCalledTimes(1));
+  });
+
+  it('yalnız boşluktan oluşan not için Not yok görünür ve gövde boş gider', async () => {
+    const f = stub();
+    render(<OnayKutusu slug="f" adim={adim('gorsel_kurallar')} onOnaylandi={() => undefined} />);
+    await userEvent.type(screen.getByLabelText('Yönetmen notu (isteğe bağlı)'), '   ');
+    expect(screen.getByRole('status').textContent).toBe('Not yok: onay notsuz kaydedilir.');
+    await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(f).toHaveBeenCalledTimes(1));
+    expect(govde(f).not_).toBe('');
   });
 });

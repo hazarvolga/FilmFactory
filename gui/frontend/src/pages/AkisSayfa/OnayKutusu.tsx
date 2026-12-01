@@ -25,10 +25,12 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi }: Props) {
   const [not, setNot] = useState('');
   const [calisiyor, setCalisiyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
+  const [yeniden, setYeniden] = useState(false);
   const surer = useRef(false);
   const aciklama = ACIKLAMA[adim.id];
   if (!aciklama) return null;
-  const sirada = adim.durum === 'sirada';
+  const sirada = adim.durum === 'sirada' && adim.kilit !== 'acik';
+  const onayli = adim.durum === 'yapildi' && !yeniden;
 
   const onayla = async () => {
     if (surer.current || sirada) return;
@@ -38,6 +40,7 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi }: Props) {
     try {
       await akisOnayVer(slug, adim.id, not.trim());
       setNot('');
+      setYeniden(false);
       onOnaylandi();
     } catch (e) {
       setHata(hataMetni(e));
@@ -52,6 +55,13 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi }: Props) {
       <h2>Yönetmen kararı</h2>
       <p><b>Neyi onaylıyorsunuz:</b> {adim.ozet || adim.ad}</p>
       <p className="akis-not">{aciklama}</p>
+      {onayli ? (
+        <div className="akis-onay-eylem">
+          <p role="status">Onaylandı. Bu karar kayıtlı.</p>
+          <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => setYeniden(true)}>Yeniden onayla…</button>
+        </div>
+      ) : (<>
+      {adim.durum === 'yapildi' && <p className="akis-onay-uyari">Yeniden onay önceki notun yerine geçer.</p>}
       <label className="akis-onay-etiket">
         Yönetmen notu (isteğe bağlı)
         <textarea rows={3} value={not} onChange={(e) => setNot(e.target.value)} />
@@ -62,6 +72,7 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi }: Props) {
         <button type="button" className="akis-dugme akis-dugme-ana" disabled={calisiyor || sirada} onClick={() => { void onayla(); }}>Onayla</button>
         {sirada && <span className="akis-not">{simdi ? `Önce: ${simdi.ad}` : 'Önce sıradaki adımı tamamlayın'}</span>}
       </div>
+      </>)}
     </section>
   );
 }

@@ -14,7 +14,7 @@ const SAYFA = {
   adimlar: [
     adim('temel', 'Temel bilgiler', 'yapildi', 'brief'),
     adim('anlatim', 'Anlatım', 'yapildi', 'brief'),
-    adim('gorsel_kurallar', 'Ton ve stil', 'bekleniyor', 'mimari'),
+    adim('gorsel_kurallar', 'Ton ve stil', 'bekleniyor', 'mimari', { onay: true }),
     adim('sahneler', 'Sahneler', 'eskimis', 'brief'),
     adim('kimlikler', 'Kadro ve mekânlar', 'sirada', 'mimari'),
     adim('senaryo', 'Senaryo', 'sirada', 'brief'),
@@ -95,6 +95,17 @@ describe('Akış tek sayfa kabuğu', () => {
     expect(screen.getByTestId('akis-baslik')).not.toHaveTextContent('Şimdi');
     expect(screen.getAllByText(/Önce: Ton ve stil/).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Kilidi aç' })).toBeInTheDocument();
+  });
+
+  it('bir adımda yazılan onay notu başka adıma geçince temizlenir', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" />);
+    const alan = await screen.findByLabelText('Yönetmen notu (isteğe bağlı)');
+    await userEvent.type(alan, 'benim notum');
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+    expect((screen.getByLabelText('Yönetmen notu (isteğe bağlı)') as HTMLTextAreaElement).value).toBe('');
+    await userEvent.click(within(await menu()).getByRole('button', { name: /Ton ve stil/ }));
+    expect((screen.getByLabelText('Yönetmen notu (isteğe bağlı)') as HTMLTextAreaElement).value).toBe('');
   });
 
   it('sert kapı adımında kilit açma sunulmaz', async () => {
