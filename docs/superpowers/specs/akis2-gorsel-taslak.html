@@ -86,6 +86,16 @@ tr.row{cursor:pointer;height:32px}
 tr.row:hover td{background:var(--bos-t)}
 tr.row.sel td{background:var(--bos-t);font-weight:600}
 td.c-st{white-space:nowrap}
+.seq{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 0 10px}
+.seq .lb{font-size:13px;color:var(--muted);margin-right:4px}
+.sub.lk{opacity:.62}
+.now{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.06em;background:var(--sel);color:var(--bg);padding:0 5px;margin-left:6px;vertical-align:1px}
+.lockbar{border-left:3px solid var(--oneri);background:var(--oneri-t);padding:8px 12px;margin:0 0 12px}
+.lockbar .acts{margin-top:8px}
+.openbar{border-left:3px solid var(--kilitli);background:var(--kilitli-t);padding:8px 12px;margin:0 0 12px}
+button[disabled]{opacity:.45;cursor:not-allowed}
+button[disabled]:hover{background:transparent}
+tr.row.lk td{color:var(--muted)}
 .note{font-size:13px;color:var(--muted);margin:14px 0 0}
 @media (max-width:760px){
   .mains{flex-wrap:wrap}.main{flex:1 1 33%;border-bottom:1px solid var(--line)}
@@ -111,6 +121,14 @@ td.c-st{white-space:nowrap}
     <span><b class="g s-eski">▲</b> eskimiş: üst adım değişti</span>
     <span><b class="g s-izlenmiyor">?</b> izlenmiyor</span>
     <span><b class="g s-atlandi">–</b> atlandı: bilerek yapılmadı</span>
+    <span><b class="g s-bos">⊘</b> sıra bekliyor: önceki adım bitmedi</span>
+  </div>
+
+  <div class="seq" role="group" aria-label="İlerleme kipi">
+    <span class="lb">İlerleme:</span>
+    <button data-mod="sirali" class="on" aria-pressed="true">Sıralı</button>
+    <button data-mod="serbest" aria-pressed="false">Serbest (kilitler açık)</button>
+    <button id="simdi">Şimdiki adıma git</button>
   </div>
 
   <div class="sim" role="group" aria-label="Simülasyon">
@@ -120,6 +138,7 @@ td.c-st{white-space:nowrap}
     <button data-sim="ton">Ton ve stil değişti</button>
     <button data-sim="look">Look DNA değişti</button>
     <button data-sim="kurgu">Kurgu değişti</button>
+    <button data-sim="yeni">Yeni film (yolun başı)</button>
   </div>
 
   <div class="mains" id="mains" role="tablist" aria-label="Ana bölümler"></div>
@@ -134,7 +153,7 @@ td.c-st{white-space:nowrap}
     </table>
   </div>
 
-  <p class="note">Görsel taslak: veri <code>demo-10sn</code> durumundan elle girildi, hiçbir şey okunmuyor ya da yazılmıyor. Adımlar sırayla ilerlemez: her adıma her an gidilir, hiçbiri kilitli gelmez; neyin neye bağlı olduğu ve neyin eskidiği durumdan okunur. Tasarım belgesi: <code>docs/superpowers/specs/2026-12-01-akis-durum-modeli-design.md</code>.</p>
+  <p class="note">Görsel taslak: veri <code>demo-10sn</code> durumundan elle girildi, hiçbir şey okunmuyor ya da yazılmıyor. Varsayılan sıralı: ilk bitmemiş adım “şimdi”dir, sonrakiler sıra bekler (görülebilir, işlem yapılamaz). Kullanıcı kilidi tek adım için ya da tüm sıra için açabilir. Bir adım değişip eskirse şimdiki adım geri döner, alttakiler yeniden sıra bekler. Atlandı, onaylı ve kilitli adımlar sırayı geçmiş sayılır. Tasarım belgesi: <code>docs/superpowers/specs/2026-12-01-akis-durum-modeli-design.md</code>.</p>
 </div>
 
 <script>
@@ -168,6 +187,7 @@ const ADIM = [
 const BY = Object.fromEntries(ADIM.map(a=>[a.id,a]));
 const SIM_AD = {hikaye:'Senaryo', ton:'Ton ve stil', look:'Look DNA', kurgu:'Kurgu'};
 let sim = '', faz = 0, sec = 'brief', hepsi = false;
+let sirali = true; const acik = new Set();
 
 function kapsam(kok){
   const s = new Set([kok]); let ch = true;
@@ -175,6 +195,10 @@ function kapsam(kok){
   s.delete(kok); return s;
 }
 function durum(a){
+  if(sim==='yeni'){
+    const m = {brief:['onayli','5 içerikli satır, bölge TR'], hikaye:['oneri','sinopsis taslak, senaryo yok']};
+    return m[a.id] ? {k:m[a.id][0], neden:m[a.id][1]} : {k:'bos', neden:'Henüz çıktı yok.'};
+  }
   if(sim && a.id===sim) return {k:'oneri', neden:'Bu adım değiştirildi: yeni hâli öneri sayılır, yönetmenin yeniden onayını bekler (eski onay geçersiz).'};
   if(sim && kapsam(sim).has(a.id) && a.d!=='atlandi' && a.d!=='bos'){
     if(a.izlenmez) return {k:'izlenmiyor', neden:`${SIM_AD[sim]} değişti; bu adım için eskimişlik sinyali bugün yok, güncel DEMEZ.`};
@@ -185,35 +209,50 @@ function durum(a){
   }
   return {k:a.d, neden:a.kanit};
 }
+function gecti(a){ const k=durum(a).k; return k==='onayli'||k==='kilitli'||k==='atlandi'; }
+function simdiAdim(){ return ADIM.find(a=>!gecti(a)); }
+function siraKilit(a){            // sirali kipte, "simdi" adimindan sonra gelen ve elle acilmamis adim kilitlidir; kilitleyen adimi dondurur
+  if(!sirali || acik.has(a.id)) return null;
+  const s = simdiAdim();
+  return s && ADIM.indexOf(a) > ADIM.indexOf(s) ? s : null;
+}
 const glyph = k => `<b class="g s-${k}" aria-hidden="true">${ST[k].g}</b>`;
 const git = id => { sec = id; faz = BY[id].faz; ciz(); };
 
 function ciz(){
+  const S = simdiAdim();
   // ana sekmeler: faz adi + durum ozeti (yalniz sifirdan buyuk sayilar)
   document.getElementById('mains').innerHTML = FAZ.map((f,i)=>{
     const sayi = {};
     ADIM.filter(a=>a.faz===i).forEach(a=>{const k=durum(a).k; sayi[k]=(sayi[k]||0)+1;});
     const ozet = Object.keys(ST).filter(k=>sayi[k]).map(k=>`<i title="${ST[k].ad}">${glyph(k)}${sayi[k]}</i>`).join('');
-    return `<button class="main" role="tab" data-faz="${i}" aria-selected="${i===faz}"><span class="nm">${f.ad}</span><span class="ct">${ozet}</span></button>`;
+    const kil = ADIM.filter(a=>a.faz===i && siraKilit(a)).length;
+    const kilHtml = kil ? `<i title="sıra bekliyor"><b class="g s-bos" aria-hidden="true">⊘</b>${kil}</i>` : '';
+    const simdiMi = S && S.faz===i && sirali ? '<em class="now">ŞİMDİ</em>' : '';
+    return `<button class="main" role="tab" data-faz="${i}" aria-selected="${i===faz}"><span class="nm">${f.ad}${simdiMi}</span><span class="ct">${ozet}${kilHtml}</span></button>`;
   }).join('');
   document.querySelectorAll('.main').forEach(b=>b.onclick=()=>{ faz=+b.dataset.faz; sec=ADIM.find(a=>a.faz===faz).id; ciz(); });
 
-  document.getElementById('intro').textContent = FAZ[faz].not + ' Adımlar sırayla yapılmak zorunda değil.';
+  document.getElementById('intro').textContent = FAZ[faz].not + (sirali ? ' Sıralı kip: ' + (simdiAdim()?('şimdiki adım “'+simdiAdim().ad+'”, sonrakiler sıra bekler.'):'tüm adımlar tamam.') : ' Serbest kip: hiçbir adım kilitli değil.');
   const adimlar = ADIM.filter(a=>a.faz===faz);
-  document.getElementById('subs').innerHTML = adimlar.map(a=>{const d=durum(a);
-    return `<button class="sub" role="tab" data-id="${a.id}" aria-selected="${a.id===sec}">${glyph(d.k)}<span><span class="nm">${a.ad}</span><span class="st">${ST[d.k].ad}</span></span></button>`;}).join('');
+  document.getElementById('subs').innerHTML = adimlar.map(a=>{const d=durum(a), kl=siraKilit(a);
+    return `<button class="sub ${kl?'lk':''}" role="tab" data-id="${a.id}" aria-selected="${a.id===sec}">${glyph(d.k)}<span><span class="nm">${a.ad}${S&&S.id===a.id&&sirali?'<em class="now">ŞİMDİ</em>':''}</span><span class="st">${kl?'⊘ sıra bekliyor':ST[d.k].ad}</span></span></button>`;}).join('');
   document.querySelectorAll('.sub').forEach(b=>b.onclick=()=>git(b.dataset.id));
 
   const a = BY[sec], d = durum(a);
   const alt = ADIM.filter(x=>x.dep.includes(a.id));
+  const kl = siraKilit(a);
+  const bar = kl ? `<div class="lockbar"><b>Sıra kilidi:</b> önce <b>${kl.ad}</b> adımı tamamlanmalı (şu an: ${ST[durum(kl).k].ad}). Bu adımı görebilirsiniz, işlem yapılamaz.<div class="acts"><button data-act="ac1">Bu adımın kilidini aç</button><button data-act="acHepsi">Sırayı serbest bırak</button></div></div>`
+    : (sirali && acik.has(a.id) ? `<div class="openbar"><b>Sıra kilidi elle açıldı:</b> bu adım önceki adımlar bitmeden de kullanılabilir.<div class="acts"><button data-act="kapat1">Kilidi geri kapat</button></div></div>` : '');
   const li = x=>{const dx=durum(x);return `<li data-id="${x.id}">${glyph(dx.k)}<span>${x.ad}</span><span class="fz">${x.faz!==faz?FAZ[x.faz].ad+' · ':''}${ST[dx.k].ad}</span></li>`;};
   document.getElementById('detail').innerHTML = `
     <div>
+      ${bar}
       <h3>Durum</h3>
       <div class="big">${glyph(d.k)}<b>${a.ad}</b><span class="badge t-${d.k} s-${d.k}">${ST[d.k].ad}</span></div>
       ${d.k==='eski'||d.k==='izlenmiyor'?`<div class="why"><b>${d.k==='eski'?'Neden eskimiş:':'Neden izlenmiyor:'}</b> ${d.neden}</div>`:`<p>${d.neden}</p>`}
       <dl class="kv"><dt>Kaynak</dt><dd><code>${a.kaynak}</code></dd><dt>Ekran</dt><dd>${a.sekme}</dd></dl>
-      <div class="acts"><button>Ekranı aç</button>${d.k==='eski'?'<button>Yönetmen sözüyle yeniden onayla</button>':''}</div>
+      <div class="acts"><button ${kl?'disabled title="Önce '+kl.ad+' tamamlanmalı"':''}>Ekranı aç</button>${d.k==='eski'?'<button>Yönetmen sözüyle yeniden onayla</button>':''}</div>
     </div>
     <div>
       <h3>Bağlı olduğu adımlar</h3>
@@ -222,20 +261,34 @@ function ciz(){
       <ul class="dep">${alt.length?alt.map(li).join(''):'<li style="cursor:default">Yok (hattın sonu)</li>'}</ul>
     </div>`;
   document.querySelectorAll('#detail li[data-id]').forEach(l=>l.onclick=()=>git(l.dataset.id));
+  document.querySelectorAll('#detail [data-act]').forEach(b=>b.onclick=()=>{
+    const e=b.dataset.act;
+    if(e==='ac1') acik.add(sec); else if(e==='kapat1') acik.delete(sec); else if(e==='acHepsi') kipDegis(false);
+    ciz();
+  });
 
   const satirlar = hepsi ? ADIM : adimlar;
   document.getElementById('tbltitle').textContent = hepsi ? 'Tüm adımlar' : 'Bu bölümün adımları';
   document.getElementById('toggle').textContent = hepsi ? 'Yalnız bu bölümü göster' : 'Tüm bölümleri göster';
   document.querySelector('#tbl tbody').innerHTML = satirlar.map(x=>{const dx=durum(x);
-    return `<tr class="row ${x.id===sec?'sel':''}" data-id="${x.id}"><td>${hepsi?FAZ[x.faz].ad+' › ':''}${x.ad}</td><td class="c-st">${glyph(dx.k)} ${ST[dx.k].ad}</td><td>${dx.neden}</td><td>${x.dep.map(i=>BY[i].ad).join(', ')||'—'}</td></tr>`;}).join('');
+    const kx = siraKilit(x);
+    return `<tr class="row ${x.id===sec?'sel':''} ${kx?'lk':''}" data-id="${x.id}"><td>${hepsi?FAZ[x.faz].ad+' › ':''}${x.ad}${S&&S.id===x.id&&sirali?'<em class="now">ŞİMDİ</em>':''}</td><td class="c-st">${glyph(dx.k)} ${ST[dx.k].ad}${kx?' · ⊘ sıra bekliyor':''}</td><td>${dx.neden}</td><td>${x.dep.map(i=>BY[i].ad).join(', ')||'—'}</td></tr>`;}).join('');
   document.querySelectorAll('#tbl tr.row').forEach(r=>r.onclick=()=>git(r.dataset.id));
 }
+function kipDegis(s){
+  sirali = s; acik.clear();
+  document.querySelectorAll('[data-mod]').forEach(x=>{const on=(x.dataset.mod==='sirali')===sirali;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on);});
+}
+document.querySelectorAll('[data-mod]').forEach(b=>b.onclick=()=>{ kipDegis(b.dataset.mod==='sirali'); ciz(); });
+document.getElementById('simdi').onclick=()=>{ const S=simdiAdim(); if(S) git(S.id); };
 document.getElementById('toggle').onclick = ()=>{ hepsi=!hepsi; ciz(); };
 document.querySelectorAll('[data-sim]').forEach(b=>b.onclick=()=>{
   sim=b.dataset.sim; document.querySelectorAll('[data-sim]').forEach(x=>x.classList.toggle('on',x===b));
-  if(sim){ const ilk=ADIM.find(a=>kapsam(sim).has(a.id)&&a.d!=='atlandi'); git(ilk.id); } else ciz();
+  if(sim==='yeni') git('hikaye');
+  else if(sim){ const ilk=ADIM.find(a=>kapsam(sim).has(a.id)&&a.d!=='atlandi'); git(ilk.id); } else ciz();
 });
 ciz();
+document.querySelector('[data-sim="yeni"]').click();   // taslak kilitleri hemen gostersin diye yolun basindan acilir
 </script>
 </body>
 </html>
