@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -12,6 +13,9 @@ from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
 from ..guards import get_project_dir, validate_slug
 
 import _akis  # skill module, on sys.path via models_scan  # isort: skip
+import _akis_sayfa  # skill module  # isort: skip
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["akis"])
 
@@ -37,6 +41,10 @@ async def post_akis_onay(slug: str, body: OnayRequest) -> dict[str, Any]:
         kayit = await asyncio.to_thread(_akis.onay_ver, film, body.adim, body.not_)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:  # en iyi gayret: onay yazildi, kilit temizligi onayi bozmaz
+        await asyncio.to_thread(_akis_sayfa.kilit_temizle, film)
+    except Exception:
+        logger.warning("Akis kilit temizligi basarisiz (%s)", slug, exc_info=True)
     return {"onay": {body.adim: kayit}, "akis": await asyncio.to_thread(_akis.hesapla, film)}
 
 

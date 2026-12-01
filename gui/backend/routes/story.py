@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -17,12 +18,14 @@ from ..brief_draft import kaynak_hash, oneri_kaynak, unload_model
 from ..guards import film_arg, get_project_dir, gpu_coordinator, validate_slug
 from ..runner import runner
 
+import _akis_sayfa  # skill module  # isort: skip
 import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
 import _hazirlik  # skill module  # isort: skip
 import _sahne_zengin  # skill module  # isort: skip
 import _sosyal_profil  # skill module  # isort: skip
 
 router = APIRouter(tags=["story"])
+logger = logging.getLogger(__name__)
 MODEL_TIMEOUT_SN = 300.0
 SCENARIO_TIMEOUT_SN = 1200.0  # one model call per scene
 # skill exit codes -> HTTP status (2 bad request, 3 model offline, 4 unreadable model answer)
@@ -70,6 +73,14 @@ class PlanImportRequest(BaseModel):
 class ImportRequest(BaseModel):
     yaz: bool = False
     yeniden: bool = False
+
+
+async def _kilit_temizle(slug: str) -> None:
+    """Onay yazildiktan sonra yapilan adimlarin acik kilidini siler; en iyi gayret, onayi bozmaz."""
+    try:
+        await asyncio.to_thread(_akis_sayfa.kilit_temizle, get_project_dir(slug))
+    except Exception:
+        logger.warning("Akis kilit temizligi basarisiz (%s)", slug, exc_info=True)
 
 
 async def _hikaye(
@@ -187,6 +198,7 @@ async def put_synopsis(slug: str, body: SaveRequest) -> dict[str, Any]:
 async def approve_synopsis(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
     await _hikaye(["onayla", film_arg(slug), "sinopsis", "--not", body.not_, "--json"])
+    await _kilit_temizle(slug)
     return await _state(slug)
 
 
@@ -288,6 +300,7 @@ async def put_scenario(slug: str, body: SaveScenesRequest) -> dict[str, Any]:
 async def approve_scenario(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
     await _hikaye(["onayla", film_arg(slug), "senaryo", "--not", body.not_, "--json"])
+    await _kilit_temizle(slug)
     return await _state(slug)
 
 

@@ -1,6 +1,7 @@
 """GET /projects/{slug}/akis-sayfa ve PUT /projects/{slug}/akis-kilit: tek sayfa akis, yumusak sira kilidi."""
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 
@@ -8,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gui.backend.app import app
+from gui.backend.routes import story
 from gui.backend.tests.film_root import ROOT, SCRIPTS
 
 client = TestClient(app)
@@ -112,3 +114,111 @@ def test_adim_null_hepsini_acar_sert_kapi_haric(slug):
             assert a["kilit"] == "sirali"
         elif a["durum"] in ("sirada", "eskimis"):
             assert a["kilit"] == "acik"
+
+
+# --- kilit temizligi: onay uclari ve temizleme ucu ---
+KILIT = "00_brief/akis_kilit.json"
+
+
+def _kilitli_adimlar(film):
+    p = film / KILIT
+    return json.loads(p.read_text(encoding="utf-8"))["acik_adimlar"] if p.is_file() else None
+
+
+def _kilit_ac(slug, adim):
+    r = client.put(f"/api/projects/{slug}/akis-kilit", json={"adim": adim, "acik": True, "neden": "deneme"})
+    assert r.status_code == 200
+    assert adim in _kilitli_adimlar(ROOT / slug)
+
+
+def _temel_doldur(slug):
+    """'temel' adimini tamamlar (ilk adim: tek yapilabilir 'yapildi')."""
+    (ROOT / slug / "00_brief" / "brief.md").write_text(
+        "# Brief\n\n- Amac: test\n- Sure hedefi: 10 sn\n- Platform ve en-boy orani: YouTube 16:9\n", encoding="utf-8")
+
+
+def test_akis_onay_yapilan_adimin_kilidini_temizler(slug):
+    _kilit_ac(slug, "temel")
+    _temel_doldur(slug)
+    r = client.post(f"/api/projects/{slug}/akis/onay", json={"adim": "gorsel_kurallar", "not_": "tamam"})
+    assert r.status_code == 200
+    assert "temel" not in _kilitli_adimlar(ROOT / slug)
+
+
+@pytest.mark.parametrize("uc,adim", [("sinopsis", "sinopsis"), ("senaryo", "senaryo")])
+def test_story_onay_temizlemeyi_cagirir(slug, monkeypatch, uc, adim):
+    cagrilar = []
+
+    async def sahte_hikaye(args, *a, **k):
+        return {}
+
+    async def sahte_state(s):
+        return {"ok": True}
+
+    monkeypatch.setattr(story, "_hikaye", sahte_hikaye)
+    monkeypatch.setattr(story, "_state", sahte_state)
+    monkeypatch.setattr(story._akis_sayfa, "kilit_temizle", lambda film: cagrilar.append(film) or True)
+    r = client.post(f"/api/projects/{slug}/story/{uc}/approve", json={"not": "ok"})
+    assert r.status_code == 200
+    assert r.json() == {"ok": True}
+    assert [c.resolve() for c in cagrilar] == [(ROOT / slug).resolve()]
+
+
+def test_story_onay_temizleme_hatasi_onayi_bozmaz(slug, monkeypatch, caplog):
+    async def sahte_hikaye(args, *a, **k):
+        return {}
+
+    async def sahte_state(s):
+        return {"ok": True}
+
+    def patla(film):
+        raise OSError("disk")
+
+    monkeypatch.setattr(story, "_hikaye", sahte_hikaye)
+    monkeypatch.setattr(story, "_state", sahte_state)
+    monkeypatch.setattr(story._akis_sayfa, "kilit_temizle", patla)
+    with caplog.at_level("WARNING"):
+        r = client.post(f"/api/projects/{slug}/story/senaryo/approve", json={"not": "ok"})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert any("kilit" in m.lower() for m in caplog.messages)
+
+
+def test_story_onay_basarisizsa_temizlenmez(slug, monkeypatch):
+    from fastapi import HTTPException
+
+    cagrilar = []
+
+    async def patlayan(args, *a, **k):
+        raise HTTPException(status_code=422, detail="x")
+
+    monkeypatch.setattr(story, "_hikaye", patlayan)
+    monkeypatch.setattr(story._akis_sayfa, "kilit_temizle", lambda film: cagrilar.append(film))
+    assert client.post(f"/api/projects/{slug}/story/senaryo/approve", json={"not": "ok"}).status_code == 422
+    assert cagrilar == []
+
+
+def test_temizle_ucu_yapilan_adimi_temizler(slug):
+    _kilit_ac(slug, "temel")
+    _temel_doldur(slug)  # dogrudan dosyaya yazilir: temizleme tetiklenmez
+    assert "temel" in _kilitli_adimlar(ROOT / slug)
+    r = client.post(f"/api/projects/{slug}/akis-kilit/temizle")
+    assert r.status_code == 200 and "adimlar" in r.json()
+    assert "temel" not in _kilitli_adimlar(ROOT / slug)
+    assert client.post(f"/api/projects/{slug}/akis-kilit/temizle").status_code == 200  # idempotent
+
+
+def test_temizle_ucu_yapilmamis_adima_dokunmaz(slug):
+    _kilit_ac(slug, "gorsel_kurallar")
+    assert client.post(f"/api/projects/{slug}/akis-kilit/temizle").status_code == 200
+    assert "gorsel_kurallar" in _kilitli_adimlar(ROOT / slug)
+
+
+def test_temizle_ucu_kilit_dosyasi_yokken_dosya_olusturmaz(slug):
+    film = ROOT / slug
+    assert not (film / KILIT).exists()
+    assert client.post(f"/api/projects/{slug}/akis-kilit/temizle").status_code == 200
+    assert not (film / KILIT).exists()
+
+
+def test_temizle_ucu_bilinmeyen_slug_404():
+    assert client.post("/api/projects/yok-boyle-film/akis-kilit/temizle").status_code == 404

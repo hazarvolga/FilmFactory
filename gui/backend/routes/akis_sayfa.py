@@ -1,5 +1,5 @@
 """Akis tek sayfa: 4 gorunur durum (yapildi, bekleniyor, eskimis, sirada) ve yumusak sira kilidi.
-GET salt okunurdur; yalniz PUT akis-kilit 00_brief/akis_kilit.json yazar."""
+GET salt okunurdur; yalniz PUT akis-kilit ve POST akis-kilit/temizle 00_brief/akis_kilit.json yazar."""
 
 from __future__ import annotations
 
@@ -39,4 +39,13 @@ async def put_akis_kilit(slug: str, body: KilitRequest) -> dict[str, Any]:
         await asyncio.to_thread(_akis_sayfa.kilit_yaz, film, body.adim, body.acik, body.neden)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await asyncio.to_thread(_akis_sayfa.hesapla_sayfa, film)
+
+
+@router.post("/projects/{slug}/akis-kilit/temizle")
+async def post_akis_kilit_temizle(slug: str) -> dict[str, Any]:
+    """Yapilmis adimlarin acik kilidini siler (idempotent; kilit dosyasi yoksa olusturmaz)."""
+    validate_slug(slug)
+    film = get_project_dir(slug)
+    await asyncio.to_thread(_akis_sayfa.kilit_temizle, film)
     return await asyncio.to_thread(_akis_sayfa.hesapla_sayfa, film)
