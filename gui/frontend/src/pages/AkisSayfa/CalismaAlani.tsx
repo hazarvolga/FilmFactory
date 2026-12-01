@@ -22,6 +22,8 @@ interface Props {
   onSaved: () => void;
   onOnaylandi: () => void;
   onYenile: () => void;
+  /** Gömülü formda kaydedilmemiş değişiklik (onay kutusu kilitlenir). */
+  kirli: boolean;
   projectState: ProjectState | null;
   telemetry: TelemetryData | null;
   onJobStarted?: (jobId: string) => void;
@@ -52,13 +54,13 @@ function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile }: SeritPr
  * Çalışma alanı. Hazırlık adımında: durum şeridi, tek satır özet, onay kutusu ve gömülü araç.
  * Üretim adımında: o adımın ekranı (kilit/onay şeridi yok); hazırlık örnekleri gizli bağlı kalır.
  */
-export function CalismaAlani({ slug, adim: secili, simdi, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile, projectState, telemetry, onJobStarted }: Props) {
+export function CalismaAlani({ slug, adim: secili, simdi, onKilitAc, onKilitKapat, notify, refreshTick, onKirli, onPilotChanged, onSaved, onOnaylandi, onYenile, kirli, projectState, telemetry, onJobStarted }: Props) {
   const adim = secili.hazirlik ?? null;
   return (
     <main className="akis-calisma">
       {adim && <DurumSeridi adim={adim} simdi={simdi} onKilitAc={onKilitAc} onKilitKapat={onKilitKapat} onYenile={onYenile} />}
       {adim?.ozet && <p className="akis-ozet">{adim.ozet}</p>}
-      {adim && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={slug} adim={adim} simdi={simdi} onOnaylandi={onOnaylandi} onYenile={onYenile} />}
+      {adim && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={slug} adim={adim} simdi={simdi} kirli={kirli} onOnaylandi={onOnaylandi} onYenile={onYenile} />}
       {/* key yok: gizli bağlı BriefView örnekleri adım değişince yeniden bağlanmaz; hata yalnız `sifirla` ile temizlenir. */}
       <AkisHataSiniri sifirla={adim?.id ?? null}>
         <AdimIcerigi slug={slug} adim={adim} notify={notify} refreshTick={refreshTick}

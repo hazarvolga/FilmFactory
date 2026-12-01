@@ -7,10 +7,10 @@ import { AkisSayfaGorunumu } from './index';
 const { baglanma } = vi.hoisted(() => ({ baglanma: {} as Record<string, number> }));
 vi.mock('../../components/BriefView', async () => {
   const { createElement, useEffect, useState } = await import('react');
-  return { BriefView: ({ mode }: { mode: string }) => {
+  return { BriefView: ({ mode, onKirli }: { mode: string; onKirli?: (k: boolean) => void }) => {
     const [metin, setMetin] = useState('');
     useEffect(() => { baglanma[mode] = (baglanma[mode] ?? 0) + 1; }, [mode]);
-    return createElement('input', { 'aria-label': `taslak-${mode}`, value: metin, onChange: (e: { target: { value: string } }) => setMetin(e.target.value) });
+    return createElement('input', { 'aria-label': `taslak-${mode}`, value: metin, onChange: (e: { target: { value: string } }) => { setMetin(e.target.value); onKirli?.(true); } });
   } };
 });
 vi.mock('../../components/KurguView', async () => {
@@ -112,5 +112,22 @@ describe('Adım seçimi → adres', () => {
     await waitFor(() => expect(seciliAd()).toMatch(/Ad temel/));
     expect(screen.getByLabelText('taslak-brief')).toHaveValue('yarım');
     expect(baglanma.brief).toBe(1);
+  });
+});
+
+describe('Kaydedilmemiş gömülü form onayı kilitler', () => {
+  it('formda yazılınca "Onayla" kilitlenir ve neden yazılır', async () => {
+    const onayli = { ...SAYFA, simdi: 'gorsel_kurallar',
+      adimlar: [adim('temel', 'yapildi', 'brief'), { ...adim('gorsel_kurallar', 'bekleniyor', 'mimari'), onay: true }] };
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const govde = String(input).endsWith('/akis-sayfa') ? onayli : {};
+      return { ok: true, status: 200, statusText: '', text: async () => JSON.stringify(govde) } as Response;
+    }));
+    ciz('akis2');
+    await menu();
+    expect(screen.getByRole('button', { name: 'Onayla' })).toBeEnabled();
+    await userEvent.type(await screen.findByLabelText('taslak-mimari'), 'x');
+    expect(screen.getByRole('button', { name: 'Onayla' })).toBeDisabled();
+    expect(screen.getByTestId('onay-kirli')).toBeInTheDocument();
   });
 });

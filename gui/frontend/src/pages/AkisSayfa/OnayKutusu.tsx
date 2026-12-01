@@ -11,12 +11,15 @@ interface Props {
   onOnaylandi: () => void;
   /** GPU meşgul bandındaki "Yenile" için; yalnız tıklamayla çağrılır. */
   onYenile?: () => void;
+  /** Gömülü formda kaydedilmemiş değişiklik: onay diskteki eski değeri onaylayacağı için kilitlenir. */
+  kirli?: boolean;
 }
 
 const ACIKLAMA: Record<string, string> = {
   gorsel_kurallar: 'Film için kilitli ton ve stil kuralları onaylanır; sonradan değişirse onay eskir.',
   senaryo: 'Sahne senaryosu yönetmen kararı olarak onaylanır; anlatım ya da sinopsis değişirse onay eskir.',
 };
+const SABLON_SORUSU = 'Kurallar hâlâ şablon. Yine de onaylansın mı?';
 const GENEL_HATA = 'Onay kaydedilemedi. Lütfen tekrar deneyin.';
 const GERI_AL_HATA = 'Onay geri alınamadı. Lütfen tekrar deneyin.';
 
@@ -26,7 +29,7 @@ function hataMetni(e: unknown, genel = GENEL_HATA): string {
 }
 
 /** Yönetmen kararı kutusu: neyi onayladığınız, görünür not, "not yok" uyarısı; onay yalnız tıklamayla. */
-export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile }: Props) {
+export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, kirli = false }: Props) {
   const [not, setNot] = useState('');
   const [calisiyor, setCalisiyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
@@ -40,7 +43,8 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile }: 
   const onayli = adim.durum === 'yapildi' && !yeniden;
 
   const onayla = async () => {
-    if (surer.current || sirada) return;
+    if (surer.current || sirada || kirli) return;
+    if (/şablon/i.test(adim.ozet) && !window.confirm(SABLON_SORUSU)) return;
     surer.current = true;
     setCalisiyor(true);
     setHata(null);
@@ -105,7 +109,8 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile }: 
       {mesgul && <BusyBandi {...mesgul} onYenile={() => onYenile?.()} />}
       {hata && <p className="akis-hata" role="alert">{hata}</p>}
       <div className="akis-onay-eylem">
-        <button type="button" className="akis-dugme akis-dugme-ana" disabled={calisiyor || sirada} onClick={() => { void onayla(); }}>Onayla</button>
+        <button type="button" className="akis-dugme akis-dugme-ana" disabled={calisiyor || sirada || kirli} onClick={() => { void onayla(); }}>Onayla</button>
+        {kirli && <span className="akis-onay-uyari" role="status" data-testid="onay-kirli">Önce kaydedin: ekrandaki değişiklikler henüz yazılmadı, onay eski değeri onaylardı.</span>}
         {sirada && <span className="akis-not">{simdi ? `Önce: ${simdi.ad}` : 'Önce sıradaki adımı tamamlayın'}</span>}
       </div>
       </>)}

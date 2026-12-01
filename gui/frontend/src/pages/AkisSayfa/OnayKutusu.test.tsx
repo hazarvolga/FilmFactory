@@ -212,3 +212,34 @@ describe('OnayKutusu', () => {
     });
   });
 });
+
+// Eski sekme rehber şeridinden (RehberSeridi) taşınan iki koruma.
+describe('OnayKutusu: kaydedilmemiş form ve şablon kural korumaları', () => {
+  it('gömülü formda kaydedilmemiş değişiklik varken onay kilitlenir ve neden yazılır', async () => {
+    const f = stub();
+    const { rerender } = render(<OnayKutusu slug="f" adim={adim('gorsel_kurallar')} kirli onOnaylandi={() => undefined} />);
+    expect(screen.getByTestId('onay-kirli')).toHaveTextContent('Önce kaydedin');
+    const dugme = screen.getByRole('button', { name: 'Onayla' });
+    expect(dugme).toBeDisabled();
+    await userEvent.click(dugme);
+    expect(f).not.toHaveBeenCalled();
+    rerender(<OnayKutusu slug="f" adim={adim('gorsel_kurallar')} kirli={false} onOnaylandi={() => undefined} />);
+    expect(screen.queryByTestId('onay-kirli')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Onayla' })).toBeEnabled();
+  });
+
+  it('özet "şablon" diyorsa onay sorulur; vazgeçilirse istek gitmez, kabul edilirse gider', async () => {
+    const f = stub();
+    const soru = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      render(<OnayKutusu slug="f" adim={adim('gorsel_kurallar', 'bekleniyor', { ozet: 'Kurallar şablon' })} onOnaylandi={() => undefined} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      expect(soru).toHaveBeenCalledWith('Kurallar hâlâ şablon. Yine de onaylansın mı?');
+      expect(f).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      await waitFor(() => expect(f).toHaveBeenCalledTimes(1));
+    } finally {
+      soru.mockRestore();
+    }
+  });
+});

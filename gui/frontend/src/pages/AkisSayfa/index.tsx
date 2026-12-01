@@ -193,7 +193,7 @@ export function AkisSayfaGorunumu({ slug, adres = VARSAYILAN_ADRES, onAdres, not
         )}
         {secimBekliyor ? <main className="akis-calisma"><p role="status">Yükleniyor…</p></main> : (
           <CalismaAlani slug={slug} adim={adim} simdi={simdi} onKilitAc={kilitAc} onKilitKapat={kilitKapat}
-            notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }}
+            notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={kaydedildi} onOnaylandi={onaylandi} onYenile={() => { void yenile(); }} kirli={kirli}
             projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} />)}
       </div>
       {yonlendirme && <YonlendirmeSeridi {...yonlendirme} onGeriDon={sec} />}
