@@ -38,7 +38,8 @@ interface Props {
   /** Elle tür seçimi sonrası yeni değer. */
   onAnlatimTur?: (t: AnlatimTur) => void;
   /** Anlatım diske yazıldı: üst bileşen türü yeniden okusun. */
-  onAnlatimKaydedildi?: () => void;
+  /** Anlatım diske yazıldı; `metin` kaydedilen değerdir (üst bileşen kirli sayımını buna göre tutar). */
+  onAnlatimKaydedildi?: (metin: string) => void;
   /** false: hikâye kartının Anlatım sekmesi içinde (kart başlığı ve çerçeve yok). */
   chrome?: boolean;
   /** Gösterim bölgesi (ülke kodları, virgülle): Temel Bilgiler sekmesinde düzenlenir. Verilmezse alan gösterilmez. */
@@ -161,7 +162,7 @@ export function BriefForm({
       kayitli.current = metin;
       setGecici(null);
       setKaydedilen({ metin, zaman: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) });
-      onAnlatimKaydedildi?.();
+      onAnlatimKaydedildi?.(metin);
     } catch {
       setGecici({ metin, mesaj: 'Kaydedilemedi' });
     } finally {
@@ -196,6 +197,7 @@ export function BriefForm({
         method: 'POST', body: JSON.stringify({ cumle: anlatim, kaydet: true }),
       });
       kayitli.current = anlatim;
+      onAnlatimKaydedildi?.(anlatim);
       const fills: Record<number, string> = {};
       for (const r of rows) {
         const v = res.fields[DRAFT_KEY[r.key] || r.key];

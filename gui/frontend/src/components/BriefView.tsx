@@ -77,10 +77,15 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   const [sosyalDurum, setSosyalDurum] = useState<{ metin: string; uyari: boolean }>({ metin: '', uyari: false });
   const sonHikayeImza = useRef<string | null>(null);
   const [saved, setSaved] = useState({ brief: '', territory: 'TR', h3: false, cont: '{}', anlatim: '' });
-  const dirtyRef = useRef({ brief: false, cont: false });
+  const dirtyRef = useRef({ brief: false, briefAlanlari: false, anlatim: false, cont: false });
   const lastSlug = useRef(slug);
+  // Boş anlatım diske yazılmaz (BriefForm), bu yüzden silinmiş metin kirli sayılmaz; yoksa onay sonsuza dek kilitli kalırdı.
+  const anlatimKirli = anlatim !== saved.anlatim && anlatim.trim() !== '';
+  const briefAlanlariKirli = briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3;
   dirtyRef.current = {
-    brief: briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3,
+    brief: briefAlanlariKirli || anlatimKirli,
+    briefAlanlari: briefAlanlariKirli,
+    anlatim: anlatimKirli,
     cont: continuityText !== saved.cont,
   };
 
@@ -99,12 +104,12 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
         const cont = JSON.stringify(c.continuity || {}, null, 2);
         const ter = (b.territory || ['TR']).join(', ');
         const loadedAnlatim = b.anlatim || '';
-        if (slugChanged || !dirtyRef.current.brief) {
+        if (slugChanged || !dirtyRef.current.briefAlanlari) {
           setBriefMd(b.brief_md);
           setTerritoryText(ter);
           setH3Accepted(b.h3_lisans_kabul);
-          setAnlatim(loadedAnlatim);
         }
+        if (slugChanged || !dirtyRef.current.anlatim) setAnlatim(loadedAnlatim);
         setBriefErr(b.brief_gate_error);
         setH3Err(b.h3_gate_error);
         setH3Gerekli(b.h3_gerekli ?? true);
@@ -116,11 +121,11 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
           setContinuityText(cont);
         }
         setSaved((prev) => ({
-          brief: slugChanged || !dirtyRef.current.brief ? b.brief_md : prev.brief,
-          territory: slugChanged || !dirtyRef.current.brief ? ter : prev.territory,
-          h3: slugChanged || !dirtyRef.current.brief ? b.h3_lisans_kabul : prev.h3,
+          brief: slugChanged || !dirtyRef.current.briefAlanlari ? b.brief_md : prev.brief,
+          territory: slugChanged || !dirtyRef.current.briefAlanlari ? ter : prev.territory,
+          h3: slugChanged || !dirtyRef.current.briefAlanlari ? b.h3_lisans_kabul : prev.h3,
           cont: slugChanged || !dirtyRef.current.cont ? cont : prev.cont,
-          anlatim: slugChanged || !dirtyRef.current.brief ? loadedAnlatim : prev.anlatim,
+          anlatim: slugChanged || !dirtyRef.current.anlatim ? loadedAnlatim : prev.anlatim,
         }));
       })
       .catch((err) => notify(String(err.message || err)));
@@ -237,7 +242,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   const aspectPending = Boolean(wantedAspect && projectAspect && wantedAspect !== projectAspect);
   const briefDirty = briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3 || aspectPending;
   const contDirty = continuityText !== saved.cont;
-  const kirliMi = briefDirty || contDirty;
+  const kirliMi = briefDirty || contDirty || anlatimKirli;
   useEffect(() => { onKirli?.(kirliMi); }, [kirliMi]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onKirli?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -321,7 +326,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
       onOneriKaynak={(k) => { setOneriKaynak(k); setSenaryoHash(k.hash); }}
       anlatimTur={storyMeta?.anlatim_tur ?? null}
       onAnlatimTur={(t) => { setStoryMeta((m) => (m ? { ...m, anlatim_tur: t } : m)); onPilotChanged?.(); }}
-      onAnlatimKaydedildi={() => {
+      onAnlatimKaydedildi={(metin) => {
+        setSaved((p) => ({ ...p, anlatim: metin }));
         void apiFetch<Story>(`/api/projects/${slug}/story`).then(setStoryMeta).catch(() => undefined);
         onPilotChanged?.();
       }}
