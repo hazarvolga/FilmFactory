@@ -79,7 +79,9 @@ describe('Eski sunucu yükü (sonraki_ekran yok)', () => {
     render(<AkisSayfaGorunumu slug="f" />);
     const nav = await menu();
     expect(within(nav).getAllByRole('button')).toHaveLength(16);
-    expect(within(screen.getByTestId('akis-aksiyon')).queryByRole('button', { name: /Niyet ve storyboard/ })).toBeNull();
+    // simdi=null: açılış üretim adımıdır, alt eylem üç kolonun tek eylemidir (eski çubuk yok).
+    const cubuk = screen.queryByTestId('akis-aksiyon') ?? screen.getByTestId('akis-adim-eylemi');
+    expect(within(cubuk).queryByRole('button', { name: /Niyet ve storyboard/ })).toBeNull();
   });
 });
 
@@ -921,9 +923,12 @@ describe('Üretim adımları tek sayfada', () => {
     expect(await seciliAd()).toHaveTextContent('Niyet & Storyboard');
     expect(screen.getByTestId('akis-baslik')).toHaveTextContent('adım 9/16');
     expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
-    expect(within(cubuk).getByRole('button', { name: /İleri: Müzik/ })).toBeInTheDocument();
-    expect(within(cubuk).getByRole('button', { name: /Şimdiki adıma dön: Ton ve stil/ })).toBeInTheDocument();
-    await userEvent.click(within(cubuk).getByRole('button', { name: /Geri: Kapılar/ }));
+    // Üretim adımında tek alt eylem üç kolon kabuğundadır: aynı Geri / dön / ileri davranışı.
+    const eylem = screen.getByTestId('akis-adim-eylemi');
+    expect(screen.queryByTestId('akis-aksiyon')).toBeNull();
+    expect(within(eylem).getByRole('button', { name: 'Devam → Müzik' })).toBeEnabled();
+    expect(within(eylem).getByRole('button', { name: /Şimdiki adıma dön: Ton ve stil/ })).toBeInTheDocument();
+    await userEvent.click(within(eylem).getByRole('button', { name: /Geri: Kapılar/ }));
     expect(await seciliAd()).toHaveTextContent('Kapılar');
   });
 
@@ -976,7 +981,8 @@ describe('Üretim adımları tek sayfada', () => {
     expect(degistirenler(f)).toHaveLength(0);
     await userEvent.click(within(eylem).getByRole('button', { name: '← Geri: Ses & Miks' }));
     expect(await seciliAd()).toHaveTextContent('Ses & Miks');
-    expect(screen.getByTestId('akis-aksiyon')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Ses & Miks: bu adımın işi' })).toBeInTheDocument();
+    expect(screen.queryByTestId('akis-aksiyon')).toBeNull();
   });
 
   it('plan çekmecesi Çekim sol kolonundan açılır: yerel modal, Esc odağı geri verir, "Çekim\'de seç" seçimi yazar ve iş başlatmaz', async () => {
@@ -1042,6 +1048,17 @@ describe('Üretim adımları tek sayfada', () => {
       await waitFor(() => expect(document.activeElement).not.toBe(document.body));
     });
 
+    it.each([['Niyet & Storyboard'], ['Müzik'], ['Ses & Miks'], ['Dailies'], ['Kurgu'], ['4K Master'], ['Lisans']])(
+      '%s adımında plan seçiciden çekmece açılır, hiçbir yazma isteği gitmez', async (ad) => {
+        dialogSahtesiKur();
+        const f = stub(govde);
+        render(<AkisSayfaGorunumu slug="f" />);
+        await userEvent.click(within(await menu()).getByRole('button', { name: new RegExp(`^${ad.replace('&', '\\&')}`) }));
+        await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Plan aç' }), 'sc01_sh02');
+        expect(await screen.findByRole('dialog', { name: /Plan sc01_sh02/ })).toBeInTheDocument();
+        expect(degistirenler(f)).toHaveLength(0);
+      });
+
     it('rehber bitmişken Çekim\'in alt eyleminde "Sıradaki adıma dön"', async () => {
       const HEPSI_ = { ...SAYFA, simdi: null, yapilan: 8, adimlar: SAYFA.adimlar.map((a) => ({ ...a, durum: 'yapildi', onay: false })) };
       stub((url) => (url.endsWith('/akis-sayfa') || !url.includes('/projects/f/') ? { govde: HEPSI_ } : govde(url)));
@@ -1078,7 +1095,8 @@ describe('Başlık, alt çubuk ve üst çubuk 16 adımı kapsar', () => {
     .map((id, index) => ({ id, index, name: id, status: durumlar[id] ?? 'BEKLIYOR', meta: `${id} meta` }));
   const stateOf = (durumlar: Record<string, string>) => ({ title: 'Deniz Filmi', aspect: '2.39:1', fps: 24, gui_stages: evreler(durumlar) }) as never;
   const baslik = () => screen.getByTestId('akis-baslik');
-  const cubuk = () => screen.getByTestId('akis-aksiyon');
+  // Hazırlıkta eski alt çubuk, üretimde üç kolonun tek alt eylemi: Geri / dön davranışı ikisinde aynı.
+  const cubuk = () => screen.queryByTestId('akis-aksiyon') ?? screen.getByTestId('akis-adim-eylemi');
 
   it('üretim adımında başlık "<ad> · <özet> · <etiket> · adım n/16" taşır; durum bilinmiyorsa etiket yoktur', async () => {
     stub();
@@ -1102,7 +1120,7 @@ describe('Başlık, alt çubuk ve üst çubuk 16 adımı kapsar', () => {
     await userEvent.click(within(await menu()).getByRole('button', { name: /Kapılar/ }));
     await userEvent.click(within(cubuk()).getByRole('button', { name: /İleri: Niyet & Storyboard/ }));
     expect(baslik()).toHaveTextContent('adım 9/16');
-    await userEvent.click(within(cubuk()).getByRole('button', { name: /Geri: Kapılar/ }));
+    await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: /Geri: Kapılar/ }));
     expect(baslik()).toHaveTextContent('Kapılar');
     expect(baslik()).toHaveTextContent('adım 8/16');
   });

@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { URETIM_SEKMELERI } from '../../adimModeli';
+import type { KolonBaglami, KolonSatiri } from '../kolonTipleri';
+import type { KolonVerisi } from '../useKolonVerisi';
+import { KOLON_TANIMLARI } from './index';
+import { kurguKolonlari } from './kurgu';
+import { masterKolonlari } from './master';
+import { muzikKolonlari } from './muzik';
+import { sesKolonlari } from './ses';
+import { storyboardKolonlari } from './storyboard';
+import { teslimKolonlari } from './teslim';
+
+const B = (ileri: string | null): KolonBaglami => ({ ileri: ileri ? { id: `uretim:${ileri}`, ad: ileri } : null, hatalar: {} });
+const bul = (satirlar: KolonSatiri[], id: string) => satirlar.find((s) => s.id === id);
+const v = (x: object) => x as unknown as KolonVerisi;
+
+describe('KOLON_TANIMLARI', () => {
+  it('8 üretim sekmesinin hepsini içerir (Müzik dahil); her kayıt plan listesini okur (çekmece her ekrandan)', () => {
+    for (const s of URETIM_SEKMELERI) {
+      expect(KOLON_TANIMLARI[s.id], s.id).toBeDefined();
+      expect(KOLON_TANIMLARI[s.id]?.kaynaklar).toContain('storyboard');
+    }
+  });
+
+  it('veri yokken hiçbir tanım çökmez ve eylem kapanmaz (bilinmeyen veri engel değil)', () => {
+    for (const s of URETIM_SEKMELERI) {
+      const t = KOLON_TANIMLARI[s.id]?.tanim({}, B('x'));
+      expect(t?.eylem.devreDisi, s.id).toBe(false);
+      expect(t?.sol.bos.length, s.id).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('storyboardKolonlari', () => {
+  it('tahta yoksa sağda "Tahta yok" eksik; plan sayısı ve toplam süre', () => {
+    const t = storyboardKolonlari(v({ storyboard: { shots: [{ id: 'a', duration_s: 4 }, { id: 'b', duration_s: 6 }], boards: [], animatics: [] } }), B('besteci'));
+    expect(bul(t.sag.satirlar, 'tahta')).toMatchObject({ deger: 'Tahta yok', durum: 'eksik' });
+    expect(bul(t.sag.satirlar, 'plan')).toMatchObject({ deger: '2 plan · 10 sn' });
+    expect(t.eylem).toMatchObject({ metin: 'Devam → Müzik', hedefId: 'uretim:besteci', devreDisi: false });
+  });
+
+  it('niyet bayat plan sağda uyarı ve çekmeceye açılır; Look DNA kilitli değilse solda uyarı', () => {
+    const t = storyboardKolonlari(v({
+      storyboard: { shots: [{ id: 'a' }], boards: [{ name: 'b' }], continuity_options: { characters: ['x'], locations: [], objects: [] } },
+      intent: { shots: [{ id: 'a', state: 'bayat' }] }, lookDna: { var: true, kilitli: false, uyarilar: [] },
+    }), B('besteci'));
+    expect(bul(t.sag.satirlar, 'niyet:a')).toMatchObject({ durum: 'uyari', planId: 'a' });
+    expect(bul(t.sol.satirlar, 'look')).toMatchObject({ durum: 'uyari' });
+    expect(bul(t.sol.satirlar, 'kimlik:mekan')).toMatchObject({ durum: 'eksik' });
+  });
+});
+
+describe('muzikKolonlari', () => {
+  it('MX_tam yoksa sağda eksik; seçili cue sayısı; müzik modu izlenmiyor', () => {
+    const t = muzikKolonlari(v({ music: { mx_tam_rel: null, cues: [{ id: 'c1', secili: 'x', maket: null }, { id: 'c2', secili: null, maket: 'm' }] } }), B('ses'));
+    expect(bul(t.sag.satirlar, 'mx')).toMatchObject({ durum: 'eksik' });
+    expect(bul(t.sag.satirlar, 'cue')).toMatchObject({ deger: '1/2 cue seçili' });
+    expect(bul(t.sol.satirlar, 'mod')).toMatchObject({ deger: 'izlenmiyor (müzik modu kaydı henüz yok)' });
+  });
+});
+
+describe('sesKolonlari', () => {
+  it('son miks yoksa sağda eksik; VO dosyaları solda', () => {
+    const t = sesKolonlari(v({ audio: { latest_mix_rel: null, vo_files: [{ name: 'vo1' }], sfx_items: [] }, music: { mx_tam_rel: 'mx.wav' } }), B('cekim'));
+    expect(bul(t.sag.satirlar, 'miks')).toMatchObject({ durum: 'eksik' });
+    expect(bul(t.sol.satirlar, 'vo')).toMatchObject({ deger: '1 dosya', durum: 'ok' });
+    expect(bul(t.sol.satirlar, 'mx')).toMatchObject({ durum: 'ok' });
+  });
+});
+
+describe('kurguKolonlari', () => {
+  it('klip yoksa eylem devre dışı "Kurguda klip yok"; okunamadıysa kapanmaz', () => {
+    const t = kurguKolonlari(v({ edit: { edit_json: { klipler: [] }, exports: [] } }), B('master'));
+    expect(t.eylem).toMatchObject({ devreDisi: true, neden: 'Kurguda klip yok' });
+    expect(kurguKolonlari({}, { ...B('master'), hatalar: { edit: 'x' } }).eylem.devreDisi).toBe(false);
+  });
+
+  it('sağ: klip sayısı, süre ve son çıktının miks durumu', () => {
+    const t = kurguKolonlari(v({ edit: { edit_json: { klipler: [{ shot: 'a', giris: 0, cikis: 2.5 }, { shot: 'b', giris: 1, cikis: 3 }] },
+      exports: [{ name: 'eski.mp4', mtime: 1, miks_durum: 'tamam' }, { name: 'son.mp4', mtime: 9, miks_durum: 'bayat' }] } }), B('master'));
+    expect(bul(t.sag.satirlar, 'klip')).toMatchObject({ deger: '2 klip · 4.5 sn' });
+    expect(bul(t.sag.satirlar, 'cikti')).toMatchObject({ etiket: 'son.mp4', durum: 'uyari' });
+  });
+});
+
+describe('masterKolonlari', () => {
+  it('master yoksa sağda eksik', () => {
+    const t = masterKolonlari(v({ master: { masters: [], clips_4k: [], target_lufs: -14 } }), B('lisans'));
+    expect(bul(t.sag.satirlar, 'master')).toMatchObject({ deger: 'Master yok', durum: 'eksik' });
+    expect(t.eylem.metin).toBe('Devam → 13 Teslim');
+  });
+});
+
+describe('teslimKolonlari', () => {
+  it('son adım: rapor yoksa devre dışı "Lisans raporu yok"; varsa "Film teslime hazır"; bölge sağda', () => {
+    const yok = teslimKolonlari(v({ master: { masters: [{ name: 'm.mov' }], license_report_exists: false } }), { ...B(null), bolge: ['TR', 'EU'] });
+    expect(yok.eylem).toMatchObject({ hedefId: null, devreDisi: true, neden: 'Lisans raporu yok' });
+    expect(bul(yok.sag.satirlar, 'bolge')).toMatchObject({ deger: 'TR, EU' });
+    const var_ = teslimKolonlari(v({ master: { masters: [], license_report_exists: true } }), B(null));
+    expect(var_.eylem).toMatchObject({ metin: 'Film teslime hazır', hedefId: null, devreDisi: false });
+  });
+});

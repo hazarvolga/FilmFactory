@@ -56,6 +56,13 @@ beforeEach(() => {
 });
 
 describe('UretimIcerigi', () => {
+  // İlk test: tembel ekran modülü henüz yüklenmemişken orta kolonun yedek metni görünür.
+  it('ekran yüklenirken "Yükleniyor…" durumu görünür', async () => {
+    render(<UretimIcerigi {...ORTAK} sekme="kurgu" />);
+    expect(screen.getAllByRole('status').some((d) => d.textContent === 'Yükleniyor…')).toBe(true);
+    expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
+  });
+
   it('cekim: üç bölge çizilir, ekran bugünkü prop\'lar + disSecim alır, yan kolonlar yalnız GET atar', async () => {
     kayit.CekimKuyrukView = [];
     const cekimSecimi = { planlar: ['sc01_sh01'], n: 3 };
@@ -75,22 +82,14 @@ describe('UretimIcerigi', () => {
     }
   });
 
-  it('dailies: üç bölge, alt eylem Kurgu\'ya; ses henüz tek kolon (G5 kapsamı)', async () => {
-    const { unmount } = render(<UretimIcerigi {...ORTAK} sekme="dailies" onSec={vi.fn()} ileri={{ id: 'uretim:kurgu', ad: 'Kurgu' }} />);
-    expect(await screen.findByTestId('arac-DailiesView')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Dailies: bu adımın işi' })).toContainElement(screen.getByTestId('arac-DailiesView'));
-    expect(await screen.findByRole('button', { name: /^Devam → 9 Kurgu/ })).toBeInTheDocument();
+  it.each(DURUMLAR)('%s: üç bölge çizilir, orta kolonda ekran, tek alt eylem', async (sekme, ad) => {
+    const { unmount } = render(<UretimIcerigi {...ORTAK} sekme={sekme} onSec={vi.fn()} ileri={{ id: 'uretim:x', ad: 'X' }} />);
+    const ekran = await screen.findByTestId(`arac-${ad}`);
+    expect(screen.getByRole('complementary', { name: 'Önceki adımdan gelen' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Sonraki adım bunu kullanacak: X' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /: bu adımın işi$/ })).toContainElement(ekran);
+    expect(screen.getAllByTestId('akis-adim-eylemi')).toHaveLength(1);
     unmount();
-    istekler.length = 0;
-    render(<UretimIcerigi {...ORTAK} sekme="ses" onSec={vi.fn()} />);
-    expect(await screen.findByTestId('arac-SesMiksView')).toBeInTheDocument();
-    expect(screen.queryByRole('complementary')).toBeNull();
-  });
-
-  it('ekran yüklenirken "Yükleniyor…" durumu görünür', async () => {
-    render(<UretimIcerigi {...ORTAK} sekme="kurgu" />);
-    expect(screen.getByRole('status')).toHaveTextContent('Yükleniyor…');
-    expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
   });
 
   it.each(DURUMLAR)('%s → %s, eski sekmeyle aynı prop\'larla', async (sekme, ad, beklenen) => {

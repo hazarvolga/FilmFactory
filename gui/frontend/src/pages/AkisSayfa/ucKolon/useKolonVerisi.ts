@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../../api';
+import type { LookDnaState } from '../../../lib/lookDna';
 import type {
   Approvals, AudioData, DailiesData, EditOverview, IntentOverview, MasterData, MusicData, PickupListesi, QueueData, StoryboardData,
 } from '../../../types';
 
-export type Kaynak = 'storyboard' | 'dailies' | 'approvals' | 'pickup' | 'edit' | 'music' | 'audio' | 'master' | 'queue' | 'intent';
+export type Kaynak = 'storyboard' | 'dailies' | 'approvals' | 'pickup' | 'edit' | 'music' | 'audio' | 'master' | 'queue' | 'intent' | 'lookDna';
 
 export interface KolonVerisi {
   storyboard?: StoryboardData;
@@ -17,12 +18,13 @@ export interface KolonVerisi {
   master?: MasterData;
   queue?: QueueData;
   intent?: IntentOverview;
+  lookDna?: LookDnaState;
 }
 
 /** Hata metinlerinde kaynak kimliği yerine görünen ad. */
 export const KAYNAK_ADLARI: Record<Kaynak, string> = {
   storyboard: 'plan listesi', dailies: 'dailies', approvals: 'onaylar', pickup: 'pickup kuyruğu', edit: 'kurgu',
-  music: 'müzik', audio: 'ses', master: 'master', queue: 'GPU kuyruğu', intent: 'niyet kartları',
+  music: 'müzik', audio: 'ses', master: 'master', queue: 'GPU kuyruğu', intent: 'niyet kartları', lookDna: 'Look DNA',
 };
 
 /** "plan listesi (ağ yok), kurgu (404)" biçiminde tek satır; hata yoksa null. */
@@ -52,6 +54,7 @@ function getir(k: Kaynak, s: string): Promise<unknown> {
     case 'master': return apiFetch<MasterData>(`/api/projects/${s}/master`);
     case 'intent': return apiFetch<IntentOverview>(`/api/projects/${s}/intent`);
     case 'queue': return apiFetch<QueueData>('/api/queue');
+    case 'lookDna': return apiFetch<LookDnaState>(`/api/projects/${s}/look-dna`);
     default: return Promise.reject(new Error(`bilinmeyen kaynak: ${String(k)}`));
   }
 }
