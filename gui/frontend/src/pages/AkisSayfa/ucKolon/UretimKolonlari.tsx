@@ -5,6 +5,8 @@ import { adimEtiketi } from './eylemler';
 import { KolonListesi } from './KolonListesi';
 import type { AdimBag, KolonBaglami } from './kolonTipleri';
 import type { UretimDurum } from '../../../lib/uretimDurum';
+import type { AdimDurumu } from '../onUcAdim/durumTipleri';
+import { durumSatiri } from './durumSatiri';
 import { KOLON_TANIMLARI, SEKME_ADIMI, type KolonTanimKaydi, type UretimAdimi } from './tanimlar';
 import { UcKolon } from './UcKolon';
 import { hataOzeti, useKolonVerisi } from './useKolonVerisi';
@@ -35,6 +37,8 @@ export interface UretimKolonlariProps {
   ust?: (planlar: string[]) => ReactNode;
   /** Sayfa düzeyi `uretim-durum` (doğrulanmış; yoksa null). */
   ud?: UretimDurum | null;
+  /** Adımın beş durumu: eskimişse nedeni (kapıya "Git"), izlenmiyorsa bunu söyleyen satır sol kolonun sonunda. */
+  durum?: AdimDurumu | null;
 }
 
 /** Üretim adımının kolon kaydı: 13 adım kimliği, yoksa eski sekme adı. */
@@ -47,7 +51,9 @@ function KolonluEkran({ kayit, p }: { kayit: KolonTanimKaydi; p: UretimKolonlari
   const { veri, yukleniyor, hatalar, yenile } = useKolonVerisi(p.slug, kayit.kaynaklar, p.refreshTick);
   const ileri = p.ileri ?? null;
   const baglam: KolonBaglami = { ileri, hatalar, bolge: p.bolge, asama: p.asama, slug: p.slug, ud: p.ud ?? null };
-  const tanim = kayit.tanim(veri, baglam);
+  const ham = kayit.tanim(veri, baglam);
+  const ek = durumSatiri(p.durum ?? null);
+  const tanim = ek ? { ...ham, sol: { ...ham.sol, satirlar: [...ham.sol.satirlar, ek] } } : ham;
   const planlar = (Array.isArray(veri.storyboard?.shots) ? veri.storyboard.shots : []).map((x) => x.id);
   const { onPlan, onSec, onCekimSecimi } = p;
   const planAc = onPlan ? (id: string, acan: HTMLElement | null) => onPlan(id, acan, planlar) : undefined;

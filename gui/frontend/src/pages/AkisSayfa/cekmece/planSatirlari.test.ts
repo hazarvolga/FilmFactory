@@ -20,7 +20,7 @@ const VERI: KolonVerisi = {
 describe('planSatirlari', () => {
   it('spec §11 sırası ve durumları', () => {
     const s = planSatirlari('sc01_sh01', VERI);
-    expect(s.map((x) => x.adimAd)).toEqual(['5 Storyboard', '6 Animatik', '7 Çekim', '8 Dailies', '9 Kurgu', 'Pickup', '10 Skor', '11 Ses & miks', '12 Master', '13 Teslim']);
+    expect(s.map((x) => x.adimAd)).toEqual(['5 Storyboard', '6 Animatik', 'KİLİT 1', '7 Çekim', '8 Dailies', '9 Kurgu', 'Pickup', 'KİLİT 2', '10 Skor', '11 Ses & miks', '12 Master', '13 Teslim']);
     const bul = (ad: string) => s.find((x) => x.adimAd === ad);
     expect(bul('5 Storyboard')?.durum).toBe('keyframe var · göz denetimi tamam · niyet onaylı');
     expect(bul('7 Çekim')?.durum).toBe('motor h3 · 3 take');
@@ -32,7 +32,10 @@ describe('planSatirlari', () => {
     expect(bul('10 Skor')?.izlenmiyor).toBe(true);
     expect(bul('7 Çekim')?.izlenmiyor).toBe(false);
     // "Git" hedefleri 13 adım kimliğidir: Animatik ve Skor iki ayrı adım (eskiden ikisi de uretim:besteci).
-    expect(s.map((x) => x.adim)).toEqual(['storyboard', 'animatik', 'cekim', 'dailies', 'kurgu', 'kurgu', 'skor', 'ses', 'master', 'teslim']);
+    expect(s.map((x) => x.adim)).toEqual(['storyboard', 'animatik', 'kilit-1', 'cekim', 'dailies', 'kurgu', 'kurgu', 'kilit-2', 'skor', 'ses', 'master', 'teslim']);
+    // Kapılar film bazında: satır yalnız kapıya götürür, plan durumu uydurmaz.
+    expect(bul('KİLİT 1')).toMatchObject({ izlenmiyor: true, durum: 'film bazında kilit; kapıda bakın' });
+    expect(bul('KİLİT 2')?.adim).toBe('kilit-2');
   });
 
   it('take ve kayıt yokken sade metinler', () => {

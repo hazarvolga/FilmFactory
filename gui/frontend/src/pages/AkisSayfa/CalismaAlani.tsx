@@ -94,7 +94,7 @@ export function CalismaAlani(p: Props) {
       </div>
       {uretim && (
         <UretimIcerigi slug={p.slug} sekme={uretim.sekme} adimId={secim.adim.id} refreshTick={p.refreshTick} notify={p.notify}
-          onJobStarted={p.onJobStarted} projectState={p.projectState} telemetry={p.telemetry} ud={p.ud} {...p.kolon} />
+          onJobStarted={p.onJobStarted} projectState={p.projectState} telemetry={p.telemetry} ud={p.ud} durum={p.durum} {...p.kolon} />
       )}
     </main>
   );

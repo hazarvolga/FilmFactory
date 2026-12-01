@@ -14,6 +14,10 @@ const IZLENMIYOR = 'plan bazında izlenmiyor';
 const GOZ: Record<string, string> = { ok: 'tamam', eksik: 'eksik', bayat: 'bayat' };
 const NIYET: Record<string, string> = { ok: 'onaylı', onaysiz: 'onaysız', eksik: 'eksik', yok: 'yok', bayat: 'bayat' };
 
+/** Kapılar film bazındadır (plan bazında kayıt yok): satır yalnız kapıya götürür. */
+const KAPI_DURUMU = 'film bazında kilit; kapıda bakın';
+const kapi = (adim: string, adimAd: string): PlanSatiri => ({ adim, adimAd, durum: KAPI_DURUMU, izlenmiyor: true });
+
 const izlenmeyen = (adim: string, adimAd: string): PlanSatiri => ({ adim, adimAd, durum: IZLENMIYOR, izlenmiyor: true });
 const satir = (adim: string, adimAd: string, durum: string): PlanSatiri => ({ adim, adimAd, durum, izlenmiyor: false });
 
@@ -43,7 +47,7 @@ function pickupDurumu(planId: string, v: KolonVerisi): string {
   return `${kayitlar.length} kayıt (${durumlar.join(', ')})`;
 }
 
-/** Bir planın her adımdaki yeri (spec §11 tablosu sırasıyla). Plan ne plan listesinde ne Dailies'te varsa boş. */
+/** Bir planın her adımdaki yeri (spec §11 tablosu sırasıyla; kapılar K1/K2'ye götürür). Plan ne plan listesinde ne Dailies'te varsa boş. */
 export function planSatirlari(planId: string, v: KolonVerisi): PlanSatiri[] {
   const plan = (Array.isArray(v.storyboard?.shots) ? v.storyboard.shots : []).find((s) => s.id === planId);
   const grup = (Array.isArray(v.dailies?.groups) ? v.dailies.groups : []).find((g) => g.shot_id === planId);
@@ -53,10 +57,12 @@ export function planSatirlari(planId: string, v: KolonVerisi): PlanSatiri[] {
   return [
     satir('storyboard', '5 Storyboard', storyboardDurumu(plan, v)),
     izlenmeyen('animatik', '6 Animatik'),
+    kapi('kilit-1', 'KİLİT 1'),
     satir('cekim', '7 Çekim', `motor ${plan?.engine || 'bilinmiyor'} · ${takeSayisi > 0 ? `${takeSayisi} take` : 'take yok'}`),
     satir('dailies', '8 Dailies', dailiesDurumu(grup)),
     satir('kurgu', '9 Kurgu', klipler.some((k) => k.shot === planId) ? 'kurguda' : 'kurguda değil'),
     satir('kurgu', 'Pickup', pickupDurumu(planId, v)),
+    kapi('kilit-2', 'KİLİT 2'),
     izlenmeyen('skor', '10 Skor'),
     izlenmeyen('ses', '11 Ses & miks'),
     izlenmeyen('master', '12 Master'),

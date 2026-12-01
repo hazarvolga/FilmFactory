@@ -1488,17 +1488,23 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     expect(yazanlar(f)).toEqual([]);
   });
 
-  it('uretim-durum varsa: K1 kilitli, K2 salt okunur panel (düğme yok); Look DNA ve müzik modu kolonlarda', async () => {
-    udStub();
+  it('uretim-durum varsa: K1 kilitli; K2 kapısı kaydı, notu ve düğmeleri gösterir ama kendiliğinden yazmaz; alt eylem yalnız odağı not kutusuna taşır (R12); Look DNA kolonlarda', async () => {
+    const f = udStub();
     render(<AkisSayfaGorunumu slug="f" />);
     const nav = await menu();
     await waitFor(() => expect(within(nav).getByRole('button', { name: /^K1 / })).toHaveAccessibleName(/kilitli/));
     await git('KİLİT 2');
     const panel = screen.getByRole('region', { name: 'KİLİT 2 · Picture lock' });
-    expect(panel).toHaveTextContent('Durum: boş');
+    expect(panel).toHaveTextContent('Kayıt: yok (onay verilmedi)');
     expect(panel).toHaveTextContent('Pilot durak 2 burada durur.');
-    expect(within(panel).queryByRole('button')).toBeNull();
-    expect(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Devam → 10 Skor' })).toBeEnabled();
+    expect(panel).toHaveTextContent('Picture lock bilgi amaçlıdır, hiçbir komutu engellemez.');
+    expect(within(panel).getByRole('button', { name: 'Picture lock ver' })).toBeDisabled();
+    expect(within(panel).queryByRole('button', { name: "Picture lock'u kaldır" })).toBeNull();
+    const alt = within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onayla → 10 Skor' });
+    await userEvent.click(alt);
+    expect(within(panel).getByLabelText('Yönetmenin sözü')).toHaveFocus();
+    expect(seciliAdim()).toMatch(/^K2 /);
+    expect(yazanlar(f)).toEqual([]);
     await git('Ton ve stil');
     const sag = screen.getByRole('complementary', { name: /^Sonraki adım bunu kullanacak: 4 Süreklilik/ });
     expect(sag).toHaveTextContent('kilitli değil');
@@ -1525,5 +1531,108 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     // Tıklama tam bir okuma yapar (yazım dinleyicisinin gecikmeli okuması iptal edilir).
     await new Promise((r) => setTimeout(r, 600));
     expect(udOkuma()).toBe(okumaOnce + 1);
+  });
+
+  describe('Faz 4: kilit kapıları, eskimiş, Look ve Teslim', () => {
+    const HEPSI_ = { ...SAYFA, simdi: null, yapilan: 8, adimlar: SAYFA.adimlar.map((a) => ({ ...a, durum: 'yapildi', onay: false })) };
+    const evre = (d: Record<string, string>) => ['storyboard', 'besteci', 'ses', 'cekim', 'dailies', 'kurgu', 'master', 'lisans']
+      .map((id, index) => ({ id, index, name: id, status: d[id] ?? 'BEKLIYOR', meta: '' }));
+    const st = (d: Record<string, string>) => ({ title: 'f', aspect: '16:9', fps: 24, territory: ['TR', 'DE'], gui_stages: evre(d) }) as never;
+    const udli = (ud: object, sayfa: object = HEPSI_, ek: (u: string) => unknown = () => undefined) => stub((url) => {
+      if (url.endsWith('/uretim-durum')) return { govde: ud };
+      const g = ek(url);
+      return g !== undefined ? { govde: g } : { govde: sayfa };
+    });
+
+    it('KİLİT 2 bayat + Skor tamam: şeritte, başlıkta ve sol kolonda "eskimiş" + neden; satır KİLİT 2\'ye götürür; hiçbir şey silinmez/yazılmaz', async () => {
+      const f = udli({ ...UD, kilit_2: { durum: 'bayat', zaman: null, not: 'Kesim', kaynak: 'yonetmen' } });
+      render(<AkisSayfaGorunumu slug="f" projectState={st({ storyboard: 'TAMAM', besteci: 'TAMAM' })} />);
+      const nav = await menu();
+      const skor = await within(nav).findByRole('button', { name: /^10 Skor, eskimiş/ });
+      expect(skor).toHaveAttribute('title', 'KİLİT 2 eskidi: kesim kilitten sonra değişti');
+      expect(within(nav).getByRole('button', { name: /^K2 / })).toHaveAccessibleName(/^K2 Picture lock, eskimiş/);
+      await git('Skor');
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Eskimiş: KİLİT 2 eskidi: kesim kilitten sonra değişti');
+      const sol = screen.getByRole('complementary', { name: 'Önceki adımdan gelen' });
+      expect(sol).toHaveTextContent('Eskimiş · KİLİT 2');
+      await userEvent.click(within(sol).getByRole('button', { name: 'Git: Eskimiş · KİLİT 2' }));
+      expect(seciliAdim()).toMatch(/^K2 /);
+      expect(screen.getByRole('region', { name: 'KİLİT 2 · Picture lock' })).toHaveTextContent('Kayıt: bayat (içerik kilitten sonra değişti)');
+      expect(yazanlar(f)).toEqual([]);
+    });
+
+    it('KİLİT 1 kaldırıldı: çıktısı olan Dailies eskimiş, take\'siz Çekim boş kalır ve sol kolonda "izlenmiyor" der; gezinme engellenmez', async () => {
+      udli({ ...UD, kilit_1: { durum: 'kaldirildi', zaman: '2026-12-01T11:00', not: null, kaynak: null }, take_sayisi: 0 });
+      render(<AkisSayfaGorunumu slug="f" projectState={st({ storyboard: 'TAMAM', dailies: 'SIRADAKI' })} />);
+      const nav = await menu();
+      await within(nav).findByRole('button', { name: /^8 Dailies, eskimiş, KİLİT 1 eskidi: kilit kaldırıldı, 2026-12-01T11:00/ });
+      expect(within(nav).getByRole('button', { name: /^7 Çekim/ })).toHaveAccessibleName(/^7 Çekim, boş/);
+      await git('Çekim');
+      expect(screen.getByRole('complementary', { name: 'Önceki adımdan gelen' })).toHaveTextContent('izlenmiyor (bu adımın kendi sinyali yok)');
+      expect(screen.getByTestId('akis-baslik')).not.toHaveTextContent('Eskimiş');
+      await git('Dailies');
+      expect(await screen.findByTestId('arac-DailiesView')).toBeInTheDocument();
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Eskimiş: KİLİT 1 eskidi');
+    });
+
+    it('Look: look_dna kilitli → şeritte "kilitli", sağ kolonda Look DNA kilitli', async () => {
+      udli({ ...UD, look_dna: { var: true, kilitli: true, uyari_sayisi: 0 } });
+      render(<AkisSayfaGorunumu slug="f" projectState={st({})} />);
+      const nav = await menu();
+      await adimaGit(/^3 Look/);
+      await waitFor(() => expect(within(nav).getByRole('button', { name: /^3 Look/ })).toHaveAccessibleName(/^3 Look, kilitli, Look DNA kilitli/));
+      expect(screen.getByRole('complementary', { name: /^Sonraki adım bunu kullanacak: 4 Süreklilik/ })).toHaveTextContent(/Look DNA\s*kilitli/);
+    });
+
+    it('Teslim: sol kolonda lisans raporu "kurgudan eski", sağda bölge; son adım metni; yazan yol yok', async () => {
+      const f = udli({ ...UD, lisans: 'eski' }, HEPSI_, (u) => (u.endsWith('/master') ? { masters: [{ name: 'm.mov' }], license_report_exists: true } : undefined));
+      render(<AkisSayfaGorunumu slug="f" projectState={st({})} />);
+      await menu();
+      await git('Lisans');
+      const sol = screen.getByRole('complementary', { name: 'Önceki adımdan gelen' });
+      await waitFor(() => expect(sol).toHaveTextContent('var · kurgudan eski'));
+      expect(screen.getByRole('complementary', { name: 'Son adım' })).toHaveTextContent('TR, DE');
+      expect(within(screen.getByTestId('akis-adim-eylemi')).getByRole('status')).toHaveTextContent('Lisans raporu kurgudan eski');
+      expect(yazanlar(f)).toEqual([]);
+    });
+
+    it('her adımı gezmek, kapıların alt eylemine tıklamak ve yeniden çizmek tek bir yazma isteği göndermez', async () => {
+      const f = udli({ ...UD, kilit_1: { durum: 'yok', zaman: null, not: null, kaynak: null } });
+      render(<AkisSayfaGorunumu slug="f" projectState={st({ storyboard: 'TAMAM' })} />);
+      await menu();
+      for (const ad of ['Temel bilgiler', 'Ton ve stil', 'Kapılar', 'Çekim', 'Dailies', 'Kurgu', 'KİLİT 2', 'Skor', 'Ses & Miks', '4K Master', 'Lisans', 'Kapılar']) await git(ad);
+      await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onayla → 7 Çekim' }));
+      expect(within(screen.getByRole('region', { name: 'KİLİT 1 · Ön prodüksiyon onayı' })).getByLabelText('Yönetmenin sözü')).toHaveFocus();
+      await git('KİLİT 2');
+      await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onayla → 10 Skor' }));
+      await new Promise((r) => setTimeout(r, 450));
+      expect(yazanlar(f)).toEqual([]);
+    });
+
+    it('K1 onayı yalnız düğmeyle: POST /approvals/storyboard {note} gider, sonra uretim-durum yeniden okunur ve kapı kilitli görünür', async () => {
+      let ud: Record<string, unknown> = { ...UD, kilit_1: { durum: 'yok', zaman: null, not: null, kaynak: null } };
+      const f = stub((url, init) => {
+        if (url.endsWith('/approvals/storyboard') && init?.method === 'POST') {
+          ud = { ...ud, kilit_1: { durum: 'ok', zaman: 'z', not: 'Tahta tamam', kaynak: 'yonetmen' } };
+          return { govde: { ok: true } };
+        }
+        return url.endsWith('/uretim-durum') ? { govde: ud } : { govde: HEPSI_ };
+      });
+      render(<AkisSayfaGorunumu slug="f" projectState={st({})} />);
+      await menu();
+      await git('Kapılar');
+      const kapi = screen.getByRole('region', { name: 'KİLİT 1 · Ön prodüksiyon onayı' });
+      await userEvent.type(within(kapi).getByLabelText('Yönetmenin sözü'), 'Tahta tamam');
+      const okuma = () => f.mock.calls.filter(([u]) => String(u).endsWith('/uretim-durum')).length;
+      const once = okuma();
+      await userEvent.click(within(kapi).getByRole('button', { name: 'Ön prodüksiyonu onayla' }));
+      await waitFor(() => expect(kapi).toHaveTextContent('Kayıt: onaylı, kilitli · yönetmen · z'));
+      expect(yazanlar(f)).toEqual(['POST /api/projects/f/approvals/storyboard']);
+      const post = f.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === 'POST');
+      expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({ note: 'Tahta tamam' });
+      await new Promise((r) => setTimeout(r, 450));
+      expect(okuma()).toBe(once + 1);
+      expect(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Devam → 7 Çekim' })).toBeEnabled();
+    });
   });
 });

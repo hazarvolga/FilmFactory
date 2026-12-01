@@ -3,6 +3,7 @@ import type { UretimDurum } from '../../lib/uretimDurum';
 import type { ProjectState, TelemetryData } from '../../types';
 import { URETIM_SEKMELERI } from './adimModeli';
 import { AkisHataSiniri } from './AkisHataSiniri';
+import type { AdimDurumu } from './onUcAdim/durumTipleri';
 import type { AdimBag } from './ucKolon/kolonTipleri';
 import { UretimKolonlari, type PlanAc } from './ucKolon/UretimKolonlari';
 
@@ -42,12 +43,14 @@ export interface UretimIcerigiProps {
   ekTick?: number;
   /** Sayfa düzeyi `uretim-durum` (yan kolonlar için; ekranlara geçmez). */
   ud?: UretimDurum | null;
+  /** Adımın beş durumu (sol kolonda eskimiş nedeni ya da "izlenmiyor"; ekranlara geçmez). */
+  durum?: AdimDurumu | null;
 }
 
 const YOK = () => undefined;
 
 /** Her ekran yalnız kendi kullandığı prop'ları alır. */
-function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, telemetry, cekimSecimi }: Omit<UretimIcerigiProps, 'ud'>) {
+function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, telemetry, cekimSecimi }: Omit<UretimIcerigiProps, 'ud' | 'durum'>) {
   switch (sekme) {
     case 'storyboard': return <StoryboardView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
     case 'besteci': return <BesteciView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
@@ -72,7 +75,7 @@ export function UretimIcerigi({ ekTick = 0, ...geriKalan }: UretimIcerigiProps) 
     return <p className="akis-not" role="status">Bu adımın aracı bulunamadı.</p>;
   }
   const anahtar = props.adimId ?? props.sekme;
-  const { ud, ...aracProplari } = props;
+  const { ud, durum, ...aracProplari } = props;
   const orta = (
     <AkisHataSiniri key={anahtar}>
       <Suspense fallback={<p role="status">Yükleniyor…</p>}>
@@ -83,7 +86,7 @@ export function UretimIcerigi({ ekTick = 0, ...geriKalan }: UretimIcerigiProps) 
   const { planSecici } = props;
   return (
     <div className="akis-uretim-icerigi" data-sekme={props.sekme} data-adim={anahtar}>
-      <UretimKolonlari slug={props.slug} sekme={props.sekme} adimId={props.adimId} ud={ud} refreshTick={props.refreshTick} orta={orta}
+      <UretimKolonlari slug={props.slug} sekme={props.sekme} adimId={props.adimId} ud={ud} durum={durum} refreshTick={props.refreshTick} orta={orta}
         onSec={props.onSec ?? YOK} onPlan={props.onPlan} onCekimSecimi={props.onCekimSecimi ?? YOK}
         geri={props.geri} donus={props.donus} ileri={props.ileri} bolge={props.projectState?.territory} asama={props.asama}
         ust={planSecici} />

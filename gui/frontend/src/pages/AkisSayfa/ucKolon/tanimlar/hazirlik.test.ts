@@ -47,7 +47,7 @@ describe('hazirlikKolonlari', () => {
     expect(t.eylem).toMatchObject({ metin: 'Devam → 5 Storyboard', tur: 'devam' });
   });
 
-  it('K1: kontrol listesi (senaryo, Look, kimlik kilidi, kapılar, storyboard onayı); ud yoksa kilit "bilinmiyor"; eylem Devam (kilit düğmesi yok)', () => {
+  it('K1: kontrol listesi (senaryo, Look, kimlik kilidi, kapılar, storyboard onayı); ud yoksa kilit "bilinmiyor"; eylem Devam (yazma düğmesi sunulmaz)', () => {
     const t = kolon('kilit-1', { senaryo: 'yapildi' }, { id: 'cekim', ad: '7 Çekim' }, null as never);
     expect(t.sol.satirlar.map((s) => s.id)).toEqual(['k:senaryo', 'k:gorsel_kurallar', 'k:gorsel_kimlik', 'k:kapilar', 'kilit1']);
     expect(bul(t.sol.satirlar, 'k:senaryo')).toMatchObject({ durum: 'ok' });
@@ -62,5 +62,17 @@ describe('hazirlikKolonlari', () => {
     expect(bul(t.sol.satirlar, 'miks')).toMatchObject({ deger: 'bayat', durum: 'uyari' });
     expect(bul(t.sag.satirlar, 'kilit2')).toMatchObject({ deger: 'kilitli', durum: 'ok' });
     expect(t.eylem).toMatchObject({ metin: 'Devam → 10 Skor', tur: 'devam' });
+  });
+
+  it.each([['yok'], ['otomatik'], ['bayat'], ['kaldirildi']])('K1 kaydı "%s" → alt eylem "Onayla → 7 Çekim" (onay türü: yalnız odak, R12)', (durum) => {
+    const t = kolon('kilit-1', {}, { id: 'cekim', ad: '7 Çekim' }, udYap({ kilit_1: { durum: durum as 'yok', zaman: null, not: null, kaynak: null } }));
+    expect(t.eylem).toEqual({ metin: 'Onayla → 7 Çekim', tur: 'onay', hedefId: 'cekim', devreDisi: false, neden: null });
+  });
+
+  it('K1 bayat → storyboard satırı uyarı "tahta onaydan sonra değişti"; K2 yok → "Onayla → 10 Skor"', () => {
+    const t = kolon('kilit-1', {}, { id: 'cekim', ad: '7 Çekim' }, udYap({ kilit_1: { durum: 'bayat', zaman: null, not: null, kaynak: 'yonetmen' } }));
+    expect(bul(t.sol.satirlar, 'kilit1')).toMatchObject({ durum: 'uyari', deger: 'eskimiş · tahta onaydan sonra değişti' });
+    const k2 = kolon('kilit-2', {}, { id: 'skor', ad: '10 Skor' }, udYap({ kilit_2: { durum: 'yok', zaman: null, not: null, kaynak: null } }));
+    expect(k2.eylem).toMatchObject({ metin: 'Onayla → 10 Skor', tur: 'onay' });
   });
 });

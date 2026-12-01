@@ -3,12 +3,19 @@ import { devamEylemi } from '../eylemler';
 import type { KolonVerisi } from '../useKolonVerisi';
 import { dizi } from './ortak';
 
-function solSatirlari(v: KolonVerisi): KolonSatiri[] {
+/** Rapor satırı: varlık `GET /master`'dan, güncellik `uretim-durum.lisans`'tan (rapor kurgudan eskiyse uyarı). */
+function raporSatiri(var_: boolean, b: KolonBaglami): KolonSatiri {
+  if (!var_) return { id: 'rapor', etiket: 'Lisans raporu', deger: 'yok', durum: 'eksik' };
+  if (b.ud?.lisans === 'eski') return { id: 'rapor', etiket: 'Lisans raporu', deger: 'var · kurgudan eski', durum: 'uyari' };
+  return { id: 'rapor', etiket: 'Lisans raporu', deger: b.ud?.lisans === 'guncel' ? 'var · güncel' : 'var', durum: 'ok' };
+}
+
+function solSatirlari(v: KolonVerisi, b: KolonBaglami): KolonSatiri[] {
   if (!v.master) return [];
   const masterlar = dizi(v.master.masters);
   return [
     { id: 'master', etiket: 'Master', deger: masterlar.length ? `${masterlar.length} dosya` : 'Master yok', durum: masterlar.length ? 'ok' : 'eksik' },
-    { id: 'rapor', etiket: 'Lisans raporu', deger: v.master.license_report_exists ? 'var' : 'yok', durum: v.master.license_report_exists ? 'ok' : 'eksik' },
+    raporSatiri(Boolean(v.master.license_report_exists), b),
   ];
 }
 
@@ -24,13 +31,14 @@ function sonEylem(v: KolonVerisi, b: KolonBaglami): AdimEylemTanimi {
   const durum = (metin: string): AdimEylemTanimi => ({ metin, tur: 'devam', hedefId: null, devreDisi: false, neden: null });
   if (b.hatalar.master) return durum('Lisans durumu okunamadı');
   if (!v.master) return durum('Son adım');
-  return durum(v.master.license_report_exists ? 'Film teslime hazır' : 'Lisans raporu yok');
+  if (!v.master.license_report_exists) return durum('Lisans raporu yok');
+  return durum(b.ud?.lisans === 'eski' ? 'Lisans raporu kurgudan eski' : 'Film teslime hazır');
 }
 
-/** 13 Teslim: sol masterlar ve lisans raporu; sağ bölge; son adımsa teslim durumu. */
+/** 13 Teslim: sol masterlar ve lisans raporu (var/eski); sağ bölge; son adımsa teslim durumu. Yazan yol yok. */
 export function teslimKolonlari(v: KolonVerisi, b: KolonBaglami): KolonTanimi {
   return {
-    sol: { baslik: 'Masterlar ve lisans', satirlar: solSatirlari(v), bos: 'Bu adımın girdisi henüz okunmadı.', bosHedef: { id: 'master', ad: '12 Master' } },
+    sol: { baslik: 'Masterlar ve lisans', satirlar: solSatirlari(v, b), bos: 'Bu adımın girdisi henüz okunmadı.', bosHedef: { id: 'master', ad: '12 Master' } },
     sag: { baslik: 'Teslim', satirlar: sagSatirlari(v, b), bos: 'Bu adımdan henüz çıktı yok.' },
     eylem: b.ileri ? devamEylemi(b.ileri) : sonEylem(v, b),
   };

@@ -337,3 +337,18 @@
 .akis-kapi-paneli p { margin: 0 0 6px; }
 .akis-kapi-durum.s13-kilitli { color: var(--as-yapildi); }
 .akis-kapi-durum.s13-eskimis { color: var(--as-eskimis); }
+
+/* kilit kapısı (K1/K2): not kutusu, açık düğmeler, kaldırma sorusu; düz ve köşesiz */
+.akis-kapi-form { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; min-width: 0; }
+.akis-kapi-form label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--as-muted); }
+.akis-kapi-form textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; border-radius: 0; border: 1px solid var(--as-line2); background: var(--as-bg); color: var(--as-fg); padding: 6px 8px; }
+.akis-kapi-dugmeler { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.akis-kapi-soru { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--as-eskimis); border-left-width: 3px; background: var(--as-bg); }
+.akis-kapi-soru p { flex: 1 1 100%; margin: 0; }
+.akis-kapi-hata { color: var(--as-eskimis); font-weight: 600; border-left: 3px solid var(--as-eskimis); padding-left: 8px; }
+.akis-kapi-uyari { border-left: 3px solid var(--as-siradaki); padding-left: 8px; }
+.akis-kapi-bilinmiyor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.akis-kapi-bilinmiyor p { margin: 0; }
+.akis-kilit-kapisi .akis-not b { font-weight: 700; }
+/* başlıkta üretim adımının eskimişliği (neden ile) tam satır */
+.akis-baslik-eskimis { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--as-eskimis); overflow-wrap: anywhere; }

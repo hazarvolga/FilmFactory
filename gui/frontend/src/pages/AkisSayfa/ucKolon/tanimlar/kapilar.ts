@@ -2,8 +2,8 @@ import { sayfaDurumEtiketi, type SayfaAdim } from '../../../../lib/akisSayfa';
 import type { UretimDurum } from '../../../../lib/uretimDurum';
 import type { Adim13 } from '../../onUcAdim/adim13';
 import { kapiDurumu } from '../../onUcAdim/kapiDurumu';
-import { devamEylemi } from '../eylemler';
-import type { AdimBag, KolonSatiri, KolonTanimi } from '../kolonTipleri';
+import { devamEylemi, onayEylemi } from '../eylemler';
+import type { AdimBag, AdimEylemTanimi, KolonSatiri, KolonTanimi } from '../kolonTipleri';
 
 type Bul = (id: string) => SayfaAdim | undefined;
 
@@ -21,11 +21,20 @@ function kilitSatiri(n: 1 | 2, ud: UretimDurum | null): KolonSatiri {
   return { id: `kilit${n}`, etiket: n === 1 ? 'Storyboard onayı (KİLİT 1)' : 'Picture lock (KİLİT 2)', deger: d.neden ? `${d.etiket} · ${d.neden}` : d.etiket, durum };
 }
 
+/**
+ * Kapının alt eylemi: kayıt güncel değilse "Onayla → …" (yalnız odağı kapının not kutusuna taşır, R12); kilitliyse ya
+ * da durum bilinmiyorsa (yazma düğmesi yok) "Devam → …". Hiçbir durumda düğme kendisi yazmaz.
+ */
+function kapiEylemi(n: 1 | 2, ud: UretimDurum | null, ileri: AdimBag | null): AdimEylemTanimi {
+  const d = kapiDurumu(n, ud);
+  return d.durum === 'kilitli' || d.etiket === 'bilinmiyor' ? devamEylemi(ileri) : onayEylemi(ileri);
+}
+
 const sayi = (n: number | null | undefined, birim: string): string => (typeof n === 'number' ? `${n} ${birim}` : 'bilinmiyor');
 
 /**
- * Kapı kolonları (salt okunur; kilitleme düğmeleri bir sonraki fazda). K1: kontrol listesi (senaryo, Look, kimlik kilidi,
- * kapılar, storyboard onayı); K2: kurgu özeti `uretim-durum`'dan. Eylem Devam (kapı kendisi onay yazmaz).
+ * Kapı kolonları (salt okunur; kilit düğmeleri ortadaki `KilitKapisi`nde). K1: kontrol listesi (senaryo, Look, kimlik
+ * kilidi, kapılar, storyboard onayı); K2: kurgu özeti `uretim-durum`'dan. Alt eylem `kapiEylemi`.
  */
 export function kapiKolonlari(adim: Adim13, bul: Bul, ud: UretimDurum | null, ileri: AdimBag | null): KolonTanimi {
   if (adim.id === 'kilit-2') {
@@ -36,7 +45,7 @@ export function kapiKolonlari(adim: Adim13, bul: Bul, ud: UretimDurum | null, il
         { id: 'miks', etiket: 'Miks', deger: miks ?? 'bilinmiyor', durum: miks === 'tamam' ? 'ok' : miks === 'bayat' ? 'uyari' : 'bilgi' },
       ] },
       sag: { baslik: 'Post için', bos: 'Bu adımdan henüz çıktı yok.', satirlar: [kilitSatiri(2, ud)] },
-      eylem: devamEylemi(ileri),
+      eylem: kapiEylemi(2, ud, ileri),
     };
   }
   return {
@@ -47,6 +56,6 @@ export function kapiKolonlari(adim: Adim13, bul: Bul, ud: UretimDurum | null, il
     sag: { baslik: 'Çekim için', bos: 'Bu adımdan henüz çıktı yok.', satirlar: [
       { id: 'tahta', etiket: 'Storyboard tahtası', deger: sayi(ud?.tahta_sayisi, 'tahta'), durum: (ud?.tahta_sayisi ?? 0) > 0 ? 'ok' : 'bilgi', adimId: 'storyboard' },
     ] },
-    eylem: devamEylemi(ileri),
+    eylem: kapiEylemi(1, ud, ileri),
   };
 }

@@ -5,12 +5,12 @@ import { AdimIcerigi } from '../AdimIcerigi';
 import { AkisHataSiniri } from '../AkisHataSiniri';
 import { KilitAcma } from '../KilitAcma';
 import { KilitKapat } from '../KilitKapat';
+import { KilitKapisi } from '../kilit/KilitKapisi';
 import { OnayKutusu } from '../OnayKutusu';
 import type { Adim13 } from './adim13';
 import { BOLGE_ALTI } from './adres13';
 import { AltSekmeler } from './AltSekmeler';
 import type { AdimDurumu } from './durumTipleri';
-import { KapiPaneli } from './KapiPaneli';
 import { MuzikModuAnahtari } from './MuzikModuAnahtari';
 
 export interface HazirlikOrtaProps {
@@ -60,7 +60,7 @@ function DurumSeridi({ adim, simdi, onKilitAc, onKilitKapat, onYenile }: SeritPr
 }
 
 /**
- * Hazırlık ve kapı adımlarının orta kolonu: alt sekmeler, Brief'te müzik sırası, kapı durumu, durum şeridi, özet, onay
+ * Hazırlık ve kapı adımlarının orta kolonu: alt sekmeler, Brief'te müzik sırası, kilit kapısı, durum şeridi, özet, onay
  * kutusu ve gömülü araç. Bölümlerin yeri sabittir: gizli bağlı BriefView örnekleri adım ya da alt sekme değişince
  * yeniden bağlanmaz (`AdimIcerigi` hep aynı konumda, `key`siz).
  */
@@ -76,7 +76,8 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
       {adim13?.id === 'brief' && (p.ud
         ? <MuzikModuAnahtari slug={p.slug} mod={p.ud.muzik_modu} onDegisti={p.onUdYenile} notify={p.notify} />
         : <p className="akis-not akis-muzik-modu-yok">Müzik sırası okunamadı{p.udHata ? ` (${p.udHata})` : ''}; anahtar şu an kullanılamıyor.</p>)}
-      {kapi && p.durum && <KapiPaneli tur={kapi} durum={p.durum} ud={p.ud} udHata={p.udHata} />}
+      {kapi && <KilitKapisi key={kapi} tur={kapi} slug={p.slug} durum={p.durum} ud={p.ud} udHata={p.udHata} onUdYenile={p.onUdYenile}
+        notify={p.notify} notRef={p.notRef} />}
       {adim && !bolge && <DurumSeridi adim={adim} simdi={p.simdi} onKilitAc={p.onKilitAc} onKilitKapat={p.onKilitKapat} onYenile={p.onYenile} />}
       {adim?.ozet && !bolge && <p className="akis-ozet">{adim.ozet}</p>}
       {adim && !bolge && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={p.slug} adim={adim} simdi={p.simdi} kirli={etkinKirli}

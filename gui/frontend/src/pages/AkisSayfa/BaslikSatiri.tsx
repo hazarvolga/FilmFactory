@@ -35,6 +35,10 @@ export function BaslikSatiri({ secim, durum, simdiMi }: Props) {
       <h2 className="akis-baslik-ad">{adim13Etiketi(secim.adim)}{altAd && <span className="akis-baslik-alt"> · {altAd}</span>}</h2>
       <p className="akis-baslik-aciklama">{h ? h.aciklama : u ? u.ozet : durum?.neden ?? ''}</p>
       <p className={`akis-baslik-durum ${sinif}`}>{metin}</p>
+      {/* Üretim adımının etiketi `gui_stages`tendir; kilitten ya da kendi sinyalinden eskimişlik ayrıca yazılır. */}
+      {u && durum?.durum === 'eskimis' && (
+        <p className="akis-baslik-eskimis"><span aria-hidden="true">▲ </span>Eskimiş{durum.neden ? `: ${durum.neden}` : ''}</p>
+      )}
     </section>
   );
 }

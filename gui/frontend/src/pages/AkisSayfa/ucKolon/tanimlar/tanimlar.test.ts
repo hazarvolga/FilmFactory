@@ -108,4 +108,13 @@ describe('teslimKolonlari', () => {
     const var_ = teslimKolonlari(v({ master: { masters: [], license_report_exists: true } }), B(null));
     expect(var_.eylem).toMatchObject({ metin: 'Film teslime hazır', hedefId: null, devreDisi: false });
   });
+
+  it('rapor güncelliği uretim-durum.lisans\'tan: eski → solda uyarı ve son adım metni; güncel → "var · güncel"', () => {
+    const m = v({ master: { masters: [], license_report_exists: true } });
+    const eski = teslimKolonlari(m, { ...B(null), ud: { lisans: 'eski' } as never });
+    expect(bul(eski.sol.satirlar, 'rapor')).toMatchObject({ deger: 'var · kurgudan eski', durum: 'uyari' });
+    expect(eski.eylem.metin).toBe('Lisans raporu kurgudan eski');
+    const guncel = teslimKolonlari(m, { ...B(null), ud: { lisans: 'guncel' } as never });
+    expect(bul(guncel.sol.satirlar, 'rapor')).toMatchObject({ deger: 'var · güncel', durum: 'ok' });
+  });
 });
