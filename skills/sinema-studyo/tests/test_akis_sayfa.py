@@ -159,3 +159,67 @@ def test_hesapla_sayfa_dosya_yazmaz(tmp_path):
     bos = tmp_path / "bos"
     _akis_sayfa.hesapla_sayfa(bos)
     assert not bos.exists()
+
+
+def _kilit_dosyasi(film, **alanlar):
+    veri = {"tumu_acik": False, "acik_adimlar": [], "kayitlar": [], **alanlar}
+    (film / "00_brief").mkdir(parents=True, exist_ok=True)
+    (film / "00_brief" / "akis_kilit.json").write_text(json.dumps(veri), encoding="utf-8")
+
+
+def _k(sonuc, adim):
+    return next(a for a in sonuc["adimlar"] if a["id"] == adim)
+
+
+def test_kilit_temizle_yapilan_adimi_siler_ve_tekrar_sirali(tmp_path, monkeypatch):
+    film = tmp_path / "film"
+    film.mkdir()
+    _sahte(monkeypatch, {"temel": "yapildi", "anlatim": "simdi"})
+    _akis_sayfa.kilit_yaz(film, "sahneler", True, "once bakacagim")
+    _sahte(monkeypatch, {i: "yapildi" for i in SIRA[:4]} | {"kimlikler": "simdi"})
+    assert _akis_sayfa.kilit_temizle(film) is True
+    assert _akis_sayfa.kilit_oku(film)["acik_adimlar"] == []
+    assert _akis_sayfa.kilit_temizle(film) is False
+    _sahte(monkeypatch, {"temel": "yapildi+bayat", "anlatim": "yapildi", "gorsel_kurallar": "yapildi", "sahneler": "yapildi", "kimlikler": "simdi"})
+    assert _k(_akis_sayfa.hesapla_sayfa(film), "sahneler")["kilit"] == "sirali"
+    _sahte(monkeypatch, {"temel": "simdi"})
+    assert _k(_akis_sayfa.hesapla_sayfa(film), "sahneler")["kilit"] == "sirali"
+
+
+def test_yapilmis_adim_dosyada_olsa_da_sirali(tmp_path, monkeypatch):
+    _kilit_dosyasi(tmp_path, acik_adimlar=["anlatim", "sahneler"], tumu_acik=True)
+    _sahte(monkeypatch, {"temel": "yapildi", "anlatim": "yapildi", "gorsel_kurallar": "simdi"})
+    r = _akis_sayfa.hesapla_sayfa(tmp_path)
+    assert _k(r, "anlatim")["kilit"] == "sirali"
+    assert _k(r, "gorsel_kurallar")["kilit"] == "sirali"   # bekleniyor adima kilit gerekmez
+    assert _k(r, "sahneler")["kilit"] == "acik"
+
+
+def test_kilit_temizle_hepsi_yapilinca_tumu_acik_sifirlanir(tmp_path, monkeypatch):
+    _kilit_dosyasi(tmp_path, tumu_acik=True)
+    _sahte(monkeypatch, {i: "yapildi" for i in SIRA})
+    assert _akis_sayfa.kilit_temizle(tmp_path) is True
+    assert _akis_sayfa.kilit_oku(tmp_path)["tumu_acik"] is False
+
+
+def test_kayitlar_son_elli_satirla_sinirli(tmp_path, monkeypatch):
+    film = tmp_path / "film"
+    film.mkdir()
+    _sahte(monkeypatch, {"temel": "simdi"})
+    for i in range(55):
+        _akis_sayfa.kilit_yaz(film, "sahneler", i % 2 == 0, f"neden {i}")
+    kayit = _akis_sayfa.kilit_oku(film)["kayitlar"]
+    assert len(kayit) == 50 and kayit[0]["neden"] == "neden 5" and kayit[-1]["neden"] == "neden 54"
+
+
+def test_kilitli_bayat_adim_eskimis(tmp_path, monkeypatch):
+    _sahte(monkeypatch, {"temel": "yapildi", "anlatim": "simdi", "gorsel_kurallar": "kilitli+bayat"})
+    r = _akis_sayfa.hesapla_sayfa(tmp_path)
+    assert _d(r)["anlatim"] == "bekleniyor" and _d(r)["gorsel_kurallar"] == "eskimis"
+    assert len(_bekleyen(r)) == 1
+
+
+def test_kilit_yaz_olmayan_film_klasorunu_olusturmaz(tmp_path):
+    with pytest.raises(ValueError):
+        _akis_sayfa.kilit_yaz(tmp_path / "yok", "sahneler", True, "neden")
+    assert not (tmp_path / "yok").exists()

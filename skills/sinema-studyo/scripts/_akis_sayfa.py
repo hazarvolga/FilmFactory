@@ -2,6 +2,9 @@
 cevirir ve yumusak sira kilidini 00_brief/akis_kilit.json'da tutar.
 
 Alttaki yapildi/bayat sinyallerini yeniden hesaplamaz; yalniz donusturur. hesapla_sayfa hicbir dosya yazmaz.
+Adim tamamlama akislari (sunucu uclari) yazmadan once kilit_temizle(film) cagirmalidir: tamamlanan adimin
+kilit kaydi silinir, yoksa adim sonradan tekrar sirada olunca kilitsiz gelir. kilit_yaz bunu kendisi de yapar.
+kilit_yaz mevcut olmayan film klasoru icin ValueError verir (klasor olusturmaz).
 """
 import json
 import os
@@ -12,6 +15,7 @@ from pathlib import Path
 import _akis
 
 KILIT_DOSYASI = "00_brief/akis_kilit.json"
+KAYIT_SINIRI = 50
 
 
 def _varsayilan_kilit():
@@ -35,27 +39,7 @@ def kilit_oku(film):
     return {"tumu_acik": veri.get("tumu_acik", False), "acik_adimlar": list(acik), "kayitlar": list(kayit)}
 
 
-def kilit_yaz(film, adim_id, acik, neden):
-    """adim_id None = tum adimlar. Gerekce zorunlu; sert kapi adimi arayuz kilidiyle acilamaz. Atomik yazar."""
-    neden = (neden or "").strip() if isinstance(neden, str) else ""
-    if not neden:
-        raise ValueError("Kilit değişikliği için gerekçe yazın.")
-    if adim_id is not None:
-        adim = next((a for a in _akis.tanim()["adimlar"] if a["id"] == adim_id), None)
-        if adim is None:
-            raise ValueError(f"Bilinmeyen adım: {adim_id}")
-        if adim.get("sert_kapi"):
-            raise ValueError(f"{adim['ad']} sert kapıdır; sıra kilidiyle açılamaz.")
-    kilit = kilit_oku(film)
-    if adim_id is None:
-        kilit["tumu_acik"] = bool(acik)
-        if not acik:
-            kilit["acik_adimlar"] = []
-    else:
-        kalan = [a for a in kilit["acik_adimlar"] if a != adim_id]
-        kilit["acik_adimlar"] = kalan + [adim_id] if acik else kalan
-    kilit["kayitlar"].append({"adim": adim_id, "acik": bool(acik), "neden": neden,
-                              "zaman": datetime.now().astimezone().isoformat(timespec="seconds")})
+def _yaz(film, kilit):
     yol = Path(film) / KILIT_DOSYASI
     yol.parent.mkdir(parents=True, exist_ok=True)
     fd, gecici = tempfile.mkstemp(dir=yol.parent, prefix=".akis_kilit-", suffix=".tmp")
@@ -66,6 +50,50 @@ def kilit_yaz(film, adim_id, acik, neden):
     except BaseException:
         Path(gecici).unlink(missing_ok=True)
         raise
+
+
+def kilit_temizle(film):
+    """Yapilmis adimlarin acik kilidini siler; hepsi yapildiysa tumu_acik'i sifirlar. Degisirse yazar, True doner."""
+    film = Path(film)
+    kilit = kilit_oku(film)
+    if not (film / KILIT_DOSYASI).is_file() or not (kilit["acik_adimlar"] or kilit["tumu_acik"]):
+        return False
+    durum = _durumlar(_akis.hesapla(film)["adimlar"])
+    yeni = [a for a in kilit["acik_adimlar"] if durum.get(a) != "yapildi"]
+    hepsi = bool(durum) and all(d == "yapildi" for d in durum.values())
+    tumu = kilit["tumu_acik"] and not hepsi
+    if yeni == kilit["acik_adimlar"] and tumu == kilit["tumu_acik"]:
+        return False
+    _yaz(film, {**kilit, "acik_adimlar": yeni, "tumu_acik": tumu})
+    return True
+
+
+def kilit_yaz(film, adim_id, acik, neden):
+    """adim_id None = tum adimlar. Gerekce zorunlu; sert kapi adimi arayuz kilidiyle acilamaz. Atomik yazar."""
+    neden = (neden or "").strip() if isinstance(neden, str) else ""
+    if not neden:
+        raise ValueError("Kilit değişikliği için gerekçe yazın.")
+    if not Path(film).is_dir():
+        raise ValueError(f"Film klasörü yok: {film}")
+    if adim_id is not None:
+        adim = next((a for a in _akis.tanim()["adimlar"] if a["id"] == adim_id), None)
+        if adim is None:
+            raise ValueError(f"Bilinmeyen adım: {adim_id}")
+        if adim.get("sert_kapi"):
+            raise ValueError(f"{adim['ad']} sert kapıdır; sıra kilidiyle açılamaz.")
+    kilit_temizle(film)
+    kilit = kilit_oku(film)
+    if adim_id is None:
+        kilit["tumu_acik"] = bool(acik)
+        if not acik:
+            kilit["acik_adimlar"] = []
+    else:
+        kalan = [a for a in kilit["acik_adimlar"] if a != adim_id]
+        kilit["acik_adimlar"] = kalan + [adim_id] if acik else kalan
+    # Tarihce bilerek tutulur (son KAYIT_SINIRI satir); aktif kilitler acik_adimlar/tumu_acik icindedir.
+    kilit["kayitlar"] = (kilit["kayitlar"] + [{"adim": adim_id, "acik": bool(acik), "neden": neden,
+                                               "zaman": datetime.now().astimezone().isoformat(timespec="seconds")}])[-KAYIT_SINIRI:]
+    _yaz(film, kilit)
     return kilit
 
 
@@ -73,7 +101,7 @@ def _durumlar(adimlar):
     """_akis adimlari -> {id: 4 durumdan biri}. Ilk etkin-yapilmamis adim tek bekleniyor."""
     sonuc, bekleyen_var = {}, False
     for a in adimlar:
-        bayat = a["durum"] == "yapildi" and bool(a.get("bayat"))
+        bayat = bool(a.get("bayat"))  # bayat adim _akis durumu ne olursa olsun yapildi sayilmaz
         etkin_yapildi = a["durum"] == "yapildi" and not bayat
         if etkin_yapildi:
             sonuc[a["id"]] = "yapildi"
@@ -95,7 +123,9 @@ def hesapla_sayfa(film):
     for a in akis["adimlar"]:
         t = tanim.get(a["id"], {})
         sert = bool(t.get("sert_kapi"))
-        acik = not sert and (kilit["tumu_acik"] or a["id"] in kilit["acik_adimlar"])
+        # Yapilmis ya da bekleniyor adim zaten islem gorur; kilit yalniz sirada/eskimis adimlara etki eder.
+        acik = (not sert and durum[a["id"]] in ("sirada", "eskimis")
+                and (kilit["tumu_acik"] or a["id"] in kilit["acik_adimlar"]))
         adimlar.append({
             "id": a["id"], "ad": a["ad"], "aciklama": a["neden"], "durum": durum[a["id"]], "ozet": a["ozet"],
             "bagli_adimlar": list(t.get("bagli_oldugu", [])), "sert_kapi": sert, "kilit": "acik" if acik else "sirali",
