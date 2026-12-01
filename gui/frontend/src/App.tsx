@@ -5,6 +5,7 @@ import { NewFilmModal } from './components/NewFilmModal';
 import { TopBar } from './components/TopBar';
 import { useRoute } from './hooks/useRoute';
 import { varsayilanAkisAsamasi } from './lib/akisGorunum';
+import { okuTema, yazTema, type Tema } from './lib/tema';
 import { KurulumPage } from './pages/KurulumPage';
 import { PanoPage } from './pages/PanoPage';
 import { ProjelerPage } from './pages/ProjelerPage';
@@ -38,6 +39,7 @@ export default function App() {
   const [telemetry, setTelemetry] = useState<TelemetryData | null>(null);
   const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [detail, setDetail] = useState(() => readFlag(DETAIL_KEY));
+  const [tema, setTema] = useState<Tema>(() => okuTema());
   const [jobsOpen, setJobsOpen] = useState(false);
   const [newFilmOpen, setNewFilmOpen] = useState(false);
   const [jobDoneTick, setJobDoneTick] = useState(0);
@@ -103,10 +105,14 @@ export default function App() {
       return !d;
     });
   };
+  const degistirTema = (t: Tema) => {
+    yazTema(t);
+    setTema(t);
+  };
   const openFilm = (slug: string) => go({ page: 'film', slug, stage: varsayilanAkisAsamasi() });
 
   return (
-    <div className={`app-shell ${detail ? 'detail' : 'calm'} page-${route.page}`}>
+    <div className={`app-shell ${detail ? 'detail' : 'calm'} page-${route.page}${tema === 'yeni' ? ' tema-yeni' : ''}`}>
       <TopBar route={route} projects={projects} telemetry={telemetry} jobs={jobs} detail={detail}
         onToggleDetail={toggleDetail} onNavigate={go} onOpenJobs={() => { loadJobs(); setJobsOpen(true); }} />
 
@@ -120,7 +126,7 @@ export default function App() {
       ) : (
         <main className="page-body">
           {route.page === 'kurulum' && (
-            <KurulumPage telemetry={telemetry} notify={notify}
+            <KurulumPage telemetry={telemetry} notify={notify} tema={tema} onTema={degistirTema}
               onDone={() => { writeFlag(SCANNED_KEY, true); go({ page: 'pano' }); }} />
           )}
           {route.page === 'pano' && (

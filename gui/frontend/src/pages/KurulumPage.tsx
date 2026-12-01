@@ -7,12 +7,16 @@ import { ModelsCard } from '../components/ModelsCard';
 import { mlxUnloadGosterim, type MlxUnloadGosterim, type MlxUnloadSonuc } from '../lib/mlxUnload';
 import type { DoctorResult, TelemetryData } from '../types';
 import { Select } from '../components/ui/Select';
+import type { Tema } from '../lib/tema';
 import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 
 interface Props {
   telemetry: TelemetryData | null;
   notify: (msg: string) => void;
   onDone: () => void;
+  /** Arayüz teması anahtarı; verilmezse anahtar gösterilmez. */
+  tema?: Tema;
+  onTema?: (t: Tema) => void;
 }
 
 interface QualityPolicy {
@@ -30,7 +34,7 @@ const DEFAULT_POLICY: QualityPolicy = {
 };
 
 /** Operational Studio Control & Setup Dashboard (F-pattern layout). */
-export function KurulumPage({ telemetry, notify, onDone }: Props) {
+export function KurulumPage({ telemetry, notify, onDone, tema, onTema }: Props) {
   const [doctor, setDoctor] = useState<DoctorResult | null>(null);
   const [scanning, setScanning] = useState(false);
   const [lastScan, setLastScan] = useState<string>('');
@@ -127,6 +131,15 @@ export function KurulumPage({ telemetry, notify, onDone }: Props) {
           </p>
         </div>
         <div className="actions-row">
+          {tema && onTema && (
+            <div className="actions-row" role="group" aria-label="Arayüz teması">
+              <span className="muted">Arayüz teması:</span>
+              <button className={`btn${tema === 'yeni' ? ' btn-primary' : ''}`} aria-pressed={tema === 'yeni'}
+                onClick={() => onTema('yeni')}>Yeni</button>
+              <button className={`btn${tema === 'eski' ? ' btn-primary' : ''}`} aria-pressed={tema === 'eski'}
+                onClick={() => onTema('eski')}>Eski</button>
+            </div>
+          )}
           <button className="btn btn-primary" onClick={scan} disabled={scanning}>
             {scanning ? 'Taranıyor...' : 'Yeniden tara'}
           </button>
