@@ -113,6 +113,7 @@ export function Sahne3DNesneAyarlari({ shotId, sahne3d, hata, onPatch }: Props) 
             aria-label={`${shotId} renk ${r.label}`}
             aria-pressed={renk === r.key}
             onClick={() => renkSec(r.key)}
+            data-yuvarlak
             style={{
               width: 20, height: 20, borderRadius: '50%', background: r.hex, cursor: 'pointer',
               border: renk === r.key ? '2px solid currentColor' : '1px solid rgba(128,128,128,.6)',

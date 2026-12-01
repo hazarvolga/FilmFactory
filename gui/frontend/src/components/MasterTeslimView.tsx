@@ -322,6 +322,7 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
           )}
 
           <div
+            data-yuvarlak-yok
             style={{
               marginTop: 4,
               padding: '10px 12px',
@@ -361,6 +362,7 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
           <div className="panel-title"><span>Mevcut Master, 4K ve Kaba Kurgu Dosyaları ({files.length})</span></div>
           {preview && (
             <video key={preview} controls autoPlay preload="auto" src={mediaUrl(slug, preview)}
+              data-yuvarlak-yok
               style={{ width: '100%', maxHeight: 260, background: '#000', borderRadius: 10, marginBottom: 10 }} />
           )}
           <div className="queue-list">

@@ -762,6 +762,24 @@
   }
 }
 
+/* ---------- 12. Film çalışma alanı çerçevesi ---------- */
+/* Tasarım Görevi 6 denetimi: film şeridi (.film-strip), sekme şeridi
+   (.workspace-tabs, .tab-strip, .tab-btn), .rec709-badge, .pilot-toggle-btn,
+   pilot çubuğu (.autopilot-*, .oto-*), .rehber-seridi, .sticky-head,
+   .log-console ve .edit-stage için styles.css'te kalan yuvarlak/gölge/gradyan
+   Görev 2-5 kurallarıyla zaten kapalıdır (yarıçap listeleri, --radius jetonu,
+   bölüm 4 düz sekme zemini, bölüm 8 3px sekme şeridi); burada yeniden
+   yazılmaz. .tab-dot, .oto-progress-track/-fill ve ölçerler yuvarlak kalır.
+   Eksik olan tek şey satır içi style="border-radius: ..." taşıyan medya
+   öğeleridir (çekim/kurgu/master önizlemeleri, MCP satırı). Eski tema aynı
+   satır içi değerle kalır; bileşen öğeyi data-yuvarlak-yok ile işaretler.
+   !important burada ZORUNLUDUR: satır içi stil, hiçbir seçici özgüllüğüyle
+   yenilemez (planın izin verdiği tek istisna, azaltılmış hareketten sonra).
+   Renk örneği (data-yuvarlak) hiçbir kuralla düzleşmez, yuvarlak kalır. */
+.tema-yeni [data-yuvarlak-yok] {
+  border-radius: 0 !important;
+}
+
 /* ---------- 7. Azaltılmış hareket ---------- */
 /* Tek !important istisnası: bileşen düzeyindeki geçiş/animasyonları kullanıcı
    tercihine göre bastırmak için gerekli. İlerleme çubukları değerini yine

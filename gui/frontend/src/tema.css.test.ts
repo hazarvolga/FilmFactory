@@ -86,13 +86,16 @@ describe('tema.css çekirdeği', () => {
     const duzlestiren = TUM.filter((k) => /border(-[a-z]+)*-radius:\s*0\s*[;}]?/.test(k.govde + ';'));
     expect(duzlestiren.length).toBeGreaterThan(0);
     const yasak =
-      /\.dot\b|\.dot-|\.tab-dot|\.dirty-dot|\.ram-meter|\.legend-swatch|\.swatch|data-yuvarlak|\.cast-progress|\.oto-progress-track|\.oto-progress-fill|\.preview-loading-track|\.akis-cubuk/;
+      /\.dot\b|\.dot-|\.tab-dot|\.dirty-dot|\.ram-meter|\.legend-swatch|\.swatch|data-yuvarlak(?!-yok)|\.cast-progress|\.oto-progress-track|\.oto-progress-fill|\.preview-loading-track|\.akis-cubuk/;
     const ihlal = duzlestiren.flatMap(tekSeciciler).filter((s) => yasak.test(s));
     expect(ihlal).toEqual([]);
   });
 
   it('!important yalnız azaltılmış hareket bloğunda', () => {
-    const disarida = TUM.filter((k) => k.govde.includes('!important') && !k.medyaIcinde);
+    // Tek ikinci istisna: satır içi stili ezen [data-yuvarlak-yok]/[data-golge-yok].
+    const disarida = TUM.filter(
+      (k) => k.govde.includes('!important') && !k.medyaIcinde && !/\[data-(yuvarlak|golge)-yok\]/.test(k.secici),
+    );
     expect(disarida).toEqual([]);
   });
 
@@ -233,7 +236,8 @@ describe('tema.css seçili durum göstergeleri ve ortak yapı taşları', () => 
 
   it('border-radius hiçbir kuralda 0 dışında değildir', () => {
     const degerler = TUM.flatMap((k) => [...k.govde.matchAll(/border(-[a-z]+)*-radius:\s*([^;]+)/g)].map((m) => m[2].trim()));
-    expect(degerler.filter((d) => d !== '0')).toEqual([]);
+    // '0 !important' yalnız [data-yuvarlak-yok] kuralında (Görev 6); ayrı testle sınırlıdır.
+    expect(degerler.filter((d) => d !== '0' && d !== '0 !important')).toEqual([]);
   });
 
   it('sekme şeridi 3px düz çizgi', () => {
@@ -261,7 +265,7 @@ describe('tema.css seçili durum göstergeleri ve ortak yapı taşları', () => 
     expect(govde).toMatch(
       /border-(left|bottom):\s*3px solid|border-bottom-color:\s*var\(--amber\)|border-left-color:\s*var\(--crimson\)|outline:\s*2px solid|height:\s*3px|font-weight:\s*[67]00/,
     );
-    expect(govde).not.toMatch(/box-shadow:\s*(?!none)/);
+    expect(govde).not.toMatch(/box-shadow:(?!\s*none\b)/);
   });
 });
 
@@ -288,7 +292,7 @@ describe('tema.css üst çubuk ve kabuk', () => {
     expect(g).toMatch(/min-height:\s*56px/);
     expect(g).toMatch(/border-bottom:\s*1px solid var\(--border-subtle\)/);
     expect(g).not.toMatch(/(^|;)\s*height:/);
-    expect(g).not.toMatch(/box-shadow:\s(?!none)/);
+    expect(g).not.toMatch(/box-shadow:(?!\s*none\b)/);
   });
 
   it('marka işareti düz kare ve gradyansız', () => {
@@ -424,4 +428,36 @@ describe('tema.css sayfa kabuğu yerleşimi', () => {
     const donusum = [...metin.matchAll(/transform:\s*([^;]+)/g)].map((m) => m[1].trim());
     expect(donusum.every((d) => d === 'none')).toBe(true);
   });
+});
+
+// ---------- Görev 6: film çalışma alanı çerçevesi ----------
+describe('tema.css film çalışma alanı çerçevesi', () => {
+  const kendi = TUM.filter((k) => tekSeciciler(k).some((s) => /^\.tema-yeni \[data-(yuvarlak|golge)-yok\]/.test(s)));
+
+  it('bölüm başlığı yorumu var', () => {
+    expect(CSS).toMatch(/Film çalışma alanı çerçevesi/);
+  });
+
+  it('[data-yuvarlak-yok] .tema-yeni altında yarıçapı sıfırlar (satır içi stili ezmek için !important)', () => {
+    expect(TEMA_SECICILER.has('.tema-yeni [data-yuvarlak-yok]')).toBe(true);
+    const g = kendi.map((k) => k.govde).join(';');
+    expect(g).toMatch(/border-radius:\s*0\s*!important/);
+    expect(g).not.toMatch(/box-shadow:(?!\s*none\b)/);
+  });
+
+  it('!important yalnız bu işaretli kurallarda (medya dışı)', () => {
+    const digerleri = TUM.filter((k) => k.govde.includes('!important') && !k.medyaIcinde && !kendi.includes(k));
+    expect(digerleri).toEqual([]);
+  });
+
+  it.each(['.film-strip', '.workspace-tabs', '.tab-strip', '.tab-btn', '.rec709-badge', '.pilot-toggle-btn',
+    '.autopilot-bar', '.rehber-seridi', '.sticky-head', '.log-console', '.edit-stage'])(
+    '%s yeni temada yuvarlak/gölge geri getirmez',
+    (s) => {
+      const g = kurallarIcin(s).map((k) => k.govde).join(';');
+      expect(g).not.toMatch(/box-shadow:(?!\s*none\b)/);
+      const yaricaplar = [...g.matchAll(/border(-[a-z]+)*-radius:\s*([^;]+)/g)].map((m) => m[2].trim());
+      expect(yaricaplar.every((y) => y === '0')).toBe(true);
+    },
+  );
 });

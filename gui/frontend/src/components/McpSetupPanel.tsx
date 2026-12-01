@@ -157,6 +157,7 @@ export function McpSetupPanel({ notify }: Props) {
           {status.tools.map((t) => (
             <div
               key={t.name}
+              data-yuvarlak-yok
               style={{
                 padding: '6px 9px',
                 borderRadius: 7,

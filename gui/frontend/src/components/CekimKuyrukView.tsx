@@ -682,6 +682,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
                       controls
                       playsInline
                       preload="metadata"
+                      data-yuvarlak-yok
                       style={{ width: '100%', maxHeight: 260, borderRadius: 8, background: '#000', border: '1px solid var(--border-subtle)' }}
                     />
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11.5 }}>
@@ -711,6 +712,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
                     controls
                     playsInline
                     preload="metadata"
+                    data-yuvarlak-yok
                     style={{ width: '100%', maxHeight: 260, borderRadius: 8, background: '#000', border: '1px solid var(--border-subtle)' }}
                   />
                 ) : activeShot?.keyframe ? (
@@ -718,6 +720,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
                     <img
                       src={mediaUrl(slug, activeShot.keyframe)}
                       alt={`${activeShot.id} keyframe`}
+                      data-yuvarlak-yok
                       style={{ width: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 8, background: '#000', border: '1px solid var(--border-subtle)' }}
                     />
                     <span className="hint" style={{ fontSize: 11.5 }}>
@@ -875,6 +878,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
                         <img
                           src={mediaUrl(slug, shot.keyframe)}
                           alt={shot.id}
+                          data-yuvarlak-yok
                           style={{ width: 56, height: 32, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--border-subtle)' }}
                         />
                       )}
@@ -906,6 +910,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
                           muted
                           playsInline
                           preload="metadata"
+                          data-yuvarlak-yok
                           style={{ width: 260, maxWidth: '100%', borderRadius: 8, border: '1px solid var(--border-subtle)', background: '#000' }}
                         />
                         <span className="mono hint">

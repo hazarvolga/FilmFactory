@@ -297,6 +297,7 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
             onEnded={() => setIsPlaying(false)}
+            data-yuvarlak-yok
             style={{ width: '100%', maxHeight: 340, background: '#000', borderRadius: 10 }}
             src={mediaUrl(slug, current.rel_path)}
           />
