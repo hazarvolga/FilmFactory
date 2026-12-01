@@ -420,7 +420,10 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
             pass
         _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye))
     if DONUSUM_IPUCU.search(hikaye) and len(sonuc["oneri"].get("characters") or {}) < 2:
-        sonuc["uyarilar"].append("donusum: hikayede donusum geciyor ama 2'den az karakter kaydi var; donusum formunu ayri karakter olarak ekleyin")
+        sonuc["uyarilar"].append(
+            "Dönüşüm: hikâyede bir dönüşüm geçiyor ama 2'den az karakter kayıtlı. "
+            "Dönüşüm sonrası biçimi ayrı bir karakter olarak ekleyin "
+            "(Kadro ve mekânlar > Karakter ekle). Zorunlu değil, öneridir.")
     aksiyon_mekan_uyumu_duzelt(sonuc["oneri"], hikaye, sonuc["uyarilar"])
     return sonuc
 
