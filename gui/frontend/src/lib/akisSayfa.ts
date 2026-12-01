@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../api';
 
 export type SayfaDurum = 'yapildi' | 'bekleniyor' | 'eskimis' | 'sirada';
@@ -91,7 +91,8 @@ export interface AkisSayfaSecenek {
  * çağrıya birleştirilir (pencere bitiminde çalışır); yenile() o isteğin bitiminde çekilen veriyle (hata/eski nesil: null) çözülür; çağrının çözdüğü veri her zaman çağrıdan sonra başlayan istekten gelir.
  * Hata: önceki veri korunur, hata dolar. Eski slug yanıtları ve unmount sonrası güncellemeler yok sayılır.
  * Sıra: her istek başlarken sıra numarası alır; daha yeni bir istek ya da uygula() verisi uygulanmışsa
- * geç dönen yanıt yok sayılır ve yenile() null ile çözülür. uygula(): eylem sonucunu en yeni veri yapar.
+ * geç dönen yanıt yok sayılır ve yenile() null ile çözülür. uygula(): eylem sonucunu en yeni veri yapar
+ * ve hatayı temizler; başka bir slug neslinden kalan (eski render'a ait) uygula() çağrısı yok sayılır.
  */
 export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: AkisSayfa | null; yukleniyor: boolean; hata: string | null; yenile: () => Promise<AkisSayfa | null>; uygula: (v: AkisSayfa) => void } {
   const aralikMs = aralikTemizle(secenek?.aralikMs);
@@ -148,20 +149,26 @@ export function useAkisSayfa(slug: string, secenek?: AkisSayfaSecenek): { veri: 
     return sonuc;
   }, [slug, getir]);
 
+  // Her slug nesli için yeni bir jeton; uygula() yalnız kendi nesli etkinken çalışır.
+  const jeton = useMemo(() => ({ slug }), [slug]);
+  const etkinJeton = useRef<{ slug: string } | null>(jeton);
   const uygula = useCallback((v: AkisSayfa) => {
+    if (etkinJeton.current !== jeton) return;
     uygulanan.current = ++sira.current;
     setVeri(v);
-  }, []);
+    setHata(null);
+  }, [jeton]);
 
   useEffect(() => {
+    etkinJeton.current = jeton;
     nesil.current += 1;
     sonBaslama.current = -Infinity;
     setVeri(null);
     setHata(null);
     setYukleniyor(true);
     void getir(slug, nesil.current);
-    return () => { nesil.current += 1; iptal(); };
-  }, [slug, getir, iptal]);
+    return () => { nesil.current += 1; etkinJeton.current = null; iptal(); };
+  }, [slug, jeton, getir, iptal]);
 
   useEffect(() => {
     const odak = () => { void yenile(); };

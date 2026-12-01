@@ -484,6 +484,75 @@ describe('Canlı yenileme ve "Durum değişti" şeridi', () => {
     expect(durumImzasi(SAYFA as never)).toBe(durumImzasi({ ...SAYFA, toplam: 99 } as never));
     expect(durumImzasi(SAYFA as never)).not.toBe(durumImzasi(DEGISIK as never));
     expect(durumImzasi(SAYFA as never)).not.toBe(durumImzasi({ ...SAYFA, simdi: 'temel' } as never));
+    const ozetKilit = { ...SAYFA, adimlar: SAYFA.adimlar.map((x) => ({ ...x, ozet: 'yeni özet', kilit: 'acik' })) };
+    expect(durumImzasi(ozetKilit as never)).toBe(durumImzasi(SAYFA as never));
+  });
+
+  it('iş bitince (isCalisiyor true → false) bir kez daha okur ve yeni durumu gösterir', async () => {
+    await zamanli(async () => {
+      const { f, durum } = degisenStub();
+      const { rerender } = render(<AkisSayfaGorunumu slug="f" isCalisiyor />);
+      await menu();
+      await ilerle();
+      expect(okumalar(f)).toBe(2);
+      durum.sayfa = DEGISIK;
+      rerender(<AkisSayfaGorunumu slug="f" isCalisiyor={false} />);
+      await ilerle();
+      expect(okumalar(f)).toBe(3);
+      await waitFor(async () => expect(await tonStil()).toHaveClass('d-yapildi'));
+      await ilerle(20000);
+      expect(okumalar(f)).toBe(3);
+    });
+  });
+
+  it('iş bitince form kirliyse şerit çıkar, menü eski kalır', async () => {
+    await zamanli(async () => {
+      const { durum } = degisenStub();
+      const { rerender } = render(<AkisSayfaGorunumu slug="f" isCalisiyor />);
+      await kirlet();
+      durum.sayfa = DEGISIK;
+      rerender(<AkisSayfaGorunumu slug="f" isCalisiyor={false} />);
+      await ilerle();
+      expect(await screen.findByTestId('akis-durum-degisti')).toBeInTheDocument();
+      expect(await tonStil()).toHaveClass('d-bekleniyor');
+    });
+  });
+
+  it('refreshTick değişince okur; ilk çizimde fazladan okuma yok', async () => {
+    await zamanli(async () => {
+      const f = stub();
+      const { rerender } = render(<AkisSayfaGorunumu slug="f" refreshTick={0} />);
+      await menu();
+      await ilerle(10000);
+      expect(okumalar(f)).toBe(1);
+      rerender(<AkisSayfaGorunumu slug="f" refreshTick={1} />);
+      await ilerle();
+      expect(okumalar(f)).toBe(2);
+    });
+  });
+
+  it('kilit PUT beklerken film değişirse eski filmin sayfası yeni filme uygulanmaz', async () => {
+    await zamanli(async () => {
+      const G = { ...SAYFA, adimlar: SAYFA.adimlar.map((x) => (x.id === 'temel' ? { ...x, ad: 'G temeli' } : x)) };
+      stub((u, init) => (init?.method === 'PUT' ? { govde: DEGISIK } : { govde: u.includes('/projects/g/') ? G : SAYFA }));
+      const gercek = globalThis.fetch;
+      let birak: () => void = () => {};
+      vi.stubGlobal('fetch', async (u: string | URL, i?: RequestInit) => {
+        if (i?.method === 'PUT' && String(u).endsWith('/akis-kilit')) await new Promise<void>((r) => { birak = r; });
+        return gercek(u, i);
+      });
+      const { rerender } = render(<AkisSayfaGorunumu slug="f" />);
+      await userEvent.click(within(await menu()).getByRole('button', { name: /Senaryo/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Kilidi aç' }));
+      await userEvent.type(screen.getByLabelText(/Kilidi açma gerekçesi/), 'deneme');
+      await userEvent.click(screen.getByRole('button', { name: 'Gerekçeyle aç' }));
+      rerender(<AkisSayfaGorunumu slug="g" />);
+      expect(within(await menu()).getByRole('button', { name: /G temeli/ })).toBeInTheDocument();
+      await act(async () => { birak(); });
+      await ilerle();
+      expect(within(await menu()).getByRole('button', { name: /G temeli/ })).toBeInTheDocument();
+      expect(await tonStil()).toHaveClass('d-bekleniyor');
+    });
   });
 
   it('isCalisiyor true iken 5 sn\'de yeniden okur; false iken okumaz', async () => {

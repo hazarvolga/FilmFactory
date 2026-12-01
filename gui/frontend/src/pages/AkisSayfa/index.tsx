@@ -54,6 +54,20 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   const [secili, setSecili] = useState<string | null>(null);
   useEffect(() => { setSecili(null); }, [slug]);
   const kirliBildir = (k: boolean) => { setKirli(k); onKirli(k); };
+
+  // İş bitişi (true → false) ve refreshTick değişimi: son durumu bir kez daha oku. Bu okuma arka plan
+  // verisidir (kirli formda bekletilir); karar/otomatik ilerleme yapmaz, refreshTick'i artırmaz.
+  const sonCalisiyor = useRef(isCalisiyor);
+  useEffect(() => {
+    if (sonCalisiyor.current && !isCalisiyor) void yenile();
+    sonCalisiyor.current = isCalisiyor;
+  }, [isCalisiyor, yenile]);
+  const sonTick = useRef(refreshTick);
+  useEffect(() => {
+    if (sonTick.current === refreshTick) return;
+    sonTick.current = refreshTick;
+    void yenile();
+  }, [refreshTick, yenile]);
   const [yonlendirme, setYonlendirme] = useState<Yonlendirme | null>(null);
   const veriRef = useRef<AkisSayfa | null>(null);
   const seciliRef = useRef<string | null>(null);
@@ -84,6 +98,7 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   // yenile() eylemden sonra başlayan istekten gelen veriyle çözülür; arka plan yenilemeleri karar vermez.
   // Eylem sonucu kullanıcının kendi işidir: form kirli olsa da gösterilir.
   const eylemBitti = async () => {
+    // onceki = ekranda gösterilen veri; form kirliyken bekletilmiş (daha eski) veri olabilir, bilerek.
     const onceki = veriRef.current;
     const seciliId = seciliRef.current;
     const s = slug;
@@ -112,18 +127,19 @@ export function AkisSayfaGorunumu({ slug, sekmeAdlari = BOS, notify = YOK, onPil
   const adim = veri.adimlar[sira];
   const simdi = veri.adimlar.find((a) => a.id === veri.simdi) ?? null;
 
-  const kilitSonrasi = async (yeni: AkisSayfa) => {
-    karar(veri, yeni, adim.id, slug);
+  /** PUT sonucu yalnız istek başladığındaki film hâlâ açıksa uygulanır (s = istekten önce yakalanan slug). */
+  const kilitSonrasi = async (s: string, yeni: AkisSayfa) => {
+    if (slugRef.current !== s) return;
+    karar(veri, yeni, adim.id, s);
     uygula(yeni);
     goster(yeni);
-    const s = slug;
     const son = await yenile();
     if (son && slugRef.current === s) goster(son);
   };
 
-  const kilitAc = async (neden: string) => kilitSonrasi(await akisKilitYaz(slug, adim.id, true, neden));
+  const kilitAc = async (neden: string) => { const s = slug; await kilitSonrasi(s, await akisKilitYaz(s, adim.id, true, neden)); };
 
-  const kilitKapat = async () => kilitSonrasi(await akisKilitKapat(slug, adim.id));
+  const kilitKapat = async () => { const s = slug; await kilitSonrasi(s, await akisKilitKapat(s, adim.id)); };
 
   const kaydedildi = () => {
     onSaved();

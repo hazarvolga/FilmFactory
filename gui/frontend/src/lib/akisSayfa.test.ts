@@ -267,3 +267,33 @@ describe('useAkisSayfa sıra ve aralık temizliği', () => {
     expect(result.current.veri?.simdi).toBe('eylem');
   });
 });
+
+describe('useAkisSayfa uygula() koruması', () => {
+  it('eski filme ait uygula() yeni filmde yok sayılır; yeni filmin ilk okuması uygulanır', async () => {
+    const f = vi.fn(async (url: string) => yanit(sayfa(url.includes('/b/') ? 'b' : 'a')));
+    vi.stubGlobal('fetch', f);
+    const { result, rerender } = renderHook(({ s }) => useAkisSayfa(s), { initialProps: { s: 'a' } });
+    await bosalt();
+    const eskiUygula = result.current.uygula;
+    rerender({ s: 'b' });
+    act(() => { eskiUygula(sayfa('a-eylem')); });
+    await bosalt();
+    expect(result.current.veri?.simdi).toBe('b');
+    act(() => { eskiUygula(sayfa('a-eylem')); });
+    expect(result.current.veri?.simdi).toBe('b');
+  });
+
+  it('uygula() eski hata iletisini temizler', async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(yanit(sayfa('a')))
+      .mockResolvedValueOnce(yanit({ detail: 'düştü' }, false));
+    vi.stubGlobal('fetch', f);
+    const { result } = renderHook(() => useAkisSayfa('film'));
+    await bosalt();
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    await act(async () => { await result.current.yenile(); });
+    expect(result.current.hata).toBe('düştü');
+    act(() => { result.current.uygula(sayfa('x')); });
+    expect(result.current.hata).toBeNull();
+  });
+});
