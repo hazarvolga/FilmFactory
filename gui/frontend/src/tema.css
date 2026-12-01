@@ -632,10 +632,12 @@
   padding: 0 20px 48px;
 }
 
-/* Başlık tam kenara dayanır (negatif yan boşluk), kaydırırken üstte kalır. */
+/* Başlık tam kenara dayanır (negatif yan boşluk), kaydırırken üstte kalır.
+   fit-content: başlık ve eylemler sütunu tavanına gelince sarar; açıklama
+   sütunu okunur bir alt sınırı (20ch) korur, sözcükleri eylemlere taşmaz. */
 .tema-yeni .page > .view-header {
   display: grid;
-  grid-template-columns: minmax(150px, auto) minmax(0, 1fr) auto;
+  grid-template-columns: fit-content(32%) minmax(20ch, 1fr) fit-content(45%);
   gap: 4px 24px;
   align-items: baseline;
   margin: 0 -20px 18px;
@@ -693,6 +695,26 @@
   border-radius: 0;
   box-shadow: none;
   transition: border-color 0.16s ease;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Uzun, boşluksuz film adları/slug'lar ızgara hücresini taşırmaz:
+   başlık disk etiketinin yanında daralabilir. */
+.tema-yeni .film-card-title {
+  min-width: 0;
+}
+
+/* Tablo görünümü: hücreler uzun sözcükte kırılır; yine sığmazsa kaydırma
+   sayfada değil tablo kabının içinde olur. */
+.tema-yeni .film-table-wrap {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.tema-yeni .film-table td {
+  overflow-wrap: anywhere;
 }
 
 .tema-yeni .film-card:active {

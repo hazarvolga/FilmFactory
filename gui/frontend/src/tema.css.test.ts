@@ -358,7 +358,9 @@ describe('tema.css sayfa kabuğu yerleşimi', () => {
   it('başlık tek satırda üç sütunlu ızgara, düz alt kenarlık', () => {
     const g = govde(BASLIK);
     expect(g).toMatch(/display:\s*grid/);
-    expect(g).toMatch(/grid-template-columns:\s*minmax\(150px,\s*auto\)\s+minmax\(0,\s*1fr\)\s+auto/);
+    // fit-content: başlık/eylemler tavanında sarar, açıklama en az 20ch kalır (760-1050px taşması).
+    expect(g).toMatch(/grid-template-columns:\s*fit-content\(32%\)\s+minmax\(20ch,\s*1fr\)\s+fit-content\(45%\)/);
+    expect(govde(`${BASLIK} > .actions-row`)).toMatch(/flex-wrap:\s*wrap/);
     expect(g).toMatch(/border-bottom:\s*1px solid var\(--border-subtle\)/);
     // başlık metin sarmalayıcısı ızgaraya açılır: h1 ve açıklama ayrı sütunlar olur
     expect(govde(`${BASLIK} > div:not(.actions-row)`)).toMatch(/display:\s*contents/);
@@ -367,9 +369,33 @@ describe('tema.css sayfa kabuğu yerleşimi', () => {
 
   it('760px altında başlık alt alta dizilir', () => {
     const temiz = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-    const blok = /@media\s*\(max-width:\s*760px\)\s*\{([\s\S]*?)\}\s*\}/.exec(temiz)?.[1] ?? '';
-    expect(blok).toMatch(/\.tema-yeni \.page > \.view-header\s*\{[^}]*grid-template-columns:\s*1fr/);
-    expect(blok).toMatch(/\.tema-yeni \.page > \.view-header > \.actions-row\s*\{[^}]*grid-column:\s*auto/);
+    // Tüm 760px blokları toplanır; başlık kuralı herhangi birinde olabilir.
+    const bloklar: string[] = [];
+    const bas = /@media\s*\(max-width:\s*760px\)\s*\{/g;
+    for (let m = bas.exec(temiz); m; m = bas.exec(temiz)) {
+      let derinlik = 1;
+      let j = m.index + m[0].length;
+      while (j < temiz.length && derinlik > 0) {
+        if (temiz[j] === '{') derinlik += 1;
+        else if (temiz[j] === '}') derinlik -= 1;
+        j += 1;
+      }
+      bloklar.push(temiz.slice(m.index + m[0].length, j - 1));
+    }
+    expect(bloklar.length).toBeGreaterThan(0);
+    expect(bloklar.some((b) => /\.tema-yeni \.page > \.view-header\s*\{[^}]*grid-template-columns:\s*1fr/.test(b))).toBe(true);
+    expect(bloklar.some((b) => /\.tema-yeni \.page > \.view-header > \.actions-row\s*\{[^}]*grid-column:\s*auto/.test(b))).toBe(true);
+  });
+
+  it('film kartı ve tablo uzun boşluksuz adlarda sayfayı yatay taşırmaz', () => {
+    const kart = govde('.film-card');
+    expect(kart).toMatch(/min-width:\s*0/);
+    expect(kart).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(govde('.film-card-title')).toMatch(/min-width:\s*0/);
+    const tablo = govde('.film-table-wrap');
+    expect(tablo).toMatch(/overflow-x:\s*auto/);
+    expect(tablo).toMatch(/max-width:\s*100%/);
+    expect(govde('.film-table td')).toMatch(/overflow-wrap:\s*anywhere/);
   });
 
   it('çalışma alanı görünümlerindeki .view-header etkilenmez (yalnız .page altı)', () => {
