@@ -6,9 +6,9 @@ import { ScenarioTab } from './ScenarioTab';
 const sahne = (no: number, ses = { ortam: '', muzik: '', efekt: '' }) =>
   ({ id: `s${no}`, no, baslik: `Sahne ${no}`, olay: 'Bir olay.', detay: true, ses, planlar: [`p${no}`] });
 
-function kur(sahneler: unknown[], tur?: string) {
+function kur(sahneler: unknown[], tur?: string, sinDurum = 'yok') {
   const story = {
-    anlatim: { var: true, karakter: 10 }, sinopsis: { durum: 'yok', model: '', zaman: '', onay: null, karakter: 0 },
+    anlatim: { var: true, karakter: 10 }, sinopsis: { durum: sinDurum, model: '', zaman: '', onay: null, karakter: 0 },
     senaryo: { durum: 'taslak', sahne: sahneler.length, detayli: sahneler.length, model: '', zaman: '', onay: null, kaynak: '' },
     anlatim_tur: tur ? { tur } : undefined,
     sinopsis_metin: '', sahneler, yeni_oneriler: [],
@@ -32,15 +32,32 @@ describe('ScenarioTab kompakt sahne kartı', () => {
   });
 });
 
-describe('ScenarioTab sinopsis kapısı girdi türüne bakar', () => {
-  it('plan_listesi girdisinde sinopsis onayı istenmez, düğme etkin', () => {
-    kur([], 'plan_listesi');
+describe('ScenarioTab sinopsis kapısı sunucunun "atlandi" sinyaline bağlı', () => {
+  it('sinopsis "atlandi (plan_listesi)" ise düğme etkin, uyarı yok', () => {
+    kur([], 'plan_listesi', 'atlandi (plan_listesi)');
     expect(screen.getByRole('button', { name: 'Sahne listesini yaz' })).toBeEnabled();
     expect(screen.queryByText(/sinopsisi onaylayın/)).toBeNull();
   });
 
+  it('sinopsis onaylıysa düğme etkin', () => {
+    kur([], 'fikir', 'onayli');
+    expect(screen.getByRole('button', { name: 'Sahne listesini yaz' })).toBeEnabled();
+  });
+
   it('düz anlatım girdisinde sinopsis onayı istenir, düğme pasif', () => {
     kur([], 'fikir');
+    expect(screen.getByRole('button', { name: 'Sahne listesini yaz' })).toBeDisabled();
+    expect(screen.getByText(/sinopsisi onaylayın/)).toBeInTheDocument();
+  });
+
+  it('algılanmış ama kaydedilmemiş plan_listesi: durum "yok" ise pasif ve uyarılı', () => {
+    kur([], 'plan_listesi', 'yok');
+    expect(screen.getByRole('button', { name: 'Sahne listesini yaz' })).toBeDisabled();
+    expect(screen.getByText(/sinopsisi onaylayın/)).toBeInTheDocument();
+  });
+
+  it('plan satırı bulunamayan tam_senaryo: durum "yok" ise pasif ve uyarılı', () => {
+    kur([], 'tam_senaryo', 'yok');
     expect(screen.getByRole('button', { name: 'Sahne listesini yaz' })).toBeDisabled();
     expect(screen.getByText(/sinopsisi onaylayın/)).toBeInTheDocument();
   });

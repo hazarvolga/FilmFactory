@@ -7,7 +7,7 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StrictBool
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
 from ..guards import get_project_dir, validate_slug
@@ -19,8 +19,8 @@ router = APIRouter(tags=["akis"])
 
 class KilitRequest(BaseModel):
     adim: str | None = None
-    acik: bool
-    neden: str
+    acik: StrictBool
+    neden: str = Field(max_length=500)
 
 
 @router.get("/projects/{slug}/akis-sayfa")

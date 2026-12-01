@@ -70,7 +70,7 @@ export function PlanIceAktar({ slug, beforeRun, notify, onWritten, disabled, akt
             <ul>{preview.atlanan.map((a) => <li key={a.id}><span className="mono">{a.id}</span>: atlanacak, {a.neden}</li>)}</ul>
           ) : <span className="hint">Atlanan satır yok.</span>}
           {preview.planlar.length === 0 && preview.sahneler === 0 ? (
-            <span className="hint warn-text">Aktarılacak yeni plan ya da sahne yok; her şey zaten aktarılmış.</span>
+            <span className="hint warn-text">Aktarılacak yeni plan ya da sahne yok.{preview.atlanan.length === 0 && ' Her şey zaten aktarılmış.'}</span>
           ) : (
             <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { void run(true); }}>
               {busy ? 'Yazılıyor...' : `Onayla ve yaz (${preview.planlar.length} plan, ${preview.sahneler} sahne)`}

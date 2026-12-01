@@ -79,6 +79,19 @@ def test_neden_zorunlu_422(slug):
     assert client.put(f"/api/projects/{slug}/akis-kilit", json={"adim": None, "acik": True}).status_code == 422
 
 
+def test_neden_501_karakter_422_500_kabul(slug):
+    adim = _sirada(slug)
+    r = client.put(f"/api/projects/{slug}/akis-kilit", json={"adim": adim, "acik": True, "neden": "a" * 501})
+    assert r.status_code == 422
+    r = client.put(f"/api/projects/{slug}/akis-kilit", json={"adim": adim, "acik": True, "neden": "a" * 500})
+    assert r.status_code == 200
+
+
+def test_acik_siki_bool_422(slug):
+    r = client.put(f"/api/projects/{slug}/akis-kilit", json={"adim": None, "acik": "yes", "neden": "x"})
+    assert r.status_code == 422
+
+
 def test_bilinmeyen_adim_422(slug):
     r = client.put(f"/api/projects/{slug}/akis-kilit", json={"adim": "yok-adim", "acik": True, "neden": "x"})
     assert r.status_code == 422
