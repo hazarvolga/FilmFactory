@@ -74,3 +74,53 @@ def test_cli_otomatik_onay_bayragi_taninir():
     import subprocess
     cikti = subprocess.run([sys.executable, str(SCRIPTS_DIR / "oto.py"), "adim", "--help"], capture_output=True, text=True).stdout
     assert "--otomatik-onay" in cikti
+
+
+def _storyboard_onay_cagrilari(calls):
+    return [a for k, a in calls if k == "onay" and a and a[0] == "ver" and "storyboard" in a]
+
+
+def _storyboard_kosusu(tmp_path, **kw):
+    from test_top_button_oto_fixes import _make_durak1_complete_film
+    film = _make_durak1_complete_film(tmp_path)
+    (film / "03_previz" / "storyboard_p01.png").unlink()
+    calls = []
+
+    def runner(komut, args):
+        calls.append((komut, list(args)))
+        if komut == "storyboard" and args[0] == "tahta":
+            (film / "03_previz" / "storyboard_p01.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        return 0, "ok", ""
+
+    err = oto._durak1_adim_yurut(film, "storyboard_tahta", "bekliyor", runner, [], [], **kw)
+    return err, calls
+
+
+def test_storyboard_tahtasi_adimi_varsayilan_modda_onay_gonderen_adimda_ONAYLAMAZ(tmp_path):
+    err, calls = _storyboard_kosusu(tmp_path, otomatik_onay=False)
+    assert err is None
+    assert any(k == "storyboard" for k, _ in calls) and _storyboard_onay_cagrilari(calls) == []
+
+
+def test_storyboard_otomatik_onayi_yalniz_acik_izinle_verilir(tmp_path):
+    err, calls = _storyboard_kosusu(tmp_path, otomatik_onay=True)
+    assert err is None and len(_storyboard_onay_cagrilari(calls)) == 1
+
+
+def test_otomatik_ilerle_adim_yolu_storyboard_onayi_vermez(tmp_path):
+    from test_top_button_oto_fixes import _make_durak1_complete_film
+    film = _make_durak1_complete_film(tmp_path)
+    (film / "03_previz" / "storyboard_p01.png").unlink()
+    calls = []
+
+    def runner(komut, args):
+        calls.append((komut, list(args)))
+        if komut == "storyboard" and args[0] == "tahta":
+            (film / "03_previz" / "storyboard_p01.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        return 0, "ok", ""
+
+    hedef = next(x for x in oto.durum_hesapla(film)["adimlar"] if x["durum"] != "tamam")
+    if hedef["id"] != "storyboard_tahta":
+        return          # bu film uretilmis varyantta baska adimdan basliyor: yol ayrica test edilir
+    oto.adim(film, onayla=True, calistir=runner)
+    assert _storyboard_onay_cagrilari(calls) == []

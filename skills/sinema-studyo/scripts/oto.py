@@ -1163,7 +1163,7 @@ def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
     return None
 
 
-def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyarilar):
+def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyarilar, otomatik_onay=True):
     """Bir Durak 1 adimini yurutur; hata varsa mesaj, yoksa None doner."""
     f = str(film)
     if adim_id == "brief":
@@ -1199,7 +1199,9 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
             return (err or out or f"{komut} cikis {rc}").strip()[-400:]
     if adim_id == "storyboard_tahta":
         onaylar = (_json_oku_sessiz(Path(film) / "onaylar.json", {}) or {}).get("onaylar") or {}
-        if not isinstance(onaylar.get("storyboard"), dict):
+        if not isinstance(onaylar.get("storyboard"), dict) and not otomatik_onay:
+            uyarilar.append("Storyboard onayi yonetmene kalir: tahtayi inceleyip kendi sozunuzle onaylayin (pilot onay vermez).")
+        elif not isinstance(onaylar.get("storyboard"), dict):
             rc, out, err = _calistir_kaydet(runner_fn, calistirilan, adim_id, "onay",
                                             ["ver", f, "--kapi", "storyboard", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"])
             if rc != 0:
@@ -2458,7 +2460,7 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None, otomatik_ona
                 else:
                     hata_msg = None if rc == 0 else (err or out or f"lisans cikis {rc}").strip()[-300:]
         else:
-            hata_msg = _durak1_adim_yurut(film, aid, durumlar.get(aid), runner_fn, calistirilan, uyarilar)
+            hata_msg = _durak1_adim_yurut(film, aid, durumlar.get(aid), runner_fn, calistirilan, uyarilar, otomatik_onay=otomatik_onay)
         if hata_msg:
             oto = _oto_oku(film)
             oto["durum"] = "hata"
