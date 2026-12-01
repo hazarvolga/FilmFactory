@@ -5,8 +5,9 @@
   onay.py ver <film> --kapi storyboard --not "<yonetmenin onay sozu>"
   onay.py ver <film> --kapi tema --tema A --not "<yonetmenin onay sozu>"
   onay.py ver <film> --kapi niyet --shot sc01_sh01 --not "<yonetmenin onay sozu>"
+  onay.py ver <film> --kapi picture_lock --not "<yonetmenin onay sozu>"   (KILIT 2; yalniz yonetmen, danisma)
   onay.py liste <film> [--json]
-  onay.py geri-al <film> --kapi keyframe|niyet --shot sc01_sh01 | --kapi storyboard | --kapi tema --tema A
+  onay.py geri-al <film> --kapi keyframe|niyet --shot sc01_sh01 | --kapi storyboard | --kapi picture_lock | --kapi tema --tema A
 
 Onay, onaylanan seyin ozetiyle (sha256) saklanir: tahta, kare veya tema sonradan degisirse onay bayatlar.
 Storyboard ve tema onayi yonetmenin kendi sozuyle (--not) verilir; ajan onun adina onay uyduramaz.
@@ -22,10 +23,12 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _gramer  # noqa: E402
 import _kapi  # noqa: E402
+import _miks_kaynak  # noqa: E402
 import _niyet  # noqa: E402
 import _ortak  # noqa: E402
 
 MADDELER = ("bakis", "anatomi", "fizik")
+KAPI_SECENEKLERI = ["keyframe", "niyet", "storyboard", "tema", "picture_lock"]
 
 
 def _kaydet(film, alan, anahtar, kayit):
@@ -113,14 +116,33 @@ def ver_niyet(film, shot_id, not_, kaynak="yonetmen"):
     return ""
 
 
+def ver_picture_lock(film, not_, kaynak="yonetmen"):
+    """KILIT 2: kurgunun yonetmen kilidi. Yalniz yonetmenin sozuyle; otomatik kaynak reddedilir.
+    Danisma niteligindedir: kapi_satirlari'na girmez, hicbir komutu engellemez. Ozet = _miks_kaynak.imza(film)."""
+    film = Path(film)
+    if str(kaynak or "").strip().lower() != "yonetmen":
+        return "picture lock yalniz yonetmenin sozuyle verilir"
+    if not (not_ or "").strip():
+        return "picture lock yonetmenin sozuyle verilir: --not \"<yonetmenin onay sozu>\""
+    klipler = _ortak.json_oku(film / "05_kurgu" / "edit.json", {}).get("klipler") or []
+    if not klipler:
+        return "kurgu bos: 05_kurgu/edit.json icinde klip yok"
+    _kaydet(film, "picture_lock", None, {"ozet": _miks_kaynak.imza(film), "klip": len(klipler), "not": not_.strip(),
+                                         "kaynak": "yonetmen", "zaman": _kapi.simdi()})
+    return ""
+
+
+TEK_KAYITLI_KAPILAR = ("storyboard", "picture_lock")
+
+
 def geri_al(film, kapi, anahtar=None):
     """Bir onay kaydini siler (yonetmen fikrini degistirdi). Kayit yoksa sorun metni doner."""
     veri = _kapi.onay_oku(film)
     onaylar = dict(veri["onaylar"])
-    if kapi == "storyboard":
-        if "storyboard" not in onaylar:
-            return "geri alinacak storyboard onayi yok"
-        onaylar = {k: v for k, v in onaylar.items() if k != "storyboard"}
+    if kapi in TEK_KAYITLI_KAPILAR:
+        if kapi not in onaylar:
+            return f"geri alinacak {kapi} onayi yok"
+        onaylar = {k: v for k, v in onaylar.items() if k != kapi}
     else:
         if anahtar not in onaylar.get(kapi, {}):
             return f"geri alinacak {kapi} onayi yok: {anahtar}"
@@ -152,7 +174,7 @@ def durum_ozeti(film):
 
 def k_geri_al(a):
     film = _ortak.film_yolu(a.film)
-    anahtar = {"keyframe": a.shot, "niyet": a.shot, "tema": a.tema, "storyboard": None}[a.kapi]
+    anahtar = {"keyframe": a.shot, "niyet": a.shot, "tema": a.tema, "storyboard": None, "picture_lock": None}[a.kapi]
     sorun = geri_al(film, a.kapi, anahtar)
     if sorun:
         _ortak.hata(sorun, 2)
@@ -173,6 +195,8 @@ def k_ver(a):
         sorun, hedef = ver_niyet(film, a.shot, a.not_, kaynak=kaynak), f"niyet {a.shot}"
     elif a.kapi == "storyboard":
         sorun, hedef = ver_storyboard(film, a.not_, kaynak=kaynak), "storyboard"
+    elif a.kapi == "picture_lock":
+        sorun, hedef = ver_picture_lock(film, a.not_, kaynak=kaynak), "picture_lock"
     else:
         sorun, hedef = ver_tema(film, a.tema, a.not_, kaynak=kaynak), f"tema {a.tema}"
     if sorun:
@@ -200,7 +224,7 @@ def main():
     alt = ap.add_subparsers(dest="komut", required=True)
     p = alt.add_parser("ver")
     p.add_argument("film")
-    p.add_argument("--kapi", required=True, choices=["keyframe", "niyet", "storyboard", "tema"])
+    p.add_argument("--kapi", required=True, choices=KAPI_SECENEKLERI)
     p.add_argument("--shot")
     p.add_argument("--tema", default="A")
     for m in MADDELER:
@@ -213,7 +237,7 @@ def main():
     p.add_argument("--json", action="store_true", help="arayuzler icin tek satir JSON")
     p = alt.add_parser("geri-al")
     p.add_argument("film")
-    p.add_argument("--kapi", required=True, choices=["keyframe", "niyet", "storyboard", "tema"])
+    p.add_argument("--kapi", required=True, choices=KAPI_SECENEKLERI)
     p.add_argument("--shot")
     p.add_argument("--tema", default="A")
     a = ap.parse_args()

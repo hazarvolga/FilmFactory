@@ -44,6 +44,9 @@ def _approval_sources(slug: str) -> dict[str, Any]:
     sb = onaylar.get("storyboard")
     if isinstance(sb, dict):
         out["storyboard"] = sb.get("kaynak") or "yonetmen"
+    pl = onaylar.get("picture_lock")
+    if isinstance(pl, dict):
+        out["picture_lock"] = pl.get("kaynak") or "yonetmen"
     for group in ("tema", "keyframe", "niyet"):
         bag = onaylar.get(group)
         if isinstance(bag, dict):
@@ -126,6 +129,14 @@ async def approve(slug: str, gate: str, note: str, tema: str | None = None) -> d
     if gate == "tema":
         args += ["--tema", tema or "A"]
     code, out, err = await _onay(args)
+    if code != 0:
+        raise HTTPException(status_code=409, detail=skill_error(out, err))
+    return await read_approvals(slug)
+
+
+async def revoke(slug: str, gate: str) -> dict[str, Any]:
+    """Removes the director's storyboard or picture-lock record (`onay geri-al`); no record is a 409."""
+    code, out, err = await _onay(["geri-al", film_arg(slug), "--kapi", gate])
     if code != 0:
         raise HTTPException(status_code=409, detail=skill_error(out, err))
     return await read_approvals(slug)

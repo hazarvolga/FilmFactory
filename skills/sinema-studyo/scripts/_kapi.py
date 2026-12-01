@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import _miks_kaynak
 import _niyet
 import _ortak
 import _tarif
@@ -135,6 +136,15 @@ def storyboard_sorunu(film):
     if k.get("ozet") != dosya_ozeti(tahta):
         return "storyboard onayi bayat: tahta onaydan sonra degismis, yeniden onaylat"
     return ""
+
+
+# ---------------------------------------------------------------- KILIT 2 picture lock (danisma; hicbir kapi beklemez)
+def picture_lock_durumu(film):
+    """'yok' | 'ok' | 'bayat': onaylar.json picture_lock kaydinin ozeti bugunku kurgu imzasiyla ayni mi?"""
+    k = onay_oku(film)["onaylar"].get("picture_lock")
+    if not isinstance(k, dict):
+        return "yok"
+    return "ok" if k.get("ozet") == _miks_kaynak.imza(film) else "bayat"
 
 
 # ---------------------------------------------------------------- A3 tema onayi

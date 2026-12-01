@@ -36,6 +36,7 @@ from .routes import (
     subtitles,
     system,
     take_split,
+    uretim_durum,
 )
 from .runner import runner
 
@@ -107,6 +108,7 @@ for router in (
     sosyal.router,
     akis.router,
     akis_sayfa.router,
+    uretim_durum.router,
 ):
     app.include_router(router, prefix="/api")
 
