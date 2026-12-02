@@ -39,8 +39,13 @@ YARDIMCI_METOTLARI: dict[str, str] = {
 }
 
 # Metodu statik olarak belirlenemeyen çağıranlar ("dosya:çağıran" -> neden): yalnız YOL denetlenir.
-# Bugün boş; yeni bir yardımcı eklenirse metodu YARDIMCI_METOTLARI'na ya da gerekçesiyle buraya yazılır.
-YOLU_YALNIZ_DENETLENEN: dict[str, str] = {}
+# Yeni bir yardımcı eklenirse metodu YARDIMCI_METOTLARI'na ya da gerekçesiyle buraya yazılır.
+YOLU_YALNIZ_DENETLENEN: dict[str, str] = {
+    "components/actions/KodCanliOnizleme.tsx:src": (
+        "`src` sabiti bir fonksiyona argüman olmaz, JSX'te `<iframe src={src}>` olarak verilir; tarayıcı "
+        "onu GET ile yükler (`GET shots/{shot_id}/kod-onizleme`). Denetleyici JSX özniteliğini çağrı saymadığı için "
+        "metot statik çıkarılamaz, yalnız yol denetlenir."),
+}
 
 
 @dataclass(frozen=True)
@@ -94,6 +99,13 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "GET /api/sosyal/durum": (
         "Sosyal Merkez bağlantı durumunu döndüren salt okunur teşhis ucu; panel `GET /api/sosyal/hesaplar` "
         "ile okur ve bağlantı hatasını o çağrıdan gösterir."),
+    "GET /api/kod/sablonlar": (
+        "Yerleşik ve proje özel kod şablonlarının manifest kataloğu (salt okunur). "
+        "Plan motor denetimi (ShotEngineControls) şablon listesini ön yüz türünden (`KodSablon`) okur, "
+        "proje özel şablon seçimi henüz arayüzde yok."),
+    "GET /api/projects/{slug}/kod/oneriler": (
+        "Story-to-Motion salt okunur önerileri (shotlist'ten uygun planlara `kod` şablonu önerir); "
+        "arayüzde öneri paneli henüz yok, planın şablonu `kod_sablon_otomatik` alanıyla gösterilir."),
     "GET /{full_path}": "SPA yedeği: derlenmiş ön yüzü (index.html ve statik dosyalar) sunar, API çağrısı değildir.",
 }
 

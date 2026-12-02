@@ -333,6 +333,7 @@ export default function AffeXFILMIntro({ onDone }: Props) {
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); finish(); }}
+        data-yuvarlak-yok
         style={{
           position: 'fixed',
           right: 24,

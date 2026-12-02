@@ -89,7 +89,7 @@ def test_path_sandbox_blocks_traversal():
 def test_spa_index_served():
     r = client.get("/")
     assert r.status_code == 200
-    assert "FilmFactory Studio" in r.text
+    assert "AffeXFILM" in r.text
 
 
 @_ARAYUZ_YOK

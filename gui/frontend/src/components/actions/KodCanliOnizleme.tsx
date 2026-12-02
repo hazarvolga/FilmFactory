@@ -37,7 +37,7 @@ export function KodCanliOnizleme({ slug, shotId, durationS, fps = 24, revKey }: 
   const src = `/api/projects/${encodeURIComponent(slug)}/shots/${encodeURIComponent(shotId)}/kod-onizleme?fps=${fps}${revKey !== undefined ? `&v=${encodeURIComponent(String(revKey))}` : ''}`;
 
   return (
-    <div style={{ marginTop: 8, border: '1px solid var(--border-subtle, #2a3140)', borderRadius: 6, overflow: 'hidden' }}>
+    <div data-yuvarlak-yok style={{ marginTop: 8, border: '1px solid var(--border-subtle, #2a3140)', borderRadius: 6, overflow: 'hidden' }}>
       <iframe
         ref={iframeRef}
         title={`${shotId} canlı kod önizleme`}
