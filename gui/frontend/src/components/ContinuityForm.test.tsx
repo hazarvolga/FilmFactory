@@ -142,7 +142,7 @@ describe("Brief'ten öneri: Look'ta Yönetmen kararı yan sütununa taşınır",
     hedef.remove();
   });
 
-  it('kimlik sekmesinde (Süreklilik) hedef olsa da öneri kendi yerinde kalır', () => {
+  it('kimlik sekmesinde (Süreklilik) hedef olsa da öneri düğmesi sekme şeridinin sağında kalır, boş kart çizilmez', () => {
     fetchKur();
     const hedef = document.createElement('div');
     document.body.appendChild(hedef);
@@ -150,7 +150,10 @@ describe("Brief'ten öneri: Look'ta Yönetmen kararı yan sütununa taşınır",
       <ContinuityForm {...props} text={JSON.stringify({ characters: { a: 'x' } })} sekmeIstegi={{ tab: 'characters', n: 1 }} sekmeKilitli />
     </YanPanelHedefi.Provider>);
     expect(within(hedef).queryByRole('region', { name: "Brief'ten öneri" })).toBeNull();
-    expect(within(container).getByRole('region', { name: "Brief'ten öneri" })).toBeInTheDocument();
+    expect(within(container).queryByRole('region', { name: "Brief'ten öneri" })).toBeNull();
+    const sag = container.querySelector('.sub-tabs-sag') as HTMLElement;
+    expect(sag).toBeTruthy();
+    expect(within(sag).getByRole('button', { name: "Brief'ten kadro & mekân öner" })).toBeInTheDocument();
     hedef.remove();
   });
 });

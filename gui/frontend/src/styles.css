@@ -2118,3 +2118,6 @@ details.link-card[open] > summary { margin-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) {
   .sub-tab.durum-calisiyor { animation: none; background-color: rgba(217, 165, 76, 0.22); }
 }
+
+.sub-tab-ayirici { width: 1px; height: 16px; margin: 0 8px; background: var(--border-strong, rgba(255, 255, 255, 0.16)); align-self: center; }
+.sub-tabs-sag { margin-left: auto; display: flex; align-items: center; padding-bottom: 4px; }

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { AyrintiGorunen } from './BriefForm';
 import { apiFetch } from '../api';
@@ -53,6 +53,7 @@ const ENTITY_GROUPS: Tab[] = ['characters', 'locations', 'objects', 'time_of_day
 export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint, sekmeIstegi, tonPaneli, gelismisPaneli, lookSekme: disLookSekme = null, sekmeKilitli = false }: Props) {
   const [autoToken, setAutoToken] = useState(0);
   const [kimlikYukleme, setKimlikYukleme] = useState<'calisiyor' | 'tamam' | 'hata' | null>(null);
+  const [oneriDugmeHedef, setOneriDugmeHedef] = useState<HTMLDivElement | null>(null);
   const [yerelLookSekme, setLookSekme] = useLookSekmesi(slug);
   const lookSekme = disLookSekme ?? yerelLookSekme;
   const lookOnek = useId();
@@ -101,26 +102,31 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
     }
   };
 
+  const kimlikModu = sekmeKilitli && tab !== 'rules';
   return (
     <div className="brief-form">
-      {/* Look üst şeridinde "Tüm Look'u Öner" olduğu için ContinuitySuggest yalnız Süreklilik (veya bağımsız) görünümünde çıkar. */}
-      {!disLookSekme && (yanHedef && tab === 'rules' ? createPortal(<ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
-        onAcceptAll={() => setAutoToken((n) => n + 1)} />, yanHedef) : <ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
-        yalnizKimlikler={sekmeKilitli && tab !== 'rules'} onYukleme={setKimlikYukleme}
-        onAcceptAll={() => setAutoToken((n) => n + 1)} />)}
       {seritSekmeleri.length > 0 && <nav className="sub-tabs" role="tablist" aria-label={sekmeKilitli ? 'Kimlik grupları' : 'Görsel dünya bölümleri'} onKeyDown={onTablistKeyDown}>
         {seritSekmeleri.map((t) => {
           const yukSinif = ENTITY_GROUPS.includes(t.id) && kimlikYukleme ? ` durum-${kimlikYukleme}` : '';
           return (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} tabIndex={rovingTabIndex(tab === t.id, true, false)}
-              aria-busy={(ENTITY_GROUPS.includes(t.id) && kimlikYukleme === 'calisiyor') || undefined}
-              className={`sub-tab ${tab === t.id ? 'on' : ''}${yukSinif}`} onClick={() => setTab(t.id)}>
-              {t.label}
-              {ENTITY_GROUPS.includes(t.id) && <span className="count">{Object.keys((d[t.id] as Json) || {}).length}</span>}
-            </button>
+            <Fragment key={t.id}>
+              {t.id === 'set3d' && <span className="sub-tab-ayirici" aria-hidden="true" />}
+              <button role="tab" aria-selected={tab === t.id} tabIndex={rovingTabIndex(tab === t.id, true, false)}
+                aria-busy={(ENTITY_GROUPS.includes(t.id) && kimlikYukleme === 'calisiyor') || undefined}
+                className={`sub-tab ${tab === t.id ? 'on' : ''}${yukSinif}`} onClick={() => setTab(t.id)}>
+                {t.label}
+                {ENTITY_GROUPS.includes(t.id) && <span className="count">{Object.keys((d[t.id] as Json) || {}).length}</span>}
+              </button>
+            </Fragment>
           );
         })}
+        {kimlikModu && <div className="sub-tabs-sag" ref={setOneriDugmeHedef} />}
       </nav>}
+      {/* Look üst şeridinde "Tüm Look'u Öner" olduğu için ContinuitySuggest yalnız Süreklilik (veya bağımsız) görünümünde çıkar. */}
+      {!disLookSekme && (yanHedef && tab === 'rules' ? createPortal(<ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
+        onAcceptAll={() => setAutoToken((n) => n + 1)} />, yanHedef) : <ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
+        yalnizKimlikler={kimlikModu} onYukleme={setKimlikYukleme} dugmeHedef={kimlikModu ? oneriDugmeHedef : null}
+        onAcceptAll={() => setAutoToken((n) => n + 1)} />)}
 
       <div hidden={tab === 'rules' || tab === 'set3d'} className="tab-pane">
         <CastGallery slug={slug} data={d} emit={emit} notify={notify} onSave={onSave} onReload={onReload} autoToken={autoToken}

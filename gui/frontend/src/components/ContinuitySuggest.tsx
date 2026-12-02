@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { apiFetch, isBusyConflictError } from '../api';
 import { InfoTip } from './InfoTip';
 
@@ -45,6 +46,8 @@ interface Props {
   yalnizKimlikler?: boolean;
   /** Sekme şeridinde canlı altın -> yeşil yükleme animasyonu için durum geri çağrısı. */
   onYukleme?: (durum: 'calisiyor' | 'tamam' | 'hata') => void;
+  /** Verilirse öneri düğmesi bu yuvaya (sekme satırının en sağına) taşınır ve boştayken üst kart çizilmez. */
+  dugmeHedef?: HTMLElement | null;
 }
 
 const GROUPS: Group[] = ['characters', 'locations', 'objects', 'time_of_day'];
@@ -54,7 +57,7 @@ const LOCK_KEYS: LockKey[] = ['capture_lock', 'grade_lock', 'donem'];
 const LOCK_LABEL: Record<LockKey, string> = { capture_lock: 'Kamera dili', grade_lock: 'Renk dili', donem: 'Dönem ve dünya' };
 
 /** "Brief'ten oner": the local model proposes continuity from the brief and shots; the director accepts each item. */
-export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoBrief, onAcceptAll, yalnizKimlikler = false, onYukleme }: Props) {
+export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoBrief, onAcceptAll, yalnizKimlikler = false, onYukleme, dugmeHedef = null }: Props) {
   const [oneri, setOneri] = useState<Oneri | null>(null);
   const [uyarilar, setUyarilar] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -172,18 +175,33 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
     Object.entries(oneri[g] || {}).map(([id, tarif]) => ({ g, id, tarif }))) : [];
   const locks = oneri && !yalnizKimlikler ? LOCK_KEYS.filter((k) => oneri[k]) : [];
 
+  const dugme = (
+    <button type="button" className="btn btn-sm btn-primary" disabled={busy || !hasBrief} onClick={ask}>
+      {busy ? 'Hazırlanıyor...' : oneri ? 'Yeniden öner' : yalnizKimlikler ? "Brief'ten kadro & mekân öner" : "Brief'ten görsel kilit öner"}
+    </button>
+  );
+  const icerikVar = Boolean(
+    (!oneri && !hasBrief) || busyNotice || hata || uyarilar.length > 0 || pending.length > 0 || locks.length > 0
+    || (oneri && pending.length === 0 && locks.length === 0 && oneri.plan_baglari.length > 0),
+  );
+  if (dugmeHedef && !icerikVar) {
+    return createPortal(dugme, dugmeHedef);
+  }
+
   return (
+    <>
+    {dugmeHedef ? createPortal(dugme, dugmeHedef) : null}
     <section className={`panel suggest-panel ${empty && !oneri ? 'suggest-empty' : ''}`} aria-label="Brief'ten öneri">
+      {!dugmeHedef && (
       <div className="panel-title">
         <span className="suggest-baslik">
           {empty && !oneri ? "Hızlı başlangıç: Brief'inizden öneri hazırlansın mı?" : "Brief'ten öneri"}
           <InfoTip label="Brief'ten öneri açıklaması" prose
             text="Yerel dil modeli brief'inizden (ve varsa anlatımınızdan) karakterleri, mekânları, günün saatlerini ve kamera kurallarını önerir. Her kartın tarifi senaryodaki sahnelerine göre kendi alanlarıyla (karakterde yaş, yüz, kıyafet; mekânda mimari, malzeme, ölçek) zenginleştirilir; bu yüzden kart başına 6-10 saniye, toplamda birkaç dakika sürebilir. Hiçbir şey kendiliğinden kaydedilmez; her öneriyi siz kabul edersiniz." />
         </span>
-        <button className="btn btn-sm btn-primary" disabled={busy || !hasBrief} onClick={ask}>
-          {busy ? 'Hazırlanıyor...' : oneri ? 'Yeniden öner' : yalnizKimlikler ? "Brief'ten kadro & mekân öner" : "Brief'ten görsel kilit öner"}
-        </button>
+        {dugme}
       </div>
+      )}
       {!oneri && !hasBrief && (
         <p className="hint">Önce <button className="link-btn" onClick={onGoBrief}>Brief'i doldurun</button>.</p>
       )}
@@ -240,5 +258,6 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
         </div>
       )}
     </section>
+    </>
   );
 }
