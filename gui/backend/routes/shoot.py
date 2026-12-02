@@ -18,6 +18,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from .. import kod_sablon
 from ..approvals import SHOOT_GATES, closed_for, read_approvals
 from ..editors import (
     _file_lock,
@@ -590,6 +591,16 @@ def _kod_render_needs_gpu(slug: str, body: KodRenderRequest) -> bool:
         if etkin in KOD_GPU_SABLONLAR:
             return True
     return False
+
+
+@router.get("/kod/sablonlar")
+def list_kod_templates(slug: str | None = None) -> dict[str, Any]:
+    """Yerlesik + (slug verilirse) proje ozel kod sablon manifest listesini dondurur."""
+    film_dir: Path | None = None
+    if slug and slug.strip():
+        validate_slug(slug.strip())
+        film_dir = get_project_dir(slug.strip())
+    return {"sablonlar": kod_sablon.sablon_katalogu(film_dir)}
 
 
 @router.post("/projects/{slug}/kod/render")
