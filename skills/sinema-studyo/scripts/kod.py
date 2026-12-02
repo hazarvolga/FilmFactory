@@ -223,22 +223,19 @@ def codec_ffmpeg_args(codec: str, girdi, cikti, fps: int = 24) -> list[str]:
     if codec == "hevc10":
         return [
             ffmpeg, "-y", "-i", str(girdi),
-            "-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1",
-            "-crf", "16", "-preset", "medium",
-            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            *_ortak.rec709_hevc10(16, "medium"),
             "-movflags", "+faststart", str(cikti),
         ]
     if codec == "prores4444":
         return [
             ffmpeg, "-y", "-framerate", str(int(fps)), "-i", str(girdi),
             "-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", "yuva444p10le",
-            "-vendor", "apl0", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-vendor", "apl0", *_ortak.REC709_ETIKET,
             str(cikti),
         ]
     return [
         ffmpeg, "-y", "-i", str(girdi),
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17",
-        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        *_ortak.rec709_h264(17, "fast"),
         "-movflags", "+faststart", str(cikti),
     ]
 

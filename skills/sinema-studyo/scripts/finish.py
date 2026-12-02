@@ -23,16 +23,16 @@ _REC709 = _ortak.REC709_ETIKET
 _HEVC_VUI = _ortak.HEVC_VUI
 
 PRESETS = {
-    "youtube_4k":      {"size": "3840x2160", "v": ["-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p", *_REC709, "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
-    "youtube_4k_21x9": {"size": "3840x1608", "v": ["-c:v", "libx265", "-preset", "medium", "-crf", "13", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", *_HEVC_VUI, *_REC709, "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
-    "youtube_2k_21x9": {"size": "2560x1072", "v": ["-c:v", "libx265", "-preset", "medium", "-crf", "14", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", *_HEVC_VUI, *_REC709, "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
-    "youtube_1080":    {"size": "1920x1080", "v": ["-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p", *_REC709, "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"], "ext": ".mp4"},
-    "vimeo_master":    {"size": None, "v": ["-c:v", "libx264", "-preset", "slow", "-crf", "14", "-pix_fmt", "yuv420p", *_REC709, "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"], "ext": ".mp4"},
-    "instagram_reels": {"size": "1080x1920", "v": ["-c:v", "libx264", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p", *_REC709, "-maxrate", "25M", "-bufsize", "50M", "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "256k", "-ar", "48000"], "ext": ".mp4", "max_s": 180},
-    "tiktok":          {"size": "1080x1920", "v": ["-c:v", "libx264", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p", *_REC709, "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "256k", "-ar", "48000"], "ext": ".mp4"},
-    "x_twitter":       {"size": "1920x1080", "v": ["-c:v", "libx264", "-preset", "slow", "-crf", "19", "-pix_fmt", "yuv420p", *_REC709, "-maxrate", "25M", "-bufsize", "25M", "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"], "ext": ".mp4", "max_s": 140},
+    "youtube_4k":      {"size": "3840x2160", "v": [*_ortak.rec709_h264(16, "fast"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
+    "youtube_4k_21x9": {"size": "3840x1608", "v": [*_ortak.rec709_hevc10(13, "medium"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
+    "youtube_2k_21x9": {"size": "2560x1072", "v": [*_ortak.rec709_hevc10(14, "medium"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
+    "youtube_1080":    {"size": "1920x1080", "v": [*_ortak.rec709_h264(17, "fast"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"], "ext": ".mp4"},
+    "vimeo_master":    {"size": None, "v": [*_ortak.rec709_h264(14, "fast"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"], "ext": ".mp4"},
+    "instagram_reels": {"size": "1080x1920", "v": [*_ortak.rec709_h264(18, "fast"), "-maxrate", "25M", "-bufsize", "50M", "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "256k", "-ar", "48000"], "ext": ".mp4", "max_s": 180},
+    "tiktok":          {"size": "1080x1920", "v": [*_ortak.rec709_h264(18, "fast"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "256k", "-ar", "48000"], "ext": ".mp4"},
+    "x_twitter":       {"size": "1920x1080", "v": [*_ortak.rec709_h264(19, "fast"), "-maxrate", "25M", "-bufsize", "25M", "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"], "ext": ".mp4", "max_s": 140},
     "prores_master":   {"size": None, "v": ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", *_REC709], "a": ["-c:a", "pcm_s24le", "-ar", "48000"], "ext": ".mov"},
-    "archive_h265":    {"size": None, "v": ["-c:v", "libx265", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", *_HEVC_VUI, *_REC709], "a": ["-c:a", "flac"], "ext": ".mkv"},
+    "archive_h265":    {"size": None, "v": _ortak.rec709_hevc10(18, "slow"), "a": ["-c:a", "flac"], "ext": ".mkv"},
 }
 
 FONTS = ["/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",

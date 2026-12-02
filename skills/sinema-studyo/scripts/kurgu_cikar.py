@@ -441,11 +441,7 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
     kat.append("".join(et) + f"amix=inputs={len(et)}:normalize=0:duration=first,atrim=0:{toplam:.6f}"
                + (",loudnorm=I=-14.0:TP=-1.0:LRA=11,aresample=48000" if loudnorm else "") + "[a]")
     filtre += kat
-    vcodec = (["-c:v", "libx265", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1",
-               "-x265-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited",
-               "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
-              if is_4k else ["-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p",
-                             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"])
+    vcodec = _ortak.rec709_hevc10(13) if is_4k else _ortak.rec709_h264(17, preset="veryfast")
     ab = "320k" if is_4k else "192k"
     return ["ffmpeg", "-v", "error", "-y"] + girdi + ["-filter_complex", ";".join(filtre), "-map", "[v]", "-map", "[a]",
                                                        *vcodec,
