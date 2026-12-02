@@ -39,8 +39,12 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,60}$")
 GPU_PROCESS_PATTERNS = (
     ("sd-cli (MiniMax H3)", r"(^|/)[s]d-cli -M vid_gen"),
     ("sd-cli", r"(^|/)[s]d-cli( |$)"),
+    ("sd-server", r"(^|/)[s]d-server( |$)"),
     ("mflux-generate", r"(^|/)[m]flux-generate( |$)"),
     ("realesrgan", r"(^|/)[r]ealesrgan-ncnn-vulkan( |$)"),
+    ("rife-ncnn-vulkan", r"(^|/)[r]ife-ncnn-vulkan( |$)"),
+    ("Blender", r"(^|/)[B]lender( |$)"),
+    ("VoxCPM2 (audiocpp_cli)", r"(^|/)[a]udiocpp_cli( |$)"),
 )
 
 

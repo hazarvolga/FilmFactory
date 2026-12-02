@@ -164,7 +164,9 @@ def _aspect_boyut(film, katman):
         try:
             aspect = str(json.loads(sl_p.read_text(encoding="utf-8")).get("aspect", "")).strip()
             if aspect in ("21:9", "2.39:1"):
-                return {"taslak": (768, 320), "orta": (1088, 448), "kilit": (1344, 560)}[katman]
+                return {"taslak": (768, 320), "orta": (1088, 448), "kilit": (1344, 576)}[katman]
+            if aspect == "9:16":
+                return {"taslak": (384, 640), "orta": (576, 1024), "kilit": (768, 1344)}[katman]
         except (json.JSONDecodeError, OSError) as e:
             _ortak.hata(f"shotlist.json okunamadi ({sl_p}): {e}")
     return KATMAN_BOYUT[katman]

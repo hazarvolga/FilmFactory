@@ -84,6 +84,7 @@ class InterpRequest(BaseModel):
 class QCRequest(BaseModel):
     rel_path: str
     target_lufs: float = -14.0
+    master: bool = True
 
 
 class LicenseReportRequest(BaseModel):
@@ -386,9 +387,12 @@ async def run_master_interp(slug: str, body: InterpRequest) -> dict[str, Any]:
 async def run_master_qc(slug: str, body: QCRequest) -> dict[str, Any]:
     validate_slug(slug)
     target = resolve_project_path(slug, body.rel_path, must_exist=True)
+    argv = ["qc", str(target), "--target-lufs", str(body.target_lufs)]
+    if body.master:
+        argv.append("--master")
     code, out, err = await runner.run_capture(
         "bitir",
-        ["qc", str(target), "--target-lufs", str(body.target_lufs)],
+        argv,
         timeout=90.0,
     )
     return {"ok": code == 0, "exit_code": code, "output": out.strip(), "stderr": err.strip()}
