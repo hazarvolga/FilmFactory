@@ -272,3 +272,24 @@ def test_birlesimde_json_degeri_bible_degerini_ezer(tmp_path):
     yuklu = _look_dna.yukle(film)
     assert yuklu["degismez_tokenlar"] == "json tokens win"
     assert yuklu["yonetmen_dili"]["kamera_mizaci"] == "bible camera"
+
+
+def test_kilit_ac_yokken_bos_doner_ve_gerekce_zorunlu(tmp_path):
+    film = _bos_film(tmp_path)
+    with pytest.raises(ValueError):
+        _look_dna.kilit_ac(film, "   ")
+    assert _look_dna.kilit_ac(film, "dosya yokken acma") == {}
+
+
+def test_kilit_ac_gecmise_yazar_ve_kilidi_kaldirir(tmp_path):
+    film = _bos_film(tmp_path)
+    veri = _look_dna.sablon()
+    veri["yonetmen_dili"]["kamera_mizaci"] = "locked frames"
+    _look_dna.kaydet(film, veri)
+    _look_dna.kilitle(film, "ilk kilit")
+    acik = _look_dna.kilit_ac(film, "lens revizyonu")
+    assert acik["kilitli"] is False
+    assert acik["kilit_notu"] == ""
+    assert len(acik["kilit_gecmisi"]) == 1
+    assert acik["kilit_gecmisi"][0]["acma_nedeni"] == "lens revizyonu"
+    assert acik["kilit_gecmisi"][0]["kilit_notu"] == "ilk kilit"

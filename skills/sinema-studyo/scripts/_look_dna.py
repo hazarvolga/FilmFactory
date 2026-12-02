@@ -270,6 +270,30 @@ def kilitle(film, not_metni: str = "") -> dict:
     return veri
 
 
+def kilit_ac(film, neden: str) -> dict:
+    """Yonetmen kilidini gerekceyle acar; onceki kilit (not, tarih) ve acma gerekcesi `kilit_gecmisi`ne eklenir.
+    Gerekce zorunludur (bos ise ValueError). DNA degerleri degismez; yalniz yeniden duzenlenebilir olur."""
+    gerekce = str(neden or "").strip()
+    if not gerekce:
+        raise ValueError("Look DNA kilidini acmak icin gerekce yazin.")
+    veri = yukle(film)
+    if not veri or not veri.get("kilitli"):
+        return veri
+    gecmis = list(veri.get("kilit_gecmisi") or [])
+    gecmis.append({
+        "kilit_notu": veri.get("kilit_notu", ""),
+        "kilit_tarihi": veri.get("kilit_tarihi", ""),
+        "acma_nedeni": gerekce,
+        "acma_tarihi": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+    })
+    veri["kilit_gecmisi"] = gecmis[-20:]
+    veri["kilitli"] = False
+    veri["kilit_notu"] = ""
+    veri.pop("kilit_tarihi", None)
+    kaydet(film, veri)
+    return veri
+
+
 def dna_prompt_parca(film, shot: dict | None = None) -> str:
     """Filmin Look DNA + (varsa) plan isigindan deterministik gozlenebilir Ingilizce prompt parcasi derler.
 
@@ -342,6 +366,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--not", dest="not_metni", default="", help="Yonetmenin kilit onay notu")
     p.add_argument("--json", action="store_true", help="JSON cikti")
 
+    p = alt.add_parser("kilit-ac", help="Look DNA kilidini yonetmen gerekcesiyle ac")
+    p.add_argument("film", help="Film klasoru veya slug")
+    p.add_argument("--neden", required=True, help="Kilidi acma gerekcesi (yonetmenin sozleri)")
+    p.add_argument("--json", action="store_true", help="JSON cikti")
+
     p = alt.add_parser("isik-test", help="Isik profili ve (opsiyonel) plan icin gozlenebilir Ingilizce test")
     p.add_argument("film", help="Film klasoru veya slug")
     p.add_argument("--shot", default="", help="shotlist.json icindeki plan kimligi (orn. s01)")
@@ -401,6 +430,18 @@ def k_dna(args=None) -> None:
             print(f"Look DNA kilitlendi: {_dna_yolu(film)}")
             if veri.get("kilit_notu"):
                 print(f"  Not: {veri['kilit_notu']}")
+        return
+
+    if a.komut == "kilit-ac":
+        try:
+            veri = kilit_ac(film, getattr(a, "neden", "") or "")
+        except ValueError as exc:
+            print(f"HATA: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        if getattr(a, "json", False):
+            print(json.dumps({"film": str(film), "look_dna": veri}, ensure_ascii=False, indent=2))
+        else:
+            print(f"Look DNA kilidi acildi: {_dna_yolu(film)}")
         return
 
     if a.komut == "isik-test":

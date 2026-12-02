@@ -40,8 +40,8 @@ def test_yeni_film_varsayilanlari(film):
     assert d["kilit_2"]["durum"] == "yok"
     assert d["hatalar"] == []
     beklenen = {"muzik_modu", "muzik_modu_kayitli", "kilit_1", "kilit_2", "look_dna", "niyet_bayat", "tahta_sayisi",
-                "animatik_sayisi", "maketli_cue_sayisi", "take_sayisi", "klip_sayisi", "tema_bayat", "miks", "lisans",
-                "hatalar"}
+                "animatik_sayisi", "maketli_cue_sayisi", "take_sayisi", "klip_sayisi", "kesim", "tema_bayat", "miks",
+                "lisans", "hatalar"}
     assert beklenen <= set(d)
     assert d["miks"] == "yok" and d["lisans"] == "yok"
 
@@ -273,3 +273,21 @@ def test_okuyucu_pilotla_ayni(film):
                   json.dumps({"kilit_1": {"kaldirildi": "t"}}), json.dumps({})):
         yol.write_text(metin, encoding="utf-8")
         assert _uretim_durum.kilit_gecmisi_durumu(film, "kilit_1")[0] == oto._kilit1_durumu(film), metin
+
+
+def test_kesim_ozeti_dissolve_bindirmesini_duser_ve_bozuk_edit_tek_hata_verir(film):
+    (film / "05_kurgu").mkdir(exist_ok=True)
+    (film / "05_kurgu" / "edit.json").write_text(json.dumps({
+        "fps": 24,
+        "klipler": [
+            {"giris": 0, "cikis": 48},
+            {"giris": 0, "cikis": 48, "gecis": "dissolve", "gecis_sn": 0.5},
+        ],
+    }), encoding="utf-8")
+    d = _uretim_durum.hesapla(film)
+    assert d["kesim"]["sure_sn"] == 3.5
+
+    (film / "05_kurgu" / "edit.json").write_text("{bozuk", encoding="utf-8")
+    d2 = _uretim_durum.hesapla(film)
+    assert d2["kesim"] is None
+    assert d2["hatalar"].count("Kurgu: 05_kurgu/edit.json okunamadı") == 1

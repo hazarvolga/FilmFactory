@@ -130,6 +130,7 @@ def test_kapilar_report_shape() -> None:
     ("get", "look-dna", None),
     ("put", "look-dna", {"dna": {}}),
     ("post", "look-dna/lock", {"not_": ""}),
+    ("post", "look-dna/unlock", {"neden": "revizyon"}),
     ("post", "kurtarma/plan", {"shot_id": "sc01_sh01"}),
     ("get", "pickup", None),
     ("post", "pickup", {"kaynak_shot": "a", "coverage_turu": "insert", "gerekce": "x"}),

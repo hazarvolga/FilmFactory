@@ -27,6 +27,11 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
     } finally { setBusy(false); }
   };
   const save = () => act(() => apiFetch<LookDnaState>(base, { method: 'PUT', body: JSON.stringify({ dna: draft }) }), 'Look DNA kaydedildi.');
+  const [acmaNedeni, setAcmaNedeni] = useState('');
+  const unlock = () => act(
+    async () => { const s = await apiFetch<LookDnaState>(`${base}/unlock`, { method: 'POST', body: JSON.stringify({ neden: acmaNedeni.trim() }) }); setAcmaNedeni(''); return s; },
+    'Look DNA kilidi açıldı; değerler düzenlenebilir.',
+  );
   const lock = () => act(
     async () => { const s = await apiFetch<LookDnaState>(`${base}/lock`, { method: 'POST', body: JSON.stringify({ not_: note.trim() }) }); setNote(''); return s; },
     'Look DNA kilitlendi.',
@@ -56,7 +61,12 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
         </div>
       )}
       {locked ? (
-        <p className="hint" style={{ marginTop: 8 }}>Kilitli: değiştirmek için önce yönetmen kilidi açılmalı.</p>
+        <div className="actions-row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <span className="hint">Kilitli: değiştirmek için gerekçeyle kilidi açın (kilit geçmişi saklanır).</span>
+          <input className="input-field" aria-label="Kilidi açma gerekçesi" placeholder="Gerekçe (yönetmenin kendi sözleri)" style={{ flex: 1, minWidth: 180 }}
+            value={acmaNedeni} onChange={(e) => setAcmaNedeni(e.target.value)} />
+          <button type="button" className="btn btn-sm" disabled={busy || !acmaNedeni.trim()} onClick={unlock}>Kilidi aç</button>
+        </div>
       ) : (
         <div className="actions-row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={save}>Kaydet</button>

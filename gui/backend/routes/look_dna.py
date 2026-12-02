@@ -23,6 +23,10 @@ class LookDnaLockRequest(BaseModel):
     not_: str = ""
 
 
+class LookDnaUnlockRequest(BaseModel):
+    neden: str
+
+
 def _state(film, dna: dict[str, Any]) -> dict[str, Any]:
     return {
         "dna": dna,
@@ -66,4 +70,17 @@ async def lock_look_dna(slug: str, req: LookDnaLockRequest) -> dict[str, Any]:
         dna = _look_dna.kilitle(film, req.not_)
     except SystemExit as exc:
         raise HTTPException(status_code=422, detail="Look DNA kilitlenemedi.") from exc
+    return _state(film, dna)
+
+
+@router.post("/projects/{slug}/look-dna/unlock")
+async def unlock_look_dna(slug: str, req: LookDnaUnlockRequest) -> dict[str, Any]:
+    """Yonetmen kilidini gerekceyle acar (gerekce zorunlu; kilit gecmisi look_dna.json'da tutulur)."""
+    film = get_project_dir(slug)
+    try:
+        dna = _look_dna.kilit_ac(film, req.neden)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SystemExit as exc:
+        raise HTTPException(status_code=422, detail="Look DNA kilidi acilamadi.") from exc
     return _state(film, dna)

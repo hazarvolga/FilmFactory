@@ -108,3 +108,29 @@ def test_range_son_bayt_istegi_son_n_bayti_doner(tmp_path, monkeypatch):
     assert r.status_code == 206, r.text
     assert r.content == veri[-500:]
     assert r.headers["content-range"] == f"bytes {len(veri) - 500}-{len(veri) - 1}/{len(veri)}"
+
+
+# ---------------------------------------------------------------- GAP 9: Look DNA kilidi gerekceyle acilir
+def test_look_dna_kilidi_gerekceyle_acilir_gecmis_tutulur(tmp_path, monkeypatch):
+    slug = _film(tmp_path, monkeypatch, "dna-film")
+    (tmp_path / slug / "01_bible").mkdir()
+    assert client.post(f"/api/projects/{slug}/look-dna/lock", json={"not_": "ton tamam"}).json()["kilitli"] is True
+    bos = client.post(f"/api/projects/{slug}/look-dna/unlock", json={"neden": "  "})
+    assert bos.status_code == 422
+    r = client.post(f"/api/projects/{slug}/look-dna/unlock", json={"neden": "renk sicakligini degistirecegim"})
+    assert r.status_code == 200 and r.json()["kilitli"] is False
+    gecmis = r.json()["dna"]["kilit_gecmisi"]
+    assert gecmis[-1]["kilit_notu"] == "ton tamam" and gecmis[-1]["acma_nedeni"] == "renk sicakligini degistirecegim"
+
+
+# ---------------------------------------------------------------- GAP 9: K2 kesim ozeti
+def test_kesim_ozeti_sure_ve_son_cikti(tmp_path):
+    import _uretim_durum
+    film = tmp_path / "k"
+    (film / "05_kurgu" / "rough").mkdir(parents=True)
+    (film / "05_kurgu" / "edit.json").write_text(json.dumps({"fps": 24, "klipler": [
+        {"shot": "a", "giris": 0, "cikis": 48}, {"shot": "b", "giris": 24, "cikis": 96}]}), encoding="utf-8")
+    (film / "05_kurgu" / "rough" / "kaba_v1.mp4").write_bytes(b"x")
+    assert _uretim_durum._kesim_ozeti(film) == {"sure_sn": 5.0, "cikti": "kaba_v1.mp4"}
+    (film / "05_kurgu" / "edit.json").write_text(json.dumps({"klipler": [{"shot": "a"}]}), encoding="utf-8")
+    assert _uretim_durum._kesim_ozeti(film)["sure_sn"] is None

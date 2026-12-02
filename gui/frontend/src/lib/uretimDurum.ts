@@ -26,6 +26,8 @@ export interface UretimDurum {
   maketli_cue_sayisi: number | null;
   take_sayisi: number | null;
   klip_sayisi: number | null;
+  /** K2 kesim özeti: kliplerin giriş/çıkışı biliniyorsa toplam süre (sn) ve son kurgu çıktısının adı; eski sunucuda yok. */
+  kesim?: { sure_sn: number | null; cikti: string | null } | null;
   tema_bayat: string[] | null;
   miks: 'yok' | 'tamam' | 'bayat' | 'kayitsiz' | null;
   lisans: 'yok' | 'guncel' | 'eski' | null;

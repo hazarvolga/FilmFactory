@@ -301,6 +301,31 @@ def _en_yeni_kurgu(film):
     return max(adaylar, key=lambda p: p.stat().st_mtime) if adaylar else None
 
 
+def _kesim_ozeti(film):
+    """K2 (picture lock) icin kesim ozeti: tum kliplerin giris/cikis'i biliniyorsa toplam sure (sn) ve son kurgu
+    ciktisinin dosya adi (dissolve/fade gecis bindirmesi ortak.ts/klip_baslari kuraliyla dusulur). Salt okunur."""
+    ed = _edit_oku(film)
+    klipler = ed.get("klipler") or []
+    ham_fps = ed.get("fps")
+    fps = float(ham_fps) if isinstance(ham_fps, (int, float)) and ham_fps > 0 else 24.0
+    sure, tam = 0.0, bool(klipler)
+    for idx, k in enumerate(klipler):
+        c = k.get("cikis") if isinstance(k, dict) else None
+        g = (k.get("giris") or 0) if isinstance(k, dict) else 0
+        if isinstance(c, (int, float)) and isinstance(g, (int, float)) and c > g:
+            d = (c - g) / fps
+            bindirme = 0.0
+            if idx > 0 and k.get("gecis") in ("dissolve", "fade"):
+                gsn = k.get("gecis_sn")
+                gsn_f = float(gsn) if isinstance(gsn, (int, float)) and gsn > 0 else 0.0
+                bindirme = min(gsn_f, min(sure, d) * 0.4)
+            sure += d - (bindirme if bindirme >= 1.0 / fps else 0.0)
+        else:
+            tam = False
+    cikti = _en_yeni_kurgu(film)
+    return {"sure_sn": round(sure, 1) if tam else None, "cikti": Path(cikti).name if cikti else None}
+
+
 def _miks(film):
     mp4 = _en_yeni_kurgu(film)
     return "yok" if mp4 is None else _miks_kaynak.denetle(film, mp4)[0]
@@ -324,6 +349,7 @@ KAYNAKLAR = {
     "cue_sheet": "Müzik: 06_ses/cue_sheet.json okunamadı",
     "take_log": "Çekim: 04_cekim/take-log.csv okunamadı",
     "edit": "Kurgu: 05_kurgu/edit.json okunamadı",
+    "kesim": "Kurgu: 05_kurgu/edit.json okunamadı",
     "tema": "Tema: 06_ses/score_plan.json ya da onaylar.json okunamadı",
     "miks": "Miks: kurgu imzası (.kaynak.json) ya da 05_kurgu/edit.json okunamadı",
     "lisans": "Lisans: 08_teslim/LICENSE_REPORT.md okunamadı",
@@ -336,7 +362,9 @@ def _bolum(film, ad, hesap, hatalar):
         return hesap(film)
     except (Exception, SystemExit) as exc:  # noqa: BLE001  (bozuk dosyanin her bicimi alan duzeyinde yutulur)
         logger.warning("uretim durumu bolumu okunamadi (%s, %s): %r", ad, film, exc)  # ayrinti yalniz gunlukte
-        hatalar.append(KAYNAKLAR.get(ad, f"{ad} okunamadı"))
+        msg = KAYNAKLAR.get(ad, f"{ad} okunamadı")
+        if msg not in hatalar:
+            hatalar.append(msg)
         return None
 
 
@@ -356,6 +384,7 @@ def hesapla(film):
         "maketli_cue_sayisi": _bolum(film, "cue_sheet", _maketli_cue_sayisi, hatalar),
         "take_sayisi": _bolum(film, "take_log", _take_sayisi, hatalar),
         "klip_sayisi": _bolum(film, "edit", _klip_sayisi, hatalar),
+        "kesim": _bolum(film, "kesim", _kesim_ozeti, hatalar),
         "tema_bayat": _bolum(film, "tema", _tema_bayat, hatalar),
         "miks": _bolum(film, "miks", _miks, hatalar),
         "lisans": _bolum(film, "lisans", _lisans, hatalar),

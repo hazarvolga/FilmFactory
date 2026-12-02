@@ -42,6 +42,8 @@ export function kapiKolonlari(adim: Adim13, bul: Bul, ud: UretimDurum | null, il
     return {
       sol: { baslik: 'Kurgudan', bos: 'Bu adımın girdisi henüz okunmadı.', satirlar: [
         { id: 'klip', etiket: 'Kesim', deger: sayi(ud?.klip_sayisi, 'klip'), durum: (ud?.klip_sayisi ?? 0) > 0 ? 'ok' : 'bilgi', adimId: 'kurgu' },
+        { id: 'sure', etiket: 'Kesim süresi', deger: sayi(ud?.kesim?.sure_sn, 'sn'), durum: 'bilgi', adimId: 'kurgu' },
+        { id: 'cikti', etiket: 'Son kurgu çıktısı', deger: ud === null ? 'bilinmiyor' : (ud.kesim?.cikti ?? 'yok'), durum: ud?.kesim?.cikti ? 'ok' : 'bilgi', adimId: 'kurgu' },
         { id: 'miks', etiket: 'Miks', deger: miks ?? 'bilinmiyor', durum: miks === 'tamam' ? 'ok' : miks === 'bayat' ? 'uyari' : 'bilgi' },
       ] },
       sag: { baslik: 'Post için', bos: 'Bu adımdan henüz çıktı yok.', satirlar: [kilitSatiri(2, ud)] },

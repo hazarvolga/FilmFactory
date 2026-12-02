@@ -64,6 +64,15 @@ describe('hazirlikKolonlari', () => {
     expect(t.eylem).toMatchObject({ metin: 'Devam → 10 Skor', tur: 'devam' });
   });
 
+  it('K2 sol kolon: kesim süresi ve son kurgu çıktısı (GET uretim-durum.kesim); eski sunucuda bilinmiyor/yok', () => {
+    const t = kolon('kilit-2', {}, { id: 'skor', ad: '10 Skor' }, udYap({ klip_sayisi: 2, kesim: { sure_sn: 5, cikti: 'kaba_v1.mp4' } }));
+    expect(bul(t.sol.satirlar, 'sure')).toMatchObject({ deger: '5 sn' });
+    expect(bul(t.sol.satirlar, 'cikti')).toMatchObject({ deger: 'kaba_v1.mp4', durum: 'ok' });
+    const eski = kolon('kilit-2', {}, { id: 'skor', ad: '10 Skor' }, udYap());
+    expect(bul(eski.sol.satirlar, 'sure')).toMatchObject({ deger: 'bilinmiyor' });
+    expect(bul(eski.sol.satirlar, 'cikti')).toMatchObject({ deger: 'yok', durum: 'bilgi' });
+  });
+
   it.each([['yok'], ['otomatik'], ['bayat'], ['kaldirildi']])('K1 kaydı "%s" → alt eylem "Onayla → 7 Çekim" (onay türü: yalnız odak, R12)', (durum) => {
     const t = kolon('kilit-1', {}, { id: 'cekim', ad: '7 Çekim' }, udYap({ kilit_1: { durum: durum as 'yok', zaman: null, not: null, kaynak: null } }));
     expect(t.eylem).toEqual({ metin: 'Onayla → 7 Çekim', tur: 'onay', hedefId: 'cekim', devreDisi: false, neden: null });
