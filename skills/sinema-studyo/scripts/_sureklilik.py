@@ -67,11 +67,17 @@ concrete and visual.
   one separate character entry for EACH distinct form. Never write a placeholder entry (none, unknown, n/a).
 - locations: each distinct place, including its built parts (columns, walls, floors, beams, scaffolding, landscape):
   those belong to the location description, never to objects.
+  ARCHITECTURAL SET RULE: describe ONLY permanent built geometry, layout and materials — NEVER put weather, fog, smoke,
+  clouds, moon, rain, fire or time of day into a location description (those belong to time_of_day). When the camera shoots
+  inside a room, cabin or ship deck, describe the interior floor, walls/bulkheads, fixed furniture/cannons and their exact
+  facing direction (e.g. cannons aimed outward through side gunports) — NEVER the full exterior ship hull or building.
   ACTION-LOCATION COMPATIBILITY: the location geometry MUST physically fit the story's action. Whenever the story involves a car
   chase, police pursuit, speeding or fleeing vehicles, ALWAYS describe wide multi-lane urban avenues, boulevards or open asphalt
   highways with room for high-speed vehicles — NEVER narrow alleys, cobblestone lanes or pedestrian streets.
 - objects: each distinct hero object the story handles or shows: product, hand-held tool, device, vehicle, scale model
-  or diagram. For every object also pick tur: tasit (ship, car, aircraft, train), yapi (a standalone landmark or building
+  or diagram. INDUSTRIAL PROP RULE: ALWAYS start the description with the exact concrete English functional object noun
+  (e.g. "17th-century brass-and-glass hourglass with fine golden sand", never omit the object name or write ambiguous words
+  like "upper bulb" without naming "hourglass"). For every object also pick tur: tasit (ship, car, aircraft, train), yapi (a standalone landmark or building
   shown as the subject), silah (weapon), donem_esya (historical artifact or period costume piece), urun (consumer product),
   arac_gerec (hand tool, gadget, device), diger. Always state its real-world size and how it is held or placed (e.g. "hand-held 11-inch rugged tablet",
   "A1 printed drawing sheet on a table").
@@ -524,12 +530,14 @@ def temizle(ham, brief_md, plan_idleri, anlatim=""):
 
 ZENGIN_MIN_KELIME, ZENGIN_MAKS_KELIME = 15, 120
 
-ZENGIN_SISTEM = """You are a film production designer. Rewrite the object description as a 30 to 60 words visual specification in ENGLISH
-(50 to 80 words for a ship or vehicle) for an image model that does not know this kind of object. Include exact counts, main
-colours, materials, shape and proportions, the distinctive details and the era or nation. Cover every item of the engineering
-checklist below when one is given. Never use the word silhouette: it makes the model draw a flat shape instead of the object.
-Keep every fact already in the current description or the structure card; never add weather, lighting, sea, smoke or any scene
-element. One flowing noun phrase, no list, no sentence about the film. Return only the JSON."""
+ZENGIN_SISTEM = """You are an industrial product and film prop designer. Rewrite the object description as a 30 to 60 words visual specification in ENGLISH
+(50 to 80 words for a ship or vehicle) for an image/3D model that does not know this kind of object. ALWAYS begin with the exact
+concrete English functional name of the object (e.g. "antique brass-and-glass hourglass", "cast-bronze naval cannon") — never omit
+the object noun or use ambiguous words like "bulb" alone. Include working anatomy, exact counts, symmetry, joinery, main colours,
+materials, shape and proportions, the distinctive details and the era or nation. Cover every item of the engineering checklist below
+when one is given. Never use the word silhouette: it makes the model draw a flat shape instead of the object. Keep every fact already
+in the current description or the structure card; never add weather, lighting, sea, smoke or any scene element. One flowing noun
+phrase, no list, no sentence about the film. Return only the JSON."""
 ZENGIN_SEMA = {"type": "object", "additionalProperties": False, "required": ["tarif"], "properties": {"tarif": {"type": "string"}}}
 
 
@@ -605,10 +613,11 @@ ZENGIN_GENEL = {
 for an image model: species or age and sex, build, fur or skin colour and pattern, hair or mane, eyes, distinctive markings and expression.
 Keep every fact already given. {tur} Never add scene elements, weather, lighting, other characters or story events. One flowing noun
 phrase, no list, no sentence about the film. Return only the JSON.""",
-    "locations": """You are a film production designer. Rewrite the location description as a 25 to 45 words visual specification in ENGLISH
-for an image model: the kind of environment, terrain, vegetation or built structures, dominant colours and materials, atmosphere and
-depth. Keep every fact already given; never add characters, animals, people, vehicles or objects the description does not name, and
-never add weather or time of day unless given. One flowing noun phrase, no list. Return only the JSON.""",
+    "locations": """You are an architectural set designer. Rewrite the location description as a 25 to 45 words visual specification in ENGLISH
+for an image/3D model: whether it is an interior cutaway or exterior environment, permanent built structures, floor/wall layout,
+orientation of repeating fixtures (e.g. cannons facing outward through side gunports), dominant colours and materials. Keep every
+fact already given; never add characters, animals, people or unnamed vehicles, and NEVER add weather, fog, smoke, clouds, moon,
+rain, fire or time of day. One flowing noun phrase, no list. Return only the JSON.""",
 }
 TUR_KURAL = {"hayvan": "This is an ordinary animal: describe natural animal anatomy and coat only; never describe clothing, a human body or human features.",
              "yaratik": "This is a creature: describe its anatomy and surface exactly as given; clothing only if the description names it.",

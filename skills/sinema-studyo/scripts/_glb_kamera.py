@@ -138,6 +138,11 @@ def fixed_set(n, sigmas=None):
 pipe.scheduler.set_timesteps = fixed_set
 mesh = pipe(inp, num_inference_steps=int(sys.argv[4]), guidance_scale=7.5, octree_resolution=int(sys.argv[5]), seed=42)
 mesh = mesh[0] if isinstance(mesh, (list, tuple)) else mesh
+if len(mesh.faces) > 160000:
+    try:
+        mesh = mesh.simplify_quadric_decimation(face_count=120000)
+    except Exception:
+        pass
 mesh.export(sys.argv[3])
 print('GLB_OK:', sys.argv[3], len(mesh.vertices), len(mesh.faces))
 """

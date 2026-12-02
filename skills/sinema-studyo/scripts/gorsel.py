@@ -1688,7 +1688,7 @@ def k_glb(a):
     try:
         kareler = _glb_kamera.glb_acilar_render(
             hedef_glb,
-            [{"az": 38, "el": 14, "dist": 2.3}, {"az": 88, "el": 10, "dist": 2.4}, {"az": 142, "el": 16, "dist": 2.4}],
+            [{"az": 38, "el": 16, "dist": 2.35}, {"az": 155, "el": 14, "dist": 2.4}, {"az": 265, "el": 16, "dist": 2.4}],
             oniz_dir,
         )
         for idx, yol in kareler.items():
