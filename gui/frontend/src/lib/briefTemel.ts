@@ -133,26 +133,46 @@ export function tempoDurumu(sureMetni: string, planMetni: string): Tempo | null 
 
 export const ondalikTr = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 
-const ETIKET: Record<string, string> = { tur: 'Tür', yayin: 'Yayın hedefi', plan: 'Tahmini plan sayısı' };
+const ETIKET: Record<string, string> = {
+  tur: 'Tür',
+  yayin: 'Yayın hedefi',
+  plan: 'Tahmini plan sayısı',
+  amac: 'Amaç',
+  sure: 'Süre hedefi',
+  platform: 'Platform ve en-boy oranı',
+};
 
-/** Satırın değerini yazar. Satır yoksa ve değer doluysa uygun yere ekler (Tür: Amaç'tan önce, Yayın hedefi: Tür'den sonra,
- *  plan sayısı: Süre'den sonra); boş değer için yeni satır açmaz. Diğer satırlar bire bir korunur. */
-export function setBriefLine(md: string, key: 'tur' | 'yayin' | 'plan', value: string): string {
+export type BriefLineKey = 'tur' | 'yayin' | 'plan' | 'amac' | 'sure' | 'platform';
+
+/** Satırın değerini yazar. Satır yoksa ve değer doluysa uygun yere ekler; boş değer için yeni satır açmaz. Diğer satırlar bire bir korunur. */
+export function setBriefLine(md: string, key: BriefLineKey, value: string): string {
   const rows = parseBrief(md);
   const mevcut = rows.find((r) => r.key === key);
   if (mevcut) return serializeBrief(md, { [mevcut.index]: value });
   if (!value.trim()) return md;
   const lines = md.split('\n');
-  const satir = `- ${ETIKET[key]}: ${value.trim()}`;
+  const temiz = value.replace(/\r?\n/g, ' ').trimStart();
+  const satir = `- ${ETIKET[key]}: ${temiz}`;
   const index = (k: string) => rows.find((r) => r.key === k)?.index;
   let at: number | undefined;
   if (key === 'tur') at = index('amac');
   else if (key === 'yayin') {
     const t = index('tur');
     at = t !== undefined ? t + 1 : index('amac');
-  } else {
+  } else if (key === 'plan') {
     const s = index('sure');
     at = s !== undefined ? s + 1 : undefined;
+  } else if (key === 'amac') {
+    const y = index('yayin');
+    const t = index('tur');
+    at = y !== undefined ? y + 1 : t !== undefined ? t + 1 : index('sure');
+  } else if (key === 'sure') {
+    const a = index('amac');
+    at = a !== undefined ? a + 1 : index('plan');
+  } else if (key === 'platform') {
+    const p = index('plan');
+    const s = index('sure');
+    at = p !== undefined ? p + 1 : s !== undefined ? s + 1 : undefined;
   }
   if (at === undefined) {
     const son = rows.length ? rows[rows.length - 1].index + 1 : undefined;

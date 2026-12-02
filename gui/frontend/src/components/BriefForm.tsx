@@ -291,7 +291,7 @@ export function BriefForm({
   // compact: the required-fields row, where a long field starts one line tall and grows as you type.
   const field = (r: (typeof rows)[number], compact = false) => {
     const m = meta(r.key);
-    const id = `brief-${r.index}`;
+    const id = `brief-${r.key || r.index}`;
     const common = {
       id, className: 'input-field', value: r.value, placeholder: r.hint || m.placeholder,
       'aria-invalid': m.required && !r.value.trim(),
@@ -345,8 +345,13 @@ export function BriefForm({
       );
     }
 
+    const guncelle = (v: string) => {
+      if (r.index >= 0) set(r.index, v);
+      else if (r.key === 'amac' || r.key === 'sure' || r.key === 'platform') onChange(setBriefLine(briefMd, r.key, v));
+    };
+
     return (
-      <div key={r.index} className={`brief-field ${m.long ? 'wide' : ''}`}>
+      <div key={r.key || r.index} className={`brief-field ${m.long ? 'wide' : ''}`}>
         <div className="brief-label-row">
           <label htmlFor={id}>
             {compact ? r.label.replace(/\s*\(.*\)\s*$/, '') : r.label}
@@ -356,8 +361,8 @@ export function BriefForm({
           {drafted.has(r.index) && <span className="draft-tag">Taslaktan</span>}
         </div>
         {m.long
-          ? <AutoText {...common} rows={compact ? 1 : 2} onChange={(e) => set(r.index, e.target.value)} />
-          : <input {...common} onChange={(e) => set(r.index, e.target.value)} />}
+          ? <AutoText {...common} rows={compact ? 1 : 2} onChange={(e) => guncelle(e.target.value)} />
+          : <input {...common} onChange={(e) => guncelle(e.target.value)} />}
         {BAGLI_DEGIL[r.key] && <p className="hint bagli-degil" data-testid={`bagli-degil-${r.key}`}>{BAGLI_DEGIL[r.key]}</p>}
         {drafted.has(r.index) && dayanaklar[r.key] && (
           <p className="hint dayanak" data-testid={`dayanak-${r.key}`}>Dayanak: &ldquo;{dayanaklar[r.key]}&rdquo;</p>
@@ -366,7 +371,7 @@ export function BriefForm({
           <div className="chip-row" role="group" aria-label={`${r.label} seçenekleri`}>
             {m.options.map((o) => (
               <button key={o} type="button" className={`chip ${r.value === o ? 'on' : ''}`} aria-pressed={r.value === o}
-                onClick={() => set(r.index, o)}>{o}</button>
+                onClick={() => guncelle(o)}>{o}</button>
             ))}
           </div>
         )}
@@ -375,9 +380,15 @@ export function BriefForm({
   };
 
   const byKey = Object.fromEntries(required.map((r) => [r.key, r])) as Record<string, (typeof rows)[number] | undefined>;
+  const temelSatir = (key: 'amac' | 'sure' | 'platform', label: string, idx: number): (typeof rows)[number] =>
+    byKey[key] ?? { index: idx, prefix: `- ${label}:`, label, key, value: '' };
+  const amacRow = temelSatir('amac', 'Amaç', -1);
+  const sureRow = temelSatir('sure', 'Süre hedefi', -2);
+  const platformRow = temelSatir('platform', 'Platform ve en-boy oranı', -3);
   const planDeger = briefDegeri(briefMd, 'plan');
   const bolgeDolu = !onTerritory || (territoryText ?? '').split(/[,;\s]+/).some(Boolean);
-  const eksikTemel = missing.length + (bolgeDolu ? 0 : 1);
+  const eksikZorunlu = [amacRow, sureRow, platformRow].filter((r) => !r.value.trim()).length;
+  const eksikTemel = Math.max(missing.length, eksikZorunlu) + (bolgeDolu ? 0 : 1);
 
   const showAnlatim = section === 'all' || section === 'anlatim';
   const showTemel = section === 'all' || section === 'temel';
@@ -470,8 +481,8 @@ export function BriefForm({
           </div>
           <TurSecici briefMd={briefMd} onChange={onChange} sosyalProfil={sosyalProfil} sosyalDurum={sosyalDurum} sosyalDurumUyari={sosyalDurumUyari} />
           <div className="brief-temel-grid">
-            {byKey.amac && field(byKey.amac, true)}
-            {byKey.sure && field(byKey.sure, true)}
+            {field(amacRow, true)}
+            {field(sureRow, true)}
             <div className="brief-field">
               <div className="brief-label-row">
                 <label htmlFor="brief-plan">Tahmini plan sayısı</label>
@@ -480,7 +491,7 @@ export function BriefForm({
               <input id="brief-plan" className="input-field" inputMode="numeric" value={planDeger} placeholder="örnek: 17"
                 onChange={(e) => onChange(setBriefLine(briefMd, 'plan', e.target.value))} />
             </div>
-            {byKey.platform && field(byKey.platform, true)}
+            {field(platformRow, true)}
             {onTerritory && (
               <div className="brief-field">
                 <div className="brief-label-row">
