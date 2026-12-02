@@ -90,6 +90,7 @@ class KodRenderRequest(BaseModel):
     size: str | None = None
     seviye: Literal["1080p", "1440p", "4k"] | None = None
     fps: int | None = None
+    codec: Literal["h264", "hevc10", "prores4444"] | None = None
     dry_run: bool = False
     yazi: bool = False      # yalniz `yazi` alani olan planlarin kinetik yazi bindirmesini uretir (`kod --yazi`)
 
@@ -125,6 +126,8 @@ def _build_kod_argv(slug: str, body: KodRenderRequest) -> list[str]:
         if not (12 <= body.fps <= 60):
             raise HTTPException(status_code=422, detail="FPS 12 ile 60 arasinda olmalidir.")
         argv.extend(["--fps", str(body.fps)])
+    if body.codec:
+        argv.extend(["--codec", body.codec])
     return argv
 
 

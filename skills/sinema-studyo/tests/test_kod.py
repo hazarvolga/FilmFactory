@@ -366,3 +366,33 @@ def test_veri_tur_variants_and_invalid_fallback():
     html_bad = kod.html_uret({"id": "sh01", "duration_s": 3.0, "veri_tur": "gecersiz"}, "Demo", "veri", 1280, 720, 24)
     assert '"veri_tur": "bar"' in html_bad
     assert "drawVeriCizgi" in html_bad and "drawVeriKpi" in html_bad and "drawVeriZaman" in html_bad
+
+
+def test_codec_ffmpeg_args_hevc10_and_prores4444_and_invalid(tmp_path):
+    src = tmp_path / "in.mp4"
+    out_hevc = tmp_path / "out_10bit.mp4"
+    cmd_hevc = kod.codec_ffmpeg_args("hevc10", src, out_hevc, 24)
+    assert "libx265" in cmd_hevc and "yuv420p10le" in cmd_hevc and "hvc1" in cmd_hevc
+    assert "bt709" in cmd_hevc
+
+    png_pat = tmp_path / "%06d.png"
+    out_mov = tmp_path / "out_alpha.mov"
+    cmd_pr = kod.codec_ffmpeg_args("prores4444", png_pat, out_mov, 24)
+    assert "prores_ks" in cmd_pr and "yuva444p10le" in cmd_pr and "-profile:v" in cmd_pr
+
+    with pytest.raises(ValueError):
+        kod.codec_ffmpeg_args("vp9_bilinmeyen", src, out_hevc, 24)
+
+
+def test_kod_cli_accepts_codec_flag_in_dry_run(tmp_path, capsys):
+    film = tmp_path / "f"
+    (film / "03_previz").mkdir(parents=True)
+    (film / "03_previz" / "shotlist.json").write_text(
+        json.dumps({"shots": [{"id": "sh01", "engine": "kod", "kod_sablon": "pafta", "duration_s": 2.0}]}),
+        encoding="utf-8",
+    )
+    rc = kod.calistir([str(film), "--dry-run", "--json", "--codec", "hevc10"])
+    assert rc == 0
+    rapor = json.loads(capsys.readouterr().out)
+    assert rapor["codec"] == "hevc10"
+    assert rapor["planlar"][0]["codec"] == "hevc10"

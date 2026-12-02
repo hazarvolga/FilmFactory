@@ -210,6 +210,35 @@ def sablon_sec(shot, film_dir, acik=None):
 
 
 _GPU_SABLONLAR = frozenset({"sahne3d", "mimari"})
+KOD_CODECLER = ("h264", "hevc10", "prores4444")
+
+
+def codec_ffmpeg_args(codec: str, girdi, cikti, fps: int = 24) -> list[str]:
+    """Yayın standardı 10-bit HEVC (LOOK=0, hvc1) veya saydam ProRes 4444 (alpha) FFmpeg argümanlarını üretir."""
+    if codec not in KOD_CODECLER:
+        raise ValueError(f"Gecersiz codec: {codec!r} (secenekler: {', '.join(KOD_CODECLER)})")
+    ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+    if codec == "hevc10":
+        return [
+            ffmpeg, "-y", "-i", str(girdi),
+            "-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1",
+            "-crf", "16", "-preset", "medium",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-movflags", "+faststart", str(cikti),
+        ]
+    if codec == "prores4444":
+        return [
+            ffmpeg, "-y", "-framerate", str(int(fps)), "-i", str(girdi),
+            "-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", "yuva444p10le",
+            "-vendor", "apl0", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            str(cikti),
+        ]
+    return [
+        ffmpeg, "-y", "-i", str(girdi),
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        "-movflags", "+faststart", str(cikti),
+    ]
 
 
 def beats_yukle(film_dir):
@@ -1012,6 +1041,8 @@ def calistir(argv=None):
                     help="capture.mjs paralel isci sayisi (0=otomatik: 2D->2, 3B WebGL2->1)")
     ap.add_argument("--verify", action="store_true",
                     help="capture.mjs determinizm dogrulamasini ac (--verify)")
+    ap.add_argument("--codec", choices=KOD_CODECLER, default="h264",
+                    help="cikti kodegi (h264 | hevc10 10-bit LOOK=0 | prores4444 saydam alpha)")
     ap.add_argument("--json", dest="as_json", action="store_true", help="JSON cikti")
     a = ap.parse_args(argv)
     if a.yazi:
@@ -1069,6 +1100,7 @@ def calistir(argv=None):
         "genislik": width,
         "yukseklik": height,
         "fps": a.fps,
+        "codec": a.codec,
         "sablon": varsayilan_sablon,
         "capture_bulundu": bool(cap),
         "capture_yolu": str(cap) if cap else None,
@@ -1122,6 +1154,7 @@ def calistir(argv=None):
                 "shot_id": sid,
                 "take": f"{sid}__overlay",
                 "overlay": True,
+                "codec": a.codec,
                 "sablon": sablon,
                 "kaynak": kaynak,
                 "html": str(html_yol.relative_to(film)),
@@ -1159,6 +1192,7 @@ def calistir(argv=None):
                 "shot_id": sid,
                 "take": take_ad,
                 "overlay": False,
+                "codec": a.codec,
                 "sablon": sablon,
                 "kaynak": kaynak,
                 "html": str(html_yol.relative_to(film)),
