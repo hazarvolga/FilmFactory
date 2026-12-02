@@ -2096,3 +2096,25 @@ details.link-card[open] > summary { margin-bottom: 8px; }
   padding-top: 4px;
   border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
 }
+
+/* 3 Süreklilik kimlik sekmeleri canlı öneri yükleme animasyonu (altın nefes -> yumuşak yeşil) */
+.sub-tab { transition: background-color 0.55s ease, color 0.35s ease; }
+@keyframes sub-tab-nefes {
+  0%, 100% { background-color: rgba(217, 165, 76, 0.10); }
+  50% { background-color: rgba(217, 165, 76, 0.28); }
+}
+.sub-tab.durum-calisiyor {
+  color: #f3d28e;
+  animation: sub-tab-nefes 1.6s ease-in-out infinite;
+}
+.sub-tab.durum-tamam {
+  background-color: rgba(34, 197, 94, 0.16);
+  color: #9be7b5;
+}
+.sub-tab.durum-hata {
+  background-color: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sub-tab.durum-calisiyor { animation: none; background-color: rgba(217, 165, 76, 0.22); }
+}

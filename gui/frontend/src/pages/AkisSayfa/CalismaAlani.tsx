@@ -135,6 +135,7 @@ export function CalismaAlani(p: Props) {
     setLookYukleme({});
     try {
       const { dolan, hatalar } = await tumLookOner(p.slug, (g) => setLookYukleme((prev) => ({ ...prev, ...g })));
+      p.onPilotChanged();
       p.onSaved();
       p.onUdYenile();
       p.onYenile();

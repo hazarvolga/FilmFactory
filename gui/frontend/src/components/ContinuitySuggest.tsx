@@ -41,6 +41,10 @@ interface Props {
   hasBrief: boolean;
   onGoBrief: () => void;
   onAcceptAll?: () => void;
+  /** True (3 Süreklilik): yalnız karakter/mekân/nesne/saat önerir ve uygular; onaylı Ton ve stil kilitlerine dokunmaz. */
+  yalnizKimlikler?: boolean;
+  /** Sekme şeridinde canlı altın -> yeşil yükleme animasyonu için durum geri çağrısı. */
+  onYukleme?: (durum: 'calisiyor' | 'tamam' | 'hata') => void;
 }
 
 const GROUPS: Group[] = ['characters', 'locations', 'objects', 'time_of_day'];
@@ -50,7 +54,7 @@ const LOCK_KEYS: LockKey[] = ['capture_lock', 'grade_lock', 'donem'];
 const LOCK_LABEL: Record<LockKey, string> = { capture_lock: 'Kamera dili', grade_lock: 'Renk dili', donem: 'Dönem ve dünya' };
 
 /** "Brief'ten oner": the local model proposes continuity from the brief and shots; the director accepts each item. */
-export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoBrief, onAcceptAll }: Props) {
+export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoBrief, onAcceptAll, yalnizKimlikler = false, onYukleme }: Props) {
   const [oneri, setOneri] = useState<Oneri | null>(null);
   const [uyarilar, setUyarilar] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -64,11 +68,14 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
     setBusyNotice(null);
     setHata(null);
     setBusy(true);
+    onYukleme?.('calisiyor');
     try {
       const res = await apiFetch<{ oneri: Oneri; uyarilar: string[] }>(`/api/projects/${slug}/continuity/draft`, { method: 'POST' });
       setOneri(res.oneri);
       setUyarilar(res.uyarilar);
+      onYukleme?.('tamam');
     } catch (err: unknown) {
+      onYukleme?.('hata');
       if (isBusyConflictError(err)) {
         setBusyNotice(err.message);
       } else {
@@ -103,21 +110,23 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
     for (const g of GROUPS) {
       next = { ...next, [g]: { ...(oneri[g] || {}), ...((next[g] as Json) || {}) } };
     }
-    for (const k of ['capture_lock', 'grade_lock'] as const) {
-      if (oneri[k] && isTemplateLock(String(next[k] || ''))) next = { ...next, [k]: oneri[k] };
-    }
-    if (oneri.donem && !String(next.donem || '').trim()) next = { ...next, donem: oneri.donem };
-    if (oneri.gorsel_kurallar && Object.keys(oneri.gorsel_kurallar).length > 0) {
-      next = { ...next, gorsel_kurallar: { ...((next.gorsel_kurallar as Json) || {}), ...oneri.gorsel_kurallar } };
-    }
-    if (oneri.kacinilacaklar && !String(next.kacinilacaklar || '').trim()) {
-      next = { ...next, kacinilacaklar: oneri.kacinilacaklar };
-    }
-    if (oneri.kacinilacaklar_en && !String(next.kacinilacaklar_en || '').trim()) {
-      next = { ...next, kacinilacaklar_en: oneri.kacinilacaklar_en };
-    }
-    if (oneri.kurallar_tr && Object.keys(oneri.kurallar_tr).length > 0) {
-      next = { ...next, kurallar_tr: { ...oneri.kurallar_tr, ...((next.kurallar_tr as Json) || {}) } };
+    if (!yalnizKimlikler) {
+      for (const k of ['capture_lock', 'grade_lock'] as const) {
+        if (oneri[k] && isTemplateLock(String(next[k] || ''))) next = { ...next, [k]: oneri[k] };
+      }
+      if (oneri.donem && !String(next.donem || '').trim()) next = { ...next, donem: oneri.donem };
+      if (oneri.gorsel_kurallar && Object.keys(oneri.gorsel_kurallar).length > 0) {
+        next = { ...next, gorsel_kurallar: { ...((next.gorsel_kurallar as Json) || {}), ...oneri.gorsel_kurallar } };
+      }
+      if (oneri.kacinilacaklar && !String(next.kacinilacaklar || '').trim()) {
+        next = { ...next, kacinilacaklar: oneri.kacinilacaklar };
+      }
+      if (oneri.kacinilacaklar_en && !String(next.kacinilacaklar_en || '').trim()) {
+        next = { ...next, kacinilacaklar_en: oneri.kacinilacaklar_en };
+      }
+      if (oneri.kurallar_tr && Object.keys(oneri.kurallar_tr).length > 0) {
+        next = { ...next, kurallar_tr: { ...oneri.kurallar_tr, ...((next.kurallar_tr as Json) || {}) } };
+      }
     }
     onApply(next);
     setOneri({
@@ -161,7 +170,7 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
 
   const pending = oneri ? GROUPS.flatMap((g) =>
     Object.entries(oneri[g] || {}).map(([id, tarif]) => ({ g, id, tarif }))) : [];
-  const locks = oneri ? LOCK_KEYS.filter((k) => oneri[k]) : [];
+  const locks = oneri && !yalnizKimlikler ? LOCK_KEYS.filter((k) => oneri[k]) : [];
 
   return (
     <section className={`panel suggest-panel ${empty && !oneri ? 'suggest-empty' : ''}`} aria-label="Brief'ten öneri">
@@ -172,7 +181,7 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
             text="Yerel dil modeli brief'inizden (ve varsa anlatımınızdan) karakterleri, mekânları, günün saatlerini ve kamera kurallarını önerir. Her kartın tarifi senaryodaki sahnelerine göre kendi alanlarıyla (karakterde yaş, yüz, kıyafet; mekânda mimari, malzeme, ölçek) zenginleştirilir; bu yüzden kart başına 6-10 saniye, toplamda birkaç dakika sürebilir. Hiçbir şey kendiliğinden kaydedilmez; her öneriyi siz kabul edersiniz." />
         </span>
         <button className="btn btn-sm btn-primary" disabled={busy || !hasBrief} onClick={ask}>
-          {busy ? 'Hazırlanıyor...' : oneri ? 'Yeniden öner' : "Brief'ten görsel kilit öner"}
+          {busy ? 'Hazırlanıyor...' : oneri ? 'Yeniden öner' : yalnizKimlikler ? "Brief'ten kadro & mekân öner" : "Brief'ten görsel kilit öner"}
         </button>
       </div>
       {!oneri && !hasBrief && (

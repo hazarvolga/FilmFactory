@@ -52,6 +52,7 @@ const ENTITY_GROUPS: Tab[] = ['characters', 'locations', 'objects', 'time_of_day
 /** continuity.json as a cast gallery (cards with previews) plus advanced rules; unknown keys are kept as they are. */
 export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint, sekmeIstegi, tonPaneli, gelismisPaneli, lookSekme: disLookSekme = null, sekmeKilitli = false }: Props) {
   const [autoToken, setAutoToken] = useState(0);
+  const [kimlikYukleme, setKimlikYukleme] = useState<'calisiyor' | 'tamam' | 'hata' | null>(null);
   const [yerelLookSekme, setLookSekme] = useLookSekmesi(slug);
   const lookSekme = disLookSekme ?? yerelLookSekme;
   const lookOnek = useId();
@@ -102,17 +103,23 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
 
   return (
     <div className="brief-form">
-      {/* Look'ta öneri, akışın "Yönetmen kararı" yan sütununa taşınır; başka yerde kendi yerinde. */}
-      {yanHedef && tab === 'rules' ? createPortal(<ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
+      {/* Look üst şeridinde "Tüm Look'u Öner" olduğu için ContinuitySuggest yalnız Süreklilik (veya bağımsız) görünümünde çıkar. */}
+      {!disLookSekme && (yanHedef && tab === 'rules' ? createPortal(<ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
         onAcceptAll={() => setAutoToken((n) => n + 1)} />, yanHedef) : <ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
-        onAcceptAll={() => setAutoToken((n) => n + 1)} />}
+        yalnizKimlikler={sekmeKilitli && tab !== 'rules'} onYukleme={setKimlikYukleme}
+        onAcceptAll={() => setAutoToken((n) => n + 1)} />)}
       {seritSekmeleri.length > 0 && <nav className="sub-tabs" role="tablist" aria-label={sekmeKilitli ? 'Kimlik grupları' : 'Görsel dünya bölümleri'} onKeyDown={onTablistKeyDown}>
-        {seritSekmeleri.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} tabIndex={rovingTabIndex(tab === t.id, true, false)} className={`sub-tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>
-            {t.label}
-            {ENTITY_GROUPS.includes(t.id) && <span className="count">{Object.keys((d[t.id] as Json) || {}).length}</span>}
-          </button>
-        ))}
+        {seritSekmeleri.map((t) => {
+          const yukSinif = ENTITY_GROUPS.includes(t.id) && kimlikYukleme ? ` durum-${kimlikYukleme}` : '';
+          return (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} tabIndex={rovingTabIndex(tab === t.id, true, false)}
+              aria-busy={(ENTITY_GROUPS.includes(t.id) && kimlikYukleme === 'calisiyor') || undefined}
+              className={`sub-tab ${tab === t.id ? 'on' : ''}${yukSinif}`} onClick={() => setTab(t.id)}>
+              {t.label}
+              {ENTITY_GROUPS.includes(t.id) && <span className="count">{Object.keys((d[t.id] as Json) || {}).length}</span>}
+            </button>
+          );
+        })}
       </nav>}
 
       <div hidden={tab === 'rules' || tab === 'set3d'} className="tab-pane">
