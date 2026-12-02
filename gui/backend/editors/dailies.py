@@ -24,8 +24,8 @@ from ._io import (
 
 TAKE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$")
 
-_KATMAN_RANK = {"kilit": 400.0, "harici": 350.0, "orta": 300.0, "kod": 250.0, "taslak": 100.0}
-_KAPI_BONUS = {"GECTI": 100.0, "UYARI": 30.0, "RED": -200.0}
+_KATMAN_RANK = {"kilit": 400.0, "blender": 380.0, "unity": 370.0, "harici": 350.0, "orta": 300.0, "kod": 250.0, "taslak": 100.0}
+_KAPI_BONUS = {"GECTI": 100.0, "OK": 100.0, "UYARI": 30.0, "RED": -200.0}
 
 
 def vote_take(
@@ -349,14 +349,14 @@ def recommend_dailies_takes(slug: str, force: bool = False) -> dict[str, Any]:
         has_sel = any((r.get("karar") or "").strip().upper() == "SECILDI" for _, r in items)
         if has_sel and not force:
             continue
-        _best_idx, best_row = max(items, key=lambda pair: _score(pair[0], pair[1]))
+        uygun = [(idx, r) for idx, r in items if (r.get("kapi") or "").strip().upper() != "RED"]
+        if not uygun:
+            continue
+        _best_idx, best_row = max(uygun, key=lambda pair: _score(pair[0], pair[1]))
         for _, r in items:
             if r is best_row:
                 if (r.get("karar") or "").strip().upper() != "SECILDI":
                     r["karar"] = "SECILDI"
-                    changed = True
-                if (r.get("kapi") or "").strip().upper() == "RED" and not (r.get("not") or "").strip():
-                    r["not"] = "Otomatik oneri secimi"
                     changed = True
                 selected[sid] = r.get("take", "")
             elif (r.get("karar") or "").strip().upper() == "SECILDI":

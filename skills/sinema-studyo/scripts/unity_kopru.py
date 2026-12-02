@@ -94,7 +94,7 @@ def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode", katman="uni
         "karar": "",
         "not": not_,
         "izlendi": "",
-        "kapi": "OK",
+        "kapi": "GECTI",
     })
 
 

@@ -241,6 +241,8 @@ def _model(govde_mesajlar, sema, ad, gonder, max_tokens):
     gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g, timeout=_yorumcu.ZAMAN_ASIMI_SN))
     try:
         return json.loads(gonder(govde)["choices"][0]["message"]["content"]), govde["model"]
+    except _yorumcu._mlx_istemci.MlxHatasi as e:
+        _ortak.hata(e.mesaj, 3)
     except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError) as e:
         if isinstance(e, (OSError, http.client.HTTPException)):
             _ortak.hata("yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir); hicbir dosyaya dokunulmadi", 3)

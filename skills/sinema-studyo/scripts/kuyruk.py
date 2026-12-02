@@ -90,6 +90,18 @@ def bildir(baslik, metin):
         subprocess.run(["osascript", "-e", f'display notification "{metin}" with title "{baslik}"'], capture_output=True)
 
 
+def _is_guncelle(is_id, **alanlar):
+    """Kuyruk calisirken baska yerden eklenen isleri ezmeden yalniz ilgili is kaydini gunceller."""
+    def _degistir(eski):
+        isler = list((eski or {}).get("isler") or [])
+        for idx, item in enumerate(isler):
+            if item.get("id") == is_id:
+                isler[idx] = {**item, **alanlar}
+                break
+        return {**(eski or {}), "isler": isler}
+    return _ortak.json_guncelle(Q, _degistir, {"isler": []})
+
+
 def k_calistir(a):
     q = oku()
     bekleyen = [i for i in q["isler"] if i["durum"] == "bekliyor"]
@@ -107,7 +119,7 @@ def k_calistir(a):
         if bitis and datetime.datetime.now() + datetime.timedelta(minutes=is_["tahmin_dk"]) > bitis:
             is_["durum"] = "atlandi"
             is_["not"] = f"bitis saatine ({a.bitis}) sigmiyor"
-            yaz(q)
+            _is_guncelle(is_["id"], durum="atlandi", **{"not": is_["not"]})
             print(f"#{is_['id']} atlandi (bitise sigmiyor)")
             continue
         cmd = kafein + [sys.executable, str(_ortak.SCRIPTS / "sinema.py"), *is_["komut"]]
@@ -115,22 +127,30 @@ def k_calistir(a):
         if a.dry_run:
             print("   $ " + " ".join(cmd))
             continue
-        is_.update(durum="calisiyor", baslangic=datetime.datetime.now().isoformat(timespec="seconds"))
-        yaz(q)
+        bas_zaman = datetime.datetime.now().isoformat(timespec="seconds")
+        is_.update(durum="calisiyor", baslangic=bas_zaman)
+        _is_guncelle(is_["id"], durum="calisiyor", baslangic=bas_zaman)
         log = LOG / f"{is_['id']:03d}.log"
         t0 = time.time()
         with open(log, "w", encoding="utf-8") as f:
             r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT)
-        is_.update(durum="tamam" if r.returncode == 0 else "hata", kod=r.returncode, sure_dk=round((time.time() - t0) / 60, 1),
-                   bitis=datetime.datetime.now().isoformat(timespec="seconds"), log=str(log))
-        yaz(q)
+        yeni = {
+            "durum": "tamam" if r.returncode == 0 else "hata",
+            "kod": r.returncode,
+            "sure_dk": round((time.time() - t0) / 60, 1),
+            "bitis": datetime.datetime.now().isoformat(timespec="seconds"),
+            "log": str(log),
+        }
+        is_.update(yeni)
+        _is_guncelle(is_["id"], **yeni)
         print(f"   {is_['durum']} ({is_['sure_dk']} dk)")
         if r.returncode != 0 and a.hata_durdur:
             break
     if a.dry_run:
         return
-    rapor = rapor_yaz(q, basla)
-    tamam = sum(1 for i in q["isler"] if i["durum"] == "tamam")
+    q_son = oku()
+    rapor = rapor_yaz(q_son, basla)
+    tamam = sum(1 for i in q_son["isler"] if i["durum"] == "tamam")
     bildir("Sinema Stüdyo kuyruğu bitti", f"{tamam} iş tamam. Rapor: {rapor.name}")
     print(f"\nrapor: {rapor}")
 

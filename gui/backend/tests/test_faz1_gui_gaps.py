@@ -168,4 +168,5 @@ def test_shoot_dry_run_skip_kod_multiline_json_objects_and_dailies_recommend(mon
     r_rec = client.post(f"{BASE}/dailies/recommend", json={"force": False})
     assert r_rec.status_code == 200
     assert r_rec.json()["selected"]["sc01_sh01"] == "sc01_sh01__kilit__s2"
-    assert r_rec.json()["selected"]["sc01_sh02"] == "sc01_sh02__taslak__s3"
+    # RED take yonetmen gerekcesi olmadan otomatik secilmez (ogrenilenler.md §12)
+    assert "sc01_sh02" not in r_rec.json()["selected"]

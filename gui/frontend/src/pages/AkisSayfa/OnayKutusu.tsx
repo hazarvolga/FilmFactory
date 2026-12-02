@@ -65,14 +65,17 @@ export function OnayKutusu({ slug, adim, birlesikAdimlar, simdi = null, onOnayla
     setCalisiyor(true);
     setHata(null);
     setMesgul(null);
+    let basarili = 0;
     try {
       for (const h of hedefler) {
         await akisOnayVer(slug, h.id, not.trim());
+        basarili += 1;
       }
       setNot('');
       setYeniden(false);
       onOnaylandi();
     } catch (e) {
+      if (basarili > 0) onOnaylandi();
       const b = busyAyrintisi(e);
       if (b) setMesgul(b); else setHata(hataMetni(e));
     } finally {

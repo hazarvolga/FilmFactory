@@ -62,7 +62,7 @@ SES_KONUSMA_DK = 0.2
 # kurgu stili take puani: orta_akis bu degerde tavan yapar, hizli stil +, sakin stil - bu kadar puan alir
 STIL_AKIS_TAVAN = 0.5
 STIL_HAREKET_PUANI = 4.0
-KATMAN_PUAN = {"kilit": 40.0, "orta": 30.0, "kod": 25.0, "taslak": 10.0}
+KATMAN_PUAN = {"kilit": 40.0, "blender": 38.0, "unity": 37.0, "harici": 35.0, "orta": 30.0, "kod": 25.0, "taslak": 10.0}
 DURAK1_ADIMLAR = (
     "brief",
     "sinopsis",

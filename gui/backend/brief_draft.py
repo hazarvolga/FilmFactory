@@ -105,6 +105,8 @@ def draft_brief(cumle: str, gonder: Callable[[dict[str, Any]], dict[str, Any]] |
     try:
         yanit = gonder(govde)
         alanlar = json.loads(yanit["choices"][0]["message"]["content"])
+    except _yorumcu._mlx_istemci.MlxHatasi as exc:
+        raise HTTPException(status_code=503, detail=exc.mesaj) from exc
     except (urllib.error.URLError, OSError) as exc:
         raise HTTPException(status_code=503, detail="Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
     except (KeyError, IndexError, TypeError, ValueError) as exc:
@@ -255,6 +257,8 @@ def suggest_from_script(film_dir: Path, gonder: Callable[[dict[str, Any]], dict[
     try:
         yanit = gonder(govde)
         alanlar = json.loads(yanit["choices"][0]["message"]["content"])
+    except _yorumcu._mlx_istemci.MlxHatasi as exc:
+        raise HTTPException(status_code=503, detail=exc.mesaj) from exc
     except (urllib.error.URLError, OSError) as exc:
         raise HTTPException(status_code=503, detail="Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
     except (KeyError, IndexError, TypeError, ValueError) as exc:

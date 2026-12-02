@@ -370,7 +370,7 @@ def oto_baslat(
 
 
 @mcp.tool()
-def oto_adim(slug: str, onayla: bool = True, not_: str = "") -> dict[str, Any]:
+def oto_adim(slug: str, onayla: bool = False, not_: str = "") -> dict[str, Any]:
     """Otomatik pilotta bekleyen adımı onaylayıp sıradakine geçer (arka plan işi).
 
     `not_` yönetmenin kendi sözleridir: yönetmen söylemeden not uydurulmaz, boş bırakılır.
