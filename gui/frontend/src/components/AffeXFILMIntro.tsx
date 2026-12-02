@@ -6,8 +6,8 @@ interface Props {
   onDone: () => void;
 }
 
-const TOTAL_MS = 3200;
-const FADE_START_MS = 2550;
+const TOTAL_MS = 2600;
+const FADE_START_MS = 2050;
 
 function easeOutCubic(t: number): number {
   const c = Math.max(0, Math.min(1, t));
@@ -158,8 +158,8 @@ export default function AffeXFILMIntro({ onDone }: Props) {
       return () => window.clearTimeout(t);
     }
 
-    const w = Math.max(host.clientWidth || window.innerWidth, 320);
-    const h = Math.max(host.clientHeight || window.innerHeight, 240);
+    const w = Math.max(host.clientWidth || 640, 280);
+    const h = Math.max(host.clientHeight || 268, 140);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -254,8 +254,8 @@ export default function AffeXFILMIntro({ onDone }: Props) {
 
     const onResize = () => {
       if (!renderer || !host) return;
-      const nw = Math.max(host.clientWidth || window.innerWidth, 320);
-      const nh = Math.max(host.clientHeight || window.innerHeight, 240);
+      const nw = Math.max(host.clientWidth || 640, 280);
+      const nh = Math.max(host.clientHeight || 268, 140);
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -335,32 +335,52 @@ export default function AffeXFILMIntro({ onDone }: Props) {
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        background: '#050608',
+        display: 'grid',
+        placeItems: 'center',
+        padding: 20,
+        background: 'rgba(5, 6, 8, 0.56)',
+        backdropFilter: 'blur(8px)',
         opacity: fadeOut ? 0 : 1,
-        transition: 'opacity 600ms cubic-bezier(0.22, 1, 0.36, 1)',
+        transition: 'opacity 500ms cubic-bezier(0.22, 1, 0.36, 1)',
         cursor: 'pointer',
       }}
     >
-      <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); finish(); }}
+      <div
+        onClick={(e) => e.stopPropagation()}
         style={{
-          position: 'fixed',
-          right: 24,
-          bottom: 20,
-          background: 'rgba(20, 23, 29, 0.72)',
-          color: '#d6cfc2',
-          border: '1px solid rgba(214, 207, 194, 0.25)',
-          borderRadius: 6,
-          padding: '6px 14px',
-          fontSize: 12,
-          letterSpacing: '0.06em',
-          cursor: 'pointer',
+          position: 'relative',
+          width: 'min(640px, 90vw)',
+          aspectRatio: '2.39 / 1',
+          borderRadius: 12,
+          overflow: 'hidden',
+          background: '#050608',
+          border: '1px solid rgba(214, 207, 194, 0.18)',
+          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.65)',
+          transform: fadeOut ? 'scale(0.98)' : 'scale(1)',
+          transition: 'transform 500ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
-        Geç (Esc)
-      </button>
+        <div ref={hostRef} onClick={finish} style={{ width: '100%', height: '100%' }} />
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); finish(); }}
+          style={{
+            position: 'absolute',
+            right: 12,
+            bottom: 10,
+            background: 'rgba(14, 16, 20, 0.76)',
+            color: '#d6cfc2',
+            border: '1px solid rgba(214, 207, 194, 0.22)',
+            borderRadius: 5,
+            padding: '4px 10px',
+            fontSize: 11,
+            letterSpacing: '0.05em',
+            cursor: 'pointer',
+          }}
+        >
+          Geç (Esc)
+        </button>
+      </div>
     </div>
   );
 }
