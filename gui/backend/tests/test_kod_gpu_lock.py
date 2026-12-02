@@ -47,3 +47,27 @@ def test_kod_render_needs_gpu_auto_and_batch_reads_effective_template(monkeypatc
     }
     monkeypatch.setattr("gui.backend.routes.shoot.read_storyboard", lambda _slug: fake_sb_2d)
     assert _kod_render_needs_gpu("demo", KodRenderRequest()) is False
+
+
+def test_kod_onizleme_returns_html_and_404_for_missing_shot(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from gui.backend.app import app
+
+    film = tmp_path / "demo"
+    (film / "03_previz").mkdir(parents=True)
+    (film / "03_previz" / "shotlist.json").write_text(
+        '{"shots": [{"id": "sh01", "engine": "kod", "kod_sablon": "pafta", "duration_s": 2.0}]}',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("gui.backend.routes.shoot.get_project_dir", lambda _s: film)
+    monkeypatch.setattr("gui.backend.routes.shoot.validate_slug", lambda _s: None)
+
+    c = TestClient(app)
+    r = c.get("/api/projects/demo/shots/sh01/kod-onizleme")
+    assert r.status_code == 200
+    assert "text/html" in r.headers["content-type"]
+    assert "window.captureFrame" in r.text
+
+    r404 = c.get("/api/projects/demo/shots/yok99/kod-onizleme")
+    assert r404.status_code == 404

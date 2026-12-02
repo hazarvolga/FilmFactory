@@ -9,6 +9,7 @@ import { MomentMarker } from './MomentMarker';
 import { NiyetPanel } from './NiyetPanel';
 import { ShotContinuityChips } from './actions/ShotContinuityChips';
 import { ShotEngineControls } from './actions/ShotEngineControls';
+import { KodCanliOnizleme } from './actions/KodCanliOnizleme';
 import { BlenderKeyframesButton } from './actions/BlenderKeyframesButton';
 import { BlenderShootButton } from './actions/BlenderShootButton';
 import { BlenderSceneButton } from './actions/BlenderSceneButton';
@@ -229,6 +230,14 @@ export function ShotDetail({
           onUpdated={(sb) => onStoryboard?.(sb)}
           onJobStarted={onJobStarted}
         />
+        {shot.engine === 'kod' && (
+          <KodCanliOnizleme
+            slug={slug}
+            shotId={shot.id}
+            durationS={shot.duration_s}
+            revKey={`${shot.kod_sablon ?? ''}-${shot.duration_s ?? ''}`}
+          />
+        )}
         {shot.engine === 'blender' && (
           <BlenderShootButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} />
         )}

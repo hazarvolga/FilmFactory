@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from .. import kod_sablon
@@ -601,6 +602,38 @@ def list_kod_templates(slug: str | None = None) -> dict[str, Any]:
         validate_slug(slug.strip())
         film_dir = get_project_dir(slug.strip())
     return {"sablonlar": kod_sablon.sablon_katalogu(film_dir)}
+
+
+@router.get("/projects/{slug}/shots/{shot_id}/kod-onizleme", response_class=HTMLResponse)
+def get_kod_preview_html(slug: str, shot_id: str, fps: int = 24) -> HTMLResponse:
+    """Planin `kod.py` deterministik HTML sahnesini canli iframe onizleme icin dondurur."""
+    validate_slug(slug)
+    sid = shot_id.strip()
+    if not PLAN_LIST_RE.fullmatch(sid):
+        raise HTTPException(status_code=400, detail=f"Gecersiz plan kimligi: {sid!r}")
+    film_dir = get_project_dir(slug)
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    if not sl_path.is_file():
+        raise HTTPException(status_code=404, detail="shotlist.json bulunamadi")
+    try:
+        sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"shotlist.json okunamadi: {exc}") from exc
+    shots = sl.get("shots") if isinstance(sl, dict) else []
+    shot = next((s for s in shots if isinstance(s, dict) and str(s.get("id") or "") == sid), None)
+    if shot is None:
+        raise HTTPException(status_code=404, detail=f"Plan bulunamadi: {sid}")
+    ozel_html = film_dir / "03_previz" / "kod" / f"{sid}.html"
+    if ozel_html.is_file():
+        return HTMLResponse(ozel_html.read_text(encoding="utf-8"))
+    cont_path = film_dir / "continuity.json"
+    cont = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.is_file() else {}
+    sablon = kod_sablon._kod.sablon_sec(shot, film_dir, None)
+    oran = str(sl.get("aspect") or sl.get("aspect_ratio") or "16:9").strip()
+    w, h = (720, 1280) if oran == "9:16" else (1280, 720)
+    fps_safe = max(12, min(60, int(fps)))
+    html = kod_sablon._kod.html_uret(shot, film_dir.name, sablon, w, h, fps_safe, cont=cont, film_dir=film_dir)
+    return HTMLResponse(html)
 
 
 @router.post("/projects/{slug}/kod/render")
