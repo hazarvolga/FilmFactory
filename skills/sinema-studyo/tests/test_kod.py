@@ -274,3 +274,51 @@ def test_sd_cli_calistir_streams_progress_and_saves_log(tmp_path):
     assert "model init ok" in saved
     assert "sampling step 6/6 100%" in saved
     assert "done" in saved
+
+
+def test_beats_yukle_valid_missing_and_corrupt(tmp_path):
+    film = tmp_path / "f"
+    film.mkdir()
+    assert kod.beats_yukle(film) == {"bpm": None, "beats": []}
+
+    muzik = film / "02_muzik"
+    muzik.mkdir()
+    (muzik / "beats.json").write_text("{bozuk", encoding="utf-8")
+    assert kod.beats_yukle(film) == {"bpm": None, "beats": []}
+
+    (muzik / "beats.json").write_text(json.dumps({"bpm": 120.5, "beats": [0.5, 1.0, 1.5]}), encoding="utf-8")
+    assert kod.beats_yukle(film) == {"bpm": 120.5, "beats": [0.5, 1.0, 1.5]}
+
+
+def test_html_uret_injects_beats_into_cfg(tmp_path):
+    film = tmp_path / "f"
+    (film / "02_muzik").mkdir(parents=True)
+    (film / "02_muzik" / "beats.json").write_text(json.dumps({"bpm": 110, "beats": [0.25, 0.8]}), encoding="utf-8")
+    html = kod.html_uret({"id": "sh01", "duration_s": 2.0}, "Demo", "pafta", 1280, 720, 24, film_dir=film)
+    assert '"beats": [0.25, 0.8]' in html
+    assert '"bpm": 110' in html
+
+
+def test_kod_cmd_workers_2d_vs_3d_default_and_verify(tmp_path, capsys):
+    film = tmp_path / "f"
+    (film / "03_previz").mkdir(parents=True)
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({
+        "shots": [
+            {"id": "sh01", "engine": "kod", "kod_sablon": "pafta", "duration_s": 2.0},
+            {"id": "sh02", "engine": "kod", "kod_sablon": "mimari", "duration_s": 2.0},
+        ]
+    }), encoding="utf-8")
+    rc = kod.calistir([str(film), "--dry-run", "--json", "--verify"])
+    assert rc == 0
+    rapor = json.loads(capsys.readouterr().out)
+    p1 = next(p for p in rapor["planlar"] if p["shot_id"] == "sh01")
+    p2 = next(p for p in rapor["planlar"] if p["shot_id"] == "sh02")
+    assert "--workers" in p1["komut"] and p1["komut"][p1["komut"].index("--workers") + 1] == "2"
+    assert "--workers" in p2["komut"] and p2["komut"][p2["komut"].index("--workers") + 1] == "1"
+    assert "--verify" in p1["komut"] and "--verify" in p2["komut"]
+
+    rc2 = kod.calistir([str(film), "--plan", "sh02", "--dry-run", "--json", "--workers", "4"])
+    assert rc2 == 0
+    rapor2 = json.loads(capsys.readouterr().out)
+    k2 = rapor2["planlar"][0]["komut"]
+    assert k2[k2.index("--workers") + 1] == "4"

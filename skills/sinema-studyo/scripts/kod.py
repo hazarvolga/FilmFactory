@@ -209,6 +209,34 @@ def sablon_sec(shot, film_dir, acik=None):
     return _kod_sahne3d.sablon_otomatik(shot, film_dir)
 
 
+_GPU_SABLONLAR = frozenset({"sahne3d", "mimari"})
+
+
+def beats_yukle(film_dir):
+    """02_muzik/beats.json varsa bpm ve vurus zamanlarini (sn) dondurur; yoksa veya bozuksa bos doner."""
+    bos = {"bpm": None, "beats": []}
+    if not film_dir:
+        return bos
+    yol = Path(film_dir) / "02_muzik" / "beats.json"
+    if not yol.is_file():
+        return bos
+    try:
+        veri = json.loads(yol.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return bos
+    if not isinstance(veri, dict):
+        return bos
+    ham_bpm = veri.get("bpm")
+    bpm = float(ham_bpm) if isinstance(ham_bpm, (int, float)) and not isinstance(ham_bpm, bool) else None
+    ham_beats = veri.get("beats")
+    beats = [
+        round(float(x), 4)
+        for x in (ham_beats if isinstance(ham_beats, list) else [])
+        if isinstance(x, (int, float)) and not isinstance(x, bool)
+    ]
+    return {"bpm": bpm, "beats": beats}
+
+
 def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=False, film_dir=None):
     """Internetsiz, deterministik, capture.mjs sozlesmesine uygun Canvas 2D / Three.js HTML sahnesi uretir."""
     if sablon not in SABLONLAR and sablon != YAZI_SABLON:
@@ -221,6 +249,7 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
     if sablon == "sahne3d":
         return _kod_sahne3d.html_uret(shot, film_dir or Path("."), width, height, fps, renk, overlay=overlay)
     metin = plan_metni(shot, film_ad)
+    ritim = beats_yukle(film_dir)
     cfg = {
         "width": width,
         "height": height,
@@ -234,6 +263,8 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
         "etiket": metin["etiket"],
         "baslik": metin["baslik"],
         "aciklama": metin["aciklama"],
+        "bpm": ritim["bpm"],
+        "beats": ritim["beats"],
         "yazi": yazi_coz(shot) if sablon == YAZI_SABLON else None,
         "colors": {
             "bg": renk["bg"],
@@ -775,6 +806,10 @@ def calistir(argv=None):
                     help="saydam RGBA PNG sekansi uret (03_previz/kod/overlays/<shot_id>/%%06d.png)")
     ap.add_argument("--yazi", action="store_true",
                     help="yalniz `yazi` alani olan planlar icin kinetik yazi bindirmesi uret (--overlay'i de acar)")
+    ap.add_argument("--workers", type=int, default=0,
+                    help="capture.mjs paralel isci sayisi (0=otomatik: 2D->2, 3B WebGL2->1)")
+    ap.add_argument("--verify", action="store_true",
+                    help="capture.mjs determinizm dogrulamasini ac (--verify)")
     ap.add_argument("--json", dest="as_json", action="store_true", help="JSON cikti")
     a = ap.parse_args(argv)
     if a.yazi:
@@ -860,6 +895,9 @@ def calistir(argv=None):
         sure = max(0.5, float(s.get("duration_s") or 4.0))
         kare = max(1, round(sure * a.fps))
 
+        isci = a.workers if a.workers > 0 else (1 if sablon in _GPU_SABLONLAR else 2)
+        ek_bayrak = ["--workers", str(isci)] + (["--verify"] if a.verify else [])
+
         if a.overlay:
             ozel_html = kod_dir / f"{sid}_overlay.html"
             if ozel_html.is_file():
@@ -876,6 +914,7 @@ def calistir(argv=None):
                 "--out", str(ov_dir),
                 "--format", "png",
                 "--fresh",
+                *ek_bayrak,
             ]
             kayit = {
                 "shot_id": sid,
@@ -912,6 +951,7 @@ def calistir(argv=None):
                 "--url", str(html_yol),
                 "--video", str(mp4_yol),
                 "--crf", "17",
+                *ek_bayrak,
             ]
             kayit = {
                 "shot_id": sid,
