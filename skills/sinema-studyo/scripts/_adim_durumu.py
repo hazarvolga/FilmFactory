@@ -278,10 +278,20 @@ def kaynaklari_oku(film):
     for ad, okuyucu in _OKUYUCULAR.items():
         try:
             kaynaklar[ad] = okuyucu(film)
-        except Exception as e:  # noqa: BLE001 - motor hatasi raporlanir, durum hesabi surer
+        except (Exception, SystemExit) as e:  # noqa: BLE001 - motor hatasi (ya da _ortak.hata cikisi) raporlanir, durum hesabi surer
             kaynaklar[ad] = {}
             hatalar.append(f"{ad}: {e}")
     return kaynaklar, hatalar
+
+
+def kapi_kipi(film):
+    """'engelle': film omurga kapili acildi (onaylar.json omurga_kapi); 'uyar': eski film, kapilar yalniz uyarir."""
+    yol = Path(film) / "onaylar.json"
+    try:
+        veri = json.loads(yol.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "uyar"
+    return "engelle" if isinstance(veri, dict) and veri.get("omurga_kapi") == "engelle" else "uyar"
 
 
 def hesapla(film):

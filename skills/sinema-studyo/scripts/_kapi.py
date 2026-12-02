@@ -37,7 +37,8 @@ def onay_yolu(film):
 
 def onay_oku(film):
     veri = _ortak.json_oku(onay_yolu(film), {})
-    return {"hat_surumu": veri.get("hat_surumu"), "onaylar": veri.get("onaylar", {}),
+    # Bilinmeyen anahtarlar (orn. omurga_kapi) korunur: onay yazimi onlari silmemeli.
+    return {**veri, "hat_surumu": veri.get("hat_surumu"), "onaylar": veri.get("onaylar", {}),
             "atlamalar": veri.get("atlamalar", [])}
 
 

@@ -1,0 +1,100 @@
+"""Omurga A3: pilotun giris/cikis kapilari ve durust ozet.
+
+Giris: Durak 2/3 baslamadan once omurgaya bakilir; onceki adimlarda 'kaldi' varsa ya da gerekli karar
+(Durak 2 icin K1, Durak 3 icin K2) verilmemisse durak baslamaz. Cikis: durak bitince kendi araliginda 'kaldi'
+olan adim varsa pilot 'tamam' demez. Karar A (henuz arayuzu yok) beklenmez.
+Kip: omurga kapili (yeni) filmde engeller, eski filmde yalniz uyari uretir. Hicbir dosya yazmaz.
+"""
+import _adim_durumu
+
+GEREKLI_KARAR = {2: "k1", 3: "k2"}
+# Durak araliklari (yari acik, adim kimligine gore): durak1 [bas, k1), durak2 (k1, master), durak3 [master, son]
+_ARALIK = {1: (None, "k1"), 2: ("k1", "master"), 3: ("master", None)}
+
+
+def _indeks(adimlar, kimlik, varsayilan):
+    if kimlik is None:
+        return varsayilan
+    return next((i for i, a in enumerate(adimlar) if a["id"] == kimlik), varsayilan)
+
+
+def _sorun_metni(adim, adlar):
+    metin = f"{adim['ad']} kaldı"
+    if adim.get("neden"):
+        metin += f" ({adim['neden']})"
+    hedef = (adim.get("oneri") or {}).get("hedef_adim")
+    if hedef and hedef != adim["id"]:
+        metin += f"; dönülecek adım: {adlar.get(hedef, hedef)}"
+    return metin + "."
+
+
+def _sonuc(sorunlar, omurga, durak, yer):
+    if not sorunlar:
+        return None
+    ilk = sorunlar[0]
+    return {"durak": durak, "yer": yer, "adim": ilk["adim"],
+            "hedef_adim": ilk.get("hedef_adim"), "mesajlar": [s["mesaj"] for s in sorunlar],
+            "omurga_ozet": omurga.get("ozet")}
+
+
+def _kaldi_sorunlari(adimlar, bas, son):
+    adlar = {a["id"]: a["ad"] for a in adimlar}
+    return [{"adim": a["id"], "hedef_adim": (a.get("oneri") or {}).get("hedef_adim") or a["id"],
+             "mesaj": _sorun_metni(a, adlar)}
+            for a in adimlar[bas:son] if a["durum"] == "kaldi"]
+
+
+def giris(film, durak):
+    """Durak baslamadan: sorun varsa {durak, adim, hedef_adim, mesajlar}, yoksa None."""
+    if durak not in GEREKLI_KARAR:
+        return None
+    omurga = _adim_durumu.hesapla(film)
+    adimlar = omurga.get("adimlar") or []
+    karar_id = GEREKLI_KARAR[durak]
+    son = _indeks(adimlar, _ARALIK[durak][0], len(adimlar))
+    sorunlar = _kaldi_sorunlari(adimlar, 0, son)
+    karar = next((a for a in adimlar if a["id"] == karar_id), None)
+    if karar and karar["durum"] not in _adim_durumu.TAMAM:
+        sorunlar.append({"adim": karar_id, "hedef_adim": karar_id,
+                         "mesaj": f"{karar['ad']} verilmedi; Durak {durak} bu karar olmadan başlamaz."})
+    return _sonuc(sorunlar, omurga, durak, "giris")
+
+
+def cikis(film, durak):
+    """Durak bittikten sonra: kendi araligindaki 'kaldi' adimlar. Sorun yoksa None."""
+    omurga = _adim_durumu.hesapla(film)
+    adimlar = omurga.get("adimlar") or []
+    bas_id, son_id = _ARALIK.get(durak, (None, None))
+    bas = 0 if bas_id is None else _indeks(adimlar, bas_id, -1) + (0 if durak == 3 else 1)
+    son = _indeks(adimlar, son_id, len(adimlar))
+    return _sonuc(_kaldi_sorunlari(adimlar, bas, son), omurga, durak, "cikis")
+
+
+def ozet_metni(sorun):
+    ne = "başlamadı" if sorun["yer"] == "giris" else "tamamlanmadı"
+    return f"Pilot durdu: Durak {sorun['durak']} {ne}. " + " ".join(sorun["mesajlar"])
+
+
+def uyari_metinleri(sorun):
+    return [f"[omurga:durak{sorun['durak']}_{sorun['yer']}] {m}" for m in sorun["mesajlar"]]
+
+
+def ozet_ekle(film, rapor):
+    """rapor['omurga'] ekler; omurga bitmemisken 'tamam'/'teslime hazir' denmez. Hesap cokerse rapor bozulmaz."""
+    try:
+        omurga = _adim_durumu.hesapla(film)
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - durum raporu omurga hatasiyla dusmemeli
+        return {**rapor, "omurga": {"hata": str(e)}}
+    adimlar = omurga.get("adimlar") or []
+    kaldi = [{"id": a["id"], "ad": a["ad"], "neden": a.get("neden"), "oneri": a.get("oneri")}
+             for a in adimlar if a["durum"] == "kaldi"]
+    ozet_alani = {"bitti": bool(omurga.get("bitti")), "ozet": omurga.get("ozet"), "siradaki": omurga.get("siradaki"),
+                  "kaldi": kaldi}
+    yeni = {**rapor, "omurga": ozet_alani}
+    if omurga.get("bitti") or rapor.get("durum") != "tamam":
+        return yeni
+    adlar = {a["id"]: a["ad"] for a in adimlar}
+    if kaldi:
+        metinler = [_sorun_metni(a, adlar) for a in adimlar if a["durum"] == "kaldi"][:3]
+        return {**yeni, "durum": "duraklatildi", "ozet": "Pilot adımları bitti ama film teslime uygun değil: " + " ".join(metinler)}
+    return {**yeni, "durum": "hazir", "ozet": f"Pilot adımları bitti; omurga sürüyor. {omurga.get('ozet') or ''}".strip()}

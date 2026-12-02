@@ -106,7 +106,8 @@ def _secili_takeler(film):
 
 
 def _sureklilik(film):
-    return _ortak.json_oku(Path(film) / "continuity.json", None)
+    yol = Path(film) / "continuity.json"
+    return _ortak.json_oku(yol, None) if yol.exists() else None  # yoksa sys.exit degil: dogrulayici 'eksik' der
 
 
 # ---------------------------------------------------------------- take_gorunur (K32)

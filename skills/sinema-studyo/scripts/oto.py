@@ -39,6 +39,7 @@ import _miks_kaynak  # noqa: E402
 import _ses_gecis  # noqa: E402
 import _mlx_istemci  # noqa: E402
 import _oto_kritik  # noqa: E402
+import _omurga_kapi  # noqa: E402  (A3: pilotun giris/cikis kapilari)
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
 import _tarif  # noqa: E402
@@ -2289,6 +2290,48 @@ def _hata_kaydet(film, adim_id, mesaj, calistirilan, uyarilar=None):
     return son
 
 
+def omurga_ekle(film, rapor):
+    """Durum raporuna omurga ozetini ekler; omurga bitmemisken 'tamam'/'teslime hazir' denmez (A3, K44)."""
+    return _omurga_kapi.ozet_ekle(film, rapor)
+
+
+def _omurga_duraklat(film, sorun, calistirilan, uyarilar):
+    """Omurga kapisi: oto.json 'duraklatildi', ozet nedeni ve donulecek adimi soyler; cikis kodu 2."""
+    oto = _oto_oku(film)
+    oto["durum"] = "duraklatildi"
+    oto["aktif_durak"] = sorun["durak"]
+    oto["son_hata"] = None
+    oto["uyarilar"] = list(uyarilar)
+    _oto_yaz(film, oto)
+    rapor = durum_hesapla(film)
+    rapor["durum"] = "duraklatildi"
+    rapor["ozet"] = _omurga_kapi.ozet_metni(sorun)
+    rapor["omurga_durak"] = sorun
+    rapor["uyarilar"] = list(uyarilar)
+    rapor["calistirilan"] = list(calistirilan)
+    return 2, rapor
+
+
+def _omurga_kapisi(film, durak, yer, calistirilan, uyarilar):
+    """Yeni filmde sorun varsa (rc, rapor) doner; eski filmde uyarilari ekleyip None doner.
+    Omurga hesabi cokerse pilot dusmez, uyari yazilir."""
+    try:
+        sorun = (_omurga_kapi.giris if yer == "giris" else _omurga_kapi.cikis)(film, durak)
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - omurga hesabi pilotu dusurmemeli
+        uyarilar.append(f"[omurga:durak{durak}_{yer}] omurga hesaplanamadi: {e}")
+        return None
+    if sorun is None:
+        return None
+    if _adim_durumu_kipi(film) == "engelle":
+        return _omurga_duraklat(film, sorun, calistirilan, uyarilar)
+    uyarilar.extend(u for u in _omurga_kapi.uyari_metinleri(sorun) if u not in uyarilar)
+    return None
+
+
+def _adim_durumu_kipi(film):
+    return _omurga_kapi._adim_durumu.kapi_kipi(film)
+
+
 def _varsayilan_katman():
     """Durak 2 cekimi icin makine netlik politikasi: config.json `varsayilan_katman`, yoksa 'kilit'."""
     k = str(_ortak.ayarlar().get("varsayilan_katman") or "").strip().lower()
@@ -2357,6 +2400,12 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         rapor["ozet"] = f"Durak 3 dry-run ({boyut}, -14 LUFS): {len(plan)} komut planlandi."
         return 0, rapor
 
+    calistirilan = []
+    uyarilar = []
+    giris_durak = _omurga_kapisi(film, durak, "giris", calistirilan, uyarilar)
+    if giris_durak is not None:
+        return giris_durak
+
     oto = _oto_oku(film)
     if blender_onay and durak == 2:
         _blender_onay_kaydet(film)
@@ -2367,8 +2416,6 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
     oto["son_hata"] = None
     _oto_yaz(film, oto)
 
-    calistirilan = []
-    uyarilar = []
     kapi_kayitlari = []
     bekleyen_pickup = []
 
@@ -2515,6 +2562,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
 
     if durak == 3:
         _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak3")
+    cikis_durak = _omurga_kapisi(film, durak, "cikis", calistirilan, uyarilar)
+    if cikis_durak is not None:
+        return cikis_durak
     oto = _oto_oku(film)
     oto["durum"] = "tamam"
     oto["aktif_durak"] = durak
@@ -2752,7 +2802,7 @@ def main(argv=None):
         sys.exit(2)
 
     if a.komut == "durum":
-        rc, rapor = 0, durum_hesapla(film)
+        rc, rapor = 0, omurga_ekle(film, durum_hesapla(film))
     elif a.komut == "baslat":
         rc, rapor = baslat(film, durak=a.durak, dry_run=a.dry_run, katman=a.katman, adim=a.adim, boyut=a.boyut,
                           blender_sahne=a.blender_sahne, yeniden_dene=a.yeniden_dene, blender_onay=a.blender_onay)
