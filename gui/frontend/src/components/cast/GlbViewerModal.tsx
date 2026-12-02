@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mediaUrl } from '../../api';
 
@@ -100,8 +103,19 @@ export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Pro
     scene.add(hemi, key, fill, rim);
     lightsRef.current = { scene, hemi, key, fill, rim };
 
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmrem.fromScene(roomEnv, 0.04);
+    roomEnv.dispose();
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = lightMode === 'studio' ? 0.85 : 0.35;
+
     let mixer: THREE.AnimationMixer | null = null;
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('/draco/');
     const loader = new GLTFLoader();
+    loader.setDRACOLoader(dracoLoader);
+    loader.setMeshoptDecoder(MeshoptDecoder);
     const url = mediaUrl(slug, glbRelPath);
 
     loader.load(
@@ -214,6 +228,9 @@ export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Pro
           }
         }
       });
+      dracoLoader.dispose();
+      envRT.dispose();
+      pmrem.dispose();
       renderer.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -241,6 +258,7 @@ export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Pro
     if (!l) return;
     if (lightMode === 'studio') {
       l.scene.background = new THREE.Color('#11151d');
+      l.scene.environmentIntensity = 0.85;
       l.hemi.intensity = 1.25;
       l.key.color.setHex(0xfff4e2);
       l.key.intensity = 2.2;
@@ -250,6 +268,7 @@ export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Pro
       l.rim.intensity = 1.1;
     } else {
       l.scene.background = new THREE.Color('#06080f');
+      l.scene.environmentIntensity = 0.35;
       l.hemi.intensity = 0.45;
       l.key.color.setHex(0x88b4ff);
       l.key.intensity = 1.35;
