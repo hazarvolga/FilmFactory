@@ -336,3 +336,21 @@ def test_veri_sablon_uses_shot_data_without_hardcoded_bim():
     html = kod.html_uret(shot, "Demo", "veri", 1280, 720, 24)
     assert "GELIR" in html and "MALIYET" in html
     assert "IFC KESIT" not in html and "METRAJ POZ" not in html
+
+
+def test_html_uret_embeds_local_gsap_and_falls_back_cleanly(monkeypatch):
+    html = kod.html_uret({"id": "sh01", "duration_s": 2.0}, "Demo", "pafta", 1280, 720, 24)
+    assert "springProgress" in html and "beatPulse" in html
+    assert "new Function(atob(" in html
+    assert "http://" not in html and "https://" not in html
+
+    monkeypatch.setattr(kod, "gsap_kaynak_oku", lambda: "")
+    html_fb = kod.html_uret({"id": "sh01", "duration_s": 2.0}, "Demo", "pafta", 1280, 720, 24)
+    assert "springProgress" in html_fb and "beatPulse" in html_fb
+    assert "new Function(atob(" not in html_fb
+
+
+def test_html_uret_contains_postmessage_seek_listener():
+    html = kod.html_uret({"id": "sh01", "duration_s": 2.0}, "Demo", "pafta", 1280, 720, 24)
+    assert "addEventListener('message'" in html
+    assert "e.data.type === 'seek'" in html

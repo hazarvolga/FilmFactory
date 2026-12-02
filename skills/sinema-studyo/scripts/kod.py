@@ -237,6 +237,22 @@ def beats_yukle(film_dir):
     return {"bpm": bpm, "beats": beats}
 
 
+_GSAP_CACHE: str | None = None
+
+
+def gsap_kaynak_oku() -> str:
+    """Yerel `node_modules/gsap/dist/gsap.min.js` icerigini offline base64 olarak dondurur (yoksa '')."""
+    global _GSAP_CACHE
+    if _GSAP_CACHE is not None:
+        return _GSAP_CACHE
+    yol = Path(__file__).resolve().parents[3] / "node_modules" / "gsap" / "dist" / "gsap.min.js"
+    try:
+        _GSAP_CACHE = base64.b64encode(yol.read_bytes()).decode("ascii") if yol.is_file() else ""
+    except OSError:
+        _GSAP_CACHE = ""
+    return _GSAP_CACHE
+
+
 def _veri_coz(shot):
     """`veri` sablonu icin shot['veri'] listesini normalize eder; yoksa notr ornek metrikler doner."""
     ham = shot.get("veri") if isinstance(shot, dict) else None
@@ -300,7 +316,18 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
     }
     cfg_json = json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/")
     font_css = _font_css() if sablon == YAZI_SABLON else ""
-    return _HTML_SABLON.replace("/*__SINEMA_FONT__*/", font_css).replace("__SINEMA_CFG__", cfg_json)
+    gsap_b64 = gsap_kaynak_oku()
+    gsap_tag = (
+        f'<script>try{{(new Function(atob("{gsap_b64}")))();}}catch(_){{}}</script>'
+        if gsap_b64
+        else ""
+    )
+    return (
+        _HTML_SABLON
+        .replace("/*__SINEMA_FONT__*/", font_css)
+        .replace("<!--__SINEMA_GSAP__-->", gsap_tag)
+        .replace("__SINEMA_CFG__", cfg_json)
+    )
 
 
 _HTML_SABLON = """<!doctype html>
@@ -317,6 +344,7 @@ _HTML_SABLON = """<!doctype html>
 </head>
 <body>
 <canvas id="c"></canvas>
+<!--__SINEMA_GSAP__-->
 <script>
 (() => {
   const CFG = __SINEMA_CFG__;
@@ -349,6 +377,27 @@ _HTML_SABLON = """<!doctype html>
   const easeInOutCubic = (x) => {
     const t = clamp(x);
     return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  };
+  // Deterministik yay (spring) + vurus (beatPulse) yardimcilari (GSAP yoksa da birebir calisir)
+  const springProgress = (x, stiffness = 12, damping = 0.72) => {
+    const t = clamp(x);
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    const decay = Math.exp(-damping * stiffness * t);
+    const omega = stiffness * Math.sqrt(Math.max(0.05, 1 - damping * damping));
+    return clamp(1 - decay * Math.cos(omega * t), 0, 1.12);
+  };
+  const beatPulse = (timeSec, beats = CFG.beats || [], windowSec = 0.16) => {
+    if (!Array.isArray(beats) || !beats.length) return 0;
+    let peak = 0;
+    for (let i = 0; i < beats.length; i++) {
+      const dt = timeSec - beats[i];
+      if (dt >= 0 && dt <= windowSec) {
+        const v = 1 - dt / windowSec;
+        if (v > peak) peak = v;
+      }
+    }
+    return peak * peak;
   };
 
   function wrapLines(text, maxWidth, font, maxLines = 4) {
@@ -776,6 +825,12 @@ _HTML_SABLON = """<!doctype html>
     render(i);
     return canvas.toDataURL(mime || 'image/png', quality ?? 0.95);
   };
+
+  window.addEventListener('message', (e) => {
+    if (e && e.data && e.data.type === 'seek' && typeof e.data.frame === 'number') {
+      render(e.data.frame);
+    }
+  });
 })();
 </script>
 </body>
