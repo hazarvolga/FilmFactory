@@ -133,6 +133,14 @@ describe('Akış tek sayfa kabuğu', () => {
     expect(brief).not.toHaveTextContent(/tamam/);
   });
 
+  it('yapılmış adımda orta kolonda "Bu adım yapıldı" şeridi yok: durum başlık satırında bir kez yazar', async () => {
+    stub();
+    render(<AkisSayfaGorunumu slug="f" adres="temel" />);
+    await screen.findByRole('tab', { name: 'Temel bilgiler' });
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Yapıldı · adım 1/13');
+    expect(screen.queryByText('Bu adım yapıldı.')).toBeNull();
+  });
+
   it('eskimiş adım turuncu durum sınıfını taşır', async () => {
     stub();
     render(<AkisSayfaGorunumu slug="f" />);

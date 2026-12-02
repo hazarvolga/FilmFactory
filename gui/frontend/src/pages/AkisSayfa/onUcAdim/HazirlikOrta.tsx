@@ -53,7 +53,7 @@ function DurumSeridi({ adim, onKilitKapat, onYenile, kapida }: SeritProps) {
   if (adim.durum === 'eskimis') {
     return <div className="akis-serit s-eskimis"><p><b>Eskimiş:</b> bu adımın çıktısı, sonradan değişen bir üst adıma dayanıyor. Gözden geçirin.</p>{kapat}</div>;
   }
-  if (adim.durum === 'yapildi') return <div className="akis-serit s-yapildi"><p>Bu adım yapıldı.</p></div>;
+  // "Yapıldı" başlık satırında yazar ("Yapıldı · adım N/13"); burada ayrıca şerit çizilmez.
   return null;
 }
 
