@@ -17,9 +17,13 @@ interface Props {
   notRef?: Ref<HTMLTextAreaElement>;
 }
 
+const BASLIK: Record<string, string> = {
+  gorsel_kurallar: 'Ton ve stil onayı',
+  senaryo: 'Senaryo onayı',
+};
 const ACIKLAMA: Record<string, string> = {
   gorsel_kurallar: 'Film için kilitli ton ve stil kuralları onaylanır; sonradan değişirse onay eskir.',
-  senaryo: 'Sahne senaryosu yönetmen kararı olarak onaylanır; anlatım ya da sinopsis değişirse onay eskir.',
+  senaryo: 'Sahne senaryosu yönetmen kararı olarak onaylanır; Brief ya da sinopsis değişirse onay eskir.',
 };
 const SABLON_SORUSU = 'Kurallar hâlâ şablon. Yine de onaylansın mı?';
 const GENEL_HATA = 'Onay kaydedilemedi. Lütfen tekrar deneyin.';
@@ -82,11 +86,14 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, ki
     }
   };
 
+  const baslik = BASLIK[adim.id] ?? 'Yönetmen kararı';
   return (
     <section className="akis-onay" aria-label="Yönetmen kararı">
-      <h2>Yönetmen kararı</h2>
-      <p><b>Neyi onaylıyorsunuz:</b> {adim.ozet || adim.ad}</p>
-      <p className="akis-not">{aciklama}</p>
+      <div className="akis-onay-ust">
+        <h2>{baslik} <span className="akis-onay-rozet">Yönetmen kararı</span></h2>
+        <span className="akis-onay-ozet"><b>Neyi onaylıyorsunuz:</b> {adim.ozet || adim.ad}</span>
+      </div>
+      <p className="akis-not akis-onay-aciklama">{aciklama}</p>
       {onayli ? (
         <div className="akis-onay-eylem">
           <p role="status">Onaylandı. Bu karar kayıtlı.</p>
@@ -103,18 +110,20 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, ki
         </div>
       ) : (<>
       {adim.durum === 'yapildi' && <p className="akis-onay-uyari">Yeniden onay önceki notun yerine geçer.</p>}
-      <label className="akis-onay-etiket">
-        Yönetmen notu (isteğe bağlı)
-        <textarea ref={notRef} rows={3} value={not} onChange={(e) => setNot(e.target.value)} />
-      </label>
-      {not.trim() === '' && <p className="akis-onay-uyari" role="status">Not yok: onay notsuz kaydedilir.</p>}
-      {mesgul && <BusyBandi {...mesgul} onYenile={() => onYenile?.()} />}
-      {hata && <p className="akis-hata" role="alert">{hata}</p>}
-      <div className="akis-onay-eylem">
+      <div className="akis-onay-satir">
+        <label className="akis-onay-etiket">
+          <span className="akis-onay-etiket-ad">Yönetmen notu (isteğe bağlı)</span>
+          <textarea ref={notRef} rows={1} value={not} placeholder="Yönetmen notu (isteğe bağlı)" onChange={(e) => setNot(e.target.value)} />
+        </label>
         <button type="button" className="akis-dugme akis-dugme-ana" disabled={calisiyor || sirada || kirli} onClick={() => { void onayla(); }}>Onayla</button>
+      </div>
+      <div className="akis-onay-eylem">
+        {not.trim() === '' && <span className="akis-onay-uyari" role="status">Not yok: onay notsuz kaydedilir.</span>}
         {kirli && <span className="akis-onay-uyari" role="status" data-testid="onay-kirli">Önce kaydedin: ekrandaki değişiklikler henüz yazılmadı, onay eski değeri onaylardı.</span>}
         {sirada && <span className="akis-not">{simdi ? `Önce: ${simdi.ad}` : 'Önce sıradaki adımı tamamlayın'}</span>}
       </div>
+      {mesgul && <BusyBandi {...mesgul} onYenile={() => onYenile?.()} />}
+      {hata && <p className="akis-hata" role="alert">{hata}</p>}
       </>)}
     </section>
   );
