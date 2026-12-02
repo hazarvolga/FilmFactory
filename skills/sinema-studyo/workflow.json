@@ -142,5 +142,431 @@
       ],
       "sert_kapi": true
     }
-  ]
+  ],
+  "omurga": {
+    "aciklama": "Tek adim kaydi (Omurga A1). Ekran seridi, pilot ve durum bu listeden okunur. kaynak = mevcut durum motorlarindan hangisi (oto/akis/kapi/kilit); kaynagi olmayan adim 'tanimsiz' kalir ve tamam sayilmaz. Yukaridaki 'adimlar' hazirlik akisi (_akis) icindir ve degismez.",
+    "ekranlar": {
+      "1": "Başlangıç",
+      "2": "Hikâye",
+      "3": "Look",
+      "4": "Kimlikler",
+      "5": "Storyboard",
+      "6": "Animatik",
+      "7": "Çekim",
+      "8": "Dailies",
+      "9": "Kurgu",
+      "10": "Skor ve ses",
+      "11": "Master",
+      "12": "Teslim"
+    },
+    "adimlar": [
+      {
+        "id": "temel",
+        "tur": "adim",
+        "no": 1,
+        "ad": "Temel bilgiler",
+        "girdiler": [],
+        "onay": "yok",
+        "kaynak": "akis:temel"
+      },
+      {
+        "id": "bolge_lisans",
+        "tur": "adim",
+        "no": 1,
+        "ad": "Bölge ve lisans",
+        "girdiler": [
+          "temel"
+        ],
+        "onay": "yok",
+        "kaynak": "kapi:production_gate/h3_lisans"
+      },
+      {
+        "id": "anlatim",
+        "tur": "adim",
+        "no": 2,
+        "ad": "Brief",
+        "girdiler": [
+          "temel"
+        ],
+        "onay": "yok",
+        "kaynak": "akis:anlatim"
+      },
+      {
+        "id": "sinopsis",
+        "tur": "adim",
+        "no": 2,
+        "ad": "Sinopsis",
+        "girdiler": [
+          "anlatim"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:sinopsis"
+      },
+      {
+        "id": "sahneler",
+        "tur": "adim",
+        "no": 2,
+        "ad": "Sahneler",
+        "girdiler": [
+          "sinopsis"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:sahneler"
+      },
+      {
+        "id": "senaryo_gecis1",
+        "tur": "adim",
+        "no": 2,
+        "ad": "Senaryo (1. geçiş)",
+        "girdiler": [
+          "sahneler"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:senaryo"
+      },
+      {
+        "id": "look_oneri",
+        "tur": "adim",
+        "no": 3,
+        "ad": "Look önerisi",
+        "girdiler": [
+          "anlatim"
+        ],
+        "onay": "yonetmen",
+        "kaynak": "akis:gorsel_kurallar"
+      },
+      {
+        "id": "look_tutarlilik",
+        "tur": "adim",
+        "no": 3,
+        "ad": "Look tutarlılığı",
+        "girdiler": [
+          "look_oneri"
+        ],
+        "onay": "yok",
+        "kaynak": "kapi:look_gate/look_dna"
+      },
+      {
+        "id": "sureklilik",
+        "tur": "adim",
+        "no": 4,
+        "ad": "Süreklilik kimlikleri",
+        "girdiler": [
+          "senaryo_gecis1",
+          "look_oneri"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:sureklilik"
+      },
+      {
+        "id": "kaynaklar",
+        "tur": "adim",
+        "no": 4,
+        "ad": "Gerçek kaynaklar",
+        "girdiler": [
+          "sureklilik"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:kaynaklar"
+      },
+      {
+        "id": "gercek_boy",
+        "tur": "adim",
+        "no": 4,
+        "ad": "Gerçek boyut",
+        "girdiler": [
+          "sureklilik"
+        ],
+        "onay": "yok"
+      },
+      {
+        "id": "referanslar",
+        "tur": "adim",
+        "no": 4,
+        "ad": "Referans görselleri",
+        "girdiler": [
+          "sureklilik",
+          "kaynaklar"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:referanslar"
+      },
+      {
+        "id": "senaryo_gecis2",
+        "tur": "adim",
+        "no": 4,
+        "ad": "Senaryo (2. geçiş ve onay)",
+        "girdiler": [
+          "sureklilik"
+        ],
+        "onay": "yonetmen",
+        "kaynak": "oto:senaryo"
+      },
+      {
+        "id": "baglanti",
+        "tur": "adim",
+        "no": 4,
+        "ad": "Bağlantı denetimi",
+        "girdiler": [
+          "senaryo_gecis2"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:baglanti"
+      },
+      {
+        "id": "karar_a",
+        "tur": "karar",
+        "no": null,
+        "ad": "Karar A: hikâye, look ve kimlikler",
+        "girdiler": [
+          "look_tutarlilik",
+          "referanslar",
+          "gercek_boy",
+          "baglanti"
+        ],
+        "onay": "yonetmen",
+        "kaynak": "akis:gorsel_kimlik"
+      },
+      {
+        "id": "plan_taslagi",
+        "tur": "adim",
+        "no": 5,
+        "ad": "Plan taslağı",
+        "girdiler": [
+          "karar_a"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:plan_taslagi"
+      },
+      {
+        "id": "motor_secimi",
+        "tur": "adim",
+        "no": 5,
+        "ad": "Motor seçimi",
+        "girdiler": [
+          "plan_taslagi"
+        ],
+        "onay": "yok"
+      },
+      {
+        "id": "niyet",
+        "tur": "adim",
+        "no": 5,
+        "ad": "Niyet kartları",
+        "girdiler": [
+          "plan_taslagi"
+        ],
+        "onay": "yonetmen",
+        "kaynak": "oto:niyet"
+      },
+      {
+        "id": "keyframes",
+        "tur": "adim",
+        "no": 5,
+        "ad": "Keyframe'ler",
+        "girdiler": [
+          "niyet",
+          "motor_secimi"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:keyframes"
+      },
+      {
+        "id": "goz_denetimi",
+        "tur": "adim",
+        "no": 5,
+        "ad": "Göz denetimi",
+        "girdiler": [
+          "keyframes"
+        ],
+        "onay": "yok",
+        "kaynak": "kapi:look_gate/keyframe_goz"
+      },
+      {
+        "id": "storyboard_tahta",
+        "tur": "adim",
+        "no": 5,
+        "ad": "Storyboard tahtası",
+        "girdiler": [
+          "goz_denetimi"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:storyboard_tahta"
+      },
+      {
+        "id": "animatik",
+        "tur": "adim",
+        "no": 6,
+        "ad": "Animatik",
+        "girdiler": [
+          "storyboard_tahta"
+        ],
+        "onay": "yok"
+      },
+      {
+        "id": "ses_taslagi",
+        "tur": "adim",
+        "no": 6,
+        "ad": "Ses taslağı",
+        "girdiler": [
+          "storyboard_tahta"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:ses_taslagi"
+      },
+      {
+        "id": "k1",
+        "tur": "karar",
+        "no": null,
+        "ad": "K1: storyboard kilidi",
+        "girdiler": [
+          "animatik",
+          "ses_taslagi"
+        ],
+        "onay": "yonetmen",
+        "kaynak": "kilit:kilit_1"
+      },
+      {
+        "id": "cekim",
+        "tur": "adim",
+        "no": 7,
+        "ad": "Çekim",
+        "girdiler": [
+          "k1"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:cekim"
+      },
+      {
+        "id": "take_qc",
+        "tur": "adim",
+        "no": 7,
+        "ad": "Take kalite denetimi",
+        "girdiler": [
+          "cekim"
+        ],
+        "onay": "yok"
+      },
+      {
+        "id": "dailies",
+        "tur": "adim",
+        "no": 8,
+        "ad": "Dailies ve take seçimi",
+        "girdiler": [
+          "take_qc"
+        ],
+        "onay": "yok",
+        "kaynak": "kapi:production_gate/take_secimi"
+      },
+      {
+        "id": "kurgu",
+        "tur": "adim",
+        "no": 9,
+        "ad": "Kurgu",
+        "girdiler": [
+          "dailies"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:kurgu"
+      },
+      {
+        "id": "kesilemez_an",
+        "tur": "adim",
+        "no": 9,
+        "ad": "Kesilemez anlar",
+        "girdiler": [
+          "kurgu"
+        ],
+        "onay": "yok"
+      },
+      {
+        "id": "k2",
+        "tur": "karar",
+        "no": null,
+        "ad": "K2: kurgu kilidi",
+        "girdiler": [
+          "kesilemez_an"
+        ],
+        "onay": "yonetmen",
+        "kaynak": "kilit:kilit_2"
+      },
+      {
+        "id": "muzik",
+        "tur": "adim",
+        "no": 10,
+        "ad": "Müzik",
+        "girdiler": [
+          "k2"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:muzik"
+      },
+      {
+        "id": "sfx",
+        "tur": "adim",
+        "no": 10,
+        "ad": "Efekt ve ortam",
+        "girdiler": [
+          "k2"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:sfx"
+      },
+      {
+        "id": "miks",
+        "tur": "adim",
+        "no": 10,
+        "ad": "Miks",
+        "girdiler": [
+          "muzik",
+          "sfx"
+        ],
+        "onay": "yok",
+        "kaynak": "kapi:editorial_gate/ses_miks"
+      },
+      {
+        "id": "master",
+        "tur": "adim",
+        "no": 11,
+        "ad": "Master",
+        "girdiler": [
+          "miks"
+        ],
+        "onay": "yok",
+        "kaynak": "oto:master"
+      },
+      {
+        "id": "master_olcum",
+        "tur": "adim",
+        "no": 11,
+        "ad": "Master ölçümü",
+        "girdiler": [
+          "master"
+        ],
+        "onay": "yok",
+        "kaynak": "kapi:editorial_gate/teslim_master"
+      },
+      {
+        "id": "k3",
+        "tur": "karar",
+        "no": null,
+        "ad": "K3: teslim onayı",
+        "girdiler": [
+          "master_olcum"
+        ],
+        "onay": "yonetmen"
+      },
+      {
+        "id": "lisans_raporu",
+        "tur": "adim",
+        "no": 12,
+        "ad": "Lisans raporu",
+        "girdiler": [
+          "k3"
+        ],
+        "onay": "yok",
+        "kaynak": "kapi:editorial_gate/lisans_raporu"
+      }
+    ]
+  }
 }
