@@ -54,6 +54,7 @@ export function ShotEngineControls({
   const [sablonHata, setSablonHata] = useState<string | null>(null);
   const [sahne3dHata, setSahne3dHata] = useState<string | null>(null);
   const [seviye, setSeviye] = useState<KodSeviye>('1080p');
+  const [fps, setFps] = useState<24 | 30 | 60>(24);
   const [durText, setDurText] = useState<string>(durationS != null ? String(durationS) : '');
   const sonSure = useRef<number | null>(durationS ?? null);   // blur ve 'Süreyi kaydet' çift istek atmasın
   const [yaziBaslik, setYaziBaslik] = useState<string>(yazi?.baslik || '');
@@ -230,16 +231,17 @@ export function ShotEngineControls({
         body: JSON.stringify({
           plan: shotId,
           sablon: showTemplateSelect ? sablon : undefined,
-          seviye: isThree ? seviye : undefined,
+          seviye: showTemplateSelect ? seviye : undefined,
+          fps: showTemplateSelect ? fps : undefined,
           dry_run: false,
         }),
       });
       onJobStarted?.(res.job_id);
       notify(isSahne3d
-        ? `${shotId} 3B Sahne (.glb · Three.js · ${seviye}) render ediliyor...`
+        ? `${shotId} 3B Sahne (.glb · Three.js · ${seviye} · ${fps}fps) render ediliyor...`
         : isMimari
-          ? `${shotId} mimari 3B render (three.js · ${seviye})...`
-          : `${shotId} kodla uretiliyor (CPU / HTML Canvas · 1080p)...`);
+          ? `${shotId} mimari 3B render (three.js · ${seviye} · ${fps}fps)...`
+          : `${shotId} kodla uretiliyor (CPU / HTML Canvas · ${seviye === '4k' ? '4K' : seviye} · ${fps}fps)...`);
       subscribeJob(res.job_id, (ev) => {
         if (ev.type === 'done' || ev.type === 'error') {
           setRendering(false);
@@ -321,15 +323,25 @@ export function ShotEngineControls({
               onChange={(n) => void changeSablon(n)}
             />
           )}
-          {showTemplateSelect && isThree && (
-            <Select
-              className="shot-file-select mono"
-              aria-label={`${shotId} render kalitesi`}
-              value={seviye}
-              onChange={(v) => setSeviye(v as KodSeviye)}
-            >
-              {SEVIYELER.map((sv) => <option key={sv} value={sv}>{sv === '4k' ? '4K' : sv}</option>)}
-            </Select>
+          {showTemplateSelect && (
+            <>
+              <Select
+                className="shot-file-select mono"
+                aria-label={`${shotId} render kalitesi`}
+                value={seviye}
+                onChange={(v) => setSeviye(v as KodSeviye)}
+              >
+                {SEVIYELER.map((sv) => <option key={sv} value={sv}>{sv === '4k' ? '4K' : sv}</option>)}
+              </Select>
+              <Select
+                className="shot-file-select mono"
+                aria-label={`${shotId} kare hızı`}
+                value={String(fps)}
+                onChange={(v) => setFps(Number(v) as 24 | 30 | 60)}
+              >
+                {[24, 30, 60].map((f) => <option key={f} value={String(f)}>{f} fps</option>)}
+              </Select>
+            </>
           )}
           <button
             type="button"
@@ -341,15 +353,15 @@ export function ShotEngineControls({
           </button>
           {isSahne3d ? (
             <span className="kod-badge" title="Projedeki .glb 3B modelleri GLTFLoader ve AnimationMixer ile render edilir">
-              three.js 3B · .glb sahne · {seviye === '4k' ? '4K' : seviye}
+              three.js 3B · .glb sahne · {seviye === '4k' ? '4K' : seviye} · {fps}fps
             </span>
           ) : isMimari ? (
             <span className="kod-badge" title="three.js WebGL ile gerçek 3B geometri: çizgiler kareden kareye kaymaz">
-              three.js 3B · düz çizgi · {seviye === '4k' ? '4K' : seviye}
+              three.js 3B · düz çizgi · {seviye === '4k' ? '4K' : seviye} · {fps}fps
             </span>
           ) : (
             <span className="kod-badge" title="HTML Canvas 2D ile CPU üzerinden render edilir">
-              CPU / HTML Canvas · GPU kullanmaz · 1080p
+              CPU / HTML Canvas · GPU kullanmaz · {seviye === '4k' ? '4K' : seviye} · {fps}fps
             </span>
           )}
         </div>
