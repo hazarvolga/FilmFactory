@@ -9,6 +9,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import blender_kopru  # noqa: E402
 
 
+def test_dolly_in_son_kare_boyanmis_genis_baglamdan_kirpilir(tmp_path, monkeypatch):
+    cv2 = pytest.importorskip("cv2")
+    import numpy as np
+
+    film = _film_hazirla(tmp_path)
+    sl = film / "03_previz/shotlist.json"
+    veri = json.loads(sl.read_text())
+    veri["shots"][0]["move"] = "dolly in"
+    sl.write_text(json.dumps(veri))
+    def render(cmd, job):
+        assert job["closing_context"]
+        for ad in ("frame_00001.png", "frame_00002.png", "closing_context.png"):
+            (Path(job["frames_dir"]) / ad).touch()
+        return 0, "", ""
+
+    def boya(kaynak, hedef, w, h, *args, **kwargs):
+        img = np.zeros((h, w, 3), np.uint8)
+        if kaynak.name == "closing_context.png":
+            img[h//4:3*h//4, w//4:3*w//4] = 173
+        assert cv2.imwrite(str(hedef), img)
+
+    monkeypatch.setattr(blender_kopru, "_flux_boya", boya)
+    sonuc = blender_kopru.kareler(film, "sc01_sh01", sahne="test.blend", calistir=render)
+    assert np.all(cv2.imread(str(film / sonuc["end_keyframe"])) == 173)
+
+
 def _film_hazirla(tmp_path, aspect="21:9", glb_ekle=True):
     (tmp_path / "03_previz").mkdir(parents=True)
     (tmp_path / "01_bible" / "referans" / "nesne").mkdir(parents=True)

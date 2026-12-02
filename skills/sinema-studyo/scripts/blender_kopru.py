@@ -441,6 +441,12 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
     for eski in kf_ham.glob("frame_*.png"):
         eski.unlink()
     job["frames_dir"] = str(kf_ham)
+    hareket = str(shot.get("move") or "").lower().replace("-", " ")
+    yakin = str(shot.get("size") or "").lower()
+    job["closing_context"] = bool(sahne) and (any(x in hareket for x in ("dolly in", "push in", "approach"))
+                                              or "close" in yakin or "yakın" in yakin)
+    baglam = kf_ham / "closing_context.png"
+    baglam.unlink(missing_ok=True)
     job_yol = film / "04_cekim" / "blender" / shot_id / "kf_job.json"
     _ortak.json_yaz(job_yol, job)
     cmd = _komut(blender or "Blender", job_yol, sahne)
@@ -491,7 +497,21 @@ def kareler(film, shot_id, seed=42, boyut=None, talimat="", sahne="", ornek=32,
     if boya is None:
         boya_fn(ham_ilk, hedef_ilk, w, h, istem, seed, refs=refs)
         refs_son = refs if hareketli else [hedef_ilk, *refs][:3]
-        boya_fn(ham_son, hedef_son, w, h, istem_son, seed, refs=refs_son)
+        if job["closing_context"] and baglam.is_file():
+            import cv2
+
+            genis = kf_ham / f"closing_paint_{seed}.png"
+            boya_fn(baglam, genis, w, h, istem_son + " Texture the visible geometry in place. Keep its outline fixed.", seed, refs=refs_son)
+            resim = cv2.imread(str(genis), cv2.IMREAD_UNCHANGED)
+            if resim is None or resim.shape[:2] != (h, w):
+                raise RuntimeError("Geniş boyama karesi beklenen boyutta değil.")
+            kirp = resim[h // 4:h - h // 4, w // 4:w - w // 4]
+            if not cv2.imwrite(str(hedef_son), cv2.resize(kirp, (w, h), interpolation=cv2.INTER_CUBIC)):
+                raise RuntimeError("Son kadraj kaydedilemedi.")
+            meta = _ortak.json_oku(Path(str(genis) + ".json"), {}) or {}
+            _ortak.json_yaz(Path(str(hedef_son) + ".json"), {**meta, "ham_kadraj": str(ham_son), "baglam_olcegi": 2})
+        else:
+            boya_fn(ham_son, hedef_son, w, h, istem_son, seed, refs=refs_son)
     else:
         boya_fn(ham_ilk, hedef_ilk, w, h, istem, seed)
         boya_fn(ham_son, hedef_son, w, h, istem_son, seed)

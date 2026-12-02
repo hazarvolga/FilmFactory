@@ -137,6 +137,14 @@ def main():
             scene.frame_set(frame_no)
             scene.render.filepath = str(kare_dizin / f"frame_{idx + 1:05d}.png")
             bpy.ops.render.render(write_still=True)
+            if idx == len(frames) - 1 and job.get("closing_context") and scene.camera.data.type == "PERSP":
+                camera = scene.camera.data
+                # Twice the field width at the same optical centre. Its middle half is the shot.
+                camera.lens /= 2
+                camera.shift_x /= 2
+                camera.shift_y /= 2
+                scene.render.filepath = str(kare_dizin / "closing_context.png")
+                bpy.ops.render.render(write_still=True)
             print(f"KARE {idx + 1}/{len(frames)} (f={frame_no}) -> {scene.render.filepath}")
         return
 
