@@ -1,4 +1,5 @@
 import { sayfaDurumEtiketi, type SayfaAdim } from '../../lib/akisSayfa';
+import { profilBul } from '../../lib/lookDna';
 import { adim13Etiketi, altAciklamasi, altEtiketi } from './onUcAdim/adim13';
 import type { MuzikModu } from '../../lib/uretimDurum';
 import { BOLGE_ALTI, MUZIK_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
@@ -19,6 +20,8 @@ interface Props {
   sekansKaynak?: SayfaAdim | null;
   /** "Müzik sırası" sekmesinin durumu: seçili mod; uretim-durum okunamadıysa null ("bilinmiyor"). */
   muzikModu?: MuzikModu | null;
+  /** Look DNA'da seçili görsel anlatı profili kimliği (`yonetmen_dili.referans_etiket`). */
+  lookProfil?: string | null;
 }
 
 const BUYUK = (s: string) => (s ? s.charAt(0).toLocaleUpperCase('tr') + s.slice(1) : s);
@@ -34,7 +37,7 @@ function konum(s: CozulmusSecim): string | null {
  * (açıklama adın ipucudur). Hazırlık alt sekmesinde durum
  * sunucunun adım durumudur ("Şimdi", "Sırada"…), üretimde `gui_stages` etiketi, kapıda beş durumun etiketi.
  */
-export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile, sekansKaynak = null, muzikModu = null }: Props) {
+export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile, sekansKaynak = null, muzikModu = null, lookProfil = null }: Props) {
   const kapi = secim.adim.kapi;
   const h = kapi ? undefined : secim.alt === SEKANS_ALTI ? sekansKaynak ?? undefined : secim.birlesik?.hazirlik;
   const u = secim.birlesik?.uretim;
@@ -52,10 +55,16 @@ export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile
     : secim.alt === SEKANS_ALTI ? 'Sahneler perdeye göre sekanslara ayrılır; yalnız gösterim, veri yazmaz.'
     : altAciklamasi(secim.alt) ?? (h ? h.aciklama : u ? u.ozet : durum?.neden ?? '');
   const yuva = useBaslikYuvasi();
+  const gorselProfil = secim.adim.id === 'look' ? profilBul(lookProfil) : null;
   return (
     <section className="akis-baslik" data-testid="akis-baslik" aria-live="polite">
       {/* Açıklama satırda yer kaplamaz: adın ipucu, ekran okuyucuya ise görünmez metin olarak verilir. */}
       <h2 className="akis-baslik-ad"><span title={aciklama || undefined}>{adim13Etiketi(secim.adim)}{!sureklilik && altAd && <span className="akis-baslik-alt"> · {altAd}</span>}</span></h2>
+      {gorselProfil && (
+        <span className="cast-chip" title={gorselProfil.ozet} data-testid="baslik-gorsel-dil">
+          Görsel dil: {gorselProfil.ad}
+        </span>
+      )}
       <p className="akis-baslik-aciklama sr-only">{aciklama}</p>
       {/* Önceki/sonraki adım özetleri (UcKolon daraltma düğmeleri) buraya çizilir: başlık tek satır. */}
       <div className="akis-baslik-yanlar" ref={yuva?.setYuva} />

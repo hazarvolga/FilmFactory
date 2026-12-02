@@ -108,7 +108,7 @@ describe('Senaryodan öner', () => {
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Senaryodan ton & kurgu öner' }));
-    await waitFor(() => expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('data-value', 'murch'));
+    await waitFor(() => expect(screen.getByLabelText('Kurgu tarzı')).toHaveAttribute('data-value', 'murch'));
     expect(await alan('Zorunlu içerik')).toHaveValue('kahve fincanı');
     expect(await alan('Ses')).toHaveValue('anlatım yok');
     expect(await alan('Müzik')).toHaveValue('sakin piyano');

@@ -19,7 +19,7 @@ export interface UretimDurum {
   muzik_modu_kayitli: boolean;
   kilit_1: KilitSatiri<Kilit1Durum> | null;
   kilit_2: KilitSatiri<Kilit2Durum> | null;
-  look_dna: { var: boolean; kilitli: boolean; uyari_sayisi: number } | null;
+  look_dna: { var: boolean; kilitli: boolean; uyari_sayisi: number; profil?: string | null } | null;
   niyet_bayat: string[] | null;
   tahta_sayisi: number | null;
   animatik_sayisi: number | null;

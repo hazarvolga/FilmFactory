@@ -243,8 +243,11 @@ def _look_dna_ozeti(film):
     if yol.is_file():
         json.loads(yol.read_text(encoding="utf-8"))  # bozuksa ValueError (yukle sys.exit eder)
     dna = _look_dna.yukle(film)
+    yd = dna.get("yonetmen_dili") if isinstance(dna, dict) else None
+    profil = yd.get("referans_etiket") if isinstance(yd, dict) else None
     return {"var": bool(dna), "kilitli": bool(dna.get("kilitli")) if isinstance(dna, dict) else False,
-            "uyari_sayisi": len(_look_dna.dogrula(dna))}
+            "uyari_sayisi": len(_look_dna.dogrula(dna)),
+            "profil": profil if isinstance(profil, str) and profil.strip() else None}
 
 
 def _niyet_bayat(film):

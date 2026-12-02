@@ -27,6 +27,7 @@ def test_suggest_look_dna_brief_ve_continuityden_onerir_kaydetmez(tmp_path):
     (tmp_path / "continuity.json").write_text(json.dumps({"lighting_rules": "soldan soguk ay isigi"}), encoding="utf-8")
 
     yanit = {
+        "referans_etiket": "barok_chiaroscuro",
         "kamera_mizaci": "sabit, nefes alan el kamerası",
         "kurgu_ritmi": "yavaş, uzun planlar",
         "alan_derinligi": "sığ, arka plan yumuşak",
@@ -39,6 +40,7 @@ def test_suggest_look_dna_brief_ve_continuityden_onerir_kaydetmez(tmp_path):
         "golge_sertligi": "yumuşak",
     }
     res = look_dna.suggest_look_dna(tmp_path, gonder=_sahte_gonder(yanit))
+    assert res["dna"]["yonetmen_dili"]["referans_etiket"] == "barok_chiaroscuro"
     assert res["dna"]["yonetmen_dili"]["kamera_mizaci"] == "sabit, nefes alan el kamerası"
     assert res["dna"]["dp_lens_kilidi"]["en_boy_orani"] == "2.39:1"
     assert res["dna"]["isik_profili"]["ana_yon"] == "soldan yan ışık"

@@ -299,14 +299,16 @@ export function BriefForm({
 
     if (r.key === 'kurgu' && m.options) {
       const trimmed = r.value.trim();
-      const isKnownOption = trimmed === '' || m.options.includes(trimmed);
+      const normalized = trimmed === 'otomatik' ? '' : trimmed;
+      const isKnownOption = normalized === '' || normalized === 'duz' || m.options.includes(normalized);
       const showCustomInput = !isKnownOption || customKurguMode;
-      const selectVal = showCustomInput ? CUSTOM_KURGU : trimmed;
+      const selectVal = showCustomInput ? CUSTOM_KURGU : normalized;
+      const kurguSecenekleri = m.options.filter((o) => o !== 'otomatik');
       return (
         <div key={r.index} className="brief-field">
           <div className="brief-label-row">
-            <label htmlFor={id}>{r.label}</label>
-            {m.help && <InfoTip text={m.help} label={`${r.label} açıklaması`} prose />}
+            <label htmlFor={id}>Kurgu tarzı</label>
+            {m.help && <InfoTip text={m.help} label="Kurgu tarzı açıklaması" prose />}
             {drafted.has(r.index) && <span className="draft-tag">Taslaktan</span>}
           </div>
           <Select
@@ -323,8 +325,9 @@ export function BriefForm({
               }
             }}
           >
-            <option value="">Düz kurgu (varsayılan)</option>
-            {m.options.map((o) => (
+            <option value="">Otomatik (ton ve süreden öner)</option>
+            <option value="duz">Düz kurgu</option>
+            {kurguSecenekleri.map((o) => (
               <option key={o} value={o}>
                 {KURGU_OPTION_LABELS[o] || o}
               </option>
@@ -336,8 +339,8 @@ export function BriefForm({
               type="text"
               className="input-field"
               value={r.value}
-              placeholder="Özel kurgu veya yönetmen tarzı yazın"
-              aria-label={`${r.label} (özel)`}
+              placeholder="Özel kurgu ritmi yazın"
+              aria-label="Kurgu tarzı (özel)"
               onChange={(e) => set(r.index, e.target.value)}
             />
           )}

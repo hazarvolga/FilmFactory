@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../api';
-import { DNA_FIELDS, readField, writeField, type Dna, type LookDnaState } from '../lib/lookDna';
+import { applyProfil, DNA_FIELDS, GORSEL_PROFILLER, profilBul, readField, readProfilId, writeField, type Dna, type LookDnaState } from '../lib/lookDna';
 
 interface Props { slug: string; notify: (msg: string) => void; aspectHint?: string }
 
@@ -38,6 +38,11 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
       let dolan = 0;
       setDraft((prev) => {
         let next = prev;
+        const oneriProfil = readProfilId(res.dna);
+        if (oneriProfil && (ez || !readProfilId(prev))) {
+          const yd = next.yonetmen_dili && typeof next.yonetmen_dili === 'object' ? (next.yonetmen_dili as Dna) : {};
+          next = { ...next, yonetmen_dili: { ...yd, referans_etiket: oneriProfil } };
+        }
         for (const f of DNA_FIELDS) {
           const oneri = readField(res.dna, f).trim();
           if (!oneri) continue;
@@ -73,10 +78,19 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
   if (!state) return <section className="panel"><p className="hint">Look DNA okunuyor...</p></section>;
   const locked = state.kilitli;
   const uyarilar = oneriUyarilar.length > 0 ? oneriUyarilar : state.uyarilar;
+  const profilId = readProfilId(draft);
+  const seciliProfil = profilBul(profilId);
   return (
     <section className="panel" aria-label="Look DNA">
       <div className="panel-title">
-        <span>Look DNA</span>
+        <span className="actions-row" style={{ gap: 8 }}>
+          <span>Look DNA</span>
+          {seciliProfil && (
+            <span className="cast-chip" title={seciliProfil.ozet} data-testid="look-dna-profil-rozet">
+              Görsel dil: {seciliProfil.ad}
+            </span>
+          )}
+        </span>
         <span className="actions-row" style={{ gap: 8 }}>
           {!locked && (
             <button type="button" className="btn btn-sm" disabled={busy} onClick={() => { void suggest(); }}>
@@ -87,6 +101,24 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
         </span>
       </div>
       {!state.var && <p className="hint">Henüz look_dna.json yok; aşağıdaki şablonu doldurup kaydedin. Yönetmen/DP adı yazmayın, gözlenebilir nitelik yazın.</p>}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+        <label className="hint" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
+          <span>Görsel anlatı profili</span>
+          <select
+            className="input-field"
+            aria-label="Görsel anlatı profili"
+            value={profilId}
+            disabled={locked || busy}
+            onChange={(e) => setDraft((d) => applyProfil(d, e.target.value))}
+          >
+            <option value="">Profil seçin (isteğe bağlı — boş alanları ön-doldurur)</option>
+            {GORSEL_PROFILLER.map((p) => (
+              <option key={p.id} value={p.id}>{p.ad}</option>
+            ))}
+          </select>
+        </label>
+        {seciliProfil && <span className="hint" style={{ margin: 0 }}>{seciliProfil.ozet}</span>}
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
         {DNA_FIELDS.map((f) => (
           <label key={`${f.group}.${f.key}`} className="hint" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>

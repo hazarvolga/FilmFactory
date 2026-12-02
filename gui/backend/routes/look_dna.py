@@ -20,7 +20,17 @@ import _look_dna  # skill module, on sys.path via models_scan  # isort: skip
 
 router = APIRouter(tags=["look-dna"])
 
+_GORSEL_PROFIL_IDLERI = (
+    "barok_chiaroscuro",
+    "siirsel_uzun_plan",
+    "dogal_el_kamerasi",
+    "simetrik_mimari",
+    "yuksek_kinetik",
+    "belgesel_gozlemci",
+)
+
 _DNA_ONERI_ALANLARI = (
+    "referans_etiket",
     "kamera_mizaci",
     "kurgu_ritmi",
     "alan_derinligi",
@@ -35,7 +45,10 @@ _DNA_ONERI_ALANLARI = (
 
 _DNA_ONERI_SEMA = {
     "type": "object",
-    "properties": {k: {"type": "string"} for k in _DNA_ONERI_ALANLARI},
+    "properties": {
+        **{k: {"type": "string"} for k in _DNA_ONERI_ALANLARI},
+        "referans_etiket": {"type": "string", "enum": list(_GORSEL_PROFIL_IDLERI)},
+    },
     "required": list(_DNA_ONERI_ALANLARI),
     "additionalProperties": False,
 }
@@ -46,6 +59,8 @@ _DNA_ONERI_SISTEM = (
     "KURALLAR:\n"
     "- ASLA yonetmen, goruntu yonetmeni (DP), film veya ekipman/marka adi yazma (ARRI, Kessler, Aputure, "
     "5600K, 8:1, neon glow yasak).\n"
+    "- referans_etiket alanina su 6 gozlenebilir profilden en uygun tek birini sec: "
+    + ", ".join(_GORSEL_PROFIL_IDLERI) + ".\n"
     "- Yalnizca gozlenebilir nitelikler yaz (orn. 'sabit, nefes alan el kamerasi', 'soldan yumusak yan isik', "
     "'soguk golge, sicak vurgu', 'notr, LUT yok').\n"
     "- Her alan en fazla 1 kisa ifade (4-10 kelime) olsun.\n"
@@ -123,6 +138,8 @@ def suggest_look_dna(
     yd = dna.setdefault("yonetmen_dili", {})
     dp = dna.setdefault("dp_lens_kilidi", {})
     ip = dna.setdefault("isik_profili", {})
+    if al("referans_etiket") in _GORSEL_PROFIL_IDLERI:
+        yd["referans_etiket"] = al("referans_etiket")
     for k in ("kamera_mizaci", "kurgu_ritmi", "alan_derinligi"):
         if al(k):
             yd[k] = al(k)
