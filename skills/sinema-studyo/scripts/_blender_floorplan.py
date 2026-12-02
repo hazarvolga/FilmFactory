@@ -394,8 +394,8 @@ def svg_olustur(job: dict) -> str:
     eksen_deg = _float_al(job.get("eksen_180_deg"), 0.0)
 
     # Dunya sinirlari: oda siniri + tasabilen oge/kameralar
-    half_x = max(en_m / 2.0, *(abs(_float_al(p.get("x"), 0.0)) + 2.0 for p in [*ogeler, *kameralar]))
-    half_y = max(boy_m / 2.0, *(abs(_float_al(p.get("y"), 0.0)) + 2.0 for p in [*ogeler, *kameralar]))
+    half_x = max([en_m / 2.0, *(abs(_float_al(p.get("x"), 0.0)) + 2.0 for p in [*ogeler, *kameralar])])
+    half_y = max([boy_m / 2.0, *(abs(_float_al(p.get("y"), 0.0)) + 2.0 for p in [*ogeler, *kameralar])])
     scale = min(plot_w / (2.0 * half_x), plot_h / (2.0 * half_y))
     cx_svg = pad_l + plot_w / 2.0
     cy_svg = pad_t + plot_h / 2.0

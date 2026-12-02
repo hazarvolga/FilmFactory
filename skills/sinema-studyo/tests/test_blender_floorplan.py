@@ -203,3 +203,16 @@ def test_blender_kopru_cli_floorplan_and_kaynak_polyhaven(tmp_path, capsys, monk
     rights = json.loads((film / "08_teslim" / "rights.json").read_text(encoding="utf-8"))
     assert any(a["id"] == "kloofendal_48d_partly_cloudy" for a in rights.get("stock", []))
 
+
+def test_svg_olustur_bos_ogeler_ve_kameralarda_hata_vermez():
+    import _blender_floorplan
+    svg = _blender_floorplan.svg_olustur({
+        "sahne_id": "s01",
+        "bounds": {"en_m": 16.0, "boy_m": 12.0},
+        "ogeler": [],
+        "kameralar": [],
+        "eksen_180_deg": 0.0,
+    })
+    assert svg.startswith("<svg ") and "</svg>" in svg
+
+
