@@ -39,7 +39,7 @@ function stub(kapi: { brief_gate_error?: string; h3_gate_error?: string } = {}) 
   }));
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { localStorage.clear(); vi.unstubAllGlobals(); });
 
 const ortak = { slug: 'f', onMode: vi.fn(), onSaved: vi.fn(), notify: vi.fn() };
 
@@ -69,6 +69,7 @@ describe('BriefView gomulu kipi', () => {
   it('mimari + rules: Ton ve stil gösterilir, ContinuityForm sekme şeridi ve Görsel dünya başlığı yok, Kaydet var', async () => {
     stub();
     render(<BriefView {...ortak} mode="mimari" gomulu acilis={{ alt: 'rules', n: 1 }} />);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Hiç görünmemesi gerekenler' }));
     const kural = await screen.findByText('Bu filmde hiç görünmemesi gerekenler');
     await waitFor(() => expect(kural.closest('[hidden]')).toBeNull());
     expect(screen.queryByRole('tablist', { name: 'Görsel dünya bölümleri' })).toBeNull();

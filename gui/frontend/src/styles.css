@@ -2030,3 +2030,12 @@ details.link-card[open] > summary { margin-bottom: 8px; }
 .gecis-secici .hint { margin: 0; }
 
 .panel-title .warn { color: var(--amber); font-size: 0.85em; font-weight: 500; }
+
+/* Look (Ton ve stil): bölümler sekmeli, tek panel görünür; kompakt boşluklar. */
+.look-pane .look-sekmeleri { margin: 0 0 12px; }
+.look-pane .look-sekmeleri .sub-tab { padding: 8px 12px; }
+.look-pane > [role="tabpanel"] > .panel,
+.look-pane > .panel[role="tabpanel"] { margin-top: 0; }
+.look-pane .brief-oneri { margin-bottom: 10px; }
+.brief-ayrinti-grid.tek { grid-template-columns: minmax(0, 1fr); }
+.look-gelismis-kutu { margin-top: 16px; }

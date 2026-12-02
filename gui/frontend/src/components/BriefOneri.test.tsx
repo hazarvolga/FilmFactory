@@ -52,7 +52,28 @@ function stub(story: Record<string, unknown> = {}, oneri: unknown = OneriYaniti,
 
 const kur = (mode: 'brief' | 'mimari' = 'mimari') => render(<BriefView slug="film" mode={mode} onMode={vi.fn()} onSaved={vi.fn()} notify={vi.fn()} />);
 
+/** Look sekmeli: alan Anayasa ya da Kurallar, Ses & Teslimat sekmesindedir; görünmüyorsa öteki sekmeye geçilir. */
+async function alan(label: string): Promise<HTMLElement> {
+  for (const ad of ['Görsel & Anlatı Anayasası', 'Kurallar, Ses & Teslimat']) {
+    const e = screen.queryByLabelText(label);
+    if (e) return e;
+    await userEvent.click(screen.getByRole('tab', { name: ad }));
+  }
+  return screen.getByLabelText(label);
+}
+
+/** İki yaratıcı sekmedeki "Taslaktan" işaretlerinin toplamı. */
+async function taslaktanToplam(): Promise<number> {
+  let n = 0;
+  for (const ad of ['Görsel & Anlatı Anayasası', 'Kurallar, Ses & Teslimat']) {
+    await userEvent.click(screen.getByRole('tab', { name: ad }));
+    n += screen.queryAllByText('Taslaktan').length;
+  }
+  return n;
+}
+
 afterEach(() => {
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -88,12 +109,12 @@ describe('Senaryodan öner', () => {
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
     await waitFor(() => expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('data-value', 'murch'));
-    expect(screen.getByLabelText('Zorunlu içerik')).toHaveValue('kahve fincanı');
-    expect(screen.getByLabelText('Ses')).toHaveValue('anlatım yok');
-    expect(screen.getByLabelText('Müzik')).toHaveValue('sakin piyano');
-    expect(screen.getByLabelText('İzleyici')).toHaveValue('ben yazdım');  // yönetmenin metni ezilmedi
+    expect(await alan('Zorunlu içerik')).toHaveValue('kahve fincanı');
+    expect(await alan('Ses')).toHaveValue('anlatım yok');
+    expect(await alan('Müzik')).toHaveValue('sakin piyano');
+    expect(await alan('İzleyici')).toHaveValue('ben yazdım');  // yönetmenin metni ezilmedi
     expect(window.confirm).toHaveBeenCalled();
-    expect(screen.getAllByText('Taslaktan').length).toBe(4);
+    expect(await taslaktanToplam()).toBe(4);
     expect(cagrilar.some((c) => c.method === 'PUT' && /\/brief$/.test(c.url))).toBe(false);
   });
 
@@ -113,7 +134,7 @@ describe('Senaryodan öner', () => {
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/MLX-Serve/)));
-    expect(screen.getByLabelText('Ses')).toHaveValue('');
+    expect(await alan('Ses')).toHaveValue('');
   });
 });
 
@@ -173,8 +194,10 @@ describe('Üretime bağlı olmayan alanlar', () => {
     stub();
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Kurallar, Ses & Teslimat' }));
     expect(await screen.findByTestId('bagli-degil-ses')).toHaveTextContent('Henüz üretime bağlı değil');
     expect(screen.getByTestId('bagli-degil-muzik')).toBeTruthy();
+    await userEvent.click(screen.getByRole('tab', { name: 'Görsel & Anlatı Anayasası' }));
     expect(screen.getByTestId('bagli-degil-ton')).toHaveTextContent("'otomatik'");
     expect(screen.queryByTestId('bagli-degil-kurgu')).toBeNull();
   });
@@ -186,7 +209,7 @@ describe('Kaydedilmemiş değişiklik bildirimi', () => {
     const onKirli = vi.fn();
     const { unmount } = render(<BriefView slug="film" mode="mimari" onMode={vi.fn()} onSaved={vi.fn()} notify={vi.fn()} onKirli={onKirli} />);
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
-    await userEvent.type(await screen.findByLabelText('Ses'), 'yok');
+    await userEvent.type(await alan('Ses'), 'yok');
     await waitFor(() => expect(onKirli).toHaveBeenLastCalledWith(true));
     unmount();
     expect(onKirli).toHaveBeenLastCalledWith(false);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../api';
 import { FIELDS, TEMEL_EK_ANAHTAR, aspectFromBrief, ensureKurguLine, parseBrief, serializeBrief } from '../lib/brief';
-import { BriefForm } from './BriefForm';
+import { BriefForm, type AyrintiGorunen } from './BriefForm';
 import { Blender3DPanel } from './actions/Blender3DPanel';
 import { locationIds } from '../lib/continuityIds';
 import { ContinuityForm } from './ContinuityForm';
@@ -327,9 +327,10 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
     if (hs === 'anlatim' || hs === 'sinopsis' || hs === 'senaryo' || hs === 'baglanti') setTabIstegi((o) => ({ tab: hs, n: (o?.n ?? 0) + 1 }));
   }, [acilis?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const briefFormu = (bolum: 'anlatim' | 'temel' | 'ayrinti', chrome = true) => (
+  const briefFormu = (bolum: 'anlatim' | 'temel' | 'ayrinti', chrome = true, ayrintiGorunen: AyrintiGorunen = 'hepsi') => (
     <BriefForm
       slug={slug}
+      ayrintiGorunen={ayrintiGorunen}
       briefMd={briefMd}
       anlatim={anlatim}
       savedAnlatim={saved.anlatim}
@@ -377,11 +378,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
         <ContinuityForm slug={slug} text={continuityText} onChange={setContinuityText} notify={notify}
           hasBrief={!!briefMd.trim()} onGoBrief={() => onMode('brief')} onSave={handleSaveContinuity} onReload={reloadContinuity}
           aspectHint={aspectFromBrief(briefMd) || undefined} sekmeIstegi={acilis ? { tab: acilis.alt, n: acilis.n } : null} sekmeKilitli={gomulu}
-          tonPaneli={briefFormu('ayrinti', false)} />
-        <details className="panel" style={{ marginTop: 16 }} open={locationIds(continuityText).length > 0}>
-          <summary>Gelişmiş: mekân master 3B seti, kat planı, Poly Haven</summary>
-          <Blender3DPanel slug={slug} locations={locationIds(continuityText)} notify={notify} />
-        </details>
+          tonPaneli={(g) => briefFormu('ayrinti', false, g)}
+          gelismisPaneli={<Blender3DPanel slug={slug} locations={locationIds(continuityText)} notify={notify} />} />
       </div>
     );
   }

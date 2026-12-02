@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContinuityForm } from './ContinuityForm';
@@ -7,7 +7,7 @@ function cevap(body: unknown) {
   return { ok: true, status: 200, statusText: '', text: async () => JSON.stringify(body) } as Response;
 }
 
-type Ek = { sekmeIstegi?: { tab: string; n: number }; sekmeKilitli?: boolean };
+type Ek = { sekmeIstegi?: { tab: string; n: number }; sekmeKilitli?: boolean; gelismisPaneli?: React.ReactNode; tonPaneli?: (g: 'hepsi' | 'sol' | 'sag' | 'yok') => React.ReactNode };
 
 function kur(continuity: object, aspectHint?: string, ek: Ek = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
@@ -20,12 +20,13 @@ function kur(continuity: object, aspectHint?: string, ek: Ek = {}) {
     onGoBrief={() => {}} onSave={async () => true} onReload={async () => {}} aspectHint={aspectHint} {...ek} />);
 }
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => {
+  localStorage.clear(); vi.unstubAllGlobals(); });
 
 describe('ContinuityForm sekme düzeni', () => {
   it('sekmeler dünya ve çekim dili önce gelecek sırada', () => {
     kur({});
-    const adlar = screen.getAllByRole('tab').map((t) => (t.textContent || '').replace(/\d+$/, '').trim());
+    const adlar = within(screen.getByRole('tablist', { name: 'Görsel dünya bölümleri' })).getAllByRole('tab').map((t) => (t.textContent || '').replace(/\d+$/, '').trim());
     expect(adlar).toEqual(['Ton ve stil', 'Karakterler', 'Mekânlar', 'Günün saatleri', 'Nesneler']);
   });
 
@@ -64,7 +65,59 @@ describe('ContinuityForm gömülü (akış adımı) sekme kilidi', () => {
 
   it('Ton ve stil adımında (rules) şerit yok, sekme kurallara kilitli', () => {
     kur({ characters: { marangoz: 'a carpenter' } }, undefined, { sekmeIstegi: { tab: 'rules', n: 1 }, sekmeKilitli: true });
-    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tablist', { name: /Görsel dünya bölümleri|Kimlik grupları/ })).toBeNull();
+    expect(screen.getByRole('tablist', { name: 'Look bölümleri' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Karakter ekle' })).toBeNull();
+  });
+});
+
+describe('Look sekmeleri (kompakt düzen)', () => {
+  const KURAL = { sekmeIstegi: { tab: 'rules', n: 1 }, sekmeKilitli: true };
+  const ton = (g: string) => <p>ton:{g}</p>;
+  const sekme = (ad: string) => screen.getByRole('tab', { name: ad });
+
+  it('altı bölüm verilen sırada; ilk açılışta Anayasa, tek bölüm görünür ve Brief paneli sol sütunu çizer', () => {
+    kur({}, undefined, { ...KURAL, tonPaneli: ton, gelismisPaneli: <p>3B panel</p> });
+    const adlar = within(screen.getByRole('tablist', { name: 'Look bölümleri' })).getAllByRole('tab').map((t) => t.textContent);
+    expect(adlar).toEqual(['Görsel & Anlatı Anayasası', 'Kurallar, Ses & Teslimat', 'Hiç görünmemesi gerekenler',
+      'Çekim dili ve kare denetimi', 'Look DNA', 'Gelişmiş: 3B set, kat planı, Poly Haven']);
+    expect(sekme('Görsel & Anlatı Anayasası')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('ton:sol')).toBeVisible();
+    expect(screen.getByText('Bu filmde hiç görünmemesi gerekenler').closest('[hidden]')).not.toBeNull();
+    expect(screen.queryByText('3B panel')).toBeNull();
+  });
+
+  it('sekme değişince Brief paneli aynı örnekte sütun değiştirir; gizli sekmede yazılan metin korunur', async () => {
+    kur({}, undefined, { ...KURAL, tonPaneli: ton });
+    await userEvent.click(sekme('Kurallar, Ses & Teslimat'));
+    expect(screen.getByText('ton:sag')).toBeVisible();
+    await userEvent.click(sekme('Hiç görünmemesi gerekenler'));
+    expect(screen.getByText('ton:yok').closest('[hidden]')).not.toBeNull();
+    const yasak = screen.getByPlaceholderText(/kale, mazgal/);
+    expect(yasak.closest('[hidden]')).toBeNull();
+    await userEvent.click(sekme('Look DNA'));
+    expect(yasak.closest('[hidden]')).not.toBeNull();
+  });
+
+  it('Gelişmiş paneli Look\'ta yalnız kendi sekmesi açılınca bağlanır; kimlik sekmelerinde altta açılır kutudur', async () => {
+    kur({}, undefined, { ...KURAL, gelismisPaneli: <p>3B panel</p> });
+    expect(screen.queryByText('3B panel')).toBeNull();
+    await userEvent.click(sekme('Gelişmiş: 3B set, kat planı, Poly Haven'));
+    expect(screen.getByText('3B panel')).toBeVisible();
+    expect(document.querySelector('.look-gelismis-kutu')).toBeNull();
+  });
+
+  it('kimlik sekmesinde (Süreklilik) Gelişmiş altta açılır kutu olarak durur', () => {
+    kur({ characters: { marangoz: 'a carpenter' } }, undefined, { sekmeIstegi: { tab: 'characters', n: 1 }, sekmeKilitli: true, gelismisPaneli: <p>3B panel</p> });
+    const kutu = document.querySelector('.look-gelismis-kutu') as HTMLElement;
+    expect(kutu).not.toBeNull();
+    expect(within(kutu).getByText('Gelişmiş: mekân master 3B seti, kat planı, Poly Haven')).toBeInTheDocument();
+    expect(within(kutu).getByText('3B panel')).toBeInTheDocument();
+  });
+
+  it('son açılan Look sekmesi film başına hatırlanır', async () => {
+    kur({}, undefined, KURAL);
+    await userEvent.click(sekme('Look DNA'));
+    expect(localStorage.getItem('ff.look.sekme.amat')).toBe('dna');
   });
 });

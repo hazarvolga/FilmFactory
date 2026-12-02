@@ -1,10 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import type { AyrintiGorunen } from './BriefForm';
 import { apiFetch } from '../api';
 import { AutoText } from './AutoText';
 import { CastGallery } from './cast/CastGallery';
 import { RuleCards } from './cast/RuleCards';
 import { ContinuitySuggest } from './ContinuitySuggest';
 import { LookDnaPanel } from './LookDnaPanel';
+import { LookSekmeleri, useLookSekmesi, type LookSekme } from './LookSekmeleri';
 import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 
 interface Props {
@@ -20,8 +22,10 @@ interface Props {
   aspectHint?: string;
   /** Dışarıdan sekme isteği (yönlendirici akış); `n` her istekte artar. */
   sekmeIstegi?: { tab: string; n: number } | null;
-  /** Ton ve stil sekmesinin en üstünde gösterilen ek panel (Brief'in yaratıcı satırları). */
-  tonPaneli?: ReactNode;
+  /** Brief'in yaratıcı satırları (Anayasa / Kurallar, Ses & Teslimat); tek örnek, görünen sütunu Look sekmesi seçer. */
+  tonPaneli?: (gorunen: AyrintiGorunen) => ReactNode;
+  /** Mekân master 3B seti, kat planı, Poly Haven: Look'ta kendi sekmesinde, kimlik sekmelerinde altta açılır kutu. */
+  gelismisPaneli?: ReactNode;
   /** Gömülü kullanım (akış sayfası): tam şerit gizlenir. `sekmeIstegi` kuralsa yalnız kurallar; bir kimlik grubuysa
    * şerit yalnız kimlik gruplarıyla çıkar (adımın hedefi varsayılan, seçim yerel durumda). */
   sekmeKilitli?: boolean;
@@ -41,8 +45,14 @@ const TABS: { id: Tab; label: string }[] = [
 const ENTITY_GROUPS: Tab[] = ['characters', 'locations', 'objects', 'time_of_day'];
 
 /** continuity.json as a cast gallery (cards with previews) plus advanced rules; unknown keys are kept as they are. */
-export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint, sekmeIstegi, tonPaneli, sekmeKilitli = false }: Props) {
+export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint, sekmeIstegi, tonPaneli, gelismisPaneli, sekmeKilitli = false }: Props) {
   const [autoToken, setAutoToken] = useState(0);
+  const [lookSekme, setLookSekme] = useLookSekmesi(slug);
+  // Gelişmiş panel (3B set) ilk açılışta bağlanır, sonra bağlı kalır: gizli sekmede iş yapmaz.
+  const [gelismisBagli, setGelismisBagli] = useState(false);
+  const lookOnek = useId();
+  const lookSec = (s: LookSekme) => { setLookSekme(s); if (s === 'gelismis') setGelismisBagli(true); };
+  useEffect(() => { if (lookSekme === 'gelismis') setGelismisBagli(true); }, [lookSekme]);
   const [userTab, setTab] = useState<Tab | null>(null);
   useEffect(() => {
     if (sekmeIstegi && TABS.some((t) => t.id === sekmeIstegi.tab)) setTab(sekmeIstegi.tab as Tab);
@@ -103,9 +113,14 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
           tab={tab === 'rules' ? 'characters' : tab} />
       </div>
 
-      <div hidden={tab !== 'rules'} className="tab-pane">
-      {tonPaneli}
-      <section className="panel never-card">
+      <div hidden={tab !== 'rules'} className="tab-pane look-pane">
+      <LookSekmeleri secili={lookSekme} onSec={lookSec} panelOnek={lookOnek} />
+      {/* Brief'in yaratıcı satırları tek örnektir (iç durum korunur); hangi sütunun görüneceğini sekme seçer. */}
+      <div role="tabpanel" id={`${lookOnek}-${lookSekme === 'kurallar' ? 'kurallar' : 'anayasa'}`} hidden={lookSekme !== 'anayasa' && lookSekme !== 'kurallar'}
+        aria-labelledby={`${lookOnek}-sekme-${lookSekme === 'kurallar' ? 'kurallar' : 'anayasa'}`}>
+        {tonPaneli?.(lookSekme === 'anayasa' ? 'sol' : lookSekme === 'kurallar' ? 'sag' : 'yok')}
+      </div>
+      <section className="panel never-card" role="tabpanel" id={`${lookOnek}-yasak`} aria-labelledby={`${lookOnek}-sekme-yasak`} hidden={lookSekme !== 'yasak'}>
         <div className="panel-title"><span>Bu filmde hiç görünmemesi gerekenler</span></div>
         <p className="hint">
           Önizleme üretiminde "olmasın" listesine eklenir (örn. kale, elektrik kablosu, modern bina). Yazı, filigran, çift yüz ve fazladan
@@ -120,9 +135,24 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
         )}
       </section>
 
-      <RuleCards slug={slug} data={d} emit={emit} notify={notify} />
-      <LookDnaPanel slug={slug} notify={notify} aspectHint={aspectHint} />
+      <div role="tabpanel" id={`${lookOnek}-cekim`} aria-labelledby={`${lookOnek}-sekme-cekim`} hidden={lookSekme !== 'cekim'}>
+        <RuleCards slug={slug} data={d} emit={emit} notify={notify} />
       </div>
+      <div role="tabpanel" id={`${lookOnek}-dna`} aria-labelledby={`${lookOnek}-sekme-dna`} hidden={lookSekme !== 'dna'}>
+        <LookDnaPanel slug={slug} notify={notify} aspectHint={aspectHint} />
+      </div>
+      <div role="tabpanel" id={`${lookOnek}-gelismis`} aria-labelledby={`${lookOnek}-sekme-gelismis`} hidden={lookSekme !== 'gelismis'}>
+        {gelismisPaneli && tab === 'rules' && gelismisBagli
+          ? <section className="panel">{gelismisPaneli}</section>
+          : !gelismisPaneli && <p className="hint">Bu görünümde 3B set paneli yok.</p>}
+      </div>
+      </div>
+      {gelismisPaneli && tab !== 'rules' && (
+        <details className="panel look-gelismis-kutu" open={Object.keys((d.locations as Json) || {}).length > 0}>
+          <summary>Gelişmiş: mekân master 3B seti, kat planı, Poly Haven</summary>
+          {gelismisPaneli}
+        </details>
+      )}
       {raw}
     </div>
   );

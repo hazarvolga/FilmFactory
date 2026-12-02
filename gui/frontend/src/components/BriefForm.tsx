@@ -12,6 +12,8 @@ import { TempoIpucu } from './brief/TempoIpucu';
 import { Select } from './ui/Select';
 
 export type BriefFormSection = 'anlatim' | 'temel' | 'ayrinti' | 'all';
+/** 'ayrinti' bölümünde hangi sütun(lar) çizilir: Look sekmeleri bunu kullanır; 'yok' bileşeni bağlı tutar ama hiçbir şey çizmez. */
+export type AyrintiGorunen = 'hepsi' | 'sol' | 'sag' | 'yok';
 
 interface Props {
   slug: string;
@@ -21,6 +23,8 @@ interface Props {
   savedAnlatim?: string;
   /** Yalnız belirli bir sekmeyi göstermek için; varsayılan 'all' (geriye uyumlu). */
   section?: BriefFormSection;
+  /** Yalnız section='ayrinti' iken: çizilecek sütun (varsayılan ikisi). */
+  ayrintiGorunen?: AyrintiGorunen;
   onChange: (md: string) => void;
   onAnlatim: (text: string) => void;
   notify: (msg: string) => void;
@@ -98,6 +102,7 @@ export function BriefForm({
   anlatim,
   savedAnlatim,
   section = 'all',
+  ayrintiGorunen = 'hepsi',
   onChange,
   onAnlatim,
   notify,
@@ -455,7 +460,7 @@ export function BriefForm({
 
       {section === 'all' && afterRequired}
 
-      {showAyrinti && section === 'ayrinti' && (
+      {showAyrinti && section === 'ayrinti' && ayrintiGorunen !== 'yok' && (
         <section className="panel brief-oneri">
           <div className="actions-row">
             <p className="hint" style={{ flex: 1, margin: 0 }}>
@@ -480,9 +485,9 @@ export function BriefForm({
         </section>
       )}
 
-      {showAyrinti && section === 'ayrinti' && (
-        <div className="brief-ayrinti-grid">
-          <section className="panel brief-ayrinti-col">
+      {showAyrinti && section === 'ayrinti' && ayrintiGorunen !== 'yok' && (
+        <div className={`brief-ayrinti-grid${ayrintiGorunen === 'hepsi' ? '' : ' tek'}`}>
+          {ayrintiGorunen !== 'sag' && <section className="panel brief-ayrinti-col">
             <div className="panel-title">
               <span>Görsel &amp; Anlatı Anayasası</span>
               <span className="brief-tab-badge tone-info">
@@ -492,9 +497,9 @@ export function BriefForm({
             <div className="brief-ayrinti-stack">
               {leftColRows.map((r) => field(r, r.key === 'referans' ? false : true))}
             </div>
-          </section>
+          </section>}
 
-          <section className="panel brief-ayrinti-col">
+          {ayrintiGorunen !== 'sol' && <section className="panel brief-ayrinti-col">
             <div className="panel-title">
               <span>Kurallar, Ses &amp; Teslimat</span>
               <span className="brief-tab-badge tone-info">
@@ -525,7 +530,7 @@ export function BriefForm({
                 </div>
               )}
             </div>
-          </section>
+          </section>}
         </div>
       )}
 

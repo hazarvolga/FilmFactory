@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BriefView } from './BriefView';
@@ -63,6 +63,7 @@ function stubBriefApi(briefOverrides: Record<string, unknown> = {}, senaryo: Rec
 }
 
 afterEach(() => {
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -215,13 +216,20 @@ describe('BriefView başlık ve Yaratıcı Ayrıntılar 2 sütunlu düzen', () =
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     expect(screen.queryByRole('tab', { name: /Yaratıcı Ayrıntılar/ })).toBeNull();
 
-    // İki sütun başlığı ve tüm alanlar aynı anda görünür
-    expect(screen.getByText('Görsel & Anlatı Anayasası')).toBeTruthy();
-    expect(screen.getByText('Kurallar, Ses & Teslimat')).toBeTruthy();
+    // Look sekmeli: her sütun kendi sekmesinde, tek sütun görünür (kompakt düzen).
+    await userEvent.click(screen.getByRole('tab', { name: 'Görsel & Anlatı Anayasası' }));
+    const anayasa = screen.getByRole('tabpanel', { name: 'Görsel & Anlatı Anayasası' });
+    expect(within(anayasa).getByText('Görsel & Anlatı Anayasası', { selector: '.panel-title span' })).toBeTruthy();
+    expect(within(anayasa).queryByText('Kurallar, Ses & Teslimat')).toBeNull();
     expect(screen.getByLabelText('Ton / duygu')).toHaveValue('sakin, sinematik');
     expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('role', 'combobox');
     expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('data-value', 'tarkovsky');
-    expect(screen.getByLabelText('Referanslar')).toHaveValue('Blade Runner 2049');
+    const alanOku = async (label: string) => screen.queryByLabelText(label)
+      ?? (await userEvent.click(screen.getByRole('tab', { name: 'Kurallar, Ses & Teslimat' })), screen.getByLabelText(label));
+    expect(await alanOku('Referanslar')).toHaveValue('Blade Runner 2049');
+    await userEvent.click(screen.getByRole('tab', { name: 'Kurallar, Ses & Teslimat' }));
+    expect(screen.getByText('Kurallar, Ses & Teslimat', { selector: '.panel-title span' })).toBeTruthy();
+    expect(screen.queryByLabelText('Ton / duygu')).toBeNull();
     expect(screen.getByLabelText('Yasaklar')).toHaveValue('logo yok');
     expect(screen.getByLabelText('Ses')).toHaveValue('anlatım yok');
     expect(screen.getByLabelText('Müzik')).toHaveValue('minimal piyano');
