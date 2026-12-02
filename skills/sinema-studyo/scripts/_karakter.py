@@ -4,6 +4,8 @@ Neden: referans istemi "the same single person ... clothing ... five fingers" ve
 four-legged" HER karakter icin gecerliydi; kedi gomlekli insan, fare orta yasli bir adam olarak cizildi (28.11.2026 uctan uca test).
 Tur sunucu alanidir (GUI'den duzenlenir); kayitsiz eski karakterde tariften cikarilir.
 """
+import re
+
 import _muhendislik
 
 TURLER = ("insan", "hayvan", "yaratik")
@@ -23,14 +25,31 @@ YARATIK_UZUV = "exactly two arms and two legs in every view and at most one tail
 YARATIK_NEGATIF = "extra arms, extra legs, extra limbs, third arm, extra hands, extra feet, two tails, extra tail"
 
 
+_GIYSI_KES = re.compile(r"\b(?:wearing|dressed\s+in|clad\s+in|holding|carrying|with\s+a|in\s+a|in\s+an)\b", re.IGNORECASE)
+_GIYSI_ARMA = re.compile(
+    r"\b(?:chest\s+frogs?|frog\s+(?:fasteners?|closures?|buttons?)|"
+    r"(?:wolf|fox|bear|lion|tiger|deer|rabbit|sheep|cow|horse|snake|eagle|crow|owl|bird|fish)[\s-]+"
+    r"(?:fur|pelt|skin|leather|hide|wool|coat|collar|cloak|mantle|crest|emblem|brooch|ring|motif|tattoo|eye|eyes|head|prow|figurehead))\b",
+    re.IGNORECASE,
+)
+
+
+def _ozne_basi(metin):
+    """Kiyafet/aksesuar yan cumlelerini ve hayvan adli giysi/arma bilesiklerini atip ozne basini (en cok 12 sozcuk) doner."""
+    parca = _GIYSI_KES.split(str(metin or ""), maxsplit=1)[0]
+    parca = _GIYSI_ARMA.sub(" ", parca)
+    return " ".join(parca.split()[:12])
+
+
 def karakter_turu(kayit):
-    """Acik `tur` kazanir; yoksa tariften: yaratik > hayvan > insan (tam sozcuk eslesmesi)."""
+    """Acik `tur` kazanir; yoksa ozne basindan: yaratik > hayvan > insan (tam sozcuk eslesmesi)."""
     if isinstance(kayit, dict) and kayit.get("tur") in TURLER:
         return kayit["tur"]
     metin = kayit.get("description") or kayit.get("lock_tokens") or kayit.get("tarif") or "" if isinstance(kayit, dict) else str(kayit or "")
-    if any(_muhendislik.sozcuk_var(k, metin) for k in YARATIK):
+    ozne = _ozne_basi(metin)
+    if any(_muhendislik.sozcuk_var(k, ozne) for k in YARATIK):
         return "yaratik"
-    if any(_muhendislik.sozcuk_var(k, metin) for k in HAYVAN):
+    if any(_muhendislik.sozcuk_var(k, ozne) for k in HAYVAN):
         return "hayvan"
     return "insan"
 

@@ -21,6 +21,8 @@ def test_karakter_turu_acik_tur_kazanir_yoksa_tariften_cikarilir():
     assert kr.karakter_turu({"description": "a cat", "tur": "yaratik"}) == "yaratik"       # acik tur kazanir
     assert kr.karakter_turu("a grey horse") == "hayvan" and kr.karakter_turu({}) == "insan"
     assert kr.karakter_turu({"description": "a cathedral guard"}) == "insan"                  # 'cat' alt dizgisi eslesmez
+    assert kr.karakter_turu({"description": "tall ominous 17th-century Ottoman captain, wearing a crimson kaftan with gold chest frogs"}) == "insan"
+    assert kr.karakter_turu({"description": "a weathered hunter with wolf fur collar and eagle eyes"}) == "insan"
 
 
 def test_istem_turune_gore():
