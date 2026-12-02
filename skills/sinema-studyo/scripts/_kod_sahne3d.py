@@ -253,8 +253,8 @@ def ana_nesne_indeksi(varliklar):
     return None
 
 
-def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
-    """capture.mjs sozlesmesine uygun, internetsiz Three.js GLTFLoader sahnesi uretir."""
+def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False, asset_sunucu=None):
+    """capture.mjs sozlesmesine uygun Three.js GLTFLoader sahnesi uretir (asset_sunucu varsa HTTP stream, yoksa base64)."""
     three = _kod_mimari.three_yolu()
     if not three:
         raise FileNotFoundError(f"three.js bulunamadi: {_kod_mimari.THREE_KOK} (depo kokunde `npm install` calistirin)")
@@ -269,12 +269,18 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
     for idx, v in enumerate(varliklar):
         veri = v["path"].read_bytes()
         draco_gerekli = draco_gerekli or glb_draco_mu(veri)
-        b64 = base64.b64encode(veri).decode("ascii")
+        if asset_sunucu is not None:
+            url = asset_sunucu.kaydet(v["path"])
+            b64 = ""
+        else:
+            url = ""
+            b64 = base64.b64encode(veri).decode("ascii")
         glb_items.append({
             "ad": v["ad"],
             "rol": v["rol"],
             "index": idx,
             "ana": idx == ana_idx,
+            "url": url,
             "glb_b64": b64,
         })
 

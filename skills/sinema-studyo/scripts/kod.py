@@ -285,7 +285,7 @@ def _veri_coz(shot):
     ]
 
 
-def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=False, film_dir=None):
+def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=False, film_dir=None, asset_sunucu=None):
     """Internetsiz, deterministik, capture.mjs sozlesmesine uygun Canvas 2D / Three.js HTML sahnesi uretir."""
     if sablon not in SABLONLAR and sablon != YAZI_SABLON:
         raise ValueError(f"bilinmeyen sablon: {sablon} (secenekler: {', '.join(SABLONLAR)})")
@@ -295,7 +295,9 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
     if sablon == "mimari":
         return _kod_mimari.html_uret(shot, width, height, fps, renk, overlay=overlay)
     if sablon == "sahne3d":
-        return _kod_sahne3d.html_uret(shot, film_dir or Path("."), width, height, fps, renk, overlay=overlay)
+        return _kod_sahne3d.html_uret(
+            shot, film_dir or Path("."), width, height, fps, renk, overlay=overlay, asset_sunucu=asset_sunucu,
+        )
     metin = plan_metni(shot, film_ad)
     ritim = beats_yukle(film_dir)
     cfg = {

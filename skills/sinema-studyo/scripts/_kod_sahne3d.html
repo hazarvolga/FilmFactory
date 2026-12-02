@@ -565,8 +565,12 @@ async function loadAllAssets() {
     const item = assets[idx];
     let gltf;
     try {
-      const buf = base64ToArrayBuffer(item.glb_b64);
-      gltf = await new Promise((resolve, reject) => loader.parse(buf, '', resolve, reject));
+      if (item.url) {
+        gltf = await new Promise((resolve, reject) => loader.load(item.url, resolve, undefined, reject));
+      } else {
+        const buf = base64ToArrayBuffer(item.glb_b64);
+        gltf = await new Promise((resolve, reject) => loader.parse(buf, '', resolve, reject));
+      }
     } catch (err) {
       console.warn('sahne3d: GLB yuklenemedi, atlaniyor:', item.ad || idx, err);
       continue;
