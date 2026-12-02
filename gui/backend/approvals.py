@@ -118,7 +118,10 @@ async def set_keyframe_gate(slug: str, shot_id: str, gates: dict[str, bool]) -> 
         if code != 0:
             raise HTTPException(status_code=409, detail=skill_error(out, err))
     elif recorded:
-        await _onay(["geri-al", film_arg(slug), "--kapi", "keyframe", "--shot", shot_id])
+        # Taslak once yazildi; kayitli onay kalirsa okuma yine kayda gore (tam isaretli) gosterir.
+        code, out, err = await _onay(["geri-al", film_arg(slug), "--kapi", "keyframe", "--shot", shot_id])
+        if code != 0:
+            raise HTTPException(status_code=409, detail=skill_error(out, err))
 
 
 async def approve(slug: str, gate: str, note: str, tema: str | None = None) -> dict[str, Any]:
