@@ -36,7 +36,7 @@ from ..guards import (
     unload_mlx_and_wait,
     validate_slug,
 )
-from ..readers import read_dailies, read_project_state
+from ..readers import read_dailies, read_project_state, read_storyboard
 from ..runner import runner
 from ..telemetry import collect_telemetry
 from .system import get_cloud_api_key
@@ -74,6 +74,7 @@ class VoteRequest(BaseModel):
 
 
 KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
+KOD_GPU_SABLONLAR = frozenset({"sahne3d", "mimari"})
 # kod render kalite seviyesi -> (yatay, dikey) boyut; film oranindan secilir (mimari three.js master boyutunda render)
 KOD_SEVIYE = {"1080p": ("1920x1080", "1080x1920"), "1440p": ("2560x1440", "1440x2560"), "4k": ("3840x2160", "2160x3840")}
 PLAN_LIST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.,-]{0,200}$")
@@ -563,12 +564,40 @@ async def post_upload_external_take(
     }
 
 
+def _kod_render_needs_gpu(slug: str, body: KodRenderRequest) -> bool:
+    """sahne3d ve mimari (WebGL2/Three.js) — acik, otomatik veya toplu modda — GPU kilidi gerektirir."""
+    if body.yazi:
+        return False
+    if body.sablon:
+        return body.sablon in KOD_GPU_SABLONLAR
+    try:
+        sb = read_storyboard(slug)
+    except (OSError, ValueError, KeyError, HTTPException):
+        return False
+    shots = sb.get("shots") if isinstance(sb, dict) else []
+    if not isinstance(shots, list):
+        return False
+    hedef_ids = {p.strip() for p in (body.plan or "").split(",") if p.strip()}
+    for s in shots:
+        if not isinstance(s, dict):
+            continue
+        if hedef_ids:
+            if str(s.get("id") or "") not in hedef_ids:
+                continue
+        elif s.get("engine") != "kod":
+            continue
+        etkin = str(s.get("kod_sablon_etkin") or s.get("kod_sablon") or "").strip().lower()
+        if etkin in KOD_GPU_SABLONLAR:
+            return True
+    return False
+
+
 @router.post("/projects/{slug}/kod/render")
 async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
-    """Renders programmatic HTML Canvas 2D or Three.js WebGL2 (`sahne3d`) shots (`sinema.py kod`)."""
+    """Renders programmatic HTML Canvas 2D or Three.js WebGL2 (`sahne3d`, `mimari`) shots (`sinema.py kod`)."""
     validate_slug(slug)
     argv = _build_kod_argv(slug, body)
-    is_3d = body.sablon == "sahne3d" and not body.yazi
+    is_3d = _kod_render_needs_gpu(slug, body)
     res_label = (body.seviye or body.size or "1080p").strip()
     estimate_text = (
         f"WebGL2 / Three.js 3B · GPU kullanır · {res_label}"
