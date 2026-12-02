@@ -189,7 +189,7 @@ def edl_yaz(yol, baslik, fps, olaylar):
     yol.write_text("\n".join(satirlar), encoding="utf-8")
 
 
-def fcpxml_yaz(yol, baslik, fps, cozunurluk, olaylar, sesler=()):
+def fcpxml_yaz(yol, baslik, fps, cozunurluk, olaylar, sesler=(), overlays=()):
     def r(kare):
         return f"{int(kare)}/{fps}s" if kare else "0s"
 
@@ -232,6 +232,34 @@ def fcpxml_yaz(yol, baslik, fps, cozunurluk, olaylar, sesler=()):
                            tcFormat="NDF")
         klipler.append((ofs, ofs + uzun, el, o))
         ofs += uzun
+    # ust video seridi (lane="1"): saydam overlay / motion grafik katmanlari
+    ov_list = list(overlays) if overlays else [
+        {"olay_index": idx, "yol": o["overlay"]["yol"], "ad": o["overlay"].get("ad") or f"{o['yol'].stem}_overlay",
+         "kare": int(o["overlay"].get("kare") or (o["cikis"] - o["giris"]))}
+        for idx, o in enumerate(olaylar)
+        if isinstance(o.get("overlay"), dict) and o["overlay"].get("yol")
+    ]
+    for ov in ov_list:
+        idx = int(ov.get("olay_index", -1))
+        if not (0 <= idx < len(klipler)):
+            continue
+        ov_yol = Path(ov["yol"]).resolve()
+        _, _, spine_el, o = klipler[idx]
+        uzun = max(1, o["cikis"] - o["giris"])
+        ov_kare = max(1, int(ov.get("kare") or uzun))
+        if ov_yol not in varliklar:
+            aid = f"r{sayac}"
+            sayac += 1
+            varliklar[ov_yol] = aid
+            ET.SubElement(
+                res, "asset", id=aid, name=str(ov.get("ad") or ov_yol.stem),
+                src=ov_yol.as_uri(), start="0s", duration=r(ov_kare), hasVideo="1", format="r1",
+            )
+        ET.SubElement(
+            spine_el, "asset-clip", ref=varliklar[ov_yol], name=str(ov.get("ad") or ov_yol.stem),
+            lane="1", offset=r(o["giris"]), start="0s", duration=r(min(uzun, ov_kare)),
+            format="r1", tcFormat="NDF",
+        )
     # ses seritleri: her ses, basladigi andaki video klibine bagli (connected) klip olur; lane negatif = alt serit
     lane = {"dialogue": -1, "effects": -2, "music": -3}
     for s_ in sesler:
