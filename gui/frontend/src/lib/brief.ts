@@ -69,11 +69,13 @@ export function parseBrief(md: string): BriefRow[] {
     const cut = bold >= 0 ? bold + 3 : line.indexOf(':') + 1;
     if (cut <= 0) return;
     const prefix = line.slice(0, cut);
-    const raw = line.slice(cut).trim();
-    const isParenHint = /^\(.*\)$/.test(raw);
-    const isTemplateHint = raw.endsWith(':');
+    // Sondaki boşluk korunur: form her tuşta değeri buradan geri okur, kırpılırsa yazılan boşluk kaybolur.
+    const raw = line.slice(cut).trimStart();
+    const trimmed = raw.trimEnd();
+    const isParenHint = /^\(.*\)$/.test(trimmed);
+    const isTemplateHint = trimmed.endsWith(':');
     const value = isParenHint || isTemplateHint ? '' : raw;
-    const hint = isTemplateHint ? raw.slice(0, -1).trim() : undefined;
+    const hint = isTemplateHint ? trimmed.slice(0, -1).trim() : undefined;
     const label = prefix.replace(/^- /, '').replace(/\*\*/g, '').replace(/:$/, '').trim();
     rows.push({ index, prefix, label, key: keyOf(label), value, hint });
   });
@@ -83,7 +85,10 @@ export function parseBrief(md: string): BriefRow[] {
 export function serializeBrief(md: string, values: Record<number, string>): string {
   const lines = md.split('\n');
   for (const row of parseBrief(md)) {
-    if (row.index in values) lines[row.index] = `${row.prefix} ${values[row.index].trim()}`.trimEnd();
+    if (!(row.index in values)) continue;
+    // Satır sonu brief satırını böler: boşluğa çevrilir. Sondaki boşluk yazım sürerken korunur.
+    const deger = values[row.index].replace(/\r?\n/g, ' ').trimStart();
+    lines[row.index] = deger.trim() ? `${row.prefix} ${deger}` : row.prefix;
   }
   return lines.join('\n');
 }
