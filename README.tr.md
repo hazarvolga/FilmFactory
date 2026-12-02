@@ -1,4 +1,4 @@
-# FilmFactory
+# AffeXFILM
 
 [English](README.md) | **Türkçe**
 
@@ -7,7 +7,7 @@
 ![Durum: alfa](https://img.shields.io/badge/durum-alfa-orange)
 
 Apple Silicon için yerel çalışan, yapay zekâ destekli bir sinema stüdyosu. Kısa film, fragman ya da tanıtım filmini
-anlatırsınız; FilmFactory hikâyeyi, karakterleri, mekânları, nesneleri, keyframe'leri, müziği, ses efektlerini ve ilk
+anlatırsınız; AffeXFILM hikâyeyi, karakterleri, mekânları, nesneleri, keyframe'leri, müziği, ses efektlerini ve ilk
 kurguyu önerir, her öneriyi önizlemesiyle gösterir, siz her birini onaylar ya da değiştirirsiniz. Hiçbir şeyi
 değiştirmeden yalnızca "onayla" demeye devam ederseniz de temiz, yayın standardında bir master üretir.
 

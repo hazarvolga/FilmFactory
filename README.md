@@ -1,4 +1,4 @@
-# FilmFactory
+# AffeXFILM
 
 **English** | [Türkçe](README.tr.md)
 
@@ -6,7 +6,7 @@
 ![Platform: macOS, Apple Silicon](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Apple%20Silicon-lightgrey)
 ![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 
-A local-first AI cinema studio for Apple Silicon. Describe a short film, trailer or promo; FilmFactory proposes the
+A local-first AI cinema studio for Apple Silicon. Describe a short film, trailer or promo; AffeXFILM proposes the
 story, characters, locations, objects, keyframes, music, sound effects and a first cut, shows every proposal with a
 preview, and lets you approve or change each one. If you change nothing and keep pressing "approve", it still
 delivers a clean, broadcast-level master.

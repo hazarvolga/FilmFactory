@@ -48,7 +48,7 @@ export function TopBar({ route, projects, telemetry, jobs, detail, onToggleDetai
         <button className="brand" onClick={() => onNavigate({ page: 'pano' })} aria-label="Panoya dön">
           <div className="brand-mark">FF</div>
           <div>
-            <div className="brand-title">FilmFactory Studio</div>
+            <div className="brand-title">AffeXFILM</div>
             <div className="brand-sub detail-only">sinema-studyo{version ? ` v${version}` : ''}</div>
           </div>
         </button>

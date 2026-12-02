@@ -59,7 +59,7 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="FilmFactory Studio",
+    title="AffeXFILM",
     description=f"sinema-studyo v{sinema_version()} lokal yonetmen kontrol merkezi",
     version="1.0.0",
     lifespan=_lifespan,

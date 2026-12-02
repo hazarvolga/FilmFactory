@@ -81,7 +81,7 @@ export function McpSetupPanel({ notify }: Props) {
     return (
       <section className="panel">
         <div className="panel-title">
-          <span>FilmFactory MCP Sunucusu (Claude · Codex · Antigravity)</span>
+          <span>AffeXFILM MCP Sunucusu (Claude · Codex · Antigravity)</span>
           <span className="gate-badge flag">Yenileme Bekliyor</span>
         </div>
         <p className="hint">{err}</p>
@@ -99,7 +99,7 @@ export function McpSetupPanel({ notify }: Props) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <section className="panel">
         <div className="panel-title">
-          <span>FilmFactory MCP Sunucusu (Claude · Codex · Antigravity)</span>
+          <span>AffeXFILM MCP Sunucusu (Claude · Codex · Antigravity)</span>
           <span className={`gate-badge ${status.server_exists && status.sdk_installed ? 'pass' : 'flag'}`}>
             {status.server_exists && status.sdk_installed
               ? `Hazır · ${status.tools.length} araç · ${connectedCount}/${status.clients.length} istemci`
@@ -107,7 +107,7 @@ export function McpSetupPanel({ notify }: Props) {
           </span>
         </div>
         <p className="hint" style={{ marginBottom: 12 }}>
-          Tüm AI istemcileri aynı yerel FilmFactory sunucusuna (<span className="mono">{status.api_url}</span>) bağlanır;
+          Tüm AI istemcileri aynı yerel AffeXFILM sunucusuna (<span className="mono">{status.api_url}</span>) bağlanır;
           Claude, Codex veya Antigravity&apos;den verilen komutlar bu arayüzle canlı senkronize olur.
         </p>
 
