@@ -433,6 +433,9 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                 const k = key(g, id);
                 const canGlb = g === 'objects' || g === 'characters' || g === 'locations';
                 const glbRel = objMeta?.glb_rel_path || charMeta?.glb_rel_path || locMeta?.glb_rel_path || null;
+                const hasBlenderExport = Boolean(
+                  objMeta?.blender_cikis_var || charMeta?.blender_cikis_var || locMeta?.blender_cikis_var,
+                );
                 return (
                   <CastCard
                     key={id}
@@ -451,7 +454,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     onZoom={() => lb.open(lightboxItems(slug, refOf(v), cast?.adaylar[g][id] || []), 0, titleOf(id, v))}
                     onInspectGlb={glbRel ? () => setGlbInspect({ title: titleOf(id, v), glbRelPath: glbRel }) : undefined}
                     onOpenBlender={canGlb && glbRel ? () => blenderIslemi(g, id, 'blender-ac') : undefined}
-                    onTakeBlender={canGlb && glbRel ? () => blenderIslemi(g, id, 'blender-al') : undefined}
+                    onTakeBlender={canGlb && glbRel && hasBlenderExport ? () => blenderIslemi(g, id, 'blender-al') : undefined}
                     suggesting={suggestingKey === k}
                     suggestions={suggestionsByKey[k]}
                     onSuggest={() => suggestOne(g, id)}

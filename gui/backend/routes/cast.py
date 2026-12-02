@@ -240,6 +240,10 @@ async def get_cast(slug: str) -> dict[str, Any]:
                     if prev_dir.is_dir()
                     else []
                 )
+            if group in ("objects", "characters", "locations"):
+                item["blender_cikis_var"] = (
+                    film / "01_bible" / "referans" / folder / "_blender_cikis" / f"{ad}.glb"
+                ).is_file()
             items.append(item)
         out[group] = items
     return out

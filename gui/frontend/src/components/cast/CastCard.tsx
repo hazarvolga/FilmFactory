@@ -229,7 +229,7 @@ export function CastCard({
               onClick={onTakeBlender}
               title="Blender'dan dışa aktarılan .glb'yi doğrula ve bu karta kilitle (eski sürüm .bak olur)"
             >
-              Blender'dan al
+              Blender'dan güncelle
             </button>
           )}
           {onUploadGlb && (

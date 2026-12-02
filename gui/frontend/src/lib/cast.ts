@@ -19,9 +19,10 @@ export interface CastData {
     tur: string;
     glb_rel_path?: string | null;
     glb_previews?: string[];
+    blender_cikis_var?: boolean;
   }[];
-  characters?: { id: string; tur: string; tur_acik: boolean; glb_rel_path?: string | null; glb_previews?: string[] }[];
-  locations?: { id: string; glb_rel_path?: string | null; glb_previews?: string[] }[];
+  characters?: { id: string; tur: string; tur_acik: boolean; glb_rel_path?: string | null; glb_previews?: string[]; blender_cikis_var?: boolean }[];
+  locations?: { id: string; glb_rel_path?: string | null; glb_previews?: string[]; blender_cikis_var?: boolean }[];
 }
 
 /** Gerçekçilik kritik nesne: kaynak adayı (Commons künyesi), yapı kartı maddesi ve panel verisi. */
