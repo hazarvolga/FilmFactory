@@ -128,7 +128,8 @@ def test_oto_adim_govdesi_ve_not(monkeypatch: pytest.MonkeyPatch):
     mod.oto_adim("film-x", onayla=False, not_="kamera daha yavas")
     assert calls[0]["method"] == "POST"
     assert calls[0]["path"] == "/api/projects/film-x/oto/step"
-    assert calls[0]["json_body"] == {"onayla": True, "not_": ""}
+    # Varsayilan onay YOK: yonetmenin acik onayi olmadan oto adim onaylamaz.
+    assert calls[0]["json_body"] == {"onayla": False, "not_": ""}
     assert calls[0]["timeout"] == 60.0
     assert calls[1]["json_body"] == {"onayla": False, "not_": "kamera daha yavas"}
 
