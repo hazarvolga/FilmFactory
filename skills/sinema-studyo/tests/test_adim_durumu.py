@@ -35,7 +35,9 @@ def _hepsi_tamam_kaynaklar():
         elif tur == "kapi":
             kapi[ad] = {"durum": "ok", "detay": "ok"}
     kilit = {"kilit_1": {"durum": "ok"}, "kilit_2": {"durum": "ok"}}
-    return _kaynaklar(oto, akis, kapi, kilit)
+    dogrulama = {d: {"durum": "gecti", "neden": "ok", "oneri": None, "olcum": {}}
+                 for a in tan["adimlar"] for d in a.get("dogrulayicilar") or []}
+    return {**_kaynaklar(oto, akis, kapi, kilit), "dogrulama": dogrulama}
 
 
 def _durum(sonuc, aid):
@@ -215,3 +217,74 @@ def test_onay_gerekmeyen_oto_adimi_gecti_olur_onayli_degil():
     k["oto"]["niyet"] = {"durum": "tamam", "kaynak": None, "ozet": "AI plani yok"}
     r = _adim_durumu.birlestir(_adim_durumu.tanim(), k)
     assert _durum(r, "niyet")["durum"] == "gecti"
+
+
+# ---------------------------------------------------------------- A2: dogrulayicilar
+
+def _dog(durum, neden="n", hedef=None):
+    return {"durum": durum, "neden": neden, "oneri": {"eylem": "e", "hedef_adim": hedef} if hedef else None, "olcum": {}}
+
+
+def _hepsi_gecti_dogrulama():
+    adlar = {d for a in _adim_durumu.tanim()["adimlar"] for d in a.get("dogrulayicilar") or []}
+    return {ad: _dog("gecti") for ad in adlar}
+
+
+def test_kayit_dogrulayici_adlari_bilinir():
+    veri = copy.deepcopy(_adim_durumu.ham_tanim())
+    veri["adimlar"][0]["dogrulayicilar"] = ["yok_boyle"]
+    with pytest.raises(ValueError, match="yok_boyle"):
+        _adim_durumu.dogrula(veri)
+
+
+def test_kayit_eski_tanimsiz_adimlar_artik_denetimli():
+    tan = {a["id"]: a for a in _adim_durumu.tanim()["adimlar"]}
+    assert tan["take_qc"]["dogrulayicilar"] == ["take_gorunur"]
+    assert tan["gercek_boy"]["dogrulayicilar"] == ["gercek_boy"]
+    assert tan["kesilemez_an"]["dogrulayicilar"] == ["kesilemez_an"]
+    assert "master_olcum" in tan["master_olcum"]["dogrulayicilar"]
+    assert "tek_kimlik" in tan["sureklilik"]["dogrulayicilar"]
+
+
+def test_dosya_var_ama_dogrulayici_kaldiysa_adim_kalir_ve_oneri_tasir():
+    """K44: master dosyasi var (kapi ok) ama goruntu siyah -> master_olcum kaldi, oneri cekime doner."""
+    k = _hepsi_tamam_kaynaklar()
+    k["dogrulama"] = {**_hepsi_gecti_dogrulama(), "master_olcum": _dog("kaldi", "görüntü siyah", "cekim")}
+    r = _adim_durumu.birlestir(_adim_durumu.tanim(), k)
+    d = _durum(r, "master_olcum")
+    assert d["durum"] == "kaldi" and "siyah" in d["neden"] and d["dogrulandi"] is True
+    assert d["oneri"] == {"eylem": "e", "hedef_adim": "cekim"}
+    assert d["dogrulayicilar"][0]["ad"] == "master_olcum"
+
+
+def test_kaynaksiz_adim_dogrulayiciyla_gecer():
+    k = _hepsi_tamam_kaynaklar()
+    k["dogrulama"] = _hepsi_gecti_dogrulama()
+    r = _adim_durumu.birlestir(_adim_durumu.tanim(), k)
+    d = _durum(r, "take_qc")
+    assert d["durum"] == "gecti" and d["dogrulandi"] is True
+
+
+def test_uygulanmaz_tamam_sayilir_ama_gecti_degildir():
+    k = _hepsi_tamam_kaynaklar()
+    k["dogrulama"] = {**_hepsi_gecti_dogrulama(), "gercek_boy": _dog("uygulanmaz", "3B nesne yok")}
+    r = _adim_durumu.birlestir(_adim_durumu.tanim(), k)
+    assert _durum(r, "gercek_boy")["durum"] == "uygulanmaz"
+    assert _durum(r, "referanslar")["durum"] == "gecti"
+
+
+def test_eksik_olcum_adimi_bekletir_cokmus_olcum_tanimsiz_kalir():
+    k = _hepsi_tamam_kaynaklar()
+    k["dogrulama"] = {**_hepsi_gecti_dogrulama(), "take_gorunur": _dog("eksik", "take yok"),
+                      "kesilemez_an": _dog("hata", "ffmpeg yok")}
+    r = _adim_durumu.birlestir(_adim_durumu.tanim(), k)
+    assert _durum(r, "take_qc")["durum"] == "sirada"
+    assert _durum(r, "kesilemez_an")["durum"] == "tanimsiz" and "ffmpeg" in _durum(r, "kesilemez_an")["neden"]
+
+
+def test_hepsi_dogrulaninca_yalniz_karar_ve_k3_bekler():
+    k = _hepsi_tamam_kaynaklar()
+    k["dogrulama"] = _hepsi_gecti_dogrulama()
+    r = _adim_durumu.birlestir(_adim_durumu.tanim(), k)
+    kalan = {a["id"] for a in r["adimlar"] if a["durum"] not in TAMAM | {"uygulanmaz"}}
+    assert kalan <= {"motor_secimi", "animatik", "k3"}

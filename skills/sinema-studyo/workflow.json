@@ -144,7 +144,7 @@
     }
   ],
   "omurga": {
-    "aciklama": "Tek adim kaydi (Omurga A1). Ekran seridi, pilot ve durum bu listeden okunur. kaynak = mevcut durum motorlarindan hangisi (oto/akis/kapi/kilit); kaynagi olmayan adim 'tanimsiz' kalir ve tamam sayilmaz. Yukaridaki 'adimlar' hazirlik akisi (_akis) icindir ve degismez.",
+    "aciklama": "Tek adim kaydi (Omurga A1). Ekran seridi, pilot ve durum bu listeden okunur. kaynak = mevcut durum motorlarindan hangisi (oto/akis/kapi/kilit); kaynagi olmayan adim 'tanimsiz' kalir ve tamam sayilmaz. Yukaridaki 'adimlar' hazirlik akisi (_akis) icindir ve degismez. dogrulayicilar = scripts/_dogrulayici.py adlari; ciktinin icerigini olcer (siyah kare, LUFS, gercek boy...).",
     "ekranlar": {
       "1": "Başlangıç",
       "2": "Hikâye",
@@ -256,7 +256,10 @@
           "look_oneri"
         ],
         "onay": "yok",
-        "kaynak": "oto:sureklilik"
+        "kaynak": "oto:sureklilik",
+        "dogrulayicilar": [
+          "tek_kimlik"
+        ]
       },
       {
         "id": "kaynaklar",
@@ -277,7 +280,10 @@
         "girdiler": [
           "sureklilik"
         ],
-        "onay": "yok"
+        "onay": "yok",
+        "dogrulayicilar": [
+          "gercek_boy"
+        ]
       },
       {
         "id": "referanslar",
@@ -445,7 +451,10 @@
         "girdiler": [
           "cekim"
         ],
-        "onay": "yok"
+        "onay": "yok",
+        "dogrulayicilar": [
+          "take_gorunur"
+        ]
       },
       {
         "id": "dailies",
@@ -477,7 +486,10 @@
         "girdiler": [
           "kurgu"
         ],
-        "onay": "yok"
+        "onay": "yok",
+        "dogrulayicilar": [
+          "kesilemez_an"
+        ]
       },
       {
         "id": "k2",
@@ -544,7 +556,10 @@
           "master"
         ],
         "onay": "yok",
-        "kaynak": "kapi:editorial_gate/teslim_master"
+        "kaynak": "kapi:editorial_gate/teslim_master",
+        "dogrulayicilar": [
+          "master_olcum"
+        ]
       },
       {
         "id": "k3",

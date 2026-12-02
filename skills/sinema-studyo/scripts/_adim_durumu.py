@@ -1,8 +1,10 @@
-"""Omurga A1: tek adim kaydi (workflow.json "omurga") ve durust durum hesabi.
+"""Omurga A1/A2: tek adim kaydi (workflow.json "omurga") ve durust durum hesabi.
 
 Dort durum motorunu (oto.durum_hesapla, _akis.hesapla, dort_kapi_raporu, _uretim_durum kilitleri) tek modelde birlestirir.
 Kurallar: "tamam" yalniz gecti/onayli; kapi bloku veya uyarisi "kaldi"; pilotun otomatik on-onayi yonetmen onayi sayilmaz;
-denetimi (kaynagi) olmayan adim "tanimsiz" kalir ve film bitmis gorunmez. Hicbir dosya yazmaz.
+denetimi (kaynagi) olmayan adim "tanimsiz" kalir ve film bitmis gorunmez. A2: adimin dogrulayicilari
+(_dogrulayici) ciktinin icerigini olcer; dosya var ama icerik yanlissa adim "kaldi" olur ve duzeltme onerisi tasir.
+Hicbir dosya yazmaz.
 """
 import copy
 import json
@@ -10,8 +12,9 @@ from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parent.parent / "workflow.json"
 
-DURUMLAR = ("bekliyor", "sirada", "kaldi", "gecti", "onay_bekliyor", "onayli", "bayat", "tanimsiz")
+DURUMLAR = ("bekliyor", "sirada", "kaldi", "gecti", "onay_bekliyor", "onayli", "bayat", "tanimsiz", "uygulanmaz")
 TAMAM = frozenset({"gecti", "onayli"})
+BITMIS = TAMAM | {"uygulanmaz"}  # uygulanmaz: bu filmde denetlenecek sey yok; akisi tutmaz ama "gecti" de denmez
 URETILMIS = frozenset({"gecti", "onayli", "onay_bekliyor", "kaldi", "bayat"})
 KAYNAK_TURLERI = ("oto", "akis", "kapi", "kilit")
 KAPILAR = ("script_gate", "look_gate", "production_gate", "editorial_gate")
@@ -51,6 +54,10 @@ def _adim_denetle(a, i, sira, kararlar):
         raise ValueError(f"{a['id']}: bilinmeyen kaynak turu: {kaynak}")
     if a.get("onay", "yok") not in ("yok", "yonetmen"):
         raise ValueError(f"{a['id']}: gecersiz onay: {a.get('onay')}")
+    import _dogrulayici
+    for d in a.get("dogrulayicilar") or []:
+        if d not in _dogrulayici.DOGRULAYICILAR:
+            raise ValueError(f"{a['id']}: bilinmeyen dogrulayici: {d}")
 
 
 def dogrula(veri):
@@ -122,6 +129,8 @@ def _ham_durum(a, kaynaklar):
     """(durum|None, neden, dogrulandi). None = henuz uretilmemis."""
     kaynak = a.get("kaynak")
     if not kaynak:
+        if a.get("dogrulayicilar"):
+            return None, "", False
         return "tanimsiz", "Bu adımın denetimi henüz yok; tamam sayılmaz.", False
     tur, _, ad = kaynak.partition(":")
     kayit = (kaynaklar.get(tur) or {}).get(ad)
@@ -135,28 +144,58 @@ def _ham_durum(a, kaynaklar):
     return (*_ham_kilit(kayit), False)
 
 
+def _dogrulama_sonuclari(a, kaynaklar):
+    hazir = kaynaklar.get("dogrulama") or {}
+    bos = {"durum": "eksik", "neden": "", "oneri": None}
+    return [{"ad": d, **{k: (hazir.get(d) or bos).get(k) for k in ("durum", "neden", "oneri")}}
+            for d in a.get("dogrulayicilar") or []]
+
+
+def _dogrulayici_uygula(a, sonuclar, ham, neden, dogrulandi):
+    """Kaynak sonucunu dogrulayicilarla birlestirir -> (durum, neden, dogrulandi, oneri)."""
+    if not sonuclar:
+        return ham, neden, dogrulandi, None
+    kaldi = [r for r in sonuclar if r["durum"] == "kaldi"]
+    if kaldi:
+        return "kaldi", " ".join(r["neden"] for r in kaldi), True, kaldi[0]["oneri"]
+    hata = [r for r in sonuclar if r["durum"] == "hata"]
+    if hata:
+        return "tanimsiz", "Denetim çalışamadı: " + " ".join(r["neden"] for r in hata), False, None
+    durumlar = {r["durum"] for r in sonuclar}
+    notlar = " ".join(r["neden"] for r in sonuclar if r["neden"])
+    if a.get("kaynak"):
+        if ham in TAMAM and durumlar <= {"gecti", "uygulanmaz"}:
+            return ham, " ".join(x for x in (neden, notlar) if x), True, None
+        return ham, neden, dogrulandi, None
+    if "eksik" in durumlar:
+        return None, "", False, None
+    return ("uygulanmaz" if durumlar == {"uygulanmaz"} else "gecti"), notlar, True, None
+
+
 # ---------------------------------------------------------------- birlestirme
 
 def _adim_sonucu(a, kaynaklar, durumlar, gecilebilir):
     """gecilebilir: tamam olan ya da girdileri hazir olan tanimsiz adimlar (zincir denetimsiz adimdan atlamaz)."""
-    ham, neden, dogrulandi = _ham_durum(a, kaynaklar)
+    sonuclar = _dogrulama_sonuclari(a, kaynaklar)
+    ham, neden, dogrulandi, oneri = _dogrulayici_uygula(a, sonuclar, *_ham_durum(a, kaynaklar))
     girdiler_hazir = all(g in gecilebilir for g in a.get("girdiler") or [])
     if ham == "tanimsiz":
         durum = ham
     elif ham is None:
         durum = ("onay_bekliyor" if a.get("tur") == "karar" else "sirada") if girdiler_hazir else "bekliyor"
-    elif not girdiler_hazir and (ham not in TAMAM or a["kaynak"].startswith("kapi:")):
-        durum, neden, dogrulandi = "bekliyor", "", False  # girdisi olmayan kapi sonucu anlamsiz
+    elif not girdiler_hazir and (ham not in TAMAM or (a.get("kaynak") or "kapi:").startswith("kapi:")):
+        durum, neden, dogrulandi, oneri = "bekliyor", "", False, None  # girdisi olmayan denetim sonucu anlamsiz
     else:
         durum = ham
     if durum == "onay_bekliyor" and not neden:
         neden = "Yönetmen kararı bekleniyor."
     karar = a.get("karar")
     sira_disi = bool(karar) and durum in URETILMIS and durumlar.get(karar) not in TAMAM
-    if durum in TAMAM or (durum == "tanimsiz" and girdiler_hazir):
+    if durum in BITMIS or (durum == "tanimsiz" and girdiler_hazir):
         gecilebilir.add(a["id"])
     return {"id": a["id"], "ad": a["ad"], "no": a.get("no"), "ekran": a.get("ekran"), "tur": a.get("tur", "adim"),
-            "durum": durum, "neden": neden, "karar": karar, "dogrulandi": dogrulandi, "sira_disi": sira_disi}
+            "durum": durum, "neden": neden, "karar": karar, "dogrulandi": dogrulandi, "sira_disi": sira_disi,
+            "oneri": oneri, "dogrulayicilar": sonuclar}
 
 
 def _kosu(adimlar, siradaki):
@@ -166,7 +205,7 @@ def _kosu(adimlar, siradaki):
     bas = ids.index(siradaki)
     hedef = next((a["id"] for a in adimlar[bas:] if a["tur"] == "karar"), None)
     son = ids.index(hedef) + 1 if hedef else len(adimlar)
-    kalan = sum(1 for a in adimlar[bas:son] if a["durum"] not in TAMAM)
+    kalan = sum(1 for a in adimlar[bas:son] if a["durum"] not in BITMIS)
     return {"hedef_karar": hedef, "kalan": kalan}
 
 
@@ -194,7 +233,7 @@ def birlestir(tan, kaynaklar):
         durumlar[a["id"]] = sonuc["durum"]
         adimlar.append(sonuc)
     siradaki = next((a["id"] for a in adimlar if a["id"] not in gecilebilir and a["durum"] != "tanimsiz"), None)
-    bitti = all(a["durum"] in TAMAM for a in adimlar)
+    bitti = all(a["durum"] in BITMIS for a in adimlar)
     return {"kararlar": tan["kararlar"], "adimlar": adimlar, "siradaki": siradaki,
             "kosu": _kosu(adimlar, siradaki), "bitti": bitti, "ozet": _ozet(adimlar, siradaki, bitti)}
 
@@ -223,7 +262,14 @@ def _kilit_kaynagi(film):
     return {k: r.get(k) or {} for k in ("kilit_1", "kilit_2")}
 
 
-_OKUYUCULAR = {"oto": _oto_kaynagi, "akis": _akis_kaynagi, "kapi": _kapi_kaynagi, "kilit": _kilit_kaynagi}
+def _dogrulama_kaynagi(film):
+    import _dogrulayici
+    adlar = list(dict.fromkeys(d for a in tanim()["adimlar"] for d in a.get("dogrulayicilar") or []))
+    return _dogrulayici.calistir(film, adlar)
+
+
+_OKUYUCULAR = {"oto": _oto_kaynagi, "akis": _akis_kaynagi, "kapi": _kapi_kaynagi, "kilit": _kilit_kaynagi,
+               "dogrulama": _dogrulama_kaynagi}
 
 
 def kaynaklari_oku(film):
