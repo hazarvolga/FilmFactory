@@ -290,7 +290,12 @@
 /* hazırlık/kapı adımlarının orta kolonu: alt sekmeler, müzik sırası, kapı durumu */
 .akis-baslik-alt { font-weight: 400; color: var(--as-muted); }
 .akis-hazirlik-orta { min-width: 0; }
-.akis-altsekmeler { display: flex; flex-wrap: wrap; gap: 0; margin: 0 0 12px; border-bottom: 1px solid var(--as-line2); }
+.akis-altsekmeler-satir {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 0 0 12px; border-bottom: 1px solid var(--as-line2);
+}
+.akis-altsekmeler { display: flex; flex-wrap: wrap; gap: 0; }
+.akis-altsekmeler-sag { display: flex; align-items: center; gap: 8px; margin-left: auto; padding-bottom: 4px; }
 .akis-altsekme {
   font: inherit; font-size: 14px; color: var(--as-muted); background: transparent; border: 0; border-bottom: 2px solid transparent;
   padding: 5px 12px; margin-bottom: -1px; cursor: pointer;

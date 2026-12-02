@@ -156,7 +156,7 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
   return (
     <section className="panel story-panel-r">
       <div className="panel-title">
-        <span>Hikâye</span>
+        <span>Brief</span>
         <span className="actions-row" style={{ gap: 6 }}>
           {isAutoApproved && <span className="cast-chip oto-badge">Otomatik Onay</span>}
           {tab !== 'anlatim' && (

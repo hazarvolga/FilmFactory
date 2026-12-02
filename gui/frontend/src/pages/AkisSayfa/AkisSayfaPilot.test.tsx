@@ -128,7 +128,7 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     ac();
     await screen.findByTestId('pilot');
     await userEvent.click(screen.getByRole('button', { name: 'git-brief' }));
-    await waitFor(() => expect(seciliAd()).toContain('Ad anlatim'));
+    await waitFor(() => expect(seciliAd()).toContain('2 Senaryo · Brief'));
   });
 
   it('onNavigateStage("brief"): şimdi brief adımıysa o; hepsi yapıldıysa ilk brief adımı', async () => {
@@ -138,7 +138,7 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await screen.findByTestId('pilot');
     await userEvent.click(screen.getByRole('button', { name: 'git-storyboard' }));
     await userEvent.click(screen.getByRole('button', { name: 'git-brief' }));
-    await waitFor(() => expect(seciliAd()).toContain('Ad anlatim'));
+    await waitFor(() => expect(seciliAd()).toContain('2 Senaryo · Brief'));
     unmount();
     simdi = null;
     durumlar = { temel: 'yapildi', anlatim: 'yapildi', kurallar: 'yapildi', kimlik: 'yapildi' };
@@ -196,7 +196,7 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await screen.findByTestId('pilot');
     const eski = pilotProplari[0].onNavigateStage as (s: string) => void;
     await userEvent.click(screen.getByRole('button', { name: 'git-brief' }));
-    await waitFor(() => expect(seciliAd()).toContain('Ad anlatim'));
+    await waitFor(() => expect(seciliAd()).toContain('2 Senaryo · Brief'));
     expect(new Set(pilotProplari.map((p) => p.onNavigateStage)).size).toBe(1);
     // Veri değişir: anlatim yapıldı, hiçbir brief adımı kalmadı; doğru hedef ilk brief adımı (temel) olur.
     durumlar = { anlatim: 'yapildi' };

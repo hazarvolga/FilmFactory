@@ -29,7 +29,7 @@ type Tanim = Omit<Adim13, 'altlar' | 'varsayilanAlt' | 'bolgeAlti' | 'sekansAlti
 
 export const ADIM13_TANIMI: ReadonlyArray<Tanim> = [
   // Brief: Bölge ve lisans (bolgeAlti, ilk sekme) + Temel bilgiler. Anlatım hikâye zincirinin ilk halkasıdır: Senaryo'da.
-  { id: 'brief', no: 1, ad: 'Brief', faz: 'gelistirme', kapi: false, altAdaylar: ['temel'] },
+  { id: 'brief', no: 1, ad: 'Başlangıç', faz: 'gelistirme', kapi: false, altAdaylar: ['temel'] },
   { id: 'senaryo', no: 2, ad: 'Senaryo', faz: 'gelistirme', kapi: false, altAdaylar: ['anlatim', 'sahneler', 'senaryo'] },
   { id: 'look', no: 3, ad: 'Look', faz: 'on_produksiyon', kapi: false, altAdaylar: ['gorsel_kurallar'] },
   { id: 'sureklilik', no: 4, ad: 'Süreklilik', faz: 'on_produksiyon', kapi: false, altAdaylar: ['kimlikler', 'gorsel_kimlik'] },
@@ -111,7 +111,7 @@ export function adim13Etiketi(a: Pick<Adim13, 'id' | 'no' | 'ad' | 'kapi'>): str
  * Alt sekmenin ekrandaki adı: sunucudaki `sahneler` adımı sinopsisi yazar ve onaylatır, bu yüzden Senaryo adımında
  * "Sinopsis" görünür. Kimlik ve adres değişmez.
  */
-const ALT_ETIKETI: Record<string, string> = { sahneler: 'Sinopsis' };
+const ALT_ETIKETI: Record<string, string> = { sahneler: 'Sinopsis', anlatim: 'Brief' };
 const ALT_ACIKLAMASI: Record<string, string> = { sahneler: 'Anlatımdan yazılan kısa özet; onayınızdan sonra sahneler ona dayanır.' };
 export const altEtiketi = (id: string, ad: string): string => ALT_ETIKETI[id] ?? ad;
 export const altAciklamasi = (id: string | null): string | null => (id !== null ? ALT_ACIKLAMASI[id] ?? null : null);

@@ -119,6 +119,11 @@ export function CalismaAlani(p: Props) {
       onKirli={p.onKirli} onPilotChanged={p.onPilotChanged} onSaved={p.onSaved} onOnaylandi={p.onOnaylandi} onYenile={p.onYenile}
       onAracaGit={p.onAracaGit} notRef={notRef} onDurumOku={p.onDurumOku} />
   );
+  const eylemTanimi = tanim
+    ? (secim.adim.id === 'brief' && secim.alt !== BOLGE_ALTI && hazirlik?.ozet && !tanim.eylem.neden
+      ? { ...tanim.eylem, neden: hazirlik.ozet }
+      : tanim.eylem)
+    : null;
   return (
     <DevamKaydiBaglami.Provider value={devamKaydi}>
     <main className="akis-calisma">
@@ -126,7 +131,7 @@ export function CalismaAlani(p: Props) {
         <UcKolon basliga={uretim === null} solVeri={tanim?.sol} sagVeri={tanim?.sag} adimAd={secim.adim.ad} sonrakiAd={p.hedefler.sonraki?.ad ?? null} orta={orta}
           sol={tanim && <KolonListesi icerik={tanim.sol} onAdim={p.onSec} />}
           sag={tanim && <KolonListesi icerik={tanim.sag} onAdim={p.onSec} />}
-          eylem={tanim && <AdimEylemi tanim={tanim.eylem} geri={p.hedefler.onceki} donus={p.hedefler.donus} onSec={p.onSec}
+          eylem={eylemTanimi && <AdimEylemi tanim={eylemTanimi} geri={p.hedefler.onceki} donus={p.hedefler.donus} onSec={p.onSec}
             onOnayOdak={odakla} ana={p.hedefler.ana} onDevamOncesi={() => devamKaydi.current?.() ?? null} />} />
       </div>
       {uretim && (

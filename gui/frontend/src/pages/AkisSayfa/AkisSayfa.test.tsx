@@ -127,9 +127,9 @@ describe('Akış tek sayfa kabuğu', () => {
   it('yapıldı adımında görünür yazı yok ama durum ekran okuyucuya söylenir (Brief: iki alt adım yapıldı → tamam)', async () => {
     stub();
     render(<AkisSayfaGorunumu slug="f" />);
-    const brief = within(await menu()).getByRole('button', { name: /^1 Brief/ });
+    const brief = within(await menu()).getByRole('button', { name: /^1 Başlangıç/ });
     expect(brief).toHaveClass('s13-onayli');
-    expect(brief).toHaveAccessibleName('1 Brief, tamam');
+    expect(brief).toHaveAccessibleName('1 Başlangıç, tamam');
     expect(brief).not.toHaveTextContent(/tamam/);
   });
 
@@ -203,7 +203,11 @@ describe('Akış tek sayfa kabuğu', () => {
     const f = stub((_u, init) => ({ govde: init?.method === 'PUT' ? SAYFA : acik }));
     render(<AkisSayfaGorunumu slug="f" />);
     await git('Senaryo');
-    await userEvent.click(await screen.findByRole('button', { name: 'Kilidi geri kapat' }));
+    const kilitDugme = await screen.findByRole('button', { name: 'Kilidi geri kapat' });
+    // Çok altlı adımda "Kilidi geri kapat" üst sekme satırının sağındadır (durum şeridinde yinelenmez).
+    expect(kilitDugme.closest('.akis-altsekmeler-sag')).not.toBeNull();
+    expect(document.querySelector('.akis-serit.s-sirada')).toBeNull();
+    await userEvent.click(kilitDugme);
     const put = f.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === 'PUT');
     expect(JSON.parse(String((put![1] as RequestInit).body))).toEqual({ adim: 'senaryo', acik: false, neden: 'Kilit geri kapatıldı' });
     expect(screen.queryByRole('button', { name: 'Kilidi geri kapat' })).toBeNull();
@@ -215,7 +219,11 @@ describe('Akış tek sayfa kabuğu', () => {
     stub((_u, init) => (init?.method === 'PUT' ? { ok: false, govde: { detail: 'kapatılamadı' } } : { govde: acik }));
     render(<AkisSayfaGorunumu slug="f" />);
     await git('Senaryo');
-    await userEvent.click(await screen.findByRole('button', { name: 'Kilidi geri kapat' }));
+    const kilitDugme = await screen.findByRole('button', { name: 'Kilidi geri kapat' });
+    // Çok altlı adımda "Kilidi geri kapat" üst sekme satırının sağındadır (durum şeridinde yinelenmez).
+    expect(kilitDugme.closest('.akis-altsekmeler-sag')).not.toBeNull();
+    expect(document.querySelector('.akis-serit.s-sirada')).toBeNull();
+    await userEvent.click(kilitDugme);
     expect(await screen.findByRole('alert')).toHaveTextContent('kapatılamadı');
   });
 
@@ -292,8 +300,8 @@ describe('Akış tek sayfa kabuğu', () => {
     const g = sinopsisTaslagi();
     render(<AkisSayfaGorunumu slug="f" />);
     await git('Sahneler');
-    await userEvent.click(screen.getByRole('tab', { name: 'Anlatım' }));
-    expect(screen.getByRole('tab', { name: 'Anlatım' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('tab', { name: 'Brief' }));
+    expect(screen.getByRole('tab', { name: 'Brief' })).toHaveAttribute('aria-selected', 'true');
     const once = g.mock.calls.length;
     await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onaya git → 3 Look' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Sinopsis' })).toHaveAttribute('aria-selected', 'true'));
@@ -773,7 +781,7 @@ describe('Canlı yenileme ve "Durum değişti" şeridi', () => {
       await userEvent.type(screen.getByLabelText(/Kilidi açma gerekçesi/), 'deneme');
       await userEvent.click(screen.getByRole('button', { name: 'Gerekçeyle aç' }));
       rerender(<AkisSayfaGorunumu slug="g" />);
-      await adimaGit(/^1 Brief/);
+      await adimaGit(/^1 Başlangıç/);
       expect(screen.getByRole('tab', { name: 'G temeli' })).toBeInTheDocument();
       await act(async () => { birak(); });
       await ilerle();
@@ -948,7 +956,7 @@ describe('Son inceleme dalgası', () => {
       await userEvent.type(await screen.findByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ }), 'x');
       await userEvent.click(devam());
       await waitFor(() => expect(devam()).toBeEnabled());
-      expect(seciliAdim()).toMatch(/^1 Brief/);
+      expect(seciliAdim()).toMatch(/^1 Başlangıç/);
       expect(container.querySelector('[data-ornek="brief"] [data-testid="gomulu-kaydet"]')).not.toBeNull();
     });
   });
@@ -1596,7 +1604,7 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     expect(aracProplari.BesteciView.length).toBeGreaterThan(once);
   });
 
-  it.each([['anlatim', '2 Senaryo', 'Anlatım'], ['temel', '1 Brief', 'Temel bilgiler']])('"%s" adresi %s + o alt sekme; adres kanonik (yazılmaz)', async (adres, adim, sekme) => {
+  it.each([['anlatim', '2 Senaryo', 'Brief'], ['temel', '1 Başlangıç', 'Temel bilgiler']])('"%s" adresi %s + o alt sekme; adres kanonik (yazılmaz)', async (adres, adim, sekme) => {
     stub();
     const onAdres = vi.fn();
     render(<AkisSayfaGorunumu slug="f" adres={adres} onAdres={onAdres} />);
@@ -1625,7 +1633,7 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
       .toEqual(['Bölge ve lisans', 'Temel bilgiler']);
     await userEvent.click(screen.getByRole('tab', { name: 'Bölge ve lisans' }));
     expect(onAdres).toHaveBeenLastCalledWith('bolge', false);
-    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('1 Brief · Bölge ve lisans');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('1 Başlangıç · Bölge ve lisans');
     // Bölge sekmesi Kapılar adımının sırada şeridini göstermez (yalnız aynı form).
     expect(screen.queryByRole('button', { name: 'Kilidi aç' })).toBeNull();
   });
@@ -1699,7 +1707,7 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Müzik sırası' })).toBeNull();
     await adimaGit(/^2 Senaryo/);
     const sekmeler = within(screen.getByRole('tablist', { name: 'Bu adımın bölümleri' })).getAllByRole('tab').map((t) => t.textContent);
-    expect(sekmeler.slice(0, 3)).toEqual(['Müzik sırası', 'Anlatım', 'Sinopsis']);
+    expect(sekmeler.slice(0, 3)).toEqual(['Müzik sırası', 'Brief', 'Sinopsis']);
     await userEvent.click(screen.getByRole('tab', { name: 'Müzik sırası' }));
     expect(onAdres).toHaveBeenLastCalledWith('muzik', false);
     expect(await screen.findByRole('radiogroup', { name: 'Müzik sırası' })).toBeInTheDocument();
@@ -1919,9 +1927,22 @@ describe('Anlatım kaydı akış verisini tazeler (hızlı Kaydet + Devam gerile
       await waitFor(() => expect(sira).toContain('GET akis-sayfa (sonra)'));
       expect(sira.indexOf('GET akis-sayfa (sonra)')).toBeGreaterThan(sira.indexOf('PUT anlatim'));
       await waitFor(() => expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Yapıldı · adım 2/13'));
-      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('2 Senaryo · Anlatım');
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('2 Senaryo · Brief');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('1 Başlangıç > Temel bilgiler adımında eksik alan özeti üstte değil alt eylem düğmesinin yanında görünür', async () => {
+    const eksik = {
+      ...SAYFA,
+      simdi: 'temel',
+      adimlar: SAYFA.adimlar.map((a) => (a.id === 'temel' ? { ...a, durum: 'bekleniyor', ozet: 'Eksik: amaç, süre, platform' } : a)),
+    };
+    stub(() => ({ govde: eksik }));
+    render(<AkisSayfaGorunumu slug="f" adres="temel" />);
+    await screen.findByRole('tab', { name: 'Temel bilgiler' });
+    expect(document.querySelector('#akis-orta-brief > p.akis-ozet')).toBeNull();
+    expect(within(screen.getByTestId('akis-adim-eylemi')).getByRole('note')).toHaveTextContent('Eksik: amaç, süre, platform');
   });
 });

@@ -7,7 +7,7 @@ export const seritAl = () => screen.getByRole('navigation', { name: 'Üretim ad�
 
 /** Eski 16 adımın adı → şerit öğesi (+ gerekiyorsa orta kolondaki alt sekme). */
 const YER: Record<string, [RegExp, string?]> = {
-  'Temel bilgiler': [/^1 Brief/, 'Temel bilgiler'], Anlatım: [/^1 Brief/, 'Anlatım'],
+  'Temel bilgiler': [/^1 Başlangıç/, 'Temel bilgiler'], Anlatım: [/^2 Senaryo/, 'Brief'],
   'Ton ve stil': [/^3 Look/], Sahneler: [/^2 Senaryo/, 'Sahneler'], Senaryo: [/^2 Senaryo/, 'Senaryo'],
   'Kadro ve mekânlar': [/^4 Süreklilik/, 'Kadro ve mekânlar'], 'Önizleme ve kilit': [/^4 Süreklilik/, 'Önizleme ve kilit'],
   Kapılar: [/^K1 /], 'Niyet & Storyboard': [/^5 Storyboard/], Animatik: [/^6 Animatik/], Skor: [/^10 Skor/],

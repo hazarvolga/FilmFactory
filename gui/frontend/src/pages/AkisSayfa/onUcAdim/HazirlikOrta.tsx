@@ -42,14 +42,15 @@ export interface HazirlikOrtaProps {
   onDurumOku?: () => void;
 }
 
-type SeritProps = Pick<HazirlikOrtaProps, 'onKilitKapat' | 'onYenile'> & { adim: SayfaAdim; kapida: boolean };
+type SeritProps = Pick<HazirlikOrtaProps, 'onKilitKapat' | 'onYenile'> & { adim: SayfaAdim; kapida: boolean; kilitSekmede?: boolean };
 
 const KAPI_KAPAMA = 'Kapılar adımının sırasını geri kapat';
 
-function DurumSeridi({ adim, onKilitKapat, onYenile, kapida }: SeritProps) {
+function DurumSeridi({ adim, onKilitKapat, onYenile, kapida, kilitSekmede }: SeritProps) {
   const kapat = <KilitKapat key={`k-${adim.id}`} adim={adim} onKapat={onKilitKapat} onYenile={onYenile} etiket={kapida ? KAPI_KAPAMA : undefined} />;
   // "Bu adım sırada bekliyor" bilgisi ve "Kilidi aç" başlık satırındadır (BaslikKilit); burada yalnız açık kilidin geri kapatılması kalır.
-  if (adim.durum === 'sirada') return adim.kilit === 'acik' && !adim.sert_kapi ? <div className="akis-serit s-sirada">{kapat}</div> : null;
+  // Çok altlı adımlarda düğme üst sekme satırının sağına taşınır (`kilitSekmede`).
+  if (adim.durum === 'sirada') return !kilitSekmede && adim.kilit === 'acik' && !adim.sert_kapi ? <div className="akis-serit s-sirada">{kapat}</div> : null;
   if (adim.durum === 'eskimis') {
     return <div className="akis-serit s-eskimis"><p><b>Eskimiş:</b> bu adımın çıktısı, sonradan değişen bir üst adıma dayanıyor. Gözden geçirin.</p>{kapat}</div>;
   }
@@ -71,10 +72,15 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
   const panelId = adim13 ? `akis-orta-${adim13.id}` : undefined;
   // Look: yönetmen kararı (özet + onay kutusu) sekmelerin sağında dar, yapışkan tek sütun. Gömülü araç aynı yerde kalır.
   const yanOnay = adim13?.id === 'look' && adim !== null && !bolge && onayGerekli(adim);
+  const altSekmeVar = Boolean(adim13 && p.altlar.length > 1 && p.alt);
+  const kilitSekmede = Boolean(altSekmeVar && adim && !bolge && adim.durum === 'sirada' && adim.kilit === 'acik' && !adim.sert_kapi);
+  const sekmeSag = kilitSekmede && adim ? (
+    <KilitKapat key={`k-${adim.id}`} adim={adim} onKapat={p.onKilitKapat} onYenile={p.onYenile} etiket={kapi !== null ? KAPI_KAPAMA : undefined} />
+  ) : null;
   return (
     <YanPanelHedefi.Provider value={yanOnay ? yanHedef : null}>
     <div className={`akis-hazirlik-orta${yanOnay ? ' yan-onay' : ''}`} id={panelId}>
-      {adim13 && p.altlar.length > 1 && p.alt && <AltSekmeler altlar={p.altlar} seciliAlt={p.alt} onSec={p.onAltSec} panelId={panelId} />}
+      {altSekmeVar && p.alt && <AltSekmeler altlar={p.altlar} seciliAlt={p.alt} onSec={p.onAltSec} panelId={panelId} sag={sekmeSag} />}
       {/* Her bölüm kendi hata sınırında: biri çökerse diğerleri ve gömülü araç (aynı konumda, yeniden bağlanmaz) kullanılır. */}
       {p.alt === MUZIK_ALTI && (
         <AkisHataSiniri baslik="Müzik sırası" sifirla={p.ud}>
@@ -90,7 +96,7 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
       )}
       {adim && !bolge && (
         <AkisHataSiniri baslik="Durum şeridi" sifirla={adim}>
-          <DurumSeridi adim={adim} onKilitKapat={p.onKilitKapat} onYenile={p.onYenile} kapida={kapi !== null} />
+          <DurumSeridi adim={adim} onKilitKapat={p.onKilitKapat} onYenile={p.onYenile} kapida={kapi !== null} kilitSekmede={kilitSekmede} />
         </AkisHataSiniri>
       )}
       {p.alt === SEKANS_ALTI && (
@@ -105,7 +111,7 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
           {/* Gömülü aracın "Brief'ten öneri" bölümü buraya taşınır (portal). */}
           <div className="akis-yan-onay-ek" ref={setYanHedef} />
         </aside>
-      ) : adim?.ozet && !bolge && <p className="akis-ozet">{adim.ozet}</p>}
+      ) : adim?.ozet && !bolge && adim13?.id !== 'brief' && <p className="akis-ozet">{adim.ozet}</p>}
       {!yanOnay && adim && !bolge && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={p.slug} adim={adim} simdi={p.simdi} kirli={etkinKirli}
         onOnaylandi={p.onOnaylandi} onYenile={p.onYenile} notRef={p.notRef} />}
       {/* key yok: gizli bağlı BriefView örnekleri adım değişince yeniden bağlanmaz; hata yalnız `sifirla` ile temizlenir. */}

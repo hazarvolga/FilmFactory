@@ -81,7 +81,7 @@ describe('Adres → adım seçimi', () => {
   it('eski hazırlık sekmesi (brief) eşleşen adımı açar ve adresi o adımın kimliğine çevirir', async () => {
     const { onAdres } = ciz('brief');
     await menu();
-    await waitFor(() => expect(seciliAd()).toMatch(/^1 Brief · Ad temel/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^1 Başlangıç · Ad temel/));
     expect(onAdres).toHaveBeenCalledWith('temel', true);
   });
 });
@@ -135,7 +135,7 @@ describe('Adım seçimi → adres', () => {
     expect(onAdres).toHaveBeenLastCalledWith('bolge', false);
     expect(screen.getByLabelText('taslak-brief')).toHaveValue('yarım');
     adresle('anlatim');
-    await waitFor(() => expect(seciliAd()).toMatch(/Ad anlatim/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^2 Senaryo · Brief/));
     expect(screen.getByLabelText('taslak-brief')).toHaveValue('yarım');
     await adimaGit(/^K1 /);
     expect(onAdres).toHaveBeenLastCalledWith('kilit-1', false);

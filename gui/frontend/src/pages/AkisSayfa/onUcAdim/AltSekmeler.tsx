@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 interface Props {
   altlar: ReadonlyArray<{ id: string; ad: string }>;
@@ -6,10 +6,12 @@ interface Props {
   onSec: (altId: string) => void;
   /** Sekmelerin denetlediği panel (orta kolonun aracı). */
   panelId?: string;
+  /** Sekme satırının en sağında gösterilen ek eylem (örn. Kilidi geri kapat). */
+  sag?: ReactNode;
 }
 
 /** Çok altlı adımın orta kolon sekmeleri (`role="tablist"`); ←/→ Home/End sekme değiştirir. Yalnız seçim yapar. */
-export function AltSekmeler({ altlar, seciliAlt, onSec, panelId }: Props) {
+export function AltSekmeler({ altlar, seciliAlt, onSec, panelId, sag }: Props) {
   const kok = useRef<HTMLDivElement>(null);
   const tus = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = altlar.findIndex((a) => a.id === seciliAlt);
@@ -20,14 +22,17 @@ export function AltSekmeler({ altlar, seciliAlt, onSec, panelId }: Props) {
     requestAnimationFrame(() => kok.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[j]?.focus());
   };
   return (
-    <div className="akis-altsekmeler" role="tablist" aria-label="Bu adımın bölümleri" ref={kok} onKeyDown={tus}>
-      {altlar.map((a) => {
-        const secili = a.id === seciliAlt;
-        return (
-          <button key={a.id} type="button" role="tab" className="akis-altsekme" aria-selected={secili} aria-controls={panelId}
-            tabIndex={secili ? 0 : -1} onClick={() => onSec(a.id)}>{a.ad}</button>
-        );
-      })}
+    <div className="akis-altsekmeler-satir">
+      <div className="akis-altsekmeler" role="tablist" aria-label="Bu adımın bölümleri" ref={kok} onKeyDown={tus}>
+        {altlar.map((a) => {
+          const secili = a.id === seciliAlt;
+          return (
+            <button key={a.id} type="button" role="tab" className="akis-altsekme" aria-selected={secili} aria-controls={panelId}
+              tabIndex={secili ? 0 : -1} onClick={() => onSec(a.id)}>{a.ad}</button>
+          );
+        })}
+      </div>
+      {sag && <div className="akis-altsekmeler-sag">{sag}</div>}
     </div>
   );
 }

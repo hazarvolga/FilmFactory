@@ -109,7 +109,7 @@ describe('Akış tek sayfa: çöken ekran sayfayı karartmaz', () => {
     expect(uyari).toHaveTextContent('Bu adımın ekranı açılamadı: brief patladı');
     expect(within(uyari).queryByRole('link')).toBeNull();
     bayrak.briefBozuk = false;
-    await adimaGit(/^1 Brief/);
+    await adimaGit(/^1 Başlangıç/);
     expect(await screen.findByTestId('arac-BriefView')).toBeInTheDocument();
     expect(screen.queryByText(/açılamadı/)).toBeNull();
   });

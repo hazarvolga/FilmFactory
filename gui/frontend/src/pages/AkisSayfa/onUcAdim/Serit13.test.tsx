@@ -27,7 +27,7 @@ describe('Serit13', () => {
     expect(k1).toHaveAttribute('title', 'Pilot durak 1');
     expect(within(nav).getByRole('button', { name: /^K2 Picture lock/ })).toHaveAttribute('title', 'Pilot durak 2');
     const sira = dugmeler.map((d) => d.getAttribute('aria-label')?.split(',')[0]);
-    expect(sira).toEqual(['1 Brief', '2 Senaryo', '3 Look', '4 Süreklilik', '5 Storyboard', '6 Animatik', 'K1 Ön prodüksiyon onayı',
+    expect(sira).toEqual(['1 Başlangıç', '2 Senaryo', '3 Look', '4 Süreklilik', '5 Storyboard', '6 Animatik', 'K1 Ön prodüksiyon onayı',
       '7 Çekim', '8 Dailies', '9 Kurgu', 'K2 Picture lock', '10 Skor', '11 Ses & miks', '12 Master', '13 Teslim']);
   });
 
@@ -61,9 +61,9 @@ describe('Serit13', () => {
     const dugme = within(grup).getByRole('button');
     expect(dugme).toHaveAttribute('aria-expanded', 'false');
     expect(dugme).toHaveTextContent('Geliştirme ✓ 2/2');
-    expect(within(nav).queryByRole('button', { name: /^1 Brief/ })).toBeNull();
+    expect(within(nav).queryByRole('button', { name: /^1 Başlangıç/ })).toBeNull();
     await userEvent.click(dugme);
-    expect(within(nav).getByRole('button', { name: /^1 Brief/ })).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: /^1 Başlangıç/ })).toBeInTheDocument();
     expect(within(nav).getByRole('button', { name: /^2 Senaryo/ })).toBeInTheDocument();
   });
 
@@ -72,14 +72,14 @@ describe('Serit13', () => {
     const dugme = within(within(nav).getByRole('group', { name: 'Geliştirme' })).getByRole('button');
     dugme.focus();
     await userEvent.keyboard('{Enter}');
-    const brief = within(nav).getByRole('button', { name: /^1 Brief/ });
+    const brief = within(nav).getByRole('button', { name: /^1 Başlangıç/ });
     expect(brief).toHaveFocus();
     expect(brief).toHaveAttribute('tabindex', '0');
   });
 
   it('seçili adımı içeren faz hep açıktır', () => {
     const { nav } = ciz('brief', {}, HEPSI);
-    expect(within(nav).getByRole('button', { name: /^1 Brief/ })).toHaveAttribute('aria-current', 'step');
+    expect(within(nav).getByRole('button', { name: /^1 Başlangıç/ })).toHaveAttribute('aria-current', 'step');
   });
 
   it('roving tabindex: yalnız seçili öğe sekme durağı; ArrowRight odağı K1\'e de taşır; Home/End uçlar', async () => {
@@ -94,7 +94,7 @@ describe('Serit13', () => {
     await userEvent.keyboard('{End}');
     expect(document.activeElement).toBe(within(nav).getByRole('button', { name: /^13 Teslim/ }));
     await userEvent.keyboard('{Home}');
-    expect(document.activeElement).toBe(within(nav).getByRole('button', { name: /^1 Brief/ }));
+    expect(document.activeElement).toBe(within(nav).getByRole('button', { name: /^1 Başlangıç/ }));
   });
 
   it('seçili öğe değişince görünür alana kaydırılır; scrollIntoView yoksa çökmez', () => {
