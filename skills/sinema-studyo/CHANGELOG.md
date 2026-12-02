@@ -1,5 +1,21 @@
 # Değişiklikler
 
+## 2.10.0 (2026-12-02)
+
+Blender departmanı skill'e bağlandı. Kod 29-30.11.2026'da gelmişti (`blender_kopru.py`, `_blender_sahne_kur.py`,
+`_blender_kamera.py`, `_blender_floorplan.py`, `_polyhaven.py`, GUI `routes/blender.py`) ama SKILL.md onu hiç anmıyordu;
+ajanlar departmanı bulamıyordu.
+
+- **Yeni `references/blender-sahne.md`:** komut tablosu, iki katman (Master Set / plan sahnesi) ve sahiplik, kamera sözlüğü
+  (size/angle/move → mesafe, yükseklik, hareket; tanınmayan hareketin `static-shot`a düşmesi), lens kilidi, motive ışık ve
+  HDRI hakları, Yöntem B (blockout → FLUX ilk/son kare → H3 FLF2V), `.glb` döngüsü, onay ve güvenlik kuralları, aşama yerleşimi.
+- **SKILL.md:** sürüm alanı; açıklamaya Blender tetikleyicileri; departman satırı; Aşama 2 (Master Set onayı) ve Aşama 4
+  (Blender keyframe); motor seçimi tablosuna iki satır; ölçülmüş Blender süreleri; kırmızı çizgilere Blender kuralları.
+- Bilinen açık (kodda, bu sürümde değişmedi): `blender set-kur` var olan master set'in üstüne korumasız yazar. Şimdilik
+  koruma yalnız skill kuralıdır (sor, yedekle).
+- **Kod tabanı:** repo `main` (`f18aabe`, 02.12.2026). Bu sürüm 2.9.0 sonrası gelen kodu da içerir: `_kod_dogrula` (görsel ve
+  temporal flicker kapısı), `_kod_oneri` (Story-to-Motion önerileri), `_kod_manifest`, `_kod_asset_sunucu` (yerel GLB akışı).
+
 ## 2.9.0 (2026-11-26)
 
 H3 çekiminde var olan seçenekler arayüze açıldı; adım ön ayarı eklendi.

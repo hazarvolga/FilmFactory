@@ -1,6 +1,7 @@
 ---
 name: sinema-studyo
-description: Yerel AI film stüdyosu (Apple Silicon). Kısa film, reklam, fragman, müzik klibi, belgesel veya çok planlı AI video için brief, senaryo, storyboard, süreklilik, MiniMax H3 ve diğer motorlarla çekim, kurgu (DaVinci FCPXML/EDL), renk (.cube LUT), film müziği bestesi (ACE-Step; cue sheet, leitmotif, tempo haritası, hit point), seslendirme (Chatterbox, Kokoro, Google TTS), dudak senkronu, miks (LUFS, stem), jenerik, AI etiketi, 4K teslim, lisans raporu, dublaj ve altyazı, sosyal medya kesimleri (9:16), afiş ve basın kiti, inceleme notları, gece GPU kuyruğu ve proje arşivi. Use when the user says film yapalım, kısa film, reklam filmi, müzik klibi, senaryo, storyboard, keyframe, süreklilik, H3, kurgu, DaVinci, color grade, film müziği, soundtrack, besteci, score, cue, ACE-Step, seslendirme, TTS, dublaj, altyazı, lip sync, miks, LUFS, jenerik, teslim, reels, dikey video, afiş, poster, basın kiti, festival, inceleme notu, gece kuyruğu, arşiv, or when a folder has a STATE.md written by sinema-studyo.
+version: 2.10.0
+description: Yerel AI film stüdyosu (Apple Silicon). Kısa film, reklam, fragman, müzik klibi, belgesel veya çok planlı AI video için brief, senaryo, storyboard, süreklilik, Blender 3B set ve plan sahnesi (kamera, ışık, mekân referansı, blockout keyframe), MiniMax H3 ve diğer motorlarla çekim, kurgu (DaVinci FCPXML/EDL), renk (.cube LUT), film müziği bestesi (ACE-Step; cue sheet, leitmotif, tempo haritası, hit point), seslendirme (Chatterbox, Kokoro, Google TTS), dudak senkronu, miks (LUFS, stem), jenerik, AI etiketi, 4K teslim, lisans raporu, dublaj ve altyazı, sosyal medya kesimleri (9:16), afiş ve basın kiti, inceleme notları, gece GPU kuyruğu ve proje arşivi. Use when the user says film yapalım, kısa film, reklam filmi, müzik klibi, senaryo, storyboard, keyframe, süreklilik, Blender, 3B set, blockout, floorplan, previz, H3, kurgu, DaVinci, color grade, film müziği, soundtrack, besteci, score, cue, ACE-Step, seslendirme, TTS, dublaj, altyazı, lip sync, miks, LUFS, jenerik, teslim, reels, dikey video, afiş, poster, basın kiti, festival, inceleme notu, gece kuyruğu, arşiv, or when a folder has a STATE.md written by sinema-studyo.
 license: Proprietary (Non-Commercial Evaluation & Testing Only - All Rights Reserved)
 ---
 
@@ -60,6 +61,7 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 | **Kamera hareketi kataloğu:** 92 hareket, 8 kategori; kısa İngilizce istem, ne zaman, modelin bozduğu yer, H3 uyumu (salt okunur) | `kamera liste|ara|goster [--json]` | `references/kamera-hareketleri.json`, `scripts/_kamera.py` |
 | **Görsel masası:** karakter kartı, mekân plakası, nesne/taşıt panosu, ışık plakası, referanstan keyframe, bölgesel düzeltme, detay, ekran bindirme | `gorsel karakter|mekan|nesne|isik|revize|kare-al|foto-ekle|nesne-plan|onayla|kare|duzelt|detay|ekran`; `gorsel kare --hangi baslangic|bitis|ikisi` (kart iki kareli türse ikisi) | `references/sureklilik.md` §6, `references/vfx-kompozit.md` |
 | Previz: storyboard tahtası, animatic | `storyboard tahta|animatic` | `references/kurgu-renk-teslim.md` §1 |
+| **Blender: 3B set ve plan sahnesi** (Master Set, plan `.blend`, kamera/lens, motive ışık, HDRI, floorplan, blockout → FLUX ilk/son kare) | `blender durum|kaynak polyhaven|set-kur|floorplan|sahne-kur|kareler|cekim|ac|glb-al|donanim` | `references/blender-sahne.md` |
 | Kamera: MiniMax H3 kuyruğu | `cekim <film>` | `references/h3-cekim.md` |
 | Kamera: diğer motorlar (LTX, ComfyUI, özel CLI) | `motor liste`, `motor <film> --motor <ad>` | `engines/*.json` |
 | Dailies: pafta, son kare, dikiş | `kare sheet|extract|seam` | `references/sureklilik.md` §4-5 |
@@ -89,9 +91,9 @@ Sıra atlanmaz. Kısa işlerde sıkıştırılabilir ama brief + bölge kapısı
 |---|---|---|---|
 | 0 | Brief | `00_brief/brief.md`, `shotlist.json → territory` | Amaç, süre, platform, **gösterim bölgesi**, dil(ler), ton, müzik yönü, marka izni, GPU bütçesi |
 | 1 | Mimari | `01_bible/` | Hikâye, dünya, karakter kilidi |
-| 2 | Görünüm ve ses dünyası | `05-look-bible.md`, `continuity.json`, `06_ses/score_plan.json` (felsefe + palet + ton) | Görsel kilit ve **skor felsefesi** |
+| 2 | Görünüm ve ses dünyası | `05-look-bible.md`, `continuity.json`, `06_ses/score_plan.json` (felsefe + palet + ton); 3B istenirse Blender Master Set | Görsel kilit, **skor felsefesi**, varsa Master Set onayı |
 | 3 | Senaryo | `02_senaryo/` | Her sahne bir değer değiştiriyor |
-| 4 | Previz | storyboard tahtası, `shotlist.json`, keyframe, animatic | **Storyboard tahtası** (`storyboard tahta`) onaylanmadan çekim yok |
+| 4 | Previz | storyboard tahtası, `shotlist.json`, keyframe (Blender plan sahnesinden `blender kareler` dahil), animatic | **Storyboard tahtası** (`storyboard tahta`) onaylanmadan çekim yok |
 | 5 | Çekim | `04_cekim/` take'ler, paftalar, `take-log.csv` | Kullanıcı her plan için `SECILDI` take belirler |
 | 6 | Kurgu | `05_kurgu/edit.json`, rough MP4, FCPXML/EDL | Picture lock |
 | 7 | Müzik | `06_ses/cue_sheet.json`, tema, cue adayları, `MX_tam.wav` | **Tema onayı**, sonra her cue için `sec` |
@@ -197,6 +199,8 @@ Notaları sen yazarsın, sesi ACE-Step giydirir. Tek parça promptla film müzi�
 | Wan / Hunyuan vb. | `comfyui` (`motor.py`) | Modelin lisansına bak |
 | Tipografi, veri, UI, logo, ürün ekranı | `kod` (HyperFrames veya `bitir card`, opsiyonel harici) | Piksel kontrolü, deterministik |
 | Durağan an, arşiv, harita | `still` (FLUX keyframe + kodla kamera) | Hızlı, tutarlı |
+| Kamera yolu ve mekân geometrisi kritik (uzun yay, vinç, tutarlı set) | Blender plan sahnesi → `blender kareler` (FLUX boyama) → `h3` FLF2V (`--init-img` + `--end-img`) | Standart yol (`blender-sahne.md` §5). Blockout'u H3 `--ref-video`'ya verme |
+| Blokaj/animatic önizleme, bilinçli stilize 3B plan | `blender cekim` (EEVEE; Cycles gerekçeyle) | `--onay` olmadan yalnız süre tahmini |
 | Konuşan yüz | VO + arkadan/siluet/tepki planı; gerekirse `ses dudak` (MuseTalk, yerel) | Bulut yalnız açık istekle |
 
 **Sert kurallar:**
@@ -222,6 +226,9 @@ Notaları sen yazarsın, sesi ACE-Step giydirir. Tek parça promptla film müzi�
 | ACE-Step 1.5 XL Turbo, 30 sn müzik adayı | ilk çağrı ~4,5 sn (model yükleme dahil), sonra ~2 sn [ölçüldü, 27.11.2026] |
 | Stable Audio 3 Small SFX, 3 sn efekt / 10 sn ortam | ilk çağrı ~0,8 sn, sonra ~0,2 sn [ölçüldü, 27.11.2026] |
 | Pilot Durak 2 ses efekti adımı (8-9 efekt, `hikaye sfx-oner` + `medya toplu`) | ~10 sn toplam [ölçüldü, 27.11.2026] |
+| Blender EEVEE blockout, 640×384, 56 kare | ~5 sn [ölçüldü, 30.11.2026] |
+| Blender Cycles, 2 kare, 32 örnek, 320×180 (Metal) | ~165 sn [ölçüldü, 29.11.2026] |
+| Blender blockout → FLUX ilk/son kare → H3 FLF2V, 640×384, 56 kare | ~2 dk 8 sn toplam [ölçüldü, 30.11.2026] |
 | FLUX, MuseTalk | [denenmedi]: ilk çağrıda ölç, STATE.md'ye yaz |
 
 Müzik ve efekt süreleri `medya muzik` / `medya efekt` doğrudan çağrısıyla ölçüldü; `besteci uret` zincirinin
@@ -243,3 +250,6 @@ okuma). VO'yu yönetmen dinlemeden onaylama; gerekirse cümleyi kısalt, noktala
 - Bir ayrıntı için tüm sahneyi yeniden üretme; referanssız keyframe'i "süreklilikli" diye sunma.
 - Sekansı baştan sona tek parça kullanma zorunluluğu yok: kurgu anlardan kurulur.
 - Dublajda orijinal seslendirenin sesini, izni `rights.json → people`'da yoksa klonlama.
+- Onaylı Blender Master Set'i yönetmene sormadan ve yedeklemeden `blender set-kur` ile yeniden kurma; plan `.blend`'ini
+  `--uzerine-yaz` ile ezme (el düzeltmeleri gider). Blender blockout'unu H3 `--ref-video`'ya verme; Blender render'ını
+  yönetmen seçmedikçe final take sayma.
