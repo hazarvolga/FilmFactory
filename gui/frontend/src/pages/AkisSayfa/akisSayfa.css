@@ -347,3 +347,12 @@
 .akis-sekans-no { color: var(--as-muted); text-align: right; }
 .akis-sekans-yer, .akis-sekans-sure { color: var(--as-muted); }
 .akis-sekans-ad, .akis-sekans-yer { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Look: yönetmen kararı sağda dar, yapışkan sütun; içerik solda. Dar ekranda alt alta. */
+@media (min-width: 1100px) {
+  .akis-hazirlik-orta.yan-onay { display: grid; grid-template-columns: minmax(0, 1fr) 340px; column-gap: 16px; row-gap: 0; align-items: start; }
+  .akis-hazirlik-orta.yan-onay > * { grid-column: 1; min-width: 0; }
+  .akis-hazirlik-orta.yan-onay > .akis-yan-onay { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 0; align-self: start; }
+}
+.akis-yan-onay .akis-ozet { margin: 0 0 8px; }
+.akis-yan-onay .akis-onay { margin: 0; }

@@ -67,8 +67,10 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
   const bolge = p.alt === BOLGE_ALTI;
   const kapi = adim13?.kapi ? (adim13.id === 'kilit-2' ? 2 : 1) : null;
   const panelId = adim13 ? `akis-orta-${adim13.id}` : undefined;
+  // Look: yönetmen kararı (özet + onay kutusu) sekmelerin sağında dar, yapışkan tek sütun. Gömülü araç aynı yerde kalır.
+  const yanOnay = adim13?.id === 'look' && adim !== null && !bolge && onayGerekli(adim);
   return (
-    <div className="akis-hazirlik-orta" id={panelId}>
+    <div className={`akis-hazirlik-orta${yanOnay ? ' yan-onay' : ''}`} id={panelId}>
       {adim13 && p.altlar.length > 1 && p.alt && <AltSekmeler altlar={p.altlar} seciliAlt={p.alt} onSec={p.onAltSec} panelId={panelId} />}
       {/* Her bölüm kendi hata sınırında: biri çökerse diğerleri ve gömülü araç (aynı konumda, yeniden bağlanmaz) kullanılır. */}
       {adim13?.id === 'brief' && p.alt === 'temel' && (
@@ -91,8 +93,15 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
       {p.alt === SEKANS_ALTI && (
         <AkisHataSiniri baslik="Sekanslar" sifirla={p.refreshTick}><SekanslarGorunumu slug={p.slug} refreshTick={p.refreshTick} /></AkisHataSiniri>
       )}
-      {adim?.ozet && !bolge && <p className="akis-ozet">{adim.ozet}</p>}
-      {adim && !bolge && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={p.slug} adim={adim} simdi={p.simdi} kirli={etkinKirli}
+      {/* İki yuva sabit: AdimIcerigi'nin çocuk sırası değişmez (gizli bağlı BriefView örnekleri yeniden bağlanmaz). */}
+      {yanOnay && adim ? (
+        <aside className="akis-yan-onay" aria-label="Yönetmen kararı">
+          {adim.ozet && <p className="akis-ozet">{adim.ozet}</p>}
+          <OnayKutusu key={adim.id} slug={p.slug} adim={adim} simdi={p.simdi} kirli={etkinKirli}
+            onOnaylandi={p.onOnaylandi} onYenile={p.onYenile} notRef={p.notRef} />
+        </aside>
+      ) : adim?.ozet && !bolge && <p className="akis-ozet">{adim.ozet}</p>}
+      {!yanOnay && adim && !bolge && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={p.slug} adim={adim} simdi={p.simdi} kirli={etkinKirli}
         onOnaylandi={p.onOnaylandi} onYenile={p.onYenile} notRef={p.notRef} />}
       {/* key yok: gizli bağlı BriefView örnekleri adım değişince yeniden bağlanmaz; hata yalnız `sifirla` ile temizlenir. */}
       <AkisHataSiniri sifirla={adim?.id ?? null}>

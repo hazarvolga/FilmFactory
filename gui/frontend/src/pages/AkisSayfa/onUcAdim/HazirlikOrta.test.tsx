@@ -63,3 +63,30 @@ describe('HazirlikOrta: bölüm hata sınırları ve kapıda sıra kilidi metni'
     expect(screen.queryByRole('button', { name: 'Kilidi geri kapat' })).toBeNull();
   });
 });
+
+describe('HazirlikOrta: Look adımında yönetmen kararı yan sütunda', () => {
+  const LOOK: Adim13 = { id: 'look', no: 3, ad: 'Look', faz: 'on_produksiyon', kapi: false, altlar: ['gorsel_kurallar'], varsayilanAlt: 'gorsel_kurallar' };
+  const SENARYO: Adim13 = { id: 'senaryo', no: 2, ad: 'Senaryo', faz: 'gelistirme', kapi: false, altlar: ['senaryo'], varsayilanAlt: 'senaryo' };
+  const kural = { ...hAdim('gorsel_kurallar', 'Ton ve stil', 'mimari', 'bekleniyor', true), ozet: 'Kurallar belirlendi, onayınızı bekliyor' };
+
+  it('Look: özet ve onay kutusu tek "Yönetmen kararı" yan sütununda; gömülü araç dışarıda kalır', () => {
+    bozuk.evet = false;
+    const { container } = ciz({ adim13: LOOK, alt: 'gorsel_kurallar', adim: kural, altlar: [{ id: 'gorsel_kurallar', ad: 'Ton ve stil' }] });
+    const kok = container.querySelector('.akis-hazirlik-orta') as HTMLElement;
+    expect(kok).toHaveClass('yan-onay');
+    const yan = screen.getByRole('complementary', { name: 'Yönetmen kararı' });
+    expect(yan).toHaveTextContent('Kurallar belirlendi, onayınızı bekliyor');
+    expect(within(yan).getByRole('button', { name: /Onayla/ })).toBeInTheDocument();
+    expect(within(yan).queryByLabelText('Gösterim bölgesi')).toBeNull();
+    expect(screen.getByLabelText('Gösterim bölgesi')).toBeInTheDocument();
+  });
+
+  it('Senaryo gibi diğer onaylı adımlarda düzen değişmez (yan sütun yok)', () => {
+    bozuk.evet = false;
+    const sen = hAdim('senaryo', 'Senaryo', 'brief', 'bekleniyor', true);
+    const { container } = ciz({ adim13: SENARYO, alt: 'senaryo', adim: sen, altlar: [{ id: 'senaryo', ad: 'Senaryo' }] });
+    expect(container.querySelector('.akis-hazirlik-orta')).not.toHaveClass('yan-onay');
+    expect(screen.queryByRole('complementary', { name: 'Yönetmen kararı' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Onayla/ })).toBeInTheDocument();
+  });
+});
