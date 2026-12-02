@@ -387,8 +387,6 @@ export function BriefForm({
   const platformRow = temelSatir('platform', 'Platform ve en-boy oranı', -3);
   const planDeger = briefDegeri(briefMd, 'plan');
   const bolgeDolu = !onTerritory || (territoryText ?? '').split(/[,;\s]+/).some(Boolean);
-  const eksikZorunlu = [amacRow, sureRow, platformRow].filter((r) => !r.value.trim()).length;
-  const eksikTemel = Math.max(missing.length, eksikZorunlu) + (bolgeDolu ? 0 : 1);
 
   const showAnlatim = section === 'all' || section === 'anlatim';
   const showTemel = section === 'all' || section === 'temel';
@@ -474,10 +472,7 @@ export function BriefForm({
       {showTemel && (
         <section className="panel">
           <div className="panel-title">
-            <span>Temel bilgiler: ilk kapı</span>
-            <span className={`gate-badge ${eksikTemel ? 'flag' : 'pass'}`}>
-              {eksikTemel ? `${eksikTemel} alan boş` : 'Tamam'}
-            </span>
+            <span>Temel bilgiler</span>
           </div>
           <TurSecici briefMd={briefMd} onChange={onChange} sosyalProfil={sosyalProfil} sosyalDurum={sosyalDurum} sosyalDurumUyari={sosyalDurumUyari} />
           <div className="brief-temel-grid">
