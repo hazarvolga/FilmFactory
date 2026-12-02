@@ -338,16 +338,49 @@ def test_veri_sablon_uses_shot_data_without_hardcoded_bim():
     assert "IFC KESIT" not in html and "METRAJ POZ" not in html
 
 
-def test_html_uret_embeds_local_gsap_and_falls_back_cleanly(monkeypatch):
+def test_html_uret_has_spring_and_beat_pulse_without_dead_gsap():
     html = kod.html_uret({"id": "sh01", "duration_s": 2.0}, "Demo", "pafta", 1280, 720, 24)
     assert "springProgress" in html and "beatPulse" in html
-    assert "new Function(atob(" in html
+    assert "new Function(atob(" not in html
     assert "http://" not in html and "https://" not in html
 
-    monkeypatch.setattr(kod, "gsap_kaynak_oku", lambda: "")
-    html_fb = kod.html_uret({"id": "sh01", "duration_s": 2.0}, "Demo", "pafta", 1280, 720, 24)
-    assert "springProgress" in html_fb and "beatPulse" in html_fb
-    assert "new Function(atob(" not in html_fb
+
+def test_calistir_wires_hevc10_and_gorsel_dogrula_at_runtime(tmp_path, monkeypatch, capsys):
+    film = tmp_path / "f"
+    (film / "03_previz").mkdir(parents=True)
+    (film / "03_previz" / "shotlist.json").write_text(
+        json.dumps({"shots": [{"id": "sh01", "engine": "kod", "kod_sablon": "pafta", "duration_s": 1.0}]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(kod, "capture_bul", lambda: Path("/fake/capture.mjs"))
+    monkeypatch.setattr(kod, "node_bul", lambda: "/fake/node")
+    monkeypatch.setattr(kod, "pafta_uret", lambda *a, **k: None)
+    monkeypatch.setattr(kod.ck, "take_log_yaz", lambda *a, **k: None)
+
+    ffmpeg_calls = []
+
+    def fake_run(cmd, **_kw):
+        class _R:
+            returncode = 0
+            stdout = ""
+            stderr = ""
+        if "--video" in cmd:
+            Path(cmd[cmd.index("--video") + 1]).write_bytes(b"h264")
+        elif "libx265" in cmd:
+            ffmpeg_calls.append(cmd)
+            Path(cmd[-1]).write_bytes(b"hevc10")
+        return _R()
+
+    qa_calls = []
+    monkeypatch.setattr(kod.subprocess, "run", fake_run)
+    monkeypatch.setattr(kod._kod_dogrula, "video_dogrula", lambda p, beklenen_boyut=None: (qa_calls.append((p, beklenen_boyut)) or {"ok": True, "kare_sayisi": 24, "hatalar": [], "metrikler": {}}))
+
+    rc = kod.calistir([str(film), "--json", "--codec", "hevc10", "--gorsel-dogrula"])
+    assert rc == 0
+    rapor = json.loads(capsys.readouterr().out)
+    assert len(ffmpeg_calls) == 1
+    assert len(qa_calls) == 1
+    assert rapor["planlar"][0]["gorsel_qa"]["ok"] is True
 
 
 def test_html_uret_contains_postmessage_seek_listener():

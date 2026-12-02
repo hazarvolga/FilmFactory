@@ -232,10 +232,22 @@ def fcpxml_yaz(yol, baslik, fps, cozunurluk, olaylar, sesler=(), overlays=()):
                            tcFormat="NDF")
         klipler.append((ofs, ofs + uzun, el, o))
         ofs += uzun
-    # ust video seridi (lane="1"): saydam overlay / motion grafik katmanlari
+    # ust video seridi (lane="1"): saydam overlay / motion grafik katmanlari (yalniz gercek dosya URI'si; klasor yazilmaz)
+    def _ov_dosya_coz(ham_yol: Path) -> Path | None:
+        p = Path(ham_yol).resolve()
+        if p.is_file():
+            return p
+        if p.is_dir():
+            mov = p.with_suffix(".mov")
+            if mov.is_file():
+                return mov
+            pngler = sorted(p.glob("*.png"))
+            return pngler[0] if pngler else None
+        return p
+
     ov_list = list(overlays) if overlays else [
         {"olay_index": idx, "yol": o["overlay"]["yol"], "ad": o["overlay"].get("ad") or f"{o['yol'].stem}_overlay",
-         "kare": int(o["overlay"].get("kare") or (o["cikis"] - o["giris"]))}
+         "kare": int(o["overlay"].get("kare_sayisi") or o["overlay"].get("kare") or (o["cikis"] - o["giris"]))}
         for idx, o in enumerate(olaylar)
         if isinstance(o.get("overlay"), dict) and o["overlay"].get("yol")
     ]
@@ -243,10 +255,12 @@ def fcpxml_yaz(yol, baslik, fps, cozunurluk, olaylar, sesler=(), overlays=()):
         idx = int(ov.get("olay_index", -1))
         if not (0 <= idx < len(klipler)):
             continue
-        ov_yol = Path(ov["yol"]).resolve()
+        ov_yol = _ov_dosya_coz(Path(ov["yol"]))
+        if ov_yol is None:
+            continue
         _, _, spine_el, o = klipler[idx]
         uzun = max(1, o["cikis"] - o["giris"])
-        ov_kare = max(1, int(ov.get("kare") or uzun))
+        ov_kare = max(1, int(ov.get("kare_sayisi") or ov.get("kare") or uzun))
         if ov_yol not in varliklar:
             aid = f"r{sayac}"
             sayac += 1

@@ -71,3 +71,26 @@ def test_fcpxml_yaz_reads_inline_olay_overlay_and_stays_backwards_compatible(tmp
     assert ov_clip is not None
     assert ov_clip.attrib["offset"] == "6/24s"
     assert ov_clip.attrib["duration"] == "24/24s"
+
+
+def test_fcpxml_yaz_resolves_overlay_directory_to_file_uri_and_reads_kare_sayisi(tmp_path):
+    ov_dir = tmp_path / "sh01"
+    ov_dir.mkdir()
+    first_png = ov_dir / "000001.png"
+    first_png.write_bytes(b"png")
+
+    out = tmp_path / "dir_ov.fcpxml"
+    kurgu_cikar.fcpxml_yaz(
+        out,
+        "Demo",
+        24,
+        (1920, 1080),
+        [_ornek_olay(tmp_path, giris=0, cikis=48, overlay={"tur": "sekans", "yol": ov_dir, "kare_sayisi": 36})],
+    )
+    root = ET.fromstring(out.read_text(encoding="utf-8"))
+    ov_clip = root.find(".//spine/asset-clip/asset-clip[@lane='1']")
+    assert ov_clip is not None
+    assert ov_clip.attrib["duration"] == "36/24s"
+    asset = root.find(f".//resources/asset[@id='{ov_clip.attrib['ref']}']")
+    assert asset is not None
+    assert asset.attrib["src"].endswith("000001.png")

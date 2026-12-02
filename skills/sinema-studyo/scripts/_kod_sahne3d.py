@@ -293,11 +293,18 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False, asse
     metin = " ".join(
         str(shot.get(k) or "") for k in ("purpose", "notes_tr", "action", "slugline")
     ).lower()
+    s3d = shot.get("sahne3d") if isinstance(shot.get("sahne3d"), dict) else {}
     prosedurel_proplar = []
     if any(k in metin for k in ("karantina", "quarantine", "tabela")):
         prosedurel_proplar.append("karantina_tabelasi")
-
-    s3d = shot.get("sahne3d") if isinstance(shot.get("sahne3d"), dict) else {}
+    if any(k in metin for k in ("bariyer", "barrier", "barikat")):
+        prosedurel_proplar.append("bariyer")
+    if any(k in metin for k in ("sokak lambasi", "sokak lambası", "sokak_lambasi", "street lamp")):
+        prosedurel_proplar.append("sokak_lambasi")
+    for oge in (s3d.get("prosedurel_proplar") or []):
+        ad = str(oge).strip().lower()
+        if ad in ("karantina_tabelasi", "bariyer", "sokak_lambasi") and ad not in prosedurel_proplar:
+            prosedurel_proplar.append(ad)
     tabela_metin = str(s3d.get("tabela_metin") or "").strip()[:80]
 
     cfg = {

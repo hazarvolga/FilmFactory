@@ -231,12 +231,18 @@ export function ShotDetail({
           onJobStarted={onJobStarted}
         />
         {shot.engine === 'kod' && (
-          <KodCanliOnizleme
-            slug={slug}
-            shotId={shot.id}
-            durationS={shot.duration_s}
-            revKey={`${shot.kod_sablon ?? ''}-${shot.duration_s ?? ''}`}
-          />
+          shot.kod_sablon === 'sahne3d' || shot.kod_sablon === 'mimari' ? (
+            <p className="hint" style={{ marginTop: 6 }}>
+              3B WebGL2 şablonları ({shot.kod_sablon}) yerel modül güvenliği nedeniyle canlı iframe yerine <strong>Kodla üret</strong> ile render edilir.
+            </p>
+          ) : (
+            <KodCanliOnizleme
+              slug={slug}
+              shotId={shot.id}
+              durationS={shot.duration_s}
+              revKey={`${shot.kod_sablon ?? ''}-${shot.duration_s ?? ''}`}
+            />
+          )
         )}
         {shot.engine === 'blender' && (
           <BlenderShootButton slug={slug} shotId={shot.id} notify={notify} reload={reload} onJobStarted={onJobStarted} />

@@ -870,6 +870,7 @@ function renderFrame(i) {
     camera.position.set(Math.sin(ang) * camDist, lerp(targetY + 1.1, targetY + 0.7, e), Math.cos(ang) * camDist);
   }
   if (!(YUKSEK && yapiBoy > 0)) camera.lookAt(0, targetY, 0);
+  snapShadowCamera(keyLight, hareketliler.length ? hareketliler[0].root.position : new THREE.Vector3(0, targetY, 0), 16);
 
   renderer.render(scene, camera);
   ctx.clearRect(0, 0, W, H);

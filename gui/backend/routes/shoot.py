@@ -591,7 +591,7 @@ def _kod_render_needs_gpu(slug: str, body: KodRenderRequest) -> bool:
                 continue
         elif s.get("engine") != "kod":
             continue
-        etkin = str(s.get("kod_sablon_etkin") or s.get("kod_sablon") or "").strip().lower()
+        etkin = str(s.get("kod_sablon") or "").strip().lower()
         if etkin in KOD_GPU_SABLONLAR:
             return True
     return False

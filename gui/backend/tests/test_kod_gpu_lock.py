@@ -23,10 +23,10 @@ def test_kod_render_needs_gpu_explicit_templates():
 def test_kod_render_needs_gpu_auto_and_batch_reads_effective_template(monkeypatch):
     fake_sb = {
         "shots": [
-            {"id": "sh01", "engine": "kod", "kod_sablon": None, "kod_sablon_etkin": "sahne3d"},
-            {"id": "sh02", "engine": "kod", "kod_sablon": "pafta", "kod_sablon_etkin": "pafta"},
-            {"id": "sh03", "engine": "kod", "kod_sablon": "mimari", "kod_sablon_etkin": "mimari"},
-            {"id": "sh04", "engine": "h3", "kod_sablon": None, "kod_sablon_etkin": "sahne3d"},
+            {"id": "sh01", "engine": "kod", "kod_sablon": "sahne3d", "kod_sablon_otomatik": True},
+            {"id": "sh02", "engine": "kod", "kod_sablon": "pafta", "kod_sablon_otomatik": False},
+            {"id": "sh03", "engine": "kod", "kod_sablon": "mimari", "kod_sablon_otomatik": False},
+            {"id": "sh04", "engine": "h3", "kod_sablon": "sahne3d", "kod_sablon_otomatik": True},
         ]
     }
     monkeypatch.setattr("gui.backend.routes.shoot.read_storyboard", lambda _slug: fake_sb)
@@ -41,8 +41,8 @@ def test_kod_render_needs_gpu_auto_and_batch_reads_effective_template(monkeypatc
     # Yalniz 2D kod planlari (sh04 h3 oldugu icin sayilmaz) => False
     fake_sb_2d = {
         "shots": [
-            {"id": "sh02", "engine": "kod", "kod_sablon": "pafta", "kod_sablon_etkin": "pafta"},
-            {"id": "sh04", "engine": "h3", "kod_sablon": None, "kod_sablon_etkin": "sahne3d"},
+            {"id": "sh02", "engine": "kod", "kod_sablon": "pafta", "kod_sablon_otomatik": False},
+            {"id": "sh04", "engine": "h3", "kod_sablon": "sahne3d", "kod_sablon_otomatik": True},
         ]
     }
     monkeypatch.setattr("gui.backend.routes.shoot.read_storyboard", lambda _slug: fake_sb_2d)

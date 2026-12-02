@@ -25,6 +25,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _kod_asset_sunucu  # noqa: E402
+import _kod_dogrula  # noqa: E402
 import _kod_mimari  # noqa: E402
 import _kod_sahne3d  # noqa: E402
 import cekim_kuyrugu as ck  # noqa: E402
@@ -266,22 +268,6 @@ def beats_yukle(film_dir):
     return {"bpm": bpm, "beats": beats}
 
 
-_GSAP_CACHE: str | None = None
-
-
-def gsap_kaynak_oku() -> str:
-    """Yerel `node_modules/gsap/dist/gsap.min.js` icerigini offline base64 olarak dondurur (yoksa '')."""
-    global _GSAP_CACHE
-    if _GSAP_CACHE is not None:
-        return _GSAP_CACHE
-    yol = Path(__file__).resolve().parents[3] / "node_modules" / "gsap" / "dist" / "gsap.min.js"
-    try:
-        _GSAP_CACHE = base64.b64encode(yol.read_bytes()).decode("ascii") if yol.is_file() else ""
-    except OSError:
-        _GSAP_CACHE = ""
-    return _GSAP_CACHE
-
-
 VERI_TURLER = ("bar", "cizgi", "kpi", "zaman")
 
 
@@ -356,16 +342,9 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
     }
     cfg_json = json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/")
     font_css = _font_css() if sablon == YAZI_SABLON else ""
-    gsap_b64 = gsap_kaynak_oku()
-    gsap_tag = (
-        f'<script>try{{(new Function(atob("{gsap_b64}")))();}}catch(_){{}}</script>'
-        if gsap_b64
-        else ""
-    )
     return (
         _HTML_SABLON
         .replace("/*__SINEMA_FONT__*/", font_css)
-        .replace("<!--__SINEMA_GSAP__-->", gsap_tag)
         .replace("__SINEMA_CFG__", cfg_json)
     )
 
@@ -384,7 +363,6 @@ _HTML_SABLON = """<!doctype html>
 </head>
 <body>
 <canvas id="c"></canvas>
-<!--__SINEMA_GSAP__-->
 <script>
 (() => {
   const CFG = __SINEMA_CFG__;
@@ -1226,57 +1204,97 @@ def calistir(argv=None):
         sheets_dir.mkdir(parents=True, exist_ok=True)
 
     hatali = False
-    for s, kayit, html_yol, hedef_yol, jpg_yol, seed_no in is_listesi:
-        if kayit["kaynak"] == "sablon":
-            icerik = html_uret(s, rapor["film"], kayit["sablon"], width, height, a.fps, cont, overlay=a.overlay, film_dir=film)
-            html_yol.write_text(icerik, encoding="utf-8")
-        else:
-            icerik = html_yol.read_text(encoding="utf-8", errors="replace")
-        ph = hashlib.sha1(icerik.encode("utf-8")).hexdigest()[:7]
+    sunucu = None
+    if any(k["sablon"] == "sahne3d" and k["kaynak"] == "sablon" for _, k, _, _, _, _ in is_listesi):
+        sunucu = _kod_asset_sunucu.YerelAssetSunucu().baslat()
+    try:
+        for s, kayit, html_yol, hedef_yol, jpg_yol, seed_no in is_listesi:
+            if kayit["kaynak"] == "sablon":
+                icerik = html_uret(
+                    s, rapor["film"], kayit["sablon"], width, height, a.fps, cont,
+                    overlay=a.overlay, film_dir=film, asset_sunucu=sunucu,
+                )
+                html_yol.write_text(icerik, encoding="utf-8")
+            else:
+                icerik = html_yol.read_text(encoding="utf-8", errors="replace")
+            ph = hashlib.sha1(icerik.encode("utf-8")).hexdigest()[:7]
 
-        t0 = time.time()
-        r = subprocess.run(kayit["komut"], capture_output=True, text=True)
-        gecen = time.time() - t0
-        if a.overlay:
-            pngler = list(hedef_yol.glob("*.png")) if hedef_yol.is_dir() else []
-            if r.returncode != 0 or not pngler:
+            t0 = time.time()
+            r = subprocess.run(kayit["komut"], capture_output=True, text=True)
+            gecen = time.time() - t0
+            if a.overlay:
+                pngler = list(hedef_yol.glob("*.png")) if hedef_yol.is_dir() else []
+                if r.returncode != 0 or not pngler:
+                    kayit["durum"] = "hata"
+                    kayit["hata"] = (r.stderr or r.stdout or f"capture.mjs cikis {r.returncode}")[-500:].strip()
+                    hatali = True
+                    continue
+                kayit["kare_uretilen"] = len(pngler)
+                if a.codec == "prores4444":
+                    mov_yol = hedef_yol.with_suffix(".mov")
+                    pr = subprocess.run(
+                        codec_ffmpeg_args("prores4444", hedef_yol / "%06d.png", mov_yol, a.fps),
+                        capture_output=True, text=True,
+                    )
+                    if pr.returncode != 0 or not mov_yol.is_file():
+                        kayit["durum"] = "hata"
+                        kayit["hata"] = (pr.stderr or pr.stdout or "prores4444 ffmpeg hatasi")[-500:].strip()
+                        hatali = True
+                        continue
+                    kayit["cikti_mov"] = str(mov_yol.relative_to(film))
+                kayit["durum"] = "tamam"
+                continue
+
+            if r.returncode != 0 or not hedef_yol.exists() or hedef_yol.stat().st_size == 0:
                 kayit["durum"] = "hata"
                 kayit["hata"] = (r.stderr or r.stdout or f"capture.mjs cikis {r.returncode}")[-500:].strip()
                 hatali = True
                 continue
-            kayit["kare_uretilen"] = len(pngler)
+
+            if a.codec == "hevc10":
+                tmp_hevc = hedef_yol.with_suffix(".hevc10.mp4")
+                tr = subprocess.run(codec_ffmpeg_args("hevc10", hedef_yol, tmp_hevc, a.fps), capture_output=True, text=True)
+                if tr.returncode != 0 or not tmp_hevc.is_file() or tmp_hevc.stat().st_size == 0:
+                    tmp_hevc.unlink(missing_ok=True)
+                    kayit["durum"] = "hata"
+                    kayit["hata"] = (tr.stderr or tr.stdout or "hevc10 ffmpeg hatasi")[-500:].strip()
+                    hatali = True
+                    continue
+                tmp_hevc.replace(hedef_yol)
+
+            kapi_durum = "GECTI"
+            if a.gorsel_dogrula:
+                qa = _kod_dogrula.video_dogrula(hedef_yol, beklenen_boyut=(width, height))
+                kayit["gorsel_qa"] = qa
+                if not qa.get("ok"):
+                    kapi_durum = "UYARI"
+
+            pafta_uret(hedef_yol, jpg_yol, kayit["kare"])
+            ck.take_log_yaz(
+                film,
+                {
+                    "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
+                    "shot": kayit["shot_id"],
+                    "katman": "kod",
+                    "genislik": width,
+                    "yukseklik": height,
+                    "kare": kayit["kare"],
+                    "seed": seed_no,
+                    "prompt_hash": ph,
+                    "baslangic_karesi": "",
+                    "sure_sn": f"{gecen:.1f}",
+                    "kapi": kapi_durum,
+                    "gurultu": "0.00",
+                    "orta_akis": "",
+                    "take": kayit["take"],
+                    "karar": "",
+                    "not": f"motor=kod; sablon={kayit['sablon']}; kaynak={kayit['kaynak']}; codec={a.codec}",
+                },
+            )
             kayit["durum"] = "tamam"
-            continue
-
-        if r.returncode != 0 or not hedef_yol.exists() or hedef_yol.stat().st_size == 0:
-            kayit["durum"] = "hata"
-            kayit["hata"] = (r.stderr or r.stdout or f"capture.mjs cikis {r.returncode}")[-500:].strip()
-            hatali = True
-            continue
-
-        pafta_uret(hedef_yol, jpg_yol, kayit["kare"])
-        ck.take_log_yaz(
-            film,
-            {
-                "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
-                "shot": kayit["shot_id"],
-                "katman": "kod",
-                "genislik": width,
-                "yukseklik": height,
-                "kare": kayit["kare"],
-                "seed": seed_no,
-                "prompt_hash": ph,
-                "baslangic_karesi": "",
-                "sure_sn": f"{gecen:.1f}",
-                "kapi": "GECTI",
-                "gurultu": "0.00",
-                "orta_akis": "",
-                "take": kayit["take"],
-                "karar": "",
-                "not": f"motor=kod; sablon={kayit['sablon']}; kaynak={kayit['kaynak']}",
-            },
-        )
-        kayit["durum"] = "tamam"
+    finally:
+        if sunucu is not None:
+            sunucu.kapat()
 
     if hatali:
         rapor["durum"] = "hata"
