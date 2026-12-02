@@ -21,6 +21,7 @@ Tüm komutlar `python3 "$S/sinema.py" blender <alt-komut> ...` (`scripts/blender
 | `blender ac <film> --grup nesne\|karakter\|mekan --ad <id>` | Kartın `.glb`'sini Blender arayüzünde açar (`--arka`: içe al + dışa aktar + kapat) | düzenleme sonrası `_blender_cikis/<ad>.glb` | yok |
 | `blender glb-al <film> --grup ... --ad <id>` | Blender çıkışını doğrulayıp karta kilitler, eskisini `.bak` yapar, önizlemeyi yeniler | kartın `.glb`'si, `continuity.json → kaynak_glb: blender` | hafif; kilit yönetmen kararıdır |
 | `blender donanim <film> --ad <id>` | Gemi gövdesini korur, direk/seren/yelken/halatı prosedürel yeniden kurar | `_blender_cikis/<ad>.glb` + 3 önizleme | hafif; kartı değiştirmez |
+| `blender prop-kur <film> --ad <id> [--tip ...] [--yukseklik-m ...]` | Dönel simetrik prop'lar (kum saati, sürahi, şişe, namlu, sütun, fener) için Blender'da parametrik `.glb` kurar (adlı parçalar, metre, `z=0`, PBR cam/metal) | `_blender_cikis/<ad>.glb` + 3 önizleme | hafif (~3 sn); kartı değiştirmez (kilit: `glb-al`) |
 
 GUI karşılıkları (`gui/backend/routes/blender.py`): mekân kartında **Blender set** (`.../locations/<id>/blender-set`),
 planda **Blender sahne** (`.../shots/<id>/blender-scene`), **Blender kareler** (`.../blender-keyframes`), sahnede

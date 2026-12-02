@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _asset_state  # noqa: E402
 import _blender_floorplan  # noqa: E402
 import _blender_kamera  # noqa: E402
+import _blender_prop_plan  # noqa: E402
 import _blender_sahne_kur  # noqa: E402
 import _isik_cevirici  # noqa: E402
 import _look_dna  # noqa: E402
@@ -40,6 +41,7 @@ BLENDER_APP_GLOB = "/Applications/Blender*.app/Contents/MacOS/Blender"
 RENDER_SCRIPT = Path(__file__).resolve().parent / "_blender_render.py"
 AC_SCRIPT = Path(__file__).resolve().parent / "_blender_ac.py"
 DONANIM_SCRIPT = Path(__file__).resolve().parent / "_blender_donanim.py"
+PROP_SCRIPT = Path(__file__).resolve().parent / "_blender_prop.py"
 CIKIS_KLASORU = "_blender_cikis"
 MOTORLAR = {"eevee": "BLENDER_EEVEE", "cycles": "CYCLES"}
 BLENDER_ZAMAN_ASIMI_S = _ortak.zaman_asimi_oku("BLENDER_ZAMAN_ASIMI_S", 3600)
@@ -300,6 +302,50 @@ def donanim(film, grup, ad, pruva=None, blender=None, calistir=None):
     ozet = next((ln for ln in out.splitlines() if ln.startswith("DONANIM ")), "")
     return {"ok": True, "grup": grup, "ad": ad, "glb": glb_rel, "export_yolu": export_rel, "ozet": ozet,
             "onizleme": [p.relative_to(film).as_posix() for p in sorted(onizleme_dizin.glob("*.png"))]}
+
+
+def prop_kur(film, ad, tip=None, yukseklik_m=None, blender=None, calistir=None, onizleme=True):
+    """Donel simetrik prop (kum_saati, surahi, sise, namlu, sutun, fener) icin Blender'da parametrik .glb kurar.
+    Sonuc `_blender_cikis/<ad>.glb` + 3 acili onizleme PNG'dir; kartin kendi .glb'si DEGISMEZ (kilitleme: 'glb-al')."""
+    film = Path(film)
+    _, klasor, kayit = _kart(film, "nesne", ad)
+    plan = _blender_prop_plan.prop_plani(ad, kayit, tip=tip, yukseklik_m=yukseklik_m)
+    blender = blender or blender_bul()[0]
+    if not blender and calistir is None:
+        raise RuntimeError("Blender bulunamadi (/Applications/Blender*.app veya BLENDER_PATH).")
+    export_rel = _export_rel(klasor, ad)
+    export_yol = film / export_rel
+    calisma_dizin = film / "04_cekim" / "blender" / "_prop" / ad
+    job_yol = calisma_dizin / "job.json"
+    calisma_dizin.mkdir(parents=True, exist_ok=True)
+    _ortak.json_yaz(job_yol, {"plan": plan, "export_yolu": str(export_yol)})
+    cmd = [blender or "Blender", "--background", "--factory-startup", "--python-exit-code", "1",
+           "--python", str(PROP_SCRIPT), "--", str(job_yol)]
+    rc, out, err = calistir(cmd, job_yol) if calistir is not None else (lambda p: (p.returncode, p.stdout, p.stderr))(
+        _ortak.sinirli_calistir(cmd, BLENDER_ZAMAN_ASIMI_S, "Blender parametrik prop kurulumu"))
+    if rc != 0 or not export_yol.is_file():
+        raise RuntimeError(f"Blender prop kurulumu basarisiz (cikis {rc}): {(err or out)[-800:]}")
+    ozet = next((ln for ln in out.splitlines() if ln.startswith("PROP_KUR ")), "")
+    oniz_yollar, uyari = [], ""
+    if onizleme:
+        try:
+            import _glb_kamera
+            oniz_dir = export_yol.parent / f"{ad}__onizleme"
+            kareler = _glb_kamera.glb_acilar_render(
+                export_yol,
+                [{"az": 38, "el": 16, "dist": 2.75}, {"az": 155, "el": 14, "dist": 2.75}, {"az": 265, "el": 16, "dist": 2.75}],
+                oniz_dir,
+            )
+            oniz_yollar = [p.relative_to(film).as_posix() for p in kareler.values()]
+        except Exception as exc:
+            uyari = str(exc)
+    sonuc = {
+        "ok": True, "ad": ad, "tip": plan["tip"], "yukseklik_m": plan["yukseklik_m"],
+        "on_yon": plan["on_yon"], "parcalar": [p["ad"] for p in plan["parcalar"]],
+        "malzemeler": list(plan["malzemeler"].keys()), "export_yolu": export_rel,
+        "bytes": export_yol.stat().st_size, "ozet": ozet, "onizleme": oniz_yollar,
+    }
+    return {**sonuc, "onizleme_uyari": uyari} if uyari else sonuc
 
 
 _ORAN_BOYUT = {"21:9": (1344, 576), "2.39:1": (1344, 576), "9:16": (768, 1344), "16:9": (1344, 768)}
@@ -704,6 +750,12 @@ def main(argv=None):
     p_ph.add_argument("--indir", default=None, help="indirilecek Poly Haven varlik kimligi")
     p_ph.add_argument("--cozunurluk", default="2k", help="cozunurluk (orn. 1k, 2k, 4k)")
     p_ph.add_argument("--json", action="store_true")
+    p_prop = alt.add_parser("prop-kur")
+    p_prop.add_argument("film")
+    p_prop.add_argument("--ad", required=True, help="continuity.json objects icindeki nesne kimligi")
+    p_prop.add_argument("--tip", choices=list(_blender_prop_plan.TIPLER), default=None, help="donel simetrik arketip (bos: tariften)")
+    p_prop.add_argument("--yukseklik-m", type=float, default=None, help="metre olcusu (bos: tariften)")
+    p_prop.add_argument("--json", action="store_true")
     p_set = alt.add_parser("set-kur")
     p_set.add_argument("film")
     p_set.add_argument("--mekan", required=True, help="continuity.json mekan kimligi (location_id)")
@@ -721,6 +773,8 @@ def main(argv=None):
             res = durum()
         elif a.komut == "donanim":
             res = donanim(_ortak.film_yolu(a.film), a.grup, a.ad, pruva=a.pruva)
+        elif a.komut == "prop-kur":
+            res = prop_kur(_ortak.film_yolu(a.film), a.ad, tip=a.tip, yukseklik_m=a.yukseklik_m)
         elif a.komut == "ac":
             res = ac(_ortak.film_yolu(a.film), a.grup, a.ad, arka=a.arka)
         elif a.komut == "glb-al":

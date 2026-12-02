@@ -125,7 +125,7 @@ def _yan_bilgi(p: Path) -> dict[str, Any]:
 
 def _candidates(film: Path, folder: str, ad: str) -> list[dict[str, Any]]:
     kl = film / "01_bible" / "referans" / folder
-    files = sorted((p for p in kl.glob(f"{ad}__*") if p.suffix.lower() in IMG_SUFFIX),
+    files = sorted((p for p in kl.glob(f"{ad}__*") if p.suffix.lower() in IMG_SUFFIX and "__3d_kaynak" not in p.name),
                    key=lambda p: p.stat().st_mtime, reverse=True) if kl.exists() else []
     return [{"rel_path": str(p.relative_to(film)), "name": p.name, "kind": _kind(p.name),
              "revize": _kind(p.name) in ("revize", "turetilmis"), **_yan_bilgi(p)} for p in files]

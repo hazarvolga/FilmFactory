@@ -223,17 +223,22 @@ export function CastCard({
               3D İncele
             </button>
           )}
-          {onGenerateGlb && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={!!busy || !!glbWorking}
-              onClick={onGenerateGlb}
-              title="Onaylı veya üretilmiş 2D görselden yerel Hunyuan3D ile 3D .glb modeli üret"
-            >
-              {glbWorking ? '3D üretiliyor…' : '3D .glb Üret'}
-            </button>
-          )}
+          {onGenerateGlb && (() => {
+            const icMekan = !isObject && /\b(kamara|guverte|güverte|tavlon|cabin|deck|room|oda|koridor|salon|interior)\b/i.test(`${id} ${tr} ${enOf(value)}`);
+            return (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!!busy || !!glbWorking}
+                onClick={onGenerateGlb}
+                title={icMekan
+                  ? 'İç mekân ve güvertelerde tek kare 3B yerine 3B Set & Kat Planı (Blender) önerilir'
+                  : 'Onaylı veya üretilmiş 2D görselden yerel Hunyuan3D ile 3D .glb modeli üret'}
+              >
+                {glbWorking ? '3D üretiliyor…' : icMekan ? '3D .glb Üret (Blender önerilir)' : '3D .glb Üret'}
+              </button>
+            );
+          })()}
           {glbRelPath && onOpenBlender && (
             <button
               type="button"
