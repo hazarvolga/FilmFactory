@@ -38,6 +38,42 @@ export function useJobSubscription() {
   return { subscribe, close };
 }
 
+/**
+ * Birden çok eşzamanlı iş aboneliği (aynı ekranda iki ayrı iş). Bileşen kapanınca açık akışların hepsi kapanır;
+ * kapandıktan sonra gelen abonelik istekleri yok sayılır. Dönen işlev tek aboneliği erken kapatır.
+ */
+export function useJobSubscriptions() {
+  const acik = useRef(new Set<() => void>());
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    const kume = acik.current;
+    return () => {
+      mountedRef.current = false;
+      kume.forEach((kapat) => kapat());
+      kume.clear();
+    };
+  }, []);
+  return useCallback((jobId: string, onEvent: (ev: JobLogEvent) => void): (() => void) => {
+    if (!mountedRef.current) return () => undefined;
+    let unsub: (() => void) | null = null;
+    const kapat = () => {
+      acik.current.delete(kapat);
+      unsub?.();
+      unsub = null;
+    };
+    unsub = subscribeJobLogs(jobId, (ev) => {
+      if (ev.type === 'done' || ev.type === 'error') {
+        acik.current.delete(kapat);
+        unsub = null;
+      }
+      onEvent(ev);
+    });
+    acik.current.add(kapat);
+    return kapat;
+  }, []);
+}
+
 interface DryRun { confirm_token: string; estimate?: string; stdout?: string }
 
 /** Two-step GPU job: dry run first (shows the estimate), then start with the confirm token. */

@@ -128,7 +128,13 @@ export function BriefForm({
   const [customKurguMode, setCustomKurguMode] = useState(false);
   const [dayanaklar, setDayanaklar] = useState<Record<string, string>>({});
   const [oneriUyari, setOneriUyari] = useState<string[]>([]);
-  const rows = parseBrief(briefMd).filter((r) => r.key && r.key !== 'bolge' && !TEMEL_EK_ANAHTAR.has(r.key));
+  const satirlarOf = (md: string) => parseBrief(md).filter((r) => r.key && r.key !== 'bolge' && !TEMEL_EK_ANAHTAR.has(r.key));
+  const rows = satirlarOf(briefMd);
+  // Uzun model çağrısı (taslak, senaryodan öneri) sürerken yapılan düzenlemeler ezilmesin: sonuç en güncel metne uygulanır.
+  const sonBrief = useRef(briefMd);
+  sonBrief.current = briefMd;
+  const sonDrafted = useRef(drafted);
+  sonDrafted.current = drafted;
   const meta = (key: string) => FIELDS.find((f) => f.key === key)!;
   const required = rows.filter((r) => meta(r.key).required);
   const optional = rows.filter((r) => !meta(r.key).required);
@@ -151,8 +157,15 @@ export function BriefForm({
   const [kaydedilen, setKaydedilen] = useState<{ metin: string; zaman: string } | null>(null);
   const [gecici, setGecici] = useState<{ metin: string; mesaj: string } | null>(null);
   const [anlatimKaydediliyor, setAnlatimKaydediliyor] = useState(false);
-  const anlatimKaydet = async (metin: string, hedefSlug: string = slug, acik = false) => {
+  // Tek uçuş: odaktan çıkış, gecikmeli kayıt ve "Kaydet" aynı anda iki PUT atmasın; uçuştayken gelen son metin sonra yazılır.
+  const ucusta = useRef(false);
+  const bekleyen = useRef<{ metin: string; hedefSlug: string; acik: boolean } | null>(null);
+  const anlatimKaydet = async (metin: string, hedefSlug: string = slug, acik = false): Promise<void> => {
     if (hedefSlug !== sonSlug.current || !metin.trim()) return;
+    if (ucusta.current) {
+      bekleyen.current = { metin, hedefSlug, acik: acik || Boolean(bekleyen.current?.acik) };
+      return;
+    }
     if (metin.length > MAX_ANLATIM) {
       if (acik) setGecici({ metin, mesaj: 'Metin çok uzun, kaydedilmedi' });
       return;
@@ -161,6 +174,7 @@ export function BriefForm({
       if (acik) setGecici({ metin, mesaj: 'Değişiklik yok' });
       return;
     }
+    ucusta.current = true;
     setAnlatimKaydediliyor(true);
     try {
       await apiFetch(`/api/projects/${hedefSlug}/brief/anlatim`, { method: 'PUT', body: JSON.stringify({ metin }) });
@@ -168,11 +182,16 @@ export function BriefForm({
       setGecici(null);
       setKaydedilen({ metin, zaman: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) });
       onAnlatimKaydedildi?.(metin);
-    } catch {
-      setGecici({ metin, mesaj: 'Kaydedilemedi' });
+    } catch (err: unknown) {
+      // Sunucunun nedeni (409/422/500 ayrıntısı) kaybolmasın.
+      setGecici({ metin, mesaj: err instanceof Error && err.message ? `Kaydedilemedi: ${err.message}` : 'Kaydedilemedi' });
     } finally {
+      ucusta.current = false;
       setAnlatimKaydediliyor(false);
     }
+    const sonraki = bekleyen.current;
+    bekleyen.current = null;
+    if (sonraki && sonraki.metin !== kayitli.current) await anlatimKaydet(sonraki.metin, sonraki.hedefSlug, sonraki.acik);
   };
   const anlatimDurum = gecici && gecici.metin === anlatim ? gecici.mesaj
     : kaydedilen && kaydedilen.metin === anlatim ? `Kaydedildi · ${kaydedilen.zaman}`
@@ -203,12 +222,13 @@ export function BriefForm({
       });
       kayitli.current = anlatim;
       onAnlatimKaydedildi?.(anlatim);
+      const guncel = sonBrief.current;
       const fills: Record<number, string> = {};
-      for (const r of rows) {
+      for (const r of satirlarOf(guncel)) {
         const v = res.fields[DRAFT_KEY[r.key] || r.key];
         if (v && !r.value.trim()) fills[r.index] = v;
       }
-      onChange(serializeBrief(briefMd, fills));
+      onChange(serializeBrief(guncel, fills));
       setDrafted(new Set(Object.keys(fills).map(Number)));
       notify(`${Object.keys(fills).length} alan dolduruldu. Kontrol edip "Brief'i kaydet" deyin; dolu alanlara dokunulmadı.`);
       onDrafted?.();
@@ -227,13 +247,15 @@ export function BriefForm({
       const res = await apiFetch<{ fields: Record<string, string>; dayanaklar?: Record<string, string>; uyarilar?: string[]; kaynak: OneriKaynak }>(
         `/api/projects/${slug}/brief/draft-from-script`, { method: 'POST' },
       );
+      const guncel = sonBrief.current;
+      const isaretli = sonDrafted.current;
       const fills: Record<number, string> = {};
       const clashes: { index: number; label: string; value: string }[] = [];
-      for (const r of rows) {
+      for (const r of satirlarOf(guncel)) {
         if (!(ONERI_ANAHTARLARI as readonly string[]).includes(r.key)) continue;
         const v = (res.fields[r.key] || '').trim();
         if (!v || v === r.value.trim()) continue;
-        if (!r.value.trim() || drafted.has(r.index)) fills[r.index] = v;
+        if (!r.value.trim() || isaretli.has(r.index)) fills[r.index] = v;
         else clashes.push({ index: r.index, label: shortLabel(r.label), value: v });
       }
       if (clashes.length && window.confirm(
@@ -242,8 +264,8 @@ export function BriefForm({
         for (const c of clashes) fills[c.index] = c.value;
       }
       if (Object.keys(fills).length) {
-        onChange(serializeBrief(briefMd, fills));
-        setDrafted(new Set([...drafted, ...Object.keys(fills).map(Number)]));
+        onChange(serializeBrief(guncel, fills));
+        setDrafted((d) => new Set([...d, ...Object.keys(fills).map(Number)]));
       }
       setDayanaklar(res.dayanaklar || {});
       setOneriUyari(res.uyarilar || []);

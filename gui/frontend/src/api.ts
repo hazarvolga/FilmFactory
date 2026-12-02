@@ -20,13 +20,10 @@ export function busyAyrintisi(err: unknown): { etiket: string; sn: number } | nu
 }
 
 export async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(url, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
-    ...init,
-  });
+  // Başlıklar birleştirilir: çağıranın `init.headers`'ı varsayılan Content-Type'ı silmez (önce `...init`, sonra headers).
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const resp = await fetch(url, { ...init, headers });
   const text = await resp.text();
   let data: Record<string, unknown> = {};
   try {

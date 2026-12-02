@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api';
 import { AutopilotBar } from '../components/AutopilotBar';
 import { PILOT_STORAGE_KEY, readShowPilot } from '../lib/pilotPref';
@@ -38,11 +38,17 @@ function useFilmDurumu(slug: string, notify: (msg: string) => void, onProjectsCh
   const [workspaceTick, setWorkspaceTick] = useState(0);
   const tikle = useCallback(() => setWorkspaceTick((t) => t + 1), []);
 
+  // A→B hızlı film geçişinde A'nın geç gelen yanıtı B'nin durumunu ezmesin: yalnız en son isteğin yanıtı uygulanır.
+  const guncelSlug = useRef(slug);
+  guncelSlug.current = slug;
+  const sira = useRef(0);
   const loadState = useCallback(async () => {
+    const n = ++sira.current;
     try {
-      setState(await apiFetch<ProjectState>(`/api/projects/${slug}/state`));
+      const st = await apiFetch<ProjectState>(`/api/projects/${slug}/state`);
+      if (n === sira.current && guncelSlug.current === slug) setState(st);
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Proje durumu okunamadı');
+      if (n === sira.current && guncelSlug.current === slug) notify(err instanceof Error ? err.message : 'Proje durumu okunamadı');
     }
   }, [slug, notify]);
 
@@ -52,7 +58,10 @@ function useFilmDurumu(slug: string, notify: (msg: string) => void, onProjectsCh
   const refreshDurum = async () => {
     setRefreshing(true);
     try {
-      const res = await apiFetch<{ state: ProjectState }>(`/api/projects/${slug}/durum/refresh`, { method: 'POST' });
+      const istekSlug = slug;
+      const n = ++sira.current;
+      const res = await apiFetch<{ state: ProjectState }>(`/api/projects/${istekSlug}/durum/refresh`, { method: 'POST' });
+      if (n !== sira.current || guncelSlug.current !== istekSlug) return;
       setState(res.state);
       tikle();
       onProjectsChanged();

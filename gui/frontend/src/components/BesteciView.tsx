@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
+import { apiFetch, mediaUrl } from '../api';
 import type { MusicCandidate, MusicData, WaveformData } from '../types';
 import { ApprovalPanel } from './ApprovalPanel';
 import { MusicCueTools } from './actions/MusicCueTools';
+import { useJobSubscriptions } from '../hooks/useJob';
 
 interface Props {
   slug: string;
@@ -12,6 +13,8 @@ interface Props {
 }
 
 export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted }: Props) {
+  // Bileşen kapanınca açık iş akışları (SSE) da kapanır.
+  const isAbone = useJobSubscriptions();
   const [music, setMusic] = useState<MusicData | null>(null);
   const [activeCueId, setActiveCueId] = useState<string>('1M1');
   const [activeFile, setActiveFile] = useState<string>('');
@@ -29,12 +32,16 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted }: Pro
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  // Seçili cue bir ref'ten okunur: cue değişimi `loadMusic`i yeniden yaratmasın (yoksa tüm GET /music yeniden
+  // çekilir ve oynatıcı sıfırlanırdı).
+  const aktifCueRef = useRef(activeCueId);
+  aktifCueRef.current = activeCueId;
   const loadMusic = useCallback(async () => {
     try {
       const m = await apiFetch<MusicData>(`/api/projects/${slug}/music`);
       setMusic(m);
       if (m.cues.length > 0) {
-        const cue = m.cues.find((c) => c.id === activeCueId) || m.cues[0];
+        const cue = m.cues.find((c) => c.id === aktifCueRef.current) || m.cues[0];
         setActiveCueId(cue.id);
         const firstFile = cue.secili || cue.adaylar[0]?.rel_path || '';
         setActiveFile((prev) => prev || firstFile);
@@ -42,7 +49,7 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted }: Pro
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Besteci verisi yuklenemedi');
     }
-  }, [slug, activeCueId, notify]);
+  }, [slug, notify]);
 
   useEffect(() => {
     setActiveFile('');
@@ -218,7 +225,7 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted }: Pro
       );
       onJobStarted?.(started.job_id);
       notify('ACE-Step ile yeni metin aday uretimi baslatildi...');
-      subscribeJobLogs(started.job_id, (ev) => {
+      isAbone(started.job_id, (ev) => {
         if (ev.type === 'done') loadMusic();
       });
     } catch (err: unknown) {

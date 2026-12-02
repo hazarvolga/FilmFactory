@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch, mediaUrl, subscribeJobLogs } from '../api';
+import { apiFetch, mediaUrl } from '../api';
 import type { MasterData } from '../types';
 import { InterpTools } from './actions/InterpTools';
 import { MasterTools } from './actions/MasterTools';
 import { SubtitleTools } from './actions/SubtitleTools';
 import { SosyalMerkezPanel } from './sosyal/SosyalMerkezPanel';
 import { Select } from './ui/Select';
+import { useJobSubscriptions } from '../hooks/useJob';
 
 interface Props {
   slug: string;
@@ -16,6 +17,8 @@ interface Props {
 }
 
 export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobStarted }: Props) {
+  // Bileşen kapanınca açık iş akışları (SSE) da kapanır.
+  const isAbone = useJobSubscriptions();
   const [data, setData] = useState<MasterData | null>(null);
   const [engine, setEngine] = useState('realesrgan');
   const [codec, setCodec] = useState('hevc10');
@@ -90,7 +93,7 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
       });
       onJobStarted?.(res.job_id);
       notify(`Cam gibi master (${resolvedSize}, take bazlı ${engine}) başlatıldı...`);
-      subscribeJobLogs(res.job_id, (ev) => {
+      isAbone(res.job_id, (ev) => {
         if (ev.type === 'done') {
           load();
         } else if (ev.type === 'error') {
@@ -138,7 +141,7 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
       });
       onJobStarted?.(res.job_id);
       notify(`Temiz Master (${resolvedSize}, LOOK=0) başlatıldı...`);
-      subscribeJobLogs(res.job_id, (ev) => {
+      isAbone(res.job_id, (ev) => {
         if (ev.type === 'done') {
           load();
         } else if (ev.type === 'error') {

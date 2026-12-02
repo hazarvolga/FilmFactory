@@ -57,7 +57,8 @@ describe('Anlatım kaydı görünür geri bildirim', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, statusText: 'x', text: async () => '{"detail":"x"}' }) as Response));
     render(<BriefForm slug="film" briefMd={SABLON} anlatim="yeni" savedAnlatim="eski" onChange={() => {}} onAnlatim={() => {}} notify={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    expect(await screen.findByText('Kaydedilemedi')).toBeInTheDocument();
+    // Sunucunun nedeni de görünür ("Kaydedilemedi: <ayrıntı>").
+    expect(await screen.findByText(/^Kaydedilemedi/)).toBeInTheDocument();
     expect(screen.queryByText(/^Kaydedildi/)).toBeNull();
   });
 });

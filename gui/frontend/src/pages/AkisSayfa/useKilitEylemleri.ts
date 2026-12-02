@@ -67,9 +67,9 @@ export function useKilitEylemleri(g: Girdi) {
   };
   const kaydedildi = () => {
     g.onSaved();
-    // Kayıtla tamamlanan adımda eski kilit kaydı kalmasın (en iyi çaba; ilerleme mantığını etkilemez).
-    void akisKilitTemizle(g.slug).catch(() => undefined);
-    void eylemBitti();
+    // Kayıtla tamamlanan adımda eski kilit kaydı kalmasın (en iyi çaba). Yenileme temizlikten SONRA: yoksa eski
+    // açık kilit ekranda kalabilir.
+    void akisKilitTemizle(g.slug).catch(() => undefined).then(() => eylemBitti());
   };
   const onaylandi = () => { void eylemBitti(); g.onEylemBitti(); };
 

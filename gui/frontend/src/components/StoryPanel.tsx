@@ -51,8 +51,20 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
   const last = useRef(trigger);
 
   const apply = (s: Story) => { setStory(s); setText(s.sinopsis_metin); onStory?.(s); };
+  // Arka plan yenilemesi (refreshTick, odak) kaydedilmemiş sinopsis düzenlemesini ezmez; yalnız durum güncellenir.
+  const metinRef = useRef(text);
+  metinRef.current = text;
+  const hikayeRef = useRef<Story | null>(null);
+  hikayeRef.current = story;
+  const arkaUygula = (s: Story) => {
+    const onceki = hikayeRef.current;
+    const kirli = onceki !== null && metinRef.current.trim() !== onceki.sinopsis_metin.trim();
+    setStory(s);
+    if (!kirli) setText(s.sinopsis_metin);
+    onStory?.(s);
+  };
   const load = useCallback(async () => {
-    try { apply(await apiFetch<Story>(`${base}/story`)); } catch (err: unknown) {
+    try { arkaUygula(await apiFetch<Story>(`${base}/story`)); } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Hikâye durumu okunamadı');
     }
   }, [base, notify]);

@@ -156,6 +156,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
       setBriefErr(res.brief.brief_gate_error);
       setH3Err(res.brief.h3_gate_error);
       setH3Gerekli(res.brief.h3_gerekli ?? true);
+      // Kutudaki metin de normalize biçime gelir ('tr de' → 'TR, DE'); yoksa form kirli kalır ve onay kutusu kilitlenir.
+      setTerritoryText(territory.join(', '));
       setSaved((p) => ({ ...p, brief: md, territory: territory.join(', '), h3: h3Accepted }));
       notify('Brief kaydedildi (.bak yedeği alındı).');
       // Temel bilgiler değişmiş olabilir: sunucu temel_hash'i yenilesin, bayat uyarısı güncellensin.

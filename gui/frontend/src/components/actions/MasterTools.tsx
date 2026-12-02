@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { apiFetch, subscribeJobLogs } from '../../api';
+import { apiFetch } from '../../api';
 import type { MasterData } from '../../types';
 import { Select } from '../ui/Select';
+import { useJobSubscriptions } from '../../hooks/useJob';
 
 // finish.py PRESETS
 const PRESETS = ['youtube_4k', 'youtube_4k_21x9', 'youtube_2k_21x9', 'youtube_1080', 'vimeo_master',
@@ -17,6 +18,8 @@ interface Props {
 
 /** 4K conform/relink and the delivery export, both missing from the old screen. */
 export function MasterTools({ slug, master, notify, onJobStarted, onDone }: Props) {
+  // Bileşen kapanınca açık iş akışları (SSE) da kapanır.
+  const isAbone = useJobSubscriptions();
   const defaultSrc = master.masters[0]?.rel_path || master.rough_cuts?.[0]?.rel_path || '';
   const [src, setSrc] = useState(defaultSrc);
   const [preset, setPreset] = useState(master.default_preset);
@@ -38,7 +41,7 @@ export function MasterTools({ slug, master, notify, onJobStarted, onDone }: Prop
       });
       onJobStarted?.(res.job_id);
       setLog([`${kind === 'conform' ? '4K conform' : 'Export'} başladı...`]);
-      subscribeJobLogs(res.job_id, (ev) => {
+      isAbone(res.job_id, (ev) => {
         if (ev.line) setLog((p) => [...p.slice(-12), ev.line!]);
         if (ev.type === 'done' || ev.type === 'error') {
           notify(ev.type === 'done' ? 'İş tamamlandı.' : 'İş hata verdi.');

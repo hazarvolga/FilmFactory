@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch, subscribeJobLogs } from '../../api';
+import { apiFetch } from '../../api';
 import { useLightbox } from '../Lightbox';
 import {
   enOf, lightboxItems, patchEntry, refOf, slugify, titleOf, trOf, uniqueId,
@@ -9,6 +9,7 @@ import type { ContinuitySuggestion } from '../../types';
 import { AutoText } from '../AutoText';
 import { CastCard } from './CastCard';
 import { CastDrawer } from './CastDrawer';
+import { useJobSubscriptions } from '../../hooks/useJob';
 
 const GlbViewerModal = lazy(() => import('./GlbViewerModal'));
 
@@ -39,6 +40,8 @@ const GROUPS: CastGroup[] = ['characters', 'locations', 'objects', 'time_of_day'
 const key = (g: string, id: string) => `${g}/${id}`;
 
 export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken, tab }: Props) {
+  // Bileşen kapanınca açık iş akışları (SSE) da kapanır.
+  const isAbone = useJobSubscriptions();
   const lb = useLightbox();
   const [cast, setCast] = useState<CastData | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -308,7 +311,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
         },
       );
       notify(`${id} için temiz 1:1 stüdyo kaynağı + 3D .glb üretimi başlatıldı...`);
-      subscribeJobLogs(res.job_id, (ev) => {
+      isAbone(res.job_id, (ev) => {
         if (ev.type === 'done' || ev.type === 'error') {
           setGlbBusyKey((cur) => (cur === k ? null : cur));
           void loadCast();

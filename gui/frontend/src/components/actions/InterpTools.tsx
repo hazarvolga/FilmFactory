@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { apiFetch, subscribeJobLogs } from '../../api';
+import { apiFetch } from '../../api';
 import type { MasterData } from '../../types';
 import { Select } from '../ui/Select';
+import { useJobSubscriptions } from '../../hooks/useJob';
 
 interface Props {
   slug: string;
@@ -21,6 +22,8 @@ const LOG_LINES = 8;
 
 /** Frame interpolation: raises a clip to a higher frame rate (sinema.py bitir interp), clean 10-bit HEVC output. */
 export function InterpTools({ slug, master, notify, onJobStarted, onDone }: Props) {
+  // Bileşen kapanınca açık iş akışları (SSE) da kapanır.
+  const isAbone = useJobSubscriptions();
   const sources = [
     ...master.masters.map((m) => ({ rel: m.rel_path, label: m.name })),
     ...(master.clips_4k || []).map((c) => ({ rel: c.rel_path, label: `4K · ${c.name}` })),
@@ -47,7 +50,7 @@ export function InterpTools({ slug, master, notify, onJobStarted, onDone }: Prop
       });
       onJobStarted?.(res.job_id);
       setLog([`Akıcılaştırma başladı: ${res.out_rel_path}`]);
-      subscribeJobLogs(res.job_id, (ev) => {
+      isAbone(res.job_id, (ev) => {
         if (ev.line) setLog((prev) => [...prev.slice(-LOG_LINES), ev.line!]);
         if (ev.type === 'done' || ev.type === 'error') {
           setBusy(false);

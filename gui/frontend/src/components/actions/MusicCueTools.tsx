@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { apiFetch, subscribeJobLogs } from '../../api';
+import { apiFetch } from '../../api';
 import type { CueItem, MusicData } from '../../types';
 import { Select } from '../ui/Select';
+import { useJobSubscriptions } from '../../hooks/useJob';
 
 interface Props {
   slug: string;
@@ -13,6 +14,8 @@ interface Props {
 
 /** Cue tools that had no button: tempo map, mock-up (maket) and ACE-Step repaint of a time range. */
 export function MusicCueTools({ slug, cue, notify, onMusic, onJobStarted }: Props) {
+  // Bileşen kapanınca açık iş akışları (SSE) da kapanır.
+  const isAbone = useJobSubscriptions();
   const [busy, setBusy] = useState<string | null>(null);
   const [out, setOut] = useState('');
   const [repaint, setRepaint] = useState({ dosya: '', bas: '', son: '', prompt: '' });
@@ -46,7 +49,7 @@ export function MusicCueTools({ slug, cue, notify, onMusic, onJobStarted }: Prop
       });
       onJobStarted?.(res.job_id);
       notify(`${cue.id}: repaint basladi.`);
-      subscribeJobLogs(res.job_id, (ev) => {
+      isAbone(res.job_id, (ev) => {
         if (ev.line) setOut((p) => `${p}\n${ev.line}`.slice(-3000));
         if (ev.type === 'done') notify(`${cue.id}: repaint bitti.`);
       });
