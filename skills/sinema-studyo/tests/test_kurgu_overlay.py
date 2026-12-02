@@ -95,8 +95,8 @@ def test_rough_cmd_without_and_with_overlays(tmp_path):
     assert str(ov_dir / "%06d.png") in cmd_ov
     assert "-loop" in cmd_ov
     assert str(ov_png) in cmd_ov
-    assert "[vb0][vo0]overlay=0:0:eof_action=pass,format=yuv420p,setsar=1[v0]" in fc_ov
-    assert "[vb1][vo1]overlay=0:0:eof_action=pass,format=yuv420p,setsar=1[v1]" in fc_ov
+    assert "[vb0][vo0]overlay=0:0:eof_action=pass:format=yuv420,format=yuv420p,setsar=1[v0]" in fc_ov
+    assert "[vb1][vo1]overlay=0:0:eof_action=pass:format=yuv420,format=yuv420p,setsar=1[v1]" in fc_ov
     assert "shortest=1" not in fc_ov
     assert "[0:a]atrim=" in fc_ov
     assert "[4:a]aresample=48000" in fc_ov
