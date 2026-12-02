@@ -47,28 +47,43 @@ interface Props {
 /** Açık alt sekmenin kendi (henüz verilmemiş) onay notu: örn. Senaryo adımında Sinopsis'in "Onay notu" kutusu. */
 const YEREL_ONAY_NOTU = '[data-onay-notu]';
 
+function yerelOnayNotu(kabuk: HTMLElement | null): HTMLTextAreaElement | undefined {
+  return Array.from(kabuk?.querySelectorAll<HTMLTextAreaElement>(YEREL_ONAY_NOTU) ?? []).find((el) => !el.closest('[hidden]'));
+}
+
 /**
- * Alt eylemin "Onaya git → …" düğmesi; hiçbir şey yazmaz (R12). Açık alt sekmede bekleyen kendi onay notu varsa
- * (Sinopsis) ona odaklanır, sekme değişmez; yoksa onay alt sekmesine geçip (gerekirse) not alanına odaklanır.
+ * Alt eylemin "Onaya git → …" düğmesi; hiçbir şey yazmaz (R12). Sıra: açık alt sekmede bekleyen kendi onay notu
+ * (Sinopsis) → `araAlt` (adımda önce onaylanması gereken alt sekme, örn. Anlatım'dayken Sinopsis) ve onun notu →
+ * onay alt sekmesi ve not alanı. Sekme değiştiyse odak, yeni sekme çizildikten sonra verilir.
  */
-function useOnayOdak(alt: string | null, onayAltId: string | null, onSec: (a: string) => void) {
+function useOnayOdak(alt: string | null, onayAltId: string | null, araAlt: string | null, onSec: (a: string) => void) {
   const notRef = useRef<HTMLTextAreaElement>(null);
   const kabukRef = useRef<HTMLDivElement>(null);
-  const [bekliyor, setBekliyor] = useState(false);
+  const [hedef, setHedef] = useState<string | null>(null);
   useEffect(() => {
-    if (!bekliyor || alt !== onayAltId) return;
-    notRef.current?.focus();
-    setBekliyor(false);
-  }, [bekliyor, alt, onayAltId]);
+    if (!hedef || alt !== hedef) return;
+    if (hedef === onayAltId) { notRef.current?.focus(); setHedef(null); return; }
+    const yerel = yerelOnayNotu(kabukRef.current);
+    if (yerel) { yerel.focus(); setHedef(null); return; }
+    if (onayAltId) { setHedef(onayAltId); onSec(onayAltId); return; }
+    setHedef(null);
+  }, [hedef, alt, onayAltId, onSec]);
+  const git = (a: string) => { setHedef(a); onSec(a); };
   const odakla = () => {
-    const yerel = alt !== onayAltId
-      ? Array.from(kabukRef.current?.querySelectorAll<HTMLTextAreaElement>(YEREL_ONAY_NOTU) ?? []).find((el) => !el.closest('[hidden]'))
-      : undefined;
+    const yerel = alt !== onayAltId ? yerelOnayNotu(kabukRef.current) : undefined;
     if (yerel) { yerel.focus(); return; }
-    if (onayAltId && alt !== onayAltId) { setBekliyor(true); onSec(onayAltId); return; }
+    if (araAlt && alt !== araAlt) { git(araAlt); return; }
+    if (onayAltId && alt !== onayAltId) { git(onayAltId); return; }
     notRef.current?.focus();
   };
   return { notRef, kabukRef, odakla };
+}
+
+/** Senaryo adımında Sinopsis (sahneler) bitmemişse ve açık sekme ondan önceyse (Anlatım), önce Sinopsis'e gidilir. */
+function araOnayAlti(altlar: ReadonlyArray<string>, alt: string | null, bul: (id: string) => SayfaAdim | undefined): string | null {
+  const i = alt === null ? -1 : altlar.indexOf(alt);
+  const j = altlar.indexOf('sahneler');
+  return i >= 0 && j > i && bul('sahneler')?.durum !== 'yapildi' ? 'sahneler' : null;
 }
 
 function altSekmeleri(secim: CozulmusSecim, birlesik: ReadonlyArray<BirlesikAdim>) {
@@ -89,7 +104,7 @@ export function CalismaAlani(p: Props) {
   const hazirlik: SayfaAdim | null = secim.birlesik?.hazirlik ?? null;
   const bul = (id: string) => p.birlesik.find((b) => b.id === id)?.hazirlik;
   const onay = uretim ? null : onayAlti(secim.adim, bul);
-  const { notRef, kabukRef, odakla } = useOnayOdak(secim.alt, onay?.id ?? null, p.onSec);
+  const { notRef, kabukRef, odakla } = useOnayOdak(secim.alt, onay?.id ?? null, araOnayAlti(secim.adim.altlar, secim.alt, bul), p.onSec);
   const tanim = uretim ? null : hazirlikKolonlari(secim.adim, p.birlesik, p.ud, p.projectState, p.hedefler.sonraki);
   const orta = (
     <HazirlikOrta slug={p.slug} adim13={uretim ? null : secim.adim} alt={secim.alt} adim={uretim ? null : hazirlik}

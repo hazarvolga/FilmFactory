@@ -239,9 +239,11 @@ describe('Akış tek sayfa kabuğu', () => {
     expect(f.mock.calls.slice(once).filter(([, i]) => (i as RequestInit | undefined)?.method)).toHaveLength(0);
   });
 
-  it('Sinopsis taslağı onay bekliyorken "Onaya git → 3 Look" sekmeyi değiştirmez: odak Sinopsis onay notunda (R12)', async () => {
-    const hikaye = { sekme: 'brief', alt: 'hikaye', hikaye_sekmesi: 'sinopsis' };
-    const f = stub(() => ({ govde: { ...SAYFA, adimlar: SAYFA.adimlar.map((a) => (a.id === 'sahneler' ? { ...a, hedef: hikaye } : a)) } }));
+  /** Sinopsis taslağı onay bekler; Anlatım ve Sinopsis gerçek sunucudaki gibi hikâye panellerini açar. */
+  function sinopsisTaslagi() {
+    const hedef = (hikaye_sekmesi: string) => ({ sekme: 'brief', alt: 'hikaye', hikaye_sekmesi });
+    const f = stub(() => ({ govde: { ...SAYFA, adimlar: SAYFA.adimlar.map((a) => (a.id === 'sahneler' ? { ...a, hedef: hedef('sinopsis') }
+      : a.id === 'anlatim' ? { ...a, hedef: hedef('anlatim') } : a)) } }));
     const asil = f.getMockImplementation()!;
     const taslak = { ...(GOMULU_ARAC_GOVDE.story as object), sinopsis: { durum: 'taslak', model: '', zaman: '', onay: null, karakter: 20 },
       sinopsis_metin: 'Kule ve marangoz arasında bir gece.' };
@@ -249,6 +251,12 @@ describe('Akış tek sayfa kabuğu', () => {
       ? ({ ok: true, status: 200, statusText: '', text: async () => JSON.stringify(taslak) } as Response)
       : asil(input, init)));
     vi.stubGlobal('fetch', g);
+    return g;
+  }
+  const yazanCagrilar = (g: ReturnType<typeof vi.fn>, once: number) => g.mock.calls.slice(once).filter(([, i]) => (i as RequestInit | undefined)?.method);
+
+  it('Sinopsis taslağı onay bekliyorken "Onaya git → 3 Look" sekmeyi değiştirmez: odak Sinopsis onay notunda (R12)', async () => {
+    const g = sinopsisTaslagi();
     render(<AkisSayfaGorunumu slug="f" />);
     await git('Sahneler');
     const not = await screen.findByRole('textbox', { name: 'Onay notu' });
@@ -256,7 +264,20 @@ describe('Akış tek sayfa kabuğu', () => {
     await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onaya git → 3 Look' }));
     await waitFor(() => expect(document.activeElement).toBe(not));
     expect(screen.getByRole('tab', { name: 'Senaryo' })).toHaveAttribute('aria-selected', 'false');
-    expect(g.mock.calls.slice(once).filter(([, i]) => (i as RequestInit | undefined)?.method)).toHaveLength(0);
+    expect(yazanCagrilar(g, once)).toHaveLength(0);
+  });
+
+  it('Anlatım sekmesindeyken sinopsis onay bekliyorsa "Onaya git" Senaryo\'ya değil Sinopsis\'e gider, odak onun notunda (R12)', async () => {
+    const g = sinopsisTaslagi();
+    render(<AkisSayfaGorunumu slug="f" />);
+    await git('Sahneler');
+    await userEvent.click(screen.getByRole('tab', { name: 'Anlatım' }));
+    expect(screen.getByRole('tab', { name: 'Anlatım' })).toHaveAttribute('aria-selected', 'true');
+    const once = g.mock.calls.length;
+    await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onaya git → 3 Look' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Sinopsis' })).toHaveAttribute('aria-selected', 'true'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Onay notu' })));
+    expect(yazanCagrilar(g, once)).toHaveLength(0);
   });
 
   it('yüklenirken ve hata olunca Türkçe ileti gösterir', async () => {
