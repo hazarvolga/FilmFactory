@@ -1760,3 +1760,35 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     });
   });
 });
+
+describe('Anlatım kaydı akış verisini tazeler (hızlı Kaydet + Devam gerilemesi)', () => {
+  // Gerçek sunucudaki gibi: Anlatım adımı BriefView'in hikâye > anlatım panelini açar.
+  const HEDEF = { sekme: 'brief', alt: 'hikaye', hikaye_sekmesi: 'anlatim' };
+  const ONCE = { ...SAYFA, adimlar: SAYFA.adimlar.map((a) => (a.id === 'anlatim' ? { ...a, durum: 'bekleniyor', hedef: HEDEF } : a.id === 'gorsel_kurallar' ? { ...a, durum: 'sirada' } : a)), simdi: 'anlatim', yapilan: 1 };
+  const SONRA = { ...SAYFA, adimlar: SAYFA.adimlar.map((a) => (a.id === 'anlatim' ? { ...a, hedef: HEDEF } : a.id === 'gorsel_kurallar' ? { ...a, durum: 'bekleniyor' } : a)) };
+
+  it('PUT brief/anlatim sonrası pencere odağı ya da yoklama beklemeden akis-sayfa yeniden okunur; seçim yerinde kalır', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let kaydedildi = false;
+      const sira: string[] = [];
+      stub((url, init) => {
+        if (url.endsWith('/brief/anlatim') && init?.method === 'PUT') { kaydedildi = true; sira.push('PUT anlatim'); return { govde: { ok: true } }; }
+        if (url.endsWith('/akis-sayfa')) { sira.push(kaydedildi ? 'GET akis-sayfa (sonra)' : 'GET akis-sayfa (önce)'); return { govde: kaydedildi ? SONRA : ONCE }; }
+        return { govde: ONCE };
+      });
+      render(<AkisSayfaGorunumu slug="f" adres="anlatim" onAdres={vi.fn()} />);
+      const alan = await screen.findByPlaceholderText(/Yağmurlu bir sabahı anlatan/);
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 1/13');
+      await userEvent.type(alan, 'Liman gecesi, yaşlı bir balıkçı.');
+      await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+      await waitFor(() => expect(sira).toContain('GET akis-sayfa (sonra)'));
+      expect(sira.indexOf('GET akis-sayfa (sonra)')).toBeGreaterThan(sira.indexOf('PUT anlatim'));
+      await waitFor(() => expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Yapıldı · adım 1/13'));
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('1 Brief · Anlatım');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
