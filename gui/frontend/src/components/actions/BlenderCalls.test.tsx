@@ -47,4 +47,16 @@ describe('Blender çağrıları', () => {
     expect(await screen.findByText(/GPU meşgul: GPU dolu/)).toBeInTheDocument();
     expect(calls.some((c) => c.url === '/api/projects/f/locations/galata_gece/blender-set' && c.method === 'POST')).toBe(true);
   });
+
+  it('Tüm mekânları kur düğmesi tüm kayıtlı mekânları sırayla kurar', async () => {
+    const calls = stubFetch((url) => (url.endsWith('/story') ? { status: 200, body: { sahneler: [] } } : { status: 200, body: { ok: true } }));
+    const notify = vi.fn();
+    render(<Blender3DPanel slug="f" locations={['galata_gece', 'kamara']} notify={notify} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Tüm mekânları kur (2)' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('2/2 mekân için Master 3B set kuruldu.'));
+    expect(calls.filter((c) => c.url.endsWith('/blender-set')).map((c) => c.url)).toEqual([
+      '/api/projects/f/locations/galata_gece/blender-set',
+      '/api/projects/f/locations/kamara/blender-set',
+    ]);
+  });
 });

@@ -29,6 +29,8 @@ export function Blender3DPanel({ slug, locations, notify }: Props) {
   const setCall = useBlenderCall<Record<string, unknown>>('Master 3B set kurulamadı');
   const planCall = useBlenderCall<Record<string, unknown>>('Kat planı üretilemedi');
   const importCall = useBlenderCall<Record<string, unknown>>('Poly Haven indirmesi başarısız');
+  const [topluSet, setTopluSet] = useState<string | null>(null);
+  const [topluPlan, setTopluPlan] = useState<string | null>(null);
   const selectedLocation = location || locations[0] || '';
   const selectedScene = scene || scenes[0] || '';
 
@@ -44,9 +46,33 @@ export function Blender3DPanel({ slug, locations, notify }: Props) {
     const r = await setCall.run(`${base}/locations/${encodeURIComponent(selectedLocation)}/blender-set`);
     if (r) notify(`${selectedLocation}: Master 3B set kuruldu.`);
   };
+  const buildAllSets = async () => {
+    let ok = 0;
+    for (let i = 0; i < locations.length; i += 1) {
+      const loc = locations[i];
+      setTopluSet(`${i + 1}/${locations.length}: ${loc} kuruluyor...`);
+      const r = await setCall.run(`${base}/locations/${encodeURIComponent(loc)}/blender-set`);
+      if (!r) break;
+      ok += 1;
+    }
+    setTopluSet(null);
+    if (ok > 0) notify(`${ok}/${locations.length} mekân için Master 3B set kuruldu.`);
+  };
   const floorplan = async (withBlend: boolean) => {
     const r = await planCall.run(`${base}/scenes/${encodeURIComponent(selectedScene)}/floorplan`, { svg: true, blend: withBlend });
     if (r) notify(`${selectedScene}: kat planı hazır.`);
+  };
+  const floorplanAll = async () => {
+    let ok = 0;
+    for (let i = 0; i < scenes.length; i += 1) {
+      const s = scenes[i];
+      setTopluPlan(`${i + 1}/${scenes.length}: ${s} üretiliyor...`);
+      const r = await planCall.run(`${base}/scenes/${encodeURIComponent(s)}/floorplan`, { svg: true, blend: true });
+      if (!r) break;
+      ok += 1;
+    }
+    setTopluPlan(null);
+    if (ok > 0) notify(`${ok}/${scenes.length} sahne için SVG + Blender kat planı hazır.`);
   };
   const search = async () => {
     setSearching(true);
@@ -72,16 +98,21 @@ export function Blender3DPanel({ slug, locations, notify }: Props) {
         <div className="link-card">
           <h4>Mekân Master 3B Seti</h4>
           <span className="hint">Süreklilik + Look DNA + HDRI ile .blend kurar. Eşzamanlı çalışır; GPU meşgulse beklemeden uyarır.</span>
-          <div className="actions-row" style={{ gap: 8 }}>
+          <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <Select className="input-field" aria-label="Mekân" style={{ width: 'auto' }} value={selectedLocation} onChange={(v) => setLocation(v)}>
               {locations.length === 0 && <option value="">Kayıtlı mekân yok</option>}
               {locations.map((l) => <option key={l} value={l}>{l}</option>)}
             </Select>
-            <button type="button" className="btn btn-sm btn-accent" disabled={!selectedLocation || setCall.running} onClick={buildSet}>
-              {setCall.running ? 'Set kuruluyor...' : 'Master Seti Kur'}
+            <button type="button" className="btn btn-sm btn-accent" disabled={!selectedLocation || setCall.running || Boolean(topluSet)} onClick={buildSet}>
+              {setCall.running && !topluSet ? 'Set kuruluyor...' : 'Master Seti Kur'}
             </button>
+            {locations.length > 1 && (
+              <button type="button" className="btn btn-sm" disabled={setCall.running || Boolean(topluSet)} onClick={buildAllSets}>
+                {topluSet ? topluSet : `Tüm mekânları kur (${locations.length})`}
+              </button>
+            )}
           </div>
-          <BlenderCallStatus call={setCall} runningText={`${selectedLocation} seti kuruluyor.`} doneText="Master set hazır." />
+          <BlenderCallStatus call={setCall} runningText={topluSet || `${selectedLocation} seti kuruluyor.`} doneText="Master set hazır." />
 
           <h4 style={{ marginTop: 8 }}>Sahne Kat Planı</h4>
           <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -89,10 +120,15 @@ export function Blender3DPanel({ slug, locations, notify }: Props) {
               {scenes.length === 0 && <option value="">Sahne yok</option>}
               {scenes.map((s) => <option key={s} value={s}>{s}</option>)}
             </Select>
-            <button type="button" className="btn btn-sm" disabled={!selectedScene || planCall.running} onClick={() => floorplan(false)}>SVG kat planı</button>
-            <button type="button" className="btn btn-sm" disabled={!selectedScene || planCall.running} onClick={() => floorplan(true)}>SVG + Blender</button>
+            <button type="button" className="btn btn-sm" disabled={!selectedScene || planCall.running || Boolean(topluPlan)} onClick={() => floorplan(false)}>SVG kat planı</button>
+            <button type="button" className="btn btn-sm" disabled={!selectedScene || planCall.running || Boolean(topluPlan)} onClick={() => floorplan(true)}>SVG + Blender</button>
+            {scenes.length > 1 && (
+              <button type="button" className="btn btn-sm btn-accent" disabled={planCall.running || Boolean(topluPlan)} onClick={floorplanAll}>
+                {topluPlan ? topluPlan : `Tüm sahneler (${scenes.length})`}
+              </button>
+            )}
           </div>
-          <BlenderCallStatus call={planCall} runningText="Kat planı üretiliyor." doneText="Kat planı hazır." />
+          <BlenderCallStatus call={planCall} runningText={topluPlan || 'Kat planı üretiliyor.'} doneText="Kat planı hazır." />
         </div>
 
         <div className="link-card">
