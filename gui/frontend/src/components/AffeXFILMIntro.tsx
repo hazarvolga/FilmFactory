@@ -30,63 +30,51 @@ function createMonolithTextures(): {
   albedoCanvas.height = H;
   const ag = albedoCanvas.getContext('2d');
   if (ag) {
-    ag.fillStyle = '#0e1014';
+    // Sadece saf koyu zemin (çerçeve yok, sahneyle bütünleşir)
+    ag.fillStyle = '#050608';
     ag.fillRect(0, 0, W, H);
-    // İnce fırçalanmış metal yatay çizgileri
-    for (let y = 0; y < H; y += 2) {
-      const v = 14 + ((y * 17) % 7);
-      ag.fillStyle = `rgba(${v + 12}, ${v + 15}, ${v + 20}, 0.22)`;
-      ag.fillRect(0, y, W, 1);
-    }
-    // İnce antrasit çerçeve
-    ag.strokeStyle = 'rgba(220, 212, 198, 0.22)';
-    ag.lineWidth = 4;
-    ag.strokeRect(36, 36, W - 72, H - 72);
 
-    // Ana tipografi: AffeXFILM
+    // Ana tipografi: AffeXFILM (minimal, zarif aralık)
     ag.textAlign = 'center';
     ag.textBaseline = 'middle';
-    ag.font = '700 218px "SF Pro Display", "Helvetica Neue", system-ui, sans-serif';
+    ag.font = '600 176px "SF Pro Display", "Helvetica Neue", system-ui, sans-serif';
     ag.fillStyle = '#d6cfc2';
-    ag.fillText('AffeXFILM', W / 2, H / 2 - 14);
+    ag.fillText('AffeXFILM', W / 2, H / 2 - 12);
 
-    // Alt mimari şerit
-    ag.font = '500 28px "SF Mono", Menlo, ui-monospace, monospace';
-    ag.fillStyle = 'rgba(214, 207, 194, 0.55)';
-    ag.fillText('S T U D I O', W / 2, H / 2 + 136);
+    // İnce alt stüdyo satırı
+    ag.font = '500 22px "SF Mono", Menlo, ui-monospace, monospace';
+    ag.fillStyle = 'rgba(214, 207, 194, 0.48)';
+    ag.fillText('S T U D I O', W / 2, H / 2 + 108);
   }
 
-  // 2. Bump map (kabartma harf derinliği)
+  // 2. Bump map (kabartma harf derinliği, dış çerçeve yok)
   const bumpCanvas = document.createElement('canvas');
   bumpCanvas.width = W;
   bumpCanvas.height = H;
   const bg = bumpCanvas.getContext('2d');
   if (bg) {
-    bg.fillStyle = '#181818';
+    bg.fillStyle = '#101010';
     bg.fillRect(0, 0, W, H);
-    bg.strokeStyle = '#606060';
-    bg.lineWidth = 5;
-    bg.strokeRect(36, 36, W - 72, H - 72);
     bg.textAlign = 'center';
     bg.textBaseline = 'middle';
-    bg.font = '700 218px "SF Pro Display", "Helvetica Neue", system-ui, sans-serif';
+    bg.font = '600 176px "SF Pro Display", "Helvetica Neue", system-ui, sans-serif';
     bg.fillStyle = '#f2f2f2';
-    bg.fillText('AffeXFILM', W / 2, H / 2 - 14);
+    bg.fillText('AffeXFILM', W / 2, H / 2 - 12);
   }
 
-  // 3. Roughness map (harfler daha parlak cilalı titanyum, zemin daha mat)
+  // 3. Roughness map (harfler cilalı titanyum, zemin mat siyah)
   const roughCanvas = document.createElement('canvas');
   roughCanvas.width = W;
   roughCanvas.height = H;
   const rg = roughCanvas.getContext('2d');
   if (rg) {
-    rg.fillStyle = '#8e8e8e';
+    rg.fillStyle = '#e5e5e5';
     rg.fillRect(0, 0, W, H);
     rg.textAlign = 'center';
     rg.textBaseline = 'middle';
-    rg.font = '700 218px "SF Pro Display", "Helvetica Neue", system-ui, sans-serif';
-    rg.fillStyle = '#262626';
-    rg.fillText('AffeXFILM', W / 2, H / 2 - 14);
+    rg.font = '600 176px "SF Pro Display", "Helvetica Neue", system-ui, sans-serif';
+    rg.fillStyle = '#222222';
+    rg.fillText('AffeXFILM', W / 2, H / 2 - 12);
   }
 
   // 4. İnce anamorfik şampanya-gümüş ışık çizgisi (neon yok)
@@ -158,8 +146,8 @@ export default function AffeXFILMIntro({ onDone }: Props) {
       return () => window.clearTimeout(t);
     }
 
-    const w = Math.max(host.clientWidth || 640, 280);
-    const h = Math.max(host.clientHeight || 268, 140);
+    const w = Math.max(host.clientWidth || window.innerWidth, 320);
+    const h = Math.max(host.clientHeight || window.innerHeight, 240);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -172,8 +160,8 @@ export default function AffeXFILMIntro({ onDone }: Props) {
     scene.background = new THREE.Color('#050608');
     scene.fog = new THREE.FogExp2(0x050608, 0.048);
 
-    const camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 60);
-    camera.position.set(0, -0.22, 5.1);
+    const camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 60);
+    camera.position.set(0, -0.14, 9.4);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
@@ -184,26 +172,26 @@ export default function AffeXFILMIntro({ onDone }: Props) {
 
     const { map, bumpMap, roughnessMap, flareMap } = createMonolithTextures();
 
-    // Ağır koyu titanyum monolit gövde
+    // İnce, zarif 3B tipografi plakası (dış çerçeve yok, karanlık boşlukta minimal yüzer)
     const sideMat = new THREE.MeshStandardMaterial({
-      color: 0x0d0f13,
-      metalness: 0.9,
-      roughness: 0.28,
+      color: 0x050608,
+      metalness: 0.4,
+      roughness: 0.9,
     });
     const frontMat = new THREE.MeshStandardMaterial({
       map,
       bumpMap,
-      bumpScale: 0.06,
+      bumpScale: 0.055,
       roughnessMap,
-      metalness: 0.86,
-      roughness: 0.34,
+      metalness: 0.85,
+      roughness: 0.36,
     });
-    const slabGeo = new THREE.BoxGeometry(6.6, 2.06, 0.44);
+    const slabGeo = new THREE.BoxGeometry(4.2, 1.32, 0.18);
     const monolith = new THREE.Mesh(slabGeo, [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat]);
     scene.add(monolith);
 
     // İnce anamorfik ışık geçişi düzlemi
-    const flareGeo = new THREE.PlaneGeometry(7.8, 0.52);
+    const flareGeo = new THREE.PlaneGeometry(5.2, 0.32);
     const flareMat = new THREE.MeshBasicMaterial({
       map: flareMap,
       transparent: true,
@@ -212,7 +200,7 @@ export default function AffeXFILMIntro({ onDone }: Props) {
       depthWrite: false,
     });
     const flareMesh = new THREE.Mesh(flareGeo, flareMat);
-    flareMesh.position.set(0, 0.04, 0.26);
+    flareMesh.position.set(0, 0.03, 0.12);
     scene.add(flareMesh);
 
     // İnce havada süzülen sinema tozu (90 parçacık)
@@ -254,8 +242,8 @@ export default function AffeXFILMIntro({ onDone }: Props) {
 
     const onResize = () => {
       if (!renderer || !host) return;
-      const nw = Math.max(host.clientWidth || 640, 280);
-      const nh = Math.max(host.clientHeight || 268, 140);
+      const nw = Math.max(host.clientWidth || window.innerWidth, 320);
+      const nh = Math.max(host.clientHeight || window.innerHeight, 240);
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -271,9 +259,9 @@ export default function AffeXFILMIntro({ onDone }: Props) {
       const p = Math.min(1, elapsed / TOTAL_MS);
       const e = easeOutCubic(Math.min(1, elapsed / 2600));
 
-      // Yavaş IMAX dolly-out ve hafif açı düzelmesi
-      camera.position.z = 5.05 + e * 1.45;
-      camera.position.y = -0.22 + e * 0.28;
+      // Yavaş minimal dolly-out (yazı ekranda küçük ve ferah kalır)
+      camera.position.z = 9.4 + e * 1.4;
+      camera.position.y = -0.14 + e * 0.16;
       camera.lookAt(0, 0, 0);
 
       // Monolit hafif sinematik açılış dönüşü
@@ -335,52 +323,32 @@ export default function AffeXFILMIntro({ onDone }: Props) {
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        display: 'grid',
-        placeItems: 'center',
-        padding: 20,
-        background: 'rgba(5, 6, 8, 0.56)',
-        backdropFilter: 'blur(8px)',
+        background: '#050608',
         opacity: fadeOut ? 0 : 1,
-        transition: 'opacity 500ms cubic-bezier(0.22, 1, 0.36, 1)',
+        transition: 'opacity 550ms cubic-bezier(0.22, 1, 0.36, 1)',
         cursor: 'pointer',
       }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
+      <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); finish(); }}
         style={{
-          position: 'relative',
-          width: 'min(640px, 90vw)',
-          aspectRatio: '2.39 / 1',
-          borderRadius: 12,
-          overflow: 'hidden',
-          background: '#050608',
-          border: '1px solid rgba(214, 207, 194, 0.18)',
-          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.65)',
-          transform: fadeOut ? 'scale(0.98)' : 'scale(1)',
-          transition: 'transform 500ms cubic-bezier(0.22, 1, 0.36, 1)',
+          position: 'fixed',
+          right: 24,
+          bottom: 20,
+          background: 'rgba(14, 16, 20, 0.72)',
+          color: '#d6cfc2',
+          border: '1px solid rgba(214, 207, 194, 0.22)',
+          borderRadius: 6,
+          padding: '6px 14px',
+          fontSize: 12,
+          letterSpacing: '0.06em',
+          cursor: 'pointer',
         }}
       >
-        <div ref={hostRef} onClick={finish} style={{ width: '100%', height: '100%' }} />
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); finish(); }}
-          style={{
-            position: 'absolute',
-            right: 12,
-            bottom: 10,
-            background: 'rgba(14, 16, 20, 0.76)',
-            color: '#d6cfc2',
-            border: '1px solid rgba(214, 207, 194, 0.22)',
-            borderRadius: 5,
-            padding: '4px 10px',
-            fontSize: 11,
-            letterSpacing: '0.05em',
-            cursor: 'pointer',
-          }}
-        >
-          Geç (Esc)
-        </button>
-      </div>
+        Geç (Esc)
+      </button>
     </div>
   );
 }
