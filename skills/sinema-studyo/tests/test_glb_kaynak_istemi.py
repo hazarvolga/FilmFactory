@@ -45,6 +45,46 @@ def test_glb_studyo_istemi_dis_mekan_temiz_mimari():
     assert "storm clouds" not in p and "full moon" not in p
 
 
+def test_k_nesne_kilitli_glb_varsa_3b_uzerinden_edit_boyar(tmp_path, monkeypatch):
+    import argparse
+    import json
+    import _glb_kamera
+
+    film = tmp_path / "film"
+    glb = film / "01_bible" / "referans" / "nesne" / "amat_kalyonu.glb"
+    glb.parent.mkdir(parents=True, exist_ok=True)
+    glb.write_bytes(b"glTF" + b"\x00" * 16)
+    (film / "continuity.json").write_text(json.dumps({
+        "donem": "1670 Ottoman maritime world",
+        "objects": {
+            "amat_kalyonu": {
+                "description": "17th-century Ottoman war galleon with three masts",
+                "glb": "01_bible/referans/nesne/amat_kalyonu.glb",
+            }
+        },
+    }), encoding="utf-8")
+
+    ham = film / "01_bible" / "referans" / "nesne" / "amat_kalyonu__glb_aday_ham" / "kareler" / "000000.png"
+    ham.parent.mkdir(parents=True, exist_ok=True)
+    ham.write_bytes(b"\x89PNG\r\n\x1a\n")
+    monkeypatch.setattr(gorsel._ortak, "film_yolu", lambda _f: film)
+    monkeypatch.setattr(_glb_kamera, "glb_acilar_render", lambda *a, **k: {0: ham})
+    cagrilar = []
+    monkeypatch.setattr(
+        gorsel,
+        "calistir_motor",
+        lambda islem, prompt, cikti, w, h, seed, gorseller, dry, neg="": cagrilar.append((islem, str(cikti), list(gorseller), prompt)),
+    )
+    gorsel.k_nesne(argparse.Namespace(film=str(film), ad="amat_kalyonu", tarif=None, aday=1, seed=42, dry_run=True, negatif="", yol="otomatik"))
+    assert len(cagrilar) == 1
+    islem, cikti, gorseller, prompt = cagrilar[0]
+    assert islem == "edit"
+    assert "__glb_boyama__s42.png" in cikti
+    assert len(gorseller) == 1
+    assert "Preserve the exact 3D" in prompt
+
+
+
 # ------------------------------------------------------------------ E: istem + donem dislamalari
 def test_nesne_studyo_istemi_fonksiyonel_ad_basta_ve_architectural_yok():
     tarif = "17th-century hand-blown glass and turned oak hourglass, 28 cm tall"

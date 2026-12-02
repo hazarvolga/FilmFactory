@@ -139,7 +139,7 @@ def _kind(name: str) -> str:
         return "foto"
     if "__kare__" in name:
         return "storyboard"
-    if re.search(r"__f\d+\.png$", name):   # gercek kaynaktan turetilmis nesne referansi (tek nesneli gorsel)
+    if "__glb_boyama__" in name or re.search(r"__f\d+\.png$", name):   # gercek kaynaktan veya 3B GLB'den turetilmis nesne referansi
         return "turetilmis"
     if "__iskelet__" in name and not re.search(r"__r\d+\.png$", name):   # kural tabanli iskeletten boyanmis referans
         return "iskeletten"

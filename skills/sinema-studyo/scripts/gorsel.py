@@ -389,6 +389,48 @@ def k_nesne(a):
     tur, kart = str(kayit.get("tur") or ""), _yapi.kart_oku(kayit)
     tercih = getattr(a, "yol", "otomatik")
     tercih = str(kayit.get("referans_yolu") or "otomatik") if tercih == "otomatik" else tercih
+    glb_rel = kayit.get("glb")
+    glb_yol = (film / glb_rel) if (isinstance(glb_rel, str) and glb_rel.strip()) else (kl / f"{a.ad}.glb")
+    if tercih == "otomatik" and glb_yol.is_file():
+        import _glb_kamera
+        try:
+            aci_dir = kl / f"{a.ad}__glb_aday_ham"
+            if a.dry_run:
+                aci_png = aci_dir / "kareler" / "000000.png"
+            else:
+                aci_png = _glb_kamera.glb_acilar_render(
+                    glb_yol, [{"az": 38, "el": 14, "dist": 2.65}], aci_dir, width=1664, height=928
+                )[0]
+            donem_n = _ortak.donem_mekan(cont)
+            donem_ek = f", Period: {donem_n}" if donem_n else ""
+            if tasit_mi(tarif):
+                baglam = _sahne_baglami(cont, film, a.ad)
+                baglam_ek = f", {baglam}" if baglam else ""
+                prompt = (
+                    f"Photorealistic cinema film still of {tarif}. Preserve the exact 3D shape, silhouette, "
+                    "proportions, orientation and viewing angle of image 1; replace the untextured grey 3D mesh "
+                    f"with authentic realistic period materials, rich surface textures and cinematic lighting{baglam_ek}{donem_ek}. "
+                    "No grey clay look, no 3D render artifacts, no text, no watermark."
+                )
+            else:
+                fon = _glb_zit_fon(tarif)
+                prompt = (
+                    f"Photorealistic studio product photograph of {tarif}. Preserve the exact 3D geometry, "
+                    "proportions, parts and viewing angle of image 1; replace the untextured grey 3D mesh "
+                    f"with authentic realistic materials, fine surface textures and soft even studio lighting{donem_ek}, "
+                    f"on a clean solid {fon}. No grey clay look, no 3D render artifacts, no text, no watermark."
+                )
+            neg = negatif_listesi("nesne", cont, getattr(a, "negatif", ""))
+            for i in range(a.aday):
+                out = kl / f"{a.ad}__glb_boyama__s{a.seed + i}.png"
+                calistir_motor("edit", prompt, out, 1664, 928, a.seed + i, (aci_png,), a.dry_run, neg)
+                if not a.dry_run:
+                    _referans_yolu.yan_yaz(out, {"yol": "glb_boyama", "guvence": "yuksek", "glb": str(glb_yol.relative_to(film))})
+                print(f"aday: {out}")
+            print(f"Siradaki: gorsel.py onayla {a.film} --nesne {a.ad} --dosya <secilen>")
+            return
+        except _glb_kamera.GlbHatasi as exc:
+            print(f"UYARI: 3B GLB aday boyamasi atlandi ({exc}); standart yola geciliyor.", flush=True)
     karar = _referans_yolu.yol_sec(a.ad, tarif, tur, kart, tercih)
     if karar["yol"] == "iskelet":
         try:
