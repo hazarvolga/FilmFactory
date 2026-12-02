@@ -108,12 +108,14 @@ describe('Look sekmeleri (kompakt düzen)', () => {
     expect(document.querySelector('.look-gelismis-kutu')).toBeNull();
   });
 
-  it('kimlik sekmesinde (Süreklilik) Gelişmiş altta açılır kutu olarak durur', () => {
+  it('kimlik sekmesinde (Süreklilik) 3B Set & Kat Planı en son sekme olarak görünür ve tıklandığında 3B paneli açar', async () => {
     kur({ characters: { marangoz: 'a carpenter' } }, undefined, { sekmeIstegi: { tab: 'characters', n: 1 }, sekmeKilitli: true, gelismisPaneli: <p>3B panel</p> });
-    const kutu = document.querySelector('.look-gelismis-kutu') as HTMLElement;
-    expect(kutu).not.toBeNull();
-    expect(within(kutu).getByText('Gelişmiş: mekân master 3B seti, kat planı, Poly Haven')).toBeInTheDocument();
-    expect(within(kutu).getByText('3B panel')).toBeInTheDocument();
+    expect(document.querySelector('.look-gelismis-kutu')).toBeNull();
+    const sekmeler = within(screen.getByRole('tablist', { name: 'Kimlik grupları' })).getAllByRole('tab');
+    expect(sekmeler[sekmeler.length - 1]).toHaveTextContent('3B Set & Kat Planı');
+    expect(screen.queryByText('3B panel')).toBeNull();
+    await userEvent.click(sekmeler[sekmeler.length - 1]);
+    expect(screen.getByText('3B panel')).toBeInTheDocument();
   });
 
   it('son açılan Look sekmesi film başına hatırlanır', async () => {

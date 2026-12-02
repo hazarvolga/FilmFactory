@@ -11,8 +11,10 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
   const [draft, setDraft] = useState<Dna>({});
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [oneriUyarilar, setOneriUyarilar] = useState<string[]>([]);
 
-  const apply = (s: LookDnaState) => { setState(s); setDraft(s.var ? s.dna : s.sablon); };
+  const apply = (s: LookDnaState) => { setState(s); setDraft(s.var ? s.dna : s.sablon); setOneriUyarilar([]); };
   const load = useCallback(async () => {
     try { apply(await apiFetch<LookDnaState>(base)); } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Look DNA okunamadı');
@@ -25,6 +27,37 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
     try { apply(await fn()); notify(ok); } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Look DNA işlemi başarısız');
     } finally { setBusy(false); }
+  };
+  const suggest = async () => {
+    setBusy(true);
+    setSuggesting(true);
+    try {
+      const res = await apiFetch<{ dna: Dna; uyarilar: string[] }>(`${base}/suggest`, { method: 'POST' });
+      const bosVar = DNA_FIELDS.some((f) => !readField(draft, f).trim());
+      const ez = !bosVar && window.confirm('Tüm Look DNA alanları dolu. Önerilen değerlerle güncellensin mi?');
+      let dolan = 0;
+      setDraft((prev) => {
+        let next = prev;
+        for (const f of DNA_FIELDS) {
+          const oneri = readField(res.dna, f).trim();
+          if (!oneri) continue;
+          if (ez || !readField(prev, f).trim()) {
+            next = writeField(next, f, oneri);
+            dolan += 1;
+          }
+        }
+        return next;
+      });
+      setOneriUyarilar(res.uyarilar || []);
+      notify(dolan > 0
+        ? `Look DNA için ${dolan} alan önerildi. Kontrol edip Kaydet deyin.`
+        : 'Mevcut dolu alanlara dokunulmadı.');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Look DNA önerisi hazırlanamadı');
+    } finally {
+      setBusy(false);
+      setSuggesting(false);
+    }
   };
   const save = () => act(() => apiFetch<LookDnaState>(base, { method: 'PUT', body: JSON.stringify({ dna: draft }) }), 'Look DNA kaydedildi.');
   const [acmaNedeni, setAcmaNedeni] = useState('');
@@ -39,11 +72,19 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
 
   if (!state) return <section className="panel"><p className="hint">Look DNA okunuyor...</p></section>;
   const locked = state.kilitli;
+  const uyarilar = oneriUyarilar.length > 0 ? oneriUyarilar : state.uyarilar;
   return (
     <section className="panel" aria-label="Look DNA">
       <div className="panel-title">
         <span>Look DNA</span>
-        <span className={`cast-chip ${locked ? 'st-locked' : state.var ? 'st-pending' : ''}`}>{locked ? 'Kilitli' : state.var ? 'Taslak' : 'Henüz yok'}</span>
+        <span className="actions-row" style={{ gap: 8 }}>
+          {!locked && (
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => { void suggest(); }}>
+              {suggesting ? 'Öneriliyor...' : 'Brief & Kurallardan öner'}
+            </button>
+          )}
+          <span className={`cast-chip ${locked ? 'st-locked' : state.var ? 'st-pending' : ''}`}>{locked ? 'Kilitli' : state.var ? 'Taslak' : 'Henüz yok'}</span>
+        </span>
       </div>
       {!state.var && <p className="hint">Henüz look_dna.json yok; aşağıdaki şablonu doldurup kaydedin. Yönetmen/DP adı yazmayın, gözlenebilir nitelik yazın.</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
@@ -55,9 +96,9 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
           </label>
         ))}
       </div>
-      {state.uyarilar.length > 0 && (
+      {uyarilar.length > 0 && (
         <div className="banner-warn" role="status" style={{ marginTop: 10, marginBottom: 0, flexDirection: 'column', alignItems: 'flex-start' }}>
-          {state.uyarilar.map((u) => <span key={u}>{u}</span>)}
+          {uyarilar.map((u) => <span key={u}>{u}</span>)}
         </div>
       )}
       {locked ? (

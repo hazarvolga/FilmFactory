@@ -35,14 +35,15 @@ interface Props {
 
 type Json = Record<string, unknown>;
 
-type Tab = 'characters' | 'locations' | 'objects' | 'time_of_day' | 'rules';
-// Sıra: önce dünya ve çekim dili (dönem, kamera, renk, yasaklar: diğer her tarifin girdisi), sonra kimlikler (mekâna bağlı olanlar mekândan sonra).
+type Tab = 'characters' | 'locations' | 'objects' | 'time_of_day' | 'set3d' | 'rules';
+// Sıra: önce dünya ve çekim dili (dönem, kamera, renk, yasaklar: diğer her tarifin girdisi), sonra kimlikler (mekâna bağlı olanlar mekândan sonra) ve 3B Set.
 const TABS: { id: Tab; label: string }[] = [
   { id: 'rules', label: 'Ton ve stil' },
   { id: 'characters', label: 'Karakterler' },
   { id: 'locations', label: 'Mekânlar' },
   { id: 'time_of_day', label: 'Günün saatleri' },
   { id: 'objects', label: 'Nesneler' },
+  { id: 'set3d', label: '3B Set & Kat Planı' },
 ];
 const ENTITY_GROUPS: Tab[] = ['characters', 'locations', 'objects', 'time_of_day'];
 
@@ -81,11 +82,13 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
   const d = data;
   const hasEntities = ENTITY_GROUPS.some((g) => Object.keys((d[g] as Json) || {}).length > 0);
   const kilitliTab = sekmeKilitli && sekmeIstegi && TABS.some((t) => t.id === sekmeIstegi.tab) ? (sekmeIstegi.tab as Tab) : null;
-  const kimlikKilidi = kilitliTab !== null && ENTITY_GROUPS.includes(kilitliTab);
+  const kimlikGrubu = gelismisPaneli ? [...ENTITY_GROUPS, 'set3d' as Tab] : ENTITY_GROUPS;
+  const kimlikKilidi = kilitliTab !== null && kimlikGrubu.includes(kilitliTab);
   const tab: Tab = kimlikKilidi
-    ? (userTab && ENTITY_GROUPS.includes(userTab) ? userTab : kilitliTab)
+    ? (userTab && kimlikGrubu.includes(userTab) ? userTab : kilitliTab)
     : kilitliTab ?? userTab ?? (hasEntities ? 'characters' : 'rules');
-  const seritSekmeleri = !sekmeKilitli ? TABS : kimlikKilidi ? TABS.filter((t) => ENTITY_GROUPS.includes(t.id)) : [];
+  const gorunurTABS = gelismisPaneli ? TABS : TABS.filter((t) => t.id !== 'set3d');
+  const seritSekmeleri = !sekmeKilitli ? gorunurTABS : kimlikKilidi ? gorunurTABS.filter((t) => kimlikGrubu.includes(t.id)) : [];
   const neverEn = async (tr: string) => {
     if (!tr.trim()) { emit({ ...d, kacinilacaklar: '', kacinilacaklar_en: '' }); return; }
     try {
@@ -108,15 +111,21 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
         {seritSekmeleri.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} tabIndex={rovingTabIndex(tab === t.id, true, false)} className={`sub-tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>
             {t.label}
-            {t.id !== 'rules' && <span className="count">{Object.keys((d[t.id] as Json) || {}).length}</span>}
+            {ENTITY_GROUPS.includes(t.id) && <span className="count">{Object.keys((d[t.id] as Json) || {}).length}</span>}
           </button>
         ))}
       </nav>}
 
-      <div hidden={tab === 'rules'} className="tab-pane">
+      <div hidden={tab === 'rules' || tab === 'set3d'} className="tab-pane">
         <CastGallery slug={slug} data={d} emit={emit} notify={notify} onSave={onSave} onReload={onReload} autoToken={autoToken}
-          tab={tab === 'rules' ? 'characters' : tab} />
+          tab={tab === 'rules' || tab === 'set3d' ? 'characters' : tab} />
       </div>
+
+      {gelismisPaneli && tab === 'set3d' && (
+        <div className="tab-pane">
+          <section className="panel">{gelismisPaneli}</section>
+        </div>
+      )}
 
       <div hidden={tab !== 'rules'} className="tab-pane look-pane">
       <LookSekmeleri secili={lookSekme} onSec={lookSec} panelOnek={lookOnek} />
@@ -152,12 +161,6 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
           : !gelismisPaneli && <p className="hint">Bu görünümde 3B set paneli yok.</p>}
       </div>
       </div>
-      {gelismisPaneli && tab !== 'rules' && (
-        <details className="panel look-gelismis-kutu" open={Object.keys((d.locations as Json) || {}).length > 0}>
-          <summary>Gelişmiş: mekân master 3B seti, kat planı, Poly Haven</summary>
-          {gelismisPaneli}
-        </details>
-      )}
       {raw}
     </div>
   );
