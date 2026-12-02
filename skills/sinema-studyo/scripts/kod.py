@@ -1043,6 +1043,8 @@ def calistir(argv=None):
                     help="capture.mjs determinizm dogrulamasini ac (--verify)")
     ap.add_argument("--codec", choices=KOD_CODECLER, default="h264",
                     help="cikti kodegi (h264 | hevc10 10-bit LOOK=0 | prores4444 saydam alpha)")
+    ap.add_argument("--gorsel-dogrula", action="store_true",
+                    help="uretilen video uzerinde bos kare / patlama / temporal flicker QA kapisi calistir")
     ap.add_argument("--json", dest="as_json", action="store_true", help="JSON cikti")
     a = ap.parse_args(argv)
     if a.yazi:
