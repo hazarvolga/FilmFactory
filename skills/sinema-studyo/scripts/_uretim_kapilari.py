@@ -178,14 +178,19 @@ def _production_gate(film: Path, sl: dict) -> dict:
         # secili_take gibi son SECILDI satirini esas al (eski loglarda ayni take yinelenebilir).
         secili = {r.get("shot"): r for r in log if r.get("karar", "").upper() == "SECILDI" and r.get("take")}
         eksik = [s["id"] for s in shots if s["id"] not in secili]
+        # Eski take-log'larda izlendi sutunu hic yok: izleme kaniti olmadigi icin uyari, blok degil.
+        sutunsuz = [secili[s["id"]]["take"] for s in shots if s["id"] in secili and "izlendi" not in secili[s["id"]]]
         izlenmemis = [secili[s["id"]]["take"] for s in shots if s["id"] in secili
+                      and "izlendi" in secili[s["id"]]
                       and (secili[s["id"]].get("izlendi") or "").strip().lower() != "evet"]
         sorunlar = []
         if eksik:
             sorunlar.append("SECILDI kaydi yok: " + ", ".join(eksik))
         if izlenmemis:
             sorunlar.append("Secili take izlenmemis: " + ", ".join(izlenmemis))
-        durum = "blok" if len(eksik) == len(shots) or izlenmemis else "uyari" if eksik else "ok"
+        if sutunsuz:
+            sorunlar.append(f"Eski take-log (izlendi sutunu yok), izleme dogrulanamadi: {len(sutunsuz)} take")
+        durum = "blok" if len(eksik) == len(shots) or izlenmemis else "uyari" if eksik or sutunsuz else "ok"
         maddeler.append(_madde("take_secimi", "Secili Take Kapsami", durum,
                                "; ".join(sorunlar) if sorunlar else f"{len(shots)} planin secili take'i izlenmis."))
 

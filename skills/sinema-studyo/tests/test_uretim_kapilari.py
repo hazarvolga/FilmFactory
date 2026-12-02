@@ -336,3 +336,18 @@ def test_tekil_4k_take_ve_sosyal_kesim_master_sayilmaz(tmp_path):
         (film / "08_teslim" / klasor / "sc01_sh01.mp4").write_bytes(master.read_bytes())
     master.unlink()
     assert _uretim_kapilari.dort_kapi_raporu(film)["tam_hazir"] is False
+
+
+def test_izlendi_sutunu_olmayan_eski_take_log_uyari_verir(tmp_path):
+    """Eski take-log (izlendi sutunu yok) blok degil uyari; sutun varken izlenmemis take blok kalir."""
+    film = _tam_hazir_film(tmp_path)
+    path = film / "04_cekim" / "take-log.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["take", "shot", "karar", "seed"])
+        w.writerow(["sc01_sh01_t01", "sc01_sh01", "SECILDI", "42"])
+    rapor = _uretim_kapilari.dort_kapi_raporu(film)
+    madde = next(m for m in rapor["production_gate"]["maddeler"] if m["id"] == "take_secimi")
+    assert madde["durum"] == "uyari"
+    assert "izlendi sutunu yok" in madde["detay"]
+    assert rapor["tam_hazir"] is False
