@@ -16,6 +16,7 @@ CLI:
 import argparse
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -23,6 +24,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _kapi  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
+import _miks_kaynak  # noqa: E402
+import _pickup  # noqa: E402
+import _senaryo  # noqa: E402
+import hikaye  # noqa: E402
+import mix  # noqa: E402
 import _renk_mirasi  # noqa: E402
 
 GECERLI_DURUMLAR = ("ok", "uyari", "blok")
@@ -61,16 +67,25 @@ def _script_gate(film: Path, sl: dict) -> dict:
     else:
         maddeler.append(_madde("brief", "Brief (Asama 0)", "ok", "00_brief/brief.md dolu ve gecerli."))
 
-    # 2. Senaryo veya sinopsis
-    senaryo_json = film / "02_senaryo" / "senaryo.json"
-    sinopsis_md = film / "02_senaryo" / "sinopsis.md"
-    senaryo_var = senaryo_json.exists() and senaryo_json.stat().st_size > 2
-    sinopsis_var = sinopsis_md.exists() and len(sinopsis_md.read_text(encoding="utf-8", errors="ignore").strip()) > 0
-    if senaryo_var or sinopsis_var:
-        kaynak = "senaryo.json" if senaryo_var else "sinopsis.md"
-        maddeler.append(_madde("senaryo", "Senaryo / Sinopsis", "ok", f"02_senaryo/{kaynak} mevcut."))
-    else:
-        maddeler.append(_madde("senaryo", "Senaryo / Sinopsis", "blok", "02_senaryo/senaryo.json veya sinopsis.md bulunamadi."))
+    hikaye_durumu = hikaye.durum_hesapla(film)
+    senaryo = _senaryo.yukle(film)
+    dogrudan = hikaye.dogrudan_mi(film)
+    sorunlar = []
+    for ad in (("senaryo",) if dogrudan else ("sinopsis", "senaryo")):
+        halka = hikaye_durumu[ad]
+        onay = halka["onay"]
+        if halka["durum"] != "onayli":
+            sorunlar.append(f"{ad}: {halka['durum']}")
+        elif not isinstance(onay, dict) or not onay or onay.get("kaynak") != "yonetmen":
+            sorunlar.append(f"{ad}: yonetmen onayi yok")
+    sahneler = senaryo.get("sahneler") or []
+    if not dogrudan and (senaryo.get("son_gecis") != 2 or any(s.get("kimlik_kilitli") is False for s in sahneler)):
+        sorunlar.append("senaryo gecis 2 tamamlanmadi")
+    eksik = _senaryo.yeni_oneri_topla(sahneler)
+    if eksik:
+        sorunlar.append(f"{len(eksik)} eksik kayit")
+    maddeler.append(_madde("senaryo", "Senaryo / Sinopsis", "blok" if sorunlar else "ok",
+                           "; ".join(sorunlar) if sorunlar else "Hikaye zinciri onayli ve guncel."))
 
     # 3. Shotlist
     shots = [s for s in sl.get("shots", []) if isinstance(s, dict) and s.get("id")]
@@ -160,13 +175,19 @@ def _production_gate(film: Path, sl: dict) -> dict:
     if not shots:
         maddeler.append(_madde("take_secimi", "Secili Take Kapsami", "blok", "Plan olmadigi icin take kapsami dogrulanamiyor."))
     else:
-        secili_planlar = [s["id"] for s in shots if _ortak.secili_take(log, s["id"])]
-        if len(secili_planlar) == len(shots):
-            maddeler.append(_madde("take_secimi", "Secili Take Kapsami", "ok", f"{len(secili_planlar)}/{len(shots)} planin secili take'i var."))
-        elif len(secili_planlar) == 0:
-            maddeler.append(_madde("take_secimi", "Secili Take Kapsami", "blok", f"0/{len(shots)} plan icin SECILDI take kaydi var."))
-        else:
-            maddeler.append(_madde("take_secimi", "Secili Take Kapsami", "uyari", f"{len(secili_planlar)}/{len(shots)} planin secili take'i tamam."))
+        # secili_take gibi son SECILDI satirini esas al (eski loglarda ayni take yinelenebilir).
+        secili = {r.get("shot"): r for r in log if r.get("karar", "").upper() == "SECILDI" and r.get("take")}
+        eksik = [s["id"] for s in shots if s["id"] not in secili]
+        izlenmemis = [secili[s["id"]]["take"] for s in shots if s["id"] in secili
+                      and (secili[s["id"]].get("izlendi") or "").strip().lower() != "evet"]
+        sorunlar = []
+        if eksik:
+            sorunlar.append("SECILDI kaydi yok: " + ", ".join(eksik))
+        if izlenmemis:
+            sorunlar.append("Secili take izlenmemis: " + ", ".join(izlenmemis))
+        durum = "blok" if len(eksik) == len(shots) or izlenmemis else "uyari" if eksik else "ok"
+        maddeler.append(_madde("take_secimi", "Secili Take Kapsami", durum,
+                               "; ".join(sorunlar) if sorunlar else f"{len(shots)} planin secili take'i izlenmis."))
 
     # 3. Sureklilik kaydi (film kokunde continuity.json)
     cont_yol = film / _ortak.CONTINUITY_DOSYA
@@ -176,6 +197,52 @@ def _production_gate(film: Path, sl: dict) -> dict:
         maddeler.append(_madde("sureklilik", "Sureklilik Kaydi (continuity.json)", "uyari", f"{_ortak.CONTINUITY_DOSYA} (film kokunde) bulunamadi."))
 
     return _kapi_ozetle(maddeler)
+
+
+def _miks_maddesi(film):
+    dizin = film.joinpath(*_ortak.MIX_YOLU).parent
+    dosya = next((p for p in (dizin / "mix_youtube_14lufs.wav", dizin / "master.wav") if p.is_file()), None)
+    if dosya is None:
+        surumler = [p for p in dizin.glob("mix-v*.wav") if p.stem[5:].isdigit() and p.is_file()]
+        dosya = max(surumler, key=lambda p: int(p.stem[5:]), default=None)
+    if dosya is None:
+        dosya = _miks_kaynak.en_yeni_miks(film)
+        if dosya is not None:
+            durum, neden = _miks_kaynak.denetle(film, dosya)
+            if durum != "tamam":
+                return _madde("ses_miks", "Ses Miksi (-14 LUFS)", "uyari", f"{dosya.name}: {neden}")
+    ad = "Ses Miksi (-14 LUFS)"
+    if dosya is None:
+        return _madde("ses_miks", ad, "uyari", "Olculecek final miks ciktisi yok.")
+    lufs = mix.kayitli_lufs(dosya)
+    if lufs is None:
+        return _madde("ses_miks", ad, "uyari", f"{dosya.name}: guncel LUFS olcumu yok (miks measure).")
+    return _madde("ses_miks", ad, "ok" if abs(lufs + 14) <= 1 else "uyari",
+                  f"{dosya.name}: olculen {lufs:g} LUFS (hedef -14 +/- 1 LUFS).")
+
+
+def _master_sorunu(dosya):
+    ffprobe = Path("/opt/homebrew/bin/ffprobe")
+    try:
+        sonuc = subprocess.run([str(ffprobe) if ffprobe.is_file() else "ffprobe", "-v", "error",
+                                "-show_entries", "stream=codec_type,codec_name,codec_tag_string,pix_fmt:stream_disposition=attached_pic",
+                                "-of", "json", str(dosya)], check=True, capture_output=True, timeout=10)
+        akislar = json.loads(sonuc.stdout)["streams"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return "ffprobe dosyayi acamadi"
+    video = next((s for s in akislar if s.get("codec_type") == "video" and
+                  not s.get("disposition", {}).get("attached_pic")), None)
+    if not video:
+        return "video akisi yok"
+    if video.get("codec_name") != "hevc":
+        return f"kodek {video.get('codec_name')} (HEVC gerekli)"
+    if dosya.suffix.lower() in (".mp4", ".mov") and video.get("codec_tag_string") != "hvc1":
+        return f"HEVC etiketi {video.get('codec_tag_string')} (hvc1 gerekli)"
+    if "10" not in video.get("pix_fmt", ""):
+        return f"{video.get('pix_fmt')} (10-bit gerekli)"
+    if not any(s.get("codec_type") == "audio" for s in akislar):
+        return "ses akisi yok"
+    return None
 
 
 def _editorial_gate(film: Path) -> dict:
@@ -189,22 +256,11 @@ def _editorial_gate(film: Path) -> dict:
     else:
         maddeler.append(_madde("edit_json", "Kurgu Zaman Cizelgesi (edit.json)", "blok", "05_kurgu/edit.json bos veya klip yok."))
 
-    # 2. Ses miksi (06_ses/mix/mix.json, -14 LUFS)
-    mix_yol = film.joinpath(*_ortak.MIX_YOLU)
-    mix_rel = "/".join(_ortak.MIX_YOLU)
-    if mix_yol.exists():
-        mix = _ortak.json_oku(mix_yol, {})
-        hedef_lufs = mix.get("hedef_lufs", mix.get("target_lufs", -14.0))
-        try:
-            lufs_f = float(hedef_lufs)
-        except (TypeError, ValueError):
-            lufs_f = -14.0
-        if abs(lufs_f - (-14.0)) > 2.0:
-            maddeler.append(_madde("ses_miks", "Ses Miksi (-14 LUFS)", "uyari", f"Hedef LUFS {lufs_f:g} (-14 LUFS yayin standardindan farkli)."))
-        else:
-            maddeler.append(_madde("ses_miks", "Ses Miksi (-14 LUFS)", "ok", f"{mix_rel} mevcut (hedef {lufs_f:g} LUFS)."))
-    else:
-        maddeler.append(_madde("ses_miks", "Ses Miksi (-14 LUFS)", "uyari", f"{mix_rel} henuz olusturulmamis."))
+    acik = [p for p in _pickup.pickup_listele(film) if p.get("durum") != "kabul"]
+    detay = ", ".join(f"{p.get('pickup_id')} ({p.get('durum')})" for p in acik)
+    maddeler.append(_madde("pickup", "Pickup Kuyrugu", "blok" if acik else "ok",
+                           f"Acik pickup: {detay}" if acik else "Acik pickup yok."))
+    maddeler.append(_miks_maddesi(film))
 
     # 3. Lisans ve haklar raporu (08_teslim); Poly Haven/stok varliklari `stock` alanindan sayilir
     teslim_dir = film / _ortak.TESLIM_DIZINI
@@ -221,13 +277,16 @@ def _editorial_gate(film: Path) -> dict:
     else:
         maddeler.append(_madde("lisans_raporu", "Lisans & Haklar Raporu", "uyari", "08_teslim/LICENSE_REPORT.md veya rights.json yok."))
 
-    # 4. Teslim / kurgu ciktisi (masters/, 4k/ ... alt klasorler dahil)
-    teslim_video = (
-        [p for p in teslim_dir.rglob("*") if p.is_file() and p.suffix.lower() in _ortak.TESLIM_VIDEO_UZANTILARI]
-        if teslim_dir.exists() else []
-    )
+    # Tekil upscale take'leri ve sosyal kesimler teslim master'i sayilmaz.
+    teslim_video = sorted(p for klasor in (teslim_dir, teslim_dir / "masters") for p in klasor.glob("*")
+                          if p.is_file() and p.suffix.lower() in _ortak.TESLIM_VIDEO_UZANTILARI)
+    # Eski yerlesimde film toplami 4k/<film>_4k.mov veya .mp4 olarak da bulunur.
+    teslim_video.extend(p for p in (teslim_dir / "4k").glob("*") if p.is_file()
+                        and p.stem.lower() == f"{film.name.lower()}_4k" and p.suffix.lower() in _ortak.TESLIM_VIDEO_UZANTILARI)
     if teslim_video:
-        maddeler.append(_madde("teslim_master", "Teslim Master Ciktisi", "ok", f"{len(teslim_video)} teslim videosu mevcut."))
+        sorunlar = [f"{p.name}: {neden}" for p in teslim_video if (neden := _master_sorunu(p))]
+        maddeler.append(_madde("teslim_master", "Teslim Master Ciktisi", "blok" if sorunlar else "ok",
+                               "; ".join(sorunlar) if sorunlar else f"{len(teslim_video)} HEVC 10-bit sesli master."))
     else:
         maddeler.append(_madde("teslim_master", "Teslim Master Ciktisi", "uyari", "08_teslim icinde henuz master video yok."))
 

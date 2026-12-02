@@ -2,9 +2,12 @@
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
+from test_uretim_kapilari import _master_uret, _wav_uret  # noqa: E402
+import mix  # noqa: E402
 import _ortak  # noqa: E402
 import _polyhaven  # noqa: E402
 import _uretim_kapilari  # noqa: E402
@@ -28,7 +31,11 @@ def _madde(rapor, kapi, madde_id):
 
 
 def test_gercek_yerlesim_continuity_mix_ok(tmp_path):
-    rapor = _uretim_kapilari.dort_kapi_raporu(_amat_benzeri(tmp_path))
+    film = _amat_benzeri(tmp_path)
+    wav = film / "06_ses/mix/mix-v1.wav"
+    _wav_uret(wav)
+    mix.cmd_measure(SimpleNamespace(file=str(wav)))
+    rapor = _uretim_kapilari.dort_kapi_raporu(film)
     assert _madde(rapor, "production_gate", "sureklilik")["durum"] == "ok"
     assert _madde(rapor, "editorial_gate", "ses_miks")["durum"] == "ok"
 
@@ -46,8 +53,10 @@ def test_eski_yanlis_yerler_uyari_verir(tmp_path):
 def test_teslim_alt_klasorlerde_rglob(tmp_path):
     film = _amat_benzeri(tmp_path)
     assert _madde(_uretim_kapilari.dort_kapi_raporu(film), "editorial_gate", "teslim_master")["durum"] == "uyari"
-    (film / "08_teslim" / "4k" / "amat_4k.mov").write_bytes(b"x")
-    (film / "08_teslim" / "masters" / "amat.mp4").write_bytes(b"x")
+    wav = film / "06_ses/mix/mix-v1.wav"
+    _wav_uret(wav)
+    _master_uret(film / "08_teslim/4k/amat_4k.mov", wav)
+    _master_uret(film / "08_teslim/masters/amat.mp4", wav)
     m = _madde(_uretim_kapilari.dort_kapi_raporu(film), "editorial_gate", "teslim_master")
     assert m["durum"] == "ok" and "2" in m["detay"]
 

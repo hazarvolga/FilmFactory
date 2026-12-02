@@ -52,6 +52,40 @@ def measure(path):
     return {"integrated_lufs": float(j["input_i"]), "true_peak_dbtp": float(j["input_tp"]), "lra": float(j["input_lra"]),
             "threshold": float(j["input_thresh"]), "offset": float(j["target_offset"])}
 
+def _olcum_imzasi(yol):
+    st = yol.stat()
+    return {"dosya": yol.name, "boyut": st.st_size, "mtime_ns": st.st_mtime_ns,
+            "ctime_ns": st.st_ctime_ns}
+
+
+def proje_miksi_olc(path):
+    """Mevcut olcum ciktisini yalniz film miksinin yanina kaydet; ham kaynaklara dokunma."""
+    yol = Path(path).resolve()
+    wav = yol.parent.parts[-2:] == ("06_ses", "mix") and yol.suffix.lower() == ".wav"
+    pilot = yol.parent.parts[-2:] == ("05_kurgu", "rough") and yol.name.endswith("_14LUFS.mp4")
+    if not (wav or pilot):
+        return measure(path)
+    import _ortak
+    once = _olcum_imzasi(yol)
+    olcum = measure(path)
+    if once == _olcum_imzasi(yol):
+        sayilar = {k: v if math.isfinite(v) else None for k, v in olcum.items()}
+        _ortak.json_yaz(yol.with_name(yol.name + ".qc.json"), {"kaynak": once, "olcum": sayilar})
+    return olcum
+
+
+def kayitli_lufs(yol):
+    try:
+        kayit = json.loads(yol.with_name(yol.name + ".qc.json").read_text(encoding="utf-8"))
+        if kayit["kaynak"] == _olcum_imzasi(yol):
+            lufs = kayit["olcum"]["integrated_lufs"]
+            if type(lufs) in (int, float) and math.isfinite(lufs):
+                return lufs
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return None
+
+
 def phase_check(path):
     """Mono-uyumluluk faz korelasyonu (aphasemeter): +1 tam mono uyumlu, <0 faz iptali riski."""
     r = subprocess.run(
@@ -94,7 +128,7 @@ def _video_sure(yol):
 
 
 def cmd_measure(a):
-    m = measure(a.file)
+    m = proje_miksi_olc(a.file)
     verdict = {
         k: (math.isfinite(m["integrated_lufs"]) and math.isfinite(m["true_peak_dbtp"])
             and abs(m["integrated_lufs"] - v[0]) <= 1.0 and m["true_peak_dbtp"] <= v[1])
@@ -114,7 +148,7 @@ def cmd_master(a):
     vid = ["-c:v", "copy"] if not a.audio_only else ["-vn"]
     ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, "-af", af, *vid, "-c:a", "aac" if not a.o.endswith(".wav") else "pcm_s24le",
         *(["-b:a", "320k"] if not a.o.endswith(".wav") else []), a.o])
-    after = measure(a.o)
+    after = proje_miksi_olc(a.o)
     print(json.dumps({"target": a.target, "goal": {"I": I, "TP": TP}, "before": m, "after": after}, indent=1))
 
 def cmd_duck(a):
@@ -202,7 +236,7 @@ def cmd_plan(a):
     out = os.path.join(film, "06_ses", "mix", f"mix-v{n}.wav")
     stemler, sure = render_plan(film, plan_p, out, os.path.join(film, "06_ses", "stems"),
                                 carve=getattr(a, "carve", False), sub_mono=getattr(a, "sub_mono", False))
-    print(json.dumps({"mix": out, "sure": round(sure, 2), "stems": stemler, "olcum": measure(out)}, indent=1))
+    print(json.dumps({"mix": out, "sure": round(sure, 2), "stems": stemler, "olcum": proje_miksi_olc(out)}, indent=1))
 
 
 def cmd_sahne(a):

@@ -15,7 +15,7 @@ router = APIRouter(tags=["kapilar"])
 
 
 @router.get("/projects/{slug}/kapilar")
-async def gates_report(slug: str) -> dict[str, Any]:
+def gates_report(slug: str) -> dict[str, Any]:
     film = get_project_dir(slug)
     try:
         return _uretim_kapilari.dort_kapi_raporu(film)
