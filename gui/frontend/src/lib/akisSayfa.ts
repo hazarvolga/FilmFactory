@@ -27,6 +27,8 @@ export interface AkisSayfa {
   kilit: { tumu_acik: boolean; kayitlar: AkisKilitKaydi[] };
   /** Rehber bitince gidilecek üretim ekranı (sunucu hesaplar); eski sunucu göndermeyebilir. */
   sonraki_ekran?: { sekme: string; ad: string };
+  /** Brief'teki "- Tür:" değeri (Fragman, Kısa film...); satır yoksa null, eski sunucuda alan yok. */
+  film_tur?: string | null;
 }
 
 const ETIKETLER: Record<SayfaDurum, string> = {

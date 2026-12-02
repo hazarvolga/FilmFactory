@@ -12,6 +12,8 @@ interface Props {
   simdi: SayfaAdim | null;
   onKilitAc: (neden: string) => Promise<void>;
   onYenile: () => void;
+  /** Sekanslar sekmesinin (kendi sunucu adımı yok) durumu: Senaryo alt adımının durumu. */
+  sekansKaynak?: SayfaAdim | null;
 }
 
 const BUYUK = (s: string) => (s ? s.charAt(0).toLocaleUpperCase('tr') + s.slice(1) : s);
@@ -26,9 +28,9 @@ function konum(s: CozulmusSecim): string | null {
  * Şeridin altında tek satır: "<N Ad>[ · <alt sekme>]" · açıklama · "<durum> · adım N/13". Hazırlık alt sekmesinde durum
  * sunucunun adım durumudur ("Şimdi", "Sırada"…), üretimde `gui_stages` etiketi, kapıda beş durumun etiketi.
  */
-export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile }: Props) {
+export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile, sekansKaynak = null }: Props) {
   const kapi = secim.adim.kapi;
-  const h = kapi ? undefined : secim.birlesik?.hazirlik;
+  const h = kapi ? undefined : secim.alt === SEKANS_ALTI ? sekansKaynak ?? undefined : secim.birlesik?.hazirlik;
   const u = secim.birlesik?.uretim;
   const altAd = secim.alt === BOLGE_ALTI ? 'Bölge ve lisans' : secim.alt === SEKANS_ALTI ? 'Sekanslar'
     : h && secim.birlesik?.ad !== secim.adim.ad && secim.birlesik ? altEtiketi(secim.birlesik.id, secim.birlesik.ad) : null;

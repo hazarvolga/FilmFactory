@@ -3,7 +3,7 @@ import type { AkisSayfa } from '../../lib/akisSayfa';
 import type { UretimDurum } from '../../lib/uretimDurum';
 import type { GuiStage } from '../../types';
 import { birlesikAdimlar, type BirlesikAdim } from './adimModeli';
-import { adimlar13, type Adim13 } from './onUcAdim/adim13';
+import { adimlar13, sekansGosterilir, type Adim13 } from './onUcAdim/adim13';
 import { adresHedefi13, BOLGE_ALTI, SEKANS_ALTI, ilkAcikAdim13, kanonikAdres13 } from './onUcAdim/adres13';
 import { durumlar13, type AdimDurumu } from './onUcAdim/durum13';
 
@@ -57,7 +57,7 @@ export function useAdimSecimi(slug: string, veri: AkisSayfa | null, stages: GuiS
   useEffect(() => { setSecili(null); }, [slug]);
   const model = useMemo<Model>(() => {
     const birlesik = veri ? birlesikAdimlar(veri, stages) : [];
-    const a13 = adimlar13(birlesik);
+    const a13 = adimlar13(birlesik, { sekans: sekansGosterilir(veri?.film_tur) });
     return { birlesik, a13, durumlar: durumlar13(a13, birlesik, ud) };
   }, [veri, stages, ud]);
   const cozulen = veri && secili !== null ? coz(secili, model, veri) : null;

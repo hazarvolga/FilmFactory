@@ -268,3 +268,14 @@ def test_sonraki_ekran_eksik_ya_da_bozuksa_varsayilan(tmp_path, monkeypatch, boz
         return s
     monkeypatch.setattr(_akis, "hesapla", hesapla)
     assert _akis_sayfa.hesapla_sayfa(tmp_path)["sonraki_ekran"] == _akis.tanim()["sonraki_ekran"]
+
+
+def test_film_turu_brief_tur_satirindan_gelir(tmp_path):
+    film = _film(tmp_path, sahne=1)
+    brief = film / "00_brief" / "brief.md"
+    brief.write_text(brief.read_text(encoding="utf-8") + "\n- **Tür:** Fragman\n", encoding="utf-8")
+    assert _akis_sayfa.hesapla_sayfa(film)["film_tur"] == "Fragman"
+
+
+def test_film_turu_yoksa_none(tmp_path):
+    assert _akis_sayfa.hesapla_sayfa(tmp_path / "yok")["film_tur"] is None

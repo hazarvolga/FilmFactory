@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adim13Etiketi, adimlar13, altAciklamasi, altEtiketi, kapsayan } from './adim13';
+import { adim13Etiketi, adimlar13, altAciklamasi, altEtiketi, kapsayan, sekansGosterilir } from './adim13';
 import { birlesik, evreler, gercekSayfa, hAdim } from './testVerisi';
 
 describe('adimlar13', () => {
@@ -86,5 +86,18 @@ describe('Senaryo adımı: Sinopsis etiketi ve Sekanslar alt sekmesi', () => {
     expect(altAciklamasi('sahneler')).toMatch(/sinopsis|özet/i);
     expect(altAciklamasi('senaryo')).toBeNull();
     expect(altAciklamasi(null)).toBeNull();
+  });
+});
+
+describe('sekansGosterilir: kısa formatta Sekanslar sekmesi yok', () => {
+  it('Fragman, Reklam, Klip ve Sosyal medya kısa formattır; Kısa film, Belgesel ve bilinmeyen tür gösterilir', () => {
+    for (const t of ['Fragman', 'reklam', ' KLİP ', 'Sosyal  medya']) expect(sekansGosterilir(t)).toBe(false);
+    for (const t of ['Kısa film', 'Belgesel', '', null, undefined]) expect(sekansGosterilir(t)).toBe(true);
+  });
+
+  it('sekans: false ile Senaryo adımında sekansAlti yok; alt adımlar aynı kalır', () => {
+    const a = adimlar13(birlesik(gercekSayfa(), evreler()), { sekans: false }).find((x) => x.id === 'senaryo');
+    expect(a?.sekansAlti).toBeUndefined();
+    expect(a?.altlar).toEqual(['sahneler', 'senaryo']);
   });
 });

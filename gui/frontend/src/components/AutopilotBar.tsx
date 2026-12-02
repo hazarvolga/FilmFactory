@@ -100,7 +100,7 @@ const HIKAYE_IDS = new Set(['brief', 'sinopsis', 'sahneler', 'senaryo']);
 /** Yönetmenin kendi sözüyle onayladığı halkalar: pilot bunları onaylamaz. */
 const YONETMEN_ONAYLI_ADIMLAR = new Set(['sinopsis', 'senaryo']);
 /** Pilot adımının akış sayfasındaki adım adı (onay orada verilir). */
-const AKIS_ADIM_ADI: Record<string, string> = { sinopsis: 'Sahneler', senaryo: 'Senaryo' };
+const AKIS_ADIM_ADI: Record<string, string> = { sinopsis: 'Sinopsis', senaryo: 'Senaryo' };
 const SUREKLILIK_IDS = new Set(['sureklilik', 'baglanti', 'kaynaklar', 'referanslar']);
 
 function groupSteps(steps: OtoStep[], activeDurak: number): { title: string; items: OtoStep[] }[] {

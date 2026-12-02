@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 import _akis
+import _brief_temel
 
 KILIT_DOSYASI = "00_brief/akis_kilit.json"
 KAYIT_SINIRI = 50
@@ -143,4 +144,6 @@ def hesapla_sayfa(film):
             "simdi": next((a["id"] for a in adimlar if a["durum"] == "bekleniyor"), None),
             "toplam": len(adimlar), "yapilan": sum(1 for a in adimlar if a["durum"] == "yapildi"),
             "kilit": {"tumu_acik": kilit["tumu_acik"], "kayitlar": kilit["kayitlar"]},
-            "sonraki_ekran": _sonraki_ekran(akis)}
+            "sonraki_ekran": _sonraki_ekran(akis),
+            # Brief'teki "- Tur:" degeri (yoksa None); arayuz kisa formatta Sekanslar sekmesini gizler.
+            "film_tur": _brief_temel.brief_tur(film)}

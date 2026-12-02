@@ -127,9 +127,17 @@ def _ton_ve_stil(film, cont, kilit_tamam):
 
 
 def _sinopsis_bekler(hk):
-    """Ham fikir (anlatim_tur=fikir) ve sinopsis henuz yazilmadiysa ton ve stil beklemeli: ton, sinopsisten dogar.
+    """Ham fikir (anlatim_tur=fikir) ve sinopsis henuz onaylanmadiysa ton ve stil beklemeli: ton, onayli sinopsisten
+    dogar. Taslak sinopsis yazilinca da sira Sinopsis'te kalir (yonetmen onayi beklenir), Look'a atlanmaz.
     Sinopsis/plan listesi/tam senaryo yazilmis anlatimda sinopsis duzeyi zaten vardir."""
-    return (hk.get("anlatim_tur") or {}).get("tur") == "fikir" and hk["sinopsis"]["durum"] == "yok"
+    return (hk.get("anlatim_tur") or {}).get("tur") == "fikir" and hk["sinopsis"]["durum"] != "onayli"
+
+
+_SAHNESIZ_OZET = {
+    "taslak": "Sinopsis taslağı onayınızı bekliyor",
+    "bayat": "Sinopsis eskidi: anlatım değişti, yeniden yazın",
+    "onayli": "Sinopsis onaylı, sahne listesi bekleniyor",
+}
 
 
 def _sirala(adimlar, hk):
@@ -168,7 +176,8 @@ def _olc(film, hk=None):
     return {
         "temel": _temel(film),
         "anlatim": (anlatim_var, f"{tur.replace('_', ' ') or 'metin'}, {hk['anlatim']['karakter']} karakter" if anlatim_var else "Henüz yazılmadı"),
-        "sahneler": (bool(sahne), f"{len(sahne)} sahne" if sahne else "Henüz sahne yok"),
+        "sahneler": (bool(sahne), f"{len(sahne)} sahne" if sahne
+                     else _SAHNESIZ_OZET.get(hk["sinopsis"]["durum"], "Henüz sahne yok")),
         "kimlikler": (bool(kimlikler), _say(kimlikler) if kimlikler else "Henüz çıkarılmadı"),
         "senaryo": (sen["durum"] == "onayli",
                     "Onaylandı" if sen["durum"] == "onayli"

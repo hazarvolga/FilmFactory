@@ -14,6 +14,7 @@ import { KolonOnbellegiBaglami } from './ucKolon/kolonOnbellegi';
 import { useKolonBaglami } from './ucKolon/useKolonBaglami';
 import { UstBantlar } from './UstBantlar';
 import { useSayfaEylemleri } from './useSayfaEylemleri';
+import { SEKANS_ALTI } from './onUcAdim/adres13';
 import './akisSayfa.css';
 
 export { durumImzasi } from './canliVeri';
@@ -64,14 +65,14 @@ export function AkisSayfaGorunumu(props: AkisSayfaProps) {
   return (
     <KolonOnbellegiBaglami.Provider value={onbellek}>
       <div className="akis-sayfa">
-        <UstBantlar {...props} onKilitAc={(n) => eylem.kilitAc(eylemId, n)} onYenile={() => { void yenile(); }} s13={s13} secim={secim} hedefler={hedefler} simdiMi={secim.birlesik?.id === veri.simdi} sec={sec} pilotGit={pilotGit} />
+        <UstBantlar {...props} onKilitAc={(n) => eylem.kilitAc(eylemId, n)} onYenile={() => { void yenile(); }} s13={s13} secim={secim} hedefler={hedefler} simdiMi={(secim.alt === SEKANS_ALTI ? 'senaryo' : secim.birlesik?.id) === veri.simdi} sec={sec} pilotGit={pilotGit} />
         <div className="akis-kaydirma" ref={kaydirmaRef} tabIndex={-1}>
           <DurumBantlari goster={!uretimSecili && durumDegisti && gelen !== null} onGoster={() => { if (gelen) goster(gelen); }} hata={hata} />
           {s13.secimBekliyor ? <main className="akis-calisma"><p role="status">Yükleniyor…</p></main> : (
             <CalismaAlani slug={slug} secim={secim} birlesik={birlesik} durum={durumlar[secim.adim.id] ?? null} hedefler={hedefler}
               ud={s13.ud} udHata={s13.udHata} onUdYenile={() => { void s13.udYenile(); }} onSec={sec}
               onKilitKapat={() => eylem.kilitKapat(eylemId)}
-              notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={onPilotChanged} onSaved={eylem.kaydedildi} onOnaylandi={eylem.onaylandi}
+              notify={notify} refreshTick={refreshTick} onKirli={kirliBildir} onPilotChanged={() => { onPilotChanged(); void yenile(); }} onSaved={eylem.kaydedildi} onOnaylandi={eylem.onaylandi}
               onYenile={() => { void yenile(); }} onAracaGit={aracaGit} projectState={projectState ?? null} telemetry={telemetry} onJobStarted={onJobStarted} kolon={kolon}
               onDurumOku={props.onDurumOku ? () => { void props.onDurumOku?.(); } : undefined} />)}
         </div>

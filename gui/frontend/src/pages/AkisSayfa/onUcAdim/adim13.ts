@@ -78,7 +78,7 @@ function kapsanmayanlar(birlesik: ReadonlyArray<BirlesikAdim>, faz: Faz4): Adim1
  * 13 adım + 2 kapı (yalnız var olan alt adımlarla). Alt adımı hiç olmayan hazırlık adımı düşer (boş ekran olmaz);
  * kapılar her zaman vardır. Kapsanmayan sunucu adımı faz sonuna ayrı adım olarak eklenir, asla düşmez.
  */
-export function adimlar13(birlesik: ReadonlyArray<BirlesikAdim>): Adim13[] {
+export function adimlar13(birlesik: ReadonlyArray<BirlesikAdim>, secenek: { sekans?: boolean } = {}): Adim13[] {
   const var_ = new Set(birlesik.map((b) => b.id));
   const sonuc: Adim13[] = [];
   ADIM13_TANIMI.forEach((t, i) => {
@@ -86,7 +86,7 @@ export function adimlar13(birlesik: ReadonlyArray<BirlesikAdim>): Adim13[] {
     const altlar = altAdaylar.filter((id) => var_.has(id));
     if (altlar.length > 0 || t.kapi) {
       const bolge = t.id === 'brief' && var_.has('kapilar') ? 'kapilar' : null;
-      sonuc.push({ ...geri, altlar, varsayilanAlt: varsayilan(altlar, birlesik), ...(t.id === 'brief' ? { bolgeAlti: bolge } : {}), ...(t.id === 'senaryo' ? { sekansAlti: true } : {}) });
+      sonuc.push({ ...geri, altlar, varsayilanAlt: varsayilan(altlar, birlesik), ...(t.id === 'brief' ? { bolgeAlti: bolge } : {}), ...(t.id === 'senaryo' && secenek.sekans !== false ? { sekansAlti: true } : {}) });
     }
     const sonraki = ADIM13_TANIMI[i + 1];
     if (t.faz && sonraki?.faz !== t.faz) sonuc.push(...kapsanmayanlar(birlesik, t.faz));
@@ -114,3 +114,11 @@ const ALT_ETIKETI: Record<string, string> = { sahneler: 'Sinopsis' };
 const ALT_ACIKLAMASI: Record<string, string> = { sahneler: 'Anlatımdan yazılan kısa özet; onayınızdan sonra sahneler ona dayanır.' };
 export const altEtiketi = (id: string, ad: string): string => ALT_ETIKETI[id] ?? ad;
 export const altAciklamasi = (id: string | null): string | null => (id !== null ? ALT_ACIKLAMASI[id] ?? null : null);
+
+/** Kısa formatlar: tek akışlı, sekans ayrımı yapay kalır; Senaryo adımında "Sekanslar" sekmesi gösterilmez. */
+const KISA_FORMATLAR = new Set(['fragman', 'reklam', 'klip', 'sosyal medya']);
+/** Brief türüne göre Sekanslar sekmesi gösterilir mi; tür bilinmiyorsa (eski film, boş satır) gösterilir. */
+export function sekansGosterilir(tur?: string | null): boolean {
+  const sade = (tur ?? '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+  return !KISA_FORMATLAR.has(sade);
+}

@@ -43,7 +43,7 @@ def test_workflow_json_gecerli_ve_sekiz_adim():
     tan = _akis.tanim()
     # Yonetmenin sirasi: ozet -> ton ve stil -> kadro ve mekanlar -> senaryo; onizleme ve kapilar uretim hazirligi.
     assert [a["id"] for a in tan["adimlar"]] == ["temel", "anlatim", "gorsel_kurallar", "sahneler", "kimlikler", "senaryo", "gorsel_kimlik", "kapilar"]
-    assert [a["ad"] for a in tan["adimlar"]][2:5] == ["Ton ve stil", "Sahneler", "Kadro ve mekânlar"]
+    assert [a["ad"] for a in tan["adimlar"]][2:5] == ["Ton ve stil", "Sinopsis", "Kadro ve mekânlar"]
     assert {a["grup"] for a in tan["adimlar"]} == {"Hikâye", "Görsel dünya", "Senaryo", "Çekim öncesi"}
 
 
@@ -200,12 +200,32 @@ def test_fikir_sinopsis_yokken_ton_ve_stil_beklemez_once_sahneler(tmp_path):
     assert r["simdi"] == "sahneler" and _durumlar(r)["gorsel_kurallar"] == "kilitli"
 
 
-def test_fikirde_sinopsis_taslagi_gelince_ton_ve_stil_acilir(tmp_path):
+@pytest.mark.parametrize("durum,ozet", [("taslak", "Sinopsis taslağı onayınızı bekliyor"),
+                                         ("bayat", "Sinopsis eskidi: anlatım değişti, yeniden yazın")])
+def test_fikirde_sinopsis_onaysizken_ton_ve_stile_atlanmaz(tmp_path, monkeypatch, durum, ozet):
     film = _film(tmp_path, anlatim="Bir kule ve bir marangoz.")
     _tur(film, "fikir", sinopsis="Kule ve marangoz arasinda bir gece.")
+    gercek = _akis.hikaye.durum_hesapla
+    monkeypatch.setattr(_akis.hikaye, "durum_hesapla",
+                        lambda f: {**gercek(f), "sinopsis": {**gercek(f)["sinopsis"], "durum": durum}})
+    r = _akis.hesapla(film)
+    assert [a["id"] for a in r["adimlar"]][2:4] == ["sahneler", "gorsel_kurallar"]
+    assert r["simdi"] == "sahneler"
+    sahneler = next(a for a in r["adimlar"] if a["id"] == "sahneler")
+    assert sahneler["ozet"] == ozet
+
+
+def test_fikirde_sinopsis_onaylaninca_ton_ve_stil_acilir(tmp_path, monkeypatch):
+    film = _film(tmp_path, anlatim="Bir kule ve bir marangoz.")
+    _tur(film, "fikir", sinopsis="Kule ve marangoz arasinda bir gece.")
+    gercek = _akis.hikaye.durum_hesapla
+    monkeypatch.setattr(_akis.hikaye, "durum_hesapla",
+                        lambda f: {**gercek(f), "sinopsis": {**gercek(f)["sinopsis"], "durum": "onayli"}})
     r = _akis.hesapla(film)
     assert [a["id"] for a in r["adimlar"]][2:4] == ["gorsel_kurallar", "sahneler"]
     assert r["simdi"] == "gorsel_kurallar"
+    sahneler = next(a for a in r["adimlar"] if a["id"] == "sahneler")
+    assert sahneler["ozet"] == "Sinopsis onaylı, sahne listesi bekleniyor"
 
 
 @pytest.mark.parametrize("tur", ["sinopsis", "plan_listesi", "tam_senaryo"])

@@ -57,11 +57,11 @@
     },
     {
       "id": "sahneler",
-      "ad": "Sahneler",
+      "ad": "Sinopsis",
       "grup": "Hikâye",
       "temele_bagli": true,
-      "neden": "Senaryo bu listenin ayrıntılı hali.",
-      "eylem": "Sahneleri oluştur",
+      "neden": "Anlatımdan yazılan kısa özet; onayınızdan sonra sahneler ona dayanır.",
+      "eylem": "Sinopsisi yaz, onaylayın, sahne listesini oluşturun",
       "hedef": {
         "sekme": "brief",
         "alt": "hikaye",
