@@ -107,7 +107,7 @@ describe('Senaryodan öner', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Senaryodan ton & kurgu öner' }));
     await waitFor(() => expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('data-value', 'murch'));
     expect(await alan('Zorunlu içerik')).toHaveValue('kahve fincanı');
     expect(await alan('Ses')).toHaveValue('anlatım yok');
@@ -123,7 +123,7 @@ describe('Senaryodan öner', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Senaryodan ton & kurgu öner' }));
     await waitFor(() => expect(screen.getByLabelText('İzleyici')).toHaveValue('genel izleyici'));
   });
 
@@ -132,7 +132,7 @@ describe('Senaryodan öner', () => {
     stub({}, null, 'Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).');
     render(<BriefView slug="film" mode="mimari" onMode={vi.fn()} onSaved={vi.fn()} notify={notify} />);
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Senaryodan ton & kurgu öner' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/MLX-Serve/)));
     expect(await alan('Ses')).toHaveValue('');
   });
@@ -174,7 +174,7 @@ describe('Ton ve stil: dayanak ve tek kayıt', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Senaryodan öner' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Senaryodan ton & kurgu öner' }));
     await waitFor(() => expect(screen.getByLabelText('Ton / duygu')).toHaveValue('soğuk, gergin'));
     expect(screen.getByTestId('dayanak-ton').textContent).toContain('koridor buz gibiydi');
     expect(screen.getByText('Bir alan dayanaksız kaldı.')).toBeTruthy();

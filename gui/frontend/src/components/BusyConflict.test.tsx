@@ -104,7 +104,7 @@ describe('HTTP 409 meşgul uyarısı (amber banner-warn)', () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: "Brief'ten öner" }));
+    await userEvent.click(screen.getByRole('button', { name: "Brief'ten görsel kilit öner" }));
 
     const notice = await screen.findByRole('status');
     expect(notice).toHaveClass('banner-warn');

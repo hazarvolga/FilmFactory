@@ -507,7 +507,7 @@ export function BriefForm({
               &quot;Taslaktan&quot; etiketi alır; hiçbir şey siz kaydedene kadar yazılmaz.
             </p>
             <button type="button" className="btn" disabled={suggesting} onClick={() => { void suggestFromScript(); }}>
-              {suggesting ? 'Öneriler hazırlanıyor...' : 'Senaryodan öner'}
+              {suggesting ? 'Öneriler hazırlanıyor...' : 'Senaryodan ton & kurgu öner'}
             </button>
           </div>
           {oneriUyari.length > 0 && (

@@ -135,7 +135,7 @@ describe("Brief'ten öneri: Look'ta Yönetmen kararı yan sütununa taşınır",
       <ContinuityForm {...props} text="{}" sekmeIstegi={{ tab: 'rules', n: 1 }} sekmeKilitli />
     </YanPanelHedefi.Provider>);
     const oneri = within(hedef).getByRole('region', { name: "Brief'ten öneri" });
-    expect(within(oneri).getByRole('button', { name: "Brief'ten öner" })).toBeInTheDocument();
+    expect(within(oneri).getByRole('button', { name: "Brief'ten görsel kilit öner" })).toBeInTheDocument();
     expect(within(oneri).getByRole('button', { name: "Brief'ten öneri açıklaması" })).toBeInTheDocument();
     expect(oneri).not.toHaveTextContent('kart başına 6-10 saniye');
     hedef.remove();

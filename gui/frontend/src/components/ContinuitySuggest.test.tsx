@@ -24,7 +24,7 @@ describe('ContinuitySuggest hata gösterimi', () => {
       .mockResolvedValueOnce(yanit(false, 502, { detail: MESAJ }))
       .mockResolvedValueOnce(yanit(true, 200, { oneri: { characters: {}, locations: {}, time_of_day: {}, capture_lock: '', grade_lock: '', plan_baglari: [] }, uyarilar: [] }));
     kur(f);
-    await userEvent.click(screen.getByRole('button', { name: "Brief'ten öner" }));
+    await userEvent.click(screen.getByRole('button', { name: "Brief'ten görsel kilit öner" }));
     const uyari = await screen.findByRole('alert');
     expect(uyari).toHaveTextContent(MESAJ);
     await userEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }));

@@ -21,6 +21,14 @@ from pathlib import Path
 import _ortak
 
 _ORIJINAL_URLOPEN = urllib.request.urlopen
+_YEREL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _varsayilan_urlopen(req, timeout=None):
+    """Monkeypatch edilmemisse yerel MLX-Serve isteklerinde sistem proxy'sini atlar."""
+    if urllib.request.urlopen is not _ORIJINAL_URLOPEN:
+        return urllib.request.urlopen(req, timeout=timeout)
+    return _YEREL_OPENER.open(req, timeout=timeout)
 
 BEKLEME_ADIMLARI = (2, 4, 6, 8, 10, 12, 15, 15, 15)
 VARSAYILAN_TOPLAM_BEKLEME_SN = 90.0
@@ -196,7 +204,7 @@ def _yuklu_mu(item):
 def modeller_ham(taban=None, timeout=5.0, urlopen_fn=None):
     """GET /v1/models ham JSON sozlugunu doner (kilit almaz)."""
     url_taban = (taban or _ortak.mlx_url()).rstrip("/")
-    fn = urlopen_fn or urllib.request.urlopen
+    fn = urlopen_fn or _varsayilan_urlopen
     try:
         with fn(f"{url_taban}/v1/models", timeout=timeout) as r:
             veri = json.loads(r.read().decode("utf-8", errors="replace"))
@@ -230,7 +238,7 @@ def model_bosalt(model, taban=None, timeout=5.0, urlopen_fn=None):
     if not model:
         return False
     url_taban = (taban or _ortak.mlx_url()).rstrip("/")
-    fn = urlopen_fn or urllib.request.urlopen
+    fn = urlopen_fn or _varsayilan_urlopen
     req = urllib.request.Request(
         f"{url_taban}/v1/unload-model",
         data=json.dumps({"model": model}).encode("utf-8"),
@@ -255,7 +263,7 @@ def baska_modelleri_bosalt(
 ):
     """hedef_model disindaki yuklu/bosta modelleri best-effort bosaltir; bosaltilan kimlikleri doner."""
     url_taban = (taban or _ortak.mlx_url()).rstrip("/")
-    fn = urlopen_fn or urllib.request.urlopen
+    fn = urlopen_fn or _varsayilan_urlopen
     bosaltilan = []
     try:
         with fn(f"{url_taban}/v1/models", timeout=3.0) as r:
@@ -318,7 +326,7 @@ def istek_yap(
     url_taban = (taban or _ortak.mlx_url()).rstrip("/")
     cap = _toplam_bekleme_sn(toplam_bekleme_sn)
     adimlar = tuple(BEKLEME_ADIMLARI if bekleme_adimlari is None else bekleme_adimlari)
-    fn = urlopen_fn or urllib.request.urlopen
+    fn = urlopen_fn or _varsayilan_urlopen
     evict_fn = bosalt_urlopen_fn or fn
 
     kilit_ctx = (
