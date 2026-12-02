@@ -49,4 +49,28 @@ describe('CastCard görsel tıklaması', () => {
 
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
+
+  it('cutoutUrl varsa 3B kesim küçük resmini gösterir ve tıklanınca GLB yerine kesim inceleyiciyi açar', async () => {
+    const onInspectCutout = vi.fn();
+    const onInspectGlb = vi.fn();
+    render(
+      <CastCard
+        {...temel({
+          glbRelPath: '01_bible/referans/karakter/selin.glb',
+          glbPreviews: ['01_bible/referans/karakter/selin__glb_onizleme/kareler/000000.png'],
+          cutoutUrl: '/api/media/film/01_bible/referans/karakter/selin.cutout.png',
+          onInspectCutout,
+          onInspectGlb,
+        })}
+      />,
+    );
+
+    const cutBtn = screen.getByRole('button', { name: 'selin 3B kesim (.cutout.png)' });
+    const cutImg = screen.getByRole('img', { name: 'selin 3B kesim (.cutout.png)' });
+    expect(cutImg.getAttribute('src')).toBe('/api/media/film/01_bible/referans/karakter/selin.cutout.png');
+
+    await userEvent.click(cutBtn);
+    expect(onInspectCutout).toHaveBeenCalledTimes(1);
+    expect(onInspectGlb).not.toHaveBeenCalled();
+  });
 });

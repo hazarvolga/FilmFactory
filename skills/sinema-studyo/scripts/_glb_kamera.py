@@ -71,6 +71,249 @@ def kamera_acisi_coz(size="", angle="", sira=0):
     return {"az": az, "el": el, "dist": dist}
 
 
+def _rgb_to_lab(rgb):
+    """sRGB (H, W, 3) float32 [0..255] -> CIE-Lab (D65) pure numpy."""
+    import numpy as np
+
+    srgb = np.clip(rgb.astype(np.float32) / 255.0, 0.0, 1.0)
+    lin = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    x = lin[..., 0] * 0.4124564 + lin[..., 1] * 0.3575761 + lin[..., 2] * 0.1804375
+    y = lin[..., 0] * 0.2126729 + lin[..., 1] * 0.7151522 + lin[..., 2] * 0.0721750
+    z = lin[..., 0] * 0.0193339 + lin[..., 1] * 0.1191920 + lin[..., 2] * 0.9503041
+    eps = 216.0 / 24389.0
+    kappa = 24389.0 / 27.0
+
+    def _f(t):
+        return np.where(t > eps, np.cbrt(np.maximum(t, 0.0)), (kappa * t + 16.0) / 116.0)
+
+    fx, fy, fz = _f(x / 0.95047), _f(y / 1.00000), _f(z / 1.08883)
+    L = 116.0 * fy - 16.0
+    a = 500.0 * (fx - fy)
+    b = 200.0 * (fy - fz)
+    return np.stack([L, a, b], axis=-1)
+
+
+def _kose_rgb_maske(arr):
+    """Basit 4-kose RGB esigi yedegi."""
+    import numpy as np
+    from scipy import ndimage
+
+    h, w = arr.shape[:2]
+    k = min(40, max(1, w // 4))
+    c = np.concatenate([arr[0, :k], arr[0, -k:], arr[-1, :k], arr[-1, -k:]], axis=0)
+    bg = np.median(c, axis=0)
+    dist = np.linalg.norm(arr - bg, axis=2)
+    lbl, _ = ndimage.label(dist < 38.0)
+    bl = (set(lbl[0, :]) | set(lbl[-1, :]) | set(lbl[:, 0]) | set(lbl[:, -1])) - {0}
+    return ~np.isin(lbl, list(bl))
+
+
+def _alt_golge_bandi_budama(fg):
+    """Alt %10 seritteki genis yatay golge/zemin bandini (orta bolge daha darkensa) budar."""
+    import numpy as np
+    from scipy import ndimage
+
+    h, w = fg.shape[:2]
+    if h < 20 or w < 20:
+        return fg
+    mid = fg[int(h * 0.30):int(h * 0.70), :]
+    bot_y0 = int(h * 0.90)
+    mid_cols = np.where(mid.any(axis=0))[0]
+    if len(mid_cols) == 0:
+        return fg
+    mid_x0, mid_x1 = int(mid_cols.min()), int(mid_cols.max())
+    mid_span = (mid_x1 - mid_x0 + 1) / float(w)
+    if mid_span >= 0.75:
+        return fg
+
+    # Nesnenin orta-alt (25%..85%) yatay sinirlarini referans al
+    body = fg[int(h * 0.25):int(h * 0.85), :]
+    body_cols = np.where(body.any(axis=0))[0]
+    if len(body_cols) == 0:
+        return fg
+    margin = max(4, int(w * 0.05))
+    keep_x0 = max(0, int(body_cols.min()) - margin)
+    keep_x1 = min(w - 1, int(body_cols.max()) + margin)
+
+    out = fg.copy()
+    budandi = False
+    for y in range(bot_y0, h):
+        xs = np.where(out[y])[0]
+        if len(xs) and ((int(xs.max()) - int(xs.min()) + 1) / float(w)) > 0.80:
+            out[y, :keep_x0] = False
+            out[y, keep_x1 + 1:] = False
+            budandi = True
+    if budandi:
+        fg_lbl, n_fg = ndimage.label(out)
+        if n_fg > 1:
+            sizes = ndimage.sum(out, fg_lbl, range(1, n_fg + 1))
+            out = fg_lbl == (int(np.argmax(sizes)) + 1)
+    return out
+
+
+def maske_cikar(rgb_arr):
+    """Gelismis CIE-Lab 4-kenar arka plan kesimi (+ basit kose RGB yedegi). Donus: (fg_bool, yontem)."""
+    import numpy as np
+    from scipy import ndimage
+
+    arr = np.asarray(rgb_arr, dtype=np.float32)
+    h, w = arr.shape[:2]
+    try:
+        lab = _rgb_to_lab(arr)
+        bw = max(2, min(h, w) // 40)
+        border_lab = np.concatenate(
+            [
+                lab[:bw, :].reshape(-1, 3),
+                lab[-bw:, :].reshape(-1, 3),
+                lab[:, :bw].reshape(-1, 3),
+                lab[:, -bw:].reshape(-1, 3),
+            ],
+            axis=0,
+        )
+        bg_med = np.median(border_lab, axis=0)
+        border_de = np.linalg.norm(border_lab - bg_med, axis=1)
+        mad = float(np.median(border_de))
+        esik = float(np.clip(max(14.0, mad * 3.5 + 8.0), 14.0, 26.0))
+        de = np.linalg.norm(lab - bg_med, axis=2)
+
+        lbl, _ = ndimage.label(de < esik)
+        bl = (set(lbl[0, :]) | set(lbl[-1, :]) | set(lbl[:, 0]) | set(lbl[:, -1])) - {0}
+        fg = ~np.isin(lbl, list(bl)) if bl else np.ones((h, w), dtype=bool)
+
+        fg = ndimage.binary_fill_holes(fg)
+        fg_lbl, n_fg = ndimage.label(fg)
+        if n_fg > 1:
+            sizes = ndimage.sum(fg, fg_lbl, range(1, n_fg + 1))
+            fg = fg_lbl == (int(np.argmax(sizes)) + 1)
+
+        fg = _alt_golge_bandi_budama(fg)
+        if float(fg.mean()) >= 0.005:
+            return fg, "lab_4kenar"
+    except Exception:
+        pass
+    return _kose_rgb_maske(arr), "rgb_kose_yedek"
+
+
+def maske_saglik_kontrol(fg_mask):
+    """On plan maskesinin saglik olcumleri ve yapilandirilmis uyarilari."""
+    import numpy as np
+
+    fg = np.asarray(fg_mask, dtype=bool)
+    h, w = fg.shape[:2]
+    fg_ratio = float(fg.mean()) if fg.size else 0.0
+    edge_touch = int(
+        bool(fg[0, :].any())
+        + bool(fg[-1, :].any())
+        + bool(fg[:, 0].any())
+        + bool(fg[:, -1].any())
+    ) if fg.size else 0
+
+    bot_span = 0.0
+    mid_span = 0.0
+    if h >= 10 and w >= 10:
+        bot = fg[int(h * 0.90):, :]
+        mid = fg[int(h * 0.30):int(h * 0.70), :]
+        bxs = np.where(bot.any(axis=0))[0]
+        mxs = np.where(mid.any(axis=0))[0]
+        if len(bxs):
+            bot_span = (int(bxs.max()) - int(bxs.min()) + 1) / float(w)
+        if len(mxs):
+            mid_span = (int(mxs.max()) - int(mxs.min()) + 1) / float(w)
+    bottom_shadow_band = bool(bot_span > 0.80 and mid_span < bot_span * 0.85)
+
+    uyarilar = []
+    if fg_ratio < 0.05:
+        uyarilar.append(f"fg_ratio={fg_ratio:.3f} (<0.05): on plan maskesi cok kucuk, nesne kaybolmus olabilir")
+    elif fg_ratio > 0.88:
+        uyarilar.append(f"fg_ratio={fg_ratio:.3f} (>0.88): arka plan kesilememis olabilir")
+    if edge_touch >= 3:
+        uyarilar.append(f"edge_touch={edge_touch} (>=3): maske en az 3 kenara degiyor, fon/cerceve karismis olabilir")
+    if bottom_shadow_band:
+        uyarilar.append(
+            f"bottom_shadow_band=true (alt_genislik={bot_span:.2f}, orta_genislik={mid_span:.2f}): "
+            "alt %10 seritte genis golge/zemin bandi algilandi"
+        )
+    return {
+        "fg_ratio": round(fg_ratio, 4),
+        "edge_touch": edge_touch,
+        "bottom_shadow_band": bottom_shadow_band,
+        "uyarilar": uyarilar,
+        "saglikli": len(uyarilar) == 0,
+    }
+
+
+def _rembg_yerel_model_bul():
+    """Ag indirmesi tetiklemeden yerel ~/.rembg/models ve ~/.u2net onbelleginde tam kurulu rembg modelini bulur; yoksa None."""
+    rembg_kok = Path(os.environ.get("REMBG_HOME") or (Path.home() / ".rembg")).expanduser() / "models"
+    if rembg_kok.is_dir():
+        for p in sorted(rembg_kok.rglob("*.onnx")):
+            try:
+                if p.is_file() and p.stat().st_size >= 50_000_000:
+                    return p.parent.name if p.parent != rembg_kok else p.stem
+            except OSError:
+                continue
+    u2net_kok = Path(os.environ.get("U2NET_HOME") or (Path.home() / ".u2net")).expanduser()
+    if u2net_kok.is_dir():
+        for p in sorted(u2net_kok.glob("*.onnx")):
+            try:
+                if p.is_file() and p.stat().st_size >= 50_000_000:
+                    return "bria-rmbg" if p.stem.startswith("bria-rmbg") else p.stem
+            except OSError:
+                continue
+    return None
+
+
+def cutout_olustur(gorsel_yolu, cutout_yolu):
+    """Gorseli seffaf 1024x1024 RGBA cutout PNG'ye cevirir, maske saglik kontrolu yapar.
+    Oncelik: yerel onbellekli rembg (ag indirmesi yapmaz) -> gelismis CIE-Lab 4-kenar kesim -> basit kose RGB yedegi."""
+    import numpy as np
+    from PIL import Image
+
+    src = Path(gorsel_yolu)
+    cut = Path(cutout_yolu)
+    cut.parent.mkdir(parents=True, exist_ok=True)
+    im = Image.open(src)
+    yontem = "mevcut_alfa"
+    if im.mode == "RGBA" and np.asarray(im)[..., 3].min() <= 240:
+        rgba = np.asarray(im, dtype=np.uint8)
+        fg = rgba[..., 3] > 128
+    else:
+        arr = np.asarray(im.convert("RGB"), dtype=np.float32)
+        rgba = None
+        fg = None
+        rembg_model = _rembg_yerel_model_bul()
+        if rembg_model:
+            try:
+                from rembg import new_session as _rembg_session, remove as _rembg_remove  # type: ignore[import-not-found]
+                rem_im = _rembg_remove(im.convert("RGB"), session=_rembg_session(rembg_model)).convert("RGBA")
+                rgba = np.asarray(rem_im, dtype=np.uint8)
+                fg = rgba[..., 3] > 128
+                yontem = "rembg"
+            except Exception:
+                fg = None
+        if fg is None:
+            fg, yontem = maske_cikar(arr)
+            rgba = np.dstack([arr.astype(np.uint8), (fg * 255).astype(np.uint8)])
+
+    rapor = maske_saglik_kontrol(fg)
+    for u in rapor["uyarilar"]:
+        print(f"CUTOUT_UYARI: {u}", flush=True)
+    print("CUTOUT_RAPOR:", json.dumps({"yontem": yontem, **rapor}, ensure_ascii=False), flush=True)
+
+    h, w = rgba.shape[:2]
+    ys, xs = np.where(fg)
+    y0, y1 = (max(0, int(ys.min()) - 10), min(h, int(ys.max()) + 10)) if len(ys) else (0, h)
+    x0, x1 = (max(0, int(xs.min()) - 10), min(w, int(xs.max()) + 10)) if len(xs) else (0, w)
+    crop = Image.fromarray(rgba[y0:y1, x0:x1], "RGBA")
+    cw, ch = crop.size
+    sc = 880.0 / max(cw, ch, 1)
+    crop = crop.resize((max(1, int(cw * sc)), max(1, int(ch * sc))), Image.LANCZOS)
+    canv = Image.new("RGBA", (1024, 1024), (255, 255, 255, 0))
+    canv.paste(crop, ((1024 - crop.width) // 2, (1024 - crop.height) // 2), crop)
+    canv.save(cut)
+    return cut, rapor
+
+
 def glb_uret(gorsel_yolu, cikti_glb, adim=30, cozunurluk=256, zaman_asimi=1800):
     """Tek gorselden yerel Hunyuan3D-2.1-mlx (ShapePipeline) ile gercek 3D `.glb` mesh uretir."""
     ok, neden = hy3d_hazir()
@@ -81,37 +324,18 @@ def glb_uret(gorsel_yolu, cikti_glb, adim=30, cozunurluk=256, zaman_asimi=1800):
     if not gorsel_yolu.is_file():
         raise GlbHatasi(f"girdi gorseli yok: {gorsel_yolu}")
     cikti_glb.parent.mkdir(parents=True, exist_ok=True)
+    scripts_dir = str(Path(__file__).resolve().parent)
     kod = """
 import importlib, pathlib, sys, types
-import mlx.core as mx, numpy as np
-from PIL import Image
-from scipy import ndimage
+import mlx.core as mx
+
+sys.path.insert(0, sys.argv[6])
+import _glb_kamera
 
 src = pathlib.Path(sys.argv[2])
-im = Image.open(src)
-inp = str(src)
-if im.mode != 'RGBA' or np.asarray(im)[..., 3].min() > 240:
-    arr = np.asarray(im.convert('RGB'), dtype=np.float32)
-    h, w = arr.shape[:2]
-    c = np.concatenate([arr[0, :40], arr[0, -40:], arr[-1, :40], arr[-1, -40:]], axis=0)
-    bg = np.median(c, axis=0)
-    dist = np.linalg.norm(arr - bg, axis=2)
-    lbl, _ = ndimage.label(dist < 38.0)
-    bl = (set(lbl[0, :]) | set(lbl[-1, :]) | set(lbl[:, 0]) | set(lbl[:, -1])) - {0}
-    fg = ~np.isin(lbl, list(bl))
-    ys, xs = np.where(fg)
-    y0, y1 = (max(0, int(ys.min()) - 10), min(h, int(ys.max()) + 10)) if len(ys) else (0, h)
-    x0, x1 = (max(0, int(xs.min()) - 10), min(w, int(xs.max()) + 10)) if len(xs) else (0, w)
-    rgba = np.dstack([arr.astype(np.uint8), (fg * 255).astype(np.uint8)])
-    crop = Image.fromarray(rgba[y0:y1, x0:x1], 'RGBA')
-    cw, ch = crop.size
-    sc = 880.0 / max(cw, ch, 1)
-    crop = crop.resize((max(1, int(cw * sc)), max(1, int(ch * sc))), Image.LANCZOS)
-    canv = Image.new('RGBA', (1024, 1024), (255, 255, 255, 0))
-    canv.paste(crop, ((1024 - crop.width) // 2, (1024 - crop.height) // 2), crop)
-    cut = pathlib.Path(sys.argv[3]).with_suffix('.cutout.png')
-    canv.save(cut)
-    inp = str(cut)
+cut = pathlib.Path(sys.argv[3]).with_suffix('.cutout.png')
+cut_yol, _ = _glb_kamera.cutout_olustur(src, cut)
+inp = str(cut_yol)
 
 kok = (pathlib.Path(sys.argv[1]) / 'hy3dshape' / 'hy3dshape').resolve()
 pkgs = [
@@ -149,11 +373,14 @@ print('GLB_OK:', sys.argv[3], len(mesh.vertices), len(mesh.faces))
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
     try:
         r = subprocess.run(
-            [str(HY3D_PYTHON), "-c", kod, str(HY3D_KOK), str(gorsel_yolu), str(cikti_glb), str(adim), str(cozunurluk)],
+            [str(HY3D_PYTHON), "-c", kod, str(HY3D_KOK), str(gorsel_yolu), str(cikti_glb), str(adim), str(cozunurluk), scripts_dir],
             capture_output=True, text=True, timeout=zaman_asimi, env=env,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise GlbHatasi(f"Hunyuan3D-2.1-mlx calismadi: {exc}") from exc
+    for satir in (r.stdout or "").splitlines():
+        if satir.startswith(("CUTOUT_UYARI:", "CUTOUT_RAPOR:")):
+            print(satir, flush=True)
     if r.returncode != 0 or not cikti_glb.is_file():
         raise GlbHatasi("Hunyuan3D-2.1-mlx basarisiz: " + (r.stderr or r.stdout or "")[-500:].strip())
     return cikti_glb

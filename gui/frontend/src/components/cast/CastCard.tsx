@@ -16,10 +16,12 @@ interface Props {
   isObject?: boolean;
   glbRelPath?: string | null;
   glbPreviews?: string[];
+  cutoutUrl?: string | null;
   glbWorking?: boolean;
   onGenerateGlb?: () => void;
   onUploadGlb?: (file: File) => void;
   onInspectGlb?: () => void;
+  onInspectCutout?: () => void;
   /** Görseli büyük pencerede (lightbox) aç. */
   onZoom?: () => void;
   /** Kartın .glb'si varsa: Blender'da aç ve düzenlenmiş çıkışı geri al. */
@@ -51,10 +53,12 @@ export function CastCard({
   isObject,
   glbRelPath,
   glbPreviews,
+  cutoutUrl,
   glbWorking,
   onGenerateGlb,
   onUploadGlb,
   onInspectGlb,
+  onInspectCutout,
   onZoom,
   onOpenBlender,
   onTakeBlender,
@@ -155,14 +159,34 @@ export function CastCard({
           </div>
         )}
 
-        {glbPreviews && glbPreviews.length > 0 && (
+        {((glbPreviews && glbPreviews.length > 0) || cutoutUrl) && (
           <div
             className={`cast-glb-previews ${onInspectGlb ? 'is-clickable' : ''}`}
             aria-label={`${id} 3D açı önizlemeleri`}
             title={onInspectGlb ? 'İnteraktif 3D İnceleyiciyi aç' : undefined}
             onClick={onInspectGlb}
           >
-            {glbPreviews.slice(0, 6).map((rel) => (
+            {cutoutUrl && (
+              <button
+                type="button"
+                className="cast-cutout-btn"
+                style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer', flex: '0 0 auto' }}
+                title="3B kesim (.cutout.png)"
+                aria-label={`${id} 3B kesim (.cutout.png)`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onInspectCutout?.();
+                }}
+              >
+                <img
+                  src={cutoutUrl.startsWith('/') ? cutoutUrl : mediaUrl(slug, cutoutUrl)}
+                  alt={`${id} 3B kesim (.cutout.png)`}
+                  loading="lazy"
+                  title="3B kesim (.cutout.png)"
+                />
+              </button>
+            )}
+            {(glbPreviews || []).slice(0, 6).map((rel) => (
               <img
                 key={rel}
                 src={mediaUrl(slug, rel)}

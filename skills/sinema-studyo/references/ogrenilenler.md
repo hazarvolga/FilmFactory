@@ -387,3 +387,25 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
 - **Uzun Kuyruk Bellek Temizliği ve PI-H3 Notu:**
   - Art arda 3+ H3 çekiminde RAM/VRAM parçalanması süreyi katlayabilir (ölçülen: 12 dk → 56 dk). Toplu gece kuyruklarında klipler arasında bellek boşaltma (`filmfactory_ram_bosalt` / sunucu tazeleme) uygulanır.
   - `Lakonik/pi-H3` 2-step adaptörü (37 GB yerine HTTP `Range` ile yalnız 54 AdaLN tensörü, ~18.6 MB) CUDA'da 3 aşamayı 2 aşamaya indirir (%27 hızlanma); MLX-Serve desteği geldiğinde aynı minimal çekim deseni izlenebilir.
+
+### 48. Endüstriyel Prop & 3B `.glb` Hattı: 2B Karttan Kaynak, Zıt Fon, `rembg` Kesim ve Çözünürlük Ölçümü (02.12.2026)
+- **Sorun:** `gorsel glb` yalnızca `__foto__` kartlarında 2B referansı kullanıyor, diğer onaylı nesne kartlarında metinden sıfırdan `__3d_kaynak.png` üretip tasarımı kaydırıyordu. Sabit `light grey` fon açık renkli/cam prop'larda arka plan kesimini bozuyor, köşe RGB eşiği alt gölge tablası bırakıyordu; varsayılan `256` çözünürlükte ince torna/dudak detayları yumuşuyor ve mevcut `.glb` yedeksiz eziliyordu.
+- **Kalıcı kurallar (Faz 1, `gorsel.py`, `_glb_kamera.py`, `references/endustriyel-prop-tasarimi.md`):**
+  - Onaylı 2B karttan (`--gorsel` veya `continuity.json -> ref`) `edit` motoruyla `__3d_kaynak.png` türetilir; 2B kart yoksa açık uyarıyla `t2i` yedeğe düşülür.
+  - `_glb_zit_fon` hem parlaklık ölçümüne hem açık/saydam anahtar sözcüklere (`white`, `porcelain`, `ivory`, `glass`, `crystal`, `silver`, `chrome`, `pearl`, `cream`, `ceramic`) bakarak orta-koyu mat gri veya açık mat gri fon seçer.
+  - Kesim önce çevrimdışı `rembg` (`bria-rmbg` / `u2net`), yoksa CIE-Lab kenar medyanı + taşma dolgusu + alt gölge bandı budama ile yapılır; `maske_saglik_kontrol` sonucu `CUTOUT_RAPOR:` olarak basılır ve `<ad>.cutout.png` GUI'de önizlenir.
+  - Var olan `.glb` üzerine yazılmadan önce `<ad>.glb.bak` olarak yedeklenir; uzun prop'ların 3 açı önizlemesinde kırpılmaması için kamera mesafesi `2.75` yapılır.
+  - Varsayılan `--cozunurluk` değeri **`384`** (`config.json -> glb.cozunurluk`): `256`'ya göre yalnız `+0,97 sn` (+%1,5) farkla belirgin daha keskin geometri verir, `512`'nin 27 MB GLB / 38 MB HTML şişmesini önler.
+- **Çözünürlük ölçümü (`kum_saati`, tam `sinema.py gorsel glb` süresi, Apple M5 Max 40 GPU / 48 GB) `[ölçüldü, 02.12.2026]`:**
+
+| Çözünürlük | Toplam süre | Köşe (verts) | Yüz (faces) | GLB boyutu | `.glb.bak` | Görsel yargı |
+|---|---:|---:|---:|---:|---|---|
+| `256` | 63,70 sn | 192.395 | 384.808 | 6,61 MB | — (ilk) | İyi: 2 torna sütun ve dar boğaz ayrık, bilezik ve üst dudakta hafif yumuşama |
+| **`384` (varsayılan)** | **64,67 sn (+0,97 sn)** | **443.661** | **887.344** | **15,23 MB** | **GEÇTİ** (6,61 MB korundu) | **En iyi:** belirgin daha keskin sütun bilezikleri, üst cam dudak oluğu ve temiz boğaz |
+| `512` | 72,73 sn (+9,03 sn) | 793.491 | 1.587.020 | 27,24 MB | **GEÇTİ** (15,23 MB korundu) | Azalan verim: önizlemede `384`'e çok yakın, 4,1× dosya (`glb_kamera.html` 38,1 MB), tabanda hafif dalga |
+
+- **3 prop kabul testi (`Filmler/prop-faz1-test`, `--cozunurluk 256`, tümünde `rembg` ve `saglikli=true`, zemin tablası 0) `[ölçüldü, 02.12.2026]`:**
+  - `kum_saati` (`63,70 sn`, `192.395 / 384.808 / 6,61 MB`, `fg=0.2657`, `edge=0`, `shadow=false`): **GEÇTİ** — 2B karta 1:1 uyum, dik duruş, dar boğaz ve sütunlar ayrık, dönem uyumlu.
+  - `deniz_topu` (`65,32 sn`, `141.374 / 282.972 / 4,86 MB`, `fg=0.3714`, `edge=0`, `shadow=false`): **GEÇTİ** — 2B karta 1:1 uyum, 4 teker üzerinde dik, teker parmaklıkları ve namlu halkaları ayrık.
+  - `beyaz_surahi` (`66,61 sn`, `142.724 / 285.448 / 4,90 MB`, `fg=0.242`, `edge=0`, `shadow=false`): **GEÇTİ** — 2B karttaki çift kulp kusurunu tek temiz emzik + kavisli kulpa düzeltti, kulp içi boşaltılmış; ilk koşuda açık gri fon seçtiği görülünce `_glb_zit_fon` anahtar sözcük önceliği ve uzun prop kamera mesafesi (`2.75`) düzeltildi.
+- **Açık kalanlar (Faz 2):** parametrik Blender `prop-kur` (dönel simetrik, kutu, ince parçalı prop'lar), YAML model tarifi (`§4`) otomatik `3b_yolu` yönlendirmesi ve Hunyuan3D çıktısı için PBR doku pişirme.

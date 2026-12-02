@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
@@ -244,6 +245,19 @@ async def get_cast(slug: str) -> dict[str, Any]:
                 item["blender_cikis_var"] = (
                     film / "01_bible" / "referans" / folder / "_blender_cikis" / f"{ad}.glb"
                 ).is_file()
+                ref_dir = film / "01_bible" / "referans" / folder
+                cutout_file = ref_dir / f"{ad}.cutout.png"
+                if not cutout_file.is_file():
+                    alt_cutout = ref_dir / "_glb" / f"{ad}.cutout.png"
+                    cutout_file = alt_cutout if alt_cutout.is_file() else cutout_file
+                if cutout_file.is_file():
+                    cutout_rel = str(cutout_file.relative_to(film)).replace("\\", "/")
+                    item["cutout_url"] = (
+                        f"/api/media/{quote(slug, safe='')}/"
+                        + "/".join(quote(p, safe="") for p in cutout_rel.split("/"))
+                    )
+                else:
+                    item["cutout_url"] = None
             items.append(item)
         out[group] = items
     return out

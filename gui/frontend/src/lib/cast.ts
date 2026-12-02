@@ -19,10 +19,25 @@ export interface CastData {
     tur: string;
     glb_rel_path?: string | null;
     glb_previews?: string[];
+    cutout_url?: string | null;
     blender_cikis_var?: boolean;
   }[];
-  characters?: { id: string; tur: string; tur_acik: boolean; glb_rel_path?: string | null; glb_previews?: string[]; blender_cikis_var?: boolean }[];
-  locations?: { id: string; glb_rel_path?: string | null; glb_previews?: string[]; blender_cikis_var?: boolean }[];
+  characters?: {
+    id: string;
+    tur: string;
+    tur_acik: boolean;
+    glb_rel_path?: string | null;
+    glb_previews?: string[];
+    cutout_url?: string | null;
+    blender_cikis_var?: boolean;
+  }[];
+  locations?: {
+    id: string;
+    glb_rel_path?: string | null;
+    glb_previews?: string[];
+    cutout_url?: string | null;
+    blender_cikis_var?: boolean;
+  }[];
 }
 
 /** Gerçekçilik kritik nesne: kaynak adayı (Commons künyesi), yapı kartı maddesi ve panel verisi. */
@@ -106,12 +121,21 @@ export const KARAKTER_TURLERI = ['insan', 'hayvan', 'yaratik'] as const;
 
 const ADAY_ETIKET: Record<string, string> = { aday: 'Aday', revize: 'Revize', storyboard: 'Storyboard', foto: 'Fotoğraf', turetilmis: 'Kaynaktan', iskeletten: 'İskeletten' };
 
-/** Lightbox görselleri: önce kilitli referans (varsa), sonra tüm adaylar (kilitli olan tekrar edilmez). */
-export function lightboxItems(slug: string, ref: string | null, candidates: Candidate[]): { src: string; caption: string }[] {
+/** Lightbox görselleri: önce kilitli referans (varsa), sonra tüm adaylar (kilitli olan tekrar edilmez), varsa 3B kesim. */
+export function lightboxItems(
+  slug: string,
+  ref: string | null,
+  candidates: Candidate[],
+  cutoutUrl?: string | null,
+): { src: string; caption: string }[] {
   const items = ref ? [{ src: mediaUrl(slug, ref), caption: 'Kilitli referans' }] : [];
   for (const c of candidates) {
     if (c.rel_path === ref) continue;
     items.push({ src: mediaUrl(slug, c.rel_path), caption: `${ADAY_ETIKET[c.kind] || 'Aday'} · ${c.name}` });
+  }
+  if (cutoutUrl) {
+    const src = cutoutUrl.startsWith('/') ? cutoutUrl : mediaUrl(slug, cutoutUrl);
+    items.push({ src, caption: '3B kesim (.cutout.png)' });
   }
   return items;
 }

@@ -108,10 +108,35 @@ VARSAYILAN_MOTOR = {
 }
 
 
+DONEM_17YY_DISLANANLAR = (
+    "electric bulb, filament, LED, plastic, chrome plating, stainless steel, "
+    "Phillips screw, hex bolt, rubber tyre, printed label, barcode, modern typeface"
+)
+_DONEM_17YY_RE = re.compile(
+    r"\b(?:"
+    r"1[0-6]\d{2}|1700|1[0-6]xx|"
+    r"(?:1[0-7]|[1-9])(?:st|nd|rd|th)(?:[\s-]+century)?|"
+    r"(?:1[0-7]|[1-9])\.\s*(?:yy|yüzyıl|yuzyil)|"
+    r"seventeenth|sixteenth|fifteenth|fourteenth|thirteenth|twelfth|"
+    r"\d{1,4}\s*(?:bc|bce|m\.?ö\.?|mö)|"
+    r"medieval|middle\s+ages|ancient|antiquity|renaissance|baroque|"
+    r"roman\s+empire|byzantine|viking|bronze\s+age|iron\s+age|stone\s+age|"
+    r"prehistoric|orta\s*çağ|ortacag|antik|rönesans|ronesans|bizans"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def _donem_17yy_ve_oncesi_mi(donem_metni):
+    """continuity.json donem metni 17. yuzyil ve oncesini isaret ediyorsa True."""
+    return bool(_DONEM_17YY_RE.search(str(donem_metni or "")))
+
+
 def negatif_listesi(tur, film_cont=None, ek=""):
-    """Sabit liste + filmin 'kacinilacaklar_en' alani (continuity.json) + komut satiri ek'i."""
+    """Sabit liste + filmin 'kacinilacaklar_en' alani (continuity.json) + donem dislamalari + komut satiri ek'i."""
     c = gcfg()
-    parca = [(c.get("negatif") or {}).get(tur, ""), str((film_cont or {}).get("kacinilacaklar_en") or ""), ek or ""]
+    donem_ek = DONEM_17YY_DISLANANLAR if (film_cont and _donem_17yy_ve_oncesi_mi(_ortak.donem(film_cont))) else ""
+    parca = [(c.get("negatif") or {}).get(tur, ""), donem_ek, str((film_cont or {}).get("kacinilacaklar_en") or ""), ek or ""]
     return ", ".join(p.strip().strip(",") for p in parca if p and p.strip())
 
 
@@ -341,12 +366,13 @@ def _tasit_sahne_istemi(tarif, cont, tur="", nesne="", film=None):
 
 
 def _nesne_pano_istemi(tarif, tasit):
+    t = str(tarif or "").strip().rstrip(". ")
     sira = ("side profile (full broadside, every mast and the whole hull visible), three-quarter front view, three-quarter rear view"
             if tasit else "three-quarter front view, side profile, three-quarter rear view")
-    return (f"Object reference sheet of the same single {tarif}. Three views on one neutral dark grey seamless background, "
+    return (f"{t}, object reference sheet of the same single object. Three views on one neutral dark grey seamless background, "
             f"left to right: {sira}. Each view is its own full-frame render of the same single object, identical in every detail "
-            "and proportion; no dividing lines, borders, frames or text. Even soft light, nothing else in the scene, "
-            "faithful to the description with no invented parts.")
+            "and proportion; no dividing lines, borders, frames or text. Even soft light, crisp material and construction detail, "
+            "nothing else in the scene, faithful to the description with no invented parts.")
 
 
 def k_nesne(a):
@@ -1580,15 +1606,103 @@ def _glb_atmosfer_temizle(tarif):
     return t or str(tarif or "").strip().rstrip(".")
 
 
-def _glb_studyo_istemi(grup, tarif):
+_GLB_FON_KOYU = "medium-dark neutral matte grey studio background"
+_GLB_FON_ACIK = "light neutral matte grey studio background"
+_GLB_ACIK_NESNE_RE = re.compile(
+    r"\b(?:glass|white|silver|chrome|porcelain|ivory|ceramic|crystal|marble|cream|pearl)\b",
+    re.IGNORECASE,
+)
+
+
+def _gorsel_merkez_parlaklik(yol):
+    """Kilitli 2B referans gorselinin orta bolgesinin parlakligini (0..255) olcer; okunamazsa None."""
+    p = Path(yol) if yol else None
+    if not p or not p.is_file():
+        return None
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    arr = None
+    try:
+        from PIL import Image
+        im = Image.open(p)
+        if np is not None:
+            arr = np.asarray(im.convert("RGBA"), dtype=np.float32)
+        else:
+            im_l = im.convert("L")
+            w, h = im_l.size
+            crop = im_l.crop((int(w * 0.30), int(h * 0.30), max(int(w * 0.70), int(w * 0.30) + 1), max(int(h * 0.70), int(h * 0.30) + 1)))
+            pix = list(crop.getdata())
+            return float(sum(pix) / len(pix)) if pix else None
+    except Exception:
+        arr = None
+    if arr is None and np is not None:
+        try:
+            import cv2
+            img = cv2.imread(str(p), cv2.IMREAD_UNCHANGED)
+            if img is not None:
+                if img.ndim == 2:
+                    rgb = np.stack([img, img, img], axis=-1).astype(np.float32)
+                    arr = np.dstack([rgb, np.full(img.shape, 255.0, dtype=np.float32)])
+                elif img.shape[2] == 4:
+                    arr = img[:, :, [2, 1, 0, 3]].astype(np.float32)
+                else:
+                    rgb = img[:, :, [2, 1, 0]].astype(np.float32)
+                    arr = np.dstack([rgb, np.full(img.shape[:2], 255.0, dtype=np.float32)])
+        except Exception:
+            arr = None
+    if arr is None and np is not None:
+        try:
+            rgb = oku(p).astype(np.float32)
+            arr = np.dstack([rgb, np.full(rgb.shape[:2], 255.0, dtype=np.float32)])
+        except Exception:
+            return None
+    if arr is None or arr.size == 0:
+        return None
+    h, w = arr.shape[:2]
+    y0, y1 = int(h * 0.30), max(int(h * 0.70), int(h * 0.30) + 1)
+    x0, x1 = int(w * 0.30), max(int(w * 0.70), int(w * 0.30) + 1)
+    merkez = arr[y0:y1, x0:x1]
+    secili = merkez[merkez[..., 3] > 128]
+    if len(secili) == 0:
+        secili = merkez.reshape(-1, 4)
+    luma = 0.299 * secili[:, 0] + 0.587 * secili[:, 1] + 0.114 * secili[:, 2]
+    return float(np.median(luma))
+
+
+def _glb_zit_fon(tarif="", ref_yolu=None):
+    """Nesnenin tarifine veya parlakligina gore zit studyo fonu secer:
+    acik/saydam anahtar kelime VEYA orta parlaklik >= 145 -> orta-koyu gri; koyu nesne -> acik gri."""
+    if _GLB_ACIK_NESNE_RE.search(str(tarif or "")):
+        return _GLB_FON_KOYU
+    parlaklik = _gorsel_merkez_parlaklik(ref_yolu) if ref_yolu else None
+    if parlaklik is not None and parlaklik >= 145.0:
+        return _GLB_FON_KOYU
+    return _GLB_FON_ACIK
+
+
+def _glb_cozunurluk_varsayilan():
+    """config.json -> glb.cozunurluk (varsayilan 384)."""
+    ayar = _ortak.ayarlar() or {}
+    glb_ayar = ayar.get("glb") if isinstance(ayar.get("glb"), dict) else {}
+    try:
+        n = int(glb_ayar.get("cozunurluk"))
+        return n if n > 0 else 384
+    except (TypeError, ValueError):
+        return 384
+
+
+def _glb_studyo_istemi(grup, tarif, fon=None):
     """Hunyuan3D-2.1-mlx icin temiz, izole, 1:1 kare studyo kaynak istemi kurar."""
     t = str(tarif or "").strip().rstrip(".")
+    fon = fon or _glb_zit_fon(t)
     if grup == "karakter":
         return (
             f"isolated single full-body 3D character asset reference of {t}, "
             "standing neutral A-pose facing slightly three-quarter view, head to toe completely visible and uncropped, "
-            "centered on clean solid plain light grey studio background, soft even diffuse studio lighting, "
-            "crisp realistic costume and material textures, no fog, no other people, no ground clutter, no text, no watermark"
+            f"centered on clean solid plain {fon}, soft even diffuse studio lighting, "
+            "crisp realistic costume and material textures, no ground shadow, no pedestal, no fog, no other people, no ground clutter, no text, no watermark"
         )
     if grup == "mekan":
         temiz = _glb_atmosfer_temizle(t)
@@ -1597,45 +1711,89 @@ def _glb_studyo_istemi(grup, tarif):
                 f"isolated open-top 3D architectural cutaway set section of {temiz}, "
                 "open ceiling and open front cutaway for clear interior camera layout, solid structural geometry only, "
                 "completely visible and uncropped, three-quarter elevated view, "
-                "clean solid plain light grey studio background, soft even diffuse studio lighting, "
+                f"clean solid plain {fon}, soft even diffuse studio lighting, "
                 "crisp realistic material detail matching the described era, "
                 "no smoke, no fog, no mist, no clouds, no moon, no fire, no sky, no people, no text, no watermark"
             )
         return (
             f"isolated 3D architectural environment set model of {temiz}, "
             "clean solid architectural geometry only, completely visible and uncropped, "
-            "three-quarter elevated view, clean solid plain light grey studio background, soft even diffuse studio lighting, "
+            f"three-quarter elevated view, clean solid plain {fon}, soft even diffuse studio lighting, "
             "crisp realistic architectural and material detail, "
             "no smoke, no fog, no mist, no clouds, no moon, no fire, no sky, no crowd, no text, no watermark"
         )
     return (
-        f"isolated single 3D asset studio product photograph of {t}, "
+        f"{t}, isolated single 3D asset studio product photograph, "
         "centered complete object from base to top, completely visible and uncropped, "
-        "three-quarter 3/4 view, clean solid plain light grey studio background, soft even diffuse studio lighting, "
-        "crisp realistic architectural and material detail, no fog, no crowd, no background buildings, no ground clutter, no text, no watermark"
+        f"three-quarter 3/4 view, clean solid plain {fon}, soft even diffuse studio lighting, "
+        "crisp realistic material and construction detail, "
+        "no table, no surface, no pedestal, no ground shadow, no fog, no crowd, no background buildings, no ground clutter, no text, no watermark"
     )
 
 
-def _glb_studyo_kaynak_uret(film, ref_klasor, grup, ad, kayit, cont):
-    """Her nesne/karakter/mekan icin Hunyuan3D'ye uygun 1024x1024 temiz studyo kaynagi uretir."""
+def _glb_studyo_edit_istemi(grup, tarif, fon=None):
+    """Onayli 2B referans kartindan (image 1) birebir tasarim koruyarak 3B studyo kaynagi turetir."""
+    t = str(tarif or "").strip().rstrip(".")
+    fon = fon or _glb_zit_fon(t)
+    if grup == "karakter":
+        return (
+            f"Using the exact character shown in image 1 ({t}), preserve the exact face, anatomy, costume, colors, "
+            "proportions, and material details from image 1; render as an isolated single full-body 3D character asset "
+            "in standing neutral A-pose facing slightly three-quarter view, head to toe completely visible and uncropped, "
+            f"centered on a clean solid plain {fon}, soft even diffuse studio lighting, "
+            "no table, no surface, no pedestal, no ground shadow, no fog, no other people, no text, no watermark"
+        )
+    if grup == "mekan":
+        temiz = _glb_atmosfer_temizle(t)
+        tur_metin = (
+            "an isolated open-top 3D architectural cutaway set section"
+            if _GLB_IC_MEKAN_RE.search(temiz)
+            else "an isolated 3D architectural environment set model"
+        )
+        return (
+            f"Using the exact place shown in image 1 ({temiz}), preserve the exact architecture, layout, proportions, "
+            f"and material details from image 1; render as {tur_metin}, completely visible and uncropped, "
+            f"three-quarter elevated view on a clean solid plain {fon}, soft even diffuse studio lighting, "
+            "no table, no surface, no pedestal, no ground shadow, no smoke, no fog, no mist, no clouds, no moon, no fire, no sky, no people, no text, no watermark"
+        )
+    return (
+        f"{t}, using the exact object shown in image 1, preserve its exact design, silhouette, proportions, materials, "
+        "and construction details from image 1; render as an isolated single 3D asset studio product photograph, "
+        "centered complete object from base to top, completely visible and uncropped, clean three-quarter 3/4 view "
+        f"on a clean solid plain {fon}, soft even diffuse studio lighting, crisp realistic material and construction detail, "
+        "no table, no surface, no pedestal, no ground shadow, no smoke, no fog, no fire, no reflections, no extra objects, no text, no watermark"
+    )
+
+
+def _glb_studyo_kaynak_uret(film, ref_klasor, grup, ad, kayit, cont, ref_path=None):
+    """Her nesne/karakter/mekan icin Hunyuan3D'ye uygun 1024x1024 temiz studyo kaynagi uretir.
+    Kilitli 2B referans varsa edit ile birebir tasarimi koruyarak turetir; yoksa uyari basip t2i'ye duser."""
     tarif = (
         _ortak.sureklilik_tarifi(kayit)
         or str(kayit.get("tr") or "").strip()
         or ad.replace("_", " ")
     )
-    prompt = _glb_studyo_istemi(grup, tarif)
+    ref_p = Path(ref_path) if ref_path else None
+    fon = _glb_zit_fon(tarif, ref_p if (ref_p and ref_p.is_file()) else None)
     neg = negatif_listesi(
         "nesne",
         cont,
         "smoke, gunpowder smoke, fog, mist, steam, clouds, storm clouds, moon, fire, flames, sparks, rain, lightning, "
-        "night sky, dark shadows, dark backdrop, diorama plinth, thick pedestal, busy background, crowd, "
-        "multiple objects, cropped, cut off, split view, collage, text, watermark",
+        "night sky, dark shadows, dark backdrop, table, surface, ground shadow, diorama plinth, thick pedestal, "
+        "busy background, crowd, multiple objects, cropped, cut off, split view, collage, text, watermark",
     )
     hedef = film / "01_bible" / "referans" / ref_klasor / f"{ad}__3d_kaynak.png"
     hedef.parent.mkdir(parents=True, exist_ok=True)
     seed = plan_tohumu(film.name, f"glb_{ad}", base=42)
-    print(f"{ad}: 3D icin temiz 1:1 studyo kaynagi uretiliyor ({ref_klasor})...", flush=True)
-    calistir_motor("t2i", prompt, hedef, 1024, 1024, seed, (), False, neg)
+    if ref_p and ref_p.is_file():
+        prompt = _glb_studyo_edit_istemi(grup, tarif, fon=fon)
+        print(f"{ad}: onayli 2B karttan 3D studyo kaynagi turetiluyor ({ref_p.name})...", flush=True)
+        calistir_motor("edit", prompt, hedef, 1024, 1024, seed, [ref_p.resolve()], False, neg)
+    else:
+        print("UYARI: Onaylı 2B kart yok; tasarım 2D kartla eşleşmeyebilir.", flush=True)
+        prompt = _glb_studyo_istemi(grup, tarif, fon=fon)
+        print(f"{ad}: 3D icin temiz 1:1 studyo kaynagi uretiliyor ({ref_klasor})...", flush=True)
+        calistir_motor("t2i", prompt, hedef, 1024, 1024, seed, (), False, neg)
     if not hedef.is_file():
         hata(f"{ad}: 3D studyo kaynak gorseli olusturulamadi.")
     return hedef
@@ -1648,6 +1806,26 @@ def _mlx_gorsel_bosalt():
         _mlx_istemci.baska_modelleri_bosalt()
     except Exception:
         pass
+
+
+def _glb_kilitli_ref_coz(film, kayit, gorsel_arg):
+    """--gorsel veya continuity kayit['ref'] uzerinden diskteki kilitli 2B referansi cozer."""
+    if gorsel_arg:
+        p = Path(gorsel_arg)
+        if p.is_file():
+            return p
+        fp = film / gorsel_arg
+        if fp.is_file():
+            return fp
+    r = _ortak.sureklilik_ref(kayit)
+    if r:
+        p = Path(r)
+        if p.is_file():
+            return p
+        fp = film / r
+        if fp.is_file():
+            return fp
+    return None
 
 
 def k_glb(a):
@@ -1669,17 +1847,25 @@ def k_glb(a):
         kayit = {"description": kayit}
     elif not isinstance(kayit, dict):
         kayit = {}
-    kaynak = Path(a.gorsel) if a.gorsel else None
-    if not kaynak or not kaynak.is_file():
-        kaynak = _glb_studyo_kaynak_uret(film, ref_klasor, grup, a.nesne, kayit, cont)
-        _mlx_gorsel_bosalt()
-    # Karakter 3-gorunumlu kart ise yalniz ilk gorunumu kirpip Hunyuan3D'ye ver (3 kopya olmasin)
+    ref_path = _glb_kilitli_ref_coz(film, kayit, getattr(a, "gorsel", None))
+    # Karakter 3-gorunumlu kart ise yalniz ilk gorunumu kirpip edit/Hunyuan3D'ye ver (3 kopya olmasin)
+    if ref_path and ref_klasor == "karakter" and "__kart__" in ref_path.name:
+        tek = _referans.tek_gorunum(ref_path)
+        if tek and Path(tek).is_file():
+            ref_path = Path(tek)
+    kaynak = _glb_studyo_kaynak_uret(film, ref_klasor, grup, a.nesne, kayit, cont, ref_path=ref_path)
+    _mlx_gorsel_bosalt()
     if ref_klasor == "karakter" and "__kart__" in kaynak.name:
         tek = _referans.tek_gorunum(kaynak)
         if tek and Path(tek).is_file():
             kaynak = Path(tek)
     hedef_glb = film / "01_bible" / "referans" / ref_klasor / f"{a.nesne}.glb"
-    _glb_kamera.glb_uret(kaynak, hedef_glb, adim=a.adim, cozunurluk=a.cozunurluk)
+    if hedef_glb.is_file():
+        yedek_glb = hedef_glb.with_name(f"{hedef_glb.stem}.glb.bak")
+        shutil.copy2(hedef_glb, yedek_glb)
+        print(f"Mevcut GLB yedeklendi: {yedek_glb}", flush=True)
+    cozunurluk = a.cozunurluk if getattr(a, "cozunurluk", None) is not None else _glb_cozunurluk_varsayilan()
+    _glb_kamera.glb_uret(kaynak, hedef_glb, adim=a.adim, cozunurluk=cozunurluk)
     kayit["glb"] = hedef_glb.relative_to(film).as_posix()
     bolum[a.nesne] = kayit
     _ortak.json_yaz(cont_yol, cont)
@@ -1688,7 +1874,7 @@ def k_glb(a):
     try:
         kareler = _glb_kamera.glb_acilar_render(
             hedef_glb,
-            [{"az": 38, "el": 16, "dist": 2.35}, {"az": 155, "el": 14, "dist": 2.4}, {"az": 265, "el": 16, "dist": 2.4}],
+            [{"az": 38, "el": 16, "dist": 2.75}, {"az": 155, "el": 14, "dist": 2.75}, {"az": 265, "el": 16, "dist": 2.75}],
             oniz_dir,
         )
         for idx, yol in kareler.items():
@@ -1772,7 +1958,7 @@ def main():
     p.add_argument("--grup", choices=["nesne", "karakter", "mekan"], default="nesne", help="Varlik grubu (varsayilan: nesne)")
     p.add_argument("--gorsel", help="3D modelin uretilecegi temiz 2D gorsel (varsayilan: continuity objects.<nesne>.ref)")
     p.add_argument("--adim", type=int, default=30, help="Hunyuan3D-2.1-mlx diffusion adimi (varsayilan 30)")
-    p.add_argument("--cozunurluk", type=int, default=256, help="Octree cozunurlugu (varsayilan 256)")
+    p.add_argument("--cozunurluk", type=int, default=None, help="Octree cozunurlugu (varsayilan: config glb.cozunurluk veya 384)")
     alt.add_parser("motorlar")
     a = ap.parse_args()
     if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):

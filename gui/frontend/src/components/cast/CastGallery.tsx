@@ -296,7 +296,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
     const k = key(group, id);
     const v = grp(group)[id];
     const lockedRef = refOf(v);
-    const imageRel = lockedRef && lockedRef.includes('__foto__') ? lockedRef : undefined;
+    const imageRel = lockedRef || undefined;
     setGlbBusyKey(k);
     try {
       if (trOf(v).trim() && !enOf(v).trim()) {
@@ -310,7 +310,11 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
           body: JSON.stringify({ name: id, group, image_rel_path: imageRel }),
         },
       );
-      notify(`${id} için temiz 1:1 stüdyo kaynağı + 3D .glb üretimi başlatıldı...`);
+      notify(
+        imageRel
+          ? `${id} için kilitli 2D referanstan 3D .glb üretimi başlatıldı...`
+          : `${id} için temiz 1:1 stüdyo kaynağı + 3D .glb üretimi başlatıldı...`,
+      );
       isAbone(res.job_id, (ev) => {
         if (ev.type === 'done' || ev.type === 'error') {
           setGlbBusyKey((cur) => (cur === k ? null : cur));
@@ -433,26 +437,35 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                 const k = key(g, id);
                 const canGlb = g === 'objects' || g === 'characters' || g === 'locations';
                 const glbRel = objMeta?.glb_rel_path || charMeta?.glb_rel_path || locMeta?.glb_rel_path || null;
+                const cutoutUrl = objMeta?.cutout_url || charMeta?.cutout_url || locMeta?.cutout_url || null;
                 const hasBlenderExport = Boolean(
                   objMeta?.blender_cikis_var || charMeta?.blender_cikis_var || locMeta?.blender_cikis_var,
                 );
+                const cardCandidates = cast?.adaylar[g][id] || [];
+                const openLightbox = (focusCutout = false) => {
+                  const items = lightboxItems(slug, refOf(v), cardCandidates, cutoutUrl);
+                  const idx = focusCutout && cutoutUrl ? Math.max(0, items.length - 1) : 0;
+                  lb.open(items, idx, titleOf(id, v));
+                };
                 return (
                   <CastCard
                     key={id}
                     slug={slug}
                     id={id}
                     value={v}
-                    candidates={cast?.adaylar[g][id] || []}
+                    candidates={cardCandidates}
                     kritik={objMeta?.kritik}
                     tur={g === 'objects' ? objMeta?.tur : charMeta?.tur}
                     isObject={g === 'objects'}
                     glbRelPath={glbRel}
                     glbPreviews={objMeta?.glb_previews?.length ? objMeta.glb_previews : (charMeta?.glb_previews?.length ? charMeta.glb_previews : locMeta?.glb_previews)}
+                    cutoutUrl={cutoutUrl}
                     glbWorking={glbBusyKey === k}
                     onGenerateGlb={canGlb ? () => generateAssetGlb(g, id) : undefined}
                     onUploadGlb={canGlb ? (file) => uploadAssetGlb(g, id, file) : undefined}
-                    onZoom={() => lb.open(lightboxItems(slug, refOf(v), cast?.adaylar[g][id] || []), 0, titleOf(id, v))}
+                    onZoom={() => openLightbox(false)}
                     onInspectGlb={glbRel ? () => setGlbInspect({ title: titleOf(id, v), glbRelPath: glbRel }) : undefined}
+                    onInspectCutout={cutoutUrl ? () => openLightbox(true) : undefined}
                     onOpenBlender={canGlb && glbRel ? () => blenderIslemi(g, id, 'blender-ac') : undefined}
                     onTakeBlender={canGlb && glbRel && hasBlenderExport ? () => blenderIslemi(g, id, 'blender-al') : undefined}
                     suggesting={suggestingKey === k}

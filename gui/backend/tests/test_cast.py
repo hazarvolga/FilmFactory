@@ -218,3 +218,65 @@ def test_time_of_day_has_previews_and_uses_the_saat_flag(monkeypatch):
     assert got["time_of_day"][0]["candidates"][0]["name"] == "gece__isik__s42.png"
     assert client.post(f"{BASE}/time_of_day/gece/lock", json={"dosya": "01_bible/referans/isik/gece__isik__s42.png"}).status_code == 200
     assert cagrilar[-1][1][:3][0] == "onayla" and "--saat" in cagrilar[-1][1]
+
+
+def test_get_cast_exposes_cutout_url_when_cutout_exists():
+    CONT.write_text(
+        json.dumps({
+            "characters": {"kaptan": {"description": "old captain", "tr": "yasli kaptan"}},
+            "objects": {"gemi": {"description": "a galleon", "tr": "kalyon"}},
+            "locations": {"oda": "a small room"},
+        }),
+        encoding="utf-8",
+    )
+    char_cut = FILM / "01_bible" / "referans" / "karakter" / "kaptan.cutout.png"
+    obj_cut = FILM / "01_bible" / "referans" / "nesne" / "gemi.cutout.png"
+    loc_cut = FILM / "01_bible" / "referans" / "mekan" / "oda.cutout.png"
+    char_cut.parent.mkdir(parents=True, exist_ok=True)
+    obj_cut.parent.mkdir(parents=True, exist_ok=True)
+    char_cut.write_bytes(PNG)
+    obj_cut.write_bytes(PNG)
+    loc_cut.unlink(missing_ok=True)
+    try:
+        data = client.get(BASE).json()
+        kaptan = data["characters"][0]
+        gemi = data["objects"][0]
+        oda = data["locations"][0]
+        assert kaptan["cutout_url"] == f"/api/media/{LEGACY_FILM}/01_bible/referans/karakter/kaptan.cutout.png"
+        assert gemi["cutout_url"] == f"/api/media/{LEGACY_FILM}/01_bible/referans/nesne/gemi.cutout.png"
+        assert oda["cutout_url"] is None
+        media_resp = client.get(gemi["cutout_url"])
+        assert media_resp.status_code == 200 and media_resp.content == PNG
+    finally:
+        char_cut.unlink(missing_ok=True)
+        obj_cut.unlink(missing_ok=True)
+
+
+def test_object_glb_accepts_any_locked_2d_ref_and_passes_gorsel(monkeypatch):
+    from types import SimpleNamespace
+
+    ref_rel = "01_bible/referans/karakter/kaptan__kart__s42.png"
+    ref_path = FILM / ref_rel
+    ref_path.parent.mkdir(parents=True, exist_ok=True)
+    ref_path.write_bytes(PNG)
+
+    captured: list[tuple[str, list[str]]] = []
+
+    async def fake_start_job(sub, argv, **_kw):
+        captured.append((sub, list(argv)))
+        return SimpleNamespace(job_id="glb-test-1", status="running")
+
+    monkeypatch.setattr(cast.runner, "start_job", fake_start_job)
+
+    r = client.post(
+        f"{BASE}/object-glb",
+        json={"name": "kaptan", "group": "characters", "image_rel_path": ref_rel},
+    )
+    assert r.status_code == 200 and r.json()["job_id"] == "glb-test-1"
+    assert len(captured) == 1
+    sub, argv = captured[0]
+    assert sub == "gorsel"
+    assert argv[0] == "glb"
+    assert "--nesne" in argv and argv[argv.index("--nesne") + 1] == "kaptan"
+    assert "--grup" in argv and argv[argv.index("--grup") + 1] == "karakter"
+    assert "--gorsel" in argv and argv[argv.index("--gorsel") + 1] == str(ref_path.resolve())

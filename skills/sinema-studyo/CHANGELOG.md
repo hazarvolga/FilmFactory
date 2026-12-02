@@ -1,5 +1,27 @@
 # Değişiklikler
 
+## 2.11.0 (2026-12-02)
+
+Endüstriyel prop ve 3B `.glb` üretim hattı (Faz 1) kılavuz, motor, kesim ve GUI düzeyinde birleştirildi; Apple M5 Max
+üzerinde 256 / 384 / 512 çözünürlük ve 3 prop kabul testiyle ölçüldü.
+
+- **Yeni `references/endustriyel-prop-tasarimi.md`:** 2B/3B prop tasarım kılavuzu (kesin fonksiyonel nesne adı, çalışma
+  anatomisi, CMF ve dönem dışlama, YAML model tarifi, nesne türüne göre 3B yolu kararı, 3B kaynak kuralları, 3 açılı
+  kalite kapısı). `SKILL.md` departman tablosuna ("Prop ve endüstriyel tasarım" ve "Görsel masası") bağlandı.
+- **Onaylı 2B karttan 3B kaynak (`gorsel.py`):** `gorsel glb` artık yalnız `__foto__` değil, tüm onaylı 2B referans
+  kartlarından `edit` motoruyla `__3d_kaynak.png` üretir (karakter `__kart__` üç görünümden tek görünüm kırpar); 2B kart
+  yoksa uyarıyla `t2i` yedeğe düşer. Mevcut `.glb` üzerine yazılmadan önce `.glb.bak` olarak yedeklenir.
+- **Zıt fon otomasyonu (`_glb_zit_fon`):** parlaklık ölçümü ve açık/saydam anahtar sözcüklerle (`white`, `porcelain`,
+  `glass`, `silver`, `ceramic` vb.) açık renkli nesneler için orta-koyu mat gri, koyu nesneler için açık mat gri fon
+  seçilir; 17. yüzyıl dönem dışlama isteme eklenir.
+- **Arka plan kesimi ve GUI önizleme (`_glb_kamera.py`, `CastGallery`/`CastCard`):** çevrimdışı önbellekli `rembg`
+  (`bria-rmbg` / `u2net`) birincil yol, CIE-Lab kenar medyanı + taşma dolgusu + alt gölge bandı budama yedek yol;
+  `maske_saglik_kontrol` (`CUTOUT_RAPOR`/`CUTOUT_UYARI`) ve `<ad>.cutout.png` GUI önizlemesi eklendi.
+- **Çözünürlük varsayılanı ve ölçümler (`SKILL.md`, `ogrenilenler.md` §48):** `config.json -> glb.cozunurluk` varsayılanı
+  `384` yapıldı (ölçüldü: `256` ~64 sn / 6,6 MB, `384` ~65 sn / 15,2 MB, `512` ~73 sn / 27,2 MB). Uzun prop önizleme
+  kamera mesafesi `2.75`'e çıkarıldı.
+- Açık kalanlar (Faz 2): parametrik Blender `prop-kur`, YAML model tarifi otomatik yönlendirme, PBR doku pişirme.
+
 ## 2.10.0 (2026-12-02)
 
 Blender departmanı skill'e bağlandı. Kod 29-30.11.2026'da gelmişti (`blender_kopru.py`, `_blender_sahne_kur.py`,

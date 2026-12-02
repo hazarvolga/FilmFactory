@@ -1,6 +1,6 @@
 ---
 name: sinema-studyo
-version: 2.10.0
+version: 2.11.0
 description: Yerel AI film stüdyosu (Apple Silicon). Kısa film, reklam, fragman, müzik klibi, belgesel veya çok planlı AI video için brief, senaryo, storyboard, süreklilik, Blender 3B set ve plan sahnesi (kamera, ışık, mekân referansı, blockout keyframe), MiniMax H3 ve diğer motorlarla çekim, kurgu (DaVinci FCPXML/EDL), renk (.cube LUT), film müziği bestesi (ACE-Step; cue sheet, leitmotif, tempo haritası, hit point), seslendirme (Chatterbox, Kokoro, Google TTS), dudak senkronu, miks (LUFS, stem), jenerik, AI etiketi, 4K teslim, lisans raporu, dublaj ve altyazı, sosyal medya kesimleri (9:16), afiş ve basın kiti, inceleme notları, gece GPU kuyruğu ve proje arşivi. Use when the user says film yapalım, kısa film, reklam filmi, müzik klibi, senaryo, storyboard, keyframe, süreklilik, Blender, 3B set, blockout, floorplan, previz, H3, kurgu, DaVinci, color grade, film müziği, soundtrack, besteci, score, cue, ACE-Step, seslendirme, TTS, dublaj, altyazı, lip sync, miks, LUFS, jenerik, teslim, reels, dikey video, afiş, poster, basın kiti, festival, inceleme notu, gece kuyruğu, arşiv, or when a folder has a STATE.md written by sinema-studyo.
 license: Proprietary (Non-Commercial Evaluation & Testing Only - All Rights Reserved)
 ---
@@ -59,7 +59,8 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 | **Hikâye hattı:** anlatım → sinopsis → senaryo (sahneler) → bağlantı denetimi → plan ve ses taslağı; her halka onaylı | `hikaye anlatim|sinopsis|sahneler|senaryo|baglanti|ice-aktar|plan-taslagi|ses-taslagi|kaydet|onayla|durum` | `references/hikaye-akisi.md` |
 | **Model seçimi:** kurulu modeller, rol bazında seçim (metin, görsel, düzenleme, video, müzik, ses efekti, konuşma, transkripsiyon) | `ayar modeller [--sec rol=deger]` | `scripts/_modeller.py` |
 | **Kamera hareketi kataloğu:** 92 hareket, 8 kategori; kısa İngilizce istem, ne zaman, modelin bozduğu yer, H3 uyumu (salt okunur) | `kamera liste|ara|goster [--json]` | `references/kamera-hareketleri.json`, `scripts/_kamera.py` |
-| **Görsel masası:** karakter kartı, mekân plakası, nesne/taşıt panosu, ışık plakası, referanstan keyframe, bölgesel düzeltme, detay, ekran bindirme | `gorsel karakter|mekan|nesne|isik|revize|kare-al|foto-ekle|nesne-plan|onayla|kare|duzelt|detay|ekran`; `gorsel kare --hangi baslangic|bitis|ikisi` (kart iki kareli türse ikisi) | `references/sureklilik.md` §6, `references/vfx-kompozit.md` |
+| **Görsel masası:** karakter kartı, mekân plakası, nesne/taşıt panosu, ışık plakası, referanstan keyframe, bölgesel düzeltme, detay, ekran bindirme | `gorsel karakter|mekan|nesne|isik|revize|kare-al|foto-ekle|nesne-plan|onayla|kare|duzelt|detay|ekran`; `gorsel kare --hangi baslangic|bitis|ikisi` (kart iki kareli türse ikisi) | `references/sureklilik.md` §6, `references/vfx-kompozit.md`, `references/endustriyel-prop-tasarimi.md` |
+| **Prop ve endüstriyel tasarım:** nesne tarifi, 3B yolu seçimi, 3B kaynak, kalite kapısı | `gorsel nesne|glb`, `blender ...` | `references/endustriyel-prop-tasarimi.md` |
 | Previz: storyboard tahtası, animatic | `storyboard tahta|animatic` | `references/kurgu-renk-teslim.md` §1 |
 | **Blender: 3B set ve plan sahnesi** (Master Set, plan `.blend`, kamera/lens, motive ışık, HDRI, floorplan, blockout → FLUX ilk/son kare) | `blender durum|kaynak polyhaven|set-kur|floorplan|sahne-kur|kareler|cekim|ac|glb-al|donanim` | `references/blender-sahne.md` |
 | Kamera: MiniMax H3 kuyruğu | `cekim <film>` | `references/h3-cekim.md` |
@@ -229,6 +230,9 @@ Notaları sen yazarsın, sesi ACE-Step giydirir. Tek parça promptla film müzi�
 | Blender EEVEE blockout, 640×384, 56 kare | ~5 sn [ölçüldü, 30.11.2026] |
 | Blender Cycles, 2 kare, 32 örnek, 320×180 (Metal) | ~165 sn [ölçüldü, 29.11.2026] |
 | Blender blockout → FLUX ilk/son kare → H3 FLF2V, 640×384, 56 kare | ~2 dk 8 sn toplam [ölçüldü, 30.11.2026] |
+| Hunyuan3D-2.1-mlx 3B prop, `256` (2B edit kaynak + `bria-rmbg` + GLB + 3 açı önizleme) | ~64 sn toplam [ölçüldü, 02.12.2026] |
+| Hunyuan3D-2.1-mlx 3B prop, `384` (varsayılan; 2B edit kaynak + `bria-rmbg` + GLB + 3 açı önizleme) | ~65 sn toplam [ölçüldü, 02.12.2026] |
+| Hunyuan3D-2.1-mlx 3B prop, `512` (2B edit kaynak + `bria-rmbg` + GLB + 3 açı önizleme) | ~73 sn toplam [ölçüldü, 02.12.2026] |
 | FLUX, MuseTalk | [denenmedi]: ilk çağrıda ölç, STATE.md'ye yaz |
 
 Müzik ve efekt süreleri `medya muzik` / `medya efekt` doğrudan çağrısıyla ölçüldü; `besteci uret` zincirinin
