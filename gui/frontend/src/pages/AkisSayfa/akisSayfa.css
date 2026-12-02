@@ -208,6 +208,10 @@
 @media (max-width: 640px) {
   .akis-cekmece { width: 100vw; border-left: 0; }
   .akis-cekmece-satirlar li { grid-template-columns: minmax(0, 1fr) auto; }
+  /* Yan kolon özet şeridi ve Sekanslar listesi dar ekranda tek sütun. */
+  .akis-uk { grid-template-columns: minmax(0, 1fr); }
+  .akis-sekans-liste li { grid-template-columns: 3ch minmax(0, 1fr) auto; }
+  .akis-sekans-yer { grid-column: 2 / -1; }
 }
 
 /* eksik plan eylemleri (çekmece): yeniden çek, ek çekim, seed önerisi */

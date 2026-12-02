@@ -7,6 +7,7 @@ import { EditTimeline } from './EditTimeline';
 import { PickupPanel } from './PickupPanel';
 import { Select } from './ui/Select';
 import { YuklemeSeridi } from './YuklemeSeridi';
+import { ViewTitle } from './ViewTitle';
 
 interface Props {
   slug: string;
@@ -194,7 +195,7 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
       <YuklemeSeridi yukleniyor={!data && !yukHata} hata={yukHata} onTekrar={() => { void load(); }} />
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">Kurgu ve Kinetik Fragman Masası</h1>
+          <ViewTitle className="view-title">Kurgu ve Kinetik Fragman Masası</ViewTitle>
           <p className="view-subtitle">
             edit.json zaman çizelgesi, DaVinci Resolve EDL/FCPXML çıktıları ve müziğe oturan kinetik an kurgusu.
           </p>

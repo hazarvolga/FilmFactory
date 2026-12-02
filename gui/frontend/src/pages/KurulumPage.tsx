@@ -135,9 +135,9 @@ export function KurulumPage({ telemetry, notify, onDone, tema, onTema }: Props) 
           {tema && onTema && (
             <div className="actions-row" role="group" aria-label="Arayüz teması">
               <span className="hint">Arayüz teması:</span>
-              <button className={`btn${tema === 'yeni' ? ' btn-primary' : ''}`} aria-pressed={tema === 'yeni'}
+              <button className={`btn${tema === 'yeni' ? ' is-on' : ''}`} aria-pressed={tema === 'yeni'}
                 onClick={() => onTema('yeni')}>Yeni</button>
-              <button className={`btn${tema === 'eski' ? ' btn-primary' : ''}`} aria-pressed={tema === 'eski'}
+              <button className={`btn${tema === 'eski' ? ' is-on' : ''}`} aria-pressed={tema === 'eski'}
                 onClick={() => onTema('eski')}>Eski</button>
             </div>
           )}
@@ -196,7 +196,7 @@ export function KurulumPage({ telemetry, notify, onDone, tema, onTema }: Props) 
             <>
               <p className="hint">Hikâye, FLUX görsel ve müzik üretimi için MLX-Serve gerekir.</p>
               <div className="actions-row" style={{ marginTop: 8 }}>
-                <button className="btn btn-primary btn-sm" disabled={mlxBusy} onClick={launchMlx}>
+                <button className="btn btn-sm" disabled={mlxBusy} onClick={launchMlx}>
                   {mlxBusy ? 'Açılıyor...' : "MLX-Serve'i Aç"}
                 </button>
               </div>

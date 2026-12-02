@@ -5,6 +5,7 @@ import { TakeSplitTools } from './actions/TakeSplitTools';
 import { RecoveryPanel } from './RecoveryPanel';
 import { Select } from './ui/Select';
 import { YuklemeSeridi } from './YuklemeSeridi';
+import { ViewTitle } from './ViewTitle';
 
 interface Props {
   slug: string;
@@ -187,7 +188,7 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
       <YuklemeSeridi yukleniyor={!data && !yukHata} hata={yukHata} onTekrar={() => { void load(); }} />
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">Dailies ve Yönetmen Seçimi ({data?.total_takes || 0} Take)</h1>
+          <ViewTitle className="view-title">Dailies ve Yönetmen Seçimi ({data?.total_takes || 0} Take)</ViewTitle>
           <p className="view-subtitle">
             Çekilen klipleri, 8 kareli paftaları ve otomatik kalite ölçümlerini inceleyip SECILDI / YEDEK / RED işaretleyin.
           </p>

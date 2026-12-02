@@ -6,6 +6,7 @@ import { AudioTools } from './actions/AudioTools';
 import { SfxList } from './SfxList';
 import { SoundTimeline } from './SoundTimeline';
 import { YuklemeSeridi } from './YuklemeSeridi';
+import { ViewTitle } from './ViewTitle';
 
 interface Props {
   slug: string;
@@ -110,7 +111,7 @@ export function SesMiksView({ slug, refreshTick = 0, notify, onJobStarted }: Pro
       <YuklemeSeridi yukleniyor={!data && !yukHata} hata={yukHata} onTekrar={() => { void load(); }} />
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">Seslendirme, Stemler ve -14 LUFS Yayin Miksi</h1>
+          <ViewTitle className="view-title">Seslendirme, Stemler ve -14 LUFS Yayin Miksi</ViewTitle>
           <p className="view-subtitle">
             DX / MX / FX / AMB veri yollari, 48 kHz 24-bit stem ciktilari ve iki gecisli EBU R128 loudnorm.
           </p>

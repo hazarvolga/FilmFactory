@@ -5,6 +5,7 @@ import { ApprovalPanel } from './ApprovalPanel';
 import { MusicCueTools } from './actions/MusicCueTools';
 import { useJobSubscriptions } from '../hooks/useJob';
 import { YuklemeSeridi } from './YuklemeSeridi';
+import { ViewTitle } from './ViewTitle';
 
 interface Props {
   slug: string;
@@ -310,9 +311,9 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama
       )}
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">
+          <ViewTitle className="view-title">
             Besteci (Music-First) · Cue {activeCue?.id} ({activeCue?.bpm || 72} BPM · {activeCue?.keyscale})
-          </h1>
+          </ViewTitle>
           <p className="view-subtitle">{activeCue?.gorev}</p>
         </div>
         <div className="actions-row">
@@ -351,7 +352,7 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="panel-title" style={{ marginBottom: 0 }}>
             <span>Cue Parametreleri ({activeCue.id})</span>
-            <button className="btn btn-sm btn-primary" disabled={savingCue} onClick={handleSaveCue}>
+            <button className="btn btn-sm" disabled={savingCue} onClick={handleSaveCue}>
               {savingCue ? 'Kaydediliyor...' : 'Cue Kaydet'}
             </button>
           </div>
@@ -404,7 +405,7 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama
       <div className="wave-card">
         <div className="actions-row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
           <div className="actions-row">
-            <button className="btn btn-primary btn-sm" onClick={handleTogglePlay} disabled={!activeFile}>
+            <button className="btn btn-sm" onClick={handleTogglePlay} disabled={!activeFile}>
               {playing ? 'Duraklat' : 'Dinle'}
             </button>
             <span className="mono" style={{ fontSize: 12 }}>
@@ -491,7 +492,7 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama
                   Cal
                 </button>
                 <button
-                  className={`btn btn-sm ${cand.selected ? 'btn-ghost' : 'btn-primary'}`}
+                  className={`btn btn-sm ${cand.selected ? 'btn-ghost' : ''}`}
                   disabled={cand.selected}
                   onClick={(e) => {
                     e.stopPropagation();

@@ -6,6 +6,7 @@ import { AkisHataSiniri } from './AkisHataSiniri';
 import type { AdimDurumu } from './onUcAdim/durumTipleri';
 import type { AdimBag } from './ucKolon/kolonTipleri';
 import { UretimKolonlari, type PlanAc } from './ucKolon/UretimKolonlari';
+import { BaslikSeviyesi } from '../../components/ViewTitle';
 
 // Üretim ekranlarının kendisi (yeniden yazım değil, gömme).
 const StoryboardView = lazy(() => import('../../components/StoryboardView').then((m) => ({ default: m.StoryboardView })));
@@ -79,7 +80,10 @@ export function UretimIcerigi({ ekTick = 0, ...geriKalan }: UretimIcerigiProps) 
   const orta = (
     <AkisHataSiniri key={anahtar}>
       <Suspense fallback={<p role="status">Yükleniyor…</p>}>
-        <Arac key={anahtar} {...aracProplari} />
+        {/* Sayfanın h1'i üst çubukta: gömülü ekran başlığı h2 olur. */}
+        <BaslikSeviyesi.Provider value={2}>
+          <Arac key={anahtar} {...aracProplari} />
+        </BaslikSeviyesi.Provider>
       </Suspense>
     </AkisHataSiniri>
   );

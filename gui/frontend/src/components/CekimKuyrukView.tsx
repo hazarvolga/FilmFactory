@@ -6,6 +6,7 @@ import type { DailiesData, ProjectState, QueueData, StoryboardData, TelemetryDat
 import { QueueTools } from './actions/QueueTools';
 import { ShotEngineControls } from './actions/ShotEngineControls';
 import { Select } from './ui/Select';
+import { ViewTitle } from './ViewTitle';
 
 interface Props {
   slug: string;
@@ -385,7 +386,7 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">{h3Yok ? 'Çekim ve Gece GPU Kuyruğu' : 'Çekim (MiniMax H3) ve Gece GPU Kuyruğu'}</h1>
+          <ViewTitle className="view-title">{h3Yok ? 'Çekim ve Gece GPU Kuyruğu' : 'Çekim (MiniMax H3) ve Gece GPU Kuyruğu'}</ViewTitle>
           <p className="view-subtitle">
             48 GB birleşik bellek ön kontrolü, tekil GPU kilidi ve iki aşamalı süre bütçesi onayı.
           </p>

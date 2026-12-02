@@ -284,14 +284,14 @@ export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Pro
           <div className="glb-controls-row">
             <button
               type="button"
-              className={`btn btn-sm ${autoRotate ? 'btn-primary' : ''}`}
+              className={`btn btn-sm ${autoRotate ? 'is-on' : ''}`} aria-pressed={autoRotate}
               onClick={() => setAutoRotate((v) => !v)}
             >
               {autoRotate ? 'Döndürmeyi Durdur' : 'Otomatik Döndür'}
             </button>
             <button
               type="button"
-              className={`btn btn-sm ${wireframe ? 'btn-primary' : ''}`}
+              className={`btn btn-sm ${wireframe ? 'is-on' : ''}`} aria-pressed={wireframe}
               onClick={() => setWireframe((v) => !v)}
             >
               Tel Kafes
@@ -313,7 +313,7 @@ export default function GlbViewerModal({ slug, title, glbRelPath, onClose }: Pro
             {stats && stats.animations.length > 0 && (
               <button
                 type="button"
-                className={`btn btn-sm ${animPlaying ? 'btn-primary' : ''}`}
+                className={`btn btn-sm ${animPlaying ? 'is-on' : ''}`} aria-pressed={animPlaying}
                 onClick={() => setAnimPlaying((v) => !v)}
               >
                 {animPlaying ? 'Animasyonu Duraklat' : 'Animasyonu Oynat'}

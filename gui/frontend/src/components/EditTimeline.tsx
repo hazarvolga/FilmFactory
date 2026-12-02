@@ -793,7 +793,7 @@ export function EditTimeline({
                           left: pct(p.startSec),
                           width: pct(p.durSec),
                           backgroundImage: thumb
-                            ? `linear-gradient(180deg, rgba(16,18,24,0.52), rgba(16,18,24,0.82)), url(${thumb})`
+                            ? `linear-gradient(rgba(16,18,24,0.7), rgba(16,18,24,0.7)), url(${thumb})` /* düz karartma: küçük resim üstünde yazı okunur, temada gradyan yok */
                             : undefined,
                         }}
                         onClick={(e) => {

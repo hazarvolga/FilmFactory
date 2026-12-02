@@ -13,6 +13,7 @@ import { ShotContinuityChips } from './actions/ShotContinuityChips';
 import { ShotEngineControls } from './actions/ShotEngineControls';
 import { ShotGecisSecici } from './actions/ShotGecisSecici';
 import { Select } from './ui/Select';
+import { ViewTitle } from './ViewTitle';
 
 interface Props {
   slug: string;
@@ -292,9 +293,9 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
       {lb.node}
       <div className="view-header" style={{ marginBottom: showHeaderTools ? 12 : 8 }}>
         <div>
-          <h1 className="view-title" style={{ fontSize: showHeaderTools ? undefined : 15 }}>
+          <ViewTitle className="view-title" style={{ fontSize: showHeaderTools ? undefined : 15 }}>
             Storyboard ({shots.length} Plan)
-          </h1>
+          </ViewTitle>
           {showHeaderTools && (
             <p className="view-subtitle">
               Gerçek kareler üzerinden Bakış Yönü, Anatomi ve Fizik onayı. Beğenilen karede yalnız sorunlu bölge düzeltilir.

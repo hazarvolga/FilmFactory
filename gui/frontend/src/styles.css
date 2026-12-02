@@ -20,6 +20,12 @@
   --ochre-soft: rgba(204, 139, 60, 0.14);
   --crimson: #c7534a;
   --crimson-soft: rgba(199, 83, 74, 0.15);
+  /* Eski bileşenlerin kullandığı adlar: tanımsız kalıp yedek değere düşmesinler diye tema renklerine bağlandı. */
+  --danger: var(--crimson);
+  --ok: var(--sage);
+  --text-success: var(--sage);
+  --text-dim: var(--text-muted);
+  --surface-1: var(--bg-elevated);
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
@@ -2019,3 +2025,6 @@ details.link-card[open] > summary { margin-bottom: 8px; }
 
 /* Besteci ekranının 13 adımdaki yeri (6 Animatik / 10 Skor). */
 .besteci-asama { margin: 0; padding: 8px 12px; border-left: 3px solid var(--amber, #d9a548); background: var(--bg-elevated, transparent); font-size: 13px; color: var(--text-secondary); }
+
+/* Açık/kapalı düğme durumu (tema, otomatik döndür, tel kafes): birincil eylemle karışmasın diye btn-primary değil. */
+.btn.is-on, .btn[aria-pressed="true"] { border-color: var(--amber, #d9a548); background: rgba(217, 165, 72, 0.14); color: var(--text-primary); }

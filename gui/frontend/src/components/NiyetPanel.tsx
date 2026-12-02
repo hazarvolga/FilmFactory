@@ -97,7 +97,7 @@ export function NiyetPanel({ slug, shot, notify, onChange, onDirty }: Props) {
             onChange={(e) => setSoz(e.target.value)}
             placeholder="Ornek: Cekic kalkar ve civinin basina tek darbeyle iner; metal sesi duyulur." />
           <div className="actions-row">
-            <button className="btn btn-primary" disabled={!soz.trim() || busy !== null} onClick={() => write(Boolean(card))}>
+            <button className={`btn${card ? '' : ' btn-primary'}`} disabled={!soz.trim() || busy !== null} onClick={() => write(Boolean(card))}>
               {busy === 'yaz' ? 'Dil modeli okuyor...' : 'Karti yaz'}
             </button>
             <span className="hint">Yerel dil modeli (Gemma) kullanilir; bir plan yaklasik 2-10 sn.</span>
@@ -133,7 +133,7 @@ export function NiyetPanel({ slug, shot, notify, onChange, onDirty }: Props) {
                           <input className="input-field" value={editing.value} autoFocus
                             onChange={(e) => setEditing({ key, value: e.target.value })} />
                         )}
-                        <button className="btn btn-sm btn-primary" disabled={busy !== null} onClick={saveField}>Kaydet</button>
+                        <button className="btn btn-sm" disabled={busy !== null} onClick={saveField}>Kaydet</button>
                         <button className="btn btn-sm btn-ghost" onClick={() => setEditing(null)}>Vazgec</button>
                       </span>
                     ) : (
@@ -156,7 +156,7 @@ export function NiyetPanel({ slug, shot, notify, onChange, onDirty }: Props) {
                 <input className="input-field" style={{ flex: 1 }} value={answer}
                   onChange={(e) => setAnswer(e.target.value)} placeholder="Yanitiniz (kendi cumlenizle)"
                   aria-label="Sorunun yaniti" />
-                <button className="btn btn-primary" disabled={!answer.trim() || busy !== null} onClick={correctSentence}>
+                <button className="btn" disabled={!answer.trim() || busy !== null} onClick={correctSentence}>
                   {busy === 'duzelt' ? 'Okunuyor...' : 'Yanitla'}
                 </button>
               </div>

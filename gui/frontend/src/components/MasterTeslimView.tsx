@@ -8,6 +8,7 @@ import { SosyalMerkezPanel } from './sosyal/SosyalMerkezPanel';
 import { Select } from './ui/Select';
 import { useJobSubscriptions } from '../hooks/useJob';
 import { YuklemeSeridi } from './YuklemeSeridi';
+import { ViewTitle } from './ViewTitle';
 
 interface Props {
   slug: string;
@@ -194,7 +195,7 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="view-header" style={{ marginBottom: 0 }}>
           <div>
-            <h1 className="view-title">Lisans ve Teslimat Raporu (LICENSE_REPORT.md)</h1>
+            <ViewTitle className="view-title">Lisans ve Teslimat Raporu (LICENSE_REPORT.md)</ViewTitle>
             <p className="view-subtitle">
               MiniMax H3 bölge kapısı, ACE-Step ve TTS hak kayıtlarının teslim öncesi özeti.
             </p>
@@ -237,7 +238,7 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
       <YuklemeSeridi yukleniyor={!data && !yukHata} hata={yukHata} onTekrar={() => { void load(); }} />
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="view-title">4K Rec.709 Master ve Dağıtım ({resolvedSize})</h1>
+          <ViewTitle className="view-title">4K Rec.709 Master ve Dağıtım ({resolvedSize})</ViewTitle>
           <p className="view-subtitle">
             DaVinci Resolve için temiz LOOK=0 · Rec.709 (bt709 / tv) · 10-bit HEVC (hvc1) · -14 LUFS yayın standardı.
           </p>
