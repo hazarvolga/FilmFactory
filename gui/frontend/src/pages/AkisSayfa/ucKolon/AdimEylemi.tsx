@@ -1,4 +1,5 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
+import type { DevamOncesi } from '../devamKaydi';
 import type { AdimBag, AdimEylemTanimi } from './kolonTipleri';
 
 interface Props {
@@ -10,14 +11,25 @@ interface Props {
   onOnayOdak?: () => void;
   /** Rehber bitince sunucunun önerdiği ekran (eski alt çubuğun ana eylemi); Devam'dan farklıysa ek düğme. */
   ana?: { id: string; etiket: string } | null;
+  /** "Devam →" geçmeden önce: görünen formun kaydedilmemiş değişikliğini yazar; false dönerse geçilmez. */
+  onDevamOncesi?: DevamOncesi | null;
 }
 
 /** Tek alt eylem: solda "← Geri", gerekirse "Şimdiki/Sıradaki adıma dön" ve rehber bitince ana eylem, sağda tek ana düğme. */
-export function AdimEylemi({ tanim, geri, donus, onSec, onOnayOdak, ana = null }: Props) {
+export function AdimEylemi({ tanim, geri, donus, onSec, onOnayOdak, ana = null, onDevamOncesi = null }: Props) {
   const nedenId = useId();
-  const tikla = () => {
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const tikla = async () => {
     if (tanim.tur === 'onay') { onOnayOdak?.(); return; }
-    if (tanim.hedefId) onSec(tanim.hedefId);
+    const hedef = tanim.hedefId;
+    if (!hedef) return;
+    const kayit = onDevamOncesi?.() ?? null;
+    if (kayit) {
+      setKaydediliyor(true);
+      const tamam = await kayit().finally(() => setKaydediliyor(false));
+      if (!tamam) return; // kayıt hatası bildirildi; değişiklik ekranda kalır, adım değişmez
+    }
+    onSec(hedef);
   };
   const nedenGoster = Boolean(tanim.neden);
   return (
@@ -36,8 +48,8 @@ export function AdimEylemi({ tanim, geri, donus, onSec, onOnayOdak, ana = null }
       ) : (
         <>
           {nedenGoster && <span id={nedenId} className="akis-uk-neden" role="note">{tanim.neden}</span>}
-          <button type="button" className="akis-dugme akis-dugme-ana" disabled={tanim.devreDisi}
-            aria-describedby={nedenGoster ? nedenId : undefined} onClick={tikla}>{tanim.metin}</button>
+          <button type="button" className="akis-dugme akis-dugme-ana" disabled={tanim.devreDisi || kaydediliyor}
+            aria-describedby={nedenGoster ? nedenId : undefined} onClick={() => { void tikla(); }}>{kaydediliyor ? 'Kaydediliyor…' : tanim.metin}</button>
         </>
       )}
     </footer>

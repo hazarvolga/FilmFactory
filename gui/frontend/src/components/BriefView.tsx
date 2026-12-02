@@ -25,6 +25,11 @@ interface Props {
   notify: (msg: string) => void;
   /** Kaydedilmemiş brief/süreklilik değişikliği var mı (rehber onay düğmesini bununla engeller). Sayfa kapanınca false döner. */
   onKirli?: (kirli: boolean) => void;
+  /**
+   * Gömülü Temel bilgiler / Bölge ve lisans: kaydedilmemiş değişiklik varken kaydedici (başarıda true), yokken null.
+   * Akışın "Devam →" düğmesi geçmeden önce bunu çağırır; değişiklik unutulup kaybolmaz.
+   */
+  onKaydedici?: (kaydet: (() => Promise<boolean>) | null) => void;
   /** Yönlendirici akıştan derin bağlantı: hangi alt sekme açılsın (`n` her istekte artar). */
   acilis?: { alt: string; hikaye_sekmesi?: string; n: number } | null;
   /** Akış sayfasına gömülü: başlık ve sekme şeritleri gizlenir, yalnız `acilis` ile seçilen bölüm gösterilir; Kaydet kalır. */
@@ -57,7 +62,7 @@ const BRIEF_TABS: { id: BriefTab; label: string }[] = [
   { id: 'lisans', label: 'Yayın & Lisans' },
 ];
 
-export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilotChanged, onKirli, notify, acilis, gomulu = false }: Props) {
+export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilotChanged, onKirli, onKaydedici, notify, acilis, gomulu = false }: Props) {
   const [secilenTab, setActiveTab] = useState<BriefTab>('temel');
   // Gömülü kipte etkin sekme adımın istediği bölümdür; kullanıcı sekme değiştiremez.
   const activeTab: BriefTab = gomulu && isBriefTab(acilis?.alt) ? acilis.alt : secilenTab;
@@ -135,7 +140,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
     };
   }, [slug, refreshTick, notify]);
 
-  const handleSaveBrief = async () => {
+  const handleSaveBrief = async (): Promise<boolean> => {
     setSaving(true);
     try {
       const territory = territoryText
@@ -177,8 +182,10 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
         }
       }
       onSaved();
+      return true;
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Kayit hatasi');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -264,6 +271,12 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   const kirliMi = briefDirty || contDirty || anlatimKirli;
   useEffect(() => { onKirli?.(kirliMi); }, [kirliMi]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onKirli?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Devam'ın kaydedicisi: yalnız gömülü brief formunda (Temel, Bölge ve lisans) ve kirliyken; hikâye kendi kaydını taşır.
+  const kaydetRef = useRef(handleSaveBrief);
+  kaydetRef.current = handleSaveBrief;
+  const devamKaydeder = gomulu && mode === 'brief' && activeTab !== 'hikaye' && briefDirty;
+  useEffect(() => { onKaydedici?.(devamKaydeder ? () => kaydetRef.current() : null); }, [devamKaydeder]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onKaydedici?.(null), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { todo, tabBadges } = useMemo(() => {
     const normalized = ensureKurguLine(briefMd);
@@ -410,7 +423,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   return (
     <div className="brief-workspace">
       {/* Hikâye (Anlatım, Sinopsis, Senaryo) kendi kayıt düğmelerini taşır: orada bağlam dışı "Brief'i kaydet" yok. */}
-      {gomulu && activeTab !== 'hikaye' && <div className="actions-row">{kayitDugmesi}</div>}
+      {/* Gömülü kipte kayıt düğmesi yalnız kaydedilmemiş değişiklik varken; "Devam →" da önce kaydeder. */}
+      {gomulu && activeTab !== 'hikaye' && briefDirty && <div className="actions-row">{kayitDugmesi}</div>}
       {!gomulu && <div className="view-header sticky-head">
         <div className="brief-head-left">
           <div className="brief-title-row">

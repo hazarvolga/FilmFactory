@@ -9,6 +9,7 @@ import type { AdimDurumu } from './onUcAdim/durumTipleri';
 import type { Hedefler13 } from './onUcAdim/hedefler13';
 import { HazirlikOrta } from './onUcAdim/HazirlikOrta';
 import { AdimEylemi } from './ucKolon/AdimEylemi';
+import { DevamKaydiBaglami, type DevamOncesi } from './devamKaydi';
 import { KolonListesi } from './ucKolon/KolonListesi';
 import { hazirlikKolonlari, onayAlti } from './ucKolon/tanimlar/hazirlik';
 import { UcKolon } from './ucKolon/UcKolon';
@@ -105,6 +106,7 @@ export function CalismaAlani(p: Props) {
   const bul = (id: string) => p.birlesik.find((b) => b.id === id)?.hazirlik;
   const onay = uretim ? null : onayAlti(secim.adim, bul);
   const { notRef, kabukRef, odakla } = useOnayOdak(secim.alt, onay?.id ?? null, araOnayAlti(secim.adim.altlar, secim.alt, bul), p.onSec);
+  const devamKaydi = useRef<DevamOncesi | null>(null);
   const tanim = uretim ? null : hazirlikKolonlari(secim.adim, p.birlesik, p.ud, p.projectState, p.hedefler.sonraki);
   const orta = (
     <HazirlikOrta slug={p.slug} adim13={uretim ? null : secim.adim} alt={secim.alt} adim={uretim ? null : hazirlik}
@@ -114,18 +116,20 @@ export function CalismaAlani(p: Props) {
       onAracaGit={p.onAracaGit} notRef={notRef} onDurumOku={p.onDurumOku} />
   );
   return (
+    <DevamKaydiBaglami.Provider value={devamKaydi}>
     <main className="akis-calisma">
       <div ref={kabukRef} className="akis-hazirlik-kabugu" hidden={uretim !== null}>
         <UcKolon basliga={uretim === null} solVeri={tanim?.sol} sagVeri={tanim?.sag} adimAd={secim.adim.ad} sonrakiAd={p.hedefler.sonraki?.ad ?? null} orta={orta}
           sol={tanim && <KolonListesi icerik={tanim.sol} onAdim={p.onSec} />}
           sag={tanim && <KolonListesi icerik={tanim.sag} onAdim={p.onSec} />}
           eylem={tanim && <AdimEylemi tanim={tanim.eylem} geri={p.hedefler.onceki} donus={p.hedefler.donus} onSec={p.onSec}
-            onOnayOdak={odakla} ana={p.hedefler.ana} />} />
+            onOnayOdak={odakla} ana={p.hedefler.ana} onDevamOncesi={() => devamKaydi.current?.() ?? null} />} />
       </div>
       {uretim && (
         <UretimIcerigi slug={p.slug} sekme={uretim.sekme} adimId={secim.adim.id} refreshTick={p.refreshTick} notify={p.notify}
           onJobStarted={p.onJobStarted} projectState={p.projectState} telemetry={p.telemetry} ud={p.ud} durum={p.durum} {...p.kolon} />
       )}
     </main>
+    </DevamKaydiBaglami.Provider>
   );
 }

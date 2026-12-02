@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BriefView } from '../../components/BriefView';
 import type { SayfaAdim } from '../../lib/akisSayfa';
+import { useDevamKaydi } from './devamKaydi';
 
 export interface Hedef {
   sekme: 'brief' | 'mimari';
@@ -47,8 +48,10 @@ function useKararliKancalar(props: Kancalar, etkin: Sekme | null) {
   const son = useRef({ props, etkin });
   son.current = { props, etkin };
   const kirli = useRef<Record<Sekme, boolean>>({ brief: false, mimari: false });
+  const kaydedici = useRef<Record<Sekme, (() => Promise<boolean>) | null>>({ brief: null, mimari: null });
   const [kancalar] = useState(() => {
     const yap = (s: Sekme) => ({
+      onKaydedici: (f: (() => Promise<boolean>) | null) => { kaydedici.current = { ...kaydedici.current, [s]: f }; },
       notify: (m: string) => { if (son.current.etkin === s) son.current.props.notify(m); },
       onKirli: (k: boolean) => {
         kirli.current = { ...kirli.current, [s]: k };
@@ -61,7 +64,12 @@ function useKararliKancalar(props: Kancalar, etkin: Sekme | null) {
     });
     return { brief: yap('brief'), mimari: yap('mimari') };
   });
-  return { kancalar, kirli };
+  // Yalnız görünen örneğin kaydedicisi çalışır: gizli kalan (başka adımdaki) yarım form Devam'la yazılmaz.
+  const devamOncesi = useState(() => () => {
+    const e = son.current.etkin;
+    return e ? kaydedici.current[e] : null;
+  })[0];
+  return { kancalar, kirli, devamOncesi };
 }
 
 /**
@@ -79,7 +87,13 @@ export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onEtkinK
   if (hedef && !baglanan.includes(hedef.sekme)) setBaglanan([...baglanan, hedef.sekme]);
 
   const etkin = hedef?.sekme ?? null;
-  const { kancalar, kirli } = useKararliKancalar({ notify, onKirli, onEtkinKirli, onAracaGit, onPilotChanged, onSaved }, etkin);
+  const { kancalar, kirli, devamOncesi } = useKararliKancalar({ notify, onKirli, onEtkinKirli, onAracaGit, onPilotChanged, onSaved }, etkin);
+  const devamKaydi = useDevamKaydi();
+  useEffect(() => {
+    if (!devamKaydi) return undefined;
+    devamKaydi.current = devamOncesi;
+    return () => { if (devamKaydi.current === devamOncesi) devamKaydi.current = null; };
+  }, [devamKaydi, devamOncesi]);
   // Etkin örnek değişince onun kirliliği bildirilir (gizli kalan kirli form onayı kilitlemez).
   useEffect(() => { onEtkinKirli?.(etkin ? kirli.current[etkin] : false); }, [etkin]); // eslint-disable-line react-hooks/exhaustive-deps
   // Gizli örnek son `acilis`ını korur; altağacı yer değiştirmez.

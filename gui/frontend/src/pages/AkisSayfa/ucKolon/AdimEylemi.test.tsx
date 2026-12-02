@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { AdimEylemi } from './AdimEylemi';
@@ -12,6 +12,37 @@ describe('AdimEylemi', () => {
     render(<AdimEylemi tanim={DEVAM} geri={null} donus={null} onSec={onSec} />);
     await userEvent.click(screen.getByRole('button', { name: 'Devam → 8 Dailies' }));
     expect(onSec).toHaveBeenCalledWith('dailies');
+  });
+
+  it('devam: bekleyen kayıt yoksa anında geçer (kaydedici sorulur, çağrılacak kayıt yok)', () => {
+    const onSec = vi.fn();
+    const onDevamOncesi = vi.fn(() => null);
+    render(<AdimEylemi tanim={DEVAM} geri={null} donus={null} onSec={onSec} onDevamOncesi={onDevamOncesi} />);
+    screen.getByRole('button', { name: 'Devam → 8 Dailies' }).click();
+    expect(onDevamOncesi).toHaveBeenCalledTimes(1);
+    expect(onSec).toHaveBeenCalledWith('dailies'); // eşzamanlı: beklemeden
+  });
+
+  it('devam: bekleyen kayıt varsa önce kaydeder ("Kaydediliyor…", düğme kilitli), başarıda geçer', async () => {
+    const onSec = vi.fn();
+    let bitir: (v: boolean) => void = () => undefined;
+    const kayit = vi.fn(() => new Promise<boolean>((r) => { bitir = r; }));
+    render(<AdimEylemi tanim={DEVAM} geri={null} donus={null} onSec={onSec} onDevamOncesi={() => kayit} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Devam → 8 Dailies' }));
+    expect(kayit).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Kaydediliyor…' })).toBeDisabled();
+    expect(onSec).not.toHaveBeenCalled();
+    bitir(true);
+    await waitFor(() => expect(onSec).toHaveBeenCalledWith('dailies'));
+    expect(screen.getByRole('button', { name: 'Devam → 8 Dailies' })).toBeEnabled();
+  });
+
+  it('devam: kayıt başarısızsa geçilmez, düğme yeniden etkin', async () => {
+    const onSec = vi.fn();
+    render(<AdimEylemi tanim={DEVAM} geri={null} donus={null} onSec={onSec} onDevamOncesi={() => async () => false} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Devam → 8 Dailies' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Devam → 8 Dailies' })).toBeEnabled());
+    expect(onSec).not.toHaveBeenCalled();
   });
 
   it('devre dışı: düğme disabled ve neden yanında yazar', () => {

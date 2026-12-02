@@ -892,6 +892,47 @@ describe('Son inceleme dalgası', () => {
     expect(f.mock.calls.filter(([u, i]) => String(u).endsWith('/akis-kilit/temizle') && (i as RequestInit).method === 'POST')).toHaveLength(1);
   });
 
+  describe('Temel bilgilerde "Devam →" önce kaydeder', () => {
+    const temelYapildi = { ...SAYFA, adimlar: SAYFA.adimlar.map((a) => (a.id === 'temel' ? { ...a, hedef: { sekme: 'brief', alt: 'temel' } } : a)) };
+    const briefYazimlari = (f: ReturnType<typeof stub>) => f.mock.calls.filter(([u, i]) => String(u).endsWith('/brief') && (i as RequestInit | undefined)?.method === 'PUT');
+    const devam = () => within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Devam → 2 Senaryo' });
+
+    it('değişiklik yokken "Brief\'i kaydet" görünmez ve Devam hiçbir şey yazmadan geçer', async () => {
+      const f = stub(() => ({ govde: temelYapildi }));
+      const { container } = render(<AkisSayfaGorunumu slug="f" adres="temel" />);
+      await screen.findByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ });
+      expect(container.querySelector('[data-ornek="brief"] [data-testid="gomulu-kaydet"]')).toBeNull();
+      await userEvent.click(devam());
+      await waitFor(() => expect(seciliAdim()).toMatch(/^2 Senaryo/));
+      expect(briefYazimlari(f)).toHaveLength(0);
+    });
+
+    it('değişiklik varken Devam önce PUT brief yazar, sonra 2 Senaryo açılır', async () => {
+      const sira: string[] = [];
+      const f = stub((url, init) => {
+        if (init?.method === 'PUT' && url.endsWith('/brief')) { sira.push('PUT brief'); return { govde: { brief: { brief_gate_error: '', h3_gate_error: '' }, state: { aspect: '16:9' } } }; }
+        return { govde: temelYapildi };
+      });
+      const { container } = render(<AkisSayfaGorunumu slug="f" adres="temel" />);
+      await userEvent.type(await screen.findByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ }), 'x');
+      expect(container.querySelector('[data-ornek="brief"] [data-testid="gomulu-kaydet"]')).not.toBeNull();
+      await userEvent.click(devam());
+      await waitFor(() => expect(seciliAdim()).toMatch(/^2 Senaryo/));
+      expect(briefYazimlari(f)).toHaveLength(1);
+      expect(sira).toEqual(['PUT brief']);
+    });
+
+    it('kayıt başarısızsa Brief\'te kalınır, değişiklik ve kayıt düğmesi durur', async () => {
+      stub((url, init) => (init?.method === 'PUT' && url.endsWith('/brief') ? { ok: false, status: 500, govde: { detail: 'disk dolu' } } : { govde: temelYapildi }));
+      const { container } = render(<AkisSayfaGorunumu slug="f" adres="temel" />);
+      await userEvent.type(await screen.findByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ }), 'x');
+      await userEvent.click(devam());
+      await waitFor(() => expect(devam()).toBeEnabled());
+      expect(seciliAdim()).toMatch(/^1 Brief/);
+      expect(container.querySelector('[data-ornek="brief"] [data-testid="gomulu-kaydet"]')).not.toBeNull();
+    });
+  });
+
   it('film değişince önceki filmin adımları yeni slug altında hiç çizilmez', async () => {
     const f = stub();
     const props = { ...wsProps, onProjectsChanged: vi.fn() };

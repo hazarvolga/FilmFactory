@@ -24,11 +24,11 @@ const STORY = {
 const ok = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) }) as Response;
 
 function stub(kapi: { brief_gate_error?: string; h3_gate_error?: string } = {}) {
-  vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+  const brief = { brief_md: BRIEF, anlatim: 'Kısa bir anlatım.', content_line_count: 5, territory: ['TR'], h3_lisans_kabul: false, brief_gate_error: '', h3_gate_error: '', aspect: '16:9', ...kapi };
+  const f = vi.fn(async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url.endsWith('/brief')) {
-      return ok({ brief_md: BRIEF, anlatim: 'Kısa bir anlatım.', content_line_count: 5, territory: ['TR'], h3_lisans_kabul: false, brief_gate_error: '', h3_gate_error: '', aspect: '16:9', ...kapi });
-    }
+    if (url.endsWith('/brief') && init?.method === 'PUT') return ok({ brief: { ...brief, h3_lisans_kabul: true }, state: { aspect: '16:9' } });
+    if (url.endsWith('/brief')) return ok(brief);
     if (url.includes('/look-dna')) return ok({ var: false, kilitli: false, dna: {}, sablon: {}, uyarilar: [] });
     // Kimlik var: kilitsiz ContinuityForm varsayılan olarak Karakterler'i açardı; kilit Ton ve stil'i göstermeli.
     if (url.endsWith('/continuity')) return ok({ continuity: { characters: { ali: { tr: 'Ali' } } } });
@@ -36,7 +36,9 @@ function stub(kapi: { brief_gate_error?: string; h3_gate_error?: string } = {}) 
     if (url.endsWith('/story')) return ok(STORY);
     if (url.includes('/models')) return ok({ roles: [], cache_only: [] });
     return ok({});
-  }));
+  });
+  vi.stubGlobal('fetch', f);
+  return f;
 }
 
 afterEach(() => { localStorage.clear(); vi.unstubAllGlobals(); });
@@ -44,14 +46,14 @@ afterEach(() => { localStorage.clear(); vi.unstubAllGlobals(); });
 const ortak = { slug: 'f', onMode: vi.fn(), onSaved: vi.fn(), notify: vi.fn() };
 
 describe('BriefView gomulu kipi', () => {
-  it('temel adımında sekme şeridi, başlık ve durum cümlesi yok; temel form ve Kaydet var', async () => {
+  it('temel adımında sekme şeridi, başlık ve durum cümlesi yok; temel form var, değişiklik yokken Kaydet yok', async () => {
     stub();
     render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'temel', n: 1 }} />);
     expect((await screen.findAllByLabelText(/Süre hedefi/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole('tablist', { name: 'Brief bölümleri' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Filminizi tanımlayın' })).toBeNull();
     expect(screen.queryByTestId('brief-durum')).toBeNull();
-    expect(screen.getByRole('button', { name: /kaydet/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('gomulu-kaydet')).toBeNull();
   });
 
   it('hikâye + senaryo isteği senaryo içeriğini gösterir; ikinci sekme şeridi yok, Kontroller altta açılır bölüm', async () => {
@@ -125,16 +127,32 @@ describe('BriefView gomulu kipi', () => {
     expect(screen.queryAllByLabelText(/Süre hedefi/)).toHaveLength(0);
   });
 
-  it('kaydedilmemiş değişiklikte ipucu görünür ve Kaydet etkinleşir', async () => {
+  it('"Brief\'i kaydet" yalnız kaydedilmemiş değişiklik varken görünür; kaydedince kaybolur', async () => {
     stub();
     render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} />);
-    const kaydet = await screen.findByTestId('gomulu-kaydet');
     await screen.findByText('Yayın ve lisans');
-    expect(kaydet).toBeDisabled();
+    expect(screen.queryByTestId('gomulu-kaydet')).toBeNull();
     expect(screen.queryByText('Kaydedilmemiş değişiklik var')).toBeNull();
     await userEvent.click(await screen.findByRole('checkbox', { name: /MiniMax H3 Community License/ }));
     expect(screen.getByText('Kaydedilmemiş değişiklik var')).toBeInTheDocument();
+    const kaydet = screen.getByTestId('gomulu-kaydet');
     expect(kaydet).toBeEnabled();
+    await userEvent.click(kaydet);
+    await waitFor(() => expect(screen.queryByTestId('gomulu-kaydet')).toBeNull());
+  });
+
+  it('onKaydedici: değişiklik varken kaydedici verilir, çağrılınca PUT brief yazar ve true döner; temizken null', async () => {
+    const f = stub();
+    const onKaydedici = vi.fn();
+    render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} onKaydedici={onKaydedici} />);
+    await screen.findByText('Yayın ve lisans');
+    expect(onKaydedici).toHaveBeenLastCalledWith(null);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /MiniMax H3 Community License/ }));
+    await waitFor(() => expect(onKaydedici).toHaveBeenLastCalledWith(expect.any(Function)));
+    const kaydet = onKaydedici.mock.calls.at(-1)![0] as () => Promise<boolean>;
+    await expect(kaydet()).resolves.toBe(true);
+    expect(f.mock.calls.some(([u, i]) => String(u).endsWith('/brief') && (i as RequestInit | undefined)?.method === 'PUT')).toBe(true);
+    await waitFor(() => expect(onKaydedici).toHaveBeenLastCalledWith(null));
   });
 
   it('gomulu yokken eski görünüm: Brief bölümleri şeridi ve başlık var', async () => {
