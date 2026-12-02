@@ -607,6 +607,20 @@ def list_kod_templates(slug: str | None = None) -> dict[str, Any]:
     return {"sablonlar": kod_sablon.sablon_katalogu(film_dir)}
 
 
+@router.get("/projects/{slug}/kod/oneriler")
+def get_kod_suggestions(slug: str) -> dict[str, Any]:
+    """Salt-okunur Story-to-Motion onerileri: shotlist.json'dan uygun planlar icin `kod` sablonu onerir."""
+    validate_slug(slug)
+    sl_path = get_project_dir(slug) / "03_previz" / "shotlist.json"
+    if not sl_path.is_file():
+        return {"oneriler": []}
+    try:
+        sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"shotlist.json okunamadi: {exc}") from exc
+    return {"oneriler": kod_sablon.kod_onerileri(sl if isinstance(sl, dict) else {})}
+
+
 @router.get("/projects/{slug}/shots/{shot_id}/kod-onizleme", response_class=HTMLResponse)
 def get_kod_preview_html(slug: str, shot_id: str, fps: int = 24) -> HTMLResponse:
     """Planin `kod.py` deterministik HTML sahnesini canli iframe onizleme icin dondurur."""

@@ -11,6 +11,7 @@ from .config import SINEMA_PY
 if str(SINEMA_PY.parent) not in sys.path:
     sys.path.insert(0, str(SINEMA_PY.parent))
 import _kod_manifest  # skill module
+import _kod_oneri  # skill module
 import _kod_sahne3d  # skill module
 import kod as _kod  # skill module
 
@@ -20,6 +21,11 @@ KOD_SABLONLAR: tuple[str, ...] = tuple(_kod.SABLONLAR)
 def sablon_katalogu(film_dir: Path | None = None) -> list[dict[str, Any]]:
     """Yerlesik + proje ozel kod sablon manifest listesini dondurur."""
     return _kod_manifest.sablonlari_listele(film_dir)
+
+
+def kod_onerileri(shotlist: dict[str, Any]) -> list[dict[str, Any]]:
+    """Shotlist icin salt-okunur Story-to-Motion `kod` sablon onerilerini dondurur."""
+    return _kod_oneri.plan_kod_onerileri(shotlist)
 
 
 def sablon_bilgisi(shot: dict[str, Any], film_dir: Path) -> dict[str, Any]:
