@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 
-export type LookSekme = 'anayasa' | 'kurallar' | 'yasak' | 'cekim' | 'dna' | 'gelismis';
+export type LookSekme = 'anayasa' | 'kurallar' | 'yasak' | 'cekim' | 'dna';
 
 export const LOOK_SEKMELERI: ReadonlyArray<{ id: LookSekme; ad: string }> = [
   { id: 'anayasa', ad: 'Görsel & Anlatı Anayasası' },
@@ -9,7 +9,6 @@ export const LOOK_SEKMELERI: ReadonlyArray<{ id: LookSekme; ad: string }> = [
   { id: 'yasak', ad: 'Hiç görünmemesi gerekenler' },
   { id: 'cekim', ad: 'Çekim dili ve kare denetimi' },
   { id: 'dna', ad: 'Look DNA' },
-  { id: 'gelismis', ad: 'Gelişmiş: 3B set, kat planı, Poly Haven' },
 ];
 
 const anahtar = (slug: string) => `ff.look.sekme.${slug}`;

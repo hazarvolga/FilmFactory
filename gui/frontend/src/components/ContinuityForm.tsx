@@ -7,7 +7,7 @@ import { CastGallery } from './cast/CastGallery';
 import { RuleCards } from './cast/RuleCards';
 import { ContinuitySuggest } from './ContinuitySuggest';
 import { LookDnaPanel } from './LookDnaPanel';
-import { LookSekmeleri, useLookSekmesi, type LookSekme } from './LookSekmeleri';
+import { LookSekmeleri, useLookSekmesi } from './LookSekmeleri';
 import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 import { YanPanelHedefi } from './yanPanelHedefi';
 
@@ -51,12 +51,8 @@ const ENTITY_GROUPS: Tab[] = ['characters', 'locations', 'objects', 'time_of_day
 export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint, sekmeIstegi, tonPaneli, gelismisPaneli, sekmeKilitli = false }: Props) {
   const [autoToken, setAutoToken] = useState(0);
   const [lookSekme, setLookSekme] = useLookSekmesi(slug);
-  // Gelişmiş panel (3B set) ilk açılışta bağlanır, sonra bağlı kalır: gizli sekmede iş yapmaz.
-  const [gelismisBagli, setGelismisBagli] = useState(false);
   const lookOnek = useId();
   const yanHedef = useContext(YanPanelHedefi);
-  const lookSec = (s: LookSekme) => { setLookSekme(s); if (s === 'gelismis') setGelismisBagli(true); };
-  useEffect(() => { if (lookSekme === 'gelismis') setGelismisBagli(true); }, [lookSekme]);
   const [userTab, setTab] = useState<Tab | null>(null);
   useEffect(() => {
     if (sekmeIstegi && TABS.some((t) => t.id === sekmeIstegi.tab)) setTab(sekmeIstegi.tab as Tab);
@@ -128,7 +124,7 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
       )}
 
       <div hidden={tab !== 'rules'} className="tab-pane look-pane">
-      <LookSekmeleri secili={lookSekme} onSec={lookSec} panelOnek={lookOnek} />
+      <LookSekmeleri secili={lookSekme} onSec={setLookSekme} panelOnek={lookOnek} />
       {/* Brief'in yaratıcı satırları tek örnektir (iç durum korunur); hangi sütunun görüneceğini sekme seçer. */}
       <div role="tabpanel" id={`${lookOnek}-${lookSekme === 'kurallar' ? 'kurallar' : 'anayasa'}`} hidden={lookSekme !== 'anayasa' && lookSekme !== 'kurallar'}
         aria-labelledby={`${lookOnek}-sekme-${lookSekme === 'kurallar' ? 'kurallar' : 'anayasa'}`}>
@@ -154,11 +150,6 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
       </div>
       <div role="tabpanel" id={`${lookOnek}-dna`} aria-labelledby={`${lookOnek}-sekme-dna`} hidden={lookSekme !== 'dna'}>
         <LookDnaPanel slug={slug} notify={notify} aspectHint={aspectHint} />
-      </div>
-      <div role="tabpanel" id={`${lookOnek}-gelismis`} aria-labelledby={`${lookOnek}-sekme-gelismis`} hidden={lookSekme !== 'gelismis'}>
-        {gelismisPaneli && tab === 'rules' && gelismisBagli
-          ? <section className="panel">{gelismisPaneli}</section>
-          : !gelismisPaneli && <p className="hint">Bu görünümde 3B set paneli yok.</p>}
       </div>
       </div>
       {raw}

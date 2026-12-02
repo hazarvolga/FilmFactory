@@ -77,11 +77,11 @@ describe('Look sekmeleri (kompakt düzen)', () => {
   const ton = (g: string) => <p>ton:{g}</p>;
   const sekme = (ad: string) => screen.getByRole('tab', { name: ad });
 
-  it('altı bölüm verilen sırada; ilk açılışta Anayasa, tek bölüm görünür ve Brief paneli sol sütunu çizer', () => {
+  it('beş bölüm verilen sırada; ilk açılışta Anayasa, tek bölüm görünür ve Brief paneli sol sütunu çizer', () => {
     kur({}, undefined, { ...KURAL, tonPaneli: ton, gelismisPaneli: <p>3B panel</p> });
     const adlar = within(screen.getByRole('tablist', { name: 'Look bölümleri' })).getAllByRole('tab').map((t) => t.textContent);
     expect(adlar).toEqual(['Görsel & Anlatı Anayasası', 'Kurallar, Ses & Teslimat', 'Hiç görünmemesi gerekenler',
-      'Çekim dili ve kare denetimi', 'Look DNA', 'Gelişmiş: 3B set, kat planı, Poly Haven']);
+      'Çekim dili ve kare denetimi', 'Look DNA']);
     expect(sekme('Görsel & Anlatı Anayasası')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('ton:sol')).toBeVisible();
     expect(screen.getByText('Bu filmde hiç görünmemesi gerekenler').closest('[hidden]')).not.toBeNull();
@@ -100,11 +100,10 @@ describe('Look sekmeleri (kompakt düzen)', () => {
     expect(yasak.closest('[hidden]')).not.toBeNull();
   });
 
-  it('Gelişmiş paneli Look\'ta yalnız kendi sekmesi açılınca bağlanır; kimlik sekmelerinde altta açılır kutudur', async () => {
+  it('3B Set paneli Look\'ta yinelenmez, yalnızca Süreklilik > 3B Set & Kat Planı sekmesinde yer alır', () => {
     kur({}, undefined, { ...KURAL, gelismisPaneli: <p>3B panel</p> });
+    expect(screen.queryByRole('tab', { name: /3B set/i })).toBeNull();
     expect(screen.queryByText('3B panel')).toBeNull();
-    await userEvent.click(sekme('Gelişmiş: 3B set, kat planı, Poly Haven'));
-    expect(screen.getByText('3B panel')).toBeVisible();
     expect(document.querySelector('.look-gelismis-kutu')).toBeNull();
   });
 
