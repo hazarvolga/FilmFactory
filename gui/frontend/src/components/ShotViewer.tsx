@@ -313,7 +313,21 @@ export function ShotViewer({
           <div className="triptych-col triptych-col-center">
             <div className="triptych-label">
               <span>2 · Video Ön İzleme</span>
-              {selectedTake && <span className="mono">{selectedTake.split('/').pop()}</span>}
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {selectedTake && <span className="mono">{selectedTake.split('/').pop()}</span>}
+                {selectedTake && canQuickPreview && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ padding: '1px 7px', fontSize: 11 }}
+                    disabled={previewRunning}
+                    onClick={handleQuickVideoPreview}
+                    title="Yeni taslak video önizlemesi üret (4 adım)"
+                  >
+                    {previewRunning ? 'Üretiliyor…' : 'Yeniden üret'}
+                  </button>
+                )}
+              </span>
             </div>
             <div className={`triptych-stage ${ratioClass}`}>
               {selectedTake ? (
