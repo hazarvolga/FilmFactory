@@ -354,3 +354,15 @@ def test_html_uret_contains_postmessage_seek_listener():
     html = kod.html_uret({"id": "sh01", "duration_s": 2.0}, "Demo", "pafta", 1280, 720, 24)
     assert "addEventListener('message'" in html
     assert "e.data.type === 'seek'" in html
+
+
+def test_veri_tur_variants_and_invalid_fallback():
+    for tur in ("bar", "cizgi", "kpi", "zaman"):
+        html = kod.html_uret(
+            {"id": "sh01", "duration_s": 3.0, "veri_tur": tur, "veri": [{"etiket": "Q1", "deger": 0.6, "birim": "60M"}]},
+            "Demo", "veri", 1280, 720, 24,
+        )
+        assert f'"veri_tur": "{tur}"' in html
+    html_bad = kod.html_uret({"id": "sh01", "duration_s": 3.0, "veri_tur": "gecersiz"}, "Demo", "veri", 1280, 720, 24)
+    assert '"veri_tur": "bar"' in html_bad
+    assert "drawVeriCizgi" in html_bad and "drawVeriKpi" in html_bad and "drawVeriZaman" in html_bad

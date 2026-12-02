@@ -253,6 +253,14 @@ def gsap_kaynak_oku() -> str:
     return _GSAP_CACHE
 
 
+VERI_TURLER = ("bar", "cizgi", "kpi", "zaman")
+
+
+def _veri_tur_coz(shot):
+    ham = str(shot.get("veri_tur") or "bar").strip().lower() if isinstance(shot, dict) else "bar"
+    return ham if ham in VERI_TURLER else "bar"
+
+
 def _veri_coz(shot):
     """`veri` sablonu icin shot['veri'] listesini normalize eder; yoksa notr ornek metrikler doner."""
     ham = shot.get("veri") if isinstance(shot, dict) else None
@@ -306,6 +314,7 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
         "bpm": ritim["bpm"],
         "beats": ritim["beats"],
         "veri": _veri_coz(shot) if sablon == "veri" else None,
+        "veri_tur": _veri_tur_coz(shot) if sablon == "veri" else None,
         "yazi": yazi_coz(shot) if sablon == YAZI_SABLON else None,
         "colors": {
             "bg": renk["bg"],
@@ -716,7 +725,7 @@ _HTML_SABLON = """<!doctype html>
     let y = pad + 72 * S;
     for (const l of tLines) { ctx.fillText(l, pad, y); y += 62 * S; }
 
-    // Deterministic metric bars (JSON-driven via CFG.veri)
+    // Deterministic charts (JSON-driven via CFG.veri & CFG.veri_tur)
     const rows = Array.isArray(CFG.veri) && CFG.veri.length
       ? CFG.veri
       : [
@@ -724,33 +733,132 @@ _HTML_SABLON = """<!doctype html>
           { etiket: 'METRIK 02', deger: 0.68, birim: '' },
           { etiket: 'METRIK 03', deger: 0.91, birim: '' },
         ];
-    const barW = W - pad * 2 - 220 * S;
-    const baseY = y + 54 * S;
-    const stepY = Math.min(96, Math.floor(420 / Math.max(1, rows.length))) * S;
-    let peakIdx = 0;
-    for (let i = 1; i < rows.length; i++) {
-      if ((rows[i].deger || 0) > (rows[peakIdx].deger || 0)) peakIdx = i;
+    const pulse = beatPulse(frame / FPS);
+    const chartTop = y + 48 * S;
+    const chartH = Math.max(200 * S, H - chartTop - pad - 96 * S);
+    const chartW = W - pad * 2;
+    const veriTur = CFG.veri_tur || 'bar';
+
+    function drawVeriCizgi() {
+      const denom = Math.max(1, rows.length - 1);
+      const pts = rows.map((row, idx) => ({
+        x: pad + (rows.length === 1 ? chartW * 0.5 : (idx / denom) * chartW),
+        y: chartTop + chartH - clamp(Number(row.deger) || 0) * chartH * 0.85,
+        row,
+      }));
+      const vis = clamp(springProgress(p * 1.15), 0, 1);
+      const maxX = pad + chartW * vis;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad - 20 * S, chartTop - 20 * S, chartW * vis + 40 * S, chartH + 80 * S);
+      ctx.clip();
+      ctx.beginPath();
+      pts.forEach((pt, idx) => { if (idx === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = (4 + pulse * 2) * S;
+      ctx.stroke();
+      pts.forEach((pt) => {
+        if (pt.x > maxX + 4 * S) return;
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, (6 + pulse * 3) * S, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = muted;
+        ctx.font = `600 ${Math.round(18 * S)}px ${MONO}`;
+        ctx.fillText(String(pt.row.etiket || ''), pt.x - 24 * S, chartTop + chartH + 34 * S);
+      });
+      ctx.restore();
     }
-    for (let idx = 0; idx < rows.length; idx++) {
-      const row = rows[idx];
-      const rowY = baseY + idx * stepY;
-      const prog = easeOutCubic(clamp((p - idx * 0.09) / 0.45));
-      const val = clamp(Number(row.deger) || 0) * prog;
 
-      ctx.fillStyle = muted;
-      ctx.font = `600 ${Math.round(20 * S)}px ${MONO}`;
-      ctx.fillText(String(row.etiket || ''), pad, rowY);
+    function drawVeriKpi() {
+      const cols = Math.min(4, Math.max(1, rows.length));
+      const gap = 24 * S;
+      const cardW = (chartW - gap * (cols - 1)) / cols;
+      const cardH = Math.min(260 * S, chartH);
+      for (let idx = 0; idx < cols; idx++) {
+        const row = rows[idx];
+        const prog = clamp(springProgress((p - idx * 0.08) / 0.5), 0, 1);
+        const cx = pad + idx * (cardW + gap);
+        ctx.fillStyle = hexToRgba(muted, 0.12);
+        ctx.fillRect(cx, chartTop, cardW, cardH);
+        ctx.fillStyle = accent;
+        ctx.fillRect(cx, chartTop, cardW * prog, 4 * S);
+        ctx.fillStyle = fg;
+        ctx.font = `700 ${Math.round((56 + pulse * 4) * S)}px ${SANS}`;
+        const valText = row.birim && prog >= 0.98 ? String(row.birim) : `${Math.round(clamp(Number(row.deger) || 0) * prog * 100)}%`;
+        ctx.fillText(valText, cx + 24 * S, chartTop + 120 * S);
+        ctx.fillStyle = muted;
+        ctx.font = `600 ${Math.round(18 * S)}px ${MONO}`;
+        ctx.fillText(String(row.etiket || ''), cx + 24 * S, chartTop + 175 * S);
+      }
+    }
 
-      const bx = pad + 210 * S;
-      ctx.fillStyle = hexToRgba(muted, 0.16);
-      ctx.fillRect(bx, rowY - 22 * S, barW, 28 * S);
-      ctx.fillStyle = idx === peakIdx ? accent : hexToRgba(accent, 0.72);
-      ctx.fillRect(bx, rowY - 22 * S, barW * val, 28 * S);
+    function drawVeriZaman() {
+      const cy = chartTop + chartH * 0.48;
+      const prog = clamp(springProgress(p * 1.1), 0, 1);
+      ctx.strokeStyle = hexToRgba(muted, 0.35);
+      ctx.lineWidth = 3 * S;
+      ctx.beginPath();
+      ctx.moveTo(pad, cy);
+      ctx.lineTo(pad + chartW, cy);
+      ctx.stroke();
+      ctx.strokeStyle = accent;
+      ctx.beginPath();
+      ctx.moveTo(pad, cy);
+      ctx.lineTo(pad + chartW * prog, cy);
+      ctx.stroke();
+      const denom = Math.max(1, rows.length - 1);
+      rows.forEach((row, idx) => {
+        const nx = pad + (rows.length === 1 ? chartW * 0.5 : (idx / denom) * chartW);
+        if (nx > pad + chartW * prog + 2 * S) return;
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(nx, cy, (9 + pulse * 3) * S, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = fg;
+        ctx.font = `700 ${Math.round(20 * S)}px ${MONO}`;
+        ctx.fillText(String(row.etiket || ''), nx - 32 * S, cy - 28 * S);
+        ctx.fillStyle = muted;
+        ctx.font = `500 ${Math.round(18 * S)}px ${SANS}`;
+        ctx.fillText(String(row.birim || `${Math.round(clamp(Number(row.deger) || 0) * 100)}%`), nx - 32 * S, cy + 40 * S);
+      });
+    }
 
-      ctx.fillStyle = fg;
-      ctx.font = `700 ${Math.round(20 * S)}px ${MONO}`;
-      const valText = row.birim && prog >= 0.99 ? String(row.birim) : `${Math.round(val * 100)}%`;
-      ctx.fillText(valText, bx + barW * val + 14 * S, rowY);
+    if (veriTur === 'cizgi') {
+      drawVeriCizgi();
+    } else if (veriTur === 'kpi') {
+      drawVeriKpi();
+    } else if (veriTur === 'zaman') {
+      drawVeriZaman();
+    } else {
+      const barW = W - pad * 2 - 220 * S;
+      const baseY = y + 54 * S;
+      const stepY = Math.min(96, Math.floor(420 / Math.max(1, rows.length))) * S;
+      let peakIdx = 0;
+      for (let i = 1; i < rows.length; i++) {
+        if ((rows[i].deger || 0) > (rows[peakIdx].deger || 0)) peakIdx = i;
+      }
+      for (let idx = 0; idx < rows.length; idx++) {
+        const row = rows[idx];
+        const rowY = baseY + idx * stepY;
+        const prog = clamp(springProgress((p - idx * 0.09) / 0.45), 0, 1);
+        const val = clamp(Number(row.deger) || 0) * prog;
+
+        ctx.fillStyle = muted;
+        ctx.font = `600 ${Math.round(20 * S)}px ${MONO}`;
+        ctx.fillText(String(row.etiket || ''), pad, rowY);
+
+        const bx = pad + 210 * S;
+        ctx.fillStyle = hexToRgba(muted, 0.16);
+        ctx.fillRect(bx, rowY - 22 * S, barW, 28 * S);
+        ctx.fillStyle = idx === peakIdx ? accent : hexToRgba(accent, 0.72);
+        ctx.fillRect(bx, rowY - 22 * S, barW * val, 28 * S);
+
+        ctx.fillStyle = fg;
+        ctx.font = `700 ${Math.round(20 * S)}px ${MONO}`;
+        const valText = row.birim && prog >= 0.99 ? String(row.birim) : `${Math.round(val * 100)}%`;
+        ctx.fillText(valText, bx + barW * val + 14 * S, rowY);
+      }
     }
 
     const capFont = `400 ${Math.round(24 * S)}px ${SANS}`;
