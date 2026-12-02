@@ -521,6 +521,10 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
           }}
           onFromPhoto={(d) => fromPhoto(open.group, open.id, d)} value={grp(open.group)[open.id]} busy={busy} locking={locking}
           karakter={open.group === 'characters' ? (() => { const k = cast?.characters?.find((c) => c.id === open.id); return k ? { tur: k.tur, acik: k.tur_acik } : undefined; })() : undefined}
+          sourceObjectOptions={open.group === 'locations' ? (cast?.objects || []).map((o) => o.id) : undefined}
+          kaynakNesne={open.group === 'locations' ? cast?.locations?.find((l) => l.id === open.id)?.kaynak_nesne : undefined}
+          bolge={open.group === 'locations' ? cast?.locations?.find((l) => l.id === open.id)?.bolge : undefined}
+          onSourceObjectChange={open.group === 'locations' ? (kn, b) => void updateLocationSourceObject(open.id, kn, b) : undefined}
           candidates={cast?.adaylar[open.group][open.id] || []} onClose={() => setOpen(null)}
           onPreview={() => previewOne(open.group, open.id)}
           onRevise={(d, n) => revise(open.group, open.id, d, n)}

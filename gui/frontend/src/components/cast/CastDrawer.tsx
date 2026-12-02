@@ -22,6 +22,11 @@ interface Props {
   onFromPhoto: (dosya: string) => Promise<void>;
   /** Karakter türü (yalnız karakterlerde): sunucudaki etkin tür ve yönetmen tarafından açıkça seçilip seçilmediği. */
   karakter?: { tur: string; acik: boolean };
+  /** Yalnız mekânlarda: 3B kaynak nesne bağlantısı (ör. amat_kalyonu · Ana güverte). */
+  sourceObjectOptions?: string[];
+  kaynakNesne?: string | null;
+  bolge?: string | null;
+  onSourceObjectChange?: (kaynakNesne: string, bolge: string) => void;
   value: unknown;
   candidates: Candidate[];
   busy: string | null;
@@ -44,7 +49,7 @@ const REVISE_PLACEHOLDER: Record<CastGroup, string> = {
 };
 
 /** Side drawer: candidates side by side, a Turkish revision note, lock. */
-export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChanged, onBeforeRealism, onApplyDescription, onFromPhoto, karakter, value, candidates, busy, locking, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
+export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChanged, onBeforeRealism, onApplyDescription, onFromPhoto, karakter, sourceObjectOptions, kaynakNesne, bolge, onSourceObjectChange, value, candidates, busy, locking, onClose, onPreview, onRevise, onLock, onUnlock, onDelete, onTr, onTrBlur }: Props) {
   const ref = refOf(value);
   const [sel, setSel] = useState<string>(ref || candidates[0]?.rel_path || '');
   const lb = useLightbox();
@@ -91,6 +96,48 @@ export function CastDrawer({ slug, group, id, notify, onChanged, onRealismChange
                 {c.guvence && <span className={`cast-chip guvence-${c.guvence}`} title={c.kontrol_gerekli ? 'Denetim iki kez tutmadı: gözle kontrol edin' : undefined}>{c.kontrol_gerekli ? 'kontrol gerekli' : GUVENCE_ETIKET[c.guvence]}{c.aci ? ` · ${c.aci.replace('_', ' ')}` : ''}</span>}
               </button>
             ))}
+          </div>
+        )}
+
+        {group === 'locations' && sourceObjectOptions && sourceObjectOptions.length > 0 && onSourceObjectChange && (
+          <div className="drawer-row">
+            <label>
+              3B Kaynak Nesne (Blender Master Set)
+              {kaynakNesne && (
+                <span className="cast-chip ok" style={{ marginLeft: 8 }}>
+                  3D Kilitli: {kaynakNesne}{bolge ? ` · ${{ guverte: 'Ana güverte', alt_guverte: 'Alt güverte', ic: 'İç mekân', dis: 'Dış / Rıhtım' }[bolge] || bolge}` : ''}
+                </span>
+              )}
+            </label>
+            <div className="actions-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <select
+                className="input-field"
+                aria-label={`${id} çekmece 3B kaynak nesne`}
+                style={{ width: 'auto' }}
+                value={kaynakNesne || ''}
+                onChange={(e) => onSourceObjectChange(e.target.value, e.target.value ? (bolge || 'guverte') : '')}
+              >
+                <option value="">Kendi seti</option>
+                {sourceObjectOptions.map((oid) => (
+                  <option key={oid} value={oid}>{oid}</option>
+                ))}
+              </select>
+              {kaynakNesne && (
+                <select
+                  className="input-field"
+                  aria-label={`${id} çekmece 3B bölge`}
+                  style={{ width: 'auto' }}
+                  value={bolge || 'guverte'}
+                  onChange={(e) => onSourceObjectChange(kaynakNesne, e.target.value)}
+                >
+                  <option value="guverte">Ana güverte</option>
+                  <option value="alt_guverte">Alt güverte</option>
+                  <option value="ic">İç mekân</option>
+                  <option value="dis">Dış / Rıhtım</option>
+                </select>
+              )}
+            </div>
+            <span className="hint">Bu seçim anında kaydedilir. Aşağıdaki "Bunu kilitle" düğmesi 2B görsel plakayı kilitler.</span>
           </div>
         )}
 
