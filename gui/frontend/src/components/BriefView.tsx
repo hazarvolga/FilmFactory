@@ -87,7 +87,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   const lastSlug = useRef(slug);
   // Boş anlatım diske yazılmaz (BriefForm), bu yüzden silinmiş metin kirli sayılmaz; yoksa onay sonsuza dek kilitli kalırdı.
   const anlatimKirli = anlatim !== saved.anlatim && anlatim.trim() !== '';
-  const briefAlanlariKirli = briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3;
+  // H3 lisans kutusu anında kendi başına kaydedilir (handleLisans): "kaydedilmemiş" sayılmaz, ilk adımı kilitlemez.
+  const briefAlanlariKirli = briefMd !== saved.brief || territoryText !== saved.territory;
   dirtyRef.current = {
     brief: briefAlanlariKirli || anlatimKirli,
     briefAlanlari: briefAlanlariKirli,
@@ -191,6 +192,30 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
     }
   };
 
+  /**
+   * Lisans kutusu: yalnız onay anında yazılır; brief metni ve bölge diskteki son kayıtlı halleriyle gider, böylece
+   * Temel bilgilerdeki yarım değişiklik bu kayda karışmaz. Hata olursa kutu eski haline döner.
+   */
+  const handleLisans = async (kabul: boolean) => {
+    setH3Accepted(kabul);
+    try {
+      const territory = saved.territory.split(/[,;\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
+      const res = await apiFetch<{ brief: BriefPayload }>(`/api/projects/${slug}/brief`, {
+        method: 'PUT',
+        body: JSON.stringify({ brief_md: saved.brief, territory, h3_lisans_kabul: kabul }),
+      });
+      setBriefErr(res.brief.brief_gate_error);
+      setH3Err(res.brief.h3_gate_error);
+      setH3Gerekli(res.brief.h3_gerekli ?? true);
+      setSaved((p) => ({ ...p, h3: kabul }));
+      notify(kabul ? 'Lisans onayı kaydedildi.' : 'Lisans onayı geri alındı.');
+      onSaved();
+    } catch (err: unknown) {
+      setH3Accepted(!kabul);
+      notify(err instanceof Error ? err.message : 'Lisans onayı kaydedilemedi.');
+    }
+  };
+
   const handleSaveContinuity = async (): Promise<boolean> => {
     setSaving(true);
     try {
@@ -266,7 +291,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
 
   const wantedAspect = aspectFromBrief(briefMd);
   const aspectPending = Boolean(wantedAspect && projectAspect && wantedAspect !== projectAspect);
-  const briefDirty = briefMd !== saved.brief || territoryText !== saved.territory || h3Accepted !== saved.h3 || aspectPending;
+  const briefDirty = briefMd !== saved.brief || territoryText !== saved.territory || aspectPending;
   const contDirty = continuityText !== saved.cont;
   const kirliMi = briefDirty || contDirty || anlatimKirli;
   useEffect(() => { onKirli?.(kirliMi); }, [kirliMi]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -530,7 +555,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
                 </p>
                 {h3Gerekli ? (
                   <label className="check-card" htmlFor="brief-h3">
-                    <input id="brief-h3" type="checkbox" checked={h3Accepted} onChange={(e) => setH3Accepted(e.target.checked)} />
+                    <input id="brief-h3" type="checkbox" checked={h3Accepted} onChange={(e) => { void handleLisans(e.target.checked); }} />
                     <span>
                       <b>MiniMax H3 Community License V.4</b> koşullarını okudum ve kabul ediyorum.
                       <span className="hint"> Video çekimi bu onay olmadan başlamaz.</span>

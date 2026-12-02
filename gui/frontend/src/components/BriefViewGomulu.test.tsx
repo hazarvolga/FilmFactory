@@ -127,13 +127,15 @@ describe('BriefView gomulu kipi', () => {
     expect(screen.queryAllByLabelText(/Süre hedefi/)).toHaveLength(0);
   });
 
+  const amac = () => screen.findByRole('textbox', { name: /^Amaç(\s*zorunlu)?$/ });
+  const brifYazimlari = (f: ReturnType<typeof stub>) => f.mock.calls
+    .filter(([u, i]) => String(u).endsWith('/brief') && (i as RequestInit | undefined)?.method === 'PUT')
+    .map(([, i]) => JSON.parse(String((i as RequestInit).body)) as { brief_md: string; territory: string[]; h3_lisans_kabul: boolean });
+
   it('"Brief\'i kaydet" yalnız kaydedilmemiş değişiklik varken görünür; kaydedince kaybolur', async () => {
     stub();
-    render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} />);
-    await screen.findByText('Yayın ve lisans');
-    expect(screen.queryByTestId('gomulu-kaydet')).toBeNull();
-    expect(screen.queryByText('Kaydedilmemiş değişiklik var')).toBeNull();
-    await userEvent.click(await screen.findByRole('checkbox', { name: /MiniMax H3 Community License/ }));
+    render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'temel', n: 1 }} />);
+    await userEvent.type(await amac(), ' x');
     expect(screen.getByText('Kaydedilmemiş değişiklik var')).toBeInTheDocument();
     const kaydet = screen.getByTestId('gomulu-kaydet');
     expect(kaydet).toBeEnabled();
@@ -144,15 +146,61 @@ describe('BriefView gomulu kipi', () => {
   it('onKaydedici: değişiklik varken kaydedici verilir, çağrılınca PUT brief yazar ve true döner; temizken null', async () => {
     const f = stub();
     const onKaydedici = vi.fn();
-    render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} onKaydedici={onKaydedici} />);
-    await screen.findByText('Yayın ve lisans');
+    render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'temel', n: 1 }} onKaydedici={onKaydedici} />);
+    const alan = await amac();
     expect(onKaydedici).toHaveBeenLastCalledWith(null);
-    await userEvent.click(await screen.findByRole('checkbox', { name: /MiniMax H3 Community License/ }));
+    await userEvent.type(alan, ' x');
     await waitFor(() => expect(onKaydedici).toHaveBeenLastCalledWith(expect.any(Function)));
     const kaydet = onKaydedici.mock.calls.at(-1)![0] as () => Promise<boolean>;
     await expect(kaydet()).resolves.toBe(true);
-    expect(f.mock.calls.some(([u, i]) => String(u).endsWith('/brief') && (i as RequestInit | undefined)?.method === 'PUT')).toBe(true);
+    expect(brifYazimlari(f)).toHaveLength(1);
     await waitFor(() => expect(onKaydedici).toHaveBeenLastCalledWith(null));
+  });
+
+  describe('H3 lisans kutusu ilk adımı kilitlemez', () => {
+    it('işaretlenince yalnız lisans onayı anında yazılır (brief metni diskteki haliyle); "kaydedilmemiş" sayılmaz', async () => {
+      const f = stub();
+      const onKirli = vi.fn();
+      const onKaydedici = vi.fn();
+      render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} onKirli={onKirli} onKaydedici={onKaydedici} />);
+      await screen.findByText('Yayın ve lisans');
+      await userEvent.click(await screen.findByRole('checkbox', { name: /MiniMax H3 Community License/ }));
+      await waitFor(() => expect(brifYazimlari(f)).toHaveLength(1));
+      expect(brifYazimlari(f)[0]).toEqual({ brief_md: BRIEF, territory: ['TR'], h3_lisans_kabul: true });
+      expect(screen.getByRole('checkbox', { name: /MiniMax H3 Community License/ })).toBeChecked();
+      expect(screen.queryByTestId('gomulu-kaydet')).toBeNull();
+      expect(screen.queryByText('Kaydedilmemiş değişiklik var')).toBeNull();
+      expect(onKirli).not.toHaveBeenCalledWith(true);
+      expect(onKaydedici).not.toHaveBeenCalledWith(expect.any(Function));
+      await waitFor(() => expect(ortak.notify).toHaveBeenCalledWith('Lisans onayı kaydedildi.'));
+    });
+
+    it('Temel bilgilerde yarım değişiklik varken lisans kaydı o değişikliği yazmaz; Temel yine kaydedilmemiş kalır', async () => {
+      const f = stub();
+      const { rerender } = render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'temel', n: 1 }} />);
+      await userEvent.type(await amac(), ' yarım');
+      rerender(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 2 }} />);
+      await userEvent.click(await screen.findByRole('checkbox', { name: /MiniMax H3 Community License/ }));
+      await waitFor(() => expect(brifYazimlari(f)).toHaveLength(1));
+      expect(brifYazimlari(f)[0].brief_md).toBe(BRIEF);
+      rerender(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'temel', n: 3 }} />);
+      expect(await amac()).toHaveValue('Mimari tanıtım filmi yarım');
+      expect(screen.getByTestId('gomulu-kaydet')).toBeInTheDocument();
+    });
+
+    it('kayıt başarısızsa kutu eski haline döner ve hata bildirilir', async () => {
+      const f = stub();
+      const asil = f.getMockImplementation()!;
+      f.mockImplementation(async (input: string | URL, init?: RequestInit) => (String(input).endsWith('/brief') && init?.method === 'PUT'
+        ? ({ ok: false, status: 500, statusText: '', text: async () => JSON.stringify({ detail: 'disk dolu' }) } as Response)
+        : asil(input, init)));
+      render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} />);
+      const kutu = await screen.findByRole('checkbox', { name: /MiniMax H3 Community License/ });
+      await userEvent.click(kutu);
+      await waitFor(() => expect(kutu).not.toBeChecked());
+      expect(ortak.notify).toHaveBeenCalledWith(expect.stringMatching(/disk dolu/));
+      expect(screen.queryByTestId('gomulu-kaydet')).toBeNull();
+    });
   });
 
   it('gomulu yokken eski görünüm: Brief bölümleri şeridi ve başlık var', async () => {
