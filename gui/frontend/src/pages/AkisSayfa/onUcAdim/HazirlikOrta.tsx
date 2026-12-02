@@ -1,4 +1,5 @@
 import { useState, type Ref } from 'react';
+import type { LookSekme } from '../../../components/LookSekmeleri';
 import { YanPanelHedefi } from '../../../components/yanPanelHedefi';
 import { onayGerekli, type SayfaAdim } from '../../../lib/akisSayfa';
 import type { UretimDurum } from '../../../lib/uretimDurum';
@@ -10,7 +11,7 @@ import { OnayKutusu } from '../OnayKutusu';
 import type { Adim13 } from './adim13';
 import { BOLGE_ALTI, MUZIK_ALTI, SEKANS_ALTI } from './adres13';
 import { SekanslarGorunumu } from '../SekanslarGorunumu';
-import { AltSekmeler } from './AltSekmeler';
+import { AltSekmeler, type AltSekmeItem } from './AltSekmeler';
 import type { AdimDurumu } from './durumTipleri';
 import { MuzikModuAnahtari } from './MuzikModuAnahtari';
 
@@ -21,7 +22,11 @@ export interface HazirlikOrtaProps {
   alt: string | null;
   /** Orta kolondaki aracın hazırlık adımı (bölge sekmesinde `kapilar`). */
   adim: SayfaAdim | null;
-  altlar: ReadonlyArray<{ id: string; ad: string }>;
+  /** Senaryo & Look üst şeridinden seçilen Look sekmesi. */
+  lookSekme?: LookSekme | null;
+  /** Senaryo & Look tek onay kapısının kapsadığı sunucu onay adımları (Ton ve stil + Senaryo). */
+  onayAdimlari?: ReadonlyArray<SayfaAdim>;
+  altlar: ReadonlyArray<AltSekmeItem>;
   onAltSec: (alt: string) => void;
   durum: AdimDurumu | null;
   ud: UretimDurum | null;
@@ -70,13 +75,19 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
   const bolge = p.alt === BOLGE_ALTI;
   const kapi = adim13?.kapi ? (adim13.id === 'kilit-2' ? 2 : 1) : null;
   const panelId = adim13 ? `akis-orta-${adim13.id}` : undefined;
-  // Look: yönetmen kararı (özet + onay kutusu) sekmelerin sağında dar, yapışkan tek sütun. Gömülü araç aynı yerde kalır.
-  const yanOnay = adim13?.id === 'look' && adim !== null && !bolge && onayGerekli(adim);
+  // Look sekmeleri: yönetmen kararı (özet + onay kutusu) sekmelerin sağında dar, yapışkan tek sütun. Gömülü araç aynı yerde kalır.
+  const yanOnay = Boolean(p.lookSekme && adim !== null && !bolge && (onayGerekli(adim) || (p.onayAdimlari?.length ?? 0) > 0));
   const altSekmeVar = Boolean(adim13 && p.altlar.length > 1 && p.alt);
   const kilitSekmede = Boolean(altSekmeVar && adim && !bolge && adim.durum === 'sirada' && adim.kilit === 'acik' && !adim.sert_kapi);
   const sekmeSag = kilitSekmede && adim ? (
     <KilitKapat key={`k-${adim.id}`} adim={adim} onKapat={p.onKilitKapat} onYenile={p.onYenile} etiket={kapi !== null ? KAPI_KAPAMA : undefined} />
   ) : null;
+  const tekOnayAdimlari = adim13?.id === 'senaryo'
+    && adim !== null
+    && (p.onayAdimlari?.length ?? 0) > 1
+    && p.onayAdimlari!.some((a) => a.id === adim.id)
+    ? p.onayAdimlari
+    : undefined;
   return (
     <YanPanelHedefi.Provider value={yanOnay ? yanHedef : null}>
     <div className={`akis-hazirlik-orta${yanOnay ? ' yan-onay' : ''}`} id={panelId}>
@@ -106,17 +117,18 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
       {yanOnay && adim ? (
         <aside className="akis-yan-onay" aria-label="Yönetmen kararı">
           {adim.ozet && <p className="akis-ozet">{adim.ozet}</p>}
-          <OnayKutusu key={adim.id} slug={p.slug} adim={adim} simdi={p.simdi} kirli={etkinKirli}
-            onOnaylandi={p.onOnaylandi} onYenile={p.onYenile} notRef={p.notRef} />
+          <OnayKutusu key={tekOnayAdimlari ? 'senaryo-look' : adim.id} slug={p.slug} adim={adim} birlesikAdimlar={tekOnayAdimlari}
+            simdi={p.simdi} kirli={etkinKirli} onOnaylandi={p.onOnaylandi} onYenile={p.onYenile} notRef={p.notRef} />
           {/* Gömülü aracın "Brief'ten öneri" bölümü buraya taşınır (portal). */}
           <div className="akis-yan-onay-ek" ref={setYanHedef} />
         </aside>
       ) : adim?.ozet && !bolge && adim13?.id !== 'brief' && <p className="akis-ozet">{adim.ozet}</p>}
-      {!yanOnay && adim && !bolge && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={p.slug} adim={adim} simdi={p.simdi} kirli={etkinKirli}
+      {!yanOnay && adim && !bolge && onayGerekli(adim) && <OnayKutusu key={tekOnayAdimlari ? 'senaryo-look' : adim.id} slug={p.slug}
+        adim={adim} birlesikAdimlar={tekOnayAdimlari} simdi={p.simdi} kirli={etkinKirli}
         onOnaylandi={p.onOnaylandi} onYenile={p.onYenile} notRef={p.notRef} />}
       {/* key yok: gizli bağlı BriefView örnekleri adım değişince yeniden bağlanmaz; hata yalnız `sifirla` ile temizlenir. */}
       <AkisHataSiniri sifirla={adim?.id ?? null}>
-        <AdimIcerigi slug={p.slug} adim={adim} notify={p.notify} refreshTick={p.refreshTick}
+        <AdimIcerigi slug={p.slug} adim={adim} lookSekme={p.lookSekme} notify={p.notify} refreshTick={p.refreshTick}
           onKirli={p.onKirli} onEtkinKirli={setEtkinKirli} onAracaGit={p.onAracaGit} onPilotChanged={p.onPilotChanged} onSaved={p.onSaved} />
       </AkisHataSiniri>
     </div>

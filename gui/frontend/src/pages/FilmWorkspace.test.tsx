@@ -82,29 +82,29 @@ describe('Eski adresler akışa yönlenir', () => {
   it.each([['#/film/f'], ['#/film/f/akis'], ['#/film/f/olmayan']])('%s varsayılan adımı açar', async (hash) => {
     ac(hash);
     await menu();
-    await waitFor(() => expect(seciliAd()).toMatch(/^3 Look · Ad gorsel_kurallar/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^2 Senaryo & Look · Anayasa/));
     if (hash !== '#/film/f') await waitFor(() => expect(window.location.hash).toBe('#/film/f/akis2'));
   });
 
   it('#/film/f/kurgu üretim adımını açar', async () => {
     ac('#/film/f/kurgu');
     expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
-    expect(seciliAd()).toMatch(/^9 Kurgu/);
+    expect(seciliAd()).toMatch(/^8 Kurgu/);
     expect(window.location.hash).toBe('#/film/f/kurgu');
   });
 
   it('#/film/f/mimari eşleşen hazırlık adımını açar, adres o adımın kimliğine düzelir', async () => {
     ac('#/film/f/mimari');
     await menu();
-    await waitFor(() => expect(window.location.hash).toBe('#/film/f/gorsel_kurallar'));
-    expect(seciliAd()).toMatch(/^3 Look · Ad gorsel_kurallar/);
+    await waitFor(() => expect(window.location.hash).toBe('#/film/f/look%3Aanayasa'));
+    expect(seciliAd()).toMatch(/^2 Senaryo & Look · Anayasa/);
   });
 
   it('sayfa içi bağlantı (#/film/f/kimlikler) o adımı seçer', async () => {
     ac('#/film/f/akis2');
     await menu();
     act(() => { window.location.hash = '#/film/f/kimlikler'; });
-    await waitFor(() => expect(seciliAd()).toMatch(/^4 Süreklilik/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^3 Süreklilik/));
   });
 });
 
@@ -112,11 +112,11 @@ describe('Seçim adresi yazar; sayfa yeniden kurulmaz', () => {
   it('menüden seçim adresi değiştirir, adrese dönüş varsayılan adımı seçer; akış yalnız bir kez yüklenir', async () => {
     ac('#/film/f/akis2');
     const nav = await menu();
-    await userEvent.click(within(nav).getByRole('button', { name: /^9 Kurgu/ }));
+    await userEvent.click(within(nav).getByRole('button', { name: /^8 Kurgu/ }));
     await waitFor(() => expect(window.location.hash).toBe('#/film/f/kurgu'));
     expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
     act(() => { window.location.hash = '#/film/f/akis2'; });
-    await waitFor(() => expect(seciliAd()).toMatch(/^3 Look · Ad gorsel_kurallar/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^2 Senaryo & Look · Anayasa/));
     expect(sayfaOkumalari()).toBe(1);
   });
 });

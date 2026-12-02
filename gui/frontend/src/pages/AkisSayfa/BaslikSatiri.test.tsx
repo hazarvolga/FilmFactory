@@ -18,13 +18,13 @@ describe('BaslikSatiri: Sekanslar sekmesi', () => {
     ciz({ sekansKaynak: hAdim('senaryo', 'Senaryo', 'brief', 'sirada') });
     const b = screen.getByTestId('akis-baslik');
     expect(b).toHaveTextContent('2 Senaryo · Sekanslar');
-    expect(b).toHaveTextContent('Sırada · adım 2/13');
+    expect(b).toHaveTextContent('Sırada · adım 2/12');
     expect(b).not.toHaveTextContent(/boş/i);
     expect(screen.queryByRole('button', { name: 'Kilidi aç' })).toBeNull();
   });
 
   it('Senaryo şimdiki adımsa "Şimdi" yazar', () => {
     ciz({ sekansKaynak: hAdim('senaryo', 'Senaryo', 'brief', 'bekleniyor'), simdiMi: true });
-    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 2/13');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 2/12');
   });
 });

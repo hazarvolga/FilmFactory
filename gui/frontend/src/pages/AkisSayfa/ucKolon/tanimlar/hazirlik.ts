@@ -48,25 +48,22 @@ const icerik = (baslik: string, satirlar: KolonSatiri[], bos = 'Bu adımın gird
 function yanlar(adim: Adim13, bul: Bul, ud: UretimDurum | null, ps: ProjectState | null): [KolonIcerigi, KolonIcerigi] {
   switch (adim.id) {
     case 'brief':
-      return [icerik('Film', filmSatirlari(ps)), icerik('Senaryo için', [...adimSatiri(bul, 'temel'), ...filmSatirlari(ps).filter((s) => s.id === 'bolge')])];
+      return [icerik('Film', filmSatirlari(ps)), icerik('Senaryo & Look için', [...adimSatiri(bul, 'temel'), ...filmSatirlari(ps).filter((s) => s.id === 'bolge')])];
     case 'senaryo':
-      // Brief (anlatim) bu adımın ilk içerik sekmesidir (Brief → Sinopsis → Senaryo); sol kolon Başlangıç'tan gelenleri gösterir.
       return [icerik('Başlangıç', [...adimSatiri(bul, 'temel', 'temel'), ...filmSatirlari(ps).filter((s) => s.id === 'bolge')]),
-        icerik('Look ve Süreklilik için', [...adimSatiri(bul, 'sahneler'), ...adimSatiri(bul, 'senaryo')], 'Bu adımdan henüz çıktı yok.')];
-    case 'look':
-      return [icerik('Senaryo', [...adimSatiri(bul, 'senaryo', 'senaryo'), ...adimSatiri(bul, 'sahneler', 'sahneler')]),
-        icerik('Süreklilik için', [...adimSatiri(bul, 'gorsel_kurallar'), lookSatiri(ud)], 'Bu adımdan henüz çıktı yok.')];
+        icerik('Süreklilik için', [...adimSatiri(bul, 'sahneler'), ...adimSatiri(bul, 'senaryo'), ...adimSatiri(bul, 'gorsel_kurallar'), lookSatiri(ud)], 'Bu adımdan henüz çıktı yok.')];
     case 'sureklilik':
-      return [icerik('Look', [...adimSatiri(bul, 'gorsel_kurallar', 'gorsel_kurallar'), lookSatiri(ud)]),
+      return [icerik('Senaryo & Look', [...adimSatiri(bul, 'senaryo', 'senaryo'), ...adimSatiri(bul, 'gorsel_kurallar', 'gorsel_kurallar'), lookSatiri(ud)]),
         icerik('Storyboard için', [...adimSatiri(bul, 'kimlikler'), ...adimSatiri(bul, 'gorsel_kimlik')], 'Bu adımdan henüz çıktı yok.')];
     default:
       return [icerik('Önceki adımdan', []), icerik('Sonraki adım için', adim.altlar.flatMap((id) => adimSatiri(bul, id)), 'Bu adımdan henüz çıktı yok.')];
   }
 }
 
-/** Onay gereken alt adım (senaryo, kurallar `onay: true`); yoksa null. */
+/** Onay gereken alt adım (senaryo, kurallar `onay: true`); önce henüz yapılmayanı döndürür, yoksa ilkini. */
 export function onayAlti(adim: Adim13, bul: Bul): SayfaAdim | null {
-  return adim.altlar.map(bul).find((a): a is SayfaAdim => a !== undefined && onayGerekli(a)) ?? null;
+  const onaylilar = adim.altlar.map(bul).filter((a): a is SayfaAdim => a !== undefined && onayGerekli(a));
+  return onaylilar.find((a) => a.durum !== 'yapildi') ?? onaylilar[0] ?? null;
 }
 
 function eylem(adim: Adim13, bul: Bul, ileri: AdimBag | null): AdimEylemTanimi {

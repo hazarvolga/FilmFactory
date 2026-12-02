@@ -17,7 +17,7 @@ function hazirlikDurumu(adim: Adim13, alt: SayfaAdim[], ud: UretimDurum | null):
   const yapilan = alt.filter((a) => a.durum === 'yapildi');
   if (adim.id === 'sureklilik' && yapilan.some((a) => a.id === 'gorsel_kimlik')) return durumYap('kilitli', 'kilitli');
   if (yapilan.length === alt.length) {
-    if (adim.id === 'look' && ud?.look_dna?.kilitli === true) return durumYap('kilitli', 'kilitli', 'Look DNA kilitli');
+    if (adim.id === 'senaryo' && ud?.look_dna?.kilitli === true) return durumYap('kilitli', 'kilitli', 'Look DNA kilitli');
     return durumYap('onayli', alt.some((a) => a.onay === true || a.id === 'senaryo') ? 'onaylı' : 'tamam');
   }
   // Kısmi tamamlanma yalnız Senaryo ve Süreklilik'te öneridir: taslak alt adımı yapıldı, sonrası değil (spec §12).

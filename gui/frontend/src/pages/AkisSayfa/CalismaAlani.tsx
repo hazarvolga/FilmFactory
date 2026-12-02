@@ -4,7 +4,8 @@ import type { UretimDurum } from '../../lib/uretimDurum';
 import type { ProjectState, TelemetryData } from '../../types';
 import type { BirlesikAdim } from './adimModeli';
 import { altEtiketi } from './onUcAdim/adim13';
-import { BOLGE_ALTI, MUZIK_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
+import { BOLGE_ALTI, LOOK_ALTLARI, LOOK_ILK_ALT, lookSekmesi, MUZIK_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
+import type { AltSekmeItem } from './onUcAdim/AltSekmeler';
 import type { AdimDurumu } from './onUcAdim/durumTipleri';
 import type { Hedefler13 } from './onUcAdim/hedefler13';
 import { HazirlikOrta } from './onUcAdim/HazirlikOrta';
@@ -89,14 +90,19 @@ function araOnayAlti(adimAltlari: ReadonlyArray<string>, alt: string | null, bul
   return i >= 0 && j > i && bul('sahneler')?.durum !== 'yapildi' ? 'sahneler' : null;
 }
 
-function altSekmeleri(secim: CozulmusSecim, birlesik: ReadonlyArray<BirlesikAdim>) {
+function altSekmeleri(secim: CozulmusSecim, birlesik: ReadonlyArray<BirlesikAdim>): AltSekmeItem[] {
   const ad = (id: string) => altEtiketi(id, birlesik.find((b) => b.id === id)?.ad ?? id);
-  // Senaryo: "Müzik sırası" ilk sekmedir (Anlatım'dan önce); sunucu adımı değildir, varsayılan açılışı değiştirmez.
-  const muzik = secim.adim.id === 'senaryo' ? [{ id: MUZIK_ALTI, ad: 'Müzik sırası' }] : [];
-  const altlar = [...muzik, ...secim.adim.altlar.map((id) => ({ id, ad: ad(id) }))];
-  const sekanslı = secim.adim.sekansAlti ? [...altlar, { id: SEKANS_ALTI, ad: 'Sekanslar' }] : altlar;
+  // Senaryo & Look: solda hikâye (Müzik sırası, Brief, Sinopsis, Senaryo[, Sekanslar]), sağda 5 Look sekmesi.
+  const muzik: AltSekmeItem[] = secim.adim.id === 'senaryo' ? [{ id: MUZIK_ALTI, ad: 'Müzik sırası' }] : [];
+  const lookVar = secim.adim.id === 'senaryo' && secim.adim.altlar.includes('gorsel_kurallar');
+  const temelAltlar = secim.adim.altlar.filter((id) => !(lookVar && id === 'gorsel_kurallar'));
+  const altlar: AltSekmeItem[] = [...muzik, ...temelAltlar.map((id) => ({ id, ad: ad(id) }))];
+  const sekansli: AltSekmeItem[] = secim.adim.sekansAlti ? [...altlar, { id: SEKANS_ALTI, ad: 'Sekanslar' }] : altlar;
+  const looklu: AltSekmeItem[] = lookVar
+    ? [...sekansli, ...LOOK_ALTLARI.map((l, idx) => ({ id: l.id, ad: l.ad, ayirici: idx === 0 }))]
+    : sekansli;
   // Brief'te "Bölge ve lisans" ilk sekmedir (Temel bilgilerden önce); varsayılan açılış yine ilk bitmemiş alt adımdır.
-  return secim.adim.bolgeAlti ? [{ id: BOLGE_ALTI, ad: 'Bölge ve lisans' }, ...sekanslı] : sekanslı;
+  return secim.adim.bolgeAlti ? [{ id: BOLGE_ALTI, ad: 'Bölge ve lisans' }, ...looklu] : looklu;
 }
 
 /**
@@ -109,11 +115,18 @@ export function CalismaAlani(p: Props) {
   const hazirlik: SayfaAdim | null = secim.birlesik?.hazirlik ?? null;
   const bul = (id: string) => p.birlesik.find((b) => b.id === id)?.hazirlik;
   const onay = uretim ? null : onayAlti(secim.adim, bul);
-  const { notRef, kabukRef, odakla } = useOnayOdak(secim.alt, onay?.id ?? null, araOnayAlti(secim.adim.altlar, secim.alt, bul), p.onSec);
+  const onayAltId = onay?.id === 'gorsel_kurallar'
+    ? (lookSekmesi(secim.alt) ? secim.alt : LOOK_ILK_ALT)
+    : (onay?.id ?? null);
+  const { notRef, kabukRef, odakla } = useOnayOdak(secim.alt, onayAltId, araOnayAlti(secim.adim.altlar, secim.alt, bul), p.onSec);
   const devamKaydi = useRef<DevamOncesi | null>(null);
   const tanim = uretim ? null : hazirlikKolonlari(secim.adim, p.birlesik, p.ud, p.projectState, p.hedefler.sonraki);
+  const onayAdimlari = !uretim && secim.adim.id === 'senaryo'
+    ? [bul('gorsel_kurallar'), bul('senaryo')].filter((x): x is SayfaAdim => Boolean(x))
+    : undefined;
   const orta = (
     <HazirlikOrta slug={p.slug} adim13={uretim ? null : secim.adim} alt={secim.alt} adim={uretim ? null : hazirlik}
+      lookSekme={uretim ? null : lookSekmesi(secim.alt)} onayAdimlari={onayAdimlari}
       altlar={altSekmeleri(secim, p.birlesik)} onAltSec={p.onSec} durum={p.durum} ud={p.ud} udHata={p.udHata} onUdYenile={p.onUdYenile}
       simdi={p.hedefler.simdi} onKilitKapat={p.onKilitKapat} notify={p.notify} refreshTick={p.refreshTick}
       onKirli={p.onKirli} onPilotChanged={p.onPilotChanged} onSaved={p.onSaved} onOnaylandi={p.onOnaylandi} onYenile={p.onYenile}

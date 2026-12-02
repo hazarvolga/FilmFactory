@@ -222,8 +222,8 @@ describe('BriefView başlık ve Yaratıcı Ayrıntılar 2 sütunlu düzen', () =
     expect(within(anayasa).getByText('Görsel & Anlatı Anayasası', { selector: '.panel-title span' })).toBeTruthy();
     expect(within(anayasa).queryByText('Kurallar, Ses & Teslimat')).toBeNull();
     expect(screen.getByLabelText('Ton / duygu')).toHaveValue('sakin, sinematik');
-    expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('role', 'combobox');
-    expect(screen.getByLabelText('Kurgu / yönetmen tarzı')).toHaveAttribute('data-value', 'tarkovsky');
+    expect(screen.getByLabelText('Kurgu tarzı')).toHaveAttribute('role', 'combobox');
+    expect(screen.getByLabelText('Kurgu tarzı')).toHaveAttribute('data-value', 'tarkovsky');
     const alanOku = async (label: string) => screen.queryByLabelText(label)
       ?? (await userEvent.click(screen.getByRole('tab', { name: 'Kurallar, Ses & Teslimat' })), screen.getByLabelText(label));
     expect(await alanOku('Referanslar')).toHaveValue('Blade Runner 2049');

@@ -25,7 +25,9 @@ describe('adresHedefi13 + kanonikAdres13 (spec §6.4)', () => {
     ['anlatim', { adim: 'senaryo', alt: 'anlatim' }, 'anlatim'],   // Anlatım, Senaryo'nun ilk alt sekmesidir
     ['sahneler', { adim: 'senaryo', alt: 'sahneler' }, 'sahneler'],
     ['senaryo', { adim: 'senaryo', alt: 'senaryo' }, 'senaryo'],
-    ['gorsel_kurallar', { adim: 'look', alt: 'gorsel_kurallar' }, 'gorsel_kurallar'],
+    ['gorsel_kurallar', { adim: 'senaryo', alt: 'look:anayasa' }, 'look:anayasa'],
+    ['look:anayasa', { adim: 'senaryo', alt: 'look:anayasa' }, 'look:anayasa'],
+    ['look:dna', { adim: 'senaryo', alt: 'look:dna' }, 'look:dna'],
     ['kimlikler', { adim: 'sureklilik', alt: 'kimlikler' }, 'kimlikler'],
     ['gorsel_kimlik', { adim: 'sureklilik', alt: 'gorsel_kimlik' }, 'gorsel_kimlik'],
     ['kapilar', { adim: 'kilit-1', alt: 'kapilar' }, 'kilit-1'],
@@ -39,7 +41,7 @@ describe('adresHedefi13 + kanonikAdres13 (spec §6.4)', () => {
     ['master', { adim: 'master', alt: 'uretim:master' }, 'master'],
     ['lisans', { adim: 'teslim', alt: 'uretim:lisans' }, 'teslim'],
     ['uretim:kurgu', { adim: 'kurgu', alt: 'uretim:kurgu' }, 'kurgu'],
-    ['look', { adim: 'look', alt: 'gorsel_kurallar' }, 'gorsel_kurallar'],
+    ['look', { adim: 'senaryo', alt: 'look:anayasa' }, 'look:anayasa'],
     ['sureklilik', { adim: 'sureklilik', alt: 'kimlikler' }, 'kimlikler'],
     ['animatik', { adim: 'animatik', alt: 'uretim:besteci' }, 'animatik'],
     ['skor', { adim: 'skor', alt: 'uretim:besteci' }, 'skor'],
@@ -48,7 +50,7 @@ describe('adresHedefi13 + kanonikAdres13 (spec §6.4)', () => {
     ['kilit-2', { adim: 'kilit-2', alt: null }, 'kilit-2'],
     ['besteci', { adim: 'animatik', alt: 'uretim:besteci' }, 'animatik'],
     ['brief', { adim: 'senaryo', alt: 'anlatim' }, 'anlatim'],    // eski brief sekmesi şimdiye (anlatım) gider
-    ['mimari', { adim: 'look', alt: 'gorsel_kurallar' }, 'gorsel_kurallar'],
+    ['mimari', { adim: 'senaryo', alt: 'look:anayasa' }, 'look:anayasa'],
   ])('%s', (adres, hedef, kanonik) => {
     const h = coz(adres);
     expect(h).toEqual(hedef);
@@ -75,7 +77,7 @@ describe('adresHedefi13 + kanonikAdres13 (spec §6.4)', () => {
 
   it('adimAnahtari: adımın varsayılan alt sekmeli adresi', () => {
     const { a13 } = kur();
-    expect(a13.map(adimAnahtari)).toEqual(['temel', 'anlatim', 'gorsel_kurallar', 'kimlikler', 'storyboard', 'animatik',
+    expect(a13.map(adimAnahtari)).toEqual(['temel', 'anlatim', 'kimlikler', 'storyboard', 'animatik',
       'kilit-1', 'cekim', 'dailies', 'kurgu', 'kilit-2', 'skor', 'ses', 'master', 'teslim']);
   });
 });

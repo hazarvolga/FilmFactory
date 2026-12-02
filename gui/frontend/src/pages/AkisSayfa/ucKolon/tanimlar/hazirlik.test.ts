@@ -7,26 +7,27 @@ import { hazirlikKolonlari } from './hazirlik';
 type H = Parameters<typeof gercekSayfa>[0];
 const bul = (s: KolonSatiri[], id: string) => s.find((x) => x.id === id);
 
-function kolon(id: string, h: H = {}, ileri: AdimBag | null = { id: 'gorsel_kurallar', ad: '3 Look' }, ud = udYap(), ps: object | null = null) {
+function kolon(id: string, h: H = {}, ileri: AdimBag | null = { id: 'kimlikler', ad: '3 Süreklilik' }, ud = udYap(), ps: object | null = null) {
   const b = birlesik(gercekSayfa(h), evreler());
   const adim = adimlar13(b).find((a) => a.id === id)!;
   return hazirlikKolonlari(adim, b, ud, ps as never, ileri);
 }
 
 describe('hazirlikKolonlari', () => {
-  it('Senaryo onaysız → eylem onay türü "Onaya git → 3 Look" (yazmaz, kapanmaz)', () => {
-    expect(kolon('senaryo').eylem).toEqual({ metin: 'Onaya git → 3 Look', tur: 'onay', hedefId: 'gorsel_kurallar', devreDisi: false, neden: null });
+  it('Senaryo & Look onaysız → eylem onay türü "Onaya git → 3 Süreklilik" (yazmaz, kapanmaz)', () => {
+    expect(kolon('senaryo').eylem).toEqual({ metin: 'Onaya git → 3 Süreklilik', tur: 'onay', hedefId: 'kimlikler', devreDisi: false, neden: null });
   });
 
-  it('Senaryo onaylı → "Devam → 3 Look"', () => {
-    expect(kolon('senaryo', { senaryo: 'yapildi' }).eylem).toMatchObject({ metin: 'Devam → 3 Look', tur: 'devam', hedefId: 'gorsel_kurallar' });
+  it('Senaryo & Look yalnız senaryo onaylı → hâlâ onay gerekli (gorsel_kurallar onaysız); ikisi de onaylı → "Devam → 3 Süreklilik"', () => {
+    expect(kolon('senaryo', { senaryo: 'yapildi' }).eylem).toMatchObject({ metin: 'Onaya git → 3 Süreklilik', tur: 'onay', hedefId: 'kimlikler' });
+    expect(kolon('senaryo', { senaryo: 'yapildi', gorsel_kurallar: 'yapildi' }).eylem).toMatchObject({ metin: 'Devam → 3 Süreklilik', tur: 'devam', hedefId: 'kimlikler' });
   });
 
-  it('Look: kurallar onay gerektiriyor ve onaysız → onay; sağda Look DNA uretim-durum\'dan, yoksa "bilinmiyor"', () => {
-    const t = kolon('look', {}, { id: 'kimlikler', ad: '4 Süreklilik' }, udYap({ look_dna: { var: true, kilitli: true, uyari_sayisi: 0 } }));
-    expect(t.eylem).toMatchObject({ metin: 'Onaya git → 4 Süreklilik', tur: 'onay' });
+  it('Senaryo & Look: sağda Look DNA uretim-durum\'dan, yoksa "bilinmiyor"', () => {
+    const t = kolon('senaryo', {}, { id: 'kimlikler', ad: '3 Süreklilik' }, udYap({ look_dna: { var: true, kilitli: true, uyari_sayisi: 0 } }));
+    expect(t.eylem).toMatchObject({ metin: 'Onaya git → 3 Süreklilik', tur: 'onay' });
     expect(bul(t.sag.satirlar, 'look')).toMatchObject({ deger: 'kilitli', durum: 'ok' });
-    const yok = kolon('look', {}, null, null as never);
+    const yok = kolon('senaryo', {}, null, null as never);
     expect(bul(yok.sag.satirlar, 'look')).toMatchObject({ deger: 'bilinmiyor', durum: 'bilgi' });
   });
 

@@ -57,8 +57,8 @@ describe('Adres → adım seçimi', () => {
   it('eski üretim sekmesi adresi o üretim adımını açar; kanonik olduğu için adres yazılmaz', async () => {
     const { onAdres } = ciz('kurgu');
     await menu();
-    await waitFor(() => expect(seciliAd()).toMatch(/^9 Kurgu/));
-    expect(seciliAdim()).toMatch(/^9 Kurgu/);
+    await waitFor(() => expect(seciliAd()).toMatch(/^8 Kurgu/));
+    expect(seciliAdim()).toMatch(/^8 Kurgu/);
     expect(await screen.findByTestId('arac-KurguView')).toBeInTheDocument();
     expect(onAdres).not.toHaveBeenCalled();
   });
@@ -90,10 +90,10 @@ describe('Adım seçimi → adres', () => {
   it('menüden seçim adresi geçmişe ekleyerek yazar; aynı adres geri gelince ikinci yazım olmaz', async () => {
     const { onAdres, adresle } = ciz('akis2');
     const nav = await menu();
-    await userEvent.click(within(nav).getByRole('button', { name: /^9 Kurgu/ }));
+    await userEvent.click(within(nav).getByRole('button', { name: /^8 Kurgu/ }));
     expect(onAdres).toHaveBeenCalledWith('kurgu', false);
     adresle('kurgu');
-    await adimaGit(/^4 Süreklilik/);
+    await adimaGit(/^3 Süreklilik/);
     expect(onAdres).toHaveBeenLastCalledWith('kimlikler', false);
     expect(onAdres).toHaveBeenCalledTimes(2);
   });
@@ -103,7 +103,7 @@ describe('Adım seçimi → adres', () => {
     await menu();
     adresle('storyboard');
     expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
-    expect(seciliAd()).toMatch(/^5 Storyboard/);
+    expect(seciliAd()).toMatch(/^4 Storyboard/);
     adresle('akis2');
     await waitFor(() => expect(seciliAd()).toMatch(/Ad kurallar/));
   });
@@ -135,7 +135,7 @@ describe('Adım seçimi → adres', () => {
     expect(onAdres).toHaveBeenLastCalledWith('bolge', false);
     expect(screen.getByLabelText('taslak-brief')).toHaveValue('yarım');
     adresle('anlatim');
-    await waitFor(() => expect(seciliAd()).toMatch(/^2 Senaryo · Brief/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^2 Senaryo & Look · Brief/));
     expect(screen.getByLabelText('taslak-brief')).toHaveValue('yarım');
     await adimaGit(/^K1 /);
     expect(onAdres).toHaveBeenLastCalledWith('kilit-1', false);
@@ -174,7 +174,7 @@ describe('Gömülü araçların "Brief\'e / Görsel dünyaya git" istekleri adı
     await waitFor(() => expect(seciliAd()).toMatch(/Ad temel/));
     expect(onAdres).toHaveBeenLastCalledWith('temel', false);
     await userEvent.click(await screen.findByRole('button', { name: 'brief-araci-mimarie-gonder' }));
-    await waitFor(() => expect(seciliAd()).toMatch(/^4 Süreklilik/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^3 Süreklilik/));
     expect(onAdres).toHaveBeenLastCalledWith('kimlikler', false);
   });
 });
@@ -191,7 +191,7 @@ describe('Onay kilidi yalnız görünen formun kirliliğine bakar', () => {
     await menu();
     await userEvent.type(await screen.findByLabelText('taslak-brief'), 'x');
     adresle('gorsel_kurallar');
-    await waitFor(() => expect(seciliAd()).toMatch(/Ad gorsel_kurallar/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^2 Senaryo & Look · Anayasa/));
     expect(screen.getByRole('button', { name: 'Onayla' })).toBeEnabled();
     expect(screen.queryByTestId('onay-kirli')).toBeNull();
   });

@@ -109,8 +109,8 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await screen.findByTestId('pilot');
     await userEvent.click(screen.getByRole('button', { name: 'git-storyboard' }));
     expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
-    expect(seciliAd()).toContain('5 Storyboard');
-    expect(seciliAdim()).toMatch(/^5 Storyboard/);
+    expect(seciliAd()).toContain('4 Storyboard');
+    expect(seciliAdim()).toMatch(/^4 Storyboard/);
     expect(onStage).toHaveBeenLastCalledWith('storyboard', false);
   });
 
@@ -128,7 +128,7 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     ac();
     await screen.findByTestId('pilot');
     await userEvent.click(screen.getByRole('button', { name: 'git-brief' }));
-    await waitFor(() => expect(seciliAd()).toContain('2 Senaryo · Brief'));
+    await waitFor(() => expect(seciliAd()).toContain('2 Senaryo & Look · Brief'));
   });
 
   it('onNavigateStage("brief"): şimdi brief adımıysa o; hepsi yapıldıysa ilk brief adımı', async () => {
@@ -138,7 +138,7 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await screen.findByTestId('pilot');
     await userEvent.click(screen.getByRole('button', { name: 'git-storyboard' }));
     await userEvent.click(screen.getByRole('button', { name: 'git-brief' }));
-    await waitFor(() => expect(seciliAd()).toContain('2 Senaryo · Brief'));
+    await waitFor(() => expect(seciliAd()).toContain('2 Senaryo & Look · Brief'));
     unmount();
     simdi = null;
     durumlar = { temel: 'yapildi', anlatim: 'yapildi', kurallar: 'yapildi', kimlik: 'yapildi' };
@@ -178,7 +178,7 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await new Promise((r) => setTimeout(r, 100));
     expect(sayfaOkumalari(f)).toBe(once + 1);
     dateSpy.mockRestore();
-    expect(seciliAd()).toContain('5 Storyboard');
+    expect(seciliAd()).toContain('4 Storyboard');
   });
 
   it('açılışta ve gezinmede hiçbir yazma isteği gitmez', async () => {
@@ -196,7 +196,7 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     await screen.findByTestId('pilot');
     const eski = pilotProplari[0].onNavigateStage as (s: string) => void;
     await userEvent.click(screen.getByRole('button', { name: 'git-brief' }));
-    await waitFor(() => expect(seciliAd()).toContain('2 Senaryo · Brief'));
+    await waitFor(() => expect(seciliAd()).toContain('2 Senaryo & Look · Brief'));
     expect(new Set(pilotProplari.map((p) => p.onNavigateStage)).size).toBe(1);
     // Veri değişir: anlatim yapıldı, hiçbir brief adımı kalmadı; doğru hedef ilk brief adımı (temel) olur.
     durumlar = { anlatim: 'yapildi' };
@@ -208,15 +208,15 @@ describe('Akış tek sayfa: otomatik pilot çubuğu', () => {
     vi.restoreAllMocks();
   });
 
-  it('onNavigateStage("lisans") 13 Teslim\'i, "besteci" (Storyboard onaylı değil) 6 Animatik\'i seçer; adres kanonik', async () => {
+  it('onNavigateStage("lisans") 12 Teslim\'i, "besteci" (Storyboard onaylı değil) 5 Animatik\'i seçer; adres kanonik', async () => {
     stub();
     ac();
     await screen.findByTestId('pilot');
     await userEvent.click(screen.getByRole('button', { name: 'git-lisans' }));
-    await waitFor(() => expect(seciliAdim()).toMatch(/^13 Teslim/));
+    await waitFor(() => expect(seciliAdim()).toMatch(/^12 Teslim/));
     expect(onStage).toHaveBeenLastCalledWith('teslim', false);
     await userEvent.click(screen.getByRole('button', { name: 'git-besteci' }));
-    await waitFor(() => expect(seciliAdim()).toMatch(/^6 Animatik/));
+    await waitFor(() => expect(seciliAdim()).toMatch(/^5 Animatik/));
     expect(onStage).toHaveBeenLastCalledWith('animatik', false);
   });
 });

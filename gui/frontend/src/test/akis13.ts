@@ -7,12 +7,12 @@ export const seritAl = () => screen.getByRole('navigation', { name: 'Üretim ad�
 
 /** Eski 16 adımın adı → şerit öğesi (+ gerekiyorsa orta kolondaki alt sekme). */
 const YER: Record<string, [RegExp, string?]> = {
-  'Temel bilgiler': [/^1 Başlangıç/, 'Temel bilgiler'], Anlatım: [/^2 Senaryo/, 'Brief'],
-  'Ton ve stil': [/^3 Look/], Sahneler: [/^2 Senaryo/, 'Sahneler'], Senaryo: [/^2 Senaryo/, 'Senaryo'],
-  'Kadro ve mekânlar': [/^4 Süreklilik/, 'Kadro ve mekânlar'], 'Önizleme ve kilit': [/^4 Süreklilik/, 'Önizleme ve kilit'],
-  Kapılar: [/^K1 /], 'Niyet & Storyboard': [/^5 Storyboard/], Animatik: [/^6 Animatik/], Skor: [/^10 Skor/],
-  'Ses & Miks': [/^11 Ses/], Çekim: [/^7 Çekim/], Dailies: [/^8 Dailies/], Kurgu: [/^9 Kurgu/], '4K Master': [/^12 Master/],
-  Lisans: [/^13 Teslim/], 'KİLİT 2': [/^K2 /],
+  'Temel bilgiler': [/^1 Başlangıç/, 'Temel bilgiler'], Anlatım: [/^2 Senaryo & Look/, 'Brief'],
+  'Ton ve stil': [/^2 Senaryo & Look/, 'Anayasa'], Sahneler: [/^2 Senaryo & Look/, 'Sinopsis'], Senaryo: [/^2 Senaryo & Look/, 'Senaryo'],
+  'Kadro ve mekânlar': [/^3 Süreklilik/, 'Kadro ve mekânlar'], 'Önizleme ve kilit': [/^3 Süreklilik/, 'Önizleme ve kilit'],
+  Kapılar: [/^K1 /], 'Niyet & Storyboard': [/^4 Storyboard/], Animatik: [/^5 Animatik/], Skor: [/^9 Skor/],
+  'Ses & Miks': [/^10 Ses/], Çekim: [/^6 Çekim/], Dailies: [/^7 Dailies/], Kurgu: [/^8 Kurgu/], '4K Master': [/^11 Master/],
+  Lisans: [/^12 Teslim/], 'KİLİT 2': [/^K2 /],
 };
 
 /** Şerit öğesini tıklar; daraltılmış fazdaysa önce fazı açar. */

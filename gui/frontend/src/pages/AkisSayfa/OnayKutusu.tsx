@@ -6,6 +6,8 @@ import { akisOnayGeriAl, akisOnayVer, type SayfaAdim } from '../../lib/akisSayfa
 interface Props {
   slug: string;
   adim: SayfaAdim;
+  /** Tek onay kapısı (Senaryo & Look): birden fazla sunucu onay adımını tek tıkla sırayla onaylar. */
+  birlesikAdimlar?: ReadonlyArray<SayfaAdim>;
   /** Şimdiki adım; seçili adım sıradaysa "Önce: ..." nedeninde gösterilir. */
   simdi?: SayfaAdim | null;
   onOnaylandi: () => void;
@@ -35,7 +37,7 @@ function hataMetni(e: unknown, genel = GENEL_HATA): string {
 }
 
 /** Yönetmen kararı kutusu: neyi onayladığınız, görünür not, "not yok" uyarısı; onay yalnız tıklamayla. */
-export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, kirli = false, notRef }: Props) {
+export function OnayKutusu({ slug, adim, birlesikAdimlar, simdi = null, onOnaylandi, onYenile, kirli = false, notRef }: Props) {
   const [not, setNot] = useState('');
   const [calisiyor, setCalisiyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
@@ -43,20 +45,30 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, ki
   const [yeniden, setYeniden] = useState(false);
   const [soru, setSoru] = useState(false);
   const surer = useRef(false);
-  const aciklama = ACIKLAMA[adim.id];
+  const coklu = (birlesikAdimlar?.length ?? 0) > 1 ? birlesikAdimlar! : null;
+  const aciklama = coklu
+    ? 'Ton ve stil ile senaryo tek yönetmen kararı olarak onaylanır; sonradan değişirse onay eskir.'
+    : ACIKLAMA[adim.id];
   if (!aciklama) return null;
-  const sirada = adim.durum === 'sirada' && adim.kilit !== 'acik';
-  const onayli = adim.durum === 'yapildi' && !yeniden;
+  const hedefler = coklu
+    ? (yeniden ? coklu : coklu.filter((a) => a.durum !== 'yapildi' && !(a.durum === 'sirada' && a.kilit !== 'acik')))
+    : [adim];
+  const sirada = coklu
+    ? !coklu.every((a) => a.durum === 'yapildi') && hedefler.length === 0
+    : (adim.durum === 'sirada' && adim.kilit !== 'acik');
+  const onayli = (coklu ? coklu.every((a) => a.durum === 'yapildi') : adim.durum === 'yapildi') && !yeniden;
 
   const onayla = async () => {
     if (surer.current || sirada || kirli) return;
-    if (/şablon/i.test(adim.ozet) && !window.confirm(SABLON_SORUSU)) return;
+    if (hedefler.some((a) => /şablon/i.test(a.ozet)) && !window.confirm(SABLON_SORUSU)) return;
     surer.current = true;
     setCalisiyor(true);
     setHata(null);
     setMesgul(null);
     try {
-      await akisOnayVer(slug, adim.id, not.trim());
+      for (const h of hedefler) {
+        await akisOnayVer(slug, h.id, not.trim());
+      }
       setNot('');
       setYeniden(false);
       onOnaylandi();
@@ -75,7 +87,7 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, ki
     setCalisiyor(true);
     setHata(null);
     try {
-      await akisOnayGeriAl(slug, adim.id);
+      await akisOnayGeriAl(slug, coklu ? 'gorsel_kurallar' : adim.id);
       setSoru(false);
       onOnaylandi();
     } catch (e) {
@@ -86,19 +98,22 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, ki
     }
   };
 
-  const baslik = BASLIK[adim.id] ?? 'Yönetmen kararı';
+  const baslik = coklu ? 'Senaryo & Look onayı' : (BASLIK[adim.id] ?? 'Yönetmen kararı');
+  const ozetMetin = coklu
+    ? coklu.map((a) => `${a.ad}: ${a.durum === 'yapildi' ? 'onaylı' : (a.ozet || a.durum)}`).join(' · ')
+    : (adim.ozet || adim.ad);
   return (
     <section className="akis-onay" aria-label="Yönetmen kararı">
       <div className="akis-onay-ust">
         <h2>{baslik} <span className="akis-onay-rozet">Yönetmen kararı</span></h2>
-        <span className="akis-onay-ozet"><b>Neyi onaylıyorsunuz:</b> {adim.ozet || adim.ad}</span>
+        <span className="akis-onay-ozet"><b>Neyi onaylıyorsunuz:</b> {ozetMetin}</span>
       </div>
       <p className="akis-not akis-onay-aciklama">{aciklama}</p>
       {onayli ? (
         <div className="akis-onay-eylem">
           <p role="status">Onaylandı. Bu karar kayıtlı.</p>
           <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => setYeniden(true)}>Yeniden onayla…</button>
-          {adim.id === 'gorsel_kurallar' && !soru && (
+          {(adim.id === 'gorsel_kurallar' || coklu?.some((a) => a.id === 'gorsel_kurallar')) && !soru && (
             <button type="button" className="akis-dugme akis-dugme-kucuk" onClick={() => setSoru(true)}>Onayı geri al</button>
           )}
           {soru && (<>
@@ -109,7 +124,7 @@ export function OnayKutusu({ slug, adim, simdi = null, onOnaylandi, onYenile, ki
           {hata && <p className="akis-hata" role="alert">{hata}</p>}
         </div>
       ) : (<>
-      {adim.durum === 'yapildi' && <p className="akis-onay-uyari">Yeniden onay önceki notun yerine geçer.</p>}
+      {(coklu ? yeniden : adim.durum === 'yapildi') && <p className="akis-onay-uyari">Yeniden onay önceki notun yerine geçer.</p>}
       <div className="akis-onay-satir">
         <label className="akis-onay-etiket">
           <span className="akis-onay-etiket-ad">Yönetmen notu (isteğe bağlı)</span>

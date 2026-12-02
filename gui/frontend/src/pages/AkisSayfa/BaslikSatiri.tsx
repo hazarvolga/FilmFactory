@@ -2,7 +2,7 @@ import { sayfaDurumEtiketi, type SayfaAdim } from '../../lib/akisSayfa';
 import { profilBul } from '../../lib/lookDna';
 import { adim13Etiketi, altAciklamasi, altEtiketi } from './onUcAdim/adim13';
 import type { MuzikModu } from '../../lib/uretimDurum';
-import { BOLGE_ALTI, MUZIK_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
+import { BOLGE_ALTI, LOOK_ALTLARI, MUZIK_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
 import { MOD_ADI } from './ucKolon/tanimlar/muzikIkiye';
 import { BaslikKilit } from './BaslikKilit';
 import { useBaslikYuvasi } from './baslikYuvasi';
@@ -26,10 +26,10 @@ interface Props {
 
 const BUYUK = (s: string) => (s ? s.charAt(0).toLocaleUpperCase('tr') + s.slice(1) : s);
 
-/** Konum: "adım N/13"; kapıda "kapı"; numarasız (kapsanmayan) adımda yok. */
+/** Konum: "adım N/12"; kapıda "kapı"; numarasız (kapsanmayan) adımda yok. */
 function konum(s: CozulmusSecim): string | null {
   if (s.adim.kapi) return 'kapı';
-  return s.adim.no !== null ? `adım ${s.adim.no}/13` : null;
+  return s.adim.no !== null ? `adım ${s.adim.no}/12` : null;
 }
 
 /**
@@ -42,7 +42,9 @@ export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile
   const h = kapi ? undefined : secim.alt === SEKANS_ALTI ? sekansKaynak ?? undefined : secim.birlesik?.hazirlik;
   const u = secim.birlesik?.uretim;
   const muzik = secim.alt === MUZIK_ALTI;
+  const lookAlt = LOOK_ALTLARI.find((l) => l.id === secim.alt);
   const altAd = secim.alt === BOLGE_ALTI ? 'Bölge ve lisans' : muzik ? 'Müzik sırası' : secim.alt === SEKANS_ALTI ? 'Sekanslar'
+    : lookAlt ? lookAlt.ad
     : h && secim.birlesik?.ad !== secim.adim.ad && secim.birlesik ? altEtiketi(secim.birlesik.id, secim.birlesik.ad) : null;
   const etiket = muzik ? (muzikModu ? MOD_ADI[muzikModu] : 'bilinmiyor')
     : h ? (simdiMi ? 'Şimdi' : sayfaDurumEtiketi(h.durum)) : u ? u.etiket : BUYUK(durum?.etiket ?? '');
@@ -55,7 +57,7 @@ export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile
     : secim.alt === SEKANS_ALTI ? 'Sahneler perdeye göre sekanslara ayrılır; yalnız gösterim, veri yazmaz.'
     : altAciklamasi(secim.alt) ?? (h ? h.aciklama : u ? u.ozet : durum?.neden ?? '');
   const yuva = useBaslikYuvasi();
-  const gorselProfil = secim.adim.id === 'look' ? profilBul(lookProfil) : null;
+  const gorselProfil = secim.adim.id === 'senaryo' ? profilBul(lookProfil) : null;
   return (
     <section className="akis-baslik" data-testid="akis-baslik" aria-live="polite">
       {/* Açıklama satırda yer kaplamaz: adın ipucu, ekran okuyucuya ise görünmez metin olarak verilir. */}

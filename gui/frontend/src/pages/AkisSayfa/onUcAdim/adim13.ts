@@ -3,7 +3,7 @@ import type { BirlesikAdim } from '../adimModeli';
 /** Hazar'ın 13 adım / 4 faz / 2 kilit modeli (spec §6.1). Bugünkü birleşik adımların üstünde saf yeniden gruplama. */
 export type Faz4 = 'gelistirme' | 'on_produksiyon' | 'produksiyon' | 'post';
 export type Adim13Kimlik =
-  | 'brief' | 'senaryo' | 'look' | 'sureklilik' | 'storyboard' | 'animatik' | 'kilit-1'
+  | 'brief' | 'senaryo' | 'sureklilik' | 'storyboard' | 'animatik' | 'kilit-1'
   | 'cekim' | 'dailies' | 'kurgu' | 'kilit-2' | 'skor' | 'ses' | 'master' | 'teslim';
 
 export interface Adim13 {
@@ -28,22 +28,21 @@ export interface Adim13 {
 type Tanim = Omit<Adim13, 'altlar' | 'varsayilanAlt' | 'bolgeAlti' | 'sekansAlti'> & { altAdaylar: string[] };
 
 export const ADIM13_TANIMI: ReadonlyArray<Tanim> = [
-  // Brief: Bölge ve lisans (bolgeAlti, ilk sekme) + Temel bilgiler. Anlatım hikâye zincirinin ilk halkasıdır: Senaryo'da.
+  // Brief: Bölge ve lisans (bolgeAlti, ilk sekme) + Temel bilgiler. Anlatım ve Look tek çalışma masasında: Senaryo & Look.
   { id: 'brief', no: 1, ad: 'Başlangıç', faz: 'gelistirme', kapi: false, altAdaylar: ['temel'] },
-  { id: 'senaryo', no: 2, ad: 'Senaryo', faz: 'gelistirme', kapi: false, altAdaylar: ['anlatim', 'sahneler', 'senaryo'] },
-  { id: 'look', no: 3, ad: 'Look', faz: 'on_produksiyon', kapi: false, altAdaylar: ['gorsel_kurallar'] },
-  { id: 'sureklilik', no: 4, ad: 'Süreklilik', faz: 'on_produksiyon', kapi: false, altAdaylar: ['kimlikler', 'gorsel_kimlik'] },
-  { id: 'storyboard', no: 5, ad: 'Storyboard', faz: 'on_produksiyon', kapi: false, altAdaylar: ['uretim:storyboard'] },
-  { id: 'animatik', no: 6, ad: 'Animatik', faz: 'on_produksiyon', kapi: false, altAdaylar: ['uretim:besteci'] },
+  { id: 'senaryo', no: 2, ad: 'Senaryo & Look', faz: 'gelistirme', kapi: false, altAdaylar: ['anlatim', 'sahneler', 'senaryo', 'gorsel_kurallar'] },
+  { id: 'sureklilik', no: 3, ad: 'Süreklilik', faz: 'on_produksiyon', kapi: false, altAdaylar: ['kimlikler', 'gorsel_kimlik'] },
+  { id: 'storyboard', no: 4, ad: 'Storyboard', faz: 'on_produksiyon', kapi: false, altAdaylar: ['uretim:storyboard'] },
+  { id: 'animatik', no: 5, ad: 'Animatik', faz: 'on_produksiyon', kapi: false, altAdaylar: ['uretim:besteci'] },
   { id: 'kilit-1', no: null, ad: 'Ön prodüksiyon onayı', faz: null, kapi: true, altAdaylar: ['kapilar'] },
-  { id: 'cekim', no: 7, ad: 'Çekim', faz: 'produksiyon', kapi: false, altAdaylar: ['uretim:cekim'] },
-  { id: 'dailies', no: 8, ad: 'Dailies', faz: 'produksiyon', kapi: false, altAdaylar: ['uretim:dailies'] },
-  { id: 'kurgu', no: 9, ad: 'Kurgu', faz: 'produksiyon', kapi: false, altAdaylar: ['uretim:kurgu'] },
+  { id: 'cekim', no: 6, ad: 'Çekim', faz: 'produksiyon', kapi: false, altAdaylar: ['uretim:cekim'] },
+  { id: 'dailies', no: 7, ad: 'Dailies', faz: 'produksiyon', kapi: false, altAdaylar: ['uretim:dailies'] },
+  { id: 'kurgu', no: 8, ad: 'Kurgu', faz: 'produksiyon', kapi: false, altAdaylar: ['uretim:kurgu'] },
   { id: 'kilit-2', no: null, ad: 'Picture lock', faz: null, kapi: true, altAdaylar: [] },
-  { id: 'skor', no: 10, ad: 'Skor', faz: 'post', kapi: false, altAdaylar: ['uretim:besteci'] },
-  { id: 'ses', no: 11, ad: 'Ses & miks', faz: 'post', kapi: false, altAdaylar: ['uretim:ses'] },
-  { id: 'master', no: 12, ad: 'Master', faz: 'post', kapi: false, altAdaylar: ['uretim:master'] },
-  { id: 'teslim', no: 13, ad: 'Teslim', faz: 'post', kapi: false, altAdaylar: ['uretim:lisans'] },
+  { id: 'skor', no: 9, ad: 'Skor', faz: 'post', kapi: false, altAdaylar: ['uretim:besteci'] },
+  { id: 'ses', no: 10, ad: 'Ses & miks', faz: 'post', kapi: false, altAdaylar: ['uretim:ses'] },
+  { id: 'master', no: 11, ad: 'Master', faz: 'post', kapi: false, altAdaylar: ['uretim:master'] },
+  { id: 'teslim', no: 12, ad: 'Teslim', faz: 'post', kapi: false, altAdaylar: ['uretim:lisans'] },
 ];
 
 export const FAZ_ADLARI: Record<Faz4, string> = {

@@ -7,7 +7,7 @@ import { CastGallery } from './cast/CastGallery';
 import { RuleCards } from './cast/RuleCards';
 import { ContinuitySuggest } from './ContinuitySuggest';
 import { LookDnaPanel } from './LookDnaPanel';
-import { LookSekmeleri, useLookSekmesi } from './LookSekmeleri';
+import { LookSekmeleri, useLookSekmesi, type LookSekme } from './LookSekmeleri';
 import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
 import { YanPanelHedefi } from './yanPanelHedefi';
 
@@ -28,6 +28,8 @@ interface Props {
   tonPaneli?: (gorunen: AyrintiGorunen) => ReactNode;
   /** Mekân master 3B seti, kat planı, Poly Haven: Look'ta kendi sekmesinde, kimlik sekmelerinde altta açılır kutu. */
   gelismisPaneli?: ReactNode;
+  /** Dışarıdan yönetilen Look sekmesi (Senaryo & Look üst şeridi): verilince iç LookSekmeleri gizlenir. */
+  lookSekme?: LookSekme | null;
   /** Gömülü kullanım (akış sayfası): tam şerit gizlenir. `sekmeIstegi` kuralsa yalnız kurallar; bir kimlik grubuysa
    * şerit yalnız kimlik gruplarıyla çıkar (adımın hedefi varsayılan, seçim yerel durumda). */
   sekmeKilitli?: boolean;
@@ -48,9 +50,10 @@ const TABS: { id: Tab; label: string }[] = [
 const ENTITY_GROUPS: Tab[] = ['characters', 'locations', 'objects', 'time_of_day'];
 
 /** continuity.json as a cast gallery (cards with previews) plus advanced rules; unknown keys are kept as they are. */
-export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint, sekmeIstegi, tonPaneli, gelismisPaneli, sekmeKilitli = false }: Props) {
+export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBrief, onSave, onReload, aspectHint, sekmeIstegi, tonPaneli, gelismisPaneli, lookSekme: disLookSekme = null, sekmeKilitli = false }: Props) {
   const [autoToken, setAutoToken] = useState(0);
-  const [lookSekme, setLookSekme] = useLookSekmesi(slug);
+  const [yerelLookSekme, setLookSekme] = useLookSekmesi(slug);
+  const lookSekme = disLookSekme ?? yerelLookSekme;
   const lookOnek = useId();
   const yanHedef = useContext(YanPanelHedefi);
   const [userTab, setTab] = useState<Tab | null>(null);
@@ -124,7 +127,7 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
       )}
 
       <div hidden={tab !== 'rules'} className="tab-pane look-pane">
-      <LookSekmeleri secili={lookSekme} onSec={setLookSekme} panelOnek={lookOnek} />
+      {!disLookSekme && <LookSekmeleri secili={lookSekme} onSec={setLookSekme} panelOnek={lookOnek} />}
       {/* Brief'in yaratıcı satırları tek örnektir (iç durum korunur); hangi sütunun görüneceğini sekme seçer. */}
       <div role="tabpanel" id={`${lookOnek}-${lookSekme === 'kurallar' ? 'kurallar' : 'anayasa'}`} hidden={lookSekme !== 'anayasa' && lookSekme !== 'kurallar'}
         aria-labelledby={`${lookOnek}-sekme-${lookSekme === 'kurallar' ? 'kurallar' : 'anayasa'}`}>

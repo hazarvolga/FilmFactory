@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BriefView } from '../../components/BriefView';
+import type { LookSekme } from '../../components/LookSekmeleri';
 import type { SayfaAdim } from '../../lib/akisSayfa';
 import { useDevamKaydi } from './devamKaydi';
 
@@ -31,12 +32,14 @@ interface Props {
   onEtkinKirli?: (kirli: boolean) => void;
   /** Gömülü aracın "Brief'e / Görsel dünyaya git" isteği; akış ilgili adımı seçer. */
   onAracaGit?: (sekme: Sekme) => void;
+  /** Senaryo & Look üst şeridinden seçilen Look alt sekmesi (varsa ContinuityForm iç sekme satırını gizler). */
+  lookSekme?: LookSekme | null;
   onPilotChanged: () => void;
   onSaved: () => void;
 }
 
 type Sekme = Hedef['sekme'];
-type Acilis = { alt: string; hikaye_sekmesi?: string; n: number };
+type Acilis = { alt: string; hikaye_sekmesi?: string; look_sekme?: LookSekme; n: number };
 const SEKMELER: Sekme[] = ['brief', 'mimari'];
 interface Kancalar {
   notify: (m: string) => void; onKirli: (k: boolean) => void; onEtkinKirli?: (k: boolean) => void;
@@ -76,7 +79,7 @@ function useKararliKancalar(props: Kancalar, etkin: Sekme | null) {
  * Adımın gerçek aracı. Brief ve mimari örnekleri ilk ihtiyaçta bağlanır, sonra bağlı kalır
  * (adımlar arası geçişte yazılan metin korunur); etkin olmayan örnek `hidden` + `inert` taşır.
  */
-export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onEtkinKirli, onAracaGit, onPilotChanged, onSaved }: Props) {
+export function AdimIcerigi({ slug, adim, lookSekme = null, notify, refreshTick, onKirli, onEtkinKirli, onAracaGit, onPilotChanged, onSaved }: Props) {
   const hedef = adim ? hedefCozumle(adim.hedef) : null;
   const [baglanan, setBaglanan] = useState<Sekme[]>(hedef ? [hedef.sekme] : []);
   const [n, setN] = useState(1);
@@ -98,7 +101,7 @@ export function AdimIcerigi({ slug, adim, notify, refreshTick, onKirli, onEtkinK
   useEffect(() => { onEtkinKirli?.(etkin ? kirli.current[etkin] : false); }, [etkin]); // eslint-disable-line react-hooks/exhaustive-deps
   // Gizli örnek son `acilis`ını korur; altağacı yer değiştirmez.
   const sonAcilis = useRef<Partial<Record<Sekme, Acilis>>>({});
-  if (hedef) sonAcilis.current[hedef.sekme] = { alt: hedef.alt, hikaye_sekmesi: hedef.hikaye_sekmesi, n };
+  if (hedef) sonAcilis.current[hedef.sekme] = { alt: hedef.alt, hikaye_sekmesi: hedef.hikaye_sekmesi, look_sekme: lookSekme ?? undefined, n };
 
   return (
     <div className="akis-adim-icerigi" hidden={!adim}>

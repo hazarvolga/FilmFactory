@@ -90,12 +90,12 @@ describe('Akış tek sayfa: çöken ekran sayfayı karartmaz', () => {
     stub();
     render(<AkisSayfaGorunumu slug="f" />);
     await menu();
-    await adimaGit(/^9 Kurgu/);
+    await adimaGit(/^8 Kurgu/);
     const uyari = await screen.findByRole('alert');
     expect(uyari).toHaveTextContent('Bu adımın ekranı açılamadı: kurgu patladı');
     expect(within(uyari).queryByRole('link')).toBeNull();
     expect(screen.getByRole('navigation', { name: 'Üretim adımları' })).toBeInTheDocument();
-    await adimaGit(/^5 Storyboard/);
+    await adimaGit(/^4 Storyboard/);
     expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
     expect(screen.queryByText(/Bu adımın ekranı açılamadı/)).toBeNull();
   });

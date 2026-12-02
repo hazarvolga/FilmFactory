@@ -1,3 +1,4 @@
+import type { LookSekme } from '../../../components/LookSekmeleri';
 import { AKIS_VARSAYILAN } from '../../../hooks/useRoute';
 import type { AkisSayfa } from '../../../lib/akisSayfa';
 import { URETIM_SEKMELERI, type BirlesikAdim } from '../adimModeli';
@@ -5,21 +6,33 @@ import { pilotHedefi } from '../pilotYonlendir';
 import { kapsayan, type Adim13 } from './adim13';
 import type { AdimDurumu } from './durumTipleri';
 
-/** Seçim: 13 adımdan biri ve (varsa) orta kolonda açık alt adım. `alt` birleşik kimliktir; Brief bölge sekmesi `bolge`. */
+/** Seçim: adımlardan biri ve (varsa) orta kolonda açık alt adım. `alt` birleşik kimliktir; Brief bölge sekmesi `bolge`. */
 export interface Secim13 { adim: string; alt: string | null }
 
 /** Brief'in "Bölge ve lisans" alt sekmesinin adresi ve alt kimliği (aynı `kapilar` formunu açar). */
 export const BOLGE_ALTI = 'bolge';
 
-/** Senaryo adımının ilk sekmesi "Müzik sırası" (Music-First / Picture-First): sunucuda adımı yok, kendi ucuna yazar. */
+/** Senaryo & Look adımının ilk sekmesi "Müzik sırası" (Music-First / Picture-First): sunucuda adımı yok, kendi ucuna yazar. */
 export const MUZIK_ALTI = 'muzik';
 
-/** Senaryo adımının salt okunur "Sekanslar" alt sekmesinin adresi ve alt kimliği (sunucuda karşılığı yok). */
+/** Senaryo & Look adımının salt okunur "Sekanslar" alt sekmesinin adresi ve alt kimliği (sunucuda karşılığı yok). */
 export const SEKANS_ALTI = 'sekanslar';
+
+/** Senaryo & Look adımında tek şeride yükseltilen 5 Look bölümü (`gorsel_kurallar` adımının alt sekmeleri). */
+export const LOOK_ALTLARI: ReadonlyArray<{ id: string; sekme: LookSekme; ad: string }> = [
+  { id: 'look:anayasa', sekme: 'anayasa', ad: 'Anayasa' },
+  { id: 'look:kurallar', sekme: 'kurallar', ad: 'Kurallar & Ses' },
+  { id: 'look:yasak', sekme: 'yasak', ad: 'Yasaklar' },
+  { id: 'look:cekim', sekme: 'cekim', ad: 'Çekim dili' },
+  { id: 'look:dna', sekme: 'dna', ad: 'Look DNA' },
+];
+export const LOOK_ILK_ALT = LOOK_ALTLARI[0].id;
+export const lookSekmesi = (alt: string | null): LookSekme | null =>
+  LOOK_ALTLARI.find((l) => l.id === alt)?.sekme ?? null;
 
 const VARSAYILAN_ESLERI = new Set([AKIS_VARSAYILAN, 'akis', '']);
 const URETIM = new Set<string>(URETIM_SEKMELERI.map((s) => s.id));
-const ESKI_ADLAR: Record<string, string> = { lisans: 'teslim', look: 'look', sureklilik: 'sureklilik' };
+const ESKI_ADLAR: Record<string, string> = { lisans: 'teslim', sureklilik: 'sureklilik' };
 
 function adimSecimi(a: Adim13 | undefined, alt?: string | null): Secim13 | null {
   if (!a) return null;
@@ -48,6 +61,12 @@ export function adresHedefi13(adres: string, a13: ReadonlyArray<Adim13>, birlesi
   if (adres === BOLGE_ALTI) return bul('brief', a13)?.bolgeAlti ? { adim: 'brief', alt: BOLGE_ALTI } : null;
   if (adres === MUZIK_ALTI) return bul('senaryo', a13) ? { adim: 'senaryo', alt: MUZIK_ALTI } : null;
   if (adres === SEKANS_ALTI) return bul('senaryo', a13)?.sekansAlti ? { adim: 'senaryo', alt: SEKANS_ALTI } : null;
+  if (lookSekmesi(adres) || adres === 'look' || adres === 'gorsel_kurallar') {
+    const sen = bul('senaryo', a13);
+    if (sen && birlesik.some((b) => b.id === 'gorsel_kurallar')) {
+      return { adim: 'senaryo', alt: lookSekmesi(adres) ? adres : LOOK_ILK_ALT };
+    }
+  }
   const hazirlik = birlesik.find((b) => b.id === adres && b.faz === 'hazirlik');
   if (hazirlik) return adimSecimi(kapsayan(adres, a13) ?? undefined, adres);
   const sekme = adres.startsWith('uretim:') ? adres.slice('uretim:'.length) : adres;
@@ -71,7 +90,8 @@ export function kanonikAdres13(h: Secim13 | null): string {
 
 /** Adımın kendi adresi (şerit tıklaması, Geri/Devam): varsayılan alt sekmesiyle. */
 export function adimAnahtari(a: Adim13): string {
-  return kanonikAdres13({ adim: a.id, alt: a.varsayilanAlt });
+  const alt = a.varsayilanAlt === 'gorsel_kurallar' ? LOOK_ILK_ALT : a.varsayilanAlt;
+  return kanonikAdres13({ adim: a.id, alt });
 }
 
 /** Otomatik pilotun eski sekme adı → 13 adım (aynı tablo); `akis`/`akis2` yalnız hazırlık şimdisine gider. */

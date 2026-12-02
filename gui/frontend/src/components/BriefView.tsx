@@ -31,7 +31,7 @@ interface Props {
    */
   onKaydedici?: (kaydet: (() => Promise<boolean>) | null) => void;
   /** Yönlendirici akıştan derin bağlantı: hangi alt sekme açılsın (`n` her istekte artar). */
-  acilis?: { alt: string; hikaye_sekmesi?: string; n: number } | null;
+  acilis?: { alt: string; hikaye_sekmesi?: string; look_sekme?: import('./LookSekmeleri').LookSekme; n: number } | null;
   /** Akış sayfasına gömülü: başlık ve sekme şeritleri gizlenir, yalnız `acilis` ile seçilen bölüm gösterilir; Kaydet kalır. */
   gomulu?: boolean;
 }
@@ -420,7 +420,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
         </div>
         <ContinuityForm slug={slug} text={continuityText} onChange={setContinuityText} notify={notify}
           hasBrief={!!briefMd.trim()} onGoBrief={() => onMode('brief')} onSave={handleSaveContinuity} onReload={reloadContinuity}
-          aspectHint={aspectFromBrief(briefMd) || undefined} sekmeIstegi={acilis ? { tab: acilis.alt, n: acilis.n } : null} sekmeKilitli={gomulu}
+          aspectHint={aspectFromBrief(briefMd) || undefined} sekmeIstegi={acilis ? { tab: acilis.alt, n: acilis.n } : null}
+          lookSekme={acilis?.look_sekme ?? null} sekmeKilitli={gomulu}
           tonPaneli={(g) => briefFormu('ayrinti', false, g)}
           gelismisPaneli={<Blender3DPanel slug={slug} locations={locationIds(continuityText)} notify={notify} />} />
       </div>

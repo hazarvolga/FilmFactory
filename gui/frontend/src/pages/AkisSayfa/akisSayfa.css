@@ -305,7 +305,8 @@
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
   margin: 0 0 12px; border-bottom: 1px solid var(--as-line2);
 }
-.akis-altsekmeler { display: flex; flex-wrap: wrap; gap: 0; }
+.akis-altsekmeler { display: flex; flex-wrap: wrap; gap: 0; align-items: center; }
+.akis-altsekme-ayirici { width: 1px; height: 16px; margin: 0 6px; background: var(--as-border, rgba(255,255,255,0.16)); align-self: center; }
 .akis-altsekmeler-sag { display: flex; align-items: center; gap: 8px; margin-left: auto; padding-bottom: 4px; }
 .akis-altsekme {
   font: inherit; font-size: 14px; color: var(--as-muted); background: transparent; border: 0; border-bottom: 2px solid transparent;

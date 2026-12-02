@@ -1,7 +1,14 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useRef, type KeyboardEvent, type ReactNode } from 'react';
+
+export interface AltSekmeItem {
+  id: string;
+  ad: string;
+  /** True ise bu sekmeden önce ince bir dikey grup ayırıcısı çizilir. */
+  ayirici?: boolean;
+}
 
 interface Props {
-  altlar: ReadonlyArray<{ id: string; ad: string }>;
+  altlar: ReadonlyArray<AltSekmeItem>;
   seciliAlt: string;
   onSec: (altId: string) => void;
   /** Sekmelerin denetlediği panel (orta kolonun aracı). */
@@ -27,8 +34,11 @@ export function AltSekmeler({ altlar, seciliAlt, onSec, panelId, sag }: Props) {
         {altlar.map((a) => {
           const secili = a.id === seciliAlt;
           return (
-            <button key={a.id} type="button" role="tab" className="akis-altsekme" aria-selected={secili} aria-controls={panelId}
-              tabIndex={secili ? 0 : -1} onClick={() => onSec(a.id)}>{a.ad}</button>
+            <Fragment key={a.id}>
+              {a.ayirici && <span className="akis-altsekme-ayirici" aria-hidden="true" />}
+              <button type="button" role="tab" className="akis-altsekme" aria-selected={secili} aria-controls={panelId}
+                tabIndex={secili ? 0 : -1} onClick={() => onSec(a.id)}>{a.ad}</button>
+            </Fragment>
           );
         })}
       </div>
