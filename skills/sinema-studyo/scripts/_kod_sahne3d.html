@@ -296,13 +296,18 @@ function addProceduralProps() {
     sg.strokeStyle = '#181818';
     sg.lineWidth = 14;
     sg.strokeRect(10, 10, 492, 204);
+    const signLines = String(CFG.tabela_metin || 'UYARI\nGIRIS YASAK').split('\n');
+    const signTop = (signLines[0] || 'UYARI').slice(0, 24);
+    const signBot = (signLines[1] || '').slice(0, 24);
     sg.fillStyle = '#141414';
     sg.font = 'bold 54px system-ui, sans-serif';
     sg.textAlign = 'center';
-    sg.fillText('66 YOZGAT', 256, 98);
-    sg.fillStyle = '#8b1616';
-    sg.font = 'bold 46px system-ui, sans-serif';
-    sg.fillText('KARANTİNA', 256, 166);
+    sg.fillText(signTop, 256, signBot ? 98 : 132);
+    if (signBot) {
+      sg.fillStyle = '#8b1616';
+      sg.font = 'bold 46px system-ui, sans-serif';
+      sg.fillText(signBot, 256, 166);
+    }
     const signTex = new THREE.CanvasTexture(sc);
     signTex.colorSpace = THREE.SRGBColorSpace;
 

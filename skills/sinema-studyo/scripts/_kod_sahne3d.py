@@ -291,6 +291,9 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
     if any(k in metin for k in ("karantina", "quarantine", "tabela")):
         prosedurel_proplar.append("karantina_tabelasi")
 
+    s3d = shot.get("sahne3d") if isinstance(shot.get("sahne3d"), dict) else {}
+    tabela_metin = str(s3d.get("tabela_metin") or "").strip()[:80]
+
     cfg = {
         "width": width,
         "height": height,
@@ -311,6 +314,7 @@ def html_uret(shot, film_dir, width, height, fps, renk=None, overlay=False):
         "hareket_mesafe": p["hareket_mesafe"],
         "draco": draco_cozucu() if draco_gerekli else None,
         "baslik": str(shot.get("purpose") or shot.get("id") or "3B Sahne"),
+        "tabela_metin": tabela_metin,
         "prosedurel_proplar": prosedurel_proplar,
         "varliklar": glb_items,
     }

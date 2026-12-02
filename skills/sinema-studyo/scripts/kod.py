@@ -237,6 +237,30 @@ def beats_yukle(film_dir):
     return {"bpm": bpm, "beats": beats}
 
 
+def _veri_coz(shot):
+    """`veri` sablonu icin shot['veri'] listesini normalize eder; yoksa notr ornek metrikler doner."""
+    ham = shot.get("veri") if isinstance(shot, dict) else None
+    cikti = []
+    if isinstance(ham, list):
+        for oge in ham[:8]:
+            if not isinstance(oge, dict):
+                continue
+            etiket = str(oge.get("etiket") or "").strip()[:36]
+            ham_d = oge.get("deger")
+            if not etiket or not isinstance(ham_d, (int, float)) or isinstance(ham_d, bool):
+                continue
+            deger = max(0.0, min(1.0, float(ham_d) / 100.0 if float(ham_d) > 1.0 else float(ham_d)))
+            birim = str(oge.get("birim") or "").strip()[:16]
+            cikti.append({"etiket": etiket, "deger": round(deger, 4), "birim": birim})
+    if cikti:
+        return cikti
+    return [
+        {"etiket": "METRIK 01", "deger": 0.82, "birim": ""},
+        {"etiket": "METRIK 02", "deger": 0.68, "birim": ""},
+        {"etiket": "METRIK 03", "deger": 0.91, "birim": ""},
+    ]
+
+
 def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=False, film_dir=None):
     """Internetsiz, deterministik, capture.mjs sozlesmesine uygun Canvas 2D / Three.js HTML sahnesi uretir."""
     if sablon not in SABLONLAR and sablon != YAZI_SABLON:
@@ -265,6 +289,7 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
         "aciklama": metin["aciklama"],
         "bpm": ritim["bpm"],
         "beats": ritim["beats"],
+        "veri": _veri_coz(shot) if sablon == "veri" else None,
         "yazi": yazi_coz(shot) if sablon == YAZI_SABLON else None,
         "colors": {
             "bg": renk["bg"],
@@ -642,29 +667,41 @@ _HTML_SABLON = """<!doctype html>
     let y = pad + 72 * S;
     for (const l of tLines) { ctx.fillText(l, pad, y); y += 62 * S; }
 
-    // Deterministic metric bars
-    const labels = ['IFC KESIT', 'METRAJ POZ', 'KURAL DENETIM', 'DOGRULAMA'];
-    const targets = [0.94, 0.87, 0.98, 0.91];
+    // Deterministic metric bars (JSON-driven via CFG.veri)
+    const rows = Array.isArray(CFG.veri) && CFG.veri.length
+      ? CFG.veri
+      : [
+          { etiket: 'METRIK 01', deger: 0.82, birim: '' },
+          { etiket: 'METRIK 02', deger: 0.68, birim: '' },
+          { etiket: 'METRIK 03', deger: 0.91, birim: '' },
+        ];
     const barW = W - pad * 2 - 220 * S;
     const baseY = y + 54 * S;
-    for (let idx = 0; idx < labels.length; idx++) {
-      const rowY = baseY + idx * 96 * S;
+    const stepY = Math.min(96, Math.floor(420 / Math.max(1, rows.length))) * S;
+    let peakIdx = 0;
+    for (let i = 1; i < rows.length; i++) {
+      if ((rows[i].deger || 0) > (rows[peakIdx].deger || 0)) peakIdx = i;
+    }
+    for (let idx = 0; idx < rows.length; idx++) {
+      const row = rows[idx];
+      const rowY = baseY + idx * stepY;
       const prog = easeOutCubic(clamp((p - idx * 0.09) / 0.45));
-      const val = targets[idx] * prog;
+      const val = clamp(Number(row.deger) || 0) * prog;
 
       ctx.fillStyle = muted;
       ctx.font = `600 ${Math.round(20 * S)}px ${MONO}`;
-      ctx.fillText(labels[idx], pad, rowY);
+      ctx.fillText(String(row.etiket || ''), pad, rowY);
 
       const bx = pad + 210 * S;
       ctx.fillStyle = hexToRgba(muted, 0.16);
       ctx.fillRect(bx, rowY - 22 * S, barW, 28 * S);
-      ctx.fillStyle = idx === 2 ? accent : hexToRgba(accent, 0.72);
+      ctx.fillStyle = idx === peakIdx ? accent : hexToRgba(accent, 0.72);
       ctx.fillRect(bx, rowY - 22 * S, barW * val, 28 * S);
 
       ctx.fillStyle = fg;
       ctx.font = `700 ${Math.round(20 * S)}px ${MONO}`;
-      ctx.fillText(`${Math.round(val * 100)}%`, bx + barW * val + 14 * S, rowY);
+      const valText = row.birim && prog >= 0.99 ? String(row.birim) : `${Math.round(val * 100)}%`;
+      ctx.fillText(valText, bx + barW * val + 14 * S, rowY);
     }
 
     const capFont = `400 ${Math.round(24 * S)}px ${SANS}`;

@@ -322,3 +322,17 @@ def test_kod_cmd_workers_2d_vs_3d_default_and_verify(tmp_path, capsys):
     rapor2 = json.loads(capsys.readouterr().out)
     k2 = rapor2["planlar"][0]["komut"]
     assert k2[k2.index("--workers") + 1] == "4"
+
+
+def test_veri_sablon_uses_shot_data_without_hardcoded_bim():
+    shot = {
+        "id": "sh01",
+        "duration_s": 3.0,
+        "veri": [
+            {"etiket": "GELIR", "deger": 0.75, "birim": "%75"},
+            {"etiket": "MALIYET", "deger": 0.42},
+        ],
+    }
+    html = kod.html_uret(shot, "Demo", "veri", 1280, 720, 24)
+    assert "GELIR" in html and "MALIYET" in html
+    assert "IFC KESIT" not in html and "METRAJ POZ" not in html

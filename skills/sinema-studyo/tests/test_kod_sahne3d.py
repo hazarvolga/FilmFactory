@@ -221,3 +221,16 @@ def test_yazili_planda_model_yazinin_karsi_tarafina_kayar(tmp_path):
     assert _cfg(kod.html_uret(shot, "demo", "sahne3d", 640, 360, 24, film_dir=tmp_path))["yazi_konum"] is None
     html = s3d.SABLON_HTML.read_text(encoding="utf-8")
     assert "CFG.yazi_konum" in html and "setViewOffset" in html
+
+
+def test_sahne3d_no_hardcoded_yozgat_sign(tmp_path):
+    import _kod_sahne3d
+    html_src = (Path(__file__).resolve().parent.parent / "scripts" / "_kod_sahne3d.html").read_text(encoding="utf-8")
+    assert "YOZGAT" not in html_src
+    film = tmp_path / "f"
+    film.mkdir()
+    html = _kod_sahne3d.html_uret(
+        {"id": "sh01", "duration_s": 2.0, "purpose": "tabela sahnesi", "sahne3d": {"tabela_metin": "BOLGE 07\nKAPALI"}},
+        film, 1280, 720, 24,
+    )
+    assert "BOLGE 07" in html
