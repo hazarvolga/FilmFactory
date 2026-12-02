@@ -20,7 +20,6 @@ import _metin  # noqa: E402  (drawtext/libass gerektirmeyen metin katmani)
 
 import _ortak  # noqa: E402
 _REC709 = _ortak.REC709_ETIKET
-_HEVC_VUI = _ortak.HEVC_VUI
 
 PRESETS = {
     "youtube_4k":      {"size": "3840x2160", "v": [*_ortak.rec709_h264(16, "fast"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
@@ -31,8 +30,9 @@ PRESETS = {
     "instagram_reels": {"size": "1080x1920", "v": [*_ortak.rec709_h264(18, "fast"), "-maxrate", "25M", "-bufsize", "50M", "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "256k", "-ar", "48000"], "ext": ".mp4", "max_s": 180},
     "tiktok":          {"size": "1080x1920", "v": [*_ortak.rec709_h264(18, "fast"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "256k", "-ar", "48000"], "ext": ".mp4"},
     "x_twitter":       {"size": "1920x1080", "v": [*_ortak.rec709_h264(19, "fast"), "-maxrate", "25M", "-bufsize", "25M", "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"], "ext": ".mp4", "max_s": 140},
-    "prores_master":   {"size": None, "v": ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", *_REC709], "a": ["-c:a", "pcm_s24le", "-ar", "48000"], "ext": ".mov"},
-    "archive_h265":    {"size": None, "v": _ortak.rec709_hevc10(18, "slow"), "a": ["-c:a", "flac"], "ext": ".mkv"},
+    "prores_master":    {"size": None, "v": ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", *_REC709], "a": ["-c:a", "pcm_s24le", "-ar", "48000"], "ext": ".mov"},
+    "prores_master_hw": {"size": None, "v": _ortak.rec709_prores_hw(), "a": ["-c:a", "pcm_s24le", "-ar", "48000"], "ext": ".mov"},
+    "archive_h265":     {"size": None, "v": _ortak.rec709_hevc10(18, "slow"), "a": ["-c:a", "flac"], "ext": ".mkv"},
 }
 
 FONTS = ["/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
@@ -91,6 +91,8 @@ def max_tp_hesapla(target_lufs, max_tp=None):
 def _upscale_video(codec):
     if codec == "prores":
         return ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", *_REC709], ["-c:a", "pcm_s24le", "-ar", "48000"]
+    if codec == "prores_hw":
+        return _ortak.rec709_prores_hw(), ["-c:a", "pcm_s24le", "-ar", "48000"]
     if codec == "h264":
         return _ortak.rec709_h264(13), ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"]
     return _ortak.rec709_hevc10(13), ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"]
@@ -196,8 +198,8 @@ def cmd_upscale(a):
         with tempfile.TemporaryDirectory(prefix="upscale_") as tmp:
             src, dst = os.path.join(tmp, "in"), os.path.join(tmp, "out")
             os.makedirs(src); os.makedirs(dst)
-            ff(["ffmpeg", "-v", "error", "-i", a.input, os.path.join(src, "%06d.png")])
-            r = subprocess.run([ikili, "-i", src, "-o", dst, "-n", a.model, "-s", "4", "-f", "png",
+            ff(["ffmpeg", "-v", "error", "-i", a.input, "-compression_level", "1", os.path.join(src, "%06d.png")])
+            r = subprocess.run([ikili, "-i", src, "-o", dst, "-n", a.model, "-s", "4", "-f", "png", "-j", "4:4:4",
                                 *(["-m", modeller] if modeller else [])], capture_output=True, text=True)
             if r.returncode:
                 sys.exit("realesrgan failed: " + r.stderr[-800:])
@@ -282,12 +284,14 @@ def _video_boyut(path):
     return int(v["width"]), int(v["height"])
 
 def _codec_sec(codec, crf_h264=15, preset_h264="medium"):
-    """codec (h264|hevc10|prores) -> (vopt, aopt, pix_fmt). 10-bit masterlari sessizce 8-bit'e dusurmez."""
+    """codec (h264|hevc10|prores|prores_hw) -> (vopt, aopt, pix_fmt). 10-bit masterlari sessizce 8-bit'e dusurmez."""
     if codec == "hevc10":
         return _ortak.rec709_hevc10(13), ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"], "yuv420p10le"
     if codec == "prores":
         return (["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", *_REC709],
                 ["-c:a", "pcm_s24le", "-ar", "48000"], "yuv422p10le")
+    if codec == "prores_hw":
+        return (_ortak.rec709_prores_hw(), ["-c:a", "pcm_s24le", "-ar", "48000"], "p210le")
     return _ortak.rec709_h264(crf_h264, preset_h264), ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"], "yuv420p"
 
 
@@ -426,7 +430,7 @@ def main():
     p = sp.add_parser("upscale"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--size", default="1920x1080")
     p.add_argument("--engine", default="auto", choices=["auto", "optical", "lanczos", "realesrgan", "hybrid"])
     p.add_argument("--model", default=VARSAYILAN_MODEL)
-    p.add_argument("--codec", default="hevc10", choices=["hevc10", "prores", "h264"])
+    p.add_argument("--codec", default="hevc10", choices=["hevc10", "prores", "prores_hw", "h264"])
     p.add_argument("--fit", default="crop", choices=["crop", "pad"])
     p.add_argument("--cas", type=float, default=0.0, help="AMD Contrast Adaptive Sharpen (0.0=kapali, LOOK=0)")
     p.add_argument("--loudnorm", action="store_true", help="sesi -14 LUFS (yayin standardi) duzeyine normalize et")
@@ -434,7 +438,7 @@ def main():
     p = sp.add_parser("interp"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--fps", type=int, default=48)
     p.add_argument("--engine", default="auto", choices=["auto", "rife", "ffmpeg"])
     p.add_argument("--model", default=RIFE_MODEL)
-    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores"])
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores", "prores_hw"])
     for name in ("card", "credits"):
         p = sp.add_parser(name); p.add_argument("-o", required=True); p.add_argument("--size", default="1920x1080"); p.add_argument("--fps", default="24")
         p.add_argument("--font"); p.add_argument("--fontsize", type=int, default=72 if name == "card" else 44)
@@ -445,12 +449,12 @@ def main():
             p.add_argument("--file", required=True)
     p = sp.add_parser("label"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--font")
     p.add_argument("--text", default="Yapay zekâ ile üretilmiştir · AI-generated"); p.add_argument("--seconds", type=float, default=0)
-    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores"])
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores", "prores_hw"])
     p = sp.add_parser("subs"); p.add_argument("input"); p.add_argument("--srt", required=True); p.add_argument("-o", required=True)
     p.add_argument("--burn", action="store_true"); p.add_argument("--lang", default="tur")
-    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores"])
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores", "prores_hw"])
     p = sp.add_parser("join"); p.add_argument("inputs", nargs="+"); p.add_argument("-o", required=True)
-    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores"])
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores", "prores_hw"])
     p = sp.add_parser("export"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--preset", required=True, choices=list(PRESETS))
     p.add_argument("--loudnorm", action="store_true", help="sesi -14 LUFS (yayin standardi) duzeyine normalize et")
     p.add_argument("--target-lufs", type=float, default=-14.0, help="hedef LUFS (--loudnorm ile, varsayilan -14.0)")

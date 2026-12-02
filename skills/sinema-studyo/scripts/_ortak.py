@@ -161,6 +161,11 @@ def rec709_hevc10(crf=13, preset="medium"):
             *HEVC_VUI, *REC709_ETIKET]
 
 
+def rec709_prores_hw():
+    """Apple Silicon donanimsal ProRes 422 HQ (10-bit 4:2:2 p210le, LOOK=0 DaVinci Resolve master)."""
+    return ["-c:v", "prores_videotoolbox", "-profile:v", "hq", "-pix_fmt", "p210le", *REC709_ETIKET]
+
+
 # Keyframe kare boyutlari (16'nin kati; mlx_medya kilit katmaniyla ayni). 21:9 = 2.39:1 Cinemascope (32'nin kati: 1344x576).
 KARE_BOYUT = {"16:9": (1344, 768), "9:16": (768, 1344), "21:9": (1344, 576), "2.39:1": (1344, 576),
               "1:1": (1024, 1024), "4:5": (896, 1120), "4:3": (1024, 768),

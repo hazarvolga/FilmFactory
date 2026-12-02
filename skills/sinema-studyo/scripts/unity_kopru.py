@@ -103,6 +103,8 @@ def _kareleri_paketle(frames_dir, hedef_mp4, fps, codec="h264"):
         vopt = _ortak.rec709_hevc10(crf=13)
     elif codec == "prores":
         vopt = ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", *_ortak.REC709_ETIKET]
+    elif codec == "prores_hw":
+        vopt = _ortak.rec709_prores_hw()
     else:
         vopt = _ortak.rec709_h264(crf=15)
     cmd = [

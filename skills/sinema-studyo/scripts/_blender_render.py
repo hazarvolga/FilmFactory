@@ -89,12 +89,25 @@ def _motor_ayarla(scene, job):
     ornek = int(job.get("samples") or 64)
     if job["engine"] == "CYCLES":
         scene.cycles.samples = ornek
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.adaptive_threshold = 0.02
+        scene.cycles.use_denoising = True
+        try:
+            scene.cycles.denoiser = "OPENIMAGEDENOISE"
+            scene.cycles.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+        except Exception:  # noqa: BLE001
+            pass
+        scene.cycles.max_bounces = 6
+        scene.cycles.diffuse_bounces = 3
+        scene.cycles.glossy_bounces = 3
+        scene.render.use_persistent_data = True
         try:
             tercih = bpy.context.preferences.addons["cycles"].preferences
             tercih.compute_device_type = "METAL"
             tercih.get_devices()
+            metal_var = any(d.type == "METAL" for d in tercih.devices)
             for d in tercih.devices:
-                d.use = True
+                d.use = (d.type == "METAL") if metal_var else True
             scene.cycles.device = "GPU"
         except Exception as exc:  # noqa: BLE001  GPU yoksa CPU ile devam
             print(f"UYARI: Cycles GPU acilamadi ({exc}); CPU kullanilacak")
