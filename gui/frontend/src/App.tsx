@@ -11,10 +11,22 @@ import { ProjelerPage } from './pages/ProjelerPage';
 import type { JobSummary, ProjectSummary, TelemetryData } from './types';
 
 const FilmWorkspace = lazy(() => import('./pages/FilmWorkspace').then((m) => ({ default: m.FilmWorkspace })));
+const AffeXFILMIntro = lazy(() => import('./components/AffeXFILMIntro'));
 
 const SCANNED_KEY = 'ff.kurulum.goruldu';
 const DETAIL_KEY = 'ff.ayrinti';
+const INTRO_SEEN_KEY = 'ff.intro.seen';
 const JOB_POLL_MS = 5000;
+
+function shouldShowIntro(): boolean {
+  try {
+    if (typeof WebGLRenderingContext === 'undefined') return false;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
+    return window.sessionStorage.getItem(INTRO_SEEN_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
 
 function readFlag(key: string): boolean {
   try {
@@ -41,6 +53,11 @@ export default function App() {
   const [tema, setTema] = useState<Tema>(() => okuTema());
   const [jobsOpen, setJobsOpen] = useState(false);
   const [newFilmOpen, setNewFilmOpen] = useState(false);
+  const [introOpen, setIntroOpen] = useState(() => shouldShowIntro());
+  const closeIntro = useCallback(() => {
+    try { window.sessionStorage.setItem(INTRO_SEEN_KEY, '1'); } catch { /* ignore */ }
+    setIntroOpen(false);
+  }, []);
   const [jobDoneTick, setJobDoneTick] = useState(0);
   const prevRunningIds = useRef<Set<string>>(new Set());
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
@@ -153,6 +170,11 @@ export default function App() {
           onCreated={async (slug) => { setNewFilmOpen(false); await loadProjects(); openFilm(slug); }} />
       )}
 
+      {introOpen && (
+        <Suspense fallback={null}>
+          <AffeXFILMIntro onDone={closeIntro} />
+        </Suspense>
+      )}
       <div className="toast-stack" role="status" aria-live="polite">
         {toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}
       </div>
