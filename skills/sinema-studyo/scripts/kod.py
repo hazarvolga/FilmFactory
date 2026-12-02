@@ -229,6 +229,7 @@ def codec_ffmpeg_args(codec: str, girdi, cikti, fps: int = 24) -> list[str]:
     if codec == "prores4444":
         return [
             ffmpeg, "-y", "-framerate", str(int(fps)), "-i", str(girdi),
+            "-vf", f"scale=iw:ih:{_ortak.REC709_DONUSUM},format=yuva444p10le",
             "-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", "yuva444p10le",
             "-vendor", "apl0", *_ortak.REC709_ETIKET,
             str(cikti),
@@ -1163,6 +1164,7 @@ def calistir(argv=None):
                 "--url", str(html_yol),
                 "--video", str(mp4_yol),
                 "--crf", "17",
+                "--maxrate", "0",
                 *ek_bayrak,
             ]
             kayit = {

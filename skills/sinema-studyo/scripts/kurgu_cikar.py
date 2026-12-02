@@ -376,7 +376,8 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
                 f"fps={fps},setsar=1[vb{i}]"
             )
             filtre.append(f"[{ov_idx}:v]setpts=PTS-STARTPTS,scale={W}:{H}:flags=lanczos,format=rgba,setsar=1[vo{i}]")
-            filtre.append(f"[vb{i}][vo{i}]overlay=0:0:eof_action=pass,format={pix},setsar=1{tb_ek}[v{i}]")
+            ov_fmt = ":format=yuv420p10" if is_4k else ":format=yuv420"
+            filtre.append(f"[vb{i}][vo{i}]overlay=0:0:eof_action=pass{ov_fmt},format={pix},setsar=1{tb_ek}[v{i}]")
         else:
             filtre.append(
                 f"[{v_idx}:v]trim=start_frame={bas}:end_frame={son},setpts=PTS-STARTPTS,"

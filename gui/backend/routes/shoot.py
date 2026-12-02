@@ -77,8 +77,16 @@ class VoteRequest(BaseModel):
 
 KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
 KOD_GPU_SABLONLAR = frozenset({"sahne3d", "mimari"})
-# kod render kalite seviyesi -> (yatay, dikey) boyut; film oranindan secilir (mimari three.js master boyutunda render)
+# kod render kalite seviyesi -> oran bazli piksel boyutlari (21:9/2.39:1 dahil, LOOK=0 master uyumlu)
 KOD_SEVIYE = {"1080p": ("1920x1080", "1080x1920"), "1440p": ("2560x1440", "1440x2560"), "4k": ("3840x2160", "2160x3840")}
+KOD_SEVIYE_ORAN = {
+    "21:9":   {"1080p": "1920x804",  "1440p": "2560x1072", "4k": "3840x1608"},
+    "2.39:1": {"1080p": "1920x804",  "1440p": "2560x1072", "4k": "3840x1608"},
+    "1:1":    {"1080p": "1080x1080", "1440p": "1440x1440", "4k": "2160x2160"},
+    "4:5":    {"1080p": "1080x1350", "1440p": "1440x1800", "4k": "2160x2700"},
+    "1.85:1": {"1080p": "1920x1038", "1440p": "2560x1384", "4k": "3840x2076"},
+    "4:3":    {"1080p": "1440x1080", "1440p": "1920x1440", "4k": "2880x2160"},
+}
 PLAN_LIST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.,-]{0,200}$")
 SEED_LIST_RE = re.compile(r"^\d+(?:,\d+){0,15}$")
 SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
@@ -96,12 +104,14 @@ class KodRenderRequest(BaseModel):
 
 
 def _seviye_boyut(slug: str, seviye: str) -> str:
-    """Kalite seviyesini filmin kendi oranina (9:16 dikey ya da yatay) gore piksel boyutuna cevirir."""
+    """Kalite seviyesini filmin kendi oranina (16:9, 9:16, 21:9, 2.39:1, 1:1, 4:5...) gore piksel boyutuna cevirir."""
     sl_path = get_project_dir(slug) / "03_previz" / "shotlist.json"
     sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.exists() else {}
-    dikey = str(sl.get("aspect") or sl.get("aspect_ratio") or "16:9").strip() == "9:16"
+    oran = str(sl.get("aspect") or sl.get("aspect_ratio") or "16:9").strip()
+    if oran in KOD_SEVIYE_ORAN:
+        return KOD_SEVIYE_ORAN[oran][seviye]
     yatay, dik = KOD_SEVIYE[seviye]
-    return dik if dikey else yatay
+    return dik if oran == "9:16" else yatay
 
 
 def _build_kod_argv(slug: str, body: KodRenderRequest) -> list[str]:
