@@ -44,6 +44,10 @@ interface Props {
   /** Anlatım diske yazıldı: üst bileşen türü yeniden okusun. */
   /** Anlatım diske yazıldı; `metin` kaydedilen değerdir (üst bileşen kirli sayımını buna göre tutar). */
   onAnlatimKaydedildi?: (metin: string) => void;
+  /** Brief'in alanlarında kaydedilmemiş değişiklik var (anlatımdan doldurulanları kaydetme satırı için). */
+  briefKirli?: boolean;
+  /** Anlatım bölümünden Brief'i kaydeder (doldurulan alanlar Temel bilgilerde görünür, burada yalnız özetlenir). */
+  onBriefKaydet?: () => void;
   /** false: hikâye kartının Anlatım sekmesi içinde (kart başlığı ve çerçeve yok). */
   chrome?: boolean;
   /** Gösterim bölgesi (ülke kodları, virgülle): Temel bilgiler adımında düzenlenir. Verilmezse alan gösterilmez. */
@@ -120,6 +124,8 @@ export function BriefForm({
   sosyalDurum = '',
   sosyalDurumUyari = false,
   chrome = true,
+  briefKirli = false,
+  onBriefKaydet,
 }: Props) {
   const briefMd = ensureKurguLine(briefMdRaw);
   const [drafting, setDrafting] = useState(false);
@@ -230,7 +236,7 @@ export function BriefForm({
       }
       onChange(serializeBrief(guncel, fills));
       setDrafted(new Set(Object.keys(fills).map(Number)));
-      notify(`${Object.keys(fills).length} alan dolduruldu. Kontrol edip "Brief'i kaydet" deyin; dolu alanlara dokunulmadı.`);
+      notify(`${Object.keys(fills).length} alan dolduruldu; dolu alanlara dokunulmadı.`);
       onDrafted?.();
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Taslak hazırlanamadı');
@@ -390,6 +396,23 @@ export function BriefForm({
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
 
+  // Anlatımdan Brief'in boş alanlarını doldurma: anlatımın yazıldığı yerde (Temel bilgilerden sonra gelir).
+  const dolanlar = rows.filter((x) => drafted.has(x.index)).map((x) => x.label.split('(')[0].trim());
+  const briefBekleyen = !briefKirli ? null : dolanlar.length > 0
+    ? `${dolanlar.length} alan dolduruldu: ${dolanlar.join(', ')}. Kontrol edip Brief'e kaydedin.`
+    : "Brief'te kaydedilmemiş değişiklik var.";
+  const doldurSatiri = anlatim.trim() ? (
+    <div className="actions-row story-actions brief-doldur">
+      <span className="hint" style={{ flex: 1 }} role={briefBekleyen ? 'status' : undefined}>
+        {briefBekleyen ?? "Anlatımınızdan Brief'in yalnız boş alanları doldurulur; dolu alanlara dokunulmaz."}
+      </span>
+      {briefBekleyen && onBriefKaydet && <button type="button" className="btn btn-primary" onClick={onBriefKaydet}>Brief'e kaydet</button>}
+      <button type="button" className="btn" disabled={drafting || chars > MAX_ANLATIM} onClick={draft}>
+        {drafting ? 'Hazırlanıyor...' : "Anlatımdan Brief'in boş alanlarını doldur"}
+      </button>
+    </div>
+  ) : null;
+
   return (
     <div className="brief-form">
       {showAnlatim && (chrome ? (
@@ -412,6 +435,7 @@ export function BriefForm({
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGenis((g) => !g)}>{genis ? 'Küçült' : 'Tamamını göster'}</button>
             )}
           </div>
+          {doldurSatiri}
         </section>
       ) : (
         <div className="anlatim-govde">
@@ -432,6 +456,7 @@ export function BriefForm({
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGenis((g) => !g)}>{genis ? 'Küçült' : 'Tamamını göster'}</button>
             )}
           </div>
+          {doldurSatiri}
         </div>
       ))}
 
@@ -469,14 +494,6 @@ export function BriefForm({
             {byKey.gpu && field(byKey.gpu, true)}
           </div>
           <TempoIpucu sure={byKey.sure?.value ?? ''} plan={planDeger} tur={turSecimi(briefMd)} />
-          {anlatim.trim() && (
-            <div className="actions-row story-actions">
-              <span className="hint" style={{ flex: 1 }}>Anlatımınızdan yalnız boş alanlar doldurulur; yazdığınız metne dokunulmaz.</span>
-              <button type="button" className="btn" disabled={drafting || chars > MAX_ANLATIM} onClick={draft}>
-                {drafting ? 'Hazırlanıyor...' : 'Anlatımdan boşları doldur'}
-              </button>
-            </div>
-          )}
         </section>
       )}
 

@@ -288,14 +288,36 @@ describe('Temel Bilgiler: bölge, rozet, eksikler, doldurma', () => {
     await waitFor(() => expect(document.activeElement?.id).toBe('brief-bolge'));
   });
 
-  it('Anlatımdan boşları doldur yalnız boş alanları doldurur, dolu alana dokunmaz', async () => {
+  it('Temel Bilgilerde "anlatımdan doldur" düğmesi yok (anlatım Hikâye Zinciri\'nde yazılır)', async () => {
+    stub();
+    kur();
+    await temelAc();
+    expect(screen.queryByRole('button', { name: /boş alanlarını doldur|boşları doldur/ })).toBeNull();
+  });
+});
+
+describe('Anlatımdan Brief\'in boş alanlarını doldur (Hikâye Zinciri > Anlatım)', () => {
+  const DOLDUR = "Anlatımdan Brief'in boş alanlarını doldur";
+
+  it('yalnız boş alanları doldurur, dolu alana dokunmaz; dolanları sayar ve "Brief\'e kaydet" ile yazar', async () => {
     const cagrilar = stub({ brief: BRIEF.replace('- GPU bütçesi: 1 saat', '- GPU bütçesi:'), draft: { gpu: '2 saat', amac: 'başka amaç' } });
     kur();
     await temelAc();
-    await userEvent.click(screen.getByRole('button', { name: 'Anlatımdan boşları doldur' }));
-    await waitFor(() => expect(screen.getByRole('textbox', { name: /^GPU bütçesi/ })).toHaveValue('2 saat'));
-    expect(screen.getByRole('textbox', { name: /^Amaç/ })).toHaveValue('Mimari tanıtım filmi');
+    await userEvent.click(screen.getByRole('tab', { name: /Hikâye Zinciri/ }));
+    await userEvent.click(screen.getByRole('button', { name: DOLDUR }));
+    expect(await screen.findByText(/1 alan dolduruldu: GPU bütçesi/)).toBeInTheDocument();
     expect(cagrilar.some((c) => c.method === 'PUT' && /\/brief$/.test(c.url))).toBe(false);
+    await userEvent.click(screen.getByRole('tab', { name: /Temel Bilgiler/ }));
+    expect(screen.getByRole('textbox', { name: /^GPU bütçesi/ })).toHaveValue('2 saat');
+    expect(screen.getByRole('textbox', { name: /^Amaç/ })).toHaveValue('Mimari tanıtım filmi');
+    await userEvent.click(screen.getByRole('tab', { name: /Hikâye Zinciri/ }));
+    expect(screen.getByText("Brief'te kaydedilmemiş değişiklik var.")).toBeInTheDocument(); // sekme dönüşünde de kaydetme yolu durur
+    await userEvent.click(screen.getByRole('button', { name: "Brief'e kaydet" }));
+    await waitFor(() => expect(cagrilar.filter((c) => c.method === 'PUT' && /\/brief$/.test(c.url))).toHaveLength(1));
+    const yazilan = cagrilar.find((c) => c.method === 'PUT' && /\/brief$/.test(c.url))!.body as { brief_md: string };
+    expect(yazilan.brief_md).toContain('- GPU bütçesi: 2 saat');
+    expect(yazilan.brief_md).toContain('- Amaç (bu film ne işe yarayacak): Mimari tanıtım filmi');
+    await waitFor(() => expect(screen.queryByRole('button', { name: "Brief'e kaydet" })).toBeNull());
   });
 });
 

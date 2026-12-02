@@ -296,10 +296,11 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
   const kirliMi = briefDirty || contDirty || anlatimKirli;
   useEffect(() => { onKirli?.(kirliMi); }, [kirliMi]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onKirli?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Devam'ın kaydedicisi: yalnız gömülü brief formunda (Temel, Bölge ve lisans) ve kirliyken; hikâye kendi kaydını taşır.
+  // Devam'ın kaydedicisi: gömülü brief formunda Brief alanları kirliyken.
   const kaydetRef = useRef(handleSaveBrief);
   kaydetRef.current = handleSaveBrief;
-  const devamKaydeder = gomulu && mode === 'brief' && activeTab !== 'hikaye' && briefDirty;
+  // Anlatım sekmesinden doldurulan Brief alanları da Devam'la yazılır (hikâye metinleri kendi kaydını taşır).
+  const devamKaydeder = gomulu && mode === 'brief' && briefDirty;
   useEffect(() => { onKaydedici?.(devamKaydeder ? () => kaydetRef.current() : null); }, [devamKaydeder]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onKaydedici?.(null), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -376,6 +377,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
       savedAnlatim={saved.anlatim}
       section={bolum}
       chrome={chrome}
+      briefKirli={briefDirty}
+      onBriefKaydet={() => { void handleSaveBrief(); }}
       onChange={setBriefMd}
       onAnlatim={setAnlatim}
       notify={notify}
