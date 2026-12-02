@@ -9,6 +9,7 @@ import type { AltSekmeItem } from './onUcAdim/AltSekmeler';
 import type { AdimDurumu } from './onUcAdim/durumTipleri';
 import type { Hedefler13 } from './onUcAdim/hedefler13';
 import { HazirlikOrta } from './onUcAdim/HazirlikOrta';
+import { tumLookOner, type SekmeYuklemeDurum } from './onUcAdim/tumLookOner';
 import { AdimEylemi } from './ucKolon/AdimEylemi';
 import { DevamKaydiBaglami, type DevamOncesi } from './devamKaydi';
 import { KolonListesi } from './ucKolon/KolonListesi';
@@ -90,16 +91,20 @@ function araOnayAlti(adimAltlari: ReadonlyArray<string>, alt: string | null, bul
   return i >= 0 && j > i && bul('sahneler')?.durum !== 'yapildi' ? 'sahneler' : null;
 }
 
-function altSekmeleri(secim: CozulmusSecim, birlesik: ReadonlyArray<BirlesikAdim>): AltSekmeItem[] {
+function altSekmeleri(
+  secim: CozulmusSecim,
+  birlesik: ReadonlyArray<BirlesikAdim>,
+  yukleme: Record<string, SekmeYuklemeDurum> = {},
+): AltSekmeItem[] {
   const ad = (id: string) => altEtiketi(id, birlesik.find((b) => b.id === id)?.ad ?? id);
   // Senaryo & Look: solda hikâye (Müzik sırası, Brief, Sinopsis, Senaryo[, Sekanslar]), sağda 5 Look sekmesi.
   const muzik: AltSekmeItem[] = secim.adim.id === 'senaryo' ? [{ id: MUZIK_ALTI, ad: 'Müzik sırası' }] : [];
   const lookVar = secim.adim.id === 'senaryo' && secim.adim.altlar.includes('gorsel_kurallar');
   const temelAltlar = secim.adim.altlar.filter((id) => !(lookVar && id === 'gorsel_kurallar'));
-  const altlar: AltSekmeItem[] = [...muzik, ...temelAltlar.map((id) => ({ id, ad: ad(id) }))];
+  const altlar: AltSekmeItem[] = [...muzik, ...temelAltlar.map((id) => ({ id, ad: ad(id), yukleme: yukleme[id] }))];
   const sekansli: AltSekmeItem[] = secim.adim.sekansAlti ? [...altlar, { id: SEKANS_ALTI, ad: 'Sekanslar' }] : altlar;
   const looklu: AltSekmeItem[] = lookVar
-    ? [...sekansli, ...LOOK_ALTLARI.map((l, idx) => ({ id: l.id, ad: l.ad, ayirici: idx === 0 }))]
+    ? [...sekansli, ...LOOK_ALTLARI.map((l, idx) => ({ id: l.id, ad: l.ad, ayirici: idx === 0, yukleme: yukleme[l.id] }))]
     : sekansli;
   // Brief'te "Bölge ve lisans" ilk sekmedir (Temel bilgilerden önce); varsayılan açılış yine ilk bitmemiş alt adımdır.
   return secim.adim.bolgeAlti ? [{ id: BOLGE_ALTI, ad: 'Bölge ve lisans' }, ...looklu] : looklu;
@@ -121,13 +126,36 @@ export function CalismaAlani(p: Props) {
   const { notRef, kabukRef, odakla } = useOnayOdak(secim.alt, onayAltId, araOnayAlti(secim.adim.altlar, secim.alt, bul), p.onSec);
   const devamKaydi = useRef<DevamOncesi | null>(null);
   const tanim = uretim ? null : hazirlikKolonlari(secim.adim, p.birlesik, p.ud, p.projectState, p.hedefler.sonraki);
+  const [lookYukleme, setLookYukleme] = useState<Record<string, SekmeYuklemeDurum>>({});
+  const [lookOneriyor, setLookOneriyor] = useState(false);
+  useEffect(() => { setLookYukleme({}); }, [p.slug]);
+  const tumLookBaslat = async () => {
+    if (lookOneriyor) return;
+    setLookOneriyor(true);
+    setLookYukleme({});
+    try {
+      const { dolan, hatalar } = await tumLookOner(p.slug, (g) => setLookYukleme((prev) => ({ ...prev, ...g })));
+      p.onSaved();
+      p.onUdYenile();
+      p.onYenile();
+      if (hatalar.length) p.notify(`Tüm Look önerisi kısmen tamamlandı (${dolan} alan dolduruldu; hata: ${hatalar[0]}).`);
+      else p.notify(dolan > 0 ? `Tüm Look önerileri tamamlandı (${dolan} boş alan dolduruldu). İstediğiniz gibi düzenleyebilirsiniz.` : 'Tüm Look alanları zaten doluydu; mevcut değerlere dokunulmadı.');
+    } finally {
+      setLookOneriyor(false);
+    }
+  };
+  const lookOnerDugme = !uretim && secim.adim.id === 'senaryo' && secim.adim.altlar.includes('gorsel_kurallar') ? (
+    <button type="button" className="btn btn-sm btn-primary" disabled={lookOneriyor} onClick={() => { void tumLookBaslat(); }}>
+      {lookOneriyor ? 'Look öneriliyor…' : "Tüm Look'u Öner"}
+    </button>
+  ) : null;
   const onayAdimlari = !uretim && secim.adim.id === 'senaryo'
     ? [bul('gorsel_kurallar'), bul('senaryo')].filter((x): x is SayfaAdim => Boolean(x))
     : undefined;
   const orta = (
     <HazirlikOrta slug={p.slug} adim13={uretim ? null : secim.adim} alt={secim.alt} adim={uretim ? null : hazirlik}
-      lookSekme={uretim ? null : lookSekmesi(secim.alt)} onayAdimlari={onayAdimlari}
-      altlar={altSekmeleri(secim, p.birlesik)} onAltSec={p.onSec} durum={p.durum} ud={p.ud} udHata={p.udHata} onUdYenile={p.onUdYenile}
+      lookSekme={uretim ? null : lookSekmesi(secim.alt)} onayAdimlari={onayAdimlari} sekmeEkSag={lookOnerDugme}
+      altlar={altSekmeleri(secim, p.birlesik, lookYukleme)} onAltSec={p.onSec} durum={p.durum} ud={p.ud} udHata={p.udHata} onUdYenile={p.onUdYenile}
       simdi={p.hedefler.simdi} onKilitKapat={p.onKilitKapat} notify={p.notify} refreshTick={p.refreshTick}
       onKirli={p.onKirli} onPilotChanged={p.onPilotChanged} onSaved={p.onSaved} onOnaylandi={p.onOnaylandi} onYenile={p.onYenile}
       onAracaGit={p.onAracaGit} notRef={notRef} onDurumOku={p.onDurumOku} />

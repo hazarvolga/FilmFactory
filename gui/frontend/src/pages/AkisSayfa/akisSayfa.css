@@ -315,6 +315,26 @@
 }
 .akis-altsekme:hover { color: var(--as-fg); background: var(--as-hover); }
 .akis-altsekme[aria-selected="true"] { color: var(--as-fg); font-weight: 700; border-bottom-color: var(--as-sel); }
+.akis-altsekme { transition: background-color 0.55s ease, color 0.35s ease, border-color 0.35s ease; border-radius: 6px 6px 0 0; }
+@keyframes akis-sekme-nefes {
+  0%, 100% { background-color: rgba(217, 165, 76, 0.10); }
+  50% { background-color: rgba(217, 165, 76, 0.28); }
+}
+.akis-altsekme.durum-calisiyor {
+  color: #f3d28e;
+  animation: akis-sekme-nefes 1.6s ease-in-out infinite;
+}
+.akis-altsekme.durum-tamam {
+  background-color: rgba(34, 197, 94, 0.16);
+  color: #9be7b5;
+}
+.akis-altsekme.durum-hata {
+  background-color: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .akis-altsekme.durum-calisiyor { animation: none; background-color: rgba(217, 165, 76, 0.22); }
+}
 .akis-muzik-modu { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--as-line); background: var(--as-panel); }
 .akis-muzik-modu legend { padding: 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--as-muted); }
 .akis-muzik-secenek { display: flex; align-items: baseline; gap: 6px; font-size: 13px; flex: 1 1 260px; min-width: 0; }

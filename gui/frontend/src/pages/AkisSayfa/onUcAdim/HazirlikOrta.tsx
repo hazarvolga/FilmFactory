@@ -26,6 +26,8 @@ export interface HazirlikOrtaProps {
   lookSekme?: LookSekme | null;
   /** Senaryo & Look tek onay kapısının kapsadığı sunucu onay adımları (Ton ve stil + Senaryo). */
   onayAdimlari?: ReadonlyArray<SayfaAdim>;
+  /** Alt sekme satırının sağında gösterilen ek eylem (örn. Tüm Look'u Öner). */
+  sekmeEkSag?: import('react').ReactNode;
   altlar: ReadonlyArray<AltSekmeItem>;
   onAltSec: (alt: string) => void;
   durum: AdimDurumu | null;
@@ -79,8 +81,13 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
   const yanOnay = Boolean(p.lookSekme && adim !== null && !bolge && (onayGerekli(adim) || (p.onayAdimlari?.length ?? 0) > 0));
   const altSekmeVar = Boolean(adim13 && p.altlar.length > 1 && p.alt);
   const kilitSekmede = Boolean(altSekmeVar && adim && !bolge && adim.durum === 'sirada' && adim.kilit === 'acik' && !adim.sert_kapi);
-  const sekmeSag = kilitSekmede && adim ? (
-    <KilitKapat key={`k-${adim.id}`} adim={adim} onKapat={p.onKilitKapat} onYenile={p.onYenile} etiket={kapi !== null ? KAPI_KAPAMA : undefined} />
+  const sekmeSag = (kilitSekmede && adim) || p.sekmeEkSag ? (
+    <>
+      {p.sekmeEkSag}
+      {kilitSekmede && adim && (
+        <KilitKapat key={`k-${adim.id}`} adim={adim} onKapat={p.onKilitKapat} onYenile={p.onYenile} etiket={kapi !== null ? KAPI_KAPAMA : undefined} />
+      )}
+    </>
   ) : null;
   const tekOnayAdimlari = adim13?.id === 'senaryo'
     && adim !== null

@@ -5,6 +5,8 @@ export interface AltSekmeItem {
   ad: string;
   /** True ise bu sekmeden önce ince bir dikey grup ayırıcısı çizilir. */
   ayirici?: boolean;
+  /** Canlı toplu öneri durumu: çalışırken nefes alan altın, bitince yumuşak yeşil arka plan. */
+  yukleme?: 'calisiyor' | 'tamam' | 'hata';
 }
 
 interface Props {
@@ -33,10 +35,12 @@ export function AltSekmeler({ altlar, seciliAlt, onSec, panelId, sag }: Props) {
       <div className="akis-altsekmeler" role="tablist" aria-label="Bu adımın bölümleri" ref={kok} onKeyDown={tus}>
         {altlar.map((a) => {
           const secili = a.id === seciliAlt;
+          const sinif = `akis-altsekme${a.yukleme ? ` durum-${a.yukleme}` : ''}`;
           return (
             <Fragment key={a.id}>
               {a.ayirici && <span className="akis-altsekme-ayirici" aria-hidden="true" />}
-              <button type="button" role="tab" className="akis-altsekme" aria-selected={secili} aria-controls={panelId}
+              <button type="button" role="tab" className={sinif} aria-selected={secili} aria-controls={panelId}
+                aria-busy={a.yukleme === 'calisiyor' || undefined}
                 tabIndex={secili ? 0 : -1} onClick={() => onSec(a.id)}>{a.ad}</button>
             </Fragment>
           );
