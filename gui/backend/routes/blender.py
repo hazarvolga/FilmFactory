@@ -244,7 +244,7 @@ async def blender_shoot_start(slug: str, body: BlenderShootRequest) -> dict[str,
     argv, shot_id = _build_blender_argv(slug, body)
 
     # 1) Mandatory confirm_token from dry-run preview
-    dry_run_store.verify_and_consume(body.confirm_token, ["blender", *argv])
+    dry_run_store.verify(body.confirm_token, ["blender", *argv])
 
     # 2) Free MLX-Serve memory and verify 48 GB RAM preflight INSIDE GPU lock
     async def _pre_start() -> None:
@@ -265,6 +265,7 @@ async def blender_shoot_start(slug: str, body: BlenderShootRequest) -> dict[str,
         pre_start=_pre_start,
         wait_timeout_s=20.0,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {
         "ok": True,
         "job_id": job.job_id,

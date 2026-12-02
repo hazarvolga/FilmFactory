@@ -49,3 +49,11 @@ describe('useRoute go', () => {
     expect(result.current[0]).toEqual({ page: 'film', slug: 'f', stage: 'akis2' });
   });
 });
+
+describe('parseHash: bozuk yüzde dizisi', () => {
+  it('#/film/test%ZZ çökmez; çözülemeyen parça olduğu gibi kalır', () => {
+    expect(() => parseHash('#/film/test%ZZ')).not.toThrow();
+    expect(parseHash('#/film/test%ZZ')).toMatchObject({ page: 'film', slug: 'test%ZZ' });
+    expect(parseHash('#/film/a%20b')).toMatchObject({ slug: 'a b' });
+  });
+});

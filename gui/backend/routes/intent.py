@@ -252,8 +252,9 @@ async def generate_end_keyframe(slug: str, shot_id: str, body: EndKeyframeGenera
             raise HTTPException(status_code=409, detail=skill_error(out, err))
         return {"dry_run": True, "stdout": out, "confirm_token": dry_run_store.issue(["gorsel", *argv]),
                 "estimate": f"{aday} bitis karesi adayi; gorsel modeliyle aday basina yaklasik 30-60 sn"}
-    dry_run_store.verify_and_consume(body.confirm_token, ["gorsel", *argv])
+    dry_run_store.verify(body.confirm_token, ["gorsel", *argv])
     job = await runner.start_job("gorsel", argv, label=f"Bitis karesi: {slug} / {shot_id}", slug=slug, is_gpu=True)
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
 

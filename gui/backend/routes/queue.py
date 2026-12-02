@@ -64,6 +64,22 @@ def _validate_queue_path(raw: str, *, require_slug_dir: bool = False) -> None:
         validate_slug(raw)
 
 
+_YOL_BAYRAKLARI = ("-o", "--dosya")
+
+
+def _validate_flag_value(flag: str, val: str) -> None:
+    """Bayrak degerini denetler: yol bayraklari proje klasorunde kalmali; digerlerinde ust dizin/mutlak yol yok."""
+    if not val or "\x00" in val or "\n" in val or "\r" in val:
+        raise HTTPException(status_code=400, detail=f"{flag} bayragi gecersiz bir deger iceriyor.")
+    if flag in _YOL_BAYRAKLARI:
+        if flag == "-o" and not (val.startswith("Filmler/") or Path(val).is_absolute()):
+            raise HTTPException(status_code=400, detail="Cikti yolu Filmler/<slug>/ altinda olmalidir.")
+        _validate_queue_path(val)
+        return
+    if ".." in Path(val).parts or val.startswith("/"):
+        _validate_queue_path(val)
+
+
 def _validate_queue_command(komut: list[str]) -> list[str]:
     if not komut:
         raise HTTPException(status_code=400, detail="Kuyruk komutu bos olamaz.")
@@ -83,9 +99,12 @@ def _validate_queue_command(komut: list[str]) -> list[str]:
         if a in _FORBIDDEN_QUEUE_FLAGS:
             raise HTTPException(status_code=400, detail=f"Kuyrukta yasakli bayrak: {a!r}")
         if a.startswith("-"):
-            flag_name = a.split("=", 1)[0]
+            flag_name, esit, deger = a.partition("=")
             if flag_name not in allowed_flags:
                 raise HTTPException(status_code=400, detail=f"'{sub}' komutu icin izin verilmeyen bayrak: {flag_name!r}")
+            # `--dosya=/etc/x` ve `-o=/tmp/x` bitisik bicimi de ayri argumanla ayni yol denetiminden gecer.
+            if esit:
+                _validate_flag_value(flag_name, deger)
         else:
             if ".." in Path(a).parts or a.startswith("/"):
                 _validate_queue_path(a)
@@ -107,13 +126,10 @@ def _validate_queue_command(komut: list[str]) -> list[str]:
 
     # Validate path-valued flag arguments (e.g. -o, --dosya)
     for i, a in enumerate(args):
-        if a in ("-o", "--dosya"):
+        if a in _YOL_BAYRAKLARI:
             if i + 1 >= len(args):
                 raise HTTPException(status_code=400, detail=f"{a} bayragi bir yol degeri gerektirir.")
-            val = args[i + 1]
-            if a == "-o" and not (val.startswith("Filmler/") or Path(val).is_absolute()):
-                raise HTTPException(status_code=400, detail="Cikti yolu Filmler/<slug>/ altinda olmalidir.")
-            _validate_queue_path(val)
+            _validate_flag_value(a, args[i + 1])
 
     return cleaned
 

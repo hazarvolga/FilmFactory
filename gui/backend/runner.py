@@ -79,11 +79,22 @@ class JobRecord:
             self.logs.append(str(event["line"]))
             if len(self.logs) > 2000:
                 self.logs = self.logs[-1500:]
+        son_olay = event.get("type") in ("done", "error") and "status" in event
         for q in list(self.subscribers):
             try:
                 q.put_nowait(event)
             except asyncio.QueueFull:
-                pass
+                if not son_olay:
+                    continue  # yavas istemci: ara log satiri dusebilir (tam log `job.logs`ta)
+                # Bitis olayi asla dusmez: en eski satiri at, yerine bitisi koy (istemci asili kalmasin).
+                try:
+                    q.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+                try:
+                    q.put_nowait(event)
+                except asyncio.QueueFull:
+                    pass
 
 
 class SinemaRunner:
@@ -150,6 +161,11 @@ class SinemaRunner:
                 _signal_process_group(proc, signal.SIGKILL)
                 await proc.wait()
                 raise HTTPException(status_code=504, detail=f"Komut zaman asimina ugradi: {subcommand}")
+            except asyncio.CancelledError:
+                # Istek iptal edildi (istemci koptu / sunucu kapaniyor): GPU kilidi birakilmadan once alt sureci
+                # durdur; yoksa kilit serbest kalirken sinema.py arka planda calismaya devam eder.
+                _signal_process_group(proc, signal.SIGKILL)
+                raise
             return (
                 proc.returncode or 0,
                 stdout_b.decode("utf-8", errors="replace"),
@@ -228,6 +244,13 @@ class SinemaRunner:
                         job.status = "stopped"
                     else:
                         job.status = "error"
+                except asyncio.CancelledError:
+                    # Gorev iptali (sunucu kapanisi): GPU kilidi finally'de birakilmadan once alt sureci durdur.
+                    if job.proc is not None:
+                        _signal_process_group(job.proc, signal.SIGKILL)
+                    job.status = "stopped"
+                    job.exit_code = 2
+                    raise
                 except Exception as exc:  # noqa: BLE001
                     job.status = "error"
                     job.exit_code = 1

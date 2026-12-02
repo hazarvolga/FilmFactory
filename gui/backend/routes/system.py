@@ -619,6 +619,9 @@ async def list_jobs() -> dict[str, Any]:
     return {"jobs": runner.list_jobs()}
 
 
+_AKIS_BEKLEME_SN = 15.0
+
+
 @router.get("/jobs/{job_id}/stream")
 async def stream_job(job_id: str) -> StreamingResponse:
     job = runner.get_job(job_id)
@@ -634,7 +637,17 @@ async def stream_job(job_id: str) -> StreamingResponse:
         job.subscribers.add(q)
         try:
             while True:
-                ev = await q.get()
+                try:
+                    ev = await asyncio.wait_for(q.get(), timeout=_AKIS_BEKLEME_SN)
+                except TimeoutError:
+                    if job.status != "running":
+                        # Bitis olayi bir sekilde kacirildiysa da istemci asili kalmaz: son durumu bildir.
+                        son = {"type": "done" if job.status in ("done", "stopped") else "error",
+                               "status": job.status, "exit_code": job.exit_code}
+                        yield f"data: {json.dumps(son, ensure_ascii=False)}\n\n"
+                        break
+                    yield ": canli\n\n"  # SSE yorum satiri: baglanti canli kalir
+                    continue
                 yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
                 if ev.get("type") in ("done", "error"):
                     break

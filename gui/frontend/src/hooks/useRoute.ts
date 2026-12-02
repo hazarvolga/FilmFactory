@@ -14,8 +14,17 @@ export interface GitSecenegi {
   yerine?: boolean;
 }
 
+/** Bozuk yüzde dizisi (`%ZZ`) uygulamayı düşürmesin: çözülemeyen parça olduğu gibi kalır. */
+function guvenliCoz(parca: string): string {
+  try {
+    return decodeURIComponent(parca);
+  } catch {
+    return parca;
+  }
+}
+
 export function parseHash(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(guvenliCoz);
   if (parts[0] === 'kurulum') return { page: 'kurulum' };
   if (parts[0] === 'projeler') return { page: 'projeler' };
   if (parts[0] === 'film' && parts[1]) return { page: 'film', slug: parts[1], stage: parts[2] || AKIS_VARSAYILAN };

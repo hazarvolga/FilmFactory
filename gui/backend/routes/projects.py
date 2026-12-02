@@ -184,8 +184,15 @@ async def stream_media(slug: str, rel_path: str, request: Request) -> Response:
         return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
 
     start_s, end_s = m.groups()
-    start = int(start_s) if start_s else 0
-    end = int(end_s) if end_s else size - 1
+    if not start_s and not end_s:
+        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+    if not start_s:
+        # Son-bayt istegi (RFC 9110): `bytes=-500` son 500 bayt demektir.
+        start = max(0, size - int(end_s))
+        end = size - 1
+    else:
+        start = int(start_s)
+        end = int(end_s) if end_s else size - 1
     end = min(end, size - 1)
     if start > end or start >= size:
         raise HTTPException(status_code=416, detail="Gecersiz byte araligi.")

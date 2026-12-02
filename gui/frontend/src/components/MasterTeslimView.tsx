@@ -77,8 +77,9 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
         { value: '3840x2160', label: '4K (3840×2160)' },
       ];
   const resolvedSize = targetSize || data?.default_size || '3840x2160';
-  const shortSide = Math.min(...resolvedSize.split('x').map(Number));
-  const resTag = shortSide >= 2160 ? '4k' : shortSide >= 1440 ? '1440p' : '1080p';
+  // Uzun kenara göre (arka uç `_master_etiket` ile aynı): 3840×1608 (21:9) ve 2160×3840 (dikey) 4K'dır.
+  const longSide = Math.max(...resolvedSize.split('x').map(Number));
+  const resTag = longSide >= 3840 ? '4k' : longSide >= 2560 ? '1440p' : '1080p';
 
   const handleConform = async () => {
     if (!data) return;

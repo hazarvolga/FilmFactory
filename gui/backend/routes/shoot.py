@@ -260,7 +260,7 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
     argv = _build_shoot_argv(slug, body)
 
     # 1) Mandatory confirm_token from Phase 1 dry-run
-    dry_run_store.verify_and_consume(body.confirm_token, ["cekim", *argv])
+    dry_run_store.verify(body.confirm_token, ["cekim", *argv])
 
     # 2) Check Brief + Territory + H3 gates + Approval gates
     state = read_project_state(slug)
@@ -275,7 +275,7 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
     if closed_gates:
         raise HTTPException(
             status_code=403,
-            detail=f"Cekim oncesi onay kapilari kapali: {', '.join(closed_gates)}.",
+            detail=f"Cekim oncesi onay kapilari kapali: {', '.join(str(g.get('ad', g)) for g in closed_gates)}.",
         )
 
     # 3) Auto-unload loaded MLX-Serve models (and optionally quit MLX-Serve.app) + 48 GB RAM pre-flight INSIDE GPU lock
@@ -327,6 +327,7 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
         pre_start=_pre_start,
         wait_timeout_s=20.0,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {
         "ok": True,
         "job_id": job.job_id,

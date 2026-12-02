@@ -132,7 +132,8 @@ async def patch_shot_gate(slug: str, shot_id: str, body: GatePatchRequest) -> di
         res = update_shot_gate(slug, shot_id, keyframe_rel_path=body.keyframe)
     if body.gates is not None:
         await set_keyframe_gate(slug, shot_id, body.gates)
-    return {**res, "storyboard": apply_to_storyboard(slug, read_storyboard(slug), await read_approvals(slug))}
+    # Siralama durumu (can_undo_order) da donsun: GET /storyboard ile ayni sekil.
+    return {**res, "storyboard": await _storyboard(slug)}
 
 
 @router.patch("/projects/{slug}/shots/{shot_id}/meta")
@@ -332,7 +333,7 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
             "seed": eff_seed,
         }
 
-    dry_run_store.verify_and_consume(body.confirm_token, [subcmd, *argv])
+    dry_run_store.verify(body.confirm_token, [subcmd, *argv])
     _ensure_shot_scene_context(slug, body.shot_id)
     started_at = time.time()
 
@@ -359,6 +360,7 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
         is_gpu=True,
         on_finish=_on_done,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream", "seed": eff_seed}
 
 
@@ -416,7 +418,7 @@ async def regional_edit_keyframe(slug: str, body: RegionalEditRequest) -> dict[s
             "confirm_token": token,
         }
 
-    dry_run_store.verify_and_consume(body.confirm_token, ["gorsel", *argv])
+    dry_run_store.verify(body.confirm_token, ["gorsel", *argv])
     archived_rel = archive_keyframe_version(slug, body.source_rel_path)
 
     async def _on_done(exit_code: int) -> None:
@@ -432,6 +434,7 @@ async def regional_edit_keyframe(slug: str, body: RegionalEditRequest) -> dict[s
         is_gpu=True,
         on_finish=_on_done,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {
         "ok": True,
         "archived_rel": archived_rel,

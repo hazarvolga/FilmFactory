@@ -1,0 +1,110 @@
+"""Salt okunur denetimde dogrulanan bulgularin gerileme testleri (P0/P1/P2)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+from gui.backend import guards
+from gui.backend.app import app
+from gui.backend.routes import master as master_route
+from gui.backend.routes import queue as queue_route
+from gui.backend.routes import shoot as shoot_route
+from gui.backend.runner import JobRecord
+
+client = TestClient(app)
+
+
+# ---------------------------------------------------------------- P0-2 kuyruk: bitisik --bayrak=deger
+@pytest.mark.parametrize("komut", [
+    ["bitir", "export", "Filmler/amat/x.mp4", "-o=/etc/passwd"],
+    ["bitir", "export", "Filmler/amat/x.mp4", "-o", "/etc/passwd"],
+    ["besteci", "uret", "amat", "--dosya=/etc/passwd"],
+    ["besteci", "uret", "amat", "--dosya=../../disari.wav"],
+])
+def test_kuyruk_yol_bayragi_bitisik_ve_ayri_bicimde_proje_disina_cikamaz(komut):
+    with pytest.raises(HTTPException) as e:
+        queue_route._validate_queue_command(komut)
+    assert e.value.status_code == 400
+
+
+def test_kuyruk_bitisik_bayrak_proje_icindeyse_gecer():
+    hedef = str(queue_route.FILMLER_DIR / "amat" / "08_teslim" / "y.mp4")
+    kaynak = str(queue_route.FILMLER_DIR / "amat" / "x.mp4")
+    temiz = queue_route._validate_queue_command(["bitir", "export", kaynak, f"-o={hedef}"])
+    assert temiz[-1] == f"-o={hedef}"
+
+
+# ---------------------------------------------------------------- P0-1 + P1-9 cekim: kapali kapi 403, belirtec harcanmaz
+def _film(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, slug: str = "kapi-film") -> str:
+    film = tmp_path / slug
+    (film / "03_previz").mkdir(parents=True)
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({"shots": [{"id": "sc01_sh01"}]}), encoding="utf-8")
+    monkeypatch.setattr(guards, "FILMLER_DIR", tmp_path)
+    return slug
+
+
+def test_cekim_kapisi_kapaliyken_403_doner_ve_onay_belirteci_harcanmaz(tmp_path, monkeypatch):
+    slug = _film(tmp_path, monkeypatch)
+    monkeypatch.setattr(shoot_route, "read_project_state", lambda _s: {"brief_gate_error": "", "h3_gate_error": ""})
+    kapi = shoot_route.SHOOT_GATES[0]
+
+    async def _onaylar(_s):
+        return {"closed_gates": [{"ad": kapi, "sorun": "onay yok"}]}
+
+    monkeypatch.setattr(shoot_route, "read_approvals", _onaylar)
+    body = shoot_route.ShootRequest()
+    argv = shoot_route._build_shoot_argv(slug, body)
+    token = guards.dry_run_store.issue(["cekim", *argv])
+    body = shoot_route.ShootRequest(confirm_token=token)
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(shoot_route.shoot_start(slug, body))
+    assert e.value.status_code == 403 and kapi in e.value.detail
+    guards.dry_run_store.verify(token, ["cekim", *argv])  # hala gecerli: yeniden denemede 428 yok
+
+
+def test_belirtec_verify_harcamaz_consume_harcar():
+    t = guards.dry_run_store.issue(["x", "1"])
+    guards.dry_run_store.verify(t, ["x", "1"])
+    guards.dry_run_store.verify(t, ["x", "1"])
+    guards.dry_run_store.consume(t)
+    with pytest.raises(HTTPException) as e:
+        guards.dry_run_store.verify(t, ["x", "1"])
+    assert e.value.status_code == 428
+
+
+# ---------------------------------------------------------------- P1-11 SSE: bitis olayi kuyruk doluyken dusmez
+def test_kuyruk_doluyken_bitis_olayi_dusmez():
+    job = JobRecord(job_id="j1", subcommand="kurgu", command_label="t", argv=[], is_gpu=False, slug=None)
+    q: asyncio.Queue = asyncio.Queue(maxsize=2)
+    job.subscribers.add(q)
+    for i in range(5):
+        job.emit({"type": "log", "line": f"satir {i}"})
+    job.emit({"type": "done", "status": "done", "exit_code": 0, "line": "[bitti]"})
+    olaylar = [q.get_nowait() for _ in range(q.qsize())]
+    assert olaylar[-1]["type"] == "done"
+
+
+# ---------------------------------------------------------------- P1-12 master etiketi uzun kenara gore
+@pytest.mark.parametrize("boyut,etiket", [("3840x2160", "4k"), ("3840x1608", "4k"), ("2160x3840", "4k"),
+                                          ("2560x1440", "1440p"), ("2560x1072", "1440p"), ("1920x1080", "1080p"),
+                                          ("1080x1920", "1080p")])
+def test_master_etiketi_uzun_kenara_gore(boyut, etiket):
+    assert master_route._master_etiket(boyut) == etiket
+
+
+# ---------------------------------------------------------------- P1-13 Range son-bayt istegi
+def test_range_son_bayt_istegi_son_n_bayti_doner(tmp_path, monkeypatch):
+    slug = _film(tmp_path, monkeypatch, "aralik-film")
+    veri = bytes(range(256)) * 8  # 2048 bayt
+    (tmp_path / slug / "05_kurgu").mkdir()
+    (tmp_path / slug / "05_kurgu" / "v.mp4").write_bytes(veri)
+    r = client.get(f"/api/media/{slug}/05_kurgu/v.mp4", headers={"Range": "bytes=-500"})
+    assert r.status_code == 206, r.text
+    assert r.content == veri[-500:]
+    assert r.headers["content-range"] == f"bytes {len(veri) - 500}-{len(veri) - 1}/{len(veri)}"

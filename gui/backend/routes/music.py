@@ -164,7 +164,7 @@ async def generate_music(slug: str, cue_id: str, body: MusicGenerateRequest) -> 
     if gate_error:
         raise HTTPException(status_code=409, detail=gate_error)
 
-    dry_run_store.verify_and_consume(body.confirm_token, ["besteci", *argv])
+    dry_run_store.verify(body.confirm_token, ["besteci", *argv])
     job = await runner.start_job(
         "besteci",
         argv,
@@ -172,6 +172,7 @@ async def generate_music(slug: str, cue_id: str, body: MusicGenerateRequest) -> 
         slug=slug,
         is_gpu=True,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
 

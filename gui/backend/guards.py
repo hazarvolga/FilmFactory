@@ -306,6 +306,16 @@ class DryRunTokenStore:
         return token
 
     def verify_and_consume(self, token: str | None, argv: list[str]) -> None:
+        self.verify(token, argv)
+        self.consume(token)
+
+    def consume(self, token: str | None) -> None:
+        """Belirteci harcar (is basariyla baslatildiktan sonra cagrilir)."""
+        if token:
+            self._tokens.pop(token, None)
+
+    def verify(self, token: str | None, argv: list[str]) -> None:
+        """Belirteci dogrular ama HARCAMAZ: GPU/RAM kapisi ya da onay kapisi reddederse yeniden deneme 428 almaz."""
         self._prune()
         if not token:
             raise HTTPException(
@@ -331,7 +341,6 @@ class DryRunTokenStore:
                 status_code=428,
                 detail="Secilen parametreler onizleme plani ile uyusmuyor. Plani yeniden hesaplayin.",
             )
-        self._tokens.pop(token, None)
 
 
 def _current_mlx_rss_gb() -> float:

@@ -258,7 +258,9 @@ async def get_master(slug: str) -> dict[str, Any]:
 async def run_master_upscale(slug: str, body: UpscaleRequest) -> dict[str, Any]:
     validate_slug(slug)
     master_info = read_master(slug)
-    target_size = body.size or master_info["default_size"]
+    if body.size and not SIZE_RE.fullmatch(body.size.strip()):
+        raise HTTPException(status_code=422, detail=f"Gecersiz boyut (orn. 3840x2160): {body.size!r}")
+    target_size = (body.size or "").strip() or master_info["default_size"]
     if body.engine not in ("optical", "hybrid", "realesrgan"):
         raise HTTPException(status_code=400, detail="engine optical, hybrid veya realesrgan olmalidir.")
     if body.codec not in ("hevc10", "prores", "h264"):
@@ -286,7 +288,7 @@ async def run_master_upscale(slug: str, body: UpscaleRequest) -> dict[str, Any]:
         token = dry_run_store.issue(["bitir", *argv])
         return {"dry_run": True, "size": target_size, "confirm_token": token}
     if is_gpu:
-        dry_run_store.verify_and_consume(body.confirm_token, ["bitir", *argv])
+        dry_run_store.verify(body.confirm_token, ["bitir", *argv])
 
     job = await runner.start_job(
         "bitir",
@@ -295,12 +297,14 @@ async def run_master_upscale(slug: str, body: UpscaleRequest) -> dict[str, Any]:
         slug=slug,
         is_gpu=is_gpu,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
 
 def _master_etiket(size: str) -> str:
-    kisa = min(int(x) for x in size.split("x"))
-    return "4k" if kisa >= 2160 else "1440p" if kisa >= 1440 else "1080p"
+    """Uzun kenara gore: 3840x1608 (21:9 4K) ve 2160x3840 (dikey 4K) '4k'; 2560x1072 '1440p'; 1920x... '1080p'."""
+    uzun = max(int(x) for x in size.split("x"))
+    return "4k" if uzun >= 3840 else "1440p" if uzun >= 2560 else "1080p"
 
 
 @router.post("/projects/{slug}/master/conform")
