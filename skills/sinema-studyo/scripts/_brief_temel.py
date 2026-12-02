@@ -46,9 +46,14 @@ def _deger(satir):
 
 
 def brief_alan(film, etiket_baslangici):
-    """Etiketi (sade) verilen onekle baslayan ilk '- ' satirinin degeri; satir yoksa None, bos deger ''."""
-    for satir in _oku_satirlar(film):
-        if satir.lstrip().startswith("-") and ":" in satir and _ortak.brief_etiket_sade(satir).startswith(etiket_baslangici):
+    """Etiketi (sade) verilen onekle baslayan (yoksa tam kelime olarak iceren) ilk '- ' satirinin degeri; satir yoksa None."""
+    satirlar = [s for s in _oku_satirlar(film) if s.lstrip().startswith("-") and ":" in s]
+    for satir in satirlar:
+        if _ortak.brief_etiket_sade(satir).startswith(etiket_baslangici):
+            return _deger(satir)
+    desen = re.compile(rf"\b{re.escape(etiket_baslangici)}\b")
+    for satir in satirlar:
+        if desen.search(_ortak.brief_etiket_sade(satir)):
             return _deger(satir)
     return None
 

@@ -201,3 +201,13 @@ def test_tuzak_plan_ice_aktar_taze_zincirde_kaydeder(tmp_path, capsys):
     hikaye.main(["plan-ice-aktar", str(film), "--yaz", "--json"])
     k = hikaye.anlatim_tur_kaydi(film)
     assert k["tur"] == "plan_listesi" and k["otomatik"] is True
+
+
+def test_brief_alan_birlesik_format_ve_sure_etiketini_okur(tmp_path):
+    import _akis
+    md = ("# AMAT\n- **Format & Süre:** 1 dk\n- Platform ve en-boy oranı: Sinema 21:9\n"
+          "- Tür: Fragman\n- Amaç: Sinema fragmanı\n")
+    film = _film(tmp_path, md)
+    assert _brief_temel.brief_alan(film, "sure") == "1 dk"
+    tamam, ozet = _akis._temel(film)
+    assert tamam is True and "1 dk" in ozet and "Eksik:" not in ozet
