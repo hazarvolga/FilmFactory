@@ -341,7 +341,7 @@ def test_cast_gorsel_guards_with_gpu_coordinator(monkeypatch: pytest.MonkeyPatch
 
 def test_runner_eviction_on_finish_logging_and_shutdown(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch):
     r = SinemaRunner()
-    r._recent_ids = type(r._recent_ids)(maxlen=2)
+    r._gecmis_siniri = 2
     monkeypatch.setattr(r, "_validate_subcommand", lambda _s: None)
 
     async def _run() -> None:

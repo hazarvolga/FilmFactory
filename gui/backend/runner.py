@@ -97,12 +97,16 @@ class JobRecord:
                     pass
 
 
+GECMIS_SINIRI = 50  # listede tutulan biten is sayisi; calisan isler bu sinira takilmaz
+
+
 class SinemaRunner:
     """Executes allowlisted sinema.py subcommands inside vendor/videoturko/.venv."""
 
     def __init__(self) -> None:
         self._jobs: dict[str, JobRecord] = {}
-        self._recent_ids: deque[str] = deque(maxlen=50)
+        self._recent_ids: deque[str] = deque()
+        self._gecmis_siniri = GECMIS_SINIRI
 
     @staticmethod
     def _build_env() -> dict[str, str]:
@@ -208,13 +212,7 @@ class SinemaRunner:
                 is_gpu=is_gpu,
                 slug=slug,
             )
-            if self._recent_ids.maxlen is not None and len(self._recent_ids) >= self._recent_ids.maxlen:
-                evicted = self._recent_ids.pop()
-                old_job = self._jobs.get(evicted)
-                if old_job is not None and old_job.status != "running":
-                    self._jobs.pop(evicted, None)
-            self._jobs[job_id] = job
-            self._recent_ids.appendleft(job_id)
+            self._register(job)
 
             async def _runner() -> None:
                 cmd = [str(VENV_PYTHON), str(SINEMA_PY), *full_args]
@@ -303,6 +301,17 @@ class SinemaRunner:
                     pass
             if job.is_gpu:
                 gpu_coordinator.release(job.job_id)
+
+    def _register(self, job: JobRecord) -> None:
+        # Sinir dolunca calismayan en eski kayit cikar; calisan is listeden ve mesguliyet denetiminden dusmez.
+        if len(self._recent_ids) >= self._gecmis_siniri:
+            evicted = next((jid for jid in reversed(self._recent_ids)
+                            if getattr(self._jobs.get(jid), "status", None) != "running"), None)
+            if evicted is not None:
+                self._recent_ids.remove(evicted)
+                self._jobs.pop(evicted, None)
+        self._jobs[job.job_id] = job
+        self._recent_ids.appendleft(job.job_id)
 
     def list_jobs(self) -> list[dict[str, Any]]:
         return [self._jobs[jid].summary() for jid in self._recent_ids if jid in self._jobs]
