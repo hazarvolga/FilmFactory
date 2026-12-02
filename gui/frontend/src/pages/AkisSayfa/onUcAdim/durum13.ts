@@ -8,7 +8,8 @@ import { uretimSinyali } from './uretimSinyali';
 
 export type { AdimDurumu, Durum5 } from './durumTipleri';
 
-const ONERILI = new Set(['senaryo', 'sureklilik']);
+/** Kısmi tamamlanmada "öneri" yalnız Senaryo ve Süreklilik'tedir; taslak çıktısı sayılan alt adım (Anlatım girdi, taslak değil). */
+const ONERI_ALTI: Record<string, string> = { senaryo: 'sahneler', sureklilik: 'kimlikler' };
 
 function hazirlikDurumu(adim: Adim13, alt: SayfaAdim[], ud: UretimDurum | null): AdimDurumu {
   const eski = alt.find((a) => a.durum === 'eskimis');
@@ -19,8 +20,9 @@ function hazirlikDurumu(adim: Adim13, alt: SayfaAdim[], ud: UretimDurum | null):
     if (adim.id === 'look' && ud?.look_dna?.kilitli === true) return durumYap('kilitli', 'kilitli', 'Look DNA kilitli');
     return durumYap('onayli', alt.some((a) => a.onay === true || a.id === 'senaryo') ? 'onaylı' : 'tamam');
   }
-  // Kısmi tamamlanma yalnız Senaryo ve Süreklilik'te öneridir: ilk alt adım yapıldı, ikincisi değil (spec §12).
-  if (ONERILI.has(adim.id) && alt[0]?.durum === 'yapildi') return durumYap('oneri', 'öneri');
+  // Kısmi tamamlanma yalnız Senaryo ve Süreklilik'te öneridir: taslak alt adımı yapıldı, sonrası değil (spec §12).
+  const oneriAlti = ONERI_ALTI[adim.id];
+  if (oneriAlti && yapilan.some((a) => a.id === oneriAlti)) return durumYap('oneri', 'öneri');
   return durumYap('bos', 'boş');
 }
 

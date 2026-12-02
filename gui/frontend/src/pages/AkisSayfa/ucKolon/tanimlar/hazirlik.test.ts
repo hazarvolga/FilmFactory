@@ -30,14 +30,24 @@ describe('hazirlikKolonlari', () => {
     expect(bul(yok.sag.satirlar, 'look')).toMatchObject({ deger: 'bilinmiyor', durum: 'bilgi' });
   });
 
-  it('Brief: sol film künyesi (projectState), sağ anlatım + bölge + müzik modu; Devam', () => {
+  it('Brief: sol film künyesi (projectState), sağ temel + bölge + müzik modu (Anlatım Senaryo\'da); Devam', () => {
     const t = kolon('brief', {}, { id: 'sahneler', ad: '2 Senaryo' }, udYap({ muzik_modu: 'picture_first', muzik_modu_kayitli: true }),
       { title: 'Deniz', aspect: '16:9', fps: 24, territory: ['TR'] });
     expect(bul(t.sol.satirlar, 'baslik')).toMatchObject({ deger: 'Deniz', durum: 'ok' });
     expect(bul(t.sol.satirlar, 'bicim')).toMatchObject({ deger: '16:9 · 24 fps' });
     expect(bul(t.sag.satirlar, 'mod')).toMatchObject({ deger: 'Picture-First' });
-    expect(bul(t.sag.satirlar, 'anlatim')).toBeDefined();
+    expect(bul(t.sag.satirlar, 'temel')).toBeDefined();
+    expect(bul(t.sag.satirlar, 'anlatim')).toBeUndefined();
     expect(t.eylem).toMatchObject({ metin: 'Devam → 2 Senaryo', tur: 'devam' });
+  });
+
+  it('Senaryo: sol Brief (temel + bölge), Anlatım sol kolonda değil (adımın kendi alt sekmesi)', () => {
+    const t = kolon('senaryo', { temel: 'yapildi' }, { id: 'gorsel_kurallar', ad: '3 Look' }, udYap(),
+      { title: 'Deniz', aspect: '16:9', fps: 24, territory: ['TR'] });
+    expect(t.sol.baslik).toBe('Brief');
+    expect(bul(t.sol.satirlar, 'temel')).toMatchObject({ durum: 'ok', adimId: 'temel' });
+    expect(bul(t.sol.satirlar, 'bolge')).toMatchObject({ deger: 'TR' });
+    expect(bul(t.sol.satirlar, 'anlatim')).toBeUndefined();
   });
 
   it('Süreklilik: sol Look onayı ve DNA, sağ kimlikler ve önizleme kilidi; Devam → 5 Storyboard', () => {

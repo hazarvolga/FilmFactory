@@ -1501,13 +1501,13 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     expect(aracProplari.BesteciView.length).toBeGreaterThan(once);
   });
 
-  it.each([['anlatim', 'Anlatım'], ['temel', 'Temel bilgiler']])('"%s" adresi Brief + o alt sekme; adres kanonik (yazılmaz)', async (adres, sekme) => {
+  it.each([['anlatim', '2 Senaryo', 'Anlatım'], ['temel', '1 Brief', 'Temel bilgiler']])('"%s" adresi %s + o alt sekme; adres kanonik (yazılmaz)', async (adres, adim, sekme) => {
     stub();
     const onAdres = vi.fn();
     render(<AkisSayfaGorunumu slug="f" adres={adres} onAdres={onAdres} />);
-    await waitFor(() => expect(seciliAdim()).toMatch(/^1 Brief/));
+    await waitFor(() => expect(seciliAdim()).toMatch(new RegExp(`^${adim}`)));
     expect(screen.getByRole('tab', { name: sekme })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('akis-baslik')).toHaveTextContent(`1 Brief · ${sekme}`);
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent(`${adim} · ${sekme}`);
     expect(onAdres).not.toHaveBeenCalled();
   });
 
@@ -1524,9 +1524,10 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     stub();
     const onAdres = vi.fn();
     render(<AkisSayfaGorunumu slug="f" adres="temel" onAdres={onAdres} />);
-    await screen.findByRole('tab', { name: 'Anlatım' });
-    await userEvent.click(screen.getByRole('tab', { name: 'Anlatım' }));
-    expect(onAdres).toHaveBeenLastCalledWith('anlatim', false);
+    await screen.findByRole('tab', { name: 'Temel bilgiler' });
+    // Brief sekmeleri: Bölge ve lisans önce, sonra Temel bilgiler; Anlatım Brief'te yok (Senaryo'nun ilk sekmesi).
+    expect(within(screen.getByRole('tablist', { name: 'Bu adımın bölümleri' })).getAllByRole('tab').map((t) => t.textContent))
+      .toEqual(['Bölge ve lisans', 'Temel bilgiler']);
     await userEvent.click(screen.getByRole('tab', { name: 'Bölge ve lisans' }));
     expect(onAdres).toHaveBeenLastCalledWith('bolge', false);
     expect(screen.getByTestId('akis-baslik')).toHaveTextContent('1 Brief · Bölge ve lisans');
@@ -1799,14 +1800,14 @@ describe('Anlatım kaydı akış verisini tazeler (hızlı Kaydet + Devam gerile
       });
       render(<AkisSayfaGorunumu slug="f" adres="anlatim" onAdres={vi.fn()} />);
       const alan = await screen.findByPlaceholderText(/Yağmurlu bir sabahı anlatan/);
-      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 1/13');
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 2/13');
       await userEvent.type(alan, 'Liman gecesi, yaşlı bir balıkçı.');
       await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
       await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
       await waitFor(() => expect(sira).toContain('GET akis-sayfa (sonra)'));
       expect(sira.indexOf('GET akis-sayfa (sonra)')).toBeGreaterThan(sira.indexOf('PUT anlatim'));
-      await waitFor(() => expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Yapıldı · adım 1/13'));
-      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('1 Brief · Anlatım');
+      await waitFor(() => expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Yapıldı · adım 2/13'));
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('2 Senaryo · Anlatım');
     } finally {
       vi.useRealTimers();
     }

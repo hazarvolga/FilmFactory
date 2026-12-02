@@ -22,7 +22,7 @@ describe('adresHedefi13 + kanonikAdres13 (spec §6.4)', () => {
   it.each<[string, { adim: string; alt: string | null } | null, string]>([
     ['akis2', null, 'akis2'], ['akis', null, 'akis2'], ['', null, 'akis2'], ['xyz', null, 'akis2'],
     ['temel', { adim: 'brief', alt: 'temel' }, 'temel'],
-    ['anlatim', { adim: 'brief', alt: 'anlatim' }, 'anlatim'],
+    ['anlatim', { adim: 'senaryo', alt: 'anlatim' }, 'anlatim'],   // Anlatım, Senaryo'nun ilk alt sekmesidir
     ['sahneler', { adim: 'senaryo', alt: 'sahneler' }, 'sahneler'],
     ['senaryo', { adim: 'senaryo', alt: 'senaryo' }, 'senaryo'],
     ['gorsel_kurallar', { adim: 'look', alt: 'gorsel_kurallar' }, 'gorsel_kurallar'],
@@ -46,7 +46,7 @@ describe('adresHedefi13 + kanonikAdres13 (spec §6.4)', () => {
     ['kilit-1', { adim: 'kilit-1', alt: 'kapilar' }, 'kilit-1'],
     ['kilit-2', { adim: 'kilit-2', alt: null }, 'kilit-2'],
     ['besteci', { adim: 'animatik', alt: 'uretim:besteci' }, 'animatik'],
-    ['brief', { adim: 'brief', alt: 'anlatim' }, 'anlatim'],
+    ['brief', { adim: 'senaryo', alt: 'anlatim' }, 'anlatim'],    // eski brief sekmesi şimdiye (anlatım) gider
     ['mimari', { adim: 'look', alt: 'gorsel_kurallar' }, 'gorsel_kurallar'],
   ])('%s', (adres, hedef, kanonik) => {
     const h = coz(adres);
@@ -74,7 +74,7 @@ describe('adresHedefi13 + kanonikAdres13 (spec §6.4)', () => {
 
   it('adimAnahtari: adımın varsayılan alt sekmeli adresi', () => {
     const { a13 } = kur();
-    expect(a13.map(adimAnahtari)).toEqual(['anlatim', 'sahneler', 'gorsel_kurallar', 'kimlikler', 'storyboard', 'animatik',
+    expect(a13.map(adimAnahtari)).toEqual(['temel', 'anlatim', 'gorsel_kurallar', 'kimlikler', 'storyboard', 'animatik',
       'kilit-1', 'cekim', 'dailies', 'kurgu', 'kilit-2', 'skor', 'ses', 'master', 'teslim']);
   });
 });
@@ -84,7 +84,7 @@ describe('pilotHedefi13', () => {
     const { pilot } = kur();
     expect(pilot('lisans')).toEqual({ adim: 'teslim', alt: 'uretim:lisans' });
     expect(pilot('besteci')?.adim).toBe('animatik');
-    expect(pilot('akis2')).toEqual({ adim: 'brief', alt: 'anlatim' });
+    expect(pilot('akis2')).toEqual({ adim: 'senaryo', alt: 'anlatim' });
     expect(pilot('yok')).toBeNull();
     expect(kur(gercekSayfa({}, null)).pilot('akis')).toBeNull();
   });
@@ -92,7 +92,7 @@ describe('pilotHedefi13', () => {
 
 describe('ilkAcikAdim13 ve siradakiUretim13 (13 sırası)', () => {
   const HEPSI = gercekSayfa(Object.fromEntries(['temel', 'anlatim', 'gorsel_kurallar', 'sahneler', 'kimlikler', 'senaryo', 'gorsel_kimlik', 'kapilar'].map((k) => [k, 'yapildi'])), null);
-  it('hazırlık şimdisi: kapsayan adım + alt', () => { expect(kur().ilk()).toEqual({ adim: 'brief', alt: 'anlatim' }); });
+  it('hazırlık şimdisi: kapsayan adım + alt', () => { expect(kur().ilk()).toEqual({ adim: 'senaryo', alt: 'anlatim' }); });
   it('şimdi kapilar → kilit-1', () => { expect(kur(gercekSayfa({}, 'kapilar')).ilk()).toEqual({ adim: 'kilit-1', alt: 'kapilar' }); });
   it('rehber bitmiş: storyboard TAMAM + besteci SIRADAKI → Skor', () => {
     expect(kur(HEPSI, { storyboard: 'TAMAM', besteci: 'SIRADAKI' }).ilk()?.adim).toBe('skor');

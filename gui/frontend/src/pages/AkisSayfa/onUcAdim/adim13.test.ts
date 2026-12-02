@@ -17,8 +17,8 @@ describe('adimlar13', () => {
 
   it('alt adımlar spec §6.1 tablosundaki gibidir', () => {
     const alt = (id: string) => a13.find((a) => a.id === id)?.altlar;
-    expect(alt('brief')).toEqual(['temel', 'anlatim']);
-    expect(alt('senaryo')).toEqual(['sahneler', 'senaryo']);
+    expect(alt('brief')).toEqual(['temel']);
+    expect(alt('senaryo')).toEqual(['anlatim', 'sahneler', 'senaryo']);
     expect(alt('look')).toEqual(['gorsel_kurallar']);
     expect(alt('sureklilik')).toEqual(['kimlikler', 'gorsel_kimlik']);
     expect(alt('animatik')).toEqual(['uretim:besteci']);
@@ -50,9 +50,11 @@ describe('adimlar13', () => {
   });
 
   it('varsayılan alt: ilk bitmemiş hazırlık alt adımı, hepsi bittiyse ilki', () => {
-    const l = adimlar13(birlesik(gercekSayfa({ temel: 'yapildi', sahneler: 'yapildi', senaryo: 'yapildi' })));
-    expect(l[0].varsayilanAlt).toBe('anlatim');
-    expect(l[1].varsayilanAlt).toBe('sahneler');
+    const l = adimlar13(birlesik(gercekSayfa({ temel: 'yapildi', anlatim: 'yapildi', senaryo: 'yapildi' })));
+    expect(l[0].varsayilanAlt).toBe('temel');      // Brief'in tek alt adımı bitti: ilki (Bölge ve lisans alt adım değildir)
+    expect(l[1].varsayilanAlt).toBe('sahneler');   // Senaryo: Anlatım bitti, ilk bitmemiş Sinopsis
+    const bos = adimlar13(birlesik(gercekSayfa({ temel: 'yapildi' })));
+    expect(bos[1].varsayilanAlt).toBe('anlatim'); // Anlatım yazılmadıysa Senaryo Anlatım'la açılır
   });
 
   it('alt adımı olmayan hazırlık adımı düşer, kapılar kalır', () => {
@@ -77,7 +79,7 @@ describe('Senaryo adımı: Sinopsis etiketi ve Sekanslar alt sekmesi', () => {
   it('yalnız Senaryo adımında sekansAlti vardır; alt kimlikler (adres) değişmez', () => {
     expect(a13.find((a) => a.id === 'senaryo')?.sekansAlti).toBe(true);
     expect(a13.filter((a) => a.sekansAlti).map((a) => a.id)).toEqual(['senaryo']);
-    expect(a13.find((a) => a.id === 'senaryo')?.altlar).toEqual(['sahneler', 'senaryo']);
+    expect(a13.find((a) => a.id === 'senaryo')?.altlar).toEqual(['anlatim', 'sahneler', 'senaryo']);
   });
 
   it('`sahneler` alt sekmesi ekranda "Sinopsis" olur, başka alt sekme adı değişmez', () => {
@@ -98,6 +100,6 @@ describe('sekansGosterilir: kısa formatta Sekanslar sekmesi yok', () => {
   it('sekans: false ile Senaryo adımında sekansAlti yok; alt adımlar aynı kalır', () => {
     const a = adimlar13(birlesik(gercekSayfa(), evreler()), { sekans: false }).find((x) => x.id === 'senaryo');
     expect(a?.sekansAlti).toBeUndefined();
-    expect(a?.altlar).toEqual(['sahneler', 'senaryo']);
+    expect(a?.altlar).toEqual(['anlatim', 'sahneler', 'senaryo']);
   });
 });

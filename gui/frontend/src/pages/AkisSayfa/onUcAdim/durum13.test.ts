@@ -14,13 +14,13 @@ function durum(id: string, h: H = {}, st: Record<string, string> = {}, ud: Ureti
 
 describe('adimDurumu13 (kural tablosu)', () => {
   it.each<[string, string, H, Record<string, string>, Partial<UretimDurum> | null, string, string]>([
-    ['Brief iki alt yapıldı → tamam', 'brief', { temel: 'yapildi', anlatim: 'yapildi' }, {}, {}, 'onayli', 'tamam'],
-    ['Brief biri yapıldı → boş (öneri yalnız Senaryo ve Süreklilik, spec §12)', 'brief', { temel: 'yapildi' }, {}, {}, 'bos', 'boş'],
-    ['Brief yalnız ikinci (anlatım) yapıldı → boş', 'brief', { anlatim: 'yapildi' }, {}, {}, 'bos', 'boş'],
+    ['Brief temel yapıldı (anlatım da) → tamam', 'brief', { temel: 'yapildi', anlatim: 'yapildi' }, {}, {}, 'onayli', 'tamam'],
+    ['Brief tek alt adımı (temel) yapıldı → tamam (Bölge ve lisans K1 kapısıdır, Anlatım Senaryo\'da)', 'brief', { temel: 'yapildi' }, {}, {}, 'onayli', 'tamam'],
+    ['Senaryo yalnız Anlatım yapıldı → boş (Anlatım girdidir, taslak değil)', 'senaryo', { anlatim: 'yapildi' }, {}, {}, 'bos', 'boş'],
     ['Brief hiçbiri → boş', 'brief', {}, {}, {}, 'bos', 'boş'],
     ['Senaryo: sahneler yapıldı, senaryo sırada → öneri', 'senaryo', { sahneler: 'yapildi' }, {}, {}, 'oneri', 'öneri'],
     ['Senaryo: yalnız ikinci alt (senaryo) yapıldı → boş (ilk alt yapılmadan öneri yok)', 'senaryo', { senaryo: 'yapildi' }, {}, {}, 'bos', 'boş'],
-    ['Senaryo iki alt yapıldı → onaylı', 'senaryo', { sahneler: 'yapildi', senaryo: 'yapildi' }, {}, {}, 'onayli', 'onaylı'],
+    ['Senaryo üç alt (anlatım, sinopsis, senaryo) yapıldı → onaylı', 'senaryo', { anlatim: 'yapildi', sahneler: 'yapildi', senaryo: 'yapildi' }, {}, {}, 'onayli', 'onaylı'],
     ['Senaryo eskimiş alt → eskimiş', 'senaryo', { sahneler: 'eskimis', senaryo: 'yapildi' }, {}, {}, 'eskimis', 'eskimiş'],
     ['Süreklilik: gorsel_kimlik yapıldı → kilitli', 'sureklilik', { gorsel_kimlik: 'yapildi' }, {}, {}, 'kilitli', 'kilitli'],
     ['Süreklilik: yalnız kimlikler → öneri', 'sureklilik', { kimlikler: 'yapildi' }, {}, {}, 'oneri', 'öneri'],

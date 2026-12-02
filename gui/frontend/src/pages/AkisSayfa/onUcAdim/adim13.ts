@@ -28,8 +28,9 @@ export interface Adim13 {
 type Tanim = Omit<Adim13, 'altlar' | 'varsayilanAlt' | 'bolgeAlti' | 'sekansAlti'> & { altAdaylar: string[] };
 
 export const ADIM13_TANIMI: ReadonlyArray<Tanim> = [
-  { id: 'brief', no: 1, ad: 'Brief', faz: 'gelistirme', kapi: false, altAdaylar: ['temel', 'anlatim'] },
-  { id: 'senaryo', no: 2, ad: 'Senaryo', faz: 'gelistirme', kapi: false, altAdaylar: ['sahneler', 'senaryo'] },
+  // Brief: Bölge ve lisans (bolgeAlti, ilk sekme) + Temel bilgiler. Anlatım hikâye zincirinin ilk halkasıdır: Senaryo'da.
+  { id: 'brief', no: 1, ad: 'Brief', faz: 'gelistirme', kapi: false, altAdaylar: ['temel'] },
+  { id: 'senaryo', no: 2, ad: 'Senaryo', faz: 'gelistirme', kapi: false, altAdaylar: ['anlatim', 'sahneler', 'senaryo'] },
   { id: 'look', no: 3, ad: 'Look', faz: 'on_produksiyon', kapi: false, altAdaylar: ['gorsel_kurallar'] },
   { id: 'sureklilik', no: 4, ad: 'Süreklilik', faz: 'on_produksiyon', kapi: false, altAdaylar: ['kimlikler', 'gorsel_kimlik'] },
   { id: 'storyboard', no: 5, ad: 'Storyboard', faz: 'on_produksiyon', kapi: false, altAdaylar: ['uretim:storyboard'] },

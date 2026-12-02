@@ -120,7 +120,7 @@ describe('Adım seçimi → adres', () => {
     expect(baglanma.brief).toBe(1);
   });
 
-  it('alt sekme ve kapı değişimi (Temel → Anlatım → Bölge ve lisans → KİLİT 1 → Temel) gizli brief formunu yeniden bağlamaz', async () => {
+  it('alt sekme ve kapı değişimi (Temel → Bölge ve lisans → Anlatım → KİLİT 1 → Temel) gizli brief formunu yeniden bağlamaz', async () => {
     const kapili = { ...SAYFA, adimlar: [...SAYFA.adimlar, adim('kapilar', 'sirada', 'brief')] };
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
       const govde = String(input).endsWith('/akis-sayfa') ? kapili : {};
@@ -129,10 +129,13 @@ describe('Adım seçimi → adres', () => {
     const { onAdres, adresle } = ciz('temel');
     await menu();
     await userEvent.type(await screen.findByLabelText('taslak-brief'), 'yarım');
-    await userEvent.click(screen.getByRole('tab', { name: 'Ad anlatim' }));
-    expect(onAdres).toHaveBeenLastCalledWith('anlatim', false);
+    // Brief'te "Bölge ve lisans" ilk sekmedir; Anlatım artık Senaryo'nun alt sekmesidir.
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Bölge ve lisans', 'Ad temel']);
     await userEvent.click(screen.getByRole('tab', { name: 'Bölge ve lisans' }));
     expect(onAdres).toHaveBeenLastCalledWith('bolge', false);
+    expect(screen.getByLabelText('taslak-brief')).toHaveValue('yarım');
+    adresle('anlatim');
+    await waitFor(() => expect(seciliAd()).toMatch(/Ad anlatim/));
     expect(screen.getByLabelText('taslak-brief')).toHaveValue('yarım');
     await adimaGit(/^K1 /);
     expect(onAdres).toHaveBeenLastCalledWith('kilit-1', false);

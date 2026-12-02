@@ -75,7 +75,8 @@ function altSekmeleri(secim: CozulmusSecim, birlesik: ReadonlyArray<BirlesikAdim
   const ad = (id: string) => altEtiketi(id, birlesik.find((b) => b.id === id)?.ad ?? id);
   const altlar = secim.adim.altlar.map((id) => ({ id, ad: ad(id) }));
   const sekanslı = secim.adim.sekansAlti ? [...altlar, { id: SEKANS_ALTI, ad: 'Sekanslar' }] : altlar;
-  return secim.adim.bolgeAlti ? [...sekanslı, { id: BOLGE_ALTI, ad: 'Bölge ve lisans' }] : sekanslı;
+  // Brief'te "Bölge ve lisans" ilk sekmedir (Temel bilgilerden önce); varsayılan açılış yine ilk bitmemiş alt adımdır.
+  return secim.adim.bolgeAlti ? [{ id: BOLGE_ALTI, ad: 'Bölge ve lisans' }, ...sekanslı] : sekanslı;
 }
 
 /**
