@@ -6,8 +6,9 @@ import asyncio
 import copy
 import json
 import urllib.error
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
