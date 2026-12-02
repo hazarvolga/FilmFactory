@@ -234,3 +234,11 @@ def test_sahne3d_no_hardcoded_yozgat_sign(tmp_path):
         film, 1280, 720, 24,
     )
     assert "BOLGE 07" in html
+
+
+def test_sahne3d_has_shadow_texel_snapping_mie_atmosphere_and_modular_props():
+    html_src = (Path(__file__).resolve().parent.parent / "scripts" / "_kod_sahne3d.html").read_text(encoding="utf-8")
+    assert "snapShadowCamera" in html_src
+    assert "normalBias" in html_src
+    assert "miePhase" in html_src
+    assert "'bariyer'" in html_src and "'sokak_lambasi'" in html_src
