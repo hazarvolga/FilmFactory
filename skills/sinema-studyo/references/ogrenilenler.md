@@ -368,3 +368,22 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - **Promptlara isim degil nitelik:** Secilen yonetmen ve DP adlari yalnizca brief/DNA analiz etiketidir; `continuity.json` ve `shotlist.json` uretim promptlarina yalnizca gozlenebilir gorsel/isik nitelikleri yazilir.
   - **Kamera haritasi ve H3 uyumu:** Her planin kamera hareketi tekduze tekrardan (`slow push-in` yigini) kacinilarak secilen yonetmen diline ve `kamera-hareketleri.json` `h3_uyum: "guclu"` listesine (`dolly-in/out`, `push-in`, `pull-out`, `arc-left/right`, `orbit`, `crane-up/down`) gore motivasyonla atanir; `static-shot` yalniz gerilim/tepkide bilincli kullanilir.
   - **Blender uretimi bu kilide gore kurulur:** Blender `.blend` sahnesi kurulacaksa kamera hareketi (`crane`, `dolly`, `arc`, `static`), lens odagi, tek kaynak isik yonu ve ozne blokaji tahminle degil, **kilitlenmis Look Bible + `shotlist.json` kamera haritasina birebir uyumlu** sekilde uretilir.
+
+
+### 47. MiniMax H3 FL2VA Prompt Kalıbı, 4B vs 32B Kodlayıcı ve Uzun Kuyruk Bellek Dersleri (02.12.2026, kaynak: `kizilsakaldev/h3-6gb-laptop`)
+- **FL2VA Zaman Damgalı Hizalama ve Saniye Blokları:**
+  - İlk + son kare video promptu şu hizalama satırıyla açılır: `How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the <S>.00-second mark of the target video.`
+  - Eylem saniye bloklarıyla (`[0–2 s]`, `[2–5 s]`, `[5–6 s]`) tarif edilir; hareket klip bitmeden ~1 sn önce tamamlanıp son kareye (`Picture 2`) oturur.
+  - Arka plana küçük bir ortam hareketi (perde kıpırtısı, buhar, ışık titremesi) yazılır; yoksa karakterin arkası sabit fotoğraf gibi donar.
+  - Maksimum tek klip uzunluğu **10 sn** (12 sn'de OOM riski); uzun sahneler bir klibin son karesi sonrakinin ilk karesi olacak şekilde zincirlenir.
+- **Sessiz Sahne, Anatomi ve Fizik Kuralları:**
+  - Konuşmayan karakterde prompt `Silent film. One single continuous shot, locked-off camera, no cuts, no zoom.` ile başlar ve `His/Her mouth stays closed.` eklenir (H3'ün rastgele dudak oynatmasını ve son karede istenmeyen açık gülüşü engeller).
+  - İki karede gövde yönü tutarlı tutulur, aynı anda tek uzuv hareket ettirilir; gerekirse `exactly two arms, two hands` eklenir.
+  - Değişen her nesnenin son hâli somut yazılır (*"kum saati boş"* yerine *"üst hazne boş, kumun hepsi altta"*); ilk karede olmayan nesne son karede aniden belirmez.
+  - Karakter referansı için **4 açı** (önden, 3/4 çapraz, yan profil, tam boy) kullanılır; son kare üretiminde ilk kare referans geri verilip yalnızca tek bir unsur değiştirilir.
+- **4B vs 32B Metin Kodlayıcı Kuralı:**
+  - **Diyalogsuz görsel & video:** Varsayılan **4B** kodlayıcı karakter referansına daha sadık kalır (32B görselde karakteri çocuksulaştırabilir).
+  - **Türkçe konuşmalı klip:** `<d>[Turkish] ...</d>` diyalog etiketi **yalnız 32B kodlayıcıda** çalışır; 4B bu etiketi reddeder ve tırnak içi Türkçeyi bozuk telaffuz eder.
+- **Uzun Kuyruk Bellek Temizliği ve PI-H3 Notu:**
+  - Art arda 3+ H3 çekiminde RAM/VRAM parçalanması süreyi katlayabilir (ölçülen: 12 dk → 56 dk). Toplu gece kuyruklarında klipler arasında bellek boşaltma (`filmfactory_ram_bosalt` / sunucu tazeleme) uygulanır.
+  - `Lakonik/pi-H3` 2-step adaptörü (37 GB yerine HTTP `Range` ile yalnız 54 AdaLN tensörü, ~18.6 MB) CUDA'da 3 aşamayı 2 aşamaya indirir (%27 hızlanma); MLX-Serve desteği geldiğinde aynı minimal çekim deseni izlenebilir.
