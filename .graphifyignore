@@ -1,0 +1,23 @@
+# Graphify: yalnizca FilmFactory kaynak kodunu tara (medya, model ve derleme ciktilarini disla)
+vendor/
+Filmler/
+filmler/
+FilmFactorSkilleri/
+projects/
+out/
+graphify-out/
+gui/frontend/dist/
+gui/frontend/node_modules/
+docs/superpowers/
+.superpowers/
+.venv/
+__pycache__/
+*.pyc
+*.png
+*.jpg
+*.jpeg
+*.mp4
+*.mov
+*.wav
+*.glb
+*.blend

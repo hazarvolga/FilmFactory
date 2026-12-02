@@ -2,6 +2,7 @@
 # Boylece vendor/ (36 GB), Filmler/, out/ ve kisisel notlar yanlislikla commit'lenmez.
 /*
 !/.gitignore
+!/.graphifyignore
 !/.github/
 !/README.md
 !/README.tr.md
@@ -46,3 +47,4 @@ __pycache__/
 client_secret*
 token*.json
 **/.hyperframes/
+graphify-out/
