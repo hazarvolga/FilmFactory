@@ -59,6 +59,8 @@ class JobRecord:
     logs: list[str] = field(default_factory=list)
     subscribers: set[asyncio.Queue[dict[str, Any]]] = field(default_factory=set)
     proc: asyncio.subprocess.Process | None = field(default=None, repr=False)
+    stop_requested: bool = False  # yalniz runner'in kendi durdurmasi (iptal / kapanis) "stopped" sayilir
+    hata: str | None = None  # son "HATA:" satiri; bitis olayinda neden olarak tasinir
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -72,11 +74,14 @@ class JobRecord:
             "started_at": self.started_at,
             "ended_at": self.ended_at,
             "line_count": len(self.logs),
+            "hata": self.hata,
         }
 
     def emit(self, event: dict[str, Any]) -> None:
         if "line" in event:
             self.logs.append(str(event["line"]))
+            if event.get("type") == "log" and str(event["line"]).startswith("HATA:"):
+                self.hata = str(event["line"]).removeprefix("HATA:").strip()
             if len(self.logs) > 2000:
                 self.logs = self.logs[-1500:]
         son_olay = event.get("type") in ("done", "error") and "status" in event
@@ -95,6 +100,15 @@ class JobRecord:
                     q.put_nowait(event)
                 except asyncio.QueueFull:
                     pass
+
+
+def bitis_olayi(job: JobRecord) -> dict[str, Any]:
+    """Tek bitis sozlesmesi: `done` yalniz basarili cikis; durdurma ve hata `error` + status ile ayrilir."""
+    olay: dict[str, Any] = {"type": "done" if job.status == "done" else "error",
+                            "status": job.status, "exit_code": job.exit_code}
+    if job.hata and job.status != "done":
+        olay["hata"] = job.hata
+    return olay
 
 
 GECMIS_SINIRI = 50  # listede tutulan biten is sayisi; calisan isler bu sinira takilmaz
@@ -238,12 +252,13 @@ class SinemaRunner:
                     job.exit_code = code
                     if code == 0:
                         job.status = "done"
-                    elif code == 2:
+                    elif job.stop_requested:
                         job.status = "stopped"
                     else:
-                        job.status = "error"
+                        job.status = "error"  # cikis 2 dahil: gecersiz plan, eksik arac vb.
                 except asyncio.CancelledError:
                     # Gorev iptali (sunucu kapanisi): GPU kilidi finally'de birakilmadan once alt sureci durdur.
+                    job.stop_requested = True
                     if job.proc is not None:
                         _signal_process_group(job.proc, signal.SIGKILL)
                     job.status = "stopped"
@@ -265,12 +280,7 @@ class SinemaRunner:
                                 await res
                         except Exception:
                             logger.exception("on_finish callback failed for job %s (%s)", job_id, subcommand)
-                    job.emit({
-                        "type": "done" if job.status in ("done", "stopped") else "error",
-                        "status": job.status,
-                        "exit_code": job.exit_code,
-                        "line": f"[bitti · cikis={job.exit_code}]",
-                    })
+                    job.emit({**bitis_olayi(job), "line": f"[bitti · cikis={job.exit_code}]"})
 
             asyncio.create_task(_runner())
         except BaseException:
@@ -285,6 +295,7 @@ class SinemaRunner:
         if not active:
             return
         for job in active:
+            job.stop_requested = True
             if job.proc is not None:
                 _signal_process_group(job.proc, signal.SIGTERM)
         waiters = [asyncio.create_task(job.proc.wait()) for job in active if job.proc is not None]

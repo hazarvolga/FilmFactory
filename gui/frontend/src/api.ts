@@ -100,7 +100,7 @@ export function mediaUrl(slug: string, relPath: string): string {
 
 export function subscribeJobLogs(
   jobId: string,
-  onEvent: (ev: { type: string; line?: string; status?: string; exit_code?: number }) => void,
+  onEvent: (ev: { type: string; line?: string; status?: string; exit_code?: number; hata?: string }) => void,
 ): () => void {
   const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/stream`);
   let closed = false;

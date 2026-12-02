@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, isBusyConflictError, subscribeJobLogs } from '../api';
+import { bitisBildirimi } from './jobBitis';
 
-export type JobLogEvent = { type: string; line?: string; status?: string; exit_code?: number };
+export type JobLogEvent = { type: string; line?: string; status?: string; exit_code?: number; hata?: string };
 
 /**
  * Manages a single SSE job log subscription, closing any prior stream and cleaning up on unmount.
@@ -117,7 +118,7 @@ export function useConfirmedJob(notify: (m: string) => void, onJobStarted?: (id:
         if (ev.line) setLog((prev) => [...prev.slice(-12), ev.line!]);
         if (ev.type === 'done' || ev.type === 'error') {
           setRunning(false);
-          notify(ev.type === 'done' ? `${label} tamamlandi.` : `${label} hata verdi.`);
+          notify(bitisBildirimi(label, ev));
           onDone?.();
         }
       });

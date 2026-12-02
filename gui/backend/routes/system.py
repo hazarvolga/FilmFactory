@@ -34,7 +34,7 @@ from ..guards import (
     resolve_project_path,
     unload_mlx_and_wait,
 )
-from ..runner import runner
+from ..runner import bitis_olayi, runner
 from ..telemetry import collect_telemetry, is_fsq_available
 
 logger = logging.getLogger(__name__)
@@ -630,7 +630,7 @@ async def stream_job(job_id: str) -> StreamingResponse:
         for line in list(job.logs):
             yield f"data: {json.dumps({'type': 'log', 'line': line}, ensure_ascii=False)}\n\n"
         if job.status != "running":
-            yield f"data: {json.dumps({'type': 'done' if job.status in ('done', 'stopped') else 'error', 'status': job.status, 'exit_code': job.exit_code}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps(bitis_olayi(job), ensure_ascii=False)}\n\n"
             return
 
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=256)
@@ -642,8 +642,7 @@ async def stream_job(job_id: str) -> StreamingResponse:
                 except TimeoutError:
                     if job.status != "running":
                         # Bitis olayi bir sekilde kacirildiysa da istemci asili kalmaz: son durumu bildir.
-                        son = {"type": "done" if job.status in ("done", "stopped") else "error",
-                               "status": job.status, "exit_code": job.exit_code}
+                        son = bitis_olayi(job)
                         yield f"data: {json.dumps(son, ensure_ascii=False)}\n\n"
                         break
                     yield ": canli\n\n"  # SSE yorum satiri: baglanti canli kalir

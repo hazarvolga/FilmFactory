@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../api';
 import { useJobSubscription } from '../../hooks/useJob';
+import { bitisBildirimi } from '../../hooks/jobBitis';
 import type { MimariParams, Sahne3DParams, ShotYazi, StoryboardData } from '../../types';
 import { KodSablonSecici } from './KodSablonSecici';
 import { MimariParamsForm } from './MimariParamsForm';
@@ -245,7 +246,7 @@ export function ShotEngineControls({
       subscribeJob(res.job_id, (ev) => {
         if (ev.type === 'done' || ev.type === 'error') {
           setRendering(false);
-          notify(ev.type === 'done' ? `${shotId} kodla uretim tamamlandi.` : `${shotId} kodla uretim hata verdi.`);
+          notify(bitisBildirimi(`${shotId} kodla uretim`, ev));
         }
       });
     } catch (err: unknown) {
@@ -271,7 +272,7 @@ export function ShotEngineControls({
       subscribeJob(res.job_id, (ev) => {
         if (ev.type === 'done' || ev.type === 'error') {
           setRendering(false);
-          notify(ev.type === 'done' ? `${shotId} yazı bindirmesi tamamlandı.` : `${shotId} yazı bindirmesi hata verdi.`);
+          notify(bitisBildirimi(`${shotId} yazı bindirmesi`, ev));
         }
       });
     } catch (err: unknown) {
