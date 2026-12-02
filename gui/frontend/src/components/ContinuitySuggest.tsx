@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { apiFetch, isBusyConflictError } from '../api';
+import { InfoTip } from './InfoTip';
 
 type Json = Record<string, unknown>;
 type Group = 'characters' | 'locations' | 'objects' | 'time_of_day';
@@ -165,17 +166,17 @@ export function ContinuitySuggest({ slug, data, onApply, notify, hasBrief, onGoB
   return (
     <section className={`panel suggest-panel ${empty && !oneri ? 'suggest-empty' : ''}`} aria-label="Brief'ten öneri">
       <div className="panel-title">
-        <span>{empty && !oneri ? "Hızlı başlangıç: Brief'inizden öneri hazırlansın mı?" : "Brief'ten öneri"}</span>
+        <span className="suggest-baslik">
+          {empty && !oneri ? "Hızlı başlangıç: Brief'inizden öneri hazırlansın mı?" : "Brief'ten öneri"}
+          <InfoTip label="Brief'ten öneri açıklaması" prose
+            text="Yerel dil modeli brief'inizden (ve varsa anlatımınızdan) karakterleri, mekânları, günün saatlerini ve kamera kurallarını önerir. Her kartın tarifi senaryodaki sahnelerine göre kendi alanlarıyla (karakterde yaş, yüz, kıyafet; mekânda mimari, malzeme, ölçek) zenginleştirilir; bu yüzden kart başına 6-10 saniye, toplamda birkaç dakika sürebilir. Hiçbir şey kendiliğinden kaydedilmez; her öneriyi siz kabul edersiniz." />
+        </span>
         <button className="btn btn-sm btn-primary" disabled={busy || !hasBrief} onClick={ask}>
           {busy ? 'Hazırlanıyor...' : oneri ? 'Yeniden öner' : "Brief'ten öner"}
         </button>
       </div>
-      {!oneri && (
-        <p className="hint">Yerel dil modeli brief'inizden (ve varsa anlatımınızdan) karakterleri, mekânları, günün saatlerini ve kamera kurallarını önerir.
-          Her kartın tarifi senaryodaki sahnelerine göre kendi alanlarıyla (karakterde yaş, yüz, kıyafet; mekânda mimari, malzeme, ölçek)
-          zenginleştirilir; bu yüzden kart başına 6-10 saniye, toplamda birkaç dakika sürebilir.
-          Hiçbir şey kendiliğinden kaydedilmez; her öneriyi siz kabul edersiniz.
-          {!hasBrief && <> Önce <button className="link-btn" onClick={onGoBrief}>Brief'i doldurun</button>.</>}</p>
+      {!oneri && !hasBrief && (
+        <p className="hint">Önce <button className="link-btn" onClick={onGoBrief}>Brief'i doldurun</button>.</p>
       )}
       {busyNotice && (
         <div className="banner-warn" role="status" style={{ marginTop: 8, marginBottom: 8 }}>

@@ -356,3 +356,8 @@
 }
 .akis-yan-onay .akis-ozet { margin: 0 0 8px; }
 .akis-yan-onay .akis-onay { margin: 0; }
+/* Brief'ten öneri, Yönetmen kararı kartının alt bölümü: tek kart gibi birleşir. */
+.akis-yan-onay .akis-onay:has(+ .akis-yan-onay-ek:not(:empty)) { border-bottom: 0; }
+.akis-yan-onay-ek .suggest-panel { margin: 0; border: 1px solid var(--as-line); border-top: 1px dashed var(--as-line2); background: var(--as-panel); padding: 10px 12px; }
+.akis-yan-onay-ek .suggest-panel .panel-title { gap: 8px; flex-wrap: wrap; }
+.akis-yan-onay-ek .suggest-list li { grid-template-columns: 1fr; }

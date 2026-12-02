@@ -1,4 +1,5 @@
 import { useState, type Ref } from 'react';
+import { YanPanelHedefi } from '../../../components/yanPanelHedefi';
 import { onayGerekli, type SayfaAdim } from '../../../lib/akisSayfa';
 import type { UretimDurum } from '../../../lib/uretimDurum';
 import { AdimIcerigi } from '../AdimIcerigi';
@@ -63,6 +64,7 @@ function DurumSeridi({ adim, onKilitKapat, onYenile, kapida }: SeritProps) {
  */
 export function HazirlikOrta(p: HazirlikOrtaProps) {
   const [etkinKirli, setEtkinKirli] = useState(false);
+  const [yanHedef, setYanHedef] = useState<HTMLElement | null>(null);
   const { adim, adim13 } = p;
   const bolge = p.alt === BOLGE_ALTI;
   const kapi = adim13?.kapi ? (adim13.id === 'kilit-2' ? 2 : 1) : null;
@@ -70,6 +72,7 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
   // Look: yönetmen kararı (özet + onay kutusu) sekmelerin sağında dar, yapışkan tek sütun. Gömülü araç aynı yerde kalır.
   const yanOnay = adim13?.id === 'look' && adim !== null && !bolge && onayGerekli(adim);
   return (
+    <YanPanelHedefi.Provider value={yanOnay ? yanHedef : null}>
     <div className={`akis-hazirlik-orta${yanOnay ? ' yan-onay' : ''}`} id={panelId}>
       {adim13 && p.altlar.length > 1 && p.alt && <AltSekmeler altlar={p.altlar} seciliAlt={p.alt} onSec={p.onAltSec} panelId={panelId} />}
       {/* Her bölüm kendi hata sınırında: biri çökerse diğerleri ve gömülü araç (aynı konumda, yeniden bağlanmaz) kullanılır. */}
@@ -99,6 +102,8 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
           {adim.ozet && <p className="akis-ozet">{adim.ozet}</p>}
           <OnayKutusu key={adim.id} slug={p.slug} adim={adim} simdi={p.simdi} kirli={etkinKirli}
             onOnaylandi={p.onOnaylandi} onYenile={p.onYenile} notRef={p.notRef} />
+          {/* Gömülü aracın "Brief'ten öneri" bölümü buraya taşınır (portal). */}
+          <div className="akis-yan-onay-ek" ref={setYanHedef} />
         </aside>
       ) : adim?.ozet && !bolge && <p className="akis-ozet">{adim.ozet}</p>}
       {!yanOnay && adim && !bolge && onayGerekli(adim) && <OnayKutusu key={adim.id} slug={p.slug} adim={adim} simdi={p.simdi} kirli={etkinKirli}
@@ -109,5 +114,6 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
           onKirli={p.onKirli} onEtkinKirli={setEtkinKirli} onAracaGit={p.onAracaGit} onPilotChanged={p.onPilotChanged} onSaved={p.onSaved} />
       </AkisHataSiniri>
     </div>
+    </YanPanelHedefi.Provider>
   );
 }

@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContinuityForm } from './ContinuityForm';
+import { YanPanelHedefi } from './yanPanelHedefi';
 
 function cevap(body: unknown) {
   return { ok: true, status: 200, statusText: '', text: async () => JSON.stringify(body) } as Response;
@@ -119,5 +120,36 @@ describe('Look sekmeleri (kompakt düzen)', () => {
     kur({}, undefined, KURAL);
     await userEvent.click(sekme('Look DNA'));
     expect(localStorage.getItem('ff.look.sekme.amat')).toBe('dna');
+  });
+});
+
+describe("Brief'ten öneri: Look'ta Yönetmen kararı yan sütununa taşınır", () => {
+  const props = { slug: 'amat', onChange: () => {}, notify: () => {}, hasBrief: true, onGoBrief: () => {}, onSave: async () => true, onReload: async () => {} };
+  const fetchKur = () => vi.stubGlobal('fetch', vi.fn(async () => cevap({})));
+
+  it('yan hedef varken (Look, kurallar) öneri hedefte çizilir; uzun açıklama yerine bilgi ikonu vardır', () => {
+    fetchKur();
+    const hedef = document.createElement('div');
+    document.body.appendChild(hedef);
+    render(<YanPanelHedefi.Provider value={hedef}>
+      <ContinuityForm {...props} text="{}" sekmeIstegi={{ tab: 'rules', n: 1 }} sekmeKilitli />
+    </YanPanelHedefi.Provider>);
+    const oneri = within(hedef).getByRole('region', { name: "Brief'ten öneri" });
+    expect(within(oneri).getByRole('button', { name: "Brief'ten öner" })).toBeInTheDocument();
+    expect(within(oneri).getByRole('button', { name: "Brief'ten öneri açıklaması" })).toBeInTheDocument();
+    expect(oneri).not.toHaveTextContent('kart başına 6-10 saniye');
+    hedef.remove();
+  });
+
+  it('kimlik sekmesinde (Süreklilik) hedef olsa da öneri kendi yerinde kalır', () => {
+    fetchKur();
+    const hedef = document.createElement('div');
+    document.body.appendChild(hedef);
+    const { container } = render(<YanPanelHedefi.Provider value={hedef}>
+      <ContinuityForm {...props} text={JSON.stringify({ characters: { a: 'x' } })} sekmeIstegi={{ tab: 'characters', n: 1 }} sekmeKilitli />
+    </YanPanelHedefi.Provider>);
+    expect(within(hedef).queryByRole('region', { name: "Brief'ten öneri" })).toBeNull();
+    expect(within(container).getByRole('region', { name: "Brief'ten öneri" })).toBeInTheDocument();
+    hedef.remove();
   });
 });

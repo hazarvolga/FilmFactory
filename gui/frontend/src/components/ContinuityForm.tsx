@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { AyrintiGorunen } from './BriefForm';
 import { apiFetch } from '../api';
 import { AutoText } from './AutoText';
@@ -8,6 +9,7 @@ import { ContinuitySuggest } from './ContinuitySuggest';
 import { LookDnaPanel } from './LookDnaPanel';
 import { LookSekmeleri, useLookSekmesi, type LookSekme } from './LookSekmeleri';
 import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
+import { YanPanelHedefi } from './yanPanelHedefi';
 
 interface Props {
   slug: string;
@@ -51,6 +53,7 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
   // Gelişmiş panel (3B set) ilk açılışta bağlanır, sonra bağlı kalır: gizli sekmede iş yapmaz.
   const [gelismisBagli, setGelismisBagli] = useState(false);
   const lookOnek = useId();
+  const yanHedef = useContext(YanPanelHedefi);
   const lookSec = (s: LookSekme) => { setLookSekme(s); if (s === 'gelismis') setGelismisBagli(true); };
   useEffect(() => { if (lookSekme === 'gelismis') setGelismisBagli(true); }, [lookSekme]);
   const [userTab, setTab] = useState<Tab | null>(null);
@@ -97,8 +100,10 @@ export function ContinuityForm({ slug, text, onChange, notify, hasBrief, onGoBri
 
   return (
     <div className="brief-form">
-      <ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
-        onAcceptAll={() => setAutoToken((n) => n + 1)} />
+      {/* Look'ta öneri, akışın "Yönetmen kararı" yan sütununa taşınır; başka yerde kendi yerinde. */}
+      {yanHedef && tab === 'rules' ? createPortal(<ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
+        onAcceptAll={() => setAutoToken((n) => n + 1)} />, yanHedef) : <ContinuitySuggest slug={slug} data={d} onApply={emit} notify={notify} hasBrief={hasBrief} onGoBrief={onGoBrief}
+        onAcceptAll={() => setAutoToken((n) => n + 1)} />}
       {seritSekmeleri.length > 0 && <nav className="sub-tabs" role="tablist" aria-label={sekmeKilitli ? 'Kimlik grupları' : 'Görsel dünya bölümleri'} onKeyDown={onTablistKeyDown}>
         {seritSekmeleri.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} tabIndex={rovingTabIndex(tab === t.id, true, false)} className={`sub-tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>
