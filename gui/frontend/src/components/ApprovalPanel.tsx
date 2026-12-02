@@ -12,6 +12,8 @@ interface Props {
   refreshKey?: unknown;
   showGrammar?: boolean;
   onChange?: (approvals: Approvals) => void;
+  /** Onayın tek yazım yeri başka bir adımdaysa (ör. KİLİT 1): panel durumu ve uyarıları gösterir, onay formu yerine bunu söyler. */
+  yazmaYeri?: string;
 }
 
 /** Gate messages come from the CLI; drop the command hints in parentheses and say it in plain words. */
@@ -50,7 +52,7 @@ function groupGrammarWarnings(lines: string[]): { key: string; label: string; it
   return Array.from(map.values());
 }
 
-export function ApprovalPanel({ slug, gate, title, notify, refreshKey, showGrammar, onChange }: Props) {
+export function ApprovalPanel({ slug, gate, title, notify, refreshKey, showGrammar, onChange, yazmaYeri }: Props) {
   const [approvals, setApprovals] = useState<Approvals | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -145,7 +147,10 @@ export function ApprovalPanel({ slug, gate, title, notify, refreshKey, showGramm
         )}
       </div>
 
-      {!open && (
+      {!open && yazmaYeri && (
+        <p className="hint approval-yazma-yeri">Bu onay {yazmaYeri} adımında verilir; burada yalnız durum ve uyarılar görünür.</p>
+      )}
+      {!open && !yazmaYeri && (
         <div className="approval-compact-form">
           <input
             className="input-field"

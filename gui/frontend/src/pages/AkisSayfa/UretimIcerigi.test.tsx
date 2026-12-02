@@ -35,7 +35,8 @@ const ORTAK = { slug: 'f', refreshTick: 7, notify, onJobStarted, projectState, t
 const isPropu = { slug: 'f', refreshTick: 7, notify, onJobStarted };
 const DURUMLAR: Array<[string, string, Record<string, unknown>]> = [
   ['storyboard', 'StoryboardView', isPropu],
-  ['besteci', 'BesteciView', isPropu],
+  // adimId verilmezse Animatik sayılır (6. adım).
+  ['besteci', 'BesteciView', { ...isPropu, asama: 'animatik' }],
   ['ses', 'SesMiksView', isPropu],
   ['cekim', 'CekimKuyrukView', { slug: 'f', refreshTick: 7, projectState, telemetry, notify, onJobStarted, disSecim: undefined }],
   ['dailies', 'DailiesView', { slug: 'f', refreshTick: 7, aspect: '21:9', notify }],
@@ -132,7 +133,9 @@ describe('UretimIcerigi', () => {
     expect(await screen.findByRole('region', { name: 'Skor: bu adımın işi' })).toContainElement(screen.getByTestId('arac-BesteciView'));
     expect(screen.getAllByText('Ses için').length).toBeGreaterThan(0);
     expect(baglanmalar).toEqual(['BesteciView:', 'BesteciView:']);
-    for (const p of kayit.BesteciView) expect(Object.keys(p).sort()).toEqual(Object.keys(isPropu).sort());
+    // Ortak prop'lar aynı; yalnız `asama` adıma göre değişir (GAP: Animatik ve Skor ayrı ekran metni).
+    for (const p of kayit.BesteciView) expect(Object.keys(p).filter((k) => k !== 'asama').sort()).toEqual(Object.keys(isPropu).sort());
+    expect(kayit.BesteciView.map((p) => (p as { asama?: string }).asama)).toEqual(['animatik', 'skor']);
   });
 
   it('bilinmeyen sekme için yedek ileti gösterir, hiçbir ekran çizilmez', () => {

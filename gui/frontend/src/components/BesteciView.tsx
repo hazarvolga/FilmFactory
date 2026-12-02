@@ -10,9 +10,16 @@ interface Props {
   refreshTick?: number;
   notify: (msg: string) => void;
   onJobStarted?: (jobId: string) => void;
+  /** 13 adımdaki yeri: 6 Animatik (geçici müzik, tempo haritası) ya da 10 Skor (kesime göre son müzik). */
+  asama?: 'animatik' | 'skor';
 }
 
-export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted }: Props) {
+const ASAMA_METNI: Record<'animatik' | 'skor', { ad: string; metin: string }> = {
+  animatik: { ad: 'Animatik', metin: 'Geçici müzik ve tempo haritası: animatik bu taslaklarla kurulur. Son skor, picture lock sonrası 10 Skor adımında yazılır.' },
+  skor: { ad: 'Skor', metin: 'Kesime göre son müzik: picture lock sonrası cue sürelerini kurguya oturtup son adayı seçin.' },
+};
+
+export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama }: Props) {
   // Bileşen kapanınca açık iş akışları (SSE) da kapanır.
   const isAbone = useJobSubscriptions();
   const [music, setMusic] = useState<MusicData | null>(null);
@@ -290,6 +297,9 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted }: Pro
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {asama && (
+        <p className="besteci-asama" data-asama={asama}><strong>{ASAMA_METNI[asama].ad}:</strong> {ASAMA_METNI[asama].metin}</p>
+      )}
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
           <h1 className="view-title">

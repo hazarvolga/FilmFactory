@@ -46,11 +46,6 @@ describe('akisSayfa.css gömülü araçlara sızmaz', () => {
     expect(k).toMatch(/margin-top:\s*0/);
   });
 
-  it('menü adımı konumlandırılmıştır: .sr-only çocuğu yatay kayan menüden sayfayı genişletmez', () => {
-    const k = CSS.match(/\.akis-adim\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(k).toMatch(/position:\s*relative/);
-  });
-
   it('şeritte iki eşit alan vardır ve çalışma alanı kendi içinde genişleyebilir', () => {
     const k = CSS.match(/\.akis-uk\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(k).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);

@@ -1926,29 +1926,6 @@ details.link-card[open] > summary { margin-bottom: 8px; }
 .banner-warn .btn { flex: none; }
 
 /* Yönlendirici akış (AkisRehberi) */
-.tab-akis { font-weight: 600; margin-right: 6px; }
-.akis { display: flex; flex-direction: column; gap: 6px; max-width: 880px; margin: 0 auto; }
-.akis-ust { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg, 12px); padding: 14px 16px; margin-bottom: 10px; background: var(--surface-1, transparent); }
-.akis-ust-satir { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); }
-.akis-baslik { font-size: 20px; font-weight: 600; margin: 4px 0 10px; }
-.akis-ok { color: var(--text-success, #5ea377); }
-.akis-cubuk { height: 4px; border-radius: 2px; background: var(--border-subtle); }
-.akis-cubuk > div { height: 4px; border-radius: 2px; background: var(--amber, #d9a548); transition: width .2s ease; }
-.akis-grup { font-size: 12px; color: var(--text-muted); margin: 12px 2px 6px; }
-.akis-satir { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius, 8px); margin-bottom: 6px; font-size: 14px; }
-.akis-satir.is-kilitli { border-style: dashed; color: var(--text-muted); }
-.akis-isaret { width: 14px; text-align: center; color: var(--text-muted); }
-.akis-satir.is-yapildi .akis-isaret { color: var(--text-success, #5ea377); }
-.akis-ad { font-weight: 500; }
-.akis-ozet { flex: 1; min-width: 0; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.akis-satir.is-kilitli .akis-ozet { text-align: right; font-size: 12px; }
-.akis-bayat { font-size: 12px; color: var(--amber, #d9a548); }
-.akis-kart { border: 1.5px solid var(--amber, #d9a548); border-radius: var(--radius-lg, 12px); padding: 14px 16px; margin-bottom: 6px; }
-.akis-kart-baslik { display: flex; align-items: center; gap: 10px; }
-.akis-kart-baslik h2 { font-size: 16px; font-weight: 600; margin: 0; }
-.akis-rozet { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--amber-soft, rgba(217, 165, 72, 0.18)); color: var(--amber, #d9a548); }
-.akis-durum { color: var(--text-secondary); font-size: 14px; margin: 8px 0 0; }
-.akis-kart-alt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
 
 /* Hikâye Zinciri kompakt yerleşim: geniş ekranda anlatım solda, hikâye sonuçları sağda; dar ekranda alt alta */
 .hikaye-grid-yok { display: block; }
@@ -2039,3 +2016,6 @@ details.link-card[open] > summary { margin-bottom: 8px; }
 .look-pane .brief-oneri { margin-bottom: 10px; }
 .brief-ayrinti-grid.tek { grid-template-columns: minmax(0, 1fr); }
 .look-gelismis-kutu { margin-top: 16px; }
+
+/* Besteci ekranının 13 adımdaki yeri (6 Animatik / 10 Skor). */
+.besteci-asama { margin: 0; padding: 8px 12px; border-left: 3px solid var(--amber, #d9a548); background: var(--bg-elevated, transparent); font-size: 13px; color: var(--text-secondary); }

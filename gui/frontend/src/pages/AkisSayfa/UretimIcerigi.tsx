@@ -50,10 +50,10 @@ export interface UretimIcerigiProps {
 const YOK = () => undefined;
 
 /** Her ekran yalnız kendi kullandığı prop'ları alır. */
-function Arac({ slug, sekme, refreshTick, notify, onJobStarted, projectState, telemetry, cekimSecimi }: Omit<UretimIcerigiProps, 'ud' | 'durum'>) {
+function Arac({ slug, sekme, adimId, refreshTick, notify, onJobStarted, projectState, telemetry, cekimSecimi }: Omit<UretimIcerigiProps, 'ud' | 'durum'>) {
   switch (sekme) {
     case 'storyboard': return <StoryboardView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
-    case 'besteci': return <BesteciView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
+    case 'besteci': return <BesteciView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} asama={adimId === 'skor' ? 'skor' : 'animatik'} />;
     case 'ses': return <SesMiksView slug={slug} refreshTick={refreshTick} notify={notify} onJobStarted={onJobStarted} />;
     case 'cekim':
       return <CekimKuyrukView slug={slug} refreshTick={refreshTick} projectState={projectState} telemetry={telemetry} notify={notify} onJobStarted={onJobStarted} disSecim={cekimSecimi} />;

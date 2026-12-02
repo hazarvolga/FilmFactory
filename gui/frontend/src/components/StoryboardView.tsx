@@ -330,6 +330,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
           slug={slug}
           gate="storyboard"
           title="Storyboard Onayı"
+          yazmaYeri="KİLİT 1 (Ön prodüksiyon onayı)"
           notify={notify}
           refreshKey={approvalKey}
           showGrammar

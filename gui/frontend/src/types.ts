@@ -380,6 +380,8 @@ export interface JobSummary {
 
 export interface DoctorResult {
   ok: boolean;
+  /** doctor komutu sıfır dışı çıktıysa stderr (sunucu `raw_error`); başarılıysa boş. */
+  raw_error?: string;
   items: { seviye: string; ad: string; ok: boolean; detay: string; ne_icin: string }[];
   ace_step_capabilities: {
     metin: boolean;
