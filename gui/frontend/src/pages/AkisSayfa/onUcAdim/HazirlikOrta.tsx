@@ -79,7 +79,7 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
   const panelId = adim13 ? `akis-orta-${adim13.id}` : undefined;
   // Look sekmeleri: yönetmen kararı (özet + onay kutusu) sekmelerin sağında dar, yapışkan tek sütun. Gömülü araç aynı yerde kalır.
   const yanOnay = Boolean(p.lookSekme && adim !== null && !bolge && (onayGerekli(adim) || (p.onayAdimlari?.length ?? 0) > 0));
-  const altSekmeVar = Boolean(adim13 && p.altlar.length > 1 && p.alt);
+  const altSekmeVar = Boolean(adim13 && adim13.id !== 'sureklilik' && p.altlar.length > 1 && p.alt);
   const kilitSekmede = Boolean(altSekmeVar && adim && !bolge && adim.durum === 'sirada' && adim.kilit === 'acik' && !adim.sert_kapi);
   const sekmeSag = (kilitSekmede && adim) || p.sekmeEkSag ? (
     <>
