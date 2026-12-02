@@ -10,6 +10,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 const CFG = __CFG__;
 const W = CFG.width || 1664, H = CFG.height || 928;
@@ -47,6 +48,13 @@ let center = new THREE.Vector3(0, 0, 0);
 let ready = false;
 
 const loader = new GLTFLoader();
+if (CFG.draco) {
+  const draco = new DRACOLoader();
+  const dracoJs = new TextDecoder().decode(base64ToArrayBuffer(CFG.draco.js_b64));
+  const dracoWasm = base64ToArrayBuffer(CFG.draco.wasm_b64);
+  draco._loadLibrary = (_url, tur) => Promise.resolve(tur === 'arraybuffer' ? dracoWasm : dracoJs);
+  loader.setDRACOLoader(draco);
+}
 const buf = base64ToArrayBuffer(CFG.glb_b64);
 loader.parse(buf, '', (gltf) => {
   const root = gltf.scene;

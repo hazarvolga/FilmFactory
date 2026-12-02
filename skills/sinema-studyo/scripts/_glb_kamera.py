@@ -154,19 +154,19 @@ print('GLB_OK:', sys.argv[3], len(mesh.vertices), len(mesh.faces))
     return cikti_glb
 
 
-def glb_acilar_render(glb_yolu, kameralar, cikti_dir, width=1664, height=928):
-    """Verilen `.glb` modelini belirtilen kamera listesinden Headless Chrome + Three.js ile PNG olarak render eder.
-    Donus: {kamera_indeksi: PNG Path}."""
-    ok, neden = _iskelet.hazir()
-    if not ok:
-        raise GlbHatasi(neden)
+def glb_html_olustur(glb_yolu, kameralar, width=1664, height=928):
+    """`.glb` modeli icin internetsiz Three.js (+ gerekiyorsa Draco base64) HTML sayfasini uretir."""
+    import _kod_sahne3d
+
     glb_yolu = Path(glb_yolu).resolve()
     if not glb_yolu.is_file():
         raise GlbHatasi(f"GLB dosyasi yok: {glb_yolu}")
     three = _iskelet._three_yolu()
     kok = three.resolve().parents[1]
     importmap = json.dumps({"imports": {"three": three.resolve().as_uri(), "three/addons/": (kok / "examples" / "jsm").as_uri() + "/"}})
-    glb_b64 = base64.b64encode(glb_yolu.read_bytes()).decode("ascii")
+    veri = glb_yolu.read_bytes()
+    glb_b64 = base64.b64encode(veri).decode("ascii")
+    draco = _kod_sahne3d.draco_cozucu() if _kod_sahne3d.glb_draco_mu(veri) else None
     cfg = json.dumps({
         "width": int(width),
         "height": int(height),
@@ -174,8 +174,18 @@ def glb_acilar_render(glb_yolu, kameralar, cikti_dir, width=1664, height=928):
         "arkaplan": _iskelet.ARKAPLAN,
         "kameralar": list(kameralar),
         "glb_b64": glb_b64,
+        "draco": draco,
     }, ensure_ascii=False).replace("</", "<\\/")
-    html = SABLON_GLB.read_text(encoding="utf-8").replace("__IMPORTMAP__", importmap).replace("__CFG__", cfg)
+    return SABLON_GLB.read_text(encoding="utf-8").replace("__IMPORTMAP__", importmap).replace("__CFG__", cfg)
+
+
+def glb_acilar_render(glb_yolu, kameralar, cikti_dir, width=1664, height=928):
+    """Verilen `.glb` modelini belirtilen kamera listesinden Headless Chrome + Three.js ile PNG olarak render eder.
+    Donus: {kamera_indeksi: PNG Path}."""
+    ok, neden = _iskelet.hazir()
+    if not ok:
+        raise GlbHatasi(neden)
+    html = glb_html_olustur(glb_yolu, kameralar, width=width, height=height)
 
     cikti_dir = Path(cikti_dir)
     cikti_dir.mkdir(parents=True, exist_ok=True)

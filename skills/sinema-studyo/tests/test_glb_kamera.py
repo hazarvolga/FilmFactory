@@ -119,3 +119,19 @@ def test_gorsel_kare_glb_ve_2d_renk_cift_kilidi_birlikte_eklenir(tmp_path, monke
     assert "3D geometry and camera-angle reference" in yakalanan["adlar"][0]
     assert "exact color, surface material, headlight/bumper placement" in yakalanan["adlar"][1]
     assert "apply exact colors and details from image 2 onto the exact 3D silhouette and camera angle of image 1" in yakalanan["adlar"][1]
+
+
+def test_iskelet_glb_html_includes_offline_draco_loader(tmp_path):
+    import struct
+    payload = json.dumps({"asset": {"version": "2.0"}, "extensionsUsed": ["KHR_draco_mesh_compression"]}).encode("utf-8")
+    pad = (4 - len(payload) % 4) % 4
+    payload += b" " * pad
+    total = 12 + 8 + len(payload)
+    glb_bytes = struct.pack("<4sII", b"glTF", 2, total) + struct.pack("<I4s", len(payload), b"JSON") + payload
+    glb = tmp_path / "draco_test.glb"
+    glb.write_bytes(glb_bytes)
+
+    html = _glb_kamera.glb_html_olustur(glb, [{"az": 0, "el": 15, "dist": 2.5}])
+    assert "DRACOLoader" in html
+    assert "setDRACOLoader" in html
+    assert '"draco":' in html and '"js_b64":' in html and '"wasm_b64":' in html
