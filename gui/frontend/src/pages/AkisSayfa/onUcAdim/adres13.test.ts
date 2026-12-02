@@ -30,6 +30,7 @@ describe('adresHedefi13 + kanonikAdres13 (spec §6.4)', () => {
     ['gorsel_kimlik', { adim: 'sureklilik', alt: 'gorsel_kimlik' }, 'gorsel_kimlik'],
     ['kapilar', { adim: 'kilit-1', alt: 'kapilar' }, 'kilit-1'],
     ['bolge', { adim: 'brief', alt: 'bolge' }, 'bolge'],
+    ['muzik', { adim: 'senaryo', alt: 'muzik' }, 'muzik'],   // Senaryo'nun ilk sekmesi (sunucu adımı yok)
     ['storyboard', { adim: 'storyboard', alt: 'uretim:storyboard' }, 'storyboard'],
     ['cekim', { adim: 'cekim', alt: 'uretim:cekim' }, 'cekim'],
     ['dailies', { adim: 'dailies', alt: 'uretim:dailies' }, 'dailies'],

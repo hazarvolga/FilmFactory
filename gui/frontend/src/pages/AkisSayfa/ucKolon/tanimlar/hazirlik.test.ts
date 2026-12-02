@@ -30,12 +30,12 @@ describe('hazirlikKolonlari', () => {
     expect(bul(yok.sag.satirlar, 'look')).toMatchObject({ deger: 'bilinmiyor', durum: 'bilgi' });
   });
 
-  it('Brief: sol film künyesi (projectState), sağ temel + bölge + müzik modu (Anlatım Senaryo\'da); Devam', () => {
+  it('Brief: sol film künyesi (projectState), sağ temel + bölge (Anlatım ve müzik sırası Senaryo\'da); Devam', () => {
     const t = kolon('brief', {}, { id: 'sahneler', ad: '2 Senaryo' }, udYap({ muzik_modu: 'picture_first', muzik_modu_kayitli: true }),
       { title: 'Deniz', aspect: '16:9', fps: 24, territory: ['TR'] });
     expect(bul(t.sol.satirlar, 'baslik')).toMatchObject({ deger: 'Deniz', durum: 'ok' });
     expect(bul(t.sol.satirlar, 'bicim')).toMatchObject({ deger: '16:9 · 24 fps' });
-    expect(bul(t.sag.satirlar, 'mod')).toMatchObject({ deger: 'Picture-First' });
+    expect(bul(t.sag.satirlar, 'mod')).toBeUndefined();
     expect(bul(t.sag.satirlar, 'temel')).toBeDefined();
     expect(bul(t.sag.satirlar, 'anlatim')).toBeUndefined();
     expect(t.eylem).toMatchObject({ metin: 'Devam → 2 Senaryo', tur: 'devam' });

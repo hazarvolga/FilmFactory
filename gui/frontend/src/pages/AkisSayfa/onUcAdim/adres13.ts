@@ -11,6 +11,9 @@ export interface Secim13 { adim: string; alt: string | null }
 /** Brief'in "Bölge ve lisans" alt sekmesinin adresi ve alt kimliği (aynı `kapilar` formunu açar). */
 export const BOLGE_ALTI = 'bolge';
 
+/** Senaryo adımının ilk sekmesi "Müzik sırası" (Music-First / Picture-First): sunucuda adımı yok, kendi ucuna yazar. */
+export const MUZIK_ALTI = 'muzik';
+
 /** Senaryo adımının salt okunur "Sekanslar" alt sekmesinin adresi ve alt kimliği (sunucuda karşılığı yok). */
 export const SEKANS_ALTI = 'sekanslar';
 
@@ -43,6 +46,7 @@ export function adresHedefi13(adres: string, a13: ReadonlyArray<Adim13>, birlesi
   if (VARSAYILAN_ESLERI.has(adres)) return null;
   if (adres === 'kapilar') return adimSecimi(bul('kilit-1', a13), birlesik.some((b) => b.id === 'kapilar') ? 'kapilar' : null);
   if (adres === BOLGE_ALTI) return bul('brief', a13)?.bolgeAlti ? { adim: 'brief', alt: BOLGE_ALTI } : null;
+  if (adres === MUZIK_ALTI) return bul('senaryo', a13) ? { adim: 'senaryo', alt: MUZIK_ALTI } : null;
   if (adres === SEKANS_ALTI) return bul('senaryo', a13)?.sekansAlti ? { adim: 'senaryo', alt: SEKANS_ALTI } : null;
   const hazirlik = birlesik.find((b) => b.id === adres && b.faz === 'hazirlik');
   if (hazirlik) return adimSecimi(kapsayan(adres, a13) ?? undefined, adres);

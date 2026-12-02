@@ -4,7 +4,7 @@ import type { KolonBaglami, KolonSatiri, KolonTanimi } from '../kolonTipleri';
 import type { KolonVerisi } from '../useKolonVerisi';
 import { dizi, kesimMetni, kesimOzeti, sayimSatiri, sn } from './ortak';
 
-const MOD_ADI = { music_first: 'Music-First', picture_first: 'Picture-First' } as const;
+export const MOD_ADI = { music_first: 'Music-First', picture_first: 'Picture-First' } as const;
 
 /** Müzik modu satırı `uretim-durum`'dan; alınamadıysa dürüst "bilinmiyor". */
 export function modSatiri(ud: UretimDurum | null | undefined, bolum?: string): KolonSatiri {

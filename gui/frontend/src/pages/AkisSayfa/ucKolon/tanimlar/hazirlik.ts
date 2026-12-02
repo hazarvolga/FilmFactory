@@ -6,7 +6,6 @@ import type { Adim13 } from '../../onUcAdim/adim13';
 import { devamEylemi, onayEylemi } from '../eylemler';
 import type { AdimBag, AdimEylemTanimi, KolonIcerigi, KolonSatiri, KolonTanimi } from '../kolonTipleri';
 import { kapiKolonlari } from './kapilar';
-import { modSatiri } from './muzikIkiye';
 
 type Bul = (id: string) => SayfaAdim | undefined;
 
@@ -49,7 +48,7 @@ const icerik = (baslik: string, satirlar: KolonSatiri[], bos = 'Bu adımın gird
 function yanlar(adim: Adim13, bul: Bul, ud: UretimDurum | null, ps: ProjectState | null): [KolonIcerigi, KolonIcerigi] {
   switch (adim.id) {
     case 'brief':
-      return [icerik('Film', filmSatirlari(ps)), icerik('Senaryo için', [...adimSatiri(bul, 'temel'), ...filmSatirlari(ps).filter((s) => s.id === 'bolge'), modSatiri(ud)])];
+      return [icerik('Film', filmSatirlari(ps)), icerik('Senaryo için', [...adimSatiri(bul, 'temel'), ...filmSatirlari(ps).filter((s) => s.id === 'bolge')])];
     case 'senaryo':
       // Anlatım bu adımın ilk alt sekmesidir (Anlatım → Sinopsis → Senaryo); sol kolon Brief'ten gelenleri gösterir.
       return [icerik('Brief', [...adimSatiri(bul, 'temel', 'temel'), ...filmSatirlari(ps).filter((s) => s.id === 'bolge')]),

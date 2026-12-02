@@ -4,7 +4,7 @@ import type { UretimDurum } from '../../lib/uretimDurum';
 import type { ProjectState, TelemetryData } from '../../types';
 import type { BirlesikAdim } from './adimModeli';
 import { altEtiketi } from './onUcAdim/adim13';
-import { BOLGE_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
+import { BOLGE_ALTI, MUZIK_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
 import type { AdimDurumu } from './onUcAdim/durumTipleri';
 import type { Hedefler13 } from './onUcAdim/hedefler13';
 import { HazirlikOrta } from './onUcAdim/HazirlikOrta';
@@ -81,7 +81,9 @@ function useOnayOdak(alt: string | null, onayAltId: string | null, araAlt: strin
 }
 
 /** Senaryo adımında Sinopsis (sahneler) bitmemişse ve açık sekme ondan önceyse (Anlatım), önce Sinopsis'e gidilir. */
-function araOnayAlti(altlar: ReadonlyArray<string>, alt: string | null, bul: (id: string) => SayfaAdim | undefined): string | null {
+function araOnayAlti(adimAltlari: ReadonlyArray<string>, alt: string | null, bul: (id: string) => SayfaAdim | undefined): string | null {
+  // Müzik sırası sekmesi Senaryo'da Anlatım'dan da öncedir.
+  const altlar = adimAltlari.includes('sahneler') ? [MUZIK_ALTI, ...adimAltlari] : adimAltlari;
   const i = alt === null ? -1 : altlar.indexOf(alt);
   const j = altlar.indexOf('sahneler');
   return i >= 0 && j > i && bul('sahneler')?.durum !== 'yapildi' ? 'sahneler' : null;
@@ -89,7 +91,9 @@ function araOnayAlti(altlar: ReadonlyArray<string>, alt: string | null, bul: (id
 
 function altSekmeleri(secim: CozulmusSecim, birlesik: ReadonlyArray<BirlesikAdim>) {
   const ad = (id: string) => altEtiketi(id, birlesik.find((b) => b.id === id)?.ad ?? id);
-  const altlar = secim.adim.altlar.map((id) => ({ id, ad: ad(id) }));
+  // Senaryo: "Müzik sırası" ilk sekmedir (Anlatım'dan önce); sunucu adımı değildir, varsayılan açılışı değiştirmez.
+  const muzik = secim.adim.id === 'senaryo' ? [{ id: MUZIK_ALTI, ad: 'Müzik sırası' }] : [];
+  const altlar = [...muzik, ...secim.adim.altlar.map((id) => ({ id, ad: ad(id) }))];
   const sekanslı = secim.adim.sekansAlti ? [...altlar, { id: SEKANS_ALTI, ad: 'Sekanslar' }] : altlar;
   // Brief'te "Bölge ve lisans" ilk sekmedir (Temel bilgilerden önce); varsayılan açılış yine ilk bitmemiş alt adımdır.
   return secim.adim.bolgeAlti ? [{ id: BOLGE_ALTI, ad: 'Bölge ve lisans' }, ...sekanslı] : sekanslı;

@@ -293,6 +293,18 @@ describe('Akış tek sayfa kabuğu', () => {
     expect(yazanCagrilar(g, once)).toHaveLength(0);
   });
 
+  it('Müzik sırası sekmesindeyken de sinopsis onay bekliyorsa "Onaya git" Sinopsis\'e gider (R12)', async () => {
+    const g = sinopsisTaslagi();
+    render(<AkisSayfaGorunumu slug="f" />);
+    await git('Sahneler');
+    await userEvent.click(screen.getByRole('tab', { name: 'Müzik sırası' }));
+    const once = g.mock.calls.length;
+    await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onaya git → 3 Look' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Sinopsis' })).toHaveAttribute('aria-selected', 'true'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Onay notu' })));
+    expect(yazanCagrilar(g, once)).toHaveLength(0);
+  });
+
   it('yüklenirken ve hata olunca Türkçe ileti gösterir', async () => {
     stub(() => ({ ok: false, status: 500, govde: { detail: 'sunucu düştü' } }));
     render(<AkisSayfaGorunumu slug="f" />);
@@ -1610,7 +1622,7 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     expect(screen.queryByRole('button', { name: 'Kilidi aç' })).toBeNull();
   });
 
-  it('uretim-durum 404 (eski sunucu): sayfa çalışır, kapılar "bilinmiyor", Brief\'te müzik sırası okunamadı notu, yazma yok', async () => {
+  it('uretim-durum 404 (eski sunucu): sayfa çalışır, kapılar "bilinmiyor", Senaryo > Müzik sırası okunamadı notu, yazma yok', async () => {
     const f = udStub(null, 404);
     render(<AkisSayfaGorunumu slug="f" />);
     const nav = await menu();
@@ -1619,7 +1631,8 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     expect(nav.querySelectorAll('.s13-kilitli')).toHaveLength(0);
     await git('Kapılar');
     expect(screen.getByRole('region', { name: 'KİLİT 1 · Ön prodüksiyon onayı' })).toHaveTextContent('Kilit durumu bilinmiyor');
-    await adimaGit(/^1 Brief/);
+    await adimaGit(/^2 Senaryo/);
+    await userEvent.click(screen.getByRole('tab', { name: 'Müzik sırası' }));
     expect(screen.getByText(/Müzik sırası okunamadı/)).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: 'Müzik sırası' })).toBeNull();
     expect(yazanlar(f)).toEqual([]);
@@ -1653,7 +1666,7 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
       if (url.endsWith('/muzik-modu') && init?.method === 'PUT') { ud = { ...UD, muzik_modu: 'picture_first', muzik_modu_kayitli: true }; return { govde: ud }; }
       return url.endsWith('/uretim-durum') ? { govde: ud } : { govde: SAYFA };
     });
-    render(<AkisSayfaGorunumu slug="f" adres="temel" />);
+    render(<AkisSayfaGorunumu slug="f" adres="muzik" />);
     const nav = await menu();
     const sira = () => within(nav).getAllByRole('button').map((d) => d.getAttribute('aria-label')?.split(',')[0]);
     const once = sira();
@@ -1668,6 +1681,22 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     // Tıklama tam bir okuma yapar (yazım dinleyicisinin gecikmeli okuması iptal edilir).
     await new Promise((r) => setTimeout(r, 600));
     expect(udOkuma()).toBe(okumaOnce + 1);
+  });
+
+  it('müzik sırası Senaryo\'nun ilk sekmesidir (Anlatım\'dan önce); Temel bilgilerde yoktur; başlık seçili modu yazar', async () => {
+    udStub();
+    const onAdres = vi.fn();
+    render(<AkisSayfaGorunumu slug="f" adres="temel" onAdres={onAdres} />);
+    await screen.findByRole('tab', { name: 'Temel bilgiler' });
+    expect(screen.queryByRole('radiogroup', { name: 'Müzik sırası' })).toBeNull();
+    await adimaGit(/^2 Senaryo/);
+    const sekmeler = within(screen.getByRole('tablist', { name: 'Bu adımın bölümleri' })).getAllByRole('tab').map((t) => t.textContent);
+    expect(sekmeler.slice(0, 3)).toEqual(['Müzik sırası', 'Anlatım', 'Sinopsis']);
+    await userEvent.click(screen.getByRole('tab', { name: 'Müzik sırası' }));
+    expect(onAdres).toHaveBeenLastCalledWith('muzik', false);
+    expect(await screen.findByRole('radiogroup', { name: 'Müzik sırası' })).toBeInTheDocument();
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('2 Senaryo · Müzik sırası');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Music-First · adım 2/13');
   });
 
   describe('Faz 4: kilit kapıları, eskimiş, Look ve Teslim', () => {

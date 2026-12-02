@@ -43,7 +43,7 @@ export function UstBantlar(p: Props) {
       )}
       <BaslikSatiri secim={secim} durum={s13.durumlar[secim.adim.id] ?? null} simdiMi={p.simdiMi}
         simdi={p.hedefler.simdi} onKilitAc={p.onKilitAc} onYenile={p.onYenile}
-        sekansKaynak={s13.birlesik.find((b) => b.id === 'senaryo')?.hazirlik ?? null} />
+        sekansKaynak={s13.birlesik.find((b) => b.id === 'senaryo')?.hazirlik ?? null} muzikModu={s13.ud?.muzik_modu ?? null} />
     </>
   );
 }

@@ -1,6 +1,8 @@
 import { sayfaDurumEtiketi, type SayfaAdim } from '../../lib/akisSayfa';
 import { adim13Etiketi, altAciklamasi, altEtiketi } from './onUcAdim/adim13';
-import { BOLGE_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
+import type { MuzikModu } from '../../lib/uretimDurum';
+import { BOLGE_ALTI, MUZIK_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
+import { MOD_ADI } from './ucKolon/tanimlar/muzikIkiye';
 import { BaslikKilit } from './BaslikKilit';
 import { useBaslikYuvasi } from './baslikYuvasi';
 import type { AdimDurumu } from './onUcAdim/durumTipleri';
@@ -15,6 +17,8 @@ interface Props {
   onYenile: () => void;
   /** Sekanslar sekmesinin (kendi sunucu adımı yok) durumu: Senaryo alt adımının durumu. */
   sekansKaynak?: SayfaAdim | null;
+  /** "Müzik sırası" sekmesinin durumu: seçili mod; uretim-durum okunamadıysa null ("bilinmiyor"). */
+  muzikModu?: MuzikModu | null;
 }
 
 const BUYUK = (s: string) => (s ? s.charAt(0).toLocaleUpperCase('tr') + s.slice(1) : s);
@@ -30,18 +34,21 @@ function konum(s: CozulmusSecim): string | null {
  * (açıklama adın ipucudur). Hazırlık alt sekmesinde durum
  * sunucunun adım durumudur ("Şimdi", "Sırada"…), üretimde `gui_stages` etiketi, kapıda beş durumun etiketi.
  */
-export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile, sekansKaynak = null }: Props) {
+export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile, sekansKaynak = null, muzikModu = null }: Props) {
   const kapi = secim.adim.kapi;
   const h = kapi ? undefined : secim.alt === SEKANS_ALTI ? sekansKaynak ?? undefined : secim.birlesik?.hazirlik;
   const u = secim.birlesik?.uretim;
-  const altAd = secim.alt === BOLGE_ALTI ? 'Bölge ve lisans' : secim.alt === SEKANS_ALTI ? 'Sekanslar'
+  const muzik = secim.alt === MUZIK_ALTI;
+  const altAd = secim.alt === BOLGE_ALTI ? 'Bölge ve lisans' : muzik ? 'Müzik sırası' : secim.alt === SEKANS_ALTI ? 'Sekanslar'
     : h && secim.birlesik?.ad !== secim.adim.ad && secim.birlesik ? altEtiketi(secim.birlesik.id, secim.birlesik.ad) : null;
-  const etiket = h ? (simdiMi ? 'Şimdi' : sayfaDurumEtiketi(h.durum)) : u ? u.etiket : BUYUK(durum?.etiket ?? '');
+  const etiket = muzik ? (muzikModu ? MOD_ADI[muzikModu] : 'bilinmiyor')
+    : h ? (simdiMi ? 'Şimdi' : sayfaDurumEtiketi(h.durum)) : u ? u.etiket : BUYUK(durum?.etiket ?? '');
   const sinif = h ? `d-${h.durum}` : u ? `u-${u.durum}` : `s13-${durum?.durum ?? 'bos'}`;
   const metin = [etiket, konum(secim)].filter(Boolean).join(' · ');
   const sureklilik = secim.adim.id === 'sureklilik';
   const aciklama = secim.alt === 'kimlikler'
     ? 'Senaryo yalnız kayıtlı kimlikleri kullanır.'
+    : muzik ? 'Müziğin üretimdeki yeri: çekimden önce tema ve tempo (Music-First) ya da kesimden sonra skor (Picture-First).'
     : secim.alt === SEKANS_ALTI ? 'Sahneler perdeye göre sekanslara ayrılır; yalnız gösterim, veri yazmaz.'
     : altAciklamasi(secim.alt) ?? (h ? h.aciklama : u ? u.ozet : durum?.neden ?? '');
   const yuva = useBaslikYuvasi();

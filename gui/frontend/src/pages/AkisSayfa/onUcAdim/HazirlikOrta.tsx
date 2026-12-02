@@ -8,7 +8,7 @@ import { KilitKapat } from '../KilitKapat';
 import { KilitKapisi } from '../kilit/KilitKapisi';
 import { OnayKutusu } from '../OnayKutusu';
 import type { Adim13 } from './adim13';
-import { BOLGE_ALTI, SEKANS_ALTI } from './adres13';
+import { BOLGE_ALTI, MUZIK_ALTI, SEKANS_ALTI } from './adres13';
 import { SekanslarGorunumu } from '../SekanslarGorunumu';
 import { AltSekmeler } from './AltSekmeler';
 import type { AdimDurumu } from './durumTipleri';
@@ -58,7 +58,7 @@ function DurumSeridi({ adim, onKilitKapat, onYenile, kapida }: SeritProps) {
 }
 
 /**
- * Hazırlık ve kapı adımlarının orta kolonu: alt sekmeler, Brief'te müzik sırası, kilit kapısı, durum şeridi, özet, onay
+ * Hazırlık ve kapı adımlarının orta kolonu: alt sekmeler, Senaryo'da müzik sırası sekmesi, kilit kapısı, durum şeridi, özet, onay
  * kutusu ve gömülü araç. Bölümlerin yeri sabittir: gizli bağlı BriefView örnekleri adım ya da alt sekme değişince
  * yeniden bağlanmaz (`AdimIcerigi` hep aynı konumda, `key`siz).
  */
@@ -76,7 +76,7 @@ export function HazirlikOrta(p: HazirlikOrtaProps) {
     <div className={`akis-hazirlik-orta${yanOnay ? ' yan-onay' : ''}`} id={panelId}>
       {adim13 && p.altlar.length > 1 && p.alt && <AltSekmeler altlar={p.altlar} seciliAlt={p.alt} onSec={p.onAltSec} panelId={panelId} />}
       {/* Her bölüm kendi hata sınırında: biri çökerse diğerleri ve gömülü araç (aynı konumda, yeniden bağlanmaz) kullanılır. */}
-      {adim13?.id === 'brief' && p.alt === 'temel' && (
+      {p.alt === MUZIK_ALTI && (
         <AkisHataSiniri baslik="Müzik sırası" sifirla={p.ud}>
           {p.ud ? <MuzikModuAnahtari slug={p.slug} mod={p.ud.muzik_modu} onDegisti={p.onUdYenile} notify={p.notify} />
             : <p className="akis-not akis-muzik-modu-yok">Müzik sırası okunamadı{p.udHata ? ` (${p.udHata})` : ''}; anahtar şu an kullanılamıyor.</p>}
