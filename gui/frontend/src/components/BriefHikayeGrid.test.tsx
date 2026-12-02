@@ -32,7 +32,7 @@ describe('Hikâye Zinciri tek kart, sekmeli yapı', () => {
     await userEvent.click(await screen.findByRole('tab', { name: /Hikâye Zinciri/ }));
     const sekmeler = await screen.findByRole('tablist', { name: 'Hikâye halkaları' });
     expect(Array.from(sekmeler.querySelectorAll('[role=tab]')).map((t) => (t.textContent || '').replace(/\d+$/, '').trim()))
-      .toEqual(['Anlatım', 'Plan listesi', 'Sahneler ve senaryo', 'Kontroller']);
+      .toEqual(['Brief', 'Plan listesi', 'Sahneler ve senaryo', 'Kontroller']);
     expect(document.querySelector('.hikaye-grid')).toBeNull();
     expect(document.querySelectorAll('.story-panel-r')).toHaveLength(1);
   });
@@ -43,7 +43,7 @@ describe('Hikâye Zinciri tek kart, sekmeli yapı', () => {
     await userEvent.click(await screen.findByRole('tab', { name: /Hikâye Zinciri/ }));
     expect(await screen.findByRole('tab', { name: /Sahneler ve senaryo/, selected: true })).toBeInTheDocument();
     expect(screen.queryByLabelText('Filmin anlatımı')).toBeNull();
-    await userEvent.click(screen.getByRole('tab', { name: 'Anlatım' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Brief' }));
     const kutu = await screen.findByLabelText('Filmin anlatımı');
     expect(document.querySelector('.story-panel-r')?.contains(kutu)).toBe(true);
   });

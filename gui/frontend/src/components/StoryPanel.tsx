@@ -147,8 +147,8 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
     </>
   );
   const sekmeler: readonly (readonly [HikayeSekme, string])[] = yapisal
-    ? [['anlatim', 'Anlatım'], ['sinopsis', 'Plan listesi'], ['senaryo', 'Sahneler ve senaryo'], ['baglanti', 'Kontroller']]
-    : [['anlatim', 'Anlatım'], ['sinopsis', 'Sinopsis'], ['senaryo', 'Senaryo'], ['baglanti', 'Kontroller']];
+    ? [['anlatim', 'Brief'], ['sinopsis', 'Plan listesi'], ['senaryo', 'Sahneler ve senaryo'], ['baglanti', 'Kontroller']]
+    : [['anlatim', 'Brief'], ['sinopsis', 'Sinopsis'], ['senaryo', 'Senaryo'], ['baglanti', 'Kontroller']];
   const kontroller = (
     <LinksTab slug={slug} refreshKey={`${story?.senaryo.zaman}|${story?.senaryo.sahne}|${story?.senaryo.durum}`} onAddEntity={onAddEntity}
       senaryoDurum={story?.senaryo.durum ?? 'yok'} onGoContinuity={onGoContinuity} notify={notify} />

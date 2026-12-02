@@ -45,7 +45,7 @@ describe('Pilot çubuğu otomatik yenilenir (F16)', () => {
     render(<BriefView slug="film" mode="brief" onMode={vi.fn()} onSaved={onSaved} notify={vi.fn()} />);
     await screen.findByRole('group', { name: 'Tür' });
     await userEvent.type(screen.getByLabelText('Tahmini plan sayısı'), '5');
-    await userEvent.click(screen.getByRole('button', { name: "Brief'i kaydet" }));
+    await userEvent.click(screen.getByRole('button', { name: 'Temel bilgileri kaydet' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   });
 });

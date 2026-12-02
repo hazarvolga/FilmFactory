@@ -35,7 +35,7 @@ describe('FilmWorkspace pilot çubuğu (F16)', () => {
     await waitFor(() => expect(otoOkuma).toBeGreaterThan(0));
     const once = otoOkuma;
     await userEvent.type(screen.getByLabelText('Tahmini plan sayısı'), '5');
-    await userEvent.click(screen.getByRole('button', { name: "Brief'i kaydet" }));
+    await userEvent.click(screen.getByRole('button', { name: 'Temel bilgileri kaydet' }));
     await waitFor(() => expect(otoOkuma).toBeGreaterThan(once));
   });
 });

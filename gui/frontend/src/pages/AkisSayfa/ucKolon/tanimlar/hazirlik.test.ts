@@ -44,7 +44,7 @@ describe('hazirlikKolonlari', () => {
   it('Senaryo: sol Brief (temel + bölge), Anlatım sol kolonda değil (adımın kendi alt sekmesi)', () => {
     const t = kolon('senaryo', { temel: 'yapildi' }, { id: 'gorsel_kurallar', ad: '3 Look' }, udYap(),
       { title: 'Deniz', aspect: '16:9', fps: 24, territory: ['TR'] });
-    expect(t.sol.baslik).toBe('Brief');
+    expect(t.sol.baslik).toBe('Başlangıç');
     expect(bul(t.sol.satirlar, 'temel')).toMatchObject({ durum: 'ok', adimId: 'temel' });
     expect(bul(t.sol.satirlar, 'bolge')).toMatchObject({ deger: 'TR' });
     expect(bul(t.sol.satirlar, 'anlatim')).toBeUndefined();

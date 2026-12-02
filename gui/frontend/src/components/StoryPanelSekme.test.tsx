@@ -29,13 +29,13 @@ describe('StoryPanel sekmeleri', () => {
     kur(hikaye('plan_listesi', 17));
     expect(await screen.findByRole('tab', { name: /Plan listesi/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Kontroller/ })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Anlatım' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Brief' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('tab', { name: /Sahneler ve senaryo/ })).toHaveAttribute('aria-selected', 'true'));
   });
 
   it('fikir girdisinde klasik adlar kalır; sahne yoksa Anlatım sekmesi açıktır', async () => {
     kur(hikaye('fikir', 0));
-    expect(await screen.findByRole('tab', { name: 'Anlatım' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: 'Brief' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'Sinopsis' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Senaryo/ })).toBeInTheDocument();
   });

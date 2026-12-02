@@ -112,7 +112,7 @@ export function adim13Etiketi(a: Pick<Adim13, 'id' | 'no' | 'ad' | 'kapi'>): str
  * "Sinopsis" görünür. Kimlik ve adres değişmez.
  */
 const ALT_ETIKETI: Record<string, string> = { sahneler: 'Sinopsis', anlatim: 'Brief' };
-const ALT_ACIKLAMASI: Record<string, string> = { sahneler: 'Anlatımdan yazılan kısa özet; onayınızdan sonra sahneler ona dayanır.' };
+const ALT_ACIKLAMASI: Record<string, string> = { sahneler: "Brief'ten yazılan kısa özet; onayınızdan sonra sahneler ona dayanır." };
 export const altEtiketi = (id: string, ad: string): string => ALT_ETIKETI[id] ?? ad;
 export const altAciklamasi = (id: string | null): string | null => (id !== null ? ALT_ACIKLAMASI[id] ?? null : null);
 

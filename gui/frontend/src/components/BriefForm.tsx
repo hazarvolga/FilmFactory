@@ -396,19 +396,19 @@ export function BriefForm({
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
 
-  // Anlatımdan Brief'in boş alanlarını doldurma: anlatımın yazıldığı yerde (Temel bilgilerden sonra gelir).
+  // Brief metninden Başlangıç'ın (Temel bilgiler) boş alanlarını doldurma.
   const dolanlar = rows.filter((x) => drafted.has(x.index)).map((x) => x.label.split('(')[0].trim());
   const briefBekleyen = !briefKirli ? null : dolanlar.length > 0
-    ? `${dolanlar.length} alan dolduruldu: ${dolanlar.join(', ')}. Kontrol edip Brief'e kaydedin.`
-    : "Brief'te kaydedilmemiş değişiklik var.";
+    ? `${dolanlar.length} alan dolduruldu: ${dolanlar.join(', ')}. Kontrol edip Başlangıç'a kaydedin.`
+    : "Başlangıç bilgilerinde kaydedilmemiş değişiklik var.";
   const doldurSatiri = anlatim.trim() ? (
     <div className="actions-row story-actions brief-doldur">
       <span className="hint" style={{ flex: 1 }} role={briefBekleyen ? 'status' : undefined}>
-        {briefBekleyen ?? "Anlatımınızdan Brief'in yalnız boş alanları doldurulur; dolu alanlara dokunulmaz."}
+        {briefBekleyen ?? "Brief metninizden Başlangıç'ın yalnızca boş alanları doldurulur; dolu alanlara dokunulmaz."}
       </span>
-      {briefBekleyen && onBriefKaydet && <button type="button" className="btn btn-primary" onClick={onBriefKaydet}>Brief'e kaydet</button>}
+      {briefBekleyen && onBriefKaydet && <button type="button" className="btn btn-primary" onClick={onBriefKaydet}>Başlangıç'a kaydet</button>}
       <button type="button" className="btn" disabled={drafting || chars > MAX_ANLATIM} onClick={draft}>
-        {drafting ? 'Hazırlanıyor...' : "Anlatımdan Brief'in boş alanlarını doldur"}
+        {drafting ? 'Hazırlanıyor...' : "Brief'ten Başlangıç alanlarını doldur"}
       </button>
     </div>
   ) : null;

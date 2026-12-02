@@ -50,8 +50,8 @@ function yanlar(adim: Adim13, bul: Bul, ud: UretimDurum | null, ps: ProjectState
     case 'brief':
       return [icerik('Film', filmSatirlari(ps)), icerik('Senaryo için', [...adimSatiri(bul, 'temel'), ...filmSatirlari(ps).filter((s) => s.id === 'bolge')])];
     case 'senaryo':
-      // Anlatım bu adımın ilk alt sekmesidir (Anlatım → Sinopsis → Senaryo); sol kolon Brief'ten gelenleri gösterir.
-      return [icerik('Brief', [...adimSatiri(bul, 'temel', 'temel'), ...filmSatirlari(ps).filter((s) => s.id === 'bolge')]),
+      // Brief (anlatim) bu adımın ilk içerik sekmesidir (Brief → Sinopsis → Senaryo); sol kolon Başlangıç'tan gelenleri gösterir.
+      return [icerik('Başlangıç', [...adimSatiri(bul, 'temel', 'temel'), ...filmSatirlari(ps).filter((s) => s.id === 'bolge')]),
         icerik('Look ve Süreklilik için', [...adimSatiri(bul, 'sahneler'), ...adimSatiri(bul, 'senaryo')], 'Bu adımdan henüz çıktı yok.')];
     case 'look':
       return [icerik('Senaryo', [...adimSatiri(bul, 'senaryo', 'senaryo'), ...adimSatiri(bul, 'sahneler', 'sahneler')]),

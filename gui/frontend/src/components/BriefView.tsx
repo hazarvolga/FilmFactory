@@ -441,7 +441,7 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
       {briefDirty && <span className="hint warn-text">{gomulu ? 'Kaydedilmemiş değişiklik var' : 'Kaydedilmemiş'}</span>}
       <button className={`btn${briefDirty ? ' btn-primary' : ''}`} onClick={handleSaveBrief} disabled={saving || !briefDirty}
         data-testid={gomulu ? 'gomulu-kaydet' : undefined}>
-        {saving ? 'Kaydediliyor...' : "Brief'i kaydet"}
+        {saving ? 'Kaydediliyor...' : 'Temel bilgileri kaydet'}
       </button>
     </>
   );
