@@ -2,6 +2,7 @@ import { sayfaDurumEtiketi, type SayfaAdim } from '../../lib/akisSayfa';
 import { adim13Etiketi, altAciklamasi, altEtiketi } from './onUcAdim/adim13';
 import { BOLGE_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
 import { BaslikKilit } from './BaslikKilit';
+import { useBaslikYuvasi } from './baslikYuvasi';
 import type { AdimDurumu } from './onUcAdim/durumTipleri';
 import type { CozulmusSecim } from './useAdimSecimi';
 
@@ -25,7 +26,8 @@ function konum(s: CozulmusSecim): string | null {
 }
 
 /**
- * Şeridin altında tek satır: "<N Ad>[ · <alt sekme>]" · açıklama · "<durum> · adım N/13". Hazırlık alt sekmesinde durum
+ * Şeridin altında tek satır: "<N Ad>[ · <alt sekme>]" · önceki/sonraki adım özetleri · "<durum> · adım N/13"
+ * (açıklama adın ipucudur). Hazırlık alt sekmesinde durum
  * sunucunun adım durumudur ("Şimdi", "Sırada"…), üretimde `gui_stages` etiketi, kapıda beş durumun etiketi.
  */
 export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile, sekansKaynak = null }: Props) {
@@ -42,10 +44,14 @@ export function BaslikSatiri({ secim, durum, simdiMi, simdi, onKilitAc, onYenile
     ? 'Senaryo yalnız kayıtlı kimlikleri kullanır.'
     : secim.alt === SEKANS_ALTI ? 'Sahneler perdeye göre sekanslara ayrılır; yalnız gösterim, veri yazmaz.'
     : altAciklamasi(secim.alt) ?? (h ? h.aciklama : u ? u.ozet : durum?.neden ?? '');
+  const yuva = useBaslikYuvasi();
   return (
     <section className="akis-baslik" data-testid="akis-baslik" aria-live="polite">
-      <h2 className="akis-baslik-ad">{adim13Etiketi(secim.adim)}{!sureklilik && altAd && <span className="akis-baslik-alt"> · {altAd}</span>}</h2>
-      <p className="akis-baslik-aciklama" title={aciklama}>{aciklama}</p>
+      {/* Açıklama satırda yer kaplamaz: adın ipucu, ekran okuyucuya ise görünmez metin olarak verilir. */}
+      <h2 className="akis-baslik-ad"><span title={aciklama || undefined}>{adim13Etiketi(secim.adim)}{!sureklilik && altAd && <span className="akis-baslik-alt"> · {altAd}</span>}</span></h2>
+      <p className="akis-baslik-aciklama sr-only">{aciklama}</p>
+      {/* Önceki/sonraki adım özetleri (UcKolon daraltma düğmeleri) buraya çizilir: başlık tek satır. */}
+      <div className="akis-baslik-yanlar" ref={yuva?.setYuva} />
       {!u && secim.birlesik?.hazirlik?.durum === 'sirada' && (
         <BaslikKilit key={secim.birlesik.hazirlik.id} adim={secim.birlesik.hazirlik} simdi={simdi} kapida={Boolean(kapi)} onKilitAc={onKilitAc} onYenile={onYenile} />
       )}

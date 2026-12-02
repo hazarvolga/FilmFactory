@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useAkisSayfa } from '../../lib/akisSayfa';
 import type { AkisSayfaProps } from './akisSayfaProps';
 import { CalismaAlani } from './CalismaAlani';
+import { BaslikYuvasiSaglayici } from './baslikYuvasi';
 import { SayfaCekmecesi } from './cekmece/SayfaCekmecesi';
 import { VeriDurumu } from './VeriDurumu';
 import { YonlendirmeSeridi } from './YonlendirmeSeridi';
@@ -64,6 +65,7 @@ export function AkisSayfaGorunumu(props: AkisSayfaProps) {
 
   return (
     <KolonOnbellegiBaglami.Provider value={onbellek}>
+      <BaslikYuvasiSaglayici>
       <div className="akis-sayfa">
         <UstBantlar {...props} onKilitAc={(n) => eylem.kilitAc(eylemId, n)} onYenile={() => { void yenile(); }} s13={s13} secim={secim} hedefler={hedefler} simdiMi={(secim.alt === SEKANS_ALTI ? 'senaryo' : secim.birlesik?.id) === veri.simdi} sec={sec} pilotGit={pilotGit} />
         <div className="akis-kaydirma" ref={kaydirmaRef} tabIndex={-1}>
@@ -79,6 +81,7 @@ export function AkisSayfaGorunumu(props: AkisSayfaProps) {
         {eylem.yonlendirme && <YonlendirmeSeridi {...eylem.yonlendirme} onGeriDon={sec} />}
         <SayfaCekmecesi slug={slug} duzen={duzen} refreshTick={refreshTick} sec={sec} cekimdeSec={cekimdeSec} notify={notify} onJobStarted={onJobStarted} />
       </div>
+      </BaslikYuvasiSaglayici>
     </KolonOnbellegiBaglami.Provider>
   );
 }

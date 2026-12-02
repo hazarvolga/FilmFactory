@@ -116,7 +116,7 @@ export function CalismaAlani(p: Props) {
   return (
     <main className="akis-calisma">
       <div ref={kabukRef} className="akis-hazirlik-kabugu" hidden={uretim !== null}>
-        <UcKolon solVeri={tanim?.sol} sagVeri={tanim?.sag} adimAd={secim.adim.ad} sonrakiAd={p.hedefler.sonraki?.ad ?? null} orta={orta}
+        <UcKolon basliga={uretim === null} solVeri={tanim?.sol} sagVeri={tanim?.sag} adimAd={secim.adim.ad} sonrakiAd={p.hedefler.sonraki?.ad ?? null} orta={orta}
           sol={tanim && <KolonListesi icerik={tanim.sol} onAdim={p.onSec} />}
           sag={tanim && <KolonListesi icerik={tanim.sag} onAdim={p.onSec} />}
           eylem={tanim && <AdimEylemi tanim={tanim.eylem} geri={p.hedefler.onceki} donus={p.hedefler.donus} onSec={p.onSec}

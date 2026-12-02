@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { BaslikYuvasiSaglayici, useBaslikYuvasi } from '../baslikYuvasi';
 import { UcKolon } from './UcKolon';
 import { KolonListesi } from './KolonListesi';
 import { vi } from 'vitest';
@@ -83,5 +84,39 @@ describe('KolonListesi', () => {
     render(<KolonListesi icerik={{ ...icerik, satirlar: [], bosHedef: { id: 'uretim:storyboard', ad: 'Niyet & Storyboard' } }} onAdim={onAdim} />);
     await userEvent.click(screen.getByRole('button', { name: 'Niyet & Storyboard adımına git' }));
     expect(onAdim).toHaveBeenCalledWith('uretim:storyboard');
+  });
+});
+
+describe('UcKolon: özet düğmeleri başlık satırında (BaslikYuvasi)', () => {
+  beforeEach(() => { localStorage.clear(); });
+
+  function Yuvali({ basliga }: { basliga?: boolean }) {
+    const y = useBaslikYuvasi();
+    return (
+      <>
+        <div data-testid="yuva" ref={y?.setYuva} />
+        <UcKolon adimAd="Look" sonrakiAd="4 Süreklilik" basliga={basliga} sol={<p>sol içerik</p>} orta={<p>orta</p>}
+          sag={<p>sağ içerik</p>} eylem={null}
+          solVeri={{ baslik: 'Senaryo', satirlar: [{ id: 'senaryo', etiket: 'Senaryo', deger: 'Sırada · Henüz yok' }], bos: '' }} />
+      </>
+    );
+  }
+
+  it('düğmeler yuvaya çizilir, içerik kolonda kalır; ikisi kapalıyken kolon çerçevesi gizlenir, açılınca yalnız açık kolon', async () => {
+    const { container } = render(<BaslikYuvasiSaglayici><Yuvali /></BaslikYuvasiSaglayici>);
+    const yuva = screen.getByTestId('yuva');
+    const dugmeler = within(yuva).getAllByRole('button');
+    expect(dugmeler.map((d) => d.textContent)).toEqual(['Senaryo · Henüz yok', '4 Süreklilik için']);
+    const uk = container.querySelector('.akis-uk')!;
+    expect(uk).toHaveClass('akis-uk-baslikta', 'bos');
+    await userEvent.click(dugmeler[0]);
+    expect(uk).toHaveClass('tek');
+    expect(document.getElementById(dugmeler[0].getAttribute('aria-controls')!)).toHaveTextContent('sol içerik');
+  });
+
+  it('basliga=false (gizli bağlı kabuk) düğmeleri yerinde bırakır, yuvayı doldurmaz', () => {
+    render(<BaslikYuvasiSaglayici><Yuvali basliga={false} /></BaslikYuvasiSaglayici>);
+    expect(screen.getByTestId('yuva')).toBeEmptyDOMElement();
+    expect(within(screen.getByRole('complementary', { name: 'Önceki adımdan gelen' })).getByRole('button')).toHaveTextContent('Senaryo · Henüz yok');
   });
 });

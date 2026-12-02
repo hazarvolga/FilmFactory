@@ -1,5 +1,8 @@
 import { useId, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useBaslikYuvasi } from '../baslikYuvasi';
 import type { KolonIcerigi } from './kolonTipleri';
+import { ozetMetni } from './ozetMetni';
 import { useKolonTercihi } from './useKolonTercihi';
 
 export interface KolonDurumlari {
@@ -21,6 +24,8 @@ interface Props {
   durumlar?: KolonDurumlari;
   /** Ortanın üstünde ince araç satırı (ör. plan seçici). */
   ust?: ReactNode;
+  /** Görünür kabuk: özet düğmeleri başlık satırına taşınır (gizli bağlı kabuk taşımaz). Varsayılan true. */
+  basliga?: boolean;
 }
 
 interface YanProps {
@@ -31,6 +36,8 @@ interface YanProps {
   acik: boolean;
   onDegis: () => void;
   children: ReactNode;
+  /** Verilirse daraltma düğmesi bu öğeye (başlık satırı) çizilir; içerik yerinde kalır. */
+  yuva: HTMLElement | null;
 }
 
 function DurumSatiri({ durumlar }: { durumlar?: KolonDurumlari }) {
@@ -52,26 +59,22 @@ function durumGorunur(d?: KolonDurumlari): boolean {
 }
 
 /** Şeritteki her başlık kendi ayrıntısını açar. */
-function YanKolon({ taraf, baslik, konu, veri, acik, onDegis, children }: YanProps) {
-  const satirlar = veri?.satirlar ?? [];
-  const ozet = satirlar.slice(0, 3).map(s => {
-    if (s.ozet) return s.ozet;
-    if (!s.deger) return s.etiket;
-    return s.deger.startsWith(s.etiket) ? s.deger : s.etiket + ' ' + s.deger;
-  });
-  if (satirlar.length > 3) ozet.push('+' + (satirlar.length - 3));
-  const metin = ozet.join(' · ') || veri?.bos;
+function YanKolon({ taraf, baslik, konu, veri, acik, onDegis, children, yuva }: YanProps) {
+  const metin = ozetMetni(veri?.satirlar ?? [], konu) ?? veri?.bos;
   const id = useId();
   const icerikId = `${id}-icerik`;
+  const dugme = (
+    <h3 className={`akis-uk-baslik akis-uk-baslik-${taraf}`}>
+      <button type="button" className="akis-uk-daralt" aria-expanded={acik} aria-controls={icerikId} onClick={onDegis}>
+        <span className="akis-uk-ozet" title={[konu, metin].filter(Boolean).join(' · ')}>
+          <strong>{konu}</strong>{metin && <> · {metin}</>}
+        </span>
+      </button>
+    </h3>
+  );
   return (
     <aside className={`akis-uk-yan akis-uk-${taraf}${acik ? '' : ' kapali'}`} aria-label={baslik}>
-      <h3 className="akis-uk-baslik">
-        <button type="button" className="akis-uk-daralt" aria-expanded={acik} aria-controls={icerikId} onClick={onDegis}>
-          <span className="akis-uk-ozet" title={[konu, metin].filter(Boolean).join(' · ')}>
-            <strong>{konu}</strong>{metin && <> · {metin}</>}
-          </span>
-        </button>
-      </h3>
+      {yuva ? createPortal(dugme, yuva) : dugme}
       <div id={icerikId} className="akis-uk-icerik" hidden={!acik}>
         {children}
       </div>
@@ -83,8 +86,12 @@ function YanKolon({ taraf, baslik, konu, veri, acik, onDegis, children }: YanPro
  * Üç kolon kabuğu: sol "önceki adımdan gelen", orta bugünkü ekranın kendisi, sağ "sonraki adımın kullanacağı";
  * altta tek eylem satırı. Orta kolon kaydırma ve genişlik açısından gömülü ekrandan yalıtılır.
  */
-export function UcKolon({ adimAd, sonrakiAd, sol, solVeri, orta, sag, sagVeri, eylem, durumlar, ust }: Props) {
+export function UcKolon({ adimAd, sonrakiAd, sol, solVeri, orta, sag, sagVeri, eylem, durumlar, ust, basliga = true }: Props) {
   const { solAcik, sagAcik, solDegis, sagDegis } = useKolonTercihi();
+  const baglam = useBaslikYuvasi();
+  const yuva = basliga ? baglam?.yuva ?? null : null;
+  // Düğmeler başlıktayken burada yalnız açık kolonun içeriği kalır: ikisi kapalıysa çerçeve de çizilmez.
+  const ukSinif = !yuva ? 'akis-uk' : `akis-uk akis-uk-baslikta${!solAcik && !sagAcik ? ' bos' : solAcik !== sagAcik ? ' tek' : ''}`;
   const sagBaslik = sonrakiAd ? `Sonraki adım bunu kullanacak: ${sonrakiAd}` : 'Son adım';
   return (
     <div className="akis-uk-kabuk">
@@ -92,9 +99,9 @@ export function UcKolon({ adimAd, sonrakiAd, sol, solVeri, orta, sag, sagVeri, e
       {(ust || durumGorunur(durumlar)) && (
         <div className="akis-uk-ust">{ust}<DurumSatiri durumlar={durumlar} /></div>
       )}
-      <div className="akis-uk">
-        <YanKolon taraf="sol" baslik="Önceki adımdan gelen" konu={solVeri?.baslik ?? 'Önceki adımdan gelen'} veri={solVeri} acik={solAcik} onDegis={solDegis}>{sol}</YanKolon>
-        <YanKolon taraf="sag" baslik={sagBaslik} konu={sonrakiAd ? sonrakiAd + ' için' : 'Son adım'} veri={sagVeri} acik={sagAcik} onDegis={sagDegis}>{sag}</YanKolon>
+      <div className={ukSinif}>
+        <YanKolon taraf="sol" baslik="Önceki adımdan gelen" konu={solVeri?.baslik ?? 'Önceki adımdan gelen'} veri={solVeri} acik={solAcik} onDegis={solDegis} yuva={yuva}>{sol}</YanKolon>
+        <YanKolon taraf="sag" baslik={sagBaslik} konu={sonrakiAd ? sonrakiAd + ' için' : 'Son adım'} veri={sagVeri} acik={sagAcik} onDegis={sagDegis} yuva={yuva}>{sag}</YanKolon>
       </div>
       <section className="akis-uk-orta" aria-label={`${adimAd}: bu adımın işi`}>{orta}</section>
       <div className="akis-uk-eylem">{eylem}</div>

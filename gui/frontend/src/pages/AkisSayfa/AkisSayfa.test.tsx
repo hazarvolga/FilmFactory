@@ -8,10 +8,23 @@ import { AkisSayfaGorunumu, durumImzasi } from './index';
 import { dialogSahtesiKur, esc } from '../../test/dialogSahte';
 import { adimaGit, git, seciliAdim, serit } from '../../test/akis13';
 
-/** Yan kolonlar ilk kullanımda kapalı başlar: ayrıntıdaki düğmeler için önce özet başlığına tıklanır. */
+/** Yan kolonun özet (daraltma) düğmesi: başlık satırına taşınır; `aria-controls` ile kolonun içeriğine bağlıdır. */
+function ozetDugmesi(yan: HTMLElement): HTMLElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLElement>('button[aria-controls]'))
+    .find((b) => yan.contains(document.getElementById(b.getAttribute('aria-controls') ?? '')));
+}
+
+/** Yan kolonlar ilk kullanımda kapalı başlar: ayrıntıdaki düğmeler için önce özet düğmesine tıklanır. */
 async function yanAc(yan: HTMLElement) {
-  const baslik = within(yan).getAllByRole('button').find((b) => b.getAttribute('aria-controls') && b.getAttribute('aria-expanded') === 'false');
-  if (baslik) await userEvent.click(baslik);
+  const d = ozetDugmesi(yan);
+  if (d && d.getAttribute('aria-expanded') === 'false') await userEvent.click(d);
+}
+
+/** Başlığın kendi metni (adım adı, kilit, durum); başlığa taşınan yan kolon özetleri hariç. */
+function baslikKendi(): string {
+  const b = screen.getByTestId('akis-baslik').cloneNode(true) as HTMLElement;
+  b.querySelector('.akis-baslik-yanlar')?.remove();
+  return b.textContent ?? '';
 }
 
 // Gömülen üretim ekranları hafif sahtelerle değiştirilir; aldıkları prop'lar kaydedilir.
@@ -1285,7 +1298,7 @@ describe('Başlık, alt eylem ve üst çubuk 13 adımı kapsar', () => {
     stub();
     render(<AkisSayfaGorunumu slug="f" />);
     await git('Dailies');
-    expect(baslik().textContent).toMatch(/^8 Dailies\s*adım 8\/13$/);
+    expect(baslikKendi()).toMatch(/^8 Dailies\s*adım 8\/13$/);
   });
 
   it('Devam ve Geri kapı ile üretim arasındaki sınırı geçer; kapı başlığı "KİLİT 1 · … · kapı"', async () => {
@@ -1652,8 +1665,8 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
       await within(nav).findByRole('button', { name: /^8 Dailies, eskimiş, KİLİT 1 eskidi: kilit kaldırıldı, 2026-12-01T11:00/ });
       expect(within(nav).getByRole('button', { name: /^7 Çekim/ })).toHaveAccessibleName(/^7 Çekim, boş/);
       await git('Çekim');
-      expect(screen.getByRole('complementary', { name: 'Önceki adımdan gelen' })).toHaveTextContent('izlenmiyor (bu adımın kendi sinyali yok)');
-      expect(screen.getByTestId('akis-baslik')).not.toHaveTextContent('Eskimiş');
+      expect(ozetDugmesi(screen.getByRole('complementary', { name: 'Önceki adımdan gelen' }))).toHaveTextContent('izlenmiyor (bu adımın kendi sinyali yok)');
+      expect(baslikKendi()).not.toMatch(/Eskimiş/);
       await git('Dailies');
       expect(await screen.findByTestId('arac-DailiesView')).toBeInTheDocument();
       expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Eskimiş: KİLİT 1 eskidi');

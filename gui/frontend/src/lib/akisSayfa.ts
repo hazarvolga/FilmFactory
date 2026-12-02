@@ -42,6 +42,9 @@ export function sayfaDurumEtiketi(d: SayfaDurum): string {
   return ETIKETLER[d];
 }
 
+/** Adım durumlarının ekrandaki etiketleri ("Yapıldı", "Sırada"…): özetlerde önek olarak tanınır. */
+export const SAYFA_DURUM_ETIKETLERI: ReadonlySet<string> = new Set(Object.values(ETIKETLER));
+
 const yol = (slug: string, uc: string) => `/api/projects/${encodeURIComponent(slug)}/${uc}`;
 
 /** Sıra kilidini açar/kapatır (adim null = tüm adımlar). Güncel sayfayı döndürür. */

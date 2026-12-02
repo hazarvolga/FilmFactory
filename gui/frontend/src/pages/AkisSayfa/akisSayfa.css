@@ -68,6 +68,14 @@
   flex: 1 1 auto; min-width: 5ch; margin: 0; overflow: hidden; text-overflow: ellipsis;
   font-size: 12px; font-weight: 400; color: var(--as-muted);
 }
+/* önceki/sonraki adım özetleri başlık satırında (UcKolon düğmeleri portal ile): kalan genişliği paylaşır, taşan … */
+.akis-baslik-yanlar { display: flex; flex: 1 1 auto; align-items: center; gap: 4px; min-width: 0; margin: -4px 0; }
+.akis-baslik-yanlar:empty { display: none; }
+.akis-baslik-yanlar .akis-uk-baslik { flex: 1 1 0; min-width: 0; }
+.akis-baslik-yanlar .akis-uk-daralt { min-height: 24px; padding: 3px 8px; color: var(--as-muted); border-left: 1px solid var(--as-line); }
+.akis-baslik-yanlar .akis-uk-daralt[aria-expanded="true"] { color: var(--as-fg); background: var(--as-hover); }
+.akis-baslik-yanlar .akis-uk-baslik-sol .akis-uk-ozet::before { content: "‹ "; }
+.akis-baslik-yanlar .akis-uk-baslik-sag .akis-uk-ozet::before { content: "› "; }
 /* sırada bekleyen adım: bilgi ve "Kilidi aç" başlık satırında; gerekçe formu da aynı satırda açılır */
 .akis-baslik-kilit { display: flex; flex: none; align-items: center; gap: 10px; min-width: 0; margin: -3px 0; /* düğme şeridi 42 px'ten büyütmesin */ }
 .akis-baslik-kilit-metin { font-size: 12px; color: var(--as-fg); }
@@ -126,6 +134,12 @@
 .akis-uk-orta { min-width: 0; overflow-x: clip; }
 .akis-uk-yan { min-width: 0; font-size: 13px; line-height: 1.4; }
 .akis-uk-sag { border-left: 1px solid var(--as-line); }
+/* Düğmeler başlıktayken: ikisi kapalıysa çerçeve yok, biri açıksa yalnız o, tam genişlikte. */
+.akis-uk-baslikta.bos { display: none; }
+.akis-uk-baslikta.tek { grid-template-columns: minmax(0, 1fr); }
+.akis-uk-baslikta .akis-uk-yan.kapali { display: none; }
+.akis-uk-baslikta.tek .akis-uk-sag { border-left: 0; }
+.akis-uk-baslikta .akis-uk-icerik { border-top: 0; }
 .akis-uk-baslik { margin: 0; font-size: 12px; }
 .akis-uk-daralt {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px;
