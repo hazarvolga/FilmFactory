@@ -5,6 +5,7 @@ import { FIELDS, TEMEL_EK_ANAHTAR, ensureKurguLine, parseBrief, serializeBrief }
 import { briefDegeri, setBriefLine, turSecimi } from '../lib/briefTemel';
 import { AutoText } from './AutoText';
 import { InfoTip } from './InfoTip';
+import { OneriPenceresi, type OneriCakisma } from './OneriPenceresi';
 import type { AnlatimTur, OneriKaynak, SosyalProfil } from '../lib/story';
 import { AnlatimTurRozet } from './AnlatimTurRozet';
 import { TurSecici } from './brief/TurSecici';
@@ -134,6 +135,13 @@ export function BriefForm({
   const [customKurguMode, setCustomKurguMode] = useState(false);
   const [dayanaklar, setDayanaklar] = useState<Record<string, string>>({});
   const [oneriUyari, setOneriUyari] = useState<string[]>([]);
+  const [bekleyenOneri, setBekleyenOneri] = useState<{
+    guncel: string;
+    fills: Record<number, string>;
+    yeniSatirlar: { key: 'ton' | 'izleyici' | 'referans'; value: string }[];
+    clashes: { index: number; label: string; mevcut: string; value: string }[];
+    res: { dayanaklar?: Record<string, string>; uyarilar?: string[]; kaynak: OneriKaynak };
+  } | null>(null);
   const satirlarOf = (md: string) => parseBrief(md).filter((r) => r.key && r.key !== 'bolge' && !TEMEL_EK_ANAHTAR.has(r.key));
   const rows = satirlarOf(briefMd);
   // Uzun model çağrısı (taslak, senaryodan öneri) sürerken yapılan düzenlemeler ezilmesin: sonuç en güncel metne uygulanır.
@@ -245,6 +253,30 @@ export function BriefForm({
     }
   };
 
+  const uygulaOneri = (
+    guncel: string,
+    fills: Record<number, string>,
+    yeniSatirlar: { key: 'ton' | 'izleyici' | 'referans'; value: string }[],
+    res: { dayanaklar?: Record<string, string>; uyarilar?: string[]; kaynak: OneriKaynak },
+  ) => {
+    let yeniMd = Object.keys(fills).length ? serializeBrief(guncel, fills) : guncel;
+    for (const s of yeniSatirlar) yeniMd = setBriefLine(yeniMd, s.key, s.value);
+    const toplam = Object.keys(fills).length + yeniSatirlar.length;
+    if (toplam > 0) {
+      onChange(yeniMd);
+      const yeniSatirIndeksleri = yeniSatirlar
+        .map((s) => parseBrief(yeniMd).find((r) => r.key === s.key)?.index)
+        .filter((i): i is number => i !== undefined);
+      setDrafted((d) => new Set([...d, ...Object.keys(fills).map(Number), ...yeniSatirIndeksleri]));
+    }
+    setDayanaklar(res.dayanaklar || {});
+    setOneriUyari(res.uyarilar || []);
+    onOneriKaynak?.(res.kaynak);
+    notify(toplam
+      ? `${toplam} alan senaryodan önerildi. Kontrol edip "Brief'i kaydet" deyin.`
+      : 'Senaryodan yeni bir öneri çıkmadı; dolu alanlara dokunulmadı.');
+  };
+
   /** Senaryodan öneri: yalnız BOŞ alanları (ve hâlâ "Taslaktan" işaretli, elle değişmemiş alanları) doldurur.
    *  Yönetmenin yazdığı dolu alan, açık onay olmadan ezilmez. Hiçbir şey kaydedilmez: "Brief'i kaydet" yönetmende. */
   const suggestFromScript = async () => {
@@ -256,29 +288,27 @@ export function BriefForm({
       const guncel = sonBrief.current;
       const isaretli = sonDrafted.current;
       const fills: Record<number, string> = {};
-      const clashes: { index: number; label: string; value: string }[] = [];
+      const clashes: { index: number; label: string; mevcut: string; value: string }[] = [];
+      const mevcutAnahtarlar = new Set<string>();
       for (const r of satirlarOf(guncel)) {
+        mevcutAnahtarlar.add(r.key);
         if (!(ONERI_ANAHTARLARI as readonly string[]).includes(r.key)) continue;
         const v = (res.fields[r.key] || '').trim();
         if (!v || v === r.value.trim()) continue;
         if (!r.value.trim() || isaretli.has(r.index)) fills[r.index] = v;
-        else clashes.push({ index: r.index, label: shortLabel(r.label), value: v });
+        else clashes.push({ index: r.index, label: shortLabel(r.label), mevcut: r.value.trim(), value: v });
       }
-      if (clashes.length && window.confirm(
-        `Şu alanlarda yazdığınız metin var: ${clashes.map((c) => c.label).join(', ')}. Önerilerle değiştirilsin mi? (İptal: dokunulmaz)`,
-      )) {
-        for (const c of clashes) fills[c.index] = c.value;
+      const yeniSatirlar: { key: 'ton' | 'izleyici' | 'referans'; value: string }[] = [];
+      for (const k of ['ton', 'izleyici', 'referans'] as const) {
+        if (mevcutAnahtarlar.has(k)) continue;
+        const v = (res.fields[k] || '').trim();
+        if (v) yeniSatirlar.push({ key: k, value: v });
       }
-      if (Object.keys(fills).length) {
-        onChange(serializeBrief(guncel, fills));
-        setDrafted((d) => new Set([...d, ...Object.keys(fills).map(Number)]));
+      if (clashes.length) {
+        setBekleyenOneri({ guncel, fills, yeniSatirlar, clashes, res });
+        return;
       }
-      setDayanaklar(res.dayanaklar || {});
-      setOneriUyari(res.uyarilar || []);
-      onOneriKaynak?.(res.kaynak);
-      notify(Object.keys(fills).length
-        ? `${Object.keys(fills).length} alan senaryodan önerildi. Kontrol edip "Brief'i kaydet" deyin.`
-        : 'Senaryodan yeni bir öneri çıkmadı; dolu alanlara dokunulmadı.');
+      uygulaOneri(guncel, fills, yeniSatirlar, res);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Senaryodan öneri hazırlanamadı');
     } finally {
@@ -350,7 +380,9 @@ export function BriefForm({
 
     const guncelle = (v: string) => {
       if (r.index >= 0) set(r.index, v);
-      else if (r.key === 'amac' || r.key === 'sure' || r.key === 'platform') onChange(setBriefLine(briefMd, r.key, v));
+      else if (r.key === 'amac' || r.key === 'sure' || r.key === 'platform' || r.key === 'ton' || r.key === 'izleyici' || r.key === 'referans') {
+        onChange(setBriefLine(briefMd, r.key, v));
+      }
     };
 
     return (
@@ -397,9 +429,19 @@ export function BriefForm({
 
   const leftOrder = ['ton', 'kurgu', 'izleyici', 'referans'];
   const rightOrder = ['zorunlu', 'yasak', 'ses', 'muzik', 'teslim'];
-  const leftColRows = optional
-    .filter((r) => LEFT_COL_KEYS.has(r.key))
-    .sort((a, b) => leftOrder.indexOf(a.key) - leftOrder.indexOf(b.key));
+  const anayasaEksik: { key: 'ton' | 'izleyici' | 'referans'; label: string; idx: number }[] = [
+    { key: 'ton', label: 'Ton', idx: -10 },
+    { key: 'izleyici', label: 'İzleyici', idx: -11 },
+    { key: 'referans', label: 'Referans', idx: -12 },
+  ];
+  const mevcutSol = optional.filter((r) => LEFT_COL_KEYS.has(r.key));
+  const solAnahtar = new Set(mevcutSol.map((r) => r.key));
+  const leftColRows = [
+    ...mevcutSol,
+    ...anayasaEksik
+      .filter((e) => !solAnahtar.has(e.key))
+      .map((e) => ({ index: e.idx, prefix: `- ${e.label}:`, label: e.label, key: e.key, value: '' })),
+  ].sort((a, b) => leftOrder.indexOf(a.key) - leftOrder.indexOf(b.key));
   const rightColRows = optional
     .filter((r) => !LEFT_COL_KEYS.has(r.key))
     .sort((a, b) => {
@@ -603,6 +645,26 @@ export function BriefForm({
           <div className="brief-grid">{optional.map((r) => field(r))}</div>
         </details>
       )}
+      <OneriPenceresi
+        acik={bekleyenOneri !== null}
+        baslik="Senaryodan gelen öneriler"
+        aciklama="Şu alanlarda sizin yazdığınız metin var. Mevcut metinlerinizi koruyabilir veya önerilenlerle değiştirebilirsiniz."
+        cakismalar={bekleyenOneri?.clashes.map<OneriCakisma>((c) => ({ etiket: c.label, mevcut: c.mevcut, onerilen: c.value })) ?? []}
+        onKoru={() => {
+          if (!bekleyenOneri) return;
+          const b = bekleyenOneri;
+          setBekleyenOneri(null);
+          uygulaOneri(b.guncel, b.fills, b.yeniSatirlar, b.res);
+        }}
+        onDegistir={() => {
+          if (!bekleyenOneri) return;
+          const b = bekleyenOneri;
+          const hepsi = { ...b.fills };
+          for (const c of b.clashes) hepsi[c.index] = c.value;
+          setBekleyenOneri(null);
+          uygulaOneri(b.guncel, hepsi, b.yeniSatirlar, b.res);
+        }}
+      />
     </div>
   );
 }

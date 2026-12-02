@@ -140,9 +140,12 @@ const ETIKET: Record<string, string> = {
   amac: 'Amaç',
   sure: 'Süre hedefi',
   platform: 'Platform ve en-boy oranı',
+  ton: 'Ton',
+  izleyici: 'İzleyici',
+  referans: 'Referans',
 };
 
-export type BriefLineKey = 'tur' | 'yayin' | 'plan' | 'amac' | 'sure' | 'platform';
+export type BriefLineKey = 'tur' | 'yayin' | 'plan' | 'amac' | 'sure' | 'platform' | 'ton' | 'izleyici' | 'referans';
 
 /** Satırın değerini yazar. Satır yoksa ve değer doluysa uygun yere ekler; boş değer için yeni satır açmaz. Diğer satırlar bire bir korunur. */
 export function setBriefLine(md: string, key: BriefLineKey, value: string): string {

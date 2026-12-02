@@ -163,24 +163,25 @@
 .akis-uk-icerik { padding: 6px 12px; border-top: 1px solid var(--as-line); max-height: 40vh; overflow: auto; }
 .akis-uk-durum { margin: 0 0 8px; color: var(--as-muted); }
 .akis-uk-hata { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--as-bekleniyor); }
-.akis-uk-liste + .akis-uk-liste { margin-top: 12px; }
-.akis-uk-altbaslik { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: var(--as-fg); }
-.akis-uk-liste ul { list-style: none; margin: 0; padding: 0; }
+.akis-uk-liste { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.akis-uk-liste + .akis-uk-liste { margin-top: 8px; }
+.akis-uk-altbaslik { margin: 0; font-size: 12px; font-weight: 700; color: var(--as-fg); white-space: nowrap; }
+.akis-uk-liste ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .akis-uk-bos { margin: 0; color: var(--as-muted); }
-.akis-uk-satir { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; border-top: 1px solid var(--as-line); }
+.akis-uk-satir { display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; border-top: 0; }
 .akis-uk-satir:first-child, .akis-uk-bolum + .akis-uk-satir { border-top: 0; }
-.akis-uk-bolum { margin: 10px 0 2px; padding-top: 6px; border-top: 1px solid var(--as-line2); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--as-muted); }
-.akis-uk-bolum:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-.akis-uk-kuyruk { margin-top: 8px; }
+.akis-uk-bolum { margin: 0 2px 0 6px; padding: 0 0 0 8px; border-top: 0; border-left: 1px solid var(--as-line2); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--as-muted); white-space: nowrap; }
+.akis-uk-bolum:first-child { margin-left: 0; padding-left: 0; border-left: 0; }
+.akis-uk-kuyruk { margin-top: 6px; }
 .akis-uk-isaret { flex: none; width: 12px; text-align: center; font-weight: 700; color: var(--as-muted); }
 .akis-uk-satir.d-ok .akis-uk-isaret { color: var(--as-yapildi); }
 .akis-uk-satir.d-uyari .akis-uk-isaret { color: var(--as-eskimis); }
 .akis-uk-satir.d-eksik .akis-uk-isaret { color: var(--as-bekleniyor); }
 .akis-uk-satir.d-bilgi { color: var(--as-muted); }
-.akis-uk-metin { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.akis-uk-etiket { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+.akis-uk-metin { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; }
+.akis-uk-etiket { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; white-space: nowrap; }
 .akis-uk-satir.d-bilgi .akis-uk-etiket { font-family: inherit; font-size: 12px; }
-.akis-uk-deger { display: block; color: var(--as-muted); font-size: 12px; }
+.akis-uk-deger { display: inline; color: var(--as-muted); font-size: 12px; }
 .akis-uk-bag {
   flex: none; font: inherit; font-size: 12px; color: var(--as-fg); background: transparent;
   border: 1px solid var(--as-line2); padding: 0 6px; cursor: pointer;

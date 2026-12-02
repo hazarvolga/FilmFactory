@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../api';
 import { applyProfil, DNA_FIELDS, GORSEL_PROFILLER, profilBul, readField, readProfilId, writeField, type Dna, type LookDnaState } from '../lib/lookDna';
+import { OneriPenceresi, type OneriCakisma } from './OneriPenceresi';
 
 interface Props { slug: string; notify: (msg: string) => void; aspectHint?: string }
 
@@ -13,6 +14,7 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
   const [busy, setBusy] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [oneriUyarilar, setOneriUyarilar] = useState<string[]>([]);
+  const [bekleyenDna, setBekleyenDna] = useState<{ dna: Dna; uyarilar: string[]; cakismalar: OneriCakisma[] } | null>(null);
 
   const apply = (s: LookDnaState) => { setState(s); setDraft(s.var ? s.dna : s.sablon); setOneriUyarilar([]); };
   const load = useCallback(async () => {
@@ -28,35 +30,46 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
       notify(err instanceof Error ? err.message : 'Look DNA işlemi başarısız');
     } finally { setBusy(false); }
   };
+  const uygulaDnaOneri = (res: { dna: Dna; uyarilar: string[] }, ez: boolean) => {
+    let dolan = 0;
+    setDraft((prev) => {
+      let next = prev;
+      const oneriProfil = readProfilId(res.dna);
+      if (oneriProfil && (ez || !readProfilId(prev))) {
+        const yd = next.yonetmen_dili && typeof next.yonetmen_dili === 'object' ? (next.yonetmen_dili as Dna) : {};
+        next = { ...next, yonetmen_dili: { ...yd, referans_etiket: oneriProfil } };
+      }
+      for (const f of DNA_FIELDS) {
+        const oneri = readField(res.dna, f).trim();
+        if (!oneri) continue;
+        if (ez || !readField(prev, f).trim()) {
+          next = writeField(next, f, oneri);
+          dolan += 1;
+        }
+      }
+      return next;
+    });
+    setOneriUyarilar(res.uyarilar || []);
+    notify(dolan > 0
+      ? `Look DNA için ${dolan} alan önerildi. Kontrol edip Kaydet deyin.`
+      : 'Mevcut dolu alanlara dokunulmadı.');
+  };
   const suggest = async () => {
     setBusy(true);
     setSuggesting(true);
     try {
       const res = await apiFetch<{ dna: Dna; uyarilar: string[] }>(`${base}/suggest`, { method: 'POST' });
       const bosVar = DNA_FIELDS.some((f) => !readField(draft, f).trim());
-      const ez = !bosVar && window.confirm('Tüm Look DNA alanları dolu. Önerilen değerlerle güncellensin mi?');
-      let dolan = 0;
-      setDraft((prev) => {
-        let next = prev;
-        const oneriProfil = readProfilId(res.dna);
-        if (oneriProfil && (ez || !readProfilId(prev))) {
-          const yd = next.yonetmen_dili && typeof next.yonetmen_dili === 'object' ? (next.yonetmen_dili as Dna) : {};
-          next = { ...next, yonetmen_dili: { ...yd, referans_etiket: oneriProfil } };
+      if (!bosVar) {
+        const cakismalar: OneriCakisma[] = DNA_FIELDS
+          .map((f) => ({ etiket: f.label, mevcut: readField(draft, f).trim(), onerilen: readField(res.dna, f).trim() }))
+          .filter((c) => c.onerilen && c.onerilen !== c.mevcut);
+        if (cakismalar.length > 0) {
+          setBekleyenDna({ dna: res.dna, uyarilar: res.uyarilar || [], cakismalar });
+          return;
         }
-        for (const f of DNA_FIELDS) {
-          const oneri = readField(res.dna, f).trim();
-          if (!oneri) continue;
-          if (ez || !readField(prev, f).trim()) {
-            next = writeField(next, f, oneri);
-            dolan += 1;
-          }
-        }
-        return next;
-      });
-      setOneriUyarilar(res.uyarilar || []);
-      notify(dolan > 0
-        ? `Look DNA için ${dolan} alan önerildi. Kontrol edip Kaydet deyin.`
-        : 'Mevcut dolu alanlara dokunulmadı.');
+      }
+      uygulaDnaOneri(res, false);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Look DNA önerisi hazırlanamadı');
     } finally {
@@ -152,6 +165,24 @@ export function LookDnaPanel({ slug, notify, aspectHint }: Props) {
           )}
         </div>
       )}
+      <OneriPenceresi
+        acik={bekleyenDna !== null}
+        baslik="Look DNA önerilerini uygula"
+        aciklama="Tüm Look DNA alanları zaten dolu. Mevcut değerlerinizi koruyabilir veya önerilen değerlerle güncelleyebilirsiniz."
+        cakismalar={bekleyenDna?.cakismalar ?? []}
+        onKoru={() => {
+          if (!bekleyenDna) return;
+          const b = bekleyenDna;
+          setBekleyenDna(null);
+          uygulaDnaOneri(b, false);
+        }}
+        onDegistir={() => {
+          if (!bekleyenDna) return;
+          const b = bekleyenDna;
+          setBekleyenDna(null);
+          uygulaDnaOneri(b, true);
+        }}
+      />
     </section>
   );
 }

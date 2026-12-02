@@ -104,26 +104,27 @@ describe('Brief sekme sırası', () => {
 describe('Senaryodan öner', () => {
   it('yalnız boş alanları doldurur, "Taslaktan" ile işaretler, yazılı alana dokunmaz ve kaydetmez', async () => {
     const cagrilar = stub();
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Senaryodan ton & kurgu öner' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Mevcutları koru' }));
     await waitFor(() => expect(screen.getByLabelText('Kurgu tarzı')).toHaveAttribute('data-value', 'murch'));
     expect(await alan('Zorunlu içerik')).toHaveValue('kahve fincanı');
     expect(await alan('Ses')).toHaveValue('anlatım yok');
     expect(await alan('Müzik')).toHaveValue('sakin piyano');
     expect(await alan('İzleyici')).toHaveValue('ben yazdım');  // yönetmenin metni ezilmedi
-    expect(window.confirm).toHaveBeenCalled();
     expect(await taslaktanToplam()).toBe(4);
     expect(cagrilar.some((c) => c.method === 'PUT' && /\/brief$/.test(c.url))).toBe(false);
   });
 
   it('onay verilirse dolu alanın üzerine de yazar', async () => {
     stub();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Senaryodan ton & kurgu öner' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Önerilerle değiştir' }));
     await waitFor(() => expect(screen.getByLabelText('İzleyici')).toHaveValue('genel izleyici'));
   });
 
@@ -160,10 +161,10 @@ describe('Bayat öneri uyarısı', () => {
 
   it('öneri üretilince uyarı kalkar', async () => {
     stub({ senaryo_hash: 'yeni', oneri_kaynak: { hash: 'eski', zaman: 't' } }, { ...OneriYaniti, kaynak: { hash: 'yeni', zaman: 't2' } });
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Güncelle' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Mevcutları koru' }));
     await waitFor(() => expect(screen.queryByText(/Senaryo değişti/)).toBeNull());
   });
 });
@@ -171,10 +172,10 @@ describe('Bayat öneri uyarısı', () => {
 describe('Ton ve stil: dayanak ve tek kayıt', () => {
   it('ton önerisi metinden alıntıyla gelir ve alanın altında "Dayanak" olarak gösterilir', async () => {
     stub({}, { ...OneriYaniti, fields: { ton: 'soğuk, gergin' }, dayanaklar: { ton: 'koridor buz gibiydi' }, uyarilar: ['Bir alan dayanaksız kaldı.'] });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     kur();
     await userEvent.click(await screen.findByRole('tab', { name: /Ton ve stil/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Senaryodan ton & kurgu öner' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Önerilerle değiştir' }));
     await waitFor(() => expect(screen.getByLabelText('Ton / duygu')).toHaveValue('soğuk, gergin'));
     expect(screen.getByTestId('dayanak-ton').textContent).toContain('koridor buz gibiydi');
     expect(screen.getByText('Bir alan dayanaksız kaldı.')).toBeTruthy();
