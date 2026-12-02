@@ -627,15 +627,17 @@ async def stream_job(job_id: str) -> StreamingResponse:
     job = runner.get_job(job_id)
 
     async def event_gen():
-        for line in list(job.logs):
-            yield f"data: {json.dumps({'type': 'log', 'line': line}, ensure_ascii=False)}\n\n"
-        if job.status != "running":
-            yield f"data: {json.dumps(bitis_olayi(job), ensure_ascii=False)}\n\n"
-            return
-
+        # Once abone ol, sonra (arada await olmadan) gecmisin kopyasini al: emit ayni olay dongusunde
+        # senkron calistigi icin her satir ya kopyada ya kuyrukta olur, kaybolmaz ve tekrarlanmaz.
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=256)
         job.subscribers.add(q)
+        gecmis, calisiyor = list(job.logs), job.status == "running"
         try:
+            for line in gecmis:
+                yield f"data: {json.dumps({'type': 'log', 'line': line}, ensure_ascii=False)}\n\n"
+            if not calisiyor:
+                yield f"data: {json.dumps(bitis_olayi(job), ensure_ascii=False)}\n\n"
+                return
             while True:
                 try:
                     ev = await asyncio.wait_for(q.get(), timeout=_AKIS_BEKLEME_SN)
