@@ -683,9 +683,27 @@ _DARBE_RE = re.compile(r"\b(sald[iı]r|vuru[sş]|vurur|[cç]arp|patla|at[iı]l|s
 _SESSIZ_RE = re.compile(r"\b(sessiz|yaln[iı]z|uzakla[sş]|bo[sş]|son|silence|empty|still|alone|depart)\w*", re.I)
 
 
-def sahne_kapsama(sahne, sira=0, toplam=1, onceki_size=""):
-    """Sahne iceriginden (aksiyon, replik, donusum, konum) anlamli {size, angle, move} secer; kor sira%4 yapmaz."""
-    metin = " ".join(str(sahne.get(k) or "") for k in ("baslik", "ozet", "olay"))
+# Yonetmenin acik olcek sozcukleri tahminden once gelir (K13: 'carp' darbe sanildi, 'uzaktan genis' ezildi).
+_ACIK_GENIS_RE = re.compile(r"\b(uzaktan|geni[sş]\s+(?:bir\s+)?(?:plan|a[cç][iı]|perspektif|kadraj)\w*|genel\s+plan|"
+                            r"wide\s+shot|establishing|panoram)\w*", re.I)
+_ACIK_YAKIN_RE = re.compile(r"\b(yak[iı]n\s+(?:plan|[cç]ekim|detay)\w*|yak[iı]ndan|detay\w*|close[- ]?up)", re.I)
+_ACIK_OLCEK = (("Wide shot", _ACIK_GENIS_RE), ("Close-up", _ACIK_YAKIN_RE))
+
+
+def acik_olcekler(metin):
+    """Metinde acikca yazilan plan olcekleri, metindeki sirasiyla: 'once uzaktan genis, ardindan yakin' -> [Wide, Close-up]."""
+    bulunan = [(m.start(), size) for size, desen in _ACIK_OLCEK for m in [desen.search(metin or "")] if m]
+    return [size for _, size in sorted(bulunan)]
+
+
+def sahne_metni(sahne):
+    return " ".join(str(sahne.get(k) or "") for k in ("baslik", "ozet", "olay"))
+
+
+def sahne_kapsama(sahne, sira=0, toplam=1, onceki_size="", olcek_sirasi=0):
+    """Sahne iceriginden (aksiyon, replik, donusum, konum) anlamli {size, angle, move} secer; kor sira%4 yapmaz.
+    Metinde acik olcek varsa o kazanir; birden coksa (once genis, ardindan yakin) `olcek_sirasi`'nci secilir."""
+    metin = sahne_metni(sahne)
     replik_var = bool(sahne.get("replik"))
     karakterler = sahne.get("karakterler") or []
     donusum = bool(sahne.get("form_transition") or _DONUSUM_RE.search(metin))
@@ -708,6 +726,9 @@ def sahne_kapsama(sahne, sira=0, toplam=1, onceki_size=""):
         size = alt_size if alt_size != onceki_size else ("Medium shot" if size in ("Wide shot", "Close-up") else "Medium close-up")
         if angle == "eye level":
             angle = alt_angle
+    acik = acik_olcekler(metin)
+    if acik:
+        size = acik[min(olcek_sirasi, len(acik) - 1)]
     return {"size": size, "angle": angle, "move": move}
 
 
@@ -773,6 +794,7 @@ def plan_taslagi(film):
     out = []
     onceki_size = str(mevcut_shots[-1].get("size") or "") if mevcut_shots else ""
     toplam_plan = len(mevcut_shots) + len(plansiz)
+    coklu_olcek = 0  # 'once genis, ardindan yakin' gibi sirali olcek tasiyan kacinci sahne
     for s in plansiz:
         try:
             perde = int(s.get("perde") or 1)
@@ -782,7 +804,9 @@ def plan_taslagi(film):
         while f"sc{perde:02d}_sh{n:02d}" in var | {o["id"] for o in out}:
             n += 1
         ses = s.get("ses") or {}
-        kamera = sahne_kapsama(s, len(mevcut_shots) + len(out), toplam_plan, onceki_size=onceki_size)
+        kamera = sahne_kapsama(s, len(mevcut_shots) + len(out), toplam_plan, onceki_size=onceki_size,
+                               olcek_sirasi=coklu_olcek)
+        coklu_olcek += len(acik_olcekler(sahne_metni(s))) > 1
         onceki_size = kamera["size"]
         gecisler, bas_kar, bit_kar = _donusum_ayir(s, cont)
         plan = {

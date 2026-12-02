@@ -139,11 +139,18 @@ def test_dogru_master_gecer_ve_4k_yoksa_soyler(tmp_path):
 
 # ---------------------------------------------------------------- gercek_boy (K33)
 
-def test_glbli_nesnede_gercek_boy_yoksa_kalir(tmp_path):
+def test_glbli_nesnenin_boyu_ne_kayitta_ne_tarifte_varsa_kalir(tmp_path):
+    film = _film(tmp_path, objects={"artefakt": {"tr": "parlayan gizemli nesne", "glb": "x.glb"}})
+    r = _dogrulayici.gercek_boy(film)
+    assert r["durum"] == "kaldi" and "artefakt" in r["neden"]
+    assert r["oneri"]["hedef_adim"] == "gercek_boy"
+
+
+def test_tip_tablosundan_gelen_boy_kontrol_notuyla_gecer(tmp_path):
     film = _film(tmp_path, objects={"kalyon": {"tr": "kalyon", "glb": "x.glb"}})
     r = _dogrulayici.gercek_boy(film)
-    assert r["durum"] == "kaldi" and "kalyon" in r["neden"]
-    assert r["oneri"]["hedef_adim"] == "gercek_boy"
+    assert r["durum"] == "gecti" and "kalyon" in r["neden"] and "50" in r["neden"]
+    assert r["olcum"]["kalyon"]["boy_kaynagi"] == "tip_tablosu"
 
 
 def test_tarif_kaynakli_boy_gecer_model_kaynakli_uyariyla_gecer(tmp_path):

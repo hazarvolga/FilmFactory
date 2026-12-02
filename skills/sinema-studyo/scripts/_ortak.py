@@ -566,3 +566,54 @@ def film_meta(film):
             "sure_sn": round(kes[-1][1], 2) if kes else 0, "cozunurluk": ed.get("cozunurluk", [1920, 1080]),
             "bolge": bolge_listesi(sl.get("territory")), "motorlar": sorted({s.get("engine", varsayilan_motor()) for s in sl.get("shots", [])}),
             "plan_sayisi": len(sl.get("shots", []))}
+
+
+def kimlik_belirtecleri(metin):
+    """Kimlik/ad metnini kucuk harfli sozcuk kumesine cevirir (alt cizgi bosluk sayilir)."""
+    import re
+    return frozenset(t for t in re.split(r"[^0-9a-zçğıöşü]+", str(metin or "").replace("_", " ").casefold()) if t)
+
+
+def ayni_varlik(a_id, b_id):
+    """Iki sureklilik kimligi ayni varligi mi anlatiyor? Birinin sozcukleri otekinde tamamen varsa evet
+    (amat ~ amat_kalyonu). Kalyon denemesi K8/K12/K20."""
+    a, b = kimlik_belirtecleri(a_id), kimlik_belirtecleri(b_id)
+    return bool(a and b) and (a <= b or b <= a)
+
+
+def tekil_kimlikler(idler):
+    """Ayni varligin tekrar kayitlarini atar; daha ayrintili (cok sozcuklu) kimligi ilk gorundugu sirada tutar."""
+    sonuc = []
+    for k in idler or []:
+        es = next((i for i, v in enumerate(sonuc) if ayni_varlik(v, k)), None)
+        if es is None:
+            sonuc.append(k)
+        elif len(kimlik_belirtecleri(k)) > len(kimlik_belirtecleri(sonuc[es])):
+            sonuc[es] = k
+    return sonuc
+
+
+TASIT_ADLARI = frozenset({"galleon", "ship", "boat", "vessel", "frigate", "caravel", "schooner", "galley", "warship",
+                          "sailboat", "yacht", "kalyon", "gemi", "sandal", "kayik"})
+
+
+def nesne_cekirdek_adi(kayit):
+    """Nesne tarifinin ilk cumleciginin son sozcugu: 'Three-masted galleon, oak hull' -> 'galleon'."""
+    import re
+    ilk = re.split(r"[,.;:]", sureklilik_tarifi(kayit) or "")[0]
+    sozcukler = re.findall(r"[0-9A-Za-zÇĞİÖŞÜçğıöşü-]+", ilk)
+    return sozcukler[-1].casefold() if sozcukler else ""
+
+
+def mekan_disi_nesneler(cont, mekan_tarifi):
+    """Mekan plakasina girmemesi gereken hikaye nesneleri (K10): mekanin kendi tarifinde gecenler haric.
+    Tasit varsa genel gemi sozcukleri de eklenir (goruntu modeli denize kendiliginden gemi koyar)."""
+    mekan = kimlik_belirtecleri(mekan_tarifi)
+    adlar = []
+    for kayit in ((cont or {}).get("objects") or {}).values():
+        ad = nesne_cekirdek_adi(kayit)
+        if ad and ad not in mekan and ad not in adlar:
+            adlar.append(ad)
+    if any(a in TASIT_ADLARI for a in adlar):
+        adlar += [g for g in ("ship", "boat", "vessel", "sails") if g not in adlar and g not in mekan]
+    return adlar

@@ -35,6 +35,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _gercek_boy  # noqa: E402
 import _karakter  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
@@ -887,23 +888,92 @@ def _prop_spec_kur(film: Path, cont: dict, shot: dict) -> list[dict]:
 
     obj_map = cont.get("objects") if isinstance(cont.get("objects"), dict) else {}
     sonuc: list[dict] = []
-    n = len(prop_ids)
-    for idx, pid in enumerate(prop_ids):
+    # ayni varligin iki kaydi (amat, amat_kalyonu) iki GLB olarak yan yana konmaz (K33/K8)
+    for pid in _ortak.tekil_kimlikler(prop_ids):
         kayit = obj_map.get(pid) if isinstance(obj_map, dict) else None
         glb_path = None
         if isinstance(kayit, dict) and kayit.get("glb"):
             gp = _guvenli_film_ici_yol(film, str(kayit["glb"]))
             if gp is not None:
                 glb_path = str(gp)
-        x = round((idx - (n - 1) / 2.0) * 3.0, 3)
-        sonuc.append(
-            {
-                "id": pid,
-                "glb_path": glb_path,
-                "location": [x, 2.5, 0.0],
-            }
-        )
+        boy = _gercek_boy.boy_coz(kayit) or {}
+        boy_m = float(boy.get("gercek_boy_m") or _VARSAYILAN_PROP_BOY_M)
+        sonuc.append({
+            "id": pid,
+            "glb_path": glb_path,
+            "gercek_boy_m": boy_m,
+            "boy_kaynagi": boy.get("boy_kaynagi") or "varsayilan",
+            "su_cekimi_m": _gercek_boy.su_cekimi_m(kayit, boy_m),
+        })
+    return _proplari_diz(sonuc)
+
+
+_VARSAYILAN_PROP_BOY_M = 1.0
+_PROP_ARALIK_M = 1.0
+_PROP_DERINLIK_Y = 2.5
+_REFERANS_OZNE_M = 2.0  # kamera mesafe tablosu (_SIZE_DISTANCE) bu boyda bir ozneye gore ayarli
+_KAHRAMAN_HEDEF_ORANI = 0.25  # buyuk nesnede kamera hedefi boyun dortte biri (gemide guverte), direk tepesi degil
+
+
+def _proplari_diz(proplar: list[dict]) -> list[dict]:
+    """Proplari x ekseninde boylarina gore cakismadan, ortalanmis dizer."""
+    genislik = [p["gercek_boy_m"] for p in proplar]
+    toplam = sum(genislik) + _PROP_ARALIK_M * max(0, len(proplar) - 1)
+    x, sonuc = -toplam / 2.0, []
+    for p, g in zip(proplar, genislik):
+        sonuc.append({**p, "location": [round(x + g / 2.0, 3), _PROP_DERINLIK_Y, 0.0]})
+        x += g + _PROP_ARALIK_M
     return sonuc
+
+
+# Plan olcegine gore kahraman nesnenin yatay gorus alanindaki payi (genis planda yarisi, yakinda bir parcasi).
+_KADRAJ_PAYI = (("EXTREME WIDE", 0.25), ("EWS", 0.25), ("WIDE", 0.5), ("WS", 0.5), ("FULL", 0.8), ("FS", 0.8),
+                ("MEDIUM CLOSE", 1.8), ("MCU", 1.8), ("MEDIUM", 1.2), ("MS", 1.2), ("CLOSE", 2.8), ("CU", 2.8))
+_SENSOR_YARI_GENISLIK_MM = 18.0  # 36 mm tam kare
+
+
+def kahraman_mesafesi(size: str, lens_mm: float, boy_m: float) -> float:
+    """Kahraman nesneyi plan olcegine uygun kaplayacak kamera mesafesi (m): lens gorus acisindan hesaplanir."""
+    s = str(size or "").upper()
+    pay = next((p for k, p in _KADRAJ_PAYI if k in s), 1.0)
+    yatay_gorus = boy_m / pay
+    return yatay_gorus / (2.0 * (_SENSOR_YARI_GENISLIK_MM / float(lens_mm)))
+
+
+def sahne_olcek_carpani(props: list[dict], characters: list[dict], cam: dict | None = None) -> float:
+    """Insansiz planda kahraman nesne insan olceginden buyukse kamera kadraja gore uzaklasir (K33: 50 m kalyon)."""
+    if characters or not props or not cam:
+        return 1.0
+    boy = max(p["gercek_boy_m"] for p in props)
+    if boy <= _REFERANS_OZNE_M:
+        return 1.0
+    hedef = kahraman_mesafesi(cam.get("size"), float(cam.get("lens_mm") or 35.0), boy)
+    return max(1.0, hedef / max(0.1, float(cam.get("dist_start") or 1.0)))
+
+
+def glb_yerlesim_hesapla(bb_min, bb_max, boy_m: float, konum, su_cekimi_m: float = 0.0):
+    """(olcek, oteleme): GLB'nin en uzun boyutu `boy_m` olur, taban merkezi `konum`a, alt yuzu su_cekimi kadar asagi.
+    bbox orijine gore (olceklenmemis) dunya koordinatidir; olcek orijin etrafinda uygulanir."""
+    uzunluk = max(float(b) - float(a) for a, b in zip(bb_min, bb_max))
+    if uzunluk <= 0 or boy_m <= 0:
+        return 1.0, (0.0, 0.0, 0.0)
+    s = float(boy_m) / uzunluk
+    oteleme = (float(konum[0]) - (bb_min[0] + bb_max[0]) / 2.0 * s,
+               float(konum[1]) - (bb_min[1] + bb_max[1]) / 2.0 * s,
+               float(konum[2]) - float(su_cekimi_m) - bb_min[2] * s)
+    return s, tuple(round(v, 6) for v in oteleme)
+
+
+def _kamera_olcekle(cam: dict, carpan: float, kahraman: dict | None = None) -> dict:
+    """Kamera mesafelerini carpanla buyutur; hedefi kahraman nesnenin x'ine ve guverte yuksekligine koyar."""
+    if carpan <= 1.0 or not kahraman:
+        return cam
+    alanlar = ("dist_start", "dist_end", "z_offset_start", "z_offset_end")
+    hedef_z = max(float(cam["target"][2]),
+                  kahraman["gercek_boy_m"] * _KAHRAMAN_HEDEF_ORANI - float(kahraman.get("su_cekimi_m") or 0.0))
+    hedef = [float(kahraman["location"][0]), float(cam["target"][1]), hedef_z]
+    return {**cam, **{k: round(float(cam[k]) * carpan, 3) for k in alanlar}, "target": [round(v, 3) for v in hedef],
+            "olcek_carpani": round(carpan, 3)}
 
 
 def _kare_sayisi(shot: dict, fps: int = 24) -> int:
@@ -979,6 +1049,12 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
     blend_rel = f"03_previz/blender/{sid}.blend"
     blend_abs = str((film_p / blend_rel).resolve())
     frame_end = _kare_sayisi(shot, fps)
+    karakterler = _karakter_spec_kur(film_p, cont, shot)
+    proplar = _prop_spec_kur(film_p, cont, shot)
+    kamera = _zincirli_kamera_spec(film_p, cont, sl.get("shots") or [], shot, look_dna, fps)
+    if "devam_kaynak" not in kamera:  # zincirli plan onceki planin (zaten olcekli) pozundan baslar
+        kahraman = max(proplar, key=lambda p: p["gercek_boy_m"]) if proplar else None
+        kamera = _kamera_olcekle(kamera, sahne_olcek_carpani(proplar, karakterler, kamera), kahraman)
 
     return {
         "tier": "plan_sahnesi",
@@ -998,9 +1074,9 @@ def plan_sahnesi_spec_kur(film, shot_id: str) -> dict:
         "zemin_rgba": list(_STUDYO_ZEMIN_RGBA) if studyo else None,
         "world": ({"hdri_path": None, "bg_color": list(_STUDYO_FON_RGB), "strength": _STUDYO_FON_GUCU} if studyo else
                   {"hdri_path": hdri_path, "bg_color": [0.02, 0.025, 0.04] if gece else [0.16, 0.22, 0.30], "strength": 0.45}),
-        "camera": _zincirli_kamera_spec(film_p, cont, sl.get("shots") or [], shot, look_dna, fps),
-        "characters": _karakter_spec_kur(film_p, cont, shot),
-        "props": _prop_spec_kur(film_p, cont, shot),
+        "camera": kamera,
+        "characters": karakterler,
+        "props": proplar,
         "shot_lights": [
             {
                 "name": f"ShotAccent_{sid}",
@@ -1563,6 +1639,29 @@ def _bpy_varlik_ekle(ch: dict) -> None:
     bpy.context.active_object.name = f"Char_{ch.get('id', 'entity')}"
 
 
+def _bpy_glb_gercek_boya_getir(prop: dict, yeni: list, loc) -> None:
+    """Ice aktarilan GLB'yi bir kok bos nesneye baglar; gercek boya olcekler ve su hattina/zemine oturtur (K33)."""
+    import bpy
+    from mathutils import Vector
+
+    kok = bpy.data.objects.new(f"PropKok_{prop.get('id', 'obj')}", None)
+    bpy.context.scene.collection.objects.link(kok)
+    for ob in yeni:
+        if ob.parent is None:
+            ob.parent = kok
+    bpy.context.view_layer.update()
+    koseler = [ob.matrix_world @ Vector(c) for ob in yeni if ob.type == "MESH" for c in ob.bound_box]
+    if not koseler:
+        kok.location = tuple(float(v) for v in loc)
+        return
+    bb_min = tuple(min(k[i] for k in koseler) for i in range(3))
+    bb_max = tuple(max(k[i] for k in koseler) for i in range(3))
+    olcek, oteleme = glb_yerlesim_hesapla(bb_min, bb_max, float(prop.get("gercek_boy_m") or 0.0), loc,
+                                          float(prop.get("su_cekimi_m") or 0.0))
+    kok.scale = (olcek, olcek, olcek)
+    kok.location = oteleme
+
+
 def _bpy_plan_sahnesi_kur(job: dict) -> None:
     import bpy  # type: ignore[import-not-found]
 
@@ -1591,10 +1690,8 @@ def _bpy_plan_sahnesi_kur(job: dict) -> None:
         if glb and Path(glb).is_file():
             onceki = set(bpy.data.objects)
             bpy.ops.import_scene.gltf(filepath=str(glb))
-            for ob in bpy.data.objects:
-                if ob not in onceki and ob.parent is None:
-                    for axis, offset in enumerate(loc):
-                        ob.location[axis] += float(offset)
+            yeni = [ob for ob in bpy.data.objects if ob not in onceki]
+            _bpy_glb_gercek_boya_getir(prop, yeni, loc)
         else:
             bpy.ops.mesh.primitive_cube_add(size=1.0, location=(float(loc[0]), float(loc[1]), float(loc[2]) + 0.5))
             ob = bpy.context.active_object

@@ -6,7 +6,6 @@ durum: gecti | kaldi | uygulanmaz (bu filmde denetlenecek sey yok) | eksik (henu
 """
 import json
 import math
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -23,7 +22,7 @@ AN_SON_PAYI_SN = 0.25    # klibin son 0.25 sn'sine konan an otomatik isaret kusu
 OLCUM_KARE_FPS = 2
 OLCUM_BOYUT = "64:36"
 FFMPEG_ZAMAN_ASIMI_SN = 60
-GUVENILIR_BOY_KAYNAKLARI = ("tarif", "tarif_sayi", "tip_tablosu", "yonetmen")
+GUVENILIR_BOY_KAYNAKLARI = ("tarif_sayi", "yonetmen", "kayit")
 
 _ONBELLEK = {}
 
@@ -173,41 +172,35 @@ def master_olcum(film, olc=None, lufs=None, sure=None):
 # ---------------------------------------------------------------- gercek_boy (K33)
 
 def gercek_boy(film):
+    """Blender'in kullanacagi boy (_gercek_boy.boy_coz: kayit > tarifteki sayi > tip tablosu) her 3B nesnede var mi?"""
+    import _gercek_boy
     cont = _sureklilik(film)
     if cont is None:
         return _sonuc("gercek_boy", "eksik", "Süreklilik kaydı yok.")
     glbli = {k: v for k, v in (cont.get("objects") or {}).items() if isinstance(v, dict) and v.get("glb")}
     if not glbli:
         return _sonuc("gercek_boy", "uygulanmaz", "3B modeli olan nesne yok.")
-    eksik, model, olcum = [], [], {}
+    eksik, kontrol, olcum = [], [], {}
     for nid, n in glbli.items():
-        boy = n.get("gercek_boy_m")
-        olcum[nid] = {"gercek_boy_m": boy, "boy_kaynagi": n.get("boy_kaynagi")}
-        if not isinstance(boy, (int, float)) or isinstance(boy, bool) or boy <= 0:
+        boy = _gercek_boy.boy_coz(n)
+        olcum[nid] = boy or {"gercek_boy_m": None, "boy_kaynagi": None}
+        if boy is None:
             eksik.append(nid)
-        elif n.get("boy_kaynagi") not in GUVENILIR_BOY_KAYNAKLARI:
-            model.append(nid)
+        elif boy["boy_kaynagi"] not in GUVENILIR_BOY_KAYNAKLARI or boy.get("boy_guven") != "yuksek":
+            kontrol.append(f"{nid} {boy['gercek_boy_m']:g} m ({boy['boy_kaynagi']})")
     if eksik:
-        return _sonuc("gercek_boy", "kaldi", "Gerçek boyu olmayan 3B nesne: " + ", ".join(eksik)
+        return _sonuc("gercek_boy", "kaldi", "Gerçek boyu bilinmeyen 3B nesne: " + ", ".join(eksik)
                       + " (Blender modeli kendi ölçeğinde koyar).",
-                      _oneri("Nesnenin gerçek boyunu (metre) gir ya da tariften öner", "gercek_boy"), olcum)
-    notu = f" Tahmini boy, kontrol edin: {', '.join(model)}." if model else ""
+                      _oneri("Nesnenin gerçek boyunu (metre) gir", "gercek_boy"), olcum)
+    notu = f" Tahmini boy, kontrol edin: {', '.join(kontrol)}." if kontrol else ""
     return _sonuc("gercek_boy", "gecti", f"{len(glbli)} 3B nesnenin gerçek boyu var." + notu, None, olcum)
 
 
 # ---------------------------------------------------------------- tek_kimlik (K8, K12)
 
-def _belirtecler(metin):
-    return frozenset(t for t in re.split(r"[^0-9a-zçğıöşü]+", (metin or "").casefold()) if t)
-
-
-def _ayni_nesne(a_id, b_id):
-    a, b = _belirtecler(a_id.replace("_", " ")), _belirtecler(b_id.replace("_", " "))
-    return bool(a and b) and (a <= b or b <= a)
-
-
 def _ayni_ad(a, b):
-    return _belirtecler(a.get("tr") or "") == _belirtecler(b.get("tr") or "") and bool(_belirtecler(a.get("tr") or ""))
+    ad_a = _ortak.kimlik_belirtecleri(a.get("tr"))
+    return bool(ad_a) and ad_a == _ortak.kimlik_belirtecleri(b.get("tr"))
 
 
 def _cakismalar(grup, kayitlar, kimlik_kurali):
@@ -215,7 +208,7 @@ def _cakismalar(grup, kayitlar, kimlik_kurali):
     cift = []
     for i, a in enumerate(ids):
         for b in ids[i + 1:]:
-            if (kimlik_kurali and _ayni_nesne(a, b)) or _ayni_ad(kayitlar[a], kayitlar[b]):
+            if (kimlik_kurali and _ortak.ayni_varlik(a, b)) or _ayni_ad(kayitlar[a], kayitlar[b]):
                 cift.append(f"{grup} {a} = {b}")
     return cift
 
