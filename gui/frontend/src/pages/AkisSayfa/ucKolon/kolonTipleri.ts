@@ -7,6 +7,7 @@ export interface KolonSatiri {
   id: string;
   etiket: string;
   deger?: string;
+  ozet?: string;
   durum?: SatirDurumu;
   /** Varsa satırda "Çekmecede aç" düğmesi çıkar. */
   planId?: string;

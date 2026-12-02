@@ -21,9 +21,11 @@ export interface Adim13 {
   varsayilanAlt: string | null;
   /** Brief: "Bölge ve lisans" alt sekmesinin açtığı birleşik adım (`kapilar`); yoksa null. */
   bolgeAlti?: string | null;
+  /** Senaryo: salt okunur "Sekanslar" alt sekmesi var (sahneler perdeye göre gruplanır). */
+  sekansAlti?: boolean;
 }
 
-type Tanim = Omit<Adim13, 'altlar' | 'varsayilanAlt' | 'bolgeAlti'> & { altAdaylar: string[] };
+type Tanim = Omit<Adim13, 'altlar' | 'varsayilanAlt' | 'bolgeAlti' | 'sekansAlti'> & { altAdaylar: string[] };
 
 export const ADIM13_TANIMI: ReadonlyArray<Tanim> = [
   { id: 'brief', no: 1, ad: 'Brief', faz: 'gelistirme', kapi: false, altAdaylar: ['temel', 'anlatim'] },
@@ -84,7 +86,7 @@ export function adimlar13(birlesik: ReadonlyArray<BirlesikAdim>): Adim13[] {
     const altlar = altAdaylar.filter((id) => var_.has(id));
     if (altlar.length > 0 || t.kapi) {
       const bolge = t.id === 'brief' && var_.has('kapilar') ? 'kapilar' : null;
-      sonuc.push({ ...geri, altlar, varsayilanAlt: varsayilan(altlar, birlesik), ...(t.id === 'brief' ? { bolgeAlti: bolge } : {}) });
+      sonuc.push({ ...geri, altlar, varsayilanAlt: varsayilan(altlar, birlesik), ...(t.id === 'brief' ? { bolgeAlti: bolge } : {}), ...(t.id === 'senaryo' ? { sekansAlti: true } : {}) });
     }
     const sonraki = ADIM13_TANIMI[i + 1];
     if (t.faz && sonraki?.faz !== t.faz) sonuc.push(...kapsanmayanlar(birlesik, t.faz));
@@ -103,3 +105,12 @@ export function adim13Etiketi(a: Pick<Adim13, 'id' | 'no' | 'ad' | 'kapi'>): str
   if (a.kapi) return a.id === 'kilit-2' ? 'KİLİT 2' : 'KİLİT 1';
   return a.ad;
 }
+
+/**
+ * Alt sekmenin ekrandaki adı: sunucudaki `sahneler` adımı sinopsisi yazar ve onaylatır, bu yüzden Senaryo adımında
+ * "Sinopsis" görünür. Kimlik ve adres değişmez.
+ */
+const ALT_ETIKETI: Record<string, string> = { sahneler: 'Sinopsis' };
+const ALT_ACIKLAMASI: Record<string, string> = { sahneler: 'Anlatımdan yazılan kısa özet; onayınızdan sonra sahneler ona dayanır.' };
+export const altEtiketi = (id: string, ad: string): string => ALT_ETIKETI[id] ?? ad;
+export const altAciklamasi = (id: string | null): string | null => (id !== null ? ALT_ACIKLAMASI[id] ?? null : null);

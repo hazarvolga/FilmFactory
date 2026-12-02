@@ -11,6 +11,9 @@ interface Props {
   etiketler?: { ac: string; gonder: string };
 }
 
+/** Kapı adımında sıra kilidi kapının değil `Kapılar` adımının sırasıdır: metin bunu söyler ("KİLİT 1'i aç" gibi okunmaz). */
+export const KAPI_ACMA = { ac: 'Kapılar adımının sırasını aç', gonder: 'Gerekçeyle sırasını aç' };
+
 const hataMetni = (e: unknown) => (e instanceof Error ? e.message : 'Kilit açılamadı.');
 
 /** Sırada adımın yumuşak kilidi: gerekçe zorunlu; sert kapı adımı bu yolla açılamaz. */

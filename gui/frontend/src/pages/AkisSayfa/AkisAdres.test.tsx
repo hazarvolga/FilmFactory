@@ -171,7 +171,7 @@ describe('Gömülü araçların "Brief\'e / Görsel dünyaya git" istekleri adı
     await waitFor(() => expect(seciliAd()).toMatch(/Ad temel/));
     expect(onAdres).toHaveBeenLastCalledWith('temel', false);
     await userEvent.click(await screen.findByRole('button', { name: 'brief-araci-mimarie-gonder' }));
-    await waitFor(() => expect(seciliAd()).toMatch(/^4 Süreklilik · Ad kimlikler/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^4 Süreklilik/));
     expect(onAdres).toHaveBeenLastCalledWith('kimlikler', false);
   });
 });

@@ -104,7 +104,7 @@ describe('Eski adresler akışa yönlenir', () => {
     ac('#/film/f/akis2');
     await menu();
     act(() => { window.location.hash = '#/film/f/kimlikler'; });
-    await waitFor(() => expect(seciliAd()).toMatch(/^4 Süreklilik · Ad kimlikler/));
+    await waitFor(() => expect(seciliAd()).toMatch(/^4 Süreklilik/));
   });
 });
 

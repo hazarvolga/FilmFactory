@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AkisSayfa } from '../../../lib/akisSayfa';
 import { adimlar13 } from './adim13';
-import { adimAnahtari, adresHedefi13, ilkAcikAdim13, kanonikAdres13, pilotHedefi13, siradakiUretim13 } from './adres13';
+import { adimAnahtari, adresHedefi13, SEKANS_ALTI, ilkAcikAdim13, kanonikAdres13, pilotHedefi13, siradakiUretim13 } from './adres13';
 import { durumlar13 } from './durum13';
 import { birlesik, evreler, gercekSayfa, udYap } from './testVerisi';
 
@@ -110,5 +110,13 @@ describe('ilkAcikAdim13 ve siradakiUretim13 (13 sırası)', () => {
     const t = kur(HEPSI, Object.fromEntries(['storyboard', 'besteci', 'ses', 'cekim', 'dailies', 'kurgu', 'master', 'lisans'].map((k) => [k, 'TAMAM'])));
     expect(t.ilk()?.adim).toBe('teslim');
     expect(siradakiUretim13(t.a13, t.b, t.d)).toBeNull();
+  });
+});
+
+describe('sekanslar adresi', () => {
+  it('`#/film/<slug>/sekanslar` Senaryo adımının Sekanslar sekmesini seçer ve kanonik adres olarak geri yazılır', () => {
+    const { coz } = kur();
+    expect(coz(SEKANS_ALTI)).toEqual({ adim: 'senaryo', alt: SEKANS_ALTI });
+    expect(kanonikAdres13(coz(SEKANS_ALTI))).toBe('sekanslar');
   });
 });

@@ -28,7 +28,7 @@ function prop(ek: Partial<HazirlikOrtaProps> = {}): HazirlikOrtaProps {
   const YOK = () => undefined;
   return {
     slug: 'f', adim13: K1, alt: 'kapilar', adim: kapilar, altlar: [{ id: 'kapilar', ad: 'Kapılar' }], onAltSec: YOK, durum: null,
-    ud: udYap(), udHata: null, onUdYenile: YOK, simdi: null, onKilitAc: vi.fn(async () => undefined), onKilitKapat: vi.fn(async () => undefined),
+    ud: udYap(), udHata: null, onUdYenile: YOK, simdi: null, onKilitKapat: vi.fn(async () => undefined),
     notify: YOK, refreshTick: 0, onKirli: YOK, onPilotChanged: YOK, onSaved: YOK, onOnaylandi: YOK, onYenile: YOK, onAracaGit: YOK,
     notRef: { current: null }, ...ek,
   };
@@ -36,7 +36,7 @@ function prop(ek: Partial<HazirlikOrtaProps> = {}): HazirlikOrtaProps {
 const ciz = (ek: Partial<HazirlikOrtaProps> = {}) => render(<HazirlikOrta {...prop(ek)} />);
 
 describe('HazirlikOrta: bölüm hata sınırları ve kapıda sıra kilidi metni', () => {
-  it('kapı çizimde çökerse uyarı çıkar; durum şeridi ve Kapılar formu kullanılır kalır, form yeniden bağlanmaz', async () => {
+  it('kapı çizimde çökerse uyarı çıkar; Kapılar formu kullanılır kalır, form yeniden bağlanmaz', async () => {
     bozuk.evet = true;
     baglanma.n = 0;
     const { rerender } = ciz();
@@ -44,8 +44,6 @@ describe('HazirlikOrta: bölüm hata sınırları ve kapıda sıra kilidi metni'
     const form = screen.getByLabelText('Gösterim bölgesi');
     await userEvent.type(form, 'TR');
     expect(form).toHaveValue('TR');
-    await userEvent.click(screen.getByRole('button', { name: 'Kapılar adımının sırasını aç' }));
-    expect(screen.getByRole('button', { name: 'Gerekçeyle sırasını aç' })).toBeInTheDocument();
     bozuk.evet = false;
     rerender(<HazirlikOrta {...prop({ ud: udYap({ tahta_sayisi: 1 }) })} />);
     // Yeni uretim-durum gelince kapı yeniden denenir; form aynı örnek (yazılan metin duruyor).
@@ -54,12 +52,11 @@ describe('HazirlikOrta: bölüm hata sınırları ve kapıda sıra kilidi metni'
     expect(baglanma.n).toBe(1);
   });
 
-  it('kapı adımında sıra kilidi "Kapılar adımının sırası"dır ("Kilidi aç" yok); açılmış kilitte geri kapatma da öyle', () => {
+  it('sıra kilidi bilgisi ve "aç" düğmesi başlık satırındadır (BaslikKilit); orta kolonda yalnız açılmış kilidin geri kapatması kalır', () => {
     bozuk.evet = false;
     const { unmount } = ciz();
-    const serit = screen.getByText(/Bu adım sırada bekliyor/).closest('div') as HTMLElement;
-    expect(within(serit).getByRole('button', { name: 'Kapılar adımının sırasını aç' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Kilidi aç' })).toBeNull();
+    expect(screen.queryByText(/Bu adım sırada bekliyor/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /sırasını aç|Kilidi aç/ })).toBeNull();
     unmount();
     ciz({ adim: { ...kapilar, kilit: 'acik' } });
     expect(screen.getByRole('button', { name: 'Kapılar adımının sırasını geri kapat' })).toBeInTheDocument();

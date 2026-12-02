@@ -84,13 +84,28 @@
 .akis-adim.u-bilinmiyor { opacity: .7; }
 
 /* başlık satırı: tek satır, üç sütun */
-.akis-baslik {
-  display: grid; grid-template-columns: minmax(150px, auto) minmax(0, 1fr) auto; gap: 4px 24px; align-items: baseline;
-  padding: 10px 20px; background: var(--as-panel); border-bottom: 1px solid var(--as-line);
+.akis-sayfa .akis-baslik {
+  display: flex; align-items: center; gap: 10px;
+  box-sizing: border-box; min-height: 42px; margin: 0; padding: 12px 16px;
+  background: var(--as-panel); border-bottom: 1px solid var(--as-line);
+  line-height: 16px; white-space: nowrap; overflow-x: auto;
+  scrollbar-width: none;
 }
-.akis-baslik-ad { font-size: 22px; font-weight: 600; line-height: 1.2; margin: 0; white-space: nowrap; }
-.akis-baslik-aciklama { margin: 0; color: var(--as-muted); }
-.akis-baslik-durum { margin: 0; text-align: right; white-space: nowrap; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--as-muted); }
+.akis-baslik-ad { flex: none; font-size: 13px; font-weight: 600; margin: 0; }
+.akis-baslik-aciklama {
+  flex: 1 1 auto; min-width: 5ch; margin: 0; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12px; font-weight: 400; color: var(--as-muted);
+}
+/* sırada bekleyen adım: bilgi ve "Kilidi aç" başlık satırında; gerekçe formu da aynı satırda açılır */
+.akis-baslik-kilit { display: flex; flex: none; align-items: center; gap: 10px; min-width: 0; margin: -3px 0; /* düğme şeridi 42 px'ten büyütmesin */ }
+.akis-baslik-kilit-metin { font-size: 12px; color: var(--as-fg); }
+.akis-baslik-kilit .akis-dugme { padding: 2px 10px; font-size: 12px; }
+.akis-baslik-kilit .akis-not { margin: 0; font-size: 12px; color: var(--as-muted); }
+.akis-baslik-kilit .akis-kilit-form { flex-wrap: nowrap; gap: 6px; }
+.akis-baslik-kilit .akis-kilit-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.akis-baslik-kilit .akis-kilit-form input { width: 26ch; padding: 2px 8px; font-size: 12px; }
+.akis-baslik-kilit .akis-kilit-form .akis-hata { flex-basis: auto; font-size: 12px; white-space: nowrap; }
+.akis-baslik-durum { flex: none; margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--as-muted); }
 
 /* çalışma alanı: kendi içinde kayar */
 .akis-sayfa > * { flex: 0 0 auto; min-width: 0; }
@@ -123,11 +138,6 @@
 @media (max-width: 980px) {
   .akis-adim { min-width: 150px; }
 }
-@media (max-width: 760px) {
-  .akis-baslik { grid-template-columns: 1fr; }
-  .akis-baslik-durum { text-align: left; }
-}
-
 .akis-onay { border: 1px solid var(--as-line); background: var(--as-panel); padding: 10px 12px; margin: 0 0 14px; }
 .akis-onay h2 { margin: 0 0 6px; font-size: 15px; }
 .akis-onay p { margin: 0 0 8px; }
@@ -143,34 +153,22 @@
 .akis-uk-kabuk { display: block; min-width: 0; }
 .akis-uk-ust { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
 .akis-uk {
-  --uk-sol: 260px; --uk-sag: 260px;
-  display: grid; grid-template-columns: var(--uk-sol, 260px) minmax(0, 1fr) var(--uk-sag, 260px);
-  gap: 0 18px; align-items: start; min-width: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--as-panel); border: 1px solid var(--as-line); margin-bottom: 10px;
 }
-.akis-uk.sol-kapali { --uk-sol: 32px; }
-.akis-uk.sag-kapali { --uk-sag: 32px; }
-/* clip (auto değil): orta kolon kaydırma kabı olmaz, gömülü ekranlardaki position: sticky çalışmaya devam eder. */
 .akis-uk-orta { min-width: 0; overflow-x: clip; }
-.akis-uk-yan {
-  position: sticky; top: 0; max-height: 72vh; overflow-y: auto; min-width: 0;
-  background: var(--as-panel); border: 1px solid var(--as-line); font-size: 13px; line-height: 1.4;
-}
-.akis-uk-bas { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--as-line); }
-.akis-uk-baslik { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--as-muted); }
-.akis-uk-baslik-kisa { display: none; }
+.akis-uk-yan { min-width: 0; font-size: 13px; line-height: 1.4; }
+.akis-uk-sag { border-left: 1px solid var(--as-line); }
+.akis-uk-baslik { margin: 0; font-size: 12px; }
 .akis-uk-daralt {
-  flex: none; font: inherit; font-size: 12px; color: var(--as-muted); background: transparent;
-  border: 1px solid var(--as-line); padding: 1px 7px; cursor: pointer;
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px;
+  font: inherit; text-align: left; color: var(--as-fg); background: transparent;
+  border: 0; padding: 4px 12px; cursor: pointer;
 }
-.akis-uk-daralt:hover { color: var(--as-fg); background: var(--as-hover); }
-.akis-uk-icerik { padding: 8px; }
-.akis-uk-yan.kapali { overflow: hidden; }
-.akis-uk-yan.kapali .akis-uk-bas { flex-direction: column; padding: 6px 0; border-bottom: 0; }
-.akis-uk-yan.kapali .akis-uk-baslik-uzun { display: none; }
-.akis-uk-yan.kapali .akis-uk-baslik-kisa { display: block; font-size: 10px; letter-spacing: 0; text-align: center; }
-.akis-uk-yan.kapali .akis-uk-daralt { font-size: 0; padding: 2px 6px; }
-.akis-uk-sol.kapali .akis-uk-daralt::before { content: '»'; font-size: 14px; }
-.akis-uk-sag.kapali .akis-uk-daralt::before { content: '«'; font-size: 14px; }
+.akis-uk-sag .akis-uk-daralt { justify-content: flex-end; }
+.akis-uk-ozet { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.akis-uk-daralt:hover { background: var(--as-hover); }
+.akis-uk-icerik { padding: 6px 12px; border-top: 1px solid var(--as-line); max-height: 40vh; overflow: auto; }
 .akis-uk-durum { margin: 0 0 8px; color: var(--as-muted); }
 .akis-uk-hata { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--as-bekleniyor); }
 .akis-uk-liste + .akis-uk-liste { margin-top: 12px; }
@@ -198,21 +196,6 @@
 .akis-uk-bag:hover { background: var(--as-hover); }
 .akis-uk-eylem { position: sticky; bottom: -24px; z-index: 2; margin: 14px -24px -24px; }
 .akis-uk-neden { font-size: 13px; color: var(--as-muted); }
-
-@media (max-width: 1279px) {
-  .akis-uk { --uk-sol: 220px; --uk-sag: 220px; }
-}
-@media (max-width: 979px) {
-  .akis-uk { grid-template-columns: minmax(0, 1fr); gap: 10px 0; }
-  .akis-uk.sol-kapali, .akis-uk.sag-kapali { --uk-sol: auto; --uk-sag: auto; }
-  .akis-uk-yan { position: static; max-height: none; }
-  .akis-uk-yan.kapali .akis-uk-bas { flex-direction: row; padding: 6px 8px; }
-  .akis-uk-yan.kapali .akis-uk-baslik-uzun { display: inline; }
-  .akis-uk-yan.kapali .akis-uk-baslik-kisa { display: none; }
-  .akis-uk-yan.kapali .akis-uk-daralt { font-size: 12px; padding: 1px 7px; }
-  .akis-uk-yan.kapali .akis-uk-daralt::before { content: none; }
-  .akis-uk-eylem { margin-top: 10px; }
-}
 
 /* plan seçici (üç kolonun üst satırı) */
 .akis-plan-secici { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--as-muted); }
@@ -351,4 +334,16 @@
 .akis-kapi-bilinmiyor p { margin: 0; }
 .akis-kilit-kapisi .akis-not b { font-weight: 700; }
 /* başlıkta üretim adımının eskimişliği (neden ile) tam satır */
-.akis-baslik-eskimis { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--as-eskimis); overflow-wrap: anywhere; }
+.akis-baslik-eskimis { max-width: 40%; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--as-eskimis); }
+
+/* Senaryo > Sekanslar: sahneler perdeye göre gruplu, salt okunur */
+.akis-sekanslar { display: flex; flex-direction: column; gap: 14px; }
+.akis-sekans { border: 1px solid var(--as-line); background: var(--as-panel); padding: 8px 12px; }
+.akis-sekans-baslik { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.akis-sekans-ozet { font-weight: 400; color: var(--as-muted); }
+.akis-sekans-liste { margin: 0; padding: 0; list-style: none; }
+.akis-sekans-liste li { display: grid; grid-template-columns: 3ch minmax(0, 2fr) minmax(0, 2fr) auto; gap: 10px; align-items: baseline; padding: 3px 0; border-top: 1px solid var(--as-line2); font-size: 13px; }
+.akis-sekans-liste li:first-child { border-top: 0; }
+.akis-sekans-no { color: var(--as-muted); text-align: right; }
+.akis-sekans-yer, .akis-sekans-sure { color: var(--as-muted); }
+.akis-sekans-ad, .akis-sekans-yer { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -11,6 +11,8 @@ import { filmBicimi, filmBolge, filmGpu, UstCubuk } from './UstCubuk';
 type UstProps = Pick<AkisSayfaProps, 'slug' | 'projectState' | 'onDurumYenile' | 'durumYenileniyor' | 'onFinderAc' | 'pilotGoster' | 'onPilotGosterDegis' | 'pilot'>;
 
 interface Props extends UstProps {
+  onKilitAc: (neden: string) => Promise<void>;
+  onYenile: () => void;
   s13: ReturnType<typeof useSayfa13>;
   secim: CozulmusSecim;
   hedefler: Hedefler13;
@@ -39,7 +41,8 @@ export function UstBantlar(p: Props) {
           <AkisHataSiniri baslik="Otomatik pilot çubuğu"><PilotAlani uret={p.pilot} onNavigate={p.pilotGit} /></AkisHataSiniri>
         </div>
       )}
-      <BaslikSatiri secim={secim} durum={s13.durumlar[secim.adim.id] ?? null} simdiMi={p.simdiMi} />
+      <BaslikSatiri secim={secim} durum={s13.durumlar[secim.adim.id] ?? null} simdiMi={p.simdiMi}
+        simdi={p.hedefler.simdi} onKilitAc={p.onKilitAc} onYenile={p.onYenile} />
     </>
   );
 }

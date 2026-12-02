@@ -24,11 +24,12 @@ describe('UcKolon', () => {
   it('"Daralt" kolonu gizler, aria-expanded false olur ve tercih yazılır', async () => {
     ciz();
     const sol = screen.getByRole('complementary', { name: 'Önceki adımdan gelen' });
-    const dugme = within(sol).getByRole('button', { name: 'Daralt' });
+    const dugme = within(sol).getByRole('button', { name: 'Önceki adımdan gelen' });
+    expect(dugme).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(dugme);
     expect(dugme).toHaveAttribute('aria-expanded', 'true');
     await userEvent.click(dugme);
     expect(dugme).toHaveAttribute('aria-expanded', 'false');
-    expect(dugme).toHaveTextContent('Genişlet');
     const icerik = document.getElementById(dugme.getAttribute('aria-controls') ?? '');
     expect(icerik).not.toBeNull();
     expect(icerik).toHaveAttribute('hidden');

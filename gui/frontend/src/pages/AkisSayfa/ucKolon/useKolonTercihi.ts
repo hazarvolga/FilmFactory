@@ -9,13 +9,13 @@ function anahtar(taraf: Taraf, dar: boolean): string {
   return dar ? `ff.ucKolon.dar.${taraf}` : `ff.ucKolon.${taraf}`;
 }
 
-/** Geniş ekranda yalnız '0' kapalı; dar ekranda yalnız '1' açık. Depolama erişilemezse varsayılan. */
+/** Ayrıntılar ilk kullanımda kapalı. Depolama erişilemezse varsayılan. */
 function oku(taraf: Taraf, dar: boolean): boolean {
   try {
     const d = localStorage.getItem(anahtar(taraf, dar));
-    return dar ? d === '1' : d !== '0';
+    return d === '1';
   } catch {
-    return !dar;
+    return false;
   }
 }
 

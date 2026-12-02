@@ -127,10 +127,10 @@ describe('UretimIcerigi', () => {
     const { rerender } = render(<UretimIcerigi {...ORTAK} sekme="besteci" adimId="animatik" onSec={vi.fn()} ileri={{ id: 'kilit-1', ad: 'KİLİT 1' }} />);
     expect(await screen.findByRole('region', { name: 'Animatik: bu adımın işi' })).toContainElement(screen.getByTestId('arac-BesteciView'));
     expect(screen.getByRole('complementary', { name: 'Sonraki adım bunu kullanacak: KİLİT 1' })).toBeInTheDocument();
-    expect(screen.getByText('KİLİT 1 için')).toBeInTheDocument();
+    expect(screen.getAllByText('KİLİT 1 için').length).toBeGreaterThan(0);
     rerender(<UretimIcerigi {...ORTAK} sekme="besteci" adimId="skor" onSec={vi.fn()} ileri={{ id: 'ses', ad: '11 Ses & miks' }} />);
     expect(await screen.findByRole('region', { name: 'Skor: bu adımın işi' })).toContainElement(screen.getByTestId('arac-BesteciView'));
-    expect(screen.getByText('Ses için')).toBeInTheDocument();
+    expect(screen.getAllByText('Ses için').length).toBeGreaterThan(0);
     expect(baglanmalar).toEqual(['BesteciView:', 'BesteciView:']);
     for (const p of kayit.BesteciView) expect(Object.keys(p).sort()).toEqual(Object.keys(isPropu).sort());
   });

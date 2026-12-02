@@ -8,6 +8,12 @@ import { AkisSayfaGorunumu, durumImzasi } from './index';
 import { dialogSahtesiKur, esc } from '../../test/dialogSahte';
 import { adimaGit, git, seciliAdim, serit } from '../../test/akis13';
 
+/** Yan kolonlar ilk kullanımda kapalı başlar: ayrıntıdaki düğmeler için önce özet başlığına tıklanır. */
+async function yanAc(yan: HTMLElement) {
+  const baslik = within(yan).getAllByRole('button').find((b) => b.getAttribute('aria-controls') && b.getAttribute('aria-expanded') === 'false');
+  if (baslik) await userEvent.click(baslik);
+}
+
 // Gömülen üretim ekranları hafif sahtelerle değiştirilir; aldıkları prop'lar kaydedilir.
 const { aracProplari } = vi.hoisted(() => ({ aracProplari: {} as Record<string, Record<string, unknown>[]> }));
 async function sahteArac(ad: string) {
@@ -213,7 +219,7 @@ describe('Akış tek sayfa kabuğu', () => {
     await userEvent.click(within(cubuk()).getByRole('button', { name: 'Şimdiki adıma dön: Ton ve stil' }));
     expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 3/13');
     await userEvent.click(within(cubuk()).getByRole('button', { name: '← Geri: 2 Senaryo' }));
-    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('2 Senaryo · Sahneler');
+    expect(screen.getByTestId('akis-baslik')).toHaveTextContent('2 Senaryo · Sinopsis');
     expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Eskimiş · adım 2/13');
     await git('Kadro ve mekânlar');
     await userEvent.click(within(cubuk()).getByRole('button', { name: 'Devam → 5 Storyboard' }));
@@ -330,7 +336,7 @@ describe('Tüm adımlar tamam ve kaybolan seçim', () => {
       stub(() => ({ govde: n++ === 0 ? SAYFA : AZ }));
       render(<AkisSayfaGorunumu slug="f" />);
       await git('Sahneler');
-      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Sahneler');
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Sinopsis');
       await act(async () => { window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(5100); });
       await waitFor(() => expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Ton ve stil'));
       expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Şimdi · adım 3/13');
@@ -362,7 +368,7 @@ describe('Eylem sonrası sıradaki adıma yönlendirme', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Onayla' }));
       await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
       expect(await screen.findByText('Sıradaki adıma geçildi: Sahneler')).toBeInTheDocument();
-      expect(seciliBaslik()).toHaveTextContent('2 Senaryo · Sahneler');
+      expect(seciliBaslik()).toHaveTextContent('2 Senaryo · Sinopsis');
       expect(seciliBaslik()).toHaveTextContent('Şimdi · adım 2/13');
       await userEvent.click(screen.getByRole('button', { name: 'Geri dön: Ton ve stil' }));
       expect(seciliBaslik()).toHaveTextContent('Ton ve stil');
@@ -730,7 +736,7 @@ describe('Canlı yenileme ve "Durum değişti" şeridi', () => {
       await userEvent.click(within(s).getByRole('button', { name: 'Yenile' }));
       expect(serit()).toBeNull();
       expect(await tonStil()).toHaveClass('s13-onayli');
-      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Sahneler');
+      expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Sinopsis');
       expect(alan.value).toMatch(/x$/);
     });
   });
@@ -1030,6 +1036,7 @@ describe('Üretim adımları tek sayfada', () => {
     const { container } = render(<AkisSayfaGorunumu slug="f" />);
     await git('Çekim');
     const sol = await screen.findByRole('complementary', { name: 'Önceki adımdan gelen' });
+    await yanAc(sol);
     const ac = await within(sol).findByRole('button', { name: 'Çekmecede aç: sc01_sh01' });
     await userEvent.click(ac);
     const d = await screen.findByRole('dialog', { name: /Plan sc01_sh01/ });
@@ -1053,6 +1060,7 @@ describe('Üretim adımları tek sayfada', () => {
     const govde = (url: string) => ({ govde: url.endsWith('/storyboard') ? sb : url.endsWith('/dailies') ? { groups: [] } : SAYFA });
     const cekmecedenSec = async () => {
       const sol = await screen.findByRole('complementary', { name: 'Önceki adımdan gelen' });
+      await yanAc(sol);
       await userEvent.click(await within(sol).findByRole('button', { name: 'Çekmecede aç: sc01_sh01' }));
       await userEvent.click(await screen.findByRole('button', { name: "Çekim'de seç" }));
     };
@@ -1081,6 +1089,7 @@ describe('Üretim adımları tek sayfada', () => {
       // Hazırlık adımları da üç kolonludur: önce Çekim'in açıldığını bekle (ilk karede varsayılan adımın kolonu olabilir).
       const orta = await screen.findByRole('region', { name: 'Çekim: bu adımın işi' });
       const sol = orta.parentElement?.querySelector<HTMLElement>('aside[aria-label="Önceki adımdan gelen"]') as HTMLElement;
+      await yanAc(sol);
       await userEvent.click(await within(sol).findByRole('button', { name: 'Çekmecede aç: sc01_sh01' }));
       expect(await screen.findByRole('dialog')).toBeInTheDocument();
       rerender(<AkisSayfaGorunumu slug="f" adres="dailies" onAdres={vi.fn()} />);
@@ -1126,6 +1135,7 @@ describe('Üretim adımları tek sayfada', () => {
       // uretim-durum sayfa başına bir kez okunur: adımlar arası gezinme yeni GET göndermez.
       expect(udOkuma()).toBe(1);
       const sol = await screen.findByRole('complementary', { name: 'Önceki adımdan gelen' });
+      await yanAc(sol);
       await userEvent.click(await within(sol).findByRole('button', { name: 'Çekmecede aç: sc01_sh01' }));
       await waitFor(() => expect(sayim()['/api/projects/f/edit']).toBe(1));
       await new Promise((r) => setTimeout(r, 20));
@@ -1585,6 +1595,7 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
       await git('Skor');
       expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Eskimiş: KİLİT 2 eskidi: kesim kilitten sonra değişti');
       const sol = screen.getByRole('complementary', { name: 'Önceki adımdan gelen' });
+      await yanAc(sol);
       expect(sol).toHaveTextContent('Eskimiş · KİLİT 2');
       await userEvent.click(within(sol).getByRole('button', { name: 'Git: Eskimiş · KİLİT 2' }));
       expect(seciliAdim()).toMatch(/^K2 /);

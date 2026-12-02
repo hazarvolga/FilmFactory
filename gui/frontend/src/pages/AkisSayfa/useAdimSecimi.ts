@@ -4,7 +4,7 @@ import type { UretimDurum } from '../../lib/uretimDurum';
 import type { GuiStage } from '../../types';
 import { birlesikAdimlar, type BirlesikAdim } from './adimModeli';
 import { adimlar13, type Adim13 } from './onUcAdim/adim13';
-import { adresHedefi13, BOLGE_ALTI, ilkAcikAdim13, kanonikAdres13 } from './onUcAdim/adres13';
+import { adresHedefi13, BOLGE_ALTI, SEKANS_ALTI, ilkAcikAdim13, kanonikAdres13 } from './onUcAdim/adres13';
 import { durumlar13, type AdimDurumu } from './onUcAdim/durum13';
 
 /** Çözülmüş seçim: 13 adımdan biri, açık alt sekme ve o sekmenin birleşik adımı (K2'de yok). */
@@ -43,7 +43,7 @@ function coz(anahtar: string | null, m: Model, veri: AkisSayfa): CozulmusSecim |
   const s = h ?? ilkAcikAdim13(m.a13, m.birlesik, m.durumlar, veri);
   const adim = s ? m.a13.find((a) => a.id === s.adim) : undefined;
   if (!s || !adim) return null;
-  const birlesikId = s.alt === BOLGE_ALTI ? adim.bolgeAlti ?? null : s.alt;
+  const birlesikId = s.alt === BOLGE_ALTI ? adim.bolgeAlti ?? null : s.alt === SEKANS_ALTI ? null : s.alt;
   return { adim, alt: s.alt, birlesik: m.birlesik.find((b) => b.id === birlesikId) ?? null, anahtar: kanonikAdres13(s) };
 }
 

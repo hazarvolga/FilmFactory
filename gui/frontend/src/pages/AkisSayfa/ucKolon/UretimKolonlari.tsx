@@ -69,7 +69,7 @@ function KolonluEkran({ kayit, p }: { kayit: KolonTanimKaydi; p: UretimKolonlari
   const sag = <AkisHataSiniri baslik="Sağ kolon"><KolonListesi icerik={tanim.sag} onPlan={planAc} onAdim={onSec} /></AkisHataSiniri>;
   const durumlar = { yukleniyor: yukleniyor && Object.keys(veri).length === 0, hata: hataOzeti(hatalar), yenidenDene: yenile };
   return (
-    <UcKolon adimAd={kayit.adimAd} sonrakiAd={adimEtiketi(ileri)} sol={sol} orta={p.orta} sag={sag} durumlar={durumlar}
+    <UcKolon solVeri={tanim.sol} sagVeri={tanim.sag} adimAd={kayit.adimAd} sonrakiAd={adimEtiketi(ileri)} sol={sol} orta={p.orta} sag={sag} durumlar={durumlar}
       ust={p.ust?.(planlar)} eylem={<AdimEylemi tanim={tanim.eylem} geri={p.geri ?? null} donus={p.donus ?? null} onSec={onSec} />} />
   );
 }

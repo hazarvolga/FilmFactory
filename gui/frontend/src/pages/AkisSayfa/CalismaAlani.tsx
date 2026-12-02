@@ -3,7 +3,8 @@ import type { SayfaAdim } from '../../lib/akisSayfa';
 import type { UretimDurum } from '../../lib/uretimDurum';
 import type { ProjectState, TelemetryData } from '../../types';
 import type { BirlesikAdim } from './adimModeli';
-import { BOLGE_ALTI } from './onUcAdim/adres13';
+import { altEtiketi } from './onUcAdim/adim13';
+import { BOLGE_ALTI, SEKANS_ALTI } from './onUcAdim/adres13';
 import type { AdimDurumu } from './onUcAdim/durumTipleri';
 import type { Hedefler13 } from './onUcAdim/hedefler13';
 import { HazirlikOrta } from './onUcAdim/HazirlikOrta';
@@ -25,7 +26,6 @@ interface Props {
   onUdYenile: () => void;
   /** Seçim anahtarıyla (adres) seçer: alt sekme, Geri/Devam, yan kolon "Git". */
   onSec: (anahtar: string) => void;
-  onKilitAc: (neden: string) => Promise<void>;
   onKilitKapat: () => Promise<void>;
   notify: (msg: string) => void;
   refreshTick: number;
@@ -61,9 +61,10 @@ function useOnayOdak(alt: string | null, onayAltId: string | null, onSec: (a: st
 }
 
 function altSekmeleri(secim: CozulmusSecim, birlesik: ReadonlyArray<BirlesikAdim>) {
-  const ad = (id: string) => birlesik.find((b) => b.id === id)?.ad ?? id;
+  const ad = (id: string) => altEtiketi(id, birlesik.find((b) => b.id === id)?.ad ?? id);
   const altlar = secim.adim.altlar.map((id) => ({ id, ad: ad(id) }));
-  return secim.adim.bolgeAlti ? [...altlar, { id: BOLGE_ALTI, ad: 'Bölge ve lisans' }] : altlar;
+  const sekanslı = secim.adim.sekansAlti ? [...altlar, { id: SEKANS_ALTI, ad: 'Sekanslar' }] : altlar;
+  return secim.adim.bolgeAlti ? [...sekanslı, { id: BOLGE_ALTI, ad: 'Bölge ve lisans' }] : sekanslı;
 }
 
 /**
@@ -81,14 +82,14 @@ export function CalismaAlani(p: Props) {
   const orta = (
     <HazirlikOrta slug={p.slug} adim13={uretim ? null : secim.adim} alt={secim.alt} adim={uretim ? null : hazirlik}
       altlar={altSekmeleri(secim, p.birlesik)} onAltSec={p.onSec} durum={p.durum} ud={p.ud} udHata={p.udHata} onUdYenile={p.onUdYenile}
-      simdi={p.hedefler.simdi} onKilitAc={p.onKilitAc} onKilitKapat={p.onKilitKapat} notify={p.notify} refreshTick={p.refreshTick}
+      simdi={p.hedefler.simdi} onKilitKapat={p.onKilitKapat} notify={p.notify} refreshTick={p.refreshTick}
       onKirli={p.onKirli} onPilotChanged={p.onPilotChanged} onSaved={p.onSaved} onOnaylandi={p.onOnaylandi} onYenile={p.onYenile}
       onAracaGit={p.onAracaGit} notRef={notRef} onDurumOku={p.onDurumOku} />
   );
   return (
     <main className="akis-calisma">
       <div className="akis-hazirlik-kabugu" hidden={uretim !== null}>
-        <UcKolon adimAd={secim.adim.ad} sonrakiAd={p.hedefler.sonraki?.ad ?? null} orta={orta}
+        <UcKolon solVeri={tanim?.sol} sagVeri={tanim?.sag} adimAd={secim.adim.ad} sonrakiAd={p.hedefler.sonraki?.ad ?? null} orta={orta}
           sol={tanim && <KolonListesi icerik={tanim.sol} onAdim={p.onSec} />}
           sag={tanim && <KolonListesi icerik={tanim.sag} onAdim={p.onSec} />}
           eylem={tanim && <AdimEylemi tanim={tanim.eylem} geri={p.hedefler.onceki} donus={p.hedefler.donus} onSec={p.onSec}

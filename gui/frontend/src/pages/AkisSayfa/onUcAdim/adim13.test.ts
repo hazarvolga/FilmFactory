@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adim13Etiketi, adimlar13, kapsayan } from './adim13';
+import { adim13Etiketi, adimlar13, altAciklamasi, altEtiketi, kapsayan } from './adim13';
 import { birlesik, evreler, gercekSayfa, hAdim } from './testVerisi';
 
 describe('adimlar13', () => {
@@ -68,5 +68,23 @@ describe('adimlar13', () => {
     expect(adim13Etiketi(a13.find((a) => a.id === 'kilit-1')!)).toBe('KİLİT 1');
     expect(adim13Etiketi(a13.find((a) => a.id === 'kilit-2')!)).toBe('KİLİT 2');
     expect(adim13Etiketi({ id: 'x', no: null, ad: 'Deneme', kapi: false })).toBe('Deneme');
+  });
+});
+
+describe('Senaryo adımı: Sinopsis etiketi ve Sekanslar alt sekmesi', () => {
+  const a13 = adimlar13(birlesik(gercekSayfa(), evreler()));
+
+  it('yalnız Senaryo adımında sekansAlti vardır; alt kimlikler (adres) değişmez', () => {
+    expect(a13.find((a) => a.id === 'senaryo')?.sekansAlti).toBe(true);
+    expect(a13.filter((a) => a.sekansAlti).map((a) => a.id)).toEqual(['senaryo']);
+    expect(a13.find((a) => a.id === 'senaryo')?.altlar).toEqual(['sahneler', 'senaryo']);
+  });
+
+  it('`sahneler` alt sekmesi ekranda "Sinopsis" olur, başka alt sekme adı değişmez', () => {
+    expect(altEtiketi('sahneler', 'Sahneler')).toBe('Sinopsis');
+    expect(altEtiketi('senaryo', 'Senaryo')).toBe('Senaryo');
+    expect(altAciklamasi('sahneler')).toMatch(/sinopsis|özet/i);
+    expect(altAciklamasi('senaryo')).toBeNull();
+    expect(altAciklamasi(null)).toBeNull();
   });
 });

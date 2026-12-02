@@ -16,7 +16,12 @@ const DURUM: Record<SayfaAdim['durum'], KolonSatiri['durum']> = { yapildi: 'ok',
 function adimSatiri(bul: Bul, id: string, git?: string): KolonSatiri[] {
   const a = bul(id);
   if (!a) return [];
-  return [{ id, etiket: a.ad, deger: `${sayfaDurumEtiketi(a.durum)}${a.ozet ? ` · ${a.ozet}` : ''}`, durum: DURUM[a.durum], adimId: git }];
+  let ozet: string | undefined;
+  if (a.durum !== 'eskimis' && (id === 'kimlikler' || id === 'gorsel_kimlik')) ozet = a.ozet;
+  if (id === 'gorsel_kurallar' && a.durum === 'sirada' && a.ozet === 'Kurallar belirlendi, onayınızı bekliyor') {
+    ozet = a.ad + ' onay bekliyor';
+  }
+  return [{ id, ozet, etiket: a.ad, deger: `${sayfaDurumEtiketi(a.durum)}${a.ozet ? ` · ${a.ozet}` : ''}`, durum: DURUM[a.durum], adimId: git }];
 }
 
 /** Look DNA satırı `uretim-durum.look_dna`'dan; alınamadıysa "bilinmiyor". */

@@ -12,10 +12,10 @@ describe('useKolonTercihi', () => {
   beforeEach(() => { localStorage.clear(); });
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it('varsayılan iki kolon açık', () => {
+  it('varsayılan iki kolon kapalı', () => {
     const { result } = renderHook(() => useKolonTercihi());
-    expect(result.current.solAcik).toBe(true);
-    expect(result.current.sagAcik).toBe(true);
+    expect(result.current.solAcik).toBe(false);
+    expect(result.current.sagAcik).toBe(false);
   });
 
   it("'0' kapalı okunur; değiştirince anahtar '1' yazılır", () => {
@@ -26,17 +26,17 @@ describe('useKolonTercihi', () => {
     expect(result.current.solAcik).toBe(true);
     expect(localStorage.getItem('ff.ucKolon.sol')).toBe('1');
     act(() => { result.current.sagDegis(); });
-    expect(localStorage.getItem('ff.ucKolon.sag')).toBe('0');
+    expect(localStorage.getItem('ff.ucKolon.sag')).toBe('1');
   });
 
-  it('depolama fırlatırsa iki kolon açık ve hata yok', () => {
+  it('depolama fırlatırsa iki kolon kapalı ve hata yok', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('engelli'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('engelli'); });
     const { result } = renderHook(() => useKolonTercihi());
-    expect(result.current.solAcik).toBe(true);
-    expect(result.current.sagAcik).toBe(true);
-    act(() => { result.current.solDegis(); });
     expect(result.current.solAcik).toBe(false);
+    expect(result.current.sagAcik).toBe(false);
+    act(() => { result.current.solDegis(); });
+    expect(result.current.solAcik).toBe(true);
   });
 
   it('dar ekranda ayrı anahtar kullanılır ve varsayılan kapalı', () => {

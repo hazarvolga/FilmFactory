@@ -51,9 +51,9 @@ describe('akisSayfa.css gömülü araçlara sızmaz', () => {
     expect(k).toMatch(/position:\s*relative/);
   });
 
-  it('üç kolon ızgarası orta kolonu minmax(0, 1fr) ile esnetir; orta min-width 0', () => {
+  it('şeritte iki eşit alan vardır ve çalışma alanı kendi içinde genişleyebilir', () => {
     const k = CSS.match(/\.akis-uk\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(k).toMatch(/grid-template-columns:[^;]*minmax\(0,\s*1fr\)/);
+    expect(k).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
     const orta = CSS.match(/\.akis-uk-orta\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(orta).toMatch(/min-width:\s*0/);
     // auto orta kolonu kaydırma kabı yapar ve içerideki position: sticky öğeleri öldürür.
@@ -61,10 +61,10 @@ describe('akisSayfa.css gömülü araçlara sızmaz', () => {
     expect(orta).not.toMatch(/overflow(-x)?:\s*auto/);
   });
 
-  it('979 px ve altında üç kolon tek kolona iner', () => {
-    const blok = CSS.match(/@media \(max-width: 979px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
-    const k = blok.match(/\.akis-uk\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(k).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;/);
+  it('ortak başlık şeridi en az 42 px ve tek satırdır', () => {
+    const k = CSS.match(/\.akis-sayfa \.akis-baslik\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(k).toMatch(/min-height:\s*42px;/);
+    expect(k).toMatch(/white-space:\s*nowrap;/);
   });
 
   it('onay eylem satırı dar ekranda alt satıra kayar (flex-wrap, gap)', () => {
