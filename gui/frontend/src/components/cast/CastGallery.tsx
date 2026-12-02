@@ -292,6 +292,20 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
     notify(`${id}: "${s.title_tr}" önerisi uygulandı.`);
   };
 
+  const updateLocationSourceObject = async (id: string, kaynakNesne: string, bolge: string) => {
+    try {
+      await apiFetch(`/api/projects/${slug}/cast/locations/${encodeURIComponent(id)}/source-object`, {
+        method: 'PUT',
+        body: JSON.stringify({ kaynak_nesne: kaynakNesne, bolge }),
+      });
+      await loadCast();
+      await onReload();
+      notify(kaynakNesne ? `${id} → ${kaynakNesne} (${bolge || 'varsayılan'}) 3B kaynağına bağlandı.` : `${id}: kaynak nesne bağlantısı kaldırıldı.`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Kaynak nesne bağlanamadı');
+    }
+  };
+
   const generateAssetGlb = async (group: CastGroup, id: string) => {
     const k = key(group, id);
     const v = grp(group)[id];
@@ -457,6 +471,10 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     kritik={objMeta?.kritik}
                     tur={g === 'objects' ? objMeta?.tur : charMeta?.tur}
                     isObject={g === 'objects'}
+                    sourceObjectOptions={g === 'locations' ? (cast?.objects || []).map((o) => o.id) : undefined}
+                    kaynakNesne={locMeta?.kaynak_nesne}
+                    bolge={locMeta?.bolge}
+                    onSourceObjectChange={g === 'locations' ? (kn, b) => void updateLocationSourceObject(id, kn, b) : undefined}
                     glbRelPath={glbRel}
                     glbPreviews={objMeta?.glb_previews?.length ? objMeta.glb_previews : (charMeta?.glb_previews?.length ? charMeta.glb_previews : locMeta?.glb_previews)}
                     cutoutUrl={cutoutUrl}

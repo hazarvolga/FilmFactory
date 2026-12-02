@@ -241,6 +241,19 @@ async def get_cast(slug: str) -> dict[str, Any]:
                     if prev_dir.is_dir()
                     else []
                 )
+                if group == "locations":
+                    kaynak_nesne = str(e.get("kaynak_nesne") or "").strip()
+                    bolge = str(e.get("bolge") or "").strip()
+                    item["kaynak_nesne"] = kaynak_nesne or None
+                    item["bolge"] = bolge or None
+                    if kaynak_nesne and not item["glb_rel_path"]:
+                        objs = cont.get("objects") if isinstance(cont.get("objects"), dict) else {}
+                        hedef_obj = objs.get(kaynak_nesne)
+                        obj_dict = hedef_obj if isinstance(hedef_obj, dict) else {}
+                        obj_glb_rel, obj_previews = read_object_glb_info(film, kaynak_nesne, obj_dict)
+                        if obj_glb_rel:
+                            item["glb_rel_path"] = obj_glb_rel
+                            item["glb_previews"] = obj_previews
             if group in ("objects", "characters", "locations"):
                 item["blender_cikis_var"] = (
                     film / "01_bible" / "referans" / folder / "_blender_cikis" / f"{ad}.glb"
@@ -474,6 +487,43 @@ async def put_object_plans(slug: str, ad: str, body: PlansRequest) -> dict[str, 
     _check(slug, "objects", ad)
     await _skill(["nesne-plan", film_arg(slug), "--nesne", ad, "--planlar", ",".join(body.shots)])
     return {"shots": body.shots}
+
+
+class SourceObjectRequest(BaseModel):
+    kaynak_nesne: str = ""
+    bolge: str = ""
+
+
+_GECERLI_BOLGELER = ("", "guverte", "alt_guverte", "ic", "dis")
+
+
+@router.put("/projects/{slug}/cast/locations/{ad}/source-object")
+async def put_location_source_object(slug: str, ad: str, body: SourceObjectRequest) -> dict[str, Any]:
+    """Mekani bir hero nesnenin 3B .glb modeline (orn. amat_kalyonu) ve bolgesine (guverte/alt_guverte/ic/dis) baglar."""
+    _check(slug, "locations", ad)
+    kn = str(body.kaynak_nesne or "").strip()
+    bolge = str(body.bolge or "").strip()
+    if bolge not in _GECERLI_BOLGELER:
+        raise HTTPException(status_code=422, detail=f"Bolge su degerlerden biri olmali: {', '.join(b for b in _GECERLI_BOLGELER if b)}.")
+    yol = get_project_dir(slug) / "continuity.json"
+    cont = _ortak.json_oku(yol, {}) or {}
+    locs = cont.get("locations") or {}
+    if ad not in locs:
+        raise HTTPException(status_code=404, detail="Mekan kayitli degil.")
+    if kn and kn not in (cont.get("objects") or {}):
+        raise HTTPException(status_code=404, detail=f"Kaynak nesne kayitli degil: {kn}")
+    kayit = dict(locs[ad]) if isinstance(locs[ad], dict) else {"description": str(locs[ad])}
+    if kn:
+        kayit["kaynak_nesne"] = kn
+        if bolge:
+            kayit["bolge"] = bolge
+        else:
+            kayit.pop("bolge", None)
+    else:
+        kayit.pop("kaynak_nesne", None)
+        kayit.pop("bolge", None)
+    _ortak.json_yaz(yol, {**cont, "locations": {**locs, ad: kayit}})
+    return {"id": ad, "kaynak_nesne": kayit.get("kaynak_nesne") or "", "bolge": kayit.get("bolge") or ""}
 
 
 @router.put("/projects/{slug}/cast/characters/{ad}/kind")

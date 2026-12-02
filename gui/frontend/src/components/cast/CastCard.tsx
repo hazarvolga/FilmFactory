@@ -14,6 +14,11 @@ interface Props {
   tur?: string;
   /** Yalnız nesne kartlarında: 3D .glb kilit yolu ve açı önizlemeleri. */
   isObject?: boolean;
+  /** Yalnız mekân kartlarında: 3B geometriyi mevcut bir hero nesneden (ör. amat_kalyonu) miras alma. */
+  sourceObjectOptions?: string[];
+  kaynakNesne?: string | null;
+  bolge?: string | null;
+  onSourceObjectChange?: (kaynakNesne: string, bolge: string) => void;
   glbRelPath?: string | null;
   glbPreviews?: string[];
   cutoutUrl?: string | null;
@@ -51,6 +56,10 @@ export function CastCard({
   kritik,
   tur,
   isObject,
+  sourceObjectOptions,
+  kaynakNesne,
+  bolge,
+  onSourceObjectChange,
   glbRelPath,
   glbPreviews,
   cutoutUrl,
@@ -125,6 +134,38 @@ export function CastCard({
           onChange={(e) => onTr(e.target.value)}
           onBlur={(e) => onTrBlur(e.target.value)}
         />
+
+        {sourceObjectOptions && sourceObjectOptions.length > 0 && onSourceObjectChange && (
+          <div className="actions-row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 4 }}>
+            <span className="hint" style={{ fontSize: 11 }}>3B Kaynak:</span>
+            <select
+              className="input-field"
+              aria-label={`${id} 3B kaynak nesne`}
+              style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
+              value={kaynakNesne || ''}
+              onChange={(e) => onSourceObjectChange(e.target.value, e.target.value ? (bolge || 'guverte') : '')}
+            >
+              <option value="">Kendi seti</option>
+              {sourceObjectOptions.map((oid) => (
+                <option key={oid} value={oid}>{oid}</option>
+              ))}
+            </select>
+            {kaynakNesne && (
+              <select
+                className="input-field"
+                aria-label={`${id} 3B bölge`}
+                style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
+                value={bolge || 'guverte'}
+                onChange={(e) => onSourceObjectChange(kaynakNesne, e.target.value)}
+              >
+                <option value="guverte">Ana güverte</option>
+                <option value="alt_guverte">Alt güverte</option>
+                <option value="ic">İç mekân</option>
+                <option value="dis">Dış / Rıhtım</option>
+              </select>
+            )}
+          </div>
+        )}
 
         {suggestions && suggestions.length > 0 && (
           <div className="cast-suggest-box">

@@ -37,6 +37,8 @@ export interface CastData {
     glb_previews?: string[];
     cutout_url?: string | null;
     blender_cikis_var?: boolean;
+    kaynak_nesne?: string | null;
+    bolge?: string | null;
   }[];
 }
 

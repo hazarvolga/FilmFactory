@@ -539,10 +539,27 @@ def master_set_spec_kur(film, location_id: str) -> dict:
     w, h = _cozunurluk_coz(look_dna)
 
     loc_glb = None
-    if isinstance(loc_data, dict) and loc_data.get("glb"):
-        glb_p = _guvenli_film_ici_yol(film_p, str(loc_data["glb"]))
-        if glb_p is not None:
-            loc_glb = str(glb_p)
+    loc_glb_kaynak = ""
+    loc_glb_bolge = ""
+    if isinstance(loc_data, dict):
+        loc_glb_kaynak = str(loc_data.get("kaynak_nesne") or "").strip()
+        loc_glb_bolge = str(loc_data.get("bolge") or "").strip()
+        if loc_glb_kaynak:
+            objs = cont.get("objects") if isinstance(cont.get("objects"), dict) else {}
+            hedef_obj = objs.get(loc_glb_kaynak)
+            obj_glb = hedef_obj.get("glb") if isinstance(hedef_obj, dict) else None
+            if not obj_glb:
+                aday = f"01_bible/referans/nesne/{loc_glb_kaynak}.glb"
+                if (film_p / aday).is_file():
+                    obj_glb = aday
+            if obj_glb:
+                glb_p = _guvenli_film_ici_yol(film_p, str(obj_glb))
+                if glb_p is not None:
+                    loc_glb = str(glb_p)
+        if not loc_glb and loc_data.get("glb"):
+            glb_p = _guvenli_film_ici_yol(film_p, str(loc_data["glb"]))
+            if glb_p is not None:
+                loc_glb = str(glb_p)
 
     blend_rel = f"01_bible/referans/mekan/{loc_id}.blend"
     blend_abs = str((film_p / blend_rel).resolve())
@@ -557,6 +574,8 @@ def master_set_spec_kur(film, location_id: str) -> dict:
         "blend_rel": blend_rel,
         "hdri_path": hdri_path,
         "location_glb": loc_glb,
+        "location_glb_kaynak": loc_glb_kaynak,
+        "location_glb_bolge": loc_glb_bolge,
         "bounds": {"en_m": max(4.0, en_m), "boy_m": max(4.0, boy_m)},
         "landmarks": _landmarks_coz(layout),
         "profil": "studyo_aydinlik" if studyo else "standart",
@@ -1338,10 +1357,40 @@ def _bpy_master_set_kur(job: dict) -> None:
 
     _bpy_arketip_geometrisi_kur(str(job.get("arketip") or "genis_arazi"), en_m, boy_m, job.get("zemin_rgba"))
 
-    # Mekan GLB varsa ice aktar
+    # Mekan GLB (veya bagli kaynak_nesne GLB) varsa ice aktar, kaynak_nesne ise gercek set olcegine ve bolge kotuna oturt
     loc_glb = job.get("location_glb")
     if loc_glb and Path(loc_glb).is_file():
+        onceki = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=str(loc_glb))
+        yeni = [o for o in bpy.data.objects if o not in onceki]
+        if job.get("location_glb_kaynak") and yeni:
+            from mathutils import Vector  # type: ignore[import-not-found]
+            bpy.context.view_layer.update()
+            pts = [o.matrix_world @ Vector(c) for o in yeni if o.type == "MESH" for c in o.bound_box]
+            if pts:
+                xs, ys, zs = [p.x for p in pts], [p.y for p in pts], [p.z for p in pts]
+                max_dim = max(max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs), 1e-4)
+                bolge = str(job.get("location_glb_bolge") or "").strip()
+                hedef_boy = 32.0 if bolge in ("guverte", "alt_guverte", "dis") else max(en_m, boy_m) * 0.75
+                olcek = (hedef_boy / max_dim) if max_dim < 6.0 else 1.0
+                kokler = [o for o in yeni if o.parent is None or o.parent not in yeni]
+                for o in kokler:
+                    o.scale = (o.scale.x * olcek, o.scale.y * olcek, o.scale.z * olcek)
+                bpy.context.view_layer.update()
+                pts2 = [o.matrix_world @ Vector(c) for o in yeni if o.type == "MESH" for c in o.bound_box]
+                xs2, ys2, zs2 = [p.x for p in pts2], [p.y for p in pts2], [p.z for p in pts2]
+                cx, cy = 0.5 * (min(xs2) + max(xs2)), 0.5 * (min(ys2) + max(ys2))
+                zmin, h_z = min(zs2), max(zs2) - min(zs2)
+                if bolge == "guverte":
+                    z_ref = zmin + 0.32 * h_z
+                elif bolge == "alt_guverte":
+                    z_ref = zmin + 0.18 * h_z
+                else:
+                    z_ref = zmin
+                for o in kokler:
+                    o.location.x -= cx
+                    o.location.y -= cy
+                    o.location.z -= z_ref
 
     # Landmarks (spatial_layouts)
     mat_lm = _bpy_malzeme("Set_Landmark", (0.20, 0.19, 0.18, 1.0), roughness=0.82)
