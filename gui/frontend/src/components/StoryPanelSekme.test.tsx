@@ -47,14 +47,11 @@ describe('StoryPanel sekmeleri', () => {
 });
 
 describe('StoryPanel gömülü (akış adımı) sekme kilidi', () => {
-  it('Senaryo adımında şerit yalnız Senaryo ve Kontroller; varsayılan Senaryo, Kontroller açılınca bağlantı kartları gelir', async () => {
+  it('Senaryo adımında ikinci sekme şeridi yok; Kontroller altta açılır bölüm, açılınca bağlantı kartları gelir', async () => {
     kur(hikaye('fikir', 2), { tab: 'senaryo', n: 1 }, true);
-    const serit = await screen.findByRole('tablist', { name: 'Hikâye halkaları' });
-    expect(serit).toBeInTheDocument();
-    expect(screen.getAllByRole('tab').map((t) => (t.textContent || '').replace(/\d+$/, '').trim())).toEqual(['Senaryo', 'Kontroller']);
-    expect(screen.getByRole('tab', { name: /Senaryo/ })).toHaveAttribute('aria-selected', 'true');
-    await userEvent.click(screen.getByRole('tab', { name: /Kontroller/ }));
-    expect(screen.getByRole('tab', { name: /Kontroller/ })).toHaveAttribute('aria-selected', 'true');
+    const ozet = await screen.findByText('Kontroller (bağlantı denetimi)');
+    expect(screen.queryByRole('tablist', { name: 'Hikâye halkaları' })).toBeNull();
+    await userEvent.click(ozet);
     expect(await screen.findByText('Henüz sahne yok: önce Senaryo adımında sahneleri yazın ya da içe aktarın.')).toBeInTheDocument();
   });
 

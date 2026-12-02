@@ -4,6 +4,7 @@ import type { DailiesData } from '../types';
 import { TakeSplitTools } from './actions/TakeSplitTools';
 import { RecoveryPanel } from './RecoveryPanel';
 import { Select } from './ui/Select';
+import { YuklemeSeridi } from './YuklemeSeridi';
 
 interface Props {
   slug: string;
@@ -14,6 +15,7 @@ interface Props {
 
 export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
   const [data, setData] = useState<DailiesData | null>(null);
+  const [yukHata, setYukHata] = useState<string | null>(null);
   // One <video> at a time: 39 simultaneous players choke the browser (ERR_ABORTED), so takes show their contact sheet first.
   const [playing, setPlaying] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,8 +28,11 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
     try {
       const res = await apiFetch<DailiesData>(`/api/projects/${slug}/dailies`);
       setData(res);
+      setYukHata(null);
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Dailies yüklenemedi');
+      const ileti = err instanceof Error ? err.message : 'Dailies yüklenemedi';
+      setYukHata(ileti);
+      notify(ileti);
     }
   }, [slug, notify]);
 
@@ -179,6 +184,7 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <YuklemeSeridi yukleniyor={!data && !yukHata} hata={yukHata} onTekrar={() => { void load(); }} />
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
           <h1 className="view-title">Dailies ve Yönetmen Seçimi ({data?.total_takes || 0} Take)</h1>

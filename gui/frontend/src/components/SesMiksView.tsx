@@ -5,6 +5,7 @@ import type { AudioData } from '../types';
 import { AudioTools } from './actions/AudioTools';
 import { SfxList } from './SfxList';
 import { SoundTimeline } from './SoundTimeline';
+import { YuklemeSeridi } from './YuklemeSeridi';
 
 interface Props {
   slug: string;
@@ -16,6 +17,7 @@ interface Props {
 export function SesMiksView({ slug, refreshTick = 0, notify, onJobStarted }: Props) {
   const { subscribe: subscribeJob } = useJobSubscription();
   const [data, setData] = useState<AudioData | null>(null);
+  const [yukHata, setYukHata] = useState<string | null>(null);
   const [measureOut, setMeasureOut] = useState<string>('');
   const [busy, setBusy] = useState(false);
 
@@ -23,8 +25,11 @@ export function SesMiksView({ slug, refreshTick = 0, notify, onJobStarted }: Pro
     try {
       const res = await apiFetch<AudioData>(`/api/projects/${slug}/audio`);
       setData(res);
+      setYukHata(null);
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Ses verisi yuklenemedi');
+      const ileti = err instanceof Error ? err.message : 'Ses verisi yuklenemedi';
+      setYukHata(ileti);
+      notify(ileti);
     }
   }, [slug, notify]);
 
@@ -102,6 +107,7 @@ export function SesMiksView({ slug, refreshTick = 0, notify, onJobStarted }: Pro
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <YuklemeSeridi yukleniyor={!data && !yukHata} hata={yukHata} onTekrar={() => { void load(); }} />
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
           <h1 className="view-title">Seslendirme, Stemler ve -14 LUFS Yayin Miksi</h1>

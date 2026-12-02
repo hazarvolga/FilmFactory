@@ -4,6 +4,7 @@ import type { MusicCandidate, MusicData, WaveformData } from '../types';
 import { ApprovalPanel } from './ApprovalPanel';
 import { MusicCueTools } from './actions/MusicCueTools';
 import { useJobSubscriptions } from '../hooks/useJob';
+import { YuklemeSeridi } from './YuklemeSeridi';
 
 interface Props {
   slug: string;
@@ -23,6 +24,7 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama
   // Bileşen kapanınca açık iş akışları (SSE) da kapanır.
   const isAbone = useJobSubscriptions();
   const [music, setMusic] = useState<MusicData | null>(null);
+  const [yukHata, setYukHata] = useState<string | null>(null);
   const [activeCueId, setActiveCueId] = useState<string>('1M1');
   const [activeFile, setActiveFile] = useState<string>('');
   const [waveform, setWaveform] = useState<WaveformData | null>(null);
@@ -47,6 +49,7 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama
     try {
       const m = await apiFetch<MusicData>(`/api/projects/${slug}/music`);
       setMusic(m);
+      setYukHata(null);
       if (m.cues.length > 0) {
         const cue = m.cues.find((c) => c.id === aktifCueRef.current) || m.cues[0];
         setActiveCueId(cue.id);
@@ -54,7 +57,9 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama
         setActiveFile((prev) => prev || firstFile);
       }
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Besteci verisi yuklenemedi');
+      const ileti = err instanceof Error ? err.message : 'Besteci verisi yuklenemedi';
+      setYukHata(ileti);
+      notify(ileti);
     }
   }, [slug, notify]);
 
@@ -281,7 +286,9 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama
     }
   };
 
-  if (!music || music.cues.length === 0) {
+  // İlk okuma sürerken ya da başarısızken "cue sheet yok" denmez: yükleniyor / kalıcı hata şeridi.
+  if (!music) return <YuklemeSeridi yukleniyor={!music && !yukHata} hata={yukHata} onTekrar={() => { void loadMusic(); }} />;
+  if (music.cues.length === 0) {
     return (
       <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
         <h2 className="view-title">Besteci (Music-First)</h2>
@@ -297,6 +304,7 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {yukHata && <YuklemeSeridi yukleniyor={!music && !yukHata} hata={yukHata} onTekrar={() => { void loadMusic(); }} />}
       {asama && (
         <p className="besteci-asama" data-asama={asama}><strong>{ASAMA_METNI[asama].ad}:</strong> {ASAMA_METNI[asama].metin}</p>
       )}

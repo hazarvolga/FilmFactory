@@ -6,6 +6,7 @@ import type { EditAudioLayer, EditClip, EditOverview } from '../types';
 import { EditTimeline } from './EditTimeline';
 import { PickupPanel } from './PickupPanel';
 import { Select } from './ui/Select';
+import { YuklemeSeridi } from './YuklemeSeridi';
 
 interface Props {
   slug: string;
@@ -18,6 +19,7 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
   const { subscribe: subscribeJob } = useJobSubscription();
   const [preview, setPreview] = useState('');
   const [data, setData] = useState<EditOverview | null>(null);
+  const [yukHata, setYukHata] = useState<string | null>(null);
   const [stil, setStil] = useState('menke');
   const [katmanBindir, setKatmanBindir] = useState(false);
   const [muteClipAudio, setMuteClipAudio] = useState(true);
@@ -40,6 +42,7 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
     try {
       const res = await apiFetch<EditOverview>(`/api/projects/${slug}/edit`);
       setData(res);
+      setYukHata(null);
       if (!overlayInitialized.current) {
         overlayInitialized.current = true;
         setKatmanBindir((res.overlay_shots?.length ?? 0) > 0);
@@ -51,7 +54,9 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
         }
       }
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Kurgu verisi yüklenemedi');
+      const ileti = err instanceof Error ? err.message : 'Kurgu verisi yüklenemedi';
+      setYukHata(ileti);
+      notify(ileti);
     }
   }, [slug, notify]);
 
@@ -186,6 +191,7 @@ export function KurguView({ slug, refreshTick = 0, notify, onJobStarted }: Props
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <YuklemeSeridi yukleniyor={!data && !yukHata} hata={yukHata} onTekrar={() => { void load(); }} />
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
           <h1 className="view-title">Kurgu ve Kinetik Fragman Masası</h1>

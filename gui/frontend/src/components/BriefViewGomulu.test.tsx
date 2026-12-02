@@ -54,16 +54,17 @@ describe('BriefView gomulu kipi', () => {
     expect(screen.getByRole('button', { name: /kaydet/i })).toBeInTheDocument();
   });
 
-  it('hikâye + senaryo isteği senaryo içeriğini gösterir; StoryPanel şeridi yalnız Senaryo ve Kontroller', async () => {
+  it('hikâye + senaryo isteği senaryo içeriğini gösterir; ikinci sekme şeridi yok, Kontroller altta açılır bölüm', async () => {
     stub();
     render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'hikaye', hikaye_sekmesi: 'senaryo', n: 1 }} />);
     expect(await screen.findByRole('button', { name: 'Sahne listesini yaz' })).toBeInTheDocument();
-    const serit = screen.getByRole('tablist', { name: 'Hikâye halkaları' });
-    expect(within(serit).getAllByRole('tab').map((t) => (t.textContent || '').replace(/\d+$/, '').trim())).toEqual(['Senaryo', 'Kontroller']);
+    expect(screen.queryByRole('tablist', { name: 'Hikâye halkaları' })).toBeNull();
+    expect(screen.getByText('Kontroller (bağlantı denetimi)')).toBeInTheDocument();
     expect(screen.queryByRole('tablist', { name: 'Brief bölümleri' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Sinopsis' })).toBeNull();
     expect(screen.queryByText('Filminizi anlattığınız metin burada düzenlenir.')).toBeNull();
-    expect(screen.getByRole('button', { name: /kaydet/i })).toBeInTheDocument();
+    // Hikâye adımlarında bağlam dışı "Brief'i kaydet" yok.
+    expect(screen.queryByTestId('gomulu-kaydet')).toBeNull();
   });
 
   it('mimari + rules: Ton ve stil gösterilir, ContinuityForm sekme şeridi ve Görsel dünya başlığı yok, Kaydet var', async () => {

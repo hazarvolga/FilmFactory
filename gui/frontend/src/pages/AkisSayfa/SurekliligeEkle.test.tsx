@@ -71,7 +71,7 @@ function kur() {
 }
 const mekanSekmesi = () => screen.findByRole('tab', { name: /Mekânlar/ });
 const ekle = async () => {
-  await userEvent.click(await screen.findByRole('tab', { name: /Kontroller/ }));
+  await userEvent.click(await screen.findByText('Kontroller (bağlantı denetimi)'));
   await userEvent.click(await screen.findByRole('button', { name: "Süreklilik'e ekle" }));
 };
 

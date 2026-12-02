@@ -409,7 +409,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
 
   return (
     <div className="brief-workspace">
-      {gomulu && <div className="actions-row">{kayitDugmesi}</div>}
+      {/* Hikâye (Anlatım, Sinopsis, Senaryo) kendi kayıt düğmelerini taşır: orada bağlam dışı "Brief'i kaydet" yok. */}
+      {gomulu && activeTab !== 'hikaye' && <div className="actions-row">{kayitDugmesi}</div>}
       {!gomulu && <div className="view-header sticky-head">
         <div className="brief-head-left">
           <div className="brief-title-row">

@@ -44,6 +44,8 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
   const sekmeDokunuldu = useRef(false);
   const secTab = (t: HikayeSekme) => { sekmeDokunuldu.current = true; setTab(t); };
   const [story, setStory] = useState<Story | null>(null);
+  // Kontroller (bağlantı denetimi) açılır bölümde: yalnız açılınca bağlanır ve sunucuya sorar.
+  const [kontrolAcik, setKontrolAcik] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -147,6 +149,10 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
   const sekmeler: readonly (readonly [HikayeSekme, string])[] = yapisal
     ? [['anlatim', 'Anlatım'], ['sinopsis', 'Plan listesi'], ['senaryo', 'Sahneler ve senaryo'], ['baglanti', 'Kontroller']]
     : [['anlatim', 'Anlatım'], ['sinopsis', 'Sinopsis'], ['senaryo', 'Senaryo'], ['baglanti', 'Kontroller']];
+  const kontroller = (
+    <LinksTab slug={slug} refreshKey={`${story?.senaryo.zaman}|${story?.senaryo.sahne}|${story?.senaryo.durum}`} onAddEntity={onAddEntity}
+      senaryoDurum={story?.senaryo.durum ?? 'yok'} onGoContinuity={onGoContinuity} notify={notify} />
+  );
   return (
     <section className="panel story-panel-r">
       <div className="panel-title">
@@ -160,7 +166,8 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
           )}
         </span>
       </div>
-      {(!sekmeKilitli || senaryoKilidi) && <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları" onKeyDown={onTablistKeyDown}>
+      {/* Akışın Senaryo adımında üstte zaten alt sekmeler var: ikinci sekme şeridi yok, Kontroller altta açılır bölüm. */}
+      {!sekmeKilitli && <nav className="sub-tabs" role="tablist" aria-label="Hikâye halkaları" onKeyDown={onTablistKeyDown}>
         {sekmeler.filter(([id]) => !senaryoKilidi || SENARYO_GRUBU.includes(id)).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} tabIndex={rovingTabIndex(tab === id, true, false)} className={`sub-tab ${tab === id ? 'on' : ''}`} onClick={() => secTab(id)}>
             {label}{id === 'senaryo' && story && story.senaryo.sahne > 0 && <span className="count">{story.senaryo.sahne}</span>}
@@ -170,10 +177,15 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
 
       {tab === 'anlatim' && (anlatimPaneli ?? <p className="hint">Filminizi anlattığınız metin burada düzenlenir.</p>)}
       {tab === 'senaryo' && story && <ScenarioTab slug={slug} story={story} apply={(s) => { apply(s); onChanged?.(); }} notify={notify} onAddEntity={onAddEntity} gomulu={sekmeKilitli} />}
-      {tab === 'baglanti' && <LinksTab slug={slug} refreshKey={`${story?.senaryo.zaman}|${story?.senaryo.sahne}|${story?.senaryo.durum}`} onAddEntity={onAddEntity}
-        senaryoDurum={story?.senaryo.durum ?? 'yok'} onGoContinuity={onGoContinuity} notify={notify} />}
+      {tab === 'baglanti' && !senaryoKilidi && kontroller}
+      {senaryoKilidi && tab === 'senaryo' && (
+        <details className="hikaye-kontroller" onToggle={(e) => setKontrolAcik(e.currentTarget.open)}>
+          <summary>Kontroller (bağlantı denetimi)</summary>
+          {kontrolAcik && kontroller}
+        </details>
+      )}
       {tab !== 'sinopsis' ? null : <>
-      {!anlatim.trim() && !story?.anlatim.var && <p className="hint">Soldaki kutuya filminizi anlatın; sinopsis buradan çıkar.</p>}
+      {!anlatim.trim() && !story?.anlatim.var && <p className="hint">Önce Anlatım sekmesinde filminizi anlatın; sinopsis buradan çıkar.</p>}
       {d === 'bayat' && (
         <div className="banner-warn"><span>Anlatımınız değişti, sinopsis bayat. "Yeniden yaz" deyin ya da metni gözden geçirip "Kaydet" deyin.</span></div>
       )}

@@ -7,6 +7,7 @@ import { SubtitleTools } from './actions/SubtitleTools';
 import { SosyalMerkezPanel } from './sosyal/SosyalMerkezPanel';
 import { Select } from './ui/Select';
 import { useJobSubscriptions } from '../hooks/useJob';
+import { YuklemeSeridi } from './YuklemeSeridi';
 
 interface Props {
   slug: string;
@@ -20,6 +21,7 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
   // Bileşen kapanınca açık iş akışları (SSE) da kapanır.
   const isAbone = useJobSubscriptions();
   const [data, setData] = useState<MasterData | null>(null);
+  const [yukHata, setYukHata] = useState<string | null>(null);
   const [engine, setEngine] = useState('realesrgan');
   const [codec, setCodec] = useState('hevc10');
   const [loudnorm, setLoudnorm] = useState(true);
@@ -32,10 +34,13 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
     try {
       const m = await apiFetch<MasterData>(`/api/projects/${slug}/master`);
       setData(m);
+      setYukHata(null);
       setTargetSize((prev) => prev || m.default_size);
       setSourceRel((prev) => prev || m.masters[0]?.rel_path || m.rough_cuts?.[0]?.rel_path || '');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Master verisi yüklenemedi');
+      const ileti = err instanceof Error ? err.message : 'Master verisi yüklenemedi';
+      setYukHata(ileti);
+      notify(ileti);
     }
   }, [slug, notify]);
 
@@ -229,6 +234,7 @@ export function MasterTeslimView({ slug, mode, refreshTick = 0, notify, onJobSta
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <YuklemeSeridi yukleniyor={!data && !yukHata} hata={yukHata} onTekrar={() => { void load(); }} />
       <div className="view-header" style={{ marginBottom: 0 }}>
         <div>
           <h1 className="view-title">4K Rec.709 Master ve Dağıtım ({resolvedSize})</h1>

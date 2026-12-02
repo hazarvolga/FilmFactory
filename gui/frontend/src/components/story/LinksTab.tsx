@@ -30,7 +30,11 @@ export function LinksTab({ slug, refreshKey, onAddEntity, senaryoDurum, onGoCont
   const base = `/api/projects/${slug}/story`;
   const post = <T,>(path: string, body: unknown) => apiFetch<T>(`${base}${path}`, { method: 'POST', body: JSON.stringify(body) });
   const load = useCallback(async () => {
-    try { setLinks(await apiFetch<Links>(`/api/projects/${slug}/story/baglanti`)); } catch { setLinks(null); }
+    try {
+      const l = await apiFetch<Partial<Links>>(`/api/projects/${slug}/story/baglanti`);
+      // Eksik alanlı yanıt (eski sunucu, kısmi hata) ekranı düşürmesin: her liste en az boş gelir.
+      setLinks({ sayilar: {}, kullanilmayan: {}, eksik_kayit: [], planlar_sahnesiz: [], sahne_planisiz: [], sahne_sessiz: [], detaysiz: [], ...l } as Links);
+    } catch { setLinks(null); }
   }, [slug]);
   const loadDrafts = useCallback(async () => {
     try { setPlan(await post<PlanDraft>('/plan-taslagi', {})); setSound(await post<SoundDraft>('/ses-taslagi', {})); } catch { setPlan(null); setSound(null); }

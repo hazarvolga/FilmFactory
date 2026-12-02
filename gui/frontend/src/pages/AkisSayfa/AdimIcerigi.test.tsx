@@ -156,7 +156,7 @@ describe('AdimIcerigi: gömülü araç düğmeleri ve etkin form kirliliği', ()
     };
     stubApi({ story });
     const { props } = goster(SENARYO);
-    await userEvent.click(await screen.findByRole('tab', { name: /Kontroller/ }));
+    await userEvent.click(await screen.findByText('Kontroller (bağlantı denetimi)'));
     await userEvent.click((await screen.findAllByRole('button', { name: 'Kadro ve mekânlar adımına geç' }))[0]);
     expect(props.onAracaGit).toHaveBeenCalledWith('mimari');
   });
