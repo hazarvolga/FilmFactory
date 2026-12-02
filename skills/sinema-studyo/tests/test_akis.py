@@ -228,6 +228,39 @@ def test_fikirde_sinopsis_onaylaninca_ton_ve_stil_acilir(tmp_path, monkeypatch):
     assert sahneler["ozet"] == "Sinopsis onaylı, sahne listesi bekleniyor"
 
 
+@pytest.mark.parametrize("durum", ["taslak", "bayat"])
+def test_sinopsis_anlatiminda_onay_bekleyen_sinopsis_taslagi_once_gelir(tmp_path, monkeypatch, durum):
+    """Anlatimdan turetilmis sinopsis taslagi onay bekliyorsa sira Sinopsis'te kalir (13 adim: Senaryo, Look'tan once)."""
+    film = _film(tmp_path, anlatim="Bir kule ve bir marangoz.")
+    _tur(film, "sinopsis", sinopsis="Kule ve marangoz arasinda bir gece.")
+    gercek = _akis.hikaye.durum_hesapla
+    monkeypatch.setattr(_akis.hikaye, "durum_hesapla",
+                        lambda f: {**gercek(f), "sinopsis": {**gercek(f)["sinopsis"], "durum": durum}})
+    r = _akis.hesapla(film)
+    assert [a["id"] for a in r["adimlar"]][2:4] == ["sahneler", "gorsel_kurallar"]
+    assert r["simdi"] == "sahneler" and _durumlar(r)["gorsel_kurallar"] == "kilitli"
+
+
+@pytest.mark.parametrize("tur", ["plan_listesi", "tam_senaryo"])
+def test_dogrudan_anlatimda_sinopsis_dosyasi_olsa_da_ton_ve_stil_hemen_acilir(tmp_path, tur):
+    """Plan listesi/tam senaryoda arayuz sinopsis onay dugmesi gostermez: sinopsis bayat/taslak gorunse de sira kilitlenmez."""
+    film = _film(tmp_path, anlatim="Bir kule ve bir marangoz.")
+    _tur(film, tur, sinopsis="Kule ve marangoz arasinda bir gece.")
+    assert _akis.hikaye.durum_hesapla(film)["sinopsis"]["durum"] in ("taslak", "bayat")
+    assert _akis.hesapla(film)["simdi"] == "gorsel_kurallar"
+
+
+def test_yapilandirilmis_anlatimda_sinopsis_onaylaninca_ton_ve_stil_acilir(tmp_path, monkeypatch):
+    film = _film(tmp_path, anlatim="Bir kule ve bir marangoz.")
+    _tur(film, "sinopsis", sinopsis="Kule ve marangoz arasinda bir gece.")
+    gercek = _akis.hikaye.durum_hesapla
+    monkeypatch.setattr(_akis.hikaye, "durum_hesapla",
+                        lambda f: {**gercek(f), "sinopsis": {**gercek(f)["sinopsis"], "durum": "onayli"}})
+    r = _akis.hesapla(film)
+    assert [a["id"] for a in r["adimlar"]][2:4] == ["gorsel_kurallar", "sahneler"]
+    assert r["simdi"] == "gorsel_kurallar"
+
+
 @pytest.mark.parametrize("tur", ["sinopsis", "plan_listesi", "tam_senaryo"])
 def test_yapilandirilmis_anlatimda_ton_ve_stil_hemen_acilir(tmp_path, tur):
     film = _film(tmp_path)

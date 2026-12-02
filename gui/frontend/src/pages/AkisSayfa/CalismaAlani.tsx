@@ -44,9 +44,16 @@ interface Props {
   kolon?: Pick<UretimIcerigiProps, 'cekimSecimi' | 'onSec' | 'onPlan' | 'onCekimSecimi' | 'geri' | 'donus' | 'ileri' | 'planSecici' | 'ekTick' | 'asama'>;
 }
 
-/** Alt eylemin "Onayla → …" düğmesi: onay alt sekmesine geçip (gerekirse) not alanına odaklanır; hiçbir şey yazmaz. */
+/** Açık alt sekmenin kendi (henüz verilmemiş) onay notu: örn. Senaryo adımında Sinopsis'in "Onay notu" kutusu. */
+const YEREL_ONAY_NOTU = '[data-onay-notu]';
+
+/**
+ * Alt eylemin "Onaya git → …" düğmesi; hiçbir şey yazmaz (R12). Açık alt sekmede bekleyen kendi onay notu varsa
+ * (Sinopsis) ona odaklanır, sekme değişmez; yoksa onay alt sekmesine geçip (gerekirse) not alanına odaklanır.
+ */
 function useOnayOdak(alt: string | null, onayAltId: string | null, onSec: (a: string) => void) {
   const notRef = useRef<HTMLTextAreaElement>(null);
+  const kabukRef = useRef<HTMLDivElement>(null);
   const [bekliyor, setBekliyor] = useState(false);
   useEffect(() => {
     if (!bekliyor || alt !== onayAltId) return;
@@ -54,10 +61,14 @@ function useOnayOdak(alt: string | null, onayAltId: string | null, onSec: (a: st
     setBekliyor(false);
   }, [bekliyor, alt, onayAltId]);
   const odakla = () => {
+    const yerel = alt !== onayAltId
+      ? Array.from(kabukRef.current?.querySelectorAll<HTMLTextAreaElement>(YEREL_ONAY_NOTU) ?? []).find((el) => !el.closest('[hidden]'))
+      : undefined;
+    if (yerel) { yerel.focus(); return; }
     if (onayAltId && alt !== onayAltId) { setBekliyor(true); onSec(onayAltId); return; }
     notRef.current?.focus();
   };
-  return { notRef, odakla };
+  return { notRef, kabukRef, odakla };
 }
 
 function altSekmeleri(secim: CozulmusSecim, birlesik: ReadonlyArray<BirlesikAdim>) {
@@ -77,7 +88,7 @@ export function CalismaAlani(p: Props) {
   const hazirlik: SayfaAdim | null = secim.birlesik?.hazirlik ?? null;
   const bul = (id: string) => p.birlesik.find((b) => b.id === id)?.hazirlik;
   const onay = uretim ? null : onayAlti(secim.adim, bul);
-  const { notRef, odakla } = useOnayOdak(secim.alt, onay?.id ?? null, p.onSec);
+  const { notRef, kabukRef, odakla } = useOnayOdak(secim.alt, onay?.id ?? null, p.onSec);
   const tanim = uretim ? null : hazirlikKolonlari(secim.adim, p.birlesik, p.ud, p.projectState, p.hedefler.sonraki);
   const orta = (
     <HazirlikOrta slug={p.slug} adim13={uretim ? null : secim.adim} alt={secim.alt} adim={uretim ? null : hazirlik}
@@ -88,7 +99,7 @@ export function CalismaAlani(p: Props) {
   );
   return (
     <main className="akis-calisma">
-      <div className="akis-hazirlik-kabugu" hidden={uretim !== null}>
+      <div ref={kabukRef} className="akis-hazirlik-kabugu" hidden={uretim !== null}>
         <UcKolon solVeri={tanim?.sol} sagVeri={tanim?.sag} adimAd={secim.adim.ad} sonrakiAd={p.hedefler.sonraki?.ad ?? null} orta={orta}
           sol={tanim && <KolonListesi icerik={tanim.sol} onAdim={p.onSec} />}
           sag={tanim && <KolonListesi icerik={tanim.sag} onAdim={p.onSec} />}

@@ -22,7 +22,7 @@ function kilitSatiri(n: 1 | 2, ud: UretimDurum | null): KolonSatiri {
 }
 
 /**
- * Kapının alt eylemi: kayıt güncel değilse "Onayla → …" (yalnız odağı kapının not kutusuna taşır, R12); kilitliyse ya
+ * Kapının alt eylemi: kayıt güncel değilse "Onaya git → …" (yalnız odağı kapının not kutusuna taşır, R12); kilitliyse ya
  * da durum bilinmiyorsa (yazma düğmesi yok) "Devam → …". Hiçbir durumda düğme kendisi yazmaz.
  */
 function kapiEylemi(n: 1 | 2, ud: UretimDurum | null, ileri: AdimBag | null): AdimEylemTanimi {

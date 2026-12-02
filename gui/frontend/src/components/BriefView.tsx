@@ -465,7 +465,8 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
             ))}
           </div>
         </div>
-      ) : (briefErr || h3Err) ? (
+      ) : (briefErr || h3Err) && (!gomulu || activeTab === 'lisans') ? (
+        // Gömülü kipte kapı nedeni yalnız "Bölge ve lisans" bölümünde: kapı K1'de istenir, Sinopsis'te yanlış adımı gösterir.
         <div className="brief-summary-bar is-warn" role="status">
           <span>Çekim kapısı kapalı: {briefErr || h3Err}</span>
         </div>

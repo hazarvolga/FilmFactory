@@ -9,9 +9,9 @@ describe('eylemler', () => {
     expect(adimEtiketi(null)).toBeNull();
   });
 
-  it('onayEylemi: tür onay, metin "Onayla → <N Ad>", hedef sonraki adım, kapanmaz', () => {
-    expect(onayEylemi({ id: 'gorsel_kurallar', ad: '3 Look' })).toEqual({ metin: 'Onayla → 3 Look', tur: 'onay', hedefId: 'gorsel_kurallar', devreDisi: false, neden: null });
-    expect(onayEylemi(null)).toMatchObject({ metin: 'Onayla', hedefId: null, devreDisi: false });
+  it('onayEylemi: tür onay, metin "Onaya git → <N Ad>", hedef sonraki adım, kapanmaz', () => {
+    expect(onayEylemi({ id: 'gorsel_kurallar', ad: '3 Look' })).toEqual({ metin: 'Onaya git → 3 Look', tur: 'onay', hedefId: 'gorsel_kurallar', devreDisi: false, neden: null });
+    expect(onayEylemi(null)).toMatchObject({ metin: 'Onaya git', hedefId: null, devreDisi: false });
   });
 
   it('devamEylemi hedefi sayfa listesinden alır; sonraki yoksa hedef yok', () => {

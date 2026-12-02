@@ -23,8 +23,8 @@ describe('AdimEylemi', () => {
   it('onay: tıklama onOnayOdak çağırır, onSec çağırmaz', async () => {
     const onSec = vi.fn();
     const onOnayOdak = vi.fn();
-    render(<AdimEylemi tanim={{ ...DEVAM, tur: 'onay', metin: 'Onayla → 3 Look' }} geri={null} donus={null} onSec={onSec} onOnayOdak={onOnayOdak} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Onayla → 3 Look' }));
+    render(<AdimEylemi tanim={{ ...DEVAM, tur: 'onay', metin: 'Onaya git → 3 Look' }} geri={null} donus={null} onSec={onSec} onOnayOdak={onOnayOdak} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Onaya git → 3 Look' }));
     expect(onOnayOdak).toHaveBeenCalledTimes(1);
     expect(onSec).not.toHaveBeenCalled();
   });

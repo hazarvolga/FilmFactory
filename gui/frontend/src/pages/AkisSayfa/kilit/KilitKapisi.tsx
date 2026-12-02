@@ -16,7 +16,7 @@ interface Props {
   /** Başarılı yazımdan sonra proje durumunu (`gui_stages`: Storyboard durumu, `besteci` yönü) salt okunur yeniden okur. */
   onDurumOku?: () => void;
   notify: (m: string) => void;
-  /** Alt eylem "Onayla → …" odağı buraya taşır (R12: düğme yazmaz). */
+  /** Alt eylem "Onaya git → …" odağı buraya taşır (R12: düğme yazmaz). */
   notRef?: Ref<HTMLTextAreaElement>;
 }
 

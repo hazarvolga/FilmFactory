@@ -129,8 +129,19 @@ def _ton_ve_stil(film, cont, kilit_tamam):
 def _sinopsis_bekler(hk):
     """Ham fikir (anlatim_tur=fikir) ve sinopsis henuz onaylanmadiysa ton ve stil beklemeli: ton, onayli sinopsisten
     dogar. Taslak sinopsis yazilinca da sira Sinopsis'te kalir (yonetmen onayi beklenir), Look'a atlanmaz.
-    Sinopsis/plan listesi/tam senaryo yazilmis anlatimda sinopsis duzeyi zaten vardir."""
-    return (hk.get("anlatim_tur") or {}).get("tur") == "fikir" and hk["sinopsis"]["durum"] != "onayli"
+    Sinopsis/plan listesi/tam senaryo yazilmis anlatimda sinopsis duzeyi zaten vardir; yine de anlatimdan bir sinopsis
+    taslagi turetilmis ve onay bekliyorsa (taslak/bayat) sira ayni sekilde Sinopsis'te kalir: senaryo onayli sinopsisten
+    yazilir ve arayuzun 13 adimi Senaryo'yu Look'tan once gosterir. Plan listesi/tam senaryo haric: arayuz orada
+    sinopsis onay dugmesi gostermez (`yapisalMi`), bekletmek akisi kilitlerdi."""
+    tur = (hk.get("anlatim_tur") or {}).get("tur")
+    durum = hk["sinopsis"]["durum"]
+    if durum in ("taslak", "bayat") and tur not in _YAPISAL_TURLER:
+        return True
+    return tur == "fikir" and durum != "onayli"
+
+
+# Arayuzde sinopsis onay satiri gizlenen turler (gui/frontend/src/lib/story.ts `yapisalMi`).
+_YAPISAL_TURLER = frozenset({"plan_listesi", "tam_senaryo"})
 
 
 _SAHNESIZ_OZET = {

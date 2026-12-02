@@ -5,9 +5,9 @@ export function adimEtiketi(b: AdimBag | null): string | null {
   return b ? b.ad : null;
 }
 
-/** "Onayla → <sonraki>": düğme onayı yazmaz, odağı ortadaki onay kutusunun not alanına taşır (R12). */
+/** "Onaya git → <sonraki>": düğme onayı yazmaz, odağı ortadaki onay kutusunun not alanına taşır (R12). */
 export function onayEylemi(ileri: AdimBag | null): AdimEylemTanimi {
-  return { metin: ileri ? `Onayla → ${ileri.ad}` : 'Onayla', tur: 'onay', hedefId: ileri?.id ?? null, devreDisi: false, neden: null };
+  return { metin: ileri ? `Onaya git → ${ileri.ad}` : 'Onaya git', tur: 'onay', hedefId: ileri?.id ?? null, devreDisi: false, neden: null };
 }
 
 /** Alt eylemin yanındaki uyarı; gezinme hiçbir zaman kapanmaz (etkin "ileri" pasifleşmez, spec §4). */

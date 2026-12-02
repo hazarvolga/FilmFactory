@@ -13,7 +13,7 @@ interface Props {
   onYenile?: () => void;
   /** Gömülü formda kaydedilmemiş değişiklik: onay diskteki eski değeri onaylayacağı için kilitlenir. */
   kirli?: boolean;
-  /** Not alanı: alt eylemin "Onayla → …" düğmesi odağı buraya taşır (onayı kendisi yazmaz, R12). */
+  /** Not alanı: alt eylemin "Onaya git → …" düğmesi odağı buraya taşır (onayı kendisi yazmaz, R12). */
   notRef?: Ref<HTMLTextAreaElement>;
 }
 

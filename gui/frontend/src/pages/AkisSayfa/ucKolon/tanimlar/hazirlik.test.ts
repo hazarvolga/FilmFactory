@@ -14,8 +14,8 @@ function kolon(id: string, h: H = {}, ileri: AdimBag | null = { id: 'gorsel_kura
 }
 
 describe('hazirlikKolonlari', () => {
-  it('Senaryo onaysız → eylem onay türü "Onayla → 3 Look" (yazmaz, kapanmaz)', () => {
-    expect(kolon('senaryo').eylem).toEqual({ metin: 'Onayla → 3 Look', tur: 'onay', hedefId: 'gorsel_kurallar', devreDisi: false, neden: null });
+  it('Senaryo onaysız → eylem onay türü "Onaya git → 3 Look" (yazmaz, kapanmaz)', () => {
+    expect(kolon('senaryo').eylem).toEqual({ metin: 'Onaya git → 3 Look', tur: 'onay', hedefId: 'gorsel_kurallar', devreDisi: false, neden: null });
   });
 
   it('Senaryo onaylı → "Devam → 3 Look"', () => {
@@ -24,7 +24,7 @@ describe('hazirlikKolonlari', () => {
 
   it('Look: kurallar onay gerektiriyor ve onaysız → onay; sağda Look DNA uretim-durum\'dan, yoksa "bilinmiyor"', () => {
     const t = kolon('look', {}, { id: 'kimlikler', ad: '4 Süreklilik' }, udYap({ look_dna: { var: true, kilitli: true, uyari_sayisi: 0 } }));
-    expect(t.eylem).toMatchObject({ metin: 'Onayla → 4 Süreklilik', tur: 'onay' });
+    expect(t.eylem).toMatchObject({ metin: 'Onaya git → 4 Süreklilik', tur: 'onay' });
     expect(bul(t.sag.satirlar, 'look')).toMatchObject({ deger: 'kilitli', durum: 'ok' });
     const yok = kolon('look', {}, null, null as never);
     expect(bul(yok.sag.satirlar, 'look')).toMatchObject({ deger: 'bilinmiyor', durum: 'bilgi' });
@@ -73,15 +73,15 @@ describe('hazirlikKolonlari', () => {
     expect(bul(eski.sol.satirlar, 'cikti')).toMatchObject({ deger: 'yok', durum: 'bilgi' });
   });
 
-  it.each([['yok'], ['otomatik'], ['bayat'], ['kaldirildi']])('K1 kaydı "%s" → alt eylem "Onayla → 7 Çekim" (onay türü: yalnız odak, R12)', (durum) => {
+  it.each([['yok'], ['otomatik'], ['bayat'], ['kaldirildi']])('K1 kaydı "%s" → alt eylem "Onaya git → 7 Çekim" (onay türü: yalnız odak, R12)', (durum) => {
     const t = kolon('kilit-1', {}, { id: 'cekim', ad: '7 Çekim' }, udYap({ kilit_1: { durum: durum as 'yok', zaman: null, not: null, kaynak: null } }));
-    expect(t.eylem).toEqual({ metin: 'Onayla → 7 Çekim', tur: 'onay', hedefId: 'cekim', devreDisi: false, neden: null });
+    expect(t.eylem).toEqual({ metin: 'Onaya git → 7 Çekim', tur: 'onay', hedefId: 'cekim', devreDisi: false, neden: null });
   });
 
-  it('K1 bayat → storyboard satırı uyarı "tahta onaydan sonra değişti"; K2 yok → "Onayla → 10 Skor"', () => {
+  it('K1 bayat → storyboard satırı uyarı "tahta onaydan sonra değişti"; K2 yok → "Onaya git → 10 Skor"', () => {
     const t = kolon('kilit-1', {}, { id: 'cekim', ad: '7 Çekim' }, udYap({ kilit_1: { durum: 'bayat', zaman: null, not: null, kaynak: 'yonetmen' } }));
     expect(bul(t.sol.satirlar, 'kilit1')).toMatchObject({ durum: 'uyari', deger: 'eskimiş · tahta onaydan sonra değişti' });
     const k2 = kolon('kilit-2', {}, { id: 'skor', ad: '10 Skor' }, udYap({ kilit_2: { durum: 'yok', zaman: null, not: null, kaynak: null } }));
-    expect(k2.eylem).toMatchObject({ metin: 'Onayla → 10 Skor', tur: 'onay' });
+    expect(k2.eylem).toMatchObject({ metin: 'Onaya git → 10 Skor', tur: 'onay' });
   });
 });

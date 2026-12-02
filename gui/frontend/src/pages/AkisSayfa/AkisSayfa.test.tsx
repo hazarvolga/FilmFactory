@@ -227,16 +227,36 @@ describe('Akış tek sayfa kabuğu', () => {
     expect(await screen.findByTestId('arac-StoryboardView')).toBeInTheDocument();
   });
 
-  it('onay gereken adımda alt düğme "Onayla → 3 Look": onay alt sekmesine geçer, odak not alanında, onay isteği GİTMEZ (R12)', async () => {
+  it('onay gereken adımda alt düğme "Onaya git → 3 Look": onay alt sekmesine geçer, odak not alanında, onay isteği GİTMEZ (R12)', async () => {
     const f = stub();
     render(<AkisSayfaGorunumu slug="f" />);
     await git('Sahneler');
     const once = f.mock.calls.length;
-    await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onayla → 3 Look' }));
+    await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onaya git → 3 Look' }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Yönetmen notu (isteğe bağlı)')));
     expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Senaryo açıklaması');
     expect(screen.getByRole('tab', { name: 'Senaryo' })).toHaveAttribute('aria-selected', 'true');
     expect(f.mock.calls.slice(once).filter(([, i]) => (i as RequestInit | undefined)?.method)).toHaveLength(0);
+  });
+
+  it('Sinopsis taslağı onay bekliyorken "Onaya git → 3 Look" sekmeyi değiştirmez: odak Sinopsis onay notunda (R12)', async () => {
+    const hikaye = { sekme: 'brief', alt: 'hikaye', hikaye_sekmesi: 'sinopsis' };
+    const f = stub(() => ({ govde: { ...SAYFA, adimlar: SAYFA.adimlar.map((a) => (a.id === 'sahneler' ? { ...a, hedef: hikaye } : a)) } }));
+    const asil = f.getMockImplementation()!;
+    const taslak = { ...(GOMULU_ARAC_GOVDE.story as object), sinopsis: { durum: 'taslak', model: '', zaman: '', onay: null, karakter: 20 },
+      sinopsis_metin: 'Kule ve marangoz arasında bir gece.' };
+    const g = vi.fn(async (input: string | URL, init?: RequestInit) => (String(input).endsWith('/story') && !init?.method
+      ? ({ ok: true, status: 200, statusText: '', text: async () => JSON.stringify(taslak) } as Response)
+      : asil(input, init)));
+    vi.stubGlobal('fetch', g);
+    render(<AkisSayfaGorunumu slug="f" />);
+    await git('Sahneler');
+    const not = await screen.findByRole('textbox', { name: 'Onay notu' });
+    const once = g.mock.calls.length;
+    await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onaya git → 3 Look' }));
+    await waitFor(() => expect(document.activeElement).toBe(not));
+    expect(screen.getByRole('tab', { name: 'Senaryo' })).toHaveAttribute('aria-selected', 'false');
+    expect(g.mock.calls.slice(once).filter(([, i]) => (i as RequestInit | undefined)?.method)).toHaveLength(0);
   });
 
   it('yüklenirken ve hata olunca Türkçe ileti gösterir', async () => {
@@ -1541,7 +1561,7 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
     expect(panel).toHaveTextContent('Picture lock bilgi amaçlıdır, hiçbir komutu engellemez.');
     expect(within(panel).getByRole('button', { name: 'Picture lock ver' })).toBeDisabled();
     expect(within(panel).queryByRole('button', { name: "Picture lock'u kaldır" })).toBeNull();
-    const alt = within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onayla → 10 Skor' });
+    const alt = within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onaya git → 10 Skor' });
     await userEvent.click(alt);
     expect(within(panel).getByLabelText('Yönetmenin sözü')).toHaveFocus();
     expect(seciliAdim()).toMatch(/^K2 /);
@@ -1643,10 +1663,10 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
       render(<AkisSayfaGorunumu slug="f" projectState={st({ storyboard: 'TAMAM' })} />);
       await menu();
       for (const ad of ['Temel bilgiler', 'Ton ve stil', 'Kapılar', 'Çekim', 'Dailies', 'Kurgu', 'KİLİT 2', 'Skor', 'Ses & Miks', '4K Master', 'Lisans', 'Kapılar']) await git(ad);
-      await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onayla → 7 Çekim' }));
+      await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onaya git → 7 Çekim' }));
       expect(within(screen.getByRole('region', { name: 'KİLİT 1 · Ön prodüksiyon onayı' })).getByLabelText('Yönetmenin sözü')).toHaveFocus();
       await git('KİLİT 2');
-      await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onayla → 10 Skor' }));
+      await userEvent.click(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onaya git → 10 Skor' }));
       await new Promise((r) => setTimeout(r, 450));
       expect(yazanlar(f)).toEqual([]);
     });
@@ -1722,7 +1742,7 @@ describe('13 adım: adresler, uretim-durum ve müzik sırası', () => {
       const { rerender } = render(<AkisSayfaGorunumu slug="f" projectState={st({})} refreshTick={0} />);
       const nav = await menu();
       await git('Kapılar');
-      await waitFor(() => expect(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onayla → 7 Çekim' })).toBeInTheDocument());
+      await waitFor(() => expect(within(screen.getByTestId('akis-adim-eylemi')).getByRole('button', { name: 'Onaya git → 7 Çekim' })).toBeInTheDocument());
       bozuk = true;
       rerender(<AkisSayfaGorunumu slug="f" projectState={st({})} refreshTick={1} />);
       await waitFor(() => expect(within(nav).getByRole('button', { name: /^K1 / })).toHaveAccessibleName(/^K1 Ön prodüksiyon onayı, bilinmiyor/));

@@ -99,6 +99,13 @@ describe('BriefView gomulu kipi', () => {
     expect(screen.queryByText('Eksikler:')).toBeNull();
   });
 
+  it('kapı hatası hikâye (Sinopsis) bölümünde gösterilmez: çekim kapısı K1/lisans adımına aittir', async () => {
+    stub({ h3_gate_error: 'H3 lisansı onaylanmadı' });
+    render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'hikaye', hikaye_sekmesi: 'sinopsis', n: 1 }} />);
+    expect(await screen.findByRole('textbox', { name: 'Sinopsis' })).toBeInTheDocument();
+    expect(screen.queryByText(/Çekim kapısı kapalı/)).toBeNull();
+  });
+
   it('aynı örnekte acilis değişince (n aynı) adım bölümü ve hikâye iç sekmesi güncellenir', async () => {
     stub();
     const { rerender } = render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'hikaye', hikaye_sekmesi: 'sinopsis', n: 1 }} />);
