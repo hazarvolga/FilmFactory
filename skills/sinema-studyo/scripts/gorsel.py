@@ -1551,6 +1551,35 @@ def k_denetle(a):
           f"{p.name}: {kisi} kisi" + ("" if a.kisi is None else f" (beklenen {a.kisi}) -> {'GECTI' if sonuc['gecti'] else 'KONTROL'}"))
 
 
+_GLB_ATMOSFER_RE = re.compile(
+    r"\b(?:"
+    r"under\s+silver\s+full\s+moon\s+breaking\s+through\s+heavy\s+storm\s+clouds|"
+    r"breaking\s+through\s+heavy\s+storm\s+clouds|"
+    r"(?:heavy|dark|thick|swirling|drifting|pitch-black|towering|blinding|storm-lashed)\s+"
+    r"(?:storm\s+clouds?|clouds?|sea\s+mist|mist|sea\s+fog|fog|black\s+gunpowder\s+smoke|gunpowder\s+smoke|smoke|storm\s+sky|night\s+sky|ocean\s+waves?|waves?|rain|lightning)|"
+    r"silver\s+full\s+moon|full\s+moon|moonlight|"
+    r"swirling\s+black\s+gunpowder\s+smoke|gunpowder\s+smoke|smoke|smoky|"
+    r"sea\s+mist|sea\s+fog|in\s+thick\s+fog|fog|mist|"
+    r"storm\s+clouds?|clouds?|storm\s+sky|night\s+sky|pitch-black\s+sky|"
+    r"torrential\s+rain|rain|lightning|flames?|fire|glowing\s+slow-match\s+fuses?|amber\s+pitch\s+torches?|"
+    r"at\s+midnight|at\s+night"
+    r")\b",
+    re.IGNORECASE,
+)
+_GLB_IC_MEKAN_RE = re.compile(
+    r"\b(?:cabin|kamara|deck|guverte|güverte|tavlon|room|hall|corridor|interior|oda|salon|cellar|dungeon|chamber)\b",
+    re.IGNORECASE,
+)
+
+
+def _glb_atmosfer_temizle(tarif):
+    """3B kaynak gorselinde duman/bulut/sis/ay/dalga gibi kati duvara donusen atmosferik ogeleri ayiklar."""
+    t = _GLB_ATMOSFER_RE.sub("", str(tarif or ""))
+    t = re.sub(r"\s*,\s*(?:,\s*)+", ", ", t)
+    t = re.sub(r"\s{2,}", " ", t).strip(" ,.")
+    return t or str(tarif or "").strip().rstrip(".")
+
+
 def _glb_studyo_istemi(grup, tarif):
     """Hunyuan3D-2.1-mlx icin temiz, izole, 1:1 kare studyo kaynak istemi kurar."""
     t = str(tarif or "").strip().rstrip(".")
@@ -1562,11 +1591,22 @@ def _glb_studyo_istemi(grup, tarif):
             "crisp realistic costume and material textures, no fog, no other people, no ground clutter, no text, no watermark"
         )
     if grup == "mekan":
+        temiz = _glb_atmosfer_temizle(t)
+        if _GLB_IC_MEKAN_RE.search(temiz):
+            return (
+                f"isolated open-top 3D architectural cutaway set section of {temiz}, "
+                "open ceiling and open front cutaway for clear interior camera layout, solid structural geometry only, "
+                "completely visible and uncropped, three-quarter elevated view, "
+                "clean solid plain light grey studio background, soft even diffuse studio lighting, "
+                "crisp realistic material detail matching the described era, "
+                "no smoke, no fog, no mist, no clouds, no moon, no fire, no sky, no people, no text, no watermark"
+            )
         return (
-            f"isolated isometric 3D architectural diorama miniature model of {t}, "
-            "centered full landmark structure on a clean square base, completely visible and uncropped, "
-            "three-quarter elevated view, clean solid plain light grey studio background, soft even studio lighting, "
-            "crisp architectural stonework and surface detail, no fog, no sky, no crowd, no text, no watermark"
+            f"isolated 3D architectural environment set model of {temiz}, "
+            "clean solid architectural geometry only, completely visible and uncropped, "
+            "three-quarter elevated view, clean solid plain light grey studio background, soft even diffuse studio lighting, "
+            "crisp realistic architectural and material detail, "
+            "no smoke, no fog, no mist, no clouds, no moon, no fire, no sky, no crowd, no text, no watermark"
         )
     return (
         f"isolated single 3D asset studio product photograph of {t}, "
@@ -1587,7 +1627,9 @@ def _glb_studyo_kaynak_uret(film, ref_klasor, grup, ad, kayit, cont):
     neg = negatif_listesi(
         "nesne",
         cont,
-        "fog, mist, night sky, dark shadows, busy background, crowd, multiple objects, cropped, cut off, split view, collage, text, watermark",
+        "smoke, gunpowder smoke, fog, mist, steam, clouds, storm clouds, moon, fire, flames, sparks, rain, lightning, "
+        "night sky, dark shadows, dark backdrop, diorama plinth, thick pedestal, busy background, crowd, "
+        "multiple objects, cropped, cut off, split view, collage, text, watermark",
     )
     hedef = film / "01_bible" / "referans" / ref_klasor / f"{ad}__3d_kaynak.png"
     hedef.parent.mkdir(parents=True, exist_ok=True)
