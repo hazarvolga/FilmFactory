@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import { CastGallery } from '../../components/cast/CastGallery';
 import { ContinuitySuggest } from '../../components/ContinuitySuggest';
 import { type CastData, type CastGroup, type Json } from '../../lib/cast';
+import { RuleCards } from '../../components/cast/RuleCards';
 import { EskiUyum } from '../eskiUyum';
+import { HicGorunmesinKarti } from './HicGorunmesinKarti';
 
 export interface EkranBilesenProps {
   slug: string;
@@ -58,7 +60,9 @@ function grupHaritasi(continuity: Json, grup: CastGroup): Json {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Json) : {};
 }
 
-export function KimliklerEkrani({ slug, onDegisti, grup, onKirli, onSayilar, onHazir, yenileAnahtari = 0, hasBrief = true, onBriefeGit }: EkranBilesenProps & {
+export function KimliklerEkrani({ slug, onDegisti, grup, onKirli, onSayilar, onHazir, yenileAnahtari = 0, hasBrief = true, onBriefeGit, gorunum }: EkranBilesenProps & {
+  /** Look'un süreklilik bölümleri: kimlik galerisi yerine olmasın listesi ya da çekim kural kartları. */
+  gorunum?: 'yasak' | 'kurallar';
   /** Brief'te kimlik önerisi için yeterli bilgi var mı (eski öneri paneli buna göre yönlendirir). */
   hasBrief?: boolean;
   onBriefeGit?: () => void;
@@ -228,7 +232,7 @@ export function KimliklerEkrani({ slug, onDegisti, grup, onKirli, onSayilar, onH
   return (
     <section className="studyo-bolum" aria-label="Kimlikler çalışma ekranı">
       <div className="panel-baslik">
-        {grup ? <strong>{GRUPLAR.find((g) => g.id === grup)?.etiket}</strong> : <div className="sekme-seridi" role="tablist" aria-label="Kimlik grupları">
+        {gorunum ? <strong>{gorunum === 'yasak' ? 'Hiç görünmemesi gerekenler' : 'Çekim dili ve kare denetimi'}</strong> : grup ? <strong>{GRUPLAR.find((g) => g.id === grup)?.etiket}</strong> : <div className="sekme-seridi" role="tablist" aria-label="Kimlik grupları">
           {GRUPLAR.map((g) => {
             const adet = Object.keys(grupHaritasi(continuity, g.id)).length;
             return (
@@ -276,12 +280,22 @@ export function KimliklerEkrani({ slug, onDegisti, grup, onKirli, onSayilar, onH
         </div>
       )}
 
+      {gorunum === 'yasak' ? (
+        <EskiUyum>
+          <HicGorunmesinKarti slug={slug} continuity={continuity} sonContinuity={() => sonContinuity.current} emit={emit} onHata={setHata} />
+        </EskiUyum>
+      ) : gorunum === 'kurallar' ? (
+        <EskiUyum>
+          <RuleCards slug={slug} data={continuity} emit={emit} notify={setBildirim} />
+        </EskiUyum>
+      ) : (
       <EskiUyum>
         <ContinuitySuggest slug={slug} data={continuity} onApply={emit} notify={setBildirim} hasBrief={hasBrief}
           onGoBrief={() => onBriefeGit?.()} onAcceptAll={() => setAutoToken((n) => n + 1)} yalnizKimlikler />
         <CastGallery slug={slug} data={continuity} emit={emit} notify={setBildirim} onSave={galeriKaydet} onReload={yukle}
           autoToken={autoToken} tab={sekme} taslakIdler={taslakIdler} enDuzenle />
       </EskiUyum>
+      )}
 
       <details className="card" onToggle={(e) => { if (e.currentTarget.open) setHamMetin(JSON.stringify(continuity, null, 2)); }}>
         <summary>Ham continuity.json (gelişmiş)</summary>

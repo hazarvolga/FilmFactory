@@ -45,6 +45,11 @@ const LOOK_SEKMELERI: ReadonlyArray<readonly [HikayeSekme, LookBolum, string]> =
   ['look-lens', 'lens', 'Lens, Kadraj ve Renk Nötrlüğü'],
   ['look-isik', 'isik', 'Işık Profili'],
 ];
+/** Look'un süreklilik verisindeki bölümleri (eski Studio Look sekmeleri): Kimlikler örneği düzenler, tek kayıtla yazılır. */
+const LOOK_SURE_SEKMELERI: ReadonlyArray<readonly [HikayeSekme, 'yasak' | 'kurallar', string]> = [
+  ['look-yasak', 'yasak', 'Hiç görünmemesi gerekenler'],
+  ['look-kurallar', 'kurallar', 'Çekim dili ve kare denetimi'],
+];
 
 /** Eski Studio ile aynı üst sınır (BriefForm MAX_ANLATIM). */
 const ANLATIM_SINIRI = 30000;
@@ -64,7 +69,7 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
     onSekme?.(yeni);
   };
   const aileOf = (s: HikayeSekme) =>
-    KIMLIK_SEKMELERI.some(([id]) => id === s) ? 'kimlik' : LOOK_SEKMELERI.some(([id]) => id === s) ? 'look' : null;
+    KIMLIK_SEKMELERI.some(([id]) => id === s) || LOOK_SURE_SEKMELERI.some(([id]) => id === s) ? 'kimlik' : LOOK_SEKMELERI.some(([id]) => id === s) ? 'look' : null;
   useEffect(() => {
     const aile = aileOf(sekme);
     if (aile) setZiyaret((z) => (z.has(aile) ? z : new Set([...z, aile])));
@@ -658,14 +663,16 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
           ['sekanslar', `Sekanslar (${sekansSayisi})`, sekanslarPaneli],
           ...KIMLIK_SEKMELERI.map(([id, grup, etiket]) => [id, kimlikSayilar[grup] === undefined ? etiket : `${etiket} (${kimlikSayilar[grup]})`, null] as const),
           ...LOOK_SEKMELERI.map(([id, , etiket]) => [id, etiket, null] as const),
+          ...LOOK_SURE_SEKMELERI.map(([id, , etiket]) => [id, etiket, null] as const),
         ]}
         kalici={[
-          [KIMLIK_SEKMELERI.map(([id]) => id), ziyaret.has('kimlik') && (
+          [[...KIMLIK_SEKMELERI.map(([id]) => id), ...LOOK_SURE_SEKMELERI.map(([id]) => id)], ziyaret.has('kimlik') && (
             <fieldset className="calisma-fieldset" disabled={saltOkunur}>
               <KimliklerEkrani slug={slug} onDegisti={onDegisti} yenileAnahtari={kimlikYenile}
                 grup={KIMLIK_SEKMELERI.find(([id]) => id === sekme)?.[1] ?? 'characters'}
                 onKirli={setKimlikKirli} onSayilar={setKimlikSayilar} onHazir={kimlikHazir}
-                hasBrief={Boolean(story?.anlatim?.var)} onBriefeGit={() => setSekme('anlatim')} />
+                hasBrief={Boolean(story?.anlatim?.var)} onBriefeGit={() => setSekme('anlatim')}
+                gorunum={LOOK_SURE_SEKMELERI.find(([id]) => id === sekme)?.[1]} />
             </fieldset>
           )],
           [LOOK_SEKMELERI.map(([id]) => id), ziyaret.has('look') && (

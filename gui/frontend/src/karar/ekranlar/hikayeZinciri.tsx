@@ -5,7 +5,7 @@ import type { LookApi } from './LookEkrani';
 export type HikayeSekme =
   | 'anlatim' | 'sinopsis' | 'senaryo' | 'sekanslar'
   | 'karakterler' | 'mekanlar' | 'nesneler' | 'isik'
-  | 'look-profil' | 'look-kamera' | 'look-lens' | 'look-isik';
+  | 'look-profil' | 'look-kamera' | 'look-lens' | 'look-isik' | 'look-yasak' | 'look-kurallar';
 
 export type Halka =
   | 'anlatim' | 'baslangic' | 'sinopsis' | 'sinopsis_onay' | 'sahneler' | 'senaryo' | 'sekanslar'

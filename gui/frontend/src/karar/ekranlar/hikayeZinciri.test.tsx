@@ -95,6 +95,7 @@ describe('Hikâye · Kimlikler ve Look sekmeleri', () => {
       'Anlatım', 'Sinopsis', 'Sahneler ve Senaryo', 'Sekanslar',
       'Karakterler', 'Mekânlar', 'Nesneler', 'Işık / Zaman',
       'Görsel Anlatı Profili & Renk Paleti', 'Kamera Dili ve Ritim', 'Lens, Kadraj ve Renk Nötrlüğü', 'Işık Profili',
+      'Hiç görünmemesi gerekenler', 'Çekim dili ve kare denetimi',
     ]);
   });
 });

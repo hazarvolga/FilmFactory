@@ -58,7 +58,7 @@ const ADIM_HIKAYE_SEKMESI: Record<string, HikayeSekme> = {
 };
 const HIKAYE_SEKMELERI: ReadonlySet<HikayeSekme> = new Set<HikayeSekme>([
   'anlatim', 'sinopsis', 'senaryo', 'sekanslar', 'karakterler', 'mekanlar', 'nesneler', 'isik',
-  'look-profil', 'look-kamera', 'look-lens', 'look-isik',
+  'look-profil', 'look-kamera', 'look-lens', 'look-isik', 'look-yasak', 'look-kurallar',
 ]);
 
 const ADIM_DURUM_ETIKET: Record<string, { etiket: string; sinif: string }> = {

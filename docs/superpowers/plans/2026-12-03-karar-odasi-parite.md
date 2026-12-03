@@ -220,8 +220,8 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 | K2.14 | Kimlik önerisi: öğe başına Kabul / Sil / Kullan, Tümünü kabul et, Planlara bağla | `ContinuitySuggest` | VAR (0fb2eff) |
 | K2.15 | Ham `continuity.json` düzenleyicisi | `ContinuityForm` | VAR (0fb2eff) |
 | K2.16 | Look: dolu alanlarda öneri çakışma penceresi, en-boy "(brief'ten)" ipucu | `LookDnaPanel` | EKSİK |
-| K2.17 | Look: "Hiç görünmemesi gerekenler" (TR, EN çeviri, etiketler) | `ContinuityForm` | EKSİK |
-| K2.18 | Look: "Çekim dili ve kare denetimi" 7 kural kartı, TR/EN senkronu, "Türkçe göster" | `cast/RuleCards` | EKSİK |
+| K2.17 | Look: "Hiç görünmemesi gerekenler" (TR, EN çeviri, etiketler) | `ContinuityForm` | VAR |
+| K2.18 | Look: "Çekim dili ve kare denetimi" 7 kural kartı, TR/EN senkronu, "Türkçe göster" | `cast/RuleCards` | VAR |
 
 ### Üst şerit ekranları
 | # | Kart / alan | Eski bileşen | Durum |
