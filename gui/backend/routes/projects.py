@@ -8,6 +8,7 @@ import mimetypes
 import re
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
@@ -32,6 +33,23 @@ from .story import save_story_text
 router = APIRouter(tags=["projects"])
 
 RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
+# Ayni kokenden satir ici gosterilebilecek turler (izin listesi). Gerisi indirme olarak verilir.
+INLINE_SAFE_PREFIXES = ("image/", "audio/", "video/")
+SVG_TYPE = "image/svg+xml"  # <img> icin turu korunur (kat plani), dogrudan acilinca indirilir
+
+
+def _media_type_and_headers(path: Path) -> tuple[str, dict[str, str]]:
+    """Medya tipi ve guvenlik basliklari: her yanitta nosniff + CSP sandbox; izin listesi disi tur indirme olur."""
+    mime, _ = mimetypes.guess_type(str(path))
+    media_type = mime or "application/octet-stream"
+    headers = {"Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
+    inline = media_type.startswith(INLINE_SAFE_PREFIXES) and media_type != SVG_TYPE
+    if not inline:
+        ascii_name = re.sub(r"[^A-Za-z0-9._-]", "_", path.name)
+        headers["Content-Disposition"] = f"attachment; filename=\"{ascii_name}\"; filename*=utf-8''{quote(path.name)}"
+        if media_type != SVG_TYPE:
+            media_type = "application/octet-stream"
+    return media_type, headers
 
 
 class CreateProjectRequest(BaseModel):
@@ -190,21 +208,20 @@ async def stream_media(slug: str, rel_path: str, request: Request) -> Response:
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Medya dosyasi bulunamadi.")
 
-    mime, _ = mimetypes.guess_type(str(path))
-    media_type = mime or "application/octet-stream"
+    media_type, base_headers = _media_type_and_headers(path)
     size = path.stat().st_size
     range_header = request.headers.get("range")
 
     if not range_header:
-        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+        return FileResponse(path, media_type=media_type, headers=base_headers)
 
     m = RANGE_RE.match(range_header.strip())
     if not m:
-        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+        return FileResponse(path, media_type=media_type, headers=base_headers)
 
     start_s, end_s = m.groups()
     if not start_s and not end_s:
-        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+        return FileResponse(path, media_type=media_type, headers=base_headers)
     if not start_s:
         # Son-bayt istegi (RFC 9110): `bytes=-500` son 500 bayt demektir.
         start = max(0, size - int(end_s))
@@ -235,8 +252,8 @@ async def stream_media(slug: str, rel_path: str, request: Request) -> Response:
         status_code=206,
         media_type=media_type,
         headers={
+            **base_headers,
             "Content-Range": f"bytes {start}-{end}/{size}",
-            "Accept-Ranges": "bytes",
             "Content-Length": str(length),
         },
     )
