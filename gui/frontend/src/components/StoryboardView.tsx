@@ -20,9 +20,18 @@ interface Props {
   refreshTick?: number;
   notify: (msg: string) => void;
   onJobStarted?: (jobId: string) => void;
+  /** Karar Odası: açılışta seçili plan (yoksa ilk plan seçilir: üçlü izleme alanı dolu açılır). */
+  ilkPlan?: string;
+  /** Karar Odası: seçim değişince adres çubuğuna yazmak için. */
+  onPlanSec?: (id: string) => void;
+  /** Karar Odası: kartta keyframe katmanı (taslak, orta, kilit) seçimi. */
+  kfKatmanSecimi?: boolean;
+  /** Onayın yazıldığı yer (eski Studio: KİLİT 1 adımı). */
+  onayYazmaYeri?: string;
 }
 
-export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: Props) {
+export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted, ilkPlan, onPlanSec, kfKatmanSecimi = false,
+  onayYazmaYeri = 'KİLİT 1 (Ön prodüksiyon onayı)' }: Props) {
   const [data, setData] = useState<StoryboardData | null>(null);
   const [filter, setFilter] = useState<string>('ALL');
   const [editShot, setEditShot] = useState<ShotItem | null>(null);
@@ -35,7 +44,12 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
   const stageRef = useRef<HTMLDivElement | null>(null);
   // Real pixel size of the keyframe being edited: older films keep 1344x560 frames while the spec says 1344x576.
   const [imgDims, setImgDims] = useState<[number, number] | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedIdRaw] = useState<string | null>(ilkPlan ?? null);
+  const ilkSecim = ilkPlan !== undefined || Boolean(onPlanSec);
+  const setSelectedId = useCallback((id: string | null) => {
+    setSelectedIdRaw(id);
+    if (id) onPlanSec?.(id);
+  }, [onPlanSec]);
   const [intent, setIntent] = useState<IntentOverview | null>(null);
   const [approvingAllNiyet, setApprovingAllNiyet] = useState(false);
   const [showHeaderTools, setShowHeaderTools] = useState<boolean>(() => {
@@ -61,18 +75,21 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
   }, [slug, notify]);
 
   useEffect(() => {
-    setSelectedId(null);
+    setSelectedIdRaw(ilkPlan ?? null);
     loadIntent();
+    // ilkPlan yalnız açılışta okunur; sonraki seçimler kullanıcınındır.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadIntent]);
 
   const load = useCallback(async () => {
     try {
       const sb = await apiFetch<StoryboardData>(`/api/projects/${slug}/storyboard`);
       setData(sb);
+      if (ilkSecim) setSelectedIdRaw((onceki) => (onceki && sb.shots.some((s) => s.id === onceki) ? onceki : sb.shots[0]?.id ?? null));
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Storyboard yuklenemedi');
     }
-  }, [slug, notify]);
+  }, [slug, notify, ilkSecim]);
 
   useEffect(() => {
     load();
@@ -331,7 +348,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
           slug={slug}
           gate="storyboard"
           title="Storyboard Onayı"
-          yazmaYeri="KİLİT 1 (Ön prodüksiyon onayı)"
+          yazmaYeri={onayYazmaYeri}
           notify={notify}
           refreshKey={approvalKey}
           showGrammar
@@ -558,7 +575,7 @@ export function StoryboardView({ slug, refreshTick = 0, notify, onJobStarted }: 
                       </span>
                     )}
                     {shot.engine !== 'blender' && (
-                      <KeyframeGenerate slug={slug} shotId={shot.id} notify={notify}
+                      <KeyframeGenerate slug={slug} shotId={shot.id} notify={notify} katmanSecimi={kfKatmanSecimi}
                         onDone={() => { load(); loadIntent(); }} onJobStarted={onJobStarted} />
                     )}
                     {shot.engine !== 'blender' && shot.keyframe && (

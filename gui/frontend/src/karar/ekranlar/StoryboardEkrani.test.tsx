@@ -48,8 +48,11 @@ const ORNEK_SB = {
       ],
       gates: { bakis_yonu: true, anatomi: true, fizik: false },
       approval_status: 'eksik',
+      latest_kod_mp4: null, kod_take_count: 0, props: [], characters: [],
     },
   ],
+  aspect_specs: { keyframe_res: '1344x768', master_res: '3840x2160' },
+  continuity_options: { locations: [], objects: [], characters: [] },
   boards: [{ name: 'storyboard_p1.png', rel_path: '03_previz/storyboard_p1.png' }],
   animatics: [],
 };
@@ -69,12 +72,40 @@ const ORNEK_NIYET = {
       },
       question: '',
       state: 'onaysiz',
+      two_frame: true,
+      end_keyframe: null,
+      end_prompt: '',
+      end_candidates: [],
+      fps: 24,
+      chain_from: null,
+      prev_id: null,
     },
   ],
+  niyet_gate: null,
 };
 
 describe('StoryboardEkrani', () => {
-  it('plan listesini, storyboard paftasını yükler; keyframe adayı seçimi, niyet onayı ve Kilit 1 onay/geri alma uçlarını çağırır', async () => {
+  it('eski Studio storyboard yapısı: üçlü izleme alanı (ilk kare · önizleme · son kare), plan kartı, keyframe katmanı', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.endsWith('/storyboard')) return Promise.resolve(jsonResponse(ORNEK_SB));
+      if (url.endsWith('/intent')) return Promise.resolve(jsonResponse(ORNEK_NIYET));
+      if (url.endsWith('/dailies')) return Promise.resolve(jsonResponse({ groups: [] }));
+      return Promise.resolve(jsonResponse({}));
+    }));
+    const onPlanSec = vi.fn();
+    render(<StoryboardEkrani slug="gece-treni" onPlanSec={onPlanSec} />);
+    expect(await screen.findByText('1 · İlk Kare')).toBeInTheDocument();
+    expect(screen.getByText('3 · Son Kare (FLF2V)')).toBeInTheDocument();
+    expect(screen.getByAltText('sc01_sh01 ilk kare')).toHaveAttribute('src', expect.stringContaining('sc01_sh01__taslak__01.png'));
+    expect(screen.getByRole('button', { name: 'sc01_sh01 ayrintisini ac' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Bakış Yönü/ })).toBeInTheDocument();
+    expect(screen.getByLabelText('sc01_sh01 keyframe katmanı')).toHaveValue('taslak');
+    fireEvent.click(screen.getByRole('button', { name: 'sc01_sh01 ayrintisini ac' }));
+    expect(onPlanSec).toHaveBeenCalledWith('sc01_sh01');
+  });
+
+  it('pafta önizlemesini yükler; keyframe adayı seçimi, niyet onayı ve Kilit 1 onay/geri alma uçlarını çağırır', async () => {
     const onDegisti = vi.fn();
     let kilitOnayli = false;
 
@@ -88,6 +119,7 @@ describe('StoryboardEkrani', () => {
       if (url === '/api/projects/gece-treni/intent' && method === 'GET') {
         return Promise.resolve(jsonResponse(ORNEK_NIYET));
       }
+      if (url.endsWith('/dailies')) return Promise.resolve(jsonResponse({ groups: [] }));
       if (url === '/api/projects/gece-treni/approvals' && method === 'GET') {
         return Promise.resolve(
           jsonResponse({
@@ -156,9 +188,9 @@ describe('StoryboardEkrani', () => {
       '/api/media/gece-treni/03_previz/storyboard_p1.png',
     );
 
-    // İkinci keyframe adayını seç
-    const adayBtn = screen.getByRole('button', { name: /sc01_sh01__taslak__02\.png/ });
-    fireEvent.click(adayBtn);
+    // İkinci keyframe adayını seç (eski kartın aday seçicisi)
+    fireEvent.click(await screen.findByRole('combobox', { name: /sc01_sh01 aktif keyframe/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'sc01_sh01__taslak__02.png' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/shots/sc01_sh01/gate',
@@ -169,8 +201,8 @@ describe('StoryboardEkrani', () => {
       );
     });
 
-    // Plan niyetini onayla
-    fireEvent.change(screen.getByLabelText('Niyet onay notu'), {
+    // Plan niyetini onayla (eski ayrıntı panelindeki niyet kartı)
+    fireEvent.change(await screen.findByLabelText('Niyet onay notu'), {
       target: { value: 'Plan niyeti uygun' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Niyeti onayla' }));
