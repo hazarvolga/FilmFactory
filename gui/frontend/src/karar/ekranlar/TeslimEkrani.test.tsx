@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TeslimEkrani } from './TeslimEkrani';
 
@@ -12,6 +12,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+const alan = () => within(screen.getByRole('region', { name: 'Teslim ekranı' }));
 
 describe('TeslimEkrani', () => {
   it('üretim kapıları, lisans, altyazı üretimi/indirme ve sosyal taslak akışını çalıştırır', async () => {
@@ -144,24 +146,24 @@ describe('TeslimEkrani', () => {
     expect(fetchMock).not.toHaveBeenCalledWith('/api/sosyal/hesaplar', expect.anything());
 
     // Lisans raporu oluştur
-    fireEvent.click(screen.getByRole('button', { name: 'Lisans Raporu Oluştur / Yenile' }));
+    fireEvent.click(alan().getByRole('button', { name: 'Lisans Raporu Oluştur / Yenile' }));
     expect(await screen.findByText(/Durum: Temiz/)).toBeInTheDocument();
 
     // Altyazı üret ve indirme bağlantısını doğrula
-    fireEvent.click(screen.getByRole('button', { name: 'Altyazı Üret' }));
+    fireEvent.click(alan().getByRole('button', { name: 'Altyazı Üret' }));
     const indirLink = await screen.findByRole('link', { name: 'İndir' });
     expect(indirLink.getAttribute('href')).toBe('/api/media/gece-treni/08_teslim/altyazi/gece-treni.tr.srt');
     expect(indirLink.getAttribute('download')).toBe('gece-treni.tr.srt');
 
     // Sosyal hesapları getir ve onaylı taslak oluştur
-    fireEvent.click(screen.getByRole('button', { name: 'Hesapları Getir' }));
+    fireEvent.click(alan().getByRole('button', { name: 'Hesapları Getir' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith('/api/sosyal/hesaplar', expect.anything());
     });
     fireEvent.click(
-      screen.getByLabelText("Bu taslağı Sosyal Merkez'e göndermeyi onaylıyorum (yönetmen)"),
+      alan().getByLabelText("Bu taslağı Sosyal Merkez'e göndermeyi onaylıyorum (yönetmen)"),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Taslak Oluştur' }));
+    fireEvent.click(alan().getByRole('button', { name: 'Taslak Oluştur' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/sosyal/taslak',

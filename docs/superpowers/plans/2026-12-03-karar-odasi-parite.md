@@ -129,11 +129,11 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 10.1 | Cue düzenleme (başlangıç/bitiş saniyesi, cue kaydet) | `MusicCueTools`, `BesteciView` | `/music/cues/:id` | EKSİK |
-| 10.2 | Dalga formu | `BesteciView` | `/music/cues/:id/waveform` | EKSİK |
-| 10.3 | Repaint (aday, istem, onay) | `MusicCueTools` | `/music/cues/:id/repaint` | EKSİK |
-| 10.4 | Miks planı (JSON düzenle, planı kaydet) | `AudioTools` | `/audio/mix-plan` | EKSİK |
-| 10.5 | Seslendirme işleme (ortam, hedef LUFS, işle) | `AudioTools` | `/audio/treat` | EKSİK |
+| 10.1 | Cue düzenleme (başlangıç/bitiş saniyesi, cue kaydet) | `MusicCueTools`, `BesteciView` | `/music/cues/:id` | VAR |
+| 10.2 | Dalga formu | `BesteciView` | `/music/cues/:id/waveform` | VAR |
+| 10.3 | Repaint (aday, istem, onay) | `MusicCueTools` | `/music/cues/:id/repaint` | VAR |
+| 10.4 | Miks planı (JSON düzenle, planı kaydet) | `AudioTools` | `/audio/mix-plan` | VAR |
+| 10.5 | Seslendirme işleme (ortam, hedef LUFS, işle) | `AudioTools` | `/audio/treat` | VAR |
 | 10.6 | Aday üret / seç / dinle, QC ölçümlerini yenile, "Kilitle ve MX_tam birleştir" | `BesteciView` | `/music/cues/:id/generate|qc|select` | DOĞRULA |
 | 10.7 | Toplu VO üret, EBU R128 ölç, miks render, −14 LUFS master | `SesMiksView` | `/audio/tts`, `/audio/measure`, `/audio/mix/*` | DOĞRULA |
 
@@ -141,9 +141,9 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 11.1 | Master araçları (seçili videoyu yükselt, conform ve export, export preset, onay) | `MasterTools` | `/master/:islem` | EKSİK |
-| 11.2 | Akıcılaştırma (kare ara-doldurma: motor, hedef kare hızı, video) | `InterpTools` | `/master/interp` | EKSİK |
-| 11.3 | Colab notebook'u Finder'da aç | `MasterTeslimView` | `/master/colab-reveal` | EKSİK |
+| 11.1 | Master araçları (seçili videoyu yükselt, conform ve export, export preset, onay) | `MasterTools` | `/master/:islem` | VAR |
+| 11.2 | Akıcılaştırma (kare ara-doldurma: motor, hedef kare hızı, video) | `InterpTools` | `/master/interp` | VAR |
+| 11.3 | Colab notebook'u Finder'da aç | `MasterTeslimView` | `/master/colab-reveal` | VAR |
 | 11.4 | Cam gibi master (take'lerden), 4K conform, QC (−14 LUFS), oynat, Finder | `MasterTeslimView` | `/master*` | DOĞRULA |
 
 ## Ekran 12 · Teslim (`TeslimEkrani`) ← eski `MasterTeslimView` (lisans)
@@ -152,7 +152,7 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 |---|---|---|---|---|
 | 12.1 | Lisans raporu oluştur / yenile, Finder'da göster | `MasterTeslimView` | `/license*` | DOĞRULA |
 | 12.2 | Altyazı üret | `MasterTeslimView` | `/subtitles*` | DOĞRULA |
-| 12.3 | Sosyal Merkez: hesapları getir, taslağı oluştur, planı doğrula (deneme), profiller | `MasterTeslimView` | `/api/sosyal/*` (`/api/sosyal/profiller` yeni tarafta yok) | EKSİK (profiller) / DOĞRULA |
+| 12.3 | Sosyal Merkez: hesapları getir, taslağı oluştur, planı doğrula (deneme), profiller | `MasterTeslimView` | `/api/sosyal/*` (`/api/sosyal/profiller` yeni tarafta yok) | VAR |
 
 ## Çerçeve (`KararOdasi`, üst çubuk) ← eski `AkisSayfa`, `FilmWorkspace`, `UstCubuk`
 
@@ -240,8 +240,8 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 | K8.1 | Dailies: harici take yükle, klibi böl, take sil, kurtarma, ölçüm sütunları, Finder | `DailiesView`, `TakeSplitTools`, `RecoveryPanel` | VAR (eski DailiesView aynen, DailiesEskiGorunum) |
 | K9.1 | Kurgu: V2, A1–A4, giriş/çıkış karesi, giriş geçişi, kazanç, sessiz, kırpma tutamakları, geri/ileri al, yakınlaştır, kısayollar | `EditTimeline` | VAR (eski KurguView aynen, KurguEskiGorunum) |
 | K9.2 | Kurgu: brief kurgu önerisi, geçiş stratejisi, renk kilidi, motion graphic bindirme | `KurguView` | VAR (eski KurguView aynen, KurguEskiGorunum) |
-| K10.1 | Skor: cue düzenle, dalga formu, repaint, müzik istemi, ACE-Step durumu, MX_tam dinle, puan, VO bandı | `BesteciView`, `MusicCueTools` | EKSİK |
-| K10.2 | Ses: miks planı JSON, seslendirme işleme, ses zaman şeridi | `AudioTools`, `SoundTimeline` | EKSİK |
-| K11.1 | Master: akıcılaştırma, conform ve export, Colab kartı, kaba kurgu uyarısı, cam gibi master | `InterpTools`, `MasterTools`, `MasterTeslimView` | EKSİK |
-| K12.1 | Teslim: Sosyal Merkez profilleri, planlanan zaman | `SosyalMerkezPanel` | EKSİK |
-| KÇ.1 | Canlı RAM/GPU telemetri bandı | `UstCubuk`, `BusyBandi` | EKSİK |
+| K10.1 | Skor: cue düzenle, dalga formu, repaint, müzik istemi, ACE-Step durumu, MX_tam dinle, puan, VO bandı | `BesteciView`, `MusicCueTools` | VAR (eski görünüm aynen, EskiGorunumler / TelemetriBandi) |
+| K10.2 | Ses: miks planı JSON, seslendirme işleme, ses zaman şeridi | `AudioTools`, `SoundTimeline` | VAR (eski görünüm aynen, EskiGorunumler / TelemetriBandi) |
+| K11.1 | Master: akıcılaştırma, conform ve export, Colab kartı, kaba kurgu uyarısı, cam gibi master | `InterpTools`, `MasterTools`, `MasterTeslimView` | VAR (eski görünüm aynen, EskiGorunumler / TelemetriBandi) |
+| K12.1 | Teslim: Sosyal Merkez profilleri, planlanan zaman | `SosyalMerkezPanel` | VAR (eski görünüm aynen, EskiGorunumler / TelemetriBandi) |
+| KÇ.1 | Canlı RAM/GPU telemetri bandı | `UstCubuk`, `BusyBandi` | VAR (eski görünüm aynen, EskiGorunumler / TelemetriBandi) |

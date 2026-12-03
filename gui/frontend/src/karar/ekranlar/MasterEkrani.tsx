@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
+import { MasterEskiGorunum } from './EskiGorunumler';
 import { finderdaAc, isGunluguneAboneOl, mediaUrl } from '../api';
 import type { MasterData } from '../../types';
 
@@ -281,6 +282,7 @@ export function MasterEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
   }
 
   return (
+    <>
     <section className="studyo-bolum" aria-label="Master ekranı">
       <div className="panel-baslik">
         <div>
@@ -517,5 +519,7 @@ export function MasterEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
         )}
       </article>
     </section>
+    <MasterEskiGorunum slug={slug} onDegisti={onDegisti} />
+    </>
   );
 }

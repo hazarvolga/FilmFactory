@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
+import { SkorSesEskiGorunum } from './EskiGorunumler';
 import { isGunluguneAboneOl, mediaUrl } from '../api';
 import type { Approvals, AudioData, MusicData } from '../../types';
 
@@ -359,6 +360,7 @@ export function SkorSesEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Eleme
   }
 
   return (
+    <>
     <section className="studyo-bolum" aria-label="Skor ve ses ekranı">
       <div className="panel-baslik">
         <div>
@@ -660,5 +662,7 @@ export function SkorSesEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Eleme
         </article>
       </div>
     </section>
+    <SkorSesEskiGorunum slug={slug} onDegisti={onDegisti} />
+    </>
   );
 }

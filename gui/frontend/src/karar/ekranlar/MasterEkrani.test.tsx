@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MasterEkrani } from './MasterEkrani';
 
@@ -12,6 +12,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+const alan = () => within(screen.getByRole('region', { name: 'Master ekranı' }));
 
 describe('MasterEkrani', () => {
   it('mevcut master dosyalarını listeler, video önizler, codec/çözünürlük ile upscale ve QC çalıştırır', async () => {
@@ -82,12 +84,12 @@ describe('MasterEkrani', () => {
       'Master önizleme: gece-treni_4k_LOOK0.mp4',
     )) as HTMLVideoElement;
     expect(video.getAttribute('src')).toBe('/api/media/gece-treni/08_teslim/masters/gece-treni_4k_LOOK0.mp4');
-    expect(screen.getByText(/Rec\.709 · LOOK=0/)).toBeInTheDocument();
+    expect(alan().getByText(/Rec\.709 · LOOK=0/)).toBeInTheDocument();
 
     // Codec ve çözünürlük değiştirip upscale tetikle (GPU dry_run -> gerçek çağrı)
-    fireEvent.change(screen.getByLabelText('Codec'), { target: { value: 'prores' } });
-    fireEvent.change(screen.getByLabelText('Hedef Çözünürlük'), { target: { value: '3840x2160' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Seçili Videoyu Yükselt' }));
+    fireEvent.change(alan().getByLabelText('Codec'), { target: { value: 'prores' } });
+    fireEvent.change(alan().getByLabelText('Hedef Çözünürlük'), { target: { value: '3840x2160' } });
+    fireEvent.click(alan().getByRole('button', { name: 'Seçili Videoyu Yükselt' }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -100,7 +102,7 @@ describe('MasterEkrani', () => {
     });
 
     // Take bazlı conform
-    fireEvent.click(screen.getByRole('button', { name: '4K Master Üret (Take Bazlı)' }));
+    fireEvent.click(alan().getByRole('button', { name: '4K Master Üret (Take Bazlı)' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/master/conform',
@@ -109,7 +111,7 @@ describe('MasterEkrani', () => {
     });
 
     // QC kontrolü
-    fireEvent.click(screen.getByRole('button', { name: 'QC Kontrol (-14 LUFS)' }));
+    fireEvent.click(alan().getByRole('button', { name: 'QC Kontrol (-14 LUFS)' }));
     expect(await screen.findByText(/PASS: 3840x2160 \| hevc10/)).toBeInTheDocument();
     expect(onDegisti).toHaveBeenCalled();
   });

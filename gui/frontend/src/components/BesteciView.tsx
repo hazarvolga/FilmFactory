@@ -444,11 +444,11 @@ export function BesteciView({ slug, refreshTick = 0, notify, onJobStarted, asama
           </div>
           <div className="legend-item">
             <span className="legend-swatch" style={{ background: 'rgba(94, 163, 119, 0.45)' }} />
-            <span>VO / Anlatim Pencereleri ({waveform?.vo_windows.length || 0} aralik)</span>
+            <span>VO / Anlatim Pencereleri ({waveform?.vo_windows?.length || 0} aralik)</span>
           </div>
           <div className="legend-item">
             <span className="legend-swatch" style={{ background: '#e6b86a' }} />
-            <span>Hit Noktalari ({waveform?.hit_points.length || 0})</span>
+            <span>Hit Noktalari ({waveform?.hit_points?.length || 0})</span>
           </div>
         </div>
       </div>

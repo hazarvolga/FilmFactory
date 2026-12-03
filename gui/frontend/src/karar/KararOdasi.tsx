@@ -15,6 +15,7 @@ import { ProjeCalismaAlani } from './ProjeCalismaAlani';
 import { ProjelerEkrani } from './ProjelerEkrani';
 import { SakinDurum } from './SakinDurum';
 import { usePilot } from './usePilot';
+import { TelemetriBandi } from './TelemetriBandi';
 import { UyariCekmecesi } from './UyariCekmecesi';
 
 export type StudyoSayfa = 'pano' | 'projeler' | 'kurulum';
@@ -486,6 +487,7 @@ function KararOdasiIcerik({
               <span className="ayrac" aria-hidden="true">/</span>
               <strong>{slug}</strong>
             </div>
+            <TelemetriBandi />
             {pilot && omurga && (
               <div className="row">
                 <PilotKontrolu

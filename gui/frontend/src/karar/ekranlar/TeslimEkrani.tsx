@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type JSX } from 'react';
+import { TeslimEskiGorunum } from './EskiGorunumler';
 import { finderdaAc, mediaUrl } from '../api';
 import type { MasterData } from '../../types';
 
@@ -294,6 +295,7 @@ export function TeslimEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
   }
 
   return (
+    <>
     <section className="studyo-bolum" aria-label="Teslim ekranı">
       <div className="panel-baslik">
         <div>
@@ -617,5 +619,7 @@ export function TeslimEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
         )}
       </article>
     </section>
+    <TeslimEskiGorunum slug={slug} onDegisti={onDegisti} />
+    </>
   );
 }

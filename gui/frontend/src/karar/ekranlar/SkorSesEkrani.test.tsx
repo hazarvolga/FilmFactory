@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SkorSesEkrani } from './SkorSesEkrani';
 
@@ -12,6 +12,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+const alan = () => within(screen.getByRole('region', { name: 'Skor ve ses ekranı' }));
 
 describe('SkorSesEkrani', () => {
   it('müzik adaylarını oynatır, tema onayı verir, aday seçer ve miks/LUFS ölçümü yapar', async () => {
@@ -149,16 +151,16 @@ describe('SkorSesEkrani', () => {
     render(<SkorSesEkrani slug="gece-treni" onDegisti={onDegisti} />);
 
     expect(await screen.findByText('1M1_aday1.wav')).toBeInTheDocument();
-    const audioEl = screen.getByLabelText('Müzik adayı: 1M1_aday1.wav') as HTMLAudioElement;
+    const audioEl = alan().getByLabelText('Müzik adayı: 1M1_aday1.wav') as HTMLAudioElement;
     expect(audioEl.getAttribute('src')).toBe('/api/media/gece-treni/06_ses/cues/1M1_aday1.wav');
-    expect(screen.getByText('Tren ray gıcırtısı')).toBeInTheDocument();
-    expect(screen.getByText('vo_01.wav')).toBeInTheDocument();
+    expect(alan().getByText('Tren ray gıcırtısı')).toBeInTheDocument();
+    expect(alan().getByText('vo_01.wav')).toBeInTheDocument();
 
     // Tema onayla
-    fireEvent.change(screen.getByLabelText('Tema onay notu'), {
+    fireEvent.change(alan().getByLabelText('Tema onay notu'), {
       target: { value: 'Tema A gerilimi doğru' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Tema A Onayla' }));
+    fireEvent.click(alan().getByRole('button', { name: 'Tema A Onayla' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/approvals/tema',
@@ -170,7 +172,7 @@ describe('SkorSesEkrani', () => {
     });
 
     // Aday seç
-    fireEvent.click(screen.getByRole('button', { name: 'Seç' }));
+    fireEvent.click(alan().getByRole('button', { name: 'Seç' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/music/cues/1M1/select',
@@ -182,11 +184,11 @@ describe('SkorSesEkrani', () => {
     });
 
     // EBU R128 / LUFS ölç
-    fireEvent.click(screen.getByRole('button', { name: 'EBU R128 / LUFS Ölç' }));
+    fireEvent.click(alan().getByRole('button', { name: 'EBU R128 / LUFS Ölç' }));
     expect(await screen.findByText(/Integrated: -14.1 LUFS/)).toBeInTheDocument();
 
     // Miks render
-    fireEvent.click(screen.getByRole('button', { name: 'Miks Render' }));
+    fireEvent.click(alan().getByRole('button', { name: 'Miks Render' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/audio/mix/render',
