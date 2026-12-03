@@ -109,8 +109,8 @@ Bağımsız okuyucu 7 soru sordu. Aşağıdaki yanıtların "benim kararım" ola
 6. **Testler.** Eski düzeni sabitleyen testler (çift kontrol, açılır liste sayısı) yeni düzene göre **yeniden yazılır**; sayı sabit tutulmaz ama davranış kapsamı düşmez: her silinen test yerine aynı davranışı yeni yerde doğrulayan test gelir ve işlev sayısı korunur. *(benim kararım)*
 7. **Doğrulama ortamı.** `deneme-bosta` izole kökte (8747) kullanılır; dolu ekranlar için her aşamanın başında tohum adımı vardır: 1 take (ffmpeg testsrc), `take-log.csv`, 2 klipli `edit.json`, 1 cue (`music auto-plan`), birkaç plan ve kuyruk öğesi. Boş durum görünümleri ayrıca yer tutucu çerçeve olarak doğrulanır. 8747 ve 5178 başlatma komutları uygulama planında yazılır. *(benim kararım)*
 
-## 11. Açık karar: bekleyen karar nasıl görünür (devam oturumunda Hazar'a sorulacak)
+## 11. Karar: bekleyen karar nasıl görünür (Hazar onayladı, 2026-12-03)
 
 Bugün pilot "karar bekliyor" durumuna geçince tüm sahne `SecimKarari`/`OnayKarari`/`MasterKarari`/`SinopsisKarari` kartıyla değişiyor. HUB görsellerinde karar, çalışma ekranının sağ panelinde ("Yönetmen kararı", "Take B'yi kurguya al") duruyor.
 
-**Önerim (henüz onaylanmadı):** bekleyen karar ilgili çalışma ekranını açar ve sağ panelin `Ayrıntı` sekmesinde karar kartı olarak görünür; Proje özeti'ndeki "Kararı aç" oraya götürür; "Kararlar" sekmesi bekleyen kararlar listesi + geçmiş günlüğüdür. Pilot durumları (`calisiyor`, `duraklatildi`, `hata`, `bosta`) üst şeritte rozet olarak, sahneyi kaplamadan görünür. Bu karar verilmeden Proje özeti ve Dailies/Master/Hikâye karar bölümleri planlanamaz; aşama 2 ve 3'ün başında netleşmelidir.
+**Onaylanan karar:** bekleyen karar ilgili çalışma ekranını açar ve sağ panelin `Ayrıntı` sekmesinde karar kartı olarak görünür; Proje özeti'ndeki "Kararı aç" oraya götürür; "Kararlar" sekmesi bekleyen kararlar listesi + geçmiş günlüğüdür. Pilot durumları (`calisiyor`, `duraklatildi`, `hata`, `bosta`) üst şeritte rozet olarak, sahneyi kaplamadan görünür. Pilot kararı artık sahneyi kaplamaz; mevcut karar bileşenleri (`SecimKarari`, `OnayKarari`, `MasterKarari`, `SinopsisKarari`) sağ panele taşınır.
