@@ -3,13 +3,13 @@ import type { KayitSatiri, OmurgaAdim, PilotDurum } from './api';
 import { AsamaBasligi, AsamaGecisi, ilkEksikAdim } from './CalismaBilesenleri';
 import { BaslangicEkrani, type BaslangicSekme } from './ekranlar/BaslangicEkrani';
 import { AnimatikEkrani } from './ekranlar/AnimatikEkrani';
-import { CekimEkrani } from './ekranlar/CekimEkrani';
-import { DailiesEkrani } from './ekranlar/DailiesEkrani';
+import { CekimHub } from './ekranlar/CekimHub';
+import { DailiesHub } from './ekranlar/DailiesHub';
 import { HikayeEkrani, type HikayeSekme } from './ekranlar/HikayeEkrani';
 import { KurguEkrani } from './ekranlar/KurguEkrani';
 import { MasterEkrani } from './ekranlar/MasterEkrani';
 import { SkorSesEkrani } from './ekranlar/SkorSesEkrani';
-import { StoryboardEkrani } from './ekranlar/StoryboardEkrani';
+import { StoryboardHub } from './ekranlar/StoryboardHub';
 import { TeslimEkrani } from './ekranlar/TeslimEkrani';
 
 export interface CalismaKonumu {
@@ -78,16 +78,17 @@ function ekranIcerigi(
   onYenile: () => void,
   hedef?: CalismaKonumu,
   onKonum?: (konum: Partial<CalismaKonumu>) => void,
+  saltOkunur = false,
 ): JSX.Element | null {
   switch (ekranAdi) {
     case 'Storyboard':
-      return <StoryboardEkrani slug={slug} onDegisti={onYenile} ilkPlan={hedef?.secim} onPlanSec={(secim) => onKonum?.({ secim })} />;
+      return <StoryboardHub slug={slug} onDegisti={onYenile} saltOkunur={saltOkunur} ilkPlan={hedef?.secim} onPlanSec={(secim) => onKonum?.({ secim })} />;
     case 'Animatik':
       return <AnimatikEkrani slug={slug} onDegisti={onYenile} />;
     case 'Çekim':
-      return <CekimEkrani slug={slug} onDegisti={onYenile} />;
+      return <CekimHub slug={slug} onDegisti={onYenile} saltOkunur={saltOkunur} />;
     case 'Dailies':
-      return <DailiesEkrani slug={slug} onDegisti={onYenile} />;
+      return <DailiesHub slug={slug} onDegisti={onYenile} saltOkunur={saltOkunur} />;
     case 'Kurgu':
       return <KurguEkrani slug={slug} onDegisti={onYenile} />;
     case 'Skor ve ses':
@@ -155,7 +156,7 @@ export function ProjeCalismaAlani({
   ) : ekranNo === 2 ? (
     <HikayeEkrani slug={slug} acilis={hikayeAcilis} saltOkunur={saltOkunur}
       onDegisti={onYenile} onKirli={kirliDegisti} onSekme={(sekme) => onKonum?.({ sekme })} />
-  ) : ekranIcerigi(ekranAdi, slug, onYenile, hedef, onKonum);
+  ) : ekranIcerigi(ekranAdi, slug, onYenile, hedef, onKonum, saltOkunur);
 
   return (
     <section className="studyo-bolum calisma-alani">

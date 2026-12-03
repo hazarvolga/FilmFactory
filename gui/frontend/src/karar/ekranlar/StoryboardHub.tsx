@@ -50,7 +50,10 @@ function satir(slug: string, p: ShotItem): PlanSatiri {
 }
 
 /** Storyboard HUB: plan listesi, kare ızgarası, plan ayrıntısı. Eski ekran Gelişmiş sekmesinde değişmeden durur. */
-export function StoryboardHub({ slug, onDegisti, saltOkunur = false }: HubEkranProps): JSX.Element {
+export function StoryboardHub({ slug, onDegisti, saltOkunur = false, ilkPlan, onPlanSec }: HubEkranProps & {
+  ilkPlan?: string;
+  onPlanSec?: (id: string) => void;
+}): JSX.Element {
   const [planlar, setPlanlar] = useState<ShotItem[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [islem, setIslem] = useState(false);
@@ -72,7 +75,11 @@ export function StoryboardHub({ slug, onDegisti, saltOkunur = false }: HubEkranP
 
   const liste = planlar ?? [];
   const idler = useMemo(() => liste.map((p) => p.id), [liste]);
-  const { secili, sec } = usePlanSecimi(idler);
+  const { secili, sec: secPlan } = usePlanSecimi(idler, ilkPlan);
+  const sec = useCallback((id: string) => {
+    secPlan(id);
+    onPlanSec?.(id);
+  }, [secPlan, onPlanSec]);
   const plan = liste.find((p) => p.id === secili) ?? null;
 
   const kapilariYaz = async (kapilar: Kapilar) => {
@@ -172,7 +179,7 @@ export function StoryboardHub({ slug, onDegisti, saltOkunur = false }: HubEkranP
         <SagPanel
           baslik="Plan ayrıntısı"
           ayrinti={ayrinti}
-          gelismis={<StoryboardEkrani slug={slug} onDegisti={onDegisti} />}
+          gelismis={<StoryboardEkrani slug={slug} onDegisti={onDegisti} ilkPlan={secili ?? ilkPlan} onPlanSec={onPlanSec} />}
           eylem={eylem}
         />
       }

@@ -10,17 +10,23 @@ vi.mock('./ekranlar/LookEkrani', () => ({
 vi.mock('./ekranlar/KimliklerEkrani', () => ({
   KimliklerEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-4">KimliklerEkrani:{slug}</div>,
 }));
-vi.mock('./ekranlar/StoryboardEkrani', () => ({
-  StoryboardEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-5">StoryboardEkrani:{slug}</div>,
+vi.mock('./ekranlar/StoryboardHub', () => ({
+  StoryboardHub: ({ slug, saltOkunur }: { slug: string; saltOkunur?: boolean }) => (
+    <div data-testid="ekran-5">StoryboardHub:{slug}{saltOkunur ? ':salt' : ''}</div>
+  ),
 }));
 vi.mock('./ekranlar/AnimatikEkrani', () => ({
   AnimatikEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-6">AnimatikEkrani:{slug}</div>,
 }));
-vi.mock('./ekranlar/CekimEkrani', () => ({
-  CekimEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-7">CekimEkrani:{slug}</div>,
+vi.mock('./ekranlar/CekimHub', () => ({
+  CekimHub: ({ slug, saltOkunur }: { slug: string; saltOkunur?: boolean }) => (
+    <div data-testid="ekran-7">CekimHub:{slug}{saltOkunur ? ':salt' : ''}</div>
+  ),
 }));
-vi.mock('./ekranlar/DailiesEkrani', () => ({
-  DailiesEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-8">DailiesEkrani:{slug}</div>,
+vi.mock('./ekranlar/DailiesHub', () => ({
+  DailiesHub: ({ slug, saltOkunur }: { slug: string; saltOkunur?: boolean }) => (
+    <div data-testid="ekran-8">DailiesHub:{slug}{saltOkunur ? ':salt' : ''}</div>
+  ),
 }));
 vi.mock('./ekranlar/KurguEkrani', () => ({
   KurguEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-9">KurguEkrani:{slug}</div>,
@@ -176,10 +182,10 @@ describe('ProjeCalismaAlani', () => {
 
   it.each([
     [2, 'Hikâye', 'HikayeEkrani:gece-treni'],
-    [3, 'Storyboard', 'StoryboardEkrani:gece-treni'],
+    [3, 'Storyboard', 'StoryboardHub:gece-treni'],
     [4, 'Animatik', 'AnimatikEkrani:gece-treni'],
-    [5, 'Çekim', 'CekimEkrani:gece-treni'],
-    [6, 'Dailies', 'DailiesEkrani:gece-treni'],
+    [5, 'Çekim', 'CekimHub:gece-treni'],
+    [6, 'Dailies', 'DailiesHub:gece-treni'],
     [7, 'Kurgu', 'KurguEkrani:gece-treni'],
     [8, 'Skor ve ses', 'SkorSesEkrani:gece-treni'],
     [9, 'Master', 'MasterEkrani:gece-treni'],
@@ -201,5 +207,16 @@ describe('ProjeCalismaAlani', () => {
     expect(screen.getByRole('heading', { name: ad })).toBeInTheDocument();
     expect(screen.getByText(beklenen)).toBeInTheDocument();
     expect(screen.queryByText(/^(LookEkrani|KimliklerEkrani):/)).toBeNull();
+  });
+  it.each([
+    [3, 'Storyboard', 'StoryboardHub:gece-treni:salt'],
+    [5, 'Çekim', 'CekimHub:gece-treni:salt'],
+    [6, 'Dailies', 'DailiesHub:gece-treni:salt'],
+  ] as const)('saltOkunur Hub ekranına iletilir: %s', (no, ad, beklenen) => {
+    render(
+      <ProjeCalismaAlani slug="gece-treni" ekranNo={no} ekranAdi={ad} adimlar={[]} gecmis={[]} uyarilar={[]}
+        pilotDurum="bosta" onYenile={vi.fn()} saltOkunur />,
+    );
+    expect(screen.getByText(beklenen)).toBeInTheDocument();
   });
 });
