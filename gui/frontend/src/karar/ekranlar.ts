@@ -8,7 +8,7 @@ export interface EkranDurumu {
   neden: string | null;
 }
 
-const BITMIS_DURUMLAR = new Set(['tamam', 'uyari']);
+const BITMIS_DURUMLAR = new Set(['gecti', 'onayli', 'uygulanmaz']);
 
 function ekranSayisi(ekranlar: Record<string, string>): number {
   const n = Object.keys(ekranlar).length;

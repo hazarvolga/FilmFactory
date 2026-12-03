@@ -104,4 +104,33 @@ describe('MasterKarari', () => {
       screen.getByRole('button', { name: 'Bu formatta teslim et' }),
     ).toBeDisabled();
   });
+
+  it('iç içe master_olcum nesnesini [object Object] veya null basmadan gösterir', () => {
+    const { container } = render(
+      <MasterKarari
+        slug="test-001"
+        veri={{
+          master: '09_master/preview_look0.mp4',
+          olcum: {
+            ad: 'master_olcum',
+            durum: 'gecti',
+            neden: 'LOOK=0, -14 LUFS',
+            oneri: null,
+            olcum: { sure: 60, lufs: -14.1 },
+          },
+          codecler: ['hevc10'],
+          boyutlar: ['3840x2160'],
+        }}
+        gonderiliyor={false}
+        onKarar={vi.fn()}
+        onKurguyaDon={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('LOOK=0, -14 LUFS')).toBeInTheDocument();
+    expect(screen.getByText('-14.1')).toBeInTheDocument();
+    expect(screen.getByText('60')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('[object Object]');
+    expect(screen.queryByText('null')).toBeNull();
+  });
 });

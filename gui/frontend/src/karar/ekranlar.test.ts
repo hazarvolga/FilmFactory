@@ -65,7 +65,16 @@ function adimListesi(simdikiId: string | null): OmurgaAdim[] {
     id,
     ad,
     ekran,
-    durum: i < simdiIdx ? 'tamam' : i === simdiIdx ? 'calisiyor' : 'bekliyor',
+    durum:
+      i < simdiIdx
+        ? i % 3 === 0
+          ? 'onayli'
+          : i % 3 === 1
+            ? 'gecti'
+            : 'uygulanmaz'
+        : i === simdiIdx
+          ? 'calisiyor'
+          : 'bekliyor',
   }));
 }
 

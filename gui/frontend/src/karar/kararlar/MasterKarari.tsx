@@ -34,6 +34,27 @@ function varsayilanCodec(codecler: string[]): string {
   return codecler[0] ?? 'hevc10';
 }
 
+function olcumSatirlari(nesne: Record<string, unknown>): [string, string][] {
+  const satirlar: [string, string][] = [];
+  for (const [k, v] of Object.entries(nesne)) {
+    if (v === null || v === undefined || v === '') continue;
+    if (Array.isArray(v)) {
+      const metin = v
+        .filter((x) => x !== null && x !== undefined && x !== '')
+        .map((x) => String(x))
+        .join(', ');
+      if (metin) satirlar.push([k, metin]);
+    } else if (typeof v === 'object') {
+      for (const [altK, altV] of olcumSatirlari(v as Record<string, unknown>)) {
+        satirlar.push([altK, altV]);
+      }
+    } else {
+      satirlar.push([k, String(v)]);
+    }
+  }
+  return satirlar;
+}
+
 export function MasterKarari({
   slug,
   veri,
@@ -61,7 +82,7 @@ export function MasterKarari({
 
   const masterVar = typeof veri.master === 'string' && veri.master.trim().length > 0;
   const secimKapali = !masterVar || !izlendi || gonderiliyor;
-  const olcumGirdileri = veri.olcum ? Object.entries(veri.olcum) : [];
+  const olcumGirdileri = veri.olcum ? olcumSatirlari(veri.olcum) : [];
 
   const codecSecenekleri = codecler.map((c) => ({
     deger: c,
@@ -106,10 +127,10 @@ export function MasterKarari({
       {olcumGirdileri.length > 0 && (
         <div className="card" style={{ marginBottom: 16 }}>
           <dl className="dna">
-            {olcumGirdileri.map(([k, v]) => (
-              <div key={k} style={{ display: 'contents' }}>
+            {olcumGirdileri.map(([k, v], i) => (
+              <div key={`${k}-${i}`} style={{ display: 'contents' }}>
                 <dt>{k}</dt>
-                <dd>{String(v)}</dd>
+                <dd>{v}</dd>
               </div>
             ))}
           </dl>
