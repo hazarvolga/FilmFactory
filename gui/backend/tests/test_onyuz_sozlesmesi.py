@@ -106,12 +106,6 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "GET /api/projects/{slug}/kod/oneriler": (
         "Story-to-Motion salt okunur önerileri (shotlist'ten uygun planlara `kod` şablonu önerir); "
         "arayüzde öneri paneli henüz yok, planın şablonu `kod_sablon_otomatik` alanıyla gösterilir."),
-    "GET /api/projects/{slug}/pilot": (
-        "Karar kuyruğu yeni ön yüzü (Plan B, `src/karar/api.ts`) henüz bağlanmadı; "
-        "ön yüz eklendiğinde bu kayıt kaldırılacak."),
-    "POST /api/projects/{slug}/pilot/olay": (
-        "Karar kuyruğu yeni ön yüzü (Plan B, `src/karar/api.ts`) henüz bağlanmadı; "
-        "ön yüz eklendiğinde bu kayıt kaldırılacak."),
     "GET /{full_path}": "SPA yedeği: derlenmiş ön yüzü (index.html ve statik dosyalar) sunar, API çağrısı değildir.",
 }
 
