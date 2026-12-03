@@ -251,7 +251,7 @@ export function PanoEkrani({ onFilmAc, onTumProjeler }: Props): JSX.Element {
                       <td>
                         <div className="row">
                           <button className="btn main small" type="button" onClick={() => onFilmAc(p.slug)}>
-                            Aç
+                            Projeyi aç
                           </button>
                           <button className="btn small ghost" type="button" onClick={() => setTemizleProje(p)}>
                             Temizle
@@ -282,7 +282,7 @@ export function PanoEkrani({ onFilmAc, onTumProjeler }: Props): JSX.Element {
                     </div>
                     <div className="row">
                       <button className="btn main small" type="button" onClick={() => onFilmAc(p.slug)}>
-                        Aç
+                        Projeyi aç
                       </button>
                       <button className="btn small" type="button" onClick={() => void finderAc(p.slug)}>
                         Finder

@@ -670,6 +670,62 @@ dialog li {
   align-items: center;
 }
 
+.pilot-kontrol {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.calisma-alani {
+  gap: 20px;
+}
+
+.calisma-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.calisma-metin {
+  max-width: none;
+  margin: 0;
+  background: var(--panel-2);
+}
+
+.calisma-ust-satir {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 16px;
+  align-items: end;
+}
+
+.calisma-lisans {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adim-kart-listesi {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adim-kart {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adim-neden {
+  margin: 0;
+}
+
 .studyo-bolum {
   display: flex;
   flex-direction: column;
@@ -998,7 +1054,8 @@ dialog li {
   }
 
   .pano-izgara,
-  .form-izgara {
+  .form-izgara,
+  .calisma-ust-satir {
     grid-template-columns: minmax(0, 1fr);
   }
 }

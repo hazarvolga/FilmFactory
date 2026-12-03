@@ -1,5 +1,5 @@
 import { useEffect, useState, type JSX } from 'react';
-import { type KararKipi } from './api';
+import { type KararKipi, type OlayAdi, type PilotDurum } from './api';
 import { durumSatiri, ekranOzeti } from './ekranlar';
 import { EkranSeridi } from './EkranSeridi';
 import { GecmisEkran } from './GecmisEkran';
@@ -11,6 +11,7 @@ import { SecimKarari, type SecimKararTuru } from './kararlar/SecimKarari';
 import { SinopsisKarari } from './kararlar/SinopsisKarari';
 import { KurulumEkrani } from './KurulumEkrani';
 import { PanoEkrani } from './PanoEkrani';
+import { ProjeCalismaAlani } from './ProjeCalismaAlani';
 import { ProjelerEkrani } from './ProjelerEkrani';
 import { SakinDurum } from './SakinDurum';
 import { usePilot } from './usePilot';
@@ -109,6 +110,90 @@ function KipAnahtari({
   );
 }
 
+function PilotKontrolu({
+  kip,
+  durum,
+  gonderiliyor,
+  onKipDegistir,
+  onOlay,
+}: {
+  kip: KararKipi;
+  durum: PilotDurum;
+  gonderiliyor: boolean;
+  onKipDegistir: (yeniKip: KararKipi) => void;
+  onOlay: (ad: OlayAdi) => void;
+}): JSX.Element {
+  return (
+    <div className="pilot-kontrol" role="group" aria-label="Pilot kontrolü">
+      <KipAnahtari
+        kip={kip}
+        gonderiliyor={gonderiliyor}
+        onDegistir={onKipDegistir}
+      />
+      {durum === 'bosta' && (
+        <button
+          className="btn main small"
+          type="button"
+          disabled={gonderiliyor}
+          onClick={() => onOlay('basla')}
+        >
+          Pilotu başlat
+        </button>
+      )}
+      {durum === 'calisiyor' && (
+        <>
+          <button
+            className="btn small"
+            type="button"
+            disabled={gonderiliyor}
+            onClick={() => onOlay('duraklat')}
+          >
+            Duraklat
+          </button>
+          <button
+            className="btn small ghost"
+            type="button"
+            disabled={gonderiliyor}
+            onClick={() => onOlay('durdur')}
+          >
+            Durdur
+          </button>
+        </>
+      )}
+      {durum === 'duraklatildi' && (
+        <>
+          <button
+            className="btn main small"
+            type="button"
+            disabled={gonderiliyor}
+            onClick={() => onOlay('devam')}
+          >
+            Devam et
+          </button>
+          <button
+            className="btn small ghost"
+            type="button"
+            disabled={gonderiliyor}
+            onClick={() => onOlay('durdur')}
+          >
+            Durdur
+          </button>
+        </>
+      )}
+      {durum === 'karar_bekliyor' && (
+        <button
+          className="btn small ghost"
+          type="button"
+          disabled={gonderiliyor}
+          onClick={() => onOlay('durdur')}
+        >
+          Pilotu durdur
+        </button>
+      )}
+    </div>
+  );
+}
+
 function KararOdasiIcerik({
   slug,
   aktifSayfa,
@@ -120,6 +205,12 @@ function KararOdasiIcerik({
 }): JSX.Element {
   const { veri, hata, gonder, gonderiliyor, yenile } = usePilot(slug);
   const [gozdeki, setGozdeki] = useState<number | null>(null);
+  const [calismaEkrani, setCalismaEkrani] = useState<number | null>(null);
+
+  useEffect(() => {
+    setGozdeki(null);
+    setCalismaEkrani(null);
+  }, [slug]);
 
   const pilot = veri?.pilot;
   const omurga = veri?.omurga;
@@ -132,6 +223,13 @@ function KararOdasiIcerik({
     omurga?.adimlar.find((a) => a.id === aktifAdimId) ?? undefined;
 
   const ekranSec = (no: number) => {
+    const elleCalisma =
+      pilot?.durum === 'bosta' ||
+      (pilot?.durum === 'duraklatildi' && gozdeki === null);
+    if (elleCalisma) {
+      gecisli(() => setCalismaEkrani(no === simdikiEkran ? null : no));
+      return;
+    }
     if (no === simdikiEkran) {
       gecisli(() => setGozdeki(null));
       if (gozdeki !== null) {
@@ -142,6 +240,16 @@ function KararOdasiIcerik({
     void gonder('duraklat').then(() => {
       gecisli(() => setGozdeki(no));
     });
+  };
+
+  const pilotOlay = (ad: OlayAdi) => {
+    if (ad === 'basla' || ad === 'devam' || ad === 'durdur') {
+      gecisli(() => {
+        setGozdeki(null);
+        setCalismaEkrani(null);
+      });
+    }
+    void gonder(ad);
   };
 
   const pilotaDon = () => {
@@ -171,7 +279,7 @@ function KararOdasiIcerik({
           </section>
         );
       }
-      return <SakinDurum baslik="Pilot durumu okunuyor" alt={slug} />;
+      return <SakinDurum baslik="Proje durumu okunuyor" alt={slug} />;
     }
 
     if (gozdeki !== null) {
@@ -190,27 +298,21 @@ function KararOdasiIcerik({
       );
     }
 
-    if (pilot.durum === 'bosta') {
-      const yonetmenKipi = omurga.kip === 'yonetmen';
+    if (pilot.durum === 'bosta' || pilot.durum === 'duraklatildi') {
+      const gosterilenNo = calismaEkrani ?? simdikiEkran ?? 1;
+      const gosterilenAd =
+        veri.ekranlar[String(gosterilenNo)] ?? `Ekran ${gosterilenNo}`;
       return (
-        <section>
-          <h2>{slug}</h2>
-          <p className="sub">
-            {yonetmenKipi
-              ? 'Pilot hazır. Yönetmen kipinde her karar adımında durur ve onayınızı bekler.'
-              : 'Pilot hazır. Başlattığınızda sinopsis ve master durakları dışında kendiliğinden ilerler.'}
-          </p>
-          <div className="row">
-            <button
-              className="btn main"
-              type="button"
-              disabled={gonderiliyor}
-              onClick={() => void gonder('basla')}
-            >
-              {yonetmenKipi ? 'Yönetmen kipinde başlat' : 'Otomatik pilotu başlat'}
-            </button>
-          </div>
-        </section>
+        <ProjeCalismaAlani
+          slug={slug}
+          ekranNo={gosterilenNo}
+          ekranAdi={gosterilenAd}
+          adimlar={omurga.adimlar}
+          gecmis={pilot.gecmis}
+          uyarilar={pilot.uyarilar}
+          pilotDurum={pilot.durum}
+          onYenile={yenile}
+        />
       );
     }
 
@@ -220,29 +322,6 @@ function KararOdasiIcerik({
           baslik={aktifAdim?.ad ?? 'Pilot çalışıyor'}
           alt={aktifAdim?.neden ?? 'Adım yürütülüyor...'}
         />
-      );
-    }
-
-    if (pilot.durum === 'duraklatildi') {
-      return (
-        <section>
-          <h2>Pilot duraklatıldı</h2>
-          <p className="sub">
-            {aktifAdim
-              ? `Sıradaki adım: ${aktifAdim.ad}.`
-              : 'Kaldığı yerden devam etmeye hazır.'}
-          </p>
-          <div className="row">
-            <button
-              className="btn main"
-              type="button"
-              disabled={gonderiliyor}
-              onClick={() => void gonder('devam')}
-            >
-              Devam et
-            </button>
-          </div>
-        </section>
       );
     }
 
@@ -367,16 +446,18 @@ function KararOdasiIcerik({
               />
               <span className="ayrac" aria-hidden="true">/</span>
               <strong>{slug}</strong>
-              {omurga && (
-                <KipAnahtari
-                  kip={omurga.kip}
-                  gonderiliyor={gonderiliyor}
-                  onDegistir={(yeniKip) => void gonder('kip_sec', { kip: yeniKip })}
-                />
-              )}
             </div>
-            {pilot && (
+            {pilot && omurga && (
               <div className="row">
+                <PilotKontrolu
+                  kip={omurga.kip}
+                  durum={pilot.durum}
+                  gonderiliyor={gonderiliyor}
+                  onKipDegistir={(yeniKip) =>
+                    void gonder('kip_sec', { kip: yeniKip })
+                  }
+                  onOlay={pilotOlay}
+                />
                 <UyariCekmecesi
                   uyarilar={pilot.uyarilar}
                   gecmis={pilot.gecmis}
@@ -388,7 +469,7 @@ function KararOdasiIcerik({
             <>
               <EkranSeridi
                 ekranlar={ekranlar}
-                gozdeki={gozdeki}
+                gozdeki={gozdeki ?? calismaEkrani}
                 onSec={ekranSec}
               />
               <div className="bar-note">

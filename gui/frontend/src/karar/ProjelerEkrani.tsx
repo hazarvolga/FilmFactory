@@ -102,7 +102,7 @@ export function ProjelerEkrani({ onFilmAc }: Props): JSX.Element {
           <p className="sub">
             {arama.trim()
               ? `${gosterilen.length} / ${projeler.length} film`
-              : `${projeler.length} film klasörü · Yeni film açın veya mevcut bir projeye Karar Odası'nda devam edin.`}
+              : `${projeler.length} film klasörü · Yeni film açın veya mevcut bir projeye devam edin.`}
           </p>
         </div>
         <div className="row">
@@ -263,7 +263,7 @@ export function ProjelerEkrani({ onFilmAc }: Props): JSX.Element {
                     <td>
                       <div className="row">
                         <button className="btn main small" type="button" onClick={() => onFilmAc(p.slug)}>
-                          Karar Odası&apos;nda aç
+                          Projeyi aç
                         </button>
                         <button className="btn small" type="button" onClick={() => void finderAc(p.slug)}>
                           Finder
@@ -307,7 +307,7 @@ export function ProjelerEkrani({ onFilmAc }: Props): JSX.Element {
                     type="button"
                     onClick={() => onFilmAc(p.slug)}
                   >
-                    Karar Odası&apos;nda aç
+                    Projeyi aç
                   </button>
                   <button
                     className="btn small"

@@ -73,6 +73,24 @@ export interface ProjeOzeti {
   updated_at?: number;
 }
 
+export interface BriefVerisi {
+  slug: string;
+  brief_md: string;
+  anlatim: string;
+  content_line_count: number;
+  territory: string[];
+  h3_lisans_kabul: boolean;
+  h3_gerekli: boolean;
+  aspect: string;
+  fps: number;
+  brief_gate_error?: string | null;
+  h3_gate_error?: string | null;
+}
+
+export interface BriefKaydetYaniti {
+  brief?: BriefVerisi;
+}
+
 export interface ProjeDiskBilgisi {
   toplam_bayt: number;
   temizlenebilir_bayt: number;
@@ -356,6 +374,35 @@ export async function projeOlustur(
     await olayGonder(res.slug, 'kip_sec', { kip });
   }
   return res;
+}
+
+export async function briefOku(slug: string): Promise<BriefVerisi> {
+  const resp = await fetch(`/api/projects/${encodeURIComponent(slug)}/brief`);
+  return yanitOku<BriefVerisi>(resp);
+}
+
+export async function briefKaydet(
+  slug: string,
+  govde: { brief_md: string; territory: string[]; h3_lisans_kabul: boolean },
+): Promise<BriefKaydetYaniti> {
+  const resp = await fetch(`/api/projects/${encodeURIComponent(slug)}/brief`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(govde),
+  });
+  return yanitOku<BriefKaydetYaniti>(resp);
+}
+
+export async function anlatimKaydet(
+  slug: string,
+  metin: string,
+): Promise<Record<string, unknown>> {
+  const resp = await fetch(`/api/projects/${encodeURIComponent(slug)}/brief/anlatim`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ metin }),
+  });
+  return yanitOku<Record<string, unknown>>(resp);
 }
 
 export async function projeDiskOku(slug: string): Promise<ProjeDiskBilgisi> {
