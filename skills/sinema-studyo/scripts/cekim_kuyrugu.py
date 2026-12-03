@@ -201,13 +201,15 @@ def ref_argv(video_klasoru, gorseller):
     return argv
 
 
-def hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s=None):
+def hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s=None, kuyruk_ref=False):
     """Prompt hash'inin girdisi. Referanssiz ve kuyruksuz planda eski deger aynen kalir (var olan take'ler ezilmez)."""
     kaynak = prompt + (f"\n__end__:{end_kaynak[1]}" if end_kaynak else "")
     if ref and (ref.get("video") or ref.get("gorseller")):
         kaynak += f"\n__ref__:{ref.get('video') or ''}|{'|'.join(ref.get('gorseller') or [])}"
     if kuyruk_s:
         kaynak += f"\n__tail__:{kuyruk_s:g}"
+    if kuyruk_ref:
+        kaynak += "\n__tailref__:1"
     return kaynak
 
 
@@ -230,6 +232,18 @@ def kuyruk_suresi(shot):
     if not KUYRUK_MIN_S <= sn <= KUYRUK_MAX_S:
         hata(f"{shot.get('id')}: chain_tail_s {KUYRUK_MIN_S:g}-{KUYRUK_MAX_S:g} sn arasinda olmali: {sn:g}")
     return sn
+
+
+def kuyruk_referansi(shot):
+    """`chain_tail_ref`: kuyrugun kareleri sd-cli'ye `--ref-video` olarak da verilir (I2VA + Ref2VA birlikte) [denenmedi].
+    chain_tail_s ister; planin kendi ref_video'su ile birlikte olamaz (tek referans videosu)."""
+    if not (shot or {}).get("chain_tail_ref"):
+        return False
+    if kuyruk_suresi(shot) is None:
+        hata(f"{shot.get('id')}: chain_tail_ref icin chain_tail_s ({KUYRUK_MIN_S:g}-{KUYRUK_MAX_S:g} sn) gerekli.")
+    if shot.get("ref_video"):
+        hata(f"{shot.get('id')}: chain_tail_ref ile ref_video birlikte kullanilamaz (tek referans videosu).")
+    return True
 
 
 def kuyruk_istemi(kuyruk_s, onceki):
@@ -264,8 +278,9 @@ def gecis_farki(onceki_video, yeni_video):
     return kare_farki(_gri_kare(onceki_video, son=True), _gri_kare(yeni_video))
 
 
-def ref_video_kareleri(kaynak, hedef, w, h, fps=24):
-    """ref_video bir klasorse oldugu gibi, mp4 ise 24 fps ve katman boyutunda PNG karelerine acilir (H3 Ref2VA beklentisi)."""
+def ref_video_kareleri(kaynak, hedef, w, h, fps=24, son_s=None):
+    """ref_video bir klasorse oldugu gibi, mp4 ise 24 fps ve katman boyutunda PNG karelerine acilir (H3 Ref2VA beklentisi).
+    `son_s` verilirse yalniz videonun son son_s saniyesi acilir (hareket kuyrugu)."""
     kaynak = Path(kaynak)
     if kaynak.is_dir():
         return str(kaynak)
@@ -274,7 +289,8 @@ def ref_video_kareleri(kaynak, hedef, w, h, fps=24):
     for eski in hedef.glob("*.png"):
         eski.unlink()
     vf = f"fps={fps},scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}"
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(kaynak), "-vf", vf, str(hedef / "%05d.png")],
+    secim = ["-sseof", f"-{son_s:g}"] if son_s else []
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", *secim, "-i", str(kaynak), "-vf", vf, str(hedef / "%05d.png")],
                        capture_output=True, text=True, check=False)
     if r.returncode != 0 or not any(hedef.glob("*.png")):
         hata(f"ref_video kareleri cikarilamadi ({kaynak}): {r.stderr[-300:]}")
@@ -563,7 +579,8 @@ def plan_yeniden_kur(p, yeni_shot, cont, film=None):
     if p.get("kuyruk_s"):
         prompt = prompt + "\n" + p["kuyruk_satiri"]
     seed = int(yeni_shot.get("seed") if yeni_shot.get("seed") is not None else p["seed"])
-    ph = hashlib.sha1(hash_kaynak_kur(prompt, p.get("end"), p.get("ref"), p.get("kuyruk_s")).encode("utf-8")).hexdigest()[:7]
+    ph = hashlib.sha1(hash_kaynak_kur(prompt, p.get("end"), p.get("ref"), p.get("kuyruk_s"),
+                                      p.get("kuyruk_ref", False)).encode("utf-8")).hexdigest()[:7]
     parca = p["take"].split("__")
     katman = parca[1]
     adim = int(parca[-1][1:]) if len(parca) > 4 and parca[-1][1:].isdigit() else ADIM_VARSAYILAN
@@ -873,7 +890,8 @@ def main():
         if kuyruk_s:
             prompt = prompt + "\n" + kuyruk_satiri
         ref = ref_girdi_ozeti(s, film, a.dry_run)
-        hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s)
+        kuyruk_ref = kuyruk_referansi(s)
+        hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s, kuyruk_ref)
         ph = hashlib.sha1(hash_kaynak.encode("utf-8")).hexdigest()[:7]
         seeds = [int(x) for x in a.seed.split(",")] if a.seed else [int(x) for x in (s.get("seeds") or [42])]
         onceden.add(s["id"])
@@ -881,7 +899,7 @@ def main():
         for seed in seeds:
             plan.append({"shot": s, "seed": seed, "kare": kare, "uyari": uyari, "prompt": prompt, "ph": ph,
                          "init": init_kaynak, "end": end_kaynak, "ref_mods": ref_mods, "ref": ref,
-                         "kuyruk_s": kuyruk_s, "kuyruk_satiri": kuyruk_satiri,
+                         "kuyruk_s": kuyruk_s, "kuyruk_satiri": kuyruk_satiri, "kuyruk_ref": kuyruk_ref,
                          "take": take_adi(s["id"], a.katman, seed, ph, a.adim)})
 
     toplam = 0.0
@@ -898,9 +916,13 @@ def main():
         if ref.get("video") or ref.get("gorseller"):
             init += (f" | ref: video={'var' if ref.get('video') else 'yok'}, "
                      f"gorsel={len(ref.get('gorseller') or [])}")
+        if p.get("kuyruk_ref"):
+            init += f" | kuyruk ref: son {p['kuyruk_s']:g} sn"
         print(f"- {p['take']}: {p['kare']} kare ({p['kare'] / FPS:.2f} sn){init} | {durum}")
         if p["uyari"]:
             print(f"    UYARI: {p['uyari']}")
+        if p.get("kuyruk_ref"):
+            print("    UYARI: kuyruk referansi [denenmedi]: Ref2VA kare kodlamasi sureyi uzatir; tahmin bunu icermez.")
         if a.dry_run:
             print(f"    PROMPT: {p['prompt']}")
     print(f"\nToplam GPU tahmini: ~{toplam / 60:.1f} dk")
@@ -968,9 +990,13 @@ def main():
         if end_png:
             cmd += ["--end-img", str(end_png)]
         ref = p.get("ref") or {}
-        if ref.get("video") or ref.get("gorseller"):
-            ref_klasor = ref_video_kareleri(ref["video"], d["devir"] / f"{p['take']}__refvideo", kt["w"], kt["h"]) \
-                if ref.get("video") else None
+        ref_klasor = None
+        if ref.get("video"):
+            ref_klasor = ref_video_kareleri(ref["video"], d["devir"] / f"{p['take']}__refvideo", kt["w"], kt["h"])
+        elif p.get("kuyruk_ref") and zincir_video:
+            ref_klasor = ref_video_kareleri(zincir_video, d["devir"] / f"{p['take']}__kuyruk", kt["w"], kt["h"],
+                                            son_s=p["kuyruk_s"])
+        if ref_klasor or ref.get("gorseller"):
             cmd += ref_argv(ref_klasor, ref.get("gorseller"))
         t0 = time.time()
         rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf)
@@ -979,7 +1005,8 @@ def main():
                  "katman": a.katman, "genislik": kt["w"], "yukseklik": kt["h"], "kare": p["kare"], "seed": p["seed"],
                  "prompt_hash": p["ph"], "baslangic_karesi": p["init"][0] if p["init"] else "",
                  "sure_sn": f"{sure:.0f}", "take": p["take"],
-                 "not": "" if adim_olculdu(a.adim) else f"adim={a.adim}"}
+                 "not": "; ".join(x for x in ("" if adim_olculdu(a.adim) else f"adim={a.adim}",
+                                              f"kuyruk_ref={p['kuyruk_s']:g}sn" if p.get("kuyruk_ref") else "") if x)}
         log_metni = logf.read_text(encoding="utf-8", errors="replace")
         if rc != 0 or not raw.exists() or raw.stat().st_size == 0:
             satir.update(kapi="HATA", **{"not": f"sd-cli cikis {rc}; log: {logf.name}"})

@@ -81,9 +81,12 @@ kilit çözünürlükte birebir tekrar etmez. Bu yüzden:
 - Her ek klip en fazla 192 kare (i2v tavanı). Kurguda devam klibinin ilk karesi atılır.
 - **Hareket kuyruğu** (`"chain_tail_s": 0.5` ile `1.0` arası, yalnız `chain_from` ile): istem sonuna
   `motion_continuity:` satırı eklenir; önceki planın `end_state` metni varsa onu taşır, ses aktarılmaz.
-  sd-cli'ye ek kare verilmez: açılış karesi (I2VA) ile `--ref-video` (Ref2VA) birlikte ölçülmedi
-  [denenmedi]; GPU denemesi yönetmen onayı ve süre tahminiyle ayrıca yapılır. Alan yalnız doluyken take
-  hash'ine girer, var olan take'ler ezilmez.
+  Varsayılan olarak sd-cli'ye ek kare verilmez. `"chain_tail_ref": true` (deneysel, chain_tail_s ister,
+  planın `ref_video`'su ile birlikte olamaz) önceki take'in son chain_tail_s saniyesini 24 fps karelere açar ve
+  `--ref-video` olarak verir: açılış karesi (I2VA) ile Ref2VA birlikte ölçülmedi [denenmedi]; GPU denemesi
+  yönetmen onayı ve süre tahminiyle yapılır, take-log `not` sütununa `kuyruk_ref=<sn>` yazılır. Alanlar
+  yalnız doluyken take hash'ine girer, var olan take'ler ezilmez. Ekrandan `PATCH shots/<plan>/meta`
+  (`chain_tail_s`, `chain_tail_ref`, `ref_video`) ile yazılır; zincir kaldırılınca kuyruk alanları da kalkar.
 - **Geçiş farkı:** zincirli her take'te önceki take'in son karesi ile yeni take'in ilk karesi 32x18 gri
   kareyle karşılaştırılır, `take-log.csv` `gecis_farki` sütununa (0-1) yazılır; 0.12 üstü uyarı verir.
 - Prompt'ta sahne, karakter, ışık ve kamera dili **aynen tekrarlanır**, yalnız olay ilerler.
