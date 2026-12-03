@@ -76,3 +76,52 @@ def test_kurtarma_yeniden_kurulumu_kuyrugu_ve_hash_i_korur(monkeypatch):
     assert yp["prompt"] == "P\n" + satir
     beklenen = hashlib.sha1(ck.hash_kaynak_kur("P\n" + satir, None, None, 0.5).encode("utf-8")).hexdigest()[:7]
     assert yp["ph"] == beklenen
+
+
+# --- Kuyruk referansi (chain_tail_ref): kuyrugun kareleri --ref-video olarak verilir [denenmedi] ---
+
+def test_kuyruk_referansi_kapaliyken_false():
+    assert ck.kuyruk_referansi({"id": "a", "chain_from": "x", "chain_tail_s": 0.5}) is False
+    assert ck.kuyruk_referansi({"id": "a"}) is False
+
+
+def test_kuyruk_referansi_acikken_true():
+    assert ck.kuyruk_referansi({"id": "a", "chain_from": "x", "chain_tail_s": 0.5, "chain_tail_ref": True}) is True
+
+
+@pytest.mark.parametrize("shot", [
+    {"id": "a", "chain_from": "x", "chain_tail_ref": True},
+    {"id": "a", "chain_from": "x", "chain_tail_s": 0.5, "chain_tail_ref": True, "ref_video": "ref/k.mp4"},
+])
+def test_kuyruk_referansi_gecersizi_reddeder(shot):
+    with pytest.raises(SystemExit):
+        ck.kuyruk_referansi(shot)
+
+
+def test_kuyruk_referansi_hash_e_girer_kapaliyken_eski_deger_kalir():
+    eski = ck.hash_kaynak_kur("PROMPT", None, None, kuyruk_s=0.5)
+    assert ck.hash_kaynak_kur("PROMPT", None, None, kuyruk_s=0.5, kuyruk_ref=False) == eski
+    assert ck.hash_kaynak_kur("PROMPT", None, None, kuyruk_s=0.5, kuyruk_ref=True) != eski
+
+
+def test_kurtarma_yeniden_kurulumu_kuyruk_referansini_korur():
+    p = {"shot": {"id": "sc01_sh02"}, "seed": 42, "end": None, "ref": None, "kuyruk_s": 0.5,
+         "kuyruk_satiri": "motion_continuity: x", "kuyruk_ref": True, "take": "sc01_sh02__taslak__s42__p0000000"}
+    yeni = ck.plan_yeniden_kur(p, {"id": "sc01_sh02", "action": "walk"}, {})
+    beklenen = ck.hash_kaynak_kur(yeni["prompt"], None, None, 0.5, kuyruk_ref=True)
+    import hashlib
+    assert yeni["ph"] == hashlib.sha1(beklenen.encode("utf-8")).hexdigest()[:7]
+    assert yeni["kuyruk_ref"] is True
+
+
+@pytest.mark.ffmpeg_gerekli
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg yok")
+def test_ref_video_kareleri_son_saniyeleri_acar(tmp_path):
+    import subprocess
+    kaynak = tmp_path / "onceki.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x36:r=24:d=2",
+                    "-pix_fmt", "yuv420p", str(kaynak)], check=True)
+    hedef = ck.ref_video_kareleri(kaynak, tmp_path / "kuyruk", 32, 18, son_s=0.5)
+    kareler = sorted((tmp_path / "kuyruk").glob("*.png"))
+    assert hedef == str(tmp_path / "kuyruk")
+    assert 10 <= len(kareler) <= 14      # 0.5 sn x 24 fps, kodlayici sinirinda +-2

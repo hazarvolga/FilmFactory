@@ -17,6 +17,7 @@ from ..guards import get_project_dir, resolve_project_path
 from ..kod_sablon import nesne_ayarlari_dogrula, sablon_bilgisi
 from ..readers import _normalize_territory
 from ._io import atomic_write_json
+from .kuyruk import KUYRUK_ALANLARI, kuyruk_alanlarini_uygula, kuyruk_bilgisi
 
 # ---------------------------------------------------------------- plan sirasi (surukle-birak)
 ORDER_BACKUP_GLOB = "shotlist.json.bak-*"
@@ -328,6 +329,9 @@ def update_shot_meta(
     duration_s: float | None = None,
     kamera: dict[str, str] | None = None,
     gecis: str | None = None,
+    chain_tail_s: float | None = None,
+    chain_tail_ref: bool | None = None,
+    ref_video: str | None = None,
 ) -> dict[str, Any]:
     """Updates per-shot engine (h3|kod|blender), kod_sablon, and/or continuity links (location, props, characters) atomically in shotlist.json."""
     film_dir = get_project_dir(slug)
@@ -411,6 +415,8 @@ def update_shot_meta(
         else:
             target["gecis"] = gecis
 
+    kuyruk_alanlarini_uygula(target, film_dir, chain_tail_s=chain_tail_s, chain_tail_ref=chain_tail_ref, ref_video=ref_video)
+
     atomic_write_json(sl_path, sl)
     return {
         "ok": True,
@@ -428,6 +434,7 @@ def update_shot_meta(
         "angle": target.get("angle", ""),
         "move": target.get("move", ""),
         "gecis": target.get("gecis", ""),
+        **kuyruk_bilgisi(target),
     }
 
 
@@ -446,7 +453,9 @@ def set_chain_from(slug: str, shot_id: str, chain_from: str | None) -> None:
     def guncel(s: dict[str, Any]) -> dict[str, Any]:
         if s.get("id") != shot_id:
             return s
-        rest = {k: v for k, v in s.items() if k != "chain_from"}
-        return {**rest, "chain_from": chain_from} if chain_from else rest
+        if chain_from:
+            return {**{k: v for k, v in s.items() if k != "chain_from"}, "chain_from": chain_from}
+        # Zincir kalkinca hareket kuyrugu da kalkar: zincirsiz planda gecersizdir, cekimi durdururdu.
+        return {k: v for k, v in s.items() if k not in ("chain_from", *KUYRUK_ALANLARI)}
 
     atomic_write_json(sl_path, {**sl, "shots": [guncel(s) for s in sl["shots"]]})

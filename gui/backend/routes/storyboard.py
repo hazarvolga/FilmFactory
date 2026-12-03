@@ -63,6 +63,9 @@ class ShotMetaPatchRequest(BaseModel):
     angle: str | None = Field(default=None, max_length=80)
     move: str | None = Field(default=None, max_length=120)
     gecis: Literal["otomatik", "kesme", "dissolve"] | None = None    # onceki plana gecis: otomatik (kare eslestirme) | kesme | dissolve
+    chain_tail_s: float | None = Field(default=None, ge=0, le=60, allow_inf_nan=False)   # hareket kuyrugu 0.5-1 sn; 0 kaldirir
+    chain_tail_ref: bool | None = None      # kuyrugu --ref-video olarak da ver [denenmedi]
+    ref_video: str | None = Field(default=None, max_length=300)    # film klasoru icinde video ya da kare klasoru; "" kaldirir
 
 
 class KeyframeGenerateRequest(BaseModel):
@@ -192,6 +195,9 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         characters=body.characters,
         kamera={k: v for k, v in (("size", body.size), ("angle", body.angle), ("move", body.move)) if v is not None},
         gecis=body.gecis,
+        chain_tail_s=body.chain_tail_s,
+        chain_tail_ref=body.chain_tail_ref,
+        ref_video=body.ref_video,
     )
     return {**res, "storyboard": await _storyboard(slug)}
 
