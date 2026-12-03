@@ -680,7 +680,7 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
               <LookEkrani slug={slug} onDegisti={onDegisti}
                 bolum={LOOK_SEKMELERI.find(([id]) => id === sekme)?.[1] ?? 'profil'}
                 onKirli={setLookKirli} onHazir={lookHazir}
-                onKaydedildi={() => setLookKayitSayaci((n) => n + 1)} />
+                onKaydedildi={() => setLookKayitSayaci((n) => n + 1)} enBoyIpucu={briefBaglam.enBoy} />
             </fieldset>
           )],
         ]}
