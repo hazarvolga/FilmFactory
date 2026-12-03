@@ -40,7 +40,6 @@ ONAYSIZ_ADIMLAR = ("sinopsis", "niyet")
 
 CEKIM_KATMANI = "orta"
 SECIM_KATMANLARI = ("orta", "kilit")
-ONIZLEME_BOYUT = "1920x1080"
 CODECLER = ("hevc10", "prores", "h264")
 BOYUTLAR = {"16:9": ("1920x1080", "2560x1440", "3840x2160"), "21:9": ("1920x804", "3840x1608")}
 GENIS_ORANLAR = ("21:9", "2.39:1")
@@ -110,6 +109,11 @@ def _boyutlar(film):
     return BOYUTLAR["21:9"] if oran in GENIS_ORANLAR else BOYUTLAR["16:9"]
 
 
+def onizleme_boyutu(film):
+    """Master duragindaki onizleme: filmin en-boy oranindaki ilk (kurgu) cozunurlugu (spec 8.1; 21:9 -> 1920x804)."""
+    return _boyutlar(film)[0]
+
+
 def _teslim_dogrula(film, codec, boyut):
     if codec not in CODECLER:
         raise ValueError(f"geçersiz codec: {codec!r} (seçenekler: {', '.join(CODECLER)})")
@@ -174,7 +178,7 @@ def calistir(film, adim, runner_fn):
         return _durak1_calistir(film, adim, runner_fn)
     if birim == "durak2":
         return _durak2_calistir(film, CEKIM_KATMANI, runner_fn)
-    rc, rapor = oto.baslat(film, durak=3, calistir=runner_fn, boyut=ONIZLEME_BOYUT)
+    rc, rapor = oto.baslat(film, durak=3, calistir=runner_fn, boyut=onizleme_boyutu(film))
     return rc, _rapor_uyarilari(rc, rapor)
 
 
@@ -409,7 +413,10 @@ def teslim(film, codec, boyut, runner_fn):
 # ---------------------------------------------------------------- karar_verisi
 
 def _onizleme_master(film):
-    adaylar = [p for p in (film / "08_teslim" / "masters").glob("*.mp4") if p.is_file()]
+    """Yalniz onizleme masteri: <film>_<onizleme etiketi>_<ai|optical>_LOOK0.mp4; codec ekli ya da baska boyutlu teslim secilmez."""
+    etiket = oto.BOYUT_ETIKET.get(onizleme_boyutu(film), "1080p")
+    desen = re.compile(rf"^{re.escape(film.name)}_{etiket}_(ai|optical)_LOOK0\.mp4$")
+    adaylar = [p for p in (film / "08_teslim" / "masters").glob("*.mp4") if p.is_file() and desen.match(p.name)]
     if not adaylar:
         return None
     return max(adaylar, key=lambda p: p.stat().st_mtime_ns).relative_to(film).as_posix()

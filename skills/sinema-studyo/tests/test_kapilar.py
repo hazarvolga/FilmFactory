@@ -242,6 +242,18 @@ def test_rights_rapordan_yeniyse_teslim_kapali(tmp_path):
     assert any("eski" in s for s in _kapi.teslim_sorunlari(film))
 
 
+def test_prores_mov_teslim_rec709_kapisina_girer(tmp_path, monkeypatch):
+    film = _film(tmp_path)
+    _teslim_hazir(film)
+    (film / "08_teslim" / "masters").mkdir(parents=True, exist_ok=True)
+    (film / "08_teslim" / "masters" / "x_4k_ai_prores_LOOK0.mov").write_bytes(b"x")
+    goren = []
+    monkeypatch.setattr(_kapi, "video_akisi", lambda m: goren.append(m.name) or dict(REC709, color_range="pc"))
+    sorunlar = _kapi.teslim_sorunlari(film)
+    assert goren == ["x_4k_ai_prores_LOOK0.mov"]
+    assert any("x_4k_ai_prores_LOOK0.mov Rec.709 degil" in s for s in sorunlar)
+
+
 def test_acik_inceleme_notu_teslimi_kapatir(tmp_path):
     film = _film(tmp_path)
     _teslim_hazir(film)

@@ -62,6 +62,11 @@ def _take_log(film, satirlar):
     return p
 
 
+def _en_boy(film, oran):
+    sl = film / "03_previz" / "shotlist.json"
+    sl.write_text(json.dumps({**json.loads(sl.read_text(encoding="utf-8")), "aspect": oran}), encoding="utf-8")
+
+
 def _durak2_sahte(monkeypatch, gpu_dk=10.0, lisans=False):
     cagri = []
 
@@ -113,6 +118,13 @@ def test_master_onizleme_1080p_durak3(monkeypatch, film, fake):
     cagri = _durak2_sahte(monkeypatch)
     rc, _ = _pilot_uretici.calistir(film, "master", fake)
     assert rc == 0 and cagri == [("baslat", 3, "1920x1080")]
+
+
+def test_master_onizleme_21_9_kurgu_cozunurlugunde(monkeypatch, film, fake):
+    _en_boy(film, "21:9")
+    cagri = _durak2_sahte(monkeypatch)
+    rc, _ = _pilot_uretici.calistir(film, "master", fake)
+    assert rc == 0 and cagri == [("baslat", 3, "1920x804")]
 
 
 def test_sinopsis_calistir_yalniz_taslak_uretir(monkeypatch, film, fake):
@@ -340,9 +352,21 @@ def test_karar_verisi_master_teslim(monkeypatch, film):
     assert v["boyutlar"] == ["1920x1080", "2560x1440", "3840x2160"]
 
 
+def test_karar_verisi_master_teslim_dosyasini_onizleme_saymaz(monkeypatch, film):
+    import os
+    masters = film / "08_teslim" / "masters"
+    masters.mkdir(parents=True)
+    onizleme = masters / "deneme_1080p_optical_LOOK0.mp4"
+    onizleme.write_bytes(b"x")
+    for i, ad in enumerate(("deneme_4k_optical_LOOK0.mp4", "deneme_1080p_optical_h264_LOOK0.mp4", "deneme_4k_ai_prores_LOOK0.mov")):
+        (masters / ad).write_bytes(b"x")
+        os.utime(masters / ad, (onizleme.stat().st_mtime + 10 + i,) * 2)
+    monkeypatch.setattr(_pilot_uretici._dogrulayici, "master_olcum", lambda f: {})
+    assert _pilot_uretici.karar_verisi(film, "master_teslim")["master"] == "08_teslim/masters/deneme_1080p_optical_LOOK0.mp4"
+
+
 def test_karar_verisi_21_9_boyutlari(monkeypatch, film):
-    sl = film / "03_previz" / "shotlist.json"
-    sl.write_text(json.dumps({**json.loads(sl.read_text(encoding="utf-8")), "aspect": "21:9"}), encoding="utf-8")
+    _en_boy(film, "21:9")
     monkeypatch.setattr(_pilot_uretici._dogrulayici, "master_olcum", lambda f: {})
     assert _pilot_uretici.karar_verisi(film, "master_teslim")["boyutlar"] == ["1920x804", "3840x1608"]
 

@@ -132,6 +132,8 @@ def take_gorunur(film, olc=None):
 # ---------------------------------------------------------------- master_olcum (K40, K41, K44)
 
 def _master_dosyasi(film):
+    # Bilincli olarak yalniz .mp4: olculen, kurgu cozunurlugundeki hevc10 onizleme masteridir (karar kuyrugu Master durağı).
+    # ProRes .mov teslim dosyasi burada olculmez; Rec.709 etiketini _kapi.teslim_sorunlari denetler.
     adaylar = [p for p in (Path(film) / "08_teslim" / "masters").glob("*.mp4") if p.is_file()]
     return max(adaylar, key=lambda p: p.stat().st_mtime_ns) if adaylar else None
 

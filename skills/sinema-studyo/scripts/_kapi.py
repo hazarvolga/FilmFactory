@@ -370,7 +370,8 @@ def teslim_sorunlari(film):
     acik = [n for n in notlar if n.get("durum") == "acik"]
     if acik:
         sorun.append(f"{len(acik)} acik inceleme notu var ('inceleme liste', duzelt, 'inceleme kapat')")
-    for m in sorted(list(teslim.glob("*.mp4")) + list((teslim / "masters").glob("*.mp4"))):
+    # teslim masterlari .mp4 (hevc10/h264) ya da .mov (ProRes): hepsi Rec.709 etiket denetiminden gecer
+    for m in sorted(p for klasor in (teslim, teslim / "masters") for uz in ("*.mp4", "*.mov") for p in klasor.glob(uz)):
         renk = rec709_sorunu(video_akisi(m))
         if renk:
             sorun.append(f"{m.name} Rec.709 degil: {renk}")
