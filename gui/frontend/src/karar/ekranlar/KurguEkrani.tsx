@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
+import { KurguEskiGorunum } from './KurguEskiGorunum';
 import { finderdaAc, isGunluguneAboneOl, mediaUrl } from '../api';
 import type { Approvals, EditOverview, PickupListesi } from '../../types';
 
@@ -345,6 +346,7 @@ export function KurguEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
   }
 
   return (
+    <>
     <section className="studyo-bolum" aria-label="Kurgu ekranı">
       <div className="panel-baslik">
         <div>
@@ -688,5 +690,7 @@ export function KurguEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
         )}
       </article>
     </section>
+    <KurguEskiGorunum slug={slug} onDegisti={onDegisti} />
+    </>
   );
 }

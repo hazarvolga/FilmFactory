@@ -238,8 +238,8 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 | K7.1 | Çekim: seed, öncelik, zorla, yalnız SEÇİLDİ, MLX otomatik kapat/aç, master hedefi, ölçülmemiş süre uyarısı | `CekimKuyrukView` | VAR (eski CekimKuyrukView aynen, CekimEskiKuyruk) |
 | K7.2 | Çekim: bulut çekim, kuyruk durma saati / hatada dur, MLX boşalt, bellek kartı, kapı rozetleri, video oynatıcı | `CekimKuyrukView`, `QueueTools`, `GatesPanel` | VAR (eski CekimKuyrukView aynen, CekimEskiKuyruk) |
 | K8.1 | Dailies: harici take yükle, klibi böl, take sil, kurtarma, ölçüm sütunları, Finder | `DailiesView`, `TakeSplitTools`, `RecoveryPanel` | VAR (eski DailiesView aynen, DailiesEskiGorunum) |
-| K9.1 | Kurgu: V2, A1–A4, giriş/çıkış karesi, giriş geçişi, kazanç, sessiz, kırpma tutamakları, geri/ileri al, yakınlaştır, kısayollar | `EditTimeline` | EKSİK |
-| K9.2 | Kurgu: brief kurgu önerisi, geçiş stratejisi, renk kilidi, motion graphic bindirme | `KurguView` | EKSİK |
+| K9.1 | Kurgu: V2, A1–A4, giriş/çıkış karesi, giriş geçişi, kazanç, sessiz, kırpma tutamakları, geri/ileri al, yakınlaştır, kısayollar | `EditTimeline` | VAR (eski KurguView aynen, KurguEskiGorunum) |
+| K9.2 | Kurgu: brief kurgu önerisi, geçiş stratejisi, renk kilidi, motion graphic bindirme | `KurguView` | VAR (eski KurguView aynen, KurguEskiGorunum) |
 | K10.1 | Skor: cue düzenle, dalga formu, repaint, müzik istemi, ACE-Step durumu, MX_tam dinle, puan, VO bandı | `BesteciView`, `MusicCueTools` | EKSİK |
 | K10.2 | Ses: miks planı JSON, seslendirme işleme, ses zaman şeridi | `AudioTools`, `SoundTimeline` | EKSİK |
 | K11.1 | Master: akıcılaştırma, conform ve export, Colab kartı, kaba kurgu uyarısı, cam gibi master | `InterpTools`, `MasterTools`, `MasterTeslimView` | EKSİK |

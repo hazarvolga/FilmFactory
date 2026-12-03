@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { KurguEkrani } from './KurguEkrani';
 
@@ -12,6 +12,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+const alan = () => within(screen.getByRole('region', { name: 'Kurgu ekranı' }));
 
 describe('KurguEkrani', () => {
   it('kurgu önizlemesini, pickup listesini yükler ve Kilit 2 onay / geri alma ile kurgu çıkarmayı çalıştırır', async () => {
@@ -132,12 +134,12 @@ describe('KurguEkrani', () => {
     render(<KurguEkrani slug="gece-treni" onDegisti={onDegisti} />);
 
     expect(await screen.findByText('2 klip')).toBeInTheDocument();
-    const video = screen.getByLabelText('Kurgu önizleme: kaba_kurgu.mp4') as HTMLVideoElement;
+    const video = alan().getByLabelText('Kurgu önizleme: kaba_kurgu.mp4') as HTMLVideoElement;
     expect(video.getAttribute('src')).toBe('/api/media/gece-treni/05_kurgu/kaba_kurgu.mp4');
-    expect(screen.getByText('PK-01')).toBeInTheDocument();
+    expect(alan().getByText('PK-01')).toBeInTheDocument();
 
     // Kaba kurgu tetikle
-    fireEvent.click(screen.getByRole('button', { name: 'Kaba Kurgu + EDL/FCPXML' }));
+    fireEvent.click(alan().getByRole('button', { name: 'Kaba Kurgu + EDL/FCPXML' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/edit/rough',
@@ -146,10 +148,10 @@ describe('KurguEkrani', () => {
     });
 
     // Kilit 2 onayla
-    fireEvent.change(screen.getByLabelText('Resim kilidi onay notu'), {
+    fireEvent.change(alan().getByLabelText('Resim kilidi onay notu'), {
       target: { value: 'Kesim ve ritim tamam' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Resim Kilidini Onayla' }));
+    fireEvent.click(alan().getByRole('button', { name: 'Resim Kilidini Onayla' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/approvals/picture-lock',
@@ -162,7 +164,7 @@ describe('KurguEkrani', () => {
     expect(await screen.findByRole('button', { name: 'Resim Kilidini Geri Al' })).toBeInTheDocument();
 
     // Kilit 2 geri al
-    fireEvent.click(screen.getByRole('button', { name: 'Resim Kilidini Geri Al' }));
+    fireEvent.click(alan().getByRole('button', { name: 'Resim Kilidini Geri Al' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/approvals/picture-lock',
@@ -171,9 +173,9 @@ describe('KurguEkrani', () => {
     });
 
     // Pickup ekle ve durum güncelle
-    fireEvent.change(screen.getByLabelText('Kaynak plan'), { target: { value: 'S02' } });
-    fireEvent.change(screen.getByLabelText('Pickup gerekçesi'), { target: { value: 'Yüz ifadesi' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Pickup Ekle' }));
+    fireEvent.change(alan().getByLabelText('Kaynak plan'), { target: { value: 'S02' } });
+    fireEvent.change(alan().getByLabelText('Pickup gerekçesi'), { target: { value: 'Yüz ifadesi' } });
+    fireEvent.click(alan().getByRole('button', { name: 'Pickup Ekle' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/pickup',
@@ -181,7 +183,7 @@ describe('KurguEkrani', () => {
       );
     });
 
-    fireEvent.change(screen.getByLabelText('PK-01 durumu'), { target: { value: 'cekildi' } });
+    fireEvent.change(alan().getByLabelText('PK-01 durumu'), { target: { value: 'cekildi' } });
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/pickup/PK-01',
