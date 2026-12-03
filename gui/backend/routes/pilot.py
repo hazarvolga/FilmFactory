@@ -25,7 +25,7 @@ from ..telemetry import collect_telemetry
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["pilot"])
 
-OlayAdi = Literal["basla", "duraklat", "devam", "durdur", "geri_sar", "karar_ver", "kip_sec"]
+OlayAdi = Literal["basla", "duraklat", "devam", "durdur", "geri_sar", "karar_ver", "kip_sec", "onizleme_sec"]
 YURUT_OLAYLARI = frozenset({"basla", "devam", "geri_sar", "karar_ver"})
 CEKIM_ADIMLARI = frozenset({"cekim", "take_qc", "dailies", "kurgu", "kesilemez_an", "muzik", "sfx", "miks"})
 GPU_ADIMLARI = CEKIM_ADIMLARI | frozenset({"master", "master_olcum", "lisans_raporu"})

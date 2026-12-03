@@ -298,3 +298,24 @@ def test_kip_sec_gecersiz_kip_400(monkeypatch):
     assert r.status_code == 400
     assert "geçersiz kip" in r.json()["detail"]
     assert mock_start.call_count == 0
+
+
+def test_onizleme_sec_yurutme_baslatmaz_ve_secimi_doner(monkeypatch):
+    from gui.backend.routes import pilot as pilot_route
+
+    mock_cap = AsyncMock(side_effect=[
+        (0, json.dumps(SAMPLE_DURUM["pilot"]), ""),
+        (0, json.dumps({**SAMPLE_DURUM, "onizleme": "3b"}), ""),
+    ])
+    mock_start = AsyncMock()
+    monkeypatch.setattr(pilot_route.runner, "run_capture", mock_cap)
+    monkeypatch.setattr(pilot_route.runner, "start_job", mock_start)
+    monkeypatch.setattr(pilot_route.runner, "list_jobs", list)
+
+    r = client.post(f"{BASE}/pilot/olay", json={"ad": "onizleme_sec", "veri": {"onizleme": "3b"}})
+    assert r.status_code == 200
+    assert r.json()["onizleme"] == "3b"
+    assert mock_start.call_count == 0
+    olay_args = mock_cap.call_args_list[0].args[1]
+    assert olay_args[0] == "olay" and olay_args[2] == "onizleme_sec"
+    assert json.loads(olay_args[olay_args.index("--veri") + 1]) == {"onizleme": "3b"}

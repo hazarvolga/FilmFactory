@@ -147,7 +147,8 @@ def durum(film):
             kv = _pilot_uretici.karar_verisi(film, kayit["karar"])
         except KeyError:
             kv = None
-    return {"pilot": kayit, "omurga": omurga, "ekranlar": tan["ekranlar"], "karar_verisi": kv}
+    return {"pilot": kayit, "omurga": omurga, "ekranlar": tan["ekranlar"], "karar_verisi": kv,
+            "onizleme": oto.onizleme_kaynagi(film)}
 
 
 def _karar_ver(film, kayit, veri, runner):
@@ -185,6 +186,19 @@ def _kip_sec(film, kayit, veri):
     return kayit
 
 
+def _onizleme_sec(film, kayit, veri):
+    """Yonetmenin keyframe onizleme secimi (flux | 3b | ikisi): onaylar.json `onizleme`, kip ile ayni yer."""
+    secim = (veri or {}).get("onizleme")
+    if secim not in oto.ONIZLEME_KAYNAKLARI:
+        raise ValueError(f"geçersiz önizleme: {secim} ({' | '.join(oto.ONIZLEME_KAYNAKLARI)} olmalı)")
+    _ortak.json_guncelle(
+        Path(film) / "onaylar.json",
+        lambda v: {**(v if isinstance(v, dict) else {}), "onizleme": secim},
+        varsayilan={},
+    )
+    return kayit
+
+
 def _geri_sar_olayi(film, kayit, veri, sira):
     hedef = (veri or {}).get("adim")
     if hedef not in sira:
@@ -215,6 +229,8 @@ def olay_isle(film, ad, veri=None, calistir=None):
 
     if ad == "kip_sec":
         return _kip_sec(film, kayit, veri)
+    if ad == "onizleme_sec":
+        return _onizleme_sec(film, kayit, veri)
     if ad == "karar_ver":
         return _karar_ver(film, kayit, veri, runner)
     if ad == "geri_sar":
