@@ -132,3 +132,23 @@ Düzen (`HUB/Teslim.png`; spec §10/4): sol: "Onaylı master" kartı (`masters[0
 - **Sapma notu (Hazar'a açık):** Mockup'taki fader, M/S, dalga formu, Hedef/Format seçicisi, Künye ve çok kanallı canlı VU arka uçta yok; gösterilmez. Teslim "paket onay kutuları" yerine durum satırları gelir. Master'da codec ve 4K upscale (GPU) Gelişmiş'te kalır; HUB'ın ana eylemi take bazlı `conform`'dur. Mockup'taki "Kurgu v03/Master v01" sürüm seçicileri yerine `rough_cuts` ve `masters` dosya listeleri kullanılır.
 - **Tip tutarlılığı:** Ortak `HubEkranProps` (`StoryboardHub.tsx`), `PlanSatiri`, `PlanListesi`, `KucukGorsel`, `usePlanSecimi`; yeni adlar `AnimatikHub`, `SkorSesHub`, `MasterHub`, `TeslimHub`, `sekanslaraAyir`, `kanaligaAyir`, `cozunurlukSecenekleri` görevler arasında aynıdır.
 - **Oran:** Görev başına imza, düzen kararı, test adları ve komut var; uç gövdeleri "mevcut koddan birebir" diye işaret edilir (yürütücü ilgili dosyayı okur).
+
+---
+
+## Ek (2026-12-03 gece): Skor ve ses icin dalga formu, fader, M/S (ONAY BEKLIYOR)
+
+Hazar istedi: kanal seridi blok cizilmesin; dalga formu, fader ve M/S duzmelerinin arka uclari olussun ve kullanilsin. Bu ek Task 2'yi (SkorSesHub) degistirir; "suse kontrol yok" kurali bu uc kontrol icin istisnadir (artik gercek). **Hazar acik onay verene kadar kod yazilmaz.**
+
+Kesif:
+- Dalga: `GET /projects/{slug}/music/cues/{cue_id}/waveform?file=<rel>` var (`compute_waveform`, `gui/backend/readers/production.py`, ffmpeg + RMS, onbellekli) ama cue'ya bagli.
+- Fader: `mix.json` katmanlarinda `gain_db` var; `skills/sinema-studyo/scripts/mix.py` `render_plan` (satir ~193) uyguluyor. `PUT /audio/mix-plan` tum plani yaziyor.
+- M/S: `mix.json`'da `mute`/`solo` yok, `render_plan` okumuyor.
+
+Kontrat:
+1. `GET /projects/{slug}/audio/waveform?rel_path=&points=` : dosya bazli, `compute_waveform` cekirdegini yeniden kullanir. Test: sahte wav -> zarf; bozuk yol -> 400.
+2. `PATCH /projects/{slug}/audio/mix-plan/bus/{bus}` govde `{gain_db?, mute?, solo?}`; `mix.json` icinde `bus_durum: {bus: {gain_db, mute, solo}}`; gain siniri -60..+12; atomik yazim. Test: yaz/oku, sinir disi -> 422.
+3. `mix.py render_plan`: solo varsa yalniz solo kanallar, mute olanlar cikar, kanal `gain_db` katman kazancina eklenir; `bus_durum` yoksa cikti bugunkuyle ayni. Test: mute/solo kombinasyonlari, eski mix.json geriye uyum.
+4. SkorSesHub: kanal seridinde canvas dalga formu, dikey fader (`input range`, dB etiketi), M ve S (`aria-pressed`); 300 ms debounce PATCH, hata olursa eski degere don + `role="alert"`; `saltOkunur` iken devre disi.
+5. Kapsam disi: anlik (Web Audio) onizleme yok; etki "Miksi onizle" render'inda duyulur.
+6. Eski ekranlara ve GPU uclarina dokunulmaz; canli dogrulamada yalniz sentetik kisa wav.
+Siralama: backend TDD (pytest) -> frontend TDD (vitest) -> Task 2 SkorSesHub'a entegre.
