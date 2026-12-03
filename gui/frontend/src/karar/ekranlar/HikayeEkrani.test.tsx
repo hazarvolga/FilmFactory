@@ -219,8 +219,8 @@ describe('HikayeEkrani', () => {
     });
 
     fireEvent.click(screen.getByRole('tab', { name: 'Sekanslar (2)' }));
-    expect(screen.getByText('Perde 1')).toBeInTheDocument();
-    expect(screen.getByText('Perde 2')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Sekans 1' })).toHaveTextContent('Perde 1');
+    expect(screen.getByRole('region', { name: 'Sekans 2' })).toHaveTextContent('Perde 2');
     expect(screen.getByText('#1 · Sisli istasyon')).toBeInTheDocument();
     expect(screen.getByText('#2 · Vagon içi')).toBeInTheDocument();
   });

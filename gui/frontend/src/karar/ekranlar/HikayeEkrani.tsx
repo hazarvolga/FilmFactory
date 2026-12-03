@@ -3,6 +3,8 @@ import { anlatimKaydet, briefKaydet, briefOku, briefTaslakIste } from '../api';
 import { taslakUygula } from './briefTaslak';
 import { CalismaMesaji, CalismaSekmeleri } from '../CalismaBilesenleri';
 import { SenaryoPaneli } from './SenaryoPaneli';
+import { SekanslarPaneli } from './SekanslarPaneli';
+import { sekanslaraAyir } from '../../pages/AkisSayfa/sekanslar';
 import { durumEtiketi, istekJson, perdeBasligi } from './hikayeYardimci';
 import { terfiEt } from '../../lib/promote';
 import { useHikayeZinciri, ZincirSeridi, type HikayeSekme } from './hikayeZinciri';
@@ -131,23 +133,7 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
   const sinopsisHazir =
     sinopsisDurum === 'onayli' || dogrudan;
 
-  const sekansGruplari = useMemo(() => {
-    const harita = new Map<string, Scene[]>();
-    for (const s of sahneler) {
-      const anahtar = perdeBasligi(s.perde);
-      const mevcut = harita.get(anahtar);
-      if (mevcut) {
-        mevcut.push(s);
-      } else {
-        harita.set(anahtar, [s]);
-      }
-    }
-    return Array.from(harita.entries()).map(([perde, liste]) => ({
-      perde,
-      sahneler: liste,
-      toplamSure: liste.reduce((acc, s) => acc + (typeof s.sure_sn === 'number' ? s.sure_sn : 0), 0),
-    }));
-  }, [sahneler]);
+  const sekansSayisi = useMemo(() => sekanslaraAyir(sahneler).length, [sahneler]);
 
   const calistir = async (
     anahtar: string,
@@ -590,40 +576,7 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
       onYenidenYaz={(no) => void sahneYenidenYaz(no)} onKayitsizEkle={kayitsizEkle} />
   );
 
-  const sekanslarPaneli = (
-        <div className="studyo-bolum" aria-label="Perdelere göre sekans özeti">
-          {sekansGruplari.length === 0 ? (
-            <div className="card">
-              <p className="muted">Sekans görünümü için önce senaryo sahneleri oluşturulmalıdır.</p>
-            </div>
-          ) : (
-            sekansGruplari.map((grup) => (
-              <article key={grup.perde} className="card">
-                <div className="panel-baslik alt-bosluk">
-                  <strong>{grup.perde}</strong>
-                  <span className="chip">
-                    {grup.sahneler.length} sahne
-                    {grup.toplamSure > 0 ? ` · ${grup.toplamSure} sn` : ''}
-                  </span>
-                </div>
-                <ul className="adimlar">
-                  {grup.sahneler.map((s) => (
-                    <li key={s.id || `sek-${s.no}`}>
-                      <span className="mono">
-                        #{s.no} · {s.baslik}
-                      </span>
-                      <span className="muted">
-                        {[s.mekan, s.saat, s.ozet || s.olay].filter(Boolean).join(' · ') ||
-                          'Özet yok'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            ))
-          )}
-        </div>
-  );
+  const sekanslarPaneli = <SekanslarPaneli sahneler={sahneler} />;
 
   return (
     <section className={`studyo-bolum${saltOkunur ? ' calisma-okuma' : ''}`} aria-label="Hikâye çalışma ekranı">
@@ -635,7 +588,7 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
           ['anlatim', 'Anlatım', panel(anlatimPaneli)],
           ['sinopsis', 'Sinopsis', panel(sinopsisPaneli)],
           ['senaryo', `Sahneler ve Senaryo (${sahneler.length})`, panel(senaryoPaneli)],
-          ['sekanslar', `Sekanslar (${sekansGruplari.length})`, sekanslarPaneli],
+          ['sekanslar', `Sekanslar (${sekansSayisi})`, sekanslarPaneli],
           ...KIMLIK_SEKMELERI.map(([id, grup, etiket]) => [id, kimlikSayilar[grup] === undefined ? etiket : `${etiket} (${kimlikSayilar[grup]})`, null] as const),
           ...LOOK_SEKMELERI.map(([id, , etiket]) => [id, etiket, null] as const),
         ]}

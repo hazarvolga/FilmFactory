@@ -212,7 +212,7 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 | K2.6 | Sahne kartı: plan hazırlık çipleri | `story/PlanHazirlik` | VAR (2d52d29) |
 | K2.7 | Senaryo üstü: sahne ayrıntılarını yaz (zenginleştirme önizleme + onayla yaz), hazırlık özeti, mevcut plandan içe aktar, "içe aktarıldı" | `SahneZenginlestir`, `PlanHazirlik`, `ScenarioTab` | VAR (2d52d29) |
 | K2.8 | Kontroller sekmesi: sayaçlar, eksik kayıt + Süreklilik'e ekle + toplu terfi, kullanılmayanlar, sahnesiz plan, plansız sahne, sessiz sahne, kapsama haritası, hazırlık tablosu, plan taslağı, ses ve müzik taslağı | `story/LinksTab` (+ alt kartlar) | VAR (2d52d29) |
-| K2.9 | Sekanslar: "Sekans N", sahne süresi, tek perde notu, perde sıralama kuralı | `AkisSayfa/SekanslarGorunumu` | EKSİK |
+| K2.9 | Sekanslar: "Sekans N", sahne süresi, tek perde notu, perde sıralama kuralı | `AkisSayfa/SekanslarGorunumu` | VAR |
 | K2.10 | Kimlik özet şeridi (kayıt / kilitli / seçim bekliyor / önizlemesiz, ilerleme), "Tüm önizlemeleri üret", Durdur, "Türkçe karşılıkları üret", grup açıklamaları | `cast/CastGallery` | VAR (0fb2eff) |
 | K2.11 | Kimlik kartı: AI tarif önerileri, TR→EN otomatik çeviri, Büyüt/ışık kutusu, 3B (GLB üret/yükle/incele, Blender aç/al, kesim, açı önizlemeleri), mekân↔nesne 3B bağı, rozetler | `cast/CastCard` | VAR (0fb2eff) |
 | K2.12 | Kimlik çekmecesi: aday seçimi, Türkçe revize, yeni aday, kilitle/aç, sil onayı, önceki kısa tarif, kaynaklar (foto yükle, Storyboard'dan al, bağlı planlar), karakter türü | `CastDrawer`, `DrawerSources`, `CharacterKind` | VAR (0fb2eff) |
