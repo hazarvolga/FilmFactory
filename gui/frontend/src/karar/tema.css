@@ -1,4 +1,4 @@
-/* Karar Odasi · koyu sicak tokenlar, keskin koseler, tam ekran */
+/* Hallmark · Karar Odasi · koyu sicak tokenlar, keskin koseler, tam ekran */
 :root {
   --bg: #12100e;
   --panel: #1a1714;
@@ -58,14 +58,14 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 0;
+  padding: 16px 0;
   font-size: 14px;
 }
 
 .top .l {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -80,7 +80,7 @@ header {
 .chip {
   border: 1px solid var(--line-2);
   border-radius: var(--r);
-  padding: 2px 10px;
+  padding: 4px 12px;
   font-size: 13px;
   color: var(--accent);
 }
@@ -95,7 +95,7 @@ header {
   border: 1px solid var(--line-2);
   background: transparent;
   color: var(--text);
-  padding: 9px 16px;
+  padding: 8px 16px;
   border-radius: var(--r);
   cursor: pointer;
   transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
@@ -126,7 +126,7 @@ header {
 }
 
 .btn.small {
-  padding: 5px 11px;
+  padding: 4px 12px;
   font-size: 13px;
 }
 
@@ -145,7 +145,7 @@ header {
 .bar {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
   padding-top: 2px;
 }
 
@@ -158,7 +158,7 @@ header {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r);
-  padding: 8px 6px;
+  padding: 8px;
   color: var(--muted);
   cursor: pointer;
   min-width: 0;
@@ -222,7 +222,7 @@ header {
 .bar-note {
   font-size: 13px;
   color: var(--muted);
-  padding: 8px 0 14px;
+  padding: 8px 0 16px;
 }
 
 main {
@@ -253,7 +253,7 @@ h2 {
 h2 {
   font-size: 30px;
   line-height: 1.25;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   overflow-wrap: break-word;
   min-width: 0;
   text-wrap: balance;
@@ -261,7 +261,7 @@ h2 {
 
 .sub {
   color: var(--muted);
-  margin: 0 0 22px;
+  margin: 0 0 24px;
   max-width: 75ch;
 }
 
@@ -278,7 +278,7 @@ h2 {
 .calm .t {
   font-size: 22px;
   font-weight: 600;
-  margin: 0 0 6px;
+  margin: 0 0 8px;
 }
 
 .spin {
@@ -287,7 +287,7 @@ h2 {
   border: 2px solid var(--line-2);
   border-top-color: var(--accent);
   border-radius: 50%;
-  margin: 0 auto 18px;
+  margin: 0 auto 20px;
   animation: dn 900ms linear infinite;
 }
 
@@ -299,9 +299,10 @@ h2 {
 
 .card {
   background: var(--panel);
+  color: var(--text);
   border: 1px solid var(--line);
   border-radius: var(--r);
-  padding: 18px 20px;
+  padding: 20px;
 }
 
 .story {
@@ -323,8 +324,8 @@ textarea,
   color: var(--text);
   border: 1px solid var(--line-2);
   border-radius: var(--r);
-  padding: 10px 12px;
-  margin: 14px 0;
+  padding: 12px;
+  margin: 16px 0;
 }
 
 textarea {
@@ -340,7 +341,7 @@ textarea:focus-visible,
 
 .row {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   align-items: center;
 }
@@ -385,7 +386,7 @@ textarea:focus-visible,
 }
 
 .pick .cap {
-  padding: 10px 14px;
+  padding: 12px 16px;
   font-size: 14px;
 }
 
@@ -404,7 +405,7 @@ textarea:focus-visible,
 .look3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .sw {
@@ -412,7 +413,7 @@ textarea:focus-visible,
   height: 44px;
   border-radius: var(--r);
   overflow: hidden;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .sw span {
@@ -422,7 +423,7 @@ textarea:focus-visible,
 .stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
   margin-bottom: 16px;
 }
 
@@ -430,7 +431,7 @@ textarea:focus-visible,
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r);
-  padding: 14px 16px;
+  padding: 16px;
 }
 
 .stat b {
@@ -446,7 +447,7 @@ textarea:focus-visible,
   background: var(--line-2);
   border-radius: var(--r);
   overflow: hidden;
-  margin: 18px 0 8px;
+  margin: 20px 0 8px;
 }
 
 .prog i {
@@ -480,7 +481,7 @@ textarea:focus-visible,
   left: 10px;
   bottom: 10px;
   background: var(--scrim);
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: var(--r);
   font-size: 13px;
 }
@@ -495,7 +496,7 @@ textarea:focus-visible,
   margin: 0 0 20px;
   padding: 0;
   display: grid;
-  gap: 6px;
+  gap: 8px;
   max-width: 75ch;
 }
 
@@ -553,7 +554,7 @@ textarea:focus-visible,
 
 .tl.ses {
   height: 24px;
-  margin-top: 6px;
+  margin-top: 8px;
   background: var(--accent-soft);
   border-color: transparent;
   padding: 2px 12px;
@@ -584,7 +585,7 @@ textarea:focus-visible,
 
 footer {
   border-top: 1px solid var(--line);
-  padding: 10px 0;
+  padding: 12px 0;
   font-size: 13px;
   color: var(--muted);
 }
@@ -602,7 +603,7 @@ dialog {
   border: 1px solid var(--line-2);
   border-radius: var(--r);
   width: min(520px, 100% - 32px);
-  padding: 20px 22px;
+  padding: 20px 24px;
 }
 
 dialog::backdrop {
@@ -614,8 +615,8 @@ dialog h2 {
 }
 
 dialog ul {
-  margin: 8px 0 18px;
-  padding-left: 18px;
+  margin: 8px 0 20px;
+  padding-left: 20px;
   color: var(--muted);
   font-size: 14px;
 }
@@ -628,7 +629,7 @@ dialog li {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--muted);
-  margin: 6px 0;
+  margin: 8px 0;
 }
 
 @media (max-width: 640px) {
