@@ -165,6 +165,24 @@ def hikaye_durum(slug: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+def hikaye_sekans_paketi(slug: str, sekans: str | None = None) -> Any:
+    """Uzun metraj: sekans verilmezse perdeden tureyen sekans listesini (SEQ-I, SEQ-IIA ...), verilirse o sekansin
+    baglam paketini (sahneler, planlar, gecen kimlikler, gecerli kalici durumlar, onceki sekansin kapanisi) dondurur.
+    Uzun filmde bir sekans uzerinde calisirken tum senaryo yerine bunu oku."""
+    if not sekans:
+        return _api("GET", f"/api/projects/{slug}/story/sequences", timeout=20.0)
+    if not re.fullmatch(r"SEQ-[A-Z0-9-]{1,36}", sekans):
+        raise ValueError("Sekans kimligi SEQ-... biciminde olmali (ornek: SEQ-IIA).")
+    return _api("GET", f"/api/projects/{slug}/story/sequences/{sekans}/shard", timeout=20.0)
+
+
+@mcp.tool()
+def film_tamamlanma(slug: str) -> dict[str, Any]:
+    """Film bitti mi: her sahnenin secili take'i, kurguda tekrar/bosluk, toplam sure ~ brief hedefi (uyari dili)."""
+    return _api("GET", f"/api/projects/{slug}/story/completion", timeout=30.0)
+
+
+@mcp.tool()
 def hikaye_uret(
     slug: str,
     adim: Literal["sinopsis", "sahneler", "senaryo", "plan-taslagi", "ses-taslagi"],

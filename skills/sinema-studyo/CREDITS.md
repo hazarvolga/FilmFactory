@@ -44,3 +44,10 @@ Kütüphane metni pakete kopyalanmadı.
 "Every Camera Movement for AI Video" rehberindeki sıralamadan yola çıkar
 (https://opendirector.co/learn/camera-movements-for-ai-video-prompts/). Türkçe adlar, istem ifadeleri, kullanım ve
 tuzak notları kendi sözlerimizle yazıldı; rehberin metni, örnek istemleri ve videoları pakete kopyalanmadı.
+
+## Bütünlük paketleri: bellek devri, diyalog kilidi, geçiş kuyruğu, uzun metraj
+
+`_bellek_devri.py`, `_diyalog_kilidi.py`, `chain_tail_s` geçiş kuyruğu ve `_uzun_metraj.py` (sekans paketi, uzak
+süreklilik, tamamlanma denetimi) fikir olarak badgids/Story-Film-Skills (Apache-2.0,
+https://github.com/badgids/Story-Film-Skills) iş akışından esinlendi. Kod sıfırdan yazıldı; o depodan kod ya da
+metin kopyalanmadı.

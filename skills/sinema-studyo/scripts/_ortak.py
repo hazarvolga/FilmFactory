@@ -308,7 +308,7 @@ def json_oku(yol, varsayilan=None):
 LOG_SUTUN = [
     "zaman", "shot", "katman", "genislik", "yukseklik", "kare", "seed", "prompt_hash",
     "baslangic_karesi", "sure_sn", "kapi", "gurultu", "orta_akis", "take", "karar", "not",
-    "hata_sinifi", "izlendi",
+    "hata_sinifi", "izlendi", "gecis_farki",
 ]
 
 

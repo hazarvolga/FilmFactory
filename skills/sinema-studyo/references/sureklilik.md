@@ -79,6 +79,13 @@ kilit çözünürlükte birebir tekrar etmez. Bu yüzden:
   (VideoTurko'nun `zincir.py son-kare` komutu FFmpeg 9'da kaldırılan `-vsync` bayrağı yüzünden bu
   Mac'te hata verir; kuyruk kendi çıkarıcısını kullanır.)
 - Her ek klip en fazla 192 kare (i2v tavanı). Kurguda devam klibinin ilk karesi atılır.
+- **Hareket kuyruğu** (`"chain_tail_s": 0.5` ile `1.0` arası, yalnız `chain_from` ile): istem sonuna
+  `motion_continuity:` satırı eklenir; önceki planın `end_state` metni varsa onu taşır, ses aktarılmaz.
+  sd-cli'ye ek kare verilmez: açılış karesi (I2VA) ile `--ref-video` (Ref2VA) birlikte ölçülmedi
+  [denenmedi]; GPU denemesi yönetmen onayı ve süre tahminiyle ayrıca yapılır. Alan yalnız doluyken take
+  hash'ine girer, var olan take'ler ezilmez.
+- **Geçiş farkı:** zincirli her take'te önceki take'in son karesi ile yeni take'in ilk karesi 32x18 gri
+  kareyle karşılaştırılır, `take-log.csv` `gecis_farki` sütununa (0-1) yazılır; 0.12 üstü uyarı verir.
 - Prompt'ta sahne, karakter, ışık ve kamera dili **aynen tekrarlanır**, yalnız olay ilerler.
   **Kamera hareketini ve hızını değiştirme:** önceki klip "slow steady orbit to the right" ise devam
   klibi de `continues the same slow steady orbit to the right at the same speed` demeli. Testte

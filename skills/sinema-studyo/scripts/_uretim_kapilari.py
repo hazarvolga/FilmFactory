@@ -21,7 +21,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _diyalog_kilidi  # noqa: E402
 import _kapi  # noqa: E402
+import _uzun_metraj  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _miks_kaynak  # noqa: E402
@@ -217,6 +219,11 @@ def _production_gate(film: Path, sl: dict) -> dict:
     else:
         maddeler.append(_madde("sureklilik", "Sureklilik Kaydi (continuity.json)", "uyari", f"{_ortak.CONTINUITY_DOSYA} (film kokunde) bulunamadi."))
 
+    # 4. Diyalog ses kilidi (yalniz VO varsa; uyari, sert kapi degil)
+    diyalog = _diyalog_kilidi.kapi_maddesi(film)
+    if diyalog:
+        maddeler.append(_madde(diyalog["id"], diyalog["ad"], diyalog["durum"], diyalog["detay"]))
+
     return _kapi_ozetle(maddeler)
 
 
@@ -310,6 +317,12 @@ def _editorial_gate(film: Path) -> dict:
                                "; ".join(sorunlar) if sorunlar else f"{len(teslim_video)} HEVC 10-bit sesli master."))
     else:
         maddeler.append(_madde("teslim_master", "Teslim Master Ciktisi", "uyari", "08_teslim icinde henuz master video yok."))
+
+    # Film tamamlanma ozeti (uyari; sert kapi degil): sahne take'i, tekrar, bosluk, hedef sure.
+    tamam = _uzun_metraj.tamamlanma(film)
+    eksikler = [f"{m['ad']}: {m['detay']}" for m in tamam["maddeler"] if m["durum"] != "ok"]
+    maddeler.append(_madde("tamamlanma", "Film Tamamlanma Denetimi", tamam["durum"],
+                           "; ".join(eksikler) if eksikler else "Her sahne secili, tekrar ve bosluk yok, sure hedefte."))
 
     return _kapi_ozetle(maddeler)
 

@@ -671,6 +671,8 @@ _MCP_TOOLS_SUMMARY = [
     ("brief_anlatim_yaz", "Anlatım metni yaz ve AI taslak brief doldur"),
     ("hikaye_durum", "Sinopsis, senaryo ve bağlantı denetimi"),
     ("hikaye_uret", "Sinopsis, sahneler, senaryo, plan/ses taslağı üret"),
+    ("hikaye_sekans_paketi", "Uzun metraj: sekans listesi ya da tek sekansın üretim paketi"),
+    ("film_tamamlanma", "Film bitti mi: sahne take, kurgu tekrar/boşluk, süre denetimi"),
     ("kadro_listele", "Karakter, mekân, nesne adayları ve 3D .glb durumu"),
     ("kadro_onizleme_uret", "2D kadro önizleme adayı üret"),
     ("kadro_3d_glb_uret", "1:1 stüdyo kaynağı + yerel Hunyuan3D .glb üret"),

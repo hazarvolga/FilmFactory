@@ -37,6 +37,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _asset_state  # noqa: E402
+import _bellek_devri  # noqa: E402
+import _diyalog_kilidi  # noqa: E402
 import _isik_cevirici  # noqa: E402
 import _kapi  # noqa: E402
 import _karakter  # noqa: E402
@@ -199,12 +201,67 @@ def ref_argv(video_klasoru, gorseller):
     return argv
 
 
-def hash_kaynak_kur(prompt, end_kaynak, ref):
-    """Prompt hash'inin girdisi. Referanssiz planda eski deger aynen kalir (var olan take'ler ezilmez)."""
+def hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s=None):
+    """Prompt hash'inin girdisi. Referanssiz ve kuyruksuz planda eski deger aynen kalir (var olan take'ler ezilmez)."""
     kaynak = prompt + (f"\n__end__:{end_kaynak[1]}" if end_kaynak else "")
     if ref and (ref.get("video") or ref.get("gorseller")):
         kaynak += f"\n__ref__:{ref.get('video') or ''}|{'|'.join(ref.get('gorseller') or [])}"
+    if kuyruk_s:
+        kaynak += f"\n__tail__:{kuyruk_s:g}"
     return kaynak
+
+
+KUYRUK_MIN_S, KUYRUK_MAX_S = 0.5, 1.0
+GECIS_ESIK = 0.12
+GECIS_KARE = (32, 18)
+
+
+def kuyruk_suresi(shot):
+    """`chain_tail_s` (0.5-1.0 sn) -> float ya da None; yalniz chain_from'lu planda gecerli."""
+    deger = (shot or {}).get("chain_tail_s")
+    if deger in (None, "", 0):
+        return None
+    try:
+        sn = float(deger)
+    except (TypeError, ValueError):
+        hata(f"{shot.get('id')}: chain_tail_s sayi olmali ({KUYRUK_MIN_S:g}-{KUYRUK_MAX_S:g} sn): {deger!r}")
+    if not shot.get("chain_from"):
+        hata(f"{shot.get('id')}: chain_tail_s yalniz chain_from ile kullanilir.")
+    if not KUYRUK_MIN_S <= sn <= KUYRUK_MAX_S:
+        hata(f"{shot.get('id')}: chain_tail_s {KUYRUK_MIN_S:g}-{KUYRUK_MAX_S:g} sn arasinda olmali: {sn:g}")
+    return sn
+
+
+def kuyruk_istemi(kuyruk_s, onceki):
+    """Hareket kuyrugu istem satiri [denenmedi]. sd-cli'ye kare verilmez (I2VA + Ref2VA birlikte olculmedi):
+    onceki planin son karesi zaten acilis karesi (chain_from); bu satir yalniz hareketin yonunu ve hizini surdurur."""
+    if not kuyruk_s:
+        return ""
+    bitis = str((onceki or {}).get("end_state") or (onceki or {}).get("end_prompt") or "").strip().rstrip(".")
+    ek = f" The previous shot ended with: {bitis}." if bitis else ""
+    return (f"motion_continuity: For the first {kuyruk_s:g} s, continue the exact movement direction, speed and camera "
+            f"motion of the previous shot (picture 1 is its last frame); no sudden stop, jump or change of motion."
+            f"{ek} Visual reference only; no audio carries over.")
+
+
+def kare_farki(a, b):
+    """Iki gri kare (bayt dizisi) arasindaki ortalama mutlak fark, 0-1; boyut uyusmazsa None."""
+    if not a or len(a) != len(b):
+        return None
+    return round(sum(abs(x - y) for x, y in zip(a, b)) / (255 * len(a)), 4)
+
+
+def _gri_kare(video, son=False):
+    w, h = GECIS_KARE
+    secim = ["-sseof", "-0.1"] if son else []
+    r = subprocess.run(["ffmpeg", "-v", "error", *secim, "-i", str(video), "-frames:v", "1",
+                        "-vf", f"scale={w}:{h},format=gray", "-f", "rawvideo", "-"], capture_output=True)
+    return r.stdout[: w * h] if r.returncode == 0 else b""
+
+
+def gecis_farki(onceki_video, yeni_video):
+    """Onceki take'in son karesi ile yeni take'in ilk karesi arasindaki fark (0-1); olculemezse None."""
+    return kare_farki(_gri_kare(onceki_video, son=True), _gri_kare(yeni_video))
 
 
 def ref_video_kareleri(kaynak, hedef, w, h, fps=24):
@@ -503,8 +560,10 @@ def yeniden_dene(shot, hata_sinifi, cek, max_deneme=_kurtarma.MAX_DENEME):
 def plan_yeniden_kur(p, yeni_shot, cont, film=None):
     """Kurtarma onerisi uygulanmis shot ile plan girdisini yeniden kurar (yeni prompt, seed, take adi)."""
     prompt = prompt_kur(yeni_shot, cont, film=film)
+    if p.get("kuyruk_s"):
+        prompt = prompt + "\n" + p["kuyruk_satiri"]
     seed = int(yeni_shot.get("seed") if yeni_shot.get("seed") is not None else p["seed"])
-    ph = hashlib.sha1(hash_kaynak_kur(prompt, p.get("end"), p.get("ref")).encode("utf-8")).hexdigest()[:7]
+    ph = hashlib.sha1(hash_kaynak_kur(prompt, p.get("end"), p.get("ref"), p.get("kuyruk_s")).encode("utf-8")).hexdigest()[:7]
     parca = p["take"].split("__")
     katman = parca[1]
     adim = int(parca[-1][1:]) if len(parca) > 4 and parca[-1][1:].isdigit() else ADIM_VARSAYILAN
@@ -654,6 +713,31 @@ def kapi_olc(video, kare):
     return ("GECTI" if gecti else "RED"), f"{gur:.2f}", f"{ak:.2f}"
 
 
+def diyalog_kapisi(film, secili, dry_run, atla):
+    """VO'su plana sigmayan cekimi durdurur (cikis 3); dry-run uyarir, `atla` gerekcesi kaydedilip gecilir."""
+    sorun = _diyalog_kilidi.cekim_on_kontrol_sorunu(film, secili)
+    if not sorun:
+        return
+    if dry_run:
+        print(f"DIYALOG ZAMANLAMASI (dry-run, cekimde durdurur): {sorun}.", file=sys.stderr)
+        return
+    if atla and str(atla).strip():
+        _diyalog_kilidi.atlama_kaydet(film, sorun, atla)
+        print(f"DIYALOG ZAMANLAMASI yonetmen gerekcesiyle gecildi ({atla}): {sorun}.", file=sys.stderr)
+        return
+    hata(f"DIYALOG ZAMANLAMASI: {sorun}. Gerekirse yonetmen --diyalog-atla GEREKCE ile gecer.", 3)
+
+
+def devirle_calistir(kos, film, bellek_devri, esik_gb):
+    """Cekim dongusunu calistirir; `bellek_devri` aciksa MLX modellerini once bosaltip sonra geri yukler."""
+    if not bellek_devri:
+        return kos()
+    try:
+        return _bellek_devri.devir(kos, film=film, esik_gb=esik_gb)
+    except _bellek_devri.BellekDevriHatasi as exc:
+        hata(f"BELLEK DEVRI: {exc}", 3)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("film", help="film klasoru (Filmler/<slug>)")
@@ -668,6 +752,10 @@ def main():
     ap.add_argument("--kapi-atla", metavar="GEREKCE", help="kapiyi yonetmenin acik gerekcesiyle atla; onaylar.json ve durum raporuna yazilir")
     ap.add_argument("--yeniden-dene", type=int, default=_kurtarma.MAX_DENEME, choices=range(0, _kurtarma.MAX_DENEME + 1),
                     metavar="N", help="basarisiz/RED take icin kurtarma (minimal-diff) deneme sayisi, 0-3 (varsayilan 3; 0 kapatir)")
+    ap.add_argument("--diyalog-atla", metavar="GEREKCE",
+                    help="VO'su plana sigmayan cekimi yonetmen gerekcesiyle gec (06_ses/diyalog_kilidi.json'a yazilir)")
+    ap.add_argument("--bellek-devri", action="store_true",
+                    help="cekimden once MLX-Serve modellerini bosalt, bitince geri yukle (00_proje/bellek_devri.json)")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     if adim_sorunu(a.adim, a.katman):
@@ -725,11 +813,15 @@ def main():
     kf_kontrol, kf_kayit = _kapi.keyframe_sorunu_kademeli(film)
     _kapi.uygula(film, "KEYFRAME KONTROL", kf_kontrol, a.dry_run, a.kapi_atla, "cekim")
     _kapi.uygula(film, "KEYFRAME", kf_kayit, a.dry_run, a.kapi_atla, "cekim")
+    diyalog_kapisi(film, secili, a.dry_run, a.diyalog_atla)
     if a.katman == "kilit":
         _kapi.uygula(film, "RED TAKE", _kapi.red_secim_sorunu(log, {s["id"] for s in shots}),
                      a.dry_run, a.kapi_atla, "cekim kilit")
     esik = float(_ortak.ayarlar().get("h3_mlx_rss_gb_max", _kapi.MLX_RSS_GB_MAX))
-    _kapi.uygula(film, "BELLEK", _kapi.mlx_bellek_sorunu(_kapi.mlx_rss_gb(), esik), a.dry_run, a.kapi_atla, "cekim")
+    if a.bellek_devri:
+        print("BELLEK: --bellek-devri acik; MLX modelleri cekimden hemen once bosaltilip bitince geri yuklenecek.")
+    else:
+        _kapi.uygula(film, "BELLEK", _kapi.mlx_bellek_sorunu(_kapi.mlx_rss_gb(), esik), a.dry_run, a.kapi_atla, "cekim")
 
     if not a.dry_run:
         for p in (SD_CLI, MODEL):
@@ -739,6 +831,7 @@ def main():
             hata("baska bir sd-cli calisiyor; ayni anda tek GPU isi.")
 
     plan = []
+    tum_planlar = {x.get("id"): x for x in sl.get("shots", []) if isinstance(x, dict)}
     onceden = set()   # bu kosuda daha once cekilecek planlar: zincir onlarin bu kosudaki take'inden devam eder
     for s in shots:
         init_kaynak = None
@@ -775,8 +868,12 @@ def main():
         if kare > tavan:
             uyari = (uyari + "; " if uyari else "") + f"--zorla: {kare} kare bu katmanda olculmedi"
         prompt = prompt_kur(s, cont, film=film)
+        kuyruk_s = kuyruk_suresi(s)
+        kuyruk_satiri = kuyruk_istemi(kuyruk_s, tum_planlar.get(s["chain_from"])) if kuyruk_s else ""
+        if kuyruk_s:
+            prompt = prompt + "\n" + kuyruk_satiri
         ref = ref_girdi_ozeti(s, film, a.dry_run)
-        hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref)
+        hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s)
         ph = hashlib.sha1(hash_kaynak.encode("utf-8")).hexdigest()[:7]
         seeds = [int(x) for x in a.seed.split(",")] if a.seed else [int(x) for x in (s.get("seeds") or [42])]
         onceden.add(s["id"])
@@ -784,6 +881,7 @@ def main():
         for seed in seeds:
             plan.append({"shot": s, "seed": seed, "kare": kare, "uyari": uyari, "prompt": prompt, "ph": ph,
                          "init": init_kaynak, "end": end_kaynak, "ref_mods": ref_mods, "ref": ref,
+                         "kuyruk_s": kuyruk_s, "kuyruk_satiri": kuyruk_satiri,
                          "take": take_adi(s["id"], a.katman, seed, ph, a.adim)})
 
     toplam = 0.0
@@ -829,6 +927,7 @@ def main():
             )
 
         init_png = None
+        zincir_video = None
         if p["init"]:
             ham = d["devir"] / f"{p['take']}__kaynak.png"
             if p["init"][0] == "zincir":
@@ -837,6 +936,7 @@ def main():
                 if not kaynak.exists():
                     kaynak = d["takes"] / f"{onceki}.mp4"
                 son_kare(kaynak, ham)
+                zincir_video = kaynak
             else:
                 shutil.copyfile(p["init"][1], ham)
             init_png = d["devir"] / f"{p['take']}__init.png"
@@ -901,54 +1001,63 @@ def main():
                         str(d["sheets"] / f"{p['take']}.jpg")], check=False)
         kapi, gur, ak = kapi_olc(raw, p["kare"])
         satir.update(kapi=kapi, gurultu=gur, orta_akis=ak)
+        if zincir_video:
+            fark = gecis_farki(zincir_video, raw)
+            satir["gecis_farki"] = "" if fark is None else f"{fark:.3f}"
+            if fark is not None and fark > GECIS_ESIK:
+                print(f"    UYARI: gecis farki {fark:.3f} (esik {GECIS_ESIK:g}): kesimde sicrama gorunebilir; paftaya bak.")
         take_log_yaz(film, satir)
         print(f"    {kapi} (gurultu={gur or '-'} orta_akis={ak or '-'}) {sure:.0f} sn -> takes/{mp4.name}")
         return kapi
 
-    for i, p in enumerate(plan, 1):
-        if (film / "04_cekim" / "DUR").exists():
-            print("DUR dosyasi bulundu: kuyruk temiz durdu.")
-            sys.exit(2)
-        mp4 = d["takes"] / f"{p['take']}.mp4"
-        if mp4.exists():
+    def kos():
+        nonlocal red
+        for i, p in enumerate(plan, 1):
+            if (film / "04_cekim" / "DUR").exists():
+                print("DUR dosyasi bulundu: kuyruk temiz durdu.")
+                sys.exit(2)
+            mp4 = d["takes"] / f"{p['take']}.mp4"
+            if mp4.exists():
+                kosu_take.setdefault(p["shot"]["id"], p["take"])
+                print(f"[{i}/{len(plan)}] {p['take']}: var, atlandi")
+                continue
+            if p["init"] and p["init"][0] == "zincir_kosu":
+                kaynak_take = kosu_take.get(p["init"][1])
+                if not kaynak_take:
+                    hata(f"{p['shot']['id']}: zincir kaynagi {p['init'][1]} bu kosuda cekilemedi; zincir kurulamadi.")
+                p = {**p, "init": ("zincir", kaynak_take)}
+            kapi = cek_tek(p, f"{i}/{len(plan)}")
+            if kapi in ("RED", "HATA") and a.yeniden_dene > 0:
+                def _dene(yeni_shot, n, p=p):
+                    yp = plan_yeniden_kur(p, yeni_shot, cont, film)
+                    print(f"    Kurtarma denemesi {n}/{a.yeniden_dene}: {yp['take']}")
+                    sonuc = cek_tek(yp, f"{i}/{len(plan)} yeniden-{n}")
+                    if sonuc == "GECTI":
+                        kosu_take[p["shot"]["id"]] = yp["take"]
+                    return sonuc == "GECTI"
+                kur = yeniden_dene(p["shot"], "kalite" if kapi == "RED" else "genel", _dene, a.yeniden_dene)
+                for adim_diff in kur["denemeler"]:
+                    print(f"    {adim_diff['diff_ozeti']}")
+                if kur["basarili"]:
+                    kapi = "GECTI"
+                else:
+                    print(f"    {p['shot']['id']}: {a.yeniden_dene} kurtarma denemesi tukendi; kurtarma plani: "
+                          f"sinema.py kurtarma oner {film.name} --shot {p['shot']['id']} --hata genel --deneme 4")
+            if kapi == "HATA":
+                sys.exit(1)
+            if kapi == "RED":
+                red += 1
             kosu_take.setdefault(p["shot"]["id"], p["take"])
-            print(f"[{i}/{len(plan)}] {p['take']}: var, atlandi")
-            continue
-        if p["init"] and p["init"][0] == "zincir_kosu":
-            kaynak_take = kosu_take.get(p["init"][1])
-            if not kaynak_take:
-                hata(f"{p['shot']['id']}: zincir kaynagi {p['init'][1]} bu kosuda cekilemedi; zincir kurulamadi.")
-            p = {**p, "init": ("zincir", kaynak_take)}
-        kapi = cek_tek(p, f"{i}/{len(plan)}")
-        if kapi in ("RED", "HATA") and a.yeniden_dene > 0:
-            def _dene(yeni_shot, n, p=p):
-                yp = plan_yeniden_kur(p, yeni_shot, cont, film)
-                print(f"    Kurtarma denemesi {n}/{a.yeniden_dene}: {yp['take']}")
-                sonuc = cek_tek(yp, f"{i}/{len(plan)} yeniden-{n}")
-                if sonuc == "GECTI":
-                    kosu_take[p["shot"]["id"]] = yp["take"]
-                return sonuc == "GECTI"
-            kur = yeniden_dene(p["shot"], "kalite" if kapi == "RED" else "genel", _dene, a.yeniden_dene)
-            for adim_diff in kur["denemeler"]:
-                print(f"    {adim_diff['diff_ozeti']}")
-            if kur["basarili"]:
-                kapi = "GECTI"
-            else:
-                print(f"    {p['shot']['id']}: {a.yeniden_dene} kurtarma denemesi tukendi; kurtarma plani: "
-                      f"sinema.py kurtarma oner {film.name} --shot {p['shot']['id']} --hata genel --deneme 4")
-        if kapi == "HATA":
-            sys.exit(1)
-        if kapi == "RED":
-            red += 1
-        kosu_take.setdefault(p["shot"]["id"], p["take"])
-        if kapi == "GECTI" and p["shot"].get("pickup_id"):
-            _pickup.pickup_durum_guncelle(film, p["shot"]["pickup_id"], "uretildi")
+            if kapi == "GECTI" and p["shot"].get("pickup_id"):
+                _pickup.pickup_durum_guncelle(film, p["shot"]["pickup_id"], "uretildi")
 
 
-    print("\nBitti. Paftalar: 04_cekim/sheets/ · karar icin take-log.csv 'karar' sutunu (SECILDI/YEDEK/RED).")
-    if red:
-        print(f"{red} take kalite kapisindan RED aldi: paftaya gozle bak (yogun dokuda yanlis alarm olabilir).")
-        sys.exit(5)
+        print("\nBitti. Paftalar: 04_cekim/sheets/ · karar icin take-log.csv 'karar' sutunu (SECILDI/YEDEK/RED).")
+        if red:
+            print(f"{red} take kalite kapisindan RED aldi: paftaya gozle bak (yogun dokuda yanlis alarm olabilir).")
+            sys.exit(5)
+
+    devirle_calistir(kos, film, a.bellek_devri, esik)
 
 
 if __name__ == "__main__":

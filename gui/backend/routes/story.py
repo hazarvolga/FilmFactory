@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import tempfile
 from pathlib import Path
 from typing import Any, Literal
@@ -346,6 +347,39 @@ async def get_plan_hazirlik(slug: str) -> dict[str, Any]:
 async def get_links(slug: str) -> dict[str, Any]:
     validate_slug(slug)
     return await _hikaye(["baglanti", film_arg(slug), "--json"])
+
+
+SEQ_ID_RE = re.compile(r"^SEQ-[A-Z0-9-]{1,40}$")
+
+
+@router.get("/projects/{slug}/story/sequences")
+async def get_sequences(slug: str) -> Any:
+    """Perdeden tureyen kalici sekanslar (uzun metraj)."""
+    validate_slug(slug)
+    return await _hikaye(["sekanslar", film_arg(slug), "--json"])
+
+
+@router.get("/projects/{slug}/story/sequences/{seq_id}/shard")
+async def get_sequence_shard(slug: str, seq_id: str) -> dict[str, Any]:
+    """Tek sekansin baglam paketi: sahneler, planlar, kimlikler, gecerli durumlar, onceki kapanis."""
+    validate_slug(slug)
+    if not SEQ_ID_RE.fullmatch(seq_id):
+        raise HTTPException(status_code=400, detail=f"Gecersiz sekans kimligi: {seq_id!r}")
+    return await _hikaye(["shard", film_arg(slug), seq_id, "--json"])
+
+
+@router.get("/projects/{slug}/story/durumlar")
+async def get_long_range_states(slug: str) -> dict[str, Any]:
+    """Uzak sureklilik: continuity.json `durumlar` celiski ve uyarilari."""
+    validate_slug(slug)
+    return await _hikaye(["durumlar", film_arg(slug), "--json"])
+
+
+@router.get("/projects/{slug}/story/completion")
+async def get_completion(slug: str) -> dict[str, Any]:
+    """Film tamamlanma denetimi (secili take, tekrar, bosluk, hedef sure)."""
+    validate_slug(slug)
+    return await _hikaye(["tamam", film_arg(slug), "--json"])
 
 
 @router.post("/projects/{slug}/story/ice-aktar")

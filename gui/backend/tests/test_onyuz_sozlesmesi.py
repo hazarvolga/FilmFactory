@@ -85,6 +85,23 @@ COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/{full_path}
 
 # Ön yüzde çağıranı olmayan arka uç rotaları ("METOT /yol" -> gerekçe).
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "GET /api/projects/{slug}/story/sequences": (
+        "Uzun metraj sekans listesi (P4). Çağıranları MCP `hikaye_sekans_paketi` ve codex-gui-spa; eski gui/frontend'e "
+        "bağlanmadı."),
+    "GET /api/projects/{slug}/story/sequences/{seq_id}/shard": (
+        "Sekans bağlam paketi (P4). Çağıranı MCP `hikaye_sekans_paketi`; ajanların uzun filmde tüm senaryo yerine "
+        "okuduğu salt okunur uç."),
+    "GET /api/projects/{slug}/story/durumlar": (
+        "Uzak süreklilik denetimi (P4). Çağıranı codex-gui-spa Hikâye ekranı; eski gui/frontend'e bağlanmadı."),
+    "GET /api/projects/{slug}/story/completion": (
+        "Film tamamlanma denetimi (P4). Çağıranları MCP `film_tamamlanma` ve codex-gui-spa; eski gui/frontend'e "
+        "bağlanmadı."),
+    "GET /api/projects/{slug}/audio/dialogue": (
+        "Diyalog kilidi durumu ve zamanlama (P2). Çağıranı yeni ön yüz codex-gui-spa Ses ekranı; bu depodaki "
+        "eski gui/frontend'e bağlanmadı."),
+    "POST /api/projects/{slug}/audio/dialogue/lock": (
+        "Diyalog sesini kilitler (P2, yönetmen düğmesi). Çağıranı codex-gui-spa Ses ekranı; eski gui/frontend'e "
+        "bağlanmadı."),
     "GET /api/projects/{slug}/master/colab-notebook": (
         "Colab 4K defterinin yolunu ve bağlantısını döndüren salt okunur uç; 4K Master ekranı "
         "Colab'a doğrudan bağlantı ve `POST master/colab-reveal` (Finder) kullanır."),

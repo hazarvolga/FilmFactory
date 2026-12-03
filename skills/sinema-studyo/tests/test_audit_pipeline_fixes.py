@@ -71,7 +71,7 @@ def test_take_log_yaz_expands_8col_to_18col_without_losing_data(tmp_path):
     with csv_yol.open("r", encoding="utf-8", newline="") as f:
         r = csv.DictReader(f)
         assert r.fieldnames == _ortak.LOG_SUTUN
-        assert len(r.fieldnames) == 18
+        assert len(r.fieldnames) == 19  # + gecis_farki (P3)
         rows = list(r)
     assert len(rows) == 3
     assert rows[0]["take"] == "sc01_sh01__old__1" and rows[0]["not"] == "eski" and rows[0]["karar"] == "SECILDI"
