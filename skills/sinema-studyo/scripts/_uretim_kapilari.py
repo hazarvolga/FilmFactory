@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _diyalog_kilidi  # noqa: E402
 import _kapi  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
@@ -216,6 +217,11 @@ def _production_gate(film: Path, sl: dict) -> dict:
         maddeler.append(_madde("sureklilik", "Sureklilik Kaydi (continuity.json)", "ok", f"{_ortak.CONTINUITY_DOSYA} mevcut."))
     else:
         maddeler.append(_madde("sureklilik", "Sureklilik Kaydi (continuity.json)", "uyari", f"{_ortak.CONTINUITY_DOSYA} (film kokunde) bulunamadi."))
+
+    # 4. Diyalog ses kilidi (yalniz VO varsa; uyari, sert kapi degil)
+    diyalog = _diyalog_kilidi.kapi_maddesi(film)
+    if diyalog:
+        maddeler.append(_madde(diyalog["id"], diyalog["ad"], diyalog["durum"], diyalog["detay"]))
 
     return _kapi_ozetle(maddeler)
 

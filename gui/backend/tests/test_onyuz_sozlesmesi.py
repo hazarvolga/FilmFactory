@@ -85,6 +85,12 @@ COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/{full_path}
 
 # Ön yüzde çağıranı olmayan arka uç rotaları ("METOT /yol" -> gerekçe).
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "GET /api/projects/{slug}/audio/dialogue": (
+        "Diyalog kilidi durumu ve zamanlama (P2). Çağıranı yeni ön yüz codex-gui-spa Ses ekranı; bu depodaki "
+        "eski gui/frontend'e bağlanmadı."),
+    "POST /api/projects/{slug}/audio/dialogue/lock": (
+        "Diyalog sesini kilitler (P2, yönetmen düğmesi). Çağıranı codex-gui-spa Ses ekranı; eski gui/frontend'e "
+        "bağlanmadı."),
     "GET /api/projects/{slug}/master/colab-notebook": (
         "Colab 4K defterinin yolunu ve bağlantısını döndüren salt okunur uç; 4K Master ekranı "
         "Colab'a doğrudan bağlantı ve `POST master/colab-reveal` (Finder) kullanır."),

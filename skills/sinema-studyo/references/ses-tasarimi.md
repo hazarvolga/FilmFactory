@@ -46,6 +46,23 @@ python3 $S/sinema.py ses tedavi $F/06_ses/vo/*.wav --ortam oda --out-dir $F/06_s
 `ses tedavi` ortamları: `kuru`, `oda`, `salon`, `sokak`, `telefon`, `radyo`. Reverb'i planın mekânına eşle:
 uyumsuz reverb, AI/VO işlerinde amatörlüğün bir numaralı işaretidir. Var olan dosyalar atlanır (`--yeniden`).
 
+### Diyalog kilidi ve zamanlama
+
+VO öğesine `"plan": "sc01_sh02"` ve `"konusan": "<karakter kimliği>"` yazılırsa ses plana bağlanır.
+
+```bash
+python3 $S/sinema.py ses zamanlama $F            # sigar | sikisik (atempo) | sigmaz | h3_tavani (>10 sn)
+python3 $S/sinema.py ses kilitle $F --kaynak yonetmen [--vo VO1]   # 06_ses/diyalog_kilidi.json
+python3 $S/sinema.py ses kilit-durum $F          # kilitli | degisti | kilitsiz | dosya_yok
+```
+
+- Kilidi yalnız yönetmen yazar (Studio Ses ekranındaki düğme ya da `--kaynak` ile CLI); ajan kilitlemez.
+- Kilitli ses sonradan değişirse `ses dudak` ve `dublaj dudak` çıkış 3 ile durur: senkron eski sese göre çizilirdi.
+- Çekim kuyruğu, VO'su plana sığmayan (`sigmaz`, `h3_tavani`) planı çekmez (çıkış 3); yönetmen
+  `--diyalog-atla GEREKCE` ile geçer, gerekçe kilit dosyasına yazılır.
+- Üretim kapısında "Diyalog ses kilidi" maddesi uyarıdır, sert kapı değildir.
+- Konuşan planın karakterlerinde yoksa ya da karakter arkadan görünüyorsa (`seen from behind`) zamanlama uyarır.
+
 Kurulum: `pip install mlx-audio` (Chatterbox). Google için `GOOGLE_TTS_API_KEY` veya `gcloud auth login`.
 CLI bayrakları sürüme göre değişirse `~/.config/sinema-studyo/config.json → tts.chatterbox_argv` ile düzelt.
 

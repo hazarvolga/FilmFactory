@@ -38,6 +38,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _asset_state  # noqa: E402
 import _bellek_devri  # noqa: E402
+import _diyalog_kilidi  # noqa: E402
 import _isik_cevirici  # noqa: E402
 import _kapi  # noqa: E402
 import _karakter  # noqa: E402
@@ -206,6 +207,7 @@ def hash_kaynak_kur(prompt, end_kaynak, ref):
     if ref and (ref.get("video") or ref.get("gorseller")):
         kaynak += f"\n__ref__:{ref.get('video') or ''}|{'|'.join(ref.get('gorseller') or [])}"
     return kaynak
+
 
 
 def ref_video_kareleri(kaynak, hedef, w, h, fps=24):
@@ -655,6 +657,21 @@ def kapi_olc(video, kare):
     return ("GECTI" if gecti else "RED"), f"{gur:.2f}", f"{ak:.2f}"
 
 
+def diyalog_kapisi(film, secili, dry_run, atla):
+    """VO'su plana sigmayan cekimi durdurur (cikis 3); dry-run uyarir, `atla` gerekcesi kaydedilip gecilir."""
+    sorun = _diyalog_kilidi.cekim_on_kontrol_sorunu(film, secili)
+    if not sorun:
+        return
+    if dry_run:
+        print(f"DIYALOG ZAMANLAMASI (dry-run, cekimde durdurur): {sorun}.", file=sys.stderr)
+        return
+    if atla and str(atla).strip():
+        _diyalog_kilidi.atlama_kaydet(film, sorun, atla)
+        print(f"DIYALOG ZAMANLAMASI yonetmen gerekcesiyle gecildi ({atla}): {sorun}.", file=sys.stderr)
+        return
+    hata(f"DIYALOG ZAMANLAMASI: {sorun}. Gerekirse yonetmen --diyalog-atla GEREKCE ile gecer.", 3)
+
+
 def devirle_calistir(kos, film, bellek_devri, esik_gb):
     """Cekim dongusunu calistirir; `bellek_devri` aciksa MLX modellerini once bosaltip sonra geri yukler."""
     if not bellek_devri:
@@ -679,6 +696,8 @@ def main():
     ap.add_argument("--kapi-atla", metavar="GEREKCE", help="kapiyi yonetmenin acik gerekcesiyle atla; onaylar.json ve durum raporuna yazilir")
     ap.add_argument("--yeniden-dene", type=int, default=_kurtarma.MAX_DENEME, choices=range(0, _kurtarma.MAX_DENEME + 1),
                     metavar="N", help="basarisiz/RED take icin kurtarma (minimal-diff) deneme sayisi, 0-3 (varsayilan 3; 0 kapatir)")
+    ap.add_argument("--diyalog-atla", metavar="GEREKCE",
+                    help="VO'su plana sigmayan cekimi yonetmen gerekcesiyle gec (06_ses/diyalog_kilidi.json'a yazilir)")
     ap.add_argument("--bellek-devri", action="store_true",
                     help="cekimden once MLX-Serve modellerini bosalt, bitince geri yukle (00_proje/bellek_devri.json)")
     ap.add_argument("--dry-run", action="store_true")
@@ -738,6 +757,7 @@ def main():
     kf_kontrol, kf_kayit = _kapi.keyframe_sorunu_kademeli(film)
     _kapi.uygula(film, "KEYFRAME KONTROL", kf_kontrol, a.dry_run, a.kapi_atla, "cekim")
     _kapi.uygula(film, "KEYFRAME", kf_kayit, a.dry_run, a.kapi_atla, "cekim")
+    diyalog_kapisi(film, secili, a.dry_run, a.diyalog_atla)
     if a.katman == "kilit":
         _kapi.uygula(film, "RED TAKE", _kapi.red_secim_sorunu(log, {s["id"] for s in shots}),
                      a.dry_run, a.kapi_atla, "cekim kilit")
