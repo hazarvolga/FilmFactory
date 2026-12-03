@@ -259,3 +259,42 @@ def test_basla_gpu_adiminda_409_olursa_pilot_durdurulur(monkeypatch):
     assert mock_cap.call_count == 3
     geri_args = mock_cap.call_args_list[2].args[1]
     assert geri_args[0] == "olay" and geri_args[2] == "durdur"
+
+
+def test_kip_sec_yurutme_baslatmaz_ve_guncel_kipi_doner(monkeypatch):
+    from gui.backend.routes import pilot as pilot_route
+
+    yonetmen_durum = {
+        **SAMPLE_DURUM,
+        "omurga": {**SAMPLE_DURUM["omurga"], "kip": "yonetmen"},
+    }
+    mock_cap = AsyncMock(side_effect=[
+        (0, json.dumps(SAMPLE_DURUM["pilot"]), ""),
+        (0, json.dumps(yonetmen_durum), ""),
+    ])
+    mock_start = AsyncMock()
+    monkeypatch.setattr(pilot_route.runner, "run_capture", mock_cap)
+    monkeypatch.setattr(pilot_route.runner, "start_job", mock_start)
+    monkeypatch.setattr(pilot_route.runner, "list_jobs", list)
+
+    r = client.post(f"{BASE}/pilot/olay", json={"ad": "kip_sec", "veri": {"kip": "yonetmen"}})
+    assert r.status_code == 200
+    assert r.json()["omurga"]["kip"] == "yonetmen"
+    assert mock_start.call_count == 0
+    olay_args = mock_cap.call_args_list[0].args[1]
+    assert olay_args[0] == "olay" and olay_args[2] == "kip_sec"
+
+
+def test_kip_sec_gecersiz_kip_400(monkeypatch):
+    from gui.backend.routes import pilot as pilot_route
+
+    mock_cap = AsyncMock(return_value=(2, "", "HATA: geçersiz kip: hibrit\n"))
+    mock_start = AsyncMock()
+    monkeypatch.setattr(pilot_route.runner, "run_capture", mock_cap)
+    monkeypatch.setattr(pilot_route.runner, "start_job", mock_start)
+    monkeypatch.setattr(pilot_route.runner, "list_jobs", list)
+
+    r = client.post(f"{BASE}/pilot/olay", json={"ad": "kip_sec", "veri": {"kip": "hibrit"}})
+    assert r.status_code == 400
+    assert "geçersiz kip" in r.json()["detail"]
+    assert mock_start.call_count == 0

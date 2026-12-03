@@ -344,6 +344,50 @@ def test_geri_sar_gelecekteki_veya_bilinmeyen_adim_hata(monkeypatch, film):
     assert _pilot_kayit.oku(film) == _pilot_kayit.VARSAYILAN
 
 
+def test_kip_sec_otomatik_yonetmen_ve_gecersiz(film):
+    (film / "onaylar.json").write_text(
+        json.dumps({"kip": "otomatik", "hat_surumu": "2.9.0", "onaylar": {"storyboard": {"not": "ok"}}}),
+        encoding="utf-8",
+    )
+    onceki_pilot = _pilot_kayit.yaz(film, {**_pilot_kayit.VARSAYILAN, "durum": "duraklatildi", "adim": "sinopsis"})
+
+    sonuc = pilot.olay_isle(film, "kip_sec", {"kip": "yonetmen"})
+    assert sonuc == onceki_pilot
+    onaylar = json.loads((film / "onaylar.json").read_text(encoding="utf-8"))
+    assert onaylar["kip"] == "yonetmen"
+    assert onaylar["hat_surumu"] == "2.9.0"
+    assert onaylar["onaylar"]["storyboard"]["not"] == "ok"
+    assert _adim_durumu.karar_kipi(film) == "yonetmen"
+
+    pilot.olay_isle(film, "kip_sec", {"kip": "otomatik"})
+    assert _adim_durumu.karar_kipi(film) == "otomatik"
+
+    with pytest.raises(ValueError):
+        pilot.olay_isle(film, "kip_sec", {"kip": "hibrit"})
+    assert _adim_durumu.karar_kipi(film) == "otomatik"
+
+
+def test_sinopsis_karar_beklerken_geri_sar_sinopsisi_sifirlar(monkeypatch, film):
+    # siradaki temel olsa bile pilot karar_bekliyor/sinopsis iken geri_sar reddedilmez ve dosyalari sifirlar
+    SahteHat().bagla(monkeypatch)
+    (film / "02_senaryo" / "hikaye.json").write_text(
+        json.dumps({"sinopsis": {"durum": "taslak", "metin_ozet": "abc"}, "anlatim_tur": {"tur": "fikir"}}),
+        encoding="utf-8",
+    )
+    _pilot_kayit.yaz(
+        film,
+        {**_pilot_kayit.VARSAYILAN, "durum": "karar_bekliyor", "adim": "sinopsis", "karar": "sinopsis"},
+    )
+
+    k = pilot.olay_isle(film, "geri_sar", {"adim": "sinopsis"})
+    assert k["durum"] == "calisiyor"
+    assert k["karar"] is None
+    assert not (film / "02_senaryo" / "sinopsis.md").exists()
+    hikaye = json.loads((film / "02_senaryo" / "hikaye.json").read_text(encoding="utf-8"))
+    assert "sinopsis" not in hikaye
+    assert hikaye["anlatim_tur"]["tur"] == "fikir"
+
+
 # ---------------------------------------------------------------- uyarilar ve teslim
 
 def test_ayni_uyari_iki_kez_eklenmez(monkeypatch, film):

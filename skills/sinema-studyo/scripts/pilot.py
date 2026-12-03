@@ -104,8 +104,27 @@ def _etkin_omurga(omurga, kayit, sira):
     return omurga
 
 
+def _sinopsis_sifirla(film):
+    """Sinopsis yeniden uretilmek uzere sinopsis.md ve hikaye.json sinopsis kaydini sifirlar."""
+    sin_p = Path(film) / "02_senaryo" / "sinopsis.md"
+    if sin_p.exists():
+        sin_p.unlink()
+    js_p = Path(film) / "02_senaryo" / "hikaye.json"
+    if js_p.exists():
+        def _temizle(veri):
+            if not isinstance(veri, dict):
+                return {}
+            yeni = dict(veri)
+            yeni.pop("sinopsis", None)
+            return yeni
+
+        _ortak.json_guncelle(js_p, _temizle, varsayilan={})
+
+
 def _bekleyen_geri_sar_uygula(film, kayit, sira):
     hedef = kayit.get("bekleyen_geri_sar")
+    if hedef == "sinopsis":
+        _sinopsis_sifirla(film)
     yeni = _pilot_kayit.olay(kayit, "geri_sar", {"adim": hedef}, sira)
     yeni["bekleyen_geri_sar"] = None
     yeni["karar"] = None
@@ -153,16 +172,31 @@ def _karar_ver(film, kayit, veri, runner):
     return _pilot_kayit.yaz(film, yeni)
 
 
+def _kip_sec(film, kayit, veri):
+    kip = (veri or {}).get("kip")
+    if kip not in _adim_durumu.KARAR_KIPLERI:
+        raise ValueError(f"geçersiz kip: {kip} (otomatik veya yonetmen olmalı)")
+    _ortak.json_guncelle(
+        Path(film) / "onaylar.json",
+        lambda v: {**(v if isinstance(v, dict) else {}), "kip": kip},
+        varsayilan={},
+    )
+    return kayit
+
+
 def _geri_sar_olayi(film, kayit, veri, sira):
     hedef = (veri or {}).get("adim")
     if hedef not in sira:
         raise ValueError(f"bilinmeyen adim: {hedef}")
     omurga = _adim_durumu.hesapla(film, gecilmis=_gecilmis(kayit))
     siradaki = omurga.get("siradaki")
-    if siradaki in sira and sira.index(hedef) > sira.index(siradaki):
+    karar_adimi_ayni = kayit.get("durum") == "karar_bekliyor" and kayit.get("adim") == hedef
+    if not karar_adimi_ayni and siradaki in sira and sira.index(hedef) > sira.index(siradaki):
         raise ValueError(f"gelecekteki adıma geri sarılamaz: {hedef}")
     if (kayit.get("is") or {}).get("gpu"):
         return _pilot_kayit.yaz(film, {**copy.deepcopy(kayit), "bekleyen_geri_sar": hedef})
+    if hedef == "sinopsis":
+        _sinopsis_sifirla(film)
     yeni = _pilot_kayit.olay(kayit, "geri_sar", {"adim": hedef}, sira)
     yeni["karar"] = None
     yeni["son_hata"] = None
@@ -178,6 +212,8 @@ def olay_isle(film, ad, veri=None, calistir=None):
     kayit = _pilot_kayit.oku(film)
     sira = [a["id"] for a in _adim_durumu.tanim()["adimlar"]]
 
+    if ad == "kip_sec":
+        return _kip_sec(film, kayit, veri)
     if ad == "karar_ver":
         return _karar_ver(film, kayit, veri, runner)
     if ad == "geri_sar":
