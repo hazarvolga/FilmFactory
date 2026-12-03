@@ -180,3 +180,8 @@
 .hub-teslim-ozet__deger { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
 .hub-teslim-ozet__deger small { opacity: 0.55; }
 .hub-master-sorunlar { margin: 4px 0 0; padding-left: 18px; }
+
+/* Kurgu HUB */
+.hub-kurgu-kilit { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.hub-kurgu-kilit textarea { font: inherit; resize: vertical; background: transparent; color: inherit; border: 1px solid var(--line, rgba(255, 255, 255, 0.14)); border-radius: 6px; padding: 6px 8px; }
+.hub-anim-plan small { font-size: 10px; opacity: 0.7; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -70,7 +70,7 @@ Düzen (`HUB/SkorveSes.png`): sol "Müzik cue'ları" (satır: `tema || id`, sür
 - [ ] **Step 4: Run** testler + tam vitest + tsc. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(karar): Skor ve ses HUB ekrani (cue listesi, kanal seridi, mikser ozeti)`.
 
-### Task 3: Master HUB ekranı
+### Task 3: Master HUB ekranı (TAMAMLANDI 2026-12-03; master listesi solda, kalite kontrolü çıktısı kısa listeye çevrildi)
 
 **Files:**
 - Create: `src/karar/ekranlar/MasterHub.tsx`
@@ -89,7 +89,7 @@ Düzen (`HUB/Master.png`): orta: büyük önizleme oynatıcısı (seçili master
 - [ ] **Step 4: Run** testler + tam vitest + tsc. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(karar): Master HUB ekrani (onizleme, ayarlar, kalite kontrolu)`.
 
-### Task 4: Teslim HUB ekranı
+### Task 4: Teslim HUB ekranı (TAMAMLANDI 2026-12-03; Hazar onayıyla düzen: solda son kontroller, ortada maddeler, sağda teslim özeti; süs düğme yok)
 
 **Files:**
 - Create: `src/karar/ekranlar/TeslimHub.tsx`
@@ -108,7 +108,7 @@ Düzen (`HUB/Teslim.png`; spec §10/4): sol: "Onaylı master" kartı (`masters[0
 - [ ] **Step 4: Run** testler + tam vitest + tsc. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(karar): Teslim HUB ekrani (paket durumu, son kontroller)`.
 
-### Task 5: Bağlama, eski test uyarlaması, canlı doğrulama ve belge
+### Task 5: Bağlama, eski test uyarlaması, canlı doğrulama ve belge (TAMAMLANDI 2026-12-03; ek olarak Kurgu HUB ve üst şerit düzeltmesi)
 
 **Files:**
 - Modify: `src/karar/ProjeCalismaAlani.tsx` (`Animatik`, `Skor ve ses`, `Master`, `Teslim` dalları Hub çizer; `HUB_EKRANLARI` genişler), `src/karar/ProjeCalismaAlani.test.tsx`, gerekirse diğer eski testler, `docs/superpowers/plans/2026-12-03-karar-odasi-parite.md` ("HUB Plan 3 durumu"), `/Users/hazarvolgaekiz/dev/shared/FilmFactory/HANDOFF.md` (en üst, gitignored)

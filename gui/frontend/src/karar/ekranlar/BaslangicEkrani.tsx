@@ -27,6 +27,16 @@ const MAX_ANLATIM = 30000;
 const bolgeleriCoz = (metin: string) =>
   Array.from(new Set(metin.toUpperCase().split(/[,;\s]+/).filter(Boolean)));
 
+const BRIEF_ALAN_SAYISI = 5;
+
+/** Arka ucun "Brief eksik (n/5 satir)" cümlesini sade Türkçeye çevirir; arka uç metni değişmez. */
+export function briefEksikCumlesi(ham: string): string {
+  const eslesme = /\((\d+)\s*\/\s*(\d+)/.exec(ham);
+  if (!eslesme) return "Brief'te temel bilgiler eksik; çekimden önce doldurun.";
+  const eksik = Math.max(Number(eslesme[2] ?? BRIEF_ALAN_SAYISI) - Number(eslesme[1]), 1);
+  return `Brief'te ${eksik} temel bilgi eksik; çekimden önce doldurun.`;
+}
+
 function alanYaz(md: string, key: string, etiket: string, deger: string) {
   const satir = parseBrief(md).find((r) => r.key === key);
   if (satir) return serializeBrief(md, { [satir.index]: deger });
@@ -261,7 +271,7 @@ export function BaslangicEkrani({ slug, sekme, onSekme, onDegisti, onKirli, salt
           sekmeler={[
             ['temel', 'Temel Bilgiler', (
               <div className="card calisma-form">
-                {veri.brief_gate_error && <p className="muted">{veri.brief_gate_error}</p>}
+                {veri.brief_gate_error && <p className="muted">{briefEksikCumlesi(veri.brief_gate_error)}</p>}
                 {taslakSatiri}
                 {oneriUyari.length > 0 && <ul className="muted" role="status">{oneriUyari.map((u) => <li key={u}>{u}</li>)}</ul>}
                 {oneriBayat && !saltOkunur && (

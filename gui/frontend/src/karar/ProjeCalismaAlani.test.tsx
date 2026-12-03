@@ -28,8 +28,8 @@ vi.mock('./ekranlar/DailiesHub', () => ({
     <div data-testid="ekran-8">DailiesHub:{slug}{saltOkunur ? ':salt' : ''}</div>
   ),
 }));
-vi.mock('./ekranlar/KurguEkrani', () => ({
-  KurguEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-9">KurguEkrani:{slug}</div>,
+vi.mock('./ekranlar/KurguHub', () => ({
+  KurguHub: ({ slug }: { slug: string }) => <div data-testid="ekran-9">KurguHub:{slug}</div>,
 }));
 vi.mock('./ekranlar/SkorSesHub', () => ({
   SkorSesHub: ({ slug }: { slug: string }) => <div data-testid="ekran-10">SkorSesHub:{slug}</div>,
@@ -186,7 +186,7 @@ describe('ProjeCalismaAlani', () => {
     [4, 'Animatik', 'AnimatikHub:gece-treni'],
     [5, 'Çekim', 'CekimHub:gece-treni'],
     [6, 'Dailies', 'DailiesHub:gece-treni'],
-    [7, 'Kurgu', 'KurguEkrani:gece-treni'],
+    [7, 'Kurgu', 'KurguHub:gece-treni'],
     [8, 'Skor ve ses', 'SkorSesHub:gece-treni'],
     [9, 'Master', 'MasterHub:gece-treni'],
     [10, 'Teslim', 'TeslimHub:gece-treni'],

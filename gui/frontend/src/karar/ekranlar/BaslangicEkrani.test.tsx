@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BaslangicEkrani } from './BaslangicEkrani';
+import { BaslangicEkrani, briefEksikCumlesi } from './BaslangicEkrani';
 
 const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -166,5 +166,16 @@ describe('BaslangicEkrani · Tür seçimi (eski Studio gibi çipler)', () => {
     ekran(true);
     const grup = await screen.findByRole('group', { name: 'Tür' });
     expect(within(grup).getByRole('button', { name: 'Reklam' })).toBeDisabled();
+  });
+});
+
+describe('briefEksikCumlesi', () => {
+  it('arka ucun satır sayılı cümlesini kaç temel bilginin eksik olduğunu söyleyen sade cümleye çevirir', () => {
+    expect(briefEksikCumlesi('Brief eksik (1/5 satir); cekim oncesi doldurulmali.')).toBe("Brief'te 4 temel bilgi eksik; çekimden önce doldurun.");
+    expect(briefEksikCumlesi('Brief eksik (4/5 satir); cekim oncesi doldurulmali.')).toBe("Brief'te 1 temel bilgi eksik; çekimden önce doldurun.");
+  });
+
+  it('beklenmeyen biçimde genel sade cümle verir', () => {
+    expect(briefEksikCumlesi('baska bir sey')).toBe("Brief'te temel bilgiler eksik; çekimden önce doldurun.");
   });
 });

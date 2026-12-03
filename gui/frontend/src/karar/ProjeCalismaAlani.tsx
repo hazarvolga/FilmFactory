@@ -6,7 +6,7 @@ import { AnimatikHub } from './ekranlar/AnimatikHub';
 import { CekimHub } from './ekranlar/CekimHub';
 import { DailiesHub } from './ekranlar/DailiesHub';
 import { HikayeEkrani, type HikayeSekme } from './ekranlar/HikayeEkrani';
-import { KurguEkrani } from './ekranlar/KurguEkrani';
+import { KurguHub } from './ekranlar/KurguHub';
 import { MasterHub } from './ekranlar/MasterHub';
 import { SkorSesHub } from './ekranlar/SkorSesHub';
 import { StoryboardHub } from './ekranlar/StoryboardHub';
@@ -72,7 +72,7 @@ const ADIM_DURUM_ETIKET: Record<string, { etiket: string; sinif: string }> = {
 };
 
 /** Salt okunurluğu kendisi uygulayan HUB ekranları: dıştan fieldset kilidi okuma etkileşimini de kapatırdı. */
-const HUB_EKRANLARI: ReadonlySet<string> = new Set(['Storyboard', 'Animatik', 'Çekim', 'Dailies', 'Skor ve ses', 'Master', 'Teslim']);
+const HUB_EKRANLARI: ReadonlySet<string> = new Set(['Storyboard', 'Animatik', 'Çekim', 'Dailies', 'Kurgu', 'Skor ve ses', 'Master', 'Teslim']);
 
 /** Üretim ekranları ada göre bağlanır: numaralar şerit birleşince kayar (Look ve Kimlikler Hikâye'nin sekmeleri). */
 function ekranIcerigi(
@@ -93,7 +93,7 @@ function ekranIcerigi(
     case 'Dailies':
       return <DailiesHub slug={slug} onDegisti={onYenile} saltOkunur={saltOkunur} />;
     case 'Kurgu':
-      return <KurguEkrani slug={slug} onDegisti={onYenile} />;
+      return <KurguHub slug={slug} onDegisti={onYenile} saltOkunur={saltOkunur} />;
     case 'Skor ve ses':
       return <SkorSesHub slug={slug} onDegisti={onYenile} saltOkunur={saltOkunur} />;
     case 'Master':
