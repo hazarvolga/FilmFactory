@@ -4,7 +4,7 @@
 Her `*_sorunu` fonksiyonu sorun yoksa '' (veya bos liste), varsa Turkce gerekce doner; kendisi cikis yapmaz.
 Engelleme tek yerde: `uygula`; yalniz sert kapilar (`_kapi_kademe.SERT_KAPILAR`) durdurur, digerleri uyari basar. Onay kayitlari <film>/onaylar.json dosyasinda tutulur (yazan: onay.py).
 
-Sert kapilar yalniz `hat_surumu >= 2.4` olan filmlerde engeller (film_baslat.py yeni filmde yazar).
+`uygula` uzerinden giden sert kapilar yalniz `hat_surumu >= 2.4` olan filmlerde engeller (istisna: cekim_kuyrugu.kilit_keyframe_kontrol dogrudan cikis 3 verir, her yasta; `--zorla` gecer, yonetmen karari) (film_baslat.py yeni filmde yazar).
 Daha eski filmlerde ayni kontrol uyari basar ve devam eder: suren uretimler yarida kalmasin.
 """
 import datetime

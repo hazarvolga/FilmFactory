@@ -105,13 +105,14 @@ Sıra atlanmaz. Kısa işlerde sıkıştırılabilir ama brief + bölge kapısı
 **Kapılar kodla uygulanır (2.4.0, `scripts/_kapi.py`, kademe tablosu `scripts/_kapi_kademe.py`):** İki kademe vardır.
 **Sert** kapılar (`BELLEK`, `BOLGE`, `KEYFRAME KONTROL`, `KILIT KEYFRAME`, `TESLIM`) 2.4.0 ile `baslat` edilen filmde kapalıyken
 çıkış 3 ile durur. Diğer tüm kapılar **uyarıdır**: komut `(uyari: engel degil; yonetmen isterse sonra onaylar)` yazar ve
-devam eder; yönetmen kararını sonucu görüp sonra verir. Daha eski filmlerde sert kapılar da yalnız uyarır.
+devam eder; yönetmen kararını sonucu görüp sonra verir. Daha eski filmlerde `uygula` üzerinden giden sert kapılar da yalnız uyarır;
+**istisna:** kilit keyframe çözünürlük kapısı `uygula`ya girmez ve her yaştaki filmde durdurur.
 
 | Kapı | Kademe | Etkilediği komut | Nasıl açılır |
 |---|---|---|---|
 | Brief zorunlu alanları | uyarı | `cekim`, `motor` | brief.md alanlarını doldur |
 | Bölge/lisans (H3) | sert (ayrı durdurma) | `cekim`, `motor` | `shotlist.json → territory`; atlanamaz |
-| Keyframe kontrol (otomatik denetim "kontrol gerekli" dediği kareler) | sert | `cekim` (her kip) | kareyi `gorsel duzelt` ile düzelt ya da göz denetimi kaydet |
+| Keyframe kontrol (otomatik denetim "kontrol gerekli" dediği kareler) | sert | `cekim` (her kip) | kareyi `gorsel duzelt` ile düzelt, otomatik denetim yeniden geçsin (göz denetimi kaydı bu işareti kaldırmaz) |
 | Keyframe göz denetimi kaydı (eksik ya da bayat) | uyarı | `cekim`; `onay ver --kapi storyboard` | her kare için `onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok` |
 | Storyboard onayı | uyarı | `cekim`, `motor` | `storyboard tahta`, sonra `onay ver --kapi storyboard --not "<söz>"`; tahta değişirse onay bayatlar |
 | Niyet onayı | uyarı | `cekim`, `motor`, `onay ver --kapi storyboard` | her plan için `niyet yaz`, sonra `onay ver --kapi niyet --shot <id> --not "<söz>"`; kart değişirse onay bayatlar (2.6 filmleri) |
@@ -119,7 +120,7 @@ devam eder; yönetmen kararını sonucu görüp sonra verir. Daha eski filmlerde
 | Kesilemez an | uyarı | `kurgu` | işaretli an klibin içinde kalmalı: `niyet an <film> <id> --take <take> --kare N`, kurgu aralığını genişlet (2.6 filmleri) |
 | `RED` take seçimi | uyarı | `cekim --katman kilit`, `kurgu` | paftaya bak; kabul gerekçesini `take-log.csv → not` sütununa yaz veya yeniden çek |
 | MLX-Serve belleği | sert (`--kapi-atla` ile geçilemez) | `cekim` (gerçek çekim) | büyük modelleri boşalt (`config.h3_mlx_rss_gb_max`, 4 GB) |
-| Kilit keyframe çözünürlüğü (1000 px altı) | sert | kilit katmanı çekimi | daha yüksek çözünürlüklü keyframe kullan |
+| Kilit keyframe çözünürlüğü (1000 px altı) | sert (her film yaşında) | kilit katmanı çekimi | daha yüksek çözünürlüklü keyframe kullan; `--zorla` geçer, ama bu yönetmen kararıdır, ajan kendiliğinden kullanmaz |
 | Tema onayı | uyarı | `besteci uret` | `onay ver --kapi tema --tema A --not "<söz>"`; motif/akor değişirse bayatlar |
 | Rec.709 (master'da 10-bit) | kalite kontrolü | `bitir qc [--master]` → `FAIL`, çıkış 2 | `bitir upscale` veya `kurgu --surum master` ile yeniden yaz |
 | Teslim | sert | `arsiv paketle` | güncel `lisans`, kapalı inceleme notları, Rec.709 etiketli teslim dosyaları |
