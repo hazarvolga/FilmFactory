@@ -51,7 +51,7 @@ Düzen (`HUB/Animatik.png`): sol "Sekanslar" (planlar `scene` alanına göre gru
 - [ ] **Step 4: Run** testler + tam vitest + tsc. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(karar): Animatik HUB ekrani (sekans listesi, plan seridi, tempo ve sure)`.
 
-### Task 2: Skor ve ses HUB ekranı
+### Task 2: Skor ve ses HUB ekranı (TAMAMLANDI 2026-12-03)
 
 **Files:**
 - Create: `src/karar/ekranlar/SkorSesHub.tsx`
@@ -135,9 +135,9 @@ Düzen (`HUB/Teslim.png`; spec §10/4): sol: "Onaylı master" kartı (`masters[0
 
 ---
 
-## Ek (2026-12-03 gece): Skor ve ses icin dalga formu, fader, M/S (ONAY BEKLIYOR)
+## Ek (2026-12-03 gece): Skor ve ses icin dalga formu, fader, M/S (ONAYLANDI ve UYGULANDI 2026-12-03; dalga formu canvas yerine SVG)
 
-Hazar istedi: kanal seridi blok cizilmesin; dalga formu, fader ve M/S duzmelerinin arka uclari olussun ve kullanilsin. Bu ek Task 2'yi (SkorSesHub) degistirir; "suse kontrol yok" kurali bu uc kontrol icin istisnadir (artik gercek). **Hazar acik onay verene kadar kod yazilmaz.**
+Hazar istedi: kanal seridi blok cizilmesin; dalga formu, fader ve M/S duzmelerinin arka uclari olussun ve kullanilsin. Bu ek Task 2'yi (SkorSesHub) degistirir; "suse kontrol yok" kurali bu uc kontrol icin istisnadir (artik gercek). Hazar 2026-12-03'te onayladi.
 
 Kesif:
 - Dalga: `GET /projects/{slug}/music/cues/{cue_id}/waveform?file=<rel>` var (`compute_waveform`, `gui/backend/readers/production.py`, ffmpeg + RMS, onbellekli) ama cue'ya bagli.

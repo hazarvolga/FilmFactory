@@ -31,8 +31,8 @@ vi.mock('./ekranlar/DailiesHub', () => ({
 vi.mock('./ekranlar/KurguEkrani', () => ({
   KurguEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-9">KurguEkrani:{slug}</div>,
 }));
-vi.mock('./ekranlar/SkorSesEkrani', () => ({
-  SkorSesEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-10">SkorSesEkrani:{slug}</div>,
+vi.mock('./ekranlar/SkorSesHub', () => ({
+  SkorSesHub: ({ slug }: { slug: string }) => <div data-testid="ekran-10">SkorSesHub:{slug}</div>,
 }));
 vi.mock('./ekranlar/MasterEkrani', () => ({
   MasterEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-11">MasterEkrani:{slug}</div>,
@@ -187,7 +187,7 @@ describe('ProjeCalismaAlani', () => {
     [5, 'Çekim', 'CekimHub:gece-treni'],
     [6, 'Dailies', 'DailiesHub:gece-treni'],
     [7, 'Kurgu', 'KurguEkrani:gece-treni'],
-    [8, 'Skor ve ses', 'SkorSesEkrani:gece-treni'],
+    [8, 'Skor ve ses', 'SkorSesHub:gece-treni'],
     [9, 'Master', 'MasterEkrani:gece-treni'],
     [10, 'Teslim', 'TeslimEkrani:gece-treni'],
   ] as const)('Ekran %i (%s) doğru üretim ekranı bileşenini bağlar (Look ve Kimlikler Hikâye içinde)', (no, ad, beklenen) => {
