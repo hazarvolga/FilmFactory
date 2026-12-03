@@ -166,6 +166,18 @@ BUS_STEM = {"dialogue": "DX", "music": "MX", "effects": "FX", "foley": "FOL", "a
 BUS_DB = {"dialogue": 0, "foley": -1, "effects": -2, "ambience": -3, "music": -4}
 
 
+def bus_uygula(katmanlar, bus_durum):
+    """mix.json `bus_durum` kanal durumunu katmanlara uygular: sessiz kanal cikar, solo varsa yalniz solo kanallar kalir,
+    kanal seviyesi katman kazancina eklenir. Kayit yoksa liste aynen doner (eski mix.json ciktisi degismez)."""
+    if not bus_durum:
+        return katmanlar
+    def kanal(k):
+        return bus_durum.get(k.get("bus", "effects")) or {}
+    solo_var = any(d.get("solo") for d in bus_durum.values() if isinstance(d, dict))
+    kalan = [k for k in katmanlar if not kanal(k).get("mute") and (kanal(k).get("solo") or not solo_var)]
+    return [{**k, "gain_db": float(k.get("gain_db", 0)) + float(kanal(k)["gain_db"])} if kanal(k).get("gain_db") else k for k in kalan]
+
+
 def render_plan(film, plan_p, out_mix, stem_dir, carve=False, sub_mono=False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import _ortak
@@ -173,6 +185,9 @@ def render_plan(film, plan_p, out_mix, stem_dir, carve=False, sub_mono=False):
     kat = plan.get("katmanlar", [])
     if not kat:
         sys.exit("mix.json 'katmanlar' bos")
+    kat = bus_uygula(kat, plan.get("bus_durum"))
+    if not kat:
+        sys.exit("Tum kanallar sessiz: mikste duyulacak katman kalmadi")
     for k in kat:
         yol = os.path.join(film, str(k.get("file") or ""))
         if not k.get("file") or not os.path.isfile(yol):
