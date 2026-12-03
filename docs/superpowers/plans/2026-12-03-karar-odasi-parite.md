@@ -93,7 +93,7 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
 | 6.1 | Animatik derle / yeniden derle, animatiğe dön | `StoryboardView` | `/storyboard/animatic` | DOĞRULA |
-| 6.2 | Müzik sırası anahtarı (müzik önce/sonra) | `MuzikModuAnahtari` | `/muzik-modu` | EKSİK |
+| 6.2 | Müzik sırası anahtarı (müzik önce/sonra) | `MuzikModuAnahtari` | `/muzik-modu` | VAR |
 | 6.3 | Tempo haritası, maket (click track) | `BesteciView` | `/music/quick` vb. | DOĞRULA |
 
 ## Ekran 7 · Çekim (`CekimEkrani`) ← eski `CekimKuyrukView`, `RecoveryPanel`
@@ -234,7 +234,7 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 | K5.6 | Bitiş karesi, önceki planın devamı, asıl an işaretleyici | `EndFramePicker`, `ChainToggle`, `MomentMarker` | VAR (51766e1) |
 | K5.7 | Blender: 3B sahne kur/güncelle, kadrajlar, Blender ile çek (Eevee/Cycles, prova), Blender keyframe; kod canlı önizleme | `Blender*Button`, `KodCanliOnizleme` | VAR (51766e1) |
 | K5.8 | Plan sırası ←/→ ve geri al, uyarı grupları, Storyboard adımları kartı | `StoryboardView`, `StoryboardSteps`, `ApprovalPanel` | VAR (51766e1) |
-| K6.1 | Animatik: müzik sırası anahtarı, tempo haritası, maket | `MuzikModuAnahtari`, `MusicCueTools` | EKSİK |
+| K6.1 | Animatik: müzik sırası anahtarı, tempo haritası, maket | `MuzikModuAnahtari`, `MusicCueTools` | VAR |
 | K7.1 | Çekim: seed, öncelik, zorla, yalnız SEÇİLDİ, MLX otomatik kapat/aç, master hedefi, ölçülmemiş süre uyarısı | `CekimKuyrukView` | EKSİK |
 | K7.2 | Çekim: bulut çekim, kuyruk durma saati / hatada dur, MLX boşalt, bellek kartı, kapı rozetleri, video oynatıcı | `CekimKuyrukView`, `QueueTools`, `GatesPanel` | EKSİK |
 | K8.1 | Dailies: harici take yükle, klibi böl, take sil, kurtarma, ölçüm sütunları, Finder | `DailiesView`, `TakeSplitTools`, `RecoveryPanel` | EKSİK |

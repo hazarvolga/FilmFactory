@@ -72,9 +72,7 @@ describe('AnimatikEkrani', () => {
     );
     expect(screen.getByText('7.5 sn')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Kamera yakınlaştırma (Ken Burns)'), {
-      target: { value: '1.10' },
-    });
+    fireEvent.click(screen.getByRole('radio', { name: /1\.10 \(Belirgin\)/ }));
     fireEvent.change(screen.getByLabelText('Müzik dosyası (isteğe bağlı, proje içi yol)'), {
       target: { value: '06_ses/muzik/MX_tam.wav' },
     });

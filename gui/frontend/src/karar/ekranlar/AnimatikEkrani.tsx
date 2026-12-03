@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type JSX } from 'react';
 import { isGunluguneAboneOl, mediaUrl } from '../api';
+import { AnimatikMuzikKarti } from './AnimatikMuzikKarti';
 
 export interface EkranBilesenProps {
   slug: string;
@@ -26,6 +27,13 @@ interface StoryboardAnimatikVerisi {
   shots: AnimatikPlan[];
   animatics: AnimatikKayit[];
 }
+
+const ZOOM_SECENEKLERI = [
+  { deger: '1.00', ad: '1.00 (Sabit)' },
+  { deger: '1.04', ad: '1.04 (Hafif)' },
+  { deger: '1.06', ad: '1.06 (Standart)' },
+  { deger: '1.10', ad: '1.10 (Belirgin)' },
+] as const;
 
 async function istekJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, init);
@@ -221,17 +229,22 @@ export function AnimatikEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elem
             <label className="alan-etiket" htmlFor="animatik-zoom">
               Kamera yakınlaştırma (Ken Burns)
             </label>
-            <select
-              id="animatik-zoom"
-              className="giris"
-              value={zoom}
-              onChange={(e) => setZoom(e.target.value)}
-            >
-              <option value="1.00">1.00 (Sabit)</option>
-              <option value="1.04">1.04 (Hafif)</option>
-              <option value="1.06">1.06 (Standart)</option>
-              <option value="1.10">1.10 (Belirgin)</option>
-            </select>
+            <div className="secenek yan" role="radiogroup" id="animatik-zoom" aria-label="Kamera yakınlaştırma (Ken Burns)">
+              {ZOOM_SECENEKLERI.map((s) => (
+                <button
+                  key={s.deger}
+                  type="button"
+                  className="pick"
+                  role="radio"
+                  aria-checked={zoom === s.deger}
+                  onClick={() => setZoom(s.deger)}
+                >
+                  <div className="cap">
+                    <div className="name">{s.ad}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
           <div>
             <label className="alan-etiket" htmlFor="animatik-muzik">
@@ -261,6 +274,8 @@ export function AnimatikEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elem
           </div>
         </div>
       </div>
+
+      <AnimatikMuzikKarti slug={slug} onDegisti={onDegisti} />
 
       {planlar.length > 0 && (
         <div className="card tablo-kap">

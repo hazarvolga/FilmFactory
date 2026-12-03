@@ -1232,3 +1232,9 @@ dialog li {
 .calisma-okuma fieldset button:disabled {
   display: none;
 }
+
+/* Animatik: Brief'ten gelen müzik sırası anahtarı (eski AkisSayfa stili Karar Odası'nda yüklü değil) */
+.akis-muzik-modu { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); }
+.akis-muzik-modu legend { padding: 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.akis-muzik-secenek { display: flex; align-items: baseline; gap: 6px; font-size: 13px; flex: 1 1 260px; min-width: 0; }
+.secenek.yan { display: flex; flex-wrap: wrap; }
