@@ -1,0 +1,194 @@
+# Karar Odası ↔ Eski Studio İşlev Paritesi (Faz 0)
+
+**Tarih:** 2026-12-03 · **Dal:** `claude/karar-kuyrugu-yeni-on-yuz` · **Hazar'ın kabul kuralı:** yeni tasarımın tüm alt ekranları eski Studio'nun tüm işlevleriyle birebir çalışmadan `main`'e alınmaz.
+
+## Yöntem
+
+1. **Uç farkı:** Eski Studio (`gui/frontend/src`, `karar/` hariç) ile Karar Odası (`gui/frontend/src/karar`) kaynaklarındaki `/api/projects/{slug}/…` çağrıları çıkarıldı (`${base}/…` biçimi dahil). Eski: 138 uç, yeni: 78 uç.
+2. **Bileşen envanteri:** Eski 13 adımın kök bileşenlerinden (BriefView, StoryboardView, BesteciView, CekimKuyrukView, DailiesView, KurguView, SesMiksView, MasterTeslimView, AkisSayfa çekmece/kapı/omurga) başlayarak tüm alt bileşenler izlendi; düğme ve `aria-label` metinleri yeni ekranlarınkiyle karşılaştırıldı.
+3. **Durum kodları:**
+   - **EKSİK**: uç yeni tasarımda hiç çağrılmıyor → işlev kesin yok.
+   - **DOĞRULA**: uç yeni tasarımda var ama eski düğme/alt işlev farklı adla ya da kısmen olabilir → taşıma görevinde iki arayüz yan yana denenir.
+   - **TAŞINMAZ**: eski otopilota özgü altyapı; yeni tasarımda pilot (`/pilot`) karşılıyor.
+4. **Sınır:** Bu yöntem arka uca istek atmayan arayüz davranışlarını (sürükle-bırak, kısayol, filtre, uyarı metni) tam yakalamaz. Her ekranın taşıma görevi eski (5173 düzeni) ve yeni (5178) arayüzün yan yana gezilmesiyle başlar ve bu tabloya eksik satır ekler.
+
+Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, `fark.txt`.
+
+---
+
+## Ekran 1 · Başlangıç (`BaslangicEkrani`) ← eski `BriefView` (brief modu, `BriefForm`)
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 1.1 | "Brief'ten / anlatımdan Başlangıç alanlarını doldur" (taslak alanlar "Taslaktan" etiketli, dayanak gösterimi) | `BriefForm` | `POST /brief/draft` | EKSİK |
+| 1.2 | Senaryodan brief taslağı | `BriefForm` | `POST /brief/draft-from-script` | EKSİK |
+| 1.3 | Brief maddeleri: madde ekle / sil / sırala, özel madde adı-değeri, "Temel bilgileri kaydet", "Başlangıç'a kaydet" | `BriefForm` | `PUT /brief` | DOĞRULA |
+| 1.4 | Anlatım türü rozeti ve seçimi | `AnlatimTurRozet` | `/story/anlatim-tur` | DOĞRULA (Hikâye'de var) |
+| 1.5 | Bölge ve lisans alt sekmesi (territory, H3 lisans) | `BriefView` + kapılar | `PUT /brief` | DOĞRULA |
+
+## Ekran 2 · Hikâye (`HikayeEkrani`) ← eski `BriefView` hikâye bölümü (`story/*`)
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 2.1 | Bağlantı denetimi sekmesi (kimlik ↔ sahne) | `story/LinksTab` | `GET /story/baglanti` | EKSİK |
+| 2.2 | Kapsama haritası (script lining) kartı, "Haritayı kaydet" | `story/CoverageMapCard` | `/story/coverage-map` | EKSİK |
+| 2.3 | Plan hazırlığı ("Plan ve sahneleri oluştur (özetlemeden)", "Onayla ve yaz") | `story/PlanHazirlik` | `/story/hazirlik` | EKSİK |
+| 2.4 | Sahne zenginleştirme ("Tarifi zenginleştir") | `story/SahneZenginlestir` | `/story/sahne-zenginlestir` | EKSİK |
+| 2.5 | Senaryo içe aktarma ("Mevcut plandan içe aktar") | `story/ScenarioTab` | `…/senaryo/ice-aktar` | EKSİK |
+| 2.6 | Öneri terfisi: "Hepsini terfi et", "Seçilileri terfi et", "Toplu terfi" | `lib/promote` | `/story/promote-suggestions` | EKSİK |
+| 2.7 | Sinopsis: yaz / yeniden yaz (notla) / kısa özet üret / onayla, onay notu | `story/*` | `/story/sinopsis*` | DOĞRULA |
+| 2.8 | Senaryo sahne listesi: sahne sil, yeniden yazma notu, "Bu notla yeniden üret", senaryo onay notu | `story/ScenarioTab` | `/story/senaryo*` | DOĞRULA |
+| 2.9 | Hikâye halkaları (zincir durumu) görünümü | `BriefView` | `GET /story` | DOĞRULA |
+| 2.10 | Senaryodan ton & kurgu öner | `BriefView` | (Look DNA önerisi) | DOĞRULA |
+
+## Ekran 3 · Look (`LookEkrani`) ← eski `BriefView` mimari modu, `LookSekmeleri`, `ContinuityForm`
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 3.1 | "Tüm Look'u öner" zinciri (brief taslağı + süreklilik taslağı) | `onUcAdim/tumLookOner` | `/brief/draft-from-script`, `/continuity/draft` | EKSİK |
+| 3.2 | Look bölümleri sekmeleri, kurgu tarzı (özel), "Brief & Kurallardan öner" | `LookSekmeleri` | `/look-dna*` | DOĞRULA |
+| 3.3 | `continuity.json` ham metin düzenleyici | `ContinuityForm` | `PUT /continuity` | EKSİK |
+
+## Ekran 4 · Kimlikler (`KimliklerEkrani`) ← eski `cast/*` (`CastGallery`, `DrawerSources`, `RealismPanel`, `ObjectPlans`, `RuleCards`, `Blender3DPanel`)
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 4.1 | "Brief'ten öner" (karakter/mekân/nesne önerileri, kabul / sil / tümünü kabul et) | `CastGallery` | `POST /continuity/suggest` | EKSİK |
+| 4.2 | Süreklilik taslağı ("✨ AI ile Öner", önerilen tarif) | `ContinuitySuggest` | `/continuity/draft` | EKSİK |
+| 4.3 | Kayıtsız öğe önerileri döngüsü: süreklilik'e ekle / şimdilik yoksay | `lib/omurga`, `SurekliligeEkle` | `/kayitsiz-oneriler`, `/kayitsiz-oneriler/yok-say` | EKSİK |
+| 4.4 | Türkçe karşılıkları üret / Türkçe göster | `RuleCards`, `ContinuityForm` | `/cast/translate` | EKSİK |
+| 4.5 | Kart ekle / sil / düzenle (yeni kimlik, "Bu kaydı sil") | `CastGallery` | `/cast/:grup/:id` (PUT/DELETE) | EKSİK |
+| 4.6 | Kaynak çekmecesi: referans yükle, kaynak benimse, keyframe'den kaynak, "Seçili kaynaktan referans üret", aday gezinme | `DrawerSources` | `/cast/:grup/:id/upload`, `/adopt`, `/keyframes` | EKSİK |
+| 4.7 | Gerçekçilik paneli (nesne gerçek boy/malzeme), "Tarifi zenginleştir" | `RealismPanel` | `/cast/objects/:id/realism`, `/enrich` | EKSİK |
+| 4.8 | Nesne planları (hangi planda görünür) | `ObjectPlans` | `/cast/objects/:id/plans` | EKSİK |
+| 4.9 | 3D GLB: "3D .glb Üret", GLB yükle, 3D incele, "Blender'dan güncelle", 3D kilitli rozeti | `CastGallery` | `/cast/object-glb`, `/cast/upload-glb` | EKSİK |
+| 4.10 | Mekân ↔ nesne 3B kaynak bağlantısı (kaynak nesne + bölge) | `CastGallery` | `/cast/locations/:id/source-object` | EKSİK |
+| 4.11 | 3B set ve Poly Haven: Master Seti Kur, "Tüm mekânları kur", SVG kat planı, SVG + Blender, Poly Haven ara / indir | `Blender3DPanel` | `/locations/:id/blender-set`, `/scenes/:id/floorplan`, `/polyhaven/import` | EKSİK |
+| 4.12 | Karakter türü seçimi | `CharacterKind` | `/cast/characters/:id/kind` | DOĞRULA (uç yeni tarafta var) |
+| 4.13 | "Tüm önizlemeleri üret", önizleme kilitle / kilidi aç, "Kilitle: bu referans olsun" | `CastGallery` | `/cast/:grup/:id/preview|lock|unlock` | DOĞRULA |
+| 4.14 | Plan ↔ kimlik bağlantıları ("Planlara bağla") | `ContinuitySuggest` | `/shots/links` | EKSİK |
+
+## Ekran 5 · Storyboard (`StoryboardEkrani`) ← eski `StoryboardView` + plan çekmecesi (`PlanCekmecesi`, `PlanDuzenle`)
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 5.1 | Bölgesel düzelt (ilk/son kare, "Düzelt" / "Yüksek detay", yalnız seçili bölge) | `StoryboardView` | `/keyframes/regional-edit` | EKSİK |
+| 5.2 | Son kare (FLF2V) seç / üret | `EndFramePicker` | `/shots/:id/end-keyframe`, `/end-keyframe/generate` | EKSİK |
+| 5.3 | Zincir anahtarı (önceki plandan devam) | `ChainToggle` | `/shots/:id/chain` | EKSİK |
+| 5.4 | Asil an işaretleme ("Bu kare asil an", ±1 kare, oynat) | `MomentMarker` | `/shots/:id/intent/moment` | EKSİK |
+| 5.5 | Plan sırası değiştir (←/→) ve "Son sıra değişikliğini geri al" | `hooks/useShotOrder` | `/shots/order`, `/shots/order/undo` | EKSİK |
+| 5.6 | Plan motoru seçimi: AI (H3) / Blender / Kodla üret; Blender keyframe, "Plan 3B sahnesini kur", "Blender ile çek" (prova) | `ShotEngineControls`, `BlenderKeyframesButton`, `BlenderSceneButton` | `/shots/:id/blender-keyframes`, `/shots/:id/blender-scene` | EKSİK |
+| 5.7 | Kod canlı önizleme | `KodCanliOnizleme` | `/shots/:id/kod-onizleme` | EKSİK |
+| 5.8 | Plan ayrıntısı düzenleme: süre, karakter/mekân/nesne çipleri, kamera, yazı bindirmesi (kaydet/kaldır/üret), seed önerisi | `PlanDuzenle`, `ShotContinuityChips`, `ShotCameraControls` | `/shots/:id`, `/shots/:id/meta` | EKSİK (`/shots/:id` PUT) / DOĞRULA (`meta`) |
+| 5.9 | Tüm niyetleri onayla / niyet onayını geri al | `StoryboardView`, `OnayKutusu` | `/approvals/niyet/all`, `/approvals/:k` | EKSİK |
+| 5.10 | 3 maddelik göz kapısı (bakış yönü, anatomi, fizik) | `StoryboardView` | `/shots/:id/gate` | DOĞRULA |
+| 5.11 | Pafta oluştur / yeniden oluştur, taslak video önizle (4 adım), Finder'da göster, büyük pencerede aç | `StoryboardView` | `/storyboard/board`, `/storyboard/animatic` | DOĞRULA |
+| 5.12 | Uyarı grupları filtresi, onay & adımları göster | `StoryboardView` | — | DOĞRULA |
+| 5.13 | Plan çekmecesi: önceki/sonraki plan, "Çekim'de seç", eksik plan, kart yaz | `PlanCekmecesi` | `/storyboard` | DOĞRULA |
+
+## Ekran 6 · Animatik (`AnimatikEkrani`) ← eski `BesteciView` (animatik aşaması)
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 6.1 | Animatik derle / yeniden derle, animatiğe dön | `StoryboardView` | `/storyboard/animatic` | DOĞRULA |
+| 6.2 | Müzik sırası anahtarı (müzik önce/sonra) | `MuzikModuAnahtari` | `/muzik-modu` | EKSİK |
+| 6.3 | Tempo haritası, maket (click track) | `BesteciView` | `/music/quick` vb. | DOĞRULA |
+
+## Ekran 7 · Çekim (`CekimEkrani`) ← eski `CekimKuyrukView`, `RecoveryPanel`
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 7.1 | Bulut çekim (motor, plan, "Bulutla çek") | `CekimKuyrukView` | `/shoot/cloud` | EKSİK |
+| 7.2 | Kurtarma planı (hata sınıfı, deneme no, plan öner) | `RecoveryPanel` | `/kurtarma/plan` | EKSİK |
+| 7.3 | Süre bütçesi → onay → başlat, katman (taslak/orta/kilit), yalnız belirli planlar, gelişmiş ayarlar, öncelik | `CekimKuyrukView` | `/shoot/dry-run`, `/shoot/start` | DOĞRULA |
+| 7.4 | Gece kuyruğu: ekle, sil, bitenleri temizle, durma saati, DUR koy, kuyruğu başlat | `CekimKuyrukView` | `/api/queue/*` | DOĞRULA |
+| 7.5 | "MLX modellerini boşalt ve tekrar kontrol et", üretim kapıları | `CekimKuyrukView` | `/api/system/*` | DOĞRULA |
+| 7.6 | "Tüm kod planlarını üret" | `CekimKuyrukView` | `/kod/render` | DOĞRULA |
+
+## Ekran 8 · Dailies (`DailiesEkrani`) ← eski `DailiesView`, `TakeSplitTools`
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 8.1 | Harici take yükle (harici kaynak, plan) | `DailiesView` | `/dailies/upload-take` | EKSİK |
+| 8.2 | Uzun klibi sahnelere böl, partiler, "Seçilenleri plana ekle", "Kalanı kaldır" | `TakeSplitTools` | `/split-take`, `/split-batches*` | EKSİK |
+| 8.3 | Take sil | `DailiesView` | `DELETE /dailies/:take` | EKSİK |
+| 8.4 | Oy (SECILDI/YEDEK/RED), izledim, önerilenleri otomatik seç, RED'leri temizle, Finder, oynat | `DailiesView` | `/dailies/*/vote`, `/dailies/recommend`, `/dailies/purge-rejected` | DOĞRULA |
+
+## Ekran 9 · Kurgu (`KurguEkrani`) ← eski `KurguView`, `PickupPanel`
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 9.1 | Zaman çizelgesi düzenleme: klip sola/sağa, böl (S), sil (Del), geri al / ileri al, yakınlaştır, ses bloğu sil, gerekçe, "Kaydet ve kurguyu güncelle" | `KurguView` (timeline) | `PUT /edit` | DOĞRULA |
+| 9.2 | Kinetik: an havuzu, kinetik fragman, hareket analizi | `KurguView` | `/edit/kinetic` | DOĞRULA |
+| 9.3 | Kaba kurgu + EDL/FCPXML, Finder'da aç, oynat | `KurguView` | `/edit/rough` | DOĞRULA |
+| 9.4 | Pickup: ek çekim iste, kuyruğa ekle, yeniden çek onayı | `PickupPanel` | `/pickups*` | DOĞRULA |
+
+## Ekran 10 · Skor ve ses (`SkorSesEkrani`) ← eski `BesteciView` (skor), `SesMiksView`, `AudioTools`, `MusicCueTools`
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 10.1 | Cue düzenleme (başlangıç/bitiş saniyesi, cue kaydet) | `MusicCueTools`, `BesteciView` | `/music/cues/:id` | EKSİK |
+| 10.2 | Dalga formu | `BesteciView` | `/music/cues/:id/waveform` | EKSİK |
+| 10.3 | Repaint (aday, istem, onay) | `MusicCueTools` | `/music/cues/:id/repaint` | EKSİK |
+| 10.4 | Miks planı (JSON düzenle, planı kaydet) | `AudioTools` | `/audio/mix-plan` | EKSİK |
+| 10.5 | Seslendirme işleme (ortam, hedef LUFS, işle) | `AudioTools` | `/audio/treat` | EKSİK |
+| 10.6 | Aday üret / seç / dinle, QC ölçümlerini yenile, "Kilitle ve MX_tam birleştir" | `BesteciView` | `/music/cues/:id/generate|qc|select` | DOĞRULA |
+| 10.7 | Toplu VO üret, EBU R128 ölç, miks render, −14 LUFS master | `SesMiksView` | `/audio/tts`, `/audio/measure`, `/audio/mix/*` | DOĞRULA |
+
+## Ekran 11 · Master (`MasterEkrani`) ← eski `MasterTeslimView` (master), `MasterTools`, `InterpTools`
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 11.1 | Master araçları (seçili videoyu yükselt, conform ve export, export preset, onay) | `MasterTools` | `/master/:islem` | EKSİK |
+| 11.2 | Akıcılaştırma (kare ara-doldurma: motor, hedef kare hızı, video) | `InterpTools` | `/master/interp` | EKSİK |
+| 11.3 | Colab notebook'u Finder'da aç | `MasterTeslimView` | `/master/colab-reveal` | EKSİK |
+| 11.4 | Cam gibi master (take'lerden), 4K conform, QC (−14 LUFS), oynat, Finder | `MasterTeslimView` | `/master*` | DOĞRULA |
+
+## Ekran 12 · Teslim (`TeslimEkrani`) ← eski `MasterTeslimView` (lisans)
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| 12.1 | Lisans raporu oluştur / yenile, Finder'da göster | `MasterTeslimView` | `/license*` | DOĞRULA |
+| 12.2 | Altyazı üret | `MasterTeslimView` | `/subtitles*` | DOĞRULA |
+| 12.3 | Sosyal Merkez: hesapları getir, taslağı oluştur, planı doğrula (deneme), profiller | `MasterTeslimView` | `/api/sosyal/*` (`/api/sosyal/profiller` yeni tarafta yok) | EKSİK (profiller) / DOĞRULA |
+
+## Çerçeve (`KararOdasi`, üst çubuk) ← eski `AkisSayfa`, `FilmWorkspace`, `UstCubuk`
+
+| # | İşlev | Eski bileşen | Uç | Durum |
+|---|---|---|---|---|
+| Ç.1 | Canlı telemetri akışı (RAM/GPU bandı) | `UstCubuk`, `BusyBandi` | `/api/system/telemetry/stream` | EKSİK |
+| Ç.2 | Kilit 1 / Kilit 2 açma-kapama, yeniden onayla, onayı geri al | `KilitAcma`, `KilitKapat`, `OnayKutusu` | `/approvals/*` | DOĞRULA (pilot karar ekranları) |
+| Ç.3 | Omurga paneli: kalan adımlar, adım denetimi, önerilen düzeltme, "Karar ekranına git" | `OmurgaPaneli` | `/omurga/*` | DOĞRULA |
+| Ç.4 | Sekanslar görünümü | `SekanslarGorunumu` | `GET /story` | DOĞRULA |
+
+## TAŞINMAZ (yerini pilot aldı)
+
+`/oto`, `/oto/start`, `/oto/step`, `/oto/stop` (AutopilotBar), `/uretim-durum`, `/state`, `/durum/refresh`, `/adimlar`, `/kip`, `/kararlar/:id` (eski omurga istemcisi), `akisSayfa` sayfa verisi. Yeni tasarımda karşılıkları `GET /pilot`, `POST /pilot/olay` ve karar ekranlarıdır. Bir işlevi pilotun karşılamadığı görülürse ilgili ekran tablosuna satır olarak eklenir.
+
+---
+
+## Özet
+
+| Ekran | EKSİK | DOĞRULA |
+|---|---|---|
+| 1 Başlangıç | 2 | 3 |
+| 2 Hikâye | 6 | 4 |
+| 3 Look | 2 | 1 |
+| 4 Kimlikler | 12 | 2 |
+| 5 Storyboard | 9 (+1 kısmi) | 4 |
+| 6 Animatik | 1 | 2 |
+| 7 Çekim | 2 | 4 |
+| 8 Dailies | 3 | 1 |
+| 9 Kurgu | 0 | 4 |
+| 10 Skor ve ses | 5 | 2 |
+| 11 Master | 3 | 1 |
+| 12 Teslim | 1 | 2 |
+| Çerçeve | 1 | 3 |
+| **Toplam** | **47** | **33** |
+
+## Taşıma kuralları (Faz 1–10)
+
+- Sıra: Başlangıç → Hikâye → Look → Kimlikler → Storyboard → Animatik → Çekim → Dailies → Kurgu → Skor ve ses → Master → Teslim → Çerçeve.
+- Her ekran: önce eski/yeni yan yana gezinti (bu tabloya eksik satır eklenir) → her satır için kırmızı vitest → uygulama (eski bileşen mümkünse yeniden kullanılır; eski Studio davranışı değişmez) → yeşil → satır **VAR** olarak işaretlenir.
+- Ekran sonu: tam vitest + tsc + skill/backend pytest + ruff, 5178'de ekran görüntüsü, Hazar'a kısa rapor.
+- `main`'e alma ölçütü: tabloda EKSİK ve DOĞRULA satırı kalmaz, Hazar onaylar.
