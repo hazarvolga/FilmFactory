@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type JSX } from 'react';
 import { isGunluguneAboneOl } from '../api';
+import { CekimEskiKuyruk } from './CekimEskiKuyruk';
 
 export interface EkranBilesenProps {
   slug: string;
@@ -454,6 +455,7 @@ export function CekimEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
   const blenderSayisi = planlar.filter((p) => p.engine === 'blender').length;
 
   return (
+    <>
     <section className="studyo-bolum calisma-alani" aria-label="Çekim çalışma alanı">
       <div className="panel-baslik">
         <div>
@@ -853,5 +855,7 @@ export function CekimEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
         </div>
       )}
     </section>
+    <CekimEskiKuyruk slug={slug} onDegisti={onDegisti} />
+    </>
   );
 }

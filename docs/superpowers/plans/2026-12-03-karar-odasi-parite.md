@@ -100,7 +100,7 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 7.1 | Bulut çekim (motor, plan, "Bulutla çek") | `CekimKuyrukView` | `/shoot/cloud` | EKSİK |
+| 7.1 | Bulut çekim (motor, plan, "Bulutla çek") | `CekimKuyrukView` | `/shoot/cloud` | VAR |
 | 7.2 | Kurtarma planı (hata sınıfı, deneme no, plan öner) | `RecoveryPanel` | `/kurtarma/plan` | EKSİK |
 | 7.3 | Süre bütçesi → onay → başlat, katman (taslak/orta/kilit), yalnız belirli planlar, gelişmiş ayarlar, öncelik | `CekimKuyrukView` | `/shoot/dry-run`, `/shoot/start` | DOĞRULA |
 | 7.4 | Gece kuyruğu: ekle, sil, bitenleri temizle, durma saati, DUR koy, kuyruğu başlat | `CekimKuyrukView` | `/api/queue/*` | DOĞRULA |
@@ -235,8 +235,8 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 | K5.7 | Blender: 3B sahne kur/güncelle, kadrajlar, Blender ile çek (Eevee/Cycles, prova), Blender keyframe; kod canlı önizleme | `Blender*Button`, `KodCanliOnizleme` | VAR (51766e1) |
 | K5.8 | Plan sırası ←/→ ve geri al, uyarı grupları, Storyboard adımları kartı | `StoryboardView`, `StoryboardSteps`, `ApprovalPanel` | VAR (51766e1) |
 | K6.1 | Animatik: müzik sırası anahtarı, tempo haritası, maket | `MuzikModuAnahtari`, `MusicCueTools` | VAR |
-| K7.1 | Çekim: seed, öncelik, zorla, yalnız SEÇİLDİ, MLX otomatik kapat/aç, master hedefi, ölçülmemiş süre uyarısı | `CekimKuyrukView` | EKSİK |
-| K7.2 | Çekim: bulut çekim, kuyruk durma saati / hatada dur, MLX boşalt, bellek kartı, kapı rozetleri, video oynatıcı | `CekimKuyrukView`, `QueueTools`, `GatesPanel` | EKSİK |
+| K7.1 | Çekim: seed, öncelik, zorla, yalnız SEÇİLDİ, MLX otomatik kapat/aç, master hedefi, ölçülmemiş süre uyarısı | `CekimKuyrukView` | VAR (eski CekimKuyrukView aynen, CekimEskiKuyruk) |
+| K7.2 | Çekim: bulut çekim, kuyruk durma saati / hatada dur, MLX boşalt, bellek kartı, kapı rozetleri, video oynatıcı | `CekimKuyrukView`, `QueueTools`, `GatesPanel` | VAR (eski CekimKuyrukView aynen, CekimEskiKuyruk) |
 | K8.1 | Dailies: harici take yükle, klibi böl, take sil, kurtarma, ölçüm sütunları, Finder | `DailiesView`, `TakeSplitTools`, `RecoveryPanel` | EKSİK |
 | K9.1 | Kurgu: V2, A1–A4, giriş/çıkış karesi, giriş geçişi, kazanç, sessiz, kırpma tutamakları, geri/ileri al, yakınlaştır, kısayollar | `EditTimeline` | EKSİK |
 | K9.2 | Kurgu: brief kurgu önerisi, geçiş stratejisi, renk kilidi, motion graphic bindirme | `KurguView` | EKSİK |

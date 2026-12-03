@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CekimEkrani } from './CekimEkrani';
 
@@ -185,7 +185,7 @@ describe('CekimEkrani', () => {
     });
 
     // Gece kuyruğuna ekle
-    fireEvent.click(screen.getByRole('button', { name: 'Gece Kuyruğuna Ekle' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Çekim çalışma alanı' })).getByRole('button', { name: 'Gece Kuyruğuna Ekle' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/queue/items',
