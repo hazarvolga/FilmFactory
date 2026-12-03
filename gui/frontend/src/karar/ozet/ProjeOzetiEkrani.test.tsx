@@ -78,6 +78,16 @@ describe('ProjeOzetiEkrani', () => {
     expect(screen.getByText(/Çekim motoru yanıt vermedi/)).toBeInTheDocument();
   });
 
+  it("hata durumunda 'Hatayı aç' onKarariAc çağırır, karar beklerken 'Kararı aç' gösterilir", () => {
+    const { props, unmount } = cizer(veriYap({ durum: 'hata', son_hata: 'x' }), { onKarariAc: vi.fn() });
+    fireEvent.click(screen.getByRole('button', { name: 'Hatayı aç' }));
+    expect(props.onKarariAc).toHaveBeenCalledTimes(1);
+    unmount();
+    const { props: p2 } = cizer(veriYap({ durum: 'karar_bekliyor', karar: 'sinopsis', adim: 'sinopsis' }), { onKarariAc: vi.fn() });
+    fireEvent.click(screen.getByRole('button', { name: 'Kararı aç' }));
+    expect(p2.onKarariAc).toHaveBeenCalledTimes(1);
+  });
+
   it('pilot bitti durumunda Teslim satırı bitti rozeti alır', () => {
     const adimlar = Object.keys(EKRANLAR).map((no) => ({
       id: `a${no}`, ad: `Adım ${no}`, durum: 'gecti', ekran: Number(no),

@@ -53,6 +53,23 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+/** "N iş sırada" sayacının /api/queue ve /api/jobs okumaları, sıralı fetch sahtelerini tüketmesin. */
+function sayacSusturucu(asil: typeof fetch): typeof fetch {
+  return ((girdi, ayar) => {
+    const url = String(girdi);
+    if (url === '/api/queue') return Promise.resolve(jsonResponse({ items: [], pending_minutes: 0 }));
+    if (url === '/api/jobs') return Promise.resolve(jsonResponse({ jobs: [] }));
+    return asil(girdi, ayar);
+  }) as typeof fetch;
+}
+
+/** Film Proje özeti ile açılır; şeritteki sıradaki ekran düğmesi çalışma alanına geçirir. */
+function ozettenCik() {
+  const serit = screen.getByRole('navigation', { name: 'Ekranlar' });
+  const simdi = serit.querySelector('[aria-current="step"]') as HTMLElement;
+  fireEvent.click(simdi);
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -81,12 +98,13 @@ describe('KararOdasi', () => {
         }),
       )
       .mockResolvedValueOnce(jsonResponse(ornekYanit()));
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', sayacSusturucu(fetchMock));
 
     render(<KararOdasi slug={null} baslangicSayfa="projeler" />);
 
     expect(await screen.findByText('Gece Istasyonu')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Projeyi aç' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kararı aç' }));
 
     expect(
       await screen.findByPlaceholderText(
@@ -103,7 +121,7 @@ describe('KararOdasi', () => {
       .mockResolvedValueOnce(jsonResponse(ornekYanit()))
       .mockResolvedValueOnce(jsonResponse({ projects: [{ slug: 'gece-treni', title: 'Gece Treni' }] }))
       .mockResolvedValueOnce(jsonResponse(ornekYanit()));
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', sayacSusturucu(fetchMock));
 
     render(<KararOdasi slug={null} baslangicSayfa="projeler" />);
 
@@ -344,10 +362,11 @@ describe('KararOdasi', () => {
       }
       return Promise.resolve(jsonResponse(otoBosta));
     });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', sayacSusturucu(fetchMock));
 
     render(<KararOdasi slug="test-001" />);
 
+    fireEvent.click(await screen.findByRole('button', { name: "Başlangıç'ı aç" }));
     expect(await screen.findByLabelText('Amaç')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Otomatik pilotu başlat' })).not.toBeInTheDocument();
     // Engel üstteki durum satırında (bar-note) ve pasif "sonraki" düğmesinin yanında görünür; aşama başlığı yalnız ekran okuyucuya.
@@ -355,7 +374,9 @@ describe('KararOdasi', () => {
     expect(screen.getByText('Temel bilgiler: Brief en az 3 satır olmalı.')).toHaveClass('ekran-okuyucu');
     expect(screen.getAllByText(/Brief en az 3 satır olmalı/)).toHaveLength(3);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Yönetmen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Proje özeti' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Kararlar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yönetmen' }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -399,9 +420,11 @@ describe('KararOdasi', () => {
 
     render(<KararOdasi slug="test-001" />);
 
-    expect(await screen.findByRole('heading', { name: 'Hikâye' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Devam et' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Kararlar' }));
+    expect(await screen.findByRole('button', { name: 'Devam et' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Durdur' })).toBeInTheDocument();
+    ozettenCik();
+    expect(await screen.findByRole('heading', { name: 'Hikâye' })).toBeInTheDocument();
   });
 
   it('karar_bekliyor durumunda üst çubukta Pilotu durdur bulunur ve durdur olayı gönderir', async () => {
@@ -413,10 +436,11 @@ describe('KararOdasi', () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse(bekleyen))
       .mockResolvedValueOnce(jsonResponse(bosta));
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', sayacSusturucu(fetchMock));
 
     render(<KararOdasi slug="test-001" />);
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Kararlar' }));
     const durdurBtn = await screen.findByRole('button', { name: 'Pilotu durdur' });
     fireEvent.click(durdurBtn);
 
@@ -437,10 +461,11 @@ describe('KararOdasi', () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse(baslangic))
       .mockResolvedValueOnce(jsonResponse({ detail: 'Pilot bu film için zaten çalışıyor.' }, 409));
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', sayacSusturucu(fetchMock));
 
     render(<KararOdasi slug="test-001" />);
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Kararlar' }));
     expect(await screen.findByRole('button', { name: 'Yönetmen' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Yönetmen' }));
 
@@ -461,10 +486,11 @@ describe('KararOdasi', () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse(baslangic))
       .mockResolvedValueOnce(jsonResponse(sonrasi));
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', sayacSusturucu(fetchMock));
 
     render(<KararOdasi slug="test-001" />);
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Kararı aç' }));
     const notAlani = await screen.findByPlaceholderText(
       'Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.',
     );
@@ -533,7 +559,7 @@ describe('KararOdasi', () => {
       }
       return Promise.resolve(jsonResponse(aktif));
     });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', sayacSusturucu(fetchMock));
 
     render(<KararOdasi slug="test-001" />);
 
@@ -613,11 +639,12 @@ describe('KararOdasi', () => {
 
     render(<KararOdasi slug="test-001" />);
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Hatayı aç' }));
     expect(
-      await screen.findByText("Brief'teki 4 saatlik GPU bütçesi yetmiyor"),
+      await screen.findByRole('button', { name: 'Yeniden dene' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Yeniden dene' }),
+      screen.getByText("Brief'teki 4 saatlik GPU bütçesi yetmiyor"),
     ).toBeInTheDocument();
   });
 
@@ -636,6 +663,80 @@ describe('KararOdasi', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Yeniden dene' }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('KararOdasi: Proje özeti açılışı', () => {
+  function briefEksikYanit(): PilotYaniti {
+    return ornekYanit({
+      pilot: {
+        durum: 'bosta', adim: null, karar: null, sor: [], gecmis: [], uyarilar: [], teslim: null, son_hata: null,
+      },
+      omurga: {
+        adimlar: [{ id: 'temel', ad: 'Temel bilgiler', durum: 'bekliyor', ekran: 1, neden: 'Brief en az 3 satır olmalı.' }],
+        siradaki: 'temel',
+        kip: 'otomatik',
+      },
+    });
+  }
+
+  function briefApi(yanit: PilotYaniti) {
+    return vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.endsWith('/brief')) {
+        return Promise.resolve(jsonResponse({
+          slug: 'test-001', brief_md: '', anlatim: '', content_line_count: 0, territory: ['TR'],
+          h3_lisans_kabul: false, h3_gerekli: false, aspect: '16:9', fps: 24,
+        }));
+      }
+      if (url === '/api/queue') return Promise.resolve(jsonResponse({ items: [], pending_minutes: 0 }));
+      if (url === '/api/jobs') return Promise.resolve(jsonResponse({ jobs: [] }));
+      return Promise.resolve(jsonResponse(yanit));
+    });
+  }
+
+  it('film açılınca ilk ekran Proje özeti olur ve üç grup görünür', async () => {
+    vi.stubGlobal('fetch', briefApi(ornekYanit()));
+    render(<KararOdasi slug="test-001" />);
+    expect(await screen.findByText('Hazırlık')).toBeInTheDocument();
+    expect(screen.getByText('Prodüksiyon')).toBeInTheDocument();
+    expect(screen.getByText('Post ve teslim')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Proje özeti' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it("Başlangıç'ı aç ile Başlangıç ekranı açılır ve özet kapanır", async () => {
+    vi.stubGlobal('fetch', briefApi(briefEksikYanit()));
+    render(<KararOdasi slug="test-001" />);
+    fireEvent.click(await screen.findByRole('button', { name: "Başlangıç'ı aç" }));
+    expect(await screen.findByLabelText('Amaç')).toBeInTheDocument();
+    expect(screen.queryByText('Post ve teslim')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Proje özeti' })).not.toHaveAttribute('aria-current');
+  });
+
+  it("kirli çalışmada Proje özeti'ne geçişte onay sorulur", async () => {
+    vi.stubGlobal('fetch', briefApi(briefEksikYanit()));
+    const onay = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<KararOdasi slug="test-001" />);
+    fireEvent.click(await screen.findByRole('button', { name: "Başlangıç'ı aç" }));
+    const amac = await screen.findByLabelText('Amaç');
+    fireEvent.change(amac, { target: { value: 'Yeni amaç metni' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Proje özeti' }));
+    expect(onay).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('Amaç')).toBeInTheDocument();
+
+    onay.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Proje özeti' }));
+    expect(await screen.findByText('Post ve teslim')).toBeInTheDocument();
+  });
+
+  it("karar beklerken özetteki 'Kararı aç' özeti kapatıp kararı gösterir", async () => {
+    vi.stubGlobal('fetch', briefApi(ornekYanit()));
+    render(<KararOdasi slug="test-001" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kararı aç' }));
+    expect(
+      await screen.findByPlaceholderText('Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.'),
     ).toBeInTheDocument();
   });
 });

@@ -41,10 +41,12 @@ function OzetIcerik({
   veri,
   onEkranAc,
   onBaslangicAc,
+  onKarariAc,
 }: {
   veri: PilotYaniti;
   onEkranAc: (no: number) => void;
   onBaslangicAc: () => void;
+  onKarariAc?: () => void;
 }): JSX.Element {
   const { pilot, omurga, ekranlar } = veri;
   const gruplar = akisGruplari(omurga.adimlar, ekranlar);
@@ -58,6 +60,11 @@ function OzetIcerik({
         <Rozet durum={rozet.durum}>{rozet.metin}</Rozet>
         {pilot.durum === 'hata' && pilot.son_hata ? (
           <p role="alert" className="hub-ozet-hata">{pilot.son_hata}</p>
+        ) : null}
+        {pilot.durum === 'hata' && onKarariAc ? (
+          <button type="button" className="btn small" onClick={onKarariAc}>
+            Hatayı aç
+          </button>
         ) : null}
       </div>
       {briefEksik ? (
@@ -109,6 +116,11 @@ function OzetIcerik({
           ) : (
             <p className="hub-ozet-bos">Bekleyen karar yok.</p>
           )}
+          {pilot.durum === 'karar_bekliyor' && pilot.karar && onKarariAc ? (
+            <button type="button" className="btn small main" onClick={onKarariAc}>
+              Kararı aç
+            </button>
+          ) : null}
         </section>
         <section aria-label="İş kuyruğu özeti" className="hub-ozet-kart">
           <h3>İş kuyruğu</h3>
@@ -126,6 +138,7 @@ export function ProjeOzetiEkrani({
   onGonder,
   onEkranAc,
   onBaslangicAc,
+  onKarariAc,
   sekme,
   onSekme,
 }: {
@@ -135,6 +148,7 @@ export function ProjeOzetiEkrani({
   onGonder: (ad: OlayAdi, veri?: Record<string, unknown>) => Promise<boolean>;
   onEkranAc: (no: number) => void;
   onBaslangicAc: () => void;
+  onKarariAc?: () => void;
   sekme: OzetSekme;
   onSekme: (sekme: OzetSekme) => void;
 }): JSX.Element {
@@ -156,7 +170,7 @@ export function ProjeOzetiEkrani({
         ))}
       </div>
       <div role="tabpanel">
-        {sekme === 'ozet' && <OzetIcerik veri={veri} onEkranAc={onEkranAc} onBaslangicAc={onBaslangicAc} />}
+        {sekme === 'ozet' && <OzetIcerik veri={veri} onEkranAc={onEkranAc} onBaslangicAc={onBaslangicAc} onKarariAc={onKarariAc} />}
         {sekme === 'kararlar' && <KararlarSekmesi veri={veri} gonderiliyor={gonderiliyor} onGonder={onGonder} />}
         {sekme === 'is-kuyrugu' && <IsKuyruguSekmesi />}
       </div>

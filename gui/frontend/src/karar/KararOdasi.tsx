@@ -1,7 +1,6 @@
 import { useEffect, useState, type JSX } from 'react';
 import { type KararKipi, type OlayAdi, type PilotDurum } from './api';
 import { durumSatiri, ekranOzeti } from './ekranlar';
-import { EkranSeridi } from './EkranSeridi';
 import { GecmisEkran } from './GecmisEkran';
 import { HataEkrani } from './HataEkrani';
 import { kararBileseni } from './kararlar';
@@ -11,15 +10,16 @@ import { SecimKarari, type SecimKararTuru } from './kararlar/SecimKarari';
 import { SinopsisKarari } from './kararlar/SinopsisKarari';
 import { KurulumEkrani } from './KurulumEkrani';
 import { PanoEkrani } from './PanoEkrani';
-import { PilotKontrolu } from './PilotKontrolu';
 import { ProjeCalismaAlani } from './ProjeCalismaAlani';
 import { ProjelerEkrani } from './ProjelerEkrani';
 import { SakinDurum } from './SakinDurum';
 import { usePilot } from './usePilot';
-import { TelemetriBandi } from './TelemetriBandi';
-import { UyariCekmecesi } from './UyariCekmecesi';
+import { HubUstSerit } from './hub/HubUstSerit';
+import { useIsSayaci } from './hub/useIsSayaci';
+import { UstGezinme, type StudyoSayfa } from './hub/UstGezinme';
+import { ProjeOzetiEkrani, type OzetSekme } from './ozet/ProjeOzetiEkrani';
 
-export type StudyoSayfa = 'pano' | 'projeler' | 'kurulum';
+export type { StudyoSayfa };
 
 function baslangicSayfasiOku(): StudyoSayfa {
   if (typeof window === 'undefined') return 'projeler';
@@ -45,41 +45,6 @@ function gecisli(fn: () => void): void {
   }
 }
 
-function UstGezinme({
-  aktifSayfa,
-  filmAcik,
-  onSayfaSec,
-}: {
-  aktifSayfa: StudyoSayfa;
-  filmAcik: boolean;
-  onSayfaSec: (sayfa: StudyoSayfa) => void;
-}): JSX.Element {
-  const sekmeler: { id: StudyoSayfa; etiket: string }[] = [
-    { id: 'pano', etiket: 'Pano' },
-    { id: 'projeler', etiket: 'Projeler' },
-    { id: 'kurulum', etiket: 'Kurulum' },
-  ];
-  return (
-    <nav className="ust-gezinme" aria-label="Ana gezinme">
-      {sekmeler.map((s) => {
-        const aktif = !filmAcik && aktifSayfa === s.id;
-        return (
-          <button
-            key={s.id}
-            type="button"
-            className={`nav-sekme${aktif ? ' aktif' : ''}`}
-            aria-current={aktif ? 'page' : undefined}
-            onClick={() => onSayfaSec(s.id)}
-          >
-            {s.etiket}
-          </button>
-        );
-      })}
-    </nav>
-  );
-}
-
-
 function KararOdasiIcerik({
   slug,
   aktifSayfa,
@@ -94,6 +59,8 @@ function KararOdasiIcerik({
   const [calismaEkrani, setCalismaEkrani] = useState<number | null>(null);
   const [gecmisDuzenleniyor, setGecmisDuzenleniyor] = useState(false);
   const [calismaKirli, setCalismaKirli] = useState(false);
+  const [ozetSekme, setOzetSekme] = useState<OzetSekme | null>('ozet');
+  const isSayisi = useIsSayaci();
 
   const ayrilabilir = () => !calismaKirli || window.confirm('Kaydedilmemiş çalışma olabilir. Bu aşamadan ayrılmak istiyor musunuz?');
 
@@ -102,6 +69,7 @@ function KararOdasiIcerik({
     setCalismaEkrani(null);
     setGecmisDuzenleniyor(false);
     setCalismaKirli(false);
+    setOzetSekme('ozet');
   }, [slug]);
 
   const pilot = veri?.pilot;
@@ -117,6 +85,11 @@ function KararOdasiIcerik({
     omurga?.adimlar.find((a) => a.id === aktifAdimId) ?? undefined;
 
   const ekranSec = (no: number) => {
+    if (ozetSekme !== null) {
+      const ayniEkran = no === (gozdeki ?? calismaEkrani ?? simdikiEkran) && gozdeki === null;
+      setOzetSekme(null);
+      if (ayniEkran) return;
+    }
     const elleCalisma =
       pilot?.durum === 'bosta' ||
       (pilot?.durum === 'duraklatildi' && gozdeki === null);
@@ -142,23 +115,34 @@ function KararOdasiIcerik({
     });
   };
 
-  const pilotOlay = (ad: OlayAdi) => {
+  const pilotOlay = (ad: OlayAdi): Promise<boolean> => {
     if (ad === 'basla' || ad === 'devam' || ad === 'durdur') {
-      if (!ayrilabilir()) return;
-      void gonder(ad).then((gecti) => {
+      if (!ayrilabilir()) return Promise.resolve(false);
+      return gonder(ad).then((gecti) => {
         if (gecti) gecisli(() => {
           setGozdeki(null);
           setCalismaEkrani(null);
           setGecmisDuzenleniyor(false);
           setCalismaKirli(false);
         });
+        return gecti;
       });
-      return;
     }
-    void gonder(ad);
+    return gonder(ad);
   };
 
-  const pilotaDon = () => pilotOlay('devam');
+  const ozetGonder = (ad: OlayAdi, veriYuku?: Record<string, unknown>): Promise<boolean> =>
+    veriYuku ? gonder(ad, veriYuku) : pilotOlay(ad);
+
+  const ozetAc = (sekme: OzetSekme = 'ozet') => {
+    if (!ayrilabilir()) return;
+    setCalismaKirli(false);
+    setOzetSekme(sekme);
+  };
+
+  const baslangicNo = ekranlar.find((e) => e.ad === 'Başlangıç')?.no ?? 1;
+
+  const pilotaDon = () => void pilotOlay('devam');
 
   const degistir = (ilkAdim: string) => {
     void gonder('geri_sar', { adim: ilkAdim }).then((gecti) => {
@@ -188,6 +172,22 @@ function KararOdasiIcerik({
         );
       }
       return <SakinDurum baslik="Proje durumu okunuyor" alt={slug} />;
+    }
+
+    if (ozetSekme !== null) {
+      return (
+        <ProjeOzetiEkrani
+          slug={slug}
+          veri={veri}
+          gonderiliyor={gonderiliyor}
+          onGonder={ozetGonder}
+          onEkranAc={ekranSec}
+          onBaslangicAc={() => ekranSec(baslangicNo)}
+          onKarariAc={() => setOzetSekme(null)}
+          sekme={ozetSekme}
+          onSekme={setOzetSekme}
+        />
+      );
     }
 
     if (gozdeki !== null) {
@@ -360,61 +360,31 @@ function KararOdasiIcerik({
 
   return (
     <>
-      <header>
-        <div className="wrap">
-          <div className="top">
-            <div className="l">
-              <UstGezinme
-                aktifSayfa={aktifSayfa}
-                filmAcik
-                onSayfaSec={(hedef) => { if (ayrilabilir()) onSayfaSec(hedef); }}
-              />
-              <span className="ayrac" aria-hidden="true">/</span>
-              <strong>{slug}</strong>
-            </div>
-            <TelemetriBandi />
-            {pilot && omurga && (
-              <div className="row">
-                <PilotKontrolu
-                  kip={omurga.kip}
-                  durum={pilot.durum}
-                  gonderiliyor={gonderiliyor}
-                  onKipDegistir={(yeniKip) =>
-                    void gonder('kip_sec', { kip: yeniKip })
-                  }
-                  onOlay={pilotOlay}
-                />
-                <UyariCekmecesi
-                  uyarilar={pilot.uyarilar}
-                  gecmis={pilot.gecmis}
-                />
-              </div>
-            )}
-          </div>
-          {veri && (
-            <>
-              <EkranSeridi
-                ekranlar={ekranlar}
-                gozdeki={gozdeki ?? calismaEkrani}
-                serbestGezinme={
-                  (pilot?.durum === 'bosta' || pilot?.durum === 'duraklatildi') &&
-                  gozdeki === null
-                }
-                onSec={ekranSec}
-              />
-              <div className="bar-note">
-                {durumSatiri(
-                  omurga!.adimlar,
-                  veri.ekranlar,
-                  aktifAdimId,
-                  gozdeki,
-                )}
-                {gozdeki === null && pilot?.durum === 'duraklatildi' && ' · Pilot duraklatıldı'}
-              </div>
-            </>
-          )}
-        </div>
-      </header>
+      <HubUstSerit
+        slug={slug}
+        aktifSayfa={aktifSayfa}
+        ozetAcik={ozetSekme !== null}
+        ekranlar={ekranlar}
+        gozdeki={gozdeki ?? calismaEkrani}
+        serbestGezinme={
+          (pilot?.durum === 'bosta' || pilot?.durum === 'duraklatildi') && gozdeki === null
+        }
+        pilotDurum={pilot?.durum ?? null}
+        isSayisi={isSayisi}
+        durumNotu={
+          veri
+            ? `${durumSatiri(omurga!.adimlar, veri.ekranlar, aktifAdimId, gozdeki)}${
+                gozdeki === null && pilot?.durum === 'duraklatildi' ? ' · Pilot duraklatıldı' : ''
+              }`
+            : undefined
+        }
+        onSayfaSec={(hedef) => {
+          if (ayrilabilir()) onSayfaSec(hedef);
+        }}
+        onOzetAc={() => ozetAc()}
+        onEkranSec={ekranSec}
+        onIsKuyrugu={() => ozetAc('is-kuyrugu')}
+      />
       <main>
         <div className="wrap">
           <div id="stage" aria-live="polite">

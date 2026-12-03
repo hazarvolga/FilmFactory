@@ -73,3 +73,13 @@
 @media (max-width: 900px) {
   .hub-ozet-akis, .hub-ozet-kartlar { grid-template-columns: 1fr; }
 }
+
+/* Üst şerit */
+.hub-baslik { font-weight: 600; letter-spacing: 0.02em; margin-right: 10px; }
+.hub-serit { display: flex; align-items: stretch; gap: 10px; }
+.hub-serit .bar { flex: 1; min-width: 0; }
+.hub-ozet-dugme {
+  background: none; border: 1px solid var(--line, rgba(255, 255, 255, 0.12)); color: inherit; border-radius: 8px;
+  padding: 0 14px; cursor: pointer; white-space: nowrap;
+}
+.hub-ozet-dugme.on { border-color: var(--accent, #e8a13a); color: var(--accent, #e8a13a); }
