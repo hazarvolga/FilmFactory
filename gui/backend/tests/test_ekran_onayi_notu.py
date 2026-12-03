@@ -124,9 +124,26 @@ def test_pilot_karar_ver_diger_kararlara_not_eklemez(monkeypatch):
     assert "not" not in veri
 
 
-def test_pilot_look_oneri_notsuz_kilit_notunu_da_doldurur(monkeypatch):
+def test_pilot_look_oneri_notsuz_kilit_notunu_da_doldurur():
     from gui.backend.routes import pilot as pilot_route
     girdi = {"karar": "look_oneri", "kilit_notu": " "}
     assert pilot_route._ekran_karar_verisi("karar_ver", girdi) == {"karar": "look_oneri", "kilit_notu": VARSAYILAN, "not": VARSAYILAN}
     assert girdi == {"karar": "look_oneri", "kilit_notu": " "}  # girdi degismez
-    assert ORDER_FILM
+
+
+def test_oto_step_notsuz_onay_ekran_notu_almaz(monkeypatch):
+    """MCP `oto_adim` /oto/step uzerinden gelir: bos notla onay komuta not eklemez (CLI reddeder), varsayilan not girmez."""
+    from gui.backend.routes import oto as oto_route
+    argvler = []
+
+    async def sahte(_cmd, argv, **_kw):
+        argvler.append(list(argv))
+        return type("J", (), {"job_id": "j1"})()
+
+    monkeypatch.setattr(oto_route.runner, "start_job", sahte)
+    monkeypatch.setattr(oto_route, "brief_autofill", lambda _s: [])
+    r = client.post(f"/api/projects/{ORDER_FILM}/oto/step", json={"onayla": True, "not_": ""})
+    assert r.status_code == 200, r.text
+    assert "--onayla" in argvler[0]
+    assert "--not" not in argvler[0]
+    assert VARSAYILAN not in " ".join(argvler[0])

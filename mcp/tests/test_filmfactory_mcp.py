@@ -420,10 +420,9 @@ def test_plan_ayarla_gecis_gonderir(monkeypatch: pytest.MonkeyPatch):
     assert calls[0]["json_body"] == {"gecis": "kesme"}
 
 
-def test_oto_adim_onayla_notsuz_reddedilir(monkeypatch: pytest.MonkeyPatch):
-    # MCP yolu ekran varsayilanindan etkilenmez: arac not UYDURMAZ, bos not oldugu gibi gider (sunucu/CLI reddeder).
+def test_oto_adim_onayla_notsuz_notu_oldugu_gibi_iletir(monkeypatch: pytest.MonkeyPatch):
+    # Arac not UYDURMAZ: bos not oldugu gibi gider; reddi sunucu/CLI yapar (bkz. gui test_oto_step_notsuz_onay_ekran_notu_almaz).
     mod = _load_mod()
     calls = _kayitli_api(mod, monkeypatch)
     mod.oto_adim("film-x", onayla=True)
     assert calls[0]["json_body"] == {"onayla": True, "not_": ""}
-    assert "Ekrandan onaylandı" not in str(calls[0]["json_body"])
