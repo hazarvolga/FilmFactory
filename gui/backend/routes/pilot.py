@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -21,6 +22,7 @@ from ..guards import (
 from ..runner import runner
 from ..telemetry import collect_telemetry
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["pilot"])
 
 OlayAdi = Literal["basla", "duraklat", "devam", "durdur", "geri_sar", "karar_ver"]
@@ -102,6 +104,7 @@ async def post_pilot_olay(slug: str, body: PilotOlayRequest) -> dict[str, Any]:
 
     if body.ad in YURUT_OLAYLARI and aktif is None:
         siradaki = (guncel.get("omurga") or {}).get("siradaki")
+        gpu_gerekli = siradaki in GPU_ADIMLARI
 
         async def _pre_start() -> None:
             await asyncio.to_thread(unload_mlx_and_wait)
@@ -112,15 +115,23 @@ async def post_pilot_olay(slug: str, body: PilotOlayRequest) -> dict[str, Any]:
         async def _on_done(_code: int) -> None:
             await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
 
-        await runner.start_job(
-            "pilot",
-            ["yurut", film_arg(slug), "--json"],
-            label=f"Pilot: {slug}",
-            slug=slug,
-            is_gpu=True,
-            on_finish=_on_done,
-            pre_start=_pre_start if siradaki in GPU_ADIMLARI else None,
-            wait_timeout_s=35.0,
-        )
+        try:
+            await runner.start_job(
+                "pilot",
+                ["yurut", film_arg(slug), "--json"],
+                label=f"Pilot: {slug}",
+                slug=slug,
+                is_gpu=gpu_gerekli,
+                on_finish=_on_done,
+                pre_start=_pre_start if gpu_gerekli else None,
+                wait_timeout_s=35.0,
+            )
+        except BaseException:
+            geri_olay = "durdur" if body.ad == "basla" else "duraklat"
+            try:
+                await runner.run_capture("pilot", ["olay", film_arg(slug), geri_olay, "--json"], timeout=15.0)
+            except (HTTPException, OSError, RuntimeError) as exc:
+                logger.warning("Pilot geri alma olayi basarisiz (%s, %s): %s", slug, geri_olay, exc)
+            raise
 
     return guncel

@@ -297,7 +297,7 @@ def yurut(film, calistir=None, en_fazla=200):
 
         if tur == "oto_karar":
             kayit = _oto_karar_adimi(film, kayit, adim, ad_metin, runner)
-            if kayit is None:
+            if kayit is None or kayit.get("durum") in ("duraklatildi", "bosta"):
                 return durum(film)
         else:
             sonuc, kayit = _calistir_adimi(film, kayit, adim, ad_metin, sira, runner)

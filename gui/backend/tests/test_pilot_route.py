@@ -3,6 +3,7 @@ import asyncio
 import json
 from unittest.mock import AsyncMock
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from gui.backend.app import app
@@ -126,7 +127,8 @@ def test_karar_ver_arkaplan_yurutmeyi_baslatir(monkeypatch):
     assert mock_start.call_count == 1
     assert mock_start.call_args.args[0] == "pilot"
     assert mock_start.call_args.args[1][0] == "yurut"
-    assert mock_start.call_args.kwargs["is_gpu"] is True
+    assert mock_start.call_args.kwargs["is_gpu"] is False
+    assert mock_start.call_args.kwargs["pre_start"] is None
 
 
 def test_duraklat_arkaplan_yurutme_baslatmaz(monkeypatch):
@@ -177,8 +179,83 @@ def test_cekim_adiminda_pre_start_ram_kontrolu_baglanir(monkeypatch):
 
     r = client.post(f"{BASE}/pilot/olay", json={"ad": "basla"})
     assert r.status_code == 200
+    assert mock_start.call_args.kwargs["is_gpu"] is True
     pre_start = mock_start.call_args.kwargs["pre_start"]
     assert pre_start is not None
     asyncio.run(pre_start())
     assert unloaded == [True]
     assert ram_checked == [True]
+
+
+def test_duraklat_sonrasi_devam_gpu_disi_adimda_gpu_kilidi_istemez(monkeypatch):
+    from gui.backend.routes import pilot as pilot_route
+
+    guncel = {
+        **SAMPLE_DURUM,
+        "pilot": {**SAMPLE_DURUM["pilot"], "durum": "calisiyor"},
+        "omurga": {"adimlar": [], "siradaki": "sinopsis", "kip": "otomatik"},
+    }
+    mock_cap = AsyncMock(side_effect=[
+        (0, json.dumps(guncel["pilot"]), ""),
+        (0, json.dumps(guncel), ""),
+    ])
+    mock_start = AsyncMock(return_value=_fake_job())
+    monkeypatch.setattr(pilot_route.runner, "run_capture", mock_cap)
+    monkeypatch.setattr(pilot_route.runner, "start_job", mock_start)
+    monkeypatch.setattr(pilot_route.runner, "list_jobs", list)
+
+    r = client.post(f"{BASE}/pilot/olay", json={"ad": "devam"})
+    assert r.status_code == 200
+    assert mock_start.call_count == 1
+    assert mock_start.call_args.kwargs["is_gpu"] is False
+    assert mock_start.call_args.kwargs["pre_start"] is None
+
+
+def test_devam_gpu_adiminda_409_olursa_pilot_calisiyor_takili_kalmaz(monkeypatch):
+    from gui.backend.routes import pilot as pilot_route
+
+    cekim_durum = {
+        **SAMPLE_DURUM,
+        "pilot": {**SAMPLE_DURUM["pilot"], "durum": "calisiyor"},
+        "omurga": {"adimlar": [], "siradaki": "cekim", "kip": "otomatik"},
+    }
+    mock_cap = AsyncMock(side_effect=[
+        (0, json.dumps(cekim_durum["pilot"]), ""),
+        (0, json.dumps(cekim_durum), ""),
+        (0, json.dumps({**cekim_durum["pilot"], "durum": "duraklatildi"}), ""),
+    ])
+    mock_start = AsyncMock(side_effect=HTTPException(status_code=409, detail="GPU mesgul"))
+    monkeypatch.setattr(pilot_route.runner, "run_capture", mock_cap)
+    monkeypatch.setattr(pilot_route.runner, "start_job", mock_start)
+    monkeypatch.setattr(pilot_route.runner, "list_jobs", list)
+
+    r = client.post(f"{BASE}/pilot/olay", json={"ad": "devam"})
+    assert r.status_code == 409
+    assert mock_cap.call_count == 3
+    geri_args = mock_cap.call_args_list[2].args[1]
+    assert geri_args[0] == "olay" and geri_args[2] == "duraklat"
+
+
+def test_basla_gpu_adiminda_409_olursa_pilot_durdurulur(monkeypatch):
+    from gui.backend.routes import pilot as pilot_route
+
+    cekim_durum = {
+        **SAMPLE_DURUM,
+        "pilot": {**SAMPLE_DURUM["pilot"], "durum": "calisiyor"},
+        "omurga": {"adimlar": [], "siradaki": "cekim", "kip": "otomatik"},
+    }
+    mock_cap = AsyncMock(side_effect=[
+        (0, json.dumps(cekim_durum["pilot"]), ""),
+        (0, json.dumps(cekim_durum), ""),
+        (0, json.dumps({**cekim_durum["pilot"], "durum": "bosta"}), ""),
+    ])
+    mock_start = AsyncMock(side_effect=HTTPException(status_code=409, detail="GPU mesgul"))
+    monkeypatch.setattr(pilot_route.runner, "run_capture", mock_cap)
+    monkeypatch.setattr(pilot_route.runner, "start_job", mock_start)
+    monkeypatch.setattr(pilot_route.runner, "list_jobs", list)
+
+    r = client.post(f"{BASE}/pilot/olay", json={"ad": "basla"})
+    assert r.status_code == 409
+    assert mock_cap.call_count == 3
+    geri_args = mock_cap.call_args_list[2].args[1]
+    assert geri_args[0] == "olay" and geri_args[2] == "durdur"

@@ -288,6 +288,24 @@ def test_duraklat_olayinda_yurut_bekler(monkeypatch, film):
     assert hat.cagrilar == []
 
 
+def test_oto_karar_sirasinda_durdur_gelirse_yurut_durur(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("karar_a")]}
+    onceki["karar_a"] = "onay_bekliyor"
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    eski_oto = hat.oto_karar
+
+    def durdur_ile_oto(f, adim, runner):
+        res = eski_oto(f, adim, runner)
+        pilot.olay_isle(f, "durdur", {})
+        return res
+
+    monkeypatch.setattr(_pilot_uretici, "oto_karar", durdur_ile_oto)
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "bosta"
+    assert hat.oto_kararlar == ["karar_a"]
+    assert hat.cagrilar == []
+
+
 def test_cekim_surerken_geri_sar_bekletilir_ve_sonra_uygulanir(monkeypatch, film):
     onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
     hat = SahteHat(baslangic=onceki).bagla(monkeypatch)

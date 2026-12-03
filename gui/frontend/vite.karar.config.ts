@@ -8,8 +8,8 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8745',
-        changeOrigin: false,
+        target: process.env.KARAR_API_TARGET ?? 'http://127.0.0.1:8745',
+        changeOrigin: true,
       },
     },
   },
