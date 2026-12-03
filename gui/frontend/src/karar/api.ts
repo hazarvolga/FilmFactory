@@ -54,6 +54,20 @@ export interface PilotYaniti {
   karar_verisi?: Record<string, unknown>;
 }
 
+export interface ProjeOzeti {
+  slug: string;
+  title?: string;
+}
+
+export async function projeleriOku(): Promise<ProjeOzeti[]> {
+  const resp = await fetch('/api/projects');
+  if (!resp.ok) {
+    throw new Error(`HTTP ${resp.status}`);
+  }
+  const veri = (await resp.json()) as { projects?: ProjeOzeti[] };
+  return Array.isArray(veri.projects) ? veri.projects : [];
+}
+
 export async function pilotOku(slug: string): Promise<PilotYaniti> {
   const resp = await fetch(`/api/projects/${encodeURIComponent(slug)}/pilot`);
   if (!resp.ok) {

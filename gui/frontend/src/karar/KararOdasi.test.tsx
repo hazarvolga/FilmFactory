@@ -66,6 +66,29 @@ describe('KararOdasi', () => {
     expect(baglanti).toHaveAttribute('href', '/');
   });
 
+  it('slug null iken mevcut projeleri listeler ve Aç tıklanınca karar odasını açar', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          projects: [{ slug: 'deneme-sinopsis', title: 'Gece Istasyonu' }],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse(ornekYanit()));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<KararOdasi slug={null} />);
+
+    expect(await screen.findByText('Gece Istasyonu')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Aç' }));
+
+    expect(
+      await screen.findByPlaceholderText(
+        'Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('karar_bekliyor/sinopsis yanıtında Sinopsis ekranı açılır ve onay POST olay gönderir', async () => {
     const baslangic = ornekYanit();
     const sonrasi = ornekYanit({

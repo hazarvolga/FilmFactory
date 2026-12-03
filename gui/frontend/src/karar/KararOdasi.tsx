@@ -1,4 +1,5 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
+import { projeleriOku, type ProjeOzeti } from './api';
 import { durumSatiri, ekranOzeti } from './ekranlar';
 import { EkranSeridi } from './EkranSeridi';
 import { GecmisEkran } from './GecmisEkran';
@@ -329,43 +330,99 @@ function KararOdasiIcerik({ slug }: { slug: string }): JSX.Element {
   );
 }
 
+function ProjeSecici({ onSec }: { onSec: (slug: string) => void }): JSX.Element {
+  const [projeler, setProjeler] = useState<ProjeOzeti[]>([]);
+
+  useEffect(() => {
+    let aktif = true;
+    projeleriOku()
+      .then((liste) => {
+        if (aktif) {
+          setProjeler(liste);
+        }
+      })
+      .catch(() => {
+        // Testlerde veya sunucu kapaliyken sessizce bos liste kalir.
+      });
+    return () => {
+      aktif = false;
+    };
+  }, []);
+
+  return (
+    <>
+      <header>
+        <div className="wrap">
+          <div className="top">
+            <div className="l">
+              <strong>Karar Odası</strong>
+            </div>
+          </div>
+        </div>
+      </header>
+      <main>
+        <div className="wrap">
+          <div id="stage" aria-live="polite">
+            <h2>Proje seçilmedi</h2>
+            <p className="sub">
+              Karar odasını açmak için aşağıdan bir film seçin veya adres
+              çubuğunda film belirtin.
+            </p>
+            {projeler.length > 0 && (
+              <div className="adimlar" style={{ marginBottom: 20 }}>
+                {projeler.map((p) => (
+                  <div className="adim" key={p.slug}>
+                    <div>
+                      <strong>{p.title || p.slug}</strong>
+                      <div className="kucuk">{p.slug}</div>
+                    </div>
+                    <button
+                      className="btn main small"
+                      type="button"
+                      onClick={() => onSec(p.slug)}
+                    >
+                      Aç
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="row">
+              <a className="btn" href="/">
+                Proje listesine dön
+              </a>
+            </div>
+          </div>
+        </div>
+      </main>
+      <footer>
+        <div className="wrap">
+          <span>AffeXFILM Karar Odası</span>
+        </div>
+      </footer>
+    </>
+  );
+}
+
 export function KararOdasi({ slug }: { slug: string | null }): JSX.Element {
-  if (!slug) {
-    return (
-      <>
-        <header>
-          <div className="wrap">
-            <div className="top">
-              <div className="l">
-                <strong>Karar Odası</strong>
-              </div>
-            </div>
-          </div>
-        </header>
-        <main>
-          <div className="wrap">
-            <div id="stage" aria-live="polite">
-              <h2>Proje seçilmedi</h2>
-              <p className="sub">
-                Karar odasını açmak için adres çubuğunda bir film belirtin veya
-                proje listesinden bir film seçin.
-              </p>
-              <div className="row">
-                <a className="btn main" href="/">
-                  Proje listesine dön
-                </a>
-              </div>
-            </div>
-          </div>
-        </main>
-        <footer>
-          <div className="wrap">
-            <span>AffeXFILM Karar Odası</span>
-          </div>
-        </footer>
-      </>
-    );
+  const [seciliSlug, setSeciliSlug] = useState<string | null>(slug);
+
+  useEffect(() => {
+    setSeciliSlug(slug);
+  }, [slug]);
+
+  const projeSec = (yeniSlug: string) => {
+    if (typeof window !== 'undefined' && window.history?.pushState) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('film', yeniSlug);
+      window.history.pushState(null, '', url.toString());
+    }
+    setSeciliSlug(yeniSlug);
+  };
+
+  if (!seciliSlug) {
+    return <ProjeSecici onSec={projeSec} />;
   }
 
-  return <KararOdasiIcerik slug={slug} />;
+  return <KararOdasiIcerik slug={seciliSlug} />;
 }
