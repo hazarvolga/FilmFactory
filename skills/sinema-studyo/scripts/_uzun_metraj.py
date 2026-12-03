@@ -19,10 +19,14 @@ import _senaryo  # noqa: E402
 PERDESIZ = "SEQ-PERDESIZ"
 KIMLIK_ALANLARI = {"karakterler": "characters", "mekan": "locations", "saat": "time_of_day", "nesneler": "objects"}
 SURE_TOLERANS = 0.10
+KIMLIK_UZUNLUK = 36  # "SEQ-" ile birlikte 40: API'deki SEQ_ID_RE siniri
+_TR_KATLA = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
 
 
 def sekans_kimligi(perde):
-    metin = re.sub(r"[^A-Z0-9]+", "-", str(perde or "").strip().upper()).strip("-")
+    """Perde metninden kalici kimlik: Turkce harf ASCII'ye katlanir, buyuk harf, en cok 36 karakter."""
+    metin = str(perde or "").strip().translate(_TR_KATLA).upper()
+    metin = re.sub(r"[^A-Z0-9]+", "-", metin).strip("-")[:KIMLIK_UZUNLUK].strip("-")
     return f"SEQ-{metin}" if metin else PERDESIZ
 
 
@@ -58,14 +62,17 @@ def _sahne_no(sahne, varsayilan):
 
 def sekanslar(film):
     shots = _shotlar(film)
-    gruplar = {}
+    gruplar, perdeler = {}, {}
     for i, s in enumerate(_sahneler(film), 1):
         perde = str(s.get("perde") or "").strip()
-        gruplar.setdefault(perde, []).append((_sahne_no(s, i), s))
+        kimlik = sekans_kimligi(perde)  # "II.A" ile "ii a" ayni kimlik: tek sekans
+        perdeler.setdefault(kimlik, perde)
+        gruplar.setdefault(kimlik, []).append((_sahne_no(s, i), s))
     sonuc = []
-    for perde in sorted(gruplar, key=_sira_anahtari):
-        sahneler = [s for _, s in sorted(gruplar[perde], key=lambda x: x[0])]
-        sonuc.append({"id": sekans_kimligi(perde), "perde": perde, "sahneler": [s["id"] for s in sahneler],
+    for kimlik in sorted(gruplar, key=lambda k: _sira_anahtari(perdeler[k] if k != PERDESIZ else "")):
+        perde = perdeler[kimlik]
+        sahneler = [s for _, s in sorted(gruplar[kimlik], key=lambda x: x[0])]
+        sonuc.append({"id": kimlik, "perde": perde, "sahneler": [s["id"] for s in sahneler],
                       "planlar": [p for s in sahneler for p in _sahne_planlari(s, shots)],
                       "sure_s": sum(float(s.get("sure_sn") or 0) for s in sahneler)})
     return sonuc
@@ -76,14 +83,18 @@ def _durumlar(cont):
 
 
 def _aralik(d):
-    bas = d.get("bas")
-    bit = d.get("bit")
-    return (float(bas) if bas is not None else float("-inf"), float(bit) if bit is not None else float("inf"))
+    """(bas, bit) sahne no araligi; sayi olmayan deger varsa None (durum yok sayilir, uyarida gorunur)."""
+    try:
+        bas = float(d["bas"]) if d.get("bas") is not None else float("-inf")
+        bit = float(d["bit"]) if d.get("bit") is not None else float("inf")
+    except (TypeError, ValueError):
+        return None
+    return bas, bit
 
 
 def _gecerli(d, nolar):
-    bas, bit = _aralik(d)
-    return any(bas <= n <= bit for n in nolar)
+    aralik = _aralik(d)
+    return aralik is not None and any(aralik[0] <= n <= aralik[1] for n in nolar)
 
 
 def shard(film, seq_id):
@@ -100,7 +111,8 @@ def shard(film, seq_id):
     kimlikler = {}
     for alan, grup in KIMLIK_ALANLARI.items():
         kayit = cont.get(grup) if isinstance(cont.get(grup), dict) else {}
-        gecen = {x for s in sahneler for x in (s.get(alan) if isinstance(s.get(alan), list) else [s.get(alan)]) if x}
+        gecen = {x for s in sahneler for x in (s.get(alan) if isinstance(s.get(alan), list) else [s.get(alan)])
+                 if isinstance(x, str) and x}
         kimlikler[grup] = {k: kayit[k] for k in sorted(gecen) if k in kayit}
     nolar = [_sahne_no(s, 0) for s in sahneler]
     onceki = None
@@ -117,6 +129,9 @@ def uzak_sureklilik(film):
     cont = _ortak.json_oku(Path(film) / "continuity.json", {}) or {}
     durumlar = _durumlar(cont)
     celiskiler, uyarilar = [], []
+    for d in [d for d in durumlar if _aralik(d) is None]:
+        uyarilar.append(f"{d.get('id')}: bas/bit sahne numarasi olmali (durum yok sayildi)")
+    durumlar = [d for d in durumlar if _aralik(d) is not None]
     for d in durumlar:
         grup, _, kid = str(d["kimlik"]).partition(".")
         if not isinstance(cont.get(grup), dict) or kid not in cont[grup]:

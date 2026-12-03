@@ -59,3 +59,20 @@ def test_gecis_farki_videolardan_olcer(tmp_path):
                         "-pix_fmt", "yuv420p", str(yol)], check=True)
     assert ck.gecis_farki(a, a) == pytest.approx(0.0, abs=0.02)
     assert ck.gecis_farki(a, b) > ck.GECIS_ESIK
+
+
+def test_gecis_farki_take_log_sutununda():
+    import _ortak
+    assert "gecis_farki" in _ortak.LOG_SUTUN
+
+
+def test_kurtarma_yeniden_kurulumu_kuyrugu_ve_hash_i_korur(monkeypatch):
+    import hashlib
+    monkeypatch.setattr(ck, "prompt_kur", lambda shot, cont, film=None: "P")
+    satir = "motion_continuity: devam"
+    p = {"seed": 1, "take": "sc01_sh02__taslak__s1__abc1234__a6", "end": None, "ref": None,
+         "kuyruk_s": 0.5, "kuyruk_satiri": satir}
+    yp = ck.plan_yeniden_kur(p, {"id": "sc01_sh02"}, {})
+    assert yp["prompt"] == "P\n" + satir
+    beklenen = hashlib.sha1(ck.hash_kaynak_kur("P\n" + satir, None, None, 0.5).encode("utf-8")).hexdigest()[:7]
+    assert yp["ph"] == beklenen

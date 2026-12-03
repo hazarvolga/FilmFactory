@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any
@@ -58,7 +59,7 @@ class MeasureAudioRequest(BaseModel):
 
 
 class DialogueLockRequest(BaseModel):
-    vo: list[str] = Field(default_factory=list, max_length=200)
+    vo: list[str] = Field(min_length=1, max_length=200)
 
 
 # Kilit, ekranda yonetmenin bastigi dugmeyle yazilir; kaynak bunu kaydeder.
@@ -114,8 +115,11 @@ async def generate_tts(slug: str, body: TTSRequest) -> dict[str, Any]:
 @router.get("/projects/{slug}/audio/dialogue")
 async def dialogue_status(slug: str) -> dict[str, Any]:
     film = get_project_dir(slug)
-    return {"kilit": _diyalog_kilidi.kilit_durumu(film),
-            "zamanlama": _diyalog_kilidi.zamanlama(film, sure_fn=_ortak.ffprobe_sure)}
+
+    def oku() -> dict[str, Any]:  # sha256 + ffprobe: olay dongusunu bloklamasin
+        return {"kilit": _diyalog_kilidi.kilit_durumu(film),
+                "zamanlama": _diyalog_kilidi.zamanlama(film, sure_fn=_ortak.ffprobe_sure)}
+    return await asyncio.to_thread(oku)
 
 
 @router.post("/projects/{slug}/audio/dialogue/lock")

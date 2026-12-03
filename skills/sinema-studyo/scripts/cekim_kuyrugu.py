@@ -560,8 +560,10 @@ def yeniden_dene(shot, hata_sinifi, cek, max_deneme=_kurtarma.MAX_DENEME):
 def plan_yeniden_kur(p, yeni_shot, cont, film=None):
     """Kurtarma onerisi uygulanmis shot ile plan girdisini yeniden kurar (yeni prompt, seed, take adi)."""
     prompt = prompt_kur(yeni_shot, cont, film=film)
+    if p.get("kuyruk_s"):
+        prompt = prompt + "\n" + p["kuyruk_satiri"]
     seed = int(yeni_shot.get("seed") if yeni_shot.get("seed") is not None else p["seed"])
-    ph = hashlib.sha1(hash_kaynak_kur(prompt, p.get("end"), p.get("ref")).encode("utf-8")).hexdigest()[:7]
+    ph = hashlib.sha1(hash_kaynak_kur(prompt, p.get("end"), p.get("ref"), p.get("kuyruk_s")).encode("utf-8")).hexdigest()[:7]
     parca = p["take"].split("__")
     katman = parca[1]
     adim = int(parca[-1][1:]) if len(parca) > 4 and parca[-1][1:].isdigit() else ADIM_VARSAYILAN
@@ -867,8 +869,9 @@ def main():
             uyari = (uyari + "; " if uyari else "") + f"--zorla: {kare} kare bu katmanda olculmedi"
         prompt = prompt_kur(s, cont, film=film)
         kuyruk_s = kuyruk_suresi(s)
+        kuyruk_satiri = kuyruk_istemi(kuyruk_s, tum_planlar.get(s["chain_from"])) if kuyruk_s else ""
         if kuyruk_s:
-            prompt = prompt + "\n" + kuyruk_istemi(kuyruk_s, tum_planlar.get(s["chain_from"]))
+            prompt = prompt + "\n" + kuyruk_satiri
         ref = ref_girdi_ozeti(s, film, a.dry_run)
         hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s)
         ph = hashlib.sha1(hash_kaynak.encode("utf-8")).hexdigest()[:7]
@@ -878,6 +881,7 @@ def main():
         for seed in seeds:
             plan.append({"shot": s, "seed": seed, "kare": kare, "uyari": uyari, "prompt": prompt, "ph": ph,
                          "init": init_kaynak, "end": end_kaynak, "ref_mods": ref_mods, "ref": ref,
+                         "kuyruk_s": kuyruk_s, "kuyruk_satiri": kuyruk_satiri,
                          "take": take_adi(s["id"], a.katman, seed, ph, a.adim)})
 
     toplam = 0.0

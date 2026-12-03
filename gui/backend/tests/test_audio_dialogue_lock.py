@@ -41,3 +41,8 @@ def test_lock_runs_ses_kilitle_with_studio_source(capture):
 def test_lock_rejects_bad_vo_id(capture):
     r = client.post(f"{BASE}/lock", json={"vo": ["../x"]})
     assert r.status_code == 400 and capture == []
+
+
+def test_lock_requires_explicit_vo_ids(capture):
+    r = client.post(f"{BASE}/lock", json={"vo": []})
+    assert r.status_code == 422 and capture == []

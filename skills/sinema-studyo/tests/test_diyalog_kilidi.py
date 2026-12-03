@@ -168,3 +168,12 @@ def test_dublaj_dudak_kilitli_kaynak_degistiyse_durur(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as e:
         dublaj.k_dudak(type("A", (), {"film": str(film), "dil": "en", "dry_run": True})())
     assert e.value.code == 3
+
+
+def test_kimliksiz_kilit_degismis_vo_yu_yeniden_kilitlemez(tmp_path):
+    film, sure = _film(tmp_path, [_vo("VO1"), _vo("VO2")], [{"id": "sc01_sh01", "duration_s": 5}], {"VO1.wav": 1.0, "VO2.wav": 1.0})
+    dk.kilitle(film, kaynak="yonetmen", sure_fn=sure, ids=["VO1"])
+    (film / "06_ses" / "vo" / "VO1.wav").write_bytes(b"yeni kayit")
+    assert dk.kilitle(film, kaynak="yonetmen", sure_fn=sure) == ["VO2"]
+    assert dk.kilit_durumu(film)["VO1"] == "degisti"
+    assert dk.kilitle(film, kaynak="yonetmen", sure_fn=sure, ids=["VO1"]) == ["VO1"]

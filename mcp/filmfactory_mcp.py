@@ -171,6 +171,8 @@ def hikaye_sekans_paketi(slug: str, sekans: str | None = None) -> Any:
     Uzun filmde bir sekans uzerinde calisirken tum senaryo yerine bunu oku."""
     if not sekans:
         return _api("GET", f"/api/projects/{slug}/story/sequences", timeout=20.0)
+    if not re.fullmatch(r"SEQ-[A-Z0-9-]{1,36}", sekans):
+        raise ValueError("Sekans kimligi SEQ-... biciminde olmali (ornek: SEQ-IIA).")
     return _api("GET", f"/api/projects/{slug}/story/sequences/{sekans}/shard", timeout=20.0)
 
 

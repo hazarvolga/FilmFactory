@@ -166,3 +166,24 @@ def test_tamamlanma_plan_kimliksiz_kaba_kurguda_cokmez(film):
     _yaz(film / "05_kurgu" / "edit.json", {"klipler": [{"take": "05_kurgu/rough/film_v1.mp4"}]})
     maddeler = {m["id"] for m in um.tamamlanma(film)["maddeler"]}
     assert "kurgu" not in maddeler and "tekrar" not in maddeler and "bosluk" not in maddeler
+
+
+def test_sekans_kimligi_turkce_harfleri_katlar_ve_kisaltir():
+    assert um.sekans_kimligi("Açılış") == "SEQ-ACILIS"
+    assert um.sekans_kimligi("ii.a") == um.sekans_kimligi("II A") == "SEQ-II-A"
+    assert len(um.sekans_kimligi("x" * 80)) <= 40
+
+
+def test_ayni_kimlige_dusen_perdeler_tek_sekansta_birlesir(film):
+    sahneler = [{**SAHNELER[0], "perde": "II.A"}, {**SAHNELER[1], "perde": "ii a"}]
+    _yaz(film / "02_senaryo" / "senaryo.json", {"sahneler": sahneler})
+    seq = um.sekanslar(film)
+    assert [s["id"] for s in seq] == ["SEQ-II-A"] and seq[0]["sahneler"] == ["S1", "S2"]
+
+
+def test_bozuk_durum_araligi_cokmez_uyari_verir(film):
+    _yaz(film / "continuity.json", {**CONT, "durumlar": [
+        {"id": "D1", "kimlik": "characters.C1", "alan": "yara", "durum": "?", "bas": "ikinci", "bit": None}]})
+    rapor = um.uzak_sureklilik(film)
+    assert any("D1" in u for u in rapor["uyarilar"])
+    assert um.shard(film, "SEQ-I")["durumlar"] == []

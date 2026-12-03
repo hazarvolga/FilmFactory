@@ -445,3 +445,10 @@ def test_hikaye_sekans_paketi_lists_or_fetches_shard(monkeypatch: pytest.MonkeyP
         ("GET", "/api/projects/amat/story/sequences/SEQ-IIA/shard"),
         ("GET", "/api/projects/amat/story/completion"),
     ]
+
+
+def test_hikaye_sekans_paketi_rejects_bad_sequence_id(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    monkeypatch.setattr(mod, "_api", lambda *a, **k: pytest.fail("API cagrilmamali"))
+    with pytest.raises(ValueError):
+        mod.hikaye_sekans_paketi("amat", "../../system/doctor")

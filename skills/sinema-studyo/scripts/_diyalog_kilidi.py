@@ -48,16 +48,17 @@ def _kilitler(film):
 
 
 def kilitle(film, kaynak, ids=None, sure_fn=_ortak.ffprobe_sure):
-    """Var olan VO dosyalarini kilitler; kilitlenen kimlikleri doner. `kaynak` (onaylayan) zorunlu."""
+    """Var olan VO dosyalarini kilitler; kilitlenen kimlikleri doner. `kaynak` (onaylayan) zorunlu.
+    Kimlik verilmezse yalniz kilitsiz VO'lar kilitlenir; kilitten sonra degismis VO acikca adiyla yeniden kilitlenir."""
     if not str(kaynak or "").strip():
         raise ValueError("kilit icin onay kaynagi gerekir (--kaynak); ajan kendiliginden kilitlemez.")
     film = Path(film)
-    secim = set(ids) if ids else None
+    secim = set(ids) if ids else {vid for vid, d in kilit_durumu(film).items() if d == "kilitsiz"}
     tarih = datetime.datetime.now().isoformat(timespec="seconds")
     yeni = {}
     for it in vo_ogeleri(film):
         yol = film / it["out"]
-        if (secim is not None and it["id"] not in secim) or not yol.exists():
+        if it["id"] not in secim or not yol.exists():
             continue
         yeni[it["id"]] = {"dosya": it["out"], "sha256": _sha256(yol), "sure_s": round(float(sure_fn(yol)), 3),
                           "konusan": it.get("konusan", ""), "plan": it.get("plan", ""),
