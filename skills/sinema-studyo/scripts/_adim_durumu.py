@@ -159,14 +159,30 @@ def karar_a_ozeti(film):
     return hashlib.sha256(metin.encode("utf-8")).hexdigest()[:16]
 
 
+def _k3_durumu(onaylar):
+    kayit = onaylar.get("teslim") or onaylar.get("k3")
+    if not isinstance(kayit, dict):
+        return {"durum": None}
+    kaynak = kayit.get("kaynak")
+    if kaynak == "yonetmen":
+        return {"durum": "ok", "not": kayit.get("not"), "zaman": kayit.get("zaman")}
+    if kaynak == "otomatik":
+        return {"durum": "otomatik", "not": kayit.get("not"), "zaman": kayit.get("zaman")}
+    return {"durum": None}
+
+
 def karar_durumu(film):
-    """{'karar_a': {durum: 'ok'|'bayat'|None, not, zaman}}. Kayit yalniz yonetmen kaynaklidir."""
+    """{'karar_a': {durum: 'ok'|'bayat'|None, ...}, 'k3': {durum: 'ok'|'otomatik'|'bayat'|None, ...}}."""
     onaylar = _json_sessiz(Path(film) / "onaylar.json", {}).get("onaylar") or {}
-    kayit = onaylar.get("karar_a") if isinstance(onaylar, dict) else None
+    if not isinstance(onaylar, dict):
+        onaylar = {}
+    kayit = onaylar.get("karar_a")
     if not isinstance(kayit, dict) or kayit.get("kaynak") != "yonetmen":
-        return {"karar_a": {"durum": None}}
-    durum = "ok" if kayit.get("ozet") == karar_a_ozeti(film) else "bayat"
-    return {"karar_a": {"durum": durum, "not": kayit.get("not"), "zaman": kayit.get("zaman")}}
+        karar_a = {"durum": None}
+    else:
+        durum = "ok" if kayit.get("ozet") == karar_a_ozeti(film) else "bayat"
+        karar_a = {"durum": durum, "not": kayit.get("not"), "zaman": kayit.get("zaman")}
+    return {"karar_a": karar_a, "k3": _k3_durumu(onaylar)}
 
 
 def _eski_karar_a_parcalari(kaynaklar):
@@ -178,10 +194,16 @@ def _eski_karar_a_parcalari(kaynaklar):
     return {"senaryo onayı": senaryo, "look onayı": look, "kimlik referansları": kimlik}
 
 
-def _ham_karar(kayit, kaynaklar):
+def _ham_karar(ad, kayit, kaynaklar):
     durum = (kayit or {}).get("durum")
     if durum == "ok":
         return "onayli", f"Yönetmen kararı: {kayit.get('not') or ''}".strip()
+    if durum == "otomatik":
+        return "onay_bekliyor", "Pilotun otomatik ön-onayı var; yönetmen onayı gerekir."
+    if ad == "k3":
+        if durum == "bayat":
+            return "bayat", "Teslim onayından sonra master değişti; yeniden onay gerekir."
+        return None, "Teslim onayı (K3) bekleniyor."
     if durum == "bayat":
         return "bayat", "Karar A'dan sonra hikâye, look ya da kimlikler değişti; yeniden onay gerekir."
     if (kaynaklar.get("karar") or {}).get("_kipi") == "engelle":
@@ -190,7 +212,7 @@ def _ham_karar(kayit, kaynaklar):
     parcalar = _eski_karar_a_parcalari(kaynaklar)
     if all(parcalar.values()):
         return "onayli", "Eski onaylardan eşlendi (senaryo, look ve kimlik ayrı ayrı onaylanmış)."
-    eksik = [ad for ad, var in parcalar.items() if not var]
+    eksik = [k for k, var in parcalar.items() if not var]
     return None, "Karar A bekleniyor; eski onaylarda eksik: " + ", ".join(eksik) + "."
 
 
@@ -211,7 +233,7 @@ def _ham_durum(a, kaynaklar):
         durum, neden = _ham_kapi(kayit)
         return durum, neden, durum is not None
     if tur == "karar":
-        return (*_ham_karar(kayit, kaynaklar), False)
+        return (*_ham_karar(ad, kayit, kaynaklar), False)
     return (*_ham_kilit(kayit), False)
 
 

@@ -356,7 +356,10 @@
         "girdiler": [
           "plan_taslagi"
         ],
-        "onay": "yok"
+        "onay": "yok",
+        "dogrulayicilar": [
+          "motor_secili"
+        ]
       },
       {
         "id": "niyet",
@@ -411,7 +414,10 @@
         "girdiler": [
           "storyboard_tahta"
         ],
-        "onay": "yok"
+        "onay": "yok",
+        "dogrulayicilar": [
+          "animatik_var"
+        ]
       },
       {
         "id": "ses_taslagi",
@@ -573,7 +579,8 @@
         "girdiler": [
           "master_olcum"
         ],
-        "onay": "yonetmen"
+        "onay": "yonetmen",
+        "kaynak": "karar:k3"
       },
       {
         "id": "lisans_raporu",

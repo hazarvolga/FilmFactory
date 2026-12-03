@@ -38,7 +38,7 @@ def _hepsi_tamam_kaynaklar():
     dogrulama = {d: {"durum": "gecti", "neden": "ok", "oneri": None, "olcum": {}}
                  for a in tan["adimlar"] for d in a.get("dogrulayicilar") or []}
     return {**_kaynaklar(oto, akis, kapi, kilit), "dogrulama": dogrulama,
-            "karar": {"karar_a": {"durum": "ok", "not": "ok"}}}
+            "karar": {"karar_a": {"durum": "ok", "not": "ok"}, "k3": {"durum": "ok", "not": "ok"}}}
 
 
 def _durum(sonuc, aid):
@@ -106,9 +106,13 @@ def test_bos_kaynakla_siradaki_temel_ve_bitmemis():
 
 
 def test_hepsi_tamamken_bile_denetimsiz_adim_filmi_bitmis_gostermez():
-    r = _adim_durumu.birlestir(_adim_durumu.tanim(), _hepsi_tamam_kaynaklar())
+    tan = copy.deepcopy(_adim_durumu.tanim())
+    hedef = next(a for a in tan["adimlar"] if a["id"] == "animatik")
+    hedef.pop("kaynak", None)
+    hedef.pop("dogrulayicilar", None)
+    r = _adim_durumu.birlestir(tan, _hepsi_tamam_kaynaklar())
     tanimsiz = [a["id"] for a in r["adimlar"] if a["durum"] == "tanimsiz"]
-    assert tanimsiz, "A1'de dogrulayicisi olmayan adimlar (gercek_boy, animatik...) tanimsiz kalmali"
+    assert tanimsiz == ["animatik"]
     assert r["bitti"] is False
     assert "denetimi yok" in r["ozet"]
 

@@ -23,6 +23,7 @@ OLCUM_KARE_FPS = 2
 OLCUM_BOYUT = "64:36"
 FFMPEG_ZAMAN_ASIMI_SN = 60
 GUVENILIR_BOY_KAYNAKLARI = ("tarif_sayi", "yonetmen", "kayit")
+GECERLI_MOTORLAR = frozenset({"h3", "kod", "blender"})
 
 _ONBELLEK = {}
 
@@ -310,6 +311,51 @@ def look_tutarli(film):
     return _sonuc("look_tutarli", "gecti", "Look DNA yasaklı terim ve özel ad içermiyor.")
 
 
+# ---------------------------------------------------------------- motor_secili ve animatik_var
+
+def motor_secili(film):
+    """Shotlist'teki her planin engine alani dolu ve h3|kod|blender icinde mi?"""
+    shots = _shotlar(film)
+    if not shots:
+        return _sonuc("motor_secili", "eksik", "Shotlist'te plan yok.")
+    sorunlar = []
+    for s in shots:
+        sid = s.get("id") or "?"
+        motor = str(s.get("engine") or "").strip().lower()
+        if not motor:
+            sorunlar.append(f"{sid}: motor boş")
+        elif motor not in GECERLI_MOTORLAR:
+            sorunlar.append(f"{sid}: geçersiz motor ({motor})")
+    if sorunlar:
+        return _sonuc("motor_secili", "kaldi", "Motor seçimi eksik veya geçersiz: " + "; ".join(sorunlar[:5]) + ".",
+                      _oneri("Her planın engine alanını h3, kod veya blender olarak belirle", "motor_secimi"),
+                      {"toplam": len(shots), "sorunlu": len(sorunlar)})
+    return _sonuc("motor_secili", "gecti", f"{len(shots)} planın motoru seçili.", None, {"toplam": len(shots)})
+
+
+def _animatik_dosyasi(film):
+    previz = Path(film) / "03_previz"
+    if not previz.is_dir():
+        return None
+    adaylar = [p for p in previz.rglob("*.mp4")
+               if p.is_file() and ("animat" in p.name.lower() or p.parent.name.lower() in ("animatic", "animatik"))]
+    return max(adaylar, key=lambda p: p.stat().st_mtime_ns) if adaylar else None
+
+
+def animatik_var(film, sure=None):
+    """03_previz altinda animatik mp4 var ve suresi > 0 mi?"""
+    sure = sure or sure_olc
+    dosya = _animatik_dosyasi(film)
+    if dosya is None:
+        return _sonuc("animatik_var", "eksik", "Animatik MP4 yok.")
+    olculen = float(sure(dosya) or 0)
+    olcum = {"dosya": dosya.name, "sure": olculen}
+    if olculen <= 0:
+        return _sonuc("animatik_var", "kaldi", f"{dosya.name}: süre 0 sn (boş veya bozuk video).",
+                      _oneri("Animatiği yeniden üret (sinema.py storyboard animatic)", "animatik"), olcum)
+    return _sonuc("animatik_var", "gecti", f"{dosya.name}: {olculen:.2f} sn.", None, olcum)
+
+
 # ---------------------------------------------------------------- calistirici
 
 DOGRULAYICILAR = {
@@ -320,6 +366,8 @@ DOGRULAYICILAR = {
     "kesilemez_an": kesilemez_an,
     "look_belirli": look_belirli,
     "look_tutarli": look_tutarli,
+    "motor_secili": motor_secili,
+    "animatik_var": animatik_var,
 }
 
 

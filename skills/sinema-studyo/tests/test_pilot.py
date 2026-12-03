@@ -412,10 +412,12 @@ def test_p1_geri_sar_sonrasi_gercek_omurga_sor_secim_adiminda_durur(monkeypatch,
 
 def test_p2_siradaki_none_ve_omurga_bitmemisse_hata_veya_bitti(monkeypatch, film):
     k = _hepsi_tamam_kaynaklar()
+    k["karar"]["k3"] = {"durum": "ok", "not": "ok"}
+    k["dogrulama"]["animatik_var"] = {"durum": "hata", "neden": "ffprobe yok", "oneri": None, "olcum": {}}
     monkeypatch.setattr(_adim_durumu, "kaynaklari_oku", lambda f: (k, []))
     monkeypatch.setattr(oto, "durum_hesapla", lambda f: {"h3_lisans_gerekli": False})
 
-    # Teslim yapilmadan siradaki=None, bitti=False (tanimsiz adimlar var) -> adli hata
+    # Teslim yapilmadan siradaki=None, bitti=False (tanimsiz adim var) -> adli hata
     r1 = pilot.yurut(film)
     assert r1["pilot"]["durum"] == "hata"
     assert r1["pilot"]["son_hata"]
