@@ -327,7 +327,7 @@ function KararOdasiIcerik({
         isSayisi={isSayisi}
         durumNotu={
           veri
-            ? `${durumSatiri(omurga!.adimlar, veri.ekranlar, aktifAdimId, gozdeki)}${
+            ? `${durumSatiri(omurga!.adimlar, veri.ekranlar, aktifAdimId, gozdeki, calismaEkrani)}${
                 gozdeki === null && pilot?.durum === 'duraklatildi' ? ' · Pilot duraklatıldı' : ''
               }`
             : undefined

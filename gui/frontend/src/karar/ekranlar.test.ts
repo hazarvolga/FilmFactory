@@ -100,7 +100,7 @@ describe('ekranOzeti', () => {
     for (let no = 6; no <= 12; no++) {
       expect(ozet[no - 1].durum).toBe('gelecek');
       expect(ozet[no - 1].oran).toBe(0);
-      expect(ozet[no - 1].neden).toBe('Önce Storyboard tamamlanmalı');
+      expect(ozet[no - 1].neden).toBe('Pilot şu an Storyboard ekranında; açıp inceleyebilirsiniz');
     }
   });
 
@@ -114,6 +114,21 @@ describe('ekranOzeti', () => {
 });
 
 describe('durumSatiri', () => {
+  it('pilotun ekranından başka bir ekran açıksa önce açık ekranı, sonra pilotun adımını söyler', () => {
+    const adimlar = adimListesi('keyframes');
+
+    expect(durumSatiri(adimlar, EKRANLAR, 'keyframes', null, 9)).toBe(
+      `${EKRANLAR['9']} açık · Pilot: Storyboard, adım 19 / 37: Keyframe'ler`,
+    );
+    expect(durumSatiri(adimlar, EKRANLAR, 'keyframes', null, 5)).toBe(
+      "Ekran 5 / 12: Storyboard. Adım 19 / 37: Keyframe'ler",
+    );
+  });
+
+  it('pilot boştayken açık ekranın adını verir', () => {
+    expect(durumSatiri([], EKRANLAR, null, null, 3)).toBe(`${EKRANLAR['3']} açık`);
+  });
+
   it('aktif adımda ve geçmiş ekran açıkken tam metni üretir', () => {
     const adimlar = adimListesi('keyframes');
 

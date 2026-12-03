@@ -166,7 +166,7 @@ header {
   border: 1px solid var(--line);
   border-radius: var(--r);
   padding: 8px;
-  color: var(--muted);
+  color: var(--text);
   cursor: pointer;
   min-width: 0;
   overflow: hidden;

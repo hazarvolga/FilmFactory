@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import type { KayitSatiri, OmurgaAdim, PilotDurum } from './api';
 import { AsamaBasligi, AsamaGecisi, ilkEksikAdim } from './CalismaBilesenleri';
 import { BaslangicEkrani, type BaslangicSekme } from './ekranlar/BaslangicEkrani';
-import { AnimatikEkrani } from './ekranlar/AnimatikEkrani';
+import { AnimatikHub } from './ekranlar/AnimatikHub';
 import { CekimHub } from './ekranlar/CekimHub';
 import { DailiesHub } from './ekranlar/DailiesHub';
 import { HikayeEkrani, type HikayeSekme } from './ekranlar/HikayeEkrani';
@@ -72,7 +72,7 @@ const ADIM_DURUM_ETIKET: Record<string, { etiket: string; sinif: string }> = {
 };
 
 /** Salt okunurluğu kendisi uygulayan HUB ekranları: dıştan fieldset kilidi okuma etkileşimini de kapatırdı. */
-const HUB_EKRANLARI: ReadonlySet<string> = new Set(['Storyboard', 'Çekim', 'Dailies', 'Skor ve ses']);
+const HUB_EKRANLARI: ReadonlySet<string> = new Set(['Storyboard', 'Animatik', 'Çekim', 'Dailies', 'Skor ve ses']);
 
 /** Üretim ekranları ada göre bağlanır: numaralar şerit birleşince kayar (Look ve Kimlikler Hikâye'nin sekmeleri). */
 function ekranIcerigi(
@@ -87,7 +87,7 @@ function ekranIcerigi(
     case 'Storyboard':
       return <StoryboardHub slug={slug} onDegisti={onYenile} saltOkunur={saltOkunur} ilkPlan={hedef?.secim} onPlanSec={(secim) => onKonum?.({ secim })} />;
     case 'Animatik':
-      return <AnimatikEkrani slug={slug} onDegisti={onYenile} />;
+      return <AnimatikHub slug={slug} onDegisti={onYenile} saltOkunur={saltOkunur} />;
     case 'Çekim':
       return <CekimHub slug={slug} onDegisti={onYenile} saltOkunur={saltOkunur} />;
     case 'Dailies':

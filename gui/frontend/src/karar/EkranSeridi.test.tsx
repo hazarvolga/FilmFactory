@@ -7,7 +7,7 @@ const ORNEK_EKRANLAR: EkranDurumu[] = [
   { no: 1, ad: 'Başlangıç', durum: 'bitti', oran: 1, neden: null },
   { no: 2, ad: 'Hikâye', durum: 'bitti', oran: 1, neden: null },
   { no: 3, ad: 'Look', durum: 'simdi', oran: 0.5, neden: null },
-  { no: 4, ad: 'Kimlikler', durum: 'gelecek', oran: 0, neden: 'Önce Look tamamlanmalı' },
+  { no: 4, ad: 'Kimlikler', durum: 'gelecek', oran: 0, neden: 'Pilot şu an Look ekranında; açıp inceleyebilirsiniz' },
 ];
 
 describe('EkranSeridi', () => {
@@ -17,7 +17,7 @@ describe('EkranSeridi', () => {
 
     const gelecekBtn = screen.getByRole('button', { name: 'Kimlikler' });
     expect(gelecekBtn).toBeEnabled();
-    expect(gelecekBtn).toHaveAttribute('title', 'Önce Look tamamlanmalı');
+    expect(gelecekBtn).toHaveAttribute('title', 'Pilot şu an Look ekranında; açıp inceleyebilirsiniz');
 
     fireEvent.click(gelecekBtn);
     expect(onSec).toHaveBeenCalledWith(4);

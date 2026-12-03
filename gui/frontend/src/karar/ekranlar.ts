@@ -69,7 +69,7 @@ export function ekranOzeti(
       ad,
       durum: 'gelecek',
       oran: 0,
-      neden: `Önce ${simdikiEkranAdi} tamamlanmalı`,
+      neden: `Pilot şu an ${simdikiEkranAdi} ekranında; açıp inceleyebilirsiniz`,
     };
   });
 }
@@ -79,6 +79,7 @@ export function durumSatiri(
   ekranlar: Record<string, string>,
   simdiki: string | null,
   gozdeki: number | null,
+  acik: number | null = null,
 ): string {
   const toplamEkran = ekranSayisi(ekranlar);
   const simdiIdx = simdiki ? adimlar.findIndex((a) => a.id === simdiki) : -1;
@@ -95,6 +96,9 @@ export function durumSatiri(
     const adim = adimlar[simdiIdx];
     const ekranAdi = ekranlar[String(adim.ekran)] ?? String(adim.ekran);
     const neden = adim.neden?.trim();
+    if (acik !== null && acik !== adim.ekran) {
+      return `${ekranlar[String(acik)] ?? String(acik)} açık · Pilot: ${ekranAdi}, adım ${simdiIdx + 1} / ${adimlar.length}: ${adim.ad}`;
+    }
     return `Ekran ${adim.ekran} / ${toplamEkran}: ${ekranAdi}. Adım ${simdiIdx + 1} / ${adimlar.length}: ${adim.ad}${neden ? ` · ${neden.replace(/\.$/, '')}` : ''}`;
   }
 
@@ -102,7 +106,7 @@ export function durumSatiri(
     return `Tüm ekranlar tamamlandı (${adimlar.length} / ${adimlar.length}).`;
   }
 
-  return '';
+  return acik !== null ? `${ekranlar[String(acik)] ?? String(acik)} açık` : '';
 }
 
 
