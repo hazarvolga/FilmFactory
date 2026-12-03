@@ -253,4 +253,4 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 - Animatik: "Cue araçları · 1M1" ile Tempo haritası ve Maket düğmeleri (6.3) görünür.
 - Kurgu: zaman çizelgesi 2 plan · 4,25 sn, V2/A1-A4, Oyna, Böl, Sil, geri/ileri al, yakınlaştırma, klip başına giriş/çıkış/geçiş; An Havuzu, Hareket Analizi, Kinetik Fragman, Pickup Ekle (9.1, 9.2, 9.4).
 - Çekim: "Tüm kod planlarını üret" (7.6), Üretim Kapıları, Bulut Video Çekimi.
-- Veri değiştiren uçlar (üret, kaydet, sil, çek) canlı tıklanmadı; bunlar vitest'te uç çağrısı düzeyinde doğrulandı. 5.12 uyarı grupları filtresi yalnız uyarı varken çıkar, boş filmde görünmez.
+- Veri değiştiren uçlar (üret, kaydet, sil, çek) canlı tıklanmadı; bunlar vitest'te uç çağrısı düzeyinde doğrulandı. 5.12 gerçek veride doğrulandı: Storyboard'da "Onay & Adımları Göster" düğmesi açılır, "Engellemeyen uyarı grupları" rozetleri görünür (deneme-bosta, hata yok).
