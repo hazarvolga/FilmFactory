@@ -207,18 +207,18 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 | K2.1 | Anlatım: bağlam satırı, "Temel bilgiler değişti" uyarısı (Gözden geçir / Şimdilik yoksay), kayıt durumu satırı | `brief/HikayeUst`, `AnlatimKaydetSatiri` | EKSİK |
 | K2.2 | Sinopsis: plan listesi türünde "Plan ve sahneleri oluştur (özetlemeden)", üzerine yaz kutusu, yeniden aktar, atlanan satırlar | `story/PlanIceAktar` | EKSİK |
 | K2.3 | Sinopsis: "İsterseniz kısa özet üret", türetilmiş özet açılır bölümü, Otomatik Onay rozeti, onay notu ipucu, halka açıklaması | `StoryPanel` | EKSİK |
-| K2.4 | Sahne kartı: ses notu (ortam / müzik / efekt) | `story/ScenarioTab` | EKSİK |
-| K2.5 | Sahne kartı: kayıtsız öğe çipleri (+ ad → sürekliliğe ekle), tür renkli varlık çipleri | `story/ScenarioTab` | EKSİK |
-| K2.6 | Sahne kartı: plan hazırlık çipleri | `story/PlanHazirlik` | EKSİK |
-| K2.7 | Senaryo üstü: sahne ayrıntılarını yaz (zenginleştirme önizleme + onayla yaz), hazırlık özeti, mevcut plandan içe aktar, "içe aktarıldı" | `SahneZenginlestir`, `PlanHazirlik`, `ScenarioTab` | EKSİK |
-| K2.8 | Kontroller sekmesi: sayaçlar, eksik kayıt + Süreklilik'e ekle + toplu terfi, kullanılmayanlar, sahnesiz plan, plansız sahne, sessiz sahne, kapsama haritası, hazırlık tablosu, plan taslağı, ses ve müzik taslağı | `story/LinksTab` (+ alt kartlar) | EKSİK |
+| K2.4 | Sahne kartı: ses notu (ortam / müzik / efekt) | `story/ScenarioTab` | VAR (2d52d29) |
+| K2.5 | Sahne kartı: kayıtsız öğe çipleri (+ ad → sürekliliğe ekle), tür renkli varlık çipleri | `story/ScenarioTab` | VAR (2d52d29) |
+| K2.6 | Sahne kartı: plan hazırlık çipleri | `story/PlanHazirlik` | VAR (2d52d29) |
+| K2.7 | Senaryo üstü: sahne ayrıntılarını yaz (zenginleştirme önizleme + onayla yaz), hazırlık özeti, mevcut plandan içe aktar, "içe aktarıldı" | `SahneZenginlestir`, `PlanHazirlik`, `ScenarioTab` | VAR (2d52d29) |
+| K2.8 | Kontroller sekmesi: sayaçlar, eksik kayıt + Süreklilik'e ekle + toplu terfi, kullanılmayanlar, sahnesiz plan, plansız sahne, sessiz sahne, kapsama haritası, hazırlık tablosu, plan taslağı, ses ve müzik taslağı | `story/LinksTab` (+ alt kartlar) | VAR (2d52d29) |
 | K2.9 | Sekanslar: "Sekans N", sahne süresi, tek perde notu, perde sıralama kuralı | `AkisSayfa/SekanslarGorunumu` | EKSİK |
-| K2.10 | Kimlik özet şeridi (kayıt / kilitli / seçim bekliyor / önizlemesiz, ilerleme), "Tüm önizlemeleri üret", Durdur, "Türkçe karşılıkları üret", grup açıklamaları | `cast/CastGallery` | EKSİK |
-| K2.11 | Kimlik kartı: AI tarif önerileri, TR→EN otomatik çeviri, Büyüt/ışık kutusu, 3B (GLB üret/yükle/incele, Blender aç/al, kesim, açı önizlemeleri), mekân↔nesne 3B bağı, rozetler | `cast/CastCard` | EKSİK |
-| K2.12 | Kimlik çekmecesi: aday seçimi, Türkçe revize, yeni aday, kilitle/aç, sil onayı, önceki kısa tarif, kaynaklar (foto yükle, Storyboard'dan al, bağlı planlar), karakter türü | `CastDrawer`, `DrawerSources`, `CharacterKind` | EKSİK |
-| K2.13 | Nesne: gerçekçilik paneli, nesne planları | `RealismPanel`, `ObjectPlans` | EKSİK |
-| K2.14 | Kimlik önerisi: öğe başına Kabul / Sil / Kullan, Tümünü kabul et, Planlara bağla | `ContinuitySuggest` | EKSİK |
-| K2.15 | Ham `continuity.json` düzenleyicisi | `ContinuityForm` | EKSİK |
+| K2.10 | Kimlik özet şeridi (kayıt / kilitli / seçim bekliyor / önizlemesiz, ilerleme), "Tüm önizlemeleri üret", Durdur, "Türkçe karşılıkları üret", grup açıklamaları | `cast/CastGallery` | VAR (0fb2eff) |
+| K2.11 | Kimlik kartı: AI tarif önerileri, TR→EN otomatik çeviri, Büyüt/ışık kutusu, 3B (GLB üret/yükle/incele, Blender aç/al, kesim, açı önizlemeleri), mekân↔nesne 3B bağı, rozetler | `cast/CastCard` | VAR (0fb2eff) |
+| K2.12 | Kimlik çekmecesi: aday seçimi, Türkçe revize, yeni aday, kilitle/aç, sil onayı, önceki kısa tarif, kaynaklar (foto yükle, Storyboard'dan al, bağlı planlar), karakter türü | `CastDrawer`, `DrawerSources`, `CharacterKind` | VAR (0fb2eff) |
+| K2.13 | Nesne: gerçekçilik paneli, nesne planları | `RealismPanel`, `ObjectPlans` | VAR (0fb2eff) |
+| K2.14 | Kimlik önerisi: öğe başına Kabul / Sil / Kullan, Tümünü kabul et, Planlara bağla | `ContinuitySuggest` | VAR (0fb2eff) |
+| K2.15 | Ham `continuity.json` düzenleyicisi | `ContinuityForm` | VAR (0fb2eff) |
 | K2.16 | Look: dolu alanlarda öneri çakışma penceresi, en-boy "(brief'ten)" ipucu | `LookDnaPanel` | EKSİK |
 | K2.17 | Look: "Hiç görünmemesi gerekenler" (TR, EN çeviri, etiketler) | `ContinuityForm` | EKSİK |
 | K2.18 | Look: "Çekim dili ve kare denetimi" 7 kural kartı, TR/EN senkronu, "Türkçe göster" | `cast/RuleCards` | EKSİK |
@@ -226,14 +226,14 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 ### Üst şerit ekranları
 | # | Kart / alan | Eski bileşen | Durum |
 |---|---|---|---|
-| K5.1 | Plan cümlesi (kart yaz, soru yanıtı, kesilemez/asıl an/ilk kare, baştan yaz, onayı geri al), gönderilmemiş metin uyarısı | `NiyetPanel`, `ShotDetail` | EKSİK |
-| K5.2 | Süreklilik bağlantı çipleri (karakter / mekân / nesne bağla-kaldır) | `ShotContinuityChips` | EKSİK |
-| K5.3 | Üretim motoru: AI/Blender/Kod, süre, yazı bindirmesi, kod şablonu, mimari ayarlar, 3B sahne ve nesne ayarları | `ShotEngineControls`, `KodSablonSecici`, `MimariParamsForm`, `Sahne3DNesneAyarlari` | EKSİK |
-| K5.4 | Önceki plana geçiş, kamera denetimleri | `ShotGecisSecici`, `ShotCameraControls` | EKSİK |
-| K5.5 | Görüntü kartı: ilk kare / video / son kare, taslak video (4 adım), bölgesel düzeltme | `ShotViewer`, `StoryboardView` | EKSİK |
-| K5.6 | Bitiş karesi, önceki planın devamı, asıl an işaretleyici | `EndFramePicker`, `ChainToggle`, `MomentMarker` | EKSİK |
-| K5.7 | Blender: 3B sahne kur/güncelle, kadrajlar, Blender ile çek (Eevee/Cycles, prova), Blender keyframe; kod canlı önizleme | `Blender*Button`, `KodCanliOnizleme` | EKSİK |
-| K5.8 | Plan sırası ←/→ ve geri al, uyarı grupları, Storyboard adımları kartı | `StoryboardView`, `StoryboardSteps`, `ApprovalPanel` | EKSİK |
+| K5.1 | Plan cümlesi (kart yaz, soru yanıtı, kesilemez/asıl an/ilk kare, baştan yaz, onayı geri al), gönderilmemiş metin uyarısı | `NiyetPanel`, `ShotDetail` | VAR (51766e1) |
+| K5.2 | Süreklilik bağlantı çipleri (karakter / mekân / nesne bağla-kaldır) | `ShotContinuityChips` | VAR (51766e1) |
+| K5.3 | Üretim motoru: AI/Blender/Kod, süre, yazı bindirmesi, kod şablonu, mimari ayarlar, 3B sahne ve nesne ayarları | `ShotEngineControls`, `KodSablonSecici`, `MimariParamsForm`, `Sahne3DNesneAyarlari` | VAR (51766e1) |
+| K5.4 | Önceki plana geçiş, kamera denetimleri | `ShotGecisSecici`, `ShotCameraControls` | VAR (51766e1) |
+| K5.5 | Görüntü kartı: ilk kare / video / son kare, taslak video (4 adım), bölgesel düzeltme | `ShotViewer`, `StoryboardView` | VAR (51766e1) |
+| K5.6 | Bitiş karesi, önceki planın devamı, asıl an işaretleyici | `EndFramePicker`, `ChainToggle`, `MomentMarker` | VAR (51766e1) |
+| K5.7 | Blender: 3B sahne kur/güncelle, kadrajlar, Blender ile çek (Eevee/Cycles, prova), Blender keyframe; kod canlı önizleme | `Blender*Button`, `KodCanliOnizleme` | VAR (51766e1) |
+| K5.8 | Plan sırası ←/→ ve geri al, uyarı grupları, Storyboard adımları kartı | `StoryboardView`, `StoryboardSteps`, `ApprovalPanel` | VAR (51766e1) |
 | K6.1 | Animatik: müzik sırası anahtarı, tempo haritası, maket | `MuzikModuAnahtari`, `MusicCueTools` | EKSİK |
 | K7.1 | Çekim: seed, öncelik, zorla, yalnız SEÇİLDİ, MLX otomatik kapat/aç, master hedefi, ölçülmemiş süre uyarısı | `CekimKuyrukView` | EKSİK |
 | K7.2 | Çekim: bulut çekim, kuyruk durma saati / hatada dur, MLX boşalt, bellek kartı, kapı rozetleri, video oynatıcı | `CekimKuyrukView`, `QueueTools`, `GatesPanel` | EKSİK |
