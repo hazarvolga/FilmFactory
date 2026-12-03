@@ -126,3 +126,28 @@ describe('durumSatiri', () => {
     );
   });
 });
+
+describe('ekranlariBirlestir', () => {
+  it('Look ve Kimlikler ekranlarını Hikâye içine alır, kalan ekranları sıkıştırır', async () => {
+    const { ekranlariBirlestir } = await import('./ekranlar');
+    const adimlar = [
+      ['temel', 1], ['sinopsis', 2], ['look_oneri', 3], ['sureklilik', 4], ['plan_taslagi', 5], ['lisans_raporu', 12],
+    ].map(([id, ekran]) => ({ id: String(id), ad: String(id), durum: 'bekliyor', ekran: Number(ekran) }));
+    const sonuc = ekranlariBirlestir({ adimlar, ekranlar: EKRANLAR });
+    expect(sonuc.ekranlar).toEqual({
+      '1': 'Başlangıç', '2': 'Hikâye', '3': 'Storyboard', '4': 'Animatik', '5': 'Çekim', '6': 'Dailies',
+      '7': 'Kurgu', '8': 'Skor ve ses', '9': 'Master', '10': 'Teslim',
+    });
+    expect(sonuc.adimlar.map((a) => a.ekran)).toEqual([1, 2, 2, 2, 3, 10]);
+    expect(adimlar[2].ekran).toBe(3);
+  });
+});
+
+describe('ekranlariBirlestir · kısmi ekran listesi', () => {
+  it('Look/Kimlikler yoksa ya da yalnız Hikâye varsa numaralara dokunmaz', async () => {
+    const { ekranlariBirlestir } = await import('./ekranlar');
+    const adimlar = [{ id: 'sinopsis', ad: 's', durum: 'bekliyor', ekran: 2 }];
+    expect(ekranlariBirlestir({ adimlar, ekranlar: { '2': 'Hikâye' } }))
+      .toEqual({ adimlar, ekranlar: { '2': 'Hikâye' } });
+  });
+});

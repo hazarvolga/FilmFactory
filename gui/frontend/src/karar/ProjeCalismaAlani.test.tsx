@@ -176,17 +176,15 @@ describe('ProjeCalismaAlani', () => {
 
   it.each([
     [2, 'Hikâye', 'HikayeEkrani:gece-treni'],
-    [3, 'Look', 'LookEkrani:gece-treni'],
-    [4, 'Kimlikler', 'KimliklerEkrani:gece-treni'],
-    [5, 'Storyboard', 'StoryboardEkrani:gece-treni'],
-    [6, 'Animatik', 'AnimatikEkrani:gece-treni'],
-    [7, 'Çekim', 'CekimEkrani:gece-treni'],
-    [8, 'Dailies', 'DailiesEkrani:gece-treni'],
-    [9, 'Kurgu', 'KurguEkrani:gece-treni'],
-    [10, 'Skor ve ses', 'SkorSesEkrani:gece-treni'],
-    [11, 'Master', 'MasterEkrani:gece-treni'],
-    [12, 'Teslim', 'TeslimEkrani:gece-treni'],
-  ] as const)('Ekran %i (%s) doğru üretim ekranı bileşenini bağlar', (no, ad, beklenen) => {
+    [3, 'Storyboard', 'StoryboardEkrani:gece-treni'],
+    [4, 'Animatik', 'AnimatikEkrani:gece-treni'],
+    [5, 'Çekim', 'CekimEkrani:gece-treni'],
+    [6, 'Dailies', 'DailiesEkrani:gece-treni'],
+    [7, 'Kurgu', 'KurguEkrani:gece-treni'],
+    [8, 'Skor ve ses', 'SkorSesEkrani:gece-treni'],
+    [9, 'Master', 'MasterEkrani:gece-treni'],
+    [10, 'Teslim', 'TeslimEkrani:gece-treni'],
+  ] as const)('Ekran %i (%s) doğru üretim ekranı bileşenini bağlar (Look ve Kimlikler Hikâye içinde)', (no, ad, beklenen) => {
     render(
       <ProjeCalismaAlani
         slug="gece-treni"
@@ -201,6 +199,7 @@ describe('ProjeCalismaAlani', () => {
     );
 
     expect(screen.getByRole('heading', { name: ad })).toBeInTheDocument();
-    expect(screen.getByTestId(`ekran-${no}`)).toHaveTextContent(beklenen);
+    expect(screen.getByText(beklenen)).toBeInTheDocument();
+    expect(screen.queryByText(/^(LookEkrani|KimliklerEkrani):/)).toBeNull();
   });
 });

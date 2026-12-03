@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type JSX } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
 import { mediaUrl } from '../api';
 import {
   enOf,
@@ -20,6 +20,20 @@ export interface EkranBilesenProps {
   slug: string;
   onDegisti?: () => void;
 }
+
+/** Zincirin bir halkasının sonucu (öneri istendiğinde). */
+export interface OneriSonucu {
+  ok: boolean;
+  adet: number;
+  hata?: string;
+}
+
+export interface KimlikApi {
+  /** continuity/draft önerisinden YALNIZ yeni kimlikleri taslağa ekler; var olan ve kilitli kayıtlara dokunmaz, kaydetmez. */
+  oneriIste: () => Promise<OneriSonucu>;
+}
+
+export const KIMLIK_GRUPLARI: readonly CastGroup[] = ['characters', 'locations', 'objects', 'time_of_day'];
 
 const GRUPLAR: { id: CastGroup; etiket: string; ekleEtiket: string; ornek: string }[] = [
   { id: 'characters', etiket: 'Karakterler', ekleEtiket: 'Yeni karakter', ornek: 'Yaşlı balıkçı' },
@@ -56,10 +70,20 @@ function grupHaritasi(continuity: Json, grup: CastGroup): Json {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Json) : {};
 }
 
-export function KimliklerEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element {
+export function KimliklerEkrani({ slug, onDegisti, grup, onKirli, onSayilar, onHazir }: EkranBilesenProps & {
+  /** Verilirse grup dışarıdan (Hikâye sekmeleri) seçilir ve iç sekme şeridi gizlenir. */
+  grup?: CastGroup;
+  onKirli?: (kirli: boolean) => void;
+  onSayilar?: (sayilar: Record<CastGroup, number>) => void;
+  onHazir?: (api: KimlikApi) => void;
+}): JSX.Element {
   const base = `/api/projects/${encodeURIComponent(slug)}`;
-  const [sekme, setSekme] = useState<CastGroup>('characters');
+  const [icSekme, setSekme] = useState<CastGroup>('characters');
+  const sekme = grup ?? icSekme;
   const [continuity, setContinuity] = useState<Json>({});
+  const [kayitli, setKayitli] = useState<Json>({});
+  const [taslakIdler, setTaslakIdler] = useState<ReadonlySet<string>>(new Set());
+  const [oneriUyari, setOneriUyari] = useState<string[]>([]);
   const [cast, setCast] = useState<CastData | null>(null);
   const [yeniAd, setYeniAd] = useState('');
   const [yeniTr, setYeniTr] = useState('');
@@ -78,6 +102,8 @@ export function KimliklerEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Ele
         istekJson<CastData>(`${base}/cast`),
       ]);
       setContinuity(contRes.continuity ?? {});
+      setKayitli(contRes.continuity ?? {});
+      setTaslakIdler(new Set());
       setCast(castRes);
     } catch (err: unknown) {
       setHata(err instanceof Error ? err.message : 'Kimlik verileri okunamadı');
@@ -104,6 +130,8 @@ export function KimliklerEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Ele
         body: JSON.stringify({ continuity: guncel }),
       });
       setContinuity(res.continuity ?? guncel);
+      setKayitli(res.continuity ?? guncel);
+      setTaslakIdler(new Set());
       const castRes = await istekJson<CastData>(`${base}/cast`);
       setCast(castRes);
       setBildirim(mesaj);
@@ -116,6 +144,56 @@ export function KimliklerEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Ele
       setMesgul(null);
     }
   };
+
+  const sonContinuity = useRef(continuity);
+  sonContinuity.current = continuity;
+  const kirli = JSON.stringify(continuity) !== JSON.stringify(kayitli);
+  useEffect(() => { onKirli?.(kirli || mesgul !== null); }, [kirli, mesgul, onKirli]);
+  useEffect(() => {
+    onSayilar?.(Object.fromEntries(
+      KIMLIK_GRUPLARI.map((g) => [g, Object.keys(grupHaritasi(continuity, g)).length]),
+    ) as Record<CastGroup, number>);
+  }, [continuity, onSayilar]);
+
+  const oneriIste = useCallback(async (): Promise<OneriSonucu> => {
+    setMesgul('oneri');
+    setHata(null);
+    setBildirim(null);
+    try {
+      const res = await istekJson<{ oneri?: Json; uyarilar?: string[] }>(`${base}/continuity/draft`, { method: 'POST' });
+      const oneri = res.oneri ?? {};
+      const eklenen: string[] = [];
+      // Model çağrısı sürerken yapılan düzenlemeler ezilmesin: öneri en güncel duruma eklenir.
+      let sonraki: Json = sonContinuity.current;
+      for (const g of KIMLIK_GRUPLARI) {
+        const mevcut = grupHaritasi(sonraki, g);
+        const yeniler = Object.entries(grupHaritasi(oneri, g)).filter(([id]) => !(id in mevcut));
+        if (!yeniler.length) continue;
+        yeniler.forEach(([id]) => eklenen.push(`${g}:${id}`));
+        sonraki = { ...sonraki, [g]: { ...mevcut, ...Object.fromEntries(yeniler) } };
+      }
+      setContinuity(sonraki);
+      setTaslakIdler((t) => new Set([...t, ...eklenen]));
+      setOneriUyari(res.uyarilar ?? []);
+      setBildirim(eklenen.length
+        ? `${eklenen.length} kimlik önerildi. Kontrol edip "Kimlikleri kaydet" deyin.`
+        : 'Yeni kimlik önerisi çıkmadı; var olan kimliklere dokunulmadı.');
+      return { ok: true, adet: eklenen.length };
+    } catch (err: unknown) {
+      const neden = err instanceof Error ? err.message : 'Kimlik önerisi hazırlanamadı';
+      setHata(neden);
+      return { ok: false, adet: 0, hata: neden };
+    } finally {
+      setMesgul(null);
+    }
+  }, [base]);
+
+  const hazirBildirildi = useRef(false);
+  useEffect(() => {
+    if (!cast || hazirBildirildi.current) return;
+    hazirBildirildi.current = true;
+    onHazir?.({ oneriIste });
+  }, [cast, onHazir, oneriIste]);
 
   const ogeGuncelle = (grup: CastGroup, id: string, yama: { tr?: string; en?: string }) => {
     setContinuity((onceki) => {
@@ -287,7 +365,7 @@ export function KimliklerEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Ele
   return (
     <section className="studyo-bolum" aria-label="Kimlikler çalışma ekranı">
       <div className="panel-baslik">
-        <div className="sekme-seridi" role="tablist" aria-label="Kimlik grupları">
+        {grup ? <strong>{GRUPLAR.find((g) => g.id === grup)?.etiket}</strong> : <div className="sekme-seridi" role="tablist" aria-label="Kimlik grupları">
           {GRUPLAR.map((g) => {
             const adet = Object.keys(grupHaritasi(continuity, g.id)).length;
             return (
@@ -303,11 +381,11 @@ export function KimliklerEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Ele
               </button>
             );
           })}
-        </div>
+        </div>}
         <button
           type="button"
           className="btn small"
-          disabled={yukleniyor || mesgul !== null}
+          disabled={yukleniyor || mesgul !== null || kirli}
           onClick={() => void yukle()}
         >
           Yenile
@@ -337,6 +415,16 @@ export function KimliklerEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Ele
       {bildirim && (
         <div className="uyari-kutu ok-kutu" role="status">
           {bildirim}
+        </div>
+      )}
+      {oneriUyari.length > 0 && <ul className="muted">{oneriUyari.map((u) => <li key={u}>{u}</li>)}</ul>}
+      {kirli && (
+        <div className="uyari-kutu row">
+          <span style={{ flex: 1 }}>Kaydedilmemiş kimlik değişiklikleri var (dört grubun hepsi birlikte kaydedilir).</span>
+          <button type="button" className="btn main small" disabled={mesgul !== null}
+            onClick={() => void sureklilikKaydet(continuity, 'hepsi', 'Kimlikler kaydedildi.')}>
+            {mesgul === 'hepsi' ? 'Kaydediliyor...' : 'Kimlikleri kaydet'}
+          </button>
         </div>
       )}
 
@@ -411,6 +499,7 @@ export function KimliklerEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Ele
                     <div className="kucuk mono muted">{id}</div>
                   </div>
                   <div className="row">
+                    {taslakIdler.has(`${sekme}:${id}`) && <span className="chip">Taslaktan</span>}
                     <span className={`rozet${ref ? ' ok' : ''}`}>
                       {ref ? 'Kilitli' : 'Taslak'}
                     </span>

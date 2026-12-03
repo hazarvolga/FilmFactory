@@ -7,6 +7,7 @@ import {
   type PilotDurum,
   type PilotYaniti,
 } from './api';
+import { ekranlariBirlestir } from './ekranlar';
 
 const PILOT_HATA = 'Pilot durumu okunamadı';
 const HIZLI_YOKLAMA_MS = 1000;
@@ -17,6 +18,12 @@ function hataMetni(err: unknown): string {
     return err.detail;
   }
   return PILOT_HATA;
+}
+
+/** Look ve Kimlikler Hikâye'nin sekmeleri olduğundan şerit ve adım ekranları birleştirilmiş hâliyle tutulur. */
+function gorunurVeri(yanit: PilotYaniti): PilotYaniti {
+  const birlesik = ekranlariBirlestir({ adimlar: yanit.omurga.adimlar, ekranlar: yanit.ekranlar });
+  return { ...yanit, ekranlar: birlesik.ekranlar, omurga: { ...yanit.omurga, adimlar: birlesik.adimlar } };
 }
 
 export function usePilot(slug: string): {
@@ -50,7 +57,7 @@ export function usePilot(slug: string): {
       const yanit = await pilotOku(slug);
       if (!aktifRef.current || nesil !== nesilRef.current) return;
       durumRef.current = yanit.pilot.durum;
-      setVeri(yanit);
+      setVeri(gorunurVeri(yanit));
       setHata(null);
     } catch (err) {
       if (!aktifRef.current || nesil !== nesilRef.current) return;
@@ -104,7 +111,7 @@ export function usePilot(slug: string): {
         const yanit = await olayGonder(slug, ad, ekVeri);
         if (!aktifRef.current || nesil !== nesilRef.current) return false;
         durumRef.current = yanit.pilot.durum;
-        setVeri(yanit);
+        setVeri(gorunurVeri(yanit));
         setHata(null);
         return true;
       } catch (err) {

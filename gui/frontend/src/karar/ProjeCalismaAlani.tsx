@@ -6,9 +6,7 @@ import { AnimatikEkrani } from './ekranlar/AnimatikEkrani';
 import { CekimEkrani } from './ekranlar/CekimEkrani';
 import { DailiesEkrani } from './ekranlar/DailiesEkrani';
 import { HikayeEkrani, type HikayeSekme } from './ekranlar/HikayeEkrani';
-import { KimliklerEkrani } from './ekranlar/KimliklerEkrani';
 import { KurguEkrani } from './ekranlar/KurguEkrani';
-import { LookEkrani } from './ekranlar/LookEkrani';
 import { MasterEkrani } from './ekranlar/MasterEkrani';
 import { SkorSesEkrani } from './ekranlar/SkorSesEkrani';
 import { StoryboardEkrani } from './ekranlar/StoryboardEkrani';
@@ -43,6 +41,26 @@ interface Props {
   saltOkunur?: boolean;
 }
 
+/** Pilot adımı Hikâye'nin hangi sekmesinde çözülür (Look ve Kimlikler adımları da Hikâye sekmeleridir). */
+const ADIM_HIKAYE_SEKMESI: Record<string, HikayeSekme> = {
+  anlatim: 'anlatim',
+  sinopsis: 'sinopsis',
+  sahneler: 'senaryo',
+  senaryo_gecis1: 'senaryo',
+  senaryo_gecis2: 'senaryo',
+  baglanti: 'senaryo',
+  sureklilik: 'karakterler',
+  kaynaklar: 'karakterler',
+  gercek_boy: 'karakterler',
+  referanslar: 'karakterler',
+  look_oneri: 'look-profil',
+  look_tutarlilik: 'look-profil',
+};
+const HIKAYE_SEKMELERI: ReadonlySet<HikayeSekme> = new Set<HikayeSekme>([
+  'anlatim', 'sinopsis', 'senaryo', 'sekanslar', 'karakterler', 'mekanlar', 'nesneler', 'isik',
+  'look-profil', 'look-kamera', 'look-lens', 'look-isik',
+]);
+
 const ADIM_DURUM_ETIKET: Record<string, { etiket: string; sinif: string }> = {
   gecti: { etiket: 'Tamam', sinif: 'ok' },
   onayli: { etiket: 'Onaylı', sinif: 'ok' },
@@ -53,33 +71,30 @@ const ADIM_DURUM_ETIKET: Record<string, { etiket: string; sinif: string }> = {
   bekliyor: { etiket: 'Bekliyor', sinif: '' },
 };
 
+/** Üretim ekranları ada göre bağlanır: numaralar şerit birleşince kayar (Look ve Kimlikler Hikâye'nin sekmeleri). */
 function ekranIcerigi(
-  ekranNo: number,
+  ekranAdi: string,
   slug: string,
   onYenile: () => void,
   hedef?: CalismaKonumu,
   onKonum?: (konum: Partial<CalismaKonumu>) => void,
 ): JSX.Element | null {
-  switch (ekranNo) {
-    case 3:
-      return <LookEkrani slug={slug} onDegisti={onYenile} />;
-    case 4:
-      return <KimliklerEkrani slug={slug} onDegisti={onYenile} />;
-    case 5:
+  switch (ekranAdi) {
+    case 'Storyboard':
       return <StoryboardEkrani slug={slug} onDegisti={onYenile} ilkPlan={hedef?.secim} onPlanSec={(secim) => onKonum?.({ secim })} />;
-    case 6:
+    case 'Animatik':
       return <AnimatikEkrani slug={slug} onDegisti={onYenile} />;
-    case 7:
+    case 'Çekim':
       return <CekimEkrani slug={slug} onDegisti={onYenile} />;
-    case 8:
+    case 'Dailies':
       return <DailiesEkrani slug={slug} onDegisti={onYenile} />;
-    case 9:
+    case 'Kurgu':
       return <KurguEkrani slug={slug} onDegisti={onYenile} />;
-    case 10:
+    case 'Skor ve ses':
       return <SkorSesEkrani slug={slug} onDegisti={onYenile} />;
-    case 11:
+    case 'Master':
       return <MasterEkrani slug={slug} onDegisti={onYenile} />;
-    case 12:
+    case 'Teslim':
       return <TeslimEkrani slug={slug} onDegisti={onYenile} />;
     default:
       return null;
@@ -112,10 +127,8 @@ export function ProjeCalismaAlani({
   const eksik = ilerlemeEngeli ?? ilkEksikAdim(ekranAdimlari);
   const hedefAdim = hedef?.adim ?? aktifAdimId;
   const hikayeSekmesi = (): HikayeSekme => {
-    if (hedef?.sekme === 'anlatim' || hedef?.sekme === 'sinopsis' || hedef?.sekme === 'senaryo' || hedef?.sekme === 'sekanslar') return hedef.sekme;
-    if (hedefAdim === 'sinopsis') return 'sinopsis';
-    if (hedefAdim === 'sahneler' || hedefAdim === 'senaryo_gecis1') return 'senaryo';
-    return 'anlatim';
+    if (hedef?.sekme && HIKAYE_SEKMELERI.has(hedef.sekme as HikayeSekme)) return hedef.sekme as HikayeSekme;
+    return ADIM_HIKAYE_SEKMESI[hedefAdim ?? ''] ?? 'anlatim';
   };
   const temelSekmesi = (): BaslangicSekme =>
     (hedef?.sekme ?? hedefAdim) === 'lisans' || (hedef?.sekme ?? hedefAdim) === 'bolge_lisans' ? 'lisans' : 'temel';
@@ -142,7 +155,7 @@ export function ProjeCalismaAlani({
   ) : ekranNo === 2 ? (
     <HikayeEkrani slug={slug} acilis={hikayeAcilis} saltOkunur={saltOkunur}
       onDegisti={onYenile} onKirli={kirliDegisti} onSekme={(sekme) => onKonum?.({ sekme })} />
-  ) : ekranIcerigi(ekranNo, slug, onYenile, hedef, onKonum);
+  ) : ekranIcerigi(ekranAdi, slug, onYenile, hedef, onKonum);
 
   return (
     <section className="studyo-bolum calisma-alani">

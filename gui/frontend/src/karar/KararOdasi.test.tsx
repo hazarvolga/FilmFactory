@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PilotYaniti } from './api';
 import { KararOdasi } from './KararOdasi';
@@ -492,7 +492,7 @@ describe('KararOdasi', () => {
     const aktif = ornekYanit({
       pilot: {
         durum: 'calisiyor',
-        adim: 'look_oneri',
+        adim: 'plan_taslagi',
         karar: null,
         sor: [],
         gecmis: [
@@ -507,9 +507,10 @@ describe('KararOdasi', () => {
           { id: 'temel', ad: 'Temel bilgiler', durum: 'gecti', ekran: 1 },
           { id: 'anlatim', ad: 'Brief', durum: 'gecti', ekran: 2 },
           { id: 'sinopsis', ad: 'Sinopsis', durum: 'onayli', ekran: 2 },
-          { id: 'look_oneri', ad: 'Look önerisi', durum: 'calisiyor', ekran: 3 },
+          { id: 'look_oneri', ad: 'Look önerisi', durum: 'gecti', ekran: 3 },
+          { id: 'plan_taslagi', ad: 'Plan taslağı', durum: 'calisiyor', ekran: 5 },
         ],
-        siradaki: 'look_oneri',
+        siradaki: 'plan_taslagi',
         kip: 'otomatik',
       },
     });
@@ -567,6 +568,24 @@ describe('KararOdasi', () => {
         }),
       );
     });
+  });
+
+  it('üst şeritte Look ve Kimlikler ayrı ekran değildir; Hikâye içinde sekmedir', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.endsWith('/story')) return Promise.resolve(jsonResponse({
+        anlatim: { var: true }, sinopsis: { durum: 'taslak' }, senaryo: { durum: 'yok', sahne: 0, detayli: 0 },
+        sinopsis_metin: '', sahneler: [],
+      }));
+      if (url.endsWith('/brief')) return Promise.resolve(jsonResponse({ anlatim: 'Anlatım' }));
+      return Promise.resolve(jsonResponse(ornekYanit()));
+    }));
+    render(<KararOdasi slug="test-001" />);
+    const serit = await screen.findByRole('navigation', { name: 'Ekranlar' });
+    await waitFor(() => expect(within(serit).getByRole('button', { name: /Hikâye/ })).toBeInTheDocument());
+    expect(within(serit).queryByRole('button', { name: /^Look/ })).toBeNull();
+    expect(within(serit).queryByRole('button', { name: /^Kimlikler/ })).toBeNull();
+    expect(within(serit).getByRole('button', { name: /Storyboard/ })).toBeInTheDocument();
   });
 
   it('hata yanıtında nedeni gösteren hata ekranını açar', async () => {

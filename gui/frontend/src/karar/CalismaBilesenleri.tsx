@@ -63,21 +63,25 @@ export function CalismaMesaji({ hata, bildirim }: { hata?: string | null; bildir
   );
 }
 
-export function CalismaSekmeleri<T extends string>({ ad, sekmeler, secili, onSec, yanIslem }: {
+export function CalismaSekmeleri<T extends string>({ ad, sekmeler, secili, onSec, yanIslem, kalici = [] }: {
   ad: string;
   sekmeler: ReadonlyArray<readonly [T, string, ReactNode]>;
   secili: T;
   onSec: (id: T) => void;
   yanIslem?: ReactNode;
+  /** Birden çok sekmenin paylaştığı, sekme değişince sökülmeyen içerik (kaydedilmemiş taslak kaybolmasın). */
+  kalici?: ReadonlyArray<readonly [ReadonlyArray<T>, ReactNode]>;
 }) {
   const uid = useId();
+  const kaliciNo = (id: T) => kalici.findIndex(([ids]) => ids.includes(id));
+  const panelId = (id: T) => (kaliciNo(id) >= 0 ? `${uid}-kalici-${kaliciNo(id)}` : `${uid}-panel-${id}`);
   return (
     <div className="calisma-sekmeleri">
       <div className="panel-baslik">
         <div className="sekme-seridi" role="tablist" aria-label={ad} onKeyDown={onTablistKeyDown}>
           {sekmeler.map(([id, etiket], i) => (
             <button id={`${uid}-tab-${id}`} key={id} type="button" role="tab"
-              aria-selected={secili === id} aria-controls={`${uid}-panel-${id}`}
+              aria-selected={secili === id} aria-controls={panelId(id)}
               tabIndex={rovingTabIndex(secili === id, true, i === 0)}
               className={`nav-sekme${secili === id ? ' aktif' : ''}`} onClick={() => onSec(id)}>
               {etiket}
@@ -86,12 +90,19 @@ export function CalismaSekmeleri<T extends string>({ ad, sekmeler, secili, onSec
         </div>
         {yanIslem}
       </div>
-      {sekmeler.map(([id, , icerik]) => (
+      {sekmeler.filter(([id]) => kaliciNo(id) < 0).map(([id, , icerik]) => (
         <div id={`${uid}-panel-${id}`} key={id} role="tabpanel" tabIndex={0}
           aria-labelledby={`${uid}-tab-${id}`} hidden={secili !== id}>
           {secili === id && icerik}
         </div>
       ))}
+      {kalici.map(([ids, icerik], i) => (
+        <div id={`${uid}-kalici-${i}`} key={`kalici-${ids.join('-')}`} role="tabpanel" tabIndex={0}
+          aria-labelledby={`${uid}-tab-${ids.includes(secili) ? secili : ids[0]}`} hidden={!ids.includes(secili)}>
+          {icerik}
+        </div>
+      ))}
     </div>
   );
 }
+

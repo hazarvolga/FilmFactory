@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type JSX } from 'react';
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import {
   applyProfil,
   DNA_FIELDS,
@@ -11,6 +11,14 @@ import {
   type DnaField,
   type LookDnaState,
 } from '../../lib/lookDna';
+import type { OneriSonucu } from './KimliklerEkrani';
+
+/** Hikâye ekranındaki Look sekmeleri; verilmezse dört bölüm birlikte gösterilir. */
+export type LookBolum = 'profil' | 'kamera' | 'lens' | 'isik';
+export interface LookApi {
+  /** Look DNA önerisini YALNIZ boş alanlara taslak olarak ekler; kaydetmez. Kilitliyse adet 0, atlandi true. */
+  oneriIste: () => Promise<OneriSonucu & { atlandi?: boolean }>;
+}
 
 export interface EkranBilesenProps {
   slug: string;
@@ -71,25 +79,34 @@ function sayiListeCoz(ham: string): number[] {
     .filter((n) => Number.isFinite(n) && n > 0);
 }
 
-const GRUP_BASLIKLARI: { id: string; baslik: string; alanlar: DnaField[] }[] = [
+const GRUP_BASLIKLARI: { id: string; bolum: LookBolum; baslik: string; alanlar: DnaField[] }[] = [
   {
     id: 'yonetmen_dili',
+    bolum: 'kamera',
     baslik: 'Kamera Dili ve Ritim',
     alanlar: DNA_FIELDS.filter((f) => f.group === 'yonetmen_dili'),
   },
   {
     id: 'dp_lens_kilidi',
+    bolum: 'lens',
     baslik: 'Lens, Kadraj ve Renk Nötrlüğü',
     alanlar: DNA_FIELDS.filter((f) => f.group === 'dp_lens_kilidi'),
   },
   {
     id: 'isik_profili',
+    bolum: 'isik',
     baslik: 'Işık Profili',
     alanlar: DNA_FIELDS.filter((f) => f.group === 'isik_profili'),
   },
 ];
 
-export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element {
+export function LookEkrani({ slug, onDegisti, bolum, onKirli, onHazir, onKaydedildi }: EkranBilesenProps & {
+  bolum?: LookBolum;
+  onKirli?: (kirli: boolean) => void;
+  onHazir?: (api: LookApi) => void;
+  onKaydedildi?: () => void;
+}): JSX.Element {
+  const goster = (b: LookBolum) => !bolum || bolum === b;
   const base = `/api/projects/${encodeURIComponent(slug)}/look-dna`;
   const [durum, setDurum] = useState<LookDnaState | null>(null);
   const [taslak, setTaslak] = useState<Dna>({});
@@ -128,7 +145,7 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
     fn: () => Promise<LookDnaState>,
     mesaj: string,
     degisti = true,
-  ) => {
+  ): Promise<boolean> => {
     setMesgul(anahtar);
     setHata(null);
     setBildirim(null);
@@ -137,14 +154,21 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
       uygula(sonuc);
       setBildirim(mesaj);
       if (degisti) onDegisti?.();
+      return true;
     } catch (err: unknown) {
       setHata(err instanceof Error ? err.message : 'Look DNA işlemi başarısız');
+      return false;
     } finally {
       setMesgul(null);
     }
   };
 
-  const oner = async () => {
+  const sonDurum = useRef(durum);
+  sonDurum.current = durum;
+  const sonTaslak = useRef(taslak);
+  sonTaslak.current = taslak;
+  const oneriIste = useCallback(async (): Promise<OneriSonucu & { atlandi?: boolean }> => {
+    if (sonDurum.current?.kilitli) return { ok: true, adet: 0, atlandi: true };
     setMesgul('oner');
     setHata(null);
     setBildirim(null);
@@ -152,35 +176,53 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
       const res = await istekJson<{ dna: Dna; uyarilar: string[] }>(`${base}/suggest`, {
         method: 'POST',
       });
-      setTaslak((onceki) => {
-        let sonraki: Dna = { ...onceki };
-        const profil = readProfilId(res.dna);
-        if (profil && !readProfilId(onceki)) {
-          const yd =
-            sonraki.yonetmen_dili && typeof sonraki.yonetmen_dili === 'object'
-              ? (sonraki.yonetmen_dili as Dna)
-              : {};
-          sonraki = { ...sonraki, yonetmen_dili: { ...yd, referans_etiket: profil } };
+      // Model çağrısı sürerken yapılan düzenlemeler ezilmesin: öneri en güncel taslağın yalnız boş alanlarına yazılır.
+      const onceki = sonTaslak.current;
+      let sonraki: Dna = { ...onceki };
+      let adet = 0;
+      const profil = readProfilId(res.dna);
+      if (profil && !readProfilId(onceki)) {
+        const yd =
+          sonraki.yonetmen_dili && typeof sonraki.yonetmen_dili === 'object'
+            ? (sonraki.yonetmen_dili as Dna)
+            : {};
+        sonraki = { ...sonraki, yonetmen_dili: { ...yd, referans_etiket: profil } };
+        adet += 1;
+      }
+      for (const f of DNA_FIELDS) {
+        const val = readField(res.dna, f).trim();
+        if (val && !readField(onceki, f).trim()) {
+          sonraki = writeField(sonraki, f, val);
+          adet += 1;
         }
-        for (const f of DNA_FIELDS) {
-          const val = readField(res.dna, f).trim();
-          if (val && !readField(onceki, f).trim()) {
-            sonraki = writeField(sonraki, f, val);
-          }
-        }
-        const oneriPalet = paletOku(res.dna);
-        if (oneriPalet.length > 0 && paletOku(onceki).length === 0) {
-          sonraki = { ...sonraki, renk_paleti: oneriPalet };
-        }
-        return sonraki;
-      });
+      }
+      const oneriPalet = paletOku(res.dna);
+      if (oneriPalet.length > 0 && paletOku(onceki).length === 0) {
+        sonraki = { ...sonraki, renk_paleti: oneriPalet };
+        adet += 1;
+      }
+      setTaslak(sonraki);
       setBildirim('Look DNA önerisi taslağa eklendi. Kontrol edip kaydedin.');
+      return { ok: true, adet };
     } catch (err: unknown) {
-      setHata(err instanceof Error ? err.message : 'Look DNA önerisi hazırlanamadı');
+      const neden = err instanceof Error ? err.message : 'Look DNA önerisi hazırlanamadı';
+      setHata(neden);
+      return { ok: false, adet: 0, hata: neden };
     } finally {
       setMesgul(null);
     }
-  };
+  }, [base]);
+  const oner = () => { void oneriIste(); };
+
+  const hazirBildirildi = useRef(false);
+  useEffect(() => {
+    if (!durum || hazirBildirildi.current) return;
+    hazirBildirildi.current = true;
+    onHazir?.({ oneriIste });
+  }, [durum, onHazir, oneriIste]);
+
+  const kirli = durum !== null && JSON.stringify(taslak) !== JSON.stringify(durum.var ? durum.dna : durum.sablon);
+  useEffect(() => { onKirli?.(kirli || mesgul !== null); }, [kirli, mesgul, onKirli]);
 
   const kaydet = () =>
     calistir(
@@ -191,7 +233,7 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
           body: JSON.stringify({ dna: taslak }),
         }),
       'Look DNA kaydedildi.',
-    );
+    ).then((ok) => { if (ok) onKaydedildi?.(); });
 
   const kilitle = () =>
     calistir(
@@ -307,7 +349,7 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
         </div>
       )}
 
-      <div className="card calisma-form">
+      {goster('profil') && <div className="card calisma-form">
         <div className="panel-baslik">
           <strong>Görsel Anlatı Profili & Renk Paleti</strong>
           <span className="kucuk muted">{palet.length} renk örneği</span>
@@ -387,10 +429,10 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
             </div>
           )}
         </div>
-      </div>
+      </div>}
 
-      <div className="look3">
-        {GRUP_BASLIKLARI.map((grup) => (
+      <div className={bolum ? undefined : 'look3'}>
+        {GRUP_BASLIKLARI.filter((grup) => goster(grup.bolum)).map((grup) => (
           <div key={grup.id} className="card calisma-form">
             <strong>{grup.baslik}</strong>
             {grup.alanlar.map((f) => (
@@ -413,7 +455,7 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
       </div>
 
       <div className="card grid2">
-        <div>
+        {goster('lens') && <div>
           <label className="alan-etiket" htmlFor="dna-odak-mm">
             Odak aralığı (mm, virgülle)
           </label>
@@ -430,8 +472,8 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
               }))
             }
           />
-        </div>
-        <div>
+        </div>}
+        {goster('isik') && <div>
           <label className="alan-etiket" htmlFor="dna-pratik-isik">
             Pratik ışık kaynakları (virgülle)
           </label>
@@ -451,8 +493,8 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
               }))
             }
           />
-        </div>
-        <div>
+        </div>}
+        {goster('profil') && <div>
           <label className="alan-etiket" htmlFor="dna-doku-token">
             Doku ve değişmez görsel tokenlar
           </label>
@@ -466,8 +508,8 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
               setTaslak((onceki) => ({ ...onceki, degismez_tokenlar: e.target.value }))
             }
           />
-        </div>
-        <div>
+        </div>}
+        {goster('profil') && <div>
           <label className="alan-etiket" htmlFor="dna-yasakli">
             Yasaklı terimler (virgülle)
           </label>
@@ -484,7 +526,7 @@ export function LookEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element 
               }))
             }
           />
-        </div>
+        </div>}
       </div>
 
       <div className="card">

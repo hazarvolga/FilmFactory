@@ -20,9 +20,9 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 1.1 | "Brief'ten / anlatımdan Başlangıç alanlarını doldur" (taslak alanlar "Taslaktan" etiketli, dayanak gösterimi) | `BriefForm` | `POST /brief/draft` | EKSİK |
-| 1.2 | Senaryodan brief taslağı | `BriefForm` | `POST /brief/draft-from-script` | EKSİK |
-| 1.3 | Brief maddeleri: madde ekle / sil / sırala, özel madde adı-değeri, "Temel bilgileri kaydet", "Başlangıç'a kaydet" | `BriefForm` | `PUT /brief` | DOĞRULA |
+| 1.1 | "Brief'ten / anlatımdan Başlangıç alanlarını doldur" (taslak alanlar "Taslaktan" etiketli, dayanak gösterimi) | `BriefForm` | `POST /brief/draft` | TAMAM (465c715) |
+| 1.2 | Senaryodan brief taslağı | `BriefForm` | `POST /brief/draft-from-script` | TAMAM (465c715) |
+| 1.3 | Brief maddeleri: madde ekle / sil / sırala, özel madde adı-değeri, "Temel bilgileri kaydet", "Başlangıç'a kaydet" | `BriefForm` | `PUT /brief` | KISMEN: kurgu tarzı + özel, seçenek çipleri, bağlılık notları, tempo, ek satırlar tamam; madde ekle/sil/sırala yok |
 | 1.4 | Anlatım türü rozeti ve seçimi | `AnlatimTurRozet` | `/story/anlatim-tur` | DOĞRULA (Hikâye'de var) |
 | 1.5 | Bölge ve lisans alt sekmesi (territory, H3 lisans) | `BriefView` + kapılar | `PUT /brief` | DOĞRULA |
 
@@ -41,11 +41,13 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | 2.9 | Hikâye halkaları (zincir durumu) görünümü | `BriefView` | `GET /story` | DOĞRULA |
 | 2.10 | Senaryodan ton & kurgu öner | `BriefView` | (Look DNA önerisi) | DOĞRULA |
 
+> **2026-12-03 yapı kararı (Hazar):** Look ve Kimlikler üst şeritte ayrı ekran değil, Hikâye'nin sekmeleridir. Sıra: Anlatım, Sinopsis, Sahneler ve Senaryo, Sekanslar, Karakterler, Mekânlar, Nesneler, Işık / Zaman, Görsel Anlatı Profili & Renk Paleti, Kamera Dili ve Ritim, Lens, Kadraj ve Renk Nötrlüğü, Işık Profili. Arka uçtaki 12 ekranlık pilot tanımı değişmedi; birleştirme ön yüzde (`ekranlariBirlestir`). Aşağıdaki Ekran 3 ve 4 satırları Hikâye sekmelerinde taşınır.
+
 ## Ekran 3 · Look (`LookEkrani`) ← eski `BriefView` mimari modu, `LookSekmeleri`, `ContinuityForm`
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 3.1 | "Tüm Look'u öner" zinciri (brief taslağı + süreklilik taslağı) | `onUcAdim/tumLookOner` | `/brief/draft-from-script`, `/continuity/draft` | EKSİK |
+| 3.1 | "Tüm Look'u öner" zinciri (brief taslağı + süreklilik taslağı) | `onUcAdim/tumLookOner` | `/brief/draft-from-script`, `/continuity/draft` | TAMAM: Hikâye > Anlatım "Anlatımdan sırayla öner" zinciri (eskisinden farkı: kaydetmez, onay/kayıtta yönetmeni bekler) |
 | 3.2 | Look bölümleri sekmeleri, kurgu tarzı (özel), "Brief & Kurallardan öner" | `LookSekmeleri` | `/look-dna*` | DOĞRULA |
 | 3.3 | `continuity.json` ham metin düzenleyici | `ContinuityForm` | `PUT /continuity` | EKSİK |
 
@@ -54,7 +56,7 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
 | 4.1 | "Brief'ten öner" (karakter/mekân/nesne önerileri, kabul / sil / tümünü kabul et) | `CastGallery` | `POST /continuity/suggest` | EKSİK |
-| 4.2 | Süreklilik taslağı ("✨ AI ile Öner", önerilen tarif) | `ContinuitySuggest` | `/continuity/draft` | EKSİK |
+| 4.2 | Süreklilik taslağı ("✨ AI ile Öner", önerilen tarif) | `ContinuitySuggest` | `/continuity/draft` | TAMAM: zincirin kimlik halkası (yalnız yeni kimlikler, "Taslaktan", "Kimlikleri kaydet") |
 | 4.3 | Kayıtsız öğe önerileri döngüsü: süreklilik'e ekle / şimdilik yoksay | `lib/omurga`, `SurekliligeEkle` | `/kayitsiz-oneriler`, `/kayitsiz-oneriler/yok-say` | EKSİK |
 | 4.4 | Türkçe karşılıkları üret / Türkçe göster | `RuleCards`, `ContinuityForm` | `/cast/translate` | EKSİK |
 | 4.5 | Kart ekle / sil / düzenle (yeni kimlik, "Bu kaydı sil") | `CastGallery` | `/cast/:grup/:id` (PUT/DELETE) | EKSİK |
@@ -171,10 +173,10 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 
 | Ekran | EKSİK | DOĞRULA |
 |---|---|---|
-| 1 Başlangıç | 2 | 3 |
+| 1 Başlangıç | 0 (+1.3 kısmi) | 2 |
 | 2 Hikâye | 6 | 4 |
-| 3 Look | 2 | 1 |
-| 4 Kimlikler | 12 | 2 |
+| 3 Look | 1 | 1 |
+| 4 Kimlikler | 11 | 2 |
 | 5 Storyboard | 9 (+1 kısmi) | 4 |
 | 6 Animatik | 1 | 2 |
 | 7 Çekim | 2 | 4 |
@@ -184,7 +186,7 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | 11 Master | 3 | 1 |
 | 12 Teslim | 1 | 2 |
 | Çerçeve | 1 | 3 |
-| **Toplam** | **47** | **33** |
+| **Toplam** | **43** | **32** |
 
 ## Taşıma kuralları (Faz 1–10)
 

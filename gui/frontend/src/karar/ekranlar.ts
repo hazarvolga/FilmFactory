@@ -111,3 +111,33 @@ export function engelHedefi(adim: OmurgaAdim, adimlar: OmurgaAdim[]): OmurgaAdim
   const engel = adimlar.find((a) => girisler.has(a.id) && !BITMIS_DURUMLAR.has(a.durum));
   return engel ? engelHedefi(engel, adimlar) : adim;
 }
+
+/** Ayrı ekran olarak gösterilmeyen, Hikâye ekranının sekmeleri olarak çalışan aşamalar (ad ile; numara arka uçta kalır). */
+const HIKAYEYE_KATILAN: ReadonlySet<string> = new Set(['Look', 'Kimlikler']);
+const HIKAYE_ADI = 'Hikâye';
+
+/** Pilotun ekran numaralarını görünür şeride çevirir: Look ve Kimlikler adımları Hikâye'ye geçer, sonraki ekranlar kayar.
+ *  Arka uçtaki workflow.json ve pilot değişmez; yalnız ön yüz görünümü. Girdi değiştirilmez. */
+export function ekranlariBirlestir<A extends { ekran: number }>(veri: {
+  adimlar: A[];
+  ekranlar: Record<string, string>;
+}): { adimlar: A[]; ekranlar: Record<string, string> } {
+  const sirali = Object.entries(veri.ekranlar)
+    .map(([no, ad]) => [Number(no), ad] as const)
+    .filter(([no]) => Number.isFinite(no))
+    .sort((a, b) => a[0] - b[0]);
+  const hikayeNo = sirali.find(([, ad]) => ad === HIKAYE_ADI)?.[0];
+  if (hikayeNo === undefined) return veri;
+  // Yalnız birleşen ekranlardan SONRAKİ numaralar kayar; öncekiler (Başlangıç, Hikâye) olduğu gibi kalır.
+  const katilanNolar = sirali.filter(([, ad]) => HIKAYEYE_KATILAN.has(ad)).map(([no]) => no);
+  const yeniNoOf = (no: number) =>
+    katilanNolar.includes(no) ? hikayeNo : no - katilanNolar.filter((k) => k < no).length;
+  const yeniNo = new Map(sirali.map(([no]) => [no, yeniNoOf(no)] as const));
+  const ekranlar: Record<string, string> = Object.fromEntries(
+    sirali.filter(([, ad]) => !HIKAYEYE_KATILAN.has(ad)).map(([no, ad]) => [String(yeniNoOf(no)), ad]),
+  );
+  return {
+    ekranlar,
+    adimlar: veri.adimlar.map((a) => ({ ...a, ekran: yeniNo.get(a.ekran) ?? yeniNoOf(a.ekran) })),
+  };
+}

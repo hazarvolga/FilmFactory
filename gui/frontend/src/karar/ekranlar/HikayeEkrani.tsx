@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
 import { anlatimKaydet, briefOku } from '../api';
 import { CalismaMesaji, CalismaSekmeleri } from '../CalismaBilesenleri';
+import { SahneKarti } from './SahneKarti';
+import { durumEtiketi, istekJson, perdeBasligi } from './hikayeYardimci';
+import { useHikayeZinciri, ZincirSeridi, type HikayeSekme } from './hikayeZinciri';
+import { KimliklerEkrani, type KimlikApi } from './KimliklerEkrani';
+import { LookEkrani, type LookApi, type LookBolum } from './LookEkrani';
+import type { CastGroup } from '../../lib/cast';
 import {
-  DURUM_ETIKET,
   TUR_AD,
   turAciklamasi,
   type AnlatimTurAd,
   type PlanIceAktarSonuc,
   turRozetMetni,
-  type Durum,
   type Scene,
   type Story,
 } from '../../lib/story';
@@ -18,56 +22,21 @@ export interface EkranBilesenProps {
   onDegisti?: () => void;
 }
 
-export type HikayeSekme = 'anlatim' | 'sinopsis' | 'senaryo' | 'sekanslar';
+export type { HikayeSekme } from './hikayeZinciri';
 
-const DURUM_ROZET_SINIF: Record<string, string> = {
-  onayli: 'ok',
-  taslak: 'vurgu',
-  bayat: 'bad',
-  yok: '',
-};
-
-async function istekJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(url, {
-    ...init,
-    headers: {
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...init?.headers,
-    },
-  });
-  if (resp.ok) {
-    return (await resp.json()) as T;
-  }
-  let detail: string | null = null;
-  try {
-    const veri = (await resp.json()) as { detail?: unknown };
-    if (typeof veri?.detail === 'string' && veri.detail.trim()) {
-      detail = veri.detail.trim();
-    }
-  } catch {
-    // JSON olmayan hata govdesi yoksayilir
-  }
-  throw new Error(detail || `HTTP ${resp.status}`);
-}
-
-function durumEtiketi(durum: string | undefined): { metin: string; sinif: string } {
-  const d = (durum || 'yok') as Durum;
-  if (d in DURUM_ETIKET) {
-    return { metin: DURUM_ETIKET[d], sinif: DURUM_ROZET_SINIF[d] ?? '' };
-  }
-  if (durum?.startsWith('atlandi')) {
-    return { metin: 'Atlandı', sinif: 'ok' };
-  }
-  return { metin: durum || 'Henüz yok', sinif: '' };
-}
-
-function perdeBasligi(perde: number | string | undefined): string {
-  if (perde === undefined || perde === null || String(perde).trim() === '') {
-    return 'Perde belirtilmemiş';
-  }
-  const metin = String(perde).trim();
-  return /^\d+$/.test(metin) ? `Perde ${metin}` : metin;
-}
+/** Kimlikler ve Look, Hikâye'nin sekmeleri olarak çalışır (üst şeritte ayrı ekran değiller). */
+const KIMLIK_SEKMELERI: ReadonlyArray<readonly [HikayeSekme, CastGroup, string]> = [
+  ['karakterler', 'characters', 'Karakterler'],
+  ['mekanlar', 'locations', 'Mekânlar'],
+  ['nesneler', 'objects', 'Nesneler'],
+  ['isik', 'time_of_day', 'Işık / Zaman'],
+];
+const LOOK_SEKMELERI: ReadonlyArray<readonly [HikayeSekme, LookBolum, string]> = [
+  ['look-profil', 'profil', 'Görsel Anlatı Profili & Renk Paleti'],
+  ['look-kamera', 'kamera', 'Kamera Dili ve Ritim'],
+  ['look-lens', 'lens', 'Lens, Kadraj ve Renk Nötrlüğü'],
+  ['look-isik', 'isik', 'Işık Profili'],
+];
 
 export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOkunur = false }: EkranBilesenProps & {
   acilis?: { sekme: HikayeSekme; secim?: string };
@@ -78,10 +47,25 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
   const base = `/api/projects/${encodeURIComponent(slug)}`;
   const [sekme, setIcSekme] = useState<HikayeSekme>(acilis?.sekme ?? 'anlatim');
   const [aktarim, setAktarim] = useState<PlanIceAktarSonuc | null>(null);
+  const [ziyaret, setZiyaret] = useState<ReadonlySet<'kimlik' | 'look'>>(() => new Set());
   const setSekme = (yeni: HikayeSekme) => {
     setIcSekme(yeni);
     onSekme?.(yeni);
   };
+  const aileOf = (s: HikayeSekme) =>
+    KIMLIK_SEKMELERI.some(([id]) => id === s) ? 'kimlik' : LOOK_SEKMELERI.some(([id]) => id === s) ? 'look' : null;
+  useEffect(() => {
+    const aile = aileOf(sekme);
+    if (aile) setZiyaret((z) => (z.has(aile) ? z : new Set([...z, aile])));
+  }, [sekme]);
+  const [kimlikApi, setKimlikApi] = useState<KimlikApi | null>(null);
+  const [lookApi, setLookApi] = useState<LookApi | null>(null);
+  const [kimlikKirli, setKimlikKirli] = useState(false);
+  const [lookKirli, setLookKirli] = useState(false);
+  const [lookKayitSayaci, setLookKayitSayaci] = useState(0);
+  const [kimlikSayilar, setKimlikSayilar] = useState<Partial<Record<CastGroup, number>>>({});
+  const kimlikHazir = useCallback((api: KimlikApi) => setKimlikApi(() => api), []);
+  const lookHazir = useCallback((api: LookApi) => setLookApi(() => api), []);
   const [story, setStory] = useState<Story | null>(null);
   const [anlatim, setAnlatim] = useState('');
   const [kayitliAnlatim, setKayitliAnlatim] = useState('');
@@ -135,7 +119,6 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
     story !== null && JSON.stringify(sahneler) !== JSON.stringify(story.sahneler ?? []);
 
   const kirli = anlatimKirli || sinopsisKirli || senaryoKirli;
-  useEffect(() => { onKirli?.(kirli || mesgul !== null); }, [kirli, mesgul, onKirli]);
 
   const sinopsisDurum = String(story?.sinopsis?.durum ?? 'yok');
   const dogrudan = sinopsisDurum.startsWith('atlandi');
@@ -167,8 +150,8 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
     islem: () => Promise<void>,
     basariMesaji: string,
     degisti = true,
-  ) => {
-    if (saltOkunur || mesgul !== null) return;
+  ): Promise<boolean> => {
+    if (saltOkunur || mesgul !== null) return false;
     setMesgul(anahtar);
     setHata(null);
     setBildirim(null);
@@ -176,8 +159,10 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
       await islem();
       if (basariMesaji) setBildirim(basariMesaji);
       if (degisti) onDegisti?.();
+      return true;
     } catch (err: unknown) {
       setHata(err instanceof Error ? err.message : 'İşlem başarısız');
+      return false;
     } finally {
       setMesgul(null);
     }
@@ -357,9 +342,32 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
     );
   };
 
+  const zincir = useHikayeZinciri({
+    anlatimVar: Boolean(story?.anlatim.var),
+    anlatimKirli,
+    anlatimKaydet: anlatimiKaydet,
+    digerKirli: sinopsisKirli || senaryoKirli,
+    dogrudan,
+    sinopsisDurum,
+    sinopsisUret: () => sinopsisUret(false),
+    sahneSayisi: sahneler.length,
+    sahneleriUret: () => sahneListesiUret(false),
+    senaryoEksik: Boolean(story && story.senaryo.detayli < story.senaryo.sahne),
+    senaryoUret: () => senaryoAyrintiUret(false),
+    kimlik: kimlikApi,
+    kimlikKirli,
+    look: lookApi,
+    lookKayitSayaci,
+    sekmeAc: setSekme,
+  });
+  const tumKirli = kirli || kimlikKirli || lookKirli;
+  useEffect(() => {
+    onKirli?.(tumKirli || mesgul !== null || zincir.aktif);
+  }, [tumKirli, mesgul, zincir.aktif, onKirli]);
+
   const yenile = (
     <button type="button" className="btn small"
-      disabled={yukleniyor || mesgul !== null || kirli} onClick={() => void yukle()}>
+      disabled={yukleniyor || mesgul !== null || kirli || zincir.aktif} onClick={() => void yukle()}>
       Yenile
     </button>
   );
@@ -425,6 +433,18 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
               </button>
             )}
           </div>
+          {!saltOkunur && (
+            <div className="alt-kutu row">
+              <span className="muted" style={{ flex: 1 }}>
+                Anlatımdan başlayıp Sinopsis, Sahneler ve Senaryo, Sekanslar, kimlikler ve Look sekmelerini sırayla önerir.
+                Her halka bir öncekinin sonucunu kullanır; onaylar ve kayıtlar sizde kalır, dolu alanlara dokunulmaz.
+              </span>
+              <button type="button" className="btn main" disabled={!anlatim.trim() || zincir.aktif || mesgul !== null}
+                onClick={() => void zincir.baslat()}>
+                {zincir.aktif ? 'Zincir sürüyor…' : 'Anlatımdan sırayla öner'}
+              </button>
+            </div>
+          )}
         </div>
   );
 
@@ -599,141 +619,14 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
           ) : (
             <div className="adim-kart-listesi">
               {sahneler.map((s, idx) => (
-                <article key={s.id || `sahne-${s.no}-${idx}`} className="card calisma-form">
-                  <div className="panel-baslik">
-                    <div className="row" style={{ flex: 1 }}>
-                      <span className="chip mono">#{s.no}</span>
-                      <input
-                        className="giris"
-                        style={{ flex: 1, minWidth: 200 }}
-                        aria-label={`Sahne ${s.no} başlığı`}
-                        value={s.baslik}
-                        onChange={(e) => sahneGuncelle(idx, { baslik: e.target.value })}
-                      />
-                    </div>
-                    <div className="row">
-                      <button
-                        type="button"
-                        className="btn small"
-                        aria-label={`Sahne ${s.no} yukarı`}
-                        disabled={idx === 0 || mesgul !== null}
-                        onClick={() => sahneTasi(idx, -1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className="btn small"
-                        aria-label={`Sahne ${s.no} aşağı`}
-                        disabled={idx === sahneler.length - 1 || mesgul !== null}
-                        onClick={() => sahneTasi(idx, 1)}
-                      >
-                        ↓
-                      </button>
-                      <button
-                        type="button"
-                        className="btn small tehlike"
-                        aria-label={`Sahne ${s.no} sil`}
-                        disabled={mesgul !== null}
-                        onClick={() => sahneSil(idx)}
-                      >
-                        Sil
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="row">
-                    {s.perde !== undefined && s.perde !== '' && (
-                      <span className="rozet vurgu">{perdeBasligi(s.perde)}</span>
-                    )}
-                    {s.mekan && <span className="rozet">Mekân: {s.mekan}</span>}
-                    {s.saat && <span className="rozet">Saat: {s.saat}</span>}
-                    {(s.karakterler ?? []).map((k) => (
-                      <span key={`k-${k}`} className="rozet">
-                        {k}
-                      </span>
-                    ))}
-                    {(s.nesneler ?? []).map((n) => (
-                      <span key={`n-${n}`} className="rozet">
-                        {n}
-                      </span>
-                    ))}
-                  </div>
-
-                  {s.detay ? (
-                    <>
-                      <label className="alan-etiket" htmlFor={`sahne-olay-${s.no}`}>
-                        Sahne olayı
-                      </label>
-                      <textarea
-                        id={`sahne-olay-${s.no}`}
-                        className="calisma-metin"
-                        rows={3}
-                        aria-label={`Sahne ${s.no} olayı`}
-                        value={s.olay ?? ''}
-                        onChange={(e) => sahneGuncelle(idx, { olay: e.target.value })}
-                      />
-                      {(s.replik ?? []).length > 0 && (
-                        <ul className="adimlar">
-                          {(s.replik ?? []).map((r, ri) => (
-                            <li key={`${s.no}-r-${ri}`}>
-                              <strong>{r.kim}</strong>
-                              <span>{r.soz}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </>
-                  ) : (
-                    <p className="kucuk muted">{s.ozet || 'Sahne ayrıntısı henüz yazılmadı.'}</p>
-                  )}
-
-                  {yenidenYazNo === s.no ? (
-                    <div className="alt-kutu">
-                      <input
-                        className="not"
-                        aria-label={`Sahne ${s.no} yeniden yazma notu`}
-                        placeholder="Örn. Diyalogsuz olsun, gerilim daha erken başlasın"
-                        value={yenidenYazNotu}
-                        onChange={(e) => setYenidenYazNotu(e.target.value)}
-                      />
-                      <div className="row">
-                        <button
-                          type="button"
-                          className="btn main small"
-                          disabled={!yenidenYazNotu.trim() || mesgul !== null}
-                          onClick={() => void sahneYenidenYaz(s.no)}
-                        >
-                          {mesgul === `sahne-${s.no}` ? 'Yazılıyor...' : 'Notla yeniden yaz'}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn small"
-                          onClick={() => {
-                            setYenidenYazNo(null);
-                            setYenidenYazNotu('');
-                          }}
-                        >
-                          Vazgeç
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="row">
-                      <button
-                        type="button"
-                        className="btn small"
-                        disabled={!sinopsisHazir || senaryoKirli || mesgul !== null}
-                        onClick={() => {
-                          setYenidenYazNo(s.no);
-                          setYenidenYazNotu('');
-                        }}
-                      >
-                        Notla yeniden yaz
-                      </button>
-                    </div>
-                  )}
-                </article>
+                <SahneKarti key={s.id || `sahne-${s.no}-${idx}`} sahne={s} sira={idx} toplam={sahneler.length}
+                  mesgul={mesgul} yenidenYazilabilir={sinopsisHazir && !senaryoKirli}
+                  notAcik={yenidenYazNo === s.no} not={yenidenYazNotu}
+                  onGuncelle={(yama) => sahneGuncelle(idx, yama)} onTasi={(yon) => sahneTasi(idx, yon)}
+                  onSil={() => sahneSil(idx)} onNot={setYenidenYazNotu}
+                  onNotAc={() => { setYenidenYazNo(s.no); setYenidenYazNotu(''); }}
+                  onNotKapat={() => { setYenidenYazNo(null); setYenidenYazNotu(''); }}
+                  onYenidenYaz={() => void sahneYenidenYaz(s.no)} />
               ))}
             </div>
           )}
@@ -811,12 +704,32 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
     <section className={`studyo-bolum${saltOkunur ? ' calisma-okuma' : ''}`} aria-label="Hikâye çalışma ekranı">
       <CalismaMesaji hata={hata} bildirim={bildirim} />
       {mesgul && <p role="status" className="muted">{mesgul.includes('uret') ? 'Hikâye işi yürütülüyor…' : 'İşlem sürüyor…'}</p>}
+      <ZincirSeridi zincir={zincir} />
       <CalismaSekmeleri ad="Hikâye sekmeleri" secili={sekme} onSec={setSekme} yanIslem={yenile}
         sekmeler={[
           ['anlatim', 'Anlatım', panel(anlatimPaneli)],
           ['sinopsis', 'Sinopsis', panel(sinopsisPaneli)],
           ['senaryo', `Sahneler ve Senaryo (${sahneler.length})`, panel(senaryoPaneli)],
           ['sekanslar', `Sekanslar (${sekansGruplari.length})`, sekanslarPaneli],
+          ...KIMLIK_SEKMELERI.map(([id, grup, etiket]) => [id, kimlikSayilar[grup] === undefined ? etiket : `${etiket} (${kimlikSayilar[grup]})`, null] as const),
+          ...LOOK_SEKMELERI.map(([id, , etiket]) => [id, etiket, null] as const),
+        ]}
+        kalici={[
+          [KIMLIK_SEKMELERI.map(([id]) => id), ziyaret.has('kimlik') && (
+            <fieldset className="calisma-fieldset" disabled={saltOkunur}>
+              <KimliklerEkrani slug={slug} onDegisti={onDegisti}
+                grup={KIMLIK_SEKMELERI.find(([id]) => id === sekme)?.[1] ?? 'characters'}
+                onKirli={setKimlikKirli} onSayilar={setKimlikSayilar} onHazir={kimlikHazir} />
+            </fieldset>
+          )],
+          [LOOK_SEKMELERI.map(([id]) => id), ziyaret.has('look') && (
+            <fieldset className="calisma-fieldset" disabled={saltOkunur}>
+              <LookEkrani slug={slug} onDegisti={onDegisti}
+                bolum={LOOK_SEKMELERI.find(([id]) => id === sekme)?.[1] ?? 'profil'}
+                onKirli={setLookKirli} onHazir={lookHazir}
+                onKaydedildi={() => setLookKayitSayaci((n) => n + 1)} />
+            </fieldset>
+          )],
         ]}
       />
     </section>
