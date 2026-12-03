@@ -3,7 +3,7 @@
   display: grid;
   grid-template-columns: minmax(220px, 22%) 1fr minmax(280px, 26%);
   gap: 12px;
-  height: calc(100dvh - var(--hub-ust-yukseklik, 132px));
+  height: calc(100dvh - var(--hub-ust-yukseklik, 280px));
   min-height: 360px;
 }
 .hub-uckolon--iki { grid-template-columns: 1fr minmax(280px, 26%); }

@@ -34,14 +34,14 @@ describe('useIsSayaci', () => {
     expect(result.current).toBeNull();
   });
 
-  it('bir uç düşse bile diğerinden sayar', async () => {
+  it('bir uç düşerse sayaç gizlenir (null)', async () => {
     kuyrukMock.mockRejectedValue(new Error('yok'));
     isMock.mockResolvedValue([
       { job_id: 'a', command_label: 'x', status: 'running', started_at: 't' },
     ]);
     const { result } = renderHook(() => useIsSayaci(1000));
     await tikla(0);
-    expect(result.current).toBe(1);
+    expect(result.current).toBeNull();
   });
 
   it('aralıkta yeniden okur', async () => {

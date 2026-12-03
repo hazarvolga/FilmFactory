@@ -42,11 +42,13 @@ function OzetIcerik({
   onEkranAc,
   onBaslangicAc,
   onKarariAc,
+  serbestGezinme,
 }: {
   veri: PilotYaniti;
   onEkranAc: (no: number) => void;
   onBaslangicAc: () => void;
   onKarariAc?: () => void;
+  serbestGezinme: boolean;
 }): JSX.Element {
   const { pilot, omurga, ekranlar } = veri;
   const gruplar = akisGruplari(omurga.adimlar, ekranlar);
@@ -85,7 +87,7 @@ function OzetIcerik({
                 const no = ekranNoBul(ekranlar, s.ad);
                 return (
                   <li key={s.ad}>
-                    <button type="button" className="hub-ozet-satir" disabled={no === null} onClick={() => no !== null && onEkranAc(no)}>
+                    <button type="button" className="hub-ozet-satir" disabled={no === null || (!serbestGezinme && s.durum === 'bekliyor')} onClick={() => no !== null && onEkranAc(no)}>
                       <span className="hub-ozet-satir__ad">{s.ad}</span>
                       <span className="hub-ozet-satir__ozet">{s.ozet}</span>
                       <Rozet durum={r.durum}>{r.metin}</Rozet>
@@ -109,9 +111,7 @@ function OzetIcerik({
           <h3>Karar bekleyenler</h3>
           {pilot.durum === 'karar_bekliyor' && pilot.karar ? (
             <ul>
-              {[pilot.karar, ...pilot.sor].slice(0, 3).map((k) => (
-                <li key={k}>{k}</li>
-              ))}
+              <li>{omurga.adimlar.find((a) => a.id === pilot.karar)?.ad ?? pilot.karar}</li>
             </ul>
           ) : (
             <p className="hub-ozet-bos">Bekleyen karar yok.</p>
@@ -139,6 +139,7 @@ export function ProjeOzetiEkrani({
   onEkranAc,
   onBaslangicAc,
   onKarariAc,
+  serbestGezinme = true,
   sekme,
   onSekme,
 }: {
@@ -149,6 +150,8 @@ export function ProjeOzetiEkrani({
   onEkranAc: (no: number) => void;
   onBaslangicAc: () => void;
   onKarariAc?: () => void;
+  /** Şeritle aynı kural: kapalıyken henüz sırası gelmemiş ekranlar açılamaz (pilot sessizce duraklamasın). */
+  serbestGezinme?: boolean;
   sekme: OzetSekme;
   onSekme: (sekme: OzetSekme) => void;
 }): JSX.Element {
@@ -170,7 +173,7 @@ export function ProjeOzetiEkrani({
         ))}
       </div>
       <div role="tabpanel">
-        {sekme === 'ozet' && <OzetIcerik veri={veri} onEkranAc={onEkranAc} onBaslangicAc={onBaslangicAc} onKarariAc={onKarariAc} />}
+        {sekme === 'ozet' && <OzetIcerik veri={veri} onEkranAc={onEkranAc} onBaslangicAc={onBaslangicAc} onKarariAc={onKarariAc} serbestGezinme={serbestGezinme} />}
         {sekme === 'kararlar' && <KararlarSekmesi veri={veri} gonderiliyor={gonderiliyor} onGonder={onGonder} />}
         {sekme === 'is-kuyrugu' && <IsKuyruguSekmesi />}
       </div>

@@ -180,6 +180,9 @@ function KararOdasiIcerik({
           onEkranAc={ekranSec}
           onBaslangicAc={() => ekranSec(baslangicNo)}
           onKarariAc={() => setOzetSekme(null)}
+          serbestGezinme={
+            (pilot.durum === 'bosta' || pilot.durum === 'duraklatildi') && gozdeki === null
+          }
           sekme={ozetSekme}
           onSekme={setOzetSekme}
         />

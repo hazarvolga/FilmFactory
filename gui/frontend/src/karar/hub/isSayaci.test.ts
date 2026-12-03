@@ -18,9 +18,10 @@ describe('isSirasi', () => {
     expect(isSirasi(null, null)).toBeNull();
   });
 
-  it('yalnız bir uç varsa onu sayar', () => {
-    expect(isSirasi(kuyruk('bekliyor'), null)).toBe(1);
-    expect(isSirasi(null, [is('running'), is('stopped')])).toBe(1);
+  it('uçlardan biri bilinmiyorsa null (yanıltıcı 0 gösterilmez)', () => {
+    expect(isSirasi(kuyruk('bekliyor'), null)).toBeNull();
+    expect(isSirasi(null, [is('running')])).toBeNull();
+    expect(isSirasi(null, [])).toBeNull();
   });
 
   it('hiç iş yoksa 0 döner', () => {

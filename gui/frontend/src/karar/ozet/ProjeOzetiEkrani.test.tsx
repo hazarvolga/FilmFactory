@@ -105,6 +105,22 @@ describe('ProjeOzetiEkrani', () => {
     expect(props.onBaslangicAc).toHaveBeenCalledTimes(1);
   });
 
+  it('karar bekleyenler kartı karar adını bir kez gösterir (sor tekrarı yok)', () => {
+    const v = veriYap({ durum: 'karar_bekliyor', karar: 'sinopsis', adim: 'sinopsis', sor: ['sinopsis'] });
+    v.omurga.adimlar.push({ id: 'sinopsis', ad: 'Sinopsis', durum: 'bekliyor', ekran: 2 });
+    cizer(v);
+    const kart = screen.getByRole('region', { name: 'Karar bekleyenler' });
+    expect(within(kart).getAllByText('Sinopsis')).toHaveLength(1);
+  });
+
+  it('serbest gezinme kapalıyken gelecek ekran satırı devre dışıdır', () => {
+    const { props } = cizer(veriYap(), { serbestGezinme: false });
+    const sat = screen.getByRole('button', { name: /Animatik/ });
+    expect(sat).toBeDisabled();
+    fireEvent.click(sat);
+    expect(props.onEkranAc).not.toHaveBeenCalled();
+  });
+
   it('boş adımlarda çökmez', () => {
     cizer(veriYap({}, []));
     expect(screen.getByText('Hazırlık')).toBeInTheDocument();

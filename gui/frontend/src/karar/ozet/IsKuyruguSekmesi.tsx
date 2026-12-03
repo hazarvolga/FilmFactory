@@ -20,7 +20,7 @@ export function IsKuyruguSekmesi(): JSX.Element {
   }, []);
 
   if (!yuklendi) return <p className="hub-ozet-bos">Yükleniyor…</p>;
-  if (kuyruk === null && isler === null) {
+  if (kuyruk === null || isler === null) {
     return <p className="hub-ozet-bos">Kuyruk bilgisi alınamadı.</p>;
   }
   const calisan = (isler ?? []).filter((i) => i.status === 'running');
