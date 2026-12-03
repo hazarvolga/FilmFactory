@@ -718,7 +718,10 @@ def main():
             sys.exit(3)
         print("(dry-run: plan yine de gosteriliyor)\n")
     # 2.4.0 kapilari (_kapi.py): storyboard onayi, kilitte RED take, MLX-Serve bellegi
-    _kapi.uygula(film, "STORYBOARD", _kapi.storyboard_sorunu(film), a.dry_run, a.kapi_atla, "cekim")
+    sb_blok, sb_uyari = _kapi.storyboard_sorunu_kipe_gore(film)
+    if sb_uyari:
+        print(f"STORYBOARD UYARISI (otomatik kip, cekim durmaz): {sb_uyari}.", file=sys.stderr)
+    _kapi.uygula(film, "STORYBOARD", sb_blok, a.dry_run, a.kapi_atla, "cekim")
     secili = {s["id"] for s in shots}
     _kapi.uygula(film, "NIYET", _kapi.niyet_sorunu(film, secili), a.dry_run, a.kapi_atla, "cekim",
                  en_az=_kapi.NIYET_SURUM)

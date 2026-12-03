@@ -386,11 +386,12 @@ def json_yaz(yol, veri):
 
 
 def take_log(film):
+    """Gercek take satirlari. kapi=ONIZLEME (blockout/previz render'i) take degildir: okuyucular saymaz."""
     p = Path(film) / "04_cekim" / "take-log.csv"
     if not p.exists():
         return []
     with open(p, newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        return [r for r in csv.DictReader(f) if str(r.get("kapi") or "").strip().upper() != "ONIZLEME"]
 
 
 def take_log_yaz(film, satir):

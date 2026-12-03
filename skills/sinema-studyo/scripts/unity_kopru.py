@@ -84,7 +84,7 @@ def shot_job_hazirla(film, shot_id, sahne="", genislik=1920, yukseklik=1080, fps
     return job_yol, job
 
 
-def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode", katman="unity"):
+def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode", katman="unity", kapi="GECTI"):
     _ortak.take_log_yaz(film, {
         "zaman": dt.datetime.now().isoformat(timespec="seconds"),
         "shot": shot_id,
@@ -94,7 +94,7 @@ def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode", katman="uni
         "karar": "",
         "not": not_,
         "izlendi": "",
-        "kapi": "GECTI",
+        "kapi": kapi,
     })
 
 

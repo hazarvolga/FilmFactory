@@ -172,10 +172,18 @@ def geri_al(film, kapi, anahtar=None):
     return ""
 
 
+def kapi_uyarilari(film):
+    """(ad, uyari) ciftleri: otomatik kipte engel olmayan ama yonetmenin sonradan onaylayabilecegi eksikler."""
+    return [(ad, u) for ad, u in (("keyframe", _kapi.keyframe_sorunu_kipe_gore(film)[1]),
+                                  ("storyboard", _kapi.storyboard_sorunu_kipe_gore(film)[1])) if u]
+
+
 def kapi_satirlari(film):
-    """(ad, sorun) ciftleri: keyframe goz denetimi, storyboard ve score_plan'daki her tema."""
+    """(ad, sorun) ciftleri: keyframe goz denetimi, storyboard ve score_plan'daki her tema (engel olanlar; otomatik kipte
+    goz kaydi/storyboard onayi eksigi kapi_uyarilari'na gider)."""
     niyet = [("niyet", _kapi.niyet_sorunu(film))] if _kapi.zorunlu_mu(film, en_az=_kapi.NIYET_SURUM) else []
-    satirlar = niyet + [("keyframe", _kapi.keyframe_sorunu(film)), ("storyboard", _kapi.storyboard_sorunu(film))]
+    satirlar = niyet + [("keyframe", _kapi.keyframe_sorunu_kipe_gore(film)[0]),
+                        ("storyboard", _kapi.storyboard_sorunu_kipe_gore(film)[0])]
     sp = _ortak.json_oku(Path(film) / "06_ses" / "score_plan.json", {"temalar": {}})
     return satirlar + [(f"tema {ad}", _kapi.tema_sorunu(film, ad)) for ad in sp.get("temalar", {})]
 
@@ -186,6 +194,7 @@ def durum_ozeti(film):
     zorunlu = _kapi.zorunlu_mu(film)
     return {"hat_surumu": veri["hat_surumu"], "zorunlu": zorunlu, "brief": _kapi.brief_sorunu(film),
             "kapilar": [{"ad": ad, "sorun": sorun} for ad, sorun in kapi_satirlari(film)],
+            "uyarilar": [{"ad": ad, "sorun": u} for ad, u in kapi_uyarilari(film)],
             "keyframe": _kapi.keyframe_durumlari(film), "niyet": _kapi.niyet_durumlari(film),
             "niyet_istege_bagli": _kapi.niyet_istege_bagli_durumlari(film),
             "kaynaklar": _kapi.onay_kaynaklari_ozeti(film),
@@ -248,6 +257,8 @@ def k_liste(a):
     print(f"Hat surumu: {hat}")
     for ad, sorun in kapi_satirlari(film):
         print(f"  {'OK   ' if not sorun else 'EKSIK'} {ad}{': ' + sorun if sorun else ''}")
+    for ad, u in kapi_uyarilari(film):
+        print(f"  UYARI (otomatik kip, engel degil) {ad}: {u}")
     for x in veri["atlamalar"]:
         print(f"  ATLANDI {x['kapi']} ({x.get('komut', '')}, {x['zaman']}): {x['gerekce']}")
     _gramer.yazdir(_gramer.film_uyarilari(film, stres=_kapi.zorunlu_mu(film)))

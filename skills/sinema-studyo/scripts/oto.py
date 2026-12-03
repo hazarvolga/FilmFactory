@@ -138,7 +138,7 @@ def _take_log_satirlari(film):
         return []
     try:
         with p.open(newline="", encoding="utf-8") as f:
-            return list(csv.DictReader(f))
+            return [r for r in csv.DictReader(f) if str(r.get("kapi") or "").strip().upper() != "ONIZLEME"]
     except Exception:  # noqa: BLE001
         return []
 

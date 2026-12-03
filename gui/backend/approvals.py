@@ -73,7 +73,7 @@ async def read_approvals(slug: str) -> dict[str, Any]:
         **data,
         "kapilar": gates,
         "closed_gates": open_issues if data.get("zorunlu") else [],
-        "warnings": [] if data.get("zorunlu") else open_issues,
+        "warnings": [*([] if data.get("zorunlu") else open_issues), *data.get("uyarilar", [])],
         "kaynak": _approval_sources(slug),
     }
 

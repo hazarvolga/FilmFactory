@@ -139,7 +139,12 @@ def test_changed_keyframe_shows_stale_and_unchecked():
 
 
 def test_dry_run_withholds_token_while_gates_are_closed():
-    r = client.post(f"/api/projects/{NEW_FILM}/shoot/dry-run", json={"katman": "taslak"})
+    # Yeni filmler otomatik kipte acilir (storyboard onayi eksigi uyari olur); kapilarin engelledigi yonetmen kipidir.
+    assert client.post(f"/api/projects/{NEW_FILM}/kip", json={"kip": "yonetmen"}).status_code == 200
+    try:
+        r = client.post(f"/api/projects/{NEW_FILM}/shoot/dry-run", json={"katman": "taslak"})
+    finally:
+        client.post(f"/api/projects/{NEW_FILM}/kip", json={"kip": "otomatik"})
     assert r.status_code == 200
     data = r.json()
     assert data["gates_ok"] is False and data["confirm_token"] is None

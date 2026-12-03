@@ -181,3 +181,25 @@ def test_otomatik_kipte_goz_denetimi_durak2_yi_durdurmaz_uyarir(film, monkeypatc
     monkeypatch.setattr(_adim_durumu, "hesapla", lambda f: _omurga(goz_denetimi="onay_bekliyor"))
     assert _omurga_kapi.giris(film, 2) is None
     assert any("Göz denetimi" in u and "otomatik geçildi" in u for u in _omurga_kapi.otomatik_uyarilari(film, 2))
+
+
+def test_otomatik_kipte_onay_listesi_goz_ve_storyboard_eksigini_uyari_yapar_blok_degil(film):
+    """GUI 'Onayla ve Cekimi Baslat' dugmesi onay liste kapilarindan beslenir: otomatik kipte engel olmamali."""
+    import onay
+    _kareli_film(film)
+    (film / "03_previz" / "storyboard_p1.png").write_bytes(b"png")
+    _kip(film, "otomatik")
+    veri = onay.durum_ozeti(film)
+    engeller = {k["ad"] for k in veri["kapilar"] if k["sorun"]}
+    assert "keyframe" not in engeller and "storyboard" not in engeller
+    assert {u["ad"] for u in veri["uyarilar"]} >= {"keyframe", "storyboard"}
+    _kip(film, "yonetmen")
+    veri = onay.durum_ozeti(film)
+    assert {k["ad"] for k in veri["kapilar"] if k["sorun"]} >= {"keyframe", "storyboard"} and veri["uyarilar"] == []
+
+
+def test_otomatik_kipte_kontrol_gerekli_onay_listesinde_blok_kalir(film):
+    import onay
+    _kareli_film(film, kontrol=True)
+    _kip(film, "otomatik")
+    assert any(k["ad"] == "keyframe" and "kontrol gerekli" in k["sorun"] for k in onay.durum_ozeti(film)["kapilar"])

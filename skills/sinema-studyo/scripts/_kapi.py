@@ -166,6 +166,15 @@ def storyboard_sorunu(film):
     return ""
 
 
+def storyboard_sorunu_kipe_gore(film):
+    """(blok, uyari). Otomatik kipte yonetmen onayi eksik/bayat yalniz uyaridir; tahta hic yoksa onaylanacak bir sey
+    olmadigindan her kipte bloktur. Yonetmen kipinde hepsi blok."""
+    sorun = storyboard_sorunu(film)
+    if sorun and otomatik_kip_mi(film) and storyboard_dosyalari(film):
+        return "", sorun
+    return sorun, ""
+
+
 # ---------------------------------------------------------------- KILIT 2 picture lock (danisma; hicbir kapi beklemez)
 def picture_lock_durumu(film):
     """'yok' | 'ok' | 'bayat': onaylar.json picture_lock kaydinin ozeti bugunku kurgu imzasiyla ayni mi?"""

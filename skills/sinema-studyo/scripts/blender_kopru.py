@@ -149,6 +149,15 @@ def _mlx_bosalt():
         pass
 
 
+def _plan_motoru(film, shot_id):
+    """Planin engine alani (kucuk harf); shotlist/plan yoksa config varsayilani."""
+    sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {}) or {}
+    for sh in sl.get("shots") or []:
+        if isinstance(sh, dict) and sh.get("id") == shot_id:
+            return str(sh.get("engine") or _ortak.varsayilan_motor()).lower()
+    return str(_ortak.varsayilan_motor()).lower()
+
+
 def cekim(film, shot_id, motor="eevee", genislik=1920, yukseklik=1080, fps=24, ornek=64, kare=None, sahne="",
           onay=False, codec="h264", calistir=None, blender=None):
     """Blender headless ile plani cizer; kareleri mp4'e paketler, 04_cekim/takes/ + take-log.csv'ye (katman=blender) yazar."""
@@ -187,7 +196,11 @@ def cekim(film, shot_id, motor="eevee", genislik=1920, yukseklik=1080, fps=24, o
         _kareleri_paketle(kare_dizin, hedef, job["fps"])
     else:
         _kareleri_paketle(kare_dizin, hedef, job["fps"], codec=codec)
-    _take_log_ekle(film, shot_id, take_stem, not_=f"blender-{motor}", katman="blender")
+    # Kok neden: her render GECTI yaziliyordu. Plan motoru blender degilse bu bir blockout/previz render'idir (icerik denetimi
+    # yok, gercek cekim degil): kapi=ONIZLEME, okuyucular take saymaz.
+    onizleme = _plan_motoru(film, shot_id) != "blender"
+    _take_log_ekle(film, shot_id, take_stem, not_=f"blender-onizleme-{motor}" if onizleme else f"blender-{motor}",
+                   katman="blender", kapi="ONIZLEME" if onizleme else "GECTI")
     return {"ok": True, "shot": shot_id, "take": take_stem, "rel_path": hedef.relative_to(film).as_posix(),
             "job_path": job_yol.relative_to(film).as_posix(), "kare": job["frame_count"], "motor": motor}
 
