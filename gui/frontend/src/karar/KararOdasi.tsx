@@ -470,6 +470,10 @@ function KararOdasiIcerik({
               <EkranSeridi
                 ekranlar={ekranlar}
                 gozdeki={gozdeki ?? calismaEkrani}
+                serbestGezinme={
+                  (pilot?.durum === 'bosta' || pilot?.durum === 'duraklatildi') &&
+                  gozdeki === null
+                }
                 onSec={ekranSec}
               />
               <div className="bar-note">

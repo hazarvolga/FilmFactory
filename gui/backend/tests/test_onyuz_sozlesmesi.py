@@ -22,7 +22,7 @@ from gui.backend.app import app
 ONYUZ_KOK = Path(__file__).resolve().parents[2] / "frontend" / "src"
 
 # Metodu varsayılan olarak GET olan çağıranlar (init içinde `method: '…'` yoksa GET sayılır).
-GET_VARSAYILAN = frozenset({"apiFetch", "fetch", "EventSource", "sosyalFetch"})
+GET_VARSAYILAN = frozenset({"apiFetch", "fetch", "EventSource", "sosyalFetch", "istekJson", "jsonIstek"})
 
 # URL'yi ilk argüman alan ve metodu kendi içinde sabit olan yardımcılar ("dosya:çağıran" -> metot).
 YARDIMCI_METOTLARI: dict[str, str] = {
@@ -85,9 +85,6 @@ COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/{full_path}
 
 # Ön yüzde çağıranı olmayan arka uç rotaları ("METOT /yol" -> gerekçe).
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
-    "GET /api/projects/{slug}/blender/status": (
-        "Salt okunur teşhis ucu (Blender yolu, sürümü, motorlar); arayüzde ayrı göstergesi yok, "
-        "Kurulum sayfası genel `GET /api/system/doctor` denetimini kullanır."),
     "GET /api/projects/{slug}/master/colab-notebook": (
         "Colab 4K defterinin yolunu ve bağlantısını döndüren salt okunur uç; 4K Master ekranı "
         "Colab'a doğrudan bağlantı ve `POST master/colab-reveal` (Finder) kullanır."),

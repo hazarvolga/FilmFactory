@@ -1,5 +1,40 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./ekranlar/HikayeEkrani', () => ({
+  HikayeEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-2">HikayeEkrani:{slug}</div>,
+}));
+vi.mock('./ekranlar/LookEkrani', () => ({
+  LookEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-3">LookEkrani:{slug}</div>,
+}));
+vi.mock('./ekranlar/KimliklerEkrani', () => ({
+  KimliklerEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-4">KimliklerEkrani:{slug}</div>,
+}));
+vi.mock('./ekranlar/StoryboardEkrani', () => ({
+  StoryboardEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-5">StoryboardEkrani:{slug}</div>,
+}));
+vi.mock('./ekranlar/AnimatikEkrani', () => ({
+  AnimatikEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-6">AnimatikEkrani:{slug}</div>,
+}));
+vi.mock('./ekranlar/CekimEkrani', () => ({
+  CekimEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-7">CekimEkrani:{slug}</div>,
+}));
+vi.mock('./ekranlar/DailiesEkrani', () => ({
+  DailiesEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-8">DailiesEkrani:{slug}</div>,
+}));
+vi.mock('./ekranlar/KurguEkrani', () => ({
+  KurguEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-9">KurguEkrani:{slug}</div>,
+}));
+vi.mock('./ekranlar/SkorSesEkrani', () => ({
+  SkorSesEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-10">SkorSesEkrani:{slug}</div>,
+}));
+vi.mock('./ekranlar/MasterEkrani', () => ({
+  MasterEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-11">MasterEkrani:{slug}</div>,
+}));
+vi.mock('./ekranlar/TeslimEkrani', () => ({
+  TeslimEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-12">TeslimEkrani:{slug}</div>,
+}));
+
 import { ProjeCalismaAlani } from './ProjeCalismaAlani';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -118,10 +153,7 @@ describe('ProjeCalismaAlani', () => {
     expect(onYenile).toHaveBeenCalledTimes(1);
   });
 
-  it('Ekran 1 dışındaki ekranlarda omurga adımlarını ve eksiklik nedenlerini kart listesiyle gösterir', () => {
-    const fetchMock = vi.fn<typeof fetch>();
-    vi.stubGlobal('fetch', fetchMock);
-
+  it('Ekran 2 (Hikâye) omurga adım kartlarını ve HikayeEkrani bileşenini birlikte gösterir', () => {
     render(
       <ProjeCalismaAlani
         slug="gece-treni"
@@ -147,9 +179,38 @@ describe('ProjeCalismaAlani', () => {
 
     expect(screen.getByRole('heading', { name: 'Hikâye' })).toBeInTheDocument();
     expect(screen.getByText('Brief')).toBeInTheDocument();
-    expect(screen.getByText('Sinopsis')).toBeInTheDocument();
     expect(screen.getByText('Sinopsis henüz onaylanmadı.')).toBeInTheDocument();
     expect(screen.queryByText('Temel bilgiler')).not.toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId('ekran-2')).toHaveTextContent('HikayeEkrani:gece-treni');
+  });
+
+  it.each([
+    [2, 'Hikâye', 'HikayeEkrani:gece-treni'],
+    [3, 'Look', 'LookEkrani:gece-treni'],
+    [4, 'Kimlikler', 'KimliklerEkrani:gece-treni'],
+    [5, 'Storyboard', 'StoryboardEkrani:gece-treni'],
+    [6, 'Animatik', 'AnimatikEkrani:gece-treni'],
+    [7, 'Çekim', 'CekimEkrani:gece-treni'],
+    [8, 'Dailies', 'DailiesEkrani:gece-treni'],
+    [9, 'Kurgu', 'KurguEkrani:gece-treni'],
+    [10, 'Skor ve ses', 'SkorSesEkrani:gece-treni'],
+    [11, 'Master', 'MasterEkrani:gece-treni'],
+    [12, 'Teslim', 'TeslimEkrani:gece-treni'],
+  ] as const)('Ekran %i (%s) doğru üretim ekranı bileşenini bağlar', (no, ad, beklenen) => {
+    render(
+      <ProjeCalismaAlani
+        slug="gece-treni"
+        ekranNo={no}
+        ekranAdi={ad}
+        adimlar={[]}
+        gecmis={[]}
+        uyarilar={[]}
+        pilotDurum="bosta"
+        onYenile={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: ad })).toBeInTheDocument();
+    expect(screen.getByTestId(`ekran-${no}`)).toHaveTextContent(beklenen);
   });
 });
