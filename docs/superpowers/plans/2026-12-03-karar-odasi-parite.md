@@ -204,7 +204,7 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 ### Hikâye sekmeleri
 | # | Kart / alan | Eski bileşen | Durum |
 |---|---|---|---|
-| K2.1 | Anlatım: bağlam satırı, "Temel bilgiler değişti" uyarısı (Gözden geçir / Şimdilik yoksay), kayıt durumu satırı | `brief/HikayeUst`, `AnlatimKaydetSatiri` | EKSİK |
+| K2.1 | Anlatım: bağlam satırı, "Temel bilgiler değişti" uyarısı (Gözden geçir / Şimdilik yoksay), kayıt durumu satırı | `brief/HikayeUst`, `AnlatimKaydetSatiri` | VAR |
 | K2.2 | Sinopsis: plan listesi türünde "Plan ve sahneleri oluştur (özetlemeden)", üzerine yaz kutusu, yeniden aktar, atlanan satırlar | `story/PlanIceAktar` | EKSİK |
 | K2.3 | Sinopsis: "İsterseniz kısa özet üret", türetilmiş özet açılır bölümü, Otomatik Onay rozeti, onay notu ipucu, halka açıklaması | `StoryPanel` | EKSİK |
 | K2.4 | Sahne kartı: ses notu (ortam / müzik / efekt) | `story/ScenarioTab` | VAR (2d52d29) |

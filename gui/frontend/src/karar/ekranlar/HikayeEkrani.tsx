@@ -3,6 +3,8 @@ import { anlatimKaydet, briefKaydet, briefOku, briefTaslakIste } from '../api';
 import { taslakUygula } from './briefTaslak';
 import { CalismaMesaji, CalismaSekmeleri } from '../CalismaBilesenleri';
 import { SenaryoPaneli } from './SenaryoPaneli';
+import { HikayeUst } from '../../components/brief/HikayeUst';
+import { EskiUyum } from '../eskiUyum';
 import { SekanslarPaneli } from './SekanslarPaneli';
 import { sekanslaraAyir } from '../../pages/AkisSayfa/sekanslar';
 import { durumEtiketi, istekJson, perdeBasligi } from './hikayeYardimci';
@@ -43,6 +45,9 @@ const LOOK_SEKMELERI: ReadonlyArray<readonly [HikayeSekme, LookBolum, string]> =
   ['look-isik', 'isik', 'Işık Profili'],
 ];
 
+/** Eski Studio ile aynı üst sınır (BriefForm MAX_ANLATIM). */
+const ANLATIM_SINIRI = 30000;
+
 export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOkunur = false }: EkranBilesenProps & {
   acilis?: { sekme: HikayeSekme; secim?: string };
   onSekme?: (sekme: HikayeSekme) => void;
@@ -73,6 +78,10 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
   const kimlikHazir = useCallback((api: KimlikApi) => setKimlikApi(() => api), []);
   const lookHazir = useCallback((api: LookApi) => setLookApi(() => api), []);
   const [story, setStory] = useState<Story | null>(null);
+  const [briefBaglam, setBriefBaglam] = useState({ md: '', enBoy: '' });
+  /** Eski Studio: "Kaydedildi · 14:05" / "Kaydedilmedi" (bu oturumda bir kez kaydedildiyse). */
+  const [kayitZamani, setKayitZamani] = useState('');
+  const [anlatimGenis, setAnlatimGenis] = useState(false);
   const [anlatim, setAnlatim] = useState('');
   const [kayitliAnlatim, setKayitliAnlatim] = useState('');
   const [sinopsisMetin, setSinopsisMetin] = useState('');
@@ -106,6 +115,7 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
         const metin = briefVeri.anlatim ?? '';
         setAnlatim(metin);
         setKayitliAnlatim(metin);
+        setBriefBaglam({ md: briefVeri.brief_md ?? '', enBoy: briefVeri.aspect ?? '' });
       }
     } catch (err: unknown) {
       setHata(err instanceof Error ? err.message : 'Hikâye verisi okunamadı');
@@ -119,6 +129,9 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
   }, [yukle]);
 
   const anlatimKirli = anlatim.trim() !== kayitliAnlatim.trim();
+  const anlatimDurum = anlatimKirli ? 'Kaydedilmedi' : kayitZamani ? `Kaydedildi · ${kayitZamani}` : '';
+  const anlatimKarakter = anlatim.length;
+  const uzunAnlatim = anlatim.split('\n').length > 6 || anlatimKarakter > 600;
   const sinopsisKirli =
     story !== null && sinopsisMetin.trim() !== (story.sinopsis_metin ?? '').trim();
   const senaryoKirli =
@@ -162,6 +175,7 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
     calistir('anlatim', async () => {
       await anlatimKaydet(slug, anlatim);
       setKayitliAnlatim(anlatim);
+      setKayitZamani(new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }));
       setAktarim(null);
       setBildirim('Anlatım kaydedildi.');
       onDegisti?.();
@@ -402,17 +416,31 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
             <strong>Hikâye girdisi</strong>
             {turRozet && <span className="chip">{turRozet}</span>}
           </div>
+          <EskiUyum>
+            <HikayeUst story={story} briefMd={briefBaglam.md} projeEnBoy={briefBaglam.enBoy} onGozdenGecir={() => setSekme('senaryo')} />
+          </EskiUyum>
           <label className="alan-etiket" htmlFor="hikaye-anlatim-metin">
             Yönetmenin hikâye anlatımı
           </label>
           <textarea
             id="hikaye-anlatim-metin"
             className="calisma-metin"
-            rows={10}
+            rows={anlatimGenis ? Math.max(10, anlatim.split('\n').length + 2) : 10}
             placeholder="Filmin hikâyesini, karakterlerini ve atmosferini buraya yazın..."
             value={anlatim}
             onChange={(e) => { setAnlatim(e.target.value); setAktarim(null); }}
           />
+          <div className="row">
+            <span className={`kucuk mono ${anlatimKarakter > ANLATIM_SINIRI ? 'bad' : 'muted'}`}>
+              {anlatimKarakter.toLocaleString('tr-TR')} / {ANLATIM_SINIRI.toLocaleString('tr-TR')} karakter
+            </span>
+            {anlatimDurum && <span className="kucuk mono muted" role="status">{anlatimDurum}</span>}
+            {uzunAnlatim && (
+              <button type="button" className="btn ghost small" onClick={() => setAnlatimGenis((g) => !g)}>
+                {anlatimGenis ? 'Küçült' : 'Tamamını göster'}
+              </button>
+            )}
+          </div>
           {!anlatimKirli && story.anlatim.var && (
             <div className="row">
               <label>
