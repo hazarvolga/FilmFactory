@@ -59,7 +59,6 @@ def _geri_sar(kayit, adim, sira, ekran: dict[str, int] | None = None):
     ekran = _ekran_haritasi() if ekran is None else ekran
     hedef = sira.index(adim)
     sonrasi = {a for a in sira if sira.index(a) >= hedef}
-    kararlar = {*_kuyruk.SECIM_ADIMLARI, *_kuyruk.OTOMATIK_KARARLAR}
     # yalniz hedeften sonra yeniden kosulacak adimlar; karar_a/k1/k2/k3 ekransizdir (R5), teslim durusu teslim=None'dan gelir
     ayni = [a for a in (*_kuyruk.SECIM_ADIMLARI, *_kuyruk.OTOMATIK_KARARLAR)
             if a in sira and sira.index(a) >= hedef and ekran.get(adim) is not None and ekran.get(a) == ekran.get(adim)]
