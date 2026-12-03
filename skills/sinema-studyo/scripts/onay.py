@@ -228,6 +228,16 @@ def k_ver(a):
     print(f"ONAY KAYDEDILDI: {hedef} -> {_kapi.onay_yolu(film)}")
 
 
+def k_kip(a):
+    """Karar kipi: otomatik (kararlar uyari olur) | yonetmen (kararlar durak). Kullanicinin kendi secimidir."""
+    film = _ortak.film_yolu(a.film)
+    yol = _kapi.onay_yolu(film)
+    with _ortak.dosya_kilidi(yol):
+        veri = _kapi.onay_oku(film)
+        _ortak.json_yaz(yol, {**veri, "kip": a.kip})
+    print(f"KIP: {a.kip} -> {yol}")
+
+
 def k_liste(a):
     film = _ortak.film_yolu(a.film)
     if a.json:
@@ -264,8 +274,11 @@ def main():
     p.add_argument("--kapi", required=True, choices=KAPI_SECENEKLERI)
     p.add_argument("--shot")
     p.add_argument("--tema", default="A")
+    p = alt.add_parser("kip", help="karar kipi: otomatik | yonetmen")
+    p.add_argument("film")
+    p.add_argument("--kip", required=True, choices=["otomatik", "yonetmen"])
     a = ap.parse_args()
-    {"ver": k_ver, "liste": k_liste, "geri-al": k_geri_al}[a.komut](a)
+    {"ver": k_ver, "liste": k_liste, "geri-al": k_geri_al, "kip": k_kip}[a.komut](a)
 
 
 if __name__ == "__main__":

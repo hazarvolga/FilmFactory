@@ -40,6 +40,7 @@ import _ses_gecis  # noqa: E402
 import _mlx_istemci  # noqa: E402
 import _oto_kritik  # noqa: E402
 import _omurga_kapi  # noqa: E402  (A3: pilotun giris/cikis kapilari)
+import _dogrulayici  # noqa: E402  (A6: look adimi look_belirli ile denetlenir)
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
 import _tarif  # noqa: E402
@@ -79,6 +80,16 @@ DURAK1_ADIMLAR = (
     "ses_taslagi",
     "storyboard_tahta",
 )
+# Omurga kapili (yeni) filmde Karar A'nin girdileri (look, gercek kaynaklar, kimlik referanslari) karardan ONCE
+# uretilir: yonetmen hikaye, look ve kimlikleri tek ekranda onaylar. Eski filmlerin sirasi degismez.
+OMURGA_DURAK1_ADIMLAR = (
+    "brief", "sinopsis", "sahneler", "senaryo", "sureklilik", "baglanti",
+    "look",              # sinema.py dna oner --yaz: yalniz bos alanlar; kilitli DNA'ya dokunmaz
+    "kaynaklar", "referanslar",
+    "plan_taslagi", "niyet", "keyframes", "ses_taslagi", "storyboard_tahta",
+)
+# Karar A'dan sonraki Durak 1 adimlari: biri bile yurumeden once Karar A aranir (plan elle yapilmis olsa da).
+KARAR_A_SONRASI = frozenset({"plan_taslagi", "niyet", "keyframes", "ses_taslagi", "storyboard_tahta"})
 SUREKLILIK_GRUPLARI = (("characters", "karakter", "--karakter"), ("locations", "mekan", "--mekan"),
                        ("objects", "nesne", "--nesne"), ("time_of_day", "isik", "--saat"))
 PLAN_ICERIK_ALANLARI = ("action", "notes_tr", "start_state", "prompt", "keyframe")
@@ -351,7 +362,9 @@ def durum_hesapla(film):
     # Kimlik referansi yalniz AI video (H3) icin gerekir: hic AI plani olmayan (yalniz kod ile uretilen) filmde
     # referans onizlemesi uretilmez ve adim tamam sayilir (keyframe adimi da ayni kuralla gecer).
     referans_gereksiz = bool(gercek_planlar) and not ai_planlar
-    referanslar_tamam = plan_var and (referans_gereksiz or (bool(kimlikler) and not refsiz))
+    # Yeni filmde referanslar plandan once (Karar A'nin girdisi): plan yokken kimliklerin hepsi referansli mi.
+    referanslar_tamam = ((plan_var or _adim_durumu_kipi(film) == "engelle")
+                         and (referans_gereksiz or (bool(kimlikler) and not refsiz)))
     karesiz = [s for s in ai_planlar if not _diskte_keyframe(film, s)]
     kritik_n, kaynakli_n, kaynaksiz_n, bekleyen_n = _oto_kritik.kaynak_durumu(film)
     kartsiz = [s for s in ai_planlar if not s.get("niyet")]
@@ -587,9 +600,47 @@ def _senaryo_komutlari(film, adim_durum):
     return cmds
 
 
+def _durak1_sirasi(film):
+    return OMURGA_DURAK1_ADIMLAR if _adim_durumu_kipi(film) == "engelle" else DURAK1_ADIMLAR
+
+
+def _look_belirli_mi(film):
+    try:
+        return _dogrulayici.look_belirli(film)["durum"] == "gecti"
+    except (Exception, SystemExit):  # noqa: BLE001 - okunamayan DNA belirsiz sayilir, oneri bos alanlari doldurur
+        return False
+
+
+def _durak1_adim_nesnesi(film, adim_id):
+    """Adimin guncel durumu; look durum tablosunda yok: dogrulayicidan okunur."""
+    if adim_id == "look":
+        return {"id": "look", "durum": "tamam" if _look_belirli_mi(film) else "bekliyor"}
+    return next((x for x in durum_hesapla(film)["adimlar"] if x["id"] == adim_id), None)
+
+
+def _durak1_prova_komutlari(film, adim_id, adim_durum):
+    """Dry-run listesi: kaynak ve referans adimlari ozel yurutuculerle calisir; prova yine de uretecegi isi gosterir."""
+    f = str(film)
+    if adim_id == "kaynaklar":
+        return [("gorsel", ["kaynak", f, "--nesne", nid, "--json"]) for nid in _oto_kritik.kaynak_durumu(film)[3]]
+    if adim_id == "referanslar":
+        return [("gorsel", [k["tur"], f, "--ad", k["id"], "--aday", "1"]) for k in _sureklilik_kimlikleri(film) if not k["ref"]]
+    if adim_id in ("niyet", "keyframes"):
+        ai = [s for s in (_json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {}) or {}).get("shots") or []
+              if isinstance(s, dict) and s.get("id") and not _sablon_plan(s) and str(s.get("engine") or "h3").lower() == "h3"]
+        if adim_id == "niyet":
+            return [("niyet", ["yaz", f, s["id"], "...", "--json"]) for s in ai
+                    if not s.get("niyet") or _taslak_niyet_mi(s.get("niyet"))]
+        return [("gorsel", ["kare", f, "--shot", s["id"], "--aday", "1"]) for s in ai
+                if not s.get("keyframe") and not _diskte_keyframe(film, s)]
+    return _durak1_komutlari(film, adim_id, adim_durum)
+
+
 def _durak1_komutlari(film, adim_id, adim_durum):
     """Bir Durak 1 adimi icin calistirilacak (komut, args, aciklama) listesini dondurur."""
     f = str(film)
+    if adim_id == "look":
+        return [("dna", ["oner", f, "--yaz"])]
     dogrudan = _dogrudan_yol(film)[0]
     if adim_id == "sinopsis":
         if dogrudan:
@@ -956,6 +1007,12 @@ def _mlx_dil_modellerini_bosalt(bekle_sn=1.5):
     )
 
 
+def _glb_otomatik_mi():
+    """Hunyuan3D ile nesne GLB'si pilotta yalniz config `glb_otomatik: true` ise uretilir (varsayilan kapali:
+    sonuc zayif; 3B icin Blender/PolyHaven ya da elle "3B model dene")."""
+    return _ortak.ayarlar().get("glb_otomatik") is True
+
+
 def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
     """Referansi olmayan her kimlik icin 1 onizleme adayi + otomatik on-kilit (yonetmen degistirebilir).
     Kisa karakter/mekan tarifi once zenginlestirilir; ardindan FLUX oncesi MLX-Serve dil modeli bosaltilir."""
@@ -999,7 +1056,7 @@ def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
                 if (ref_dosya is not None and ref_dosya.is_file() and ref_dosya.stat().st_size > 100
                         and not (isinstance(obj_kayit, dict) and obj_kayit.get("glb"))):
                     import _glb_kamera
-                    if _glb_kamera.hy3d_hazir()[0]:
+                    if _glb_otomatik_mi() and _glb_kamera.hy3d_hazir()[0]:
                         rc_g, out_g, err_g = _calistir_kaydet(
                             runner_fn, calistirilan, "referanslar", "gorsel",
                             ["glb", f, "--nesne", k["id"]],
@@ -1177,6 +1234,11 @@ def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
 def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyarilar, otomatik_onay=True):
     """Bir Durak 1 adimini yurutur; hata varsa mesaj, yoksa None doner."""
     f = str(film)
+    if adim_id == "look":
+        if _look_belirli_mi(film):
+            return None
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "look", "dna", ["oner", f, "--yaz"])
+        return None if rc == 0 else (err or out or f"dna oner cikis {rc}").strip()[-400:]
     if adim_id == "brief":
         if _ortak.brief_dolu_satir(Path(film) / "00_brief" / "brief.md") < _ortak.BRIEF_MIN_ALAN:
             return "brief zorunlu alanlari eksik (amac, sure, platform, bolge, GPU butcesi); once Brief'i doldurun."
@@ -2304,11 +2366,22 @@ def _karar_a_kapisi(film, calistirilan, uyarilar):
         uyarilar.append(f"[omurga:karar_a] Karar A okunamadi: {e}")
         return None
     if sorun is None:
+        oto_uyari = _omurga_kapi.karar_a_otomatik_uyarisi(film)
+        if oto_uyari and oto_uyari not in uyarilar:
+            uyarilar.append(oto_uyari)
         return None
     if _adim_durumu_kipi(film) == "engelle":
         return _omurga_duraklat(film, sorun, calistirilan, uyarilar, rc=0)
     uyarilar.extend(u for u in _omurga_kapi.uyari_metinleri(sorun) if u not in uyarilar)
     return None
+
+
+def _karar_a_bekletir(film):
+    """Dry-run icin: gercek kosu plan taslagindan once Karar A'da durur mu (yeni filmde ve karar eksik/bayatsa)?"""
+    try:
+        return _adim_durumu_kipi(film) == "engelle" and _omurga_kapi.karar_a_sorunu(film) is not None
+    except (Exception, SystemExit):  # noqa: BLE001 - dry-run omurga okunamazsa eski plani gosterir
+        return False
 
 
 def _omurga_duraklat(film, sorun, calistirilan, uyarilar, rc=2):
@@ -2337,6 +2410,8 @@ def _omurga_kapisi(film, durak, yer, calistirilan, uyarilar):
         uyarilar.append(f"[omurga:durak{durak}_{yer}] omurga hesaplanamadi: {e}")
         return None
     if sorun is None:
+        if yer == "giris":
+            uyarilar.extend(u for u in _omurga_kapi.otomatik_uyarilari(film, durak) if u not in uyarilar)
         return None
     if _adim_durumu_kipi(film) == "engelle":
         return _omurga_duraklat(film, sorun, calistirilan, uyarilar)
@@ -2378,6 +2453,14 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
     rapor["adim"] = adim_val
     rapor["boyut"] = boyut
 
+    calistirilan = []
+    uyarilar = []
+    if not dry_run:
+        # Omurga once: Karar A / K1 / K2 eksikken yonetmenden H3 lisansi gibi sonraki seyler istenmez.
+        giris_durak = _omurga_kapisi(film, durak, "giris", calistirilan, uyarilar)
+        if giris_durak is not None:
+            return giris_durak
+
     if durak == 2 and rapor["h3_lisans_gerekli"]:
         mesaj = (
             "MiniMax H3 lisansi (h3_lisans_kabul) yonetmen tarafindan onaylanmadan "
@@ -2394,12 +2477,20 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
     if dry_run:
         if durak == 1:
             plan = []
-            for x in rapor["adimlar"]:
-                if x["durak"] == 1 and x["durum"] != "tamam" and x["id"] in DURAK1_ADIMLAR:
-                    for k, args in _durak1_komutlari(film, x["id"], x["durum"]):
-                        plan.append({"adim": x["id"], "komut": [k, *args], "durum": "planlandi"})
+            karar_notu = ""
+            durumlar = {x["id"]: x["durum"] for x in rapor["adimlar"] if x["durak"] == 1}
+            durumlar["look"] = "tamam" if _look_belirli_mi(film) else "bekliyor"
+            for adim_id in _durak1_sirasi(film):
+                durum = durumlar.get(adim_id)
+                if durum is None or durum == "tamam":
+                    continue
+                if adim_id in KARAR_A_SONRASI and _karar_a_bekletir(film):
+                    karar_notu = " Pilot Karar A icin durur; sonraki adimlar karardan sonra."
+                    break
+                for k, args in _durak1_prova_komutlari(film, adim_id, durum):
+                    plan.append({"adim": adim_id, "komut": [k, *args], "durum": "planlandi"})
             rapor["calistirilan"] = plan
-            rapor["ozet"] = f"Durak 1 dry-run: {len(plan)} komut planlandi (H3 GPU yok)."
+            rapor["ozet"] = f"Durak 1 dry-run: {len(plan)} komut planlandi (H3 GPU yok).{karar_notu}"
             return 0, rapor
         if durak == 2:
             plan, gpu_dk = _durak2_plan(film, katman, adim_val, blender_sahne, yeniden_dene)
@@ -2416,12 +2507,6 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         rapor["ozet"] = f"Durak 3 dry-run ({boyut}, -14 LUFS): {len(plan)} komut planlandi."
         return 0, rapor
 
-    calistirilan = []
-    uyarilar = []
-    giris_durak = _omurga_kapisi(film, durak, "giris", calistirilan, uyarilar)
-    if giris_durak is not None:
-        return giris_durak
-
     oto = _oto_oku(film)
     if blender_onay and durak == 2:
         _blender_onay_kaydet(film)
@@ -2436,19 +2521,19 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
     bekleyen_pickup = []
 
     if durak == 1:
-        for adim_id in DURAK1_ADIMLAR:
+        omurga_kapili = _adim_durumu_kipi(film) == "engelle"
+        for adim_id in _durak1_sirasi(film):
             durdu = _durdur_kontrol(film, calistirilan)
             if durdu is not None:
                 return 0, durdu
-            guncel = durum_hesapla(film)
-            adim_obj = next((x for x in guncel["adimlar"] if x["id"] == adim_id), None)
+            adim_obj = _durak1_adim_nesnesi(film, adim_id)
             if not adim_obj or adim_obj["durum"] == "tamam":
                 continue
-            if adim_id == "plan_taslagi":
+            if adim_id in KARAR_A_SONRASI:
                 bekle = _karar_a_kapisi(film, calistirilan, uyarilar)
                 if bekle is not None:
                     return bekle
-            if adim_id == "keyframes":
+            if adim_id == "keyframes" and not omurga_kapili:   # yeni filmde referanslari Karar A onaylar
                 bekle = _referans_kapisi(film, calistirilan, referans_duraklat)
                 if bekle is not None:
                     return 0, bekle

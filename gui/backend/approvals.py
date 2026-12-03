@@ -128,7 +128,7 @@ async def approve(slug: str, gate: str, note: str, tema: str | None = None) -> d
     """Records the director's storyboard or theme approval in their own words."""
     if not note.strip():
         raise HTTPException(status_code=422, detail="Onay yonetmenin sozuyle verilir: not alani bos olamaz.")
-    args = ["ver", film_arg(slug), "--kapi", gate, "--not", note.strip()]
+    args = ["ver", film_arg(slug), "--kapi", gate, f"--not={note.strip()}"]  # "=": "-" ile baslayan soz secenek sanilmaz
     if gate == "tema":
         args += ["--tema", tema or "A"]
     code, out, err = await _onay(args)

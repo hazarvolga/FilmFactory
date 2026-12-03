@@ -154,3 +154,25 @@ def test_surekliligi_olmayan_filmde_omurga_pilotu_dusurmez(film):
     (film / "continuity.json").unlink()
     sonuc = _adim_durumu.hesapla(film)
     assert sonuc["adimlar"] and "sureklilik" not in " ".join(sonuc["hatalar"]).lower()
+
+
+def test_durak2_once_omurga_sonra_h3_lisansi_sorulur(film, monkeypatch):
+    """Karar A ve K1 verilmemisken yonetmenden once H3 lisansi istenmez; once omurganin eksigi soylenir."""
+    _engelle(film)
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({"shots": [{"id": "sh01", "engine": "h3"}]}), encoding="utf-8")
+    monkeypatch.setattr(_adim_durumu, "hesapla", lambda f: _omurga(karar_a="onay_bekliyor", k1="bekliyor"))
+    cagrilar = []
+    rc, rapor = oto.baslat(film, durak=2, calistir=_runner(cagrilar))
+    assert rc == 2 and cagrilar == []
+    assert rapor["durum"] == "duraklatildi"
+    assert "Karar A" in rapor["ozet"] and "lisans" not in rapor["ozet"].lower()
+
+
+def test_durak2_omurga_tamamsa_h3_lisansi_yine_sorulur(film, monkeypatch):
+    _engelle(film)
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({"shots": [{"id": "sh01", "engine": "h3"}]}), encoding="utf-8")
+    monkeypatch.setattr(_adim_durumu, "hesapla", lambda f: _omurga())
+    cagrilar = []
+    rc, rapor = oto.baslat(film, durak=2, calistir=_runner(cagrilar))
+    assert rc == 2 and cagrilar == [] and rapor["durum"] == "hata"
+    assert "h3_lisans_kabul" in rapor["ozet"]

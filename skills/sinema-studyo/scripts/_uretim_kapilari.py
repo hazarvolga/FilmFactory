@@ -140,10 +140,14 @@ def _look_gate(film: Path, sl: dict) -> dict:
         )
 
     # 3. Keyframe 3 maddelik goz denetimi
-    kf_hata = _kapi.keyframe_sorunu(film)
+    kf_hata, kf_uyari = _kapi.keyframe_sorunu_kipe_gore(film)
     shots = [s for s in sl.get("shots", []) if isinstance(s, dict) and s.get("id")]
     if kf_hata:
         maddeler.append(_madde("keyframe_goz", "Keyframe 3 Maddelik Goz Kapisi", "blok", kf_hata))
+    elif kf_uyari:
+        # Otomatik kip (Faz B): goz kaydi eksik/bayat pilotu durdurmaz; omurgada "onay bekliyor" + uyari olur.
+        maddeler.append({**_madde("keyframe_goz", "Keyframe 3 Maddelik Goz Kapisi", "uyari",
+                                  f"Otomatik kip: {kf_uyari}"), "otomatik": True})
     elif shots and all(str(x.get("engine") or _ortak.varsayilan_motor()).strip().lower() != "h3" for x in shots):
         # Blender/kod/still planlarinda AI keyframe uretilmez: goz kapisi uygulanmaz (varsayilan motor h3 sayilir, karisik film etkilenmez).
         maddeler.append(_madde("keyframe_goz", "Keyframe 3 Maddelik Goz Kapisi", "ok", "H3 plani yok: keyframe goz denetimi gerekmez."))

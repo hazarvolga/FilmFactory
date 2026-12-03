@@ -724,7 +724,10 @@ def main():
                  en_az=_kapi.NIYET_SURUM)
     _kapi.uygula(film, "BITIS KARESI", _kapi.bitis_karesi_sorunu(film, secili), a.dry_run, a.kapi_atla, "cekim",
                  en_az=_kapi.NIYET_SURUM)
-    _kapi.uygula(film, "KEYFRAME", _kapi.keyframe_sorunu(film), a.dry_run, a.kapi_atla, "cekim")
+    kf_blok, kf_uyari = _kapi.keyframe_sorunu_kipe_gore(film)
+    if kf_uyari:
+        print(f"KEYFRAME UYARISI (otomatik kip, cekim durmaz): {kf_uyari}.", file=sys.stderr)
+    _kapi.uygula(film, "KEYFRAME", kf_blok, a.dry_run, a.kapi_atla, "cekim")
     if a.katman == "kilit":
         _kapi.uygula(film, "RED TAKE", _kapi.red_secim_sorunu(log, {s["id"] for s in shots}),
                      a.dry_run, a.kapi_atla, "cekim kilit")

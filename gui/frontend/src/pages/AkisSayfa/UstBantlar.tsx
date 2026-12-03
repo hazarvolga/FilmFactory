@@ -1,6 +1,7 @@
 import { AkisHataSiniri } from './AkisHataSiniri';
 import type { AkisSayfaProps } from './akisSayfaProps';
 import { BaslikSatiri } from './BaslikSatiri';
+import { OmurgaPaneli } from './OmurgaPaneli';
 import type { Hedefler13 } from './onUcAdim/hedefler13';
 import { Serit13 } from './onUcAdim/Serit13';
 import type { useSayfa13 } from './onUcAdim/useSayfa13';
@@ -21,6 +22,11 @@ interface Props extends UstProps {
   pilotGit: PilotGit;
 }
 
+/** Şerit durumlarının metin özeti: aynı durumda aynı metin, omurga paneli gereksiz yere yeniden okumaz. */
+function durumAnahtari(durumlar: Record<string, { durum?: string } | undefined>): string {
+  return Object.keys(durumlar).sort().map((k) => `${k}:${durumlar[k]?.durum ?? ''}`).join('|');
+}
+
 /** Render-prop hata sınırının içinde çağrılır: çubuğun üretimi de sınırın kapsamındadır. */
 function PilotAlani({ uret, onNavigate }: { uret: NonNullable<AkisSayfaProps['pilot']>; onNavigate: PilotGit }) {
   return <>{uret(onNavigate)}</>;
@@ -36,6 +42,9 @@ export function UstBantlar(p: Props) {
         onDurumYenile={p.onDurumYenile} durumYenileniyor={p.durumYenileniyor} onFinderAc={p.onFinderAc}
         pilotGoster={p.pilotGoster} onPilotGosterDegis={p.onPilotGosterDegis} />
       <Serit13 adimlar={s13.a13} durumlar={s13.durumlar} seciliId={secim.adim.id} simdiId={s13.simdiId} onSec={(id) => p.sec(s13.adimAnahtariOf(id))} />
+      <AkisHataSiniri baslik="Adım denetimi">
+        <OmurgaPaneli slug={p.slug} tetik={durumAnahtari(s13.durumlar)} onGit={(id) => p.sec(s13.adimAnahtariOf(id))} onDegisti={p.onYenile} />
+      </AkisHataSiniri>
       {p.pilotGoster && p.pilot && (
         <div className="akis-pilot">
           <AkisHataSiniri baslik="Otomatik pilot çubuğu"><PilotAlani uret={p.pilot} onNavigate={p.pilotGit} /></AkisHataSiniri>

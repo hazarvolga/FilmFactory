@@ -85,9 +85,6 @@ COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/{full_path}
 
 # Ön yüzde çağıranı olmayan arka uç rotaları ("METOT /yol" -> gerekçe).
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
-    "GET /api/projects/{slug}/adimlar": (
-        "Omurga A1: tek adım kaydına göre dürüst durum modeli (geçti/kaldı/onay_bekliyor/tanımsız). "
-        "Önyüz şeridi A5 diliminde bu uca bağlanacak; o zamana kadar salt okunur teşhis ucu."),
     "GET /api/projects/{slug}/blender/status": (
         "Salt okunur teşhis ucu (Blender yolu, sürümü, motorlar); arayüzde ayrı göstergesi yok, "
         "Kurulum sayfası genel `GET /api/system/doctor` denetimini kullanır."),

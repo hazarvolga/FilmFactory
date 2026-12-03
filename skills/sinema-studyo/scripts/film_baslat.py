@@ -137,7 +137,8 @@ def main():
     if not var_miydi and not onay.exists():
         olusan.append(onay)
         if not a.dry_run:
-            _ortak.json_yaz(onay, {"hat_surumu": _ortak.SURUM, "omurga_kapi": "engelle", "onaylar": {}, "atlamalar": []})
+            _ortak.json_yaz(onay, {"hat_surumu": _ortak.SURUM, "omurga_kapi": "engelle", "kip": "otomatik",
+                                         "onaylar": {}, "atlamalar": []})
 
     durum = "VAR (yalniz eksikler eklendi)" if var_miydi else "YENI"
     print(f"Film klasoru: {film} [{durum}]{' (dry-run)' if a.dry_run else ''}")

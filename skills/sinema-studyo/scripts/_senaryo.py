@@ -516,13 +516,20 @@ def oneri_yok_say(film, ad, tur=None):
     ad = str(ad or "").strip()
     if not ad:
         raise ValueError("yok sayilacak onerinin adi bos")
-    mevcut = yok_sayilanlar(film)
+    yol = yok_sayilan_yolu(film)
+    yol.parent.mkdir(parents=True, exist_ok=True)
     yeni = {"tur": tur, "ad": ad} if tur else {"ad": ad}
-    if any(_oneri_eslesir(o, yeni) for o in mevcut):
-        return mevcut
-    liste = [*mevcut, yeni]
-    _ortak.json_yaz(yok_sayilan_yolu(film), {"oneriler": liste})
-    return liste
+    with open(yol.with_name(yol.name + ".lock"), "a+", encoding="utf-8") as kf:
+        fcntl.flock(kf.fileno(), fcntl.LOCK_EX)  # oku-ekle-yaz tek parca: es zamanli tiklamada kayit kaybolmaz
+        try:
+            mevcut = yok_sayilanlar(film)
+            if any(_oneri_eslesir(o, yeni) for o in mevcut):
+                return mevcut
+            liste = [*mevcut, yeni]
+            _ortak.json_yaz(yol, {"oneriler": liste})
+            return liste
+        finally:
+            fcntl.flock(kf.fileno(), fcntl.LOCK_UN)
 
 
 def _oneri_eslesir(a, b):
@@ -531,12 +538,17 @@ def _oneri_eslesir(a, b):
 
 
 def _kayitli_mi(oneri, cont):
-    gruplar = [TUR_KIMLIK_GRUBU[oneri["tur"]]] if oneri.get("tur") in TUR_KIMLIK_GRUBU else list(TUR_KIMLIK_GRUBU.values())
+    """Turu bilinen oneri kendi grubunda genis eslesir (amat ~ amat_kalyonu); turu bilinmeyen yalniz birebir
+    (ayni belirtecler) eslesir, yoksa 'gemi' baska gruptaki 'gemi_kaptani'na yutulurdu."""
+    turlu = oneri.get("tur") in TUR_KIMLIK_GRUBU
+    gruplar = [TUR_KIMLIK_GRUBU[oneri["tur"]]] if turlu else list(TUR_KIMLIK_GRUBU.values())
     ad = oneri.get("ad")
+    belirtec = _ortak.kimlik_belirtecleri(ad)
     for g in gruplar:
         for kid, kayit in (cont.get(g) or {}).items():
             tr = (kayit or {}).get("tr") if isinstance(kayit, dict) else None
-            if _ortak.ayni_varlik(ad, kid) or (tr and _ortak.kimlik_belirtecleri(ad) == _ortak.kimlik_belirtecleri(tr)):
+            ayni_kimlik = _ortak.ayni_varlik(ad, kid) if turlu else belirtec == _ortak.kimlik_belirtecleri(kid)
+            if ayni_kimlik or (tr and belirtec == _ortak.kimlik_belirtecleri(tr)):
                 return True
     return False
 

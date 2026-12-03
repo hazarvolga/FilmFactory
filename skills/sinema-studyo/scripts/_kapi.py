@@ -105,21 +105,48 @@ def keyframe_durumlari(film):
     return durum
 
 
-def keyframe_sorunu(film):
-    """Shotlist'teki her keyframe icin guncel 3 maddelik goz denetimi (bakis, anatomi, fizik) var mi?"""
+KEYFRAME_IPUCU = " ('onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok')"
+
+
+def _keyframe_parcalari(film):
+    """(kayit_parcalari, kontrol_parcalari): goz kaydi eksik/bayat olanlar ve otomatik denetimin 'kontrol gerekli'
+    isaretledigi kareler (gercek sorun)."""
     sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
     durum = keyframe_durumlari(film)
     eksik = [sid for sid, d in durum.items() if d == "eksik"]
     bayat = [sid for sid, d in durum.items() if d == "bayat"]
     kontrol = [s["id"] for s in sl.get("shots", []) if s.get("id") and s.get("keyframe_kontrol") == "gerekli"]
-    parca = []
+    kayit = []
     if eksik:
-        parca.append(f"goz denetimi kaydi yok: {', '.join(eksik)}")
+        kayit.append(f"goz denetimi kaydi yok: {', '.join(eksik)}")
     if bayat:
-        parca.append(f"kare degismis, denetim bayat: {', '.join(bayat)}")
-    if kontrol:
-        parca.append(f"keyframe denetimi basarisiz (kontrol gerekli): {', '.join(kontrol)}")
-    return "; ".join(parca) + (" ('onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok')" if parca else "")
+        kayit.append(f"kare degismis, denetim bayat: {', '.join(bayat)}")
+    kontrol_parca = [f"keyframe denetimi basarisiz (kontrol gerekli): {', '.join(kontrol)}"] if kontrol else []
+    return kayit, kontrol_parca
+
+
+def _metin(parca):
+    return "; ".join(parca) + (KEYFRAME_IPUCU if parca else "")
+
+
+def keyframe_sorunu(film):
+    """Shotlist'teki her keyframe icin guncel 3 maddelik goz denetimi (bakis, anatomi, fizik) var mi?"""
+    kayit, kontrol = _keyframe_parcalari(film)
+    return _metin(kayit + kontrol)
+
+
+def otomatik_kip_mi(film):
+    """onaylar.json 'kip' == 'otomatik' (Faz B). Okunamazsa yonetmen kipi sayilir."""
+    return onay_oku(film).get("kip") == "otomatik"
+
+
+def keyframe_sorunu_kipe_gore(film):
+    """(blok, uyari). Otomatik kipte goz kaydi eksik/bayat yalniz uyaridir (yonetmen isterse sonra onaylar);
+    otomatik denetimin 'kontrol gerekli' dedigi kare her kipte bloktur. Yonetmen kipinde hepsi blok."""
+    kayit, kontrol = _keyframe_parcalari(film)
+    if otomatik_kip_mi(film):
+        return _metin(kontrol), _metin(kayit)
+    return _metin(kayit + kontrol), ""
 
 
 # ---------------------------------------------------------------- A1 storyboard onayi

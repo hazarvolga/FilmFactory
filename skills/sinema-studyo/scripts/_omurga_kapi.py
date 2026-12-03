@@ -8,6 +8,8 @@ Kip: omurga kapili (yeni) filmde engeller, eski filmde yalniz uyari uretir. Hicb
 import _adim_durumu
 
 GEREKLI_KARAR = {2: ("karar_a", "k1"), 3: ("k2",)}
+# Otomatik kipte uyariya donen (karar olmayan) adimlar: goz denetimi kaydi eksik/bayat ise "onay_bekliyor" olur.
+OTOMATIK_ADIMLAR = {2: ("goz_denetimi",)}
 # Durak araliklari (yari acik, adim kimligine gore): durak1 [bas, k1), durak2 (k1, master), durak3 [master, son]
 _ARALIK = {1: (None, "k1"), 2: ("k1", "master"), 3: ("master", None)}
 
@@ -44,6 +46,32 @@ def _kaldi_sorunlari(adimlar, bas, son):
             for a in adimlar[bas:son] if a["durum"] == "kaldi"]
 
 
+# Otomatik kipte uyariya donen karar durumlari. 'bekliyor' (girdileri hazir degil) yine durur: once adimlar biter.
+OTOMATIK_GECER = frozenset({"onay_bekliyor", "bayat"})
+
+
+def _otomatik_metni(karar):
+    return (f"[omurga:otomatik] {karar['ad']} otomatik geçildi (otomatik kip); "
+            "isterseniz kendi sözünüzle onaylayın ya da geri dönün.")
+
+
+def otomatik_uyarilari(film, durak):
+    """Otomatik kipte bu durak icin uyariya donen kararlar (metin listesi). Yonetmen kipinde bos."""
+    if durak not in GEREKLI_KARAR or _adim_durumu.karar_kipi(film) != "otomatik":
+        return []
+    adimlar = _adim_durumu.hesapla(film).get("adimlar") or []
+    izlenen = (*OTOMATIK_ADIMLAR.get(durak, ()), *GEREKLI_KARAR[durak])
+    return [_otomatik_metni(a) for a in adimlar if a["id"] in izlenen and a["durum"] in OTOMATIK_GECER]
+
+
+def karar_a_otomatik_uyarisi(film):
+    """Otomatik kipte Karar A onay bekliyorsa uyari metni; yoksa None. Pilot Karar A'yi yazmaz."""
+    if _adim_durumu.karar_kipi(film) != "otomatik":
+        return None
+    karar = next((a for a in _adim_durumu.hesapla(film).get("adimlar") or [] if a["id"] == "karar_a"), None)
+    return _otomatik_metni(karar) if karar and karar["durum"] in OTOMATIK_GECER else None
+
+
 def giris(film, durak):
     """Durak baslamadan: sorun varsa {durak, adim, hedef_adim, mesajlar}, yoksa None."""
     if durak not in GEREKLI_KARAR:
@@ -52,8 +80,11 @@ def giris(film, durak):
     adimlar = omurga.get("adimlar") or []
     son = _indeks(adimlar, _ARALIK[durak][0], len(adimlar))
     sorunlar = _kaldi_sorunlari(adimlar, 0, son)
+    otomatik = _adim_durumu.karar_kipi(film) == "otomatik"
     for karar_id in GEREKLI_KARAR[durak]:
         karar = next((a for a in adimlar if a["id"] == karar_id), None)
+        if karar and otomatik and karar["durum"] in OTOMATIK_GECER:
+            continue  # otomatik kip: uyari (otomatik_uyarilari), durak degil
         if karar and karar["durum"] not in _adim_durumu.TAMAM:
             ne = "bayatladı" if karar["durum"] == "bayat" else "verilmedi"
             sorunlar.append({"adim": karar_id, "hedef_adim": karar_id,
@@ -74,12 +105,27 @@ def cikis(film, durak):
 def karar_a_sorunu(film):
     """Pilot plan taslagina gecmeden: Karar A yonetmen sozuyle verilmis ve guncel mi? Degilse sorun, yoksa None."""
     durum = (_adim_durumu.karar_durumu(film).get("karar_a") or {}).get("durum")
-    if durum == "ok":
+    if durum == "ok" or karar_a_otomatik_uyarisi(film):
         return None
     neden = ("Karar A'dan sonra hikâye, look ya da kimlikler değişti; yeniden onaylayın." if durum == "bayat"
              else "Karar A bekliyor: hikâyeyi, look'u ve kimlikleri inceleyip kendi sözünüzle onaylayın.")
-    return {"durak": 1, "yer": "karar", "adim": "karar_a", "hedef_adim": "karar_a", "mesajlar": [neden],
-            "omurga_ozet": None}
+    eksik = _karar_a_oncesi_eksik(film)
+    mesajlar = [neden]
+    if eksik:
+        mesajlar.append("Karardan önce bitmesi gerekenler: "
+                        + "; ".join(f"{a['ad']} ({a['neden']})" if a.get("neden") else a["ad"] for a in eksik) + ".")
+    return {"durak": 1, "yer": "karar", "adim": "karar_a", "hedef_adim": eksik[0]["id"] if eksik else "karar_a",
+            "mesajlar": mesajlar, "omurga_ozet": None}
+
+
+def _karar_a_oncesi_eksik(film):
+    """Karar A'dan once bitmemis adimlar (sira ile). Omurga okunamazsa bos liste: mesaj yine Karar A'yi soyler."""
+    try:
+        adimlar = _adim_durumu.hesapla(film)["adimlar"]
+    except (Exception, SystemExit):  # noqa: BLE001 - eksik listesi yardimcidir, karari engellemez
+        return []
+    son = next((i for i, a in enumerate(adimlar) if a["id"] == "karar_a"), len(adimlar))
+    return [a for a in adimlar[:son] if a.get("tur", "adim") == "adim" and a["durum"] not in _adim_durumu.BITMIS]
 
 
 def ozet_metni(sorun):

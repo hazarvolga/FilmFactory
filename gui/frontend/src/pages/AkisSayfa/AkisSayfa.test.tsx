@@ -394,7 +394,7 @@ describe('Tüm adımlar tamam ve kaybolan seçim', () => {
     adimlar: SAYFA.adimlar.map((a) => ({ ...a, durum: 'yapildi', onay: false })),
   };
 
-  it('simdi null: çökmez, ilk üretim adımı seçili (gui_stages yok), hazırlık adımı "Yapıldı · adım 2/12", "Şimdiki adıma dön" yok, üst çubuk "tüm adımlar tamam"', async () => {
+  it('simdi null: çökmez, ilk üretim adımı seçili (gui_stages yok), hazırlık adımı "Yapıldı · adım 2/12", "Şimdiki adıma dön" yok, üst çubuk "sizden beklenen adım yok" (omurga bitmeden tamam demez)', async () => {
     stub(() => ({ govde: HEPSI }));
     render(<AkisSayfaGorunumu slug="f" />);
     const nav = await menu();
@@ -407,7 +407,7 @@ describe('Tüm adımlar tamam ve kaybolan seçim', () => {
     await git('Ton ve stil');
     expect(screen.getByTestId('akis-baslik')).toHaveTextContent('Yapıldı · adım 2/12');
     expect(screen.queryByRole('button', { name: /Şimdiki adıma dön/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/tüm adımlar tamam/)).toBeInTheDocument();
+    expect(screen.getByText(/sizden beklenen adım yok/)).toBeInTheDocument();
   });
 
   it('seçili adım yeni veride yoksa şimdiki adıma düşer', async () => {

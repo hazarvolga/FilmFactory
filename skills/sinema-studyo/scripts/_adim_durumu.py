@@ -114,7 +114,10 @@ def _ham_akis(a, kayit):
 def _ham_kapi(kayit):
     if not kayit:
         return None, ""
-    return ("gecti" if kayit.get("durum") == "ok" else "kaldi"), kayit.get("detay") or ""
+    if kayit.get("durum") == "ok":
+        return "gecti", kayit.get("detay") or ""
+    # Otomatik kipte uyariya donen kapi maddesi (goz denetimi): gercek eksik degil, yonetmen sozu bekleyen adim.
+    return ("onay_bekliyor" if kayit.get("otomatik") else "kaldi"), kayit.get("detay") or ""
 
 
 _KILIT_DURUMU = {"ok": ("onayli", "Kilit verildi."),
@@ -181,6 +184,9 @@ def _ham_karar(kayit, kaynaklar):
         return "onayli", f"Yönetmen kararı: {kayit.get('not') or ''}".strip()
     if durum == "bayat":
         return "bayat", "Karar A'dan sonra hikâye, look ya da kimlikler değişti; yeniden onay gerekir."
+    if (kaynaklar.get("karar") or {}).get("_kipi") == "engelle":
+        # Yeni film: Karar A yalniz yonetmenin kendi sozudur; eski uc ayri onay onun yerine gecmez.
+        return None, "Karar A bekleniyor: hikâyeyi, look'u ve kimlikleri inceleyip kendi sözünüzle onaylayın."
     parcalar = _eski_karar_a_parcalari(kaynaklar)
     if all(parcalar.values()):
         return "onayli", "Eski onaylardan eşlendi (senaryo, look ve kimlik ayrı ayrı onaylanmış)."
@@ -335,7 +341,7 @@ def _dogrulama_kaynagi(film):
 
 def _karar_kaynagi(film):
     import _adim_durumu as kendi  # testler karar_durumu'nu degistirebilsin diye modul uzerinden
-    return kendi.karar_durumu(film)
+    return {**kendi.karar_durumu(film), "_kipi": kendi.kapi_kipi(film)}
 
 
 _OKUYUCULAR = {"oto": _oto_kaynagi, "akis": _akis_kaynagi, "kapi": _kapi_kaynagi, "kilit": _kilit_kaynagi,
@@ -364,8 +370,21 @@ def kapi_kipi(film):
     return "engelle" if isinstance(veri, dict) and veri.get("omurga_kapi") == "engelle" else "uyar"
 
 
+KARAR_KIPLERI = ("otomatik", "yonetmen")
+
+
+def karar_kipi(film):
+    """'otomatik': onay bekleyen yonetmen kararlari pilotu durdurmaz, uyari olur (Faz B). 'yonetmen' (varsayilan,
+    eski filmler): kararlar durak. Her iki kipte H3 lisansi ve GPU onayi otomatiklesmez."""
+    try:
+        veri = json.loads((Path(film) / "onaylar.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "yonetmen"
+    return "otomatik" if isinstance(veri, dict) and veri.get("kip") == "otomatik" else "yonetmen"
+
+
 def hesapla(film):
     """Filmin omurga durumu. Salt okunur."""
     film = Path(film).resolve()
     kaynaklar, hatalar = kaynaklari_oku(film)
-    return {"film": film.name, **birlestir(tanim(), kaynaklar), "hatalar": hatalar}
+    return {"film": film.name, **birlestir(tanim(), kaynaklar), "kip": karar_kipi(film), "hatalar": hatalar}
