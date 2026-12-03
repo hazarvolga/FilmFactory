@@ -126,14 +126,19 @@ def _keyframe_parcalari(film):
     return kayit, kontrol_parca
 
 
-def _metin(parca):
-    return "; ".join(parca) + (KEYFRAME_IPUCU if parca else "")
+KONTROL_IPUCU = (" (kareyi yeniden sec: Karar Odasi keyframe karari; ya da duzeltip sec. "
+                 "'kontrol gerekli' isareti yalniz kare (yeniden) secilince kalkar; goz denetimi kaydi kaldirmaz. "
+                 "Gerekirse yonetmen --kapi-atla ile gecer)")
+
+
+def _metin(parca, ipucu=KEYFRAME_IPUCU):
+    return "; ".join(parca) + (ipucu if parca else "")
 
 
 def keyframe_sorunu(film):
     """Shotlist'teki her keyframe icin guncel 3 maddelik goz denetimi (bakis, anatomi, fizik) var mi?"""
     kayit, kontrol = _keyframe_parcalari(film)
-    return _metin(kayit + kontrol)
+    return _metin(kayit) + _metin(kontrol, KONTROL_IPUCU)
 
 
 def otomatik_kip_mi(film):
@@ -146,15 +151,15 @@ def keyframe_sorunu_kipe_gore(film):
     otomatik denetimin 'kontrol gerekli' dedigi kare her kipte bloktur. Yonetmen kipinde hepsi blok."""
     kayit, kontrol = _keyframe_parcalari(film)
     if otomatik_kip_mi(film):
-        return _metin(kontrol), _metin(kayit)
-    return _metin(kayit + kontrol), ""
+        return _metin(kontrol, KONTROL_IPUCU), _metin(kayit)
+    return _metin(kayit) + _metin(kontrol, KONTROL_IPUCU), ""
 
 
 def keyframe_sorunu_kademeli(film):
     """(kontrol, kayit). `kontrol`: otomatik denetimin 'kontrol gerekli' dedigi kareler (sert kapi, her kipte);
     `kayit`: goz denetimi kaydi eksik/bayat kareler (uyari kapisi, yonetmen isterse sonra onaylar)."""
     kayit, kontrol = _keyframe_parcalari(film)
-    return _metin(kontrol), _metin(kayit)
+    return _metin(kontrol, KONTROL_IPUCU), _metin(kayit)
 
 
 # ---------------------------------------------------------------- A1 storyboard onayi
@@ -175,8 +180,9 @@ def storyboard_sorunu(film):
 
 
 def storyboard_sorunu_kipe_gore(film):
-    """(blok, uyari). Otomatik kipte yonetmen onayi eksik/bayat yalniz uyaridir; tahta hic yoksa onaylanacak bir sey
-    olmadigindan her kipte bloktur. Yonetmen kipinde hepsi blok."""
+    """(blok, uyari). Otomatik kipte yonetmen onayi eksik/bayat yalniz uyaridir. Tahta hic yoksa onaylanacak bir sey
+    olmadigindan sorun yine doner, ama STORYBOARD kapisi uyari kademesinde oldugundan `uygula` onu uyari olarak
+    gecirir (engel degil). Yonetmen kipinde sorun blok olarak doner."""
     sorun = storyboard_sorunu(film)
     if sorun and otomatik_kip_mi(film) and storyboard_dosyalari(film):
         return "", sorun
@@ -487,14 +493,14 @@ def uygula(film, kapi, sorun, dry_run=False, atla=None, komut="", en_az=ZORUNLU_
     if not zorunlu_mu(film, en_az=en_az):
         print(f"({'.'.join(map(str, en_az))} oncesi film: uyari verildi, engellenmedi)", file=sys.stderr)
         return
+    if _kapi_kademe.kademe(kapi) == "uyari":
+        print("(uyari: engel degil; yonetmen isterse sonra onaylar)", file=sys.stderr)
+        return
     if atla and atla.strip():
         if str(kapi).strip().upper() in ATLANAMAZ_KAPILAR:
             print(f"{kapi} KAPISI --kapi-atla ile atlanamaz (OOM guvenligi).", file=sys.stderr)
             sys.exit(3)
         atlama_yaz(film, kapi, atla, komut)
         print(f"(kapi yonetmen gerekcesiyle atlandi ve onaylar.json'a yazildi: {atla.strip()})", file=sys.stderr)
-        return
-    if _kapi_kademe.kademe(kapi) == "uyari":
-        print("(uyari: engel degil; yonetmen isterse sonra onaylar)", file=sys.stderr)
         return
     sys.exit(3)

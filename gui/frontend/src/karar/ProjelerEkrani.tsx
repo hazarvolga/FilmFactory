@@ -6,6 +6,7 @@ import {
   type KararKipi,
   type ProjeOzeti,
 } from './api';
+import { ProjeKapiNotu } from './ProjeKapiNotu';
 import { boyutBicimle, projeFiltrele, ProjeTemizleDialog } from './ProjeTemizleDialog';
 
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{1,60}$/;
@@ -246,12 +247,11 @@ export function ProjelerEkrani({ onFilmAc }: Props): JSX.Element {
             </thead>
             <tbody>
               {gosterilen.map((p) => {
-                const engel = p.brief_gate_error || p.h3_gate_error;
                 return (
                   <tr key={p.slug}>
                     <td>
                       <strong>{p.display_title || p.title || p.slug}</strong>
-                      {engel && <div className="kucuk bad">{engel}</div>}
+                      <ProjeKapiNotu proje={p} />
                     </td>
                     <td className="mono muted">{p.slug}</td>
                     <td className="mono">{p.aspect || '16:9'} · {p.fps ?? 24} fps</td>
@@ -282,7 +282,6 @@ export function ProjelerEkrani({ onFilmAc }: Props): JSX.Element {
       ) : (
         <div className="proje-listesi">
           {gosterilen.map((p) => {
-            const engel = p.brief_gate_error || p.h3_gate_error;
             return (
               <article className="proje-kart" key={p.slug}>
                 <div className="proje-kart-ana">
@@ -299,7 +298,7 @@ export function ProjelerEkrani({ onFilmAc }: Props): JSX.Element {
                   <div className="kucuk muted">
                     {p.shot_count ?? 0} plan · {p.take_count ?? 0} take · {p.selected_takes_count ?? 0} seçili
                   </div>
-                  {engel && <div className="kucuk bad">{engel}</div>}
+                  <ProjeKapiNotu proje={p} />
                 </div>
                 <div className="row">
                   <button

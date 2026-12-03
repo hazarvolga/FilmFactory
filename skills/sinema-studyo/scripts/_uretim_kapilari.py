@@ -35,6 +35,8 @@ GECERLI_DURUMLAR = ("ok", "uyari", "blok")
 
 
 # Raporda yalniz bu maddeler "blok" kalir (yonetmenin mandati); diger tum bloklar uyari olur.
+# Sert kapilarla (_kapi_kademe.SERT_KAPILAR) uyumlu tutulur; kapi adi degil rapor madde kimligi oldugundan ayri durur.
+# "lisans" kullanilmaz: gercek madde kimligi "lisans_raporu" hicbir zaman blok olmaz.
 BLOK_MADDELERI = frozenset({"h3_lisans", "lisans", "teslim_master", "keyframe_goz"})
 
 

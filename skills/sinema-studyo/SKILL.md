@@ -112,7 +112,7 @@ devam eder; yönetmen kararını sonucu görüp sonra verir. Daha eski filmlerde
 |---|---|---|---|
 | Brief zorunlu alanları | uyarı | `cekim`, `motor` | brief.md alanlarını doldur |
 | Bölge/lisans (H3) | sert (ayrı durdurma) | `cekim`, `motor` | `shotlist.json → territory`; atlanamaz |
-| Keyframe kontrol (otomatik denetim "kontrol gerekli" dediği kareler) | sert | `cekim` (her kip) | kareyi `gorsel duzelt` ile düzelt, otomatik denetim yeniden geçsin (göz denetimi kaydı bu işareti kaldırmaz) |
+| Keyframe kontrol (otomatik denetim "kontrol gerekli" dediği kareler) | sert | `cekim` (her kip) | kareyi (yeniden) seç: Karar Odası keyframe kararı ya da düzeltip seç; işaret kare seçilince kalkar (göz denetimi kaydı ve `gorsel duzelt` bu işareti kaldırmaz) |
 | Keyframe göz denetimi kaydı (eksik ya da bayat) | uyarı | `cekim`; `onay ver --kapi storyboard` | her kare için `onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok` |
 | Storyboard onayı | uyarı | `cekim`, `motor` | `storyboard tahta`, sonra `onay ver --kapi storyboard --not "<söz>"`; tahta değişirse onay bayatlar |
 | Niyet onayı | uyarı | `cekim`, `motor`, `onay ver --kapi storyboard` | her plan için `niyet yaz`, sonra `onay ver --kapi niyet --shot <id> --not "<söz>"`; kart değişirse onay bayatlar (2.6 filmleri) |

@@ -13,6 +13,7 @@ import {
   type SaglikYaniti,
   type TelemetriYaniti,
 } from './api';
+import { ProjeKapiNotu } from './ProjeKapiNotu';
 import { boyutBicimle, projeFiltrele, ProjeTemizleDialog } from './ProjeTemizleDialog';
 
 interface Props {
@@ -266,7 +267,6 @@ export function PanoEkrani({ onFilmAc, onTumProjeler }: Props): JSX.Element {
           ) : (
             <div className="proje-listesi">
               {gosterilenProjeler.map((p) => {
-                const engel = p.brief_gate_error || p.h3_gate_error;
                 return (
                   <article className="proje-kart" key={p.slug}>
                     <div className="proje-kart-ana">
@@ -278,7 +278,7 @@ export function PanoEkrani({ onFilmAc, onTumProjeler }: Props): JSX.Element {
                         {p.slug} · {p.shot_count ?? 0} plan · {p.take_count ?? 0} take
                         {typeof p.disk_bytes === 'number' ? ` · ${boyutBicimle(p.disk_bytes)}` : ''}
                       </div>
-                      {engel && <div className="kucuk bad">{engel}</div>}
+                      <ProjeKapiNotu proje={p} />
                     </div>
                     <div className="row">
                       <button className="btn main small" type="button" onClick={() => onFilmAc(p.slug)}>

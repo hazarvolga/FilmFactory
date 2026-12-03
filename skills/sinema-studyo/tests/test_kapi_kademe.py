@@ -176,3 +176,25 @@ def test_kontrol_gerekli_keyframe_raporda_blok_kalir(tmp_path):
     rapor = _uretim_kapilari.dort_kapi_raporu(film)
     m = next(m for m in rapor["look_gate"]["maddeler"] if m["id"] == "keyframe_goz")
     assert m["durum"] == "blok" and rapor["hazir"] is False
+
+
+def test_uyari_kapisi_atla_ile_atlama_kaydi_yazmaz(tmp_path, capsys):
+    film = _film(tmp_path)
+    _kapi.uygula(film, "STORYBOARD", "onay yok", atla="onizleme", komut="cekim")
+    assert "engel degil" in capsys.readouterr().err
+    assert _kapi.onay_oku(film)["atlamalar"] == []
+
+
+def test_sert_kapi_atla_ile_hala_kaydedilir(tmp_path):
+    film = _film(tmp_path)
+    _kapi.uygula(film, "TESLIM", "master yok", atla="yonetmen izin verdi", komut="teslim")
+    assert [a["kapi"] for a in _kapi.onay_oku(film)["atlamalar"]] == ["TESLIM"]
+
+
+def test_kontrol_gerekli_ipucu_kareyi_yeniden_secmeyi_soyler(tmp_path):
+    film = _h3_film(tmp_path, kontrol=True)
+    kontrol, kayit = _kapi.keyframe_sorunu_kademeli(film)
+    assert "yeniden sec" in kontrol and "onay ver --kapi keyframe" not in kontrol
+    assert "onay ver --kapi keyframe" in kayit
+    blok, _ = _kapi.keyframe_sorunu_kipe_gore(film)
+    assert "yeniden sec" in blok

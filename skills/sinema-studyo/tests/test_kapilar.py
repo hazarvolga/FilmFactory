@@ -129,11 +129,25 @@ def test_tahta_yeniden_uretilince_onay_bayatlar(tmp_path):
     assert "bayat" in _kapi.storyboard_sorunu(film)
 
 
-def test_denetimsiz_keyframe_varken_storyboard_onayi_verilmez(tmp_path):
+def test_denetimsiz_keyframe_storyboard_onayini_engellemez_uyarir(tmp_path, capsys):
     film = _film(tmp_path)
     _tahta(film)
     _shotlist(film, "a.png")
-    assert "sc01_sh01" in onay.ver_storyboard(film, "evet")
+    assert onay.ver_storyboard(film, "evet") == ""
+    err = capsys.readouterr().err
+    assert "sc01_sh01" in err and "engel degil" in err
+    assert _kapi.storyboard_sorunu(film) == ""
+
+
+def test_kontrol_gerekli_kare_storyboard_onayini_reddeder(tmp_path):
+    film = _film(tmp_path)
+    _tahta(film)
+    _shotlist(film, "a.png")
+    yol = film / "03_previz" / "shotlist.json"
+    veri = _ortak.json_oku(yol)
+    veri["shots"][0]["keyframe_kontrol"] = "gerekli"
+    _ortak.json_yaz(yol, veri)
+    assert "kontrol gerekli" in onay.ver_storyboard(film, "evet") and "sc01_sh01" in onay.ver_storyboard(film, "evet")
     assert _kapi.storyboard_sorunu(film)
 
 
@@ -485,11 +499,14 @@ def test_duragan_planda_bitis_karesi_aranmaz(tmp_path):
     assert _kapi.bitis_karesi_sorunu(film) == ""
 
 
-def test_niyet_onaysizken_storyboard_onaylanmaz(tmp_path):
+def test_niyet_onaysizken_storyboard_onayi_uyarir_ama_kaydeder(tmp_path, capsys):
     film = _film26(tmp_path, shots=["a"])
     _tahta(film)
     _kartla(film, "a", DARBE)
-    assert "niyet" in onay.ver_storyboard(film, "evet")
+    assert onay.ver_storyboard(film, "evet") == ""
+    err = capsys.readouterr().err
+    assert "niyet" in err and "engel degil" in err
+    assert _kapi.storyboard_sorunu(film) == ""
 
 
 def test_eski_filmde_storyboard_onayi_niyete_bakmaz(tmp_path):

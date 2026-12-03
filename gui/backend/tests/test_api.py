@@ -162,17 +162,31 @@ def test_yeni_filmde_uyari_kapilari_closed_gates_e_girmez():
     assert all(g["ad"] in ("keyframe kontrol",) for g in ap["closed_gates"])
 
 
-def test_storyboard_approval_without_note_is_refused_by_the_niyet_gate_not_by_the_note():
-    # Not istege bagli: bos not 422 vermez; bu filmde onayi niyet kapisi (onaysiz kartlar) 409 ile durdurur.
+def test_storyboard_approval_with_blank_note_and_unapproved_niyet_is_recorded_with_a_warning():
+    # Not istege bagli ve NIYET onayi uyari kademesi: bos not 422 vermez, onaysiz kartlar onayi engellemez.
     r = client.post(f"/api/projects/{NEW_FILM}/approvals/storyboard", json={"note": "  "})
-    assert r.status_code == 409 and "niyet onayi" in r.json()["detail"]
+    assert r.status_code == 200
+    assert "storyboard" in _approvals_file(NEW_FILM)["onaylar"]
 
 
-def test_storyboard_approval_refused_until_every_keyframe_is_checked():
+def test_storyboard_approval_is_refused_only_by_a_hard_keyframe_kontrol_mark():
+    yol = ROOT / NEW_FILM / "03_previz" / "shotlist.json"
+    orijinal = yol.read_text(encoding="utf-8")
+    veri = json.loads(orijinal)
+    veri["shots"][1]["keyframe_kontrol"] = "gerekli"
+    try:
+        yol.write_text(json.dumps(veri), encoding="utf-8")
+        r = client.post(f"/api/projects/{NEW_FILM}/approvals/storyboard", json={"note": "evet"})
+        assert r.status_code == 409 and "sc01_sh02" in r.json()["detail"]
+    finally:
+        yol.write_text(orijinal, encoding="utf-8")
+
+
+def test_storyboard_approval_not_refused_by_a_missing_or_failed_eye_check():
     _gate(NEW_FILM, "sc01_sh01", GATES_OK)
     _gate(NEW_FILM, "sc01_sh02", {**GATES_OK, "fizik": False})
     r = client.post(f"/api/projects/{NEW_FILM}/approvals/storyboard", json={"note": "evet"})
-    assert r.status_code == 409 and "sc01_sh02" in r.json()["detail"]
+    assert r.status_code == 200
 
 
 def test_music_generate_not_blocked_by_unapproved_theme():

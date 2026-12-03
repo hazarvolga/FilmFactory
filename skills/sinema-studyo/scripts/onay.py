@@ -74,12 +74,14 @@ def ver_storyboard(film, not_, kaynak="yonetmen"):
     tahta = _kapi.storyboard_dosyalari(film)
     if not tahta:
         return "storyboard tahtasi yok ('storyboard tahta' ile uret)"
-    niyet = _kapi.niyet_sorunu(film)
-    if niyet:
-        return f"once niyet onayi: {niyet}"
-    kare = _kapi.keyframe_sorunu(film)
-    if kare:
-        return f"once keyframe goz denetimi: {kare}"
+    kontrol, kayit = _kapi.keyframe_sorunu_kademeli(film)
+    if kontrol:
+        return f"once keyframe kontrolu: {kontrol}"
+    # NIYET ve goz denetimi kaydi uyari kademesidir: onay engellenmez, yonetmen isterse sonra onaylar.
+    for uyari in (_kapi.niyet_sorunu(film), kayit):
+        if uyari:
+            print(f"STORYBOARD ONAYI UYARISI: {uyari}. (uyari: engel degil; yonetmen isterse sonra onaylar)",
+                  file=sys.stderr)
     _kaydet(film, "storyboard", None, {"ozet": _kapi.dosya_ozeti(tahta), "sayfa": len(tahta),
                                        "not": not_.strip(), "kaynak": kyn, "zaman": _kapi.simdi()})
     return ""
