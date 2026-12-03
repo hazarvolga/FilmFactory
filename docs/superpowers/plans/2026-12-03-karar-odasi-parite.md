@@ -194,3 +194,54 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 - Her ekran: önce eski/yeni yan yana gezinti (bu tabloya eksik satır eklenir) → her satır için kırmızı vitest → uygulama (eski bileşen mümkünse yeniden kullanılır; eski Studio davranışı değişmez) → yeşil → satır **VAR** olarak işaretlenir.
 - Ekran sonu: tam vitest + tsc + skill/backend pytest + ruff, 5178'de ekran görüntüsü, Hazar'a kısa rapor.
 - `main`'e alma ölçütü: tabloda EKSİK ve DOĞRULA satırı kalmaz, Hazar onaylar.
+
+---
+
+## Kart düzeyi envanter (2026-12-03, Hazar: "hiçbir fonksiyonu kırpmayalım, özetlemeyelim")
+
+Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (başlık, etiket, düğme, ipucu, `aria-label`, bildirim) yeni ekranlarınkiyle karşılaştırıldı (~1.380 metin), sonra anahtar kelimeyle doğrulandı. Taşıma yolu: eski bileşen mümkünse olduğu gibi yeniden kullanılır; SPA eklemeleri (zincir, "Taslaktan", kalıcı sekmeler, palet/odak) korunur. Her satır taşınınca **VAR** olur.
+
+### Hikâye sekmeleri
+| # | Kart / alan | Eski bileşen | Durum |
+|---|---|---|---|
+| K2.1 | Anlatım: bağlam satırı, "Temel bilgiler değişti" uyarısı (Gözden geçir / Şimdilik yoksay), kayıt durumu satırı | `brief/HikayeUst`, `AnlatimKaydetSatiri` | EKSİK |
+| K2.2 | Sinopsis: plan listesi türünde "Plan ve sahneleri oluştur (özetlemeden)", üzerine yaz kutusu, yeniden aktar, atlanan satırlar | `story/PlanIceAktar` | EKSİK |
+| K2.3 | Sinopsis: "İsterseniz kısa özet üret", türetilmiş özet açılır bölümü, Otomatik Onay rozeti, onay notu ipucu, halka açıklaması | `StoryPanel` | EKSİK |
+| K2.4 | Sahne kartı: ses notu (ortam / müzik / efekt) | `story/ScenarioTab` | EKSİK |
+| K2.5 | Sahne kartı: kayıtsız öğe çipleri (+ ad → sürekliliğe ekle), tür renkli varlık çipleri | `story/ScenarioTab` | EKSİK |
+| K2.6 | Sahne kartı: plan hazırlık çipleri | `story/PlanHazirlik` | EKSİK |
+| K2.7 | Senaryo üstü: sahne ayrıntılarını yaz (zenginleştirme önizleme + onayla yaz), hazırlık özeti, mevcut plandan içe aktar, "içe aktarıldı" | `SahneZenginlestir`, `PlanHazirlik`, `ScenarioTab` | EKSİK |
+| K2.8 | Kontroller sekmesi: sayaçlar, eksik kayıt + Süreklilik'e ekle + toplu terfi, kullanılmayanlar, sahnesiz plan, plansız sahne, sessiz sahne, kapsama haritası, hazırlık tablosu, plan taslağı, ses ve müzik taslağı | `story/LinksTab` (+ alt kartlar) | EKSİK |
+| K2.9 | Sekanslar: "Sekans N", sahne süresi, tek perde notu, perde sıralama kuralı | `AkisSayfa/SekanslarGorunumu` | EKSİK |
+| K2.10 | Kimlik özet şeridi (kayıt / kilitli / seçim bekliyor / önizlemesiz, ilerleme), "Tüm önizlemeleri üret", Durdur, "Türkçe karşılıkları üret", grup açıklamaları | `cast/CastGallery` | EKSİK |
+| K2.11 | Kimlik kartı: AI tarif önerileri, TR→EN otomatik çeviri, Büyüt/ışık kutusu, 3B (GLB üret/yükle/incele, Blender aç/al, kesim, açı önizlemeleri), mekân↔nesne 3B bağı, rozetler | `cast/CastCard` | EKSİK |
+| K2.12 | Kimlik çekmecesi: aday seçimi, Türkçe revize, yeni aday, kilitle/aç, sil onayı, önceki kısa tarif, kaynaklar (foto yükle, Storyboard'dan al, bağlı planlar), karakter türü | `CastDrawer`, `DrawerSources`, `CharacterKind` | EKSİK |
+| K2.13 | Nesne: gerçekçilik paneli, nesne planları | `RealismPanel`, `ObjectPlans` | EKSİK |
+| K2.14 | Kimlik önerisi: öğe başına Kabul / Sil / Kullan, Tümünü kabul et, Planlara bağla | `ContinuitySuggest` | EKSİK |
+| K2.15 | Ham `continuity.json` düzenleyicisi | `ContinuityForm` | EKSİK |
+| K2.16 | Look: dolu alanlarda öneri çakışma penceresi, en-boy "(brief'ten)" ipucu | `LookDnaPanel` | EKSİK |
+| K2.17 | Look: "Hiç görünmemesi gerekenler" (TR, EN çeviri, etiketler) | `ContinuityForm` | EKSİK |
+| K2.18 | Look: "Çekim dili ve kare denetimi" 7 kural kartı, TR/EN senkronu, "Türkçe göster" | `cast/RuleCards` | EKSİK |
+
+### Üst şerit ekranları
+| # | Kart / alan | Eski bileşen | Durum |
+|---|---|---|---|
+| K5.1 | Plan cümlesi (kart yaz, soru yanıtı, kesilemez/asıl an/ilk kare, baştan yaz, onayı geri al), gönderilmemiş metin uyarısı | `NiyetPanel`, `ShotDetail` | EKSİK |
+| K5.2 | Süreklilik bağlantı çipleri (karakter / mekân / nesne bağla-kaldır) | `ShotContinuityChips` | EKSİK |
+| K5.3 | Üretim motoru: AI/Blender/Kod, süre, yazı bindirmesi, kod şablonu, mimari ayarlar, 3B sahne ve nesne ayarları | `ShotEngineControls`, `KodSablonSecici`, `MimariParamsForm`, `Sahne3DNesneAyarlari` | EKSİK |
+| K5.4 | Önceki plana geçiş, kamera denetimleri | `ShotGecisSecici`, `ShotCameraControls` | EKSİK |
+| K5.5 | Görüntü kartı: ilk kare / video / son kare, taslak video (4 adım), bölgesel düzeltme | `ShotViewer`, `StoryboardView` | EKSİK |
+| K5.6 | Bitiş karesi, önceki planın devamı, asıl an işaretleyici | `EndFramePicker`, `ChainToggle`, `MomentMarker` | EKSİK |
+| K5.7 | Blender: 3B sahne kur/güncelle, kadrajlar, Blender ile çek (Eevee/Cycles, prova), Blender keyframe; kod canlı önizleme | `Blender*Button`, `KodCanliOnizleme` | EKSİK |
+| K5.8 | Plan sırası ←/→ ve geri al, uyarı grupları, Storyboard adımları kartı | `StoryboardView`, `StoryboardSteps`, `ApprovalPanel` | EKSİK |
+| K6.1 | Animatik: müzik sırası anahtarı, tempo haritası, maket | `MuzikModuAnahtari`, `MusicCueTools` | EKSİK |
+| K7.1 | Çekim: seed, öncelik, zorla, yalnız SEÇİLDİ, MLX otomatik kapat/aç, master hedefi, ölçülmemiş süre uyarısı | `CekimKuyrukView` | EKSİK |
+| K7.2 | Çekim: bulut çekim, kuyruk durma saati / hatada dur, MLX boşalt, bellek kartı, kapı rozetleri, video oynatıcı | `CekimKuyrukView`, `QueueTools`, `GatesPanel` | EKSİK |
+| K8.1 | Dailies: harici take yükle, klibi böl, take sil, kurtarma, ölçüm sütunları, Finder | `DailiesView`, `TakeSplitTools`, `RecoveryPanel` | EKSİK |
+| K9.1 | Kurgu: V2, A1–A4, giriş/çıkış karesi, giriş geçişi, kazanç, sessiz, kırpma tutamakları, geri/ileri al, yakınlaştır, kısayollar | `EditTimeline` | EKSİK |
+| K9.2 | Kurgu: brief kurgu önerisi, geçiş stratejisi, renk kilidi, motion graphic bindirme | `KurguView` | EKSİK |
+| K10.1 | Skor: cue düzenle, dalga formu, repaint, müzik istemi, ACE-Step durumu, MX_tam dinle, puan, VO bandı | `BesteciView`, `MusicCueTools` | EKSİK |
+| K10.2 | Ses: miks planı JSON, seslendirme işleme, ses zaman şeridi | `AudioTools`, `SoundTimeline` | EKSİK |
+| K11.1 | Master: akıcılaştırma, conform ve export, Colab kartı, kaba kurgu uyarısı, cam gibi master | `InterpTools`, `MasterTools`, `MasterTeslimView` | EKSİK |
+| K12.1 | Teslim: Sosyal Merkez profilleri, planlanan zaman | `SosyalMerkezPanel` | EKSİK |
+| KÇ.1 | Canlı RAM/GPU telemetri bandı | `UstCubuk`, `BusyBandi` | EKSİK |
