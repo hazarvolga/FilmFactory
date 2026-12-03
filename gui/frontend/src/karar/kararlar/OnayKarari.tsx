@@ -15,7 +15,7 @@ export function OnayKarari({
 }): JSX.Element {
   const [not, setNot] = useState('');
   const temizNot = not.trim();
-  const kapali = gonderiliyor || temizNot.length === 0;
+  const kapali = gonderiliyor;
 
   return (
     <section>
@@ -24,7 +24,7 @@ export function OnayKarari({
       <textarea
         rows={2}
         aria-label="Onay notu"
-        placeholder="Onay notu zorunlu"
+        placeholder="Notunuz (isteğe bağlı)"
         value={not}
         onChange={(e) => setNot(e.target.value)}
       />

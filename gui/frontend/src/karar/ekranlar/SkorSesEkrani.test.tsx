@@ -197,4 +197,36 @@ describe('SkorSesEkrani', () => {
     });
     expect(onDegisti).toHaveBeenCalled();
   });
+
+  it('Tema A Onayla not boşken etkindir ve tıklanınca boş notla istek gönderir', async () => {
+    const cue = { id: '1M1', tema: 'A', sahne: 'Açılış', gorev: 'Açılış', giris: 0, cikis: 30, bpm: 112, meter: '4/4', keyscale: 'D minor', hit: [], vo: [], secili: null, maket: null, adaylar: [] };
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/music') && method === 'GET') {
+        return Promise.resolve(jsonResponse({ slug: 'gece-treni', fsq_available: false, mx_tam_rel: null, mx_sculpted_rel: null, score_plan_present: true, cues: [cue] }));
+      }
+      if (url.endsWith('/audio') && method === 'GET') {
+        return Promise.resolve(jsonResponse({ slug: 'gece-treni', sound: { items: [] }, sfx_items: [], timeline: { katmanlar: [], toplam_sn: 30 }, mix_plan: { sure: 30, katmanlar: [] }, mix_renders: [], latest_mix_rel: null, stems: [], vo_files: [] }));
+      }
+      if (url.endsWith('/approvals') && method === 'GET') {
+        return Promise.resolve(jsonResponse({ zorunlu: true, kapilar: [{ ad: 'tema A', sorun: 'onay yok' }], closed_gates: [{ ad: 'tema A', sorun: 'onay yok' }], warnings: [], keyframe: {}, gramer: [], kaynak: {} }));
+      }
+      if (url.endsWith('/approvals/tema') && method === 'POST') {
+        return Promise.resolve(jsonResponse({ zorunlu: true, kapilar: [], closed_gates: [], warnings: [], keyframe: {}, gramer: [], kaynak: { tema: { A: 'yonetmen' } } }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<SkorSesEkrani slug="gece-treni" />);
+    const onayla = await alan().findByRole('button', { name: 'Tema A Onayla' });
+    expect(onayla).toBeEnabled();
+    fireEvent.click(onayla);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/projects/gece-treni/approvals/tema',
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ tema: 'A', note: '' }) }),
+      );
+    });
+  });
 });

@@ -108,4 +108,18 @@ describe('Hikâye · Sahneler ve Senaryo kartları (eski Studio ile birebir)', (
     fireEvent.click(screen.getByRole('button', { name: 'Yaz' }));
     await waitFor(() => expect(st.iceAktar).toEqual([{}, { yaz: true }]));
   });
+
+  it('Senaryoyu onayla not boşken etkindir ve tıklanınca boş notla istek gönderir', async () => {
+    const { fetchMock } = sahte();
+    await ac();
+    const onayla = screen.getByRole('button', { name: 'Senaryoyu onayla' });
+    expect(onayla).toBeEnabled();
+    fireEvent.click(onayla);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${BASE}/story/senaryo/approve`,
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ not_: '' }) }),
+      );
+    });
+  });
 });

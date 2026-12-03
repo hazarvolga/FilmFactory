@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SecimKarari } from './SecimKarari';
 
 describe('SecimKarari', () => {
-  it('look_oneri: Look DNA listesini gösterir, not boşken kapalı, yazılınca kilit_notu gönderir', () => {
+  it('look_oneri: Look DNA listesini gösterir, not boşken etkin, yazılınca kilit_notu gönderir', () => {
     const onKarar = vi.fn();
     render(
       <SecimKarari
@@ -25,7 +25,7 @@ describe('SecimKarari', () => {
     expect(screen.getByText('arri, neon glow')).toBeInTheDocument();
 
     const kilitle = screen.getByRole('button', { name: 'Kilitle' });
-    expect(kilitle).toBeDisabled();
+    expect(kilitle).toBeEnabled();
 
     const notAlani = screen.getByLabelText('Kilit notu');
     fireEvent.change(notAlani, { target: { value: 'Look uygun' } });
@@ -36,6 +36,15 @@ describe('SecimKarari', () => {
       karar: 'look_oneri',
       kilit_notu: 'Look uygun',
     });
+  });
+
+  it('Kilitle not boşken etkindir ve tıklanınca boş notla istek gönderir', () => {
+    const onKarar = vi.fn();
+    render(<SecimKarari slug="t" karar="look_oneri" veri={{ look_dna: { a: 'b' } }} gonderiliyor={false} onKarar={onKarar} />);
+    const kilitle = screen.getByRole('button', { name: 'Kilitle' });
+    expect(kilitle).toBeEnabled();
+    fireEvent.click(kilitle);
+    expect(onKarar).toHaveBeenCalledWith({ karar: 'look_oneri', kilit_notu: '' });
   });
 
   it('keyframes: aday görsellerini mediaUrl ile gösterir, sorunları yazar ve seçili adayı gönderir', () => {

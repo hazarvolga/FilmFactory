@@ -143,7 +143,6 @@ export function SkorSesEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Eleme
 
   const temaOnayla = async (e: FormEvent) => {
     e.preventDefault();
-    if (!temaNotu.trim()) return;
     setMesgul('tema');
     setHata(null);
     setBildirim(null);
@@ -469,14 +468,14 @@ export function SkorSesEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Eleme
                     className="giris"
                     style={{ flex: 1, minWidth: 220 }}
                     aria-label="Tema onay notu"
-                    placeholder={`Tema ${temaAdi} için onay notunuz`}
+                    placeholder="Notunuz (isteğe bağlı)"
                     value={temaNotu}
                     onChange={(e) => setTemaNotu(e.target.value)}
                   />
                   <button
                     type="submit"
                     className="btn main small"
-                    disabled={mesgul !== null || !temaNotu.trim()}
+                    disabled={mesgul !== null}
                   >
                     {mesgul === 'tema' ? 'Onaylanıyor...' : `Tema ${temaAdi} Onayla`}
                   </button>

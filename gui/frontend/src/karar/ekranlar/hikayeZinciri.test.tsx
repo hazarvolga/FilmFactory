@@ -111,7 +111,7 @@ describe('Hikâye · Anlatımdan sırayla öner zinciri', () => {
     expect(seciliSekme()).toHaveTextContent('Sinopsis');
     expect(sira()).not.toContain('POST /story/sinopsis/approve');
     expect(sira()).not.toContain('POST /story/sahneler');
-    fireEvent.change(await screen.findByLabelText('Yönetmen onay notu'), { target: { value: 'Uygun' } });
+    fireEvent.change(await screen.findByLabelText('Notunuz (isteğe bağlı)'), { target: { value: 'Uygun' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sinopsisi onayla' }));
 
     // 2) Sahneler, senaryo, kimlik önerisi: zincir "Kimlikleri kaydet"te durur.

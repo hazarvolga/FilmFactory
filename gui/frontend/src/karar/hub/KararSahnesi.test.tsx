@@ -53,7 +53,7 @@ describe('KararSahnesi', () => {
     );
     expect(
       within(screen.getByRole('region', { name: 'Ayrıntı paneli' })).getByPlaceholderText(
-        'Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.',
+        'Notunuz (isteğe bağlı)',
       ),
     ).toBeInTheDocument();
     const orta = screen.getByRole('region', { name: 'Çalışma alanı' });
@@ -63,7 +63,7 @@ describe('KararSahnesi', () => {
 
   it('sinopsis kararı mevcut yükle karar_ver gönderir', () => {
     const { onGonder } = cizer(veriYap('sinopsis', 'sinopsis', { metin: 'Metin' }));
-    fireEvent.change(screen.getByPlaceholderText('Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.'), {
+    fireEvent.change(screen.getByPlaceholderText('Notunuz (isteğe bağlı)'), {
       target: { value: 'Uygun' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Sinopsisi onayla ve mastera kadar ilerle' }));

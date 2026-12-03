@@ -15,7 +15,7 @@ export function SinopsisKarari({
   const [not, setNot] = useState('');
 
   const temizNot = not.trim();
-  const onayKapali = gonderiliyor || temizNot.length === 0;
+  const onayKapali = gonderiliyor;
 
   const onayla = () => {
     if (onayKapali) return;
@@ -46,7 +46,7 @@ export function SinopsisKarari({
       <textarea
         rows={2}
         aria-label="Onay notu"
-        placeholder="Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir."
+        placeholder="Notunuz (isteğe bağlı)"
         value={not}
         onChange={(e) => setNot(e.target.value)}
       />

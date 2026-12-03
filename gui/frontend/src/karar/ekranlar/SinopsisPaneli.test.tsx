@@ -56,12 +56,13 @@ describe('Hikâye · Sinopsis kartları (eski Studio ile birebir)', () => {
     expect(screen.getByText(/Her halka bir öncekine bağlı/)).toBeInTheDocument();
   });
 
-  it('taslakta onay notu zorunlu ipucu; otomatik onaylıysa "Otomatik Onay" rozeti', async () => {
+  it('taslakta not alanı isteğe bağlı etiketli, zorunlu ipucu yok; otomatik onaylıysa "Otomatik Onay" rozeti', async () => {
     const { unmount } = render(<></>);
     unmount();
     sahte({ durum: 'taslak' });
     const r = render(<HikayeEkrani slug="gece" acilis={{ sekme: 'sinopsis' }} />);
-    expect(await screen.findByText(/Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir/)).toBeInTheDocument();
+    expect(await screen.findByLabelText('Notunuz (isteğe bağlı)')).toBeInTheDocument();
+    expect(screen.queryByText(/Onay notu zorunlu/)).not.toBeInTheDocument();
     r.unmount();
     vi.unstubAllGlobals();
     sahte({ durum: 'onayli', onay: { not: 'oto', zaman: '', kaynak: 'otomatik' } });

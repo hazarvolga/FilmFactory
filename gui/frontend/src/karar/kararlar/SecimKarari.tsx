@@ -69,7 +69,7 @@ function LookSecimi({
       : null;
   const satirlar = hamDna ? dnaSatirlari(hamDna) : [];
   const temizNot = not.trim();
-  const kapali = gonderiliyor || temizNot.length === 0;
+  const kapali = gonderiliyor;
 
   return (
     <section>
@@ -97,7 +97,7 @@ function LookSecimi({
       <input
         className="not"
         aria-label="Kilit notu"
-        placeholder="Kilit notu zorunlu"
+        placeholder="Notunuz (isteğe bağlı)"
         value={not}
         onChange={(e) => setNot(e.target.value)}
       />

@@ -228,7 +228,6 @@ export function KurguEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
 
   const resimKilidiOnayla = async (e: FormEvent) => {
     e.preventDefault();
-    if (!kilitNotu.trim()) return;
     setMesgul('lock');
     setHata(null);
     setBildirim(null);
@@ -579,14 +578,14 @@ export function KurguEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
               className="giris"
               style={{ flex: 1, minWidth: 220 }}
               aria-label="Resim kilidi onay notu"
-              placeholder="Yönetmen notunuz (örn. Kesim ve ritim tamam)"
+              placeholder="Notunuz (isteğe bağlı)"
               value={kilitNotu}
               onChange={(e) => setKilitNotu(e.target.value)}
             />
             <button
               type="submit"
               className="btn main"
-              disabled={mesgul !== null || !kilitNotu.trim()}
+              disabled={mesgul !== null}
             >
               {mesgul === 'lock' ? 'Onaylanıyor...' : 'Resim Kilidini Onayla'}
             </button>

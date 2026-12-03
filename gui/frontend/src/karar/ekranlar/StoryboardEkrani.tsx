@@ -169,9 +169,9 @@ export function StoryboardEkrani({ slug, onDegisti, ilkPlan, onPlanSec }: EkranB
         ) : (
           <div className="row">
             <input className="giris" style={{ flex: 1, minWidth: 220 }} aria-label="Storyboard onay notu"
-              placeholder="Yönetmen onay notu (ör. Kareler ve akış tutarlı, çekime geçilsin)"
+              placeholder="Notunuz (isteğe bağlı)"
               value={kilitNot} onChange={(e) => setKilitNot(e.target.value)} />
-            <button type="button" className="btn main" disabled={!kilitNot.trim() || islem !== null}
+            <button type="button" className="btn main" disabled={islem !== null}
               onClick={() => void kilitIstegi('POST')}>Storyboard&apos;u onayla (Kilit 1)</button>
           </div>
         )}

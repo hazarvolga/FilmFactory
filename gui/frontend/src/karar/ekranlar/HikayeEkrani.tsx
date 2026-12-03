@@ -581,26 +581,22 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
           {sinopsisDurum === 'taslak' && !sinopsisKirli && (
             <div className="alt-kutu">
               <label className="alan-etiket" htmlFor="hikaye-sinopsis-onay">
-                Yönetmen onay notu
+                Notunuz (isteğe bağlı)
               </label>
               <input
                 id="hikaye-sinopsis-onay"
                 className="not"
-                placeholder="Örn. Akış ve ton uygun, onaylıyorum"
                 value={sinopsisOnayNotu}
                 onChange={(e) => setSinopsisOnayNotu(e.target.value)}
               />
               <button
                 type="button"
                 className="btn main"
-                disabled={kirli || !sinopsisOnayNotu.trim() || mesgul !== null}
+                disabled={kirli || mesgul !== null}
                 onClick={() => void sinopsisOnayla()}
               >
                 {mesgul === 'sinopsis-onayla' ? 'Onaylanıyor...' : 'Sinopsisi onayla'}
               </button>
-              {!sinopsisOnayNotu.trim() && (
-                <span className="kucuk muted">Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.</span>
-              )}
             </div>
           )}
 

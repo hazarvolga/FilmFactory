@@ -195,4 +195,35 @@ describe('KurguEkrani', () => {
     });
     expect(onDegisti).toHaveBeenCalled();
   });
+
+  it('Resim Kilidini Onayla not boşken etkindir ve tıklanınca boş notla istek gönderir', async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/approvals/picture-lock') && method === 'POST') {
+        return Promise.resolve(jsonResponse({ kapilar: [], closed_gates: [], warnings: [], keyframe: {}, gramer: [], kaynak: { picture_lock: 'yonetmen' } }));
+      }
+      if (url.endsWith('/approvals')) {
+        return Promise.resolve(jsonResponse({ kapilar: [], closed_gates: [], warnings: [], keyframe: {}, gramer: [], kaynak: {} }));
+      }
+      if (url.endsWith('/pickup')) {
+        return Promise.resolve(jsonResponse({ pickups: [], gecerli_durumlar: [], gecerli_coverage_turleri: [], gecerli_oncelikler: [] }));
+      }
+      if (url.endsWith('/edit')) {
+        return Promise.resolve(jsonResponse({ slug: 'gece-treni', edit_json: { fps: 24, klipler: [{ shot: 'S01' }], ses: [] }, hareket_ready: false, anlar_ready: false, overlay_shots: [], exports: [] }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<KurguEkrani slug="gece-treni" />);
+    const onayla = await alan().findByRole('button', { name: 'Resim Kilidini Onayla' });
+    expect(onayla).toBeEnabled();
+    fireEvent.click(onayla);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/projects/gece-treni/approvals/picture-lock',
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ note: '' }) }),
+      );
+    });
+  });
 });

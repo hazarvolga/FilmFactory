@@ -242,4 +242,32 @@ describe('StoryboardEkrani', () => {
 
     expect(onDegisti).toHaveBeenCalled();
   });
+
+  it("Storyboard'u onayla (Kilit 1) not boşken etkindir ve tıklanınca boş notla istek gönderir", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url === '/api/projects/gece-treni/storyboard' && method === 'GET') return Promise.resolve(jsonResponse(ORNEK_SB));
+      if (url === '/api/projects/gece-treni/intent' && method === 'GET') return Promise.resolve(jsonResponse(ORNEK_NIYET));
+      if (url === '/api/projects/gece-treni/approvals' && method === 'GET') {
+        return Promise.resolve(jsonResponse({ zorunlu: true, kapilar: [{ ad: 'storyboard', sorun: 'Onay bekliyor' }] }));
+      }
+      if (url === '/api/projects/gece-treni/approvals/storyboard' && method === 'POST') {
+        return Promise.resolve(jsonResponse({ zorunlu: true, kapilar: [{ ad: 'storyboard', sorun: '' }] }));
+      }
+      if (url.endsWith('/dailies')) return Promise.resolve(jsonResponse({ groups: [] }));
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<StoryboardEkrani slug="gece-treni" />);
+    const onayla = await screen.findByRole('button', { name: "Storyboard'u onayla (Kilit 1)" });
+    expect(onayla).toBeEnabled();
+    fireEvent.click(onayla);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/projects/gece-treni/approvals/storyboard',
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ note: '' }) }),
+      );
+    });
+  });
 });

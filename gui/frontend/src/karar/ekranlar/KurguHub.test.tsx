@@ -106,12 +106,21 @@ describe('KurguHub', () => {
     expect(degisti).toHaveBeenCalled();
   });
 
-  it('resim kilidi yönetmen notuyla onaylanır; not yokken düğme kapalı; kilitliyken kaldırılabilir', async () => {
+  it('Resim kilidini onayla not boşken etkindir ve tıklanınca boş notla istek gönderir', async () => {
     const mock = kur();
     render(<KurguHub slug="f" />);
     const onayla = await screen.findByRole('button', { name: 'Resim kilidini onayla' });
-    expect(onayla).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Kilit notunuz'), { target: { value: 'Kesim tamam' } });
+    expect(onayla).toBeEnabled();
+    fireEvent.click(onayla);
+    await waitFor(() => expect(JSON.parse(String(cagri(mock, '/approvals/picture-lock')![1]!.body))).toEqual({ note: '' }));
+  });
+
+  it('resim kilidi yönetmen notuyla onaylanır; kilitliyken kaldırılabilir', async () => {
+    const mock = kur();
+    render(<KurguHub slug="f" />);
+    const onayla = await screen.findByRole('button', { name: 'Resim kilidini onayla' });
+    expect(onayla).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Notunuz (isteğe bağlı)'), { target: { value: 'Kesim tamam' } });
     fireEvent.click(onayla);
     await waitFor(() => expect(JSON.parse(String(cagri(mock, '/approvals/picture-lock')![1]!.body))).toEqual({ note: 'Kesim tamam' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Kilidi kaldır' }));
@@ -130,7 +139,7 @@ describe('KurguHub', () => {
     render(<KurguHub slug="f" saltOkunur />);
     expect(await screen.findByRole('button', { name: 'Kaba kurgu çıkar' })).toBeDisabled();
     expect(screen.getByRole('button', { name: "Seçili take'lerden doldur" })).toBeDisabled();
-    expect(screen.getByLabelText('Kilit notunuz')).toBeDisabled();
+    expect(screen.getByLabelText('Notunuz (isteğe bağlı)')).toBeDisabled();
     fireEvent.click(within(screen.getByRole('listbox', { name: 'Klipler' })).getByText('sc01_sh02'));
     expect(within(screen.getByRole('listbox', { name: 'Klipler' })).getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
   });

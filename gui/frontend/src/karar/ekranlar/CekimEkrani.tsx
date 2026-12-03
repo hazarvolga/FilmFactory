@@ -604,7 +604,7 @@ export function CekimEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
               {h3Onizleme.existing_skipped_count} · Tahmini: {h3Onizleme.estimated_minutes} dk
             </div>
             {h3Onizleme.brief_gate_error && (
-              <div className="uyari-kutu bad-kutu">{h3Onizleme.brief_gate_error}</div>
+              <div className="uyari-kutu" role="status">{h3Onizleme.brief_gate_error}</div>
             )}
             {h3Onizleme.h3_gate_error && (
               <div className="uyari-kutu bad-kutu">{h3Onizleme.h3_gate_error}</div>

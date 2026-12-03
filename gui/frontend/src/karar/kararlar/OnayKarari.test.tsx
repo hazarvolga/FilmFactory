@@ -4,7 +4,18 @@ import { OnayKarari } from './OnayKarari';
 import { kararBileseni } from './index';
 
 describe('OnayKarari', () => {
-  it('not boşken veya yalnız boşlukken Onayla kapalı, not yazılınca onKarar çağrılır', () => {
+  it('Onayla not boşken etkindir ve tıklanınca boş notla istek gönderir', () => {
+    const onKarar = vi.fn();
+    render(
+      <OnayKarari karar="karar_a" ad="Karar A" veri={{}} gonderiliyor={false} onKarar={onKarar} />,
+    );
+    const onaylaBtn = screen.getByRole('button', { name: 'Onayla' });
+    expect(onaylaBtn).toBeEnabled();
+    fireEvent.click(onaylaBtn);
+    expect(onKarar).toHaveBeenCalledWith({ karar: 'karar_a', not: '' });
+  });
+
+  it('yalnız boşluk notu kırpılır, yazılan not onKarar ile gider', () => {
     const onKarar = vi.fn();
     render(
       <OnayKarari
@@ -24,11 +35,12 @@ describe('OnayKarari', () => {
     ).toBeInTheDocument();
 
     const onaylaBtn = screen.getByRole('button', { name: 'Onayla' });
-    expect(onaylaBtn).toBeDisabled();
+    expect(onaylaBtn).toBeEnabled();
 
     const notAlani = screen.getByLabelText('Onay notu');
+    expect(notAlani).toHaveAttribute('placeholder', 'Notunuz (isteğe bağlı)');
     fireEvent.change(notAlani, { target: { value: '   ' } });
-    expect(onaylaBtn).toBeDisabled();
+    expect(onaylaBtn).toBeEnabled();
 
     fireEvent.change(notAlani, { target: { value: 'Onaylıyorum' } });
     expect(onaylaBtn).toBeEnabled();

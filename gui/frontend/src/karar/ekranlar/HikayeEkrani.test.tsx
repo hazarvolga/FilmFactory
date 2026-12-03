@@ -167,7 +167,7 @@ describe('HikayeEkrani', () => {
       );
     });
 
-    const onayGiris = await screen.findByLabelText('Yönetmen onay notu');
+    const onayGiris = await screen.findByLabelText('Notunuz (isteğe bağlı)');
     fireEvent.change(onayGiris, { target: { value: 'Akış uygun' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sinopsisi onayla' }));
 
@@ -253,4 +253,28 @@ describe('HikayeEkrani', () => {
     expect(aktarim()).toEqual([{ yaz: false }, { yaz: true }]);
   });
 
+  it('Sinopsisi onayla not boşken etkindir ve tıklanınca boş notla istek gönderir', async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      if (url === '/api/projects/gece-treni/story') return Promise.resolve(jsonResponse(bazStory()));
+      if (url === '/api/projects/gece-treni/brief') return Promise.resolve(jsonResponse({ anlatim: 'Anlatım' }));
+      if (url === '/api/projects/gece-treni/story/sinopsis/approve' && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse(bazStory()));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<HikayeEkrani slug="gece-treni" />);
+    await screen.findByLabelText('Yönetmenin hikâye anlatımı');
+    fireEvent.click(screen.getByRole('tab', { name: 'Sinopsis' }));
+    const onayla = await screen.findByRole('button', { name: 'Sinopsisi onayla' });
+    expect(onayla).toBeEnabled();
+    fireEvent.click(onayla);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/projects/gece-treni/story/sinopsis/approve',
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ not_: '' }) }),
+      );
+    });
+  });
 });

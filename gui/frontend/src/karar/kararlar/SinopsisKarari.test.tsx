@@ -7,7 +7,18 @@ const ORNEK_VERI = {
 };
 
 describe('SinopsisKarari', () => {
-  it('not boşken veya yalnız boşlukken ana buton kapalı, not yazılınca açılır ve onKarar çağrılır', () => {
+  it('ana buton not boşken etkindir ve tıklanınca boş notla istek gönderir', () => {
+    const onKarar = vi.fn();
+    render(
+      <SinopsisKarari veri={ORNEK_VERI} gonderiliyor={false} onKarar={onKarar} onYenidenYaz={vi.fn()} />,
+    );
+    const anaButon = screen.getByRole('button', { name: 'Sinopsisi onayla ve mastera kadar ilerle' });
+    expect(anaButon).toBeEnabled();
+    fireEvent.click(anaButon);
+    expect(onKarar).toHaveBeenCalledWith({ karar: 'sinopsis', not: '' });
+  });
+
+  it('yalnız boşluk notu etkin bırakır, not yazılınca onKarar çağrılır', () => {
     const onKarar = vi.fn();
     render(
       <SinopsisKarari
@@ -22,13 +33,13 @@ describe('SinopsisKarari', () => {
       name: 'Sinopsisi onayla ve mastera kadar ilerle',
     });
     const notAlani = screen.getByPlaceholderText(
-      'Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.',
+      'Notunuz (isteğe bağlı)',
     );
 
-    expect(anaButon).toBeDisabled();
+    expect(anaButon).toBeEnabled();
 
     fireEvent.change(notAlani, { target: { value: '   \t  ' } });
-    expect(anaButon).toBeDisabled();
+    expect(anaButon).toBeEnabled();
 
     fireEvent.change(notAlani, { target: { value: 'Uygun' } });
     expect(anaButon).toBeEnabled();
@@ -53,7 +64,7 @@ describe('SinopsisKarari', () => {
     fireEvent.change(metinAlani, { target: { value: 'Güncellenmiş sinopsis.' } });
 
     const notAlani = screen.getByPlaceholderText(
-      'Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.',
+      'Notunuz (isteğe bağlı)',
     );
     fireEvent.change(notAlani, { target: { value: 'Düzenledim' } });
 
@@ -82,7 +93,7 @@ describe('SinopsisKarari', () => {
     );
 
     const notAlani = screen.getByPlaceholderText(
-      'Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.',
+      'Notunuz (isteğe bağlı)',
     );
     fireEvent.change(notAlani, { target: { value: 'Uygun' } });
 
@@ -114,7 +125,7 @@ describe('SinopsisKarari', () => {
     );
 
     const notAlani = screen.getByPlaceholderText(
-      'Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.',
+      'Notunuz (isteğe bağlı)',
     );
     fireEvent.change(notAlani, { target: { value: 'Kalsın' } });
 

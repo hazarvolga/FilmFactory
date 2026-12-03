@@ -165,10 +165,10 @@ export function SenaryoPaneli(p: SenaryoPaneliProps): JSX.Element {
       {sahneler.length > 0 && senaryoDurum !== 'onayli' && !kirli && story.senaryo.detayli === story.senaryo.sahne && (
         <details className="card">
           <summary>Senaryoyu ayrıca onayla</summary>
-          <label className="alan-etiket" htmlFor="hikaye-senaryo-onay">Senaryo yönetmen onay notu</label>
-          <input id="hikaye-senaryo-onay" className="not" placeholder="Örn. Sahneler ve tempo onaylı"
+          <label className="alan-etiket" htmlFor="hikaye-senaryo-onay">Notunuz (isteğe bağlı)</label>
+          <input id="hikaye-senaryo-onay" className="not"
             value={p.senaryoOnayNotu} onChange={(e) => p.onOnayNotu(e.target.value)} />
-          <button type="button" className="btn main" disabled={!p.senaryoOnayNotu.trim() || mesgul !== null} onClick={p.onOnayla}>
+          <button type="button" className="btn main" disabled={mesgul !== null} onClick={p.onOnayla}>
             {mesgul === 'senaryo-onayla' ? 'Onaylanıyor...' : 'Senaryoyu onayla'}
           </button>
         </details>

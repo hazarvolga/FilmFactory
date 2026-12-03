@@ -108,7 +108,7 @@ describe('KararOdasi', () => {
 
     expect(
       await screen.findByPlaceholderText(
-        'Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.',
+        'Notunuz (isteğe bağlı)',
       ),
     ).toBeInTheDocument();
   });
@@ -492,7 +492,7 @@ describe('KararOdasi', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Kararı aç' }));
     const notAlani = await screen.findByPlaceholderText(
-      'Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.',
+      'Notunuz (isteğe bağlı)',
     );
     fireEvent.change(notAlani, { target: { value: 'Uygun' } });
     fireEvent.click(
@@ -764,7 +764,7 @@ describe('KararOdasi: Proje özeti açılışı', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kararı aç' }));
     const sag = await screen.findByRole('region', { name: 'Ayrıntı paneli' });
     expect(
-      within(sag).getByPlaceholderText('Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.'),
+      within(sag).getByPlaceholderText('Notunuz (isteğe bağlı)'),
     ).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Çalışma alanı' })).toBeInTheDocument();
   });

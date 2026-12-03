@@ -195,4 +195,29 @@ describe('CekimEkrani', () => {
 
     expect(onDegisti).toHaveBeenCalled();
   });
+
+  it('kapılar açıkken brief uyarısı hata kutusunda değil, engellemeyen bildirim olarak görünür', async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url === '/api/projects/gece-treni/storyboard' && method === 'GET') return Promise.resolve(jsonResponse(ORNEK_SB));
+      if (url === '/api/queue' && method === 'GET') return Promise.resolve(jsonResponse({ items: [], pending_minutes: 0 }));
+      if (url === '/api/projects/gece-treni/blender/status') return Promise.resolve(jsonResponse({ ok: true, available: false }));
+      if (url === '/api/projects/gece-treni/shoot/dry-run' && method === 'POST') {
+        return Promise.resolve(jsonResponse({
+          ok: true, gates_ok: true, layer: 'orta', layer_resolution: '960x544', layer_steps: 6,
+          planned_count: 1, existing_skipped_count: 0, estimated_minutes: 6, confirm_token: 'tok',
+          brief_gate_error: 'Brief anlatımı henüz yazılmadı.',
+        }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CekimEkrani slug="gece-treni" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'H3 Toplu Çekim Önizle' }));
+    const mesaj = await screen.findByText('Brief anlatımı henüz yazılmadı.');
+    expect(screen.getByText('Kapılar açık')).toBeInTheDocument();
+    expect(mesaj).not.toHaveClass('bad-kutu');
+    expect(mesaj).toHaveAttribute('role', 'status');
+  });
 });

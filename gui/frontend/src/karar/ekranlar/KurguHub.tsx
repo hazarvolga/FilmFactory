@@ -210,9 +210,9 @@ export function KurguHub({ slug, onDegisti, saltOkunur = false }: HubEkranProps)
         </button>
       ) : (
         <div className="hub-kurgu-kilit">
-          <label htmlFor="kurgu-kilit-notu">Kilit notunuz</label>
+          <label htmlFor="kurgu-kilit-notu">Notunuz (isteğe bağlı)</label>
           <textarea id="kurgu-kilit-notu" rows={2} value={kilitNotu} disabled={saltOkunur} placeholder="Kesim son hâlinde, çünkü..." onChange={(e) => setKilitNotu(e.target.value)} />
-          <button type="button" className="btn" disabled={saltOkunur || islem || !kilitNotu.trim()} onClick={() => void kilitle()}>
+          <button type="button" className="btn" disabled={saltOkunur || islem} onClick={() => void kilitle()}>
             Resim kilidini onayla
           </button>
           <p className="hub-ses-not">Skor ve son miks kilitli kesime oturur.</p>
