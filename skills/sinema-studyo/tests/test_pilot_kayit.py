@@ -116,3 +116,16 @@ def test_geri_sar_master_teslimi_siler_ama_k3_sora_girmez():
     # R5: karar adimlari ekransiz; master_teslim durusu teslim=None'dan gelir
     y = _pilot_kayit.olay({**V, "teslim": {"codec": "hevc10"}}, "geri_sar", {"adim": "master"}, SIRA)
     assert y["teslim"] is None and "k3" not in y["sor"]
+
+
+def test_geri_sar_ic_ogeleri_paylasmaz_ve_k3_yoksa_teslim_korunur():
+    k = {**V, "gecmis": [g("sinopsis")], "uyarilar": [u("karar_a")], "teslim": {"codec": "hevc10"}}
+    y = _pilot_kayit.olay(k, "geri_sar", {"adim": "keyframes"}, SIRA)
+    y["gecmis"][0]["soz"] = "degisti"
+    y["uyarilar"][0]["metin"] = "degisti"
+    assert k["gecmis"][0]["soz"] == ""
+    assert k["uyarilar"][0]["metin"] == "m"
+
+    y_k3suz = _pilot_kayit.olay(k, "geri_sar", {"adim": "a"}, ["a", "b"], ekran={"a": 1, "b": 2})
+    assert y_k3suz["teslim"] == {"codec": "hevc10"}
+    assert not hasattr(_pilot_kayit, "DURUMLAR")

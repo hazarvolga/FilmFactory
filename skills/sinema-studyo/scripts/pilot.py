@@ -86,7 +86,7 @@ def _etkin_omurga(omurga, kayit, sira):
     sinir = sira.index(siradaki) if siradaki in sira else len(sira)
     sor = set(kayit.get("sor") or [])
     gecmis = _gecilmis(kayit)
-    yonetmen = omurga.get("kip") == "yonetmen"
+    yonetmen = omurga.get("kip") != "otomatik"
     durumlar = {a["id"]: a.get("durum") for a in omurga.get("adimlar") or []}
 
     for aid in sira[:sinir]:

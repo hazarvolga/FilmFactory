@@ -10,7 +10,9 @@
 burada asla kullanilmaz; tanimsiz eslemeler KeyError verir (sessiz gecis yok).
 """
 import csv
+import os
 import re
+import tempfile
 from pathlib import Path
 
 import _adim_durumu
@@ -92,15 +94,22 @@ def _rapor_uyarilari(rc, rapor):
 # ---------------------------------------------------------------- GPU butcesi ve teslim secenekleri
 
 def gpu_butcesi_dk(film):
-    """brief.md 'GPU butcesi (...)' satirindaki saat x 60; satir ya da sayi yoksa None."""
+    """brief.md 'GPU butcesi (...)' satirindaki degeri dakikaya cevirir ('dk'/'dakika' -> x1, 'saat'/birimsiz -> x60)."""
     p = Path(film) / "00_brief" / "brief.md"
     if not p.exists():
         return None
     for satir in p.read_text(encoding="utf-8").splitlines():
         if ":" not in satir or _ortak.brief_etiket_sade(satir) != "gpu butcesi":
             continue
-        m = _SAYI.search(satir.split(":", 1)[1])
-        return round(float(m.group().replace(",", ".")) * 60) if m else None
+        deger = satir.split(":", 1)[1]
+        m = _SAYI.search(deger)
+        if not m:
+            return None
+        sayi = float(m.group().replace(",", "."))
+        sonra = deger[m.end():].strip().lower()
+        if re.match(r"^(dk|dakika|min)\b", sonra):
+            return round(sayi)
+        return round(sayi * 60)
     return None
 
 
@@ -248,9 +257,12 @@ _OTO_KARAR = {"karar_a": _oto_karar_a, "niyet": _oto_niyet, "goz_denetimi": _oto
 
 
 def oto_karar(film, adim, runner_fn):
-    """Pilotun karari: (ad, soz). Tanimsiz adim KeyError."""
+    """Pilotun karari: (ad, soz). Tanimsiz adim KeyError; yonetmen kipinde oto_karar reddedilir."""
     yurut = _OTO_KARAR[adim]
-    return _adim_adi(adim), yurut(Path(film), runner_fn)
+    film = Path(film)
+    if _adim_durumu.karar_kipi(film) != "otomatik":
+        raise RuntimeError(f"{_adim_adi(adim)} yönetmen kipinde otomatik geçilemez.")
+    return _adim_adi(adim), yurut(film, runner_fn)
 
 
 # ---------------------------------------------------------------- karar_uygula (yonetmen karari)
@@ -286,15 +298,17 @@ def _film_ici_kare(film, ham):
 
 
 def _kare_sec(shot, rel):
-    if shot.get("keyframe") == rel:
-        return {**shot, "keyframe_kaynak": "yonetmen"}
     temiz = {k: v for k, v in shot.items() if k not in ("keyframe_kontrol", "keyframe_denetim")}
     return {**temiz, "keyframe": rel, "keyframe_kaynak": "yonetmen"}
 
 
 def _keyframe_uygula(film, veri, runner_fn):
     rel = _film_ici_kare(film, veri.get("aday"))
-    shot_id = str(veri.get("shot") or Path(rel).name.split("__")[0])
+    dosya_shot = Path(rel).name.split("__")[0]
+    istenen_shot = str(veri.get("shot") or "").strip()
+    if istenen_shot and istenen_shot != dosya_shot:
+        raise ValueError(f"keyframe adayı planla uyuşmuyor: {istenen_shot!r} != {dosya_shot!r}")
+    shot_id = istenen_shot or dosya_shot
     yol = film / "03_previz" / "shotlist.json"
     sl = _ortak.json_oku(yol, {"shots": []})
     shots = sl.get("shots") or []
@@ -311,11 +325,26 @@ def _csv_oku(p):
 
 
 def _csv_yaz(p, sutunlar, satirlar):
-    with p.open("w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=sutunlar)
-        w.writeheader()
-        for r in satirlar:
-            w.writerow({k: r.get(k, "") for k in sutunlar})
+    p = Path(p)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp_yol = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", newline="", dir=p.parent, delete=False, encoding="utf-8") as fh:
+            tmp_yol = fh.name
+            w = csv.DictWriter(fh, fieldnames=sutunlar)
+            w.writeheader()
+            for r in satirlar:
+                w.writerow({k: r.get(k, "") for k in sutunlar})
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_yol, p)
+    except BaseException:
+        if tmp_yol and os.path.exists(tmp_yol):
+            try:
+                os.unlink(tmp_yol)
+            except OSError:
+                pass
+        raise
 
 
 def _take_karari(r, hedef, durum, not_):
@@ -404,7 +433,7 @@ def teslim(film, codec, boyut, runner_fn):
     codec, boyut = _teslim_dogrula(film, codec, boyut)
     plan, src, hedef = oto._durak3_plan(film, boyut, codec)
     if not src:
-        return 1
+        raise RuntimeError("Master teslim için kaynak kurgu bulunamadı.")
     hedef.parent.mkdir(parents=True, exist_ok=True)
     for _, komut, args in plan:
         rc, _, _ = runner_fn(komut, args)

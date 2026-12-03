@@ -11,7 +11,6 @@ import _ortak
 DOSYA = "pilot.json"
 VARSAYILAN = {"durum": "bosta", "adim": None, "karar": None, "is": None, "sor": [], "gecmis": [], "uyarilar": [],
               "teslim": None, "son_hata": None, "bekleyen_geri_sar": None, "guncelleme": None}
-DURUMLAR = ("bosta", "calisiyor", "karar_bekliyor", "duraklatildi", "hata", "bitti")
 KAYNAKLAR = ("yonetmen", "otomatik")
 _DURUM_OLAYLARI = {"basla": "calisiyor", "devam": "calisiyor", "duraklat": "duraklatildi", "durdur": "bosta"}
 
@@ -42,11 +41,13 @@ def karar_ekle(kayit, adim, ad, soz, kaynak):
     if kaynak not in KAYNAKLAR:
         raise ValueError(f"gecersiz karar kaynagi: {kaynak}")
     giris = {"adim": adim, "ad": ad, "soz": soz, "kaynak": kaynak, "zaman": _simdi()}
-    return {**copy.deepcopy(kayit), "gecmis": [*kayit.get("gecmis", []), giris]}
+    yeni = copy.deepcopy(kayit)
+    return {**yeni, "gecmis": [*yeni.get("gecmis", []), giris]}
 
 
 def uyari_ekle(kayit, adim, metin):
-    return {**copy.deepcopy(kayit), "uyarilar": [*kayit.get("uyarilar", []), {"adim": adim, "metin": metin}]}
+    yeni = copy.deepcopy(kayit)
+    return {**yeni, "uyarilar": [*yeni.get("uyarilar", []), {"adim": adim, "metin": metin}]}
 
 
 def _ekran_haritasi():
@@ -62,12 +63,13 @@ def _geri_sar(kayit, adim, sira, ekran: dict[str, int] | None = None):
     # yalniz hedeften sonra yeniden kosulacak adimlar; karar_a/k1/k2/k3 ekransizdir (R5), teslim durusu teslim=None'dan gelir
     ayni = [a for a in (*_kuyruk.SECIM_ADIMLARI, *_kuyruk.OTOMATIK_KARARLAR)
             if a in sira and sira.index(a) >= hedef and ekran.get(adim) is not None and ekran.get(a) == ekran.get(adim)]
-    sor = [*kayit.get("sor", []), *[a for a in ayni if a not in kayit.get("sor", [])]]
+    yeni = copy.deepcopy(kayit)
+    sor = [*yeni.get("sor", []), *[a for a in ayni if a not in yeni.get("sor", [])]]
     teslim_siler = "k3" in sira and hedef <= sira.index("k3")
-    return {**copy.deepcopy(kayit), "durum": "calisiyor", "sor": sor,
-            "gecmis": [x for x in kayit.get("gecmis", []) if x.get("adim") not in sonrasi],
-            "uyarilar": [x for x in kayit.get("uyarilar", []) if x.get("adim") not in sonrasi],
-            "teslim": None if teslim_siler else copy.deepcopy(kayit.get("teslim"))}
+    return {**yeni, "durum": "calisiyor", "sor": sor,
+            "gecmis": [x for x in yeni.get("gecmis", []) if x.get("adim") not in sonrasi],
+            "uyarilar": [x for x in yeni.get("uyarilar", []) if x.get("adim") not in sonrasi],
+            "teslim": None if teslim_siler else yeni.get("teslim")}
 
 
 def olay(kayit, ad, veri, sira, ekran: dict[str, int] | None = None):

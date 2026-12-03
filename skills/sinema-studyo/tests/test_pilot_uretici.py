@@ -153,12 +153,20 @@ def test_calistir_bilinmeyen_adim_keyerror(film, fake):
 
 # ---------------------------------------------------------------- oto_karar
 
+def _otomatik_kip(film, onaylar=None):
+    (film / "onaylar.json").write_text(
+        json.dumps({"kip": "otomatik", "onaylar": onaylar or {}}),
+        encoding="utf-8",
+    )
+
+
 def test_oto_karar_tanimsiz_adim_keyerror(film, fake):
     with pytest.raises(KeyError):
         _pilot_uretici.oto_karar(film, "sinopsis", fake)
 
 
 def test_oto_karar_k1_storyboard_otomatik_onayi(film, fake):
+    _otomatik_kip(film)
     ad, soz = _pilot_uretici.oto_karar(film, "k1", fake)
     assert ("onay", ["ver", str(film), "--kapi", "storyboard", "--not", _pilot_uretici.PILOT_NOTU,
                      "--kaynak", "otomatik"]) in fake.komutlar
@@ -166,25 +174,27 @@ def test_oto_karar_k1_storyboard_otomatik_onayi(film, fake):
 
 
 def test_oto_karar_k1_yonetmen_onayini_ezmez(film, fake):
-    (film / "onaylar.json").write_text(json.dumps({"onaylar": {"storyboard": {"kaynak": "yonetmen", "not": "tamam"}}}),
-                                       encoding="utf-8")
+    _otomatik_kip(film, {"storyboard": {"kaynak": "yonetmen", "not": "tamam"}})
     _pilot_uretici.oto_karar(film, "k1", fake)
     assert fake.komutlar == []
 
 
 def test_oto_karar_goz_denetimi_ok_damgalamaz(monkeypatch, film, fake):
+    _otomatik_kip(film)
     monkeypatch.setattr(_pilot_uretici._kapi, "keyframe_sorunu_kipe_gore", lambda f: ("", "goz kaydi yok: sc01_sh01"))
     _, soz = _pilot_uretici.oto_karar(film, "goz_denetimi", fake)
     assert "goz kaydi yok" in soz and fake.komutlar == []
 
 
 def test_oto_karar_goz_denetimi_blokta_durur(monkeypatch, film, fake):
+    _otomatik_kip(film)
     monkeypatch.setattr(_pilot_uretici._kapi, "keyframe_sorunu_kipe_gore", lambda f: ("kontrol gerekli: sc01_sh01", ""))
     with pytest.raises(RuntimeError):
         _pilot_uretici.oto_karar(film, "goz_denetimi", fake)
 
 
 def test_oto_karar_niyet_otomatik_onay_yazar(monkeypatch, film, fake):
+    _otomatik_kip(film)
     def niyet(f, runner_fn, calistirilan, uyarilar):
         args = ["ver", str(f), "--kapi", "niyet", "--shot", "sc01_sh01", "--kaynak", "otomatik"]
         rc, _, _ = runner_fn("onay", args)
@@ -198,6 +208,7 @@ def test_oto_karar_niyet_otomatik_onay_yazar(monkeypatch, film, fake):
 
 
 def test_oto_karar_k3_teslim_secilmeden_gecmez(film, fake):
+    _otomatik_kip(film)
     with pytest.raises(ValueError):
         _pilot_uretici.oto_karar(film, "k3", fake)
     _pilot_kayit.yaz(film, {**_pilot_kayit.oku(film), "teslim": {"codec": "prores", "boyut": "3840x2160"}})
@@ -205,9 +216,10 @@ def test_oto_karar_k3_teslim_secilmeden_gecmez(film, fake):
     assert "prores" in soz
 
 
-def test_oto_karar_k2_yonetmen_kipinde_gecmez(film, fake):
+@pytest.mark.parametrize("adim", ("karar_a", "niyet", "goz_denetimi", "k1", "k2", "k3"))
+def test_oto_karar_tum_adimlar_yonetmen_kipinde_gecmez(film, fake, adim):
     with pytest.raises(RuntimeError):
-        _pilot_uretici.oto_karar(film, "k2", fake)
+        _pilot_uretici.oto_karar(film, adim, fake)
 
 
 # ---------------------------------------------------------------- karar_uygula
@@ -266,6 +278,21 @@ def test_keyframes_film_disi_aday_reddedilir(film, fake):
         _pilot_uretici.karar_uygula(film, "keyframes", {"aday": "../disari.png"}, fake)
 
 
+def test_keyframes_ayni_karede_eski_bayragi_temizler_ve_shot_uyusmazligini_reddeder(film, fake):
+    # Ayni kare secilse bile eski keyframe_kontrol bayragi temizlenir
+    _pilot_uretici.karar_uygula(film, "keyframes", {"aday": "03_previz/keyframes/sc01_sh01__s1.png"}, fake)
+    shot = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))["shots"][0]
+    assert shot["keyframe"] == "03_previz/keyframes/sc01_sh01__s1.png"
+    assert shot["keyframe_kaynak"] == "yonetmen"
+    assert "keyframe_kontrol" not in shot and "keyframe_denetim" not in shot
+
+    # Shot on eki uyusmazligi reddedilir
+    with pytest.raises(ValueError):
+        _pilot_uretici.karar_uygula(
+            film, "keyframes", {"shot": "sc01_sh02", "aday": "03_previz/keyframes/sc01_sh01__s2.png"}, fake
+        )
+
+
 def test_dailies_take_secimi_take_loga_yazilir(film, fake):
     p = _take_log(film, [
         {"take": "t1", "shot": "sc01_sh01", "katman": "orta", "kapi": "GECTI", "karar": "SECILDI", "not": ""},
@@ -281,6 +308,22 @@ def test_dailies_gecersiz_durum_reddedilir(film, fake):
     _take_log(film, [{"take": "t1", "shot": "sc01_sh01", "katman": "orta", "kapi": "GECTI", "karar": "", "not": ""}])
     with pytest.raises(ValueError):
         _pilot_uretici.karar_uygula(film, "dailies", {"take": "t1", "durum": "BELKI"}, fake)
+
+
+def test_dailies_take_log_atomik_yazilir(monkeypatch, film, fake):
+    import os
+    p = _take_log(film, [{"take": "t1", "shot": "sc01_sh01", "katman": "orta", "kapi": "GECTI", "karar": "", "not": ""}])
+    yerine_konan = []
+    gercek_replace = os.replace
+
+    def takip_replace(src, dst):
+        yerine_konan.append((str(src), str(dst)))
+        return gercek_replace(src, dst)
+
+    monkeypatch.setattr(_pilot_uretici.os, "replace", takip_replace)
+    _pilot_uretici.karar_uygula(film, "dailies", {"take": "t1", "durum": "SECILDI"}, fake)
+    assert len(yerine_konan) == 1 and yerine_konan[0][0] != str(p) and yerine_konan[0][1] == str(p)
+    assert sorted(x.name for x in p.parent.iterdir()) == ["take-log.csv", "take-log.csv.lock"]
 
 
 def test_cekim_orta_secimi_yeniden_cekmez(monkeypatch, film, fake):
@@ -330,6 +373,12 @@ def test_teslim_hata_verirse_durur(film):
 def test_teslim_gecersiz_codec_reddedilir(film, fake):
     with pytest.raises(ValueError):
         _pilot_uretici.teslim(film, "vp9", "3840x2160", fake)
+
+
+def test_teslim_kaynak_yoksa_anlamli_hata(film, fake):
+    (film / "05_kurgu" / "edit.json").unlink()
+    with pytest.raises(RuntimeError, match="kaynak kurgu"):
+        _pilot_uretici.teslim(film, "hevc10", "3840x2160", fake)
 
 
 # ---------------------------------------------------------------- karar_verisi ve GPU butcesi
@@ -403,5 +452,9 @@ def test_gpu_butcesi_ondalik_ve_yok(film):
     brief = film / "00_brief" / "brief.md"
     brief.write_text(BRIEF.replace("4 saat", "1,5 saat"), encoding="utf-8")
     assert _pilot_uretici.gpu_butcesi_dk(film) == 90
+    brief.write_text(BRIEF.replace("4 saat", "90 dk"), encoding="utf-8")
+    assert _pilot_uretici.gpu_butcesi_dk(film) == 90
+    brief.write_text(BRIEF.replace("4 saat", "45 dakika"), encoding="utf-8")
+    assert _pilot_uretici.gpu_butcesi_dk(film) == 45
     brief.write_text(BRIEF.replace("4 saat", ""), encoding="utf-8")
     assert _pilot_uretici.gpu_butcesi_dk(film) is None

@@ -8,9 +8,9 @@ SECIM_ADIMLARI = ("look_oneri", "keyframes", "cekim", "dailies")
 
 
 def karar_noktalari(tan, kip, sor):
-    """adim id -> karar turu. Otomatik: sabit kararlar + 'sor' listesi. Yonetmen: ek olarak secim ve onayli adimlar."""
+    """adim id -> karar turu. Otomatik: sabit kararlar + 'sor' listesi. Diger/eksik kip: yonetmen gibi guvenli durur."""
     noktalar = {**OTOMATIK_KARARLAR, **{a: a for a in sor}}
-    if kip == "yonetmen":
+    if kip != "otomatik":
         noktalar.update({a: a for a in SECIM_ADIMLARI})
         noktalar.update({a["id"]: a["id"] for a in tan["adimlar"] if a.get("onay") == "yonetmen"})
     return noktalar
@@ -40,11 +40,14 @@ def sonraki_eylem(omurga, pilot, tan):
     if siradaki == "k3" and not pilot.get("teslim"):
         return _eylem("karar_bekle", siradaki, "master_teslim", "Master teslim biçimi seçilmedi.")
     durum = next((a.get("durum") for a in omurga.get("adimlar") or [] if a["id"] == siradaki), None)
-    noktalar = karar_noktalari(tan, omurga.get("kip"), pilot.get("sor") or [])
-    if omurga.get("kip") == "otomatik" and "k3" not in (pilot.get("sor") or []):
+    kip = omurga.get("kip")
+    noktalar = karar_noktalari(tan, kip, pilot.get("sor") or [])
+    if kip == "otomatik" and "k3" not in (pilot.get("sor") or []):
         noktalar.pop("k3", None)  # teslim biçimi seçildi (kural 4 geçti); otomatik kipte k3 onayını pilot verir
     if _karar_bekliyor_mu(siradaki, durum, noktalar):
         return _eylem("karar_bekle", siradaki, noktalar[siradaki], "Yönetmen kararı bekleniyor.")
     if durum == "onay_bekliyor":
+        if kip != "otomatik":
+            return _eylem("karar_bekle", siradaki, siradaki, "Yönetmen kararı bekleniyor.")
         return _eylem("oto_karar", siradaki, neden="Pilot ön-onayı verir.")
     return _eylem("calistir", siradaki)

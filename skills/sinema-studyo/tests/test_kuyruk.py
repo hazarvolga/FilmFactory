@@ -76,3 +76,10 @@ def test_karar_noktalari_kiplere_gore():
     assert _kuyruk.karar_noktalari(TAN, "otomatik", ["dailies"])["dailies"] == "dailies"
     yon = _kuyruk.karar_noktalari(TAN, "yonetmen", [])
     assert set(oto) < set(yon) and set(_kuyruk.SECIM_ADIMLARI) <= set(yon)
+
+
+def test_kip_eksikse_otomatik_kip_sessizce_uygulanmaz():
+    om_kipsiz = {"adimlar": [{"id": "karar_a", "durum": "onay_bekliyor", "neden": ""}], "siradaki": "karar_a", "bitti": False}
+    assert _kuyruk.sonraki_eylem(om_kipsiz, pilot(), TAN)["tur"] == "karar_bekle"
+    assert _kuyruk.sonraki_eylem(om("keyframes", "gecti", kip=None), pilot(), TAN)["tur"] == "karar_bekle"
+    assert set(_kuyruk.SECIM_ADIMLARI) <= set(_kuyruk.karar_noktalari(TAN, None, []))
