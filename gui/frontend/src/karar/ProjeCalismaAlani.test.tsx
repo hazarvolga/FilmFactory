@@ -34,11 +34,11 @@ vi.mock('./ekranlar/KurguEkrani', () => ({
 vi.mock('./ekranlar/SkorSesHub', () => ({
   SkorSesHub: ({ slug }: { slug: string }) => <div data-testid="ekran-10">SkorSesHub:{slug}</div>,
 }));
-vi.mock('./ekranlar/MasterEkrani', () => ({
-  MasterEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-11">MasterEkrani:{slug}</div>,
+vi.mock('./ekranlar/MasterHub', () => ({
+  MasterHub: ({ slug }: { slug: string }) => <div data-testid="ekran-11">MasterHub:{slug}</div>,
 }));
-vi.mock('./ekranlar/TeslimEkrani', () => ({
-  TeslimEkrani: ({ slug }: { slug: string }) => <div data-testid="ekran-12">TeslimEkrani:{slug}</div>,
+vi.mock('./ekranlar/TeslimHub', () => ({
+  TeslimHub: ({ slug }: { slug: string }) => <div data-testid="ekran-12">TeslimHub:{slug}</div>,
 }));
 
 import { ProjeCalismaAlani } from './ProjeCalismaAlani';
@@ -188,8 +188,8 @@ describe('ProjeCalismaAlani', () => {
     [6, 'Dailies', 'DailiesHub:gece-treni'],
     [7, 'Kurgu', 'KurguEkrani:gece-treni'],
     [8, 'Skor ve ses', 'SkorSesHub:gece-treni'],
-    [9, 'Master', 'MasterEkrani:gece-treni'],
-    [10, 'Teslim', 'TeslimEkrani:gece-treni'],
+    [9, 'Master', 'MasterHub:gece-treni'],
+    [10, 'Teslim', 'TeslimHub:gece-treni'],
   ] as const)('Ekran %i (%s) doğru üretim ekranı bileşenini bağlar (Look ve Kimlikler Hikâye içinde)', (no, ad, beklenen) => {
     render(
       <ProjeCalismaAlani

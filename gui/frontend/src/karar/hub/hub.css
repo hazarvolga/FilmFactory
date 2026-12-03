@@ -159,3 +159,24 @@
 .hub-ses-kanal__ms button.on.solo { background: var(--accent, #e8a13a); border-color: var(--accent, #e8a13a); }
 .hub-ses-not { margin: 0; font-size: 12px; opacity: 0.6; }
 .hub-ses-cuebos { margin: 0; padding: 14px 16px; border: 1px dashed var(--line, rgba(255, 255, 255, 0.14)); border-radius: 8px; font-size: 13px; opacity: 0.8; display: flex; flex-direction: column; gap: 4px; }
+
+/* Master HUB */
+.hub-master-video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
+.hub-master-ayar { display: flex; flex-direction: column; gap: 10px; }
+.hub-master-qc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.hub-master-qc__satir { display: grid; grid-template-columns: 16px 1fr auto; gap: 2px 8px; align-items: baseline; }
+.hub-master-qc__isaret { text-align: center; opacity: 0.5; }
+.hub-master-qc__isaret.ok { opacity: 1; color: #6fbf73; }
+.hub-master-qc__deger { opacity: 0.75; font-variant-numeric: tabular-nums; }
+.hub-master-qc__not { grid-column: 2 / -1; font-size: 11px; opacity: 0.5; }
+
+/* Teslim HUB */
+.hub-teslim-maddeler { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hub-teslim-madde { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--line, rgba(255, 255, 255, 0.08)); border-radius: 8px; font-size: 13px; }
+.hub-teslim-madde p { margin: 2px 0 0; opacity: 0.75; }
+.hub-teslim-ozet { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.hub-teslim-ozet__satir { display: grid; grid-template-columns: 96px 1fr; gap: 8px; align-items: baseline; }
+.hub-teslim-ozet__ad { opacity: 0.6; }
+.hub-teslim-ozet__deger { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+.hub-teslim-ozet__deger small { opacity: 0.55; }
+.hub-master-sorunlar { margin: 4px 0 0; padding-left: 18px; }
