@@ -53,7 +53,7 @@ ADIM_SECENEK = (4, 6, 8)
 BOYUT_SECENEK = ("1920x1080", "2560x1440", "3840x2160", "1080x1920", "1440x2560", "2160x3840")
 DIKEY_ESLEME = {"1920x1080": "1080x1920", "2560x1440": "1440x2560", "3840x2160": "2160x3840"}
 BOYUT_ETIKET = {"1920x1080": "1080p", "1080x1920": "1080p", "2560x1440": "1440p", "1440x2560": "1440p",
-                "3840x2160": "4k", "2160x3840": "4k"}
+                "3840x2160": "4k", "2160x3840": "4k", "1920x804": "1080p", "3840x1608": "4k"}
 KATMAN_DK = {"taslak": 1.7, "orta": 6.0, "kilit": 14.0}
 # Durak 2 GPU tahmini (MLX): ACE-Step muzik adayi basina, ses efekti ve konusma (Kokoro) basina yaklasik dakika (F14)
 MUZIK_ADAY_DK = 1.5
@@ -2007,7 +2007,8 @@ def _realesrgan_hazir():
     return any(bool(y and os.path.isfile(y) and os.access(y, os.X_OK)) for y in adaylar)
 
 
-def _durak3_plan(film, boyut):
+def _durak3_plan(film, boyut, codec="hevc10"):
+    """codec: teslim codec'i (hevc10 varsayilan | prores -> .mov | h264); hevc10 disinda dosya adina codec eklenir."""
     film = Path(film)
     sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {})
     oran = _aspect_coz(sl)
@@ -2018,9 +2019,11 @@ def _durak3_plan(film, boyut):
     src = _en_yeni_rough_mp4(film) or (edit_yol if edit_yol.is_file() else None)
     tag = BOYUT_ETIKET.get(hedef_boyut, "4k")
     motor = "realesrgan" if _realesrgan_hazir() else "optical"
-    hedef = film / "08_teslim" / "masters" / f"{film.name}_{tag}_{'ai' if motor == 'realesrgan' else motor}_LOOK0.mp4"
+    codec_ek = "" if codec == "hevc10" else f"_{codec}"
+    uzanti = ".mov" if codec == "prores" else ".mp4"
+    hedef = film / "08_teslim" / "masters" / f"{film.name}_{tag}_{'ai' if motor == 'realesrgan' else motor}{codec_ek}_LOOK0{uzanti}"
     kurgu_args = [str(film), "--surum", "master", "--master-boyut", hedef_boyut, "--motor", motor,
-                  "--upscale-eksik", "--loudnorm", "--cikti", str(hedef)]
+                  "--upscale-eksik", "--loudnorm", "--codec", codec, "--cikti", str(hedef)]
     if _overlay_var(film):
         kurgu_args.append("--katman-bindir")
     return [
