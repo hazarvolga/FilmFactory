@@ -32,12 +32,12 @@ function kur(opts: { sb?: unknown; kuyrukDurum?: number } = {}) {
 }
 
 describe('CekimHub', () => {
-  it('plan listesi, seçili plan ve motor çipini gösterir', async () => {
+  it('plan listesi, seçili planın motoru ve katman çipini gösterir', async () => {
     kur();
     render(<CekimHub slug="f" />);
     expect(await screen.findAllByRole('option')).toHaveLength(3);
-    const motor = screen.getByRole('radiogroup', { name: 'Motor' });
-    expect(within(motor).getByRole('radio', { name: 'h3' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Motor').nextElementSibling).toHaveTextContent('h3');
+    expect(within(screen.getByRole('radiogroup', { name: 'Katman' })).getByRole('radio', { name: 'taslak' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText('6 sn')).toBeInTheDocument();
   });
 

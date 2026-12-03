@@ -12,7 +12,6 @@ import type { HubEkranProps } from './StoryboardHub';
 
 type Katman = 'taslak' | 'orta' | 'kilit';
 const KATMANLAR: Katman[] = ['taslak', 'orta', 'kilit'];
-const MOTORLAR = ['h3', 'kod', 'blender'] as const;
 const YOKLAMA_MS = 10_000;
 const SATIR_SINIRI = 5;
 
@@ -151,14 +150,6 @@ export function CekimHub({ slug, onDegisti, saltOkunur = false }: HubEkranProps)
 
   const ayrinti = plan ? (
     <div className="hub-sb-ayrinti">
-      <h3 className="hub-sb-alt">Motor</h3>
-      <div role="radiogroup" aria-label="Motor" className="pick">
-        {MOTORLAR.map((m) => (
-          <button key={m} type="button" role="radio" aria-checked={plan.engine === m} className={plan.engine === m ? 'on' : ''} disabled>
-            {m}
-          </button>
-        ))}
-      </div>
       <h3 className="hub-sb-alt">Katman</h3>
       <div role="radiogroup" aria-label="Katman" className="pick">
         {KATMANLAR.map((k) => (
@@ -168,6 +159,7 @@ export function CekimHub({ slug, onDegisti, saltOkunur = false }: HubEkranProps)
         ))}
       </div>
       <dl className="hub-sb-dl">
+        <dt>Motor</dt><dd>{plan.engine || '-'}</dd>
         <dt>Süre</dt><dd>{plan.duration_s} sn</dd>
       </dl>
     </div>
