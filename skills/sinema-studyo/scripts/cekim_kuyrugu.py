@@ -711,12 +711,7 @@ def main():
         if not a.dry_run:
             sys.exit(3)
         print("(dry-run: plan yine de gosteriliyor)\n")
-    brief = _kapi.brief_sorunu(film)
-    if brief:
-        print(f"BRIEF KAPISI: {brief}.", file=sys.stderr)
-        if not a.dry_run:
-            sys.exit(3)
-        print("(dry-run: plan yine de gosteriliyor)\n")
+    _kapi.uygula(film, "BRIEF", _kapi.brief_sorunu(film), a.dry_run, a.kapi_atla, "cekim")
     # 2.4.0 kapilari (_kapi.py): storyboard onayi, kilitte RED take, MLX-Serve bellegi
     sb_blok, sb_uyari = _kapi.storyboard_sorunu_kipe_gore(film)
     if sb_uyari:
@@ -727,10 +722,9 @@ def main():
                  en_az=_kapi.NIYET_SURUM)
     _kapi.uygula(film, "BITIS KARESI", _kapi.bitis_karesi_sorunu(film, secili), a.dry_run, a.kapi_atla, "cekim",
                  en_az=_kapi.NIYET_SURUM)
-    kf_blok, kf_uyari = _kapi.keyframe_sorunu_kipe_gore(film)
-    if kf_uyari:
-        print(f"KEYFRAME UYARISI (otomatik kip, cekim durmaz): {kf_uyari}.", file=sys.stderr)
-    _kapi.uygula(film, "KEYFRAME", kf_blok, a.dry_run, a.kapi_atla, "cekim")
+    kf_kontrol, kf_kayit = _kapi.keyframe_sorunu_kademeli(film)
+    _kapi.uygula(film, "KEYFRAME KONTROL", kf_kontrol, a.dry_run, a.kapi_atla, "cekim")
+    _kapi.uygula(film, "KEYFRAME", kf_kayit, a.dry_run, a.kapi_atla, "cekim")
     if a.katman == "kilit":
         _kapi.uygula(film, "RED TAKE", _kapi.red_secim_sorunu(log, {s["id"] for s in shots}),
                      a.dry_run, a.kapi_atla, "cekim kilit")

@@ -150,6 +150,13 @@ def keyframe_sorunu_kipe_gore(film):
     return _metin(kayit + kontrol), ""
 
 
+def keyframe_sorunu_kademeli(film):
+    """(kontrol, kayit). `kontrol`: otomatik denetimin 'kontrol gerekli' dedigi kareler (sert kapi, her kipte);
+    `kayit`: goz denetimi kaydi eksik/bayat kareler (uyari kapisi, yonetmen isterse sonra onaylar)."""
+    kayit, kontrol = _keyframe_parcalari(film)
+    return _metin(kontrol), _metin(kayit)
+
+
 # ---------------------------------------------------------------- A1 storyboard onayi
 def storyboard_dosyalari(film):
     return sorted((Path(film) / "03_previz").glob("storyboard_p*.png"))

@@ -36,3 +36,102 @@ def test_yeni_hatta_uyari_kapisi_durdurmaz(tmp_path, capsys):
     _kapi.uygula(_film(tmp_path), "STORYBOARD", "onay yok")
     err = capsys.readouterr().err
     assert "STORYBOARD KAPISI: onay yok." in err and "engel degil" in err
+
+
+# ---------------------------------------------------------------- cagri yerleri: BRIEF ve KEYFRAME ayrimi
+import json  # noqa: E402
+
+import cekim_kuyrugu  # noqa: E402
+import motor  # noqa: E402
+
+
+class _GpuNoktasi(Exception):
+    """Kapilar gecildi; GPU'ya gitmeden kosuyu durdurur."""
+
+
+def _h3_film(tmp_path, kontrol=False, kip=None):
+    film = _film(tmp_path)
+    kf = film / "03_previz" / "keyframes" / "k1.png"
+    kf.write_bytes(b"kare")
+    shot = {"id": "sc01_sh01", "engine": "h3", "keyframe": "03_previz/keyframes/k1.png",
+            **({"keyframe_kontrol": "gerekli"} if kontrol else {})}
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({"shots": [shot]}), encoding="utf-8")
+    (film / "continuity.json").write_text("{}", encoding="utf-8")
+    veri = json.loads((film / "onaylar.json").read_text())
+    (film / "onaylar.json").write_text(json.dumps({**veri, **({"kip": kip} if kip else {})}), encoding="utf-8")
+    return film
+
+
+def _cekim_calistir(film, monkeypatch, tmp_path, brief_yamala=True):
+    sahte = tmp_path / "sahte"
+    sahte.write_text("x")
+    monkeypatch.setattr(cekim_kuyrugu, "SD_CLI", sahte)
+    monkeypatch.setattr(cekim_kuyrugu, "MODEL", sahte)
+    monkeypatch.setattr(cekim_kuyrugu, "bolge_kapisi", lambda sl: "")
+    monkeypatch.setattr(cekim_kuyrugu, "gpu_mesgul", lambda: (_ for _ in ()).throw(_GpuNoktasi()))
+    monkeypatch.setattr(_kapi, "mlx_rss_gb", lambda: 0.0)
+    if brief_yamala:
+        monkeypatch.setattr(_kapi, "brief_sorunu", lambda f: "")
+    monkeypatch.setattr(sys, "argv", ["cekim_kuyrugu.py", str(film)])
+    cekim_kuyrugu.main()
+
+
+def test_cekim_bayat_storyboard_ile_durmaz(tmp_path, monkeypatch, capsys):
+    film = _h3_film(tmp_path)
+    (film / "03_previz" / "storyboard_p1.png").write_bytes(b"tahta")
+    _kapi.onay_oku(film)
+    veri = json.loads((film / "onaylar.json").read_text())
+    veri["onaylar"]["storyboard"] = {"ozet": "eski", "not": "tamam"}
+    (film / "onaylar.json").write_text(json.dumps(veri), encoding="utf-8")
+    with pytest.raises(_GpuNoktasi):
+        _cekim_calistir(film, monkeypatch, tmp_path)
+    err = capsys.readouterr().err
+    assert "STORYBOARD KAPISI" in err and "engel degil" in err
+
+
+def test_kontrol_gerekli_keyframe_otomatik_kipte_de_durdurur(tmp_path, monkeypatch, capsys):
+    film = _h3_film(tmp_path, kontrol=True, kip="otomatik")
+    with pytest.raises(SystemExit) as e:
+        _cekim_calistir(film, monkeypatch, tmp_path)
+    assert e.value.code == 3
+    assert "KEYFRAME KONTROL KAPISI" in capsys.readouterr().err
+
+
+def test_eksik_goz_kaydi_cekimi_durdurmaz(tmp_path, monkeypatch, capsys):
+    film = _h3_film(tmp_path)
+    with pytest.raises(_GpuNoktasi):
+        _cekim_calistir(film, monkeypatch, tmp_path)
+    err = capsys.readouterr().err
+    assert "KEYFRAME KAPISI" in err and "goz denetimi kaydi yok" in err and "engel degil" in err
+    assert "KEYFRAME UYARISI" not in err
+
+
+def test_kademeli_keyframe_ayrimi_her_kipte(tmp_path):
+    film = _h3_film(tmp_path, kontrol=True)
+    for kip in ("yonetmen", "otomatik"):
+        veri = json.loads((film / "onaylar.json").read_text())
+        (film / "onaylar.json").write_text(json.dumps({**veri, "kip": kip}), encoding="utf-8")
+        kontrol, kayit = _kapi.keyframe_sorunu_kademeli(film)
+        assert "kontrol gerekli" in kontrol and "sc01_sh01" in kontrol
+        assert "goz denetimi kaydi yok" in kayit and "kontrol gerekli" not in kayit
+
+
+def test_brief_eksikken_cekim_uyarir_ve_devam_eder(tmp_path, monkeypatch, capsys):
+    film = _h3_film(tmp_path)
+    (film / "00_brief" / "brief.md").write_text("", encoding="utf-8")
+    with pytest.raises(_GpuNoktasi):
+        _cekim_calistir(film, monkeypatch, tmp_path, brief_yamala=False)
+    err = capsys.readouterr().err
+    assert "BRIEF KAPISI" in err and "engel degil" in err
+
+
+def test_brief_eksikken_motor_uyarir_ve_devam_eder(tmp_path, monkeypatch, capsys):
+    film = _film(tmp_path)
+    (film / "00_brief" / "brief.md").write_text("", encoding="utf-8")
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({"shots": []}), encoding="utf-8")
+    (film / "continuity.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(motor, "profiller", lambda: {"x": {}})
+    monkeypatch.setattr(sys, "argv", ["motor.py", str(film), "--motor", "x"])
+    motor.main()
+    err = capsys.readouterr().err
+    assert "BRIEF KAPISI" in err and "engel degil" in err
