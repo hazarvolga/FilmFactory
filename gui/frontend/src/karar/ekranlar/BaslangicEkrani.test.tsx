@@ -145,3 +145,26 @@ describe('BaslangicEkrani · brief maddeleri (1.3)', () => {
     expect(screen.getByTestId('tempo-ipucu')).toHaveTextContent('Ortalama plan süresi 5 sn');
   });
 });
+
+describe('BaslangicEkrani · Tür seçimi (eski Studio gibi çipler)', () => {
+  it('tüm türler açılır liste değil görünür çiplerdir; seçim aria-pressed ile işaretlenir, kaydetmeden yazılmaz', async () => {
+    const fetchMock = kur();
+    ekran();
+    const grup = await screen.findByRole('group', { name: 'Tür' });
+    expect(screen.queryByRole('combobox', { name: /Tür/ })).toBeNull();
+    for (const t of ['Fragman', 'Kısa film', 'Reklam', 'Klip', 'Belgesel', 'Sosyal medya']) {
+      expect(within(grup).getByRole('button', { name: t })).toHaveAttribute('aria-pressed', 'false');
+    }
+    fireEvent.click(within(grup).getByRole('button', { name: 'Reklam' }));
+    expect(within(grup).getByRole('button', { name: 'Reklam' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: "Brief'i kaydet" })).toBeEnabled();
+    expect(cagrilar(fetchMock, '/api/projects/gece/brief', 'PUT')).toHaveLength(0);
+  });
+
+  it('salt okunurda çipler kapalıdır', async () => {
+    kur();
+    ekran(true);
+    const grup = await screen.findByRole('group', { name: 'Tür' });
+    expect(within(grup).getByRole('button', { name: 'Reklam' })).toBeDisabled();
+  });
+});

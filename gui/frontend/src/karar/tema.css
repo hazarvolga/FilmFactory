@@ -120,6 +120,13 @@ header {
   background: var(--accent-hi);
 }
 
+/* Seçenek çipleri (Tür, süre, platform…): seçili olan vurgu çerçevesiyle görünür. */
+.btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
 .btn.ghost {
   border-color: transparent;
   color: var(--muted);

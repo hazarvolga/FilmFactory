@@ -204,14 +204,18 @@ export function BaslangicEkrani({ slug, sekme, onSekme, onDegisti, onKirli, salt
     const value = degerOf(key);
     if (key === 'tur') {
       return (
-        <label key={key}>
-          <span className="alan-etiket">{etiket}</span>
-          <select className="giris" disabled={saltOkunur} value={value} onChange={(e) => alanDegis(key, etiket, e.target.value)}>
-            <option value="">Tür seçin</option>
-            {value && !TUR_SECENEKLERI.some((tur) => tur === value) && <option>{value}</option>}
-            {TUR_SECENEKLERI.map((tur) => <option key={tur}>{tur}</option>)}
-          </select>
-        </label>
+        <div key={key} className="brief-alan brief-tam-satir">
+          <span id="baslangic-tur-etiket" className="alan-etiket">{etiket}</span>
+          <div className="row tur-cipleri" role="group" aria-labelledby="baslangic-tur-etiket">
+            {TUR_SECENEKLERI.map((tur) => (
+              <button key={tur} type="button" className={`btn small${value === tur ? ' secili' : ''}`} aria-pressed={value === tur}
+                disabled={saltOkunur} onClick={() => alanDegis(key, etiket, tur)}>{tur}</button>
+            ))}
+          </div>
+          {value && !TUR_SECENEKLERI.some((tur) => tur === value) && (
+            <span className="kucuk muted">Kayıtlı tür: &quot;{value}&quot; (listede yok). Bir çip seçerseniz değişir.</span>
+          )}
+        </div>
       );
     }
     return (
