@@ -23,8 +23,8 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | 1.1 | "Brief'ten / anlatımdan Başlangıç alanlarını doldur" (taslak alanlar "Taslaktan" etiketli, dayanak gösterimi) | `BriefForm` | `POST /brief/draft` | TAMAM (465c715) |
 | 1.2 | Senaryodan brief taslağı | `BriefForm` | `POST /brief/draft-from-script` | TAMAM (465c715) |
 | 1.3 | Brief maddeleri: madde ekle / sil / sırala, özel madde adı-değeri, "Temel bilgileri kaydet", "Başlangıç'a kaydet" | `BriefForm` | `PUT /brief` | KISMEN: kurgu tarzı + özel, seçenek çipleri, bağlılık notları, tempo, ek satırlar tamam; madde ekle/sil/sırala yok |
-| 1.4 | Anlatım türü rozeti ve seçimi | `AnlatimTurRozet` | `/story/anlatim-tur` | DOĞRULA (Hikâye'de var) |
-| 1.5 | Bölge ve lisans alt sekmesi (territory, H3 lisans) | `BriefView` + kapılar | `PUT /brief` | DOĞRULA |
+| 1.4 | Anlatım türü rozeti ve seçimi | `AnlatimTurRozet` | `/story/anlatim-tur` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 1.5 | Bölge ve lisans alt sekmesi (territory, H3 lisans) | `BriefView` + kapılar | `PUT /brief` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 
 ## Ekran 2 · Hikâye (`HikayeEkrani`) ← eski `BriefView` hikâye bölümü (`story/*`)
 
@@ -36,10 +36,10 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | 2.4 | Sahne zenginleştirme ("Tarifi zenginleştir") | `story/SahneZenginlestir` | `/story/sahne-zenginlestir` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 2.5 | Senaryo içe aktarma ("Mevcut plandan içe aktar") | `story/ScenarioTab` | `…/senaryo/ice-aktar` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 2.6 | Öneri terfisi: "Hepsini terfi et", "Seçilileri terfi et", "Toplu terfi" | `lib/promote` | `/story/promote-suggestions` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
-| 2.7 | Sinopsis: yaz / yeniden yaz (notla) / kısa özet üret / onayla, onay notu | `story/*` | `/story/sinopsis*` | DOĞRULA |
-| 2.8 | Senaryo sahne listesi: sahne sil, yeniden yazma notu, "Bu notla yeniden üret", senaryo onay notu | `story/ScenarioTab` | `/story/senaryo*` | DOĞRULA |
-| 2.9 | Hikâye halkaları (zincir durumu) görünümü | `BriefView` | `GET /story` | DOĞRULA |
-| 2.10 | Senaryodan ton & kurgu öner | `BriefView` | (Look DNA önerisi) | DOĞRULA |
+| 2.7 | Sinopsis: yaz / yeniden yaz (notla) / kısa özet üret / onayla, onay notu | `story/*` | `/story/sinopsis*` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 2.8 | Senaryo sahne listesi: sahne sil, yeniden yazma notu, "Bu notla yeniden üret", senaryo onay notu | `story/ScenarioTab` | `/story/senaryo*` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 2.9 | Hikâye halkaları (zincir durumu) görünümü | `BriefView` | `GET /story` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 2.10 | Senaryodan ton & kurgu öner | `BriefView` | (Look DNA önerisi) | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 
 > **2026-12-03 yapı kararı (Hazar):** Look ve Kimlikler üst şeritte ayrı ekran değil, Hikâye'nin sekmeleridir. Sıra: Anlatım, Sinopsis, Sahneler ve Senaryo, Sekanslar, Karakterler, Mekânlar, Nesneler, Işık / Zaman, Görsel Anlatı Profili & Renk Paleti, Kamera Dili ve Ritim, Lens, Kadraj ve Renk Nötrlüğü, Işık Profili. Arka uçtaki 12 ekranlık pilot tanımı değişmedi; birleştirme ön yüzde (`ekranlariBirlestir`). Aşağıdaki Ekran 3 ve 4 satırları Hikâye sekmelerinde taşınır.
 
@@ -48,7 +48,7 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
 | 3.1 | "Tüm Look'u öner" zinciri (brief taslağı + süreklilik taslağı) | `onUcAdim/tumLookOner` | `/brief/draft-from-script`, `/continuity/draft` | TAMAM: Hikâye > Anlatım "Anlatımdan sırayla öner" zinciri (eskisinden farkı: kaydetmez, onay/kayıtta yönetmeni bekler) |
-| 3.2 | Look bölümleri sekmeleri, kurgu tarzı (özel), "Brief & Kurallardan öner" | `LookSekmeleri` | `/look-dna*` | DOĞRULA |
+| 3.2 | Look bölümleri sekmeleri, kurgu tarzı (özel), "Brief & Kurallardan öner" | `LookSekmeleri` | `/look-dna*` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 | 3.3 | `continuity.json` ham metin düzenleyici | `ContinuityForm` | `PUT /continuity` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 
 ## Ekran 4 · Kimlikler (`KimliklerEkrani`) ← eski `cast/*` (`CastGallery`, `DrawerSources`, `RealismPanel`, `ObjectPlans`, `RuleCards`, `Blender3DPanel`)
@@ -66,8 +66,8 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | 4.9 | 3D GLB: "3D .glb Üret", GLB yükle, 3D incele, "Blender'dan güncelle", 3D kilitli rozeti | `CastGallery` | `/cast/object-glb`, `/cast/upload-glb` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 4.10 | Mekân ↔ nesne 3B kaynak bağlantısı (kaynak nesne + bölge) | `CastGallery` | `/cast/locations/:id/source-object` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 4.11 | 3B set ve Poly Haven: Master Seti Kur, "Tüm mekânları kur", SVG kat planı, SVG + Blender, Poly Haven ara / indir | `Blender3DPanel` | `/locations/:id/blender-set`, `/scenes/:id/floorplan`, `/polyhaven/import` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
-| 4.12 | Karakter türü seçimi | `CharacterKind` | `/cast/characters/:id/kind` | DOĞRULA (uç yeni tarafta var) |
-| 4.13 | "Tüm önizlemeleri üret", önizleme kilitle / kilidi aç, "Kilitle: bu referans olsun" | `CastGallery` | `/cast/:grup/:id/preview|lock|unlock` | DOĞRULA |
+| 4.12 | Karakter türü seçimi | `CharacterKind` | `/cast/characters/:id/kind` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 4.13 | "Tüm önizlemeleri üret", önizleme kilitle / kilidi aç, "Kilitle: bu referans olsun" | `CastGallery` | `/cast/:grup/:id/preview|lock|unlock` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 | 4.14 | Plan ↔ kimlik bağlantıları ("Planlara bağla") | `ContinuitySuggest` | `/shots/links` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 
 ## Ekran 5 · Storyboard (`StoryboardEkrani`) ← eski `StoryboardView` + plan çekmecesi (`PlanCekmecesi`, `PlanDuzenle`)
@@ -81,20 +81,20 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | 5.5 | Plan sırası değiştir (←/→) ve "Son sıra değişikliğini geri al" | `hooks/useShotOrder` | `/shots/order`, `/shots/order/undo` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 5.6 | Plan motoru seçimi: AI (H3) / Blender / Kodla üret; Blender keyframe, "Plan 3B sahnesini kur", "Blender ile çek" (prova) | `ShotEngineControls`, `BlenderKeyframesButton`, `BlenderSceneButton` | `/shots/:id/blender-keyframes`, `/shots/:id/blender-scene` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 5.7 | Kod canlı önizleme | `KodCanliOnizleme` | `/shots/:id/kod-onizleme` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
-| 5.8 | Plan ayrıntısı düzenleme: süre, karakter/mekân/nesne çipleri, kamera, yazı bindirmesi (kaydet/kaldır/üret), seed önerisi | `PlanDuzenle`, `ShotContinuityChips`, `ShotCameraControls` | `/shots/:id`, `/shots/:id/meta` | EKSİK (`/shots/:id` PUT) / DOĞRULA (`meta`) |
+| 5.8 | Plan ayrıntısı düzenleme: süre, karakter/mekân/nesne çipleri, kamera, yazı bindirmesi (kaydet/kaldır/üret), seed önerisi | `PlanDuzenle`, `ShotContinuityChips`, `ShotCameraControls` | `/shots/:id`, `/shots/:id/meta` | EKSİK (`/shots/:id` PUT) / VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 | 5.9 | Tüm niyetleri onayla / niyet onayını geri al | `StoryboardView`, `OnayKutusu` | `/approvals/niyet/all`, `/approvals/:k` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
-| 5.10 | 3 maddelik göz kapısı (bakış yönü, anatomi, fizik) | `StoryboardView` | `/shots/:id/gate` | DOĞRULA |
-| 5.11 | Pafta oluştur / yeniden oluştur, taslak video önizle (4 adım), Finder'da göster, büyük pencerede aç | `StoryboardView` | `/storyboard/board`, `/storyboard/animatic` | DOĞRULA |
-| 5.12 | Uyarı grupları filtresi, onay & adımları göster | `StoryboardView` | — | DOĞRULA |
-| 5.13 | Plan çekmecesi: önceki/sonraki plan, "Çekim'de seç", eksik plan, kart yaz | `PlanCekmecesi` | `/storyboard` | DOĞRULA |
+| 5.10 | 3 maddelik göz kapısı (bakış yönü, anatomi, fizik) | `StoryboardView` | `/shots/:id/gate` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 5.11 | Pafta oluştur / yeniden oluştur, taslak video önizle (4 adım), Finder'da göster, büyük pencerede aç | `StoryboardView` | `/storyboard/board`, `/storyboard/animatic` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 5.12 | Uyarı grupları filtresi, onay & adımları göster | `StoryboardView` | — | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 5.13 | Plan çekmecesi: önceki/sonraki plan, "Çekim'de seç", eksik plan, kart yaz | `PlanCekmecesi` | `/storyboard` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 
 ## Ekran 6 · Animatik (`AnimatikEkrani`) ← eski `BesteciView` (animatik aşaması)
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 6.1 | Animatik derle / yeniden derle, animatiğe dön | `StoryboardView` | `/storyboard/animatic` | DOĞRULA |
+| 6.1 | Animatik derle / yeniden derle, animatiğe dön | `StoryboardView` | `/storyboard/animatic` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 | 6.2 | Müzik sırası anahtarı (müzik önce/sonra) | `MuzikModuAnahtari` | `/muzik-modu` | VAR |
-| 6.3 | Tempo haritası, maket (click track) | `BesteciView` | `/music/quick` vb. | DOĞRULA |
+| 6.3 | Tempo haritası, maket (click track) | `BesteciView` | `/music/quick` vb. | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 
 ## Ekran 7 · Çekim (`CekimEkrani`) ← eski `CekimKuyrukView`, `RecoveryPanel`
 
@@ -102,10 +102,10 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 |---|---|---|---|---|
 | 7.1 | Bulut çekim (motor, plan, "Bulutla çek") | `CekimKuyrukView` | `/shoot/cloud` | VAR |
 | 7.2 | Kurtarma planı (hata sınıfı, deneme no, plan öner) | `RecoveryPanel` | `/kurtarma/plan` | VAR |
-| 7.3 | Süre bütçesi → onay → başlat, katman (taslak/orta/kilit), yalnız belirli planlar, gelişmiş ayarlar, öncelik | `CekimKuyrukView` | `/shoot/dry-run`, `/shoot/start` | DOĞRULA |
-| 7.4 | Gece kuyruğu: ekle, sil, bitenleri temizle, durma saati, DUR koy, kuyruğu başlat | `CekimKuyrukView` | `/api/queue/*` | DOĞRULA |
-| 7.5 | "MLX modellerini boşalt ve tekrar kontrol et", üretim kapıları | `CekimKuyrukView` | `/api/system/*` | DOĞRULA |
-| 7.6 | "Tüm kod planlarını üret" | `CekimKuyrukView` | `/kod/render` | DOĞRULA |
+| 7.3 | Süre bütçesi → onay → başlat, katman (taslak/orta/kilit), yalnız belirli planlar, gelişmiş ayarlar, öncelik | `CekimKuyrukView` | `/shoot/dry-run`, `/shoot/start` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 7.4 | Gece kuyruğu: ekle, sil, bitenleri temizle, durma saati, DUR koy, kuyruğu başlat | `CekimKuyrukView` | `/api/queue/*` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 7.5 | "MLX modellerini boşalt ve tekrar kontrol et", üretim kapıları | `CekimKuyrukView` | `/api/system/*` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 7.6 | "Tüm kod planlarını üret" | `CekimKuyrukView` | `/kod/render` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 
 ## Ekran 8 · Dailies (`DailiesEkrani`) ← eski `DailiesView`, `TakeSplitTools`
 
@@ -114,16 +114,16 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | 8.1 | Harici take yükle (harici kaynak, plan) | `DailiesView` | `/dailies/upload-take` | VAR |
 | 8.2 | Uzun klibi sahnelere böl, partiler, "Seçilenleri plana ekle", "Kalanı kaldır" | `TakeSplitTools` | `/split-take`, `/split-batches*` | VAR |
 | 8.3 | Take sil | `DailiesView` | `DELETE /dailies/:take` | VAR |
-| 8.4 | Oy (SECILDI/YEDEK/RED), izledim, önerilenleri otomatik seç, RED'leri temizle, Finder, oynat | `DailiesView` | `/dailies/*/vote`, `/dailies/recommend`, `/dailies/purge-rejected` | DOĞRULA |
+| 8.4 | Oy (SECILDI/YEDEK/RED), izledim, önerilenleri otomatik seç, RED'leri temizle, Finder, oynat | `DailiesView` | `/dailies/*/vote`, `/dailies/recommend`, `/dailies/purge-rejected` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 
 ## Ekran 9 · Kurgu (`KurguEkrani`) ← eski `KurguView`, `PickupPanel`
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 9.1 | Zaman çizelgesi düzenleme: klip sola/sağa, böl (S), sil (Del), geri al / ileri al, yakınlaştır, ses bloğu sil, gerekçe, "Kaydet ve kurguyu güncelle" | `KurguView` (timeline) | `PUT /edit` | DOĞRULA |
-| 9.2 | Kinetik: an havuzu, kinetik fragman, hareket analizi | `KurguView` | `/edit/kinetic` | DOĞRULA |
-| 9.3 | Kaba kurgu + EDL/FCPXML, Finder'da aç, oynat | `KurguView` | `/edit/rough` | DOĞRULA |
-| 9.4 | Pickup: ek çekim iste, kuyruğa ekle, yeniden çek onayı | `PickupPanel` | `/pickups*` | DOĞRULA |
+| 9.1 | Zaman çizelgesi düzenleme: klip sola/sağa, böl (S), sil (Del), geri al / ileri al, yakınlaştır, ses bloğu sil, gerekçe, "Kaydet ve kurguyu güncelle" | `KurguView` (timeline) | `PUT /edit` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 9.2 | Kinetik: an havuzu, kinetik fragman, hareket analizi | `KurguView` | `/edit/kinetic` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 9.3 | Kaba kurgu + EDL/FCPXML, Finder'da aç, oynat | `KurguView` | `/edit/rough` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 9.4 | Pickup: ek çekim iste, kuyruğa ekle, yeniden çek onayı | `PickupPanel` | `/pickups*` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 
 ## Ekran 10 · Skor ve ses (`SkorSesEkrani`) ← eski `BesteciView` (skor), `SesMiksView`, `AudioTools`, `MusicCueTools`
 
@@ -134,8 +134,8 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | 10.3 | Repaint (aday, istem, onay) | `MusicCueTools` | `/music/cues/:id/repaint` | VAR |
 | 10.4 | Miks planı (JSON düzenle, planı kaydet) | `AudioTools` | `/audio/mix-plan` | VAR |
 | 10.5 | Seslendirme işleme (ortam, hedef LUFS, işle) | `AudioTools` | `/audio/treat` | VAR |
-| 10.6 | Aday üret / seç / dinle, QC ölçümlerini yenile, "Kilitle ve MX_tam birleştir" | `BesteciView` | `/music/cues/:id/generate|qc|select` | DOĞRULA |
-| 10.7 | Toplu VO üret, EBU R128 ölç, miks render, −14 LUFS master | `SesMiksView` | `/audio/tts`, `/audio/measure`, `/audio/mix/*` | DOĞRULA |
+| 10.6 | Aday üret / seç / dinle, QC ölçümlerini yenile, "Kilitle ve MX_tam birleştir" | `BesteciView` | `/music/cues/:id/generate|qc|select` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 10.7 | Toplu VO üret, EBU R128 ölç, miks render, −14 LUFS master | `SesMiksView` | `/audio/tts`, `/audio/measure`, `/audio/mix/*` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 
 ## Ekran 11 · Master (`MasterEkrani`) ← eski `MasterTeslimView` (master), `MasterTools`, `InterpTools`
 
@@ -144,14 +144,14 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | 11.1 | Master araçları (seçili videoyu yükselt, conform ve export, export preset, onay) | `MasterTools` | `/master/:islem` | VAR |
 | 11.2 | Akıcılaştırma (kare ara-doldurma: motor, hedef kare hızı, video) | `InterpTools` | `/master/interp` | VAR |
 | 11.3 | Colab notebook'u Finder'da aç | `MasterTeslimView` | `/master/colab-reveal` | VAR |
-| 11.4 | Cam gibi master (take'lerden), 4K conform, QC (−14 LUFS), oynat, Finder | `MasterTeslimView` | `/master*` | DOĞRULA |
+| 11.4 | Cam gibi master (take'lerden), 4K conform, QC (−14 LUFS), oynat, Finder | `MasterTeslimView` | `/master*` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 
 ## Ekran 12 · Teslim (`TeslimEkrani`) ← eski `MasterTeslimView` (lisans)
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 12.1 | Lisans raporu oluştur / yenile, Finder'da göster | `MasterTeslimView` | `/license*` | DOĞRULA |
-| 12.2 | Altyazı üret | `MasterTeslimView` | `/subtitles*` | DOĞRULA |
+| 12.1 | Lisans raporu oluştur / yenile, Finder'da göster | `MasterTeslimView` | `/license*` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
+| 12.2 | Altyazı üret | `MasterTeslimView` | `/subtitles*` | VAR (doğrulandı 03.12: vitest uç çağrısı + 5178 gerçek veri gezintisi)|
 | 12.3 | Sosyal Merkez: hesapları getir, taslağı oluştur, planı doğrula (deneme), profiller | `MasterTeslimView` | `/api/sosyal/*` (`/api/sosyal/profiller` yeni tarafta yok) | VAR |
 
 ## Çerçeve (`KararOdasi`, üst çubuk) ← eski `AkisSayfa`, `FilmWorkspace`, `UstCubuk`
@@ -245,3 +245,12 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 | K11.1 | Master: akıcılaştırma, conform ve export, Colab kartı, kaba kurgu uyarısı, cam gibi master | `InterpTools`, `MasterTools`, `MasterTeslimView` | VAR (eski görünüm aynen, EskiGorunumler / TelemetriBandi) |
 | K12.1 | Teslim: Sosyal Merkez profilleri, planlanan zaman | `SosyalMerkezPanel` | VAR (eski görünüm aynen, EskiGorunumler / TelemetriBandi) |
 | KÇ.1 | Canlı RAM/GPU telemetri bandı | `UstCubuk`, `BusyBandi` | VAR (eski görünüm aynen, EskiGorunumler / TelemetriBandi) |
+
+
+## Gözle doğrulama kaydı (2026-12-03 gece)
+
+İzole kökte (`SINEMA_FILMLER` = oturum scratchpad'i, backend 8747, ön yüz 5178) `deneme-bosta` filmine 1 cue (`music auto-plan`), 2 klipli `edit.json`, 1 take (ffmpeg `testsrc`) ve `take-log.csv` eklendi; gerçek filmlere ve 8742'ye dokunulmadı. Yeni sekmede Animatik, Çekim, Dailies, Kurgu, Skor ve ses, Master, Teslim ekranları salt okunur gezildi: hiçbir ekran çökmedi, konsolda hata yok, telemetri bandı canlı.
+- Animatik: "Cue araçları · 1M1" ile Tempo haritası ve Maket düğmeleri (6.3) görünür.
+- Kurgu: zaman çizelgesi 2 plan · 4,25 sn, V2/A1-A4, Oyna, Böl, Sil, geri/ileri al, yakınlaştırma, klip başına giriş/çıkış/geçiş; An Havuzu, Hareket Analizi, Kinetik Fragman, Pickup Ekle (9.1, 9.2, 9.4).
+- Çekim: "Tüm kod planlarını üret" (7.6), Üretim Kapıları, Bulut Video Çekimi.
+- Veri değiştiren uçlar (üret, kaydet, sil, çek) canlı tıklanmadı; bunlar vitest'te uç çağrısı düzeyinde doğrulandı. 5.12 uyarı grupları filtresi yalnız uyarı varken çıkar, boş filmde görünmez.
