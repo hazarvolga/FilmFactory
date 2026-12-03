@@ -83,3 +83,15 @@
   padding: 0 14px; cursor: pointer; white-space: nowrap;
 }
 .hub-ozet-dugme.on { border-color: var(--accent, #e8a13a); color: var(--accent, #e8a13a); }
+
+/* Plan listesi ve küçük görsel (HUB Plan 2) */
+.hub-planliste { display: flex; flex-direction: column; gap: 8px; }
+.hub-planliste__baslik { margin: 0; font-size: 13px; opacity: 0.8; }
+.hub-planliste ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.hub-plansatir { display: flex; gap: 8px; align-items: center; padding: 4px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.hub-plansatir:hover { background: rgba(255, 255, 255, 0.05); }
+.hub-plansatir.on { border-color: var(--accent, #e8a13a); }
+.hub-plansatir__metin { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12px; }
+.hub-plansatir__metin small { opacity: 0.65; }
+.hub-kucukgorsel { flex: none; width: 56px; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, 0.06); display: inline-block; }
+.hub-kucukgorsel img, .hub-kucukgorsel video { width: 100%; height: 100%; object-fit: cover; display: block; }
