@@ -210,7 +210,9 @@ _TUR_EYLEM_EN = {
 }
 
 _FIZIKSEL_EYLEM = (
-    (re.compile(r"(?=.*(?:fener|lighthouse|beam|lamba|[iı][sş][iı][kğ]))(?=.*(?:d[oö]n[eü]|rotat|sweep|reolv|revolving|ayd[iı]nlat|tarar))", re.I),
+    # Isik KAYNAGI (fener, lamba, projektor) gerekir: "Simsegin isiginda gemiyi aydinlatir" fener degildir (K21/K14)
+    (re.compile(r"(?=.*(?:fener|lighthouse|beacon|lantern|searchlight|projekt[oö]r|beam|lamba|huzme))"
+                r"(?=.*(?:d[oö]n[eü]|rotat|sweep|revolv|tarar))", re.I),
      "slowly rotates its bright golden light beam, sweeping dramatically across the dark foggy waves"),
     (re.compile(r"\b(fener|lighthouse)\b.*\b(d[oö]n[uü][sş]|d[oö]nerek|s[uü]p[uü]r|ayd[iı]nlat)\w*", re.I),
      "slowly rotates its bright golden light beam, sweeping dramatically across the dark foggy waves"),
@@ -286,7 +288,8 @@ def varsayilan_niyet_karti(shot, sahne=None, cont=None, soz=""):
         move = _TUR_KAMERA[tur][2]
 
     chars = _kimlik_tarifleri(cont, "characters", shot.get("characters") or sahne.get("karakterler") or [])
-    props = _kimlik_tarifleri(cont, "objects", shot.get("props") or sahne.get("nesneler") or [])
+    # ayni varligin iki kaydi (amat, amat_kalyonu) ozne + hedef olmaz (K20)
+    props = _kimlik_tarifleri(cont, "objects", _ortak.tekil_kimlikler(shot.get("props") or sahne.get("nesneler") or []))
     loc_id = shot.get("location") or sahne.get("mekan") or ""
     loc_t = (_kimlik_tarifleri(cont, "locations", [loc_id]) or ["detailed cinematic environment"])[0]
     time_id = shot.get("time") or sahne.get("saat") or ""

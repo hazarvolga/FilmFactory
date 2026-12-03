@@ -206,6 +206,30 @@ def save_mix_plan(slug: str, mix_plan: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True}
 
 
+MIX_BUSES = ("dialogue", "music", "effects", "ambience", "foley")
+_BUS_VARSAYILAN = {"gain_db": 0.0, "mute": False, "solo": False}
+
+
+def save_mix_bus_state(slug: str, bus: str, degisiklik: dict[str, Any]) -> dict[str, Any]:
+    """mix.json `bus_durum[bus]` icine kanal seviyesi / sessiz / solo yazar; verilmeyen alanlar ve katmanlar korunur."""
+    if bus not in MIX_BUSES:
+        raise HTTPException(status_code=404, detail=f"Bilinmeyen ses kanali: {bus}")
+    film_dir = get_project_dir(slug)
+    mix_path = film_dir / "06_ses" / "mix" / "mix.json"
+    plan: dict[str, Any] = {}
+    if mix_path.exists():
+        try:
+            okunan = json.loads(mix_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail="Miks plani okunamadi; once plani duzeltin.") from exc
+        plan = okunan if isinstance(okunan, dict) else {}
+    tum = plan.get("bus_durum") if isinstance(plan.get("bus_durum"), dict) else {}
+    onceki = tum.get(bus) if isinstance(tum.get(bus), dict) else {}
+    yeni = {**_BUS_VARSAYILAN, **{k: onceki[k] for k in _BUS_VARSAYILAN if k in onceki}, **degisiklik}
+    atomic_write_json(mix_path, {**plan, "bus_durum": {**tum, bus: yeni}})
+    return {"ok": True}
+
+
 def _find_best_project_audio(film_dir: Path) -> str | None:
     """Finds the best available rendered audio/music track for edit.json `ses` auto-wiring."""
     mix_dir = film_dir / "06_ses" / "mix"

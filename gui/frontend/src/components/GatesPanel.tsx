@@ -43,6 +43,7 @@ export function GatesPanel({ slug, refreshTick = 0, notify }: Props) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
         {GATES.map(([key, label]) => {
           const g = report[key];
+          if (!g) return null;
           const open = g.maddeler.filter((m) => m.durum !== 'ok');
           return (
             <div key={key} className="link-card">

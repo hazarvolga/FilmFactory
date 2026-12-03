@@ -409,3 +409,7 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - `deniz_topu` (`65,32 sn`, `141.374 / 282.972 / 4,86 MB`, `fg=0.3714`, `edge=0`, `shadow=false`): **GEÇTİ** — 2B karta 1:1 uyum, 4 teker üzerinde dik, teker parmaklıkları ve namlu halkaları ayrık.
   - `beyaz_surahi` (`66,61 sn`, `142.724 / 285.448 / 4,90 MB`, `fg=0.242`, `edge=0`, `shadow=false`): **GEÇTİ** — 2B karttaki çift kulp kusurunu tek temiz emzik + kavisli kulpa düzeltti, kulp içi boşaltılmış; ilk koşuda açık gri fon seçtiği görülünce `_glb_zit_fon` anahtar sözcük önceliği ve uzun prop kamera mesafesi (`2.75`) düzeltildi.
 - **Açık kalanlar (Faz 2):** parametrik Blender `prop-kur` (dönel simetrik, kutu, ince parçalı prop'lar), YAML model tarifi (`§4`) otomatik `3b_yolu` yönlendirmesi ve Hunyuan3D çıktısı için PBR doku pişirme.
+
+## 30. Onay Kademeleri (03.12.2026)
+
+- 2026-12-03: Her onayı engel yapmak iş akışını dağıttı. Kademe: sert yalnız güvenlik/yasal/teslim; gerisi uyarı. Kademe tablosu `_kapi_kademe.py`.

@@ -418,3 +418,11 @@ def test_plan_ayarla_gecis_gonderir(monkeypatch: pytest.MonkeyPatch):
     calls = _kayitli_api(mod, monkeypatch)
     mod.plan_ayarla("film-x", "sc01_sh02", gecis="kesme")
     assert calls[0]["json_body"] == {"gecis": "kesme"}
+
+
+def test_oto_adim_onayla_notsuz_notu_oldugu_gibi_iletir(monkeypatch: pytest.MonkeyPatch):
+    # Arac not UYDURMAZ: bos not oldugu gibi gider; reddi sunucu/CLI yapar (bkz. gui test_oto_step_notsuz_onay_ekran_notu_almaz).
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.oto_adim("film-x", onayla=True)
+    assert calls[0]["json_body"] == {"onayla": True, "not_": ""}

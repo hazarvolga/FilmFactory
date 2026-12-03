@@ -11,6 +11,8 @@ interface Props {
   kirli: boolean;
   onYazildi: (s: Story) => void;
   notify: (msg: string) => void;
+  /** Verilirse "kimlikleri kabul edin" bağlantısı yerine bu düğme çıkar (Karar Odası: kimlikler Hikâye sekmesi). */
+  onKimliklereGit?: () => void;
 }
 
 const KIMLIK_GRUPLARI = ['characters', 'locations', 'objects', 'time_of_day'] as const;
@@ -25,7 +27,7 @@ const kimlikToplami = (c: Record<string, unknown> | undefined): number =>
 const say = (o: Onerim, f: (s: SahneOneri) => boolean) => Object.values(o.sahneler).filter(f).length;
 
 /** Plan listesi sahneleri: kimlikler kabul edildikten sonra boş alanları (mekân, saat, kişi, nesne, ses) önerir; önizleme, sonra onayla yaz. */
-export function SahneZenginlestir({ slug, kirli, onYazildi, notify }: Props) {
+export function SahneZenginlestir({ slug, kirli, onYazildi, notify, onKimliklereGit }: Props) {
   const [oneri, setOneri] = useState<Onerim | null>(null);
   const [busy, setBusy] = useState<'oner' | 'yaz' | null>(null);
   const [hata, setHata] = useState('');
@@ -64,7 +66,10 @@ export function SahneZenginlestir({ slug, kirli, onYazildi, notify }: Props) {
           title={kimliksiz ? 'Önce kimlikleri kabul edin' : kirli ? 'Önce Kaydet deyin' : 'Kayıtlı kimliklerle mekân, saat, kişi, nesne ve ses önerir'}>
           Sahne ayrıntılarını yaz
         </button>
-        {kimliksiz && <a className="hint warn-text" href={`#/film/${encodeURIComponent(slug)}/kimlikler`}>Önce Kadro ve mekânlar adımında kimlikleri kabul edin</a>}
+        {kimliksiz && onKimliklereGit && (
+          <button type="button" className="link-btn hint warn-text" onClick={onKimliklereGit}>Önce Karakterler sekmesinde kimlikleri kabul edin</button>
+        )}
+        {kimliksiz && !onKimliklereGit && <a className="hint warn-text" href={`#/film/${encodeURIComponent(slug)}/kimlikler`}>Önce Kadro ve mekânlar adımında kimlikleri kabul edin</a>}
         {busy === 'oner' && <span className="hint working-line">Öneri hazırlanıyor… yerel model çalışıyor, bir dakika kadar sürebilir.</span>}
       </div>
       {hata && <p className="hint warn-text" role="alert">{hata}</p>}

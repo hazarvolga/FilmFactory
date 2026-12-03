@@ -541,6 +541,7 @@ def k_mekan(a):
     brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
     grafik = grafik_niyet_mi({"action": tarif, "location": a.ad}, cont, brief_metin)
     ekran = any(w in tarif.lower() for w in ("screen", "monitor", "display", "television", "tv ", "computer"))
+    dislanan = [] if grafik else _ortak.mekan_disi_nesneler(cont, tarif)  # hikaye nesneleri plakaya girmez (K10)
     if grafik:
         prompt = (f"Flat 2D graphic design background plate of {tarif}. Clean orthographic editorial layout, "
                   "crisp vector lines, faithful to the described palette, grid and geometry, no photorealism, no room interior, no people.")
@@ -551,9 +552,11 @@ def k_mekan(a):
                   "landmarks, no text.")
         zaman = _mekan_zamani(film, cont, a.ad)
         donem_m = _ortak.donem_mekan(cont)
+        nesnesiz = (f"None of the story's own objects in frame ({', '.join(dislanan)}): they are composited separately."
+                    if dislanan else "")
         prompt = " ".join(p for p in (prompt, f"Time and weather: {zaman}." if zaman else "",
-                                      f"Period: {donem_m}." if donem_m else "", "No people.") if p)
-    neg = negatif_listesi("mekan", cont, getattr(a, "negatif", ""))
+                                      f"Period: {donem_m}." if donem_m else "", nesnesiz, "No people.") if p)
+    neg = negatif_listesi("mekan", cont, ", ".join(x for x in (getattr(a, "negatif", ""), *dislanan) if x))
     if grafik:
         neg = _grafik_negatif_temizle(neg)
     elif ekran:

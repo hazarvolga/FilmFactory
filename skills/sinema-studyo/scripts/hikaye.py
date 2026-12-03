@@ -703,6 +703,13 @@ def k_olay_sfx(a, gonder=None):
            f"{olay_sayisi} olay ({len(calisan)}/{len(veri)} take cozuldu)" + (f"; sound.json: {len(gidecek)} efekt degisti, {len(yeni)} olay efekti" if a.yaz else ""))
 
 
+def k_oneri_yoksay(a):
+    """Kayitsiz bir oneriyi kayda almadan gecer (K25/K27): baglanti denetimi onu bir daha eksik saymaz."""
+    film = _ortak.film_yolu(a.film)
+    liste = _senaryo.oneri_yok_say(film, a.ad, a.tur)
+    _cikti(a, {"yok_sayilan": liste}, f"yok sayildi: {a.ad} ({len(liste)} oneri yok sayiliyor)")
+
+
 def k_oneri_terfi(a):
     """Senaryodaki yeni_oneriler ve kayitsiz serbest_beyan ogelerini continuity.json'a terfi ettirir."""
     import _sureklilik
@@ -753,6 +760,8 @@ def main(argv=None):
     p.add_argument("--yeniden", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("oneri-terfi"); p.add_argument("film"); p.add_argument("--tumu", action="store_true")
     p.add_argument("--id", action="append", default=[]); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("oneri-yoksay"); p.add_argument("film"); p.add_argument("ad")
+    p.add_argument("--tur", choices=sorted(_senaryo.TUR_KIMLIK_GRUBU)); p.add_argument("--json", action="store_true")
     p = alt.add_parser("lining"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("geri-al"); p.add_argument("film"); p.add_argument("--hedef", choices=["senaryo", "continuity"], required=True)
     p.add_argument("--json", action="store_true")
@@ -787,7 +796,7 @@ def main(argv=None):
     if a.komut == "onayla" and a.halka == "senaryo":
         return k_onayla_senaryo(a)
     {"anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
-     "oneri-terfi": k_oneri_terfi, "lining": k_lining, "geri-al": k_geri_al,
+     "oneri-terfi": k_oneri_terfi, "oneri-yoksay": k_oneri_yoksay, "lining": k_lining, "geri-al": k_geri_al,
      "baglanti": k_baglanti, "paketler": k_paketler, "denetle": k_denetle, "sureklilik": k_sureklilik, "kimlik-birlestir": k_kimlik_birlestir, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "anlatim-tur": k_anlatim_tur,
      "plan-ice-aktar": k_plan_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
 

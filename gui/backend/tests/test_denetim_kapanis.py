@@ -49,13 +49,14 @@ def _film(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, slug: str = "kapi-fil
     return slug
 
 
-def test_cekim_kapisi_kapaliyken_403_doner_ve_onay_belirteci_harcanmaz(tmp_path, monkeypatch):
+def test_cekim_kapisi_kapaliyken_403_doner_ve_onay_belirteci_harcanmaz_kontrol_gerekli_keyframe(tmp_path, monkeypatch):
     slug = _film(tmp_path, monkeypatch)
     monkeypatch.setattr(shoot_route, "read_project_state", lambda _s: {"brief_gate_error": "", "h3_gate_error": ""})
     kapi = shoot_route.SHOOT_GATES[0]
+    assert kapi == "keyframe kontrol"
 
     async def _onaylar(_s):
-        return {"closed_gates": [{"ad": kapi, "sorun": "onay yok"}]}
+        return {"closed_gates": [{"ad": kapi, "sorun": "kontrol gerekli: sc01_sh01"}]}
 
     monkeypatch.setattr(shoot_route, "read_approvals", _onaylar)
     body = shoot_route.ShootRequest()
@@ -66,6 +67,43 @@ def test_cekim_kapisi_kapaliyken_403_doner_ve_onay_belirteci_harcanmaz(tmp_path,
         asyncio.run(shoot_route.shoot_start(slug, body))
     assert e.value.status_code == 403 and kapi in e.value.detail
     guards.dry_run_store.verify(token, ["cekim", *argv])  # hala gecerli: yeniden denemede 428 yok
+
+
+def test_bayat_storyboard_ve_eksik_brief_cekimi_403_ile_durdurmaz(tmp_path, monkeypatch):
+    slug = _film(tmp_path, monkeypatch)
+    monkeypatch.setattr(shoot_route, "read_project_state",
+                        lambda _s: {"brief_gate_error": "brief eksik", "h3_gate_error": ""})
+
+    async def _onaylar(_s):
+        return {"closed_gates": [], "warnings": [{"ad": "storyboard", "sorun": "onay bayat"},
+                                                 {"ad": "brief", "sorun": "brief eksik"}]}
+
+    monkeypatch.setattr(shoot_route, "read_approvals", _onaylar)
+
+    class _Gecildi(Exception):
+        pass
+
+    def _durdur(*_a, **_k):
+        raise _Gecildi()
+
+    monkeypatch.setattr(shoot_route, "_unload_loaded_mlx_models", _durdur)
+    body = shoot_route.ShootRequest()
+    argv = shoot_route._build_shoot_argv(slug, body)
+    token = guards.dry_run_store.issue(["cekim", *argv])
+    with pytest.raises(_Gecildi):  # kapilar gecildi ve _pre_start'a ulasildi
+        asyncio.run(shoot_route.shoot_start(slug, shoot_route.ShootRequest(confirm_token=token)))
+
+
+def test_h3_kapisi_hala_403(tmp_path, monkeypatch):
+    slug = _film(tmp_path, monkeypatch)
+    monkeypatch.setattr(shoot_route, "read_project_state",
+                        lambda _s: {"brief_gate_error": "", "h3_gate_error": "H3 lisansi kabul edilmedi"})
+    body = shoot_route.ShootRequest()
+    argv = shoot_route._build_shoot_argv(slug, body)
+    token = guards.dry_run_store.issue(["cekim", *argv])
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(shoot_route.shoot_start(slug, shoot_route.ShootRequest(confirm_token=token)))
+    assert e.value.status_code == 403 and "H3" in e.value.detail
 
 
 def test_belirtec_verify_harcamaz_consume_harcar():

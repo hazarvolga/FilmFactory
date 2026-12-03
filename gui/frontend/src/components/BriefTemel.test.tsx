@@ -258,14 +258,14 @@ describe('Temel Bilgiler: tempo ipucu', () => {
 });
 
 describe('Temel Bilgiler: bölge, rozet, eksikler, doldurma', () => {
-  it('Gösterim bölgesi Temel Bilgiler sekmesindedir; Lisans sekmesinde yalnız H3 kabulü ve not kalır', async () => {
+  it('Gösterim bölgesi hem Temel Bilgiler hem Lisans sekmesinde yazılır; ikisi aynı değeri taşır', async () => {
     stub();
     kur();
     await temelAc();
     expect(screen.getByRole('textbox', { name: /^Gösterim bölgesi/ })).toHaveValue('TR');
     await userEvent.click(screen.getByRole('tab', { name: /Yayın & Lisans/ }));
-    expect(screen.queryByRole('textbox', { name: /^Gösterim bölgesi/ })).toBeNull();
-    expect(screen.getByTestId('lisans-bolge-notu').textContent).toContain('TR');
+    // Lisans kapısı bölgeye bağlı: "Önerilen düzeltme" buraya getirdiğinde yönetmen başka sekme aramaz.
+    expect(screen.getByRole('textbox', { name: /^Gösterim bölgesi/ })).toHaveValue('TR');
   });
 
   it('sekme rozeti zorunlu alanlar üzerinden n/N gösterir', async () => {

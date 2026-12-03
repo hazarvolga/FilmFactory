@@ -8,12 +8,12 @@ import json
 import logging
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..approvals import skill_error
+from ..approvals import ekran_notu, skill_error
 from ..brief_draft import kaynak_hash, oneri_kaynak, unload_model
 from ..guards import film_arg, get_project_dir, gpu_coordinator, validate_slug
 from ..runner import runner
@@ -51,6 +51,7 @@ class ScenesRequest(BaseModel):
 
 
 class ScenarioRequest(BaseModel):
+    gecis: Literal[1, 2] | None = None
     sahne: int | None = None
     not_: str = ""
     yeniden: bool = False
@@ -197,7 +198,7 @@ async def put_synopsis(slug: str, body: SaveRequest) -> dict[str, Any]:
 @router.post("/projects/{slug}/story/sinopsis/approve")
 async def approve_synopsis(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
-    await _hikaye(["onayla", film_arg(slug), "sinopsis", "--not", body.not_, "--json"])
+    await _hikaye(["onayla", film_arg(slug), "sinopsis", "--not", ekran_notu(body.not_), "--json"])
     await _kilit_temizle(slug)
     return await _state(slug)
 
@@ -261,8 +262,11 @@ async def post_scenes(slug: str, body: ScenesRequest) -> dict[str, Any]:
 async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
     """Writes the details of the scenes that have none (or one scene with a Turkish note); ids stay within continuity."""
     validate_slug(slug)
-    await _ensure_continuity(slug)
+    if body.gecis != 1:
+        await _ensure_continuity(slug)
     args = ["senaryo", film_arg(slug), "--json"]
+    if body.gecis is not None:
+        args += ["--gecis", str(body.gecis)]
     if body.sahne is not None:
         args += ["--sahne", str(body.sahne)]
     if body.not_.strip():
@@ -299,7 +303,7 @@ async def put_scenario(slug: str, body: SaveScenesRequest) -> dict[str, Any]:
 @router.post("/projects/{slug}/story/senaryo/approve")
 async def approve_scenario(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
-    await _hikaye(["onayla", film_arg(slug), "senaryo", "--not", body.not_, "--json"])
+    await _hikaye(["onayla", film_arg(slug), "senaryo", "--not", ekran_notu(body.not_), "--json"])
     await _kilit_temizle(slug)
     return await _state(slug)
 

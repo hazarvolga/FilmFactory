@@ -7,6 +7,7 @@
   kurgu_cikar.py Filmler/<slug> --surum master --upscale-eksik   # eksik 4K'leri finish.py upscale (10-bit HEVC) ile uretir
   kurgu_cikar.py Filmler/<slug> --surum master --master-boyut 1080x1920 --motor realesrgan --upscale-eksik --loudnorm \
       --cikti 08_teslim/masters/<slug>_1080p_ai_LOOK0.mp4      # cam gibi master: AI ham take'e, kurgu sonra
+  kurgu_cikar.py Filmler/<slug> --surum master --codec prores    # teslim codec'i: hevc10 (varsayilan) | prores (.mov) | h264
 
 edit.json: {"fps": 24, "baslik": "...", "cozunurluk": [1920, 1080],
             "klipler": [{"shot": "sc01_sh01", "take": "04_cekim/takes/<take>.mp4", "giris": 12, "cikis": 180}],
@@ -40,6 +41,7 @@ ROL = {"dialogue": "dialogue", "music": "music", "effects": "effects", "ambience
 
 
 MOTORLAR = ("auto", "realesrgan", "optical", "hybrid")
+TESLIM_CODECLERI = ("hevc10", "prores", "h264")
 AI_MODEL = "realesr-animevideov3"
 AI_MODEL_FOTO = "realesrgan-x4plus"
 # sn/kare [olculdu 2026-11-27, 544x960 -> 1080x1920, M5 Max]: animevideov3 22 sn / 56 kare, hibrit (x4plus) 102 sn / 56 kare
@@ -341,12 +343,26 @@ def overlay_bul(film, shot_id):
     return None
 
 
-def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=False, loudnorm=False):
+def _teslim_kodlayici(codec):
+    """master teslim codec'i -> (pix_fmt, overlay format, video bayraklari, ses bayraklari). LOOK=0, Rec.709."""
+    if codec == "prores":       # Apple ProRes 422 HQ (finish.py prores_master ile ayni)
+        return ("yuv422p10le", ":format=yuv422p10",
+                ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", *_ortak.REC709_ETIKET],
+                ["-c:a", "pcm_s24le", "-ar", "48000"])
+    if codec == "h264":         # H.264 8-bit Rec.709
+        return "yuv420p", ":format=yuv420", _ortak.rec709_h264(15), ["-c:a", "aac", "-b:a", "320k"]
+    return "yuv420p10le", ":format=yuv420p10", _ortak.rec709_hevc10(13), ["-c:a", "aac", "-b:a", "320k"]
+
+
+def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=False, loudnorm=False, codec=None):
     """yuksek: master ara dosyasi 1080p'de bile 10-bit HEVC CRF 13 (8-bit H.264 CRF 17 detayi yer).
-    loudnorm: final miks -14 LUFS / -1 dBTP (tek kodlama; ayrica bitir upscale gecisi gerekmez)."""
+    loudnorm: final miks -14 LUFS / -1 dBTP (tek kodlama; ayrica bitir upscale gecisi gerekmez).
+    codec: master teslim codec'i (hevc10 | prores | h264); None = bugunku secim (cozunurluge gore)."""
     W, H = cozunurluk
     is_4k = W >= 3840 or H >= 3840 or yuksek
     pix = "yuv420p10le" if is_4k else "yuv420p"
+    if codec:
+        pix, ov_fmt_teslim, vcodec_teslim, acodec_teslim = _teslim_kodlayici(codec)
     girdi, filtre, etiket = [], [], []
     in_idx = 0
     gecis_var = len(olaylar) > 1 and any(
@@ -376,7 +392,7 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
                 f"fps={fps},setsar=1[vb{i}]"
             )
             filtre.append(f"[{ov_idx}:v]setpts=PTS-STARTPTS,scale={W}:{H}:flags=lanczos,format=rgba,setsar=1[vo{i}]")
-            ov_fmt = ":format=yuv420p10" if is_4k else ":format=yuv420"
+            ov_fmt = ov_fmt_teslim if codec else (":format=yuv420p10" if is_4k else ":format=yuv420")
             filtre.append(f"[vb{i}][vo{i}]overlay=0:0:eof_action=pass{ov_fmt},format={pix},setsar=1{tb_ek}[v{i}]")
         else:
             filtre.append(
@@ -442,15 +458,18 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
     kat.append("".join(et) + f"amix=inputs={len(et)}:normalize=0:duration=first,atrim=0:{toplam:.6f}"
                + (",loudnorm=I=-14.0:TP=-1.0:LRA=11,aresample=48000" if loudnorm else "") + "[a]")
     filtre += kat
-    vcodec = _ortak.rec709_hevc10(13) if is_4k else _ortak.rec709_h264(17, preset="veryfast")
-    ab = "320k" if is_4k else "192k"
+    if codec:
+        vcodec, acodec = vcodec_teslim, acodec_teslim
+    else:
+        vcodec = _ortak.rec709_hevc10(13) if is_4k else _ortak.rec709_h264(17, preset="veryfast")
+        acodec = ["-c:a", "aac", "-b:a", "320k" if is_4k else "192k"]
     return ["ffmpeg", "-v", "error", "-y"] + girdi + ["-filter_complex", ";".join(filtre), "-map", "[v]", "-map", "[a]",
                                                        *vcodec,
-                                                       "-c:a", "aac", "-b:a", ab, "-movflags", "+faststart", str(cikti)]
+                                                       *acodec, "-movflags", "+faststart", str(cikti)]
 
 
-def rough_render(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=False, loudnorm=False):
-    cmd = rough_cmd(cikti, fps, cozunurluk, olaylar, sesler, klip_db, yuksek, loudnorm)
+def rough_render(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=False, loudnorm=False, codec=None):
+    cmd = rough_cmd(cikti, fps, cozunurluk, olaylar, sesler, klip_db, yuksek, loudnorm, codec)
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         hata("ffmpeg kaba kurgu basarisiz:\n" + r.stderr[-1500:])
@@ -467,6 +486,8 @@ def main():
     ap.add_argument("--motor", default="auto", choices=MOTORLAR,
                     help="master take yukseltme motoru: auto (realesrgan varsa AI), realesrgan, optical, hybrid")
     ap.add_argument("--loudnorm", action="store_true", help="final miksi -14 LUFS'a normalize et")
+    ap.add_argument("--codec", choices=TESLIM_CODECLERI,
+                    help="yalniz --surum master: teslim codec'i (varsayilan hevc10; prores -> .mov)")
     ap.add_argument("--cikti", help="MP4 cikti yolu (varsayilan 05_kurgu/rough/<slug>_<surum>_vN.mp4)")
     ap.add_argument("--etiket", help="cikti adina ek (varsayilan: edit_<etiket>.json'dan)")
     ap.add_argument("--katman-bindir", action="store_true",
@@ -476,6 +497,12 @@ def main():
                     help="master take edit.json cikis degerinden kisa oldugunda kesmeyi kisaltmaya izin ver")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    if a.codec and a.surum != "master":
+        ap.error("--codec yalniz --surum master icin gecerli")
+    codec = (a.codec or "hevc10") if a.surum == "master" else None
+    uzanti = ".mov" if codec == "prores" else ".mp4"
+    if a.cikti and Path(a.cikti).suffix.lower() != uzanti and codec == "prores":
+        ap.error("ProRes master cikti uzantisi .mov olmali")
 
     film = _ortak.film_yolu(a.film)
     ed_yol = (Path(a.edit) if Path(a.edit).exists() else film / a.edit).resolve() if a.edit else film / "05_kurgu" / "edit.json"
@@ -627,9 +654,9 @@ def main():
         else:
             klasor = film / "05_kurgu" / "rough"
             klasor.mkdir(parents=True, exist_ok=True)
-            cikti = surum_no(klasor, f"{film.name}_{'rough' if a.surum == 'taslak' else 'master'}" + (f"_{etiket}" if etiket else ""), ".mp4")
+            cikti = surum_no(klasor, f"{film.name}_{'rough' if a.surum == 'taslak' else 'master'}" + (f"_{etiket}" if etiket else ""), uzanti)
         rough_render(cikti, fps, coz, olaylar, sesler, ed.get("klip_sesi_db", 0),
-                     yuksek=a.surum == "master", loudnorm=a.loudnorm)
+                     yuksek=a.surum == "master", loudnorm=a.loudnorm, codec=codec)
         print(f"MP4   : {cikti}")
         try:
             edit_rel = ed_yol.resolve().relative_to(film.resolve()).as_posix()

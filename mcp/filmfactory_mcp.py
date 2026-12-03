@@ -27,7 +27,9 @@ mcp = _MCPServer(
     instructions=(
         "FilmFactory Studio kontrol aracı. Tüm çağrılar yerel FilmFactory GUI sunucusu "
         f"({API_BASE}) ve sinema.py tek hattı üzerinden yürür. GPU yoğun çekim veya 4K master "
-        "başlatmadan önce mutlaka yönetmenden onay alın ve `filmfactory_saglik` ile RAM durumunu kontrol edin."
+        "başlatmadan önce mutlaka yönetmenden onay alın ve `filmfactory_saglik` ile RAM durumunu kontrol edin. "
+        "Onay yönetmenindir, akışı kilitlemez: yalnız sert kapılar işi durdurur, diğer eksik onaylar uyarıdır. "
+        "Ajan onay yazmaz, not uydurmaz, `--kapi-atla` kullanmaz; `h3_lisans_kabul` asla otomatik geçmez."
     ),
 )
 

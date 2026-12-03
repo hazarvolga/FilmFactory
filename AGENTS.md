@@ -33,7 +33,7 @@ Bu depodaki tum film, fragman, kisa film ve sinematik AI video uretimleri **isti
 
 ## 5. Hikaye Hatti, Onay ve Model Kurallari (tum arayuzlerde gecerli)
 - **Zincir:** anlatim (`00_brief/anlatim.md`) -> sinopsis -> senaryo sahneleri -> baglanti denetimi -> plan ve ses taslagi. Yalnizca `sinema.py hikaye ...` ile yazilir; ayrinti `skills/sinema-studyo/references/hikaye-akisi.md`.
-- **Onay yonetmenindir:** `hikaye onayla ... --not "<yonetmenin sozleri>"` ajan tarafindan uydurulmaz, kullanici soylemeden calistirilmaz. Ust halka degisince alttaki "bayat" olur; var olan metin yalniz `--yeniden` ile ezilir.
+- **Onay yönetmenindir, akışı kilitlemez.** Yalnız sert kapılar (bellek, H3 bölge ve lisans, kontrol gerekli keyframe, kilit keyframe, teslim) işi durdurur. Diğer eksik ya da bayat onaylar uyarıdır; yönetmen kararını sonucu görerek sonra verebilir. Ekrandan verilen onayda not isteğe bağlıdır. Ajan onay yazmaz, not uydurmaz, `--kapi-atla` kullanmaz; `h3_lisans_kabul` asla otomatik geçmez. Ust halka degisince alttaki "bayat" olur; var olan metin yalniz `--yeniden` ile ezilir.
 - **Kimlikle sinirli:** sahnelerde mekan, saat, karakter ve nesne yalniz `continuity.json` kimligidir; kayitsiz oge `yeni_oneriler`e gider (iki ayri gemi iki ayri nesne kaydidir). Her uretimden once/sonra `hikaye baglanti --json` ile denetle.
 - **Gorsel referanslar:** `gorsel karakter|mekan|nesne|isik|revize|kare-al|foto-ekle|nesne-plan|onayla`; gercek yerler icin kullanicinin fotografi (`foto-ekle`, `revize --foto`), yeniden ureterek icat edilmez.
 - **Model secimi:** `sinema.py ayar modeller` (listele) ve `--sec rol=deger` (yaz); secim bos ise ilk hazir model.

@@ -293,3 +293,58 @@ def test_cekim_plan_blendi_varsa_bos_sahne_yerine_onu_cizer(tmp_path):
         mp.undo()
     cmd, sahne = gorulen[0]
     assert sahne == str(blend) and str(blend) in cmd
+
+
+def _sahte_render(cmd, job):
+    kare_dizin = Path(job["frames_dir"])
+    kare_dizin.mkdir(parents=True, exist_ok=True)
+    for i in range(1, job["frame_count"] + 1):
+        (kare_dizin / f"frame_{i:05d}.png").write_bytes(b"\x89PNG")
+    return 0, "", ""
+
+
+def _motoru_yaz(film, motor):
+    yol = film / "03_previz" / "shotlist.json"
+    veri = json.loads(yol.read_text(encoding="utf-8"))
+    veri["shots"][0]["engine"] = motor
+    yol.write_text(json.dumps(veri), encoding="utf-8")
+
+
+def test_h3_plani_icin_blender_render_onizlemedir_gecti_damgasi_almaz(tmp_path, monkeypatch):
+    """Kok neden: blockout render'i her zaman kapi=GECTI yaziliyordu; h3 plani icin bu gercek cekim degildir."""
+    film = _film(tmp_path)
+    _motoru_yaz(film, "h3")
+    monkeypatch.setattr(bko, "_kareleri_paketle", lambda d, h, fps: Path(h).write_bytes(b"mp4"))
+    bko.cekim(film, "sc01_sh01", onay=True, calistir=_sahte_render, blender="/x/Blender", genislik=320, yukseklik=180)
+    son = list(csv.DictReader((film / "04_cekim" / "take-log.csv").open(encoding="utf-8")))[-1]
+    assert son["kapi"] == "ONIZLEME"
+    assert "onizleme" in son["not"]
+
+
+def test_blender_plani_icin_blender_render_gercek_cekimdir_gecti(tmp_path, monkeypatch):
+    film = _film(tmp_path)
+    _motoru_yaz(film, "blender")
+    monkeypatch.setattr(bko, "_kareleri_paketle", lambda d, h, fps: Path(h).write_bytes(b"mp4"))
+    bko.cekim(film, "sc01_sh01", onay=True, calistir=_sahte_render, blender="/x/Blender", genislik=320, yukseklik=180)
+    son = list(csv.DictReader((film / "04_cekim" / "take-log.csv").open(encoding="utf-8")))[-1]
+    assert son["kapi"] == "GECTI"
+
+
+def test_oto_onizleme_satirlarini_take_saymaz(tmp_path):
+    import oto
+    film = tmp_path / "f"
+    (film / "04_cekim").mkdir(parents=True)
+    (film / "04_cekim" / "take-log.csv").write_text(
+        "zaman,shot,take,katman,kapi\n"
+        "t,sc01_sh01,sc01_sh01__blender__1,blender,ONIZLEME\n"
+        "t,sc01_sh02,sc01_sh02__kod__1,kod,GECTI\n", encoding="utf-8")
+    assert [r["shot"] for r in oto._take_log_satirlari(film)] == ["sc01_sh02"]
+
+
+def test_ortak_take_log_onizleme_satirlarini_saymaz(tmp_path):
+    import _ortak
+    film = tmp_path / "f"
+    (film / "04_cekim").mkdir(parents=True)
+    (film / "04_cekim" / "take-log.csv").write_text(
+        "zaman,shot,take,katman,kapi\nt,s1,s1__blender__1,blender,ONIZLEME\nt,s1,s1__taslak__1,taslak,GECTI\n", encoding="utf-8")
+    assert [r["take"] for r in _ortak.take_log(film)] == ["s1__taslak__1"]

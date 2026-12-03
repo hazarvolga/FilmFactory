@@ -129,11 +129,25 @@ def test_tahta_yeniden_uretilince_onay_bayatlar(tmp_path):
     assert "bayat" in _kapi.storyboard_sorunu(film)
 
 
-def test_denetimsiz_keyframe_varken_storyboard_onayi_verilmez(tmp_path):
+def test_denetimsiz_keyframe_storyboard_onayini_engellemez_uyarir(tmp_path, capsys):
     film = _film(tmp_path)
     _tahta(film)
     _shotlist(film, "a.png")
-    assert "sc01_sh01" in onay.ver_storyboard(film, "evet")
+    assert onay.ver_storyboard(film, "evet") == ""
+    err = capsys.readouterr().err
+    assert "sc01_sh01" in err and "engel degil" in err
+    assert _kapi.storyboard_sorunu(film) == ""
+
+
+def test_kontrol_gerekli_kare_storyboard_onayini_reddeder(tmp_path):
+    film = _film(tmp_path)
+    _tahta(film)
+    _shotlist(film, "a.png")
+    yol = film / "03_previz" / "shotlist.json"
+    veri = _ortak.json_oku(yol)
+    veri["shots"][0]["keyframe_kontrol"] = "gerekli"
+    _ortak.json_yaz(yol, veri)
+    assert "kontrol gerekli" in onay.ver_storyboard(film, "evet") and "sc01_sh01" in onay.ver_storyboard(film, "evet")
     assert _kapi.storyboard_sorunu(film)
 
 
@@ -242,6 +256,18 @@ def test_rights_rapordan_yeniyse_teslim_kapali(tmp_path):
     assert any("eski" in s for s in _kapi.teslim_sorunlari(film))
 
 
+def test_prores_mov_teslim_rec709_kapisina_girer(tmp_path, monkeypatch):
+    film = _film(tmp_path)
+    _teslim_hazir(film)
+    (film / "08_teslim" / "masters").mkdir(parents=True, exist_ok=True)
+    (film / "08_teslim" / "masters" / "x_4k_ai_prores_LOOK0.mov").write_bytes(b"x")
+    goren = []
+    monkeypatch.setattr(_kapi, "video_akisi", lambda m: goren.append(m.name) or dict(REC709, color_range="pc"))
+    sorunlar = _kapi.teslim_sorunlari(film)
+    assert goren == ["x_4k_ai_prores_LOOK0.mov"]
+    assert any("x_4k_ai_prores_LOOK0.mov Rec.709 degil" in s for s in sorunlar)
+
+
 def test_acik_inceleme_notu_teslimi_kapatir(tmp_path):
     film = _film(tmp_path)
     _teslim_hazir(film)
@@ -280,17 +306,17 @@ def test_eski_hat_filminde_bes_satir_kurali_surer(tmp_path):
 # ---------------------------------------------------------------- kapi uygulama
 def test_yeni_hatta_sorun_cikis_3_ile_durdurur(tmp_path):
     with pytest.raises(SystemExit) as e:
-        _kapi.uygula(_film(tmp_path), "STORYBOARD", "onay yok")
+        _kapi.uygula(_film(tmp_path), "TESLIM", "onay yok")
     assert e.value.code == 3
 
 
 def test_eski_hat_filminde_sorun_yalniz_uyarir(tmp_path, capsys):
-    _kapi.uygula(_film(tmp_path, surum=None), "STORYBOARD", "onay yok")
+    _kapi.uygula(_film(tmp_path, surum=None), "TESLIM", "onay yok")
     assert "engellenmedi" in capsys.readouterr().err
 
 
 def test_dry_run_engellemez(tmp_path):
-    _kapi.uygula(_film(tmp_path), "STORYBOARD", "onay yok", dry_run=True)
+    _kapi.uygula(_film(tmp_path), "TESLIM", "onay yok", dry_run=True)
 
 
 def test_sorun_yoksa_sessiz_gecer(tmp_path, capsys):
@@ -300,9 +326,9 @@ def test_sorun_yoksa_sessiz_gecer(tmp_path, capsys):
 
 def test_gerekceli_atlama_gecer_ve_kayda_yazilir(tmp_path):
     film = _film(tmp_path)
-    _kapi.uygula(film, "STORYBOARD", "onay yok", atla="yonetmen: tahtayi atla dedi", komut="cekim")
+    _kapi.uygula(film, "TESLIM", "onay yok", atla="yonetmen: tahtayi atla dedi", komut="cekim")
     kayit = _kapi.onay_oku(film)["atlamalar"]
-    assert kayit[0]["kapi"] == "STORYBOARD" and "atla dedi" in kayit[0]["gerekce"]
+    assert kayit[0]["kapi"] == "TESLIM" and "atla dedi" in kayit[0]["gerekce"]
 
 
 # ---------------------------------------------------------------- A8/A9 durum
@@ -358,8 +384,8 @@ def test_durum_ozeti_kapilari_ve_gramer_uyarilarini_tasir(tmp_path):
     _skor(film)
     ozet = onay.durum_ozeti(film)
     assert ozet["zorunlu"] is True and ozet["keyframe"] == {"sc01_sh01": "eksik"}
-    assert {k["ad"] for k in ozet["kapilar"]} == {"keyframe", "storyboard", "tema A"}
-    assert all(k["sorun"] for k in ozet["kapilar"]) and isinstance(ozet["gramer"], list)
+    assert {k["ad"] for k in ozet["kapilar"]} == {"keyframe kontrol", "keyframe", "storyboard", "tema A"}
+    assert all(k["sorun"] for k in ozet["kapilar"] if k["ad"] != "keyframe kontrol") and isinstance(ozet["gramer"], list)
 
 
 def test_keyframe_onayi_geri_alinir(tmp_path):
@@ -473,11 +499,14 @@ def test_duragan_planda_bitis_karesi_aranmaz(tmp_path):
     assert _kapi.bitis_karesi_sorunu(film) == ""
 
 
-def test_niyet_onaysizken_storyboard_onaylanmaz(tmp_path):
+def test_niyet_onaysizken_storyboard_onayi_uyarir_ama_kaydeder(tmp_path, capsys):
     film = _film26(tmp_path, shots=["a"])
     _tahta(film)
     _kartla(film, "a", DARBE)
-    assert "niyet" in onay.ver_storyboard(film, "evet")
+    assert onay.ver_storyboard(film, "evet") == ""
+    err = capsys.readouterr().err
+    assert "niyet" in err and "engel degil" in err
+    assert _kapi.storyboard_sorunu(film) == ""
 
 
 def test_eski_filmde_storyboard_onayi_niyete_bakmaz(tmp_path):
@@ -495,14 +524,14 @@ def test_niyet_alani_olmayan_eski_shotlist_hata_vermez(tmp_path):
     assert _kapi.niyet_durumlari(_film_y(tmp_path, surum=None)) == {}
 
 
-def test_2_5_filminde_niyet_sorunu_uyarir_2_6_filminde_durdurur(tmp_path, capsys):
+def test_2_5_filminde_niyet_sorunu_uyarir_2_6_filminde_de_uyarir(tmp_path, capsys):
     eski = _film_y(tmp_path / "e", shots=["a"], surum="2.5.1")
     yeni = _film26(tmp_path / "y", shots=["a"])
     _kapi.uygula(eski, "NIYET", "sorun", False, None, "cekim", en_az=_kapi.NIYET_SURUM)
     assert "engellenmedi" in capsys.readouterr().err
-    with pytest.raises(SystemExit) as e:
-        _kapi.uygula(yeni, "NIYET", "sorun", False, None, "cekim", en_az=_kapi.NIYET_SURUM)
-    assert e.value.code == 3
+    _kapi.uygula(yeni, "NIYET", "sorun", False, None, "cekim", en_az=_kapi.NIYET_SURUM)
+    err = capsys.readouterr().err
+    assert "NIYET KAPISI: sorun." in err and "engel degil" in err
 
 
 def test_niyet_onayi_geri_alinir(tmp_path):
@@ -624,10 +653,11 @@ def _kurgu_kos(film, env):
                           capture_output=True, text=True, env=env)
 
 
-def test_kurgu_cikar_asil_ani_kesen_kurguyu_reddeder_genisleyince_gecer(tmp_path):
+def test_kurgu_cikar_asil_ani_kesen_kurguyu_uyarir_genisleyince_uyarisiz_gecer(tmp_path):
     film, env = _kurgu_filmi(tmp_path, cikis=40)
     r = _kurgu_kos(film, env)
-    assert r.returncode == 3 and "KESILEMEZ AN" in r.stderr
+    assert r.returncode == 0, r.stderr
+    assert "KESILEMEZ AN" in r.stderr and "engel degil" in r.stderr
     (film / "05_kurgu" / "edit.json").write_text(json.dumps(
         {"fps": 24, "klipler": [{"shot": "a", "take": "04_cekim/takes/t1.mp4", "giris": 0, "cikis": 96}],
          "ses": []}), encoding="utf-8")

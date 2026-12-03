@@ -29,7 +29,7 @@
 # Izin verilen klasorlerin icinde de hariç tutulanlar
 /docs/google-ai-ultra-plani.md
 /skills/*.zip
-node_modules/
+node_modules
 dist/
 __pycache__/
 *.pyc

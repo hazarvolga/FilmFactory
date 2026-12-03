@@ -298,7 +298,11 @@ export interface AudioData {
   sound: { items: Record<string, unknown>[] };
   sfx_items: SfxItem[];
   timeline: SoundTimeline;
-  mix_plan: { sure?: number; katmanlar?: { bus: string; file: string; at: number; gain_db?: number }[] };
+  mix_plan: {
+    sure?: number;
+    katmanlar?: { bus: string; file: string; at: number; gain_db?: number }[];
+    bus_durum?: Record<string, { gain_db?: number; mute?: boolean; solo?: boolean }>;
+  };
   mix_renders: { name: string; rel_path: string }[];
   latest_mix_rel: string | null;
   stems: { name: string; rel_path: string }[];

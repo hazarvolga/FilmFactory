@@ -3,7 +3,6 @@ import { apiFetch, mediaUrl } from '../api';
 import type { DailiesData } from '../types';
 import { TakeSplitTools } from './actions/TakeSplitTools';
 import { RecoveryPanel } from './RecoveryPanel';
-import { Select } from './ui/Select';
 import { YuklemeSeridi } from './YuklemeSeridi';
 import { ViewTitle } from './ViewTitle';
 
@@ -13,6 +12,13 @@ interface Props {
   aspect?: string;
   notify: (msg: string) => void;
 }
+
+const HARICI_KAYNAKLAR = [
+  { deger: 'higgsfield', ad: 'Higgsfield' },
+  { deger: 'flow', ad: 'Google Flow' },
+  { deger: 'kling', ad: 'Kling' },
+  { deger: 'harici', ad: 'Harici .mp4' },
+] as const;
 
 export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
   const [data, setData] = useState<DailiesData | null>(null);
@@ -196,31 +202,34 @@ export function DailiesView({ slug, refreshTick = 0, aspect, notify }: Props) {
         <div className="actions-row" style={{ flexWrap: 'wrap' }}>
           {allGroups.length > 0 && (
             <>
-              <Select
-                className="input-field"
-                style={{ width: 'auto', minWidth: 120, padding: '4px 8px', fontSize: 12 }}
-                value={selectedUploadShot}
-                onChange={(v) => setUploadShot(v)}
-                aria-label="Harici take planı"
-              >
+              <div className="secenek yan" role="radiogroup" aria-label="Harici take planı">
                 {allGroups.map((g) => (
-                  <option key={g.shot_id} value={g.shot_id}>
-                    {g.shot_id}
-                  </option>
+                  <button
+                    key={g.shot_id}
+                    type="button"
+                    className="pick"
+                    role="radio"
+                    aria-checked={selectedUploadShot === g.shot_id}
+                    onClick={() => setUploadShot(g.shot_id)}
+                  >
+                    <div className="cap"><div className="name mono">{g.shot_id}</div></div>
+                  </button>
                 ))}
-              </Select>
-              <Select
-                className="input-field"
-                style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
-                value={uploadSource}
-                onChange={(v) => setUploadSource(v)}
-                aria-label="Harici kaynak"
-              >
-                <option value="higgsfield">Higgsfield</option>
-                <option value="flow">Google Flow</option>
-                <option value="kling">Kling</option>
-                <option value="harici">Harici .mp4</option>
-              </Select>
+              </div>
+              <div className="secenek yan" role="radiogroup" aria-label="Harici kaynak">
+                {HARICI_KAYNAKLAR.map((k) => (
+                  <button
+                    key={k.deger}
+                    type="button"
+                    className="pick"
+                    role="radio"
+                    aria-checked={uploadSource === k.deger}
+                    onClick={() => setUploadSource(k.deger)}
+                  >
+                    <div className="cap"><div className="name">{k.ad}</div></div>
+                  </button>
+                ))}
+              </div>
               <label
                 className="btn btn-sm"
                 style={{ cursor: busy ? 'not-allowed' : 'pointer' }}

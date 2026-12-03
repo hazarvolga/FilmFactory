@@ -217,3 +217,19 @@ describe('BriefView gomulu kipi', () => {
     expect(screen.getByRole('heading', { name: 'Görsel dünya' })).toBeInTheDocument();
   });
 });
+
+describe('Bölge ve lisans sekmesi', () => {
+  it('gösterim bölgesi bu sekmede yazılır ve kaydedilir (başka sekmeye gitmek gerekmez)', async () => {
+    const f = stub();
+    render(<BriefView {...ortak} mode="brief" gomulu acilis={{ alt: 'lisans', n: 1 }} />);
+    const kutu = await screen.findByLabelText(/Gösterim bölgesi/);
+    await waitFor(() => expect((kutu as HTMLInputElement).value).toBe('TR'));
+    await userEvent.clear(kutu);
+    await userEvent.type(kutu, 'tr, de');
+    await userEvent.click(screen.getByTestId('gomulu-kaydet'));
+    await waitFor(() => {
+      const put = f.mock.calls.find((c) => String(c[0]).endsWith('/brief') && c[1]?.method === 'PUT');
+      expect(JSON.parse(String(put?.[1]?.body)).territory).toEqual(['TR', 'DE']);
+    });
+  });
+});

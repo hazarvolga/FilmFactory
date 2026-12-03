@@ -125,8 +125,8 @@ def test_otomatik_kaynak_h3_lisans_ve_kapi_atla_icin_gecersiz(tmp_path):
     # onay.py sadece keyframe|niyet|storyboard|tema kabul eder, h3_lisans_kabul'a dokunamaz
     sl_before = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
     assert sl_before.get("h3_lisans_kabul") is None
-    # _kapi.uygula atla olmadan yine cikis 3 ile engeller
+    # _kapi.uygula sert kapida (TESLIM) atla olmadan yine cikis 3 ile engeller
     with pytest.raises(SystemExit) as exc:
-        _kapi.uygula(film, "STORYBOARD", "onay yok", dry_run=False, atla=None)
+        _kapi.uygula(film, "TESLIM", "onay yok", dry_run=False, atla=None)
     assert exc.value.code == 3
     assert _kapi.onay_oku(film)["atlamalar"] == []

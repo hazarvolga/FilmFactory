@@ -332,7 +332,7 @@ def test_durak3_master_qc_and_lisans_warning(tmp_path):
     rc, rapor = oto.baslat(film, durak=3, dry_run=False, calistir=fake_run, boyut="1920x1080")
     assert rc == 2
     assert rapor["durum"] == "hata"
-    assert len(rapor["uyarilar"]) == 1
+    assert len([u for u in rapor["uyarilar"] if not u.startswith("[omurga:")]) == 1  # eski film: omurga yalniz uyarir (A3)
     assert any((film / "08_teslim" / "masters").glob("oto-deneme_1080p_*_LOOK0.mp4"))
     assert (film / "08_teslim" / "LICENSE_REPORT.md").exists()
 

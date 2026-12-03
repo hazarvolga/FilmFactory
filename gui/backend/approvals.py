@@ -3,6 +3,8 @@
 The skill owns the record: every read and write goes through `sinema.py onay`, so the GUI and
 the command line can never disagree about what the director approved. Films started before
 sinema-studyo 2.4.0 (`zorunlu` false) keep the old GUI-only tick store and are never blocked.
+Only the hard gates (`_kapi_kademe.SERT_KAPILAR`) close the flow; other missing or stale approvals are
+warnings, and the on-screen approval note is optional.
 """
 
 from __future__ import annotations
@@ -12,12 +14,15 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from . import brief_draft  # noqa: F401  (puts the skill scripts on sys.path)
 from .editors import update_shot_gate
 from .guards import film_arg, get_project_dir
 from .runner import runner
 
+import _kapi_kademe  # skill module (on sys.path via brief_draft; editors imports it)  # isort: skip
+
 GATE_KEYS = ("bakis_yonu", "anatomi", "fizik")
-SHOOT_GATES = ("brief", "keyframe", "storyboard")
+SHOOT_GATES = ("keyframe kontrol",)
 
 
 def skill_error(out: str, err: str) -> str:
@@ -67,13 +72,14 @@ async def read_approvals(slug: str) -> dict[str, Any]:
         data = json.loads(out.strip().splitlines()[-1])
     except (ValueError, IndexError) as exc:
         raise HTTPException(status_code=502, detail="Onay durumu cozumlenemedi.") from exc
-    gates = [{"ad": "brief", "sorun": data.get("brief", "")}, *data.get("kapilar", [])]
+    gates = [{"ad": "brief", "sorun": data.get("brief", ""), "kademe": _kapi_kademe.kademe("brief")}, *data.get("kapilar", [])]
     open_issues = [g for g in gates if g["sorun"]]
+    closed = [g for g in open_issues if g.get("kademe", _kapi_kademe.kademe(g["ad"])) == "sert"] if data.get("zorunlu") else []
     return {
         **data,
         "kapilar": gates,
-        "closed_gates": open_issues if data.get("zorunlu") else [],
-        "warnings": [] if data.get("zorunlu") else open_issues,
+        "closed_gates": closed,
+        "warnings": [g for g in open_issues if g not in closed],
         "kaynak": _approval_sources(slug),
     }
 
@@ -124,11 +130,17 @@ async def set_keyframe_gate(slug: str, shot_id: str, gates: dict[str, bool]) -> 
             raise HTTPException(status_code=409, detail=skill_error(out, err))
 
 
+EKRAN_ONAY_NOTU = "Ekrandan onaylandı"
+
+
+def ekran_notu(note: str | None) -> str:
+    """Ekrandaki tiklama yonetmenin onayidir; soz yazmadiysa kayda varsayilan not girer (CLI ve MCP yolu not ister)."""
+    return (note or "").strip() or EKRAN_ONAY_NOTU
+
+
 async def approve(slug: str, gate: str, note: str, tema: str | None = None) -> dict[str, Any]:
-    """Records the director's storyboard or theme approval in their own words."""
-    if not note.strip():
-        raise HTTPException(status_code=422, detail="Onay yonetmenin sozuyle verilir: not alani bos olamaz.")
-    args = ["ver", film_arg(slug), "--kapi", gate, "--not", note.strip()]
+    """Records the director's approval given from the screen; an empty note becomes the default screen note."""
+    args = ["ver", film_arg(slug), "--kapi", gate, f"--not={ekran_notu(note)}"]  # "=": "-" ile baslayan soz secenek sanilmaz
     if gate == "tema":
         args += ["--tema", tema or "A"]
     code, out, err = await _onay(args)

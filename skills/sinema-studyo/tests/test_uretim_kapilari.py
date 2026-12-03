@@ -145,21 +145,21 @@ def _tam_hazir_film(tmp_path: Path) -> Path:
     return film
 
 
-def test_bos_film_tum_kapilar_bloklu(tmp_path):
+def test_bos_film_tum_kapilar_uyarili_engel_yok(tmp_path):
     film = tmp_path / "bos-film"
     film.mkdir()
     rapor = _uretim_kapilari.dort_kapi_raporu(film)
 
-    assert rapor["hazir"] is False
-    assert rapor["durum"] == "blok"
+    assert rapor["hazir"] is True
+    assert rapor["durum"] == "uyari"
     for kapi in ("script_gate", "look_gate", "production_gate", "editorial_gate"):
         assert kapi in rapor
         assert rapor[kapi]["durum"] in _uretim_kapilari.GECERLI_DURUMLAR
         assert len(rapor[kapi]["maddeler"]) >= 3
-    assert rapor["script_gate"]["durum"] == "blok"
-    assert rapor["look_gate"]["durum"] == "blok"
-    assert rapor["production_gate"]["durum"] == "blok"
-    assert rapor["editorial_gate"]["durum"] == "blok"
+    assert rapor["script_gate"]["durum"] == "uyari"
+    assert rapor["look_gate"]["durum"] == "uyari"
+    assert rapor["production_gate"]["durum"] == "uyari"
+    assert rapor["editorial_gate"]["durum"] == "uyari"
 
 
 def test_tam_hazir_film_dort_kapi_ok(tmp_path):
@@ -187,14 +187,14 @@ def test_yasakli_bolge_production_gate_bloklar(tmp_path):
     assert rapor["hazir"] is False
 
 
-def test_eksik_keyframe_goz_denetimi_look_gate_bloklar(tmp_path):
+def test_bayat_keyframe_goz_kaydi_look_gate_uyarir_engellemez(tmp_path):
     film = _tam_hazir_film(tmp_path)
     # Keyframe degissin -> onay bayatlasin
     (film / "03_previz" / "keyframes" / "sc01_sh01.png").write_bytes(b"\x89PNG\r\n\x1a\ndegisti")
 
     rapor = _uretim_kapilari.dort_kapi_raporu(film)
-    assert rapor["look_gate"]["durum"] == "blok"
-    assert rapor["hazir"] is False
+    assert rapor["look_gate"]["durum"] == "uyari"
+    assert rapor["hazir"] is True
 
 
 def test_uyari_durumunda_hazir_true_tam_hazir_false(tmp_path):
