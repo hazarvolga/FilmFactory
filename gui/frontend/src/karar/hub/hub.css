@@ -113,3 +113,10 @@
 .hub-kuyruk-tablo { width: 100%; border-collapse: collapse; font-size: 12px; }
 .hub-kuyruk-tablo th { text-align: left; opacity: 0.6; font-weight: 500; padding: 4px 6px; }
 .hub-kuyruk-tablo td { padding: 4px 6px; border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08)); }
+
+/* Dailies HUB */
+.hub-dailies-video { width: 100%; max-height: 46vh; border-radius: 6px; background: #000; display: block; }
+.hub-dailies-karsilastir { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hub-dailies-serit { display: flex; gap: 8px; flex-wrap: wrap; }
+.hub-dailies-take { display: flex; flex-direction: column; gap: 4px; align-items: center; padding: 4px; border: 1px solid transparent; border-radius: 6px; background: rgba(255, 255, 255, 0.03); color: inherit; cursor: pointer; font-size: 12px; }
+.hub-dailies-take.on { border-color: var(--accent, #e8a13a); }
