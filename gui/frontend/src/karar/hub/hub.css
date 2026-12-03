@@ -108,3 +108,8 @@
 .hub-sb-dl dd { margin: 0; }
 .hub-sb-alt { margin: 12px 0 4px; font-size: 13px; opacity: 0.8; }
 .hub-sb-eylem { opacity: 0.7; font-size: 12px; }
+
+/* Çekim HUB */
+.hub-kuyruk-tablo { width: 100%; border-collapse: collapse; font-size: 12px; }
+.hub-kuyruk-tablo th { text-align: left; opacity: 0.6; font-weight: 500; padding: 4px 6px; }
+.hub-kuyruk-tablo td { padding: 4px 6px; border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08)); }
