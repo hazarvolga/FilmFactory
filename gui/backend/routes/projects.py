@@ -33,19 +33,22 @@ from .story import save_story_text
 router = APIRouter(tags=["projects"])
 
 RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
-# Ayni kokenden belge olarak acilirsa betik calistirabilen tipler: indirme olarak verilir.
-INLINE_UNSAFE_TYPES = frozenset({"text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml"})
+# Ayni kokenden satir ici gosterilebilecek turler (izin listesi). Gerisi indirme olarak verilir.
+INLINE_SAFE_PREFIXES = ("image/", "audio/", "video/")
+SVG_TYPE = "image/svg+xml"  # <img> icin turu korunur (kat plani), dogrudan acilinca indirilir
 
 
 def _media_type_and_headers(path: Path) -> tuple[str, dict[str, str]]:
-    """Medya tipi ve guvenlik basliklari: her yanitta nosniff; HTML/SVG/XML ek olarak indirme."""
+    """Medya tipi ve guvenlik basliklari: her yanitta nosniff + CSP sandbox; izin listesi disi tur indirme olur."""
     mime, _ = mimetypes.guess_type(str(path))
     media_type = mime or "application/octet-stream"
-    headers = {"Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff"}
-    if media_type in INLINE_UNSAFE_TYPES:
-        ascii_name = re.sub(r'[^A-Za-z0-9._-]', "_", path.name)
+    headers = {"Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
+    inline = media_type.startswith(INLINE_SAFE_PREFIXES) and media_type != SVG_TYPE
+    if not inline:
+        ascii_name = re.sub(r"[^A-Za-z0-9._-]", "_", path.name)
         headers["Content-Disposition"] = f"attachment; filename=\"{ascii_name}\"; filename*=utf-8''{quote(path.name)}"
-        media_type = "application/octet-stream"
+        if media_type != SVG_TYPE:
+            media_type = "application/octet-stream"
     return media_type, headers
 
 
