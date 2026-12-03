@@ -4,6 +4,7 @@ import { taslakUygula } from './briefTaslak';
 import { CalismaMesaji, CalismaSekmeleri } from '../CalismaBilesenleri';
 import { SenaryoPaneli } from './SenaryoPaneli';
 import { HikayeUst } from '../../components/brief/HikayeUst';
+import { PlanIceAktar } from '../../components/story/PlanIceAktar';
 import { EskiUyum } from '../eskiUyum';
 import { SekanslarPaneli } from './SekanslarPaneli';
 import { sekanslaraAyir } from '../../pages/AkisSayfa/sekanslar';
@@ -483,17 +484,43 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
         </div>
   );
 
+  const halkaNotu = (
+    <p className="kucuk muted">Her halka bir öncekine bağlı: sinopsis → senaryo → bağlantılar. Üst değişirse alttakiler &quot;bayat&quot; olur.</p>
+  );
   const sinopsisPaneli = dogrudan ? (
     <div className="card calisma-form">
       <p>Bu anlatım doğrudan plan ve sahnelere aktarılıyor.</p>
+      <EskiUyum>
+        <PlanIceAktar slug={slug} notify={setBildirim} disabled={!anlatim.trim() || mesgul !== null}
+          aktarildi={(story.senaryo?.sahne ?? 0) > 0}
+          beforeRun={async () => {
+            if (!anlatimKirli) return;
+            await anlatimKaydet(slug, anlatim);
+            setKayitliAnlatim(anlatim);
+          }}
+          onWritten={() => { void yukle(); onDegisti?.(); }} />
+      </EskiUyum>
+      <div className="alt-kutu row">
+        <span className="muted" style={{ flex: 1 }}>
+          İsterseniz metninizden kısa bir özet de üretilebilir. Bu yalnız türetilmiş bir özettir; plan ve sahneler metninizden gelir.
+        </span>
+        <button type="button" className="btn small" disabled={!anlatim.trim() || kirli || mesgul !== null}
+          onClick={() => void sinopsisUret(false)}>
+          {mesgul === 'sinopsis-uret' ? 'Üretiliyor...' : 'İsterseniz kısa özet üret'}
+        </button>
+      </div>
       <div><button className="btn main" type="button" onClick={() => setSekme('senaryo')}>Sahneler ve Senaryo’ya geç</button></div>
+      {halkaNotu}
     </div>
   ) : (
         <div className="card calisma-form">
           <div className="panel-baslik">
             <strong>Sinopsis metni</strong>
-            <span className={`rozet${sinRozet.sinif ? ` ${sinRozet.sinif}` : ''}`}>
-              {sinRozet.metin}
+            <span className="row">
+              {sinopsisDurum === 'onayli' && story.sinopsis?.onay?.kaynak === 'otomatik' && <span className="chip">Otomatik Onay</span>}
+              <span className={`rozet${sinRozet.sinif ? ` ${sinRozet.sinif}` : ''}`}>
+                {sinRozet.metin}
+              </span>
             </span>
           </div>
 
@@ -503,6 +530,14 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
             </div>
           )}
 
+          {sinopsisDurum === 'yok' && mesgul !== 'sinopsis-uret' && (
+            <p className="kucuk muted">
+              Anlatımınızdan 150-300 kelimelik bir sinopsis yazılır. Yalnız anlatımda olanlardan; yeni olay uydurmaz. Siz düzenleyip onaylarsınız.
+            </p>
+          )}
+          {mesgul === 'sinopsis-uret' && (
+            <p className="kucuk muted" role="status">Sinopsis yazılıyor… yerel model çalışıyor, birkaç on saniye sürebilir.</p>
+          )}
           <label className="alan-etiket" htmlFor="hikaye-sinopsis-metin">
             Sinopsis metni
           </label>
@@ -558,12 +593,16 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
               >
                 {mesgul === 'sinopsis-onayla' ? 'Onaylanıyor...' : 'Sinopsisi onayla'}
               </button>
+              {!sinopsisOnayNotu.trim() && (
+                <span className="kucuk muted">Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.</span>
+              )}
             </div>
           )}
 
           {sinopsisDurum === 'onayli' && story?.sinopsis?.onay?.not && (
             <p className="kucuk ok">Onay notu: {story.sinopsis.onay.not}</p>
           )}
+          {halkaNotu}
         </div>
   );
 

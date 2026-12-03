@@ -205,8 +205,8 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 | # | Kart / alan | Eski bileşen | Durum |
 |---|---|---|---|
 | K2.1 | Anlatım: bağlam satırı, "Temel bilgiler değişti" uyarısı (Gözden geçir / Şimdilik yoksay), kayıt durumu satırı | `brief/HikayeUst`, `AnlatimKaydetSatiri` | VAR |
-| K2.2 | Sinopsis: plan listesi türünde "Plan ve sahneleri oluştur (özetlemeden)", üzerine yaz kutusu, yeniden aktar, atlanan satırlar | `story/PlanIceAktar` | EKSİK |
-| K2.3 | Sinopsis: "İsterseniz kısa özet üret", türetilmiş özet açılır bölümü, Otomatik Onay rozeti, onay notu ipucu, halka açıklaması | `StoryPanel` | EKSİK |
+| K2.2 | Sinopsis: plan listesi türünde "Plan ve sahneleri oluştur (özetlemeden)", üzerine yaz kutusu, yeniden aktar, atlanan satırlar | `story/PlanIceAktar` | VAR |
+| K2.3 | Sinopsis: "İsterseniz kısa özet üret", türetilmiş özet açılır bölümü, Otomatik Onay rozeti, onay notu ipucu, halka açıklaması | `StoryPanel` | VAR |
 | K2.4 | Sahne kartı: ses notu (ortam / müzik / efekt) | `story/ScenarioTab` | VAR (2d52d29) |
 | K2.5 | Sahne kartı: kayıtsız öğe çipleri (+ ad → sürekliliğe ekle), tür renkli varlık çipleri | `story/ScenarioTab` | VAR (2d52d29) |
 | K2.6 | Sahne kartı: plan hazırlık çipleri | `story/PlanHazirlik` | VAR (2d52d29) |
