@@ -408,6 +408,36 @@ export async function formatKaydet(slug: string, aspect: ProjectAspect): Promise
   return yanitOku(resp);
 }
 
+export interface OneriKaynagi { hash: string; zaman: string; tur?: string }
+export interface SenaryodanOneri {
+  fields: Record<string, string>;
+  dayanaklar?: Record<string, string>;
+  uyarilar?: string[];
+  kaynak?: OneriKaynagi | null;
+}
+
+/** Anlatımdan brief alanı taslağı (yerel model). Brief kaydedilmez; anlatım Hikâye ekranında zaten kayıtlı olduğundan yeniden yazılmaz. */
+export async function briefTaslakIste(slug: string, cumle: string): Promise<{ fields: Record<string, string> }> {
+  const resp = await fetch(`/api/projects/${encodeURIComponent(slug)}/brief/draft`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cumle, kaydet: false }),
+  });
+  return yanitOku(resp);
+}
+
+/** Senaryodan ton, kurgu, yasak vb. önerisi. Brief'e hiçbir şey yazılmaz; yalnız öneri izi (oneri_kaynak.json) kaydedilir. */
+export async function senaryodanOneriIste(slug: string): Promise<SenaryodanOneri> {
+  const resp = await fetch(`/api/projects/${encodeURIComponent(slug)}/brief/draft-from-script`, { method: 'POST' });
+  return yanitOku(resp);
+}
+
+/** GET /story'den yalnız öneri tazeliği için gereken iki alan. */
+export async function oneriTazeligiOku(slug: string): Promise<{ senaryo_hash?: string; oneri_kaynak?: OneriKaynagi | null }> {
+  const resp = await fetch(`/api/projects/${encodeURIComponent(slug)}/story`);
+  return yanitOku(resp);
+}
+
 export async function anlatimKaydet(
   slug: string,
   metin: string,

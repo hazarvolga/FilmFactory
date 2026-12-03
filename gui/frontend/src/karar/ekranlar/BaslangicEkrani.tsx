@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
-import { FIELDS, parseBrief, serializeBrief, type ProjectAspect } from '../../lib/brief';
-import { sosyalUygulamaMetni, TUR_SECENEKLERI } from '../../lib/briefTemel';
-import { briefKaydet, briefOku, formatKaydet, type BriefVerisi } from '../api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { parseBrief, serializeBrief, type ProjectAspect } from '../../lib/brief';
+import {
+  dramaturjiPaketi, ondalikTr, sosyalUygulamaMetni, tempoDurumu, TUR_SECENEKLERI, turSecimi,
+} from '../../lib/briefTemel';
+import {
+  briefKaydet, briefOku, briefTaslakIste, formatKaydet, oneriTazeligiOku, senaryodanOneriIste,
+  type BriefVerisi, type OneriKaynagi, type SenaryodanOneri,
+} from '../api';
 import { CalismaMesaji, CalismaSekmeleri } from '../CalismaBilesenleri';
+import { BriefAlani } from './BriefAlani';
+import { BriefOneriPenceresi } from './BriefOneriPenceresi';
+import { degerleriYaz, oneriPlani, taslakUygula, type OneriPlani } from './briefTaslak';
 
 export type BaslangicSekme = 'temel' | 'lisans';
 const TEMEL = [
@@ -15,6 +23,7 @@ const AYRINTILAR = [
   ['ses', 'Ses'], ['muzik', 'Müzik'], ['teslim', 'Teslim'],
 ] as const;
 const FORMATLAR = ['16:9', '21:9', '9:16'] as const;
+const MAX_ANLATIM = 30000;
 const bolgeleriCoz = (metin: string) =>
   Array.from(new Set(metin.toUpperCase().split(/[,;\s]+/).filter(Boolean)));
 
@@ -42,6 +51,18 @@ export function BaslangicEkrani({ slug, sekme, onSekme, onDegisti, onKirli, salt
   const [mesgul, setMesgul] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
   const [bildirim, setBildirim] = useState<string | null>(null);
+  const [taslaklar, setTaslaklar] = useState<ReadonlySet<string>>(new Set());
+  const [dayanaklar, setDayanaklar] = useState<Record<string, string>>({});
+  const [oneriUyari, setOneriUyari] = useState<string[]>([]);
+  const [taslakMesgul, setTaslakMesgul] = useState<'taslak' | 'oneri' | null>(null);
+  const [bekleyen, setBekleyen] = useState<{ plan: OneriPlani; yanit: SenaryodanOneri } | null>(null);
+  const [tazelik, setTazelik] = useState<{ hash?: string; kaynak?: OneriKaynagi | null }>({});
+  const [ayrintiAcik, setAyrintiAcik] = useState(false);
+  // Uzun model çağrısı sürerken yapılan düzenlemeler ezilmesin: sonuç en güncel metne uygulanır.
+  const mdRef = useRef(md);
+  mdRef.current = md;
+  const taslakRef = useRef(taslaklar);
+  taslakRef.current = taslaklar;
 
   const uygula = useCallback((gelen: BriefVerisi) => {
     setVeri(gelen);
@@ -49,6 +70,7 @@ export function BaslangicEkrani({ slug, sekme, onSekme, onDegisti, onKirli, salt
     setBolge(gelen.territory.join(', '));
     setLisans(gelen.h3_lisans_kabul);
     setFormat(gelen.aspect || '16:9');
+    setTaslaklar(new Set());
   }, []);
 
   const yukle = useCallback(async () => {
@@ -56,6 +78,9 @@ export function BaslangicEkrani({ slug, sekme, onSekme, onDegisti, onKirli, salt
     setHata(null);
     try {
       uygula(await briefOku(slug));
+      oneriTazeligiOku(slug)
+        .then((st) => setTazelik({ hash: st.senaryo_hash, kaynak: st.oneri_kaynak }))
+        .catch(() => setTazelik({}));
     } catch (err) {
       setHata(err instanceof Error ? err.message : 'Brief okunamadı.');
     } finally {
@@ -106,26 +131,113 @@ export function BaslangicEkrani({ slug, sekme, onSekme, onDegisti, onKirli, salt
     }
   };
 
+  const alanDegis = (key: string, etiket: string, deger: string) => {
+    setMd(alanYaz(md, key, etiket, deger));
+    if (taslaklar.has(key)) setTaslaklar(new Set([...taslaklar].filter((k) => k !== key)));
+  };
+
+  const taslakDoldur = async () => {
+    if (!veri?.anlatim.trim() || taslakMesgul) return;
+    setTaslakMesgul('taslak');
+    setHata(null);
+    setBildirim(null);
+    try {
+      const yanit = await briefTaslakIste(slug, veri.anlatim);
+      const sonuc = taslakUygula(mdRef.current, yanit.fields ?? {});
+      setMd(sonuc.md);
+      setTaslaklar(new Set([...taslakRef.current, ...sonuc.anahtarlar]));
+      if (sonuc.anahtarlar.length) setAyrintiAcik(true);
+      setBildirim(`${sonuc.anahtarlar.length} alan dolduruldu; dolu alanlara dokunulmadı.`);
+    } catch (err) {
+      setHata(err instanceof Error ? err.message : 'Taslak hazırlanamadı.');
+    } finally {
+      setTaslakMesgul(null);
+    }
+  };
+
+  const oneriUygula = (degerler: Record<string, string>, yanit: SenaryodanOneri) => {
+    const anahtarlar = Object.keys(degerler);
+    if (anahtarlar.length) {
+      setMd(degerleriYaz(mdRef.current, degerler));
+      setTaslaklar(new Set([...taslakRef.current, ...anahtarlar]));
+      setAyrintiAcik(true);
+    }
+    setDayanaklar(yanit.dayanaklar ?? {});
+    setOneriUyari(yanit.uyarilar ?? []);
+    if (yanit.kaynak) setTazelik((t) => ({ ...t, kaynak: yanit.kaynak }));
+    setBildirim(anahtarlar.length
+      ? `${anahtarlar.length} alan senaryodan önerildi. Kontrol edip "Brief'i kaydet" deyin.`
+      : 'Senaryodan yeni bir öneri çıkmadı; dolu alanlara dokunulmadı.');
+  };
+
+  const senaryodanOner = async () => {
+    if (taslakMesgul) return;
+    setTaslakMesgul('oneri');
+    setHata(null);
+    setBildirim(null);
+    try {
+      const yanit = await senaryodanOneriIste(slug);
+      const plan = oneriPlani(mdRef.current, yanit.fields ?? {}, taslakRef.current);
+      if (plan.cakismalar.length) setBekleyen({ plan, yanit });
+      else oneriUygula(plan.doldur, yanit);
+    } catch (err) {
+      setHata(err instanceof Error ? err.message : 'Senaryodan öneri hazırlanamadı.');
+    } finally {
+      setTaslakMesgul(null);
+    }
+  };
+
+  const bekleyeniKapat = (degistir: boolean) => {
+    if (!bekleyen) return;
+    const { plan, yanit } = bekleyen;
+    setBekleyen(null);
+    const ezilen = degistir ? Object.fromEntries(plan.cakismalar.map((c) => [c.anahtar, c.onerilen])) : {};
+    oneriUygula({ ...plan.doldur, ...ezilen }, yanit);
+  };
+
   const satirlar = parseBrief(md);
+  const ekSatirlar = satirlar.filter((r) => !r.key && r.label);
+  const degerOf = (key: string) => satirlar.find((r) => r.key === key)?.value ?? '';
+  const oneriBayat = Boolean(tazelik.kaynak && tazelik.hash && tazelik.kaynak.hash !== tazelik.hash);
+  const tempo = tempoDurumu(degerOf('sure'), degerOf('plan'));
   const alan = ([key, etiket]: readonly [string, string]) => {
-    const value = satirlar.find((r) => r.key === key)?.value ?? '';
-    const meta = FIELDS.find((f) => f.key === key);
-    return (
-      <label key={key} className={key === 'amac' ? 'brief-tam-satir' : undefined}>
-        <span className="alan-etiket">{etiket}</span>
-        {key === 'tur' ? (
-          <select className="giris" disabled={saltOkunur} value={value} onChange={(e) => setMd(alanYaz(md, key, etiket, e.target.value))}>
+    const value = degerOf(key);
+    if (key === 'tur') {
+      return (
+        <label key={key}>
+          <span className="alan-etiket">{etiket}</span>
+          <select className="giris" disabled={saltOkunur} value={value} onChange={(e) => alanDegis(key, etiket, e.target.value)}>
             <option value="">Tür seçin</option>
             {value && !TUR_SECENEKLERI.some((tur) => tur === value) && <option>{value}</option>}
             {TUR_SECENEKLERI.map((tur) => <option key={tur}>{tur}</option>)}
           </select>
-        ) : (
-          <input className="giris" value={value} readOnly={saltOkunur}
-            placeholder={meta?.placeholder} onChange={(e) => setMd(alanYaz(md, key, etiket, e.target.value))} />
-        )}
-      </label>
+        </label>
+      );
+    }
+    return (
+      <BriefAlani key={key} anahtar={key} etiket={etiket} deger={value} saltOkunur={saltOkunur}
+        taslak={taslaklar.has(key)} dayanak={dayanaklar[key]} tamSatir={key === 'amac'}
+        onDegis={(v) => alanDegis(key, etiket, v)} />
     );
   };
+
+  const anlatimVar = Boolean(veri?.anlatim.trim());
+  const taslakSatiri = !saltOkunur && (
+    <div className="row brief-taslak-satiri">
+      {anlatimVar ? (
+        <>
+          <span className="muted">Anlatımınızdan Başlangıç'ın yalnızca boş alanları doldurulur; dolu alanlara dokunulmaz. Hiçbir şey siz kaydedene kadar yazılmaz.</span>
+          <button className="btn small" type="button" disabled={!!taslakMesgul || (veri?.anlatim.length ?? 0) > MAX_ANLATIM}
+            onClick={() => void taslakDoldur()}>
+            {taslakMesgul === 'taslak' ? 'Hazırlanıyor…' : "Brief'ten Başlangıç alanlarını doldur"}
+          </button>
+        </>
+      ) : <span className="muted">Önce Hikâye ekranında filmi anlatın; taslak oradaki anlatımdan hazırlanır.</span>}
+      <button className="btn small" type="button" disabled={!!taslakMesgul} onClick={() => void senaryodanOner()}>
+        {taslakMesgul === 'oneri' ? 'Öneriler hazırlanıyor…' : 'Senaryodan ton & kurgu öner'}
+      </button>
+    </div>
+  );
 
   const yenile = (
     <button className="btn small" type="button" disabled={mesgul || kirli} onClick={() => void yukle()}>
@@ -146,6 +258,14 @@ export function BaslangicEkrani({ slug, sekme, onSekme, onDegisti, onKirli, salt
             ['temel', 'Temel Bilgiler', (
               <div className="card calisma-form">
                 {veri.brief_gate_error && <p className="muted">{veri.brief_gate_error}</p>}
+                {taslakSatiri}
+                {oneriUyari.length > 0 && <ul className="muted" role="status">{oneriUyari.map((u) => <li key={u}>{u}</li>)}</ul>}
+                {oneriBayat && !saltOkunur && (
+                  <div className="row uyari-kutu" role="status">
+                    <span>Senaryo değişti, önerileri güncelle?</span>
+                    <button className="btn small" type="button" disabled={!!taslakMesgul} onClick={() => void senaryodanOner()}>Güncelle</button>
+                  </div>
+                )}
                 <div className="brief-alanlari">
                   {TEMEL.map(alan)}
                   <label>
@@ -157,9 +277,29 @@ export function BaslangicEkrani({ slug, sekme, onSekme, onDegisti, onKirli, salt
                   </label>
                   <span className="muted">{veri.fps} fps · {veri.content_line_count} dolu brief satırı</span>
                 </div>
-                <details>
+                <div className="muted">
+                  {tempo && (
+                    <p data-testid="tempo-ipucu">
+                      Ortalama plan süresi {ondalikTr(tempo.ortalamaSn)} sn · {tempo.tutarli ? 'tempo tutarlı' : 'tempo sıra dışı, süreyi ya da plan sayısını gözden geçirin'}
+                    </p>
+                  )}
+                  <p>Dramaturji paketi: <span className="mono">{dramaturjiPaketi(turSecimi(md))}</span></p>
+                </div>
+                <details open={ayrintiAcik} onToggle={(e) => setAyrintiAcik(e.currentTarget.open)}>
                   <summary>Yaratıcı ve teknik ayrıntılar</summary>
                   <div className="brief-alanlari">{AYRINTILAR.map(alan)}</div>
+                  {ekSatirlar.length > 0 && (
+                    <div className="brief-alanlari" aria-label="Bu filme özel notlar">
+                      <span className="alan-etiket brief-tam-satir">Bu filme özel notlar (brief dosyasındaki ek satırlar)</span>
+                      {ekSatirlar.map((r) => (
+                        <label key={r.index}>
+                          <span className="alan-etiket">{r.label}</span>
+                          <input className="giris" value={r.value} readOnly={saltOkunur}
+                            onChange={(e) => setMd(serializeBrief(md, { [r.index]: e.target.value }))} />
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </details>
                 <details onToggle={(e) => setHam(e.currentTarget.open)}>
                   <summary>Brief metni</summary>
@@ -194,6 +334,8 @@ export function BaslangicEkrani({ slug, sekme, onSekme, onDegisti, onKirli, salt
         </button>
         {yenile}
       </div>}
+      {bekleyen && <BriefOneriPenceresi cakismalar={bekleyen.plan.cakismalar}
+        onKoru={() => bekleyeniKapat(false)} onDegistir={() => bekleyeniKapat(true)} />}
     </section>
   );
 }
