@@ -71,6 +71,9 @@ const ADIM_DURUM_ETIKET: Record<string, { etiket: string; sinif: string }> = {
   bekliyor: { etiket: 'Bekliyor', sinif: '' },
 };
 
+/** Salt okunurluğu kendisi uygulayan HUB ekranları: dıştan fieldset kilidi okuma etkileşimini de kapatırdı. */
+const HUB_EKRANLARI: ReadonlySet<string> = new Set(['Storyboard', 'Çekim', 'Dailies']);
+
 /** Üretim ekranları ada göre bağlanır: numaralar şerit birleşince kayar (Look ve Kimlikler Hikâye'nin sekmeleri). */
 function ekranIcerigi(
   ekranAdi: string,
@@ -164,7 +167,7 @@ export function ProjeCalismaAlani({
         onEngeliAc={eksik && onEngeliCoz ? () => onEngeliCoz(eksik) : undefined} />
       {saltOkunur && <p className="muted">İnceleme görünümü</p>}
       <div ref={hedefPanel} tabIndex={-1} aria-label={hedefAdim ? ekranAdimlari.find((a) => a.id === hedefAdim)?.ad : undefined}>
-        {saltOkunur && ekranNo > 2 ? (
+        {saltOkunur && ekranNo > 2 && !HUB_EKRANLARI.has(ekranAdi) ? (
           <fieldset className="calisma-fieldset" disabled>{calismaIcerigi}</fieldset>
         ) : calismaIcerigi}
       </div>

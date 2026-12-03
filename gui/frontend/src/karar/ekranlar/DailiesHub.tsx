@@ -257,7 +257,11 @@ export function DailiesHub({ slug, onDegisti, saltOkunur = false }: HubEkranProp
         <SagPanel
           baslik="Yönetmen kararı"
           ayrinti={ayrinti}
-          gelismis={<DailiesEkrani slug={slug} onDegisti={onDegisti} />}
+          gelismis={
+            <fieldset className="calisma-fieldset" disabled={saltOkunur}>
+              <DailiesEkrani slug={slug} onDegisti={onDegisti} />
+            </fieldset>
+          }
           eylem={eylem}
         />
       }

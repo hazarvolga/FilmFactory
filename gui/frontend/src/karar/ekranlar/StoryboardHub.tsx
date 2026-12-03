@@ -179,7 +179,11 @@ export function StoryboardHub({ slug, onDegisti, saltOkunur = false, ilkPlan, on
         <SagPanel
           baslik="Plan ayrıntısı"
           ayrinti={ayrinti}
-          gelismis={<StoryboardEkrani slug={slug} onDegisti={onDegisti} ilkPlan={secili ?? ilkPlan} onPlanSec={onPlanSec} />}
+          gelismis={
+            <fieldset className="calisma-fieldset" disabled={saltOkunur}>
+              <StoryboardEkrani slug={slug} onDegisti={onDegisti} ilkPlan={secili ?? ilkPlan} onPlanSec={onPlanSec} />
+            </fieldset>
+          }
           eylem={eylem}
         />
       }

@@ -87,4 +87,32 @@ describe('CekimHub', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Gelişmiş' }));
     expect(screen.getByRole('region', { name: 'Çekim çalışma alanı' })).toBeInTheDocument();
   });
+  it('bitmiş ve başka filmin kuyruk işleri plana rozet koymaz', async () => {
+    const kuyruk = {
+      items: [
+        { id: 1, ad: 'bitti', durum: 'tamam', komut: ['cekim', 'Filmler/f', '--sadece', 'P01'] },
+        { id: 2, ad: 'baska film', durum: 'bekliyor', komut: ['cekim', 'Filmler/baska', '--sadece', 'P02'] },
+      ],
+      pending_minutes: 0,
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/queue') return json(kuyruk);
+      if (url.endsWith('/storyboard')) return json(SB);
+      return json({});
+    });
+    render(<CekimHub slug="f" />);
+    await screen.findAllByRole('option');
+    await waitFor(() => expect(screen.getByText('baska film')).toBeInTheDocument());
+    expect(screen.queryByText('Kuyrukta')).toBeNull();
+    expect(screen.queryByText('Çalışıyor')).toBeNull();
+  });
+
+  it('saltOkunur iken Gelişmiş sekmesi okunur kalır ama yazan kontroller kilitli', async () => {
+    kur();
+    render(<CekimHub slug="f" saltOkunur />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Gelişmiş' }));
+    expect(screen.getByRole('region', { name: 'Çekim çalışma alanı' }).closest('fieldset')).toBeDisabled();
+    expect(screen.getByRole('tab', { name: 'Ayrıntı' })).toBeEnabled();
+  });
 });

@@ -52,6 +52,12 @@ function calisiyor(o: KuyrukOgesi): boolean {
   return /calis|çalış|running/i.test(o.durum ?? '');
 }
 
+/** Yalnız bu filmin, hâlâ sırada ya da çalışan işleri plana rozet koyar (bitmiş işler kuyrukta kalır). */
+function aktifIs(o: KuyrukOgesi, slug: string): boolean {
+  const aktif = calisiyor(o) || /bekli|bekle|pending|queued/i.test(o.durum ?? '');
+  return aktif && (o.komut ?? [])[1] === `Filmler/${slug}`;
+}
+
 /** Çekim HUB: plan listesi, ilk kare, çekim ayarları ve iş kuyruğu. Eski ekran Gelişmiş sekmesinde. */
 export function CekimHub({ slug, onDegisti, saltOkunur = false }: HubEkranProps): JSX.Element {
   const [planlar, setPlanlar] = useState<ShotItem[] | null>(null);
@@ -106,11 +112,12 @@ export function CekimHub({ slug, onDegisti, saltOkunur = false }: HubEkranProps)
   const kuyruktaki = useMemo(() => {
     const m = new Map<string, KuyrukOgesi>();
     for (const o of kuyruk.items) {
+      if (!aktifIs(o, slug)) continue;
       const id = ogeninPlani(o);
       if (id) m.set(id, o);
     }
     return m;
-  }, [kuyruk.items]);
+  }, [kuyruk.items, slug]);
 
   const satirlar: PlanSatiri[] = liste.map((p) => {
     const o = kuyruktaki.get(p.id);
@@ -180,7 +187,7 @@ export function CekimHub({ slug, onDegisti, saltOkunur = false }: HubEkranProps)
             <tr key={o.id}>
               <td>{ogeninPlani(o) ?? '-'}</td>
               <td>{o.ad}</td>
-              <td>{calisiyor(o) ? <Rozet durum="secili">Çalışıyor</Rozet> : <Rozet durum="bekliyor">Kuyrukta</Rozet>}</td>
+              <td>{calisiyor(o) ? <Rozet durum="secili">Çalışıyor</Rozet> : aktifIs(o, slug) ? <Rozet durum="bekliyor">Kuyrukta</Rozet> : <Rozet durum="hazir">{o.durum || 'Bitti'}</Rozet>}</td>
             </tr>
           ))
         )}
@@ -217,7 +224,11 @@ export function CekimHub({ slug, onDegisti, saltOkunur = false }: HubEkranProps)
         <SagPanel
           baslik="Çekim ayarları"
           ayrinti={ayrinti}
-          gelismis={<CekimEkrani slug={slug} onDegisti={onDegisti} />}
+          gelismis={
+            <fieldset className="calisma-fieldset" disabled={saltOkunur}>
+              <CekimEkrani slug={slug} onDegisti={onDegisti} />
+            </fieldset>
+          }
           eylem={
             <button type="button" className="btn main" disabled={saltOkunur || islem || !plan} onClick={() => void kuyrugaEkle()}>
               Kuyruğa ekle

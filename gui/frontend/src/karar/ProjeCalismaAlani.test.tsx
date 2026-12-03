@@ -219,4 +219,11 @@ describe('ProjeCalismaAlani', () => {
     );
     expect(screen.getByText(beklenen)).toBeInTheDocument();
   });
+  it.each([[3, 'Storyboard'], [5, 'Çekim'], [6, 'Dailies']] as const)('saltOkunur iken %s Hub ekranı fieldset ile sarılmaz (okuma etkileşimi açık kalır)', (no, ad) => {
+    const { container } = render(
+      <ProjeCalismaAlani slug="gece-treni" ekranNo={no} ekranAdi={ad} adimlar={[]} gecmis={[]} uyarilar={[]}
+        pilotDurum="bosta" onYenile={vi.fn()} saltOkunur />,
+    );
+    expect(container.querySelector('fieldset.calisma-fieldset')).toBeNull();
+  });
 });
