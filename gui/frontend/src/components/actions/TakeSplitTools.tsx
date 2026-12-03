@@ -55,7 +55,7 @@ export function TakeSplitTools({ slug, shots, notify, onDailies }: Props) {
   const load = useCallback(async () => {
     try {
       const res = await apiFetch<{ partiler: Batch[] }>(`${base}/split-batches`);
-      setBatches(res.partiler);
+      setBatches(res.partiler ?? []);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Bekleyen parçalar okunamadı');
     }
@@ -98,7 +98,7 @@ export function TakeSplitTools({ slug, shots, notify, onDailies }: Props) {
         `${base}/split-batches/${batch.parti}/assign`,
         { method: 'POST', body: JSON.stringify({ atamalar }) },
       );
-      setBatches(res.partiler);
+      setBatches(res.partiler ?? []);
       setPlaying(null);
       onDailies(res.dailies);
       notify(`${res.eklenen.length} parça YEDEK take olarak eklendi. Seçimi aşağıdan yapın.`);
@@ -114,7 +114,7 @@ export function TakeSplitTools({ slug, shots, notify, onDailies }: Props) {
     setBusy(true);
     try {
       const res = await apiFetch<{ partiler: Batch[] }>(`${base}/split-batches/${batch.parti}`, { method: 'DELETE' });
-      setBatches(res.partiler);
+      setBatches(res.partiler ?? []);
       setPlaying(null);
       notify("Bekleyen parçalar Çöp Sepeti'ne taşındı.");
     } catch (err: unknown) {

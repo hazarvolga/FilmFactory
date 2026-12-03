@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type JSX } from 'react';
+import { DailiesEskiGorunum } from './DailiesEskiGorunum';
 import { mediaUrl } from '../api';
 
 export interface EkranBilesenProps {
@@ -216,6 +217,7 @@ export function DailiesEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Eleme
     .filter((g) => g.takes.length > 0);
 
   return (
+    <>
     <section className="studyo-bolum calisma-alani" aria-label="Dailies çalışma alanı">
       <div className="panel-baslik">
         <div>
@@ -485,5 +487,7 @@ export function DailiesEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Eleme
         ))
       )}
     </section>
+    <DailiesEskiGorunum slug={slug} onDegisti={onDegisti} />
+    </>
   );
 }

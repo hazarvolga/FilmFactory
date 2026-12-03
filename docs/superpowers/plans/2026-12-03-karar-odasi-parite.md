@@ -101,7 +101,7 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
 | 7.1 | Bulut çekim (motor, plan, "Bulutla çek") | `CekimKuyrukView` | `/shoot/cloud` | VAR |
-| 7.2 | Kurtarma planı (hata sınıfı, deneme no, plan öner) | `RecoveryPanel` | `/kurtarma/plan` | EKSİK |
+| 7.2 | Kurtarma planı (hata sınıfı, deneme no, plan öner) | `RecoveryPanel` | `/kurtarma/plan` | VAR |
 | 7.3 | Süre bütçesi → onay → başlat, katman (taslak/orta/kilit), yalnız belirli planlar, gelişmiş ayarlar, öncelik | `CekimKuyrukView` | `/shoot/dry-run`, `/shoot/start` | DOĞRULA |
 | 7.4 | Gece kuyruğu: ekle, sil, bitenleri temizle, durma saati, DUR koy, kuyruğu başlat | `CekimKuyrukView` | `/api/queue/*` | DOĞRULA |
 | 7.5 | "MLX modellerini boşalt ve tekrar kontrol et", üretim kapıları | `CekimKuyrukView` | `/api/system/*` | DOĞRULA |
@@ -111,9 +111,9 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 8.1 | Harici take yükle (harici kaynak, plan) | `DailiesView` | `/dailies/upload-take` | EKSİK |
-| 8.2 | Uzun klibi sahnelere böl, partiler, "Seçilenleri plana ekle", "Kalanı kaldır" | `TakeSplitTools` | `/split-take`, `/split-batches*` | EKSİK |
-| 8.3 | Take sil | `DailiesView` | `DELETE /dailies/:take` | EKSİK |
+| 8.1 | Harici take yükle (harici kaynak, plan) | `DailiesView` | `/dailies/upload-take` | VAR |
+| 8.2 | Uzun klibi sahnelere böl, partiler, "Seçilenleri plana ekle", "Kalanı kaldır" | `TakeSplitTools` | `/split-take`, `/split-batches*` | VAR |
+| 8.3 | Take sil | `DailiesView` | `DELETE /dailies/:take` | VAR |
 | 8.4 | Oy (SECILDI/YEDEK/RED), izledim, önerilenleri otomatik seç, RED'leri temizle, Finder, oynat | `DailiesView` | `/dailies/*/vote`, `/dailies/recommend`, `/dailies/purge-rejected` | DOĞRULA |
 
 ## Ekran 9 · Kurgu (`KurguEkrani`) ← eski `KurguView`, `PickupPanel`
@@ -237,7 +237,7 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 | K6.1 | Animatik: müzik sırası anahtarı, tempo haritası, maket | `MuzikModuAnahtari`, `MusicCueTools` | VAR |
 | K7.1 | Çekim: seed, öncelik, zorla, yalnız SEÇİLDİ, MLX otomatik kapat/aç, master hedefi, ölçülmemiş süre uyarısı | `CekimKuyrukView` | VAR (eski CekimKuyrukView aynen, CekimEskiKuyruk) |
 | K7.2 | Çekim: bulut çekim, kuyruk durma saati / hatada dur, MLX boşalt, bellek kartı, kapı rozetleri, video oynatıcı | `CekimKuyrukView`, `QueueTools`, `GatesPanel` | VAR (eski CekimKuyrukView aynen, CekimEskiKuyruk) |
-| K8.1 | Dailies: harici take yükle, klibi böl, take sil, kurtarma, ölçüm sütunları, Finder | `DailiesView`, `TakeSplitTools`, `RecoveryPanel` | EKSİK |
+| K8.1 | Dailies: harici take yükle, klibi böl, take sil, kurtarma, ölçüm sütunları, Finder | `DailiesView`, `TakeSplitTools`, `RecoveryPanel` | VAR (eski DailiesView aynen, DailiesEskiGorunum) |
 | K9.1 | Kurgu: V2, A1–A4, giriş/çıkış karesi, giriş geçişi, kazanç, sessiz, kırpma tutamakları, geri/ileri al, yakınlaştır, kısayollar | `EditTimeline` | EKSİK |
 | K9.2 | Kurgu: brief kurgu önerisi, geçiş stratejisi, renk kilidi, motion graphic bindirme | `KurguView` | EKSİK |
 | K10.1 | Skor: cue düzenle, dalga formu, repaint, müzik istemi, ACE-Step durumu, MX_tam dinle, puan, VO bandı | `BesteciView`, `MusicCueTools` | EKSİK |

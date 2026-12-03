@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DailiesEkrani } from './DailiesEkrani';
 
@@ -45,6 +45,8 @@ const ORNEK_DAILIES = {
     },
   ],
 };
+
+const alan = () => within(screen.getByRole('region', { name: 'Dailies çalışma alanı' }));
 
 describe('DailiesEkrani', () => {
   it('pafta ve video önizlemesini mediaUrl ile gösterir; İzledim, SECILDI ve gerekçeli RED uçlarını çağırır', async () => {
@@ -102,16 +104,17 @@ describe('DailiesEkrani', () => {
 
     render(<DailiesEkrani slug="gece-treni" onDegisti={onDegisti} />);
 
-    // Önce pafta resmi görünür
-    const pafta = await screen.findByAltText('Take paftası: sc01_sh01__taslak__s101');
+    // Önce pafta resmi görünür (eski görünüm de aynı take'leri gösterir: SPA bölümüne bakılır)
+    await screen.findByRole('region', { name: 'Dailies çalışma alanı' });
+    const pafta = await alan().findByAltText('Take paftası: sc01_sh01__taslak__s101');
     expect(pafta).toHaveAttribute(
       'src',
       '/api/media/gece-treni/04_cekim/sheets/sc01_sh01__taslak__s101.jpg',
     );
 
     // Videoyu oynat tıklandığında <video> mediaUrl ile gelir
-    fireEvent.click(screen.getByRole('button', { name: 'Videoyu oynat' }));
-    const video = screen.getByLabelText('Take video: sc01_sh01__taslak__s101');
+    fireEvent.click(alan().getByRole('button', { name: 'Videoyu oynat' }));
+    const video = alan().getByLabelText('Take video: sc01_sh01__taslak__s101');
     expect(video.tagName).toBe('VIDEO');
     expect(video).toHaveAttribute(
       'src',
@@ -119,7 +122,7 @@ describe('DailiesEkrani', () => {
     );
 
     // İzledim
-    fireEvent.click(screen.getByRole('button', { name: 'İzledim' }));
+    fireEvent.click(alan().getByRole('button', { name: 'İzledim' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/takes/sc01_sh01__taslak__s101/watched',
@@ -128,7 +131,7 @@ describe('DailiesEkrani', () => {
     });
 
     // SECILDI
-    fireEvent.click(screen.getByRole('button', { name: 'SECILDI' }));
+    fireEvent.click(alan().getByRole('button', { name: 'SECILDI' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/gece-treni/dailies/sc01_sh01__taslak__s101/vote',
@@ -140,11 +143,11 @@ describe('DailiesEkrani', () => {
     });
 
     // Gerekçeli RED
-    fireEvent.click(screen.getByRole('button', { name: 'RED' }));
+    fireEvent.click(alan().getByRole('button', { name: 'RED' }));
     fireEvent.change(screen.getByLabelText('sc01_sh01__taslak__s101 RED gerekçesi'), {
       target: { value: 'El anatomisi bozuk' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'RED kaydet' }));
+    fireEvent.click(alan().getByRole('button', { name: 'RED kaydet' }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
