@@ -46,6 +46,18 @@ SAAT_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
 TARIF_YEDEK_ALANLARI = ("tarif_onceki", "tarif_kaynak")
 
 
+# "- **Gosterim bolgesi (...):** (yer tutucu)" ya da bos deger: zorunlu alan denetimi (_kapi.brief_eksik_alanlar) bunu bos sayar.
+_BOLGE_SATIRI = re.compile(r"^(?P<bas>[ \t]*-[ \t]*\**[ \t]*G[öo]sterim b[öo]lgesi[^:\n]*:\**)[ \t]*(?:\([^\n]*\))?[ \t]*$",
+                           re.IGNORECASE | re.MULTILINE)
+
+
+def bolge_satirini_doldur(brief_md: str, territory: list[str]) -> str:
+    """Secilen bolge kodlarini brief'teki bos (ya da yer tutuculu) 'Gosterim bolgesi' satirina yazar; dolu satira dokunmaz."""
+    if not territory:
+        return brief_md
+    return _BOLGE_SATIRI.sub(lambda m: f"{m.group('bas')} {', '.join(territory)}", brief_md, count=1)
+
+
 def save_brief(
     slug: str,
     brief_md: str,
@@ -70,7 +82,7 @@ def save_brief(
         )
 
     brief_path = film_dir / "00_brief" / "brief.md"
-    atomic_write_text(brief_path, brief_md)
+    atomic_write_text(brief_path, bolge_satirini_doldur(brief_md, clean_ter))
     sl["territory"] = clean_ter
     sl["h3_lisans_kabul"] = bool(h3_lisans_kabul)
     atomic_write_json(sl_path, sl)

@@ -631,8 +631,16 @@ def _durak1_prova_komutlari(film, adim_id, adim_durum):
         if adim_id == "niyet":
             return [("niyet", ["yaz", f, s["id"], "...", "--json"]) for s in ai
                     if not s.get("niyet") or _taslak_niyet_mi(s.get("niyet"))]
-        return [("gorsel", ["kare", f, "--shot", s["id"], "--aday", "1"]) for s in ai
-                if not s.get("keyframe") and not _diskte_keyframe(film, s)]
+        kaynak = onizleme_kaynagi(film)
+        plan = []
+        for s in ai:
+            if s.get("keyframe") or _diskte_keyframe(film, s):
+                continue
+            if kaynak in ("flux", "ikisi"):
+                plan.append(("gorsel", ["kare", f, "--shot", s["id"], "--aday", "1"]))
+            if kaynak in ("3b", "ikisi"):
+                plan.extend(_uc_boyutlu_komutlar(film, s))
+        return plan
     return _durak1_komutlari(film, adim_id, adim_durum)
 
 
@@ -1007,6 +1015,19 @@ def _mlx_dil_modellerini_bosalt(bekle_sn=1.5):
     )
 
 
+ONIZLEME_KAYNAKLARI = ("flux", "3b", "ikisi")
+
+
+def onizleme_kaynagi(film):
+    """Keyframe onizlemesinin kaynagi: onaylar.json `onizleme` (yonetmenin secimi), yoksa config `onizleme_kaynagi`, yoksa flux.
+    flux: FLUX karesi (bugunku hat). 3b: Blender blockout + FLUX boyama (`blender kareler`). ikisi: FLUX adayi diskte kalir, 3B secilir."""
+    secim = (_json_oku_sessiz(Path(film) / "onaylar.json", {}) or {}).get("onizleme")
+    if secim in ONIZLEME_KAYNAKLARI:
+        return secim
+    ayar = _ortak.ayarlar().get("onizleme_kaynagi")
+    return ayar if ayar in ONIZLEME_KAYNAKLARI else "flux"
+
+
 def _glb_otomatik_mi():
     """Hunyuan3D ile nesne GLB'si pilotta yalniz config `glb_otomatik: true` ise uretilir (varsayilan kapali:
     sonuc zayif; 3B icin Blender/PolyHaven ya da elle "3B model dene")."""
@@ -1189,6 +1210,75 @@ def _bitis_karesi_uret(film, shot, runner_fn, calistirilan, uyarilar, adim_id="k
     return rel
 
 
+def _kare_bagla(film, shot_id, ek):
+    """Plana keyframe alanlarini yazar; onceki karenin denetim izleri (keyframe_kontrol/denetim) yeni kareye tasinmaz."""
+    yol = Path(film) / "03_previz" / "shotlist.json"
+    guncel = _json_oku_sessiz(yol, {}) or {}
+    guncel["shots"] = [{**{k: v for k, v in x.items() if k not in ("keyframe_kontrol", "keyframe_denetim")}, **ek}
+                       if x.get("id") == shot_id else x for x in guncel.get("shots") or []]
+    _ortak.json_yaz(yol, guncel)
+
+
+def _flux_kare(film, shot, runner_fn, calistirilan, uyarilar):
+    """Kapili FLUX karesi (bakis/anatomi/kisi denetimli). Donus: kare uretildi mi."""
+    kare, kontrol, denetim = _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar)
+    if not kare:
+        return False
+    kp = Path(kare)
+    rel = kp.resolve().relative_to(Path(film).resolve()).as_posix() if kp.is_absolute() else kp.as_posix()
+    _kare_bagla(film, shot["id"], {"keyframe": rel, "keyframe_kaynak": "otomatik",
+                                   **({"keyframe_kontrol": "gerekli"} if kontrol else {}),
+                                   **({"keyframe_denetim": denetim} if denetim else {})})
+    return True
+
+
+def _uc_boyutlu_komutlar(film, shot):
+    """3B onizleme: plan .blend'i (set-kur/sahne-kur) ve ilk+son karenin Blender blockout + FLUX boyamasi."""
+    seed = _plan_seedleri(film, shot["id"])[0]
+    return [*_blender_hazirlik_komutlari(film, shot),
+            ("blender", ["kareler", str(film), "--shot", shot["id"], "--seed", seed, "--json"])]
+
+
+def _json_satiri(out):
+    for satir in reversed((out or "").strip().splitlines()):
+        try:
+            veri = json.loads(satir)
+        except ValueError:
+            continue
+        if isinstance(veri, dict):
+            return veri
+    return {}
+
+
+def _uc_boyutlu_kare(film, shot, runner_fn, calistirilan, uyarilar, yedek):
+    """3B onizleme karesini uretip plana baglar. Basarisizlikta uyari yazar, pilotu durdurmaz. Donus: kare baglandi mi."""
+    for komut, args in _uc_boyutlu_komutlar(film, shot):
+        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "keyframes", komut, args)
+        if rc != 0:
+            neden = (err or out or f"cikis {rc}").strip()[-200:]
+            uyarilar.append(f"[3b] {shot['id']}: {args[0]} basarisiz ({neden}); {yedek}")
+            return False
+    sonuc = _json_satiri(out)
+    kare = str(sonuc.get("keyframe") or "").strip()
+    if not kare:
+        uyarilar.append(f"[3b] {shot['id']}: Blender kare yolu donmedi; {yedek}")
+        return False
+    _kare_bagla(film, shot["id"], {"keyframe": kare, "keyframe_kaynak": "otomatik",
+                                   **({"end_keyframe": sonuc["end_keyframe"]} if sonuc.get("end_keyframe") else {})})
+    return True
+
+
+def _onizleme_uret(film, shot, kaynak, runner_fn, calistirilan, uyarilar):
+    """Secilen kaynaga gore keyframe onizlemesi. 3b basarisizsa FLUX'a duser; ikisi'nde FLUX adayi diskte kalir, 3B secilir."""
+    if kaynak == "ikisi":
+        _flux_kare(film, shot, runner_fn, calistirilan, uyarilar)
+        _uc_boyutlu_kare(film, shot, runner_fn, calistirilan, uyarilar, "FLUX karesi kaldi.")
+        return
+    if kaynak == "3b" and _uc_boyutlu_kare(film, shot, runner_fn, calistirilan, uyarilar, "FLUX karesine dusuldu."):
+        return
+    _flux_kare(film, shot, runner_fn, calistirilan, uyarilar)
+
+
 def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
     """Karesi olmayan her AI plani icin keyframe (ve iki_kare planlarda bitis karesi); kaynak=otomatik yazilir."""
     film = Path(film)
@@ -1212,16 +1302,7 @@ def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
                 if not bosaltildi and (runner_fn is None or runner_fn is _sinema_calistir):
                     _mlx_dil_modellerini_bosalt()
                     bosaltildi = True
-                kare, kontrol, denetim = _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar)
-                if kare:
-                    kp = Path(kare)
-                    rel = kp.resolve().relative_to(film.resolve()).as_posix() if kp.is_absolute() else kp.as_posix()
-                    guncel = _json_oku_sessiz(yol, {}) or {}
-                    ek = {"keyframe": rel, "keyframe_kaynak": "otomatik", **({"keyframe_kontrol": "gerekli"} if kontrol else {}),
-                          **({"keyframe_denetim": denetim} if denetim else {})}
-                    guncel["shots"] = [{**{k: v for k, v in x.items() if k not in ("keyframe_kontrol", "keyframe_denetim")}, **ek} if x.get("id") == shot["id"] else x
-                                       for x in guncel.get("shots") or []]
-                    _ortak.json_yaz(yol, guncel)
+                _onizleme_uret(film, shot, onizleme_kaynagi(film), runner_fn, calistirilan, uyarilar)
         if _bitis_karesi_gerekli(film, shot):
             if not bosaltildi and (runner_fn is None or runner_fn is _sinema_calistir):
                 _mlx_dil_modellerini_bosalt()
@@ -1869,16 +1950,24 @@ def _blender_dk(shot, fps=24):
     return round(kare * sn_kare / 60 + 0.5, 1)
 
 
-def _blender_cekim_komutlari(film, shot, fps=24):
-    """Bir Blender plani icin: (gerekirse mekan set-kur), sahne-kur, cekim. `--onay` yalniz onay kapisindan sonra buraya gelinir."""
+def _blender_hazirlik_komutlari(film, shot):
+    """Plan .blend'i icin gereken kurulum: (gerekirse) mekan set-kur, (gerekirse) plan sahne-kur. (komut, args) listesi."""
     film = Path(film)
     sid = shot["id"]
     komutlar = []
     mekan = str(shot.get("location") or "").strip()
     if mekan and not (film / "01_bible" / "referans" / "mekan" / f"{mekan}.blend").exists():
-        komutlar.append(("blender_sahne", "blender", ["set-kur", str(film), "--mekan", mekan, "--json"]))
+        komutlar.append(("blender", ["set-kur", str(film), "--mekan", mekan, "--json"]))
     if not (film / "03_previz" / "blender" / f"{sid}.blend").exists():
-        komutlar.append(("blender_sahne", "blender", ["sahne-kur", str(film), "--plan", sid, "--json"]))
+        komutlar.append(("blender", ["sahne-kur", str(film), "--plan", sid, "--json"]))
+    return komutlar
+
+
+def _blender_cekim_komutlari(film, shot, fps=24):
+    """Bir Blender plani icin: (gerekirse mekan set-kur), sahne-kur, cekim. `--onay` yalniz onay kapisindan sonra buraya gelinir."""
+    film = Path(film)
+    sid = shot["id"]
+    komutlar = [("blender_sahne", komut, args) for komut, args in _blender_hazirlik_komutlari(film, shot)]
     komutlar.append(("blender_cekim", "blender", ["cekim", str(film), "--shot", sid, "--motor", "eevee",
                                                   "--genislik", str(BLENDER_GENISLIK), "--yukseklik", str(BLENDER_YUKSEKLIK),
                                                   "--fps", str(fps), "--onay", "--json"]))
