@@ -58,35 +58,293 @@ afterEach(() => {
 });
 
 describe('KararOdasi', () => {
-  it('slug null iken "Proje seçilmedi" ve ana sayfa bağlantısı gösterir', () => {
-    render(<KararOdasi slug={null} />);
+  it('slug null iken varsayılan olarak Projeler ekranını ve 3 ana sekmeyi gösterir', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValueOnce(jsonResponse({ projects: [] })),
+    );
 
-    expect(screen.getByText(/Proje seçilmedi/i)).toBeInTheDocument();
-    const baglanti = screen.getByRole('link');
-    expect(baglanti).toHaveAttribute('href', '/');
+    render(<KararOdasi slug={null} baslangicSayfa="projeler" />);
+
+    expect(screen.getByRole('button', { name: 'Pano' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Projeler' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Kurulum' })).toBeInTheDocument();
+    expect(await screen.findByText(/Yeni film oluştur/i)).toBeInTheDocument();
   });
 
-  it('slug null iken mevcut projeleri listeler ve Aç tıklanınca karar odasını açar', async () => {
+  it('slug null iken mevcut projeleri listeler ve Karar Odası\'nda aç tıklanınca filmi açar', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
         jsonResponse({
-          projects: [{ slug: 'deneme-sinopsis', title: 'Gece Istasyonu' }],
+          projects: [{ slug: 'deneme-sinopsis', title: 'Gece Istasyonu', current_stage: '1 Hikaye' }],
         }),
       )
       .mockResolvedValueOnce(jsonResponse(ornekYanit()));
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<KararOdasi slug={null} />);
+    render(<KararOdasi slug={null} baslangicSayfa="projeler" />);
 
     expect(await screen.findByText('Gece Istasyonu')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Aç' }));
+    fireEvent.click(screen.getByRole('button', { name: "Karar Odası'nda aç" }));
 
     expect(
       await screen.findByPlaceholderText(
         'Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('Projeler ekranında yeni film oluşturup seçili kipi gönderir', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ projects: [] }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, slug: 'gece-treni' }))
+      .mockResolvedValueOnce(jsonResponse(ornekYanit()))
+      .mockResolvedValueOnce(jsonResponse({ projects: [{ slug: 'gece-treni', title: 'Gece Treni' }] }))
+      .mockResolvedValueOnce(jsonResponse(ornekYanit()));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<KararOdasi slug={null} baslangicSayfa="projeler" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Yönetmen kipi' }));
+    fireEvent.change(screen.getByLabelText('Film başlığı'), { target: { value: 'Gece Treni' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Oluştur ve aç' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/projects',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ slug: 'gece-treni', title: 'Gece Treni' }),
+        }),
+      );
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/projects/gece-treni/pilot/olay',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ ad: 'kip_sec', veri: { kip: 'yonetmen' } }),
+        }),
+      );
+    });
+  });
+
+  it('Pano sekmesi sistem sağlığı, telemetri, işler ve son projeleri gösterir', async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url === '/api/health') {
+        return Promise.resolve(
+          jsonResponse({ status: 'ok', sinema_version: '2.9.0', doctor_ok: true, ffmpeg_ok: true, ffmpeg: '9.0' }),
+        );
+      }
+      if (url === '/api/system/telemetry') {
+        return Promise.resolve(
+          jsonResponse({
+            ram: { total_gb: 48, used_gb: 16, available_gb: 32, mlx_serve_rss_gb: 1.2, h3_preflight_ok: true },
+            mlx_serve: { url: 'http://127.0.0.1:11234', online: true, model_count: 2, models: [] },
+            gpu: { busy: false },
+          }),
+        );
+      }
+      if (url === '/api/queue') {
+        return Promise.resolve(jsonResponse({ items: [{ durum: 'bekliyor' }], pending_minutes: 12 }));
+      }
+      if (url === '/api/jobs') {
+        return Promise.resolve(
+          jsonResponse({
+            jobs: [{ job_id: 'j1', command_label: 'Pilot: amat', status: 'running', started_at: '2026-12-03T10:00:00' }],
+          }),
+        );
+      }
+      if (url === '/api/projects') {
+        return Promise.resolve(jsonResponse({ projects: [{ slug: 'amat', title: 'Amat', current_stage: '4 Cekim' }] }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<KararOdasi slug={null} baslangicSayfa="pano" />);
+
+    expect(await screen.findByText('v2.9.0')).toBeInTheDocument();
+    expect(screen.getByText('32.0 / 48 GB')).toBeInTheDocument();
+    expect(screen.getByText('Pilot: amat')).toBeInTheDocument();
+    expect(screen.getByText('Amat')).toBeInTheDocument();
+  });
+
+  it('Kurulum sekmesi doctor, model seçimi, netlik politikası, bulut API ve MLX boşaltmayı çalıştırır', async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      if (url === '/api/system/telemetry') {
+        return Promise.resolve(
+          jsonResponse({
+            ram: { total_gb: 48, used_gb: 20, available_gb: 28, mlx_serve_rss_gb: 3.5, h3_preflight_ok: true },
+            mlx_serve: { url: 'http://127.0.0.1:11234', online: true, model_count: 1, models: [{ id: 'org/qwen', state: 'ready' }] },
+            gpu: { busy: false },
+          }),
+        );
+      }
+      if (url === '/api/system/doctor') {
+        return Promise.resolve(
+          jsonResponse({
+            ok: true,
+            items: [{ seviye: 'ZORUNLU', ad: 'ffmpeg', detay: '9.0', ok: true }],
+          }),
+        );
+      }
+      if (url === '/api/models') {
+        return Promise.resolve(
+          jsonResponse({
+            free_gb: 28,
+            server_online: true,
+            cache_only: [],
+            roles: [
+              {
+                role: 'metin',
+                title: 'Metin ve çeviri',
+                help: 'Dil modeli',
+                current: 'org/qwen',
+                options: [
+                  { id: 'org/qwen', label: 'qwen', loaded: true },
+                  { id: 'org/gemma', label: 'gemma', loaded: false },
+                ],
+              },
+            ],
+          }),
+        );
+      }
+      if (url === '/api/settings/models' && init?.method === 'PUT') {
+        return Promise.resolve(
+          jsonResponse({
+            free_gb: 28,
+            server_online: true,
+            cache_only: [],
+            roles: [
+              {
+                role: 'metin',
+                title: 'Metin ve çeviri',
+                help: 'Dil modeli',
+                current: 'org/gemma',
+                options: [
+                  { id: 'org/qwen', label: 'qwen', loaded: true },
+                  { id: 'org/gemma', label: 'gemma', loaded: false },
+                ],
+              },
+            ],
+          }),
+        );
+      }
+      if (url === '/api/system/quality-policy') {
+        return Promise.resolve(jsonResponse({ prova_katman: 'kilit', prova_adim: 8, final_katman: 'kilit', final_adim: 8 }));
+      }
+      if (url === '/api/system/cloud-apis') {
+        return Promise.resolve(jsonResponse({ providers: [], store_path: '~/.filmfactory/cloud_apis.json' }));
+      }
+      if (url === '/api/system/mcp') {
+        return Promise.resolve(
+          jsonResponse({
+            server_exists: true,
+            server_path: '/mcp',
+            sdk_installed: true,
+            api_url: 'http://127.0.0.1:8742',
+            clients: [],
+            tools: [],
+            json_snippet: '{}',
+            toml_snippet: '',
+          }),
+        );
+      }
+      if (url === '/api/system/mlx/unload' && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ ok: true, mlx_rss_freed_gb: 2.5 }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<KararOdasi slug={null} baslangicSayfa="kurulum" />);
+
+    expect(await screen.findByText('ffmpeg')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Belleği boşalt' }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/system/mlx/unload', { method: 'POST' });
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Model Seçimleri' }));
+    const select = await screen.findByLabelText('Metin ve çeviri modeli');
+    fireEvent.change(select, { target: { value: 'org/gemma' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Seçimleri kaydet' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/settings/models',
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify({ secimler: { metin: 'org/gemma' } }),
+        }),
+      );
+    });
+  });
+
+  it('üst çubuktaki kip anahtarı Yönetmen seçildiğinde kip_sec gönderir ve boşta ekranı güncellenir', async () => {
+    const otoBosta = ornekYanit({
+      pilot: {
+        durum: 'bosta',
+        adim: null,
+        karar: null,
+        sor: [],
+        gecmis: [],
+        uyarilar: [],
+        teslim: null,
+        son_hata: null,
+      },
+      omurga: {
+        adimlar: [{ id: 'temel', ad: 'Temel bilgiler', durum: 'bekliyor', ekran: 1 }],
+        siradaki: 'temel',
+        kip: 'otomatik',
+      },
+    });
+    const yonBosta: PilotYaniti = {
+      ...otoBosta,
+      omurga: { ...otoBosta.omurga, kip: 'yonetmen' },
+    };
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(otoBosta))
+      .mockResolvedValueOnce(jsonResponse(yonBosta));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<KararOdasi slug="test-001" />);
+
+    expect(await screen.findByRole('button', { name: 'Otomatik pilotu başlat' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Yönetmen' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/projects/test-001/pilot/olay',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ ad: 'kip_sec', veri: { kip: 'yonetmen' } }),
+        }),
+      );
+    });
+    expect(await screen.findByRole('button', { name: 'Yönetmen kipinde başlat' })).toBeInTheDocument();
+  });
+
+  it('400/409 hatalarında sunucunun gerçek detail mesajını gösterir', async () => {
+    const baslangic = ornekYanit();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(baslangic))
+      .mockResolvedValueOnce(jsonResponse({ detail: 'Pilot bu film için zaten çalışıyor.' }, 409));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<KararOdasi slug="test-001" />);
+
+    expect(await screen.findByRole('button', { name: 'Yönetmen' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Yönetmen' }));
+
+    expect(await screen.findByText('Pilot bu film için zaten çalışıyor.')).toBeInTheDocument();
   });
 
   it('karar_bekliyor/sinopsis yanıtında Sinopsis ekranı açılır ve onay POST olay gönderir', async () => {
@@ -210,7 +468,7 @@ describe('KararOdasi', () => {
         gecmis: [],
         uyarilar: [],
         teslim: null,
-        son_hata: 'Brief\'teki 4 saatlik GPU bütçesi yetmiyor',
+        son_hata: "Brief'teki 4 saatlik GPU bütçesi yetmiyor",
       },
       omurga: {
         adimlar: [

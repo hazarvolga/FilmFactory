@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ApiHatasi,
   olayGonder,
   pilotOku,
   type OlayAdi,
@@ -10,6 +11,13 @@ import {
 const PILOT_HATA = 'Pilot durumu okunamadı';
 const HIZLI_YOKLAMA_MS = 1000;
 const YAVAS_YOKLAMA_MS = 5000;
+
+function hataMetni(err: unknown): string {
+  if (err instanceof ApiHatasi && err.status >= 400 && err.status < 500 && err.detail) {
+    return err.detail;
+  }
+  return PILOT_HATA;
+}
 
 export function usePilot(slug: string): {
   veri: PilotYaniti | null;
@@ -44,9 +52,9 @@ export function usePilot(slug: string): {
       durumRef.current = yanit.pilot.durum;
       setVeri(yanit);
       setHata(null);
-    } catch {
+    } catch (err) {
       if (!aktifRef.current || nesil !== nesilRef.current) return;
-      setHata(PILOT_HATA);
+      setHata(hataMetni(err));
     } finally {
       if (
         aktifRef.current &&
@@ -98,9 +106,9 @@ export function usePilot(slug: string): {
         durumRef.current = yanit.pilot.durum;
         setVeri(yanit);
         setHata(null);
-      } catch {
+      } catch (err) {
         if (!aktifRef.current || nesil !== nesilRef.current) return;
-        setHata(PILOT_HATA);
+        setHata(hataMetni(err));
       } finally {
         gonderiliyorRef.current = false;
         if (aktifRef.current && nesil === nesilRef.current) {

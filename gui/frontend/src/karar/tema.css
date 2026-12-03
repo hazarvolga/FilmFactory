@@ -632,11 +632,384 @@ dialog li {
   margin: 8px 0;
 }
 
+.ust-gezinme {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav-sekme {
+  font: inherit;
+  font-size: 14px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.nav-sekme:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.nav-sekme.aktif {
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.ayrac {
+  color: var(--muted);
+}
+
+.kip-secici {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.studyo-bolum {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panel-baslik {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.stats.stats4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 0;
+}
+
+.pano-izgara {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.proje-listesi {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.proje-kart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  padding: 16px 20px;
+}
+
+.proje-kart-ana {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.proje-ad {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.yeni-film-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form-izgara {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.form-eylem {
+  display: flex;
+  align-items: flex-end;
+}
+
+.alan-etiket {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.giris {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  padding: 8px 12px;
+}
+
+.giris:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.arac-cubugu {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.arama-kutu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 220px;
+  max-width: 420px;
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+.kucuk {
+  font-size: 13px;
+}
+
+.rozet {
+  display: inline-block;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rozet.ok {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.rozet.bad {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.rozet.vurgu {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.uyari-metin {
+  color: var(--accent);
+}
+
+.uyari-kutu {
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  padding: 12px 16px;
+  font-size: 14px;
+}
+
+.uyari-kutu.bad-kutu {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.uyari-kutu.ok-kutu {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.tablo-kap {
+  overflow-x: auto;
+  padding: 0;
+}
+
+.veri-tablo {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.veri-tablo th,
+.veri-tablo td {
+  text-align: left;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.veri-tablo th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.is-listesi,
+.kontrol-listesi {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.is-satir {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.is-bilgi {
+  flex: 1;
+  min-width: 0;
+}
+
+.kontrol-satir {
+  display: grid;
+  grid-template-columns: auto minmax(0, 14rem) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.gunluk-kutu {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.gunluk-icerik {
+  margin: 8px 0 0;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.sekme-seridi {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.alt-kart {
+  background: var(--panel-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.politika-alan {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.ust-bosluk {
+  margin-top: 8px;
+}
+
+.alt-bosluk {
+  margin-bottom: 12px;
+}
+
+.alt-kutu {
+  margin-top: 12px;
+}
+
+.sag-hiza {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.onay-satir {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.btn.tehlike {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.modal-ortu {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 40;
+}
+
+.modal-kutu {
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  width: min(600px, 100%);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 960px) {
+  .stats.stats4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pano-izgara,
+  .form-izgara {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 640px) {
   .format,
   .grid2,
   .look3,
-  .stats {
+  .stats,
+  .stats.stats4,
+  .kontrol-satir {
     grid-template-columns: minmax(0, 1fr);
   }
 }

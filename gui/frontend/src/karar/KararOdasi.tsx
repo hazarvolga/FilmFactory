@@ -1,5 +1,5 @@
 import { useEffect, useState, type JSX } from 'react';
-import { projeleriOku, type ProjeOzeti } from './api';
+import { type KararKipi } from './api';
 import { durumSatiri, ekranOzeti } from './ekranlar';
 import { EkranSeridi } from './EkranSeridi';
 import { GecmisEkran } from './GecmisEkran';
@@ -9,9 +9,23 @@ import { MasterKarari } from './kararlar/MasterKarari';
 import { OnayKarari } from './kararlar/OnayKarari';
 import { SecimKarari, type SecimKararTuru } from './kararlar/SecimKarari';
 import { SinopsisKarari } from './kararlar/SinopsisKarari';
+import { KurulumEkrani } from './KurulumEkrani';
+import { PanoEkrani } from './PanoEkrani';
+import { ProjelerEkrani } from './ProjelerEkrani';
 import { SakinDurum } from './SakinDurum';
 import { usePilot } from './usePilot';
 import { UyariCekmecesi } from './UyariCekmecesi';
+
+export type StudyoSayfa = 'pano' | 'projeler' | 'kurulum';
+
+function baslangicSayfasiOku(): StudyoSayfa {
+  if (typeof window === 'undefined') return 'projeler';
+  const ham = new URLSearchParams(window.location.search).get('sayfa');
+  if (ham === 'pano' || ham === 'projeler' || ham === 'kurulum') {
+    return ham;
+  }
+  return 'projeler';
+}
 
 function gecisli(fn: () => void): void {
   const doc = document as Document & {
@@ -28,7 +42,82 @@ function gecisli(fn: () => void): void {
   }
 }
 
-function KararOdasiIcerik({ slug }: { slug: string }): JSX.Element {
+function UstGezinme({
+  aktifSayfa,
+  filmAcik,
+  onSayfaSec,
+}: {
+  aktifSayfa: StudyoSayfa;
+  filmAcik: boolean;
+  onSayfaSec: (sayfa: StudyoSayfa) => void;
+}): JSX.Element {
+  const sekmeler: { id: StudyoSayfa; etiket: string }[] = [
+    { id: 'pano', etiket: 'Pano' },
+    { id: 'projeler', etiket: 'Projeler' },
+    { id: 'kurulum', etiket: 'Kurulum' },
+  ];
+  return (
+    <nav className="ust-gezinme" aria-label="Ana gezinme">
+      {sekmeler.map((s) => {
+        const aktif = !filmAcik && aktifSayfa === s.id;
+        return (
+          <button
+            key={s.id}
+            type="button"
+            className={`nav-sekme${aktif ? ' aktif' : ''}`}
+            aria-current={aktif ? 'page' : undefined}
+            onClick={() => onSayfaSec(s.id)}
+          >
+            {s.etiket}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+function KipAnahtari({
+  kip,
+  gonderiliyor,
+  onDegistir,
+}: {
+  kip: KararKipi;
+  gonderiliyor: boolean;
+  onDegistir: (yeniKip: KararKipi) => void;
+}): JSX.Element {
+  return (
+    <div className="kip-secici" role="group" aria-label="Karar kipi">
+      <button
+        type="button"
+        className={`btn small${kip === 'otomatik' ? ' main' : ''}`}
+        aria-pressed={kip === 'otomatik'}
+        disabled={gonderiliyor || kip === 'otomatik'}
+        onClick={() => onDegistir('otomatik')}
+      >
+        Otomatik
+      </button>
+      <button
+        type="button"
+        className={`btn small${kip === 'yonetmen' ? ' main' : ''}`}
+        aria-pressed={kip === 'yonetmen'}
+        disabled={gonderiliyor || kip === 'yonetmen'}
+        onClick={() => onDegistir('yonetmen')}
+      >
+        Yönetmen
+      </button>
+    </div>
+  );
+}
+
+function KararOdasiIcerik({
+  slug,
+  aktifSayfa,
+  onSayfaSec,
+}: {
+  slug: string;
+  aktifSayfa: StudyoSayfa;
+  onSayfaSec: (sayfa: StudyoSayfa) => void;
+}): JSX.Element {
   const { veri, hata, gonder, gonderiliyor, yenile } = usePilot(slug);
   const [gozdeki, setGozdeki] = useState<number | null>(null);
 
@@ -102,12 +191,14 @@ function KararOdasiIcerik({ slug }: { slug: string }): JSX.Element {
     }
 
     if (pilot.durum === 'bosta') {
+      const yonetmenKipi = omurga.kip === 'yonetmen';
       return (
         <section>
           <h2>{slug}</h2>
           <p className="sub">
-            Pilot hazır. Başlattığınızda sinopsis ve master durakları dışında
-            kendiliğinden ilerler.
+            {yonetmenKipi
+              ? 'Pilot hazır. Yönetmen kipinde her karar adımında durur ve onayınızı bekler.'
+              : 'Pilot hazır. Başlattığınızda sinopsis ve master durakları dışında kendiliğinden ilerler.'}
           </p>
           <div className="row">
             <button
@@ -116,7 +207,7 @@ function KararOdasiIcerik({ slug }: { slug: string }): JSX.Element {
               disabled={gonderiliyor}
               onClick={() => void gonder('basla')}
             >
-              Otomatik pilotu başlat
+              {yonetmenKipi ? 'Yönetmen kipinde başlat' : 'Otomatik pilotu başlat'}
             </button>
           </div>
         </section>
@@ -269,11 +360,19 @@ function KararOdasiIcerik({ slug }: { slug: string }): JSX.Element {
         <div className="wrap">
           <div className="top">
             <div className="l">
+              <UstGezinme
+                aktifSayfa={aktifSayfa}
+                filmAcik
+                onSayfaSec={onSayfaSec}
+              />
+              <span className="ayrac" aria-hidden="true">/</span>
               <strong>{slug}</strong>
               {omurga && (
-                <span className="chip">
-                  {omurga.kip === 'otomatik' ? 'Otomatik kip' : 'Yönetmen kipi'}
-                </span>
+                <KipAnahtari
+                  kip={omurga.kip}
+                  gonderiliyor={gonderiliyor}
+                  onDegistir={(yeniKip) => void gonder('kip_sec', { kip: yeniKip })}
+                />
               )}
             </div>
             {pilot && (
@@ -308,8 +407,8 @@ function KararOdasiIcerik({ slug }: { slug: string }): JSX.Element {
         <div className="wrap">
           <div id="stage" aria-live="polite">
             {hata && veri && (
-              <div className="card" style={{ marginBottom: 18 }}>
-                <div className="row" style={{ justifyContent: 'space-between' }}>
+              <div className="uyari-kutu bad-kutu">
+                <div className="panel-baslik">
                   <span className="bad">{hata}</span>
                   <button className="btn small" type="button" onClick={yenile}>
                     Yeniden dene
@@ -330,24 +429,52 @@ function KararOdasiIcerik({ slug }: { slug: string }): JSX.Element {
   );
 }
 
-function ProjeSecici({ onSec }: { onSec: (slug: string) => void }): JSX.Element {
-  const [projeler, setProjeler] = useState<ProjeOzeti[]>([]);
+export function KararOdasi({
+  slug,
+  baslangicSayfa,
+}: {
+  slug: string | null;
+  baslangicSayfa?: StudyoSayfa;
+}): JSX.Element {
+  const [seciliSlug, setSeciliSlug] = useState<string | null>(slug);
+  const [sayfa, setSayfa] = useState<StudyoSayfa>(
+    () => baslangicSayfa ?? baslangicSayfasiOku(),
+  );
 
   useEffect(() => {
-    let aktif = true;
-    projeleriOku()
-      .then((liste) => {
-        if (aktif) {
-          setProjeler(liste);
-        }
-      })
-      .catch(() => {
-        // Testlerde veya sunucu kapaliyken sessizce bos liste kalir.
-      });
-    return () => {
-      aktif = false;
-    };
-  }, []);
+    setSeciliSlug(slug);
+  }, [slug]);
+
+  const projeSec = (yeniSlug: string) => {
+    if (typeof window !== 'undefined' && window.history?.pushState) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('film', yeniSlug);
+      url.searchParams.delete('sayfa');
+      window.history.pushState(null, '', url.toString());
+    }
+    setSeciliSlug(yeniSlug);
+  };
+
+  const sayfaSec = (yeniSayfa: StudyoSayfa) => {
+    if (typeof window !== 'undefined' && window.history?.pushState) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('film');
+      url.searchParams.set('sayfa', yeniSayfa);
+      window.history.pushState(null, '', url.toString());
+    }
+    setSeciliSlug(null);
+    setSayfa(yeniSayfa);
+  };
+
+  if (seciliSlug) {
+    return (
+      <KararOdasiIcerik
+        slug={seciliSlug}
+        aktifSayfa={sayfa}
+        onSayfaSec={sayfaSec}
+      />
+    );
+  }
 
   return (
     <>
@@ -355,7 +482,12 @@ function ProjeSecici({ onSec }: { onSec: (slug: string) => void }): JSX.Element 
         <div className="wrap">
           <div className="top">
             <div className="l">
-              <strong>Karar Odası</strong>
+              <strong>AffeXFILM</strong>
+              <UstGezinme
+                aktifSayfa={sayfa}
+                filmAcik={false}
+                onSayfaSec={sayfaSec}
+              />
             </div>
           </div>
         </div>
@@ -363,35 +495,14 @@ function ProjeSecici({ onSec }: { onSec: (slug: string) => void }): JSX.Element 
       <main>
         <div className="wrap">
           <div id="stage" aria-live="polite">
-            <h2>Proje seçilmedi</h2>
-            <p className="sub">
-              Karar odasını açmak için aşağıdan bir film seçin veya adres
-              çubuğunda film belirtin.
-            </p>
-            {projeler.length > 0 && (
-              <div className="adimlar" style={{ marginBottom: 20 }}>
-                {projeler.map((p) => (
-                  <div className="adim" key={p.slug}>
-                    <div>
-                      <strong>{p.title || p.slug}</strong>
-                      <div className="kucuk">{p.slug}</div>
-                    </div>
-                    <button
-                      className="btn main small"
-                      type="button"
-                      onClick={() => onSec(p.slug)}
-                    >
-                      Aç
-                    </button>
-                  </div>
-                ))}
-              </div>
+            {sayfa === 'pano' && (
+              <PanoEkrani
+                onFilmAc={projeSec}
+                onTumProjeler={() => sayfaSec('projeler')}
+              />
             )}
-            <div className="row">
-              <a className="btn" href="/">
-                Proje listesine dön
-              </a>
-            </div>
+            {sayfa === 'projeler' && <ProjelerEkrani onFilmAc={projeSec} />}
+            {sayfa === 'kurulum' && <KurulumEkrani />}
           </div>
         </div>
       </main>
@@ -402,27 +513,4 @@ function ProjeSecici({ onSec }: { onSec: (slug: string) => void }): JSX.Element 
       </footer>
     </>
   );
-}
-
-export function KararOdasi({ slug }: { slug: string | null }): JSX.Element {
-  const [seciliSlug, setSeciliSlug] = useState<string | null>(slug);
-
-  useEffect(() => {
-    setSeciliSlug(slug);
-  }, [slug]);
-
-  const projeSec = (yeniSlug: string) => {
-    if (typeof window !== 'undefined' && window.history?.pushState) {
-      const url = new URL(window.location.href);
-      url.searchParams.set('film', yeniSlug);
-      window.history.pushState(null, '', url.toString());
-    }
-    setSeciliSlug(yeniSlug);
-  };
-
-  if (!seciliSlug) {
-    return <ProjeSecici onSec={projeSec} />;
-  }
-
-  return <KararOdasiIcerik slug={seciliSlug} />;
 }
