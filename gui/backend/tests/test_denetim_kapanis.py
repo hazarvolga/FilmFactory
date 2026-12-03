@@ -90,12 +90,8 @@ def test_bayat_storyboard_ve_eksik_brief_cekimi_403_ile_durdurmaz(tmp_path, monk
     body = shoot_route.ShootRequest()
     argv = shoot_route._build_shoot_argv(slug, body)
     token = guards.dry_run_store.issue(["cekim", *argv])
-    try:
+    with pytest.raises(_Gecildi):  # kapilar gecildi ve _pre_start'a ulasildi
         asyncio.run(shoot_route.shoot_start(slug, shoot_route.ShootRequest(confirm_token=token)))
-    except HTTPException as e:
-        assert e.status_code != 403, e.detail
-    except _Gecildi:
-        pass
 
 
 def test_h3_kapisi_hala_403(tmp_path, monkeypatch):

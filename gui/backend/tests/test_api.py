@@ -150,6 +150,8 @@ def test_dry_run_issues_token_while_only_warning_gates_are_open():
     assert data["closed_gates"] == []
     assert any("storyboard" in g["ad"] for g in data["gate_warnings"])
     assert data["gates_ok"] is (data["exit_code"] != 3)
+    if data["gates_ok"]:
+        assert data["confirm_token"]
 
 
 def test_yeni_filmde_uyari_kapilari_closed_gates_e_girmez():
