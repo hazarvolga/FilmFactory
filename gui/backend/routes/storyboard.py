@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import time
 from pathlib import Path
@@ -92,12 +93,48 @@ class RegionalEditRequest(BaseModel):
 
 class AnimaticRequest(BaseModel):
     muzik_rel_path: str | None = None
+    muzik_baslangic_s: float | None = Field(default=None, ge=0, le=86400, allow_inf_nan=False)
     zoom: float = 1.06
+
+
+class AnimaticMusicRequest(BaseModel):
+    muzik_rel_path: str | None = None
+    baslangic_s: float = Field(default=0, ge=0, le=86400, allow_inf_nan=False)
+
+
+def _animatik_yerlesim_yolu(slug: str) -> Path:
+    return get_project_dir(slug) / "03_previz" / "animatik_yerlesim.json"
+
+
+def _animatik_yerlesim(slug: str) -> dict[str, Any] | None:
+    try:
+        veri = json.loads(_animatik_yerlesim_yolu(slug).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(veri, dict) or not veri.get("muzik_rel_path"):
+        return None
+    baslangic = veri.get("baslangic_s")
+    if not isinstance(baslangic, (float, int)) or not math.isfinite(baslangic) or not 0 <= baslangic <= 86400:
+        return None
+    return veri
+
+
+@router.put("/projects/{slug}/storyboard/animatic/music")
+async def put_animatic_music(slug: str, body: AnimaticMusicRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    path = body.muzik_rel_path
+    if path is not None:
+        asset = resolve_project_path(slug, path, must_exist=True)
+        if not asset.is_file() or asset.suffix.lower() not in (".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg"):
+            raise HTTPException(status_code=422, detail="Animatik için bir ses dosyası seçin.")
+    placement = {"muzik_rel_path": path, "baslangic_s": round(body.baslangic_s, 3)} if path else None
+    atomic_write_json(_animatik_yerlesim_yolu(slug), placement or {})
+    return {"animatik_muzik": placement}
 
 
 async def _storyboard(slug: str) -> dict[str, Any]:
     data = apply_to_storyboard(slug, read_storyboard(slug), await read_approvals(slug))
-    return {**data, **order_state(slug)}
+    return {**data, **order_state(slug), "animatik_muzik": _animatik_yerlesim(slug)}
 
 
 @router.get("/projects/{slug}/storyboard")
@@ -464,6 +501,8 @@ async def build_storyboard_animatic(slug: str, body: AnimaticRequest) -> dict[st
     if body.muzik_rel_path:
         wav = resolve_project_path(slug, body.muzik_rel_path, must_exist=True)
         argv.extend(["--muzik", str(wav)])
+        if body.muzik_baslangic_s is not None:
+            argv.extend(["--muzik-baslangic", str(body.muzik_baslangic_s)])
     job = await runner.start_job(
         "storyboard",
         argv,
