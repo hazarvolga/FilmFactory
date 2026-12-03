@@ -88,7 +88,11 @@ def tanim():
 # ---------------------------------------------------------------- kaynak okuma
 
 def _ham_oto(a, kayit):
-    if not kayit or kayit.get("durum") != "tamam":
+    if not kayit:
+        return None, ""
+    if kayit.get("durum") == "hazir" and a["id"] == "sinopsis":
+        return "onay_bekliyor", kayit.get("ozet") or "Taslak hazır, yönetmen onayı bekleniyor."
+    if kayit.get("durum") != "tamam":
         return None, ""
     ozet = kayit.get("ozet") or ""
     if a.get("onay") != "yonetmen":
@@ -194,7 +198,7 @@ def _eski_karar_a_parcalari(kaynaklar):
     return {"senaryo onayı": senaryo, "look onayı": look, "kimlik referansları": kimlik}
 
 
-def _ham_karar(ad, kayit, kaynaklar):
+def _ham_karar(kayit, kaynaklar, ad="karar_a"):
     durum = (kayit or {}).get("durum")
     if durum == "ok":
         return "onayli", f"Yönetmen kararı: {kayit.get('not') or ''}".strip()
@@ -233,7 +237,7 @@ def _ham_durum(a, kaynaklar):
         durum, neden = _ham_kapi(kayit)
         return durum, neden, durum is not None
     if tur == "karar":
-        return (*_ham_karar(ad, kayit, kaynaklar), False)
+        return (*_ham_karar(kayit, kaynaklar, ad=ad), False)
     return (*_ham_kilit(kayit), False)
 
 

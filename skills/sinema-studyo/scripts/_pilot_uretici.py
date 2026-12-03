@@ -137,6 +137,9 @@ def _onaysiz(runner_fn):
 
 
 def _durak1_calistir(film, adim, runner_fn):
+    if adim == "animatik":
+        rc, out, err = runner_fn("storyboard", ["animatic", str(film)])
+        return (rc, [(err or out or f"storyboard animatic cikis {rc}").strip()[-400:]]) if rc != 0 else (0, [])
     hedef = DURAK1_URETICI.get(adim)
     if hedef is None:
         return 0, [f"{_adim_adi(adim)}: ayrı üreticisi yok; doğrulayıcı/kapı denetler."]
