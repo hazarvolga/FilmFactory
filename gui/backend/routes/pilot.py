@@ -10,7 +10,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from ..approvals import skill_error
+from ..approvals import EKRAN_ONAY_NOTU, skill_error
 from ..guards import (
     check_ram_preflight,
     film_arg,
@@ -34,6 +34,20 @@ GPU_ADIMLARI = CEKIM_ADIMLARI | frozenset({"master", "master_olcum", "lisans_rap
 class PilotOlayRequest(BaseModel):
     ad: OlayAdi
     veri: dict[str, Any] = Field(default_factory=dict)
+
+
+# Ekrandan verilen su kararlarda not istege bagli; MCP `oto_adim` (/oto/step) ve CLI notu hala ister.
+NOTU_ISTEGE_BAGLI_KARARLAR = frozenset({"karar_a", "k1", "k2", "niyet", "k3", "sinopsis", "look_oneri"})
+
+
+def _ekran_karar_verisi(ad: str, veri: dict[str, Any]) -> dict[str, Any]:
+    """karar_ver olayinda bos notu varsayilan ekran notuyla doldurur; girdi sozlugu degistirilmez."""
+    if ad != "karar_ver" or veri.get("karar") not in NOTU_ISTEGE_BAGLI_KARARLAR:
+        return veri
+    ek = {} if str(veri.get("not") or "").strip() else {"not": EKRAN_ONAY_NOTU}
+    if veri.get("karar") == "look_oneri" and not str(veri.get("kilit_notu") or "").strip():
+        ek["kilit_notu"] = EKRAN_ONAY_NOTU  # look kilidi notunu `kilit_notu` alanindan okur
+    return {**veri, **ek} if ek else veri
 
 
 def _parse_pilot_json(out: str) -> dict[str, Any]:
@@ -91,9 +105,10 @@ async def post_pilot_olay(slug: str, body: PilotOlayRequest) -> dict[str, Any]:
     if body.ad == "basla" and aktif is not None:
         raise HTTPException(status_code=409, detail="Pilot bu film için zaten çalışıyor.")
 
+    veri = _ekran_karar_verisi(body.ad, body.veri)
     argv = ["olay", film_arg(slug), body.ad, "--json"]
-    if body.veri:
-        argv.extend(["--veri", json.dumps(body.veri, ensure_ascii=False)])
+    if veri:
+        argv.extend(["--veri", json.dumps(veri, ensure_ascii=False)])
 
     timeout = 300.0 if body.ad == "karar_ver" else 60.0
     code, out, err = await runner.run_capture("pilot", argv, timeout=timeout)

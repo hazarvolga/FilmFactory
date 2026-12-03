@@ -128,11 +128,17 @@ async def set_keyframe_gate(slug: str, shot_id: str, gates: dict[str, bool]) -> 
             raise HTTPException(status_code=409, detail=skill_error(out, err))
 
 
+EKRAN_ONAY_NOTU = "Ekrandan onaylandı"
+
+
+def ekran_notu(note: str | None) -> str:
+    """Ekrandaki tiklama yonetmenin onayidir; soz yazmadiysa kayda varsayilan not girer (CLI ve MCP yolu not ister)."""
+    return (note or "").strip() or EKRAN_ONAY_NOTU
+
+
 async def approve(slug: str, gate: str, note: str, tema: str | None = None) -> dict[str, Any]:
-    """Records the director's storyboard or theme approval in their own words."""
-    if not note.strip():
-        raise HTTPException(status_code=422, detail="Onay yonetmenin sozuyle verilir: not alani bos olamaz.")
-    args = ["ver", film_arg(slug), "--kapi", gate, f"--not={note.strip()}"]  # "=": "-" ile baslayan soz secenek sanilmaz
+    """Records the director's approval given from the screen; an empty note becomes the default screen note."""
+    args = ["ver", film_arg(slug), "--kapi", gate, f"--not={ekran_notu(note)}"]  # "=": "-" ile baslayan soz secenek sanilmaz
     if gate == "tema":
         args += ["--tema", tema or "A"]
     code, out, err = await _onay(args)

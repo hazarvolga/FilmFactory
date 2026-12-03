@@ -13,7 +13,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..approvals import skill_error
+from ..approvals import ekran_notu, skill_error
 from ..brief_draft import kaynak_hash, oneri_kaynak, unload_model
 from ..guards import film_arg, get_project_dir, gpu_coordinator, validate_slug
 from ..runner import runner
@@ -198,7 +198,7 @@ async def put_synopsis(slug: str, body: SaveRequest) -> dict[str, Any]:
 @router.post("/projects/{slug}/story/sinopsis/approve")
 async def approve_synopsis(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
-    await _hikaye(["onayla", film_arg(slug), "sinopsis", "--not", body.not_, "--json"])
+    await _hikaye(["onayla", film_arg(slug), "sinopsis", "--not", ekran_notu(body.not_), "--json"])
     await _kilit_temizle(slug)
     return await _state(slug)
 
@@ -303,7 +303,7 @@ async def put_scenario(slug: str, body: SaveScenesRequest) -> dict[str, Any]:
 @router.post("/projects/{slug}/story/senaryo/approve")
 async def approve_scenario(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
-    await _hikaye(["onayla", film_arg(slug), "senaryo", "--not", body.not_, "--json"])
+    await _hikaye(["onayla", film_arg(slug), "senaryo", "--not", ekran_notu(body.not_), "--json"])
     await _kilit_temizle(slug)
     return await _state(slug)
 

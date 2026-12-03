@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..approvals import read_approvals, skill_error
+from ..approvals import ekran_notu, read_approvals, skill_error
 from ..config import SINEMA_PY
 from ..editors import set_chain_from, set_end_keyframe
 from ..guards import dry_run_store, film_arg, get_project_dir, validate_slug
@@ -198,10 +198,8 @@ async def mark_moment(slug: str, shot_id: str, body: MomentRequest) -> dict[str,
 async def approve_intent(slug: str, body: IntentApprovalRequest) -> dict[str, Any]:
     validate_slug(slug)
     _check_id(body.shot_id, "plan")
-    if not body.note.strip():
-        raise HTTPException(status_code=422, detail="Onay yonetmenin sozuyle verilir: not alani bos olamaz.")
     code, out, err = await runner.run_capture(
-        "onay", ["ver", film_arg(slug), "--kapi", "niyet", "--shot", body.shot_id, "--not", body.note.strip()],
+        "onay", ["ver", film_arg(slug), "--kapi", "niyet", "--shot", body.shot_id, "--not", ekran_notu(body.note)],
         timeout=20.0)
     if code != 0:
         raise HTTPException(status_code=409, detail=skill_error(out, err))

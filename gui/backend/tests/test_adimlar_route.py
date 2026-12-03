@@ -55,10 +55,13 @@ def _dna_doldur(film):
                                                      encoding="utf-8")
 
 
-def test_karar_a_sozsuz_422(slug):
+def test_karar_a_sozsuz_ekran_notuyla_kaydedilir(slug):
+    import json
+    _dna_doldur(ROOT / slug)
     r = client.post(f"/api/projects/{slug}/kararlar/karar_a", json={"note": "  "})
-    assert r.status_code == 422
-    assert not (ROOT / slug / "onaylar.json").read_text().count("karar_a")
+    assert r.status_code == 200, r.text
+    kayit = json.loads((ROOT / slug / "onaylar.json").read_text())["onaylar"]["karar_a"]
+    assert kayit["not"] == "Ekrandan onaylandı" and kayit["kaynak"] == "yonetmen"
 
 
 def test_karar_a_yonetmen_sozuyle_kaydedilir_ve_omurgada_gorunur(slug):

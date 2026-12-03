@@ -25,8 +25,10 @@ def test_overview_lists_cards_and_states():
     assert _shot(data)["state"] in ("onaysiz", "ok", "bayat")
 
 
-def test_approval_needs_the_directors_words_then_records_and_revokes():
-    assert client.post(f"{BASE}/approvals/niyet", json={"shot_id": "sc01_sh02", "note": " "}).status_code == 422
+def test_approval_records_with_or_without_a_note_and_revokes():
+    r = client.post(f"{BASE}/approvals/niyet", json={"shot_id": "sc01_sh02", "note": " "})
+    assert r.status_code == 200 and _shot(r.json(), "sc01_sh02")["state"] == "ok"
+    assert client.delete(f"{BASE}/approvals/niyet/sc01_sh02").status_code == 200
     r = client.post(f"{BASE}/approvals/niyet", json={"shot_id": "sc01_sh02", "note": "kart dogru"})
     assert r.status_code == 200 and _shot(r.json(), "sc01_sh02")["state"] == "ok"
     r = client.delete(f"{BASE}/approvals/niyet/sc01_sh02")

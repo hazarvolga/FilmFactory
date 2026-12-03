@@ -162,9 +162,10 @@ def test_yeni_filmde_uyari_kapilari_closed_gates_e_girmez():
     assert all(g["ad"] in ("keyframe kontrol",) for g in ap["closed_gates"])
 
 
-def test_storyboard_approval_needs_director_note():
+def test_storyboard_approval_without_note_is_not_a_422_but_keyframe_gate_applies():
+    # Not artik istege bagli: bos not 422 degil; kapiyi (kontrol edilmemis keyframe) 409 olarak yine koruyan sey kapidir.
     r = client.post(f"/api/projects/{NEW_FILM}/approvals/storyboard", json={"note": "  "})
-    assert r.status_code == 422
+    assert r.status_code != 422
 
 
 def test_storyboard_approval_refused_until_every_keyframe_is_checked():

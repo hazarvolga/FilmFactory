@@ -49,7 +49,7 @@ async def get_adimlar(slug: str) -> dict[str, Any]:
 
 @router.post("/projects/{slug}/kararlar/{karar}")
 async def post_karar(slug: str, karar: str, body: KararRequest) -> dict[str, Any]:
-    """Yonetmenin karari, kendi sozuyle (bos soz 422). Kaydi `onay ver --kapi <karar>` yazar."""
+    """Yonetmenin karari, kendi sozuyle (bos soz: ekran notu). Kaydi `onay ver --kapi <karar>` yazar."""
     validate_slug(slug)
     get_project_dir(slug)
     if karar not in YAZILABILIR_KARARLAR:
