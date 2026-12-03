@@ -245,8 +245,8 @@ def _dogrulayici_uygula(a, sonuclar, ham, neden, dogrulandi):
 
 # ---------------------------------------------------------------- birlestirme
 
-def _adim_sonucu(a, kaynaklar, durumlar, gecilebilir):
-    """gecilebilir: tamam olan ya da girdileri hazir olan tanimsiz adimlar (zincir denetimsiz adimdan atlamaz)."""
+def _adim_sonucu(a, kaynaklar, durumlar, gecilebilir, gecilmis=frozenset()):
+    """gecilebilir: tamam olan, girdileri hazir tanimsiz ya da gecilmis icindeki onay_bekliyor adimlar."""
     sonuclar = _dogrulama_sonuclari(a, kaynaklar)
     ham, neden, dogrulandi, oneri = _dogrulayici_uygula(a, sonuclar, *_ham_durum(a, kaynaklar))
     girdiler_hazir = all(g in gecilebilir for g in a.get("girdiler") or [])
@@ -262,7 +262,7 @@ def _adim_sonucu(a, kaynaklar, durumlar, gecilebilir):
         neden = "Yönetmen kararı bekleniyor."
     karar = a.get("karar")
     sira_disi = bool(karar) and durum in URETILMIS and durumlar.get(karar) not in TAMAM
-    if durum in BITMIS or (durum == "tanimsiz" and girdiler_hazir):
+    if durum in BITMIS or (durum == "tanimsiz" and girdiler_hazir) or (durum == "onay_bekliyor" and a["id"] in gecilmis):
         gecilebilir.add(a["id"])
     return {"id": a["id"], "ad": a["ad"], "no": a.get("no"), "ekran": a.get("ekran"), "tur": a.get("tur", "adim"),
             "durum": durum, "neden": neden, "karar": karar, "dogrulandi": dogrulandi, "sira_disi": sira_disi,
@@ -296,11 +296,12 @@ def _ozet(adimlar, siradaki, bitti):
     return " ".join(parcalar)
 
 
-def birlestir(tan, kaynaklar):
+def birlestir(tan, kaynaklar, gecilmis=frozenset()):
     """Saf fonksiyon: kayit + kaynak sozlukleri ({oto, akis, kapi, kilit}) -> durum modeli."""
+    gecilmis = frozenset(gecilmis or ())
     durumlar, adimlar, gecilebilir = {}, [], set()
     for a in tan["adimlar"]:
-        sonuc = _adim_sonucu(a, kaynaklar, durumlar, gecilebilir)
+        sonuc = _adim_sonucu(a, kaynaklar, durumlar, gecilebilir, gecilmis)
         durumlar[a["id"]] = sonuc["durum"]
         adimlar.append(sonuc)
     siradaki = next((a["id"] for a in adimlar if a["id"] not in gecilebilir and a["durum"] != "tanimsiz"), None)
@@ -383,8 +384,8 @@ def karar_kipi(film):
     return "otomatik" if isinstance(veri, dict) and veri.get("kip") == "otomatik" else "yonetmen"
 
 
-def hesapla(film):
+def hesapla(film, gecilmis=frozenset()):
     """Filmin omurga durumu. Salt okunur."""
     film = Path(film).resolve()
     kaynaklar, hatalar = kaynaklari_oku(film)
-    return {"film": film.name, **birlestir(tanim(), kaynaklar), "kip": karar_kipi(film), "hatalar": hatalar}
+    return {"film": film.name, **birlestir(tanim(), kaynaklar, gecilmis), "kip": karar_kipi(film), "hatalar": hatalar}

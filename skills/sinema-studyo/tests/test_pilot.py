@@ -1,0 +1,444 @@
+"""sinema.py pilot: karar kuyrugu durum makinesi, R2/R6/R7/P1/P2 ve CLI testleri."""
+import json
+
+import pytest
+
+import _adim_durumu
+import _pilot_kayit
+import _pilot_uretici
+import oto
+import pilot
+
+BRIEF = """# Brief: Pilot Test
+
+- Amac (bu film ne ise yarayacak): deneme
+- Sure hedefi: 30 sn
+- Platform ve en-boy orani: YouTube 16:9
+- **Gosterim bolgesi (ulkeler, ISO kodu):** TR
+- GPU bütçesi (en fazla kaç saat üretim): 4 saat
+"""
+
+TAN = _adim_durumu.tanim()
+SIRA = [a["id"] for a in TAN["adimlar"]]
+
+
+@pytest.fixture
+def film(tmp_path):
+    f = tmp_path / "deneme"
+    (f / "00_brief").mkdir(parents=True)
+    (f / "00_brief" / "brief.md").write_text(BRIEF, encoding="utf-8")
+    (f / "02_senaryo").mkdir(parents=True)
+    (f / "02_senaryo" / "sinopsis.md").write_text("Bir gemi sis icinde kalkar.", encoding="utf-8")
+    (f / "03_previz" / "keyframes").mkdir(parents=True)
+    shots = [{"id": "sc01_sh01", "engine": "h3", "action": "kosar",
+              "keyframe": "03_previz/keyframes/sc01_sh01__s1.png", "keyframe_kaynak": "otomatik"}]
+    (f / "03_previz" / "shotlist.json").write_text(
+        json.dumps({"aspect": "16:9", "territory": "TR", "h3_lisans_kabul": True, "shots": shots}),
+        encoding="utf-8",
+    )
+    (f / "03_previz" / "keyframes" / "sc01_sh01__s1.png").write_bytes(b"png")
+    (f / "03_previz" / "keyframes" / "sc01_sh01__s2.png").write_bytes(b"png")
+    (f / "onaylar.json").write_text(json.dumps({"kip": "otomatik", "onaylar": {}}), encoding="utf-8")
+    return f
+
+
+def _hepsi_tamam_kaynaklar():
+    """Her kaynak adimi bitmis, onaylar yonetmenden, kapilar temiz, kilitler verilmis."""
+    oto_k, akis_k, kapi_k = {}, {}, {}
+    for a in TAN["adimlar"]:
+        k = a.get("kaynak") or ""
+        tur, _, ad = k.partition(":")
+        if tur == "oto":
+            oto_k[ad] = {"durum": "tamam", "kaynak": "yonetmen", "ozet": "ok"}
+        elif tur == "akis":
+            akis_k[ad] = {"durum": "yapildi", "ozet": "ok", "onay": True}
+        elif tur == "kapi":
+            kapi_k[ad] = {"durum": "ok", "detay": "ok"}
+    kilit_k = {"kilit_1": {"durum": "ok"}, "kilit_2": {"durum": "ok"}}
+    dogrulama = {d: {"durum": "gecti", "neden": "ok", "oneri": None, "olcum": {}}
+                 for a in TAN["adimlar"] for d in a.get("dogrulayicilar") or []}
+    return {"oto": oto_k, "akis": akis_k, "kapi": kapi_k, "kilit": kilit_k,
+            "dogrulama": dogrulama, "karar": {"karar_a": {"durum": "ok", "not": "ok"}}}
+
+
+def _omurga_durumu(durumlar, kip="otomatik", bitti=False, siradaki=None, gecilmis=frozenset()):
+    """Test icin omurga cikti sozlugu; gecilmis icindeki onay_bekliyor adimlari siradaki olarak atlar."""
+    adimlar = []
+    for a in TAN["adimlar"]:
+        d = durumlar.get(a["id"], "bekliyor")
+        adimlar.append({"id": a["id"], "ad": a["ad"], "no": a.get("no"), "ekran": a.get("ekran"),
+                        "tur": a.get("tur", "adim"), "durum": d, "neden": "", "karar": a.get("karar"),
+                        "dogrulandi": d in _adim_durumu.TAMAM, "sira_disi": False, "oneri": None, "dogrulayicilar": []})
+    if siradaki is None and not bitti:
+        for a in adimlar:
+            d = a["durum"]
+            if d in _adim_durumu.BITMIS or d == "tanimsiz":
+                continue
+            if d == "onay_bekliyor" and a["id"] in gecilmis:
+                continue
+            siradaki = a["id"]
+            break
+    return {"film": "deneme", "kararlar": TAN["kararlar"], "adimlar": adimlar,
+            "siradaki": siradaki, "kosu": {"hedef_karar": None, "kalan": 0},
+            "bitti": bitti, "ozet": "", "kip": kip, "hatalar": []}
+
+
+class SahteHat:
+    """Basit durumlu omurga + uretici: her calistir adimi tamamlar (karar/sinopsis -> onay_bekliyor)."""
+
+    def __init__(self, baslangic=None, kip="otomatik", k3_aktif=True, gpu_dk=10.0, lisans=False):
+        self.durumlar = {a["id"]: "bekliyor" for a in TAN["adimlar"]}
+        if baslangic:
+            self.durumlar.update(baslangic)
+        self.kip = kip
+        self.k3_aktif = k3_aktif
+        self.gpu_dk = gpu_dk
+        self.lisans = lisans
+        self.cagrilar = []
+        self.oto_kararlar = []
+        self.teslimler = []
+
+    def bagla(self, monkeypatch):
+        monkeypatch.setattr(_adim_durumu, "hesapla", self.hesapla)
+        monkeypatch.setattr(_pilot_uretici, "calistir", self.calistir)
+        monkeypatch.setattr(_pilot_uretici, "oto_karar", self.oto_karar)
+        monkeypatch.setattr(_pilot_uretici, "teslim", self.teslim)
+        monkeypatch.setattr(oto, "durum_hesapla", lambda f: {"h3_lisans_gerekli": self.lisans})
+        monkeypatch.setattr(oto, "_durak2_plan", lambda f, k, a, *x, **y: ([], self.gpu_dk))
+        return self
+
+    def hesapla(self, film, gecilmis=frozenset()):
+        d = dict(self.durumlar)
+        for aid in ("karar_a", "k1", "k2"):
+            if d[aid] == "bekliyor" and self._girdiler_hazir(aid, d, gecilmis):
+                d[aid] = "onay_bekliyor"
+        if self.k3_aktif and d["k3"] == "bekliyor" and self._girdiler_hazir("k3", d, gecilmis):
+            d["k3"] = "onay_bekliyor"
+        elif not self.k3_aktif:
+            d["k3"] = "tanimsiz"
+        return _omurga_durumu(d, kip=self.kip, gecilmis=gecilmis)
+
+    def _girdiler_hazir(self, aid, d, gecilmis):
+        idx = SIRA.index(aid)
+        for once in SIRA[:idx]:
+            if d[once] in _adim_durumu.BITMIS or d[once] == "tanimsiz":
+                continue
+            if d[once] == "onay_bekliyor" and once in gecilmis:
+                continue
+            return False
+        return True
+
+    def calistir(self, film, adim, runner_fn):
+        self.cagrilar.append(adim)
+        if adim in ("sinopsis", "niyet", "goz_denetimi"):
+            self.durumlar[adim] = "onay_bekliyor"
+        elif _pilot_uretici.SEGMENT.get(adim) == "durak2":
+            for a in _pilot_uretici._DURAK2:
+                self.durumlar[a] = "gecti"
+        elif _pilot_uretici.SEGMENT.get(adim) == "durak3":
+            self.durumlar["master"] = "gecti"
+            self.durumlar["master_olcum"] = "gecti"
+            if adim == "lisans_raporu":
+                self.durumlar["lisans_raporu"] = "gecti"
+        else:
+            self.durumlar[adim] = "gecti"
+        return 0, []
+
+    def oto_karar(self, film, adim, runner_fn):
+        self.oto_kararlar.append(adim)
+        return adim, f"otomatik:{adim}"
+
+    def teslim(self, film, codec, boyut, runner_fn):
+        self.teslimler.append((codec, boyut))
+        self.durumlar["lisans_raporu"] = "gecti"
+        return 0
+
+
+# ---------------------------------------------------------------- R6 (_adim_durumu)
+
+def test_r6_birlestir_gecilmis_onay_bekliyor_adimi_gecilebilir_sayar():
+    k = _hepsi_tamam_kaynaklar()
+    k["karar"] = {"karar_a": {"durum": None}, "_kipi": "engelle"}
+    r0 = _adim_durumu.birlestir(TAN, k)
+    assert r0["siradaki"] == "karar_a"
+    r1 = _adim_durumu.birlestir(TAN, k, gecilmis={"karar_a"})
+    ka = next(a for a in r1["adimlar"] if a["id"] == "karar_a")
+    assert ka["durum"] == "onay_bekliyor"
+    assert r1["siradaki"] != "karar_a"
+    assert r1["bitti"] is False
+
+
+def test_r6_birlestir_gecilmis_bayat_ve_kaldi_adimini_gecirmez():
+    k = _hepsi_tamam_kaynaklar()
+    k["karar"] = {"karar_a": {"durum": "bayat"}, "_kipi": "engelle"}
+    r = _adim_durumu.birlestir(TAN, k, gecilmis={"karar_a"})
+    assert r["siradaki"] == "karar_a"
+
+
+def test_r6_hesapla_gecilmis_parametresini_birlestire_iletir(monkeypatch, film):
+    k = _hepsi_tamam_kaynaklar()
+    k["karar"] = {"karar_a": {"durum": None}, "_kipi": "engelle"}
+    monkeypatch.setattr(_adim_durumu, "kaynaklari_oku", lambda f: (k, []))
+    r = _adim_durumu.hesapla(film, gecilmis={"karar_a"})
+    assert r["siradaki"] != "karar_a"
+
+
+# ---------------------------------------------------------------- durum
+
+def test_durum_ekran_numaralari_ve_ekranlar_sozlugu(monkeypatch, film):
+    SahteHat().bagla(monkeypatch)
+    r = pilot.durum(film)
+    assert r["pilot"]["durum"] == "bosta"
+    assert r["ekranlar"] == TAN["ekranlar"]
+    ekran = {a["id"]: a["ekran"] for a in r["omurga"]["adimlar"]}
+    assert ekran["temel"] == 1
+    assert ekran["karar_a"] == 4
+    assert ekran["k1"] == 6
+    assert ekran["k2"] == 9
+    assert ekran["k3"] == 11
+    assert all(isinstance(v, int) for v in ekran.values())
+
+
+# ---------------------------------------------------------------- yurut ve karar_ver
+
+def test_otomatik_kipte_yurut_sinopsiste_durur(monkeypatch, film):
+    SahteHat().bagla(monkeypatch)
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "karar_bekliyor"
+    assert r["pilot"]["karar"] == "sinopsis"
+    assert r["karar_verisi"]["metin"] == "Bir gemi sis icinde kalkar."
+
+
+def test_sinopsis_onayindan_sonra_master_teslime_kadar_durmaz(monkeypatch, film):
+    hat = SahteHat().bagla(monkeypatch)
+    pilot.yurut(film)
+
+    def sahte_karar(f, karar, veri, runner):
+        if karar == "sinopsis":
+            hat.durumlar["sinopsis"] = "onayli"
+        return "Sinopsis", veri["not"]
+
+    monkeypatch.setattr(_pilot_uretici, "karar_uygula", sahte_karar)
+    pilot.olay_isle(film, "karar_ver", {"karar": "sinopsis", "not": "Uygun"})
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "karar_bekliyor"
+    assert r["pilot"]["karar"] == "master_teslim"
+    assert r["pilot"]["gecmis"][0]["kaynak"] == "yonetmen"
+    assert len(r["pilot"]["gecmis"]) > 1
+    assert all(g["kaynak"] == "otomatik" for g in r["pilot"]["gecmis"][1:])
+    assert any("Pilot karar verdi:" in u["metin"] for u in r["pilot"]["uyarilar"])
+
+
+def test_bos_notla_karar_ver_kaydi_degistirmez(film):
+    with pytest.raises(ValueError):
+        pilot.olay_isle(film, "karar_ver", {"karar": "sinopsis", "not": "   "})
+    assert _pilot_kayit.oku(film)["gecmis"] == []
+
+
+# ---------------------------------------------------------------- R2 ve cekim korumalari
+
+def test_r2_h3_lisansi_yoksa_ilk_turda_hicbir_sey_calismadan_hata(monkeypatch, film):
+    hat = SahteHat(lisans=True).bagla(monkeypatch)
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "hata"
+    assert "H3 lisansı" in r["pilot"]["son_hata"]
+    assert hat.cagrilar == []
+
+
+def test_h3_lisansi_cekim_oncesi_de_korur(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki, lisans=False).bagla(monkeypatch)
+    cagri = {"n": 0}
+
+    def dinamik_lisans(f):
+        cagri["n"] += 1
+        return {"h3_lisans_gerekli": cagri["n"] > 1}
+
+    monkeypatch.setattr(oto, "durum_hesapla", dinamik_lisans)
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "hata"
+    assert "H3 lisansı" in r["pilot"]["son_hata"]
+    assert "cekim" not in hat.cagrilar
+
+
+def test_gpu_butcesi_yoksa_veya_asarsa_cekim_baslamaz(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki, gpu_dk=300.0).bagla(monkeypatch)
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "hata"
+    assert "GPU bütçesi" in r["pilot"]["son_hata"]
+    assert "cekim" not in hat.cagrilar
+
+    # Butce satiri yoksa da baslamaz
+    (film / "00_brief" / "brief.md").write_text("# Brief\n- Amac: test\n", encoding="utf-8")
+    _pilot_kayit.yaz(film, _pilot_kayit.VARSAYILAN)
+    r2 = pilot.yurut(film)
+    assert r2["pilot"]["durum"] == "hata"
+    assert "GPU bütçesi" in r2["pilot"]["son_hata"]
+    assert "cekim" not in hat.cagrilar
+
+
+# ---------------------------------------------------------------- duraklat, geri_sar, bekleyen_geri_sar
+
+def test_duraklat_olayinda_yurut_bekler(monkeypatch, film):
+    hat = SahteHat().bagla(monkeypatch)
+    pilot.olay_isle(film, "duraklat", {})
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "duraklatildi"
+    assert hat.cagrilar == []
+
+
+def test_cekim_surerken_geri_sar_bekletilir_ve_sonra_uygulanir(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+
+    # GPU isi surerken geri_sar gelirse hemen uygulanmaz, bekleyen_geri_sar alanina yazilir
+    _pilot_kayit.yaz(film, {**_pilot_kayit.VARSAYILAN, "durum": "calisiyor", "adim": "cekim",
+                            "is": {"adim": "cekim", "gpu": True}})
+    k = pilot.olay_isle(film, "geri_sar", {"adim": "keyframes"})
+    assert k["bekleyen_geri_sar"] == "keyframes"
+    assert "keyframes" not in k["sor"]
+
+    # yurut sirasinda cekim calisirken gelen geri_sar cekim bitince uygulanir
+    _pilot_kayit.yaz(film, {**_pilot_kayit.VARSAYILAN, "durum": "calisiyor"})
+    eski_calistir = hat.calistir
+
+    def cekimde_geri_sar(f, adim, runner):
+        if adim == "cekim":
+            assert _pilot_kayit.oku(f)["is"]["gpu"] is True
+            pilot.olay_isle(f, "geri_sar", {"adim": "keyframes"})
+            assert _pilot_kayit.oku(f)["bekleyen_geri_sar"] == "keyframes"
+        return eski_calistir(f, adim, runner)
+
+    monkeypatch.setattr(_pilot_uretici, "calistir", cekimde_geri_sar)
+    r = pilot.yurut(film)
+    assert r["pilot"]["bekleyen_geri_sar"] is None
+    assert r["pilot"]["durum"] == "karar_bekliyor"
+    assert r["pilot"]["karar"] == "keyframes"
+
+
+def test_geri_sar_gelecekteki_veya_bilinmeyen_adim_hata(monkeypatch, film):
+    SahteHat().bagla(monkeypatch)
+    with pytest.raises(ValueError):
+        pilot.olay_isle(film, "geri_sar", {"adim": "olmayan_adim"})
+    with pytest.raises(ValueError):
+        pilot.olay_isle(film, "geri_sar", {"adim": "master"})
+    assert _pilot_kayit.oku(film) == _pilot_kayit.VARSAYILAN
+
+
+# ---------------------------------------------------------------- uyarilar ve teslim
+
+def test_ayni_uyari_iki_kez_eklenmez(monkeypatch, film):
+    hat = SahteHat(baslangic={"animatik": "tanimsiz"}).bagla(monkeypatch)
+    eski = hat.calistir
+
+    def uyarili(f, adim, runner):
+        rc, _ = eski(f, adim, runner)
+        return rc, ["ayni uyari", "ayni uyari"]
+
+    monkeypatch.setattr(_pilot_uretici, "calistir", uyarili)
+    r = pilot.yurut(film)
+    metinler = [u["metin"] for u in r["pilot"]["uyarilar"]]
+    assert metinler.count("ayni uyari") == 1
+    assert metinler.count("Animatik: kaynağı tanımsız, tamam sayılmaz.") == 1
+
+
+def test_master_teslim_secimi_teslimi_calistirir_ve_bitirir(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("k3")]}
+    onceki["karar_a"] = "onay_bekliyor"
+    onceki["k1"] = "onay_bekliyor"
+    onceki["k2"] = "onay_bekliyor"
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    k = _pilot_kayit.VARSAYILAN
+    for a in ("karar_a", "k1", "k2"):
+        k = _pilot_kayit.karar_ekle(k, a, a, "oto", "otomatik")
+    _pilot_kayit.yaz(film, k)
+
+    r1 = pilot.yurut(film)
+    assert r1["pilot"]["durum"] == "karar_bekliyor" and r1["pilot"]["karar"] == "master_teslim"
+
+    pilot.olay_isle(film, "karar_ver", {"karar": "master_teslim", "codec": "hevc10", "boyut": "3840x2160"})
+    assert hat.teslimler == [("hevc10", "3840x2160")]
+
+    r2 = pilot.yurut(film)
+    assert r2["pilot"]["durum"] == "bitti"
+    assert r2["pilot"]["teslim"] == {"codec": "hevc10", "boyut": "3840x2160"}
+
+
+# ---------------------------------------------------------------- R7, P1, P2
+
+def test_r7_calistir_ilerlemezse_hata(monkeypatch, film):
+    hat = SahteHat().bagla(monkeypatch)
+    monkeypatch.setattr(_pilot_uretici, "calistir", lambda f, a, r: (0, []))
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "hata"
+    assert "adım üretilemedi" in r["pilot"]["son_hata"]
+    assert hat.cagrilar == []
+
+
+def test_r7_oto_karar_ilerlemezse_hata(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("karar_a")]}
+    SahteHat(baslangic=onceki).bagla(monkeypatch)
+    # gecilmis'i gormezden gelen bozuk hesapla ile sonsuz dongu engeli (R7) test edilir
+    monkeypatch.setattr(_adim_durumu, "hesapla",
+                        lambda f, gecilmis=frozenset(): _omurga_durumu({**onceki, "karar_a": "onay_bekliyor"}))
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "hata"
+    assert "adım üretilemedi" in r["pilot"]["son_hata"]
+
+
+def test_p1_geri_sar_sonrasi_gercek_omurga_sor_secim_adiminda_durur(monkeypatch, film):
+    """P1: gercek _adim_durumu.birlestir'de gecti olan secim adimi siradaki olmaz; geri_sar yine de durdurmali."""
+    k = _hepsi_tamam_kaynaklar()
+    monkeypatch.setattr(_adim_durumu, "kaynaklari_oku", lambda f: (k, []))
+    monkeypatch.setattr(oto, "durum_hesapla", lambda f: {"h3_lisans_gerekli": False})
+
+    # Gercek hesapla keyframes'i gecti sayar ve siradaki olarak atlar
+    om = _adim_durumu.hesapla(film)
+    assert next(a for a in om["adimlar"] if a["id"] == "keyframes")["durum"] == "gecti"
+    assert om["siradaki"] != "keyframes"
+
+    # geri_sar keyframes -> sor=['keyframes']
+    pilot.olay_isle(film, "geri_sar", {"adim": "keyframes"})
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "karar_bekliyor"
+    assert r["pilot"]["adim"] == "keyframes"
+    assert r["pilot"]["karar"] == "keyframes"
+
+    # Kullanici secimi verince sor'dan duser ve pilot ilerler
+    pilot.olay_isle(film, "karar_ver", {"karar": "keyframes", "aday": "03_previz/keyframes/sc01_sh01__s2.png"})
+    assert "keyframes" not in _pilot_kayit.oku(film)["sor"]
+
+
+def test_p2_siradaki_none_ve_omurga_bitmemisse_hata_veya_bitti(monkeypatch, film):
+    k = _hepsi_tamam_kaynaklar()
+    monkeypatch.setattr(_adim_durumu, "kaynaklari_oku", lambda f: (k, []))
+    monkeypatch.setattr(oto, "durum_hesapla", lambda f: {"h3_lisans_gerekli": False})
+
+    # Teslim yapilmadan siradaki=None, bitti=False (tanimsiz adimlar var) -> adli hata
+    r1 = pilot.yurut(film)
+    assert r1["pilot"]["durum"] == "hata"
+    assert r1["pilot"]["son_hata"]
+
+    # Teslim yapildiktan sonra siradaki=None, kaldi yok -> bitti
+    _pilot_kayit.yaz(film, {**_pilot_kayit.VARSAYILAN, "durum": "calisiyor",
+                            "teslim": {"codec": "hevc10", "boyut": "3840x2160"}})
+    r2 = pilot.yurut(film)
+    assert r2["pilot"]["durum"] == "bitti"
+
+
+# ---------------------------------------------------------------- CLI
+
+def test_cli_durum_olay_ve_hata_cikis_2(monkeypatch, film, capsys):
+    SahteHat().bagla(monkeypatch)
+    pilot.main(["durum", str(film), "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["pilot"]["durum"] == "bosta"
+
+    pilot.main(["olay", str(film), "duraklat", "--json"])
+    out2 = json.loads(capsys.readouterr().out)
+    assert out2["durum"] == "duraklatildi"
+
+    with pytest.raises(SystemExit) as exc:
+        pilot.main(["olay", str(film), "bilinmeyen", "--json"])
+    assert exc.value.code == 2
