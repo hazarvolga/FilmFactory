@@ -68,6 +68,7 @@ class ShootRequest(BaseModel):
     onizleme: bool = False
     confirm_token: str | None = None
     auto_manage_mlx: bool = False
+    bellek_devri: bool = False
 
 
 class VoteRequest(BaseModel):
@@ -201,6 +202,8 @@ def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
         argv.append("--secilenler")
     if body.zorla:
         argv.append("--zorla")
+    if body.bellek_devri:
+        argv.append("--bellek-devri")
     if is_preview:
         argv.extend(["--kapi-atla", "Yonetmen tek plan taslak onizleme"])
     return argv
@@ -265,6 +268,13 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
     }
 
 
+def _preflight_after_handoff(telemetry: dict[str, Any]) -> dict[str, Any]:
+    """Bellek devrinde MLX bellegi cekimden hemen once bosaltilir: on kontrol onu bos sayar."""
+    ram = telemetry.get("ram", {})
+    mlx = float(ram.get("mlx_serve_rss_gb", 0.0))
+    return {**telemetry, "ram": {**ram, "available_gb": float(ram.get("available_gb", 0.0)) + mlx, "mlx_serve_rss_gb": 0.0}}
+
+
 def _unload_loaded_mlx_models() -> int:
     """Best-effort unload of loaded MLX-Serve models to free 48 GB Unified Memory before sd-cli H3."""
     return int(unload_mlx_and_wait().get("count", 0))
@@ -293,8 +303,10 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
 
     # 3) Auto-unload loaded MLX-Serve models (and optionally quit MLX-Serve.app) + 48 GB RAM pre-flight INSIDE GPU lock
     async def _pre_start() -> None:
-        await asyncio.to_thread(_unload_loaded_mlx_models)
-        if body.auto_manage_mlx:
+        # Bellek devrinde bosaltma ve geri yukleme cekim komutunun icinde yapilir (yuklu modeller kaydedilir).
+        if not body.bellek_devri:
+            await asyncio.to_thread(_unload_loaded_mlx_models)
+        if body.auto_manage_mlx and not body.bellek_devri:
             try:
                 await asyncio.to_thread(
                     subprocess.run,
@@ -307,7 +319,7 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
                 pass
             await asyncio.sleep(2.0)
         telemetry = await collect_telemetry()
-        check_ram_preflight(telemetry)
+        check_ram_preflight(_preflight_after_handoff(telemetry) if body.bellek_devri else telemetry)
         # Clear stale DUR sentinel if user intentionally starts a new shoot
         film_dir = get_project_dir(slug)
         dur_path = film_dir / "04_cekim" / "DUR"
@@ -318,7 +330,7 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
         try:
             await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
         finally:
-            if body.auto_manage_mlx:
+            if body.auto_manage_mlx and not body.bellek_devri:
                 try:
                     await asyncio.to_thread(
                         subprocess.run,

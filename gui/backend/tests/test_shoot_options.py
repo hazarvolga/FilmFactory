@@ -60,3 +60,20 @@ def test_middle_layer_size_matches_the_skill():
     for aspect in ("21:9", "16:9"):
         kt = cekim_kuyrugu.katman_coz("orta", aspect)
         assert readers.ASPECT_SPECS[aspect]["keyframe_orta_res"] == f"{kt['w']}x{kt['h']}"
+
+
+def test_memory_handoff_flag_is_passed_only_when_asked():
+    assert "--bellek-devri" not in _argv(katman="taslak")
+    assert "--bellek-devri" in _argv(katman="taslak", bellek_devri=True)
+
+
+def test_memory_handoff_preflight_counts_mlx_memory_as_free():
+    tel = {"ram": {"available_gb": 10.0, "mlx_serve_rss_gb": 20.0}, "gpu": {}}
+    after = shoot._preflight_after_handoff(tel)
+    assert after["ram"] == {"available_gb": 30.0, "mlx_serve_rss_gb": 0.0}
+    assert tel["ram"]["mlx_serve_rss_gb"] == 20.0
+
+
+def test_queue_accepts_memory_handoff_flag():
+    from gui.backend.routes import queue
+    assert "--bellek-devri" in queue._ALLOWED_QUEUE_FLAGS["cekim"]
