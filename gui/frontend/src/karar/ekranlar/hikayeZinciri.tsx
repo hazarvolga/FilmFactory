@@ -123,7 +123,7 @@ export function useHikayeZinciri(ortam: ZincirOrtami) {
       return isle(o.sinopsisUret, () => ref.current.sinopsisDurum !== 'yok', 'Sinopsis üretilemedi.');
     },
     sinopsis_onay: async () => (ref.current.dogrudan ? 'atlandi' : sizde(
-      'Sinopsisi okuyun; uygunsa onay notunuzu yazıp onaylayın. Zincir onayınızla kendiliğinden sürer.',
+      'Sinopsisi okuyun; uygunsa onaylayın; not eklemek isteğe bağlıdır. Zincir onayınızla kendiliğinden sürer.',
       () => ref.current.sinopsisDurum === 'onayli',
     )),
     sahneler: async () => {

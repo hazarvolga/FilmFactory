@@ -31,7 +31,7 @@ hikaye.py durum <film> --json
 ```
 
 ## Kurallar
-1. **Onay yönetmenindir.** `onayla` `--not` ister; ajan "onaylı" ya da kendi notunu uydurmaz. `--yaz` ile plan ve ses
+1. **Onay yönetmenindir, akışı kilitlemez.** Hikaye onayı sert kapı değildir; ekrandan verilen onayda not isteğe bağlıdır, komut satırındaki `onayla` `--not` ister. Ajan "onaylı" ya da kendi notunu uydurmaz. `--yaz` ile plan ve ses
    taslağı yalnız onaylı senaryodan yazılır; önizleme (kuru çalıştırma) her zaman serbest.
    *İstisna:* Yalnızca kullanıcının başlattığı `sinema.py oto` pilotu `hikaye onayla ... --kaynak otomatik` ile otomatik
    ön-onay yazabilir (`hikaye.json → onay.kaynak: "otomatik"`; eski kayıtlar `"yonetmen"` okunur, yönetmen sonradan kendi

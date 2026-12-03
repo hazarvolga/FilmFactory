@@ -11,6 +11,7 @@
 
 Onay, onaylanan seyin ozetiyle (sha256) saklanir: tahta, kare veya tema sonradan degisirse onay bayatlar.
 Storyboard ve tema onayi yonetmenin kendi sozuyle (--not) verilir; ajan onun adina onay uyduramaz.
+Onay akisi kilitlemez: eksik ya da bayat onay cogunlukla uyaridir (sert kapilar: _kapi_kademe.py). Ekrandan onayda not istege bagli.
 Keyframe denetiminde uc madde de 'ok' olmali (ogrenilenler.md 4): kusurlu kare once bolgesel duzeltilir.
 Cekim, muzik uretimi, kurgu ve arsiv bu kayitlari okur (_kapi.py).
 """

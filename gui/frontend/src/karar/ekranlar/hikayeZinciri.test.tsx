@@ -107,7 +107,7 @@ describe('Hikâye · Anlatımdan sırayla öner zinciri', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Anlatımdan sırayla öner' }));
 
     // 1) Sinopsis üretilir, zincir yönetmen onayında durur.
-    expect(await screen.findByText(/Sinopsisi okuyun; uygunsa onay notunuzu yazıp onaylayın/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sinopsisi okuyun; uygunsa onaylayın; not eklemek isteğe bağlıdır/)).toBeInTheDocument();
     expect(seciliSekme()).toHaveTextContent('Sinopsis');
     expect(sira()).not.toContain('POST /story/sinopsis/approve');
     expect(sira()).not.toContain('POST /story/sahneler');

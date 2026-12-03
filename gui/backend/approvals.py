@@ -3,6 +3,8 @@
 The skill owns the record: every read and write goes through `sinema.py onay`, so the GUI and
 the command line can never disagree about what the director approved. Films started before
 sinema-studyo 2.4.0 (`zorunlu` false) keep the old GUI-only tick store and are never blocked.
+Only the hard gates (`_kapi_kademe.SERT_KAPILAR`) close the flow; other missing or stale approvals are
+warnings, and the on-screen approval note is optional.
 """
 
 from __future__ import annotations

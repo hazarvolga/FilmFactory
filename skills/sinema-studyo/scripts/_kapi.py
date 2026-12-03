@@ -2,9 +2,9 @@
 """sinema-studyo kapilari: SKILL.md'deki onay kapilarinin kodla uygulanan hali (2.4.0).
 
 Her `*_sorunu` fonksiyonu sorun yoksa '' (veya bos liste), varsa Turkce gerekce doner; kendisi cikis yapmaz.
-Engelleme tek yerde: `uygula`. Onay kayitlari <film>/onaylar.json dosyasinda tutulur (yazan: onay.py).
+Engelleme tek yerde: `uygula`; yalniz sert kapilar (`_kapi_kademe.SERT_KAPILAR`) durdurur, digerleri uyari basar. Onay kayitlari <film>/onaylar.json dosyasinda tutulur (yazan: onay.py).
 
-Kapilar yalniz `hat_surumu >= 2.4` olan filmlerde engeller (film_baslat.py yeni filmde yazar).
+Sert kapilar yalniz `hat_surumu >= 2.4` olan filmlerde engeller (film_baslat.py yeni filmde yazar).
 Daha eski filmlerde ayni kontrol uyari basar ve devam eder: suren uretimler yarida kalmasin.
 """
 import datetime
