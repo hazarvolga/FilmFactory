@@ -28,7 +28,7 @@ import _niyet  # noqa: E402
 import _ortak  # noqa: E402
 
 MADDELER = ("bakis", "anatomi", "fizik")
-KAPI_SECENEKLERI = ["keyframe", "niyet", "storyboard", "tema", "picture_lock"]
+KAPI_SECENEKLERI = ["keyframe", "niyet", "storyboard", "tema", "picture_lock", "karar_a"]
 
 
 def _kaydet(film, alan, anahtar, kayit):
@@ -136,7 +136,24 @@ def ver_picture_lock(film, not_, kaynak="yonetmen"):
     return ""
 
 
-TEK_KAYITLI_KAPILAR = ("storyboard", "picture_lock")
+TEK_KAYITLI_KAPILAR = ("storyboard", "picture_lock", "karar_a")
+
+
+def ver_karar_a(film, not_, kaynak="yonetmen"):
+    """Karar A (Omurga A4): hikaye + look + kimlikler tek yonetmen karari. Yalniz yonetmen sozuyle yazilir; pilotun
+    otomatik on-onayi bu karari veremez. Ayni soz Look DNA'yi kilitler (look onayi Karar A'nin parcasi)."""
+    import _adim_durumu
+    import _look_dna
+    film = Path(film)
+    if str(kaynak or "").strip().lower() != "yonetmen":
+        return "Karar A yalniz yonetmen sozuyle verilir (kaynak: yonetmen)."
+    if not (not_ or "").strip():
+        return "Karar A icin yonetmenin sozu gerekli (--not)."
+    if not _look_dna.yukle(film).get("kilitli"):
+        _look_dna.kilitle(film, not_.strip())
+    _kaydet(film, "karar_a", None, {"ozet": _adim_durumu.karar_a_ozeti(film), "not": not_.strip(),
+                                    "kaynak": "yonetmen", "zaman": _kapi.simdi()})
+    return ""
 
 
 def geri_al(film, kapi, anahtar=None):
@@ -178,7 +195,8 @@ def durum_ozeti(film):
 
 def k_geri_al(a):
     film = _ortak.film_yolu(a.film)
-    anahtar = {"keyframe": a.shot, "niyet": a.shot, "tema": a.tema, "storyboard": None, "picture_lock": None}[a.kapi]
+    anahtar = {"keyframe": a.shot, "niyet": a.shot, "tema": a.tema, "storyboard": None, "picture_lock": None,
+               "karar_a": None}[a.kapi]
     sorun = geri_al(film, a.kapi, anahtar)
     if sorun:
         _ortak.hata(sorun, 2)
@@ -201,6 +219,8 @@ def k_ver(a):
         sorun, hedef = ver_storyboard(film, a.not_, kaynak=kaynak), "storyboard"
     elif a.kapi == "picture_lock":
         sorun, hedef = ver_picture_lock(film, a.not_, kaynak=kaynak), "picture_lock"
+    elif a.kapi == "karar_a":
+        sorun, hedef = ver_karar_a(film, a.not_, kaynak=kaynak), "karar_a"
     else:
         sorun, hedef = ver_tema(film, a.tema, a.not_, kaynak=kaynak), f"tema {a.tema}"
     if sorun:

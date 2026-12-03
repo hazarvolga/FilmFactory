@@ -266,6 +266,48 @@ def kesilemez_an(film, sure=None):
     return _sonuc("kesilemez_an", "gecti", f"{len(ilgili)} planın asıl anı klip içinde.", None, {"plan": len(ilgili)})
 
 
+# ---------------------------------------------------------------- look (A4: kilit Karar A'da, burada icerik)
+
+_LOOK_META = frozenset({"schema_version", "kilitli", "kilit_notu", "kilit_tarihi", "kilit_gecmisi", "yasakli_terimler",
+                        "referans_etiket", "isim_yasagi_dogrulandi"})
+
+
+def _look_yapraklari(veri, onek=""):
+    """Look DNA'nin anlamli (meta olmayan) dolu yapraklari: {yol: deger}."""
+    sonuc = {}
+    for k, v in (veri or {}).items():
+        if k in _LOOK_META:
+            continue
+        if isinstance(v, dict):
+            sonuc.update(_look_yapraklari(v, f"{onek}{k}."))
+        elif v not in ("", None, [], {}):
+            sonuc[f"{onek}{k}"] = v
+    return sonuc
+
+
+def look_belirli(film):
+    """Look DNA sablondan farkli en az bir anlamli alan tasiyor mu? Kilit aranmaz (kilit Karar A'nin parcasi)."""
+    import _look_dna
+    sablon = _look_yapraklari(_look_dna.sablon())
+    dolu = {k: v for k, v in _look_yapraklari(_look_dna.yukle(film)).items() if sablon.get(k) != v}
+    if not dolu:
+        return _sonuc("look_belirli", "eksik", "Look DNA şablon halinde; film için belirlenmedi.")
+    return _sonuc("look_belirli", "gecti", f"Look DNA'da {len(dolu)} alan belirlendi.", None, {"alan": len(dolu)})
+
+
+def look_tutarli(film):
+    """Look DNA yasakli terim ve ozel ad icermiyor mu? Kilitsiz DNA gecer."""
+    import _look_dna
+    veri = _look_dna.yukle(film)
+    if not veri:
+        return _sonuc("look_tutarli", "eksik", "Look DNA yok.")
+    uyarilar = _look_dna.dogrula(veri)
+    if uyarilar:
+        return _sonuc("look_tutarli", "kaldi", "; ".join(uyarilar[:3]),
+                      _oneri("Look DNA'daki terimi gözlenebilir nitelikle değiştir", "look_oneri"))
+    return _sonuc("look_tutarli", "gecti", "Look DNA yasaklı terim ve özel ad içermiyor.")
+
+
 # ---------------------------------------------------------------- calistirici
 
 DOGRULAYICILAR = {
@@ -274,6 +316,8 @@ DOGRULAYICILAR = {
     "gercek_boy": gercek_boy,
     "tek_kimlik": tek_kimlik,
     "kesilemez_an": kesilemez_an,
+    "look_belirli": look_belirli,
+    "look_tutarli": look_tutarli,
 }
 
 

@@ -7,7 +7,7 @@ Kip: omurga kapili (yeni) filmde engeller, eski filmde yalniz uyari uretir. Hicb
 """
 import _adim_durumu
 
-GEREKLI_KARAR = {2: "k1", 3: "k2"}
+GEREKLI_KARAR = {2: ("karar_a", "k1"), 3: ("k2",)}
 # Durak araliklari (yari acik, adim kimligine gore): durak1 [bas, k1), durak2 (k1, master), durak3 [master, son]
 _ARALIK = {1: (None, "k1"), 2: ("k1", "master"), 3: ("master", None)}
 
@@ -50,13 +50,14 @@ def giris(film, durak):
         return None
     omurga = _adim_durumu.hesapla(film)
     adimlar = omurga.get("adimlar") or []
-    karar_id = GEREKLI_KARAR[durak]
     son = _indeks(adimlar, _ARALIK[durak][0], len(adimlar))
     sorunlar = _kaldi_sorunlari(adimlar, 0, son)
-    karar = next((a for a in adimlar if a["id"] == karar_id), None)
-    if karar and karar["durum"] not in _adim_durumu.TAMAM:
-        sorunlar.append({"adim": karar_id, "hedef_adim": karar_id,
-                         "mesaj": f"{karar['ad']} verilmedi; Durak {durak} bu karar olmadan başlamaz."})
+    for karar_id in GEREKLI_KARAR[durak]:
+        karar = next((a for a in adimlar if a["id"] == karar_id), None)
+        if karar and karar["durum"] not in _adim_durumu.TAMAM:
+            ne = "bayatladı" if karar["durum"] == "bayat" else "verilmedi"
+            sorunlar.append({"adim": karar_id, "hedef_adim": karar_id,
+                             "mesaj": f"{karar['ad']} {ne}; Durak {durak} bu karar olmadan başlamaz."})
     return _sonuc(sorunlar, omurga, durak, "giris")
 
 
@@ -70,7 +71,20 @@ def cikis(film, durak):
     return _sonuc(_kaldi_sorunlari(adimlar, bas, son), omurga, durak, "cikis")
 
 
+def karar_a_sorunu(film):
+    """Pilot plan taslagina gecmeden: Karar A yonetmen sozuyle verilmis ve guncel mi? Degilse sorun, yoksa None."""
+    durum = (_adim_durumu.karar_durumu(film).get("karar_a") or {}).get("durum")
+    if durum == "ok":
+        return None
+    neden = ("Karar A'dan sonra hikâye, look ya da kimlikler değişti; yeniden onaylayın." if durum == "bayat"
+             else "Karar A bekliyor: hikâyeyi, look'u ve kimlikleri inceleyip kendi sözünüzle onaylayın.")
+    return {"durak": 1, "yer": "karar", "adim": "karar_a", "hedef_adim": "karar_a", "mesajlar": [neden],
+            "omurga_ozet": None}
+
+
 def ozet_metni(sorun):
+    if sorun["yer"] == "karar":
+        return "Pilot durdu: " + " ".join(sorun["mesajlar"])
     ne = "başlamadı" if sorun["yer"] == "giris" else "tamamlanmadı"
     return f"Pilot durdu: Durak {sorun['durak']} {ne}. " + " ".join(sorun["mesajlar"])
 

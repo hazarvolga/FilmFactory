@@ -2295,8 +2295,24 @@ def omurga_ekle(film, rapor):
     return _omurga_kapi.ozet_ekle(film, rapor)
 
 
-def _omurga_duraklat(film, sorun, calistirilan, uyarilar):
-    """Omurga kapisi: oto.json 'duraklatildi', ozet nedeni ve donulecek adimi soyler; cikis kodu 2."""
+def _karar_a_kapisi(film, calistirilan, uyarilar):
+    """Plan taslagindan once (A4): yeni filmde Karar A yoksa pilot durur (rc 0, karar bekleniyor); eski filmde uyari.
+    Pilot Karar A'yi asla yazmaz."""
+    try:
+        sorun = _omurga_kapi.karar_a_sorunu(film)
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - karar okunamazsa pilot dusmez
+        uyarilar.append(f"[omurga:karar_a] Karar A okunamadi: {e}")
+        return None
+    if sorun is None:
+        return None
+    if _adim_durumu_kipi(film) == "engelle":
+        return _omurga_duraklat(film, sorun, calistirilan, uyarilar, rc=0)
+    uyarilar.extend(u for u in _omurga_kapi.uyari_metinleri(sorun) if u not in uyarilar)
+    return None
+
+
+def _omurga_duraklat(film, sorun, calistirilan, uyarilar, rc=2):
+    """Omurga kapisi: oto.json 'duraklatildi', ozet nedeni ve donulecek adimi soyler; cikis kodu 2 (karar beklemede 0)."""
     oto = _oto_oku(film)
     oto["durum"] = "duraklatildi"
     oto["aktif_durak"] = sorun["durak"]
@@ -2309,7 +2325,7 @@ def _omurga_duraklat(film, sorun, calistirilan, uyarilar):
     rapor["omurga_durak"] = sorun
     rapor["uyarilar"] = list(uyarilar)
     rapor["calistirilan"] = list(calistirilan)
-    return 2, rapor
+    return rc, rapor
 
 
 def _omurga_kapisi(film, durak, yer, calistirilan, uyarilar):
@@ -2428,6 +2444,10 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             adim_obj = next((x for x in guncel["adimlar"] if x["id"] == adim_id), None)
             if not adim_obj or adim_obj["durum"] == "tamam":
                 continue
+            if adim_id == "plan_taslagi":
+                bekle = _karar_a_kapisi(film, calistirilan, uyarilar)
+                if bekle is not None:
+                    return bekle
             if adim_id == "keyframes":
                 bekle = _referans_kapisi(film, calistirilan, referans_duraklat)
                 if bekle is not None:

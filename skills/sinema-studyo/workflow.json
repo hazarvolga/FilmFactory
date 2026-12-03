@@ -232,8 +232,10 @@
         "girdiler": [
           "anlatim"
         ],
-        "onay": "yonetmen",
-        "kaynak": "akis:gorsel_kurallar"
+        "onay": "yok",
+        "dogrulayicilar": [
+          "look_belirli"
+        ]
       },
       {
         "id": "look_tutarlilik",
@@ -244,7 +246,9 @@
           "look_oneri"
         ],
         "onay": "yok",
-        "kaynak": "kapi:look_gate/look_dna"
+        "dogrulayicilar": [
+          "look_tutarli"
+        ]
       },
       {
         "id": "sureklilik",
@@ -301,11 +305,11 @@
         "id": "senaryo_gecis2",
         "tur": "adim",
         "no": 4,
-        "ad": "Senaryo (2. geçiş ve onay)",
+        "ad": "Senaryo (2. geçiş)",
         "girdiler": [
           "sureklilik"
         ],
-        "onay": "yonetmen",
+        "onay": "yok",
         "kaynak": "oto:senaryo"
       },
       {
@@ -331,7 +335,7 @@
           "baglanti"
         ],
         "onay": "yonetmen",
-        "kaynak": "akis:gorsel_kimlik"
+        "kaynak": "karar:karar_a"
       },
       {
         "id": "plan_taslagi",

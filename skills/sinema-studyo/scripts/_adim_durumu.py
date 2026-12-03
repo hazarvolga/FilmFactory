@@ -7,6 +7,7 @@ denetimi (kaynagi) olmayan adim "tanimsiz" kalir ve film bitmis gorunmez. A2: ad
 Hicbir dosya yazmaz.
 """
 import copy
+import hashlib
 import json
 from pathlib import Path
 
@@ -16,7 +17,7 @@ DURUMLAR = ("bekliyor", "sirada", "kaldi", "gecti", "onay_bekliyor", "onayli", "
 TAMAM = frozenset({"gecti", "onayli"})
 BITMIS = TAMAM | {"uygulanmaz"}  # uygulanmaz: bu filmde denetlenecek sey yok; akisi tutmaz ama "gecti" de denmez
 URETILMIS = frozenset({"gecti", "onayli", "onay_bekliyor", "kaldi", "bayat"})
-KAYNAK_TURLERI = ("oto", "akis", "kapi", "kilit")
+KAYNAK_TURLERI = ("oto", "akis", "kapi", "kilit", "karar")
 KAPILAR = ("script_gate", "look_gate", "production_gate", "editorial_gate")
 
 
@@ -125,6 +126,68 @@ def _ham_kilit(kayit):
     return _KILIT_DURUMU.get((kayit or {}).get("durum"), (None, ""))
 
 
+# ---------------------------------------------------------------- Karar A (A4)
+
+KARAR_KIMLIK_GRUPLARI = ("characters", "locations", "objects", "time_of_day")
+
+
+def _json_sessiz(yol, varsayilan):
+    try:
+        veri = json.loads(Path(yol).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return varsayilan
+    return veri if isinstance(veri, type(varsayilan)) else varsayilan
+
+
+def karar_a_ozeti(film):
+    """Karar A'nin onayladigi icerigin ozeti: senaryo sahneleri (planlar haric), look DNA (meta haric) ve kimliklerin
+    ad/tarifi. Pilotun is bayraklari (kontrol_gerekli, planlar, kilit alanlari) karari bayatlatmaz."""
+    import _dogrulayici
+    import _look_dna
+    film = Path(film)
+    sen = _json_sessiz(film / "02_senaryo" / "senaryo.json", {})
+    sahneler = [{k: v for k, v in s.items() if k != "planlar"} for s in sen.get("sahneler") or [] if isinstance(s, dict)]
+    cont = _json_sessiz(film / "continuity.json", {})
+    kimlik = {g: {k: {"tr": (v or {}).get("tr"), "description": (v or {}).get("description")}
+                  for k, v in (cont.get(g) or {}).items() if isinstance(v, dict)}
+              for g in KARAR_KIMLIK_GRUPLARI}
+    look = _dogrulayici._look_yapraklari(_look_dna.yukle(film))
+    metin = json.dumps({"sahneler": sahneler, "kimlik": kimlik, "look": look}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(metin.encode("utf-8")).hexdigest()[:16]
+
+
+def karar_durumu(film):
+    """{'karar_a': {durum: 'ok'|'bayat'|None, not, zaman}}. Kayit yalniz yonetmen kaynaklidir."""
+    onaylar = _json_sessiz(Path(film) / "onaylar.json", {}).get("onaylar") or {}
+    kayit = onaylar.get("karar_a") if isinstance(onaylar, dict) else None
+    if not isinstance(kayit, dict) or kayit.get("kaynak") != "yonetmen":
+        return {"karar_a": {"durum": None}}
+    durum = "ok" if kayit.get("ozet") == karar_a_ozeti(film) else "bayat"
+    return {"karar_a": {"durum": durum, "not": kayit.get("not"), "zaman": kayit.get("zaman")}}
+
+
+def _eski_karar_a_parcalari(kaynaklar):
+    """Eski filmde ayri verilmis uc onay: senaryo (yonetmen), ton/stil (gorsel_kurallar), kimlik referanslari."""
+    senaryo = ((kaynaklar.get("oto") or {}).get("senaryo") or {}).get("kaynak") == "yonetmen"
+    akis = kaynaklar.get("akis") or {}
+    look = bool((akis.get("gorsel_kurallar") or {}).get("onay"))
+    kimlik = (akis.get("gorsel_kimlik") or {}).get("durum") == "yapildi"
+    return {"senaryo onayı": senaryo, "look onayı": look, "kimlik referansları": kimlik}
+
+
+def _ham_karar(kayit, kaynaklar):
+    durum = (kayit or {}).get("durum")
+    if durum == "ok":
+        return "onayli", f"Yönetmen kararı: {kayit.get('not') or ''}".strip()
+    if durum == "bayat":
+        return "bayat", "Karar A'dan sonra hikâye, look ya da kimlikler değişti; yeniden onay gerekir."
+    parcalar = _eski_karar_a_parcalari(kaynaklar)
+    if all(parcalar.values()):
+        return "onayli", "Eski onaylardan eşlendi (senaryo, look ve kimlik ayrı ayrı onaylanmış)."
+    eksik = [ad for ad, var in parcalar.items() if not var]
+    return None, "Karar A bekleniyor; eski onaylarda eksik: " + ", ".join(eksik) + "."
+
+
 def _ham_durum(a, kaynaklar):
     """(durum|None, neden, dogrulandi). None = henuz uretilmemis."""
     kaynak = a.get("kaynak")
@@ -141,6 +204,8 @@ def _ham_durum(a, kaynaklar):
     if tur == "kapi":
         durum, neden = _ham_kapi(kayit)
         return durum, neden, durum is not None
+    if tur == "karar":
+        return (*_ham_karar(kayit, kaynaklar), False)
     return (*_ham_kilit(kayit), False)
 
 
@@ -268,8 +333,13 @@ def _dogrulama_kaynagi(film):
     return _dogrulayici.calistir(film, adlar)
 
 
+def _karar_kaynagi(film):
+    import _adim_durumu as kendi  # testler karar_durumu'nu degistirebilsin diye modul uzerinden
+    return kendi.karar_durumu(film)
+
+
 _OKUYUCULAR = {"oto": _oto_kaynagi, "akis": _akis_kaynagi, "kapi": _kapi_kaynagi, "kilit": _kilit_kaynagi,
-               "dogrulama": _dogrulama_kaynagi}
+               "karar": _karar_kaynagi, "dogrulama": _dogrulama_kaynagi}
 
 
 def kaynaklari_oku(film):

@@ -37,7 +37,8 @@ def _hepsi_tamam_kaynaklar():
     kilit = {"kilit_1": {"durum": "ok"}, "kilit_2": {"durum": "ok"}}
     dogrulama = {d: {"durum": "gecti", "neden": "ok", "oneri": None, "olcum": {}}
                  for a in tan["adimlar"] for d in a.get("dogrulayicilar") or []}
-    return {**_kaynaklar(oto, akis, kapi, kilit), "dogrulama": dogrulama}
+    return {**_kaynaklar(oto, akis, kapi, kilit), "dogrulama": dogrulama,
+            "karar": {"karar_a": {"durum": "ok", "not": "ok"}}}
 
 
 def _durum(sonuc, aid):
@@ -124,12 +125,15 @@ def test_kapi_bloku_adimi_kaldi_yapar_neden_ve_kanit_tasir():
 
 
 def test_otomatik_on_onay_yonetmen_onayi_sayilmaz():
-    """K23: pilotun kaynak=otomatik onayi yonetmen adiminda onay_bekliyor olarak kalir."""
+    """K23: pilotun kaynak=otomatik onayi yonetmen adiminda onay_bekliyor olarak kalir (niyet).
+    A4: senaryo onayi Karar A'ya tasindi; senaryo adimlari otomatik on-onayla 'gecti' olur, onay Karar A'da aranir."""
     k = _hepsi_tamam_kaynaklar()
     k["oto"]["senaryo"] = {"durum": "tamam", "kaynak": "otomatik", "ozet": "Onayli"}
+    k["oto"]["niyet"] = {"durum": "tamam", "kaynak": "otomatik", "ozet": "Onayli"}
     r = _adim_durumu.birlestir(_adim_durumu.tanim(), k)
     assert _durum(r, "senaryo_gecis1")["durum"] == "gecti"
-    d = _durum(r, "senaryo_gecis2")
+    assert _durum(r, "senaryo_gecis2")["durum"] == "gecti"
+    d = _durum(r, "niyet")
     assert d["durum"] == "onay_bekliyor"
     assert "otomatik" in d["neden"].lower()
 
@@ -204,8 +208,10 @@ def test_denetimsiz_adim_zinciri_atlatmaz():
 
 
 def test_onaysiz_akis_adimi_yonetmen_onayi_sayilmaz():
-    """karar_a'nin kaynagi onay kaydi olmadan 'yapildi' ise (H3 yok -> gerekmez) yonetmen karari verilmis sayilmaz."""
+    """Karar A kaydi yoksa 'H3 plani yok' gibi kendiliginden 'yapildi' olan kimlik adimi yonetmen karari sayilmaz
+    (A4: eski filmde look onayi da yoksa Karar A eslenmez)."""
     k = _hepsi_tamam_kaynaklar()
+    k["karar"] = {"karar_a": {"durum": None}}
     k["akis"]["gorsel_kimlik"] = {"durum": "yapildi", "ozet": "H3 plani yok", "onay": False}
     r = _adim_durumu.birlestir(_adim_durumu.tanim(), k)
     assert _durum(r, "karar_a")["durum"] == "onay_bekliyor"

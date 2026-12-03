@@ -496,9 +496,61 @@ def yeni_oneri_topla(sahneler, ek=None):
     return list(toplam.values())
 
 
+# K25/K27: kayitli ya da yonetmenin "yok say" dedigi oneri bir daha "kayitsiz" sayilmaz (dongu kapanir).
+TUR_KIMLIK_GRUBU = {"karakter": "characters", "mekan": "locations", "saat": "time_of_day", "nesne": "objects"}
+
+
+def yok_sayilan_yolu(film):
+    """Ayri dosya: senaryo.json'a yazmak senaryo onayini bayatlatirdi."""
+    return Path(film) / "02_senaryo" / "yok_sayilan_oneriler.json"
+
+
+def yok_sayilanlar(film):
+    veri = _ortak.json_oku(yok_sayilan_yolu(film), {"oneriler": []}) or {}
+    liste = veri.get("oneriler") if isinstance(veri, dict) else None
+    return [o for o in liste or [] if isinstance(o, dict) and o.get("ad")]
+
+
+def oneri_yok_say(film, ad, tur=None):
+    """Yonetmen bir oneriyi kayda almadan gecer (olay, gecici oge). Tekrar cagri tek kayit birakir."""
+    ad = str(ad or "").strip()
+    if not ad:
+        raise ValueError("yok sayilacak onerinin adi bos")
+    mevcut = yok_sayilanlar(film)
+    yeni = {"tur": tur, "ad": ad} if tur else {"ad": ad}
+    if any(_oneri_eslesir(o, yeni) for o in mevcut):
+        return mevcut
+    liste = [*mevcut, yeni]
+    _ortak.json_yaz(yok_sayilan_yolu(film), {"oneriler": liste})
+    return liste
+
+
+def _oneri_eslesir(a, b):
+    ayni_ad = str(a.get("ad", "")).strip().casefold() == str(b.get("ad", "")).strip().casefold()
+    return ayni_ad and (not a.get("tur") or not b.get("tur") or a.get("tur") == b.get("tur"))
+
+
+def _kayitli_mi(oneri, cont):
+    gruplar = [TUR_KIMLIK_GRUBU[oneri["tur"]]] if oneri.get("tur") in TUR_KIMLIK_GRUBU else list(TUR_KIMLIK_GRUBU.values())
+    ad = oneri.get("ad")
+    for g in gruplar:
+        for kid, kayit in (cont.get(g) or {}).items():
+            tr = (kayit or {}).get("tr") if isinstance(kayit, dict) else None
+            if _ortak.ayni_varlik(ad, kid) or (tr and _ortak.kimlik_belirtecleri(ad) == _ortak.kimlik_belirtecleri(tr)):
+                return True
+    return False
+
+
+def kayitsiz_oneriler(oneriler, cont, yok_sayilan):
+    """Gercekten kayitsiz kalan oneriler: continuity'de kayitli (kimlik ya da TR ad) ve yok sayilanlar duser."""
+    cont = cont if isinstance(cont, dict) else {}
+    return [o for o in oneriler or []
+            if not _kayitli_mi(o, cont) and not any(_oneri_eslesir(y, o) for y in yok_sayilan or [])]
+
+
 def baglanti(film):
     """Kuralla (modelsiz) baglanti denetimi: sahne <-> kayit <-> plan <-> ses."""
-    ids, _ = kimlikler(film)
+    ids, cont = kimlikler(film)
     veri = yukle(film)
     sahneler = veri.get("sahneler") or []
     sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}
@@ -522,7 +574,7 @@ def baglanti(film):
     return {
         "gercek_plan": sum(1 for p in planlar if not sablon_plan_mi(p)),
         "sayilar": {"sahne": len(sahneler), "plan": len(planlar), **{TUR_ETIKET[g]: len(ids[g]) for g in ids}},
-        "eksik_kayit": yeni_oneri_topla(sahneler),
+        "eksik_kayit": kayitsiz_oneriler(yeni_oneri_topla(sahneler), cont, yok_sayilanlar(film)),
         "kullanilmayan": {TUR_ETIKET[g]: sorted(set(ids[g]) - kullanilan[g]) for g in ids},
         "planlar_sahnesiz": sahnesiz,
         "sahne_planisiz": [s["id"] for s in sahneler if s["id"] not in planli],
