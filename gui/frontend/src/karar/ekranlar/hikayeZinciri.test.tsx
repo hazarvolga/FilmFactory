@@ -9,6 +9,8 @@ const BASE = '/api/projects/gece';
 
 function sahte() {
   const st = {
+    brief: '# Brief\n- **Amaç:** Gece filmi\n- **Ton / duygu:**\n- **Yasaklar:**',
+    briefPut: null as null | { brief_md: string; territory: string[]; h3_lisans_kabul: boolean },
     sinopsis: 'yok' as string,
     sahneler: [] as Record<string, unknown>[],
     detayli: 0,
@@ -26,7 +28,21 @@ function sahte() {
   const fetchMock = vi.fn<typeof fetch>((input, init) => {
     const url = String(input);
     const m = init?.method ?? 'GET';
-    if (url === `${BASE}/brief`) return Promise.resolve(jsonResponse({ anlatim: 'Gece treni sisli vadiden geçer.' }));
+    if (url === `${BASE}/brief` && m === 'GET') {
+      return Promise.resolve(jsonResponse({
+        slug: 'gece', brief_md: st.brief, anlatim: 'Gece treni sisli vadiden geçer.', territory: ['TR'],
+        h3_lisans_kabul: true, h3_gerekli: true, aspect: '16:9', fps: 24, content_line_count: 2,
+      }));
+    }
+    if (url === `${BASE}/brief/draft`) {
+      return Promise.resolve(jsonResponse({ fields: { amac: 'Başka amaç', ton: 'sisli, sakin', yasaklar: 'logo' } }));
+    }
+    if (url === `${BASE}/brief` && m === 'PUT') {
+      const govde = JSON.parse(String(init?.body));
+      st.briefPut = govde;
+      st.brief = govde.brief_md;
+      return Promise.resolve(jsonResponse({ brief: { slug: 'gece', brief_md: st.brief, anlatim: '', territory: govde.territory } }));
+    }
     if (url === `${BASE}/story` && m === 'GET') return Promise.resolve(jsonResponse(story()));
     if (url === `${BASE}/story/sinopsis` && m === 'POST') { st.sinopsis = 'taslak'; return Promise.resolve(jsonResponse(story())); }
     if (url === `${BASE}/story/sinopsis/approve`) { st.sinopsis = 'onayli'; return Promise.resolve(jsonResponse(story())); }
@@ -63,7 +79,7 @@ function sahte() {
   });
   vi.stubGlobal('fetch', fetchMock);
   const sira = () => fetchMock.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${String(u).replace(BASE, '')}`);
-  return { fetchMock, sira };
+  return { fetchMock, sira, st };
 }
 
 const seciliSekme = () => screen.getByRole('tab', { selected: true });
@@ -84,8 +100,8 @@ describe('Hikâye · Kimlikler ve Look sekmeleri', () => {
 });
 
 describe('Hikâye · Anlatımdan sırayla öner zinciri', () => {
-  it('halkaları sırayla çalıştırır, onay ve kayıtlarda yönetmeni bekler, hiçbir onayı veya kaydı kendisi yapmaz', async () => {
-    const { sira } = sahte();
+  it("halkaları sırayla çalıştırır, Başlangıç'ın yalnız boş alanlarını kaydeder, onay ve kimlik/Look kaydında yönetmeni bekler", async () => {
+    const { sira, st } = sahte();
     render(<HikayeEkrani slug="gece" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Anlatımdan sırayla öner' }));
 
@@ -112,8 +128,16 @@ describe('Hikâye · Anlatımdan sırayla öner zinciri', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Look DNA kaydet' }));
     expect(await screen.findByText(/Zincir tamamlandı/)).toBeInTheDocument();
 
+    // Başlangıç: yalnız boş alanlar doldu, dolu Amaç ve bölge/lisans korunarak kaydedildi.
+    expect(st.briefPut).toEqual({
+      brief_md: '# Brief\n- **Amaç:** Gece filmi\n- **Ton / duygu:** sisli, sakin\n- **Yasaklar:** logo',
+      territory: ['TR'],
+      h3_lisans_kabul: true,
+    });
     const yazmalar = sira().filter((c) => !c.startsWith('GET'));
     expect(yazmalar).toEqual([
+      'POST /brief/draft',
+      'PUT /brief',
       'POST /story/sinopsis',
       'POST /story/sinopsis/approve',
       'POST /story/sahneler',

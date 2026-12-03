@@ -8,7 +8,7 @@ export type HikayeSekme =
   | 'look-profil' | 'look-kamera' | 'look-lens' | 'look-isik';
 
 export type Halka =
-  | 'anlatim' | 'sinopsis' | 'sinopsis_onay' | 'sahneler' | 'senaryo' | 'sekanslar'
+  | 'anlatim' | 'baslangic' | 'sinopsis' | 'sinopsis_onay' | 'sahneler' | 'senaryo' | 'sekanslar'
   | 'kimlikler' | 'kimlik_kayit' | 'look' | 'look_kayit';
 
 export type HalkaDurum = 'calisiyor' | 'sizde' | 'tamam' | 'atlandi' | 'hata';
@@ -16,6 +16,7 @@ export type HalkaDurum = 'calisiyor' | 'sizde' | 'tamam' | 'atlandi' | 'hata';
 /** Zincirin sırası: her halka bir öncekinin sonucunu girdi alır. "Sizde" halkalarında karar ve kayıt yönetmenindir. */
 export const HALKALAR: ReadonlyArray<{ id: Halka; ad: string; sekme: HikayeSekme }> = [
   { id: 'anlatim', ad: 'Anlatım', sekme: 'anlatim' },
+  { id: 'baslangic', ad: 'Başlangıç alanları', sekme: 'anlatim' },
   { id: 'sinopsis', ad: 'Sinopsis', sekme: 'sinopsis' },
   { id: 'sinopsis_onay', ad: 'Sinopsis onayı', sekme: 'sinopsis' },
   { id: 'sahneler', ad: 'Sahne listesi', sekme: 'senaryo' },
@@ -36,6 +37,8 @@ export interface ZincirOrtami {
   anlatimVar: boolean;
   anlatimKirli: boolean;
   anlatimKaydet: () => Promise<boolean>;
+  /** Anlatımdan Başlangıç'ın YALNIZ boş alanlarını doldurup brief'i kaydeder; dolu alanlar ve bölge/lisans korunur. */
+  baslangicDoldur: () => Promise<{ ok: boolean; adet: number; hata?: string }>;
   digerKirli: boolean;
   dogrudan: boolean;
   sinopsisDurum: string;
@@ -104,6 +107,14 @@ export function useHikayeZinciri(ortam: ZincirOrtami) {
       const o = ref.current;
       if (o.anlatimKirli) return isle(o.anlatimKaydet, () => !ref.current.anlatimKirli, 'Anlatım kaydedilemedi.');
       return o.anlatimVar ? 'tamam' : { hata: 'Önce Anlatım alanına filminizi yazın.' };
+    },
+    baslangic: async () => {
+      const r = await ref.current.baslangicDoldur();
+      if (!r.ok) return { hata: r.hata ?? 'Başlangıç alanları doldurulamadı.' };
+      setMesaj(r.adet
+        ? `Başlangıç'ta ${r.adet} boş alan anlatımdan dolduruldu ve kaydedildi; dolu alanlara dokunulmadı.`
+        : "Başlangıç'ta doldurulacak boş alan yoktu.");
+      return 'tamam';
     },
     sinopsis: async () => {
       const o = ref.current;

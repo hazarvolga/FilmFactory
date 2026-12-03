@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
-import { anlatimKaydet, briefOku } from '../api';
+import { anlatimKaydet, briefKaydet, briefOku, briefTaslakIste } from '../api';
+import { taslakUygula } from './briefTaslak';
 import { CalismaMesaji, CalismaSekmeleri } from '../CalismaBilesenleri';
 import { SahneKarti } from './SahneKarti';
 import { durumEtiketi, istekJson, perdeBasligi } from './hikayeYardimci';
@@ -342,10 +343,27 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
     );
   };
 
+  const baslangicDoldur = async (): Promise<{ ok: boolean; adet: number; hata?: string }> => {
+    try {
+      const [brief, taslak] = await Promise.all([briefOku(slug), briefTaslakIste(slug, anlatim)]);
+      const sonuc = taslakUygula(brief.brief_md ?? '', taslak.fields ?? {});
+      if (sonuc.anahtarlar.length) {
+        await briefKaydet(slug, {
+          brief_md: sonuc.md, territory: brief.territory ?? [], h3_lisans_kabul: Boolean(brief.h3_lisans_kabul),
+        });
+        onDegisti?.();
+      }
+      return { ok: true, adet: sonuc.anahtarlar.length };
+    } catch (err: unknown) {
+      return { ok: false, adet: 0, hata: err instanceof Error ? err.message : undefined };
+    }
+  };
+
   const zincir = useHikayeZinciri({
     anlatimVar: Boolean(story?.anlatim.var),
     anlatimKirli,
     anlatimKaydet: anlatimiKaydet,
+    baslangicDoldur,
     digerKirli: sinopsisKirli || senaryoKirli,
     dogrudan,
     sinopsisDurum,
