@@ -370,8 +370,8 @@ def test_durum_ozeti_kapilari_ve_gramer_uyarilarini_tasir(tmp_path):
     _skor(film)
     ozet = onay.durum_ozeti(film)
     assert ozet["zorunlu"] is True and ozet["keyframe"] == {"sc01_sh01": "eksik"}
-    assert {k["ad"] for k in ozet["kapilar"]} == {"keyframe", "storyboard", "tema A"}
-    assert all(k["sorun"] for k in ozet["kapilar"]) and isinstance(ozet["gramer"], list)
+    assert {k["ad"] for k in ozet["kapilar"]} == {"keyframe kontrol", "keyframe", "storyboard", "tema A"}
+    assert all(k["sorun"] for k in ozet["kapilar"] if k["ad"] != "keyframe kontrol") and isinstance(ozet["gramer"], list)
 
 
 def test_keyframe_onayi_geri_alinir(tmp_path):

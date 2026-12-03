@@ -35,7 +35,7 @@ def test_onay_liste_insan_okur_cikti_niyet_satirini_gosterir(tmp_path, capsys):
     film = _film26(tmp_path, shots=["a"])
     onay.k_liste(argparse.Namespace(film=str(film), json=False))
     cikti = capsys.readouterr().out
-    assert "EKSIK niyet" in cikti and "niyet karti yok: a" in cikti
+    assert "UYARI (engel degil) niyet" in cikti and "niyet karti yok: a" in cikti
 
 
 def test_kapinin_niyet_komut_ipucu_gercek_ayristiriciyla_ayrisir(tmp_path):

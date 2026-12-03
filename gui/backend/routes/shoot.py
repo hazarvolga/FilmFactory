@@ -235,7 +235,7 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
     approvals = await read_approvals(slug)
     is_preview = _is_single_shot_preview(body)
     closed_gates = [] if is_preview else closed_for(approvals, SHOOT_GATES)
-    gates_ok = (code != 3) and not state["brief_gate_error"] and not state["h3_gate_error"] and not closed_gates
+    gates_ok = (code != 3) and not state["h3_gate_error"] and not closed_gates
     confirm_token = dry_run_store.issue(["cekim", *argv]) if gates_ok else None
 
     return {
@@ -280,11 +280,8 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
 
     # 2) Check Brief + Territory + H3 gates + Approval gates
     state = read_project_state(slug)
-    if state["brief_gate_error"] or state["h3_gate_error"]:
-        raise HTTPException(
-            status_code=403,
-            detail=state["brief_gate_error"] or state["h3_gate_error"],
-        )
+    if state["h3_gate_error"]:
+        raise HTTPException(status_code=403, detail=state["h3_gate_error"])
     approvals = await read_approvals(slug)
     is_preview = _is_single_shot_preview(body)
     closed_gates = [] if is_preview else closed_for(approvals, SHOOT_GATES)

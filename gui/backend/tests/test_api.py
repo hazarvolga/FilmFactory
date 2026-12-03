@@ -138,8 +138,8 @@ def test_changed_keyframe_shows_stale_and_unchecked():
         kf.write_bytes(eski)
 
 
-def test_dry_run_withholds_token_while_gates_are_closed():
-    # Yeni filmler otomatik kipte acilir (storyboard onayi eksigi uyari olur); kapilarin engelledigi yonetmen kipidir.
+def test_dry_run_issues_token_while_only_warning_gates_are_open():
+    # Storyboard onayi eksigi artik her kipte uyaridir; yonetmen kipinde de belirteci esirgemez.
     assert client.post(f"/api/projects/{NEW_FILM}/kip", json={"kip": "yonetmen"}).status_code == 200
     try:
         r = client.post(f"/api/projects/{NEW_FILM}/shoot/dry-run", json={"katman": "taslak"})
@@ -147,8 +147,17 @@ def test_dry_run_withholds_token_while_gates_are_closed():
         client.post(f"/api/projects/{NEW_FILM}/kip", json={"kip": "otomatik"})
     assert r.status_code == 200
     data = r.json()
-    assert data["gates_ok"] is False and data["confirm_token"] is None
-    assert any("storyboard" in g["ad"] for g in data["closed_gates"])
+    assert data["closed_gates"] == []
+    assert any("storyboard" in g["ad"] for g in data["gate_warnings"])
+    assert data["gates_ok"] is (data["exit_code"] != 3)
+
+
+def test_yeni_filmde_uyari_kapilari_closed_gates_e_girmez():
+    ap = client.get(f"/api/projects/{NEW_FILM}/approvals").json()
+    assert ap["zorunlu"] is True and ap["closed_gates"] == []
+    uyarilar = {w["ad"]: w for w in ap["warnings"]}
+    assert "storyboard" in uyarilar and uyarilar["storyboard"]["sorun"]
+    assert all(g["ad"] in ("keyframe kontrol",) for g in ap["closed_gates"])
 
 
 def test_storyboard_approval_needs_director_note():
@@ -163,10 +172,11 @@ def test_storyboard_approval_refused_until_every_keyframe_is_checked():
     assert r.status_code == 409 and "sc01_sh02" in r.json()["detail"]
 
 
-def test_music_generate_blocked_until_theme_is_approved():
+def test_music_generate_not_blocked_by_unapproved_theme():
+    # Tema onayi uyari kademesinde: closed_gates'e girmez, _theme_gate_error bos doner.
     r = client.post(f"/api/projects/{NEW_FILM}/music/cues/1M1/generate", json={"mod": "metin", "dry_run": True})
     assert r.status_code == 200
-    assert r.json()["confirm_token"] is None and "tema" in r.json()["gate_error"]
+    assert r.json()["gate_error"] == ""
 
 
 def test_full_approval_flow_opens_the_gates():

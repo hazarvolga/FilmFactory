@@ -183,23 +183,22 @@ def test_otomatik_kipte_goz_denetimi_durak2_yi_durdurmaz_uyarir(film, monkeypatc
     assert any("Göz denetimi" in u and "otomatik geçildi" in u for u in _omurga_kapi.otomatik_uyarilari(film, 2))
 
 
-def test_otomatik_kipte_onay_listesi_goz_ve_storyboard_eksigini_uyari_yapar_blok_degil(film):
-    """GUI 'Onayla ve Cekimi Baslat' dugmesi onay liste kapilarindan beslenir: otomatik kipte engel olmamali."""
+def test_onay_listesi_goz_ve_storyboard_eksigini_her_kipte_uyari_yapar_blok_degil(film):
+    """GUI 'Onayla ve Cekimi Baslat' dugmesi onay liste kapilarindan beslenir: goz kaydi/storyboard her kipte uyari."""
     import onay
     _kareli_film(film)
     (film / "03_previz" / "storyboard_p1.png").write_bytes(b"png")
-    _kip(film, "otomatik")
-    veri = onay.durum_ozeti(film)
-    engeller = {k["ad"] for k in veri["kapilar"] if k["sorun"]}
-    assert "keyframe" not in engeller and "storyboard" not in engeller
-    assert {u["ad"] for u in veri["uyarilar"]} >= {"keyframe", "storyboard"}
-    _kip(film, "yonetmen")
-    veri = onay.durum_ozeti(film)
-    assert {k["ad"] for k in veri["kapilar"] if k["sorun"]} >= {"keyframe", "storyboard"} and veri["uyarilar"] == []
+    for kip in ("otomatik", "yonetmen"):
+        _kip(film, kip)
+        veri = onay.durum_ozeti(film)
+        sert = {k["ad"] for k in veri["kapilar"] if k["sorun"] and k["kademe"] == "sert"}
+        assert "keyframe" not in sert and "storyboard" not in sert
+        assert {u["ad"] for u in veri["uyarilar"]} >= {"keyframe", "storyboard"}
 
 
 def test_otomatik_kipte_kontrol_gerekli_onay_listesinde_blok_kalir(film):
     import onay
     _kareli_film(film, kontrol=True)
     _kip(film, "otomatik")
-    assert any(k["ad"] == "keyframe" and "kontrol gerekli" in k["sorun"] for k in onay.durum_ozeti(film)["kapilar"])
+    assert any(k["ad"] == "keyframe kontrol" and k["kademe"] == "sert" and "kontrol gerekli" in k["sorun"]
+               for k in onay.durum_ozeti(film)["kapilar"])

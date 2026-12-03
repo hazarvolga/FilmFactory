@@ -12,12 +12,15 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from . import brief_draft  # noqa: F401  (puts the skill scripts on sys.path)
 from .editors import update_shot_gate
 from .guards import film_arg, get_project_dir
 from .runner import runner
 
+import _kapi_kademe  # skill module (on sys.path via brief_draft; editors imports it)  # isort: skip
+
 GATE_KEYS = ("bakis_yonu", "anatomi", "fizik")
-SHOOT_GATES = ("brief", "keyframe", "storyboard")
+SHOOT_GATES = ("keyframe kontrol",)
 
 
 def skill_error(out: str, err: str) -> str:
@@ -67,13 +70,14 @@ async def read_approvals(slug: str) -> dict[str, Any]:
         data = json.loads(out.strip().splitlines()[-1])
     except (ValueError, IndexError) as exc:
         raise HTTPException(status_code=502, detail="Onay durumu cozumlenemedi.") from exc
-    gates = [{"ad": "brief", "sorun": data.get("brief", "")}, *data.get("kapilar", [])]
+    gates = [{"ad": "brief", "sorun": data.get("brief", ""), "kademe": _kapi_kademe.kademe("brief")}, *data.get("kapilar", [])]
     open_issues = [g for g in gates if g["sorun"]]
+    closed = [g for g in open_issues if g.get("kademe", _kapi_kademe.kademe(g["ad"])) == "sert"] if data.get("zorunlu") else []
     return {
         **data,
         "kapilar": gates,
-        "closed_gates": open_issues if data.get("zorunlu") else [],
-        "warnings": [*([] if data.get("zorunlu") else open_issues), *data.get("uyarilar", [])],
+        "closed_gates": closed,
+        "warnings": [g for g in open_issues if g not in closed],
         "kaynak": _approval_sources(slug),
     }
 

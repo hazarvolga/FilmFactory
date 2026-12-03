@@ -135,3 +135,44 @@ def test_brief_eksikken_motor_uyarir_ve_devam_eder(tmp_path, monkeypatch, capsys
     motor.main()
     err = capsys.readouterr().err
     assert "BRIEF KAPISI" in err and "engel degil" in err
+
+
+# ---------------------------------------------------------------- liste ve dort kapi raporu
+import onay  # noqa: E402
+import _uretim_kapilari  # noqa: E402
+from test_kapilar import _skor, _tahta  # noqa: E402,F401
+
+
+def test_liste_json_kademe_alanini_verir(tmp_path):
+    film = _film(tmp_path)
+    _tahta(film)
+    _skor(film)
+    kapilar = {k["ad"]: k for k in onay.durum_ozeti(film)["kapilar"]}
+    assert kapilar["storyboard"]["kademe"] == "uyari" and kapilar["storyboard"]["sorun"]
+    assert kapilar["tema A"]["kademe"] == "uyari" and kapilar["tema A"]["sorun"]
+    assert kapilar["keyframe"]["kademe"] == "uyari"
+    assert kapilar["keyframe kontrol"]["kademe"] == "sert"
+    assert {"keyframe kontrol", "keyframe", "storyboard"} <= set(kapilar)
+    assert {u["ad"] for u in onay.durum_ozeti(film)["uyarilar"]} >= {"storyboard", "tema A"}
+
+
+def test_rapor_yalniz_uyari_varken_bolum_engel_demez(tmp_path):
+    film = tmp_path / "eksik-film"
+    (film / "00_brief").mkdir(parents=True)
+    (film / "00_brief" / "brief.md").write_text("", encoding="utf-8")
+    rapor = _uretim_kapilari.dort_kapi_raporu(film)
+    kapi = rapor["script_gate"]
+    assert kapi["durum"] != "blok" and kapi["blok_sayisi"] == 0
+    assert kapi["uyari_sayisi"] >= 1
+    assert rapor["hazir"] is True
+    for ad in ("look_gate", "editorial_gate"):
+        assert rapor[ad]["blok_sayisi"] == 0 or all(
+            m["id"] in ("h3_lisans", "lisans", "teslim_master", "keyframe_goz")
+            for m in rapor[ad]["maddeler"] if m["durum"] == "blok")
+
+
+def test_kontrol_gerekli_keyframe_raporda_blok_kalir(tmp_path):
+    film = _h3_film(tmp_path, kontrol=True)
+    rapor = _uretim_kapilari.dort_kapi_raporu(film)
+    m = next(m for m in rapor["look_gate"]["maddeler"] if m["id"] == "keyframe_goz")
+    assert m["durum"] == "blok" and rapor["hazir"] is False
