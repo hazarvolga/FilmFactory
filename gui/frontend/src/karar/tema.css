@@ -1104,3 +1104,51 @@ dialog li {
     animation: none;
   }
 }
+
+.asama-basligi, .asama-gecisi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.asama-gecisi {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.calisma-sekmeleri {
+  display: grid;
+  gap: 12px;
+}
+
+.calisma-fieldset {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.brief-alanlari {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.brief-alanlari .giris {
+  width: 100%;
+}
+
+.brief-tam-satir {
+  grid-column: 1 / -1;
+}
+
+.kayitli-metin {
+  white-space: pre-wrap;
+}
+
+.calisma-okuma fieldset button:disabled {
+  display: none;
+}

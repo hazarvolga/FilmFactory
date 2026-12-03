@@ -8,7 +8,7 @@ import json
 import logging
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -51,6 +51,7 @@ class ScenesRequest(BaseModel):
 
 
 class ScenarioRequest(BaseModel):
+    gecis: Literal[1, 2] | None = None
     sahne: int | None = None
     not_: str = ""
     yeniden: bool = False
@@ -261,8 +262,11 @@ async def post_scenes(slug: str, body: ScenesRequest) -> dict[str, Any]:
 async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
     """Writes the details of the scenes that have none (or one scene with a Turkish note); ids stay within continuity."""
     validate_slug(slug)
-    await _ensure_continuity(slug)
+    if body.gecis != 1:
+        await _ensure_continuity(slug)
     args = ["senaryo", film_arg(slug), "--json"]
+    if body.gecis is not None:
+        args += ["--gecis", str(body.gecis)]
     if body.sahne is not None:
         args += ["--sahne", str(body.sahne)]
     if body.not_.strip():

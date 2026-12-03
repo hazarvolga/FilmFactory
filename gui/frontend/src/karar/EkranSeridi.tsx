@@ -19,14 +19,14 @@ export function EkranSeridi({
         const kilitli = gelecek && !serbestGezinme;
         const simdi = e.durum === 'simdi';
         const sinif =
-          gozdeki === e.no ? 'gozde' : e.durum === 'bitti' ? 'bitti' : undefined;
+          gozdeki === e.no ? 'gozde' : e.durum === 'bitti' || e.durum === 'bayat' ? e.durum : undefined;
 
         return (
           <button
             key={e.no}
             type="button"
             disabled={kilitli}
-            title={kilitli ? (e.neden ?? undefined) : undefined}
+            title={e.neden ?? undefined}
             aria-current={simdi ? 'step' : undefined}
             className={sinif}
             onClick={() => {

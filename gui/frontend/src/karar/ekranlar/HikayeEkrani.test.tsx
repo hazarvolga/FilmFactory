@@ -180,7 +180,10 @@ describe('HikayeEkrani', () => {
         }),
       );
     });
-    expect(await screen.findByText('Onay notu: Akış uygun')).toBeInTheDocument();
+    expect(await screen.findByText('Sinopsis onaylandı.')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Sahneler ve Senaryo (2)' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Sinopsis' }));
+    expect(screen.getByText('Onay notu: Akış uygun')).toBeInTheDocument();
   });
 
   it('Senaryo ve Sekanslar sekmelerinde sahneleri düzenler, kaydeder ve perdelere göre gruplar', async () => {
@@ -203,7 +206,7 @@ describe('HikayeEkrani', () => {
     render(<HikayeEkrani slug="gece-treni" />);
     await screen.findByLabelText('Yönetmenin hikâye anlatımı');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Senaryo (2)' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Sahneler ve Senaryo (2)' }));
     const baslikInput = screen.getByLabelText('Sahne 1 başlığı');
     fireEvent.change(baslikInput, { target: { value: 'Sisli istasyon' } });
     fireEvent.click(screen.getByRole('button', { name: 'Senaryoyu kaydet' }));
@@ -221,4 +224,33 @@ describe('HikayeEkrani', () => {
     expect(screen.getByText('#1 · Sisli istasyon')).toBeInTheDocument();
     expect(screen.getByText('#2 · Vagon içi')).toBeInTheDocument();
   });
+  it('doğrudan girdi için önce önizleme yapar, ayrı eylemle aktarır ve sinopsis istemez', async () => {
+    const dogrudan = bazStory({
+      anlatim_tur: { tur: 'plan_listesi', otomatik: true, kanit: { pik_satir: 2, kimlikli: 2 } },
+      sinopsis: { durum: 'atlandi (plan_listesi)' },
+      sahneler: [],
+    });
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/brief')) return Promise.resolve(jsonResponse({ anlatim: 'Plan listesi' }));
+      if (url.endsWith('/story')) return Promise.resolve(jsonResponse(dogrudan));
+      if (url.endsWith('/plan-ice-aktar')) return Promise.resolve(jsonResponse({
+        yazildi: JSON.parse(String(init?.body)).yaz, planlar: ['sc01_sh01', 'sc02_sh01'], sahneler: 2, atlanan: [],
+      }));
+      throw new Error(`Beklenmeyen istek: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<HikayeEkrani slug="gece-treni" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sahneler ve Senaryo’ya geç' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Plan ve sahneleri önizle' }));
+    expect(await screen.findByText('Önizleme · 2 plan, 2 sahne')).toBeInTheDocument();
+    const aktarim = () => fetchMock.mock.calls
+      .filter(([url]) => String(url).endsWith('/plan-ice-aktar'))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(aktarim()).toEqual([{ yaz: false }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Plan ve sahneleri aktar' }));
+    expect(await screen.findByText(/2 plan ve 2 sahne aktarıldı/)).toBeInTheDocument();
+    expect(aktarim()).toEqual([{ yaz: false }, { yaz: true }]);
+  });
+
 });

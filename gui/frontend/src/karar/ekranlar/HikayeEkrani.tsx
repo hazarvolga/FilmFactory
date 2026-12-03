@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
 import { anlatimKaydet, briefOku } from '../api';
+import { CalismaMesaji, CalismaSekmeleri } from '../CalismaBilesenleri';
 import {
   DURUM_ETIKET,
+  TUR_AD,
+  turAciklamasi,
+  type AnlatimTurAd,
+  type PlanIceAktarSonuc,
   turRozetMetni,
   type Durum,
   type Scene,
@@ -13,7 +18,7 @@ export interface EkranBilesenProps {
   onDegisti?: () => void;
 }
 
-type HikayeSekme = 'anlatim' | 'sinopsis' | 'senaryo' | 'sekanslar';
+export type HikayeSekme = 'anlatim' | 'sinopsis' | 'senaryo' | 'sekanslar';
 
 const DURUM_ROZET_SINIF: Record<string, string> = {
   onayli: 'ok',
@@ -64,9 +69,19 @@ function perdeBasligi(perde: number | string | undefined): string {
   return /^\d+$/.test(metin) ? `Perde ${metin}` : metin;
 }
 
-export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element {
+export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOkunur = false }: EkranBilesenProps & {
+  acilis?: { sekme: HikayeSekme; secim?: string };
+  onSekme?: (sekme: HikayeSekme) => void;
+  onKirli?: (kirli: boolean) => void;
+  saltOkunur?: boolean;
+}): JSX.Element {
   const base = `/api/projects/${encodeURIComponent(slug)}`;
-  const [sekme, setSekme] = useState<HikayeSekme>('anlatim');
+  const [sekme, setIcSekme] = useState<HikayeSekme>(acilis?.sekme ?? 'anlatim');
+  const [aktarim, setAktarim] = useState<PlanIceAktarSonuc | null>(null);
+  const setSekme = (yeni: HikayeSekme) => {
+    setIcSekme(yeni);
+    onSekme?.(yeni);
+  };
   const [story, setStory] = useState<Story | null>(null);
   const [anlatim, setAnlatim] = useState('');
   const [kayitliAnlatim, setKayitliAnlatim] = useState('');
@@ -90,10 +105,11 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
   const yukle = useCallback(async () => {
     setYukleniyor(true);
     setHata(null);
+    setAktarim(null);
     try {
       const [storyVeri, briefVeri] = await Promise.all([
         istekJson<Story>(`${base}/story`),
-        briefOku(slug).catch(() => null),
+        briefOku(slug),
       ]);
       hikayeUygula(storyVeri);
       if (briefVeri) {
@@ -118,10 +134,15 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
   const senaryoKirli =
     story !== null && JSON.stringify(sahneler) !== JSON.stringify(story.sahneler ?? []);
 
-  const sinopsisDurum = story?.sinopsis?.durum ?? 'yok';
+  const kirli = anlatimKirli || sinopsisKirli || senaryoKirli;
+  useEffect(() => { onKirli?.(kirli || mesgul !== null); }, [kirli, mesgul, onKirli]);
+
+  const sinopsisDurum = String(story?.sinopsis?.durum ?? 'yok');
+  const dogrudan = sinopsisDurum.startsWith('atlandi');
+  const sonrakiSekme = dogrudan ? 'senaryo' : 'sinopsis';
   const senaryoDurum = story?.senaryo?.durum ?? 'yok';
   const sinopsisHazir =
-    sinopsisDurum === 'onayli' || String(sinopsisDurum).startsWith('atlandi');
+    sinopsisDurum === 'onayli' || dogrudan;
 
   const sekansGruplari = useMemo(() => {
     const harita = new Map<string, Scene[]>();
@@ -147,12 +168,13 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
     basariMesaji: string,
     degisti = true,
   ) => {
+    if (saltOkunur || mesgul !== null) return;
     setMesgul(anahtar);
     setHata(null);
     setBildirim(null);
     try {
       await islem();
-      setBildirim(basariMesaji);
+      if (basariMesaji) setBildirim(basariMesaji);
       if (degisti) onDegisti?.();
     } catch (err: unknown) {
       setHata(err instanceof Error ? err.message : 'İşlem başarısız');
@@ -162,25 +184,54 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
   };
 
   const anlatimiKaydet = () =>
-    calistir(
-      'anlatim',
-      async () => {
-        await anlatimKaydet(slug, anlatim);
-        setKayitliAnlatim(anlatim);
-        const guncel = await istekJson<Story>(`${base}/story`);
-        hikayeUygula(guncel);
-      },
-      'Anlatım kaydedildi.',
-    );
+    calistir('anlatim', async () => {
+      await anlatimKaydet(slug, anlatim);
+      setKayitliAnlatim(anlatim);
+      setAktarim(null);
+      setBildirim('Anlatım kaydedildi.');
+      onDegisti?.();
+      try {
+        setStory(await istekJson<Story>(`${base}/story`));
+      } catch {
+        setHata('Anlatım kaydedildi. Girdi türü okunamadı, Yenile ile yeniden deneyin.');
+        setStory(null);
+      }
+    }, '', false);
+
+  const turSec = (tur: AnlatimTurAd) =>
+    calistir('tur', async () => {
+      const yanit = await istekJson<Pick<Story, 'anlatim_tur'>>(`${base}/story/anlatim-tur`, {
+        method: 'POST',
+        body: JSON.stringify({ tur }),
+      });
+      setStory((onceki) => onceki && { ...onceki, ...yanit });
+      setAktarim(null);
+      setStory(await istekJson<Story>(`${base}/story`));
+    }, 'Anlatım türü güncellendi.');
+
+  const planAktar = (yaz: boolean) => calistir('aktar', async () => {
+    const sonuc = await istekJson<PlanIceAktarSonuc>(`${base}/story/plan-ice-aktar`, {
+      method: 'POST',
+      body: JSON.stringify({ yaz }),
+    });
+    setAktarim(yaz ? null : sonuc);
+    if (!yaz) return;
+    setBildirim(sonuc.yazildi
+      ? `${sonuc.planlar.length} plan ve ${sonuc.sahneler} sahne aktarıldı. Sahneleri gözden geçirin.`
+      : 'Aktarılacak yeni plan veya sahne yok.');
+    onDegisti?.();
+    try {
+      hikayeUygula(await istekJson<Story>(`${base}/story`));
+    } catch {
+      setHata('Aktarım tamamlandı. Sahne durumu okunamadı, Yenile ile yeniden deneyin.');
+      setStory(null);
+    }
+  }, '', false);
 
   const sinopsisUret = (yeniden: boolean) =>
     calistir(
       'sinopsis-uret',
       async () => {
-        if (anlatim.trim() && anlatimKirli) {
-          await anlatimKaydet(slug, anlatim);
-          setKayitliAnlatim(anlatim);
-        }
         const guncel = await istekJson<Story>(`${base}/story/sinopsis`, {
           method: 'POST',
           body: JSON.stringify({ yeniden }),
@@ -213,6 +264,7 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
         });
         hikayeUygula(guncel);
         setSinopsisOnayNotu('');
+        setSekme('senaryo');
       },
       'Sinopsis onaylandı.',
     );
@@ -230,13 +282,13 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
       'Sahne listesi üretildi.',
     );
 
-  const senaryoAyrintiUret = () =>
+  const senaryoAyrintiUret = (yeniden = false) =>
     calistir(
       'senaryo-uret',
       async () => {
         const guncel = await istekJson<Story>(`${base}/story/senaryo`, {
           method: 'POST',
-          body: JSON.stringify({}),
+          body: JSON.stringify({ gecis: 1, yeniden }),
         });
         hikayeUygula(guncel);
       },
@@ -249,7 +301,7 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
       async () => {
         const guncel = await istekJson<Story>(`${base}/story/senaryo`, {
           method: 'POST',
-          body: JSON.stringify({ sahne: sahneNo, not_: yenidenYazNotu.trim() }),
+          body: JSON.stringify({ gecis: 1, sahne: sahneNo, not_: yenidenYazNotu.trim() }),
         });
         hikayeUygula(guncel);
         setYenidenYazNo(null);
@@ -305,84 +357,34 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
     );
   };
 
-  if (yukleniyor && !story) {
+  const yenile = (
+    <button type="button" className="btn small"
+      disabled={yukleniyor || mesgul !== null || kirli} onClick={() => void yukle()}>
+      Yenile
+    </button>
+  );
+  if (!story) {
     return (
-      <div className="card">
-        <p className="muted">Hikâye verisi yükleniyor...</p>
+      <div className="card calisma-form">
+        <CalismaMesaji hata={hata} bildirim={bildirim} />
+        {yukleniyor ? <p role="status">Hikâye verisi yükleniyor…</p> : (
+          <button className="btn" type="button" onClick={() => void yukle()}>Yenile</button>
+        )}
       </div>
     );
   }
 
   const sinRozet = durumEtiketi(sinopsisDurum);
   const senRozet = durumEtiketi(senaryoDurum);
-  const turRozet = turRozetMetni(story?.anlatim_tur);
+  const turRozet = turRozetMetni(story.anlatim_tur);
+  const panel = (icerik: JSX.Element) => (
+    <fieldset className="calisma-fieldset" disabled={saltOkunur || mesgul !== null}>{icerik}</fieldset>
+  );
 
-  return (
-    <section className="studyo-bolum" aria-label="Hikâye çalışma ekranı">
-      <div className="panel-baslik">
-        <div className="sekme-seridi" role="tablist" aria-label="Hikâye sekmeleri">
-          {(
-            [
-              ['anlatim', 'Anlatım'],
-              ['sinopsis', 'Sinopsis'],
-              ['senaryo', `Senaryo (${sahneler.length})`],
-              ['sekanslar', `Sekanslar (${sekansGruplari.length})`],
-            ] as const
-          ).map(([id, etiket]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={sekme === id}
-              className={`nav-sekme${sekme === id ? ' aktif' : ''}`}
-              onClick={() => setSekme(id)}
-            >
-              {etiket}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="btn small"
-          disabled={yukleniyor || mesgul !== null}
-          onClick={() => void yukle()}
-        >
-          Yenile
-        </button>
-      </div>
-
-      <div className="stats">
-        <div className="stat">
-          <span className="kucuk muted">Anlatım</span>
-          <b>{story?.anlatim?.var ? `${story.anlatim.karakter} krk` : 'Boş'}</b>
-        </div>
-        <div className="stat">
-          <span className="kucuk muted">Sinopsis</span>
-          <b className={sinRozet.sinif || undefined}>{sinRozet.metin}</b>
-        </div>
-        <div className="stat">
-          <span className="kucuk muted">Senaryo</span>
-          <b className={senRozet.sinif || undefined}>
-            {story?.senaryo ? `${story.senaryo.detayli}/${story.senaryo.sahne} sahne` : '0 sahne'}
-          </b>
-        </div>
-      </div>
-
-      {hata && (
-        <div className="uyari-kutu bad-kutu" role="alert">
-          {hata}
-        </div>
-      )}
-      {bildirim && (
-        <div className="uyari-kutu ok-kutu" role="status">
-          {bildirim}
-        </div>
-      )}
-
-      {sekme === 'anlatim' && (
+  const anlatimPaneli = (
         <div className="card calisma-form">
           <div className="panel-baslik">
-            <strong>Anlatım (anlatim.md)</strong>
+            <strong>Hikâye girdisi</strong>
             {turRozet && <span className="chip">{turRozet}</span>}
           </div>
           <label className="alan-etiket" htmlFor="hikaye-anlatim-metin">
@@ -394,25 +396,47 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
             rows={10}
             placeholder="Filmin hikâyesini, karakterlerini ve atmosferini buraya yazın..."
             value={anlatim}
-            onChange={(e) => setAnlatim(e.target.value)}
+            onChange={(e) => { setAnlatim(e.target.value); setAktarim(null); }}
           />
+          {!anlatimKirli && story.anlatim.var && (
+            <div className="row">
+              <label>
+                Anlatım türü
+                <select className="giris" value={story.anlatim_tur?.tur ?? ''} onChange={(e) => void turSec(e.target.value as AnlatimTurAd)}>
+                  <option value="" disabled>Tür seçin</option>
+                  {Object.entries(TUR_AD).map(([id, ad]) => <option key={id} value={id}>{ad}</option>)}
+                </select>
+              </label>
+              <span className="muted">{dogrudan ? turAciklamasi(story.anlatim_tur?.tur) : 'Sıradaki iş sinopsisi hazırlamak.'}</span>
+            </div>
+          )}
           <div className="row">
             <button
               type="button"
               className="btn main"
-              disabled={!anlatim.trim() || mesgul !== null}
+              disabled={!anlatim.trim() || !anlatimKirli || mesgul !== null}
               onClick={() => void anlatimiKaydet()}
             >
               {mesgul === 'anlatim' ? 'Kaydediliyor...' : 'Anlatımı kaydet'}
             </button>
+            {story.anlatim.var && !anlatimKirli && (
+              <button type="button" className="btn" onClick={() => setSekme(sonrakiSekme)}>
+                {dogrudan ? 'Sahneler ve Senaryo’ya geç' : 'Sinopsis’e geç'}
+              </button>
+            )}
           </div>
         </div>
-      )}
+  );
 
-      {sekme === 'sinopsis' && (
+  const sinopsisPaneli = dogrudan ? (
+    <div className="card calisma-form">
+      <p>Bu anlatım doğrudan plan ve sahnelere aktarılıyor.</p>
+      <div><button className="btn main" type="button" onClick={() => setSekme('senaryo')}>Sahneler ve Senaryo’ya geç</button></div>
+    </div>
+  ) : (
         <div className="card calisma-form">
           <div className="panel-baslik">
-            <strong>Sinopsis (sinopsis.md)</strong>
+            <strong>Sinopsis metni</strong>
             <span className={`rozet${sinRozet.sinif ? ` ${sinRozet.sinif}` : ''}`}>
               {sinRozet.metin}
             </span>
@@ -440,7 +464,7 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
             <button
               type="button"
               className="btn"
-              disabled={mesgul !== null || (!anlatim.trim() && !story?.anlatim?.var)}
+              disabled={kirli || mesgul !== null || !story.anlatim.var}
               onClick={() => void sinopsisUret(sinopsisDurum !== 'yok')}
             >
               {mesgul === 'sinopsis-uret'
@@ -452,14 +476,14 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
             <button
               type="button"
               className="btn main"
-              disabled={!sinopsisKirli || mesgul !== null}
+              disabled={!sinopsisKirli || !sinopsisMetin.trim() || anlatimKirli || senaryoKirli || mesgul !== null}
               onClick={() => void sinopsisKaydet()}
             >
               {mesgul === 'sinopsis-kaydet' ? 'Kaydediliyor...' : 'Sinopsisi kaydet'}
             </button>
           </div>
 
-          {sinopsisDurum !== 'onayli' && sinopsisDurum !== 'yok' && !sinopsisKirli && (
+          {sinopsisDurum === 'taslak' && !sinopsisKirli && (
             <div className="alt-kutu">
               <label className="alan-etiket" htmlFor="hikaye-sinopsis-onay">
                 Yönetmen onay notu
@@ -474,7 +498,7 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
               <button
                 type="button"
                 className="btn main"
-                disabled={!sinopsisOnayNotu.trim() || mesgul !== null}
+                disabled={kirli || !sinopsisOnayNotu.trim() || mesgul !== null}
                 onClick={() => void sinopsisOnayla()}
               >
                 {mesgul === 'sinopsis-onayla' ? 'Onaylanıyor...' : 'Sinopsisi onayla'}
@@ -486,9 +510,9 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
             <p className="kucuk ok">Onay notu: {story.sinopsis.onay.not}</p>
           )}
         </div>
-      )}
+  );
 
-      {sekme === 'senaryo' && (
+  const senaryoPaneli = (
         <div className="studyo-bolum">
           <div className="card panel-baslik">
             <div>
@@ -503,25 +527,28 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
               <span className={`rozet${senRozet.sinif ? ` ${senRozet.sinif}` : ''}`}>
                 {senRozet.metin}
               </span>
-              {sahneler.length === 0 ? (
+              {sahneler.length === 0 && dogrudan ? (
+                <button type="button" className="btn main small" disabled={kirli || mesgul !== null}
+                  onClick={() => void planAktar(false)}>Plan ve sahneleri önizle</button>
+              ) : sahneler.length === 0 ? (
                 <button
                   type="button"
                   className="btn main small"
-                  disabled={!sinopsisHazir || mesgul !== null}
+                  disabled={kirli || !sinopsisHazir || mesgul !== null}
                   onClick={() => void sahneListesiUret(false)}
                 >
                   {mesgul === 'sahneler-uret' ? 'Üretiliyor...' : 'Sahne listesi üret'}
                 </button>
               ) : (
                 <>
-                  {story && story.senaryo.detayli < story.senaryo.sahne && (
+                  {story && (story.senaryo.detayli < story.senaryo.sahne || senaryoDurum === 'bayat') && (
                     <button
                       type="button"
                       className="btn main small"
-                      disabled={!sinopsisHazir || mesgul !== null}
-                      onClick={() => void senaryoAyrintiUret()}
+                      disabled={kirli || !sinopsisHazir || mesgul !== null}
+                      onClick={() => void senaryoAyrintiUret(senaryoDurum === 'bayat')}
                     >
-                      {mesgul === 'senaryo-uret' ? 'Üretiliyor...' : 'Ayrıntıları üret'}
+                      {mesgul === 'senaryo-uret' ? 'Üretiliyor…' : senaryoDurum === 'bayat' ? 'İlk geçişi yeniden üret' : 'İlk geçiş ayrıntılarını üret'}
                     </button>
                   )}
                   <button
@@ -538,14 +565,29 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
           </div>
 
           {!sinopsisHazir && sahneler.length === 0 && (
-            <div className="uyari-kutu">
-              Sahne listesi üretmek için önce Sinopsis sekmesinde sinopsisi onaylayın.
+            <div className="uyari-kutu row">
+              <span>{anlatimKirli || !story.anlatim.var ? 'Önce anlatımı kaydedin.' : 'Sahne listesi için sinopsisi onaylayın.'}</span>
+              <button type="button" className="btn small" onClick={() => setSekme(anlatimKirli || !story.anlatim.var ? 'anlatim' : 'sinopsis')}>
+                {anlatimKirli || !story.anlatim.var ? 'Anlatım’ı aç' : 'Sinopsis’i aç'}
+              </button>
+            </div>
+          )}
+
+          {aktarim && (
+            <div className="card calisma-form" role="status">
+              <strong>Önizleme · {aktarim.planlar.length} plan, {aktarim.sahneler} sahne</strong>
+              {aktarim.planlar.length > 0 && <p className="mono">{aktarim.planlar.join(', ')}</p>}
+              {aktarim.atlanan.map((a) => <p key={a.id}>{a.id} · {a.neden}</p>)}
+              {aktarim.planlar.length || aktarim.sahneler ? (
+                <div><button className="btn main" type="button" disabled={kirli || mesgul !== null}
+                  onClick={() => void planAktar(true)}>Plan ve sahneleri aktar</button></div>
+              ) : <p>Aktarılacak yeni plan veya sahne yok.</p>}
             </div>
           )}
 
           {senaryoDurum === 'bayat' && (
             <div className="uyari-kutu">
-              Sinopsis değiştiği için senaryo bayat. Sahneleri gözden geçirip kaydedin veya yeniden
+              Hikâye girdisi değiştiği için senaryo bayat. Sahneleri gözden geçirip kaydedin veya yeniden
               üretin.
             </div>
           )}
@@ -698,10 +740,11 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
 
           {sahneler.length > 0 &&
             senaryoDurum !== 'onayli' &&
-            !senaryoKirli &&
+            !kirli &&
             story &&
             story.senaryo.detayli === story.senaryo.sahne && (
-              <div className="card">
+              <details className="card">
+                <summary>Senaryoyu ayrıca onayla</summary>
                 <label className="alan-etiket" htmlFor="hikaye-senaryo-onay">
                   Senaryo yönetmen onay notu
                 </label>
@@ -720,16 +763,16 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
                 >
                   {mesgul === 'senaryo-onayla' ? 'Onaylanıyor...' : 'Senaryoyu onayla'}
                 </button>
-              </div>
+              </details>
             )}
 
           {senaryoDurum === 'onayli' && story?.senaryo?.onay?.not && (
             <p className="kucuk ok">Senaryo onay notu: {story.senaryo.onay.not}</p>
           )}
         </div>
-      )}
+  );
 
-      {sekme === 'sekanslar' && (
+  const sekanslarPaneli = (
         <div className="studyo-bolum" aria-label="Perdelere göre sekans özeti">
           {sekansGruplari.length === 0 ? (
             <div className="card">
@@ -762,7 +805,20 @@ export function HikayeEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Elemen
             ))
           )}
         </div>
-      )}
+  );
+
+  return (
+    <section className={`studyo-bolum${saltOkunur ? ' calisma-okuma' : ''}`} aria-label="Hikâye çalışma ekranı">
+      <CalismaMesaji hata={hata} bildirim={bildirim} />
+      {mesgul && <p role="status" className="muted">{mesgul.includes('uret') ? 'Hikâye işi yürütülüyor…' : 'İşlem sürüyor…'}</p>}
+      <CalismaSekmeleri ad="Hikâye sekmeleri" secili={sekme} onSec={setSekme} yanIslem={yenile}
+        sekmeler={[
+          ['anlatim', 'Anlatım', panel(anlatimPaneli)],
+          ['sinopsis', 'Sinopsis', panel(sinopsisPaneli)],
+          ['senaryo', `Sahneler ve Senaryo (${sahneler.length})`, panel(senaryoPaneli)],
+          ['sekanslar', `Sekanslar (${sekansGruplari.length})`, sekanslarPaneli],
+        ]}
+      />
     </section>
   );
 }

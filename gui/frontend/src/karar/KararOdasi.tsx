@@ -206,15 +206,23 @@ function KararOdasiIcerik({
   const { veri, hata, gonder, gonderiliyor, yenile } = usePilot(slug);
   const [gozdeki, setGozdeki] = useState<number | null>(null);
   const [calismaEkrani, setCalismaEkrani] = useState<number | null>(null);
+  const [gecmisDuzenleniyor, setGecmisDuzenleniyor] = useState(false);
+  const [calismaKirli, setCalismaKirli] = useState(false);
+
+  const ayrilabilir = () => !calismaKirli || window.confirm('Kaydedilmemiş çalışma olabilir. Bu aşamadan ayrılmak istiyor musunuz?');
 
   useEffect(() => {
     setGozdeki(null);
     setCalismaEkrani(null);
+    setGecmisDuzenleniyor(false);
+    setCalismaKirli(false);
   }, [slug]);
 
   const pilot = veri?.pilot;
   const omurga = veri?.omurga;
-  const aktifAdimId = pilot?.adim ?? omurga?.siradaki ?? null;
+  const aktifAdimId = pilot?.durum === 'bosta'
+    ? omurga?.siradaki ?? null
+    : pilot?.adim ?? omurga?.siradaki ?? null;
   const ekranlar = veri
     ? ekranOzeti(omurga!.adimlar, veri.ekranlar, aktifAdimId)
     : [];
@@ -226,40 +234,54 @@ function KararOdasiIcerik({
     const elleCalisma =
       pilot?.durum === 'bosta' ||
       (pilot?.durum === 'duraklatildi' && gozdeki === null);
+    if (no === (gozdeki ?? calismaEkrani ?? simdikiEkran) && gozdeki === null) return;
+    if (!ayrilabilir()) return;
     if (elleCalisma) {
-      gecisli(() => setCalismaEkrani(no === simdikiEkran ? null : no));
+      gecisli(() => {
+        setCalismaKirli(false);
+        setCalismaEkrani(no);
+      });
       return;
     }
     if (no === simdikiEkran) {
-      gecisli(() => setGozdeki(null));
-      if (gozdeki !== null) {
-        void gonder('devam');
-      }
+      if (gozdeki !== null) pilotaDon();
       return;
     }
-    void gonder('duraklat').then(() => {
-      gecisli(() => setGozdeki(no));
+    void gonder('duraklat').then((gecti) => {
+      if (gecti) gecisli(() => {
+        setGecmisDuzenleniyor(false);
+        setCalismaKirli(false);
+        setGozdeki(no);
+      });
     });
   };
 
   const pilotOlay = (ad: OlayAdi) => {
     if (ad === 'basla' || ad === 'devam' || ad === 'durdur') {
-      gecisli(() => {
-        setGozdeki(null);
-        setCalismaEkrani(null);
+      if (!ayrilabilir()) return;
+      void gonder(ad).then((gecti) => {
+        if (gecti) gecisli(() => {
+          setGozdeki(null);
+          setCalismaEkrani(null);
+          setGecmisDuzenleniyor(false);
+          setCalismaKirli(false);
+        });
       });
+      return;
     }
     void gonder(ad);
   };
 
-  const pilotaDon = () => {
-    gecisli(() => setGozdeki(null));
-    void gonder('devam');
-  };
+  const pilotaDon = () => pilotOlay('devam');
 
   const degistir = (ilkAdim: string) => {
-    gecisli(() => setGozdeki(null));
-    void gonder('geri_sar', { adim: ilkAdim });
+    void gonder('geri_sar', { adim: ilkAdim }).then((gecti) => {
+      if (gecti) gecisli(() => {
+        setGozdeki(null);
+        setGecmisDuzenleniyor(false);
+        setCalismaKirli(false);
+      });
+    });
   };
 
   const sahneCiz = (): JSX.Element => {
@@ -286,6 +308,7 @@ function KararOdasiIcerik({
       const ekranAdi = veri.ekranlar[String(gozdeki)] ?? `Ekran ${gozdeki}`;
       return (
         <GecmisEkran
+          key={gozdeki}
           no={gozdeki}
           ad={ekranAdi}
           adimlar={omurga.adimlar}
@@ -294,6 +317,15 @@ function KararOdasiIcerik({
           gonderiliyor={gonderiliyor}
           onDon={pilotaDon}
           onDegistir={degistir}
+          kirli={calismaKirli}
+          kilitli={Boolean(pilot.is)}
+          gecmisiDuzenle={gozdeki <= 2 && !gecmisDuzenleniyor ? () => setGecmisDuzenleniyor(true) : undefined}
+          icerik={gozdeki <= 2 ? (
+            <ProjeCalismaAlani slug={slug} ekranNo={gozdeki} ekranAdi={ekranAdi}
+              adimlar={omurga.adimlar} gecmis={pilot.gecmis} uyarilar={pilot.uyarilar}
+              pilotDurum={pilot.durum} onYenile={yenile} onKirli={setCalismaKirli}
+              saltOkunur={!gecmisDuzenleniyor || Boolean(pilot.is)} />
+          ) : undefined}
         />
       );
     }
@@ -304,6 +336,7 @@ function KararOdasiIcerik({
         veri.ekranlar[String(gosterilenNo)] ?? `Ekran ${gosterilenNo}`;
       return (
         <ProjeCalismaAlani
+          key={`${slug}-${gosterilenNo}`}
           slug={slug}
           ekranNo={gosterilenNo}
           ekranAdi={gosterilenAd}
@@ -311,7 +344,13 @@ function KararOdasiIcerik({
           gecmis={pilot.gecmis}
           uyarilar={pilot.uyarilar}
           pilotDurum={pilot.durum}
-          onYenile={yenile}
+          onYenile={() => {
+            setCalismaEkrani(gosterilenNo);
+            yenile();
+          }}
+          aktifAdimId={gosterilenNo === simdikiEkran ? aktifAdimId : null}
+          onEkranSec={ekranSec}
+          onKirli={setCalismaKirli}
         />
       );
     }
@@ -442,7 +481,7 @@ function KararOdasiIcerik({
               <UstGezinme
                 aktifSayfa={aktifSayfa}
                 filmAcik
-                onSayfaSec={onSayfaSec}
+                onSayfaSec={(hedef) => { if (ayrilabilir()) onSayfaSec(hedef); }}
               />
               <span className="ayrac" aria-hidden="true">/</span>
               <strong>{slug}</strong>

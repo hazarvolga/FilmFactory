@@ -33,14 +33,15 @@ def _gecilmis(kayit):
     return frozenset(g["adim"] for g in kayit.get("gecmis") or [] if isinstance(g, dict) and g.get("adim"))
 
 
-def _ekran_no_ekle(omurga):
+def _ekran_no_ekle(omurga, tan):
     """Her adima tamsayi 'ekran' (no; karar adimlarinda bir onceki adimin no'su) ekler."""
+    girdiler = {a["id"]: a.get("girdiler", []) for a in tan["adimlar"]}
     adimlar, son_no = [], 1
     for a in omurga.get("adimlar") or []:
         no = a.get("no")
         if no is not None:
             son_no = int(no)
-        adimlar.append({**a, "ekran": son_no})
+        adimlar.append({**a, "ekran": son_no, "girdiler": girdiler.get(a["id"], [])})
     return {**omurga, "adimlar": adimlar}
 
 
@@ -139,7 +140,7 @@ def durum(film):
     film = Path(film)
     kayit = _pilot_kayit.oku(film)
     tan = _adim_durumu.tanim()
-    omurga = _ekran_no_ekle(_adim_durumu.hesapla(film, gecilmis=_gecilmis(kayit)))
+    omurga = _ekran_no_ekle(_adim_durumu.hesapla(film, gecilmis=_gecilmis(kayit)), tan)
     kv = None
     if kayit.get("durum") == "karar_bekliyor" and kayit.get("karar"):
         try:

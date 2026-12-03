@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 describe('ProjeCalismaAlani', () => {
-  it('Ekran 1 (Başlangıç) Brief alanlarını yükler ve kaydettiğinde PUT /brief ve PUT /brief/anlatim çağırır', async () => {
+  it('Ekran 1 (Başlangıç) yapılandırılmış brief ve lisansı tek işlemde kaydeder', async () => {
     const onYenile = vi.fn();
     const fetchMock = vi.fn<typeof fetch>((input, init) => {
       const url = String(input);
@@ -113,15 +113,10 @@ describe('ProjeCalismaAlani', () => {
       />,
     );
 
-    const briefAlani = await screen.findByLabelText('Brief metni');
-    expect(briefAlani).toHaveValue('# İlk brief');
-
-    fireEvent.change(screen.getByLabelText('Anlatım (hikâye metni)'), {
-      target: { value: 'Yeni anlatım metni' },
-    });
-    fireEvent.change(briefAlani, {
-      target: { value: '# Güncel brief\nTon: gerilim\nSüre: 60 sn' },
-    });
+    const amac = await screen.findByLabelText('Amaç');
+    fireEvent.change(amac, { target: { value: 'Gece filmi' } });
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Temel Bilgiler' }), { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Bölge ve Lisans' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.change(screen.getByLabelText('Gösterim bölgesi'), {
       target: { value: 'tr, eu' },
     });
@@ -134,18 +129,14 @@ describe('ProjeCalismaAlani', () => {
         expect.objectContaining({
           method: 'PUT',
           body: JSON.stringify({
-            brief_md: '# Güncel brief\nTon: gerilim\nSüre: 60 sn',
+            brief_md: '# İlk brief\n- Amaç: Gece filmi\n- Gösterim bölgesi: TR, EU\n',
             territory: ['TR', 'EU'],
             h3_lisans_kabul: true,
           }),
         }),
       );
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/projects/gece-treni/brief/anlatim',
-        expect.objectContaining({
-          method: 'PUT',
-          body: JSON.stringify({ metin: 'Yeni anlatım metni' }),
-        }),
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        '/api/projects/gece-treni/brief/anlatim', expect.anything(),
       );
     });
 
@@ -153,7 +144,7 @@ describe('ProjeCalismaAlani', () => {
     expect(onYenile).toHaveBeenCalledTimes(1);
   });
 
-  it('Ekran 2 (Hikâye) omurga adım kartlarını ve HikayeEkrani bileşenini birlikte gösterir', () => {
+  it('Ekran 2 (Hikâye) omurga engelini ve HikayeEkrani bileşenini birlikte gösterir', () => {
     render(
       <ProjeCalismaAlani
         slug="gece-treni"
@@ -178,8 +169,7 @@ describe('ProjeCalismaAlani', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Hikâye' })).toBeInTheDocument();
-    expect(screen.getByText('Brief')).toBeInTheDocument();
-    expect(screen.getByText('Sinopsis henüz onaylanmadı.')).toBeInTheDocument();
+    expect(screen.getByText(/Sinopsis henüz onaylanmadı/)).toBeInTheDocument();
     expect(screen.queryByText('Temel bilgiler')).not.toBeInTheDocument();
     expect(screen.getByTestId('ekran-2')).toHaveTextContent('HikayeEkrani:gece-treni');
   });

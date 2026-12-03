@@ -1,5 +1,8 @@
 export { mediaUrl } from '../api';
 
+import type { ProjectAspect } from '../lib/brief';
+import type { SosyalUygulama } from '../lib/story';
+
 export type PilotDurum =
   | 'bosta'
   | 'calisiyor'
@@ -36,6 +39,7 @@ export interface Pilot {
   uyarilar: KayitSatiri[];
   teslim: { codec: string; boyut: string } | null;
   son_hata: string | null;
+  is?: { id?: string; gpu?: boolean } | null;
 }
 
 export interface OmurgaAdim {
@@ -44,6 +48,7 @@ export interface OmurgaAdim {
   durum: string;
   ekran: number;
   neden?: string;
+  girdiler?: string[];
 }
 
 export interface PilotYaniti {
@@ -89,6 +94,7 @@ export interface BriefVerisi {
 
 export interface BriefKaydetYaniti {
   brief?: BriefVerisi;
+  sosyal_uygulama?: SosyalUygulama;
 }
 
 export interface ProjeDiskBilgisi {
@@ -391,6 +397,15 @@ export async function briefKaydet(
     body: JSON.stringify(govde),
   });
   return yanitOku<BriefKaydetYaniti>(resp);
+}
+
+export async function formatKaydet(slug: string, aspect: ProjectAspect): Promise<{ aspect: ProjectAspect }> {
+  const resp = await fetch(`/api/projects/${encodeURIComponent(slug)}/aspect`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ aspect }),
+  });
+  return yanitOku(resp);
 }
 
 export async function anlatimKaydet(

@@ -348,9 +348,9 @@ describe('KararOdasi', () => {
 
     render(<KararOdasi slug="test-001" />);
 
-    expect(await screen.findByLabelText('Brief metni')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Amaç')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Otomatik pilotu başlat' })).not.toBeInTheDocument();
-    expect(screen.getByText('Brief en az 3 satır olmalı.')).toBeInTheDocument();
+    expect(screen.getByText(/Brief en az 3 satır olmalı/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Yönetmen' }));
 
@@ -486,7 +486,7 @@ describe('KararOdasi', () => {
     });
   });
 
-  it('bitmiş Hikâye butonuna tıklayınca önce duraklat, sonra Hikâye görünümü ve Değiştir -> geri_sar', async () => {
+  it('bitmiş Hikâye butonuna tıklayınca önce duraklat, sonra önce okuma, sonra düzenleme ve açık geri sarma onayı verir', async () => {
     const aktif = ornekYanit({
       pilot: {
         durum: 'calisiyor',
@@ -517,11 +517,18 @@ describe('KararOdasi', () => {
     };
     const geriSarilmis = ornekYanit();
 
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(jsonResponse(aktif))
-      .mockResolvedValueOnce(jsonResponse(duraklatilmis))
-      .mockResolvedValueOnce(jsonResponse(geriSarilmis));
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/story')) return Promise.resolve(jsonResponse({
+        anlatim: { var: true }, sinopsis: { durum: 'onayli' }, senaryo: { durum: 'taslak' },
+        sinopsis_metin: 'Kaydedilmiş sinopsis', sahneler: [],
+      }));
+      if (url.endsWith('/brief')) return Promise.resolve(jsonResponse({ anlatim: 'Kaydedilmiş anlatım' }));
+      if (url.endsWith('/olay')) {
+        return Promise.resolve(jsonResponse(String(init?.body).includes('geri_sar') ? geriSarilmis : duraklatilmis));
+      }
+      return Promise.resolve(jsonResponse(aktif));
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     render(<KararOdasi slug="test-001" />);
@@ -541,11 +548,16 @@ describe('KararOdasi', () => {
     });
 
     const degistirBtn = await screen.findByRole('button', { name: 'Değiştir' });
+    expect(await screen.findByLabelText('Yönetmenin hikâye anlatımı')).toHaveValue('Kaydedilmiş anlatım');
+    expect(screen.getByLabelText('Yönetmenin hikâye anlatımı')).toBeDisabled();
     fireEvent.click(degistirBtn);
+    expect(screen.getByLabelText('Yönetmenin hikâye anlatımı')).toBeEnabled();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/olay'))).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Bu aşamadan yeniden ilerle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla ve yeniden ilerle' }));
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenNthCalledWith(
-        3,
+      expect(fetchMock).toHaveBeenCalledWith(
         '/api/projects/test-001/pilot/olay',
         expect.objectContaining({
           method: 'POST',

@@ -22,7 +22,7 @@ function hataMetni(err: unknown): string {
 export function usePilot(slug: string): {
   veri: PilotYaniti | null;
   hata: string | null;
-  gonder: (ad: OlayAdi, veri?: Record<string, unknown>) => Promise<void>;
+  gonder: (ad: OlayAdi, veri?: Record<string, unknown>) => Promise<boolean>;
   gonderiliyor: boolean;
   yenile: () => void;
 } {
@@ -95,20 +95,22 @@ export function usePilot(slug: string): {
 
   const gonder = useCallback(
     async (ad: OlayAdi, ekVeri?: Record<string, unknown>) => {
-      if (gonderiliyorRef.current) return;
+      if (gonderiliyorRef.current) return false;
       gonderiliyorRef.current = true;
       setGonderiliyor(true);
       zamanlayiciTemizle();
       const nesil = nesilRef.current;
       try {
         const yanit = await olayGonder(slug, ad, ekVeri);
-        if (!aktifRef.current || nesil !== nesilRef.current) return;
+        if (!aktifRef.current || nesil !== nesilRef.current) return false;
         durumRef.current = yanit.pilot.durum;
         setVeri(yanit);
         setHata(null);
+        return true;
       } catch (err) {
-        if (!aktifRef.current || nesil !== nesilRef.current) return;
+        if (!aktifRef.current || nesil !== nesilRef.current) return false;
         setHata(hataMetni(err));
+        return false;
       } finally {
         gonderiliyorRef.current = false;
         if (aktifRef.current && nesil === nesilRef.current) {

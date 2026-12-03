@@ -155,7 +155,7 @@ describe('usePilot', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    let ilkGonder!: Promise<void>;
+    let ilkGonder!: Promise<boolean>;
     act(() => {
       ilkGonder = result.current.gonder('karar_ver', { karar: 'sinopsis', not: 'Uygun' });
       void result.current.gonder('karar_ver', { karar: 'sinopsis', not: 'Tekrar' });

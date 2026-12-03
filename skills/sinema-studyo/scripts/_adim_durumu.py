@@ -339,8 +339,17 @@ def birlestir(tan, kaynaklar, gecilmis=frozenset()):
 # ---------------------------------------------------------------- gercek film
 
 def _oto_kaynagi(film):
+    import hikaye
     import oto
-    return {a["id"]: a for a in oto.durum_hesapla(film).get("adimlar") or []}
+
+    kaynak = {a["id"]: a for a in oto.durum_hesapla(film).get("adimlar") or []}
+    # İlk geçiş, kimliklerle tamamlanacak ikinci geçişin onayını beklemez.
+    senaryo = hikaye.durum_hesapla(film)["senaryo"]
+    adet, detayli = senaryo["sahne"], senaryo["detayli"]
+    hazir = adet > 0 and adet == detayli and senaryo["durum"] in {"taslak", "onayli"}
+    kaynak["senaryo_gecis1"] = {"durum": "tamam" if hazir else "bekliyor",
+                                "ozet": f"{detayli}/{adet} sahnenin ilk geçişi tamamlandı." if hazir else ""}
+    return kaynak
 
 
 def _akis_kaynagi(film):

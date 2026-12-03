@@ -1,17 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent, type JSX } from 'react';
-import {
-  anlatimKaydet,
-  briefKaydet,
-  briefOku,
-  type BriefVerisi,
-  type KayitSatiri,
-  type OmurgaAdim,
-  type PilotDurum,
-} from './api';
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
+import type { KayitSatiri, OmurgaAdim, PilotDurum } from './api';
+import { AsamaBasligi, AsamaGecisi, ilkEksikAdim } from './CalismaBilesenleri';
+import { BaslangicEkrani, type BaslangicSekme } from './ekranlar/BaslangicEkrani';
 import { AnimatikEkrani } from './ekranlar/AnimatikEkrani';
 import { CekimEkrani } from './ekranlar/CekimEkrani';
 import { DailiesEkrani } from './ekranlar/DailiesEkrani';
-import { HikayeEkrani } from './ekranlar/HikayeEkrani';
+import { HikayeEkrani, type HikayeSekme } from './ekranlar/HikayeEkrani';
 import { KimliklerEkrani } from './ekranlar/KimliklerEkrani';
 import { KurguEkrani } from './ekranlar/KurguEkrani';
 import { LookEkrani } from './ekranlar/LookEkrani';
@@ -19,6 +13,13 @@ import { MasterEkrani } from './ekranlar/MasterEkrani';
 import { SkorSesEkrani } from './ekranlar/SkorSesEkrani';
 import { StoryboardEkrani } from './ekranlar/StoryboardEkrani';
 import { TeslimEkrani } from './ekranlar/TeslimEkrani';
+
+export interface CalismaKonumu {
+  no: number;
+  adim?: string | null;
+  sekme?: string;
+  secim?: string;
+}
 
 interface Props {
   slug: string;
@@ -29,6 +30,17 @@ interface Props {
   uyarilar: KayitSatiri[];
   pilotDurum: PilotDurum;
   onYenile: () => void;
+  aktifAdimId?: string | null;
+  onEkranSec?: (no: number) => void;
+  ekranAdlari?: Record<string, string>;
+  onEngeliCoz?: (adim: OmurgaAdim) => void;
+  donus?: string;
+  onDon?: () => void;
+  hedef?: CalismaKonumu;
+  onKonum?: (konum: Partial<CalismaKonumu>) => void;
+  ilerlemeEngeli?: OmurgaAdim;
+  onKirli?: (kirli: boolean) => void;
+  saltOkunur?: boolean;
 }
 
 const ADIM_DURUM_ETIKET: Record<string, { etiket: string; sinif: string }> = {
@@ -41,212 +53,20 @@ const ADIM_DURUM_ETIKET: Record<string, { etiket: string; sinif: string }> = {
   bekliyor: { etiket: 'Bekliyor', sinif: '' },
 };
 
-function bolgeleriCoz(ham: string): string[] {
-  const parcalar = ham
-    .split(/[,;\s]+/)
-    .map((s) => s.trim().toUpperCase())
-    .filter(Boolean);
-  const tekil = Array.from(new Set(parcalar));
-  return tekil.length > 0 ? tekil : ['TR'];
-}
-
-function BriefCalismaFormu({
-  slug,
-  onYenile,
-}: {
-  slug: string;
-  onYenile: () => void;
-}): JSX.Element {
-  const [briefVerisi, setBriefVerisi] = useState<BriefVerisi | null>(null);
-  const [briefMd, setBriefMd] = useState('');
-  const [anlatim, setAnlatim] = useState('');
-  const [baslangicAnlatim, setBaslangicAnlatim] = useState('');
-  const [bolgeMetin, setBolgeMetin] = useState('TR');
-  const [h3Kabul, setH3Kabul] = useState(false);
-  const [yukleniyor, setYukleniyor] = useState(true);
-  const [kaydediliyor, setKaydediliyor] = useState(false);
-  const [hata, setHata] = useState<string | null>(null);
-  const [bildirim, setBildirim] = useState<string | null>(null);
-
-  const yukle = useCallback(async () => {
-    setYukleniyor(true);
-    setHata(null);
-    try {
-      const veri = await briefOku(slug);
-      setBriefVerisi(veri);
-      setBriefMd(veri.brief_md ?? '');
-      const gelenAnlatim = veri.anlatim ?? '';
-      setAnlatim(gelenAnlatim);
-      setBaslangicAnlatim(gelenAnlatim);
-      setBolgeMetin(
-        Array.isArray(veri.territory) && veri.territory.length > 0
-          ? veri.territory.join(', ')
-          : 'TR',
-      );
-      setH3Kabul(Boolean(veri.h3_lisans_kabul));
-    } catch (err: unknown) {
-      setHata(err instanceof Error ? err.message : 'Brief okunamadı');
-    } finally {
-      setYukleniyor(false);
-    }
-  }, [slug]);
-
-  useEffect(() => {
-    void yukle();
-  }, [yukle]);
-
-  const kaydet = async (e: FormEvent) => {
-    e.preventDefault();
-    if (kaydediliyor) return;
-    setKaydediliyor(true);
-    setHata(null);
-    setBildirim(null);
-    try {
-      const territory = bolgeleriCoz(bolgeMetin);
-      const yanit = await briefKaydet(slug, {
-        brief_md: briefMd,
-        territory,
-        h3_lisans_kabul: h3Kabul,
-      });
-      if (anlatim.trim() && anlatim !== baslangicAnlatim) {
-        await anlatimKaydet(slug, anlatim);
-        setBaslangicAnlatim(anlatim);
-      }
-      if (yanit.brief) {
-        setBriefVerisi(yanit.brief);
-        setBolgeMetin(yanit.brief.territory.join(', '));
-      } else {
-        setBolgeMetin(territory.join(', '));
-      }
-      setBildirim('Brief kaydedildi.');
-      onYenile();
-    } catch (err: unknown) {
-      setHata(err instanceof Error ? err.message : 'Brief kaydedilemedi');
-    } finally {
-      setKaydediliyor(false);
-    }
-  };
-
-  if (yukleniyor && !briefVerisi) {
-    return (
-      <div className="card">
-        <p className="muted">Brief yükleniyor...</p>
-      </div>
-    );
-  }
-
-  return (
-    <form className="card calisma-form" onSubmit={(e) => void kaydet(e)}>
-      <div className="panel-baslik">
-        <div>
-          <strong>Brief ve Anlatım</strong>
-          {briefVerisi && (
-            <div className="kucuk mono muted">
-              {briefVerisi.aspect || '16:9'} · {briefVerisi.fps || 24} fps ·{' '}
-              {briefVerisi.content_line_count ?? 0} satır
-            </div>
-          )}
-        </div>
-        <button
-          className="btn small"
-          type="button"
-          disabled={yukleniyor || kaydediliyor}
-          onClick={() => void yukle()}
-        >
-          Yenile
-        </button>
-      </div>
-
-      {hata && <div className="uyari-kutu bad-kutu">{hata}</div>}
-      {bildirim && <div className="uyari-kutu ok-kutu">{bildirim}</div>}
-      {briefVerisi?.brief_gate_error && (
-        <div className="uyari-kutu bad-kutu">{briefVerisi.brief_gate_error}</div>
-      )}
-      {briefVerisi?.h3_gate_error && (
-        <div className="uyari-kutu bad-kutu">{briefVerisi.h3_gate_error}</div>
-      )}
-
-      <div>
-        <label className="alan-etiket" htmlFor="calisma-anlatim">
-          Anlatım (hikâye metni)
-        </label>
-        <textarea
-          id="calisma-anlatim"
-          className="calisma-metin"
-          rows={4}
-          placeholder="Filmin hikâyesini, tonunu veya sahne fikrini buraya yazın..."
-          value={anlatim}
-          onChange={(e) => setAnlatim(e.target.value)}
-        />
-      </div>
-
-      <div>
-        <label className="alan-etiket" htmlFor="calisma-brief">
-          Brief metni
-        </label>
-        <textarea
-          id="calisma-brief"
-          className="calisma-metin mono"
-          rows={10}
-          placeholder="# Brief başlıkları ve prodüksiyon kuralları..."
-          value={briefMd}
-          onChange={(e) => setBriefMd(e.target.value)}
-        />
-      </div>
-
-      <div className="calisma-ust-satir">
-        <div>
-          <label className="alan-etiket" htmlFor="calisma-bolge">
-            Gösterim bölgesi
-          </label>
-          <input
-            id="calisma-bolge"
-            className="giris mono"
-            placeholder="TR, EU, US"
-            value={bolgeMetin}
-            onChange={(e) => setBolgeMetin(e.target.value)}
-          />
-        </div>
-        <div className="calisma-lisans">
-          <label className="onay-satir">
-            <input
-              type="checkbox"
-              checked={h3Kabul}
-              onChange={(e) => setH3Kabul(e.target.checked)}
-            />
-            <span>MiniMax H3 lisans koşullarını kabul ediyorum</span>
-          </label>
-          {briefVerisi?.h3_gerekli && (
-            <span className="kucuk muted">Bu filmde H3 çekimi kullanılıyor.</span>
-          )}
-        </div>
-      </div>
-
-      <div className="row">
-        <button className="btn main" type="submit" disabled={kaydediliyor}>
-          {kaydediliyor ? 'Kaydediliyor...' : "Brief'i kaydet"}
-        </button>
-      </div>
-    </form>
-  );
-}
-
 function ekranIcerigi(
   ekranNo: number,
   slug: string,
   onYenile: () => void,
+  hedef?: CalismaKonumu,
+  onKonum?: (konum: Partial<CalismaKonumu>) => void,
 ): JSX.Element | null {
   switch (ekranNo) {
-    case 1:
-      return <BriefCalismaFormu slug={slug} onYenile={onYenile} />;
-    case 2:
-      return <HikayeEkrani slug={slug} onDegisti={onYenile} />;
     case 3:
       return <LookEkrani slug={slug} onDegisti={onYenile} />;
     case 4:
       return <KimliklerEkrani slug={slug} onDegisti={onYenile} />;
     case 5:
-      return <StoryboardEkrani slug={slug} onDegisti={onYenile} />;
+      return <StoryboardEkrani slug={slug} onDegisti={onYenile} ilkPlan={hedef?.secim} onPlanSec={(secim) => onKonum?.({ secim })} />;
     case 6:
       return <AnimatikEkrani slug={slug} onDegisti={onYenile} />;
     case 7:
@@ -275,24 +95,69 @@ export function ProjeCalismaAlani({
   uyarilar,
   pilotDurum,
   onYenile,
+  aktifAdimId,
+  onEkranSec,
+  ekranAdlari,
+  onEngeliCoz,
+  donus,
+  onDon,
+  hedef,
+  onKonum,
+  ilerlemeEngeli,
+  onKirli,
+  saltOkunur = false,
 }: Props): JSX.Element {
   const ekranAdimlari = adimlar.filter((a) => a.ekran === ekranNo);
 
-  const aciklama =
-    pilotDurum === 'duraklatildi'
-      ? 'Pilot duraklatıldı. Adımları elle düzenleyebilir veya üst çubuktan pilotu sürdürebilirsiniz.'
-      : ekranNo === 1
-        ? 'Brief, gösterim bölgesi, lisans kabulü ve anlatım alanlarını doğrudan düzenleyip kaydedin. İsterseniz üst çubuktan pilotu başlatabilirsiniz.'
-        : 'Bu ekranın adımları ve çalışma araçları. Projeyi elle yönetebilir veya üst çubuktan pilotu başlatabilirsiniz.';
+  const eksik = ilerlemeEngeli ?? ilkEksikAdim(ekranAdimlari);
+  const hedefAdim = hedef?.adim ?? aktifAdimId;
+  const hikayeSekmesi = (): HikayeSekme => {
+    if (hedef?.sekme === 'anlatim' || hedef?.sekme === 'sinopsis' || hedef?.sekme === 'senaryo' || hedef?.sekme === 'sekanslar') return hedef.sekme;
+    if (hedefAdim === 'sinopsis') return 'sinopsis';
+    if (hedefAdim === 'sahneler' || hedefAdim === 'senaryo_gecis1') return 'senaryo';
+    return 'anlatim';
+  };
+  const temelSekmesi = (): BaslangicSekme =>
+    (hedef?.sekme ?? hedefAdim) === 'lisans' || (hedef?.sekme ?? hedefAdim) === 'bolge_lisans' ? 'lisans' : 'temel';
+  const [baslangicSekme, setBaslangicSekme] = useState<BaslangicSekme>(temelSekmesi);
+  const [hikayeAcilis] = useState(() => ({ sekme: hikayeSekmesi(), secim: hedef?.secim }));
+  const [kirli, setKirli] = useState(false);
+  const hedefPanel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (hedef) hedefPanel.current?.focus({ preventScroll: true });
+  }, [hedef]);
+
+  const kirliDegisti = useCallback((deger: boolean) => {
+    setKirli(deger);
+    onKirli?.(deger);
+  }, [onKirli]);
+
+  const asamaAdi = (no: number) => ekranAdlari?.[String(no)];
+  const calismaIcerigi = ekranNo === 1 ? (
+    <BaslangicEkrani slug={slug} sekme={baslangicSekme} onSekme={(sekme) => {
+      setBaslangicSekme(sekme);
+      onKonum?.({ sekme });
+    }} saltOkunur={saltOkunur} onDegisti={onYenile} onKirli={kirliDegisti} />
+  ) : ekranNo === 2 ? (
+    <HikayeEkrani slug={slug} acilis={hikayeAcilis} saltOkunur={saltOkunur}
+      onDegisti={onYenile} onKirli={kirliDegisti} onSekme={(sekme) => onKonum?.({ sekme })} />
+  ) : ekranIcerigi(ekranNo, slug, onYenile, hedef, onKonum);
 
   return (
     <section className="studyo-bolum calisma-alani">
-      <div>
-        <h2>{ekranAdi}</h2>
-        <p className="sub">{aciklama}</p>
+      <AsamaBasligi ad={ekranAdi} adimlar={eksik ? [eksik] : ekranAdimlari}
+        onEngeliAc={eksik && onEngeliCoz ? () => onEngeliCoz(eksik) : undefined} />
+      {saltOkunur && <p className="muted">İnceleme görünümü</p>}
+      {!saltOkunur && pilotDurum === 'duraklatildi' && <p className="muted">Pilot duraklatıldı.</p>}
+      <div ref={hedefPanel} tabIndex={-1} aria-label={hedefAdim ? ekranAdimlari.find((a) => a.id === hedefAdim)?.ad : undefined}>
+        {saltOkunur && ekranNo > 2 ? (
+          <fieldset className="calisma-fieldset" disabled>{calismaIcerigi}</fieldset>
+        ) : calismaIcerigi}
       </div>
-
-      {ekranAdimlari.length > 0 && (
+      {ekranNo > 2 && ekranAdimlari.length > 0 && (
+        <details>
+          <summary>Adım ayrıntıları</summary>
         <div className="adim-kart-listesi">
           {ekranAdimlari.map((a) => {
             const durumBilgi = ADIM_DURUM_ETIKET[a.durum] ?? {
@@ -334,9 +199,16 @@ export function ProjeCalismaAlani({
             );
           })}
         </div>
+        </details>
       )}
 
-      {ekranIcerigi(ekranNo, slug, onYenile)}
+      {onEkranSec && (
+        <AsamaGecisi onceki={asamaAdi(ekranNo - 1)}
+          sonraki={asamaAdi(ekranNo + 1) ? `${asamaAdi(ekranNo + 1)} · İleri` : undefined}
+          donus={donus} onDon={onDon} mesgul={kirli}
+          engel={eksik && !saltOkunur ? eksik.neden || `${eksik.ad} bekliyor.` : undefined}
+          onOnceki={() => onEkranSec(ekranNo - 1)} onSonraki={() => onEkranSec(ekranNo + 1)} />
+      )}
     </section>
   );
 }

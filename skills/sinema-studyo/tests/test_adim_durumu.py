@@ -97,6 +97,26 @@ def test_kayit_dogrulama_tanimsiz_karari_reddeder():
 
 # ---------------------------------------------------------------- durum
 
+@pytest.mark.parametrize(("detayli", "durum", "beklenen"), [
+    (2, "taslak", "tamam"),
+    (1, "taslak", "bekliyor"),
+    (2, "bayat", "bekliyor"),
+])
+def test_senaryonun_ilk_gecisi_ayri_kaynaktan_okunur(monkeypatch, tmp_path, detayli, durum, beklenen):
+    import hikaye
+    import oto
+
+    monkeypatch.setattr(oto, "durum_hesapla", lambda _film: {
+        "adimlar": [{"id": "senaryo", "durum": "hazir", "kaynak": None}]
+    })
+    monkeypatch.setattr(hikaye, "durum_hesapla", lambda _film: {
+        "senaryo": {"sahne": 2, "detayli": detayli, "durum": durum}
+    })
+    kaynak = _adim_durumu._oto_kaynagi(tmp_path)
+    assert kaynak["senaryo_gecis1"]["durum"] == beklenen
+    assert kaynak["senaryo"]["durum"] == "hazir"
+
+
 def test_bos_kaynakla_siradaki_temel_ve_bitmemis():
     r = _adim_durumu.birlestir(_adim_durumu.tanim(), _kaynaklar())
     assert r["siradaki"] == "temel"

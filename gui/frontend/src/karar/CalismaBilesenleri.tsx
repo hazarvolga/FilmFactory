@@ -1,0 +1,97 @@
+import { useId, type ReactNode } from 'react';
+import { onTablistKeyDown, rovingTabIndex } from '../lib/tabKeys';
+import type { OmurgaAdim } from './api';
+
+import { BITMIS_DURUMLAR } from './ekranlar';
+
+export function ilkEksikAdim(adimlar: OmurgaAdim[]) {
+  return adimlar.find((adim) => !BITMIS_DURUMLAR.has(adim.durum));
+}
+
+export function AsamaBasligi({ ad, adimlar, onEngeliAc }: {
+  ad: string;
+  adimlar: OmurgaAdim[];
+  onEngeliAc?: () => void;
+}) {
+  const eksik = ilkEksikAdim(adimlar);
+  const durum = eksik?.durum === 'sirada' ? 'Sıradaki iş' : 'Bekliyor';
+  return (
+    <div className="asama-basligi">
+      <h2 tabIndex={-1}>{ad}</h2>
+      {adimlar.length > 0 && (
+        <div className="row">
+          <span className={eksik ? 'muted' : 'ok'}>
+            {eksik ? `${eksik.id === 'anlatim' ? 'Anlatım' : eksik.ad}: ${eksik.neden || durum}` : 'Aşama tamamlandı'}
+          </span>
+          {eksik && onEngeliAc && (
+            <button className="btn small" type="button" onClick={onEngeliAc}>Engeli çöz</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AsamaGecisi({ onceki, sonraki, onOnceki, onSonraki, engel, mesgul, donus, onDon }: {
+  onceki?: string;
+  sonraki?: string;
+  onOnceki?: () => void;
+  onSonraki?: () => void;
+  engel?: string;
+  mesgul?: boolean;
+  donus?: string;
+  onDon?: () => void;
+}) {
+  return (
+    <nav className="asama-gecisi" aria-label="Aşama geçişi">
+      <div>{onceki && <button type="button" className="btn" disabled={mesgul} onClick={onOnceki}>← {onceki}</button>}</div>
+      <div className="row">
+        {donus && <button type="button" className="btn" disabled={mesgul} onClick={onDon}>Kaldığım adıma dön · {donus}</button>}
+        {engel && <span className="muted">{engel}</span>}
+        {sonraki && <button type="button" className="btn main" disabled={!!engel || mesgul} onClick={onSonraki}>{sonraki} →</button>}
+      </div>
+    </nav>
+  );
+}
+
+export function CalismaMesaji({ hata, bildirim }: { hata?: string | null; bildirim?: string | null }) {
+  return (
+    <>
+      {hata && <div className="uyari-kutu bad-kutu" role="alert">{hata}</div>}
+      {bildirim && <div className="uyari-kutu ok-kutu" role="status">{bildirim}</div>}
+    </>
+  );
+}
+
+export function CalismaSekmeleri<T extends string>({ ad, sekmeler, secili, onSec, yanIslem }: {
+  ad: string;
+  sekmeler: ReadonlyArray<readonly [T, string, ReactNode]>;
+  secili: T;
+  onSec: (id: T) => void;
+  yanIslem?: ReactNode;
+}) {
+  const uid = useId();
+  return (
+    <div className="calisma-sekmeleri">
+      <div className="panel-baslik">
+        <div className="sekme-seridi" role="tablist" aria-label={ad} onKeyDown={onTablistKeyDown}>
+          {sekmeler.map(([id, etiket], i) => (
+            <button id={`${uid}-tab-${id}`} key={id} type="button" role="tab"
+              aria-selected={secili === id} aria-controls={`${uid}-panel-${id}`}
+              tabIndex={rovingTabIndex(secili === id, true, i === 0)}
+              className={`nav-sekme${secili === id ? ' aktif' : ''}`} onClick={() => onSec(id)}>
+              {etiket}
+            </button>
+          ))}
+        </div>
+        {yanIslem}
+      </div>
+      {sekmeler.map(([id, , icerik]) => (
+        <div id={`${uid}-panel-${id}`} key={id} role="tabpanel" tabIndex={0}
+          aria-labelledby={`${uid}-tab-${id}`} hidden={secili !== id}>
+          {secili === id && icerik}
+        </div>
+      ))}
+    </div>
+  );
+}

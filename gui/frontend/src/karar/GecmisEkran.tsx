@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { useState, type JSX, type ReactNode } from 'react';
 import type { KayitSatiri, OmurgaAdim } from './api';
 
 const BITMIS_DURUMLAR = new Set(['gecti', 'onayli', 'uygulanmaz']);
@@ -12,6 +12,10 @@ export function GecmisEkran({
   gonderiliyor,
   onDon,
   onDegistir,
+  icerik,
+  gecmisiDuzenle,
+  kilitli,
+  kirli,
 }: {
   no: number;
   ad: string;
@@ -21,17 +25,22 @@ export function GecmisEkran({
   gonderiliyor?: boolean;
   onDon: () => void;
   onDegistir: (ilkAdim: string) => void;
+  icerik?: ReactNode;
+  gecmisiDuzenle?: () => void;
+  kilitli?: boolean;
+  kirli?: boolean;
 }): JSX.Element {
   const ekranAdimlari = adimlar.filter((a) => a.ekran === no);
   const ilkAdim = ekranAdimlari[0]?.id ?? '';
+  const [onay, setOnay] = useState(false);
 
   return (
     <section>
       <h2>{ad}</h2>
       <p className="sub">
-        Bu ekran tamamlandı. Değiştirirseniz sonraki adımlar bayat olur ve pilot
-        buradan yeniden ilerler.
+        {icerik ? (gecmisiDuzenle ? 'Tamamlanmış aşama · Kaydedilmiş içerik' : 'Tamamlanmış aşama · Düzenleme') : 'Bu ekran tamamlandı. Değiştirirseniz sonraki adımlar bayat olur ve pilot buradan yeniden ilerler.'}
       </p>
+      {icerik}
       <ul className="adimlar">
         {ekranAdimlari.map((a) => {
           const karar = gecmis.find((g) => g.adim === a.id);
@@ -67,22 +76,38 @@ export function GecmisEkran({
         <button
           className="btn main"
           type="button"
-          disabled={gonderiliyor}
+          disabled={gonderiliyor || kirli}
           onClick={onDon}
         >
           Pilota dön
         </button>
-        <button
+        {(!icerik || gecmisiDuzenle) && <button
           className="btn"
           type="button"
-          disabled={gonderiliyor || !ilkAdim}
+          disabled={gonderiliyor || !ilkAdim || kilitli}
           onClick={() => {
-            if (ilkAdim) onDegistir(ilkAdim);
+            if (gecmisiDuzenle) gecmisiDuzenle();
+            else if (ilkAdim) onDegistir(ilkAdim);
           }}
         >
           Değiştir
-        </button>
+        </button>}
+        {icerik && !gecmisiDuzenle && (
+          <button className="btn" type="button" disabled={gonderiliyor || !ilkAdim || kirli || kilitli}
+            onClick={() => setOnay(true)}>Bu aşamadan yeniden ilerle</button>
+        )}
       </div>
+      {kilitli && icerik && <p className="muted">Çalışan Pilot işi bitince bu aşama düzenlenebilir.</p>}
+      {onay && (
+        <div className="uyari-kutu calisma-form" role="group" aria-label="Yeniden ilerleme onayı">
+          <p>Bu aşamadan sonraki kararlar etkilenebilir. Pilot bu aşamadan yeniden ilerleyecek.</p>
+          <div className="row">
+            <button className="btn" type="button" onClick={() => setOnay(false)}>Vazgeç</button>
+            <button className="btn main" type="button" disabled={gonderiliyor || kirli || kilitli}
+              onClick={() => onDegistir(ilkAdim)}>Onayla ve yeniden ilerle</button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

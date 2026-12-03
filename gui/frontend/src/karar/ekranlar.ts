@@ -3,12 +3,12 @@ import type { OmurgaAdim } from './api';
 export interface EkranDurumu {
   no: number;
   ad: string;
-  durum: 'bitti' | 'simdi' | 'gelecek';
+  durum: 'bitti' | 'simdi' | 'gelecek' | 'bayat';
   oran: number;
   neden: string | null;
 }
 
-const BITMIS_DURUMLAR = new Set(['gecti', 'onayli', 'uygulanmaz']);
+export const BITMIS_DURUMLAR = new Set(['gecti', 'onayli', 'uygulanmaz']);
 
 function ekranSayisi(ekranlar: Record<string, string>): number {
   const n = Object.keys(ekranlar).length;
@@ -52,17 +52,18 @@ export function ekranOzeti(
     const no = i + 1;
     const ad = ekranlar[String(no)] ?? String(no);
 
-    if (no < simdikiEkran) {
-      return { no, ad, durum: 'bitti', oran: 1, neden: null };
-    }
-
+    const buEkran = adimlar.filter((a) => a.ekran === no);
     if (no === simdikiEkran) {
-      const buEkran = adimlar.filter((a) => a.ekran === no);
       const bitmis = buEkran.filter((a) => BITMIS_DURUMLAR.has(a.durum)).length;
       const oran = buEkran.length > 0 ? bitmis / buEkran.length : 0;
       return { no, ad, durum: 'simdi', oran, neden: null };
     }
 
+    const bayat = buEkran.find((a) => a.durum === 'bayat');
+    if (bayat) return { no, ad, durum: 'bayat', oran: 0, neden: bayat.neden || 'Çıktı güncellenmeli.' };
+    if (buEkran.length && buEkran.every((a) => BITMIS_DURUMLAR.has(a.durum))) {
+      return { no, ad, durum: 'bitti', oran: 1, neden: null };
+    }
     return {
       no,
       ad,
@@ -101,4 +102,12 @@ export function durumSatiri(
   }
 
   return '';
+}
+
+
+/** Başlık veya sonraki eylem için, engeli en erken çözebilecek gerçek girdi. */
+export function engelHedefi(adim: OmurgaAdim, adimlar: OmurgaAdim[]): OmurgaAdim {
+  const girisler = new Set(adim.girdiler ?? []);
+  const engel = adimlar.find((a) => girisler.has(a.id) && !BITMIS_DURUMLAR.has(a.durum));
+  return engel ? engelHedefi(engel, adimlar) : adim;
 }

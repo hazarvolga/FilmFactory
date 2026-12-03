@@ -118,11 +118,14 @@ async function istekJson<T>(url: string, init?: RequestInit): Promise<T> {
   return veri as T;
 }
 
-export function StoryboardEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element {
+export function StoryboardEkrani({ slug, onDegisti, ilkPlan, onPlanSec }: EkranBilesenProps & {
+  ilkPlan?: string;
+  onPlanSec?: (id: string) => void;
+}): JSX.Element {
   const [storyboard, setStoryboard] = useState<StoryboardVerisi | null>(null);
   const [niyet, setNiyet] = useState<NiyetOzeti | null>(null);
   const [onaylar, setOnaylar] = useState<OnayVerisi | null>(null);
-  const [seciliPlanId, setSeciliPlanId] = useState<string>('');
+  const [seciliPlanId, setSeciliPlanId] = useState(ilkPlan ?? '');
   const [yukleniyor, setYukleniyor] = useState(true);
   const [islem, setIslem] = useState<string | null>(null);
   const [hata, setHata] = useState<string | null>(null);
