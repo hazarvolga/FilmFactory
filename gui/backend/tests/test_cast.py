@@ -22,7 +22,7 @@ def kadro(monkeypatch):
                                 "locations": {"oda": "a small room"}, "time_of_day": {"sabah": "grey dawn"}}), encoding="utf-8")
     monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     monkeypatch.setattr(cast, "unload_model", lambda: None)
-    monkeypatch.setattr(cast, "_unload_image_model", lambda: None)
+    monkeypatch.setattr(cast, "_unload_image_model", lambda flux=False: None)
     yield
     if onceki is None:
         CONT.unlink(missing_ok=True)
@@ -280,3 +280,33 @@ def test_object_glb_accepts_any_locked_2d_ref_and_passes_gorsel(monkeypatch):
     assert "--nesne" in argv and argv[argv.index("--nesne") + 1] == "kaptan"
     assert "--grup" in argv and argv[argv.index("--grup") + 1] == "karakter"
     assert "--gorsel" in argv and argv[argv.index("--gorsel") + 1] == str(ref_path.resolve())
+
+
+@pytest.mark.parametrize(("group", "card", "folder"), [
+    ("characters", "kaptan", "karakter"),
+    ("locations", "oda", "mekan"),
+    ("objects", "fener", "nesne"),
+    ("time_of_day", "sabah", "isik"),
+])
+def test_flux_preview_and_explicit_reference_save(monkeypatch, group, card, folder):
+    original = json.loads(CONT.read_bytes())
+    original.setdefault(group, {})[card] = {"description": "Reference description", "ref": "existing.png"}
+    CONT.write_text(json.dumps(original), encoding="utf-8")
+    before = CONT.read_bytes()
+    path = f"01_bible/referans/{folder}/{card}__test__s98765.png"
+    calls = _runner(monkeypatch, [path])
+    preview = client.post(f"{BASE}/{group}/{card}/preview", json={"en": "Reference description", "flux": True, "aday": 1})
+    assert preview.status_code == 200
+    assert "--flux" in calls[0][1]
+    assert any(item["rel_path"] == path for item in preview.json()["candidates"])
+    assert CONT.read_bytes() == before
+
+    continuity_url = f"/api/projects/{LEGACY_FILM}/continuity"
+    update = {"group": group, "card": card, "path": path}
+    invalid = client.put(continuity_url, json={"continuity": original, "references": [update, {**update, "path": "continuity.json"}]})
+    assert invalid.status_code == 422
+    assert CONT.read_bytes() == before
+
+    saved = client.put(continuity_url, json={"continuity": original, "references": [update]})
+    assert saved.status_code == 200
+    assert json.loads(CONT.read_bytes())[group][card]["ref"] == path

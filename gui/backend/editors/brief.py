@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
@@ -134,12 +136,34 @@ def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any], *, pre
     return sonuc
 
 
-def save_continuity(slug: str, continuity: dict[str, Any], *, preserve_refs: bool = True) -> dict[str, Any]:
+def _apply_reference_updates(film_dir: Path, continuity: dict[str, Any], updates: list[dict[str, str]]) -> None:
+    folders = {"characters": "karakter", "locations": "mekan", "objects": "nesne", "time_of_day": "isik"}
+    for update in updates:
+        group, card, path = update["group"], update["card"], update["path"]
+        entries = continuity.get(group)
+        folder = folders.get(group)
+        if not folder or not re.fullmatch(r"[a-z0-9_]{1,40}", card) or not isinstance(entries, dict) or card not in entries:
+            raise HTTPException(status_code=422, detail="Referansın ait olduğu kart bulunamadı.")
+        root = film_dir / "01_bible" / "referans" / folder
+        candidate = (film_dir / path).resolve()
+        if (candidate.parent != root or not candidate.is_file() or not candidate.name.startswith(f"{card}__")
+                or "__3d_kaynak" in candidate.name or candidate.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}
+                or path != candidate.relative_to(film_dir).as_posix()):
+            raise HTTPException(status_code=422, detail="Aday görsel bu karta ait değil.")
+        entry = _ortak.sureklilik_sozluk(entries[card])
+        entries[card] = {**entry, "ref": path, "kaynak": "yonetmen"}
+
+
+def save_continuity(slug: str, continuity: dict[str, Any], *, preserve_refs: bool = True,
+                    reference_updates: list[dict[str, str]] | None = None) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     cont_path = film_dir / "continuity.json"
     try:
         onceki = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
     except ValueError:
         onceki = {}
-    atomic_write_json(cont_path, _sunucu_alanlarini_koru(onceki if isinstance(onceki, dict) else {}, continuity, preserve_refs=preserve_refs))
+    merged = _sunucu_alanlarini_koru(onceki if isinstance(onceki, dict) else {}, continuity, preserve_refs=preserve_refs)
+    if reference_updates:
+        _apply_reference_updates(film_dir.resolve(), merged, reference_updates)
+    atomic_write_json(cont_path, merged)
     return {"ok": True}

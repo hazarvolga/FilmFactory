@@ -45,8 +45,15 @@ class BriefUpdateRequest(BaseModel):
     h3_lisans_kabul: bool = False
 
 
+class CardReferenceUpdate(BaseModel):
+    group: str
+    card: str
+    path: str
+
+
 class ContinuityUpdateRequest(BaseModel):
     continuity: dict[str, Any]
+    references: list[CardReferenceUpdate] = Field(default_factory=list)
 
 
 @router.get("/projects")
@@ -172,7 +179,7 @@ async def get_continuity(slug: str) -> dict[str, Any]:
 
 @router.put("/projects/{slug}/continuity")
 async def put_continuity(slug: str, body: ContinuityUpdateRequest) -> dict[str, Any]:
-    res = save_continuity(slug, body.continuity)
+    res = save_continuity(slug, body.continuity, reference_updates=[item.model_dump() for item in body.references])
     await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
     return {**res, "continuity": read_continuity(slug)["continuity"]}
 

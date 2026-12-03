@@ -153,6 +153,9 @@ def hf_onbellek_durumu(model):
     return "tam"
 
 
+_flux_model = None
+
+
 def gcfg():
     c = json.loads(json.dumps(VARSAYILAN_MOTOR))
     k = _ortak.ayarlar().get("gorsel") or {}
@@ -171,7 +174,7 @@ def hizala(n, k=16):
 def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), dry=False, negatif=""):
     """islem: t2i | edit. Donus: cikti yolu."""
     c = gcfg()
-    ad = c[islem]
+    ad = "mlx-serve" if _flux_model else c[islem]
     Path(cikti).parent.mkdir(parents=True, exist_ok=True)
     if ad == "mlx-serve":
         if islem == "t2i":
@@ -182,7 +185,7 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
                 print(f"DRY-RUN MLX-Serve POST /v1/images/generations {json.dumps(govde)[:300]}")
                 return cikti
             import mlx_medya
-            govde["model"] = mlx_medya.model_sec("image", None, False)
+            govde["model"] = _flux_model or mlx_medya.model_sec("image", None, False)
             sonuc = mlx_medya.istek(mlx_medya.UC["image"], govde, False)
         else:
             if not gorseller:
@@ -192,7 +195,7 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
                 print(f"DRY-RUN MLX-Serve POST /v1/images/edits {json.dumps(alanlar)[:300]} image[]={len(gorseller)}")
                 return cikti
             import mlx_medya
-            alanlar["model"] = mlx_medya.model_sec("image", None, False)
+            alanlar["model"] = _flux_model or mlx_medya.model_sec("image", None, False)
             gorseller_sinirli = list(gorseller)[:4]  # MLX-Serve /v1/images/edits: 1 image + maks 3 ref_images
             sonuc = mlx_medya.istek_form(mlx_medya.UC["image_edit"], alanlar, [("image[]", g) for g in gorseller_sinirli])
         veri = (json.loads(sonuc[0]).get("data") or [{}])[0]
@@ -200,7 +203,8 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
             hata("MLX-Serve gorsel dondurmedi: " + sonuc[0][:200].decode("utf-8", "replace"))
         Path(cikti).write_bytes(base64.b64decode(veri["b64_json"]) if veri.get("b64_json") else
                                 urllib.request.urlopen(veri["url"]).read())
-        yan = {"islem": islem, "motor": ad, "prompt": prompt, "seed": seed, "girdiler": [str(g) for g in gorseller]}
+        model = govde["model"] if islem == "t2i" else alanlar["model"]
+        yan = {"islem": islem, "motor": ad, "model": model, "prompt": prompt, "seed": seed, "girdiler": [str(g) for g in gorseller]}
         Path(str(cikti) + ".json").write_text(json.dumps(yan, ensure_ascii=False, indent=1), encoding="utf-8")
         return cikti
     sablon = c["argv"].get(ad)
@@ -1937,21 +1941,28 @@ def k_motorlar(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
+    referans_komutlari = []
     p = alt.add_parser("karakter"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    referans_komutlari.append(p)
     p.add_argument("--kaynak"); p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42)
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p.add_argument("--dry-run", action="store_true")
     p = alt.add_parser("mekan"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    referans_komutlari.append(p)
     p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p = alt.add_parser("isik"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    referans_komutlari.append(p)
     p.add_argument("--mekan", help="bu mekanin onayli plakasini ayni kamerayla yeniden isiklandir (edit)")
     p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p = alt.add_parser("nesne"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    referans_komutlari.append(p)
     p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p.add_argument("--yol", choices=_referans_yolu.YOLLAR, default="otomatik", help="referans yolu: iskelet | sahne | pano (otomatik: tasitta iskelet)")
+    for referans_komutu in referans_komutlari:
+        referans_komutu.add_argument("--flux", action="store_true", help="MLX-Serve FLUX gorsel adayi")
     p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne"); p.add_argument("--saat")
     p.add_argument("--dosya", required=True)
     p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen",
@@ -2003,6 +2014,15 @@ def main():
     p.add_argument("--cozunurluk", type=int, default=None, help="Octree cozunurlugu (varsayilan: config glb.cozunurluk veya 384)")
     alt.add_parser("motorlar")
     a = ap.parse_args()
+    if getattr(a, "flux", False):
+        global _flux_model
+        import mlx_medya
+        _flux_model = "<FLUX>" if a.dry_run else mlx_medya.flux_model_sec()
+        folder = _ortak.film_yolu(a.film) / "01_bible" / "referans" / a.komut
+        seeds = (re.search(r"__s(\d+)\.png$", p.name) for p in folder.glob(f"{a.ad}__*.png"))
+        a.seed = max(a.seed - 1, max((int(m[1]) for m in seeds if m), default=-1)) + 1
+        if a.komut == "nesne":
+            a.yol = "pano"
     if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):
         hata("--bolge x,y,w,h veya --maske gerekli")
     {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "isik": k_isik, "kare-al": k_kare_al, "foto-ekle": k_foto_ekle, "nesne-plan": k_nesne_plan, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,

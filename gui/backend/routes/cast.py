@@ -56,6 +56,7 @@ class PreviewRequest(BaseModel):
     aday: int = 2
     negatif: str = ""  # film-level 'never show' list (English); the skill adds its fixed list
     async_job: bool = False
+    flux: bool = False
 
 
 class ReviseRequest(BaseModel):
@@ -119,7 +120,7 @@ def _yan_bilgi(p: Path) -> dict[str, Any]:
         veri = json.loads(yan.read_text(encoding="utf-8")) if yan.exists() else {}
     except ValueError:
         return {}
-    return {k: veri[k] for k in ("yol", "aci", "guvence") if isinstance(veri.get(k), str)} | (
+    return {k: veri[k] for k in ("yol", "aci", "guvence", "model") if isinstance(veri.get(k), str)} | (
         {"kontrol_gerekli": True} if veri.get("kontrol_gerekli") is True else {})
 
 
@@ -165,18 +166,19 @@ def _structure_text(entry: dict[str, Any]) -> str:
     return _yapi.kart_metni(_yapi.kart_oku(entry))
 
 
-def _unload_image_model() -> None:
+def _unload_image_model(flux: bool = False) -> None:
     with contextlib.suppress(Exception):  # best effort; the next model load frees memory anyway
         import mlx_medya
-        _yorumcu._post("/v1/unload-model", {"model": mlx_medya.model_sec("image")})
+        model = mlx_medya.flux_model_sec() if flux else mlx_medya.model_sec("image")
+        _yorumcu._post("/v1/unload-model", {"model": model})
 
 
-async def _gorsel(args: list[str], *, already_locked: bool = False) -> str:
+async def _gorsel(args: list[str], *, already_locked: bool = False, flux: bool = False) -> str:
     async def _run() -> tuple[int, str, str]:
         try:
             return await runner.run_capture("gorsel", args, timeout=IMAGE_TIMEOUT_SN)
         finally:
-            await asyncio.to_thread(_unload_image_model)
+            await asyncio.to_thread(_unload_image_model, flux)
 
     if already_locked:
         code, out, err = await _run()
@@ -290,9 +292,13 @@ async def post_translate(slug: str, body: TranslateRequest) -> dict[str, str]:
 async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> dict[str, Any]:
     film, sub, folder = _check(slug, group, ad)
     en = body.en.strip()
+    if body.flux and not (en or body.tr.strip()):
+        raise HTTPException(status_code=422, detail="Görsel aday için kart tarifi gerekli.")
     adet = max(1, min(4, body.aday))
     var = sum(1 for c in _candidates(film, folder, ad) if not c["revize"])
     ek = ["--negatif", body.negatif.strip()] if body.negatif.strip() else []
+    if body.flux:
+        ek.append("--flux")
 
     if body.async_job:
         if not en:
@@ -305,7 +311,7 @@ async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> 
                 "--seed", str(SEED_START + var * SEED_STEP), *ek]
 
         async def _on_finish(_code: int) -> None:
-            await asyncio.to_thread(_unload_image_model)
+            await asyncio.to_thread(_unload_image_model, body.flux)
 
         job = await runner.start_job(
             "gorsel",
@@ -331,7 +337,7 @@ async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> 
                 await asyncio.to_thread(unload_model)
         argv = [sub, film_arg(slug), "--ad", ad, "--tarif", en, "--aday", str(adet),
                 "--seed", str(SEED_START + var * SEED_STEP), *ek]
-        await _gorsel(argv, already_locked=True)
+        await _gorsel(argv, already_locked=True, flux=body.flux)
     return {"en": en, "candidates": _candidates(film, folder, ad)}
 
 
