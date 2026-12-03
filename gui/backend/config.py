@@ -87,6 +87,7 @@ ALLOWED_SUBCOMMANDS = frozenset({
     "gorsel",
     "dinamik",
     "oto",
+    "pilot",
     "bulut",
     "unity",
     "blender",
