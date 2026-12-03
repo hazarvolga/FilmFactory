@@ -114,7 +114,7 @@ class SahteUreticiRunner:
         if alt == "senaryo":
             sahneler = [{"id": "sc01", "baslik": "Liman", "aksiyon": "Kaptan gemiye biner.",
                          "mekan": "liman", "saat": "sabah", "karakterler": ["kaptan"], "nesneler": [],
-                         "diyalog": []}]
+                         "diyalog": [], "detay": True}]  # gercek `hikaye senaryo` yazilan sahneyi detay=True isaretler
             (f / "02_senaryo" / "senaryo.json").write_text(
                 json.dumps({"gecis": 2, "sahneler": sahneler}, ensure_ascii=False), encoding="utf-8",
             )
