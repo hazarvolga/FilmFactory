@@ -350,9 +350,10 @@ describe('KararOdasi', () => {
 
     expect(await screen.findByLabelText('Amaç')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Otomatik pilotu başlat' })).not.toBeInTheDocument();
-    // Engel hem aşama başlığında hem pasif "sonraki" düğmesinin yanında görünür (uzun sayfada iki uçta da bilinçli)
-    expect(screen.getByText('Temel bilgiler: Brief en az 3 satır olmalı.')).toBeInTheDocument();
-    expect(screen.getAllByText(/Brief en az 3 satır olmalı/)).toHaveLength(2);
+    // Engel üstteki durum satırında (bar-note) ve pasif "sonraki" düğmesinin yanında görünür; aşama başlığı yalnız ekran okuyucuya.
+    expect(document.querySelector('.bar-note')).toHaveTextContent(/Brief en az 3 satır olmalı/);
+    expect(screen.getByText('Temel bilgiler: Brief en az 3 satır olmalı.')).toHaveClass('ekran-okuyucu');
+    expect(screen.getAllByText(/Brief en az 3 satır olmalı/)).toHaveLength(3);
 
     fireEvent.click(screen.getByRole('button', { name: 'Yönetmen' }));
 

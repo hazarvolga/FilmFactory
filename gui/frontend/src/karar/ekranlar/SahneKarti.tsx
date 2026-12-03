@@ -1,12 +1,64 @@
 import type { JSX } from 'react';
-import type { Scene } from '../../lib/story';
+import { PlanCipleri } from '../../components/story/PlanHazirlik';
+import type { PlanHazirlik } from '../../lib/hazirlik';
+import type { Scene, Suggestion } from '../../lib/story';
+import { EskiUyum } from '../eskiUyum';
 import { perdeBasligi } from './hikayeYardimci';
 
-/** Senaryo sekmesindeki tek sahne kartı: başlık, sıra, olay, replikler ve notla yeniden yazma. */
+/** Eski Studio sahne kartındaki varlık türleri: alan, çip sınıfı (ent-…), ekran adı. */
+const TURLER: ReadonlyArray<readonly [keyof Scene, string]> = [['mekan', 'mekan'], ['saat', 'saat'], ['karakterler', 'karakter'], ['nesneler', 'nesne']];
+const SES_ALANLARI = [['ortam', 'Ortam sesi'], ['muzik', 'Müzik'], ['efekt', 'Efekt']] as const;
+
+/** Sahnedeki kayıtlı kimlikler (türüne göre renkli) ve senaryoda geçip süreklilikte olmayan öğeler (+ ad: sürekliliğe ekler). */
+function VarlikCipleri({ s, onKayitsizEkle }: { s: Scene; onKayitsizEkle?: (o: Suggestion) => void }) {
+  const kayitli = TURLER.flatMap(([k, tur]) => {
+    const v = s[k] as string | string[] | undefined;
+    return (Array.isArray(v) ? v : v ? [v] : []).map((x) => (
+      <span key={`${tur}-${x}`} className={`ent ent-${tur}`} title={tur}>{x.replace(/_/g, ' ')}</span>
+    ));
+  });
+  const yeni = s.yeni_oneriler ?? [];
+  if (kayitli.length === 0 && yeni.length === 0) return null;
+  return (
+    <EskiUyum>
+      <div className="tag-row ent-row">
+        {kayitli}
+        {yeni.map((y) => (
+          <button key={`${y.tur}-${y.ad}`} type="button" className="ent ent-yeni" disabled={!onKayitsizEkle}
+            title={`Kayıtlı değil (${y.tur}): ${y.neden || ''}`} onClick={() => onKayitsizEkle?.(y)}>+ {y.ad}</button>
+        ))}
+      </div>
+    </EskiUyum>
+  );
+}
+
+/** Sahnenin ses notu: ortam, müzik, efekt (doluysa açık gelir). */
+function SesNotu({ s, onGuncelle }: { s: Scene; onGuncelle: (yama: Partial<Scene>) => void }) {
+  const dolu = Boolean(s.ses?.ortam || s.ses?.muzik || s.ses?.efekt);
+  return (
+    <details className="alt-kutu" open={dolu}>
+      <summary>{dolu ? 'Ses notu' : 'Ses notu ekle'}</summary>
+      <div className="row">
+        {SES_ALANLARI.map(([k, etiket]) => (
+          <label key={k} className="alan-etiket">
+            {etiket}
+            <input className="giris" aria-label={`Sahne ${s.no} ${etiket}`} value={s.ses?.[k] || ''}
+              onChange={(e) => onGuncelle({ ses: { ortam: '', muzik: '', efekt: '', ...s.ses, [k]: e.target.value } })} />
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+/** Senaryo sekmesindeki tek sahne kartı: başlık, sıra, varlıklar, plan hazırlığı, olay, replikler, ses notu ve notla yeniden yazma. */
 export function SahneKarti({
-  sahne: s, sira: idx, toplam, mesgul, yenidenYazilabilir, notAcik, not,
-  onGuncelle, onTasi, onSil, onNot, onNotAc, onNotKapat, onYenidenYaz,
+  sahne: s, sira: idx, toplam, mesgul, yenidenYazilabilir, notAcik, not, plan,
+  onGuncelle, onTasi, onSil, onNot, onNotAc, onNotKapat, onYenidenYaz, onKayitsizEkle,
 }: {
+  /** Sahnenin ilk planının hazırlık durumu (varsa). */
+  plan?: PlanHazirlik;
+  onKayitsizEkle?: (oneri: Suggestion) => void;
   sahne: Scene;
   sira: number;
   toplam: number;
@@ -66,23 +118,11 @@ export function SahneKarti({
         </div>
       </div>
 
-      <div className="row">
-        {s.perde !== undefined && s.perde !== '' && (
-          <span className="rozet vurgu">{perdeBasligi(s.perde)}</span>
-        )}
-        {s.mekan && <span className="rozet">Mekân: {s.mekan}</span>}
-        {s.saat && <span className="rozet">Saat: {s.saat}</span>}
-        {(s.karakterler ?? []).map((k) => (
-          <span key={`k-${k}`} className="rozet">
-            {k}
-          </span>
-        ))}
-        {(s.nesneler ?? []).map((n) => (
-          <span key={`n-${n}`} className="rozet">
-            {n}
-          </span>
-        ))}
-      </div>
+      {s.perde !== undefined && s.perde !== '' && (
+        <div className="row"><span className="rozet vurgu">{perdeBasligi(s.perde)}</span></div>
+      )}
+      {plan && <EskiUyum><PlanCipleri plan={plan} /></EskiUyum>}
+      <VarlikCipleri s={s} onKayitsizEkle={onKayitsizEkle} />
 
       {s.detay ? (
         <>
@@ -107,6 +147,7 @@ export function SahneKarti({
               ))}
             </ul>
           )}
+          <SesNotu s={s} onGuncelle={onGuncelle} />
         </>
       ) : (
         <p className="kucuk muted">{s.ozet || 'Sahne ayrıntısı henüz yazılmadı.'}</p>

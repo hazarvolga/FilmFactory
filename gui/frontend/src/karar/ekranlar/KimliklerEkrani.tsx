@@ -70,7 +70,9 @@ function grupHaritasi(continuity: Json, grup: CastGroup): Json {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Json) : {};
 }
 
-export function KimliklerEkrani({ slug, onDegisti, grup, onKirli, onSayilar, onHazir }: EkranBilesenProps & {
+export function KimliklerEkrani({ slug, onDegisti, grup, onKirli, onSayilar, onHazir, yenileAnahtari = 0 }: EkranBilesenProps & {
+  /** Dışarıda (Hikâye > Kontroller) sürekliliğe öğe eklenince artar: kaydedilmemiş değişiklik yoksa yeniden okunur. */
+  yenileAnahtari?: number;
   /** Verilirse grup dışarıdan (Hikâye sekmeleri) seçilir ve iç sekme şeridi gizlenir. */
   grup?: CastGroup;
   onKirli?: (kirli: boolean) => void;
@@ -149,6 +151,12 @@ export function KimliklerEkrani({ slug, onDegisti, grup, onKirli, onSayilar, onH
   sonContinuity.current = continuity;
   const kirli = JSON.stringify(continuity) !== JSON.stringify(kayitli);
   useEffect(() => { onKirli?.(kirli || mesgul !== null); }, [kirli, mesgul, onKirli]);
+  const kirliRef = useRef(kirli);
+  kirliRef.current = kirli;
+  useEffect(() => {
+    // Dışarıda eklenen öğe: yönetmenin kaydedilmemiş düzenlemesi varsa ezilmez (o kayıtla birlikte yazılır).
+    if (yenileAnahtari > 0 && !kirliRef.current) void yukle();
+  }, [yenileAnahtari, yukle]);
   useEffect(() => {
     onSayilar?.(Object.fromEntries(
       KIMLIK_GRUPLARI.map((g) => [g, Object.keys(grupHaritasi(continuity, g)).length]),

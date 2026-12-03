@@ -1105,6 +1105,20 @@ dialog li {
   }
 }
 
+.ekran-okuyucu {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Başlık yalnız ekran okuyucuya kaldığında kutu boşluk tutmasın (display: contents erişilebilirlik ağacını korur). */
+.asama-basligi:not(:has(.row)) {
+  display: contents;
+}
+
 .asama-basligi, .asama-gecisi {
   display: flex;
   flex-wrap: wrap;
@@ -1130,19 +1144,78 @@ dialog li {
   padding: 0;
 }
 
-.brief-alanlari {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  align-items: end;
-  gap: 12px;
-}
-
-.brief-alanlari .giris {
-  width: 100%;
-}
-
 .brief-tam-satir {
   grid-column: 1 / -1;
+}
+
+/* Ortak form ızgarası (Başlangıç, Hikâye, Kimlik, Look ve diğer çalışma kartları): eşit sütunlar,
+   her alan üstte etiket + tam genişlik giriş, seçenek çipleri girişin altında; hücreler üstten hizalanır. */
+.brief-alanlari,
+.form-izgara {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  align-items: start;
+  gap: 16px 20px;
+}
+
+.brief-alan,
+.form-alan,
+.brief-alanlari > label,
+.form-izgara > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.brief-alan > .alan-etiket,
+.form-alan > .alan-etiket,
+.brief-alanlari > label > .alan-etiket,
+.form-izgara > label > .alan-etiket {
+  margin-bottom: 0;
+}
+
+.brief-alan > p,
+.form-alan > p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.brief-alan > .chip {
+  align-self: flex-start;
+}
+
+.brief-alan > [role='group'],
+.form-alan > [role='group'] {
+  gap: 6px;
+}
+
+.brief-alan > [role='group'] .btn.small,
+.form-alan > [role='group'] .btn.small {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.brief-alanlari .giris,
+.form-izgara .giris,
+.calisma-form .giris {
+  width: 100%;
+  min-height: 40px;
+}
+
+.calisma-form .not,
+.calisma-form textarea {
+  max-width: none;
+  margin: 0;
+}
+
+.calisma-form details > summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.calisma-form details[open] > summary {
+  margin-bottom: 12px;
 }
 
 .kayitli-metin {

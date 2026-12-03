@@ -94,7 +94,8 @@ export function durumSatiri(
   if (simdiIdx >= 0) {
     const adim = adimlar[simdiIdx];
     const ekranAdi = ekranlar[String(adim.ekran)] ?? String(adim.ekran);
-    return `Ekran ${adim.ekran} / ${toplamEkran}: ${ekranAdi}. Adım ${simdiIdx + 1} / ${adimlar.length}: ${adim.ad}`;
+    const neden = adim.neden?.trim();
+    return `Ekran ${adim.ekran} / ${toplamEkran}: ${ekranAdi}. Adım ${simdiIdx + 1} / ${adimlar.length}: ${adim.ad}${neden ? ` · ${neden.replace(/\.$/, '')}` : ''}`;
   }
 
   if (adimlar.length > 0 && adimlar.every((a) => BITMIS_DURUMLAR.has(a.durum))) {

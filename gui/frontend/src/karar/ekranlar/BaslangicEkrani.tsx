@@ -275,7 +275,7 @@ export function BaslangicEkrani({ slug, sekme, onSekme, onDegisti, onKirli, salt
                       {FORMATLAR.map((f) => <option key={f}>{f}</option>)}
                     </select>
                   </label>
-                  <span className="muted">{veri.fps} fps · {veri.content_line_count} dolu brief satırı</span>
+                  <span className="muted brief-tam-satir">{veri.fps} fps · {veri.content_line_count} dolu brief satırı</span>
                 </div>
                 <div className="muted">
                   {tempo && (

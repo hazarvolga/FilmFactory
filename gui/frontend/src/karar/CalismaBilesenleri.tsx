@@ -15,17 +15,16 @@ export function AsamaBasligi({ ad, adimlar, onEngeliAc }: {
 }) {
   const eksik = ilkEksikAdim(adimlar);
   const durum = eksik?.durum === 'sirada' ? 'Sıradaki iş' : 'Bekliyor';
+  // Ekran adı ve adım durumu üstteki durum satırında (bar-note) zaten yazılı: başlık yalnız ekran okuyucu için kalır,
+  // görünür satır yalnız "Engeli çöz" gerektiğinde çıkar.
   return (
     <div className="asama-basligi">
-      <h2 tabIndex={-1}>{ad}</h2>
-      {adimlar.length > 0 && (
+      <h2 tabIndex={-1} className="ekran-okuyucu">{ad}</h2>
+      {adimlar.length > 0 && <span className="ekran-okuyucu">{eksik ? `${eksik.id === 'anlatim' ? 'Anlatım' : eksik.ad}: ${eksik.neden || durum}` : 'Aşama tamamlandı'}</span>}
+      {eksik && onEngeliAc && (
         <div className="row">
-          <span className={eksik ? 'muted' : 'ok'}>
-            {eksik ? `${eksik.id === 'anlatim' ? 'Anlatım' : eksik.ad}: ${eksik.neden || durum}` : 'Aşama tamamlandı'}
-          </span>
-          {eksik && onEngeliAc && (
-            <button className="btn small" type="button" onClick={onEngeliAc}>Engeli çöz</button>
-          )}
+          <span className="muted">{eksik.ad}: {eksik.neden || durum}</span>
+          <button className="btn small" type="button" onClick={onEngeliAc}>Engeli çöz</button>
         </div>
       )}
     </div>

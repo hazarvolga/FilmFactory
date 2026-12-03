@@ -162,7 +162,6 @@ export function ProjeCalismaAlani({
       <AsamaBasligi ad={ekranAdi} adimlar={eksik ? [eksik] : ekranAdimlari}
         onEngeliAc={eksik && onEngeliCoz ? () => onEngeliCoz(eksik) : undefined} />
       {saltOkunur && <p className="muted">İnceleme görünümü</p>}
-      {!saltOkunur && pilotDurum === 'duraklatildi' && <p className="muted">Pilot duraklatıldı.</p>}
       <div ref={hedefPanel} tabIndex={-1} aria-label={hedefAdim ? ekranAdimlari.find((a) => a.id === hedefAdim)?.ad : undefined}>
         {saltOkunur && ekranNo > 2 ? (
           <fieldset className="calisma-fieldset" disabled>{calismaIcerigi}</fieldset>

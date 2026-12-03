@@ -522,6 +522,7 @@ function KararOdasiIcerik({
                   aktifAdimId,
                   gozdeki,
                 )}
+                {gozdeki === null && pilot?.durum === 'duraklatildi' && ' · Pilot duraklatıldı'}
               </div>
             </>
           )}

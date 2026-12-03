@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
 import { anlatimKaydet, briefKaydet, briefOku, briefTaslakIste } from '../api';
 import { taslakUygula } from './briefTaslak';
 import { CalismaMesaji, CalismaSekmeleri } from '../CalismaBilesenleri';
-import { SahneKarti } from './SahneKarti';
+import { SenaryoPaneli } from './SenaryoPaneli';
 import { durumEtiketi, istekJson, perdeBasligi } from './hikayeYardimci';
+import { terfiEt } from '../../lib/promote';
 import { useHikayeZinciri, ZincirSeridi, type HikayeSekme } from './hikayeZinciri';
 import { KimliklerEkrani, type KimlikApi } from './KimliklerEkrani';
 import { LookEkrani, type LookApi, type LookBolum } from './LookEkrani';
@@ -16,6 +17,7 @@ import {
   turRozetMetni,
   type Scene,
   type Story,
+  type Suggestion,
 } from '../../lib/story';
 
 export interface EkranBilesenProps {
@@ -64,6 +66,7 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
   const [kimlikKirli, setKimlikKirli] = useState(false);
   const [lookKirli, setLookKirli] = useState(false);
   const [lookKayitSayaci, setLookKayitSayaci] = useState(0);
+  const [kimlikYenile, setKimlikYenile] = useState(0);
   const [kimlikSayilar, setKimlikSayilar] = useState<Partial<Record<CastGroup, number>>>({});
   const kimlikHazir = useCallback((api: KimlikApi) => setKimlikApi(() => api), []);
   const lookHazir = useCallback((api: LookApi) => setLookApi(() => api), []);
@@ -550,137 +553,41 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
         </div>
   );
 
+  const kayitsizEkle = async (o: Suggestion) => {
+    try {
+      const r = await terfiEt(slug, { adlar: [o.ad] });
+      setBildirim(r.yazildi ? `${o.ad} süreklilik'e eklendi. Tarifini Karakterler, Mekânlar, Nesneler ya da Işık / Zaman sekmesinde yazın.`
+        : r.atlanan.length > 0 ? `${o.ad} zaten süreklilikte kayıtlı.` : `${o.ad} süreklilik'e eklenemedi: senaryo önerilerinde bulunamadı.`);
+      if (r.yazildi) { setKimlikYenile((n) => n + 1); onDegisti?.(); }
+      hikayeUygula(await istekJson<Story>(`${base}/story`));
+    } catch (err: unknown) {
+      setHata(`${o.ad} süreklilik'e eklenemedi: ${err instanceof Error ? err.message : 'bilinmeyen hata'}`);
+    }
+  };
+
+  const shotlistAktar = async (yaz: boolean): Promise<number | null> => {
+    let adet: number | null = null;
+    await calistir('ice-aktar', async () => {
+      const r = await istekJson<{ sahne: number } & Partial<Story>>(`${base}/story/ice-aktar`, {
+        method: 'POST', body: JSON.stringify(yaz ? { yaz: true } : {}),
+      });
+      adet = r.sahne;
+      if (yaz) hikayeUygula(await istekJson<Story>(`${base}/story`));
+    }, yaz ? 'Sahneler içe aktarıldı.' : '', yaz);
+    return adet;
+  };
+
   const senaryoPaneli = (
-        <div className="studyo-bolum">
-          <div className="card panel-baslik">
-            <div>
-              <strong>Senaryo sahneleri</strong>
-              <div className="kucuk muted">
-                {story?.senaryo
-                  ? `${story.senaryo.detayli}/${story.senaryo.sahne} sahne ayrıntılı`
-                  : 'Henüz sahne yok'}
-              </div>
-            </div>
-            <div className="row">
-              <span className={`rozet${senRozet.sinif ? ` ${senRozet.sinif}` : ''}`}>
-                {senRozet.metin}
-              </span>
-              {sahneler.length === 0 && dogrudan ? (
-                <button type="button" className="btn main small" disabled={kirli || mesgul !== null}
-                  onClick={() => void planAktar(false)}>Plan ve sahneleri önizle</button>
-              ) : sahneler.length === 0 ? (
-                <button
-                  type="button"
-                  className="btn main small"
-                  disabled={kirli || !sinopsisHazir || mesgul !== null}
-                  onClick={() => void sahneListesiUret(false)}
-                >
-                  {mesgul === 'sahneler-uret' ? 'Üretiliyor...' : 'Sahne listesi üret'}
-                </button>
-              ) : (
-                <>
-                  {story && (story.senaryo.detayli < story.senaryo.sahne || senaryoDurum === 'bayat') && (
-                    <button
-                      type="button"
-                      className="btn main small"
-                      disabled={kirli || !sinopsisHazir || mesgul !== null}
-                      onClick={() => void senaryoAyrintiUret(senaryoDurum === 'bayat')}
-                    >
-                      {mesgul === 'senaryo-uret' ? 'Üretiliyor…' : senaryoDurum === 'bayat' ? 'İlk geçişi yeniden üret' : 'İlk geçiş ayrıntılarını üret'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn small"
-                    disabled={!senaryoKirli || mesgul !== null}
-                    onClick={() => void senaryoKaydet()}
-                  >
-                    {mesgul === 'senaryo-kaydet' ? 'Kaydediliyor...' : 'Senaryoyu kaydet'}
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {!sinopsisHazir && sahneler.length === 0 && (
-            <div className="uyari-kutu row">
-              <span>{anlatimKirli || !story.anlatim.var ? 'Önce anlatımı kaydedin.' : 'Sahne listesi için sinopsisi onaylayın.'}</span>
-              <button type="button" className="btn small" onClick={() => setSekme(anlatimKirli || !story.anlatim.var ? 'anlatim' : 'sinopsis')}>
-                {anlatimKirli || !story.anlatim.var ? 'Anlatım’ı aç' : 'Sinopsis’i aç'}
-              </button>
-            </div>
-          )}
-
-          {aktarim && (
-            <div className="card calisma-form" role="status">
-              <strong>Önizleme · {aktarim.planlar.length} plan, {aktarim.sahneler} sahne</strong>
-              {aktarim.planlar.length > 0 && <p className="mono">{aktarim.planlar.join(', ')}</p>}
-              {aktarim.atlanan.map((a) => <p key={a.id}>{a.id} · {a.neden}</p>)}
-              {aktarim.planlar.length || aktarim.sahneler ? (
-                <div><button className="btn main" type="button" disabled={kirli || mesgul !== null}
-                  onClick={() => void planAktar(true)}>Plan ve sahneleri aktar</button></div>
-              ) : <p>Aktarılacak yeni plan veya sahne yok.</p>}
-            </div>
-          )}
-
-          {senaryoDurum === 'bayat' && (
-            <div className="uyari-kutu">
-              Hikâye girdisi değiştiği için senaryo bayat. Sahneleri gözden geçirip kaydedin veya yeniden
-              üretin.
-            </div>
-          )}
-
-          {sahneler.length === 0 ? (
-            <div className="card">
-              <p className="muted">Henüz sahne bulunmuyor.</p>
-            </div>
-          ) : (
-            <div className="adim-kart-listesi">
-              {sahneler.map((s, idx) => (
-                <SahneKarti key={s.id || `sahne-${s.no}-${idx}`} sahne={s} sira={idx} toplam={sahneler.length}
-                  mesgul={mesgul} yenidenYazilabilir={sinopsisHazir && !senaryoKirli}
-                  notAcik={yenidenYazNo === s.no} not={yenidenYazNotu}
-                  onGuncelle={(yama) => sahneGuncelle(idx, yama)} onTasi={(yon) => sahneTasi(idx, yon)}
-                  onSil={() => sahneSil(idx)} onNot={setYenidenYazNotu}
-                  onNotAc={() => { setYenidenYazNo(s.no); setYenidenYazNotu(''); }}
-                  onNotKapat={() => { setYenidenYazNo(null); setYenidenYazNotu(''); }}
-                  onYenidenYaz={() => void sahneYenidenYaz(s.no)} />
-              ))}
-            </div>
-          )}
-
-          {sahneler.length > 0 &&
-            senaryoDurum !== 'onayli' &&
-            !kirli &&
-            story &&
-            story.senaryo.detayli === story.senaryo.sahne && (
-              <details className="card">
-                <summary>Senaryoyu ayrıca onayla</summary>
-                <label className="alan-etiket" htmlFor="hikaye-senaryo-onay">
-                  Senaryo yönetmen onay notu
-                </label>
-                <input
-                  id="hikaye-senaryo-onay"
-                  className="not"
-                  placeholder="Örn. Sahneler ve tempo onaylı"
-                  value={senaryoOnayNotu}
-                  onChange={(e) => setSenaryoOnayNotu(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn main"
-                  disabled={!senaryoOnayNotu.trim() || mesgul !== null}
-                  onClick={() => void senaryoOnayla()}
-                >
-                  {mesgul === 'senaryo-onayla' ? 'Onaylanıyor...' : 'Senaryoyu onayla'}
-                </button>
-              </details>
-            )}
-
-          {senaryoDurum === 'onayli' && story?.senaryo?.onay?.not && (
-            <p className="kucuk ok">Senaryo onay notu: {story.senaryo.onay.not}</p>
-          )}
-        </div>
+    <SenaryoPaneli slug={slug} story={story} sahneler={sahneler} mesgul={mesgul} kirli={kirli}
+      senaryoKirli={senaryoKirli} anlatimKirli={anlatimKirli} dogrudan={dogrudan} sinopsisHazir={sinopsisHazir}
+      aktarim={aktarim} yenidenYazNo={yenidenYazNo} yenidenYazNotu={yenidenYazNotu} senaryoOnayNotu={senaryoOnayNotu}
+      onSurekliligeEklendi={() => setKimlikYenile((n) => n + 1)} onBildirim={setBildirim} onSekme={setSekme}
+      onHikaye={hikayeUygula} onPlanAktar={(yaz) => void planAktar(yaz)} onShotlistAktar={shotlistAktar}
+      onSahneListesi={() => void sahneListesiUret(false)} onAyrinti={(y) => void senaryoAyrintiUret(y)}
+      onKaydet={() => void senaryoKaydet()} onOnayla={() => void senaryoOnayla()} onOnayNotu={setSenaryoOnayNotu}
+      onSahneGuncelle={sahneGuncelle} onSahneTasi={sahneTasi} onSahneSil={sahneSil}
+      onYenidenYazNotu={setYenidenYazNotu} onYenidenYazNo={setYenidenYazNo}
+      onYenidenYaz={(no) => void sahneYenidenYaz(no)} onKayitsizEkle={kayitsizEkle} />
   );
 
   const sekanslarPaneli = (
@@ -735,7 +642,7 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
         kalici={[
           [KIMLIK_SEKMELERI.map(([id]) => id), ziyaret.has('kimlik') && (
             <fieldset className="calisma-fieldset" disabled={saltOkunur}>
-              <KimliklerEkrani slug={slug} onDegisti={onDegisti}
+              <KimliklerEkrani slug={slug} onDegisti={onDegisti} yenileAnahtari={kimlikYenile}
                 grup={KIMLIK_SEKMELERI.find(([id]) => id === sekme)?.[1] ?? 'characters'}
                 onKirli={setKimlikKirli} onSayilar={setKimlikSayilar} onHazir={kimlikHazir} />
             </fieldset>
