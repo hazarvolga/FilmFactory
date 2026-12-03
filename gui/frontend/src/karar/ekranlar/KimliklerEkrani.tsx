@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import { CastGallery } from '../../components/cast/CastGallery';
+import { Blender3DPanel } from '../../components/actions/Blender3DPanel';
+import { locationIds } from '../../lib/continuityIds';
 import { ContinuitySuggest } from '../../components/ContinuitySuggest';
 import { type CastData, type CastGroup, type Json } from '../../lib/cast';
 import { RuleCards } from '../../components/cast/RuleCards';
@@ -294,6 +296,9 @@ export function KimliklerEkrani({ slug, onDegisti, grup, onKirli, onSayilar, onH
           onGoBrief={() => onBriefeGit?.()} onAcceptAll={() => setAutoToken((n) => n + 1)} yalnizKimlikler />
         <CastGallery slug={slug} data={continuity} emit={emit} notify={setBildirim} onSave={galeriKaydet} onReload={yukle}
           autoToken={autoToken} tab={sekme} taslakIdler={taslakIdler} enDuzenle />
+        {sekme === 'locations' && (
+          <Blender3DPanel slug={slug} locations={locationIds(JSON.stringify(continuity))} notify={setBildirim} />
+        )}
       </EskiUyum>
       )}
 

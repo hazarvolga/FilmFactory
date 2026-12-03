@@ -30,12 +30,12 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 2.1 | Bağlantı denetimi sekmesi (kimlik ↔ sahne) | `story/LinksTab` | `GET /story/baglanti` | EKSİK |
-| 2.2 | Kapsama haritası (script lining) kartı, "Haritayı kaydet" | `story/CoverageMapCard` | `/story/coverage-map` | EKSİK |
-| 2.3 | Plan hazırlığı ("Plan ve sahneleri oluştur (özetlemeden)", "Onayla ve yaz") | `story/PlanHazirlik` | `/story/hazirlik` | EKSİK |
-| 2.4 | Sahne zenginleştirme ("Tarifi zenginleştir") | `story/SahneZenginlestir` | `/story/sahne-zenginlestir` | EKSİK |
-| 2.5 | Senaryo içe aktarma ("Mevcut plandan içe aktar") | `story/ScenarioTab` | `…/senaryo/ice-aktar` | EKSİK |
-| 2.6 | Öneri terfisi: "Hepsini terfi et", "Seçilileri terfi et", "Toplu terfi" | `lib/promote` | `/story/promote-suggestions` | EKSİK |
+| 2.1 | Bağlantı denetimi sekmesi (kimlik ↔ sahne) | `story/LinksTab` | `GET /story/baglanti` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 2.2 | Kapsama haritası (script lining) kartı, "Haritayı kaydet" | `story/CoverageMapCard` | `/story/coverage-map` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 2.3 | Plan hazırlığı ("Plan ve sahneleri oluştur (özetlemeden)", "Onayla ve yaz") | `story/PlanHazirlik` | `/story/hazirlik` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 2.4 | Sahne zenginleştirme ("Tarifi zenginleştir") | `story/SahneZenginlestir` | `/story/sahne-zenginlestir` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 2.5 | Senaryo içe aktarma ("Mevcut plandan içe aktar") | `story/ScenarioTab` | `…/senaryo/ice-aktar` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 2.6 | Öneri terfisi: "Hepsini terfi et", "Seçilileri terfi et", "Toplu terfi" | `lib/promote` | `/story/promote-suggestions` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 2.7 | Sinopsis: yaz / yeniden yaz (notla) / kısa özet üret / onayla, onay notu | `story/*` | `/story/sinopsis*` | DOĞRULA |
 | 2.8 | Senaryo sahne listesi: sahne sil, yeniden yazma notu, "Bu notla yeniden üret", senaryo onay notu | `story/ScenarioTab` | `/story/senaryo*` | DOĞRULA |
 | 2.9 | Hikâye halkaları (zincir durumu) görünümü | `BriefView` | `GET /story` | DOĞRULA |
@@ -49,40 +49,40 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 |---|---|---|---|---|
 | 3.1 | "Tüm Look'u öner" zinciri (brief taslağı + süreklilik taslağı) | `onUcAdim/tumLookOner` | `/brief/draft-from-script`, `/continuity/draft` | TAMAM: Hikâye > Anlatım "Anlatımdan sırayla öner" zinciri (eskisinden farkı: kaydetmez, onay/kayıtta yönetmeni bekler) |
 | 3.2 | Look bölümleri sekmeleri, kurgu tarzı (özel), "Brief & Kurallardan öner" | `LookSekmeleri` | `/look-dna*` | DOĞRULA |
-| 3.3 | `continuity.json` ham metin düzenleyici | `ContinuityForm` | `PUT /continuity` | EKSİK |
+| 3.3 | `continuity.json` ham metin düzenleyici | `ContinuityForm` | `PUT /continuity` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 
 ## Ekran 4 · Kimlikler (`KimliklerEkrani`) ← eski `cast/*` (`CastGallery`, `DrawerSources`, `RealismPanel`, `ObjectPlans`, `RuleCards`, `Blender3DPanel`)
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 4.1 | "Brief'ten öner" (karakter/mekân/nesne önerileri, kabul / sil / tümünü kabul et) | `CastGallery` | `POST /continuity/suggest` | EKSİK |
+| 4.1 | "Brief'ten öner" (karakter/mekân/nesne önerileri, kabul / sil / tümünü kabul et) | `CastGallery` | `POST /continuity/suggest` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 4.2 | Süreklilik taslağı ("✨ AI ile Öner", önerilen tarif) | `ContinuitySuggest` | `/continuity/draft` | TAMAM: zincirin kimlik halkası (yalnız yeni kimlikler, "Taslaktan", "Kimlikleri kaydet") |
-| 4.3 | Kayıtsız öğe önerileri döngüsü: süreklilik'e ekle / şimdilik yoksay | `lib/omurga`, `SurekliligeEkle` | `/kayitsiz-oneriler`, `/kayitsiz-oneriler/yok-say` | EKSİK |
-| 4.4 | Türkçe karşılıkları üret / Türkçe göster | `RuleCards`, `ContinuityForm` | `/cast/translate` | EKSİK |
-| 4.5 | Kart ekle / sil / düzenle (yeni kimlik, "Bu kaydı sil") | `CastGallery` | `/cast/:grup/:id` (PUT/DELETE) | EKSİK |
-| 4.6 | Kaynak çekmecesi: referans yükle, kaynak benimse, keyframe'den kaynak, "Seçili kaynaktan referans üret", aday gezinme | `DrawerSources` | `/cast/:grup/:id/upload`, `/adopt`, `/keyframes` | EKSİK |
-| 4.7 | Gerçekçilik paneli (nesne gerçek boy/malzeme), "Tarifi zenginleştir" | `RealismPanel` | `/cast/objects/:id/realism`, `/enrich` | EKSİK |
-| 4.8 | Nesne planları (hangi planda görünür) | `ObjectPlans` | `/cast/objects/:id/plans` | EKSİK |
-| 4.9 | 3D GLB: "3D .glb Üret", GLB yükle, 3D incele, "Blender'dan güncelle", 3D kilitli rozeti | `CastGallery` | `/cast/object-glb`, `/cast/upload-glb` | EKSİK |
-| 4.10 | Mekân ↔ nesne 3B kaynak bağlantısı (kaynak nesne + bölge) | `CastGallery` | `/cast/locations/:id/source-object` | EKSİK |
-| 4.11 | 3B set ve Poly Haven: Master Seti Kur, "Tüm mekânları kur", SVG kat planı, SVG + Blender, Poly Haven ara / indir | `Blender3DPanel` | `/locations/:id/blender-set`, `/scenes/:id/floorplan`, `/polyhaven/import` | EKSİK |
+| 4.3 | Kayıtsız öğe önerileri döngüsü: süreklilik'e ekle / şimdilik yoksay | `lib/omurga`, `SurekliligeEkle` | `/kayitsiz-oneriler`, `/kayitsiz-oneriler/yok-say` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 4.4 | Türkçe karşılıkları üret / Türkçe göster | `RuleCards`, `ContinuityForm` | `/cast/translate` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 4.5 | Kart ekle / sil / düzenle (yeni kimlik, "Bu kaydı sil") | `CastGallery` | `/cast/:grup/:id` (PUT/DELETE) | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 4.6 | Kaynak çekmecesi: referans yükle, kaynak benimse, keyframe'den kaynak, "Seçili kaynaktan referans üret", aday gezinme | `DrawerSources` | `/cast/:grup/:id/upload`, `/adopt`, `/keyframes` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 4.7 | Gerçekçilik paneli (nesne gerçek boy/malzeme), "Tarifi zenginleştir" | `RealismPanel` | `/cast/objects/:id/realism`, `/enrich` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 4.8 | Nesne planları (hangi planda görünür) | `ObjectPlans` | `/cast/objects/:id/plans` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 4.9 | 3D GLB: "3D .glb Üret", GLB yükle, 3D incele, "Blender'dan güncelle", 3D kilitli rozeti | `CastGallery` | `/cast/object-glb`, `/cast/upload-glb` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 4.10 | Mekân ↔ nesne 3B kaynak bağlantısı (kaynak nesne + bölge) | `CastGallery` | `/cast/locations/:id/source-object` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 4.11 | 3B set ve Poly Haven: Master Seti Kur, "Tüm mekânları kur", SVG kat planı, SVG + Blender, Poly Haven ara / indir | `Blender3DPanel` | `/locations/:id/blender-set`, `/scenes/:id/floorplan`, `/polyhaven/import` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 4.12 | Karakter türü seçimi | `CharacterKind` | `/cast/characters/:id/kind` | DOĞRULA (uç yeni tarafta var) |
 | 4.13 | "Tüm önizlemeleri üret", önizleme kilitle / kilidi aç, "Kilitle: bu referans olsun" | `CastGallery` | `/cast/:grup/:id/preview|lock|unlock` | DOĞRULA |
-| 4.14 | Plan ↔ kimlik bağlantıları ("Planlara bağla") | `ContinuitySuggest` | `/shots/links` | EKSİK |
+| 4.14 | Plan ↔ kimlik bağlantıları ("Planlara bağla") | `ContinuitySuggest` | `/shots/links` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 
 ## Ekran 5 · Storyboard (`StoryboardEkrani`) ← eski `StoryboardView` + plan çekmecesi (`PlanCekmecesi`, `PlanDuzenle`)
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| 5.1 | Bölgesel düzelt (ilk/son kare, "Düzelt" / "Yüksek detay", yalnız seçili bölge) | `StoryboardView` | `/keyframes/regional-edit` | EKSİK |
-| 5.2 | Son kare (FLF2V) seç / üret | `EndFramePicker` | `/shots/:id/end-keyframe`, `/end-keyframe/generate` | EKSİK |
-| 5.3 | Zincir anahtarı (önceki plandan devam) | `ChainToggle` | `/shots/:id/chain` | EKSİK |
-| 5.4 | Asil an işaretleme ("Bu kare asil an", ±1 kare, oynat) | `MomentMarker` | `/shots/:id/intent/moment` | EKSİK |
-| 5.5 | Plan sırası değiştir (←/→) ve "Son sıra değişikliğini geri al" | `hooks/useShotOrder` | `/shots/order`, `/shots/order/undo` | EKSİK |
-| 5.6 | Plan motoru seçimi: AI (H3) / Blender / Kodla üret; Blender keyframe, "Plan 3B sahnesini kur", "Blender ile çek" (prova) | `ShotEngineControls`, `BlenderKeyframesButton`, `BlenderSceneButton` | `/shots/:id/blender-keyframes`, `/shots/:id/blender-scene` | EKSİK |
-| 5.7 | Kod canlı önizleme | `KodCanliOnizleme` | `/shots/:id/kod-onizleme` | EKSİK |
+| 5.1 | Bölgesel düzelt (ilk/son kare, "Düzelt" / "Yüksek detay", yalnız seçili bölge) | `StoryboardView` | `/keyframes/regional-edit` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 5.2 | Son kare (FLF2V) seç / üret | `EndFramePicker` | `/shots/:id/end-keyframe`, `/end-keyframe/generate` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 5.3 | Zincir anahtarı (önceki plandan devam) | `ChainToggle` | `/shots/:id/chain` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 5.4 | Asil an işaretleme ("Bu kare asil an", ±1 kare, oynat) | `MomentMarker` | `/shots/:id/intent/moment` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 5.5 | Plan sırası değiştir (←/→) ve "Son sıra değişikliğini geri al" | `hooks/useShotOrder` | `/shots/order`, `/shots/order/undo` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 5.6 | Plan motoru seçimi: AI (H3) / Blender / Kodla üret; Blender keyframe, "Plan 3B sahnesini kur", "Blender ile çek" (prova) | `ShotEngineControls`, `BlenderKeyframesButton`, `BlenderSceneButton` | `/shots/:id/blender-keyframes`, `/shots/:id/blender-scene` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
+| 5.7 | Kod canlı önizleme | `KodCanliOnizleme` | `/shots/:id/kod-onizleme` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 5.8 | Plan ayrıntısı düzenleme: süre, karakter/mekân/nesne çipleri, kamera, yazı bindirmesi (kaydet/kaldır/üret), seed önerisi | `PlanDuzenle`, `ShotContinuityChips`, `ShotCameraControls` | `/shots/:id`, `/shots/:id/meta` | EKSİK (`/shots/:id` PUT) / DOĞRULA (`meta`) |
-| 5.9 | Tüm niyetleri onayla / niyet onayını geri al | `StoryboardView`, `OnayKutusu` | `/approvals/niyet/all`, `/approvals/:k` | EKSİK |
+| 5.9 | Tüm niyetleri onayla / niyet onayını geri al | `StoryboardView`, `OnayKutusu` | `/approvals/niyet/all`, `/approvals/:k` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | 5.10 | 3 maddelik göz kapısı (bakış yönü, anatomi, fizik) | `StoryboardView` | `/shots/:id/gate` | DOĞRULA |
 | 5.11 | Pafta oluştur / yeniden oluştur, taslak video önizle (4 adım), Finder'da göster, büyük pencerede aç | `StoryboardView` | `/storyboard/board`, `/storyboard/animatic` | DOĞRULA |
 | 5.12 | Uyarı grupları filtresi, onay & adımları göster | `StoryboardView` | — | DOĞRULA |
@@ -158,7 +158,7 @@ Ham çıktı (oturum dışı): `scratchpad/parite/eksik2.tsv`, `envanter.json`, 
 
 | # | İşlev | Eski bileşen | Uç | Durum |
 |---|---|---|---|---|
-| Ç.1 | Canlı telemetri akışı (RAM/GPU bandı) | `UstCubuk`, `BusyBandi` | `/api/system/telemetry/stream` | EKSİK |
+| Ç.1 | Canlı telemetri akışı (RAM/GPU bandı) | `UstCubuk`, `BusyBandi` | `/api/system/telemetry/stream` | VAR (kart envanteri K2/K5 satırları ve 4.11 Blender3DPanel) |
 | Ç.2 | Kilit 1 / Kilit 2 açma-kapama, yeniden onayla, onayı geri al | `KilitAcma`, `KilitKapat`, `OnayKutusu` | `/approvals/*` | DOĞRULA (pilot karar ekranları) |
 | Ç.3 | Omurga paneli: kalan adımlar, adım denetimi, önerilen düzeltme, "Karar ekranına git" | `OmurgaPaneli` | `/omurga/*` | DOĞRULA |
 | Ç.4 | Sekanslar görünümü | `SekanslarGorunumu` | `GET /story` | DOĞRULA |

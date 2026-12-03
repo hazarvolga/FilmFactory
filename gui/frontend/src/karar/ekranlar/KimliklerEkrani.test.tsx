@@ -99,6 +99,16 @@ describe('KimliklerEkrani (eski Studio galerisi + Karar Odası kaydı)', () => {
     expect(onDegisti).toHaveBeenCalled();
   });
 
+  it('Mekânlar grubunda 3B Set, Kat Planı ve Poly Haven paneli gelir (4.11); diğer gruplarda gelmez', async () => {
+    kur();
+    const { unmount } = render(<KimliklerEkrani slug="gece-treni" grup="locations" />);
+    expect(await screen.findByText('3B Set, Kat Planı ve Poly Haven')).toBeInTheDocument();
+    unmount();
+    render(<KimliklerEkrani slug="gece-treni" grup="characters" />);
+    await screen.findByLabelText('kaptan Türkçe tarifi');
+    expect(screen.queryByText('3B Set, Kat Planı ve Poly Haven')).toBeNull();
+  });
+
   it('İngilizce tarif düzenlenebilir (Karar Odası) ve değişiklik kaydedilmemiş sayılır', async () => {
     kur();
     render(<KimliklerEkrani slug="gece-treni" grup="characters" />);
