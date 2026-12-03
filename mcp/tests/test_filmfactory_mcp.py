@@ -426,3 +426,22 @@ def test_oto_adim_onayla_notsuz_notu_oldugu_gibi_iletir(monkeypatch: pytest.Monk
     calls = _kayitli_api(mod, monkeypatch)
     mod.oto_adim("film-x", onayla=True)
     assert calls[0]["json_body"] == {"onayla": True, "not_": ""}
+
+
+def test_hikaye_sekans_paketi_lists_or_fetches_shard(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls: list[tuple[str, str]] = []
+
+    def fake_api(method: str, path: str, **kwargs: Any) -> Any:
+        calls.append((method, path))
+        return {"ok": True}
+
+    monkeypatch.setattr(mod, "_api", fake_api)
+    mod.hikaye_sekans_paketi("amat")
+    mod.hikaye_sekans_paketi("amat", "SEQ-IIA")
+    mod.film_tamamlanma("amat")
+    assert calls == [
+        ("GET", "/api/projects/amat/story/sequences"),
+        ("GET", "/api/projects/amat/story/sequences/SEQ-IIA/shard"),
+        ("GET", "/api/projects/amat/story/completion"),
+    ]
