@@ -120,3 +120,9 @@
 .hub-dailies-serit { display: flex; gap: 8px; flex-wrap: wrap; }
 .hub-dailies-take { display: flex; flex-direction: column; gap: 4px; align-items: center; padding: 4px; border: 1px solid transparent; border-radius: 6px; background: rgba(255, 255, 255, 0.03); color: inherit; cursor: pointer; font-size: 12px; }
 .hub-dailies-take.on { border-color: var(--accent, #e8a13a); }
+
+/* Animatik HUB */
+.hub-anim-serit { display: flex; gap: 2px; height: 56px; }
+.hub-anim-plan { flex-basis: 0; min-width: 24px; border: 1px solid transparent; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.06); display: flex; align-items: center; justify-content: center; }
+.hub-anim-plan.on { border-color: var(--accent, #e8a13a); }
+.hub-anim-plan img { width: 100%; height: 100%; object-fit: cover; display: block; }
