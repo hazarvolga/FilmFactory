@@ -180,9 +180,6 @@ function KararOdasiIcerik({
           onEkranAc={ekranSec}
           onBaslangicAc={() => ekranSec(baslangicNo)}
           onKarariAc={() => setOzetSekme(null)}
-          serbestGezinme={
-            (pilot.durum === 'bosta' || pilot.durum === 'duraklatildi') && gozdeki === null
-          }
           sekme={ozetSekme}
           onSekme={setOzetSekme}
         />
@@ -326,9 +323,6 @@ function KararOdasiIcerik({
         ozetAcik={ozetSekme !== null}
         ekranlar={ekranlar}
         gozdeki={gozdeki ?? calismaEkrani}
-        serbestGezinme={
-          (pilot?.durum === 'bosta' || pilot?.durum === 'duraklatildi') && gozdeki === null
-        }
         pilotDurum={pilot?.durum ?? null}
         isSayisi={isSayisi}
         durumNotu={

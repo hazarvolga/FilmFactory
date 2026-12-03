@@ -21,7 +21,6 @@ export function HubUstSerit({
   ozetAcik,
   ekranlar,
   gozdeki,
-  serbestGezinme,
   pilotDurum,
   isSayisi,
   durumNotu,
@@ -35,7 +34,6 @@ export function HubUstSerit({
   ozetAcik: boolean;
   ekranlar: EkranDurumu[];
   gozdeki: number | null;
-  serbestGezinme: boolean;
   pilotDurum: PilotDurum | null;
   isSayisi: number | null;
   durumNotu?: string;
@@ -81,7 +79,6 @@ export function HubUstSerit({
           <EkranSeridi
             ekranlar={ekranlar}
             gozdeki={gozdeki}
-            serbestGezinme={serbestGezinme}
             onSec={onEkranSec}
           />
         </div>

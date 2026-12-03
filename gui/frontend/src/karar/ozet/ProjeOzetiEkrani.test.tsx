@@ -113,12 +113,12 @@ describe('ProjeOzetiEkrani', () => {
     expect(within(kart).getAllByText('Sinopsis')).toHaveLength(1);
   });
 
-  it('serbest gezinme kapalıyken gelecek ekran satırı devre dışıdır', () => {
-    const { props } = cizer(veriYap(), { serbestGezinme: false });
+  it('sırası gelmemiş ekran satırı kilitli değildir ve ekranı açar', () => {
+    const { props } = cizer(veriYap());
     const sat = screen.getByRole('button', { name: /Animatik/ });
-    expect(sat).toBeDisabled();
+    expect(sat).toBeEnabled();
     fireEvent.click(sat);
-    expect(props.onEkranAc).not.toHaveBeenCalled();
+    expect(props.onEkranAc).toHaveBeenCalledTimes(1);
   });
 
   it('boş adımlarda çökmez', () => {

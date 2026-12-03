@@ -5,18 +5,14 @@ export function EkranSeridi({
   ekranlar,
   gozdeki,
   onSec,
-  serbestGezinme = false,
 }: {
   ekranlar: EkranDurumu[];
   gozdeki: number | null;
   onSec: (no: number) => void;
-  serbestGezinme?: boolean;
 }): JSX.Element {
   return (
     <nav className="bar" aria-label="Ekranlar">
       {ekranlar.map((e) => {
-        const gelecek = e.durum === 'gelecek';
-        const kilitli = gelecek && !serbestGezinme;
         const simdi = e.durum === 'simdi';
         const sinif =
           gozdeki === e.no ? 'gozde' : e.durum === 'bitti' || e.durum === 'bayat' ? e.durum : undefined;
@@ -25,13 +21,10 @@ export function EkranSeridi({
           <button
             key={e.no}
             type="button"
-            disabled={kilitli}
             title={e.neden ?? undefined}
             aria-current={simdi ? 'step' : undefined}
             className={sinif}
-            onClick={() => {
-              if (!kilitli) onSec(e.no);
-            }}
+            onClick={() => onSec(e.no)}
           >
             {e.ad}
             {simdi && (

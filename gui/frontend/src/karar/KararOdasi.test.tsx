@@ -597,6 +597,27 @@ describe('KararOdasi', () => {
     });
   });
 
+  it('pilot karar beklerken sırası gelmemiş Storyboard kilitli değildir; tıklanınca pilot duraklatılır', async () => {
+    const aktif = ornekYanit();
+    const duraklatilmis = { ...aktif, pilot: { ...aktif.pilot, durum: 'duraklatildi' as const } };
+    const fetchMock = vi.fn<typeof fetch>((input) =>
+      Promise.resolve(jsonResponse(String(input).endsWith('/olay') ? duraklatilmis : aktif)));
+    vi.stubGlobal('fetch', sayacSusturucu(fetchMock));
+
+    render(<KararOdasi slug="test-001" />);
+
+    const storyboardBtn = await screen.findByRole('button', { name: 'Storyboard' });
+    expect(storyboardBtn).toBeEnabled();
+    fireEvent.click(storyboardBtn);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/projects/test-001/pilot/olay',
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ ad: 'duraklat' }) }),
+      );
+    });
+  });
+
   it('üst şeritte Look ve Kimlikler ayrı ekran değildir; Hikâye içinde sekmedir', async () => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>((input) => {
       const url = String(input);

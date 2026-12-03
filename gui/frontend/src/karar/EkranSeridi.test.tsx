@@ -11,16 +11,16 @@ const ORNEK_EKRANLAR: EkranDurumu[] = [
 ];
 
 describe('EkranSeridi', () => {
-  it('gelecek buton kapalıdır ve tıklanınca onSec çağrılmaz', () => {
+  it('sırası gelmemiş ekran kilitli değildir; tıklanınca açılır ve bilgi notu kalır', () => {
     const onSec = vi.fn();
     render(<EkranSeridi ekranlar={ORNEK_EKRANLAR} gozdeki={null} onSec={onSec} />);
 
     const gelecekBtn = screen.getByRole('button', { name: 'Kimlikler' });
-    expect(gelecekBtn).toBeDisabled();
+    expect(gelecekBtn).toBeEnabled();
     expect(gelecekBtn).toHaveAttribute('title', 'Önce Look tamamlanmalı');
 
     fireEvent.click(gelecekBtn);
-    expect(onSec).not.toHaveBeenCalled();
+    expect(onSec).toHaveBeenCalledWith(4);
   });
 
   it('bitmiş buton tıklanınca onSec(2) çağrılır ve aktif ekranda aria-current="step" vardır', () => {

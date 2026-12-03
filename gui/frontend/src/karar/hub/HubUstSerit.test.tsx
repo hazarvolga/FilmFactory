@@ -12,7 +12,7 @@ const EKRANLAR: EkranDurumu[] = Array.from({ length: 10 }, (_, i) => ({
 function cizer(ek: Partial<Parameters<typeof HubUstSerit>[0]> = {}) {
   const props = {
     slug: 'deneme', aktifSayfa: 'projeler' as const, ozetAcik: false, ekranlar: EKRANLAR, gozdeki: null,
-    serbestGezinme: true, pilotDurum: 'duraklatildi' as const, isSayisi: null as number | null,
+    pilotDurum: 'duraklatildi' as const, isSayisi: null as number | null,
     onSayfaSec: vi.fn(), onOzetAc: vi.fn(), onEkranSec: vi.fn(), onIsKuyrugu: vi.fn(), ...ek,
   };
   return { ...render(<HubUstSerit {...props} />), props };
