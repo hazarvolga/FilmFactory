@@ -254,3 +254,9 @@ Yöntem: eski kök bileşenlerin import ağacındaki tüm görünür metinler (b
 - Kurgu: zaman çizelgesi 2 plan · 4,25 sn, V2/A1-A4, Oyna, Böl, Sil, geri/ileri al, yakınlaştırma, klip başına giriş/çıkış/geçiş; An Havuzu, Hareket Analizi, Kinetik Fragman, Pickup Ekle (9.1, 9.2, 9.4).
 - Çekim: "Tüm kod planlarını üret" (7.6), Üretim Kapıları, Bulut Video Çekimi.
 - Veri değiştiren uçlar (üret, kaydet, sil, çek) canlı tıklanmadı; bunlar vitest'te uç çağrısı düzeyinde doğrulandı. 5.12 gerçek veride doğrulandı: Storyboard'da "Onay & Adımları Göster" düğmesi açılır, "Engellemeyen uyarı grupları" rozetleri görünür (deneme-bosta, hata yok).
+
+## Kapanış kararları (2026-12-03)
+
+- **Dailies seçicileri:** "Harici take planı" ve "Harici kaynak" açılır listeden çipe çevrildi (`DailiesView`, vitest + 5178 gözle doğrulandı).
+- **Kopya kontroller (Çekim "Gece Kuyruğuna Ekle", Kurgu pickup, Dailies):** bilerek tutuldu. Kural gereği eski kart aynen durur ve SPA'nın kendi işlevi kırpılmaz; ikisi aynı uçları çağırır, çelişki yok. Birleştirme istenirse `main` sonrası ayrı iş.
+- **Canlı yazma doğrulaması:** izole `deneme-bosta` kökünde Dailies'te YEDEK tıklaması `04_cekim/take-log.csv` dosyasına yazıldı (UI → API → dosya). Diğer yazan uçlar (üret, çek, sil) GPU/medya gerektirdiği için vitest uç çağrısı düzeyinde kaldı.
