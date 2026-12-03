@@ -122,17 +122,29 @@ async def post_brief_draft(slug: str, body: BriefDraftRequest) -> dict[str, Any]
             await asyncio.to_thread(unload_model)
 
 
-@router.post("/projects/{slug}/brief/draft-from-script")
-async def post_brief_draft_from_script(slug: str) -> dict[str, Any]:
-    """Second suggestion pass: kurgu, zorunlu icerik, izleyici, ses and muzik from the screenplay (or synopsis + story text).
-    Nothing is saved to the brief; only 00_brief/oneri_kaynak.json (screenplay hash + time) so a later change can be flagged."""
+async def _senaryodan_brief_oner(slug: str, *, kaynak_yaz: bool) -> dict[str, Any]:
     validate_slug(slug)
     film_dir = get_project_dir(slug)
     async with gpu_coordinator.lease(f"Senaryodan brief onerisi: {slug}", kind="mlx", wait_timeout_s=15.0):
         try:
-            return await asyncio.to_thread(suggest_from_script, film_dir)
+            if kaynak_yaz:
+                # Keep the legacy suggestion source marker used by BriefForm.
+                return await asyncio.to_thread(suggest_from_script, film_dir)
+            return await asyncio.to_thread(suggest_from_script, film_dir, kaynak_yaz=False)
         finally:
             await asyncio.to_thread(unload_model)
+
+
+@router.post("/projects/{slug}/brief/draft-from-script")
+async def post_brief_draft_from_script(slug: str) -> dict[str, Any]:
+    """Draft creative brief fields and record the source marker used by the legacy GUI."""
+    return await _senaryodan_brief_oner(slug, kaynak_yaz=True)
+
+
+@router.post("/projects/{slug}/brief/suggest")
+async def post_brief_suggest(slug: str) -> dict[str, Any]:
+    """Preview creative brief fields and their evidence without modifying any project file."""
+    return await _senaryodan_brief_oner(slug, kaynak_yaz=False)
 
 
 @router.put("/projects/{slug}/brief")
