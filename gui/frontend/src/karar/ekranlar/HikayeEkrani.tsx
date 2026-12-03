@@ -644,7 +644,8 @@ export function HikayeEkrani({ slug, onDegisti, onKirli, onSekme, acilis, saltOk
             <fieldset className="calisma-fieldset" disabled={saltOkunur}>
               <KimliklerEkrani slug={slug} onDegisti={onDegisti} yenileAnahtari={kimlikYenile}
                 grup={KIMLIK_SEKMELERI.find(([id]) => id === sekme)?.[1] ?? 'characters'}
-                onKirli={setKimlikKirli} onSayilar={setKimlikSayilar} onHazir={kimlikHazir} />
+                onKirli={setKimlikKirli} onSayilar={setKimlikSayilar} onHazir={kimlikHazir}
+                hasBrief={Boolean(story?.anlatim?.var)} onBriefeGit={() => setSekme('anlatim')} />
             </fieldset>
           )],
           [LOOK_SEKMELERI.map(([id]) => id), ziyaret.has('look') && (
