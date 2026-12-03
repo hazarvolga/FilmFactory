@@ -1,4 +1,6 @@
 """Pilot kaydi (pilot.json) ve olaylari."""
+import copy
+
 import pytest
 
 import _adim_durumu
@@ -45,7 +47,7 @@ def test_geri_sar_ayni_ekrandaki_secim_adimlari_sora_eklenir():
 
 
 def test_geri_sar_ekran_haritasi_verilebilir():
-    y = _pilot_kayit.olay(V, "geri_sar", {"adim": "a"}, ["a", "b"], ekran={"a": 1, "b": 1, "keyframes": 1})
+    y = _pilot_kayit.olay(V, "geri_sar", {"adim": "a"}, ["a", "b", "keyframes"], ekran={"a": 1, "b": 1, "keyframes": 1})
     assert y["sor"] == ["keyframes"]
 
 
@@ -92,3 +94,25 @@ def test_karar_ekle_ve_uyari_ekle_yeni_sozluk_doner():
     assert V["gecmis"] == [] and y["gecmis"][0]["adim"] == "k2" and y["gecmis"][0]["zaman"]
     z = _pilot_kayit.uyari_ekle(y, "k1", "dikkat")
     assert z["uyarilar"][0] == {"adim": "k1", "metin": "dikkat"} and y["uyarilar"] == []
+
+
+def test_geri_sar_hedeften_onceki_secim_adimi_sora_girmez():
+    y = _pilot_kayit.olay(V, "geri_sar", {"adim": "goz_denetimi"}, SIRA)
+    assert "keyframes" not in y["sor"]
+
+
+def test_geri_sar_anlatim_sinopsisi_sora_ekler():
+    assert "sinopsis" in _pilot_kayit.olay(V, "geri_sar", {"adim": "anlatim"}, SIRA)["sor"]
+
+
+def test_geri_sar_girdiyi_degistirmez():
+    k = {**V, "gecmis": [g("sinopsis"), g("k2")], "uyarilar": [u("k1")], "teslim": {"codec": "hevc10"}, "sor": ["cekim"]}
+    kopya = copy.deepcopy(k)
+    _pilot_kayit.olay(k, "geri_sar", {"adim": "keyframes"}, SIRA)
+    assert k == kopya
+
+
+def test_geri_sar_master_teslimi_siler_ama_k3_sora_girmez():
+    # R5: karar adimlari ekransiz; master_teslim durusu teslim=None'dan gelir
+    y = _pilot_kayit.olay({**V, "teslim": {"codec": "hevc10"}}, "geri_sar", {"adim": "master"}, SIRA)
+    assert y["teslim"] is None and "k3" not in y["sor"]
