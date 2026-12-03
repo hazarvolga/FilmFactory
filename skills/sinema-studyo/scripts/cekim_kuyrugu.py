@@ -201,13 +201,67 @@ def ref_argv(video_klasoru, gorseller):
     return argv
 
 
-def hash_kaynak_kur(prompt, end_kaynak, ref):
-    """Prompt hash'inin girdisi. Referanssiz planda eski deger aynen kalir (var olan take'ler ezilmez)."""
+def hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s=None):
+    """Prompt hash'inin girdisi. Referanssiz ve kuyruksuz planda eski deger aynen kalir (var olan take'ler ezilmez)."""
     kaynak = prompt + (f"\n__end__:{end_kaynak[1]}" if end_kaynak else "")
     if ref and (ref.get("video") or ref.get("gorseller")):
         kaynak += f"\n__ref__:{ref.get('video') or ''}|{'|'.join(ref.get('gorseller') or [])}"
+    if kuyruk_s:
+        kaynak += f"\n__tail__:{kuyruk_s:g}"
     return kaynak
 
+
+KUYRUK_MIN_S, KUYRUK_MAX_S = 0.5, 1.0
+GECIS_ESIK = 0.12
+GECIS_KARE = (32, 18)
+
+
+def kuyruk_suresi(shot):
+    """`chain_tail_s` (0.5-1.0 sn) -> float ya da None; yalniz chain_from'lu planda gecerli."""
+    deger = (shot or {}).get("chain_tail_s")
+    if deger in (None, "", 0):
+        return None
+    try:
+        sn = float(deger)
+    except (TypeError, ValueError):
+        hata(f"{shot.get('id')}: chain_tail_s sayi olmali ({KUYRUK_MIN_S:g}-{KUYRUK_MAX_S:g} sn): {deger!r}")
+    if not shot.get("chain_from"):
+        hata(f"{shot.get('id')}: chain_tail_s yalniz chain_from ile kullanilir.")
+    if not KUYRUK_MIN_S <= sn <= KUYRUK_MAX_S:
+        hata(f"{shot.get('id')}: chain_tail_s {KUYRUK_MIN_S:g}-{KUYRUK_MAX_S:g} sn arasinda olmali: {sn:g}")
+    return sn
+
+
+def kuyruk_istemi(kuyruk_s, onceki):
+    """Hareket kuyrugu istem satiri [denenmedi]. sd-cli'ye kare verilmez (I2VA + Ref2VA birlikte olculmedi):
+    onceki planin son karesi zaten acilis karesi (chain_from); bu satir yalniz hareketin yonunu ve hizini surdurur."""
+    if not kuyruk_s:
+        return ""
+    bitis = str((onceki or {}).get("end_state") or (onceki or {}).get("end_prompt") or "").strip().rstrip(".")
+    ek = f" The previous shot ended with: {bitis}." if bitis else ""
+    return (f"motion_continuity: For the first {kuyruk_s:g} s, continue the exact movement direction, speed and camera "
+            f"motion of the previous shot (picture 1 is its last frame); no sudden stop, jump or change of motion."
+            f"{ek} Visual reference only; no audio carries over.")
+
+
+def kare_farki(a, b):
+    """Iki gri kare (bayt dizisi) arasindaki ortalama mutlak fark, 0-1; boyut uyusmazsa None."""
+    if not a or len(a) != len(b):
+        return None
+    return round(sum(abs(x - y) for x, y in zip(a, b)) / (255 * len(a)), 4)
+
+
+def _gri_kare(video, son=False):
+    w, h = GECIS_KARE
+    secim = ["-sseof", "-0.1"] if son else []
+    r = subprocess.run(["ffmpeg", "-v", "error", *secim, "-i", str(video), "-frames:v", "1",
+                        "-vf", f"scale={w}:{h},format=gray", "-f", "rawvideo", "-"], capture_output=True)
+    return r.stdout[: w * h] if r.returncode == 0 else b""
+
+
+def gecis_farki(onceki_video, yeni_video):
+    """Onceki take'in son karesi ile yeni take'in ilk karesi arasindaki fark (0-1); olculemezse None."""
+    return kare_farki(_gri_kare(onceki_video, son=True), _gri_kare(yeni_video))
 
 
 def ref_video_kareleri(kaynak, hedef, w, h, fps=24):
@@ -775,6 +829,7 @@ def main():
             hata("baska bir sd-cli calisiyor; ayni anda tek GPU isi.")
 
     plan = []
+    tum_planlar = {x.get("id"): x for x in sl.get("shots", []) if isinstance(x, dict)}
     onceden = set()   # bu kosuda daha once cekilecek planlar: zincir onlarin bu kosudaki take'inden devam eder
     for s in shots:
         init_kaynak = None
@@ -811,8 +866,11 @@ def main():
         if kare > tavan:
             uyari = (uyari + "; " if uyari else "") + f"--zorla: {kare} kare bu katmanda olculmedi"
         prompt = prompt_kur(s, cont, film=film)
+        kuyruk_s = kuyruk_suresi(s)
+        if kuyruk_s:
+            prompt = prompt + "\n" + kuyruk_istemi(kuyruk_s, tum_planlar.get(s["chain_from"]))
         ref = ref_girdi_ozeti(s, film, a.dry_run)
-        hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref)
+        hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s)
         ph = hashlib.sha1(hash_kaynak.encode("utf-8")).hexdigest()[:7]
         seeds = [int(x) for x in a.seed.split(",")] if a.seed else [int(x) for x in (s.get("seeds") or [42])]
         onceden.add(s["id"])
@@ -865,6 +923,7 @@ def main():
             )
 
         init_png = None
+        zincir_video = None
         if p["init"]:
             ham = d["devir"] / f"{p['take']}__kaynak.png"
             if p["init"][0] == "zincir":
@@ -873,6 +932,7 @@ def main():
                 if not kaynak.exists():
                     kaynak = d["takes"] / f"{onceki}.mp4"
                 son_kare(kaynak, ham)
+                zincir_video = kaynak
             else:
                 shutil.copyfile(p["init"][1], ham)
             init_png = d["devir"] / f"{p['take']}__init.png"
@@ -937,6 +997,11 @@ def main():
                         str(d["sheets"] / f"{p['take']}.jpg")], check=False)
         kapi, gur, ak = kapi_olc(raw, p["kare"])
         satir.update(kapi=kapi, gurultu=gur, orta_akis=ak)
+        if zincir_video:
+            fark = gecis_farki(zincir_video, raw)
+            satir["gecis_farki"] = "" if fark is None else f"{fark:.3f}"
+            if fark is not None and fark > GECIS_ESIK:
+                print(f"    UYARI: gecis farki {fark:.3f} (esik {GECIS_ESIK:g}): kesimde sicrama gorunebilir; paftaya bak.")
         take_log_yaz(film, satir)
         print(f"    {kapi} (gurultu={gur or '-'} orta_akis={ak or '-'}) {sure:.0f} sn -> takes/{mp4.name}")
         return kapi
