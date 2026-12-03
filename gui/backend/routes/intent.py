@@ -135,6 +135,8 @@ async def intent_overview(slug: str) -> dict[str, Any]:
             "two_frame": (bool(card) and card["kart"].get("plan_turu") in two_frame) or bool(shot.get("end_keyframe")),
             "fps": shot.get("fps") or shotlist.get("fps") or VARSAYILAN_FPS,
             "chain_from": shot.get("chain_from"),
+            "chain_tail_s": shot.get("chain_tail_s"),          # hareket kuyrugu (0.5-1 sn), yalniz zincirli planda
+            "chain_tail_ref": bool(shot.get("chain_tail_ref")),  # kuyruk --ref-video olarak da verilir [denenmedi]
             "prev_id": sirali[i - 1]["id"] if i > 0 else None,
         })
     return {"zorunlu": bool(approvals.get("zorunlu")), "shots": shots,

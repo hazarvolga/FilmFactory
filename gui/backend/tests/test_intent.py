@@ -118,6 +118,17 @@ def test_chain_links_only_to_an_earlier_shot_and_can_be_removed():
     assert r.status_code == 200 and _shot(r.json(), "sc01_sh02")["chain_from"] is None
 
 
+def test_intent_overview_carries_the_motion_tail_fields():
+    client.patch(f"{BASE}/shots/sc01_sh02/chain", json={"chain_from": "sc01_sh01"})
+    assert _shot(client.get(f"{BASE}/intent").json(), "sc01_sh02")["chain_tail_s"] is None
+    client.patch(f"{BASE}/shots/sc01_sh02/meta", json={"chain_tail_s": 0.5, "chain_tail_ref": True})
+    sh = _shot(client.get(f"{BASE}/intent").json(), "sc01_sh02")
+    assert sh["chain_tail_s"] == 0.5 and sh["chain_tail_ref"] is True
+    r = client.patch(f"{BASE}/shots/sc01_sh02/chain", json={"chain_from": None})
+    sh = _shot(r.json(), "sc01_sh02")
+    assert sh["chain_tail_s"] is None and sh["chain_tail_ref"] is False
+
+
 def test_shot_camera_fields_are_saved_through_meta():
     r = client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"size": "Wide  shot", "angle": "low angle", "move": "slow push-in"})
     assert r.status_code == 200 and r.json()["size"] == "Wide shot" and r.json()["move"] == "slow push-in"
