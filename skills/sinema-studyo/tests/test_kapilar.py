@@ -292,17 +292,17 @@ def test_eski_hat_filminde_bes_satir_kurali_surer(tmp_path):
 # ---------------------------------------------------------------- kapi uygulama
 def test_yeni_hatta_sorun_cikis_3_ile_durdurur(tmp_path):
     with pytest.raises(SystemExit) as e:
-        _kapi.uygula(_film(tmp_path), "STORYBOARD", "onay yok")
+        _kapi.uygula(_film(tmp_path), "TESLIM", "onay yok")
     assert e.value.code == 3
 
 
 def test_eski_hat_filminde_sorun_yalniz_uyarir(tmp_path, capsys):
-    _kapi.uygula(_film(tmp_path, surum=None), "STORYBOARD", "onay yok")
+    _kapi.uygula(_film(tmp_path, surum=None), "TESLIM", "onay yok")
     assert "engellenmedi" in capsys.readouterr().err
 
 
 def test_dry_run_engellemez(tmp_path):
-    _kapi.uygula(_film(tmp_path), "STORYBOARD", "onay yok", dry_run=True)
+    _kapi.uygula(_film(tmp_path), "TESLIM", "onay yok", dry_run=True)
 
 
 def test_sorun_yoksa_sessiz_gecer(tmp_path, capsys):
@@ -312,9 +312,9 @@ def test_sorun_yoksa_sessiz_gecer(tmp_path, capsys):
 
 def test_gerekceli_atlama_gecer_ve_kayda_yazilir(tmp_path):
     film = _film(tmp_path)
-    _kapi.uygula(film, "STORYBOARD", "onay yok", atla="yonetmen: tahtayi atla dedi", komut="cekim")
+    _kapi.uygula(film, "TESLIM", "onay yok", atla="yonetmen: tahtayi atla dedi", komut="cekim")
     kayit = _kapi.onay_oku(film)["atlamalar"]
-    assert kayit[0]["kapi"] == "STORYBOARD" and "atla dedi" in kayit[0]["gerekce"]
+    assert kayit[0]["kapi"] == "TESLIM" and "atla dedi" in kayit[0]["gerekce"]
 
 
 # ---------------------------------------------------------------- A8/A9 durum
@@ -507,14 +507,14 @@ def test_niyet_alani_olmayan_eski_shotlist_hata_vermez(tmp_path):
     assert _kapi.niyet_durumlari(_film_y(tmp_path, surum=None)) == {}
 
 
-def test_2_5_filminde_niyet_sorunu_uyarir_2_6_filminde_durdurur(tmp_path, capsys):
+def test_2_5_filminde_niyet_sorunu_uyarir_2_6_filminde_de_uyarir(tmp_path, capsys):
     eski = _film_y(tmp_path / "e", shots=["a"], surum="2.5.1")
     yeni = _film26(tmp_path / "y", shots=["a"])
     _kapi.uygula(eski, "NIYET", "sorun", False, None, "cekim", en_az=_kapi.NIYET_SURUM)
     assert "engellenmedi" in capsys.readouterr().err
-    with pytest.raises(SystemExit) as e:
-        _kapi.uygula(yeni, "NIYET", "sorun", False, None, "cekim", en_az=_kapi.NIYET_SURUM)
-    assert e.value.code == 3
+    _kapi.uygula(yeni, "NIYET", "sorun", False, None, "cekim", en_az=_kapi.NIYET_SURUM)
+    err = capsys.readouterr().err
+    assert "NIYET KAPISI: sorun." in err and "engel degil" in err
 
 
 def test_niyet_onayi_geri_alinir(tmp_path):
@@ -636,10 +636,11 @@ def _kurgu_kos(film, env):
                           capture_output=True, text=True, env=env)
 
 
-def test_kurgu_cikar_asil_ani_kesen_kurguyu_reddeder_genisleyince_gecer(tmp_path):
+def test_kurgu_cikar_asil_ani_kesen_kurguyu_uyarir_genisleyince_uyarisiz_gecer(tmp_path):
     film, env = _kurgu_filmi(tmp_path, cikis=40)
     r = _kurgu_kos(film, env)
-    assert r.returncode == 3 and "KESILEMEZ AN" in r.stderr
+    assert r.returncode == 0, r.stderr
+    assert "KESILEMEZ AN" in r.stderr and "engel degil" in r.stderr
     (film / "05_kurgu" / "edit.json").write_text(json.dumps(
         {"fps": 24, "klipler": [{"shot": "a", "take": "04_cekim/takes/t1.mp4", "giris": 0, "cikis": 96}],
          "ses": []}), encoding="utf-8")

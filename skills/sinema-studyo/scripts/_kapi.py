@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import _kapi_kademe
 import _miks_kaynak
 import _niyet
 import _ortak
@@ -466,7 +467,8 @@ ATLANAMAZ_KAPILAR = frozenset({"BELLEK"})
 
 
 def uygula(film, kapi, sorun, dry_run=False, atla=None, komut="", en_az=ZORUNLU_SURUM):
-    """Kapiyi uygular: sorun yoksa sessiz gecer; varsa yeni hat filminde cikis 3.
+    """Kapiyi uygular: sorun yoksa sessiz gecer; varsa yeni hat filminde yalniz sert kapilar cikis 3 ile durdurur,
+    uyari kademesi yazar ve devam eder.
     dry-run ve eski hat filmi yalniz uyarir; --kapi-atla gerekcesi onaylar.json'a yazilip gecilir
     (BELLEK kapisi OOM guvenligi nedeniyle --kapi-atla ile atlanamaz)."""
     if not sorun:
@@ -484,5 +486,8 @@ def uygula(film, kapi, sorun, dry_run=False, atla=None, komut="", en_az=ZORUNLU_
             sys.exit(3)
         atlama_yaz(film, kapi, atla, komut)
         print(f"(kapi yonetmen gerekcesiyle atlandi ve onaylar.json'a yazildi: {atla.strip()})", file=sys.stderr)
+        return
+    if _kapi_kademe.kademe(kapi) == "uyari":
+        print("(uyari: engel degil; yonetmen isterse sonra onaylar)", file=sys.stderr)
         return
     sys.exit(3)
