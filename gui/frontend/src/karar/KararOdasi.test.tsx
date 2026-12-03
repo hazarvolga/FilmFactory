@@ -690,6 +690,12 @@ describe('KararOdasi: Proje özeti açılışı', () => {
           h3_lisans_kabul: false, h3_gerekli: false, aspect: '16:9', fps: 24,
         }));
       }
+      if (url.endsWith('/story')) {
+        return Promise.resolve(jsonResponse({
+          anlatim: { var: true }, sinopsis: { durum: 'taslak' }, senaryo: { durum: 'yok', sahne: 0, detayli: 0 },
+          sinopsis_metin: '', sahneler: [],
+        }));
+      }
       if (url === '/api/queue') return Promise.resolve(jsonResponse({ items: [], pending_minutes: 0 }));
       if (url === '/api/jobs') return Promise.resolve(jsonResponse({ jobs: [] }));
       return Promise.resolve(jsonResponse(yanit));
@@ -735,8 +741,10 @@ describe('KararOdasi: Proje özeti açılışı', () => {
     vi.stubGlobal('fetch', briefApi(ornekYanit()));
     render(<KararOdasi slug="test-001" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Kararı aç' }));
+    const sag = await screen.findByRole('region', { name: 'Ayrıntı paneli' });
     expect(
-      await screen.findByPlaceholderText('Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.'),
+      within(sag).getByPlaceholderText('Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.'),
     ).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Çalışma alanı' })).toBeInTheDocument();
   });
 });

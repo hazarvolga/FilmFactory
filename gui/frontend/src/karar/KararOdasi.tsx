@@ -3,11 +3,6 @@ import { type KararKipi, type OlayAdi, type PilotDurum } from './api';
 import { durumSatiri, ekranOzeti } from './ekranlar';
 import { GecmisEkran } from './GecmisEkran';
 import { HataEkrani } from './HataEkrani';
-import { kararBileseni } from './kararlar';
-import { MasterKarari } from './kararlar/MasterKarari';
-import { OnayKarari } from './kararlar/OnayKarari';
-import { SecimKarari, type SecimKararTuru } from './kararlar/SecimKarari';
-import { SinopsisKarari } from './kararlar/SinopsisKarari';
 import { KurulumEkrani } from './KurulumEkrani';
 import { PanoEkrani } from './PanoEkrani';
 import { ProjeCalismaAlani } from './ProjeCalismaAlani';
@@ -15,6 +10,7 @@ import { ProjelerEkrani } from './ProjelerEkrani';
 import { SakinDurum } from './SakinDurum';
 import { usePilot } from './usePilot';
 import { HubUstSerit } from './hub/HubUstSerit';
+import { KararSahnesi } from './hub/KararSahnesi';
 import { useIsSayaci } from './hub/useIsSayaci';
 import { UstGezinme, type StudyoSayfa } from './hub/UstGezinme';
 import { ProjeOzetiEkrani, type OzetSekme } from './ozet/ProjeOzetiEkrani';
@@ -251,69 +247,30 @@ function KararOdasiIcerik({
     }
 
     if (pilot.durum === 'karar_bekliyor') {
-      const karar = pilot.karar ?? pilot.adim ?? '';
-      const tur = kararBileseni(karar);
-      const anahtar = `${pilot.karar ?? ''}:${pilot.adim ?? ''}`;
-      const kv = veri.karar_verisi ?? {};
-
-      if (tur === 'sinopsis') {
-        return (
-          <SinopsisKarari
-            key={anahtar}
-            veri={{ metin: typeof kv.metin === 'string' ? kv.metin : '' }}
-            gonderiliyor={gonderiliyor}
-            onKarar={(v) => void gonder('karar_ver', v)}
-            onYenidenYaz={() => void gonder('geri_sar', { adim: 'sinopsis' })}
-          />
-        );
-      }
-
-      if (tur === 'master') {
-        return (
-          <MasterKarari
-            key={anahtar}
-            slug={slug}
-            veri={{
-              master: typeof kv.master === 'string' ? kv.master : undefined,
-              olcum:
-                kv.olcum && typeof kv.olcum === 'object'
-                  ? (kv.olcum as Record<string, unknown>)
-                  : undefined,
-              codecler: Array.isArray(kv.codecler)
-                ? (kv.codecler as string[])
-                : [],
-              boyutlar: Array.isArray(kv.boyutlar)
-                ? (kv.boyutlar as string[])
-                : [],
-            }}
-            gonderiliyor={gonderiliyor}
-            onKarar={(v) => void gonder('karar_ver', v)}
-            onKurguyaDon={() => void gonder('geri_sar', { adim: 'kurgu' })}
-          />
-        );
-      }
-
-      if (tur === 'secim') {
-        return (
-          <SecimKarari
-            key={anahtar}
-            slug={slug}
-            karar={karar as SecimKararTuru}
-            veri={kv}
-            gonderiliyor={gonderiliyor}
-            onKarar={(v) => void gonder('karar_ver', v)}
-          />
-        );
-      }
-
+      const kararEkranNo = omurga.adimlar.find((a) => a.id === pilot.adim)?.ekran;
       return (
-        <OnayKarari
-          key={anahtar}
-          karar={karar}
-          ad={aktifAdim?.ad ?? karar}
-          veri={{ ozet: typeof kv.ozet === 'string' ? kv.ozet : undefined }}
+        <KararSahnesi
+          slug={slug}
+          veri={veri}
           gonderiliyor={gonderiliyor}
-          onKarar={(v) => void gonder('karar_ver', v)}
+          onGonder={(ad, yuk) => void gonder(ad, yuk)}
+          onOzetAc={() => ozetAc()}
+          calismaAlani={
+            kararEkranNo ? (
+              <ProjeCalismaAlani
+                key={`${slug}-karar-${kararEkranNo}`}
+                slug={slug}
+                ekranNo={kararEkranNo}
+                ekranAdi={veri.ekranlar[String(kararEkranNo)] ?? `Ekran ${kararEkranNo}`}
+                adimlar={omurga.adimlar}
+                gecmis={pilot.gecmis}
+                uyarilar={pilot.uyarilar}
+                pilotDurum={pilot.durum}
+                onYenile={yenile}
+                saltOkunur
+              />
+            ) : null
+          }
         />
       );
     }
