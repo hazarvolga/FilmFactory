@@ -53,7 +53,7 @@ Değişen: `src/karar/KararOdasi.tsx` (kabuk bağlama), `src/karar/main.tsx` (hu
 
 ---
 
-### Görev 1: HUB temeli ve ortak iskelet bileşenleri
+### Task 1: HUB temeli ve ortak iskelet bileşenleri
 
 **Files:**
 - Create: `src/karar/hub/UcKolon.tsx`, `SagPanel.tsx`, `YerTutucu.tsx`, `Rozet.tsx`, `hub.css`
@@ -73,7 +73,7 @@ Değişen: `src/karar/KararOdasi.tsx` (kabuk bağlama), `src/karar/main.tsx` (hu
 - [ ] **Step 4: Run** testler; Expected: PASS. Ardından tam `npx vitest run` ve `npx tsc -b --noEmit` temiz.
 - [ ] **Step 5: Commit** `feat(karar): HUB temel bilesenleri (UcKolon, SagPanel, YerTutucu, Rozet)`.
 
-### Görev 2: Üretim akışı grupları ve kilit durumları (saf fonksiyonlar)
+### Task 2: Üretim akışı grupları ve kilit durumları (saf fonksiyonlar)
 
 **Files:**
 - Create: `src/karar/ozet/akis.ts`
@@ -93,7 +93,7 @@ Değişen: `src/karar/KararOdasi.tsx` (kabuk bağlama), `src/karar/main.tsx` (hu
 - [ ] **Step 4: Run** testler + tam vitest + tsc. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(karar): uretim akisi gruplari ve kilit durumu hesabi`.
 
-### Görev 3: "N iş sırada" sayacı
+### Task 3: "N iş sırada" sayacı
 
 **Files:**
 - Create: `src/karar/hub/isSayaci.ts`, `src/karar/hub/useIsSayaci.ts`
@@ -111,7 +111,7 @@ Değişen: `src/karar/KararOdasi.tsx` (kabuk bağlama), `src/karar/main.tsx` (hu
 - [ ] **Step 4: Run** testler + tam vitest + tsc. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(karar): is sirasi sayaci`.
 
-### Görev 4: Proje özeti ekranı
+### Task 4: Proje özeti ekranı
 
 **Files:**
 - Create: `src/karar/ozet/ProjeOzetiEkrani.tsx`
@@ -129,7 +129,7 @@ Değişen: `src/karar/KararOdasi.tsx` (kabuk bağlama), `src/karar/main.tsx` (hu
 - [ ] **Step 4: Run** testler + tam vitest + tsc. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(karar): Proje ozeti ekrani ve PilotKontrolu ayri dosya`.
 
-### Görev 5: Yeni üst şerit ve kabuk bağlama
+### Task 5: Yeni üst şerit ve kabuk bağlama
 
 **Files:**
 - Create: `src/karar/hub/HubUstSerit.tsx`
@@ -147,7 +147,7 @@ Değişen: `src/karar/KararOdasi.tsx` (kabuk bağlama), `src/karar/main.tsx` (hu
 - [ ] **Step 4: Run** tam vitest + tsc. Expected: PASS. 5178'de yeni sekmede: film açılışı Proje özeti, şerit 10 adım + "N iş sırada", konsol temiz.
 - [ ] **Step 5: Commit** `feat(karar): HUB ust seridi ve Proje ozeti acilis ekrani`.
 
-### Görev 6: Bekleyen karar sağ panelde
+### Task 6: Bekleyen karar sağ panelde
 
 **Files:**
 - Create: `src/karar/hub/KararSahnesi.tsx`
@@ -165,7 +165,7 @@ Değişen: `src/karar/KararOdasi.tsx` (kabuk bağlama), `src/karar/main.tsx` (hu
 - [ ] **Step 4: Run** tam vitest + tsc. Expected: PASS. 5178'de: izole kökte pilotu karar bekleyen duruma getirmek GPU gerektiriyorsa yalnız birim test ve bileşen düzeyinde doğrula, Hazar'a "canlı doğrulama için karar bekleyen film gerekir" notu düş.
 - [ ] **Step 5: Commit** `feat(karar): bekleyen karar sag panelde (KararSahnesi)`.
 
-### Görev 7: Doğrulama, belge ve devir notu
+### Task 7: Doğrulama, belge ve devir notu
 
 **Files:**
 - Modify: `docs/superpowers/plans/2026-12-03-karar-odasi-parite.md` (yeni bölüm "HUB Plan 1 durumu"), `FilmFactory/HANDOFF.md` (en üst bölüm)
