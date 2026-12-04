@@ -104,8 +104,11 @@ def test_new_film_keyframes_start_unchecked():
     assert shot["gates"] == {"bakis_yonu": False, "anatomi": False, "fizik": False}
 
 
-def test_legacy_film_keeps_gui_gate_defaults_and_writes_no_approval_file():
-    assert _shot(LEGACY_FILM, "sc01_sh01")["gates"] == GATES_OK
+def test_legacy_film_unchecked_until_director_ticks_and_writes_no_approval_file():
+    # I3: denetlenmemis kare "gecti" sayilmaz (eski GUI varsayilani tam isaretliydi).
+    shot = _shot(LEGACY_FILM, "sc01_sh01")
+    assert shot["gates"] == {"bakis_yonu": False, "anatomi": False, "fizik": False}
+    assert shot["gates_kayitli"] is False
     assert _gate(LEGACY_FILM, "sc01_sh01", GATES_OK).status_code == 200
     assert not (ROOT / LEGACY_FILM / "onaylar.json").exists()
 
