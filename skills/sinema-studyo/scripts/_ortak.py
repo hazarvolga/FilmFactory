@@ -37,6 +37,7 @@ VARSAYILAN = {
     "videoturko": None,
     "mlx_serve_url": "http://127.0.0.1:11234",
     "niyet_modeli": "mlx-community/gemma-4-e4b-it-4bit",
+    "kod_modeli": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",   # Code ile Uret serbest sahne modulu
     # Rol bazli model secimi (GUI "Modeller"): {"image": id, "music": id, "sound": id, "speech": id}. Bos = ilk hazir model.
     "modeller": {},
     "video_motoru": "h3",     # shotlist'te "engine" alani olmayan planlar icin varsayilan video motoru profili
