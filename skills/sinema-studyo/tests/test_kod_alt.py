@@ -386,3 +386,47 @@ def test_denetim_suresince_degisen_modul_muhurlenmez(tmp_path, monkeypatch):
     kayit = json.loads((modul.with_suffix(".json")).read_text(encoding="utf-8"))["denetim"]
     assert kayit["durum"] == "gecti" and kayit["modul_sha256"] == asil, rapor
     assert _kod_denetim.denetim_gecerli_mi(film, "p1")[0] is False
+
+
+def _bake_al(film, monkeypatch, capsys, veri=bytes(16)):
+    capsys.readouterr()
+    monkeypatch.setattr(kod, "node_bul", lambda: "/usr/bin/node")
+    monkeypatch.setattr(_kod_alt.subprocess, "run", SahteBake(veri))
+    assert kod.calistir(["bake", str(film), "--plan", "sc01_sh01", "--json"]) == 0
+    capsys.readouterr()
+
+
+def test_bake_baska_modulun_ise_gecersiz_sayilir(tmp_path, monkeypatch, capsys):
+    """M4: bake, uretildigi modulun ozetine baglidir; modul yeniden uretilince eski bake ctx.bake'e verilmez."""
+    import _kod_denetim
+    import _kod_runtime
+    film = _film(tmp_path)
+    _gecerli_serbest(film, monkeypatch)
+    _bake_al(film, monkeypatch, capsys)
+    koken = json.loads((film / "03_previz" / "kod" / "serbest" / "sc01_sh01.json").read_text())
+    modul = film / "03_previz" / "kod" / "serbest" / "sc01_sh01.mjs"
+    assert koken["bake_modul_sha256"] == hashlib.sha256(modul.read_bytes()).hexdigest()
+    shot = {"id": "sc01_sh01", "duration_s": 2.0}
+    assert '"bake_url": "file:' in _kod_runtime.serbest_html(shot, film, modul, 64, 36, 24)
+    assert _kod_denetim.bake_ozeti(film, "sc01_sh01") == hashlib.sha256(bytes(16)).hexdigest()
+
+    modul.write_text(BAKE_MODUL.replace("Float32Array(4)", "Float32Array(8)"), encoding="utf-8")
+    assert '"bake_url": null' in _kod_runtime.serbest_html(shot, film, modul, 64, 36, 24)
+    assert _kod_denetim.bake_ozeti(film, "sc01_sh01") is None
+    # yeni modul denetlenince kayit bake'siz muhurlenir ve render'da da bake verilmez (tutarli)
+    assert kod.calistir(["denetle", str(film), "--plan", "sc01_sh01", "--dinamik", "--json"]) == 0
+    assert _kod_denetim.denetim_gecerli_mi(film, "sc01_sh01") == (True, "")
+
+
+def test_sablona_don_bake_dosyasini_da_arsivler(tmp_path, monkeypatch, capsys):
+    film = _film(tmp_path)
+    _gecerli_serbest(film, monkeypatch)
+    _bake_al(film, monkeypatch, capsys)
+    bake = film / "03_previz" / "kod" / "bake" / "sc01_sh01.bin"
+    assert bake.is_file()
+    assert kod.calistir(["sablona-don", str(film), "--plan", "sc01_sh01", "--json"]) == 0
+    out = _json_cikti(capsys)
+    assert not bake.exists()
+    arsiv = film / "03_previz" / "kod" / "serbest" / "arsiv"
+    assert [p.name for p in arsiv.rglob("*.bin")] == ["sc01_sh01.bin"]
+    assert any(t.endswith("sc01_sh01.bin") for t in out["tasinan"])

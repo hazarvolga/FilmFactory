@@ -404,6 +404,7 @@ def k_sablona_don(argv: list[str]) -> int:
     adaylar = [koken.with_suffix(".mjs"), koken.parent / f"{a.plan}.taslak.mjs"]
     if koken.is_file():
         adaylar += [kd / f"{a.plan}.html", kd / "denetim" / f"{a.plan}.json", koken]
+    adaylar.append(_kod_denetim.bake_yolu(film, a.plan))  # M4: bake de arsive (silinmez)
     tasinacak = [p for p in adaylar if p.is_file()]
     tasinan = []
     if tasinacak:
@@ -482,7 +483,8 @@ def k_bake(argv: list[str]) -> int:
     modul = _kod_denetim.koken_yolu(film, a.plan).with_suffix(".mjs")
     if not modul.is_file():
         raise AltKomutHatasi(f"Serbest sahne modülü yok: {modul.relative_to(film)}")
-    kaynak = modul.read_text(encoding="utf-8")
+    ham = modul.read_bytes()
+    kaynak = ham.decode("utf-8")
     if not BAKE_EXPORT_RE.search(kaynak):
         _yaz({"durum": "atlandi", "plan": a.plan, "mesaj": "Modülde bake işlevi yok."}, a.as_json,
              f"{a.plan}: bake işlevi yok, atlandı.")
@@ -504,7 +506,7 @@ def k_bake(argv: list[str]) -> int:
     yol.parent.mkdir(parents=True, exist_ok=True)
     yol.write_bytes(veri)
     ozet = _kod_denetim.dosya_sha256(yol)
-    koken_yaz(film, a.plan, {"bake_sha256": ozet})
+    koken_yaz(film, a.plan, {"bake_sha256": ozet, "bake_modul_sha256": hashlib.sha256(ham).hexdigest()})
     _yaz({"durum": "tamam", "plan": a.plan, "bake": str(yol.relative_to(film)), "bayt": len(veri),
           "bake_sha256": ozet, "uyarilar": ["Bake değişti; render öncesi sahneyi yeniden denetleyin."]},
          a.as_json, f"{a.plan}: bake yazıldı ({len(veri)} bayt); yeniden denetleyin.")

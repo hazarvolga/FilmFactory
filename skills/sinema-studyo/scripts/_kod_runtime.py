@@ -154,9 +154,27 @@ def _varliklar(shot: dict[str, Any], film: Path, asset_kok: str | None) -> list[
     return sonuc
 
 
+def bake_dosyasi(film: Path, plan: str) -> Path | None:
+    """Gecerli bake: `bake/<plan>.bin` var ve koken kaydindaki `bake_modul_sha256` bugunku modulle ayni (M4).
+    Modul yeniden uretilince eski bake ne denetimde ne render'da ctx.bake olarak verilir."""
+    kd = Path(film) / "03_previz" / "kod"
+    yol = kd / "bake" / f"{plan}.bin"
+    modul = kd / "serbest" / f"{plan}.mjs"
+    if not yol.is_file() or not modul.is_file():
+        return None
+    try:
+        koken = json.loads((kd / "serbest" / f"{plan}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    beklenen = koken.get("bake_modul_sha256") if isinstance(koken, dict) else None
+    if not beklenen or hashlib.sha256(modul.read_bytes()).hexdigest() != beklenen:
+        return None
+    return yol
+
+
 def _bake_url(shot: dict[str, Any], film: Path, asset_kok: str | None) -> str | None:
-    yol = Path(film) / "03_previz" / "kod" / "bake" / f"{shot.get('id')}.bin"
-    if not yol.is_file():
+    yol = bake_dosyasi(film, str(shot.get("id")))
+    if yol is None:
         return None
     return yol.resolve().as_uri() if asset_kok is None else f"{asset_kok}bake/{yol.name}"
 

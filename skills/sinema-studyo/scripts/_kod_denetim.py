@@ -238,6 +238,6 @@ def bake_yolu(film: Path, plan: str) -> Path:
 
 
 def bake_ozeti(film: Path, plan: str) -> str | None:
-    """Bake dosyasinin sha256'si (yoksa None); denetim aninda kaydedilir, degisirse denetim bayatlar."""
-    yol = bake_yolu(film, plan)
-    return dosya_sha256(yol) if yol.is_file() else None
+    """Gecerli bake dosyasinin (bugunku modulle uretilmis) sha256si, yoksa None; denetimde kaydedilir."""
+    yol = _kod_runtime.bake_dosyasi(film, _plan_dogrula(plan))
+    return dosya_sha256(yol) if yol is not None else None
