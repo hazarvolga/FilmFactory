@@ -59,7 +59,7 @@ def test_importmap_capture_kipinde_file_uri():
 def test_importmap_onizleme_kipinde_asset_kok_onekli():
     im = _kod_runtime.importmap(ASSET)["imports"]
     assert all(v.startswith(ASSET) for v in im.values())
-    assert im["three"] == ASSET + "three/build/three.module.js"
+    assert im["three"] == ASSET + "three/build/three.webgpu.js"
     assert im["ff/"] == ASSET + "ff/"
 
 
@@ -74,7 +74,7 @@ def test_host_html_cfg_kacisli_ve_yer_tutucu_kalmaz():
 def test_host_html_onizleme_csp_meta_ekler():
     html = _kod_runtime.host_html(_cfg(onizleme=True), asset_kok=ASSET)
     assert 'http-equiv="Content-Security-Policy"' in html
-    assert ASSET + "three/build/three.module.js" in html
+    assert ASSET + "three/build/three.webgpu.js" in html
 
 
 def test_onizleme_csp_default_src_none_ve_frame_yok():

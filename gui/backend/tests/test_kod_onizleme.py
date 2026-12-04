@@ -77,7 +77,7 @@ def test_belge_csp_default_src_none_ve_hash_eslesir():
     assert "unsafe-eval" not in csp and "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
     assert veri["ttl_sn"] == 600 and veri["mod"] == "tarif"
     assert veri["renderer"] == "webgpu-forcewebgl"
-    assert asset + "three/build/three.module.js" in veri["srcdoc"]
+    assert asset + "three/build/three.webgpu.js" in veri["srcdoc"]
 
 
 def test_belge_allow_same_origin_icermez():

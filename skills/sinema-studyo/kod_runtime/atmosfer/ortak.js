@@ -3,6 +3,9 @@
 
 const sinirla = (x, a, b) => Math.min(b, Math.max(a, x));
 
+/** Ruzgar bileseni siniri (m/s). Katalog ve scripts/_kod_tarif.py _SINIR ile ayni (test_kod_sozlesme). */
+export const RUZGAR_SINIR = Object.freeze([-5, 5]);
+
 /**
  * @param {object} [ayar] {yogunluk, ruzgar, merkez, isik_rengi}
  * @param {{yogunluk:number, ruzgar:number[]}} varsayilan
@@ -11,7 +14,7 @@ export function ayarCoz(ayar = {}, varsayilan = { yogunluk: 0.5, ruzgar: [0, 0, 
   const r = Array.isArray(ayar.ruzgar) && ayar.ruzgar.length === 3 ? ayar.ruzgar.map(Number) : varsayilan.ruzgar;
   return {
     yogunluk: sinirla(Number(ayar.yogunluk ?? varsayilan.yogunluk), 0, 1),
-    ruzgar: r.map((v) => sinirla(v, -5, 5)),
+    ruzgar: r.map((v) => sinirla(v, RUZGAR_SINIR[0], RUZGAR_SINIR[1])),
     merkez: Array.isArray(ayar.merkez) ? ayar.merkez.map(Number) : [0, 0, 0],
     isik_rengi: ayar.isik_rengi ?? '#ffffff',
   };

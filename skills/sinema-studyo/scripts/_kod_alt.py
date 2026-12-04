@@ -453,7 +453,7 @@ def _bake_calistir(film: Path, shot: dict[str, Any], modul: Path) -> bytes:
         html = Path(tmp) / f"{shot['id']}.html"
         html.write_text(_kod_runtime.serbest_html(shot, film, modul, w, h, fps), encoding="utf-8")
         cikti = Path(tmp) / "bake"
-        komut = [node, str(cap), "--url", str(html), "--params", "bake=1", "--frames", "0", "--out", str(cikti),
+        komut = [node, str(cap), "--url", str(html), "--params", _kod_runtime.BAKE_PARAMETRE, "--frames", "0", "--out", str(cikti),
                  "--format", "png", "--fresh"]
         if _kod_runtime.CHROME_EK_BAYRAK:
             komut += ["--flags", _kod_runtime.CHROME_EK_BAYRAK]

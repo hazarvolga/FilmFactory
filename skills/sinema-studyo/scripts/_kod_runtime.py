@@ -22,6 +22,7 @@ RENDERER_VARSAYILAN = "webgpu-forcewebgl"   # Faz 0: Dal F, RT + async okuma 5/5
 RENDERER_YEDEK = "webgl"
 RENDERER_SECENEKLERI = ("webgpu", "webgpu-forcewebgl", "webgl")
 CHROME_EK_BAYRAK = ""                       # Faz 0: ek bayrak gerekmedi
+BAKE_PARAMETRE = "bake=1"                   # host/cfg.js bakeKipiMi ile ayni (capture.mjs --params)
 MODUL_MAKS_BAYT = 65536
 CFG_SURUM = 1
 VARSAYILAN_SEED = 42
@@ -38,11 +39,14 @@ def runtime_kok() -> Path:
 
 
 def importmap(asset_kok: str | None) -> dict[str, Any]:
-    """Capture kipinde file:// URI'ler, onizleme kipinde asset koku onekli URL'ler."""
+    """Capture kipinde file:// URI'ler, onizleme kipinde asset koku onekli URL'ler.
+
+    `three` ve `three/webgpu` ayni derlemeye (three.webgpu.js) gider: addon'lar ve modul yazari `three`'den node
+    malzemelerini de bulur. JS tarafi `kod_runtime/araclar/html_kur.mjs` ile birebir aynidir (test_kod_sozlesme)."""
     if asset_kok is None:
         three = _kod_mimari.THREE_KOK.resolve()
         yollar = {
-            "three": (three / "build" / "three.module.js").as_uri(),
+            "three": (three / "build" / "three.webgpu.js").as_uri(),
             "three/webgpu": (three / "build" / "three.webgpu.js").as_uri(),
             "three/tsl": (three / "build" / "three.tsl.js").as_uri(),
             "three/addons/": (three / "examples" / "jsm").as_uri() + "/",
@@ -50,7 +54,7 @@ def importmap(asset_kok: str | None) -> dict[str, Any]:
         }
     else:
         yollar = {
-            "three": asset_kok + "three/build/three.module.js",
+            "three": asset_kok + "three/build/three.webgpu.js",
             "three/webgpu": asset_kok + "three/build/three.webgpu.js",
             "three/tsl": asset_kok + "three/build/three.tsl.js",
             "three/addons/": asset_kok + "three/examples/jsm/",

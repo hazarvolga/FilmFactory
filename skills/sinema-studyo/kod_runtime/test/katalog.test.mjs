@@ -40,7 +40,7 @@ test('her kimligin ad_tr ve parametre semasi var', () => {
 
 // w-py sozlesmesi: sinirlar scripts/_kod_tarif.py _SINIR ile birebir; rack_focus yalniz iki odak alani tasir.
 const PY_SINIR = {
-  'atmosfer.yogunluk': [0, 1], 'atmosfer.ruzgar': [-50, 50], 'ozne.olcek': [0.01, 100], 'ozne.konum': [-1000, 1000],
+  'atmosfer.yogunluk': [0, 1], 'atmosfer.ruzgar': [-5, 5], 'ozne.olcek': [0.01, 100], 'ozne.konum': [-1000, 1000],
   'donusum.baslangic_s': [0, 60], 'donusum.bitis_s': [0, 60], 'donusum.parca_sayisi': [100, 200000],
   'kamera.odak_baslangic_m': [0.05, 1000], 'kamera.odak_bitis_m': [0.05, 1000],
   'kamera_ortak.lens_mm': [12, 200], 'kamera_ortak.baslangic_mesafe': [0.1, 1000], 'kamera_ortak.bitis_mesafe': [0.1, 1000],

@@ -12,8 +12,8 @@
         },
         "ruzgar": {
           "tur": "vektor3",
-          "min": -50,
-          "max": 50,
+          "min": -5,
+          "max": 5,
           "varsayilan": [
             0.3,
             0,
@@ -33,8 +33,8 @@
         },
         "ruzgar": {
           "tur": "vektor3",
-          "min": -50,
-          "max": 50,
+          "min": -5,
+          "max": 5,
           "varsayilan": [
             1.0,
             0,
@@ -54,8 +54,8 @@
         },
         "ruzgar": {
           "tur": "vektor3",
-          "min": -50,
-          "max": 50,
+          "min": -5,
+          "max": 5,
           "varsayilan": [
             0.1,
             0.02,
@@ -75,8 +75,8 @@
         },
         "ruzgar": {
           "tur": "vektor3",
-          "min": -50,
-          "max": 50,
+          "min": -5,
+          "max": 5,
           "varsayilan": [
             0.1,
             0.3,
@@ -96,8 +96,8 @@
         },
         "ruzgar": {
           "tur": "vektor3",
-          "min": -50,
-          "max": 50,
+          "min": -5,
+          "max": 5,
           "varsayilan": [
             1.0,
             0,
@@ -117,8 +117,8 @@
         },
         "ruzgar": {
           "tur": "vektor3",
-          "min": -50,
-          "max": 50,
+          "min": -5,
+          "max": 5,
           "varsayilan": [
             0.4,
             0,
@@ -138,8 +138,8 @@
         },
         "ruzgar": {
           "tur": "vektor3",
-          "min": -50,
-          "max": 50,
+          "min": -5,
+          "max": 5,
           "varsayilan": [
             2.0,
             0.1,
@@ -159,8 +159,8 @@
         },
         "ruzgar": {
           "tur": "vektor3",
-          "min": -50,
-          "max": 50,
+          "min": -5,
+          "max": 5,
           "varsayilan": [
             0.2,
             0,
@@ -180,8 +180,8 @@
         },
         "ruzgar": {
           "tur": "vektor3",
-          "min": -50,
-          "max": 50,
+          "min": -5,
+          "max": 5,
           "varsayilan": [
             0,
             0,
