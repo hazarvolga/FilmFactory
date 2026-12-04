@@ -21,6 +21,12 @@ def _bin_kur(kok: Path, ad: str) -> Path:
     return yol
 
 
+def _tarayici_kur(kok: Path) -> Path:
+    yol = kok / "remotion" / "node_modules" / ".remotion" / "chrome-headless-shell"
+    yol.mkdir(parents=True, exist_ok=True)
+    return yol
+
+
 def _film(tmp_path: Path, **kok_alanlari) -> Path:
     film = tmp_path / "film"
     (film / "03_previz").mkdir(parents=True)
@@ -79,7 +85,11 @@ def test_motor_hazir_remotion_cli_ve_lisans(monkeypatch, tmp_path):
     ok, neden = _kod_motor.motor_hazir("remotion")
     assert ok is False and "Remotion" in neden
     _bin_kur(tmp_path, "remotion")
-    assert _kod_motor.motor_hazir("remotion") == (True, "")      # film yoksa yalniz CLI denetlenir
+    ok, neden = _kod_motor.motor_hazir("remotion")
+    assert ok is False
+    assert neden == "Remotion tarayıcısı kurulu değil: motorlar/remotion içinde npx remotion browser ensure"
+    _tarayici_kur(tmp_path)
+    assert _kod_motor.motor_hazir("remotion") == (True, "")      # film yoksa yalniz CLI ve tarayici denetlenir
 
     film = _film(tmp_path)
     ok, neden = _kod_motor.motor_hazir("remotion", film)
@@ -194,6 +204,18 @@ def test_doctor_satirlari_opsiyonel(monkeypatch, tmp_path):
     assert adlar["Remotion CLI"]["ok"] is False
 
 
+def test_doctor_remotion_tarayici_yoksa_indirme_uyarisi(monkeypatch, tmp_path):
+    monkeypatch.setattr(_kod_motor, "MOTOR_KOK", tmp_path)
+    _bin_kur(tmp_path, "remotion")
+    satir = {s["ad"]: s for s in _kod_motor.doctor_satirlari()}["Remotion CLI"]
+    assert satir["ok"] is False
+    assert "ilk render'da internetten tarayıcı indirir" in satir["detay"]
+    assert "npx remotion browser ensure" in satir["detay"]
+    _tarayici_kur(tmp_path)
+    satir = {s["ad"]: s for s in _kod_motor.doctor_satirlari()}["Remotion CLI"]
+    assert satir["ok"] is True and "internetten" not in satir["detay"]
+
+
 def test_ajan_ve_pilot_remotion_lisansini_yazmaz():
     """Remotion lisans beyani yalniz yonetmenin arayuzden isaretledigi alandir; hicbir betik onu True yazmaz."""
     yazma = re.compile(r"remotion_lisans_kabul['\"]\s*\]\s*=|['\"]remotion_lisans_kabul['\"]\s*:\s*True")
@@ -221,6 +243,7 @@ def motorlar_kurulu(monkeypatch, tmp_path):
     monkeypatch.setattr(_kod_motor, "MOTOR_KOK", kok)
     _bin_kur(kok, "hyperframes")
     _bin_kur(kok, "remotion")
+    _tarayici_kur(kok)
     cap = tmp_path / "capture.mjs"
     cap.write_text("// sahte", encoding="utf-8")
     monkeypatch.setenv("CINECODE_CAPTURE", str(cap))

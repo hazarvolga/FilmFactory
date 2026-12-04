@@ -22,12 +22,18 @@ REMOTION_SABLONLAR = ("baslik", "jenerik")
 REMOTION_KOMPOZISYON = {"baslik": "Baslik", "jenerik": "Jenerik"}
 HYPERFRAMES_SABLONLAR = ("pafta", "baslik", "veri", "jenerik")   # 3B sablonlar seek mesajini dinlemez
 REMOTION_LISANS_NEDENI = "Remotion lisansını yönetmen kabul etmeli (4+ çalışanlı şirketler için ücretli)"
+REMOTION_TARAYICI_NEDENI = "Remotion tarayıcısı kurulu değil: motorlar/remotion içinde npx remotion browser ensure"
 HEDEF_CRF = "17"                                                 # cinecode capture.mjs ile ayni kalite
 
 
 def cli_yolu(ad: str) -> Path:
     """Motorun yerel CLI ikilisi: motorlar/<ad>/node_modules/.bin/<ad>."""
     return MOTOR_KOK / ad / "node_modules" / ".bin" / ad
+
+
+def remotion_tarayici_yolu() -> Path:
+    """Remotion'un yerel Chrome Headless Shell klasoru; yoksa ilk render internetten tarayici indirir."""
+    return MOTOR_KOK / "remotion" / "node_modules" / ".remotion" / "chrome-headless-shell"
 
 
 def _gecerli(deger: Any, kaynak: str) -> str | None:
@@ -79,6 +85,8 @@ def motor_hazir(ad: str, film: Path | str | None = None) -> tuple[bool, str]:
     if ad == "remotion":
         if not cli_yolu(ad).is_file():
             return False, "Remotion kurulu değil (motorlar/remotion içinde npm install)."
+        if not remotion_tarayici_yolu().exists():
+            return False, REMOTION_TARAYICI_NEDENI
         if film is not None and not _remotion_lisans_kabul(film):
             return False, REMOTION_LISANS_NEDENI
         return True, ""
@@ -213,8 +221,10 @@ def doctor_satirlari() -> list[dict[str, Any]]:
     ):
         yol = cli_yolu(ad)
         var = yol.is_file()
-        satirlar.append({
-            "seviye": "OPSIYONEL", "ad": etiket, "ok": var,
-            "detay": str(yol) if var else f"yok (cd {MOTOR_KOK / ad} && npm install)", "ne_icin": ne,
-        })
+        detay = str(yol) if var else f"yok (cd {MOTOR_KOK / ad} && npm install)"
+        if var and ad == "remotion" and not remotion_tarayici_yolu().exists():
+            var = False
+            detay = (f"{yol}; Chrome Headless Shell yok: ilk render'da internetten tarayıcı indirir "
+                     f"(cd {MOTOR_KOK / ad} && npx remotion browser ensure)")
+        satirlar.append({"seviye": "OPSIYONEL", "ad": etiket, "ok": var, "detay": detay, "ne_icin": ne})
     return satirlar

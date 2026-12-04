@@ -81,6 +81,7 @@ def test_kod_motorlari_remotion_lisans_nedeni(yedekle, monkeypatch, tmp_path):
     yol = tmp_path / "remotion" / "node_modules" / ".bin" / "remotion"
     yol.parent.mkdir(parents=True)
     yol.write_text("", encoding="utf-8")
+    (tmp_path / "remotion" / "node_modules" / ".remotion" / "chrome-headless-shell").mkdir(parents=True)
     monkeypatch.setattr(_kod_motor, "MOTOR_KOK", tmp_path)
     _brief_put(remotion_lisans_kabul=False)
     remotion = client.get(f"{BASE}/kod/motorlar").json()["motorlar"][2]
