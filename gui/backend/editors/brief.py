@@ -169,9 +169,7 @@ def _apply_reference_updates(film_dir: Path, continuity: dict[str, Any], updates
             raise HTTPException(status_code=422, detail="Aday görsel bu karta ait değil.")
         if "__sayfa__" in candidate.name:   # karakter sayfasi: kimlik eslesmeli, 10 panel klasor icinde (Faz C)
             try:
-                if group != "characters":
-                    raise ValueError("karakter sayfası yalnız karakter referansı olabilir")
-                _karakter_sayfa.sayfa_dogrula(film_dir, candidate, card)
+                _karakter_sayfa.kilit_denetle(film_dir, group, card, candidate)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=f"Karakter sayfası geçersiz: {exc}") from exc
         entry = _ortak.sureklilik_sozluk(entries[card])

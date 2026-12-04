@@ -24,6 +24,7 @@ FILM = ROOT / SLUG
 KOK = FILM / "01_bible" / "referans" / "karakter"
 _app = FastAPI()
 _app.include_router(cs.router, prefix="/api")
+_app.include_router(cast_route.router, prefix="/api")
 client = TestClient(_app)
 BASE = f"/api/projects/{SLUG}/cast/characters/ayse"
 PLAN = {"dry_run": True, "sayfa": "ayse__sayfa__s42", "yol": "flux", "yol_neden": "FLUX yolu secildi",
@@ -111,8 +112,8 @@ def test_sheet_dry_run_belirtec_verir_is_baslatmaz(sahte):
     assert veri["dry_run"] is True and veri["confirm_token"] and veri["plan"]["sayfa"] == "ayse__sayfa__s42"
     assert veri["estimated_minutes"] == 10 and veri["ram_preflight"] == {"available_gb": 30}
     argv = _argv(sahte.capture)
-    assert argv[0] == "sayfa" and argv[2:] == ["--ad", "ayse", "--yol", "flux", "--seed", "42", "--prop",
-                                               "a brass compass", "--flux", "--dry-run", "--json"]
+    assert argv[0] == "sayfa" and argv[2:] == ["--ad", "ayse", "--yol", "flux", "--seed", "42",
+                                               "--prop=a brass compass", "--flux", "--dry-run", "--json"]
     sahte.start.assert_not_called()
 
 
@@ -173,6 +174,13 @@ def test_belirtec_yalniz_is_baslayinca_harcanir(sahte):
     ("sheet/panel", {"sayfa": "ayse__sayfa__s42", "panel": "eller", "not_tr": "x", "bolge": [-1, 2, 3, 4]}),
     ("sheet/panel", {"sayfa": "ayse__sayfa__s42", "panel": "eller", "not_tr": "x", "bolge": [1, 2, 0, 4]}),
     ("sheet/panel", {"sayfa": "ayse__sayfa__s42", "panel": "eller", "not_tr": "x", "temel": "arka"}),
+    ("sheet/panel", {"sayfa": "ayse__sayfa__s42", "panel": "eller", "not_tr": "x", "bolge": [1, 2, 3, 4], "temel": "on"}),
+    ("sheet/panel", {"sayfa": "ayse__sayfa__s42", "panel": "eller", "not_tr": "x", "bolge": [800, 0, 100, 100]}),
+    ("sheet/panel", {"sayfa": "ayse__sayfa__s42", "panel": "arka", "not_tr": "x", "bolge": [0, 1300, 10, 200]}),
+    ("sheet/panel", {"sayfa": "ayse__sayfa__s42", "panel": "eller", "not_tr": "x", "bolge": ["5", 2, 3, 4]}),
+    ("sheet/panel", {"sayfa": "ayse__sayfa__s42", "panel": "eller", "not_tr": "x", "bolge": [5.0, 2, 3, 4]}),
+    ("sheet/panel", {"sayfa": "ayse__sayfa__s42", "panel": "eller", "not_tr": "x", "bolge": [True, 2, 3, 4]}),
+    ("sheet", {"dry_run": "true"}), ("sheet", {"dry_run": 1}),
 ])
 def test_bilinmeyen_anahtar_422(sahte, url, govde):
     _sayfa()
@@ -199,7 +207,7 @@ def test_panel_bolge_argv(sahte):
                         "talimat": "EN(eldiven parmaksiz olsun)"}
     argv = _argv(sahte.start)
     assert argv[0] == "sayfa-panel" and argv[2:] == [
-        "--ad", "ayse", "--sayfa", "ayse__sayfa__s42", "--panel", "eller", "--talimat", "EN(eldiven parmaksiz olsun)",
+        "--ad", "ayse", "--sayfa", "ayse__sayfa__s42", "--panel", "eller", "--talimat=EN(eldiven parmaksiz olsun)",
         "--temel", "panel", "--bolge", "10,20,300,400", "--flux", "--json"]
     assert sahte.start.call_args.kwargs["is_gpu"] is True
     client.post(f"{BASE}/sheet/panel", json={"sayfa": "ayse__sayfa__s42", "panel": "goz", "not_tr": "x", "temel": "on"})
@@ -225,3 +233,45 @@ def test_taslak_secim_bozuk_sayfa_422(sahte):
         {"group": "characters", "card": "ayse", "path": "01_bible/referans/karakter/ayse__sayfa__s42.png"}])
     assert cont["characters"]["ayse"] == {"description": "a woman", "ref": "01_bible/referans/karakter/ayse__sayfa__s42.png",
                                           "kaynak": "yonetmen"}
+
+
+def test_bolge_ust_siniri_panel_boyutunda(sahte):
+    _sayfa()
+    r = client.post(f"{BASE}/sheet/panel", json={"sayfa": "ayse__sayfa__s42", "panel": "arka", "not_tr": "x",
+                                                 "bolge": [0, 0, 704, 1408]})
+    assert r.status_code == 200, r.text
+
+
+def test_prop_tire_ile_baslasa_da_argv_tek_deger(sahte):
+    r = client.post(f"{BASE}/sheet", json={"prop": "--onay", "dry_run": True})
+    assert r.status_code == 200 and "--prop=--onay" in _argv(sahte.capture)
+
+
+def test_kilit_bozuk_sayfa_422(sahte):
+    """I1: bozuk sayfa kilidi CLI'a gitmeden 422 (taslak secim yoluyla ayni desen)."""
+    bozuk = _sayfa()
+    (bozuk / "goz.png").unlink()
+    r = client.post(f"{BASE}/lock", json={"dosya": "01_bible/referans/karakter/ayse__sayfa__s42.png"})
+    assert r.status_code == 422 and "Karakter sayfası geçersiz" in r.json()["detail"]
+    sahte.capture.assert_not_called()
+    (bozuk / "goz.png").write_bytes(b"p")
+    assert client.post(f"{BASE}/lock", json={"dosya": "01_bible/referans/karakter/ayse__sayfa__s42.png"}).status_code == 200
+    assert _argv(sahte.capture)[0] == "onayla"
+
+
+def test_revize_sayfada_422(sahte):
+    """I2: kadro revize ucu birlesik sayfayi edit'e gondermez (panel duzeltme sayfa/panel ucundan)."""
+    _sayfa()
+    r = client.post(f"{BASE}/revise", json={"dosya": "01_bible/referans/karakter/ayse__sayfa__s42.png",
+                                            "not_tr": "kirmizi olsun", "async_job": True})
+    assert r.status_code == 422 and "Paneli düzelt" in r.json()["detail"]
+    sahte.start.assert_not_called()
+
+
+def test_aday_listesi_sayfa_kopyalarini_dislar(sahte):
+    """M1: yedek kirpma (`<sayfa>__tek.png`) ust klasorde kalsa bile kilitlenemez aday olarak listelenmez."""
+    _sayfa()
+    (KOK / "ayse__sayfa__s42__tek.png").write_bytes(b"k")
+    (KOK / "ayse__sayfa__s42__yuz.png").write_bytes(b"k")
+    adlar = [c["name"] for c in cast_route._candidates(FILM, "karakter", "ayse")]
+    assert adlar == ["ayse__sayfa__s42.png"]

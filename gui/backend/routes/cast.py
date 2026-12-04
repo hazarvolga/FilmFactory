@@ -34,6 +34,7 @@ from ..readers import read_continuity, read_object_glb_info
 from ..runner import runner
 
 import _karakter  # skill module  # isort: skip
+import _karakter_sayfa  # skill module  # isort: skip
 import _kart_oner  # skill module  # isort: skip
 import _ortak  # skill module  # isort: skip
 import _yapi  # skill module (on sys.path via brief_draft)  # isort: skip
@@ -126,13 +127,15 @@ def _yan_bilgi(p: Path) -> dict[str, Any]:
 
 def _candidates(film: Path, folder: str, ad: str) -> list[dict[str, Any]]:
     kl = film / "01_bible" / "referans" / folder
-    files = sorted((p for p in kl.glob(f"{ad}__*") if p.suffix.lower() in IMG_SUFFIX and "__3d_kaynak" not in p.name),
+    files = sorted((p for p in kl.glob(f"{ad}__*") if p.suffix.lower() in IMG_SUFFIX and "__3d_kaynak" not in p.name
+                    and not _SAYFA_KOPYA.search(p.name)),
                    key=lambda p: p.stat().st_mtime, reverse=True) if kl.exists() else []
     return [{"rel_path": str(p.relative_to(film)), "name": p.name, "kind": _kind(p.name),
              "revize": _kind(p.name) in ("revize", "turetilmis"), **_yan_bilgi(p)} for p in files]
 
 
 IMG_SUFFIX = {".png", ".jpg", ".jpeg", ".webp"}
+_SAYFA_KOPYA = re.compile(r"__sayfa__.*__(?:tek|yuz)\.png$")   # keyframe icin panel kopyasi/yedek kirpma: aday degil
 
 
 def _kind(name: str) -> str:
@@ -347,6 +350,8 @@ async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> 
 async def post_revise(slug: str, group: str, ad: str, body: ReviseRequest) -> dict[str, Any]:
     film, sub, folder = _check(slug, group, ad)
     kaynak = _inside(film, folder, ad, body.dosya)
+    if "__sayfa__" in kaynak.name:   # birlesik sayfa butun halde edit'e gitmez (Faz C, routes/cast_sheet.py)
+        raise HTTPException(status_code=422, detail="Karakter sayfası panelleri 'Paneli düzelt' ile düzeltilir.")
     context = str(_entry(slug, group, ad).get("description") or "")
 
     if body.async_job:
@@ -390,6 +395,10 @@ async def post_revise(slug: str, group: str, ad: str, body: ReviseRequest) -> di
 async def post_lock(slug: str, group: str, ad: str, body: LockRequest) -> dict[str, Any]:
     film, _, folder = _check(slug, group, ad)
     kaynak = _inside(film, folder, ad, body.dosya)
+    try:
+        _karakter_sayfa.kilit_denetle(film, group, ad, kaynak)   # bozuk sayfa kullanici hatasidir (422), CLI'a gitmez
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Karakter sayfası geçersiz: {exc}") from exc
     code, out, err = await runner.run_capture("gorsel", ["onayla", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak)],
                                               timeout=60.0)
     if code != 0:

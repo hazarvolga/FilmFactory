@@ -19,7 +19,15 @@ from typing import Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 from ..approvals import skill_error
 from ..cast_ai import translate, unload_model
@@ -53,7 +61,7 @@ class _Siki(BaseModel):
 class SheetRequest(_Siki):
     yol: Literal["otomatik", "flux", "3b"] = "otomatik"
     prop: str = Field(default="", max_length=PROP_MAX)
-    dry_run: bool = False
+    dry_run: StrictBool = False
     confirm_token: str | None = Field(default=None, max_length=64)
 
     @field_validator("prop")
@@ -66,7 +74,7 @@ class PanelRequest(_Siki):
     sayfa: str = Field(max_length=64)
     panel: Panel
     not_tr: str = Field(max_length=NOT_MAX)
-    bolge: list[int] | None = Field(default=None, min_length=4, max_length=4)
+    bolge: list[StrictInt] | None = Field(default=None, min_length=4, max_length=4)
     temel: Literal["panel", "on"] = "panel"
 
     @field_validator("not_tr")
@@ -82,6 +90,18 @@ class PanelRequest(_Siki):
         if v is not None and (min(v[:2]) < 0 or min(v[2:]) < 1):
             raise ValueError("bolge [x, y, w, h]: x, y >= 0; w, h >= 1")
         return v
+
+    @model_validator(mode="after")
+    def _bolge_panelde(self) -> PanelRequest:
+        if self.bolge is None:
+            return self
+        if self.temel == "on":
+            raise ValueError("bölge ile temel=on birlikte verilemez: bölgesel düzeltme panelin kendisinde yapılır")
+        w, h = ks.BOYUT["tam" if self.panel in ks.UST else "detay"]
+        x, y, bw, bh = self.bolge
+        if x + bw > w or y + bh > h:
+            raise ValueError(f"bölge panel dışına taşıyor (panel {w}x{h})")
+        return self
 
 
 def _film(slug: str, ad: str) -> Path:
@@ -171,7 +191,7 @@ async def post_sheet(slug: str, ad: str, body: SheetRequest) -> dict[str, Any]:
     _tarif(film, ad)
     seed = ks.sonraki_tohum(ks.sayfa_kok(film), ad)
     argv = ["sayfa", film_arg(slug), "--ad", ad, "--yol", body.yol, "--seed", str(seed),
-            *(["--prop", body.prop] if body.prop else []), "--flux"]
+            *([f"--prop={body.prop}"] if body.prop else []), "--flux"]   # --x=deger: '-' ile baslayan deger secenek sanilmaz
     if body.dry_run:
         code, out, err = await runner.run_capture("gorsel", [*argv, "--dry-run", "--json"], timeout=PLAN_ZAMAN_ASIMI_S)
         plan = _son_json(out) if code == 0 else None
@@ -213,7 +233,7 @@ async def post_sheet_panel(slug: str, ad: str, body: PanelRequest) -> dict[str, 
         finally:
             await asyncio.to_thread(unload_model)
     argv = ["sayfa-panel", film_arg(slug), "--ad", ad, "--sayfa", body.sayfa, "--panel", body.panel,
-            "--talimat", talimat, "--temel", body.temel,
+            f"--talimat={talimat}", "--temel", body.temel,
             *(["--bolge", ",".join(str(v) for v in body.bolge)] if body.bolge else []), "--flux", "--json"]
 
     async def _on_finish(_code: int) -> None:
