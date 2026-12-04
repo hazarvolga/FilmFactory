@@ -156,3 +156,13 @@ Salt-okunur 3 eksenli denetimde (Ajan/Pilot 12 katman, Çekirdek Medya Boru Hatt
   3. **Production Audit & v3 Yol Haritası:** Sistem **54/100 (Riskli)** puanlandı (5 blocker, 8 high-value fix); 5 fazlı mimari yol haritası `docs/superpowers/plans/2026-11-30-sinema-studyo-v3-yol-haritasi.md` dosyasına yazıldı ve `HANDOFF.md` (`0000af`) güncellendi.
 * **Doğrulanmış Sonuç:** Backend `318/318`, Frontend `42/42`, Skill + MCP `~1.111/1.111` test yeşil; yol haritası ve devir dokümanları güncel.
 * **Sonraki Adım:** v3 yol haritasında **Faz 1 (P0)** (Look DNA `look_dna.json` + Observable Lighting Translator + `/api/health` gerçek kontrolü + CI/`ruff`) uygulaması, ardından **Faz 2** Two-Pass Senaryo -> Süreklilik omurgası.
+
+---
+
+## Faz A Renk Paketi, Bölüm 1 (Tamamlandı): Renk Katmanı Skill ve Arka Uç (04.12.2026)
+
+* **Sebep:** Politika (AGENTS.md §3) "kaynak temiz, renk ayrı katmanda, varsayılan iç renkli master, DaVinci seçmeli" diyordu ama kodda grade.json yazıcısı, master bağlantısı ve teslim seçimi yoktu; belgeler hâlâ "renk yalnız DaVinci'de" diyordu.
+* **Kök Neden:** `color.py grade` önizlemesi kurgu/master hattına bağlanmamıştı; `extra` ham ffmpeg metniydi; LUT yolu denetlenmiyordu.
+* **Yapılanlar:** `_renk.py` (doğrulama, katman çözümü, güç gömülü LUT, Look DNA başlangıcı); `color.py baslangic|ayarla|teslim|davinci-paket`, `match --film/--plan/--yaz`, `scopes --film`; `kurgu_cikar.py --renk` (klip başına LUT, `_RENK`); pilot Durak 3 renk adımları; `/api/projects/{slug}/renk*` rotaları ve `master/conform` `renk` seçimi.
+* **Doğrulanmış Sonuç:** Skill ve arka uç testleri yeşil (bilinen tek hata `test_onyuz_sozlesmesi`); gerçek GPU işi koşturulmadı, ffmpeg yalnız sentetik kliplerle.
+* **Sonraki Adım:** Faz A bölüm 2: SPA Renk ekranı (`components/color-grade.tsx`, `color-scopes.tsx`), proxy kuralları ve conform penceresinde renk seçimi.

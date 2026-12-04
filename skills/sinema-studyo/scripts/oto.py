@@ -43,6 +43,7 @@ import _omurga_kapi  # noqa: E402  (A3: pilotun giris/cikis kapilari)
 import _dogrulayici  # noqa: E402  (A6: look adimi look_belirli ile denetlenir)
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
+import _renk  # noqa: E402  (Faz A: renk katmani teslim adimlari)
 import _tarif  # noqa: E402
 import _uretim_durum  # noqa: E402  (KILIT 1 gecmisi: Studio ile ayni okuyucu)
 from _ses_zaman import belirgin_tepe, ses_yeniden_yerlestir  # noqa: E402
@@ -2131,11 +2132,50 @@ def _durak3_plan(film, boyut, codec="hevc10"):
                   "--upscale-eksik", "--loudnorm", "--codec", codec, "--cikti", str(hedef)]
     if _overlay_var(film):
         kurgu_args.append("--katman-bindir")
+    renk_on, renk_son, teslim_dosyasi = _durak3_renk_adimlari(film, kurgu_args, hedef)
     return [
+        *renk_on,
         ("master", "kurgu", kurgu_args),
-        ("qc", "bitir", ["qc", str(hedef), "--target-lufs", "-14"]),
+        *renk_son,
+        ("qc", "bitir", ["qc", str(teslim_dosyasi), "--target-lufs", "-14"]),
         ("lisans", "lisans", [str(film)]),
     ], src, hedef
+
+
+def _durak3_renk_onkontrol(film):
+    """Master (GPU) baslamadan once renk katmani teslime uygun mu? Sorun varsa Turkce mesaj, yoksa None.
+    Yonetmen teslimi acikca secmisse (ic ya da davinci) LUT sarttir; bozuk grade.json her zaman durdurur."""
+    try:
+        grade, _ = _renk.oku(Path(film))
+    except _renk.RenkHatasi as e:
+        return (f"07_renk/grade.json okunamadı: {e}. Renk ekranından düzeltin ya da grade.json.bak dosyasını geri "
+                "yükleyin; temiz master başlatılmadı.")
+    teslim = (grade or {}).get("teslim")
+    if teslim and not _renk.lut_var(grade):
+        ad = "İç renkli master" if teslim == "ic" else "DaVinci paketi"
+        return (f"{ad} için LUT gerekli: renk katmanında hiç LUT yok. Renk ekranında LUT seçin ya da "
+                "'Look DNA'dan başlat' kullanın; temiz master başlatılmadı.")
+    return None
+
+
+def _durak3_renk_adimlari(film, kurgu_args, hedef):
+    """Renk katmani (AGENTS.md 3): temiz master her zaman uretilir. grade.json yoksa Look DNA'dan baslangic yazilir;
+    teslim 'ic' ise temiz master'dan sonra ic renkli master (_RENK), 'davinci' ise LUT paketi. QC teslim dosyasinda."""
+    yol = film / _renk.GRADE_REL
+    try:
+        grade, _ = _renk.oku(film)
+    except _renk.RenkHatasi:
+        grade = {"teslim": "ic"}       # bozuk dosya: kurgu --renk acik hatayla bildirir, sessiz temiz teslim yok
+    renk_on = [] if yol.is_file() else [("renk_baslangic", "renk", ["baslangic", str(film), "--yaz"])]
+    teslim = _renk.teslim_coz(grade)
+    if teslim == "davinci":
+        return renk_on, [("davinci_paket", "renk", ["davinci-paket", str(film)])], hedef
+    if grade is None or _renk.lut_var(grade) or (grade or {}).get("teslim") == "ic":
+        renkli = hedef.with_name(hedef.name.replace("_LOOK0", "_RENK"))
+        args = list(kurgu_args)
+        args[args.index("--cikti") + 1] = str(renkli)
+        return renk_on, [("renk_master", "kurgu", [*args, "--renk"])], renkli
+    return renk_on, [], hedef
 
 
 def _referans_kapisi(film, calistirilan, aktif=None):
@@ -2613,6 +2653,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         plan, _, _ = _durak3_plan(film, boyut)
         rapor["calistirilan"] = [{"adim": a_id, "komut": [k, *args], "durum": "planlandi"} for a_id, k, args in plan]
         rapor["ozet"] = f"Durak 3 dry-run ({boyut}, -14 LUFS): {len(plan)} komut planlandi."
+        renk_sorunu = _durak3_renk_onkontrol(film)
+        if renk_sorunu:
+            rapor["ozet"] += f" Durur: {renk_sorunu}"
         return 0, rapor
 
     oto = _oto_oku(film)
@@ -2757,6 +2800,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         plan3, src, hedef = _durak3_plan(film, boyut)
         if not src:
             return 1, _hata_kaydet(film, "master", "05_kurgu/edit.json veya rough/*.mp4 bulunamadi; once Durak 2 (Kurgu) tamamlanmali.", calistirilan, uyarilar)
+        renk_sorunu = _durak3_renk_onkontrol(film)
+        if renk_sorunu:
+            return 1, _hata_kaydet(film, "renk", renk_sorunu, calistirilan, uyarilar)
         hedef.parent.mkdir(parents=True, exist_ok=True)
         for adim_id, komut, args in plan3:
             durdu = _durdur_kontrol(film, calistirilan)

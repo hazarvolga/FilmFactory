@@ -28,7 +28,7 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 1. **Önce plan, sonra işlem.** Brief sohbette onaylanır; `baslat` onaydan sonra çalışır. GPU harcayan
    her adımdan (çekim, 4K, müzik, TTS) önce `--dry-run` ve süre tahmini göster, onay al.
 2. **Dil:** Açıklamalar kullanıcının dilinde (varsayılan Türkçe). Video, görsel ve müzik promptları **İngilizce**.
-3. **GUI:** İnce kurgu ve renk DaVinci Resolve'da; sen FCPXML/EDL, `.cube`, kaba fragman ve an seçimlerini hazırlarsın. Terminal komutlarını kendin çalıştır.
+3. **GUI:** Renk stüdyo içinde ayrı katmanda verilir (`07_renk/grade.json`, Renk ekranı); varsayılan teslim iç renkli master'dır. İnce kurgu ve DaVinci teslimi seçmelidir: temiz master + aynı LUT'lar. Sen FCPXML/EDL, `.cube`, kaba fragman ve an seçimlerini hazırlarsın. Terminal komutlarını kendin çalıştır.
 4. **Anti-slop:** Senaryo, anlatım ve ekran metninde "adeta", "büyüleyici", uzun tire ve jenerik AI klişeleri yok.
    Müşterinin resmi sloganı izinsiz değiştirilmez.
 5. **Dürüstlük etiketleri:** Süre ve kalite iddiaları `[ölçüldü]`, `[denenmedi]`, `[tahmin]` ile ayrılır.
@@ -74,7 +74,7 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 | Kurgucu stilleri (Murch, Schoonmaker, Walker, Lee Smith, Sixel ...) | `dinamik fragman --stil <ad>` | `references/kurgucu-stilleri.md` |
 | Vuruş analizi, vuruşa kesme | `vurus analyze|plan|snap` | `references/formats.md` §3 |
 | Miks, stem, LUFS, ducking | `miks plan|stems|master|duck|sahne|measure` | `references/ses-tasarimi.md` §4, `references/ses-muhendisligi.md` |
-| Renk: LUT, skoplar, eşleme | `renk make|scopes|match|grade` | `references/kurgu-renk-teslim.md` §4, `references/renk-bilimi.md` |
+| Renk katmanı: LUT, skoplar, eşleme, iç renkli master, DaVinci paketi | `renk baslangic|ayarla|teslim|davinci-paket|make|scopes|match|grade`, `kurgu <film> --surum master --renk` | `references/kurgu-renk-teslim.md` §4, `references/renk-bilimi.md` |
 | Bitirme: jenerik, AI etiketi, altyazı, export, QC | `bitir ...` | `references/kurgu-renk-teslim.md` §5 |
 | Hukuk: lisans ve haklar | `lisans <film>` | `references/lisans.md` |
 | İnceleme turu: TC notları → iş listesi, Resolve marker | `inceleme not|ice-aktar|liste|kapat|isaretci` | `references/yapim-ofisi.md` §1 |
@@ -252,7 +252,7 @@ okuma). VO'yu yönetmen dinlemeden onaylama; gerekirse cümleyi kısalt, noktala
 - Storyboard tahtası onaylanmadan video çekimine başlama (kullanıcı açıkça "atla" demedikçe).
 - `continuity.json` kilidi olmadan çok planlı üretim; skor felsefesi ve ton kilidi olmadan cue üretimi.
 - Taslakta onaylanmamış çekimi kilit/4K'ya gönderme; onaylanmamış temadan cue üretme.
-- Grain veya stil grade'i 4K master'a gömme (`LOOK=0`; renk DaVinci'de, grain en son).
+- Grain veya stil grade'i kaynağa ya da temiz master'a gömme (`LOOK=0`). Renk yalnız `07_renk/grade.json` katmanında durur; iç renkli master ayrı dosyadır (`_RENK`), temiz master (`_LOOK0`) her zaman korunur.
 - Bölge kapısını atlama; lisans kabulünü veya ses klonlama iznini kullanıcı adına verme.
 - Take ve cue adaylarının üstüne yazma; kalite kapısı `RED` veren klibi paftaya bakmadan kabul/red etme.
 - `lisans` çalıştırmadan filmi "teslime hazır" sayma; dil sürümü ve sosyal kesim de ayrı birer teslimdir.

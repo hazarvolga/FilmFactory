@@ -82,7 +82,7 @@ def test_durak3_plan_varsayilan_hevc10_adi_degismez(tmp_path):
     import oto
     film = _film(tmp_path)
     plan, _, hedef = oto._durak3_plan(film, "1920x1080")
-    args = plan[0][2]
+    args = next(p for p in plan if p[0] == "master")[2]
     assert args[args.index("--codec") + 1] == "hevc10"
     assert hedef.name.endswith("_LOOK0.mp4") and "hevc10" not in hedef.name
     _, _, h264 = oto._durak3_plan(film, "1920x1080", "h264")

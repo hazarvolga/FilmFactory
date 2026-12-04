@@ -72,7 +72,7 @@ kilidinden kurar (1..56 kare, 24 fps; plan süresi uzunsa kare sayısı planınk
 - HDRI yalnız filmin yerel Poly Haven klasöründen seçilir (iç mekân/gece uyumlu). İndirilen her HDRI `rights.json`'a
   CC0 olarak yazılır; başka kaynaktan HDRI/doku eklenirse lisansını `rights.json`'a elle işle, yoksa kullanma.
 - Blender ışığı bir **yön ve kontrast referansıdır**: ana kaynağın tarafı, gölge yönü, pratik kaynakların yeri. Renk
-  yorumu verilmez: sahneler `view_transform=Standard`, `look=None` (`LOOK=0`) kaydedilir; renk DaVinci'de.
+  yorumu verilmez: sahneler `view_transform=Standard`, `look=None` (`LOOK=0`) kaydedilir; renk ayrı katmanda (`07_renk/grade.json`).
 - Işığı değiştirmek için önce `isik_profili`ni/`time_of_day`'i güncelle, sonra master'ı yeniden kur (onayla). Tek planlık
   ışık farkı o planın `.blend`'inde yapılır.
 
