@@ -1,10 +1,12 @@
 // ctx.parca ad alani: kutuphane fonksiyonlarini ctx'e baglar. Plan kamerasi host'taysa kamera yolu da buradan.
 import { isikKur } from '../isik/isik.js';
+import * as atmosfer from '../atmosfer/index.js';
 
 /** @param {object} ctx */
 export function parcaKur(ctx) {
   return {
     isik: Object.freeze({ kur: (tarif) => isikKur(ctx, tarif) }),
+    atmosfer: Object.freeze({ kur: (ad, ayar) => atmosfer.kur(ctx, ad, ayar) }),
   };
 }
 
