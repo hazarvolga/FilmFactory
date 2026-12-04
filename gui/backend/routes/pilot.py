@@ -22,6 +22,8 @@ from ..guards import (
 from ..runner import runner
 from ..telemetry import collect_telemetry
 
+import _pilot_kare  # skill module (on sys.path via approvals -> brief_draft)  # isort: skip
+
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["pilot"])
 
@@ -29,6 +31,8 @@ OlayAdi = Literal["basla", "duraklat", "devam", "durdur", "geri_sar", "karar_ver
 YURUT_OLAYLARI = frozenset({"basla", "devam", "geri_sar", "karar_ver"})
 CEKIM_ADIMLARI = frozenset({"cekim", "take_qc", "dailies", "kurgu", "kesilemez_an", "muzik", "sfx", "miks"})
 GPU_ADIMLARI = CEKIM_ADIMLARI | frozenset({"master", "master_olcum", "lisans_raporu"})
+# Kontrol isteyen kare `kabul` olmadan yeniden secildi (skill cikis kodu): 409, metin onay penceresinde gosterilir.
+KABUL_GEREKLI_KODU = _pilot_kare.KABUL_GEREKLI_KODU
 
 
 class PilotOlayRequest(BaseModel):
@@ -129,6 +133,8 @@ async def post_pilot_olay(slug: str, body: PilotOlayRequest) -> dict[str, Any]:
 
     timeout = 300.0 if body.ad == "karar_ver" else 60.0
     code, out, err = await runner.run_capture("pilot", argv, timeout=timeout)
+    if code == KABUL_GEREKLI_KODU:
+        raise HTTPException(status_code=409, detail=skill_error(out, err))
     if code != 0:
         raise HTTPException(status_code=400 if code == 2 else 500, detail=skill_error(out, err))
     bekleme_nedeni = _olay_bekleme_nedeni(out) if body.ad == "basla" else None

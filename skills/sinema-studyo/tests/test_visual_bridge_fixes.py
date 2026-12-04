@@ -276,10 +276,10 @@ def test_h8_goru_json_detects_webp_and_jpeg_mime(tmp_path):
 
     def gonder(govde):
         seen.append(govde["messages"][0]["content"][1]["image_url"]["url"])
-        return {"choices": [{"message": {"content": '{"kisi": 0}'}}]}
+        return {"choices": [{"message": {"content": '{"kisiler": []}'}}]}
 
-    ref.goru_json(webp, "q", ref.SAYIM_SEMA, "t", gonder=gonder)
-    ref.goru_json(jpg, "q", ref.SAYIM_SEMA, "t", gonder=gonder)
+    ref.goru_json(webp, "q", ref.KISI_SEMA, "t", gonder=gonder)
+    ref.goru_json(jpg, "q", ref.KISI_SEMA, "t", gonder=gonder)
     assert seen[0].startswith("data:image/webp;base64,")
     assert seen[1].startswith("data:image/jpeg;base64,")
 

@@ -321,7 +321,7 @@ def test_gorsel_vlm_unloaded_in_finally_and_onayla_defaults_yonetmen(tmp_path, m
     unloaded = []
     monkeypatch.setattr(mlx_medya, "model_sec", lambda rol, *_a, **_kw: "vision-model-test")
     monkeypatch.setattr(_yorumcu, "bosalt", lambda m=None: unloaded.append(m))
-    monkeypatch.setattr(_referans, "kisi_say", lambda _p: (_ for _ in ()).throw(OSError("vlm error")))
+    monkeypatch.setattr(_referans, "kisi_tespit", lambda _p: (_ for _ in ()).throw(OSError("vlm error")))
 
     with pytest.raises(SystemExit):
         gorsel.k_denetle(argparse.Namespace(goruntu=str(png), kisi=1, karakter_tur=False, kart=None, film=None, json=True))

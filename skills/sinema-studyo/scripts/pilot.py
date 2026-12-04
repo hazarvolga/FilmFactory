@@ -26,6 +26,7 @@ import oto  # noqa: E402
 
 H3_LISANS_HATA = "H3 lisansı kabul edilmedi"
 BELLEK_ENGELI = "Bellek yetmiyor"
+KABUL_GEREKLI_KODU = _pilot_uretici._pilot_kare.KABUL_GEREKLI_KODU
 
 
 # ---------------------------------------------------------------- yardimcilar
@@ -284,10 +285,10 @@ def _bekle_olayi(film, kayit, veri):
     return _bellek_bekle(film, kayit, kayit.get("adim"), neden.strip())
 
 
-def _kare_karari_bekle(film, kayit, adim, neden):
+def _kare_karari_bekle(film, kayit):
     """'Kontrol gerekli' kare sert kapidir ama hata degil: yonetmen kareyi kabul eder ya da degistirir
-    (kare secimi isareti kaldirir). Pilot keyframe kararinda durur, neden uyarilara yazilir."""
-    kayit = _uyari_ekle_tek(kayit, adim, neden)
+    (kare secimi isareti kaldirir). Pilot keyframe kararinda durur; neden uyarilara yazilmaz, karar kartinda
+    (karar_verisi: neden, ozet, planlar) durur. Pilot kareyi kendisi kabul etmez."""
     return _pilot_kayit.yaz(film, {**kayit, "durum": "karar_bekliyor", "adim": "keyframes", "karar": "keyframes",
                                    "is": None, "son_hata": None})
 
@@ -296,8 +297,8 @@ def _oto_karar_adimi(film, kayit, adim, ad_metin, runner):
     kayit = _pilot_kayit.yaz(film, {**kayit, "durum": "calisiyor", "adim": adim, "karar": None, "son_hata": None})
     try:
         ad, soz = _pilot_uretici.oto_karar(film, adim, runner)
-    except _pilot_uretici.KareKarariGerekli as e:
-        _kare_karari_bekle(film, kayit, adim, e.neden)
+    except _pilot_uretici.KareKarariGerekli:
+        _kare_karari_bekle(film, kayit)
         return None
     except (RuntimeError, ValueError, KeyError) as e:
         _hata_yaz(film, kayit, adim, str(e))
@@ -378,7 +379,7 @@ def yurut(film, calistir=None, en_fazla=200):
         if tur == "hata":
             kontrol = _pilot_uretici._kapi.keyframe_sorunu_kademeli(film)[0] if eylem["adim"] == "goz_denetimi" else ""
             if kontrol:
-                _kare_karari_bekle(film, kayit, eylem["adim"], kontrol)
+                _kare_karari_bekle(film, kayit)
                 return durum(film)
             _hata_yaz(film, kayit, eylem["adim"], eylem["neden"] or "Adım kaldı.")
             return durum(film)
@@ -474,6 +475,8 @@ def main(argv=None):
             _ortak.hata("--veri JSON nesnesi olmali", 2)
         try:
             sonuc = olay_isle(film, a.ad, veri)
+        except _pilot_uretici._pilot_kare.KabulGerekli as e:
+            _ortak.hata(str(e), KABUL_GEREKLI_KODU)
         except (ValueError, KeyError, RuntimeError) as e:
             _ortak.hata(str(e), 2)
         _yazdir(sonuc, a.as_json)

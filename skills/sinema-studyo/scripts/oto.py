@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _gecis  # noqa: E402
 import _girdi_turu  # noqa: E402
+import _kapi  # noqa: E402
 import _karakter  # noqa: E402
 import _kurtarma  # noqa: E402
 import _pickup  # noqa: E402
@@ -1122,46 +1123,75 @@ def beklenen_insan(cont, shot):
     return sum(1 for c in shot.get("characters") or [] if _karakter.karakter_turu(karakterler.get(c)) == "insan")
 
 
+def kisi_durumu(kesin, belirsiz, beklenen, kesik=False):
+    """'gecti' | 'belirsiz' | 'uyusmuyor'. Belirsiz: beklenen sayi kesin ile kesin+belirsiz arasinda (emin olunmayan
+    figurler farki kapatabilir); kapi yine kontrol gerekli der, yalniz ek seed denenmez. Kesik yanitta (kalabalik kare,
+    sayim yarim) kesin sayi alt sinirdir: beklenenden fazlaysa uyusmazlik kesin, degilse belirsiz."""
+    if kesik:
+        return "uyusmuyor" if kesin > beklenen else "belirsiz"
+    if kesin == beklenen and belirsiz == 0:
+        return "gecti"
+    if kesin <= beklenen <= kesin + belirsiz:
+        return "belirsiz"
+    return "uyusmuyor"
+
+
 def _kisi_denetle(kare, beklenen, runner_fn, calistirilan):
-    """Kisi sayisi; sayilamazsa None (model kapali vb.): kapi uygulanmaz."""
+    """(kesin, belirsiz, kesik); sayilamazsa None (model kapali vb.). Eski cikti (belirsiz alani yok) belirsiz=0 sayilir."""
     rc, out, _ = _calistir_kaydet(runner_fn, calistirilan, "keyframes", "gorsel",
                                   ["denetle", kare, "--kisi", str(beklenen), "--json"])
     try:
-        return int(json.loads(out)["kisi"]) if rc == 0 else None
-    except (ValueError, KeyError, TypeError):
+        veri = json.loads(out) if rc == 0 else None
+        if veri is None:
+            return None
+        return int(veri["kisi"]), int(veri.get("belirsiz") or 0), bool(veri.get("kesik"))
+    except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
+def _kisi_kapisi(shot_id, sayim, beklenen):
+    """Tek karenin kisi sonucu: (agirlik, mesaj | None, kisi_izi, seed_kes)."""
+    if sayim is None:
+        iz = {"durum": "vlm_yok", "bulunan": None, "belirsiz": None, "beklenen": beklenen}
+        return 1, f"{shot_id}: Görü modeli yanıt vermedi; manuel kontrol gerekli.", iz, True
+    kesin, belirsiz, kesik = (*sayim, False)[:3]
+    durum = kisi_durumu(kesin, belirsiz, beklenen, kesik)
+    if durum == "gecti":
+        return 0, None, {}, False
+    iz = {"durum": durum, "bulunan": kesin, "belirsiz": belirsiz, "beklenen": beklenen, **({"kesik": True} if kesik else {})}
+    if durum == "belirsiz" and kesik:
+        return 1, (f"{shot_id}: kişi sayımı belirsiz (kare kalabalık, sayım tamamlanamadı; en az {kesin} net kişi, "
+                   f"beklenen {beklenen}); kontrol gerekli."), iz, True
+    if durum == "belirsiz":
+        return 1, (f"{shot_id}: kişi sayımı belirsiz ({belirsiz} net olmayan figür, beklenen {beklenen}); "
+                   "kontrol gerekli."), iz, True
+    return abs(kesin - beklenen), (f"{shot_id}: keyframe'de {'en az ' if kesik else ''}{kesin} kisi var, beklenen "
+                                   f"{beklenen}; kontrol gerekli (Storyboard'da yeniden uretin ya da bolgesel duzeltin)."), iz, False
+
+
 def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):
-    """(kare, kontrol_gerekli, nesne_denetimi). Kapilar: plandaki karakter sayisi (kisi) ve gerceklik kritik nesnenin
-    yapi karti. Tutmazsa en fazla iki seed denenir; yine tutmazsa en az sorunlu kare secilir ve kontrol gerekli isaretlenir."""
+    """(kare, kontrol_gerekli, nesne_denetimi, kisi_izi). Kapilar: plandaki karakter sayisi (kisi) ve gerceklik kritik
+    nesnenin yapi karti. Tutmazsa en fazla iki seed denenir (kisi sayimi belirsizse ya da model yanitsizsa denenmez);
+    yine tutmazsa en az sorunlu kare secilir ve kontrol gerekli isaretlenir."""
     def calis(adim, komut, args):
         return _calistir_kaydet(runner_fn, calistirilan, adim, komut, args)
 
     beklenen = beklenen_insan(_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}, shot)
     nesneler = _oto_kritik.denetlenecek_nesneler(film, shot)
-    adaylar = []   # (agirlik, mesajlar, kare, denetim)
+    adaylar = []   # (agirlik, mesajlar, kare, denetim, kisi_izi)
     for seed in _plan_seedleri(film, shot["id"]):
         kare, cikti = _kare_uret_kaydet(film, shot["id"], seed, runner_fn, calistirilan)
         if not kare:
             if not adaylar:
                 uyarilar.append(f"{shot['id']}: keyframe uretilemedi ({cikti.strip()[-120:]})")
             break
-        agirlik, mesajlar, denetim = 0, [], {}
-        vlm_yanitsiz = False
-        kisi = _kisi_denetle(kare, beklenen, runner_fn, calistirilan)
-        if kisi is None:
-            vlm_yanitsiz = True
-            agirlik += 1
-            mesajlar.append(f"{shot['id']}: Görü modeli yanıt vermedi; manuel kontrol gerekli.")
-        elif kisi != beklenen:
-            agirlik += abs(kisi - beklenen)
-            mesajlar.append(f"{shot['id']}: keyframe'de {kisi} kisi var, beklenen {beklenen}; kontrol gerekli "
-                            "(Storyboard'da yeniden uretin ya da bolgesel duzeltin).")
+        agirlik, mesaj, kisi_izi, seed_kes = _kisi_kapisi(shot["id"], _kisi_denetle(kare, beklenen, runner_fn, calistirilan),
+                                                          beklenen)
+        mesajlar, denetim = ([mesaj] if mesaj else []), {}
         for nid in nesneler:
             gecti, sonuc = _oto_kritik.nesne_denetle(film, kare, nid, calis)
             if gecti is None:
-                vlm_yanitsiz = True
+                seed_kes = True
                 agirlik += 1
                 mesajlar.append(f"{shot['id']}: {nid} için görü modeli yanıt vermedi; manuel kontrol gerekli.")
                 continue
@@ -1172,15 +1202,15 @@ def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):
                 mesajlar.append(f"{shot['id']}: {nid} yapi kartina uymuyor ({', '.join(kotu) or 'uyum dusuk'}); kontrol gerekli "
                                 "(Storyboard'da yeniden uretin, referansi ya da yapi kartini gozden gecirin).")
         if not mesajlar:
-            return kare, False, denetim
-        adaylar.append((agirlik, mesajlar, kare, denetim))
-        if vlm_yanitsiz:
+            return kare, False, denetim, {}
+        adaylar.append((agirlik, mesajlar, kare, denetim, kisi_izi))
+        if seed_kes:
             break
     if not adaylar:
-        return None, False, {}
-    _, mesajlar, kare, denetim = min(adaylar, key=lambda x: x[0])
+        return None, False, {}, {}
+    _, mesajlar, kare, denetim, kisi_izi = min(adaylar, key=lambda x: x[0])
     uyarilar.extend(mesajlar)
-    return kare, True, denetim
+    return kare, True, denetim, kisi_izi
 
 
 def _bitis_karesi_gerekli(film, shot):
@@ -1220,24 +1250,25 @@ def _bitis_karesi_uret(film, shot, runner_fn, calistirilan, uyarilar, adim_id="k
 
 
 def _kare_bagla(film, shot_id, ek):
-    """Plana keyframe alanlarini yazar; onceki karenin denetim izleri (keyframe_kontrol/denetim) yeni kareye tasinmaz."""
+    """Plana keyframe alanlarini yazar; onceki karenin denetim izleri (_kapi.KARE_DENETIM_IZLERI) yeni kareye tasinmaz."""
     yol = Path(film) / "03_previz" / "shotlist.json"
     guncel = _json_oku_sessiz(yol, {}) or {}
-    guncel["shots"] = [{**{k: v for k, v in x.items() if k not in ("keyframe_kontrol", "keyframe_denetim")}, **ek}
+    guncel["shots"] = [{**{k: v for k, v in x.items() if k not in _kapi.KARE_DENETIM_IZLERI}, **ek}
                        if x.get("id") == shot_id else x for x in guncel.get("shots") or []]
     _ortak.json_yaz(yol, guncel)
 
 
 def _flux_kare(film, shot, runner_fn, calistirilan, uyarilar):
     """Kapili FLUX karesi (bakis/anatomi/kisi denetimli). Donus: kare uretildi mi."""
-    kare, kontrol, denetim = _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar)
+    kare, kontrol, denetim, kisi_izi = _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar)
     if not kare:
         return False
     kp = Path(kare)
     rel = kp.resolve().relative_to(Path(film).resolve()).as_posix() if kp.is_absolute() else kp.as_posix()
     _kare_bagla(film, shot["id"], {"keyframe": rel, "keyframe_kaynak": "otomatik",
                                    **({"keyframe_kontrol": "gerekli"} if kontrol else {}),
-                                   **({"keyframe_denetim": denetim} if denetim else {})})
+                                   **({"keyframe_denetim": denetim} if denetim else {}),
+                                   **({"keyframe_kisi": kisi_izi} if kontrol and kisi_izi else {})})
     return True
 
 
