@@ -14,6 +14,8 @@ from typing import Any
 import _blender_paket_kurallar as kur
 
 KIMLIK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
+# Plan kimligi GUI SHOT_ID_RE ile ayni: nokta yok (`foo.atmosfer` baska planin turev ciktisi olamaz).
+PLAN_KIMLIK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 BOYUT_RE = re.compile(r"^([0-9]{2,4})x([0-9]{2,4})$")
 KART_GRUPLARI = {"nesne": ("objects", "nesne"), "karakter": ("characters", "karakter"), "mekan": ("locations", "mekan")}
 TURNTABLE_GRUPLARI = ("karakter", "nesne")
@@ -44,6 +46,20 @@ def kimlik(deger: Any, ad: str) -> str:
     if not KIMLIK_RE.fullmatch(metin) or ".." in metin:
         raise ValueError(f"Gecersiz {ad}: {deger!r}")
     return metin
+
+
+def plan_kimlik(deger: Any) -> str:
+    metin = str(deger or "").strip()
+    if not PLAN_KIMLIK_RE.fullmatch(metin):
+        raise ValueError(f"Gecersiz plan kimligi: {deger!r} (harf, rakam, _ ve -; nokta yok)")
+    return metin
+
+
+def cikti_yolu(film: Path | str, rel: str) -> Path:
+    """Yazilacak cikti yolu: film icinde ve sembolik bag degil (bag baska bir kaynagi ezdirebilir)."""
+    if (Path(film).resolve() / rel).is_symlink():
+        raise ValueError(f"Cikti yolu sembolik bag olamaz: {rel}")
+    return film_ici(film, rel)
 
 
 def oran(deger: Any, ad: str, alt: float = 0.0, ust: float = 1.0) -> float:
@@ -96,14 +112,14 @@ def _var_olan(yol: Path, ne: str) -> Path:
     return yol
 
 
-def plan_blend(film: Path, shot_id: str, ek: str = "") -> Path:
-    sid = kimlik(shot_id, "plan kimligi")
-    return film_ici(film, f"{PLAN_BLEND}/{sid}{ek}.blend")
+def plan_blend(film: Path, shot_id: str, ek: str = "", cikti: bool = False) -> Path:
+    sid = plan_kimlik(shot_id)
+    return (cikti_yolu if cikti else film_ici)(film, f"{PLAN_BLEND}/{sid}{ek}.blend")
 
 
-def mekan_blend(film: Path, mekan: str, ek: str = "") -> Path:
+def mekan_blend(film: Path, mekan: str, ek: str = "", cikti: bool = False) -> Path:
     mid = kimlik(mekan, "mekan kimligi")
-    return film_ici(film, f"{MEKAN_BLEND}/{mid}{ek}.blend")
+    return (cikti_yolu if cikti else film_ici)(film, f"{MEKAN_BLEND}/{mid}{ek}.blend")
 
 
 def kart(film: Path, grup: str, ad: str) -> tuple[str, Path]:
@@ -130,7 +146,7 @@ def qa_hedefi(film: Path, plan=None, mekan=None, grup=None, ad=None) -> tuple[st
     if sum(secili) != 1:
         raise ValueError("QA icin tam bir hedef verin: --plan, --mekan ya da --grup ile --ad.")
     if plan:
-        return kimlik(plan, "plan kimligi"), _var_olan(plan_blend(film, plan), "Plan sahnesi"), "blend"
+        return plan_kimlik(plan), _var_olan(plan_blend(film, plan), "Plan sahnesi"), "blend"
     if mekan:
         return f"mekan_{kimlik(mekan, 'mekan kimligi')}", _var_olan(mekan_blend(film, mekan), "Mekan seti"), "blend"
     if not (grup and ad):
@@ -144,17 +160,18 @@ def atmosfer_hedefi(film: Path, plan=None, mekan=None) -> tuple[str, Path, Path,
     if bool(plan) == bool(mekan):
         raise ValueError("Atmosfer icin --plan ya da --mekan (yalniz biri) verin.")
     if plan:
-        sid = kimlik(plan, "plan kimligi")
-        return sid, _var_olan(plan_blend(film, sid), "Plan sahnesi"), plan_blend(film, sid, ".atmosfer"), sahne_no(film, sid)
+        sid = plan_kimlik(plan)
+        return (sid, _var_olan(plan_blend(film, sid), "Plan sahnesi"), plan_blend(film, sid, ".atmosfer", cikti=True),
+                sahne_no(film, sid))
     mid = kimlik(mekan, "mekan kimligi")
-    return f"mekan_{mid}", _var_olan(mekan_blend(film, mid), "Mekan seti"), mekan_blend(film, mid, ".atmosfer"), None
+    return f"mekan_{mid}", _var_olan(mekan_blend(film, mid), "Mekan seti"), mekan_blend(film, mid, ".atmosfer", cikti=True), None
 
 
 def hava_girdisi(film: Path, plan: str, girdi=None, kaldir: bool = False) -> tuple[Path, Path]:
     """(girdi, cikti). Varsayilan girdi: <shot>.atmosfer.blend varsa o, yoksa <shot>.blend.
     --kaldir varsayilani <shot>.hava.blend -> <shot>.havasiz.blend (kaynak yine ezilmez)."""
-    sid = kimlik(plan, "plan kimligi")
-    cikti = plan_blend(film, sid, ".havasiz" if kaldir else ".hava")
+    sid = plan_kimlik(plan)
+    cikti = plan_blend(film, sid, ".havasiz" if kaldir else ".hava", cikti=True)
     if girdi:
         yol = film_ici(film, girdi)
         if yol.suffix != ".blend":
@@ -173,8 +190,8 @@ def turntable_hedefi(film: Path, grup: str, ad: str) -> tuple[str, Path, Path, P
     """(etiket, glb, cikti .blend, PNG klasoru) kartin `_blender_cikis/turntable/` altinda."""
     secim(grup, "grup", TURNTABLE_GRUPLARI)
     klasor, glb = kart(film, grup, ad)
-    taban = film_ici(film, f"01_bible/referans/{klasor}/_blender_cikis/turntable")
-    return f"{klasor}_{ad}", glb, taban / f"{ad}.turntable.blend", taban / ad
+    rel = f"01_bible/referans/{klasor}/_blender_cikis/turntable"
+    return f"{klasor}_{ad}", glb, cikti_yolu(film, f"{rel}/{ad}.turntable.blend"), cikti_yolu(film, f"{rel}/{ad}")
 
 
 def kur_secenekleri_kontrol(secenek: dict, izinli: set[str]) -> None:

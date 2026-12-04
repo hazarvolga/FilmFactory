@@ -235,3 +235,23 @@ def test_gecersiz_secenekler(tmp_path):
     for islem, sec in kotu:
         with pytest.raises(ValueError):
             bp.plan_kur(film, islem, **sec)
+
+
+def test_plan_kimligi_nokta_kabul_etmez(tmp_path):
+    """M3: --plan foo.atmosfer baska bir planin turev ciktisi olur; plan kimligi GUI deseniyle ayni (nokta yok)."""
+    film = _film(tmp_path)
+    (film / "03_previz" / "blender" / "sh01.atmosfer.blend").write_bytes(b"x")
+    for islem, kw in (("atmosfer", {"zaman": "golden"}), ("qa", {}), ("hava", {"tur": "yagmur"})):
+        with pytest.raises(ValueError, match="plan kimligi"):
+            bp.plan_kur(film, islem, plan="sh01.atmosfer", **kw)
+    bp.plan_kur(film, "atmosfer", mekan="liman", zaman="golden")  # mekan deseni degismedi
+
+
+def test_cikti_yolu_sembolik_bagsa_reddedilir(tmp_path):
+    """M3: film icinde baska bir kaynaga isaret eden sembolik bag cikti olarak yazilmaz."""
+    film = _film(tmp_path)
+    (film / "03_previz" / "blender" / "sh02.blend").write_bytes(b"BLENDER-sh02")
+    os.symlink(film / "03_previz" / "blender" / "sh02.blend", film / "03_previz" / "blender" / "sh01.atmosfer.blend")
+    with pytest.raises(ValueError, match="sembolik bag"):
+        bp.plan_kur(film, "atmosfer", plan="sh01", zaman="golden", uzerine_yaz=True)
+    assert (film / "03_previz" / "blender" / "sh02.blend").read_bytes() == b"BLENDER-sh02"

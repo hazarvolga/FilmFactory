@@ -96,7 +96,7 @@ def _atmosfer(film: Path, s: dict) -> dict:
 
 
 def _hava(film: Path, s: dict) -> dict:
-    sid = hd.kimlik(s.get("plan"), "plan kimligi")
+    sid = hd.plan_kimlik(s.get("plan"))
     kaldir = bool(s.get("kaldir"))
     girdi, cikti = hd.hava_girdisi(film, sid, s.get("girdi"), kaldir)
     if kaldir:
