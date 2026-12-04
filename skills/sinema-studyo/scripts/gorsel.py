@@ -61,6 +61,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _asset_state  # noqa: E402
 import _look_dna  # noqa: E402
+import _prompt_zengin  # noqa: E402
 import _ortak  # noqa: E402
 import _kaynak_komut  # noqa: E402
 import _karakter_sayfa_komut  # noqa: E402
@@ -1143,6 +1144,12 @@ def k_kare(a):
     s_etkin = {**s, **({"location": loc} if loc else {}), **({"time": zaman} if zaman else {})}
     dna_film = None if (a.mod == "eskiz" or grafik) else film
     sahneler = {ne: kare_sahnesi(s_etkin, ne, cont, film=dna_film) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
+    if dna_film is not None and "baslangic" in sahneler:
+        # Taze zengin prompt: acilis karesinde yalniz duragan bolumler (kadraj, ozne, ortam, isik, kalite); kamera hareketi,
+        # Avoid ve kilit satiri girmez. Kimlik referanslari, gorsel_kurallar ve goz kapisi asagida aynen kurulur.
+        zengin = _prompt_zengin.duragan_metin(_prompt_zengin.taze_kayit(film, s, cont), kilit_satiri=False)
+        if zengin:
+            sahneler["baslangic"] = zengin.rstrip(" .")
     baslangic_cikti = None
     for ne, sonek in setler:
         aktif_kar = (s.get("start_characters") if ne == "baslangic" else s.get("end_characters")) or s.get("characters") or []

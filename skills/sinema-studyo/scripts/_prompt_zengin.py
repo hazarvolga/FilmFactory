@@ -196,13 +196,15 @@ def taze_kayit(film: Path | None, shot: dict[str, Any], cont: dict[str, Any] | N
     return shot["prompt_zengin"] if tazelik(film, shot, cont) == "taze" else None
 
 
-def duragan_metin(kayit: dict[str, Any] | None) -> str:
-    """FLUX keyframe icin durağan bolumler (basliksiz): kadraj, ozne, mekan, isik, kilit, kalite. Yoksa ''."""
+def duragan_metin(kayit: dict[str, Any] | None, kilit_satiri: bool = True) -> str:
+    """FLUX keyframe icin durağan bolumler (basliksiz): kilit, kadraj, ozne, mekan, isik, kalite. Yoksa ''.
+
+    kilit_satiri=False: `gorsel kare` kimligi referans gorsellerinden ve kendi kurallarindan kurar; kilit satiri girmez."""
     bolumler = (kayit or {}).get("bolumler") or {}
     parca = [str(bolumler.get(k) or "").strip() for k in DURAGAN if k != "sureklilik"]
     if not any(parca[1:4]):
         return ""
-    kilit = str(bolumler.get("sureklilik") or "").strip()
+    kilit = str(bolumler.get("sureklilik") or "").strip() if kilit_satiri else ""
     if kilit:
         parca.insert(0, f"Continuity lock: {kilit}")
     return " ".join(p if p.endswith((".", "!", "?")) else p + "." for p in parca if p)
