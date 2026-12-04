@@ -7,6 +7,7 @@
   sinema.py kod sahne-uret <film> --plan ID [--stil ID] [--tur 1..3] [--duzeltme METIN] [--kayitli-yanit DIZIN]
                            [--dry-run] [--json]
   sinema.py kod sablona-don <film> --plan ID [--json]
+  sinema.py kod yonlendir <film> [--plan ID] [--json]
 
 Eski `sinema.py kod <film> ...` cagrisi kod.py'de aynen kalir. Ajan onay yazmaz; bu komutlar
 yalniz plan alanlarini, set dosyasini ve denetim kaydini yazar.
@@ -32,7 +33,7 @@ import _ortak
 
 JSON_MAKS_BAYT = 16384
 KOD_MODLARI = ("sablon", "serbest")
-SONRAKI_FAZ = ("yonlendir", "bake")
+SONRAKI_FAZ = ("bake",)
 
 
 class AltKomutHatasi(ValueError):
@@ -408,9 +409,35 @@ def k_sablona_don(argv: list[str]) -> int:
     return 0
 
 
+def k_yonlendir(argv: list[str]) -> int:
+    import _kod_yonlendirici
+    ap = argparse.ArgumentParser(prog="sinema.py kod yonlendir", description="Plan için motor katmanı önerisi")
+    ap.add_argument("film")
+    ap.add_argument("--plan", default=None)
+    ap.add_argument("--json", dest="as_json", action="store_true")
+    a = ap.parse_args(argv)
+    film = _ortak.film_yolu(a.film)
+    sl = shotlist_oku(film)
+    shots = [plan_bul(sl, a.plan)] if a.plan else [s for s in sl.get("shots") or [] if isinstance(s, dict)]
+    cont_yol = film / _ortak.CONTINUITY_DOSYA
+    try:
+        cont = json.loads(cont_yol.read_text(encoding="utf-8")) if cont_yol.is_file() else {}
+    except ValueError:
+        cont = {}
+    try:
+        katalog = _kod_tarif.katalog_yukle(_kod_runtime.runtime_kok())
+        uyarilar: list[str] = []
+    except (FileNotFoundError, ValueError) as e:
+        katalog, uyarilar = {}, [f"Parça kataloğu okunamadı, 3B şablon önerilmez: {e}"]
+    planlar = [_kod_yonlendirici.yonlendir(s, cont, katalog) for s in shots]
+    metin = "\n".join(f"- {p['shot_id']}: {p['katman']} ({p['gerekce']})" for p in planlar)
+    _yaz({"durum": "tamam", "planlar": planlar, "uyarilar": uyarilar}, a.as_json, metin or "Plan yok.")
+    return 0
+
+
 KOMUTLAR: dict[str, Callable[[list[str]], int]] = {
     "katalog": k_katalog, "tarif": k_tarif, "set": k_set, "denetle": k_denetle,
-    "sahne-uret": k_sahne_uret, "sablona-don": k_sablona_don,
+    "sahne-uret": k_sahne_uret, "sablona-don": k_sablona_don, "yonlendir": k_yonlendir,
 }
 
 
