@@ -127,3 +127,10 @@ def _pilot_prompt_zengin_kapali(request, monkeypatch):
         return
     import oto
     monkeypatch.setattr(oto, "_prompt_zengin_yurut", lambda *a, **k: None, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _prompt_byok_ortami_temiz(monkeypatch):
+    """Kullanicinin kabugundaki FF_PROMPT_* (BYOK) degiskenleri testlere sizip gercek uca istek atmasin."""
+    for ad in ("FF_PROMPT_BASE_URL", "FF_PROMPT_API_KEY", "FF_PROMPT_MODEL", "FF_PROMPT_TIMEOUT_S"):
+        monkeypatch.delenv(ad, raising=False)

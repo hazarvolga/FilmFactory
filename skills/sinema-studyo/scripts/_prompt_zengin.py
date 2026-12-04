@@ -27,6 +27,7 @@ import _karakter
 import _look_dna
 import _mlx_istemci
 import _ortak
+import _prompt_saglayici
 import _prompt_denetim
 import _senaryo
 
@@ -212,8 +213,31 @@ def duragan_metin(kayit: dict[str, Any] | None, kilit_satiri: bool = True) -> st
 
 # ---------------------------------------------------------------- model
 
+def _uc() -> _prompt_saglayici.UcAyari | None:
+    """FF_PROMPT_* ortam degiskenleri birlikte verilmisse OpenAI uyumlu uc (BYOK), degilse None (yerel MLX-Serve)."""
+    try:
+        return _prompt_saglayici.ayar()
+    except _prompt_saglayici.SaglayiciHatasi as exc:
+        raise ZenginPromptHatasi(exc.kod, exc.mesaj) from None
+
+
+def saglayici_adi() -> str:
+    """'openai_uyumlu' | 'mlx' (anahtar ve adres icermez)."""
+    try:
+        return "openai_uyumlu" if _uc() else "mlx"
+    except ZenginPromptHatasi:
+        return "gecersiz_ayar"
+
+
 def model_durumu() -> tuple[str, bool]:
-    """(model, sunucuda var mi). Secim: ayar `prompt_modeli` > mevcut Qwen (`kod_modeli`) > ilk hazir sohbet modeli."""
+    """(model, sunucuda var mi). BYOK ucu varsa onun modeli (ag cagrisi yok). Yoksa yerel secim:
+    ayar `prompt_modeli` > mevcut Qwen (`kod_modeli`) > ilk hazir sohbet modeli."""
+    try:
+        uc = _uc()
+    except ZenginPromptHatasi:
+        return "", False
+    if uc:
+        return uc.model, True
     ayar = _ortak.ayarlar()
     secili = str(ayar.get("prompt_modeli") or "").strip() or str(ayar.get("kod_modeli") or "")
     try:
@@ -233,9 +257,12 @@ def model_sec() -> str:
 
 
 def llm_cagir(govde: dict[str, Any], gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> dict[str, Any]:
-    """Tek cagri noktasi (OpenAI uyumlu sohbet govdesi). Bugun yerel MLX-Serve; baska saglayici buraya baglanir."""
+    """Tek cagri noktasi (OpenAI uyumlu sohbet govdesi): FF_PROMPT_* verilmisse o uc, degilse yerel MLX-Serve."""
     if gonder is not None:
         return gonder(govde)
+    uc = _uc()
+    if uc:
+        return _prompt_saglayici.sohbet(govde, uc)
     ham, _ = _mlx_istemci.post_json("/v1/chat/completions", govde, timeout=ZAMAN_ASIMI_SN, urlopen_fn=urllib.request.urlopen)
     return json.loads(ham)
 
@@ -283,6 +310,8 @@ def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dic
     while True:
         try:
             bolumler = dogrula(llm_cagir(_govde(model, girdi, ek), gonder))
+        except _prompt_saglayici.SaglayiciHatasi as exc:
+            raise ZenginPromptHatasi(exc.kod, exc.mesaj) from None
         except _mlx_istemci.MlxHatasi as exc:
             raise ZenginPromptHatasi(503, exc.mesaj) from exc
         except OSError as exc:
@@ -460,6 +489,8 @@ def uret(film: Path, shot_id: str, gonder=None, model: str | None = None) -> dic
     metin, bolumler, uyarilar = birlestir(ham, girdi, _plan_insanli(film, shot))
     if ilk_hatalar:
         uyarilar.insert(0, f"Öz-denetim ilk turda düştü ({_prompt_denetim.tr_ozet(ilk_hatalar)}); model geri bildirimle yeniden yazdı.")
+    if gonder is None and _prompt_saglayici.eksik_uyarisi():
+        uyarilar.append(_prompt_saglayici.eksik_uyarisi())
     return {"metin": metin, "bolumler": bolumler, "girdi_imzasi": girdi_imzasi(girdi), "model": secili,
             "tarih": _simdi(), "uyarilar": uyarilar, "kaynak": "model",
             "oz_denetim": {"tur": 2 if ilk_hatalar else 1, "ilk_tur_hatalari": [h["kural"] for h in ilk_hatalar]}}

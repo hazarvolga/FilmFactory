@@ -22,6 +22,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _prompt_saglayici  # noqa: E402
 import _prompt_zengin as pz  # noqa: E402
 
 DAKIKA_PLAN = 1.0   # [denenmedi] Qwen3-Coder-30B-A3B ~2600 cikti belirteci + soguk yukleme payi, plan basina
@@ -74,8 +75,10 @@ def k_on_kontrol(a, film: Path, hedef: list[dict[str, Any]], atlanan: list[str])
     if not uretilecek:
         mesaj = ("Zengin prompt zaten var; ezmek için --yeniden." if any(p["durum"] == "var" for p in planlar)
                  else "Zenginleştirilecek plan yok.")
-    veri = {"durum": "on-kontrol", "film": film.name, "model": model, "model_hazir": hazir, "planlar": planlar,
-            "atlanan": atlanan, "tahmin_dk": round(DAKIKA_PLAN * len(uretilecek), 1), "mesaj": mesaj}
+    uyari = _prompt_saglayici.eksik_uyarisi()
+    veri = {"durum": "on-kontrol", "film": film.name, "model": model, "model_hazir": hazir,
+            "saglayici": pz.saglayici_adi(), "planlar": planlar, "atlanan": atlanan,
+            "tahmin_dk": round(DAKIKA_PLAN * len(uretilecek), 1), "mesaj": " ".join(x for x in (mesaj, uyari) if x)}
     print(json.dumps(veri, ensure_ascii=False, indent=1) if a.json else
           f"on kontrol: {len(uretilecek)} plan uretilecek, model {model} ({'hazir' if hazir else 'sunucuda yok'}) {mesaj}")
     return 0 if uretilecek else 2
