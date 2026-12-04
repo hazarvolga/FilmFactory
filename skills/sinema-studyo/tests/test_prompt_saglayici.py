@@ -87,34 +87,61 @@ def test_istek_yolu_basligi_ve_zaman_asimi(uc, monkeypatch):
     yanit = ps.sohbet({"model": "yerel", "messages": []}, ps.ayar())
     assert yanit["choices"][0]["finish_reason"] == "stop"
     i = istekler[0]
-    assert i["url"] == f"{URL}/chat/completions" and i["method"] == "POST" and i["timeout"] == 600.0
+    assert i["url"] == f"{URL}/chat/completions" and i["method"] == "POST" and i["timeout"] == pytest.approx(600.0, abs=1)
     assert i["auth"] == f"Bearer {ANAHTAR}" and json.loads(i["data"])["model"] == MODEL
 
 
-def test_303_yonlendirmesinde_post_korunur(uc, monkeypatch):
-    yon = urllib.error.HTTPError(f"{URL}/chat/completions", 303, "See Other",
-                                 {"Location": "/v1/chat/completions?__call_id=fc-1"}, None)
-    istekler = _kaydedici(monkeypatch, yon, _yanit_baytlari())
+def _yon(kod, konum):
+    return urllib.error.HTTPError(f"{URL}/chat/completions", kod, "Redirect", {"Location": konum}, None)
+
+
+def test_303_sonucu_govdesiz_get_ile_alir(uc, monkeypatch):
+    istekler = _kaydedici(monkeypatch, _yon(303, "/v1/chat/completions?__call_id=fc-1"), _yanit_baytlari())
     ps.sohbet({"messages": []}, ps.ayar())
-    assert len(istekler) == 2 and istekler[1]["method"] == "POST"
+    assert len(istekler) == 2 and istekler[0]["method"] == "POST"
+    assert istekler[1]["method"] == "GET" and istekler[1]["data"] is None
     assert istekler[1]["url"] == "https://ornek.invalid/v1/chat/completions?__call_id=fc-1"
-    assert istekler[1]["data"] == istekler[0]["data"] and istekler[1]["auth"] == f"Bearer {ANAHTAR}"
+    assert istekler[1]["auth"] == f"Bearer {ANAHTAR}"
+
+
+@pytest.mark.parametrize("kod", [307, 308])
+def test_307_308_post_govdesiyle_korunur(uc, monkeypatch, kod):
+    istekler = _kaydedici(monkeypatch, _yon(kod, "/v1/yeni"), _yanit_baytlari())
+    ps.sohbet({"messages": []}, ps.ayar())
+    assert istekler[1]["method"] == "POST" and istekler[1]["data"] == istekler[0]["data"]
+    assert istekler[1]["url"] == "https://ornek.invalid/v1/yeni" and istekler[1]["auth"] == f"Bearer {ANAHTAR}"
+
+
+def test_zincirleme_303_get_olarak_surer(uc, monkeypatch):
+    zincir = [_yon(303, f"/v1/sonuc?n={i}") for i in range(4)]
+    istekler = _kaydedici(monkeypatch, *zincir, _yanit_baytlari())
+    ps.sohbet({"messages": []}, ps.ayar())
+    assert [i["method"] for i in istekler] == ["POST", "GET", "GET", "GET", "GET"]
+    assert all(i["data"] is None for i in istekler[1:]) and istekler[-1]["url"].endswith("n=3")
 
 
 def test_baska_hosta_yonlendirmede_anahtar_gonderilmez(uc, monkeypatch):
-    yon = urllib.error.HTTPError(f"{URL}/chat/completions", 303, "See Other",
-                                 {"Location": "https://baska.invalid/sonuc"}, None)
-    istekler = _kaydedici(monkeypatch, yon, _yanit_baytlari())
+    istekler = _kaydedici(monkeypatch, _yon(303, "https://baska.invalid/sonuc"), _yanit_baytlari())
     ps.sohbet({"messages": []}, ps.ayar())
-    assert istekler[1]["auth"] is None and istekler[1]["method"] == "POST"
+    assert istekler[1]["auth"] is None and istekler[1]["method"] == "GET"
 
 
 def test_sonsuz_yonlendirme_durur(uc, monkeypatch):
-    yon = urllib.error.HTTPError(f"{URL}/chat/completions", 303, "See Other", {"Location": "/v1/x"}, None)
-    _kaydedici(monkeypatch, *([yon] * (ps.EN_FAZLA_YONLENDIRME + 1)))
+    _kaydedici(monkeypatch, *([_yon(303, "/v1/x")] * (ps.EN_FAZLA_YONLENDIRME + 1)))
     with pytest.raises(ps.SaglayiciHatasi) as e:
         ps.sohbet({"messages": []}, ps.ayar())
     assert "yönlendirme" in e.value.mesaj
+
+
+def test_toplam_sure_zaman_asimini_asmaz(uc, monkeypatch):
+    monkeypatch.setenv("FF_PROMPT_TIMEOUT_S", "100")
+    saat = iter([0.0, 0.0, 70.0, 130.0])
+    monkeypatch.setattr(ps, "_saat", lambda: next(saat))
+    istekler = _kaydedici(monkeypatch, _yon(303, "/v1/a"), _yon(303, "/v1/b"), _yanit_baytlari())
+    with pytest.raises(ps.SaglayiciHatasi) as e:
+        ps.sohbet({"messages": []}, ps.ayar())
+    assert e.value.kod == 503 and "zaman aşımı" in e.value.mesaj
+    assert [i["timeout"] for i in istekler] == [100.0, 30.0]            # her istek kalan sureyle sinirli
 
 
 def test_baglanti_hatasi_turkce_ve_anahtarsiz(uc, monkeypatch):

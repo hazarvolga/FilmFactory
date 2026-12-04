@@ -50,7 +50,8 @@ Varsayılan yerel MLX-Serve'dür. Ayar yalnız ortam değişkenlerinden okunur; 
 
 - Üçü birlikte verilirse uç kullanılır. Biri eksikse yerel MLX-Serve kullanılır ve hangi değişkenin eksik olduğu uyarısı yazılır; değerler yazılmaz.
 - Anahtar hiçbir günlüğe, hata mesajına, JSON çıktısına ya da plan kaydına düşmez. Hata metinlerinde `***` ile maskelenir.
-- 301/302/303/307/308 yönlendirmeleri POST ve gövde korunarak izlenir (en fazla 5). Bu, uzun isteklerde 303 dönen sunucular içindir. Anahtar yalnız aynı şema ve host'a giden yönlendirmede taşınır.
+- Yönlendirmeler HTTP anlamıyla izlenir. 303 (ve 301/302) sonucu yeni adreste gövdesiz GET ile alır. 307/308 POST'u gövdesiyle korur. Modal soğuk açılışta ve uzun işte zincirleme 303 verir; POST ile izlemek `bad redirect method` hatası verir.
+- Zincir en fazla 20 yönlendirmedir. Toplam süre tek bir zaman aşımı bütçesi içinde kalır; her istek kalan süreyle sınırlıdır. Anahtar yalnız aynı şema ve host'a giden yönlendirmede taşınır.
 - Bağlantı hatası, zaman aşımı ve HTTP hataları Türkçe mesaj olarak döner (kod 503 ya da 502). Pilot bu durumda eski kurucuya döner.
 - `--on-kontrol` çıktısında `saglayici: openai_uyumlu | mlx` alanı bulunur; ağ çağrısı yapılmaz. GUI tahmini "yerel GPU kullanmaz" der. İş yine GPU kirasıyla (`is_gpu`) kuyruğa girer.
 

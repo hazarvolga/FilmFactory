@@ -8,14 +8,16 @@ Ayar yalniz ortam degiskenlerinden okunur; dosyaya, ayara ya da koda yazilmaz:
 Uc degisken birlikte verilmisse bu uc kullanilir; verilmemisse yerel MLX-Serve.
 
 Anahtar hicbir gunluge, hata mesajina ya da JSON ciktisina dusmez: hata metinleri `_maskele` ile temizlenir.
-301/302/303/307/308 yonlendirmeleri POST ve govde korunarak izlenir (uzun isteklerde 303 donen sunucular icin);
-anahtar yalniz ayni sema+host'a giden yonlendirmede tasinir.
+Yonlendirme (HTTP anlamiyla): 303 (ve 301/302) sonucu yeni adreste govdesiz GET ile alir; 307/308 POST'u govdesiyle
+korur. Uzun islerde sunucu (or. Modal) zincirleme 303 verebilir: ust sinir EN_FAZLA_YONLENDIRME, toplam sure tek
+zaman asimi butcesi icindedir (her istek kalan sureyle sinirli). Anahtar yalniz ayni sema+host'a tasinir.
 """
 from __future__ import annotations
 
 import json
 import os
 import socket
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -28,8 +30,9 @@ ORTAM_MODEL = "FF_PROMPT_MODEL"
 ORTAM_ZAMAN = "FF_PROMPT_TIMEOUT_S"
 ZORUNLU = (ORTAM_URL, ORTAM_ANAHTAR, ORTAM_MODEL)
 VARSAYILAN_ZAMAN_ASIMI_SN = 600.0
-EN_FAZLA_YONLENDIRME = 5
+EN_FAZLA_YONLENDIRME = 20
 YONLENDIRME_KODLARI = (301, 302, 303, 307, 308)
+GOVDE_KORUYAN_KODLAR = (307, 308)
 HATA_GOVDE_SINIRI = 300
 
 
@@ -99,11 +102,22 @@ class _YonlendirmeyiIzleme(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _istek(url: str, veri: bytes, anahtar: str | None) -> urllib.request.Request:
-    basliklar = {"Content-Type": "application/json", "Accept": "application/json"}
+_saat = time.monotonic
+
+
+def _istek(url: str, veri: bytes | None, anahtar: str | None) -> urllib.request.Request:
+    """veri None ise govdesiz GET (303 sonucu), degilse JSON POST."""
+    basliklar = {"Accept": "application/json"}
+    if veri is not None:
+        basliklar["Content-Type"] = "application/json"
     if anahtar:
         basliklar["Authorization"] = f"Bearer {anahtar}"
-    return urllib.request.Request(url, data=veri, headers=basliklar, method="POST")
+    return urllib.request.Request(url, data=veri, headers=basliklar, method="GET" if veri is None else "POST")
+
+
+def _zaman_asimi_hatasi(ayar_: UcAyari) -> SaglayiciHatasi:
+    return SaglayiciHatasi(503, f"Prompt sağlayıcısı {ayar_.host} {ayar_.zaman_asimi:g} sn içinde yanıt vermedi "
+                                f"(zaman aşımı; soğuk açılış uzun sürebilir, {ORTAM_ZAMAN} ile artırın).")
 
 
 def _ayni_koken(a: str, b: str) -> bool:
@@ -124,9 +138,14 @@ def _http_hatasi(exc: urllib.error.HTTPError, ayar_: UcAyari) -> SaglayiciHatasi
 def _gonder(ayar_: UcAyari, veri: bytes) -> bytes:
     hedef = f"{ayar_.base_url}/chat/completions"
     anahtar: str | None = ayar_.anahtar
+    govde: bytes | None = veri
+    son = _saat() + ayar_.zaman_asimi
     for _ in range(EN_FAZLA_YONLENDIRME + 1):
+        kalan = son - _saat()
+        if kalan <= 0:
+            raise _zaman_asimi_hatasi(ayar_)
         try:
-            with _ac(_istek(hedef, veri, anahtar), ayar_.zaman_asimi) as yanit:
+            with _ac(_istek(hedef, govde, anahtar), kalan) as yanit:
                 return yanit.read()
         except urllib.error.HTTPError as exc:
             konum = (exc.headers or {}).get("Location") if exc.code in YONLENDIRME_KODLARI else None
@@ -134,6 +153,7 @@ def _gonder(ayar_: UcAyari, veri: bytes) -> bytes:
                 raise _http_hatasi(exc, ayar_) from None
             yeni = urllib.parse.urljoin(hedef, konum)
             anahtar = anahtar if (anahtar and _ayni_koken(hedef, yeni)) else None
+            govde = govde if exc.code in GOVDE_KORUYAN_KODLAR else None
             hedef = yeni
     raise SaglayiciHatasi(502, f"Prompt sağlayıcısı {ayar_.host} {EN_FAZLA_YONLENDIRME} yönlendirmeden sonra yanıt vermedi.")
 
@@ -148,8 +168,7 @@ def sohbet(govde: dict[str, Any], ayar_: UcAyari) -> dict[str, Any]:
     except (urllib.error.URLError, OSError) as exc:
         neden = getattr(exc, "reason", exc)
         if isinstance(exc, (TimeoutError, socket.timeout)) or isinstance(neden, (TimeoutError, socket.timeout)):
-            raise SaglayiciHatasi(503, f"Prompt sağlayıcısı {ayar_.host} {ayar_.zaman_asimi:g} sn içinde yanıt vermedi "
-                                       f"(zaman aşımı; soğuk açılış uzun sürebilir, {ORTAM_ZAMAN} ile artırın).") from None
+            raise _zaman_asimi_hatasi(ayar_) from None
         raise SaglayiciHatasi(503, _maskele(f"Prompt sağlayıcısına bağlanılamadı ({ayar_.host}): {neden}. Adresi ve ağ "
                                             "bağlantısını denetleyin ya da FF_PROMPT_* değişkenlerini kaldırıp yerel "
                                             "MLX-Serve'e dönün.", ayar_.anahtar)) from None
