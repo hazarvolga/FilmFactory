@@ -41,3 +41,19 @@ test('manga: secenekler kapatilabilir', async () => {
   assert.equal(ctx.scene.getObjectByName('ff-manga-hiz-cizgisi'), undefined);
   assert.ok(kup.material.isMeshToonNodeMaterial);
 });
+
+test('I3: manga + parcaciga_dagilma - siluet kabugu ozneyle ayni erime maskesini tasir (bos siyah siluet kalmaz)', async () => {
+  const ctx = await sahteCtx({}, { parcaKur, post });
+  const ozne = await ctx.parca.ozne.kur({ tur: 'prosedurel', ad: 'heykel', olcek: 1, konum: [0, 0, 0] });
+  const don = ctx.parca.donusum.kur('parcaciga_dagilma', ozne.nesne, { baslangic_s: 0, bitis_s: 2, parca_sayisi: 200 });
+  stiller.uygula(ctx, 'manga', { ozne, donusum: don, donusumAd: 'parcaciga_dagilma' });
+  const maskeli = [];
+  ozne.nesne.traverse((o) => { if (o.isMesh && !o.userData.ffMangaKabuk && o.material?.maskNode) maskeli.push(o); });
+  assert.ok(maskeli.length > 0, 'dagilma ozneye erime maskesi yazar');
+  for (const o of maskeli) {
+    const kabuk = o.children.find((c) => c.userData.ffMangaKabuk);
+    assert.ok(kabuk, `${o.name}: kabuk var`);
+    assert.equal(kabuk.material.maskNode, o.material.maskNode, `${o.name}: kabuk ayni maskeyle erir`);
+  }
+  don.guncelle(2.5);
+});

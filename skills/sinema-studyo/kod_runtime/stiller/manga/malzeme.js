@@ -96,10 +96,16 @@ function kabukEkle(ctx, o, mat) {
   return kabuk;
 }
 
-function kabukMalzemesi(ctx, olcek) {
+/**
+ * Kabuk malzemesi; kaynak malzemenin erime maskesini (maskNode, ornegin parcaciga_dagilma) ve alfa testini tasir:
+ * ozne dagildikca kabuk da erir, yerinde bos siyah siluet kalmaz.
+ */
+function kabukMalzemesi(ctx, olcek, kaynak) {
   const { THREE, TSL } = ctx;
   const mat = new THREE.MeshBasicNodeMaterial({ color: 0x000000, side: THREE.BackSide });
   mat.positionNode = TSL.positionLocal.add(TSL.normalLocal.mul(KABUK_M / Math.max(1e-4, olcek)));
+  mat.maskNode = kaynak?.maskNode ?? null;
+  mat.alphaTestNode = kaynak?.alphaTestNode ?? null;
   mat.fog = false;
   return mat;
 }
@@ -150,7 +156,7 @@ export function uygula(ctx, sahne = {}) {
     scene.traverse((o) => { if (kabukGerekli(o)) adaylar.push(o); });
     for (const o of adaylar) {
       o.updateMatrixWorld(true);
-      kabuklar.push(kabukEkle(ctx, o, kabukMalzemesi(ctx, o.matrixWorld.getMaxScaleOnAxis())));
+      kabuklar.push(kabukEkle(ctx, o, kabukMalzemesi(ctx, o.matrixWorld.getMaxScaleOnAxis(), o.material)));
     }
   }
   if (sahne.hiz_cizgisi !== false) {
