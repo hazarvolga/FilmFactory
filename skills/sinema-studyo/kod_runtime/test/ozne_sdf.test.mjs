@@ -55,3 +55,23 @@ test('yuzey agi belirlenimci', () => {
   assert.deepEqual(a.konum, b.konum);
   assert.deepEqual(a.indeks, b.indeks);
 });
+
+test('kaba blok taramasi tam taramayla ayni agi verir (kedi)', async () => {
+  const { kediSdf, KUTU } = await import('../ozne/kedi_siluet.js');
+  const a = yuzeyAgi(kediSdf, KUTU.min, KUTU.max, 0.012);
+  const b = yuzeyAgi(kediSdf, KUTU.min, KUTU.max, 0.012, { kaba: false });
+  assert.deepEqual(a.indeks, b.indeks);
+  assert.deepEqual(a.konum, b.konum);
+});
+
+test('kedi: kulak uclari, kuyruk ve bas SDF icinde; kafa ustu bosluk disarida', async () => {
+  const { kediSdf, kediAgi, YUKSEKLIK } = await import('../ozne/kedi_siluet.js');
+  for (const s of [-1, 1]) assert.ok(kediSdf(s * 0.0816, 0.673, 0.0945) < 0, 'kulak ucu');
+  assert.ok(kediSdf(0, 0.69, 0.1) > 0, 'kulaklar arasi bosluk');
+  assert.ok(kediSdf(0, 0.53, 0.11) < 0, 'bas');
+  assert.ok(kediSdf(0.25, 0.022, -0.02) < 0, 'kuyruk');
+  const ag = kediAgi(0.012);
+  let ymax = -1;
+  for (let i = 1; i < ag.konum.length; i += 3) ymax = Math.max(ymax, ag.konum[i]);
+  assert.ok(Math.abs(ymax - YUKSEKLIK) < 0.04, `boy ${ymax}`);
+});

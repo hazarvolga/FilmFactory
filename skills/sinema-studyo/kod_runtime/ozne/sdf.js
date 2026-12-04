@@ -48,15 +48,29 @@ export function yuvarlakKutu(x, y, z, c, b, r) {
 const KENARLAR = [];
 for (let a = 0; a < 8; a++) for (const bit of [1, 2, 4]) if (!(a & bit)) KENARLAR.push([a, a | bit]);
 
-function izgaraDoldur(sdf, min, n, hucre) {
+const BLOK = 4;
+
+// Izgara degerleri. Kaba blok taramasi: blok merkezi yuzeyden yeterince uzaksa (SDF egimi <= 1 varsayimi, 2 kat pay)
+// blogun tepeleri merkez degeriyle doldurulur; yalniz isareti onemlidir, cunku bu tepeler hicbir isaret degisen
+// hucreye degmez. Yakin bloklar tam hesaplanir ve paylasilan tepelerde her zaman tam deger kalir.
+function izgaraDoldur(sdf, min, n, hucre, kaba = true) {
   const [vx, vy, vz] = [n[0] + 1, n[1] + 1, n[2] + 1];
-  const d = new Float32Array(vx * vy * vz);
-  let o = 0;
-  for (let k = 0; k < vz; k++) {
-    const z = min[2] + k * hucre;
-    for (let j = 0; j < vy; j++) {
-      const y = min[1] + j * hucre;
-      for (let i = 0; i < vx; i++) d[o++] = sdf(min[0] + i * hucre, y, z);
+  const d = new Float32Array(vx * vy * vz).fill(NaN);
+  const tam = new Uint8Array(d.length);
+  const yariKosegen = (Math.sqrt(3) * BLOK * hucre) / 2;
+  for (let bk = 0; bk < n[2]; bk += BLOK) for (let bj = 0; bj < n[1]; bj += BLOK) for (let bi = 0; bi < n[0]; bi += BLOK) {
+    const ek = [Math.min(BLOK, n[0] - bi), Math.min(BLOK, n[1] - bj), Math.min(BLOK, n[2] - bk)];
+    const m = sdf(min[0] + (bi + ek[0] / 2) * hucre, min[1] + (bj + ek[1] / 2) * hucre, min[2] + (bk + ek[2] / 2) * hucre);
+    const uzak = kaba && Math.abs(m) > 2 * (yariKosegen + 2 * hucre);
+    for (let k = bk; k <= bk + ek[2]; k++) for (let j = bj; j <= bj + ek[1]; j++) for (let i = bi; i <= bi + ek[0]; i++) {
+      const o = i + vx * (j + vy * k);
+      if (tam[o]) continue;
+      if (uzak) {
+        if (Number.isNaN(d[o])) d[o] = m;
+      } else {
+        d[o] = sdf(min[0] + i * hucre, min[1] + j * hucre, min[2] + k * hucre);
+        tam[o] = 1;
+      }
     }
   }
   return d;
@@ -117,11 +131,12 @@ function yuzleriKur(d, n, hucreTepe) {
  * Kutu sinirlari disarida (pozitif) kalmalidir; ag kapali ve belirlenimcidir.
  * @param {(x:number,y:number,z:number)=>number} sdf
  * @param {number[]} min @param {number[]} max @param {number} hucre
+ * @param {{kaba?:boolean}} [secenek] kaba blok taramasi (varsayilan acik; sonuc ayni, daha hizli)
  * @returns {{konum:Float32Array, normal:Float32Array, indeks:Uint32Array}}
  */
-export function yuzeyAgi(sdf, min, max, hucre) {
+export function yuzeyAgi(sdf, min, max, hucre, { kaba = true } = {}) {
   const n = [0, 1, 2].map((e) => Math.max(2, Math.ceil((max[e] - min[e]) / hucre)));
-  const d = izgaraDoldur(sdf, min, n, hucre);
+  const d = izgaraDoldur(sdf, min, n, hucre, kaba);
   const { hucreTepe, konum } = tepeKur(d, min, n, hucre);
   const indeks = yuzleriKur(d, n, hucreTepe);
   const normal = new Float32Array(konum.length);
