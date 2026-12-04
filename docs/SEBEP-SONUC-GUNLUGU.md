@@ -177,3 +177,13 @@ Salt-okunur 3 eksenli denetimde (Ajan/Pilot 12 katman, Çekirdek Medya Boru Hatt
 * **Doğrulanmış Sonuç:** Skill ve arka uç testleri yeşil (bilinen iki `test_onyuz_sozlesmesi` maddesi dışında); gerçek Blender koşturulmadı, `test_blender_paket_gercek.py` yalnız `FF_BLENDER_TESTS=1` ile çalışır.
 * **Sonraki Adım:** B8 SPA eylemleri (codex-gui-spa: `ShotBlenderTools`, `TurntableAction`, proxy kuralları), gerçek Blender duman testi, `skills-sync.sh`.
 
+---
+
+## Faz D Göz Denetimi, Python Tarafı (04.12.2026)
+
+* **Sebep:** Pilot FLUX karesinde göz denetiminin sert kapısında duruyordu ve panelde hata gibi görünüyordu; kişi sayacı insansız iskele karesinde "beklenen 0, bulunan 1" dedi.
+* **Kök Neden:** Görü modeli tek tamsayı döndürüyordu (kutu, güven, dışlama yok; istem olumlu sayıma itiyordu, `temperature: 0` hatayı her seed'de tekrarladı). Kapı metni (CLI ipucu ve `--kapi-atla` dahil) uyarılar listesine iki kez yazılıyordu; kart nedeni plan bazında bilmiyordu.
+* **Yapılanlar:** `_referans.kisi_tespit` (yapılandırılmış liste, kesin/belirsiz); `gorsel denetle --json` `belirsiz` ve `kisiler`; `oto.kisi_durumu` ve `_kapili_kare` belirsiz durumu (tek seed), `keyframe_kisi` plan izi; `_kapi.KARE_DENETIM_IZLERI`; `_pilot_kare.py` (plan nedenleri, özet, kabul doğrulaması); `karar_verisi(keyframes)` `ozet` ve `planlar`; `_keyframe_uygula` `kabul`; `pilot._kare_karari_bekle` uyarı yazmıyor; GUI kare seçimi üç izi siliyor.
+* **Kararlar:** Yeni karar türü ve yeni rota yok; sert kapı kalıyor (belirsiz kare de kontrol gerekli). Kabul yalnız yönetmen düğmesiyle; pilot ve ajan kabul yazmaz. Prompt kayması (iskele köşk çizildi) kapsam dışı, ders §52'de.
+* **Doğrulanmış Sonuç:** Skill ve arka uç testleri yeşil (bilinen tek `test_onyuz_sozlesmesi` maddesi dışında); gerçek görü modeli ve GPU koşturulmadı.
+* **Sonraki Adım:** D5 SPA karar kartı (codex-gui-spa), bağımsız inceleme, iki depoda main, `skills-sync.sh`.

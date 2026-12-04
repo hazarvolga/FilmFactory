@@ -126,6 +126,8 @@ devam eder; yönetmen kararını sonucu görüp sonra verir. Daha eski filmlerde
 | Rec.709 (master'da 10-bit) | kalite kontrolü | `bitir qc [--master]` → `FAIL`, çıkış 2 | `bitir upscale` veya `kurgu --surum master` ile yeniden yaz |
 | Teslim | sert | `arsiv paketle` | güncel `lisans`, kapalı inceleme notları, Rec.709 etiketli teslim dosyaları |
 
+**Göz karar kartı (pilot):** Otomatik denetim bir kareye "kontrol gerekli" derse pilot hata yazmaz, `keyframes` kararında bekler. Kart plan başına nedenleri gösterir (`karar_verisi.planlar[].nedenler`: kişi, belirsiz, görü modeli yanıtsız, nesne) ve üç yol sunar: Storyboard'da yeniden üret, bölgesel düzelt ya da yönetmen olarak kabul et (`karar_ver` `kabul: true`, yalnız seçili kare). Başka aday seçmek de işareti kaldırır. Pilot kareyi kendisi kabul etmez; kişi sayımı belirsizse (`keyframe_kisi.durum = belirsiz`) ek seed denenmez, kapı yine durdurur.
+
 `--dry-run` hiçbir kapıda durmaz, yalnız sorunu gösterir. `onay liste <film>` tüm kapıların durumunu verir.
 
 **Yaratıcı gramer uyarıları (2.5.0, `scripts/_gramer.py`):** komut durdurmaz; `storyboard tahta`, `onay liste` ve
