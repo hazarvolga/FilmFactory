@@ -1,6 +1,6 @@
 // Sualti: mesafeyle sogurma (yesil-mavi ustel sis), kumda t ile kayan prosedurel kostik deseni, yukselen kabarcik
 // ve asili parcaciklar. Kostik desen hucre gurultusundendir, zaman uniform'u t'ye bagli.
-import { ayarCoz, gokKur, sisKur, isikla, topla, zamanUniform } from './ortak.js';
+import { ayarCoz, gokKur, sisKur, isikla, topla, zamanUniform, arkaPlanIsaretle } from './ortak.js';
 import { kur as alan } from './parcacik_alani.js';
 
 export const VARSAYILAN = { yogunluk: 0.5, ruzgar: [0.1, 0.3, 0] };
@@ -20,7 +20,7 @@ function kostikZemin(ctx, m, zaman, isikRengi) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(m[0], m[1], m[2]);
   mesh.receiveShadow = true;
-  return { nesne: mesh };
+  return { nesne: arkaPlanIsaretle(mesh) };
 }
 
 export function kur(ctx, hamAyar) {

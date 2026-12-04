@@ -1,5 +1,5 @@
 // Col tozu: kum tepeli zemin (init'te tohumlu gurultuyle), sicak pus, yataya akan toz.
-import { ayarCoz, gokKur, sisKur, isikla, topla } from './ortak.js';
+import { ayarCoz, gokKur, sisKur, isikla, topla, arkaPlanIsaretle } from './ortak.js';
 import { kur as alan } from './parcacik_alani.js';
 
 export const VARSAYILAN = { yogunluk: 0.5, ruzgar: [2.0, 0.1, 0.3] };
@@ -21,7 +21,7 @@ function kumTepeleri(ctx, m, isikRengi) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(m[0], m[1], m[2] - 30);
   mesh.receiveShadow = true;
-  return { nesne: mesh };
+  return { nesne: arkaPlanIsaretle(mesh) };
 }
 
 export function kur(ctx, hamAyar) {

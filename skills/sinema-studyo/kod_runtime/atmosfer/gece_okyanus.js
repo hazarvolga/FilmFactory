@@ -1,6 +1,6 @@
 // Gece okyanus: t ile ilerleyen Gerstner dalgalari (TSL konum + analitik normal), ay diski, yildizlar.
 // `dalga(x, z, t)` ayni formulun JS esidir (test ve kamera yuksekligi icin).
-import { ayarCoz, gokKur, sisKur, isikla, topla, zamanUniform } from './ortak.js';
+import { ayarCoz, gokKur, sisKur, isikla, topla, zamanUniform, arkaPlanIsaretle } from './ortak.js';
 import { kur as alan } from './parcacik_alani.js';
 
 export const VARSAYILAN = { yogunluk: 0.5, ruzgar: [1.0, 0, 0.3] };
@@ -55,7 +55,7 @@ function okyanus(ctx, m, takim, zaman, isikRengi) {
   mesh.position.set(m[0], m[1], m[2] - 60);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
-  return { nesne: mesh };
+  return { nesne: arkaPlanIsaretle(mesh) };
 }
 
 function ay(ctx, isikRengi) {

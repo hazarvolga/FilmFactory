@@ -58,7 +58,7 @@ function dofKontrol(TSL, a, olcek) {
  * @param {{THREE:object, TSL:object, renderer:object, scene:object, camera:object}} o
  * @returns {{api:object, cikti:()=>object, guncelle:(t:number)=>void}}
  */
-export function zincirKur({ TSL, renderer, scene, camera }) {
+export function zincirKur({ TSL, renderer, scene, camera, overlay = false }) {
   const olcek = { yukseklik: renderer?.domElement?.height ? renderer.domElement.height / renderer.getPixelRatio() : 1080,
     ssaa: renderer?.getPixelRatio ? renderer.getPixelRatio() : 1 };
   const boyut = [renderer?.domElement?.width || 1920, renderer?.domElement?.height || 1080];
@@ -76,9 +76,13 @@ export function zincirKur({ TSL, renderer, scene, camera }) {
     if (kuruldu) return kuruldu;
     const gecis = TSL.pass(scene, camera);
     if (konturAyar) gecis.setMRT(TSL.mrt({ output: TSL.output, normal: TSL.normalView }));
-    let renk = gecis.getTextureNode('output');
+    const sahne = gecis.getTextureNode('output');
+    let renk = sahne;
+    // DOF birlesimi alfayi 1 yazar: bindirmede sahne gecisinin alfasi geri konur (bulaniklik yalniz renkte).
     if (dofAyar) renk = dof(renk, gecis.getViewZNode(), dofAyar.odak, dofAyar.aralik, dofAyar.bokeh);
-    if (bloomAyar) renk = renk.add(bloom(renk, bloomAyar.guc, bloomAyar.yaricap, bloomAyar.esik));
+    if (dofAyar && overlay) renk = TSL.vec4(renk.rgb, sahne.a);
+    // Bloom yalniz isiktir: renge eklenir, alfaya eklenmez (opak karede sonuc ayni, bindirmede alfa bozulmaz).
+    if (bloomAyar) renk = TSL.vec4(renk.rgb.add(bloom(renk, bloomAyar.guc, bloomAyar.yaricap, bloomAyar.esik).rgb), renk.a);
     kuruldu = konturAyar ? konturUygula(TSL, gecis, renk, konturAyar, olcek, boyut) : renk;
     return kuruldu;
   }

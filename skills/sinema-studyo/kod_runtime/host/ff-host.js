@@ -8,6 +8,7 @@ import { ctxKur } from '../cekirdek/ctx.js';
 import { yerelOku, varlikKur } from './varlik.js';
 import { zincirKur } from '../post/post.js';
 import { parcaKur, kameraYoluKur } from './parcalar.js';
+import { arkaPlaniGizle, bindirmeCikti, toplamaliAlfasiz } from './bindirme.js';
 
 const MAKS_DOKU = 8192;
 
@@ -110,6 +111,7 @@ export function baslat(hamCfg) {
     durum.kare = i;
     const t = kareZamani(i, cfg.fps, cfg.zaman.baslangic_s);
     await sahne.renderAt(t);
+    if (cfg.overlay) bindirmeHazirla(calisma.scene);
     if (kameraYolu) kameraYolu.uygula(camera, i / cfg.fps, cfg.frames / cfg.fps);
     zincir.guncelle(t);
     renderer.setRenderTarget(rt);
@@ -144,6 +146,12 @@ export function baslat(hamCfg) {
   onizlemeDinle(cfg, () => calisma, kareCiz, kanvas, (p) => { port = p; });
 }
 
+// Bindirme (cfg.overlay): fon parcalari gizlenir, toplamali malzemeler alfaya yazmaz. Her karede idempotent.
+function bindirmeHazirla(scene) {
+  arkaPlaniGizle(scene);
+  toplamaliAlfasiz(scene, THREE);
+}
+
 async function temelKur(cfg) {
   const renderer = rendererKur(cfg);
   await renderer.init();
@@ -151,7 +159,7 @@ async function temelKur(cfg) {
   const camera = new THREE.PerspectiveCamera(39.6, cfg.width / cfg.height, 0.05, 4000);
   camera.position.set(0, 1.5, 6);
   camera.lookAt(0, 0.8, 0);
-  return { renderer, scene, camera, zincir: zincirKur({ THREE, TSL, renderer, scene, camera }) };
+  return { renderer, scene, camera, zincir: zincirKur({ THREE, TSL, renderer, scene, camera, overlay: cfg.overlay }) };
 }
 
 // Bake kipi: yalniz serbest modul; bake(ctx) init'ten once, ctx.bake bos iken bir kez cagrilir.
@@ -179,11 +187,14 @@ async function kur(cfg) {
     parcaKur,
   });
   const sahne = await sahneYukle(cfg, ctx);
+  if (cfg.overlay) bindirmeHazirla(scene);
   const rt = new THREE.RenderTarget(cfg.width, cfg.height, {
     type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, depthBuffer: false,
   });
   const quad = new THREE.QuadMesh(new THREE.NodeMaterial());
-  quad.material.fragmentNode = TSL.renderOutput(zincir.cikti());
+  // Bindirmede on-carpilmis renk duz alfaya cevrilir; ton esleme duz renge uygulanir, alfa korunur.
+  const cikti = cfg.overlay ? bindirmeCikti(TSL, zincir.cikti()) : zincir.cikti();
+  quad.material.fragmentNode = TSL.renderOutput(cikti);
   const backend = renderer.backend?.isWebGPUBackend ? 'webgpu' : 'webgl2';
   const calisma = { renderer, scene, camera, zincir, sahne, rt, quad, kameraYolu, bilgi: `three r${THREE.REVISION} ${backend} (${cfg.renderer})` };
   await isit(cfg, calisma);
@@ -197,6 +208,7 @@ async function isit(cfg, c) {
   for (const i of [0, orta, cfg.frames - 1]) {
     const t = kareZamani(i, cfg.fps, cfg.zaman.baslangic_s);
     await c.sahne.renderAt(t);
+    if (cfg.overlay) bindirmeHazirla(c.scene);
     if (c.kameraYolu) c.kameraYolu.uygula(c.camera, i / cfg.fps, cfg.frames / cfg.fps);
     c.zincir.guncelle(t);
     c.renderer.setRenderTarget(c.rt);

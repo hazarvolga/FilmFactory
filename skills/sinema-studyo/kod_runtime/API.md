@@ -47,6 +47,7 @@ Yalnız bunlar: `three`, `three/webgpu`, `three/tsl`, `three/addons/math/MeshSur
 | `post` | `bloom({esik, guc, yaricap})` (`bloom(null)` kapatır), `dof({odak_m, f_stop, lens_mm})` (dönen `.odak(m)`), `kontur({kalinlik_px, esik})` (siyah mürekkep çizgisi) |
 | `parca` | hazır parça kütüphanesi (aşağıda) |
 | `kamera`, `kameraHost` | `kameraHost` true ise plan kamerası host'tadır, modül kamerayı hareket ettirmez |
+| `overlay` | true ise kare videonun üstüne bindirilecek saydam katmandır: `scene.background` ve gök/düz zemin host'ta gizlenir, toplamalı malzemeler alfaya yazmaz. Modül kendi gök ya da zeminini kuruyorsa bu bayrakla atlar |
 | `varlik.glb(id)` | kayıtlı continuity GLB'sini `THREE.Group` olarak verir (Promise) |
 | `bake` | önceden hesaplanmış `ArrayBuffer` ya da `null`. Modül `export function bake(ctx)` (tipli dizi döner) verirse `sinema.py kod bake` onu `?bake=1` kipinde bir kez çalıştırır |
 | `look` | Look DNA'nın yalnız ışık alanları |

@@ -42,6 +42,8 @@ export async function ctxKur(cfg, renderer, scene, camera, ekler = {}) {
     look: lookIsikAlanlari(cfg.look),
     set: cfg.set ? Object.freeze({ ...cfg.set }) : null,
     kameraHost: Boolean(cfg.kamera) && cfg.mod === 'serbest',
+    // Bindirme kipi: fon cizilmez (host gizler); modul kendi gok/zeminini bu bayrakla atlayabilir.
+    overlay: Boolean(cfg.overlay),
     parca: {},
   };
   const parca = ekler.parcaKur ? ekler.parcaKur(taslak) : {};

@@ -1,4 +1,8 @@
 // Atmosferlerin ortak yapi taslari: ayar cozumu, gok kubbesi, sis, zemin, zaman uniform'u.
+import { arkaPlanIsaretle } from '../host/bindirme.js';
+
+export { arkaPlanIsaretle };
+
 // Gok ve sis rengi ortamin fiziksel rengidir (gok, su, toz) ve isik rengiyle carpilir; sahneye ton/grade basilmaz.
 
 const sinirla = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -41,7 +45,7 @@ export function gokKur(ctx, { ust, ufuk, alt, yaricap = 1500, isikRengi = '#ffff
   mesh.name = 'ff-gok';
   mesh.renderOrder = -10;
   mesh.frustumCulled = false;
-  return mesh;
+  return arkaPlanIsaretle(mesh);
 }
 
 /** Ustel sis; yogunluk m^-1. */
@@ -61,7 +65,7 @@ export function zeminKur(ctx, { renk = 0x777777, boyut = 200, puruz = 0.9, metal
   mesh.position.y = y;
   mesh.receiveShadow = true;
   mesh.name = 'ff-zemin';
-  return mesh;
+  return arkaPlanIsaretle(mesh);
 }
 
 /** Kare zamanini malzemelere tasiyan uniform; guncelle(t) icinde `.value = t`. */

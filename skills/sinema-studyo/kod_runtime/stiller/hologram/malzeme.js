@@ -1,3 +1,5 @@
+import { arkaPlanIsaretle } from '../../host/bindirme.js';
+
 // Hologram nokta bulutu: ozne yuzeyi parlak toplamali noktalar (donusum.nokta_bulutu), karanlik fon, neon izgara zemin,
 // projektor halkasi ve guclu bloom. Neon renk isik/isima rengidir (palet_ipucu_isik); goruntuye ton basilmaz.
 export const KURALLAR = Object.freeze({ isik_basamaklari: 1, kontur: Object.freeze({ acik: false, kalinlik_px: 1 }) });
@@ -37,7 +39,8 @@ function izgaraKur(ctx, merkez, taramaU) {
   mesh.position.set(merkez[0], 0.002, merkez[2]);
   mesh.name = 'ff-hologram-izgara';
   mesh.renderOrder = 1;
-  return mesh;
+  // Izgara kadrajin altini dolduran duz zemindir: bindirmede arka plan (halka ve noktalar kalir).
+  return arkaPlanIsaretle(mesh);
 }
 
 function halkaKur(ctx, merkez, yaricap) {

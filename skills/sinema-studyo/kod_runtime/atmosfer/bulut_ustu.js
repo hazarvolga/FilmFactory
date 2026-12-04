@@ -1,5 +1,5 @@
 // Bulut ustu: acik gok, kameranin altinda katmanli yumusak bulut kumeleri (ust yuzu aydinlik), ruzgarla kayar.
-import { ayarCoz, gokKur, sisKur, isikla, topla } from './ortak.js';
+import { ayarCoz, gokKur, sisKur, isikla, topla, arkaPlanIsaretle } from './ortak.js';
 import { kur as alan } from './parcacik_alani.js';
 
 export const VARSAYILAN = { yogunluk: 0.6, ruzgar: [0.4, 0, 0] };
@@ -21,6 +21,8 @@ export function kur(ctx, hamAyar) {
     sayi, kutu: [160, k.kalinlik, 160], merkez: [m[0], m[1] + k.y, m[2] - 40],
     ruzgar: a.ruzgar.map((v) => v * 3), dusus: 0, hizSapma: 0.15, gurultuGenlik: 2, gurultuFrekans: 0.05,
   }, { boyut: k.boyut, boyutSapma: 0.45, renk: isikla(THREE, k.renk, a.isik_rengi), opaklik: k.op, yumusaklik: 1, golge: 0.45 }));
+  // Bulut altligi kadrajin altini doldurur: bindirmede arka plandir.
+  for (const k of katmanlar) arkaPlanIsaretle(k.nesne);
   const sonuc = topla(ctx, 'bulut_ustu', [gok, ...katmanlar], {
     isik_onerisi: { isik_rengi: '#fff6e8', carpan: 1.1, anahtar_derece: [30, 25] },
   });

@@ -116,6 +116,7 @@ export function kur(ctx, ad, alanAyar, cizim = {}) {
   const alan = alanKur(alanAyar, ctx.prng(`atmosfer:${ad}`), ctx.gurultu);
   const bulut = diskBulutu(ctx, alan.sayi, { ...cizim, rand: ctx.prng(`atmosfer:${ad}:boyut`) });
   const tampon = new Float32Array(alan.sayi * 3);
+  bulut.mesh.name = `ff-${ad}`;
   return {
     nesne: bulut.mesh,
     konumlar: (t) => alan.konumlar(t),

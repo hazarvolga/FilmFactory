@@ -59,6 +59,14 @@ export function framemd5(video) {
   return r.stdout.split('\n').filter((s) => s && !s.startsWith('#'));
 }
 
+/** PNG kareyi RGBA ham piksel olarak okur (bindirme alfa denetimi). Boyut verilen cfg boyutudur. */
+export function kareRgba(png, w, h) {
+  const r = spawnSync(join(FFMPEG_KLASOR, 'ffmpeg'), ['-v', 'error', '-i', png, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'],
+    { maxBuffer: 1 << 28 });
+  if (r.status !== 0 || r.stdout.length !== w * h * 4) throw new Error(`RGBA kare okunamadi: ${png}`);
+  return { w, h, px: r.stdout };
+}
+
 /** PNG karenin gri ortalama ve standart sapmasi (0..255); bos/siyah kare denetimi icin. */
 export function kareIstatistik(png) {
   const r = spawnSync(join(FFMPEG_KLASOR, 'ffmpeg'), ['-v', 'error', '-i', png, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
