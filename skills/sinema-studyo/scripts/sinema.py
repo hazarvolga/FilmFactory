@@ -18,6 +18,7 @@
   storyboard  storyboard tahtasi ve animatic            (storyboard.py)
   gorsel      karakter karti, mekan plakasi, referanstan keyframe, bolgesel duzeltme, detay, ekran bindirme (gorsel.py)
   medya       FLUX keyframe, ACE-Step, Stable Audio     (mlx_medya.py)
+  prompt      H3 prompt zenginlestirme (yerel dil modeli) (prompt.py)
   cekim       MiniMax H3 cekim kuyrugu                  (cekim_kuyrugu.py)
   kod         HTML Canvas 2D (cinecode) motion graphic  (kod.py)
   motor       engines/*.json profilli diger motorlar    (motor.py)
@@ -60,7 +61,7 @@ KOMUT = {
     "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "dna": "_look_dna.py", "kamera": "kamera.py",
     "bulut": "bulut_motor.py", "unity": "unity_kopru.py", "blender": "blender_kopru.py",
     "kurtarma": "_kurtarma.py", "pickup": "_pickup.py", "kapilar": "_uretim_kapilari.py", "durum-ekle": "_asset_state.py",
-    "goc": "_goc.py", "sosyal-merkez": "_sosyal_merkez.py",
+    "goc": "_goc.py", "sosyal-merkez": "_sosyal_merkez.py", "prompt": "prompt.py",
 }
 
 

@@ -1,0 +1,455 @@
+"""H3 prompt zenginlestirme: plan metninden yerel dil modeliyle bolumlu Ingilizce prompt (sinema.py prompt).
+
+Model yalniz bolum metinlerini JSON olarak yazar; metni kod birlestirir. Kodun belirlenimci ekledikleri:
+- "Continuity lock:" satiri (karakter, mekan, saat tarifleri continuity.json'dan; modelin yazdigina guvenilmez),
+- LOOK=0 temiz kaynak cumlesi (Image Quality), Avoid listesine filmin kacinilacaklari,
+- uzun tire temizligi, Avoid disindaki olumlu grain/renk ifadelerinin silinmesi, 7000 karakter siniri.
+Kayit plandaki `prompt_zengin` alanidir; `prompt_override` yonetmenindir ve buraya hic yazilmaz.
+Tazelik: kayittaki `girdi_imzasi` bugunku girdinin sha256'si ile ayniysa taze, degilse bayat.
+"""
+from __future__ import annotations
+
+import datetime
+import hashlib
+import json
+import re
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable
+
+import _karakter
+import _look_dna
+import _mlx_istemci
+import _ortak
+import _senaryo
+
+MAKS_KARAKTER = 7000
+MAX_TOKEN = 2600
+ZAMAN_ASIMI_SN = 600
+SICAKLIK = 0.3
+PLAN_ALANLARI = ("action", "start_state", "end_prompt", "size", "angle", "move", "slices", "audio", "lighting", "mood")
+BOLUM_ANAHTARLARI = ("kadraj", "subject_action", "environment", "lighting_atmosphere", "camera_motion", "image_quality", "avoid")
+ETIKET_ANAHTARLARI = ("subject_etiket", "environment_etiket")
+BASLIK = {
+    "subject_action": "Subject & Action", "environment": "Environment", "lighting_atmosphere": "Lighting & Atmosphere",
+    "camera_motion": "Camera Motion & Dynamics", "sureklilik": "Continuity lock", "image_quality": "Image Quality",
+    "avoid": "Avoid / Negative constraints",
+}
+SIRA = ("kadraj", "subject_action", "environment", "lighting_atmosphere", "camera_motion", "sureklilik", "image_quality", "avoid")
+DURAGAN = ("kadraj", "subject_action", "environment", "lighting_atmosphere", "sureklilik", "image_quality")
+ETIKET_ICIN = {"subject_action": "subject_etiket", "environment": "environment_etiket"}
+TEMIZ_KAYNAK = "Clean neutral source for a separate color pass: no film grain, no color filter, no LUT look, no color grade."
+VARSAYILAN_YASAK = ("no watermark", "no text", "no subtitles", "no logos")
+
+SEMA = {"type": "object", "additionalProperties": False, "required": [*BOLUM_ANAHTARLARI, *ETIKET_ANAHTARLARI],
+        "properties": {k: {"type": "string"} for k in (*BOLUM_ANAHTARLARI, *ETIKET_ANAHTARLARI)}}
+
+SISTEM = """You write one rich, sectioned ENGLISH prompt for a photorealistic image-to-video model (MiniMax Hailuo 3).
+The director's plan text may be Turkish; translate its meaning faithfully, then enrich it with concrete cinematography.
+Return JSON only, with these string fields:
+- kadraj: one opening paragraph: shot size and its change, camera angle, lens focal length in mm, the given aspect ratio,
+  depth of field (f-stop), what is sharp and what melts into blur.
+- subject_etiket / environment_etiket: short title-case labels (max 8 words) for the two sections.
+- subject_action: who or what is seen and the ONE dominant action, expression and visible detail.
+- environment: the place, foreground occlusion, textures and props, all from REGISTERED.
+- lighting_atmosphere: motivated light sources, direction, light colour temperature in Kelvin, contrast, air and particles.
+- camera_motion: one continuous take: camera move, speed, what changes over the shot duration, stability.
+- image_quality: photorealism, textures, dynamic range. Clean neutral source.
+- avoid: comma separated negatives that protect this shot (anatomy, anachronism, wrong light, look).
+Rules:
+- Use ONLY the characters, place, time and objects listed in REGISTERED. Never invent a new character, person, crowd,
+  creature, location or object. If REGISTERED has no character, show no person at all.
+- Keep every registered description consistent (age, clothing, materials, period).
+- Never ask for film grain, colour grading, LUTs, teal-and-orange, vintage tint or any colour filter outside `avoid`;
+  colour belongs to a separate pass. Light colour temperature in Kelvin is allowed.
+- No em dashes. Plain declarative sentences. No camera brand names. No text overlays."""
+
+_TIRE_RE = re.compile(r"\s*—\s*")
+_RENK_RE = re.compile(
+    r"\b(film grain|grainy|grain|teal[- ]and[- ]orange|teal[- ]orange|luts?|colou?r[- ]grad(?:e|ed|ing)|vintage (?:tint|look|filter)"
+    r"|sepia(?: tone)?|bleach[- ]bypass|colou?r filter|cross[- ]process(?:ed|ing)?|film (?:stock )?emulation)\b", re.IGNORECASE)
+_OLUMSUZ_RE = re.compile(r"\b(no|zero|without|not|never|free of|avoid|avoids|avoiding|non|none)\b", re.IGNORECASE)
+_INSAN_RE = re.compile(
+    r"\b(man|men|woman|women|person|people|figure|human|humans|face|faces|eyes|hand|hands|sailor|sailors|crew|child|children"
+    r"|boy|girl|soldier|soldiers|watcher|he|she|his|her|someone|crowd)\b", re.IGNORECASE)
+_TR_HARF = set("ğüşıöçĞÜŞİÖÇ")
+
+
+class ZenginPromptHatasi(Exception):
+    """kod: 2 girdi, 409 var olan kayit, 422 bos/uzun metin, 502 model yaniti, 503 model erisimi."""
+
+    def __init__(self, kod: int, mesaj: str) -> None:
+        super().__init__(mesaj)
+        self.kod = kod
+        self.mesaj = mesaj
+
+
+# ---------------------------------------------------------------- dosyalar
+
+def _shotlist_yolu(film: Path) -> Path:
+    return Path(film) / "03_previz" / "shotlist.json"
+
+
+def _shotlist(film: Path) -> dict[str, Any]:
+    return _ortak.json_oku(_shotlist_yolu(film), {"shots": []}) or {"shots": []}
+
+
+def _cont(film: Path) -> dict[str, Any]:
+    return _ortak.json_oku(Path(film) / "continuity.json", {}) or {}
+
+
+def plan_bul(film: Path, shot_id: str) -> dict[str, Any]:
+    plan = next((s for s in _shotlist(film).get("shots") or [] if s.get("id") == shot_id), None)
+    if plan is None:
+        raise ZenginPromptHatasi(2, f"shotlist'te plan yok: {shot_id}")
+    return plan
+
+
+def _simdi() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+# ---------------------------------------------------------------- girdi ve imza
+
+def _sahne_metni(film: Path, shot: dict[str, Any]) -> str:
+    sahneler = (_senaryo.yukle(film) or {}).get("sahneler") or []
+    sahne = next((s for s in sahneler if shot.get("id") in (s.get("planlar") or [])), None)
+    if sahne is None and shot.get("scene") not in (None, ""):
+        sahne = next((s for s in sahneler if str(s.get("no")) == str(shot["scene"]) or s.get("id") == shot["scene"]), None)
+    if not sahne:
+        return ""
+    parca = [sahne.get(k) for k in ("baslik", "slugline", "olay") if sahne.get(k)]
+    return " | ".join(str(p).strip() for p in parca)[:1200]
+
+
+def _kimlik(cont: dict[str, Any], grup: str, kid: str, eksik: list[str]) -> dict[str, str] | None:
+    if kid not in (cont.get(grup) or {}):
+        eksik.append(f"{grup}.{kid}")
+        return None
+    return {"id": kid, "tarif": _ortak.sureklilik_tarifi(cont[grup][kid]).strip()}
+
+
+def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = None,
+              sl: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Modele giden ve imzalanan girdi. Kayitsiz kimlik ZenginPromptHatasi(2)."""
+    film = Path(film)
+    cont = _cont(film) if cont is None else cont
+    sl = _shotlist(film) if sl is None else sl
+    eksik: list[str] = []
+    karakterler = [k for k in (_kimlik(cont, "characters", c, eksik) for c in shot.get("characters") or []) if k]
+    nesneler = [k for k in (_kimlik(cont, "objects", p, eksik) for p in shot.get("props") or []) if k]
+    mekan = _kimlik(cont, "locations", shot["location"], eksik) if shot.get("location") else None
+    saat = _kimlik(cont, "time_of_day", shot["time"], eksik) if shot.get("time") else None
+    if eksik:
+        raise ZenginPromptHatasi(2, f"{shot.get('id')}: continuity.json'da tanimsiz kimlik(ler): {', '.join(eksik)}")
+    as_raw = shot.get("asset_state")
+    as_liste = [as_raw] if isinstance(as_raw, str) else list(as_raw or [])
+    durumlar = [str((cont.get("asset_states") or {}).get(a)).strip() for a in as_liste if (cont.get("asset_states") or {}).get(a)]
+    return {
+        "plan": {k: shot[k] for k in PLAN_ALANLARI if shot.get(k) not in (None, "", [])},
+        "sure_s": shot.get("duration_s"),
+        "aspect": str(sl.get("aspect") or "16:9"),
+        "sahne": _sahne_metni(film, shot),
+        "look_dna": _look_dna.dna_prompt_parca(film, shot) if _look_dna.yukle(film) else "",
+        "donem": _ortak.donem(cont),
+        "kimlikler": {"characters": karakterler, "location": mekan, "time": saat, "objects": nesneler, "asset_states": durumlar},
+        "gorsel_kurallar": cont.get("gorsel_kurallar") or {},
+        "kacinilacaklar": [str(x) for x in cont.get("kacinilacaklar_en") or [] if str(x).strip()],
+    }
+
+
+def girdi_imzasi(girdi: dict[str, Any]) -> str:
+    kanonik = json.dumps(girdi, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(kanonik.encode("utf-8")).hexdigest()
+
+
+def tazelik(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = None) -> str:
+    """'yok' | 'taze' | 'bayat'. Girdi kurulamiyorsa (kayitsiz kimlik) kayit bayat sayilir."""
+    kayit = shot.get("prompt_zengin")
+    if not isinstance(kayit, dict) or not str(kayit.get("metin") or "").strip():
+        return "yok"
+    try:
+        guncel = girdi_imzasi(girdi_kur(film, shot, cont))
+    except ZenginPromptHatasi:
+        return "bayat"
+    return "taze" if kayit.get("girdi_imzasi") == guncel else "bayat"
+
+
+def taze_kayit(film: Path | None, shot: dict[str, Any], cont: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    if film is None or not shot.get("prompt_zengin"):
+        return None
+    return shot["prompt_zengin"] if tazelik(film, shot, cont) == "taze" else None
+
+
+# ---------------------------------------------------------------- model
+
+def model_sec() -> str:
+    """Ayar `prompt_modeli` > mevcut Qwen (`kod_modeli`) > sunucudaki ilk hazir sohbet modeli."""
+    ayar = _ortak.ayarlar()
+    secili = str(ayar.get("prompt_modeli") or "").strip() or str(ayar.get("kod_modeli") or "")
+    try:
+        ms = _mlx_istemci.modeller_listele(timeout=3, urlopen_fn=urllib.request.urlopen)
+    except _mlx_istemci.MlxHatasi:
+        return secili
+    sohbet = [m for m in ms if "chat" in (m.get("capabilities") or [])]
+    if not sohbet or any(m.get("id") == secili for m in sohbet):
+        return secili
+    return sorted(sohbet, key=lambda m: m.get("state") != "ready")[0]["id"]
+
+
+def llm_cagir(govde: dict[str, Any], gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Tek cagri noktasi (OpenAI uyumlu sohbet govdesi). Bugun yerel MLX-Serve; baska saglayici buraya baglanir."""
+    if gonder is not None:
+        return gonder(govde)
+    ham, _ = _mlx_istemci.post_json("/v1/chat/completions", govde, timeout=ZAMAN_ASIMI_SN, urlopen_fn=urllib.request.urlopen)
+    return json.loads(ham)
+
+
+def _istem(girdi: dict[str, Any]) -> str:
+    k = girdi["kimlikler"]
+    kayitli = {"characters": k["characters"], "location": k["location"], "time": k["time"], "objects": k["objects"],
+               "asset_states": k["asset_states"]}
+    govde = {"REGISTERED": kayitli, "PLAN": girdi["plan"], "SCENE": girdi["sahne"], "DURATION_S": girdi["sure_s"],
+             "ASPECT_RATIO": girdi["aspect"], "LOOK_DNA": girdi["look_dna"], "PERIOD": girdi["donem"],
+             "VISUAL_RULES": girdi["gorsel_kurallar"], "FILM_AVOID": girdi["kacinilacaklar"]}
+    return json.dumps(govde, ensure_ascii=False, indent=1)
+
+
+def _govde(model: str, girdi: dict[str, Any]) -> dict[str, Any]:
+    return {"model": model, "temperature": SICAKLIK, "max_tokens": MAX_TOKEN,
+            "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _istem(girdi)}],
+            "response_format": {"type": "json_schema", "json_schema": {"name": "h3_prompt_zengin", "strict": True, "schema": SEMA}}}
+
+
+def dogrula(yanit: dict[str, Any]) -> dict[str, str]:
+    """Model yanitindan bolum sozlugu; semaya uymazsa ValueError."""
+    secim = yanit["choices"][0]
+    if secim.get("finish_reason") == "length":
+        raise ValueError("model yaniti kesildi")
+    veri = json.loads(secim["message"]["content"])
+    if not isinstance(veri, dict):
+        raise ValueError("yanit bir nesne degil")
+    bos = [k for k in BOLUM_ANAHTARLARI if not isinstance(veri.get(k), str) or not veri[k].strip()]
+    if bos:
+        raise ValueError(f"bos ya da eksik bolum: {', '.join(bos)}")
+    return {k: str(veri.get(k) or "").strip() for k in (*BOLUM_ANAHTARLARI, *ETIKET_ANAHTARLARI)}
+
+
+def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> dict[str, str]:
+    """Bir kez yeniden dener; ikinci bozuk yanitta 502, erisim hatasinda 503."""
+    son = ""
+    for _ in range(2):
+        try:
+            return dogrula(llm_cagir(_govde(model, girdi), gonder))
+        except _mlx_istemci.MlxHatasi as exc:
+            raise ZenginPromptHatasi(503, exc.mesaj) from exc
+        except OSError as exc:
+            raise ZenginPromptHatasi(503, f"Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir): {exc}") from exc
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            son = str(exc)
+    raise ZenginPromptHatasi(502, f"Dil modelinin yaniti iki denemede de semaya uymadi: {son}")
+
+
+# ---------------------------------------------------------------- birlestirme
+
+def _tire(metin: str) -> str:
+    return re.sub(r"\s{2,}", " ", _TIRE_RE.sub(", ", metin)).strip()
+
+
+def _cumlecikler(metin: str) -> list[str]:
+    return [p for p in re.split(r"(?<=[.;,])\s+", metin) if p.strip()]
+
+
+def renk_temizle(metin: str) -> tuple[str, list[str]]:
+    """Olumsuzlanmamis grain/renk ifadesi geçen cumlecigi siler. (temiz metin, silinen ifadeler)."""
+    kalan, silinen = [], []
+    for c in _cumlecikler(metin):
+        bulunan = _RENK_RE.search(c)
+        if bulunan and not _OLUMSUZ_RE.search(c):
+            silinen.append(bulunan.group(0))
+            continue
+        kalan.append(c)
+    temiz = " ".join(kalan).strip()
+    temiz = re.sub(r"[,;]\s*$", ".", temiz)
+    return temiz, silinen
+
+
+def _insan_var(metin: str) -> bool:
+    return any(_INSAN_RE.search(c) and not _OLUMSUZ_RE.search(c) for c in _cumlecikler(metin))
+
+
+def _plan_insanli(film: Path, shot: dict[str, Any]) -> bool:
+    chars = _cont(film).get("characters") or {}
+    return any(_karakter.karakter_turu(chars.get(c)) == "insan" for c in shot.get("characters") or [] if c in chars)
+
+
+def sureklilik_satiri(girdi: dict[str, Any]) -> str:
+    k = girdi["kimlikler"]
+    parca = [f"character {c['id']}: {c['tarif'].rstrip('.')}" for c in k["characters"] if c["tarif"]]
+    for rol, kayit in (("location", k["location"]), ("time", k["time"])):
+        if kayit and kayit["tarif"]:
+            parca.append(f"{rol} {kayit['id']}: {kayit['tarif'].rstrip('.')}")
+    return ("; ".join(parca) + ".") if parca else ""
+
+
+def _avoid(metin: str, girdi: dict[str, Any]) -> str:
+    kucuk = metin.lower()
+    ek = [x for x in [*girdi["kacinilacaklar"], *VARSAYILAN_YASAK] if x.lower().rstrip(".") not in kucuk]
+    govde = metin.rstrip(" .")
+    return (govde + (", " + ", ".join(e.rstrip(".") for e in ek) if ek else "")).strip(", ") + "."
+
+
+def metin_kur(bolumler: dict[str, str]) -> str:
+    paragraflar = []
+    for k in SIRA:
+        deger = str(bolumler.get(k) or "").strip()
+        if not deger:
+            continue
+        if k == "kadraj":
+            paragraflar.append(deger)
+            continue
+        etiket = str(bolumler.get(ETIKET_ICIN.get(k, "")) or "").strip()
+        baslik = f"{BASLIK[k]} ({etiket})" if etiket else BASLIK[k]
+        paragraflar.append(f"{baslik}: {deger}")
+    return "\n\n".join(paragraflar)
+
+
+def _kirp(metin: str, sinir: int) -> str:
+    if len(metin) <= sinir:
+        return metin
+    kes = metin[:sinir]
+    nokta = kes.rfind(". ")
+    return kes[: nokta + 1] if nokta > sinir // 3 else kes[: kes.rfind(" ")].rstrip(",;") + "."
+
+
+def _sinirla(bolumler: dict[str, str], uyarilar: list[str]) -> dict[str, str]:
+    toplam = len(metin_kur(bolumler))
+    if toplam <= MAKS_KARAKTER:
+        return bolumler
+    esnek = ("subject_action", "environment", "lighting_atmosphere", "camera_motion", "kadraj", "image_quality")
+    yeni = dict(bolumler)
+    for _ in range(4):
+        fazla = len(metin_kur(yeni)) - MAKS_KARAKTER
+        if fazla <= 0:
+            break
+        esnek_toplam = sum(len(yeni[k]) for k in esnek) or 1
+        oran = max(0.0, 1 - (fazla + 40) / esnek_toplam)
+        yeni = {**yeni, **{k: _kirp(yeni[k], max(60, int(len(yeni[k]) * oran))) for k in esnek}}
+    uyarilar.append(f"Prompt {toplam} karakterdi; bölümler orantılı kısaltıldı (sınır {MAKS_KARAKTER}).")
+    return yeni
+
+
+def birlestir(ham: dict[str, str], girdi: dict[str, Any], insanli: bool) -> tuple[str, dict[str, str], list[str]]:
+    """Model bolumlerine kodun belirlenimci eklerini uygular: (metin, bolumler, uyarilar)."""
+    uyarilar: list[str] = []
+    bolumler = {k: _tire(str(ham.get(k) or "")) for k in (*BOLUM_ANAHTARLARI, *ETIKET_ANAHTARLARI)}
+    for k in BOLUM_ANAHTARLARI:
+        if k == "avoid":
+            continue
+        temiz, silinen = renk_temizle(bolumler[k])
+        if silinen:
+            uyarilar.append(f"{BASLIK.get(k, 'Kadraj')}: olumlu renk/grain ifadesi silindi ({', '.join(silinen)}); renk ayrı katmandadır.")
+        bolumler[k] = temiz
+    if TEMIZ_KAYNAK not in bolumler["image_quality"]:
+        bolumler["image_quality"] = f"{bolumler['image_quality'].rstrip(' .')}. {TEMIZ_KAYNAK}".lstrip(". ")
+    bolumler["avoid"] = _avoid(bolumler["avoid"], girdi)
+    bolumler["sureklilik"] = _tire(sureklilik_satiri(girdi))
+    if not insanli and any(_insan_var(bolumler[k]) for k in ("kadraj", "subject_action", "environment", "camera_motion")):
+        uyarilar.append("Planda insan karakter yok ama model bir insan figürü yazdı; metni gözden geçirin.")
+    if any(_TR_HARF & set(bolumler[k]) for k in BOLUM_ANAHTARLARI):
+        uyarilar.append("Metinde Türkçe harf kaldı; İngilizce olmayan sözcükleri gözden geçirin.")
+    bolumler = _sinirla(bolumler, uyarilar)
+    return metin_kur(bolumler), bolumler, uyarilar
+
+
+# ---------------------------------------------------------------- uretim ve kayit
+
+def uret(film: Path, shot_id: str, gonder=None, model: str | None = None) -> dict[str, Any]:
+    """Kaydi uretir, YAZMAZ."""
+    film = Path(film)
+    shot = plan_bul(film, shot_id)
+    if not shot.get("action") and not shot.get("slices"):
+        raise ZenginPromptHatasi(2, f"{shot_id}: 'action' ya da 'slices' bos; zenginlestirilecek plan metni yok.")
+    girdi = girdi_kur(film, shot)
+    secili = model or model_sec()
+    ham = model_bolumleri(secili, girdi, gonder)
+    metin, bolumler, uyarilar = birlestir(ham, girdi, _plan_insanli(film, shot))
+    return {"metin": metin, "bolumler": bolumler, "girdi_imzasi": girdi_imzasi(girdi), "model": secili,
+            "tarih": _simdi(), "uyarilar": uyarilar, "kaynak": "model"}
+
+
+def kaydet(film: Path, shot_id: str, kayit: dict[str, Any], yeniden: bool = True, var_olani_koru: bool = False) -> dict[str, Any]:
+    """`prompt_zengin` alanini kilit altinda yazar; once zaman damgali v1 yedegi alinir. prompt_override'a dokunmaz."""
+    yol = _shotlist_yolu(film)
+    with _ortak.dosya_kilidi(yol):
+        veri = _ortak.json_oku(yol, {"shots": []}) or {"shots": []}
+        hedef = next((s for s in veri.get("shots") or [] if s.get("id") == shot_id), None)
+        if hedef is None:
+            raise ZenginPromptHatasi(2, f"shotlist'te plan yok: {shot_id}")
+        if var_olani_koru and hedef.get("prompt_zengin") and not yeniden:
+            raise ZenginPromptHatasi(409, f"{shot_id}: zengin prompt zaten var; ezmek için --yeniden.")
+        _senaryo.yedekle_v1(yol)
+        yeni = {**veri, "shots": [{**s, "prompt_zengin": dict(kayit)} if s.get("id") == shot_id else s
+                                  for s in veri.get("shots") or []]}
+        _ortak.json_yaz(yol, yeni)
+    return dict(kayit)
+
+
+def bolumlere_ayir(metin: str) -> dict[str, str]:
+    """Elle yazilmis metni basliklarindan bolumlere ayirir (ilk basliksiz paragraf kadraj)."""
+    ters = {v: k for k, v in BASLIK.items()}
+    bolumler: dict[str, str] = {}
+    for paragraf in [p.strip() for p in re.split(r"\n\s*\n", metin) if p.strip()]:
+        m = re.match(r"^([A-Za-z &/]+?)(?:\s*\(([^)]*)\))?:\s*(.*)$", paragraf, re.DOTALL)
+        anahtar = ters.get(m.group(1).strip()) if m else None
+        if anahtar:
+            bolumler[anahtar] = m.group(3).strip()
+            if m.group(2) and anahtar in ETIKET_ICIN:
+                bolumler[ETIKET_ICIN[anahtar]] = m.group(2).strip()
+        elif "kadraj" not in bolumler and not bolumler:
+            bolumler["kadraj"] = paragraf
+    return bolumler
+
+
+def elle_kaydet(film: Path, shot_id: str, metin: str) -> dict[str, Any]:
+    """Yonetmenin elle duzenledigi metin: kaynak 'elle', imza guncel girdiden. Pilot bunu ezmez."""
+    paragraflar = re.split(r"\n\s*\n", str(metin or "").replace("\r\n", "\n"))
+    metin = "\n\n".join(_tire(p) for p in paragraflar if p.strip())
+    if not metin.strip():
+        raise ZenginPromptHatasi(422, "Prompt metni boş olamaz.")
+    if len(metin) > MAKS_KARAKTER:
+        raise ZenginPromptHatasi(422, f"Prompt en fazla {MAKS_KARAKTER} karakter olabilir ({len(metin)}).")
+    film = Path(film)
+    girdi = girdi_kur(film, plan_bul(film, shot_id))
+    kayit = {"metin": metin.strip(), "bolumler": bolumlere_ayir(metin), "girdi_imzasi": girdi_imzasi(girdi),
+             "model": "", "tarih": _simdi(), "uyarilar": [], "kaynak": "elle"}
+    return kaydet(film, shot_id, kayit)
+
+
+def h3_plani_mi(shot: dict[str, Any]) -> bool:
+    return str(shot.get("engine") or "h3").lower() == "h3" and bool(shot.get("action") or shot.get("slices"))
+
+
+def hedefler(film: Path, plan: str | None = None, hepsi: bool = False, bayat: bool = False) -> tuple[list[dict], list[str]]:
+    """(hedef planlar, atlanan nedenleri). bayat=True: kaydi olmayan ya da bayat MODEL kaydi olan H3 planlari; elle kayit atlanir."""
+    shots = _shotlist(film).get("shots") or []
+    if plan:
+        return [plan_bul(film, plan)], []
+    if not hepsi:
+        raise ZenginPromptHatasi(2, "--plan ID ya da --hepsi verin.")
+    secilen, atlanan = [], []
+    cont = _cont(film)
+    for s in shots:
+        if not h3_plani_mi(s):
+            continue
+        if not bayat:
+            secilen.append(s)
+            continue
+        durum = tazelik(film, s, cont)
+        if durum == "taze":
+            continue
+        if durum == "bayat" and (s.get("prompt_zengin") or {}).get("kaynak") == "elle":
+            atlanan.append(f"{s['id']}: elle düzenlenmiş zengin prompt bayat; pilot ezmez (yeniden üretmek için --plan {s['id']} --yeniden).")
+            continue
+        secilen.append(s)
+    return secilen, atlanan
