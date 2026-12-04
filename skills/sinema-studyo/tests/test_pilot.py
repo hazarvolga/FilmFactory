@@ -653,3 +653,12 @@ def test_lisans_ve_butce_engeli_cekim_tamam_olsa_da_kalir(monkeypatch, film):
     assert pilot._cekim_engeli(film) == pilot.H3_LISANS_HATA
     SahteHat(gpu_dk=10_000.0).bagla(monkeypatch)
     assert "GPU bütçesi yetmiyor" in pilot._cekim_engeli(film)
+
+
+def test_bos_ram_olculemezse_pilot_bekler_cekim_cagrilmaz(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, None, 0.0)
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "bekliyor" and "cekim" not in hat.cagrilar
+    assert "Boş RAM ölçülemedi" in r["pilot"]["bekleme_nedeni"]

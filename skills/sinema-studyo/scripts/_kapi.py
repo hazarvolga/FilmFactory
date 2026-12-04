@@ -445,12 +445,14 @@ def mlx_bellek_sorunu(rss_gb, esik_gb=MLX_RSS_GB_MAX):
 
 
 _VM_SAYFA = re.compile(r"page size of (\d+) bytes")
-_VM_SATIR = re.compile(r"^(Pages (?:free|inactive|speculative|purgeable)):\s+(\d+)\.?$")
+# purgeable bilerek yok: purgeable sayfalar active/inactive sayilarinin icinde de yer alir; eklemek cift sayimdir.
+_VM_SATIR = re.compile(r"^(Pages (?:free|inactive|speculative)):\s+(\d+)\.?$")
+BOS_RAM_OLCULEMEDI = "Boş RAM ölçülemedi; güvenlik için çekim başlatılmıyor"
 
 
 def bos_ram_gb():
-    """macOS bos RAM (GB): vm_stat free + inactive + speculative + purgeable sayfalari (GUI telemetrisiyle ayni
-    formul, gui/backend/telemetry.py read_macos_ram). Olculemezse None (kapi bos RAM'e gore durdurmaz)."""
+    """macOS bos RAM (GB): vm_stat free + inactive + speculative sayfalari (GUI telemetrisiyle ayni formul,
+    gui/backend/telemetry.py read_macos_ram). Olculemezse None: BELLEK kapisi bu durumda KAPALIDIR."""
     try:
         r = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=2.0, check=False)
     except (OSError, subprocess.SubprocessError):
@@ -473,7 +475,9 @@ def h3_bos_ram_esigi():
 
 
 def bos_ram_sorunu(bos_gb, esik_gb=H3_BOS_RAM_GB_MIN):
-    if bos_gb is None or bos_gb >= esik_gb:
+    if bos_gb is None:
+        return BOS_RAM_OLCULEMEDI
+    if bos_gb >= esik_gb:
         return ""
     return (f"bos RAM {bos_gb:.1f} GB (en az {esik_gb:g} GB): H3 ~29 GB ister, 48 GB'ta tasar. "
             "'RAM / Modelleri Bosalt' ile bellegi bosaltip yeniden deneyin")

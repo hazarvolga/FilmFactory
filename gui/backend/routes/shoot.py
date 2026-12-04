@@ -297,6 +297,8 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
 def _preflight_after_handoff(telemetry: dict[str, Any]) -> dict[str, Any]:
     """Bellek devrinde MLX bellegi cekimden hemen once bosaltilir: on kontrol onu bos sayar."""
     ram = telemetry.get("ram", {})
+    if ram.get("available_measured") is False:   # olcum yoksa MLX eklenerek esik gecilmez (Paket1 fix 3)
+        return telemetry
     mlx = float(ram.get("mlx_serve_rss_gb", 0.0))
     return {**telemetry, "ram": {**ram, "available_gb": float(ram.get("available_gb", 0.0)) + mlx, "mlx_serve_rss_gb": 0.0}}
 

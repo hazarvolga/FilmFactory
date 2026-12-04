@@ -42,8 +42,16 @@ def test_esik_ayari_gui_telemetri_esigiyle_ayni():
 def test_bos_ram_vm_stat_ile_gui_formulunde_olculur(monkeypatch):
     sahte = type("R", (), {"stdout": VM_STAT, "returncode": 0})()
     monkeypatch.setattr(_kapi.subprocess, "run", lambda *a, **k: sahte)
-    # (free + inactive + speculative + purgeable) * 16 KB = 786432 sayfa = 12 GB
-    assert _kapi.bos_ram_gb() == pytest.approx(12.0)
+    # free + inactive + speculative = 655360 sayfa * 16 KB = 10 GB; purgeable (131072) sayilmaz (Paket1 fix 3:
+    # purgeable sayfalar active/inactive icinde de sayilir, eklemek cift sayimdir)
+    assert _kapi.bos_ram_gb() == pytest.approx(10.0)
+
+
+@pytest.mark.bos_ram_gercek
+def test_bos_ram_vm_stat_satiri_yoksa_none(monkeypatch):
+    sahte = type("R", (), {"stdout": "beklenmeyen cikti", "returncode": 1})()
+    monkeypatch.setattr(_kapi.subprocess, "run", lambda *a, **k: sahte)
+    assert _kapi.bos_ram_gb() is None
 
 
 @pytest.mark.bos_ram_gercek
@@ -58,7 +66,22 @@ def test_bos_ram_esik_altinda_sorun_doner():
     sorun = _kapi.bos_ram_sorunu(15.2, 24)
     assert "15.2 GB" in sorun and "24" in sorun
     assert _kapi.bos_ram_sorunu(30.0, 24) == ""
-    assert _kapi.bos_ram_sorunu(None, 24) == ""
+
+
+def test_bos_ram_olculemezse_kapi_kapali():
+    """Paket1 fix 3: olcum yoksa guvenli taraf: BELLEK kapisi durdurur."""
+    assert _kapi.bos_ram_sorunu(None, 24) == "Boş RAM ölçülemedi; güvenlik için çekim başlatılmıyor"
+    assert "ölçülemedi" in _kapi.bellek_sorunu(0.0, None)
+
+
+def test_bos_ram_olculemezse_cekim_cikis_3(tmp_path, monkeypatch, capsys):
+    film = _film(tmp_path)
+    _kapilari_ac(monkeypatch, tmp_path, rss=0.0, bos=(None,))
+    monkeypatch.setattr(sys, "argv", ["cekim_kuyrugu.py", str(film)])
+    with pytest.raises(SystemExit) as e:
+        cekim_kuyrugu.main()
+    assert e.value.code == 3
+    assert "ölçülemedi" in capsys.readouterr().err
 
 
 def test_birlesik_bellek_kapisi_olay_durumunu_yakalar(monkeypatch):

@@ -81,6 +81,9 @@ def _bellek_engeli(film):
     bos = _kapi.bos_ram_gb()
     if not _kapi.bos_ram_sorunu(bos, esik):
         return None
+    if bos is None:   # olcum yoksa guvenli taraf: bekle (hata degil)
+        return (f"{BELLEK_ENGELI}: {_kapi.BOS_RAM_OLCULEMEDI}. "
+                "RAM / Modelleri Boşalt ile denetleyip yeniden deneyin.")
     return (f"{BELLEK_ENGELI}: boş {bos:.1f} GB (en az {esik:g} GB); MLX-Serve {_kapi.mlx_rss_gb():.1f} GB. "
             "RAM / Modelleri Boşalt ile boşaltıp yeniden deneyin.")
 
