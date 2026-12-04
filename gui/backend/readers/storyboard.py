@@ -137,6 +137,14 @@ def _keyframe_meta(film_dir: Path, rel_path: str | None, specs: dict[str, str]) 
     return size_str, layer
 
 
+def _yonetmen_kamera(shot: dict[str, Any]) -> list[str]:
+    """Yonetmenin elle sectigi kamera alanlari; eski plan duzeyi `kamera_kaynak == "yonetmen"` uc alani da sayar."""
+    if shot.get("kamera_kaynak") == "yonetmen":
+        return ["size", "angle", "move"]
+    secili = shot.get("kamera_yonetmen") or []
+    return [a for a in ("size", "angle", "move") if isinstance(secili, list) and a in secili]
+
+
 def read_storyboard(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
@@ -159,13 +167,14 @@ def read_storyboard(slug: str) -> dict[str, Any]:
         cands = _find_shot_candidates(film_dir, sid, active_rel if has_kf else None)
         kf_size, kf_layer = _keyframe_meta(film_dir, active_rel if has_kf else None, specs)
         saved_gate = gates_store.get(sid, {})
+        saved_gate = saved_gate if isinstance(saved_gate, dict) else {}
         kontrol_gerekli = shot.get("keyframe_kontrol") == "gerekli"
-        default_gate = has_kf and not kontrol_gerekli
+        # Yonetmen denetlemediyse kare "gecti" sayilmaz: kayit yoksa her kapi False.
         gates = {
-            "bakis_yonu": False if kontrol_gerekli else bool(saved_gate.get("bakis_yonu", default_gate)),
-            "anatomi": False if kontrol_gerekli else bool(saved_gate.get("anatomi", default_gate)),
-            "fizik": False if kontrol_gerekli else bool(saved_gate.get("fizik", default_gate)),
+            key: False if kontrol_gerekli else bool(saved_gate.get(key, False))
+            for key in ("bakis_yonu", "anatomi", "fizik")
         }
+        gates_kayitli = any(key in saved_gate for key in ("bakis_yonu", "anatomi", "fizik"))
         takes_dir = film_dir / "04_cekim" / "takes"
         kod_mp4s = sorted(
             takes_dir.glob(f"{sid}__kod__*.mp4"),
@@ -185,6 +194,7 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "priority": shot.get("priority", "ESSENTIAL"),
             "engine": shot.get("engine", "h3"),
             **sablon_bilgisi(shot, film_dir),
+            "kod_motoru": shot.get("kod_motoru", ""),
             "mimari": dict(shot.get("mimari") or {}),
             "sahne3d": dict(shot.get("sahne3d") or {}),
             "yazi": dict(shot.get("yazi") or {}),
@@ -193,11 +203,14 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "latest_blender_mp4": latest_blender_mp4,
             "blender_plan": _blender_plan(film_dir, shot, cont),
             "blender_take_count": len(blender_mp4s),
+            "gates_kayitli": gates_kayitli,
             "keyframe_kontrol": shot.get("keyframe_kontrol") or "",
             "keyframe_denetim": dict(shot.get("keyframe_denetim") or {}),
             "size": shot.get("size", ""),
             "angle": shot.get("angle", ""),
             "move": shot.get("move", ""),
+            "kamera_kaynak": shot.get("kamera_kaynak", ""),
+            "kamera_yonetmen": _yonetmen_kamera(shot),
             "gecis": shot.get("gecis", ""),
             "duration_s": shot.get("duration_s", 2.33),
             "purpose": shot.get("purpose", ""),

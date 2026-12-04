@@ -1,0 +1,8 @@
+{
+  "name": "filmfactory-motor-hyperframes",
+  "private": true,
+  "description": "FilmFactory kod motoru icin secmeli HyperFrames render motoru (Apache-2.0). Surum sabit.",
+  "dependencies": {
+    "hyperframes": "0.9.85"
+  }
+}

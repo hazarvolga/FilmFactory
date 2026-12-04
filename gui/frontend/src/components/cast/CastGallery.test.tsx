@@ -86,3 +86,61 @@ describe('CastGallery 3D GLB kilitli referans aktarımı', () => {
     });
   });
 });
+
+describe('CastGallery önizleme onay akışı (Faz E4)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('önizleme önce dry-run sonra belirteçle gönderir', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const json = (body: unknown) =>
+        new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (url.endsWith('/cast')) {
+        return json({
+          adaylar: { characters: {}, locations: {}, objects: {}, time_of_day: {} },
+          characters: [{ id: 'kaptan' }],
+          objects: [],
+          locations: [],
+        });
+      }
+      if (url.endsWith('/preview') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body || '{}'));
+        return body.dry_run
+          ? json({ dry_run: true, ok: true, en: 'weathered old captain', confirm_token: 'tok' })
+          : json({ en: 'weathered old captain', candidates: [] });
+      }
+      return json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('EventSource', class { close() {} });
+
+    render(
+      <CastGallery
+        slug="film"
+        tab="characters"
+        autoToken={0}
+        data={{ characters: { kaptan: { tr: 'Yaşlı kaptan', description: 'weathered old captain' } } }}
+        emit={vi.fn()}
+        notify={vi.fn()}
+        onSave={vi.fn(async () => true)}
+        onReload={vi.fn(async () => undefined)}
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Önizleme üret' }));
+
+    await waitFor(() => {
+      const bodies = fetchMock.mock.calls
+        .filter(([u, init]) => String(u).endsWith('/cast/characters/kaptan/preview') && init?.method === 'POST')
+        .map(([, init]) => JSON.parse(String(init?.body || '{}')));
+      expect(bodies).toHaveLength(2);
+      expect(bodies[0].dry_run).toBe(true);
+      expect(bodies[0].confirm_token).toBeUndefined();
+      expect(bodies[1].dry_run).toBeUndefined();
+      expect(bodies[1].confirm_token).toBe('tok');
+      expect(bodies[1].en).toBe('weathered old captain');
+    });
+  });
+});

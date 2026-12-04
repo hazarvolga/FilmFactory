@@ -86,3 +86,4 @@ def test_glb_al_referansa_kopyalar_ve_continuity_gunceller(tmp_path):
     assert (film / res["glb"]).is_file()
     cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
     assert cont["objects"]["fener"]["glb"] == "01_bible/referans/nesne/fener.glb"
+    assert cont["objects"]["fener"]["kaynak_glb"] == "unity"

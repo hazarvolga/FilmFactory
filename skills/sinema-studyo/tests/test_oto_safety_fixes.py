@@ -126,7 +126,7 @@ def test_kapili_kare_checks_zero_expected_humans_and_fails_closed_on_vlm_none(tm
         return 0, "", ""
 
     uyarilar = []
-    kare, kontrol, _ = oto._kapili_kare(film, shot, fake_runner_hallucinated_human, [], uyarilar)
+    kare, kontrol, _, _ = oto._kapili_kare(film, shot, fake_runner_hallucinated_human, [], uyarilar)
     assert kare == str(kf)
     assert len(denetle_called) == 2
     assert kontrol is True
@@ -141,7 +141,7 @@ def test_kapili_kare_checks_zero_expected_humans_and_fails_closed_on_vlm_none(tm
         return 0, "", ""
 
     uyarilar2 = []
-    kare2, kontrol2, _ = oto._kapili_kare(film, shot, fake_runner_vlm_none, [], uyarilar2)
+    kare2, kontrol2, _, _ = oto._kapili_kare(film, shot, fake_runner_vlm_none, [], uyarilar2)
     assert kare2 == str(kf)
     assert kontrol2 is True
     assert any("Görü modeli yanıt vermedi" in u for u in uyarilar2)

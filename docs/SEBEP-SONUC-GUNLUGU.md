@@ -156,3 +156,34 @@ Salt-okunur 3 eksenli denetimde (Ajan/Pilot 12 katman, Çekirdek Medya Boru Hatt
   3. **Production Audit & v3 Yol Haritası:** Sistem **54/100 (Riskli)** puanlandı (5 blocker, 8 high-value fix); 5 fazlı mimari yol haritası `docs/superpowers/plans/2026-11-30-sinema-studyo-v3-yol-haritasi.md` dosyasına yazıldı ve `HANDOFF.md` (`0000af`) güncellendi.
 * **Doğrulanmış Sonuç:** Backend `318/318`, Frontend `42/42`, Skill + MCP `~1.111/1.111` test yeşil; yol haritası ve devir dokümanları güncel.
 * **Sonraki Adım:** v3 yol haritasında **Faz 1 (P0)** (Look DNA `look_dna.json` + Observable Lighting Translator + `/api/health` gerçek kontrolü + CI/`ruff`) uygulaması, ardından **Faz 2** Two-Pass Senaryo -> Süreklilik omurgası.
+
+---
+
+## Faz A Renk Paketi, Bölüm 1 (Tamamlandı): Renk Katmanı Skill ve Arka Uç (04.12.2026)
+
+* **Sebep:** Politika (AGENTS.md §3) "kaynak temiz, renk ayrı katmanda, varsayılan iç renkli master, DaVinci seçmeli" diyordu ama kodda grade.json yazıcısı, master bağlantısı ve teslim seçimi yoktu; belgeler hâlâ "renk yalnız DaVinci'de" diyordu.
+* **Kök Neden:** `color.py grade` önizlemesi kurgu/master hattına bağlanmamıştı; `extra` ham ffmpeg metniydi; LUT yolu denetlenmiyordu.
+* **Yapılanlar:** `_renk.py` (doğrulama, katman çözümü, güç gömülü LUT, Look DNA başlangıcı); `color.py baslangic|ayarla|teslim|davinci-paket`, `match --film/--plan/--yaz`, `scopes --film`; `kurgu_cikar.py --renk` (klip başına LUT, `_RENK`); pilot Durak 3 renk adımları; `/api/projects/{slug}/renk*` rotaları ve `master/conform` `renk` seçimi.
+* **Doğrulanmış Sonuç:** Skill ve arka uç testleri yeşil (bilinen tek hata `test_onyuz_sozlesmesi`); gerçek GPU işi koşturulmadı, ffmpeg yalnız sentetik kliplerle.
+* **Sonraki Adım:** Faz A bölüm 2: SPA Renk ekranı (`components/color-grade.tsx`, `color-scopes.tsx`), proxy kuralları ve conform penceresinde renk seçimi.
+
+---
+
+## Faz B Blender Paketi, Python Tarafı (04.12.2026)
+
+* **Sebep:** Blender tarafında sahne QA, gün saati/atmosfer, hava efektleri ve kadro turntable'ı yoktu; EL4CTEO/blender-skills bunları sağlıyor ama `scene_mood` LOOK=0 ile çatışıyor (AgX, look, exposure, ENV_Grade) ve `--save` kaynağı ezebiliyor.
+* **Kök Neden:** Upstream betikler kendi CLI sözleşmesiyle (`-- --arg`, `--save`) çalışır; FilmFactory'nin job.json + temiz kaynak + renk ayrı katman kurallarını bilmez.
+* **Yapılanlar:** 8 betik + `_bpyx.py` birebir vendor (sha256, yasaklı desen ve import izin listesi testleri); `_blender_paket_kurallar.py` (izinli anahtar, LOOK=0 kilidi ve denetimi, zaman → renk önerisi); `_blender_paket.py` + `_blender_paket_hedef.py` (plan, yol sınırı, job.json sürüm 1, `.bak`, sürüm kapısı 5.2+, `@@JSON@@`); `_blender_paket_ic.py` (Blender içi dağıtıcı); `_blender_atmosfer_renk.py` (grade.json `scenes` önerisi yalnız boş otomatik katmanda); `sinema.py blender qa|atmosfer|hava|turntable`; `gui/backend/routes/blender_paket.py` (dört uç, turntable belirteçli).
+* **Doğrulanmış Sonuç:** Skill ve arka uç testleri yeşil (bilinen iki `test_onyuz_sozlesmesi` maddesi dışında); gerçek Blender koşturulmadı, `test_blender_paket_gercek.py` yalnız `FF_BLENDER_TESTS=1` ile çalışır.
+* **Sonraki Adım:** B8 SPA eylemleri (codex-gui-spa: `ShotBlenderTools`, `TurntableAction`, proxy kuralları), gerçek Blender duman testi, `skills-sync.sh`.
+
+---
+
+## Faz D Göz Denetimi, Python Tarafı (04.12.2026)
+
+* **Sebep:** Pilot FLUX karesinde göz denetiminin sert kapısında duruyordu ve panelde hata gibi görünüyordu; kişi sayacı insansız iskele karesinde "beklenen 0, bulunan 1" dedi.
+* **Kök Neden:** Görü modeli tek tamsayı döndürüyordu (kutu, güven, dışlama yok; istem olumlu sayıma itiyordu, `temperature: 0` hatayı her seed'de tekrarladı). Kapı metni (CLI ipucu ve `--kapi-atla` dahil) uyarılar listesine iki kez yazılıyordu; kart nedeni plan bazında bilmiyordu.
+* **Yapılanlar:** `_referans.kisi_tespit` (yapılandırılmış liste, kesin/belirsiz); `gorsel denetle --json` `belirsiz` ve `kisiler`; `oto.kisi_durumu` ve `_kapili_kare` belirsiz durumu (tek seed), `keyframe_kisi` plan izi; `_kapi.KARE_DENETIM_IZLERI`; `_pilot_kare.py` (plan nedenleri, özet, kabul doğrulaması); `karar_verisi(keyframes)` `ozet` ve `planlar`; `_keyframe_uygula` `kabul`; `pilot._kare_karari_bekle` uyarı yazmıyor; GUI kare seçimi üç izi siliyor.
+* **Kararlar:** Yeni karar türü ve yeni rota yok; sert kapı kalıyor (belirsiz kare de kontrol gerekli). Kabul yalnız yönetmen düğmesiyle; pilot ve ajan kabul yazmaz. Prompt kayması (iskele köşk çizildi) kapsam dışı, ders §52'de.
+* **Doğrulanmış Sonuç:** Skill ve arka uç testleri yeşil (bilinen tek `test_onyuz_sozlesmesi` maddesi dışında); gerçek görü modeli ve GPU koşturulmadı.
+* **Sonraki Adım:** D5 SPA karar kartı (codex-gui-spa), bağımsız inceleme, iki depoda main, `skills-sync.sh`.

@@ -6,14 +6,15 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..approvals import skill_error
+from ..approvals import ekran_notu, skill_error
 from ..brief_draft import kaynak_hash, oneri_kaynak, unload_model
 from ..guards import film_arg, get_project_dir, gpu_coordinator, validate_slug
 from ..runner import runner
@@ -51,6 +52,7 @@ class ScenesRequest(BaseModel):
 
 
 class ScenarioRequest(BaseModel):
+    gecis: Literal[1, 2] | None = None
     sahne: int | None = None
     not_: str = ""
     yeniden: bool = False
@@ -197,7 +199,7 @@ async def put_synopsis(slug: str, body: SaveRequest) -> dict[str, Any]:
 @router.post("/projects/{slug}/story/sinopsis/approve")
 async def approve_synopsis(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
-    await _hikaye(["onayla", film_arg(slug), "sinopsis", "--not", body.not_, "--json"])
+    await _hikaye(["onayla", film_arg(slug), "sinopsis", "--not", ekran_notu(body.not_), "--json"])
     await _kilit_temizle(slug)
     return await _state(slug)
 
@@ -261,8 +263,11 @@ async def post_scenes(slug: str, body: ScenesRequest) -> dict[str, Any]:
 async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
     """Writes the details of the scenes that have none (or one scene with a Turkish note); ids stay within continuity."""
     validate_slug(slug)
-    await _ensure_continuity(slug)
+    if body.gecis != 1:
+        await _ensure_continuity(slug)
     args = ["senaryo", film_arg(slug), "--json"]
+    if body.gecis is not None:
+        args += ["--gecis", str(body.gecis)]
     if body.sahne is not None:
         args += ["--sahne", str(body.sahne)]
     if body.not_.strip():
@@ -299,7 +304,7 @@ async def put_scenario(slug: str, body: SaveScenesRequest) -> dict[str, Any]:
 @router.post("/projects/{slug}/story/senaryo/approve")
 async def approve_scenario(slug: str, body: ApproveRequest) -> dict[str, Any]:
     validate_slug(slug)
-    await _hikaye(["onayla", film_arg(slug), "senaryo", "--not", body.not_, "--json"])
+    await _hikaye(["onayla", film_arg(slug), "senaryo", "--not", ekran_notu(body.not_), "--json"])
     await _kilit_temizle(slug)
     return await _state(slug)
 
@@ -342,6 +347,39 @@ async def get_plan_hazirlik(slug: str) -> dict[str, Any]:
 async def get_links(slug: str) -> dict[str, Any]:
     validate_slug(slug)
     return await _hikaye(["baglanti", film_arg(slug), "--json"])
+
+
+SEQ_ID_RE = re.compile(r"^SEQ-[A-Z0-9-]{1,40}$")
+
+
+@router.get("/projects/{slug}/story/sequences")
+async def get_sequences(slug: str) -> Any:
+    """Perdeden tureyen kalici sekanslar (uzun metraj)."""
+    validate_slug(slug)
+    return await _hikaye(["sekanslar", film_arg(slug), "--json"])
+
+
+@router.get("/projects/{slug}/story/sequences/{seq_id}/shard")
+async def get_sequence_shard(slug: str, seq_id: str) -> dict[str, Any]:
+    """Tek sekansin baglam paketi: sahneler, planlar, kimlikler, gecerli durumlar, onceki kapanis."""
+    validate_slug(slug)
+    if not SEQ_ID_RE.fullmatch(seq_id):
+        raise HTTPException(status_code=400, detail=f"Gecersiz sekans kimligi: {seq_id!r}")
+    return await _hikaye(["shard", film_arg(slug), seq_id, "--json"])
+
+
+@router.get("/projects/{slug}/story/durumlar")
+async def get_long_range_states(slug: str) -> dict[str, Any]:
+    """Uzak sureklilik: continuity.json `durumlar` celiski ve uyarilari."""
+    validate_slug(slug)
+    return await _hikaye(["durumlar", film_arg(slug), "--json"])
+
+
+@router.get("/projects/{slug}/story/completion")
+async def get_completion(slug: str) -> dict[str, Any]:
+    """Film tamamlanma denetimi (secili take, tekrar, bosluk, hedef sure)."""
+    validate_slug(slug)
+    return await _hikaye(["tamam", film_arg(slug), "--json"])
 
 
 @router.post("/projects/{slug}/story/ice-aktar")

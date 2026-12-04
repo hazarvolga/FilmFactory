@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from fastapi import HTTPException
+
 from ..config import HOMEBREW_BIN, QUEUE_DUR_FILE, QUEUE_FILE
 from ..guards import get_project_dir, resolve_project_path
 from ..telemetry import is_fsq_available
@@ -20,7 +22,7 @@ from ._core import (
     _read_take_log_rows,
 )
 
-_WAVEFORM_CACHE: dict[tuple[str, float, int], dict[str, Any]] = {}
+_WAVEFORM_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
 
 _STIL_ETIKETLER: dict[str, str] = {
     "fragman-evi": "Fragman Evi (hızlı vurucu)",
@@ -124,6 +126,56 @@ def read_music(slug: str) -> dict[str, Any]:
     }
 
 
+def _enerji_egrisi(wav_path: Path, points: int, rel_ad: str) -> tuple[list[float], float]:
+    """Ses dosyasinin normalize RMS zarfi (`points` nokta) ve suresi; ffmpeg ile mono 22.05 kHz okunur."""
+    import numpy as np
+
+    env = os.environ.copy()
+    if HOMEBREW_BIN not in env.get("PATH", ""):
+        env["PATH"] = f"{HOMEBREW_BIN}:{env.get('PATH', '')}"
+
+    sr = 22050
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(wav_path), "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+        check=False,
+        capture_output=True,
+        env=env,
+        timeout=20,
+    )
+    if not proc.stdout:
+        raise RuntimeError(f"Ses dosyasi okunamadi: {rel_ad}")
+    y = np.frombuffer(proc.stdout, dtype=np.float32)
+    duration_s = round(len(y) / sr, 3)
+
+    # Downsampled normalized RMS energy curve
+    chunk = max(1, len(y) // points)
+    trimmed = y[: chunk * points]
+    rms = np.sqrt(np.mean(trimmed.reshape(points, chunk) ** 2, axis=1))
+    peak = float(np.max(rms)) if len(rms) else 1.0
+    if peak < 1e-6:
+        peak = 1.0
+    return [round(float(v / peak), 4) for v in rms], duration_s
+
+
+def compute_file_waveform(slug: str, rel_path: str, points: int = 240) -> dict[str, Any]:
+    """Proje icindeki tek bir ses dosyasinin dalga zarfi (cue'dan bagimsiz); Skor ve ses kanal seridi kullanir."""
+    wav_path = resolve_project_path(slug, rel_path, must_exist=True)
+    if not wav_path.is_file():
+        raise HTTPException(status_code=404, detail=f"Dosya bulunamadi: {rel_path}")
+    points = max(60, min(600, int(points)))
+    cache_key = (str(wav_path), wav_path.stat().st_mtime, points, "dosya")
+    cached = _WAVEFORM_CACHE.get(cache_key)
+    if cached:
+        return cached
+    try:
+        curve, duration_s = _enerji_egrisi(wav_path, points, rel_path)
+    except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
+        raise HTTPException(status_code=422, detail=f"Ses dosyasi okunamadi: {rel_path}") from exc
+    result = {"rel_path": rel_path, "duration_s": duration_s, "energy_curve": curve}
+    _WAVEFORM_CACHE[cache_key] = result
+    return result
+
+
 def compute_waveform(slug: str, cue_id: str, rel_file: str | None = None, points: int = 240) -> dict[str, Any]:
     get_project_dir(slug)
     music = read_music(slug)
@@ -157,33 +209,7 @@ def compute_waveform(slug: str, cue_id: str, rel_file: str | None = None, points
             "vo_windows": cue.get("vo", []) if cue else [],
         }
 
-    import numpy as np
-
-    env = os.environ.copy()
-    if HOMEBREW_BIN not in env.get("PATH", ""):
-        env["PATH"] = f"{HOMEBREW_BIN}:{env.get('PATH', '')}"
-
-    sr = 22050
-    proc = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(wav_path), "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
-        check=False,
-        capture_output=True,
-        env=env,
-        timeout=20,
-    )
-    if not proc.stdout:
-        raise RuntimeError(f"Ses dosyasi okunamadi: {target_rel}")
-    y = np.frombuffer(proc.stdout, dtype=np.float32)
-    duration_s = round(len(y) / sr, 3)
-
-    # Downsampled normalized RMS energy curve
-    chunk = max(1, len(y) // points)
-    trimmed = y[: chunk * points]
-    rms = np.sqrt(np.mean(trimmed.reshape(points, chunk) ** 2, axis=1))
-    peak = float(np.max(rms)) if len(rms) else 1.0
-    if peak < 1e-6:
-        peak = 1.0
-    curve = [round(float(v / peak), 4) for v in rms]
+    curve, duration_s = _enerji_egrisi(wav_path, points, target_rel)
 
     # Check cached beats JSON first to stay fast & exact
     beats_json_path = wav_path.with_name(wav_path.stem + "_beats.json")

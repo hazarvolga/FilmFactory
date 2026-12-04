@@ -9,6 +9,7 @@
   durum-ekle  varlik durumu (asset_states) ekle/guncelle (_asset_state.py)
   onay        yonetmen onayi ve keyframe goz denetimi kaydi (onay.py)
   oto         3 durakli otonom pilot ve adim-adim rehber (oto.py)
+  pilot       karar kuyrugu durum makinesi              (pilot.py)
   niyet       plan niyet karti: yonetmen cumlesi -> kart -> plan alanlari (niyet.py)
   ayar        model secimi: kurulu modelleri listele, rol bazinda sec (ayar.py)
   dna         Look DNA goruntule, kilitle, isik testi   (_look_dna.py)
@@ -55,7 +56,7 @@ KOMUT = {
     "kurgu": "kurgu_cikar.py", "besteci": "besteci.py", "ses": "ses.py", "vurus": "beats.py", "miks": "mix.py",
     "renk": "color.py", "bitir": "finish.py", "lisans": "lisans_raporu.py", "dublaj": "dublaj.py",
     "sosyal": "sosyal.py", "afis": "afis.py", "inceleme": "inceleme.py", "kuyruk": "kuyruk.py", "arsiv": "arsiv.py",
-    "gorsel": "gorsel.py", "dinamik": "dinamik.py", "onay": "onay.py", "oto": "oto.py",
+    "gorsel": "gorsel.py", "dinamik": "dinamik.py", "onay": "onay.py", "oto": "oto.py", "pilot": "pilot.py",
     "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "dna": "_look_dna.py", "kamera": "kamera.py",
     "bulut": "bulut_motor.py", "unity": "unity_kopru.py", "blender": "blender_kopru.py",
     "kurtarma": "_kurtarma.py", "pickup": "_pickup.py", "kapilar": "_uretim_kapilari.py", "durum-ekle": "_asset_state.py",

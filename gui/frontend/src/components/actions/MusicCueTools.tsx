@@ -4,6 +4,8 @@ import type { CueItem, MusicData } from '../../types';
 import { Select } from '../ui/Select';
 import { useJobSubscriptions } from '../../hooks/useJob';
 
+interface RepaintGovde { dosya: string; bas: number; son: number; prompt: string }
+
 interface Props {
   slug: string;
   cue: CueItem;
@@ -19,7 +21,8 @@ export function MusicCueTools({ slug, cue, notify, onMusic, onJobStarted }: Prop
   const [busy, setBusy] = useState<string | null>(null);
   const [out, setOut] = useState('');
   const [repaint, setRepaint] = useState({ dosya: '', bas: '', son: '', prompt: '' });
-  const [confirmRepaint, setConfirmRepaint] = useState(false);
+  /** Paket1 G2: dry-run belirteci alınmış, "Baslat" onayını bekleyen repaint. */
+  const [confirmRepaint, setConfirmRepaint] = useState<{ govde: RepaintGovde; token: string; tahmin: string } | null>(null);
   const base = `/api/projects/${slug}/music/cues/${cue.id}`;
   const files = cue.adaylar.filter((a) => a.exists);
 
@@ -41,11 +44,33 @@ export function MusicCueTools({ slug, cue, notify, onMusic, onJobStarted }: Prop
   const son = Number(repaint.son);
   const rangeOk = repaint.dosya && repaint.bas !== '' && repaint.son !== '' && bas >= 0 && son > bas;
 
+  const prepareRepaint = async () => {
+    if (!rangeOk || busy) return;
+    const govde: RepaintGovde = { dosya: repaint.dosya, bas, son, prompt: repaint.prompt };
+    setBusy('repaint');
+    try {
+      const dry = await apiFetch<{ confirm_token?: string | null; tahmin?: string; stderr?: string }>(`${base}/repaint`, {
+        method: 'POST', body: JSON.stringify({ ...govde, dry_run: true }),
+      });
+      if (!dry.confirm_token) {
+        notify(dry.stderr?.trim() || 'Repaint denetimi onay belirteci dondurmedi.');
+        return;
+      }
+      setConfirmRepaint({ govde, token: dry.confirm_token, tahmin: dry.tahmin || '' });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Repaint denetimi basarisiz');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const startRepaint = async () => {
-    setConfirmRepaint(false);
+    if (!confirmRepaint) return;
+    const { govde, token } = confirmRepaint;
+    setConfirmRepaint(null);
     try {
       const res = await apiFetch<{ job_id: string }>(`${base}/repaint`, {
-        method: 'POST', body: JSON.stringify({ dosya: repaint.dosya, bas, son, prompt: repaint.prompt }),
+        method: 'POST', body: JSON.stringify({ ...govde, dry_run: false, confirm_token: token }),
       });
       onJobStarted?.(res.job_id);
       notify(`${cue.id}: repaint basladi.`);
@@ -84,7 +109,7 @@ export function MusicCueTools({ slug, cue, notify, onMusic, onJobStarted }: Prop
         </div>
         <input className="input-field" placeholder="Istem (istege bagli, Ingilizce)" aria-label="Repaint istemi"
           value={repaint.prompt} onChange={(e) => setRepaint({ ...repaint, prompt: e.target.value })} />
-        <button className="btn btn-sm" disabled={!rangeOk} onClick={() => setConfirmRepaint(true)}>Repaint</button>
+        <button className="btn btn-sm" disabled={!rangeOk || busy !== null} onClick={() => void prepareRepaint()}>Repaint</button>
       </details>
       {out && <pre className="log-console">{out.trim()}</pre>}
       {confirmRepaint && (
@@ -92,11 +117,12 @@ export function MusicCueTools({ slug, cue, notify, onMusic, onJobStarted }: Prop
           <div className="modal" style={{ maxWidth: 460 }}>
             <div className="modal-head"><strong>Repaint baslatilsin mi?</strong></div>
             <div className="modal-body">
-              <p>{repaint.dosya.split('/').pop()} · {bas}-{son} sn araligi ACE-Step ile yeniden uretilir.</p>
+              <p>{confirmRepaint.govde.dosya.split('/').pop()} · {confirmRepaint.govde.bas}-{confirmRepaint.govde.son} sn araligi ACE-Step ile yeniden uretilir.</p>
+              {confirmRepaint.tahmin && <p>{confirmRepaint.tahmin}</p>}
               <p className="hint">GPU kullanir; aralik uzunluguna gore yaklasik 1-3 dk.</p>
             </div>
             <div className="modal-foot">
-              <button className="btn btn-ghost" onClick={() => setConfirmRepaint(false)}>Vazgec</button>
+              <button className="btn btn-ghost" onClick={() => setConfirmRepaint(null)}>Vazgec</button>
               <button className="btn btn-primary" onClick={startRepaint}>Baslat</button>
             </div>
           </div>

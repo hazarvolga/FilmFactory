@@ -37,6 +37,7 @@ VARSAYILAN = {
     "videoturko": None,
     "mlx_serve_url": "http://127.0.0.1:11234",
     "niyet_modeli": "mlx-community/gemma-4-e4b-it-4bit",
+    "kod_modeli": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",   # Code ile Uret serbest sahne modulu
     # Rol bazli model secimi (GUI "Modeller"): {"image": id, "music": id, "sound": id, "speech": id}. Bos = ilk hazir model.
     "modeller": {},
     "video_motoru": "h3",     # shotlist'te "engine" alani olmayan planlar icin varsayilan video motoru profili
@@ -48,6 +49,7 @@ VARSAYILAN = {
     "kaynak_arama": False,    # True: pilot Durak 1 gercek kaynagi Wikimedia Commons'ta arar (AG GEREKTIRIR); varsayilan cevrimdisi
     "referans_duraklat": True,   # pilot Durak 1: referans onizlemelerinden sonra yonetmen gozden gecirene kadar durur (false: tam otomatik)
     "h3_mlx_rss_gb_max": 4,   # H3 cekimi oncesi MLX-Serve'in tutabilecegi en fazla bellek (GB), _kapi.mlx_bellek_sorunu
+    "h3_bos_ram_gb_min": 24,  # H3 cekimi oncesi en az bos RAM (GB), _kapi.bos_ram_sorunu; GUI H3_MIN_FREE_GB ile ayni
 }
 
 
@@ -308,7 +310,7 @@ def json_oku(yol, varsayilan=None):
 LOG_SUTUN = [
     "zaman", "shot", "katman", "genislik", "yukseklik", "kare", "seed", "prompt_hash",
     "baslangic_karesi", "sure_sn", "kapi", "gurultu", "orta_akis", "take", "karar", "not",
-    "hata_sinifi", "izlendi",
+    "hata_sinifi", "izlendi", "gecis_farki",
 ]
 
 
@@ -386,11 +388,12 @@ def json_yaz(yol, veri):
 
 
 def take_log(film):
+    """Gercek take satirlari. kapi=ONIZLEME (blockout/previz render'i) take degildir: okuyucular saymaz."""
     p = Path(film) / "04_cekim" / "take-log.csv"
     if not p.exists():
         return []
     with open(p, newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        return [r for r in csv.DictReader(f) if str(r.get("kapi") or "").strip().upper() != "ONIZLEME"]
 
 
 def take_log_yaz(film, satir):
@@ -566,3 +569,54 @@ def film_meta(film):
             "sure_sn": round(kes[-1][1], 2) if kes else 0, "cozunurluk": ed.get("cozunurluk", [1920, 1080]),
             "bolge": bolge_listesi(sl.get("territory")), "motorlar": sorted({s.get("engine", varsayilan_motor()) for s in sl.get("shots", [])}),
             "plan_sayisi": len(sl.get("shots", []))}
+
+
+def kimlik_belirtecleri(metin):
+    """Kimlik/ad metnini kucuk harfli sozcuk kumesine cevirir (alt cizgi bosluk sayilir)."""
+    import re
+    return frozenset(t for t in re.split(r"[^0-9a-zçğıöşü]+", str(metin or "").replace("_", " ").casefold()) if t)
+
+
+def ayni_varlik(a_id, b_id):
+    """Iki sureklilik kimligi ayni varligi mi anlatiyor? Birinin sozcukleri otekinde tamamen varsa evet
+    (amat ~ amat_kalyonu). Kalyon denemesi K8/K12/K20."""
+    a, b = kimlik_belirtecleri(a_id), kimlik_belirtecleri(b_id)
+    return bool(a and b) and (a <= b or b <= a)
+
+
+def tekil_kimlikler(idler):
+    """Ayni varligin tekrar kayitlarini atar; daha ayrintili (cok sozcuklu) kimligi ilk gorundugu sirada tutar."""
+    sonuc = []
+    for k in idler or []:
+        es = next((i for i, v in enumerate(sonuc) if ayni_varlik(v, k)), None)
+        if es is None:
+            sonuc.append(k)
+        elif len(kimlik_belirtecleri(k)) > len(kimlik_belirtecleri(sonuc[es])):
+            sonuc[es] = k
+    return sonuc
+
+
+TASIT_ADLARI = frozenset({"galleon", "ship", "boat", "vessel", "frigate", "caravel", "schooner", "galley", "warship",
+                          "sailboat", "yacht", "kalyon", "gemi", "sandal", "kayik"})
+
+
+def nesne_cekirdek_adi(kayit):
+    """Nesne tarifinin ilk cumleciginin son sozcugu: 'Three-masted galleon, oak hull' -> 'galleon'."""
+    import re
+    ilk = re.split(r"[,.;:]", sureklilik_tarifi(kayit) or "")[0]
+    sozcukler = re.findall(r"[0-9A-Za-zÇĞİÖŞÜçğıöşü-]+", ilk)
+    return sozcukler[-1].casefold() if sozcukler else ""
+
+
+def mekan_disi_nesneler(cont, mekan_tarifi):
+    """Mekan plakasina girmemesi gereken hikaye nesneleri (K10): mekanin kendi tarifinde gecenler haric.
+    Tasit varsa genel gemi sozcukleri de eklenir (goruntu modeli denize kendiliginden gemi koyar)."""
+    mekan = kimlik_belirtecleri(mekan_tarifi)
+    adlar = []
+    for kayit in ((cont or {}).get("objects") or {}).values():
+        ad = nesne_cekirdek_adi(kayit)
+        if ad and ad not in mekan and ad not in adlar:
+            adlar.append(ad)
+    if any(a in TASIT_ADLARI for a in adlar):
+        adlar += [g for g in ("ship", "boat", "vessel", "sails") if g not in adlar and g not in mekan]
+    return adlar

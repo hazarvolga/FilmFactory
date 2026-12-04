@@ -7,6 +7,9 @@
   kurgu_cikar.py Filmler/<slug> --surum master --upscale-eksik   # eksik 4K'leri finish.py upscale (10-bit HEVC) ile uretir
   kurgu_cikar.py Filmler/<slug> --surum master --master-boyut 1080x1920 --motor realesrgan --upscale-eksik --loudnorm \
       --cikti 08_teslim/masters/<slug>_1080p_ai_LOOK0.mp4      # cam gibi master: AI ham take'e, kurgu sonra
+  kurgu_cikar.py Filmler/<slug> --surum master --codec prores    # teslim codec'i: hevc10 (varsayilan) | prores (.mov) | h264
+  kurgu_cikar.py Filmler/<slug> --surum master --renk            # ic renkli master: 07_renk/grade.json LUT'lari her klibe
+      (temiz master'dan sonra ikinci gecis; ad _RENK; temiz _LOOK0 master'a dokunulmaz)
 
 edit.json: {"fps": 24, "baslik": "...", "cozunurluk": [1920, 1080],
             "klipler": [{"shot": "sc01_sh01", "take": "04_cekim/takes/<take>.mp4", "giris": 12, "cikis": 180}],
@@ -35,11 +38,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _miks_kaynak  # noqa: E402
 import _ses_seviye  # noqa: E402
+import _renk  # noqa: E402
 
 ROL = {"dialogue": "dialogue", "music": "music", "effects": "effects", "ambience": "effects", "foley": "effects"}
 
 
 MOTORLAR = ("auto", "realesrgan", "optical", "hybrid")
+TESLIM_CODECLERI = ("hevc10", "prores", "h264")
 AI_MODEL = "realesr-animevideov3"
 AI_MODEL_FOTO = "realesrgan-x4plus"
 # sn/kare [olculdu 2026-11-27, 544x960 -> 1080x1920, M5 Max]: animevideov3 22 sn / 56 kare, hibrit (x4plus) 102 sn / 56 kare
@@ -341,12 +346,61 @@ def overlay_bul(film, shot_id):
     return None
 
 
-def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=False, loudnorm=False):
+def _teslim_kodlayici(codec):
+    """master teslim codec'i -> (pix_fmt, overlay format, video bayraklari, ses bayraklari). LOOK=0, Rec.709."""
+    if codec == "prores":       # Apple ProRes 422 HQ (finish.py prores_master ile ayni)
+        return ("yuv422p10le", ":format=yuv422p10",
+                ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", *_ortak.REC709_ETIKET],
+                ["-c:a", "pcm_s24le", "-ar", "48000"])
+    if codec == "h264":         # H.264 8-bit Rec.709
+        return "yuv420p", ":format=yuv420", _ortak.rec709_h264(15), ["-c:a", "aac", "-b:a", "320k"]
+    return "yuv420p10le", ":format=yuv420p10", _ortak.rec709_hevc10(13), ["-c:a", "aac", "-b:a", "320k"]
+
+
+def renk_filtresi(lut_yolu, extra=""):
+    """Tek lut3d (guc LUT'a gomulu) + dogrulanmis extra; guvenli tirnaklama _renk.lut3d_filtresi'nde."""
+    try:
+        return _renk.lut3d_filtresi(lut_yolu, extra)
+    except _renk.RenkHatasi as e:
+        hata(str(e))
+
+
+def renk_hazirla(film, klipler, olaylar, dry_run=False):
+    """07_renk/grade.json'u cozer, her olaya `renk_vf` yazar (default < sahne < plan). Katman bos ise acik hata.
+    dry_run: guc gomulu LUT yalniz adlandirilir, .onbellek'e yazilmaz."""
+    try:
+        grade, uyarilar = _renk.oku(film)
+    except _renk.RenkHatasi as e:
+        hata(str(e))
+    if not _renk.lut_var(grade):
+        hata(_renk.BOS_KATMAN_MESAJI)
+    for u in uyarilar:
+        print(f"  renk uyarisi: {u}")
+    sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
+    sahne = {s.get("id"): s.get("scene") for s in sl.get("shots") or [] if isinstance(s, dict)}
+    for k, o in zip(klipler, olaylar):
+        c = _renk.coz(grade, k.get("shot") or "", sahne.get(k.get("shot"), ""))
+        try:
+            lut_fn = _renk.karisik_lut_yolu if dry_run else _renk.karisik_lut
+            lut = lut_fn(film, c["lut"], float(c["strength"])) if c["lut"] else None
+        except _renk.RenkHatasi as e:
+            hata(f"{k.get('shot')}: {e}")
+        if lut:
+            o["renk_vf"] = renk_filtresi(lut, c["extra"])
+        elif c["extra"]:
+            o["renk_vf"] = c["extra"]
+        print(f"  renk {k.get('shot') or '-'}: {c['lut'] or 'LUT yok'} (guc {c['strength']:g}, {c['katman'] or '-'})")
+
+
+def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=False, loudnorm=False, codec=None):
     """yuksek: master ara dosyasi 1080p'de bile 10-bit HEVC CRF 13 (8-bit H.264 CRF 17 detayi yer).
-    loudnorm: final miks -14 LUFS / -1 dBTP (tek kodlama; ayrica bitir upscale gecisi gerekmez)."""
+    loudnorm: final miks -14 LUFS / -1 dBTP (tek kodlama; ayrica bitir upscale gecisi gerekmez).
+    codec: master teslim codec'i (hevc10 | prores | h264); None = bugunku secim (cozunurluge gore)."""
     W, H = cozunurluk
     is_4k = W >= 3840 or H >= 3840 or yuksek
     pix = "yuv420p10le" if is_4k else "yuv420p"
+    if codec:
+        pix, ov_fmt_teslim, vcodec_teslim, acodec_teslim = _teslim_kodlayici(codec)
     girdi, filtre, etiket = [], [], []
     in_idx = 0
     gecis_var = len(olaylar) > 1 and any(
@@ -363,6 +417,7 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
         sure = (son - bas) / fps
         sureler.append(sure)
         ov = o.get("overlay")
+        renk = f"{o['renk_vf']}," if o.get("renk_vf") else ""   # ic renkli master: klibin kendi LUT'u (geciste karismaz)
         if ov:
             ov_idx = in_idx
             in_idx += 1
@@ -373,16 +428,16 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
             filtre.append(
                 f"[{v_idx}:v]trim=start_frame={bas}:end_frame={son},setpts=PTS-STARTPTS,"
                 f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:out_range=tv:out_color_matrix=bt709,crop={W}:{H},"
-                f"fps={fps},setsar=1[vb{i}]"
+                f"fps={fps},{renk}setsar=1[vb{i}]"
             )
             filtre.append(f"[{ov_idx}:v]setpts=PTS-STARTPTS,scale={W}:{H}:flags=lanczos,format=rgba,setsar=1[vo{i}]")
-            ov_fmt = ":format=yuv420p10" if is_4k else ":format=yuv420"
+            ov_fmt = ov_fmt_teslim if codec else (":format=yuv420p10" if is_4k else ":format=yuv420")
             filtre.append(f"[vb{i}][vo{i}]overlay=0:0:eof_action=pass{ov_fmt},format={pix},setsar=1{tb_ek}[v{i}]")
         else:
             filtre.append(
                 f"[{v_idx}:v]trim=start_frame={bas}:end_frame={son},setpts=PTS-STARTPTS,"
                 f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:out_range=tv:out_color_matrix=bt709,crop={W}:{H},"
-                f"fps={fps},format={pix},setsar=1{tb_ek}[v{i}]"
+                f"fps={fps},{renk}format={pix},setsar=1{tb_ek}[v{i}]"
             )
         if o["meta"]["ses"]:
             filtre.append(f"[{v_idx}:a]atrim=start={bas / fps:.6f}:end={son / fps:.6f},asetpts=PTS-STARTPTS,"
@@ -442,15 +497,18 @@ def rough_cmd(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=Fa
     kat.append("".join(et) + f"amix=inputs={len(et)}:normalize=0:duration=first,atrim=0:{toplam:.6f}"
                + (",loudnorm=I=-14.0:TP=-1.0:LRA=11,aresample=48000" if loudnorm else "") + "[a]")
     filtre += kat
-    vcodec = _ortak.rec709_hevc10(13) if is_4k else _ortak.rec709_h264(17, preset="veryfast")
-    ab = "320k" if is_4k else "192k"
+    if codec:
+        vcodec, acodec = vcodec_teslim, acodec_teslim
+    else:
+        vcodec = _ortak.rec709_hevc10(13) if is_4k else _ortak.rec709_h264(17, preset="veryfast")
+        acodec = ["-c:a", "aac", "-b:a", "320k" if is_4k else "192k"]
     return ["ffmpeg", "-v", "error", "-y"] + girdi + ["-filter_complex", ";".join(filtre), "-map", "[v]", "-map", "[a]",
                                                        *vcodec,
-                                                       "-c:a", "aac", "-b:a", ab, "-movflags", "+faststart", str(cikti)]
+                                                       *acodec, "-movflags", "+faststart", str(cikti)]
 
 
-def rough_render(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=False, loudnorm=False):
-    cmd = rough_cmd(cikti, fps, cozunurluk, olaylar, sesler, klip_db, yuksek, loudnorm)
+def rough_render(cikti, fps, cozunurluk, olaylar, sesler=(), klip_db=0.0, yuksek=False, loudnorm=False, codec=None):
+    cmd = rough_cmd(cikti, fps, cozunurluk, olaylar, sesler, klip_db, yuksek, loudnorm, codec)
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         hata("ffmpeg kaba kurgu basarisiz:\n" + r.stderr[-1500:])
@@ -467,6 +525,10 @@ def main():
     ap.add_argument("--motor", default="auto", choices=MOTORLAR,
                     help="master take yukseltme motoru: auto (realesrgan varsa AI), realesrgan, optical, hybrid")
     ap.add_argument("--loudnorm", action="store_true", help="final miksi -14 LUFS'a normalize et")
+    ap.add_argument("--codec", choices=TESLIM_CODECLERI,
+                    help="yalniz --surum master: teslim codec'i (varsayilan hevc10; prores -> .mov)")
+    ap.add_argument("--renk", action="store_true",
+                    help="yalniz --surum master: ic renkli master (07_renk/grade.json); ad _RENK, temiz master korunur")
     ap.add_argument("--cikti", help="MP4 cikti yolu (varsayilan 05_kurgu/rough/<slug>_<surum>_vN.mp4)")
     ap.add_argument("--etiket", help="cikti adina ek (varsayilan: edit_<etiket>.json'dan)")
     ap.add_argument("--katman-bindir", action="store_true",
@@ -476,6 +538,16 @@ def main():
                     help="master take edit.json cikis degerinden kisa oldugunda kesmeyi kisaltmaya izin ver")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    if a.codec and a.surum != "master":
+        ap.error("--codec yalniz --surum master icin gecerli")
+    if a.renk and a.surum != "master":
+        ap.error("--renk yalniz --surum master icin gecerli")
+    if a.renk and a.cikti and "_LOOK0" in Path(a.cikti).name:
+        ap.error("--renk ciktisi temiz master adini (_LOOK0) tasiyamaz; _RENK kullanin")
+    codec = (a.codec or "hevc10") if a.surum == "master" else None
+    uzanti = ".mov" if codec == "prores" else ".mp4"
+    if a.cikti and Path(a.cikti).suffix.lower() != uzanti and codec == "prores":
+        ap.error("ProRes master cikti uzantisi .mov olmali")
 
     film = _ortak.film_yolu(a.film)
     ed_yol = (Path(a.edit) if Path(a.edit).exists() else film / a.edit).resolve() if a.edit else film / "05_kurgu" / "edit.json"
@@ -545,6 +617,9 @@ def main():
                      for k, o in zip(ed["klipler"], olaylar) if k.get("shot")]
     _kapi.uygula(film, "KESILEMEZ AN", _kapi.kesilemez_sorunu(film, plan_klipleri, fps), a.dry_run, a.kapi_atla,
                  f"kurgu {a.surum}", en_az=_kapi.NIYET_SURUM)
+
+    if a.renk:
+        renk_hazirla(film, ed["klipler"], olaylar, dry_run=a.dry_run)
 
     if a.surum == "master":
         uyari = taslak_uyarisi(olaylar)
@@ -627,9 +702,10 @@ def main():
         else:
             klasor = film / "05_kurgu" / "rough"
             klasor.mkdir(parents=True, exist_ok=True)
-            cikti = surum_no(klasor, f"{film.name}_{'rough' if a.surum == 'taslak' else 'master'}" + (f"_{etiket}" if etiket else ""), ".mp4")
+            ad = f"{film.name}_{'rough' if a.surum == 'taslak' else 'master'}" + ("_RENK" if a.renk else "")
+            cikti = surum_no(klasor, ad + (f"_{etiket}" if etiket else ""), uzanti)
         rough_render(cikti, fps, coz, olaylar, sesler, ed.get("klip_sesi_db", 0),
-                     yuksek=a.surum == "master", loudnorm=a.loudnorm)
+                     yuksek=a.surum == "master", loudnorm=a.loudnorm, codec=codec)
         print(f"MP4   : {cikti}")
         try:
             edit_rel = ed_yol.resolve().relative_to(film.resolve()).as_posix()

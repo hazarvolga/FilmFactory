@@ -104,8 +104,11 @@ def test_new_film_keyframes_start_unchecked():
     assert shot["gates"] == {"bakis_yonu": False, "anatomi": False, "fizik": False}
 
 
-def test_legacy_film_keeps_gui_gate_defaults_and_writes_no_approval_file():
-    assert _shot(LEGACY_FILM, "sc01_sh01")["gates"] == GATES_OK
+def test_legacy_film_unchecked_until_director_ticks_and_writes_no_approval_file():
+    # I3: denetlenmemis kare "gecti" sayilmaz (eski GUI varsayilani tam isaretliydi).
+    shot = _shot(LEGACY_FILM, "sc01_sh01")
+    assert shot["gates"] == {"bakis_yonu": False, "anatomi": False, "fizik": False}
+    assert shot["gates_kayitli"] is False
     assert _gate(LEGACY_FILM, "sc01_sh01", GATES_OK).status_code == 200
     assert not (ROOT / LEGACY_FILM / "onaylar.json").exists()
 
@@ -138,30 +141,62 @@ def test_changed_keyframe_shows_stale_and_unchecked():
         kf.write_bytes(eski)
 
 
-def test_dry_run_withholds_token_while_gates_are_closed():
-    r = client.post(f"/api/projects/{NEW_FILM}/shoot/dry-run", json={"katman": "taslak"})
+def test_dry_run_issues_token_while_only_warning_gates_are_open():
+    # Storyboard onayi eksigi artik her kipte uyaridir; yonetmen kipinde de belirteci esirgemez.
+    assert client.post(f"/api/projects/{NEW_FILM}/kip", json={"kip": "yonetmen"}).status_code == 200
+    try:
+        r = client.post(f"/api/projects/{NEW_FILM}/shoot/dry-run", json={"katman": "taslak"})
+    finally:
+        client.post(f"/api/projects/{NEW_FILM}/kip", json={"kip": "otomatik"})
     assert r.status_code == 200
     data = r.json()
-    assert data["gates_ok"] is False and data["confirm_token"] is None
-    assert any("storyboard" in g["ad"] for g in data["closed_gates"])
+    assert data["closed_gates"] == []
+    assert any("storyboard" in g["ad"] for g in data["gate_warnings"])
+    assert data["gates_ok"] is (data["exit_code"] != 3)
+    if data["gates_ok"]:
+        assert data["confirm_token"]
 
 
-def test_storyboard_approval_needs_director_note():
+def test_yeni_filmde_uyari_kapilari_closed_gates_e_girmez():
+    ap = client.get(f"/api/projects/{NEW_FILM}/approvals").json()
+    assert ap["zorunlu"] is True and ap["closed_gates"] == []
+    uyarilar = {w["ad"]: w for w in ap["warnings"]}
+    assert "storyboard" in uyarilar and uyarilar["storyboard"]["sorun"]
+    assert all(g["ad"] in ("keyframe kontrol",) for g in ap["closed_gates"])
+
+
+def test_storyboard_approval_with_blank_note_and_unapproved_niyet_is_recorded_with_a_warning():
+    # Not istege bagli ve NIYET onayi uyari kademesi: bos not 422 vermez, onaysiz kartlar onayi engellemez.
     r = client.post(f"/api/projects/{NEW_FILM}/approvals/storyboard", json={"note": "  "})
-    assert r.status_code == 422
+    assert r.status_code == 200
+    assert "storyboard" in _approvals_file(NEW_FILM)["onaylar"]
 
 
-def test_storyboard_approval_refused_until_every_keyframe_is_checked():
+def test_storyboard_approval_is_refused_only_by_a_hard_keyframe_kontrol_mark():
+    yol = ROOT / NEW_FILM / "03_previz" / "shotlist.json"
+    orijinal = yol.read_text(encoding="utf-8")
+    veri = json.loads(orijinal)
+    veri["shots"][1]["keyframe_kontrol"] = "gerekli"
+    try:
+        yol.write_text(json.dumps(veri), encoding="utf-8")
+        r = client.post(f"/api/projects/{NEW_FILM}/approvals/storyboard", json={"note": "evet"})
+        assert r.status_code == 409 and "sc01_sh02" in r.json()["detail"]
+    finally:
+        yol.write_text(orijinal, encoding="utf-8")
+
+
+def test_storyboard_approval_not_refused_by_a_missing_or_failed_eye_check():
     _gate(NEW_FILM, "sc01_sh01", GATES_OK)
     _gate(NEW_FILM, "sc01_sh02", {**GATES_OK, "fizik": False})
     r = client.post(f"/api/projects/{NEW_FILM}/approvals/storyboard", json={"note": "evet"})
-    assert r.status_code == 409 and "sc01_sh02" in r.json()["detail"]
+    assert r.status_code == 200
 
 
-def test_music_generate_blocked_until_theme_is_approved():
+def test_music_generate_not_blocked_by_unapproved_theme():
+    # Tema onayi uyari kademesinde: closed_gates'e girmez, _theme_gate_error bos doner.
     r = client.post(f"/api/projects/{NEW_FILM}/music/cues/1M1/generate", json={"mod": "metin", "dry_run": True})
     assert r.status_code == 200
-    assert r.json()["confirm_token"] is None and "tema" in r.json()["gate_error"]
+    assert r.json()["gate_error"] == ""
 
 
 def test_full_approval_flow_opens_the_gates():

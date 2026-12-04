@@ -21,7 +21,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _diyalog_kilidi  # noqa: E402
 import _kapi  # noqa: E402
+import _uzun_metraj  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _miks_kaynak  # noqa: E402
@@ -34,7 +36,15 @@ import _renk_mirasi  # noqa: E402
 GECERLI_DURUMLAR = ("ok", "uyari", "blok")
 
 
+# Raporda yalniz bu maddeler "blok" kalir (yonetmenin mandati); diger tum bloklar uyari olur.
+# Sert kapilarla (_kapi_kademe.SERT_KAPILAR) uyumlu tutulur; kapi adi degil rapor madde kimligi oldugundan ayri durur.
+# "lisans" kullanilmaz: gercek madde kimligi "lisans_raporu" hicbir zaman blok olmaz.
+BLOK_MADDELERI = frozenset({"h3_lisans", "lisans", "teslim_master", "keyframe_goz"})
+
+
 def _madde(mid: str, ad: str, durum: str, detay: str) -> dict:
+    if durum == "blok" and mid not in BLOK_MADDELERI:
+        durum = "uyari"
     return {"id": mid, "ad": ad, "durum": durum, "detay": detay}
 
 
@@ -140,10 +150,18 @@ def _look_gate(film: Path, sl: dict) -> dict:
         )
 
     # 3. Keyframe 3 maddelik goz denetimi
-    kf_hata = _kapi.keyframe_sorunu(film)
+    kf_hata, kf_uyari = _kapi.keyframe_sorunu_kademeli(film)
     shots = [s for s in sl.get("shots", []) if isinstance(s, dict) and s.get("id")]
     if kf_hata:
         maddeler.append(_madde("keyframe_goz", "Keyframe 3 Maddelik Goz Kapisi", "blok", kf_hata))
+    elif kf_uyari:
+        # Goz kaydi eksik/bayat her kipte uyaridir; yalniz "kontrol gerekli" kare blok (yukaridaki dal).
+        # `otomatik` bayragi pilotun (otomatik kip) "onay bekliyor" ayrimi icin korunur.
+        if _kapi.otomatik_kip_mi(film):
+            maddeler.append({**_madde("keyframe_goz", "Keyframe 3 Maddelik Goz Kapisi", "uyari",
+                                      f"Otomatik kip: {kf_uyari}"), "otomatik": True})
+        else:
+            maddeler.append(_madde("keyframe_goz", "Keyframe 3 Maddelik Goz Kapisi", "uyari", kf_uyari))
     elif shots and all(str(x.get("engine") or _ortak.varsayilan_motor()).strip().lower() != "h3" for x in shots):
         # Blender/kod/still planlarinda AI keyframe uretilmez: goz kapisi uygulanmaz (varsayilan motor h3 sayilir, karisik film etkilenmez).
         maddeler.append(_madde("keyframe_goz", "Keyframe 3 Maddelik Goz Kapisi", "ok", "H3 plani yok: keyframe goz denetimi gerekmez."))
@@ -200,6 +218,11 @@ def _production_gate(film: Path, sl: dict) -> dict:
         maddeler.append(_madde("sureklilik", "Sureklilik Kaydi (continuity.json)", "ok", f"{_ortak.CONTINUITY_DOSYA} mevcut."))
     else:
         maddeler.append(_madde("sureklilik", "Sureklilik Kaydi (continuity.json)", "uyari", f"{_ortak.CONTINUITY_DOSYA} (film kokunde) bulunamadi."))
+
+    # 4. Diyalog ses kilidi (yalniz VO varsa; uyari, sert kapi degil)
+    diyalog = _diyalog_kilidi.kapi_maddesi(film)
+    if diyalog:
+        maddeler.append(_madde(diyalog["id"], diyalog["ad"], diyalog["durum"], diyalog["detay"]))
 
     return _kapi_ozetle(maddeler)
 
@@ -294,6 +317,12 @@ def _editorial_gate(film: Path) -> dict:
                                "; ".join(sorunlar) if sorunlar else f"{len(teslim_video)} HEVC 10-bit sesli master."))
     else:
         maddeler.append(_madde("teslim_master", "Teslim Master Ciktisi", "uyari", "08_teslim icinde henuz master video yok."))
+
+    # Film tamamlanma ozeti (uyari; sert kapi degil): sahne take'i, tekrar, bosluk, hedef sure.
+    tamam = _uzun_metraj.tamamlanma(film)
+    eksikler = [f"{m['ad']}: {m['detay']}" for m in tamam["maddeler"] if m["durum"] != "ok"]
+    maddeler.append(_madde("tamamlanma", "Film Tamamlanma Denetimi", tamam["durum"],
+                           "; ".join(eksikler) if eksikler else "Her sahne secili, tekrar ve bosluk yok, sure hedefte."))
 
     return _kapi_ozetle(maddeler)
 

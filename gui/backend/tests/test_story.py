@@ -29,8 +29,7 @@ def test_state_without_synopsis():
 def test_save_edit_approve_flow_through_the_skill():
     r = client.put(f"{BASE}/sinopsis", json={"metin": "Bir sabah yagmur yagar.\n\nKahve soguyar."})
     assert r.status_code == 200 and r.json()["sinopsis"]["durum"] == "taslak" and "Kahve soguyar" in r.json()["sinopsis_metin"]
-    assert client.post(f"{BASE}/sinopsis/approve", json={"not_": ""}).status_code == 422
-    ok = client.post(f"{BASE}/sinopsis/approve", json={"not_": "dogru"})
+    ok = client.post(f"{BASE}/sinopsis/approve", json={"not_": ""})
     assert ok.status_code == 200 and ok.json()["sinopsis"]["durum"] == "onayli"
     (FILM / "00_brief" / "anlatim.md").write_text("Baska hikaye.", encoding="utf-8")
     assert client.get(BASE).json()["sinopsis"]["durum"] == "bayat"

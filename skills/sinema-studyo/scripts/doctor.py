@@ -162,6 +162,8 @@ def main():
           "3B sahne ve GLB donanim renderi (blender_kopru.py)")
     satir(s, "OPSIYONEL", "node", _ortak.arac("node"), _ortak.arac("node") or "yok (Node 22+)",
           "kod motoru ve cinecode capture.mjs")
+    import _kod_motor  # noqa: E402
+    s.extend(_kod_motor.doctor_satirlari())   # secmeli HyperFrames / Remotion CLI (OPSIYONEL)
     satir(s, "OPSIYONEL", "pysubs2", importlib.util.find_spec("pysubs2"), "pip install pysubs2",
           "gelismis altyazi bicimlendirme (ASS/SRT)")
     satir(s, "OPSIYONEL", "scenedetect", importlib.util.find_spec("scenedetect"), "pip install scenedetect",

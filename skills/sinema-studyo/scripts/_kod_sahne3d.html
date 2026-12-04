@@ -431,8 +431,10 @@ if (!CFG.overlay) {
     : new THREE.MeshStandardMaterial({
       map: ortam === 'gece_sis' ? cobbleTex : null,
       color: ortam === 'gun_isigi' ? 0x6b7075 : (ortam === 'gece_sis' ? 0xcfd6de : 0x181c22),
-      roughness: ortam === 'gece_sis' ? 0.34 : 0.48,
-      metalness: ortam === 'gece_sis' ? 0.24 : 0.16,
+      // studyo_karanlik: koyu studyo zemini yari mat; parlak zeminde mavimsi rimLight dolly sonunda
+      // nesneden buyuk bir yansima lekesi yapiyordu (E13). Isik ve renk ayni, yalniz yuzey puruzu.
+      roughness: ortam === 'gece_sis' ? 0.34 : (ortam === 'studyo_karanlik' ? 0.7 : 0.48),
+      metalness: ortam === 'gece_sis' ? 0.24 : (ortam === 'studyo_karanlik' ? 0.08 : 0.16),
     });
   if (GOK) gokZeminMat = groundMat;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(YUKSEK ? 3000 : 140, YUKSEK ? 3000 : 140), groundMat);

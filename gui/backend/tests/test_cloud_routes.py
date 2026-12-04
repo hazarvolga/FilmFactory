@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import types
 from dataclasses import dataclass
 from pathlib import Path
@@ -65,7 +66,11 @@ def test_shoot_cloud_requires_key_and_starts_non_gpu_job(tmp_path, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("HIGGSFIELD_API_KEY", raising=False)
     filmler = tmp_path / "Filmler"
-    (filmler / "demo-film").mkdir(parents=True)
+    (filmler / "demo-film" / "03_previz").mkdir(parents=True)
+    # Paket1 fix 4: bulut onizlemesi yalniz shotlist'te olan plana belirtec verir
+    (filmler / "demo-film" / "03_previz" / "shotlist.json").write_text(
+        json.dumps({"shots": [{"id": "sc01_sh02"}]}), encoding="utf-8"
+    )
     monkeypatch.setattr(guards, "FILMLER_DIR", filmler)
 
     captured: list[dict[str, Any]] = []
@@ -89,9 +94,15 @@ def test_shoot_cloud_requires_key_and_starts_non_gpu_job(tmp_path, monkeypatch):
 
     # Save key and launch with shot_id
     assert client.put("/api/system/cloud-apis/google_ai", json={"api_key": "AIzaSyTestCloudKey_999999"}).status_code == 200
+    # Paket1 G3: ucretli is once dry-run belirteci alir
+    token = client.post(
+        "/api/projects/demo-film/shoot/cloud",
+        json={"provider": "google_ai", "shot_id": "sc01_sh02", "dry_run": True},
+    ).json()["confirm_token"]
+    assert captured == []
     r_ok = client.post(
         "/api/projects/demo-film/shoot/cloud",
-        json={"provider": "google_ai", "shot_id": "sc01_sh02"},
+        json={"provider": "google_ai", "shot_id": "sc01_sh02", "dry_run": False, "confirm_token": token},
     )
     assert r_ok.status_code == 200
     body = r_ok.json()

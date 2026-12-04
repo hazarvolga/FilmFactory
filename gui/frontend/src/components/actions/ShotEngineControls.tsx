@@ -3,6 +3,7 @@ import { apiFetch } from '../../api';
 import { useJobSubscription } from '../../hooks/useJob';
 import { bitisBildirimi } from '../../hooks/jobBitis';
 import type { MimariParams, Sahne3DParams, ShotYazi, StoryboardData } from '../../types';
+import { ConfirmJobModal } from '../ConfirmJobModal';
 import { KodSablonSecici } from './KodSablonSecici';
 import { MimariParamsForm } from './MimariParamsForm';
 import { Sahne3DNesneAyarlari } from './Sahne3DNesneAyarlari';
@@ -31,6 +32,14 @@ interface Props {
 
 const SEVIYELER: KodSeviye[] = ['1080p', '1440p', '4k'];
 
+type RenderTuru = 'kod' | 'yazi';
+interface BekleyenRender {
+  tur: RenderTuru;
+  govde: Record<string, unknown>;
+  token: string;
+  dry: { estimate?: string; stdout?: string };
+}
+
 /** Per-shot engine selector (`AI ile üret` vs `Kodla üret`) + CPU HTML Canvas render trigger. */
 export function ShotEngineControls({
   slug,
@@ -51,6 +60,7 @@ export function ShotEngineControls({
   const { subscribe: subscribeJob } = useJobSubscription();
   const [saving, setSaving] = useState(false);
   const [rendering, setRendering] = useState(false);
+  const [bekleyen, setBekleyen] = useState<BekleyenRender | null>(null);
   const [sablon, setSablon] = useState<KodSablon>(kodSablon || 'pafta');
   const [sablonHata, setSablonHata] = useState<string | null>(null);
   const [sahne3dHata, setSahne3dHata] = useState<string | null>(null);
@@ -223,19 +233,38 @@ export function ShotEngineControls({
     }
   };
 
-  const triggerKodRender = async () => {
+  const kodGovde = (): Record<string, unknown> => ({
+    plan: shotId,
+    sablon: showTemplateSelect ? sablon : undefined,
+    seviye: showTemplateSelect ? seviye : undefined,
+    fps: showTemplateSelect ? fps : undefined,
+  });
+
+  /** Paket1 G1: render önce denetlenir (dry-run belirteci); iş yalnız onay penceresindeki "Başlat" ile başlar. */
+  const denetle = async (tur: RenderTuru, govde: Record<string, unknown>) => {
+    if (rendering || bekleyen) return;
+    try {
+      const dry = await apiFetch<{ confirm_token?: string | null; estimate?: string; stdout?: string; stderr?: string }>(
+        `/api/projects/${slug}/kod/render`,
+        { method: 'POST', body: JSON.stringify({ ...govde, dry_run: true }) },
+      );
+      if (!dry.confirm_token) {
+        notify(dry.stderr?.trim() || 'Render denetimi onay belirteci döndürmedi.');
+        return;
+      }
+      setBekleyen({ tur, govde, token: dry.confirm_token, dry: { estimate: dry.estimate, stdout: dry.stdout } });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Render denetimi başarısız');
+    }
+  };
+
+  const triggerKodRender = async (govde: Record<string, unknown>, token: string) => {
     if (rendering) return;
     setRendering(true);
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/kod/render`, {
         method: 'POST',
-        body: JSON.stringify({
-          plan: shotId,
-          sablon: showTemplateSelect ? sablon : undefined,
-          seviye: showTemplateSelect ? seviye : undefined,
-          fps: showTemplateSelect ? fps : undefined,
-          dry_run: false,
-        }),
+        body: JSON.stringify({ ...govde, dry_run: false, confirm_token: token }),
       });
       onJobStarted?.(res.job_id);
       notify(isSahne3d
@@ -255,17 +284,13 @@ export function ShotEngineControls({
     }
   };
 
-  const triggerYaziRender = async () => {
-    if (rendering || !hasYazi) return;
+  const triggerYaziRender = async (govde: Record<string, unknown>, token: string) => {
+    if (rendering) return;
     setRendering(true);
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/kod/render`, {
         method: 'POST',
-        body: JSON.stringify({
-          plan: shotId,
-          yazi: true,
-          dry_run: false,
-        }),
+        body: JSON.stringify({ ...govde, dry_run: false, confirm_token: token }),
       });
       onJobStarted?.(res.job_id);
       notify(`${shotId} kinetik yazı bindirmesi üretiliyor...`);
@@ -279,6 +304,13 @@ export function ShotEngineControls({
       setRendering(false);
       notify(err instanceof Error ? err.message : 'Yazı bindirmesi başlatılamadı');
     }
+  };
+
+  const onayla = () => {
+    if (!bekleyen) return;
+    const { tur, govde, token } = bekleyen;
+    setBekleyen(null);
+    void (tur === 'yazi' ? triggerYaziRender(govde, token) : triggerKodRender(govde, token));
   };
 
   return (
@@ -348,7 +380,7 @@ export function ShotEngineControls({
             type="button"
             className="btn btn-sm btn-kod"
             disabled={rendering}
-            onClick={triggerKodRender}
+            onClick={() => void denetle('kod', kodGovde())}
           >
             {rendering ? 'Üretiliyor...' : 'Kodla üret'}
           </button>
@@ -540,8 +572,8 @@ export function ShotEngineControls({
               <button
                 type="button"
                 className="btn btn-sm btn-kod"
-                disabled={rendering}
-                onClick={() => void triggerYaziRender()}
+                disabled={rendering || !hasYazi}
+                onClick={() => void denetle('yazi', { plan: shotId, yazi: true })}
               >
                 {rendering ? 'Üretiliyor...' : 'Yazı bindirmesi üret'}
               </button>
@@ -549,6 +581,15 @@ export function ShotEngineControls({
           )}
         </div>
       )}
+      <ConfirmJobModal
+        pending={bekleyen && {
+          label: bekleyen.tur === 'yazi' ? `${shotId} yazı bindirmesi` : `${shotId} kodla üretim`,
+          dry: bekleyen.dry,
+        }}
+        hint={bekleyen?.tur === 'kod' && isThree ? undefined : 'GPU kullanmaz; CPU / HTML Canvas ile işlenir.'}
+        onCancel={() => setBekleyen(null)}
+        onConfirm={onayla}
+      />
     </div>
   );
 }

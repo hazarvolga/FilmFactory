@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 
 def pytest_configure(config):
+    config.addinivalue_line("markers", "bos_ram_gercek: gercek _kapi.bos_ram_gb olcumunu sinar (varsayilan sabit-bol fixture'i atlar)")
     config.addinivalue_line("markers", "iskelet_gercek: gercek iskelet render'i / hazir() denetimi (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "zenginlestir_gercek: oto._zenginlestir_kimlik'in gercek govdesini sinar (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "ffmpeg_gerekli: PATH'te ffmpeg yoksa atlanir")
@@ -83,6 +84,16 @@ def tam_otomatik(tmp_path, monkeypatch):
     ayar = tmp_path / "tam_otomatik_config.json"
     ayar.write_text('{"referans_duraklat": false}', encoding="utf-8")
     monkeypatch.setenv("SINEMA_CONFIG", str(ayar))
+
+
+@pytest.fixture(autouse=True)
+def _bos_ram_bol(request, monkeypatch):
+    """BELLEK kapisinin bos RAM olcumu (`vm_stat`) testleri makinenin o anki bellegine baglamasin: varsayilan bol (64 GB).
+    Olcumu ya da kapinin dusuk RAM davranisini sinayan testler kendi sahtesini kurar ya da `bos_ram_gercek` ile isaretlenir."""
+    if request.node.get_closest_marker("bos_ram_gercek"):
+        return
+    import _kapi
+    monkeypatch.setattr(_kapi, "bos_ram_gb", lambda: 64.0)
 
 
 @pytest.fixture(autouse=True)

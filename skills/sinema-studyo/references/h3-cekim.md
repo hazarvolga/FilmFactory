@@ -65,7 +65,13 @@ python3 $S/cekim_kuyrugu.py Filmler/<slug> --dry-run                 # prompt'la
 python3 $S/cekim_kuyrugu.py Filmler/<slug> --katman taslak           # tüm h3 çekimleri, taslak
 python3 $S/cekim_kuyrugu.py Filmler/<slug> --sadece sc01_sh02 --seed 42,7,1234
 python3 $S/cekim_kuyrugu.py Filmler/<slug> --katman kilit --secilenler   # yalnız SECILDI take'li çekimler
+python3 $S/cekim_kuyrugu.py Filmler/<slug> --katman taslak --bellek-devri # MLX modelleri boşalt, bitince geri yükle
 ```
+
+`--bellek-devri`: çekimden hemen önce yüklü MLX-Serve modelleri boşaltılır, bellek eşiğin altına inene
+kadar beklenir (inmezse çıkış 3, çekim başlamaz), çekim biter ya da hata verirse aynı modeller geri getirilir.
+MLX-Serve'de yükleme ucu yok: sohbet modelleri 1 token'lık ısındırma isteğiyle yüklenir, görsel ve ses modelleri
+ilk kullanımda yüklenir. Kayıt: `00_proje/bellek_devri.json`. Gece kuyruğu: `kuyruk.py ekle --bellek-devri -- cekim ...`.
 
 Her take için yazar:
 - `04_cekim/prompts/<shot>__p<hash>.txt` (kullanılan tam prompt)

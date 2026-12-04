@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import time
 from pathlib import Path
@@ -18,6 +19,7 @@ from ..editors import (
     atomic_write_json,
     order_state,
     reorder_shots,
+    set_end_keyframe,
     undo_reorder,
     update_shot_gate,
     update_shot_meta,
@@ -46,11 +48,13 @@ def _validate_shot_id(shot_id: str) -> str:
 class GatePatchRequest(BaseModel):
     gates: dict[str, bool] | None = None
     keyframe: str | None = None
+    note: str | None = None   # yonetmenin istege bagli goz denetimi notu; bossa kayda not yazilmaz
 
 
 class ShotMetaPatchRequest(BaseModel):
     engine: Literal["h3", "kod", "blender"] | None = None
     kod_sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d"] | None = None
+    kod_motoru: Literal["", "cinecode", "hyperframes", "remotion"] | None = None   # "" kaldirir (proje/varsayilan)
     mimari: dict[str, Any] | None = None
     sahne3d: dict[str, Any] | None = None
     yazi: dict[str, Any] | None = None
@@ -62,6 +66,9 @@ class ShotMetaPatchRequest(BaseModel):
     angle: str | None = Field(default=None, max_length=80)
     move: str | None = Field(default=None, max_length=120)
     gecis: Literal["otomatik", "kesme", "dissolve"] | None = None    # onceki plana gecis: otomatik (kare eslestirme) | kesme | dissolve
+    chain_tail_s: float | None = Field(default=None, ge=0, le=60, allow_inf_nan=False)   # hareket kuyrugu 0.5-1 sn; 0 kaldirir
+    chain_tail_ref: bool | None = None      # kuyrugu --ref-video olarak da ver [denenmedi]
+    ref_video: str | None = Field(default=None, max_length=300)    # film klasoru icinde video ya da kare klasoru; "" kaldirir
 
 
 class KeyframeGenerateRequest(BaseModel):
@@ -92,12 +99,48 @@ class RegionalEditRequest(BaseModel):
 
 class AnimaticRequest(BaseModel):
     muzik_rel_path: str | None = None
+    muzik_baslangic_s: float | None = Field(default=None, ge=0, le=86400, allow_inf_nan=False)
     zoom: float = 1.06
+
+
+class AnimaticMusicRequest(BaseModel):
+    muzik_rel_path: str | None = None
+    baslangic_s: float = Field(default=0, ge=0, le=86400, allow_inf_nan=False)
+
+
+def _animatik_yerlesim_yolu(slug: str) -> Path:
+    return get_project_dir(slug) / "03_previz" / "animatik_yerlesim.json"
+
+
+def _animatik_yerlesim(slug: str) -> dict[str, Any] | None:
+    try:
+        veri = json.loads(_animatik_yerlesim_yolu(slug).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(veri, dict) or not veri.get("muzik_rel_path"):
+        return None
+    baslangic = veri.get("baslangic_s")
+    if not isinstance(baslangic, (float, int)) or not math.isfinite(baslangic) or not 0 <= baslangic <= 86400:
+        return None
+    return veri
+
+
+@router.put("/projects/{slug}/storyboard/animatic/music")
+async def put_animatic_music(slug: str, body: AnimaticMusicRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    path = body.muzik_rel_path
+    if path is not None:
+        asset = resolve_project_path(slug, path, must_exist=True)
+        if not asset.is_file() or asset.suffix.lower() not in (".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg"):
+            raise HTTPException(status_code=422, detail="Animatik için bir ses dosyası seçin.")
+    placement = {"muzik_rel_path": path, "baslangic_s": round(body.baslangic_s, 3)} if path else None
+    atomic_write_json(_animatik_yerlesim_yolu(slug), placement or {})
+    return {"animatik_muzik": placement}
 
 
 async def _storyboard(slug: str) -> dict[str, Any]:
     data = apply_to_storyboard(slug, read_storyboard(slug), await read_approvals(slug))
-    return {**data, **order_state(slug)}
+    return {**data, **order_state(slug), "animatik_muzik": _animatik_yerlesim(slug)}
 
 
 @router.get("/projects/{slug}/storyboard")
@@ -131,7 +174,7 @@ async def patch_shot_gate(slug: str, shot_id: str, body: GatePatchRequest) -> di
     if body.keyframe is not None:
         res = update_shot_gate(slug, shot_id, keyframe_rel_path=body.keyframe)
     if body.gates is not None:
-        await set_keyframe_gate(slug, shot_id, body.gates)
+        await set_keyframe_gate(slug, shot_id, body.gates, note=body.note)
     # Siralama durumu (can_undo_order) da donsun: GET /storyboard ile ayni sekil.
     return {**res, "storyboard": await _storyboard(slug)}
 
@@ -146,6 +189,7 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         shot_id,
         engine=body.engine,
         kod_sablon=body.kod_sablon,
+        kod_motoru=body.kod_motoru,
         mimari=body.mimari,
         sahne3d=body.sahne3d,
         yazi=body.yazi,
@@ -155,6 +199,9 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         characters=body.characters,
         kamera={k: v for k, v in (("size", body.size), ("angle", body.angle), ("move", body.move)) if v is not None},
         gecis=body.gecis,
+        chain_tail_s=body.chain_tail_s,
+        chain_tail_ref=body.chain_tail_ref,
+        ref_video=body.ref_video,
     )
     return {**res, "storyboard": await _storyboard(slug)}
 
@@ -364,6 +411,30 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream", "seed": eff_seed}
 
 
+def _shot_record(slug: str, shot_id: str) -> dict[str, Any]:
+    shotlist = get_project_dir(slug) / "03_previz" / "shotlist.json"
+    try:
+        shots = json.loads(shotlist.read_text(encoding="utf-8")).get("shots", [])
+    except (OSError, ValueError):
+        return {}
+    return next((s for s in shots if isinstance(s, dict) and s.get("id") == shot_id), {})
+
+
+def _is_end_keyframe(slug: str, shot_id: str, rel_path: str) -> bool:
+    """True when rel_path is the shot's chosen end frame (FLF2V); its edit must not replace the start frame."""
+    shot = _shot_record(slug, shot_id)
+    return bool(shot.get("end_keyframe")) and Path(shot["end_keyframe"]) == Path(rel_path)
+
+
+def _target_still_source(slug: str, shot_id: str, field: str, source_rel: str, before: str) -> bool:
+    """Duzeltme bitince hedef alan hala duzeltilen kareyi mi gosteriyor? Alan bastan bos idi ve hala bossa
+    (okuyucu kareyi dosyadan buldu) da yazilir; yonetmen is surerken baska kare sectiyse yazilmaz."""
+    current = str(_shot_record(slug, shot_id).get(field) or "")
+    if not current:
+        return not before
+    return Path(current) == Path(source_rel)
+
+
 @router.post("/projects/{slug}/keyframes/regional-edit")
 async def regional_edit_keyframe(slug: str, body: RegionalEditRequest) -> dict[str, Any]:
     """Enforces Fotokopi Yasagi: edits strictly within user bounding box and archives prior PNG."""
@@ -421,10 +492,27 @@ async def regional_edit_keyframe(slug: str, body: RegionalEditRequest) -> dict[s
     dry_run_store.verify(body.confirm_token, ["gorsel", *argv])
     archived_rel = archive_keyframe_version(slug, body.source_rel_path)
 
+    edits_end_frame = _is_end_keyframe(slug, body.shot_id, body.source_rel_path)
+    target_field = "end_keyframe" if edits_end_frame else "keyframe"
+    target_before = str(_shot_record(slug, body.shot_id).get(target_field) or "")
+    started: dict[str, Any] = {}
+
     async def _on_done(exit_code: int) -> None:
-        if exit_code == 0 and (src.parent / f"{stem}_edit.png").exists():
-            update_shot_gate(slug, body.shot_id, keyframe_rel_path=out_rel)
-            await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
+        if exit_code != 0 or not (src.parent / f"{stem}_edit.png").exists():
+            return
+        if not _target_still_source(slug, body.shot_id, target_field, body.source_rel_path, target_before):
+            job_ref = started.get("job")
+            if job_ref is not None:
+                job_ref.emit({"type": "log", "line": (
+                    f"UYARI: {body.shot_id} {target_field} is surerken degisti; duzeltme ({out_rel}) plana yazilmadi, "
+                    "dosya diskte duruyor.")})
+            return
+        if edits_end_frame:
+            set_end_keyframe(slug, body.shot_id, out_rel)
+        else:
+            # Duzeltilen karede otomatik denetim isareti yeniden denetim gelene kadar korunur.
+            update_shot_gate(slug, body.shot_id, keyframe_rel_path=out_rel, keep_review=True)
+        await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
 
     job = await runner.start_job(
         "gorsel",
@@ -434,6 +522,7 @@ async def regional_edit_keyframe(slug: str, body: RegionalEditRequest) -> dict[s
         is_gpu=True,
         on_finish=_on_done,
     )
+    started["job"] = job
     dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {
         "ok": True,
@@ -464,6 +553,8 @@ async def build_storyboard_animatic(slug: str, body: AnimaticRequest) -> dict[st
     if body.muzik_rel_path:
         wav = resolve_project_path(slug, body.muzik_rel_path, must_exist=True)
         argv.extend(["--muzik", str(wav)])
+        if body.muzik_baslangic_s is not None:
+            argv.extend(["--muzik-baslangic", str(body.muzik_baslangic_s)])
     job = await runner.start_job(
         "storyboard",
         argv,

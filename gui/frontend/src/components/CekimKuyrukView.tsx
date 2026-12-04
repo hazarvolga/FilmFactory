@@ -4,6 +4,7 @@ import { apiFetch, mediaUrl } from '../api';
 import { useJobSubscription } from '../hooks/useJob';
 import type { DailiesData, ProjectState, QueueData, StoryboardData, TelemetryData } from '../types';
 import { QueueTools } from './actions/QueueTools';
+import { ConfirmJobModal } from './ConfirmJobModal';
 import { ShotEngineControls } from './actions/ShotEngineControls';
 import { Select } from './ui/Select';
 import { ViewTitle } from './ViewTitle';
@@ -17,6 +18,24 @@ interface Props {
   onJobStarted?: (jobId: string) => void;
   /** Dışarıdan plan seçimi (akış yan kolonu / plan çekmecesi): `n` değişince `sadece` = planlar, prova sıfırlanır. */
   disSecim?: { planlar: string[]; n: number };
+}
+
+interface DryRunBelirtec {
+  confirm_token?: string | null;
+  plan_sayisi?: number;
+  uyari?: string;
+  estimate?: string;
+  stdout?: string;
+  stderr?: string;
+}
+
+interface OnayBekleyen {
+  tur: 'kod' | 'bulut';
+  label: string;
+  govde: Record<string, unknown>;
+  token: string;
+  dry: { estimate?: string; stdout?: string };
+  hint: string;
 }
 
 interface ShootDryRunResult {
@@ -74,6 +93,8 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
   const [queue, setQueue] = useState<QueueData | null>(null);
   const [storyboard, setStoryboard] = useState<StoryboardData | null>(null);
   const [kodBatchRunning, setKodBatchRunning] = useState(false);
+  /** Paket1: dry-run belirteci alınmış, yönetmenin "Başlat" onayını bekleyen iş. */
+  const [onayBekleyen, setOnayBekleyen] = useState<OnayBekleyen | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [activeShootJob, setActiveShootJob] = useState<string | null>(null);
   const [unloadingMlx, setUnloadingMlx] = useState(false);
@@ -294,15 +315,36 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
   const kodShots = shots.filter((s) => s.engine === 'kod');
   const h3Shots = shots.filter((s) => s.engine !== 'kod');
 
+  /** Paket1 G1: toplu kod render önce denetlenir (dry-run belirteci); iş onay penceresindeki "Başlat" ile başlar. */
   const handleRenderAllKod = async () => {
-    if (kodBatchRunning || kodShots.length === 0) return;
+    if (kodBatchRunning || kodShots.length === 0 || onayBekleyen) return;
+    try {
+      const dry = await apiFetch<DryRunBelirtec>(`/api/projects/${slug}/kod/render`, {
+        method: 'POST',
+        body: JSON.stringify({ dry_run: true }),
+      });
+      if (!dry.confirm_token) {
+        notify(dry.stderr?.trim() || 'Kod render denetimi onay belirteci döndürmedi.');
+        return;
+      }
+      setOnayBekleyen({
+        tur: 'kod', label: `Tüm kod planları (${kodShots.length})`, govde: {}, token: dry.confirm_token,
+        dry: { estimate: dry.estimate, stdout: dry.stdout },
+        hint: 'Render yalnız Başlat ile başlar. 3B şablonlar GPU kullanır.',
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Kod render denetimi başarısız');
+    }
+  };
+
+  const startRenderAllKod = async (token: string) => {
     setKodBatchRunning(true);
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/kod/render`, {
         method: 'POST',
-        body: JSON.stringify({ dry_run: false }),
+        body: JSON.stringify({ dry_run: false, confirm_token: token }),
       });
-      setLogs([`Kodla toplu uretim basladi (${kodShots.length} plan · CPU / HTML Canvas · 1080p)...`]);
+      setLogs([`Kodla toplu uretim basladi (${kodShots.length} plan)...`]);
       onJobStarted?.(res.job_id);
       subscribeJob(res.job_id, (ev) => {
         if (ev.line) setLogs((prev) => [...prev.slice(-80), ev.line!]);
@@ -315,6 +357,14 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
       setKodBatchRunning(false);
       notify(err instanceof Error ? err.message : 'Kodla toplu uretim baslatilamadi');
     }
+  };
+
+  const onayla = () => {
+    if (!onayBekleyen) return;
+    const { tur, token, govde } = onayBekleyen;
+    setOnayBekleyen(null);
+    if (tur === 'kod') void startRenderAllKod(token);
+    else void startCloudShoot(govde, token);
   };
 
   const handleUnloadMlx = async () => {
@@ -336,19 +386,41 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
     }
   };
 
+  /** Paket1 G3: bulut çekimi ücretli; önce plan sayısı ve ücret uyarısı gösterilir, iş yalnız "Başlat" ile başlar. */
   const handleCloudShoot = async () => {
-    if (!cloudProvider || cloudRunning) return;
+    if (!cloudProvider || cloudRunning || onayBekleyen) return;
+    const govde = { provider: cloudProvider, shot_id: cloudShotId || null };
+    try {
+      const dry = await apiFetch<DryRunBelirtec>(`/api/projects/${slug}/shoot/cloud`, {
+        method: 'POST',
+        body: JSON.stringify({ ...govde, dry_run: true }),
+      });
+      if (!dry.confirm_token) {
+        notify(dry.stderr?.trim() || 'Bulut çekim denetimi onay belirteci döndürmedi.');
+        return;
+      }
+      const label = CLOUD_VIDEO_LABELS[cloudProvider] || cloudProvider;
+      setOnayBekleyen({
+        tur: 'bulut', label: `Bulut video çekimi (${label})`, govde, token: dry.confirm_token,
+        dry: { estimate: `${label} · ${cloudShotId || 'tüm planlar'} · ${dry.plan_sayisi ?? '?'} plan` },
+        hint: dry.uyari || 'Bu iş bulut sağlayıcısında ücretlendirilir.',
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Bulut çekim denetimi başarısız');
+    }
+  };
+
+  const startCloudShoot = async (govde: Record<string, unknown>, token: string) => {
+    const provider = String(govde.provider) as CloudVideoProviderId;
+    const shotId = typeof govde.shot_id === 'string' ? govde.shot_id : '';
     setCloudRunning(true);
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shoot/cloud`, {
         method: 'POST',
-        body: JSON.stringify({
-          provider: cloudProvider,
-          shot_id: cloudShotId || null,
-        }),
+        body: JSON.stringify({ ...govde, dry_run: false, confirm_token: token }),
       });
-      const label = CLOUD_VIDEO_LABELS[cloudProvider] || cloudProvider;
-      setLogs([`Bulut video çekimi başladı (${label}${cloudShotId ? ` · ${cloudShotId}` : ' · tüm planlar'})...`]);
+      const label = CLOUD_VIDEO_LABELS[provider] || provider;
+      setLogs([`Bulut video çekimi başladı (${label}${shotId ? ` · ${shotId}` : ' · tüm planlar'})...`]);
       onJobStarted?.(res.job_id);
       notify(`Bulut video çekimi başlatıldı (${label}).`);
       subscribeJob(res.job_id, (ev) => {
@@ -943,6 +1015,12 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
           )}
         </div>
       )}
+      <ConfirmJobModal
+        pending={onayBekleyen && { label: onayBekleyen.label, dry: onayBekleyen.dry }}
+        hint={onayBekleyen?.hint}
+        onCancel={() => setOnayBekleyen(null)}
+        onConfirm={onayla}
+      />
     </div>
   );
 }

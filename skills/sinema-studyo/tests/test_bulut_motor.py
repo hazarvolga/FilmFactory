@@ -145,6 +145,7 @@ def test_glb_meshy_ve_ses_elevenlabs(tmp_path, monkeypatch):
     assert g["ok"] is True and (film / g["glb"]).is_file()
     cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
     assert cont["objects"]["fener"]["glb"] == "01_bible/referans/nesne/fener.glb"
+    assert cont["objects"]["fener"]["kaynak_glb"] == "meshy"
 
     s = bm.ses_uret_elevenlabs(film, "Merhaba sinema dunyasi.", cikti_ad="vo_test")
     assert s["ok"] is True and (film / s["rel_path"]).is_file()

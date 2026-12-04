@@ -22,7 +22,7 @@ from gui.backend.app import app
 ONYUZ_KOK = Path(__file__).resolve().parents[2] / "frontend" / "src"
 
 # Metodu varsayılan olarak GET olan çağıranlar (init içinde `method: '…'` yoksa GET sayılır).
-GET_VARSAYILAN = frozenset({"apiFetch", "fetch", "EventSource", "sosyalFetch"})
+GET_VARSAYILAN = frozenset({"apiFetch", "fetch", "EventSource", "sosyalFetch", "istekJson", "jsonIstek"})
 
 # URL'yi ilk argüman alan ve metodu kendi içinde sabit olan yardımcılar ("dosya:çağıran" -> metot).
 YARDIMCI_METOTLARI: dict[str, str] = {
@@ -81,13 +81,79 @@ DINAMIK_ACILIMLAR: dict[tuple[str, str], tuple[str, ...]] = {
 }
 
 # Arka uçta son parametresi `:path` (çok segmentli) olan rotalar; openapi `:path` bilgisini düşürür.
-COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/{full_path}"})
+COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/api/kod-varlik/{token}/{yol}", "/{full_path}"})
 
 # Ön yüzde çağıranı olmayan arka uç rotaları ("METOT /yol" -> gerekçe).
+RENK_SPA = (
+    "Renk katmanı (Faz A). Çağıranı codex-gui-spa Renk ekranı (components/color-grade.tsx, color-scopes.tsx, color-delivery.tsx); eski gui/frontend'e bağlanmadı.")
+
+BLENDER_PAKET_SPA = (
+    "Blender paketi (Faz B). Çağıranı codex-gui-spa (B8): Storyboard ShotBlenderTools (QA, atmosfer, hava) ve kadro "
+    "kartı TurntableAction (components/blender-paket.tsx); eski gui/frontend'e bağlanmadı.")
+
+KARAKTER_SAYFA_SPA = (
+    "Karakter sayfası (Faz C). Çağıranı codex-gui-spa (C5): kadro kartı CharacterSheet (components/character-sheet.tsx, "
+    "lib/sheet-policy.ts); eski gui/frontend'e bağlanmadı.")
+
+KOD_URET_SPA = (
+    "Code ile Üret (serbest motion Faz 5). Çağıranı codex-gui-spa Faz 6 (components/kod-uret.tsx, kod-onizleme.tsx, "
+    "lib/kod-policy.ts); eski gui/frontend'e bağlanmadı.")
+
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
-    "GET /api/projects/{slug}/blender/status": (
-        "Salt okunur teşhis ucu (Blender yolu, sürümü, motorlar); arayüzde ayrı göstergesi yok, "
-        "Kurulum sayfası genel `GET /api/system/doctor` denetimini kullanır."),
+    "GET /api/kod/katalog": KOD_URET_SPA,
+    "GET /api/projects/{slug}/kod/yonlendir": KOD_URET_SPA,
+    "PUT /api/projects/{slug}/shots/{shot_id}/kod-tarif": KOD_URET_SPA,
+    "GET /api/projects/{slug}/kod/denetim/{shot_id}": KOD_URET_SPA,
+    "POST /api/projects/{slug}/kod/sahne-uret": KOD_URET_SPA,
+    "POST /api/projects/{slug}/kod/sablona-don": KOD_URET_SPA,
+    "GET /api/projects/{slug}/shots/{shot_id}/kod-onizleme-belge": KOD_URET_SPA,
+    "GET /api/kod-varlik/{token}/{yol}": (
+        "Token'lı önizleme varlık yolu. Çağıranı sandbox iframe içindeki host belgesi (importmap ve modül "
+        "importları); ön yüz kodu doğrudan çağırmaz."),
+    "GET /api/projects/{slug}/cast/characters/{ad}/sheets": KARAKTER_SAYFA_SPA,
+    "POST /api/projects/{slug}/cast/characters/{ad}/sheet": KARAKTER_SAYFA_SPA,
+    "POST /api/projects/{slug}/cast/characters/{ad}/sheet/panel": KARAKTER_SAYFA_SPA,
+    "POST /api/projects/{slug}/shots/{shot_id}/blender-qa": BLENDER_PAKET_SPA,
+    "POST /api/projects/{slug}/shots/{shot_id}/blender-atmosfer": BLENDER_PAKET_SPA,
+    "POST /api/projects/{slug}/shots/{shot_id}/blender-hava": BLENDER_PAKET_SPA,
+    "POST /api/projects/{slug}/cast/{group}/{ad}/blender-turntable": BLENDER_PAKET_SPA,
+    "GET /api/projects/{slug}/renk": RENK_SPA,
+    "PUT /api/projects/{slug}/renk": RENK_SPA,
+    "POST /api/projects/{slug}/renk/baslangic": RENK_SPA,
+    "POST /api/projects/{slug}/renk/scopes": RENK_SPA,
+    "POST /api/projects/{slug}/renk/esle": RENK_SPA,
+    "POST /api/projects/{slug}/renk/onizleme": RENK_SPA,
+    "POST /api/projects/{slug}/renk/davinci-paket": RENK_SPA,
+    "POST /api/projects/{slug}/renk/teslim": RENK_SPA,
+    "GET /api/projects/{slug}/kod/motorlar": (
+        "Seçmeli kod motorları (cinecode ana; HyperFrames, Remotion). Çağıranı codex-gui-spa Storyboard kod motoru "
+        "alanı; eski gui/frontend'e bağlanmadı."),
+    "POST /api/projects/{slug}/brief/suggest": (
+        "Senaryodan ton ve kurgu önerisi. Çağıranı codex-gui-spa Üretim ekranı (components/production.tsx "
+        "`suggest`); eski gui/frontend'e hiç bağlanmadı."),
+    "PUT /api/projects/{slug}/storyboard/animatic/music": (
+        "Animatik müzik yerleşimi. Çağıranı codex-gui-spa Animatik (components/animatic.tsx müzik kanalı); "
+        "eski gui/frontend'e hiç bağlanmadı."),
+    "GET /api/kamera/katalog": (
+        "Plan ölçeği, açı ve hareket seçenekleri. Çağıranı codex-gui-spa Storyboard plan ayrıntısı; eski gui/frontend'e "
+        "bağlanmadı."),
+    "GET /api/projects/{slug}/story/sequences": (
+        "Uzun metraj sekans listesi (P4). Çağıranları MCP `hikaye_sekans_paketi` ve codex-gui-spa; eski gui/frontend'e "
+        "bağlanmadı."),
+    "GET /api/projects/{slug}/story/sequences/{seq_id}/shard": (
+        "Sekans bağlam paketi (P4). Çağıranı MCP `hikaye_sekans_paketi`; ajanların uzun filmde tüm senaryo yerine "
+        "okuduğu salt okunur uç."),
+    "GET /api/projects/{slug}/story/durumlar": (
+        "Uzak süreklilik denetimi (P4). Çağıranı codex-gui-spa Hikâye ekranı; eski gui/frontend'e bağlanmadı."),
+    "GET /api/projects/{slug}/story/completion": (
+        "Film tamamlanma denetimi (P4). Çağıranları MCP `film_tamamlanma` ve codex-gui-spa; eski gui/frontend'e "
+        "bağlanmadı."),
+    "GET /api/projects/{slug}/audio/dialogue": (
+        "Diyalog kilidi durumu ve zamanlama (P2). Çağıranı yeni ön yüz codex-gui-spa Ses ekranı; bu depodaki "
+        "eski gui/frontend'e bağlanmadı."),
+    "POST /api/projects/{slug}/audio/dialogue/lock": (
+        "Diyalog sesini kilitler (P2, yönetmen düğmesi). Çağıranı codex-gui-spa Ses ekranı; eski gui/frontend'e "
+        "bağlanmadı."),
     "GET /api/projects/{slug}/master/colab-notebook": (
         "Colab 4K defterinin yolunu ve bağlantısını döndüren salt okunur uç; 4K Master ekranı "
         "Colab'a doğrudan bağlantı ve `POST master/colab-reveal` (Finder) kullanır."),

@@ -423,6 +423,10 @@ def glb_uret_meshy(film, ad, grup="objects", kaynak_gorsel=None, poll_aralik=5, 
         raise ValueError(f"{grup}.{ad} icin kaynak 2D gorsel bulunamadi.")
     if not src.is_file():
         raise ValueError(f"Kaynak gorsel yok: {src}")
+    if not kaynak_gorsel:
+        import _referans
+        if _referans.pano_mi(src.name):   # kart/sayfa butun halde gitmez: yalniz ilk (onden) gorunum
+            src = Path(_referans.tek_gorunum(src))
 
     mime, b64 = _gorsel_base64(src)
     hdr = {"Authorization": f"Bearer {key}"}
@@ -461,6 +465,8 @@ def glb_uret_meshy(film, ad, grup="objects", kaynak_gorsel=None, poll_aralik=5, 
     grup_map = dict(cont.get(grup) or {})
     guncel_kayit = dict(kayit) if isinstance(kayit, dict) else {"description": str(kayit or "")}
     guncel_kayit["glb"] = hedef.relative_to(film).as_posix()
+    guncel_kayit["kaynak_glb"] = "meshy"
+    guncel_kayit.pop("glb_turetildigi", None)
     grup_map[ad] = guncel_kayit
     cont[grup] = grup_map
     _ortak.json_yaz(cont_yol, cont)

@@ -46,6 +46,8 @@ class MusicRepaintRequest(BaseModel):
     bas: float
     son: float
     prompt: str = ""
+    dry_run: bool = True   # varsayilan yalniz onizleme; gercek is belirtecle ikinci istekte
+    confirm_token: str | None = None
 
 
 class MusicSelectRequest(BaseModel):
@@ -152,7 +154,7 @@ async def generate_music(slug: str, cue_id: str, body: MusicGenerateRequest) -> 
     gate_error = await _theme_gate_error(slug, cue_id)
     if body.dry_run:
         code, out, err = await runner.run_capture("besteci", [*argv, "--dry-run"], timeout=30.0)
-        token = None if gate_error else dry_run_store.issue(["besteci", *argv])
+        token = dry_run_store.issue(["besteci", *argv]) if code == 0 and not gate_error else None
         return {
             "dry_run": True,
             "ok": code == 0,
@@ -200,6 +202,19 @@ async def repaint_music(slug: str, cue_id: str, body: MusicRepaintRequest) -> di
     ]
     if body.prompt.strip():
         argv.extend(["--prompt", body.prompt.strip()])
+
+    if body.dry_run:
+        code, out, err = await runner.run_capture("besteci", [*argv, "--dry-run"], timeout=30.0)
+        return {
+            "dry_run": True,
+            "ok": code == 0,
+            "stdout": out,
+            "stderr": err,
+            "tahmin": f"ACE-Step repaint · {body.bas:g}-{body.son:g} sn arasi yeniden yazilir · GPU kullanir",
+            "confirm_token": dry_run_store.issue(["besteci", *argv]) if code == 0 else None,   # Paket1 fix 4
+        }
+
+    dry_run_store.verify(body.confirm_token, ["besteci", *argv])
     job = await runner.start_job(
         "besteci",
         argv,
@@ -207,6 +222,7 @@ async def repaint_music(slug: str, cue_id: str, body: MusicRepaintRequest) -> di
         slug=slug,
         is_gpu=True,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
 

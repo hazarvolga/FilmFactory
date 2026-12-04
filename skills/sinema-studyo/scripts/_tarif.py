@@ -138,6 +138,18 @@ def _uretilenler(t, kart):
     return uretilen
 
 
+KAMERA_ALANLARI = ("size", "angle", "move")
+
+
+def yonetmen_kamera_alanlari(shot):
+    """Yonetmenin elle sectigi kamera alanlari (alan duzeyi `kamera_yonetmen`). Eski plan duzeyi
+    `kamera_kaynak == "yonetmen"` kaydi uc alani da kilitli sayar (geriye uyumluluk)."""
+    if shot.get("kamera_kaynak") == "yonetmen":
+        return frozenset(KAMERA_ALANLARI)
+    secili = shot.get("kamera_yonetmen") or []
+    return frozenset(a for a in secili if a in KAMERA_ALANLARI) if isinstance(secili, list) else frozenset()
+
+
 def plana_uygula(shot, kart):
     """Karti plana uygular; YENI plan doner. Doldurulan alanlar `niyet_urettigi` listesindedir.
     Kartin onceden urettigi ama yeni tarifin uretmedigi alan silinir (tur/hedef duzeltmesi); yonetmenin alani kalir.
@@ -146,14 +158,22 @@ def plana_uygula(shot, kart):
     onceki = list(yeni.get("niyet_urettigi", []))
     plan_turu = kart["plan_turu"]
     uretilen = _uretilenler(tarif(plan_turu), kart)
-    taslak_kamera = bool(yeni.get("taslak") or yeni.get("kamera_kaynak") == "taslak")
+    kilitli = yonetmen_kamera_alanlari(yeni)
+    if kilitli:
+        # yonetmenin sectigi kamera alanlari kartla ezilmez ve kartin urettigi sayilmaz; digerleri hizalanir
+        uretilen = {k: v for k, v in uretilen.items() if k not in kilitli}
+        onceki = [a for a in onceki if a not in kilitli]
+    tam_kilit = kilitli == frozenset(KAMERA_ALANLARI)
+    taslak_kamera = not tam_kilit and bool(yeni.get("taslak") or yeni.get("kamera_kaynak") == "taslak")
     vars_size, vars_angle, vars_move = _TUR_KAMERA.get(plan_turu, ("", "", ""))
-    if taslak_kamera or _kamera_celisir_mi(plan_turu, yeni.get("move")):
-        if "size" not in uretilen and vars_size and (taslak_kamera or not str(yeni.get("size", "")).strip()):
+    if not tam_kilit and (taslak_kamera or _kamera_celisir_mi(plan_turu, yeni.get("move"))):
+        bos = {a: not str(yeni.get(a, "")).strip() for a in KAMERA_ALANLARI}
+        if "size" not in kilitli and "size" not in uretilen and vars_size and (taslak_kamera or bos["size"]):
             uretilen["size"] = vars_size
-        if "angle" not in uretilen and vars_angle and (taslak_kamera or not str(yeni.get("angle", "")).strip()):
+        if "angle" not in kilitli and "angle" not in uretilen and vars_angle and (taslak_kamera or bos["angle"]):
             uretilen["angle"] = vars_angle
-        if "move" not in uretilen and vars_move and (taslak_kamera or _kamera_celisir_mi(plan_turu, yeni.get("move"))):
+        if ("move" not in kilitli and "move" not in uretilen and vars_move
+                and (taslak_kamera or _kamera_celisir_mi(plan_turu, yeni.get("move")))):
             uretilen["move"] = vars_move
     for alan in [a for a in onceki if a not in uretilen]:
         yeni.pop(alan, None)
@@ -210,7 +230,9 @@ _TUR_EYLEM_EN = {
 }
 
 _FIZIKSEL_EYLEM = (
-    (re.compile(r"(?=.*(?:fener|lighthouse|beam|lamba|[iı][sş][iı][kğ]))(?=.*(?:d[oö]n[eü]|rotat|sweep|reolv|revolving|ayd[iı]nlat|tarar))", re.I),
+    # Isik KAYNAGI (fener, lamba, projektor) gerekir: "Simsegin isiginda gemiyi aydinlatir" fener degildir (K21/K14)
+    (re.compile(r"(?=.*(?:fener|lighthouse|beacon|lantern|searchlight|projekt[oö]r|beam|lamba|huzme))"
+                r"(?=.*(?:d[oö]n[eü]|rotat|sweep|revolv|tarar))", re.I),
      "slowly rotates its bright golden light beam, sweeping dramatically across the dark foggy waves"),
     (re.compile(r"\b(fener|lighthouse)\b.*\b(d[oö]n[uü][sş]|d[oö]nerek|s[uü]p[uü]r|ayd[iı]nlat)\w*", re.I),
      "slowly rotates its bright golden light beam, sweeping dramatically across the dark foggy waves"),
@@ -286,7 +308,8 @@ def varsayilan_niyet_karti(shot, sahne=None, cont=None, soz=""):
         move = _TUR_KAMERA[tur][2]
 
     chars = _kimlik_tarifleri(cont, "characters", shot.get("characters") or sahne.get("karakterler") or [])
-    props = _kimlik_tarifleri(cont, "objects", shot.get("props") or sahne.get("nesneler") or [])
+    # ayni varligin iki kaydi (amat, amat_kalyonu) ozne + hedef olmaz (K20)
+    props = _kimlik_tarifleri(cont, "objects", _ortak.tekil_kimlikler(shot.get("props") or sahne.get("nesneler") or []))
     loc_id = shot.get("location") or sahne.get("mekan") or ""
     loc_t = (_kimlik_tarifleri(cont, "locations", [loc_id]) or ["detailed cinematic environment"])[0]
     time_id = shot.get("time") or sahne.get("saat") or ""

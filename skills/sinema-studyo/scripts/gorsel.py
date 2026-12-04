@@ -13,6 +13,10 @@ Sorun -> cozum:
 
 Komutlar:
   gorsel.py karakter <film> --ad ayse [--tarif "..."] [--kaynak foto.png] [--aday 3]  karakter karti (on, 3/4, profil, boy)
+  gorsel.py sayfa    <film> --ad ayse [--yol otomatik|flux|3b] [--prop "..."] [--dry-run] [--json]
+        karakter sayfasi: on (t2i ya da 3B turntable'dan edit) + 9 panel on'dan edit, sabit yerlesimle birlesik PNG
+  gorsel.py sayfa-panel <film> --ad ayse --sayfa ayse__sayfa__s42 --panel eller --talimat "<English>" [--bolge x,y,w,h] [--temel panel|on]
+        tek paneli yeni surumde (_r1, _r2...) duzeltir; t2i yok, kaynak sayfa degismez
   gorsel.py isik     <film> --ad sabah [--mekan santiye] [--aday 2]           isik referansi (mekan varsa ayni yer yeniden isiklanir)
   gorsel.py mekan    <film> --ad guvenlik_odasi [--tarif "..."] [--aday 3]          bos mekan plakasi (insansiz)
   gorsel.py revize   <film> --karakter ayse|--mekan oda --dosya <aday.png> --talimat "<English change>"
@@ -59,6 +63,7 @@ import _asset_state  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _kaynak_komut  # noqa: E402
+import _karakter_sayfa_komut  # noqa: E402
 import _referans  # noqa: E402
 import _yapi  # noqa: E402
 import _tarif  # noqa: E402
@@ -153,6 +158,9 @@ def hf_onbellek_durumu(model):
     return "tam"
 
 
+_flux_model = None
+
+
 def gcfg():
     c = json.loads(json.dumps(VARSAYILAN_MOTOR))
     k = _ortak.ayarlar().get("gorsel") or {}
@@ -171,7 +179,7 @@ def hizala(n, k=16):
 def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), dry=False, negatif=""):
     """islem: t2i | edit. Donus: cikti yolu."""
     c = gcfg()
-    ad = c[islem]
+    ad = "mlx-serve" if _flux_model else c[islem]
     Path(cikti).parent.mkdir(parents=True, exist_ok=True)
     if ad == "mlx-serve":
         if islem == "t2i":
@@ -182,7 +190,7 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
                 print(f"DRY-RUN MLX-Serve POST /v1/images/generations {json.dumps(govde)[:300]}")
                 return cikti
             import mlx_medya
-            govde["model"] = mlx_medya.model_sec("image", None, False)
+            govde["model"] = _flux_model or mlx_medya.model_sec("image", None, False)
             sonuc = mlx_medya.istek(mlx_medya.UC["image"], govde, False)
         else:
             if not gorseller:
@@ -192,7 +200,7 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
                 print(f"DRY-RUN MLX-Serve POST /v1/images/edits {json.dumps(alanlar)[:300]} image[]={len(gorseller)}")
                 return cikti
             import mlx_medya
-            alanlar["model"] = mlx_medya.model_sec("image", None, False)
+            alanlar["model"] = _flux_model or mlx_medya.model_sec("image", None, False)
             gorseller_sinirli = list(gorseller)[:4]  # MLX-Serve /v1/images/edits: 1 image + maks 3 ref_images
             sonuc = mlx_medya.istek_form(mlx_medya.UC["image_edit"], alanlar, [("image[]", g) for g in gorseller_sinirli])
         veri = (json.loads(sonuc[0]).get("data") or [{}])[0]
@@ -200,7 +208,8 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
             hata("MLX-Serve gorsel dondurmedi: " + sonuc[0][:200].decode("utf-8", "replace"))
         Path(cikti).write_bytes(base64.b64decode(veri["b64_json"]) if veri.get("b64_json") else
                                 urllib.request.urlopen(veri["url"]).read())
-        yan = {"islem": islem, "motor": ad, "prompt": prompt, "seed": seed, "girdiler": [str(g) for g in gorseller]}
+        model = govde["model"] if islem == "t2i" else alanlar["model"]
+        yan = {"islem": islem, "motor": ad, "model": model, "prompt": prompt, "seed": seed, "girdiler": [str(g) for g in gorseller]}
         Path(str(cikti) + ".json").write_text(json.dumps(yan, ensure_ascii=False, indent=1), encoding="utf-8")
         return cikti
     sablon = c["argv"].get(ad)
@@ -537,6 +546,7 @@ def k_mekan(a):
     brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
     grafik = grafik_niyet_mi({"action": tarif, "location": a.ad}, cont, brief_metin)
     ekran = any(w in tarif.lower() for w in ("screen", "monitor", "display", "television", "tv ", "computer"))
+    dislanan = [] if grafik else _ortak.mekan_disi_nesneler(cont, tarif)  # hikaye nesneleri plakaya girmez (K10)
     if grafik:
         prompt = (f"Flat 2D graphic design background plate of {tarif}. Clean orthographic editorial layout, "
                   "crisp vector lines, faithful to the described palette, grid and geometry, no photorealism, no room interior, no people.")
@@ -547,9 +557,11 @@ def k_mekan(a):
                   "landmarks, no text.")
         zaman = _mekan_zamani(film, cont, a.ad)
         donem_m = _ortak.donem_mekan(cont)
+        nesnesiz = (f"None of the story's own objects in frame ({', '.join(dislanan)}): they are composited separately."
+                    if dislanan else "")
         prompt = " ".join(p for p in (prompt, f"Time and weather: {zaman}." if zaman else "",
-                                      f"Period: {donem_m}." if donem_m else "", "No people.") if p)
-    neg = negatif_listesi("mekan", cont, getattr(a, "negatif", ""))
+                                      f"Period: {donem_m}." if donem_m else "", nesnesiz, "No people.") if p)
+    neg = negatif_listesi("mekan", cont, ", ".join(x for x in (getattr(a, "negatif", ""), *dislanan) if x))
     if grafik:
         neg = _grafik_negatif_temizle(neg)
     elif ekran:
@@ -637,6 +649,8 @@ def k_revize(a):
     kaynak = Path(a.dosya) if Path(a.dosya).exists() else film / a.dosya
     if not kaynak.exists():
         hata(f"aday dosyasi yok: {a.dosya}")
+    if _referans.SAYFA_ISARETI in kaynak.name:   # birlesik sayfa butun halde edit'e gitmez; surum zinciri sayfa-panel'de
+        hata("karakter sayfasi panelleri 'gorsel sayfa-panel' ile duzeltilir (yeni _r<n> surumu)")
     klasor = film / "01_bible" / "referans" / alan
     ek = {"karakter": "kart", "mekan": "plaka", "nesne": "gorunum", "isik": "isik"}[alan]
     if alan == "nesne" and "__sahne__" in kaynak.name:
@@ -756,6 +770,11 @@ def k_onayla(a):
                 else ("time_of_day", saat) if saat else ("locations", a.mekan))
     if not ad:
         hata("--karakter, --mekan, --nesne veya --saat")
+    import _karakter_sayfa   # karakter sayfasi: kimlik eslesmeli, 10 panel klasor icinde (yeni alan yazilmaz)
+    try:
+        _karakter_sayfa.kilit_denetle(film, alan, ad, p)
+    except ValueError as exc:
+        hata(f"karakter sayfasi kilitlenemez: {exc}")
     grup = dict(cont.get(alan) or {})
     kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
     kayit["ref"] = str(p.resolve().relative_to(film))
@@ -1609,14 +1628,19 @@ def k_denetle(a):
               f"{p.name}: {kart} uyum {r['uyum']} -> {'GECTI' if r['gecti'] else 'KONTROL'}")
         return
     try:
-        kisi = _referans.kisi_say(p)
+        tespit = _referans.kisi_tespit(p)
     except (OSError, ValueError, KeyError) as e:
         hata(f"kisi sayilamadi (MLX-Serve goru modeli): {e}", 3)
     finally:
         _vlm_bosalt()
-    sonuc = {"goruntu": str(p), "kisi": kisi, "beklenen": a.kisi, "gecti": a.kisi is None or kisi == a.kisi}
+    kisi, belirsiz, kesik = tespit["kesin"], tespit["belirsiz"], bool(tespit.get("kesik"))
+    sonuc = {"goruntu": str(p), "kisi": kisi, "belirsiz": belirsiz, "kisiler": tespit["kisiler"], "beklenen": a.kisi,
+             "gecti": not kesik and (a.kisi is None or (kisi == a.kisi and belirsiz == 0)),
+             **({"kesik": True} if kesik else {})}
     print(json.dumps(sonuc, ensure_ascii=False) if a.json else
-          f"{p.name}: {kisi} kisi" + ("" if a.kisi is None else f" (beklenen {a.kisi}) -> {'GECTI' if sonuc['gecti'] else 'KONTROL'}"))
+          f"{p.name}: {kisi} kisi" + (f" (+{belirsiz} belirsiz)" if belirsiz else "")
+          + (" (yanit kesildi, kalabalik kare)" if kesik else "")
+          + ("" if a.kisi is None else f" (beklenen {a.kisi}) -> {'GECTI' if sonuc['gecti'] else 'KONTROL'}"))
 
 
 _GLB_ATMOSFER_RE = re.compile(
@@ -1890,14 +1914,14 @@ def k_glb(a):
     elif not isinstance(kayit, dict):
         kayit = {}
     ref_path = _glb_kilitli_ref_coz(film, kayit, getattr(a, "gorsel", None))
-    # Karakter 3-gorunumlu kart ise yalniz ilk gorunumu kirpip edit/Hunyuan3D'ye ver (3 kopya olmasin)
-    if ref_path and ref_klasor == "karakter" and "__kart__" in ref_path.name:
+    # Karakter 3-gorunumlu kart ya da sayfa ise yalniz ilk (onden) gorunumu kirpip edit/Hunyuan3D'ye ver (3 kopya olmasin)
+    if ref_path and ref_klasor == "karakter" and _referans.pano_mi(ref_path.name):
         tek = _referans.tek_gorunum(ref_path)
         if tek and Path(tek).is_file():
             ref_path = Path(tek)
     kaynak = _glb_studyo_kaynak_uret(film, ref_klasor, grup, a.nesne, kayit, cont, ref_path=ref_path)
     _mlx_gorsel_bosalt()
-    if ref_klasor == "karakter" and "__kart__" in kaynak.name:
+    if ref_klasor == "karakter" and _referans.pano_mi(kaynak.name):
         tek = _referans.tek_gorunum(kaynak)
         if tek and Path(tek).is_file():
             kaynak = Path(tek)
@@ -1909,6 +1933,8 @@ def k_glb(a):
     cozunurluk = a.cozunurluk if getattr(a, "cozunurluk", None) is not None else _glb_cozunurluk_varsayilan()
     _glb_kamera.glb_uret(kaynak, hedef_glb, adim=a.adim, cozunurluk=cozunurluk)
     kayit["glb"] = hedef_glb.relative_to(film).as_posix()
+    kayit["kaynak_glb"] = "hunyuan3d-2.1"   # lisans raporu bolge kisitini bu izden bilir (_lisans_hunyuan)
+    kayit.pop("glb_turetildigi", None)
     bolum[a.nesne] = kayit
     _ortak.json_yaz(cont_yol, cont)
     print(f"3D GLB uretildi ve kilitlendi: {hedef_glb}")
@@ -1937,21 +1963,28 @@ def k_motorlar(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
+    referans_komutlari = []
     p = alt.add_parser("karakter"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    referans_komutlari.append(p)
     p.add_argument("--kaynak"); p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42)
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p.add_argument("--dry-run", action="store_true")
     p = alt.add_parser("mekan"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    referans_komutlari.append(p)
     p.add_argument("--aday", type=int, default=3); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p = alt.add_parser("isik"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    referans_komutlari.append(p)
     p.add_argument("--mekan", help="bu mekanin onayli plakasini ayni kamerayla yeniden isiklandir (edit)")
     p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p = alt.add_parser("nesne"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
+    referans_komutlari.append(p)
     p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p.add_argument("--yol", choices=_referans_yolu.YOLLAR, default="otomatik", help="referans yolu: iskelet | sahne | pano (otomatik: tasitta iskelet)")
+    for referans_komutu in referans_komutlari:
+        referans_komutu.add_argument("--flux", action="store_true", help="MLX-Serve FLUX gorsel adayi")
     p = alt.add_parser("onayla"); p.add_argument("film"); p.add_argument("--karakter"); p.add_argument("--mekan"); p.add_argument("--nesne"); p.add_argument("--saat")
     p.add_argument("--dosya", required=True)
     p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen",
@@ -2001,13 +2034,38 @@ def main():
     p.add_argument("--gorsel", help="3D modelin uretilecegi temiz 2D gorsel (varsayilan: continuity objects.<nesne>.ref)")
     p.add_argument("--adim", type=int, default=30, help="Hunyuan3D-2.1-mlx diffusion adimi (varsayilan 30)")
     p.add_argument("--cozunurluk", type=int, default=None, help="Octree cozunurlugu (varsayilan: config glb.cozunurluk veya 384)")
+    p = alt.add_parser("sayfa", help="karakter sayfasi: 4 tam boy + 6 detay paneli, birlesik PNG (10 gorsel cagrisi)")
+    p.add_argument("film"); p.add_argument("--ad", required=True)
+    p.add_argument("--yol", choices=("otomatik", "flux", "3b"), default="otomatik", help="otomatik: turntable hazirsa 3b")
+    p.add_argument("--seed", type=int, default=None, help="varsayilan: 42 + 10 x mevcut sayfa sayisi")
+    p.add_argument("--prop", default="", help="tasinan nesne (Ingilizce); yoksa tariften, o da yoksa kostum detayi")
+    p.add_argument("--negatif", default=""); p.add_argument("--flux", action="store_true")
+    p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("sayfa-panel", help="sayfanin tek panelini yeni surumde duzelt (kaynak sayfa degismez)")
+    p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--sayfa", required=True)
+    p.add_argument("--panel", required=True); p.add_argument("--talimat", required=True)
+    p.add_argument("--bolge", help="x,y,w,h: yalniz bu bolge (bolge disi birebir korunur)")
+    p.add_argument("--temel", choices=("panel", "on"), default="panel", help="duzenleme temeli: panelin kendisi ya da onden panel")
+    p.add_argument("--seed", type=int, default=None); p.add_argument("--flux", action="store_true")
+    p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", action="store_true")
     alt.add_parser("motorlar")
     a = ap.parse_args()
+    if getattr(a, "flux", False):
+        global _flux_model
+        import mlx_medya
+        _flux_model = "<FLUX>" if a.dry_run else mlx_medya.flux_model_sec()
+    if getattr(a, "flux", False) and a.komut in ("karakter", "mekan", "nesne", "isik"):   # sayfa kendi tohumunu hesaplar
+        folder = _ortak.film_yolu(a.film) / "01_bible" / "referans" / a.komut
+        seeds = (re.search(r"__s(\d+)\.png$", p.name) for p in folder.glob(f"{a.ad}__*.png"))
+        a.seed = max(a.seed - 1, max((int(m[1]) for m in seeds if m), default=-1)) + 1
+        if a.komut == "nesne":
+            a.yol = "pano"
     if a.komut in ("duzelt", "detay") and not (a.bolge or a.maske):
         hata("--bolge x,y,w,h veya --maske gerekli")
     {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "isik": k_isik, "kare-al": k_kare_al, "foto-ekle": k_foto_ekle, "nesne-plan": k_nesne_plan, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
      "denetle": k_denetle, "glb": k_glb, "motorlar": k_motorlar,
-     "kaynak": _kaynak_komut.k_kaynak, "kaynak-sec": _kaynak_komut.k_kaynak_sec}[a.komut](a)
+     "kaynak": _kaynak_komut.k_kaynak, "kaynak-sec": _kaynak_komut.k_kaynak_sec,
+     "sayfa": _karakter_sayfa_komut.k_sayfa, "sayfa-panel": _karakter_sayfa_komut.k_sayfa_panel}[a.komut](a)
 
 
 if __name__ == "__main__":

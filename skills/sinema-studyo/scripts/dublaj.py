@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _altyazi  # noqa: E402
+import _diyalog_kilidi  # noqa: E402
 import _ortak  # noqa: E402
 from _ortak import hata, json_oku, json_yaz  # noqa: E402
 
@@ -257,6 +258,10 @@ def k_surum(a):
 
 def k_dudak(a):
     film = _ortak.film_yolu(a.film)
+    degisen = sorted(k for k, v in _diyalog_kilidi.kilit_durumu(film).items() if v == "degisti")
+    if degisen:
+        hata(f"kilitli VO kilitten sonra degisti: {', '.join(degisen)}; dublaj zamanlamasi eski sese gore. "
+             "Yonetmen sesi yeniden kilitlemeli (sinema.py ses kilitle).", 3)
     db = json_oku(yol(film))
     ed_dil = film / "05_kurgu" / f"edit_{a.dil}.json"
     if not ed_dil.exists():

@@ -9,7 +9,7 @@ Mevcut medya hattını bozmadan-genişleterek kurulan yapı:
 [Katman 2: Ajan skill'leri]  →  brief, hikâye, sahne kartları, QA kapıları
         │
         ▼
-[Katman 1: Render]  HyperFrames (HTML) + GSAP + three.js
+[Katman 1: Render]  cinecode (ana) + seçmeli HyperFrames / Remotion + three.js
         │
         ▼
 [FFmpeg / -14 LUFS]  →  mastering, teslim
@@ -29,12 +29,14 @@ Mevcut medya hattını bozmadan-genişleterek kurulan yapı:
 
 | Araç | Lisans | Rol | Neden |
 |---|---|---|---|
-| **HyperFrames** | Apache-2.0 | Ana render motoru | Remotion'ın 4+ kişi lisans yükünü taşımaz; HTML→MP4; 450+ hazır blok |
+| **cinecode** (`kod.py` + `capture.mjs`) | Proje içi | Ana kod motoru | Deterministik Canvas 2D / three.js sahneleri, tüm şablonlar ve bindirme (`--overlay`, `--yazi`) |
+| HyperFrames | Apache-2.0 | Seçmeli kod motoru | 2B şablonlar (pafta, baslik, veri, jenerik); `kod.py --motor hyperframes` |
+| Remotion | 4+ çalışanlı şirkette ücretli | Seçmeli kod motoru | Yalnız baslik ve jenerik; yönetmen `remotion_lisans_kabul` işaretlemeden çalışmaz |
 | GSAP | No Charge | Zamanlama / easing | Ücretsiz, tüm eklentiler açık, AI kodu üretimi izinli |
 | three.js | MIT | 3B katmanı | WebGL/WebGPU, mevcut bilgi birikimi |
 | FFmpeg | LGPL | Final encode + mastering | Sabit yol: `/opt/homebrew/bin/ffmpeg` |
 
-**Kural:** Yeni bir video isteği geldiğinde varsayılan motor HyperFrames'tir. Remotion yalnızca mevcut bir Remotion projesi devam ediyorsa ve ekip ≤3 kişiyse kullanılır.
+**Kural:** Ana kod motoru cinecode'dur. HyperFrames ve Remotion seçmelidir: yönetmen plan (`kod_motoru`) ya da proje bazında projenin ihtiyacına göre seçer; öncelik `--motor` > plan > proje > cinecode. Remotion lisansını yalnız yönetmen Başlangıç ekranından kabul eder; ajan ve pilot yazmaz.
 
 ## Katman 2 — Ajan Skill'leri
 

@@ -25,8 +25,10 @@ def test_overview_lists_cards_and_states():
     assert _shot(data)["state"] in ("onaysiz", "ok", "bayat")
 
 
-def test_approval_needs_the_directors_words_then_records_and_revokes():
-    assert client.post(f"{BASE}/approvals/niyet", json={"shot_id": "sc01_sh02", "note": " "}).status_code == 422
+def test_approval_records_with_or_without_a_note_and_revokes():
+    r = client.post(f"{BASE}/approvals/niyet", json={"shot_id": "sc01_sh02", "note": " "})
+    assert r.status_code == 200 and _shot(r.json(), "sc01_sh02")["state"] == "ok"
+    assert client.delete(f"{BASE}/approvals/niyet/sc01_sh02").status_code == 200
     r = client.post(f"{BASE}/approvals/niyet", json={"shot_id": "sc01_sh02", "note": "kart dogru"})
     assert r.status_code == 200 and _shot(r.json(), "sc01_sh02")["state"] == "ok"
     r = client.delete(f"{BASE}/approvals/niyet/sc01_sh02")
@@ -114,6 +116,17 @@ def test_chain_links_only_to_an_earlier_shot_and_can_be_removed():
     assert client.patch(f"{BASE}/shots/sc01_sh01/chain", json={"chain_from": "sc01_sh02"}).status_code == 422
     r = client.patch(f"{BASE}/shots/sc01_sh02/chain", json={"chain_from": None})
     assert r.status_code == 200 and _shot(r.json(), "sc01_sh02")["chain_from"] is None
+
+
+def test_intent_overview_carries_the_motion_tail_fields():
+    client.patch(f"{BASE}/shots/sc01_sh02/chain", json={"chain_from": "sc01_sh01"})
+    assert _shot(client.get(f"{BASE}/intent").json(), "sc01_sh02")["chain_tail_s"] is None
+    client.patch(f"{BASE}/shots/sc01_sh02/meta", json={"chain_tail_s": 0.5, "chain_tail_ref": True})
+    sh = _shot(client.get(f"{BASE}/intent").json(), "sc01_sh02")
+    assert sh["chain_tail_s"] == 0.5 and sh["chain_tail_ref"] is True
+    r = client.patch(f"{BASE}/shots/sc01_sh02/chain", json={"chain_from": None})
+    sh = _shot(r.json(), "sc01_sh02")
+    assert sh["chain_tail_s"] is None and sh["chain_tail_ref"] is False
 
 
 def test_shot_camera_fields_are_saved_through_meta():

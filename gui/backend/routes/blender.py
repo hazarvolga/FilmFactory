@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import sys
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from ..config import SINEMA_PY
 from ..guards import (
     check_ram_preflight,
     dry_run_store,
@@ -20,6 +22,10 @@ from ..guards import (
 )
 from ..runner import runner
 from ..telemetry import collect_telemetry
+
+if str(SINEMA_PY.parent) not in sys.path:
+    sys.path.insert(0, str(SINEMA_PY.parent))
+import _blender_paket  # skill module  # isort: skip
 
 router = APIRouter(tags=["blender"])
 
@@ -173,6 +179,7 @@ async def blender_status(slug: str) -> dict[str, Any]:
             "blender_path": parsed.get("blender_path"),
             "version": version,
             "surum": version,
+            "surum_uygun": _blender_paket.surum_uygun(version),
             "surumler": parsed.get("surumler") or [],
             "render_script_mevcut": bool(parsed.get("render_script_mevcut", False)),
             "engines": list(BLENDER_ENGINES),
@@ -186,6 +193,7 @@ async def blender_status(slug: str) -> dict[str, Any]:
         "blender_path": None,
         "version": None,
         "surum": None,
+        "surum_uygun": False,
         "surumler": [],
         "render_script_mevcut": False,
         "engines": list(BLENDER_ENGINES),
@@ -277,11 +285,17 @@ class BlenderKeyframesRequest(BaseModel):
     seed: int = 42
     talimat: str = ""
     boyut: str | None = None
+    dry_run: bool = False
+    confirm_token: str | None = None
+
+
+KEYFRAMES_TAHMIN = "Blender EEVEE ile 2 kare ve FLUX boyama · GPU işi · süre ölçülmedi"
 
 
 @router.post("/projects/{slug}/shots/{shot_id}/blender-keyframes")
 async def blender_shot_keyframes(slug: str, shot_id: str, body: BlenderKeyframesRequest) -> dict[str, Any]:
-    """Renders first+last frames of the shot from its 3D .glb in Blender and paints them photorealistically via FLUX."""
+    """Renders first+last frames of the shot from its 3D .glb in Blender and paints them photorealistically via FLUX.
+    GPU isi: once `dry_run` belirtec ve tahmin verir; gercek is yalniz o belirtecle (yonetmenin ikinci tiki) baslar."""
     validate_slug(slug)
     sid = shot_id.strip()
     if ".." in sid or not SHOT_ID_RE.fullmatch(sid):
@@ -297,6 +311,17 @@ async def blender_shot_keyframes(slug: str, shot_id: str, body: BlenderKeyframes
     if body.talimat and body.talimat.strip():
         argv.extend(["--talimat", body.talimat.strip()[:1200]])
 
+    if body.dry_run:
+        return {
+            "dry_run": True,
+            "ok": True,
+            "shot_id": sid,
+            "seed": body.seed,
+            "tahmin": KEYFRAMES_TAHMIN,
+            "confirm_token": dry_run_store.issue(["blender", *argv]),
+        }
+
+    dry_run_store.verify(body.confirm_token, ["blender", *argv])
     job = await runner.start_job(
         "blender",
         argv,
@@ -305,6 +330,7 @@ async def blender_shot_keyframes(slug: str, shot_id: str, body: BlenderKeyframes
         is_gpu=True,
         wait_timeout_s=20.0,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {
         "ok": True,
         "job_id": job.job_id,

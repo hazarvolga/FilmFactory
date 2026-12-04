@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test 001, karar odaklı prototip</title>
+<meta name="description" content="FilmFactory otomatik pilot akışının karar odaklı ön yüz prototipi.">
+<style>
+/* Hallmark · v2.0.0 · shape: app screen · genre: modern-minimal · theme: app-locked (AffeXFILM koyu sicak, user named) · posture: restrained · surface: absolute · nav: tek satir durum · footer: prototip notu · hero: karar ekrani · fast */
+/* critique: pilot calisirken tek sakin durum, karar aninda tek nesne ve tek ana eylem; ilerleme cizgisi tiklanmaz */
+:root{
+  --bg:#12100e; --panel:#1a1714; --panel-2:#221e1a; --line:rgba(245,232,212,.1); --line-2:rgba(245,232,212,.22);
+  --text:#f2ece1; --muted:#a89f90; --accent:#e8a13a; --on-accent:#1b1305; --danger:#e58a78; --ok:#9cc98a; --hover:rgba(245,232,212,.06); --accent-hi:#f0b052; --scrim:rgba(18,16,14,.8); --backdrop:rgba(0,0,0,.55); --accent-soft:rgba(232,161,58,.18);
+  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --r:0; --dur:200ms; --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;overflow-x:clip;background:var(--bg);color:var(--text);font:16px/1.55 var(--font);min-height:100%}
+body{display:flex;flex-direction:column;min-height:100dvh}
+.wrap{width:calc(100% - 64px);margin-inline:auto}
+header{border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;font-size:14px}
+.top .l{display:flex;align-items:center;gap:14px;min-width:0}
+.top strong{font-weight:600}
+.muted{color:var(--muted)}
+.chip{border:1px solid var(--line-2);border-radius:0;padding:2px 10px;font-size:13px;color:var(--accent)}
+.btn{font:inherit;font-size:15px;border:1px solid var(--line-2);background:transparent;color:var(--text);padding:9px 16px;border-radius:0;cursor:pointer;transition:background var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.btn:hover{background:var(--hover)}
+.btn:active{transform:scale(.98)}
+.btn.main{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
+.btn.main:hover{background:var(--accent-hi)}
+.btn.ghost{border-color:transparent;color:var(--muted)}
+.btn.small{padding:5px 11px;font-size:13px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;transition:none}
+.bar{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;padding-top:2px}
+.bar button{position:relative;font:inherit;font-size:13px;line-height:1.2;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:0;padding:8px 6px;color:var(--muted);cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background var(--dur) var(--ease),color var(--dur) var(--ease),border-color var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.bar button.bitti{background:var(--panel-2);color:var(--text)}
+.bar button:hover:not(:disabled){border-color:var(--line-2);background:var(--hover);color:var(--text)}
+.bar button:active:not(:disabled){transform:scale(.97)}
+.bar button:disabled{cursor:not-allowed;background:transparent;border-style:dashed;opacity:.55}
+.bar button[aria-current="step"]{border-color:var(--accent);color:var(--accent);font-weight:600}
+.bar button.gozde{background:var(--text);color:var(--bg);border-color:var(--text)}
+.bar .dol{position:absolute;left:0;right:0;bottom:0;height:2px}
+.bar .dol i{display:block;height:100%;width:100%;background:var(--accent);transform-origin:left;transition:transform var(--dur) var(--ease)}
+.adimlar{list-style:none;margin:0 0 20px;padding:0;display:grid;gap:6px;max-width:75ch}
+.adimlar li{display:grid;grid-template-columns:minmax(0,14rem) minmax(0,1fr);gap:16px;font-size:15px}
+.adimlar .muted{font-size:14px}
+.sonuc{margin-bottom:20px}
+.sonuc img{display:block;width:100%;max-width:min(100%,calc(50dvh * 16 / 9));aspect-ratio:16/9;object-fit:cover;border-radius:0;border:1px solid var(--line)}
+.bar-note{font-size:13px;color:var(--muted);padding:8px 0 14px}
+main{flex:1;display:flex;align-items:stretch}
+main>.wrap{display:flex}
+#stage,#gozat{width:100%;padding:40px 0 48px;view-transition-name:stage;display:flex;flex-direction:column}
+h1,h2{font-weight:600;margin:0}
+h2{font-size:30px;line-height:1.25;margin-bottom:6px}
+.sub{color:var(--muted);margin:0 0 22px;max-width:60ch}
+[hidden]{display:none!important}
+.calm{text-align:center;margin:auto;padding:48px 0}
+.calm .t{font-size:22px;font-weight:600;margin:0 0 6px}
+.spin{width:22px;height:22px;border:2px solid var(--line-2);border-top-color:var(--accent);border-radius:50%;margin:0 auto 18px;animation:dn 900ms linear infinite}
+@keyframes dn{to{transform:rotate(360deg)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:0;padding:18px 20px}
+.story{max-width:75ch;font-size:20px;line-height:1.65;margin:0;outline:none}
+
+textarea{width:100%;font:inherit;font-size:15px;background:var(--panel);color:var(--text);border:1px solid var(--line-2);border-radius:0;padding:10px 12px;margin:14px 0;resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pick{border:2px solid var(--line);border-radius:0;background:var(--panel);padding:0;text-align:left;color:inherit;font:inherit;cursor:pointer;overflow:hidden;transition:border-color var(--dur) var(--ease)}
+.pick[aria-checked="true"]{border-color:var(--accent)}
+.pick img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.pick .cap{padding:10px 14px;font-size:14px}
+.pick .name{font-weight:600}
+.bad{color:var(--danger)}
+.ok{color:var(--ok)}
+.look3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.sw{display:flex;height:44px;border-radius:0;overflow:hidden;margin-bottom:10px}
+.sw span{flex:1}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:0;padding:14px 16px}
+.stat b{display:block;font-size:22px;font-weight:600}
+.prog{height:6px;background:var(--line-2);border-radius:0;overflow:hidden;margin:18px 0 8px}
+.prog i{display:block;height:100%;width:100%;background:var(--accent);transform-origin:left;transform:scaleX(0);transition:transform 250ms linear}
+.take{position:relative}
+.take img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:0;border:1px solid var(--line)}
+.take .tag{position:absolute;left:10px;bottom:10px;background:var(--scrim);padding:3px 10px;border-radius:0;font-size:13px}
+footer{border-top:1px solid var(--line);padding:10px 0;font-size:13px;color:var(--muted)}
+footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line-2);border-radius:0;width:min(520px,100% - 32px);padding:20px 22px}
+dialog::backdrop{background:var(--backdrop)}
+dialog h2{font-size:20px}
+dialog ul{margin:8px 0 18px;padding-left:18px;color:var(--muted);font-size:14px}
+dialog li{margin:4px 0}
+.logline{font-family:var(--mono);font-size:12px;color:var(--muted);margin:6px 0}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.dna{display:grid;grid-template-columns:minmax(0,12rem) minmax(0,1fr);gap:8px 16px;margin:0;font-size:15px}
+.dna dt{color:var(--muted)}
+.dna dd{margin:0}
+.not{display:block;width:100%;font:inherit;font-size:15px;background:var(--panel);color:var(--text);border:1px solid var(--line-2);border-radius:0;padding:10px 12px;margin:16px 0}
+textarea:focus-visible,.not:focus-visible,.story:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tl{display:flex;height:44px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:0;padding:8px 12px;font-size:13px}
+.tl.ses{height:24px;margin-top:6px;background:var(--accent-soft);border-color:transparent;padding:2px 12px;font-size:12px;color:var(--muted)}
+h2{overflow-wrap:break-word;min-width:0;text-wrap:balance}
+.stat b{font-variant-numeric:tabular-nums;overflow-wrap:break-word}
+textarea,.not{max-width:75ch}
+.kf .pick img,.take img{aspect-ratio:16/9;max-height:62dvh}
+.take{max-width:min(100%,calc(62dvh * 16 / 9))}
+.grid2.kat{max-width:720px}
+.format{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;max-width:960px}
+.secenek{display:grid;gap:8px}
+.izle{max-width:min(100%,calc(42dvh * 16 / 9))}
+.izle .take img{max-height:42dvh}
+.pick:disabled{cursor:not-allowed;opacity:.5}
+@media (max-width:640px){.format{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.grid2,.look3,.stats{grid-template-columns:minmax(0,1fr)}}
+::view-transition-old(stage){animation:out 160ms var(--ease) both}
+::view-transition-new(stage){animation:inn 220ms var(--ease) both}
+@keyframes out{to{opacity:0;transform:translateY(-6px)}}
+@keyframes inn{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}::view-transition-old(stage),::view-transition-new(stage){animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div class="l"><strong>Test 001</strong><span class="muted">Kısa film, 1 dk, YouTube 16:9, bölge TR</span><span class="chip">Otomatik kip</span></div>
+      <div class="row"><span class="muted">RAM 25 GB boş</span><button class="btn small" id="acDrawer" type="button">Uyarılar ve karar günlüğü</button></div>
+    </div>
+    <nav class="bar" id="bar" aria-label="Ekranlar"></nav>
+    <div class="bar-note" id="barNote"></div>
+  </div>
+</header>
+<main><div class="wrap"><div id="gozat" hidden></div><div id="stage" aria-live="polite"><noscript>Bu prototip betik gerektirir.</noscript></div></div></main>
+<footer><div class="wrap"><span>Prototip: etiketler ve veriler test-001 ile workflow.json'dan; backend ve GPU bağlı değil.</span><span><label><input type="checkbox" id="hizli"> Hızlı simülasyon</label> <button class="btn small ghost" id="bastan" type="button">Baştan başlat</button></span></div></footer>
+<dialog id="drawer">
+  <h2>Teknik uyarılar</h2>
+  <ul id="uyarilar"><li>Henüz uyarı yok.</li></ul>
+  <h2>Karar günlüğü</h2>
+  <div id="log" class="muted" style="font-size:14px">Henüz karar yok.</div>
+  <div class="row" style="margin-top:18px"><button class="btn" id="kapatDrawer" type="button">Kapat</button></div>
+</dialog>
+<script>
+// workflow.json > omurga.ekranlar
+var EKRAN=['','Başlangıç','Hikâye','Look','Kimlikler','Storyboard','Animatik','Çekim','Dailies','Kurgu','Skor ve ses','Master','Teslim'];
+// workflow.json > omurga.adimlar: [id, ad, ekran no, bekleme başlığı, alt satır, ms, otomatik geçiş uyarısı]
+var ADIMLAR=[
+ ['temel','Temel bilgiler',1,'Temel bilgiler okunuyor','Süre 1 dk, YouTube 16:9, tahmini 7 plan',700],
+ ['bolge_lisans','Bölge ve lisans',1,'Bölge ve lisans denetleniyor','Gösterim bölgesi TR, H3 lisans kabulü: evet',700],
+ ['anlatim','Brief',2,'Brief okunuyor','Filminizi anlattığınız metin',800],
+ ['sinopsis','Sinopsis',2,'Sinopsis yazılıyor','Yerel model çalışıyor, birkaç on saniye sürebilir.',1500],
+ ['sahneler','Sahneler',2,'Sahneler çıkarılıyor','Sinopsis, senaryo ve bağlantılar birbirine bağlı',1200],
+ ['senaryo_gecis1','Senaryo (1. geçiş)',2,'Senaryo yazılıyor','Sahneler ve senaryo',1400],
+ ['look_oneri','Look önerisi',3,'Look DNA öneriliyor','Brief & Kurallardan öner',1200],
+ ['look_tutarlilik','Look tutarlılığı',3,'Look tutarlılığı denetleniyor','Yasaklı terim taraması',800],
+ ['sureklilik','Süreklilik kimlikleri',4,'Süreklilik kimlikleri yazılıyor','Kadro ve mekânlar: kaptan, topçu, kaptan kamarası',1300],
+ ['kaynaklar','Gerçek kaynaklar',4,'Gerçek kaynaklar toplanıyor','Kum saati, kıç topu, lumbuz',1000],
+ ['gercek_boy','Gerçek boyut',4,'Gerçek boyutlar denetleniyor','Nesneler gerçek ölçüsüyle',800],
+ ['referanslar','Referans görselleri',4,'Referans görselleri üretiliyor','Kimlik başına önizleme',1500],
+ ['senaryo_gecis2','Senaryo (2. geçiş)',4,'Senaryo kimliklere göre düzeltiliyor','Kayıtsız öğeler yeni önerilere gider',1100],
+ ['baglanti','Bağlantı denetimi',4,'Bağlantı denetimi','Kontroller (bağlantı denetimi)',900,'Hikâye: 1 yaratıcı gramer uyarısı (engellemez).'],
+ ['karar_a','Karar A: hikâye, look ve kimlikler',4,'Karar A: hikâye, look ve kimlikler','Otomatik kipte pilot ön-onay kaydeder',600,'Karar A: hikâye, look ve kimlikler otomatik kipte geçildi (kaynak: otomatik). Yönetmen notu sonra eklenebilir.'],
+ ['plan_taslagi','Plan taslağı',5,'Plan taslağı çıkarılıyor','Plan listesi: sc01_sh01',1200],
+ ['motor_secimi','Motor seçimi',5,'Motor seçiliyor','sc01_sh01: H3',700,'Motor seçimi: kaynağı tanımsız, tamam sayılmaz.'],
+ ['niyet','Niyet kartları',5,'Niyet kartı yazılıyor','Yerel dil modeli (Gemma) kullanılır; bir plan yaklaşık 2-10 sn.',1100,'Niyet kartları: 1 plan otomatik kipte onaylandı (normalde yönetmen onayı).'],
+ ['keyframes','Keyframe\'ler',5,'Keyframe önerileri üretiliyor','sc01_sh01 için iki aday',1800],
+ ['goz_denetimi','Göz denetimi',5,'Göz denetimi','Bakış yönü, anatomi, prop ve ışık tutarlılığı',900,'Göz denetimi (look_gate/keyframe_goz): kayıt yok, otomatik kipte uyarıya düştü.'],
+ ['storyboard_tahta','Storyboard tahtası',5,'Storyboard tahtası çiziliyor','Seçilen kare plana yerleşiyor',1100],
+ ['animatik','Animatik',6,'Animatik hazırlanıyor','Kareler süreleriyle diziliyor',900,'Animatik: kaynağı tanımsız, tamam sayılmaz.'],
+ ['ses_taslagi','Ses taslağı',6,'Ses taslağı hazırlanıyor','Ortam: ahşap gıcırtısı, dalga, kum saati',1000],
+ ['k1','K1: storyboard kilidi',6,'K1: storyboard kilidi','Otomatik kipte pilot ön-onay kaydeder',600,'K1: storyboard kilidi otomatik kipte geçildi.'],
+ ['cekim','Çekim',7,'Çekim kapıları denetleniyor','H3 lisansı, RAM, storyboard',700],
+ ['take_qc','Take kalite denetimi',7,'Take kalite denetimi','Siyah kare, görünürlük, hareket',900],
+ ['dailies','Dailies ve take seçimi',8,'Dailies hazırlanıyor','take-log.csv okunuyor',700],
+ ['kurgu','Kurgu',9,'Kaba kurgu üretiliyor','Kaba kurgu, EDL (CMX3600) ve FCPXML 1.8 üretiliyor...',1400],
+ ['kesilemez_an','Kesilemez anlar',9,'Kesilemez anlar denetleniyor','Son kum tanesi ve top sesi kesilmez',800],
+ ['k2','K2: kurgu kilidi',9,'K2: kurgu kilidi hazırlanıyor','Zaman çizelgesi edit.json',500],
+ ['muzik','Müzik',10,'Müzik adayları üretiliyor','Gerilimi artıran, düşük tempolu',1500],
+ ['sfx','Efekt ve ortam',10,'Efekt ve ortam yerleştiriliyor','Top sesi, kum saati, fener',1100],
+ ['miks','Miks',10,'Miks yapılıyor','Hedef -14 LUFS',1200],
+ ['master','Master',11,'Master üretiliyor','10-bit HEVC, temiz renk (LOOK=0)',1500],
+ ['master_olcum','Master ölçümü',11,'Master ölçümü','Siyah kare ve ses düzeyi ölçülüyor',700],
+ ['k3','K3: teslim onayı',12,'K3: teslim onayı','Otomatik kipte pilot ön-onay kaydeder',500,'K3: teslim onayı: kaynağı tanımsız, otomatik kipte geçildi.'],
+ ['lisans_raporu','Lisans raporu',12,'Lisans raporu yazılıyor','Bölge TR, kaynak ve model lisansları',800]
+];
+// test-001/02_senaryo/sinopsis.md ve 00_brief/brief.md (Amaç)
+var SINOPSIS=[
+ 'Gece çökmüş, savaşın eşiğindeyiz. Kaptan odasında tek bir fener yanıyor ve ay ışığı kıç pencerelerden odaya süzülüyor. Kaptan, kum saatini çeviriyor ve haritaya odaklanmış durumda. Odanın arkasında, kıç topunun başında bir topçu, lumbuz kapağını açarak bekliyor. Kum saatinin son tanesi düşer düşmez kaptan başını kaldırıyor. Karar veriliyor ve ardından top sesi duyuluyor.',
+ 'Gece, savaştan hemen önce. Kaptan kamarasında tek bir fener yanıyor, kıç pencerelerinden ay ışığı giriyor. Kaptan kum saatini çeviriyor ve haritaya eğiliyor. Kamaranın arkasındaki kıç topunun başında bir topçu lumbuz kapağını açıp bekliyor. Kum saatinin son tanesi düşünce kaptan başını kaldırıyor. Kararır, top sesi duyulur.'
+];
+// test-001/01_bible/look_dna.json
+var LOOK=[
+ ['Kamera mizacı','sabit, gerilimi artıran'],['Kurgu ritmi','yavaş ve kasvetli'],['Alan derinliği','sığ, odaklanmış'],
+ ['Kamera hareket sınırı','çok az hareket'],['Renk nötrlüğü','düşük doygunluklu'],['Işık ana yön','karanlık ve gizemli'],
+ ['Kontrast düzeyi','yüksek'],['Sıcaklık','soğuk, ay ışığı'],['Gölge sertliği','yumuşak geçişli'],
+ ['Yasaklı terimler','arri, kessler, aputure, 8:1, 5600k, neon glow']
+];
+var state={sin:0,hiz:false,gun:[],uy:[],kayit:{},i:0,goz:0};
+var $=function(id){return document.getElementById(id)};
+function kac(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function yaz(html,odak){
+  var uygula=function(){$('stage').innerHTML=html;if(odak){var e=$('stage').querySelector(odak);if(e)e.focus({preventScroll:true})}};
+  if(document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches){document.startViewTransition(uygula)}else{uygula()}
+}
+function ekranAdimlari(e){var r=[];ADIMLAR.forEach(function(a,k){if(a[2]===e)r.push(k)});return r}
+function cizgi(i){
+  state.i=i;var simdi=ADIMLAR[i][2],h='';
+  for(var e=1;e<=12;e++){
+    var ix=ekranAdimlari(e),bitmis=ix.filter(function(k){return k<i}).length,oran=bitmis/ix.length;
+    var gelecek=e>simdi,su=e===simdi;
+    h+='<button type="button" data-e="'+e+'"'+(gelecek?' disabled title="Önce '+EKRAN[simdi]+' tamamlanmalı"':'')+(su?' aria-current="step"':'')+' class="'+(state.goz===e?'gozde':(e<simdi?'bitti':''))+'"'+'>'+EKRAN[e]+(su?'<span class="dol"><i style="transform:scaleX('+Math.max(oran,.08)+')"></i></span>':'')+'</button>';
+  }
+  $('bar').innerHTML=h;
+  $('bar').querySelectorAll('button').forEach(function(b){b.onclick=function(){var e=+b.dataset.e;if(e===ADIMLAR[state.i][2])kapatGoz();else goster(e)}});
+  var a=ADIMLAR[i];
+  $('barNote').textContent=state.goz?('Ekran '+state.goz+': '+EKRAN[state.goz]+' (geçmiş). Pilot duraklatıldı, adım '+(i+1)+' / 37 bekliyor.'):('Ekran '+a[2]+' / 12: '+EKRAN[a[2]]+'. Adım '+(i+1)+' / '+ADIMLAR.length+': '+a[1]);
+}
+function goster(e){
+  state.goz=e;$('stage').hidden=true;var g=$('gozat');g.hidden=false;
+  var ix=ekranAdimlari(e),h='<h2>'+EKRAN[e]+'</h2><p class="sub">Bu ekran tamamlandı. Değiştirirseniz sonraki adımlar bayat olur ve pilot buradan yeniden ilerler.</p>';
+  ix.forEach(function(k){var r=state.kayit[k];if(r&&r.detay)h+='<div class="sonuc">'+r.detay+'</div>'});
+  h+='<ul class="adimlar">';
+  ix.forEach(function(k){var r=state.kayit[k]||{};h+='<li><span>'+ADIMLAR[k][1]+'</span><span class="'+(r.uyari?'bad':'muted')+'">'+(r.karar?('Kararınız: '+kac(r.karar)):(r.uyari||(k<state.i?'Tamam':'Bekliyor')))+'</span></li>'});
+  h+='</ul><div class="row"><button class="btn main" id="donus" type="button">Pilota dön</button><button class="btn" id="degistir" type="button">Değiştir</button></div>';
+  g.innerHTML=h;cizgi(state.i);
+  $('donus').onclick=kapatGoz;
+  $('degistir').onclick=function(){geriSar(ix[0])};
+  $('donus').focus({preventScroll:true});
+}
+function kapatGoz(){state.goz=0;$('gozat').hidden=true;$('stage').hidden=false;cizgi(state.i)}
+function geriSar(k){
+  Object.keys(state.kayit).forEach(function(x){if(+x>=k)delete state.kayit[x]});
+  state.uy=state.uy.filter(function(u){return u.i<k});state.gun=state.gun.filter(function(g){return g.i<k});
+  ciz2();var bayat=ADIMLAR.length-k;
+  state.goz=0;$('gozat').hidden=true;$('stage').hidden=false;
+  basla(k,EKRAN[ADIMLAR[k][2]]+' yeniden açıldı; sonraki '+bayat+' adım bayat.');
+}
+function bekle(ms){var kalan=state.hiz?Math.max(120,ms/6):ms;return new Promise(function(r){var t=setInterval(function(){if(state.goz)return;kalan-=50;if(kalan<=0){clearInterval(t);r()}},50)})}
+function oto(baslik,alt,ms){
+  yaz('<div class="calm"><div class="spin" aria-hidden="true"></div><p class="t">'+baslik+'</p><p class="muted" style="margin:0">'+alt+'</p></div>');
+  return bekle(ms);
+}
+function ciz2(){
+  $('log').innerHTML=state.gun.length?state.gun.map(function(g){return '<p class="logline">'+kac(g.ad)+(g.soz?': "'+kac(g.soz)+'"':'')+'</p>'}).join(''):'Henüz karar yok.';
+  $('uyarilar').innerHTML=state.uy.length?state.uy.map(function(x){return '<li>'+x.m+'</li>'}).join(''):'<li>Henüz uyarı yok.</li>';
+  $('acDrawer').textContent=state.uy.length?'Uyarılar ('+state.uy.length+') ve karar günlüğü':'Uyarılar ve karar günlüğü';
+}
+function gunluk(ad,soz,detay){
+  state.gun.push({ad:ad,soz:soz,i:state.i});
+  state.kayit[state.i]={karar:ad+(soz?': '+soz:''),detay:detay||''};ciz2();
+}
+function uyari(m){state.uy.push({m:m,i:state.i});state.kayit[state.i]={uyari:m};ciz2()}
+function karar(kur){return new Promise(function(r){kur(r)})}
+function baglaNot(girdi,dugme){var g=$(girdi),d=$(dugme);var f=function(){d.disabled=!g.value.trim()};g.oninput=f;f()}
+function sec(grup,cb){document.querySelectorAll(grup+' .pick').forEach(function(b){b.onclick=function(){document.querySelectorAll(grup+' .pick').forEach(function(x){x.setAttribute('aria-checked',x===b)});cb(+b.dataset.i)}})}
+
+function kSinopsis(){return karar(function(bitir){
+  var ss=function(){
+    yaz('<h2>Sinopsis</h2><p class="sub">Sinopsis taslağı yazıldı. Okuyup düzenleyin, sonra onaylayın. Onaylarsanız pilot mastera kadar durmaz; H3 çekimi GPU bütçesi (4 saat) içinde kendiliğinden başlar.</p>'+
+      '<div class="card"><p class="story" id="metin" contenteditable="true" spellcheck="false">'+SINOPSIS[state.sin]+'</p></div>'+
+      '<textarea id="soz" rows="2" aria-label="Onay notu" placeholder="Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir."></textarea>'+
+      '<div class="row"><button class="btn main" id="ok" type="button">Sinopsisi onayla ve mastera kadar ilerle</button><button class="btn" id="yeni" type="button">Yeniden yaz</button><button class="btn ghost" id="kaydet" type="button">Kaydet</button></div>','#soz');
+    setTimeout(function(){
+      baglaNot('soz','ok');
+      $('ok').onclick=function(){gunluk('Sinopsis onaylandı',$('soz').value.trim(),'<div class="card"><p class="story">'+kac($('metin').innerText)+'</p></div>');bitir()};
+      $('yeni').onclick=function(){state.sin=(state.sin+1)%SINOPSIS.length;oto('Sinopsis yazılıyor','Yerel model çalışıyor, birkaç on saniye sürebilir.',1300).then(ss)};
+      $('kaydet').onclick=function(){this.textContent='Taslak olarak kaydedildi';this.disabled=true};
+    },300);
+  };ss();
+})}
+function kLook(){return karar(function(bitir){
+  var h='<h2>Look DNA</h2><p class="sub">Görsel anlatı profili Brief & Kurallardan önerildi. Kilitlerseniz sonraki tüm kareler buna uyar.</p><div class="card"><dl class="dna">';
+  LOOK.forEach(function(l){h+='<dt>'+l[0]+'</dt><dd>'+l[1]+'</dd>'});
+  h+='</dl></div><input id="soz" class="not" aria-label="Kilit notu" placeholder="Kilit notu">'+
+     '<div class="row"><button class="btn main" id="ok" type="button">Kilitle</button><button class="btn" id="oner" type="button">Brief & Kurallardan öner</button></div>';
+  yaz(h,'#soz');
+  setTimeout(function(){
+    baglaNot('soz','ok');
+    $('ok').onclick=function(){gunluk('Look DNA kilitlendi',$('soz').value.trim(),'<div class="card"><dl class="dna">'+LOOK.map(function(l){return '<dt>'+l[0]+'</dt><dd>'+l[1]+'</dd>'}).join('')+'</dl></div>');bitir()};
+    $('oner').onclick=function(){oto('Öneriliyor...','Mevcut dolu alanlara dokunulmadı.',1000).then(function(){return kLook()}).then(bitir)};
+  },300);
+})}
+function kKeyframe(){return karar(function(bitir){
+  var s=0;
+  yaz('<h2>Keyframe Önerileri</h2><p class="sub">Plan sc01_sh01, motor H3. Seçtiğiniz kare çekimin ilk karesi olur.</p>'+
+   '<div class="grid2 kf" role="radiogroup" aria-label="Keyframe seçimi">'+
+   '<button class="pick" role="radio" aria-checked="true" data-i="0" type="button"><img src="kf-a.jpg" alt="Aday A"><div class="cap"><div class="name">Aday A</div><div class="bad">Göz denetimi: kadraj planla uyuşmuyor.</div></div></button>'+
+   '<button class="pick" role="radio" aria-checked="false" data-i="1" type="button"><img src="kf-b.jpg" alt="Aday B"><div class="cap"><div class="name">Aday B</div><div class="bad">Göz denetimi: arka planda dönem dışı gemi.</div></div></button></div>'+
+   '<p class="muted" style="font-size:13px;margin:10px 0 0">Görseller kalyon-goz projesinden yer tutucu; test-001 için henüz keyframe yok.</p>'+
+   '<div class="row" style="margin-top:18px"><button class="btn main" id="ok" type="button">Seçili kareyle devam et</button><button class="btn" id="yenile" type="button">Yeniden üret</button></div>','#ok');
+  setTimeout(function(){
+    sec('.kf',function(i){s=i});
+    $('ok').onclick=function(){gunluk('Keyframe seçildi','sc01_sh01, Aday '+(s?'B':'A'),'<img src="kf-'+(s?'b':'a')+'.jpg" alt="Seçilen keyframe">');bitir()};
+    $('yenile').onclick=function(){oto('Keyframe önerileri üretiliyor','sc01_sh01 için iki aday',1500).then(function(){return kKeyframe()}).then(bitir)};
+  },300);
+})}
+function kGpu(){return karar(function(bitir){
+  var k=0,KAT=['Orta (960×544)','Kilit (1344×768)'];
+  yaz('<h2>Çekim</h2><p class="sub">GPU H3 kullanır. Başka bir çekim çalışıyorsa sıra bekler.</p>'+
+   '<div class="stats"><div class="stat"><span class="muted">Plan</span><b>sc01_sh01</b></div><div class="stat"><span class="muted">GPU bütçesi</span><b>4 saat</b></div><div class="stat"><span class="muted">RAM</span><b>25 GB boş</b></div></div>'+
+   '<div class="grid2 kat" role="radiogroup" aria-label="Katman">'+KAT.map(function(t,i){return '<button class="pick" role="radio" aria-checked="'+(i===0)+'" data-i="'+i+'" type="button"><div class="cap"><div class="name">'+t+'</div></div></button>'}).join('')+'</div>'+
+   '<p class="muted" style="margin:14px 0 18px">Başlamadan önce büyük MLX-Serve modelleri bellekten boşaltılır.</p>'+
+   '<div class="row"><button class="btn main" id="ok" type="button">Başlat</button><button class="btn" id="vaz" type="button">Vazgeç</button></div>','#ok');
+  setTimeout(function(){
+    sec('.kat',function(i){k=i});
+    $('ok').onclick=function(){gunluk('GPU çekimi başlatıldı','sc01_sh01, '+KAT[k]);bitir()};
+    $('vaz').onclick=function(){$('vaz').textContent='Prototip: vazgeçince pilot burada bekler';$('vaz').disabled=true};
+  },300);
+})}
+function simCekim(){
+  yaz('<div class="calm"><p class="t">Çekim sürüyor</p><p class="muted" style="margin:0">sc01_sh01, H3. Simülasyon: gerçek GPU kullanılmıyor.</p><div class="prog" style="max-width:420px;margin:22px auto 8px"><i id="pb"></i></div><p class="muted" id="pt" style="margin:0;font-size:14px">0 / 4 adım</p></div>');
+  return new Promise(function(r){var n=0;(function adim(){n++;var pb=$('pb'),pt=$('pt');if(pb)pb.style.transform='scaleX('+(n/4)+')';if(pt)pt.textContent=n+' / 4 adım';if(n<4)setTimeout(adim,state.hiz?200:1500);else setTimeout(r,500)})()});
+}
+function kTake(){return karar(function(bitir){
+  yaz('<h2>Dailies ve take seçimi</h2><p class="sub">Seçim için önce take\'i izleyin. SECILDI işaretli take kurguya geçer.</p>'+
+   '<div class="take"><img src="kf-a.jpg" alt="sc01_sh01 take 1 ilk karesi"><span class="tag">sc01_sh01, take 1, kapı GECTI</span></div>'+
+   '<div class="row" style="margin-top:18px"><button class="btn" id="izle" type="button">İzledim</button><button class="btn main" id="ok" type="button" disabled>SECILDI</button><button class="btn" id="kar" type="button" disabled>KARARSIZ</button><button class="btn" id="red" type="button" disabled>RED</button></div>','#izle');
+  setTimeout(function(){
+    $('izle').onclick=function(){this.textContent='İzlendi ✓';this.disabled=true;['ok','kar','red'].forEach(function(x){$(x).disabled=false});$('ok').focus()};
+    $('ok').onclick=function(){gunluk('Take seçildi','sc01_sh01 take 1: SECILDI','<img src="kf-a.jpg" alt="Seçilen take">');bitir()};
+    $('kar').onclick=function(){this.textContent='KARARSIZ işaretlendi'};
+    $('red').onclick=function(){simCekim().then(function(){return kTake()}).then(bitir)};
+  },300);
+})}
+function kKilit(){return karar(function(bitir){
+  yaz('<h2>K2: kurgu kilidi</h2><p class="sub">Kaba Kurgu + EDL/FCPXML hazır, kurgu stili Eisenstein. Kilitlerseniz müzik, efekt ve master bu kesime göre yapılır.</p>'+
+   '<div class="card"><div class="muted" style="font-size:14px;margin-bottom:8px">Zaman çizelgesi (edit.json)</div><div class="tl"><span>sc01_sh01, take 1</span></div><div class="tl ses"><span>kesilemez an: son kum tanesi, top sesi</span></div></div>'+
+   '<input id="soz" class="not" aria-label="Kilit notu" placeholder="Kilit notu">'+
+   '<div class="row"><button class="btn main" id="ok" type="button">Kilitle</button><button class="btn" id="masa" type="button">Kurgu ve Kinetik Fragman Masası</button></div>','#soz');
+  setTimeout(function(){
+    baglaNot('soz','ok');
+    $('ok').onclick=function(){gunluk('K2: kurgu kilidi',$('soz').value.trim());bitir()};
+    $('masa').onclick=function(){$('masa').textContent='Prototip: kurgu masası burada açılır';$('masa').disabled=true};
+  },300);
+})}
+function pilotSecti(ad,soz,detay){
+  state.gun.push({ad:'Pilot: '+ad,soz:soz,i:state.i});
+  state.uy.push({m:'Pilot karar verdi: '+ad+' ('+soz+'). Değiştirmek için ekranına tıklayın.',i:state.i});
+  state.kayit[state.i]={karar:'Pilot, '+ad+': '+soz,detay:detay||''};ciz2();
+}
+var PILOT={
+  look_oneri:function(){pilotSecti('Look DNA kilitlendi','Brief & Kurallardan önerilen profil','<div class="card"><dl class="dna">'+LOOK.map(function(l){return '<dt>'+l[0]+'</dt><dd>'+l[1]+'</dd>'}).join('')+'</dl></div>')},
+  keyframes:function(){pilotSecti('Keyframe seçildi','sc01_sh01, Aday A','<img src="kf-a.jpg" alt="Pilotun seçtiği keyframe">')},
+  cekim:function(){pilotSecti('GPU çekimi başlatıldı','sc01_sh01, Orta (960×544)');return simCekim()},
+  dailies:function(){pilotSecti('Take seçildi','sc01_sh01 take 1: SECILDI','<img src="kf-a.jpg" alt="Pilotun seçtiği take">')},
+  k2:function(){pilotSecti('K2: kurgu kilidi','Kaba kurgu, Eisenstein')},
+  master_olcum:function(){return kMaster()}
+};
+var CODEC=['10-bit HEVC (hvc1, yuv420p10le)','Apple ProRes 422 HQ','H.264 8-bit Rec.709'];
+var COZ=['1080p (1920×1080)','1440p / 2K (2560×1440)','4K (3840×2160)'];
+function kMaster(){return karar(function(bitir){
+  var c=0,z=2,izlendi=false;
+  var grup=function(ad,liste,sec,sinif){return '<div><p class="muted" style="font-size:14px;margin:0 0 8px">'+ad+'</p><div class="secenek '+sinif+'" role="radiogroup" aria-label="'+ad+'">'+liste.map(function(t,i){return '<button class="pick" role="radio" aria-checked="'+(i===sec)+'" data-i="'+i+'" type="button" disabled><div class="cap"><div class="name">'+t+'</div></div></button>'}).join('')+'</div></div>'};
+  yaz('<h2>Master</h2><p class="sub">Pilot mastera kadar geldi. Önizlemeyi izleyin, sonra teslim formatını seçin.</p>'+
+   '<div class="izle"><div class="take"><img src="kf-a.jpg" alt="Master önizlemesi"><span class="tag" id="mt">Master önizleme, temiz renk (LOOK=0), -14 LUFS</span></div><div class="prog"><i id="pb"></i></div></div>'+
+   '<div class="row" style="margin:4px 0 22px"><button class="btn" id="oynat" type="button">Oynat</button><span class="muted" id="izdurum" style="font-size:14px">Format seçimi izledikten sonra açılır.</span></div>'+
+   '<div class="format">'+grup('Codec',CODEC,c,'cdc')+grup('Hedef Çözünürlük',COZ,z,'coz')+'</div>'+
+   '<div class="row" style="margin-top:22px"><button class="btn main" id="ok" type="button" disabled>Bu formatta teslim et</button><button class="btn" id="kurgu" type="button">Kurguya dön</button></div>','#oynat');
+  setTimeout(function(){
+    sec('.cdc',function(i){c=i});sec('.coz',function(i){z=i});
+    $('oynat').onclick=function(){
+      var b=this;b.disabled=true;b.textContent='Oynatılıyor';var n=0;
+      (function ilerle(){n++;$('pb').style.transform='scaleX('+(n/10)+')';if(n<10)return setTimeout(ilerle,state.hiz?60:400);
+        izlendi=true;b.textContent='Yeniden oynat';b.disabled=false;$('izdurum').textContent='İzlendi ✓';
+        document.querySelectorAll('.format .pick').forEach(function(x){x.disabled=false});$('ok').disabled=false;$('ok').focus()})();
+    };
+    $('ok').onclick=function(){gunluk('Teslim formatı',CODEC[c]+', '+COZ[z],'<img src="kf-a.jpg" alt="Master önizlemesi"><p class="muted" style="margin:8px 0 0">'+CODEC[c]+', '+COZ[z]+'</p>');bitir()};
+    $('kurgu').onclick=function(){goster(9)};
+  },300);
+})}
+function bitti(){
+  cizgi(ADIMLAR.length-1);state.i=ADIMLAR.length;
+  yaz('<div class="calm"><p class="t ok">Teslim hazır</p><p class="muted" style="margin:0 0 6px">Sinopsis ve teslim formatı kararlarınızla 37 adım geçildi; master ve lisans raporu hazır.</p><p class="muted" style="margin:0 0 22px">Pilotun verdiği kararlar ve otomatik geçtiği '+state.uy.length+' madde uyarı çekmecesinde; değiştirmek için üstteki ekrana tıklayın.</p><button class="btn main" id="ok" type="button">Baştan dene</button></div>','#ok');
+  setTimeout(function(){$('ok').onclick=function(){basla(0)}},300);
+}
+var gen=0;
+async function basla(bas,not){
+  var bu=++gen;bas=bas||0;
+  if(!bas){state.sin=0;state.gun=[];state.uy=[];state.kayit={};state.goz=0;$('gozat').hidden=true;$('stage').hidden=false;ciz2()}
+  if(not){cizgi(bas);await oto(not,'Pilot buradan yeniden ilerliyor',1200)}
+  for(var i=bas;i<ADIMLAR.length;i++){
+    if(bu!==gen)return;
+    var a=ADIMLAR[i];cizgi(i);
+    await oto(a[3],a[4],a[5]);
+    if(bu!==gen)return;
+    if(a[6])uyari(a[6]);else if(!state.kayit[i])state.kayit[i]={};
+    if(a[0]==='sinopsis')await kSinopsis();
+    else if(PILOT[a[0]])await PILOT[a[0]]();
+  }
+  if(bu===gen)bitti();
+}
+$('hizli').onchange=function(){state.hiz=this.checked};
+$('bastan').onclick=function(){basla(0)};
+$('acDrawer').onclick=function(){$('drawer').showModal()};
+$('kapatDrawer').onclick=function(){$('drawer').close()};
+basla();
+</script>
+</body>
+</html>

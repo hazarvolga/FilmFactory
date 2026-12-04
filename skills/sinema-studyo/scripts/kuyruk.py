@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """sinema-studyo kuyruk: GPU islerini gece sirayla calistirir, sabaha rapor birakir.
 
-  kuyruk.py ekle [--tahmin 30] [--ad "..."] -- <sinema.py komutu ve argumanlari>
+  kuyruk.py ekle [--tahmin 30] [--ad "..."] [--bellek-devri] -- <sinema.py komutu ve argumanlari>
         ornek: kuyruk.py ekle --tahmin 45 -- cekim Filmler/kisa --katman kilit --secilenler
   kuyruk.py liste
   kuyruk.py sil --id 3 | kuyruk.py temizle            (temizle: tamamlanan/hatali isleri listeden atar)
@@ -45,6 +45,10 @@ def k_ekle(a):
     if not a.komut:
         hata("komut yok: kuyruk.py ekle --tahmin 30 -- <sinema komutu>")
     kom = a.komut[1:] if a.komut[0] == "--" else a.komut
+    if getattr(a, "bellek_devri", False):
+        if not kom or kom[0] != "cekim":
+            hata("--bellek-devri yalniz cekim islerinde gecerli (kuyruk.py ekle --bellek-devri -- cekim <film> ...)")
+        kom = kom if "--bellek-devri" in kom else [*kom, "--bellek-devri"]
     q = oku()
     nid = max([i["id"] for i in q["isler"]] or [0]) + 1
     q["isler"].append({"id": nid, "ad": a.ad or " ".join(kom[:3]), "komut": kom, "tahmin_dk": a.tahmin,
@@ -183,10 +187,12 @@ def k_rapor(a):
     print(r[-1].read_text(encoding="utf-8"))
 
 
-def main():
+def main_args(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="alt", required=True)
     p = alt.add_parser("ekle"); p.add_argument("--tahmin", type=float, default=10); p.add_argument("--ad")
+    p.add_argument("--bellek-devri", action="store_true",
+                   help="cekim oncesi MLX modellerini bosalt, bitince geri yukle (cekim --bellek-devri)")
     p.add_argument("komut", nargs=argparse.REMAINDER)
     alt.add_parser("liste")
     p = alt.add_parser("sil"); p.add_argument("--id", type=int, required=True)
@@ -194,8 +200,13 @@ def main():
     p = alt.add_parser("calistir"); p.add_argument("--bitis"); p.add_argument("--hata-durdur", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     alt.add_parser("rapor")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     {"ekle": k_ekle, "liste": k_liste, "sil": k_sil, "temizle": k_temizle, "calistir": k_calistir, "rapor": k_rapor}[a.alt](a)
+
+
+
+def main():
+    main_args()
 
 
 if __name__ == "__main__":

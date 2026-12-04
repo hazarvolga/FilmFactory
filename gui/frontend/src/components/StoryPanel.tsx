@@ -138,9 +138,9 @@ export function StoryPanel({ slug, anlatim, refreshTick = 0, notify, trigger, on
       {!yapisal && d !== 'onayli' && d !== 'bayat' && !dirty && (
         <div className="approve-row">
           <AutoText data-onay-notu value={note} placeholder="Onay notu (kendi sözlerinizle): örn. 'akış doğru, ton tutuyor'" aria-label="Onay notu" onChange={(e) => setNote(e.target.value)} />
-          <button className="btn btn-primary btn-sm" disabled={!note.trim() || !!busy} onClick={approve}>Sinopsisi onayla</button>
-          {/* Hikâye halkalarının onayı yönetmen notuyla kaydedilir (sinema.py hikaye onayla --not); akış onayından farklı. */}
-          {!note.trim() && <span className="hint">Onay notu zorunlu: hikâye onayı sizin sözünüzle kaydedilir.</span>}
+          <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={approve}>Sinopsisi onayla</button>
+          {/* Not isteğe bağlı: boşsa sunucu "Ekrandan onaylandı" yazar (ekran_notu). */}
+          <span className="hint">Onay notu isteğe bağlıdır; yazarsanız sözünüzle kaydedilir.</span>
         </div>
       )}
       {d === 'onayli' && story?.sinopsis.onay && <p className="hint">Onay notu: {story.sinopsis.onay.not}</p>}

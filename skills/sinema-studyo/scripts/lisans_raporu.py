@@ -3,7 +3,8 @@
 
   lisans_raporu.py Filmler/<slug> [--gelir-usd 0]
 
-shotlist.json (bolge, motorlar, h3_lisans_kabul), 04_cekim/take-log.csv (kullanilan take'ler) ve
+shotlist.json (bolge, motorlar, h3_lisans_kabul), continuity.json (GLB uretim izi: Hunyuan3D bolge kisiti),
+04_cekim/take-log.csv (kullanilan take'ler) ve
 08_teslim/rights.json (muzik, kisi, marka, font, stok, ek modeller) dosyalarini okuyup teslimat
 oncesi haklar kontrol raporunu yazar. Hukuki tavsiye degildir; baglayici olan lisans metinleridir.
 """
@@ -46,6 +47,7 @@ def main():
     a = ap.parse_args()
 
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _lisans_hunyuan
     import _ortak
     film = _ortak.film_yolu(a.film)
     sl_yol = film / "03_previz" / "shotlist.json"
@@ -91,6 +93,10 @@ def main():
         if meta.get("ticari") is False:
             uyarilar.append(f"KRITIK: ticari olmayan modelle uretilmis ses: {dosya} ({meta.get('model')}).")
     uyarilar.extend(yapay_ses_uyarisi(film))
+    hunyuan_glb = _lisans_hunyuan.glb_kayitlari(film, _ortak.json_oku(film / "continuity.json", {}) or {})
+    hunyuan_uyari = _lisans_hunyuan.uyari(hunyuan_glb, bolgeler)
+    if hunyuan_uyari:
+        uyarilar.append(hunyuan_uyari)
     for p_ in rights.get("people", []):
         if str(p_.get("consent", "")).upper() in ("", "BELIRTILMEDI", "YOK", "HAYIR"):
             uyarilar.append(f"KRITIK: ses klonlama / kisi kullanimi icin yazili izin kaydi yok: {p_.get('file', p_.get('name', '?'))}.")
@@ -121,6 +127,7 @@ def main():
         f"- **Gosterim bolgesi:** {', '.join(bolgeler) if bolgeler else '(belirtilmedi)'}",
         f"- **Kullanilan motorlar:** {', '.join(motorlar) if motorlar else '(yok)'}",
         f"- **MiniMax H3 kullanimi:** {'EVET' if h3_var else 'HAYIR'} (kullanici kabul: {sl.get('h3_lisans_kabul')})",
+        f"- **Hunyuan3D-2.1 GLB:** {'EVET (' + str(len(hunyuan_glb)) + ')' if hunyuan_glb else 'HAYIR'}",
         f"- **Take log SECILDI sayisi:** {secili_say}",
         f"- **Secili muzik cue sayisi:** {len(secili_cue)}",
         f"- **Beyan edilen yillik gelir (USD):** ${a.gelir_usd:,.0f}",

@@ -237,7 +237,7 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
 
 ## 31. Blender Koprusu Faz 1: `sinema.py blender durum|cekim` (29.11.2026)
 - **Ne yapar:** Unity koprusunun ikizi. `blender_kopru.py` + `_blender_render.py` (Blender icinde) + `_blender_kamera.py` (saf Python kamera plani). Plan `size/angle/move` alanlarindan kamera yolu, planin nesne/karakter/mekan `glb`'lerinden sahne (yoksa yer tutucu kup), kareler `04_cekim/blender/<plan>/frames/frame_00001.png` (16 bit PNG), mp4'e paketlenir (`unity_kopru._kareleri_paketle`), `04_cekim/takes/` + `take-log.csv` `katman=blender`.
-- **Renk (LOOK=0):** `view_transform=Standard`, `look=None`; renk DaVinci'de verilir. Cikti mp4 Rec.709 (bt709).
+- **Renk (LOOK=0):** `view_transform=Standard`, `look=None`; renk ayri katmanda verilir (`07_renk/grade.json`, bkz. §49). Cikti mp4 Rec.709 (bt709).
 - **Agir is kurali:** `--onay` olmadan calismaz, once tahmini sureyi soyler; calismadan once MLX modelleri bosaltilir.
 - **[olculdu, Blender 5.3.0]** Motor adlari `BLENDER_EEVEE` (NEXT yok) ve `CYCLES`; Cycles Metal GPU (Apple M5 Max 40 cekirdek) acilir; 2 karelik Cycles 32 ornek 320x180 ~165 sn surdu (Eevee 6 kare 480x270 birkac sn). Blender'in `--python-exit-code 1` olmadan betik hatasi cikis kodunu 0 birakir. Dunya rengi Blender 5'te `world.color` ile degil Background dugumuyle ayarlanir.
 - **Kapsam disi (sonraki fazlar):** plan motoru olarak `blender` (`plan_ayarla`/GUI/oto/MCP), `glb-al`/`glb-ver`, `blender-mcp`, Geometry Nodes sablonlari.
@@ -409,3 +409,45 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - `deniz_topu` (`65,32 sn`, `141.374 / 282.972 / 4,86 MB`, `fg=0.3714`, `edge=0`, `shadow=false`): **GEÇTİ** — 2B karta 1:1 uyum, 4 teker üzerinde dik, teker parmaklıkları ve namlu halkaları ayrık.
   - `beyaz_surahi` (`66,61 sn`, `142.724 / 285.448 / 4,90 MB`, `fg=0.242`, `edge=0`, `shadow=false`): **GEÇTİ** — 2B karttaki çift kulp kusurunu tek temiz emzik + kavisli kulpa düzeltti, kulp içi boşaltılmış; ilk koşuda açık gri fon seçtiği görülünce `_glb_zit_fon` anahtar sözcük önceliği ve uzun prop kamera mesafesi (`2.75`) düzeltildi.
 - **Açık kalanlar (Faz 2):** parametrik Blender `prop-kur` (dönel simetrik, kutu, ince parçalı prop'lar), YAML model tarifi (`§4`) otomatik `3b_yolu` yönlendirmesi ve Hunyuan3D çıktısı için PBR doku pişirme.
+
+## 30. Onay Kademeleri (03.12.2026)
+
+- 2026-12-03: Her onayı engel yapmak iş akışını dağıttı. Kademe: sert yalnız güvenlik/yasal/teslim; gerisi uyarı. Kademe tablosu `_kapi_kademe.py`.
+
+### 49. Renk İki Katman: Temiz Kaynak, Ayrı Renk, Varsayılan İç Renkli Master (04.12.2026)
+- **Sorun:** `07_renk/grade.json` yalnız `color.py grade` önizlemesinde okunuyordu; yazan kod, master'a bağlantı ve teslim seçimi yoktu. Belgeler "renk yalnız DaVinci'de" diyordu, `AGENTS.md` §3 ise "varsayılan iç renkli master" diyordu. `extra` ham ffmpeg metniydi (filtre enjeksiyonu açığı) ve LUT yolu denetlenmiyordu.
+- **Kalıcı kurallar (`_renk.py`, `color.py`, `kurgu_cikar.py --renk`, `oto.py` Durak 3, `gui/backend/routes/renk.py`):**
+  - Tek renk dosyası `07_renk/grade.json`; doğrulama tek yerde (`_renk.dogrula`). `extra` yalnız `eq=`/`colorbalance=` sayısal ve sınırlı; LUT yalnız `07_renk/luts/` altında `.cube`. Kayıtsız plan uyarıdır, çökme değildir; bozuk dosya anlaşılır hata verir (GUI 422).
+  - Güç LUT'a gömülür (`.onbellek/<ad>_s<NNN>.cube`): geçişli kurguda her klip tek `lut3d` ile kendi LUT'unu alır, `split/blend` etiket çakışması olmaz.
+  - Temiz master (`_LOOK0`) her zaman önce üretilir ve korunur; iç renkli master ikinci kurgu geçişidir (`_RENK`). `--renk` ile `_LOOK0` adlı çıktı reddedilir.
+  - Başlangıç LUT'u Look DNA'dan deterministik türetilir (AI yok); dolu default yalnız `--yeniden` ile ezilir.
+  - `color.py match` önerisi sınır dışı değerleri kırpar ve `kirpilan` listesinde bildirir (sentetik testte doygunluk 3,43 çıktı).
+
+### 50. Blender Paketi: Upstream scene_mood AgX/look/ENV_Grade Yazar, LOOK=0 Dağıtıcıda Kilitlenir (04.12.2026)
+- **Sorun:** EL4CTEO/blender-skills `scene_mood.py` `--keep-view` verilmezse `view_transform="AgX"` ve mood'a göre `look` ("AgX - Punchy" vb.) yazar, `--use-exposure` ile `view_settings.exposure` değiştirir, `grade` açıkken `ENV_Grade` kompozitör ağacı kurar (`use_compositing=True`). Upstream `--save` ise kaynak `.blend`'i yerinde ezebilir.
+- **Kalıcı kurallar (`_blender_paket_kurallar.py`, `_blender_paket.py`, `_blender_paket_ic.py`):**
+  - Vendor betikleri birebir kalır; davranış farkı yalnız dağıtıcıda: scene_mood her zaman `keep_view=True, grade=False, use_exposure=False, mood="none"`; bu anahtarlar CLI/GUI'den verilemez.
+  - Dağıtıcı her işten önce Standard / None / exposure 0 / gamma 1 yapar, her adımdan sonra `look0_ihlalleri()` ile denetler; ihlalde kayıt yok, `{"ok": false, "error": "LOOK=0 ihlali: ..."}`.
+  - Kayıt yalnız yeni yola `save_as_mainfile(copy=True)`; çıktı girdiye eşitse hata. Upstream `_bpyx.cli` ve `save` hiç geçmez.
+  - Renk niyeti `07_renk/grade.json` `scenes` önerisidir, yalnız boş otomatik katmanda yazılır (§49 renk iki katman kuralı).
+
+### 51. Karakter Sayfası: Ayrı Paneller, `on`'dan Edit Zinciri, Keyframe'e Tek Panel (04.12.2026) [denenmedi: gerçek FLUX]
+- **Sorun:** Tek istemli pano (2026-11-26 ölçümü) dördüncü yakın plan panosunda bölme çizgisi ve tutarsız yüz verdi; profil görünümü 3/4 ile aynı çıktı. 10 paneli tek istemde istemek daha kötü olur. Birleşik pano keyframe'e bütün verilince aynı kişi ikileniyordu (§20).
+- **Kalıcı kurallar (`_karakter_sayfa.py`, `_karakter_sayfa_komut.py`, `_referans.py`, `gui/backend/routes/cast_sheet.py`):**
+  - `gorsel sayfa`: `on` (önden tam boy) metinden, sabit tohum S ve negatif listeyle; kalan 9 panel `on.png`'den edit (tohum S+i). İstemler pozitif fiziksel kamera dili kullanır (`exact side profile ... only one eye visible`, `seen from behind ... face not visible`); fon ve ışık tek sabitte (`ORTAK`). Hayvan/yaratıkta eller ve ayakkabı panelleri pençe olur, yaratıkta uzuv kilidi her panelde.
+  - 3B yolu: Faz B turntable kareleri yalnız poz/siluet/açı referansıdır (görüntü 1), sayfaya ham konmaz; yüz ve kostüm `on.png`'den (görüntü 2). Turntable yolları elle yazılmaz, `_blender_paket.plan_kur(..., sadece_plan=True)` çıktısından okunur; eksik ya da 3B modelden eskiyse otomatik yol FLUX'a düşer, neden `sayfa.json`'a yazılır.
+  - Depolama: `01_bible/referans/karakter/<ad>__sayfa__s<S>/` (10 panel + `sayfa.json`), birleşik PNG klasörün yanında (aday akışı aynen çalışır). Panel hatası `.yarim` klasör bırakır, PNG yazılmaz. Yerleşim yazısızdır (2048x1488, kenar 32, ara 16, gri fon); etiketler yalnız arayüzde.
+  - Fotokopi yasağı: `gorsel sayfa-panel` hiçbir zaman t2i yapmaz; panelin kendisinden (ya da `--temel on`) edit veya `--bolge` ile `duzelt`. Düzeltme yeni sürümdür (`_r<n>`), kilitli sayfanın baytı değişmez.
+  - Aşağı akış: kilitli sayfa keyframe'e bütün gitmez; normal planda `on.png`, insan CU/ECU/MCU'da `yuz_on.png` kopyası (`<sayfa>__tek.png` / `__yuz.png`) gider. `gorsel glb` ve `blender_kopru` aynı kancadan geçer; `__kart__` davranışı değişmedi.
+  - Kilit yalnız yönetmenin Kilitle düğmesiyle; `gorsel onayla` ve editörün taslak seçimi sayfayı doğrular (kimlik eşleşmeli, 10 panel klasör içinde). Ajan sayfa kilitlemez.
+  - Kapsam dışı (sonraki işler): pilot (`oto.py`) sayfa üretimi, MCP aracı, mekân ve nesne sayfası, fotoğraftan sayfa, H3'e çoklu panel referansı, panellerin göz modeliyle otomatik denetimi.
+
+### 52. VLM Kişi Sayacı: Tek Tamsayı Şeması Boş Sahnede 1 Uydurur; Yapılandırılmış Tespit ve Belirsiz Durumu (04.12.2026) [denenmedi: gerçek VLM]
+- **Sorun:** `p3-kuyruk-testi`'nde yalnız tekne ve iskele olan iki planın karesi (`beklenen 0`) "1 kişi" sayıldı; iki seed de aynı sonucu verdi, pilot göz denetiminde durdu. Kare gözle incelendi: insan yok, sütunlu yapı ve tekne kabini figür sanılmış olabilir. Şema `{"kisi": integer}` idi; istem "count every person, including duplicates" diye olumlu sayıma itiyordu, "hiç yoksa 0" demiyor ve heykel/yansıma/sütun gibi benzerleri dışlamıyordu. `temperature: 0` hatayı seed'ler arasında aynen tekrarlar, ikinci seed boşa gider.
+- **Kalıcı kurallar (`_referans.kisi_tespit`, `gorsel denetle`, `oto.kisi_durumu`, `oto._kapili_kare`):**
+  - Şema yapılandırılmış liste: `kisiler[{konum, boyut: buyuk|orta|kucuk|cok_kucuk, net}]`. İstem gerçek insanları ister, heykel, resim, manken, yansıma, gölge, sütun/direk/yapı ve belirsiz uzak lekeyi dışlar, insan yoksa boş liste ister.
+  - `kesin` = net ve `cok_kucuk` olmayanlar; `belirsiz` = geri kalanı. `kisi_say` geriye uyumlu olarak `kesin` döner.
+  - Durum: `kesin == beklenen` ve `belirsiz == 0` geçer; `kesin <= beklenen <= kesin + belirsiz` belirsizdir (kontrol gerekli kalır, ek seed denenmez); diğer her durum uyuşmuyor (en fazla iki seed). Görü modeli yanıtsızsa `vlm_yok`.
+  - Sert kapı gevşemez: belirsiz kare de `keyframe_kontrol: gerekli` alır. Sonuç plana `keyframe_kisi` olarak yazılır; kare değişince `_kapi.KARE_DENETIM_IZLERI` (kontrol, denetim, kisi) birlikte silinir (oto, pilot kararı, GUI kare seçimi).
+  - Göz kapısı pilotta hata değil, `keyframes` karar kartıdır: nedenler plan bazında `karar_verisi.planlar`'da, kapı metni uyarılar listesine yazılmaz. Kabul yalnız yönetmen düğmesiyle (`karar_ver`, `kabul: true`, yalnız seçili kare); pilot kabul yazmaz.
+- **Açık (prompt kayması, uygulanmadı):** "ahşap iskele" sütunlu taş köşk çizildi; `ahsap_iskele` gerçeklik kritik nesne olmadığı için `nesne_denetle` çalışmadı. Yapı kartı olan hikâye proplarında da denetim açılabilir (plan başına bir VLM çağrısı daha; karar yönetmenin). `gorsel kare` isteminde niyet metni ("docking structure presence") prop adını eziyor; prop adı istem başında tutulmalı.

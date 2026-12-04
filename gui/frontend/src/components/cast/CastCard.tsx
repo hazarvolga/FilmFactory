@@ -45,6 +45,10 @@ interface Props {
   onOpen: () => void;
   onPreview: () => void;
   onDelete?: () => void;
+  /** Karar Odası: kayıt zincirin önerisinden geldi ve henüz kaydedilmedi ("Taslaktan" rozeti). */
+  taslak?: boolean;
+  /** Karar Odası: İngilizce tarifi doğrudan düzenleme alanı (verilmezse eski görünüm). */
+  onEn?: (text: string) => void;
 }
 
 /** One cast member as a card: big preview first, Turkish text, status, one row of actions. */
@@ -83,6 +87,8 @@ export function CastCard({
   onOpen,
   onPreview,
   onDelete,
+  taslak,
+  onEn,
 }: Props) {
   const [confirmDel, setConfirmDel] = useState(false);
   const ref = refOf(value);
@@ -110,6 +116,7 @@ export function CastCard({
             <strong>{titleOf(id, value)}</strong>
           </button>
           <span className={`cast-chip st-${status}`}>{label}</span>
+          {taslak && <span className="cast-chip st-pending">Taslaktan</span>}
           {glbRelPath && (
             <button
               type="button"
@@ -134,6 +141,13 @@ export function CastCard({
           onChange={(e) => onTr(e.target.value)}
           onBlur={(e) => onTrBlur(e.target.value)}
         />
+        {onEn && (
+          <details className="cast-en">
+            <summary className="hint">İngilizce tarif</summary>
+            <AutoText value={enOf(value)} aria-label={`${id} İngilizce tarifi`} placeholder="Boş bırakırsanız Türkçe tariften çevrilir"
+              onChange={(e) => onEn(e.target.value)} />
+          </details>
+        )}
 
         {sourceObjectOptions && sourceObjectOptions.length > 0 && onSourceObjectChange && (
           <div className="actions-row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 4 }}>

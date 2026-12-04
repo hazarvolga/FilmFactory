@@ -496,9 +496,73 @@ def yeni_oneri_topla(sahneler, ek=None):
     return list(toplam.values())
 
 
+# K25/K27: kayitli ya da yonetmenin "yok say" dedigi oneri bir daha "kayitsiz" sayilmaz (dongu kapanir).
+TUR_KIMLIK_GRUBU = {"karakter": "characters", "mekan": "locations", "saat": "time_of_day", "nesne": "objects"}
+
+
+def yok_sayilan_yolu(film):
+    """Ayri dosya: senaryo.json'a yazmak senaryo onayini bayatlatirdi."""
+    return Path(film) / "02_senaryo" / "yok_sayilan_oneriler.json"
+
+
+def yok_sayilanlar(film):
+    veri = _ortak.json_oku(yok_sayilan_yolu(film), {"oneriler": []}) or {}
+    liste = veri.get("oneriler") if isinstance(veri, dict) else None
+    return [o for o in liste or [] if isinstance(o, dict) and o.get("ad")]
+
+
+def oneri_yok_say(film, ad, tur=None):
+    """Yonetmen bir oneriyi kayda almadan gecer (olay, gecici oge). Tekrar cagri tek kayit birakir."""
+    ad = str(ad or "").strip()
+    if not ad:
+        raise ValueError("yok sayilacak onerinin adi bos")
+    yol = yok_sayilan_yolu(film)
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    yeni = {"tur": tur, "ad": ad} if tur else {"ad": ad}
+    with open(yol.with_name(yol.name + ".lock"), "a+", encoding="utf-8") as kf:
+        fcntl.flock(kf.fileno(), fcntl.LOCK_EX)  # oku-ekle-yaz tek parca: es zamanli tiklamada kayit kaybolmaz
+        try:
+            mevcut = yok_sayilanlar(film)
+            if any(_oneri_eslesir(o, yeni) for o in mevcut):
+                return mevcut
+            liste = [*mevcut, yeni]
+            _ortak.json_yaz(yol, {"oneriler": liste})
+            return liste
+        finally:
+            fcntl.flock(kf.fileno(), fcntl.LOCK_UN)
+
+
+def _oneri_eslesir(a, b):
+    ayni_ad = str(a.get("ad", "")).strip().casefold() == str(b.get("ad", "")).strip().casefold()
+    return ayni_ad and (not a.get("tur") or not b.get("tur") or a.get("tur") == b.get("tur"))
+
+
+def _kayitli_mi(oneri, cont):
+    """Turu bilinen oneri kendi grubunda genis eslesir (amat ~ amat_kalyonu); turu bilinmeyen yalniz birebir
+    (ayni belirtecler) eslesir, yoksa 'gemi' baska gruptaki 'gemi_kaptani'na yutulurdu."""
+    turlu = oneri.get("tur") in TUR_KIMLIK_GRUBU
+    gruplar = [TUR_KIMLIK_GRUBU[oneri["tur"]]] if turlu else list(TUR_KIMLIK_GRUBU.values())
+    ad = oneri.get("ad")
+    belirtec = _ortak.kimlik_belirtecleri(ad)
+    for g in gruplar:
+        for kid, kayit in (cont.get(g) or {}).items():
+            tr = (kayit or {}).get("tr") if isinstance(kayit, dict) else None
+            ayni_kimlik = _ortak.ayni_varlik(ad, kid) if turlu else belirtec == _ortak.kimlik_belirtecleri(kid)
+            if ayni_kimlik or (tr and belirtec == _ortak.kimlik_belirtecleri(tr)):
+                return True
+    return False
+
+
+def kayitsiz_oneriler(oneriler, cont, yok_sayilan):
+    """Gercekten kayitsiz kalan oneriler: continuity'de kayitli (kimlik ya da TR ad) ve yok sayilanlar duser."""
+    cont = cont if isinstance(cont, dict) else {}
+    return [o for o in oneriler or []
+            if not _kayitli_mi(o, cont) and not any(_oneri_eslesir(y, o) for y in yok_sayilan or [])]
+
+
 def baglanti(film):
     """Kuralla (modelsiz) baglanti denetimi: sahne <-> kayit <-> plan <-> ses."""
-    ids, _ = kimlikler(film)
+    ids, cont = kimlikler(film)
     veri = yukle(film)
     sahneler = veri.get("sahneler") or []
     sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}
@@ -522,7 +586,7 @@ def baglanti(film):
     return {
         "gercek_plan": sum(1 for p in planlar if not sablon_plan_mi(p)),
         "sayilar": {"sahne": len(sahneler), "plan": len(planlar), **{TUR_ETIKET[g]: len(ids[g]) for g in ids}},
-        "eksik_kayit": yeni_oneri_topla(sahneler),
+        "eksik_kayit": kayitsiz_oneriler(yeni_oneri_topla(sahneler), cont, yok_sayilanlar(film)),
         "kullanilmayan": {TUR_ETIKET[g]: sorted(set(ids[g]) - kullanilan[g]) for g in ids},
         "planlar_sahnesiz": sahnesiz,
         "sahne_planisiz": [s["id"] for s in sahneler if s["id"] not in planli],
@@ -683,9 +747,27 @@ _DARBE_RE = re.compile(r"\b(sald[iı]r|vuru[sş]|vurur|[cç]arp|patla|at[iı]l|s
 _SESSIZ_RE = re.compile(r"\b(sessiz|yaln[iı]z|uzakla[sş]|bo[sş]|son|silence|empty|still|alone|depart)\w*", re.I)
 
 
-def sahne_kapsama(sahne, sira=0, toplam=1, onceki_size=""):
-    """Sahne iceriginden (aksiyon, replik, donusum, konum) anlamli {size, angle, move} secer; kor sira%4 yapmaz."""
-    metin = " ".join(str(sahne.get(k) or "") for k in ("baslik", "ozet", "olay"))
+# Yonetmenin acik olcek sozcukleri tahminden once gelir (K13: 'carp' darbe sanildi, 'uzaktan genis' ezildi).
+_ACIK_GENIS_RE = re.compile(r"\b(uzaktan|geni[sş]\s+(?:bir\s+)?(?:plan|a[cç][iı]|perspektif|kadraj)\w*|genel\s+plan|"
+                            r"wide\s+shot|establishing|panoram)\w*", re.I)
+_ACIK_YAKIN_RE = re.compile(r"\b(yak[iı]n\s+(?:plan|[cç]ekim|detay)\w*|yak[iı]ndan|detay\w*|close[- ]?up)", re.I)
+_ACIK_OLCEK = (("Wide shot", _ACIK_GENIS_RE), ("Close-up", _ACIK_YAKIN_RE))
+
+
+def acik_olcekler(metin):
+    """Metinde acikca yazilan plan olcekleri, metindeki sirasiyla: 'once uzaktan genis, ardindan yakin' -> [Wide, Close-up]."""
+    bulunan = [(m.start(), size) for size, desen in _ACIK_OLCEK for m in [desen.search(metin or "")] if m]
+    return [size for _, size in sorted(bulunan)]
+
+
+def sahne_metni(sahne):
+    return " ".join(str(sahne.get(k) or "") for k in ("baslik", "ozet", "olay"))
+
+
+def sahne_kapsama(sahne, sira=0, toplam=1, onceki_size="", olcek_sirasi=0):
+    """Sahne iceriginden (aksiyon, replik, donusum, konum) anlamli {size, angle, move} secer; kor sira%4 yapmaz.
+    Metinde acik olcek varsa o kazanir; birden coksa (once genis, ardindan yakin) `olcek_sirasi`'nci secilir."""
+    metin = sahne_metni(sahne)
     replik_var = bool(sahne.get("replik"))
     karakterler = sahne.get("karakterler") or []
     donusum = bool(sahne.get("form_transition") or _DONUSUM_RE.search(metin))
@@ -708,6 +790,9 @@ def sahne_kapsama(sahne, sira=0, toplam=1, onceki_size=""):
         size = alt_size if alt_size != onceki_size else ("Medium shot" if size in ("Wide shot", "Close-up") else "Medium close-up")
         if angle == "eye level":
             angle = alt_angle
+    acik = acik_olcekler(metin)
+    if acik:
+        size = acik[min(olcek_sirasi, len(acik) - 1)]
     return {"size": size, "angle": angle, "move": move}
 
 
@@ -773,6 +858,7 @@ def plan_taslagi(film):
     out = []
     onceki_size = str(mevcut_shots[-1].get("size") or "") if mevcut_shots else ""
     toplam_plan = len(mevcut_shots) + len(plansiz)
+    coklu_olcek = 0  # 'once genis, ardindan yakin' gibi sirali olcek tasiyan kacinci sahne
     for s in plansiz:
         try:
             perde = int(s.get("perde") or 1)
@@ -782,7 +868,9 @@ def plan_taslagi(film):
         while f"sc{perde:02d}_sh{n:02d}" in var | {o["id"] for o in out}:
             n += 1
         ses = s.get("ses") or {}
-        kamera = sahne_kapsama(s, len(mevcut_shots) + len(out), toplam_plan, onceki_size=onceki_size)
+        kamera = sahne_kapsama(s, len(mevcut_shots) + len(out), toplam_plan, onceki_size=onceki_size,
+                               olcek_sirasi=coklu_olcek)
+        coklu_olcek += len(acik_olcekler(sahne_metni(s))) > 1
         onceki_size = kamera["size"]
         gecisler, bas_kar, bit_kar = _donusum_ayir(s, cont)
         plan = {
