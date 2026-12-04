@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three/webgpu';
 import * as stiller from '../stiller/index.js';
 import { basamakDegerleri } from '../stiller/manga/malzeme.js';
+import { donusumEk, taramaYaricapi } from '../stiller/hologram/malzeme.js';
 import { konturEsikleri } from '../post/post.js';
 import { parcaKur } from '../host/parcalar.js';
 import { denetle } from '../denetim/statik.mjs';
@@ -93,4 +94,37 @@ test('kontur esikleri sinirli ve sirali', () => {
 
 test('bilinmeyen stil acik hata', () => {
   assert.throws(() => stiller.uygula({}, 'suluboya', {}), /bilinmeyen stil: suluboya/);
+});
+
+test('hologram: nokta bulutu olmadan acik hata', async () => {
+  const ctx = await sahteCtx({}, { parcaKur });
+  assert.throws(() => stiller.uygula(ctx, 'hologram', {}), /nokta_bulutu gerektirir/);
+});
+
+test('hologram: nokta bulutuyla izgara, halka ve guclu bloom kurulur; kaide gizlenir', async () => {
+  let bloom = null;
+  const post = { bloom(a) { bloom = a; }, dof() { return { odak() {} }; }, kontur() {} };
+  const ctx = await sahteCtx({}, { parcaKur, post });
+  const ozne = await ctx.parca.ozne.kur({ tur: 'prosedurel', ad: 'heykel', olcek: 1, konum: [0, 0, 0] });
+  const bulut = ctx.parca.donusum.kur('nokta_bulutu', ozne.nesne, { parca_sayisi: 500, ...donusumEk('nokta_bulutu') });
+  const s = stiller.uygula(ctx, 'hologram', { ozne, donusum: bulut, donusumAd: 'nokta_bulutu' });
+  assert.ok(ctx.scene.getObjectByName('ff-hologram-izgara'));
+  assert.ok(ctx.scene.getObjectByName('ff-hologram-halka'));
+  assert.ok(bloom.guc >= 0.8);
+  assert.equal(ozne.ekler[0].visible, false);
+  s.guncelle(1.2);
+});
+
+test('hologram: tarama yaricapi saf ve sinirli; donusum eki yalniz nokta bulutuna', () => {
+  assert.equal(taramaYaricapi(2), taramaYaricapi(2));
+  for (const t of [0, 3.3, 50]) assert.ok(taramaYaricapi(t) >= 0 && taramaYaricapi(t) < 12);
+  assert.deepEqual(donusumEk('akan_malzeme'), {});
+  assert.equal(donusumEk('nokta_bulutu').renk.length, 3);
+});
+
+test('stil paketleri birbirini yasaklar', () => {
+  const p = (id) => JSON.parse(readFileSync(join(KOK, 'stiller', id, 'paket.json'), 'utf8'));
+  assert.ok(p('manga').denetim.yasak_parcalar.includes('stil.hologram'));
+  assert.ok(p('hologram').denetim.yasak_parcalar.includes('stil.manga'));
+  assert.deepEqual(p('hologram').denetim.gerekli_parcalar, ['donusum.nokta_bulutu']);
 });

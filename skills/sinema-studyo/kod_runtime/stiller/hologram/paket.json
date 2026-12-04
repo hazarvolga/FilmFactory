@@ -1,0 +1,16 @@
+{
+  "id": "hologram",
+  "ad_tr": "Hologram nokta bulutu",
+  "surum": 1,
+  "kurallar": {
+    "isik_basamaklari": 1,
+    "kontur": {"acik": false, "kalinlik_px": 1},
+    "palet_ipucu_isik": ["#39e6ff", "#8fd8ff"],
+    "malzeme": "emissive_nokta",
+    "kamera_egilimi": ["orbit", "push_in", "dolly_in", "crane"]
+  },
+  "denetim": {
+    "gerekli_parcalar": ["donusum.nokta_bulutu"],
+    "yasak_parcalar": ["stil.manga"]
+  }
+}

@@ -70,8 +70,7 @@ const dosyaYolu = {
 };
 
 for (const [grup, yol] of Object.entries(dosyaYolu)) {
-  const ek = grup === 'stil' ? { todo: 'Faz 3 sonunda yesil' } : {};
-  test(`her ${grup} kimligi icin parca dosyasi var`, ek, () => {
+  test(`her ${grup} kimligi icin parca dosyasi var`, () => {
     for (const id of S4[grup].filter((x) => x !== 'yok')) {
       assert.ok(existsSync(join(KOK, yol(id))), `${yol(id)} yok`);
     }

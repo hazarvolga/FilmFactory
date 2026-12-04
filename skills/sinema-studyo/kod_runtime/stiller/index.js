@@ -2,8 +2,9 @@
 // `donusumEk(ad)` donusum kurulmadan once ayara eklenecek alanlari verir. sahne: {ozne, atmosfer, donusum, donusumAd}.
 // Stil yalniz malzeme, isik ve cizgi (kontur) ekler; renk derecelendirmesi yapmaz.
 import * as manga from './manga/malzeme.js';
+import * as hologram from './hologram/malzeme.js';
 
-export const KAYIT = Object.freeze({ manga });
+export const KAYIT = Object.freeze({ manga, hologram });
 export const ADLAR = Object.freeze(Object.keys(KAYIT));
 
 function bul(id) {
