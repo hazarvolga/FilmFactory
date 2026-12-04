@@ -601,3 +601,55 @@ def test_lisans_engeli_bellekten_once_gelir_ve_hatadir(monkeypatch, film):
     SahteHat(lisans=True).bagla(monkeypatch)
     _bellek(monkeypatch, 4.0, 0.0)
     assert pilot._cekim_engeli(film) == pilot.H3_LISANS_HATA
+
+
+# ---------------------------------------------------------------- Paket1 fix 2: engel yalniz cekilecek H3 kaldiysa
+
+def _take_log(film, satirlar):
+    d = film / "04_cekim"
+    d.mkdir(parents=True, exist_ok=True)
+    govde = "".join(f"{s},{k},{kapi}\n" for s, k, kapi in satirlar)
+    (d / "take-log.csv").write_text("shot,katman,kapi\n" + govde, encoding="utf-8")
+
+
+def test_cekilecek_h3_ortak_kurali_take_loga_bakar(film):
+    katman = _pilot_uretici.CEKIM_KATMANI
+    assert oto.cekilecek_h3(film, katman) == ["sc01_sh01"]
+    _take_log(film, [("sc01_sh01", "kilit", "GECTI"), ("sc01_sh01", katman, "ONIZLEME")])
+    assert oto.cekilecek_h3(film, katman) == ["sc01_sh01"]   # baska katman ve onizleme sayilmaz
+    _take_log(film, [("sc01_sh01", katman, "GECTI")])
+    assert oto.cekilecek_h3(film, katman) == []
+
+
+def test_cekim_tamamsa_dusuk_ramde_bile_bellek_engeli_yok(monkeypatch, film):
+    SahteHat().bagla(monkeypatch)
+    _bellek(monkeypatch, 4.0, 0.0)
+    _take_log(film, [("sc01_sh01", _pilot_uretici.CEKIM_KATMANI, "GECTI")])
+    assert pilot._cekim_engeli(film) is None
+
+
+def test_cekim_tamam_adim_kurgu_dusuk_ram_pilot_beklemez(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("kurgu")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 4.0, 0.0)
+    _take_log(film, [("sc01_sh01", _pilot_uretici.CEKIM_KATMANI, "GECTI")])
+    r = pilot.yurut(film)
+    assert "kurgu" in hat.cagrilar
+    assert r["pilot"]["durum"] != "bekliyor" and not r["pilot"].get("bekleme_nedeni")
+
+
+def test_cekilecek_h3_var_adim_cekim_dusuk_ram_bekler(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 4.0, 0.0)
+    _take_log(film, [("sc01_sh01", "kilit", "GECTI")])   # cekim katmaninda take yok: cekilecek
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "bekliyor" and "cekim" not in hat.cagrilar
+
+
+def test_lisans_ve_butce_engeli_cekim_tamam_olsa_da_kalir(monkeypatch, film):
+    SahteHat(lisans=True).bagla(monkeypatch)
+    _take_log(film, [("sc01_sh01", _pilot_uretici.CEKIM_KATMANI, "GECTI")])
+    assert pilot._cekim_engeli(film) == pilot.H3_LISANS_HATA
+    SahteHat(gpu_dk=10_000.0).bagla(monkeypatch)
+    assert "GPU bütçesi yetmiyor" in pilot._cekim_engeli(film)

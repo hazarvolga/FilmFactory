@@ -69,17 +69,13 @@ def _hata_yaz(film, kayit, adim, neden):
                                    "is": None, "son_hata": neden})
 
 
-def _h3_plani_var(film):
-    sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {}) or {}
-    shots = sl.get("shots") if isinstance(sl, dict) else None
-    return any(isinstance(x, dict) and str(x.get("engine") or "h3").lower() == "h3" for x in shots or [])
-
-
 def _bellek_engeli(film):
     """Paket1 G5: H3 cekimine gecmeden bos RAM denetimi (cekim_kuyrugu BELLEK kapisiyla ayni olcum ve esik).
+    Yalniz cekilecek H3 plani kaldiysa (oto ile ortak kural `oto.cekilecek_h3`, cekim katmani take-log'u): cekim
+    bittiyse kurgu/miks gibi adimlar dusuk RAM'de beklemez.
     Pilot `--bellek-devri` kullanmaz: oto yalniz yuklu modelleri bosaltir; 2026-12-04 olayinda bosaltilan modelden
     kalan 11.7 GB MLX onbellegi geri donmedi. Bu yuzden MLX bellegi bos sayilmaz, yalniz olculen bos RAM esas alinir."""
-    if not _h3_plani_var(film):
+    if not oto.cekilecek_h3(film, _pilot_uretici.CEKIM_KATMANI):
         return None
     esik = _kapi.h3_bos_ram_esigi()
     bos = _kapi.bos_ram_gb()
