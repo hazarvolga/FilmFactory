@@ -185,6 +185,7 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "priority": shot.get("priority", "ESSENTIAL"),
             "engine": shot.get("engine", "h3"),
             **sablon_bilgisi(shot, film_dir),
+            "kod_motoru": shot.get("kod_motoru", ""),
             "mimari": dict(shot.get("mimari") or {}),
             "sahne3d": dict(shot.get("sahne3d") or {}),
             "yazi": dict(shot.get("yazi") or {}),

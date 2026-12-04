@@ -26,6 +26,7 @@ ORDER_MARKER = ".gui_sira_degisti"
 
 VALID_ENGINES = ("h3", "kod", "blender")
 VALID_KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
+VALID_KOD_MOTORLARI = ("cinecode", "hyperframes", "remotion")   # skill _kod_motor.KOD_MOTORLARI ile ayni (test)
 SAHNE3D_SECIM = {
     "kamera": ("orbit", "dolly", "crane", "push_in", "low_angle"),
     "ortam": ("gece_sis", "studyo_karanlik", "altin_saat", "gun_isigi"),
@@ -323,6 +324,7 @@ def update_shot_meta(
     props: list[str] | None = None,
     characters: list[str] | None = None,
     kod_sablon: str | None = None,
+    kod_motoru: str | None = None,
     mimari: dict[str, Any] | None = None,
     sahne3d: dict[str, Any] | None = None,
     yazi: dict[str, Any] | None = None,
@@ -364,6 +366,14 @@ def update_shot_meta(
         if kod_sablon not in VALID_KOD_SABLONLAR:
             raise HTTPException(status_code=422, detail=f"Gecersiz kod sablonu: {kod_sablon!r}.")
         target["kod_sablon"] = kod_sablon
+
+    if kod_motoru is not None:     # "" alani kaldirir: plan proje ya da varsayilan (cinecode) motoruna doner
+        if kod_motoru == "":
+            target.pop("kod_motoru", None)
+        elif kod_motoru in VALID_KOD_MOTORLARI:
+            target["kod_motoru"] = kod_motoru
+        else:
+            raise HTTPException(status_code=422, detail=f"Gecersiz kod motoru: {kod_motoru!r}.")
 
     if mimari is not None:
         target["mimari"] = mimari_dogrula(mimari)
@@ -426,6 +436,7 @@ def update_shot_meta(
         "shot_id": shot_id,
         "engine": target.get("engine", "h3"),
         **sablon_bilgisi(target, film_dir),
+        "kod_motoru": target.get("kod_motoru", ""),
         "mimari": dict(target.get("mimari") or {}),
         "sahne3d": dict(target.get("sahne3d") or {}),
         "yazi": dict(target["yazi"]) if isinstance(target.get("yazi"), dict) else None,

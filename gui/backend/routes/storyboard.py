@@ -53,6 +53,7 @@ class GatePatchRequest(BaseModel):
 class ShotMetaPatchRequest(BaseModel):
     engine: Literal["h3", "kod", "blender"] | None = None
     kod_sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d"] | None = None
+    kod_motoru: Literal["", "cinecode", "hyperframes", "remotion"] | None = None   # "" kaldirir (proje/varsayilan)
     mimari: dict[str, Any] | None = None
     sahne3d: dict[str, Any] | None = None
     yazi: dict[str, Any] | None = None
@@ -187,6 +188,7 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         shot_id,
         engine=body.engine,
         kod_sablon=body.kod_sablon,
+        kod_motoru=body.kod_motoru,
         mimari=body.mimari,
         sahne3d=body.sahne3d,
         yazi=body.yazi,

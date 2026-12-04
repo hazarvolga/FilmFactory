@@ -204,7 +204,7 @@ Notaları sen yazarsın, sesi ACE-Step giydirir. Tek parça promptla film müzi�
 | Fiziksel gerçekçi B-roll, mekân, atmosfer, yavaş kamera | `h3` (yerel MiniMax H3) | Ücretsiz, sesli. **Bölge kapısı zorunlu** |
 | Hızlı önizleme, hacim planları | `ltx-mlx` (`motor.py`) | Profil doğrulanmadı; lisans gelir eşiğine bağlı |
 | Wan / Hunyuan vb. | `comfyui` (`motor.py`) | Modelin lisansına bak |
-| Tipografi, veri, UI, logo, ürün ekranı | `kod` (HyperFrames veya `bitir card`, opsiyonel harici) | Piksel kontrolü, deterministik |
+| Tipografi, veri, UI, logo, ürün ekranı | `kod` (ana motor cinecode; seçmeli `--motor hyperframes` ya da `remotion`; ayrıca `bitir card`) | Piksel kontrolü, deterministik. Remotion yalnız baslik/jenerik ve yönetmenin `remotion_lisans_kabul` onayıyla |
 | Durağan an, arşiv, harita | `still` (FLUX keyframe + kodla kamera) | Hızlı, tutarlı |
 | Kamera yolu ve mekân geometrisi kritik (uzun yay, vinç, tutarlı set) | Blender plan sahnesi → `blender kareler` (FLUX boyama) → `h3` FLF2V (`--init-img` + `--end-img`) | Standart yol (`blender-sahne.md` §5). Blockout'u H3 `--ref-video`'ya verme |
 | Blokaj/animatic önizleme, bilinçli stilize 3B plan | `blender cekim` (EEVEE; Cycles gerekçeyle) | `--onay` olmadan yalnız süre tahmini |

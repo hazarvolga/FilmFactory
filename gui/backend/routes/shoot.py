@@ -102,6 +102,7 @@ class KodRenderRequest(BaseModel):
     codec: Literal["h264", "hevc10", "prores4444"] | None = None
     dry_run: bool = False
     yazi: bool = False      # yalniz `yazi` alani olan planlarin kinetik yazi bindirmesini uretir (`kod --yazi`)
+    motor: Literal["cinecode", "hyperframes", "remotion"] | None = None   # yoksa plan/proje kod_motoru, sonra cinecode
 
 
 def _seviye_boyut(slug: str, seviye: str) -> str:
@@ -139,6 +140,8 @@ def _build_kod_argv(slug: str, body: KodRenderRequest) -> list[str]:
         argv.extend(["--fps", str(body.fps)])
     if body.codec:
         argv.extend(["--codec", body.codec])
+    if body.motor:
+        argv.extend(["--motor", body.motor])
     return argv
 
 
@@ -624,6 +627,13 @@ def list_kod_templates(slug: str | None = None) -> dict[str, Any]:
         validate_slug(slug.strip())
         film_dir = get_project_dir(slug.strip())
     return {"sablonlar": kod_sablon.sablon_katalogu(film_dir)}
+
+
+@router.get("/projects/{slug}/kod/motorlar")
+def get_kod_motors(slug: str) -> dict[str, Any]:
+    """Salt okunur: secilebilir kod motorlari (cinecode ana; HyperFrames, Remotion secmeli), hazir/neden/lisans."""
+    validate_slug(slug)
+    return {"motorlar": kod_sablon.motor_listesi(get_project_dir(slug))}
 
 
 @router.get("/projects/{slug}/kod/oneriler")
