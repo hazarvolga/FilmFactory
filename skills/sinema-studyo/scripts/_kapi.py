@@ -29,6 +29,7 @@ BRIEF_ZORUNLU = {          # etiket -> brief.md alan basliginda aranan kok (kucu
 REC709_ETIKET = {"color_range": "tv", "color_space": "bt709", "color_transfer": "bt709", "color_primaries": "bt709"}
 MLX_SUREC = re.compile(r"mlx[-_ ]?serve", re.I)
 MLX_RSS_GB_MAX = 4.0
+H3_BOS_RAM_GB_MIN = 24.0   # GUI telemetrisiyle ayni esik (gui/backend/guards.py H3_MIN_FREE_GB)
 
 
 # ---------------------------------------------------------------- onay kaydi
@@ -441,6 +442,47 @@ def mlx_bellek_sorunu(rss_gb, esik_gb=MLX_RSS_GB_MAX):
         return ""
     return (f"MLX-Serve {rss_gb:.1f} GB bellek tutuyor (esik {esik_gb:g} GB): H3 ~29 GB ister, 48 GB'ta tasar. "
             "Cekim sekmesindeki 'MLX Modellerini Bosalt' dugmesine basin veya MLX-Serve'i yeniden baslatin")
+
+
+_VM_SAYFA = re.compile(r"page size of (\d+) bytes")
+_VM_SATIR = re.compile(r"^(Pages (?:free|inactive|speculative|purgeable)):\s+(\d+)\.?$")
+
+
+def bos_ram_gb():
+    """macOS bos RAM (GB): vm_stat free + inactive + speculative + purgeable sayfalari (GUI telemetrisiyle ayni
+    formul, gui/backend/telemetry.py read_macos_ram). Olculemezse None (kapi bos RAM'e gore durdurmaz)."""
+    try:
+        r = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=2.0, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    sayfa, toplam, bulundu = 16384, 0, False
+    for satir in (r.stdout or "").splitlines():
+        m = _VM_SAYFA.search(satir)
+        if m:
+            sayfa = int(m.group(1))
+            continue
+        m = _VM_SATIR.match(satir.strip())
+        if m:
+            toplam += int(m.group(2))
+            bulundu = True
+    return (toplam * sayfa) / (1024 ** 3) if bulundu else None
+
+
+def h3_bos_ram_esigi():
+    return float(_ortak.ayarlar().get("h3_bos_ram_gb_min", H3_BOS_RAM_GB_MIN))
+
+
+def bos_ram_sorunu(bos_gb, esik_gb=H3_BOS_RAM_GB_MIN):
+    if bos_gb is None or bos_gb >= esik_gb:
+        return ""
+    return (f"bos RAM {bos_gb:.1f} GB (en az {esik_gb:g} GB): H3 ~29 GB ister, 48 GB'ta tasar. "
+            "'RAM / Modelleri Bosalt' ile bellegi bosaltip yeniden deneyin")
+
+
+def bellek_sorunu(rss_gb, bos_gb, mlx_esik_gb=MLX_RSS_GB_MAX, bos_esik_gb=H3_BOS_RAM_GB_MIN):
+    """Birlesik BELLEK kapisi: MLX-Serve RSS'i ve bos RAM (Paket1 G4; 2026-12-04 OOM olayi)."""
+    sorunlar = [x for x in (mlx_bellek_sorunu(rss_gb, mlx_esik_gb), bos_ram_sorunu(bos_gb, bos_esik_gb)) if x]
+    return "; ".join(sorunlar)
 
 
 # ---------------------------------------------------------------- brief

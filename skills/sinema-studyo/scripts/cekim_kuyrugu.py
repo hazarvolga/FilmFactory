@@ -746,11 +746,18 @@ def diyalog_kapisi(film, secili, dry_run, atla):
 
 
 def devirle_calistir(kos, film, bellek_devri, esik_gb):
-    """Cekim dongusunu calistirir; `bellek_devri` aciksa MLX modellerini once bosaltip sonra geri yukler."""
+    """Cekim dongusunu calistirir; `bellek_devri` aciksa MLX modellerini once bosaltip sonra geri yukler.
+    Bosaltmadan SONRA bos RAM yeniden olculur; hala esik altindaysa cekim baslamaz (cikis 3, BELLEK atlanamaz)."""
     if not bellek_devri:
         return kos()
+
+    def bellek_denetimli_kos():
+        _kapi.uygula(film, "BELLEK", _kapi.bos_ram_sorunu(_kapi.bos_ram_gb(), _kapi.h3_bos_ram_esigi()),
+                     False, None, "cekim --bellek-devri")
+        return kos()
+
     try:
-        return _bellek_devri.devir(kos, film=film, esik_gb=esik_gb)
+        return _bellek_devri.devir(bellek_denetimli_kos, film=film, esik_gb=esik_gb)
     except _bellek_devri.BellekDevriHatasi as exc:
         hata(f"BELLEK DEVRI: {exc}", 3)
 
@@ -838,7 +845,9 @@ def main():
     if a.bellek_devri:
         print("BELLEK: --bellek-devri acik; MLX modelleri cekimden hemen once bosaltilip bitince geri yuklenecek.")
     else:
-        _kapi.uygula(film, "BELLEK", _kapi.mlx_bellek_sorunu(_kapi.mlx_rss_gb(), esik), a.dry_run, a.kapi_atla, "cekim")
+        _kapi.uygula(film, "BELLEK", _kapi.bellek_sorunu(_kapi.mlx_rss_gb(), _kapi.bos_ram_gb(), esik,
+                                                         _kapi.h3_bos_ram_esigi()),
+                     a.dry_run, a.kapi_atla, "cekim")
 
     if not a.dry_run:
         for p in (SD_CLI, MODEL):

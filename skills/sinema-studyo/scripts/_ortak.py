@@ -48,6 +48,7 @@ VARSAYILAN = {
     "kaynak_arama": False,    # True: pilot Durak 1 gercek kaynagi Wikimedia Commons'ta arar (AG GEREKTIRIR); varsayilan cevrimdisi
     "referans_duraklat": True,   # pilot Durak 1: referans onizlemelerinden sonra yonetmen gozden gecirene kadar durur (false: tam otomatik)
     "h3_mlx_rss_gb_max": 4,   # H3 cekimi oncesi MLX-Serve'in tutabilecegi en fazla bellek (GB), _kapi.mlx_bellek_sorunu
+    "h3_bos_ram_gb_min": 24,  # H3 cekimi oncesi en az bos RAM (GB), _kapi.bos_ram_sorunu; GUI H3_MIN_FREE_GB ile ayni
 }
 
 
