@@ -1,5 +1,6 @@
 """P1 otomatik bellek devri: bosalt -> bekle -> is -> geri yukle (finally) -> kayit."""
 import json
+import sys
 
 import pytest
 
@@ -110,7 +111,7 @@ def test_cekim_devir_acikken_isi_devir_icinde_calistirir(tmp_path, monkeypatch):
 
     monkeypatch.setattr(bd, "devir", sahte)
     assert cekim_kuyrugu.devirle_calistir(lambda: "ok", tmp_path, True, 6.0) == "ok"
-    assert cagri == {"film": tmp_path, "esik_gb": 6.0}
+    assert cagri == {"film": tmp_path, "esik_gb": 6.0, "cikis_sonuclari": {2: "durduruldu", 5: "tamam_red"}}
 
 
 def test_cekim_devir_bellek_dusmezse_cikis_3(tmp_path, monkeypatch):
@@ -139,3 +140,120 @@ def test_kuyruk_ekle_bellek_devri_cekim_disinda_reddedilir(tmp_path, monkeypatch
     with pytest.raises(SystemExit):
         kuyruk.main_args(["ekle", "--bellek-devri", "--", "kurgu", "Filmler/kisa"])
     assert not (tmp_path / "kuyruk.json").exists()
+
+
+# ---------------------------------------------------------------- E1: cikis kodu etiketleri
+def _son_kayit(film):
+    return json.loads((film / "00_proje" / "bellek_devri.json").read_text(encoding="utf-8"))["devirler"][-1]
+
+
+def _cik(kod):
+    def is_fn():
+        raise SystemExit(kod)
+    return is_fn
+
+
+def test_sys_exit_5_tamam_red_olarak_kaydedilir(tmp_path):
+    s = Sahte([_model("qwen")])
+    with pytest.raises(SystemExit):
+        bd.devir(_cik(5), film=tmp_path, cikis_sonuclari={2: "durduruldu", 5: "tamam_red"}, **s.kw())
+    son = _son_kayit(tmp_path)
+    assert son["is_sonucu"] == "tamam_red"
+    assert son["cikis_kodu"] == 5
+    assert "hata" not in son
+    assert son["geri_yuklenen"] == ["qwen"]
+
+
+def test_sys_exit_0_tamam(tmp_path):
+    s = Sahte([_model("qwen")])
+    with pytest.raises(SystemExit):
+        bd.devir(_cik(0), film=tmp_path, cikis_sonuclari={5: "tamam_red"}, **s.kw())
+    son = _son_kayit(tmp_path)
+    assert son["is_sonucu"] == "tamam"
+    assert "hata" not in son
+
+
+def test_bilinmeyen_cikis_kodu_hata(tmp_path):
+    s = Sahte([_model("qwen")])
+    with pytest.raises(SystemExit):
+        bd.devir(_cik(1), film=tmp_path, cikis_sonuclari={5: "tamam_red"}, **s.kw())
+    son = _son_kayit(tmp_path)
+    assert son["is_sonucu"] == "hata"
+    assert son["cikis_kodu"] == 1
+    assert "hata" in son
+
+
+class _SahteKapi:
+    """Cekim kapilarini notr gecirir; yalniz bellek devri baglantisi denenir."""
+    MLX_RSS_GB_MAX = 4.0
+    NIYET_SURUM = 1
+
+    def storyboard_sorunu_kipe_gore(self, film):
+        return None, None
+
+    def keyframe_sorunu_kademeli(self, film, secili):
+        return None, None
+
+    def __getattr__(self, ad):
+        return lambda *a, **k: None
+
+
+def _cekim_filmi(tmp_path, monkeypatch):
+    import cekim_kuyrugu as ck
+    film = tmp_path / "kisa"
+    (film / "03_previz").mkdir(parents=True)
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({"aspect": "16:9", "shots": [
+        {"id": "s01", "engine": "h3", "action": "A lamp on a table.", "duration_s": 2.0, "seeds": [7]}]}),
+        encoding="utf-8")
+    (film / "continuity.json").write_text("{}", encoding="utf-8")
+    takes = film / "04_cekim" / "takes"
+    takes.mkdir(parents=True)
+    (takes / "s01__test.mp4").write_bytes(b"\x00")
+    sahte_bin = tmp_path / "bin"
+    sahte_bin.write_bytes(b"")
+    monkeypatch.setattr(ck, "_kapi", _SahteKapi())
+    monkeypatch.setattr(ck, "take_adi", lambda *a, **k: "s01__test")
+    monkeypatch.setattr(ck, "SD_CLI", sahte_bin)
+    monkeypatch.setattr(ck, "MODEL", sahte_bin)
+    monkeypatch.setattr(ck, "gpu_mesgul", lambda: False)
+    monkeypatch.setattr(ck, "bolge_kapisi", lambda sl: None)
+    monkeypatch.setattr(ck, "diyalog_kapisi", lambda *a, **k: None)
+    monkeypatch.setattr(ck._ortak, "film_yolu", lambda x: film)
+    return ck, film
+
+
+def test_cekim_tum_takeler_varken_devir_cagrilmaz(tmp_path, monkeypatch, capsys):
+    ck, film = _cekim_filmi(tmp_path, monkeypatch)
+    sayac = []
+    monkeypatch.setattr(bd, "devir", lambda is_fn, **kw: sayac.append(1) or is_fn())
+    monkeypatch.setattr(sys, "argv", ["cekim_kuyrugu.py", str(film), "--bellek-devri"])
+    ck.main()
+    assert sayac == []
+    assert "Bellek devri atlandi: cekilecek take yok." in capsys.readouterr().out
+
+
+def test_cekim_dur_varken_devir_cagrilmaz(tmp_path, monkeypatch, capsys):
+    ck, film = _cekim_filmi(tmp_path, monkeypatch)
+    (film / "04_cekim" / "takes" / "s01__test.mp4").unlink()
+    (film / "04_cekim" / "DUR").write_text("", encoding="utf-8")
+    sayac = []
+    monkeypatch.setattr(bd, "devir", lambda is_fn, **kw: sayac.append(1) or is_fn())
+    monkeypatch.setattr(sys, "argv", ["cekim_kuyrugu.py", str(film), "--bellek-devri"])
+    with pytest.raises(SystemExit) as e:
+        ck.main()
+    assert e.value.code == 2
+    assert sayac == []
+    assert "Bellek devri atlandi: DUR var." in capsys.readouterr().out
+
+
+def test_cekim_devir_cikis_sonuclarini_verir(tmp_path, monkeypatch):
+    import cekim_kuyrugu
+    cagri = {}
+
+    def sahte(is_fn, **kw):
+        cagri.update(kw)
+        return is_fn()
+
+    monkeypatch.setattr(bd, "devir", sahte)
+    cekim_kuyrugu.devirle_calistir(lambda: "ok", tmp_path, True, 6.0)
+    assert cagri["cikis_sonuclari"] == {2: "durduruldu", 5: "tamam_red"}

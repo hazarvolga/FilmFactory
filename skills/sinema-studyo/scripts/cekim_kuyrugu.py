@@ -745,6 +745,10 @@ def diyalog_kapisi(film, secili, dry_run, atla):
     hata(f"DIYALOG ZAMANLAMASI: {sorun}. Gerekirse yonetmen --diyalog-atla GEREKCE ile gecer.", 3)
 
 
+# Hata sayilmayan cekim cikislari: 2 = DUR dosyasiyla temiz durus, 5 = en az bir take RED (cekim bitti).
+CIKIS_SONUCLARI = {2: "durduruldu", 5: "tamam_red"}
+
+
 def devirle_calistir(kos, film, bellek_devri, esik_gb):
     """Cekim dongusunu calistirir; `bellek_devri` aciksa MLX modellerini once bosaltip sonra geri yukler.
     Bosaltmadan SONRA bos RAM yeniden olculur; hala esik altindaysa cekim baslamaz (cikis 3, BELLEK atlanamaz)."""
@@ -757,9 +761,23 @@ def devirle_calistir(kos, film, bellek_devri, esik_gb):
         return kos()
 
     try:
-        return _bellek_devri.devir(bellek_denetimli_kos, film=film, esik_gb=esik_gb)
+        return _bellek_devri.devir(bellek_denetimli_kos, film=film, esik_gb=esik_gb,
+                                   cikis_sonuclari=CIKIS_SONUCLARI)
     except _bellek_devri.BellekDevriHatasi as exc:
         hata(f"BELLEK DEVRI: {exc}", 3)
+
+
+def bellek_devri_gerekli(film, plan, takes, istendi):
+    """Cekilecek take yoksa ya da DUR varsa GPU isi baslamaz; MLX modelleri bosuna bosaltilmaz."""
+    if not istendi:
+        return False
+    if not [p for p in plan if not (takes / f"{p['take']}.mp4").exists()]:
+        print("Bellek devri atlandi: cekilecek take yok.")
+        return False
+    if (film / "04_cekim" / "DUR").exists():
+        print("Bellek devri atlandi: DUR var.")
+        return False
+    return True
 
 
 def main():
@@ -1093,7 +1111,7 @@ def main():
             print(f"{red} take kalite kapisindan RED aldi: paftaya gozle bak (yogun dokuda yanlis alarm olabilir).")
             sys.exit(5)
 
-    devirle_calistir(kos, film, a.bellek_devri, esik)
+    devirle_calistir(kos, film, bellek_devri_gerekli(film, plan, d["takes"], a.bellek_devri), esik)
 
 
 if __name__ == "__main__":
