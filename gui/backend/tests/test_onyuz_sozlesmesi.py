@@ -114,6 +114,12 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "GET /api/projects/{slug}/kod/motorlar": (
         "Seçmeli kod motorları (cinecode ana; HyperFrames, Remotion). Çağıranı codex-gui-spa Storyboard kod motoru "
         "alanı; eski gui/frontend'e bağlanmadı."),
+    "POST /api/projects/{slug}/brief/suggest": (
+        "Senaryodan ton ve kurgu önerisi. Çağıranı codex-gui-spa Üretim ekranı (components/production.tsx "
+        "`suggest`); eski gui/frontend'e hiç bağlanmadı."),
+    "PUT /api/projects/{slug}/storyboard/animatic/music": (
+        "Animatik müzik yerleşimi. Çağıranı codex-gui-spa Animatik (components/animatic.tsx müzik kanalı); "
+        "eski gui/frontend'e hiç bağlanmadı."),
     "GET /api/kamera/katalog": (
         "Plan ölçeği, açı ve hareket seçenekleri. Çağıranı codex-gui-spa Storyboard plan ayrıntısı; eski gui/frontend'e "
         "bağlanmadı."),
