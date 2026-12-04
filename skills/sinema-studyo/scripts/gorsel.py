@@ -13,6 +13,10 @@ Sorun -> cozum:
 
 Komutlar:
   gorsel.py karakter <film> --ad ayse [--tarif "..."] [--kaynak foto.png] [--aday 3]  karakter karti (on, 3/4, profil, boy)
+  gorsel.py sayfa    <film> --ad ayse [--yol otomatik|flux|3b] [--prop "..."] [--dry-run] [--json]
+        karakter sayfasi: on (t2i ya da 3B turntable'dan edit) + 9 panel on'dan edit, sabit yerlesimle birlesik PNG
+  gorsel.py sayfa-panel <film> --ad ayse --sayfa ayse__sayfa__s42 --panel eller --talimat "<English>" [--bolge x,y,w,h] [--temel panel|on]
+        tek paneli yeni surumde (_r1, _r2...) duzeltir; t2i yok, kaynak sayfa degismez
   gorsel.py isik     <film> --ad sabah [--mekan santiye] [--aday 2]           isik referansi (mekan varsa ayni yer yeniden isiklanir)
   gorsel.py mekan    <film> --ad guvenlik_odasi [--tarif "..."] [--aday 3]          bos mekan plakasi (insansiz)
   gorsel.py revize   <film> --karakter ayse|--mekan oda --dosya <aday.png> --talimat "<English change>"

@@ -430,3 +430,14 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Dağıtıcı her işten önce Standard / None / exposure 0 / gamma 1 yapar, her adımdan sonra `look0_ihlalleri()` ile denetler; ihlalde kayıt yok, `{"ok": false, "error": "LOOK=0 ihlali: ..."}`.
   - Kayıt yalnız yeni yola `save_as_mainfile(copy=True)`; çıktı girdiye eşitse hata. Upstream `_bpyx.cli` ve `save` hiç geçmez.
   - Renk niyeti `07_renk/grade.json` `scenes` önerisidir, yalnız boş otomatik katmanda yazılır (§49 renk iki katman kuralı).
+
+### 51. Karakter Sayfası: Ayrı Paneller, `on`'dan Edit Zinciri, Keyframe'e Tek Panel (04.12.2026) [denenmedi: gerçek FLUX]
+- **Sorun:** Tek istemli pano (2026-11-26 ölçümü) dördüncü yakın plan panosunda bölme çizgisi ve tutarsız yüz verdi; profil görünümü 3/4 ile aynı çıktı. 10 paneli tek istemde istemek daha kötü olur. Birleşik pano keyframe'e bütün verilince aynı kişi ikileniyordu (§20).
+- **Kalıcı kurallar (`_karakter_sayfa.py`, `_karakter_sayfa_komut.py`, `_referans.py`, `gui/backend/routes/cast_sheet.py`):**
+  - `gorsel sayfa`: `on` (önden tam boy) metinden, sabit tohum S ve negatif listeyle; kalan 9 panel `on.png`'den edit (tohum S+i). İstemler pozitif fiziksel kamera dili kullanır (`exact side profile ... only one eye visible`, `seen from behind ... face not visible`); fon ve ışık tek sabitte (`ORTAK`). Hayvan/yaratıkta eller ve ayakkabı panelleri pençe olur, yaratıkta uzuv kilidi her panelde.
+  - 3B yolu: Faz B turntable kareleri yalnız poz/siluet/açı referansıdır (görüntü 1), sayfaya ham konmaz; yüz ve kostüm `on.png`'den (görüntü 2). Turntable yolları elle yazılmaz, `_blender_paket.plan_kur(..., sadece_plan=True)` çıktısından okunur; eksik ya da 3B modelden eskiyse otomatik yol FLUX'a düşer, neden `sayfa.json`'a yazılır.
+  - Depolama: `01_bible/referans/karakter/<ad>__sayfa__s<S>/` (10 panel + `sayfa.json`), birleşik PNG klasörün yanında (aday akışı aynen çalışır). Panel hatası `.yarim` klasör bırakır, PNG yazılmaz. Yerleşim yazısızdır (2048x1488, kenar 32, ara 16, gri fon); etiketler yalnız arayüzde.
+  - Fotokopi yasağı: `gorsel sayfa-panel` hiçbir zaman t2i yapmaz; panelin kendisinden (ya da `--temel on`) edit veya `--bolge` ile `duzelt`. Düzeltme yeni sürümdür (`_r<n>`), kilitli sayfanın baytı değişmez.
+  - Aşağı akış: kilitli sayfa keyframe'e bütün gitmez; normal planda `on.png`, insan CU/ECU/MCU'da `yuz_on.png` kopyası (`<sayfa>__tek.png` / `__yuz.png`) gider. `gorsel glb` ve `blender_kopru` aynı kancadan geçer; `__kart__` davranışı değişmedi.
+  - Kilit yalnız yönetmenin Kilitle düğmesiyle; `gorsel onayla` ve editörün taslak seçimi sayfayı doğrular (kimlik eşleşmeli, 10 panel klasör içinde). Ajan sayfa kilitlemez.
+  - Kapsam dışı (sonraki işler): pilot (`oto.py`) sayfa üretimi, MCP aracı, mekân ve nesne sayfası, fotoğraftan sayfa, H3'e çoklu panel referansı, panellerin göz modeliyle otomatik denetimi.
