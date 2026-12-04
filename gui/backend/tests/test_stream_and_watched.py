@@ -48,7 +48,7 @@ def _chunked_bytes(data: bytes, chunk_size: int = 128) -> Iterator[bytes]:
 def test_upload_take_streams_in_chunks_and_leaves_no_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     film = _setup_film(tmp_path, monkeypatch)
     _stub_durum_and_probe(monkeypatch)
-    payload = b"ABCD" * 256  # 1024 bytes
+    payload = b"\x00\x00\x00\x18ftypmp42" + b"ABCD" * 250  # 1012 bytes
 
     r = client.post(
         "/api/projects/stream-film/dailies/upload-take",

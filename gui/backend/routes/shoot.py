@@ -589,6 +589,11 @@ async def stream_request_to_file(
             tmp_path.unlink(missing_ok=True)
 
 
+def _read_head(path: Path, n: int) -> bytes:
+    with path.open("rb") as f:
+        return f.read(n)
+
+
 @router.post("/projects/{slug}/dailies/upload-take")
 async def post_upload_external_take(
     slug: str,
@@ -611,6 +616,10 @@ async def post_upload_external_take(
     take_id = f"{shot_id}__harici_{src}__{ts}"
     dest = takes_dir / f"{take_id}.mp4"
     await stream_request_to_file(request, dest, min_bytes=128, max_bytes=_MAX_TAKE_UPLOAD)
+    head = await asyncio.to_thread(_read_head, dest, 12)
+    if head[4:8] != b"ftyp":
+        dest.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="MP4 video dosyası değil.")
 
     await asyncio.to_thread(log_external_take, film_dir, dest, shot_id, src, take_id)
 

@@ -432,7 +432,7 @@ def test_external_take_upload_id_demotion_kapi_and_rank(tmp_path: Path, monkeypa
     r = client.post(
         "/api/projects/audit-film/dailies/upload-take",
         params={"shot_id": "sc01_sh01", "source": "higgsfield"},
-        content=b"\x00" * 256,
+        content=b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 244,
     )
     assert r.status_code == 200
     take_id = r.json()["take_id"]
