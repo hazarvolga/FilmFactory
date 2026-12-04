@@ -458,3 +458,18 @@ def test_gpu_butcesi_ondalik_ve_yok(film):
     assert _pilot_uretici.gpu_butcesi_dk(film) == 45
     brief.write_text(BRIEF.replace("4 saat", ""), encoding="utf-8")
     assert _pilot_uretici.gpu_butcesi_dk(film) is None
+
+
+def test_oto_karar_goz_kontrol_gerekli_kare_karari_ister(monkeypatch, film, fake):
+    _otomatik_kip(film)
+    monkeypatch.setattr(_pilot_uretici._kapi, "keyframe_sorunu_kipe_gore", lambda f: ("kontrol gerekli: sc01_sh01", ""))
+    with pytest.raises(_pilot_uretici.KareKarariGerekli) as e:
+        _pilot_uretici.oto_karar(film, "goz_denetimi", fake)
+    assert "sc01_sh01" in e.value.neden
+
+
+def test_keyframe_karar_verisi_denetim_nedenini_tasir(monkeypatch, film):
+    monkeypatch.setattr(_pilot_uretici._kapi, "keyframe_sorunu_kademeli", lambda f: ("1 kisi var, beklenen 0", ""))
+    veri = _pilot_uretici.karar_verisi(film, "keyframes")
+    assert veri["neden"] == "1 kisi var, beklenen 0"
+    assert veri["adaylar"][0]["shot"] == "sc01_sh01"

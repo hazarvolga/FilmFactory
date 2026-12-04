@@ -249,6 +249,12 @@ def _oto_karar_adimi(film, kayit, adim, ad_metin, runner):
     kayit = _pilot_kayit.yaz(film, {**kayit, "durum": "calisiyor", "adim": adim, "karar": None, "son_hata": None})
     try:
         ad, soz = _pilot_uretici.oto_karar(film, adim, runner)
+    except _pilot_uretici.KareKarariGerekli as e:
+        # sert kapi ama hata degil: yonetmen kareyi kabul eder ya da degistirir (kare secimi isareti kaldirir)
+        kayit = _uyari_ekle_tek(kayit, adim, e.neden)
+        _pilot_kayit.yaz(film, {**kayit, "durum": "karar_bekliyor", "adim": "keyframes", "karar": "keyframes",
+                                "is": None, "son_hata": None})
+        return None
     except (RuntimeError, ValueError, KeyError) as e:
         _hata_yaz(film, kayit, adim, str(e))
         return None

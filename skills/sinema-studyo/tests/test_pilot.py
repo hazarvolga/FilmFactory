@@ -506,3 +506,21 @@ def test_cli_durum_olay_ve_hata_cikis_2(monkeypatch, film, capsys):
     with pytest.raises(SystemExit) as exc:
         pilot.main(["olay", str(film), "bilinmeyen", "--json"])
     assert exc.value.code == 2
+
+
+def test_goz_denetimi_kontrol_gerekli_hata_degil_kare_karari(monkeypatch, film):
+    hat = SahteHat({a: "gecti" for a in SIRA[:SIRA.index("goz_denetimi")]}).bagla(monkeypatch)
+    hat.durumlar["goz_denetimi"] = "onay_bekliyor"
+
+    def oto_karar(f, adim, runner_fn):
+        if adim == "goz_denetimi":
+            raise _pilot_uretici.KareKarariGerekli("sc01_sh01: 1 kisi var, beklenen 0")
+        return adim, "ok"
+
+    monkeypatch.setattr(_pilot_uretici, "oto_karar", oto_karar)
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "karar_bekliyor"
+    assert r["pilot"]["karar"] == "keyframes"
+    assert r["pilot"]["son_hata"] is None
+    assert any("1 kisi var" in u["metin"] for u in r["pilot"]["uyarilar"])
+    assert r["karar_verisi"]["adaylar"]
