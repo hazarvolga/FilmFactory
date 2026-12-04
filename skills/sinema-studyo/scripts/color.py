@@ -7,11 +7,13 @@
   color.py grade  <film> [--katman taslak|kilit|4k] [--force] [--dry-run]  LUT preview of every SECILDI take (07_renk/grade.json)
   color.py scopes <video> [--at 2.0] -o scopes.png                  frame + waveform + vectorscope + histogram
   color.py stats  <video>                                           mean luma/chroma/saturation (for matching)
-  color.py match  <reference> <target>                              ffmpeg eq/colorbalance filter that moves target toward reference
+  color.py match  <reference> [target] [--film F --plan ID --yaz]   eq/colorbalance filter toward reference (--yaz: shots.<ID>.extra)
+  color.py scopes <take|video> --film F [--at 1.0]                  -> 07_renk/scopes/<ad>_<ms>ms.png
 
 Presets: neutral, filmic_soft, teal_orange, bleach_bypass, warm_vintage, cool_night, noir_bw, music_video_punch, golden_hour, overcast_drama
-07_renk/grade.json: {"default": {"lut": "07_renk/luts/main.cube", "strength": 0.8},
+07_renk/grade.json: {"kaynak": "otomatik|yonetmen", "teslim": "ic|davinci", "default": {"lut": "07_renk/luts/main.cube", "strength": 0.8},
                      "scenes": {"3": {"lut": "07_renk/luts/night.cube"}}, "shots": {"sc03_sh02": {"extra": "eq=brightness=0.03"}}}
+  Dogrulama ve katman cozumu: _renk.py (lut yalniz 07_renk/luts/ altinda; extra yalniz eq/colorbalance, sayisal).
 """
 import argparse, json, os, subprocess, sys
 
@@ -51,30 +53,34 @@ def transform(r, g, b, p):
     out = [p["fade"] + c * (1 - p["fade"]) for c in out]
     return [clamp(c) for c in out]
 
-def cmd_make(a):
+def lut_yaz(yol, preset="neutral", ayarlar=None, size=33):
+    """preset + ayarlar (contrast, saturation, temp, ..., shadows_tint) ile .cube yazar; parametreleri dondurur."""
     p = {"contrast": 1.0, "saturation": 1.0, "temp": 0.0, "tint": 0.0, "lift": 0.0, "gamma": 1.0, "gain": 1.0,
          "shadows_tint": (0, 0, 0), "highlights_tint": (0, 0, 0), "fade": 0.0, "subtractive": False}
-    p.update(PRESETS.get(a.preset, {}))
-    for k in ("contrast", "saturation", "temp", "tint", "lift", "gamma", "gain", "fade"):
-        v = getattr(a, k)
-        if v is not None:
-            p[k] = v
-    if getattr(a, "subtractive", False):
-        p["subtractive"] = True
-    for k in ("shadows_tint", "highlights_tint"):
-        v = getattr(a, k)
-        if v:
-            p[k] = tuple(float(x) for x in v.split(","))
-    n = a.size
-    lines = [f'TITLE "{os.path.splitext(os.path.basename(a.o))[0]}"', f"LUT_3D_SIZE {n}", ""]
+    p.update(PRESETS.get(preset, {}))
+    p.update({k: tuple(v) if k.endswith("_tint") else v for k, v in (ayarlar or {}).items() if v is not None})
+    n = size
+    lines = [f'TITLE "{os.path.splitext(os.path.basename(str(yol)))[0]}"', f"LUT_3D_SIZE {n}", ""]
     for bi in range(n):
         for gi in range(n):
             for ri in range(n):
                 r, g, b = transform(ri / (n - 1), gi / (n - 1), bi / (n - 1), p)
                 lines.append(f"{r:.6f} {g:.6f} {b:.6f}")
-    with open(a.o, "w") as f:
+    os.makedirs(os.path.dirname(os.path.abspath(str(yol))), exist_ok=True)
+    with open(yol, "w") as f:
         f.write("\n".join(lines) + "\n")
-    print(json.dumps({"lut": a.o, "size": n, "params": {k: v for k, v in p.items()}}))
+    return p
+
+def cmd_make(a):
+    ayarlar = {k: getattr(a, k) for k in ("contrast", "saturation", "temp", "tint", "lift", "gamma", "gain", "fade")}
+    if getattr(a, "subtractive", False):
+        ayarlar["subtractive"] = True
+    for k in ("shadows_tint", "highlights_tint"):
+        v = getattr(a, k)
+        if v:
+            ayarlar[k] = tuple(float(x) for x in v.split(","))
+    p = lut_yaz(a.o, a.preset, ayarlar, a.size)
+    print(json.dumps({"lut": a.o, "size": a.size, "params": {k: v for k, v in p.items()}}))
 
 def ff(cmd):
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -97,17 +103,22 @@ def cmd_apply(a):
         "-c:v", "libx264", "-crf", "14", "-preset", "slow", "-c:a", "copy", a.o])
     print(json.dumps({"graded": a.o}))
 
+def _renk_modulleri():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _ortak, _renk
+    return _ortak, _renk
+
 def cmd_grade(a):
     """07_renk/grade.json ile take-log'daki SECILDI take'lere LUT uygular -> 07_renk/graded/<take>.mov (onizleme).
-    Final renk DaVinci'de yapilir; bu cikti hizli onizleme ve sosyal kesimler icindir."""
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import _ortak
+    Teslim icin ic renkli master `kurgu_cikar.py --surum master --renk` ile uretilir; bu cikti hizli onizlemedir."""
+    _ortak, _renk = _renk_modulleri()
     film = str(_ortak.film_yolu(a.film))
-    cfg_p = os.path.join(film, "07_renk", "grade.json")
-    if not os.path.exists(cfg_p):
-        sys.exit("07_renk/grade.json yok. Ornek: {\"default\": {\"lut\": \"07_renk/luts/main.cube\", \"strength\": 0.8}, "
-                 "\"scenes\": {\"1\": {\"lut\": \"07_renk/luts/night.cube\"}}, \"shots\": {\"sc03_sh02\": {\"extra\": \"eq=brightness=0.03\"}}}")
-    cfg = json.load(open(cfg_p))
+    try:
+        cfg, _ = _renk.oku(film)
+    except _renk.RenkHatasi as e:
+        sys.exit(str(e))
+    if cfg is None:
+        sys.exit("07_renk/grade.json yok. Renk ekranindan LUT secin ya da: sinema.py renk baslangic <film> --yaz")
     sl = _ortak.json_oku(os.path.join(film, "03_previz", "shotlist.json"), {"shots": []})
     log = _ortak.take_log(film)
     os.makedirs(os.path.join(film, "07_renk", "graded"), exist_ok=True)
@@ -127,25 +138,44 @@ def cmd_grade(a):
         out = os.path.join(film, "07_renk", "graded", f"{take}.mov")
         if os.path.exists(out) and not a.force:
             continue
-        c = dict(cfg.get("default", {})); c.update(cfg.get("scenes", {}).get(str(s.get("scene", "")), {})); c.update(cfg.get("shots", {}).get(s["id"], {}))
+        c = _renk.coz(cfg, s["id"], s.get("scene", ""))
         if not c.get("lut"):
             continue
-        lut = c["lut"] if os.path.isabs(c["lut"]) else os.path.join(film, c["lut"])
-        vf = lut_filter(os.path.abspath(lut), float(c.get("strength", 1.0)), c.get("extra", ""))
-        if a.dry_run:
-            done.append({"take": take, "lut": lut}); continue
+        if a.dry_run:   # dry-run diske yazmaz (guc gomulu LUT onbellegi de uretilmez)
+            done.append({"take": take, "lut": c["lut"], "strength": c["strength"]}); continue
+        try:
+            lut = str(_renk.karisik_lut(film, c["lut"], float(c["strength"])))
+        except _renk.RenkHatasi as e:
+            sys.exit(f"{s['id']}: {e}")
+        vf = lut_filter(os.path.abspath(lut), 1.0, c.get("extra", ""))
         ff(["ffmpeg", "-v", "error", "-y", "-i", src, "-filter_complex", f"[0:v]{vf},format=yuv420p[v]", "-map", "[v]", "-map", "0:a?",
             "-c:v", "libx264", "-crf", "12", "-preset", "slow", "-c:a", "pcm_s16le", out])
         done.append(os.path.basename(out))
     print(json.dumps({"graded": done, "dry_run": a.dry_run}, indent=1))
 
+def video_coz(film, ad):
+    """Take adi (04_cekim/takes/<ad>.mp4), film-goreli yol ya da mutlak yol -> var olan video yolu."""
+    adaylar = [ad] if os.path.isabs(ad) else [os.path.join(film, ad), os.path.join(film, "04_cekim", "takes", f"{ad}.mp4")]
+    for y in adaylar:
+        if os.path.isfile(y):
+            return y
+    sys.exit(f"Video bulunamadi: {ad}")
+
 def cmd_scopes(a):
-    out = a.o or "scopes.png"
+    out, goster = a.o or "scopes.png", None
+    video = a.video
+    if a.film:
+        _ortak, _ = _renk_modulleri()
+        film = str(_ortak.film_yolu(a.film))
+        video = video_coz(film, a.video)
+        goster = f"07_renk/scopes/{os.path.splitext(os.path.basename(video))[0]}_{int(round(a.at * 1000))}ms.png"
+        out = os.path.join(film, goster)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
     fc = ("[0:v]scale=640:-2,format=yuv444p,split=4[a][b][c][d];[b]waveform=mode=column:display=overlay:intensity=0.2,scale=640:360[w];"
           "[c]vectorscope=mode=color3,scale=360:360,pad=640:360:(ow-iw)/2:0[vs];[d]histogram=display_mode=overlay,scale=640:360[h];"
           "[a]scale=640:360[f];[f][w]hstack[top];[vs][h]hstack[bot];[top][bot]vstack[o]")
-    ff(["ffmpeg", "-v", "error", "-y", "-ss", str(a.at), "-i", a.video, "-filter_complex", fc, "-map", "[o]", "-frames:v", "1", out])
-    print(json.dumps({"scopes": out, "layout": "top: frame | waveform ; bottom: vectorscope | histogram"}))
+    ff(["ffmpeg", "-v", "error", "-y", "-ss", str(a.at), "-i", video, "-filter_complex", fc, "-map", "[o]", "-frames:v", "1", out])
+    print(json.dumps({"scopes": goster or out, "layout": "top: frame | waveform ; bottom: vectorscope | histogram"}))
 
 def stats(path):
     r = ff(["ffmpeg", "-v", "error", "-i", path, "-vf", "fps=4,signalstats,metadata=print:file=-", "-f", "null", "-"])
@@ -160,20 +190,64 @@ def stats(path):
 def cmd_stats(a):
     print(json.dumps(stats(a.video)))
 
-def cmd_match(a):
-    r, t = stats(a.reference), stats(a.target)
+def match_filtresi(reference, target):
+    r, t = stats(reference), stats(target)
     rng_r, rng_t = max(1, r["YHIGH"] - r["YLOW"]), max(1, t["YHIGH"] - t["YLOW"])
     contrast = round(rng_r / rng_t, 3)
     bright = round((r["YAVG"] - t["YAVG"] * contrast + 128 * (contrast - 1)) / 255, 3)
     sat = round(r["SATAVG"] / max(1, t["SATAVG"]), 3)
     rr = round((r["VAVG"] - t["VAVG"]) / 255 * 2, 3)   # V (Cr) shift -> red midtones
     bb = round((r["UAVG"] - t["UAVG"]) / 255 * 2, 3)   # U (Cb) shift -> blue midtones
-    filt = f"eq=contrast={contrast}:brightness={bright}:saturation={sat},colorbalance=rm={rr}:bm={bb}"
-    print(json.dumps({"reference": r, "target": t, "suggested_filter": filt,
-                      "use": "put it as 'extra' for the target shot in color/grade.json, check with scopes, then fine-tune by eye"}))
+    _, _renk = _renk_modulleri()
+    sinir = _renk.EXTRA_SINIRLARI
+    ham = {"contrast": contrast, "brightness": bright, "saturation": sat, "rm": rr, "bm": bb}
+    kirp = {k: min(max(v, sinir["eq" if k in sinir["eq"] else "colorbalance"][k][0]),
+                   sinir["eq" if k in sinir["eq"] else "colorbalance"][k][1]) for k, v in ham.items()}
+    kirpilan = sorted(k for k in ham if kirp[k] != ham[k])
+    filt = (f"eq=contrast={kirp['contrast']:g}:brightness={kirp['brightness']:g}:saturation={kirp['saturation']:g},"
+            f"colorbalance=rm={kirp['rm']:g}:bm={kirp['bm']:g}")
+    return r, t, filt, kirpilan
+
+def cmd_match(a):
+    if not a.film:
+        if not a.target:
+            sys.exit("match: hedef video ya da --film F --plan ID gerekli.")
+        r, t, filt, kirpilan = match_filtresi(a.reference, a.target)
+        print(json.dumps({"reference": r, "target": t, "suggested_filter": filt, "kirpilan": kirpilan,
+                          "use": "07_renk/grade.json shots.<id>.extra; ya da --film F --plan ID --yaz"}))
+        return
+    _ortak, _renk = _renk_modulleri()
+    film = str(_ortak.film_yolu(a.film))
+    ref = video_coz(film, a.reference)
+    if a.target:
+        hedef = video_coz(film, a.target)
+    else:
+        take = _ortak.secili_take(_ortak.take_log(film), a.plan) if a.plan else None
+        if not take:
+            sys.exit(f"match: {a.plan or '--plan'} icin SECILDI take yok; hedef video verin.")
+        hedef = video_coz(film, take)
+    r, t, filt, kirpilan = match_filtresi(ref, hedef)
+    uyari = [f"Sinir disi deger kirpildi: {', '.join(kirpilan)} (gozle kontrol edin)."] if kirpilan else []
+    sonuc = {"reference": r, "target": t, "suggested_filter": filt, "kirpilan": kirpilan, "yazildi": False, "uyarilar": uyari}
+    if a.yaz:
+        if not a.plan:
+            sys.exit("match --yaz icin --plan ID gerekli.")
+        def fn(g):
+            shots = dict(g.get("shots") or {})
+            shots[a.plan] = {**(shots.get(a.plan) or {}), "extra": filt}
+            g["shots"] = shots
+        try:
+            _renk.oku(film)
+            _, uyarilar = _renk.guncelle(film, fn)
+        except _renk.RenkHatasi as e:
+            sys.exit(f"Onerilen filtre yazilamadi: {e}")
+        sonuc.update(yazildi=True, uyarilar=uyari + uyarilar)
+    print(json.dumps(sonuc, ensure_ascii=False))
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _renk_komut
+    ap = argparse.ArgumentParser(description=__doc__ + "\n" + (_renk_komut.__doc__ or ""), formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("make"); p.add_argument("-o", required=True); p.add_argument("--preset", default="neutral", choices=list(PRESETS))
     p.add_argument("--size", type=int, default=33)
@@ -184,10 +258,15 @@ def main():
     p = sp.add_parser("apply"); p.add_argument("input"); p.add_argument("lut"); p.add_argument("-o", required=True); p.add_argument("--strength", type=float, default=1.0)
     p = sp.add_parser("grade"); p.add_argument("film"); p.add_argument("--katman", choices=["taslak", "kilit", "4k"]); p.add_argument("--force", action="store_true"); p.add_argument("--dry-run", action="store_true")
     p = sp.add_parser("scopes"); p.add_argument("video"); p.add_argument("--at", type=float, default=1.0); p.add_argument("-o")
+    p.add_argument("--film", help="video take adi/film-goreli; cikti 07_renk/scopes/<ad>_<ms>ms.png")
     p = sp.add_parser("stats"); p.add_argument("video")
-    p = sp.add_parser("match"); p.add_argument("reference"); p.add_argument("target")
+    p = sp.add_parser("match"); p.add_argument("reference"); p.add_argument("target", nargs="?")
+    p.add_argument("--film"); p.add_argument("--plan", help="hedef plan (SECILDI take); --yaz ile shots.<plan>.extra yazilir")
+    p.add_argument("--yaz", action="store_true")
+    islevler = {"make": cmd_make, "apply": cmd_apply, "grade": cmd_grade, "scopes": cmd_scopes, "stats": cmd_stats, "match": cmd_match}
+    islevler.update(_renk_komut.ekle(sp))
     a = ap.parse_args()
-    {"make": cmd_make, "apply": cmd_apply, "grade": cmd_grade, "scopes": cmd_scopes, "stats": cmd_stats, "match": cmd_match}[a.cmd](a)
+    islevler[a.cmd](a)
 
 if __name__ == "__main__":
     main()
