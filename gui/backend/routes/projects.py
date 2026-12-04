@@ -61,6 +61,7 @@ class BriefUpdateRequest(BaseModel):
     brief_md: str
     territory: list[str] = Field(default_factory=lambda: ["TR"])
     h3_lisans_kabul: bool = False
+    remotion_lisans_kabul: bool | None = None   # yalniz yonetmen isaretler; None: kayitli deger korunur
 
 
 class CardReferenceUpdate(BaseModel):
@@ -174,7 +175,7 @@ async def post_brief_suggest(slug: str) -> dict[str, Any]:
 
 @router.put("/projects/{slug}/brief")
 async def put_brief(slug: str, body: BriefUpdateRequest) -> dict[str, Any]:
-    res = save_brief(slug, body.brief_md, body.territory, body.h3_lisans_kabul)
+    res = save_brief(slug, body.brief_md, body.territory, body.h3_lisans_kabul, body.remotion_lisans_kabul)
     await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
     return {**res, "brief": read_brief(slug), "state": read_project_state(slug)}
 

@@ -63,6 +63,7 @@ def save_brief(
     brief_md: str,
     territory: list[str],
     h3_lisans_kabul: bool,
+    remotion_lisans_kabul: bool | None = None,
 ) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     clean_ter = _normalize_territory(territory)
@@ -85,10 +86,13 @@ def save_brief(
     atomic_write_text(brief_path, bolge_satirini_doldur(brief_md, clean_ter))
     sl["territory"] = clean_ter
     sl["h3_lisans_kabul"] = bool(h3_lisans_kabul)
+    if remotion_lisans_kabul is not None:      # gonderilmezse (eski istemci, otomatik doldurma) yonetmenin beyani korunur
+        sl["remotion_lisans_kabul"] = bool(remotion_lisans_kabul)
     atomic_write_json(sl_path, sl)
     # Tur=Sosyal medya: en-boy, Platform satiri ve sure otomatik (kare/take varsa dokunmaz, nedeni doner; kilitler yukarida birakildi)
     sosyal = _brief_temel.sosyal_uygula(film_dir)
     return {"ok": True, "territory": clean_ter, "h3_lisans_kabul": bool(h3_lisans_kabul),
+            "remotion_lisans_kabul": sl.get("remotion_lisans_kabul") is True,
             **({"sosyal_uygulama": sosyal} if sosyal is not None else {})}
 
 
