@@ -1,6 +1,9 @@
 // Col tozu: kum tepeli zemin (init'te tohumlu gurultuyle), sicak pus, yataya akan toz.
 import { ayarCoz, gokKur, sisKur, isikla, topla, arkaPlanIsaretle } from './ortak.js';
-import { kur as alan } from './parcacik_alani.js';
+import { kur as alan, katmanliKur } from './parcacik_alani.js';
+import { anahtarYonu } from '../isik/isik.js';
+
+const GUNES_DERECE = [40, 55];
 
 export const VARSAYILAN = { yogunluk: 0.5, ruzgar: [2.0, 0.1, 0.3] };
 
@@ -30,9 +33,10 @@ export function kur(ctx, hamAyar) {
   const m = a.merkez;
   const pus = isikla(THREE, 0xd8b98f, a.isik_rengi);
   scene.background = pus.clone();
-  sisKur(ctx, pus, 0.012 + 0.04 * a.yogunluk);
-  const gok = { nesne: gokKur(ctx, { ust: 0xbfc6c8, ufuk: 0xe0c49c, alt: 0xc9a273, isikRengi: a.isik_rengi }) };
-  const toz = alan(ctx, 'col_toz', {
+  sisKur(ctx, pus, 0.012 + 0.04 * a.yogunluk, { taban: m[1], dusus: 0.1 });
+  const gok = { nesne: gokKur(ctx, { ust: 0x9fb0bf, ufuk: 0xe0c49c, alt: 0xc9a273, isikRengi: a.isik_rengi,
+    gunes: { yon: anahtarYonu(GUNES_DERECE), guc: 1.4, renk: 0xfff0d8 } }) };
+  const toz = katmanliKur(ctx, 'col_toz', {
     sayi: Math.round(1500 + 5000 * a.yogunluk), kutu: [30, 4, 30], merkez: [m[0], m[1] + 1.5, m[2] - 4],
     ruzgar: a.ruzgar.map((v) => v * 1.6), dusus: 0.05, hizSapma: 0.4, gurultuGenlik: 0.5, gurultuFrekans: 0.6,
   }, { boyut: 0.025, boyutSapma: 0.6, renk: isikla(THREE, 0xe8cfa6, a.isik_rengi), opaklik: 0.7 });
@@ -41,7 +45,7 @@ export function kur(ctx, hamAyar) {
     ruzgar: a.ruzgar.map((v) => v * 1.2), dusus: 0, hizSapma: 0.3, gurultuGenlik: 1, gurultuFrekans: 0.1,
   }, { boyut: 8, boyutSapma: 0.4, renk: pus, opaklik: 0.12 * a.yogunluk + 0.04, yumusaklik: 1, sis: false });
   const sonuc = topla(ctx, 'col_tozu', [gok, kumTepeleri(ctx, m, a.isik_rengi), toz, perde], {
-    isik_onerisi: { isik_rengi: '#fff0d8', carpan: 1.2, anahtar_derece: [40, 55] },
+    isik_onerisi: { isik_rengi: '#fff0d8', carpan: 1.2, anahtar_derece: GUNES_DERECE, sicaklik_k: 5000 },
   });
   scene.add(sonuc.nesne);
   return sonuc;

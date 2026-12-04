@@ -137,3 +137,11 @@ test('bake verisi data URL olarak bayt bayt geri cozulur', async () => {
   assert.deepEqual(new Uint8Array(g2), buyuk);
   assert.throws(() => bakeVeriUrl([1, 2]), /ArrayBuffer ya da tipli dizi/);
 });
+
+test('ssaaOlcegi: 2x super ornekleme, en buyuk doku sinirinda 1x', async () => {
+  const { ssaaOlcegi, MAKS_DOKU } = await import('../host/cfg.js');
+  assert.equal(ssaaOlcegi(640, 360), 2);
+  assert.equal(ssaaOlcegi(3840, 2160), 2);
+  assert.equal(ssaaOlcegi(MAKS_DOKU / 2 + 1, 100), 1);
+  assert.equal(ssaaOlcegi(100, MAKS_DOKU), 1);
+});

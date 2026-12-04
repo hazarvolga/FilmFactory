@@ -1,7 +1,8 @@
 // Sualti: mesafeyle sogurma (yesil-mavi ustel sis), kumda t ile kayan prosedurel kostik deseni, yukselen kabarcik
 // ve asili parcaciklar. Kostik desen hucre gurultusundendir, zaman uniform'u t'ye bagli.
 import { ayarCoz, gokKur, sisKur, isikla, topla, zamanUniform, arkaPlanIsaretle } from './ortak.js';
-import { kur as alan } from './parcacik_alani.js';
+import { kur as alan, katmanliKur } from './parcacik_alani.js';
+import { huzmeKur } from './huzme.js';
 
 export const VARSAYILAN = { yogunluk: 0.5, ruzgar: [0.1, 0.3, 0] };
 
@@ -29,18 +30,20 @@ export function kur(ctx, hamAyar) {
   const m = a.merkez;
   const suRengi = isikla(THREE, 0x0f4f5c, a.isik_rengi);
   scene.background = suRengi.clone();
-  sisKur(ctx, suRengi, 0.06 + 0.1 * a.yogunluk);
+  sisKur(ctx, suRengi, 0.06 + 0.1 * a.yogunluk, { taban: m[1] + 8, dusus: -0.06 });
   const zaman = zamanUniform(ctx);
   const gok = { nesne: gokKur(ctx, { ust: 0x3aa3ad, ufuk: 0x0f4f5c, alt: 0x082f37, isikRengi: a.isik_rengi }) };
   const kabarcik = alan(ctx, 'sualti_kabarcik', {
     sayi: Math.round(120 + 300 * a.yogunluk), kutu: [10, 8, 10], merkez: [m[0], m[1] + 4, m[2] - 1],
     ruzgar: [a.ruzgar[0] * 0.3, 0, a.ruzgar[2] * 0.3], dusus: -0.9, hizSapma: 0.5, gurultuGenlik: 0.25, gurultuFrekans: 0.9,
   }, { boyut: 0.05, boyutSapma: 0.6, renk: new THREE.Color(1.4, 1.6, 1.6), opaklik: 0.55, yumusaklik: 0.35 });
-  const asili = alan(ctx, 'sualti_asili', {
-    sayi: Math.round(800 + 2000 * a.yogunluk), kutu: [24, 10, 24], merkez: [m[0], m[1] + 4, m[2] - 4],
+  const huzme = huzmeKur(ctx, { yon: [0.15, 1, 0.1], sayi: 10, alan: [20, 18], merkez: [m[0], m[1], m[2] + 1], boy: 16,
+    renk: 0xcff6f2, isik_rengi: a.isik_rengi, opaklik: 0.05 + 0.06 * a.yogunluk, zaman, taban: m[1] });
+  const asili = katmanliKur(ctx, 'sualti_asili', {
+    sayi: Math.round(1600 + 3500 * a.yogunluk), kutu: [20, 10, 14], merkez: [m[0], m[1] + 4, m[2] - 2],
     ruzgar: a.ruzgar.map((v) => v * 0.25), dusus: 0.02, hizSapma: 0.6, gurultuGenlik: 0.5, gurultuFrekans: 0.2,
   }, { boyut: 0.018, boyutSapma: 0.5, renk: new THREE.Color(0.8, 1.0, 0.95), opaklik: 0.6 });
-  const parcalar = [gok, kostikZemin(ctx, m, zaman, a.isik_rengi), kabarcik, asili,
+  const parcalar = [gok, kostikZemin(ctx, m, zaman, a.isik_rengi), huzme, kabarcik, asili,
     { guncelle: (t) => { zaman.value = t; } }];
   const sonuc = topla(ctx, 'sualti', parcalar, {
     isik_onerisi: { isik_rengi: '#bfeff0', carpan: 0.7, ortam_guc: 0.4, anahtar_derece: [10, 75] },

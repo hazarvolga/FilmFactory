@@ -3,7 +3,7 @@
 // yoluyla okunur, kanvastan drawImage kopyasi yasak (bayat kare verir). Ton esleme host'ta NeutralToneMapping.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { cfgDogrula, tuzakKur, kareZamani, satirlariCevir, bakeKipiMi, bakeVeriUrl } from './cfg.js';
+import { cfgDogrula, tuzakKur, kareZamani, satirlariCevir, bakeKipiMi, bakeVeriUrl, ssaaOlcegi } from './cfg.js';
 import { ctxKur } from '../cekirdek/ctx.js';
 import { yerelOku, varlikKur } from './varlik.js';
 import { zincirKur } from '../post/post.js';
@@ -11,8 +11,6 @@ import { parcaKur, kameraYoluKur } from './parcalar.js';
 import { arkaPlaniGizle, bindirmeCikti, toplamaliAlfasiz } from './bindirme.js';
 import { korumaKur, korumaKokleri } from './koruma.js';
 import { kareKuyrugu } from './onizleme.js';
-
-const MAKS_DOKU = 8192;
 
 function hataMetni(arglar) {
   return arglar.map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : String(a))).join(' ');
@@ -37,8 +35,7 @@ function rendererKur(cfg) {
   // TSL parcalari klasik WebGLRenderer'da calismaz; "webgl" secenegi WebGL arka uclu WebGPURenderer'a esittir.
   const forceWebGL = cfg.renderer !== 'webgpu';
   const r = new THREE.WebGPURenderer({ antialias: false, alpha: true, forceWebGL });
-  const ssaa = Math.max(cfg.width, cfg.height) * 2 <= MAKS_DOKU ? 2 : 1;
-  r.setPixelRatio(ssaa);
+  r.setPixelRatio(ssaaOlcegi(cfg.width, cfg.height));
   r.setSize(cfg.width, cfg.height, false);
   r.toneMapping = THREE.NeutralToneMapping;
   r.toneMappingExposure = 1;
@@ -201,13 +198,34 @@ async function kur(cfg, durum) {
     type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, depthBuffer: false,
   });
   const quad = new THREE.QuadMesh(new THREE.NodeMaterial());
-  // Bindirmede on-carpilmis renk duz alfaya cevrilir; ton esleme duz renge uygulanir, alfa korunur.
-  const cikti = cfg.overlay ? bindirmeCikti(TSL, zincir.cikti()) : zincir.cikti();
-  quad.material.fragmentNode = TSL.renderOutput(cikti);
+  quad.material.fragmentNode = ciktiDugumu(cfg, zincir.cikti());
   const backend = renderer.backend?.isWebGPUBackend ? 'webgpu' : 'webgl2';
   const calisma = { renderer, scene, camera, zincir, sahne, rt, quad, kameraYolu, bilgi: `three r${THREE.REVISION} ${backend} (${cfg.renderer})` };
   await isit(cfg, calisma, durum);
   return calisma;
+}
+
+// Ton esleme: renderOutput(x) parametresiz cagrilinca RT'ye cizerken ton eslemesi ve renk uzayi BOS gelir (renderer
+// yalniz ekrana cizerken kendi toneMapping'ini kullanir); bu yuzden Neutral burada acikca verilir.
+// Kenar yumusatma (SSAA): sahne 2x cizilir. Ton esleme 2x dokuda yapilir, sonra 1x RT'ye 2x2 kutu ortalamasiyla
+// indirilir (piksel merkezi dort texel'in tam kosesine duser; dogrusal suzgec dordunu esit agirlikla ortalar).
+// HDR'de ortalama alinsaydi parlak kenarlar (kar, metal parlamasi) yine basamakli kalirdi. Bindirmede renk
+// alfayla on-carpilip ortalanir, sonra yeniden duz alfaya bolunur (kenarda koyu hale olusmaz).
+function ciktiDugumu(cfg, cikti) {
+  const { rtt, renderOutput, vec4, max, float, min } = TSL;
+  const tonla = (c) => renderOutput(c, THREE.NeutralToneMapping, THREE.LinearSRGBColorSpace);
+  // Bindirme: sahne gecisi on-carpilmis dogrusal renk verir. Ton esleme on-carpilmis renge (siyah fon uzerindeki
+  // gorunume) uygulanir, alfa bindirme kuralindan (bindirmeCikti) gelir; ortalamadan sonra duz alfaya bolunur.
+  // Duz renge ton esleme uygulamak dusuk alfali piksellerde Neutral'in karanlik ucu yuzunden koyu hale yapiyordu.
+  const kaynak = cfg.overlay
+    ? vec4(tonla(vec4(cikti.rgb, 1)).rgb, bindirmeCikti(TSL, cikti).a)
+    : tonla(cikti);
+  const ort = rtt(kaynak, null, null, { type: THREE.HalfFloatType });
+  ort.renderTarget.texture.minFilter = THREE.LinearFilter;
+  ort.renderTarget.texture.magFilter = THREE.LinearFilter;
+  const ornek = ort.sample(TSL.screenUV);
+  // sRGB kodlamasini RT'nin kendisi (SRGB8_ALPHA8) yazarken yapar; burada yalniz dogrusal deger dondurulur.
+  return cfg.overlay ? vec4(min(ornek.rgb.div(max(ornek.a, float(1e-4))), 1), ornek.a) : ornek;
 }
 
 // Ilk karelerden once butun boru hatlarini derler; derlenmemis nesne kareye eksik girmesin.

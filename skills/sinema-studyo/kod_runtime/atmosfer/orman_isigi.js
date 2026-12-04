@@ -1,6 +1,12 @@
-// Orman isigi: govde siluetleri, yukaridan egik isik huzmeleri (toplamali hacim konileri), havada asili toz.
+// Orman isigi: govde siluetleri, arkadan ve yukaridan gelen gunes (kameraya dogru egilen huzmeler), gokte gunes
+// parlamasi, yukseklik sisi ve uc derinlik katmanli asili toz.
 import { ayarCoz, gokKur, sisKur, isikla, topla, zeminKur, zamanUniform } from './ortak.js';
-import { kur as alan } from './parcacik_alani.js';
+import { katmanliKur } from './parcacik_alani.js';
+import { huzmeKur } from './huzme.js';
+import { anahtarYonu } from '../isik/isik.js';
+
+// Gunes oznenin arkasinda ve yuksekte: huzmeler kameraya dogru iner, ozne kenar isigi alir (referans 02).
+const GUNES_DERECE = [-150, 52];
 
 export const VARSAYILAN = { yogunluk: 0.5, ruzgar: [0.1, 0.02, 0] };
 
@@ -28,48 +34,28 @@ function govdeler(ctx, m) {
   return { nesne: mesh };
 }
 
-function huzmeler(ctx, m, a, zaman) {
-  const { THREE, TSL } = ctx;
-  const { uv, smoothstep, float, color, normalView, abs, sin, pow } = TSL;
-  const grup = new THREE.Group();
-  const r = ctx.prng('atmosfer:orman:huzme');
-  for (let i = 0; i < 7; i++) {
-    const geo = new THREE.CylinderGeometry(0.25, 1.6 + r() * 1.2, 18, 24, 1, true);
-    geo.translate(0, -9, 0);
-    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    mat.blending = THREE.AdditiveBlending;
-    const kenar = pow(abs(normalView.z), 1.5);
-    const boy = smoothstep(0.0, 0.35, uv().y).mul(smoothstep(1.0, 0.75, uv().y));
-    const titre = sin(zaman.mul(0.6).add(i * 1.7)).mul(0.15).add(0.85);
-    mat.colorNode = color(isikla(THREE, 0xfff1d0, a.isik_rengi));
-    mat.opacityNode = float(0.05 + 0.07 * a.yogunluk).mul(kenar).mul(boy).mul(titre);
-    mat.fog = false;
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(m[0] - 8 + i * 2.6 + r(), m[1] + 15, m[2] - 4 - r() * 18);
-    mesh.rotation.set(0.05, 0, 0.38 + (r() - 0.5) * 0.08);
-    grup.add(mesh);
-  }
-  return { nesne: grup };
-}
-
 export function kur(ctx, hamAyar) {
   const a = ayarCoz(hamAyar, VARSAYILAN);
   const { THREE, scene } = ctx;
   const m = a.merkez;
   const sisRengi = isikla(THREE, 0x6f7a5c, a.isik_rengi);
   scene.background = sisRengi.clone();
-  sisKur(ctx, sisRengi, 0.025 + 0.03 * a.yogunluk);
+  sisKur(ctx, sisRengi, 0.025 + 0.03 * a.yogunluk, { taban: m[1], dusus: 0.06 });
   const zaman = zamanUniform(ctx);
-  const gok = { nesne: gokKur(ctx, { ust: 0x8d9a78, ufuk: 0x76825f, alt: 0x3b3a2c, isikRengi: a.isik_rengi }) };
+  const gunesYon = anahtarYonu(GUNES_DERECE);
+  const gok = { nesne: gokKur(ctx, { ust: 0x8d9a78, ufuk: 0x76825f, alt: 0x3b3a2c, isikRengi: a.isik_rengi,
+    gunes: { yon: gunesYon, guc: 1.6, renk: 0xfff0d0 } }) };
+  const huzme = huzmeKur(ctx, { yon: gunesYon, sayi: 14, alan: [22, 22], merkez: [m[0], m[1], m[2] + 2], boy: 26,
+    isik_rengi: a.isik_rengi, opaklik: 0.16 + 0.16 * a.yogunluk, zaman, taban: m[1] });
   const zemin = { nesne: zeminKur(ctx, { renk: 0x4a4430, boyut: 120, y: m[1] }) };
-  const toz = alan(ctx, 'orman_toz', {
-    sayi: Math.round(400 + 900 * a.yogunluk), kutu: [16, 7, 16], merkez: [m[0], m[1] + 3, m[2] - 4],
+  const toz = katmanliKur(ctx, 'orman_toz', {
+    sayi: Math.round(900 + 2000 * a.yogunluk), kutu: [16, 7, 12], merkez: [m[0], m[1] + 3, m[2] - 2],
     ruzgar: a.ruzgar, dusus: 0.03, hizSapma: 0.6, gurultuGenlik: 0.4, gurultuFrekans: 0.15,
   }, { boyut: 0.02, boyutSapma: 0.5, renk: new THREE.Color(2.2, 2.0, 1.6), opaklik: 0.8, toplamali: true });
-  const parcalar = [gok, zemin, govdeler(ctx, m), huzmeler(ctx, m, a, zaman), toz,
+  const parcalar = [gok, zemin, govdeler(ctx, m), huzme, toz,
     { guncelle: (t) => { zaman.value = t; } }];
   const sonuc = topla(ctx, 'orman_isigi', parcalar, {
-    isik_onerisi: { isik_rengi: '#fff0d2', carpan: 0.9, ortam_guc: 0.5, anahtar_derece: [-25, 62] },
+    isik_onerisi: { isik_rengi: '#fff0d2', carpan: 1.0, ortam_guc: 0.5, anahtar_derece: GUNES_DERECE, sicaklik_k: 5200 },
   });
   scene.add(sonuc.nesne);
   return sonuc;
