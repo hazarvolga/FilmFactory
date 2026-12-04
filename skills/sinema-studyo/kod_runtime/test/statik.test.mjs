@@ -35,6 +35,19 @@ test('Date.now ve performance.now', () => {
   ihlalVar('performance_now.mjs', 'performance_now');
 });
 
+test('golgeleme: yerelde ayni adla tanim global kullanimi aklamaz', () => {
+  ihlalVar('golge_settimeout.mjs', 'zamanlayici');
+  ihlalVar('golge_fetch.mjs', 'ag_erisimi');
+  ihlalVar('golge_localstorage.mjs', 'dom_disi');
+  ihlalVar('golge_filmpass.mjs', 'look0');
+  const s = denetle(vaka('golge_fetch.mjs'), 'serbest');
+  assert.ok(s.ihlaller.some((i) => i.kural === 'ag_erisimi' && i.satir === 3), 'global fetch cagrisi (satir 3) ihlal olmali');
+});
+
+test('golgeleme: yasak adla yerel tanim tek basina ihlal', () => {
+  ihlalVar('golge_yalniz_tanim.mjs', 'ag_erisimi');
+});
+
 test('ag erisimi', () => {
   ihlalVar('ag_erisimi.mjs', 'ag_erisimi');
   ihlalVar('ag_erisimi_ws.mjs', 'ag_erisimi');

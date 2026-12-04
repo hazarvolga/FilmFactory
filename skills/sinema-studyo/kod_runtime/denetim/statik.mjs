@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Sahne modulu statik denetleyicisi (S7). stdin: modul kaynagi; argv: --mod serbest|set.
 // stdout: {"ok":bool,"ihlaller":[{"kural","satir","sutun","mesaj"}]}; cikis 0 = ok, 1 = ihlal, 2 = ayristirma hatasi.
-// Kapsam kaba ama guvenli yondedir: ad golgelemesi modul genelinde izlenir (yerelde tanimli ad serbest sayilmaz).
+// Yasak global adlar (ag, zamanlayici, eval, sayfa disi, look0 kimlikleri) kapsama bakilmadan her referansta ihlaldir:
+// ayni adla yerel tanim (parametre, degisken, fonksiyon) hem kendisi ihlaldir hem de baska yerdeki global kullanimi
+// aklamaz. Ad golgelemesi yalniz TSL dugum adlari (film, hue...) icin dikkate alinir; onlar yerelde sik kullanilir.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -173,7 +175,7 @@ function denetleAst(ast, ihlaller) {
       case 'ImportExpression':
         ihlaller.push(ihlalYap('dis_import', n, 'dinamik import()'));
         break;
-      case 'Identifier': identifierDenetle(n, ebeveyn, serbest, ihlaller); break;
+      case 'Identifier': identifierDenetle(n, ebeveyn, ihlaller); break;
       case 'MemberExpression': uyeDenetle(n, kokCoz, tslMi, ihlaller); break;
       case 'CallExpression': cagriDenetle(n, serbest, ihlaller); break;
       case 'AssignmentExpression':
@@ -188,8 +190,8 @@ function denetleAst(ast, ihlaller) {
   });
 }
 
-function identifierDenetle(n, ebeveyn, serbest, ihlaller) {
-  if (!referansMi(n, ebeveyn) || !serbest(n.name)) return;
+function identifierDenetle(n, ebeveyn, ihlaller) {
+  if (!referansMi(n, ebeveyn)) return;
   const ad = n.name;
   if (K.ag_erisimi.includes(ad)) ihlaller.push(ihlalYap('ag_erisimi', n, ad));
   if (K.zamanlayici.includes(ad)) ihlaller.push(ihlalYap('zamanlayici', n, ad));
@@ -238,9 +240,9 @@ function cagriDenetle(n, serbest, ihlaller) {
   if (c.type === 'Identifier' && serbest(c.name)) {
     if (K.look0_tsl.includes(c.name)) ihlaller.push(ihlalYap('look0', n, c.name));
     if (K.look0_post_disi.includes(c.name)) ihlaller.push(postIhlal(n, c.name));
-    if ((c.name === 'setTimeout' || c.name === 'setInterval') && n.arguments[0]?.type === 'Literal') {
-      ihlaller.push(ihlalYap('eval', n, 'metinli zamanlayici'));
-    }
+  }
+  if (c.type === 'Identifier' && (c.name === 'setTimeout' || c.name === 'setInterval') && n.arguments[0]?.type === 'Literal') {
+    ihlaller.push(ihlalYap('eval', n, 'metinli zamanlayici'));
   }
   if (c.type === 'MemberExpression') {
     const prop = !c.computed ? c.property.name : (c.property.type === 'Literal' ? String(c.property.value) : null);
