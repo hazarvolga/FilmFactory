@@ -405,7 +405,10 @@ def update_shot_meta(
 
     for alan, deger in (kamera or {}).items():   # olcek / aci / kamera hareketi (Ingilizce istem alanlari)
         if alan in ("size", "angle", "move"):
-            target[alan] = " ".join(str(deger).split())
+            temiz = " ".join(str(deger).split())
+            if temiz != target.get(alan, ""):
+                target["kamera_kaynak"] = "yonetmen"   # pilot taslagi yonetmen karariyla degisti
+            target[alan] = temiz
 
     if gecis is not None:     # onceki plana gecis: "kesme" | "dissolve" | "otomatik" (alan kalkar, pilot kare eslestirir)
         if gecis not in ("kesme", "dissolve", "otomatik"):

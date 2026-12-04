@@ -198,6 +198,7 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "size": shot.get("size", ""),
             "angle": shot.get("angle", ""),
             "move": shot.get("move", ""),
+            "kamera_kaynak": shot.get("kamera_kaynak", ""),
             "gecis": shot.get("gecis", ""),
             "duration_s": shot.get("duration_s", 2.33),
             "purpose": shot.get("purpose", ""),

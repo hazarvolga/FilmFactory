@@ -85,6 +85,9 @@ COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/{full_path}
 
 # Ön yüzde çağıranı olmayan arka uç rotaları ("METOT /yol" -> gerekçe).
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "GET /api/kamera/katalog": (
+        "Plan ölçeği, açı ve hareket seçenekleri. Çağıranı codex-gui-spa Storyboard plan ayrıntısı; eski gui/frontend'e "
+        "bağlanmadı."),
     "GET /api/projects/{slug}/story/sequences": (
         "Uzun metraj sekans listesi (P4). Çağıranları MCP `hikaye_sekans_paketi` ve codex-gui-spa; eski gui/frontend'e "
         "bağlanmadı."),

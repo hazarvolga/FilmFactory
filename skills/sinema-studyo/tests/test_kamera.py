@@ -128,3 +128,24 @@ def test_komut_bilinmeyen_kategoride_cikis_2():
     with pytest.raises(SystemExit) as e:
         kamera.main(["liste", "--kategori", "uydurma"])
     assert e.value.code == 2
+
+
+# ---- olcek / aci listeleri ve GUI ozeti ----
+def test_olcek_ve_aci_listeleri_sabit_sirada_ingilizce_ve_turkce():
+    assert len(_kamera.OLCEKLER) == 9 and len(_kamera.ACILAR) == 11
+    assert _kamera.OLCEKLER[0]["en"] == "Extreme wide shot" and _kamera.OLCEKLER[0]["tr"] == "Çok geniş plan"
+    assert _kamera.OLCEKLER[-1]["en"] == "Insert detail shot" and _kamera.OLCEKLER[-1]["tr"] == "Detay planı"
+    assert _kamera.ACILAR[0]["en"] == "Eye level" and _kamera.ACILAR[-1]["tr"] == "Profil"
+    for oge in (*_kamera.OLCEKLER, *_kamera.ACILAR):
+        assert set(oge) == {"en", "tr", "ne_zaman"} and all(str(v).strip() for v in oge.values())
+        assert "—" not in oge["tr"] + oge["ne_zaman"]
+
+
+def test_katalog_ozeti_gui_icin_kisa_alanlari_doner():
+    ozet = _kamera.katalog_ozeti()
+    assert set(ozet) == {"olcekler", "acilar", "hareketler", "kategoriler"}
+    assert len(ozet["olcekler"]) == 9 and len(ozet["acilar"]) == 11 and len(ozet["hareketler"]) == 92
+    assert set(ozet["hareketler"][0]) == {"id", "ad_tr", "ad_en", "kategori", "ne_zaman", "h3_uyum"}
+    assert ozet["kategoriler"] == _kamera.kategoriler()
+    ozet["olcekler"][0]["tr"] = "bozuldu"
+    assert _kamera.katalog_ozeti()["olcekler"][0]["tr"] == "Çok geniş plan"
