@@ -81,7 +81,7 @@ DINAMIK_ACILIMLAR: dict[tuple[str, str], tuple[str, ...]] = {
 }
 
 # Arka uçta son parametresi `:path` (çok segmentli) olan rotalar; openapi `:path` bilgisini düşürür.
-COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/{full_path}"})
+COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/api/kod-varlik/{token}/{yol}", "/{full_path}"})
 
 # Ön yüzde çağıranı olmayan arka uç rotaları ("METOT /yol" -> gerekçe).
 RENK_SPA = (
@@ -106,6 +106,10 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "GET /api/projects/{slug}/kod/denetim/{shot_id}": KOD_URET_SPA,
     "POST /api/projects/{slug}/kod/sahne-uret": KOD_URET_SPA,
     "POST /api/projects/{slug}/kod/sablona-don": KOD_URET_SPA,
+    "GET /api/projects/{slug}/shots/{shot_id}/kod-onizleme-belge": KOD_URET_SPA,
+    "GET /api/kod-varlik/{token}/{yol}": (
+        "Token'lı önizleme varlık yolu. Çağıranı sandbox iframe içindeki host belgesi (importmap ve modül "
+        "importları); ön yüz kodu doğrudan çağırmaz."),
     "GET /api/projects/{slug}/cast/characters/{ad}/sheets": KARAKTER_SAYFA_SPA,
     "POST /api/projects/{slug}/cast/characters/{ad}/sheet": KARAKTER_SAYFA_SPA,
     "POST /api/projects/{slug}/cast/characters/{ad}/sheet/panel": KARAKTER_SAYFA_SPA,

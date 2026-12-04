@@ -12,10 +12,14 @@ import re
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from .. import kod_sablon  # noqa: F401  (skill scripts klasörünü sys.path'e ekler)
+from .. import (
+    kod_onizleme,
+    kod_sablon,  # noqa: F401  (skill scripts klasörünü sys.path'e ekler)
+)
 from ..guards import (
     check_ram_preflight,
     dry_run_store,
@@ -35,6 +39,14 @@ CLI_ZAMAN_ASIMI_SN = 60.0
 STILLER = Literal["manga", "hologram"]
 DUZELTME_MAKS = 500
 KONTROL_KARAKTERI_RE = re.compile(r"[\x00-\x1f\x7f]")
+SPA_KOKU_RE = re.compile(r"^http://(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?$")
+VARLIK_ONEKLERI = Literal["/api/studio/kod-varlik/", "/api/kod-varlik/"]
+VARLIK_BASLIKLARI = {
+    "Access-Control-Allow-Origin": "*",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+}
 TOKENSIZ = "Önce ön kontrol yapın (dry_run) ve dönen onay belirteciyle yeniden isteyin."
 
 
@@ -266,3 +278,59 @@ async def post_sablona_don(slug: str, body: SablonaDonRequest) -> dict[str, Any]
     """Serbest sahneyi arşive taşır (silmez) ve planı şablon moduna döndürür. Geri alınabilir; belirteç istemez."""
     validate_slug(slug)
     return await kod_calistir(["sablona-don", film_arg(slug), "--plan", plan_dogrula(body.plan), "--json"])
+
+
+@router.get("/projects/{slug}/shots/{shot_id}/kod-onizleme-belge")
+def get_kod_onizleme_belge(
+    slug: str,
+    shot_id: str,
+    kok: str = Query(..., description="SPA kökeni, ör. http://127.0.0.1:5182 (yalnız loopback http)"),
+    fps: int = Query(24, ge=12, le=60),
+    onek: VARLIK_ONEKLERI = "/api/studio/kod-varlik/",
+) -> dict[str, Any]:
+    """Sandbox iframe için srcdoc (hash'li CSP) ve 600 sn ömürlü varlık belirteci. Hiçbir dosya yazmaz.
+
+    Eski `shots/{id}/kod-onizleme` (HTMLResponse) değişmez; SPA bu ucu kullanır.
+    """
+    validate_slug(slug)
+    sid = plan_dogrula(shot_id)
+    if not SPA_KOKU_RE.fullmatch(kok):
+        raise HTTPException(status_code=422, detail="Önizleme kökü yalnız http://127.0.0.1 ya da http://localhost olabilir.")
+    film = get_project_dir(slug)
+    try:
+        sl, shot = kod_onizleme.shotlist_ve_plan(film, sid)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="shotlist.json bulunamadı") from exc
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"shotlist.json okunamadı: {type(exc).__name__}") from exc
+    if shot is None:
+        raise HTTPException(status_code=404, detail=f"Plan bulunamadı: {sid}")
+    try:
+        mod = kod_onizleme.onizleme_modu(film, shot)
+    except kod_onizleme.OnizlemeKatmaniYok as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    token = kod_onizleme.TOKENLER.ver(kod_onizleme.onizleme_kokleri(film, shot, mod))
+    asset_kok = f"{kok}{onek}{token}/"
+    try:
+        srcdoc = kod_onizleme.onizleme_belgesi(film, shot, sl, mod, asset_kok, fps)
+    except FileNotFoundError as exc:
+        kod_onizleme.TOKENLER.iptal(token)
+        raise HTTPException(status_code=503, detail=f"Kod çalışma zamanı eksik: {exc}") from exc
+    except ValueError as exc:
+        kod_onizleme.TOKENLER.iptal(token)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    w, h = kod_onizleme.onizleme_boyutu(sl)
+    return {
+        "srcdoc": srcdoc, "token": token, "ttl_sn": kod_onizleme.ONIZLEME_TTL_SN, "asset_kok": asset_kok,
+        "renderer": kod_onizleme.renderer_sec(shot), "mod": mod, "width": w, "height": h, "fps": fps,
+        "denetim": kod_onizleme.denetim_durumu(film, sid) if mod == "serbest" else None,
+    }
+
+
+@router.get("/kod-varlik/{token}/{yol:path}")
+def get_kod_varlik(token: str, yol: str) -> FileResponse:
+    """Token'lı yerel varlık: yalnız belirtecin beyaz liste köklerinin altı. Her ret 404 (ayrıntı sızdırmaz)."""
+    dosya = kod_onizleme.TOKENLER.coz(token, yol)
+    if dosya is None:
+        raise HTTPException(status_code=404, detail="Bulunamadı")
+    return FileResponse(dosya, media_type=kod_onizleme.icerik_turu(dosya), headers=VARLIK_BASLIKLARI)
