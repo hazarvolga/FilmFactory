@@ -59,6 +59,7 @@ import _asset_state  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _kaynak_komut  # noqa: E402
+import _karakter_sayfa_komut  # noqa: E402
 import _referans  # noqa: E402
 import _yapi  # noqa: E402
 import _tarif  # noqa: E402
@@ -2015,12 +2016,27 @@ def main():
     p.add_argument("--gorsel", help="3D modelin uretilecegi temiz 2D gorsel (varsayilan: continuity objects.<nesne>.ref)")
     p.add_argument("--adim", type=int, default=30, help="Hunyuan3D-2.1-mlx diffusion adimi (varsayilan 30)")
     p.add_argument("--cozunurluk", type=int, default=None, help="Octree cozunurlugu (varsayilan: config glb.cozunurluk veya 384)")
+    p = alt.add_parser("sayfa", help="karakter sayfasi: 4 tam boy + 6 detay paneli, birlesik PNG (10 gorsel cagrisi)")
+    p.add_argument("film"); p.add_argument("--ad", required=True)
+    p.add_argument("--yol", choices=("otomatik", "flux", "3b"), default="otomatik", help="otomatik: turntable hazirsa 3b")
+    p.add_argument("--seed", type=int, default=None, help="varsayilan: 42 + 10 x mevcut sayfa sayisi")
+    p.add_argument("--prop", default="", help="tasinan nesne (Ingilizce); yoksa tariften, o da yoksa kostum detayi")
+    p.add_argument("--negatif", default=""); p.add_argument("--flux", action="store_true")
+    p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("sayfa-panel", help="sayfanin tek panelini yeni surumde duzelt (kaynak sayfa degismez)")
+    p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--sayfa", required=True)
+    p.add_argument("--panel", required=True); p.add_argument("--talimat", required=True)
+    p.add_argument("--bolge", help="x,y,w,h: yalniz bu bolge (bolge disi birebir korunur)")
+    p.add_argument("--temel", choices=("panel", "on"), default="panel", help="duzenleme temeli: panelin kendisi ya da onden panel")
+    p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", action="store_true")
     alt.add_parser("motorlar")
     a = ap.parse_args()
     if getattr(a, "flux", False):
         global _flux_model
         import mlx_medya
         _flux_model = "<FLUX>" if a.dry_run else mlx_medya.flux_model_sec()
+    if getattr(a, "flux", False) and a.komut in ("karakter", "mekan", "nesne", "isik"):   # sayfa kendi tohumunu hesaplar
         folder = _ortak.film_yolu(a.film) / "01_bible" / "referans" / a.komut
         seeds = (re.search(r"__s(\d+)\.png$", p.name) for p in folder.glob(f"{a.ad}__*.png"))
         a.seed = max(a.seed - 1, max((int(m[1]) for m in seeds if m), default=-1)) + 1
@@ -2030,7 +2046,8 @@ def main():
         hata("--bolge x,y,w,h veya --maske gerekli")
     {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "isik": k_isik, "kare-al": k_kare_al, "foto-ekle": k_foto_ekle, "nesne-plan": k_nesne_plan, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
      "denetle": k_denetle, "glb": k_glb, "motorlar": k_motorlar,
-     "kaynak": _kaynak_komut.k_kaynak, "kaynak-sec": _kaynak_komut.k_kaynak_sec}[a.komut](a)
+     "kaynak": _kaynak_komut.k_kaynak, "kaynak-sec": _kaynak_komut.k_kaynak_sec,
+     "sayfa": _karakter_sayfa_komut.k_sayfa, "sayfa-panel": _karakter_sayfa_komut.k_sayfa_panel}[a.komut](a)
 
 
 if __name__ == "__main__":
