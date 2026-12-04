@@ -210,3 +210,26 @@ def test_hata_metinlerinde_uzun_tire_yok(katalog):
     _, hatalar = _kod_tarif.tarif_dogrula(ham, katalog)
     assert all("—" not in h and "--" not in h for h in hatalar)
     json.dumps(hatalar, ensure_ascii=False)
+
+
+def test_ruzgar_ve_yon_verilmezse_none_js_varsayilani_gecer(katalog):
+    tarif, hatalar = _kod_tarif.tarif_dogrula({"atmosfer": {"ad": "sis"}, "donusum": {"ad": "akan_malzeme"}}, katalog)
+    assert hatalar == []
+    assert tarif["atmosfer"]["ruzgar"] is None
+    assert tarif["donusum"]["yon"] is None
+
+
+def test_ruzgar_siniri_calisma_zamaniyla_ayni(katalog):
+    ham = copy.deepcopy(S4_ORNEK)
+    ham["atmosfer"]["ruzgar"] = [5.0, 0.0, -5.0]
+    assert _kod_tarif.tarif_dogrula(ham, katalog)[1] == []
+    ham["atmosfer"]["ruzgar"] = [5.5, 0.0, 0.0]
+    assert any("atmosfer.ruzgar" in h for h in _kod_tarif.tarif_dogrula(ham, katalog)[1])
+
+
+def test_donusum_yonu_katalogdaki_seceneklerle_denetlenir():
+    katalog = _kod_tarif.katalog_yukle(Path(__file__).resolve().parent.parent / "kod_runtime")
+    ham = {"ozne": {"tur": "prosedurel", "ad": "heykel"}, "donusum": {"ad": "patlama_toplanma", "yon": "asagi"}}
+    assert any("donusum.yon" in h for h in _kod_tarif.tarif_dogrula(ham, katalog)[1])
+    ham["donusum"]["yon"] = "iceri"
+    assert _kod_tarif.tarif_dogrula(ham, katalog)[1] == []

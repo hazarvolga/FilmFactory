@@ -38,8 +38,10 @@ test('S4 ornek tarifinin parca secimi', () => {
   assert.equal(parcaSecimi({ ...S4_ORNEK, ozne: { tur: 'glb', glb_id: 'kedi' } }).ozne, 'glb:kedi');
 });
 
-test('atmosfer ayari: dogrulayicinin sifir ruzgari atmosfer varsayilanina birakilir', () => {
-  assert.deepEqual(atmosferAyari({ yogunluk: 0.3, ruzgar: [0, 0, 0] }), { yogunluk: 0.3 });
+test('atmosfer ayari: ruzgar verilmemisse (null) atmosfer varsayilani, acik sifir ruzgar korunur', () => {
+  assert.deepEqual(atmosferAyari({ yogunluk: 0.3, ruzgar: null }), { yogunluk: 0.3 });
+  assert.deepEqual(atmosferAyari({ yogunluk: 0.3 }), { yogunluk: 0.3 });
+  assert.deepEqual(atmosferAyari({ yogunluk: 0.3, ruzgar: [0, 0, 0] }), { yogunluk: 0.3, ruzgar: [0, 0, 0] });
   assert.deepEqual(atmosferAyari({ yogunluk: 0.3, ruzgar: [1, 0, 0] }), { yogunluk: 0.3, ruzgar: [1, 0, 0] });
 });
 
@@ -57,6 +59,7 @@ test('donusum ayari: bitis bos ise sure, gecersiz yon efekt varsayilanina doner'
   assert.equal(donusumAyari({ ad: 'akan_malzeme', bitis_s: null }, 5).bitis_s, 5);
   assert.equal(donusumAyari({ ad: 'patlama_toplanma', yon: 'asagi' }, 4).yon, undefined);
   assert.equal(donusumAyari({ ad: 'patlama_toplanma', yon: 'iceri' }, 4).yon, 'iceri');
+  assert.equal(donusumAyari({ ad: 'akan_malzeme', yon: null }, 4).yon, undefined, 'null: efektin kendi yonu');
 });
 
 test('ozne yardimcilari saf', () => {

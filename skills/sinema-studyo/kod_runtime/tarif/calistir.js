@@ -8,18 +8,17 @@ import { KAYIT as DONUSUMLER } from '../donusum/index.js';
 
 const ANAHTAR_VARSAYILAN = [35, 40];
 const BLOOM = { esik: 0.95, guc: 0.35, yaricap: 0.4 };
-// Python tarif dogrulayicisi donusum.yon'u her efekt icin "asagi" ile doldurur; efektin gecerli yonleri disindaysa
-// efektin kendi varsayilani kullanilir.
+// Python tarif dogrulayicisi verilmeyen donusum.yon'u null birakir (katalogdaki secenekleri de denetler); null ya da
+// efektin gecerli yonleri disindaysa efektin kendi varsayilani kullanilir.
 const DONUSUM_YONLERI = { akan_malzeme: ['asagi', 'yukari', 'sol', 'sag'], parcaciga_dagilma: ['asagi', 'yukari', 'sol', 'sag'],
   patlama_toplanma: ['disari', 'iceri'], nokta_bulutu: ['asagi', 'yukari', 'sol', 'sag'] };
 
-const sifirMi = (v) => !Array.isArray(v) || v.every((x) => Number(x) === 0);
 const ayniMi = (a, b) => Array.isArray(a) && a.length === b.length && a.every((x, i) => Number(x) === b[i]);
 
-/** Atmosfer ayari: ruzgar [0,0,0] (dogrulayici varsayilani) ise atmosferin kendi ruzgari kalir. Saf. */
+/** Atmosfer ayari: ruzgar verilmemisse (null, dogrulayici varsayilani) atmosferin kendi ruzgari kalir. Saf. */
 export function atmosferAyari(t = {}) {
   const ayar = { yogunluk: t.yogunluk ?? 0.5 };
-  return sifirMi(t.ruzgar) ? ayar : { ...ayar, ruzgar: t.ruzgar };
+  return Array.isArray(t.ruzgar) ? { ...ayar, ruzgar: t.ruzgar } : ayar;
 }
 
 /** Isik tarifi + atmosfer onerisi -> isikKur girdisi. Saf. */

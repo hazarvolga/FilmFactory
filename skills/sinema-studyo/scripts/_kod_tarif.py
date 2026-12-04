@@ -31,9 +31,9 @@ _UST_ALANLAR = ("surum", "katman", "set_id", "sure_s", "seed", "atmosfer", "ozne
                 "stil", "zaman")
 _VARSAYILAN: dict[str, Any] = {
     "surum": TARIF_SURUM, "katman": "3b", "set_id": None, "sure_s": 4.0, "seed": 42,
-    "atmosfer": {"ad": "yok", "yogunluk": 0.5, "ruzgar": [0.0, 0.0, 0.0]},
+    "atmosfer": {"ad": "yok", "yogunluk": 0.5, "ruzgar": None},  # None: atmosferin kendi ruzgari (JS)
     "ozne": {"tur": "prosedurel", "ad": "heykel", "glb_id": None, "olcek": 1.0, "konum": [0.0, 0.0, 0.0]},
-    "donusum": {"ad": "yok", "baslangic_s": 0.0, "bitis_s": None, "malzeme": "altin", "yon": "asagi",
+    "donusum": {"ad": "yok", "baslangic_s": 0.0, "bitis_s": None, "malzeme": "altin", "yon": None,  # None: efektin kendi yonu (JS)
                 "parca_sayisi": 20000},
     "kamera": {"hareket": "sabit", "lens_mm": 50.0, "baslangic_mesafe": 6.0, "bitis_mesafe": 6.0,
                "yukselme_derece": 4.0, "dof": {"acik": False, "f_stop": 2.8, "odak_m": 4.5}, "rack_focus": None,
@@ -45,7 +45,7 @@ _VARSAYILAN: dict[str, Any] = {
 # alan -> (alt, ust, tam sayi mi)
 _SINIR: dict[str, tuple[float, float, bool]] = {
     "sure_s": (0.5, 60.0, False), "seed": (0, 2147483647, True),
-    "atmosfer.yogunluk": (0.0, 1.0, False), "atmosfer.ruzgar": (-50.0, 50.0, False),
+    "atmosfer.yogunluk": (0.0, 1.0, False), "atmosfer.ruzgar": (-5.0, 5.0, False),
     "ozne.olcek": (0.01, 100.0, False), "ozne.konum": (-1000.0, 1000.0, False),
     "donusum.baslangic_s": (0.0, 60.0, False), "donusum.bitis_s": (0.0, 60.0, False),
     "donusum.parca_sayisi": (100, 200000, True),
@@ -146,7 +146,7 @@ def _atmosfer(d: _Denetci, ham: Any, katalog: dict[str, Any]) -> dict[str, Any]:
     d.bilinmeyen("atmosfer", a, tuple(_VARSAYILAN["atmosfer"]))
     return {"ad": d.kimlik("atmosfer.ad", a["ad"], _kimlikler(katalog, "atmosfer")),
             "yogunluk": d.sayi("atmosfer.yogunluk", a["yogunluk"]),
-            "ruzgar": d.vektor("atmosfer.ruzgar", a["ruzgar"], 3)}
+            "ruzgar": None if a["ruzgar"] is None else d.vektor("atmosfer.ruzgar", a["ruzgar"], 3)}
 
 
 def _ozne(d: _Denetci, ham: Any, katalog: dict[str, Any]) -> dict[str, Any]:
@@ -163,6 +163,13 @@ def _ozne(d: _Denetci, ham: Any, katalog: dict[str, Any]) -> dict[str, Any]:
             "konum": d.vektor("ozne.konum", o["konum"], 3)}
 
 
+def _donusum_yonleri(katalog: dict[str, Any], ad: Any) -> list[str]:
+    """Katalogda efektin `yon` secenekleri (yoksa bos liste: yalniz kimlik deseni denetlenir)."""
+    girdi = (katalog.get("donusum") or {}).get(ad) if isinstance(ad, str) else None
+    yon = ((girdi or {}).get("parametreler") or {}).get("yon") or {}
+    return list(yon.get("secenekler") or [])
+
+
 def _donusum(d: _Denetci, ham: Any, katalog: dict[str, Any], sure: Any) -> dict[str, Any]:
     t = _birlestir(_VARSAYILAN["donusum"], d.sozluk("donusum", ham))
     d.bilinmeyen("donusum", t, tuple(_VARSAYILAN["donusum"]))
@@ -173,8 +180,13 @@ def _donusum(d: _Denetci, ham: Any, katalog: dict[str, Any], sure: Any) -> dict[
     if isinstance(bas, float) and isinstance(bit, float) and bas > bit:
         d.hatalar.append(f"donusum.baslangic_s ({bas:g}) bitis_s'den ({bit:g}) büyük olamaz.")
     for alan in ("malzeme", "yon"):
+        if alan == "yon" and t[alan] is None:
+            continue
         if not (isinstance(t[alan], str) and METIN_RE.match(t[alan])):
             d.hatalar.append(f"donusum.{alan} küçük harfli kısa bir kimlik olmalı (verilen {t[alan]!r}).")
+    yonler = _donusum_yonleri(katalog, t["ad"])
+    if t["yon"] is not None and yonler and t["yon"] not in yonler:
+        d.hatalar.append(f"donusum.yon bu efekt için geçersiz: {t['yon']!r}. Seçenekler: {', '.join(yonler)}.")
     return {"ad": d.kimlik("donusum.ad", t["ad"], _kimlikler(katalog, "donusum")), "baslangic_s": bas,
             "bitis_s": bit, "malzeme": t["malzeme"], "yon": t["yon"],
             "parca_sayisi": d.sayi("donusum.parca_sayisi", t["parca_sayisi"])}
