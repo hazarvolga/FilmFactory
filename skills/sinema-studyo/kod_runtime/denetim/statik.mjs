@@ -32,6 +32,11 @@ function ihlalYap(kural, node, ek = '') {
   return { kural, satir: loc.line, sutun: loc.column + 1, mesaj: ek ? `${MESAJ[kural] || kural}: ${ek}` : (MESAJ[kural] || kural) };
 }
 
+// Post zinciri disi kullanim (bloom/DOF/pass ctx.post disinda): kutuphane kipinde serbest, modulde look0.
+function postIhlal(node, ek) {
+  return { ...ihlalYap('look0', node, ek), _post: true };
+}
+
 function desenAdlari(desen, kume) {
   if (!desen) return;
   switch (desen.type) {
@@ -156,7 +161,8 @@ function denetleAst(ast, ihlaller) {
             const ad = s.imported?.name ?? s.imported?.value;
             if (UYE_ZAMANLAYICI.has(ad)) ihlaller.push(ihlalYap('zamanlayici', s, ad));
             if (K.zamanlayici_tsl.includes(ad)) ihlaller.push(ihlalYap('zamanlayici', s, `TSL ${ad}`));
-            if (K.look0_tsl.includes(ad) || K.look0_post_disi.includes(ad)) ihlaller.push(ihlalYap('look0', s, ad));
+            if (K.look0_tsl.includes(ad)) ihlaller.push(ihlalYap('look0', s, ad));
+            if (K.look0_post_disi.includes(ad)) ihlaller.push(postIhlal(s, ad));
           }
         }
         break;
@@ -221,17 +227,17 @@ function uyeDenetle(n, kokCoz, tslMi, ihlaller) {
   if (prop === 'sendBeacon') ihlaller.push(ihlalYap('ag_erisimi', n, prop));
   if (prop === 'postMessage') ihlaller.push(ihlalYap('dom_disi', n, prop));
   if (K.look0_tanimlayici.includes(prop)) ihlaller.push(ihlalYap('look0', n, prop));
-  if (['PostProcessing', 'RenderPipeline', 'EffectComposer'].includes(prop)) ihlaller.push(ihlalYap('look0', n, prop));
+  if (['PostProcessing', 'RenderPipeline', 'EffectComposer'].includes(prop)) ihlaller.push(postIhlal(n, prop));
   const obje = zincir(n.object);
   if (tslMi(obje) && K.zamanlayici_tsl.includes(prop)) ihlaller.push(ihlalYap('zamanlayici', n, `TSL ${prop}`));
-  if (tslMi(obje) && prop === 'pass') ihlaller.push(ihlalYap('look0', n, 'TSL pass'));
+  if (tslMi(obje) && prop === 'pass') ihlaller.push(postIhlal(n, 'TSL pass'));
 }
 
 function cagriDenetle(n, serbest, ihlaller) {
   const c = n.callee;
   if (c.type === 'Identifier' && serbest(c.name)) {
     if (K.look0_tsl.includes(c.name)) ihlaller.push(ihlalYap('look0', n, c.name));
-    if (K.look0_post_disi.includes(c.name)) ihlaller.push(ihlalYap('look0', n, c.name));
+    if (K.look0_post_disi.includes(c.name)) ihlaller.push(postIhlal(n, c.name));
     if ((c.name === 'setTimeout' || c.name === 'setInterval') && n.arguments[0]?.type === 'Literal') {
       ihlaller.push(ihlalYap('eval', n, 'metinli zamanlayici'));
     }
@@ -241,7 +247,7 @@ function cagriDenetle(n, serbest, ihlaller) {
     if (prop && K.look0_tsl.includes(prop)) ihlaller.push(ihlalYap('look0', n, prop));
     if (prop === 'bloom' || prop === 'dof') {
       const obje = zincir(c.object);
-      if (!obje || obje[obje.length - 1] !== 'post') ihlaller.push(ihlalYap('look0', n, `${prop} yalniz ctx.post ile`));
+      if (!obje || obje[obje.length - 1] !== 'post') ihlaller.push(postIhlal(n, `${prop} yalniz ctx.post ile`));
     }
   }
 }
@@ -256,12 +262,17 @@ function tekille(ihlaller) {
   }).sort((a, b) => a.satir - b.satir || a.sutun - b.sutun);
 }
 
+// Kutuphane kipi (kod_runtime'in kendi dosyalari): sozlesme, boyut, import listesi ve post zinciri kurallari
+// atlanir; renk/grade (look0), zaman ve ag kurallari aynen gecerlidir.
+const KUTUPHANEDE_ATLANAN = new Set(['sozlesme', 'boyut', 'import_disi']);
+
 /**
  * @param {string} kaynak modul kaynagi
  * @param {'serbest'|'set'} [mod]
+ * @param {{kutuphane?: boolean}} [secenek]
  * @returns {{ok:boolean, ihlaller:{kural:string,satir:number,sutun:number,mesaj:string}[]}}
  */
-export function denetle(kaynak, mod = 'serbest') {
+export function denetle(kaynak, mod = 'serbest', { kutuphane = false } = {}) {
   let ast;
   try {
     ast = parse(kaynak, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
@@ -273,7 +284,10 @@ export function denetle(kaynak, mod = 'serbest') {
   if (Buffer.byteLength(kaynak, 'utf8') > K.modul_maks_bayt) ihlaller.push(ihlalYap('boyut', null));
   denetleAst(ast, ihlaller);
   sozlesmeDenetle(ast, mod, ihlaller);
-  const sonuc = tekille(ihlaller);
+  const suzulmus = kutuphane
+    ? ihlaller.filter((i) => !i._post && !KUTUPHANEDE_ATLANAN.has(i.kural))
+    : ihlaller;
+  const sonuc = tekille(suzulmus).map(({ _post, ...i }) => i);
   return { ok: sonuc.length === 0, ihlaller: sonuc };
 }
 
