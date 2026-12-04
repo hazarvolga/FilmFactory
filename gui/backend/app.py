@@ -24,6 +24,7 @@ from .routes import (
     intent,
     kamera,
     kapilar,
+    kod_uret,
     kurtarma,
     look_dna,
     master,
@@ -121,6 +122,7 @@ for router in (
     akis_sayfa.router,
     uretim_durum.router,
     adimlar.router,
+    kod_uret.router,
 ):
     app.include_router(router, prefix="/api")
 

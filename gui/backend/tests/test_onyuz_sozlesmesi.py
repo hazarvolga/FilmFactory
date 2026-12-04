@@ -95,7 +95,15 @@ KARAKTER_SAYFA_SPA = (
     "Karakter sayfası (Faz C). Çağıranı codex-gui-spa (C5): kadro kartı CharacterSheet (components/character-sheet.tsx, "
     "lib/sheet-policy.ts); eski gui/frontend'e bağlanmadı.")
 
+KOD_URET_SPA = (
+    "Code ile Üret (serbest motion Faz 5). Çağıranı codex-gui-spa Faz 6 (components/kod-uret.tsx, kod-onizleme.tsx, "
+    "lib/kod-policy.ts); eski gui/frontend'e bağlanmadı.")
+
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "GET /api/kod/katalog": KOD_URET_SPA,
+    "GET /api/projects/{slug}/kod/yonlendir": KOD_URET_SPA,
+    "PUT /api/projects/{slug}/shots/{shot_id}/kod-tarif": KOD_URET_SPA,
+    "GET /api/projects/{slug}/kod/denetim/{shot_id}": KOD_URET_SPA,
     "GET /api/projects/{slug}/cast/characters/{ad}/sheets": KARAKTER_SAYFA_SPA,
     "POST /api/projects/{slug}/cast/characters/{ad}/sheet": KARAKTER_SAYFA_SPA,
     "POST /api/projects/{slug}/cast/characters/{ad}/sheet/panel": KARAKTER_SAYFA_SPA,
