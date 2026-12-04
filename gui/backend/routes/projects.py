@@ -336,6 +336,22 @@ def _slug_busy(slug: str) -> bool:
     return any(j.get("status") == "running" and j.get("slug") == slug for j in runner.list_jobs())
 
 
+_PILOT_MESGUL = {"bekliyor", "calisiyor"}
+
+
+def _pilot_engeli(film: Path) -> str | None:
+    """Pilot karar bekliyor ya da calisiyorsa temizlik engeli; kayit okunamazsa engel yok (fail-open)."""
+    try:
+        import _pilot_kayit  # skill module (on sys.path via brief_draft)  # isort: skip
+
+        durum = _pilot_kayit.oku(film).get("durum")
+    except Exception:  # noqa: BLE001 - okuma hatasi temizligi engellemez; _slug_busy yine korur
+        return None
+    if durum in _PILOT_MESGUL:
+        return "Pilot bu filmde yönetmen kararı bekliyor ya da çalışıyor; önce Pilot panelinden durdurun."
+    return None
+
+
 @router.get("/projects/{slug}/disk")
 async def get_project_disk(slug: str) -> dict[str, Any]:
     """Reports total, cleanable intermediate, and preserved byte sizes via `sinema.py arsiv boyut --json`."""
@@ -351,12 +367,15 @@ async def get_project_disk(slug: str) -> dict[str, Any]:
 async def post_project_cleanup(slug: str, body: ProjectCleanupRequest) -> dict[str, Any]:
     """Two-tier safe project cleanup (`ara_dosyalar`) or full delete (`tum_proje`) via `sinema.py arsiv`."""
     validate_slug(slug)
-    get_project_dir(slug)
+    film_dir = get_project_dir(slug)
     if _slug_busy(slug):
         raise HTTPException(
             status_code=409,
             detail="Bu proje icin aktif bir is veya cekim calisiyor; bitince tekrar deneyin.",
         )
+    pilot_engeli = _pilot_engeli(film_dir)
+    if pilot_engeli:
+        raise HTTPException(status_code=409, detail=pilot_engeli)
 
     if body.mode == "ara_dosyalar":
         args = ["temizle", film_arg(slug), "--json", *(["--kalici"] if body.permanent else [])]
