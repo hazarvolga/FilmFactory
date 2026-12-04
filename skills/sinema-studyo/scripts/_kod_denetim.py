@@ -217,10 +217,16 @@ def denetim_gecerli_mi(film: Path, plan: str, html_yol: Path) -> tuple[bool, str
     modul = yol.with_suffix(".mjs")
     if d.get("modul_sha256") and (not modul.is_file() or d["modul_sha256"] != dosya_sha256(modul)):
         return False, "Denetim bayat: sahne modülü denetimden sonra değişti."
-    bake = Path(film) / "03_previz" / "kod" / "bake" / f"{plan}.bin"
-    beklenen_bake = koken.get("bake_sha256")
-    if beklenen_bake and (not bake.is_file() or dosya_sha256(bake) != beklenen_bake):
-        return False, "Denetim bayat: bake verisi değişti."
-    if not beklenen_bake and bake.is_file():
-        return False, "Denetim bayat: bake verisi denetimden sonra eklendi."
+    if d.get("bake_sha256") != bake_ozeti(film, plan):
+        return False, "Denetim bayat: bake verisi denetimden sonra değişti."
     return True, ""
+
+
+def bake_yolu(film: Path, plan: str) -> Path:
+    return Path(film) / "03_previz" / "kod" / "bake" / f"{_plan_dogrula(plan)}.bin"
+
+
+def bake_ozeti(film: Path, plan: str) -> str | None:
+    """Bake dosyasinin sha256'si (yoksa None); denetim aninda kaydedilir, degisirse denetim bayatlar."""
+    yol = bake_yolu(film, plan)
+    return dosya_sha256(yol) if yol.is_file() else None

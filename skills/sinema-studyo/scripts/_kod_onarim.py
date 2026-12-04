@@ -95,7 +95,8 @@ def _basari_yaz(film: Path, shot: dict[str, Any], modul: str, koken: dict[str, A
     html_yol.write_text(_kod_runtime.serbest_html(shot, film, modul_yol, ayar["width"], ayar["height"], ayar["fps"]),
                         encoding="utf-8")
     denetim = {"durum": "gecti", "html_sha256": _kod_denetim.dosya_sha256(html_yol),
-               "modul_sha256": _kod_denetim.dosya_sha256(modul_yol), "zaman": _kod_denetim.zaman_damgasi()}
+               "modul_sha256": _kod_denetim.dosya_sha256(modul_yol), "zaman": _kod_denetim.zaman_damgasi(),
+               "bake_sha256": _kod_denetim.bake_ozeti(film, plan)}
     _ortak.json_yaz(_kod_denetim.koken_yolu(film, plan), {**koken, "denetim": denetim, "son_deneme": None})
     _kod_denetim.denetim_yaz(film, plan, {"plan": plan, "durum": "gecti", **denetim, "turlar": koken["turlar"]})
     return modul_yol, html_yol

@@ -271,3 +271,93 @@ def test_sinema_py_kod_katalog_alt_komutu(monkeypatch):
 def test_sinema_py_kod_help_hala_calisir():
     r = subprocess.run([sys.executable, str(SCRIPTS_DIR / "sinema.py"), "kod", "--help"], capture_output=True, text=True)
     assert r.returncode == 0 and "--plan" in r.stdout
+
+
+# ---------------------------------------------------------------- 4.6 bake
+BAKE_MODUL = """export const duration = 2.0;
+export function bake(ctx) { return new Float32Array(4); }
+export async function init(ctx) {}
+export function renderAt(t) {}
+"""
+
+
+def _gecerli_serbest(film, monkeypatch, modul=BAKE_MODUL):
+    """Denetimden gecmis serbest plan kurar (statik/dinamik sahte)."""
+    kd = film / "03_previz" / "kod" / "serbest"
+    kd.mkdir(parents=True, exist_ok=True)
+    (kd / "sc01_sh01.mjs").write_text(modul, encoding="utf-8")
+    monkeypatch.setattr(_kod_alt._kod_denetim, "statik_denetle", lambda kaynak, mod="serbest": {"ok": True, "ihlaller": []})
+    monkeypatch.setattr(_kod_alt._kod_denetim, "dinamik_denetle",
+                        lambda html, tmp, frames: {"ok": True, "ihlaller": [], "kareler": []})
+    assert kod.calistir(["denetle", str(film), "--plan", "sc01_sh01", "--dinamik", "--json"]) == 0
+
+
+class SahteBake:
+    def __init__(self, veri: bytes):
+        self.veri, self.cagrilar = veri, []
+
+    def __call__(self, komut, **kw):
+        self.cagrilar.append(list(komut))
+        out = Path(komut[komut.index("--out") + 1])
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "000000.png").write_bytes(self.veri)
+        return subprocess.CompletedProcess(komut, 0, "[capture] ok", "")
+
+
+def test_bake_yoksa_atlanir(tmp_path, monkeypatch, capsys):
+    film = _film(tmp_path)
+    _gecerli_serbest(film, monkeypatch, modul="export const duration = 2.0;\nexport async function init(ctx) {}\n"
+                                              "export function renderAt(t) {}\n")
+    capsys.readouterr()
+    monkeypatch.setattr(_kod_alt, "_bake_calistir", lambda *a, **k: pytest.fail("cagrilmamali"))
+    assert kod.calistir(["bake", str(film), "--plan", "sc01_sh01", "--json"]) == 0
+    assert _json_cikti(capsys)["durum"] == "atlandi"
+    assert not (film / "03_previz" / "kod" / "bake").exists()
+
+
+def test_bake_sha_denetimi_bayatlatir(tmp_path, monkeypatch, capsys):
+    import _kod_denetim
+    film = _film(tmp_path)
+    _gecerli_serbest(film, monkeypatch)
+    html = film / "03_previz" / "kod" / "sc01_sh01.html"
+    assert _kod_denetim.denetim_gecerli_mi(film, "sc01_sh01", html)[0] is True
+    capsys.readouterr()
+    sahte = SahteBake(bytes(16))
+    monkeypatch.setattr(kod, "node_bul", lambda: "/usr/bin/node")
+    monkeypatch.setattr(_kod_alt.subprocess, "run", sahte)
+    assert kod.calistir(["bake", str(film), "--plan", "sc01_sh01", "--json"]) == 0
+    out = _json_cikti(capsys)
+    assert out["durum"] == "tamam" and out["bayt"] == 16
+    assert sahte.cagrilar[0][sahte.cagrilar[0].index("--params") + 1] == "bake=1"
+    bin_yol = film / "03_previz" / "kod" / "bake" / "sc01_sh01.bin"
+    assert bin_yol.read_bytes() == bytes(16)
+    koken = json.loads((film / "03_previz" / "kod" / "serbest" / "sc01_sh01.json").read_text())
+    assert koken["bake_sha256"] == hashlib.sha256(bytes(16)).hexdigest()
+    ok, neden = _kod_denetim.denetim_gecerli_mi(film, "sc01_sh01", html)
+    assert ok is False and "bake" in neden
+    # yeniden denetim bake'i icerir ve gecerli olur; bake degisince yine bayatlar
+    assert kod.calistir(["denetle", str(film), "--plan", "sc01_sh01", "--dinamik", "--json"]) == 0
+    assert "bake_url" in html.read_text() and "sc01_sh01.bin" in html.read_text()
+    assert _kod_denetim.denetim_gecerli_mi(film, "sc01_sh01", html)[0] is True
+    bin_yol.write_bytes(bytes(8))
+    assert _kod_denetim.denetim_gecerli_mi(film, "sc01_sh01", html)[0] is False
+
+
+def test_bake_bozuk_veri_reddeder(tmp_path, monkeypatch, capsys):
+    film = _film(tmp_path)
+    _gecerli_serbest(film, monkeypatch)
+    capsys.readouterr()
+    monkeypatch.setattr(kod, "node_bul", lambda: "/usr/bin/node")
+    monkeypatch.setattr(_kod_alt.subprocess, "run", SahteBake(b"abc"))
+    assert kod.calistir(["bake", str(film), "--plan", "sc01_sh01", "--json"]) == 1
+    assert not (film / "03_previz" / "kod" / "bake" / "sc01_sh01.bin").exists()
+
+
+def test_bake_statik_ihlalde_calismaz(tmp_path, monkeypatch, capsys):
+    film = _film(tmp_path)
+    _gecerli_serbest(film, monkeypatch)
+    capsys.readouterr()
+    monkeypatch.setattr(_kod_alt._kod_denetim, "statik_denetle", lambda kaynak, mod="serbest": {
+        "ok": False, "ihlaller": [{"kural": "math_random", "satir": 1, "sutun": 1, "mesaj": "x"}]})
+    monkeypatch.setattr(_kod_alt, "_bake_calistir", lambda *a, **k: pytest.fail("cagrilmamali"))
+    assert kod.calistir(["bake", str(film), "--plan", "sc01_sh01", "--json"]) == 1

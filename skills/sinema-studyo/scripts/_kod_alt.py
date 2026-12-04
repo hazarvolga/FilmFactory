@@ -8,6 +8,7 @@
                            [--dry-run] [--json]
   sinema.py kod sablona-don <film> --plan ID [--json]
   sinema.py kod yonlendir <film> [--plan ID] [--json]
+  sinema.py kod bake <film> --plan ID [--json]
 
 Eski `sinema.py kod <film> ...` cagrisi kod.py'de aynen kalir. Ajan onay yazmaz; bu komutlar
 yalniz plan alanlarini, set dosyasini ve denetim kaydini yazar.
@@ -19,7 +20,9 @@ import argparse
 import copy
 import datetime
 import json
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
@@ -33,7 +36,10 @@ import _ortak
 
 JSON_MAKS_BAYT = 16384
 KOD_MODLARI = ("sablon", "serbest")
-SONRAKI_FAZ = ("bake",)
+SONRAKI_FAZ: tuple[str, ...] = ()
+BAKE_MAKS_BAYT = 64 * 1024 * 1024
+BAKE_ZAMAN_ASIMI_SN = 600
+BAKE_EXPORT_RE = re.compile(r"\bexport\s+(?:async\s+)?function\s+bake\s*\(|\bexport\s+const\s+bake\s*=")
 
 
 class AltKomutHatasi(ValueError):
@@ -262,7 +268,7 @@ def serbest_denetle(film: Path, shot: dict[str, Any], modul: Path, dinamik: bool
     html_yol.parent.mkdir(parents=True, exist_ok=True)
     html_yol.write_text(html, encoding="utf-8")
     return {**rapor, "durum": "gecti", "html_sha256": _kod_denetim.dosya_sha256(html_yol),
-            "modul_sha256": _kod_denetim.dosya_sha256(modul)}
+            "modul_sha256": _kod_denetim.dosya_sha256(modul), "bake_sha256": _kod_denetim.bake_ozeti(film, plan)}
 
 
 def denetim_kaydet(film: Path, plan: str, rapor: dict[str, Any], modul: Path) -> None:
@@ -274,7 +280,7 @@ def denetim_kaydet(film: Path, plan: str, rapor: dict[str, Any], modul: Path) ->
             and onceki.get("durum") == "gecti" and onceki.get("modul_sha256") == modul_sha:
         return
     ozet = {"durum": rapor["durum"], "html_sha256": rapor.get("html_sha256"), "modul_sha256": modul_sha,
-            "zaman": rapor["zaman"]}
+            "zaman": rapor["zaman"], "bake_sha256": rapor.get("bake_sha256")}
     koken_yaz(film, plan, {"denetim": ozet})
 
 
@@ -435,9 +441,76 @@ def k_yonlendir(argv: list[str]) -> int:
     return 0
 
 
+def _bake_calistir(film: Path, shot: dict[str, Any], modul: Path) -> bytes:
+    """Host'u `?bake=1` kipinde tek kare calistirir; captureFrame(0) bake verisini data URL olarak dondurur
+    ve capture.mjs onu ham bayt olarak 000000.png'ye yazar (1B host sozlesmesi)."""
+    import kod
+    node, cap = kod.node_bul(), _kod_denetim._capture_yolu()
+    if not node or not cap:
+        raise AltKomutHatasi("Bake için node ve cinecode capture.mjs gerekir.")
+    w, h, fps = plan_boyutu(shotlist_oku(film))
+    with tempfile.TemporaryDirectory(prefix="ff-bake-") as tmp:
+        html = Path(tmp) / f"{shot['id']}.html"
+        html.write_text(_kod_runtime.serbest_html(shot, film, modul, w, h, fps), encoding="utf-8")
+        cikti = Path(tmp) / "bake"
+        komut = [node, str(cap), "--url", str(html), "--params", "bake=1", "--frames", "0", "--out", str(cikti),
+                 "--format", "png", "--fresh"]
+        if _kod_runtime.CHROME_EK_BAYRAK:
+            komut += ["--flags", _kod_runtime.CHROME_EK_BAYRAK]
+        try:
+            r = subprocess.run(komut, capture_output=True, text=True, timeout=BAKE_ZAMAN_ASIMI_SN)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise ValueError(f"Bake çalışmadı: {type(e).__name__}") from e
+        veri_yol = cikti / "000000.png"
+        if r.returncode != 0 or not veri_yol.is_file():
+            raise ValueError("Bake çalışmadı: " + ((r.stderr or r.stdout or "")[-300:]).strip())
+        return veri_yol.read_bytes()
+
+
+def k_bake(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="sinema.py kod bake", description="Ağır simülasyonu önceden hesapla")
+    ap.add_argument("film")
+    ap.add_argument("--plan", required=True)
+    ap.add_argument("--json", dest="as_json", action="store_true")
+    a = ap.parse_args(argv)
+    film = _ortak.film_yolu(a.film)
+    shot = plan_bul(shotlist_oku(film), a.plan)
+    modul = _kod_denetim.koken_yolu(film, a.plan).with_suffix(".mjs")
+    if not modul.is_file():
+        raise AltKomutHatasi(f"Serbest sahne modülü yok: {modul.relative_to(film)}")
+    kaynak = modul.read_text(encoding="utf-8")
+    if not BAKE_EXPORT_RE.search(kaynak):
+        _yaz({"durum": "atlandi", "plan": a.plan, "mesaj": "Modülde bake işlevi yok."}, a.as_json,
+             f"{a.plan}: bake işlevi yok, atlandı.")
+        return 0
+    statik = _kod_denetim.statik_denetle(kaynak, mod="serbest")
+    if not statik["ok"]:
+        _yaz({"durum": "kaldi", "plan": a.plan, "statik": statik}, a.as_json, f"{a.plan}: statik denetim geçmedi.")
+        return 1
+    try:
+        veri = _bake_calistir(film, shot, modul)
+    except ValueError as e:
+        _yaz({"durum": "hata", "plan": a.plan, "mesaj": str(e)}, a.as_json, f"{a.plan}: {e}")
+        return 1
+    if not veri or len(veri) % 4 or len(veri) > BAKE_MAKS_BAYT:
+        _yaz({"durum": "hata", "plan": a.plan, "mesaj": f"Bake verisi geçersiz ({len(veri)} bayt)."}, a.as_json,
+             f"{a.plan}: bake verisi geçersiz.")
+        return 1
+    yol = _kod_denetim.bake_yolu(film, a.plan)
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    yol.write_bytes(veri)
+    ozet = _kod_denetim.dosya_sha256(yol)
+    koken_yaz(film, a.plan, {"bake_sha256": ozet})
+    _yaz({"durum": "tamam", "plan": a.plan, "bake": str(yol.relative_to(film)), "bayt": len(veri),
+          "bake_sha256": ozet, "uyarilar": ["Bake değişti; render öncesi sahneyi yeniden denetleyin."]},
+         a.as_json, f"{a.plan}: bake yazıldı ({len(veri)} bayt); yeniden denetleyin.")
+    return 0
+
+
 KOMUTLAR: dict[str, Callable[[list[str]], int]] = {
     "katalog": k_katalog, "tarif": k_tarif, "set": k_set, "denetle": k_denetle,
     "sahne-uret": k_sahne_uret, "sablona-don": k_sablona_don, "yonlendir": k_yonlendir,
+    "bake": k_bake,
 }
 
 
