@@ -10,6 +10,7 @@ import { zincirKur } from '../post/post.js';
 import { parcaKur, kameraYoluKur } from './parcalar.js';
 import { arkaPlaniGizle, bindirmeCikti, toplamaliAlfasiz } from './bindirme.js';
 import { korumaKur, korumaKokleri } from './koruma.js';
+import { kareKuyrugu } from './onizleme.js';
 
 const MAKS_DOKU = 8192;
 
@@ -233,17 +234,15 @@ function onizlemeDinle(cfg, calismaAl, kareCiz, kanvas, portAyarla) {
   if (!cfg || !cfg.onizleme) return;
   kanvas.style.width = '100%';
   document.body.appendChild(kanvas);
-  let oynuyor = false, kare = 0, mesgul = false;
+  let oynuyor = false, kare = 0;
   addEventListener('message', (e) => {
     if (!e.data || e.data.tur !== 'ff-baglan' || e.data.surum !== 1 || !e.ports?.[0]) return;
     const port = e.ports[0];
     portAyarla(port);
+    // S3: her kare istegi tam bir yanit alir; cizim surerken gelenler beklenir, en son istenen cizilir (H2).
+    const kuyruk = kareKuyrugu(kareCiz, (m) => port.postMessage(m));
     const ciz = async (i) => {
-      if (mesgul) return;
-      mesgul = true;
-      try { await kareCiz(i); port.postMessage({ tur: 'kare-tamam', i }); }
-      catch (h) { port.postMessage({ tur: 'hata', mesaj: String(h?.message ?? h) }); oynuyor = false; }
-      finally { mesgul = false; }
+      if (!(await kuyruk.iste(i))) oynuyor = false;
     };
     const dongu = async () => {
       if (!oynuyor) return;
