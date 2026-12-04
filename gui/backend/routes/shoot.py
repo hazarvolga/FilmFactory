@@ -781,6 +781,24 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
 class CloudShootRequest(BaseModel):
     provider: Literal["google_ai", "minimax_h3", "fal_ai", "higgsfield"]
     shot_id: str | None = None
+    dry_run: bool = True   # ucretli is: varsayilan yalniz onizleme, gercek is belirtecle ikinci istekte
+    confirm_token: str | None = None
+
+
+CLOUD_COST_WARNING = "Bu iş bulut sağlayıcısında ücretlendirilir."
+
+
+def _cloud_plan_count(slug: str, shot_id: str | None) -> int:
+    """`bulut_motor.py cekim` hedef sayisi: tek plan ya da shotlist'teki kimlikli tum planlar (dis komut calistirmaz)."""
+    if shot_id:
+        return 1
+    sl_path = get_project_dir(slug) / "03_previz" / "shotlist.json"
+    try:
+        sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.is_file() else {}
+    except (OSError, ValueError):
+        sl = {}
+    shots = sl.get("shots") if isinstance(sl, dict) else None
+    return sum(1 for s in shots or [] if isinstance(s, dict) and s.get("id"))
 
 
 @router.post("/projects/{slug}/shoot/cloud")
@@ -803,6 +821,20 @@ async def shoot_cloud(slug: str, body: CloudShootRequest) -> dict[str, Any]:
     if shot_clean:
         argv.extend(["--shot", shot_clean])
 
+    if body.dry_run:
+        return {
+            "dry_run": True,
+            "ok": True,
+            "provider": body.provider,
+            "shot_id": shot_clean,
+            "plan_sayisi": _cloud_plan_count(slug, shot_clean),
+            "ucretli": True,
+            "uyari": CLOUD_COST_WARNING,
+            "confirm_token": dry_run_store.issue(["bulut", *argv]),
+        }
+
+    dry_run_store.verify(body.confirm_token, ["bulut", *argv])
+
     async def _on_done(_code: int) -> None:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
 
@@ -814,6 +846,7 @@ async def shoot_cloud(slug: str, body: CloudShootRequest) -> dict[str, Any]:
         is_gpu=False,
         on_finish=_on_done,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {
         "ok": True,
         "provider": body.provider,

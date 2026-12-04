@@ -46,4 +46,25 @@ describe('Çekim sayfası: onaylı işler (Paket1)', () => {
     await waitFor(() => expect(kod()).toHaveLength(2));
     expect(kod()[1]).toEqual({ dry_run: false, confirm_token: 'tok-k' });
   });
+
+  it('Bulutla Çek önce ücret uyarısını gösterir, Başlat belirteçle ücretli işi başlatır', async () => {
+    const cagrilar = kur(['h3'], (url, body) => {
+      if (url.includes('cloud-apis')) return { providers: [{ id: 'google_ai', name: 'Gemini', configured: true }] };
+      if (url.endsWith('/shoot/cloud')) {
+        return body.dry_run
+          ? { dry_run: true, ok: true, confirm_token: 'tok-b', provider: 'google_ai', shot_id: null, plan_sayisi: 1, ucretli: true, uyari: 'Bu iş bulut sağlayıcısında ücretlendirilir.' }
+          : { ok: true, job_id: 'j-b' };
+      }
+      return undefined;
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Bulutla Çek' }));
+    const pencere = await screen.findByRole('dialog', { name: /onayi/ });
+    expect(pencere.textContent).toContain('ücretlendirilir');
+    expect(pencere.textContent).toContain('1 plan');
+    const bulut = () => cagrilar.filter((c) => c.url.endsWith('/shoot/cloud')).map((c) => c.body);
+    expect(bulut()).toEqual([{ provider: 'google_ai', shot_id: null, dry_run: true }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Başlat' }));
+    await waitFor(() => expect(bulut()).toHaveLength(2));
+    expect(bulut()[1]).toEqual({ provider: 'google_ai', shot_id: null, dry_run: false, confirm_token: 'tok-b' });
+  });
 });

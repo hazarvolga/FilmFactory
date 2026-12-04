@@ -22,13 +22,15 @@ interface Props {
 
 interface DryRunBelirtec {
   confirm_token?: string | null;
+  plan_sayisi?: number;
+  uyari?: string;
   estimate?: string;
   stdout?: string;
   stderr?: string;
 }
 
 interface OnayBekleyen {
-  tur: 'kod';
+  tur: 'kod' | 'bulut';
   label: string;
   govde: Record<string, unknown>;
   token: string;
@@ -359,9 +361,10 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
 
   const onayla = () => {
     if (!onayBekleyen) return;
-    const { tur, token } = onayBekleyen;
+    const { tur, token, govde } = onayBekleyen;
     setOnayBekleyen(null);
     if (tur === 'kod') void startRenderAllKod(token);
+    else void startCloudShoot(govde, token);
   };
 
   const handleUnloadMlx = async () => {
@@ -383,19 +386,41 @@ export function CekimKuyrukView({ slug, refreshTick = 0, projectState, telemetry
     }
   };
 
+  /** Paket1 G3: bulut çekimi ücretli; önce plan sayısı ve ücret uyarısı gösterilir, iş yalnız "Başlat" ile başlar. */
   const handleCloudShoot = async () => {
-    if (!cloudProvider || cloudRunning) return;
+    if (!cloudProvider || cloudRunning || onayBekleyen) return;
+    const govde = { provider: cloudProvider, shot_id: cloudShotId || null };
+    try {
+      const dry = await apiFetch<DryRunBelirtec>(`/api/projects/${slug}/shoot/cloud`, {
+        method: 'POST',
+        body: JSON.stringify({ ...govde, dry_run: true }),
+      });
+      if (!dry.confirm_token) {
+        notify(dry.stderr?.trim() || 'Bulut çekim denetimi onay belirteci döndürmedi.');
+        return;
+      }
+      const label = CLOUD_VIDEO_LABELS[cloudProvider] || cloudProvider;
+      setOnayBekleyen({
+        tur: 'bulut', label: `Bulut video çekimi (${label})`, govde, token: dry.confirm_token,
+        dry: { estimate: `${label} · ${cloudShotId || 'tüm planlar'} · ${dry.plan_sayisi ?? '?'} plan` },
+        hint: dry.uyari || 'Bu iş bulut sağlayıcısında ücretlendirilir.',
+      });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Bulut çekim denetimi başarısız');
+    }
+  };
+
+  const startCloudShoot = async (govde: Record<string, unknown>, token: string) => {
+    const provider = String(govde.provider) as CloudVideoProviderId;
+    const shotId = typeof govde.shot_id === 'string' ? govde.shot_id : '';
     setCloudRunning(true);
     try {
       const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shoot/cloud`, {
         method: 'POST',
-        body: JSON.stringify({
-          provider: cloudProvider,
-          shot_id: cloudShotId || null,
-        }),
+        body: JSON.stringify({ ...govde, dry_run: false, confirm_token: token }),
       });
-      const label = CLOUD_VIDEO_LABELS[cloudProvider] || cloudProvider;
-      setLogs([`Bulut video çekimi başladı (${label}${cloudShotId ? ` · ${cloudShotId}` : ' · tüm planlar'})...`]);
+      const label = CLOUD_VIDEO_LABELS[provider] || provider;
+      setLogs([`Bulut video çekimi başladı (${label}${shotId ? ` · ${shotId}` : ' · tüm planlar'})...`]);
       onJobStarted?.(res.job_id);
       notify(`Bulut video çekimi başlatıldı (${label}).`);
       subscribeJob(res.job_id, (ev) => {
