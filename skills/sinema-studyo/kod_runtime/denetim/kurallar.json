@@ -1,0 +1,34 @@
+{
+  "surum": 1,
+  "modul_maks_bayt": 65536,
+  "duration_aralik": [0.5, 60],
+  "import_izinli": [
+    "three",
+    "three/webgpu",
+    "three/tsl",
+    "three/addons/math/MeshSurfaceSampler.js",
+    "three/addons/math/ImprovedNoise.js",
+    "three/addons/geometries/RoundedBoxGeometry.js",
+    "three/addons/utils/BufferGeometryUtils.js",
+    "three/addons/loaders/GLTFLoader.js"
+  ],
+  "import_izinli_onek": ["ff/"],
+  "dis_import_onek": ["http:", "https:", "//", "data:", "blob:"],
+  "ag_erisimi": ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "sendBeacon"],
+  "zamanlayici": ["setTimeout", "setInterval", "requestAnimationFrame", "requestIdleCallback", "setAnimationLoop", "Clock", "Timer"],
+  "zamanlayici_tsl": ["time", "deltaTime", "frameId", "mx_timer", "mx_frame"],
+  "eval": ["eval", "Function"],
+  "dom_disi_serbest": ["localStorage", "sessionStorage", "indexedDB", "postMessage", "opener"],
+  "dom_disi_uye": {
+    "document": ["cookie"],
+    "window": ["parent", "top", "opener", "postMessage", "localStorage", "sessionStorage", "indexedDB"]
+  },
+  "look0_tanimlayici": [
+    "FilmPass", "FilmShader", "LUTPass", "LUT3dlLoader", "LUTCubeLoader", "LUTImageLoader",
+    "ColorCorrectionShader", "HueSaturationShader", "SepiaShader", "VignetteShader",
+    "BrightnessContrastShader", "ColorifyShader", "DotScreenPass", "GammaCorrectionShader"
+  ],
+  "look0_tsl": ["film", "lut3D", "sepia", "grayscale", "saturation", "vibrance", "hue", "posterize", "colorTemperature", "cdl", "toneMapping", "renderOutput"],
+  "look0_atama": ["toneMapping", "toneMappingExposure", "outputColorSpace", "backgroundIntensity"],
+  "look0_post_disi": ["PostProcessing", "RenderPipeline", "EffectComposer", "pass", "bloom", "dof"]
+}
