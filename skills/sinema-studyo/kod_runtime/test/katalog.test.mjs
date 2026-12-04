@@ -69,13 +69,14 @@ const dosyaYolu = {
   stil: (id) => `stiller/${id}/paket.json`,
 };
 
-test('her kimlik icin parca dosyasi var', { todo: 'Faz 2 sonunda yesil' }, () => {
-  for (const [grup, yol] of Object.entries(dosyaYolu)) {
+for (const [grup, yol] of Object.entries(dosyaYolu)) {
+  const ek = grup === 'stil' ? { todo: 'Faz 3 sonunda yesil' } : {};
+  test(`her ${grup} kimligi icin parca dosyasi var`, ek, () => {
     for (const id of S4[grup].filter((x) => x !== 'yok')) {
       assert.ok(existsSync(join(KOK, yol(id))), `${yol(id)} yok`);
     }
-  }
-});
+  });
+}
 
 test('her kamera hareketi kamera.js icinde tanimli', async () => {
   const { HAREKETLER } = await import('../kamera/kamera.js');
