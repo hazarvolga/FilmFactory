@@ -6,8 +6,9 @@
                     `<ad>__tek.png` olarak yanina yazilir ve kaynaktan eskiyse yeniden uretilir.
   __sayfa__         karakter sayfasi (Faz C): kirpma yok; sayfa klasorundeki `on.png` / `yuz_on.png` kopyasi
                     `<klasor>/<sayfa>__tek.png` / `__yuz.png` doner (birlesik sayfa hicbir yolda edit'e gitmez).
-  kisi_say(yol)     yerel goru modeliyle (MLX-Serve, 'vision' yetenekli) karedeki kisi sayisi.
-                    Etiketli 11 karede 11/11 dogru, kare basina ~0,3-1 sn [olculdu 2026-11-27].
+  kisi_tespit(yol)  yerel goru modeliyle (MLX-Serve, 'vision' yetenekli) karedeki kisiler: {kesin, belirsiz, kisiler}.
+                    Tek tamsayi semasi bos sahnede 1 uyduruyordu (Faz D); yapilandirilmis liste + dislama istemi.
+  kisi_say(yol)     geriye uyumlu: kesin kisi sayisi (tamsayi).
 """
 import base64
 import json
@@ -165,10 +166,18 @@ def yuz_kirp(yol):
     return hedef
 
 
-SAYIM_SEMA = {"type": "object", "additionalProperties": False, "required": ["kisi"],
-              "properties": {"kisi": {"type": "integer"}}}
-SAYIM_ISTEM = ("Count the distinct human beings visible in this image (count every person, including duplicates "
-               "who look identical). Reply as JSON.")
+KISI_BOYUTLARI = ("buyuk", "orta", "kucuk", "cok_kucuk")
+KISI_SEMA = {"type": "object", "additionalProperties": False, "required": ["kisiler"], "properties": {"kisiler": {
+    "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["konum", "boyut", "net"],
+                               "properties": {"konum": {"type": "string"},
+                                              "boyut": {"type": "string", "enum": list(KISI_BOYUTLARI)},
+                                              "net": {"type": "boolean"}}}}}}
+KISI_ISTEM = ("List every real, living human being visible in this film frame. Each distinct person is one item, also "
+              "duplicates who look identical. Do NOT list statues, paintings, posters, mannequins, reflections, shadows, "
+              "columns, posts, pillars or buildings that only resemble a silhouette, or vague distant blobs. If there is "
+              "no human being at all, return an empty list. For each person give konum (short position, e.g. 'left "
+              "foreground'), boyut (buyuk, orta, kucuk or cok_kucuk = a tiny figure in the far distance) and net "
+              "(true only if you are sure it is a real person, false if unsure). Reply as JSON.")
 ESIK_UYUM = 0.6          # yapi kartindaki maddelerin en az bu orani karede gorunmeli
 
 
@@ -210,9 +219,28 @@ def goru_json(yol, istem, sema, ad, gonder=None, max_tokens=60):
     return json.loads(gonder(govde)["choices"][0]["message"]["content"])
 
 
+def _kisi_ogesi(ham):
+    """Tek kisi ogesini dogrular; semaya uymayan oge ValueError."""
+    if not isinstance(ham, dict) or ham.get("boyut") not in KISI_BOYUTLARI or not isinstance(ham.get("net"), bool):
+        raise ValueError(f"kisi ogesi bozuk: {ham!r}")
+    return {"konum": str(ham.get("konum") or "")[:80], "boyut": ham["boyut"], "net": ham["net"]}
+
+
+def kisi_tespit(yol, gonder=None):
+    """Karedeki kisiler (yerel goru modeli): {kesin, belirsiz, kisiler}. kesin = net ve cok_kucuk olmayan figurler,
+    belirsiz = geri kalani (emin olunmayan ya da cok uzak figur). Model yoksa / yanit bozuksa ValueError ya da OSError."""
+    ham = goru_json(yol, KISI_ISTEM, KISI_SEMA, "kisi_tespit", gonder=gonder, max_tokens=200)
+    liste = ham.get("kisiler") if isinstance(ham, dict) else None
+    if not isinstance(liste, list):
+        raise ValueError(f"kisi listesi bozuk: {liste!r}")
+    kisiler = [_kisi_ogesi(k) for k in liste]
+    kesin = sum(1 for k in kisiler if k["net"] and k["boyut"] != "cok_kucuk")
+    return {"kesin": kesin, "belirsiz": len(kisiler) - kesin, "kisiler": kisiler}
+
+
 def kisi_say(yol, gonder=None):
-    """Karedeki kisi sayisi (yerel goru modeli). Model yoksa / yanit bozuksa ValueError ya da OSError yukselir."""
-    return int(goru_json(yol, SAYIM_ISTEM, SAYIM_SEMA, "sayim", gonder=gonder)["kisi"])
+    """Karedeki kesin kisi sayisi (geriye uyumlu tamsayi). Model yoksa / yanit bozuksa ValueError ya da OSError."""
+    return kisi_tespit(yol, gonder=gonder)["kesin"]
 
 
 DENETIM_SEMA = {"type": "object", "additionalProperties": False, "required": ["maddeler"], "properties": {"maddeler": {

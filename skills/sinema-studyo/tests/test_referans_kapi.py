@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
@@ -66,13 +68,73 @@ def test_kare_karakter_ve_nesne_icin_tek_gorunum_verir(tmp_path, monkeypatch):
     assert adlar == ["mimar__kart__s42__tek.png", "tablet__gorunum__s42__tek.png", "santiye__plaka__s42.png"]
 
 
+def _yanit(veri):
+    return {"choices": [{"message": {"content": json.dumps(veri)}}]}
+
+
+def _kisi(boyut, net, konum="merkez"):
+    return {"konum": konum, "boyut": boyut, "net": net}
+
+
+def test_kisi_tespit_bos_liste_sifir(tmp_path):
+    png = _pano(tmp_path / "k.png")
+    r = _referans.kisi_tespit(png, gonder=lambda g: _yanit({"kisiler": []}))
+    assert r == {"kesin": 0, "belirsiz": 0, "kisiler": []}
+
+
+def test_kisi_tespit_net_olmayan_belirsiz(tmp_path):
+    png = _pano(tmp_path / "k.png")
+    kisiler = [_kisi("orta", False), _kisi("cok_kucuk", True, "uzak sol")]
+    r = _referans.kisi_tespit(png, gonder=lambda g: _yanit({"kisiler": kisiler}))
+    assert r["kesin"] == 0 and r["belirsiz"] == 2 and len(r["kisiler"]) == 2
+
+
+def test_kisi_tespit_net_orta_kesin(tmp_path):
+    png = _pano(tmp_path / "k.png")
+    r = _referans.kisi_tespit(png, gonder=lambda g: _yanit({"kisiler": [_kisi("orta", True)]}))
+    assert r["kesin"] == 1 and r["belirsiz"] == 0
+
+
+def test_kisi_say_geriye_uyumlu(tmp_path):
+    png = _pano(tmp_path / "k.png")
+    kisiler = [_kisi("buyuk", True), _kisi("kucuk", True), _kisi("orta", False)]
+    sayi = _referans.kisi_say(png, gonder=lambda g: _yanit({"kisiler": kisiler}))
+    assert isinstance(sayi, int) and sayi == 2
+
+
+def test_kisi_istemi_sifiri_ve_dislamayi_soyler(tmp_path):
+    png = _pano(tmp_path / "k.png")
+    gorulen = {}
+
+    def gonder(govde):
+        gorulen.update(govde)
+        return _yanit({"kisiler": []})
+
+    _referans.kisi_tespit(png, gonder=gonder)
+    istem = _referans.KISI_ISTEM.lower()
+    assert "empty list" in istem and "statue" in istem and "reflection" in istem
+    js = gorulen["response_format"]["json_schema"]
+    assert js["name"] == "kisi_tespit" and js["strict"] is True
+    assert gorulen["max_tokens"] == 200
+    oge = js["schema"]["properties"]["kisiler"]["items"]
+    assert oge["properties"]["boyut"]["enum"] == ["buyuk", "orta", "kucuk", "cok_kucuk"]
+
+
+def test_kisi_tespit_bozuk_yanit(tmp_path):
+    png = _pano(tmp_path / "k.png")
+    with pytest.raises(ValueError):
+        _referans.kisi_tespit(png, gonder=lambda g: _yanit({"kisiler": "x"}))
+    with pytest.raises(ValueError):
+        _referans.kisi_tespit(png, gonder=lambda g: _yanit({"kisiler": [{"konum": "x", "boyut": "dev", "net": True}]}))
+
+
 def test_kisi_say_yerel_goru_modeli(tmp_path):
     png = _pano(tmp_path / "k.png")
     gorulen = {}
 
     def gonder(govde):
         gorulen.update(govde)
-        return {"choices": [{"message": {"content": json.dumps({"kisi": 2})}}]}
+        return _yanit({"kisiler": [_kisi("orta", True), _kisi("buyuk", True)]})
 
     assert _referans.kisi_say(png, gonder=gonder) == 2
     icerik = gorulen["messages"][0]["content"]
