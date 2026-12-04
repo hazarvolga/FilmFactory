@@ -20,21 +20,27 @@ DENETLENEN = ("kadraj", "subject_action", "environment", "camera_motion", "end_s
 ZORUNLU = (*DENETLENEN, "avoid")
 CORBA_EN_AZ_PARCA = 6
 CORBA_KISA_KELIME = 3
-CORBA_ORAN = 0.5
+CORBA_ORAN = 0.6              # Gemini olcut promptunda en yuksek oran 0.44 (Subject); sifat dizileri gecer
 BITIS_EN_AZ_KELIME = 4
 KAMERA_EN_FAZLA_AILE = 2
+SIRA_EN_FAZLA = 1             # baslangic durumunu eyleme baglayan tek 'then' serbest
 
 _SIRA_RE = re.compile(r"\b(then|after that|afterwards|finally|subsequently)\b", re.IGNORECASE)
-_SABIT_RE = re.compile(r"\bstatic\b|locked[- ]off|fixed camera|tripod[- ]locked|no camera move(?:ment)?|camera (?:does not|doesn't) move",
+# Kamera baglami sart: "the figure stays static" ozne durumudur, kamera degil.
+_SABIT_RE = re.compile(r"\bstatic (?:camera|shot|frame|framing|lock-?off)\b|camera (?:is |stays |remains )?(?:static|locked[- ]off)\b"
+                       r"|locked[- ]off|fixed camera|tripod[- ]locked|no camera move(?:ment)?|camera (?:does not|doesn't) move",
                        re.IGNORECASE)
 _OLUMSUZ_RE = re.compile(r"\b(no|zero|without|not|never|avoid)\b", re.IGNORECASE)
+# Aileler kamera hareketinin adidir. Ozne fiilleri ("pulls back", "tilts his head") ve ayni sozcugu tasiyan nesneler
+# (geminin "boom"u, "crane" halati, mutfak "pans", kamyon "truck") aile sayilmaz. "glide", "steady", "creeping" ayri
+# aile degildir; push-in ile ayni hareketi tarif eder.
 KAMERA_AILELERI = {
     "push": r"push(?:es|ing)?[- ]?in|pushing (?:slowly |steadily )?in|dolly[- ]in|creep(?:s|ing)? (?:in|closer)",
-    "pull": r"pull(?:s|ing)?[- ]?(?:back|out)|dolly[- ]out",
-    "pan": r"\bpan(?:s|ning)?\b",
-    "tilt": r"\btilt(?:s|ing)?\b",
-    "truck": r"\btruck(?:s|ing)?\b",
-    "crane": r"\b(?:crane|jib|boom)\b",
+    "pull": r"\bpull[- ]?(?:back|out)\b|camera (?:slowly )?pulls (?:back|out)|dolly[- ]out",
+    "pan": r"\bpan(?:s|ning)? (?:left|right|across|over|to)\b|\b(?:whip|slow) pan\b|camera pans?\b",
+    "tilt": r"\btilt[- ](?:up|down)\b|camera (?:slowly )?tilts?\b",
+    "truck": r"\btruck(?:s|ing)? (?:left|right|in|out|along)\b|camera trucks\b|trucking shot",
+    "crane": r"\b(?:crane|jib|boom)(?:s|ing)?[- ](?:up|down|over|shot|move)\b",
     "orbit": r"\borbit",
     "zoom": r"\bzoom",
     "handheld": r"hand-?held",
@@ -101,9 +107,9 @@ def oz_denetim(bolumler: dict[str, str]) -> list[dict[str, str]]:
     if bos:
         hatalar.append({"kural": "bos_bolum", "mesaj": f"Empty sections: {', '.join(bos)}. Fill every field."})
     eylem = str(bolumler.get("subject_action") or "")
-    if _SIRA_RE.search(eylem):
-        hatalar.append({"kural": "tek_eylem", "mesaj": "subject_action chains several actions (then/finally). Keep ONE dominant "
-                        "physical change; drop the rest."})
+    if len(_SIRA_RE.findall(eylem)) > SIRA_EN_FAZLA:
+        hatalar.append({"kural": "tek_eylem", "mesaj": "subject_action chains several actions (more than one then/after that/"
+                        "finally). Give the start state and ONE dominant physical change; drop the rest."})
     kamera = str(bolumler.get("camera_motion") or "")
     aileler = kamera_aileleri(kamera)
     if _SABIT_RE.search(kamera) and aileler:

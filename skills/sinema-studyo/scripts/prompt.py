@@ -28,6 +28,9 @@ import _prompt_zengin as pz  # noqa: E402
 DAKIKA_PLAN = 1.0   # [denenmedi] Qwen3-Coder-30B-A3B ~2600 cikti belirteci + soguk yukleme payi, plan basina
 
 
+SON_DENEME_SINIRI = 200      # duz ciktida bolum basina karakter
+
+
 def _kayitli_gonder(yol: str | None):
     if not yol:
         return None
@@ -48,7 +51,9 @@ def _zenginlestir_tek(film: Path, shot: dict[str, Any], a, gonder) -> dict[str, 
         if a.yaz:
             pz.kaydet(film, sid, kayit, yeniden=a.yeniden, var_olani_koru=True)
     except pz.ZenginPromptHatasi as e:
-        return {"plan": sid, "durum": "hata", "yazildi": False, "hata": e.mesaj, "kod": e.kod}
+        sonuc = {"plan": sid, "durum": "hata", "yazildi": False, "hata": e.mesaj, "kod": e.kod}
+        son = getattr(e, "son_deneme", None)
+        return {**sonuc, "son_deneme": son} if son else sonuc
     return {"plan": sid, "durum": "uretildi", "yazildi": bool(a.yaz), "metin": kayit["metin"], "model": kayit["model"],
             "uyarilar": kayit["uyarilar"], "karakter": len(kayit["metin"])}
 
@@ -103,6 +108,8 @@ def k_zenginlestir(a) -> int:
             print(p.get("metin") or p.get("hata", ""))
             for u in p.get("uyarilar") or []:
                 print(f"  uyari: {u}")
+            for k, v in (p.get("son_deneme") or {}).items():
+                print(f"  son deneme {k}: {pz.kisalt(v, SON_DENEME_SINIRI)}")
         for u in atlanan:
             print(f"atlandi: {u}")
         if not a.yaz:

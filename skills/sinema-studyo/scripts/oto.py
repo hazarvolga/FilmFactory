@@ -1343,6 +1343,11 @@ def _prompt_zengin_yurut(film, runner_fn, calistirilan, uyarilar, adim_id="keyfr
     hata = None if rc == 0 else (err or out or f"cikis {rc}").strip()[-200:]
     for p in planlar or []:
         uyarilar.extend(f"[prompt] {p['plan']}: {u}" for u in p.get("uyarilar") or [])
+        son = p.get("son_deneme") or {}
+        if son:   # oz-denetim dususu: modelin son ciktisi kisaltilmis olarak gunluge (plan kaydina degil)
+            ozet = "; ".join(f"{k}: {_prompt_zengin.kisalt(son[k], 140)}"
+                             for k in ("subject_action", "camera_motion", "end_state") if son.get(k))
+            uyarilar.append(f"[prompt] {p['plan']}: son deneme ({p.get('hata') or 'öz-denetim düştü'}): {ozet}")
     if hata:
         uyarilar.append(f"[prompt] Zengin prompt yazilamadi ({hata}); bu planlarda cekime eski kurucu prompt gider.")
     _oto_bayrak(film, prompt_zengin={"tarih": datetime.datetime.now().isoformat(timespec="seconds"), "adim": adim_id,

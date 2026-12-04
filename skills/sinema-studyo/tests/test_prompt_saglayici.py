@@ -212,3 +212,15 @@ def test_ortam_yoksa_mlx_yolu_kullanilir(monkeypatch):
     monkeypatch.setattr(ps, "_ac", lambda *a, **kw: pytest.fail("BYOK ucu cagrilmamali"))
     assert pz.llm_cagir({"model": "x", "messages": []})["choices"]
     assert cagri == ["/v1/chat/completions"] and pz.saglayici_adi() == "mlx"
+
+
+def test_son_deneme_anahtari_maskeler(uc, monkeypatch, tmp_path, capsys):
+    import prompt
+    film = _film(tmp_path)
+    kotu = {**BOLUMLER, "subject_action": f"He stands, then turns, then runs {ANAHTAR}."}
+    _kaydedici(monkeypatch, _yanit_baytlari(kotu), _yanit_baytlari(kotu))
+    rc = prompt.main(["zenginlestir", str(film), "--plan", "sc01_sh01", "--json"])
+    cikti = capsys.readouterr()
+    son = json.loads(cikti.out)["planlar"][0]["son_deneme"]
+    assert rc == 1 and "***" in son["subject_action"]
+    assert ANAHTAR not in cikti.out and ANAHTAR not in cikti.err and URL not in cikti.out

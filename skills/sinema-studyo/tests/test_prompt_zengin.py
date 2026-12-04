@@ -154,6 +154,22 @@ def test_oz_denetim_iki_kez_duserse_kayit_yok_kurucuya_doner(tmp_path, capsys):
     rc = prompt.main(["zenginlestir", str(film), "--plan", "sc01_sh01", "--yaz", "--json", "--kayitli-yanit", str(yol)])
     out = json.loads(capsys.readouterr().out)
     assert rc == 1 and out["planlar"][0]["durum"] == "hata" and "prompt_zengin" not in _plan(film)
+    son = out["planlar"][0]["son_deneme"]
+    assert son["subject_action"] == kotu["subject_action"] and son["camera_motion"] == kotu["camera_motion"]
+    assert e.value.son_deneme["subject_action"] == kotu["subject_action"]
+    assert "son_deneme" not in json.dumps(_plan(film))                                # plan kaydina yazilmaz
+
+
+def test_oz_denetim_dususu_duz_ciktida_kisaltilmis_son_deneme(tmp_path, capsys):
+    import prompt
+    film = _film(tmp_path)
+    uzun = "The figure stands, then turns, then finally runs away. " + "Dust drifts slowly in the hold. " * 20
+    yol = tmp_path / "kotu.json"
+    yol.write_text(json.dumps({**BOLUMLER, "subject_action": uzun}), encoding="utf-8")
+    prompt.main(["zenginlestir", str(film), "--plan", "sc01_sh01", "--kayitli-yanit", str(yol)])
+    cikti = capsys.readouterr().out
+    satir = next(s for s in cikti.splitlines() if "son deneme" in s and "subject_action" in s)
+    assert "then turns" in satir and len(satir) < 260 and satir.rstrip().endswith("…")
 
 
 def test_istem_yalniz_kayitli_kimlikleri_verir_ve_uydurmayi_yasaklar(tmp_path):

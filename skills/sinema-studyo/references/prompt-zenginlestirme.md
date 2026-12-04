@@ -60,12 +60,16 @@ Varsayılan yerel MLX-Serve'dür. Ayar yalnız ortam değişkenlerinden okunur; 
 | Kural | Düşme koşulu |
 |---|---|
 | `bos_bolum` | herhangi bir bölüm boş |
-| `tek_eylem` | eylemde then / after that / finally zinciri |
-| `kamera_celiski` | static ile hareket birlikte ya da 3+ hareket ailesi (olumsuz cümlecikler sayılmaz) |
+| `tek_eylem` | iki ya da daha fazla sıralama bağlacı (then, after that, afterwards, finally, subsequently). Başlangıç durumunu eyleme bağlayan tek bir bağlaç serbest |
+| `kamera_celiski` | kamera bağlamında static ile hareket birlikte, ya da 3+ hareket ailesi. Olumsuz cümlecikler sayılmaz. Özne fiilleri ("pulls back", "tilts his head", "stays static") ve aynı sözcüğü taşıyan nesneler (geminin boom'u, kamyon) aile sayılmaz. glide ve steady push-in ile aynı harekettir |
 | `bitis_durumu` | bitiş durumu 4 kelimeden kısa |
-| `kelime_corbasi` | 6+ virgüllü parçanın yarısından fazlası 3 kelime ya da daha kısa |
+| `kelime_corbasi` | 6+ virgüllü parçanın %60'tan fazlası 3 kelime ya da daha kısa (Gemini ölçüt promptunda en yüksek oran 0,44) |
 
 Düşerse hatalar ve ilgili §7 düzeltme satırı modele bir kez geri verilir. İkinci turda da düşerse kayıt yazılmaz (kod 422), çekime eski kurucu gider. Şema hatası da bir kez yeniden denenir (ikincisinde 502).
+
+Teşhis için modelin son bölümleri JSON sonucunda plan başına `son_deneme` alanında döner. Düz çıktıda bölüm başına 200 karakterle kısaltılır; pilot uyarılarında `[prompt] <plan>: son deneme (…)` satırında eylem, kamera ve bitiş 140'ar karakterle kısaltılır. Plan kaydına yazılmaz; BYOK anahtarı model yansıtsa bile `***` olur.
+
+Ölçüt: Hazar'ın Gemini ile yazdığı AMAT promptu (`tests/fixtures/gemini_amat_prompt.md`) öz-denetimden geçmelidir (`test_hazarin_gemini_promptu_oz_denetimden_gecer`).
 
 ## Kayıt ve öncelik
 

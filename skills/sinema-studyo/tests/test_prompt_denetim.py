@@ -63,3 +63,49 @@ def test_istem_kurallari_capp_referanslarindan_gelir():
     assert "One-action rule" in k and "dominant physical change" in k
     assert "Prompt architecture" in k and "keyword soup" in k
     assert "Start and end states" in k and "Continuity lock paragraph" in k and "AI Video Prompt Card" in k
+
+
+# ---------------------------------------------------------------- gercek model yanlis pozitifleri (Modal Qwen denemesi)
+
+def test_baslangic_durumunu_eyleme_baglayan_tek_then_serbest():
+    for tek in ("The eyes rest half-closed in the dark slit, then they open and lock onto the lens with a knowing stare.",
+                "The watcher is still, then his eyes narrow slowly."):
+        assert pd.oz_denetim({**IYI, "subject_action": tek}) == [], tek
+
+
+def test_iki_siralama_baglaci_ya_da_iki_then_duser():
+    for coklu in ("He stands still, then turns to the door, then runs outside.",
+                  "The eyes open, then lock onto the lens and finally narrow.",
+                  "The figure waits. Then he turns. After that he leaves."):
+        assert "tek_eylem" in _kurallar(pd.oz_denetim({**IYI, "subject_action": coklu})), coklu
+
+
+def test_ozne_hareketi_ve_gemi_terimleri_kamera_ailesi_sayilmaz():
+    for kamera in ("Slow push-in while the hidden figure stays static in the slit.",
+                   "Slow push-in; the ship's boom creaks overhead and the crane rope sways.",
+                   "Slow push-in as the watcher pulls back slightly and tilts his head into shadow.",
+                   "Rock-steady push-in on a smooth glide toward the slit, zero shake.",
+                   "A slow push-in toward the static crate wall.",
+                   "The watcher is still, the camera creeps closer."):
+        assert pd.oz_denetim({**IYI, "camera_motion": kamera}) == [], kamera
+    assert "kamera_celiski" in _kurallar(pd.oz_denetim({**IYI, "camera_motion": "Static camera with a slow push-in."}))
+    assert "kamera_celiski" in _kurallar(pd.oz_denetim({**IYI, "camera_motion": "Locked-off camera, then a crane up."}))
+
+
+def test_sifat_dizisi_kelime_corbasi_sayilmaz():
+    sifat = ("Only a pair of sharp, deep-set, unnervingly intense human eyes, the faint bridge of a weathered nose, "
+             "and subtle dark creases around the eyelids are barely discernible, still, quiet, watchful.")
+    assert pd.oz_denetim({**IYI, "subject_action": sifat}) == []
+
+
+def test_hazarin_gemini_promptu_oz_denetimden_gecer():
+    """Olcut: Hazar'in Gemini ile yazdigi AMAT promptu iyi kabul edilir. Bitis durumu Gemini'de kamera bolumunun
+    icindedir; ayri alan olmadigi icin oradaki 'narrowing' cumlesi end_state olarak alinir."""
+    import re
+    import _prompt_zengin as pz
+    metin = (Path(__file__).resolve().parent / "fixtures" / "gemini_amat_prompt.md").read_text(encoding="utf-8")
+    b = pz.bolumlere_ayir(metin)
+    assert {"kadraj", "subject_action", "environment", "lighting_atmosphere", "camera_motion", "image_quality",
+            "avoid"} <= set(b)
+    b["end_state"] = next(c for c in re.split(r"(?<=\.)\s+", b["camera_motion"]) if "narrowing" in c)
+    assert pd.oz_denetim(b) == []

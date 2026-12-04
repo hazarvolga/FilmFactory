@@ -57,7 +57,7 @@ ALANLAR = """Return JSON only, with these string fields (they follow the studio 
 - kadraj: shot size and composition: size and its change, angle, lens focal length in mm, depth of field (f-stop),
   what is sharp and what melts into blur. Do not restate the continuity lock; the studio adds it.
 - subject_etiket / environment_etiket: short title-case labels (max 8 words).
-- subject_action: character or subject state at the start, then the ONE dominant physical change (one-action rule).
+- subject_action: the character or subject state at the start; the ONE dominant physical change (one-action rule). Do not chain several actions.
 - environment: the place, foreground occlusion, textures and registered props.
 - camera_motion: ONE camera move, its speed and stability over one continuous take.
 - end_state: the observable end of the clip: changed pose, gaze, prop position, background and camera state.
@@ -299,7 +299,27 @@ def dogrula(yanit: dict[str, Any]) -> dict[str, str]:
 
 
 class OzDenetimHatasi(ZenginPromptHatasi):
-    """Oz-denetim geri bildirimli ikinci turda da dustu: kayit yazilmaz, cekime eski kurucu gider."""
+    """Oz-denetim geri bildirimli ikinci turda da dustu: kayit yazilmaz, cekime eski kurucu gider.
+    son_deneme: modelin son bolumleri (teshis icin; plan kaydina yazilmaz, BYOK anahtari maskeli)."""
+
+    def __init__(self, kod: int, mesaj: str, son_deneme: dict[str, str] | None = None) -> None:
+        super().__init__(kod, mesaj)
+        self.son_deneme = dict(son_deneme or {})
+
+
+def kisalt(metin: str, sinir: int) -> str:
+    metin = " ".join(str(metin or "").split())
+    return metin if len(metin) <= sinir else metin[: sinir - 1].rstrip() + "…"
+
+
+def _maskeli(bolumler: dict[str, str]) -> dict[str, str]:
+    """Teshis ciktisi icin model bolumleri; BYOK anahtari (model yansitsa bile) *** olur."""
+    try:
+        uc = _uc()
+    except ZenginPromptHatasi:
+        uc = None
+    anahtar = uc.anahtar if uc else ""
+    return {k: _prompt_saglayici._maskele(str(v), anahtar) for k, v in bolumler.items()}
 
 
 def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dict[str, str], list[dict[str, str]]]:
@@ -326,7 +346,8 @@ def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dic
             return bolumler, ilk_hatalar
         if denetim_hakki == 0:
             raise OzDenetimHatasi(422, f"Öz-denetim geri bildirimden sonra da düştü ({_prompt_denetim.tr_ozet(hatalar)}); "
-                                       "zengin prompt yazılmadı, çekime eski kurucu prompt gider.")
+                                       "zengin prompt yazılmadı, çekime eski kurucu prompt gider.",
+                                  son_deneme=_maskeli(bolumler))
         denetim_hakki, ilk_hatalar = 0, hatalar
         ek = [{"role": "assistant", "content": json.dumps(bolumler, ensure_ascii=False)},
               {"role": "user", "content": _prompt_denetim.geri_bildirim(hatalar)}]

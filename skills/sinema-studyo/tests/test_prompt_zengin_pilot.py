@@ -49,6 +49,20 @@ def test_hata_pilotu_durdurmaz_uyari_yazar(tmp_path):
     assert any(u.startswith("[prompt]") and "kurucu" in u for u in uyarilar)
 
 
+def test_oz_denetim_dususunde_son_deneme_kisaltilip_uyariya_yazilir(tmp_path):
+    film = _film(tmp_path)
+    son = {"subject_action": "The figure stands, then turns, then runs. " * 10, "camera_motion": "Slow push-in."}
+    out = json.dumps({"planlar": [{"plan": "sc01_sh01", "durum": "hata", "yazildi": False, "kod": 422,
+                                   "hata": "Öz-denetim düştü", "son_deneme": son}], "atlanan": []})
+    uyarilar = []
+    oto._prompt_zengin_yurut(film, _runner([], rc=1, out=out), [], uyarilar)
+    satir = next(u for u in uyarilar if "son deneme" in u)
+    assert satir.startswith("[prompt] sc01_sh01: son deneme") and "subject_action: The figure stands, then turns" in satir
+    assert len(satir) < 700
+    gunluk = json.loads((film / "oto.json").read_text(encoding="utf-8"))["prompt_zengin"]
+    assert "son_deneme" not in json.dumps(_plan(film)) and gunluk["hata"]
+
+
 def test_elle_bayat_kayit_uyari_olur_ezilmez(tmp_path):
     film = _film(tmp_path)
     pz.elle_kaydet(film, "sc01_sh01", "Close-up.")
