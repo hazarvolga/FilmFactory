@@ -579,6 +579,38 @@ def test_karar_ver_kabul_yonetmen_kaydi(monkeypatch, film):
     assert "keyframe_kontrol" not in sh and "keyframe_kisi" not in sh
 
 
+def _isaretle(film):
+    yol = film / "03_previz" / "shotlist.json"
+    sl = json.loads(yol.read_text(encoding="utf-8"))
+    sl["shots"][0].update(keyframe_kontrol="gerekli", keyframe_kisi={"durum": "uyusmuyor", "bulunan": 1, "belirsiz": 0,
+                                                                      "beklenen": 0})
+    yol.write_text(json.dumps(sl), encoding="utf-8")
+    return yol
+
+
+def test_isaretli_kare_kabulsuz_karar_ver_reddedilir_kayit_degismez(monkeypatch, film):
+    """Review I1: izgaradan ayni isaretli kareyi `kabul` olmadan gondermek onay penceresini atlayamaz."""
+    SahteHat().bagla(monkeypatch)
+    yol = _isaretle(film)
+    _pilot_kayit.yaz(film, {**_pilot_kayit.oku(film), "durum": "karar_bekliyor", "adim": "keyframes", "karar": "keyframes"})
+    once_kayit, once_sl = _pilot_kayit.oku(film), yol.read_text(encoding="utf-8")
+    with pytest.raises(_pilot_uretici._pilot_kare.KabulGerekli):
+        pilot.olay_isle(film, "karar_ver", {"karar": "keyframes", "adim": "keyframes", "shot": "sc01_sh01",
+                                            "aday": "03_previz/keyframes/sc01_sh01__s1.png"})
+    assert yol.read_text(encoding="utf-8") == once_sl
+    sonra = _pilot_kayit.oku(film)
+    assert sonra["durum"] == "karar_bekliyor" and sonra["gecmis"] == once_kayit["gecmis"]
+
+
+def test_isaretli_kare_kabulsuz_cli_cikis_kodu_4(film, capsys):
+    _isaretle(film)
+    veri = json.dumps({"karar": "keyframes", "aday": "03_previz/keyframes/sc01_sh01__s1.png"})
+    with pytest.raises(SystemExit) as e:
+        pilot.main(["olay", str(film), "karar_ver", "--veri", veri, "--json"])
+    assert e.value.code == pilot.KABUL_GEREKLI_KODU == 4
+    assert "HATA: Bu kare kontrol istiyor; kabul için yönetmen onay penceresini kullanın." in capsys.readouterr().err
+
+
 def test_omurgada_kalan_goz_denetimi_kontrol_yoksa_hata_kalir(monkeypatch, film):
     hat = SahteHat({a: "gecti" for a in SIRA[:SIRA.index("goz_denetimi")]}).bagla(monkeypatch)
     hat.durumlar["goz_denetimi"] = "kaldi"

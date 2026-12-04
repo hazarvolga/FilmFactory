@@ -10,6 +10,12 @@ OZET_KALIBI = ("{n} planın karesi kontrol istiyor. Kareyi yeniden üretin, böl
 KONTROL_METNI = "Otomatik denetim kareyi kontrol gerekli işaretledi."
 VLM_METNI = "Görü modeli yanıt vermedi; kareyi gözle kontrol edin."
 CLI_IPUCLARI = (_kapi.KONTROL_IPUCU, _kapi.KEYFRAME_IPUCU)
+KABUL_GEREKLI_METNI = "Bu kare kontrol istiyor; kabul için yönetmen onay penceresini kullanın."
+KABUL_GEREKLI_KODU = 4   # `pilot olay` cikis kodu; GUI arka ucu 409'a cevirir
+
+
+class KabulGerekli(ValueError):
+    """Kontrol isteyen secili kare `kabul` olmadan yeniden secildi: sessiz kabul (izleri silme) reddedilir."""
 
 
 def _kisi_nedeni(iz):
@@ -67,12 +73,16 @@ def ipucusuz(metin):
 
 
 def kabul_dogrula(veri, shot, rel):
-    """`kabul` alani: yoksa False; yalniz bool. True ise aday planin su anki karesi olmali."""
+    """`kabul` alani: yoksa False; yalniz bool. True ise aday planin su anki karesi olmali. Kontrol isteyen su anki
+    kare `kabul` olmadan yeniden secilirse KabulGerekli (denetim izleri yalniz yonetmen kabuluyle ya da baska kareyle kalkar)."""
     kabul = veri.get("kabul", False)
     if not isinstance(kabul, bool):
         raise ValueError(f"kabul alanı true ya da false olmalı: {kabul!r}")
-    if kabul and shot.get("keyframe") != rel:
+    ayni_kare = shot.get("keyframe") == rel
+    if kabul and not ayni_kare:
         raise ValueError("kabul yalnız seçili kare için")
+    if not kabul and ayni_kare and kare_nedenleri(shot):
+        raise KabulGerekli(KABUL_GEREKLI_METNI)
     return kabul
 
 

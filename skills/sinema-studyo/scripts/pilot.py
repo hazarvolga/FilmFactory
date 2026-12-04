@@ -26,6 +26,7 @@ import oto  # noqa: E402
 
 H3_LISANS_HATA = "H3 lisansı kabul edilmedi"
 BELLEK_ENGELI = "Bellek yetmiyor"
+KABUL_GEREKLI_KODU = _pilot_uretici._pilot_kare.KABUL_GEREKLI_KODU
 
 
 # ---------------------------------------------------------------- yardimcilar
@@ -474,6 +475,8 @@ def main(argv=None):
             _ortak.hata("--veri JSON nesnesi olmali", 2)
         try:
             sonuc = olay_isle(film, a.ad, veri)
+        except _pilot_uretici._pilot_kare.KabulGerekli as e:
+            _ortak.hata(str(e), KABUL_GEREKLI_KODU)
         except (ValueError, KeyError, RuntimeError) as e:
             _ortak.hata(str(e), 2)
         _yazdir(sonuc, a.as_json)

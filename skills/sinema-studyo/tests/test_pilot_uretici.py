@@ -278,15 +278,64 @@ def test_keyframes_film_disi_aday_reddedilir(film, fake):
         _pilot_uretici.karar_uygula(film, "keyframes", {"aday": "../disari.png"}, fake)
 
 
-def test_keyframes_ayni_karede_eski_bayragi_temizler_ve_shot_uyusmazligini_reddeder(film, fake):
-    # Ayni kare secilse bile eski keyframe_kontrol bayragi temizlenir
-    _pilot_uretici.karar_uygula(film, "keyframes", {"aday": "03_previz/keyframes/sc01_sh01__s1.png"}, fake)
-    shot = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))["shots"][0]
-    assert shot["keyframe"] == "03_previz/keyframes/sc01_sh01__s1.png"
-    assert shot["keyframe_kaynak"] == "yonetmen"
-    assert "keyframe_kontrol" not in shot and "keyframe_denetim" not in shot
+def _shotlist(film):
+    return json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
 
-    # Shot on eki uyusmazligi reddedilir
+
+def test_isaretli_kare_kabulsuz_yeniden_secim_reddedilir(film, fake):
+    """Review I1: kontrol isteyen secili kare `kabul` olmadan yeniden secilemez; izler silinmez, kayit degismez."""
+    yol = film / "03_previz" / "shotlist.json"
+    sl = _shotlist(film)
+    sl["shots"][0].update(keyframe_denetim={"gemi": {"gecti": False, "maddeler": []}},
+                          keyframe_kisi={"durum": "uyusmuyor", "bulunan": 1, "belirsiz": 0, "beklenen": 0})
+    yol.write_text(json.dumps(sl), encoding="utf-8")
+    once = yol.read_text(encoding="utf-8")
+    with pytest.raises(_pilot_uretici._pilot_kare.KabulGerekli) as e:
+        _pilot_uretici.karar_uygula(film, "keyframes", {"shot": "sc01_sh01", "aday": "03_previz/keyframes/sc01_sh01__s1.png"},
+                                    fake)
+    assert str(e.value) == "Bu kare kontrol istiyor; kabul için yönetmen onay penceresini kullanın."
+    assert "--" not in str(e.value)
+    assert isinstance(e.value, ValueError)
+    assert yol.read_text(encoding="utf-8") == once
+
+
+def test_isaretli_kare_kabul_false_ile_de_reddedilir(film, fake):
+    with pytest.raises(_pilot_uretici._pilot_kare.KabulGerekli):
+        _pilot_uretici.karar_uygula(film, "keyframes", {"aday": "03_previz/keyframes/sc01_sh01__s1.png", "kabul": False}, fake)
+    assert _shotlist(film)["shots"][0]["keyframe_kontrol"] == "gerekli"
+
+
+def test_isaretsiz_ayni_kare_yeniden_secilebilir(film, fake):
+    yol = film / "03_previz" / "shotlist.json"
+    sl = _shotlist(film)
+    sl["shots"][0].pop("keyframe_kontrol")
+    yol.write_text(json.dumps(sl), encoding="utf-8")
+    _pilot_uretici.karar_uygula(film, "keyframes", {"aday": "03_previz/keyframes/sc01_sh01__s1.png"}, fake)
+    shot = _shotlist(film)["shots"][0]
+    assert shot["keyframe"] == "03_previz/keyframes/sc01_sh01__s1.png" and shot["keyframe_kaynak"] == "yonetmen"
+
+
+def test_isaretli_planda_baska_aday_secimi_izleri_siler(film, fake):
+    yol = film / "03_previz" / "shotlist.json"
+    sl = _shotlist(film)
+    sl["shots"][0].update(keyframe_kisi={"durum": "belirsiz", "bulunan": 0, "belirsiz": 1, "beklenen": 0})
+    yol.write_text(json.dumps(sl), encoding="utf-8")
+    ad, soz = _pilot_uretici.karar_uygula(film, "keyframes", {"shot": "sc01_sh01",
+                                                               "aday": "03_previz/keyframes/sc01_sh01__s2.png"}, fake)
+    shot = _shotlist(film)["shots"][0]
+    assert shot["keyframe"] == "03_previz/keyframes/sc01_sh01__s2.png"
+    assert not any(k in shot for k in ("keyframe_kontrol", "keyframe_denetim", "keyframe_kisi"))
+    assert soz == "sc01_sh01: sc01_sh01__s2.png"
+
+
+def test_isaretli_kare_kabul_true_ile_yonetmen_kabulu(film, fake):
+    ad, soz = _pilot_uretici.karar_uygula(film, "keyframes", {"shot": "sc01_sh01", "kabul": True,
+                                                               "aday": "03_previz/keyframes/sc01_sh01__s1.png"}, fake)
+    assert "yönetmen kabul etti" in soz
+    assert "keyframe_kontrol" not in _shotlist(film)["shots"][0]
+
+
+def test_keyframes_shot_uyusmazligi_reddedilir(film, fake):
     with pytest.raises(ValueError):
         _pilot_uretici.karar_uygula(
             film, "keyframes", {"shot": "sc01_sh02", "aday": "03_previz/keyframes/sc01_sh01__s2.png"}, fake

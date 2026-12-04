@@ -102,6 +102,33 @@ def test_gecersiz_geri_sar_400(monkeypatch):
     assert mock_start.call_count == 0
 
 
+def test_isaretli_kare_kabulsuz_secim_409(monkeypatch):
+    """Review I1: skill KABUL_GEREKLI (cikis 4) -> 409, metin aynen; yurutme baslamaz, durum okunmaz."""
+    from gui.backend.routes import pilot as pilot_route
+
+    metin = "Bu kare kontrol istiyor; kabul için yönetmen onay penceresini kullanın."
+    mock_cap = AsyncMock(return_value=(4, "", f"HATA: {metin}\n"))
+    mock_start = AsyncMock()
+    monkeypatch.setattr(pilot_route.runner, "run_capture", mock_cap)
+    monkeypatch.setattr(pilot_route.runner, "start_job", mock_start)
+    monkeypatch.setattr(pilot_route.runner, "list_jobs", list)
+
+    r = client.post(f"{BASE}/pilot/olay", json={"ad": "karar_ver", "veri": {
+        "karar": "keyframes", "shot": "sc01_sh01", "aday": "03_previz/keyframes/sc01_sh01__s1.png"}})
+    assert r.status_code == 409
+    assert r.json()["detail"] == metin
+    assert "--" not in r.json()["detail"]
+    assert mock_cap.call_count == 1
+    assert mock_start.call_count == 0
+
+
+def test_kabul_gerekli_kodu_skill_ile_ayni():
+    from gui.backend.routes import pilot as pilot_route
+
+    assert pilot_route._pilot_kare.__file__.endswith("_pilot_kare.py")
+    assert pilot_route.KABUL_GEREKLI_KODU == pilot_route._pilot_kare.KABUL_GEREKLI_KODU == 4
+
+
 def test_karar_ver_arkaplan_yurutmeyi_baslatir(monkeypatch):
     from gui.backend.routes import pilot as pilot_route
 
