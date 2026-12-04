@@ -96,5 +96,8 @@ export function uygula(ctx, sahne = {}) {
   const izgara = izgaraKur(ctx, merkez, taramaU);
   scene.add(izgara, halkaKur(ctx, merkez, yaricap, donusU));
   ctx.post.bloom({ esik: 0.3, guc: 0.85, yaricap: 0.5 });
+  // Isiksiz, toplamali isima sahnesi: ortam ortusunun karartacagi aydinlatilmis yuzey yok, yalniz izgaranin
+  // derinlik kenarlarini karartir ve kare suresine eklenir: AO kapali.
+  ctx.post.ao(null);
   return { ad: 'hologram', guncelle(t) { taramaU.value = taramaYaricapi(t); donusU.value = t * HALKA_DONUS; } };
 }

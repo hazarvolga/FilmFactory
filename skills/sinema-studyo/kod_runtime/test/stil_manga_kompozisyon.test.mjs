@@ -8,7 +8,7 @@ import { parcaKur } from '../host/parcalar.js';
 import { ARKA_PLAN_ISARETI } from '../host/bindirme.js';
 import { sahteCtx } from './_ctx.mjs';
 
-const post = { bloom() {}, dof() { return { odak() {} }; }, kontur() {} };
+const post = { bloom() {}, ao() {}, dof() { return { odak() {} }; }, kontur() {} };
 
 test('ekran tonu: isikta nokta yok, golgede buyur, 0.48 ile sinirli', () => {
   assert.equal(tonYaricapi(0.9), 0);

@@ -159,6 +159,9 @@ export function uygula(ctx, sahne = {}) {
   }
   // Kagit fonda parlama halesi cizgiyi yumusatir: manga karesinde bloom kapali.
   ctx.post.bloom(null);
+  // Ortam ortusu (GTAO) kagit fonda kirli, yumusak gri lekeler birakir; manga golgesi ekran tonu ve duz dusen
+  // golgeyle verilir: AO kapali.
+  ctx.post.ao(null);
   if (KURALLAR.kontur.acik) ctx.post.kontur({ kalinlik_px: KURALLAR.kontur.kalinlik_px, esik: 0.5 });
   return { ad: 'manga', cevrilen: cevrilen.size, kabuk: kabuklar.length, sahne: Boolean(sahne.ozne), guncelle() {} };
 }
