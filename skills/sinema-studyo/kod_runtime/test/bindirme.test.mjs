@@ -90,7 +90,22 @@ test('bindirme render: kose saydam, parcacik bolgesinde alfa var', { skip: duman
   for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { kenar++; if (alfa(x, y) === 0) bos++; }
   for (let y = 1; y < h - 1; y++) for (const x of [0, w - 1]) { kenar++; if (alfa(x, y) === 0) bos++; }
   assert.ok(bos / kenar > 0.6, `kenar cercevesinde saydam oran ${(bos / kenar).toFixed(2)}`);
-  let dolu = 0;
-  for (let i = 3; i < px.length; i += 4) if (px[i] > 0) dolu++;
+  // Dort kose 5x5 blogunun ortancasi tam saydam (Python test_kod_bindirme ile ayni olcu; tek tane bir koseyi
+  // ortecek kadar iri degil, sizan pus ya da bloom ise blogu doldurur).
+  const ortanca = (x0, y0) => {
+    const v = [];
+    for (let y = y0; y < y0 + 5; y++) for (let x = x0; x < x0 + 5; x++) v.push(alfa(x, y));
+    return v.sort((a, b) => a - b)[12];
+  };
+  for (const [x0, y0] of [[0, 0], [w - 5, 0], [0, h - 5], [w - 5, h - 5]]) assert.equal(ortanca(x0, y0), 0, `kose ${x0},${y0}`);
+  let dolu = 0, kirli = 0, yariSay = 0, yariParlak = 0;
+  for (let i = 3; i < px.length; i += 4) {
+    if (px[i] > 0) dolu++;
+    if (px[i] === 1) kirli++; // esik (2/255) ortalamadan sonra: 1/255 alfa kalmaz
+    if (px[i] >= 2 && px[i] <= 60) { yariSay++; yariParlak += Math.min(px[i - 3], px[i - 2], px[i - 1]); }
+  }
   assert.ok(dolu > 0 && dolu < w * h, `alfa>0 piksel: ${dolu}`);
+  assert.equal(kirli, 0, `alfa 1/255 piksel: ${kirli}`);
+  // Yari saydam kar kenari duz renkte acik kalir (ton esleme duz renge): ortalama en koyu kanal sRGB >= 150.
+  assert.ok(yariSay > 0 && yariParlak / yariSay >= 150, `yari saydam kenar parlakligi ${(yariParlak / Math.max(1, yariSay)).toFixed(0)}`);
 });

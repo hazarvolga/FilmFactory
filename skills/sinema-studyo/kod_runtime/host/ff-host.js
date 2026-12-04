@@ -8,7 +8,7 @@ import { ctxKur } from '../cekirdek/ctx.js';
 import { yerelOku, varlikKur } from './varlik.js';
 import { zincirKur } from '../post/post.js';
 import { parcaKur, kameraYoluKur } from './parcalar.js';
-import { arkaPlaniGizle, bindirmeCikti, toplamaliAlfasiz } from './bindirme.js';
+import { arkaPlaniGizle, bindirmeKaynak, bindirmeSon, toplamaliAlfasiz } from './bindirme.js';
 import { korumaKur, korumaKokleri } from './koruma.js';
 import { kareKuyrugu } from './onizleme.js';
 
@@ -209,23 +209,19 @@ async function kur(cfg, durum) {
 // yalniz ekrana cizerken kendi toneMapping'ini kullanir); bu yuzden Neutral burada acikca verilir.
 // Kenar yumusatma (SSAA): sahne 2x cizilir. Ton esleme 2x dokuda yapilir, sonra 1x RT'ye 2x2 kutu ortalamasiyla
 // indirilir (piksel merkezi dort texel'in tam kosesine duser; dogrusal suzgec dordunu esit agirlikla ortalar).
-// HDR'de ortalama alinsaydi parlak kenarlar (kar, metal parlamasi) yine basamakli kalirdi. Bindirmede renk
-// alfayla on-carpilip ortalanir, sonra yeniden duz alfaya bolunur (kenarda koyu hale olusmaz).
+// HDR'de ortalama alinsaydi parlak kenarlar (kar, metal parlamasi) yine basamakli kalirdi. Bindirmede ton esleme duz
+// renge uygulanip alfayla yeniden carpilir, ortalama on-carpilmis uzayda alinir, esik ortalamadan sonra uygulanir
+// (host/bindirme.js: bindirmeKaynak, bindirmeSon; saf esleri testli).
 function ciktiDugumu(cfg, cikti) {
-  const { rtt, renderOutput, vec4, max, float, min } = TSL;
+  const { rtt, renderOutput } = TSL;
   const tonla = (c) => renderOutput(c, THREE.NeutralToneMapping, THREE.LinearSRGBColorSpace);
-  // Bindirme: sahne gecisi on-carpilmis dogrusal renk verir. Ton esleme on-carpilmis renge (siyah fon uzerindeki
-  // gorunume) uygulanir, alfa bindirme kuralindan (bindirmeCikti) gelir; ortalamadan sonra duz alfaya bolunur.
-  // Duz renge ton esleme uygulamak dusuk alfali piksellerde Neutral'in karanlik ucu yuzunden koyu hale yapiyordu.
-  const kaynak = cfg.overlay
-    ? vec4(tonla(vec4(cikti.rgb, 1)).rgb, bindirmeCikti(TSL, cikti).a)
-    : tonla(cikti);
+  const kaynak = cfg.overlay ? bindirmeKaynak(TSL, cikti, tonla) : tonla(cikti);
   const ort = rtt(kaynak, null, null, { type: THREE.HalfFloatType });
   ort.renderTarget.texture.minFilter = THREE.LinearFilter;
   ort.renderTarget.texture.magFilter = THREE.LinearFilter;
   const ornek = ort.sample(TSL.screenUV);
   // sRGB kodlamasini RT'nin kendisi (SRGB8_ALPHA8) yazarken yapar; burada yalniz dogrusal deger dondurulur.
-  return cfg.overlay ? vec4(min(ornek.rgb.div(max(ornek.a, float(1e-4))), 1), ornek.a) : ornek;
+  return cfg.overlay ? bindirmeSon(TSL, ornek) : ornek;
 }
 
 // Ilk karelerden once butun boru hatlarini derler; derlenmemis nesne kareye eksik girmesin.
