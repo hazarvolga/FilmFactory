@@ -16,8 +16,15 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from .. import kod_sablon  # noqa: F401  (skill scripts klasörünü sys.path'e ekler)
-from ..guards import film_arg, get_project_dir, validate_slug
+from ..guards import (
+    check_ram_preflight,
+    dry_run_store,
+    film_arg,
+    get_project_dir,
+    validate_slug,
+)
 from ..runner import runner
+from ..telemetry import collect_telemetry
 
 router = APIRouter(tags=["kod-uret"])
 
@@ -26,6 +33,9 @@ SET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")        # S4 set_id deseni
 TARIF_MAKS_BAYT = 16384
 CLI_ZAMAN_ASIMI_SN = 60.0
 STILLER = Literal["manga", "hologram"]
+DUZELTME_MAKS = 500
+KONTROL_KARAKTERI_RE = re.compile(r"[\x00-\x1f\x7f]")
+TOKENSIZ = "Önce ön kontrol yapın (dry_run) ve dönen onay belirteciyle yeniden isteyin."
 
 
 def plan_dogrula(plan: str | None) -> str:
@@ -172,3 +182,87 @@ def get_kod_denetim(slug: str, shot_id: str) -> dict[str, Any]:
     if not isinstance(koken, dict):
         raise HTTPException(status_code=422, detail="Denetim kaydı bir nesne değil.")
     return denetim_ozeti(film, sid, koken)
+
+
+class SahneUretRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan: str
+    stil: STILLER | None = None
+    duzeltme: str | None = None
+    dry_run: bool = False
+    confirm_token: str | None = None
+
+    @field_validator("duzeltme")
+    @classmethod
+    def _duzeltme(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        if not v.strip():
+            raise ValueError("Düzeltme metni boş olamaz.")
+        if len(v) > DUZELTME_MAKS:
+            raise ValueError(f"Düzeltme metni en fazla {DUZELTME_MAKS} karakter olabilir.")
+        if KONTROL_KARAKTERI_RE.search(v):
+            raise ValueError("Düzeltme metni satır sonu ya da kontrol karakteri içeremez.")
+        return v
+
+
+class SablonaDonRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan: str
+
+
+def sahne_uret_argv(slug: str, body: SahneUretRequest) -> list[str]:
+    """Kanonik argv. `--kayitli-yanit` (yalnız test) burada asla yer almaz."""
+    argv = ["sahne-uret", film_arg(slug), "--plan", plan_dogrula(body.plan)]
+    if body.stil is not None:
+        argv += ["--stil", body.stil]
+    if body.duzeltme is not None:
+        argv += ["--duzeltme", body.duzeltme]
+    return argv
+
+
+def sahne_tahmini(veri: dict[str, Any] | None) -> str:
+    dk = (veri or {}).get("tahmin_dk")
+    sure = f"~{dk:g} dk" if isinstance(dk, (int, float)) and not isinstance(dk, bool) else "süre bilinmiyor"
+    return f"Yerel kod modeli · GPU kullanır · {sure}"
+
+
+async def _hafif_ram_kapisi() -> None:
+    """LLM işi: 8 GB hafif kural (FLUX işleriyle aynı). Kod modeli MLX-Serve'de kalmalı, boşaltılmaz."""
+    check_ram_preflight(await collect_telemetry(), h3=False)
+
+
+@router.post("/projects/{slug}/kod/sahne-uret")
+async def post_sahne_uret(slug: str, body: SahneUretRequest) -> dict[str, Any]:
+    """Serbest sahne modülü üretir ya da metinle düzeltir (`sinema.py kod sahne-uret`).
+
+    dry_run: true -> CLI ön kontrolü, tahmin ve argv'ye bağlı onay belirteci; iş başlamaz.
+    gerçek istek -> belirteç yoksa 422, kötü/süresi dolmuş/harcanmışsa 428; GPU kirası alınır, RAM yetersizse 412.
+    Belirteç yalnız iş başlayınca harcanır.
+    """
+    validate_slug(slug)
+    argv = sahne_uret_argv(slug, body)
+    if body.dry_run:
+        code, out, err = await runner.run_capture("kod", [*argv, "--dry-run", "--json"], timeout=CLI_ZAMAN_ASIMI_SN)
+        veri = cli_json(out)
+        return {
+            "dry_run": True, "ok": code == 0, "exit_code": code,
+            "confirm_token": dry_run_store.issue(["kod", *argv]) if code == 0 else None,
+            "plan": body.plan, "estimate": sahne_tahmini(veri), "data": veri, "stdout": out, "stderr": err,
+        }
+    if not body.confirm_token:
+        raise HTTPException(status_code=422, detail=TOKENSIZ)
+    dry_run_store.verify(body.confirm_token, ["kod", *argv])
+    etiket = f"Sahne üret: {slug} / {body.plan}" + (" (düzeltme)" if body.duzeltme else "")
+    job = await runner.start_job("kod", argv, label=etiket, slug=slug, is_gpu=True, pre_start=_hafif_ram_kapisi)
+    dry_run_store.consume(body.confirm_token)
+    return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
+
+
+@router.post("/projects/{slug}/kod/sablona-don")
+async def post_sablona_don(slug: str, body: SablonaDonRequest) -> dict[str, Any]:
+    """Serbest sahneyi arşive taşır (silmez) ve planı şablon moduna döndürür. Geri alınabilir; belirteç istemez."""
+    validate_slug(slug)
+    return await kod_calistir(["sablona-don", film_arg(slug), "--plan", plan_dogrula(body.plan), "--json"])

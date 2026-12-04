@@ -104,6 +104,8 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "GET /api/projects/{slug}/kod/yonlendir": KOD_URET_SPA,
     "PUT /api/projects/{slug}/shots/{shot_id}/kod-tarif": KOD_URET_SPA,
     "GET /api/projects/{slug}/kod/denetim/{shot_id}": KOD_URET_SPA,
+    "POST /api/projects/{slug}/kod/sahne-uret": KOD_URET_SPA,
+    "POST /api/projects/{slug}/kod/sablona-don": KOD_URET_SPA,
     "GET /api/projects/{slug}/cast/characters/{ad}/sheets": KARAKTER_SAYFA_SPA,
     "POST /api/projects/{slug}/cast/characters/{ad}/sheet": KARAKTER_SAYFA_SPA,
     "POST /api/projects/{slug}/cast/characters/{ad}/sheet/panel": KARAKTER_SAYFA_SPA,
