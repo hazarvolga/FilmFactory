@@ -109,14 +109,15 @@ def keyframe_durumlari(film):
 KEYFRAME_IPUCU = " ('onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok')"
 
 
-def _keyframe_parcalari(film):
+def _keyframe_parcalari(film, shotlar=None):
     """(kayit_parcalari, kontrol_parcalari): goz kaydi eksik/bayat olanlar ve otomatik denetimin 'kontrol gerekli'
-    isaretledigi kareler (gercek sorun)."""
+    isaretledigi kareler (gercek sorun). `shotlar` verilirse yalniz o planlara bakilir."""
     sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
-    durum = keyframe_durumlari(film)
+    durum = {sid: d for sid, d in keyframe_durumlari(film).items() if shotlar is None or sid in shotlar}
     eksik = [sid for sid, d in durum.items() if d == "eksik"]
     bayat = [sid for sid, d in durum.items() if d == "bayat"]
-    kontrol = [s["id"] for s in sl.get("shots", []) if s.get("id") and s.get("keyframe_kontrol") == "gerekli"]
+    kontrol = [s["id"] for s in sl.get("shots", []) if s.get("id") and s.get("keyframe_kontrol") == "gerekli"
+               and (shotlar is None or s["id"] in shotlar)]
     kayit = []
     if eksik:
         kayit.append(f"goz denetimi kaydi yok: {', '.join(eksik)}")
@@ -155,10 +156,11 @@ def keyframe_sorunu_kipe_gore(film):
     return _metin(kayit) + _metin(kontrol, KONTROL_IPUCU), ""
 
 
-def keyframe_sorunu_kademeli(film):
+def keyframe_sorunu_kademeli(film, shotlar=None):
     """(kontrol, kayit). `kontrol`: otomatik denetimin 'kontrol gerekli' dedigi kareler (sert kapi, her kipte);
-    `kayit`: goz denetimi kaydi eksik/bayat kareler (uyari kapisi, yonetmen isterse sonra onaylar)."""
-    kayit, kontrol = _keyframe_parcalari(film)
+    `kayit`: goz denetimi kaydi eksik/bayat kareler (uyari kapisi, yonetmen isterse sonra onaylar).
+    `shotlar` verilirse yalniz o planlara bakilir (cekim yalniz cekecegi planlarin isaretiyle durur)."""
+    kayit, kontrol = _keyframe_parcalari(film, shotlar)
     return _metin(kontrol, KONTROL_IPUCU), _metin(kayit)
 
 
