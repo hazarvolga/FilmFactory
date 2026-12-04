@@ -103,10 +103,12 @@ def apply_to_storyboard(slug: str, storyboard: dict[str, Any], approvals: dict[s
     for shot in storyboard.get("shots", []):
         status = approvals.get("keyframe", {}).get(shot["id"])
         gates = shot["gates"]
+        recorded = bool(shot.get("gates_kayitli"))
         if approvals.get("zorunlu"):
             saved = draft.get(shot["id"], {})
             gates = {k: status == "ok" or (status == "eksik" and bool(saved.get(k))) for k in GATE_KEYS}
-        shots.append({**shot, "gates": gates, "approval_status": status})
+            recorded = status in ("ok", "bayat") or (status == "eksik" and recorded)
+        shots.append({**shot, "gates": gates, "gates_kayitli": recorded, "approval_status": status})
     return {**storyboard, "shots": shots, "approvals": approvals}
 
 

@@ -198,3 +198,57 @@ def test_kontrol_gerekli_ipucu_kareyi_yeniden_secmeyi_soyler(tmp_path):
     assert "onay ver --kapi keyframe" in kayit
     blok, _ = _kapi.keyframe_sorunu_kipe_gore(film)
     assert "yeniden sec" in blok
+
+
+# ---------------------------------------------------------------- I1: KEYFRAME KONTROL yalniz cekilecek planlara bakar
+def _iki_planli_h3_film(tmp_path):
+    film = _film(tmp_path)
+    for ad in ("k1.png", "k2.png"):
+        (film / "03_previz" / "keyframes" / ad).write_bytes(ad.encode())
+    shots = [{"id": "sc01_sh01", "engine": "h3", "keyframe": "03_previz/keyframes/k1.png"},
+             {"id": "sc01_sh02", "engine": "h3", "keyframe": "03_previz/keyframes/k2.png", "keyframe_kontrol": "gerekli"}]
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({"shots": shots}), encoding="utf-8")
+    (film / "continuity.json").write_text("{}", encoding="utf-8")
+    return film
+
+
+def test_kademeli_keyframe_secili_planlarla_sinirlanir(tmp_path):
+    film = _iki_planli_h3_film(tmp_path)
+    kontrol, _ = _kapi.keyframe_sorunu_kademeli(film, {"sc01_sh01"})
+    assert kontrol == ""
+    kontrol, _ = _kapi.keyframe_sorunu_kademeli(film, {"sc01_sh02"})
+    assert "sc01_sh02" in kontrol
+    kontrol, _ = _kapi.keyframe_sorunu_kademeli(film)
+    assert "sc01_sh02" in kontrol
+
+
+def test_baska_planin_kontrol_isareti_secili_cekimi_durdurmaz(tmp_path, monkeypatch, capsys):
+    film = _iki_planli_h3_film(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["cekim_kuyrugu.py", str(film), "--sadece", "sc01_sh01"])
+    sahte = tmp_path / "sahte"
+    sahte.write_text("x")
+    monkeypatch.setattr(cekim_kuyrugu, "SD_CLI", sahte)
+    monkeypatch.setattr(cekim_kuyrugu, "MODEL", sahte)
+    monkeypatch.setattr(cekim_kuyrugu, "bolge_kapisi", lambda sl: "")
+    monkeypatch.setattr(cekim_kuyrugu, "gpu_mesgul", lambda: (_ for _ in ()).throw(_GpuNoktasi()))
+    monkeypatch.setattr(_kapi, "mlx_rss_gb", lambda: 0.0)
+    monkeypatch.setattr(_kapi, "brief_sorunu", lambda f: "")
+    with pytest.raises(_GpuNoktasi):
+        cekim_kuyrugu.main()
+    assert "KEYFRAME KONTROL KAPISI" not in capsys.readouterr().err
+
+
+def test_secili_planin_kontrol_isareti_cekimi_durdurur(tmp_path, monkeypatch):
+    film = _iki_planli_h3_film(tmp_path)
+    sahte = tmp_path / "sahte"
+    sahte.write_text("x")
+    monkeypatch.setattr(cekim_kuyrugu, "SD_CLI", sahte)
+    monkeypatch.setattr(cekim_kuyrugu, "MODEL", sahte)
+    monkeypatch.setattr(cekim_kuyrugu, "bolge_kapisi", lambda sl: "")
+    monkeypatch.setattr(cekim_kuyrugu, "gpu_mesgul", lambda: (_ for _ in ()).throw(_GpuNoktasi()))
+    monkeypatch.setattr(_kapi, "mlx_rss_gb", lambda: 0.0)
+    monkeypatch.setattr(_kapi, "brief_sorunu", lambda f: "")
+    monkeypatch.setattr(sys, "argv", ["cekim_kuyrugu.py", str(film), "--sadece", "sc01_sh02"])
+    with pytest.raises(SystemExit) as e:
+        cekim_kuyrugu.main()
+    assert e.value.code == 3

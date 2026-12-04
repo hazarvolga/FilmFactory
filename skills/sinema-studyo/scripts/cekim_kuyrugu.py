@@ -827,7 +827,7 @@ def main():
                  en_az=_kapi.NIYET_SURUM)
     _kapi.uygula(film, "BITIS KARESI", _kapi.bitis_karesi_sorunu(film, secili), a.dry_run, a.kapi_atla, "cekim",
                  en_az=_kapi.NIYET_SURUM)
-    kf_kontrol, kf_kayit = _kapi.keyframe_sorunu_kademeli(film)
+    kf_kontrol, kf_kayit = _kapi.keyframe_sorunu_kademeli(film, secili)
     _kapi.uygula(film, "KEYFRAME KONTROL", kf_kontrol, a.dry_run, a.kapi_atla, "cekim")
     _kapi.uygula(film, "KEYFRAME", kf_kayit, a.dry_run, a.kapi_atla, "cekim")
     diyalog_kapisi(film, secili, a.dry_run, a.diyalog_atla)

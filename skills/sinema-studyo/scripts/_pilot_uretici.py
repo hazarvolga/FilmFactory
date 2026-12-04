@@ -219,11 +219,19 @@ def _oto_niyet(film, runner_fn):
     return "; ".join([f"Pilot: {len(onaylar)} niyet kartı otomatik ön-onaylandı.", *uyarilar])
 
 
+class KareKarariGerekli(RuntimeError):
+    """Otomatik denetim kareye 'kontrol gerekli' dedi: hata degil, yonetmenin keyframe karari beklenir."""
+
+    def __init__(self, neden):
+        super().__init__(f"Göz denetimi engeli: {neden}")
+        self.neden = neden
+
+
 def _oto_goz(film, runner_fn):
     """Goz denetimi (bakis/anatomi/fizik) denetlenmeden asla 'ok' damgalanmaz: eksik kayit uyari olur."""
     blok, uyari = _kapi.keyframe_sorunu_kipe_gore(film)
     if blok:
-        raise RuntimeError(f"Göz denetimi engeli: {blok}")
+        raise KareKarariGerekli(blok)
     return f"Pilot: göz denetimi kaydı olmadan geçti ({uyari})." if uyari else "Göz denetimi kayıtları tamam."
 
 
@@ -499,7 +507,7 @@ _VERI = {
     "master_teslim": lambda f: {"master": _onizleme_master(f), "olcum": _olcum(f), "codecler": list(CODECLER),
                                 "boyutlar": list(_boyutlar(f))},
     "look_oneri": lambda f: {"look_dna": _look_dna.yukle(f)},
-    "keyframes": lambda f: {"adaylar": _keyframe_adaylari(f)},
+    "keyframes": lambda f: {"adaylar": _keyframe_adaylari(f), "neden": _kapi.keyframe_sorunu_kademeli(f)[0]},
     "dailies": lambda f: {"takeler": _takeler(f)},
     "cekim": lambda f: {"katmanlar": list(SECIM_KATMANLARI), "gpu_butcesi_dk": gpu_butcesi_dk(f),
                         "gpu_tahmin_dk": {k: oto._durak2_plan(f, k, oto._adim_varsayilan(k, None))[1]

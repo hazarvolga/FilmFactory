@@ -102,6 +102,7 @@ class KodRenderRequest(BaseModel):
     codec: Literal["h264", "hevc10", "prores4444"] | None = None
     dry_run: bool = False
     yazi: bool = False      # yalniz `yazi` alani olan planlarin kinetik yazi bindirmesini uretir (`kod --yazi`)
+    motor: Literal["cinecode", "hyperframes", "remotion"] | None = None   # yoksa plan/proje kod_motoru, sonra cinecode
 
 
 def _seviye_boyut(slug: str, seviye: str) -> str:
@@ -139,6 +140,8 @@ def _build_kod_argv(slug: str, body: KodRenderRequest) -> list[str]:
         argv.extend(["--fps", str(body.fps)])
     if body.codec:
         argv.extend(["--codec", body.codec])
+    if body.motor:
+        argv.extend(["--motor", body.motor])
     return argv
 
 
@@ -181,7 +184,7 @@ def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
         raise HTTPException(status_code=400, detail="Adım sayısı 4, 6 veya 8 olmalıdır.")
     if body.adim < DEFAULT_STEPS and body.katman != "taslak":
         raise HTTPException(status_code=400, detail="4 adım yalnız taslak katmanda kullanılır.")
-    is_preview = _is_single_shot_preview(body)
+    _is_single_shot_preview(body)  # tek plan onizleme kurallarini dogrular (400)
     oncelik = _clean_priorities(body.oncelik)
     argv = [film_arg(slug), "--katman", body.katman]
     if body.adim != DEFAULT_STEPS:
@@ -204,9 +207,29 @@ def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
         argv.append("--zorla")
     if body.bellek_devri:
         argv.append("--bellek-devri")
-    if is_preview:
-        argv.extend(["--kapi-atla", "Yonetmen tek plan taslak onizleme"])
     return argv
+
+
+def _preview_blockers(slug: str, body: ShootRequest, h3_gate_error: str) -> list[dict[str, str]]:
+    """Tek plan onizlemesinin atlanamaz sert kapilari, yalniz secili plan icin (film geneli isaret engellemez).
+    KILIT KEYFRAME kapisi yalniz kilit katmanda calisir; onizleme taslak katmanla sinirli oldugu icin burada dogmaz."""
+    plan = (body.sadece or "").strip()
+    blockers: list[dict[str, str]] = []
+    if h3_gate_error:
+        blockers.append({"ad": "bolge", "kademe": "sert", "sorun": str(h3_gate_error)})
+    sl_path = get_project_dir(slug) / "03_previz" / "shotlist.json"
+    try:
+        shots = json.loads(sl_path.read_text(encoding="utf-8")).get("shots") or []
+    except (OSError, ValueError):
+        shots = []
+    shot = next((s for s in shots if isinstance(s, dict) and s.get("id") == plan), {})
+    if shot.get("keyframe_kontrol") == "gerekli":
+        blockers.append({
+            "ad": "keyframe kontrol",
+            "kademe": "sert",
+            "sorun": f"{plan}: otomatik keyframe denetimi kontrol gerekli dedi; kareyi yeniden secin ya da duzeltin",
+        })
+    return blockers
 
 
 @router.post("/projects/{slug}/shoot/dry-run")
@@ -237,7 +260,8 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
 
     approvals = await read_approvals(slug)
     is_preview = _is_single_shot_preview(body)
-    closed_gates = [] if is_preview else closed_for(approvals, SHOOT_GATES)
+    preview_blockers = _preview_blockers(slug, body, state["h3_gate_error"]) if is_preview else []
+    closed_gates = preview_blockers if is_preview else closed_for(approvals, SHOOT_GATES)
     gates_ok = (code != 3) and not state["h3_gate_error"] and not closed_gates
     confirm_token = dry_run_store.issue(["cekim", *argv]) if gates_ok else None
 
@@ -248,6 +272,7 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
         "brief_gate_error": state["brief_gate_error"],
         "h3_gate_error": state["h3_gate_error"],
         "closed_gates": closed_gates,
+        "preview_blockers": preview_blockers,
         "gate_warnings": approvals["warnings"],
         "grammar_warnings": approvals.get("gramer", []),
         "layer": body.katman,
@@ -294,6 +319,13 @@ async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
         raise HTTPException(status_code=403, detail=state["h3_gate_error"])
     approvals = await read_approvals(slug)
     is_preview = _is_single_shot_preview(body)
+    if is_preview:
+        preview_blockers = _preview_blockers(slug, body, state["h3_gate_error"])
+        if preview_blockers:
+            raise HTTPException(
+                status_code=409,
+                detail="Taslak onizleme sert kapida durdu: " + "; ".join(b["sorun"] for b in preview_blockers) + ".",
+            )
     closed_gates = [] if is_preview else closed_for(approvals, SHOOT_GATES)
     if closed_gates:
         raise HTTPException(
@@ -624,6 +656,13 @@ def list_kod_templates(slug: str | None = None) -> dict[str, Any]:
         validate_slug(slug.strip())
         film_dir = get_project_dir(slug.strip())
     return {"sablonlar": kod_sablon.sablon_katalogu(film_dir)}
+
+
+@router.get("/projects/{slug}/kod/motorlar")
+def get_kod_motors(slug: str) -> dict[str, Any]:
+    """Salt okunur: secilebilir kod motorlari (cinecode ana; HyperFrames, Remotion secmeli), hazir/neden/lisans."""
+    validate_slug(slug)
+    return {"motorlar": kod_sablon.motor_listesi(get_project_dir(slug))}
 
 
 @router.get("/projects/{slug}/kod/oneriler")

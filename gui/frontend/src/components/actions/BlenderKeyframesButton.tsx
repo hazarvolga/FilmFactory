@@ -16,22 +16,52 @@ interface Props {
 
 const GLB_YOK = 'Bu plana bağlı .glb 3B model yok. Önce Kadro ve mekânlar adımında bir nesneye ya da mekâna .glb ekleyip plana bağlayın.';
 
-/** One-click Blender first+last frame render -> FLUX photorealistic paint -> binds keyframe & end_keyframe. */
+/** Two-step Blender first+last frame render (dry-run token, then director's second click) -> FLUX paint -> binds keyframe & end_keyframe. */
 export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStarted, glbVar, sahneDurumu }: Props) {
   const [running, setRunning] = useState(false);
   const [lastSeed, setLastSeed] = useState<number | null>(null);
   const [busyNotice, setBusyNotice] = useState<string | null>(null);
   const jobSub = useJobSubscription();
 
-  const run = async () => {
+  const [onKontrol, setOnKontrol] = useState<{ seed: number; token: string; tahmin: string } | null>(null);
+  const url = `/api/projects/${slug}/shots/${shotId}/blender-keyframes`;
+
+  const hataGoster = (err: unknown, varsayilan: string) => {
+    if (isBusyConflictError(err)) setBusyNotice(err.message);
+    else notify(err instanceof Error ? err.message : varsayilan);
+  };
+
+  /** 1. tık: yalnız ön kontrol (dry_run); GPU işi başlamaz, belirteç ve tahmin gelir. */
+  const denetle = async () => {
     setBusyNotice(null);
-    setRunning(true);
+    setOnKontrol(null);
     const freshSeed = Math.floor(100 + Math.random() * 9899);
+    try {
+      const res = await apiFetch<{ confirm_token?: string | null; tahmin?: string }>(url, {
+        method: 'POST',
+        body: JSON.stringify({ seed: freshSeed, dry_run: true }),
+      });
+      if (!res.confirm_token) {
+        notify(`${shotId}: ön kontrol onay belirteci vermedi; 3B kare başlatılamaz.`);
+        return;
+      }
+      setOnKontrol({ seed: freshSeed, token: res.confirm_token, tahmin: res.tahmin ?? '' });
+    } catch (err) {
+      hataGoster(err, '3B ilk+son kare ön kontrolü yapılamadı');
+    }
+  };
+
+  /** 2. tık: yönetmen onayıyla, ön kontrol belirteciyle GPU işini başlatır. */
+  const run = async () => {
+    if (!onKontrol) return;
+    const { seed: freshSeed, token } = onKontrol;
+    setOnKontrol(null);
+    setRunning(true);
     setLastSeed(freshSeed);
     try {
-      const res = await apiFetch<{ job_id: string }>(`/api/projects/${slug}/shots/${shotId}/blender-keyframes`, {
+      const res = await apiFetch<{ job_id: string }>(url, {
         method: 'POST',
-        body: JSON.stringify({ seed: freshSeed }),
+        body: JSON.stringify({ seed: freshSeed, confirm_token: token }),
       });
       onJobStarted?.(res.job_id);
       notify(`${shotId}: Blender 3B ilk+son kare çiziliyor ve yeni varyasyonla (seed ${freshSeed}) boyanıyor...`);
@@ -53,11 +83,7 @@ export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStar
       });
     } catch (err) {
       setRunning(false);
-      if (isBusyConflictError(err)) {
-        setBusyNotice(err.message);
-      } else {
-        notify(err instanceof Error ? err.message : '3B ilk+son kare başlatılamadı');
-      }
+      hataGoster(err, '3B ilk+son kare başlatılamadı');
     }
   };
 
@@ -73,6 +99,9 @@ export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStar
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBusyNotice(null)}>Kapat</button>
         </div>
       )}
+      {onKontrol && !running && onKontrol.tahmin && (
+        <p className="hint" role="status" style={{ marginBottom: 6 }}>{onKontrol.tahmin}</p>
+      )}
       {glbVar === false && (
         <p className="hint warn-text" style={{ marginBottom: 6 }}>
           {sahneDurumu === 'eskimiş' || sahneDurumu === 'denetlenemedi'
@@ -82,9 +111,12 @@ export function BlenderKeyframesButton({ slug, shotId, notify, reload, onJobStar
         </p>
       )}
       <div className="actions-row" style={{ gap: 8 }}>
-        <button type="button" className="btn btn-sm btn-accent" disabled={running || glbVar === false} onClick={run}>
+        <button type="button" className="btn btn-sm btn-accent" disabled={running || glbVar === false} onClick={denetle}>
           {running ? `3B + FLUX üretiliyor (seed ${lastSeed})...` : 'Yeni 3B İlk + Son Kare Üret'}
         </button>
+        {onKontrol && !running && (
+          <button type="button" className="btn btn-sm btn-primary" onClick={run}>3B kareleri başlat</button>
+        )}
         {running && (
           <span className="preview-loading-track"><span className="preview-loading-bar" /></span>
         )}

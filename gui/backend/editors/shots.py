@@ -26,6 +26,7 @@ ORDER_MARKER = ".gui_sira_degisti"
 
 VALID_ENGINES = ("h3", "kod", "blender")
 VALID_KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
+VALID_KOD_MOTORLARI = ("cinecode", "hyperframes", "remotion")   # skill _kod_motor.KOD_MOTORLARI ile ayni (test)
 SAHNE3D_SECIM = {
     "kamera": ("orbit", "dolly", "crane", "push_in", "low_angle"),
     "ortam": ("gece_sis", "studyo_karanlik", "altin_saat", "gun_isigi"),
@@ -57,7 +58,10 @@ def update_shot_gate(
     shot_id: str,
     gates: dict[str, bool] | None = None,
     keyframe_rel_path: str | None = None,
+    keep_review: bool = False,
 ) -> dict[str, Any]:
+    """Goz kapilarini ve/veya planin ilk karesini yazar. Yeni kare secimi `keyframe_kontrol`/`keyframe_denetim`
+    isaretini kaldirir; `keep_review` (bolgesel duzeltme) ise kare yeniden denetlenene kadar korur."""
     film_dir = get_project_dir(slug)
     if gates is not None:
         gate_path = film_dir / "03_previz" / ".gui_gates.json"
@@ -85,8 +89,9 @@ def update_shot_gate(
             if s.get("id") == shot_id:
                 s["keyframe"] = keyframe_rel_path
                 s["keyframe_kaynak"] = "yonetmen"
-                s.pop("keyframe_kontrol", None)
-                s.pop("keyframe_denetim", None)
+                if not keep_review:
+                    s.pop("keyframe_kontrol", None)
+                    s.pop("keyframe_denetim", None)
                 matched = True
                 break
         if not matched:
@@ -323,6 +328,7 @@ def update_shot_meta(
     props: list[str] | None = None,
     characters: list[str] | None = None,
     kod_sablon: str | None = None,
+    kod_motoru: str | None = None,
     mimari: dict[str, Any] | None = None,
     sahne3d: dict[str, Any] | None = None,
     yazi: dict[str, Any] | None = None,
@@ -365,6 +371,14 @@ def update_shot_meta(
             raise HTTPException(status_code=422, detail=f"Gecersiz kod sablonu: {kod_sablon!r}.")
         target["kod_sablon"] = kod_sablon
 
+    if kod_motoru is not None:     # "" alani kaldirir: plan proje ya da varsayilan (cinecode) motoruna doner
+        if kod_motoru == "":
+            target.pop("kod_motoru", None)
+        elif kod_motoru in VALID_KOD_MOTORLARI:
+            target["kod_motoru"] = kod_motoru
+        else:
+            raise HTTPException(status_code=422, detail=f"Gecersiz kod motoru: {kod_motoru!r}.")
+
     if mimari is not None:
         target["mimari"] = mimari_dogrula(mimari)
 
@@ -405,7 +419,12 @@ def update_shot_meta(
 
     for alan, deger in (kamera or {}).items():   # olcek / aci / kamera hareketi (Ingilizce istem alanlari)
         if alan in ("size", "angle", "move"):
-            target[alan] = " ".join(str(deger).split())
+            temiz = " ".join(str(deger).split())
+            if temiz != target.get(alan, ""):
+                # pilot taslagi yalniz bu alanda yonetmen karariyla degisti (alan duzeyi kilit; digerleri hizalanir)
+                secili = [a for a in (target.get("kamera_yonetmen") or []) if a in ("size", "angle", "move")]
+                target["kamera_yonetmen"] = secili if alan in secili else [*secili, alan]
+            target[alan] = temiz
 
     if gecis is not None:     # onceki plana gecis: "kesme" | "dissolve" | "otomatik" (alan kalkar, pilot kare eslestirir)
         if gecis not in ("kesme", "dissolve", "otomatik"):
@@ -423,6 +442,7 @@ def update_shot_meta(
         "shot_id": shot_id,
         "engine": target.get("engine", "h3"),
         **sablon_bilgisi(target, film_dir),
+        "kod_motoru": target.get("kod_motoru", ""),
         "mimari": dict(target.get("mimari") or {}),
         "sahne3d": dict(target.get("sahne3d") or {}),
         "yazi": dict(target["yazi"]) if isinstance(target.get("yazi"), dict) else None,
