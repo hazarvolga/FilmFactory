@@ -120,3 +120,16 @@ def test_katalog_sayisal_sinirlari_python_ile_ayni():
                     continue
                 alt, ust, _ = _kod_tarif._SINIR[f"{grup}.{ad}"]
                 assert [p["min"], p["max"]] == [alt, ust], f"{grup}.{kimlik}.{ad}"
+
+
+def test_cfg_gommede_kucuktur_isareti_kacirilir_python_ve_js_ayni(tmp_path):
+    """M6: `<!--<script` gibi serbest metin betik verisini bozmasin; `<` her yerde \\u003c olarak gomulur."""
+    metin = "sicak <!--<script> ana yon </script> son"
+    py = _kod_runtime._json_kacis({"look": {"ana_yon": metin}})
+    assert "<" not in py
+    assert json.loads(py) == {"look": {"ana_yon": metin}}
+    js = _node("import { hostHtml, cfgYap } from './araclar/html_kur.mjs';"
+               f"const h = hostHtml(cfgYap({{ look: {{ ana_yon: {json.dumps(metin)} }} }}));"
+               "const ic = h.split('id=\"ff-cfg\">')[1].split('</script>')[0];"
+               "console.log(JSON.stringify({ kucuk: ic.includes('<'), deger: JSON.parse(ic).look.ana_yon }));")
+    assert js == {"kucuk": False, "deger": metin}

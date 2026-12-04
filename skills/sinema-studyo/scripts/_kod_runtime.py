@@ -82,7 +82,7 @@ def importmap(asset_kok: str | None) -> dict[str, Any]:
 
 
 def _json_kacis(veri: Any) -> str:
-    return json.dumps(veri, ensure_ascii=False).replace("</", "<\\/")
+    return json.dumps(veri, ensure_ascii=False).replace("<", "\\u003c")
 
 
 def satir_ici_hashler(html: str) -> list[str]:

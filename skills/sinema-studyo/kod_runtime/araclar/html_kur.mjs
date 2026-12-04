@@ -1,5 +1,5 @@
 // Test ve olcum icin host HTML kurucu. Kural Python `_kod_runtime.host_html` ile aynidir: S2 yer tutuculari
-// doldurulur, JSON icindeki "</" kacirilir. Yalniz Node'da (araclar/ ve test/) kullanilir.
+// doldurulur, JSON icindeki "<" \u003c olarak kacirilir. Yalniz Node'da (araclar/ ve test/) kullanilir.
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -41,7 +41,7 @@ export function importmap(assetKok = null) {
   } };
 }
 
-const kacir = (nesne) => JSON.stringify(nesne).replace(/<\//g, '<\\/');
+const kacir = (nesne) => JSON.stringify(nesne).replace(/</g, '\\u003c');
 
 /**
  * @param {object} cfg S2 cfg
