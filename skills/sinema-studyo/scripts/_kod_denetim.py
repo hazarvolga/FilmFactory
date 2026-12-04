@@ -202,8 +202,19 @@ def koken_yolu(film: Path, plan: str) -> Path:
     return Path(film) / "03_previz" / "kod" / "serbest" / f"{_plan_dogrula(plan)}.json"
 
 
-def denetim_gecerli_mi(film: Path, plan: str, html_yol: Path) -> tuple[bool, str]:
-    """Kaynak JSON'da denetim gecti mi ve HTML, modul (ve bake) ozetleri hala eslesiyor mu?"""
+def denetim_muhru(film: Path, plan: str, modul_sha256: str, zaman: str) -> dict[str, Any]:
+    """'gecti' kaydi: denetlenen modul ozeti + calisma zamani surumu + bake ozeti. HTML ozeti tutulmaz; render
+    HTML'i her seferinde istenen boyut, fps ve bindirme kipiyle bu modulden yeniden kurar."""
+    return {"durum": "gecti", "modul_sha256": modul_sha256, "runtime_surum": _kod_runtime.runtime_surumu(),
+            "bake_sha256": bake_ozeti(film, plan), "zaman": zaman}
+
+
+def denetim_gecerli_mi(film: Path, plan: str, html_yol: Path | None = None) -> tuple[bool, str]:
+    """Kaynak JSON'da denetim gecti mi; modul, calisma zamani ve bake ozetleri hala eslesiyor mu?
+
+    `html_yol` geriye uyumluluk icin kabul edilir ve kullanilmaz (I4: gecerlilik HTML'e bagli degil).
+    """
+    del html_yol
     yol = koken_yolu(film, plan)
     try:
         koken = json.loads(yol.read_text(encoding="utf-8"))
@@ -212,11 +223,11 @@ def denetim_gecerli_mi(film: Path, plan: str, html_yol: Path) -> tuple[bool, str
     d = koken.get("denetim") if isinstance(koken, dict) else None
     if not isinstance(d, dict) or d.get("durum") != "gecti":
         return False, "Sahne denetimden geçmedi."
-    if not Path(html_yol).is_file() or d.get("html_sha256") != dosya_sha256(html_yol):
-        return False, "Denetim bayat: HTML denetimden sonra değişti."
     modul = yol.with_suffix(".mjs")
-    if d.get("modul_sha256") and (not modul.is_file() or d["modul_sha256"] != dosya_sha256(modul)):
+    if not d.get("modul_sha256") or not modul.is_file() or d["modul_sha256"] != dosya_sha256(modul):
         return False, "Denetim bayat: sahne modülü denetimden sonra değişti."
+    if d.get("runtime_surum") != _kod_runtime.runtime_surumu():
+        return False, "Denetim bayat: kod runtime denetimden sonra değişti."
     if d.get("bake_sha256") != bake_ozeti(film, plan):
         return False, "Denetim bayat: bake verisi denetimden sonra değişti."
     return True, ""

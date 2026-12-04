@@ -174,7 +174,7 @@ def renderer_sec(shot: dict[str, Any]) -> str:
 def denetim_durumu(film: Path, plan: str) -> dict[str, Any]:
     import _kod_denetim
 
-    gecerli, neden = _kod_denetim.denetim_gecerli_mi(film, plan, Path(film) / "03_previz" / "kod" / f"{plan}.html")
+    gecerli, neden = _kod_denetim.denetim_gecerli_mi(film, plan)
     return {"gecerli": gecerli, "neden": neden or None}
 
 

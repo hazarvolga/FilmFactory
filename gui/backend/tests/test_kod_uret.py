@@ -155,7 +155,7 @@ def test_denetim_ozeti_okur_yazmaz(cli):
     koken = {"surum": 1, "model": "qwen", "stil": "manga", "seed": 42,
              "turlar": [{"tur": 1, "durum": "kaldi", "ihlaller": [ihlal], "elestiri": None},
                         {"tur": 2, "durum": "gecti", "ihlaller": [], "elestiri": {"karar": "uygun"}}],
-             "denetim": {"durum": "gecti", "html_sha256": "x", "modul_sha256": "y", "zaman": "t"}}
+             "denetim": {"durum": "gecti", "modul_sha256": "y", "runtime_surum": "r", "zaman": "t"}}
     yol.write_text(json.dumps(koken), encoding="utf-8")
     once = yol.read_bytes()
     r = client.get(f"/api/projects/{SLUG}/kod/denetim/{PLAN}")
@@ -165,7 +165,7 @@ def test_denetim_ozeti_okur_yazmaz(cli):
     assert veri["turlar"] == [{"tur": 1, "durum": "kaldi", "ihlaller": [ihlal]},
                               {"tur": 2, "durum": "gecti", "ihlaller": []}]
     assert veri["ihlaller"] == []
-    assert veri["gecerli"] is False and veri["neden"]  # HTML yok: denetim bayat sayılır
+    assert veri["gecerli"] is False and veri["neden"]  # modül yok: denetim bayat sayılır
     assert veri["model"] == "qwen" and veri["stil"] == "manga"
     assert yol.read_bytes() == once
     cli.assert_not_called()

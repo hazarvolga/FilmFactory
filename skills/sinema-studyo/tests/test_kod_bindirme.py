@@ -58,8 +58,8 @@ def _serbest_kur(film, sid, gecti=True):
     shot = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))["shots"][0]
     html = kd / f"{sid}.html"
     html.write_text(_kod_runtime.serbest_html(shot, film, modul, 320, 180, 24), encoding="utf-8")
-    denetim = {"durum": "gecti" if gecti else "kaldi", "html_sha256": _kod_denetim.dosya_sha256(html),
-               "modul_sha256": hashlib.sha256(modul.read_bytes()).hexdigest(), "bake_sha256": None, "zaman": "x"}
+    denetim = {**_kod_denetim.denetim_muhru(film, sid, hashlib.sha256(modul.read_bytes()).hexdigest(), "x"),
+               "durum": "gecti" if gecti else "kaldi"}
     (kd / "serbest" / f"{sid}.json").write_text(json.dumps({"surum": 1, "denetim": denetim}), encoding="utf-8")
     return modul
 
@@ -205,3 +205,134 @@ def _kurguda_bindir(film, ornek_kare):
     kare = cv2.imread(str(ornek_kare))
     assert kare is not None and kare.shape[:2] == (H, W)
     return kare
+
+
+# --- I4: serbest plan HTML'i her render'da istenen boyut/fps/bindirme ile yeniden kurulur ----------------------------
+
+def _her_capture(monkeypatch, cagrilar):
+    """capture.mjs ve ffmpeg yerine: --out'a PNG, --video'ya bayt yazar; diger komutlar bos basari."""
+    monkeypatch.setattr(kod, "node_bul", lambda: "/usr/bin/node")
+    monkeypatch.setenv("CINECODE_CAPTURE", str(Path(kod.__file__).parent / "kod.py"))
+
+    def calis(komut, *a, **k):
+        komut = [str(x) for x in komut]
+        cagrilar.append(komut)
+        if "--out" in komut:
+            out = Path(komut[komut.index("--out") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "000000.png").write_bytes(b"png")
+        if "--video" in komut:
+            Path(komut[komut.index("--video") + 1]).write_bytes(b"mp4")
+        return subprocess.CompletedProcess(komut, 0, "", "")
+
+    monkeypatch.setattr(kod.subprocess, "run", calis)
+
+
+def _capture_cagrilari(cagrilar):
+    return [c for c in cagrilar if "--url" in c]
+
+
+def test_serbest_opak_render_istenen_4k_boyut_ve_fps_ile_kurulur(tmp_path, monkeypatch, capsys):
+    film = _film(tmp_path, [{"id": "p1", "engine": "kod", "duration_s": 1.0, "kod_mod": "serbest"}])
+    _serbest_kur(film, "p1")
+    cagrilar = []
+    _her_capture(monkeypatch, cagrilar)
+    kod.calistir([str(film), "--plan", "p1", "--size", "3840x2160", "--fps", "30", "--json"])
+    p = _cikti(capsys)["planlar"][0]
+    assert p["kaynak"] == "serbest", p
+    assert p["durum"] != "denetim_gerekli", p
+    html = film / "03_previz" / "kod" / "p1.html"
+    cfg = _cfg(html.read_text(encoding="utf-8"))
+    assert (cfg["width"], cfg["height"], cfg["fps"], cfg["overlay"]) == (3840, 2160, 30, False)
+    assert cfg["frames"] == p["kare"] == 30
+    cap = _capture_cagrilari(cagrilar)
+    assert len(cap) == 1 and cap[0][cap[0].index("--url") + 1] == str(html)
+
+
+def test_ayni_denetim_kaydi_opak_ve_bindirme_renderini_acar(tmp_path, monkeypatch, capsys):
+    film = _film(tmp_path, [{"id": "p1", "engine": "kod", "duration_s": 1.0, "kod_mod": "serbest"}])
+    _serbest_kur(film, "p1")
+    kayit = (film / "03_previz" / "kod" / "serbest" / "p1.json").read_text(encoding="utf-8")
+    cagrilar = []
+    _her_capture(monkeypatch, cagrilar)
+    assert kod.calistir([str(film), "--plan", "p1", "--overlay", "--size", "640x360", "--json"]) == 0
+    assert _cikti(capsys)["planlar"][0]["durum"] == "tamam"
+    kod.calistir([str(film), "--plan", "p1", "--size", "640x360", "--json"])
+    assert _cikti(capsys)["planlar"][0]["durum"] != "denetim_gerekli"
+    kd = film / "03_previz" / "kod"
+    assert _cfg((kd / "_oto_p1_overlay.html").read_text(encoding="utf-8"))["overlay"] is True
+    assert _cfg((kd / "p1.html").read_text(encoding="utf-8"))["overlay"] is False
+    assert (kd / "serbest" / "p1.json").read_text(encoding="utf-8") == kayit, "render denetim kaydini degistirmez"
+    assert len(_capture_cagrilari(cagrilar)) == 2
+
+
+@pytest.mark.parametrize("bindirme", [False, True])
+def test_modul_bir_bayt_degisince_denetim_gerekli(tmp_path, monkeypatch, capsys, bindirme):
+    film = _film(tmp_path, [{"id": "p1", "engine": "kod", "duration_s": 1.0, "kod_mod": "serbest"}])
+    modul = _serbest_kur(film, "p1")
+    modul.write_bytes(modul.read_bytes() + b" ")
+    cagrilar = []
+    _her_capture(monkeypatch, cagrilar)
+    assert kod.calistir([str(film), "--plan", "p1", *(["--overlay"] if bindirme else []), "--json"]) == 1
+    p = _cikti(capsys)["planlar"][0]
+    assert p["durum"] == "denetim_gerekli"
+    assert _capture_cagrilari(cagrilar) == []
+
+
+def test_serbest_planda_elle_konan_overlay_html_kullanilmaz(tmp_path, monkeypatch, capsys):
+    """M2: serbest planda elle konmus <plan>_overlay.html denetimi atlatmaz; HTML denetlenmis modulden kurulur."""
+    film = _film(tmp_path, [{"id": "p1", "engine": "kod", "duration_s": 1.0, "kod_mod": "serbest"}])
+    _serbest_kur(film, "p1")
+    elle = film / "03_previz" / "kod" / "p1_overlay.html"
+    elle.write_text("<html>denetimsiz</html>", encoding="utf-8")
+    cagrilar = []
+    _her_capture(monkeypatch, cagrilar)
+    assert kod.calistir([str(film), "--plan", "p1", "--overlay", "--size", "320x180", "--json"]) == 0
+    p = _cikti(capsys)["planlar"][0]
+    assert p["kaynak"] == "serbest" and p["html"] == "03_previz/kod/_oto_p1_overlay.html"
+    assert elle.read_text(encoding="utf-8") == "<html>denetimsiz</html>"
+
+
+@pytest.mark.parametrize("bindirme", [False, True])
+def test_kod_mod_serbest_kaydi_yoksa_ozel_html_denetimsiz_render_edilmez(tmp_path, monkeypatch, capsys, bindirme):
+    """M2: koken kaydi silinmis serbest plan (kod_mod=serbest) <plan>.html ile denetimsiz render edilmez."""
+    film = _film(tmp_path, [{"id": "p1", "engine": "kod", "duration_s": 1.0, "kod_mod": "serbest"}])
+    kd = film / "03_previz" / "kod"
+    kd.mkdir(parents=True)
+    (kd / ("p1_overlay.html" if bindirme else "p1.html")).write_text("<html>x</html>", encoding="utf-8")
+    cagrilar = []
+    _her_capture(monkeypatch, cagrilar)
+    assert kod.calistir([str(film), "--plan", "p1", *(["--overlay"] if bindirme else []), "--json"]) == 1
+    assert _cikti(capsys)["planlar"][0]["durum"] == "denetim_gerekli"
+    assert _capture_cagrilari(cagrilar) == []
+
+
+@pytest.mark.kod_render
+def test_gercek_serbest_tek_denetim_kaydiyla_opak_ve_bindirme_istenen_boyutta(tmp_path):
+    """I4: gercek dinamik denetim bir kez; opak ve bindirme render'i denetimden farkli boyutta ayni kayitla calisir."""
+    import cv2
+    film = _film(tmp_path, [{"id": "p1", "engine": "kod", "duration_s": 0.5, "kod_mod": "serbest"}])
+    serbest = film / "03_previz" / "kod" / "serbest"
+    serbest.mkdir(parents=True)
+    shutil.copy(GERCEK_KOK / "ornekler" / "kup.mjs", serbest / "p1.mjs")
+    sinema = str(SCRIPTS_DIR / "sinema.py")
+    r = subprocess.run([sys.executable, sinema, "kod", "denetle", str(film), "--plan", "p1", "--dinamik", "--json"],
+                       capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, (r.stdout[-1500:], r.stderr[-1500:])
+    kayit = (serbest / "p1.json").read_text(encoding="utf-8")
+    r = subprocess.run([sys.executable, sinema, "kod", str(film), "--plan", "p1", "--size", "256x144", "--json"],
+                       capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, (r.stdout[-1500:], r.stderr[-1500:])
+    plan = json.loads(r.stdout)["planlar"][0]
+    video = cv2.VideoCapture(str(film / plan["cikti_mp4"]))
+    try:
+        assert (int(video.get(cv2.CAP_PROP_FRAME_WIDTH)), int(video.get(cv2.CAP_PROP_FRAME_HEIGHT))) == (256, 144)
+    finally:
+        video.release()
+    r = subprocess.run([sys.executable, sinema, "kod", str(film), "--plan", "p1", "--overlay", "--size", "256x144",
+                        "--json"], capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, (r.stdout[-1500:], r.stderr[-1500:])
+    kareler = sorted((film / "03_previz" / "kod" / "overlays" / "p1").glob("*.png"))
+    assert len(kareler) == 12
+    assert _rgba(kareler[0]).shape == (144, 256, 4)
+    assert (serbest / "p1.json").read_text(encoding="utf-8") == kayit

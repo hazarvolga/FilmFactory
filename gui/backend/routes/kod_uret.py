@@ -166,7 +166,7 @@ def _tur_ozeti(tur: Any) -> dict[str, Any]:
 def denetim_ozeti(film: Path, sid: str, koken: dict[str, Any]) -> dict[str, Any]:
     import _kod_denetim
 
-    gecerli, neden = _kod_denetim.denetim_gecerli_mi(film, sid, film / "03_previz" / "kod" / f"{sid}.html")
+    gecerli, neden = _kod_denetim.denetim_gecerli_mi(film, sid)
     denetim = koken.get("denetim") if isinstance(koken.get("denetim"), dict) else None
     ham_turlar = koken.get("turlar") if isinstance(koken.get("turlar"), list) else []
     turlar = [_tur_ozeti(t) for t in ham_turlar]

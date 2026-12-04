@@ -160,7 +160,7 @@ def _serbest(film, sid, durum="kaldi", html="<html>eski</html>"):
     (kd / "serbest").mkdir(parents=True, exist_ok=True)
     (kd / f"{sid}.html").write_text(html, encoding="utf-8")
     (kd / "serbest" / f"{sid}.mjs").write_text("export const duration = 2.0;", encoding="utf-8")
-    koken = {"surum": 1, "denetim": {"durum": durum, "html_sha256": hashlib.sha256(html.encode()).hexdigest(),
+    koken = {"surum": 1, "denetim": {"durum": durum,
                                      "modul_sha256": None, "zaman": "x"}}
     (kd / "serbest" / f"{sid}.json").write_text(json.dumps(koken), encoding="utf-8")
 
@@ -178,7 +178,7 @@ def test_denetimsiz_serbest_plan_render_edilmez(tmp_path, monkeypatch, capsys):
     assert rc == 1
     p = _json_cikti(capsys)["planlar"][0]
     assert p["durum"] == "denetim_gerekli"
-    assert p["kaynak"] == "ozel"
+    assert p["kaynak"] == "serbest"
     assert "denetim" in p["hata"].lower()
 
 

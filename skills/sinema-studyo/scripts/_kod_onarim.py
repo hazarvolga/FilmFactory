@@ -94,9 +94,8 @@ def _basari_yaz(film: Path, shot: dict[str, Any], modul: str, koken: dict[str, A
     html_yol = kd / f"{plan}.html"
     html_yol.write_text(_kod_runtime.serbest_html(shot, film, modul_yol, ayar["width"], ayar["height"], ayar["fps"]),
                         encoding="utf-8")
-    denetim = {"durum": "gecti", "html_sha256": _kod_denetim.dosya_sha256(html_yol),
-               "modul_sha256": _kod_denetim.dosya_sha256(modul_yol), "zaman": _kod_denetim.zaman_damgasi(),
-               "bake_sha256": _kod_denetim.bake_ozeti(film, plan)}
+    denetim = _kod_denetim.denetim_muhru(film, plan, hashlib.sha256(modul.encode("utf-8")).hexdigest(),
+                                         _kod_denetim.zaman_damgasi())
     _ortak.json_yaz(_kod_denetim.koken_yolu(film, plan), {**koken, "denetim": denetim, "son_deneme": None})
     _kod_denetim.denetim_yaz(film, plan, {"plan": plan, "durum": "gecti", **denetim, "turlar": koken["turlar"]})
     return modul_yol, html_yol
@@ -109,8 +108,7 @@ def _basarisiz_yaz(film: Path, shot: dict[str, Any], modul: str | None, koken: d
         taslak = kd / "serbest" / f"{plan}.taslak.mjs"
         taslak.parent.mkdir(parents=True, exist_ok=True)
         taslak.write_text(modul, encoding="utf-8")
-    html_yol = kd / f"{plan}.html"
-    onceki_gecerli = html_yol.is_file() and _kod_denetim.denetim_gecerli_mi(film, plan, html_yol)[0]
+    onceki_gecerli = _kod_denetim.denetim_gecerli_mi(film, plan)[0]
     eski = {}
     try:
         eski = json.loads(_kod_denetim.koken_yolu(film, plan).read_text(encoding="utf-8"))
@@ -121,7 +119,7 @@ def _basarisiz_yaz(film: Path, shot: dict[str, Any], modul: str | None, koken: d
     if onceki_gecerli:
         yeni = {**eski, "son_deneme": son}
     else:
-        denetim = {"durum": "kaldi", "html_sha256": None, "modul_sha256": None, "zaman": son["zaman"]}
+        denetim = {"durum": "kaldi", "modul_sha256": None, "zaman": son["zaman"]}
         yeni = {**koken, "denetim": denetim, "son_deneme": son}
     _ortak.json_yaz(_kod_denetim.koken_yolu(film, plan), yeni)
     _kod_denetim.denetim_yaz(film, plan, {"plan": plan, "durum": "kaldi", "turlar": koken["turlar"],

@@ -201,32 +201,51 @@ def test_look0_dinamik_uyari(tmp_path):
     assert len(uyarilar) == 1
 
 
-def _serbest_kok(film: Path, plan: str, html: str, durum="gecti"):
+MODUL = b"export const duration=1;"
+
+
+def _serbest_kok(film: Path, plan: str, html: str, durum="gecti", **ek):
     kod = film / "03_previz" / "kod"
     (kod / "serbest").mkdir(parents=True, exist_ok=True)
     (kod / f"{plan}.html").write_text(html, encoding="utf-8")
-    (kod / "serbest" / f"{plan}.mjs").write_text("export const duration=1;", encoding="utf-8")
-    koken = {"surum": 1, "denetim": {
-        "durum": durum, "html_sha256": hashlib.sha256(html.encode()).hexdigest(),
-        "modul_sha256": hashlib.sha256(b"export const duration=1;").hexdigest(), "zaman": "x"}}
-    (kod / "serbest" / f"{plan}.json").write_text(json.dumps(koken), encoding="utf-8")
+    (kod / "serbest" / f"{plan}.mjs").write_bytes(MODUL)
+    denetim = {"durum": durum, "modul_sha256": hashlib.sha256(MODUL).hexdigest(),
+               "runtime_surum": _kod_denetim._kod_runtime.runtime_surumu(), "zaman": "x", **ek}
+    (kod / "serbest" / f"{plan}.json").write_text(json.dumps({"surum": 1, "denetim": denetim}), encoding="utf-8")
     return kod / f"{plan}.html"
 
 
-def test_denetim_gecerli_mi_html_degisince_bayat(tmp_path):
+def test_denetim_gecerli_mi_html_degisse_de_gecerli(tmp_path):
+    """I4: gecerlilik HTML'e degil modul + runtime surumune bagli; HTML her render'da yeniden kurulur."""
     film = tmp_path / "film"
     html = _serbest_kok(film, "p1", "<html>1</html>")
     assert _kod_denetim.denetim_gecerli_mi(film, "p1", html) == (True, "")
-    html.write_text("<html>2</html>", encoding="utf-8")
-    ok, neden = _kod_denetim.denetim_gecerli_mi(film, "p1", html)
-    assert ok is False and neden
+    html.write_text("<html>3840x2160 overlay</html>", encoding="utf-8")
+    assert _kod_denetim.denetim_gecerli_mi(film, "p1", html) == (True, "")
+    html.unlink()
+    assert _kod_denetim.denetim_gecerli_mi(film, "p1") == (True, "")
 
 
-def test_denetim_gecerli_mi_modul_degisince_bayat(tmp_path):
+def test_denetim_gecerli_mi_modul_bir_bayt_degisince_bayat(tmp_path):
     film = tmp_path / "film"
     html = _serbest_kok(film, "p1", "<html>1</html>")
-    (film / "03_previz" / "kod" / "serbest" / "p1.mjs").write_text("degisti", encoding="utf-8")
-    assert _kod_denetim.denetim_gecerli_mi(film, "p1", html)[0] is False
+    (film / "03_previz" / "kod" / "serbest" / "p1.mjs").write_bytes(MODUL + b" ")
+    ok, neden = _kod_denetim.denetim_gecerli_mi(film, "p1", html)
+    assert ok is False and "modül" in neden
+
+
+def test_denetim_gecerli_mi_runtime_surumu_degisince_bayat(tmp_path):
+    film = tmp_path / "film"
+    _serbest_kok(film, "p1", "x", runtime_surum="eski-runtime")
+    ok, neden = _kod_denetim.denetim_gecerli_mi(film, "p1")
+    assert ok is False and "runtime" in neden.lower()
+
+
+def test_denetim_gecerli_mi_modul_ozeti_zorunlu(tmp_path):
+    """M1: gecti kaydinda modul_sha256 bos ise bayat sayilir."""
+    film = tmp_path / "film"
+    _serbest_kok(film, "p1", "x", modul_sha256=None)
+    assert _kod_denetim.denetim_gecerli_mi(film, "p1")[0] is False
 
 
 def test_denetim_gecerli_mi_kaldi_ya_da_yok(tmp_path):
@@ -234,6 +253,29 @@ def test_denetim_gecerli_mi_kaldi_ya_da_yok(tmp_path):
     html = _serbest_kok(film, "p1", "x", durum="kaldi")
     assert _kod_denetim.denetim_gecerli_mi(film, "p1", html)[0] is False
     assert _kod_denetim.denetim_gecerli_mi(film, "p2", html)[0] is False
+
+
+def test_runtime_surumu_kok_dosyasi_degisince_degisir(tmp_path, monkeypatch):
+    import shutil as sh
+    kok = tmp_path / "kok"
+    sh.copytree(SAHTE_KOK, kok)
+    monkeypatch.setenv("FF_KOD_RUNTIME_KOK", str(kok))
+    a = _kod_denetim._kod_runtime.runtime_surumu()
+    assert a == _kod_denetim._kod_runtime.runtime_surumu()
+    (kok / "test").mkdir(exist_ok=True)
+    (kok / "test" / "x.mjs").write_text("// testler sayilmaz", encoding="utf-8")
+    assert _kod_denetim._kod_runtime.runtime_surumu() == a
+    hedef = kok / "host" / "sahne.html"
+    hedef.write_text(hedef.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert _kod_denetim._kod_runtime.runtime_surumu() != a
+
+
+def test_denetim_muhru_alanlari(tmp_path):
+    film = tmp_path / "film"
+    (film / "03_previz" / "kod" / "serbest").mkdir(parents=True)
+    m = _kod_denetim.denetim_muhru(film, "p1", "abc", "z")
+    assert m == {"durum": "gecti", "modul_sha256": "abc", "runtime_surum": _kod_denetim._kod_runtime.runtime_surumu(),
+                 "bake_sha256": None, "zaman": "z"}
 
 
 def test_denetim_yaz(tmp_path):

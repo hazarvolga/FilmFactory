@@ -38,6 +38,24 @@ def runtime_kok() -> Path:
     return Path(env).expanduser() if env else Path(__file__).resolve().parents[1] / "kod_runtime"
 
 
+_SURUM_UZANTILARI = frozenset({".js", ".mjs", ".json", ".html"})
+_SURUM_DISI = frozenset({"test", "node_modules"})
+
+
+def runtime_surumu() -> str:
+    """Calisma zamani surumu: kod_runtime kokundeki .js/.mjs/.json/.html dosyalarinin (test/ ve node_modules/ haric)
+    goreli yol + icerik ozeti. Serbest denetim kaydi buna baglanir; host ya da kurallar degisince kayit bayatlar."""
+    kok = runtime_kok()
+    h = hashlib.sha256()
+    for yol in sorted(kok.rglob("*")):
+        goreli = yol.relative_to(kok)
+        if yol.suffix not in _SURUM_UZANTILARI or not yol.is_file() or _SURUM_DISI & set(goreli.parts):
+            continue
+        h.update(goreli.as_posix().encode("utf-8") + b"\0")
+        h.update(hashlib.sha256(yol.read_bytes()).digest())
+    return h.hexdigest()
+
+
 def importmap(asset_kok: str | None) -> dict[str, Any]:
     """Capture kipinde file:// URI'ler, onizleme kipinde asset koku onekli URL'ler.
 

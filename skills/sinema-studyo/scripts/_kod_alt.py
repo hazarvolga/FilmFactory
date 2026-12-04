@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import copy
 import datetime
+import hashlib
 import json
 import re
 import shutil
@@ -246,9 +247,11 @@ def serbest_denetle(film: Path, shot: dict[str, Any], modul: Path, dinamik: bool
                     dinamik_fn: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
     """Statik (+ dinamik) denetim; gecerse capture HTML'ini yazar. Donus: rapor (durum gecti|kaldi)."""
     plan = shot["id"]
-    statik = _kod_denetim.statik_denetle(modul.read_text(encoding="utf-8"), mod="serbest")
+    kaynak = modul.read_bytes()
+    statik = _kod_denetim.statik_denetle(kaynak.decode("utf-8"), mod="serbest")
+    # M3: ozet denetimin basinda okunan baytlardan; denetim surerken modul degisirse yeni icerik muhurlenmez.
     rapor: dict[str, Any] = {"plan": plan, "statik": statik, "dinamik": None, "uyarilar": [],
-                             "zaman": _kod_denetim.zaman_damgasi()}
+                             "zaman": _kod_denetim.zaman_damgasi(), "modul_sha256": hashlib.sha256(kaynak).hexdigest()}
     if not statik["ok"]:
         return {**rapor, "durum": "kaldi"}
     if not dinamik:
@@ -267,20 +270,21 @@ def serbest_denetle(film: Path, shot: dict[str, Any], modul: Path, dinamik: bool
     html_yol = Path(film) / "03_previz" / "kod" / f"{plan}.html"
     html_yol.parent.mkdir(parents=True, exist_ok=True)
     html_yol.write_text(html, encoding="utf-8")
-    return {**rapor, "durum": "gecti", "html_sha256": _kod_denetim.dosya_sha256(html_yol),
-            "modul_sha256": _kod_denetim.dosya_sha256(modul), "bake_sha256": _kod_denetim.bake_ozeti(film, plan)}
+    return {**rapor, **_kod_denetim.denetim_muhru(film, plan, rapor["modul_sha256"], rapor["zaman"])}
 
 
 def denetim_kaydet(film: Path, plan: str, rapor: dict[str, Any], modul: Path) -> None:
     """Raporu denetim/<plan>.json'a, ozeti serbest/<plan>.json'a yazar. Yalniz 'gecti' gecerli sayilir."""
     _kod_denetim.denetim_yaz(film, plan, rapor)
     onceki = koken_oku(film, plan).get("denetim") or {}
-    modul_sha = _kod_denetim.dosya_sha256(modul)
+    modul_sha = rapor.get("modul_sha256") or _kod_denetim.dosya_sha256(modul)
     if rapor["durum"] != "gecti" and rapor["statik"]["ok"] and rapor["dinamik"] is None \
             and onceki.get("durum") == "gecti" and onceki.get("modul_sha256") == modul_sha:
         return
-    ozet = {"durum": rapor["durum"], "html_sha256": rapor.get("html_sha256"), "modul_sha256": modul_sha,
-            "zaman": rapor["zaman"], "bake_sha256": rapor.get("bake_sha256")}
+    if rapor["durum"] == "gecti":
+        ozet = {k: rapor[k] for k in ("durum", "modul_sha256", "runtime_surum", "bake_sha256", "zaman")}
+    else:
+        ozet = {"durum": rapor["durum"], "modul_sha256": modul_sha, "zaman": rapor["zaman"]}
     koken_yaz(film, plan, {"denetim": ozet})
 
 

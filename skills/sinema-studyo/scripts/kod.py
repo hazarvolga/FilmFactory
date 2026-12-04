@@ -1068,6 +1068,14 @@ def serbest_kayitli_mi(kod_dir, sid):
     return (Path(kod_dir) / "serbest" / f"{sid}.json").is_file()
 
 
+def serbest_plani_mi(kod_dir, shot):
+    """Serbest plan: koken kaydi ya da modul var, ya da shotlist `kod_mod: serbest` diyor (M2: kayit silinse de).
+    Serbest planin HTML'i her render'da denetlenmis modulden kurulur; elle konmus HTML kullanilmaz."""
+    sid = shot["id"]
+    serbest = Path(kod_dir) / "serbest"
+    return serbest_kayitli_mi(kod_dir, sid) or (serbest / f"{sid}.mjs").is_file() or shot.get("kod_mod") == "serbest"
+
+
 def calistir(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv and argv[0] in ALT_KOMUTLAR:
@@ -1197,7 +1205,7 @@ def calistir(argv=None):
         sure = max(0.5, float(s.get("duration_s") or 4.0))
         kare = max(1, round(sure * a.fps))
 
-        serbest_kayit = (kod_dir / f"{sid}.html").is_file() and serbest_kayitli_mi(kod_dir, sid)
+        serbest_kayit = serbest_plani_mi(kod_dir, s)
         three_is = sablon in _GPU_SABLONLAR or serbest_kayit
         isci = a.workers if a.workers > 0 else (1 if three_is else 2)
         ek_bayrak = ["--workers", str(isci)] + (["--verify"] if a.verify else [])
@@ -1206,12 +1214,15 @@ def calistir(argv=None):
 
         if a.overlay:
             ozel_html = kod_dir / f"{sid}_overlay.html"
-            if ozel_html.is_file():
+            if serbest_kayit:
+                # Serbest planin bindirmesi denetlenmis modulden overlay=True host HTML'iyle kurulur.
+                kaynak = "serbest"
+                html_yol = kod_dir / f"_oto_{sid}_overlay.html"
+            elif ozel_html.is_file():
                 kaynak = "ozel"
                 html_yol = ozel_html
             else:
-                # Serbest planin bindirmesi denetlenmis modulden overlay=True host HTML'iyle kurulur.
-                kaynak = "serbest" if serbest_kayit else "sablon"
+                kaynak = "sablon"
                 html_yol = kod_dir / f"_oto_{sid}_overlay.html"
             ov_dir = overlays_dir / sid
             komut = [
@@ -1245,7 +1256,11 @@ def calistir(argv=None):
             is_listesi.append((s, kayit, html_yol, ov_dir, None, 0))
         else:
             ozel_html = kod_dir / f"{sid}.html"
-            if ozel_html.is_file():
+            if serbest_kayit:
+                # I4: istenen boyut/fps ile her render'da yeniden kurulur ve bir sonraki sefer icin yazilir.
+                kaynak = "serbest"
+                html_yol = ozel_html
+            elif ozel_html.is_file():
                 kaynak = "ozel"
                 html_yol = ozel_html
             else:
@@ -1313,21 +1328,14 @@ def calistir(argv=None):
         sunucu = _kod_asset_sunucu.YerelAssetSunucu().baslat()
     try:
         for s, kayit, html_yol, hedef_yol, jpg_yol, seed_no in is_listesi:
-            ozel_yol = kod_dir / f"{s['id']}.html"
-            if kayit["kaynak"] == "ozel" and not a.overlay and serbest_kayitli_mi(kod_dir, s["id"]) and \
-                    not _kod_denetim.denetim_gecerli_mi(film, s["id"], ozel_yol)[0]:
-                kayit["durum"] = "denetim_gerekli"
-                kayit["hata"] = DENETIM_GEREKLI_MESAJ
-                hatali = True
-                continue
-            if kayit["kaynak"] == "serbest" and not _kod_denetim.denetim_gecerli_mi(film, s["id"], ozel_yol)[0]:
+            if kayit["kaynak"] == "serbest" and not _kod_denetim.denetim_gecerli_mi(film, s["id"])[0]:
                 kayit["durum"] = "denetim_gerekli"
                 kayit["hata"] = DENETIM_GEREKLI_MESAJ
                 hatali = True
                 continue
             if kayit["kaynak"] == "serbest":
                 icerik = _kod_runtime.serbest_html(s, film, kod_dir / "serbest" / f"{s['id']}.mjs", width, height, a.fps,
-                                                   overlay=True)
+                                                   overlay=a.overlay)
                 html_yol.write_text(icerik, encoding="utf-8")
             elif kayit["motor"] != "cinecode":
                 icerik = _secmeli_girdi_yaz(
