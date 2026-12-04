@@ -35,6 +35,7 @@ import _blender_kamera  # noqa: E402
 import _blender_prop_plan  # noqa: E402
 import _blender_sahne_kur  # noqa: E402
 import _isik_cevirici  # noqa: E402
+import _lisans_hunyuan  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _polyhaven  # noqa: E402
@@ -287,7 +288,8 @@ def glb_al(film, grup, ad, dosya=None, onizleme=True):
     cont_yol = film / "continuity.json"
     cont = _ortak.json_oku(cont_yol, {}) or {}
     grup_haritasi = dict(cont.get(cont_grup) or {})
-    grup_haritasi[ad] = {**kayit, "glb": hedef_rel, "kaynak_glb": "blender"}
+    # Hunyuan3D kokenli GLB Blender'da duzenlense de lisans bolge kisiti izlenir (_lisans_hunyuan)
+    grup_haritasi[ad] = {**kayit, "glb": hedef_rel, "kaynak_glb": "blender", **_lisans_hunyuan.turetilmis_izi(kayit)}
     _ortak.json_yaz(cont_yol, {**cont, cont_grup: grup_haritasi})
     oniz, uyari = _onizleme_yenile(film, klasor, ad, hedef) if onizleme else ([], "")
     sonuc = {"ok": True, "grup": grup, "ad": ad, "glb": hedef_rel, "bytes": hedef.stat().st_size, "onizleme": oniz}

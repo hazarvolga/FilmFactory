@@ -40,7 +40,8 @@ def _make_film(tmp_path: Path, slug: str = "audit-film", aspect: str = "16:9") -
     (film / "06_ses" / "muzik" / "cues" / "1M1").mkdir(parents=True)
     (film / "continuity.json").write_text(
         json.dumps({
-            "characters": {"kahraman": {"description": "hero", "glb": "01_bible/referans/karakter/_glb/kahraman.glb"}},
+            "characters": {"kahraman": {"description": "hero", "glb": "01_bible/referans/karakter/_glb/kahraman.glb",
+                                        "kaynak_glb": "blender", "glb_turetildigi": "hunyuan3d-2.1"}},
             "locations": {"meydan": {"description": "square"}},
             "objects": {"kilic": {"description": "sword", "glb": "01_bible/referans/nesne/_glb/kilic.glb"}},
             "time_of_day": {"gece": {"description": "night"}},
@@ -106,6 +107,9 @@ def test_save_continuity_preserves_glb_and_upload_glb_persists(tmp_path: Path, m
     })
     saved = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
     assert saved["characters"]["kahraman"]["glb"] == "01_bible/referans/karakter/_glb/kahraman.glb"
+    # E14: GLB uretim izi sunucu alanidir; bayat form kaydi lisans izini silmez
+    assert saved["characters"]["kahraman"]["kaynak_glb"] == "blender"
+    assert saved["characters"]["kahraman"]["glb_turetildigi"] == "hunyuan3d-2.1"
     assert saved["objects"]["kilic"]["glb"] == "01_bible/referans/nesne/_glb/kilic.glb"
 
     # Uploading a new GLB for an existing location must persist its "glb" link
@@ -119,6 +123,8 @@ def test_save_continuity_preserves_glb_and_upload_glb_persists(tmp_path: Path, m
     assert r.status_code == 200
     saved2 = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
     assert saved2["locations"]["meydan"]["glb"] == "01_bible/referans/mekan/_glb/meydan.glb"
+    assert saved2["locations"]["meydan"]["kaynak_glb"] == "yukleme"      # E14: Hunyuan izi yuklemeyle kalkar
+    assert "glb_turetildigi" not in saved2["locations"]["meydan"]
 
 
 def test_sync_edit_clips_supports_9x16_resolution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

@@ -694,6 +694,8 @@ async def upload_asset_glb(
     elif not isinstance(cur, dict):
         cur = {}
     cur["glb"] = rel
+    cur["kaynak_glb"] = "yukleme"   # Hunyuan3D izi yuklenen dosyayla kalkar (lisans raporu)
+    cur.pop("glb_turetildigi", None)
     bolum[name] = cur
     atomic_write_json(film / "continuity.json", cont)
     return {"ok": True, "glb_rel_path": rel, "bytes": len(data)}

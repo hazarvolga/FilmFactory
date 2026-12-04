@@ -465,6 +465,8 @@ def glb_uret_meshy(film, ad, grup="objects", kaynak_gorsel=None, poll_aralik=5, 
     grup_map = dict(cont.get(grup) or {})
     guncel_kayit = dict(kayit) if isinstance(kayit, dict) else {"description": str(kayit or "")}
     guncel_kayit["glb"] = hedef.relative_to(film).as_posix()
+    guncel_kayit["kaynak_glb"] = "meshy"
+    guncel_kayit.pop("glb_turetildigi", None)
     grup_map[ad] = guncel_kayit
     cont[grup] = grup_map
     _ortak.json_yaz(cont_yol, cont)
