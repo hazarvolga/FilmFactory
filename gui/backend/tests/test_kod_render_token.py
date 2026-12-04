@@ -71,3 +71,15 @@ def test_dry_run_basarisizsa_belirtec_yok(monkeypatch, sahte_runner):
     assert data["confirm_token"] is None
     assert client.post(URL, json={**GOVDE, "confirm_token": None}).status_code == 428
     sahte_runner.assert_not_called()
+
+
+# --- Serbest motion Faz 5.4: tarif sablonu ---------------------------------------
+
+def test_tarif_sablonu_kabul(sahte_runner):
+    govde = {"plan": "sc01_sh01", "sablon": "tarif"}
+    r = client.post(URL, json={**govde, "dry_run": True})
+    assert r.status_code == 200, r.text
+    r = client.post(URL, json={**govde, "confirm_token": r.json()["confirm_token"]})
+    assert r.status_code == 200
+    argv = sahte_runner.call_args.args[1]
+    assert argv[argv.index("--sablon") + 1] == "tarif"

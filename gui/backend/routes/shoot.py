@@ -95,7 +95,7 @@ SIZE_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
 
 class KodRenderRequest(BaseModel):
     plan: str | None = None
-    sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d"] | None = None
+    sablon: Literal["pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d", "tarif"] | None = None
     size: str | None = None
     seviye: Literal["1080p", "1440p", "4k"] | None = None
     fps: int | None = None
