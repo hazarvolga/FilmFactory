@@ -581,13 +581,21 @@ def _senaryo_son_gecis(film):
     return int(veri.get("son_gecis") or 0) if isinstance(veri, dict) else 0
 
 
+def _senaryo_ayrintili(film):
+    """Her sahnenin `detay` alani yazildiysa True (hikaye.py onay kosuluyla ayni olcu)."""
+    veri = _json_oku_sessiz(Path(film) / "02_senaryo" / "senaryo.json", {}) or {}
+    sahneler = veri.get("sahneler") if isinstance(veri, dict) else None
+    return bool(sahneler) and all(isinstance(s, dict) and s.get("detay") for s in sahneler)
+
+
 def _senaryo_komutlari(film, adim_durum):
     """Senaryo hatti: gecis 1 -> oneri-terfi --yaz -> sureklilik -> gecis 2 -> onay."""
     f = str(film)
     if _dogrudan_yol(film)[0]:
         # sahneler plan listesinden kuruldu (detayli, gecis yok): yalniz onay adimi kalir
         return [("hikaye", ["onayla", f, "senaryo", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"])]
-    taslak_var = adim_durum == "hazir"
+    # "hazir" yalniz sahne listesi olabilir: ayrinti yazilmadiysa gecisler calisir, yoksa onay reddedilir
+    taslak_var = adim_durum == "hazir" and _senaryo_ayrintili(film)
     gecis2_gerekli = (not taslak_var) or _senaryo_son_gecis(film) == 1
     cmds = []
     if not taslak_var:
