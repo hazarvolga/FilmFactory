@@ -103,6 +103,7 @@ class KodRenderRequest(BaseModel):
     dry_run: bool = False
     yazi: bool = False      # yalniz `yazi` alani olan planlarin kinetik yazi bindirmesini uretir (`kod --yazi`)
     motor: Literal["cinecode", "hyperframes", "remotion"] | None = None   # yoksa plan/proje kod_motoru, sonra cinecode
+    confirm_token: str | None = None   # dry-run belirteci; CPU sablonu dahil her render ister
 
 
 def _seviye_boyut(slug: str, seviye: str) -> str:
@@ -748,6 +749,7 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
             "dry_run": True,
             "ok": code == 0,
             "exit_code": code,
+            "confirm_token": dry_run_store.issue(["kod", *argv]),
             "plan": body.plan,
             "estimate": estimate_text,
             "data": parsed,
@@ -758,6 +760,7 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
     async def _on_done(_code: int) -> None:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
 
+    dry_run_store.verify(body.confirm_token, ["kod", *argv])
     label = f"Kodla uret: {slug}" + (f" / {body.plan.strip()}" if body.plan and body.plan.strip() else "")
     job = await runner.start_job(
         "kod",
@@ -767,6 +770,7 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
         is_gpu=is_3d,
         on_finish=_on_done,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {
         "ok": True,
         "job_id": job.job_id,

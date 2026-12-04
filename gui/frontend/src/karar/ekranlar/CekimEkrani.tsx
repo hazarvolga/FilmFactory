@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type JSX } from 'react';
 import { isGunluguneAboneOl } from '../api';
 import { CekimEskiKuyruk } from './CekimEskiKuyruk';
+import { KodRenderOnizleme, type KodRenderDryRun } from './KodRenderOnizleme';
 
 export interface EkranBilesenProps {
   slug: string;
@@ -120,6 +121,7 @@ export function CekimEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
   const [h3Onizleme, setH3Onizleme] = useState<H3DryRunSonuc | null>(null);
   const [blenderOnizleme, setBlenderOnizleme] = useState<BlenderDryRunSonuc | null>(null);
   const [kuyrukOnizleme, setKuyrukOnizleme] = useState<KuyrukDryRunSonuc | null>(null);
+  const [kodOnizleme, setKodOnizleme] = useState<KodRenderDryRun | null>(null);
 
   const [yukleniyor, setYukleniyor] = useState(true);
   const [islem, setIslem] = useState<string | null>(null);
@@ -262,18 +264,40 @@ export function CekimEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
     }
   };
 
-  const kodUret = async (planId?: string) => {
-    setIslem(planId ? `kod:${planId}` : 'kod-toplu');
+  /** Paket1 G1: once denetim (dry-run belirteci); is yalniz kartta "Render’ı başlat" ile baslar. */
+  const kodDenetle = async (planId?: string) => {
+    setIslem(planId ? `kod-dry:${planId}` : 'kod-dry-toplu');
     setHata(null);
     setBildirim(null);
     try {
-      const govde: Record<string, unknown> = { dry_run: false };
-      if (planId) govde.plan = planId;
-      const res = await istekJson<{ job_id: string }>(`${base}/kod/render`, {
+      const govde: Record<string, unknown> = planId ? { plan: planId, dry_run: true } : { dry_run: true };
+      const res = await istekJson<KodRenderDryRun>(`${base}/kod/render`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(govde),
       });
+      setKodOnizleme({ ...res, plan: planId ?? null });
+    } catch (err: unknown) {
+      setHata(err instanceof Error ? err.message : 'Kod render denetimi alınamadı.');
+    } finally {
+      setIslem(null);
+    }
+  };
+
+  const kodUret = async () => {
+    if (!kodOnizleme?.confirm_token) return;
+    const planId = kodOnizleme.plan || undefined;
+    setIslem(planId ? `kod:${planId}` : 'kod-toplu');
+    setHata(null);
+    setBildirim(null);
+    try {
+      const govde: Record<string, unknown> = planId ? { plan: planId } : {};
+      const res = await istekJson<{ job_id: string }>(`${base}/kod/render`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...govde, dry_run: false, confirm_token: kodOnizleme.confirm_token }),
+      });
+      setKodOnizleme(null);
       const etiket = planId ? `Kod render (${planId})` : 'Toplu kod render';
       setBildirim(`${etiket} başlatıldı (İş: ${res.job_id}).`);
       gunlukDinle(res.job_id, etiket);
@@ -566,7 +590,7 @@ export function CekimEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
             type="button"
             className="btn"
             disabled={islem !== null || kodSayisi === 0}
-            onClick={() => void kodUret()}
+            onClick={() => void kodDenetle()}
           >
             Kod Planlarını Üret ({kodSayisi})
           </button>
@@ -632,6 +656,15 @@ export function CekimEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
               </button>
             </div>
           </div>
+        )}
+
+        {kodOnizleme && (
+          <KodRenderOnizleme
+            onizleme={kodOnizleme}
+            mesgul={islem !== null}
+            onBaslat={() => void kodUret()}
+            onVazgec={() => setKodOnizleme(null)}
+          />
         )}
 
         {blenderOnizleme && (
@@ -726,7 +759,7 @@ export function CekimEkrani({ slug, onDegisti }: EkranBilesenProps): JSX.Element
                           type="button"
                           className="btn small"
                           disabled={islem !== null}
-                          onClick={() => void kodUret(plan.id)}
+                          onClick={() => void kodDenetle(plan.id)}
                         >
                           Kod Üret
                         </button>

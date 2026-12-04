@@ -122,7 +122,11 @@ def test_kod_render_argv_and_dry_run_and_background_job(monkeypatch):
     mock_start = AsyncMock(return_value=fake_job)
     monkeypatch.setattr(shoot.runner, "start_job", mock_start)
 
-    r_run = client.post(f"{BASE}/kod/render", json={"plan": "sc01_sh01", "sablon": "veri", "dry_run": False})
+    # Paket1 G1: gercek render once dry-run belirteci alir
+    token = client.post(f"{BASE}/kod/render", json={"plan": "sc01_sh01", "sablon": "veri", "dry_run": True}).json()["confirm_token"]
+    r_run = client.post(
+        f"{BASE}/kod/render", json={"plan": "sc01_sh01", "sablon": "veri", "dry_run": False, "confirm_token": token}
+    )
     assert r_run.status_code == 200
     assert r_run.json()["ok"] is True
     assert r_run.json()["job_id"] == "kod123456789"
