@@ -22,7 +22,8 @@ import _renk
 YAN_REL = "07_renk/atmosfer_onerileri.json"
 
 
-def _neden_ve_yaz(film: Path, sahne: str | None, extra: str | None, shot_id: str | None, yaz: bool) -> tuple[bool, str]:
+def _neden_ve_yaz(film: Path, sahne: str | None, extra: str | None, shot_id: str | None, yaz: bool,
+                  onizle: bool = False) -> tuple[bool, str]:
     if extra is None:
         return False, "Öneri yok: öğle ışığı nötr."
     if not shot_id:
@@ -39,7 +40,9 @@ def _neden_ve_yaz(film: Path, sahne: str | None, extra: str | None, shot_id: str
         return False, "yönetmen kararı: grade.json korunur (kaynak otomatik değil)."
     if grade is not None and sahne in (grade.get("scenes") or {}):
         return False, f"sahne {sahne} dolu: ezilmez."
-    yeni = {"kaynak": "otomatik", "scenes": {sahne: {"extra": extra}}} if grade is None else {
+    if onizle:
+        return True, f"sahne {sahne} için otomatik katmana öneri yazılacak."
+    yeni ={"kaynak": "otomatik", "scenes": {sahne: {"extra": extra}}} if grade is None else {
         **grade, "scenes": {**(grade.get("scenes") or {}), sahne: {"extra": extra}}}
     try:
         _renk.yaz(film, yeni)
@@ -58,6 +61,15 @@ def _yan_kaydet(film: Path, kayit: dict) -> None:
         eski = [k for k in eski if isinstance(k, dict)] if isinstance(eski, list) else []
         anahtar = (kayit["plan"], kayit["mekan"])
         _ortak.json_yaz(yol, [k for k in eski if (k.get("plan"), k.get("mekan")) != anahtar] + [kayit])
+
+
+def oneri_onizle(film, shot_id: str | None, zaman: str, bulut: float, yaz: bool = True) -> dict[str, Any]:
+    """Hic yazmadan: oneri grade.json'a yazilir mi, neden (dry-run penceresi icin). {extra, sahne, yazilir, neden}."""
+    film = Path(film).resolve()
+    extra = kur.renk_onerisi(zaman, bulut)
+    sahne = hd.sahne_no(film, shot_id) if shot_id else None
+    yazilir, neden = _neden_ve_yaz(film, sahne, extra, shot_id, yaz, onizle=True)
+    return {"extra": extra, "sahne": sahne, "yazilir": yazilir, "neden": neden}
 
 
 def oneri_isle(film, shot_id: str | None, zaman: str, bulut: float, yaz: bool = True, mekan: str | None = None) -> dict[str, Any]:
