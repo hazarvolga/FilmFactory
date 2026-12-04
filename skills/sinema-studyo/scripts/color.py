@@ -88,11 +88,17 @@ def ff(cmd):
         sys.exit("ffmpeg failed: " + r.stderr[-1200:])
     return r
 
+def _renk_modulleri():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _ortak, _renk
+    return _ortak, _renk
+
 def lut_filter(lut, strength, extra=""):
-    lut_esc = lut.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-    core = f"lut3d=file='{lut_esc}':interp=tetrahedral"
-    if extra:
-        core += "," + extra
+    _, _renk = _renk_modulleri()
+    try:
+        core = _renk.lut3d_filtresi(lut, extra)
+    except _renk.RenkHatasi as e:
+        sys.exit(str(e))
     if strength >= 0.999:
         return core
     return f"split[o][g];[g]{core}[gr];[o][gr]blend=all_mode=normal:all_opacity={strength}"
@@ -102,11 +108,6 @@ def cmd_apply(a):
     ff(["ffmpeg", "-v", "error", "-y", "-i", a.input, "-filter_complex", f"[0:v]{vf},format=yuv420p[v]", "-map", "[v]", "-map", "0:a?",
         "-c:v", "libx264", "-crf", "14", "-preset", "slow", "-c:a", "copy", a.o])
     print(json.dumps({"graded": a.o}))
-
-def _renk_modulleri():
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import _ortak, _renk
-    return _ortak, _renk
 
 def cmd_grade(a):
     """07_renk/grade.json ile take-log'daki SECILDI take'lere LUT uygular -> 07_renk/graded/<take>.mov (onizleme).
@@ -154,8 +155,8 @@ def cmd_grade(a):
     print(json.dumps({"graded": done, "dry_run": a.dry_run}, indent=1))
 
 def video_coz(film, ad):
-    """Take adi (04_cekim/takes/<ad>.mp4), film-goreli yol ya da mutlak yol -> var olan video yolu."""
-    adaylar = [ad] if os.path.isabs(ad) else [os.path.join(film, ad), os.path.join(film, "04_cekim", "takes", f"{ad}.mp4")]
+    """Take adi (once 04_cekim/takes/<ad>.mp4), film-goreli yol ya da mutlak yol -> var olan video yolu."""
+    adaylar = [ad] if os.path.isabs(ad) else [os.path.join(film, "04_cekim", "takes", f"{ad}.mp4"), os.path.join(film, ad)]
     for y in adaylar:
         if os.path.isfile(y):
             return y

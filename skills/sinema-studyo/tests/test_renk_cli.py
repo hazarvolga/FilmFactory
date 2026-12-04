@@ -107,13 +107,16 @@ def test_davinci_paket_icerik(monkeypatch, capsys, tmp_path):
     _renk.yaz(film, {"default": {"lut": "a.cube", "strength": 0.5},
                      "scenes": {"2": {"lut": "b.cube", "strength": 1.0}}, "shots": {"sc02_sh01": {"extra": "eq=gamma=1.1"}}})
     out = _calistir(monkeypatch, capsys, "davinci-paket", film)
-    kok = film / "08_teslim" / "davinci"
-    assert out["klasor"] == "08_teslim/davinci"
-    assert (kok / "grade.json").is_file() and (kok / "luts" / "a_s050.cube").is_file() and (kok / "luts" / "b.cube").is_file()
+    assert out["klasor"].startswith("08_teslim/davinci/")      # M10: her paket kendi zaman damgali klasorunde
+    kok = film / out["klasor"]
+    assert (kok / "grade.json").is_file() and (kok / "luts" / "a_s0p5000.cube").is_file() and (kok / "luts" / "b.cube").is_file()
     satirlar = list(csv.DictReader(open(kok / "renk_haritasi.csv", encoding="utf-8")))
     assert [r["shot_id"] for r in satirlar] == ["sc01_sh01", "sc02_sh01"]
-    assert satirlar[0]["lut"] == "luts/a_s050.cube" and satirlar[0]["katman"] == "default"
+    assert satirlar[0]["lut"] == "luts/a_s0p5000.cube" and satirlar[0]["katman"] == "default"
     assert satirlar[1]["lut"] == "luts/b.cube" and satirlar[1]["extra"] == "eq=gamma=1.1"
+    assert all(d.startswith(out["klasor"] + "/") for d in out["dosyalar"])
+    ikinci = _calistir(monkeypatch, capsys, "davinci-paket", film)
+    assert ikinci["klasor"] != out["klasor"] and (film / out["klasor"] / "grade.json").is_file()
 
 
 def test_davinci_paket_lutsuz_hata(monkeypatch, capsys, tmp_path):
@@ -156,3 +159,21 @@ def test_grade_dry_run_diske_yazmaz_ve_gecersizde_acik_hata(monkeypatch, capsys,
     with pytest.raises(SystemExit) as e:
         _calistir(monkeypatch, capsys, "grade", film, "--dry-run")
     assert "07_renk/luts" in str(e.value.code)
+
+
+def test_video_coz_film_ile_take_once(tmp_path):
+    """M12: --film ile take adi verilince once 04_cekim/takes/<ad>.mp4 denenir (kokteki ayni adli dosya degil)."""
+    film = _film(tmp_path)
+    (film / "sc01_t1").write_bytes(b"kok")
+    (film / "sc01_t1.mp4").write_bytes(b"kok")
+    (film / "04_cekim" / "takes" / "sc01_t1.mp4").write_bytes(b"take")
+    assert color.video_coz(str(film), "sc01_t1").endswith("04_cekim/takes/sc01_t1.mp4")
+    assert color.video_coz(str(film), "sc01_t1.mp4").endswith("cli-film/sc01_t1.mp4")
+
+
+def test_lut_filter_tirnakli_yol_reddedilir():
+    """I2: tek tirnakli yol lut3d tirnaklamasini kiramaz; acik hata."""
+    with pytest.raises(SystemExit):
+        color.lut_filter("/x/a'b.cube", 1.0)
+    assert "lut3d=file='/x/a b:c.cube'" not in color.lut_filter("/x/a b:c.cube", 1.0)
+    assert "a b\\:c.cube" in color.lut_filter("/x/a b:c.cube", 1.0)

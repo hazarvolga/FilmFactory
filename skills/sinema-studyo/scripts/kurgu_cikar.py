@@ -358,13 +358,16 @@ def _teslim_kodlayici(codec):
 
 
 def renk_filtresi(lut_yolu, extra=""):
-    """Tek lut3d (guc LUT'a gomulu) + dogrulanmis extra; filtre metnine guvenli kacisla."""
-    esc = str(lut_yolu).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-    return f"lut3d=file='{esc}':interp=tetrahedral" + (f",{extra}" if extra else "")
+    """Tek lut3d (guc LUT'a gomulu) + dogrulanmis extra; guvenli tirnaklama _renk.lut3d_filtresi'nde."""
+    try:
+        return _renk.lut3d_filtresi(lut_yolu, extra)
+    except _renk.RenkHatasi as e:
+        hata(str(e))
 
 
-def renk_hazirla(film, klipler, olaylar):
-    """07_renk/grade.json'u cozer, her olaya `renk_vf` yazar (default < sahne < plan). Katman bos ise acik hata."""
+def renk_hazirla(film, klipler, olaylar, dry_run=False):
+    """07_renk/grade.json'u cozer, her olaya `renk_vf` yazar (default < sahne < plan). Katman bos ise acik hata.
+    dry_run: guc gomulu LUT yalniz adlandirilir, .onbellek'e yazilmaz."""
     try:
         grade, uyarilar = _renk.oku(film)
     except _renk.RenkHatasi as e:
@@ -378,7 +381,8 @@ def renk_hazirla(film, klipler, olaylar):
     for k, o in zip(klipler, olaylar):
         c = _renk.coz(grade, k.get("shot") or "", sahne.get(k.get("shot"), ""))
         try:
-            lut = _renk.karisik_lut(film, c["lut"], float(c["strength"])) if c["lut"] else None
+            lut_fn = _renk.karisik_lut_yolu if dry_run else _renk.karisik_lut
+            lut = lut_fn(film, c["lut"], float(c["strength"])) if c["lut"] else None
         except _renk.RenkHatasi as e:
             hata(f"{k.get('shot')}: {e}")
         if lut:
@@ -615,7 +619,7 @@ def main():
                  f"kurgu {a.surum}", en_az=_kapi.NIYET_SURUM)
 
     if a.renk:
-        renk_hazirla(film, ed["klipler"], olaylar)
+        renk_hazirla(film, ed["klipler"], olaylar, dry_run=a.dry_run)
 
     if a.surum == "master":
         uyari = taslak_uyarisi(olaylar)

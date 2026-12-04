@@ -3,7 +3,7 @@
   color.py baslangic <film> [--yaz] [--yeniden]     Look DNA'dan baslangic LUT'u (yazmadan onizleme JSON'u)
   color.py ayarla <film> --hedef default|sahne:N|plan:ID [--lut L] [--strength S] [--extra E] [--sil]
   color.py teslim <film> ic|davinci                  ic renkli master (varsayilan) ya da DaVinci icin temiz + LUT
-  color.py davinci-paket <film>                      08_teslim/davinci/: LUT'lar, grade.json, renk_haritasi.csv
+  color.py davinci-paket <film>                      08_teslim/davinci/<zaman>/: LUT'lar, grade.json, renk_haritasi.csv
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import csv
 import json
 import shutil
 import sys
+import time
 from pathlib import Path
 
 import _ortak
@@ -106,10 +107,20 @@ def k_teslim(a) -> None:
     _yaz_json({"teslim": grade["teslim"], "uyarilar": uyarilar})
 
 
-def _paket_adi(lut_rel: str, etkin: Path) -> str:
-    if etkin.parent.name == ".onbellek":
-        return etkin.name
-    return lut_rel[len(_renk.LUT_REL) + 1:].replace("/", "__")
+def _paket_adi(lut_rel: str, guc: float) -> str:
+    """Paket icindeki LUT adi: alt klasor '__' ile, guc < 1 ise _s<guc 4 basamak> eki (orn. a_s0p8000.cube)."""
+    taban = lut_rel[len(_renk.LUT_REL) + 1:-len(".cube")].replace("/", "__")
+    return f"{taban}.cube" if guc >= 0.999 else f"{taban}_s{guc:.4f}".replace(".", "p") + ".cube"
+
+
+def _paket_klasoru(film: Path) -> Path:
+    """Her paket kendi zaman damgali klasorune yazilir: eski paket silinmez, bayat LUT karismaz."""
+    damga = time.strftime("%Y%m%d-%H%M%S")
+    kok = film / DAVINCI_REL / damga
+    n = 2
+    while kok.exists():
+        kok, n = film / DAVINCI_REL / f"{damga}-{n}", n + 1
+    return kok
 
 
 def k_davinci_paket(a) -> None:
@@ -118,15 +129,15 @@ def k_davinci_paket(a) -> None:
     grade = _oku(film)
     if not _renk.lut_var(grade):
         sys.exit(_renk.BOS_KATMAN_MESAJI)
-    kok = film / DAVINCI_REL
-    (kok / "luts").mkdir(parents=True, exist_ok=True)
+    kok = _paket_klasoru(film)
+    (kok / "luts").mkdir(parents=True)
     kopyalanan: dict[tuple[str, float], str] = {}
 
     def paketle(lut: str, guc: float) -> str:
         anahtar = (lut, guc)
         if anahtar not in kopyalanan:
             etkin = _renk.karisik_lut(film, lut, guc)
-            ad = _paket_adi(lut, etkin)
+            ad = _paket_adi(lut, guc)
             shutil.copy2(etkin, kok / "luts" / ad)
             kopyalanan[anahtar] = f"luts/{ad}"
         return kopyalanan[anahtar]
@@ -148,7 +159,7 @@ def k_davinci_paket(a) -> None:
         w.writeheader()
         w.writerows(satirlar)
     dosyalar = sorted(p.relative_to(film).as_posix() for p in kok.rglob("*") if p.is_file())
-    _yaz_json({"klasor": DAVINCI_REL, "dosyalar": dosyalar, "plan_sayisi": len(satirlar),
+    _yaz_json({"klasor": kok.relative_to(film).as_posix(), "dosyalar": dosyalar, "plan_sayisi": len(satirlar),
                "not": "Resolve: temiz master'i ice aktarin, her plana renk_haritasi.csv'deki LUT'u verin; "
                       "extra (eq/colorbalance) ayarlari elle uygulanir."})
 

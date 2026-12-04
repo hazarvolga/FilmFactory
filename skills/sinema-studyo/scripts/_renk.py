@@ -4,7 +4,8 @@ Kaynak goruntu her zaman temiz kalir (LOOK=0); renk yalniz bu katmanda durur ve 
 Sema: {"kaynak": "otomatik|yonetmen", "teslim": "ic|davinci",
        "default": {...}, "scenes": {"<no>": {...}}, "shots": {"<shot_id>": {...}}}
 Oge anahtarlari: lut (07_renk/luts/ altinda .cube), strength (0..1), extra (yalniz eq/colorbalance, sayisal).
-Cozum sirasi: default < sahne < plan. Guc LUT'a gomulur (karisik_lut): kurguda her klibe tek lut3d yeter.
+Cozum sirasi: default < sahne < plan; alt katman yalniz verdigi anahtari ezer (miras LUT'u kapatmak: strength 0).
+Guc LUT'a gomulur (karisik_lut, _renk_lut.py): kurguda her klibe tek lut3d yeter.
 """
 from __future__ import annotations
 
@@ -31,8 +32,11 @@ EXTRA_SINIRLARI: dict[str, dict[str, tuple[float, float]]] = {
     "eq": {"contrast": (0.0, 3.0), "brightness": (-1.0, 1.0), "saturation": (0.0, 3.0), "gamma": (0.1, 10.0)},
     "colorbalance": {k: (-1.0, 1.0) for k in ("rs", "gs", "bs", "rm", "gm", "bm", "rh", "gh", "bh")},
 }
-_SAYI = re.compile(r"^-?\d+(\.\d+)?$")
-_SHOT_ID = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+_SAYI = re.compile(r"^-?[0-9]+(\.[0-9]+)?$")
+_SHOT_ID = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}$")
+_SAHNE = re.compile(r"^[0-9]{1,4}$")
+# LUT yol parcasi: harf (Turkce dahil), rakam, bosluk, _ . -  (tek tirnak ve filtre karakterleri lut3d tirnaklamasini kirar)
+_LUT_PARCA = re.compile(r"^[A-Za-z0-9ÇĞİÖŞÜçğıöşü _.-]+$")
 
 # Look DNA referans etiketi -> color.py hazir ayari (deterministik, AI yok)
 ETIKET_HAZIR_AYAR = {
@@ -69,6 +73,8 @@ def lut_yolu_dogrula(lut: Any) -> str:
         raise RenkHatasi(f"LUT yolu 07_renk/luts/ disina cikamaz: {lut!r}")
     if not yol.lower().endswith(".cube"):
         raise RenkHatasi(f"LUT .cube dosyasi olmali: {lut!r}")
+    if not all(_LUT_PARCA.fullmatch(p) for p in parcalar):
+        raise RenkHatasi(f"LUT adi yalniz harf, rakam, bosluk, _ . - icerebilir (tirnak ve virgul yok): {lut!r}")
     return yol
 
 
@@ -99,10 +105,16 @@ def extra_ayristir(extra: str) -> dict[str, dict[str, float]]:
     return sonuc
 
 
+def sayi_bicimi(v: float) -> str:
+    """Ussuz, en cok 6 ondalikli sayi metni (dogrulayici geri okuyabilir): 1e-05 -> 0.00001, -0 -> 0."""
+    metin = f"{float(v):.6f}".rstrip("0").rstrip(".")
+    return "0" if metin in ("", "-0") else metin
+
+
 def extra_dogrula(extra: str) -> str:
-    """Dogrulanmis extra metnini normal bicimde dondurur (sira korunur)."""
+    """Dogrulanmis extra metnini normal bicimde dondurur (sira korunur, sayilar ussuz)."""
     ayrik = extra_ayristir(extra)
-    return ",".join(f"{ad}=" + ":".join(f"{k}={format(v, 'g')}" for k, v in d.items()) for ad, d in ayrik.items())
+    return ",".join(f"{ad}=" + ":".join(f"{k}={sayi_bicimi(v)}" for k, v in d.items()) for ad, d in ayrik.items())
 
 
 def _oge_dogrula(oge: Any, yer: str) -> dict:
@@ -149,7 +161,7 @@ def dogrula(grade: Any, film: Path | None = None) -> tuple[dict, list[str]]:
             raise RenkHatasi("teslim 'ic' ya da 'davinci' olmali.")
         temiz["teslim"] = grade["teslim"]
     temiz["default"] = _oge_dogrula({} if grade.get("default") is None else grade["default"], "default")
-    for alan, desen, ad in (("scenes", re.compile(r"^\d{1,4}$"), "sahne"), ("shots", _SHOT_ID, "plan")):
+    for alan, desen, ad in (("scenes", _SAHNE, "sahne"), ("shots", _SHOT_ID, "plan")):
         harita = grade.get(alan)
         harita = {} if harita is None else harita
         if not isinstance(harita, dict):
@@ -180,35 +192,49 @@ def _ogeler(grade: dict) -> list[dict]:
     return [grade.get("default") or {}, *(grade.get("scenes") or {}).values(), *(grade.get("shots") or {}).values()]
 
 
-def oku(film: Path) -> tuple[dict | None, list[str]]:
-    """grade.json yoksa (None, []). Bozuk JSON ya da gecersiz sema RenkHatasi (cagiran anlasilir hata verir)."""
+def _ham_oku(film: Path) -> Any:
+    """Diskteki grade.json'u (dogrulamadan) okur; yoksa None. Bozuk JSON RenkHatasi(kod="bozuk")."""
     yol = Path(film) / GRADE_REL
     if not yol.is_file():
-        return None, []
+        return None
     try:
-        veri = json.loads(yol.read_text(encoding="utf-8"))
+        return json.loads(yol.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise RenkHatasi(f"07_renk/grade.json okunamadi (bozuk JSON): {e}", kod="bozuk") from e
-    return dogrula(veri, film)
+
+
+def oku(film: Path) -> tuple[dict | None, list[str]]:
+    """grade.json yoksa (None, []). Bozuk JSON ya da gecersiz sema RenkHatasi (cagiran anlasilir hata verir)."""
+    veri = _ham_oku(film)
+    return (None, []) if veri is None else dogrula(veri, film)
+
+
+def _kilitsiz_yaz(film: Path, temiz: dict) -> None:
+    yol = Path(film) / GRADE_REL
+    if yol.is_file():
+        shutil.copy2(yol, yol.with_name("grade.json.bak"))
+    _ortak.json_yaz(yol, temiz)
 
 
 def yaz(film: Path, grade: Any) -> tuple[dict, list[str]]:
     """Dogrular, var olan dosyayi grade.json.bak'a kopyalar ve atomik yazar."""
     temiz, uyarilar = dogrula(grade, film)
-    yol = Path(film) / GRADE_REL
-    with _ortak.dosya_kilidi(yol):
-        if yol.is_file():
-            shutil.copy2(yol, yol.with_name("grade.json.bak"))
-        _ortak.json_yaz(yol, temiz)
+    with _ortak.dosya_kilidi(Path(film) / GRADE_REL):
+        _kilitsiz_yaz(film, temiz)
     return temiz, uyarilar
 
 
 def guncelle(film: Path, fn) -> tuple[dict, list[str]]:
-    """Mevcut grade'i (yoksa bos) okuyup fn(kopya) ile degistirir ve yazar."""
-    mevcut, _ = oku(film)
-    yeni = json.loads(json.dumps(mevcut or {"kaynak": "yonetmen"}))
-    fn(yeni)
-    return yaz(film, yeni)
+    """Kilit altinda oku-degistir-yaz: mevcut grade'i (yoksa bos) fn(kopya) ile degistirir, dogrular ve yazar."""
+    with _ortak.dosya_kilidi(Path(film) / GRADE_REL):
+        mevcut = _ham_oku(film)
+        if mevcut is not None:
+            mevcut, _ = dogrula(mevcut, film)
+        yeni = json.loads(json.dumps(mevcut or {"kaynak": "yonetmen"}))
+        fn(yeni)
+        temiz, uyarilar = dogrula(yeni, film)
+        _kilitsiz_yaz(film, temiz)
+    return temiz, uyarilar
 
 
 def coz(grade: dict | None, shot_id: str, scene: Any) -> dict:
@@ -238,54 +264,13 @@ def teslim_coz(grade: dict | None) -> str:
     return (grade or {}).get("teslim") or "ic"
 
 
-def _cube_oku(yol: Path) -> tuple[list[str], int, list[list[float]], tuple[float, float]]:
-    baslik, veri, n, alt, ust = [], [], 0, 0.0, 1.0
-    for satir in yol.read_text(encoding="utf-8").splitlines():
-        parca = satir.split()
-        if not parca or parca[0].startswith("#"):
-            continue
-        if parca[0] == "LUT_1D_SIZE":
-            raise RenkHatasi(f"1B LUT desteklenmez: {yol.name}")
-        if parca[0] == "LUT_3D_SIZE":
-            n = int(parca[1])
-        if parca[0] == "DOMAIN_MIN":
-            alt = float(parca[1])
-        if parca[0] == "DOMAIN_MAX":
-            ust = float(parca[1])
-        try:
-            veri.append([float(x) for x in parca[:3]])
-        except ValueError:
-            baslik.append(satir)
-    if n < 2 or len(veri) != n ** 3:
-        raise RenkHatasi(f"LUT okunamadi (LUT_3D_SIZE ve veri sayisi uyusmuyor): {yol.name}")
-    return baslik, n, veri, (alt, ust)
-
-
-def karisik_lut(film: Path, lut_rel: str, strength: float) -> Path:
-    """Gucu LUT'a gomer: cikti = s*LUT + (1-s)*ozdeslik -> 07_renk/luts/.onbellek/<ad>_s<NNN>.cube.
-    strength >= 0.999 ise asil dosya doner. Kaynak degismedikce onbellek yeniden yazilmaz."""
-    film = Path(film)
-    lut_rel = lut_yolu_dogrula(lut_rel)
-    kaynak = film / lut_rel
-    if not kaynak.is_file():
-        raise RenkHatasi(f"LUT dosyasi yok: {lut_rel}")
-    if strength >= 0.999:
-        return kaynak
-    s = max(0.0, float(strength))
-    ad = Path(lut_rel[len(LUT_REL) + 1:]).with_suffix("").as_posix().replace("/", "__")
-    hedef = film / ONBELLEK_REL / f"{ad}_s{round(s * 100):03d}.cube"
-    if hedef.is_file() and hedef.stat().st_mtime >= kaynak.stat().st_mtime:
-        return hedef
-    baslik, n, veri, (alt, ust) = _cube_oku(kaynak)
-    satirlar = list(baslik)
-    for i, (r, g, b) in enumerate(veri):
-        oz = [alt + (ust - alt) * x / (n - 1) for x in (i % n, (i // n) % n, i // (n * n))]
-        satirlar.append(" ".join(f"{s * v + (1 - s) * o:.6f}" for v, o in zip((r, g, b), oz)))
-    hedef.parent.mkdir(parents=True, exist_ok=True)
-    gecici = hedef.with_suffix(".tmp")
-    gecici.write_text("\n".join(satirlar) + "\n", encoding="utf-8")
-    gecici.replace(hedef)
-    return hedef
+def lut3d_filtresi(lut_yolu: Any, extra: str = "") -> str:
+    """Tek lut3d filtresi (tirnakli yol, `:` kacisli) + istege bagli extra. Tek tirnak, ters bolu ya da satir sonu
+    iceren yol ffmpeg tirnaklamasini kiracagi icin reddedilir (filtre enjeksiyonu yok)."""
+    yol = str(lut_yolu)
+    if any(c in yol for c in ("'", "\\", "\n", "\r")):
+        raise RenkHatasi(f"LUT yolu tek tirnak, ters bolu ya da satir sonu iceremez: {yol!r}")
+    return f"lut3d=file='{yol.replace(':', chr(92) + ':')}':interp=tetrahedral" + (f",{extra}" if extra else "")
 
 
 def _sade(metin: Any) -> str:
@@ -308,7 +293,9 @@ def baslangic_oner(film: Path) -> dict:
         grade_lock = json.loads((film / _ortak.CONTINUITY_DOSYA).read_text(encoding="utf-8")).get("grade_lock", "")
     except (OSError, ValueError, AttributeError):
         grade_lock = ""
-    etiket = str((dna.get("yonetmen_dili") or {}).get("referans_etiket") or "").strip()
+    dna = dna if isinstance(dna, dict) else {}
+    yd = dna.get("yonetmen_dili") if isinstance(dna.get("yonetmen_dili"), dict) else {}
+    etiket = str(yd.get("referans_etiket") or "").strip()
     if etiket in ETIKET_HAZIR_AYAR:
         preset = ETIKET_HAZIR_AYAR[etiket]
         gerekce.append(f"referans_etiket {etiket} -> {preset}")
@@ -320,7 +307,7 @@ def baslangic_oner(film: Path) -> dict:
         gerekce.append("etiket ve notr kilit yok -> filmic_soft")
     params: dict[str, Any] = {"contrast": 1.0, "temp": 0.0}
     params.update({k: list(v) if isinstance(v, tuple) else v for k, v in color.PRESETS[preset].items()})
-    isik = dna.get("isik_profili") or {}
+    isik = dna.get("isik_profili") if isinstance(dna.get("isik_profili"), dict) else {}
     sicaklik, kontrast = _sade(isik.get("sicaklik_tanim")), _sade(isik.get("kontrast_duzeyi"))
     if "sicak" in sicaklik or "warm" in sicaklik:
         params["temp"] = round(params["temp"] + 0.04, 4)
@@ -335,3 +322,7 @@ def baslangic_oner(film: Path) -> dict:
         params["contrast"] = round(params["contrast"] - 0.08, 4)
         gerekce.append("dusuk kontrast -> contrast -0.08")
     return {"preset": preset, "params": params, "strength": VARSAYILAN_GUC, "lut": BASLANGIC_LUT, "gerekce": gerekce}
+
+
+# Guc gomulu LUT islevleri ayri modulde (dosya boyu); _renk uzerinden kullanilir.
+from _renk_lut import karisik_lut, karisik_lut_yolu  # noqa: E402,F401  isort: skip

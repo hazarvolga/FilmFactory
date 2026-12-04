@@ -120,7 +120,7 @@ def test_renk_olaylari_coz_ve_adlandirma(monkeypatch, tmp_path):
                      "shots": {"zz_kayitsiz": {"extra": "eq=gamma=1.2"}}})
     k = _calistir(monkeypatch, [str(film), *MASTER, "--renk"])
     vf0, vf1 = (o["renk_vf"] for o in k["olaylar"])
-    assert ".onbellek/a_s050.cube" in vf0 and "interp=tetrahedral" in vf0
+    assert ".onbellek/a_s0p5000_" in vf0 and "interp=tetrahedral" in vf0
     assert "gece.cube" in vf1 and ".onbellek" not in vf1
     assert "_RENK" in k["cikti"].name and "LOOK0" not in k["cikti"].name
     temiz = _calistir(monkeypatch, [str(film), *MASTER])
@@ -144,3 +144,74 @@ def test_gercek_ffmpeg_xfade_renkli_render(tmp_path):
     r = subprocess.run([FFMPEG if c == "ffmpeg" else c for c in cmd], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-800:]
     assert (tmp_path / "m.mp4").stat().st_size > 0
+
+
+def test_renk_dry_run_onbellek_yazmaz(monkeypatch, tmp_path):
+    """M1: kurgu --renk --dry-run .onbellek'e LUT yazmaz."""
+    film = _film(tmp_path)
+    color.lut_yaz(film / "07_renk" / "luts" / "a.cube", "neutral", {}, size=2)
+    _renk.yaz(film, {"default": {"lut": "a.cube", "strength": 0.5}})
+    _calistir(monkeypatch, [str(film), *MASTER, "--renk", "--dry-run"])
+    assert not (film / "07_renk" / "luts" / ".onbellek").exists()
+
+
+def test_renk_filtresi_tirnakli_yol_hata():
+    """I2: yol tek tirnak iceriyorsa lut3d metni kurulmaz (filtre enjeksiyonu yok)."""
+    with pytest.raises(SystemExit):
+        kc.renk_filtresi("/film/a'b.cube")
+    assert kc.renk_filtresi("/f/x y.cube", "eq=gamma=1.1") == "lut3d=file='/f/x y.cube':interp=tetrahedral,eq=gamma=1.1"
+
+
+def _sabit_cube(yol, rgb):
+    yol.write_text("LUT_3D_SIZE 2\n" + "\n".join(" ".join(map(str, rgb)) for _ in range(8)) + "\n", encoding="utf-8")
+    return yol
+
+
+def _ortalama_rgb(video, t):
+    r = subprocess.run([FFMPEG, "-v", "error", "-ss", str(t), "-i", str(video), "-frames:v", "1", "-vf", "scale=1:1:flags=area",
+                        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True)
+    return tuple(r.stdout[:3])
+
+
+def _klipler(tmp_path, renkler, sure=1):
+    out = []
+    for i, renk in enumerate(renkler):
+        yol = tmp_path / f"p{i}.mp4"
+        subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={renk}:s=64x36:d={sure}:r=8",
+                        "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+                        str(yol)], check=True)
+        out.append(yol)
+    return out
+
+
+@pytest.mark.ffmpeg_gerekli
+def test_gercek_render_her_klip_kendi_lutu_piksel(tmp_path):
+    """M14: iki klip farkli sabit LUT; xfade'li render'da ilk kare yesil, son kare macenta."""
+    yesil, macenta = _sabit_cube(tmp_path / "y.cube", (0, 1, 0)), _sabit_cube(tmp_path / "m.cube", (1, 0, 1))
+    k0, k1 = _klipler(tmp_path, ("gray", "gray"))
+    olaylar = [{"yol": k0, "giris": 0, "cikis": 8, "meta": {"kare": 8, "w": 64, "h": 36, "ses": False},
+                "renk_vf": kc.renk_filtresi(yesil)},
+               {"yol": k1, "giris": 0, "cikis": 8, "meta": {"kare": 8, "w": 64, "h": 36, "ses": False},
+                "renk_vf": kc.renk_filtresi(macenta), "gecis": "dissolve", "gecis_sn": 0.25}]
+    cikti = tmp_path / "m.mp4"
+    cmd = kc.rough_cmd(cikti, 8, (64, 36), olaylar, yuksek=True, codec="h264")
+    subprocess.run([FFMPEG if c == "ffmpeg" else c for c in cmd], check=True, capture_output=True)
+    r, g, b = _ortalama_rgb(cikti, 0.0)
+    assert g > 200 and r < 60 and b < 60
+    r, g, b = _ortalama_rgb(cikti, 1.6)
+    assert r > 200 and b > 200 and g < 60
+
+
+@pytest.mark.ffmpeg_gerekli
+def test_ozdeslik_lut_renk_matrisini_korur(tmp_path):
+    """M14: ozdeslik LUT'u ile renkli render, temiz render ile ayni ortalama rengi verir (bt709/tv korunur)."""
+    ozd = tmp_path / "oz.cube"
+    color.lut_yaz(ozd, "neutral", {}, size=17)
+    (k0,) = _klipler(tmp_path, ("0x8a5a3c",))
+    olay = {"yol": k0, "giris": 0, "cikis": 8, "meta": {"kare": 8, "w": 64, "h": 36, "ses": False}}
+    temiz, renkli = tmp_path / "t.mp4", tmp_path / "r.mp4"
+    for cikti, ek in ((temiz, {}), (renkli, {"renk_vf": kc.renk_filtresi(ozd)})):
+        cmd = kc.rough_cmd(cikti, 8, (64, 36), [{**olay, **ek}], yuksek=True, codec="h264")
+        subprocess.run([FFMPEG if c == "ffmpeg" else c for c in cmd], check=True, capture_output=True)
+    a, b = _ortalama_rgb(temiz, 0.5), _ortalama_rgb(renkli, 0.5)
+    assert all(abs(x - y) <= 3 for x, y in zip(a, b)), (a, b)

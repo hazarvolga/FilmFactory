@@ -1,5 +1,6 @@
 """_renk.py: grade.json dogrulama, katman cozumu, guc gomulu LUT ve Look DNA baslangic onerisi (AI yok)."""
 import json
+import re
 
 import pytest
 
@@ -130,7 +131,7 @@ def test_karisik_lut_ozdeslik_ve_yarim(tmp_path):
     asil = _renk.karisik_lut(film, "07_renk/luts/beyaz.cube", 1.0)
     assert asil == film / "07_renk" / "luts" / "beyaz.cube"
     yarim = _renk.karisik_lut(film, "07_renk/luts/beyaz.cube", 0.5)
-    assert yarim.name == "beyaz_s050.cube" and yarim.parent.name == ".onbellek"
+    assert yarim.name.startswith("beyaz_s0p5000_") and yarim.parent.name == ".onbellek"
     veri = [ln for ln in yarim.read_text().splitlines() if ln[:1].isdigit()]
     assert veri[0] == "0.500000 0.500000 0.500000"     # siyah kose: 0.5*1 + 0.5*0
     assert veri[-1] == "1.000000 1.000000 1.000000"
@@ -174,3 +175,120 @@ def test_baslangic_oner_dna_yok_ve_bozuk(tmp_path):
     (film / "01_bible" / "look_dna.json").write_text("{bozuk", encoding="utf-8")
     o = _renk.baslangic_oner(film)
     assert o["preset"] == "filmic_soft" and o["gerekce"]
+
+
+# --- Faz A son inceleme duzeltmeleri ------------------------------------------------------------
+
+@pytest.mark.parametrize("ham", ["eq=brightness=0.00001", "eq=brightness=0.0000004", "eq=brightness=-0.0000001",
+                                 "colorbalance=rm=0.123456789", "eq=contrast=1.000000"])
+def test_extra_gidis_donus_ussuz(ham, tmp_path):
+    """I1: normal bicim ussuz; yazilan grade bir sonraki okumada gecerli kalir."""
+    bir = _renk.extra_dogrula(ham)
+    assert not re.search(r"\d[eE]", bir)
+    assert _renk.extra_dogrula(bir) == bir
+    film = _film(tmp_path)
+    _renk.yaz(film, {"default": {"extra": ham}})
+    assert _renk.oku(film)[0]["default"]["extra"] == bir
+
+
+def test_extra_negatif_sifir_normallesir():
+    assert _renk.extra_dogrula("eq=brightness=-0.0000001") == "eq=brightness=0"
+
+
+@pytest.mark.parametrize("kotu", ["a'b.cube", "İstanbul'da.cube", "a,b.cube", "a;b.cube", "a[b].cube", "a=b.cube",
+                                  "a\nb.cube", "a\tb.cube", "07_renk/luts/x'y/a.cube"])
+def test_lut_adi_guvenli_karakter(kotu):
+    """I2: tek tirnak ve filtre metacharacter'leri LUT adinda reddedilir."""
+    with pytest.raises(_renk.RenkHatasi):
+        _renk.lut_yolu_dogrula(kotu)
+
+
+def test_lut_adi_turkce_ve_bosluk_kabul():
+    assert _renk.lut_yolu_dogrula("Gece Sahnesi_ığüşöç-1.cube") == "07_renk/luts/Gece Sahnesi_ığüşöç-1.cube"
+
+
+def test_karisik_lut_ad_icerik_ve_tam_guc(tmp_path):
+    """M2: 0.801 ile 0.804 ayri dosya; kaynak degisince yeni dosya (mtime'a guvenmez)."""
+    film = _film(tmp_path)
+    lut = _cube(film / "07_renk" / "luts" / "a.cube", deger=(1.0, 1.0, 1.0))
+    p1 = _renk.karisik_lut(film, "a.cube", 0.801)
+    p2 = _renk.karisik_lut(film, "a.cube", 0.804)
+    assert p1 != p2 and p1.is_file() and p2.is_file()
+    _cube(lut, deger=(0.0, 0.0, 1.0))
+    p3 = _renk.karisik_lut(film, "a.cube", 0.801)
+    assert p3 != p1
+    assert not list((film / "07_renk" / "luts" / ".onbellek").glob("*.tmp*"))
+
+
+def test_karisik_lut_yolu_yazmaz(tmp_path):
+    """M1: ad hesabi diske yazmaz; ayni ad karisik_lut ile uretilir."""
+    film = _film(tmp_path)
+    _cube(film / "07_renk" / "luts" / "a.cube")
+    yol = _renk.karisik_lut_yolu(film, "a.cube", 0.5)
+    assert not yol.exists() and not (film / "07_renk" / "luts" / ".onbellek").exists()
+    assert _renk.karisik_lut(film, "a.cube", 0.5) == yol
+
+
+@pytest.mark.parametrize("icerik", ["LUT_3D_SIZE iki\n", "\xff\xfe\x00bozuk", "LUT_3D_SIZE 2\n0 0 0\n"])
+def test_cube_bozuk_renk_hatasi(tmp_path, icerik):
+    """M3: bozuk LUT traceback degil RenkHatasi."""
+    film = _film(tmp_path)
+    (film / "07_renk" / "luts" / "b.cube").write_bytes(icerik.encode("latin-1"))
+    with pytest.raises(_renk.RenkHatasi):
+        _renk.karisik_lut(film, "b.cube", 0.5)
+
+
+def test_cube_domain_kanal_basina(tmp_path):
+    film = _film(tmp_path)
+    yol = film / "07_renk" / "luts" / "d.cube"
+    veri = ["LUT_3D_SIZE 2", "DOMAIN_MIN 0 0 0", "DOMAIN_MAX 1 2 4"] + ["0 0 0"] * 8
+    yol.write_text("\n".join(veri) + "\n", encoding="utf-8")
+    satir = [ln for ln in _renk.karisik_lut(film, "d.cube", 0.0).read_text().splitlines() if ln[:1].isdigit()]
+    assert satir[-1] == "1.000000 2.000000 4.000000"
+
+
+@pytest.mark.parametrize("kotu", [".gizli", "..", "sc٣", "a/b"])
+def test_shot_ve_sahne_anahtari_ascii(kotu):
+    """M5: plan kimligi nokta ile baslamaz, ASCII; sahne yalniz ASCII rakam."""
+    with pytest.raises(_renk.RenkHatasi):
+        _renk.dogrula({"shots": {kotu: {}}})
+    with pytest.raises(_renk.RenkHatasi):
+        _renk.dogrula({"scenes": {"٣": {}}})
+
+
+def test_baslangic_oner_metin_alanlar_cokmez(tmp_path):
+    """M6: yonetmen_dili / isik_profili metin olsa da 500 degil varsayilan."""
+    film = _film(tmp_path)
+    (film / "01_bible").mkdir()
+    (film / "01_bible" / "look_dna.json").write_text(json.dumps({"yonetmen_dili": "x", "isik_profili": "sicak"}),
+                                                       encoding="utf-8")
+    (film / "continuity.json").write_text(json.dumps(["liste"]), encoding="utf-8")
+    assert _renk.baslangic_oner(film)["preset"] == "filmic_soft"
+
+
+def test_guncelle_kilit_icinde_okur(tmp_path, monkeypatch):
+    """M13: oku-degistir-yaz tek kilit icinde (kilitsiz okuma yok)."""
+    film = _film(tmp_path)
+    _renk.yaz(film, {"default": {"strength": 0.5}})
+    kilitte = []
+    gercek = _renk._ortak.dosya_kilidi
+
+    import contextlib
+
+    @contextlib.contextmanager
+    def izle(yol):
+        kilitte.append(True)
+        with gercek(yol):
+            yield
+        kilitte.pop()
+
+    asil_oku = _renk._ham_oku
+
+    def oku_izle(f):
+        assert kilitte, "guncelle kilit disinda okudu"
+        return asil_oku(f)
+
+    monkeypatch.setattr(_renk._ortak, "dosya_kilidi", izle)
+    monkeypatch.setattr(_renk, "_ham_oku", oku_izle)
+    grade, _ = _renk.guncelle(film, lambda g: g.update(teslim="davinci"))
+    assert grade["teslim"] == "davinci" and grade["default"]["strength"] == 0.5
