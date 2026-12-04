@@ -237,7 +237,7 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
 
 ## 31. Blender Koprusu Faz 1: `sinema.py blender durum|cekim` (29.11.2026)
 - **Ne yapar:** Unity koprusunun ikizi. `blender_kopru.py` + `_blender_render.py` (Blender icinde) + `_blender_kamera.py` (saf Python kamera plani). Plan `size/angle/move` alanlarindan kamera yolu, planin nesne/karakter/mekan `glb`'lerinden sahne (yoksa yer tutucu kup), kareler `04_cekim/blender/<plan>/frames/frame_00001.png` (16 bit PNG), mp4'e paketlenir (`unity_kopru._kareleri_paketle`), `04_cekim/takes/` + `take-log.csv` `katman=blender`.
-- **Renk (LOOK=0):** `view_transform=Standard`, `look=None`; renk DaVinci'de verilir. Cikti mp4 Rec.709 (bt709).
+- **Renk (LOOK=0):** `view_transform=Standard`, `look=None`; renk ayri katmanda verilir (`07_renk/grade.json`, bkz. §49). Cikti mp4 Rec.709 (bt709).
 - **Agir is kurali:** `--onay` olmadan calismaz, once tahmini sureyi soyler; calismadan once MLX modelleri bosaltilir.
 - **[olculdu, Blender 5.3.0]** Motor adlari `BLENDER_EEVEE` (NEXT yok) ve `CYCLES`; Cycles Metal GPU (Apple M5 Max 40 cekirdek) acilir; 2 karelik Cycles 32 ornek 320x180 ~165 sn surdu (Eevee 6 kare 480x270 birkac sn). Blender'in `--python-exit-code 1` olmadan betik hatasi cikis kodunu 0 birakir. Dunya rengi Blender 5'te `world.color` ile degil Background dugumuyle ayarlanir.
 - **Kapsam disi (sonraki fazlar):** plan motoru olarak `blender` (`plan_ayarla`/GUI/oto/MCP), `glb-al`/`glb-ver`, `blender-mcp`, Geometry Nodes sablonlari.

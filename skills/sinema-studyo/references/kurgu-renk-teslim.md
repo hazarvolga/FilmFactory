@@ -77,7 +77,11 @@ Kaynak ve temiz master her zaman `LOOK=0` (grain yok, renk müdahalesi yok, 10-b
 Öğe: `lut` (`07_renk/luts/` altında `.cube`), `strength` (0..1), isteğe bağlı `extra`. Çözüm sırası default < sahne < plan.
 - `extra` serbest ffmpeg metni değildir: yalnız `eq=` (contrast, brightness, saturation, gamma) ve `colorbalance=`
   (rs..bh), sayısal ve sınırlı. LUT yolu `07_renk/luts/` dışına çıkamaz. Doğrulama tek yerde: `scripts/_renk.py`.
-- Güç LUT'a gömülür (`07_renk/luts/.onbellek/<ad>_s<NNN>.cube`); kurguda her klip tek `lut3d` alır, geçişte karışmaz.
+- Güç LUT'a gömülür (`07_renk/luts/.onbellek/<ad>_s<güç>_<içerik özeti>.cube`); kurguda her klip tek `lut3d` alır, geçişte karışmaz.
+- Miras: alt katman yalnız verdiği anahtarı ezer (plan yalnız `extra` verirse LUT ve güç sahne/default'tan gelir). Bir planda
+  miras LUT'u etkisizleştirmek için `strength: 0` verilir; `lut: null` "kapat" anlamına gelmez, yok sayılır.
+- LUT adı yalnız harf (Türkçe dahil), rakam, boşluk, `_ . -` içerebilir; tırnak, virgül, köşeli parantez reddedilir (lut3d tırnaklaması).
+- `extra` sayıları üssüz, en çok 6 ondalıkla saklanır (`1e-05` değil `0.00001`).
 - CDL yok; DaVinci'ye LUT gider. `01_bible/renk_mirasi.json` yalnız rapor aracıdır.
 
 **Akış:**
@@ -89,7 +93,8 @@ Kaynak ve temiz master her zaman `LOOK=0` (grain yok, renk müdahalesi yok, 10-b
 4. Temiz master (`..._LOOK0`) üretildikten sonra iç renkli master ikinci kurgu geçişidir:
    `sinema.py kurgu <film> --surum master --renk` (ad `_RENK`; katman boşsa "Renk katmanı boş" hatası).
 5. `sinema.py renk teslim <film> ic|davinci`. `ic` (varsayılan): iç renkli master teslim edilir, QC onda yapılır.
-   `davinci`: `sinema.py renk davinci-paket <film>` -> `08_teslim/davinci/` (LUT'lar, grade.json, `renk_haritasi.csv`); temiz master + aynı LUT'lar Resolve'a aktarılır.
+   `davinci`: `sinema.py renk davinci-paket <film>` -> `08_teslim/davinci/<zaman damgası>/` (LUT'lar, grade.json, `renk_haritasi.csv`; eski paketler silinmez); temiz master + aynı LUT'lar Resolve'a aktarılır. `extra` (eq/colorbalance) LUT'a gömülmez, Resolve'da elle verilir.
+   Pilot, teslim açıkça seçilmiş ama hiç LUT yoksa ya da grade.json bozuksa temiz master'dan (GPU) önce açık hatayla durur.
 Pilot (Durak 3) aynı sırayı izler: grade yoksa baslangic, temiz master, teslime göre iç renkli master ya da DaVinci paketi.
 
 ### DaVinci Resolve yolu (seçmeli)

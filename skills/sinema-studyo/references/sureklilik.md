@@ -28,7 +28,7 @@ Görünüm bible'ı onaylandığında kilitler buraya **İngilizce ve kelimesi k
 
 Kurallar:
 - `grade_lock` grade'e alan bırakır: **nötr renk, yumuşak kontrast**. Filmin renk tonunu
-  (teal-orange, soğuk, solgun) prompt'a gömme; DaVinci'de verilir. İstisna: sahnenin ışığı
+  (teal-orange, soğuk, solgun) prompt'a gömme; renk katmanında (`07_renk/grade.json`) verilir. İstisna: sahnenin ışığı
   hikâyenin parçasıysa (gün batımı, neon gece) onu `time_of_day` ile yaz.
 - Karakter kilidi: yaş aralığı, saç, kıyafet, ayırt edici tek detay. Ünlü adı, yaşayan yönetmen adı veya gerçek kişi yok.
 - Çoklu durum (`asset_state`): karakter veya mekân sahneler arasında durum değiştiriyorsa (ör. `cabin_dry` / `storm_wet`, yaralı, farklı kostüm) tek metne yığma; ayrı durum anahtarı olarak tanımla.
