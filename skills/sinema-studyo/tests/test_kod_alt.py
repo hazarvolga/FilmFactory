@@ -361,3 +361,28 @@ def test_bake_statik_ihlalde_calismaz(tmp_path, monkeypatch, capsys):
         "ok": False, "ihlaller": [{"kural": "math_random", "satir": 1, "sutun": 1, "mesaj": "x"}]})
     monkeypatch.setattr(_kod_alt, "_bake_calistir", lambda *a, **k: pytest.fail("cagrilmamali"))
     assert kod.calistir(["bake", str(film), "--plan", "sc01_sh01", "--json"]) == 1
+
+
+def test_denetim_suresince_degisen_modul_muhurlenmez(tmp_path, monkeypatch):
+    """M3: kayit denetimin basinda okunan modul baytlarinin ozetini tasir; denetim surerken modul degisirse bayat."""
+    import shutil as sh
+
+    import _kod_alt
+    import _kod_denetim
+    film = _film(tmp_path, [{"id": "p1", "engine": "kod", "duration_s": 1.0, "kod_mod": "serbest"}])
+    modul = film / "03_previz" / "kod" / "serbest" / "p1.mjs"
+    modul.parent.mkdir(parents=True)
+    sh.copy(Path(__file__).resolve().parent.parent / "kod_runtime" / "ornekler" / "kup.mjs", modul)
+    asil = hashlib.sha256(modul.read_bytes()).hexdigest()
+    monkeypatch.delenv("FF_KOD_RUNTIME_KOK")  # gercek statik denetleyici (node) gerekir
+
+    def degistiren_dinamik(html, tmp, frames):
+        modul.write_text(modul.read_text(encoding="utf-8") + "\n// denetim sirasinda degisti\n", encoding="utf-8")
+        return {"ok": True, "ihlaller": [], "kareler": []}
+
+    shot = {"id": "p1", "duration_s": 1.0}
+    rapor = _kod_alt.serbest_denetle(film, shot, modul, True, dinamik_fn=degistiren_dinamik)
+    _kod_alt.denetim_kaydet(film, "p1", rapor, modul)
+    kayit = json.loads((modul.with_suffix(".json")).read_text(encoding="utf-8"))["denetim"]
+    assert kayit["durum"] == "gecti" and kayit["modul_sha256"] == asil, rapor
+    assert _kod_denetim.denetim_gecerli_mi(film, "p1")[0] is False
