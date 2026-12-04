@@ -125,3 +125,10 @@ test('huzme.js ve isik.js kutuphane statik denetiminden gecer (LOOK=0, zaman, ag
     assert.deepEqual(denetle(readFileSync(join(KOK, yol), 'utf8'), 'set', { kutuphane: true }).ihlaller, [], yol);
   }
 });
+
+test('sis isik onerisi: ortam dolgusu kisik, anahtar hafif sicak (yalniz isik, LOOK=0)', async () => {
+  const ctx = await sahteCtx();
+  const o = atmosfer.kur(ctx, 'sis', {}).isik_onerisi;
+  assert.ok(o.ortam_guc > 0 && o.ortam_guc < 1, 'golge tarafi fon parlakligina dolmasin');
+  assert.ok(o.sicaklik_k >= 5000 && o.sicaklik_k <= 6500);
+});

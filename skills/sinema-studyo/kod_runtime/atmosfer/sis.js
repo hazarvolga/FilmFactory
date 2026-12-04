@@ -21,7 +21,11 @@ export function kur(ctx, hamAyar) {
     sayi: Math.round(500 + 1500 * a.yogunluk), kutu: [14, 5, 12], merkez: [m[0], m[1] + 2, m[2] - 2],
     ruzgar: a.ruzgar, dusus: 0.02, hizSapma: 0.5, gurultuGenlik: 0.4, gurultuFrekans: 0.2,
   }, { boyut: 0.012, boyutSapma: 0.5, renk: new THREE.Color(1.1, 1.1, 1.1), opaklik: 0.45 });
-  const sonuc = topla(ctx, 'sis', [gok, zemin, kumeler, nem], { isik_onerisi: { isik_rengi: '#f2f2f2', carpan: 0.75 } });
+  // Isik dengesi (yalniz isik siddeti ve rengi, LOOK=0): sis rengindeki ortam haritasi oznenin golge tarafini fonla
+  // ayni parlakliga dolduruyordu (duz, acik kare). Ortam 0.5'e iner, anahtar 0.8; hafif sicak anahtar (6000 K) soguk
+  // sis fonundan ayrisir.
+  const isik_onerisi = { isik_rengi: '#ffffff', carpan: 0.8, ortam_guc: 0.5, sicaklik_k: 6000 };
+  const sonuc = topla(ctx, 'sis', [gok, zemin, kumeler, nem], { isik_onerisi });
   scene.add(sonuc.nesne);
   return sonuc;
 }

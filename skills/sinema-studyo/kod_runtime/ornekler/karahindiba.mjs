@@ -16,8 +16,8 @@ export async function init(ctx) {
   await parca.ozne.kur({ tur: 'prosedurel', ad: 'karahindiba', olcek: 1.3, konum: [-1.5, 0, -3.2] });
   await parca.ozne.kur({ tur: 'prosedurel', ad: 'karahindiba', olcek: 1.1, konum: [1.3, 0, -4.6] });
   const o = atm.isik_onerisi;
-  parca.isik.kur({ anahtar_derece: [-40, 28], anahtar_guc: o.carpan, isik_rengi: o.isik_rengi, dolgu_orani: 0.35,
-    arka_isik: true, hedef: ozne.hedef });
+  parca.isik.kur({ anahtar_derece: [-40, 28], anahtar_guc: o.carpan, isik_rengi: o.isik_rengi, sicaklik_k: o.sicaklik_k,
+    ortam_guc: o.ortam_guc, dolgu_orani: 0.35, arka_isik: true, hedef: ozne.hedef });
   don = parca.donusum.kur('parcaciga_dagilma', ozne.nesne, { baslangic_s: 0.2, bitis_s: 7.0, yon: 'yukari',
     ruzgar: [0.3, 0.1, -0.05], mesafe: 0.45, gecikme_payi: 0.5 });
   if (!ctx.kameraHost) {
