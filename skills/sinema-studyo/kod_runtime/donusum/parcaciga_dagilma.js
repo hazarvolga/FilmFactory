@@ -68,44 +68,81 @@ function eritme(ctx, hedef, kutu, a, cepheU) {
   }
 }
 
+/**
+ * Suzulme yonelimi (saf): tohum ucusta semsiye yukari doner, kendi ekseninde yavasca doner ve salinir.
+ * @returns {{karisim:number, donus:number, egim:number}} karisim 0 (ev yonelimi) .. 1 (dik), donus ve egim radyan
+ */
+export function suzulme(q, faz) {
+  const k = q <= 0 ? 0 : Math.min(1, q / 0.3);
+  return { karisim: k * k * (3 - 2 * k), donus: faz + q * (1.5 + (faz % 2)), egim: Math.sin(q * 9 + faz) * 0.28 * k };
+}
+
+function eslereKopyala(ff) {
+  for (const e of ff.esler ?? []) {
+    e.instanceMatrix.array.set(ff.mesh.instanceMatrix.array);
+    e.instanceMatrix.needsUpdate = true;
+  }
+}
+
 function ozelParcalar(ctx, hedef, a) {
   const ff = hedef.userData.ffParcalar;
   const { THREE } = ctx;
   const mesh = ff.mesh;
   const n = mesh.count;
   const ev = new Float32Array(n * 3), sira = new Float32Array(n), faz = new Float32Array(n);
-  const tabanlar = [];
+  const tabanlar = [], qEv = [], sEv = [];
   const mx = new THREE.Matrix4(), p = new THREE.Vector3();
-  const kutu = sinirKutusu(ctx, hedef);
-  const siraF = siraKur(kutu, a.yon === 'yukari' ? 'asagi' : a.yon);
   const r = ctx.prng('donusum:dagilma:ozel');
   mesh.updateMatrixWorld(true);
   for (let i = 0; i < n; i++) {
     mesh.getMatrixAt(i, mx);
     tabanlar.push(mx.clone());
+    const qi = new THREE.Quaternion(), si = new THREE.Vector3();
+    mx.decompose(p, qi, si);
+    qEv.push(qi);
+    sEv.push(si);
     p.setFromMatrixPosition(mx).applyMatrix4(mesh.matrixWorld);
     ev.set([p.x, p.y, p.z], i * 3);
-    sira[i] = Math.min(1, Math.max(0, siraF(p.x, p.y, p.z) * 0.8 + r() * 0.2));
     faz[i] = r() * 100;
+  }
+  // Sira yalniz parcalarin kendi kutusunda: tohumlar butun bitkinin (sap dahil) kutusunun tepesinde toplanip ayni anda
+  // kopmasin, kademeli kopsun.
+  const b = new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(ev, 3));
+  const siraF = siraKur({ min: b.min.toArray(), max: b.max.toArray() }, a.yon === 'yukari' ? 'asagi' : a.yon);
+  const rs = ctx.prng('donusum:dagilma:ozel:sira');
+  for (let i = 0; i < n; i++) {
+    sira[i] = Math.min(1, Math.max(0, siraF(ev[i * 3], ev[i * 3 + 1], ev[i * 3 + 2]) * 0.8 + rs() * 0.2));
   }
   const ters = new THREE.Matrix4().copy(mesh.matrixWorld).invert();
   const tablo = { ev, sira, faz };
   const tampon = new Float32Array(n * 3);
   const q = new THREE.Quaternion(), eksen = new THREE.Vector3(), yerel = new THREE.Vector3(), don = new THREE.Matrix4();
+  const dik = new THREE.Quaternion(), egim = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+  const X = new THREE.Vector3(1, 0, 0);
   return {
     tablo,
     guncelle(t) {
       const y = yol(a, tablo, ctx.gurultu, t, tampon);
       for (let i = 0; i < n; i++) {
         yerel.set(y.konum[i * 3], y.konum[i * 3 + 1], y.konum[i * 3 + 2]).applyMatrix4(ters);
-        eksen.set(Math.sin(faz[i]), Math.cos(faz[i] * 1.3), Math.sin(faz[i] * 0.7)).normalize();
-        q.setFromAxisAngle(eksen, y.ilerleme[i] * (2 + (faz[i] % 3)));
-        don.makeRotationFromQuaternion(q);
-        mx.copy(tabanlar[i]).premultiply(don);
-        mx.setPosition(yerel);
+        if (ff.suzulme) {
+          const s = suzulme(y.ilerleme[i], faz[i]);
+          dik.setFromAxisAngle(Y, s.donus);
+          egim.setFromAxisAngle(X, s.egim);
+          dik.multiply(egim);
+          q.copy(qEv[i]).slerp(dik, s.karisim);
+          mx.compose(yerel, q, sEv[i]);
+        } else {
+          eksen.set(Math.sin(faz[i]), Math.cos(faz[i] * 1.3), Math.sin(faz[i] * 0.7)).normalize();
+          q.setFromAxisAngle(eksen, y.ilerleme[i] * (2 + (faz[i] % 3)));
+          don.makeRotationFromQuaternion(q);
+          mx.copy(tabanlar[i]).premultiply(don);
+          mx.setPosition(yerel);
+        }
         mesh.setMatrixAt(i, mx);
       }
       mesh.instanceMatrix.needsUpdate = true;
+      eslereKopyala(ff);
     },
   };
 }

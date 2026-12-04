@@ -99,3 +99,19 @@ test('donusum kutuphanesi LOOK=0 ve zamanlayici temiz', () => {
     assert.deepEqual(r.ihlaller, [], `${f}: ${JSON.stringify(r.ihlaller)}`);
   }
 });
+
+test('nokta bulutu: boyut dagilimi carpik, kenar parlakligi siluette yuksek, kopma devirli ve sinirli', () => {
+  const b = Array.from({ length: 1000 }, (_, i) => nokta.boyutCarpani(i / 1000));
+  const orta = [...b].sort((x, y) => x - y)[500];
+  assert.ok(orta < 0.75, `medyan ${orta}`);
+  assert.ok(Math.max(...b) > 2.4);
+  assert.ok(Math.min(...b) >= 0.6);
+  assert.ok(nokta.kenarParlakligi(0) > 2 && nokta.kenarParlakligi(1) < 0.56);
+  assert.ok(nokta.kenarParlakligi(-0.2) === nokta.kenarParlakligi(0.2));
+  for (const t of [0, 0.3, 1.7, 5]) {
+    const k = nokta.kopma(0.42, t);
+    assert.ok(k.h >= 0 && k.h < 1 && k.g >= 0 && k.g <= 1);
+    assert.deepEqual(nokta.kopma(0.42, t), k);
+  }
+  assert.ok(Math.abs(nokta.kopma(0.1, 0).h - nokta.kopma(0.1, 1 / 0.16).h) < 1e-9);
+});

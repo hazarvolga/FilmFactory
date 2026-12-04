@@ -1,8 +1,15 @@
-// Manga / cizgi roman: basamakli (toon) isik ve murekkep konturu. Isik basamaklari golge/yari ton/isik bolgeleridir;
-// malzemenin kendi rengi korunur, sahneye ton basilmaz. Kontur ctx.post.kontur ile post zincirine eklenir.
+// Manga / cizgi roman: basamakli (toon) isik, golge bolgesinde ekran tonu (screentone) noktalari, derinlige gore
+// incelen siluet murekkebi (ters kabuk: dunya biriminde sabit kalinlik, uzakta ince yakinda kalin) ve fonda odak hiz
+// cizgileri. Hepsi malzeme ve geometridir; malzemenin kendi rengi korunur, sahneye ton basilmaz. Ic cizgiler
+// ctx.post.kontur ile post zincirine eklenir.
+import { arkaPlanIsaretle } from '../../host/bindirme.js';
+
 export const KURALLAR = Object.freeze({ isik_basamaklari: 3, kontur: Object.freeze({ acik: true, kalinlik_px: 1.5 }) });
-const GOLGE = 0.16;
+const GOLGE = 0.36;
 const KAGIT = 0.93;
+export const KABUK_M = 0.012; // siluet murekkebi kalinligi (dunya m)
+const TON_ARALIK_PX = 7; // ekran tonu nokta araligi (ic cozunurluk pikseli)
+const HIZ_CIZGISI = 150;
 
 /**
  * Basamak dokusunun texel degerleri (saf). Toon dokusu N.L*0.5+0.5 ile orneklenir: ilk yari (N.L<0) golge,
@@ -15,6 +22,12 @@ export function basamakDegerleri(n) {
   const golge = Array(b - 1).fill(GOLGE);
   const isik = Array.from({ length: b - 1 }, (_, i) => GOLGE + ((1 - GOLGE) * (i + 1)) / (b - 1));
   return [...golge, ...isik];
+}
+
+/** Saf ekran tonu nokta yaricapi (hucre birimi, 0..0.5): N.L dustukce noktalar buyur; isikta nokta yok. */
+export function tonYaricapi(ndl) {
+  const k = Math.min(1, Math.max(0, (0.45 - ndl) / 0.75));
+  return 0.48 * Math.sqrt(k);
 }
 
 /** NearestFilter tek satirlik basamak dokusu. */
@@ -34,31 +47,118 @@ const RENKLER = ['color', 'emissive'];
 const AYNEN = ['colorNode', 'emissiveNode', 'maskNode', 'positionNode', 'map', 'side', 'transparent', 'opacity', 'alphaTest',
   'depthWrite'];
 
+/** Ekran tonu carpani dugumu: anahtar isik yonu L (dunya) ile golgede 45 derece donuk nokta deseni. */
+function tonDugumu(TSL, L) {
+  const { normalWorld, dot, vec3, vec2, screenCoordinate, fract, length, fwidth, smoothstep, float, max, sqrt, clamp } = TSL;
+  const ndl = dot(normalWorld, vec3(...L));
+  const k = clamp(float(0.45).sub(ndl).div(0.75), 0, 1);
+  const r = sqrt(k).mul(0.48);
+  const p = screenCoordinate.xy.div(TON_ARALIK_PX);
+  const q = vec2(p.x.add(p.y), p.y.sub(p.x)).mul(0.7071);
+  const d = length(fract(q).sub(0.5));
+  const aa = max(fwidth(d), 1e-3);
+  const nokta = float(1).sub(smoothstep(r.sub(aa), r.add(aa), d));
+  return float(1).sub(nokta.mul(0.78));
+}
+
 /** Standart malzemeyi ayni gorunur ozelliklerle toon malzemeye cevirir (yeni malzeme; dugumler paylasilir). */
-export function toonMalzeme(THREE, kaynak, doku) {
+export function toonMalzeme(THREE, kaynak, doku, ton = null, TSL = null) {
   const m = new THREE.MeshToonNodeMaterial({ gradientMap: doku });
   for (const a of RENKLER) if (kaynak[a]?.isColor) m[a] = kaynak[a].clone();
   for (const a of AYNEN) if (kaynak[a] !== undefined && kaynak[a] !== null) m[a] = kaynak[a];
+  if (ton && TSL) m.colorNode = (kaynak.colorNode ?? TSL.color(m.color)).mul(ton);
   m.name = `${kaynak.name || 'malzeme'}-toon`;
   return m;
 }
 
+function anahtarYonu(scene) {
+  let enGuclu = null;
+  scene.traverse((o) => { if (o.isDirectionalLight && (!enGuclu || o.intensity > enGuclu.intensity)) enGuclu = o; });
+  if (!enGuclu) return [0.5, 0.75, 0.43];
+  const d = enGuclu.position.clone().sub(enGuclu.target.position).normalize();
+  return [d.x, d.y, d.z];
+}
+
+function kabukGerekli(o) {
+  return o.isMesh && !o.userData.ffMangaKabuk && o.geometry?.attributes?.normal && o.geometry.type !== 'PlaneGeometry'
+    && o.material?.isMeshToonNodeMaterial && !o.material.transparent;
+}
+
+/** Ters kabuk: arka yuzleri normal boyunca KABUK_M disari itilmis siyah kopya. Ornekli mesh matrisleri paylasilir. */
+function kabukEkle(ctx, o, mat) {
+  const { THREE } = ctx;
+  const kabuk = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, mat, o.count) : new THREE.Mesh(o.geometry, mat);
+  if (o.isInstancedMesh) kabuk.instanceMatrix = o.instanceMatrix;
+  kabuk.userData.ffMangaKabuk = true;
+  kabuk.frustumCulled = false;
+  kabuk.name = `${o.name || 'mesh'}-kabuk`;
+  o.add(kabuk);
+  return kabuk;
+}
+
+function kabukMalzemesi(ctx, olcek) {
+  const { THREE, TSL } = ctx;
+  const mat = new THREE.MeshBasicNodeMaterial({ color: 0x000000, side: THREE.BackSide });
+  mat.positionNode = TSL.positionLocal.add(TSL.normalLocal.mul(KABUK_M / Math.max(1e-4, olcek)));
+  mat.fog = false;
+  return mat;
+}
+
+/** Fon: ekran uzayinda odak hiz cizgileri (merkez bos), kagit renginde kure; bindirmede arka plan. */
+function hizCizgisiKur(ctx, kagit) {
+  const { THREE, TSL } = ctx;
+  const { screenUV, vec2, atan, length, fract, floor, hash, smoothstep, abs, float, mix, color, step, fwidth, max } = TSL;
+  const p = screenUV.sub(0.5).mul(vec2(ctx.width / ctx.height, 1));
+  const a = atan(p.y, p.x).div(Math.PI * 2).add(0.5).mul(HIZ_CIZGISI);
+  const sira = floor(a);
+  const h1 = hash(sira.add(7)), h2 = hash(sira.add(91));
+  const genislik = h1.mul(0.3).add(0.06);
+  const f = abs(fract(a).sub(0.5));
+  const cizgi = float(1).sub(smoothstep(genislik.mul(0.5), genislik.mul(0.5).add(max(fwidth(a), 1e-3)), f));
+  const r0 = h2.mul(0.22).add(0.3);
+  const gorunur = step(0.42, h1).mul(smoothstep(r0, r0.add(0.18), length(p)));
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
+  mat.colorNode = mix(color(kagit), color(new THREE.Color(0.04, 0.04, 0.04)), cizgi.mul(gorunur).mul(0.85));
+  mat.fog = false;
+  const kure = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), mat);
+  kure.renderOrder = -10;
+  kure.frustumCulled = false;
+  kure.name = 'ff-manga-hiz-cizgisi';
+  return arkaPlanIsaretle(kure);
+}
+
 /**
- * Sahnedeki standart malzemeleri toon'a cevirir, konturu acar.
- * @param {object} ctx @param {object} [sahne] {ozne, atmosfer, donusum}
+ * Sahnedeki standart malzemeleri toon'a cevirir (golgede ekran tonu), siluet kabuklarini ekler, fona hiz cizgisi
+ * koyar ve ic konturu acar.
+ * @param {object} ctx @param {object} [sahne] {ozne, atmosfer, donusum, ekran_tonu?:boolean, hiz_cizgisi?:boolean,
+ *   kabuk?:boolean}
  */
 export function uygula(ctx, sahne = {}) {
-  const { THREE, scene } = ctx;
+  const { THREE, TSL, scene } = ctx;
   const doku = basamakDokusu(THREE, KURALLAR.isik_basamaklari);
   if (!scene.background) scene.background = new THREE.Color(KAGIT, KAGIT, KAGIT * 0.99);
+  const ton = sahne.ekran_tonu === false ? null : tonDugumu(TSL, anahtarYonu(scene));
   const cevrilen = new Map();
   scene.traverse((o) => {
     if (!o.isMesh || !o.material?.isMeshStandardNodeMaterial) return;
-    if (!cevrilen.has(o.material)) cevrilen.set(o.material, toonMalzeme(THREE, o.material, doku));
+    if (!cevrilen.has(o.material)) cevrilen.set(o.material, toonMalzeme(THREE, o.material, doku, ton, TSL));
     o.material = cevrilen.get(o.material);
   });
+  const kabuklar = [];
+  if (sahne.kabuk !== false) {
+    const adaylar = [];
+    scene.traverse((o) => { if (kabukGerekli(o)) adaylar.push(o); });
+    for (const o of adaylar) {
+      o.updateMatrixWorld(true);
+      kabuklar.push(kabukEkle(ctx, o, kabukMalzemesi(ctx, o.matrixWorld.getMaxScaleOnAxis())));
+    }
+  }
+  if (sahne.hiz_cizgisi !== false) {
+    const kagit = scene.background?.isColor ? scene.background.clone() : new THREE.Color(KAGIT, KAGIT, KAGIT);
+    scene.add(hizCizgisiKur(ctx, kagit));
+  }
   // Kagit fonda parlama halesi cizgiyi yumusatir: manga karesinde bloom kapali.
   ctx.post.bloom(null);
   if (KURALLAR.kontur.acik) ctx.post.kontur({ kalinlik_px: KURALLAR.kontur.kalinlik_px, esik: 0.5 });
-  return { ad: 'manga', cevrilen: cevrilen.size, sahne: Boolean(sahne.ozne), guncelle() {} };
+  return { ad: 'manga', cevrilen: cevrilen.size, kabuk: kabuklar.length, sahne: Boolean(sahne.ozne), guncelle() {} };
 }

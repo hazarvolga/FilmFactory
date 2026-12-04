@@ -38,7 +38,7 @@ for (const ad of Object.keys(OZNE_KAMERA)) {
   });
 }
 
-for (const ad of ['karahindiba', 'kar_vadisi', 'patlayan_kupler']) {
+for (const ad of ['karahindiba', 'kar_vadisi', 'patlayan_kupler', 'kar_firtinasi']) {
   test(`ornek ${ad}.mjs dumani`, { skip: atla }, () => {
     modulDumani(join(KOK, 'ornekler', `${ad}.mjs`), { frames: 48 });
   });

@@ -13,6 +13,12 @@ export function dagilim(yon, p) {
   return 1 - egri.girisCikis((p - 0.55) / 0.45);
 }
 
+/** Saf cekirdek parlakligi: parcalar dagildikca merkezdeki isik guclenir (0.35 .. 1). */
+export function cekirdekParlakligi(miktar) {
+  const m = Math.min(1, Math.max(0, miktar));
+  return 0.35 + 0.65 * Math.sqrt(m);
+}
+
 /** Saf durum. */
 export function durum(ayar, t) {
   const a = ayarCoz(ayar, VARSAYILAN);
@@ -112,7 +118,22 @@ export function kur(ctx, hedef, hamAyar) {
   const ozel = hedef.userData?.ffParcalar?.mesh;
   if (ozel) {
     const sur = orneklileriSur(ctx, ozel, a, merkez);
-    return { nesne: null, tablo: sur.tablo, durum: (t) => durum(a, t), guncelle(t) { sur.yaz(durum(a, t).a); } };
+    const esler = hedef.userData.ffParcalar.esler ?? [];
+    const cekirdek = hedef.userData.ffCekirdek ?? null;
+    return {
+      nesne: null,
+      tablo: sur.tablo,
+      durum: (t) => durum(a, t),
+      guncelle(t) {
+        const d = durum(a, t);
+        sur.yaz(d.a);
+        for (const e of esler) {
+          e.instanceMatrix.array.set(ozel.instanceMatrix.array);
+          e.instanceMatrix.needsUpdate = true;
+        }
+        if (cekirdek) cekirdek.parlaklik(cekirdekParlakligi(d.a));
+      },
+    };
   }
   const { mesh, sur } = yuzeyParcalari(ctx, hedef, a, merkez, kutu);
   const asil = meshler(hedef);
