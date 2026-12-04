@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -82,6 +83,8 @@ class OnizlemeTokenleri:
         self._saat = saat
         self._maks = maks
         self._kayitlar: dict[str, _Kayit] = {}
+        # def uclar is parcacigi havuzunda calisir: oku-degistir-yaz adimlari kilit altinda (belirtec kaybolmaz).
+        self._kilit = threading.Lock()
 
     def _buda(self) -> None:
         simdi = self._saat()
@@ -90,14 +93,16 @@ class OnizlemeTokenleri:
         self._kayitlar = dict(list(canli.items())[fazla:])
 
     def ver(self, kokler: dict[str, Path]) -> str:
-        self._buda()
         token = secrets.token_urlsafe(16)
         donuk = MappingProxyType({str(k).strip("/"): Path(v) for k, v in kokler.items()})
-        self._kayitlar = {**self._kayitlar, token: _Kayit(donuk, self._saat() + self._ttl)}
+        with self._kilit:
+            self._buda()
+            self._kayitlar = {**self._kayitlar, token: _Kayit(donuk, self._saat() + self._ttl)}
         return token
 
     def iptal(self, token: str) -> None:
-        self._kayitlar = {k: v for k, v in self._kayitlar.items() if k != token}
+        with self._kilit:
+            self._kayitlar = {k: v for k, v in self._kayitlar.items() if k != token}
 
     def coz(self, token: str, yol: str) -> Path | None:
         """Yalnız kayıtlı köklerin altı; süresi geçmiş, bilinmeyen ya da dışarı çıkan yolda None."""

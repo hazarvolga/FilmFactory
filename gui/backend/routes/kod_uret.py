@@ -319,6 +319,9 @@ def get_kod_onizleme_belge(
     except ValueError as exc:
         kod_onizleme.TOKENLER.iptal(token)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - beklenmeyen her hatada belirtec acik kalmasin
+        kod_onizleme.TOKENLER.iptal(token)
+        raise HTTPException(status_code=500, detail=f"Önizleme belgesi kurulamadı: {type(exc).__name__}") from exc
     w, h = kod_onizleme.onizleme_boyutu(sl)
     return {
         "srcdoc": srcdoc, "token": token, "ttl_sn": kod_onizleme.ONIZLEME_TTL_SN, "asset_kok": asset_kok,

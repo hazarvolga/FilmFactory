@@ -190,3 +190,44 @@ def test_token_ttl_ve_ust_sinir(tmp_path):
     saat[0] += kod_onizleme.ONIZLEME_TTL_SN + 1
     assert t.coz(c, "ff/a.js") is None
     t.iptal(b)
+
+
+# --- M7: dayaniklilik --------------------------------------------------------------
+
+def test_belge_beklenmeyen_hatada_token_iptal_ve_500(monkeypatch):
+    def patlat(*a, **k):
+        raise KeyError("birlesik_tarif")
+
+    monkeypatch.setattr(kod_onizleme, "onizleme_belgesi", patlat)
+    once = set(kod_onizleme.TOKENLER._kayitlar)
+    r = TestClient(app, raise_server_exceptions=False).get(
+        f"/api/projects/{SLUG}/shots/sc01_sh01/kod-onizleme-belge", params={"kok": KOK})
+    assert r.status_code == 500
+    assert "KeyError" in r.json()["detail"]
+    assert set(kod_onizleme.TOKENLER._kayitlar) == once, "belirtec iptal edilmeli"
+
+
+def test_token_deposu_eszamanli_ver_kayip_yok(tmp_path):
+    import threading
+    import time
+
+    def yavas_saat():
+        time.sleep(0.002)  # oku-degistir-yaz arasini genisletir
+        return time.monotonic()
+
+    depo = kod_onizleme.OnizlemeTokenleri(saat=yavas_saat, maks=1000)
+    tokenler: list[str] = []
+    kilit = threading.Lock()
+
+    def al():
+        t = depo.ver({"a": tmp_path})
+        with kilit:
+            tokenler.append(t)
+
+    is_parcaciklari = [threading.Thread(target=al) for _ in range(16)]
+    for i in is_parcaciklari:
+        i.start()
+    for i in is_parcaciklari:
+        i.join(timeout=30)
+    assert len(tokenler) == 16
+    assert set(depo._kayitlar) == set(tokenler), "eszamanli ver belirtec kaybetmemeli"
