@@ -87,7 +87,15 @@ COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/{full_path}
 RENK_SPA = (
     "Renk katmanı (Faz A). Çağıranı codex-gui-spa Renk ekranı (components/color-grade.tsx, color-scopes.tsx, color-delivery.tsx); eski gui/frontend'e bağlanmadı.")
 
+BLENDER_PAKET_SPA = (
+    "Blender paketi (Faz B). Çağıranı codex-gui-spa (B8): Storyboard ShotBlenderTools (QA, atmosfer, hava) ve kadro "
+    "kartı TurntableAction (components/blender-paket.tsx); eski gui/frontend'e bağlanmadı.")
+
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "POST /api/projects/{slug}/shots/{shot_id}/blender-qa": BLENDER_PAKET_SPA,
+    "POST /api/projects/{slug}/shots/{shot_id}/blender-atmosfer": BLENDER_PAKET_SPA,
+    "POST /api/projects/{slug}/shots/{shot_id}/blender-hava": BLENDER_PAKET_SPA,
+    "POST /api/projects/{slug}/cast/{group}/{ad}/blender-turntable": BLENDER_PAKET_SPA,
     "GET /api/projects/{slug}/renk": RENK_SPA,
     "PUT /api/projects/{slug}/renk": RENK_SPA,
     "POST /api/projects/{slug}/renk/baslangic": RENK_SPA,
