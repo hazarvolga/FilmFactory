@@ -112,8 +112,9 @@ def apply_to_storyboard(slug: str, storyboard: dict[str, Any], approvals: dict[s
     return {**storyboard, "shots": shots, "approvals": approvals}
 
 
-async def set_keyframe_gate(slug: str, shot_id: str, gates: dict[str, bool]) -> None:
-    """Saves the ticks; on a gated film three ticks record the approval, anything less revokes it."""
+async def set_keyframe_gate(slug: str, shot_id: str, gates: dict[str, bool], note: str | None = None) -> None:
+    """Saves the ticks; on a gated film three ticks record the approval, anything less revokes it.
+    The record carries only the director's own optional note (never a fixed text); kaynak stays 'yonetmen'."""
     update_shot_gate(slug, shot_id, gates=gates)
     approvals = await read_approvals(slug)
     if not approvals.get("zorunlu"):
@@ -121,8 +122,12 @@ async def set_keyframe_gate(slug: str, shot_id: str, gates: dict[str, bool]) -> 
     ticks = _draft_ticks(slug).get(shot_id, {})
     recorded = approvals.get("keyframe", {}).get(shot_id) in ("ok", "bayat")
     if all(ticks.get(k) for k in GATE_KEYS):
-        code, out, err = await _onay(["ver", film_arg(slug), "--kapi", "keyframe", "--shot", shot_id,
-                                      "--bakis", "ok", "--anatomi", "ok", "--fizik", "ok", "--not", "GUI goz denetimi"])
+        args = ["ver", film_arg(slug), "--kapi", "keyframe", "--shot", shot_id,
+                "--bakis", "ok", "--anatomi", "ok", "--fizik", "ok"]
+        soz = (note or "").strip()
+        if soz:
+            args.append(f"--not={soz}")  # "=": "-" ile baslayan soz secenek sanilmaz
+        code, out, err = await _onay(args)
         if code != 0:
             raise HTTPException(status_code=409, detail=skill_error(out, err))
     elif recorded:

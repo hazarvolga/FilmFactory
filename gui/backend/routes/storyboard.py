@@ -48,6 +48,7 @@ def _validate_shot_id(shot_id: str) -> str:
 class GatePatchRequest(BaseModel):
     gates: dict[str, bool] | None = None
     keyframe: str | None = None
+    note: str | None = None   # yonetmenin istege bagli goz denetimi notu; bossa kayda not yazilmaz
 
 
 class ShotMetaPatchRequest(BaseModel):
@@ -173,7 +174,7 @@ async def patch_shot_gate(slug: str, shot_id: str, body: GatePatchRequest) -> di
     if body.keyframe is not None:
         res = update_shot_gate(slug, shot_id, keyframe_rel_path=body.keyframe)
     if body.gates is not None:
-        await set_keyframe_gate(slug, shot_id, body.gates)
+        await set_keyframe_gate(slug, shot_id, body.gates, note=body.note)
     # Siralama durumu (can_undo_order) da donsun: GET /storyboard ile ayni sekil.
     return {**res, "storyboard": await _storyboard(slug)}
 
