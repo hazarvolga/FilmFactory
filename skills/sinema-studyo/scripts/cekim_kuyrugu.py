@@ -422,7 +422,8 @@ def prompt_kur(shot, cont, film=None):
         return p
     zengin = _prompt_zengin.taze_kayit(film, shot, cont)
     if zengin:
-        return _h3_sarmala(str(zengin["metin"]).strip(), shot, cont)
+        govde = str(zengin["metin"]).strip()
+        return govde if _prompt_zengin.h3_sarmali_mi(govde) else _h3_sarmala(govde, shot, cont)
     eksik = []
     karakter = []
     for c in shot.get("characters") or []:

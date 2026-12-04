@@ -49,7 +49,9 @@ def _zenginlestir_tek(film: Path, shot: dict[str, Any], a, gonder) -> dict[str, 
     try:
         kayit = pz.uret(film, sid, gonder=gonder, model="kayitli-yanit" if a.kayitli_yanit else None)
         if a.yaz:
-            pz.kaydet(film, sid, kayit, yeniden=a.yeniden, var_olani_koru=True)
+            pz.kaydet(film, sid, kayit, yeniden=a.yeniden, var_olani_koru=True, elle_koru=bool(a.bayat))
+    except pz.ElleKorunduHatasi as e:
+        return {"plan": sid, "durum": "var", "yazildi": False, "tazelik": "taze", "uyarilar": [e.mesaj]}
     except pz.ZenginPromptHatasi as e:
         sonuc = {"plan": sid, "durum": "hata", "yazildi": False, "hata": e.mesaj, "kod": e.kod}
         son = getattr(e, "son_deneme", None)

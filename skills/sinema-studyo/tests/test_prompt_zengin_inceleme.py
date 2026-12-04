@@ -3,6 +3,7 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -78,3 +79,53 @@ def test_i9_yasakli_terim_listesi_imzaya_girer(tmp_path):
     yol.parent.mkdir(parents=True, exist_ok=True)
     yol.write_text(json.dumps({"yasakli_terimler": ["neon"]}), encoding="utf-8")
     assert pz.girdi_imzasi(pz.girdi_kur(film, plan)) != once
+
+
+# ---------------------------------------------------------------- I2 elle kayit model cagrisi surerken ezilmez
+
+def test_i2_toplu_bayat_yolu_cagri_sirasinda_yazilan_elle_kaydi_ezmez(tmp_path, monkeypatch, capsys):
+    import prompt
+    film = _film(tmp_path)
+
+    def yonetmen_araya_girer(govde, gonder=None):
+        pz.elle_kaydet(film, "sc01_sh01", "Close-up of the slit.\n\nSubject & Action: Yonetmenin elle metni.")
+        return _yanit()
+
+    monkeypatch.setattr(pz, "llm_cagir", yonetmen_araya_girer)
+    rc = prompt.main(["zenginlestir", str(film), "--hepsi", "--bayat", "--yaz", "--yeniden", "--json"])
+    p = json.loads(capsys.readouterr().out)["planlar"][0]
+    kayit = _plan(film)["prompt_zengin"]
+    assert rc == 0 and kayit["kaynak"] == "elle" and "Yonetmenin elle metni." in kayit["metin"]
+    assert p["durum"] == "var" and p["yazildi"] is False and any("elle" in u for u in p["uyarilar"])
+
+
+def test_i2_kaydet_elle_koru_kilit_altinda_denetler(tmp_path):
+    film = _film(tmp_path)
+    pz.elle_kaydet(film, "sc01_sh01", "Close-up.\n\nSubject & Action: Elle.")
+    model = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit())
+    with pytest.raises(pz.ElleKorunduHatasi):
+        pz.kaydet(film, "sc01_sh01", model, yeniden=True, var_olani_koru=True, elle_koru=True)
+    assert _plan(film)["prompt_zengin"]["kaynak"] == "elle"
+    pz.kaydet(film, "sc01_sh01", model, yeniden=True, var_olani_koru=True)          # tek plan "otomatige don" ezer
+    assert _plan(film)["prompt_zengin"]["kaynak"] == "model"
+
+
+# ---------------------------------------------------------------- I3 sarmalanmis elle metin
+
+@pytest.mark.parametrize("isaret", ["integrated_multimodal_description: [Shot 1] x", "overall_soundscape: rain",
+                                    "non_diegetic_music: N/A", "<Picture 1> (from [Shot 1]) is fully referenced."])
+def test_i3_elle_metin_h3_alanlari_tasirsa_reddedilir(tmp_path, isaret):
+    film = _film(tmp_path)
+    with pytest.raises(pz.ZenginPromptHatasi) as e:
+        pz.elle_kaydet(film, "sc01_sh01", f"Close-up of the slit.\n{isaret}")
+    assert e.value.kod == 422 and "H3" in e.value.mesaj and "prompt_zengin" not in _plan(film)
+
+
+def test_i3_prompt_kur_zaten_sarmalanmis_zengin_metni_ikinci_kez_sarmaz(tmp_path):
+    import cekim_kuyrugu
+    film = _film(tmp_path)
+    kayit = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit())
+    sarmali = cekim_kuyrugu._h3_sarmala(kayit["metin"], _plan(film), json.loads((film / "continuity.json").read_text()))
+    pz.kaydet(film, "sc01_sh01", {**kayit, "metin": sarmali})
+    p = cekim_kuyrugu.prompt_kur(_plan(film), json.loads((film / "continuity.json").read_text()), film=film)
+    assert p.count("integrated_multimodal_description:") == 1 and p.count("overall_soundscape:") == 1

@@ -341,6 +341,19 @@ class OzDenetimHatasi(ZenginPromptHatasi):
         self.son_deneme = dict(son_deneme or {})
 
 
+class ElleKorunduHatasi(ZenginPromptHatasi):
+    """Model cagrisi surerken yonetmen plani elle kaydetti: toplu/pilot yolu elle kaydi ezmez (409)."""
+
+
+H3_ALAN_ISARETLERI = ("integrated_multimodal_description:", "overall_soundscape:", "non_diegetic_music:", "<Picture 1>",
+                      "<Picture 2>")
+
+
+def h3_sarmali_mi(metin: str) -> bool:
+    """Metin zaten H3 alanlarini (resim basligi, ses alanlari) tasiyor mu; tasiyorsa ikinci kez sarmalanmaz."""
+    return any(i in str(metin or "") for i in H3_ALAN_ISARETLERI)
+
+
 def kisalt(metin: str, sinir: int) -> str:
     metin = " ".join(str(metin or "").split())
     return metin if len(metin) <= sinir else metin[: sinir - 1].rstrip() + "…"
@@ -555,14 +568,21 @@ def uret(film: Path, shot_id: str, gonder=None, model: str | None = None) -> dic
             "oz_denetim": {"tur": 2 if ilk_hatalar else 1, "ilk_tur_hatalari": [h["kural"] for h in ilk_hatalar]}}
 
 
-def kaydet(film: Path, shot_id: str, kayit: dict[str, Any], yeniden: bool = True, var_olani_koru: bool = False) -> dict[str, Any]:
-    """`prompt_zengin` alanini kilit altinda yazar; once zaman damgali v1 yedegi alinir. prompt_override'a dokunmaz."""
+def kaydet(film: Path, shot_id: str, kayit: dict[str, Any], yeniden: bool = True, var_olani_koru: bool = False,
+           elle_koru: bool = False) -> dict[str, Any]:
+    """`prompt_zengin` alanini kilit altinda yazar; once zaman damgali v1 yedegi alinir. prompt_override'a dokunmaz.
+
+    elle_koru: (pilot ve toplu --bayat yolu) kilit altinda guncel kayit `kaynak: elle` ise yazmaz (ElleKorunduHatasi);
+    hedefler model cagrisindan dakikalar once secildigi icin yonetmenin araya giren elle kaydi boylece korunur."""
     yol = _shotlist_yolu(film)
     with _ortak.dosya_kilidi(yol):
         veri = _ortak.json_oku(yol, {"shots": []}) or {"shots": []}
         hedef = next((s for s in veri.get("shots") or [] if s.get("id") == shot_id), None)
         if hedef is None:
             raise ZenginPromptHatasi(2, f"shotlist'te plan yok: {shot_id}")
+        mevcut = hedef.get("prompt_zengin") if isinstance(hedef.get("prompt_zengin"), dict) else {}
+        if elle_koru and mevcut.get("kaynak") == "elle":
+            raise ElleKorunduHatasi(409, f"{shot_id}: model çağrısı sürerken plan elle kaydedildi; elle kayıt ezilmedi.")
         if var_olani_koru and hedef.get("prompt_zengin") and not yeniden:
             raise ZenginPromptHatasi(409, f"{shot_id}: zengin prompt zaten var; ezmek için --yeniden.")
         _senaryo.yedekle_v1(yol)
@@ -594,6 +614,10 @@ def elle_kaydet(film: Path, shot_id: str, metin: str) -> dict[str, Any]:
     metin = "\n\n".join(_tire(p) for p in paragraflar if p.strip())
     if not metin.strip():
         raise ZenginPromptHatasi(422, "Prompt metni boş olamaz.")
+    if h3_sarmali_mi(metin):
+        raise ZenginPromptHatasi(422, "Elle metin H3 alanlarını taşıyor (integrated_multimodal_description, "
+                                      "overall_soundscape, non_diegetic_music ya da <Picture N> başlığı). Yalnız gövdeyi "
+                                      "yazın; H3 sarmalayıcısını çekim kendisi ekler.")
     if len(metin) > MAKS_KARAKTER:
         raise ZenginPromptHatasi(422, f"Prompt en fazla {MAKS_KARAKTER} karakter olabilir ({len(metin)}).")
     film = Path(film)
