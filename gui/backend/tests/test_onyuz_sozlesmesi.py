@@ -99,7 +99,15 @@ KOD_URET_SPA = (
     "Code ile Üret (serbest motion Faz 5). Çağıranı codex-gui-spa Faz 6 (components/kod-uret.tsx, kod-onizleme.tsx, "
     "lib/kod-policy.ts); eski gui/frontend'e bağlanmadı.")
 
+PROMPT_ZENGIN_SPA = (
+    "H3 prompt zenginleştirme (sinema.py prompt). Çağıranı codex-gui-spa (plan panelinde zengin prompt kartı); "
+    "eski gui/frontend'e bağlanmadı. Pilot aynı adımı kendiliğinden yürütür.")
+
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "GET /api/projects/{slug}/shots/{shot_id}/prompt-zengin": PROMPT_ZENGIN_SPA,
+    "POST /api/projects/{slug}/shots/{shot_id}/prompt-zengin": PROMPT_ZENGIN_SPA,
+    "PUT /api/projects/{slug}/shots/{shot_id}/prompt-zengin": PROMPT_ZENGIN_SPA,
+    "POST /api/projects/{slug}/prompt-zengin/hepsi": PROMPT_ZENGIN_SPA,
     "GET /api/kod/katalog": KOD_URET_SPA,
     "GET /api/projects/{slug}/kod/yonlendir": KOD_URET_SPA,
     "PUT /api/projects/{slug}/shots/{shot_id}/kod-tarif": KOD_URET_SPA,
