@@ -32,7 +32,27 @@ Kural metni CAPP referanslarından çalışma anında okunur (`capp-ai-productio
 7. `Image Quality:` her zaman temiz kaynak cümlesiyle biter (LOOK=0)
 8. `Avoid / Negative constraints:` film kaçınılacakları + varsayılanlar
 
-Keyframe istemi (`mlx_medya.still_prompt`) yalnız durağan bölümleri kullanır: kilit, kadraj, özne, ortam, ışık, kalite.
+Keyframe istemleri yalnız durağan bölümleri kullanır: kadraj, özne, ortam, ışık, kalite. Kamera hareketi ve Avoid girmez.
+- `mlx_medya.still_prompt` kilit satırını da başa ekler.
+- Pilotun `gorsel kare` açılış karesi kilit satırını almaz; kimlik referans görsellerinden gelir. `gorsel_kurallar`, ölçek ve stil ekleri ile göz kapısı aynen kalır.
+- Kayıt yoksa ya da bayatsa, bitiş karesinde, eskiz ve grafik modda istem bugünkü gibi kurulur.
+
+## Sağlayıcı: yerel MLX-Serve ya da OpenAI uyumlu uç (BYOK)
+
+Varsayılan yerel MLX-Serve'dür. Ayar yalnız ortam değişkenlerinden okunur; dosyaya ya da ayara yazılmaz:
+
+| Değişken | Anlam |
+|---|---|
+| `FF_PROMPT_BASE_URL` | `http(s)://…/v1`; sonuna `/chat/completions` eklenir |
+| `FF_PROMPT_API_KEY` | Bearer anahtarı |
+| `FF_PROMPT_MODEL` | uçtaki model adı (kayıtta `model` olarak görünür) |
+| `FF_PROMPT_TIMEOUT_S` | istek zaman aşımı, varsayılan 600 sn |
+
+- Üçü birlikte verilirse uç kullanılır. Biri eksikse yerel MLX-Serve kullanılır ve hangi değişkenin eksik olduğu uyarısı yazılır; değerler yazılmaz.
+- Anahtar hiçbir günlüğe, hata mesajına, JSON çıktısına ya da plan kaydına düşmez. Hata metinlerinde `***` ile maskelenir.
+- 301/302/303/307/308 yönlendirmeleri POST ve gövde korunarak izlenir (en fazla 5). Bu, uzun isteklerde 303 dönen sunucular içindir. Anahtar yalnız aynı şema ve host'a giden yönlendirmede taşınır.
+- Bağlantı hatası, zaman aşımı ve HTTP hataları Türkçe mesaj olarak döner (kod 503 ya da 502). Pilot bu durumda eski kurucuya döner.
+- `--on-kontrol` çıktısında `saglayici: openai_uyumlu | mlx` alanı bulunur; ağ çağrısı yapılmaz. GUI tahmini "yerel GPU kullanmaz" der. İş yine GPU kirasıyla (`is_gpu`) kuyruğa girer.
 
 ## Öz-denetim (`_prompt_denetim.oz_denetim`)
 

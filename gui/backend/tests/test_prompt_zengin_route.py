@@ -85,6 +85,12 @@ def test_dry_run_on_kontrol_ve_argv(sahte):
     sahte.start.assert_not_called()
 
 
+def test_byok_ucunda_tahmin_yerel_gpu_demez(sahte):
+    sahte.capture.return_value = (0, json.dumps({**ON, "saglayici": "openai_uyumlu", "model": "ornek/model-1"}), "")
+    v = client.post(URL, json={"dry_run": True}).json()
+    assert v["estimate"].startswith("OpenAI uyumlu uç ornek/model-1") and "yerel GPU kullanmaz" in v["estimate"]
+
+
 def test_belirtecsiz_422_yanlis_belirtec_428(sahte):
     assert client.post(URL, json={}).status_code == 422
     assert client.post(URL, json={"confirm_token": "sahte"}).status_code == 428

@@ -75,6 +75,8 @@ def _tahmin(veri: dict[str, Any] | None) -> str:
     dk = v.get("tahmin_dk")
     sure = f"~{dk:g} dk" if isinstance(dk, (int, float)) and not isinstance(dk, bool) else "süre bilinmiyor"
     model = v.get("model") or "yerel dil modeli"
+    if v.get("saglayici") == "openai_uyumlu":          # FF_PROMPT_* (BYOK): adres ve anahtar CLI çıktısında yok
+        return f"OpenAI uyumlu uç {model} · yerel GPU kullanmaz · {sure}"
     hazir = "" if v.get("model_hazir", True) else " (sunucuda bulunamadı)"
     return f"Yerel dil modeli {model}{hazir} · GPU kullanır · {sure}"
 
