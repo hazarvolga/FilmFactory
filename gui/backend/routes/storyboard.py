@@ -19,6 +19,7 @@ from ..editors import (
     atomic_write_json,
     order_state,
     reorder_shots,
+    set_end_keyframe,
     undo_reorder,
     update_shot_gate,
     update_shot_meta,
@@ -407,6 +408,17 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream", "seed": eff_seed}
 
 
+def _is_end_keyframe(slug: str, shot_id: str, rel_path: str) -> bool:
+    """True when rel_path is the shot's chosen end frame (FLF2V); its edit must not replace the start frame."""
+    shotlist = get_project_dir(slug) / "03_previz" / "shotlist.json"
+    try:
+        shots = json.loads(shotlist.read_text(encoding="utf-8")).get("shots", [])
+    except (OSError, ValueError):
+        return False
+    shot = next((s for s in shots if s.get("id") == shot_id), {})
+    return bool(shot.get("end_keyframe")) and Path(shot["end_keyframe"]) == Path(rel_path)
+
+
 @router.post("/projects/{slug}/keyframes/regional-edit")
 async def regional_edit_keyframe(slug: str, body: RegionalEditRequest) -> dict[str, Any]:
     """Enforces Fotokopi Yasagi: edits strictly within user bounding box and archives prior PNG."""
@@ -464,9 +476,14 @@ async def regional_edit_keyframe(slug: str, body: RegionalEditRequest) -> dict[s
     dry_run_store.verify(body.confirm_token, ["gorsel", *argv])
     archived_rel = archive_keyframe_version(slug, body.source_rel_path)
 
+    edits_end_frame = _is_end_keyframe(slug, body.shot_id, body.source_rel_path)
+
     async def _on_done(exit_code: int) -> None:
         if exit_code == 0 and (src.parent / f"{stem}_edit.png").exists():
-            update_shot_gate(slug, body.shot_id, keyframe_rel_path=out_rel)
+            if edits_end_frame:
+                set_end_keyframe(slug, body.shot_id, out_rel)
+            else:
+                update_shot_gate(slug, body.shot_id, keyframe_rel_path=out_rel)
             await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
 
     job = await runner.start_job(
