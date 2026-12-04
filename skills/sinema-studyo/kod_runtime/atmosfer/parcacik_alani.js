@@ -68,7 +68,9 @@ export function diskBulutu(ctx, sayi, s = {}) {
   const b = s.boyut ?? 0.03, bs = s.boyutSapma ?? 0.5;
   for (let i = 0; i < sayi; i++) boyutlar[i] = b * (1 - bs + 2 * bs * r());
   geo.setAttribute('merkez', merkez);
-  geo.setAttribute('boyut', new THREE.InstancedBufferAttribute(boyutlar, 1));
+  const boyutAttr = new THREE.InstancedBufferAttribute(boyutlar, 1);
+  boyutAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('boyut', boyutAttr);
   geo.instanceCount = sayi;
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
 
@@ -90,9 +92,15 @@ export function diskBulutu(ctx, sayi, s = {}) {
   mesh.frustumCulled = false;
   return {
     mesh,
+    taban: boyutlar.slice(),
     merkezYaz(dizi) {
       merkez.array.set(dizi);
       merkez.needsUpdate = true;
+    },
+    /** Ornek basina boyut (0 = gorunmez); gizlenip beliren noktalar icin. */
+    boyutYaz(dizi) {
+      boyutAttr.array.set(dizi);
+      boyutAttr.needsUpdate = true;
     },
   };
 }

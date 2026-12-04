@@ -18,3 +18,10 @@ for (const ad of ATMOSFERLER) {
     duman({ mod: 'serbest', modul_url: modulUrl(join(KOK, 'test', 'sahneler', 'atmosfer_dumani.mjs')), set: { atmosfer: ad } });
   });
 }
+
+const DONUSUMLER = ['akan_malzeme', 'parcaciga_dagilma', 'patlama_toplanma', 'nokta_bulutu'];
+for (const ad of DONUSUMLER) {
+  test(`donusum ${ad} dumani`, { skip: atla }, () => {
+    duman({ mod: 'serbest', modul_url: modulUrl(join(KOK, 'test', 'sahneler', 'donusum_dumani.mjs')), set: { donusum: ad } });
+  });
+}
