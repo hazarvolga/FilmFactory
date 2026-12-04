@@ -212,16 +212,20 @@ async function kur(cfg, durum) {
 // HDR'de ortalama alinsaydi parlak kenarlar (kar, metal parlamasi) yine basamakli kalirdi. Bindirmede renk
 // alfayla on-carpilip ortalanir, sonra yeniden duz alfaya bolunur (kenarda koyu hale olusmaz).
 function ciktiDugumu(cfg, cikti) {
-  const { rtt, renderOutput, vec4, max, float } = TSL;
-  const duz = cfg.overlay ? bindirmeCikti(TSL, cikti) : cikti;
-  const tonlu = renderOutput(duz, THREE.NeutralToneMapping, THREE.LinearSRGBColorSpace);
-  const kaynak = cfg.overlay ? vec4(tonlu.rgb.mul(tonlu.a), tonlu.a) : tonlu;
+  const { rtt, renderOutput, vec4, max, float, min } = TSL;
+  const tonla = (c) => renderOutput(c, THREE.NeutralToneMapping, THREE.LinearSRGBColorSpace);
+  // Bindirme: sahne gecisi on-carpilmis dogrusal renk verir. Ton esleme on-carpilmis renge (siyah fon uzerindeki
+  // gorunume) uygulanir, alfa bindirme kuralindan (bindirmeCikti) gelir; ortalamadan sonra duz alfaya bolunur.
+  // Duz renge ton esleme uygulamak dusuk alfali piksellerde Neutral'in karanlik ucu yuzunden koyu hale yapiyordu.
+  const kaynak = cfg.overlay
+    ? vec4(tonla(vec4(cikti.rgb, 1)).rgb, bindirmeCikti(TSL, cikti).a)
+    : tonla(cikti);
   const ort = rtt(kaynak, null, null, { type: THREE.HalfFloatType });
   ort.renderTarget.texture.minFilter = THREE.LinearFilter;
   ort.renderTarget.texture.magFilter = THREE.LinearFilter;
   const ornek = ort.sample(TSL.screenUV);
   // sRGB kodlamasini RT'nin kendisi (SRGB8_ALPHA8) yazarken yapar; burada yalniz dogrusal deger dondurulur.
-  return cfg.overlay ? vec4(ornek.rgb.div(max(ornek.a, float(1e-4))), ornek.a) : ornek;
+  return cfg.overlay ? vec4(min(ornek.rgb.div(max(ornek.a, float(1e-4))), 1), ornek.a) : ornek;
 }
 
 // Ilk karelerden once butun boru hatlarini derler; derlenmemis nesne kareye eksik girmesin.
