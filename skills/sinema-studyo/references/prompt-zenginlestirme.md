@@ -32,9 +32,9 @@ Kural metni CAPP referanslarından çalışma anında okunur (`capp-ai-productio
 7. `Image Quality:` her zaman temiz kaynak cümlesiyle biter (LOOK=0)
 8. `Avoid / Negative constraints:` film kaçınılacakları + varsayılanlar
 
-Keyframe istemleri yalnız durağan bölümleri kullanır: kadraj, özne, ortam, ışık, kalite. Kamera hareketi ve Avoid girmez.
-- `mlx_medya.still_prompt` kilit satırını da başa ekler.
-- Pilotun `gorsel kare` açılış karesi kilit satırını almaz; kimlik referans görsellerinden gelir. `gorsel_kurallar`, ölçek ve stil ekleri ile göz kapısı aynen kalır.
+Keyframe istemleri yalnız başlangıç durumunu çizer: kadraj, ortam, ışık, kalite. `Subject & Action` (bitişe giden değişim), kamera hareketi, End state ve Avoid girmez; temiz kaynak cümlesi de düşer (FLUX olumsuzlamayı anlamaz).
+- `mlx_medya.still_prompt` özneyi kilit satırından alır ve onu başa ekler.
+- Pilotun `gorsel kare` açılış karesi kilit satırını almaz; kimlik referans görsellerinden gelir. Özne `start_state` ya da yalnız açılış karakterleri (`start_characters`) ve nesnelerinin süreklilik tarifidir; varlık durumu ve mekân yerleşimi eklenir. Film düzeyi yedek mekân/saat kullanıldıysa zengin ortam ve ışık yerine kurucunun mekân, saat ve ışık bağlamı girer. `gorsel_kurallar`, ölçek ve stil ekleri ile göz kapısı aynen kalır.
 - Kayıt yoksa ya da bayatsa, bitiş karesinde, eskiz ve grafik modda istem bugünkü gibi kurulur.
 
 ## Sağlayıcı: yerel MLX-Serve ya da OpenAI uyumlu uç (BYOK)
@@ -80,6 +80,8 @@ Teşhis için modelin son bölümleri JSON sonucunda plan başına `son_deneme` 
 
 ## Sınırlar
 
-7000 karakter (bölümler oranlı kısaltılır, uyarı), uzun tire yok, Avoid dışında grain/LUT/renk tonu cümleciği silinir (ışık rengi tarifi serbest), Türkçe harf kalırsa uyarı.
+7000 karakter (bölümler oranlı kısaltılır, uyarı; sınır H3'e giden son metne uygulanır: sarmalayıcı, kilit paragrafı ve hareket kuyruğu satırı dahil, sonda kesin denetim), uzun tire yok, Avoid dışında grain/LUT/renk tonu cümleciği silinir (ışık rengi tarifi serbest), Türkçe harf kalırsa uyarı.
 
 Avoid dışındaki bölümlerde `_isik_cevirici` uygulanır: Kelvin değeri gözlenebilir karşılığına çevrilir, oran, ekipman/marka ve yönetmen/DP adları temizlenir; filmin `look_dna.json → yasakli_terimler` listesi silinir. Liste ve karakter adları `girdi_imzasi`'na girer.
+
+Kurucunun belirlenimci kilitleri zengin yolda da kodla eklenir (model yazmaz): varlık ve sahne durumu (`asset_states`, dinamik durum), mekân yerleşimi (`spatial_layouts`), insan cilt ve uzak plan kuralı, gerçek dünya fizik kilidi (`fizik_profili` fantastik değilse) ve çoklu referans kilidi (`ref_mod`). Paragraf Avoid bölümünden önce yer alır; metni ve referans yolları `girdi_imzasi`'na girer, değişince kayıt bayatlar.

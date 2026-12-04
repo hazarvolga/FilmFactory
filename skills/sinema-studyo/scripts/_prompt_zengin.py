@@ -46,7 +46,8 @@ BASLIK = {
     "avoid": "Avoid / Negative constraints",
 }
 SIRA = ("sureklilik", "kadraj", "subject_action", "environment", "camera_motion", "lighting_atmosphere", "image_quality", "avoid")
-DURAGAN = ("sureklilik", "kadraj", "subject_action", "environment", "lighting_atmosphere", "image_quality")
+# Acilis karesi (FLUX) icin durağan bolumler: subject_action bitise giden degisimi tasidigi icin girmez (I6).
+DURAGAN = ("sureklilik", "kadraj", "environment", "lighting_atmosphere", "image_quality")
 ETIKET_ICIN = {"subject_action": "subject_etiket", "environment": "environment_etiket"}
 TEMIZ_KAYNAK = "Clean neutral source for a separate color pass: no film grain, no color filter, no LUT look, no color grade."
 VARSAYILAN_YASAK = ("no watermark", "no text", "no subtitles", "no logos")
@@ -237,14 +238,25 @@ def taze_kayit(film: Path | None, shot: dict[str, Any], cont: dict[str, Any] | N
     return shot["prompt_zengin"] if tazelik(film, shot, cont) == "taze" else None
 
 
+def acilis_bolumleri(kayit: dict[str, Any] | None) -> dict[str, str]:
+    """Acilis karesine girebilecek bolumler: kadraj, environment, lighting_atmosphere, image_quality. Eylem
+    (subject_action), kamera, bitis ve Avoid girmez; TEMIZ_KAYNAK cumlesi duser (FLUX olumsuzlamayi anlamaz, M9)."""
+    bolumler = (kayit or {}).get("bolumler") or {}
+    sonuc = {k: str(bolumler.get(k) or "").strip() for k in DURAGAN if k != "sureklilik"}
+    sonuc["image_quality"] = re.sub(r"\s{2,}", " ", sonuc["image_quality"].replace(TEMIZ_KAYNAK, "")).strip()
+    return sonuc if (sonuc["environment"] or sonuc["lighting_atmosphere"]) else {}
+
+
 def duragan_metin(kayit: dict[str, Any] | None, kilit_satiri: bool = True) -> str:
-    """FLUX keyframe icin durağan bolumler (basliksiz): kilit, kadraj, ozne, mekan, isik, kalite. Yoksa ''.
+    """FLUX still icin durağan bolumler (basliksiz): kilit, kadraj, mekan, isik, kalite. Yoksa ''.
+    Ozne kimligi kilit satirindan gelir; eylem degisimi girmez (I6).
 
     kilit_satiri=False: `gorsel kare` kimligi referans gorsellerinden ve kendi kurallarindan kurar; kilit satiri girmez."""
-    bolumler = (kayit or {}).get("bolumler") or {}
-    parca = [str(bolumler.get(k) or "").strip() for k in DURAGAN if k != "sureklilik"]
-    if not any(parca[1:4]):
+    acilis = acilis_bolumleri(kayit)
+    if not acilis:
         return ""
+    bolumler = (kayit or {}).get("bolumler") or {}
+    parca = list(acilis.values())
     kilit = str(bolumler.get("sureklilik") or "").strip() if kilit_satiri else ""
     if kilit:
         parca.insert(0, f"Continuity lock: {kilit}")

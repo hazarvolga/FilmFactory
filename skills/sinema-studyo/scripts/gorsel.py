@@ -1085,6 +1085,35 @@ def kare_sahnesi(shot, hangi, cont=None, film=None):
     return ", ".join(x for x in parcalar if x)
 
 
+def acilis_zengin_sahnesi(s, s_etkin, cont, film):
+    """Taze zengin kayittan acilis karesi metni (I6): zengin kadraj + yalniz baslangic durumu (start_state ya da acilis
+    karakterleri/nesneleri) + zengin ortam ve isik + durum/yerlesim + kalite. Eylem degisimi girmez. Film duzeyi yedek
+    mekan/saat kullanildiysa zengin ortam/isik yerine kurucu baglami girer. Kayit yoksa ''."""
+    acilis = _prompt_zengin.acilis_bolumleri(_prompt_zengin.taze_kayit(film, s, cont))
+    if not acilis:
+        return ""
+    ss = _start_state_gecerli(s_etkin.get("start_state"))
+    if ss:
+        ozne = [ss]
+    else:
+        gruplar = (("characters", s_etkin.get("start_characters") or s_etkin.get("characters") or []),
+                   ("objects", s_etkin.get("props") or []))
+        ozne = [t for grup, idler in gruplar for i in idler
+                if (t := _ortak.sureklilik_tarifi(((cont or {}).get(grup) or {}).get(i)).strip().rstrip("."))]
+    yedek = (s_etkin.get("location"), s_etkin.get("time")) != (s.get("location"), s.get("time"))
+    if yedek:
+        s_dna = s_etkin if s_etkin.get("lighting") else {**s_etkin, "lighting": s_etkin.get("light") or ""}
+        ortam = [_baglam_tarifi(cont, "locations", s_etkin.get("location")),
+                 _baglam_tarifi(cont, "time_of_day", s_etkin.get("time")),
+                 _look_dna.dna_prompt_parca(film, s_dna) or s_etkin.get("lighting") or s_etkin.get("light")]
+    else:
+        ortam = [acilis["environment"], acilis["lighting_atmosphere"]]
+    durum = [_asset_state.durum_ozeti(film, s_etkin, cont),
+             _asset_state.spatial_layout_ozeti(cont, s_etkin.get("location", ""))]
+    parca = [acilis["kadraj"], *ozne, *ortam, *durum, acilis["image_quality"]]
+    return " ".join(p if p.endswith((".", "!", "?")) else p + "." for p in (str(x or "").strip() for x in parca) if p)
+
+
 def varsayilan_hangi(shot):
     """Kartta iki_kare varsa 'ikisi', aksi halde (kartsiz dahil) 'baslangic'."""
     kart = shot.get("niyet")
@@ -1145,9 +1174,9 @@ def k_kare(a):
     dna_film = None if (a.mod == "eskiz" or grafik) else film
     sahneler = {ne: kare_sahnesi(s_etkin, ne, cont, film=dna_film) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
     if dna_film is not None and "baslangic" in sahneler:
-        # Taze zengin prompt: acilis karesinde yalniz duragan bolumler (kadraj, ozne, ortam, isik, kalite); kamera hareketi,
-        # Avoid ve kilit satiri girmez. Kimlik referanslari, gorsel_kurallar ve goz kapisi asagida aynen kurulur.
-        zengin = _prompt_zengin.duragan_metin(_prompt_zengin.taze_kayit(film, s, cont), kilit_satiri=False)
+        # Taze zengin prompt: acilis karesi yalniz baslangic durumunu cizer (I6); eylem, kamera hareketi, Avoid ve kilit
+        # satiri girmez. Kimlik referanslari, gorsel_kurallar ve goz kapisi asagida aynen kurulur.
+        zengin = acilis_zengin_sahnesi(s, s_etkin, cont, film)
         if zengin:
             sahneler["baslangic"] = zengin.rstrip(" .")
     baslangic_cikti = None

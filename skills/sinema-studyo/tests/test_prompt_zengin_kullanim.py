@@ -58,7 +58,8 @@ def test_still_prompt_duragan_bolumleri_kullanir(tmp_path):
     film = _zengin_film(tmp_path)
     s = mlx_medya.still_prompt(film, "sc01_sh01")
     assert s.startswith("Cinematic film still.") and "Close-up pushing slowly" in s
-    assert "Subject & Action" not in s and "eyes visible" in s and "Continuity lock:" in s and "no LUT look" in s
+    assert "Subject & Action" not in s and "eyes visible" in s and "Continuity lock:" in s
+    assert "staring into the lens" not in s and "no LUT look" not in s            # eylem ve FLUX olumsuzlamasi girmez (I6, M9)
     assert "push-in toward the slit" not in s and "No glowing eyes" not in s
 
 
