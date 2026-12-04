@@ -104,6 +104,13 @@ def test_ruzgar_siniri_katalog_python_ve_calisma_zamani_ayni():
         assert [p["min"], p["max"]] == [alt, ust], ad
 
 
+def test_statik_kural_kimlikleri_python_aciklamalariyla_ayni():
+    import _kod_serbest
+    js = _node("import { KURAL_KIMLIKLERI } from './denetim/statik.mjs';"
+               "console.log(JSON.stringify([...KURAL_KIMLIKLERI].sort()));")
+    assert sorted(k for k, _ in _kod_serbest.KURALLAR) == js
+
+
 def test_katalog_sayisal_sinirlari_python_ile_ayni():
     katalog = _kod_tarif.katalog_yukle(GERCEK_KOK)
     for grup in ("atmosfer", "donusum", "ozne"):

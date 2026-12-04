@@ -27,7 +27,11 @@ const MESAJ = {
   look0: 'LOOK=0: renk tonu/grade/ton esleme yok; bloom/DOF yalniz ctx.post ile',
   sozlesme: 'sozlesme: export const duration = <sayi 0.5..60>, init(ctx) ve renderAt(t) gerekli',
   boyut: `modul en fazla ${K.modul_maks_bayt} bayt`,
+  kacis: 'kacis yolu yasak (constructor zinciri, global nesnede hesaplanmis anahtar, Image/Worker/location/Reflect/Proxy, URL ile yukleyici); varlik yalniz ctx.varlik',
 };
+
+/** Kural kimlikleri (scripts/_kod_serbest.py KURALLAR ile ayni; test_kod_sozlesme). */
+export const KURAL_KIMLIKLERI = Object.freeze(Object.keys(MESAJ));
 
 function ihlalYap(kural, node, ek = '') {
   const loc = node?.loc?.start ?? { line: 1, column: 0 };
@@ -176,6 +180,13 @@ function denetleAst(ast, ihlaller) {
         ihlaller.push(ihlalYap('dis_import', n, 'dinamik import()'));
         break;
       case 'Identifier': identifierDenetle(n, ebeveyn, ihlaller); break;
+      case 'WithStatement': ihlaller.push(ihlalYap('kacis', n, 'with')); break;
+      case 'VariableDeclarator':
+        // const { Math: M } = globalThis: global nesneden desenle ad cekmek hesaplanmis anahtar gibidir.
+        if (n.id.type !== 'Identifier' && n.init?.type === 'Identifier' && GLOBAL_ADLAR.has(n.init.name)) {
+          ihlaller.push(ihlalYap('kacis', n, `${n.init.name} deseni`));
+        }
+        break;
       case 'MemberExpression': uyeDenetle(n, kokCoz, tslMi, ihlaller); break;
       case 'CallExpression': cagriDenetle(n, serbest, ihlaller); break;
       case 'AssignmentExpression':
@@ -198,6 +209,19 @@ function identifierDenetle(n, ebeveyn, ihlaller) {
   if (K.eval.includes(ad)) ihlaller.push(ihlalYap('eval', n, ad));
   if (K.dom_disi_serbest.includes(ad)) ihlaller.push(ihlalYap('dom_disi', n, ad));
   if (K.look0_tanimlayici.includes(ad)) ihlaller.push(ihlalYap('look0', n, ad));
+  if (K.kacis.includes(ad) || K.kacis_yukleyici.includes(ad)) ihlaller.push(ihlalYap('kacis', n, ad));
+}
+
+const yukleyiciAdiMi = (ad) => typeof ad === 'string' && /Loader$/.test(ad);
+
+// new X.YLoader().load(url), loader.load(url): yukleyici URL ile calismaz (yalniz ctx.varlik ve parseAsync).
+function yukleyiciNesnesiMi(obje) {
+  if (obje.type === 'NewExpression') {
+    const c = obje.callee;
+    return yukleyiciAdiMi(c.type === 'Identifier' ? c.name : (c.type === 'MemberExpression' && !c.computed ? c.property.name : null));
+  }
+  const z = zincir(obje);
+  return Boolean(z) && yukleyiciAdiMi(z[z.length - 1]);
 }
 
 function uyeDenetle(n, kokCoz, tslMi, ihlaller) {
@@ -208,6 +232,9 @@ function uyeDenetle(n, kokCoz, tslMi, ihlaller) {
     if (uye.includes(ham[ham.length - 1]) && ham.slice(0, -1).every((a) => GLOBAL_ADLAR.has(a))) {
       ihlaller.push(ihlalYap('dom_disi', n, ham.join('.')));
     }
+  }
+  if (n.computed && n.property.type !== 'Literal' && n.object.type === 'Identifier' && GLOBAL_ADLAR.has(n.object.name)) {
+    ihlaller.push(ihlalYap('kacis', n, `${n.object.name}[hesaplanmis]`));
   }
   const adlar = kokCoz(ham);
   if (adlar) {
@@ -222,9 +249,11 @@ function uyeDenetle(n, kokCoz, tslMi, ihlaller) {
       if (K.ag_erisimi.includes(ad)) ihlaller.push(ihlalYap('ag_erisimi', n, ad));
       if (K.zamanlayici.includes(ad)) ihlaller.push(ihlalYap('zamanlayici', n, ad));
       if (K.eval.includes(ad)) ihlaller.push(ihlalYap('eval', n, ad));
+      if (K.kacis.includes(ad)) ihlaller.push(ihlalYap('kacis', n, ad));
     }
   }
   if (!prop) return;
+  if (K.kacis_uye.includes(prop) || K.kacis_yukleyici.includes(prop)) ihlaller.push(ihlalYap('kacis', n, prop));
   if (UYE_ZAMANLAYICI.has(prop)) ihlaller.push(ihlalYap('zamanlayici', n, prop));
   if (prop === 'sendBeacon') ihlaller.push(ihlalYap('ag_erisimi', n, prop));
   if (prop === 'postMessage') ihlaller.push(ihlalYap('dom_disi', n, prop));
@@ -246,6 +275,9 @@ function cagriDenetle(n, serbest, ihlaller) {
   }
   if (c.type === 'MemberExpression') {
     const prop = !c.computed ? c.property.name : (c.property.type === 'Literal' ? String(c.property.value) : null);
+    if (prop && K.kacis_yukle_metot.includes(prop) && yukleyiciNesnesiMi(c.object)) {
+      ihlaller.push(ihlalYap('kacis', n, `yukleyici ${prop}(url)`));
+    }
     if (prop && K.look0_tsl.includes(prop)) ihlaller.push(ihlalYap('look0', n, prop));
     if (prop === 'bloom' || prop === 'dof') {
       const obje = zincir(c.object);

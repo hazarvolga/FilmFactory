@@ -48,6 +48,32 @@ test('golgeleme: yasak adla yerel tanim tek basina ihlal', () => {
   ihlalVar('golge_yalniz_tanim.mjs', 'ag_erisimi');
 });
 
+test('kacis: constructor zinciri, global nesnede hesaplanmis anahtar ve desen', () => {
+  for (const v of ['kacis_constructor', 'kacis_constructor_hesap', 'kacis_global_hesap', 'kacis_window_hesap',
+    'kacis_self_hesap', 'kacis_global_desen']) ihlalVar(`${v}.mjs`, 'kacis');
+});
+
+test('kacis: Image, Worker, SharedWorker, location, Reflect, Proxy', () => {
+  for (const v of ['kacis_image', 'kacis_worker', 'kacis_sharedworker', 'kacis_location', 'kacis_reflect',
+    'kacis_proxy']) ihlalVar(`${v}.mjs`, 'kacis');
+  ihlalVar('kacis_importscripts.mjs', 'ag_erisimi');
+});
+
+test('kacis: URL ile yukleyici ve sayfa nesnesine tirmanma', () => {
+  for (const v of ['kacis_texture_loader', 'kacis_file_loader', 'kacis_gltf_url', 'kacis_defaultview']) {
+    ihlalVar(`${v}.mjs`, 'kacis');
+  }
+});
+
+test('kacis: with deyimi modulde reddedilir', () => {
+  assert.equal(denetle('with (Math) { random(); }', 'serbest').ok, false);
+});
+
+test('GLTFLoader.parseAsync (ctx.varlik yolu) temiz', () => {
+  const s = denetle(vaka('temiz_gltf_parse.mjs'), 'serbest');
+  assert.deepEqual(s.ihlaller, []);
+});
+
 test('ag erisimi', () => {
   ihlalVar('ag_erisimi.mjs', 'ag_erisimi');
   ihlalVar('ag_erisimi_ws.mjs', 'ag_erisimi');

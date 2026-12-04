@@ -59,6 +59,9 @@ KURALLAR: tuple[tuple[str, str], ...] = (
     ("look0", "Grade, LUT, grain, film, sepya, ton eşleme ve renk uzayı ataması yasak; bloom ve DOF yalnız ctx.post."),
     ("sozlesme", "duration, init ve renderAt dışa aktarılmalı; duration 0.5 ile 60 arası sayı literali."),
     ("boyut", "Modül en fazla 65536 bayt."),
+    ("kacis", "constructor zinciri, globalThis/window/self üzerinde hesaplanmış anahtar ya da desen, Image, Worker, "
+              "SharedWorker, location, Reflect, Proxy, with ve URL ile yükleyici (TextureLoader, FileLoader, "
+              "loader.load) yasak; varlık yalnız ctx.varlik.glb ile."),
 )
 _KOD_BLOGU_RE = re.compile(r"```(?:js|javascript|mjs)?[ \t]*\n(.*?)```", re.S)
 
