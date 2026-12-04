@@ -195,18 +195,24 @@ def duragan_metin(kayit: dict[str, Any] | None) -> str:
 
 # ---------------------------------------------------------------- model
 
-def model_sec() -> str:
-    """Ayar `prompt_modeli` > mevcut Qwen (`kod_modeli`) > sunucudaki ilk hazir sohbet modeli."""
+def model_durumu() -> tuple[str, bool]:
+    """(model, sunucuda var mi). Secim: ayar `prompt_modeli` > mevcut Qwen (`kod_modeli`) > ilk hazir sohbet modeli."""
     ayar = _ortak.ayarlar()
     secili = str(ayar.get("prompt_modeli") or "").strip() or str(ayar.get("kod_modeli") or "")
     try:
         ms = _mlx_istemci.modeller_listele(timeout=3, urlopen_fn=urllib.request.urlopen)
     except _mlx_istemci.MlxHatasi:
-        return secili
+        return secili, False
     sohbet = [m for m in ms if "chat" in (m.get("capabilities") or [])]
-    if not sohbet or any(m.get("id") == secili for m in sohbet):
-        return secili
-    return sorted(sohbet, key=lambda m: m.get("state") != "ready")[0]["id"]
+    if any(m.get("id") == secili for m in sohbet):
+        return secili, True
+    if not sohbet:
+        return secili, False
+    return sorted(sohbet, key=lambda m: m.get("state") != "ready")[0]["id"], True
+
+
+def model_sec() -> str:
+    return model_durumu()[0]
 
 
 def llm_cagir(govde: dict[str, Any], gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> dict[str, Any]:

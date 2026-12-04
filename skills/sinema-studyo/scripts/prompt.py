@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """sinema-studyo H3 prompt zenginlestirme (yerel dil modeli, bolumlu Ingilizce prompt).
 
-  sinema.py prompt zenginlestir <film> --plan ID | --hepsi [--bayat] [--yaz] [--yeniden] [--json]
+  sinema.py prompt zenginlestir <film> --plan ID | --hepsi [--bayat] [--yaz] [--yeniden] [--on-kontrol] [--json]
   sinema.py prompt durum <film> [--plan ID] [--json]
   sinema.py prompt kaydet <film> --plan ID --metin "..." [--json]      # yonetmenin elle duzenlemesi (kaynak: elle)
 
@@ -23,6 +23,8 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _prompt_zengin as pz  # noqa: E402
+
+DAKIKA_PLAN = 1.0   # [denenmedi] Qwen3-Coder-30B-A3B ~2600 cikti belirteci + soguk yukleme payi, plan basina
 
 
 def _kayitli_gonder(yol: str | None):
@@ -50,12 +52,43 @@ def _zenginlestir_tek(film: Path, shot: dict[str, Any], a, gonder) -> dict[str, 
             "uyarilar": kayit["uyarilar"], "karakter": len(kayit["metin"])}
 
 
+def _on_kontrol_tek(film: Path, shot: dict[str, Any], a) -> dict[str, Any]:
+    sid = shot["id"]
+    if shot.get("prompt_zengin") and a.yaz and not a.yeniden:
+        return {"plan": sid, "durum": "var", "tazelik": pz.tazelik(film, shot)}
+    if not shot.get("action") and not shot.get("slices"):
+        return {"plan": sid, "durum": "hata", "hata": "'action' ya da 'slices' boş; zenginleştirilecek plan metni yok."}
+    try:
+        pz.girdi_kur(film, shot)
+    except pz.ZenginPromptHatasi as e:
+        return {"plan": sid, "durum": "hata", "hata": e.mesaj}
+    return {"plan": sid, "durum": "uretilecek", "tazelik": pz.tazelik(film, shot)}
+
+
+def k_on_kontrol(a, film: Path, hedef: list[dict[str, Any]], atlanan: list[str]) -> int:
+    """Modeli cagirmadan: hedef planlar, kimlik denetimi, model ve sure tahmini. Hicbir sey yazmaz."""
+    planlar = [_on_kontrol_tek(film, s, a) for s in hedef]
+    uretilecek = [p for p in planlar if p["durum"] == "uretilecek"]
+    model, hazir = pz.model_durumu()
+    mesaj = ""
+    if not uretilecek:
+        mesaj = ("Zengin prompt zaten var; ezmek için --yeniden." if any(p["durum"] == "var" for p in planlar)
+                 else "Zenginleştirilecek plan yok.")
+    veri = {"durum": "on-kontrol", "film": film.name, "model": model, "model_hazir": hazir, "planlar": planlar,
+            "atlanan": atlanan, "tahmin_dk": round(DAKIKA_PLAN * len(uretilecek), 1), "mesaj": mesaj}
+    print(json.dumps(veri, ensure_ascii=False, indent=1) if a.json else
+          f"on kontrol: {len(uretilecek)} plan uretilecek, model {model} ({'hazir' if hazir else 'sunucuda yok'}) {mesaj}")
+    return 0 if uretilecek else 2
+
+
 def k_zenginlestir(a) -> int:
     film = _ortak.film_yolu(a.film)
     try:
         hedef, atlanan = pz.hedefler(film, plan=a.plan, hepsi=a.hepsi, bayat=a.bayat)
     except pz.ZenginPromptHatasi as e:
         return _hata(a, e)
+    if a.on_kontrol:
+        return k_on_kontrol(a, film, hedef, atlanan)
     gonder = _kayitli_gonder(a.kayitli_yanit)
     sonuc = [_zenginlestir_tek(film, s, a, gonder) for s in hedef]
     veri = {"film": film.name, "yaz": bool(a.yaz), "planlar": sonuc, "atlanan": atlanan}
@@ -139,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     z.add_argument("--yaz", action="store_true")
     z.add_argument("--yeniden", action="store_true")
     z.add_argument("--json", action="store_true")
+    z.add_argument("--on-kontrol", action="store_true", help="modeli cagirmadan hedef, kimlik ve sure denetimi (GUI ön kontrolü)")
     z.add_argument("--kayitli-yanit", help=argparse.SUPPRESS)
     d = alt.add_parser("durum")
     d.add_argument("film")

@@ -322,6 +322,29 @@ def test_cli_kaydet_elle(tmp_path, capsys):
     assert _plan(film)["prompt_zengin"]["kaynak"] == "elle"
 
 
+def test_cli_on_kontrol_modeli_cagirmaz(tmp_path, capsys, monkeypatch):
+    import prompt
+    monkeypatch.setattr(pz, "llm_cagir", lambda *a, **k: pytest.fail("on kontrol modeli cagirmamali"))
+    monkeypatch.setattr(pz, "model_durumu", lambda: ("m/qwen", True))
+    film = _film(tmp_path, ek_plan=[{**PLAN, "id": "bozuk", "characters": ["yok"]}])
+    rc = prompt.main(["zenginlestir", str(film), "--hepsi", "--yaz", "--on-kontrol", "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 0 and out["durum"] == "on-kontrol" and out["model"] == "m/qwen" and out["model_hazir"] is True
+    assert {p["plan"]: p["durum"] for p in out["planlar"]} == {"sc01_sh01": "uretilecek", "bozuk": "hata"}
+    assert out["tahmin_dk"] > 0 and "prompt_zengin" not in _plan(film)
+
+
+def test_cli_on_kontrol_var_olan_kayit_yeniden_olmadan_red(tmp_path, capsys, monkeypatch):
+    import prompt
+    monkeypatch.setattr(pz, "model_durumu", lambda: ("m/qwen", True))
+    film = _film(tmp_path)
+    pz.elle_kaydet(film, "sc01_sh01", "Close-up.")
+    assert prompt.main(["zenginlestir", str(film), "--plan", "sc01_sh01", "--yaz", "--on-kontrol", "--json"]) == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["planlar"][0]["durum"] == "var" and "--yeniden" in out["mesaj"]
+    assert prompt.main(["zenginlestir", str(film), "--plan", "sc01_sh01", "--yaz", "--yeniden", "--on-kontrol", "--json"]) == 0
+
+
 def test_sinema_komut_haritasi():
     import sinema
     assert sinema.KOMUT["prompt"] == "prompt.py"
