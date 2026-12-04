@@ -78,11 +78,27 @@ test('iz uzunlugu = hiz * pozlama suresi (180 derece obtrurator 1/(2 fps))', () 
   assert.equal(izUzunlugu([0, 0, 0], 24), 0);
 });
 
-test('firtina ruzgari: ruzgar verilmese de kar egilir; verilen guclu ruzgar korunur', () => {
-  const r0 = firtinaRuzgari([0, 0, 0], 0.7);
-  assert.ok(Math.hypot(r0[0], r0[2]) > 0.8);
+test('firtina ruzgari (I4): ruzgar verilmezse yogunlukla artan esinti; acikca verilen ruzgar aynen korunur', () => {
+  const r0 = firtinaRuzgari(null, 0.7);
+  assert.ok(Math.hypot(r0[0], r0[2]) > 0.8, 'verilmeyen ruzgar: kar egilir');
+  assert.ok(Math.hypot(...firtinaRuzgari(undefined, 1)) > Math.hypot(...firtinaRuzgari(undefined, 0.1)));
+  assert.deepEqual(firtinaRuzgari([0, 0, 0], 0.7), [0, 0, 0], 'acik [0,0,0]: dik kar');
+  assert.deepEqual(firtinaRuzgari([0.2, 0, 0.1], 0.7), [0.2, 0, 0.1], 'acik zayif ruzgar ezilmez');
   assert.deepEqual(firtinaRuzgari([3, 0, 1], 0.7), [3, 0, 1]);
-  assert.ok(Math.hypot(...firtinaRuzgari([0, 0, 0], 1)) > Math.hypot(...firtinaRuzgari([0, 0, 0], 0.1)));
+});
+
+test('kar_firtinasi: acik ruzgar [0,0,0] ile kar taneleri yatayda kaymaz (dik duser)', async () => {
+  const ctx = await sahteCtx();
+  const a = atmosfer.kur(ctx, 'kar_firtinasi', { yogunluk: 0.7, ruzgar: [0, 0, 0] });
+  const p0 = a.konumlar(1), p1 = a.konumlar(1.01);
+  // Ortalama yatay suruklenme (salinim isaretli toplanir, birbirini goturur): ruzgar yoksa ~0, eski esintide ~3 m/s.
+  let sx = 0, sz = 0, n = 0;
+  for (let i = 0; i < p0.length; i += 3) {
+    const dx = p1[i] - p0[i], dz = p1[i + 2] - p0[i + 2];
+    if (Math.abs(dx) < 1 && Math.abs(dz) < 1) { sx += dx / 0.01; sz += dz / 0.01; n++; }
+  }
+  const suruklenme = Math.hypot(sx / n, sz / n);
+  assert.ok(suruklenme < 0.3, `ortalama yatay suruklenme ${suruklenme.toFixed(2)} m/s`);
 });
 
 test('sis dugumu: on ayarlar sahneye yukseklik sisi kurar (uzay haric)', async () => {

@@ -5,28 +5,28 @@ import { katmanliKur } from './parcacik_alani.js';
 
 export const VARSAYILAN = { yogunluk: 0.7, ruzgar: [1.0, 0, 0.2] };
 const FIRTINA_YON = [1, 0, 0.25];
-const ZAYIF_RUZGAR = 0.5;
 
 /**
- * Firtina ruzgari (saf): yatay ruzgar zayifsa (|xz| < 0.5 m/s) firtinanin kendi esintisi eklenir, yogunlukla artar;
- * guclu ruzgar oldugu gibi kalir.
- * @param {number[]} ruzgar @param {number} yogunluk
+ * Firtina ruzgari (saf): ruzgar VERILMEMISSE (null/undefined) firtinanin kendi esintisi kullanilir, yogunlukla artar.
+ * Acikca verilen ruzgar (zayif ya da [0,0,0] dahil) aynen korunur: [0,0,0] dik kar demektir.
+ * @param {number[]|null|undefined} ruzgar @param {number} yogunluk
  */
 export function firtinaRuzgari(ruzgar, yogunluk) {
-  if (Math.hypot(ruzgar[0], ruzgar[2]) >= ZAYIF_RUZGAR) return [...ruzgar];
+  if (Array.isArray(ruzgar)) return [...ruzgar];
   const g = 0.7 + 1.1 * yogunluk;
-  return ruzgar.map((v, i) => v + FIRTINA_YON[i] * g);
+  return FIRTINA_YON.map((v) => v * g);
 }
 
 export function kur(ctx, hamAyar) {
   const a = ayarCoz(hamAyar, VARSAYILAN);
+  const verilen = Array.isArray(hamAyar?.ruzgar) && hamAyar.ruzgar.length === 3;
   const { THREE, scene } = ctx;
   const sisRengi = isikla(THREE, 0xc4cad1, a.isik_rengi);
   const m = a.merkez;
   scene.background = sisRengi.clone();
   sisKur(ctx, sisRengi, 0.02 + 0.09 * a.yogunluk, { taban: m[1], dusus: 0.08 });
   const gok = { nesne: gokKur(ctx, { ust: 0xaeb6bf, ufuk: 0xc4cad1, alt: 0xbcc2c9, isikRengi: a.isik_rengi }) };
-  const ruzgar = firtinaRuzgari(a.ruzgar, a.yogunluk).map((v) => v * 2.2);
+  const ruzgar = firtinaRuzgari(verilen ? a.ruzgar : null, a.yogunluk).map((v) => v * 2.2);
   const zemin = { nesne: zeminKur(ctx, { renk: 0xe9edf2, boyut: 300, puruz: 0.9, y: m[1] }) };
   const kar = katmanliKur(ctx, 'kar', {
     sayi: Math.round(4500 + 18000 * a.yogunluk), kutu: [16, 10, 14], merkez: [m[0], m[1] + 4, m[2]],

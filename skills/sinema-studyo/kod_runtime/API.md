@@ -76,7 +76,8 @@ kur; `isik_onerisi` alanlarını (`isik_rengi`, `carpan`, `anahtar_derece`, `sic
 Atmosferler yükseklik sisi (zeminde yoğun, yukarı incelir), üç derinlik katmanlı parçacık (ön iri ve yumuşak, arka
 ince ve yavaş) kurar; kar hızına göre uzar. `orman_isigi` ve `sualti` ışık huzmesi, `bulut_ustu` katmanlı bulut
 denizi, `uzay` nebula ve yıldız alanı verir. Bindirmede gök, zemin, bulut ve nebula çizilmez.
-Atmosfer ayarı: `{yogunluk: 0..1, ruzgar: [x,y,z]}`. Özne ayarı: `{olcek, konum:[x,y,z]}`.
+Atmosfer ayarı: `{yogunluk: 0..1, ruzgar: [x,y,z]}`. `kar_firtinasi`: `ruzgar` verilmezse yoğunlukla artan kendi
+esintisi; açıkça verilen değer (zayıf ya da `[0,0,0]` = dik kar) aynen kullanılır. Özne ayarı: `{olcek, konum:[x,y,z]}`.
 Dönüşüm ayarı: `{baslangic_s, bitis_s, malzeme: "altin"|"gumus"|"bakir", yon: "asagi"|"yukari"|"sol"|"sag"
 (patlama: "disari"|"iceri"), parca_sayisi, gecikme_payi}`; `gecikme_payi` (0.2..0.9, varsayılan 0.55) yalnız
 `parcaciga_dagilma`da: kopmanın sürenin ne kadarına yayıldığı (küçük = hep birden, büyük = kademeli). `kup_izgara` ve `karahindiba` kendi parçalarını verir (küpler, tohumlar). Kamera: `{hareket, lens_mm, baslangic_mesafe, bitis_mesafe, yukselme_derece, hedef:[x,y,z],
