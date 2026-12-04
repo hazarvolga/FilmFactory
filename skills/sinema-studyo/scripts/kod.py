@@ -1197,11 +1197,11 @@ def calistir(argv=None):
         sure = max(0.5, float(s.get("duration_s") or 4.0))
         kare = max(1, round(sure * a.fps))
 
-        serbest = not a.overlay and (kod_dir / f"{sid}.html").is_file() and serbest_kayitli_mi(kod_dir, sid)
-        three_is = sablon in _GPU_SABLONLAR or serbest
+        serbest_kayit = (kod_dir / f"{sid}.html").is_file() and serbest_kayitli_mi(kod_dir, sid)
+        three_is = sablon in _GPU_SABLONLAR or serbest_kayit
         isci = a.workers if a.workers > 0 else (1 if three_is else 2)
         ek_bayrak = ["--workers", str(isci)] + (["--verify"] if a.verify else [])
-        if (serbest or sablon == "tarif") and _kod_runtime.CHROME_EK_BAYRAK:
+        if (serbest_kayit or sablon == "tarif") and _kod_runtime.CHROME_EK_BAYRAK:
             ek_bayrak += ["--flags", _kod_runtime.CHROME_EK_BAYRAK]
 
         if a.overlay:
@@ -1210,7 +1210,8 @@ def calistir(argv=None):
                 kaynak = "ozel"
                 html_yol = ozel_html
             else:
-                kaynak = "sablon"
+                # Serbest planin bindirmesi denetlenmis modulden overlay=True host HTML'iyle kurulur.
+                kaynak = "serbest" if serbest_kayit else "sablon"
                 html_yol = kod_dir / f"_oto_{sid}_overlay.html"
             ov_dir = overlays_dir / sid
             komut = [
@@ -1319,7 +1320,16 @@ def calistir(argv=None):
                 kayit["hata"] = DENETIM_GEREKLI_MESAJ
                 hatali = True
                 continue
-            if kayit["motor"] != "cinecode":
+            if kayit["kaynak"] == "serbest" and not _kod_denetim.denetim_gecerli_mi(film, s["id"], ozel_yol)[0]:
+                kayit["durum"] = "denetim_gerekli"
+                kayit["hata"] = DENETIM_GEREKLI_MESAJ
+                hatali = True
+                continue
+            if kayit["kaynak"] == "serbest":
+                icerik = _kod_runtime.serbest_html(s, film, kod_dir / "serbest" / f"{s['id']}.mjs", width, height, a.fps,
+                                                   overlay=True)
+                html_yol.write_text(icerik, encoding="utf-8")
+            elif kayit["motor"] != "cinecode":
                 icerik = _secmeli_girdi_yaz(
                     s, kayit, html_yol, kod_dir / f"{s['id']}.html", rapor["film"], width, height, a.fps, cont, film,
                 )
