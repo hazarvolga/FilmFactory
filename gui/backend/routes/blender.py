@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import sys
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from ..config import SINEMA_PY
 from ..guards import (
     check_ram_preflight,
     dry_run_store,
@@ -20,6 +22,10 @@ from ..guards import (
 )
 from ..runner import runner
 from ..telemetry import collect_telemetry
+
+if str(SINEMA_PY.parent) not in sys.path:
+    sys.path.insert(0, str(SINEMA_PY.parent))
+import _blender_paket  # skill module  # isort: skip
 
 router = APIRouter(tags=["blender"])
 
@@ -173,6 +179,7 @@ async def blender_status(slug: str) -> dict[str, Any]:
             "blender_path": parsed.get("blender_path"),
             "version": version,
             "surum": version,
+            "surum_uygun": _blender_paket.surum_uygun(version),
             "surumler": parsed.get("surumler") or [],
             "render_script_mevcut": bool(parsed.get("render_script_mevcut", False)),
             "engines": list(BLENDER_ENGINES),
@@ -186,6 +193,7 @@ async def blender_status(slug: str) -> dict[str, Any]:
         "blender_path": None,
         "version": None,
         "surum": None,
+        "surum_uygun": False,
         "surumler": [],
         "render_script_mevcut": False,
         "engines": list(BLENDER_ENGINES),
