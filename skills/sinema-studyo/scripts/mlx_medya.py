@@ -154,6 +154,11 @@ def still_prompt(film, shot_id):
     grafik = gorsel.grafik_niyet_mi(s, cont, brief_metin)
     s_etkin = niyet._gorsel_ipucu_koru(s, s.get("niyet")) if grafik else s
     on_ek = "Flat editorial motion graphic design frame" if grafik else "Cinematic film still"
+    if not grafik:
+        import _prompt_zengin
+        duragan = _prompt_zengin.duragan_metin(_prompt_zengin.taze_kayit(film, s, cont))
+        if duragan:  # taze zengin prompt: kadraj, ozne, mekan, isik, kilit, kalite (kamera hareketi ve Avoid girmez)
+            return f"{on_ek}. {duragan}"
     parca = [on_ek, ", ".join(x for x in [s_etkin.get("size"), s_etkin.get("angle")] if x)]
     parca += [_ortak.sureklilik_tarifi(cont.get("characters", {}).get(c, "")) for c in s_etkin.get("characters") or []]
     parca += [_ortak.sureklilik_tarifi(cont.get("objects", {}).get(p, "")) for p in s_etkin.get("props") or []]

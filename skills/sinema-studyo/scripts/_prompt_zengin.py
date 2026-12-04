@@ -181,6 +181,18 @@ def taze_kayit(film: Path | None, shot: dict[str, Any], cont: dict[str, Any] | N
     return shot["prompt_zengin"] if tazelik(film, shot, cont) == "taze" else None
 
 
+def duragan_metin(kayit: dict[str, Any] | None) -> str:
+    """FLUX keyframe icin durağan bolumler (basliksiz): kadraj, ozne, mekan, isik, kilit, kalite. Yoksa ''."""
+    bolumler = (kayit or {}).get("bolumler") or {}
+    parca = [str(bolumler.get(k) or "").strip() for k in DURAGAN if k != "sureklilik"]
+    if not any(parca[1:4]):
+        return ""
+    kilit = str(bolumler.get("sureklilik") or "").strip()
+    if kilit:
+        parca.insert(4, f"Continuity lock: {kilit}")
+    return " ".join(p if p.endswith((".", "!", "?")) else p + "." for p in parca if p)
+
+
 # ---------------------------------------------------------------- model
 
 def model_sec() -> str:

@@ -46,6 +46,7 @@ import _kurtarma  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _pickup  # noqa: E402
+import _prompt_zengin  # noqa: E402
 
 VT = _ortak.vt_root()
 SD_CLI = VT / "engine_mac" / "bin" / "sd-cli"
@@ -400,19 +401,28 @@ def _karakter_adlari(cont):
     return adlar
 
 
+def _h3_sarmala(govde, shot, cont):
+    """Hazir govdeyi H3 alanlarina sarar: (resim basligi) + integrated_multimodal_description + 2 ses alani."""
+    soundscape, muzik = _h3_ses_ayir(shot, cont)
+    baslik = _h3_kare_basligi(shot)
+    on = (baslik + "\n\n") if baslik else ""
+    return (
+        f"{on}integrated_multimodal_description: [Shot 1] {govde}\n"
+        f"overall_soundscape: {soundscape}\n"
+        f"non_diegetic_music: {muzik}"
+    )
+
+
 def prompt_kur(shot, cont, film=None):
+    """Oncelik: prompt_override (yonetmen) > taze prompt_zengin (sinema.py prompt) > kayitlardan kurucu."""
     if shot.get("prompt_override"):
         p = shot["prompt_override"].strip()
         if "integrated_multimodal_description:" not in p and "Audio:" not in p:
-            soundscape, muzik = _h3_ses_ayir(shot, cont)
-            baslik = _h3_kare_basligi(shot)
-            on = (baslik + "\n\n") if baslik else ""
-            return (
-                f"{on}integrated_multimodal_description: [Shot 1] {p}\n"
-                f"overall_soundscape: {soundscape}\n"
-                f"non_diegetic_music: {muzik}"
-            )
+            return _h3_sarmala(p, shot, cont)
         return p
+    zengin = _prompt_zengin.taze_kayit(film, shot, cont)
+    if zengin:
+        return _h3_sarmala(str(zengin["metin"]).strip(), shot, cont)
     eksik = []
     karakter = []
     for c in shot.get("characters") or []:
