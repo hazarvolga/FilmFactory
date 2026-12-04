@@ -1,7 +1,8 @@
 # Kurgu, conform, renk ve teslim
 
-Kurgu kararları önce hızlıca `edit.json`'da alınır (ajan yönetir), ince kurgu ve renk
-**DaVinci Resolve**'da yapılır (kullanıcı GUI'de). Bu dosya iki dünya arasındaki köprüyü anlatır.
+Kurgu kararları önce hızlıca `edit.json`'da alınır (ajan yönetir). Renk stüdyo içinde ayrı katmanda
+(`07_renk/grade.json`) verilir; ince kurgu ve DaVinci Resolve teslimi seçmelidir (temiz master + aynı LUT'lar).
+Bu dosya iki dünya arasındaki köprüyü anlatır.
 
 ## 1. Kâğıt kurgu ve animatic (çekimden önce)
 
@@ -66,9 +67,32 @@ python3 $S/kurgu_cikar.py Filmler/<slug> --surum master --upscale-eksik   # 4K m
 FCPXML 1.8 ve CMX3600 EDL biçiminde yazılır. Resolve'da içe aktarma bu Mac'te henüz
 denenmedi [denenmedi]; sorun olursa EDL yolunu kullan ve bana hata mesajını göster.
 
-## 4. Renk akışı (grade'e hazır hat)
+## 4. Renk akışı (iki katman: temiz kaynak + ayrı renk)
 
-Kaynak: 4K temiz master'lar (`LOOK=0`, grain yok, renk müdahalesi yok, 10-bit HEVC).
+Kaynak ve temiz master her zaman `LOOK=0` (grain yok, renk müdahalesi yok, 10-bit HEVC). Renk yalnız
+`07_renk/` katmanında durur ve geri alınabilir.
+
+**Tek renk dosyası `07_renk/grade.json`:**
+`{"kaynak": "otomatik|yonetmen", "teslim": "ic|davinci", "default": {...}, "scenes": {"<no>": {...}}, "shots": {"<shot_id>": {...}}}`.
+Öğe: `lut` (`07_renk/luts/` altında `.cube`), `strength` (0..1), isteğe bağlı `extra`. Çözüm sırası default < sahne < plan.
+- `extra` serbest ffmpeg metni değildir: yalnız `eq=` (contrast, brightness, saturation, gamma) ve `colorbalance=`
+  (rs..bh), sayısal ve sınırlı. LUT yolu `07_renk/luts/` dışına çıkamaz. Doğrulama tek yerde: `scripts/_renk.py`.
+- Güç LUT'a gömülür (`07_renk/luts/.onbellek/<ad>_s<NNN>.cube`); kurguda her klip tek `lut3d` alır, geçişte karışmaz.
+- CDL yok; DaVinci'ye LUT gider. `01_bible/renk_mirasi.json` yalnız rapor aracıdır.
+
+**Akış:**
+1. `sinema.py renk baslangic <film> [--yaz] [--yeniden]`: Look DNA'dan deterministik başlangıç LUT'u
+   (`referans_etiket` -> hazır ayar; ışık sıcaklığı ±0.04 temp; kontrast ±0.08; güç 0.8). Dolu default yalnız `--yeniden` ile ezilir.
+2. `sinema.py renk ayarla <film> --hedef default|sahne:N|plan:ID [--lut] [--strength] [--extra] [--sil]`,
+   `renk match <ref> --film F --plan ID --yaz` (eşleme filtresi plana yazılır), `renk scopes <take> --film F`.
+3. `sinema.py renk grade <film>`: SECILDI take'lerin hızlı LUT önizlemesi (`07_renk/graded/`).
+4. Temiz master (`..._LOOK0`) üretildikten sonra iç renkli master ikinci kurgu geçişidir:
+   `sinema.py kurgu <film> --surum master --renk` (ad `_RENK`; katman boşsa "Renk katmanı boş" hatası).
+5. `sinema.py renk teslim <film> ic|davinci`. `ic` (varsayılan): iç renkli master teslim edilir, QC onda yapılır.
+   `davinci`: `sinema.py renk davinci-paket <film>` -> `08_teslim/davinci/` (LUT'lar, grade.json, `renk_haritasi.csv`); temiz master + aynı LUT'lar Resolve'a aktarılır.
+Pilot (Durak 3) aynı sırayı izler: grade yoksa baslangic, temiz master, teslime göre iç renkli master ya da DaVinci paketi.
+
+### DaVinci Resolve yolu (seçmeli)
 
 Resolve renk yönetimi:
 - Color science: DaVinci YRGB. Timeline color space: **Rec.709 Gamma 2.4**.
@@ -83,7 +107,7 @@ Node sırası (her klip; renk bilimi, ACES 2.0, LMT vs 3D LUT ve CMY yoğunluğu
 3. **Film görünümü / LUT:** gerekiyorsa tek bir LUT, düşük opaklıkla.
 4. **Doku en son:** grain (orta ton ağırlıklı), halation. Resolve'un Film Grain efekti Studio sürümündedir; ücretsiz
    sürümde final dışa aktarımdan sonra hafif grain FFmpeg ile verilir
-   (`noise=alls=4:allf=t+u`; master her zaman `LOOK=0`, grain yalnız DaVinci'de en son eklenir).
+   (`noise=alls=4:allf=t+u`; temiz master her zaman `LOOK=0`, grain kaynağa basılmaz, en son eklenir).
 
 **Teslim teknik düzeltmeleri:** HDR/SDR iş akışında yön daima **HDR master -> SDR trim pass** olur (SDR'dan HDR türetilmez). Sinema DCP bit hızı çözünürlükten bağımsız 250 Mbit/s tavanlıdır; X'Y'Z' kodlama konteyneri, DCI-P3 ise projeksiyon hedef gamutudur. RED log eğrisi `Log3G10` (`REDWideGamutRGB`), `IPP2` ise görüntü işleme hattıdır. Netflix `-27 LKFS` hedefi dialog-gated ve `-2.0 dBTP` sınırlıdır (bkz. `references/ses-muhendisligi.md`).
 
@@ -97,6 +121,7 @@ AI kliplerine özgü notlar: sahneler arasında renk sıcaklığı kayabilir (en
   - `python3 <scripts>/color.py scopes <video> --at 2.0 -o 07_renk/scopes.png` (waveform + vectorscope + histogram)
   - `python3 <scripts>/color.py match <referans.mp4> <hedef.mp4>` (iki plan arası renk eşleme filtresi)
   - `python3 <scripts>/color.py grade Filmler/<slug> --dry-run` (07_renk/grade.json ile SECILDI take'lerin LUT önizlemesi)
+  - `python3 <scripts>/color.py baslangic|ayarla|teslim|davinci-paket Filmler/<slug> ...` (renk katmanı; yukarıdaki akış)
 - **Müzik klibinde vuruşa kesme (`beats.py`):**
   - `python3 <scripts>/beats.py analyze 06_ses/muzik/sarki.wav -o 05_kurgu/beats.json`
   - `python3 <scripts>/beats.py plan 05_kurgu/beats.json --every 2`

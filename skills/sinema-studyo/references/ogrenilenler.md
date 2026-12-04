@@ -413,3 +413,12 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
 ## 30. Onay Kademeleri (03.12.2026)
 
 - 2026-12-03: Her onayı engel yapmak iş akışını dağıttı. Kademe: sert yalnız güvenlik/yasal/teslim; gerisi uyarı. Kademe tablosu `_kapi_kademe.py`.
+
+### 49. Renk İki Katman: Temiz Kaynak, Ayrı Renk, Varsayılan İç Renkli Master (04.12.2026)
+- **Sorun:** `07_renk/grade.json` yalnız `color.py grade` önizlemesinde okunuyordu; yazan kod, master'a bağlantı ve teslim seçimi yoktu. Belgeler "renk yalnız DaVinci'de" diyordu, `AGENTS.md` §3 ise "varsayılan iç renkli master" diyordu. `extra` ham ffmpeg metniydi (filtre enjeksiyonu açığı) ve LUT yolu denetlenmiyordu.
+- **Kalıcı kurallar (`_renk.py`, `color.py`, `kurgu_cikar.py --renk`, `oto.py` Durak 3, `gui/backend/routes/renk.py`):**
+  - Tek renk dosyası `07_renk/grade.json`; doğrulama tek yerde (`_renk.dogrula`). `extra` yalnız `eq=`/`colorbalance=` sayısal ve sınırlı; LUT yalnız `07_renk/luts/` altında `.cube`. Kayıtsız plan uyarıdır, çökme değildir; bozuk dosya anlaşılır hata verir (GUI 422).
+  - Güç LUT'a gömülür (`.onbellek/<ad>_s<NNN>.cube`): geçişli kurguda her klip tek `lut3d` ile kendi LUT'unu alır, `split/blend` etiket çakışması olmaz.
+  - Temiz master (`_LOOK0`) her zaman önce üretilir ve korunur; iç renkli master ikinci kurgu geçişidir (`_RENK`). `--renk` ile `_LOOK0` adlı çıktı reddedilir.
+  - Başlangıç LUT'u Look DNA'dan deterministik türetilir (AI yok); dolu default yalnız `--yeniden` ile ezilir.
+  - `color.py match` önerisi sınır dışı değerleri kırpar ve `kirpilan` listesinde bildirir (sentetik testte doygunluk 3,43 çıktı).

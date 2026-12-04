@@ -1,6 +1,6 @@
 # Renk Bilimi: Itten Kontrastları, Çıkarmalı Film Yoğunluğu, ACES 2.0 ve DaVinci Resolve
 
-Bu modül, `kurgu-renk-teslim.md` §4 ve `scripts/color.py` için bilimsel renk düzenleme temelini verir. `FilmFactory`'de tüm 4K masterlar DaVinci Resolve için temiz (`LOOK=0`, 10-bit HEVC, grain/LUT gömülmeden) üretilir.
+Bu modül, `kurgu-renk-teslim.md` §4 ve `scripts/color.py` için bilimsel renk düzenleme temelini verir. `FilmFactory`'de kaynak ve temiz master her zaman `LOOK=0` (10-bit HEVC, grain/LUT gömülmeden) üretilir. Renk ayrı katmandadır (`07_renk/grade.json`): varsayılan teslim, bu katmanın LUT'larıyla ikinci geçişte üretilen iç renkli master'dır (`_RENK`); DaVinci seçmelidir ve temiz master + aynı LUT'larla yapılır.
 
 ## 1. Johannes Itten'in 7 Renk Kontrastı ve Hafıza Renkleri
 
@@ -54,7 +54,7 @@ Renk yalnızca estetik değil, 3B derinlik ve anlatı hiyerarşisi aracıdır:
 
 ## 5. DaVinci Resolve Düğüm (Node) Sırası ve `LOOK=0` Gerekçesi
 
-Neden `LOOK=0` zorunludur? Kontrast, grain veya stilize LUT'u 8-bit/sıkıştırılmış AI klibe önceden gömmek dijital gölge gürültüsünü büyütür, Düğüm 0 gürültü temizliğini ve çekim eşlemeyi bozar.
+Neden `LOOK=0` zorunludur? Kontrast, grain veya stilize LUT'u 8-bit/sıkıştırılmış AI klibe önceden gömmek dijital gölge gürültüsünü büyütür, Düğüm 0 gürültü temizliğini ve çekim eşlemeyi bozar. Bu yüzden renk kaynağa değil, temiz master'dan türetilen ayrı bir teslime uygulanır; temiz master her zaman korunur.
 
 1. **Düğüm 0 - Gürültü Azaltma (NR - daima kontrasttan ÖNCE):**
    - Önce **Temporal NR** (1-5 kare hareket kestirimli luma temizliği; hayaletlenmeye karşı düşük eşik).
