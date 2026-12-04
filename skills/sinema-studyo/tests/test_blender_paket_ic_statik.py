@@ -80,3 +80,12 @@ def test_kw_dagiticida_yeniden_dogrulanir():
     main = _fonksiyon("main")
     assert _cagrilar(main, "kw_dogrula")
     assert any(isinstance(d, ast.Compare) and "surum" in ast.unparse(d) for d in ast.walk(main))
+
+
+def test_kayittan_once_acik_dosya_ve_yol_siniri_denetlenir():
+    """M1/M2: save_as_mainfile'dan once yazma_yollari_hatasi(job, bpy.data.filepath) cagrilir."""
+    main = _fonksiyon("main")
+    kayit = _cagrilar(main, "save_as_mainfile")[0]
+    denetim = _cagrilar(main, "yazma_yollari_hatasi")
+    assert denetim and min(c.lineno for c in denetim) < kayit.lineno
+    assert any("bpy.data.filepath" in ast.unparse(c) for c in denetim if c.lineno < kayit.lineno)

@@ -162,7 +162,7 @@ def plan_kur(film, islem: str, **secenek) -> dict:
     job_yol = hd.film_ici(film, f"{JOB_REL}/{islem}-{p['etiket']}.job.json")
     job = {"surum": JOB_SURUM, "islem": islem, "girdi": str(girdi), "girdi_tur": p["girdi_tur"],
            "cikti_blend": str(cikti) if cikti else None, "vendor_dir": str(VENDOR_DIR), "adimlar": p["adimlar"],
-           "render": p.get("render"), "rapor": str(rapor), "look0": True}
+           "render": p.get("render"), "rapor": str(rapor), "look0": True, "film": str(film)}
     from _blender_sahne_kur import blender_bul
     return {
         "ok": True, "islem": islem, "girdi": hd.goreli(film, girdi), "girdi_tur": p["girdi_tur"],

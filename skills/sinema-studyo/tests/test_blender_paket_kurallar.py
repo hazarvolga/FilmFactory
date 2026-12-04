@@ -116,3 +116,31 @@ def test_renk_onerisi_gecersiz_girdi():
 def test_hava_tur_esleme():
     assert k.HAVA_TURLERI == {"yagmur": "rain", "kar": "snow", "toz": "dust", "kul": "ash", "kor": "embers"}
     assert k.SIDDETLER == ("light", "moderate", "heavy", "storm")
+
+
+def _job(kok, **ek):
+    return {"film": str(kok), "girdi": str(kok / "a.blend"), "cikti_blend": str(kok / "a.atmosfer.blend"),
+            "render": None, "adimlar": [], **ek}
+
+
+def test_yazma_yollari_film_icinde_kalir(tmp_path):
+    """M2: dagitici yazma yollarini (cikti, render klasoru, review_shots out) film kokune yeniden sinirlar."""
+    kok = tmp_path / "film"
+    kok.mkdir()
+    assert k.yazma_yollari_hatasi(_job(kok), None) is None
+    assert "disinda" in k.yazma_yollari_hatasi(_job(kok, cikti_blend=str(tmp_path / "x.blend")), None)
+    assert "disinda" in k.yazma_yollari_hatasi(_job(kok, render={"klasor": str(tmp_path / "png")}), None)
+    adim = {"betik": "review_shots", "kw": {"out": str(tmp_path / "r.png")}}
+    assert "disinda" in k.yazma_yollari_hatasi(_job(kok, adimlar=[adim]), None)
+    assert "film koku" in k.yazma_yollari_hatasi({**_job(kok), "film": None}, None)
+
+
+def test_cikti_acik_dosyayla_ayni_olamaz(tmp_path):
+    """M1: Blender'in gercekten actigi dosya (bpy.data.filepath) da karsilastirilir."""
+    kok = tmp_path / "film"
+    kok.mkdir()
+    job = _job(kok)
+    assert "kaynak ezilmez" in k.yazma_yollari_hatasi(job, job["cikti_blend"])
+    assert "kaynak ezilmez" in k.yazma_yollari_hatasi({**job, "cikti_blend": job["girdi"]}, None)
+    assert k.yazma_yollari_hatasi(job, job["girdi"]) is None
+    assert k.yazma_yollari_hatasi(job, "") is None  # glb girdisinde acik dosya yok

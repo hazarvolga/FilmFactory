@@ -118,6 +118,9 @@ def main():
         cikti = Path(job["cikti_blend"]).resolve() if job.get("cikti_blend") else None
         if cikti is not None and cikti == girdi:
             raise PaketHatasi("Cikti .blend girdi ile ayni olamaz (kaynak ezilmez).")
+        hata = kur.yazma_yollari_hatasi(job, None)
+        if hata:
+            raise PaketHatasi(hata)
         if job["girdi_tur"] == "glb":
             bpy.ops.wm.read_factory_settings(use_empty=True)
             bpy.ops.import_scene.gltf(filepath=str(girdi))
@@ -134,8 +137,9 @@ def main():
             sonuclar.append({"betik": betik, "sonuc": sonuc})
         gorseller = _render(sc, job["render"]) if job.get("render") else []
         if cikti is not None:
-            if cikti == girdi:
-                raise PaketHatasi("Cikti .blend girdi ile ayni olamaz (kaynak ezilmez).")
+            hata = kur.yazma_yollari_hatasi(job, bpy.data.filepath)  # Blender'in actigi gercek dosya (M1)
+            if cikti == girdi or hata:
+                raise PaketHatasi(hata or "Cikti .blend girdi ile ayni olamaz (kaynak ezilmez).")
             cikti.parent.mkdir(parents=True, exist_ok=True)
             bpy.ops.wm.save_as_mainfile(filepath=str(cikti), copy=True)
         _emit({"ok": True, "islem": job["islem"], "adimlar": sonuclar, "gorseller": gorseller,

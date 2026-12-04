@@ -97,3 +97,22 @@ def test_gercek_turntable_dort_png_256px(tmp_path, blender):
     assert [Path(p).name for p in sonuc["gorseller"]] == ["on.png", "uc_ceyrek.png", "profil.png", "arka.png"]
     for p in sonuc["gorseller"]:
         assert (film / p).stat().st_size > 0
+
+
+GRADE_EKLE = ("import bpy; g = bpy.data.node_groups.new('ENV_Grade_eski', 'CompositorNodeTree'); "
+              "g.use_fake_user = True; bpy.ops.wm.save_mainfile()")
+
+
+@pytest.mark.blender
+def test_gercek_look0_ihlalinde_cikti_kaydedilmez(tmp_path, blender):
+    """M7: girdi .blend'de ENV_Grade kompozitor grubu varsa dagitici ok:false doner, cikti .blend yazilmaz."""
+    film = _film(tmp_path, blender)
+    kaynak = film / "03_previz" / "blender" / "sh01.blend"
+    subprocess.run([blender, "--background", "--factory-startup", str(kaynak), "--python-expr", GRADE_EKLE],
+                   check=True, capture_output=True, timeout=180)
+    once = _sha(kaynak)
+    plan = bp.plan_kur(film, "atmosfer", plan="sh01", zaman="golden")
+    with pytest.raises(RuntimeError, match="LOOK=0 ihlali"):
+        bp.calistir_plan(plan, blender=blender)
+    assert not (film / plan["cikti_blend"]).exists()
+    assert _sha(kaynak) == once

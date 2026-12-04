@@ -10,6 +10,7 @@ Bu modul yalniz standart kutuphane kullanir; Blender'in kendi Python'unda da ice
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 IZINLI: dict[str, frozenset[str]] = {
@@ -91,6 +92,34 @@ def look0_ihlalleri(durum: dict) -> list[str]:
     if grade:
         ihlal.append(f"ENV_Grade kompozitor dugumu var: {grade}")
     return ihlal
+
+
+def _yazma_yollari(job: dict) -> list[str]:
+    yollar = [job["cikti_blend"]] if job.get("cikti_blend") else []
+    if job.get("render"):
+        yollar.append(job["render"]["klasor"])
+    yollar += [a["kw"]["out"] for a in job.get("adimlar") or [] if (a.get("kw") or {}).get("out")]
+    return yollar
+
+
+def yazma_yollari_hatasi(job: dict, acik_dosya: str | None) -> str | None:
+    """Dagitici kayit oncesi: tum yazma yollari film kokunde mi, cikti girdi/acik dosyayla ayni mi (bpy'siz).
+
+    acik_dosya: Blender'in gercekten actigi .blend (bpy.data.filepath); bos ise (glb) yalniz job girdisi karsilastirilir.
+    """
+    if not job.get("film"):
+        return "job film koku yok."
+    kok = Path(job["film"]).resolve()
+    for yol in _yazma_yollari(job):
+        if not Path(yol).resolve().is_relative_to(kok):
+            return f"Yazma yolu film klasoru disinda: {yol}"
+    if not job.get("cikti_blend"):
+        return None
+    cikti = Path(job["cikti_blend"]).resolve()
+    kaynaklar = {Path(job["girdi"]).resolve(), *([Path(acik_dosya).resolve()] if acik_dosya else [])}
+    if cikti in kaynaklar:
+        return "Cikti .blend acik kaynak dosyayla ayni olamaz (kaynak ezilmez)."
+    return None
 
 
 def _sayi(v: float) -> str:

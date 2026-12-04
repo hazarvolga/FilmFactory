@@ -121,7 +121,8 @@ def test_job_json_semasi(tmp_path):
                        ("hava", {"plan": "sh01", "tur": "toz"}), ("turntable", {"grup": "karakter", "ad": "ayse", "onay": True})):
         job = bp.plan_kur(film, islem, **sec)["job_veri"]
         assert set(job) == {"surum", "islem", "girdi", "girdi_tur", "cikti_blend", "vendor_dir", "adimlar", "render",
-                            "rapor", "look0"}
+                            "rapor", "look0", "film"}
+        assert job["film"] == str(film)
         assert job["surum"] == 1 and job["look0"] is True and job["islem"] == islem
         assert Path(job["vendor_dir"]).is_dir() and Path(job["girdi"]).is_absolute()
         for adim in job["adimlar"]:
