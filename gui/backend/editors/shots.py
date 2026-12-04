@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import _kapi
 import _senaryo
 from fastapi import HTTPException
 
@@ -18,6 +19,9 @@ from ..kod_sablon import nesne_ayarlari_dogrula, sablon_bilgisi
 from ..readers import _normalize_territory
 from ._io import atomic_write_json
 from .kuyruk import KUYRUK_ALANLARI, kuyruk_alanlarini_uygula, kuyruk_bilgisi
+
+# Otomatik denetimin plana yazdigi izler (skill `_kapi` ile tek liste): yeni kare secilince birlikte silinir.
+KARE_DENETIM_IZLERI: tuple[str, ...] = tuple(_kapi.KARE_DENETIM_IZLERI)
 
 # ---------------------------------------------------------------- plan sirasi (surukle-birak)
 ORDER_BACKUP_GLOB = "shotlist.json.bak-*"
@@ -60,8 +64,8 @@ def update_shot_gate(
     keyframe_rel_path: str | None = None,
     keep_review: bool = False,
 ) -> dict[str, Any]:
-    """Goz kapilarini ve/veya planin ilk karesini yazar. Yeni kare secimi `keyframe_kontrol`/`keyframe_denetim`
-    isaretini kaldirir; `keep_review` (bolgesel duzeltme) ise kare yeniden denetlenene kadar korur."""
+    """Goz kapilarini ve/veya planin ilk karesini yazar. Yeni kare secimi denetim izlerini
+    (`KARE_DENETIM_IZLERI`: kontrol, denetim, kisi) kaldirir; `keep_review` (bolgesel duzeltme) ise kare yeniden denetlenene kadar korur."""
     film_dir = get_project_dir(slug)
     if gates is not None:
         gate_path = film_dir / "03_previz" / ".gui_gates.json"
@@ -90,8 +94,8 @@ def update_shot_gate(
                 s["keyframe"] = keyframe_rel_path
                 s["keyframe_kaynak"] = "yonetmen"
                 if not keep_review:
-                    s.pop("keyframe_kontrol", None)
-                    s.pop("keyframe_denetim", None)
+                    for alan in KARE_DENETIM_IZLERI:
+                        s.pop(alan, None)
                 matched = True
                 break
         if not matched:
