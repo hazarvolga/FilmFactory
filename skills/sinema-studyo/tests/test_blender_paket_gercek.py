@@ -16,9 +16,10 @@ KUP_KUR = ("import bpy; bpy.ops.wm.read_factory_settings(use_empty=False); "
            "bpy.context.scene.camera = bpy.data.objects.get('Camera'); "
            "bpy.ops.wm.save_as_mainfile(filepath={yol!r})")
 LOOK_OKU = ("import bpy, json; vs = bpy.context.scene.view_settings; "
-            "print('LOOK=' + json.dumps({{'vt': vs.view_transform, 'look': vs.look, 'exp': vs.exposure, "
+            "print('LOOK=' + json.dumps({'vt': vs.view_transform, 'look': vs.look, 'exp': vs.exposure, "
             "'koll': sorted(c.name for c in bpy.data.collections), "
-            "'mat': sorted(m.name for m in bpy.data.materials if m.get('env_weather'))}}))")
+            "'mat': sorted(m.name for m in bpy.data.materials if m.get('env_weather'))}))")
+# LOOK_OKU .format() ile kullanilmaz: suslu parantez tek olmali (cift parantez Blender'da {dict} kumesi -> TypeError).
 
 
 @pytest.fixture
