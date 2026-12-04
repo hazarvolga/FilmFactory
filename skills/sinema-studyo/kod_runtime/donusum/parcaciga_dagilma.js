@@ -8,6 +8,14 @@ import { diskBulutu } from '../atmosfer/parcacik_alani.js';
 
 export const VARSAYILAN = { baslangic_s: 0.5, bitis_s: 3.5, yon: 'yukari', parca_sayisi: 6000, mesafe: 2.5,
   ruzgar: [0.8, 0.15, 0.1], gecikme_payi: 0.55 };
+// Kademeli kopma payi katalog araligi (katalog.json, _kod_tarif.py _SINIR ile ayni). 1'e yakin pay (1 - pay) * sure
+// suresini sifira indirip her taneyi aninda koparirdi; serbest modulden gelen deger de sinirlanir.
+const GECIKME_ARALIK = [0.2, 0.9];
+
+/** Saf: cozulmus ayardan sinirli gecikme payi. */
+export function gecikmePayi(a) {
+  return Math.min(GECIKME_ARALIK[1], Math.max(GECIKME_ARALIK[0], Number(a.gecikme_payi ?? VARSAYILAN.gecikme_payi)));
+}
 
 /**
  * Saf parcacik yolu.
@@ -23,7 +31,7 @@ export function yol(a, tablo, gurultu, t, cikti) {
   const konum = cikti ?? new Float32Array(n * 3);
   const ilerleme = new Float32Array(n);
   const sure = a.bitis_s - a.baslangic_s;
-  const pay = a.gecikme_payi;
+  const pay = gecikmePayi(a);
   const d = YONLER[a.yon] ?? YONLER.yukari;
   for (let i = 0; i < n; i++) {
     const bas = a.baslangic_s + tablo.sira[i] * pay * sure;
@@ -45,7 +53,7 @@ export function yol(a, tablo, gurultu, t, cikti) {
 export function durum(ayar, t) {
   const a = ayarCoz(ayar, VARSAYILAN);
   const p = aralik(t, a.baslangic_s, a.bitis_s);
-  return { p, cephe: aralik(t, a.baslangic_s, a.baslangic_s + a.gecikme_payi * (a.bitis_s - a.baslangic_s) + 1e-6) };
+  return { p, cephe: aralik(t, a.baslangic_s, a.baslangic_s + gecikmePayi(a) * (a.bitis_s - a.baslangic_s) + 1e-6) };
 }
 
 function eritme(ctx, hedef, kutu, a, cepheU) {

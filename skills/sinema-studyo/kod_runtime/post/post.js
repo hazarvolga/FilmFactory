@@ -73,7 +73,7 @@ function dofKontrol(TSL, a, olcek) {
 
 /**
  * @param {{THREE:object, TSL:object, renderer:object, scene:object, camera:object}} o
- * @returns {{api:object, cikti:()=>object, guncelle:(t:number)=>void}}
+ * @returns {{api:object, cikti:()=>object, guncelle:(t:number)=>void, aoAyari:()=>object|null}}
  */
 export function zincirKur({ TSL, renderer, scene, camera, overlay = false }) {
   const olcek = { yukseklik: renderer?.domElement?.height ? renderer.domElement.height / renderer.getPixelRatio() : 1080,
@@ -87,8 +87,8 @@ export function zincirKur({ TSL, renderer, scene, camera, overlay = false }) {
       const k = dofAyar;
       return Object.freeze({ odak: (m) => k.odakAyarla(m) });
     },
-    /** Ortam ortusu: varsayilan acik; ao(null) kapatir. */
-    ao(a) { aoAyar = aoCoz(a ?? null); },
+    /** Ortam ortusu: varsayilan acik; ao() varsayilan, ao(null) ya da guc 0 kapatir. */
+    ao(a) { aoAyar = aoCoz(a); },
     kontur(a = {}) { konturAyar = { kalinlik_px: sinirla(Number(a.kalinlik_px ?? 1.5), 0.5, 6), esik: Number(a.esik ?? 0.5) }; },
   });
   function cikti() {
@@ -105,7 +105,7 @@ export function zincirKur({ TSL, renderer, scene, camera, overlay = false }) {
     kuruldu = konturAyar ? konturUygula(TSL, gecis, renk, konturAyar, olcek, boyut) : renk;
     return kuruldu;
   }
-  return { api, cikti, guncelle() {} };
+  return { api, cikti, guncelle() {}, aoAyari: () => aoAyar };
 }
 
 // GTAO derinlikten (normal derinlikten turetilir, MRT gerekmez); yarim cozunurluk, 2x SSAA inisinde yumusar.

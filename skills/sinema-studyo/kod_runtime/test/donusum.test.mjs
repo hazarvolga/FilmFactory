@@ -115,3 +115,11 @@ test('nokta bulutu: boyut dagilimi carpik, kenar parlakligi siluette yuksek, kop
   }
   assert.ok(Math.abs(nokta.kopma(0.1, 0).h - nokta.kopma(0.1, 1 / 0.16).h) < 1e-9);
 });
+
+test('M7: parcaciga_dagilma gecikme_payi katalog araligina (0.2..0.9) sinirlanir', () => {
+  assert.equal(dagilma.gecikmePayi({ gecikme_payi: 0.999 }), 0.9);
+  assert.equal(dagilma.gecikmePayi({ gecikme_payi: 0 }), 0.2);
+  assert.equal(dagilma.gecikmePayi({ gecikme_payi: 0.4 }), 0.4);
+  const ayar = { baslangic_s: 0, bitis_s: 2 };
+  assert.deepEqual(dagilma.durum({ ...ayar, gecikme_payi: 5 }, 1), dagilma.durum({ ...ayar, gecikme_payi: 0.9 }, 1));
+});

@@ -76,3 +76,14 @@ test('zincir api ao fonksiyonu tasir', async () => {
   assert.equal(typeof z.api.ao, 'function');
   z.api.ao(null);
 });
+
+test('M1: ao() argumansiz varsayilani acar (bloom() gibi); yalniz ao(null) kapatir', async () => {
+  const TSL = await import('three/tsl');
+  const z = post.zincirKur({ TSL, renderer: null, scene: null, camera: null });
+  z.api.ao(null);
+  assert.equal(z.aoAyari(), null);
+  z.api.ao();
+  assert.deepEqual(z.aoAyari(), post.AO_VARSAYILAN);
+  z.api.ao({ guc: 0.5 });
+  assert.equal(z.aoAyari().guc, 0.5);
+});
