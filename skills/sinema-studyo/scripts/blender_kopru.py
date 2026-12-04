@@ -452,6 +452,9 @@ def _sureklilik_refleri(film, shot, cont):
         if norm.startswith("03_previz/keyframes/"):
             return
         p = (film_kok / norm).resolve()
+        if p.is_file() and "__sayfa__" in p.name:   # karakter sayfasi: birlesik sayfa degil onden panel (kart aynen kalir)
+            import _referans
+            p = Path(_referans.tek_gorunum(p)).resolve()
         if p.is_file() and str(p) not in gorulen:
             gorulen.add(str(p))
             bulunan.append(p)

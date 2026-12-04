@@ -764,6 +764,14 @@ def k_onayla(a):
                 else ("time_of_day", saat) if saat else ("locations", a.mekan))
     if not ad:
         hata("--karakter, --mekan, --nesne veya --saat")
+    if _referans.SAYFA_ISARETI in p.name:   # karakter sayfasi: kimlik eslesmeli, 10 panel klasor icinde (yeni alan yazilmaz)
+        if alan != "characters":
+            hata("karakter sayfasi yalniz karakter referansi olabilir")
+        import _karakter_sayfa
+        try:
+            _karakter_sayfa.sayfa_dogrula(film, p, ad)
+        except ValueError as exc:
+            hata(f"karakter sayfasi kilitlenemez: {exc}")
     grup = dict(cont.get(alan) or {})
     kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
     kayit["ref"] = str(p.resolve().relative_to(film))
@@ -1898,14 +1906,14 @@ def k_glb(a):
     elif not isinstance(kayit, dict):
         kayit = {}
     ref_path = _glb_kilitli_ref_coz(film, kayit, getattr(a, "gorsel", None))
-    # Karakter 3-gorunumlu kart ise yalniz ilk gorunumu kirpip edit/Hunyuan3D'ye ver (3 kopya olmasin)
-    if ref_path and ref_klasor == "karakter" and "__kart__" in ref_path.name:
+    # Karakter 3-gorunumlu kart ya da sayfa ise yalniz ilk (onden) gorunumu kirpip edit/Hunyuan3D'ye ver (3 kopya olmasin)
+    if ref_path and ref_klasor == "karakter" and _referans.pano_mi(ref_path.name):
         tek = _referans.tek_gorunum(ref_path)
         if tek and Path(tek).is_file():
             ref_path = Path(tek)
     kaynak = _glb_studyo_kaynak_uret(film, ref_klasor, grup, a.nesne, kayit, cont, ref_path=ref_path)
     _mlx_gorsel_bosalt()
-    if ref_klasor == "karakter" and "__kart__" in kaynak.name:
+    if ref_klasor == "karakter" and _referans.pano_mi(kaynak.name):
         tek = _referans.tek_gorunum(kaynak)
         if tek and Path(tek).is_file():
             kaynak = Path(tek)

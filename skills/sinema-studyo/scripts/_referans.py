@@ -4,17 +4,22 @@
                     Duzenleme modeli 3 gorunumlu panoyu "birkac kisi" / "buyuk nesne" olarak okuyordu: gercek
                     denemede 8/8 karede ayni kisi ikilendi. Pano galeride aynen kalir; kirpilmis kopya
                     `<ad>__tek.png` olarak yanina yazilir ve kaynaktan eskiyse yeniden uretilir.
+  __sayfa__         karakter sayfasi (Faz C): kirpma yok; sayfa klasorundeki `on.png` / `yuz_on.png` kopyasi
+                    `<klasor>/<sayfa>__tek.png` / `__yuz.png` doner (birlesik sayfa hicbir yolda edit'e gitmez).
   kisi_say(yol)     yerel goru modeliyle (MLX-Serve, 'vision' yetenekli) karedeki kisi sayisi.
                     Etiketli 11 karede 11/11 dogru, kare basina ~0,3-1 sn [olculdu 2026-11-27].
 """
 import base64
 import json
 import re
+import shutil
 from pathlib import Path
 
 import _yorumcu
 
-PANO_ISARETLERI = ("__kart__", "__gorunum__")
+PANO_ISARETLERI = ("__kart__", "__gorunum__", "__sayfa__")
+SAYFA_ISARETI = "__sayfa__"
+SAYFA_PANEL = {"__tek": "on.png", "__yuz": "yuz_on.png"}
 PANO_EN_BOY = 1.4        # bundan dar gorsel tek gorunumludur (foto, elle yuklenen referans)
 ZEMIN_FARKI = 30         # zeminden bu kadar farkli piksel figurdur (0-255)
 SUTUN_DOLULUK = 0.02     # bir sutunun figur sayilmasi icin dolu oran
@@ -63,11 +68,40 @@ def _ilk_figur(img):
     return x0, x1
 
 
+def pano_mi(ad):
+    """Cok gorunumlu referans mi (karakter karti, nesne gorunumu, karakter sayfasi)."""
+    return any(i in Path(str(ad)).name for i in PANO_ISARETLERI)
+
+
+def _sayfa_paneli(yol, sonek):
+    """`__sayfa__` referansinda klasordeki paneli `<klasor>/<sayfa><sonek>.png` olarak kopyalar (kaynaktan eskiyse yeniler).
+    Panel yoksa ya da klasor disina cikiyorsa yerlesimdeki `on` hucresini kirpar ve uyari basar."""
+    yol = Path(yol)
+    klasor = yol.with_suffix("") if yol.suffix.lower() == ".png" else yol
+    hedef = klasor / f"{klasor.name}{sonek}.png"
+    kaynak = klasor / SAYFA_PANEL[sonek]
+    gercek = klasor.resolve()
+    if kaynak.is_file() and kaynak.resolve().is_relative_to(gercek):
+        if not (hedef.exists() and hedef.stat().st_mtime >= kaynak.stat().st_mtime):
+            shutil.copyfile(kaynak, hedef)
+        return hedef
+    print(f"UYARI: {klasor.name} sayfa klasoru bozuk ({SAYFA_PANEL[sonek]} yok); birlesik sayfadan on hucresi kirpiliyor.")
+    import _karakter_sayfa
+    import gorsel
+    x, y, w, h = _karakter_sayfa.yerlesim()["hucreler"]["on"]
+    kirp = yol.with_name(f"{klasor.name}__tek.png")
+    if not (kirp.exists() and kirp.stat().st_mtime >= yol.stat().st_mtime):
+        gorsel.yaz(gorsel.oku(yol)[y:y + h, x:x + w], kirp)
+    return kirp
+
+
 def tek_gorunum(yol):
     """Pano ise ilk gorunusun kirpilmis kopyasinin yolunu, degilse girdiyi aynen doner."""
     yol = Path(yol)
-    if not any(i in yol.name for i in PANO_ISARETLERI) or yol.stem.endswith("__tek"):
+    if not pano_mi(yol.name) or yol.stem.endswith("__tek"):
         return yol
+    if SAYFA_ISARETI in yol.name:
+        return yol if yol.stem.endswith("__yuz") else _sayfa_paneli(yol, "__tek")
     if re.search(r"__f\d+$", yol.stem):   # fotografli turetme: tek nesneli gorsel, pano degil (kirpilirsa nesne kesilir)
         return yol
     import gorsel
@@ -85,7 +119,11 @@ def tek_gorunum(yol):
 
 def yuz_kirp(yol):
     """Yakin plan (CU/ECU/MCU) icin karakter referansinin ust/yuz kirpmasini (`<ad>__yuz.png`) uretir.
-    Okunamayan veya cok kucuk gorsellerde guvenle `tek_gorunum` ciktisina doner."""
+    Okunamayan veya cok kucuk gorsellerde guvenle `tek_gorunum` ciktisina doner. Karakter sayfasinda `yuz_on` paneli."""
+    if SAYFA_ISARETI in Path(yol).name and not Path(yol).stem.endswith(("__tek", "__yuz")):
+        hedef = _sayfa_paneli(yol, "__yuz")
+        if Path(hedef).stem.endswith("__yuz"):
+            return hedef
     tek = Path(tek_gorunum(yol))
     if tek.stem.endswith("__yuz"):
         return tek
