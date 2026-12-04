@@ -1,0 +1,110 @@
+// Atmosfer kalite turu: yukseklik sisi, katmanli parcaciklar, hiza gore uzayan kar, firtina ruzgari (saf fonksiyonlar)
+// ve dokuz on ayarin yeni parcalari (huzme, bulut katmani, nebula) sahte ctx ile.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as atmosfer from '../atmosfer/index.js';
+import { yukseklikSisi } from '../atmosfer/ortak.js';
+import { alanKur, katmanAyarlari, izUzunlugu } from '../atmosfer/parcacik_alani.js';
+import { firtinaRuzgari } from '../atmosfer/kar_firtinasi.js';
+import { mulberry32 } from '../cekirdek/prng.js';
+import { gurultuKur } from '../cekirdek/gurultu.js';
+import { arkaPlaniGizle } from '../host/bindirme.js';
+import { sahteCtx } from './_ctx.mjs';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { denetle } from '../denetim/statik.mjs';
+
+const KOK = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+const SIS = { yogunluk: 0.05, taban: 0, dusus: 0.15 };
+
+test('yukseklik sisi: zeminde FogExp2 ile ayni, yukseldikce incelir, mesafeyle artar', () => {
+  const zemin = yukseklikSisi(0, 0, 10, SIS);
+  assert.ok(Math.abs(zemin - (1 - Math.exp(-((0.05 * 10) ** 2)))) < 1e-9);
+  assert.ok(yukseklikSisi(0, 0, 20, SIS) > zemin);
+  assert.ok(yukseklikSisi(8, 8, 10, SIS) < zemin, 'yuksekte ince');
+  assert.ok(yukseklikSisi(0, 12, 10, SIS) < zemin, 'yukari bakan isin daha az sis gorur');
+  assert.ok(yukseklikSisi(0, 12, 10, SIS) > yukseklikSisi(12, 12, 10, SIS));
+  const kucuk = yukseklikSisi(2, 2 + 1e-7, 10, SIS), duz = yukseklikSisi(2, 2, 10, SIS);
+  assert.ok(Math.abs(kucuk - duz) < 1e-6, 'dikey fark sifira giderken sureklilik');
+  assert.equal(yukseklikSisi(0, 0, 0, SIS), 0);
+});
+
+test('katmanli parcacik: on katman iri, hizli ve kameraya yakin; arka katman ince ve yavas', () => {
+  const k = katmanAyarlari({ sayi: 1000, kutu: [10, 6, 10], merkez: [0, 2, 0], ruzgar: [1, 0, 0], dusus: 1 },
+    { boyut: 0.04, opaklik: 0.9 });
+  assert.deepEqual(k.map((x) => x.ad), ['on', 'orta', 'arka']);
+  const [on, orta, arka] = k;
+  assert.ok(on.cizim.boyut > orta.cizim.boyut && orta.cizim.boyut > arka.cizim.boyut);
+  assert.ok(on.alan.dusus > orta.alan.dusus && orta.alan.dusus > arka.alan.dusus);
+  assert.ok(on.alan.merkez[2] > orta.alan.merkez[2] && orta.alan.merkez[2] > arka.alan.merkez[2]);
+  assert.ok(on.cizim.yumusaklik >= orta.cizim.yumusaklik, 'on katman odak disi yumusak');
+  assert.ok(on.alan.ruzgar[0] > arka.alan.ruzgar[0]);
+});
+
+test('parcacik hizlari analitik: ruzgar*hiz ve dusus; konumun zaman turevine esit', () => {
+  const alan = alanKur({ sayi: 50, kutu: [100, 100, 100], ruzgar: [2, 0, 1], dusus: 1.5, gurultuGenlik: 0 },
+    mulberry32(4), gurultuKur(4));
+  const v = alan.hizlar();
+  const a = alan.konumlar(1), b = alan.konumlar(1.01);
+  for (let i = 0; i < 50; i++) {
+    for (let c = 0; c < 3; c++) {
+      const tur = (b[i * 3 + c] - a[i * 3 + c]) / 0.01;
+      if (Math.abs(tur) < 50) assert.ok(Math.abs(tur - v[i * 3 + c]) < 1e-3, `${i}:${c}`);
+    }
+  }
+});
+
+test('iz uzunlugu = hiz * pozlama suresi (180 derece obtrurator 1/(2 fps))', () => {
+  assert.ok(Math.abs(izUzunlugu([3, -4, 0], 24) - 5 / 48) < 1e-12);
+  assert.equal(izUzunlugu([0, 0, 0], 24), 0);
+});
+
+test('firtina ruzgari: ruzgar verilmese de kar egilir; verilen guclu ruzgar korunur', () => {
+  const r0 = firtinaRuzgari([0, 0, 0], 0.7);
+  assert.ok(Math.hypot(r0[0], r0[2]) > 0.8);
+  assert.deepEqual(firtinaRuzgari([3, 0, 1], 0.7), [3, 0, 1]);
+  assert.ok(Math.hypot(...firtinaRuzgari([0, 0, 0], 1)) > Math.hypot(...firtinaRuzgari([0, 0, 0], 0.1)));
+});
+
+test('sis dugumu: on ayarlar sahneye yukseklik sisi kurar (uzay haric)', async () => {
+  for (const ad of ['sis', 'kar_firtinasi', 'orman_isigi', 'col_tozu', 'gece_sehir', 'bulut_ustu', 'sualti', 'gece_okyanus']) {
+    const ctx = await sahteCtx();
+    atmosfer.kur(ctx, ad, {});
+    assert.ok(ctx.scene.fogNode, ad);
+  }
+  const ctx = await sahteCtx();
+  atmosfer.kur(ctx, 'uzay', {});
+  assert.equal(ctx.scene.fogNode ?? null, null);
+});
+
+function adlar(nesne) {
+  const s = [];
+  nesne.traverse((o) => s.push(o.name));
+  return s;
+}
+
+test('yeni parcalar: orman huzme, bulut katmanlari, uzay nebula, kar katmanlari; nebula bindirmede gizlenir', async () => {
+  const beklenen = { orman_isigi: ['ff-huzme'], bulut_ustu: ['ff-bulut-katman'], uzay: ['ff-nebula'],
+    kar_firtinasi: ['ff-kar_on', 'ff-kar_orta', 'ff-kar_arka'] };
+  for (const [ad, parcalar] of Object.entries(beklenen)) {
+    const ctx = await sahteCtx();
+    const a = atmosfer.kur(ctx, ad, {});
+    const s = adlar(a.nesne);
+    for (const p of parcalar) assert.ok(s.some((x) => x.startsWith(p)), `${ad}: ${p} yok (${s.join(',')})`);
+    a.guncelle(1.25);
+  }
+  const ctx = await sahteCtx();
+  const u = atmosfer.kur(ctx, 'uzay', {});
+  arkaPlaniGizle(ctx.scene);
+  let nebula = null;
+  u.nesne.traverse((o) => { if (o.name === 'ff-nebula') nebula = o; });
+  assert.equal(nebula.visible, false);
+});
+
+test('huzme.js ve isik.js kutuphane statik denetiminden gecer (LOOK=0, zaman, ag)', () => {
+  for (const yol of ['atmosfer/huzme.js', 'isik/isik.js', 'post/post.js']) {
+    assert.deepEqual(denetle(readFileSync(join(KOK, yol), 'utf8'), 'set', { kutuphane: true }).ihlaller, [], yol);
+  }
+});

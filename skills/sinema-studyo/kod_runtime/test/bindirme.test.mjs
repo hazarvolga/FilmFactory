@@ -84,7 +84,12 @@ test('bindirme render: kose saydam, parcacik bolgesinde alfa var', { skip: duman
   assert.equal(r.kareler.length, 1, r.kareCikti?.cikti.slice(-600));
   const { w, h, px } = kareRgba(r.kareler[0], 320, 180);
   const alfa = (x, y) => px[(y * w + x) * 4 + 3];
-  assert.deepEqual([alfa(0, 0), alfa(w - 1, 0), alfa(0, h - 1), alfa(w - 1, h - 1)], [0, 0, 0, 0]);
+  // Fon cizilmez: kenar cercevesi buyuk olcude tam saydam. Tek tek koseler yogun kar katmaninda bir tanenin
+  // altinda kalabilir (kalite turu: uc katmanli, izli kar), bu yuzden tek piksel yerine cerceve orani denetlenir.
+  let kenar = 0, bos = 0;
+  for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { kenar++; if (alfa(x, y) === 0) bos++; }
+  for (let y = 1; y < h - 1; y++) for (const x of [0, w - 1]) { kenar++; if (alfa(x, y) === 0) bos++; }
+  assert.ok(bos / kenar > 0.6, `kenar cercevesinde saydam oran ${(bos / kenar).toFixed(2)}`);
   let dolu = 0;
   for (let i = 3; i < px.length; i += 4) if (px[i] > 0) dolu++;
   assert.ok(dolu > 0 && dolu < w * h, `alfa>0 piksel: ${dolu}`);

@@ -73,7 +73,7 @@ export function kur(ctx, hamAyar) {
   const m = a.merkez;
   const geceRengi = isikla(THREE, 0x0b1626, a.isik_rengi);
   scene.background = geceRengi.clone();
-  sisKur(ctx, geceRengi, 0.004 + 0.006 * a.yogunluk);
+  sisKur(ctx, geceRengi, 0.004 + 0.006 * a.yogunluk, { taban: m[1], dusus: 0.03 });
   const zaman = zamanUniform(ctx);
   const takim = dalgalar(a.ruzgar, a.yogunluk, ctx.prng('atmosfer:okyanus'));
   const gok = { nesne: gokKur(ctx, { ust: 0x050a14, ufuk: 0x1b2c44, alt: 0x0b1626, isikRengi: a.isik_rengi }) };
