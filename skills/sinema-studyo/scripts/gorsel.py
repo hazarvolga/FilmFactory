@@ -2036,7 +2036,7 @@ def main():
     p.add_argument("--panel", required=True); p.add_argument("--talimat", required=True)
     p.add_argument("--bolge", help="x,y,w,h: yalniz bu bolge (bolge disi birebir korunur)")
     p.add_argument("--temel", choices=("panel", "on"), default="panel", help="duzenleme temeli: panelin kendisi ya da onden panel")
-    p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--seed", type=int, default=None); p.add_argument("--flux", action="store_true")
     p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", action="store_true")
     alt.add_parser("motorlar")
     a = ap.parse_args()

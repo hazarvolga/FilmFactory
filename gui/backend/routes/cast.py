@@ -136,6 +136,8 @@ IMG_SUFFIX = {".png", ".jpg", ".jpeg", ".webp"}
 
 
 def _kind(name: str) -> str:
+    if "__sayfa__" in name:   # karakter sayfasi birlesik PNG (Faz C, routes/cast_sheet.py)
+        return "sayfa"
     if "__foto__" in name:
         return "foto"
     if "__kare__" in name:
