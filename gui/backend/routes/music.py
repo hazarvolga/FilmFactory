@@ -154,7 +154,7 @@ async def generate_music(slug: str, cue_id: str, body: MusicGenerateRequest) -> 
     gate_error = await _theme_gate_error(slug, cue_id)
     if body.dry_run:
         code, out, err = await runner.run_capture("besteci", [*argv, "--dry-run"], timeout=30.0)
-        token = None if gate_error else dry_run_store.issue(["besteci", *argv])
+        token = dry_run_store.issue(["besteci", *argv]) if code == 0 and not gate_error else None
         return {
             "dry_run": True,
             "ok": code == 0,
