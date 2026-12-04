@@ -9,6 +9,7 @@ import { yerelOku, varlikKur } from './varlik.js';
 import { zincirKur } from '../post/post.js';
 import { parcaKur, kameraYoluKur } from './parcalar.js';
 import { arkaPlaniGizle, bindirmeCikti, toplamaliAlfasiz } from './bindirme.js';
+import { korumaKur, korumaKokleri } from './koruma.js';
 
 const MAKS_DOKU = 8192;
 
@@ -71,6 +72,11 @@ function oku2D(cfg, px, kanvas2d, ters) {
 }
 
 
+// Beyaz liste kokleri importmap'ten cozulur: ff/ ve three/ (examples/jsm'in iki ustu) hem capture hem onizlemede gecerli.
+function kokAdresleri() {
+  return { ff: import.meta.resolve('ff/'), three: new URL('../../', import.meta.resolve('three/addons/')).href };
+}
+
 /**
  * Host'u baslatir; window.READY ve window.captureFrame'i hemen tanimlar.
  * @param {object} hamCfg S2 cfg
@@ -85,6 +91,7 @@ export function baslat(hamCfg) {
   let cfg;
   try { cfg = cfgDogrula(hamCfg); } catch (e) { cfg = null; window.READY = Promise.reject(e); }
   const durum = cfg ? tuzakKur(globalThis, cfg.seed, cfg.fps) : { kare: 0 };
+  if (cfg) korumaKur(globalThis, korumaKokleri(kokAdresleri(), cfg), (m) => console.error(m));
   let gorulenHata = 0;
   let calisma = null;
 
