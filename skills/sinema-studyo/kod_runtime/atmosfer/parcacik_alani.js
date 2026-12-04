@@ -65,6 +65,22 @@ export function izUzunlugu(hiz, fps) {
   return Math.hypot(hiz[0], hiz[1], hiz[2]) / (2 * fps);
 }
 
+// Yakin sinir: kameraya cok yakin gecen tane (ucus kamerasi kutunun icinden gecer) karenin ortasinda dev, bulanik bir
+// leke olmasin. soluk: [tam gorunmez, tam gorunur] kamera uzakligi (m); maks_aci: gorunen genislik / uzaklik (radyan).
+export const YAKIN_SINIR = Object.freeze({ soluk: [0.35, 1.4], maks_aci: 0.035 });
+
+const yumusakEsik = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** Kamera uzakligina gore opaklik carpani (saf; TSL esi diskBulutu'nda). @param {number} d m */
+export function yakinSoluklugu(d) {
+  return yumusakEsik(YAKIN_SINIR.soluk[0], YAKIN_SINIR.soluk[1], d);
+}
+
+/** Gorunen boyut acisal sinirla kirpilir (saf; TSL esi diskBulutu'nda). @param {number} boy m @param {number} d m */
+export function aciSinirliBoyut(boy, d) {
+  return Math.min(boy, d * YAKIN_SINIR.maks_aci);
+}
+
 // On (kameraya yakin, iri, odak disi yumusak, hizli), orta (verilen), arka (uzak, ince, yavas, kalabalik).
 const KATMANLAR = Object.freeze([
   { ad: 'on', z: 1, kutu: 0.6, sayi: 0.15, boyut: 2.6, hiz: 1.35, yumusak: 1, opak: 0.55 },
@@ -89,7 +105,7 @@ export function katmanAyarlari(alan, cizim) {
       alan: { ...alan, sayi: Math.max(1, Math.round(alan.sayi * k.sayi)), kutu, merkez: [m[0], m[1], m[2] + dz],
         ruzgar: (alan.ruzgar ?? [0, 0, 0]).map((v) => v * k.hiz), dusus: (alan.dusus ?? 0) * k.hiz },
       cizim: { ...cizim, boyut: (cizim.boyut ?? 0.03) * k.boyut, opaklik: (cizim.opaklik ?? 1) * k.opak,
-        yumusaklik: k.yumusak ?? cizim.yumusaklik ?? 0.5 },
+        yumusaklik: k.yumusak ?? cizim.yumusaklik ?? 0.5, yakin: cizim.yakin ?? true },
     };
   });
 }
@@ -99,7 +115,8 @@ export function katmanAyarlari(alan, cizim) {
  * @param {object} ctx
  * @param {number} sayi
  * @param {{renk?:object, boyut?:number, boyutSapma?:number, opaklik?:number, toplamali?:boolean, yumusaklik?:number,
- *   sis?:boolean, golge?:number, rand?:()=>number, iz?:{hizlar:Float32Array, pozlama_s:number}|null}} s
+ *   sis?:boolean, golge?:number, rand?:()=>number, iz?:{hizlar:Float32Array, pozlama_s:number}|null,
+ *   yakin?:boolean}} s yakin: kameraya cok yakin tane solar ve acisal boyut siniri (YAKIN_SINIR) uygulanir
  */
 export function diskBulutu(ctx, sayi, s = {}) {
   const { THREE, TSL } = ctx;
@@ -121,10 +138,18 @@ export function diskBulutu(ctx, sayi, s = {}) {
   geo.instanceCount = sayi;
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
 
-  const { attribute, positionGeometry, cameraWorldMatrix, uv, length, smoothstep, float, color, dot, cross, normalize, max, select } = TSL;
+  const { attribute, positionGeometry, cameraWorldMatrix, cameraPosition, uv, length, smoothstep, float, color, dot, cross,
+    normalize, max, min, select } = TSL;
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   const m = attribute('merkez', 'vec3');
-  const boy = attribute('boyut', 'float');
+  const hamBoy = attribute('boyut', 'float');
+  let boy = hamBoy;
+  let yakinCarpan = null;
+  if (s.yakin) {
+    const d = length(m.sub(cameraPosition));
+    boy = min(hamBoy, d.mul(YAKIN_SINIR.maks_aci));
+    yakinCarpan = smoothstep(YAKIN_SINIR.soluk[0], YAKIN_SINIR.soluk[1], d);
+  }
   const sag = cameraWorldMatrix[0].xyz, ust = cameraWorldMatrix[1].xyz;
   let izOran = null;
   if (s.iz) {
@@ -148,7 +173,8 @@ export function diskBulutu(ctx, sayi, s = {}) {
   const temel = color(s.renk ?? new THREE.Color(1, 1, 1));
   // golge: diskin alt yarisi koyu (bulut ve sis kumelerinde hacim hissi); isik yonu yukaridan varsayilir.
   mat.colorNode = s.golge ? temel.mul(uv().y.mul(s.golge).add(1 - s.golge)) : temel;
-  mat.opacityNode = izOran ? disk.mul(s.opaklik ?? 1).mul(izOran) : disk.mul(s.opaklik ?? 1);
+  const opak = izOran ? disk.mul(s.opaklik ?? 1).mul(izOran) : disk.mul(s.opaklik ?? 1);
+  mat.opacityNode = yakinCarpan ? opak.mul(yakinCarpan) : opak;
   mat.fog = s.sis ?? true;
   if (s.toplamali) mat.blending = THREE.AdditiveBlending;
   const mesh = new THREE.Mesh(geo, mat);

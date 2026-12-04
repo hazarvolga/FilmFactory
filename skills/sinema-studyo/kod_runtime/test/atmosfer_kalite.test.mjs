@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as atmosfer from '../atmosfer/index.js';
 import { yukseklikSisi } from '../atmosfer/ortak.js';
-import { alanKur, katmanAyarlari, izUzunlugu } from '../atmosfer/parcacik_alani.js';
+import { alanKur, katmanAyarlari, izUzunlugu, yakinSoluklugu, aciSinirliBoyut, YAKIN_SINIR } from '../atmosfer/parcacik_alani.js';
 import { firtinaRuzgari } from '../atmosfer/kar_firtinasi.js';
 import { mulberry32 } from '../cekirdek/prng.js';
 import { gurultuKur } from '../cekirdek/gurultu.js';
@@ -41,6 +41,23 @@ test('katmanli parcacik: on katman iri, hizli ve kameraya yakin; arka katman inc
   assert.ok(on.alan.merkez[2] > orta.alan.merkez[2] && orta.alan.merkez[2] > arka.alan.merkez[2]);
   assert.ok(on.cizim.yumusaklik >= orta.cizim.yumusaklik, 'on katman odak disi yumusak');
   assert.ok(on.alan.ruzgar[0] > arka.alan.ruzgar[0]);
+});
+
+test('yakin parcacik: kameraya cok yakin tane solar ve gorunen boyutu acisal sinirla kirpilir', () => {
+  const { soluk, maks_aci: maksAci } = YAKIN_SINIR;
+  assert.equal(yakinSoluklugu(0), 0, 'kamerada gorunmez');
+  assert.equal(yakinSoluklugu(soluk[0] * 0.5), 0);
+  assert.equal(yakinSoluklugu(soluk[1] + 1), 1, 'uzakta etkisiz');
+  assert.ok(yakinSoluklugu((soluk[0] + soluk[1]) / 2) > 0 && yakinSoluklugu((soluk[0] + soluk[1]) / 2) < 1);
+  assert.equal(aciSinirliBoyut(0.03, 10), 0.03, 'uzak tane boyutu degismez');
+  assert.ok(Math.abs(aciSinirliBoyut(0.08, 0.5) - 0.5 * maksAci) < 1e-12, 'yakin tane kirpilir');
+  for (const d of [0.2, 0.6, 1.5, 4]) assert.ok(aciSinirliBoyut(1, d) / d <= maksAci + 1e-12);
+});
+
+test('katmanli parcacigin her katmani yakin sinirini acar (dev on plan tanesi yok)', () => {
+  const k = katmanAyarlari({ sayi: 100, kutu: [10, 6, 10] }, { boyut: 0.03 });
+  for (const x of k) assert.equal(x.cizim.yakin, true, x.ad);
+  assert.equal(katmanAyarlari({ sayi: 10, kutu: [1, 1, 1] }, { yakin: false })[0].cizim.yakin, false, 'acikca kapatilabilir');
 });
 
 test('parcacik hizlari analitik: ruzgar*hiz ve dusus; konumun zaman turevine esit', () => {
