@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _adim_durumu  # noqa: E402
+import _kapi  # noqa: E402
 import _kuyruk  # noqa: E402
 import _ortak  # noqa: E402
 import _pilot_kayit  # noqa: E402
@@ -24,6 +25,7 @@ import _pilot_uretici  # noqa: E402
 import oto  # noqa: E402
 
 H3_LISANS_HATA = "H3 lisansı kabul edilmedi"
+BELLEK_ENGELI = "Bellek yetmiyor"
 
 
 # ---------------------------------------------------------------- yardimcilar
@@ -67,8 +69,33 @@ def _hata_yaz(film, kayit, adim, neden):
                                    "is": None, "son_hata": neden})
 
 
+def _bellek_engeli(film):
+    """Paket1 G5: H3 cekimine gecmeden bos RAM denetimi (cekim_kuyrugu BELLEK kapisiyla ayni olcum ve esik).
+    Yalniz cekilecek H3 plani kaldiysa (oto ile ortak kural `oto.cekilecek_h3`, cekim katmani take-log'u): cekim
+    bittiyse kurgu/miks gibi adimlar dusuk RAM'de beklemez.
+    Pilot `--bellek-devri` kullanmaz: oto yalniz yuklu modelleri bosaltir; 2026-12-04 olayinda bosaltilan modelden
+    kalan 11.7 GB MLX onbellegi geri donmedi. Bu yuzden MLX bellegi bos sayilmaz, yalniz olculen bos RAM esas alinir."""
+    if not oto.cekilecek_h3(film, _pilot_uretici.CEKIM_KATMANI):
+        return None
+    esik = _kapi.h3_bos_ram_esigi()
+    bos = _kapi.bos_ram_gb()
+    if not _kapi.bos_ram_sorunu(bos, esik):
+        return None
+    if bos is None:   # olcum yoksa guvenli taraf: bekle (hata degil)
+        return (f"{BELLEK_ENGELI}: {_kapi.BOS_RAM_OLCULEMEDI}. "
+                "RAM / Modelleri Boşalt ile denetleyip yeniden deneyin.")
+    return (f"{BELLEK_ENGELI}: boş {bos:.1f} GB (en az {esik:g} GB); MLX-Serve {_kapi.mlx_rss_gb():.1f} GB. "
+            "RAM / Modelleri Boşalt ile boşaltıp yeniden deneyin.")
+
+
+def _bellek_bekle(film, kayit, adim, neden):
+    """Bellek yetmezligi hata degil: pilot 'bekliyor' durumuna gecer, neden gosterilir; is baslamaz, donguye girmez."""
+    return _pilot_kayit.yaz(film, {**kayit, "durum": "bekliyor", "adim": adim, "karar": None, "is": None,
+                                   "son_hata": None, "bekleme_nedeni": neden})
+
+
 def _cekim_engeli(film):
-    """Durak 2 (cekim) oncesi zorunlu koruma: H3 lisansi ve brief GPU butcesi."""
+    """Durak 2 (cekim) oncesi zorunlu koruma: H3 lisansi, brief GPU butcesi ve bos RAM (en son)."""
     if oto.durum_hesapla(film).get("h3_lisans_gerekli"):
         return H3_LISANS_HATA
     butce = _pilot_uretici.gpu_butcesi_dk(film)
@@ -78,7 +105,7 @@ def _cekim_engeli(film):
                                  oto._adim_varsayilan(_pilot_uretici.CEKIM_KATMANI, None))
     if tahmin > butce:
         return f"Brief'teki GPU bütçesi yetmiyor ({butce / 60:g} saat, tahmin ~{tahmin:g} dk)."
-    return None
+    return _bellek_engeli(film)
 
 
 def _etkin_omurga(omurga, kayit, sira):
@@ -235,6 +262,8 @@ def olay_isle(film, ad, veri=None, calistir=None):
         return _karar_ver(film, kayit, veri, runner)
     if ad == "geri_sar":
         return _geri_sar_olayi(film, kayit, veri, sira)
+    if ad == "bekle":
+        return _bekle_olayi(film, kayit, veri)
     yeni = _pilot_kayit.olay(kayit, ad, veri, sira)
     if ad in ("basla", "devam"):
         yeni["son_hata"] = None
@@ -242,7 +271,17 @@ def olay_isle(film, ad, veri=None, calistir=None):
         yeni["karar"] = None
         yeni["is"] = None
         yeni["bekleyen_geri_sar"] = None
+        yeni["bekleme_nedeni"] = None
     return _pilot_kayit.yaz(film, yeni)
+
+
+def _bekle_olayi(film, kayit, veri):
+    """Paket1 fix 5: GUI 'Yeniden dene' isi baslatamazsa (or. bellek on kontrolu 412) bekleme durumunu geri yukler.
+    Yalniz arka uc geri almasi icindir; nedeni basla olayinin dondurdugu kayittan alir."""
+    neden = veri.get("neden")
+    if not isinstance(neden, str) or not neden.strip():
+        raise ValueError("bekle olayi bos olmayan 'neden' ister")
+    return _bellek_bekle(film, kayit, kayit.get("adim"), neden.strip())
 
 
 def _kare_karari_bekle(film, kayit, adim, neden):
@@ -276,10 +315,13 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner):
     gpu_isi = _pilot_uretici.SEGMENT.get(adim) == "durak2"
     if gpu_isi:
         engel = _cekim_engeli(film)
+        if engel and engel.startswith(BELLEK_ENGELI):
+            return "dur", _bellek_bekle(film, kayit, adim, engel)
         if engel:
             return "dur", _hata_yaz(film, kayit, adim, engel)
     kayit = _pilot_kayit.yaz(film, {**kayit, "durum": "calisiyor", "adim": adim, "karar": None,
-                                    "is": {"adim": adim, "gpu": True} if gpu_isi else None, "son_hata": None})
+                                    "is": {"adim": adim, "gpu": True} if gpu_isi else None, "son_hata": None,
+                                    "bekleme_nedeni": None})
     try:
         rc, uyarilar = _pilot_uretici.calistir(film, adim, runner)
     except (RuntimeError, ValueError, KeyError) as e:

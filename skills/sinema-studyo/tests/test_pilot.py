@@ -543,3 +543,151 @@ def test_omurgada_kalan_goz_denetimi_kontrol_yoksa_hata_kalir(monkeypatch, film)
     monkeypatch.setattr(_pilot_uretici._kapi, "keyframe_sorunu_kademeli", lambda f: ("", "goz kaydi yok"))
     r = pilot.yurut(film)
     assert r["pilot"]["durum"] == "hata"
+
+
+# ---------------------------------------------------------------- Paket1 G5: cekime gecmeden bellek denetimi
+
+def _bellek(monkeypatch, bos, rss):
+    import _kapi
+    monkeypatch.setattr(_kapi, "bos_ram_gb", lambda: bos)
+    monkeypatch.setattr(_kapi, "mlx_rss_gb", lambda: rss)
+
+
+def test_bellek_yetmezse_cekim_engeli_acik_neden_doner(monkeypatch, film):
+    SahteHat().bagla(monkeypatch)
+    _bellek(monkeypatch, 15.2, 11.7)
+    assert pilot._cekim_engeli(film) == ("Bellek yetmiyor: boş 15.2 GB (en az 24 GB); MLX-Serve 11.7 GB. "
+                                         "RAM / Modelleri Boşalt ile boşaltıp yeniden deneyin.")
+
+
+def test_bellek_yetmezse_pilot_bekler_hata_degil_cekim_cagrilmaz(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 15.2, 11.7)
+    r = pilot.yurut(film)
+    p = r["pilot"]
+    assert p["durum"] == "bekliyor" and p["son_hata"] is None
+    assert p["adim"] == "cekim" and p["is"] is None
+    assert "Bellek yetmiyor: boş 15.2 GB" in p["bekleme_nedeni"]
+    assert "cekim" not in hat.cagrilar
+    # yeniden yurutme (ornegin Yeniden dene) bellek hala yetmiyorsa yine bekler, donguye girmez
+    pilot.olay_isle(film, "basla", {})
+    assert pilot.yurut(film)["pilot"]["durum"] == "bekliyor"
+    assert "cekim" not in hat.cagrilar
+
+
+def test_bellek_bosalinca_pilot_cekime_gecer_ve_neden_temizlenir(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 15.2, 11.7)
+    pilot.yurut(film)
+    _bellek(monkeypatch, 30.0, 0.5)
+    pilot.olay_isle(film, "basla", {})
+    r = pilot.yurut(film)
+    assert "cekim" in hat.cagrilar
+    assert r["pilot"]["bekleme_nedeni"] is None
+
+
+def test_h3_plani_yoksa_bellek_engeli_yok(monkeypatch, film):
+    SahteHat().bagla(monkeypatch)
+    _bellek(monkeypatch, 4.0, 0.0)
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    sl["shots"][0]["engine"] = "kod"
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
+    assert pilot._cekim_engeli(film) is None
+
+
+def test_lisans_engeli_bellekten_once_gelir_ve_hatadir(monkeypatch, film):
+    SahteHat(lisans=True).bagla(monkeypatch)
+    _bellek(monkeypatch, 4.0, 0.0)
+    assert pilot._cekim_engeli(film) == pilot.H3_LISANS_HATA
+
+
+# ---------------------------------------------------------------- Paket1 fix 2: engel yalniz cekilecek H3 kaldiysa
+
+def _take_log(film, satirlar):
+    d = film / "04_cekim"
+    d.mkdir(parents=True, exist_ok=True)
+    govde = "".join(f"{s},{k},{kapi}\n" for s, k, kapi in satirlar)
+    (d / "take-log.csv").write_text("shot,katman,kapi\n" + govde, encoding="utf-8")
+
+
+def test_cekilecek_h3_ortak_kurali_take_loga_bakar(film):
+    katman = _pilot_uretici.CEKIM_KATMANI
+    assert oto.cekilecek_h3(film, katman) == ["sc01_sh01"]
+    _take_log(film, [("sc01_sh01", "kilit", "GECTI"), ("sc01_sh01", katman, "ONIZLEME")])
+    assert oto.cekilecek_h3(film, katman) == ["sc01_sh01"]   # baska katman ve onizleme sayilmaz
+    _take_log(film, [("sc01_sh01", katman, "GECTI")])
+    assert oto.cekilecek_h3(film, katman) == []
+
+
+def test_cekim_tamamsa_dusuk_ramde_bile_bellek_engeli_yok(monkeypatch, film):
+    SahteHat().bagla(monkeypatch)
+    _bellek(monkeypatch, 4.0, 0.0)
+    _take_log(film, [("sc01_sh01", _pilot_uretici.CEKIM_KATMANI, "GECTI")])
+    assert pilot._cekim_engeli(film) is None
+
+
+def test_cekim_tamam_adim_kurgu_dusuk_ram_pilot_beklemez(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("kurgu")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 4.0, 0.0)
+    _take_log(film, [("sc01_sh01", _pilot_uretici.CEKIM_KATMANI, "GECTI")])
+    r = pilot.yurut(film)
+    assert "kurgu" in hat.cagrilar
+    assert r["pilot"]["durum"] != "bekliyor" and not r["pilot"].get("bekleme_nedeni")
+
+
+def test_cekilecek_h3_var_adim_cekim_dusuk_ram_bekler(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 4.0, 0.0)
+    _take_log(film, [("sc01_sh01", "kilit", "GECTI")])   # cekim katmaninda take yok: cekilecek
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "bekliyor" and "cekim" not in hat.cagrilar
+
+
+def test_lisans_ve_butce_engeli_cekim_tamam_olsa_da_kalir(monkeypatch, film):
+    SahteHat(lisans=True).bagla(monkeypatch)
+    _take_log(film, [("sc01_sh01", _pilot_uretici.CEKIM_KATMANI, "GECTI")])
+    assert pilot._cekim_engeli(film) == pilot.H3_LISANS_HATA
+    SahteHat(gpu_dk=10_000.0).bagla(monkeypatch)
+    assert "GPU bütçesi yetmiyor" in pilot._cekim_engeli(film)
+
+
+def test_bos_ram_olculemezse_pilot_bekler_cekim_cagrilmaz(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, None, 0.0)
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "bekliyor" and "cekim" not in hat.cagrilar
+    assert "Boş RAM ölçülemedi" in r["pilot"]["bekleme_nedeni"]
+
+
+# ---------------------------------------------------------------- Paket1 fix 5: Yeniden dene geri alinirsa bekleme korunur
+
+def test_bekle_olayi_bekleme_durumunu_geri_yukler(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 15.2, 11.7)
+    neden = pilot.yurut(film)["pilot"]["bekleme_nedeni"]
+    k = pilot.olay_isle(film, "basla", {})
+    assert k["durum"] == "calisiyor" and k["bekleme_nedeni"] == neden   # rota geri alma icin nedeni buradan okur
+    k = pilot.olay_isle(film, "bekle", {"neden": neden})
+    assert k["durum"] == "bekliyor" and k["bekleme_nedeni"] == neden
+    assert k["is"] is None and k["son_hata"] is None
+
+
+def test_bekle_olayi_nedensiz_reddedilir(film):
+    for veri in ({}, {"neden": "   "}, {"neden": 3}):
+        with pytest.raises(ValueError):
+            pilot.olay_isle(film, "bekle", veri)
+
+
+def test_durdur_bekleme_nedenini_temizler(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 15.2, 11.7)
+    pilot.yurut(film)
+    k = pilot.olay_isle(film, "durdur", {})
+    assert k["durum"] == "bosta" and k["bekleme_nedeni"] is None

@@ -2038,9 +2038,17 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
 
 
 def _eksik_h3(shots, log, katman):
-    h3_shots = [s["id"] for s in shots if str(s.get("engine") or "h3").lower() == "h3"]
+    """Ortak kural: `katman` katmaninda take-log kaydi olmayan H3 planlari (ONIZLEME satirlari sayilmaz)."""
+    h3_shots = [s["id"] for s in shots if isinstance(s, dict) and str(s.get("engine") or "h3").lower() == "h3"]
     h3_cekilen = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == katman}
     return [sid for sid in h3_shots if sid not in h3_cekilen]
+
+
+def cekilecek_h3(film, katman):
+    """Durak 2'nin H3 cekimine girip girmeyecegini belirleyen liste (oto ve pilot ayni kurali kullanir)."""
+    sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
+    shots = sl.get("shots") if isinstance(sl, dict) else None
+    return _eksik_h3(shots if isinstance(shots, list) else [], _take_log_satirlari(film), katman)
 
 
 def _sfx_bekleyen(film):
@@ -2699,9 +2707,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             return 0, durdu
         _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak2_cekim_oncesi", haric=CEKIM_ONCESI_HENUZ_OLMAYAN)
         log = _take_log_satirlari(film)
-        h3_shots = [s["id"] for s in shots if str(s.get("engine") or "h3").lower() == "h3"]
-        h3_done = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == katman}
-        if any(sid not in h3_done for sid in h3_shots):
+        if _eksik_h3(shots, log, katman):
             hata_msg = _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar)
             if hata_msg:
                 return 1, _hata_kaydet(film, "h3_cekim", hata_msg, calistirilan, uyarilar)

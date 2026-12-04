@@ -7,6 +7,7 @@ export type PilotDurum =
   | 'bosta'
   | 'calisiyor'
   | 'karar_bekliyor'
+  | 'bekliyor'
   | 'duraklatildi'
   | 'hata'
   | 'bitti';
@@ -39,6 +40,8 @@ export interface Pilot {
   uyarilar: KayitSatiri[];
   teslim: { codec: string; boyut: string } | null;
   son_hata: string | null;
+  /** Hata olmayan bekleme nedeni (Paket1 G5: H3 için boş RAM yetmiyor); durum 'bekliyor' iken dolu. */
+  bekleme_nedeni?: string | null;
   is?: { id?: string; gpu?: boolean } | null;
 }
 

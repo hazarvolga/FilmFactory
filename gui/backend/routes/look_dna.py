@@ -11,7 +11,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
-from ..guards import get_project_dir
+from ..brief_draft import unload_model
+from ..guards import get_project_dir, gpu_coordinator
 
 import _look_dna  # skill module, on sys.path via models_scan  # isort: skip
 import _look_oneri  # skill module, on sys.path via models_scan  # isort: skip
@@ -87,7 +88,12 @@ async def suggest_look_dna_route(slug: str) -> dict[str, Any]:
     current = _load(film)
     if current.get("kilitli"):
         raise HTTPException(status_code=409, detail="Look DNA kilitli; once yonetmen kilidi acilmali.")
-    return await asyncio.to_thread(suggest_look_dna, film)
+    # Paket1 G6: yerel dil modeli GPU/MLX kilidiyle calisir (H3 surerken 409 mesgul); bitince model bosaltilir
+    async with gpu_coordinator.lease(f"Look DNA onerisi: {slug}", kind="mlx", wait_timeout_s=15.0):
+        try:
+            return await asyncio.to_thread(suggest_look_dna, film)
+        finally:
+            await asyncio.to_thread(unload_model)
 
 
 @router.post("/projects/{slug}/look-dna/lock")

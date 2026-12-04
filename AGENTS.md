@@ -22,7 +22,7 @@ Bu depodaki tum film, fragman, kisa film ve sinematik AI video uretimleri **isti
 ## 3. Onay, Onizleme ve Master Standartlari
 - **Once Plan ve Onay:** GPU yogun islemlere (MiniMax H3 cekimi, 4K yukseltme) veya dosya/ayar degisikliklerine kullanicidan acik onay ve tahmini sure paylasmadan baslanmaz.
 - **Gorsel Onizleme (GUI):** Uretilen storyboard, muzik adaylari, animatik ve video ciktilari kullanicinin rahatca incelemesi icin Finder'da (`open` / `open -R`) acilir.
-- **Temiz 4K Master (`LOOK=0`):** Tum 4K yukseltilmis master ciktilar DaVinci Resolve renk duzenlemesi icin temiz, notr (`LOOK=0`, 10-bit HEVC `hvc1`) uretilir; goruntuye sabit renk tonu veya yapay grain basilmaz.
+- **Temiz kaynak, ayri renk katmani (`LOOK=0`):** Kaynak goruntu (Blender render, H3 take, 4K yukseltilmis master) her zaman temiz ve notr uretilir (`LOOK=0`, 10-bit HEVC `hvc1`); kaynaga sabit renk tonu veya yapay grain basilmaz. Renk ayri ve geri alinabilir katmanda verilir (`07_renk/grade.json`, `color.py` LUT; Blender `scene_mood` grade'i de bu katmana aktarilir, render'a basilmaz). Varsayilan teslim ic renkli master'dir; DaVinci Resolve secmelidir: temiz master + ayni LUT/CDL ile aktarilir.
 - **Ses Standardi:** Final miks `-14 LUFS` yayin standardinda hazirlanir.
 
 ## 4. Yasayan Studyo Hafizasi ve Sureklilik Kurallari

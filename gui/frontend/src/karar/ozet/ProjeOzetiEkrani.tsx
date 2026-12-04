@@ -26,6 +26,7 @@ const PILOT_ROZET: Record<PilotDurum, { durum: RozetDurum; metin?: string }> = {
   calisiyor: { durum: 'secili', metin: 'Çalışıyor' },
   karar_bekliyor: { durum: 'bekliyor', metin: 'Karar bekliyor' },
   duraklatildi: { durum: 'bekliyor', metin: 'Duraklatıldı' },
+  bekliyor: { durum: 'bekliyor', metin: 'Bekliyor' },
   hata: { durum: 'hata' },
   bitti: { durum: 'hazir', metin: 'Tamamlandı' },
 };
@@ -60,6 +61,9 @@ function OzetIcerik({
         <Rozet durum={rozet.durum}>{rozet.metin}</Rozet>
         {pilot.durum === 'hata' && pilot.son_hata ? (
           <p role="alert" className="hub-ozet-hata">{pilot.son_hata}</p>
+        ) : null}
+        {pilot.durum === 'bekliyor' && pilot.bekleme_nedeni ? (
+          <p role="status" className="hub-ozet-hata">{pilot.bekleme_nedeni}</p>
         ) : null}
         {pilot.durum === 'hata' && onKarariAc ? (
           <button type="button" className="btn small" onClick={onKarariAc}>

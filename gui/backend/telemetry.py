@@ -51,10 +51,16 @@ def is_fsq_available() -> bool:
 
 
 def read_macos_ram() -> dict[str, Any]:
-    """Reads total, available (free + inactive + purgeable) RAM and MLX-Serve RSS."""
+    """Reads total, available (free + inactive + speculative) RAM and MLX-Serve RSS.
+
+    `purgeable` is not added: those pages are already counted inside active/inactive (double count).
+    Same formula as the skill BELLEK gate (`_kapi.bos_ram_gb`). If vm_stat cannot be read, available RAM
+    is unknown: `available_measured` False, `available_gb` 0.0, so H3 never looks safe (fail closed).
+    """
     total_gb = 48.0
     used_gb = 0.0
-    available_gb = 24.0
+    available_gb = 0.0
+    available_measured = False
 
     try:
         raw_total = subprocess.run(
@@ -87,15 +93,13 @@ def read_macos_ram() -> dict[str, Any]:
             lm = VM_LINE_RE.match(line.strip())
             if lm:
                 stats[lm.group(1).strip()] = int(lm.group(2))
-        avail_pages = (
-            stats.get("Pages free", 0)
-            + stats.get("Pages inactive", 0)
-            + stats.get("Pages purgeable", 0)
-            + stats.get("Pages speculative", 0)
-        )
-        available_gb = round((avail_pages * page_size) / (1024 ** 3), 1)
-        available_gb = min(available_gb, total_gb)
-        used_gb = round(max(0.0, total_gb - available_gb), 1)
+        avail_keys = ("Pages free", "Pages inactive", "Pages speculative")
+        if any(k in stats for k in avail_keys):
+            avail_pages = sum(stats.get(k, 0) for k in avail_keys)
+            available_gb = round((avail_pages * page_size) / (1024 ** 3), 1)
+            available_gb = min(available_gb, total_gb)
+            used_gb = round(max(0.0, total_gb - available_gb), 1)
+            available_measured = True
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         logger.debug("vm_stat failed: %s", exc)
 
@@ -126,10 +130,12 @@ def read_macos_ram() -> dict[str, Any]:
         logger.debug("ps mlx-serve scan failed: %s", exc)
 
     mlx_limit = mlx_rss_limit_gb()
-    preflight_ok = available_gb >= H3_MIN_FREE_GB and mlx_rss_gb <= mlx_limit
-    light_ok = available_gb >= LIGHT_MIN_FREE_GB
+    preflight_ok = available_measured and available_gb >= H3_MIN_FREE_GB and mlx_rss_gb <= mlx_limit
+    light_ok = available_measured and available_gb >= LIGHT_MIN_FREE_GB
     warning = None
-    if not preflight_ok:
+    if not available_measured:
+        warning = "H3 kurali: Boş RAM ölçülemedi; güvenlik için H3 ve bellek ön kontrolü geçmez."
+    elif not preflight_ok:
         warning = (
             f"H3 kurali: Bos RAM {available_gb:.1f} GB (min {H3_MIN_FREE_GB:g} GB) · "
             f"MLX-Serve {mlx_rss_gb:.1f} GB (maks {mlx_limit:g} GB)"
@@ -143,6 +149,7 @@ def read_macos_ram() -> dict[str, Any]:
         "total_gb": total_gb,
         "used_gb": used_gb,
         "available_gb": available_gb,
+        "available_measured": available_measured,
         "mlx_serve_rss_gb": mlx_rss_gb,
         "mlx_serve_pid": mlx_pid,
         "h3_preflight_ok": preflight_ok,

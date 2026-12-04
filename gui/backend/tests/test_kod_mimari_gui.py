@@ -40,11 +40,18 @@ def test_patch_meta_mimari_gecersiz_deger_reddedilir():
     assert client.patch(f"{BASE}/shots/sc01_sh01/meta", json={"mimari": {"bilinmeyen": 1}}).status_code == 422
 
 
+def _onayli_render(monkeypatch, govde: dict):
+    """Paket1 G1: gercek render dry-run belirteci ister; dry-run ciktisi sahtelenir."""
+    monkeypatch.setattr(shoot.runner, "run_capture", AsyncMock(return_value=(0, "{}", "")))
+    token = client.post(f"{BASE}/kod/render", json={**govde, "dry_run": True}).json()["confirm_token"]
+    return client.post(f"{BASE}/kod/render", json={**govde, "confirm_token": token})
+
+
 def test_kod_render_mimari_ve_boyut(monkeypatch):
     job = JobRecord(job_id="kodm1", subcommand="kod", command_label="x", argv=["kod"], is_gpu=False, slug=ORDER_FILM)
     m = AsyncMock(return_value=job)
     monkeypatch.setattr(shoot.runner, "start_job", m)
-    r = client.post(f"{BASE}/kod/render", json={"plan": "sc01_sh01", "sablon": "mimari", "size": "2560x1440"})
+    r = _onayli_render(monkeypatch, {"plan": "sc01_sh01", "sablon": "mimari", "size": "2560x1440"})
     assert r.status_code == 200
     argv = m.call_args.args[1]
     assert argv[argv.index("--sablon") + 1] == "mimari"
@@ -57,7 +64,7 @@ def test_kod_render_seviye_film_oranindan_boyut_uretir(monkeypatch):
     monkeypatch.setattr(shoot.runner, "start_job", m)
     sl = json.loads(SHOTLIST.read_text(encoding="utf-8"))
     dikey = str(sl.get("aspect") or sl.get("aspect_ratio") or "16:9").strip() == "9:16"
-    r = client.post(f"{BASE}/kod/render", json={"plan": "sc01_sh01", "sablon": "mimari", "seviye": "1440p"})
+    r = _onayli_render(monkeypatch, {"plan": "sc01_sh01", "sablon": "mimari", "seviye": "1440p"})
     assert r.status_code == 200
     argv = m.call_args.args[1]
     assert argv[argv.index("--size") + 1] == ("1440x2560" if dikey else "2560x1440")

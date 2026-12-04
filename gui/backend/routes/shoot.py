@@ -103,6 +103,7 @@ class KodRenderRequest(BaseModel):
     dry_run: bool = False
     yazi: bool = False      # yalniz `yazi` alani olan planlarin kinetik yazi bindirmesini uretir (`kod --yazi`)
     motor: Literal["cinecode", "hyperframes", "remotion"] | None = None   # yoksa plan/proje kod_motoru, sonra cinecode
+    confirm_token: str | None = None   # dry-run belirteci; CPU sablonu dahil her render ister
 
 
 def _seviye_boyut(slug: str, seviye: str) -> str:
@@ -296,6 +297,8 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
 def _preflight_after_handoff(telemetry: dict[str, Any]) -> dict[str, Any]:
     """Bellek devrinde MLX bellegi cekimden hemen once bosaltilir: on kontrol onu bos sayar."""
     ram = telemetry.get("ram", {})
+    if ram.get("available_measured") is False:   # olcum yoksa MLX eklenerek esik gecilmez (Paket1 fix 3)
+        return telemetry
     mlx = float(ram.get("mlx_serve_rss_gb", 0.0))
     return {**telemetry, "ram": {**ram, "available_gb": float(ram.get("available_gb", 0.0)) + mlx, "mlx_serve_rss_gb": 0.0}}
 
@@ -748,6 +751,7 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
             "dry_run": True,
             "ok": code == 0,
             "exit_code": code,
+            "confirm_token": dry_run_store.issue(["kod", *argv]) if code == 0 else None,   # Paket1 fix 4
             "plan": body.plan,
             "estimate": estimate_text,
             "data": parsed,
@@ -758,6 +762,7 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
     async def _on_done(_code: int) -> None:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
 
+    dry_run_store.verify(body.confirm_token, ["kod", *argv])
     label = f"Kodla uret: {slug}" + (f" / {body.plan.strip()}" if body.plan and body.plan.strip() else "")
     job = await runner.start_job(
         "kod",
@@ -767,6 +772,7 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
         is_gpu=is_3d,
         on_finish=_on_done,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {
         "ok": True,
         "job_id": job.job_id,
@@ -777,6 +783,26 @@ async def kod_render(slug: str, body: KodRenderRequest) -> dict[str, Any]:
 class CloudShootRequest(BaseModel):
     provider: Literal["google_ai", "minimax_h3", "fal_ai", "higgsfield"]
     shot_id: str | None = None
+    dry_run: bool = True   # ucretli is: varsayilan yalniz onizleme, gercek is belirtecle ikinci istekte
+    confirm_token: str | None = None
+
+
+CLOUD_COST_WARNING = "Bu iş bulut sağlayıcısında ücretlendirilir."
+
+
+def _cloud_plan_count(slug: str, shot_id: str | None) -> int:
+    """`bulut_motor.py cekim` hedef sayisi: tek plan ya da shotlist'teki kimlikli tum planlar (dis komut calistirmaz).
+    Tek plan shotlist'te yoksa 0 (Paket1 fix 4: hedefsiz onizlemeye belirtec verilmez)."""
+    sl_path = get_project_dir(slug) / "03_previz" / "shotlist.json"
+    try:
+        sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.is_file() else {}
+    except (OSError, ValueError):
+        sl = {}
+    shots = sl.get("shots") if isinstance(sl, dict) else None
+    ids = [s.get("id") for s in shots or [] if isinstance(s, dict) and s.get("id")]
+    if shot_id:
+        return 1 if shot_id in ids else 0
+    return len(ids)
 
 
 @router.post("/projects/{slug}/shoot/cloud")
@@ -799,6 +825,23 @@ async def shoot_cloud(slug: str, body: CloudShootRequest) -> dict[str, Any]:
     if shot_clean:
         argv.extend(["--shot", shot_clean])
 
+    if body.dry_run:
+        plan_sayisi = _cloud_plan_count(slug, shot_clean)
+        ok = plan_sayisi > 0   # belirtec yalniz cekilecek plan varken verilir
+        return {
+            "dry_run": True,
+            "ok": ok,
+            "provider": body.provider,
+            "shot_id": shot_clean,
+            "plan_sayisi": plan_sayisi,
+            "ucretli": True,
+            "uyari": CLOUD_COST_WARNING,
+            "hata": None if ok else "Çekilecek plan bulunamadı; shotlist'i denetleyin.",
+            "confirm_token": dry_run_store.issue(["bulut", *argv]) if ok else None,
+        }
+
+    dry_run_store.verify(body.confirm_token, ["bulut", *argv])
+
     async def _on_done(_code: int) -> None:
         await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
 
@@ -810,6 +853,7 @@ async def shoot_cloud(slug: str, body: CloudShootRequest) -> dict[str, Any]:
         is_gpu=False,
         on_finish=_on_done,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
     return {
         "ok": True,
         "provider": body.provider,

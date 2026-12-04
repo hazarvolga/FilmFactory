@@ -319,24 +319,60 @@ def plan_ayarla(
     return _api("PATCH", f"/api/projects/{slug}/shots/{shot_id}/meta", json_body=payload, timeout=20.0)
 
 
+def _kod_render_govde(shot_id: str, sablon: str, seviye: str, yazi: bool) -> dict[str, Any]:
+    """Önizleme ve başlatma için ortak gövde: belirteç ikisinde birebir aynı gövdeye bağlıdır."""
+    govde: dict[str, Any] = {"plan": shot_id, "seviye": seviye}
+    if yazi:
+        govde["yazi"] = True
+    else:
+        govde["sablon"] = sablon
+    return govde
+
+
 @mcp.tool()
-def kod_render_baslat(
+def kod_render_onizle(
     slug: str,
     shot_id: str,
     sablon: KodSablon = "sahne3d",
     seviye: Literal["1080p", "1440p", "4k"] = "1080p",
     yazi: bool = False,
 ) -> dict[str, Any]:
+    """Kod/3B render için önizleme (dry-run) ister; iş başlatmaz. `estimate` ve `confirm_token` döndürür.
+
+    Önizlemeyi yönetmene gösterin. Belirteci yalnız yönetmen önizlemeyi görüp açıkça onayladıktan sonra
+    `kod_render_baslat`'a gönderin; onayı ajan vermez. Parametreler başlatmada birebir aynı olmalıdır.
+    """
+    govde = {**_kod_render_govde(shot_id, sablon, seviye, yazi), "dry_run": True}
+    res = _api("POST", f"/api/projects/{slug}/kod/render", json_body=govde, timeout=40.0)
+    return {
+        "ok": res.get("ok"),
+        "plan": res.get("plan", shot_id),
+        "estimate": res.get("estimate"),
+        "confirm_token": res.get("confirm_token"),
+        "data": res.get("data"),
+        "stderr": res.get("stderr") or None,
+    }
+
+
+@mcp.tool()
+def kod_render_baslat(
+    slug: str,
+    shot_id: str,
+    confirm_token: str,
+    sablon: KodSablon = "sahne3d",
+    seviye: Literal["1080p", "1440p", "4k"] = "1080p",
+    yazi: bool = False,
+) -> dict[str, Any]:
     """Yalnız verilen plan için deterministik kod/3B (`sahne3d` vb.) video render işini başlatır.
 
-    `yazi=True` video yerine o planın kinetik yazı bindirmesini (saydam kareler) üretir; kurgu bunları
-    planın videosuna bindirir. Render başlatmadan önce yönetmenden onay alın.
+    Önce `kod_render_onizle` ile aynı parametrelerle önizleme alın. Belirteci yalnız yönetmen önizlemeyi
+    görüp açıkça onayladıktan sonra gönderin; onayı ajan vermez. `yazi=True` video yerine o planın kinetik
+    yazı bindirmesini (saydam kareler) üretir; kurgu bunları planın videosuna bindirir.
     """
-    govde: dict[str, Any] = {"plan": shot_id, "seviye": seviye}
-    if yazi:
-        govde["yazi"] = True
-    else:
-        govde["sablon"] = sablon
+    token = (confirm_token or "").strip()
+    if not token:
+        raise ValueError("confirm_token zorunlu: önce kod_render_onizle çağrılmalı ve yönetmen onaylamalı.")
+    govde = {**_kod_render_govde(shot_id, sablon, seviye, yazi), "dry_run": False, "confirm_token": token}
     return _api("POST", f"/api/projects/{slug}/kod/render", json_body=govde, timeout=30.0)
 
 

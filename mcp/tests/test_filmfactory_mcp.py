@@ -36,6 +36,7 @@ def test_mcp_tools_registered():
         "kadro_3d_glb_uret",
         "kadro_kilitle",
         "storyboard_durum",
+        "kod_render_onizle",
         "kod_render_baslat",
         "kurgu_ve_master_durum",
         "is_durumu",
@@ -270,23 +271,58 @@ def test_kod_sablon_adlari_sunucunun_kabul_ettikleriyle_ayni():
 
 # --- Kod render: tek plan ve yazi bindirmesi ---------------------------------
 
-def test_kod_render_baslat_plani_sunucunun_bekledigi_adla_gonderir(monkeypatch: pytest.MonkeyPatch):
+def test_kod_render_onizle_dry_run_gonderir_ve_belirteci_dondurur(monkeypatch: pytest.MonkeyPatch):
     mod = _load_mod()
-    calls = _kayitli_api(mod, monkeypatch)
-    mod.kod_render_baslat("film-x", "sc01_sh01")
+    yanit = {"dry_run": True, "ok": True, "confirm_token": "tok-1", "estimate": "CPU", "plan": "sc01_sh01",
+             "stdout": "uzun cikti", "stderr": ""}
+    calls = _kayitli_api(mod, monkeypatch, yanit)
+    sonuc = mod.kod_render_onizle("film-x", "sc01_sh01")
+    assert calls[0]["method"] == "POST" and calls[0]["path"] == "/api/projects/film-x/kod/render"
     govde = calls[0]["json_body"]
+    assert govde["dry_run"] is True and "confirm_token" not in govde
     assert govde["plan"] == "sc01_sh01"
     assert "shot_id" not in govde          # sunucu bu alani yok sayip TUM planlari render ediyordu
     assert govde["sablon"] == "sahne3d" and govde["seviye"] == "1080p"
+    assert sonuc["confirm_token"] == "tok-1" and sonuc["estimate"] == "CPU"
+
+
+def test_kod_render_baslat_govdesi_onizlemeyle_birebir_ayni(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    for kw in ({}, {"yazi": True}, {"sablon": "pafta", "seviye": "4k"}):
+        calls = _kayitli_api(mod, monkeypatch, {"ok": True, "confirm_token": "tok-1", "estimate": "x"})
+        mod.kod_render_onizle("film-x", "sc01_sh01", **kw)
+        mod.kod_render_baslat("film-x", "sc01_sh01", confirm_token="tok-1", **kw)
+        onizleme, gercek = calls[0]["json_body"], calls[1]["json_body"]
+        assert gercek["dry_run"] is False and gercek["confirm_token"] == "tok-1"
+        ortak = {k: v for k, v in gercek.items() if k not in ("dry_run", "confirm_token")}
+        assert ortak == {k: v for k, v in onizleme.items() if k not in ("dry_run", "confirm_token")}
+        assert set(gercek) == set(onizleme) | {"confirm_token"}
+
+
+def test_kod_render_baslat_belirtecsiz_cagri_yapmaz(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    for bos in ("", "   "):
+        with pytest.raises(ValueError):
+            mod.kod_render_baslat("film-x", "sc01_sh01", confirm_token=bos)
+    assert calls == []
+    import inspect
+    assert inspect.signature(mod.kod_render_baslat).parameters["confirm_token"].default is inspect.Parameter.empty
 
 
 def test_kod_render_baslat_yazi_bindirmesi(monkeypatch: pytest.MonkeyPatch):
     mod = _load_mod()
     calls = _kayitli_api(mod, monkeypatch)
-    mod.kod_render_baslat("film-x", "sc01_sh01", yazi=True)
+    mod.kod_render_baslat("film-x", "sc01_sh01", confirm_token="tok-1", yazi=True)
     govde = calls[0]["json_body"]
     assert govde["plan"] == "sc01_sh01" and govde["yazi"] is True
     assert "sablon" not in govde           # yazi bindirmesi kendi yerlesimini kullanir
+
+
+def test_kod_render_araclari_onayi_ajana_birakmaz():
+    mod = _load_mod()
+    for fn in (mod.kod_render_onizle, mod.kod_render_baslat):
+        assert "onayı ajan vermez" in fn.__doc__
 
 
 def test_plan_ayarla_yazi_gonderir(monkeypatch: pytest.MonkeyPatch):

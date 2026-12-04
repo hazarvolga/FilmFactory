@@ -82,6 +82,23 @@ def _aktif_pilot_isi(slug: str) -> dict[str, Any] | None:
     )
 
 
+def _olay_bekleme_nedeni(out: str) -> str | None:
+    """`olay basla` ciktisindaki kayit: onceki durum 'bekliyor' idiyse bekleme nedeni hala durur (basla silmez)."""
+    try:
+        kayit = _parse_pilot_json(out)
+    except HTTPException:
+        return None
+    neden = kayit.get("bekleme_nedeni") if isinstance(kayit, dict) else None
+    return neden.strip() if isinstance(neden, str) and neden.strip() else None
+
+
+def _geri_alma_argv(slug: str, ad: str, bekleme_nedeni: str | None) -> list[str]:
+    """Is baslamazsa geri alma: bekliyor'dan Yeniden dene ise bekleme geri yuklenir (Paket1 fix 5), yoksa durdur/duraklat."""
+    if ad == "basla" and bekleme_nedeni:
+        return ["olay", film_arg(slug), "bekle", "--json", "--veri", json.dumps({"neden": bekleme_nedeni}, ensure_ascii=False)]
+    return ["olay", film_arg(slug), "durdur" if ad == "basla" else "duraklat", "--json"]
+
+
 async def _pilot_durum(slug: str) -> dict[str, Any]:
     code, out, err = await runner.run_capture("pilot", ["durum", film_arg(slug), "--json"], timeout=30.0)
     if code != 0:
@@ -114,6 +131,7 @@ async def post_pilot_olay(slug: str, body: PilotOlayRequest) -> dict[str, Any]:
     code, out, err = await runner.run_capture("pilot", argv, timeout=timeout)
     if code != 0:
         raise HTTPException(status_code=400 if code == 2 else 500, detail=skill_error(out, err))
+    bekleme_nedeni = _olay_bekleme_nedeni(out) if body.ad == "basla" else None
 
     guncel = await _pilot_durum(slug)
 
@@ -142,9 +160,10 @@ async def post_pilot_olay(slug: str, body: PilotOlayRequest) -> dict[str, Any]:
                 wait_timeout_s=35.0,
             )
         except BaseException:
-            geri_olay = "durdur" if body.ad == "basla" else "duraklat"
+            geri_argv = _geri_alma_argv(slug, body.ad, bekleme_nedeni)
+            geri_olay = geri_argv[2]
             try:
-                await runner.run_capture("pilot", ["olay", film_arg(slug), geri_olay, "--json"], timeout=15.0)
+                await runner.run_capture("pilot", geri_argv, timeout=15.0)
             except (HTTPException, OSError, RuntimeError) as exc:
                 logger.warning("Pilot geri alma olayi basarisiz (%s, %s): %s", slug, geri_olay, exc)
             raise
