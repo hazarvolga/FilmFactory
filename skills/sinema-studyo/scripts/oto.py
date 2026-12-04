@@ -2142,6 +2142,22 @@ def _durak3_plan(film, boyut, codec="hevc10"):
     ], src, hedef
 
 
+def _durak3_renk_onkontrol(film):
+    """Master (GPU) baslamadan once renk katmani teslime uygun mu? Sorun varsa Turkce mesaj, yoksa None.
+    Yonetmen teslimi acikca secmisse (ic ya da davinci) LUT sarttir; bozuk grade.json her zaman durdurur."""
+    try:
+        grade, _ = _renk.oku(Path(film))
+    except _renk.RenkHatasi as e:
+        return (f"07_renk/grade.json okunamadı: {e}. Renk ekranından düzeltin ya da grade.json.bak dosyasını geri "
+                "yükleyin; temiz master başlatılmadı.")
+    teslim = (grade or {}).get("teslim")
+    if teslim and not _renk.lut_var(grade):
+        ad = "İç renkli master" if teslim == "ic" else "DaVinci paketi"
+        return (f"{ad} için LUT gerekli: renk katmanında hiç LUT yok. Renk ekranında LUT seçin ya da "
+                "'Look DNA'dan başlat' kullanın; temiz master başlatılmadı.")
+    return None
+
+
 def _durak3_renk_adimlari(film, kurgu_args, hedef):
     """Renk katmani (AGENTS.md 3): temiz master her zaman uretilir. grade.json yoksa Look DNA'dan baslangic yazilir;
     teslim 'ic' ise temiz master'dan sonra ic renkli master (_RENK), 'davinci' ise LUT paketi. QC teslim dosyasinda."""
@@ -2637,6 +2653,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         plan, _, _ = _durak3_plan(film, boyut)
         rapor["calistirilan"] = [{"adim": a_id, "komut": [k, *args], "durum": "planlandi"} for a_id, k, args in plan]
         rapor["ozet"] = f"Durak 3 dry-run ({boyut}, -14 LUFS): {len(plan)} komut planlandi."
+        renk_sorunu = _durak3_renk_onkontrol(film)
+        if renk_sorunu:
+            rapor["ozet"] += f" Durur: {renk_sorunu}"
         return 0, rapor
 
     oto = _oto_oku(film)
@@ -2781,6 +2800,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         plan3, src, hedef = _durak3_plan(film, boyut)
         if not src:
             return 1, _hata_kaydet(film, "master", "05_kurgu/edit.json veya rough/*.mp4 bulunamadi; once Durak 2 (Kurgu) tamamlanmali.", calistirilan, uyarilar)
+        renk_sorunu = _durak3_renk_onkontrol(film)
+        if renk_sorunu:
+            return 1, _hata_kaydet(film, "renk", renk_sorunu, calistirilan, uyarilar)
         hedef.parent.mkdir(parents=True, exist_ok=True)
         for adim_id, komut, args in plan3:
             durdu = _durdur_kontrol(film, calistirilan)

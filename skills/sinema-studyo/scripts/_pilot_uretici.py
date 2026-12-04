@@ -442,6 +442,9 @@ def teslim(film, codec, boyut, runner_fn):
     plan, src, hedef = oto._durak3_plan(film, boyut, codec)
     if not src:
         raise RuntimeError("Master teslim için kaynak kurgu bulunamadı.")
+    renk_sorunu = oto._durak3_renk_onkontrol(film)
+    if renk_sorunu:
+        raise RuntimeError(renk_sorunu)
     hedef.parent.mkdir(parents=True, exist_ok=True)
     for _, komut, args in plan:
         rc, _, _ = runner_fn(komut, args)

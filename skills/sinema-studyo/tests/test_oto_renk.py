@@ -71,7 +71,7 @@ def test_grade_lutsuz_teslim_yok_renk_adimi_yok(tmp_path):
 
 
 def test_acik_ic_teslim_lutsuz_renk_master_kalir(tmp_path):
-    """Yonetmen ic teslimi acikca secip LUT'lari silmisse adim kalir; kurgu acik 'Renk katmani bos' hatasi verir."""
+    """Plan adimi korur; on kontrol (asagida) master'dan once durdurur."""
     film = _film(tmp_path)
     _renk.yaz(film, {"teslim": "ic", "default": {}})
     assert "renk_master" in _adimlar(oto._durak3_plan(film, "1920x1080")[0])
@@ -83,3 +83,51 @@ def test_bozuk_grade_plani_dusurmez_temiz_teslim(tmp_path):
     plan, _, hedef = oto._durak3_plan(film, "1920x1080")
     assert "renk_baslangic" not in _adimlar(plan)
     assert "renk_master" in _adimlar(plan)    # kurgu --renk bozuk dosyayi acik hatayla bildirir
+
+
+# --- I4: master (GPU) oncesi renk on kontrolu --------------------------------------------------
+
+@pytest.mark.parametrize("grade,beklenen", [
+    (None, None),
+    ({"default": {"lut": "a.cube"}}, None),
+    ({"default": {"strength": 0.5}}, None),                       # teslim secilmemis + LUT yok: temiz teslim
+    ({"teslim": "ic", "default": {"extra": "eq=contrast=1.1"}}, "LUT"),
+    ({"teslim": "davinci", "default": {}}, "LUT"),
+])
+def test_renk_on_kontrol(tmp_path, grade, beklenen):
+    film = _film(tmp_path)
+    if grade is not None:
+        _renk.yaz(film, grade)
+    sonuc = oto._durak3_renk_onkontrol(film)
+    assert (sonuc is None) if beklenen is None else (beklenen in sonuc)
+
+
+def test_renk_on_kontrol_bozuk_grade(tmp_path):
+    film = _film(tmp_path)
+    (film / "07_renk" / "grade.json").write_text("{bozuk", encoding="utf-8")
+    assert "grade.json" in oto._durak3_renk_onkontrol(film)
+
+
+def test_durak3_ic_lutsuz_master_oncesi_durur(tmp_path, monkeypatch):
+    """Yonetmen ic teslimi secti ama LUT yok: GPU'lu temiz master baslamadan acik Turkce hatayla durur."""
+    import _adim_durumu
+    from test_oto_omurga import _omurga
+    film = _film(tmp_path)
+    (film / "continuity.json").write_text("{}", encoding="utf-8")
+    _renk.yaz(film, {"teslim": "ic", "default": {}})
+    monkeypatch.setattr(_adim_durumu, "hesapla", lambda f: _omurga())
+    cagrilar = []
+    rc, rapor = oto.baslat(film, durak=3, calistir=lambda k, a: (cagrilar.append(k), (0, "", ""))[1])
+    assert rc == 1 and cagrilar == []
+    son_hata = json.loads((film / "oto.json").read_text(encoding="utf-8"))["son_hata"]
+    assert son_hata.startswith("renk:") and "LUT" in son_hata
+
+
+def test_pilot_teslim_on_kontrol(tmp_path):
+    import _pilot_uretici
+    film = _film(tmp_path)
+    (film / "07_renk" / "grade.json").write_text("{bozuk", encoding="utf-8")
+    cagrilar = []
+    with pytest.raises(RuntimeError) as e:
+        _pilot_uretici.teslim(film, "hevc10", "1920x1080", lambda k, a: (cagrilar.append(k), (0, "", ""))[1])
+    assert "grade.json" in str(e.value) and cagrilar == []
