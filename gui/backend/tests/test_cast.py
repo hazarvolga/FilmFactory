@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from gui.backend import cast_ai, guards
 from gui.backend.app import app
-from gui.backend.routes import cast
+from gui.backend.routes import cast, cast_gate
 from gui.backend.tests.film_root import LEGACY_FILM, ROOT
 
 client = TestClient(app)
@@ -23,11 +23,26 @@ def kadro(monkeypatch):
     monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     monkeypatch.setattr(cast, "unload_model", lambda: None)
     monkeypatch.setattr(cast, "_unload_image_model", lambda flux=False: None)
+    monkeypatch.setattr(cast_gate, "unload_mlx_and_wait", lambda: {"unloaded": [], "count": 0})
+    monkeypatch.setattr(cast_gate, "collect_telemetry", _bol_ram)
     yield
     if onceki is None:
         CONT.unlink(missing_ok=True)
     else:
         CONT.write_text(onceki, encoding="utf-8")
+
+
+async def _bol_ram():
+    return {"ram": {"available_gb": 30.0, "mlx_serve_rss_gb": 0.0}, "gpu": {"busy": False}}
+
+
+def _onkontrol(group, card, govde):
+    """Faz E4: once dry-run; donen `en` ve `confirm_token` ile gercek govde."""
+    r = client.post(f"{BASE}/{group}/{card}/preview", json={**govde, "dry_run": True})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["dry_run"] is True and d["confirm_token"]
+    return {**govde, "en": d["en"], "confirm_token": d["confirm_token"]}
 
 
 def _runner(monkeypatch, yazilacak=None):
@@ -59,7 +74,9 @@ def test_get_cast_lists_entries_with_turkish_text_and_candidates():
 def test_preview_translates_then_generates_candidates(monkeypatch):
     cagrilar = _runner(monkeypatch, ["01_bible/referans/karakter/kaptan__kart__s1042.png"])
     monkeypatch.setattr(cast, "translate", lambda tr, mode, kind: "weathered old captain")
-    r = client.post(f"{BASE}/characters/kaptan/preview", json={"tr": "yipranmis yasli kaptan", "aday": 2, "negatif": "castle"})
+    govde = _onkontrol("characters", "kaptan", {"tr": "yipranmis yasli kaptan", "aday": 2, "negatif": "castle"})
+    assert govde["en"] == "weathered old captain" and cagrilar == []
+    r = client.post(f"{BASE}/characters/kaptan/preview", json=govde)
     assert r.status_code == 200 and r.json()["en"] == "weathered old captain"
     sub, args = cagrilar[0]
     assert sub == "gorsel" and args[0] == "karakter" and "--tarif" in args and "weathered old captain" in args
@@ -212,7 +229,7 @@ def test_object_plans_set_and_clear_props():
 def test_time_of_day_has_previews_and_uses_the_saat_flag(monkeypatch):
     CONT.write_text(json.dumps({"time_of_day": {"gece": {"description": "cold moonlight", "tr": "soguk ay isigi"}}}), encoding="utf-8")
     cagrilar = _runner(monkeypatch, ["01_bible/referans/isik/gece__isik__s42.png"])
-    r = client.post(f"{BASE}/time_of_day/gece/preview", json={"en": "cold moonlight", "aday": 1})
+    r = client.post(f"{BASE}/time_of_day/gece/preview", json=_onkontrol("time_of_day", "gece", {"en": "cold moonlight", "aday": 1}))
     assert r.status_code == 200 and cagrilar[0][1][0] == "isik" and "--tarif" in cagrilar[0][1]
     got = client.get(BASE).json()
     assert got["time_of_day"][0]["candidates"][0]["name"] == "gece__isik__s42.png"
@@ -295,7 +312,8 @@ def test_flux_preview_and_explicit_reference_save(monkeypatch, group, card, fold
     before = CONT.read_bytes()
     path = f"01_bible/referans/{folder}/{card}__test__s98765.png"
     calls = _runner(monkeypatch, [path])
-    preview = client.post(f"{BASE}/{group}/{card}/preview", json={"en": "Reference description", "flux": True, "aday": 1})
+    govde = _onkontrol(group, card, {"en": "Reference description", "flux": True, "aday": 1})
+    preview = client.post(f"{BASE}/{group}/{card}/preview", json=govde)
     assert preview.status_code == 200
     assert "--flux" in calls[0][1]
     assert any(item["rel_path"] == path for item in preview.json()["candidates"])
@@ -310,3 +328,102 @@ def test_flux_preview_and_explicit_reference_save(monkeypatch, group, card, fold
     saved = client.put(continuity_url, json={"continuity": original, "references": [update]})
     assert saved.status_code == 200
     assert json.loads(CONT.read_bytes())[group][card]["ref"] == path
+
+
+# ---------------------------------------------------------------- E4: kadro onizleme kapisi
+def _sayac(monkeypatch):
+    sayac = {"run": 0, "job": 0}
+
+    async def run(*_a, **_k):
+        sayac["run"] += 1
+        return 0, "ok", ""
+
+    async def job(*_a, **_k):
+        sayac["job"] += 1
+        raise AssertionError("is baslamamali")
+
+    monkeypatch.setattr(cast.runner, "run_capture", run)
+    monkeypatch.setattr(cast.runner, "start_job", job)
+    return sayac
+
+
+def test_preview_dry_run_belirtec_verir_is_baslatmaz(monkeypatch):
+    sayac = _sayac(monkeypatch)
+    monkeypatch.setattr(cast, "translate", lambda tr, mode, kind: "old captain in rain")
+    for async_job in (False, True):
+        r = client.post(f"{BASE}/characters/kaptan/preview",
+                        json={"tr": "yagmurda kaptan", "aday": 2, "flux": True, "dry_run": True, "async_job": async_job})
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["confirm_token"] and d["en"] == "old captain in rain"
+        assert d["argv_ozeti"]["aday"] == 2 and d["argv_ozeti"]["flux"] is True
+        assert d["estimate"] and d["ram_preflight"]["available_gb"] == 30.0
+    assert sayac == {"run": 0, "job": 0}
+
+
+@pytest.mark.parametrize("async_job", [False, True])
+def test_preview_belirtecsiz_409_ya_da_422(monkeypatch, async_job):
+    sayac = _sayac(monkeypatch)
+    cevrildi = []
+    monkeypatch.setattr(cast, "translate", lambda *a, **k: cevrildi.append(1) or "x")
+    # en yok: on kontrol yapilmamis (422), ceviri de GPU da yok
+    r = client.post(f"{BASE}/characters/kaptan/preview", json={"tr": "kaptan", "async_job": async_job})
+    assert r.status_code == 422 and "Önce ön kontrol yapın." in r.text
+    # en var ama belirtec yok: belirtec deposu 428 doner (cast_sheet ile ayni sozlesme)
+    r = client.post(f"{BASE}/characters/kaptan/preview", json={"en": "captain", "async_job": async_job})
+    assert r.status_code == 428
+    assert sayac == {"run": 0, "job": 0} and cevrildi == []
+
+
+def test_preview_belirtecle_calisir_ve_belirtec_harcanir(monkeypatch):
+    cagrilar = _runner(monkeypatch)
+    govde = _onkontrol("characters", "kaptan", {"en": "old captain", "aday": 1})
+    assert client.post(f"{BASE}/characters/kaptan/preview", json=govde).status_code == 200
+    assert len(cagrilar) == 1
+    ikinci = client.post(f"{BASE}/characters/kaptan/preview", json=govde)
+    assert ikinci.status_code == 428 and len(cagrilar) == 1
+
+
+def test_preview_argv_degisirse_belirtec_gecmez(monkeypatch):
+    cagrilar = _runner(monkeypatch)
+    govde = _onkontrol("characters", "kaptan", {"en": "old captain", "aday": 1, "negatif": "castle"})
+    r = client.post(f"{BASE}/characters/kaptan/preview", json={**govde, "negatif": "ship"})
+    assert r.status_code == 428 and cagrilar == []
+
+
+def test_preview_ram_yetersizse_baslamaz(monkeypatch):
+    from fastapi import HTTPException
+
+    cagrilar = _runner(monkeypatch)
+    govde = _onkontrol("characters", "kaptan", {"en": "old captain", "aday": 1})
+
+    def yetersiz(_telemetry, *, h3=True):
+        raise HTTPException(status_code=409, detail="RAM yetersiz")
+
+    monkeypatch.setattr(cast_gate, "check_ram_preflight", yetersiz)
+    r = client.post(f"{BASE}/characters/kaptan/preview", json=govde)
+    assert r.status_code == 409 and cagrilar == []
+    monkeypatch.setattr(cast_gate, "check_ram_preflight", lambda _t, *, h3=True: None)
+    # belirtec harcanmadi: ayni belirtecle yeniden denenebilir
+    assert client.post(f"{BASE}/characters/kaptan/preview", json=govde).status_code == 200
+    assert len(cagrilar) == 1
+
+
+def test_preview_mlx_bosaltma_isten_once(monkeypatch):
+    olaylar = []
+
+    async def run(sub, args, timeout=120.0, **_k):
+        olaylar.append("gorsel")
+        return 0, "ok", ""
+
+    monkeypatch.setattr(cast.runner, "run_capture", run)
+    monkeypatch.setattr(cast_gate, "unload_mlx_and_wait", lambda: olaylar.append("bosalt") or {})
+    govde = _onkontrol("characters", "kaptan", {"en": "old captain", "aday": 1})
+    assert olaylar == []
+    assert client.post(f"{BASE}/characters/kaptan/preview", json=govde).status_code == 200
+    assert olaylar == ["bosalt", "gorsel"]
+
+
+def test_preview_istek_alanlari_sinirli():
+    r = client.post(f"{BASE}/characters/kaptan/preview", json={"en": "x", "confirm_token": "t" * 65})
+    assert r.status_code == 422

@@ -40,7 +40,8 @@ def _make_film(tmp_path: Path, slug: str = "audit-film", aspect: str = "16:9") -
     (film / "06_ses" / "muzik" / "cues" / "1M1").mkdir(parents=True)
     (film / "continuity.json").write_text(
         json.dumps({
-            "characters": {"kahraman": {"description": "hero", "glb": "01_bible/referans/karakter/_glb/kahraman.glb"}},
+            "characters": {"kahraman": {"description": "hero", "glb": "01_bible/referans/karakter/_glb/kahraman.glb",
+                                        "kaynak_glb": "blender", "glb_turetildigi": "hunyuan3d-2.1"}},
             "locations": {"meydan": {"description": "square"}},
             "objects": {"kilic": {"description": "sword", "glb": "01_bible/referans/nesne/_glb/kilic.glb"}},
             "time_of_day": {"gece": {"description": "night"}},
@@ -106,6 +107,9 @@ def test_save_continuity_preserves_glb_and_upload_glb_persists(tmp_path: Path, m
     })
     saved = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
     assert saved["characters"]["kahraman"]["glb"] == "01_bible/referans/karakter/_glb/kahraman.glb"
+    # E14: GLB uretim izi sunucu alanidir; bayat form kaydi lisans izini silmez
+    assert saved["characters"]["kahraman"]["kaynak_glb"] == "blender"
+    assert saved["characters"]["kahraman"]["glb_turetildigi"] == "hunyuan3d-2.1"
     assert saved["objects"]["kilic"]["glb"] == "01_bible/referans/nesne/_glb/kilic.glb"
 
     # Uploading a new GLB for an existing location must persist its "glb" link
@@ -119,6 +123,8 @@ def test_save_continuity_preserves_glb_and_upload_glb_persists(tmp_path: Path, m
     assert r.status_code == 200
     saved2 = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
     assert saved2["locations"]["meydan"]["glb"] == "01_bible/referans/mekan/_glb/meydan.glb"
+    assert saved2["locations"]["meydan"]["kaynak_glb"] == "yukleme"      # E14: Hunyuan izi yuklemeyle kalkar
+    assert "glb_turetildigi" not in saved2["locations"]["meydan"]
 
 
 def test_sync_edit_clips_supports_9x16_resolution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -473,7 +479,7 @@ def test_telemetry_hub_shares_single_sampler_across_subscribers(monkeypatch: pyt
     asyncio.run(_run())
 
 
-def test_mcp_summary_matches_all_37_tools_and_dynamic_port(monkeypatch: pytest.MonkeyPatch):
+def test_mcp_summary_matches_all_38_tools_and_dynamic_port(monkeypatch: pytest.MonkeyPatch):
     mcp_path = Path(__file__).resolve().parents[3] / "mcp" / "filmfactory_mcp.py"
     spec = importlib.util.spec_from_file_location("filmfactory_mcp_check", mcp_path)
     assert spec and spec.loader
@@ -482,7 +488,7 @@ def test_mcp_summary_matches_all_37_tools_and_dynamic_port(monkeypatch: pytest.M
 
     registered = {t.name for t in mod.mcp._tool_manager.list_tools()}
     summarized = {name for name, _ in sys_route._MCP_TOOLS_SUMMARY}
-    assert len(registered) == 37   # Paket1 fix 1: kod_render_onizle eklendi
+    assert len(registered) == 38   # Paket1 fix 1: kod_render_onizle; Faz E4: kadro_onizleme_onizle
     assert summarized == registered
 
     monkeypatch.setattr(sys_route, "HOST", "127.0.0.1")

@@ -1933,6 +1933,8 @@ def k_glb(a):
     cozunurluk = a.cozunurluk if getattr(a, "cozunurluk", None) is not None else _glb_cozunurluk_varsayilan()
     _glb_kamera.glb_uret(kaynak, hedef_glb, adim=a.adim, cozunurluk=cozunurluk)
     kayit["glb"] = hedef_glb.relative_to(film).as_posix()
+    kayit["kaynak_glb"] = "hunyuan3d-2.1"   # lisans raporu bolge kisitini bu izden bilir (_lisans_hunyuan)
+    kayit.pop("glb_turetildigi", None)
     bolum[a.nesne] = kayit
     _ortak.json_yaz(cont_yol, cont)
     print(f"3D GLB uretildi ve kilitlendi: {hedef_glb}")

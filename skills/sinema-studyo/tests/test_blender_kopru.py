@@ -205,6 +205,21 @@ def test_glb_al_blender_cikisini_kilitler_eskisini_yedekler(tmp_path):
     kayit = json.loads((film / "continuity.json").read_text(encoding="utf-8"))["objects"]["gemi"]
     assert kayit["glb"] == "01_bible/referans/nesne/gemi.glb" and kayit["kaynak_glb"] == "blender"
     assert kayit["description"] == "galleon"
+    assert "glb_turetildigi" not in kayit
+
+
+def test_glb_al_hunyuan_kaynakli_glb_duzenlemesinde_turetilmis_izi_korur(tmp_path):
+    """E14: Hunyuan3D GLB'si Blender'da duzenlense de lisans bolge kisiti izlenir."""
+    film = _kart_film(tmp_path)
+    cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+    cont["objects"]["gemi"]["kaynak_glb"] = "hunyuan3d-2.1"
+    (film / "continuity.json").write_text(json.dumps(cont), encoding="utf-8")
+    cikis = film / "01_bible" / "referans" / "nesne" / "_blender_cikis" / "gemi.glb"
+    cikis.parent.mkdir(parents=True)
+    cikis.write_bytes(b"glTF" + b"\x01" * 200)
+    bko.glb_al(film, "nesne", "gemi")
+    kayit = json.loads((film / "continuity.json").read_text(encoding="utf-8"))["objects"]["gemi"]
+    assert kayit["kaynak_glb"] == "blender" and kayit["glb_turetildigi"] == "hunyuan3d-2.1"
 
 
 def test_glb_al_gecersiz_baslik_ve_eksik_dosyayi_reddeder(tmp_path):

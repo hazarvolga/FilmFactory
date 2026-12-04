@@ -206,6 +206,8 @@ def test_k_glb_onayli_2d_ref_varsa_edit_ile_turetir_ve_yedek_alir(tmp_path, monk
     bak = mevcut_glb.with_name("kum_saati.glb.bak")
     assert bak.is_file() and bak.read_bytes() == b"OLD_GLB_DATA"
     assert mevcut_glb.read_bytes() == b"NEW_GLB"
+    kayit = json.loads((film / "continuity.json").read_text(encoding="utf-8"))["objects"]["kum_saati"]
+    assert kayit["kaynak_glb"] == "hunyuan3d-2.1"          # E14: lisans raporu bolge kisitini bu izden bilir
 
 
 def test_k_glb_onayli_2d_ref_yoksa_uyari_basar_ve_t2i_duser(tmp_path, monkeypatch, capsys):

@@ -26,7 +26,7 @@ import _karakter_sayfa  # skill module  # isort: skip
 # Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
 # Formun yukleme anindaki eski kopyasi bunlari bilmez: korunmazsa her form kaydi (ornegin "referans uret") alanlari siler
 # (Kalyon canli testi, 28.11).
-ORTAK_SUNUCU_ALANLARI = ("ref", "stres", "kaynak", "kontrol_gerekli", "glb")
+ORTAK_SUNUCU_ALANLARI = ("ref", "stres", "kaynak", "kontrol_gerekli", "glb", "kaynak_glb", "glb_turetildigi")
 NESNE_SUNUCU_ALANLARI = (
     *ORTAK_SUNUCU_ALANLARI,
     "tur",

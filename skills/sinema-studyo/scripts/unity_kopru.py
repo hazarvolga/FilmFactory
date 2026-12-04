@@ -193,6 +193,8 @@ def glb_al(film, dosya, grup, ad):
     kayit = dict(mevcut) if isinstance(mevcut, dict) else {"description": str(mevcut or ad.replace("_", " "))}
     rel = hedef.relative_to(film).as_posix()
     kayit["glb"] = rel
+    kayit["kaynak_glb"] = "unity"
+    kayit.pop("glb_turetildigi", None)
     kayit.setdefault("kaynak", "unity")
     g_map[ad] = kayit
     cont[cont_grup] = g_map

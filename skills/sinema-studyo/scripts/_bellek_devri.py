@@ -14,6 +14,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Mapping
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -86,9 +87,23 @@ def _geri_yukle(modeller, isit_fn):
     return yuklenen, yuklenemeyen, ilk_istekte
 
 
+def _cikis_etiketi(satir, code, cikis_sonuclari):
+    """SystemExit kodunu kayda yazar; 0/None "tamam", bilinen kod kendi etiketi, digerleri "hata"."""
+    satir["cikis_kodu"] = code
+    if code in (None, 0):
+        satir["is_sonucu"] = "tamam"
+    elif code in (cikis_sonuclari or {}):
+        satir["is_sonucu"] = cikis_sonuclari[code]
+    else:
+        satir["is_sonucu"] = "hata"
+        satir["hata"] = f"SystemExit: {code}"
+
+
 def devir(is_fn, *, film, esik_gb=_kapi.MLX_RSS_GB_MAX, max_bekle_s=MAX_BEKLE_S, aralik_s=ARALIK_S,
-          listele_fn=None, bosalt_fn=None, isit_fn=None, rss_fn=None, bekle_fn=time.sleep):
-    """`is_fn`'i bellek devri icinde calistirir ve sonucunu doner; hata/SystemExit yukari gecer."""
+          listele_fn=None, bosalt_fn=None, isit_fn=None, rss_fn=None, bekle_fn=time.sleep,
+          cikis_sonuclari: Mapping[int, str] | None = None):
+    """`is_fn`'i bellek devri icinde calistirir ve sonucunu doner; hata/SystemExit yukari gecer.
+    `cikis_sonuclari`: hata sayilmayan SystemExit kodlarinin kayit etiketi (or. {5: "tamam_red"})."""
     listele_fn = listele_fn or _mlx_istemci.modeller_listele
     bosalt_fn = bosalt_fn or _mlx_istemci.model_bosalt
     isit_fn = isit_fn or isit
@@ -108,6 +123,9 @@ def devir(is_fn, *, film, esik_gb=_kapi.MLX_RSS_GB_MAX, max_bekle_s=MAX_BEKLE_S,
         sonuc = is_fn()
         satir["is_sonucu"] = "tamam"
         return sonuc
+    except SystemExit as exc:
+        _cikis_etiketi(satir, exc.code, cikis_sonuclari)
+        raise
     except BaseException as exc:
         if not isinstance(exc, BellekDevriHatasi):
             satir["is_sonucu"] = "hata"

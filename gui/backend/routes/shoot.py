@@ -589,6 +589,14 @@ async def stream_request_to_file(
             tmp_path.unlink(missing_ok=True)
 
 
+# ISO-BMFF ana markasi gorsel (HEIF/AVIF) ya da yalniz ses (M4A/M4B/M4P/F4A/F4B) olan dosyalar take olamaz.
+# Ret listesi: isom/mp42/avc1/qt/M4V gibi video markalari gecmeye devam eder.
+_VIDEO_DISI_MARKALAR = frozenset({
+    b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis",
+    b"M4A ", b"M4B ", b"M4P ", b"F4A ", b"F4B ",
+})
+
+
 def _read_head(path: Path, n: int) -> bytes:
     with path.open("rb") as f:
         return f.read(n)
@@ -617,7 +625,7 @@ async def post_upload_external_take(
     dest = takes_dir / f"{take_id}.mp4"
     await stream_request_to_file(request, dest, min_bytes=128, max_bytes=_MAX_TAKE_UPLOAD)
     head = await asyncio.to_thread(_read_head, dest, 12)
-    if head[4:8] != b"ftyp":
+    if head[4:8] != b"ftyp" or head[8:12] in _VIDEO_DISI_MARKALAR:
         dest.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail="MP4 video dosyası değil.")
 
