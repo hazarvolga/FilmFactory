@@ -44,7 +44,8 @@ function rendererKur(cfg) {
   r.toneMappingExposure = 1;
   r.outputColorSpace = THREE.SRGBColorSpace;
   r.shadowMap.enabled = true;
-  r.shadowMap.type = THREE.PCFSoftShadowMap;
+  // r187 WebGPURenderer PCFSoftShadowMap'i kaldirdi ve uyariyla PCFShadowMap'e ceviriyordu; sonuc ayni, uyari yok.
+  r.shadowMap.type = THREE.PCFShadowMap;
   r.setClearColor(0x000000, cfg.overlay ? 0 : 1);
   return r;
 }

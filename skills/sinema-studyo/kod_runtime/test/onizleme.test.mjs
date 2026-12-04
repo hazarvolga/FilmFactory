@@ -96,3 +96,25 @@ test('gercek tarayici: hazir sonrasi hemen gelen kare istegi kare-tamam alir', {
   assert.equal(sonuc.ok, true, JSON.stringify(sonuc.olaylar));
   assert.equal(sonuc.olaylar.filter((o) => o === 'kare-tamam:24').length, 1);
 });
+
+
+// r187'de kaldirilan PCFSoftShadowMap her acilista konsola uyari dusuruyordu; host acilisi uyarisiz olmali.
+const UYARI_TOPLA = '<script>window.__ffUyarilar = []; { const w = console.warn.bind(console); '
+  + 'console.warn = (...a) => { window.__ffUyarilar.push(a.map(String).join(" ")); w(...a); }; }</script>';
+const UYARI_RAPOR = '<script type="module">window.READY = window.READY.then((b) => '
+  + '({ ...b, renderer: b.renderer + " UYARI:" + JSON.stringify(window.__ffUyarilar) }));</script>';
+
+test('gercek tarayici: host acilisinda three uyarisi yok (PCFSoftShadowMap)', { skip: dumanAtla() }, () => {
+  const kl = mkdtempSync(join(tmpdir(), 'ff-uyari-'));
+  const html = join(kl, 'sahne.html');
+  const cfg = cfgYap({ frames: 24, width: 160, height: 90,
+    tarif: { atmosfer: { ad: 'kar_firtinasi', yogunluk: 0.7 }, ozne: { tur: 'prosedurel', ad: 'kedi_siluet' } } });
+  writeFileSync(html, hostHtml(cfg).replace('<script type="importmap">', `${UYARI_TOPLA}\n<script type="importmap">`)
+    .replace('</body>', `${UYARI_RAPOR}\n</body>`));
+  const r = spawnSync(process.execPath, [CAPTURE, '--url', html, '--probe'],
+    { cwd: kl, encoding: 'utf8', timeout: 120000, env: { ...process.env, PATH: `${FFMPEG_KLASOR}:${process.env.PATH}` } });
+  const m = `${r.stdout}\n${r.stderr}`.match(/UYARI:(\[.*\])/);
+  assert.ok(m, `${r.stdout}\n${r.stderr}`.slice(-800));
+  const uyarilar = JSON.parse(m[1]).filter((u) => u.includes('THREE.'));
+  assert.deepEqual(uyarilar, []);
+});
