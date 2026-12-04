@@ -51,3 +51,14 @@ tuzak notları kendi sözlerimizle yazıldı; rehberin metni, örnek istemleri v
 süreklilik, tamamlanma denetimi) fikir olarak badgids/Story-Film-Skills (Apache-2.0,
 https://github.com/badgids/Story-Film-Skills) iş akışından esinlendi. Kod sıfırdan yazıldı; o depodan kod ya da
 metin kopyalanmadı.
+
+## Code ile Üret çalışma zamanı (`kod_runtime/`)
+
+| Proje | Rol | Lisans | Bağlantı |
+|---|---|---|---|
+| three.js 0.187.0 | WebGPURenderer (WebGL arka ucu), TSL düğümleri, bloom/DOF, MeshSurfaceSampler | MIT | https://github.com/mrdoob/three.js |
+| acorn 8, acorn-walk 8 | Sahne modüllerinin statik denetimi (ayrıştırma ve AST gezinme) | MIT | https://github.com/acornjs/acorn |
+
+Bu projelerden kod kopyalanmadı; kökteki `node_modules/` üzerinden yüklenir. PRNG (mulberry32), simplex gürültüsü,
+parça kütüphanesi, stil paketleri ve örnek sahneler kendi kodumuzdur. Ayrıntı ve lisans metinleri:
+`kod_runtime/ATIF.md`, `kod_runtime/LICENSES/`. Stil paketi klasör düzeni papercraft'tan (MIT) esinlenir.

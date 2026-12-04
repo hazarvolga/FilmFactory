@@ -1,0 +1,17 @@
+{
+  "surum": 1,
+  "not": "blender_kokleri: scripts/_blender_kamera.py ve _kod_tarif._HAREKET_ESLEME anahtar sozcukleri (plan 'move' alani).",
+  "hareketler": {
+    "sabit": {"tr": "Sabit kamera", "en": "Static / locked-off", "blender_kokleri": ["static", "locked"]},
+    "orbit": {"tr": "Yörünge", "en": "Orbit / arc", "blender_kokleri": ["orbit", "arc", "circle"]},
+    "dolly_in": {"tr": "Kaydırmalı yaklaşma", "en": "Dolly in", "blender_kokleri": ["dolly in"]},
+    "dolly_out": {"tr": "Kaydırmalı uzaklaşma", "en": "Dolly out / pull back", "blender_kokleri": ["pull", "dolly out", "zoom out"]},
+    "push_in": {"tr": "Yavaş yaklaşma", "en": "Push in", "blender_kokleri": ["push", "zoom in"]},
+    "crane": {"tr": "Vinç", "en": "Crane / jib", "blender_kokleri": ["crane", "jib", "boom"]},
+    "fly_through": {"tr": "İçinden uçuş", "en": "Fly-through", "blender_kokleri": ["fly through", "fly-through", "flythrough"]},
+    "takip": {"tr": "Takip / yan kaydırma", "en": "Tracking / follow", "blender_kokleri": ["track", "follow", "takip"]},
+    "rack_focus": {"tr": "Odak kaydırma", "en": "Rack focus", "blender_kokleri": ["rack focus", "rack"]},
+    "el_kamerasi": {"tr": "El kamerası", "en": "Handheld", "blender_kokleri": ["handheld", "hand-held", "el kamera"]}
+  },
+  "lens": {"formul": "dikey FOV = 2*atan(24 / (2*lens_mm)), 35 mm tam kare (24 mm dikey)", "varsayilan_mm": 50}
+}
