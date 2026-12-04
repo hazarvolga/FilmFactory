@@ -3,7 +3,7 @@
 // yoluyla okunur, kanvastan drawImage kopyasi yasak (bayat kare verir). Ton esleme host'ta NeutralToneMapping.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { cfgDogrula, tuzakKur, kareZamani, satirlariCevir } from './cfg.js';
+import { cfgDogrula, tuzakKur, kareZamani, satirlariCevir, bakeKipiMi, bakeVeriUrl } from './cfg.js';
 import { ctxKur } from '../cekirdek/ctx.js';
 import { yerelOku, varlikKur } from './varlik.js';
 import { zincirKur } from '../post/post.js';
@@ -90,7 +90,15 @@ export function baslat(hamCfg) {
   const kanvas = document.createElement('canvas');
   const k2d = cfg ? (kanvas.width = cfg.width, kanvas.height = cfg.height, kanvas.getContext('2d')) : null;
 
-  if (cfg) {
+  const bakeKipi = Boolean(cfg) && bakeKipiMi(location.search);
+  let bakeUrl = null;
+  if (bakeKipi) {
+    // sinema.py kod bake: tek kare bildirilir; captureFrame(0) modulun bake(ctx) verisini data URL olarak dondurur.
+    window.READY = (async () => {
+      bakeUrl = bakeVeriUrl(await bakeCalistir(cfg));
+      return { frames: 1, fps: cfg.fps, width: cfg.width, height: cfg.height, renderer: 'ff-bake' };
+    })();
+  } else if (cfg) {
     window.READY = (async () => {
       calisma = await kur(cfg);
       return { frames: cfg.frames, fps: cfg.fps, width: cfg.width, height: cfg.height, renderer: calisma.bilgi };
@@ -121,6 +129,11 @@ export function baslat(hamCfg) {
 
   window.captureFrame = async (i, mime = 'image/png', quality = 0.95) => {
     await window.READY;
+    if (bakeKipi) {
+      if (i !== 0) throw new Error(`bake kipinde yalniz kare 0 var: ${i}`);
+      hataDenetle();
+      return bakeUrl;
+    }
     if (!Number.isSafeInteger(i) || i < 0 || i >= cfg.frames) throw new Error(`kare disarida: ${i}`);
     hataDenetle();
     await kareCiz(i);
@@ -131,14 +144,32 @@ export function baslat(hamCfg) {
   onizlemeDinle(cfg, () => calisma, kareCiz, kanvas, (p) => { port = p; });
 }
 
-async function kur(cfg) {
+async function temelKur(cfg) {
   const renderer = rendererKur(cfg);
   await renderer.init();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(39.6, cfg.width / cfg.height, 0.05, 4000);
   camera.position.set(0, 1.5, 6);
   camera.lookAt(0, 0.8, 0);
-  const zincir = zincirKur({ THREE, TSL, renderer, scene, camera });
+  return { renderer, scene, camera, zincir: zincirKur({ THREE, TSL, renderer, scene, camera }) };
+}
+
+// Bake kipi: yalniz serbest modul; bake(ctx) init'ten once, ctx.bake bos iken bir kez cagrilir.
+async function bakeCalistir(cfg) {
+  if (cfg.mod !== 'serbest') throw new Error('bake yalniz serbest modulde calisir');
+  const modul = await import(cfg.modul_url);
+  if (typeof modul.bake !== 'function') throw new Error('modul bake(ctx) disa aktarmiyor');
+  const { renderer, scene, camera, zincir } = await temelKur(cfg);
+  const ctx = await ctxKur(cfg, renderer, scene, camera, {
+    THREE, TSL, post: zincir.api, bake: null, varlik: varlikKur(THREE, cfg.varliklar), kamera: null, parcaKur,
+  });
+  const veri = await modul.bake(ctx);
+  window.FF_BAKE = veri;
+  return veri;
+}
+
+async function kur(cfg) {
+  const { renderer, scene, camera, zincir } = await temelKur(cfg);
   const bake = cfg.bake_url ? await yerelOku(cfg.bake_url) : null;
   const kameraYolu = cfg.mod === 'serbest' && cfg.kamera ? kameraYoluKur(cfg.kamera, cfg.seed) : null;
   const ctx = await ctxKur(cfg, renderer, scene, camera, {

@@ -86,6 +86,28 @@ export function tuzakKur(ortam, seed, fps) {
   return durum;
 }
 
+/** Bake kipi (sinema.py kod bake): sayfa adresinde `bake=1`. */
+export function bakeKipiMi(arama) {
+  return new URLSearchParams(arama || '').get('bake') === '1';
+}
+
+const BAKE_PARCA = 0x8000;
+
+/**
+ * Modulun bake(ctx) ciktisini (ArrayBuffer ya da tipli dizi) capture.mjs'nin ham bayt olarak yazacagi data URL'e cevirir.
+ * @param {ArrayBuffer|ArrayBufferView} veri
+ * @returns {string}
+ */
+export function bakeVeriUrl(veri) {
+  let b;
+  if (veri instanceof ArrayBuffer) b = new Uint8Array(veri);
+  else if (ArrayBuffer.isView(veri)) b = new Uint8Array(veri.buffer, veri.byteOffset, veri.byteLength);
+  else throw new Error('bake(ctx) ArrayBuffer ya da tipli dizi dondurmeli');
+  let ikili = '';
+  for (let i = 0; i < b.length; i += BAKE_PARCA) ikili += String.fromCharCode(...b.subarray(i, i + BAKE_PARCA));
+  return `data:application/octet-stream;base64,${btoa(ikili)}`;
+}
+
 /** WebGL readPixels alttan uste satirlari ustten alta cevirir (yeni dizi). */
 export function satirlariCevir(kaynak, W, H) {
   const satir = W * 4;

@@ -70,3 +70,25 @@ test('satirlariCevir alttan uste satirlari ters cevirir, girdiyi degistirmez', a
   assert.deepEqual([...sonuc], [3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1]);
   assert.equal(kaynak[0], 1);
 });
+
+test('bake kipi yalniz ?bake=1 ile acilir', async () => {
+  const { bakeKipiMi } = await import('../host/cfg.js');
+  assert.equal(bakeKipiMi('?bake=1'), true);
+  assert.equal(bakeKipiMi('?a=2&bake=1'), true);
+  assert.equal(bakeKipiMi('?bake=0'), false);
+  assert.equal(bakeKipiMi(''), false);
+});
+
+test('bake verisi data URL olarak bayt bayt geri cozulur', async () => {
+  const { bakeVeriUrl } = await import('../host/cfg.js');
+  const f = new Float32Array([1.5, -2, 3.25, 0]);
+  const url = bakeVeriUrl(f);
+  assert.match(url, /^data:application\/octet-stream;base64,/);
+  const geri = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+  assert.deepEqual(new Float32Array(geri.buffer.slice(geri.byteOffset, geri.byteOffset + 16)), f);
+  assert.equal(bakeVeriUrl(f.buffer), url);
+  const buyuk = new Uint8Array(200000).map((_, i) => i % 251);
+  const g2 = Buffer.from(bakeVeriUrl(buyuk).split(',')[1], 'base64');
+  assert.deepEqual(new Uint8Array(g2), buyuk);
+  assert.throws(() => bakeVeriUrl([1, 2]), /ArrayBuffer ya da tipli dizi/);
+});

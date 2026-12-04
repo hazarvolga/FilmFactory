@@ -30,7 +30,7 @@ function capture(argv, klasor) {
 
 /**
  * @param {object} cfg S2 cfg
- * @param {{klasor?:string, verify?:boolean, kareler?:string|null, video?:string|null}} [s]
+ * @param {{klasor?:string, verify?:boolean, kareler?:string|null, video?:string|null, params?:string}} [s]
  */
 export function renderEt(cfg, s = {}) {
   const klasor = s.klasor ?? tmpKlasor();
@@ -41,7 +41,7 @@ export function renderEt(cfg, s = {}) {
   if (s.kareler) {
     const out = join(klasor, 'kareler');
     const r = capture(['--url', html, '--out', out, '--format', 'png', '--fresh',
-      '--frames', kareListesi(cfg.frames, s.kareler)], klasor);
+      '--frames', kareListesi(cfg.frames, s.kareler), ...(s.params ? ['--params', s.params] : [])], klasor);
     sonuc.kareCikti = r;
     if (existsSync(out)) sonuc.kareler = readdirSync(out).filter((a) => a.endsWith('.png')).sort().map((a) => join(out, a));
   }

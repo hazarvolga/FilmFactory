@@ -38,6 +38,30 @@ test('her kimligin ad_tr ve parametre semasi var', () => {
   }
 });
 
+// w-py sozlesmesi: sinirlar scripts/_kod_tarif.py _SINIR ile birebir; rack_focus yalniz iki odak alani tasir.
+const PY_SINIR = {
+  'atmosfer.yogunluk': [0, 1], 'atmosfer.ruzgar': [-50, 50], 'ozne.olcek': [0.01, 100], 'ozne.konum': [-1000, 1000],
+  'donusum.baslangic_s': [0, 60], 'donusum.bitis_s': [0, 60], 'donusum.parca_sayisi': [100, 200000],
+  'kamera.odak_baslangic_m': [0.05, 1000], 'kamera.odak_bitis_m': [0.05, 1000],
+  'kamera_ortak.lens_mm': [12, 200], 'kamera_ortak.baslangic_mesafe': [0.1, 1000], 'kamera_ortak.bitis_mesafe': [0.1, 1000],
+  'kamera_ortak.yukselme_derece': [-89, 89], 'kamera_ortak.salinim': [0, 1], 'kamera_ortak.f_stop': [1.2, 22],
+  'kamera_ortak.odak_m': [0.05, 1000],
+};
+
+test('parametre sinirlari _kod_tarif.py dogrulayicisiyla ayni', () => {
+  for (const grup of ['atmosfer', 'donusum', 'ozne', 'kamera']) {
+    for (const [id, girdi] of Object.entries(katalog[grup])) {
+      for (const [ad, p] of Object.entries(girdi.parametreler)) {
+        const s = PY_SINIR[`${grup}.${ad}`];
+        assert.ok(s || p.tur === 'secim', `${grup}.${id}.${ad} Python dogrulayicisinda yok`);
+        if (s) assert.deepEqual([p.min, p.max], s, `${grup}.${id}.${ad}`);
+      }
+    }
+  }
+  for (const [ad, p] of Object.entries(katalog.kamera_ortak)) assert.deepEqual([p.min, p.max], PY_SINIR[`kamera_ortak.${ad}`], ad);
+  assert.deepEqual(Object.keys(katalog.kamera.rack_focus.parametreler).sort(), ['odak_baslangic_m', 'odak_bitis_m']);
+});
+
 const dosyaYolu = {
   atmosfer: (id) => `atmosfer/${id}.js`,
   donusum: (id) => `donusum/${id}.js`,
