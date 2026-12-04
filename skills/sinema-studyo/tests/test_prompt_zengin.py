@@ -192,7 +192,7 @@ def test_look0_temiz_kaynak_ve_olumlu_renk_ifadesi_temizlenir(tmp_path):
     film = _film(tmp_path)
     k = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit())
     bol = dict(s.split(":", 1) for s in k["metin"].split("\n\n")[1:])
-    assert "teal and orange" not in bol["Lighting & Atmosphere"] and "2000K" in bol["Lighting & Atmosphere"]
+    assert "teal and orange" not in bol["Lighting & Atmosphere"] and "amber glow" in bol["Lighting & Atmosphere"]
     assert "no film grain" in bol["Image Quality"] and "no LUT look" in bol["Image Quality"]
     assert "no film grain" in bol["Avoid / Negative constraints"].lower()
     assert any("teal and orange" in u for u in k["uyarilar"])

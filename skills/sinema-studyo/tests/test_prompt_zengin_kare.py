@@ -37,7 +37,7 @@ def test_taze_zengin_kayitta_duragan_bolumler_kullanilir(tmp_path, monkeypatch):
     _zenginle(film)
     p = _istem(monkeypatch, film)
     assert "Close-up pushing slowly into an extreme close-up" in p and "only sharp human eyes visible" in p
-    assert "Rough oak crate planks" in p and "2000K lantern sliver" in p and "no LUT look" in p
+    assert "Rough oak crate planks" in p and "amber glow lantern sliver" in p and "no LUT look" in p
     assert "push-in toward the slit" not in p and "No glowing eyes" not in p          # kamera ve Avoid girmez
     assert "Continuity lock:" not in p and "Subject & Action" not in p and "End state" not in p
     assert "Kutu/Örtü" not in p                                                     # Turkce eylem yerine zengin metin

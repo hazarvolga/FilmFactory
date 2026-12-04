@@ -80,4 +80,6 @@ Teşhis için modelin son bölümleri JSON sonucunda plan başına `son_deneme` 
 
 ## Sınırlar
 
-7000 karakter (bölümler oranlı kısaltılır, uyarı), uzun tire yok, Avoid dışında grain/LUT/renk tonu cümleciği silinir (Kelvin serbest), Türkçe harf kalırsa uyarı.
+7000 karakter (bölümler oranlı kısaltılır, uyarı), uzun tire yok, Avoid dışında grain/LUT/renk tonu cümleciği silinir (ışık rengi tarifi serbest), Türkçe harf kalırsa uyarı.
+
+Avoid dışındaki bölümlerde `_isik_cevirici` uygulanır: Kelvin değeri gözlenebilir karşılığına çevrilir, oran, ekipman/marka ve yönetmen/DP adları temizlenir; filmin `look_dna.json → yasakli_terimler` listesi silinir. Liste ve karakter adları `girdi_imzasi`'na girer.

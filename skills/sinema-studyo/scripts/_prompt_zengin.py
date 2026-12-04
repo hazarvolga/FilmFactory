@@ -23,6 +23,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
+import _isik_cevirici
 import _karakter
 import _look_dna
 import _mlx_istemci
@@ -61,7 +62,8 @@ ALANLAR = """Return JSON only, with these string fields (they follow the studio 
 - environment: the place, foreground occlusion, textures and registered props.
 - camera_motion: ONE camera move, its speed and stability over one continuous take.
 - end_state: the observable end of the clip: changed pose, gaze, prop position, background and camera state.
-- lighting_atmosphere: motivated light sources, direction, light colour temperature in Kelvin, contrast, air, particles.
+- lighting_atmosphere: motivated light sources, direction, the observable colour and quality of the light (for example
+  warm amber oil-lamp glow, cold blue moonlight), contrast described as what the eye sees, air, particles.
 - image_quality: photorealism, textures, dynamic range; clean neutral source.
 - avoid: comma separated negative constraints that protect this shot (anatomy, anachronism, wrong light, look).
 Hard rules:
@@ -69,7 +71,9 @@ Hard rules:
   location or object. If REGISTERED has no character, show no person at all.
 - The director's plan may be Turkish: translate its meaning faithfully into concrete English cinematography.
 - Never ask for film grain, colour grading, LUTs, teal-and-orange, vintage tint or a colour filter outside `avoid`;
-  colour is a separate pass. Light colour temperature in Kelvin is allowed.
+  colour is a separate pass. No tint, palette or colour cast words.
+- No Kelvin numbers, lighting ratios, light fixture or brand names, and no director or cinematographer names: describe
+  what is visible instead.
 - Full declarative sentences, no keyword soup, no em dashes, no camera brands, no on-screen text."""
 
 
@@ -80,8 +84,12 @@ def sistem_metni() -> str:
 
 
 _TIRE_RE = re.compile(r"\s*—\s*")
+# grain yalniz goruntu baglaminda (ahsap/kum/pirinc "grain"i ve "grain of the oak" masumdur); renk tonu ifadeleri
+# (tint, palette, desaturated, muted tones, color cast) silinir, isik rengi tarifi ("warm amber lamplight") kalir.
 _RENK_RE = re.compile(
-    r"\b(film grain|grainy|(?<!wood )(?<!wood-)(?<!oak )(?<!timber )(?<!leather )grain(?!ed wood)|teal[- ]and[- ]orange|teal[- ]orange|luts?|colou?r[- ]grad(?:e|ed|ing)|vintage (?:tint|look|filter)"
+    r"\b(film grain|grainy|(?:add(?:ed)?|heavy|fine|subtle|light|organic|analog(?:ue)?|digital) (?:film )?grain(?! of\b)"
+    r"|grain (?:texture|overlay|structure|effect)|tint(?:ed)?|palette|desaturat\w*|muted (?:\w+ )?tones?"
+    r"|colou?r (?:tones?|cast|wash)|monochrom\w*|teal[- ]and[- ]orange|teal[- ]orange|luts?|colou?r[- ]grad(?:e|ed|ing)|vintage (?:tint|look|filter)"
     r"|sepia(?: tone)?|bleach[- ]bypass|colou?r filter|cross[- ]process(?:ed|ing)?|film (?:stock )?emulation)\b", re.IGNORECASE)
 _OLUMSUZ_RE = re.compile(r"\b(no|zero|without|not|never|free of|avoid|avoids|avoiding|non|none)\b", re.IGNORECASE)
 _INSAN_RE = re.compile(
@@ -160,6 +168,8 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
     as_raw = shot.get("asset_state")
     as_liste = [as_raw] if isinstance(as_raw, str) else list(as_raw or [])
     durumlar = [str((cont.get("asset_states") or {}).get(a)).strip() for a in as_liste if (cont.get("asset_states") or {}).get(a)]
+    dna = _look_dna.yukle(film) or {}
+    yasakli = dna.get("yasakli_terimler") if isinstance(dna.get("yasakli_terimler"), list) else []
     return {
         "plan": {k: shot[k] for k in PLAN_ALANLARI if shot.get(k) not in (None, "", [])},
         "sure_s": shot.get("duration_s"),
@@ -171,7 +181,31 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
         "gorsel_kurallar": cont.get("gorsel_kurallar") or {},
         "capture_lock": str(cont.get("capture_lock") or ""),
         "kacinilacaklar": [str(x) for x in cont.get("kacinilacaklar_en") or [] if str(x).strip()],
+        "yasakli_terimler": [str(x) for x in yasakli if str(x).strip()],
+        "koru_adlar": karakter_adlari(cont),
     }
+
+
+def karakter_adlari(cont: dict[str, Any]) -> list[str]:
+    """Isik ceviricisi beyaz listesi: karakter kimlikleri ve adlari (cekim_kuyrugu._karakter_adlari ile ayni)."""
+    adlar: list[str] = []
+    for kimlik, kayit in (cont.get("characters") or {}).items():
+        adlar.append(str(kimlik))
+        if isinstance(kayit, dict):
+            adlar.extend(str(kayit[a]) for a in ("name", "ad", "display_name") if kayit.get(a))
+    return adlar
+
+
+def isik_temizle(metin: str, girdi: dict[str, Any]) -> tuple[str, list[str]]:
+    """Kutuphane 09 §4: Kelvin, oran, ekipman/marka ve yonetmen/DP adlari gozlenebilir karsiliga cevrilir ya da silinir;
+    filmin `yasakli_terimler` listesi temizlenir. (metin, temizlenen terimler)."""
+    ek, koru = girdi.get("yasakli_terimler") or [], girdi.get("koru_adlar") or []
+    if not metin or not _isik_cevirici.yasakli_terim_tara(metin, ek_yasaklar=ek, koru_adlar=koru):
+        return metin, []
+    sonuc = _isik_cevirici.metin_temizle(metin, ek_yasaklar=ek, koru_adlar=koru)
+    temiz = re.sub(r"\s+([,.;])", r"\1", re.sub(r"\s{2,}", " ", sonuc["metin"])).strip(" ,;")
+    temiz = re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), temiz)
+    return temiz, list(sonuc["temizlenen"])
 
 
 def girdi_imzasi(girdi: dict[str, Any]) -> str:
@@ -480,6 +514,10 @@ def birlestir(ham: dict[str, str], girdi: dict[str, Any], insanli: bool) -> tupl
         temiz, silinen = renk_temizle(bolumler[k])
         if silinen:
             uyarilar.append(f"{BASLIK.get(k, 'Kadraj')}: olumlu renk/grain ifadesi silindi ({', '.join(silinen)}); renk ayrı katmandadır.")
+        temiz, cevrilen = isik_temizle(temiz, girdi)
+        if cevrilen:
+            uyarilar.append(f"{BASLIK.get(k, 'Kadraj')}: yasaklı terim gözlenebilir karşılığa çevrildi ya da silindi "
+                            f"({', '.join(cevrilen)}).")
         bolumler[k] = temiz
     if TEMIZ_KAYNAK not in bolumler["image_quality"]:
         bolumler["image_quality"] = f"{bolumler['image_quality'].rstrip(' .')}. {TEMIZ_KAYNAK}".lstrip(". ")
