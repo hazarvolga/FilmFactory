@@ -178,7 +178,7 @@ def look0_dinamik_uyari(kareler: list[Path]) -> list[str]:
 
 
 def _plan_dogrula(plan: str) -> str:
-    if not isinstance(plan, str) or not PLAN_RE.match(plan):
+    if not isinstance(plan, str) or not PLAN_RE.fullmatch(plan):
         raise ValueError(f"Geçersiz plan kimliği: {plan!r}")
     return plan
 

@@ -206,7 +206,7 @@ def k_set(argv: list[str]) -> int:
     ap.add_argument("--json", dest="as_json", action="store_true")
     a = ap.parse_args(argv)
     film = _ortak.film_yolu(a.film)
-    if not _kod_tarif.SET_ID_RE.match(a.set_id):
+    if not _kod_tarif.SET_ID_RE.fullmatch(a.set_id):
         raise AltKomutHatasi(f"Geçersiz set kimliği: {a.set_id!r}")
     if a.set_json is None:
         veri = _kod_tarif.set_oku(film, a.set_id)

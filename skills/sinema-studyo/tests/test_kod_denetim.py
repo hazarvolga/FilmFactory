@@ -322,3 +322,15 @@ def test_dinamik_gercek_izinsiz_fetch_konsol_ihlali(tmp_path):
     r = _kod_denetim.dinamik_denetle(html, tmp_path / "d", 24)
     assert r["ok"] is False
     assert any(i["kural"] == "konsol" and "izinsiz kaynak" in i["mesaj"] for i in r["ihlaller"]), r
+
+
+@pytest.mark.parametrize("kimlik", ["p1\n", "abc\n"])
+def test_plan_ve_set_kimligi_satir_sonu_kabul_etmez(tmp_path, kimlik):
+    """M5: kimlik denetimi `$` sonundaki satir sonunu kabul etmesin (fullmatch)."""
+    import _kod_tarif
+    with pytest.raises(ValueError):
+        _kod_denetim.koken_yolu(tmp_path, kimlik)
+    katalog = _kod_tarif.katalog_yukle(Path(__file__).resolve().parent.parent / "kod_runtime")
+    assert _kod_tarif.tarif_dogrula({"set_id": kimlik}, katalog)[1], "set_id hata vermeli"
+    with pytest.raises(ValueError):
+        _kod_tarif.set_oku(tmp_path, kimlik)

@@ -157,7 +157,7 @@ def _ozne(d: _Denetci, ham: Any, katalog: dict[str, Any]) -> dict[str, Any]:
     if tur == "prosedurel":
         ad = d.kimlik("ozne.ad", ad, _kimlikler(katalog, "ozne"))
     glb_id = o["glb_id"]
-    if tur == "glb" and not (isinstance(glb_id, str) and METIN_RE.match(glb_id)):
+    if tur == "glb" and not (isinstance(glb_id, str) and METIN_RE.fullmatch(glb_id)):
         d.hatalar.append(f"ozne.glb_id kayıtlı bir continuity kimliği olmalı (verilen {glb_id!r}).")
     return {"tur": tur, "ad": ad, "glb_id": glb_id, "olcek": d.sayi("ozne.olcek", o["olcek"]),
             "konum": d.vektor("ozne.konum", o["konum"], 3)}
@@ -182,7 +182,7 @@ def _donusum(d: _Denetci, ham: Any, katalog: dict[str, Any], sure: Any) -> dict[
     for alan in ("malzeme", "yon"):
         if alan == "yon" and t[alan] is None:
             continue
-        if not (isinstance(t[alan], str) and METIN_RE.match(t[alan])):
+        if not (isinstance(t[alan], str) and METIN_RE.fullmatch(t[alan])):
             d.hatalar.append(f"donusum.{alan} küçük harfli kısa bir kimlik olmalı (verilen {t[alan]!r}).")
     yonler = _donusum_yonleri(katalog, t["ad"])
     if t["yon"] is not None and yonler and t["yon"] not in yonler:
@@ -229,7 +229,7 @@ def _isik(d: _Denetci, ham: Any) -> dict[str, Any]:
 
 def _ortak_alanlar(d: _Denetci, h: dict[str, Any], katalog: dict[str, Any]) -> dict[str, Any]:
     set_id = h.get("set_id")
-    if set_id is not None and not (isinstance(set_id, str) and SET_ID_RE.match(set_id)):
+    if set_id is not None and not (isinstance(set_id, str) and SET_ID_RE.fullmatch(set_id)):
         d.hatalar.append(f"set_id geçersiz: {set_id!r} (küçük harf, rakam, alt çizgi ve tire; en fazla 32).")
     zaman = _birlestir(_VARSAYILAN["zaman"], d.sozluk("zaman", h.get("zaman")))
     d.bilinmeyen("zaman", zaman, ("baslangic_s",))
@@ -272,11 +272,11 @@ def set_dogrula(ham: dict[str, Any], katalog: dict[str, Any]) -> tuple[dict[str,
     izinli = ("surum", "set_id", *SET_ALANLARI, "kamera", "zaman", "donusum", "serbest_modul", "continuity")
     d.bilinmeyen("", h, izinli)
     set_id = h.get("set_id")
-    if not (isinstance(set_id, str) and SET_ID_RE.match(set_id)):
+    if not (isinstance(set_id, str) and SET_ID_RE.fullmatch(set_id)):
         d.hatalar.append(f"set_id geçersiz: {set_id!r}.")
     ortak = _ortak_alanlar(d, h, katalog)
     modul = h.get("serbest_modul")
-    if modul is not None and not (isinstance(modul, str) and SERBEST_MODUL_RE.match(modul)):
+    if modul is not None and not (isinstance(modul, str) and SERBEST_MODUL_RE.fullmatch(modul)):
         d.hatalar.append(f"serbest_modul 'setler/<set_id>.mjs' biçiminde olmalı (verilen {modul!r}).")
     cont = d.sozluk("continuity", h.get("continuity"))
     d.bilinmeyen("continuity", cont, ("location", "objects"))
@@ -294,7 +294,7 @@ def set_dogrula(ham: dict[str, Any], katalog: dict[str, Any]) -> tuple[dict[str,
 
 
 def _set_yolu(film: Path, set_id: Any) -> Path:
-    if not (isinstance(set_id, str) and SET_ID_RE.match(set_id)):
+    if not (isinstance(set_id, str) and SET_ID_RE.fullmatch(set_id)):
         raise ValueError(f"Geçersiz set kimliği: {set_id!r}")
     return Path(film) / "03_previz" / "kod" / "setler" / f"{set_id}.json"
 
