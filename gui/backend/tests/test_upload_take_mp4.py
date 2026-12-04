@@ -45,3 +45,39 @@ def test_gecerli_mp4_basligi_kabul_edilir_ve_kaydedilir(monkeypatch):
     assert r.status_code == 200, r.text
     assert len(kayit) == 1
     assert (ROOT / ORDER_FILM / r.json()["rel_path"]).read_bytes() == GECERLI
+
+
+def _ftyp(marka: bytes) -> bytes:
+    return b"\x00\x00\x00\x18ftyp" + marka + b"\x00" * 200
+
+
+@pytest.mark.parametrize("marka", [b"heic", b"heix", b"mif1", b"msf1"])
+def test_heic_ftyp_reddedilir_dosya_kalmaz(marka):
+    onceki = _kalanlar()
+    r = client.post(URL, params=PARAMS, content=_ftyp(marka))
+    assert r.status_code == 422
+    assert "MP4 video dosyası değil." in r.text
+    assert _kalanlar() == onceki
+
+
+@pytest.mark.parametrize("marka", [b"M4A ", b"M4B ", b"M4P ", b"F4A "])
+def test_m4a_ftyp_reddedilir(marka):
+    onceki = _kalanlar()
+    r = client.post(URL, params=PARAMS, content=_ftyp(marka))
+    assert r.status_code == 422
+    assert _kalanlar() == onceki
+
+
+@pytest.mark.parametrize("marka", [b"avif", b"avis"])
+def test_avif_reddedilir(marka):
+    onceki = _kalanlar()
+    r = client.post(URL, params=PARAMS, content=_ftyp(marka))
+    assert r.status_code == 422
+    assert _kalanlar() == onceki
+
+
+@pytest.mark.parametrize("marka", [b"M4V ", b"isom", b"avc1", b"qt  "])
+def test_m4v_ve_isom_gecer(monkeypatch, marka):
+    monkeypatch.setattr(shoot, "log_external_take", lambda *a, **k: None)
+    r = client.post(URL, params=PARAMS, content=_ftyp(marka))
+    assert r.status_code == 200, r.text
