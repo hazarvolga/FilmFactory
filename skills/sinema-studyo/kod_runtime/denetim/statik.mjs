@@ -4,7 +4,7 @@
 // Yasak global adlar (ag, zamanlayici, eval, sayfa disi, look0 kimlikleri) kapsama bakilmadan her referansta ihlaldir:
 // ayni adla yerel tanim (parametre, degisken, fonksiyon) hem kendisi ihlaldir hem de baska yerdeki global kullanimi
 // aklamaz. Ad golgelemesi yalniz TSL dugum adlari (film, hue...) icin dikkate alinir; onlar yerelde sik kullanilir.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { parse } from 'acorn';
@@ -339,8 +339,14 @@ export function denetle(kaynak, mod = 'serbest', { kutuphane = false } = {}) {
   return { ok: sonuc.length === 0, ihlaller: sonuc };
 }
 
+// argv[1] sembolik bag olabilir (FF_KOD_RUNTIME_KOK); import.meta.url gercek yoldur: iki taraf da cozulur.
 function anaMi() {
-  return process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
+  } catch {
+    return false;
+  }
 }
 
 if (anaMi()) {

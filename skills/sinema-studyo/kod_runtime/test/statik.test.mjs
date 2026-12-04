@@ -1,7 +1,8 @@
 // Gorev 1B.3: acorn tabanli statik denetleyici (S7). Her kural icin ihlal vakasi + temiz vaka.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -178,6 +179,15 @@ test('CLI S7 G/C: stdin, JSON, cikis kodlari', () => {
   const bozuk = calis('export const = ;');
   assert.equal(bozuk.status, 2);
   assert.equal(JSON.parse(bozuk.stdout).ihlaller[0].kural, 'ayristirma');
+});
+
+test('CLI sembolik bag yolundan cagrilinca da JSON yazar (M8)', () => {
+  const kl = mkdtempSync(join(tmpdir(), 'ff-statik-bag-'));
+  const bag = join(kl, 'statik.mjs');
+  symlinkSync(join(KOK, 'denetim', 'statik.mjs'), bag);
+  const r = spawnSync(process.execPath, [bag, '--mod', 'serbest'], { input: vaka('temiz.mjs'), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { ok: true, ihlaller: [] });
 });
 
 test('three icinden Clock importu zamanlayici', () => {
