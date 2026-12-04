@@ -157,3 +157,15 @@ export function satirlariCevir(kaynak, W, H) {
   for (let y = 0; y < H; y++) hedef.set(kaynak.subarray(y * satir, (y + 1) * satir), (H - 1 - y) * satir);
   return hedef;
 }
+
+/** En buyuk doku kenari (px); super ornekleme bunu asmaz. */
+export const MAKS_DOKU = 8192;
+
+/**
+ * Super ornekleme olcegi: sahne gecisi 2x cozunurlukte cizilir, ton eslemeden sonra 2x2 kutu suzgeciyle 1x'e
+ * indirilir. Uzun kenarin iki kati MAKS_DOKU'yu asarsa 1x.
+ * @param {number} w @param {number} h
+ */
+export function ssaaOlcegi(w, h) {
+  return Math.max(w, h) * 2 <= MAKS_DOKU ? 2 : 1;
+}
