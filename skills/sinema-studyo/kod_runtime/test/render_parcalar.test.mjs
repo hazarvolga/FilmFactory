@@ -1,5 +1,6 @@
 // Faz 2 ve 3 gercek render dumanlari (FF_KOD_TESTS=1): her parca icin tmp klasorde --verify ve 0/orta/son kare.
 import { test } from 'node:test';
+import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dumanAtla, modulDumani, duman } from './_duman.mjs';
@@ -47,5 +48,19 @@ const DONUSUMLER = ['akan_malzeme', 'parcaciga_dagilma', 'patlama_toplanma', 'no
 for (const ad of DONUSUMLER) {
   test(`donusum ${ad} dumani`, { skip: atla }, () => {
     duman({ mod: 'serbest', modul_url: modulUrl(join(KOK, 'test', 'sahneler', 'donusum_dumani.mjs')), set: { donusum: ad } });
+  });
+}
+
+const STILLER = ['manga', 'hologram'].filter((id) => existsSync(join(KOK, 'stiller', id, 'paket.json')));
+for (const stil of STILLER) {
+  for (const ornek of ['ornek1', 'ornek2']) {
+    test(`stil ${stil} ${ornek}.mjs dumani`, { skip: atla }, () => {
+      modulDumani(join(KOK, 'stiller', stil, 'ornekler', `${ornek}.mjs`), { frames: 36 });
+    });
+  }
+  test(`stil ${stil} tarif kipi dumani`, { skip: atla }, () => {
+    const t = ozneTarifi(stil === 'hologram' ? 'kedi_siluet' : 'heykel');
+    duman({ mod: 'tarif', tarif: { ...t, atmosfer: { ad: 'yok', yogunluk: 0.5, ruzgar: [0, 0, 0] }, stil,
+      donusum: stil === 'hologram' ? { ...t.donusum, ad: 'nokta_bulutu', baslangic_s: 0, bitis_s: 0.6 } : t.donusum } });
   });
 }

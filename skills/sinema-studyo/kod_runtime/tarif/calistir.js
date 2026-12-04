@@ -23,7 +23,8 @@ export function atmosferAyari(t = {}) {
 }
 
 /** Isik tarifi + atmosfer onerisi -> isikKur girdisi. Saf. */
-export function isikBirlestir(isik = {}, oneri = {}, hedef = [0, 0.9, 0]) {
+export function isikBirlestir(isik = {}, oneriHam = null, hedef = [0, 0.9, 0]) {
+  const oneri = oneriHam ?? {};
   const derece = isik.anahtar_derece ?? ANAHTAR_VARSAYILAN;
   return {
     anahtar_derece: oneri.anahtar_derece && ayniMi(derece, ANAHTAR_VARSAYILAN) ? oneri.anahtar_derece : derece,
@@ -72,10 +73,10 @@ export async function tarifKur(ctx, tarif) {
   const dAd = tarif.donusum?.ad ?? 'yok';
   if (dAd !== 'yok' && !oz.nesne) throw new Error(`donusum ${dAd} icin ozne gerekli (ozne.tur yok)`);
   if (dAd !== 'yok' && !DONUSUMLER[dAd]) throw new Error(`bilinmeyen donusum: ${dAd}`);
-  const don = parca.donusum.kur(dAd, oz.nesne, donusumAyari(tarif.donusum, sure));
+  const don = parca.donusum.kur(dAd, oz.nesne, { ...donusumAyari(tarif.donusum, sure), ...stiller.donusumEk(tarif.stil ?? null, dAd) });
   const kam = kameraYolu(tarif.kamera ?? {}, oz.hedef, { gurultu: ctx.gurultu, post: ctx.post });
   ctx.post.bloom(BLOOM);
-  const stil = stiller.uygula(ctx, tarif.stil ?? null, { ozne: oz, atmosfer: atm, donusum: don });
+  const stil = stiller.uygula(ctx, tarif.stil ?? null, { ozne: oz, atmosfer: atm, donusum: don, donusumAd: dAd });
   return {
     duration: sure,
     parcalar: parcaSecimi(tarif),

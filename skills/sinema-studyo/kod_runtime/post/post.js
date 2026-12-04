@@ -61,9 +61,10 @@ function dofKontrol(TSL, a, olcek) {
 export function zincirKur({ TSL, renderer, scene, camera }) {
   const olcek = { yukseklik: renderer?.domElement?.height ? renderer.domElement.height / renderer.getPixelRatio() : 1080,
     ssaa: renderer?.getPixelRatio ? renderer.getPixelRatio() : 1 };
+  const boyut = [renderer?.domElement?.width || 1920, renderer?.domElement?.height || 1080];
   let bloomAyar = null, dofAyar = null, konturAyar = null, kuruldu = null;
   const api = Object.freeze({
-    bloom(a) { bloomAyar = bloomCoz(a); },
+    bloom(a) { bloomAyar = a === null || a?.guc === 0 ? null : bloomCoz(a); },
     dof(a = {}) {
       dofAyar = dofKontrol(TSL, a, olcek);
       const k = dofAyar;
@@ -74,16 +75,42 @@ export function zincirKur({ TSL, renderer, scene, camera }) {
   function cikti() {
     if (kuruldu) return kuruldu;
     const gecis = TSL.pass(scene, camera);
+    if (konturAyar) gecis.setMRT(TSL.mrt({ output: TSL.output, normal: TSL.normalView }));
     let renk = gecis.getTextureNode('output');
     if (dofAyar) renk = dof(renk, gecis.getViewZNode(), dofAyar.odak, dofAyar.aralik, dofAyar.bokeh);
     if (bloomAyar) renk = renk.add(bloom(renk, bloomAyar.guc, bloomAyar.yaricap, bloomAyar.esik));
-    kuruldu = konturAyar ? konturUygula(TSL, gecis, renk, konturAyar) : renk;
+    kuruldu = konturAyar ? konturUygula(TSL, gecis, renk, konturAyar, olcek, boyut) : renk;
     return kuruldu;
   }
   return { api, cikti, guncelle() {} };
 }
 
-// Kontur Gorev 3.1'de (manga): su an zincir degismez.
-function konturUygula(TSL, gecis, renk) {
-  return renk;
+/** Kontur esikleri (saf): goreli derinlik farki ve normal farki icin smoothstep sinirlari. */
+export function konturEsikleri(esik = 0.5) {
+  const e = sinirla(Number(esik), 0.05, 1);
+  return { derinlik: [e * 0.04, e * 0.12], normal: [0.2 + e * 0.1, 0.45 + e * 0.2] };
+}
+
+// Kontur (manga): derinlik ve gorus uzayi normali uzerinde 4 komsu farki; kenarda siyah murekkep cizgisi.
+// Cizgi optik/cizim katmanidir, renk dugumu degildir (ton, doygunluk, LUT yok).
+function konturUygula(TSL, gecis, renk, a, olcek, boyut) {
+  const { vec2, vec4, float, max, min, abs, dot, length, smoothstep, mix, screenUV, perspectiveDepthToViewZ, cameraNear, cameraFar } = TSL;
+  const normalT = gecis.getTextureNode('normal');
+  const derinT = gecis.getTextureNode('depth');
+  const k = a.kalinlik_px * olcek.ssaa;
+  const px = vec2(k / boyut[0], k / boyut[1]);
+  const z = (uv) => perspectiveDepthToViewZ(derinT.sample(uv).r, cameraNear, cameraFar).negate();
+  const n = (uv) => normalT.sample(uv).xyz;
+  const z0 = z(screenUV), n0 = n(screenUV);
+  let dz = float(0), dn = float(0);
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const uv = screenUV.add(vec2(x, y).mul(px));
+    dz = max(dz, abs(z(uv).sub(z0)));
+    const ni = n(uv);
+    // Fon (normal yazilmamis, uzunluk 0) normal farkina girmez; fon/nesne siniri derinlikten gelir.
+    dn = max(dn, float(1).sub(dot(ni, n0)).mul(min(length(ni), 1)).mul(min(length(n0), 1)));
+  }
+  const e = konturEsikleri(a.esik);
+  const cizgi = max(smoothstep(e.derinlik[0], e.derinlik[1], dz.div(max(z0, 0.1))), smoothstep(e.normal[0], e.normal[1], dn));
+  return mix(renk, vec4(0, 0, 0, 1), cizgi);
 }

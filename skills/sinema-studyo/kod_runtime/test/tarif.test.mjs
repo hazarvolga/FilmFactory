@@ -50,6 +50,7 @@ test('isik birlesimi: atmosfer carpani ve rengi uygulanir, acik derece korunur',
   assert.equal(a.isik_rengi, '#aabbff');
   assert.deepEqual(a.anahtar_derece, [10, 20]);
   assert.deepEqual(isikBirlestir({ ...S4_ORNEK.isik, anahtar_derece: [80, 15] }, o).anahtar_derece, [80, 15]);
+  assert.equal(isikBirlestir(S4_ORNEK.isik, null).anahtar_guc, 1, 'atmosfer yok: oneri null');
 });
 
 test('donusum ayari: bitis bos ise sure, gecersiz yon efekt varsayilanina doner', () => {

@@ -44,11 +44,11 @@ Yalnız bunlar: `three`, `three/webgpu`, `three/tsl`, `three/addons/math/MeshSur
 | `seed`, `rand()` | tohum ve [0,1) tohumlu sayı |
 | `prng(ad)` | bağımsız adlı akış: `const r = ctx.prng('kar')` |
 | `gurultu` | `simplex3(x,y,z)`, `simplex4(x,y,z,w)`, `fbm3(x,y,z,oktav)`; tohumlu, [-1,1] |
-| `post` | `bloom({esik, guc, yaricap})`, `dof({odak_m, f_stop, lens_mm})` (dönen `.odak(m)`), `kontur({kalinlik_px})` |
+| `post` | `bloom({esik, guc, yaricap})` (`bloom(null)` kapatır), `dof({odak_m, f_stop, lens_mm})` (dönen `.odak(m)`), `kontur({kalinlik_px, esik})` (siyah mürekkep çizgisi) |
 | `parca` | hazır parça kütüphanesi (aşağıda) |
 | `kamera`, `kameraHost` | `kameraHost` true ise plan kamerası host'tadır, modül kamerayı hareket ettirmez |
 | `varlik.glb(id)` | kayıtlı continuity GLB'sini `THREE.Group` olarak verir (Promise) |
-| `bake` | önceden hesaplanmış `ArrayBuffer` ya da `null` |
+| `bake` | önceden hesaplanmış `ArrayBuffer` ya da `null`. Modül `export function bake(ctx)` (tipli dizi döner) verirse `sinema.py kod bake` onu `?bake=1` kipinde bir kez çalıştırır |
 | `look` | Look DNA'nın yalnız ışık alanları |
 | `set` | sekans set'i ya da `null` |
 
@@ -59,17 +59,17 @@ Her `kur` çağrısı `{ guncelle(t), nesne? }` döner; `renderAt(t)` içinde `g
 
 | Çağrı | Kimlikler |
 |---|---|
-| `parca.isik.kur(isik)` | `{anahtar_derece:[yatay,dikey], anahtar_guc, dolgu_orani, arka_isik, hedef:[x,y,z]}` |
-| `parca.atmosfer.kur(ad, ayar)` | `sis`, `kar_firtinasi`, `orman_isigi`, `sualti`, `gece_okyanus`, `bulut_ustu`, `col_tozu`, `gece_sehir`, `uzay` |
-| `parca.ozne.kur(ad, ayar)` | `heykel`, `kup_izgara`, `karahindiba`, `arazi`, `kedi_siluet`; `nesne` sahneye eklenmiş gruptur |
+| `parca.isik.kur(isik)` | `{anahtar_derece:[yatay,dikey], anahtar_guc, dolgu_orani, arka_isik, hedef:[x,y,z], isik_rengi, ortam_guc, golge_alani}` |
+| `parca.atmosfer.kur(ad, ayar)` | `sis`, `kar_firtinasi`, `orman_isigi`, `sualti`, `gece_okyanus`, `bulut_ustu`, `col_tozu`, `gece_sehir`, `uzay`; dönen `isik_onerisi` `{isik_rengi, carpan, ortam_guc?, anahtar_derece?}` ışığa verilir |
+| `await parca.ozne.kur({tur, ad, glb_id, olcek, konum})` | `tur`: `prosedurel` (`ad`: `heykel`, `kup_izgara`, `karahindiba`, `arazi`, `kedi_siluet`), `glb` (`glb_id`), `yok`. Dönen `{nesne, ekler, hedef:[x,y,z]}` sahneye eklenmiştir |
 | `parca.donusum.kur(ad, hedef, ayar)` | `akan_malzeme`, `parcaciga_dagilma`, `patlama_toplanma`, `nokta_bulutu`; `hedef` özne `nesne`si |
-| `parca.kamera.yol(kamera)` | dönen `{ uygula(camera, t, sure) }`; hareketler aşağıda |
-| `parca.stil.uygula(id, {ozne})` | `manga`, `hologram` |
+| `parca.kamera.yol(kamera, hedef)` | dönen `{ uygula(camera, t, sure), poz(t, sure) }`; `kameraHost` true ise kullanma |
+| `parca.stil.uygula(id, {ozne, donusum})` | `manga`, `hologram`; bütün nesneler eklendikten sonra çağrılır. Paket kuralları `stiller/<id>/istem.md` |
 
 Atmosfer ayarı: `{yogunluk: 0..1, ruzgar: [x,y,z]}`. Özne ayarı: `{olcek, konum:[x,y,z]}`.
-Dönüşüm ayarı: `{baslangic_s, bitis_s, malzeme: "altin"|"gumus"|"bakir", yon: "asagi"|"yukari"|"sol"|"sag",
-parca_sayisi}`. Kamera: `{hareket, lens_mm, baslangic_mesafe, bitis_mesafe, yukselme_derece, hedef:[x,y,z],
-dof:{acik, f_stop, odak_m}, rack_focus:{odak_baslangic_m, odak_bitis_m, baslangic_s, bitis_s}|null, salinim: 0..1}`.
+Dönüşüm ayarı: `{baslangic_s, bitis_s, malzeme: "altin"|"gumus"|"bakir", yon: "asagi"|"yukari"|"sol"|"sag"
+(patlama: "disari"|"iceri"), parca_sayisi}`. `kup_izgara` ve `karahindiba` kendi parçalarını verir (küpler, tohumlar). Kamera: `{hareket, lens_mm, baslangic_mesafe, bitis_mesafe, yukselme_derece, hedef:[x,y,z],
+dof:{acik, f_stop, odak_m}, rack_focus:{odak_baslangic_m, odak_bitis_m}|null, salinim: 0..1}`. Odak kaydırma planın %15 ile %85'i arasında olur.
 Hareketler: `sabit`, `orbit`, `dolly_in`, `dolly_out`, `push_in`, `crane`, `fly_through`, `takip`, `rack_focus`,
 `el_kamerasi`. Lens: `fov = 2*atan(24/(2*lens_mm))`.
 
