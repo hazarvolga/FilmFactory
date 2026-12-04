@@ -252,3 +252,19 @@ def test_tarif_plana_uygula_yonetmen_kamerasini_ezmez():
     out = _tarif.plana_uygula(shot, kart)
     assert (out["size"], out["angle"], out["move"]) == ("Close-up", "Low angle", "Static shot")
     assert not {"size", "angle", "move"} & set(out["niyet_urettigi"])
+
+
+def test_m3_alan_duzeyinde_yonetmen_kamerasi_yalniz_o_alani_korur():
+    shot = {
+        "id": "sc01_sh01", "size": "Extreme wide shot", "angle": "high angle", "move": "Static shot",
+        "taslak": True, "kamera_kaynak": "taslak", "kamera_yonetmen": ["move"],
+    }
+    kart = _kart(plan_turu="yaklasma", en={
+        "ozne": "the kitten", "eylem": "crouches", "hedef": "the mouse",
+        "baslangic": "A kitten crouched on a trail.", "ses": "soft paws",
+    })
+    out = _tarif.plana_uygula(shot, kart)
+    assert out["move"] == "Static shot"
+    assert (out["size"], out["angle"]) == ("Medium close-up", "eye level")
+    assert "move" not in out["niyet_urettigi"]
+    assert out["kamera_yonetmen"] == ["move"]

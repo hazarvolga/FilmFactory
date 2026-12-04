@@ -137,6 +137,14 @@ def _keyframe_meta(film_dir: Path, rel_path: str | None, specs: dict[str, str]) 
     return size_str, layer
 
 
+def _yonetmen_kamera(shot: dict[str, Any]) -> list[str]:
+    """Yonetmenin elle sectigi kamera alanlari; eski plan duzeyi `kamera_kaynak == "yonetmen"` uc alani da sayar."""
+    if shot.get("kamera_kaynak") == "yonetmen":
+        return ["size", "angle", "move"]
+    secili = shot.get("kamera_yonetmen") or []
+    return [a for a in ("size", "angle", "move") if isinstance(secili, list) and a in secili]
+
+
 def read_storyboard(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
@@ -202,6 +210,7 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "angle": shot.get("angle", ""),
             "move": shot.get("move", ""),
             "kamera_kaynak": shot.get("kamera_kaynak", ""),
+            "kamera_yonetmen": _yonetmen_kamera(shot),
             "gecis": shot.get("gecis", ""),
             "duration_s": shot.get("duration_s", 2.33),
             "purpose": shot.get("purpose", ""),

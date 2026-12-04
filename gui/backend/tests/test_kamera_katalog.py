@@ -59,7 +59,21 @@ def test_kamera_alani_degisince_kaynak_yonetmen_olur():
             r = client.patch(f"{BASE}/shots/{sid}/meta", json={alan: deger})
             assert r.status_code == 200
             kayit = _kayit(sid)
-            assert kayit[alan] == deger and kayit["kamera_kaynak"] == "yonetmen"
-            assert next(s for s in r.json()["storyboard"]["shots"] if s["id"] == sid)["kamera_kaynak"] == "yonetmen"
+            # M3: yonetmen karari alan duzeyinde; plan duzeyi kaynak taslak kalir, diger alanlar hizalanabilir
+            assert kayit[alan] == deger and kayit["kamera_yonetmen"] == [alan]
+            assert kayit["kamera_kaynak"] == "taslak"
+            okunan = next(s for s in r.json()["storyboard"]["shots"] if s["id"] == sid)
+            assert okunan["kamera_yonetmen"] == [alan]
         finally:
             SHOTLIST.write_text(orig, encoding="utf-8")
+
+
+def test_m3_ikinci_alan_listeye_eklenir_tekrar_yazilmaz():
+    orig, sid = _taslak_plan()
+    try:
+        client.patch(f"{BASE}/shots/{sid}/meta", json={"size": "Close-up"})
+        client.patch(f"{BASE}/shots/{sid}/meta", json={"move": "Dolly in"})
+        client.patch(f"{BASE}/shots/{sid}/meta", json={"size": "Medium shot"})
+        assert _kayit(sid)["kamera_yonetmen"] == ["size", "move"]
+    finally:
+        SHOTLIST.write_text(orig, encoding="utf-8")
