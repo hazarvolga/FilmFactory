@@ -2,6 +2,9 @@
 // Arka plani dolduran parcalar (gok kubbesi, scene.background, duz zemin, bulut altligi) cizilmez; parcacik, ozne ve
 // efekt kalir. Sis yalniz nesnelere etki eder (fon olmadigi icin fona boya basilmaz).
 
+/** Bu alfanin alti (8 bitte 2/255'ten az) tam saydam yazilir. */
+export const ALFA_ESIK = 2 / 255;
+
 /** Atmosfer parcalarinin "arka plani doldurur" isareti (userData anahtari). */
 export const ARKA_PLAN_ISARETI = 'ffArkaPlan';
 
@@ -66,7 +69,9 @@ export function toplamaliAlfasiz(scene, THREE) {
  * @param {object} renk vec4 dugumu
  */
 export function bindirmeCikti(TSL, renk) {
-  const { vec4, max, clamp, float } = TSL;
-  const a = clamp(max(renk.a, max(renk.r, max(renk.g, renk.b))), 0, 1);
+  const { vec4, max, clamp, float, step } = TSL;
+  const ham = clamp(max(renk.a, max(renk.r, max(renk.g, renk.b))), 0, 1);
+  // Bloom'un tum kareye yayilan 1/255 duzeyindeki izi gorunmez ama fonu "kirli" yapar: esigin alti saydamdir.
+  const a = ham.mul(step(ALFA_ESIK, ham));
   return vec4(renk.rgb.div(max(a, float(1e-4))), a);
 }
