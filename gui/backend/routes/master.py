@@ -6,11 +6,12 @@ import asyncio
 import json
 import re
 import subprocess
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
 from ..config import FILMFACTORY_ROOT
 from ..editors import atomic_write_json, sync_edit_clips_from_selected
 from ..guards import (
@@ -60,6 +61,7 @@ class ConformRequest(BaseModel):
     size: str | None = None
     engine: str = "auto"
     loudnorm: bool = True
+    renk: Literal["ic", "temiz"] = "temiz"  # ic: temiz master'dan sonra ikinci gecis (_RENK); temiz master korunur
 
 
 class ExportRequest(BaseModel):
@@ -308,6 +310,23 @@ def _master_etiket(size: str) -> str:
     return "4k" if uzun >= 3840 else "1440p" if uzun >= 2560 else "1080p"
 
 
+def _renkli_master_hazirla(slug: str, temiz_rel: str) -> str:
+    """Ic renkli master temiz master'dan sonra gelir: ayni boyut/motorun temiz master'i ve dolu renk katmani sart."""
+    import _renk  # skill module, on sys.path via models_scan  # isort: skip
+
+    film = get_project_dir(slug)
+    if not (film / temiz_rel).is_file():
+        raise HTTPException(status_code=409, detail=(
+            f"Once temiz master uretin ({temiz_rel}); ic renkli master temiz master'dan sonra ikinci gecistir."))
+    try:
+        grade, _ = _renk.oku(film)
+    except _renk.RenkHatasi as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not _renk.lut_var(grade):
+        raise HTTPException(status_code=409, detail=_renk.BOS_KATMAN_MESAJI)
+    return temiz_rel.replace("_LOOK0", "_RENK")
+
+
 @router.post("/projects/{slug}/master/conform")
 async def run_master_conform(slug: str, body: ConformRequest | None = None) -> dict[str, Any]:
     """Take bazli master: AI ham take'lere, kurgu + tipografi final cozunurlukte sonra (ogrenilenler.md 19).
@@ -327,9 +346,13 @@ async def run_master_conform(slug: str, body: ConformRequest | None = None) -> d
             argv.append("--loudnorm")
         motor_etiket = "ai" if body.engine in ("auto", "realesrgan") else body.engine
         out_rel = f"08_teslim/masters/{slug}_{_master_etiket(size)}_{motor_etiket}_LOOK0.mp4"
+        if body.renk == "ic":
+            out_rel = _renkli_master_hazirla(slug, out_rel)
+            argv.append("--renk")
         argv += ["--cikti", str(resolve_project_path(slug, out_rel, must_exist=False))]
         is_gpu = body.engine != "optical"
-        label = f"Cam Gibi Master ({size}, {body.engine}, take bazli): {slug}"
+        renk_etiket = ", ic renkli" if body.renk == "ic" else ""
+        label = f"Cam Gibi Master ({size}, {body.engine}, take bazli{renk_etiket}): {slug}"
     if _find_overlay_shots(get_project_dir(slug)):
         argv.append("--katman-bindir")
     job = await runner.start_job("kurgu", argv, label=label, slug=slug, is_gpu=is_gpu)
