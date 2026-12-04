@@ -113,6 +113,25 @@ def test_tarif_bilinmeyen_ust_alan_hata(katalog):
     assert any("renk_tonu" in h for h in hatalar)
 
 
+def test_tarif_donusum_gecikme_payi_varsayilan_bos_gecerli_deger_normalize(katalog):
+    tarif, hatalar = _kod_tarif.tarif_dogrula(copy.deepcopy(S4_ORNEK), katalog)
+    assert hatalar == []
+    assert tarif["donusum"]["gecikme_payi"] is None  # None: efektin kendi varsayilani (JS 0.55)
+    ham = copy.deepcopy(S4_ORNEK)
+    ham["donusum"] = {**ham["donusum"], "ad": "parcaciga_dagilma", "yon": "yukari", "gecikme_payi": 0.3}
+    tarif, hatalar = _kod_tarif.tarif_dogrula(ham, katalog)
+    assert hatalar == []
+    assert tarif["donusum"]["gecikme_payi"] == 0.3
+
+
+@pytest.mark.parametrize("deger", [0.1, 0.95, "yavas", True])
+def test_tarif_donusum_gecikme_payi_aralik_disi_hata(katalog, deger):
+    ham = copy.deepcopy(S4_ORNEK)
+    ham["donusum"] = {**ham["donusum"], "gecikme_payi": deger}
+    _, hatalar = _kod_tarif.tarif_dogrula(ham, katalog)
+    assert any("gecikme_payi" in h for h in hatalar)
+
+
 def test_tarif_donusum_zaman_sirasi(katalog):
     ham = copy.deepcopy(S4_ORNEK)
     ham["donusum"]["baslangic_s"] = 3.0

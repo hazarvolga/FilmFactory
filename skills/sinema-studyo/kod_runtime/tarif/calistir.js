@@ -41,7 +41,11 @@ export function isikBirlestir(isik = {}, oneriHam = null, hedef = [0, 0.9, 0]) {
 export function donusumAyari(d = {}, sure = 4) {
   const gecerli = DONUSUM_YONLERI[d.ad] ?? [];
   const ayar = { baslangic_s: d.baslangic_s ?? 0, bitis_s: d.bitis_s ?? sure, malzeme: d.malzeme ?? 'altin' };
-  const ek = d.parca_sayisi != null ? { parca_sayisi: d.parca_sayisi } : {};
+  const ek = {
+    ...(d.parca_sayisi != null ? { parca_sayisi: d.parca_sayisi } : {}),
+    // Kademeli kopma payi yalniz parcaciga dagilmada anlamli; null efektin kendi varsayilani (0.55).
+    ...(d.ad === 'parcaciga_dagilma' && d.gecikme_payi != null ? { gecikme_payi: d.gecikme_payi } : {}),
+  };
   return gecerli.includes(d.yon) ? { ...ayar, ...ek, yon: d.yon } : { ...ayar, ...ek };
 }
 

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const KOK = join(dirname(fileURLToPath(import.meta.url)), '..');
 const katalog = JSON.parse(readFileSync(join(KOK, 'katalog.json'), 'utf8'));
+import { VARSAYILAN as DAGILMA_VARSAYILAN } from '../donusum/parcaciga_dagilma.js';
 
 const S4 = {
   atmosfer: ['sis', 'kar_firtinasi', 'orman_isigi', 'sualti', 'gece_okyanus', 'bulut_ustu', 'col_tozu', 'gece_sehir', 'uzay', 'yok'],
@@ -42,6 +43,7 @@ test('her kimligin ad_tr ve parametre semasi var', () => {
 const PY_SINIR = {
   'atmosfer.yogunluk': [0, 1], 'atmosfer.ruzgar': [-5, 5], 'ozne.olcek': [0.01, 100], 'ozne.konum': [-1000, 1000],
   'donusum.baslangic_s': [0, 60], 'donusum.bitis_s': [0, 60], 'donusum.parca_sayisi': [100, 200000],
+  'donusum.gecikme_payi': [0.2, 0.9],
   'kamera.odak_baslangic_m': [0.05, 1000], 'kamera.odak_bitis_m': [0.05, 1000],
   'kamera_ortak.lens_mm': [12, 200], 'kamera_ortak.baslangic_mesafe': [0.1, 1000], 'kamera_ortak.bitis_mesafe': [0.1, 1000],
   'kamera_ortak.yukselme_derece': [-89, 89], 'kamera_ortak.salinim': [0, 1], 'kamera_ortak.f_stop': [1.2, 22],
@@ -80,4 +82,10 @@ for (const [grup, yol] of Object.entries(dosyaYolu)) {
 test('her kamera hareketi kamera.js icinde tanimli', async () => {
   const { HAREKETLER } = await import('../kamera/kamera.js');
   assert.deepEqual([...HAREKETLER].sort(), [...S4.kamera].sort());
+});
+
+test('parcaciga dagilma gecikme_payi katalog varsayilani calisma zamaniyla ayni', () => {
+  const p = katalog.donusum.parcaciga_dagilma.parametreler.gecikme_payi;
+  assert.equal(p.tur, 'sayi');
+  assert.equal(p.varsayilan, DAGILMA_VARSAYILAN.gecikme_payi);
 });

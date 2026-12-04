@@ -262,6 +262,12 @@
           "min": 100,
           "max": 200000,
           "varsayilan": 6000
+        },
+        "gecikme_payi": {
+          "tur": "sayi",
+          "min": 0.2,
+          "max": 0.9,
+          "varsayilan": 0.55
         }
       }
     },

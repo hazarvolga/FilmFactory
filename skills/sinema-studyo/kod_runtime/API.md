@@ -78,7 +78,8 @@ ince ve yavaş) kurar; kar hızına göre uzar. `orman_isigi` ve `sualti` ışı
 denizi, `uzay` nebula ve yıldız alanı verir. Bindirmede gök, zemin, bulut ve nebula çizilmez.
 Atmosfer ayarı: `{yogunluk: 0..1, ruzgar: [x,y,z]}`. Özne ayarı: `{olcek, konum:[x,y,z]}`.
 Dönüşüm ayarı: `{baslangic_s, bitis_s, malzeme: "altin"|"gumus"|"bakir", yon: "asagi"|"yukari"|"sol"|"sag"
-(patlama: "disari"|"iceri"), parca_sayisi}`. `kup_izgara` ve `karahindiba` kendi parçalarını verir (küpler, tohumlar). Kamera: `{hareket, lens_mm, baslangic_mesafe, bitis_mesafe, yukselme_derece, hedef:[x,y,z],
+(patlama: "disari"|"iceri"), parca_sayisi, gecikme_payi}`; `gecikme_payi` (0.2..0.9, varsayılan 0.55) yalnız
+`parcaciga_dagilma`da: kopmanın sürenin ne kadarına yayıldığı (küçük = hep birden, büyük = kademeli). `kup_izgara` ve `karahindiba` kendi parçalarını verir (küpler, tohumlar). Kamera: `{hareket, lens_mm, baslangic_mesafe, bitis_mesafe, yukselme_derece, hedef:[x,y,z],
 dof:{acik, f_stop, odak_m}, rack_focus:{odak_baslangic_m, odak_bitis_m}|null, salinim: 0..1}`. Odak kaydırma planın %15 ile %85'i arasında olur.
 Hareketler: `sabit`, `orbit`, `dolly_in`, `dolly_out`, `push_in`, `crane`, `fly_through`, `takip`, `rack_focus`,
 `el_kamerasi`. Lens: `fov = 2*atan(24/(2*lens_mm))`.

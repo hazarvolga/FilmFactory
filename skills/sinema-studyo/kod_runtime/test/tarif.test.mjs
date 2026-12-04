@@ -62,6 +62,12 @@ test('donusum ayari: bitis bos ise sure, gecersiz yon efekt varsayilanina doner'
   assert.equal(donusumAyari({ ad: 'akan_malzeme', yon: null }, 4).yon, undefined, 'null: efektin kendi yonu');
 });
 
+test('donusum ayari: gecikme_payi yalniz parcaciga dagilmaya gecer; null efektin kendi varsayilani', () => {
+  assert.equal(donusumAyari({ ad: 'parcaciga_dagilma', gecikme_payi: 0.3 }, 4).gecikme_payi, 0.3);
+  assert.equal('gecikme_payi' in donusumAyari({ ad: 'parcaciga_dagilma', gecikme_payi: null }, 4), false);
+  assert.equal('gecikme_payi' in donusumAyari({ ad: 'akan_malzeme', gecikme_payi: 0.3 }, 4), false);
+});
+
 test('ozne yardimcilari saf', () => {
   const g = gurultuKur(42);
   assert.equal(yukseklik(g, 3, -7), yukseklik(g, 3, -7));
