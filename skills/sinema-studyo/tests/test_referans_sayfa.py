@@ -132,3 +132,47 @@ def test_onayla_sayfa_yalniz_karakterde(tmp_path, monkeypatch):
     ns.karakter, ns.mekan = None, "oda"
     with pytest.raises(SystemExit):
         gorsel.k_onayla(ns)
+
+
+def test_revize_sayfa_reddedilir(tmp_path, monkeypatch):
+    """I2: birlesik sayfa butun halde edit'e gitmez; panel duzeltmesi `sayfa-panel` ile yapilir."""
+    film = tmp_path / "f"
+    film.mkdir()
+    _, png = _sayfa_kur(film)
+    (film / "continuity.json").write_text(json.dumps({"characters": {"ayse": {"description": "a woman"}}}), encoding="utf-8")
+    monkeypatch.setattr(gorsel._ortak, "film_yolu", lambda f: film)
+    cagri = []
+    monkeypatch.setattr(gorsel, "calistir_motor", lambda *x, **k: cagri.append(x))
+    ns = argparse.Namespace(film=str(film), karakter="ayse", mekan=None, nesne=None, saat=None, dosya=str(png),
+                            talimat="make it red", seed=1, dry_run=False, foto=False, cerrahi=False)
+    with pytest.raises(SystemExit):
+        gorsel.k_revize(ns)
+    assert cagri == []
+
+
+def test_meshy_sayfada_onden_panel_gider(tmp_path, monkeypatch):
+    """I3: Meshy bulut 3B yolu kilitli sayfayi butun halde gondermez; kart da ilk gorunumuyle gider."""
+    import bulut_motor
+    film = tmp_path / "f"
+    film.mkdir()
+    kl, _ = _sayfa_kur(film)
+    (film / "continuity.json").write_text(json.dumps({"characters": {"ayse": {"ref": SAYFA_REL}}}), encoding="utf-8")
+    giden = []
+    monkeypatch.setattr(bulut_motor, "anahtar_oku", lambda p: "k")
+    monkeypatch.setattr(bulut_motor, "_gorsel_base64", lambda yol: (giden.append(Path(yol)), ("image/png", "eA=="))[1])
+    monkeypatch.setattr(bulut_motor, "_http_json", lambda *a, **k: (500, {}))
+    with pytest.raises(RuntimeError):
+        bulut_motor.glb_uret_meshy(film, "ayse", grup="characters")
+    assert giden == [kl / "ayse__sayfa__s42__tek.png"]
+
+
+def test_bozuk_sayfa_yedek_kirpmasi_klasor_icinde(tmp_path, monkeypatch):
+    """M1: on.png yoksa yedek kirpma sayfa klasorunun icine yazilir (aday listesine dusmez)."""
+    import numpy as np
+    kl, png = _sayfa_kur(tmp_path)
+    (kl / "on.png").unlink()
+    yazilan = []
+    monkeypatch.setattr(gorsel, "oku", lambda yol: np.zeros((1488, 2048, 3), dtype=np.uint8))
+    monkeypatch.setattr(gorsel, "yaz", lambda d, yol: (yazilan.append((Path(yol), d.shape)), Path(yol).write_bytes(b"k")))
+    tek = _referans.tek_gorunum(png)
+    assert tek == kl / "ayse__sayfa__s42__tek.png" and yazilan[0][1] == (968, 484, 3)

@@ -242,3 +242,27 @@ def test_yol_sec_bayat_turntable_flux(tmp_path):
     planla, _ = _turntable(tmp_path, glb_yeni=True)
     s = ks.yol_sec(tmp_path, "ayse", "otomatik", planla=planla)
     assert s["yol"] == "flux" and "eski" in s["neden"]
+
+
+def test_varsayilan_planla_gercek_plan_kur_yazmaz(tmp_path):
+    """M9: gercek _blender_paket.plan_kur(sadece_plan=True) duman testi; kare yoksa flux, hic dosya yazilmaz."""
+    glb = tmp_path / "01_bible" / "referans" / "karakter" / "ayse.glb"
+    glb.parent.mkdir(parents=True)
+    glb.write_bytes(b"glb")
+    (tmp_path / "continuity.json").write_text(json.dumps(
+        {"characters": {"ayse": {"description": "a woman", "glb": "01_bible/referans/karakter/ayse.glb"}}}), encoding="utf-8")
+    once = sorted(p for p in tmp_path.rglob("*"))
+    assert ks.turntable_kareleri(tmp_path, "ayse") is None
+    s = ks.yol_sec(tmp_path, "ayse", "otomatik")
+    assert s["yol"] == "flux" and "turntable karesi eksik" in s["neden"]
+    assert sorted(p for p in tmp_path.rglob("*")) == once
+
+
+def test_kilit_denetle(tmp_path):
+    kl, _ = _sayfa(tmp_path)
+    ks.kilit_denetle(tmp_path, "characters", "ayse", kl.with_name(kl.name + ".png"))
+    ks.kilit_denetle(tmp_path, "locations", "oda", tmp_path / "oda__plaka__s1.png")   # sayfa degil: dokunmaz
+    with pytest.raises(ValueError):
+        ks.kilit_denetle(tmp_path, "locations", "ayse", kl.with_name(kl.name + ".png"))
+    with pytest.raises(ValueError):
+        ks.kilit_denetle(tmp_path, "characters", "bob", kl.with_name(kl.name + ".png"))

@@ -161,6 +161,26 @@ def k_sayfa(a) -> None:
                f"sayfa: {png}\nSiradaki: 10 paneli gozle incele (bakis yonu, anatomi, prop), yonetmen kilitler.")
 
 
+def _bolge_sinir(bolge, kaynak: Path, panel: str) -> None:
+    """Bolge panelin icinde kalmali (disi `duzelt`'te 'bolge bos' verir ve yarim surum birakirdi)."""
+    h, w = _gorsel().oku(kaynak / f"{panel}.png").shape[:2]
+    x, y, bw, bh = bolge
+    if x + bw > w or y + bh > h:
+        _ortak.hata(f"--bolge panel disina tasiyor (panel {w}x{h})")
+
+
+def _surum_kopyala(kaynak: Path, yarim: Path, veri: dict) -> None:
+    """Yalniz dogrulanmis panel dosyalari, yan dosyalari ve sayfa.json kopyalanir (ek dosya ya da bag gecmez)."""
+    yarim.mkdir(parents=True)
+    for p in ks.PANELLER:
+        dosya = kaynak / veri["paneller"][p]["dosya"]
+        shutil.copyfile(dosya, yarim / f"{p}.png")
+        yan = dosya.with_name(dosya.name + ".json")
+        if yan.is_file() and not yan.is_symlink():
+            shutil.copyfile(yan, yarim / f"{p}.png.json")
+    shutil.copyfile(kaynak / _YAN_DOSYA, yarim / _YAN_DOSYA)
+
+
 def _bolge(metin: str) -> tuple[int, int, int, int]:
     try:
         x, y, w, h = (int(v) for v in str(metin).split(","))
@@ -214,6 +234,10 @@ def k_sayfa_panel(a) -> None:
     film, tarif, cont, tur, donem = _kimlik(a)
     kaynak, veri = _kaynak_dogrula(a, film)
     bolge = _bolge(a.bolge) if getattr(a, "bolge", None) else None
+    if bolge and a.temel == "on":
+        _ortak.hata("--bolge ile --temel on birlikte verilemez: bolgesel duzeltme panelin kendisinde yapilir")
+    if bolge:
+        _bolge_sinir(bolge, kaynak, a.panel)
     kok = ks.sayfa_kok(film)
     n = ks.sonraki_rev(kok, a.sayfa)
     yeni_ad = ks.sayfa_adi(a.ad, int(ks.taban_ad(a.sayfa).rsplit("__s", 1)[1]), n)
@@ -226,8 +250,7 @@ def k_sayfa_panel(a) -> None:
         _yaz_cikti(a, {"dry_run": True, **ozet}, f"DRY-RUN {yeni_ad}: {a.panel} paneli duzeltilir; dosya yazilmadi")
         return
     yarim = kok / f"{yeni_ad}.yarim"
-    shutil.copytree(kaynak.resolve(), yarim, symlinks=False,
-                    ignore=shutil.ignore_patterns("*__tek.png", "*__yuz.png", "_birlesik.png"))
+    _surum_kopyala(kaynak.resolve(), yarim, veri)
     prop = str(veri.get("prop") or ks.prop_sec(tarif)[0])
     try:
         islem_kaynak, girdiler = _panel_duzelt(a, yarim, tarif, tur, donem, prop, seed, bolge)
@@ -239,8 +262,9 @@ def k_sayfa_panel(a) -> None:
                                          prop_kaynak=str(veri.get("prop_kaynak") or "kostum"), kaynak_sayfa=a.sayfa),
                      "prop": prop}
         png = _bitir(film, yarim, kok / yeni_ad, yeni_veri)
-    except (SystemExit, Exception) as exc:  # noqa: BLE001
-        _ortak.hata(f"panel duzeltilemedi ({exc}); yarim surum: {_rel(film, yarim)}", 3)
+    except (SystemExit, Exception) as exc:  # noqa: BLE001 - kaynak saglam; yarim surumun degeri yok, silinir
+        shutil.rmtree(yarim, ignore_errors=True)
+        _ortak.hata(f"panel duzeltilemedi ({exc}); kaynak sayfa degismedi", 3)
     _yaz_cikti(a, {**ozet, "png": _rel(film, png)}, f"yeni surum: {png} (kaynak {a.sayfa} degismedi)")
 
 

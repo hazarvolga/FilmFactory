@@ -227,6 +227,16 @@ def sayfa_dogrula(film, yol, ad: str) -> dict:
     return veri
 
 
+def kilit_denetle(film, grup: str, ad: str, yol) -> None:
+    """Kilit ve taslak secim kapisi: `__sayfa__` dosyasi yalniz karakter grubunda ve dogrulanmis haliyle ref olabilir.
+    Sayfa olmayan dosyaya dokunmaz. Aksi halde ValueError."""
+    if "__sayfa__" not in Path(yol).name:
+        return
+    if grup not in ("characters", "karakter"):
+        raise ValueError("karakter sayfasi yalniz karakter referansi olabilir")
+    sayfa_dogrula(film, yol, ad)
+
+
 Planla = Callable[[], dict]
 
 

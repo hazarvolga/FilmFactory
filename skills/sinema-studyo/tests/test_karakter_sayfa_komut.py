@@ -264,3 +264,47 @@ def test_flux_tohum_blogu_sayfaya_uygulanmaz(ortam, monkeypatch):
     gorsel.main()
     assert goren[0].seed is None and goren[0].yol == "otomatik"
     assert gorsel._flux_model == "<FLUX>"
+
+
+def test_sayfa_panel_bolge_ve_temel_on_birlikte_reddedilir(ortam, capsys):
+    """M2: bolge verilince temel=on sessizce yok sayilmaz, acik hata."""
+    film, cagrilar, _ = ortam
+    kl = _hazir_sayfa(ortam, capsys)
+    with pytest.raises(SystemExit):
+        kk.k_sayfa_panel(_pa(bolge="10,10,50,50", temel="on"))
+    assert cagrilar == [] and not list(kl.glob("*_r1*"))
+
+
+def test_sayfa_panel_bolge_panel_disi_reddedilir(ortam, capsys):
+    """M3: bolge panelin disina tasarsa kopya acilmadan hata."""
+    film, cagrilar, _ = ortam
+    kl = _hazir_sayfa(ortam, capsys)
+    for bolge in ("800,10,100,100", "0,1100,10,100"):
+        with pytest.raises(SystemExit):
+            kk.k_sayfa_panel(_pa(bolge=bolge))
+    assert cagrilar == [] and not list(kl.glob("*_r1*"))
+
+
+def test_sayfa_panel_hatasi_yarim_surum_birakmaz(ortam, capsys):
+    """M3: basarisiz duzeltme `_r<n>.yarim` birakmaz (kaynak saglam, yarim surumun degeri yok)."""
+    film, cagrilar, durum = ortam
+    kl = _hazir_sayfa(ortam, capsys)
+    durum["hata_panel"] = "eller.yeni"
+    with pytest.raises(SystemExit):
+        kk.k_sayfa_panel(_pa())
+    assert not list(kl.glob("*_r1*"))
+
+
+def test_sayfa_panel_yalniz_dogrulanmis_dosyalari_kopyalar(ortam, capsys, tmp_path):
+    """M5: kaynak klasordeki ek dosya ve disari bakan bag yeni surume gecmez."""
+    film, cagrilar, _ = ortam
+    kl = _hazir_sayfa(ortam, capsys)
+    dis = tmp_path / "gizli.txt"
+    dis.write_text("x")
+    import os
+    os.symlink(dis, kl / "ayse__sayfa__s42" / "bag.txt")
+    (kl / "ayse__sayfa__s42" / "fazla.png").write_bytes(b"x")
+    kk.k_sayfa_panel(_pa())
+    yeni = kl / "ayse__sayfa__s42_r1"
+    assert not (yeni / "bag.txt").exists() and not (yeni / "fazla.png").exists()
+    assert (yeni / "sayfa.json").exists() and (yeni / "goz.png.json").exists()

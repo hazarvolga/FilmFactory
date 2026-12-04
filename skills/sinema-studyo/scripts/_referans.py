@@ -89,7 +89,8 @@ def _sayfa_paneli(yol, sonek):
     import _karakter_sayfa
     import gorsel
     x, y, w, h = _karakter_sayfa.yerlesim()["hucreler"]["on"]
-    kirp = yol.with_name(f"{klasor.name}__tek.png")
+    # klasor varsa icine (kadro aday listesine dusmez); yoksa yanina (aday listesi `__sayfa__..__tek` dosyasini dislar)
+    kirp = (klasor if klasor.is_dir() else yol.parent) / f"{klasor.name}__tek.png"
     if not (kirp.exists() and kirp.stat().st_mtime >= yol.stat().st_mtime):
         gorsel.yaz(gorsel.oku(yol)[y:y + h, x:x + w], kirp)
     return kirp

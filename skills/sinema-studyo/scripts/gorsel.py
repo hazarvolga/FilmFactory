@@ -649,6 +649,8 @@ def k_revize(a):
     kaynak = Path(a.dosya) if Path(a.dosya).exists() else film / a.dosya
     if not kaynak.exists():
         hata(f"aday dosyasi yok: {a.dosya}")
+    if _referans.SAYFA_ISARETI in kaynak.name:   # birlesik sayfa butun halde edit'e gitmez; surum zinciri sayfa-panel'de
+        hata("karakter sayfasi panelleri 'gorsel sayfa-panel' ile duzeltilir (yeni _r<n> surumu)")
     klasor = film / "01_bible" / "referans" / alan
     ek = {"karakter": "kart", "mekan": "plaka", "nesne": "gorunum", "isik": "isik"}[alan]
     if alan == "nesne" and "__sahne__" in kaynak.name:
@@ -768,14 +770,11 @@ def k_onayla(a):
                 else ("time_of_day", saat) if saat else ("locations", a.mekan))
     if not ad:
         hata("--karakter, --mekan, --nesne veya --saat")
-    if _referans.SAYFA_ISARETI in p.name:   # karakter sayfasi: kimlik eslesmeli, 10 panel klasor icinde (yeni alan yazilmaz)
-        if alan != "characters":
-            hata("karakter sayfasi yalniz karakter referansi olabilir")
-        import _karakter_sayfa
-        try:
-            _karakter_sayfa.sayfa_dogrula(film, p, ad)
-        except ValueError as exc:
-            hata(f"karakter sayfasi kilitlenemez: {exc}")
+    import _karakter_sayfa   # karakter sayfasi: kimlik eslesmeli, 10 panel klasor icinde (yeni alan yazilmaz)
+    try:
+        _karakter_sayfa.kilit_denetle(film, alan, ad, p)
+    except ValueError as exc:
+        hata(f"karakter sayfasi kilitlenemez: {exc}")
     grup = dict(cont.get(alan) or {})
     kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
     kayit["ref"] = str(p.resolve().relative_to(film))
