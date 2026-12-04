@@ -49,7 +49,7 @@ export function UstCubuk({ simdiAd, baslik, bicim, bolge = null, gpu = null, onD
       {bicim && <span className="akis-ust-bicim">{bicim}</span>}
       {bolge && <span className="akis-ust-bicim" data-testid="akis-ust-bolge">Bölge {bolge}</span>}
       {gpu && <span className="akis-ust-bicim detail-only" data-testid="akis-ust-gpu">GPU {gpu}</span>}
-      <span className="akis-ust-film">{simdiAd ? `şimdiki adım: ${simdiAd}` : 'tüm adımlar tamam'}</span>
+      <span className="akis-ust-film">{simdiAd ? `şimdiki adım: ${simdiAd}` : 'sizden beklenen adım yok'}</span>
       <span className="akis-bosluk" />
       <span className="akis-ust-bicim detail-only" data-testid="akis-ust-standart">Rec.709 (bt709 · tv) · LOOK=0 · -14 LUFS</span>
       {onDurumYenile && (

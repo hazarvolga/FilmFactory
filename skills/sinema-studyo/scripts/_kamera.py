@@ -61,3 +61,41 @@ def ara(metin: str, kategori: str = "") -> list:
         if all(s in yigin for s in sozcukler):
             sonuc.append(h)
     return sonuc
+
+
+# Plan olcegi ve kamera acisi secenekleri (GUI secim kutulari). `en` shotlist'e yazilan istem degeridir.
+OLCEKLER = (
+    {"en": "Extreme wide shot", "tr": "Çok geniş plan", "ne_zaman": "Mekânı ve ölçeği kurmak, kişiyi çevresinde küçük göstermek için."},
+    {"en": "Wide shot", "tr": "Geniş plan", "ne_zaman": "Sahnenin açılışı: kim nerede, mekân nasıl, bir bakışta."},
+    {"en": "Full shot", "tr": "Boy planı", "ne_zaman": "Kişi baştan ayağa görünsün; yürüyüş, duruş, beden dili."},
+    {"en": "Medium wide shot", "tr": "Orta-geniş plan", "ne_zaman": "Dizden yukarı; hem hareket hem yüz okunsun istendiğinde."},
+    {"en": "Medium shot", "tr": "Orta plan", "ne_zaman": "Belden yukarı; diyalog ve el hareketleri için temel plan."},
+    {"en": "Medium close-up", "tr": "Orta-yakın plan", "ne_zaman": "Göğüsten yukarı; duygu öne çıksın ama ortam kaybolmasın."},
+    {"en": "Close-up", "tr": "Yakın plan", "ne_zaman": "Yüz kadrajı doldurur; tepki, karar ve duygu anı."},
+    {"en": "Extreme close-up", "tr": "Çok yakın plan", "ne_zaman": "Göz, dudak, el gibi tek ayrıntı; gerilimi yükseltir."},
+    {"en": "Insert detail shot", "tr": "Detay planı", "ne_zaman": "Nesneye kesme: ekran, anahtar, ürün; hikâyeye bilgi taşır."},
+)
+ACILAR = (
+    {"en": "Eye level", "tr": "Göz hizası", "ne_zaman": "Tarafsız bakış; seyirci kişiyle eşit konumda."},
+    {"en": "High angle", "tr": "Üstten", "ne_zaman": "Kişiyi küçük, yalnız ya da savunmasız göstermek için."},
+    {"en": "Low angle", "tr": "Alttan", "ne_zaman": "Kişiyi ya da yapıyı güçlü, baskın, büyük göstermek için."},
+    {"en": "Bird's-eye view", "tr": "Kuşbakışı", "ne_zaman": "Tam tepeden; düzeni, deseni ya da yerleşimi göstermek için."},
+    {"en": "Worm's-eye view", "tr": "Solucan bakışı", "ne_zaman": "Yerden yukarı; yükseklik ve ezici ölçek hissi için."},
+    {"en": "Dutch angle", "tr": "Yatık kadraj", "ne_zaman": "Dengesizlik, tedirginlik, bozulan düzen anları için; az kullan."},
+    {"en": "Over-the-shoulder", "tr": "Omuz üstü", "ne_zaman": "Diyalogda karşıdakini dinleyenin omzunun üstünden göstermek için."},
+    {"en": "Point of view", "tr": "Öznel (POV)", "ne_zaman": "Seyirci kişinin gözünden görsün; keşif ve gerilim için."},
+    {"en": "Three-quarter side view", "tr": "Üç çeyrek yan", "ne_zaman": "Yüz ve derinlik birlikte okunsun; portre için doğal açı."},
+    {"en": "Rear three-quarter view", "tr": "Arkadan üç çeyrek", "ne_zaman": "Kişinin baktığı şeyi onunla birlikte görmek için."},
+    {"en": "Profile view", "tr": "Profil", "ne_zaman": "Tam yandan; yüz hattı, yürüyüş ya da iki kişinin karşılaşması için."},
+)
+OZET_ALANLARI = ("id", "ad_tr", "ad_en", "kategori", "ne_zaman", "h3_uyum")
+
+
+def katalog_ozeti() -> dict:
+    """GUI secim kutulari icin olcek, aci ve hareketlerin kisa listesi (kopya)."""
+    return {
+        "olcekler": [dict(o) for o in OLCEKLER],
+        "acilar": [dict(a) for a in ACILAR],
+        "hareketler": [{a: h.get(a, "") for a in OZET_ALANLARI} for h in _katalog()["hareketler"]],
+        "kategoriler": kategoriler(),
+    }

@@ -8,6 +8,7 @@ import mimetypes
 import re
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
@@ -32,6 +33,23 @@ from .story import save_story_text
 router = APIRouter(tags=["projects"])
 
 RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
+# Ayni kokenden satir ici gosterilebilecek turler (izin listesi). Gerisi indirme olarak verilir.
+INLINE_SAFE_PREFIXES = ("image/", "audio/", "video/")
+SVG_TYPE = "image/svg+xml"  # <img> icin turu korunur (kat plani), dogrudan acilinca indirilir
+
+
+def _media_type_and_headers(path: Path) -> tuple[str, dict[str, str]]:
+    """Medya tipi ve guvenlik basliklari: her yanitta nosniff + CSP sandbox; izin listesi disi tur indirme olur."""
+    mime, _ = mimetypes.guess_type(str(path))
+    media_type = mime or "application/octet-stream"
+    headers = {"Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
+    inline = media_type.startswith(INLINE_SAFE_PREFIXES) and media_type != SVG_TYPE
+    if not inline:
+        ascii_name = re.sub(r"[^A-Za-z0-9._-]", "_", path.name)
+        headers["Content-Disposition"] = f"attachment; filename=\"{ascii_name}\"; filename*=utf-8''{quote(path.name)}"
+        if media_type != SVG_TYPE:
+            media_type = "application/octet-stream"
+    return media_type, headers
 
 
 class CreateProjectRequest(BaseModel):
@@ -43,10 +61,18 @@ class BriefUpdateRequest(BaseModel):
     brief_md: str
     territory: list[str] = Field(default_factory=lambda: ["TR"])
     h3_lisans_kabul: bool = False
+    remotion_lisans_kabul: bool | None = None   # yalniz yonetmen isaretler; None: kayitli deger korunur
+
+
+class CardReferenceUpdate(BaseModel):
+    group: str
+    card: str
+    path: str
 
 
 class ContinuityUpdateRequest(BaseModel):
     continuity: dict[str, Any]
+    references: list[CardReferenceUpdate] = Field(default_factory=list)
 
 
 @router.get("/projects")
@@ -122,22 +148,34 @@ async def post_brief_draft(slug: str, body: BriefDraftRequest) -> dict[str, Any]
             await asyncio.to_thread(unload_model)
 
 
-@router.post("/projects/{slug}/brief/draft-from-script")
-async def post_brief_draft_from_script(slug: str) -> dict[str, Any]:
-    """Second suggestion pass: kurgu, zorunlu icerik, izleyici, ses and muzik from the screenplay (or synopsis + story text).
-    Nothing is saved to the brief; only 00_brief/oneri_kaynak.json (screenplay hash + time) so a later change can be flagged."""
+async def _senaryodan_brief_oner(slug: str, *, kaynak_yaz: bool) -> dict[str, Any]:
     validate_slug(slug)
     film_dir = get_project_dir(slug)
     async with gpu_coordinator.lease(f"Senaryodan brief onerisi: {slug}", kind="mlx", wait_timeout_s=15.0):
         try:
-            return await asyncio.to_thread(suggest_from_script, film_dir)
+            if kaynak_yaz:
+                # Keep the legacy suggestion source marker used by BriefForm.
+                return await asyncio.to_thread(suggest_from_script, film_dir)
+            return await asyncio.to_thread(suggest_from_script, film_dir, kaynak_yaz=False)
         finally:
             await asyncio.to_thread(unload_model)
 
 
+@router.post("/projects/{slug}/brief/draft-from-script")
+async def post_brief_draft_from_script(slug: str) -> dict[str, Any]:
+    """Draft creative brief fields and record the source marker used by the legacy GUI."""
+    return await _senaryodan_brief_oner(slug, kaynak_yaz=True)
+
+
+@router.post("/projects/{slug}/brief/suggest")
+async def post_brief_suggest(slug: str) -> dict[str, Any]:
+    """Preview creative brief fields and their evidence without modifying any project file."""
+    return await _senaryodan_brief_oner(slug, kaynak_yaz=False)
+
+
 @router.put("/projects/{slug}/brief")
 async def put_brief(slug: str, body: BriefUpdateRequest) -> dict[str, Any]:
-    res = save_brief(slug, body.brief_md, body.territory, body.h3_lisans_kabul)
+    res = save_brief(slug, body.brief_md, body.territory, body.h3_lisans_kabul, body.remotion_lisans_kabul)
     await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
     return {**res, "brief": read_brief(slug), "state": read_project_state(slug)}
 
@@ -160,7 +198,7 @@ async def get_continuity(slug: str) -> dict[str, Any]:
 
 @router.put("/projects/{slug}/continuity")
 async def put_continuity(slug: str, body: ContinuityUpdateRequest) -> dict[str, Any]:
-    res = save_continuity(slug, body.continuity)
+    res = save_continuity(slug, body.continuity, reference_updates=[item.model_dump() for item in body.references])
     await runner.run_capture("durum", [film_arg(slug)], timeout=15.0)
     return {**res, "continuity": read_continuity(slug)["continuity"]}
 
@@ -171,21 +209,20 @@ async def stream_media(slug: str, rel_path: str, request: Request) -> Response:
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Medya dosyasi bulunamadi.")
 
-    mime, _ = mimetypes.guess_type(str(path))
-    media_type = mime or "application/octet-stream"
+    media_type, base_headers = _media_type_and_headers(path)
     size = path.stat().st_size
     range_header = request.headers.get("range")
 
     if not range_header:
-        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+        return FileResponse(path, media_type=media_type, headers=base_headers)
 
     m = RANGE_RE.match(range_header.strip())
     if not m:
-        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+        return FileResponse(path, media_type=media_type, headers=base_headers)
 
     start_s, end_s = m.groups()
     if not start_s and not end_s:
-        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+        return FileResponse(path, media_type=media_type, headers=base_headers)
     if not start_s:
         # Son-bayt istegi (RFC 9110): `bytes=-500` son 500 bayt demektir.
         start = max(0, size - int(end_s))
@@ -216,8 +253,8 @@ async def stream_media(slug: str, rel_path: str, request: Request) -> Response:
         status_code=206,
         media_type=media_type,
         headers={
+            **base_headers,
             "Content-Range": f"bytes {start}-{end}/{size}",
-            "Accept-Ranges": "bytes",
             "Content-Length": str(length),
         },
     )
@@ -299,6 +336,22 @@ def _slug_busy(slug: str) -> bool:
     return any(j.get("status") == "running" and j.get("slug") == slug for j in runner.list_jobs())
 
 
+_PILOT_MESGUL = {"bekliyor", "calisiyor"}
+
+
+def _pilot_engeli(film: Path) -> str | None:
+    """Pilot karar bekliyor ya da calisiyorsa temizlik engeli; kayit okunamazsa engel yok (fail-open)."""
+    try:
+        import _pilot_kayit  # skill module (on sys.path via brief_draft)  # isort: skip
+
+        durum = _pilot_kayit.oku(film).get("durum")
+    except Exception:  # noqa: BLE001 - okuma hatasi temizligi engellemez; _slug_busy yine korur
+        return None
+    if durum in _PILOT_MESGUL:
+        return "Pilot bu filmde yönetmen kararı bekliyor ya da çalışıyor; önce Pilot panelinden durdurun."
+    return None
+
+
 @router.get("/projects/{slug}/disk")
 async def get_project_disk(slug: str) -> dict[str, Any]:
     """Reports total, cleanable intermediate, and preserved byte sizes via `sinema.py arsiv boyut --json`."""
@@ -314,12 +367,15 @@ async def get_project_disk(slug: str) -> dict[str, Any]:
 async def post_project_cleanup(slug: str, body: ProjectCleanupRequest) -> dict[str, Any]:
     """Two-tier safe project cleanup (`ara_dosyalar`) or full delete (`tum_proje`) via `sinema.py arsiv`."""
     validate_slug(slug)
-    get_project_dir(slug)
+    film_dir = get_project_dir(slug)
     if _slug_busy(slug):
         raise HTTPException(
             status_code=409,
             detail="Bu proje icin aktif bir is veya cekim calisiyor; bitince tekrar deneyin.",
         )
+    pilot_engeli = _pilot_engeli(film_dir)
+    if pilot_engeli:
+        raise HTTPException(status_code=409, detail=pilot_engeli)
 
     if body.mode == "ara_dosyalar":
         args = ["temizle", film_arg(slug), "--json", *(["--kalici"] if body.permanent else [])]

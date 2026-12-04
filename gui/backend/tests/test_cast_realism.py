@@ -141,7 +141,7 @@ def test_fotograftan_uretim_yapi_kartini_talimata_ekler(monkeypatch):
         return 0, "ok", ""
 
     monkeypatch.setattr(cast.runner, "run_capture", sahte)
-    monkeypatch.setattr(cast, "_unload_image_model", lambda: None)
+    monkeypatch.setattr(cast, "_unload_image_model", lambda flux=False: None)
     r = client.post(f"/api/projects/{LEGACY_FILM}/cast/objects/galyon/from-photo", json={"dosya": FOTO})
     assert r.status_code == 200
     args = cagrilar[0][1]

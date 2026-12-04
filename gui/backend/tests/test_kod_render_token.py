@@ -1,0 +1,73 @@
+"""Paket1 G1: `kod/render` yalniz dry-run belirteci ve ikinci istekle baslar (CPU sablonu dahil, tek kural)."""
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from gui.backend.app import app
+from gui.backend.routes import shoot
+from gui.backend.tests.film_root import ORDER_FILM
+
+client = TestClient(app)
+URL = f"/api/projects/{ORDER_FILM}/kod/render"
+GOVDE = {"plan": "sc01_sh01", "sablon": "pafta"}
+
+
+@pytest.fixture(autouse=True)
+def sahte_runner(monkeypatch):
+    """Gercek sinema.py ya da arka plan isi asla calismaz."""
+    capture = AsyncMock(return_value=(0, json.dumps({"durum": "dry-run", "planlar": []}), ""))
+    start = AsyncMock(return_value=SimpleNamespace(job_id="j-kod"))
+    monkeypatch.setattr(shoot.runner, "run_capture", capture)
+    monkeypatch.setattr(shoot.runner, "start_job", start)
+    return start
+
+
+def _belirtec(govde=GOVDE) -> str:
+    r = client.post(URL, json={**govde, "dry_run": True})
+    assert r.status_code == 200, r.text
+    return r.json()["confirm_token"]
+
+
+def test_belirtecsiz_gercek_render_baslamaz(sahte_runner):
+    r = client.post(URL, json={**GOVDE, "dry_run": False})
+    assert r.status_code == 428
+    sahte_runner.assert_not_called()
+
+
+def test_dry_run_belirtec_doner_is_baslatmaz(sahte_runner):
+    r = client.post(URL, json={**GOVDE, "dry_run": True})
+    assert r.status_code == 200
+    assert r.json()["confirm_token"]
+    sahte_runner.assert_not_called()
+
+
+def test_belirtecle_is_baslar_ve_belirtec_harcanir(sahte_runner):
+    token = _belirtec()
+    r = client.post(URL, json={**GOVDE, "confirm_token": token})
+    assert r.status_code == 200 and r.json()["job_id"] == "j-kod"
+    assert sahte_runner.call_count == 1 and sahte_runner.call_args.args[0] == "kod"
+    assert client.post(URL, json={**GOVDE, "confirm_token": token}).status_code == 428
+    assert sahte_runner.call_count == 1
+
+
+def test_baska_planin_belirteci_gecmez(sahte_runner):
+    token = _belirtec()
+    r = client.post(URL, json={"plan": "sc01_sh02", "sablon": "pafta", "confirm_token": token})
+    assert r.status_code == 428
+    sahte_runner.assert_not_called()
+
+
+# --- Paket1 fix 4: dry-run basarisizsa belirtec verilmez ------------------------
+
+def test_dry_run_basarisizsa_belirtec_yok(monkeypatch, sahte_runner):
+    monkeypatch.setattr(shoot.runner, "run_capture", AsyncMock(return_value=(2, "", "sablon hatasi")))
+    data = client.post(URL, json={**GOVDE, "dry_run": True}).json()
+    assert data["ok"] is False and data["exit_code"] == 2
+    assert data["confirm_token"] is None
+    assert client.post(URL, json={**GOVDE, "confirm_token": None}).status_code == 428
+    sahte_runner.assert_not_called()

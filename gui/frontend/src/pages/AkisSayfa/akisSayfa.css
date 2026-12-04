@@ -387,3 +387,23 @@
 
 /* Adım özeti (sunucunun `ozet` satırı): sarar, kırpılmaz. */
 .akis-hazirlik-orta .akis-ozet { margin: 0 0 10px; font-size: 13px; color: var(--as-muted); white-space: normal; }
+
+/* omurga paneli (A5): sıradaki karara giden koşu, kalan adımlar, karar ekranı, kayıtsız öneriler */
+.akis-omurga { display: flex; flex-direction: column; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--as-line); background: var(--as-panel); font-size: 14px; }
+.akis-omurga-kosu { margin: 0; }
+.akis-omurga-kalanlar, .akis-omurga-oneriler ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.akis-omurga-kalan { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.akis-omurga-isaret { color: var(--as-bekleniyor); font-weight: 700; }
+.akis-omurga-karar { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--as-siradaki); }
+.akis-omurga-karar-baslik { margin: 0; }
+.akis-omurga-karar textarea { font: inherit; color: var(--as-fg); background: var(--as-bg); border: 1px solid var(--as-line2); padding: 6px 8px; resize: vertical; }
+.akis-omurga-karar-eylem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.akis-omurga-don select { font: inherit; color: var(--as-fg); background: var(--as-bg); border: 1px solid var(--as-line2); padding: 3px 6px; }
+.akis-omurga .akis-not { margin: 0; color: var(--as-muted); font-size: 13px; }
+
+.akis-omurga-kip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}

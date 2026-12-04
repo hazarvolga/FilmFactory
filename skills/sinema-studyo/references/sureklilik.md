@@ -28,7 +28,7 @@ Görünüm bible'ı onaylandığında kilitler buraya **İngilizce ve kelimesi k
 
 Kurallar:
 - `grade_lock` grade'e alan bırakır: **nötr renk, yumuşak kontrast**. Filmin renk tonunu
-  (teal-orange, soğuk, solgun) prompt'a gömme; DaVinci'de verilir. İstisna: sahnenin ışığı
+  (teal-orange, soğuk, solgun) prompt'a gömme; renk katmanında (`07_renk/grade.json`) verilir. İstisna: sahnenin ışığı
   hikâyenin parçasıysa (gün batımı, neon gece) onu `time_of_day` ile yaz.
 - Karakter kilidi: yaş aralığı, saç, kıyafet, ayırt edici tek detay. Ünlü adı, yaşayan yönetmen adı veya gerçek kişi yok.
 - Çoklu durum (`asset_state`): karakter veya mekân sahneler arasında durum değiştiriyorsa (ör. `cabin_dry` / `storm_wet`, yaralı, farklı kostüm) tek metne yığma; ayrı durum anahtarı olarak tanımla.
@@ -79,6 +79,16 @@ kilit çözünürlükte birebir tekrar etmez. Bu yüzden:
   (VideoTurko'nun `zincir.py son-kare` komutu FFmpeg 9'da kaldırılan `-vsync` bayrağı yüzünden bu
   Mac'te hata verir; kuyruk kendi çıkarıcısını kullanır.)
 - Her ek klip en fazla 192 kare (i2v tavanı). Kurguda devam klibinin ilk karesi atılır.
+- **Hareket kuyruğu** (`"chain_tail_s": 0.5` ile `1.0` arası, yalnız `chain_from` ile): istem sonuna
+  `motion_continuity:` satırı eklenir; önceki planın `end_state` metni varsa onu taşır, ses aktarılmaz.
+  Varsayılan olarak sd-cli'ye ek kare verilmez. `"chain_tail_ref": true` (deneysel, chain_tail_s ister,
+  planın `ref_video`'su ile birlikte olamaz) önceki take'in son chain_tail_s saniyesini 24 fps karelere açar ve
+  `--ref-video` olarak verir: açılış karesi (I2VA) ile Ref2VA birlikte ölçülmedi [denenmedi]; GPU denemesi
+  yönetmen onayı ve süre tahminiyle yapılır, take-log `not` sütununa `kuyruk_ref=<sn>` yazılır. Alanlar
+  yalnız doluyken take hash'ine girer, var olan take'ler ezilmez. Ekrandan `PATCH shots/<plan>/meta`
+  (`chain_tail_s`, `chain_tail_ref`, `ref_video`) ile yazılır; zincir kaldırılınca kuyruk alanları da kalkar.
+- **Geçiş farkı:** zincirli her take'te önceki take'in son karesi ile yeni take'in ilk karesi 32x18 gri
+  kareyle karşılaştırılır, `take-log.csv` `gecis_farki` sütununa (0-1) yazılır; 0.12 üstü uyarı verir.
 - Prompt'ta sahne, karakter, ışık ve kamera dili **aynen tekrarlanır**, yalnız olay ilerler.
   **Kamera hareketini ve hızını değiştirme:** önceki klip "slow steady orbit to the right" ise devam
   klibi de `continues the same slow steady orbit to the right at the same speed` demeli. Testte

@@ -553,10 +553,15 @@ export function BriefView({ slug, mode, refreshTick = 0, onMode, onSaved, onPilo
             <section className="panel">
               <div className="panel-title"><span>Yayın ve lisans</span></div>
               <div className="license-grid">
-                <p className="hint" data-testid="lisans-bolge-notu">
-                  Gösterim bölgesi: <span className="mono">{territoryText.trim() || 'yazılmadı'}</span>. Temel bilgiler adımında düzenlenir;
-                  AB, UK, KR ve ABD, MiniMax H3 lisansı gereği seçilemez.
-                </p>
+                <div className="brief-field" data-testid="lisans-bolge-notu">
+                  <label htmlFor="lisans-bolge">Gösterim bölgesi<span className="req" aria-label="zorunlu"> *</span></label>
+                  <input id="lisans-bolge" className="input-field mono" value={territoryText} placeholder="TR"
+                    aria-invalid={!territoryText.split(/[,;\s]+/).some(Boolean)} aria-describedby="lisans-bolge-ipucu"
+                    onChange={(e) => setTerritoryText(e.target.value)} />
+                  <p className="hint" id="lisans-bolge-ipucu">
+                    Ülke kodlarını virgülle yazın (TR, DE). AB, UK, KR ve ABD, MiniMax H3 lisansı gereği seçilemez.
+                  </p>
+                </div>
                 {h3Gerekli ? (
                   <label className="check-card" htmlFor="brief-h3">
                     <input id="brief-h3" type="checkbox" checked={h3Accepted} onChange={(e) => { void handleLisans(e.target.checked); }} />

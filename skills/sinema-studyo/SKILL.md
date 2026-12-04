@@ -28,7 +28,7 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 1. **Önce plan, sonra işlem.** Brief sohbette onaylanır; `baslat` onaydan sonra çalışır. GPU harcayan
    her adımdan (çekim, 4K, müzik, TTS) önce `--dry-run` ve süre tahmini göster, onay al.
 2. **Dil:** Açıklamalar kullanıcının dilinde (varsayılan Türkçe). Video, görsel ve müzik promptları **İngilizce**.
-3. **GUI:** İnce kurgu ve renk DaVinci Resolve'da; sen FCPXML/EDL, `.cube`, kaba fragman ve an seçimlerini hazırlarsın. Terminal komutlarını kendin çalıştır.
+3. **GUI:** Renk stüdyo içinde ayrı katmanda verilir (`07_renk/grade.json`, Renk ekranı); varsayılan teslim iç renkli master'dır. İnce kurgu ve DaVinci teslimi seçmelidir: temiz master + aynı LUT'lar. Sen FCPXML/EDL, `.cube`, kaba fragman ve an seçimlerini hazırlarsın. Terminal komutlarını kendin çalıştır.
 4. **Anti-slop:** Senaryo, anlatım ve ekran metninde "adeta", "büyüleyici", uzun tire ve jenerik AI klişeleri yok.
    Müşterinin resmi sloganı izinsiz değiştirilmez.
 5. **Dürüstlük etiketleri:** Süre ve kalite iddiaları `[ölçüldü]`, `[denenmedi]`, `[tahmin]` ile ayrılır.
@@ -36,8 +36,8 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
    Bulut yalnız kullanıcı açıkça isterse ve maliyet söylenerek kullanılır.
 7. **Durum:** Her aşama sonunda `sinema.py durum <film>` çalıştır; aşama tablosunu, atlanan kapıları ve
    "Sıradaki tek adım"ı otomatik bloğa o yazar. Yeni oturum STATE.md'deki bu satırdan başlar.
-8. **Onay kaydı:** Yönetmen bir kapıyı onayladığında sözünü `sinema.py onay ver ... --not "<sözü>"` ile kaydet.
-   Yönetmenin söylemediği onayı yazma; kapıyı ancak o açıkça isterse `--kapi-atla "<gerekçesi>"` ile geç.
+8. **Onay kaydı:** **Onay yönetmenindir, akışı kilitlemez.** Yalnız sert kapılar (bellek, H3 bölge ve lisans, kontrol gerekli keyframe, kilit keyframe, teslim) işi durdurur. Diğer eksik ya da bayat onaylar uyarıdır; yönetmen kararını sonucu görerek sonra verebilir. Ekrandan verilen onayda not isteğe bağlıdır. Ajan onay yazmaz, not uydurmaz, `--kapi-atla` kullanmaz; `h3_lisans_kabul` asla otomatik geçmez.
+   Yönetmen bir kapıyı onayladığında sözünü `sinema.py onay ver ... --not "<sözü>"` ile kaydet (komut satırında `--not` şart).
    **İstisna (`kaynak: "otomatik"`):** Yalnızca kullanıcının başlattığı `sinema.py oto` pilotu `--kaynak otomatik` ile
    otomatik ön-onay kaydedebilir (arayüzde `Otomatik Onay` rozetiyle görünür; yönetmen sözü gibi yazılmaz, istenirse
    sonradan yönetmen onayıyla ezilir). `kaynak: "otomatik"` **asla** `h3_lisans_kabul` beyanı veremez ve `--kapi-atla` kullanamaz.
@@ -59,10 +59,11 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 | **Hikâye hattı:** anlatım → sinopsis → senaryo (sahneler) → bağlantı denetimi → plan ve ses taslağı; her halka onaylı | `hikaye anlatim|sinopsis|sahneler|senaryo|baglanti|ice-aktar|plan-taslagi|ses-taslagi|kaydet|onayla|durum` | `references/hikaye-akisi.md` |
 | **Model seçimi:** kurulu modeller, rol bazında seçim (metin, görsel, düzenleme, video, müzik, ses efekti, konuşma, transkripsiyon) | `ayar modeller [--sec rol=deger]` | `scripts/_modeller.py` |
 | **Kamera hareketi kataloğu:** 92 hareket, 8 kategori; kısa İngilizce istem, ne zaman, modelin bozduğu yer, H3 uyumu (salt okunur) | `kamera liste|ara|goster [--json]` | `references/kamera-hareketleri.json`, `scripts/_kamera.py` |
-| **Görsel masası:** karakter kartı, mekân plakası, nesne/taşıt panosu, ışık plakası, referanstan keyframe, bölgesel düzeltme, detay, ekran bindirme | `gorsel karakter|mekan|nesne|isik|revize|kare-al|foto-ekle|nesne-plan|onayla|kare|duzelt|detay|ekran`; `gorsel kare --hangi baslangic|bitis|ikisi` (kart iki kareli türse ikisi) | `references/sureklilik.md` §6, `references/vfx-kompozit.md`, `references/endustriyel-prop-tasarimi.md` |
+| **Görsel masası:** karakter kartı, karakter sayfası (4 tam boy + 6 detay), mekân plakası, nesne/taşıt panosu, ışık plakası, referanstan keyframe, bölgesel düzeltme, detay, ekran bindirme | `gorsel karakter|sayfa|sayfa-panel|mekan|nesne|isik|revize|kare-al|foto-ekle|nesne-plan|onayla|kare|duzelt|detay|ekran`; `gorsel kare --hangi baslangic|bitis|ikisi` (kart iki kareli türse ikisi); `gorsel sayfa --yol otomatik|flux|3b` (10 görsel çağrısı, `--dry-run` hiç yazmaz), `gorsel sayfa-panel --sayfa AD --panel P` (yeni `_r<n>` sürümü, kaynak sayfa değişmez) | `references/sureklilik.md` §6, `references/vfx-kompozit.md`, `references/endustriyel-prop-tasarimi.md` |
 | **Prop ve endüstriyel tasarım:** nesne tarifi, 3B yolu seçimi, 3B kaynak, kalite kapısı | `gorsel nesne|glb`, `blender ...` | `references/endustriyel-prop-tasarimi.md` |
 | Previz: storyboard tahtası, animatic | `storyboard tahta|animatic` | `references/kurgu-renk-teslim.md` §1 |
 | **Blender: 3B set ve plan sahnesi** (Master Set, plan `.blend`, kamera/lens, motive ışık, HDRI, floorplan, blockout → FLUX ilk/son kare) | `blender durum|kaynak polyhaven|set-kur|floorplan|sahne-kur|kareler|cekim|ac|glb-al|donanim` | `references/blender-sahne.md` |
+| **Blender paketi** (vendor blender-skills): varlık/sahne QA, gün saati ve atmosfer, yağış/ıslaklık/şimşek, kadro turntable (4 açı) | `blender qa|atmosfer|hava|turntable` (`--sadece-plan` dry-run; turntable `--onay`) | `references/blender-sahne.md` §9 |
 | Kamera: MiniMax H3 kuyruğu | `cekim <film>` | `references/h3-cekim.md` |
 | Kamera: diğer motorlar (LTX, ComfyUI, özel CLI) | `motor liste`, `motor <film> --motor <ad>` | `engines/*.json` |
 | Dailies: pafta, son kare, dikiş | `kare sheet|extract|seam` | `references/sureklilik.md` §4-5 |
@@ -74,7 +75,7 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 | Kurgucu stilleri (Murch, Schoonmaker, Walker, Lee Smith, Sixel ...) | `dinamik fragman --stil <ad>` | `references/kurgucu-stilleri.md` |
 | Vuruş analizi, vuruşa kesme | `vurus analyze|plan|snap` | `references/formats.md` §3 |
 | Miks, stem, LUFS, ducking | `miks plan|stems|master|duck|sahne|measure` | `references/ses-tasarimi.md` §4, `references/ses-muhendisligi.md` |
-| Renk: LUT, skoplar, eşleme | `renk make|scopes|match|grade` | `references/kurgu-renk-teslim.md` §4, `references/renk-bilimi.md` |
+| Renk katmanı: LUT, skoplar, eşleme, iç renkli master, DaVinci paketi | `renk baslangic|ayarla|teslim|davinci-paket|make|scopes|match|grade`, `kurgu <film> --surum master --renk` | `references/kurgu-renk-teslim.md` §4, `references/renk-bilimi.md` |
 | Bitirme: jenerik, AI etiketi, altyazı, export, QC | `bitir ...` | `references/kurgu-renk-teslim.md` §5 |
 | Hukuk: lisans ve haklar | `lisans <film>` | `references/lisans.md` |
 | İnceleme turu: TC notları → iş listesi, Resolve marker | `inceleme not|ice-aktar|liste|kapat|isaretci` | `references/yapim-ofisi.md` §1 |
@@ -102,22 +103,30 @@ Sıra atlanmaz. Kısa işlerde sıkıştırılabilir ama brief + bölge kapısı
 | 9 | Ses, renk, teslim | VO, miks, stem, LUT, jenerik, AI etiketi, `LICENSE_REPORT.md` | Teslim ve haklar listesi tamam |
 | 10 | Dağıtım ve arşiv | dil sürümleri + SRT, sosyal kesimler, afiş, basın kiti, `09_arsiv/` | Her sürüm için `lisans`; arşiv `dogrula` temiz |
 
-**Kapılar kodla uygulanır (2.4.0, `scripts/_kapi.py`):** 2.4.0 ile `baslat` edilen filmde aşağıdaki komutlar
-kapı kapalıyken çıkış 3 ile durur; daha eski filmlerde aynı kontrol yalnız uyarır.
+**Kapılar kodla uygulanır (2.4.0, `scripts/_kapi.py`, kademe tablosu `scripts/_kapi_kademe.py`):** İki kademe vardır.
+**Sert** kapılar (`BELLEK`, `BOLGE`, `KEYFRAME KONTROL`, `KILIT KEYFRAME`, `TESLIM`) 2.4.0 ile `baslat` edilen filmde kapalıyken
+çıkış 3 ile durur. Diğer tüm kapılar **uyarıdır**: komut `(uyari: engel degil; yonetmen isterse sonra onaylar)` yazar ve
+devam eder; yönetmen kararını sonucu görüp sonra verir. Daha eski filmlerde `uygula` üzerinden giden sert kapılar da yalnız uyarır;
+**istisna:** kilit keyframe çözünürlük kapısı `uygula`ya girmez ve her yaştaki filmde durdurur.
 
-| Kapı | Durduğu komut | Nasıl açılır |
-|---|---|---|
-| Brief zorunlu alanları, bölge/lisans | `cekim`, `motor` | brief.md ve `shotlist.json → territory`; atlanamaz |
-| Keyframe göz denetimi (bakış, anatomi, fizik) | `onay ver --kapi storyboard` | her kare için `onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok` |
-| Storyboard onayı | `cekim`, `motor` | `storyboard tahta`, sonra `onay ver --kapi storyboard --not "<söz>"`; tahta değişirse onay bayatlar |
-| Niyet onayı | `cekim`, `motor`, `onay ver --kapi storyboard` | her plan için `niyet yaz`, sonra `onay ver --kapi niyet --shot <id> --not "<söz>"`; kart değişirse onay bayatlar (2.6 filmleri) |
-| Bitiş karesi | `cekim`, `motor` | iki kareli plan türünde (`acilis`, `darbe`, `zirve`) `gorsel kare --hangi bitis` ile `end_keyframe` üret (2.6 filmleri) |
-| Kesilemez an | `kurgu` | işaretli an klibin içinde kalmalı: `niyet an <film> <id> --take <take> --kare N`, kurgu aralığını genişlet (2.6 filmleri) |
-| `RED` take seçimi | `cekim --katman kilit`, `kurgu` | paftaya bak; kabul gerekçesini `take-log.csv → not` sütununa yaz veya yeniden çek |
-| MLX-Serve belleği | `cekim` (gerçek çekim) | büyük modelleri boşalt (`config.h3_mlx_rss_gb_max`, 4 GB) |
-| Tema onayı | `besteci uret` | `onay ver --kapi tema --tema A --not "<söz>"`; motif/akor değişirse bayatlar |
-| Rec.709 (master'da 10-bit) | `bitir qc [--master]` → `FAIL`, çıkış 2 | `bitir upscale` veya `kurgu --surum master` ile yeniden yaz |
-| Teslim | `arsiv paketle` | güncel `lisans`, kapalı inceleme notları, Rec.709 etiketli teslim dosyaları |
+| Kapı | Kademe | Etkilediği komut | Nasıl açılır |
+|---|---|---|---|
+| Brief zorunlu alanları | uyarı | `cekim`, `motor` | brief.md alanlarını doldur |
+| Bölge/lisans (H3) | sert (ayrı durdurma) | `cekim`, `motor` | `shotlist.json → territory`; atlanamaz |
+| Keyframe kontrol (otomatik denetim "kontrol gerekli" dediği kareler) | sert | `cekim` (her kip) | kareyi (yeniden) seç: Karar Odası keyframe kararı ya da düzeltip seç; işaret kare seçilince kalkar (göz denetimi kaydı ve `gorsel duzelt` bu işareti kaldırmaz) |
+| Keyframe göz denetimi kaydı (eksik ya da bayat) | uyarı | `cekim`; `onay ver --kapi storyboard` | her kare için `onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok` |
+| Storyboard onayı | uyarı | `cekim`, `motor` | `storyboard tahta`, sonra `onay ver --kapi storyboard --not "<söz>"`; tahta değişirse onay bayatlar |
+| Niyet onayı | uyarı | `cekim`, `motor`, `onay ver --kapi storyboard` | her plan için `niyet yaz`, sonra `onay ver --kapi niyet --shot <id> --not "<söz>"`; kart değişirse onay bayatlar (2.6 filmleri) |
+| Bitiş karesi | uyarı | `cekim`, `motor` | iki kareli plan türünde (`acilis`, `darbe`, `zirve`) `gorsel kare --hangi bitis` ile `end_keyframe` üret (2.6 filmleri) |
+| Kesilemez an | uyarı | `kurgu` | işaretli an klibin içinde kalmalı: `niyet an <film> <id> --take <take> --kare N`, kurgu aralığını genişlet (2.6 filmleri) |
+| `RED` take seçimi | uyarı | `cekim --katman kilit`, `kurgu` | paftaya bak; kabul gerekçesini `take-log.csv → not` sütununa yaz veya yeniden çek |
+| MLX-Serve belleği | sert (`--kapi-atla` ile geçilemez) | `cekim` (gerçek çekim) | büyük modelleri boşalt (`config.h3_mlx_rss_gb_max`, 4 GB) |
+| Kilit keyframe çözünürlüğü (1000 px altı) | sert (her film yaşında) | kilit katmanı çekimi | daha yüksek çözünürlüklü keyframe kullan; `--zorla` geçer, ama bu yönetmen kararıdır, ajan kendiliğinden kullanmaz |
+| Tema onayı | uyarı | `besteci uret` | `onay ver --kapi tema --tema A --not "<söz>"`; motif/akor değişirse bayatlar |
+| Rec.709 (master'da 10-bit) | kalite kontrolü | `bitir qc [--master]` → `FAIL`, çıkış 2 | `bitir upscale` veya `kurgu --surum master` ile yeniden yaz |
+| Teslim | sert | `arsiv paketle` | güncel `lisans`, kapalı inceleme notları, Rec.709 etiketli teslim dosyaları |
+
+**Göz karar kartı (pilot):** Otomatik denetim bir kareye "kontrol gerekli" derse pilot hata yazmaz, `keyframes` kararında bekler. Kart plan başına nedenleri gösterir (`karar_verisi.planlar[].nedenler`: kişi, belirsiz, görü modeli yanıtsız, nesne) ve üç yol sunar: Storyboard'da yeniden üret, bölgesel düzelt ya da yönetmen olarak kabul et (`karar_ver` `kabul: true`, yalnız seçili kare). Başka aday seçmek de işareti kaldırır. Pilot kareyi kendisi kabul etmez; kişi sayımı belirsizse (`keyframe_kisi.durum = belirsiz`) ek seed denenmez, kapı yine durdurur.
 
 `--dry-run` hiçbir kapıda durmaz, yalnız sorunu gösterir. `onay liste <film>` tüm kapıların durumunu verir.
 
@@ -198,7 +207,7 @@ Notaları sen yazarsın, sesi ACE-Step giydirir. Tek parça promptla film müzi�
 | Fiziksel gerçekçi B-roll, mekân, atmosfer, yavaş kamera | `h3` (yerel MiniMax H3) | Ücretsiz, sesli. **Bölge kapısı zorunlu** |
 | Hızlı önizleme, hacim planları | `ltx-mlx` (`motor.py`) | Profil doğrulanmadı; lisans gelir eşiğine bağlı |
 | Wan / Hunyuan vb. | `comfyui` (`motor.py`) | Modelin lisansına bak |
-| Tipografi, veri, UI, logo, ürün ekranı | `kod` (HyperFrames veya `bitir card`, opsiyonel harici) | Piksel kontrolü, deterministik |
+| Tipografi, veri, UI, logo, ürün ekranı | `kod` (ana motor cinecode; seçmeli `--motor hyperframes` ya da `remotion`; ayrıca `bitir card`) | Piksel kontrolü, deterministik. Remotion yalnız baslik/jenerik ve yönetmenin `remotion_lisans_kabul` onayıyla |
 | Durağan an, arşiv, harita | `still` (FLUX keyframe + kodla kamera) | Hızlı, tutarlı |
 | Kamera yolu ve mekân geometrisi kritik (uzun yay, vinç, tutarlı set) | Blender plan sahnesi → `blender kareler` (FLUX boyama) → `h3` FLF2V (`--init-img` + `--end-img`) | Standart yol (`blender-sahne.md` §5). Blockout'u H3 `--ref-video`'ya verme |
 | Blokaj/animatic önizleme, bilinçli stilize 3B plan | `blender cekim` (EEVEE; Cycles gerekçeyle) | `--onay` olmadan yalnız süre tahmini |
@@ -246,7 +255,7 @@ okuma). VO'yu yönetmen dinlemeden onaylama; gerekirse cümleyi kısalt, noktala
 - Storyboard tahtası onaylanmadan video çekimine başlama (kullanıcı açıkça "atla" demedikçe).
 - `continuity.json` kilidi olmadan çok planlı üretim; skor felsefesi ve ton kilidi olmadan cue üretimi.
 - Taslakta onaylanmamış çekimi kilit/4K'ya gönderme; onaylanmamış temadan cue üretme.
-- Grain veya stil grade'i 4K master'a gömme (`LOOK=0`; renk DaVinci'de, grain en son).
+- Grain veya stil grade'i kaynağa ya da temiz master'a gömme (`LOOK=0`). Renk yalnız `07_renk/grade.json` katmanında durur; iç renkli master ayrı dosyadır (`_RENK`), temiz master (`_LOOK0`) her zaman korunur.
 - Bölge kapısını atlama; lisans kabulünü veya ses klonlama iznini kullanıcı adına verme.
 - Take ve cue adaylarının üstüne yazma; kalite kapısı `RED` veren klibi paftaya bakmadan kabul/red etme.
 - `lisans` çalıştırmadan filmi "teslime hazır" sayma; dil sürümü ve sosyal kesim de ayrı birer teslimdir.

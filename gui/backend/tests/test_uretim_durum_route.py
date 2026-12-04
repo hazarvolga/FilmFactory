@@ -62,9 +62,9 @@ def test_muzik_modu_gecersiz_422(slug):
     assert not (ROOT / slug / "00_brief" / "muzik_modu.json").exists()
 
 
-def test_picture_lock_bos_not_422(slug):
+def test_picture_lock_bos_not_ekran_notuyla_onaylanir(slug):
     _kurgu(slug)
-    assert client.post(f"/api/projects/{slug}/approvals/picture-lock", json={"note": " "}).status_code == 422
+    assert client.post(f"/api/projects/{slug}/approvals/picture-lock", json={"note": " "}).status_code == 200
 
 
 def test_picture_lock_klipsiz_409(slug):

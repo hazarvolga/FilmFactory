@@ -140,12 +140,7 @@ def main():
     import cekim_kuyrugu as ck
     film = _ortak.film_yolu(a.film)
     sl = _ortak.json_oku(film / "03_previz" / "shotlist.json")
-    brief = _kapi.brief_sorunu(film)
-    if brief:
-        print(f"BRIEF KAPISI: {brief}.", file=sys.stderr)
-        if not a.dry_run:
-            sys.exit(3)
-        print("(dry-run: plan yine de gosteriliyor)\n")
+    _kapi.uygula(film, "BRIEF", _kapi.brief_sorunu(film), a.dry_run, a.kapi_atla, f"motor {a.motor}")
     _kapi.uygula(film, "STORYBOARD", _kapi.storyboard_sorunu(film), a.dry_run, a.kapi_atla, f"motor {a.motor}")
     cont = _ortak.json_oku(film / "continuity.json")
     shots = [s for s in sl.get("shots", []) if s.get("engine") == a.motor]

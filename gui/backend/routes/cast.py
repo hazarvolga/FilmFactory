@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .. import cast_suggest
 from ..approvals import skill_error
@@ -24,6 +24,7 @@ from ..brief_draft import _yorumcu
 from ..cast_ai import translate, unload_model
 from ..editors import atomic_write_json, save_continuity
 from ..guards import (
+    dry_run_store,
     film_arg,
     get_project_dir,
     gpu_coordinator,
@@ -32,8 +33,10 @@ from ..guards import (
 )
 from ..readers import read_continuity, read_object_glb_info
 from ..runner import runner
+from . import cast_gate
 
 import _karakter  # skill module  # isort: skip
+import _karakter_sayfa  # skill module  # isort: skip
 import _kart_oner  # skill module  # isort: skip
 import _ortak  # skill module  # isort: skip
 import _yapi  # skill module (on sys.path via brief_draft)  # isort: skip
@@ -56,6 +59,9 @@ class PreviewRequest(BaseModel):
     aday: int = 2
     negatif: str = ""  # film-level 'never show' list (English); the skill adds its fixed list
     async_job: bool = False
+    flux: bool = False
+    dry_run: bool = False
+    confirm_token: str | None = Field(None, max_length=64)
 
 
 class ReviseRequest(BaseModel):
@@ -119,22 +125,26 @@ def _yan_bilgi(p: Path) -> dict[str, Any]:
         veri = json.loads(yan.read_text(encoding="utf-8")) if yan.exists() else {}
     except ValueError:
         return {}
-    return {k: veri[k] for k in ("yol", "aci", "guvence") if isinstance(veri.get(k), str)} | (
+    return {k: veri[k] for k in ("yol", "aci", "guvence", "model") if isinstance(veri.get(k), str)} | (
         {"kontrol_gerekli": True} if veri.get("kontrol_gerekli") is True else {})
 
 
 def _candidates(film: Path, folder: str, ad: str) -> list[dict[str, Any]]:
     kl = film / "01_bible" / "referans" / folder
-    files = sorted((p for p in kl.glob(f"{ad}__*") if p.suffix.lower() in IMG_SUFFIX and "__3d_kaynak" not in p.name),
+    files = sorted((p for p in kl.glob(f"{ad}__*") if p.suffix.lower() in IMG_SUFFIX and "__3d_kaynak" not in p.name
+                    and not _SAYFA_KOPYA.search(p.name)),
                    key=lambda p: p.stat().st_mtime, reverse=True) if kl.exists() else []
     return [{"rel_path": str(p.relative_to(film)), "name": p.name, "kind": _kind(p.name),
              "revize": _kind(p.name) in ("revize", "turetilmis"), **_yan_bilgi(p)} for p in files]
 
 
 IMG_SUFFIX = {".png", ".jpg", ".jpeg", ".webp"}
+_SAYFA_KOPYA = re.compile(r"__sayfa__.*__(?:tek|yuz)\.png$")   # keyframe icin panel kopyasi/yedek kirpma: aday degil
 
 
 def _kind(name: str) -> str:
+    if "__sayfa__" in name:   # karakter sayfasi birlesik PNG (Faz C, routes/cast_sheet.py)
+        return "sayfa"
     if "__foto__" in name:
         return "foto"
     if "__kare__" in name:
@@ -165,18 +175,19 @@ def _structure_text(entry: dict[str, Any]) -> str:
     return _yapi.kart_metni(_yapi.kart_oku(entry))
 
 
-def _unload_image_model() -> None:
+def _unload_image_model(flux: bool = False) -> None:
     with contextlib.suppress(Exception):  # best effort; the next model load frees memory anyway
         import mlx_medya
-        _yorumcu._post("/v1/unload-model", {"model": mlx_medya.model_sec("image")})
+        model = mlx_medya.flux_model_sec() if flux else mlx_medya.model_sec("image")
+        _yorumcu._post("/v1/unload-model", {"model": model})
 
 
-async def _gorsel(args: list[str], *, already_locked: bool = False) -> str:
+async def _gorsel(args: list[str], *, already_locked: bool = False, flux: bool = False) -> str:
     async def _run() -> tuple[int, str, str]:
         try:
             return await runner.run_capture("gorsel", args, timeout=IMAGE_TIMEOUT_SN)
         finally:
-            await asyncio.to_thread(_unload_image_model)
+            await asyncio.to_thread(_unload_image_model, flux)
 
     if already_locked:
         code, out, err = await _run()
@@ -288,24 +299,35 @@ async def post_translate(slug: str, body: TranslateRequest) -> dict[str, str]:
 
 @router.post("/projects/{slug}/cast/{group}/{ad}/preview")
 async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> dict[str, Any]:
+    """Aday gorsel uretimi; once `dry_run` (belirtec), sonra belirtecle gercek cagri (routes/cast_gate.py)."""
     film, sub, folder = _check(slug, group, ad)
     en = body.en.strip()
+    if body.flux and not (en or body.tr.strip()):
+        raise HTTPException(status_code=422, detail="Görsel aday için kart tarifi gerekli.")
     adet = max(1, min(4, body.aday))
-    var = sum(1 for c in _candidates(film, folder, ad) if not c["revize"])
     ek = ["--negatif", body.negatif.strip()] if body.negatif.strip() else []
+    if body.flux:
+        ek.append("--flux")
 
-    if body.async_job:
+    def _argv(tarif: str) -> list[str]:   # tohum aday sayisina bagli: arada aday olusursa belirtec gecmez
+        var = sum(1 for c in _candidates(film, folder, ad) if not c["revize"])
+        return [sub, film_arg(slug), "--ad", ad, "--tarif", tarif, "--aday", str(adet),
+                "--seed", str(SEED_START + var * SEED_STEP), *ek]
+
+    if body.dry_run:
         if not en:
             async with gpu_coordinator.lease(f"Kadro ceviri ({ad}): {slug}", kind="mlx", wait_timeout_s=15.0):
                 try:
                     en = await asyncio.to_thread(translate, body.tr, "tr2en", sub)
                 finally:
                     await asyncio.to_thread(unload_model)
-        argv = [sub, film_arg(slug), "--ad", ad, "--tarif", en, "--aday", str(adet),
-                "--seed", str(SEED_START + var * SEED_STEP), *ek]
+        return await cast_gate.dry_run_payload(en, _argv(en), ad, adet)
+
+    if body.async_job:
+        argv = cast_gate.checked_argv(en, body.confirm_token, _argv)
 
         async def _on_finish(_code: int) -> None:
-            await asyncio.to_thread(_unload_image_model)
+            await asyncio.to_thread(_unload_image_model, body.flux)
 
         job = await runner.start_job(
             "gorsel",
@@ -313,9 +335,11 @@ async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> 
             label=f"Kadro onizleme ({ad}): {slug}",
             slug=slug,
             is_gpu=True,
+            pre_start=cast_gate.pre_start,
             on_finish=_on_finish,
             wait_timeout_s=20.0,
         )
+        dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir
         return {
             "job_id": job.job_id,
             "status": job.status,
@@ -324,14 +348,10 @@ async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> 
         }
 
     async with gpu_coordinator.lease(f"Kadro onizleme ({ad}): {slug}", kind="gpu", wait_timeout_s=20.0):
-        if not en:
-            try:
-                en = await asyncio.to_thread(translate, body.tr, "tr2en", sub)
-            finally:
-                await asyncio.to_thread(unload_model)
-        argv = [sub, film_arg(slug), "--ad", ad, "--tarif", en, "--aday", str(adet),
-                "--seed", str(SEED_START + var * SEED_STEP), *ek]
-        await _gorsel(argv, already_locked=True)
+        argv = cast_gate.checked_argv(en, body.confirm_token, _argv)
+        await cast_gate.pre_start()
+        dry_run_store.consume(body.confirm_token)
+        await _gorsel(argv, already_locked=True, flux=body.flux)
     return {"en": en, "candidates": _candidates(film, folder, ad)}
 
 
@@ -339,6 +359,8 @@ async def post_preview(slug: str, group: str, ad: str, body: PreviewRequest) -> 
 async def post_revise(slug: str, group: str, ad: str, body: ReviseRequest) -> dict[str, Any]:
     film, sub, folder = _check(slug, group, ad)
     kaynak = _inside(film, folder, ad, body.dosya)
+    if "__sayfa__" in kaynak.name:   # birlesik sayfa butun halde edit'e gitmez (Faz C, routes/cast_sheet.py)
+        raise HTTPException(status_code=422, detail="Karakter sayfası panelleri 'Paneli düzelt' ile düzeltilir.")
     context = str(_entry(slug, group, ad).get("description") or "")
 
     if body.async_job:
@@ -382,6 +404,10 @@ async def post_revise(slug: str, group: str, ad: str, body: ReviseRequest) -> di
 async def post_lock(slug: str, group: str, ad: str, body: LockRequest) -> dict[str, Any]:
     film, _, folder = _check(slug, group, ad)
     kaynak = _inside(film, folder, ad, body.dosya)
+    try:
+        _karakter_sayfa.kilit_denetle(film, group, ad, kaynak)   # bozuk sayfa kullanici hatasidir (422), CLI'a gitmez
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Karakter sayfası geçersiz: {exc}") from exc
     code, out, err = await runner.run_capture("gorsel", ["onayla", film_arg(slug), f"--{FLAG[group]}", ad, "--dosya", str(kaynak)],
                                               timeout=60.0)
     if code != 0:
@@ -668,6 +694,8 @@ async def upload_asset_glb(
     elif not isinstance(cur, dict):
         cur = {}
     cur["glb"] = rel
+    cur["kaynak_glb"] = "yukleme"   # Hunyuan3D izi yuklenen dosyayla kalkar (lisans raporu)
+    cur.pop("glb_turetildigi", None)
     bolum[name] = cur
     atomic_write_json(film / "continuity.json", cont)
     return {"ok": True, "glb_rel_path": rel, "bytes": len(data)}

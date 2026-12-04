@@ -22,6 +22,10 @@
   hikaye.py kaydet <film> senaryo --dosya f.json                 duzenlenen sahneleri taslak olarak kaydeder
   hikaye.py onayla <film> senaryo --not "..."                    senaryo onayi
   hikaye.py durum <film> [--json]                                halkalarin durumu: yok | taslak | onayli | bayat
+  hikaye.py sekanslar <film> [--json]                            perdeden tureyen kalici sekanslar (SEQ-I, SEQ-IIA, ...)
+  hikaye.py shard <film> <SEQ> [--json]                          tek sekansin baglam paketi: sahne, plan, kimlik, durum, onceki kapanis
+  hikaye.py durumlar <film> [--json]                             uzak sureklilik: continuity.json 'durumlar' celiskileri
+  hikaye.py tamam <film> [--json]                                film tamamlanma denetimi (secili take, tekrar, bosluk, hedef sure)
 
 Dosyalar: 00_brief/anlatim.md (kaynak) -> 02_senaryo/sinopsis.md; durum ve ozetler 02_senaryo/hikaye.json.
 Ust halka degisirse alttaki 'bayat' olur ve uzerine yazilmaz. Var olan sinopsis yalniz --yeniden ile ezilir
@@ -44,6 +48,7 @@ import _girdi_turu  # noqa: E402
 import _ortak  # noqa: E402
 import _plan_ice  # noqa: E402
 import _senaryo  # noqa: E402
+import _uzun_metraj  # noqa: E402
 import _yorumcu  # noqa: E402
 
 SISTEM = """Sen bir film yapimcisinin yazi asistanisin. Yonetmenin anlatimindan Turkce bir SINOPSIS yaz.
@@ -703,6 +708,13 @@ def k_olay_sfx(a, gonder=None):
            f"{olay_sayisi} olay ({len(calisan)}/{len(veri)} take cozuldu)" + (f"; sound.json: {len(gidecek)} efekt degisti, {len(yeni)} olay efekti" if a.yaz else ""))
 
 
+def k_oneri_yoksay(a):
+    """Kayitsiz bir oneriyi kayda almadan gecer (K25/K27): baglanti denetimi onu bir daha eksik saymaz."""
+    film = _ortak.film_yolu(a.film)
+    liste = _senaryo.oneri_yok_say(film, a.ad, a.tur)
+    _cikti(a, {"yok_sayilan": liste}, f"yok sayildi: {a.ad} ({len(liste)} oneri yok sayiliyor)")
+
+
 def k_oneri_terfi(a):
     """Senaryodaki yeni_oneriler ve kayitsiz serbest_beyan ogelerini continuity.json'a terfi ettirir."""
     import _sureklilik
@@ -742,6 +754,45 @@ def k_geri_al(a):
     _cikti(a, sonuc, f"{a.hedef} geri yuklendi: {sonuc['dosya']} <- {sonuc['yedek']}")
 
 
+def _bas(veri, json_mu, satirlar):
+    if json_mu:
+        print(json.dumps(veri, ensure_ascii=False))  # tek satir: GUI son satiri JSON olarak okur
+        return
+    for satir in satirlar:
+        print(satir)
+
+
+def k_sekanslar(a):
+    seq = _uzun_metraj.sekanslar(_ortak.film_yolu(a.film))
+    _bas(seq, a.json, [f"{s['id']}: perde {s['perde'] or '-'} | {len(s['sahneler'])} sahne, {len(s['planlar'])} plan, "
+                       f"{s['sure_s']:g} sn" for s in seq] or ["Sahne yok (02_senaryo/senaryo.json)."])
+
+
+def k_shard(a):
+    try:
+        paket = _uzun_metraj.shard(_ortak.film_yolu(a.film), a.sekans)
+    except KeyError as exc:
+        _ortak.hata(str(exc.args[0]), 2)
+    onceki = paket["onceki_kapanis"]
+    _bas(paket, a.json, [
+        f"{paket['sekans']['id']}: {len(paket['sahneler'])} sahne, {len(paket['planlar'])} plan",
+        "Kimlikler: " + "; ".join(f"{g}: {', '.join(v)}" for g, v in paket["kimlikler"].items() if v),
+        f"Gecerli durum: {len(paket['durumlar'])}",
+        f"Onceki kapanis: {onceki['sekans']} / {onceki['son_sahne']} / {onceki['son_plan']}" if onceki else "Ilk sekans.",
+    ])
+
+
+def k_durumlar(a):
+    r = _uzun_metraj.uzak_sureklilik(_ortak.film_yolu(a.film))
+    _bas(r, a.json, [f"{r['durum_sayisi']} kalici durum."] + [f"CELISKI: {c}" for c in r["celiskiler"]]
+         + [f"UYARI: {u}" for u in r["uyarilar"]])
+
+
+def k_tamam(a):
+    r = _uzun_metraj.tamamlanma(_ortak.film_yolu(a.film))
+    _bas(r, a.json, [f"Tamamlanma: {r['durum']}"] + [f"- {m['ad']}: {m['durum']} ({m['detay']})" for m in r["maddeler"]])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
@@ -753,6 +804,8 @@ def main(argv=None):
     p.add_argument("--yeniden", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("oneri-terfi"); p.add_argument("film"); p.add_argument("--tumu", action="store_true")
     p.add_argument("--id", action="append", default=[]); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("oneri-yoksay"); p.add_argument("film"); p.add_argument("ad")
+    p.add_argument("--tur", choices=sorted(_senaryo.TUR_KIMLIK_GRUBU)); p.add_argument("--json", action="store_true")
     p = alt.add_parser("lining"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("geri-al"); p.add_argument("film"); p.add_argument("--hedef", choices=["senaryo", "continuity"], required=True)
     p.add_argument("--json", action="store_true")
@@ -781,13 +834,18 @@ def main(argv=None):
     p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen")
     p.add_argument("--json", action="store_true")
     p = alt.add_parser("durum"); p.add_argument("film"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("sekanslar"); p.add_argument("film"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("shard"); p.add_argument("film"); p.add_argument("sekans"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("durumlar"); p.add_argument("film"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("tamam"); p.add_argument("film"); p.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     if a.komut == "kaydet" and a.halka == "senaryo":
         return k_kaydet_senaryo(a)
     if a.komut == "onayla" and a.halka == "senaryo":
         return k_onayla_senaryo(a)
-    {"anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
-     "oneri-terfi": k_oneri_terfi, "lining": k_lining, "geri-al": k_geri_al,
+    {"sekanslar": k_sekanslar, "shard": k_shard, "durumlar": k_durumlar, "tamam": k_tamam,
+     "anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
+     "oneri-terfi": k_oneri_terfi, "oneri-yoksay": k_oneri_yoksay, "lining": k_lining, "geri-al": k_geri_al,
      "baglanti": k_baglanti, "paketler": k_paketler, "denetle": k_denetle, "sureklilik": k_sureklilik, "kimlik-birlestir": k_kimlik_birlestir, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "anlatim-tur": k_anlatim_tur,
      "plan-ice-aktar": k_plan_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
 

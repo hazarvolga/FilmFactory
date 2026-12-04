@@ -27,7 +27,9 @@ mcp = _MCPServer(
     instructions=(
         "FilmFactory Studio kontrol aracı. Tüm çağrılar yerel FilmFactory GUI sunucusu "
         f"({API_BASE}) ve sinema.py tek hattı üzerinden yürür. GPU yoğun çekim veya 4K master "
-        "başlatmadan önce mutlaka yönetmenden onay alın ve `filmfactory_saglik` ile RAM durumunu kontrol edin."
+        "başlatmadan önce mutlaka yönetmenden onay alın ve `filmfactory_saglik` ile RAM durumunu kontrol edin. "
+        "Onay yönetmenindir, akışı kilitlemez: yalnız sert kapılar işi durdurur, diğer eksik onaylar uyarıdır. "
+        "Ajan onay yazmaz, not uydurmaz, `--kapi-atla` kullanmaz; `h3_lisans_kabul` asla otomatik geçmez."
     ),
 )
 
@@ -163,6 +165,24 @@ def hikaye_durum(slug: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+def hikaye_sekans_paketi(slug: str, sekans: str | None = None) -> Any:
+    """Uzun metraj: sekans verilmezse perdeden tureyen sekans listesini (SEQ-I, SEQ-IIA ...), verilirse o sekansin
+    baglam paketini (sahneler, planlar, gecen kimlikler, gecerli kalici durumlar, onceki sekansin kapanisi) dondurur.
+    Uzun filmde bir sekans uzerinde calisirken tum senaryo yerine bunu oku."""
+    if not sekans:
+        return _api("GET", f"/api/projects/{slug}/story/sequences", timeout=20.0)
+    if not re.fullmatch(r"SEQ-[A-Z0-9-]{1,36}", sekans):
+        raise ValueError("Sekans kimligi SEQ-... biciminde olmali (ornek: SEQ-IIA).")
+    return _api("GET", f"/api/projects/{slug}/story/sequences/{sekans}/shard", timeout=20.0)
+
+
+@mcp.tool()
+def film_tamamlanma(slug: str) -> dict[str, Any]:
+    """Film bitti mi: her sahnenin secili take'i, kurguda tekrar/bosluk, toplam sure ~ brief hedefi (uyari dili)."""
+    return _api("GET", f"/api/projects/{slug}/story/completion", timeout=30.0)
+
+
+@mcp.tool()
 def hikaye_uret(
     slug: str,
     adim: Literal["sinopsis", "sahneler", "senaryo", "plan-taslagi", "ses-taslagi"],
@@ -188,7 +208,7 @@ def kadro_listele(slug: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def kadro_onizleme_uret(
+def kadro_onizleme_onizle(
     slug: str,
     group: Literal["characters", "locations", "objects", "time_of_day"],
     ad: str,
@@ -196,13 +216,40 @@ def kadro_onizleme_uret(
     en: str = "",
     aday: int = 2,
 ) -> dict[str, Any]:
-    """Bir karakter, mekân, nesne veya saat için 2D önizleme adayları üretir."""
-    return _api(
-        "POST",
-        f"/api/projects/{slug}/cast/{group}/{ad}/preview",
-        json_body={"tr": tr, "en": en, "aday": max(1, min(4, aday))},
-        timeout=300.0,
-    )
+    """2D kadro önizlemesi için ön kontrol (dry-run) ister; iş başlatmaz, GPU kullanmaz.
+
+    Türkçe tarif gerekirse İngilizceye çevrilir; `en`, `estimate`, RAM durumu ve `confirm_token` döner.
+    Önizlemeyi yönetmene gösterin. Belirteci yalnız yönetmen açıkça onayladıktan sonra dönen `en` ve aynı
+    `aday` ile `kadro_onizleme_uret`'e gönderin; onayı ajan vermez.
+    """
+    govde = {"tr": tr, "en": en, "aday": max(1, min(4, aday)), "dry_run": True}
+    res = _api("POST", f"/api/projects/{slug}/cast/{group}/{ad}/preview", json_body=govde, timeout=120.0)
+    return {key: res.get(key) for key in ("ok", "en", "estimate", "estimated_minutes", "argv_ozeti",
+                                          "ram_preflight", "gpu_status", "confirm_token")}
+
+
+@mcp.tool()
+def kadro_onizleme_uret(
+    slug: str,
+    group: Literal["characters", "locations", "objects", "time_of_day"],
+    ad: str,
+    en: str,
+    confirm_token: str,
+    aday: int = 2,
+) -> dict[str, Any]:
+    """Bir karakter, mekân, nesne veya saat için 2D önizleme adayları üretir (GPU).
+
+    Önce `kadro_onizleme_onizle` ile ön kontrol alın; dönen `en`, aynı `aday` ve belirteci yalnız yönetmen
+    önizlemeyi görüp açıkça onayladıktan sonra gönderin; onayı ajan vermez. Sunucu işten hemen önce MLX
+    modellerini boşaltır ve RAM ön kontrolü yapar.
+    """
+    token = (confirm_token or "").strip()
+    if not token:
+        raise ValueError("confirm_token zorunlu: önce kadro_onizleme_onizle çağrılmalı ve yönetmen onaylamalı.")
+    if not (en or "").strip():
+        raise ValueError("en zorunlu: kadro_onizleme_onizle yanıtındaki `en` metnini gönderin.")
+    govde = {"en": en.strip(), "aday": max(1, min(4, aday)), "confirm_token": token, "dry_run": False}
+    return _api("POST", f"/api/projects/{slug}/cast/{group}/{ad}/preview", json_body=govde, timeout=300.0)
 
 
 @mcp.tool()
@@ -226,7 +273,12 @@ def kadro_kilitle(
     ad: str,
     dosya: str,
 ) -> dict[str, Any]:
-    """Seçilen 2D aday dosyasını (`01_bible/referans/...`) o kaydın kilitli referansı yapar."""
+    """Seçilen 2D aday dosyasını (`01_bible/referans/...`) o kaydın kilitli referansı yapar.
+
+    Birleşik karakter sayfası (`__sayfa__`) bu araçla kilitlenmez; yönetmen stüdyo ekranından kilitler.
+    """
+    if "__sayfa__" in dosya:   # sayfa PNG ya da sayfa klasorundeki panel
+        raise ValueError("Karakter sayfası yalnız stüdyo ekranından yönetmen onayıyla kilitlenir.")
     return _api(
         "POST",
         f"/api/projects/{slug}/cast/{group}/{ad}/lock",
@@ -299,24 +351,60 @@ def plan_ayarla(
     return _api("PATCH", f"/api/projects/{slug}/shots/{shot_id}/meta", json_body=payload, timeout=20.0)
 
 
+def _kod_render_govde(shot_id: str, sablon: str, seviye: str, yazi: bool) -> dict[str, Any]:
+    """Önizleme ve başlatma için ortak gövde: belirteç ikisinde birebir aynı gövdeye bağlıdır."""
+    govde: dict[str, Any] = {"plan": shot_id, "seviye": seviye}
+    if yazi:
+        govde["yazi"] = True
+    else:
+        govde["sablon"] = sablon
+    return govde
+
+
 @mcp.tool()
-def kod_render_baslat(
+def kod_render_onizle(
     slug: str,
     shot_id: str,
     sablon: KodSablon = "sahne3d",
     seviye: Literal["1080p", "1440p", "4k"] = "1080p",
     yazi: bool = False,
 ) -> dict[str, Any]:
+    """Kod/3B render için önizleme (dry-run) ister; iş başlatmaz. `estimate` ve `confirm_token` döndürür.
+
+    Önizlemeyi yönetmene gösterin. Belirteci yalnız yönetmen önizlemeyi görüp açıkça onayladıktan sonra
+    `kod_render_baslat`'a gönderin; onayı ajan vermez. Parametreler başlatmada birebir aynı olmalıdır.
+    """
+    govde = {**_kod_render_govde(shot_id, sablon, seviye, yazi), "dry_run": True}
+    res = _api("POST", f"/api/projects/{slug}/kod/render", json_body=govde, timeout=40.0)
+    return {
+        "ok": res.get("ok"),
+        "plan": res.get("plan", shot_id),
+        "estimate": res.get("estimate"),
+        "confirm_token": res.get("confirm_token"),
+        "data": res.get("data"),
+        "stderr": res.get("stderr") or None,
+    }
+
+
+@mcp.tool()
+def kod_render_baslat(
+    slug: str,
+    shot_id: str,
+    confirm_token: str,
+    sablon: KodSablon = "sahne3d",
+    seviye: Literal["1080p", "1440p", "4k"] = "1080p",
+    yazi: bool = False,
+) -> dict[str, Any]:
     """Yalnız verilen plan için deterministik kod/3B (`sahne3d` vb.) video render işini başlatır.
 
-    `yazi=True` video yerine o planın kinetik yazı bindirmesini (saydam kareler) üretir; kurgu bunları
-    planın videosuna bindirir. Render başlatmadan önce yönetmenden onay alın.
+    Önce `kod_render_onizle` ile aynı parametrelerle önizleme alın. Belirteci yalnız yönetmen önizlemeyi
+    görüp açıkça onayladıktan sonra gönderin; onayı ajan vermez. `yazi=True` video yerine o planın kinetik
+    yazı bindirmesini (saydam kareler) üretir; kurgu bunları planın videosuna bindirir.
     """
-    govde: dict[str, Any] = {"plan": shot_id, "seviye": seviye}
-    if yazi:
-        govde["yazi"] = True
-    else:
-        govde["sablon"] = sablon
+    token = (confirm_token or "").strip()
+    if not token:
+        raise ValueError("confirm_token zorunlu: önce kod_render_onizle çağrılmalı ve yönetmen onaylamalı.")
+    govde = {**_kod_render_govde(shot_id, sablon, seviye, yazi), "dry_run": False, "confirm_token": token}
     return _api("POST", f"/api/projects/{slug}/kod/render", json_body=govde, timeout=30.0)
 
 

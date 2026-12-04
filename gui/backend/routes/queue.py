@@ -17,6 +17,7 @@ from ..guards import (
     unload_mlx_and_wait,
     validate_slug,
 )
+from ..kod_sablon import KOD_MOTORLARI
 from ..readers import read_queue
 from ..runner import runner
 from ..telemetry import collect_telemetry
@@ -27,8 +28,8 @@ TIME_RE = re.compile(r"^\d{2}:\d{2}$")
 SAFE_QUEUE_SUBCOMMANDS = frozenset({"cekim", "bitir", "kod", "besteci"})
 _FORBIDDEN_QUEUE_FLAGS = frozenset({"--kalici", "--sil", "--temizle", "--reset", "--force-delete"})
 _ALLOWED_QUEUE_FLAGS: dict[str, frozenset[str]] = {
-    "cekim": frozenset({"--katman", "--adim", "--sadece", "--oncelik", "--seed", "--secilenler", "--zorla"}),
-    "kod": frozenset({"--plan", "--sablon", "--size", "--fps", "--yazi"}),
+    "cekim": frozenset({"--katman", "--adim", "--sadece", "--oncelik", "--seed", "--secilenler", "--zorla", "--bellek-devri"}),
+    "kod": frozenset({"--plan", "--sablon", "--size", "--fps", "--yazi", "--motor"}),
     "besteci": frozenset({"--cue", "--mod", "--aday", "--yapi", "--seed", "--dosya", "--bas", "--son", "--prompt"}),
     "bitir": frozenset({"-o", "--size", "--engine", "--codec", "--loudnorm", "--preset", "--fps", "--target-lufs"}),
 }
@@ -80,6 +81,20 @@ def _validate_flag_value(flag: str, val: str) -> None:
         _validate_queue_path(val)
 
 
+def _validate_kod_motor(sub: str, args: list[str]) -> None:
+    """`kod --motor` degeri yalniz KOD_MOTORLARI beyaz listesinden olabilir."""
+    if sub != "kod":
+        return
+    for i, a in enumerate(args):
+        flag, esit, deger = a.partition("=")
+        if flag != "--motor":
+            continue
+        if not esit:
+            deger = args[i + 1] if i + 1 < len(args) else ""
+        if deger not in KOD_MOTORLARI:
+            raise HTTPException(status_code=400, detail=f"Gecersiz kod motoru: {deger!r} ({', '.join(KOD_MOTORLARI)}).")
+
+
 def _validate_queue_command(komut: list[str]) -> list[str]:
     if not komut:
         raise HTTPException(status_code=400, detail="Kuyruk komutu bos olamaz.")
@@ -123,6 +138,8 @@ def _validate_queue_command(komut: list[str]) -> list[str]:
             _validate_queue_path(args[1], require_slug_dir=False)
             if not (args[1].startswith("Filmler/") or Path(args[1]).is_absolute()):
                 raise HTTPException(status_code=400, detail=f"'{sub}' dosya yolu Filmler/<slug>/ altinda olmalidir.")
+
+    _validate_kod_motor(sub, args)
 
     # Validate path-valued flag arguments (e.g. -o, --dosya)
     for i, a in enumerate(args):

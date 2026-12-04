@@ -11,11 +11,13 @@ from .config import SINEMA_PY
 if str(SINEMA_PY.parent) not in sys.path:
     sys.path.insert(0, str(SINEMA_PY.parent))
 import _kod_manifest  # skill module
+import _kod_motor  # skill module
 import _kod_oneri  # skill module
 import _kod_sahne3d  # skill module
 import kod as _kod  # skill module
 
 KOD_SABLONLAR: tuple[str, ...] = tuple(_kod.SABLONLAR)
+KOD_MOTORLARI: tuple[str, ...] = tuple(_kod_motor.KOD_MOTORLARI)
 
 
 def sablon_katalogu(film_dir: Path | None = None) -> list[dict[str, Any]]:
@@ -49,6 +51,11 @@ def sablon_bilgisi(shot: dict[str, Any], film_dir: Path) -> dict[str, Any]:
         "kod_sablon_otomatik": acik is None,
         "kod_sablonlar": list(KOD_SABLONLAR),
     }
+
+
+def motor_listesi(film_dir: Path | None = None) -> list[dict[str, Any]]:
+    """Secilebilir kod motorlari: cinecode ana; HyperFrames ve Remotion secmeli (hazir/neden/lisans)."""
+    return _kod_motor.motor_listesi(film_dir)
 
 
 def nesne_ayarlari_dogrula(ham: dict[str, Any]) -> dict[str, Any]:

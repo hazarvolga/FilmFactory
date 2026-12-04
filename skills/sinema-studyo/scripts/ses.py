@@ -5,6 +5,9 @@
   ses.py toplu <film>                       06_ses/sound.json icindeki "tur": "vo" ogelerini uretir
   ses.py tedavi <wav...> --ortam kuru|oda|salon|sokak|telefon|radyo [--lufs -20] [--mesafe 0] [--ir oda_ir.wav] --out-dir 06_ses/vo-t
   ses.py dudak <video> --ses VO1.wav -o cikti.mp4 [--dry-run]     MuseTalk 1.5 ile agiz bolgesini yeniden cizer
+  ses.py kilitle <film> --kaynak <onaylayan> [--vo VO1]    diyalog sesini kilitler (06_ses/diyalog_kilidi.json)
+  ses.py kilit-durum <film> [--json]                       kilitli | degisti | kilitsiz | dosya_yok
+  ses.py zamanlama <film> [--json]                         VO plana sigar mi (sigar | sikisik | sigmaz | h3_tavani)
 
 Saglayicilar (varsayilan: config tts.varsayilan, yoksa chatterbox):
   chatterbox  yerel, ucretsiz, MIT; Turkce dahil 23 dil, ses klonlama (--ref). mlx-audio ile calisir:
@@ -33,6 +36,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _diyalog_kilidi  # noqa: E402
 import _ortak  # noqa: E402
 import _voxcpm2  # noqa: E402
 from _ortak import hata  # noqa: E402
@@ -256,7 +260,48 @@ def k_tedavi(a):
         print(f"{a.ortam}: {out}")
 
 
+def k_kilitle(a):
+    film = _ortak.film_yolu(a.film)
+    try:
+        ids = _diyalog_kilidi.kilitle(film, a.kaynak, ids=a.vo or None, sure_fn=_ortak.ffprobe_sure)
+    except ValueError as exc:
+        hata(str(exc))
+    print(f"{len(ids)} VO kilitlendi: {', '.join(ids) or '-'} -> {_diyalog_kilidi.kilit_yolu(film)}")
+
+
+def k_kilit_durum(a):
+    film = _ortak.film_yolu(a.film)
+    durum = _diyalog_kilidi.kilit_durumu(film)
+    if a.json:
+        print(json.dumps(durum, ensure_ascii=False, indent=2))
+        return
+    for vid, d in durum.items():
+        print(f"{vid}: {d}")
+    if not durum:
+        print("VO yok (06_ses/sound.json, tur: vo).")
+
+
+def k_zamanlama(a):
+    film = _ortak.film_yolu(a.film)
+    z = _diyalog_kilidi.zamanlama(film, sure_fn=_ortak.ffprobe_sure)
+    if a.json:
+        print(json.dumps(z, ensure_ascii=False, indent=2))
+        return
+    for pid, s in sorted(z.items()):
+        ek = f" (atempo {s['atempo']})" if s.get("atempo") else ""
+        print(f"{pid}: {s['durum']}{ek} | VO {s['vo_s']:g} sn / plan {s['plan_s']:g} sn | {', '.join(s['vo'])}")
+        for u in s["uyarilar"]:
+            print(f"    UYARI: {u}")
+    if not z:
+        print("Plana bagli VO yok (sound.json ogesinde 'plan' alani).")
+
+
 def k_dudak(a):
+    film = _ortak.film_yolu(a.film) if a.film else _diyalog_kilidi.film_bul(a.ses)
+    if film:
+        sorun = _diyalog_kilidi.dudak_sorunu(film, a.ses)
+        if sorun:
+            hata(sorun, 3)
     cfg = _ortak.ayarlar()
     d = {"video": str(Path(a.video).resolve()), "ses": str(Path(a.ses).resolve()), "cikti": str(Path(a.o).resolve())}
     argv = argv_kur(cfg.get("musetalk_argv") or MUSETALK_ARGV, d)
@@ -269,7 +314,7 @@ def k_dudak(a):
         hata("MuseTalk basarisiz: config.json musetalk_root ve musetalk_argv'yi kurulumuna gore ayarla.")
 
 
-def main():
+def main_args(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
     p = alt.add_parser("tts"); p.add_argument("--metin", required=True); p.add_argument("--dil", default="tr")
@@ -284,8 +329,19 @@ def main():
     p.add_argument("--out-dir", required=True)
     p = alt.add_parser("dudak"); p.add_argument("video"); p.add_argument("--ses", required=True)
     p.add_argument("-o", required=True); p.add_argument("--dry-run", action="store_true")
-    a = ap.parse_args()
-    {"tts": k_tts, "toplu": k_toplu, "tedavi": k_tedavi, "dudak": k_dudak}[a.komut](a)
+    p.add_argument("--film", help="kilit denetimi icin film (verilmezse ses yolundan bulunur)")
+    p = alt.add_parser("kilitle"); p.add_argument("film"); p.add_argument("--vo", action="append", help="yalniz bu VO (tekrarlanabilir)")
+    p.add_argument("--kaynak", help="kilidi onaylayan (yonetmen); zorunlu")
+    p = alt.add_parser("kilit-durum"); p.add_argument("film"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("zamanlama"); p.add_argument("film"); p.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    {"tts": k_tts, "toplu": k_toplu, "tedavi": k_tedavi, "dudak": k_dudak, "kilitle": k_kilitle,
+     "kilit-durum": k_kilit_durum, "zamanlama": k_zamanlama}[a.komut](a)
+
+
+
+def main():
+    main_args()
 
 
 if __name__ == "__main__":

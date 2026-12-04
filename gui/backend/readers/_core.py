@@ -94,7 +94,7 @@ def _read_take_log_rows(film_dir: Path) -> list[dict[str, str]]:
         return []
     try:
         with csv_path.open("r", encoding="utf-8", newline="") as f:
-            return [dict(row) for row in csv.DictReader(f)]
+            return [dict(row) for row in csv.DictReader(f) if (row.get("kapi") or "").strip().upper() != "ONIZLEME"]
     except (OSError, csv.Error):
         return []
 

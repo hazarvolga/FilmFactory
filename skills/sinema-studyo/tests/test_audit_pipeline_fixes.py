@@ -71,7 +71,7 @@ def test_take_log_yaz_expands_8col_to_18col_without_losing_data(tmp_path):
     with csv_yol.open("r", encoding="utf-8", newline="") as f:
         r = csv.DictReader(f)
         assert r.fieldnames == _ortak.LOG_SUTUN
-        assert len(r.fieldnames) == 18
+        assert len(r.fieldnames) == 19  # + gecis_farki (P3)
         rows = list(r)
     assert len(rows) == 3
     assert rows[0]["take"] == "sc01_sh01__old__1" and rows[0]["not"] == "eski" and rows[0]["karar"] == "SECILDI"
@@ -132,7 +132,7 @@ def _make_mp4(yol, frames=24, with_audio=True):
 
 
 @ffmpeg_gerekli
-def test_kurgu_cikar_red_take_check_covers_prefilled_take(tmp_path, monkeypatch):
+def test_kurgu_cikar_red_take_check_covers_prefilled_take(tmp_path, monkeypatch, capsys):
     film = tmp_path / "red-film"
     (film / "05_kurgu").mkdir(parents=True)
     (film / "04_cekim" / "takes").mkdir(parents=True)
@@ -149,10 +149,15 @@ def test_kurgu_cikar_red_take_check_covers_prefilled_take(tmp_path, monkeypatch)
         "fps": 24, "cozunurluk": [160, 90],
         "klipler": [{"shot": "sc01_sh01", "take": "04_cekim/takes/sc01_sh01__taslak__s42.mp4", "giris": 0, "cikis": 24}],
     })
+    (film / "03_previz").mkdir()
+    _ortak.json_yaz(film / "03_previz" / "shotlist.json", {"fps": 24, "shots": [{"id": "sc01_sh01"}]})
     monkeypatch.setattr(sys, "argv", ["kurgu_cikar.py", str(film), "--render-yok"])
-    with pytest.raises(SystemExit) as exc:
+    try:
         kc.main()
-    assert exc.value.code == 3
+    except SystemExit as exc:
+        assert exc.code in (0, None)
+    err = capsys.readouterr().err
+    assert "RED TAKE KAPISI" in err and "engel degil" in err
 
 
 @ffmpeg_gerekli

@@ -1,0 +1,6 @@
+{
+  "surum": 1,
+  "id": "manga",
+  "ad_tr": "Manga / çizgi roman",
+  "kurallar": {"isik_basamaklari": 3, "kontur": true, "kamera_egilimi": "egik aci"}
+}

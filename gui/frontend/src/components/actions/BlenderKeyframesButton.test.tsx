@@ -16,9 +16,15 @@ vi.mock('../../api', async (orijinal) => ({
 const BUTON = 'Yeni 3B İlk + Son Kare Üret';
 const SEBEP = 'Bu plana bağlı .glb 3B model yok. Önce Kadro ve mekânlar adımında bir nesneye ya da mekâna .glb ekleyip plana bağlayın.';
 
+const BASLAT = '3B kareleri başlat';
+const TAHMIN = 'Blender EEVEE ile 2 kare ve FLUX boyama · GPU işi · süre ölçülmedi';
+
 function kur(glbVar?: boolean | null) {
-  const f = vi.fn(async (_u: string | URL, _i?: RequestInit) => (
-    { ok: true, status: 200, statusText: '', text: async () => JSON.stringify({ job_id: 'j1' }) } as Response));
+  const f = vi.fn(async (_u: string | URL, i?: RequestInit) => {
+    const govde = JSON.parse(String(i?.body ?? '{}'));
+    const yanit = govde.dry_run ? { dry_run: true, confirm_token: 'kt', tahmin: TAHMIN } : { job_id: 'j1' };
+    return { ok: true, status: 200, statusText: '', text: async () => JSON.stringify(yanit) } as Response;
+  });
   vi.stubGlobal('fetch', f);
   const notify = vi.fn();
   const reload = vi.fn();
@@ -40,14 +46,19 @@ describe('BlenderKeyframesButton ön koşul', () => {
     expect(f).not.toHaveBeenCalled();
   });
 
-  it.each([[true], [undefined], [null]])('glbVar %s: düğme etkin, ipucu yok, POST {seed} gider', async (glbVar) => {
+  it.each([[true], [undefined], [null]])('glbVar %s: ilk tık yalnız ön kontrol, ikinci tık belirteçle başlatır', async (glbVar) => {
     const { f } = kur(glbVar);
     expect(screen.queryByText(SEBEP)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: BUTON }));
     await waitFor(() => expect(f).toHaveBeenCalledTimes(1));
     expect(String(f.mock.calls[0][0])).toBe('/api/projects/amat/shots/sc01_sh01/blender-keyframes');
     expect(f.mock.calls[0][1]?.method).toBe('POST');
-    expect(Object.keys(JSON.parse(String(f.mock.calls[0][1]?.body)))).toEqual(['seed']);
+    const onKontrol = JSON.parse(String(f.mock.calls[0][1]?.body));
+    expect(Object.keys(onKontrol)).toEqual(['seed', 'dry_run']);
+    expect(await screen.findByText(TAHMIN)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: BASLAT }));
+    await waitFor(() => expect(f).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(f.mock.calls[1][1]?.body))).toEqual({ seed: onKontrol.seed, confirm_token: 'kt' });
   });
 });
 
@@ -55,6 +66,7 @@ describe('BlenderKeyframesButton iş sonucu', () => {
   const calistir = async () => {
     const t = kur(true);
     await userEvent.click(screen.getByRole('button', { name: BUTON }));
+    await userEvent.click(await screen.findByRole('button', { name: BASLAT }));
     return t;
   };
 

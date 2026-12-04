@@ -14,6 +14,7 @@ Geriye donuk uyumluluk:
 CLI:
   sinema.py dna goster <film> [--json]
   sinema.py dna kilitle <film> --not "<yonetmen notu>" [--json]
+  sinema.py dna oner <film> [--yaz] [--json]
   sinema.py dna isik-test <film> [--shot <id>] [--json]
 """
 import argparse
@@ -371,6 +372,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--neden", required=True, help="Kilidi acma gerekcesi (yonetmenin sozleri)")
     p.add_argument("--json", action="store_true", help="JSON cikti")
 
+    p = alt.add_parser("oner", help="Brief/anlatim/sureklilikten Look DNA onerisi (yerel dil modeli)")
+    p.add_argument("film", help="Film klasoru veya slug")
+    p.add_argument("--yaz", action="store_true", help="Yalniz bos alanlari doldurup kaydet (kilitli DNA'ya dokunmaz)")
+    p.add_argument("--json", action="store_true", help="JSON cikti")
+
     p = alt.add_parser("isik-test", help="Isik profili ve (opsiyonel) plan icin gozlenebilir Ingilizce test")
     p.add_argument("film", help="Film klasoru veya slug")
     p.add_argument("--shot", default="", help="shotlist.json icindeki plan kimligi (orn. s01)")
@@ -442,6 +448,20 @@ def k_dna(args=None) -> None:
             print(json.dumps({"film": str(film), "look_dna": veri}, ensure_ascii=False, indent=2))
         else:
             print(f"Look DNA kilidi acildi: {_dna_yolu(film)}")
+        return
+
+    if a.komut == "oner":
+        import _look_oneri
+        try:
+            veri = _look_oneri.bos_alanlara_yaz(film) if a.yaz else _look_oneri.oner(film)
+        except _look_oneri.LookOneriHatasi as exc:
+            print(f"HATA: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        if getattr(a, "json", False):
+            print(json.dumps({"film": str(film), "yazildi": bool(a.yaz), "look_dna": veri,
+                              "uyarilar": dogrula(veri)}, ensure_ascii=False, indent=2))
+        else:
+            print(("Look DNA onerisi bos alanlara yazildi: " if a.yaz else "Look DNA onerisi (yazilmadi): ") + str(film))
         return
 
     if a.komut == "isik-test":

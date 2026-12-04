@@ -2,12 +2,13 @@
 import json
 from unittest.mock import AsyncMock
 
+import pytest
 from fastapi.testclient import TestClient
 
 from gui.backend import guards
 from gui.backend.app import app
 from gui.backend.routes import projects as projects_route
-from gui.backend.tests.film_root import ORDER_FILM
+from gui.backend.tests.film_root import ORDER_FILM, ROOT
 
 client = TestClient(app)
 BASE = f"/api/projects/{ORDER_FILM}"
@@ -94,3 +95,72 @@ def test_cleanup_refuses_when_job_running(monkeypatch):
     )
     r = client.post(f"{BASE}/cleanup", json={"mode": "ara_dosyalar"})
     assert r.status_code == 409
+
+
+# ---------------------------------------------------------------- E3: pilot karar beklerken temizlik yok
+PILOT = ROOT / ORDER_FILM / "pilot.json"
+
+
+@pytest.fixture
+def pilot_kaydi(monkeypatch):
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+    onceki = PILOT.read_bytes() if PILOT.exists() else None
+
+    def yaz(icerik: str) -> None:
+        PILOT.write_text(icerik, encoding="utf-8")
+
+    yield yaz
+    if onceki is None:
+        PILOT.unlink(missing_ok=True)
+    else:
+        PILOT.write_bytes(onceki)
+
+
+@pytest.mark.parametrize("durum", ["bekliyor", "calisiyor"])
+def test_pilot_bekliyorken_tum_proje_409_ve_arsiv_cagrilmaz(monkeypatch, pilot_kaydi, durum):
+    pilot_kaydi(json.dumps({"durum": durum}))
+    mock_cap = AsyncMock(return_value=(0, "{}", ""))
+    monkeypatch.setattr(projects_route.runner, "run_capture", mock_cap)
+    r = client.post(f"{BASE}/cleanup", json={"mode": "tum_proje", "confirm_slug": ORDER_FILM})
+    assert r.status_code == 409
+    assert "Pilot" in r.json()["detail"]
+    assert mock_cap.call_count == 0
+
+
+def test_pilot_bekliyorken_ara_dosyalar_409(monkeypatch, pilot_kaydi):
+    pilot_kaydi(json.dumps({"durum": "bekliyor"}))
+    mock_cap = AsyncMock(return_value=(0, "{}", ""))
+    monkeypatch.setattr(projects_route.runner, "run_capture", mock_cap)
+    r = client.post(f"{BASE}/cleanup", json={"mode": "ara_dosyalar"})
+    assert r.status_code == 409
+    assert mock_cap.call_count == 0
+
+
+def test_pilot_bosta_ise_temizlik_calisir(monkeypatch, pilot_kaydi):
+    pilot_kaydi(json.dumps({"durum": "bosta"}))
+    mock_cap = AsyncMock(return_value=(0, json.dumps({"temizlenen_bayt": 1}), ""))
+    monkeypatch.setattr(projects_route.runner, "run_capture", mock_cap)
+    r = client.post(f"{BASE}/cleanup", json={"mode": "ara_dosyalar"})
+    assert r.status_code == 200
+    assert mock_cap.call_count == 1
+
+
+def test_pilot_kaydi_bozuksa_temizlik_engellenmez(monkeypatch, pilot_kaydi):
+    pilot_kaydi("{bozuk")
+    mock_cap = AsyncMock(return_value=(0, json.dumps({"temizlenen_bayt": 1}), ""))
+    monkeypatch.setattr(projects_route.runner, "run_capture", mock_cap)
+    r = client.post(f"{BASE}/cleanup", json={"mode": "ara_dosyalar"})
+    assert r.status_code == 200
+
+
+def test_pilot_okuma_hatasi_temizligi_engellemez(monkeypatch, pilot_kaydi):
+    import _pilot_kayit
+
+    def patla(film):
+        raise RuntimeError("okunamadi")
+
+    monkeypatch.setattr(_pilot_kayit, "oku", patla)
+    mock_cap = AsyncMock(return_value=(0, json.dumps({"temizlenen_bayt": 1}), ""))
+    monkeypatch.setattr(projects_route.runner, "run_capture", mock_cap)
+    r = client.post(f"{BASE}/cleanup", json={"mode": "ara_dosyalar"})
+    assert r.status_code == 200

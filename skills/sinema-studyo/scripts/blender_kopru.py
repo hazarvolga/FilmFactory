@@ -9,6 +9,7 @@
   blender_kopru.py donanim <film> --ad <id> [--grup nesne] [--pruva -1|1] [--json]   gemi govdesini koruyup direk/seren/yelkeni yeniden kurar
   blender_kopru.py set-kur <film> --mekan <location_id> [--json]   Master 3D Set (.blend) kurar (Katman 1)
   blender_kopru.py sahne-kur <film> (--plan <shot_id> | --tumu) [--uzerine-yaz] [--json]   Plan bazli 3D sahne (.blend) kurar (Katman 2)
+  blender_kopru.py qa|atmosfer|hava|turntable <film> ...   vendor blender-skills paketi (_blender_paket_cli.py, LOOK=0 kilitli)
 
 Unity koprusunun ikizi: kareler 04_cekim/blender/<shot>/frames'e cizilir, mp4'e paketlenir, 04_cekim/takes/'e konur ve
 take-log.csv'ye `katman=blender` yazilir. Renk: Standard gorunum, look yok (LOOK=0 temiz master; renk DaVinci'de verilir).
@@ -28,10 +29,13 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _asset_state  # noqa: E402
 import _blender_floorplan  # noqa: E402
+import _blender_paket  # noqa: E402
+import _blender_paket_cli  # noqa: E402
 import _blender_kamera  # noqa: E402
 import _blender_prop_plan  # noqa: E402
 import _blender_sahne_kur  # noqa: E402
 import _isik_cevirici  # noqa: E402
+import _lisans_hunyuan  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _polyhaven  # noqa: E402
@@ -75,8 +79,10 @@ def _surum(blender):
 
 def durum(app_glob=BLENDER_APP_GLOB):
     yol, liste = blender_bul(app_glob=app_glob)
-    return {"ok": bool(yol and RENDER_SCRIPT.is_file()), "blender_path": yol, "surum": _surum(yol) if yol else None,
-            "surumler": liste, "render_script": str(RENDER_SCRIPT), "render_script_mevcut": RENDER_SCRIPT.is_file()}
+    surum = _surum(yol) if yol else None
+    return {"ok": bool(yol and RENDER_SCRIPT.is_file()), "blender_path": yol, "surum": surum,
+            "surum_uygun": _blender_paket.surum_uygun(surum), "surumler": liste, "render_script": str(RENDER_SCRIPT),
+            "render_script_mevcut": RENDER_SCRIPT.is_file()}
 
 
 def _glb_yollari(film, cont, shot):
@@ -149,6 +155,15 @@ def _mlx_bosalt():
         pass
 
 
+def _plan_motoru(film, shot_id):
+    """Planin engine alani (kucuk harf); shotlist/plan yoksa config varsayilani."""
+    sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {}) or {}
+    for sh in sl.get("shots") or []:
+        if isinstance(sh, dict) and sh.get("id") == shot_id:
+            return str(sh.get("engine") or _ortak.varsayilan_motor()).lower()
+    return str(_ortak.varsayilan_motor()).lower()
+
+
 def cekim(film, shot_id, motor="eevee", genislik=1920, yukseklik=1080, fps=24, ornek=64, kare=None, sahne="",
           onay=False, codec="h264", calistir=None, blender=None):
     """Blender headless ile plani cizer; kareleri mp4'e paketler, 04_cekim/takes/ + take-log.csv'ye (katman=blender) yazar."""
@@ -187,7 +202,11 @@ def cekim(film, shot_id, motor="eevee", genislik=1920, yukseklik=1080, fps=24, o
         _kareleri_paketle(kare_dizin, hedef, job["fps"])
     else:
         _kareleri_paketle(kare_dizin, hedef, job["fps"], codec=codec)
-    _take_log_ekle(film, shot_id, take_stem, not_=f"blender-{motor}", katman="blender")
+    # Kok neden: her render GECTI yaziliyordu. Plan motoru blender degilse bu bir blockout/previz render'idir (icerik denetimi
+    # yok, gercek cekim degil): kapi=ONIZLEME, okuyucular take saymaz.
+    onizleme = _plan_motoru(film, shot_id) != "blender"
+    _take_log_ekle(film, shot_id, take_stem, not_=f"blender-onizleme-{motor}" if onizleme else f"blender-{motor}",
+                   katman="blender", kapi="ONIZLEME" if onizleme else "GECTI")
     return {"ok": True, "shot": shot_id, "take": take_stem, "rel_path": hedef.relative_to(film).as_posix(),
             "job_path": job_yol.relative_to(film).as_posix(), "kare": job["frame_count"], "motor": motor}
 
@@ -269,7 +288,8 @@ def glb_al(film, grup, ad, dosya=None, onizleme=True):
     cont_yol = film / "continuity.json"
     cont = _ortak.json_oku(cont_yol, {}) or {}
     grup_haritasi = dict(cont.get(cont_grup) or {})
-    grup_haritasi[ad] = {**kayit, "glb": hedef_rel, "kaynak_glb": "blender"}
+    # Hunyuan3D kokenli GLB Blender'da duzenlense de lisans bolge kisiti izlenir (_lisans_hunyuan)
+    grup_haritasi[ad] = {**kayit, "glb": hedef_rel, "kaynak_glb": "blender", **_lisans_hunyuan.turetilmis_izi(kayit)}
     _ortak.json_yaz(cont_yol, {**cont, cont_grup: grup_haritasi})
     oniz, uyari = _onizleme_yenile(film, klasor, ad, hedef) if onizleme else ([], "")
     sonuc = {"ok": True, "grup": grup, "ad": ad, "glb": hedef_rel, "bytes": hedef.stat().st_size, "onizleme": oniz}
@@ -434,6 +454,9 @@ def _sureklilik_refleri(film, shot, cont):
         if norm.startswith("03_previz/keyframes/"):
             return
         p = (film_kok / norm).resolve()
+        if p.is_file() and "__sayfa__" in p.name:   # karakter sayfasi: birlesik sayfa degil onden panel (kart aynen kalir)
+            import _referans
+            p = Path(_referans.tek_gorunum(p)).resolve()
         if p.is_file() and str(p) not in gorulen:
             gorulen.add(str(p))
             bulunan.append(p)
@@ -767,9 +790,12 @@ def main(argv=None):
     g_sahne.add_argument("--tumu", action="store_true", help="shotlist.json icindeki tum planlar icin sahne kur")
     p_sahne.add_argument("--uzerine-yaz", action="store_true", help="mevcut (el yapimi olabilir) .blend dosyasini ez")
     p_sahne.add_argument("--json", action="store_true")
+    _blender_paket_cli.parser_ekle(alt)
     a = ap.parse_args(argv)
     try:
-        if a.komut == "durum":
+        if a.komut in _blender_paket_cli.KOMUTLAR:
+            res = _blender_paket_cli.yonlendir(a, _ortak.film_yolu(a.film))
+        elif a.komut == "durum":
             res = durum()
         elif a.komut == "donanim":
             res = donanim(_ortak.film_yolu(a.film), a.grup, a.ad, pruva=a.pruva)

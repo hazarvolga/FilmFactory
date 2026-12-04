@@ -84,7 +84,7 @@ def shot_job_hazirla(film, shot_id, sahne="", genislik=1920, yukseklik=1080, fps
     return job_yol, job
 
 
-def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode", katman="unity"):
+def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode", katman="unity", kapi="GECTI"):
     _ortak.take_log_yaz(film, {
         "zaman": dt.datetime.now().isoformat(timespec="seconds"),
         "shot": shot_id,
@@ -94,7 +94,7 @@ def _take_log_ekle(film, shot_id, take_stem, not_="unity-batchmode", katman="uni
         "karar": "",
         "not": not_,
         "izlendi": "",
-        "kapi": "GECTI",
+        "kapi": kapi,
     })
 
 
@@ -193,6 +193,8 @@ def glb_al(film, dosya, grup, ad):
     kayit = dict(mevcut) if isinstance(mevcut, dict) else {"description": str(mevcut or ad.replace("_", " "))}
     rel = hedef.relative_to(film).as_posix()
     kayit["glb"] = rel
+    kayit["kaynak_glb"] = "unity"
+    kayit.pop("glb_turetildigi", None)
     kayit.setdefault("kaynak", "unity")
     g_map[ad] = kayit
     cont[cont_grup] = g_map

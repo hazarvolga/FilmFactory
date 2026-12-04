@@ -161,8 +161,13 @@ def k_animatic(a):
         v += 1
     out = kl / f"animatic-v{v}.mp4"
     muz = ["-i", str(film / a.muzik)] if a.muzik else []
-    ff(["-f", "concat", "-safe", "0", "-i", str(liste), *muz, "-map", "0:v", *(["-map", "1:a", "-shortest", "-c:a", "aac"] if muz else []),
-        "-c:v", "copy", str(out)])
+    audio = []
+    if muz:
+        audio = ["-map", "1:a:0", "-c:a", "aac", "-shortest"]
+        if a.muzik_baslangic is not None:
+            delay_ms = round(max(0, a.muzik_baslangic) * 1000)
+            audio += ["-af", f"adelay={delay_ms}:all=1,apad"]
+    ff(["-f", "concat", "-safe", "0", "-i", str(liste), *muz, "-map", "0:v", *audio, "-c:v", "copy", str(out)])
     print(f"animatic: {out} ({len(parcalar)} plan)")
 
 
@@ -171,7 +176,7 @@ def main():
     alt = ap.add_subparsers(dest="komut", required=True)
     p = alt.add_parser("tahta"); p.add_argument("film"); p.add_argument("--sutun", type=int, default=3)
     p.add_argument("--sayfa", type=int, default=9)
-    p = alt.add_parser("animatic"); p.add_argument("film"); p.add_argument("--muzik"); p.add_argument("--zoom", type=float, default=1.06)
+    p = alt.add_parser("animatic"); p.add_argument("film"); p.add_argument("--muzik"); p.add_argument("--muzik-baslangic", type=float); p.add_argument("--zoom", type=float, default=1.06)
     a = ap.parse_args()
     {"tahta": k_tahta, "animatic": k_animatic}[a.komut](a)
 

@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
-from ..editors import save_mix_plan
-from ..guards import film_arg, resolve_project_path, validate_slug
-from ..readers import read_audio
+from ..editors import save_mix_bus_state, save_mix_plan
+from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
+from ..readers import compute_file_waveform, read_audio
 from ..runner import runner
 
+import _diyalog_kilidi  # skill module (dialogue lock + timing), on sys.path via models_scan  # isort: skip
+import _ortak  # skill module (ffprobe duration), on sys.path via models_scan  # isort: skip
 import _voxcpm2  # skill module (VoxCPM2 install check), on sys.path via models_scan  # isort: skip
 
 router = APIRouter(tags=["audio"])
@@ -39,6 +42,12 @@ class MixPlanUpdateRequest(BaseModel):
     mix_plan: dict[str, Any]
 
 
+class MixBusUpdateRequest(BaseModel):
+    gain_db: float | None = Field(default=None, ge=-60.0, le=12.0)
+    mute: bool | None = None
+    solo: bool | None = None
+
+
 class MasterAudioRequest(BaseModel):
     in_rel_path: str
     out_rel_path: str
@@ -47,6 +56,15 @@ class MasterAudioRequest(BaseModel):
 
 class MeasureAudioRequest(BaseModel):
     rel_path: str
+
+
+class DialogueLockRequest(BaseModel):
+    vo: list[str] = Field(min_length=1, max_length=200)
+
+
+# Kilit, ekranda yonetmenin bastigi dugmeyle yazilir; kaynak bunu kaydeder.
+DIALOGUE_LOCK_SOURCE = "studio-ekrani (yonetmen)"
+VO_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 @router.get("/projects/{slug}/audio")
@@ -94,6 +112,31 @@ async def generate_tts(slug: str, body: TTSRequest) -> dict[str, Any]:
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
 
+@router.get("/projects/{slug}/audio/dialogue")
+async def dialogue_status(slug: str) -> dict[str, Any]:
+    film = get_project_dir(slug)
+
+    def oku() -> dict[str, Any]:  # sha256 + ffprobe: olay dongusunu bloklamasin
+        return {"kilit": _diyalog_kilidi.kilit_durumu(film),
+                "zamanlama": _diyalog_kilidi.zamanlama(film, sure_fn=_ortak.ffprobe_sure)}
+    return await asyncio.to_thread(oku)
+
+
+@router.post("/projects/{slug}/audio/dialogue/lock")
+async def dialogue_lock(slug: str, body: DialogueLockRequest) -> dict[str, Any]:
+    validate_slug(slug)
+    bad = [v for v in body.vo if not VO_ID_RE.fullmatch(v)]
+    if bad:
+        raise HTTPException(status_code=400, detail=f"Gecersiz VO kimligi: {bad[0]!r}")
+    argv = ["kilitle", film_arg(slug), "--kaynak", DIALOGUE_LOCK_SOURCE]
+    for vo in body.vo:
+        argv.extend(["--vo", vo])
+    code, out, err = await runner.run_capture("ses", argv, timeout=60.0)
+    if code != 0:
+        raise HTTPException(status_code=400, detail=err.strip() or out.strip())
+    return {"ok": True, "output": out.strip()}
+
+
 @router.post("/projects/{slug}/audio/treat")
 async def treat_voice(slug: str, body: TreatRequest) -> dict[str, Any]:
     validate_slug(slug)
@@ -122,6 +165,24 @@ async def treat_voice(slug: str, body: TreatRequest) -> dict[str, Any]:
 async def put_mix_plan(slug: str, body: MixPlanUpdateRequest) -> dict[str, Any]:
     save_mix_plan(slug, body.mix_plan)
     return {"ok": True, "audio": read_audio(slug)}
+
+
+@router.patch("/projects/{slug}/audio/mix-plan/bus/{bus}")
+async def patch_mix_bus(slug: str, bus: str, body: MixBusUpdateRequest) -> dict[str, Any]:
+    """Kanal (bus) seviyesi, sessiz ve solo durumu; etkisi bir sonraki miks render'inda duyulur."""
+    validate_slug(slug)
+    save_mix_bus_state(slug, bus, body.model_dump(exclude_none=True))
+    return {"ok": True, "audio": read_audio(slug)}
+
+
+@router.get("/projects/{slug}/audio/waveform")
+async def get_audio_waveform(
+    slug: str,
+    rel_path: str = Query(...),
+    points: int = Query(default=240, ge=60, le=600),
+) -> dict[str, Any]:
+    validate_slug(slug)
+    return compute_file_waveform(slug, rel_path, points=points)
 
 
 @router.post("/projects/{slug}/audio/mix/render")

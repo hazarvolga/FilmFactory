@@ -3,11 +3,13 @@
 
   sinema.py kod Filmler/<slug> [--plan sc01_sh01] [--dry-run] [--size 1920x1080]
                                [--fps 24] [--sablon pafta|baslik|veri|jenerik] [--json]
+                               [--motor cinecode|hyperframes|remotion]
 
 shotlist.json'da "engine": "kod" olan (veya --plan ile secilen) planlari render eder.
 Ozel HTML varsa <film>/03_previz/kod/<shot_id>.html kullanilir; yoksa secilen sablondan
 internetsiz, sifir dis bagimlilikli Canvas 2D HTML sahnesi uretilir.
 Dis arac: cinecode capture.mjs (CINECODE_CAPTURE veya ~/.claude/skills/cinecode/scripts/capture.mjs).
+Ana motor cinecode'dur; HyperFrames ve Remotion secmelidir (--motor > plan kod_motoru > proje kod_motoru).
 Ciktilar 04_cekim/takes/<shot_id>__kod__s<N>.mp4 ve 04_cekim/take-log.csv'ye yazilir.
 """
 import argparse
@@ -26,12 +28,18 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _kod_asset_sunucu  # noqa: E402
+import _kod_denetim  # noqa: E402
 import _kod_dogrula  # noqa: E402
 import _kod_mimari  # noqa: E402
+import _kod_motor  # noqa: E402
+import _kod_runtime  # noqa: E402
 import _kod_sahne3d  # noqa: E402
 import cekim_kuyrugu as ck  # noqa: E402
 
-SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")  # mimari/sahne3d: three.js
+SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d", "tarif")  # mimari/sahne3d/tarif: three.js
+# `sinema.py kod <alt komut>`: Code ile Uret alt komutlari (_kod_alt); eski `kod <film>` cagrisi aynen kalir.
+ALT_KOMUTLAR = ("katalog", "tarif", "set", "denetle", "yonlendir", "sahne-uret", "sablona-don", "bake")
+DENETIM_GEREKLI_MESAJ = "Sahne denetimden geçmedi; önce sahneyi yeniden üretin."
 HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{6})\b")
 BOYUT_RE = re.compile(r"^(\d+)x(\d+)$")
 
@@ -211,7 +219,7 @@ def sablon_sec(shot, film_dir, acik=None):
     return _kod_sahne3d.sablon_otomatik(shot, film_dir)
 
 
-_GPU_SABLONLAR = frozenset({"sahne3d", "mimari"})
+_GPU_SABLONLAR = frozenset({"sahne3d", "mimari", "tarif"})
 KOD_CODECLER = ("h264", "hevc10", "prores4444")
 
 
@@ -307,6 +315,8 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
     renk = renkleri_cikar(shot, cont)
     if sablon == "mimari":
         return _kod_mimari.html_uret(shot, width, height, fps, renk, overlay=overlay)
+    if sablon == "tarif":
+        return _kod_runtime.tarif_html(shot, film_dir or Path("."), width, height, fps, overlay=overlay)
     if sablon == "sahne3d":
         return _kod_sahne3d.html_uret(
             shot, film_dir or Path("."), width, height, fps, renk, overlay=overlay, asset_sunucu=asset_sunucu,
@@ -980,12 +990,64 @@ def planlari_sec(sl, plan_arg=None):
     return [s for s in tum if str(s.get("engine") or "").strip().lower() == "kod"]
 
 
+def _motor_sablon_denetle(shots, motorlar, film, a):
+    """Secmeli motorlarin sinirlari: bindirme yalniz cinecode; HyperFrames 2B, Remotion baslik/jenerik."""
+    secmeli = sorted({m for m in motorlar.values() if m != "cinecode"})
+    if secmeli and a.overlay:
+        raise ValueError(f"Bindirme (--overlay / --yazi) yalnız cinecode motoruyla üretilir; seçilen: {', '.join(secmeli)}")
+    for s in shots:
+        motor = motorlar[s["id"]]
+        sablon = sablon_sec(s, film, a.sablon)
+        if motor == "hyperframes" and not _kod_motor.hyperframes_sablon_destekli(sablon):
+            raise ValueError(
+                f"{s['id']}: HyperFrames köprüsü yalnız 2B şablonlarda çalışır "
+                f"({', '.join(_kod_motor.HYPERFRAMES_SABLONLAR)}); {sablon} için cinecode kullanın."
+            )
+        if motor == "remotion" and not _kod_motor.remotion_sablon_destekli(sablon):
+            raise ValueError(
+                f"{s['id']}: Remotion yalnız baslik ve jenerik şablonlarını destekler; {sablon} için cinecode kullanın."
+            )
+
+
+def _secmeli_is(s, kayit, motor, film, kod_dir, mp4_yol, fps):
+    """HyperFrames/Remotion icin kayit alanlarini ve komutu doldurur; (girdi yolu, calisma klasoru) doner."""
+    sid = s["id"]
+    if motor == "hyperframes":
+        girdi = kod_dir / f"_hf_{sid}.html"
+        komut, cwd = _kod_motor.komut_uret("hyperframes", html_yol=girdi, cikti=mp4_yol, fps=fps)
+        kayit["html"] = str(girdi.relative_to(film))
+    else:
+        girdi = kod_dir / f"_remotion_{sid}.json"
+        komut, cwd = _kod_motor.komut_uret("remotion", sablon=kayit["sablon"], cikti=mp4_yol, props_yol=girdi)
+        kayit["html"] = None
+        kayit["props"] = str(girdi.relative_to(film))
+    kayit["komut"] = komut
+    kayit["calisma_klasoru"] = str(cwd)
+    return girdi
+
+
+def _secmeli_girdi_yaz(s, kayit, girdi, ozel_html, film_ad, w, h, fps, cont, film):
+    """Secmeli motorun girdisini (sarili HTML ya da props JSON) yazar ve icerigi doner."""
+    if kayit["motor"] == "remotion":
+        props = _kod_motor.remotion_props(s, film_ad, kayit["sablon"], w, h, fps, cont)
+        icerik = json.dumps(props, ensure_ascii=False, indent=1)
+    else:
+        if kayit["kaynak"] == "ozel":
+            ham = ozel_html.read_text(encoding="utf-8", errors="replace")
+        else:
+            ham = html_uret(s, film_ad, kayit["sablon"], w, h, fps, cont, film_dir=film)
+        sure = max(0.5, float(s.get("duration_s") or 4.0))
+        icerik = _kod_motor.sarmala_hyperframes(ham, w, h, fps, sure, kimlik=f"kod-{s['id']}")
+    girdi.write_text(icerik, encoding="utf-8")
+    return icerik
+
+
 def _sonuc_yaz(rapor, as_json):
     if as_json:
         print(json.dumps(rapor, ensure_ascii=False, indent=2))
         return
     print(
-        f"Film: {rapor['film']} | motor: kod | boyut: {rapor['boyut']} @ {rapor['fps']} fps "
+        f"Film: {rapor['film']} | motor: kod ({rapor['motor']}) | boyut: {rapor['boyut']} @ {rapor['fps']} fps "
         f"| sablon: {rapor['sablon']} | durum: {rapor['durum']}"
     )
     for u in rapor.get("uyarilar") or []:
@@ -1001,7 +1063,16 @@ def _sonuc_yaz(rapor, as_json):
             print("    $ " + " ".join(p["komut"]))
 
 
+def serbest_kayitli_mi(kod_dir, sid):
+    """Plan serbest katmandan mi (03_previz/kod/serbest/<plan>.json koken kaydi var mi)?"""
+    return (Path(kod_dir) / "serbest" / f"{sid}.json").is_file()
+
+
 def calistir(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] in ALT_KOMUTLAR:
+        import _kod_alt
+        return _kod_alt.calistir(argv)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("film", help="film klasoru (Filmler/<slug>)")
     ap.add_argument("--plan", help="belirli plan id'si (virgulle birden fazla verilebilir)")
@@ -1021,6 +1092,9 @@ def calistir(argv=None):
                     help="cikti kodegi (h264 | hevc10 10-bit LOOK=0 | prores4444 saydam alpha)")
     ap.add_argument("--gorsel-dogrula", action="store_true",
                     help="uretilen video uzerinde bos kare / patlama / temporal flicker QA kapisi calistir")
+    ap.add_argument("--motor", choices=_kod_motor.KOD_MOTORLARI, default=None,
+                    help="kod motoru (varsayilan: plan/proje kod_motoru, yoksa cinecode). "
+                         "hyperframes ve remotion secmelidir; remotion yalniz baslik/jenerik ve yonetmen lisans onayiyla")
     ap.add_argument("--json", dest="as_json", action="store_true", help="JSON cikti")
     a = ap.parse_args(argv)
     if a.yazi:
@@ -1055,6 +1129,15 @@ def calistir(argv=None):
     if a.yazi:
         shots = [s for s in shots if yazi_coz(s)]
 
+    try:
+        motor_genel = _kod_motor.motor_sec({}, a.motor, sl)
+        motorlar = {s["id"]: _kod_motor.motor_sec(s, a.motor, sl) for s in shots}
+        _motor_sablon_denetle(shots, motorlar, film, a)
+    except ValueError as e:
+        print(f"HATA: {e}", file=sys.stderr)
+        return 2
+    hazirlik = {m: _kod_motor.motor_hazir(m, film) for m in {motor_genel, *motorlar.values()}}
+
     cap = capture_bul()
     node = node_bul()
     varsayilan_sablon = YAZI_SABLON if a.yazi else (a.sablon or "pafta")
@@ -1066,8 +1149,11 @@ def calistir(argv=None):
         )
     if not node:
         uyarilar.append("node bulunamadi (Node 22+ gerekir).")
-    if ({"mimari", "sahne3d"} & {a.sablon, *(sablon_sec(s, film, a.sablon) for s in shots)}) and not _kod_mimari.three_yolu():
+    if ({"mimari", "sahne3d", "tarif"} & {a.sablon, *(sablon_sec(s, film, a.sablon) for s in shots)}) and not _kod_mimari.three_yolu():
         uyarilar.append(f"three.js sablonu icin three.js yok: {_kod_mimari.THREE_KOK} (depo kokunde npm install).")
+    for m in sorted({*motorlar.values()} - {"cinecode"}):
+        if not hazirlik[m][0]:
+            uyarilar.append(hazirlik[m][1])
 
     rapor = {
         "film": sl.get("film") or film.name,
@@ -1082,6 +1168,9 @@ def calistir(argv=None):
         "sablon": varsayilan_sablon,
         "capture_bulundu": bool(cap),
         "capture_yolu": str(cap) if cap else None,
+        "motor": motor_genel,
+        "motor_hazir": hazirlik[motor_genel][0],
+        "motor_neden": hazirlik[motor_genel][1],
         "uyarilar": uyarilar,
         "planlar": [],
     }
@@ -1101,14 +1190,19 @@ def calistir(argv=None):
     is_listesi = []
     for s in shots:
         sid = s["id"]
+        motor = motorlar[sid]
         sablon = sablon_sec(s, film, a.sablon)
         if a.yazi:
             sablon = YAZI_SABLON
         sure = max(0.5, float(s.get("duration_s") or 4.0))
         kare = max(1, round(sure * a.fps))
 
-        isci = a.workers if a.workers > 0 else (1 if sablon in _GPU_SABLONLAR else 2)
+        serbest = not a.overlay and (kod_dir / f"{sid}.html").is_file() and serbest_kayitli_mi(kod_dir, sid)
+        three_is = sablon in _GPU_SABLONLAR or serbest
+        isci = a.workers if a.workers > 0 else (1 if three_is else 2)
         ek_bayrak = ["--workers", str(isci)] + (["--verify"] if a.verify else [])
+        if (serbest or sablon == "tarif") and _kod_runtime.CHROME_EK_BAYRAK:
+            ek_bayrak += ["--flags", _kod_runtime.CHROME_EK_BAYRAK]
 
         if a.overlay:
             ozel_html = kod_dir / f"{sid}_overlay.html"
@@ -1132,6 +1226,8 @@ def calistir(argv=None):
                 "shot_id": sid,
                 "take": f"{sid}__overlay",
                 "overlay": True,
+                "motor": motor,
+                "motor_hazir": hazirlik[motor][0],
                 "codec": a.codec,
                 "sablon": sablon,
                 "kaynak": kaynak,
@@ -1171,6 +1267,8 @@ def calistir(argv=None):
                 "shot_id": sid,
                 "take": take_ad,
                 "overlay": False,
+                "motor": motor,
+                "motor_hazir": hazirlik[motor][0],
                 "codec": a.codec,
                 "sablon": sablon,
                 "kaynak": kaynak,
@@ -1182,6 +1280,8 @@ def calistir(argv=None):
                 "komut": komut,
                 "durum": "planlandi",
             }
+            if motor != "cinecode":
+                html_yol = _secmeli_is(s, kayit, motor, film, kod_dir, mp4_yol, a.fps)
             rapor["planlar"].append(kayit)
             is_listesi.append((s, kayit, html_yol, mp4_yol, jpg_yol, seed_no))
 
@@ -1189,9 +1289,13 @@ def calistir(argv=None):
         _sonuc_yaz(rapor, a.as_json)
         return 0
 
-    if not cap or not node:
+    eksik = []
+    if "cinecode" in motorlar.values() and (not cap or not node):
+        eksik.extend(uyarilar)
+    eksik.extend(hazirlik[m][1] for m in sorted(set(motorlar.values()) - {"cinecode"}) if not hazirlik[m][0])
+    if eksik:
         rapor["durum"] = "eksik_arac"
-        rapor["mesaj"] = " ".join(uyarilar)
+        rapor["mesaj"] = " ".join(dict.fromkeys(eksik))
         _sonuc_yaz(rapor, a.as_json)
         return 2
 
@@ -1208,18 +1312,40 @@ def calistir(argv=None):
         sunucu = _kod_asset_sunucu.YerelAssetSunucu().baslat()
     try:
         for s, kayit, html_yol, hedef_yol, jpg_yol, seed_no in is_listesi:
-            if kayit["kaynak"] == "sablon":
-                icerik = html_uret(
-                    s, rapor["film"], kayit["sablon"], width, height, a.fps, cont,
-                    overlay=a.overlay, film_dir=film, asset_sunucu=sunucu,
+            ozel_yol = kod_dir / f"{s['id']}.html"
+            if kayit["kaynak"] == "ozel" and not a.overlay and serbest_kayitli_mi(kod_dir, s["id"]) and \
+                    not _kod_denetim.denetim_gecerli_mi(film, s["id"], ozel_yol)[0]:
+                kayit["durum"] = "denetim_gerekli"
+                kayit["hata"] = DENETIM_GEREKLI_MESAJ
+                hatali = True
+                continue
+            if kayit["motor"] != "cinecode":
+                icerik = _secmeli_girdi_yaz(
+                    s, kayit, html_yol, kod_dir / f"{s['id']}.html", rapor["film"], width, height, a.fps, cont, film,
                 )
+            elif kayit["kaynak"] == "sablon":
+                try:
+                    icerik = html_uret(
+                        s, rapor["film"], kayit["sablon"], width, height, a.fps, cont,
+                        overlay=a.overlay, film_dir=film, asset_sunucu=sunucu,
+                    )
+                except (ValueError, FileNotFoundError) as e:
+                    if kayit["sablon"] != "tarif":
+                        raise
+                    kayit["durum"] = "hata"
+                    kayit["hata"] = str(e)[-500:]
+                    hatali = True
+                    continue
                 html_yol.write_text(icerik, encoding="utf-8")
             else:
                 icerik = html_yol.read_text(encoding="utf-8", errors="replace")
             ph = hashlib.sha1(icerik.encode("utf-8")).hexdigest()[:7]
 
             t0 = time.time()
-            r = subprocess.run(kayit["komut"], capture_output=True, text=True)
+            if kayit["motor"] == "cinecode":
+                r = subprocess.run(kayit["komut"], capture_output=True, text=True)
+            else:
+                r = subprocess.run(kayit["komut"], capture_output=True, text=True, cwd=kayit["calisma_klasoru"])
             gecen = time.time() - t0
             if a.overlay:
                 pngler = list(hedef_yol.glob("*.png")) if hedef_yol.is_dir() else []
@@ -1246,7 +1372,7 @@ def calistir(argv=None):
 
             if r.returncode != 0 or not hedef_yol.exists() or hedef_yol.stat().st_size == 0:
                 kayit["durum"] = "hata"
-                kayit["hata"] = (r.stderr or r.stdout or f"capture.mjs cikis {r.returncode}")[-500:].strip()
+                kayit["hata"] = (r.stderr or r.stdout or f"{kayit['motor']} cikis {r.returncode}")[-500:].strip()
                 hatali = True
                 continue
 
@@ -1287,7 +1413,8 @@ def calistir(argv=None):
                     "orta_akis": "",
                     "take": kayit["take"],
                     "karar": "",
-                    "not": f"motor=kod; sablon={kayit['sablon']}; kaynak={kayit['kaynak']}; codec={a.codec}",
+                    "not": f"motor=kod; sablon={kayit['sablon']}; kaynak={kayit['kaynak']}; codec={a.codec}"
+                           + ("" if kayit["motor"] == "cinecode" else f"; kod_motoru={kayit['motor']}"),
                 },
             )
             kayit["durum"] = "tamam"

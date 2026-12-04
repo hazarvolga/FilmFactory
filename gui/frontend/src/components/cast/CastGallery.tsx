@@ -24,6 +24,10 @@ interface Props {
   autoToken: number;
   /** Which part of the cast is on screen; the gallery stays mounted so running previews are not interrupted. */
   tab: CastGroup;
+  /** Karar Odası: kaydedilmemiş öneri kayıtları (`grup:id`), kartta "Taslaktan" rozeti. */
+  taslakIdler?: ReadonlySet<string>;
+  /** Karar Odası: kartta İngilizce tarif alanı. */
+  enDuzenle?: boolean;
 }
 
 const GROUP_LABEL: Record<CastGroup, { title: string; add: string; kind: 'karakter' | 'mekan' | 'nesne' | 'saat'; ph: string; help: string }> = {
@@ -39,7 +43,7 @@ const GROUP_LABEL: Record<CastGroup, { title: string; add: string; kind: 'karakt
 const GROUPS: CastGroup[] = ['characters', 'locations', 'objects', 'time_of_day'];
 const key = (g: string, id: string) => `${g}/${id}`;
 
-export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken, tab }: Props) {
+export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoToken, tab, taslakIdler, enDuzenle = false }: Props) {
   // Bileşen kapanınca açık iş akışları (SSE) da kapanır.
   const isAbone = useJobSubscriptions();
   const lb = useLightbox();
@@ -144,8 +148,11 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
       await syncEnglish(g, id, trOf(v));
       await onSave();
       const en = enOf(grp(g)[id]).trim();
+      const govde = { tr: trOf(v), en, aday: 2, negatif: String(dataRef.current.kacinilacaklar_en || '') };
+      // Faz E4: önce ön kontrol (çeviri + onay belirteci), sonra dönen `en` ve belirteçle üretim
+      const dry = await enqueue(() => post<{ en: string; confirm_token: string }>(`/cast/${g}/${id}/preview`, { ...govde, dry_run: true }));
       const r = await enqueue(() => post<{ en: string }>(`/cast/${g}/${id}/preview`, {
-        tr: trOf(v), en, aday: 2, negatif: String(dataRef.current.kacinilacaklar_en || ''),
+        ...govde, en: dry.en, confirm_token: dry.confirm_token,
       }));
       if (r.en && r.en !== en) setEntry(g, id, { en: r.en });
       await loadCast();
@@ -160,7 +167,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
 
   const previewAll = async () => {
     const todo = GROUPS.flatMap((g) => Object.entries(grp(g)).map(([id, v]) => ({ g, id, v })))
-      .filter(({ g, id, v }) => !refOf(v) && !(cast?.adaylar[g][id]?.length) && (trOf(v) || enOf(v)));
+      .filter(({ g, id, v }) => !refOf(v) && !(cast?.adaylar[g]?.[id]?.length) && (trOf(v) || enOf(v)));
     if (!todo.length) { notify('Önizlemesi eksik kayıt yok.'); return; }
     stop.current = false;
     setQueue({ done: 0, total: todo.length });
@@ -349,9 +356,9 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
 
   const all = GROUPS.flatMap((g) => Object.entries(grp(g)).map(([id, v]) => ({ g, id, v })));
   const locked = all.filter((x) => refOf(x.v)).length;
-  const withPrev = all.filter((x) => !refOf(x.v) && (cast?.adaylar[x.g][x.id]?.length || 0) > 0).length;
+  const withPrev = all.filter((x) => !refOf(x.v) && (cast?.adaylar[x.g]?.[x.id]?.length || 0) > 0).length;
   const missingTr = all.filter((x) => !trOf(x.v) && enOf(x.v)).length;
-  const missingPrev = all.filter((x) => !refOf(x.v) && !(cast?.adaylar[x.g][x.id]?.length)).length;
+  const missingPrev = all.filter((x) => !refOf(x.v) && !(cast?.adaylar[x.g]?.[x.id]?.length)).length;
 
   const blenderIslemi = async (group: CastGroup, id: string, islem: 'blender-ac' | 'blender-al') => {
     const k = key(group, id);
@@ -455,7 +462,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                 const hasBlenderExport = Boolean(
                   objMeta?.blender_cikis_var || charMeta?.blender_cikis_var || locMeta?.blender_cikis_var,
                 );
-                const cardCandidates = cast?.adaylar[g][id] || [];
+                const cardCandidates = cast?.adaylar[g]?.[id] || [];
                 const openLightbox = (focusCutout = false) => {
                   const items = lightboxItems(slug, refOf(v), cardCandidates, cutoutUrl);
                   const idx = focusCutout && cutoutUrl ? Math.max(0, items.length - 1) : 0;
@@ -501,6 +508,8 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
                     working={busy === k}
                     onTr={(t) => setEntry(g, id, { tr: t })}
                     onTrBlur={(t) => syncEnglish(g, id, t)}
+                    taslak={taslakIdler?.has(`${g}:${id}`)}
+                    onEn={enDuzenle ? (t) => { translated.current[k] = trOf(v); setEntry(g, id, { en: t }); } : undefined}
                     onOpen={() => setOpen({ group: g, id })}
                     onPreview={() => previewOne(g, id)}
                     onDelete={() => remove(g, id)}
@@ -525,7 +534,7 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
           kaynakNesne={open.group === 'locations' ? cast?.locations?.find((l) => l.id === open.id)?.kaynak_nesne : undefined}
           bolge={open.group === 'locations' ? cast?.locations?.find((l) => l.id === open.id)?.bolge : undefined}
           onSourceObjectChange={open.group === 'locations' ? (kn, b) => void updateLocationSourceObject(open.id, kn, b) : undefined}
-          candidates={cast?.adaylar[open.group][open.id] || []} onClose={() => setOpen(null)}
+          candidates={cast?.adaylar[open.group]?.[open.id] || []} onClose={() => setOpen(null)}
           onPreview={() => previewOne(open.group, open.id)}
           onRevise={(d, n) => revise(open.group, open.id, d, n)}
           onLock={(d) => lock(open.group, open.id, d)} onUnlock={() => unlock(open.group, open.id)}

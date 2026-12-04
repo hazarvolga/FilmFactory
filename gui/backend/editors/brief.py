@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
@@ -19,11 +21,12 @@ from ..readers import (
 from ._io import atomic_write_json, atomic_write_text
 
 import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
+import _karakter_sayfa  # skill module  # isort: skip
 
 # Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
 # Formun yukleme anindaki eski kopyasi bunlari bilmez: korunmazsa her form kaydi (ornegin "referans uret") alanlari siler
 # (Kalyon canli testi, 28.11).
-ORTAK_SUNUCU_ALANLARI = ("ref", "stres", "kaynak", "kontrol_gerekli", "glb")
+ORTAK_SUNUCU_ALANLARI = ("ref", "stres", "kaynak", "kontrol_gerekli", "glb", "kaynak_glb", "glb_turetildigi")
 NESNE_SUNUCU_ALANLARI = (
     *ORTAK_SUNUCU_ALANLARI,
     "tur",
@@ -44,11 +47,24 @@ SAAT_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
 TARIF_YEDEK_ALANLARI = ("tarif_onceki", "tarif_kaynak")
 
 
+# "- **Gosterim bolgesi (...):** (yer tutucu)" ya da bos deger: zorunlu alan denetimi (_kapi.brief_eksik_alanlar) bunu bos sayar.
+_BOLGE_SATIRI = re.compile(r"^(?P<bas>[ \t]*-[ \t]*\**[ \t]*G[öo]sterim b[öo]lgesi[^:\n]*:\**)[ \t]*(?:\([^\n]*\))?[ \t]*$",
+                           re.IGNORECASE | re.MULTILINE)
+
+
+def bolge_satirini_doldur(brief_md: str, territory: list[str]) -> str:
+    """Secilen bolge kodlarini brief'teki bos (ya da yer tutuculu) 'Gosterim bolgesi' satirina yazar; dolu satira dokunmaz."""
+    if not territory:
+        return brief_md
+    return _BOLGE_SATIRI.sub(lambda m: f"{m.group('bas')} {', '.join(territory)}", brief_md, count=1)
+
+
 def save_brief(
     slug: str,
     brief_md: str,
     territory: list[str],
     h3_lisans_kabul: bool,
+    remotion_lisans_kabul: bool | None = None,
 ) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     clean_ter = _normalize_territory(territory)
@@ -68,13 +84,16 @@ def save_brief(
         )
 
     brief_path = film_dir / "00_brief" / "brief.md"
-    atomic_write_text(brief_path, brief_md)
+    atomic_write_text(brief_path, bolge_satirini_doldur(brief_md, clean_ter))
     sl["territory"] = clean_ter
     sl["h3_lisans_kabul"] = bool(h3_lisans_kabul)
+    if remotion_lisans_kabul is not None:      # gonderilmezse (eski istemci, otomatik doldurma) yonetmenin beyani korunur
+        sl["remotion_lisans_kabul"] = bool(remotion_lisans_kabul)
     atomic_write_json(sl_path, sl)
     # Tur=Sosyal medya: en-boy, Platform satiri ve sure otomatik (kare/take varsa dokunmaz, nedeni doner; kilitler yukarida birakildi)
     sosyal = _brief_temel.sosyal_uygula(film_dir)
     return {"ok": True, "territory": clean_ter, "h3_lisans_kabul": bool(h3_lisans_kabul),
+            "remotion_lisans_kabul": sl.get("remotion_lisans_kabul") is True,
             **({"sosyal_uygulama": sosyal} if sosyal is not None else {})}
 
 
@@ -134,12 +153,39 @@ def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any], *, pre
     return sonuc
 
 
-def save_continuity(slug: str, continuity: dict[str, Any], *, preserve_refs: bool = True) -> dict[str, Any]:
+def _apply_reference_updates(film_dir: Path, continuity: dict[str, Any], updates: list[dict[str, str]]) -> None:
+    folders = {"characters": "karakter", "locations": "mekan", "objects": "nesne", "time_of_day": "isik"}
+    for update in updates:
+        group, card, path = update["group"], update["card"], update["path"]
+        entries = continuity.get(group)
+        folder = folders.get(group)
+        if not folder or not re.fullmatch(r"[a-z0-9_]{1,40}", card) or not isinstance(entries, dict) or card not in entries:
+            raise HTTPException(status_code=422, detail="Referansın ait olduğu kart bulunamadı.")
+        root = film_dir / "01_bible" / "referans" / folder
+        candidate = (film_dir / path).resolve()
+        if (candidate.parent != root or not candidate.is_file() or not candidate.name.startswith(f"{card}__")
+                or "__3d_kaynak" in candidate.name or candidate.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}
+                or path != candidate.relative_to(film_dir).as_posix()):
+            raise HTTPException(status_code=422, detail="Aday görsel bu karta ait değil.")
+        if "__sayfa__" in candidate.name:   # karakter sayfasi: kimlik eslesmeli, 10 panel klasor icinde (Faz C)
+            try:
+                _karakter_sayfa.kilit_denetle(film_dir, group, card, candidate)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"Karakter sayfası geçersiz: {exc}") from exc
+        entry = _ortak.sureklilik_sozluk(entries[card])
+        entries[card] = {**entry, "ref": path, "kaynak": "yonetmen"}
+
+
+def save_continuity(slug: str, continuity: dict[str, Any], *, preserve_refs: bool = True,
+                    reference_updates: list[dict[str, str]] | None = None) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     cont_path = film_dir / "continuity.json"
     try:
         onceki = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
     except ValueError:
         onceki = {}
-    atomic_write_json(cont_path, _sunucu_alanlarini_koru(onceki if isinstance(onceki, dict) else {}, continuity, preserve_refs=preserve_refs))
+    merged = _sunucu_alanlarini_koru(onceki if isinstance(onceki, dict) else {}, continuity, preserve_refs=preserve_refs)
+    if reference_updates:
+        _apply_reference_updates(film_dir.resolve(), merged, reference_updates)
+    atomic_write_json(cont_path, merged)
     return {"ok": True}

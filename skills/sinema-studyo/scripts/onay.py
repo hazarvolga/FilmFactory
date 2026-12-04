@@ -11,6 +11,7 @@
 
 Onay, onaylanan seyin ozetiyle (sha256) saklanir: tahta, kare veya tema sonradan degisirse onay bayatlar.
 Storyboard ve tema onayi yonetmenin kendi sozuyle (--not) verilir; ajan onun adina onay uyduramaz.
+Onay akisi kilitlemez: eksik ya da bayat onay cogunlukla uyaridir (sert kapilar: _kapi_kademe.py). Ekrandan onayda not istege bagli.
 Keyframe denetiminde uc madde de 'ok' olmali (ogrenilenler.md 4): kusurlu kare once bolgesel duzeltilir.
 Cekim, muzik uretimi, kurgu ve arsiv bu kayitlari okur (_kapi.py).
 """
@@ -23,12 +24,13 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _gramer  # noqa: E402
 import _kapi  # noqa: E402
+import _kapi_kademe  # noqa: E402
 import _miks_kaynak  # noqa: E402
 import _niyet  # noqa: E402
 import _ortak  # noqa: E402
 
 MADDELER = ("bakis", "anatomi", "fizik")
-KAPI_SECENEKLERI = ["keyframe", "niyet", "storyboard", "tema", "picture_lock"]
+KAPI_SECENEKLERI = ["keyframe", "niyet", "storyboard", "tema", "picture_lock", "karar_a"]
 
 
 def _kaydet(film, alan, anahtar, kayit):
@@ -72,12 +74,14 @@ def ver_storyboard(film, not_, kaynak="yonetmen"):
     tahta = _kapi.storyboard_dosyalari(film)
     if not tahta:
         return "storyboard tahtasi yok ('storyboard tahta' ile uret)"
-    niyet = _kapi.niyet_sorunu(film)
-    if niyet:
-        return f"once niyet onayi: {niyet}"
-    kare = _kapi.keyframe_sorunu(film)
-    if kare:
-        return f"once keyframe goz denetimi: {kare}"
+    kontrol, kayit = _kapi.keyframe_sorunu_kademeli(film)
+    if kontrol:
+        return f"once keyframe kontrolu: {kontrol}"
+    # NIYET ve goz denetimi kaydi uyari kademesidir: onay engellenmez, yonetmen isterse sonra onaylar.
+    for uyari in (_kapi.niyet_sorunu(film), kayit):
+        if uyari:
+            print(f"STORYBOARD ONAYI UYARISI: {uyari}. (uyari: engel degil; yonetmen isterse sonra onaylar)",
+                  file=sys.stderr)
     _kaydet(film, "storyboard", None, {"ozet": _kapi.dosya_ozeti(tahta), "sayfa": len(tahta),
                                        "not": not_.strip(), "kaynak": kyn, "zaman": _kapi.simdi()})
     return ""
@@ -136,7 +140,24 @@ def ver_picture_lock(film, not_, kaynak="yonetmen"):
     return ""
 
 
-TEK_KAYITLI_KAPILAR = ("storyboard", "picture_lock")
+TEK_KAYITLI_KAPILAR = ("storyboard", "picture_lock", "karar_a")
+
+
+def ver_karar_a(film, not_, kaynak="yonetmen"):
+    """Karar A (Omurga A4): hikaye + look + kimlikler tek yonetmen karari. Yalniz yonetmen sozuyle yazilir; pilotun
+    otomatik on-onayi bu karari veremez. Ayni soz Look DNA'yi kilitler (look onayi Karar A'nin parcasi)."""
+    import _adim_durumu
+    import _look_dna
+    film = Path(film)
+    if str(kaynak or "").strip().lower() != "yonetmen":
+        return "Karar A yalniz yonetmen sozuyle verilir (kaynak: yonetmen)."
+    if not (not_ or "").strip():
+        return "Karar A icin yonetmenin sozu gerekli (--not)."
+    if not _look_dna.yukle(film).get("kilitli"):
+        _look_dna.kilitle(film, not_.strip())
+    _kaydet(film, "karar_a", None, {"ozet": _adim_durumu.karar_a_ozeti(film), "not": not_.strip(),
+                                    "kaynak": "yonetmen", "zaman": _kapi.simdi()})
+    return ""
 
 
 def geri_al(film, kapi, anahtar=None):
@@ -155,12 +176,26 @@ def geri_al(film, kapi, anahtar=None):
     return ""
 
 
-def kapi_satirlari(film):
-    """(ad, sorun) ciftleri: keyframe goz denetimi, storyboard ve score_plan'daki her tema."""
+def kapi_kayitlari(film):
+    """(ad, sorun, kademe) uclulari: niyet, keyframe kontrol (sert), keyframe goz kaydi, storyboard ve score_plan'daki
+    her tema. Kademe tek kaynaktan (_kapi_kademe.kademe) gelir; sorun metni kademeden bagimsiz tam metindir."""
+    kontrol, kayit = _kapi.keyframe_sorunu_kademeli(film)
     niyet = [("niyet", _kapi.niyet_sorunu(film))] if _kapi.zorunlu_mu(film, en_az=_kapi.NIYET_SURUM) else []
-    satirlar = niyet + [("keyframe", _kapi.keyframe_sorunu(film)), ("storyboard", _kapi.storyboard_sorunu(film))]
+    satirlar = niyet + [("keyframe kontrol", kontrol), ("keyframe", kayit),
+                        ("storyboard", _kapi.storyboard_sorunu(film))]
     sp = _ortak.json_oku(Path(film) / "06_ses" / "score_plan.json", {"temalar": {}})
-    return satirlar + [(f"tema {ad}", _kapi.tema_sorunu(film, ad)) for ad in sp.get("temalar", {})]
+    satirlar += [(f"tema {ad}", _kapi.tema_sorunu(film, ad)) for ad in sp.get("temalar", {})]
+    return [(ad, sorun, _kapi_kademe.kademe(ad)) for ad, sorun in satirlar]
+
+
+def kapi_satirlari(film):
+    """(ad, sorun) ciftleri; kademe icin kapi_kayitlari."""
+    return [(ad, sorun) for ad, sorun, _ in kapi_kayitlari(film)]
+
+
+def kapi_uyarilari(film):
+    """(ad, uyari) ciftleri: sorunu olan uyari kademeli kapilar (engel degil; yonetmen isterse sonra onaylar)."""
+    return [(ad, sorun) for ad, sorun, kademe in kapi_kayitlari(film) if sorun and kademe == "uyari"]
 
 
 def durum_ozeti(film):
@@ -168,7 +203,8 @@ def durum_ozeti(film):
     veri = _kapi.onay_oku(film)
     zorunlu = _kapi.zorunlu_mu(film)
     return {"hat_surumu": veri["hat_surumu"], "zorunlu": zorunlu, "brief": _kapi.brief_sorunu(film),
-            "kapilar": [{"ad": ad, "sorun": sorun} for ad, sorun in kapi_satirlari(film)],
+            "kapilar": [{"ad": ad, "sorun": sorun, "kademe": kademe} for ad, sorun, kademe in kapi_kayitlari(film)],
+            "uyarilar": [{"ad": ad, "sorun": u} for ad, u in kapi_uyarilari(film)],
             "keyframe": _kapi.keyframe_durumlari(film), "niyet": _kapi.niyet_durumlari(film),
             "niyet_istege_bagli": _kapi.niyet_istege_bagli_durumlari(film),
             "kaynaklar": _kapi.onay_kaynaklari_ozeti(film),
@@ -178,7 +214,8 @@ def durum_ozeti(film):
 
 def k_geri_al(a):
     film = _ortak.film_yolu(a.film)
-    anahtar = {"keyframe": a.shot, "niyet": a.shot, "tema": a.tema, "storyboard": None, "picture_lock": None}[a.kapi]
+    anahtar = {"keyframe": a.shot, "niyet": a.shot, "tema": a.tema, "storyboard": None, "picture_lock": None,
+               "karar_a": None}[a.kapi]
     sorun = geri_al(film, a.kapi, anahtar)
     if sorun:
         _ortak.hata(sorun, 2)
@@ -201,11 +238,23 @@ def k_ver(a):
         sorun, hedef = ver_storyboard(film, a.not_, kaynak=kaynak), "storyboard"
     elif a.kapi == "picture_lock":
         sorun, hedef = ver_picture_lock(film, a.not_, kaynak=kaynak), "picture_lock"
+    elif a.kapi == "karar_a":
+        sorun, hedef = ver_karar_a(film, a.not_, kaynak=kaynak), "karar_a"
     else:
         sorun, hedef = ver_tema(film, a.tema, a.not_, kaynak=kaynak), f"tema {a.tema}"
     if sorun:
         _ortak.hata(sorun, 2)
     print(f"ONAY KAYDEDILDI: {hedef} -> {_kapi.onay_yolu(film)}")
+
+
+def k_kip(a):
+    """Karar kipi: otomatik (kararlar uyari olur) | yonetmen (kararlar durak). Kullanicinin kendi secimidir."""
+    film = _ortak.film_yolu(a.film)
+    yol = _kapi.onay_yolu(film)
+    with _ortak.dosya_kilidi(yol):
+        veri = _kapi.onay_oku(film)
+        _ortak.json_yaz(yol, {**veri, "kip": a.kip})
+    print(f"KIP: {a.kip} -> {yol}")
 
 
 def k_liste(a):
@@ -216,8 +265,13 @@ def k_liste(a):
     veri = _kapi.onay_oku(film)
     hat = veri["hat_surumu"] or "yok (2.4.0 oncesi film: kapilar yalniz uyarir)"
     print(f"Hat surumu: {hat}")
-    for ad, sorun in kapi_satirlari(film):
-        print(f"  {'OK   ' if not sorun else 'EKSIK'} {ad}{': ' + sorun if sorun else ''}")
+    for ad, sorun, kademe in kapi_kayitlari(film):
+        if not sorun:
+            print(f"  OK    {ad}")
+        elif kademe == "sert":
+            print(f"  EKSIK {ad}: {sorun}")
+        else:
+            print(f"  UYARI (engel degil) {ad}: {sorun}")
     for x in veri["atlamalar"]:
         print(f"  ATLANDI {x['kapi']} ({x.get('komut', '')}, {x['zaman']}): {x['gerekce']}")
     _gramer.yazdir(_gramer.film_uyarilari(film, stres=_kapi.zorunlu_mu(film)))
@@ -244,8 +298,11 @@ def main():
     p.add_argument("--kapi", required=True, choices=KAPI_SECENEKLERI)
     p.add_argument("--shot")
     p.add_argument("--tema", default="A")
+    p = alt.add_parser("kip", help="karar kipi: otomatik | yonetmen")
+    p.add_argument("film")
+    p.add_argument("--kip", required=True, choices=["otomatik", "yonetmen"])
     a = ap.parse_args()
-    {"ver": k_ver, "liste": k_liste, "geri-al": k_geri_al}[a.komut](a)
+    {"ver": k_ver, "liste": k_liste, "geri-al": k_geri_al, "kip": k_kip}[a.komut](a)
 
 
 if __name__ == "__main__":

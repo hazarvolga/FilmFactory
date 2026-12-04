@@ -31,7 +31,7 @@ hikaye.py durum <film> --json
 ```
 
 ## Kurallar
-1. **Onay yönetmenindir.** `onayla` `--not` ister; ajan "onaylı" ya da kendi notunu uydurmaz. `--yaz` ile plan ve ses
+1. **Onay yönetmenindir, akışı kilitlemez.** Hikaye onayı sert kapı değildir; ekrandan verilen onayda not isteğe bağlıdır, komut satırındaki `onayla` `--not` ister. Ajan "onaylı" ya da kendi notunu uydurmaz. `--yaz` ile plan ve ses
    taslağı yalnız onaylı senaryodan yazılır; önizleme (kuru çalıştırma) her zaman serbest.
    *İstisna:* Yalnızca kullanıcının başlattığı `sinema.py oto` pilotu `hikaye onayla ... --kaynak otomatik` ile otomatik
    ön-onay yazabilir (`hikaye.json → onay.kaynak: "otomatik"`; eski kayıtlar `"yonetmen"` okunur, yönetmen sonradan kendi
@@ -54,3 +54,25 @@ Sahnenin kimlikleri `gorsel` komutlarının referanslarıdır: `gorsel karakter|
 yer fotoğrafı ekler (`gorsel revize --foto` fotoğrafın şeklini referans alır), `gorsel onayla` referansı kilitler,
 `gorsel nesne-plan` nesnenin hangi planlarda göründüğünü yazar. Filme özel "hiç görünmemesi gerekenler" listesi
 `continuity.json` içinde `kacinilacaklar` (Türkçe) ve `kacinilacaklar_en` (modelin gördüğü) alanlarındadır.
+
+## Uzun metraj: sekans paketi, uzak süreklilik, tamamlanma
+
+Sekanslar yeni bir veri değildir: senaryo sahnelerinin `perde` alanından türer (Studio Sekanslar sekmesiyle aynı
+gruplama). Kimlik kalıcıdır: `IIA` perdesi `SEQ-IIA`, perdesiz sahneler `SEQ-PERDESIZ`.
+
+```bash
+python3 $S/sinema.py hikaye sekanslar $F            # sekans listesi
+python3 $S/sinema.py hikaye shard $F SEQ-IIA --json # tek sekansın bağlam paketi
+python3 $S/sinema.py hikaye durumlar $F             # uzak süreklilik çelişkileri
+python3 $S/sinema.py hikaye tamam $F                # film tamamlanma denetimi
+```
+
+- **Shard:** sekansın sahneleri ve planları, yalnız geçen `continuity.json` kimlikleri, o sahnelerde geçerli
+  kalıcı durumlar ve önceki sekansın son sahnesi/planı. Uzun filmde ajan tüm senaryo yerine bunu okur
+  (MCP `hikaye_sekans_paketi`).
+- **Kalıcı durumlar:** `continuity.json` içinde `durumlar` listesi:
+  `{"id": "D1", "kimlik": "characters.C1", "alan": "yara", "durum": "sol kaşta kesik", "bas": 3, "bit": null}`.
+  Aynı kimlik ve aynı alanda geçerlilik aralıkları çakışan iki durum çelişkidir. Durumları yönetmen yazar; denetim
+  yalnız okur.
+- **Tamamlanma:** her sahnenin seçili take'i, kurguda tekrar eden plan, zaman çizelgesi boşluğu ve toplam süre
+  (brief hedefinin %10'u içinde). Kurgu kapısında "Film Tamamlanma Denetimi" maddesi olarak uyarı verir.

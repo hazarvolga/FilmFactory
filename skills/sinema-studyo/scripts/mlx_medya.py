@@ -73,6 +73,16 @@ def model_sec(yetenek, zorla=None, dry=False):
     return aday[0]["id"]
 
 
+def flux_model_sec():
+    """Tercih edilen kurulu FLUX modelini, yoksa hazir bir FLUX modelini sec."""
+    tercih = (_ortak.ayarlar().get("modeller") or {}).get("image")
+    adaylar = [m for m in modeller() if "flux" in m.get("id", "").lower()
+               and "image" in (m.get("capabilities") or [])]
+    if not adaylar:
+        hata("MLX-Serve'de FLUX gorsel modeli bulunamadi.")
+    return min(adaylar, key=lambda m: (m["id"] != tercih, m.get("state") != "ready"))["id"]
+
+
 def istek(yol, govde, dry, timeout=1800):
     if dry:
         kisa = {k: (v[:40] + "...<base64>") if k in ("image", "src_audio", "ref_audio") and isinstance(v, str) else v

@@ -4,17 +4,23 @@
                     Duzenleme modeli 3 gorunumlu panoyu "birkac kisi" / "buyuk nesne" olarak okuyordu: gercek
                     denemede 8/8 karede ayni kisi ikilendi. Pano galeride aynen kalir; kirpilmis kopya
                     `<ad>__tek.png` olarak yanina yazilir ve kaynaktan eskiyse yeniden uretilir.
-  kisi_say(yol)     yerel goru modeliyle (MLX-Serve, 'vision' yetenekli) karedeki kisi sayisi.
-                    Etiketli 11 karede 11/11 dogru, kare basina ~0,3-1 sn [olculdu 2026-11-27].
+  __sayfa__         karakter sayfasi (Faz C): kirpma yok; sayfa klasorundeki `on.png` / `yuz_on.png` kopyasi
+                    `<klasor>/<sayfa>__tek.png` / `__yuz.png` doner (birlesik sayfa hicbir yolda edit'e gitmez).
+  kisi_tespit(yol)  yerel goru modeliyle (MLX-Serve, 'vision' yetenekli) karedeki kisiler: {kesin, belirsiz, kisiler}.
+                    Tek tamsayi semasi bos sahnede 1 uyduruyordu (Faz D); yapilandirilmis liste + dislama istemi.
+  kisi_say(yol)     geriye uyumlu: kesin kisi sayisi (tamsayi).
 """
 import base64
 import json
 import re
+import shutil
 from pathlib import Path
 
 import _yorumcu
 
-PANO_ISARETLERI = ("__kart__", "__gorunum__")
+PANO_ISARETLERI = ("__kart__", "__gorunum__", "__sayfa__")
+SAYFA_ISARETI = "__sayfa__"
+SAYFA_PANEL = {"__tek": "on.png", "__yuz": "yuz_on.png"}
 PANO_EN_BOY = 1.4        # bundan dar gorsel tek gorunumludur (foto, elle yuklenen referans)
 ZEMIN_FARKI = 30         # zeminden bu kadar farkli piksel figurdur (0-255)
 SUTUN_DOLULUK = 0.02     # bir sutunun figur sayilmasi icin dolu oran
@@ -63,11 +69,41 @@ def _ilk_figur(img):
     return x0, x1
 
 
+def pano_mi(ad):
+    """Cok gorunumlu referans mi (karakter karti, nesne gorunumu, karakter sayfasi)."""
+    return any(i in Path(str(ad)).name for i in PANO_ISARETLERI)
+
+
+def _sayfa_paneli(yol, sonek):
+    """`__sayfa__` referansinda klasordeki paneli `<klasor>/<sayfa><sonek>.png` olarak kopyalar (kaynaktan eskiyse yeniler).
+    Panel yoksa ya da klasor disina cikiyorsa yerlesimdeki `on` hucresini kirpar ve uyari basar."""
+    yol = Path(yol)
+    klasor = yol.with_suffix("") if yol.suffix.lower() == ".png" else yol
+    hedef = klasor / f"{klasor.name}{sonek}.png"
+    kaynak = klasor / SAYFA_PANEL[sonek]
+    gercek = klasor.resolve()
+    if kaynak.is_file() and kaynak.resolve().is_relative_to(gercek):
+        if not (hedef.exists() and hedef.stat().st_mtime >= kaynak.stat().st_mtime):
+            shutil.copyfile(kaynak, hedef)
+        return hedef
+    print(f"UYARI: {klasor.name} sayfa klasoru bozuk ({SAYFA_PANEL[sonek]} yok); birlesik sayfadan on hucresi kirpiliyor.")
+    import _karakter_sayfa
+    import gorsel
+    x, y, w, h = _karakter_sayfa.yerlesim()["hucreler"]["on"]
+    # klasor varsa icine (kadro aday listesine dusmez); yoksa yanina (aday listesi `__sayfa__..__tek` dosyasini dislar)
+    kirp = (klasor if klasor.is_dir() else yol.parent) / f"{klasor.name}__tek.png"
+    if not (kirp.exists() and kirp.stat().st_mtime >= yol.stat().st_mtime):
+        gorsel.yaz(gorsel.oku(yol)[y:y + h, x:x + w], kirp)
+    return kirp
+
+
 def tek_gorunum(yol):
     """Pano ise ilk gorunusun kirpilmis kopyasinin yolunu, degilse girdiyi aynen doner."""
     yol = Path(yol)
-    if not any(i in yol.name for i in PANO_ISARETLERI) or yol.stem.endswith("__tek"):
+    if not pano_mi(yol.name) or yol.stem.endswith("__tek"):
         return yol
+    if SAYFA_ISARETI in yol.name:
+        return yol if yol.stem.endswith("__yuz") else _sayfa_paneli(yol, "__tek")
     if re.search(r"__f\d+$", yol.stem):   # fotografli turetme: tek nesneli gorsel, pano degil (kirpilirsa nesne kesilir)
         return yol
     import gorsel
@@ -85,7 +121,11 @@ def tek_gorunum(yol):
 
 def yuz_kirp(yol):
     """Yakin plan (CU/ECU/MCU) icin karakter referansinin ust/yuz kirpmasini (`<ad>__yuz.png`) uretir.
-    Okunamayan veya cok kucuk gorsellerde guvenle `tek_gorunum` ciktisina doner."""
+    Okunamayan veya cok kucuk gorsellerde guvenle `tek_gorunum` ciktisina doner. Karakter sayfasinda `yuz_on` paneli."""
+    if SAYFA_ISARETI in Path(yol).name and not Path(yol).stem.endswith(("__tek", "__yuz")):
+        hedef = _sayfa_paneli(yol, "__yuz")
+        if Path(hedef).stem.endswith("__yuz"):
+            return hedef
     tek = Path(tek_gorunum(yol))
     if tek.stem.endswith("__yuz"):
         return tek
@@ -126,10 +166,20 @@ def yuz_kirp(yol):
     return hedef
 
 
-SAYIM_SEMA = {"type": "object", "additionalProperties": False, "required": ["kisi"],
-              "properties": {"kisi": {"type": "integer"}}}
-SAYIM_ISTEM = ("Count the distinct human beings visible in this image (count every person, including duplicates "
-               "who look identical). Reply as JSON.")
+KISI_BOYUTLARI = ("buyuk", "orta", "kucuk", "cok_kucuk")
+# Her kisi ogesi ~20-25 token; 200 token 8+ kisilik karede JSON'u yarida kesiyordu (review M1). 800 ~30 kisiye yeter.
+KISI_MAX_TOKENS = 800
+KISI_SEMA = {"type": "object", "additionalProperties": False, "required": ["kisiler"], "properties": {"kisiler": {
+    "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["konum", "boyut", "net"],
+                               "properties": {"konum": {"type": "string"},
+                                              "boyut": {"type": "string", "enum": list(KISI_BOYUTLARI)},
+                                              "net": {"type": "boolean"}}}}}}
+KISI_ISTEM = ("List every real, living human being visible in this film frame. Each distinct person is one item, also "
+              "duplicates who look identical. Do NOT list statues, paintings, posters, mannequins, reflections, shadows, "
+              "columns, posts, pillars or buildings that only resemble a silhouette, or vague distant blobs. If there is "
+              "no human being at all, return an empty list. For each person give konum (short position, e.g. 'left "
+              "foreground'), boyut (buyuk, orta, kucuk or cok_kucuk = a tiny figure in the far distance) and net "
+              "(true only if you are sure it is a real person, false if unsure). Reply as JSON.")
 ESIK_UYUM = 0.6          # yapi kartindaki maddelerin en az bu orani karede gorunmeli
 
 
@@ -154,9 +204,9 @@ def _gorsel_mime_alt(yol, ham):
     return "png"
 
 
-def goru_json(yol, istem, sema, ad, gonder=None, max_tokens=60):
-    """Yerel goru modeline (MLX-Serve 'vision') bir gorsel + istem gonderir, semaya uyan JSON dondurur.
-    Model yoksa / yanit bozuksa OSError, ValueError ya da KeyError yukselir."""
+def goru_ham(yol, istem, sema, ad, gonder=None, max_tokens=60):
+    """Yerel goru modeline (MLX-Serve 'vision') bir gorsel + istem gonderir, yanitin ham metnini dondurur.
+    Model yoksa OSError, yanit kabugu bozuksa KeyError/IndexError/TypeError yukselir."""
     ham = Path(yol).read_bytes()
     veri = base64.b64encode(ham).decode()
     mime = _gorsel_mime_alt(yol, ham)
@@ -168,12 +218,66 @@ def goru_json(yol, istem, sema, ad, gonder=None, max_tokens=60):
         "response_format": {"type": "json_schema", "json_schema": {"name": ad, "strict": True, "schema": sema}},
     }
     gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
-    return json.loads(gonder(govde)["choices"][0]["message"]["content"])
+    return gonder(govde)["choices"][0]["message"]["content"]
+
+
+def goru_json(yol, istem, sema, ad, gonder=None, max_tokens=60):
+    """Yerel goru modeline (MLX-Serve 'vision') bir gorsel + istem gonderir, semaya uyan JSON dondurur.
+    Model yoksa / yanit bozuksa OSError, ValueError ya da KeyError yukselir."""
+    return json.loads(goru_ham(yol, istem, sema, ad, gonder=gonder, max_tokens=max_tokens))
+
+
+def _kisi_ogesi(ham):
+    """Tek kisi ogesini dogrular; semaya uymayan oge ValueError."""
+    if not isinstance(ham, dict) or ham.get("boyut") not in KISI_BOYUTLARI or not isinstance(ham.get("net"), bool):
+        raise ValueError(f"kisi ogesi bozuk: {ham!r}")
+    return {"konum": str(ham.get("konum") or "")[:80], "boyut": ham["boyut"], "net": ham["net"]}
+
+
+def _kesik_kisiler(metin):
+    """Yarida kesilmis yanittan tamamlanmis kisi ogelerini kurtarir; semaya uymayan ya da yarim oge atlanir."""
+    i = str(metin or "").find("[")
+    if i < 0:
+        return []
+    cozucu, j, ogeler = json.JSONDecoder(), i + 1, []
+    while True:
+        while j < len(metin) and metin[j] in " \t\r\n,":
+            j += 1
+        if j >= len(metin) or metin[j] != "{":
+            return ogeler
+        try:
+            oge, j = cozucu.raw_decode(metin, j)
+            ogeler.append(_kisi_ogesi(oge))
+        except ValueError:
+            return ogeler
+
+
+def _kisi_ozeti(kisiler, kesik=False):
+    kesin = sum(1 for k in kisiler if k["net"] and k["boyut"] != "cok_kucuk")
+    if not kesik:
+        return {"kesin": kesin, "belirsiz": len(kisiler) - kesin, "kisiler": kisiler}
+    return {"kesin": kesin, "belirsiz": len(kisiler) - kesin + 1, "kisiler": kisiler, "kesik": True}
+
+
+def kisi_tespit(yol, gonder=None):
+    """Karedeki kisiler (yerel goru modeli): {kesin, belirsiz, kisiler}. kesin = net ve cok_kucuk olmayan figurler,
+    belirsiz = geri kalani (emin olunmayan ya da cok uzak figur). Yanit yarida kesilir ya da JSON cozulemezse (kalabalik kare)
+    tamamlanmis ogeler sayilir, sayilamayan kalan +1 belirsiz eklenir ve `kesik: True` doner (model yanit verdi, sayim eksik).
+    Model yoksa OSError; semaya uymayan tam yanit ValueError."""
+    metin = goru_ham(yol, KISI_ISTEM, KISI_SEMA, "kisi_tespit", gonder=gonder, max_tokens=KISI_MAX_TOKENS)
+    try:
+        ham = json.loads(metin)
+    except (ValueError, TypeError):
+        return _kisi_ozeti(_kesik_kisiler(metin if isinstance(metin, str) else ""), kesik=True)
+    liste = ham.get("kisiler") if isinstance(ham, dict) else None
+    if not isinstance(liste, list):
+        raise ValueError(f"kisi listesi bozuk: {liste!r}")
+    return _kisi_ozeti([_kisi_ogesi(k) for k in liste])
 
 
 def kisi_say(yol, gonder=None):
-    """Karedeki kisi sayisi (yerel goru modeli). Model yoksa / yanit bozuksa ValueError ya da OSError yukselir."""
-    return int(goru_json(yol, SAYIM_ISTEM, SAYIM_SEMA, "sayim", gonder=gonder)["kisi"])
+    """Karedeki kesin kisi sayisi (geriye uyumlu tamsayi). Model yoksa / yanit bozuksa ValueError ya da OSError."""
+    return kisi_tespit(yol, gonder=gonder)["kesin"]
 
 
 DENETIM_SEMA = {"type": "object", "additionalProperties": False, "required": ["maddeler"], "properties": {"maddeler": {

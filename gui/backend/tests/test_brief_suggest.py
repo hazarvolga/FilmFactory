@@ -150,3 +150,27 @@ def test_route_unloads_model_returns_contract_and_maps_errors(monkeypatch):
     monkeypatch.setattr(projects, "suggest_from_script", kapali)
     r = client.post(f"/api/projects/{NEW_FILM}/brief/draft-from-script")
     assert r.status_code == 503 and "MLX-Serve" in r.json()["detail"]
+
+
+def test_preview_route_does_not_write_brief_or_source_marker(monkeypatch):
+    _senaryo(film=STORY_FILM)
+    brief = STORY_FILM / "00_brief" / "brief.md"
+    marker = STORY_FILM / brief_draft.ONERI_KAYNAK_DOSYASI
+    before = brief.read_bytes()
+    real_suggest = brief_draft.suggest_from_script
+    monkeypatch.setattr(projects, "unload_model", lambda: None)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+    monkeypatch.setattr(projects, "suggest_from_script",
+                        lambda film, *, kaynak_yaz: real_suggest(film, gonder=_sahte(YANIT), kaynak_yaz=kaynak_yaz))
+
+    url = f"/api/projects/{NEW_FILM}/brief/suggest"
+    marker.unlink(missing_ok=True)
+    response = client.post(url)
+    assert response.status_code == 200
+    assert response.json()["fields"]["kurgu"] == "murch"
+    assert response.json()["dayanaklar"]["ton"] == YANIT["ton_dayanak"]
+    assert not marker.exists()
+    marker.write_text('{"hash":"older"}', encoding="utf-8")
+    assert client.post(url).status_code == 200
+    assert marker.read_text(encoding="utf-8") == '{"hash":"older"}'
+    assert brief.read_bytes() == before

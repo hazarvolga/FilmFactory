@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import _kapi
 import _senaryo
 from fastapi import HTTPException
 
@@ -17,6 +18,10 @@ from ..guards import get_project_dir, resolve_project_path
 from ..kod_sablon import nesne_ayarlari_dogrula, sablon_bilgisi
 from ..readers import _normalize_territory
 from ._io import atomic_write_json
+from .kuyruk import KUYRUK_ALANLARI, kuyruk_alanlarini_uygula, kuyruk_bilgisi
+
+# Otomatik denetimin plana yazdigi izler (skill `_kapi` ile tek liste): yeni kare secilince birlikte silinir.
+KARE_DENETIM_IZLERI: tuple[str, ...] = tuple(_kapi.KARE_DENETIM_IZLERI)
 
 # ---------------------------------------------------------------- plan sirasi (surukle-birak)
 ORDER_BACKUP_GLOB = "shotlist.json.bak-*"
@@ -25,6 +30,7 @@ ORDER_MARKER = ".gui_sira_degisti"
 
 VALID_ENGINES = ("h3", "kod", "blender")
 VALID_KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
+VALID_KOD_MOTORLARI = ("cinecode", "hyperframes", "remotion")   # skill _kod_motor.KOD_MOTORLARI ile ayni (test)
 SAHNE3D_SECIM = {
     "kamera": ("orbit", "dolly", "crane", "push_in", "low_angle"),
     "ortam": ("gece_sis", "studyo_karanlik", "altin_saat", "gun_isigi"),
@@ -56,7 +62,10 @@ def update_shot_gate(
     shot_id: str,
     gates: dict[str, bool] | None = None,
     keyframe_rel_path: str | None = None,
+    keep_review: bool = False,
 ) -> dict[str, Any]:
+    """Goz kapilarini ve/veya planin ilk karesini yazar. Yeni kare secimi denetim izlerini
+    (`KARE_DENETIM_IZLERI`: kontrol, denetim, kisi) kaldirir; `keep_review` (bolgesel duzeltme) ise kare yeniden denetlenene kadar korur."""
     film_dir = get_project_dir(slug)
     if gates is not None:
         gate_path = film_dir / "03_previz" / ".gui_gates.json"
@@ -84,8 +93,9 @@ def update_shot_gate(
             if s.get("id") == shot_id:
                 s["keyframe"] = keyframe_rel_path
                 s["keyframe_kaynak"] = "yonetmen"
-                s.pop("keyframe_kontrol", None)
-                s.pop("keyframe_denetim", None)
+                if not keep_review:
+                    for alan in KARE_DENETIM_IZLERI:
+                        s.pop(alan, None)
                 matched = True
                 break
         if not matched:
@@ -322,12 +332,16 @@ def update_shot_meta(
     props: list[str] | None = None,
     characters: list[str] | None = None,
     kod_sablon: str | None = None,
+    kod_motoru: str | None = None,
     mimari: dict[str, Any] | None = None,
     sahne3d: dict[str, Any] | None = None,
     yazi: dict[str, Any] | None = None,
     duration_s: float | None = None,
     kamera: dict[str, str] | None = None,
     gecis: str | None = None,
+    chain_tail_s: float | None = None,
+    chain_tail_ref: bool | None = None,
+    ref_video: str | None = None,
 ) -> dict[str, Any]:
     """Updates per-shot engine (h3|kod|blender), kod_sablon, and/or continuity links (location, props, characters) atomically in shotlist.json."""
     film_dir = get_project_dir(slug)
@@ -360,6 +374,14 @@ def update_shot_meta(
         if kod_sablon not in VALID_KOD_SABLONLAR:
             raise HTTPException(status_code=422, detail=f"Gecersiz kod sablonu: {kod_sablon!r}.")
         target["kod_sablon"] = kod_sablon
+
+    if kod_motoru is not None:     # "" alani kaldirir: plan proje ya da varsayilan (cinecode) motoruna doner
+        if kod_motoru == "":
+            target.pop("kod_motoru", None)
+        elif kod_motoru in VALID_KOD_MOTORLARI:
+            target["kod_motoru"] = kod_motoru
+        else:
+            raise HTTPException(status_code=422, detail=f"Gecersiz kod motoru: {kod_motoru!r}.")
 
     if mimari is not None:
         target["mimari"] = mimari_dogrula(mimari)
@@ -401,7 +423,12 @@ def update_shot_meta(
 
     for alan, deger in (kamera or {}).items():   # olcek / aci / kamera hareketi (Ingilizce istem alanlari)
         if alan in ("size", "angle", "move"):
-            target[alan] = " ".join(str(deger).split())
+            temiz = " ".join(str(deger).split())
+            if temiz != target.get(alan, ""):
+                # pilot taslagi yalniz bu alanda yonetmen karariyla degisti (alan duzeyi kilit; digerleri hizalanir)
+                secili = [a for a in (target.get("kamera_yonetmen") or []) if a in ("size", "angle", "move")]
+                target["kamera_yonetmen"] = secili if alan in secili else [*secili, alan]
+            target[alan] = temiz
 
     if gecis is not None:     # onceki plana gecis: "kesme" | "dissolve" | "otomatik" (alan kalkar, pilot kare eslestirir)
         if gecis not in ("kesme", "dissolve", "otomatik"):
@@ -411,12 +438,15 @@ def update_shot_meta(
         else:
             target["gecis"] = gecis
 
+    kuyruk_alanlarini_uygula(target, film_dir, chain_tail_s=chain_tail_s, chain_tail_ref=chain_tail_ref, ref_video=ref_video)
+
     atomic_write_json(sl_path, sl)
     return {
         "ok": True,
         "shot_id": shot_id,
         "engine": target.get("engine", "h3"),
         **sablon_bilgisi(target, film_dir),
+        "kod_motoru": target.get("kod_motoru", ""),
         "mimari": dict(target.get("mimari") or {}),
         "sahne3d": dict(target.get("sahne3d") or {}),
         "yazi": dict(target["yazi"]) if isinstance(target.get("yazi"), dict) else None,
@@ -428,6 +458,7 @@ def update_shot_meta(
         "angle": target.get("angle", ""),
         "move": target.get("move", ""),
         "gecis": target.get("gecis", ""),
+        **kuyruk_bilgisi(target),
     }
 
 
@@ -446,7 +477,9 @@ def set_chain_from(slug: str, shot_id: str, chain_from: str | None) -> None:
     def guncel(s: dict[str, Any]) -> dict[str, Any]:
         if s.get("id") != shot_id:
             return s
-        rest = {k: v for k, v in s.items() if k != "chain_from"}
-        return {**rest, "chain_from": chain_from} if chain_from else rest
+        if chain_from:
+            return {**{k: v for k, v in s.items() if k != "chain_from"}, "chain_from": chain_from}
+        # Zincir kalkinca hareket kuyrugu da kalkar: zincirsiz planda gecersizdir, cekimi durdururdu.
+        return {k: v for k, v in s.items() if k not in ("chain_from", *KUYRUK_ALANLARI)}
 
     atomic_write_json(sl_path, {**sl, "shots": [guncel(s) for s in sl["shots"]]})

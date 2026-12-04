@@ -121,7 +121,7 @@ describe('ShotEngineControls', () => {
           return {
             ok: true,
             status: 200,
-            text: async () => JSON.stringify({ job_id: 'job-yazi-1' }),
+            text: async () => JSON.stringify(body.dry_run ? { dry_run: true, confirm_token: 'tok-yazi' } : { job_id: 'job-yazi-1' }),
           } as Response;
         }
         return {
@@ -199,6 +199,8 @@ describe('ShotEngineControls', () => {
 
     const yaziRenderBtn = screen.getByRole('button', { name: /Yazı bindirmesi üret/i });
     await userEvent.click(yaziRenderBtn);
+    // Paket1 G1: önce denetim (dry-run), iş onay penceresindeki "Başlat" ile başlar
+    await userEvent.click(await screen.findByRole('button', { name: 'Başlat' }));
 
     await waitFor(() => {
       expect(calls).toContainEqual({
@@ -208,6 +210,7 @@ describe('ShotEngineControls', () => {
           plan: 'sc01_sh01',
           yazi: true,
           dry_run: false,
+          confirm_token: 'tok-yazi',
         },
       });
     });

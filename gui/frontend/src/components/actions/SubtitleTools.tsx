@@ -103,9 +103,9 @@ export function SubtitleTools({ slug, notify }: Props) {
         {wordSync && ' Kelime vurgulu .ass dosyası da yazılır (DaVinci Resolve ve YouTube için yan dosya).'}
       </p>
       {warnings.length > 0 && <div className="log-console" role="status">{warnings.join('\n')}</div>}
-      {state && state.dosyalar.length > 0 && (
+      {state && (state.dosyalar?.length ?? 0) > 0 && (
         <div className="queue-list" style={{ marginTop: 10 }}>
-          {state.dosyalar.map((f) => (
+          {(state.dosyalar ?? []).map((f) => (
             <div key={f.rel_path} className="queue-row" style={{ gridTemplateColumns: '1fr 80px' }}>
               <span className="mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.rel_path}</span>
               <button className="btn btn-sm" onClick={() => handleReveal(f.rel_path)}>Finder</button>

@@ -240,10 +240,15 @@ def normalle_oneri(alanlar: dict[str, Any], kaynak: str = "") -> tuple[dict[str,
     return sonuc, dayanaklar, uyarilar
 
 
-def suggest_from_script(film_dir: Path, gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> dict[str, Any]:
+def suggest_from_script(
+    film_dir: Path,
+    gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+    *,
+    kaynak_yaz: bool = True,
+) -> dict[str, Any]:
     """Hikayeden (sahneler + anlatim; senaryo yoksa sinopsis + anlatim) ton, yasak, referans, zorunlu icerik, izleyici, ses, muzik ve kurgu onerisi.
     ton, yasak, referans, zorunlu metinden alintiyla dayandirilir; dayanaksiz alan onerilmez. Hicbir sey brief'e yazilmaz;
-    yalniz 00_brief/oneri_kaynak.json (hash + zaman) kaydedilir. Donus: {fields, dayanaklar, uyarilar, kaynak}."""
+    kaynak_yaz ise 00_brief/oneri_kaynak.json (hash + zaman) kaydedilir. Donus: {fields, dayanaklar, uyarilar, kaynak}."""
     metin, tur = kaynak_metni(film_dir)
     if not metin:
         raise HTTPException(status_code=422, detail="Once bir senaryo ya da sinopsis olusturun; oneriler ondan hazirlanir.")
@@ -265,7 +270,9 @@ def suggest_from_script(film_dir: Path, gonder: Callable[[dict[str, Any]], dict[
         raise HTTPException(status_code=502, detail="Dil modelinin yaniti okunamadi; tekrar deneyin.") from exc
     if not isinstance(alanlar, dict):
         raise HTTPException(status_code=502, detail="Dil modelinin yaniti beklenen bicimde degil.")
-    kaynak = {"hash": kaynak_hash(film_dir), "zaman": datetime.now(UTC).isoformat(timespec="seconds"), "tur": tur}
-    _ortak.json_guncelle(film_dir / ONERI_KAYNAK_DOSYASI, lambda _eski: dict(kaynak), {})
+    kaynak = {"hash": hashlib.sha256(metin.encode("utf-8")).hexdigest()[:16],
+              "zaman": datetime.now(UTC).isoformat(timespec="seconds"), "tur": tur}
+    if kaynak_yaz:
+        _ortak.json_guncelle(film_dir / ONERI_KAYNAK_DOSYASI, lambda _eski: dict(kaynak), {})
     fields, dayanaklar, uyarilar = normalle_oneri(alanlar, metin)
     return {"fields": fields, "dayanaklar": dayanaklar, "uyarilar": uyarilar, "kaynak": kaynak}

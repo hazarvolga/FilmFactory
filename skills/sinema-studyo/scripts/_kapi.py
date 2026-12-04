@@ -2,9 +2,9 @@
 """sinema-studyo kapilari: SKILL.md'deki onay kapilarinin kodla uygulanan hali (2.4.0).
 
 Her `*_sorunu` fonksiyonu sorun yoksa '' (veya bos liste), varsa Turkce gerekce doner; kendisi cikis yapmaz.
-Engelleme tek yerde: `uygula`. Onay kayitlari <film>/onaylar.json dosyasinda tutulur (yazan: onay.py).
+Engelleme tek yerde: `uygula`; yalniz sert kapilar (`_kapi_kademe.SERT_KAPILAR`) durdurur, digerleri uyari basar. Onay kayitlari <film>/onaylar.json dosyasinda tutulur (yazan: onay.py).
 
-Kapilar yalniz `hat_surumu >= 2.4` olan filmlerde engeller (film_baslat.py yeni filmde yazar).
+`uygula` uzerinden giden sert kapilar yalniz `hat_surumu >= 2.4` olan filmlerde engeller (istisna: cekim_kuyrugu.kilit_keyframe_kontrol dogrudan cikis 3 verir, her yasta; `--zorla` gecer, yonetmen karari) (film_baslat.py yeni filmde yazar).
 Daha eski filmlerde ayni kontrol uyari basar ve devam eder: suren uretimler yarida kalmasin.
 """
 import datetime
@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import _kapi_kademe
 import _miks_kaynak
 import _niyet
 import _ortak
@@ -28,6 +29,7 @@ BRIEF_ZORUNLU = {          # etiket -> brief.md alan basliginda aranan kok (kucu
 REC709_ETIKET = {"color_range": "tv", "color_space": "bt709", "color_transfer": "bt709", "color_primaries": "bt709"}
 MLX_SUREC = re.compile(r"mlx[-_ ]?serve", re.I)
 MLX_RSS_GB_MAX = 4.0
+H3_BOS_RAM_GB_MIN = 24.0   # GUI telemetrisiyle ayni esik (gui/backend/guards.py H3_MIN_FREE_GB)
 
 
 # ---------------------------------------------------------------- onay kaydi
@@ -37,7 +39,8 @@ def onay_yolu(film):
 
 def onay_oku(film):
     veri = _ortak.json_oku(onay_yolu(film), {})
-    return {"hat_surumu": veri.get("hat_surumu"), "onaylar": veri.get("onaylar", {}),
+    # Bilinmeyen anahtarlar (orn. omurga_kapi) korunur: onay yazimi onlari silmemeli.
+    return {**veri, "hat_surumu": veri.get("hat_surumu"), "onaylar": veri.get("onaylar", {}),
             "atlamalar": veri.get("atlamalar", [])}
 
 
@@ -86,6 +89,10 @@ def metin_ozeti(*parcalar):
 
 
 # ---------------------------------------------------------------- A4 keyframe goz kapisi
+# Otomatik denetimin plana yazdigi izler; kare degisince (oto, pilot karari, GUI secimi) uc alan birlikte silinir.
+KARE_DENETIM_IZLERI = ("keyframe_kontrol", "keyframe_denetim", "keyframe_kisi")
+
+
 def keyframe_dosyalari(film, shot):
     return [Path(film) / shot[k] for k in ("keyframe", "end_keyframe") if shot.get(k)]
 
@@ -104,21 +111,62 @@ def keyframe_durumlari(film):
     return durum
 
 
-def keyframe_sorunu(film):
-    """Shotlist'teki her keyframe icin guncel 3 maddelik goz denetimi (bakis, anatomi, fizik) var mi?"""
+KEYFRAME_IPUCU = " ('onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok')"
+
+
+def _keyframe_parcalari(film, shotlar=None):
+    """(kayit_parcalari, kontrol_parcalari): goz kaydi eksik/bayat olanlar ve otomatik denetimin 'kontrol gerekli'
+    isaretledigi kareler (gercek sorun). `shotlar` verilirse yalniz o planlara bakilir."""
     sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
-    durum = keyframe_durumlari(film)
+    durum = {sid: d for sid, d in keyframe_durumlari(film).items() if shotlar is None or sid in shotlar}
     eksik = [sid for sid, d in durum.items() if d == "eksik"]
     bayat = [sid for sid, d in durum.items() if d == "bayat"]
-    kontrol = [s["id"] for s in sl.get("shots", []) if s.get("id") and s.get("keyframe_kontrol") == "gerekli"]
-    parca = []
+    kontrol = [s["id"] for s in sl.get("shots", []) if s.get("id") and s.get("keyframe_kontrol") == "gerekli"
+               and (shotlar is None or s["id"] in shotlar)]
+    kayit = []
     if eksik:
-        parca.append(f"goz denetimi kaydi yok: {', '.join(eksik)}")
+        kayit.append(f"goz denetimi kaydi yok: {', '.join(eksik)}")
     if bayat:
-        parca.append(f"kare degismis, denetim bayat: {', '.join(bayat)}")
-    if kontrol:
-        parca.append(f"keyframe denetimi basarisiz (kontrol gerekli): {', '.join(kontrol)}")
-    return "; ".join(parca) + (" ('onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok')" if parca else "")
+        kayit.append(f"kare degismis, denetim bayat: {', '.join(bayat)}")
+    kontrol_parca = [f"keyframe denetimi basarisiz (kontrol gerekli): {', '.join(kontrol)}"] if kontrol else []
+    return kayit, kontrol_parca
+
+
+KONTROL_IPUCU = (" (kareyi yeniden sec: Karar Odasi keyframe karari; ya da duzeltip sec. "
+                 "'kontrol gerekli' isareti yalniz kare (yeniden) secilince kalkar; goz denetimi kaydi kaldirmaz. "
+                 "Gerekirse yonetmen --kapi-atla ile gecer)")
+
+
+def _metin(parca, ipucu=KEYFRAME_IPUCU):
+    return "; ".join(parca) + (ipucu if parca else "")
+
+
+def keyframe_sorunu(film):
+    """Shotlist'teki her keyframe icin guncel 3 maddelik goz denetimi (bakis, anatomi, fizik) var mi?"""
+    kayit, kontrol = _keyframe_parcalari(film)
+    return _metin(kayit) + _metin(kontrol, KONTROL_IPUCU)
+
+
+def otomatik_kip_mi(film):
+    """onaylar.json 'kip' == 'otomatik' (Faz B). Okunamazsa yonetmen kipi sayilir."""
+    return onay_oku(film).get("kip") == "otomatik"
+
+
+def keyframe_sorunu_kipe_gore(film):
+    """(blok, uyari). Otomatik kipte goz kaydi eksik/bayat yalniz uyaridir (yonetmen isterse sonra onaylar);
+    otomatik denetimin 'kontrol gerekli' dedigi kare her kipte bloktur. Yonetmen kipinde hepsi blok."""
+    kayit, kontrol = _keyframe_parcalari(film)
+    if otomatik_kip_mi(film):
+        return _metin(kontrol, KONTROL_IPUCU), _metin(kayit)
+    return _metin(kayit) + _metin(kontrol, KONTROL_IPUCU), ""
+
+
+def keyframe_sorunu_kademeli(film, shotlar=None):
+    """(kontrol, kayit). `kontrol`: otomatik denetimin 'kontrol gerekli' dedigi kareler (sert kapi, her kipte);
+    `kayit`: goz denetimi kaydi eksik/bayat kareler (uyari kapisi, yonetmen isterse sonra onaylar).
+    `shotlar` verilirse yalniz o planlara bakilir (cekim yalniz cekecegi planlarin isaretiyle durur)."""
+    kayit, kontrol = _keyframe_parcalari(film, shotlar)
+    return _metin(kontrol, KONTROL_IPUCU), _metin(kayit)
 
 
 # ---------------------------------------------------------------- A1 storyboard onayi
@@ -136,6 +184,16 @@ def storyboard_sorunu(film):
     if k.get("ozet") != dosya_ozeti(tahta):
         return "storyboard onayi bayat: tahta onaydan sonra degismis, yeniden onaylat"
     return ""
+
+
+def storyboard_sorunu_kipe_gore(film):
+    """(blok, uyari). Otomatik kipte yonetmen onayi eksik/bayat yalniz uyaridir. Tahta hic yoksa onaylanacak bir sey
+    olmadigindan sorun yine doner, ama STORYBOARD kapisi uyari kademesinde oldugundan `uygula` onu uyari olarak
+    gecirir (engel degil). Yonetmen kipinde sorun blok olarak doner."""
+    sorun = storyboard_sorunu(film)
+    if sorun and otomatik_kip_mi(film) and storyboard_dosyalari(film):
+        return "", sorun
+    return sorun, ""
 
 
 # ---------------------------------------------------------------- KILIT 2 picture lock (danisma; hicbir kapi beklemez)
@@ -333,7 +391,8 @@ def teslim_sorunlari(film):
     acik = [n for n in notlar if n.get("durum") == "acik"]
     if acik:
         sorun.append(f"{len(acik)} acik inceleme notu var ('inceleme liste', duzelt, 'inceleme kapat')")
-    for m in sorted(list(teslim.glob("*.mp4")) + list((teslim / "masters").glob("*.mp4"))):
+    # teslim masterlari .mp4 (hevc10/h264) ya da .mov (ProRes): hepsi Rec.709 etiket denetiminden gecer
+    for m in sorted(p for klasor in (teslim, teslim / "masters") for uz in ("*.mp4", "*.mov") for p in klasor.glob(uz)):
         renk = rec709_sorunu(video_akisi(m))
         if renk:
             sorun.append(f"{m.name} Rec.709 degil: {renk}")
@@ -389,6 +448,51 @@ def mlx_bellek_sorunu(rss_gb, esik_gb=MLX_RSS_GB_MAX):
             "Cekim sekmesindeki 'MLX Modellerini Bosalt' dugmesine basin veya MLX-Serve'i yeniden baslatin")
 
 
+_VM_SAYFA = re.compile(r"page size of (\d+) bytes")
+# purgeable bilerek yok: purgeable sayfalar active/inactive sayilarinin icinde de yer alir; eklemek cift sayimdir.
+_VM_SATIR = re.compile(r"^(Pages (?:free|inactive|speculative)):\s+(\d+)\.?$")
+BOS_RAM_OLCULEMEDI = "Boş RAM ölçülemedi; güvenlik için çekim başlatılmıyor"
+
+
+def bos_ram_gb():
+    """macOS bos RAM (GB): vm_stat free + inactive + speculative sayfalari (GUI telemetrisiyle ayni formul,
+    gui/backend/telemetry.py read_macos_ram). Olculemezse None: BELLEK kapisi bu durumda KAPALIDIR."""
+    try:
+        r = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=2.0, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    sayfa, toplam, bulundu = 16384, 0, False
+    for satir in (r.stdout or "").splitlines():
+        m = _VM_SAYFA.search(satir)
+        if m:
+            sayfa = int(m.group(1))
+            continue
+        m = _VM_SATIR.match(satir.strip())
+        if m:
+            toplam += int(m.group(2))
+            bulundu = True
+    return (toplam * sayfa) / (1024 ** 3) if bulundu else None
+
+
+def h3_bos_ram_esigi():
+    return float(_ortak.ayarlar().get("h3_bos_ram_gb_min", H3_BOS_RAM_GB_MIN))
+
+
+def bos_ram_sorunu(bos_gb, esik_gb=H3_BOS_RAM_GB_MIN):
+    if bos_gb is None:
+        return BOS_RAM_OLCULEMEDI
+    if bos_gb >= esik_gb:
+        return ""
+    return (f"bos RAM {bos_gb:.1f} GB (en az {esik_gb:g} GB): H3 ~29 GB ister, 48 GB'ta tasar. "
+            "'RAM / Modelleri Bosalt' ile bellegi bosaltip yeniden deneyin")
+
+
+def bellek_sorunu(rss_gb, bos_gb, mlx_esik_gb=MLX_RSS_GB_MAX, bos_esik_gb=H3_BOS_RAM_GB_MIN):
+    """Birlesik BELLEK kapisi: MLX-Serve RSS'i ve bos RAM (Paket1 G4; 2026-12-04 OOM olayi)."""
+    sorunlar = [x for x in (mlx_bellek_sorunu(rss_gb, mlx_esik_gb), bos_ram_sorunu(bos_gb, bos_esik_gb)) if x]
+    return "; ".join(sorunlar)
+
+
 # ---------------------------------------------------------------- brief
 def _sade(metin):
     return metin.lower().translate(str.maketrans("çğıöşüâî", "cgiosuai"))
@@ -428,7 +532,8 @@ ATLANAMAZ_KAPILAR = frozenset({"BELLEK"})
 
 
 def uygula(film, kapi, sorun, dry_run=False, atla=None, komut="", en_az=ZORUNLU_SURUM):
-    """Kapiyi uygular: sorun yoksa sessiz gecer; varsa yeni hat filminde cikis 3.
+    """Kapiyi uygular: sorun yoksa sessiz gecer; varsa yeni hat filminde yalniz sert kapilar cikis 3 ile durdurur,
+    uyari kademesi yazar ve devam eder.
     dry-run ve eski hat filmi yalniz uyarir; --kapi-atla gerekcesi onaylar.json'a yazilip gecilir
     (BELLEK kapisi OOM guvenligi nedeniyle --kapi-atla ile atlanamaz)."""
     if not sorun:
@@ -439,6 +544,9 @@ def uygula(film, kapi, sorun, dry_run=False, atla=None, komut="", en_az=ZORUNLU_
         return
     if not zorunlu_mu(film, en_az=en_az):
         print(f"({'.'.join(map(str, en_az))} oncesi film: uyari verildi, engellenmedi)", file=sys.stderr)
+        return
+    if _kapi_kademe.kademe(kapi) == "uyari":
+        print("(uyari: engel degil; yonetmen isterse sonra onaylar)", file=sys.stderr)
         return
     if atla and atla.strip():
         if str(kapi).strip().upper() in ATLANAMAZ_KAPILAR:
