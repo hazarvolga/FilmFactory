@@ -171,7 +171,7 @@ async function bakeCalistir(cfg) {
 async function kur(cfg) {
   const { renderer, scene, camera, zincir } = await temelKur(cfg);
   const bake = cfg.bake_url ? await yerelOku(cfg.bake_url) : null;
-  const kameraYolu = cfg.mod === 'serbest' && cfg.kamera ? kameraYoluKur(cfg.kamera, cfg.seed) : null;
+  const kameraYolu = cfg.mod === 'serbest' && cfg.kamera ? kameraYoluKur(cfg.kamera, cfg.seed, zincir.api) : null;
   const ctx = await ctxKur(cfg, renderer, scene, camera, {
     THREE, TSL, post: zincir.api, bake,
     varlik: varlikKur(THREE, cfg.varliklar),

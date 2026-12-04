@@ -19,7 +19,18 @@ for (const ad of ATMOSFERLER) {
   });
 }
 
-const DONUSUMLER = ['akan_malzeme', 'parcaciga_dagilma', 'patlama_toplanma', 'nokta_bulutu'];
+const KAMERALAR = {
+  orbit: { hareket: 'orbit', lens_mm: 35, baslangic_mesafe: 6, bitis_mesafe: 6, yukselme_derece: 12 },
+  rack_focus: { hareket: 'rack_focus', lens_mm: 85, baslangic_mesafe: 5, bitis_mesafe: 5, yukselme_derece: 4,
+    dof: { acik: true, f_stop: 1.8, odak_m: 3 }, rack_focus: { odak_baslangic_m: 2.2, odak_bitis_m: 9 } },
+};
+for (const [ad, kamera] of Object.entries(KAMERALAR)) {
+  test(`kamera ${ad} dumani (host plan kamerasi)`, { skip: atla }, () => {
+    duman({ mod: 'serbest', modul_url: modulUrl(join(KOK, 'test', 'sahneler', 'kamera_dumani.mjs')), kamera });
+  });
+}
+
+const DONUSUMLER =['akan_malzeme', 'parcaciga_dagilma', 'patlama_toplanma', 'nokta_bulutu'];
 for (const ad of DONUSUMLER) {
   test(`donusum ${ad} dumani`, { skip: atla }, () => {
     duman({ mod: 'serbest', modul_url: modulUrl(join(KOK, 'test', 'sahneler', 'donusum_dumani.mjs')), set: { donusum: ad } });

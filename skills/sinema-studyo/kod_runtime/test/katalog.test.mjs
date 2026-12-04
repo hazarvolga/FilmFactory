@@ -77,7 +77,7 @@ test('her kimlik icin parca dosyasi var', { todo: 'Faz 2 sonunda yesil' }, () =>
   }
 });
 
-test('her kamera hareketi kamera.js icinde tanimli', { todo: 'Faz 2 sonunda yesil' }, async () => {
+test('her kamera hareketi kamera.js icinde tanimli', async () => {
   const { HAREKETLER } = await import('../kamera/kamera.js');
   assert.deepEqual([...HAREKETLER].sort(), [...S4.kamera].sort());
 });
