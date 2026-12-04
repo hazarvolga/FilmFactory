@@ -28,13 +28,18 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
 import _kod_asset_sunucu  # noqa: E402
+import _kod_denetim  # noqa: E402
 import _kod_dogrula  # noqa: E402
 import _kod_mimari  # noqa: E402
 import _kod_motor  # noqa: E402
+import _kod_runtime  # noqa: E402
 import _kod_sahne3d  # noqa: E402
 import cekim_kuyrugu as ck  # noqa: E402
 
-SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")  # mimari/sahne3d: three.js
+SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d", "tarif")  # mimari/sahne3d/tarif: three.js
+# `sinema.py kod <alt komut>`: Code ile Uret alt komutlari (_kod_alt); eski `kod <film>` cagrisi aynen kalir.
+ALT_KOMUTLAR = ("katalog", "tarif", "set", "denetle", "yonlendir", "sahne-uret", "sablona-don", "bake")
+DENETIM_GEREKLI_MESAJ = "Sahne denetimden geçmedi; önce sahneyi yeniden üretin."
 HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{6})\b")
 BOYUT_RE = re.compile(r"^(\d+)x(\d+)$")
 
@@ -214,7 +219,7 @@ def sablon_sec(shot, film_dir, acik=None):
     return _kod_sahne3d.sablon_otomatik(shot, film_dir)
 
 
-_GPU_SABLONLAR = frozenset({"sahne3d", "mimari"})
+_GPU_SABLONLAR = frozenset({"sahne3d", "mimari", "tarif"})
 KOD_CODECLER = ("h264", "hevc10", "prores4444")
 
 
@@ -310,6 +315,8 @@ def html_uret(shot, film_ad, sablon, width, height, fps, cont=None, overlay=Fals
     renk = renkleri_cikar(shot, cont)
     if sablon == "mimari":
         return _kod_mimari.html_uret(shot, width, height, fps, renk, overlay=overlay)
+    if sablon == "tarif":
+        return _kod_runtime.tarif_html(shot, film_dir or Path("."), width, height, fps, overlay=overlay)
     if sablon == "sahne3d":
         return _kod_sahne3d.html_uret(
             shot, film_dir or Path("."), width, height, fps, renk, overlay=overlay, asset_sunucu=asset_sunucu,
@@ -1056,7 +1063,16 @@ def _sonuc_yaz(rapor, as_json):
             print("    $ " + " ".join(p["komut"]))
 
 
+def serbest_kayitli_mi(kod_dir, sid):
+    """Plan serbest katmandan mi (03_previz/kod/serbest/<plan>.json koken kaydi var mi)?"""
+    return (Path(kod_dir) / "serbest" / f"{sid}.json").is_file()
+
+
 def calistir(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] in ALT_KOMUTLAR:
+        import _kod_alt
+        return _kod_alt.calistir(argv)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("film", help="film klasoru (Filmler/<slug>)")
     ap.add_argument("--plan", help="belirli plan id'si (virgulle birden fazla verilebilir)")
@@ -1133,7 +1149,7 @@ def calistir(argv=None):
         )
     if not node:
         uyarilar.append("node bulunamadi (Node 22+ gerekir).")
-    if ({"mimari", "sahne3d"} & {a.sablon, *(sablon_sec(s, film, a.sablon) for s in shots)}) and not _kod_mimari.three_yolu():
+    if ({"mimari", "sahne3d", "tarif"} & {a.sablon, *(sablon_sec(s, film, a.sablon) for s in shots)}) and not _kod_mimari.three_yolu():
         uyarilar.append(f"three.js sablonu icin three.js yok: {_kod_mimari.THREE_KOK} (depo kokunde npm install).")
     for m in sorted({*motorlar.values()} - {"cinecode"}):
         if not hazirlik[m][0]:
@@ -1181,8 +1197,12 @@ def calistir(argv=None):
         sure = max(0.5, float(s.get("duration_s") or 4.0))
         kare = max(1, round(sure * a.fps))
 
-        isci = a.workers if a.workers > 0 else (1 if sablon in _GPU_SABLONLAR else 2)
+        serbest = not a.overlay and (kod_dir / f"{sid}.html").is_file() and serbest_kayitli_mi(kod_dir, sid)
+        three_is = sablon in _GPU_SABLONLAR or serbest
+        isci = a.workers if a.workers > 0 else (1 if three_is else 2)
         ek_bayrak = ["--workers", str(isci)] + (["--verify"] if a.verify else [])
+        if (serbest or sablon == "tarif") and _kod_runtime.CHROME_EK_BAYRAK:
+            ek_bayrak += ["--flags", _kod_runtime.CHROME_EK_BAYRAK]
 
         if a.overlay:
             ozel_html = kod_dir / f"{sid}_overlay.html"
@@ -1292,15 +1312,30 @@ def calistir(argv=None):
         sunucu = _kod_asset_sunucu.YerelAssetSunucu().baslat()
     try:
         for s, kayit, html_yol, hedef_yol, jpg_yol, seed_no in is_listesi:
+            ozel_yol = kod_dir / f"{s['id']}.html"
+            if kayit["kaynak"] == "ozel" and not a.overlay and serbest_kayitli_mi(kod_dir, s["id"]) and \
+                    not _kod_denetim.denetim_gecerli_mi(film, s["id"], ozel_yol)[0]:
+                kayit["durum"] = "denetim_gerekli"
+                kayit["hata"] = DENETIM_GEREKLI_MESAJ
+                hatali = True
+                continue
             if kayit["motor"] != "cinecode":
                 icerik = _secmeli_girdi_yaz(
                     s, kayit, html_yol, kod_dir / f"{s['id']}.html", rapor["film"], width, height, a.fps, cont, film,
                 )
             elif kayit["kaynak"] == "sablon":
-                icerik = html_uret(
-                    s, rapor["film"], kayit["sablon"], width, height, a.fps, cont,
-                    overlay=a.overlay, film_dir=film, asset_sunucu=sunucu,
-                )
+                try:
+                    icerik = html_uret(
+                        s, rapor["film"], kayit["sablon"], width, height, a.fps, cont,
+                        overlay=a.overlay, film_dir=film, asset_sunucu=sunucu,
+                    )
+                except (ValueError, FileNotFoundError) as e:
+                    if kayit["sablon"] != "tarif":
+                        raise
+                    kayit["durum"] = "hata"
+                    kayit["hata"] = str(e)[-500:]
+                    hatali = True
+                    continue
                 html_yol.write_text(icerik, encoding="utf-8")
             else:
                 icerik = html_yol.read_text(encoding="utf-8", errors="replace")
