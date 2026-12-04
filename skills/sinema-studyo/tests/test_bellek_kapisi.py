@@ -143,7 +143,7 @@ def test_bos_ram_yeterliyse_gpu_denetimine_gecer(tmp_path, monkeypatch):
 
 def _sahte_devir(olaylar):
     """Gercek MLX bosaltma yerine: bosaltildi kaydi, sonra is fonksiyonu."""
-    def devir(is_fn, *, film, esik_gb):
+    def devir(is_fn, *, film, esik_gb, cikis_sonuclari=None):
         olaylar.append("bosaltildi")
         return is_fn()
     return devir
