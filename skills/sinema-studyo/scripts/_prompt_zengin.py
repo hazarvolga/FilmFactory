@@ -167,7 +167,10 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
         raise ZenginPromptHatasi(2, f"{shot.get('id')}: continuity.json'da tanimsiz kimlik(ler): {', '.join(eksik)}")
     as_raw = shot.get("asset_state")
     as_liste = [as_raw] if isinstance(as_raw, str) else list(as_raw or [])
-    durumlar = [str((cont.get("asset_states") or {}).get(a)).strip() for a in as_liste if (cont.get("asset_states") or {}).get(a)]
+    as_map = cont.get("asset_states") or {}
+    durumlar = [(v.strip() if isinstance(v, str) else json.dumps(v, ensure_ascii=False, sort_keys=True))
+                for v in (as_map.get(a) for a in as_liste) if v]
+    import cekim_kuyrugu   # gec ice aktarma: cekim_kuyrugu bu modulu ice aktarir
     dna = _look_dna.yukle(film) or {}
     yasakli = dna.get("yasakli_terimler") if isinstance(dna.get("yasakli_terimler"), list) else []
     return {
@@ -183,6 +186,9 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
         "kacinilacaklar": [str(x) for x in cont.get("kacinilacaklar_en") or [] if str(x).strip()],
         "yasakli_terimler": [str(x) for x in yasakli if str(x).strip()],
         "koru_adlar": karakter_adlari(cont),
+        # Kurucunun belirlenimci kilitleri (durum, yerlesim, insan, fizik, referans): metne kodla eklenir, imzaya girer.
+        "kilit_kuyrugu": cekim_kuyrugu.zengin_kilit_kuyrugu(shot, cont, film),
+        "referanslar": [r["ref_mod"] for r in cekim_kuyrugu.ref_mod_ozeti(shot, cont)],
     }
 
 
@@ -500,21 +506,45 @@ def _kirp(metin: str, sinir: int) -> str:
     return kes[: nokta + 1] if nokta > sinir // 3 else kes[: kes.rfind(" ")].rstrip(",;") + "."
 
 
-def _sinirla(bolumler: dict[str, str], uyarilar: list[str]) -> dict[str, str]:
-    toplam = len(metin_kur(bolumler))
-    if toplam <= MAKS_KARAKTER:
-        return bolumler
-    esnek = ("subject_action", "environment", "lighting_atmosphere", "camera_motion", "kadraj", "image_quality")
-    yeni = dict(bolumler)
+def _oranli_kirp(yeni: dict[str, str], anahtarlar: tuple[str, ...], sinir: int, taban: int) -> dict[str, str]:
     for _ in range(4):
-        fazla = len(metin_kur(yeni)) - MAKS_KARAKTER
+        fazla = len(metin_kur(yeni)) - sinir
         if fazla <= 0:
             break
-        esnek_toplam = sum(len(yeni[k]) for k in esnek) or 1
-        oran = max(0.0, 1 - (fazla + 40) / esnek_toplam)
-        yeni = {**yeni, **{k: _kirp(yeni[k], max(60, int(len(yeni[k]) * oran))) for k in esnek}}
-    uyarilar.append(f"Prompt {toplam} karakterdi; bölümler orantılı kısaltıldı (sınır {MAKS_KARAKTER}).")
+        toplam = sum(len(yeni.get(k) or "") for k in anahtarlar) or 1
+        oran = max(0.0, 1 - (fazla + 40) / toplam)
+        yeni = {**yeni, **{k: _kirp(yeni[k], max(taban, int(len(yeni[k]) * oran))) for k in anahtarlar if yeni.get(k)}}
     return yeni
+
+
+def _sinirla(bolumler: dict[str, str], uyarilar: list[str], sinir: int = MAKS_KARAKTER) -> dict[str, str]:
+    """Once esnek bolumler, gerekirse kilit ve Avoid de oranli kisalir; sonda kesin denetim (metin <= sinir)."""
+    toplam = len(metin_kur(bolumler))
+    if toplam <= sinir:
+        return bolumler
+    esnek = ("subject_action", "environment", "lighting_atmosphere", "camera_motion", "kadraj", "image_quality")
+    yeni = _oranli_kirp(dict(bolumler), esnek, sinir, 60)
+    if len(metin_kur(yeni)) > sinir:
+        yeni = _oranli_kirp(yeni, (*esnek, "sureklilik", "avoid"), sinir, 30)
+    while len(metin_kur(yeni)) > sinir:          # kesin denetim: en uzun bolum kirpilir
+        k = max((k for k in SIRA if yeni.get(k)), key=lambda x: len(yeni[x]))
+        kisa = _kirp(yeni[k], max(0, len(yeni[k]) - (len(metin_kur(yeni)) - sinir) - 1))
+        yeni = {**yeni, k: kisa if len(kisa) < len(yeni[k]) else ""}
+    uyarilar.append(f"Prompt {toplam} karakterdi; bölümler orantılı kısaltıldı (sınır {sinir}).")
+    return yeni
+
+
+def butceye_sigdir(kayit: dict[str, Any], butce: int) -> str:
+    """Kaydin metnini butceye sigdirir: model kaydi bolumlerden yeniden kurulur, elle kayit cumle sinirinda kesilir.
+    Sonuc her zaman <= butce."""
+    metin = str(kayit.get("metin") or "").strip()
+    butce = max(0, int(butce))
+    if len(metin) <= butce:
+        return metin
+    bolumler = kayit.get("bolumler")
+    if kayit.get("kaynak") == "model" and isinstance(bolumler, dict) and bolumler:
+        metin = metin_kur(_sinirla(dict(bolumler), [], sinir=butce))
+    return _kirp(metin, butce) if len(metin) > butce else metin
 
 
 def birlestir(ham: dict[str, str], girdi: dict[str, Any], insanli: bool) -> tuple[str, dict[str, str], list[str]]:

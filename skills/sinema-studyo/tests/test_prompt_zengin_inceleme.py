@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _look_dna  # noqa: E402
 import _prompt_zengin as pz  # noqa: E402
-from test_prompt_zengin import BOLUMLER, _film, _plan, _yanit  # noqa: E402
+from test_prompt_zengin import BOLUMLER, CONT, PLAN, _film, _plan, _yanit  # noqa: E402
 
 
 def _bol(k):
@@ -129,3 +129,107 @@ def test_i3_prompt_kur_zaten_sarmalanmis_zengin_metni_ikinci_kez_sarmaz(tmp_path
     pz.kaydet(film, "sc01_sh01", {**kayit, "metin": sarmali})
     p = cekim_kuyrugu.prompt_kur(_plan(film), json.loads((film / "continuity.json").read_text()), film=film)
     assert p.count("integrated_multimodal_description:") == 1 and p.count("overall_soundscape:") == 1
+
+
+# ---------------------------------------------------------------- I5 kurucunun belirlenimci kilitleri zengin yolda
+
+def _cont_oku(film):
+    return json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+
+
+def _kilitli_film(tmp_path):
+    cont = json.loads(json.dumps(CONT))
+    cont["characters"]["golgedeki_gozcu"]["ref_mod"] = "01_bible/referans/gozcu_coklu.png"
+    cont["spatial_layouts"] = {"kalyon_ambari": "Crates line the port side; the hatch ladder stands at the stern end."}
+    cont["asset_states"] = {"ortu_yirtik": "the tarp has a fresh tear along its lower edge"}
+    return _film(tmp_path, plan={**PLAN, "asset_state": "ortu_yirtik"}, cont=cont)
+
+
+def _zengin_prompt(film, **kw):
+    import cekim_kuyrugu
+    pz.kaydet(film, "sc01_sh01", pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit()))
+    return cekim_kuyrugu.prompt_kur(_plan(film), _cont_oku(film), film=film, **kw)
+
+
+def test_i5_zengin_yol_referans_durum_yerlesim_insan_ve_fizik_kilitlerini_tasir(tmp_path):
+    import cekim_kuyrugu
+    p = _zengin_prompt(_kilitli_film(tmp_path))
+    assert "Reference lock: golgedeki_gozcu" in p and "as seen in picture 1" in p
+    assert "tarp has a fresh tear" in p and "hatch ladder stands at the stern end" in p
+    assert "Realistic matte skin" in p and cekim_kuyrugu.GERCEK_DUNYA_FIZIK_KILIDI in p
+    assert p.index("hatch ladder") < p.index("Avoid / Negative constraints:")          # kilitler Avoid'dan once
+    assert p.count("integrated_multimodal_description:") == 1
+
+
+def test_i5_fantastik_profilde_fizik_kilidi_yok(tmp_path):
+    import cekim_kuyrugu
+    film = _kilitli_film(tmp_path)
+    cont = _cont_oku(film)
+    (film / "continuity.json").write_text(json.dumps({**cont, "fizik_profili": "fantastik"}), encoding="utf-8")
+    assert cekim_kuyrugu.GERCEK_DUNYA_FIZIK_KILIDI not in _zengin_prompt(film)
+
+
+@pytest.mark.parametrize("degisim", [
+    lambda c: {**c, "spatial_layouts": {"kalyon_ambari": "The hatch is now at the bow."}},
+    lambda c: {**c, "asset_states": {"ortu_yirtik": "the tarp is burnt"}},
+    lambda c: {**c, "fizik_profili": "fantastik"},
+    lambda c: {**c, "characters": {"golgedeki_gozcu": {**c["characters"]["golgedeki_gozcu"], "ref_mod": "baska.png"}}},
+])
+def test_i5_kilit_girdileri_imzaya_girer(tmp_path, degisim):
+    film = _kilitli_film(tmp_path)
+    once = pz.girdi_imzasi(pz.girdi_kur(film, _plan(film)))
+    (film / "continuity.json").write_text(json.dumps(degisim(_cont_oku(film))), encoding="utf-8")
+    assert pz.girdi_imzasi(pz.girdi_kur(film, _plan(film))) != once
+
+
+def test_i5_sozluk_varlik_durumu_python_repr_olarak_gitmez(tmp_path):
+    cont = {**json.loads(json.dumps(CONT)), "asset_states": {"ortu": {"sc01": "torn", "sc02": "burnt"}}}
+    film = _film(tmp_path, plan={**PLAN, "asset_state": "ortu"}, cont=cont)
+    girdi = pz.girdi_kur(film, _plan(film))
+    assert "{'" not in json.dumps(girdi["kimlikler"]["asset_states"]) and "torn" in girdi["kimlikler"]["asset_states"][0]
+
+
+# ---------------------------------------------------------------- I4 7000 siniri son sarmali metinde kesin
+
+H3_MAKS = 7000
+
+
+def _uzun_bolumler():
+    uzun = "The hidden watcher holds a steady gaze while dust drifts across the narrow slit in the dark hold. "
+    return {**BOLUMLER, **{k: uzun * 16 for k in ("subject_action", "environment", "lighting_atmosphere", "image_quality")},
+            "avoid": ", ".join(f"no artefact {i}" for i in range(120))}
+
+
+def test_i4_zengin_yol_sarmalayici_ve_kuyrukla_birlikte_7000i_asmaz(tmp_path):
+    import cekim_kuyrugu
+    film = _film(tmp_path, plan={**PLAN, "keyframe": "a.png", "end_keyframe": "b.png", "audio": "creaking wood " * 40})
+    pz.kaydet(film, "sc01_sh01", pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit(_uzun_bolumler())))
+    ek = 400
+    p = cekim_kuyrugu.prompt_kur(_plan(film), _cont_oku(film), film=film, ek_uzunluk=ek)
+    assert len(p) + ek <= H3_MAKS and "Continuity lock:" in p and "Avoid / Negative constraints:" in p
+
+
+def test_i4_elle_kayit_sinira_yakinsa_sarmali_metin_kisaltilir(tmp_path):
+    import cekim_kuyrugu
+    film = _film(tmp_path, plan={**PLAN, "keyframe": "a.png"})
+    cumle = "The watcher stares from the dark slit while dust drifts. "
+    pz.elle_kaydet(film, "sc01_sh01", (cumle * 200)[:6990])
+    p = cekim_kuyrugu.prompt_kur(_plan(film), _cont_oku(film), film=film)
+    assert len(p) <= H3_MAKS and p.count("integrated_multimodal_description:") == 1
+
+
+def test_i4_sinirla_sonunda_kesin_denetim():
+    b = {**_uzun_bolumler(), "sureklilik": "character x: " + "very long lock text " * 300}
+    sonuc = pz._sinirla(b, [], sinir=3000)
+    assert len(pz.metin_kur(sonuc)) <= 3000
+
+
+def test_i4_kuyruk_satiri_olan_yeniden_kurulum_siniri_asmaz(tmp_path):
+    import cekim_kuyrugu
+    film = _film(tmp_path)
+    pz.kaydet(film, "sc01_sh01", pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit(_uzun_bolumler())))
+    kuyruk = "motion_continuity: " + "continue the exact movement " * 20
+    p = {"take": "sc01_sh01__h3__s42__abc1234__a6", "seed": 42, "kuyruk_s": 1.0, "kuyruk_satiri": kuyruk, "end": None,
+         "ref": None, "kuyruk_ref": False}
+    sonuc = cekim_kuyrugu.plan_yeniden_kur(p, _plan(film), _cont_oku(film), film=film)
+    assert len(sonuc["prompt"]) <= H3_MAKS and sonuc["prompt"].endswith(kuyruk)

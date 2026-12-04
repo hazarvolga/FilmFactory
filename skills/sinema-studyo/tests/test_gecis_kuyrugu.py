@@ -68,7 +68,7 @@ def test_gecis_farki_take_log_sutununda():
 
 def test_kurtarma_yeniden_kurulumu_kuyrugu_ve_hash_i_korur(monkeypatch):
     import hashlib
-    monkeypatch.setattr(ck, "prompt_kur", lambda shot, cont, film=None: "P")
+    monkeypatch.setattr(ck, "prompt_kur", lambda shot, cont, film=None, ek_uzunluk=0: "P")
     satir = "motion_continuity: devam"
     p = {"seed": 1, "take": "sc01_sh02__taslak__s1__abc1234__a6", "end": None, "ref": None,
          "kuyruk_s": 0.5, "kuyruk_satiri": satir}
