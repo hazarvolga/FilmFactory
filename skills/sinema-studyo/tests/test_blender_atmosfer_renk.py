@@ -140,3 +140,32 @@ def test_render_yoluna_renk_basilmaz(tmp_path):
     assert kw["grade"] is False and kw["keep_view"] is True and kw["use_exposure"] is False
     assert plan["renk_onerisi"] and plan["renk_onerisi"] not in json.dumps(job)
     assert "colorbalance" not in json.dumps(job) and "eq=" not in json.dumps(job)
+
+
+def test_okuma_ile_yazma_arasinda_yonetmen_kaydi_korunur(tmp_path, monkeypatch):
+    """I1: oku ile yaz arasinda yonetmen ekrandan kaydederse otomatik oneri eski kopyayi geri yazmaz."""
+    film = _film(tmp_path, {"kaynak": "otomatik", "scenes": {}})
+    yonetmen = {"kaynak": "yonetmen", "default": {"strength": 0.5}, "scenes": {}, "shots": {}}
+    gercek_oku = _renk.oku
+
+    def oku_sonra_yonetmen_kaydeder(f):
+        sonuc = gercek_oku(f)
+        (Path(f) / "07_renk" / "grade.json").write_text(json.dumps(yonetmen), encoding="utf-8")
+        return sonuc
+
+    monkeypatch.setattr(_renk, "oku", oku_sonra_yonetmen_kaydeder)
+    sonuc = ar.oneri_isle(film, "sh01", "night", 0.0)
+    assert sonuc["yazildi"] is False and "yönetmen kararı" in sonuc["neden"]
+    assert json.loads(_grade_bytes(film)) == yonetmen
+
+
+def test_kosullu_yazim_kilit_altinda_yeniden_okur(tmp_path, monkeypatch):
+    """oneri_yaz_kosullu dosyayi kilit icinde okur: kilitten once dolan sahne ezilmez."""
+    film = _film(tmp_path, {"kaynak": "otomatik", "scenes": {}})
+    dolu = {"kaynak": "otomatik", "scenes": {"3": {"strength": 0.3}}}
+    (film / "07_renk" / "grade.json").write_text(json.dumps(dolu), encoding="utf-8")
+    yazildi, neden = _renk.oneri_yaz_kosullu(film, "3", "eq=saturation=0.9")
+    assert yazildi is False and "dolu" in neden
+    assert json.loads(_grade_bytes(film))["scenes"] == {"3": {"strength": 0.3}}
+    yazildi, _ = _renk.oneri_yaz_kosullu(film, "4", "eq=saturation=0.9")
+    assert yazildi is True and _renk.oku(film)[0]["scenes"]["4"] == {"extra": "eq=saturation=0.9"}

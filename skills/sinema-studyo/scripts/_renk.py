@@ -237,6 +237,32 @@ def guncelle(film: Path, fn) -> tuple[dict, list[str]]:
     return temiz, uyarilar
 
 
+def oneri_yaz_kosullu(film: Path, sahne: str, extra: str) -> tuple[bool, str]:
+    """Otomatik sahne onerisi: denetim ve yazim tek kilit altinda (yonetmen kaydi araya girerse ezilmez).
+
+    Yalniz grade.json yoksa ya da `kaynak == "otomatik"` ve `scenes[sahne]` bossa yazar; `default`/`shots` degismez.
+    Donus: (yazildi, neden). Bozuk/gecersiz dosyaya dokunulmaz.
+    """
+    with _ortak.dosya_kilidi(Path(film) / GRADE_REL):
+        try:
+            ham = _ham_oku(film)
+            mevcut = None if ham is None else dogrula(ham, film)[0]
+        except RenkHatasi as exc:
+            return False, f"grade.json okunamadı, dokunulmadı: {exc}"
+        if mevcut is not None and mevcut.get("kaynak") != "otomatik":
+            return False, "yönetmen kararı: grade.json korunur (kaynak otomatik değil)."
+        if mevcut is not None and sahne in (mevcut.get("scenes") or {}):
+            return False, f"sahne {sahne} dolu: ezilmez."
+        taban = mevcut or {"kaynak": "otomatik"}
+        yeni = {**taban, "scenes": {**(taban.get("scenes") or {}), sahne: {"extra": extra}}}
+        try:
+            temiz, _ = dogrula(yeni, film)
+        except RenkHatasi as exc:
+            return False, f"grade.json yazılamadı: {exc}"
+        _kilitsiz_yaz(film, temiz)
+    return True, f"sahne {sahne} için otomatik katmana öneri yazıldı."
+
+
 def coz(grade: dict | None, shot_id: str, scene: Any) -> dict:
     """default < sahne < plan; katman: degeri veren en ust kaynak (default|sahne|plan) ya da None."""
     grade = grade or {}

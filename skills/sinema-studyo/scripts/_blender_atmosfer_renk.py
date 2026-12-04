@@ -42,13 +42,8 @@ def _neden_ve_yaz(film: Path, sahne: str | None, extra: str | None, shot_id: str
         return False, f"sahne {sahne} dolu: ezilmez."
     if onizle:
         return True, f"sahne {sahne} için otomatik katmana öneri yazılacak."
-    yeni ={"kaynak": "otomatik", "scenes": {sahne: {"extra": extra}}} if grade is None else {
-        **grade, "scenes": {**(grade.get("scenes") or {}), sahne: {"extra": extra}}}
-    try:
-        _renk.yaz(film, yeni)
-    except _renk.RenkHatasi as exc:
-        return False, f"grade.json yazılamadı: {exc}"
-    return True, f"sahne {sahne} için otomatik katmana öneri yazıldı."
+    # Yukaridaki okuma yalniz erken cikis icin; kesin denetim ve yazim tek kilit altinda yeniden yapilir (I1).
+    return _renk.oneri_yaz_kosullu(film, sahne, extra)
 
 
 def _yan_kaydet(film: Path, kayit: dict) -> None:
