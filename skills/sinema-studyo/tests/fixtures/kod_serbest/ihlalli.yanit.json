@@ -1,0 +1,11 @@
+{
+  "api_surum": 1,
+  "choices": [
+    {
+      "message": {
+        "role": "assistant",
+        "content": "{\"modul\": \"export const duration = 2.0;\\nlet kup;\\nexport async function init(ctx) {\\n  const { THREE, scene } = ctx;\\n  kup = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());\\n  kup.position.x = Math.random();\\n  scene.add(kup);\\n}\\nexport function renderAt(t) {\\n  kup.rotation.y = t * 0.8;\\n}\\n\", \"aciklama\": \"Rastgele konumlu küp.\", \"kullanilan_parcalar\": []}"
+      }
+    }
+  ]
+}

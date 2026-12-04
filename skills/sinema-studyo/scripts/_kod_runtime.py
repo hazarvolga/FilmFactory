@@ -162,7 +162,7 @@ def tarif_html(shot: dict[str, Any], film: Path, width: int, height: int, fps: i
     return host_html(cfg, asset_kok=asset_kok)
 
 
-def _seed(shot: dict[str, Any]) -> int:
+def plan_seed(shot: dict[str, Any]) -> int:
     v = shot.get("seed")
     if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 2147483647:
         return v
@@ -185,6 +185,6 @@ def serbest_html(shot: dict[str, Any], film: Path, modul_yol: Path, width: int, 
     kamera = _kod_tarif.kamera_varsayilan(shot, max(1, round(sure * fps))) if set_id else None
     if set_id and isinstance(shot.get("kod_tarif"), dict) and isinstance(shot["kod_tarif"].get("kamera"), dict):
         kamera = {**kamera, **shot["kod_tarif"]["kamera"]}
-    cfg = _cfg("serbest", shot, film, (width, height, fps), sure, _seed(shot), overlay, asset_kok,
+    cfg = _cfg("serbest", shot, film, (width, height, fps), sure, plan_seed(shot), overlay, asset_kok,
                modul_url=url, set=set_veri, kamera=kamera)
     return host_html(cfg, asset_kok=asset_kok)
