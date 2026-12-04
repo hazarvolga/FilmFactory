@@ -475,3 +475,99 @@ def test_keyframe_karar_verisi_denetim_nedenini_tasir(monkeypatch, film):
     veri = _pilot_uretici.karar_verisi(film, "keyframes")
     assert veri["neden"] == "1 kisi var, beklenen 0"
     assert veri["adaylar"][0]["shot"] == "sc01_sh01"
+
+
+# ---------------------------------------------------------------- Faz D3: goz karar karti verisi ve yonetmen kabulu
+
+def _plan_guncelle(film, **alanlar):
+    yol = film / "03_previz" / "shotlist.json"
+    sl = json.loads(yol.read_text(encoding="utf-8"))
+    sl["shots"][0].update(alanlar)
+    yol.write_text(json.dumps(sl), encoding="utf-8")
+
+
+def _plan_oku(film):
+    return json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))["shots"][0]
+
+
+def test_kare_nedenleri_turleri():
+    taban = {"keyframe_kontrol": "gerekli"}
+    kisi = _pilot_uretici._kare_nedenleri({**taban, "keyframe_kisi": {"durum": "uyusmuyor", "bulunan": 1, "belirsiz": 0,
+                                                                        "beklenen": 0}})
+    assert kisi == [{"tur": "kisi", "metin": "Karede 1 kişi görüldü, plan 0 bekliyor."}]
+    belirsiz = _pilot_uretici._kare_nedenleri({**taban, "keyframe_kisi": {"durum": "belirsiz", "bulunan": 0,
+                                                                            "belirsiz": 1, "beklenen": 0}})
+    assert belirsiz == [{"tur": "belirsiz", "metin": "Kişi sayımı belirsiz (1 net olmayan figür)."}]
+    vlm = _pilot_uretici._kare_nedenleri({**taban, "keyframe_kisi": {"durum": "vlm_yok"}})
+    assert vlm[0]["tur"] == "vlm_yok"
+    nesne = _pilot_uretici._kare_nedenleri({**taban, "keyframe_denetim": {"ahsap_iskele": {"gecti": False, "maddeler": [
+        {"ad": "malzeme", "uygun": False}, {"ad": "boy", "uygun": True}]}}})
+    assert nesne == [{"tur": "nesne", "metin": "ahsap_iskele: malzeme uymuyor."}]
+    assert _pilot_uretici._kare_nedenleri(taban)[0]["tur"] == "kontrol"
+    assert _pilot_uretici._kare_nedenleri({"keyframe_kisi": {"durum": "uyusmuyor"}}) == []
+
+
+def test_keyframes_karar_verisi_planlar_ve_ozet(film):
+    _plan_guncelle(film, keyframe_kisi={"durum": "uyusmuyor", "bulunan": 1, "belirsiz": 0, "beklenen": 0})
+    v = _pilot_uretici.karar_verisi(film, "keyframes")
+    assert v["planlar"] == [{"shot": "sc01_sh01", "kare": "03_previz/keyframes/sc01_sh01__s1.png",
+                             "nedenler": [{"tur": "kisi", "metin": "Karede 1 kişi görüldü, plan 0 bekliyor."}]}]
+    assert v["ozet"].startswith("1 planın karesi kontrol istiyor.")
+    assert "kabul" in v["ozet"] and "--" not in v["ozet"]
+    assert "--kapi" not in v["neden"] and "onay ver" not in v["neden"] and "kontrol gerekli" in v["neden"]
+    secili = next(a for a in v["adaylar"] if a["secili"])
+    assert secili["sorunlar"] == ["Karede 1 kişi görüldü, plan 0 bekliyor."]
+
+
+def test_keyframes_karar_verisi_temiz_planda_bos(film):
+    _plan_guncelle(film, keyframe_kontrol=None)
+    v = _pilot_uretici.karar_verisi(film, "keyframes")
+    assert v["planlar"] == [] and v["ozet"] == ""
+
+
+def test_keyframe_kabul_secili_kare(film, fake):
+    _plan_guncelle(film, keyframe_kisi={"durum": "uyusmuyor", "bulunan": 1, "belirsiz": 0, "beklenen": 0},
+                   keyframe_denetim={"x": {"gecti": True, "maddeler": []}})
+    ad, soz = _pilot_uretici.karar_uygula(
+        film, "keyframes", {"shot": "sc01_sh01", "aday": "03_previz/keyframes/sc01_sh01__s1.png", "kabul": True}, fake)
+    sh = _plan_oku(film)
+    assert sh["keyframe"] == "03_previz/keyframes/sc01_sh01__s1.png" and sh["keyframe_kaynak"] == "yonetmen"
+    assert not any(k in sh for k in ("keyframe_kontrol", "keyframe_denetim", "keyframe_kisi"))
+    assert "yönetmen kabul etti" in soz and "Karede 1 kişi görüldü" in soz
+    assert fake.komutlar == []          # kabul onay komutu calistirmaz, --kapi-atla yok
+
+
+def test_keyframe_kabul_baska_aday_reddedilir(film, fake):
+    with pytest.raises(ValueError, match="kabul yalnız seçili kare için"):
+        _pilot_uretici.karar_uygula(
+            film, "keyframes", {"aday": "03_previz/keyframes/sc01_sh01__s2.png", "kabul": True}, fake)
+    assert _plan_oku(film)["keyframe_kontrol"] == "gerekli"
+
+
+def test_keyframe_kabul_bool_olmali(film, fake):
+    with pytest.raises(ValueError):
+        _pilot_uretici.karar_uygula(
+            film, "keyframes", {"aday": "03_previz/keyframes/sc01_sh01__s1.png", "kabul": "evet"}, fake)
+
+
+def test_keyframe_secim_kisi_izini_de_siler(film, fake):
+    _plan_guncelle(film, keyframe_kisi={"durum": "belirsiz", "bulunan": 0, "belirsiz": 1, "beklenen": 0})
+    ad, soz = _pilot_uretici.karar_uygula(film, "keyframes", {"aday": "03_previz/keyframes/sc01_sh01__s2.png"}, fake)
+    sh = _plan_oku(film)
+    assert sh["keyframe"].endswith("__s2.png") and "keyframe_kisi" not in sh and "kabul" not in soz
+
+
+def test_oto_karar_kabul_yazmaz(monkeypatch, film, fake):
+    """Pilot hicbir dalda kareyi kabul etmez: goz denetimi kontrol gerekli planda karar ister, plani degistirmez."""
+    _otomatik_kip(film)
+    _plan_guncelle(film, keyframe_kisi={"durum": "uyusmuyor", "bulunan": 1, "belirsiz": 0, "beklenen": 0})
+    sayac = []
+    sahte = lambda *a, **k: sayac.append(a)  # noqa: E731
+    monkeypatch.setattr(_pilot_uretici, "_keyframe_uygula", sahte)
+    monkeypatch.setitem(_pilot_uretici._KARAR_UYGULA, "keyframes", sahte)
+    with pytest.raises(_pilot_uretici.KareKarariGerekli):
+        _pilot_uretici.oto_karar(film, "goz_denetimi", fake)
+    assert sayac == []
+    sh = _plan_oku(film)
+    assert sh["keyframe_kontrol"] == "gerekli" and sh["keyframe_kisi"]["durum"] == "uyusmuyor"
+    assert not any(k == "onay" for k, _ in fake.komutlar)

@@ -21,6 +21,7 @@ import _kapi
 import _look_dna
 import _omurga_kapi
 import _ortak
+import _pilot_kare
 import _pilot_kayit
 import oto
 
@@ -306,7 +307,7 @@ def _film_ici_kare(film, ham):
 
 
 def _kare_sec(shot, rel):
-    temiz = {k: v for k, v in shot.items() if k not in ("keyframe_kontrol", "keyframe_denetim")}
+    temiz = {k: v for k, v in shot.items() if k not in _kapi.KARE_DENETIM_IZLERI}
     return {**temiz, "keyframe": rel, "keyframe_kaynak": "yonetmen"}
 
 
@@ -320,9 +321,14 @@ def _keyframe_uygula(film, veri, runner_fn):
     yol = film / "03_previz" / "shotlist.json"
     sl = _ortak.json_oku(yol, {"shots": []})
     shots = sl.get("shots") or []
-    if not any(s.get("id") == shot_id for s in shots):
+    hedef = next((s for s in shots if s.get("id") == shot_id), None)
+    if hedef is None:
         raise ValueError(f"shotlist'te plan yok: {shot_id}")
+    kabul = _pilot_kare.kabul_dogrula(veri, hedef, rel)   # kabul yalniz yonetmen kararindan (karar_ver) gelir
+    nedenler = _kare_nedenleri(hedef)
     _ortak.json_yaz(yol, {**sl, "shots": [_kare_sec(s, rel) if s.get("id") == shot_id else s for s in shots]})
+    if kabul:
+        return _adim_adi("keyframes"), _pilot_kare.kabul_sozu(shot_id, Path(rel).name, nedenler)
     return _adim_adi("keyframes"), f"{shot_id}: {Path(rel).name}"
 
 
@@ -472,13 +478,12 @@ def _olcum(film):
         return {"ad": "master_olcum", "durum": "eksik", "neden": f"ölçülemedi: {e}"}
 
 
+_kare_nedenleri = _pilot_kare.kare_nedenleri
+
+
 def _kare_sorunlari(shot):
-    if shot.get("keyframe_kontrol") != "gerekli":
-        return []
-    denetim = shot.get("keyframe_denetim") or {}
-    sorunlar = [f"{nid}: {m.get('ad')}" for nid, s in denetim.items() if isinstance(s, dict)
-                for m in s.get("maddeler") or [] if not m.get("uygun")]
-    return sorunlar or ["kontrol gerekli"]
+    """Eski alan (aday basina metin listesi): plan nedenlerinin metinleri."""
+    return [n["metin"] for n in _kare_nedenleri(shot)]
 
 
 def _keyframe_adaylari(film):
@@ -500,6 +505,13 @@ def _takeler(film):
             for r in oto._take_log_satirlari(film) if r.get("take")]
 
 
+def _keyframe_veri(film):
+    """Goz karar karti: adaylar (eski), neden (eski, CLI ipucusuz), ozet ve plan bazinda nedenler."""
+    planlar = _pilot_kare.planlar(_shotlist(film).get("shots"))
+    return {"adaylar": _keyframe_adaylari(film), "neden": _pilot_kare.ipucusuz(_kapi.keyframe_sorunu_kademeli(film)[0]),
+            "ozet": _pilot_kare.ozet(planlar), "planlar": planlar}
+
+
 def _onay_ozeti(film, adim):
     a = next((x for x in _adim_durumu.hesapla(film).get("adimlar") or [] if x["id"] == adim), None)
     return {"ozet": f"{a['ad']}: {a.get('neden') or a.get('durum')}" if a else _adim_adi(adim)}
@@ -510,7 +522,7 @@ _VERI = {
     "master_teslim": lambda f: {"master": _onizleme_master(f), "olcum": _olcum(f), "codecler": list(CODECLER),
                                 "boyutlar": list(_boyutlar(f))},
     "look_oneri": lambda f: {"look_dna": _look_dna.yukle(f)},
-    "keyframes": lambda f: {"adaylar": _keyframe_adaylari(f), "neden": _kapi.keyframe_sorunu_kademeli(f)[0]},
+    "keyframes": lambda f: _keyframe_veri(f),
     "dailies": lambda f: {"takeler": _takeler(f)},
     "cekim": lambda f: {"katmanlar": list(SECIM_KATMANLARI), "gpu_butcesi_dk": gpu_butcesi_dk(f),
                         "gpu_tahmin_dk": {k: oto._durak2_plan(f, k, oto._adim_varsayilan(k, None))[1]

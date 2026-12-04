@@ -284,10 +284,10 @@ def _bekle_olayi(film, kayit, veri):
     return _bellek_bekle(film, kayit, kayit.get("adim"), neden.strip())
 
 
-def _kare_karari_bekle(film, kayit, adim, neden):
+def _kare_karari_bekle(film, kayit):
     """'Kontrol gerekli' kare sert kapidir ama hata degil: yonetmen kareyi kabul eder ya da degistirir
-    (kare secimi isareti kaldirir). Pilot keyframe kararinda durur, neden uyarilara yazilir."""
-    kayit = _uyari_ekle_tek(kayit, adim, neden)
+    (kare secimi isareti kaldirir). Pilot keyframe kararinda durur; neden uyarilara yazilmaz, karar kartinda
+    (karar_verisi: neden, ozet, planlar) durur. Pilot kareyi kendisi kabul etmez."""
     return _pilot_kayit.yaz(film, {**kayit, "durum": "karar_bekliyor", "adim": "keyframes", "karar": "keyframes",
                                    "is": None, "son_hata": None})
 
@@ -296,8 +296,8 @@ def _oto_karar_adimi(film, kayit, adim, ad_metin, runner):
     kayit = _pilot_kayit.yaz(film, {**kayit, "durum": "calisiyor", "adim": adim, "karar": None, "son_hata": None})
     try:
         ad, soz = _pilot_uretici.oto_karar(film, adim, runner)
-    except _pilot_uretici.KareKarariGerekli as e:
-        _kare_karari_bekle(film, kayit, adim, e.neden)
+    except _pilot_uretici.KareKarariGerekli:
+        _kare_karari_bekle(film, kayit)
         return None
     except (RuntimeError, ValueError, KeyError) as e:
         _hata_yaz(film, kayit, adim, str(e))
@@ -378,7 +378,7 @@ def yurut(film, calistir=None, en_fazla=200):
         if tur == "hata":
             kontrol = _pilot_uretici._kapi.keyframe_sorunu_kademeli(film)[0] if eylem["adim"] == "goz_denetimi" else ""
             if kontrol:
-                _kare_karari_bekle(film, kayit, eylem["adim"], kontrol)
+                _kare_karari_bekle(film, kayit)
                 return durum(film)
             _hata_yaz(film, kayit, eylem["adim"], eylem["neden"] or "Adım kaldı.")
             return durum(film)

@@ -20,6 +20,7 @@ BRIEF = """# Brief: Pilot Test
 
 TAN = _adim_durumu.tanim()
 SIRA = [a["id"] for a in TAN["adimlar"]]
+_GERCEK_OTO_KARAR = _pilot_uretici.oto_karar
 
 
 @pytest.fixture
@@ -522,8 +523,9 @@ def test_goz_denetimi_kontrol_gerekli_hata_degil_kare_karari(monkeypatch, film):
     assert r["pilot"]["durum"] == "karar_bekliyor"
     assert r["pilot"]["karar"] == "keyframes"
     assert r["pilot"]["son_hata"] is None
-    assert any("1 kisi var" in u["metin"] for u in r["pilot"]["uyarilar"])
-    assert r["karar_verisi"]["adaylar"]
+    # Faz D3: kapi metni uyarilara yazilmaz; neden karar verisinde (kart) durur
+    assert not any("1 kisi var" in u["metin"] for u in r["pilot"]["uyarilar"])
+    assert r["karar_verisi"]["adaylar"] and "planlar" in r["karar_verisi"]
 
 
 def test_omurgada_kalan_goz_denetimi_kontrol_gerekliyse_kare_karari(monkeypatch, film):
@@ -534,7 +536,47 @@ def test_omurgada_kalan_goz_denetimi_kontrol_gerekliyse_kare_karari(monkeypatch,
     assert r["pilot"]["durum"] == "karar_bekliyor"
     assert r["pilot"]["karar"] == "keyframes"
     assert r["pilot"]["son_hata"] is None
-    assert any("1 kisi var" in u["metin"] for u in r["pilot"]["uyarilar"])
+    assert not any("1 kisi var" in u["metin"] for u in r["pilot"]["uyarilar"])
+    assert r["karar_verisi"]["neden"] == "sc01_sh01: 1 kisi var"
+
+
+def test_goz_engeli_uyari_yazmaz_karar_bekler(monkeypatch, film):
+    """Gercek oto_karar + gercek kapi: kontrol gerekli kare pilotu karar kartinda durdurur, kabul yazilmaz."""
+    hat = SahteHat({a: "gecti" for a in SIRA[:SIRA.index("goz_denetimi")]}).bagla(monkeypatch)
+    hat.durumlar["goz_denetimi"] = "onay_bekliyor"
+    monkeypatch.setattr(_pilot_uretici, "oto_karar", _GERCEK_OTO_KARAR)
+    yol = film / "03_previz" / "shotlist.json"
+    sl = json.loads(yol.read_text(encoding="utf-8"))
+    sl["shots"][0].update(keyframe_kontrol="gerekli",
+                          keyframe_kisi={"durum": "uyusmuyor", "bulunan": 1, "belirsiz": 0, "beklenen": 0})
+    yol.write_text(json.dumps(sl), encoding="utf-8")
+    r = pilot.yurut(film)
+    p = r["pilot"]
+    assert p["durum"] == "karar_bekliyor" and p["karar"] == "keyframes" and p["adim"] == "keyframes"
+    assert p["son_hata"] is None
+    assert not any("kontrol gerekli" in u["metin"] for u in p["uyarilar"])
+    assert not any(k.get("adim") in ("keyframes", "goz_denetimi") for k in p.get("gecmis") or [])
+    kv = r["karar_verisi"]
+    assert kv["planlar"][0]["nedenler"][0]["metin"] == "Karede 1 kişi görüldü, plan 0 bekliyor."
+    assert "--kapi-atla" not in json.dumps(kv, ensure_ascii=False)
+    sh = json.loads(yol.read_text(encoding="utf-8"))["shots"][0]
+    assert sh["keyframe_kontrol"] == "gerekli" and sh["keyframe_kaynak"] == "otomatik"
+
+
+def test_karar_ver_kabul_yonetmen_kaydi(monkeypatch, film):
+    """SPA 'Kabul et (yonetmen)' -> karar_ver {karar: keyframes, shot, aday, kabul: true}: kaynak yonetmen."""
+    SahteHat().bagla(monkeypatch)
+    yol = film / "03_previz" / "shotlist.json"
+    sl = json.loads(yol.read_text(encoding="utf-8"))
+    sl["shots"][0].update(keyframe_kontrol="gerekli", keyframe_kisi={"durum": "belirsiz", "bulunan": 0, "belirsiz": 1,
+                                                                      "beklenen": 0})
+    yol.write_text(json.dumps(sl), encoding="utf-8")
+    k = pilot.olay_isle(film, "karar_ver", {"karar": "keyframes", "adim": "keyframes", "shot": "sc01_sh01",
+                                            "aday": "03_previz/keyframes/sc01_sh01__s1.png", "kabul": True})
+    son = k["gecmis"][-1]
+    assert son["kaynak"] == "yonetmen" and "yönetmen kabul etti" in son["soz"]
+    sh = json.loads(yol.read_text(encoding="utf-8"))["shots"][0]
+    assert "keyframe_kontrol" not in sh and "keyframe_kisi" not in sh
 
 
 def test_omurgada_kalan_goz_denetimi_kontrol_yoksa_hata_kalir(monkeypatch, film):

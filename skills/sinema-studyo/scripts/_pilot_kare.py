@@ -1,0 +1,81 @@
+"""Goz denetimi karar karti (Faz D): plan bazinda nedenler, ozet ve yonetmen kabulunun sozu.
+
+Karar turu yine `keyframes`. Bu modul yalniz veri hazirlar; kabul yalniz yonetmen kararindan (`karar_ver`,
+`kabul: true`) gelir, pilot buradan hicbir sey yazmaz. Ekrana giden metinlerde CLI bayragi (`--kapi-atla` vb.) yoktur.
+"""
+import _kapi
+
+OZET_KALIBI = ("{n} planın karesi kontrol istiyor. Kareyi yeniden üretin, bölgesel düzeltin "
+               "ya da kendi sözünüzle kabul edin.")
+KONTROL_METNI = "Otomatik denetim kareyi kontrol gerekli işaretledi."
+VLM_METNI = "Görü modeli yanıt vermedi; kareyi gözle kontrol edin."
+CLI_IPUCLARI = (_kapi.KONTROL_IPUCU, _kapi.KEYFRAME_IPUCU)
+
+
+def _kisi_nedeni(iz):
+    durum = iz.get("durum")
+    if durum == "vlm_yok":
+        return {"tur": "vlm_yok", "metin": VLM_METNI}
+    if durum == "belirsiz":
+        return {"tur": "belirsiz", "metin": f"Kişi sayımı belirsiz ({iz.get('belirsiz')} net olmayan figür)."}
+    if durum == "uyusmuyor":
+        ek = f" ({iz.get('belirsiz')} belirsiz)" if iz.get("belirsiz") else ""
+        return {"tur": "kisi", "metin": f"Karede {iz.get('bulunan')} kişi görüldü{ek}, plan {iz.get('beklenen')} bekliyor."}
+    return None
+
+
+def _nesne_nedenleri(denetim):
+    nedenler = []
+    for nid, sonuc in (denetim or {}).items():
+        if not isinstance(sonuc, dict):
+            continue
+        kotu = [str(m.get("ad")) for m in sonuc.get("maddeler") or [] if isinstance(m, dict) and not m.get("uygun")]
+        if kotu:
+            nedenler.append({"tur": "nesne", "metin": f"{nid}: {', '.join(kotu)} uymuyor."})
+        elif sonuc.get("gecti") is False:
+            nedenler.append({"tur": "nesne", "metin": f"{nid}: yapı kartına uyum düşük."})
+    return nedenler
+
+
+def kare_nedenleri(shot):
+    """Kontrol gerekli planin kisa Turkce nedenleri: [{tur: kisi|belirsiz|vlm_yok|nesne|kontrol, metin}].
+    Kontrol gerekmeyen planda bos liste; iz yoksa tek 'kontrol' maddesi."""
+    if shot.get("keyframe_kontrol") != "gerekli":
+        return []
+    iz = shot.get("keyframe_kisi")
+    kisi = _kisi_nedeni(iz) if isinstance(iz, dict) else None
+    nedenler = [*([kisi] if kisi else []), *_nesne_nedenleri(shot.get("keyframe_denetim"))]
+    return nedenler or [{"tur": "kontrol", "metin": KONTROL_METNI}]
+
+
+def planlar(shots):
+    """Yalniz keyframe_kontrol == 'gerekli' planlar: [{shot, kare, nedenler}]."""
+    return [{"shot": s["id"], "kare": s.get("keyframe") or "", "nedenler": kare_nedenleri(s)}
+            for s in shots or [] if s.get("id") and s.get("keyframe_kontrol") == "gerekli"]
+
+
+def ozet(plan_listesi):
+    return OZET_KALIBI.format(n=len(plan_listesi)) if plan_listesi else ""
+
+
+def ipucusuz(metin):
+    """Kapi metninden CLI ipuclarini (onay komutu, --kapi-atla) cikarir; ekranda yalniz sorun kalir."""
+    temiz = str(metin or "")
+    for ipucu in CLI_IPUCLARI:
+        temiz = temiz.replace(ipucu, "")
+    return temiz.strip()
+
+
+def kabul_dogrula(veri, shot, rel):
+    """`kabul` alani: yoksa False; yalniz bool. True ise aday planin su anki karesi olmali."""
+    kabul = veri.get("kabul", False)
+    if not isinstance(kabul, bool):
+        raise ValueError(f"kabul alanı true ya da false olmalı: {kabul!r}")
+    if kabul and shot.get("keyframe") != rel:
+        raise ValueError("kabul yalnız seçili kare için")
+    return kabul
+
+
+def kabul_sozu(shot_id, ad, nedenler):
+    metinler = "; ".join(n["metin"] for n in nedenler) or "kontrol işareti yoktu"
+    return f"{shot_id}: {ad} (yönetmen kabul etti: {metinler})"
