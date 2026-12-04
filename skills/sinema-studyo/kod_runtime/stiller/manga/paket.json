@@ -1,0 +1,16 @@
+{
+  "id": "manga",
+  "ad_tr": "Manga / çizgi roman",
+  "surum": 1,
+  "kurallar": {
+    "isik_basamaklari": 3,
+    "kontur": {"acik": true, "kalinlik_px": 1.5},
+    "palet_ipucu_isik": ["#ffffff", "#f4f1ea"],
+    "malzeme": "toon",
+    "kamera_egilimi": ["sabit", "push_in", "el_kamerasi", "dolly_in"]
+  },
+  "denetim": {
+    "gerekli_parcalar": [],
+    "yasak_parcalar": ["donusum.nokta_bulutu", "stil.hologram"]
+  }
+}

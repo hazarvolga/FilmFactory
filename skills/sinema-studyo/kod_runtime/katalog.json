@@ -1,0 +1,573 @@
+{
+  "surum": 1,
+  "atmosfer": {
+    "sis": {
+      "ad_tr": "Sis",
+      "parametreler": {
+        "yogunluk": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 1,
+          "varsayilan": 0.5
+        },
+        "ruzgar": {
+          "tur": "vektor3",
+          "min": -5,
+          "max": 5,
+          "varsayilan": [
+            0.3,
+            0,
+            0.1
+          ]
+        }
+      }
+    },
+    "kar_firtinasi": {
+      "ad_tr": "Kar fırtınası",
+      "parametreler": {
+        "yogunluk": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 1,
+          "varsayilan": 0.7
+        },
+        "ruzgar": {
+          "tur": "vektor3",
+          "min": -5,
+          "max": 5,
+          "varsayilan": [
+            1.0,
+            0,
+            0.2
+          ]
+        }
+      }
+    },
+    "orman_isigi": {
+      "ad_tr": "Orman ışığı (ışık huzmeleri)",
+      "parametreler": {
+        "yogunluk": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 1,
+          "varsayilan": 0.5
+        },
+        "ruzgar": {
+          "tur": "vektor3",
+          "min": -5,
+          "max": 5,
+          "varsayilan": [
+            0.1,
+            0.02,
+            0
+          ]
+        }
+      }
+    },
+    "sualti": {
+      "ad_tr": "Sualtı",
+      "parametreler": {
+        "yogunluk": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 1,
+          "varsayilan": 0.5
+        },
+        "ruzgar": {
+          "tur": "vektor3",
+          "min": -5,
+          "max": 5,
+          "varsayilan": [
+            0.1,
+            0.3,
+            0
+          ]
+        }
+      }
+    },
+    "gece_okyanus": {
+      "ad_tr": "Gece okyanus",
+      "parametreler": {
+        "yogunluk": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 1,
+          "varsayilan": 0.5
+        },
+        "ruzgar": {
+          "tur": "vektor3",
+          "min": -5,
+          "max": 5,
+          "varsayilan": [
+            1.0,
+            0,
+            0.3
+          ]
+        }
+      }
+    },
+    "bulut_ustu": {
+      "ad_tr": "Bulut üstü",
+      "parametreler": {
+        "yogunluk": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 1,
+          "varsayilan": 0.6
+        },
+        "ruzgar": {
+          "tur": "vektor3",
+          "min": -5,
+          "max": 5,
+          "varsayilan": [
+            0.4,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "col_tozu": {
+      "ad_tr": "Çöl tozu",
+      "parametreler": {
+        "yogunluk": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 1,
+          "varsayilan": 0.5
+        },
+        "ruzgar": {
+          "tur": "vektor3",
+          "min": -5,
+          "max": 5,
+          "varsayilan": [
+            2.0,
+            0.1,
+            0.3
+          ]
+        }
+      }
+    },
+    "gece_sehir": {
+      "ad_tr": "Gece şehir",
+      "parametreler": {
+        "yogunluk": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 1,
+          "varsayilan": 0.5
+        },
+        "ruzgar": {
+          "tur": "vektor3",
+          "min": -5,
+          "max": 5,
+          "varsayilan": [
+            0.2,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "uzay": {
+      "ad_tr": "Uzay",
+      "parametreler": {
+        "yogunluk": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 1,
+          "varsayilan": 0.5
+        },
+        "ruzgar": {
+          "tur": "vektor3",
+          "min": -5,
+          "max": 5,
+          "varsayilan": [
+            0,
+            0,
+            0.2
+          ]
+        }
+      }
+    },
+    "yok": {
+      "ad_tr": "Yok",
+      "parametreler": {}
+    }
+  },
+  "donusum": {
+    "akan_malzeme": {
+      "ad_tr": "Akan malzeme",
+      "parametreler": {
+        "baslangic_s": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 60,
+          "varsayilan": 0.5
+        },
+        "bitis_s": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 60,
+          "varsayilan": 3.5
+        },
+        "malzeme": {
+          "tur": "secim",
+          "secenekler": [
+            "altin",
+            "gumus",
+            "bakir"
+          ],
+          "varsayilan": "altin"
+        },
+        "yon": {
+          "tur": "secim",
+          "secenekler": [
+            "asagi",
+            "yukari",
+            "sol",
+            "sag"
+          ],
+          "varsayilan": "asagi"
+        }
+      }
+    },
+    "parcaciga_dagilma": {
+      "ad_tr": "Parçacığa dağılma",
+      "parametreler": {
+        "baslangic_s": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 60,
+          "varsayilan": 0.5
+        },
+        "bitis_s": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 60,
+          "varsayilan": 3.5
+        },
+        "yon": {
+          "tur": "secim",
+          "secenekler": [
+            "asagi",
+            "yukari",
+            "sol",
+            "sag"
+          ],
+          "varsayilan": "yukari"
+        },
+        "parca_sayisi": {
+          "tur": "tamsayi",
+          "min": 100,
+          "max": 200000,
+          "varsayilan": 6000
+        }
+      }
+    },
+    "patlama_toplanma": {
+      "ad_tr": "Patlama ve geri toplanma",
+      "parametreler": {
+        "baslangic_s": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 60,
+          "varsayilan": 0.5
+        },
+        "bitis_s": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 60,
+          "varsayilan": 3.5
+        },
+        "yon": {
+          "tur": "secim",
+          "secenekler": [
+            "disari",
+            "iceri"
+          ],
+          "varsayilan": "disari"
+        }
+      }
+    },
+    "nokta_bulutu": {
+      "ad_tr": "Nokta bulutu",
+      "parametreler": {
+        "baslangic_s": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 60,
+          "varsayilan": 0.0
+        },
+        "bitis_s": {
+          "tur": "sayi",
+          "min": 0,
+          "max": 60,
+          "varsayilan": 2.0
+        },
+        "parca_sayisi": {
+          "tur": "tamsayi",
+          "min": 100,
+          "max": 200000,
+          "varsayilan": 20000
+        }
+      }
+    },
+    "yok": {
+      "ad_tr": "Yok",
+      "parametreler": {}
+    }
+  },
+  "kamera": {
+    "sabit": {
+      "ad_tr": "Sabit",
+      "parametreler": {}
+    },
+    "orbit": {
+      "ad_tr": "Yörünge",
+      "parametreler": {}
+    },
+    "dolly_in": {
+      "ad_tr": "Dolly in",
+      "parametreler": {}
+    },
+    "dolly_out": {
+      "ad_tr": "Dolly out",
+      "parametreler": {}
+    },
+    "push_in": {
+      "ad_tr": "Yavaş itme (push in)",
+      "parametreler": {}
+    },
+    "crane": {
+      "ad_tr": "Vinç",
+      "parametreler": {}
+    },
+    "fly_through": {
+      "ad_tr": "İçinden uçuş",
+      "parametreler": {}
+    },
+    "takip": {
+      "ad_tr": "Takip (yan kaydırma)",
+      "parametreler": {}
+    },
+    "rack_focus": {
+      "ad_tr": "Odak kaydırma",
+      "parametreler": {
+        "odak_baslangic_m": {
+          "tur": "sayi",
+          "min": 0.05,
+          "max": 1000,
+          "varsayilan": 2.0
+        },
+        "odak_bitis_m": {
+          "tur": "sayi",
+          "min": 0.05,
+          "max": 1000,
+          "varsayilan": 6.0
+        }
+      }
+    },
+    "el_kamerasi": {
+      "ad_tr": "El kamerası",
+      "parametreler": {}
+    }
+  },
+  "kamera_ortak": {
+    "lens_mm": {
+      "tur": "sayi",
+      "min": 12,
+      "max": 200,
+      "varsayilan": 50
+    },
+    "baslangic_mesafe": {
+      "tur": "sayi",
+      "min": 0.1,
+      "max": 1000,
+      "varsayilan": 6.0
+    },
+    "bitis_mesafe": {
+      "tur": "sayi",
+      "min": 0.1,
+      "max": 1000,
+      "varsayilan": 4.0
+    },
+    "yukselme_derece": {
+      "tur": "sayi",
+      "min": -89,
+      "max": 89,
+      "varsayilan": 8.0
+    },
+    "f_stop": {
+      "tur": "sayi",
+      "min": 1.2,
+      "max": 22,
+      "varsayilan": 2.8
+    },
+    "odak_m": {
+      "tur": "sayi",
+      "min": 0.05,
+      "max": 1000,
+      "varsayilan": 4.5
+    },
+    "salinim": {
+      "tur": "sayi",
+      "min": 0,
+      "max": 1,
+      "varsayilan": 0.0
+    }
+  },
+  "ozne": {
+    "heykel": {
+      "ad_tr": "Heykel (büst/vazo)",
+      "parametreler": {
+        "olcek": {
+          "tur": "sayi",
+          "min": 0.01,
+          "max": 100,
+          "varsayilan": 1.0
+        },
+        "konum": {
+          "tur": "vektor3",
+          "min": -1000,
+          "max": 1000,
+          "varsayilan": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "kup_izgara": {
+      "ad_tr": "Küp ızgarası",
+      "parametreler": {
+        "olcek": {
+          "tur": "sayi",
+          "min": 0.01,
+          "max": 100,
+          "varsayilan": 1.0
+        },
+        "konum": {
+          "tur": "vektor3",
+          "min": -1000,
+          "max": 1000,
+          "varsayilan": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "karahindiba": {
+      "ad_tr": "Karahindiba",
+      "parametreler": {
+        "olcek": {
+          "tur": "sayi",
+          "min": 0.01,
+          "max": 100,
+          "varsayilan": 1.0
+        },
+        "konum": {
+          "tur": "vektor3",
+          "min": -1000,
+          "max": 1000,
+          "varsayilan": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "arazi": {
+      "ad_tr": "Karlı vadi arazisi",
+      "parametreler": {
+        "olcek": {
+          "tur": "sayi",
+          "min": 0.01,
+          "max": 100,
+          "varsayilan": 1.0
+        },
+        "konum": {
+          "tur": "vektor3",
+          "min": -1000,
+          "max": 1000,
+          "varsayilan": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "kedi_siluet": {
+      "ad_tr": "Kedi silueti",
+      "parametreler": {
+        "olcek": {
+          "tur": "sayi",
+          "min": 0.01,
+          "max": 100,
+          "varsayilan": 1.0
+        },
+        "konum": {
+          "tur": "vektor3",
+          "min": -1000,
+          "max": 1000,
+          "varsayilan": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "stil": {
+    "manga": {
+      "ad_tr": "Manga / çizgi roman",
+      "parametreler": {}
+    },
+    "hologram": {
+      "ad_tr": "Hologram nokta bulutu",
+      "parametreler": {}
+    }
+  },
+  "tarif_sinirlari": {
+    "sure_s": [
+      0.5,
+      60
+    ],
+    "seed": [
+      0,
+      2147483647
+    ],
+    "parca_sayisi": [
+      100,
+      200000
+    ],
+    "yogunluk": [
+      0,
+      1
+    ],
+    "lens_mm": [
+      12,
+      200
+    ],
+    "f_stop": [
+      1.2,
+      22
+    ],
+    "salinim": [
+      0,
+      1
+    ]
+  },
+  "rendererler": [
+    "webgpu-forcewebgl",
+    "webgl",
+    "webgpu"
+  ],
+  "renderer_varsayilan": "webgpu-forcewebgl"
+}

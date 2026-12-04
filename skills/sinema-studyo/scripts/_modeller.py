@@ -25,6 +25,7 @@ class ModelHatasi(ValueError):
 # role id -> (title, help, config key path)
 ROLES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "metin": ("Metin ve çeviri", "Brief taslağı, plan kartı, çeviri ve öneriler için dil modeli.", ("niyet_modeli",)),
+    "kod": ("Kod üretimi", "Code ile Üret serbest sahne modülü için yerel kod modeli.", ("kod_modeli",)),
     "gorsel": ("Görsel üretimi", "Karakter, mekân ve keyframe için metinden görsel.", ("modeller", "image")),
     "duzenleme": ("Görsel düzenleme", "Notla yeniden üretme ve bölgesel düzeltme.", ("gorsel", "edit")),
     "video": ("Video motoru", "Planlar için varsayılan çekim motoru.", ("video_motoru",)),
@@ -120,6 +121,7 @@ def scan() -> dict[str, Any]:
             roles[role].append({"id": m["id"], "label": m["id"].split("/")[-1], "size_gb": round(m.get("bytes_on_disk", 0) / 1e9, 1),
                                 "loaded": m.get("state") == "ready", "installed": True,
                                 "note": "görüntü okur" if "vision" in caps else ""})
+    roles["kod"] = [dict(o) for o in roles["metin"]]  # kod modeli de bir sohbet modelidir (Qwen3-Coder)
     roles["duzenleme"] = [{**e, "installed": True} for e in EDIT_ENGINES]
     roles["video"] = _engines(cfg)
     roles["konusma"] = tts_secenekleri()
@@ -134,6 +136,8 @@ def scan() -> dict[str, Any]:
             current = current or "mlx-serve"
         elif rid == "konusma":
             current = current or "chatterbox"
+        elif rid == "kod":
+            current = current or _ortak.VARSAYILAN["kod_modeli"]
         for o in options:
             o["fits"] = (not o.get("size_gb")) or free_gb == 0 or o["size_gb"] <= free_gb
         cards.append({"role": rid, "title": title, "help": help_, "current": current, "options": options})
