@@ -113,3 +113,8 @@ test('her ornek .mjs serbest statik denetimden ok', () => {
     assert.equal(r.ok, true, `${f}: ${JSON.stringify(r.ihlaller)}`);
   }
 });
+
+test('isikBirlestir atmosferin renk sicakligi onerisini isiga tasir (yalniz isik rengi)', () => {
+  assert.equal(isikBirlestir({}, { carpan: 1, sicaklik_k: 4200 }).sicaklik_k, 4200);
+  assert.equal('sicaklik_k' in isikBirlestir({}, { carpan: 1 }), false);
+});

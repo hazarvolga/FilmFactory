@@ -29,9 +29,14 @@ export function isikla(THREE, hex, isikRengi) {
   return new THREE.Color(hex).multiply(new THREE.Color(isikRengi));
 }
 
-/** Uc renkli gok kubbesi (ust, ufuk, alt). Sisten etkilenmez. */
+/**
+ * Uc renkli gok kubbesi (ust, ufuk, alt). Sisten etkilenmez. Gok renkleri `scene.userData.ffGok`'a yazilir: isik
+ * parcasi ortam haritasini (yansima), dolguyu ve yarim kureyi bu goge gore kurar.
+ */
 export function gokKur(ctx, { ust, ufuk, alt, yaricap = 1500, isikRengi = '#ffffff' }) {
   const { THREE, TSL } = ctx;
+  const dizi = (hex) => { const c = isikla(THREE, hex, isikRengi); return [c.r, c.g, c.b]; };
+  ctx.scene.userData.ffGok = Object.freeze({ ust: dizi(ust), ufuk: dizi(ufuk), alt: dizi(alt) });
   const { positionLocal, normalize, mix, smoothstep, color, max } = TSL;
   const geo = new THREE.SphereGeometry(yaricap, 48, 24);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });

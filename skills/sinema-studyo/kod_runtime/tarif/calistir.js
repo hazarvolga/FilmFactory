@@ -32,6 +32,7 @@ export function isikBirlestir(isik = {}, oneriHam = null, hedef = [0, 0.9, 0]) {
     arka_isik: isik.arka_isik ?? true,
     isik_rengi: oneri.isik_rengi ?? '#ffffff',
     ...(oneri.ortam_guc != null ? { ortam_guc: oneri.ortam_guc } : {}),
+    ...(oneri.sicaklik_k != null ? { sicaklik_k: oneri.sicaklik_k } : {}),
     hedef,
   };
 }
