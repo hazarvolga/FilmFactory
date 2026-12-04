@@ -73,6 +73,17 @@ app = FastAPI(
 )
 
 
+# Sandbox'li onizleme iframe'i (allow-same-origin yok) modul ve fetch isteklerini `Origin: null` ile atar.
+# Istisna yalniz salt okunur, belirtec kapili, no-store varlik yoluna ve yalniz GET/HEAD'e; digerleri 403 (H1).
+SANDBOX_VARLIK_ONEKI = "/api/kod-varlik/"
+SANDBOX_YONTEMLERI = frozenset({"GET", "HEAD"})
+
+
+def _sandbox_varlik_istegi(request: Request, origin: str) -> bool:
+    return (origin == "null" and request.method in SANDBOX_YONTEMLERI
+            and request.url.path.startswith(SANDBOX_VARLIK_ONEKI))
+
+
 @app.middleware("http")
 async def loopback_security_guard(request: Request, call_next):
     """Blocks cross-origin and DNS-rebinding requests outside 127.0.0.1 / localhost."""
@@ -81,7 +92,7 @@ async def loopback_security_guard(request: Request, call_next):
         return JSONResponse(status_code=403, content={"detail": "Yalniz localhost erisimi izinlidir."})
 
     origin = request.headers.get("origin")
-    if origin:
+    if origin and not _sandbox_varlik_istegi(request, origin):
         parsed = urlparse(origin)
         if parsed.hostname not in ("127.0.0.1", "localhost"):
             return JSONResponse(status_code=403, content={"detail": "Cross-origin istek reddedildi."})

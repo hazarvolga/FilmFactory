@@ -231,3 +231,33 @@ def test_token_deposu_eszamanli_ver_kayip_yok(tmp_path):
         i.join(timeout=30)
     assert len(tokenler) == 16
     assert set(depo._kayitlar) == set(tokenler), "eszamanli ver belirtec kaybetmemeli"
+
+
+# --- H1: sandbox iframe (Origin: null) yalniz GET/HEAD /api/kod-varlik/ alabilir ---------------------------------
+
+NULL = {"Origin": "null"}
+
+
+def test_origin_null_gecerli_belirtecli_varlik_200():
+    token = _belge("sc01_sh02")["token"]
+    for yol in ("ff/katalog.json", "sahne/sc01_sh02.mjs"):
+        r = client.get(f"/api/kod-varlik/{token}/{yol}", headers=NULL)
+        assert r.status_code == 200, (yol, r.text)
+    # HEAD guard'dan gecer (403 degil); rota yalniz GET tanimladigi icin 405 doner.
+    assert client.head(f"/api/kod-varlik/{token}/sahne/sc01_sh02.mjs", headers=NULL).status_code != 403
+
+
+def test_origin_null_gecersiz_belirtec_404():
+    r = client.get("/api/kod-varlik/uydurma-belirtec-0000/ff/katalog.json", headers=NULL)
+    assert r.status_code == 404
+
+
+def test_origin_null_diger_yol_ve_yontemler_403():
+    token = _belge("sc01_sh02")["token"]
+    assert client.post(f"/api/kod-varlik/{token}/ff/katalog.json", headers=NULL).status_code == 403
+    assert client.put(f"/api/kod-varlik/{token}/ff/katalog.json", headers=NULL).status_code == 403
+    assert client.get(f"/api/projects/{SLUG}/kod/denetim/sc01_sh02", headers=NULL).status_code == 403
+    assert client.get("/api/studio/kod-varlik/x/ff/katalog.json", headers=NULL).status_code == 403
+    assert client.get(f"/api/kod-varlik-baska/{token}/x", headers=NULL).status_code == 403
+    assert client.get(f"/api/kod-varlik/{token}/ff/katalog.json",
+                      headers={"Origin": "http://evil.example"}).status_code == 403
