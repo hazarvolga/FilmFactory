@@ -84,7 +84,18 @@ DINAMIK_ACILIMLAR: dict[tuple[str, str], tuple[str, ...]] = {
 COK_SEGMENTLI_ROTALAR = frozenset({"/api/media/{slug}/{rel_path}", "/{full_path}"})
 
 # Ön yüzde çağıranı olmayan arka uç rotaları ("METOT /yol" -> gerekçe).
+RENK_SPA = (
+    "Renk katmanı (Faz A). Çağıranı codex-gui-spa Renk ekranı (components/color-grade.tsx, color-scopes.tsx, color-delivery.tsx); eski gui/frontend'e bağlanmadı.")
+
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "GET /api/projects/{slug}/renk": RENK_SPA,
+    "PUT /api/projects/{slug}/renk": RENK_SPA,
+    "POST /api/projects/{slug}/renk/baslangic": RENK_SPA,
+    "POST /api/projects/{slug}/renk/scopes": RENK_SPA,
+    "POST /api/projects/{slug}/renk/esle": RENK_SPA,
+    "POST /api/projects/{slug}/renk/onizleme": RENK_SPA,
+    "POST /api/projects/{slug}/renk/davinci-paket": RENK_SPA,
+    "POST /api/projects/{slug}/renk/teslim": RENK_SPA,
     "GET /api/projects/{slug}/kod/motorlar": (
         "Seçmeli kod motorları (cinecode ana; HyperFrames, Remotion). Çağıranı codex-gui-spa Storyboard kod motoru "
         "alanı; eski gui/frontend'e bağlanmadı."),

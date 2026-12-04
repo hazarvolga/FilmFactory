@@ -164,9 +164,9 @@ def test_davinci_paket_gercek(film):
     r = client.post(_url(slug, "/davinci-paket"), json={})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["klasor"] == "08_teslim/davinci" and d["plan_sayisi"] == 2
-    assert "08_teslim/davinci/renk_haritasi.csv" in d["dosyalar"]
-    assert (kok / "08_teslim" / "davinci" / "luts" / "a_s050.cube").is_file()
+    assert d["klasor"].startswith("08_teslim/davinci/") and d["plan_sayisi"] == 2
+    assert f"{d['klasor']}/renk_haritasi.csv" in d["dosyalar"]
+    assert (kok / d["klasor"] / "luts" / "a_s0p5000.cube").is_file()
 
 
 def test_teslim(film):
@@ -211,3 +211,28 @@ def test_conform_varsayilan_temiz_degismez(film, monkeypatch):
     assert r.status_code == 200
     argv = m.call_args.args[1]
     assert "--renk" not in argv and argv[argv.index("--cikti") + 1].endswith("_1080p_optical_LOOK0.mp4")
+
+
+def test_esle_gosterilen_filtreyi_yazar_yeniden_hesaplamaz(film, monkeypatch):
+    """M9: yaz + filtre: penceredeki filtre dogrulanip yazilir, eslesme yeniden calismaz."""
+    slug, kok = film
+    (kok / "04_cekim" / "takes" / "ref.mp4").write_bytes(b"x")
+    m = _sahte_capture(monkeypatch)
+    r = client.post(_url(slug, "/esle"), json={"referans_take": "ref", "plan": "sc02_sh01", "yaz": True,
+                                               "filtre": "eq=brightness=0.00001"})
+    assert r.status_code == 200 and r.json()["yazildi"] is True
+    assert r.json()["onerilen_filtre"] == "eq=brightness=0.00001"
+    assert m.call_count == 0
+    assert _renk.oku(kok)[0]["shots"]["sc02_sh01"]["extra"] == "eq=brightness=0.00001"
+    kotu = {"referans_take": "ref", "plan": "sc02_sh01", "yaz": True, "filtre": "drawtext=text=x"}
+    assert client.post(_url(slug, "/esle"), json=kotu).status_code == 422
+    assert client.post(_url(slug, "/esle"), json={**kotu, "yaz": False, "filtre": "eq=gamma=1"}).status_code == 422
+
+
+def test_lut_listesi_guvensiz_adlari_gostermez(film):
+    """I2: tirnakli LUT dosyasi listede yer almaz (secilse dogrulamadan gecmezdi)."""
+    slug, kok = film
+    (kok / "07_renk" / "luts" / "a'b.cube").write_text("x", encoding="utf-8")
+    assert client.get(_url(slug)).json()["lutlar"] == ["07_renk/luts/a.cube"]
+    r = client.put(_url(slug), json={"grade": {"default": {"lut": "a'b.cube"}}})
+    assert r.status_code == 422

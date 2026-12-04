@@ -50,6 +50,7 @@ class EsleRequest(_Siki):
     referans_take: str
     plan: str
     yaz: bool = False
+    filtre: str | None = None  # yaz ile: penceredeki onerilen filtre aynen (dogrulanarak) yazilir, yeniden hesaplanmaz
 
 
 class TeslimRequest(_Siki):
@@ -72,7 +73,16 @@ def _lutlar(film: Path) -> list[str]:
     if not kok.is_dir():
         return []
     return sorted(p.relative_to(film).as_posix() for p in kok.rglob("*.cube")
-                  if p.is_file() and not any(x.startswith(".") for x in p.relative_to(kok).parts))
+                  if p.is_file() and _gecerli_lut(p.relative_to(film).as_posix()))
+
+
+def _gecerli_lut(rel: str) -> bool:
+    """Listede yalniz dogrulamadan gececek adlar (gizli klasor, tirnak vb. disarida)."""
+    try:
+        _renk.lut_yolu_dogrula(rel)
+    except _renk.RenkHatasi:
+        return False
+    return True
 
 
 def _durum(film: Path, grade: dict | None, uyarilar: list[str]) -> dict[str, Any]:
@@ -155,12 +165,32 @@ async def renk_esle(slug: str, body: EsleRequest) -> dict[str, Any]:
     ref = _take_yolu(film, body.referans_take)
     if not PLAN_RE.fullmatch(body.plan) or body.plan.startswith("."):
         raise HTTPException(status_code=422, detail=f"Gecersiz plan kimligi: {body.plan!r}")
+    if body.filtre is not None:
+        return _esle_filtre_yaz(film, body)
     if body.yaz:
         _grade_oku(film)
     argv = ["match", ref, "--film", film_arg(slug), "--plan", body.plan] + (["--yaz"] if body.yaz else [])
     sonuc = _json_cikti(*await runner.run_capture("renk", argv, timeout=KISA_SURE_S), "match")
     return {"onerilen_filtre": sonuc["suggested_filter"], "yazildi": bool(sonuc.get("yazildi")),
             "kirpilan": sonuc.get("kirpilan") or [], "uyarilar": sonuc.get("uyarilar") or []}
+
+
+def _esle_filtre_yaz(film: Path, body: EsleRequest) -> dict[str, Any]:
+    if not body.yaz:
+        raise HTTPException(status_code=422, detail="filtre yalniz yaz=true ile gonderilir.")
+    _grade_oku(film)
+
+    def fn(g: dict) -> None:
+        shots = dict(g.get("shots") or {})
+        shots[body.plan] = {**(shots.get(body.plan) or {}), "extra": body.filtre}
+        g["shots"] = shots
+
+    try:
+        grade, uyarilar = _renk.guncelle(film, fn)
+    except _renk.RenkHatasi as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"onerilen_filtre": grade["shots"][body.plan].get("extra", ""), "yazildi": True, "kirpilan": [],
+            "uyarilar": uyarilar}
 
 
 @router.post("/projects/{slug}/renk/onizleme")
