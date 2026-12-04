@@ -93,7 +93,7 @@ def test_gercek_turntable_dort_png_256px(tmp_path, blender):
     (film / "continuity.json").write_text(json.dumps({"objects": {"kup": {"glb": "01_bible/referans/nesne/kup.glb"}}}),
                                           encoding="utf-8")
     plan = bp.plan_kur(film, "turntable", grup="nesne", ad="kup", boyut="256x256", onay=True)
-    sonuc = bp.calistir_plan(plan, blender=blender)
+    sonuc = bp.calistir_plan(plan, blender=blender, bellek=lambda: [])  # testte MLX modellerine dokunulmaz
     assert [Path(p).name for p in sonuc["gorseller"]] == ["on.png", "uc_ceyrek.png", "profil.png", "arka.png"]
     for p in sonuc["gorseller"]:
         assert (film / p).stat().st_size > 0

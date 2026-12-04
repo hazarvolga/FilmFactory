@@ -28,6 +28,7 @@ VENDOR_DIR = SCRIPTS.parent / "vendor" / "blender-skills"
 JOB_SURUM = 1
 ISARET = "@@JSON@@"
 ASGARI_SURUM = (5, 2)
+HAFIF_BOS_RAM_GB = 8.0  # gui/backend/guards.py LIGHT_MIN_FREE_GB ile ayni (H3 disi GPU isi)
 JOB_REL = "04_cekim/blender/_paket"
 QA_REL = "03_previz/blender/qa"
 ZAMAN_ASIMI_S = _ortak.zaman_asimi_oku("BLENDER_ZAMAN_ASIMI_S", 3600)
@@ -201,16 +202,35 @@ def _surum_sor(blender: str) -> str | None:
         return None
 
 
-def _mlx_bosalt() -> None:
+def _mlx_bosalt() -> str | None:
+    """En iyi caba; hata yutulmaz, uyari metni olarak doner."""
     try:
         import oto
         oto._mlx_bosalt()
-    except Exception:  # noqa: BLE001 - en iyi caba
-        pass
+    except Exception as exc:  # noqa: BLE001 - is durmaz, kullaniciya uyari gider
+        return f"MLX modelleri boşaltılamadı ({type(exc).__name__}): {exc}"
+    return None
 
 
-def calistir_plan(plan: dict, blender: str | None = None, calistir=None, surum: str | None = None) -> dict:
-    """job.json yazar, gerekirse .bak alir, Blender'i calistirir, sonucu ayristirir ve rapora yazar."""
+def bellek_kapisi(bosalt=None, bos_ram=None) -> list[str]:
+    """Turntable oncesi (CLI ve ajan yolu): MLX bosalt, sonra hafif RAM kurali (GUI guards LIGHT_MIN_FREE_GB ile ayni)."""
+    uyarilar = [u for u in [(bosalt or _mlx_bosalt)()] if u]
+    if bos_ram is None:
+        import _kapi
+        bos_ram = _kapi.bos_ram_gb
+    bos = bos_ram()
+    if bos is None:
+        return [*uyarilar, "Boş RAM ölçülemedi; hafif bellek kuralı denetlenemedi."]
+    if bos < HAFIF_BOS_RAM_GB:
+        raise RuntimeError(f"Bellek ön kontrolü (hafif kural) başarısız: boş RAM {bos:.1f} GB, en az "
+                           f"{HAFIF_BOS_RAM_GB:g} GB gerekir. 'RAM / Modelleri Boşalt' ile belleği boşaltıp yeniden deneyin.")
+    return uyarilar
+
+
+def calistir_plan(plan: dict, blender: str | None = None, calistir=None, surum: str | None = None,
+                  bellek=None) -> dict:
+    """job.json yazar, gerekirse .bak alir, Blender'i calistirir, sonucu ayristirir ve rapora yazar.
+    Turntable'da once bellek kapisi (gercek calistirmada her zaman; sahte calistirmada `bellek` verilirse)."""
     film = Path(plan["film"])
     job = plan["job_veri"]
     girdi, cikti = Path(job["girdi"]), (Path(job["cikti_blend"]) if job["cikti_blend"] else None)
@@ -223,6 +243,9 @@ def calistir_plan(plan: dict, blender: str | None = None, calistir=None, surum: 
         surum = surum or _surum_sor(blender)
     if (calistir is None or surum is not None) and not surum_uygun(surum):
         raise ValueError(f"Blender {ASGARI_SURUM[0]}.{ASGARI_SURUM[1]}+ gerekli (bulunan {surum or 'bilinmiyor'}).")
+    uyarilar = []
+    if job["islem"] == "turntable" and (calistir is None or bellek is not None):
+        uyarilar = (bellek or bellek_kapisi)()  # hic yazmadan once (M5)
     if cikti is not None and cikti.exists():
         shutil.copy2(cikti, cikti.with_suffix(".bak.blend"))
     job_yol = hd.film_ici(film, plan["job"])
@@ -235,8 +258,6 @@ def calistir_plan(plan: dict, blender: str | None = None, calistir=None, surum: 
     if calistir is not None:
         rc, out, err = calistir(cmd, job)
     else:
-        if job["islem"] == "turntable":
-            _mlx_bosalt()
         p = _ortak.sinirli_calistir(cmd, ZAMAN_ASIMI_S, f"Blender paket ({job['islem']})")
         rc, out, err = p.returncode, p.stdout, p.stderr
     sonuc = json_ayikla(out, err)
@@ -253,4 +274,4 @@ def calistir_plan(plan: dict, blender: str | None = None, calistir=None, surum: 
     _ortak.json_yaz(hd.film_ici(film, plan["rapor"]), sonuc)
     return {"ok": True, "islem": job["islem"], "girdi": plan["girdi"], "cikti_blend": plan["cikti_blend"],
             "rapor": plan["rapor"], "job": plan["job"], "beklenen_koleksiyonlar": plan["beklenen_koleksiyonlar"],
-            "gorseller": [hd.goreli(film, p) for p in gorseller], "sonuc": sonuc}
+            "gorseller": [hd.goreli(film, p) for p in gorseller], "sonuc": sonuc, "uyarilar": uyarilar}

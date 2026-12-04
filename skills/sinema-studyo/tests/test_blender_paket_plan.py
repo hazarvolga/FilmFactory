@@ -256,3 +256,26 @@ def test_cikti_yolu_sembolik_bagsa_reddedilir(tmp_path):
     with pytest.raises(ValueError, match="sembolik bag"):
         bp.plan_kur(film, "atmosfer", plan="sh01", zaman="golden", uzerine_yaz=True)
     assert (film / "03_previz" / "blender" / "sh02.blend").read_bytes() == b"BLENDER-sh02"
+
+
+def test_bellek_kapisi_mlx_hatasini_uyari_yapar_ve_az_ramde_durur():
+    """M5: CLI turntable yolu da hafif RAM kuralini uygular; MLX bosaltma hatasi yutulmaz, uyari olur."""
+    uyarilar = bp.bellek_kapisi(bosalt=lambda: "MLX modelleri boşaltılamadı (URLError)", bos_ram=lambda: 20.0)
+    assert uyarilar == ["MLX modelleri boşaltılamadı (URLError)"]
+    assert bp.bellek_kapisi(bosalt=lambda: None, bos_ram=lambda: None) == [
+        "Boş RAM ölçülemedi; hafif bellek kuralı denetlenemedi."]
+    with pytest.raises(RuntimeError, match="hafif kural"):
+        bp.bellek_kapisi(bosalt=lambda: None, bos_ram=lambda: 3.0)
+
+
+def test_turntable_az_ramde_hic_yazmadan_durur(tmp_path):
+    film = _film(tmp_path)
+    plan = bp.plan_kur(film, "turntable", grup="karakter", ad="ayse", onay=True)
+    once = _agac(film)
+    calistir = _sahte_calistir()
+    with pytest.raises(RuntimeError, match="hafif kural"):
+        bp.calistir_plan(plan, calistir=calistir, surum=SURUM,
+                         bellek=lambda: bp.bellek_kapisi(bosalt=lambda: None, bos_ram=lambda: 3.0))
+    assert calistir.cagrilar == [] and _agac(film) == once
+    sonuc = bp.calistir_plan(plan, calistir=_sahte_calistir(), surum=SURUM, bellek=lambda: ["uyari"])
+    assert sonuc["uyarilar"] == ["uyari"]
