@@ -34,7 +34,7 @@ _VARSAYILAN: dict[str, Any] = {
     "atmosfer": {"ad": "yok", "yogunluk": 0.5, "ruzgar": None},  # None: atmosferin kendi ruzgari (JS)
     "ozne": {"tur": "prosedurel", "ad": "heykel", "glb_id": None, "olcek": 1.0, "konum": [0.0, 0.0, 0.0]},
     "donusum": {"ad": "yok", "baslangic_s": 0.0, "bitis_s": None, "malzeme": "altin", "yon": None,  # None: efektin kendi yonu (JS)
-                "parca_sayisi": 20000},
+                "parca_sayisi": 20000, "gecikme_payi": None},  # gecikme_payi None: efektin kendi varsayilani
     "kamera": {"hareket": "sabit", "lens_mm": 50.0, "baslangic_mesafe": 6.0, "bitis_mesafe": 6.0,
                "yukselme_derece": 4.0, "dof": {"acik": False, "f_stop": 2.8, "odak_m": 4.5}, "rack_focus": None,
                "salinim": 0.0},
@@ -48,7 +48,7 @@ _SINIR: dict[str, tuple[float, float, bool]] = {
     "atmosfer.yogunluk": (0.0, 1.0, False), "atmosfer.ruzgar": (-5.0, 5.0, False),
     "ozne.olcek": (0.01, 100.0, False), "ozne.konum": (-1000.0, 1000.0, False),
     "donusum.baslangic_s": (0.0, 60.0, False), "donusum.bitis_s": (0.0, 60.0, False),
-    "donusum.parca_sayisi": (100, 200000, True),
+    "donusum.parca_sayisi": (100, 200000, True), "donusum.gecikme_payi": (0.2, 0.9, False),
     "kamera.lens_mm": (12.0, 200.0, False), "kamera.baslangic_mesafe": (0.1, 1000.0, False),
     "kamera.bitis_mesafe": (0.1, 1000.0, False), "kamera.yukselme_derece": (-89.0, 89.0, False),
     "kamera.salinim": (0.0, 1.0, False), "kamera.dof.f_stop": (1.2, 22.0, False),
@@ -189,7 +189,8 @@ def _donusum(d: _Denetci, ham: Any, katalog: dict[str, Any], sure: Any) -> dict[
         d.hatalar.append(f"donusum.yon bu efekt için geçersiz: {t['yon']!r}. Seçenekler: {', '.join(yonler)}.")
     return {"ad": d.kimlik("donusum.ad", t["ad"], _kimlikler(katalog, "donusum")), "baslangic_s": bas,
             "bitis_s": bit, "malzeme": t["malzeme"], "yon": t["yon"],
-            "parca_sayisi": d.sayi("donusum.parca_sayisi", t["parca_sayisi"])}
+            "parca_sayisi": d.sayi("donusum.parca_sayisi", t["parca_sayisi"]),
+            "gecikme_payi": None if t["gecikme_payi"] is None else d.sayi("donusum.gecikme_payi", t["gecikme_payi"])}
 
 
 def _kamera(d: _Denetci, ham: Any, katalog: dict[str, Any]) -> dict[str, Any]:

@@ -60,3 +60,30 @@ test('bulaniklik yaricapi cozunurlukle ve diyaframla olceklenir', () => {
   assert.ok(Math.abs(post.bulaniklikYaricapPx({ odak_m: 3.2, f_stop: 1.8, lens_mm: 50 }, 1080) - 3 * a) < 1e-9);
   assert.ok(post.bulaniklikYaricapPx({ odak_m: 3.2, f_stop: 8, lens_mm: 50 }, 360) < a);
 });
+
+test('ortam ortusu (GTAO) ayari: varsayilan acik, sinirli; ao(null) ve guc 0 kapatir', () => {
+  assert.deepEqual(post.aoCoz(undefined), post.AO_VARSAYILAN);
+  const a = post.aoCoz({ guc: 9, yaricap: -1 });
+  assert.equal(a.guc, 1);
+  assert.ok(a.yaricap > 0);
+  assert.equal(post.aoCoz(null), null);
+  assert.equal(post.aoCoz({ guc: 0 }), null);
+});
+
+test('zincir api ao fonksiyonu tasir', async () => {
+  const TSL = await import('three/tsl');
+  const z = post.zincirKur({ TSL, renderer: null, scene: null, camera: null });
+  assert.equal(typeof z.api.ao, 'function');
+  z.api.ao(null);
+});
+
+test('M1: ao() argumansiz varsayilani acar (bloom() gibi); yalniz ao(null) kapatir', async () => {
+  const TSL = await import('three/tsl');
+  const z = post.zincirKur({ TSL, renderer: null, scene: null, camera: null });
+  z.api.ao(null);
+  assert.equal(z.aoAyari(), null);
+  z.api.ao();
+  assert.deepEqual(z.aoAyari(), post.AO_VARSAYILAN);
+  z.api.ao({ guc: 0.5 });
+  assert.equal(z.aoAyari().guc, 0.5);
+});

@@ -6,6 +6,9 @@ Bu paket sahneyi siyah-beyaz çizgi roman karesi gibi gösterir. Yalnız ışık
 - `init` içinde, bütün nesneler sahneye eklendikten sonra `ctx.parca.stil.uygula('manga', {})` çağır.
 - Bu çağrı standart malzemeleri üç basamaklı (gölge, yarı ton, ışık) toon malzemeye çevirir ve
   `ctx.post.kontur({ kalinlik_px: 1.5 })` ile mürekkep çizgisini açar. Konturu ayrıca kurma.
+- Aynı çağrı gölge bölgesine ekran tonu (screentone) noktaları basar, hacimli nesnelere siluet mürekkebi
+  (ters kabuk; yakında kalın, uzakta ince) ekler ve fona odak hız çizgileri koyar. Kapatmak için
+  `{ ekran_tonu: false }`, `{ kabuk: false }`, `{ hiz_cizgisi: false }`. Düz zemin (`PlaneGeometry`) kabuk almaz.
 - Kendi malzemeni yazacaksan `MeshStandardNodeMaterial` kullan; stil onu çevirir.
 
 ## Işık

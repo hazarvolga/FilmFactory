@@ -62,6 +62,12 @@ test('donusum ayari: bitis bos ise sure, gecersiz yon efekt varsayilanina doner'
   assert.equal(donusumAyari({ ad: 'akan_malzeme', yon: null }, 4).yon, undefined, 'null: efektin kendi yonu');
 });
 
+test('donusum ayari: gecikme_payi yalniz parcaciga dagilmaya gecer; null efektin kendi varsayilani', () => {
+  assert.equal(donusumAyari({ ad: 'parcaciga_dagilma', gecikme_payi: 0.3 }, 4).gecikme_payi, 0.3);
+  assert.equal('gecikme_payi' in donusumAyari({ ad: 'parcaciga_dagilma', gecikme_payi: null }, 4), false);
+  assert.equal('gecikme_payi' in donusumAyari({ ad: 'akan_malzeme', gecikme_payi: 0.3 }, 4), false);
+});
+
 test('ozne yardimcilari saf', () => {
   const g = gurultuKur(42);
   assert.equal(yukseklik(g, 3, -7), yukseklik(g, 3, -7));
@@ -112,4 +118,9 @@ test('her ornek .mjs serbest statik denetimden ok', () => {
     const r = denetle(readFileSync(join(KOK, 'ornekler', f), 'utf8'), 'serbest');
     assert.equal(r.ok, true, `${f}: ${JSON.stringify(r.ihlaller)}`);
   }
+});
+
+test('isikBirlestir atmosferin renk sicakligi onerisini isiga tasir (yalniz isik rengi)', () => {
+  assert.equal(isikBirlestir({}, { carpan: 1, sicaklik_k: 4200 }).sicaklik_k, 4200);
+  assert.equal('sicaklik_k' in isikBirlestir({}, { carpan: 1 }), false);
 });

@@ -79,3 +79,10 @@ test('atmosfer dosyalari LOOK=0 ve zaman kurallarindan gecer', () => {
     assert.deepEqual(s.ihlaller, [], ad);
   }
 });
+
+test('gok kubbesi gok renklerini isik icin sahneye kaydeder', async () => {
+  const ctx = await sahteCtx();
+  atmosfer.kur(ctx, 'sis', {});
+  const g = ctx.scene.userData.ffGok;
+  assert.ok(g && g.ust.length === 3 && g.alt.length === 3);
+});

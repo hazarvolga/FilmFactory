@@ -2,8 +2,12 @@
 // Ton esleme ve renk uzayi host'ta (renderOutput, NeutralToneMapping). Zincir modul init'inden sonra bir kez kurulur.
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
+import { ao as gtao } from 'three/addons/tsl/display/GTAONode.js';
 
 export const BLOOM_VARSAYILAN = Object.freeze({ esik: 0.85, guc: 0.6, yaricap: 0.4 });
+/** Ortam ortusu (GTAO): temas golgesi ve kivrim karartmasi. Varsayilan acik; zamansal suzme kapali (belirlenimci). */
+export const AO_VARSAYILAN = Object.freeze({ guc: 0.85, yaricap: 0.45 });
+const AO_COZUNURLUK = 0.5;
 const COC_MM = 0.03; // 35 mm tam kare icin kabul edilen bulaniklik dairesi
 
 const sinirla = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -25,6 +29,19 @@ function bloomCoz(a = {}) {
     guc: sinirla(Number(a.guc ?? BLOOM_VARSAYILAN.guc), 0, 3),
     yaricap: sinirla(Number(a.yaricap ?? BLOOM_VARSAYILAN.yaricap), 0, 1),
   };
+}
+
+/**
+ * AO ayari: undefined -> varsayilan, null ya da guc 0 -> kapali. guc 0..1, yaricap (m) 0.05..3.
+ * @param {{guc?:number, yaricap?:number}|null|undefined} a
+ */
+export function aoCoz(a) {
+  if (a === undefined) return AO_VARSAYILAN;
+  if (a === null || Number(a.guc) === 0) return null;
+  return Object.freeze({
+    guc: sinirla(Number(a.guc ?? AO_VARSAYILAN.guc), 0, 1),
+    yaricap: sinirla(Number(a.yaricap ?? AO_VARSAYILAN.yaricap), 0.05, 3),
+  });
 }
 
 /**
@@ -56,13 +73,13 @@ function dofKontrol(TSL, a, olcek) {
 
 /**
  * @param {{THREE:object, TSL:object, renderer:object, scene:object, camera:object}} o
- * @returns {{api:object, cikti:()=>object, guncelle:(t:number)=>void}}
+ * @returns {{api:object, cikti:()=>object, guncelle:(t:number)=>void, aoAyari:()=>object|null}}
  */
 export function zincirKur({ TSL, renderer, scene, camera, overlay = false }) {
   const olcek = { yukseklik: renderer?.domElement?.height ? renderer.domElement.height / renderer.getPixelRatio() : 1080,
     ssaa: renderer?.getPixelRatio ? renderer.getPixelRatio() : 1 };
   const boyut = [renderer?.domElement?.width || 1920, renderer?.domElement?.height || 1080];
-  let bloomAyar = null, dofAyar = null, konturAyar = null, kuruldu = null;
+  let bloomAyar = null, dofAyar = null, konturAyar = null, aoAyar = AO_VARSAYILAN, kuruldu = null;
   const api = Object.freeze({
     bloom(a) { bloomAyar = a === null || a?.guc === 0 ? null : bloomCoz(a); },
     dof(a = {}) {
@@ -70,6 +87,8 @@ export function zincirKur({ TSL, renderer, scene, camera, overlay = false }) {
       const k = dofAyar;
       return Object.freeze({ odak: (m) => k.odakAyarla(m) });
     },
+    /** Ortam ortusu: varsayilan acik; ao() varsayilan, ao(null) ya da guc 0 kapatir. */
+    ao(a) { aoAyar = aoCoz(a); },
     kontur(a = {}) { konturAyar = { kalinlik_px: sinirla(Number(a.kalinlik_px ?? 1.5), 0.5, 6), esik: Number(a.esik ?? 0.5) }; },
   });
   function cikti() {
@@ -77,7 +96,7 @@ export function zincirKur({ TSL, renderer, scene, camera, overlay = false }) {
     const gecis = TSL.pass(scene, camera);
     if (konturAyar) gecis.setMRT(TSL.mrt({ output: TSL.output, normal: TSL.normalView }));
     const sahne = gecis.getTextureNode('output');
-    let renk = sahne;
+    let renk = aoAyar ? aoUygula(TSL, gecis, sahne, aoAyar, camera) : sahne;
     // DOF birlesimi alfayi 1 yazar: bindirmede sahne gecisinin alfasi geri konur (bulaniklik yalniz renkte).
     if (dofAyar) renk = dof(renk, gecis.getViewZNode(), dofAyar.odak, dofAyar.aralik, dofAyar.bokeh);
     if (dofAyar && overlay) renk = TSL.vec4(renk.rgb, sahne.a);
@@ -86,7 +105,18 @@ export function zincirKur({ TSL, renderer, scene, camera, overlay = false }) {
     kuruldu = konturAyar ? konturUygula(TSL, gecis, renk, konturAyar, olcek, boyut) : renk;
     return kuruldu;
   }
-  return { api, cikti, guncelle() {} };
+  return { api, cikti, guncelle() {}, aoAyari: () => aoAyar };
+}
+
+// GTAO derinlikten (normal derinlikten turetilir, MRT gerekmez); yarim cozunurluk, 2x SSAA inisinde yumusar.
+// Saydam parcaciklar derinlik yazmadigi icin ortuye girmez; fon (uzak derinlik) etkilenmez. Alfa korunur.
+function aoUygula(TSL, gecis, sahne, a, camera) {
+  const d = gtao(gecis.getTextureNode('depth'), null, camera);
+  d.resolutionScale = AO_COZUNURLUK;
+  d.radius.value = a.yaricap;
+  d.useTemporalFiltering = false;
+  const ortu = TSL.mix(TSL.float(1), d.getTextureNode().r, a.guc);
+  return TSL.vec4(sahne.rgb.mul(ortu), sahne.a);
 }
 
 /** Kontur esikleri (saf): goreli derinlik farki ve normal farki icin smoothstep sinirlari. */

@@ -1,6 +1,6 @@
 // Gece sehir: tohumlu bina blogu (instanced kutu), dunya konumundan isikli pencere izgarasi, sokak isiklari, pus.
 import { ayarCoz, gokKur, sisKur, isikla, topla, zeminKur } from './ortak.js';
-import { kur as alan } from './parcacik_alani.js';
+import { kur as alan, katmanliKur } from './parcacik_alani.js';
 
 export const VARSAYILAN = { yogunluk: 0.5, ruzgar: [0.2, 0, 0] };
 
@@ -47,13 +47,13 @@ export function kur(ctx, hamAyar) {
   const m = a.merkez;
   const pus = isikla(THREE, 0x141a26, a.isik_rengi);
   scene.background = pus.clone();
-  sisKur(ctx, pus, 0.006 + 0.012 * a.yogunluk);
+  sisKur(ctx, pus, 0.006 + 0.012 * a.yogunluk, { taban: m[1], dusus: 0.04 });
   const gok = { nesne: gokKur(ctx, { ust: 0x05070c, ufuk: 0x2a2630, alt: 0x141a26, isikRengi: a.isik_rengi }) };
   const zemin = { nesne: zeminKur(ctx, { renk: 0x16181c, boyut: 400, puruz: 0.35, y: m[1] }) };
   const lambalar = alan(ctx, 'sehir_lamba', {
     sayi: 160, kutu: [8, 0.01, 200], merkez: [m[0], m[1] + 5, m[2] - 100], ruzgar: [0, 0, 0],
   }, { boyut: 0.5, boyutSapma: 0.2, renk: isikla(THREE, 0xffb66b, a.isik_rengi).multiplyScalar(4), opaklik: 1, toplamali: true });
-  const pusParca = alan(ctx, 'sehir_pus', {
+  const pusParca = katmanliKur(ctx, 'sehir_pus', {
     sayi: Math.round(600 + 1500 * a.yogunluk), kutu: [30, 12, 40], merkez: [m[0], m[1] + 6, m[2] - 15],
     ruzgar: a.ruzgar, dusus: 0.02, hizSapma: 0.5, gurultuGenlik: 0.6, gurultuFrekans: 0.2,
   }, { boyut: 0.03, boyutSapma: 0.5, renk: new THREE.Color(1.2, 1.1, 1.0), opaklik: 0.5 });

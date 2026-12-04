@@ -75,7 +75,8 @@ test('manga: uc basamak -> golge yarisi + iki artan basamak', () => {
 test('manga: uygula standart malzemeleri toon yapar ve konturu acar', async () => {
   let kontur = null;
   let bloom = 'dokunulmadi';
-  const post = { bloom(a) { bloom = a; }, dof() { return { odak() {} }; }, kontur(a) { kontur = a; } };
+  let ao = 'dokunulmadi';
+  const post = { bloom(a) { bloom = a; }, ao(a) { ao = a; }, dof() { return { odak() {} }; }, kontur(a) { kontur = a; } };
   const ctx = await sahteCtx({}, { parcaKur, post });
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardNodeMaterial({ color: 0x888888 }));
   ctx.scene.add(mesh);
@@ -84,6 +85,7 @@ test('manga: uygula standart malzemeleri toon yapar ve konturu acar', async () =
   assert.ok(mesh.material.color.equals(new THREE.Color(0x888888)));
   assert.equal(kontur.kalinlik_px, 1.5);
   assert.equal(bloom, null);
+  assert.equal(ao, null, 'manga: ortam ortusu kapali (kagit fonda gri leke yok)');
 });
 
 test('kontur esikleri sinirli ve sirali', () => {
@@ -103,7 +105,8 @@ test('hologram: nokta bulutu olmadan acik hata', async () => {
 
 test('hologram: nokta bulutuyla izgara, halka ve guclu bloom kurulur; kaide gizlenir', async () => {
   let bloom = null;
-  const post = { bloom(a) { bloom = a; }, dof() { return { odak() {} }; }, kontur() {} };
+  let ao = 'dokunulmadi';
+  const post = { bloom(a) { bloom = a; }, ao(a) { ao = a; }, dof() { return { odak() {} }; }, kontur() {} };
   const ctx = await sahteCtx({}, { parcaKur, post });
   const ozne = await ctx.parca.ozne.kur({ tur: 'prosedurel', ad: 'heykel', olcek: 1, konum: [0, 0, 0] });
   const bulut = ctx.parca.donusum.kur('nokta_bulutu', ozne.nesne, { parca_sayisi: 500, ...donusumEk('nokta_bulutu') });
@@ -111,6 +114,7 @@ test('hologram: nokta bulutuyla izgara, halka ve guclu bloom kurulur; kaide gizl
   assert.ok(ctx.scene.getObjectByName('ff-hologram-izgara'));
   assert.ok(ctx.scene.getObjectByName('ff-hologram-halka'));
   assert.ok(bloom.guc >= 0.8);
+  assert.equal(ao, null, 'hologram: isiksiz sahnede ortam ortusu kapali');
   assert.equal(ozne.ekler[0].visible, false);
   s.guncelle(1.2);
 });
