@@ -4,6 +4,9 @@
   sinema.py kod tarif <film> --plan ID [--tarif-json J | --goster] [--mod sablon|serbest] [--set ID] [--stil ID] [--json]
   sinema.py kod set <film> --set ID [--set-json J | --goster] [--json]
   sinema.py kod denetle <film> --plan ID [--dinamik] [--json]
+  sinema.py kod sahne-uret <film> --plan ID [--stil ID] [--tur 1..3] [--duzeltme METIN] [--kayitli-yanit DIZIN]
+                           [--dry-run] [--json]
+  sinema.py kod sablona-don <film> --plan ID [--json]
 
 Eski `sinema.py kod <film> ...` cagrisi kod.py'de aynen kalir. Ajan onay yazmaz; bu komutlar
 yalniz plan alanlarini, set dosyasini ve denetim kaydini yazar.
@@ -13,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import copy
+import datetime
 import json
+import shutil
 import sys
 import tempfile
 from collections.abc import Callable
@@ -27,7 +32,7 @@ import _ortak
 
 JSON_MAKS_BAYT = 16384
 KOD_MODLARI = ("sablon", "serbest")
-SONRAKI_FAZ = ("yonlendir", "sahne-uret", "sablona-don", "bake")
+SONRAKI_FAZ = ("yonlendir", "bake")
 
 
 class AltKomutHatasi(ValueError):
@@ -291,8 +296,121 @@ def k_denetle(argv: list[str]) -> int:
     return 0 if rapor["durum"] == "gecti" else 1
 
 
+def _tur_sayisi(deger: str) -> int:
+    import _kod_onarim
+    try:
+        n = int(deger)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError("tur sayısı tam sayı olmalı") from e
+    if not 1 <= n <= _kod_onarim.MAX_TUR:
+        raise argparse.ArgumentTypeError(f"tur sayısı 1 ile {_kod_onarim.MAX_TUR} arasında olmalı")
+    return n
+
+
+def _uretim_uyarilari(film: Path, shot: dict[str, Any], hazir: bool) -> list[str]:
+    import _kod_elestirmen
+    uyarilar = []
+    if not hazir:
+        uyarilar.append("Kod modeli MLX-Serve'de hazır görünmüyor; önce modeli yükleyin.")
+    if not (_kod_runtime.runtime_kok() / "denetim" / "statik.mjs").is_file() or not shutil.which("node"):
+        uyarilar.append("Statik denetleyici çalıştırılamıyor (node ya da kod_runtime eksik); sahne denetimden geçemez.")
+    if _kod_denetim._capture_yolu() is None:
+        uyarilar.append("cinecode capture.mjs bulunamadı; dinamik denetim yapılamaz.")
+    if _kod_elestirmen.hedef_keyframe(film, shot) is None:
+        uyarilar.append("Planın seçili keyframe'i yok; eleştirmen yalnız görsel değerlendirmeyle çalışır.")
+    uyarilar.append("Kod modeli ve görsel model belleği kullanır; H3 çekimiyle aynı anda başlatmayın.")
+    return uyarilar
+
+
+def k_sahne_uret(argv: list[str]) -> int:
+    import _kod_onarim
+    import _kod_serbest
+    ap = argparse.ArgumentParser(prog="sinema.py kod sahne-uret", description="Serbest sahne modülü üret ve denetle")
+    ap.add_argument("film")
+    hedef = ap.add_mutually_exclusive_group(required=True)
+    hedef.add_argument("--plan")
+    hedef.add_argument("--set", dest="set_id")
+    ap.add_argument("--stil", default=None)
+    ap.add_argument("--tur", type=_tur_sayisi, default=_kod_onarim.MAX_TUR)
+    ap.add_argument("--duzeltme", default=None)
+    ap.add_argument("--kayitli-yanit", default=None)
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--json", dest="as_json", action="store_true")
+    a = ap.parse_args(argv)
+    if a.set_id is not None:
+        raise AltKomutHatasi("Set modülü üretimi henüz yok; sahneyi plan için üretin.")
+    film = _ortak.film_yolu(a.film)
+    sl = shotlist_oku(film)
+    shot = plan_bul(sl, a.plan)
+    if a.stil is not None:
+        _stil_dogrula(a.stil, _katalog())
+    if a.duzeltme is not None and len(a.duzeltme.encode("utf-8")) > JSON_MAKS_BAYT:
+        raise AltKomutHatasi(f"Düzeltme metni en fazla {JSON_MAKS_BAYT} bayt olabilir.")
+    kayitli = Path(a.kayitli_yanit).expanduser() if a.kayitli_yanit else None
+    if kayitli is not None and not kayitli.is_dir():
+        raise AltKomutHatasi(f"Kayıtlı yanıt klasörü yok: {kayitli}")
+    model = _kod_serbest._kod_modeli(None)
+    stil = a.stil or shot.get("kod_stil")
+    if a.dry_run:
+        hazir = True if kayitli else _kod_onarim.model_hazir(model)
+        veri = {"durum": "dry-run", "plan": a.plan, "model": model, "model_hazir": hazir, "stil": stil,
+                "tur": a.tur, "tahmin_dk": _kod_onarim.tahmin_dk(a.tur),
+                "uyarilar": _uretim_uyarilari(film, shot, hazir)}
+        _yaz(veri, a.as_json, f"{a.plan}: en fazla {a.tur} tur, yaklaşık {veri['tahmin_dk']} dk ({model})")
+        return 0
+    w, h, fps = plan_boyutu(sl)
+    gonder = _kod_serbest.kayitli_gonder(kayitli) if kayitli else None
+    sonuc = _kod_onarim.dongu(film, shot, max_tur=a.tur, stil=stil, duzeltme=a.duzeltme, gonder=gonder,
+                              width=w, height=h, fps=fps)
+    if sonuc.durum == "gecti":
+        plan_guncelle(film, a.plan, {"kod_mod": "serbest", **({"kod_stil": stil} if stil else {})})
+    veri = {"plan": a.plan, "model": model, "stil": stil, **_kod_onarim.sonuc_dict(sonuc, film)}
+    _yaz(veri, a.as_json, f"{a.plan}: {sonuc.durum} ({len(sonuc.turlar)} tur)")
+    return 0 if sonuc.durum == "gecti" else 1
+
+
+def _arsiv_klasoru(film: Path, plan: str) -> Path:
+    damga = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    taban = _kod_denetim.koken_yolu(film, plan).parent / "arsiv"
+    aday = taban / f"{plan}_{damga}"
+    n = 2
+    while aday.exists():
+        aday = taban / f"{plan}_{damga}_{n}"
+        n += 1
+    return aday
+
+
+def k_sablona_don(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="sinema.py kod sablona-don", description="Serbest sahneyi arşivle, şablona dön")
+    ap.add_argument("film")
+    ap.add_argument("--plan", required=True)
+    ap.add_argument("--json", dest="as_json", action="store_true")
+    a = ap.parse_args(argv)
+    film = _ortak.film_yolu(a.film)
+    plan_bul(shotlist_oku(film), a.plan)
+    koken = _kod_denetim.koken_yolu(film, a.plan)
+    kd = koken.parent.parent
+    adaylar = [koken.with_suffix(".mjs"), koken.parent / f"{a.plan}.taslak.mjs"]
+    if koken.is_file():
+        adaylar += [kd / f"{a.plan}.html", kd / "denetim" / f"{a.plan}.json", koken]
+    tasinacak = [p for p in adaylar if p.is_file()]
+    tasinan = []
+    if tasinacak:
+        arsiv = _arsiv_klasoru(film, a.plan)
+        arsiv.mkdir(parents=True)
+        for p in tasinacak:
+            hedef = arsiv / p.name if p.parent.name != "denetim" else arsiv / f"denetim_{p.name}"
+            shutil.move(str(p), str(hedef))
+            tasinan.append(str(hedef.relative_to(film)))
+    plan_guncelle(film, a.plan, {"kod_mod": "sablon"})
+    _yaz({"durum": "sablona_dondu", "plan": a.plan, "tasinan": tasinan}, a.as_json,
+         f"{a.plan}: şablona dönüldü, {len(tasinan)} dosya arşivlendi.")
+    return 0
+
+
 KOMUTLAR: dict[str, Callable[[list[str]], int]] = {
     "katalog": k_katalog, "tarif": k_tarif, "set": k_set, "denetle": k_denetle,
+    "sahne-uret": k_sahne_uret, "sablona-don": k_sablona_don,
 }
 
 
