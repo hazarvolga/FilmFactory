@@ -102,6 +102,7 @@ class KodRenderRequest(BaseModel):
     codec: Literal["h264", "hevc10", "prores4444"] | None = None
     dry_run: bool = False
     yazi: bool = False      # yalniz `yazi` alani olan planlarin kinetik yazi bindirmesini uretir (`kod --yazi`)
+    overlay: bool = False   # saydam RGBA bindirme katmani (`kod --overlay`): 03_previz/kod/overlays/<plan>/; tarif ve serbest dahil
     motor: Literal["cinecode", "hyperframes", "remotion"] | None = None   # yoksa plan/proje kod_motoru, sonra cinecode
     confirm_token: str | None = None   # dry-run belirteci; CPU sablonu dahil her render ister
 
@@ -125,8 +126,10 @@ def _build_kod_argv(slug: str, body: KodRenderRequest) -> list[str]:
             raise HTTPException(status_code=400, detail=f"Gecersiz plan kimligi: {plan_clean!r}")
         argv.extend(["--plan", plan_clean])
     if body.yazi:
-        argv.append("--yazi")
-    elif body.sablon:
+        argv.append("--yazi")   # --yazi bindirmeyi de acar; ayrica --overlay gerekmez
+    elif body.overlay:
+        argv.append("--overlay")
+    if not body.yazi and body.sablon:
         argv.extend(["--sablon", body.sablon])
     if body.size and body.size.strip():
         size_clean = body.size.strip()

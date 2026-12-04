@@ -125,3 +125,39 @@ def test_serbest_plan_render_gpu_isi(gpu_filmi, sahte_runner, plan):
 def test_baslik_render_gpu_isi_degil(gpu_filmi, sahte_runner):
     assert _gpu_render({"plan": "p_duz", "sablon": "baslik"}) is False
     assert _gpu_render({"plan": "p_duz"}) is False
+
+
+# --- Bindirme: tarif ve serbest planlar videonun ustune saydam katman (kod --overlay) ----
+
+def test_overlay_argvye_gecer(sahte_runner):
+    govde = {"plan": "sc01_sh01", "sablon": "tarif", "overlay": True}
+    r = client.post(URL, json={**govde, "dry_run": True})
+    assert r.status_code == 200, r.text
+    dry_argv = shoot.runner.run_capture.call_args.args[1]
+    assert "--overlay" in dry_argv
+    r = client.post(URL, json={**govde, "confirm_token": r.json()["confirm_token"]})
+    assert r.status_code == 200, r.text
+    argv = sahte_runner.call_args.args[1]
+    assert "--overlay" in argv and argv[argv.index("--sablon") + 1] == "tarif"
+
+
+def test_overlay_varsayilan_kapali(sahte_runner):
+    _belirtec()
+    assert "--overlay" not in shoot.runner.run_capture.call_args.args[1]
+
+
+def test_bindirmesiz_belirtec_bindirmeye_gecmez(sahte_runner):
+    token = _belirtec()
+    r = client.post(URL, json={**GOVDE, "overlay": True, "confirm_token": token})
+    assert r.status_code == 428
+    sahte_runner.assert_not_called()
+
+
+def test_yazi_ile_overlay_tek_bayrak(sahte_runner):
+    client.post(URL, json={"plan": "sc01_sh01", "yazi": True, "overlay": True, "dry_run": True})
+    argv = shoot.runner.run_capture.call_args.args[1]
+    assert "--yazi" in argv and "--overlay" not in argv
+
+
+def test_serbest_plan_bindirmesi_gpu_isi(gpu_filmi, sahte_runner):
+    assert _gpu_render({"plan": "p_serbest", "overlay": True}) is True
