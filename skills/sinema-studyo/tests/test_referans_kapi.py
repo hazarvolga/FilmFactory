@@ -115,9 +115,35 @@ def test_kisi_istemi_sifiri_ve_dislamayi_soyler(tmp_path):
     assert "empty list" in istem and "statue" in istem and "reflection" in istem
     js = gorulen["response_format"]["json_schema"]
     assert js["name"] == "kisi_tespit" and js["strict"] is True
-    assert gorulen["max_tokens"] == 200
+    assert gorulen["max_tokens"] == _referans.KISI_MAX_TOKENS >= 600   # review M1: 200 kalabalik karede kesiliyordu
     oge = js["schema"]["properties"]["kisiler"]["items"]
     assert oge["properties"]["boyut"]["enum"] == ["buyuk", "orta", "kucuk", "cok_kucuk"]
+
+
+def _kesik_yanit(n, kes=30):
+    """n kisilik gecerli JSON'u sondan `kes` karakter kirpar (max_tokens dolunca model yaniti yarida kalir)."""
+    metin = json.dumps({"kisiler": [_kisi("orta", True, f"konum {i}") for i in range(n)]})
+    return {"choices": [{"message": {"content": metin[:-kes]}, "finish_reason": "length"}]}
+
+
+def test_kisi_tespit_kesik_yanit_belirsiz_sayilir(tmp_path):
+    """Review M1: 9 kisilik yanit yarida kesilir -> vlm_yok degil; tam ogeler sayilir, kalan belirsiz, kesik isaretli."""
+    png = _pano(tmp_path / "k.png")
+    r = _referans.kisi_tespit(png, gonder=lambda g: _kesik_yanit(9))
+    assert r["kesik"] is True
+    assert r["kesin"] == 8 and r["belirsiz"] == 1 and len(r["kisiler"]) == 8
+
+
+def test_kisi_tespit_cozulemeyen_yanit_belirsiz(tmp_path):
+    png = _pano(tmp_path / "k.png")
+    r = _referans.kisi_tespit(png, gonder=lambda g: {"choices": [{"message": {"content": "{\"kisiler\": [{\"konum"}}]})
+    assert r == {"kesin": 0, "belirsiz": 1, "kisiler": [], "kesik": True}
+
+
+def test_kisi_tespit_tam_yanit_kesik_alani_tasimaz(tmp_path):
+    png = _pano(tmp_path / "k.png")
+    r = _referans.kisi_tespit(png, gonder=lambda g: _yanit({"kisiler": [_kisi("orta", True)] * 9}))
+    assert r["kesin"] == 9 and "kesik" not in r
 
 
 def test_kisi_tespit_bozuk_yanit(tmp_path):

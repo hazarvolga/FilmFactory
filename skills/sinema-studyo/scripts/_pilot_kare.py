@@ -22,8 +22,14 @@ def _kisi_nedeni(iz):
     durum = iz.get("durum")
     if durum == "vlm_yok":
         return {"tur": "vlm_yok", "metin": VLM_METNI}
+    kesik = bool(iz.get("kesik"))
+    if durum == "belirsiz" and kesik:
+        return {"tur": "belirsiz",
+                "metin": f"Kişi sayımı belirsiz: kare kalabalık, sayım tamamlanamadı (en az {iz.get('bulunan')} net kişi)."}
     if durum == "belirsiz":
         return {"tur": "belirsiz", "metin": f"Kişi sayımı belirsiz ({iz.get('belirsiz')} net olmayan figür)."}
+    if durum == "uyusmuyor" and kesik:
+        return {"tur": "kisi", "metin": f"Karede en az {iz.get('bulunan')} kişi görüldü, plan {iz.get('beklenen')} bekliyor."}
     if durum == "uyusmuyor":
         ek = f" ({iz.get('belirsiz')} belirsiz)" if iz.get("belirsiz") else ""
         return {"tur": "kisi", "metin": f"Karede {iz.get('bulunan')} kişi görüldü{ek}, plan {iz.get('beklenen')} bekliyor."}

@@ -1123,9 +1123,12 @@ def beklenen_insan(cont, shot):
     return sum(1 for c in shot.get("characters") or [] if _karakter.karakter_turu(karakterler.get(c)) == "insan")
 
 
-def kisi_durumu(kesin, belirsiz, beklenen):
+def kisi_durumu(kesin, belirsiz, beklenen, kesik=False):
     """'gecti' | 'belirsiz' | 'uyusmuyor'. Belirsiz: beklenen sayi kesin ile kesin+belirsiz arasinda (emin olunmayan
-    figurler farki kapatabilir); kapi yine kontrol gerekli der, yalniz ek seed denenmez."""
+    figurler farki kapatabilir); kapi yine kontrol gerekli der, yalniz ek seed denenmez. Kesik yanitta (kalabalik kare,
+    sayim yarim) kesin sayi alt sinirdir: beklenenden fazlaysa uyusmazlik kesin, degilse belirsiz."""
+    if kesik:
+        return "uyusmuyor" if kesin > beklenen else "belirsiz"
     if kesin == beklenen and belirsiz == 0:
         return "gecti"
     if kesin <= beklenen <= kesin + belirsiz:
@@ -1134,12 +1137,14 @@ def kisi_durumu(kesin, belirsiz, beklenen):
 
 
 def _kisi_denetle(kare, beklenen, runner_fn, calistirilan):
-    """(kesin, belirsiz); sayilamazsa None (model kapali vb.). Eski cikti (belirsiz alani yok) belirsiz=0 sayilir."""
+    """(kesin, belirsiz, kesik); sayilamazsa None (model kapali vb.). Eski cikti (belirsiz alani yok) belirsiz=0 sayilir."""
     rc, out, _ = _calistir_kaydet(runner_fn, calistirilan, "keyframes", "gorsel",
                                   ["denetle", kare, "--kisi", str(beklenen), "--json"])
     try:
         veri = json.loads(out) if rc == 0 else None
-        return (int(veri["kisi"]), int(veri.get("belirsiz") or 0)) if veri is not None else None
+        if veri is None:
+            return None
+        return int(veri["kisi"]), int(veri.get("belirsiz") or 0), bool(veri.get("kesik"))
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -1149,16 +1154,19 @@ def _kisi_kapisi(shot_id, sayim, beklenen):
     if sayim is None:
         iz = {"durum": "vlm_yok", "bulunan": None, "belirsiz": None, "beklenen": beklenen}
         return 1, f"{shot_id}: Görü modeli yanıt vermedi; manuel kontrol gerekli.", iz, True
-    kesin, belirsiz = sayim
-    durum = kisi_durumu(kesin, belirsiz, beklenen)
+    kesin, belirsiz, kesik = (*sayim, False)[:3]
+    durum = kisi_durumu(kesin, belirsiz, beklenen, kesik)
     if durum == "gecti":
         return 0, None, {}, False
-    iz = {"durum": durum, "bulunan": kesin, "belirsiz": belirsiz, "beklenen": beklenen}
+    iz = {"durum": durum, "bulunan": kesin, "belirsiz": belirsiz, "beklenen": beklenen, **({"kesik": True} if kesik else {})}
+    if durum == "belirsiz" and kesik:
+        return 1, (f"{shot_id}: kişi sayımı belirsiz (kare kalabalık, sayım tamamlanamadı; en az {kesin} net kişi, "
+                   f"beklenen {beklenen}); kontrol gerekli."), iz, True
     if durum == "belirsiz":
         return 1, (f"{shot_id}: kişi sayımı belirsiz ({belirsiz} net olmayan figür, beklenen {beklenen}); "
                    "kontrol gerekli."), iz, True
-    return abs(kesin - beklenen), (f"{shot_id}: keyframe'de {kesin} kisi var, beklenen {beklenen}; kontrol gerekli "
-                                   "(Storyboard'da yeniden uretin ya da bolgesel duzeltin)."), iz, False
+    return abs(kesin - beklenen), (f"{shot_id}: keyframe'de {'en az ' if kesik else ''}{kesin} kisi var, beklenen "
+                                   f"{beklenen}; kontrol gerekli (Storyboard'da yeniden uretin ya da bolgesel duzeltin)."), iz, False
 
 
 def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):

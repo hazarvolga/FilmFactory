@@ -1633,11 +1633,13 @@ def k_denetle(a):
         hata(f"kisi sayilamadi (MLX-Serve goru modeli): {e}", 3)
     finally:
         _vlm_bosalt()
-    kisi, belirsiz = tespit["kesin"], tespit["belirsiz"]
+    kisi, belirsiz, kesik = tespit["kesin"], tespit["belirsiz"], bool(tespit.get("kesik"))
     sonuc = {"goruntu": str(p), "kisi": kisi, "belirsiz": belirsiz, "kisiler": tespit["kisiler"], "beklenen": a.kisi,
-             "gecti": a.kisi is None or (kisi == a.kisi and belirsiz == 0)}
+             "gecti": not kesik and (a.kisi is None or (kisi == a.kisi and belirsiz == 0)),
+             **({"kesik": True} if kesik else {})}
     print(json.dumps(sonuc, ensure_ascii=False) if a.json else
           f"{p.name}: {kisi} kisi" + (f" (+{belirsiz} belirsiz)" if belirsiz else "")
+          + (" (yanit kesildi, kalabalik kare)" if kesik else "")
           + ("" if a.kisi is None else f" (beklenen {a.kisi}) -> {'GECTI' if sonuc['gecti'] else 'KONTROL'}"))
 
 

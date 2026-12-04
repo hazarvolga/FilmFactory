@@ -127,3 +127,45 @@ def test_k_denetle_json_beklenensiz_gecer(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(gorsel, "_vlm_bosalt", lambda: None)
     gorsel.k_denetle(type("A", (), {"goruntu": str(png), "kisi": None, "json": True})())
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["gecti"] is True
+
+
+# ---------------------------------------------------------------- review M1: kesik (kalabalik) yanit
+
+def test_kisi_durumu_kesik_alt_sinir():
+    """Kesik yanitta kesin sayi alt sinirdir: beklenenden fazlaysa uyusmazlik kesin, degilse belirsiz."""
+    assert oto.kisi_durumu(0, 1, 2, kesik=True) == "belirsiz"
+    assert oto.kisi_durumu(2, 1, 2, kesik=True) == "belirsiz"
+    assert oto.kisi_durumu(3, 1, 2, kesik=True) == "uyusmuyor"
+
+
+def test_kesik_yanit_vlm_yok_degil_belirsiz(tmp_path):
+    film = _make_film(tmp_path)
+    run, kareler = _runner(film, {"kisi": 0, "belirsiz": 1, "kesik": True, "beklenen": 0, "gecti": False})
+    uyarilar = []
+    oto._flux_kare(film, _plan(film), run, [], uyarilar)
+    sh = _plan(film)
+    assert len(kareler) == 1 and sh["keyframe_kontrol"] == "gerekli"
+    assert sh["keyframe_kisi"] == {"durum": "belirsiz", "bulunan": 0, "belirsiz": 1, "beklenen": 0, "kesik": True}
+    assert not any("Görü modeli yanıt vermedi" in u for u in uyarilar)
+    assert any("kalabalık" in u for u in uyarilar)
+
+
+def test_k_denetle_json_kesik(tmp_path, monkeypatch, capsys):
+    png = tmp_path / "k.png"
+    png.write_bytes(b"png")
+    monkeypatch.setattr(_referans, "kisi_tespit",
+                        lambda yol, gonder=None: {"kesin": 2, "belirsiz": 1, "kisiler": [], "kesik": True})
+    monkeypatch.setattr(gorsel, "_vlm_bosalt", lambda: None)
+    gorsel.k_denetle(type("A", (), {"goruntu": str(png), "kisi": None, "json": True})())
+    j = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert j["kesik"] is True and j["gecti"] is False
+
+
+def test_kesik_kisi_nedeni_metni():
+    import _pilot_kare
+    shot = {"keyframe_kontrol": "gerekli",
+            "keyframe_kisi": {"durum": "belirsiz", "bulunan": 3, "belirsiz": 1, "beklenen": 5, "kesik": True}}
+    n = _pilot_kare.kare_nedenleri(shot)
+    assert n == [{"tur": "belirsiz", "metin": "Kişi sayımı belirsiz: kare kalabalık, sayım tamamlanamadı (en az 3 net kişi)."}]
+    shot["keyframe_kisi"] = {"durum": "uyusmuyor", "bulunan": 9, "belirsiz": 1, "beklenen": 2, "kesik": True}
+    assert _pilot_kare.kare_nedenleri(shot)[0] == {"tur": "kisi", "metin": "Karede en az 9 kişi görüldü, plan 2 bekliyor."}

@@ -167,6 +167,8 @@ def yuz_kirp(yol):
 
 
 KISI_BOYUTLARI = ("buyuk", "orta", "kucuk", "cok_kucuk")
+# Her kisi ogesi ~20-25 token; 200 token 8+ kisilik karede JSON'u yarida kesiyordu (review M1). 800 ~30 kisiye yeter.
+KISI_MAX_TOKENS = 800
 KISI_SEMA = {"type": "object", "additionalProperties": False, "required": ["kisiler"], "properties": {"kisiler": {
     "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["konum", "boyut", "net"],
                                "properties": {"konum": {"type": "string"},
@@ -202,9 +204,9 @@ def _gorsel_mime_alt(yol, ham):
     return "png"
 
 
-def goru_json(yol, istem, sema, ad, gonder=None, max_tokens=60):
-    """Yerel goru modeline (MLX-Serve 'vision') bir gorsel + istem gonderir, semaya uyan JSON dondurur.
-    Model yoksa / yanit bozuksa OSError, ValueError ya da KeyError yukselir."""
+def goru_ham(yol, istem, sema, ad, gonder=None, max_tokens=60):
+    """Yerel goru modeline (MLX-Serve 'vision') bir gorsel + istem gonderir, yanitin ham metnini dondurur.
+    Model yoksa OSError, yanit kabugu bozuksa KeyError/IndexError/TypeError yukselir."""
     ham = Path(yol).read_bytes()
     veri = base64.b64encode(ham).decode()
     mime = _gorsel_mime_alt(yol, ham)
@@ -216,7 +218,13 @@ def goru_json(yol, istem, sema, ad, gonder=None, max_tokens=60):
         "response_format": {"type": "json_schema", "json_schema": {"name": ad, "strict": True, "schema": sema}},
     }
     gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
-    return json.loads(gonder(govde)["choices"][0]["message"]["content"])
+    return gonder(govde)["choices"][0]["message"]["content"]
+
+
+def goru_json(yol, istem, sema, ad, gonder=None, max_tokens=60):
+    """Yerel goru modeline (MLX-Serve 'vision') bir gorsel + istem gonderir, semaya uyan JSON dondurur.
+    Model yoksa / yanit bozuksa OSError, ValueError ya da KeyError yukselir."""
+    return json.loads(goru_ham(yol, istem, sema, ad, gonder=gonder, max_tokens=max_tokens))
 
 
 def _kisi_ogesi(ham):
@@ -226,16 +234,45 @@ def _kisi_ogesi(ham):
     return {"konum": str(ham.get("konum") or "")[:80], "boyut": ham["boyut"], "net": ham["net"]}
 
 
+def _kesik_kisiler(metin):
+    """Yarida kesilmis yanittan tamamlanmis kisi ogelerini kurtarir; semaya uymayan ya da yarim oge atlanir."""
+    i = str(metin or "").find("[")
+    if i < 0:
+        return []
+    cozucu, j, ogeler = json.JSONDecoder(), i + 1, []
+    while True:
+        while j < len(metin) and metin[j] in " \t\r\n,":
+            j += 1
+        if j >= len(metin) or metin[j] != "{":
+            return ogeler
+        try:
+            oge, j = cozucu.raw_decode(metin, j)
+            ogeler.append(_kisi_ogesi(oge))
+        except ValueError:
+            return ogeler
+
+
+def _kisi_ozeti(kisiler, kesik=False):
+    kesin = sum(1 for k in kisiler if k["net"] and k["boyut"] != "cok_kucuk")
+    if not kesik:
+        return {"kesin": kesin, "belirsiz": len(kisiler) - kesin, "kisiler": kisiler}
+    return {"kesin": kesin, "belirsiz": len(kisiler) - kesin + 1, "kisiler": kisiler, "kesik": True}
+
+
 def kisi_tespit(yol, gonder=None):
     """Karedeki kisiler (yerel goru modeli): {kesin, belirsiz, kisiler}. kesin = net ve cok_kucuk olmayan figurler,
-    belirsiz = geri kalani (emin olunmayan ya da cok uzak figur). Model yoksa / yanit bozuksa ValueError ya da OSError."""
-    ham = goru_json(yol, KISI_ISTEM, KISI_SEMA, "kisi_tespit", gonder=gonder, max_tokens=200)
+    belirsiz = geri kalani (emin olunmayan ya da cok uzak figur). Yanit yarida kesilir ya da JSON cozulemezse (kalabalik kare)
+    tamamlanmis ogeler sayilir, sayilamayan kalan +1 belirsiz eklenir ve `kesik: True` doner (model yanit verdi, sayim eksik).
+    Model yoksa OSError; semaya uymayan tam yanit ValueError."""
+    metin = goru_ham(yol, KISI_ISTEM, KISI_SEMA, "kisi_tespit", gonder=gonder, max_tokens=KISI_MAX_TOKENS)
+    try:
+        ham = json.loads(metin)
+    except (ValueError, TypeError):
+        return _kisi_ozeti(_kesik_kisiler(metin if isinstance(metin, str) else ""), kesik=True)
     liste = ham.get("kisiler") if isinstance(ham, dict) else None
     if not isinstance(liste, list):
         raise ValueError(f"kisi listesi bozuk: {liste!r}")
-    kisiler = [_kisi_ogesi(k) for k in liste]
-    kesin = sum(1 for k in kisiler if k["net"] and k["boyut"] != "cok_kucuk")
-    return {"kesin": kesin, "belirsiz": len(kisiler) - kesin, "kisiler": kisiler}
+    return _kisi_ozeti([_kisi_ogesi(k) for k in liste])
 
 
 def kisi_say(yol, gonder=None):
