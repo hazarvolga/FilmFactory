@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _prompt_zengin  # noqa: E402
 import _voxcpm2  # noqa: E402
 import finish  # noqa: E402  (Real-ESRGAN / RIFE arama kurali tek yerde)
 
@@ -97,11 +98,22 @@ def yukseltme_araclari():
     return s
 
 
+def prompt_zengin_satiri(film):
+    """--film verildiginde: H3 zengin prompt tazeligi (BILGI; cikis kodunu etkilemez)."""
+    ozet = _prompt_zengin.film_ozeti(film)
+    detay = _prompt_zengin.bayat_uyarisi(film) or f"{len(ozet['taze'])} taze, {len(ozet['yok'])} yok, bayat yok"
+    return {"seviye": "BILGI", "ad": "H3 zengin prompt", "ok": not ozet["bayat"], "detay": detay,
+            "ne_icin": "sinema.py prompt zenginlestir <film> --hepsi --bayat --yaz --yeniden"}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--film", help="film klasoru: filme ozel denetimler (H3 zengin prompt tazeligi)")
     a = ap.parse_args()
     s = []
+    if a.film:
+        s.append(prompt_zengin_satiri(_ortak.film_yolu(a.film)))
     cfg = _ortak.ayarlar()
     satir(s, "ZORUNLU", "python >= 3.10", sys.version_info >= (3, 10), sys.version.split()[0], "tum betikler")
     for t in ("ffmpeg", "ffprobe"):

@@ -14,6 +14,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "bos_ram_gercek: gercek _kapi.bos_ram_gb olcumunu sinar (varsayilan sabit-bol fixture'i atlar)")
     config.addinivalue_line("markers", "iskelet_gercek: gercek iskelet render'i / hazir() denetimi (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "zenginlestir_gercek: oto._zenginlestir_kimlik'in gercek govdesini sinar (varsayilan kapali fixture'i atlar)")
+    config.addinivalue_line("markers", "prompt_zengin_gercek: oto._prompt_zengin_yurut'un gercek govdesini sinar (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "ffmpeg_gerekli: PATH'te ffmpeg yoksa atlanir")
     config.addinivalue_line("markers", "three_gerekli: kokte node_modules/three yoksa atlanir (CI'da `npm ci` kurar)")
     config.addinivalue_line("markers", "kod_render: gercek headless Chrome ile sahne3d render eder; FF_KOD_TESTS=1, node, capture.mjs ve three.js yoksa atlanir")
@@ -116,3 +117,13 @@ def _pilot_zenginlestirme_kapali(request, monkeypatch):
         return
     import oto
     monkeypatch.setattr(oto, "_zenginlestir_kimlik", lambda film, k, uyarilar: None)
+
+
+@pytest.fixture(autouse=True)
+def _pilot_prompt_zengin_kapali(request, monkeypatch):
+    """Pilotun H3 prompt zenginlestirmesi testlerde runner'a ek cagri eklemesin ve canli MLX-Serve'e gitmesin.
+    Adimin govdesini sinayan testler `@pytest.mark.prompt_zengin_gercek` ile isaretlenir."""
+    if request.node.get_closest_marker("prompt_zengin_gercek"):
+        return
+    import oto
+    monkeypatch.setattr(oto, "_prompt_zengin_yurut", lambda *a, **k: None, raising=False)

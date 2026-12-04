@@ -465,3 +465,22 @@ def hedefler(film: Path, plan: str | None = None, hepsi: bool = False, bayat: bo
             continue
         secilen.append(s)
     return secilen, atlanan
+
+
+def film_ozeti(film: Path) -> dict[str, list[str]]:
+    """H3 planlarinin zengin prompt tazeligi: {'yok': [...], 'taze': [...], 'bayat': [...]}."""
+    cont = _cont(film)
+    ozet: dict[str, list[str]] = {"yok": [], "taze": [], "bayat": []}
+    for s in _shotlist(film).get("shots") or []:
+        if h3_plani_mi(s):
+            ozet[tazelik(film, s, cont)].append(s["id"])
+    return ozet
+
+
+def bayat_uyarisi(film: Path) -> str:
+    """durum/doctor icin tek satir; bayat yoksa ''."""
+    bayat = film_ozeti(film)["bayat"]
+    if not bayat:
+        return ""
+    return (f"{len(bayat)} planın zengin promptu bayat ({', '.join(bayat)}); çekime eski kurucu prompt gider. "
+            "Yenilemek için: sinema.py prompt zenginlestir <film> --hepsi --bayat --yaz --yeniden")

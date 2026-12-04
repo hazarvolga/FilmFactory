@@ -17,6 +17,7 @@ import _gramer  # noqa: E402
 import hikaye  # noqa: E402
 import _kapi  # noqa: E402
 import _ortak  # noqa: E402
+import _prompt_zengin  # noqa: E402
 import _senaryo  # noqa: E402
 
 BAS, SON = "<!-- otomatik:baslangic -->", "<!-- otomatik:bitis -->"
@@ -175,6 +176,9 @@ def main():
         satir += ["", f"- **UYARI: {lisans['red_secim']}**"]
     if lisans["hikaye"]:
         satir += ["", f"- **UYARI: {lisans['hikaye']}** (engellemez; hikaye.py durum <film>)"]
+    pz_uyari = _prompt_zengin.bayat_uyarisi(film)
+    if pz_uyari:
+        satir += ["", f"- **UYARI: {pz_uyari}** (engellemez; sinema.py prompt durum <film>)"]
     for x in lisans["atlamalar"]:
         satir += ["", f"- **KAPI ATLANDI ({x['kapi']}, {x['zaman']}):** {x['gerekce']}"]
     if not lisans["zorunlu"]:
