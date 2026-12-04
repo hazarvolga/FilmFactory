@@ -524,3 +524,22 @@ def test_goz_denetimi_kontrol_gerekli_hata_degil_kare_karari(monkeypatch, film):
     assert r["pilot"]["son_hata"] is None
     assert any("1 kisi var" in u["metin"] for u in r["pilot"]["uyarilar"])
     assert r["karar_verisi"]["adaylar"]
+
+
+def test_omurgada_kalan_goz_denetimi_kontrol_gerekliyse_kare_karari(monkeypatch, film):
+    hat = SahteHat({a: "gecti" for a in SIRA[:SIRA.index("goz_denetimi")]}).bagla(monkeypatch)
+    hat.durumlar["goz_denetimi"] = "kaldi"
+    monkeypatch.setattr(_pilot_uretici._kapi, "keyframe_sorunu_kademeli", lambda f: ("sc01_sh01: 1 kisi var", ""))
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "karar_bekliyor"
+    assert r["pilot"]["karar"] == "keyframes"
+    assert r["pilot"]["son_hata"] is None
+    assert any("1 kisi var" in u["metin"] for u in r["pilot"]["uyarilar"])
+
+
+def test_omurgada_kalan_goz_denetimi_kontrol_yoksa_hata_kalir(monkeypatch, film):
+    hat = SahteHat({a: "gecti" for a in SIRA[:SIRA.index("goz_denetimi")]}).bagla(monkeypatch)
+    hat.durumlar["goz_denetimi"] = "kaldi"
+    monkeypatch.setattr(_pilot_uretici._kapi, "keyframe_sorunu_kademeli", lambda f: ("", "goz kaydi yok"))
+    r = pilot.yurut(film)
+    assert r["pilot"]["durum"] == "hata"
