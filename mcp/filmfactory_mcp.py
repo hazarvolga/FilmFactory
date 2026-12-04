@@ -409,6 +409,39 @@ def kod_render_baslat(
 
 
 @mcp.tool()
+def prompt_zengin_durum(slug: str, shot_id: str) -> dict[str, Any]:
+    """Bir planın zengin H3 promptu: tazelik (yok/taze/bayat), kaynak (model/elle) ve çekime giden son prompt."""
+    return _api("GET", f"/api/projects/{slug}/shots/{shot_id}/prompt-zengin")
+
+
+@mcp.tool()
+def prompt_zengin_onizle(slug: str, shot_id: str, yeniden: bool = False) -> dict[str, Any]:
+    """Zengin prompt üretimi için ön kontrol (dry-run) ister; model çağırmaz, iş başlatmaz.
+
+    `estimate` ve `confirm_token` döner. Yerel dil modeli GPU kullanır; belirteci yalnız yönetmen önizlemeyi
+    görüp açıkça onayladıktan sonra `prompt_zengin_uret`'e gönderin; onayı ajan vermez.
+    """
+    res = _api("POST", f"/api/projects/{slug}/shots/{shot_id}/prompt-zengin",
+               json_body={"yeniden": yeniden, "dry_run": True}, timeout=40.0)
+    return {"ok": res.get("ok"), "estimate": res.get("estimate"), "confirm_token": res.get("confirm_token"),
+            "data": res.get("data"), "stderr": res.get("stderr") or None}
+
+
+@mcp.tool()
+def prompt_zengin_uret(slug: str, shot_id: str, confirm_token: str, yeniden: bool = False) -> dict[str, Any]:
+    """Planın zengin H3 promptunu yerel dil modeliyle yazar (iş kuyruğu, GPU). Film onayı değildir.
+
+    Önce `prompt_zengin_onizle` ile aynı `yeniden` değeriyle önizleme alın. Belirteci yalnız yönetmen
+    önizlemeyi görüp açıkça onayladıktan sonra gönderin; onayı ajan vermez.
+    """
+    token = (confirm_token or "").strip()
+    if not token:
+        raise ValueError("confirm_token zorunlu: önce prompt_zengin_onizle çağrılmalı ve yönetmen onaylamalı.")
+    return _api("POST", f"/api/projects/{slug}/shots/{shot_id}/prompt-zengin",
+                json_body={"yeniden": yeniden, "dry_run": False, "confirm_token": token}, timeout=30.0)
+
+
+@mcp.tool()
 def kurgu_ve_master_durum(slug: str) -> dict[str, Any]:
     """Filmin kurgu zaman çizelgesi, seçili take'ler ve 4K master çıktı durumunu döndürür."""
     edit = _api("GET", f"/api/projects/{slug}/edit", timeout=20.0)
