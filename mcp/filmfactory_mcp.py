@@ -208,7 +208,7 @@ def kadro_listele(slug: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def kadro_onizleme_uret(
+def kadro_onizleme_onizle(
     slug: str,
     group: Literal["characters", "locations", "objects", "time_of_day"],
     ad: str,
@@ -216,13 +216,40 @@ def kadro_onizleme_uret(
     en: str = "",
     aday: int = 2,
 ) -> dict[str, Any]:
-    """Bir karakter, mekân, nesne veya saat için 2D önizleme adayları üretir."""
-    return _api(
-        "POST",
-        f"/api/projects/{slug}/cast/{group}/{ad}/preview",
-        json_body={"tr": tr, "en": en, "aday": max(1, min(4, aday))},
-        timeout=300.0,
-    )
+    """2D kadro önizlemesi için ön kontrol (dry-run) ister; iş başlatmaz, GPU kullanmaz.
+
+    Türkçe tarif gerekirse İngilizceye çevrilir; `en`, `estimate`, RAM durumu ve `confirm_token` döner.
+    Önizlemeyi yönetmene gösterin. Belirteci yalnız yönetmen açıkça onayladıktan sonra dönen `en` ve aynı
+    `aday` ile `kadro_onizleme_uret`'e gönderin; onayı ajan vermez.
+    """
+    govde = {"tr": tr, "en": en, "aday": max(1, min(4, aday)), "dry_run": True}
+    res = _api("POST", f"/api/projects/{slug}/cast/{group}/{ad}/preview", json_body=govde, timeout=120.0)
+    return {key: res.get(key) for key in ("ok", "en", "estimate", "estimated_minutes", "argv_ozeti",
+                                          "ram_preflight", "gpu_status", "confirm_token")}
+
+
+@mcp.tool()
+def kadro_onizleme_uret(
+    slug: str,
+    group: Literal["characters", "locations", "objects", "time_of_day"],
+    ad: str,
+    en: str,
+    confirm_token: str,
+    aday: int = 2,
+) -> dict[str, Any]:
+    """Bir karakter, mekân, nesne veya saat için 2D önizleme adayları üretir (GPU).
+
+    Önce `kadro_onizleme_onizle` ile ön kontrol alın; dönen `en`, aynı `aday` ve belirteci yalnız yönetmen
+    önizlemeyi görüp açıkça onayladıktan sonra gönderin; onayı ajan vermez. Sunucu işten hemen önce MLX
+    modellerini boşaltır ve RAM ön kontrolü yapar.
+    """
+    token = (confirm_token or "").strip()
+    if not token:
+        raise ValueError("confirm_token zorunlu: önce kadro_onizleme_onizle çağrılmalı ve yönetmen onaylamalı.")
+    if not (en or "").strip():
+        raise ValueError("en zorunlu: kadro_onizleme_onizle yanıtındaki `en` metnini gönderin.")
+    govde = {"en": en.strip(), "aday": max(1, min(4, aday)), "confirm_token": token, "dry_run": False}
+    return _api("POST", f"/api/projects/{slug}/cast/{group}/{ad}/preview", json_body=govde, timeout=300.0)
 
 
 @mcp.tool()

@@ -32,6 +32,7 @@ def test_mcp_tools_registered():
         "hikaye_durum",
         "hikaye_uret",
         "kadro_listele",
+        "kadro_onizleme_onizle",
         "kadro_onizleme_uret",
         "kadro_3d_glb_uret",
         "kadro_kilitle",
@@ -488,3 +489,41 @@ def test_hikaye_sekans_paketi_rejects_bad_sequence_id(monkeypatch: pytest.Monkey
     monkeypatch.setattr(mod, "_api", lambda *a, **k: pytest.fail("API cagrilmamali"))
     with pytest.raises(ValueError):
         mod.hikaye_sekans_paketi("amat", "../../system/doctor")
+
+
+# --- Kadro onizleme: dry-run + belirtec (Faz E4) -----------------------------
+
+def test_kadro_onizleme_onizle_dry_run_gonderir(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    yanit = {"dry_run": True, "ok": True, "en": "old captain", "confirm_token": "tok-1", "estimate": "2 x 30-60 sn",
+             "estimated_minutes": 2, "argv_ozeti": {"aday": 2}, "ram_preflight": {"available_gb": 30}}
+    calls = _kayitli_api(mod, monkeypatch, yanit)
+    sonuc = mod.kadro_onizleme_onizle("film-x", "characters", "kaptan", tr="yasli kaptan", aday=9)
+    assert calls[0]["method"] == "POST" and calls[0]["path"] == "/api/projects/film-x/cast/characters/kaptan/preview"
+    govde = calls[0]["json_body"]
+    assert govde["dry_run"] is True and "confirm_token" not in govde
+    assert govde["tr"] == "yasli kaptan" and govde["aday"] == 4
+    assert sonuc["confirm_token"] == "tok-1" and sonuc["en"] == "old captain"
+
+
+def test_kadro_onizleme_uret_belirtecsiz_reddeder(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    for bos in ("", "   "):
+        with pytest.raises(ValueError):
+            mod.kadro_onizleme_uret("film-x", "characters", "kaptan", en="old captain", confirm_token=bos)
+    with pytest.raises(ValueError):
+        mod.kadro_onizleme_uret("film-x", "characters", "kaptan", en="  ", confirm_token="tok-1")
+    assert calls == []
+    import inspect
+    assert inspect.signature(mod.kadro_onizleme_uret).parameters["confirm_token"].default is inspect.Parameter.empty
+
+
+def test_kadro_onizleme_uret_belirteci_ve_en_gonderir(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    mod.kadro_onizleme_uret("film-x", "locations", "oda", en="small room", confirm_token="tok-1", aday=2)
+    govde = calls[0]["json_body"]
+    assert govde == {"en": "small room", "aday": 2, "confirm_token": "tok-1", "dry_run": False}
+    for fn in (mod.kadro_onizleme_onizle, mod.kadro_onizleme_uret):
+        assert "onayı ajan vermez" in fn.__doc__

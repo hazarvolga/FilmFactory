@@ -148,8 +148,11 @@ export function CastGallery({ slug, data, emit, notify, onSave, onReload, autoTo
       await syncEnglish(g, id, trOf(v));
       await onSave();
       const en = enOf(grp(g)[id]).trim();
+      const govde = { tr: trOf(v), en, aday: 2, negatif: String(dataRef.current.kacinilacaklar_en || '') };
+      // Faz E4: önce ön kontrol (çeviri + onay belirteci), sonra dönen `en` ve belirteçle üretim
+      const dry = await enqueue(() => post<{ en: string; confirm_token: string }>(`/cast/${g}/${id}/preview`, { ...govde, dry_run: true }));
       const r = await enqueue(() => post<{ en: string }>(`/cast/${g}/${id}/preview`, {
-        tr: trOf(v), en, aday: 2, negatif: String(dataRef.current.kacinilacaklar_en || ''),
+        ...govde, en: dry.en, confirm_token: dry.confirm_token,
       }));
       if (r.en && r.en !== en) setEntry(g, id, { en: r.en });
       await loadCast();

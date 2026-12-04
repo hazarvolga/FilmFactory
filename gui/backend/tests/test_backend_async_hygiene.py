@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from gui.backend import guards
 from gui.backend.app import app
 from gui.backend.routes import cast as cast_route
+from gui.backend.routes import cast_gate
 from gui.backend.routes import story as story_route
 from gui.backend.runner import JobRecord
 
@@ -122,19 +123,48 @@ def test_story_sinopsis_and_sahneler_async_job(monkeypatch, tmp_path: Path) -> N
     assert all(c["subcommand"] == "hikaye" and c["is_gpu"] is True for c in captured)
 
 
+def _sahte_kapi(monkeypatch, olaylar: list[str]) -> None:
+    async def telemetri() -> dict[str, Any]:
+        return {"ram": {"available_gb": 30.0, "mlx_serve_rss_gb": 0.0}, "gpu": {"busy": False}}
+
+    monkeypatch.setattr(cast_gate, "collect_telemetry", telemetri)
+    monkeypatch.setattr(cast_gate, "unload_mlx_and_wait", lambda: olaylar.append("bosalt") or {})
+    monkeypatch.setattr(cast_gate, "check_ram_preflight", lambda _t, *, h3=True: olaylar.append("ram"))
+
+
+def test_cast_preview_async_job_belirtecsiz_baslamaz(monkeypatch, tmp_path: Path) -> None:
+    _make_film(tmp_path)
+    monkeypatch.setattr(guards, "FILMLER_DIR", tmp_path)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+    captured: list[dict[str, Any]] = []
+    olaylar: list[str] = []
+    monkeypatch.setattr(cast_route.runner, "start_job", _fake_start_job(captured))
+    _sahte_kapi(monkeypatch, olaylar)
+    resp = client.post(
+        "/api/projects/demo_async/cast/characters/kahraman/preview",
+        json={"en": "weathered sailor in rain", "aday": 2, "async_job": True},
+    )
+    assert resp.status_code == 428
+    assert captured == [] and olaylar == []
+
+
 def test_cast_preview_async_job(monkeypatch, tmp_path: Path) -> None:
     _make_film(tmp_path)
     monkeypatch.setattr(guards, "FILMLER_DIR", tmp_path)
     monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
 
     captured: list[dict[str, Any]] = []
+    olaylar: list[str] = []
     monkeypatch.setattr(cast_route.runner, "start_job", _fake_start_job(captured))
+    _sahte_kapi(monkeypatch, olaylar)
 
-    resp = client.post(
-        "/api/projects/demo_async/cast/characters/kahraman/preview",
-        json={"en": "weathered sailor in rain", "aday": 2, "async_job": True},
-    )
+    url = "/api/projects/demo_async/cast/characters/kahraman/preview"
+    govde = {"en": "weathered sailor in rain", "aday": 2, "async_job": True}
+    on = client.post(url, json={**govde, "dry_run": True})
+    assert on.status_code == 200 and captured == [] and olaylar == []
+    resp = client.post(url, json={**govde, "confirm_token": on.json()["confirm_token"]})
     assert resp.status_code == 200
+    assert olaylar == ["bosalt", "ram"]
     data = resp.json()
     assert data["job_id"] == "job_async_01"
     assert data["status"] == "running"
