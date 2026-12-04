@@ -80,7 +80,7 @@ def sistem_metni() -> str:
 
 _TIRE_RE = re.compile(r"\s*—\s*")
 _RENK_RE = re.compile(
-    r"\b(film grain|grainy|grain|teal[- ]and[- ]orange|teal[- ]orange|luts?|colou?r[- ]grad(?:e|ed|ing)|vintage (?:tint|look|filter)"
+    r"\b(film grain|grainy|(?<!wood )(?<!wood-)(?<!oak )(?<!timber )(?<!leather )grain(?!ed wood)|teal[- ]and[- ]orange|teal[- ]orange|luts?|colou?r[- ]grad(?:e|ed|ing)|vintage (?:tint|look|filter)"
     r"|sepia(?: tone)?|bleach[- ]bypass|colou?r filter|cross[- ]process(?:ed|ing)?|film (?:stock )?emulation)\b", re.IGNORECASE)
 _OLUMSUZ_RE = re.compile(r"\b(no|zero|without|not|never|free of|avoid|avoids|avoiding|non|none)\b", re.IGNORECASE)
 _INSAN_RE = re.compile(
@@ -318,6 +318,8 @@ def renk_temizle(metin: str) -> tuple[str, list[str]]:
         bulunan = _RENK_RE.search(c)
         if bulunan and not _OLUMSUZ_RE.search(c):
             silinen.append(bulunan.group(0))
+            if kalan and c.rstrip()[-1:] in ".!?" and kalan[-1][-1:] in ",;":
+                kalan[-1] = kalan[-1][:-1] + "."
             continue
         kalan.append(c)
     temiz = " ".join(kalan).strip()
@@ -334,8 +336,19 @@ def _plan_insanli(film: Path, shot: dict[str, Any]) -> bool:
     return any(_karakter.karakter_turu(chars.get(c)) == "insan" for c in shot.get("characters") or [] if c in chars)
 
 
-def sureklilik_satiri(girdi: dict[str, Any]) -> str:
-    """CAPP §2: yalniz degismez gercekler (karakter, mekan, saat, donem, kamera ailesi); kayitlardan, modelden degil."""
+_LENS_RE = re.compile(r"\b\d{2,3}\s?mm\b", re.IGNORECASE)
+
+
+def _lens_sil(metin: str) -> str:
+    """Capture kilidindeki lens odagini atar (planin kadraji kendi lensini verdiginde celiski olmasin)."""
+    parcalar = [p.strip() for p in metin.split(",") if p.strip() and not _LENS_RE.search(p)]
+    return ", ".join(parcalar)
+
+
+def sureklilik_satiri(girdi: dict[str, Any], kadraj_lensli: bool = False) -> str:
+    """CAPP §2: yalniz degismez gercekler (karakter, mekan, saat, donem, kamera ailesi); kayitlardan, modelden degil.
+
+    kadraj_lensli: planin kadraj paragrafi lens odagi veriyorsa capture kilidindeki lens odagi atilir."""
     k = girdi["kimlikler"]
     parca = [f"character {c['id']}: {c['tarif'].rstrip('.')}" for c in k["characters"] if c["tarif"]]
     for rol, kayit in (("location", k["location"]), ("time", k["time"])):
@@ -344,6 +357,8 @@ def sureklilik_satiri(girdi: dict[str, Any]) -> str:
     if girdi.get("donem"):
         parca.append(f"period: {girdi['donem']}")
     yakalama = renk_temizle(str(girdi.get("capture_lock") or "").strip())[0].rstrip(" .")
+    if kadraj_lensli:
+        yakalama = _lens_sil(yakalama)
     if yakalama:
         parca.append(f"capture: {yakalama}")
     return ("; ".join(parca) + ".") if parca else ""
@@ -417,7 +432,7 @@ def birlestir(ham: dict[str, str], girdi: dict[str, Any], insanli: bool) -> tupl
     if TEMIZ_KAYNAK not in bolumler["image_quality"]:
         bolumler["image_quality"] = f"{bolumler['image_quality'].rstrip(' .')}. {TEMIZ_KAYNAK}".lstrip(". ")
     bolumler["avoid"] = _avoid(bolumler["avoid"], girdi)
-    bolumler["sureklilik"] = _tire(sureklilik_satiri(girdi))
+    bolumler["sureklilik"] = _tire(sureklilik_satiri(girdi, kadraj_lensli=bool(_LENS_RE.search(bolumler["kadraj"]))))
     bolumler["camera_motion"] = " ".join(x for x in (bolumler["camera_motion"].rstrip(" .") + ".",
                                                     f"End state: {bolumler['end_state'].rstrip(' .')}.",
                                                     sure_cumlesi(girdi)) if x)

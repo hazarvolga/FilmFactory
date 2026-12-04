@@ -182,6 +182,23 @@ def test_look0_temiz_kaynak_ve_olumlu_renk_ifadesi_temizlenir(tmp_path):
     assert any("teal and orange" in u for u in k["uyarilar"])
 
 
+def test_ahsap_damari_grain_sayilmaz_ve_silme_cumleyi_bozmaz():
+    metin, silinen = pz.renk_temizle("The lantern sways, so the shadow on the wood grain shifts. Deep black.")
+    assert silinen == [] and "wood grain" in metin
+    metin, silinen = pz.renk_temizle("The lantern sways with the ship, a teal and orange grade covers it. Deep black.")
+    assert silinen == ["teal and orange"] and metin == "The lantern sways with the ship. Deep black."
+
+
+def test_kadraj_lens_verirse_capture_lens_ifadesi_kilitten_cikar(tmp_path):
+    cont = {**CONT, "capture_lock": "Shot on a large-format digital cinema camera, 35mm lens feel, natural motion blur"}
+    film = _film(tmp_path, cont=cont)
+    kilit = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit())["bolumler"]["sureklilik"]
+    assert "35mm" not in kilit and "large-format digital cinema camera, natural motion blur" in kilit
+    lenssiz = {**BOLUMLER, "kadraj": "Close-up pushing slowly into an extreme close-up, straight-on eye-level framing."}
+    k2 = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit(lenssiz))
+    assert "35mm lens feel" in k2["bolumler"]["sureklilik"]
+
+
 def test_bozuk_yanitta_bir_kez_yeniden_dener(tmp_path):
     film = _film(tmp_path)
     yanitlar = [_yanit(ham="{bozuk"), _yanit()]
