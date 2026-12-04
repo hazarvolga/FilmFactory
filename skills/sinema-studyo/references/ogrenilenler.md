@@ -422,3 +422,11 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Temiz master (`_LOOK0`) her zaman önce üretilir ve korunur; iç renkli master ikinci kurgu geçişidir (`_RENK`). `--renk` ile `_LOOK0` adlı çıktı reddedilir.
   - Başlangıç LUT'u Look DNA'dan deterministik türetilir (AI yok); dolu default yalnız `--yeniden` ile ezilir.
   - `color.py match` önerisi sınır dışı değerleri kırpar ve `kirpilan` listesinde bildirir (sentetik testte doygunluk 3,43 çıktı).
+
+### 50. Blender Paketi: Upstream scene_mood AgX/look/ENV_Grade Yazar, LOOK=0 Dağıtıcıda Kilitlenir (04.12.2026)
+- **Sorun:** EL4CTEO/blender-skills `scene_mood.py` `--keep-view` verilmezse `view_transform="AgX"` ve mood'a göre `look` ("AgX - Punchy" vb.) yazar, `--use-exposure` ile `view_settings.exposure` değiştirir, `grade` açıkken `ENV_Grade` kompozitör ağacı kurar (`use_compositing=True`). Upstream `--save` ise kaynak `.blend`'i yerinde ezebilir.
+- **Kalıcı kurallar (`_blender_paket_kurallar.py`, `_blender_paket.py`, `_blender_paket_ic.py`):**
+  - Vendor betikleri birebir kalır; davranış farkı yalnız dağıtıcıda: scene_mood her zaman `keep_view=True, grade=False, use_exposure=False, mood="none"`; bu anahtarlar CLI/GUI'den verilemez.
+  - Dağıtıcı her işten önce Standard / None / exposure 0 / gamma 1 yapar, her adımdan sonra `look0_ihlalleri()` ile denetler; ihlalde kayıt yok, `{"ok": false, "error": "LOOK=0 ihlali: ..."}`.
+  - Kayıt yalnız yeni yola `save_as_mainfile(copy=True)`; çıktı girdiye eşitse hata. Upstream `_bpyx.cli` ve `save` hiç geçmez.
+  - Renk niyeti `07_renk/grade.json` `scenes` önerisidir, yalnız boş otomatik katmanda yazılır (§49 renk iki katman kuralı).

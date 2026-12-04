@@ -127,3 +127,34 @@ set geometriyi ve kamerayı kilitler. İkisi de Aşama 2'de onaylanır.
 | 3 · Senaryo | Gerekirse `floorplan` ile blokaj ve aks |
 | 4 · Previz | `sahne-kur --tumu`, `floorplan`, `kareler` → keyframe kapısı → storyboard tahtası |
 | 5 · Çekim | Boyanmış ilk/son kare ile H3 FLF2V; `blender cekim` yalnız animatic/blockout önizleme ya da stilize 3B plan |
+
+## 9. Blender paketi: QA, atmosfer, hava, turntable
+
+EL4CTEO/blender-skills deposundan seçili 8 betik `vendor/blender-skills/` altında birebir durur (commit `71f20f2`,
+MIT, sha256 `UPSTREAM.md`'de, yerel yama yok). Upstream CLI'ı ve `--save` hiç kullanılmaz: tek giriş
+`scripts/_blender_paket_ic.py` dağıtıcısıdır (job.json sürüm 1, izin listesi `_blender_paket_kurallar.IZINLI`).
+Blender 5.2+ gerekir (`blender durum` → `surum_uygun`); `--sadece-plan` sürüm kapısından muaftır.
+
+| Komut | Ne yapar | Çıktı | Ağırlık |
+|---|---|---|---|
+| `blender qa <film> (--plan ID \| --mekan ID \| --grup G --ad ID) [--profil render\|game\|print] [--gorsel] [--audit]` | qa_check (+ scene_audit salt okuma, + Workbench temas levhası) | `03_previz/blender/qa/<ad>.qa.json` (+ `<ad>_review_solid.png`); `.blend` kaydı yok | hafif; `--gorsel` GPU kilidi |
+| `blender atmosfer <film> (--plan ID \| --mekan ID) --zaman Z [--bulut 0..1] [--gorus-m N] [--yon D]` | scene_mood: gökyüzü, güneş/ay, sis | `03_previz/blender/<shot>.atmosfer.blend` ya da `01_bible/referans/mekan/<id>.atmosfer.blend` | hafif |
+| `blender hava <film> --plan ID --tur yagmur\|kar\|toz\|kul\|kor [--siddet] [--islaklik] [--birikinti] [--kar-kati] [--simsek N] [--max-parcacik N]` | precipitation (+ surface_weather, + lightning) | `03_previz/blender/<shot>.hava.blend` (girdi: atmosfer varsa o) | hafif (render ayrı, `cekim` akışıyla) |
+| `blender hava ... --kaldir` | surface_weather yüzey katmanını geri alır | `<shot>.hava.blend` → `<shot>.havasiz.blend` | hafif |
+| `blender turntable <film> --grup karakter\|nesne --ad ID [--motor workbench\|eevee] [--boyut WxH] [--fon] --onay` | stüdyo 3 nokta ışık, dönen platform, 4 kare | `_blender_cikis/turntable/<ad>.turntable.blend` + `<ad>/on,uc_ceyrek,profil,arka.png` (0/45/90/180 derece) | ağır GPU: `--onay` olmadan yalnız süre tahmini |
+
+- **Kaynak hiç ezilmez:** çıktı her zaman girdiden farklı yoldur; çıktı varsa `--uzerine-yaz` gerekir ve önce
+  `<ad>.bak.blend` alınır (turntable türetilmiş çıktı olduğundan `.bak` alıp yeniler). Tüm yollar film klasörü içinde.
+- **LOOK=0 kilidi:** scene_mood her zaman `keep_view=True, grade=False, use_exposure=False, mood="none"` ile çağrılır;
+  dışarıdan bu anahtarlar verilemez. Dağıtıcı işten önce sahneyi Standard / look None / exposure 0 / gamma 1 yapar,
+  her adımdan sonra denetler (compositing değişmemiş, `ENV_Grade*` düğüm yok). İhlalde kayıt yapılmaz, iş hata verir.
+- **Renk önerisi (grade.json):** atmosferin renk niyeti render'a basılmaz; `07_renk/grade.json` `scenes["<no>"].extra`
+  önerisi olarak yalnız üçü birden doğruysa yazılır: hedef plan ve shotlist'te sahne numarası var; grade.json yok ya da
+  `kaynak: otomatik`; o sahne boş. Yönetmen kararı ve dolu sahne asla ezilmez, `default`/`shots` değişmez.
+  Öneri her durumda `07_renk/atmosfer_onerileri.json`'a ve komut çıktısının `renk_onerisi` alanına düşer.
+  `--renk-yazma` grade.json yazımını kapatır. noon için öneri yoktur.
+- **GUI:** `POST shots/{id}/blender-qa|blender-atmosfer|blender-hava` (`dry_run` plan, değilse iş) ve
+  `POST cast/(characters|objects)/{ad}/blender-turntable` (dry-run + `confirm_token`, MLX boşaltma, RAM ön kontrolü).
+  Mekân atmosferi bu sürümde yalnız CLI.
+- **Kapsam dışı:** terrain, scatter, kit_check, sim_setup, garment, groom, shapekeys, rigify/bind/rig_check,
+  stress_poses, render_batch, bake_maps, export_asset, batch_process, run_in_blender.

@@ -9,6 +9,7 @@
   blender_kopru.py donanim <film> --ad <id> [--grup nesne] [--pruva -1|1] [--json]   gemi govdesini koruyup direk/seren/yelkeni yeniden kurar
   blender_kopru.py set-kur <film> --mekan <location_id> [--json]   Master 3D Set (.blend) kurar (Katman 1)
   blender_kopru.py sahne-kur <film> (--plan <shot_id> | --tumu) [--uzerine-yaz] [--json]   Plan bazli 3D sahne (.blend) kurar (Katman 2)
+  blender_kopru.py qa|atmosfer|hava|turntable <film> ...   vendor blender-skills paketi (_blender_paket_cli.py, LOOK=0 kilitli)
 
 Unity koprusunun ikizi: kareler 04_cekim/blender/<shot>/frames'e cizilir, mp4'e paketlenir, 04_cekim/takes/'e konur ve
 take-log.csv'ye `katman=blender` yazilir. Renk: Standard gorunum, look yok (LOOK=0 temiz master; renk DaVinci'de verilir).
@@ -28,6 +29,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _asset_state  # noqa: E402
 import _blender_floorplan  # noqa: E402
+import _blender_paket  # noqa: E402
+import _blender_paket_cli  # noqa: E402
 import _blender_kamera  # noqa: E402
 import _blender_prop_plan  # noqa: E402
 import _blender_sahne_kur  # noqa: E402
@@ -75,8 +78,10 @@ def _surum(blender):
 
 def durum(app_glob=BLENDER_APP_GLOB):
     yol, liste = blender_bul(app_glob=app_glob)
-    return {"ok": bool(yol and RENDER_SCRIPT.is_file()), "blender_path": yol, "surum": _surum(yol) if yol else None,
-            "surumler": liste, "render_script": str(RENDER_SCRIPT), "render_script_mevcut": RENDER_SCRIPT.is_file()}
+    surum = _surum(yol) if yol else None
+    return {"ok": bool(yol and RENDER_SCRIPT.is_file()), "blender_path": yol, "surum": surum,
+            "surum_uygun": _blender_paket.surum_uygun(surum), "surumler": liste, "render_script": str(RENDER_SCRIPT),
+            "render_script_mevcut": RENDER_SCRIPT.is_file()}
 
 
 def _glb_yollari(film, cont, shot):
@@ -780,9 +785,12 @@ def main(argv=None):
     g_sahne.add_argument("--tumu", action="store_true", help="shotlist.json icindeki tum planlar icin sahne kur")
     p_sahne.add_argument("--uzerine-yaz", action="store_true", help="mevcut (el yapimi olabilir) .blend dosyasini ez")
     p_sahne.add_argument("--json", action="store_true")
+    _blender_paket_cli.parser_ekle(alt)
     a = ap.parse_args(argv)
     try:
-        if a.komut == "durum":
+        if a.komut in _blender_paket_cli.KOMUTLAR:
+            res = _blender_paket_cli.yonlendir(a, _ortak.film_yolu(a.film))
+        elif a.komut == "durum":
             res = durum()
         elif a.komut == "donanim":
             res = donanim(_ortak.film_yolu(a.film), a.grup, a.ad, pruva=a.pruva)

@@ -63,6 +63,7 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 | **Prop ve endüstriyel tasarım:** nesne tarifi, 3B yolu seçimi, 3B kaynak, kalite kapısı | `gorsel nesne|glb`, `blender ...` | `references/endustriyel-prop-tasarimi.md` |
 | Previz: storyboard tahtası, animatic | `storyboard tahta|animatic` | `references/kurgu-renk-teslim.md` §1 |
 | **Blender: 3B set ve plan sahnesi** (Master Set, plan `.blend`, kamera/lens, motive ışık, HDRI, floorplan, blockout → FLUX ilk/son kare) | `blender durum|kaynak polyhaven|set-kur|floorplan|sahne-kur|kareler|cekim|ac|glb-al|donanim` | `references/blender-sahne.md` |
+| **Blender paketi** (vendor blender-skills): varlık/sahne QA, gün saati ve atmosfer, yağış/ıslaklık/şimşek, kadro turntable (4 açı) | `blender qa|atmosfer|hava|turntable` (`--sadece-plan` dry-run; turntable `--onay`) | `references/blender-sahne.md` §9 |
 | Kamera: MiniMax H3 kuyruğu | `cekim <film>` | `references/h3-cekim.md` |
 | Kamera: diğer motorlar (LTX, ComfyUI, özel CLI) | `motor liste`, `motor <film> --motor <ad>` | `engines/*.json` |
 | Dailies: pafta, son kare, dikiş | `kare sheet|extract|seam` | `references/sureklilik.md` §4-5 |

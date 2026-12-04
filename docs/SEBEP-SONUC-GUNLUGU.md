@@ -166,3 +166,14 @@ Salt-okunur 3 eksenli denetimde (Ajan/Pilot 12 katman, Çekirdek Medya Boru Hatt
 * **Yapılanlar:** `_renk.py` (doğrulama, katman çözümü, güç gömülü LUT, Look DNA başlangıcı); `color.py baslangic|ayarla|teslim|davinci-paket`, `match --film/--plan/--yaz`, `scopes --film`; `kurgu_cikar.py --renk` (klip başına LUT, `_RENK`); pilot Durak 3 renk adımları; `/api/projects/{slug}/renk*` rotaları ve `master/conform` `renk` seçimi.
 * **Doğrulanmış Sonuç:** Skill ve arka uç testleri yeşil (bilinen tek hata `test_onyuz_sozlesmesi`); gerçek GPU işi koşturulmadı, ffmpeg yalnız sentetik kliplerle.
 * **Sonraki Adım:** Faz A bölüm 2: SPA Renk ekranı (`components/color-grade.tsx`, `color-scopes.tsx`), proxy kuralları ve conform penceresinde renk seçimi.
+
+---
+
+## Faz B Blender Paketi, Python Tarafı (04.12.2026)
+
+* **Sebep:** Blender tarafında sahne QA, gün saati/atmosfer, hava efektleri ve kadro turntable'ı yoktu; EL4CTEO/blender-skills bunları sağlıyor ama `scene_mood` LOOK=0 ile çatışıyor (AgX, look, exposure, ENV_Grade) ve `--save` kaynağı ezebiliyor.
+* **Kök Neden:** Upstream betikler kendi CLI sözleşmesiyle (`-- --arg`, `--save`) çalışır; FilmFactory'nin job.json + temiz kaynak + renk ayrı katman kurallarını bilmez.
+* **Yapılanlar:** 8 betik + `_bpyx.py` birebir vendor (sha256, yasaklı desen ve import izin listesi testleri); `_blender_paket_kurallar.py` (izinli anahtar, LOOK=0 kilidi ve denetimi, zaman → renk önerisi); `_blender_paket.py` + `_blender_paket_hedef.py` (plan, yol sınırı, job.json sürüm 1, `.bak`, sürüm kapısı 5.2+, `@@JSON@@`); `_blender_paket_ic.py` (Blender içi dağıtıcı); `_blender_atmosfer_renk.py` (grade.json `scenes` önerisi yalnız boş otomatik katmanda); `sinema.py blender qa|atmosfer|hava|turntable`; `gui/backend/routes/blender_paket.py` (dört uç, turntable belirteçli).
+* **Doğrulanmış Sonuç:** Skill ve arka uç testleri yeşil (bilinen iki `test_onyuz_sozlesmesi` maddesi dışında); gerçek Blender koşturulmadı, `test_blender_paket_gercek.py` yalnız `FF_BLENDER_TESTS=1` ile çalışır.
+* **Sonraki Adım:** B8 SPA eylemleri (codex-gui-spa: `ShotBlenderTools`, `TurntableAction`, proxy kuralları), gerçek Blender duman testi, `skills-sync.sh`.
+
