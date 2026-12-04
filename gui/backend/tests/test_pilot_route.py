@@ -319,3 +319,44 @@ def test_onizleme_sec_yurutme_baslatmaz_ve_secimi_doner(monkeypatch):
     olay_args = mock_cap.call_args_list[0].args[1]
     assert olay_args[0] == "olay" and olay_args[2] == "onizleme_sec"
     assert json.loads(olay_args[olay_args.index("--veri") + 1]) == {"onizleme": "3b"}
+
+
+def _yeniden_dene_412(monkeypatch, olay_kaydi):
+    from gui.backend.routes import pilot as pilot_route
+
+    cekim_durum = {
+        **SAMPLE_DURUM,
+        "pilot": olay_kaydi,
+        "omurga": {"adimlar": [], "siradaki": "cekim", "kip": "otomatik"},
+    }
+    mock_cap = AsyncMock(side_effect=[
+        (0, json.dumps(olay_kaydi), ""),
+        (0, json.dumps(cekim_durum), ""),
+        (0, json.dumps({**olay_kaydi, "durum": "bekliyor"}), ""),
+    ])
+    mock_start = AsyncMock(side_effect=HTTPException(status_code=412, detail="Bellek On Kontrolu basarisiz"))
+    monkeypatch.setattr(pilot_route.runner, "run_capture", mock_cap)
+    monkeypatch.setattr(pilot_route.runner, "start_job", mock_start)
+    monkeypatch.setattr(pilot_route.runner, "list_jobs", list)
+    r = client.post(f"{BASE}/pilot/olay", json={"ad": "basla"})
+    return r, mock_cap
+
+
+def test_bekliyorken_yeniden_dene_412_ise_durdurulmaz_bekleme_korunur(monkeypatch):
+    neden = "Bellek yetmiyor: boş 15.2 GB (en az 24 GB); MLX-Serve 11.7 GB."
+    kayit = {**SAMPLE_DURUM["pilot"], "durum": "calisiyor", "adim": "cekim", "bekleme_nedeni": neden}
+    r, mock_cap = _yeniden_dene_412(monkeypatch, kayit)
+    assert r.status_code == 412
+    assert mock_cap.call_count == 3
+    geri_args = mock_cap.call_args_list[2].args[1]
+    assert geri_args[0] == "olay" and geri_args[2] == "bekle"
+    assert "durdur" not in geri_args
+    veri = json.loads(geri_args[geri_args.index("--veri") + 1])
+    assert veri == {"neden": neden}
+
+
+def test_bekleme_nedeni_yoksa_basla_geri_almasi_durdurdur(monkeypatch):
+    kayit = {**SAMPLE_DURUM["pilot"], "durum": "calisiyor", "bekleme_nedeni": None}
+    r, mock_cap = _yeniden_dene_412(monkeypatch, kayit)
+    assert r.status_code == 412
+    assert mock_cap.call_args_list[2].args[1][2] == "durdur"

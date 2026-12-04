@@ -662,3 +662,32 @@ def test_bos_ram_olculemezse_pilot_bekler_cekim_cagrilmaz(monkeypatch, film):
     r = pilot.yurut(film)
     assert r["pilot"]["durum"] == "bekliyor" and "cekim" not in hat.cagrilar
     assert "Boş RAM ölçülemedi" in r["pilot"]["bekleme_nedeni"]
+
+
+# ---------------------------------------------------------------- Paket1 fix 5: Yeniden dene geri alinirsa bekleme korunur
+
+def test_bekle_olayi_bekleme_durumunu_geri_yukler(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 15.2, 11.7)
+    neden = pilot.yurut(film)["pilot"]["bekleme_nedeni"]
+    k = pilot.olay_isle(film, "basla", {})
+    assert k["durum"] == "calisiyor" and k["bekleme_nedeni"] == neden   # rota geri alma icin nedeni buradan okur
+    k = pilot.olay_isle(film, "bekle", {"neden": neden})
+    assert k["durum"] == "bekliyor" and k["bekleme_nedeni"] == neden
+    assert k["is"] is None and k["son_hata"] is None
+
+
+def test_bekle_olayi_nedensiz_reddedilir(film):
+    for veri in ({}, {"neden": "   "}, {"neden": 3}):
+        with pytest.raises(ValueError):
+            pilot.olay_isle(film, "bekle", veri)
+
+
+def test_durdur_bekleme_nedenini_temizler(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 15.2, 11.7)
+    pilot.yurut(film)
+    k = pilot.olay_isle(film, "durdur", {})
+    assert k["durum"] == "bosta" and k["bekleme_nedeni"] is None

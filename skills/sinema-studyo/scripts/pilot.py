@@ -262,6 +262,8 @@ def olay_isle(film, ad, veri=None, calistir=None):
         return _karar_ver(film, kayit, veri, runner)
     if ad == "geri_sar":
         return _geri_sar_olayi(film, kayit, veri, sira)
+    if ad == "bekle":
+        return _bekle_olayi(film, kayit, veri)
     yeni = _pilot_kayit.olay(kayit, ad, veri, sira)
     if ad in ("basla", "devam"):
         yeni["son_hata"] = None
@@ -269,7 +271,17 @@ def olay_isle(film, ad, veri=None, calistir=None):
         yeni["karar"] = None
         yeni["is"] = None
         yeni["bekleyen_geri_sar"] = None
+        yeni["bekleme_nedeni"] = None
     return _pilot_kayit.yaz(film, yeni)
+
+
+def _bekle_olayi(film, kayit, veri):
+    """Paket1 fix 5: GUI 'Yeniden dene' isi baslatamazsa (or. bellek on kontrolu 412) bekleme durumunu geri yukler.
+    Yalniz arka uc geri almasi icindir; nedeni basla olayinin dondurdugu kayittan alir."""
+    neden = veri.get("neden")
+    if not isinstance(neden, str) or not neden.strip():
+        raise ValueError("bekle olayi bos olmayan 'neden' ister")
+    return _bellek_bekle(film, kayit, kayit.get("adim"), neden.strip())
 
 
 def _kare_karari_bekle(film, kayit, adim, neden):
