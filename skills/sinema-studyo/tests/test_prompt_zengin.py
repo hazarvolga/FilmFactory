@@ -33,6 +33,7 @@ BOLUMLER = {
     "environment": "Rough oak crate planks and tarred sailcloth form a narrow dark slit. Dust motes drift.",
     "lighting_atmosphere": "Low-key chiaroscuro, a faint warm 2000K lantern sliver grazes the wood, teal and orange grade, deep blacks.",
     "camera_motion": "Slow steady push-in toward the slit, one continuous take, zero shake.",
+    "end_state": "The eyes fill the gap and narrow by a millimetre while the camera settles at the slit.",
     "image_quality": "Photorealistic live-action cinema footage, crisp tactile textures, zero artificial film grain.",
     "avoid": "No glowing eyes, no film grain, no modern boxes.",
 }
@@ -98,10 +99,10 @@ def test_bolumler_sabit_sirada_baslikli_birlesir(tmp_path):
     film = _film(tmp_path)
     k = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit())
     m = k["metin"]
-    sira = [m.index(b) for b in ("Subject & Action (Shadowed Watcher):", "Environment (Galleon Hold at Midnight):",
-                                 "Lighting & Atmosphere:", "Camera Motion & Dynamics:", "Continuity lock:",
-                                 "Image Quality:", "Avoid / Negative constraints:")]
-    assert sira == sorted(sira) and m.startswith("Close-up pushing slowly")
+    sira = [m.index(b) for b in ("Continuity lock:", "Close-up pushing slowly", "Subject & Action (Shadowed Watcher):",
+                                 "Environment (Galleon Hold at Midnight):", "Camera Motion & Dynamics:",
+                                 "Lighting & Atmosphere:", "Image Quality:", "Avoid / Negative constraints:")]
+    assert sira == sorted(sira) and m.startswith("Continuity lock:")
     assert k["kaynak"] == "model" and k["girdi_imzasi"] == pz.girdi_imzasi(pz.girdi_kur(film, _plan(film)))
     assert set(pz.BOLUM_ANAHTARLARI) <= set(k["bolumler"])
 
@@ -112,6 +113,47 @@ def test_sureklilik_kilidi_kodla_eklenir_model_yazmasa_da(tmp_path):
     kilit = next(s for s in m.split("\n\n") if s.startswith("Continuity lock:"))
     for parca in ("golgedeki_gozcu", "deep-set human eyes", "kalyon_ambari", "Ottoman galleon", "gece_yarisi", "midnight"):
         assert parca in kilit
+
+
+def test_kamera_bolumu_bitis_durumu_sure_ve_oran_tasir(tmp_path):
+    film = _film(tmp_path)
+    m = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit())["metin"]
+    kamera = next(s for s in m.split("\n\n") if s.startswith("Camera Motion & Dynamics:"))
+    assert "End state: The eyes fill the gap" in kamera and "Duration: 5 seconds." in kamera
+    assert "Aspect ratio 2.39:1, one continuous take." in kamera
+
+
+def test_sistem_istemi_capp_referanslarindan_beslenir(tmp_path):
+    film = _film(tmp_path)
+    govdeler = []
+    pz.uret(film, "sc01_sh01", gonder=lambda g: govdeler.append(g) or _yanit())
+    sistem = govdeler[0]["messages"][0]["content"]
+    assert "dominant physical change" in sistem and "Avoid keyword soup" in sistem and "AI Video Prompt Card" in sistem
+
+
+def test_oz_denetim_duserse_geri_bildirimle_bir_kez_yeniden_yazdirir(tmp_path):
+    film = _film(tmp_path)
+    kotu = {**BOLUMLER, "camera_motion": "Static locked-off camera with a slow push-in."}
+    yanitlar, govdeler = [_yanit(kotu), _yanit()], []
+    k = pz.uret(film, "sc01_sh01", gonder=lambda g: govdeler.append(g) or yanitlar.pop(0))
+    assert len(govdeler) == 2 and "Self-check failed" in govdeler[1]["messages"][-1]["content"]
+    assert govdeler[1]["messages"][-2]["role"] == "assistant"
+    assert k["oz_denetim"] == {"tur": 2, "ilk_tur_hatalari": ["kamera_celiski"]}
+    assert any("Öz-denetim ilk turda" in u for u in k["uyarilar"])
+
+
+def test_oz_denetim_iki_kez_duserse_kayit_yok_kurucuya_doner(tmp_path, capsys):
+    import prompt
+    film = _film(tmp_path)
+    kotu = {**BOLUMLER, "subject_action": "The figure stands, then turns, then finally runs away."}
+    with pytest.raises(pz.OzDenetimHatasi) as e:
+        pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit(kotu))
+    assert e.value.kod == 422 and "kurucu" in e.value.mesaj
+    yol = tmp_path / "kotu.json"
+    yol.write_text(json.dumps(kotu), encoding="utf-8")
+    rc = prompt.main(["zenginlestir", str(film), "--plan", "sc01_sh01", "--yaz", "--json", "--kayitli-yanit", str(yol)])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 1 and out["planlar"][0]["durum"] == "hata" and "prompt_zengin" not in _plan(film)
 
 
 def test_istem_yalniz_kayitli_kimlikleri_verir_ve_uydurmayi_yasaklar(tmp_path):
@@ -167,7 +209,8 @@ def test_karaktersiz_planda_insan_figuru_uyarisi(tmp_path):
     k = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit({**BOLUMLER, "environment": "No people in the hold. Dust drifts."}))
     assert any("insan" in u for u in k["uyarilar"])
     k2 = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit({**BOLUMLER, "subject_action": "Empty crates, no people anywhere.",
-                                                               "camera_motion": "Slow push-in.", "kadraj": "Close-up, 85mm."}))
+                                                               "camera_motion": "Slow push-in.", "kadraj": "Close-up, 85mm.",
+                                                                   "end_state": "Dust settles on the empty crates as the camera stops."}))
     assert not any("insan" in u for u in k2["uyarilar"])
 
 

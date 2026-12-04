@@ -1,7 +1,13 @@
 """H3 prompt zenginlestirme: plan metninden yerel dil modeliyle bolumlu Ingilizce prompt (sinema.py prompt).
 
-Model yalniz bolum metinlerini JSON olarak yazar; metni kod birlestirir. Kodun belirlenimci ekledikleri:
-- "Continuity lock:" satiri (karakter, mekan, saat tarifleri continuity.json'dan; modelin yazdigina guvenilmez),
+Yapi CAPP referanslarindan gelir (`_prompt_denetim.capp_kurallari`: capp-ai-production §2/3/4/7/8, capp-templates §10);
+sira: continuity lock, kadraj, ozne ve tek baskin eylem, mekan, kamera (bitis durumu, sure ve en-boy icinde), isik ve
+atmosfer, kalite, negatif kisitlar. Basliklar Hazar'in referans promptundaki gibidir.
+Model yalniz bolum metinlerini JSON olarak yazar; metni kod birlestirir. Belirlenimci oz-denetim (_prompt_denetim)
+duserse model bir kez geri bildirimle yeniden yazar; yine duserse kayit yazilmaz, cekime eski kurucu gider.
+Kodun belirlenimci ekledikleri:
+- "Continuity lock:" paragrafi (karakter, mekan, saat, donem, capture_lock continuity.json'dan; modele guvenilmez),
+- sure ve en-boy cumlesi (Camera Motion icinde),
 - LOOK=0 temiz kaynak cumlesi (Image Quality), Avoid listesine filmin kacinilacaklari,
 - uzun tire temizligi, Avoid disindaki olumlu grain/renk ifadelerinin silinmesi, 7000 karakter siniri.
 Kayit plandaki `prompt_zengin` alanidir; `prompt_override` yonetmenindir ve buraya hic yazilmaz.
@@ -21,6 +27,7 @@ import _karakter
 import _look_dna
 import _mlx_istemci
 import _ortak
+import _prompt_denetim
 import _senaryo
 
 MAKS_KARAKTER = 7000
@@ -28,15 +35,16 @@ MAX_TOKEN = 2600
 ZAMAN_ASIMI_SN = 600
 SICAKLIK = 0.3
 PLAN_ALANLARI = ("action", "start_state", "end_prompt", "size", "angle", "move", "slices", "audio", "lighting", "mood")
-BOLUM_ANAHTARLARI = ("kadraj", "subject_action", "environment", "lighting_atmosphere", "camera_motion", "image_quality", "avoid")
+BOLUM_ANAHTARLARI = ("kadraj", "subject_action", "environment", "camera_motion", "end_state", "lighting_atmosphere",
+                     "image_quality", "avoid")
 ETIKET_ANAHTARLARI = ("subject_etiket", "environment_etiket")
 BASLIK = {
     "subject_action": "Subject & Action", "environment": "Environment", "lighting_atmosphere": "Lighting & Atmosphere",
     "camera_motion": "Camera Motion & Dynamics", "sureklilik": "Continuity lock", "image_quality": "Image Quality",
     "avoid": "Avoid / Negative constraints",
 }
-SIRA = ("kadraj", "subject_action", "environment", "lighting_atmosphere", "camera_motion", "sureklilik", "image_quality", "avoid")
-DURAGAN = ("kadraj", "subject_action", "environment", "lighting_atmosphere", "sureklilik", "image_quality")
+SIRA = ("sureklilik", "kadraj", "subject_action", "environment", "camera_motion", "lighting_atmosphere", "image_quality", "avoid")
+DURAGAN = ("sureklilik", "kadraj", "subject_action", "environment", "lighting_atmosphere", "image_quality")
 ETIKET_ICIN = {"subject_action": "subject_etiket", "environment": "environment_etiket"}
 TEMIZ_KAYNAK = "Clean neutral source for a separate color pass: no film grain, no color filter, no LUT look, no color grade."
 VARSAYILAN_YASAK = ("no watermark", "no text", "no subtitles", "no logos")
@@ -44,25 +52,31 @@ VARSAYILAN_YASAK = ("no watermark", "no text", "no subtitles", "no logos")
 SEMA = {"type": "object", "additionalProperties": False, "required": [*BOLUM_ANAHTARLARI, *ETIKET_ANAHTARLARI],
         "properties": {k: {"type": "string"} for k in (*BOLUM_ANAHTARLARI, *ETIKET_ANAHTARLARI)}}
 
-SISTEM = """You write one rich, sectioned ENGLISH prompt for a photorealistic image-to-video model (MiniMax Hailuo 3).
-The director's plan text may be Turkish; translate its meaning faithfully, then enrich it with concrete cinematography.
-Return JSON only, with these string fields:
-- kadraj: one opening paragraph: shot size and its change, camera angle, lens focal length in mm, the given aspect ratio,
-  depth of field (f-stop), what is sharp and what melts into blur.
-- subject_etiket / environment_etiket: short title-case labels (max 8 words) for the two sections.
-- subject_action: who or what is seen and the ONE dominant action, expression and visible detail.
-- environment: the place, foreground occlusion, textures and props, all from REGISTERED.
-- lighting_atmosphere: motivated light sources, direction, light colour temperature in Kelvin, contrast, air and particles.
-- camera_motion: one continuous take: camera move, speed, what changes over the shot duration, stability.
-- image_quality: photorealism, textures, dynamic range. Clean neutral source.
-- avoid: comma separated negatives that protect this shot (anatomy, anachronism, wrong light, look).
-Rules:
-- Use ONLY the characters, place, time and objects listed in REGISTERED. Never invent a new character, person, crowd,
-  creature, location or object. If REGISTERED has no character, show no person at all.
-- Keep every registered description consistent (age, clothing, materials, period).
-- Never ask for film grain, colour grading, LUTs, teal-and-orange, vintage tint or any colour filter outside `avoid`;
-  colour belongs to a separate pass. Light colour temperature in Kelvin is allowed.
-- No em dashes. Plain declarative sentences. No camera brand names. No text overlays."""
+ALANLAR = """Return JSON only, with these string fields (they follow the studio prompt architecture below):
+- kadraj: shot size and composition: size and its change, angle, lens focal length in mm, depth of field (f-stop),
+  what is sharp and what melts into blur. Do not restate the continuity lock; the studio adds it.
+- subject_etiket / environment_etiket: short title-case labels (max 8 words).
+- subject_action: character or subject state at the start, then the ONE dominant physical change (one-action rule).
+- environment: the place, foreground occlusion, textures and registered props.
+- camera_motion: ONE camera move, its speed and stability over one continuous take.
+- end_state: the observable end of the clip: changed pose, gaze, prop position, background and camera state.
+- lighting_atmosphere: motivated light sources, direction, light colour temperature in Kelvin, contrast, air, particles.
+- image_quality: photorealism, textures, dynamic range; clean neutral source.
+- avoid: comma separated negative constraints that protect this shot (anatomy, anachronism, wrong light, look).
+Hard rules:
+- Use ONLY the characters, place, time and objects in REGISTERED. Never invent a new character, person, crowd, creature,
+  location or object. If REGISTERED has no character, show no person at all.
+- The director's plan may be Turkish: translate its meaning faithfully into concrete English cinematography.
+- Never ask for film grain, colour grading, LUTs, teal-and-orange, vintage tint or a colour filter outside `avoid`;
+  colour is a separate pass. Light colour temperature in Kelvin is allowed.
+- Full declarative sentences, no keyword soup, no em dashes, no camera brands, no on-screen text."""
+
+
+def sistem_metni() -> str:
+    """Rol + alanlar + stüdyonun CAPP kurallari (referans dosyalarindan, kopya degil)."""
+    return ("You write one rich, sectioned ENGLISH prompt for a photorealistic image-to-video model (MiniMax Hailuo 3).\n"
+            f"{ALANLAR}\n\nSTUDIO RULES (CAPP references):\n{_prompt_denetim.capp_kurallari()}")
+
 
 _TIRE_RE = re.compile(r"\s*—\s*")
 _RENK_RE = re.compile(
@@ -154,6 +168,7 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
         "donem": _ortak.donem(cont),
         "kimlikler": {"characters": karakterler, "location": mekan, "time": saat, "objects": nesneler, "asset_states": durumlar},
         "gorsel_kurallar": cont.get("gorsel_kurallar") or {},
+        "capture_lock": str(cont.get("capture_lock") or ""),
         "kacinilacaklar": [str(x) for x in cont.get("kacinilacaklar_en") or [] if str(x).strip()],
     }
 
@@ -189,7 +204,7 @@ def duragan_metin(kayit: dict[str, Any] | None) -> str:
         return ""
     kilit = str(bolumler.get("sureklilik") or "").strip()
     if kilit:
-        parca.insert(4, f"Continuity lock: {kilit}")
+        parca.insert(0, f"Continuity lock: {kilit}")
     return " ".join(p if p.endswith((".", "!", "?")) else p + "." for p in parca if p)
 
 
@@ -233,9 +248,10 @@ def _istem(girdi: dict[str, Any]) -> str:
     return json.dumps(govde, ensure_ascii=False, indent=1)
 
 
-def _govde(model: str, girdi: dict[str, Any]) -> dict[str, Any]:
+def _govde(model: str, girdi: dict[str, Any], ek_mesajlar: list[dict[str, str]] = ()) -> dict[str, Any]:
     return {"model": model, "temperature": SICAKLIK, "max_tokens": MAX_TOKEN,
-            "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _istem(girdi)}],
+            "messages": [{"role": "system", "content": sistem_metni()}, {"role": "user", "content": _istem(girdi)},
+                         *ek_mesajlar],
             "response_format": {"type": "json_schema", "json_schema": {"name": "h3_prompt_zengin", "strict": True, "schema": SEMA}}}
 
 
@@ -253,19 +269,36 @@ def dogrula(yanit: dict[str, Any]) -> dict[str, str]:
     return {k: str(veri.get(k) or "").strip() for k in (*BOLUM_ANAHTARLARI, *ETIKET_ANAHTARLARI)}
 
 
-def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> dict[str, str]:
-    """Bir kez yeniden dener; ikinci bozuk yanitta 502, erisim hatasinda 503."""
-    son = ""
-    for _ in range(2):
+class OzDenetimHatasi(ZenginPromptHatasi):
+    """Oz-denetim geri bildirimli ikinci turda da dustu: kayit yazilmaz, cekime eski kurucu gider."""
+
+
+def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dict[str, str], list[dict[str, str]]]:
+    """(bolumler, ilk turun dusen kurallari). Bozuk JSON bir kez yeniden istenir (ikincisinde 502); oz-denetim duserse
+    hatalar modele bir kez geri verilir (ikincisinde OzDenetimHatasi 422); erisim hatasi 503."""
+    ek: list[dict[str, str]] = []
+    sema_hakki, denetim_hakki, ilk_hatalar = 1, 1, []
+    while True:
         try:
-            return dogrula(llm_cagir(_govde(model, girdi), gonder))
+            bolumler = dogrula(llm_cagir(_govde(model, girdi, ek), gonder))
         except _mlx_istemci.MlxHatasi as exc:
             raise ZenginPromptHatasi(503, exc.mesaj) from exc
         except OSError as exc:
             raise ZenginPromptHatasi(503, f"Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir): {exc}") from exc
         except (KeyError, IndexError, TypeError, ValueError) as exc:
-            son = str(exc)
-    raise ZenginPromptHatasi(502, f"Dil modelinin yaniti iki denemede de semaya uymadi: {son}")
+            if sema_hakki == 0:
+                raise ZenginPromptHatasi(502, f"Dil modelinin yaniti iki denemede de semaya uymadi: {exc}") from exc
+            sema_hakki -= 1
+            continue
+        hatalar = _prompt_denetim.oz_denetim({k: _tire(v) for k, v in bolumler.items()})
+        if not hatalar:
+            return bolumler, ilk_hatalar
+        if denetim_hakki == 0:
+            raise OzDenetimHatasi(422, f"Öz-denetim geri bildirimden sonra da düştü ({_prompt_denetim.tr_ozet(hatalar)}); "
+                                       "zengin prompt yazılmadı, çekime eski kurucu prompt gider.")
+        denetim_hakki, ilk_hatalar = 0, hatalar
+        ek = [{"role": "assistant", "content": json.dumps(bolumler, ensure_ascii=False)},
+              {"role": "user", "content": _prompt_denetim.geri_bildirim(hatalar)}]
 
 
 # ---------------------------------------------------------------- birlestirme
@@ -302,12 +335,25 @@ def _plan_insanli(film: Path, shot: dict[str, Any]) -> bool:
 
 
 def sureklilik_satiri(girdi: dict[str, Any]) -> str:
+    """CAPP §2: yalniz degismez gercekler (karakter, mekan, saat, donem, kamera ailesi); kayitlardan, modelden degil."""
     k = girdi["kimlikler"]
     parca = [f"character {c['id']}: {c['tarif'].rstrip('.')}" for c in k["characters"] if c["tarif"]]
     for rol, kayit in (("location", k["location"]), ("time", k["time"])):
         if kayit and kayit["tarif"]:
             parca.append(f"{rol} {kayit['id']}: {kayit['tarif'].rstrip('.')}")
+    if girdi.get("donem"):
+        parca.append(f"period: {girdi['donem']}")
+    yakalama = renk_temizle(str(girdi.get("capture_lock") or "").strip())[0].rstrip(" .")
+    if yakalama:
+        parca.append(f"capture: {yakalama}")
     return ("; ".join(parca) + ".") if parca else ""
+
+
+def sure_cumlesi(girdi: dict[str, Any]) -> str:
+    sure = girdi.get("sure_s")
+    sure_metni = f"{sure:g} seconds" if isinstance(sure, (int, float)) and not isinstance(sure, bool) else ""
+    return " ".join(x for x in (f"Duration: {sure_metni}." if sure_metni else "",
+                                f"Aspect ratio {girdi.get('aspect') or '16:9'}, one continuous take.") if x)
 
 
 def _avoid(metin: str, girdi: dict[str, Any]) -> str:
@@ -372,6 +418,9 @@ def birlestir(ham: dict[str, str], girdi: dict[str, Any], insanli: bool) -> tupl
         bolumler["image_quality"] = f"{bolumler['image_quality'].rstrip(' .')}. {TEMIZ_KAYNAK}".lstrip(". ")
     bolumler["avoid"] = _avoid(bolumler["avoid"], girdi)
     bolumler["sureklilik"] = _tire(sureklilik_satiri(girdi))
+    bolumler["camera_motion"] = " ".join(x for x in (bolumler["camera_motion"].rstrip(" .") + ".",
+                                                    f"End state: {bolumler['end_state'].rstrip(' .')}.",
+                                                    sure_cumlesi(girdi)) if x)
     if not insanli and any(_insan_var(bolumler[k]) for k in ("kadraj", "subject_action", "environment", "camera_motion")):
         uyarilar.append("Planda insan karakter yok ama model bir insan figürü yazdı; metni gözden geçirin.")
     if any(_TR_HARF & set(bolumler[k]) for k in BOLUM_ANAHTARLARI):
@@ -390,10 +439,13 @@ def uret(film: Path, shot_id: str, gonder=None, model: str | None = None) -> dic
         raise ZenginPromptHatasi(2, f"{shot_id}: 'action' ya da 'slices' bos; zenginlestirilecek plan metni yok.")
     girdi = girdi_kur(film, shot)
     secili = model or model_sec()
-    ham = model_bolumleri(secili, girdi, gonder)
+    ham, ilk_hatalar = model_bolumleri(secili, girdi, gonder)
     metin, bolumler, uyarilar = birlestir(ham, girdi, _plan_insanli(film, shot))
+    if ilk_hatalar:
+        uyarilar.insert(0, f"Öz-denetim ilk turda düştü ({_prompt_denetim.tr_ozet(ilk_hatalar)}); model geri bildirimle yeniden yazdı.")
     return {"metin": metin, "bolumler": bolumler, "girdi_imzasi": girdi_imzasi(girdi), "model": secili,
-            "tarih": _simdi(), "uyarilar": uyarilar, "kaynak": "model"}
+            "tarih": _simdi(), "uyarilar": uyarilar, "kaynak": "model",
+            "oz_denetim": {"tur": 2 if ilk_hatalar else 1, "ilk_tur_hatalari": [h["kural"] for h in ilk_hatalar]}}
 
 
 def kaydet(film: Path, shot_id: str, kayit: dict[str, Any], yeniden: bool = True, var_olani_koru: bool = False) -> dict[str, Any]:
@@ -424,7 +476,7 @@ def bolumlere_ayir(metin: str) -> dict[str, str]:
             bolumler[anahtar] = m.group(3).strip()
             if m.group(2) and anahtar in ETIKET_ICIN:
                 bolumler[ETIKET_ICIN[anahtar]] = m.group(2).strip()
-        elif "kadraj" not in bolumler and not bolumler:
+        elif "kadraj" not in bolumler and set(bolumler) <= {"sureklilik"}:
             bolumler["kadraj"] = paragraf
     return bolumler
 

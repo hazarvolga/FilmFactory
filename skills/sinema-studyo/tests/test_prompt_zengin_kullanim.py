@@ -26,14 +26,14 @@ def _cont(film):
 def test_taze_zengin_prompt_h3_sarmalayicisiyla_kullanilir(tmp_path):
     film = _zengin_film(tmp_path)
     p = cekim_kuyrugu.prompt_kur(_plan(film), _cont(film), film=film)
-    assert p.startswith("integrated_multimodal_description: [Shot 1] Close-up pushing slowly")
-    assert "Continuity lock:" in p and "\noverall_soundscape: " in p and "\nnon_diegetic_music: " in p
+    assert p.startswith("integrated_multimodal_description: [Shot 1] Continuity lock: character golgedeki_gozcu")
+    assert "Close-up pushing slowly" in p and "\noverall_soundscape: " in p and "\nnon_diegetic_music: " in p
 
 
 def test_keyframe_varsa_resim_basligi_eklenir(tmp_path):
     film = _zengin_film(tmp_path, keyframe="03_previz/keyframes/a.png")
     p = cekim_kuyrugu.prompt_kur(_plan(film), _cont(film), film=film)
-    assert p.startswith("For the target video") and "integrated_multimodal_description: [Shot 1] Close-up" in p
+    assert p.startswith("For the target video") and "integrated_multimodal_description: [Shot 1] Continuity lock:" in p
 
 
 def test_override_zengin_prompttan_once_gelir(tmp_path):
