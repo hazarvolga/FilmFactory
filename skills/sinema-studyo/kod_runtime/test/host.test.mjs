@@ -1,7 +1,8 @@
 // Gorev 1B.2: host saf yardimcilari (jsdom yok).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cfgDogrula, kareSaati, kareZamani, tuzakKur } from '../host/cfg.js';
+import { runInNewContext } from 'node:vm';
+import { cfgDogrula, kareSaati, kareZamani, tuzakKur, EPOK } from '../host/cfg.js';
 
 const GECERLI = {
   surum: 1, mod: 'tarif', width: 640, height: 360, fps: 24, frames: 48, seed: 42,
@@ -50,17 +51,61 @@ test('kare zamani baslangic ofsetini ekler', () => {
   assert.equal(kareZamani(12, 24, 2), 2.5);
 });
 
+// Her testte ayri realm: tuzaklar gercek Date/crypto'yu degistirir, node'un kendi global'ine dokunulmaz.
+function realmOrtam() {
+  const r = runInNewContext('({ Math, Date, crypto: { getRandomValues() { throw new Error("gercek"); }, randomUUID() { return "gercek"; } } })');
+  return { Math: r.Math, Date: r.Date, crypto: r.crypto, performance: { now: () => 456 } };
+}
+
 test('tuzaklar Math.random, Date.now ve performance.now degistirir', () => {
-  const sahteMath = Object.create(Math);
-  const ortam = { Math: sahteMath, Date: { now: () => 123 }, performance: { now: () => 456 } };
+  const ortam = realmOrtam();
   const durum = tuzakKur(ortam, 42, 24);
   durum.kare = 48;
-  assert.equal(ortam.Date.now(), 2000);
+  assert.equal(ortam.Date.now(), EPOK + 2000);
   assert.equal(ortam.performance.now(), 2000);
   const a = ortam.Math.random();
-  const ortam2 = { Math: Object.create(Math), Date: {}, performance: {} };
+  const ortam2 = realmOrtam();
   tuzakKur(ortam2, 42, 24);
   assert.equal(ortam2.Math.random(), a, 'tohumlu ve tekrarlanabilir');
+});
+
+test('Date: argumansiz new Date() ve Date() kare saatini verir; argumanli Date dokunulmaz', () => {
+  const ortam = realmOrtam();
+  const durum = tuzakKur(ortam, 42, 24);
+  durum.kare = 24;
+  assert.equal(EPOK, Date.UTC(2026, 0, 1));
+  const d = new ortam.Date();
+  assert.equal(d.getTime(), EPOK + 1000);
+  assert.equal(d.toISOString(), '2026-01-01T00:00:01.000Z');
+  assert.ok(d instanceof ortam.Date);
+  assert.equal(ortam.Date(), new ortam.Date(EPOK + 1000).toString());
+  assert.equal(new ortam.Date(0).getTime(), 0);
+  assert.equal(new ortam.Date(2020, 1, 2).getFullYear(), 2020);
+  assert.equal(ortam.Date.UTC(2026, 0, 1), EPOK);
+  assert.equal(ortam.Date.parse('2026-01-01T00:00:00Z'), EPOK);
+  assert.equal(new (d.constructor)().getTime(), EPOK + 1000, 'constructor uzerinden gercek saate kacilmaz');
+  durum.kare = 48;
+  assert.equal(new ortam.Date().getTime(), EPOK + 2000);
+});
+
+test('crypto.getRandomValues ve randomUUID tohumlu, tekrarlanabilir', () => {
+  const a = realmOrtam();
+  tuzakKur(a, 7, 24);
+  const b = realmOrtam();
+  tuzakKur(b, 7, 24);
+  const c = realmOrtam();
+  tuzakKur(c, 8, 24);
+  const dizi = new Uint8Array(16);
+  assert.equal(a.crypto.getRandomValues(dizi), dizi);
+  assert.deepEqual([...dizi], [...b.crypto.getRandomValues(new Uint8Array(16))]);
+  assert.notDeepEqual([...dizi], [...c.crypto.getRandomValues(new Uint8Array(16))]);
+  assert.ok(dizi.some((x) => x !== 0));
+  const u32 = a.crypto.getRandomValues(new Uint32Array(4));
+  assert.ok([...u32].some((x) => x > 0xffff), '32 bit dizi tum genisligi doldurur');
+  const ua = a.crypto.randomUUID();
+  assert.match(ua, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(ua, (b.crypto.getRandomValues(new Uint32Array(4)), b.crypto.randomUUID()));
+  assert.throws(() => a.crypto.getRandomValues(new Float32Array(2)), /tamsayi/);
 });
 
 test('satirlariCevir alttan uste satirlari ters cevirir, girdiyi degistirmez', async () => {

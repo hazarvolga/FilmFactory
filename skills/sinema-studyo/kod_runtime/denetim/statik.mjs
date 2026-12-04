@@ -16,7 +16,7 @@ const ZAMAN_GLOBAL = { 'Math.random': 'math_random', 'Date.now': 'date_now', 'pe
 const UYE_ZAMANLAYICI = new Set(['setAnimationLoop', 'Clock', 'Timer']);
 const MESAJ = {
   math_random: 'Math.random yasak; ctx.rand() ya da ctx.prng(ad) kullanin',
-  date_now: 'Date.now yasak; zaman yalniz renderAt(t) argumanindan',
+  date_now: 'Date.now, argumansiz new Date()/Date(), Intl.DateTimeFormat ve Temporal yasak; zaman yalniz renderAt(t) argumanindan',
   performance_now: 'performance.now yasak; zaman yalniz renderAt(t) argumanindan',
   ag_erisimi: 'ag erisimi yasak',
   dis_import: 'dis adres ya da dinamik import() yasak',
@@ -27,6 +27,7 @@ const MESAJ = {
   look0: 'LOOK=0: renk tonu/grade/ton esleme yok; bloom/DOF yalniz ctx.post ile',
   sozlesme: 'sozlesme: export const duration = <sayi 0.5..60>, init(ctx) ve renderAt(t) gerekli',
   boyut: `modul en fazla ${K.modul_maks_bayt} bayt`,
+  kripto: 'crypto yasak; rastgelelik yalniz ctx.rand() ya da ctx.prng(ad)',
   kacis: 'kacis yolu yasak (constructor zinciri, global nesnede hesaplanmis anahtar, Image/Worker/location/Reflect/Proxy, URL ile yukleyici); varlik yalniz ctx.varlik',
 };
 
@@ -188,7 +189,8 @@ function denetleAst(ast, ihlaller) {
         }
         break;
       case 'MemberExpression': uyeDenetle(n, kokCoz, tslMi, ihlaller); break;
-      case 'CallExpression': cagriDenetle(n, serbest, ihlaller); break;
+      case 'CallExpression': cagriDenetle(n, serbest, ihlaller); tarihDenetle(n, kokCoz, ihlaller); break;
+      case 'NewExpression': tarihDenetle(n, kokCoz, ihlaller); break;
       case 'AssignmentExpression':
         if (n.left.type === 'MemberExpression') {
           const adlar = zincir(n.left);
@@ -210,6 +212,16 @@ function identifierDenetle(n, ebeveyn, ihlaller) {
   if (K.dom_disi_serbest.includes(ad)) ihlaller.push(ihlalYap('dom_disi', n, ad));
   if (K.look0_tanimlayici.includes(ad)) ihlaller.push(ihlalYap('look0', n, ad));
   if (K.kacis.includes(ad) || K.kacis_yukleyici.includes(ad)) ihlaller.push(ihlalYap('kacis', n, ad));
+  if (K.kripto.includes(ad)) ihlaller.push(ihlalYap('kripto', n, ad));
+  if (K.date_global.includes(ad)) ihlaller.push(ihlalYap('date_now', n, ad));
+}
+
+// Date() her zaman o anki saati verir; new Date() yalniz argumansizken. Takma ad (const D = Date) dahil.
+function tarihDenetle(n, kokCoz, ihlaller) {
+  const kok = kokCoz(zincir(n.callee));
+  if (!kok || kok.length !== 1 || kok[0] !== 'Date') return;
+  if (n.type === 'CallExpression') ihlaller.push(ihlalYap('date_now', n, 'Date()'));
+  else if (n.arguments.length === 0) ihlaller.push(ihlalYap('date_now', n, 'new Date()'));
 }
 
 const yukleyiciAdiMi = (ad) => typeof ad === 'string' && /Loader$/.test(ad);
@@ -250,11 +262,13 @@ function uyeDenetle(n, kokCoz, tslMi, ihlaller) {
       if (K.zamanlayici.includes(ad)) ihlaller.push(ihlalYap('zamanlayici', n, ad));
       if (K.eval.includes(ad)) ihlaller.push(ihlalYap('eval', n, ad));
       if (K.kacis.includes(ad)) ihlaller.push(ihlalYap('kacis', n, ad));
+      if (K.kripto.includes(ad)) ihlaller.push(ihlalYap('kripto', n, ad));
     }
   }
   if (!prop) return;
   if (K.kacis_uye.includes(prop) || K.kacis_yukleyici.includes(prop)) ihlaller.push(ihlalYap('kacis', n, prop));
   if (UYE_ZAMANLAYICI.has(prop)) ihlaller.push(ihlalYap('zamanlayici', n, prop));
+  if (K.date_uye.includes(prop)) ihlaller.push(ihlalYap('date_now', n, prop));
   if (prop === 'sendBeacon') ihlaller.push(ihlalYap('ag_erisimi', n, prop));
   if (prop === 'postMessage') ihlaller.push(ihlalYap('dom_disi', n, prop));
   if (K.look0_tanimlayici.includes(prop)) ihlaller.push(ihlalYap('look0', n, prop));

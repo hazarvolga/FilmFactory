@@ -31,6 +31,9 @@
   "look0_tsl": ["film", "lut3D", "sepia", "grayscale", "saturation", "vibrance", "hue", "posterize", "colorTemperature", "cdl", "toneMapping", "renderOutput"],
   "look0_atama": ["toneMapping", "toneMappingExposure", "outputColorSpace", "backgroundIntensity"],
   "look0_post_disi": ["PostProcessing", "RenderPipeline", "EffectComposer", "pass", "bloom", "dof"],
+  "kripto": ["crypto"],
+  "date_global": ["Temporal"],
+  "date_uye": ["DateTimeFormat"],
   "kacis": ["Image", "Worker", "SharedWorker", "location", "navigation", "Reflect", "Proxy"],
   "kacis_uye": ["constructor", "__proto__", "ownerDocument", "defaultView", "contentWindow", "contentDocument"],
   "kacis_yukleyici": [

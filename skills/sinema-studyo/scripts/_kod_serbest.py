@@ -48,7 +48,9 @@ verilir, sen ışığı tarif edersin. Yanıtı {"modul", "aciklama", "kullanila
 
 KURALLAR: tuple[tuple[str, str], ...] = (
     ("math_random", "Math.random yasak; ctx.rand() ya da ctx.prng(ad) kullan."),
-    ("date_now", "Date.now yasak; zaman yalnız renderAt(t) argümanından gelir."),
+    ("date_now", "Date.now, argümansız new Date() ya da Date(), Intl.DateTimeFormat ve Temporal yasak; zaman yalnız "
+                 "renderAt(t) argümanından gelir."),
+    ("kripto", "crypto yasak; rastgelelik yalnız ctx.rand() ya da ctx.prng(ad) ile."),
     ("performance_now", "performance.now yasak."),
     ("ag_erisimi", "fetch, XMLHttpRequest, WebSocket, EventSource, sendBeacon, importScripts yasak."),
     ("dis_import", "http, https, data, blob adresinden ya da dinamik import() ile modül yükleme yasak."),

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dumanAtla, modulDumani } from './_duman.mjs';
 import { renderEt } from '../araclar/render.mjs';
 import { cfgYap, modulUrl } from '../araclar/html_kur.mjs';
@@ -26,4 +27,28 @@ test('host: ?bake=1 kipi bake(ctx) verisini ham bayt olarak verir', { skip: duma
   const f = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
   const r2 = akis(cfg.seed, 'bake');
   assert.equal(f[0], Math.fround(r2()));
+});
+
+// I3: Chrome'da argumansiz Date kare saatini, crypto tohumlu akisi verir; tutmazsa modul konsola hata yazar.
+test('host: tarayicida Date ve crypto tuzaklari kare saatine ve tohuma bagli', { skip: dumanAtla() }, () => {
+  const kl = mkdtempSync(join(tmpdir(), 'ff-saat-'));
+  const modul = join(kl, 'saat.mjs');
+  writeFileSync(modul, [
+    'export const duration = 1.0;',
+    'const bekle = (ad, a, b) => { if (a !== b) console.error(`tuzak tutmadi: ${ad} ${a} != ${b}`); };',
+    'export async function init(ctx) {',
+    "  bekle('new Date', new Date().getTime(), Date.UTC(2026, 0, 1));",
+    "  bekle('Date()', Date(), new Date(Date.UTC(2026, 0, 1)).toString());",
+    "  bekle('Date.now', Date.now(), Date.UTC(2026, 0, 1));",
+    "  bekle('ctor', new (new Date(5).constructor)().getTime(), Date.UTC(2026, 0, 1));",
+    "  bekle('uuid', /^[0-9a-f-]{36}$/.test(crypto.randomUUID()), true);",
+    '}',
+    'export function renderAt(t) {',
+    "  bekle('kare saati', Math.abs(new Date().getTime() - Date.UTC(2026, 0, 1) - t * 1000) <= 1, true);",
+    '}',
+  ].join('\n'));
+  const r = renderEt(cfgYap({ mod: 'serbest', modul_url: modulUrl(modul), frames: 24, width: 160, height: 90 }),
+    { klasor: kl, kareler: '0,mid,last' });
+  assert.equal(r.kareCikti.kod, 0, r.kareCikti.cikti.slice(-800));
+  assert.equal(r.kareler.length, 3);
 });

@@ -108,7 +108,7 @@ export function baslat(hamCfg) {
     })();
   } else if (cfg) {
     window.READY = (async () => {
-      calisma = await kur(cfg);
+      calisma = await kur(cfg, durum);
       return { frames: cfg.frames, fps: cfg.fps, width: cfg.width, height: cfg.height, renderer: calisma.bilgi };
     })();
   }
@@ -183,7 +183,7 @@ async function bakeCalistir(cfg) {
   return veri;
 }
 
-async function kur(cfg) {
+async function kur(cfg, durum) {
   const { renderer, scene, camera, zincir } = await temelKur(cfg);
   const bake = cfg.bake_url ? await yerelOku(cfg.bake_url) : null;
   const kameraYolu = cfg.mod === 'serbest' && cfg.kamera ? kameraYoluKur(cfg.kamera, cfg.seed, zincir.api) : null;
@@ -204,15 +204,17 @@ async function kur(cfg) {
   quad.material.fragmentNode = TSL.renderOutput(cikti);
   const backend = renderer.backend?.isWebGPUBackend ? 'webgpu' : 'webgl2';
   const calisma = { renderer, scene, camera, zincir, sahne, rt, quad, kameraYolu, bilgi: `three r${THREE.REVISION} ${backend} (${cfg.renderer})` };
-  await isit(cfg, calisma);
+  await isit(cfg, calisma, durum);
   return calisma;
 }
 
 // Ilk karelerden once butun boru hatlarini derler; derlenmemis nesne kareye eksik girmesin.
-async function isit(cfg, c) {
+// Isinma da kare saatini ilerletir: renderAt(t) icinde Date/performance.now t ile ayni kareyi gostermeli.
+async function isit(cfg, c, durum) {
   await c.renderer.compileAsync(c.scene, c.camera);
   const orta = Math.floor(cfg.frames / 2);
   for (const i of [0, orta, cfg.frames - 1]) {
+    durum.kare = i;
     const t = kareZamani(i, cfg.fps, cfg.zaman.baslangic_s);
     await c.sahne.renderAt(t);
     if (cfg.overlay) bindirmeHazirla(c.scene);
@@ -223,6 +225,7 @@ async function isit(cfg, c) {
     c.renderer.setRenderTarget(null);
     await c.renderer.readRenderTargetPixelsAsync(c.rt, 0, 0, 1, 1);
   }
+  durum.kare = 0;
 }
 
 // S3: ebeveyn {tur:'ff-baglan', surum:1} ile port verir. Oynatma host rAF'iyla kare indeksini ilerletir.

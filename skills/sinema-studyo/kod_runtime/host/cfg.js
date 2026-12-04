@@ -70,10 +70,51 @@ export function kareZamani(i, fps, baslangicS = 0) {
   return baslangicS + i / fps;
 }
 
+/** Sahne saatinin sabit baslangici: 2026-01-01T00:00:00Z (ms). Argumansiz Date bu ana kare saatini ekler. */
+export const EPOK = Date.UTC(2026, 0, 1);
+
+// Argumansiz new Date() ve Date() kare saatini verir; argumanli kurulum gercek Date'e aynen gider.
+// prototype.constructor da sarmalayiciya baglanir: d.constructor uzerinden gercek saate kacilmaz.
+function kareTarihi(Asil, simdi) {
+  function FFDate(...arglar) {
+    if (!new.target) return new Asil(simdi()).toString();
+    return Reflect.construct(Asil, arglar.length ? arglar : [simdi()], new.target);
+  }
+  FFDate.prototype = Asil.prototype;
+  Object.defineProperty(Asil.prototype, 'constructor', { value: FFDate, writable: true, configurable: true });
+  FFDate.UTC = Asil.UTC;
+  FFDate.parse = Asil.parse;
+  FFDate.now = simdi;
+  return FFDate;
+}
+
+const TAMSAYI_DIZI = /^(Int8|Uint8|Uint8Clamped|Int16|Uint16|Int32|Uint32|BigInt64|BigUint64)Array$/;
+
+// crypto.getRandomValues ve randomUUID tohumlu akistan beslenir (ayri akis: Math.random dizisini kaydirmaz).
+function kriptoTuzagi(kripto, rand) {
+  const bayt = () => Math.floor(rand() * 256);
+  const doldur = (dizi) => {
+    const ad = dizi?.constructor?.name ?? '';
+    if (!TAMSAYI_DIZI.test(ad)) throw new TypeError('getRandomValues yalniz tamsayi tipli dizi alir');
+    const b = new Uint8Array(dizi.buffer, dizi.byteOffset, dizi.byteLength);
+    for (let i = 0; i < b.length; i++) b[i] = bayt();
+    return dizi;
+  };
+  kripto.getRandomValues = doldur;
+  kripto.randomUUID = () => {
+    const b = doldur(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  };
+}
+
 /**
- * Modul yuklenmeden once kurulan tuzaklar: Math.random tohumlu akisa, Date.now ve performance.now kare saatine
- * baglanir. Donen durum nesnesinin `kare` alani host tarafindan her karede guncellenir.
- * @param {{Math: object, Date: object, performance: object}} ortam (tarayicida globalThis)
+ * Modul yuklenmeden once kurulan tuzaklar: Math.random ve crypto tohumlu akislara, performance.now kare saatine,
+ * Date (argumansiz kurulum, Date(), Date.now) EPOK + kare saatine baglanir. Donen durum nesnesinin `kare` alani host
+ * tarafindan her karede guncellenir.
+ * @param {{Math: object, Date: Function, performance: object, crypto?: object}} ortam (tarayicida globalThis)
  * @param {number} seed
  * @param {number} fps
  */
@@ -81,8 +122,9 @@ export function tuzakKur(ortam, seed, fps) {
   const durum = { kare: 0 };
   const saat = () => kareSaati(durum.kare, fps);
   ortam.Math.random = akis(seed, '__host');
-  ortam.Date.now = saat;
+  ortam.Date = kareTarihi(ortam.Date, () => EPOK + saat());
   ortam.performance.now = saat;
+  if (ortam.crypto) kriptoTuzagi(ortam.crypto, akis(seed, '__kripto'));
   return durum;
 }
 

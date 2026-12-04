@@ -35,6 +35,19 @@ test('Date.now ve performance.now', () => {
   ihlalVar('performance_now.mjs', 'performance_now');
 });
 
+test('argumansiz new Date(), Date(), Intl.DateTimeFormat ve Temporal date_now', () => {
+  for (const v of ['date_yeni', 'date_cagri', 'date_takma', 'date_intl', 'date_temporal']) ihlalVar(`${v}.mjs`, 'date_now');
+});
+
+test('crypto erisimi kripto', () => {
+  ihlalVar('kripto.mjs', 'kripto');
+  ihlalVar('kripto_global.mjs', 'kripto');
+});
+
+test('sabit tarihli new Date(x) ve Date.UTC temiz', () => {
+  assert.deepEqual(denetle(vaka('temiz_date_sabit.mjs'), 'serbest'), { ok: true, ihlaller: [] });
+});
+
 test('golgeleme: yerelde ayni adla tanim global kullanimi aklamaz', () => {
   ihlalVar('golge_settimeout.mjs', 'zamanlayici');
   ihlalVar('golge_fetch.mjs', 'ag_erisimi');
