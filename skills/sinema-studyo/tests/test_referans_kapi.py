@@ -143,11 +143,12 @@ def test_kisi_say_yerel_goru_modeli(tmp_path):
 
 def test_denetle_komutu_json(tmp_path, monkeypatch, capsys):
     png = _pano(tmp_path / "k.png")
-    monkeypatch.setattr(_referans, "kisi_say", lambda yol, gonder=None: 2)
+    monkeypatch.setattr(_referans, "kisi_tespit", lambda yol, gonder=None: {"kesin": 2, "belirsiz": 0, "kisiler": []})
+    monkeypatch.setattr(gorsel, "_vlm_bosalt", lambda: None)
     ns = type("A", (), {"goruntu": str(png), "kisi": 1, "json": True})()
     gorsel.k_denetle(ns)
     j = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert j == {"goruntu": str(png), "kisi": 2, "beklenen": 1, "gecti": False}
+    assert j == {"goruntu": str(png), "kisi": 2, "belirsiz": 0, "kisiler": [], "beklenen": 1, "gecti": False}
 
 
 def _kapi_runner(film, sayimlar):

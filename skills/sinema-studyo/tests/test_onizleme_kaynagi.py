@@ -41,7 +41,7 @@ def flux(monkeypatch, film):
     def sahte(f, shot, runner_fn, calistirilan, uyarilar):
         cagri.append(shot["id"])
         (f / FLUX_KARE).write_bytes(b"png")
-        return str(f / FLUX_KARE), True, {"bakis": "?"}
+        return str(f / FLUX_KARE), True, {"bakis": "?"}, {}
 
     monkeypatch.setattr(oto, "_kapili_kare", sahte)
     return cagri

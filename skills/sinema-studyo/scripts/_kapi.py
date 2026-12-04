@@ -89,6 +89,10 @@ def metin_ozeti(*parcalar):
 
 
 # ---------------------------------------------------------------- A4 keyframe goz kapisi
+# Otomatik denetimin plana yazdigi izler; kare degisince (oto, pilot karari, GUI secimi) uc alan birlikte silinir.
+KARE_DENETIM_IZLERI = ("keyframe_kontrol", "keyframe_denetim", "keyframe_kisi")
+
+
 def keyframe_dosyalari(film, shot):
     return [Path(film) / shot[k] for k in ("keyframe", "end_keyframe") if shot.get(k)]
 

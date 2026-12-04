@@ -1628,14 +1628,17 @@ def k_denetle(a):
               f"{p.name}: {kart} uyum {r['uyum']} -> {'GECTI' if r['gecti'] else 'KONTROL'}")
         return
     try:
-        kisi = _referans.kisi_say(p)
+        tespit = _referans.kisi_tespit(p)
     except (OSError, ValueError, KeyError) as e:
         hata(f"kisi sayilamadi (MLX-Serve goru modeli): {e}", 3)
     finally:
         _vlm_bosalt()
-    sonuc = {"goruntu": str(p), "kisi": kisi, "beklenen": a.kisi, "gecti": a.kisi is None or kisi == a.kisi}
+    kisi, belirsiz = tespit["kesin"], tespit["belirsiz"]
+    sonuc = {"goruntu": str(p), "kisi": kisi, "belirsiz": belirsiz, "kisiler": tespit["kisiler"], "beklenen": a.kisi,
+             "gecti": a.kisi is None or (kisi == a.kisi and belirsiz == 0)}
     print(json.dumps(sonuc, ensure_ascii=False) if a.json else
-          f"{p.name}: {kisi} kisi" + ("" if a.kisi is None else f" (beklenen {a.kisi}) -> {'GECTI' if sonuc['gecti'] else 'KONTROL'}"))
+          f"{p.name}: {kisi} kisi" + (f" (+{belirsiz} belirsiz)" if belirsiz else "")
+          + ("" if a.kisi is None else f" (beklenen {a.kisi}) -> {'GECTI' if sonuc['gecti'] else 'KONTROL'}"))
 
 
 _GLB_ATMOSFER_RE = re.compile(
