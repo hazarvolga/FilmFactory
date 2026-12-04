@@ -58,7 +58,10 @@ def update_shot_gate(
     shot_id: str,
     gates: dict[str, bool] | None = None,
     keyframe_rel_path: str | None = None,
+    keep_review: bool = False,
 ) -> dict[str, Any]:
+    """Goz kapilarini ve/veya planin ilk karesini yazar. Yeni kare secimi `keyframe_kontrol`/`keyframe_denetim`
+    isaretini kaldirir; `keep_review` (bolgesel duzeltme) ise kare yeniden denetlenene kadar korur."""
     film_dir = get_project_dir(slug)
     if gates is not None:
         gate_path = film_dir / "03_previz" / ".gui_gates.json"
@@ -86,8 +89,9 @@ def update_shot_gate(
             if s.get("id") == shot_id:
                 s["keyframe"] = keyframe_rel_path
                 s["keyframe_kaynak"] = "yonetmen"
-                s.pop("keyframe_kontrol", None)
-                s.pop("keyframe_denetim", None)
+                if not keep_review:
+                    s.pop("keyframe_kontrol", None)
+                    s.pop("keyframe_denetim", None)
                 matched = True
                 break
         if not matched:
