@@ -423,6 +423,10 @@ def glb_uret_meshy(film, ad, grup="objects", kaynak_gorsel=None, poll_aralik=5, 
         raise ValueError(f"{grup}.{ad} icin kaynak 2D gorsel bulunamadi.")
     if not src.is_file():
         raise ValueError(f"Kaynak gorsel yok: {src}")
+    if not kaynak_gorsel:
+        import _referans
+        if _referans.pano_mi(src.name):   # kart/sayfa butun halde gitmez: yalniz ilk (onden) gorunum
+            src = Path(_referans.tek_gorunum(src))
 
     mime, b64 = _gorsel_base64(src)
     hdr = {"Authorization": f"Bearer {key}"}

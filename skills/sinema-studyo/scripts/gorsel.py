@@ -13,6 +13,10 @@ Sorun -> cozum:
 
 Komutlar:
   gorsel.py karakter <film> --ad ayse [--tarif "..."] [--kaynak foto.png] [--aday 3]  karakter karti (on, 3/4, profil, boy)
+  gorsel.py sayfa    <film> --ad ayse [--yol otomatik|flux|3b] [--prop "..."] [--dry-run] [--json]
+        karakter sayfasi: on (t2i ya da 3B turntable'dan edit) + 9 panel on'dan edit, sabit yerlesimle birlesik PNG
+  gorsel.py sayfa-panel <film> --ad ayse --sayfa ayse__sayfa__s42 --panel eller --talimat "<English>" [--bolge x,y,w,h] [--temel panel|on]
+        tek paneli yeni surumde (_r1, _r2...) duzeltir; t2i yok, kaynak sayfa degismez
   gorsel.py isik     <film> --ad sabah [--mekan santiye] [--aday 2]           isik referansi (mekan varsa ayni yer yeniden isiklanir)
   gorsel.py mekan    <film> --ad guvenlik_odasi [--tarif "..."] [--aday 3]          bos mekan plakasi (insansiz)
   gorsel.py revize   <film> --karakter ayse|--mekan oda --dosya <aday.png> --talimat "<English change>"
@@ -59,6 +63,7 @@ import _asset_state  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _kaynak_komut  # noqa: E402
+import _karakter_sayfa_komut  # noqa: E402
 import _referans  # noqa: E402
 import _yapi  # noqa: E402
 import _tarif  # noqa: E402
@@ -644,6 +649,8 @@ def k_revize(a):
     kaynak = Path(a.dosya) if Path(a.dosya).exists() else film / a.dosya
     if not kaynak.exists():
         hata(f"aday dosyasi yok: {a.dosya}")
+    if _referans.SAYFA_ISARETI in kaynak.name:   # birlesik sayfa butun halde edit'e gitmez; surum zinciri sayfa-panel'de
+        hata("karakter sayfasi panelleri 'gorsel sayfa-panel' ile duzeltilir (yeni _r<n> surumu)")
     klasor = film / "01_bible" / "referans" / alan
     ek = {"karakter": "kart", "mekan": "plaka", "nesne": "gorunum", "isik": "isik"}[alan]
     if alan == "nesne" and "__sahne__" in kaynak.name:
@@ -763,6 +770,11 @@ def k_onayla(a):
                 else ("time_of_day", saat) if saat else ("locations", a.mekan))
     if not ad:
         hata("--karakter, --mekan, --nesne veya --saat")
+    import _karakter_sayfa   # karakter sayfasi: kimlik eslesmeli, 10 panel klasor icinde (yeni alan yazilmaz)
+    try:
+        _karakter_sayfa.kilit_denetle(film, alan, ad, p)
+    except ValueError as exc:
+        hata(f"karakter sayfasi kilitlenemez: {exc}")
     grup = dict(cont.get(alan) or {})
     kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
     kayit["ref"] = str(p.resolve().relative_to(film))
@@ -1897,14 +1909,14 @@ def k_glb(a):
     elif not isinstance(kayit, dict):
         kayit = {}
     ref_path = _glb_kilitli_ref_coz(film, kayit, getattr(a, "gorsel", None))
-    # Karakter 3-gorunumlu kart ise yalniz ilk gorunumu kirpip edit/Hunyuan3D'ye ver (3 kopya olmasin)
-    if ref_path and ref_klasor == "karakter" and "__kart__" in ref_path.name:
+    # Karakter 3-gorunumlu kart ya da sayfa ise yalniz ilk (onden) gorunumu kirpip edit/Hunyuan3D'ye ver (3 kopya olmasin)
+    if ref_path and ref_klasor == "karakter" and _referans.pano_mi(ref_path.name):
         tek = _referans.tek_gorunum(ref_path)
         if tek and Path(tek).is_file():
             ref_path = Path(tek)
     kaynak = _glb_studyo_kaynak_uret(film, ref_klasor, grup, a.nesne, kayit, cont, ref_path=ref_path)
     _mlx_gorsel_bosalt()
-    if ref_klasor == "karakter" and "__kart__" in kaynak.name:
+    if ref_klasor == "karakter" and _referans.pano_mi(kaynak.name):
         tek = _referans.tek_gorunum(kaynak)
         if tek and Path(tek).is_file():
             kaynak = Path(tek)
@@ -2015,12 +2027,27 @@ def main():
     p.add_argument("--gorsel", help="3D modelin uretilecegi temiz 2D gorsel (varsayilan: continuity objects.<nesne>.ref)")
     p.add_argument("--adim", type=int, default=30, help="Hunyuan3D-2.1-mlx diffusion adimi (varsayilan 30)")
     p.add_argument("--cozunurluk", type=int, default=None, help="Octree cozunurlugu (varsayilan: config glb.cozunurluk veya 384)")
+    p = alt.add_parser("sayfa", help="karakter sayfasi: 4 tam boy + 6 detay paneli, birlesik PNG (10 gorsel cagrisi)")
+    p.add_argument("film"); p.add_argument("--ad", required=True)
+    p.add_argument("--yol", choices=("otomatik", "flux", "3b"), default="otomatik", help="otomatik: turntable hazirsa 3b")
+    p.add_argument("--seed", type=int, default=None, help="varsayilan: 42 + 10 x mevcut sayfa sayisi")
+    p.add_argument("--prop", default="", help="tasinan nesne (Ingilizce); yoksa tariften, o da yoksa kostum detayi")
+    p.add_argument("--negatif", default=""); p.add_argument("--flux", action="store_true")
+    p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("sayfa-panel", help="sayfanin tek panelini yeni surumde duzelt (kaynak sayfa degismez)")
+    p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--sayfa", required=True)
+    p.add_argument("--panel", required=True); p.add_argument("--talimat", required=True)
+    p.add_argument("--bolge", help="x,y,w,h: yalniz bu bolge (bolge disi birebir korunur)")
+    p.add_argument("--temel", choices=("panel", "on"), default="panel", help="duzenleme temeli: panelin kendisi ya da onden panel")
+    p.add_argument("--seed", type=int, default=None); p.add_argument("--flux", action="store_true")
+    p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", action="store_true")
     alt.add_parser("motorlar")
     a = ap.parse_args()
     if getattr(a, "flux", False):
         global _flux_model
         import mlx_medya
         _flux_model = "<FLUX>" if a.dry_run else mlx_medya.flux_model_sec()
+    if getattr(a, "flux", False) and a.komut in ("karakter", "mekan", "nesne", "isik"):   # sayfa kendi tohumunu hesaplar
         folder = _ortak.film_yolu(a.film) / "01_bible" / "referans" / a.komut
         seeds = (re.search(r"__s(\d+)\.png$", p.name) for p in folder.glob(f"{a.ad}__*.png"))
         a.seed = max(a.seed - 1, max((int(m[1]) for m in seeds if m), default=-1)) + 1
@@ -2030,7 +2057,8 @@ def main():
         hata("--bolge x,y,w,h veya --maske gerekli")
     {"karakter": k_karakter, "mekan": k_mekan, "nesne": k_nesne, "isik": k_isik, "kare-al": k_kare_al, "foto-ekle": k_foto_ekle, "nesne-plan": k_nesne_plan, "onayla": k_onayla, "revize": k_revize, "kare": k_kare, "duzelt": k_duzelt, "detay": k_duzelt, "ekran": k_ekran,
      "denetle": k_denetle, "glb": k_glb, "motorlar": k_motorlar,
-     "kaynak": _kaynak_komut.k_kaynak, "kaynak-sec": _kaynak_komut.k_kaynak_sec}[a.komut](a)
+     "kaynak": _kaynak_komut.k_kaynak, "kaynak-sec": _kaynak_komut.k_kaynak_sec,
+     "sayfa": _karakter_sayfa_komut.k_sayfa, "sayfa-panel": _karakter_sayfa_komut.k_sayfa_panel}[a.komut](a)
 
 
 if __name__ == "__main__":

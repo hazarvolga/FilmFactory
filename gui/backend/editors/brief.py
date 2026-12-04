@@ -21,6 +21,7 @@ from ..readers import (
 from ._io import atomic_write_json, atomic_write_text
 
 import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
+import _karakter_sayfa  # skill module  # isort: skip
 
 # Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
 # Formun yukleme anindaki eski kopyasi bunlari bilmez: korunmazsa her form kaydi (ornegin "referans uret") alanlari siler
@@ -166,6 +167,11 @@ def _apply_reference_updates(film_dir: Path, continuity: dict[str, Any], updates
                 or "__3d_kaynak" in candidate.name or candidate.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}
                 or path != candidate.relative_to(film_dir).as_posix()):
             raise HTTPException(status_code=422, detail="Aday görsel bu karta ait değil.")
+        if "__sayfa__" in candidate.name:   # karakter sayfasi: kimlik eslesmeli, 10 panel klasor icinde (Faz C)
+            try:
+                _karakter_sayfa.kilit_denetle(film_dir, group, card, candidate)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"Karakter sayfası geçersiz: {exc}") from exc
         entry = _ortak.sureklilik_sozluk(entries[card])
         entries[card] = {**entry, "ref": path, "kaynak": "yonetmen"}
 

@@ -91,7 +91,14 @@ BLENDER_PAKET_SPA = (
     "Blender paketi (Faz B). Çağıranı codex-gui-spa (B8): Storyboard ShotBlenderTools (QA, atmosfer, hava) ve kadro "
     "kartı TurntableAction (components/blender-paket.tsx); eski gui/frontend'e bağlanmadı.")
 
+KARAKTER_SAYFA_SPA = (
+    "Karakter sayfası (Faz C). Çağıranı codex-gui-spa (C5): kadro kartı CharacterSheet (components/character-sheet.tsx, "
+    "lib/sheet-policy.ts); eski gui/frontend'e bağlanmadı.")
+
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "GET /api/projects/{slug}/cast/characters/{ad}/sheets": KARAKTER_SAYFA_SPA,
+    "POST /api/projects/{slug}/cast/characters/{ad}/sheet": KARAKTER_SAYFA_SPA,
+    "POST /api/projects/{slug}/cast/characters/{ad}/sheet/panel": KARAKTER_SAYFA_SPA,
     "POST /api/projects/{slug}/shots/{shot_id}/blender-qa": BLENDER_PAKET_SPA,
     "POST /api/projects/{slug}/shots/{shot_id}/blender-atmosfer": BLENDER_PAKET_SPA,
     "POST /api/projects/{slug}/shots/{shot_id}/blender-hava": BLENDER_PAKET_SPA,
