@@ -58,3 +58,13 @@ def test_baska_araligin_belirteci_gecmez(sahte_runner):
     r = client.post(URL, json={**GOVDE, "son": 18.0, "dry_run": False, "confirm_token": token})
     assert r.status_code == 428
     sahte_runner.assert_not_called()
+
+
+# --- Paket1 fix 4: dry-run basarisizsa belirtec verilmez ------------------------
+
+def test_dry_run_basarisizsa_belirtec_yok(monkeypatch, sahte_runner):
+    monkeypatch.setattr(music.runner, "run_capture", AsyncMock(return_value=(1, "", "cue yok")))
+    data = client.post(URL, json={**GOVDE, "dry_run": True}).json()
+    assert data["ok"] is False and data["confirm_token"] is None
+    assert client.post(URL, json={**GOVDE, "dry_run": False}).status_code == 428
+    sahte_runner.assert_not_called()

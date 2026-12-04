@@ -70,3 +70,19 @@ def test_baska_saglayicinin_belirteci_gecmez(sahte_ortam):
     r = client.post(URL, json={**GOVDE, "provider": "fal_ai", "dry_run": False, "confirm_token": token})
     assert r.status_code == 428
     sahte_ortam.assert_not_called()
+
+
+# --- Paket1 fix 4: cekilecek plan yoksa belirtec verilmez -----------------------
+
+def test_olmayan_plan_icin_belirtec_yok(sahte_ortam):
+    data = client.post(URL, json={"provider": "google_ai", "shot_id": "sc09_sh09", "dry_run": True}).json()
+    assert data["ok"] is False and data["plan_sayisi"] == 0
+    assert data["confirm_token"] is None
+    sahte_ortam.assert_not_called()
+
+
+def test_shotlist_bossa_toplu_belirtec_yok(sahte_ortam, tmp_path):
+    (tmp_path / "Filmler" / "bulut-film" / "03_previz" / "shotlist.json").write_text('{"shots": []}', encoding="utf-8")
+    data = client.post(URL, json={"provider": "google_ai", "dry_run": True}).json()
+    assert data["ok"] is False and data["plan_sayisi"] == 0 and data["confirm_token"] is None
+    sahte_ortam.assert_not_called()

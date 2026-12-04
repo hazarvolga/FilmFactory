@@ -60,3 +60,14 @@ def test_baska_planin_belirteci_gecmez(sahte_runner):
     r = client.post(URL, json={"plan": "sc01_sh02", "sablon": "pafta", "confirm_token": token})
     assert r.status_code == 428
     sahte_runner.assert_not_called()
+
+
+# --- Paket1 fix 4: dry-run basarisizsa belirtec verilmez ------------------------
+
+def test_dry_run_basarisizsa_belirtec_yok(monkeypatch, sahte_runner):
+    monkeypatch.setattr(shoot.runner, "run_capture", AsyncMock(return_value=(2, "", "sablon hatasi")))
+    data = client.post(URL, json={**GOVDE, "dry_run": True}).json()
+    assert data["ok"] is False and data["exit_code"] == 2
+    assert data["confirm_token"] is None
+    assert client.post(URL, json={**GOVDE, "confirm_token": None}).status_code == 428
+    sahte_runner.assert_not_called()

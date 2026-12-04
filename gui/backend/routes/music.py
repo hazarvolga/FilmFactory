@@ -211,7 +211,7 @@ async def repaint_music(slug: str, cue_id: str, body: MusicRepaintRequest) -> di
             "stdout": out,
             "stderr": err,
             "tahmin": f"ACE-Step repaint · {body.bas:g}-{body.son:g} sn arasi yeniden yazilir · GPU kullanir",
-            "confirm_token": dry_run_store.issue(["besteci", *argv]),
+            "confirm_token": dry_run_store.issue(["besteci", *argv]) if code == 0 else None,   # Paket1 fix 4
         }
 
     dry_run_store.verify(body.confirm_token, ["besteci", *argv])
