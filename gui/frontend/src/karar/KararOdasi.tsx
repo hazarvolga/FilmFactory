@@ -275,6 +275,15 @@ function KararOdasiIcerik({
       );
     }
 
+    if (pilot.durum === 'bekliyor') {
+      return (
+        <section>
+          <h2>Pilot bekliyor</h2>
+          <p role="status" className="sub">{pilot.bekleme_nedeni ?? 'Pilot bir koşulun sağlanmasını bekliyor.'}</p>
+        </section>
+      );
+    }
+
     if (pilot.durum === 'hata') {
       return (
         <HataEkrani

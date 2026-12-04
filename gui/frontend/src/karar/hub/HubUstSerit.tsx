@@ -10,6 +10,7 @@ const PILOT_ROZET: Record<PilotDurum, { durum: RozetDurum; metin: string }> = {
   calisiyor: { durum: 'secili', metin: 'Çalışıyor' },
   duraklatildi: { durum: 'bekliyor', metin: 'Duraklatıldı' },
   karar_bekliyor: { durum: 'bekliyor', metin: 'Karar bekliyor' },
+  bekliyor: { durum: 'bekliyor', metin: 'Bekliyor' },
   hata: { durum: 'hata', metin: 'Hata' },
   bitti: { durum: 'hazir', metin: 'Bitti' },
   bosta: { durum: 'bekliyor', metin: 'Boşta' },

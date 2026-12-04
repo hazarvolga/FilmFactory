@@ -543,3 +543,61 @@ def test_omurgada_kalan_goz_denetimi_kontrol_yoksa_hata_kalir(monkeypatch, film)
     monkeypatch.setattr(_pilot_uretici._kapi, "keyframe_sorunu_kademeli", lambda f: ("", "goz kaydi yok"))
     r = pilot.yurut(film)
     assert r["pilot"]["durum"] == "hata"
+
+
+# ---------------------------------------------------------------- Paket1 G5: cekime gecmeden bellek denetimi
+
+def _bellek(monkeypatch, bos, rss):
+    import _kapi
+    monkeypatch.setattr(_kapi, "bos_ram_gb", lambda: bos)
+    monkeypatch.setattr(_kapi, "mlx_rss_gb", lambda: rss)
+
+
+def test_bellek_yetmezse_cekim_engeli_acik_neden_doner(monkeypatch, film):
+    SahteHat().bagla(monkeypatch)
+    _bellek(monkeypatch, 15.2, 11.7)
+    assert pilot._cekim_engeli(film) == ("Bellek yetmiyor: boş 15.2 GB (en az 24 GB); MLX-Serve 11.7 GB. "
+                                         "RAM / Modelleri Boşalt ile boşaltıp yeniden deneyin.")
+
+
+def test_bellek_yetmezse_pilot_bekler_hata_degil_cekim_cagrilmaz(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 15.2, 11.7)
+    r = pilot.yurut(film)
+    p = r["pilot"]
+    assert p["durum"] == "bekliyor" and p["son_hata"] is None
+    assert p["adim"] == "cekim" and p["is"] is None
+    assert "Bellek yetmiyor: boş 15.2 GB" in p["bekleme_nedeni"]
+    assert "cekim" not in hat.cagrilar
+    # yeniden yurutme (ornegin Yeniden dene) bellek hala yetmiyorsa yine bekler, donguye girmez
+    pilot.olay_isle(film, "basla", {})
+    assert pilot.yurut(film)["pilot"]["durum"] == "bekliyor"
+    assert "cekim" not in hat.cagrilar
+
+
+def test_bellek_bosalinca_pilot_cekime_gecer_ve_neden_temizlenir(monkeypatch, film):
+    onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
+    hat = SahteHat(baslangic=onceki).bagla(monkeypatch)
+    _bellek(monkeypatch, 15.2, 11.7)
+    pilot.yurut(film)
+    _bellek(monkeypatch, 30.0, 0.5)
+    pilot.olay_isle(film, "basla", {})
+    r = pilot.yurut(film)
+    assert "cekim" in hat.cagrilar
+    assert r["pilot"]["bekleme_nedeni"] is None
+
+
+def test_h3_plani_yoksa_bellek_engeli_yok(monkeypatch, film):
+    SahteHat().bagla(monkeypatch)
+    _bellek(monkeypatch, 4.0, 0.0)
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    sl["shots"][0]["engine"] = "kod"
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps(sl), encoding="utf-8")
+    assert pilot._cekim_engeli(film) is None
+
+
+def test_lisans_engeli_bellekten_once_gelir_ve_hatadir(monkeypatch, film):
+    SahteHat(lisans=True).bagla(monkeypatch)
+    _bellek(monkeypatch, 4.0, 0.0)
+    assert pilot._cekim_engeli(film) == pilot.H3_LISANS_HATA

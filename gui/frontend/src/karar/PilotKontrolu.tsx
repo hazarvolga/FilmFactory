@@ -104,6 +104,26 @@ export function PilotKontrolu({
           </button>
         </>
       )}
+      {durum === 'bekliyor' && (
+        <>
+          <button
+            className="btn main small"
+            type="button"
+            disabled={gonderiliyor}
+            onClick={() => onOlay('basla')}
+          >
+            Yeniden dene
+          </button>
+          <button
+            className="btn small ghost"
+            type="button"
+            disabled={gonderiliyor}
+            onClick={() => onOlay('durdur')}
+          >
+            Durdur
+          </button>
+        </>
+      )}
       {durum === 'karar_bekliyor' && (
         <button
           className="btn small ghost"

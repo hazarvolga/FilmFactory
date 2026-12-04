@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _adim_durumu  # noqa: E402
+import _kapi  # noqa: E402
 import _kuyruk  # noqa: E402
 import _ortak  # noqa: E402
 import _pilot_kayit  # noqa: E402
@@ -24,6 +25,7 @@ import _pilot_uretici  # noqa: E402
 import oto  # noqa: E402
 
 H3_LISANS_HATA = "H3 lisansı kabul edilmedi"
+BELLEK_ENGELI = "Bellek yetmiyor"
 
 
 # ---------------------------------------------------------------- yardimcilar
@@ -67,8 +69,34 @@ def _hata_yaz(film, kayit, adim, neden):
                                    "is": None, "son_hata": neden})
 
 
+def _h3_plani_var(film):
+    sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {}) or {}
+    shots = sl.get("shots") if isinstance(sl, dict) else None
+    return any(isinstance(x, dict) and str(x.get("engine") or "h3").lower() == "h3" for x in shots or [])
+
+
+def _bellek_engeli(film):
+    """Paket1 G5: H3 cekimine gecmeden bos RAM denetimi (cekim_kuyrugu BELLEK kapisiyla ayni olcum ve esik).
+    Pilot `--bellek-devri` kullanmaz: oto yalniz yuklu modelleri bosaltir; 2026-12-04 olayinda bosaltilan modelden
+    kalan 11.7 GB MLX onbellegi geri donmedi. Bu yuzden MLX bellegi bos sayilmaz, yalniz olculen bos RAM esas alinir."""
+    if not _h3_plani_var(film):
+        return None
+    esik = _kapi.h3_bos_ram_esigi()
+    bos = _kapi.bos_ram_gb()
+    if not _kapi.bos_ram_sorunu(bos, esik):
+        return None
+    return (f"{BELLEK_ENGELI}: boş {bos:.1f} GB (en az {esik:g} GB); MLX-Serve {_kapi.mlx_rss_gb():.1f} GB. "
+            "RAM / Modelleri Boşalt ile boşaltıp yeniden deneyin.")
+
+
+def _bellek_bekle(film, kayit, adim, neden):
+    """Bellek yetmezligi hata degil: pilot 'bekliyor' durumuna gecer, neden gosterilir; is baslamaz, donguye girmez."""
+    return _pilot_kayit.yaz(film, {**kayit, "durum": "bekliyor", "adim": adim, "karar": None, "is": None,
+                                   "son_hata": None, "bekleme_nedeni": neden})
+
+
 def _cekim_engeli(film):
-    """Durak 2 (cekim) oncesi zorunlu koruma: H3 lisansi ve brief GPU butcesi."""
+    """Durak 2 (cekim) oncesi zorunlu koruma: H3 lisansi, brief GPU butcesi ve bos RAM (en son)."""
     if oto.durum_hesapla(film).get("h3_lisans_gerekli"):
         return H3_LISANS_HATA
     butce = _pilot_uretici.gpu_butcesi_dk(film)
@@ -78,7 +106,7 @@ def _cekim_engeli(film):
                                  oto._adim_varsayilan(_pilot_uretici.CEKIM_KATMANI, None))
     if tahmin > butce:
         return f"Brief'teki GPU bütçesi yetmiyor ({butce / 60:g} saat, tahmin ~{tahmin:g} dk)."
-    return None
+    return _bellek_engeli(film)
 
 
 def _etkin_omurga(omurga, kayit, sira):
@@ -276,10 +304,13 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner):
     gpu_isi = _pilot_uretici.SEGMENT.get(adim) == "durak2"
     if gpu_isi:
         engel = _cekim_engeli(film)
+        if engel and engel.startswith(BELLEK_ENGELI):
+            return "dur", _bellek_bekle(film, kayit, adim, engel)
         if engel:
             return "dur", _hata_yaz(film, kayit, adim, engel)
     kayit = _pilot_kayit.yaz(film, {**kayit, "durum": "calisiyor", "adim": adim, "karar": None,
-                                    "is": {"adim": adim, "gpu": True} if gpu_isi else None, "son_hata": None})
+                                    "is": {"adim": adim, "gpu": True} if gpu_isi else None, "son_hata": None,
+                                    "bekleme_nedeni": None})
     try:
         rc, uyarilar = _pilot_uretici.calistir(film, adim, runner)
     except (RuntimeError, ValueError, KeyError) as e:
