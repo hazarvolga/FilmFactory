@@ -83,3 +83,45 @@ def test_tarif_sablonu_kabul(sahte_runner):
     assert r.status_code == 200
     argv = sahte_runner.call_args.args[1]
     assert argv[argv.index("--sablon") + 1] == "tarif"
+
+
+# --- GPU kilidi: tarif ve serbest planlar Three.js isidir -----------------------
+
+GPU_FILM = "kod-gpu-film"
+
+
+@pytest.fixture(scope="module")
+def gpu_filmi():
+    from gui.backend.tests.film_root import ROOT
+    film = ROOT / GPU_FILM
+    (film / "03_previz" / "kod" / "serbest").mkdir(parents=True, exist_ok=True)
+    shots = [{"id": "p_serbest", "engine": "kod", "kod_mod": "serbest"},
+             {"id": "p_kayitli", "engine": "kod"},
+             {"id": "p_duz", "engine": "kod", "kod_sablon": "baslik"}]
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({"shots": shots}), encoding="utf-8")
+    (film / "03_previz" / "kod" / "p_kayitli.html").write_text("<html></html>", encoding="utf-8")
+    (film / "03_previz" / "kod" / "serbest" / "p_kayitli.json").write_text("{}", encoding="utf-8")
+    return film
+
+
+def _gpu_render(govde: dict) -> bool:
+    url = f"/api/projects/{GPU_FILM}/kod/render"
+    r = client.post(url, json={**govde, "dry_run": True})
+    assert r.status_code == 200, r.text
+    r = client.post(url, json={**govde, "confirm_token": r.json()["confirm_token"]})
+    assert r.status_code == 200, r.text
+    return shoot.runner.start_job.call_args.kwargs["is_gpu"]
+
+
+def test_tarif_render_gpu_isi(gpu_filmi, sahte_runner):
+    assert _gpu_render({"plan": "p_duz", "sablon": "tarif"}) is True
+
+
+@pytest.mark.parametrize("plan", ["p_serbest", "p_kayitli"])
+def test_serbest_plan_render_gpu_isi(gpu_filmi, sahte_runner, plan):
+    assert _gpu_render({"plan": plan}) is True
+
+
+def test_baslik_render_gpu_isi_degil(gpu_filmi, sahte_runner):
+    assert _gpu_render({"plan": "p_duz", "sablon": "baslik"}) is False
+    assert _gpu_render({"plan": "p_duz"}) is False

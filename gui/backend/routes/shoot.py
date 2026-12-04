@@ -77,7 +77,7 @@ class VoteRequest(BaseModel):
 
 
 KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
-KOD_GPU_SABLONLAR = frozenset({"sahne3d", "mimari"})
+KOD_GPU_SABLONLAR = frozenset({"sahne3d", "mimari", "tarif"})
 # kod render kalite seviyesi -> oran bazli piksel boyutlari (21:9/2.39:1 dahil, LOOK=0 master uyumlu)
 KOD_SEVIYE = {"1080p": ("1920x1080", "1080x1920"), "1440p": ("2560x1440", "1440x2560"), "4k": ("3840x2160", "2160x3840")}
 KOD_SEVIYE_ORAN = {
@@ -640,10 +640,36 @@ async def post_upload_external_take(
     }
 
 
+def _kod_serbest_plan_var(slug: str, body: KodRenderRequest) -> bool:
+    """Hedef planlardan biri serbest sahne mi (`kod_mod == "serbest"` ya da kurulmus HTML + serbest koken kaydi)?"""
+    try:
+        film_dir = get_project_dir(slug)
+        sl = json.loads((film_dir / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, HTTPException):
+        return False
+    shots = sl.get("shots") if isinstance(sl, dict) and isinstance(sl.get("shots"), list) else []
+    hedef_ids = {p.strip() for p in (body.plan or "").split(",") if p.strip()}
+    kod_dir = film_dir / "03_previz" / "kod"
+    for s in shots:
+        if not isinstance(s, dict):
+            continue
+        sid = str(s.get("id") or "")
+        if (sid not in hedef_ids) if hedef_ids else s.get("engine") != "kod":
+            continue
+        if s.get("kod_mod") == "serbest":
+            return True
+        if sid and PLAN_LIST_RE.fullmatch(sid) and (kod_dir / f"{sid}.html").is_file() \
+                and (kod_dir / "serbest" / f"{sid}.json").is_file():
+            return True
+    return False
+
+
 def _kod_render_needs_gpu(slug: str, body: KodRenderRequest) -> bool:
-    """sahne3d ve mimari (WebGL2/Three.js) — acik, otomatik veya toplu modda — GPU kilidi gerektirir."""
+    """sahne3d, mimari, tarif ve serbest sahneler (Three.js) — acik, otomatik veya toplu modda — GPU kilidi gerektirir."""
     if body.yazi:
         return False
+    if _kod_serbest_plan_var(slug, body):
+        return True
     if body.sablon:
         return body.sablon in KOD_GPU_SABLONLAR
     try:
