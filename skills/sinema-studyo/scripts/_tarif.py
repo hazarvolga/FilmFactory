@@ -138,6 +138,9 @@ def _uretilenler(t, kart):
     return uretilen
 
 
+KAMERA_ALANLARI = ("size", "angle", "move")
+
+
 def plana_uygula(shot, kart):
     """Karti plana uygular; YENI plan doner. Doldurulan alanlar `niyet_urettigi` listesindedir.
     Kartin onceden urettigi ama yeni tarifin uretmedigi alan silinir (tur/hedef duzeltmesi); yonetmenin alani kalir.
@@ -146,9 +149,14 @@ def plana_uygula(shot, kart):
     onceki = list(yeni.get("niyet_urettigi", []))
     plan_turu = kart["plan_turu"]
     uretilen = _uretilenler(tarif(plan_turu), kart)
-    taslak_kamera = bool(yeni.get("taslak") or yeni.get("kamera_kaynak") == "taslak")
+    yonetmen_kamera = yeni.get("kamera_kaynak") == "yonetmen"
+    if yonetmen_kamera:
+        # yonetmenin sectigi kamera alanlari kartla ezilmez ve kartin urettigi sayilmaz
+        uretilen = {k: v for k, v in uretilen.items() if k not in KAMERA_ALANLARI}
+        onceki = [a for a in onceki if a not in KAMERA_ALANLARI]
+    taslak_kamera = not yonetmen_kamera and bool(yeni.get("taslak") or yeni.get("kamera_kaynak") == "taslak")
     vars_size, vars_angle, vars_move = _TUR_KAMERA.get(plan_turu, ("", "", ""))
-    if taslak_kamera or _kamera_celisir_mi(plan_turu, yeni.get("move")):
+    if not yonetmen_kamera and (taslak_kamera or _kamera_celisir_mi(plan_turu, yeni.get("move"))):
         if "size" not in uretilen and vars_size and (taslak_kamera or not str(yeni.get("size", "")).strip()):
             uretilen["size"] = vars_size
         if "angle" not in uretilen and vars_angle and (taslak_kamera or not str(yeni.get("angle", "")).strip()):
