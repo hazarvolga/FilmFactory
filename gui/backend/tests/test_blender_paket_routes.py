@@ -22,20 +22,33 @@ ATM = f"{BASE}/shots/sc01_sh01/blender-atmosfer"
 HAVA = f"{BASE}/shots/sc01_sh01/blender-hava"
 TT = f"{BASE}/cast/characters/ayse/blender-turntable"
 PLAN = {"ok": True, "islem": "turntable", "tahmin_dk": 2, "cikti_blend": "x.turntable.blend"}
+DURUM_UYGUN = {"ok": True, "blender_path": "/Applications/Blender.app", "surum": "5.3.0", "surum_uygun": True}
 
 
 @pytest.fixture
 def sahte(monkeypatch):
     start = AsyncMock(return_value=SimpleNamespace(job_id="j-bp"))
-    capture = AsyncMock(return_value=(0, json.dumps(PLAN), ""))
+    durum = {"veri": DURUM_UYGUN}
+    plan = {"sonuc": (0, json.dumps(PLAN), "")}
+
+    async def _capture(kind, argv, timeout=None):
+        if argv[:1] == ["durum"]:
+            return 0, json.dumps(durum["veri"]), ""
+        return plan["sonuc"]
+
+    capture = AsyncMock(side_effect=_capture)
     monkeypatch.setattr(bpr.runner, "start_job", start)
     monkeypatch.setattr(bpr.runner, "run_capture", capture)
     monkeypatch.setattr(bpr, "collect_telemetry", AsyncMock(return_value={"ram": {"available_gb": 30}, "gpu": {}}))
-    return SimpleNamespace(start=start, capture=capture)
+    return SimpleNamespace(start=start, capture=capture, durum=durum, plan=plan)
 
 
 def _argv(mock):
     return [str(a) for a in mock.call_args.args[1]]
+
+
+def _plan_argv(mock):
+    return [[str(a) for a in c.args[1]] for c in mock.call_args_list if c.args[1][:1] != ["durum"]][-1]
 
 
 def test_qa_dry_run_is_baslatmaz(sahte):
@@ -121,7 +134,7 @@ def test_turntable_kart_yolu_dogrulanir(sahte):
 
 
 def test_cli_hatasi_400_metniyle(sahte):
-    sahte.capture.return_value = (1, "", "HATA: Plan sahnesi bulunamadi: sc01_sh01.blend.")
+    sahte.plan["sonuc"] = (1, "", "HATA: Plan sahnesi bulunamadi: sc01_sh01.blend.")
     r = client.post(ATM, json={"zaman": "golden", "dry_run": True})
     assert r.status_code == 400 and "Plan sahnesi bulunamadi" in r.json()["detail"]
 
@@ -132,7 +145,8 @@ def test_turntable_dry_run_belirtec_verir(sahte):
     veri = r.json()
     assert veri["dry_run"] is True and veri["confirm_token"] and veri["estimated_minutes"] == 2
     assert veri["ram_preflight"] == {"available_gb": 30}
-    argv = _argv(sahte.capture)
+    assert veri["blender"]["hazir"] is True and veri["blocked_reason"] is None
+    argv = _plan_argv(sahte.capture)
     assert argv[0] == "turntable" and argv[2:] == ["--grup", "karakter", "--ad", "ayse", "--motor", "eevee", "--boyut",
                                                    "512x512", "--sadece-plan", "--json"]
     sahte.start.assert_not_called()
@@ -173,3 +187,41 @@ def test_belirtec_yalniz_is_baslayinca_harcanir(sahte):
     sahte.start.side_effect = None
     assert client.post(TT, json={"confirm_token": token}).status_code == 200
     assert client.post(TT, json={"confirm_token": token}).status_code == 428
+
+
+def test_cikti_var_hatasi_gui_diliyle(sahte):
+    """M8: GUI kullanicisi CLI bayragi gormez; Uzerine yaz kutusu soylenir."""
+    sahte.plan["sonuc"] = (1, "", ("HATA: Cikti zaten var: 03_previz/blender/sc01_sh01.atmosfer.blend. "
+                                  "Ezmek icin --uzerine-yaz verin (once .bak alinir)."))
+    r = client.post(ATM, json={"zaman": "golden", "dry_run": True})
+    detay = r.json()["detail"]
+    assert r.status_code == 400 and "--" not in detay
+    assert "sc01_sh01.atmosfer.blend" in detay and "üzerine yaz kutusunu işaretleyip" in detay
+
+
+def test_renk_yazma_nedeni_gui_diliyle(sahte):
+    plan = {**PLAN, "islem": "atmosfer", "renk": {"yazilir": False, "neden": "--renk-yazma: grade.json'a yazılmadı."}}
+    sahte.plan["sonuc"] = (0, json.dumps(plan), "")
+    neden = client.post(ATM, json={"zaman": "golden", "renk_yaz": False, "dry_run": True}).json()["plan"]["renk"]["neden"]
+    assert "--" not in neden and "grade.json" in neden
+
+
+@pytest.mark.parametrize("durum,parca", [
+    ({"ok": False, "blender_path": None, "surum": None, "surum_uygun": False}, "bulunamadı"),
+    ({"ok": True, "blender_path": "/b", "surum": "4.2.1", "surum_uygun": False}, "4.2.1"),
+])
+def test_turntable_blender_yok_ya_da_eski_engeller(sahte, monkeypatch, durum, parca):
+    """M4: Blender yok/eski ise dry-run engel bildirir, belirtec vermez; baslatma MLX bosaltmadan once reddeder."""
+    cagri = []
+    monkeypatch.setattr(bpr, "unload_mlx_and_wait", lambda: cagri.append("mlx"))
+    sahte.durum["veri"] = durum
+    veri = client.post(TT, json={"dry_run": True}).json()
+    assert veri["blender"]["hazir"] is False and parca in veri["blocked_reason"]
+    assert veri["confirm_token"] is None
+    sahte.durum["veri"] = DURUM_UYGUN
+    token = client.post(TT, json={"dry_run": True}).json()["confirm_token"]
+    sahte.durum["veri"] = durum
+    r = client.post(TT, json={"confirm_token": token})
+    assert r.status_code == 409 and parca in r.json()["detail"]
+    sahte.start.assert_not_called()
+    assert cagri == []
