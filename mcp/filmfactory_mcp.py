@@ -273,7 +273,12 @@ def kadro_kilitle(
     ad: str,
     dosya: str,
 ) -> dict[str, Any]:
-    """Seçilen 2D aday dosyasını (`01_bible/referans/...`) o kaydın kilitli referansı yapar."""
+    """Seçilen 2D aday dosyasını (`01_bible/referans/...`) o kaydın kilitli referansı yapar.
+
+    Birleşik karakter sayfası (`__sayfa__`) bu araçla kilitlenmez; yönetmen stüdyo ekranından kilitler.
+    """
+    if "__sayfa__" in dosya:   # sayfa PNG ya da sayfa klasorundeki panel
+        raise ValueError("Karakter sayfası yalnız stüdyo ekranından yönetmen onayıyla kilitlenir.")
     return _api(
         "POST",
         f"/api/projects/{slug}/cast/{group}/{ad}/lock",

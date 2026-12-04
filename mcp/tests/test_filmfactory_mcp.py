@@ -527,3 +527,14 @@ def test_kadro_onizleme_uret_belirteci_ve_en_gonderir(monkeypatch: pytest.Monkey
     assert govde == {"en": "small room", "aday": 2, "confirm_token": "tok-1", "dry_run": False}
     for fn in (mod.kadro_onizleme_onizle, mod.kadro_onizleme_uret):
         assert "onayı ajan vermez" in fn.__doc__
+
+
+def test_kadro_kilitle_sayfa_reddeder(monkeypatch: pytest.MonkeyPatch):
+    """Faz C M10: birlesik karakter sayfasi MCP ile kilitlenmez (yonetmen studyo ekranindan kilitler)."""
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    with pytest.raises(ValueError, match="yönetmen onayıyla"):
+        mod.kadro_kilitle("film-x", "characters", "ayse", "01_bible/referans/karakter/_sayfa/ayse__sayfa__s42.png")
+    assert calls == []
+    mod.kadro_kilitle("film-x", "characters", "ayse", "01_bible/referans/karakter/ayse__kart__s42.png")
+    assert calls[0]["path"] == "/api/projects/film-x/cast/characters/ayse/lock"
