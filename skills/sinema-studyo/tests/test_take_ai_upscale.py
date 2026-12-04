@@ -110,7 +110,7 @@ def test_durak3_ai_take_upscale_kurgu_master_kullanir(tmp_path, monkeypatch):
     monkeypatch.setattr(oto, "_realesrgan_hazir", lambda: True)
     film = _film(tmp_path)
     plan, src, hedef = oto._durak3_plan(film, "1920x1080")
-    adim_id, komut, args = plan[0]
+    adim_id, komut, args = next(p for p in plan if p[0] == "master")  # Faz A: oncesinde renk_baslangic olabilir
     assert (adim_id, komut) == ("master", "kurgu")
     assert args[:3] == [str(film), "--surum", "master"]
     assert args[args.index("--master-boyut") + 1] == "1920x1080"
@@ -124,7 +124,7 @@ def test_durak3_ai_take_upscale_kurgu_master_kullanir(tmp_path, monkeypatch):
 def test_durak3_realesrgan_yoksa_optik(tmp_path, monkeypatch):
     monkeypatch.setattr(oto, "_realesrgan_hazir", lambda: False)
     plan, _, hedef = oto._durak3_plan(_film(tmp_path), "1920x1080")
-    args = plan[0][2]
+    args = next(p for p in plan if p[0] == "master")[2]
     assert args[args.index("--motor") + 1] == "optical"
     assert hedef.name == "ai-master_1080p_optical_LOOK0.mp4"
 
@@ -133,6 +133,6 @@ def test_durak3_1440p_ve_dikey_esleme(tmp_path, monkeypatch):
     monkeypatch.setattr(oto, "_realesrgan_hazir", lambda: True)
     assert "2560x1440" in oto.BOYUT_SECENEK and "1440x2560" in oto.BOYUT_SECENEK
     plan, _, hedef = oto._durak3_plan(_film(tmp_path, "9:16"), "2560x1440")
-    args = plan[0][2]
+    args = next(p for p in plan if p[0] == "master")[2]
     assert args[args.index("--master-boyut") + 1] == "1440x2560"
     assert hedef.name == "ai-master_1440p_ai_LOOK0.mp4"

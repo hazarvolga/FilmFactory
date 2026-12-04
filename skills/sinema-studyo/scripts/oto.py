@@ -43,6 +43,7 @@ import _omurga_kapi  # noqa: E402  (A3: pilotun giris/cikis kapilari)
 import _dogrulayici  # noqa: E402  (A6: look adimi look_belirli ile denetlenir)
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
+import _renk  # noqa: E402  (Faz A: renk katmani teslim adimlari)
 import _tarif  # noqa: E402
 import _uretim_durum  # noqa: E402  (KILIT 1 gecmisi: Studio ile ayni okuyucu)
 from _ses_zaman import belirgin_tepe, ses_yeniden_yerlestir  # noqa: E402
@@ -2131,11 +2132,34 @@ def _durak3_plan(film, boyut, codec="hevc10"):
                   "--upscale-eksik", "--loudnorm", "--codec", codec, "--cikti", str(hedef)]
     if _overlay_var(film):
         kurgu_args.append("--katman-bindir")
+    renk_on, renk_son, teslim_dosyasi = _durak3_renk_adimlari(film, kurgu_args, hedef)
     return [
+        *renk_on,
         ("master", "kurgu", kurgu_args),
-        ("qc", "bitir", ["qc", str(hedef), "--target-lufs", "-14"]),
+        *renk_son,
+        ("qc", "bitir", ["qc", str(teslim_dosyasi), "--target-lufs", "-14"]),
         ("lisans", "lisans", [str(film)]),
     ], src, hedef
+
+
+def _durak3_renk_adimlari(film, kurgu_args, hedef):
+    """Renk katmani (AGENTS.md 3): temiz master her zaman uretilir. grade.json yoksa Look DNA'dan baslangic yazilir;
+    teslim 'ic' ise temiz master'dan sonra ic renkli master (_RENK), 'davinci' ise LUT paketi. QC teslim dosyasinda."""
+    yol = film / _renk.GRADE_REL
+    try:
+        grade, _ = _renk.oku(film)
+    except _renk.RenkHatasi:
+        grade = {"teslim": "ic"}       # bozuk dosya: kurgu --renk acik hatayla bildirir, sessiz temiz teslim yok
+    renk_on = [] if yol.is_file() else [("renk_baslangic", "renk", ["baslangic", str(film), "--yaz"])]
+    teslim = _renk.teslim_coz(grade)
+    if teslim == "davinci":
+        return renk_on, [("davinci_paket", "renk", ["davinci-paket", str(film)])], hedef
+    if grade is None or _renk.lut_var(grade) or (grade or {}).get("teslim") == "ic":
+        renkli = hedef.with_name(hedef.name.replace("_LOOK0", "_RENK"))
+        args = list(kurgu_args)
+        args[args.index("--cikti") + 1] = str(renkli)
+        return renk_on, [("renk_master", "kurgu", [*args, "--renk"])], renkli
+    return renk_on, [], hedef
 
 
 def _referans_kapisi(film, calistirilan, aktif=None):

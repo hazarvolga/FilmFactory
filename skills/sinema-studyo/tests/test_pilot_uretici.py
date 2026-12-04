@@ -361,13 +361,15 @@ def test_teslim_codec_kurguya_gecer(film, fake):
     kurgu = next(a for k, a in fake.komutlar if k == "kurgu")
     assert kurgu[kurgu.index("--codec") + 1] == "prores" and "2560x1440" in kurgu
     assert kurgu[kurgu.index("--cikti") + 1].endswith(".mov")
-    assert [k for k, _ in fake.komutlar] == ["kurgu", "bitir", "lisans"]
+    # Faz A: grade.json yoksa renk baslangic, temiz master, ic renkli master (_RENK), qc, lisans
+    assert [k for k, _ in fake.komutlar] == ["renk", "kurgu", "kurgu", "bitir", "lisans"]
+    assert "--renk" in fake.komutlar[2][1] and "--renk" not in kurgu
 
 
 def test_teslim_hata_verirse_durur(film):
     sahte = Sahte(rc=1)
     assert _pilot_uretici.teslim(film, "hevc10", "3840x2160", sahte) == 1
-    assert [k for k, _ in sahte.komutlar] == ["kurgu"]
+    assert [k for k, _ in sahte.komutlar] == ["renk"]    # ilk adim (renk baslangic) hata verince durur
 
 
 def test_teslim_gecersiz_codec_reddedilir(film, fake):
