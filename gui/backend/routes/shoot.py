@@ -267,7 +267,7 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
     preview_blockers = _preview_blockers(slug, body, state["h3_gate_error"]) if is_preview else []
     closed_gates = preview_blockers if is_preview else closed_for(approvals, SHOOT_GATES)
     gates_ok = (code != 3) and not state["h3_gate_error"] and not closed_gates
-    confirm_token = dry_run_store.issue(["cekim", *argv]) if gates_ok else None
+    confirm_token = dry_run_store.issue(["cekim", *argv]) if (code == 0 and gates_ok) else None
 
     return {
         "ok": code == 0,
