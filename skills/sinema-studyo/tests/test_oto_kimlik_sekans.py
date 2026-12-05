@@ -20,6 +20,7 @@ def _film(tmp_path):
 
 def test_sekans_ve_karakter_bagla_hatasi_pilotu_durdurmaz(tmp_path, monkeypatch):
     film = _film(tmp_path)
+    _senaryo(film, 6)       # pilot sekans-oner'i yalniz 6+ sahnede calistirir
     monkeypatch.setattr(oto, "_dogrudan_yol", lambda f: (False, ""))
     cagri = []
 
@@ -51,3 +52,34 @@ def test_baglanti_uyarilari_pilotu_durdurmaz_ve_listelenir(tmp_path):
     assert "husnu_usta" in metin and "karakter-bagla" in metin
     assert "sekans" in metin.lower()
     assert oto._oto_oku(film)["baglanti_tamam"] is True
+
+
+def _senaryo(film, n):
+    (film / "02_senaryo" / "senaryo.json").write_text(
+        json.dumps({"son_gecis": 2, "sahneler": [{"id": f"s{i:02d}", "detay": True} for i in range(1, n + 1)]}), encoding="utf-8")
+
+
+def _kos(film, monkeypatch):
+    monkeypatch.setattr(oto, "_dogrudan_yol", lambda f: (False, ""))
+    cagri, uyarilar = [], []
+
+    def runner(komut, args):
+        cagri.append(args[0])
+        return 0, "{}", ""
+    assert oto._durak1_adim_yurut(film, "senaryo", "hazir", runner, [], uyarilar) is None
+    return cagri, uyarilar
+
+
+def test_pilot_alti_sahneden_azsa_sekans_yazmaz_tek_uyari(tmp_path, monkeypatch):
+    film = _film(tmp_path)
+    _senaryo(film, 5)
+    cagri, uyarilar = _kos(film, monkeypatch)
+    assert "sekans-oner" not in cagri and "karakter-bagla" in cagri and cagri[-1] == "onayla"
+    assert sum("sekans" in u.lower() for u in uyarilar) == 1
+
+
+def test_pilot_alti_sahne_ve_ustunde_sekans_yazar(tmp_path, monkeypatch):
+    film = _film(tmp_path)
+    _senaryo(film, 6)
+    cagri, uyarilar = _kos(film, monkeypatch)
+    assert "sekans-oner" in cagri and not uyarilar

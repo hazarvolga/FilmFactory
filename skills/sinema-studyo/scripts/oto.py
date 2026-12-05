@@ -598,6 +598,14 @@ def _senaryo_ayrintili(film):
 
 # Kuralla senaryo duzeltmeleri: onaydan ONCE calisir (onayli senaryo degisirse bayatlar). Basarisizsa uyari, pilot durmaz.
 UYARILI_SENARYO_KOMUTLARI = ("karakter-bagla", "sekans-oner")
+# Pilot perdeyi yalniz bu kadar sahneden itibaren yazar: kisa reklamda plan kimlikleri sc01_* kalsin (perde sc0N'e girer).
+# Elle `hikaye sekans-oner` ve GUI ucu bu esikten etkilenmez.
+PILOT_SEKANS_MIN_SAHNE = 6
+
+
+def _sahne_sayisi(film):
+    veri = _json_oku_sessiz(Path(film) / "02_senaryo" / "senaryo.json", {}) or {}
+    return len([s for s in (veri.get("sahneler") or []) if isinstance(s, dict)]) if isinstance(veri, dict) else 0
 
 
 def _senaryo_duzeltmeleri(f):
@@ -1493,6 +1501,10 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
     if adim_id == "plan_taslagi":
         _sablon_planlari_temizle(film)
     for komut, args in _durak1_komutlari(film, adim_id, adim_durum):
+        if komut == "hikaye" and args[0] == "sekans-oner" and _sahne_sayisi(film) < PILOT_SEKANS_MIN_SAHNE:
+            uyarilar.append(f"Sekans yazilmadi: {_sahne_sayisi(film)} sahne (pilot {PILOT_SEKANS_MIN_SAHNE}+ sahnede perde yazar); "
+                            "gerekirse Hikaye > Sekanslar'dan onerin.")
+            continue
         rc, out, err = _calistir_kaydet(runner_fn, calistirilan, adim_id, komut, args)
         if rc != 0 and komut == "hikaye" and args[0] in UYARILI_SENARYO_KOMUTLARI:
             uyarilar.append(f"{args[0]} calismadi, pilot devam ediyor: {(err or out or f'cikis {rc}').strip()[-300:]}")
