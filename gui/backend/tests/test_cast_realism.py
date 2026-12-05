@@ -274,6 +274,84 @@ def test_zenginlestir_byok_gecersiz_url_422_ve_saglayici_hatalari(tmp_path, monk
     assert client.post(f"{BASE}/enrich").status_code == 503
 
 
+def test_zenginlestir_yerel_hikaye_modelinde_hikaye_bosalt_cagirir(tmp_path, monkeypatch):
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"niyet_modeli": "m/gemma-4b", "hikaye_modeli": "m/qwen-30b"}), encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg))
+    for ad in ("FF_PROMPT_BASE_URL", "FF_PROMPT_API_KEY", "FF_PROMPT_MODEL"):
+        monkeypatch.delenv(ad, raising=False)
+
+    hikaye_bosalt_cagri = []
+    bosaltilan_modeller = []
+    gercek_hikaye_bosalt = cast_realism._yorumcu.hikaye_bosalt
+
+    def izle_hikaye_bosalt(model=None):
+        hikaye_bosalt_cagri.append(model)
+        return gercek_hikaye_bosalt(model)
+
+    monkeypatch.setattr(cast_realism._yorumcu, "hikaye_bosalt", izle_hikaye_bosalt)
+    monkeypatch.setattr(
+        cast_realism._yorumcu._mlx_istemci,
+        "model_bosalt",
+        lambda m, **kw: bosaltilan_modeller.append(m) or True,
+    )
+    monkeypatch.setattr(cast_realism._sureklilik, "zenginlestir", lambda *a, **k: ZENGIN)
+
+    r_ok = client.post(f"{BASE}/enrich")
+    assert r_ok.status_code == 200
+    assert hikaye_bosalt_cagri == [None]
+    assert bosaltilan_modeller == ["m/qwen-30b"]
+
+    def patlat(*a, **k):
+        raise cast_realism._sureklilik.OneriHatasi(502, "bozuk yanit")
+
+    monkeypatch.setattr(cast_realism._sureklilik, "zenginlestir", patlat)
+    r_err = client.post(f"{BASE}/enrich")
+    assert r_err.status_code == 502
+    assert len(hikaye_bosalt_cagri) == 2
+    assert bosaltilan_modeller == ["m/qwen-30b", "m/qwen-30b"]
+
+
+def test_zenginlestir_byok_seciliyken_mlx_serve_bosaltma_istegi_gitmez(tmp_path, monkeypatch):
+    import _prompt_saglayici as ps
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"niyet_modeli": "m/gemma-4b", "hikaye_modeli": ps.BYOK_ID}), encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg))
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "https://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "sahte-anahtar-gizli")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "ornek/buyuk")
+
+    mlx_cagri = []
+    bosalt_cagri = []
+    monkeypatch.setattr(
+        cast_realism._yorumcu._mlx_istemci,
+        "model_bosalt",
+        lambda m, **kw: mlx_cagri.append(m) or True,
+    )
+    gercek_bosalt = cast_realism._yorumcu.bosalt
+    monkeypatch.setattr(
+        cast_realism._yorumcu,
+        "bosalt",
+        lambda m=None: bosalt_cagri.append(m) or gercek_bosalt(m),
+    )
+    monkeypatch.setattr(cast_realism._sureklilik, "zenginlestir", lambda *a, **k: ZENGIN)
+
+    r_ok = client.post(f"{BASE}/enrich")
+    assert r_ok.status_code == 200
+    assert mlx_cagri == []
+    assert bosalt_cagri == []
+
+    def patlat(*a, **k):
+        raise cast_realism._sureklilik.OneriHatasi(503, "erisim yok")
+
+    monkeypatch.setattr(cast_realism._sureklilik, "zenginlestir", patlat)
+    r_err = client.post(f"{BASE}/enrich")
+    assert r_err.status_code == 503
+    assert mlx_cagri == []
+    assert bosalt_cagri == []
+
+
 def test_tarif_yaz_yonetmen_onayi_ile_description_degisir():
     r = client.put(f"{BASE}/description", json={"en": ZENGIN})
     assert r.status_code == 200 and r.json()["tarif_kelime"] >= 25
