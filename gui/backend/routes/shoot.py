@@ -644,25 +644,22 @@ async def post_upload_external_take(
 
 
 def _kod_serbest_plan_var(slug: str, body: KodRenderRequest) -> bool:
-    """Hedef planlardan biri serbest sahne mi (`kod_mod == "serbest"` ya da kurulmus HTML + serbest koken kaydi)?"""
+    """Hedef planlardan biri serbest sahne mi (`kod.py:serbest_plani_mi` tek kaynagi)?"""
+    kod_mod = kod_sablon._kod
     try:
         film_dir = get_project_dir(slug)
         sl = json.loads((film_dir / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError, HTTPException):
+        shots = kod_mod.planlari_sec(sl if isinstance(sl, dict) else {}, body.plan)
+    except (OSError, ValueError, AttributeError, HTTPException):
         return False
-    shots = sl.get("shots") if isinstance(sl, dict) and isinstance(sl.get("shots"), list) else []
-    hedef_ids = {p.strip() for p in (body.plan or "").split(",") if p.strip()}
     kod_dir = film_dir / "03_previz" / "kod"
     for s in shots:
         if not isinstance(s, dict):
             continue
         sid = str(s.get("id") or "")
-        if (sid not in hedef_ids) if hedef_ids else s.get("engine") != "kod":
+        if not sid or ".." in sid or not PLAN_LIST_RE.fullmatch(sid):
             continue
-        if s.get("kod_mod") == "serbest":
-            return True
-        if sid and PLAN_LIST_RE.fullmatch(sid) and (kod_dir / f"{sid}.html").is_file() \
-                and (kod_dir / "serbest" / f"{sid}.json").is_file():
+        if kod_mod.serbest_plani_mi(kod_dir, s):
             return True
     return False
 
