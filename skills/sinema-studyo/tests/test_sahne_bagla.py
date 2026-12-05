@@ -220,3 +220,19 @@ def test_ad_alaninda_tek_sozcuklu_kimlik_eslesir():
     assert sb.metinde_gecen_karakterler(sahne, TEK["characters"]) == ["umut"]
     sahne2 = {"id": "s01", "ozet": "Rüzgâr.", "serbest_beyan": {"karakterler": ["kadin"]}}
     assert sb.metinde_gecen_karakterler(sahne2, TEK["characters"]) == ["kadin"]
+
+
+# --- Duzeltme turu 3: baslik her sozcugu buyuk harfle yazar, tek sozcuklu ad kaniti degildir ---
+BASLIK = {"characters": {"umut": {"tr": "Umut"}, "deniz": {"tr": "Deniz"}, "husnu_usta": {"tr": "Hüsnü Usta"}}}
+
+
+def test_baslik_buyuk_harfi_tek_sozcuklu_ad_kaniti_degil():
+    assert sb.metinde_gecen_karakterler({"id": "s01", "baslik": "Son Bir Umut", "ozet": "Işık söner."},
+                                        BASLIK["characters"]) == []
+    assert sb.metinde_gecen_karakterler({"id": "s01", "baslik": "Deniz Kenarında", "ozet": "Deniz kenarında yürür."},
+                                        BASLIK["characters"]) == []
+
+
+def test_baslikta_cok_sozcuklu_ad_baglanir():
+    assert sb.metinde_gecen_karakterler({"id": "s01", "baslik": "Hüsnü Usta Gidiyor", "ozet": "Kapı kapanır."},
+                                        BASLIK["characters"]) == ["husnu_usta"]

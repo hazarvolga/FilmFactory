@@ -22,23 +22,24 @@ _CUMLE_SONU = ".!?…:;"
 
 
 def _parcalar(sahne):
-    """(metin, ad_alani): ad alanlari (replik sahibi, serbest beyan karakteri) yalniz ad tasir, ilk sozcugu de kanittir."""
-    out = [(sahne.get(k), False) for k in ("baslik", "ozet", "olay")]
-    out += [(r.get("kim"), True) for r in sahne.get("replik") or [] if isinstance(r, dict)]
+    """(metin, ad_alani, baslik_mi): ad alanlari (replik sahibi, serbest beyan karakteri) yalniz ad tasir, ilk sozcugu de
+    kanittir. Baslik her sozcugu buyuk harfle yazar: buyuk harfi kanit sayilmaz, yalniz cok sozcuklu ad eslesmesine katilir."""
+    out = [(sahne.get("baslik"), False, True)] + [(sahne.get(k), False, False) for k in ("ozet", "olay")]
+    out += [(r.get("kim"), True, False) for r in sahne.get("replik") or [] if isinstance(r, dict)]
     sb = sahne.get("serbest_beyan") if isinstance(sahne.get("serbest_beyan"), dict) else {}
-    out += [(x, True) for x in sb.get("karakterler") or [] if isinstance(x, str)]
-    return [(str(m), ad) for m, ad in out if m]
+    out += [(x, True, False) for x in sb.get("karakterler") or [] if isinstance(x, str)]
+    return [(str(m), ad, baslik) for m, ad, baslik in out if m]
 
 
 def metin_sozcukleri(sahne):
     """[(katlanmis_sozcuk, buyuk_harf, cumle_basi, ad_alani)] sahne metni sirasiyla."""
     sozcukler = []
-    for metin, ad_alani in _parcalar(sahne):
+    for metin, ad_alani, baslik_mi in _parcalar(sahne):
         for m in _SOZCUK.finditer(metin):
             onceki = metin[:m.start()].rstrip()
             cumle_basi = not onceki or onceki[-1] in _CUMLE_SONU
             for w in _kimlik_ad.ad_sozcukleri(m.group()):
-                sozcukler.append((w, m.group()[0].isupper(), cumle_basi, ad_alani))
+                sozcukler.append((w, m.group()[0].isupper() and not baslik_mi, cumle_basi, ad_alani))
     return sozcukler
 
 
