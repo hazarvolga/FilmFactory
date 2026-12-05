@@ -111,7 +111,11 @@ MASTER_IZLEME_SPA = (
     "Master izleme kaydı. Çağıranı codex-gui-spa (components/pilot-master.tsx MasterDecision ve Master oynatıcısı, "
     "oynatma sonunda); eski gui/frontend'e bağlanmadı.")
 
+MIKS_KATMAN_SPA = (
+    "Tek miks katmanı ekle/güncelle/sil (E-02). Çağıranı codex-gui-spa proxy'si (app/api/studio/[...path]/route.ts "
+    "PATCH audio/mix-layer); eski gui/frontend'e bağlanmadı.")
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "PATCH /api/projects/{slug}/audio/mix-plan/katman": MIKS_KATMAN_SPA,
     "POST /api/projects/{slug}/master/watched": MASTER_IZLEME_SPA,
     "GET /api/projects/{slug}/audio/levels": FAZ4_SPA,
     "GET /api/projects/{slug}/audio/sfx": FAZ4_SPA,
