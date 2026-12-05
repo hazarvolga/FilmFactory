@@ -180,14 +180,43 @@ def test_replik_sahibi_tek_sozcuklu_ad_kanittir():
 
 def test_karakter_bagla_yalniz_karakter_ekler_onizleme_ile_yazilan_ayni(tmp_path, capsys):
     sahneler = [{**SAHNELER[0], "mekan": "", "saat": "", "yeni_oneriler": [
-        {"tur": "mekan", "ad": "arka sokak dükkânı", "neden": "x"}, {"tur": "saat", "ad": "evening", "neden": "x"}]}]
+        {"tur": "mekan", "ad": "arka sokak dükkânı", "neden": "x"}, {"tur": "saat", "ad": "evening", "neden": "x"},
+        {"tur": "karakter", "ad": "Hüsnü Usta", "neden": "kayitli degil (gecis 1)"}]}]
     cont = {**CONT, "locations": {"arka_sokak_dukkan": {"tr": "arka sokak dükkân"}}}
     film = _film(tmp_path, sahneler)
     _yaz(film / "continuity.json", cont)
     hikaye.k_karakter_bagla(_ns(film))
-    onizleme = json.loads(capsys.readouterr().out.strip().splitlines()[-1])["oneri"]
+    cikti = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    onizleme = cikti["oneri"]
+    assert cikti["cozulen_oneri"] == {"s01": ["Hüsnü Usta"]}
     hikaye.k_karakter_bagla(_ns(film, yaz=True))
-    s = _oku(film / "02_senaryo" / "senaryo.json")["sahneler"][0]
+    veri = _oku(film / "02_senaryo" / "senaryo.json")
+    s = veri["sahneler"][0]
     assert s["mekan"] == "" and s["saat"] == ""
-    assert len(s["yeni_oneriler"]) == 2
+    assert [y["tur"] for y in s["yeni_oneriler"]] == ["mekan", "saat"]          # karakter onerisi cozuldu, digerleri durur
+    assert all(y["tur"] != "karakter" for y in veri["yeni_oneriler"])          # ust duzey toplama da temiz
     assert {s["id"]: s["karakterler"]} == onizleme
+
+
+def test_karakter_bagla_bagli_karakterin_artik_onerisini_de_temizler(tmp_path, capsys):
+    """Karakter zaten bagliyken kalan '+ Husnu Usta (kayitli degil)' onerisi de cozulen sayilir."""
+    sahneler = [{**SAHNELER[0], "karakterler": ["husnu_usta"],
+                 "yeni_oneriler": [{"tur": "karakter", "ad": "Hüsnü Usta'nın", "neden": "x"}]}]
+    film = _film(tmp_path, sahneler)
+    hikaye.k_karakter_bagla(_ns(film, yaz=True))
+    cikti = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert cikti["oneri"] == {} and cikti["cozulen_oneri"] == {"s01": ["Hüsnü Usta'nın"]} and cikti["yazildi"] is True
+    assert _oku(film / "02_senaryo" / "senaryo.json")["sahneler"][0]["yeni_oneriler"] == []
+
+
+def test_cumle_basi_ad_baska_yerde_de_buyuk_harfle_geciyorsa_kanit():
+    assert _bagli("Deniz kenarında yürür.") == []
+    assert _bagli("Deniz kapıyı açar. Sonra Deniz gülümser.") == ["deniz"]
+    assert _bagli("Deniz kapıyı açar. Deniz gülümser.") == ["deniz"]       # iki buyuk harfli gecis
+
+
+def test_ad_alaninda_tek_sozcuklu_kimlik_eslesir():
+    sahne = {"id": "s01", "ozet": "Deniz kenarında yürür.", "replik": [{"kim": "umut", "soz": "Merhaba."}]}
+    assert sb.metinde_gecen_karakterler(sahne, TEK["characters"]) == ["umut"]
+    sahne2 = {"id": "s01", "ozet": "Rüzgâr.", "serbest_beyan": {"karakterler": ["kadin"]}}
+    assert sb.metinde_gecen_karakterler(sahne2, TEK["characters"]) == ["kadin"]

@@ -31,42 +31,47 @@ def _parcalar(sahne):
 
 
 def metin_sozcukleri(sahne):
-    """[(katlanmis_sozcuk, ad_kaniti)]: ad kaniti = sozcuk buyuk harfle basliyor ve cumle basi degil (ya da ad alaninda).
-    Cumle basindaki buyuk harf belirsizdir ("Deniz kenarinda ..."), kanit sayilmaz."""
+    """[(katlanmis_sozcuk, buyuk_harf, cumle_basi, ad_alani)] sahne metni sirasiyla."""
     sozcukler = []
     for metin, ad_alani in _parcalar(sahne):
         for m in _SOZCUK.finditer(metin):
             onceki = metin[:m.start()].rstrip()
             cumle_basi = not onceki or onceki[-1] in _CUMLE_SONU
             for w in _kimlik_ad.ad_sozcukleri(m.group()):
-                sozcukler.append((w, m.group()[0].isupper() and (ad_alani or not cumle_basi)))
+                sozcukler.append((w, m.group()[0].isupper(), cumle_basi, ad_alani))
     return sozcukler
 
 
-def _adi_geciyor(sozcukler, ad):
-    """Cok sozcuklu ad: sozcukler sirayla gecmeli. Tek sozcuklu ad: eslesen sozcuk ad kaniti tasimali."""
+def _tek_sozcuk_kanit(eslesen, oid_mi):
+    """Tek sozcuklu ad icin kanit. Kimlik (oid) yalniz ad alaninda (replik sahibi, serbest beyan karakteri) eslesir.
+    TR adi: ad alaninda, cumle icinde buyuk harfle ya da en az iki buyuk harfli geciste kanittir; cumle basindaki
+    tek buyuk harf belirsizdir ("Deniz kenarinda yurur.")."""
+    if any(ad_alani for _, _, _, ad_alani in eslesen):
+        return True
+    if oid_mi:
+        return False
+    buyuk = [t for t in eslesen if t[1]]
+    return any(not cumle_basi for _, _, cumle_basi, _ in buyuk) or len(buyuk) >= 2
+
+
+def _adi_geciyor(sozcukler, ad, oid_mi=False):
+    """Cok sozcuklu ad: sozcukler sirayla gecmeli. Tek sozcuklu ad: `_tek_sozcuk_kanit`."""
     ad_s = _kimlik_ad.ad_sozcukleri(ad)
     if not ad_s or sum(len(s) for s in ad_s) < 3:
         return False
     if len(ad_s) == 1:
-        return any(kanit and _kimlik_ad.sozcuk_es(ad_s[0], w) for w, kanit in sozcukler)
+        return _tek_sozcuk_kanit([t for t in sozcukler if _kimlik_ad.sozcuk_es(ad_s[0], t[0])], oid_mi)
     n = len(ad_s)
-    duz = [w for w, _ in sozcukler]
+    duz = [t[0] for t in sozcukler]
     return any(all(_kimlik_ad.sozcuk_es(a, m) for a, m in zip(ad_s, duz[i:i + n])) for i in range(len(duz) - n + 1))
 
 
-def _bagla_adlari(kid, kayit):
-    """Kimlik (oid) duz eslesmesi yalniz cok sozcuklu kimlikte; tek sozcuklu kimlik (deniz, umut, kadin) siradan
-    sozcuk olabilir: yalniz kaydin TR adi (buyuk harf kaniti ile) kullanilir."""
-    adlar = _kimlik_ad.kayit_adlari(kid, kayit)
-    return adlar[1:] + ([adlar[0]] if len(_kimlik_ad.ad_sozcukleri(adlar[0])) > 1 else [])
-
-
 def metinde_gecen_karakterler(sahne, karakterler):
-    """Sahne metninde adi gecen kayitli karakter kimlikleri, kayit sirasiyla."""
+    """Sahne metninde adi (kimlik ya da kisa TR adi) gecen kayitli karakter kimlikleri, kayit sirasiyla."""
     sozcukler = metin_sozcukleri(sahne)
     return [kid for kid, kayit in (karakterler or {}).items()
-            if any(_adi_geciyor(sozcukler, ad) for ad in _bagla_adlari(kid, kayit))]
+            if any(_adi_geciyor(sozcukler, ad, oid_mi=(k == 0))
+                   for k, ad in enumerate(_kimlik_ad.kayit_adlari(kid, kayit)))]
 
 
 def _ekle(sahne, grup, kid):
