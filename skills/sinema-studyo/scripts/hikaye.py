@@ -566,13 +566,16 @@ def k_plan_ice_aktar(a):
     anlatim_tur_once = anlatim_tur_kaydi(film)
     if not anlatim_tur_once:
         _girdi_turu.taze_zincirde_kaydet(film)    # F6 oncesi anlatim: taze zincirde turu otomatik kaydet (yonetmen turu ezilmez)
-    sonuc = _plan_ice.uygula(film, anlatim, a.yeniden)
+    sonuc = _plan_ice.uygula(film, anlatim, a.yeniden, state_guncelle=False)
     if sonuc["sahneler"]:
         if not dogrudan_mi(film):
             anlatim_tur_yaz(film, "plan_listesi")   # acik komut: ust halka artik anlatimin kendisi (sinopsis sikistirmasi yok)
         _senaryo_durum_yaz(film, "taslak", ust=ozet(anlatim), kaynak="plan_listesi")
         _brief_temel.temel_kaynak_yaz(film)
     yazildi = bool(sonuc["planlar"] or sonuc["sahneler"])
+    if yazildi:
+        import durum
+        durum.guncelle(film)
     _cikti(a, {"yazildi": yazildi, "planlar": sonuc["planlar"], "sahneler": sonuc["sahneler"], "atlanan": sonuc["atlanan"],
                "yedek": sonuc["yedek"]},
            f"{len(sonuc['planlar'])} plan, {sonuc['sahneler']} sahne yazildi (taslak; onay yonetmenindir), {len(sonuc['atlanan'])} atlandi")
@@ -632,13 +635,15 @@ def k_plan_taslagi(a):
     planlar = _senaryo.plan_taslagi(film)
     if a.yaz and planlar:
         _onayli_senaryo(film)
-        _senaryo.plan_taslagi_yaz(film, planlar)
+        _senaryo.plan_taslagi_yaz(film, planlar, state_guncelle=False)
         # Eski ozetle onaylanmis filmlerde `planlar` eklenince hikaye.json ozetini yeni bicime tazele.
         _, _, js_p = yollar(film)
         st = _ortak.json_oku(js_p, {}) or {}
         if (st.get("senaryo") or {}).get("durum") == "onayli":
             st["senaryo"] = {**st["senaryo"], "icerik_ozet": _icerik_ozet(_senaryo.yukle(film))}
             _ortak.json_yaz(js_p, st)
+        import durum
+        durum.guncelle(film)
     uyarilar = [
         f"{p['id']}: {u}"
         for p in planlar

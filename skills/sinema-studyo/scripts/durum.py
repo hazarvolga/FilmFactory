@@ -11,6 +11,8 @@ import argparse
 import datetime
 import os
 import sys
+import tempfile
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _gramer  # noqa: E402
@@ -156,12 +158,9 @@ def asama_listesi(film):
     return [{"key": ad, "status": e, "evidence": kanit} for (ad, _, kanit), e in zip(asamalar, etiket)]
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("film")
-    ap.add_argument("--yazma", action="store_true")
-    a = ap.parse_args()
-    film = _ortak.film_yolu(a.film)
+def blok_olustur(film):
+    """STATE.md otomatik durum blogunu hesaplar (hicbir dosya yazmaz)."""
+    film = Path(film)
     asamalar, gpu, lisans = tara(film)
     etiket = durum_etiketleri(asamalar, serbest=SERBEST)
     satir = [BAS, f"_Otomatik durum ({datetime.datetime.now():%Y-%m-%d %H:%M}, durum.py)_", "",
@@ -190,18 +189,50 @@ def main():
         satir += ["", f"- {len(lisans['gramer'])} yaratici gramer uyarisi (engellemez; ayrinti: `sinema.py onay liste <film>`)"]
     satir += ["", f"- **Siradaki tek adim:** {siradaki_adim(asamalar, etiket)}",
               "", f"- Toplam olculen GPU suresi (take-log): {gpu:.2f} saat", SON]
-    blok = "\n".join(satir)
-    print(blok)
-    if a.yazma:
-        return
+    return "\n".join(satir)
+
+
+def guncelle(film, yaz=True):
+    """STATE.md otomatik durum bolumunu yeniden hesaplar; yaz=True ise elle yazilan bolumleri koruyarak atomik yazar."""
+    film = Path(film)
+    blok = blok_olustur(film)
     st = film / "STATE.md"
+    if not yaz:
+        return blok, st
     metin = st.read_text(encoding="utf-8") if st.exists() else f"# STATE: {film.name}\n"
     if BAS in metin and SON in metin:
         metin = metin[:metin.index(BAS)] + blok + metin[metin.index(SON) + len(SON):]
     else:
         metin = metin.rstrip() + "\n\n## Otomatik durum\n\n" + blok + "\n"
-    st.write_text(metin, encoding="utf-8")
-    print(f"\nSTATE.md guncellendi: {st}")
+    st.parent.mkdir(parents=True, exist_ok=True)
+    tmp_yol = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=st.parent, delete=False, encoding="utf-8") as f:
+            tmp_yol = f.name
+            f.write(metin)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_yol, st)
+    except BaseException:
+        if tmp_yol and os.path.exists(tmp_yol):
+            try:
+                os.unlink(tmp_yol)
+            except OSError:
+                pass
+        raise
+    return blok, st
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("film")
+    ap.add_argument("--yazma", action="store_true")
+    a = ap.parse_args()
+    film = _ortak.film_yolu(a.film)
+    blok, st = guncelle(film, yaz=not a.yazma)
+    print(blok)
+    if not a.yazma:
+        print(f"\nSTATE.md guncellendi: {st}")
 
 
 if __name__ == "__main__":

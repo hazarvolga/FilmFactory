@@ -986,8 +986,9 @@ def plan_taslagi(film):
     return out
 
 
-def plan_taslagi_yaz(film, planlar):
-    """Plan iskeletlerini shotlist'e ekler (dokunulmamis sablon plani temizler, shotlist.json.bak alir) ve sahnelerin 'planlar' alanini gunceller."""
+def plan_taslagi_yaz(film, planlar, state_guncelle=True):
+    """Plan iskeletlerini shotlist'e ekler (dokunulmamis sablon plani temizler, shotlist.json.bak alir), sahnelerin
+    'planlar' alanini gunceller ve STATE.md'yi mevcut durum yazicisiyla yeniler."""
     yol_sl = film / "03_previz" / "shotlist.json"
     sl = _ortak.json_oku(yol_sl, {"shots": []}) or {"shots": []}
     import shutil
@@ -1000,6 +1001,9 @@ def plan_taslagi_yaz(film, planlar):
     by = {p["sahne_id"]: p["id"] for p in planlar}
     veri["sahneler"] = [{**s, "planlar": list(s.get("planlar") or []) + [by[s["id"]]]} if s["id"] in by else s for s in veri.get("sahneler") or []]
     kaydet(film, veri)
+    if state_guncelle:
+        import durum
+        durum.guncelle(film)
 
 
 def ses_taslagi(film):
