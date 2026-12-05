@@ -107,11 +107,21 @@ def test_cekim_gpu_butcesini_asarsa_baslamaz(monkeypatch, film, fake):
     assert any("4 saat" in u for u in uyarilar)
 
 
-def test_cekim_h3_lisansi_yoksa_baslamaz(monkeypatch, film, fake):
-    cagri = _durak2_sahte(monkeypatch, lisans=True)
-    rc, uyarilar = _pilot_uretici.calistir(film, "cekim", fake)
-    assert rc != 0 and cagri == []
-    assert any("lisans" in u.lower() for u in uyarilar)
+def test_cekim_h3_lisansi_yoksa_h3_disi_kalemler_kosar_sonra_bekler(monkeypatch, film, fake):
+    """Faz 1.5a inceleme I1: lisans yokken Durak 2 reddedilmez; oto yalniz H3 disi kalemleri kosar
+    (yalniz_h3_disi) ve H3 cekiminin onunde lisans bekler; pilot bunu LisansBekliyor olarak alir."""
+    gelen = {}
+
+    def baslat(film, durak=1, calistir=None, katman=None, **kw):
+        gelen.update(kw, durak=durak)
+        return 0, {"durum": oto.LISANS_BEKLIYOR, "uyarilar": ["kod cekildi", oto.LISANS_BEKLIYOR_UYARI]}
+
+    _durak2_sahte(monkeypatch, lisans=True)
+    monkeypatch.setattr(oto, "baslat", baslat)
+    with pytest.raises(_pilot_uretici.LisansBekliyor) as e:
+        _pilot_uretici.calistir(film, "cekim", fake)
+    assert gelen["durak"] == 2 and gelen["yalniz_h3_disi"] is True
+    assert e.value.uyarilar == ["kod cekildi"]
 
 
 def test_master_onizleme_1080p_durak3(monkeypatch, film, fake):

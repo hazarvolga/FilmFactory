@@ -12,6 +12,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -22,6 +23,7 @@ import _kuyruk  # noqa: E402
 import _ortak  # noqa: E402
 import _pilot_kayit  # noqa: E402
 import _pilot_uretici  # noqa: E402
+import _surec_agaci  # noqa: E402
 import oto  # noqa: E402
 
 H3_LISANS_HATA = "H3 lisansı kabul edilmedi"
@@ -34,6 +36,14 @@ KABUL_GEREKLI_KODU = _pilot_uretici._pilot_kare.KABUL_GEREKLI_KODU
 def _gecilmis(kayit):
     """Pilot gecmisindeki karar adimlari (R6: onay_bekliyor adimlar gecilebilir sayilir)."""
     return frozenset(g["adim"] for g in kayit.get("gecmis") or [] if isinstance(g, dict) and g.get("adim"))
+
+
+def _gecilmis_film(film, kayit):
+    """_gecilmis + (yalniz H3 lisansi eksikse) bolge_lisans: lisans ilk H3 cekiminden once istenir (Faz 1.5a).
+    Lisans otomatik kabul edilmez; cekim adiminda pilot bekler."""
+    sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
+    ek = {"bolge_lisans"} if _ortak.h3_yalniz_lisans_eksik(sl) else set()
+    return _gecilmis(kayit) | ek
 
 
 def _ekran_no_ekle(omurga, tan):
@@ -96,9 +106,10 @@ def _bellek_bekle(film, kayit, adim, neden):
 
 
 def _cekim_engeli(film):
-    """Durak 2 (cekim) oncesi zorunlu koruma: H3 lisansi, brief GPU butcesi ve bos RAM (en son)."""
-    if oto.durum_hesapla(film).get("h3_lisans_gerekli"):
-        return H3_LISANS_HATA
+    """Durak 2 (cekim) oncesi zorunlu koruma: brief GPU butcesi ve bos RAM (en son).
+    H3 lisansi adim basinda denetlenmez (Faz 1.5a inceleme I1): H3 disi kalemler (kod, Blender) once cekilir, oto H3
+    cekim kaleminin hemen onunde durur. Lisans yokken H3 bu turda calismayacagi icin H3 RAM esigi de beklenmez."""
+    lisans_yok = bool(oto.durum_hesapla(film).get("h3_lisans_gerekli"))
     butce = _pilot_uretici.gpu_butcesi_dk(film)
     if butce is None:
         return "Brief'teki GPU bütçesi yetmiyor: brief.md'de GPU bütçesi (saat) okunamadı."
@@ -106,7 +117,7 @@ def _cekim_engeli(film):
                                  oto._adim_varsayilan(_pilot_uretici.CEKIM_KATMANI, None))
     if tahmin > butce:
         return f"Brief'teki GPU bütçesi yetmiyor ({butce / 60:g} saat, tahmin ~{tahmin:g} dk)."
-    return _bellek_engeli(film)
+    return None if lisans_yok else _bellek_engeli(film)
 
 
 def _etkin_omurga(omurga, kayit, sira):
@@ -168,7 +179,7 @@ def durum(film):
     film = Path(film)
     kayit = _pilot_kayit.oku(film)
     tan = _adim_durumu.tanim()
-    omurga = _ekran_no_ekle(_adim_durumu.hesapla(film, gecilmis=_gecilmis(kayit)), tan)
+    omurga = _ekran_no_ekle(_adim_durumu.hesapla(film, gecilmis=_gecilmis_film(film, kayit)), tan)
     kv = None
     if kayit.get("durum") == "karar_bekliyor" and kayit.get("karar"):
         try:
@@ -231,7 +242,7 @@ def _geri_sar_olayi(film, kayit, veri, sira):
     hedef = (veri or {}).get("adim")
     if hedef not in sira:
         raise ValueError(f"bilinmeyen adim: {hedef}")
-    omurga = _adim_durumu.hesapla(film, gecilmis=_gecilmis(kayit))
+    omurga = _adim_durumu.hesapla(film, gecilmis=_gecilmis_film(film, kayit))
     siradaki = omurga.get("siradaki")
     karar_adimi_ayni = kayit.get("durum") == "karar_bekliyor" and kayit.get("adim") == hedef
     if not karar_adimi_ayni and siradaki in sira and sira.index(hedef) > sira.index(siradaki):
@@ -273,7 +284,33 @@ def olay_isle(film, ad, veri=None, calistir=None):
         yeni["is"] = None
         yeni["bekleyen_geri_sar"] = None
         yeni["bekleme_nedeni"] = None
+        yeni["yurutucu_pid"] = None
+        yazilan = _pilot_kayit.yaz(film, yeni)   # once bosta: yurutucu sonraki adima gecmez
+        _yurutucuyu_durdur(kayit.get("yurutucu_pid"), film)
+        return yazilan
     return _pilot_kayit.yaz(film, yeni)
+
+
+_YURUTUCU_RE = re.compile(r"\bpilot(?:\.py)?\s+yurut\b")
+
+
+def _yurutucu_eslesmesi(film):
+    """Komut satiri bu filmin `pilot yurut` sureci mi: hem `pilot yurut` hem film yolu gecmeli (eski PID baska
+    filmin yurutucusune ya da ilgisiz bir surece gecmis olabilir)."""
+    yollar = {str(Path(film)), str(Path(film).resolve())}
+
+    def eslesir(komut):
+        return bool(_YURUTUCU_RE.search(komut)) and any(y in komut for y in yollar)
+
+    return eslesir
+
+
+def _yurutucuyu_durdur(pid, film):
+    """Faz 1.4: pilot yurutucusu ve alt surecleri (sinema.py cekim, sd-cli) SIGTERM, 10 sn sonra SIGKILL.
+    Kendi sureci (yurut icinden durdur) ve komut satiri bu filmin `pilot yurut` sureci olmayan eski PID atlanir."""
+    if not pid or pid == os.getpid():
+        return None
+    return _surec_agaci.agaci_durdur(pid, isaret=_yurutucu_eslesmesi(film))
 
 
 def _bekle_olayi(film, kayit, veri):
@@ -316,7 +353,8 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner):
     gpu_isi = _pilot_uretici.SEGMENT.get(adim) == "durak2"
     if gpu_isi:
         engel = _cekim_engeli(film)
-        if engel and engel.startswith(BELLEK_ENGELI):
+        if engel and (engel.startswith(BELLEK_ENGELI) or engel == H3_LISANS_HATA):
+            # Bellek ve H3 lisansi hata degil bekleme: lisansi yalniz yonetmen kabul eder (Faz 1.5a)
             return "dur", _bellek_bekle(film, kayit, adim, engel)
         if engel:
             return "dur", _hata_yaz(film, kayit, adim, engel)
@@ -325,6 +363,11 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner):
                                     "bekleme_nedeni": None})
     try:
         rc, uyarilar = _pilot_uretici.calistir(film, adim, runner)
+    except _pilot_uretici.LisansBekliyor as e:
+        # H3 disi planlar cekildi; H3 cekimi lisans bekliyor: hata degil bekleme, lisansi yalniz yonetmen kabul eder
+        for u in e.uyarilar:
+            kayit = _uyari_ekle_tek(kayit, adim, str(u))
+        return "dur", _bellek_bekle(film, {**kayit, "is": None}, adim, H3_LISANS_HATA)
     except (RuntimeError, ValueError, KeyError) as e:
         return "dur", _hata_yaz(film, {**kayit, "is": None}, adim, str(e))
 
@@ -346,19 +389,28 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner):
 
 
 def yurut(film, calistir=None, en_fazla=200):
-    """Karar, hata, duraklatma ya da bitise kadar omurga uzerinde ilerler; guncel durum() doner."""
+    """Karar, hata, duraklatma ya da bitise kadar omurga uzerinde ilerler; guncel durum() doner.
+    Yurutucunun PID'i pilot kaydina yazilir (Durdur sureci agaciyla kapatir); bitiste kendi PID'i ise silinir."""
+    film = Path(film)
+    _pilot_kayit.yaz(film, {**_pilot_kayit.oku(film), "yurutucu_pid": os.getpid()})
+    try:
+        return _yurut_ic(film, calistir, en_fazla)
+    finally:
+        guncel = _pilot_kayit.oku(film)
+        if guncel.get("yurutucu_pid") == os.getpid():
+            _pilot_kayit.yaz(film, {**guncel, "yurutucu_pid": None})
+
+
+def _yurut_ic(film, calistir=None, en_fazla=200):
     film = Path(film)
     runner = calistir or oto._sinema_calistir
     tan = _adim_durumu.tanim()
     sira = [a["id"] for a in tan["adimlar"]]
     adlar = {a["id"]: a["ad"] for a in tan["adimlar"]}
 
-    # R2: ilk turda, hicbir sey calistirmadan H3 lisansi kontrolu (spec 8.3)
+    # Faz 1.5a: H3 lisansi pilot basinda degil, ilk H3 cekiminden once (_cekim_engeli) denetlenir.
     kayit = _pilot_kayit.oku(film)
     if kayit.get("durum") == "duraklatildi":
-        return durum(film)
-    if oto.durum_hesapla(film).get("h3_lisans_gerekli"):
-        _hata_yaz(film, kayit, "bolge_lisans", H3_LISANS_HATA)
         return durum(film)
 
     for _ in range(en_fazla):
@@ -368,7 +420,7 @@ def yurut(film, calistir=None, en_fazla=200):
         if kayit.get("bekleyen_geri_sar") and not (kayit.get("is") or {}).get("gpu"):
             kayit = _bekleyen_geri_sar_uygula(film, kayit, sira)
 
-        omurga = _adim_durumu.hesapla(film, gecilmis=_gecilmis(kayit))
+        omurga = _adim_durumu.hesapla(film, gecilmis=_gecilmis_film(film, kayit))
         etkin = _etkin_omurga(omurga, kayit, sira)
         eylem = _kuyruk.sonraki_eylem(etkin, kayit, tan)
         tur = eylem["tur"]
@@ -417,7 +469,7 @@ def yurut(film, calistir=None, en_fazla=200):
             if sonuc == "geri_sar":
                 continue
 
-        yeni_omurga = _adim_durumu.hesapla(film, gecilmis=_gecilmis(kayit))
+        yeni_omurga = _adim_durumu.hesapla(film, gecilmis=_gecilmis_film(film, kayit))
         kayit = _pilot_kayit.yaz(film, _tanimsiz_uyarilari(kayit, yeni_omurga))
         yeni_etkin = _etkin_omurga(yeni_omurga, kayit, sira)
         if (yeni_etkin.get("siradaki"), _adim_durumu_bul(yeni_etkin, adim)) == onceki:

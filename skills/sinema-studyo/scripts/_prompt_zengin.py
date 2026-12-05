@@ -26,6 +26,7 @@ from typing import Any, Callable
 
 import _isik_cevirici
 import _karakter
+import _kayitsiz_esya
 import _look_dna
 import _mlx_istemci
 import _ortak
@@ -75,9 +76,13 @@ ALANLAR = """Return JSON only, with these string fields (they follow the studio 
 - subject_etiket / environment_etiket: short title-case labels (max 8 words).
 - subject_action: at least two full sentences. The character or subject state at the start with visible detail (face,
   eyes, hands, expression, skin, or the surface texture of an object or landscape); the ONE dominant physical change
-  (one-action rule). Do not chain several actions.
+  (one-action rule). Do not chain several actions. Even in a locked-off or static shot the subject is alive and
+  never frozen: give at least one small physical action (breath fogging, a slow turn of the head, a hand tightening, clothing
+  moving in the wind). Never write motionless, stands still, frozen or does not move as the whole action.
 - environment: the place, foreground occlusion, textures and registered props.
-- camera_motion: ONE camera move, its speed and stability over one continuous take.
+- camera_motion: ONE camera move, its speed and stability over one continuous take. Name at least one ambient motion
+  here or in environment (falling snow, lapping waves, drifting smoke, flickering light), even when the camera is
+  locked-off.
 - end_state: the observable end of the clip: changed pose, gaze, prop position, background and camera state.
 - lighting_atmosphere: motivated light sources, direction, the observable colour and quality of the light (for example
   warm amber oil-lamp glow, cold blue moonlight), contrast described as what the eye sees, air, particles.
@@ -439,12 +444,20 @@ def _cozumle(ham: str) -> str:
         return ham.replace('\\"', '"')
 
 
+COP_MADDE_EN_AZ_HARF = 3
+
+
+def cop_madde_mi(madde: str) -> bool:
+    """Avoid maddesi cop mu: 3 harften az ("j", "v.", "ab") ya da harfsiz ("12", "--")."""
+    return sum(ch.isalpha() for ch in str(madde or "")) < COP_MADDE_EN_AZ_HARF
+
+
 def avoid_kurtar(metin: str) -> str:
     """Kesik Avoid metninden tekrarsiz, yinelemesiz tam maddeler (son yarim madde atilir), en fazla AVOID_EN_FAZLA_MADDE."""
     maddeler = [m.strip() for m in metin.split(",")][:-1]
     tutulan: list[str] = []
     for m in maddeler:
-        if m and m.lower() not in {t.lower() for t in tutulan} and not _YINELEME_RE.search(m):
+        if not cop_madde_mi(m) and m.lower() not in {t.lower() for t in tutulan} and not _YINELEME_RE.search(m):
             tutulan.append(m)
     return ", ".join(tutulan[:AVOID_EN_FAZLA_MADDE]) + ("." if tutulan else "")
 
@@ -581,17 +594,75 @@ def _cumlecikler(metin: str) -> list[str]:
     return [p for p in re.split(r"(?<=[.;,])\s+", metin) if p.strip()]
 
 
+# Renk sifati bir ismin onundeyse yalniz sifat silinir ("a blurred teal haze" -> "a blurred haze"); ardindaki sozcuk
+# renk/goruntu isimlerinden biriyse (palette, tones, texture...) cumlecik butunuyle silinir.
+_RENK_SIFAT_RE = re.compile(r"(?:,\s*)?\b(teal(?:-tinted)?|\w+-tinted|desaturated|monochrom(?:e|atic)|sepia|grainy)\s+(\w+)",
+                            re.IGNORECASE)
+_RENK_ISIMLERI = frozenset({"texture", "palette", "tones", "tone", "look", "filter", "grade", "grading", "cast", "wash",
+                            "effect", "overlay", "finish", "stock", "emulation", "treatment", "orange", "film",
+                            "grain"})
+# "teal and wet": baglacla gelen sifat renk tarifi degil, betimlemedir; dokunulmaz.
+_BAGLACLAR = frozenset({"and", "or"})
+DEVAM_CUMLECIK_EN_FAZLA_SOZCUK = 3
+
+
+def _renk_sifati_sil(cumlecik: str) -> tuple[str, list[str], str]:
+    """(yeni cumlecik, silinen sifatlar, renk ismine bagli kalan ifade ya da ''): ikincisi cumlecigi butunuyle sildirir."""
+    silinen: list[str] = []
+    kalici: list[str] = []
+
+    def degistir(m: re.Match) -> str:
+        ad = m.group(2).lower()
+        if ad in _BAGLACLAR:
+            return m.group(0)
+        if ad in _RENK_ISIMLERI:
+            kalici.append(m.group(0).lstrip(", "))
+            return m.group(0)
+        silinen.append(m.group(1))
+        return (" " if m.group(0).startswith(",") else "") + m.group(2)
+
+    yeni = _RENK_SIFAT_RE.sub(degistir, cumlecik)
+    return re.sub(r"\s{2,}", " ", yeni).strip(), silinen, (kalici[0] if kalici else "")
+
+
+def _cumle_sonu(c: str) -> bool:
+    return c.rstrip()[-1:] in ".!?"
+
+
 def renk_temizle(metin: str) -> tuple[str, list[str]]:
-    """Olumsuzlanmamis grain/renk ifadesi geçen cumlecigi siler. (temiz metin, silinen ifadeler)."""
-    kalan, silinen = [], []
-    for c in _cumlecikler(metin):
-        bulunan = _RENK_RE.search(c)
-        if bulunan and not _OLUMSUZ_RE.search(c):
-            silinen.append(bulunan.group(0))
-            if kalan and c.rstrip()[-1:] in ".!?" and kalan[-1][-1:] in ",;":
-                kalan[-1] = kalan[-1][:-1] + "."
-            continue
+    """Olumsuzlanmamis grain/renk ifadesi gecen cumlecigi siler; isim onundeki renk sifatini yalniz siler.
+
+    Cumleyi bitiren silinen cumlecik en fazla 3 sozcukse onceki cumleciklerin devamidir; cumle isimsiz kalmasin diye
+    butunuyle atilir. Cumle ortasindaki cumlecik yalniz kendisi silinir.
+    (temiz metin, silinen ifadeler)."""
+    kalan: list[str] = []
+    silinen: list[str] = []
+    cumle_bas = 0
+    for ham in _cumlecikler(metin):
+        c = ham
+        if not _OLUMSUZ_RE.search(ham):
+            c, sifatlar, kalici = _renk_sifati_sil(ham)
+            silinen.extend(sifatlar)
+            bulunan = _RENK_RE.search(c)
+            if bulunan or kalici:
+                silinen.append(bulunan.group(0) if bulunan else kalici)
+                if _cumle_sonu(c) and len(c.split()) <= DEVAM_CUMLECIK_EN_FAZLA_SOZCUK:
+                    del kalan[cumle_bas:]
+                elif kalan and _cumle_sonu(c) and kalan[-1][-1:] in ",;":
+                    kalan[-1] = kalan[-1][:-1] + "."
+                if _cumle_sonu(c):
+                    cumle_bas = len(kalan)
+                continue
+            if sifatlar and ham.lstrip().lower().startswith(sifatlar[0].lower()) and len(kalan) > cumle_bas \
+                    and kalan[-1].endswith(","):
+                # "a blurred, desaturated haze" -> "a blurred haze": sifat cumlecigin basindaydi, virgul de gider
+                kalan[-1] = f"{kalan[-1][:-1]} {c}"
+                if _cumle_sonu(c):
+                    cumle_bas = len(kalan)
+                continue
         kalan.append(c)
+        if _cumle_sonu(c):
+            cumle_bas = len(kalan)
     temiz = " ".join(kalan).strip()
     temiz = re.sub(r"[,;]\s*$", ".", temiz)
     return temiz, silinen
@@ -642,9 +713,10 @@ def sure_cumlesi(girdi: dict[str, Any]) -> str:
 
 
 def _avoid(metin: str, girdi: dict[str, Any]) -> str:
-    kucuk = metin.lower()
-    ek = [x for x in [*girdi["kacinilacaklar"], *VARSAYILAN_YASAK] if x.lower().rstrip(".") not in kucuk]
-    govde = metin.rstrip(" .")
+    govde = ", ".join(m.strip() for m in metin.rstrip(" .").split(",") if not cop_madde_mi(m))
+    kucuk = govde.lower()
+    esya = _kayitsiz_esya.kimlik_yasaklari(girdi.get("kimlikler"))
+    ek = [x for x in [*girdi["kacinilacaklar"], *esya, *VARSAYILAN_YASAK] if x.lower().rstrip(".") not in kucuk]
     return (govde + (", " + ", ".join(e.rstrip(".") for e in ek) if ek else "")).strip(", ") + "."
 
 

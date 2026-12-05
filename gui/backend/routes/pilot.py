@@ -16,6 +16,7 @@ from ..guards import (
     film_arg,
     film_has_h3_shots,
     get_project_dir,
+    h3_license_accepted,
     unload_mlx_and_wait,
     validate_slug,
 )
@@ -138,6 +139,9 @@ async def post_pilot_olay(slug: str, body: PilotOlayRequest) -> dict[str, Any]:
     if code != 0:
         raise HTTPException(status_code=400 if code == 2 else 500, detail=skill_error(out, err))
     bekleme_nedeni = _olay_bekleme_nedeni(out) if body.ad == "basla" else None
+    if body.ad == "durdur" and aktif is not None:
+        # Faz 1.4: skill olayi yurutucu agacini kapatir; runner da isin surec grubunu kapatir (SIGTERM, 10 sn, SIGKILL).
+        await runner.stop_job(str(aktif.get("job_id")))
 
     guncel = await _pilot_durum(slug)
 
@@ -148,7 +152,9 @@ async def post_pilot_olay(slug: str, body: PilotOlayRequest) -> dict[str, Any]:
         async def _pre_start() -> None:
             await asyncio.to_thread(unload_mlx_and_wait)
             telemetry = await collect_telemetry()
-            uses_h3 = siradaki in CEKIM_ADIMLARI and film_has_h3_shots(film_dir)
+            # Faz 1.5a: lisans yokken bu turda H3 calismaz (yalniz kod/Blender), H3 RAM esigi yerine hafif esik
+            uses_h3 = (siradaki in CEKIM_ADIMLARI and film_has_h3_shots(film_dir)
+                       and h3_license_accepted(film_dir))
             check_ram_preflight(telemetry, h3=uses_h3)
 
         async def _on_done(_code: int) -> None:

@@ -102,6 +102,12 @@ def h3_bolge_sorunu(sl):
     return ""
 
 
+def h3_yalniz_lisans_eksik(sl):
+    """Bolge gecerli, yalniz h3_lisans_kabul eksik mi (Faz 1.5a: kapi ilk H3 cekiminden once durdurur)."""
+    sorun = h3_bolge_sorunu(sl)
+    return bool(sorun) and sorun.startswith("h3_lisans_kabul")
+
+
 BRIEF_MIN_ALAN = 5   # dolu sayilmasi icin brief.md'de gereken en az icerikli satir
 # F7 Temel Bilgiler satirlari: varsayilanli ya da secmeli alanlar; zorunlu alan ve "icerikli satir" sayimina GIRMEZ
 # (eski ve yeni sablonda kapi sayimi ayni kalir). Etiketler kucuk harf, Turkce karaktersiz.
@@ -424,11 +430,18 @@ def _take_log_yaz_kilitli(p, satir):
         for row in mevcut
     ]
     satirlar.append(satir_temiz)
+    csv_atomik_yaz(p, sutun, satirlar)
+
+
+def csv_atomik_yaz(p, sutun, satirlar):
+    """CSV'yi gecici dosya + os.replace ile atomik yazar (kilit cagiranindir). Sutunda olmayan anahtar yazilmaz."""
+    p = Path(p)
+    p.parent.mkdir(parents=True, exist_ok=True)
     tmp_yol = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, delete=False, encoding="utf-8", newline="") as f:
             tmp_yol = f.name
-            w = csv.DictWriter(f, fieldnames=sutun)
+            w = csv.DictWriter(f, fieldnames=sutun, extrasaction="ignore")
             w.writeheader()
             w.writerows(satirlar)
             f.flush()

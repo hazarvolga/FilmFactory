@@ -5,11 +5,11 @@
     "iki_kare": false,
     "baslangic_kalip": "{baslangic}",
     "bitis_kalip": "{bitis}",
-    "eylem_kalip": "{ozne} {eylem}, held in a locked-off frame",
+    "eylem_kalip": "{ozne} {eylem}, with small living motion while the air around keeps moving, the camera held in a locked-off frame",
     "pencere_sn": 0,
     "jcut_kare": 0,
     "tuzaklar": [
-      "Durağan planda kamerayı sabit yaz, hareket isteyen sıfat ekleme.",
+      "Durağan planda kamerayı sabit yaz, hareket isteyen sıfat ekleme; özne donmaz, en az bir küçük fiziksel eylem (nefes, baş dönüşü, el, giysi) ve bir ortam hareketi (kar, dalga, duman) yaz.",
       "Bakış yönünü fiziksel yaz: sırtı dönük ya da yan profil, kameraya bakma diye yazma.",
       "Soyut sıfat yerine görünen fiziksel eylem yaz."
     ],

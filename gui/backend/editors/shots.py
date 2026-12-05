@@ -369,6 +369,7 @@ def update_shot_meta(
                 detail=f"Gosterim bolgesi MiniMax H3 lisansi disinda ({', '.join(yasak_bolge)}): bu filmde plan H3 ile uretilemez.",
             )
         target["engine"] = engine
+        target["engine_kaynak"] = "yonetmen"     # Faz 1.5b: pilotun brief H3 siniri yonetmen secimini ezmez
 
     if kod_sablon is not None:
         if kod_sablon not in VALID_KOD_SABLONLAR:
@@ -445,6 +446,7 @@ def update_shot_meta(
         "ok": True,
         "shot_id": shot_id,
         "engine": target.get("engine", "h3"),
+        **({"engine_kaynak": target["engine_kaynak"]} if target.get("engine_kaynak") else {}),
         **sablon_bilgisi(target, film_dir),
         "kod_motoru": target.get("kod_motoru", ""),
         "mimari": dict(target.get("mimari") or {}),

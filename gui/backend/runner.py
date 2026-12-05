@@ -289,6 +289,25 @@ class SinemaRunner:
             raise
         return job
 
+    async def stop_job(self, job_id: str, grace_seconds: float = 10.0) -> bool:
+        """Calisan isin surec grubunu SIGTERM ile, grace_seconds sonra hala yasiyorsa SIGKILL ile kapatir (Faz 1.4).
+        Is yoksa ya da bitmisse False."""
+        job = self._jobs.get(job_id)
+        if job is None or job.proc is None or job.proc.returncode is not None:
+            return False
+        job.stop_requested = True
+        _signal_process_group(job.proc, signal.SIGTERM)
+        try:
+            await asyncio.wait_for(job.proc.wait(), timeout=grace_seconds)
+        except TimeoutError:
+            pass
+        # Lider cikmis olsa da grupta kalan alt surecler (sinema.py cekim, sd-cli) SIGKILL alir.
+        try:
+            os.killpg(job.proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        return True
+
     async def shutdown(self, grace_seconds: float = 3.0) -> None:
         """Terminates all active child process groups on FastAPI shutdown."""
         active = [j for j in list(self._jobs.values()) if j.proc is not None and j.proc.returncode is None]

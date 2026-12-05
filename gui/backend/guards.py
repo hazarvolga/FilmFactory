@@ -422,6 +422,15 @@ MLX_HOLD_HINT = (
 )
 
 
+def h3_license_accepted(film_dir: Path) -> bool:
+    """True only when the director accepted the MiniMax H3 license (shotlist `h3_lisans_kabul` is True). Read-only."""
+    try:
+        data = json.loads((Path(film_dir) / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and data.get("h3_lisans_kabul") is True
+
+
 def film_has_h3_shots(film_dir: Path) -> bool:
     """True when the film plans H3 shots (engine missing = h3). No readable/empty shot list counts as H3, as in the skill. Read-only."""
     try:

@@ -220,7 +220,7 @@ _TUR_BELIRLE = (
     ("kalabalik", re.compile(r"\b(kalabal[iı]k|s[uü]r[uü]|tayfa|crowd|swarm|fleet)\w*", re.I)),
 )
 _TUR_EYLEM_EN = {
-    "duragan": "holds steady in natural atmospheric motion",
+    "duragan": "waits, breathing slowly, with a slight turn of the head as the air stirs around",
     "takip": "moves rapidly through the environment",
     "yaklasma": "remains clearly framed as physical motion unfolds",
     "acilis": "emerges clearly into view",
@@ -253,7 +253,7 @@ def _fiziksel_eylem_coz(metin, tur):
     for desen, en in _FIZIKSEL_EYLEM:
         if desen.search(s):
             return en
-    return _TUR_EYLEM_EN.get(tur, "holds steady in natural atmospheric motion")
+    return _TUR_EYLEM_EN.get(tur, _TUR_EYLEM_EN["duragan"])
 
 
 def yer_tutucu_mu(metin):

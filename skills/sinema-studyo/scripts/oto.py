@@ -52,6 +52,10 @@ from _ses_zaman import belirgin_tepe, ses_yeniden_yerlestir  # noqa: E402
 
 VIDEO_UZANTI = frozenset({".mp4", ".mov", ".mkv"})
 KATMAN_SECENEK = ("taslak", "orta", "kilit")
+# Faz 1.5a (inceleme I1): H3 disi kalemler bitti, H3 cekimi yonetmenin lisans onayini bekliyor (hata degil).
+LISANS_BEKLIYOR = "lisans_bekliyor"
+LISANS_BEKLIYOR_UYARI = ("MiniMax H3 lisansı (h3_lisans_kabul) yönetmen onaylamadan H3 çekimi başlamaz; H3 dışı planlar "
+                         "çekildi. Başlangıç ekranında lisansı kabul edin.")
 ADIM_SECENEK = (4, 6, 8)
 BOYUT_SECENEK = ("1920x1080", "2560x1440", "3840x2160", "1080x1920", "1440x2560", "2160x3840")
 DIKEY_ESLEME = {"1920x1080": "1080x1920", "2560x1440": "1440x2560", "3840x2160": "2160x3840"}
@@ -1550,6 +1554,28 @@ def _take_puanla(satir, stil=None):
     return puan
 
 
+DAILIES_DISI_KAPILAR = frozenset({"RED", "HATA"})
+
+
+def _yedek_uyarilari(film):
+    """Secilmemis, yalniz YEDEK take'i olan planlar icin uyari (Faz 1.3: gurultu RED'i hata degil)."""
+    gruplar = {}
+    for r in _take_log_satirlari(film):
+        gruplar.setdefault(r.get("shot") or "", []).append(str(r.get("karar") or "").strip().upper())
+    yedekli = [sid for sid, kararlar in gruplar.items()
+               if sid and "YEDEK" in kararlar and "SECILDI" not in kararlar]
+    if not yedekli:
+        return []
+    return [f"{', '.join(yedekli)}: yalnız gürültüden RED aldı, en düşük gürültülü take YEDEK; yönetmen dailies'te "
+            "seçsin (seçilmezse kurguda plan boş kalır)."]
+
+
+def _dailies_adayi_mi(satir):
+    """RED, HATA ve durdurulmus (yarim) take'ler oto-secime aday degildir."""
+    kapi = str(satir.get("kapi") or "").strip().upper()
+    return kapi not in DAILIES_DISI_KAPILAR and str(satir.get("hata_sinifi") or "").strip() != "durduruldu"
+
+
 def _dailies_oto_sec(film):
     """take-log.csv'de SECILDI olmayan her plan icin en yuksek puanli take'i SECILDI isaretler."""
     p = Path(film) / "04_cekim" / "take-log.csv"
@@ -1573,7 +1599,7 @@ def _dailies_oto_sec(film):
     for _, indeksler in gruplar.items():
         if any(str(satirlar[i].get("karar") or "").upper() == "SECILDI" for i in indeksler):
             continue
-        adaylar = [i for i in indeksler if str(satirlar[i].get("kapi") or "").strip().upper() != "RED"]
+        adaylar = [i for i in indeksler if _dailies_adayi_mi(satirlar[i])]
         if not adaylar:
             continue
         en_iyi = max(adaylar, key=lambda i: (_take_puanla(satirlar[i], stil), i))
@@ -2527,6 +2553,21 @@ def _kilit1_duraklat(film, calistirilan, uyarilar):
     return son
 
 
+def _lisans_bekle(film, calistirilan, uyarilar):
+    """H3 cekiminin onunde lisans beklenir: oto kaydi duraklatildi, rapor durumu `lisans_bekliyor` (hata degil)."""
+    uyarilar[:] = [*(u for u in uyarilar if u != LISANS_BEKLIYOR_UYARI), LISANS_BEKLIYOR_UYARI]
+    kayit = _oto_oku(film)
+    kayit["durum"] = "duraklatildi"
+    kayit["uyarilar"] = list(uyarilar)
+    _oto_yaz(film, kayit)
+    son = durum_hesapla(film)
+    son["durum"] = LISANS_BEKLIYOR
+    son["calistirilan"] = calistirilan
+    son["uyarilar"] = list(uyarilar)
+    son["bekleme_nedeni"] = LISANS_BEKLIYOR_UYARI
+    return son
+
+
 def _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar=None):
     """Yonetmen Durak 2'yi acikca baslattiginda, eksik FLF2V bitis karelerini uretir ve mevcut storyboard
     paftasinin eksik onayini `--kaynak otomatik` ile tamamlar. Keyframe 3-eksen goz denetimi (bakis/anatomi/fizik)
@@ -2647,11 +2688,14 @@ def _varsayilan_katman():
 
 
 def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, boyut="1920x1080", mlx_bosalt_fn=None,
-           referans_duraklat=None, blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME, blender_onay=False):
+           referans_duraklat=None, blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME, blender_onay=False,
+           yalniz_h3_disi=False):
     """Secilen durak (1, 2 veya 3) adimlarini sirayla yurutur. `referans_duraklat` bos ise config `referans_duraklat` (varsayilan True).
     `blender_sahne` (varsayilan KAPALI) opsiyonel Blender sahne-kur adimini acar; yine de ayri bir onay baslatmasi ister.
     `yeniden_dene` cekim'e `--yeniden-dene N` olarak gecer (kurtarma, 0-3).
-    `blender_onay`: engine=blender planlarinin agir cekimi icin ACIK onay (GUI'de sure tahminli onay penceresi, CLI --blender-onay); o anki plan/ayar ozetine baglanir, basariyla bitince ya da plan degisince gecersiz olur. Verilmezse pilot sure tahminiyle durur."""
+    `blender_onay`: engine=blender planlarinin agir cekimi icin ACIK onay (GUI'de sure tahminli onay penceresi, CLI --blender-onay); o anki plan/ayar ozetine baglanir, basariyla bitince ya da plan degisince gecersiz olur. Verilmezse pilot sure tahminiyle durur.
+    `yalniz_h3_disi` (pilot): H3 lisansi yoksa Durak 2 reddedilmez; H3 disi kalemler (muzik, efekt, kod, Blender) kosar,
+    H3 cekiminin hemen onunde durum `lisans_bekliyor` ile durur. Lisans otomatik gecmez."""
     film = Path(film).resolve()
     runner_fn = calistir or _sinema_calistir
     katman = katman or _varsayilan_katman()
@@ -2678,7 +2722,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         if giris_durak is not None:
             return giris_durak
 
-    if durak == 2 and rapor["h3_lisans_gerekli"]:
+    if durak == 2 and rapor["h3_lisans_gerekli"] and not (yalniz_h3_disi and not dry_run):
         mesaj = (
             "MiniMax H3 lisansi (h3_lisans_kabul) yonetmen tarafindan onaylanmadan "
             "Durak 2 baslatilamaz. Brief sekmesinden H3 lisans onayini verin."
@@ -2820,6 +2864,8 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak2_cekim_oncesi", haric=CEKIM_ONCESI_HENUZ_OLMAYAN)
         log = _take_log_satirlari(film)
         if _eksik_h3(shots, log, katman):
+            if durum_hesapla(film).get("h3_lisans_gerekli"):
+                return 0, _lisans_bekle(film, calistirilan, uyarilar)
             hata_msg = _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar)
             if hata_msg:
                 return 1, _hata_kaydet(film, "h3_cekim", hata_msg, calistirilan, uyarilar)
@@ -2833,6 +2879,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             calistirilan.append({"adim": "h3_cekim", "komut": ["cekim", *args], "cikis": rc})
             if rc != 0:
                 return 1, _hata_kaydet(film, "h3_cekim", (err or out or f"cekim cikis {rc}").strip()[-400:], calistirilan, uyarilar)
+            uyarilar.extend(u for u in _yedek_uyarilari(film) if u not in uyarilar)
 
         bekleyen_pickup = _bekleyen_pickuplar(film, uyarilar)
 
