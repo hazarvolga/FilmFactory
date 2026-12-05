@@ -17,6 +17,7 @@ from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
 from ..approvals import approve, read_approvals, remove_record, revoke
 from ..guards import get_project_dir, validate_slug
 
+import _kapi  # skill module, on sys.path via models_scan  # isort: skip
 import _uretim_durum  # skill module, on sys.path via models_scan  # isort: skip
 
 logger = logging.getLogger(__name__)
@@ -58,8 +59,17 @@ def _with_warning(result: dict[str, Any], uyari: str) -> dict[str, Any]:
 
 @router.get("/projects/{slug}/approvals")
 async def get_approvals(slug: str) -> dict[str, Any]:
+    """Kapi durumu + kurgu kilidi (`picture_lock`: yok|ok|bayat). Kilit hesabi yalniz bu rotada ve GUI surecinde
+    yapilir (kurgu imzasi `_miks_kaynak` surec ici onbellegini kullanir); kapi denetimi yapan diger `read_approvals`
+    cagrilari bu maliyeti odemez. Hesap hata verirse alan yazilmaz (arayuz eski davranisa duser)."""
     validate_slug(slug)
-    return await read_approvals(slug)
+    data = await read_approvals(slug)
+    try:
+        durum = await asyncio.to_thread(_kapi.picture_lock_durumu, get_project_dir(slug))
+    except Exception:
+        logger.warning("Kurgu kilidi durumu hesaplanamadi (%s)", slug, exc_info=True)
+        return data
+    return {**data, "picture_lock": durum}
 
 
 @router.post("/projects/{slug}/approvals/storyboard")

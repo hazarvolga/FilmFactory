@@ -237,3 +237,37 @@ def test_kilit_uyarisi_yanitta(slug, monkeypatch):
     _kurgu(slug)
     r = client.post(f"/api/projects/{slug}/approvals/picture-lock", json={"note": "k"})
     assert r.status_code == 200 and r.json()["kilit_uyarisi"]
+
+
+def test_approvals_picture_lock_durumunu_gecirir(slug):
+    assert client.get(f"/api/projects/{slug}/approvals").json()["picture_lock"] == "yok"
+    _kurgu(slug)
+    assert client.post(f"/api/projects/{slug}/approvals/picture-lock", json={"note": "kilit"}).status_code == 200
+    assert client.get(f"/api/projects/{slug}/approvals").json()["picture_lock"] == "ok"
+    (ROOT / slug / "04_cekim" / "takes" / "t1.mp4").write_bytes(b"take-degisti")
+    assert client.get(f"/api/projects/{slug}/approvals").json()["picture_lock"] == "bayat"
+
+
+def test_kapi_denetimi_yapan_read_approvals_kurgu_kilidi_hesaplamaz(slug, monkeypatch):
+    import asyncio
+
+    import _kapi
+    from gui.backend.approvals import read_approvals
+
+    sayac = []
+    monkeypatch.setattr(_kapi, "picture_lock_durumu", lambda film: sayac.append(film) or "yok")
+    veri = asyncio.run(read_approvals(slug))
+    assert "picture_lock" not in veri and sayac == []
+    assert client.get(f"/api/projects/{slug}/approvals").json()["picture_lock"] == "yok"
+    assert len(sayac) == 1
+
+
+def test_approvals_kurgu_kilidi_hesabi_hata_verirse_alan_yok(slug, monkeypatch):
+    import _kapi
+
+    def bozuk(_film):
+        raise OSError("okunamadi")
+    monkeypatch.setattr(_kapi, "picture_lock_durumu", bozuk)
+    r = client.get(f"/api/projects/{slug}/approvals")
+    assert r.status_code == 200
+    assert "picture_lock" not in r.json()

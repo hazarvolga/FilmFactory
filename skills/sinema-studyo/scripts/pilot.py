@@ -13,6 +13,7 @@ import copy
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -145,9 +146,13 @@ def _etkin_omurga(omurga, kayit, sira):
 
 
 def _sinopsis_sifirla(film):
-    """Sinopsis yeniden uretilmek uzere sinopsis.md ve hikaye.json sinopsis kaydini sifirlar."""
+    """Sinopsis yeniden uretilmek uzere sinopsis.md ve hikaye.json sinopsis kaydini sifirlar.
+
+    Eski metin silinmeden once `sinopsis.md.bak`a kopyalanir (`hikaye._sinopsis_yaz` ile ayni yedek).
+    """
     sin_p = Path(film) / "02_senaryo" / "sinopsis.md"
     if sin_p.exists():
+        shutil.copy2(sin_p, sin_p.with_name(sin_p.name + ".bak"))
         sin_p.unlink()
     js_p = Path(film) / "02_senaryo" / "hikaye.json"
     if js_p.exists():

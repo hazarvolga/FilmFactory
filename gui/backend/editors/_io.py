@@ -30,31 +30,36 @@ def _file_lock(path: Path) -> Iterator[None]:
 file_lock = _file_lock
 
 
+def atomic_write_text_unlocked(path: Path, content: str) -> None:
+    """`atomic_write_text` without taking the lock; caller must hold `_file_lock(path)` (read-modify-write)."""
+    if path.exists():
+        bak = path.with_name(path.name + ".bak")
+        shutil.copy2(path, bak)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp:
+            tmp_path = Path(tmp.name)
+            tmp.write(content)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
 def atomic_write_text(path: Path, content: str) -> None:
     """Writes content atomically under a per-file flock via NamedTemporaryFile + .bak + os.replace."""
     with _file_lock(path):
-        if path.exists():
-            bak = path.with_name(path.name + ".bak")
-            shutil.copy2(path, bak)
-        tmp_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=path.parent,
-                prefix=f".{path.name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as tmp:
-                tmp_path = Path(tmp.name)
-                tmp.write(content)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-            os.replace(tmp_path, path)
-            tmp_path = None
-        finally:
-            if tmp_path is not None:
-                tmp_path.unlink(missing_ok=True)
+        atomic_write_text_unlocked(path, content)
 
 
 def atomic_write_json(path: Path, data: Any) -> None:

@@ -89,3 +89,16 @@ def test_eksik_take_dosyasi_reddedilir(film):
     sorun = onay.ver_picture_lock(film, "kilit")
     assert "04_cekim/takes/t1.mp4" in sorun and "bulunamadı" in sorun
     assert _kayit(film) is None
+
+
+def test_durum_ozeti_kurgu_imzasi_hesaplamaz(film, monkeypatch):
+    """Kapi denetimi yapan her `onay liste --json` cagrisi kurgu imzasini (take ozetleri) odemesin."""
+    import _miks_kaynak
+    _kurgu(film)
+    assert onay.ver_picture_lock(film, "kurgu kilitli") == ""
+    sayac = []
+    gercek = _miks_kaynak.imza
+    monkeypatch.setattr(_miks_kaynak, "imza", lambda *a, **k: sayac.append(1) or gercek(*a, **k))
+    ozet = onay.durum_ozeti(film)
+    assert "picture_lock" not in ozet
+    assert sayac == []

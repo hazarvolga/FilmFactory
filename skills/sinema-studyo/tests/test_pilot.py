@@ -765,3 +765,16 @@ def test_durdur_bekleme_nedenini_temizler(monkeypatch, film):
     pilot.yurut(film)
     k = pilot.olay_isle(film, "durdur", {})
     assert k["durum"] == "bosta" and k["bekleme_nedeni"] is None
+
+
+def test_geri_sar_sinopsis_eski_metni_bak_dosyasina_yedekler(film):
+    sin_p = film / "02_senaryo" / "sinopsis.md"
+    (film / "02_senaryo" / "hikaye.json").write_text(
+        json.dumps({"sinopsis": {"durum": "hazir"}, "anlatim": {"x": 1}}), encoding="utf-8")
+    # geri_sar sinopsis (hemen ya da bekleyen) _sinopsis_sifirla ile uygulanir
+    pilot._sinopsis_sifirla(film)
+    assert not sin_p.exists()
+    bak = film / "02_senaryo" / "sinopsis.md.bak"
+    assert bak.read_text(encoding="utf-8") == "Bir gemi sis icinde kalkar."
+    hikaye = json.loads((film / "02_senaryo" / "hikaye.json").read_text(encoding="utf-8"))
+    assert "sinopsis" not in hikaye and hikaye["anlatim"] == {"x": 1}
