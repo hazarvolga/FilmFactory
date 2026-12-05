@@ -152,3 +152,42 @@ def test_senaryo_gecis2_kayitli_karakteri_metinden_baglar(tmp_path, monkeypatch)
     hikaye.k_senaryo(argparse.Namespace(film="f", sahne=None, not_="", yeniden=False, json=False, gecis=2), gonder=gonder)
     s = _senaryo.yukle(film)["sahneler"][0]
     assert s["karakterler"] == ["husnu_usta"] and s["yeni_oneriler"] == [] and s["kimlik_kilitli"] is True
+
+
+# --- Duzeltme turu 1 ---
+TEK = {"characters": {"deniz": {"tr": "Deniz"}, "kadin": {"tr": "Kadın"}, "umut": {}}}
+
+
+def _bagli(metin, cont=TEK):
+    return sb.metinde_gecen_karakterler({"id": "s01", "ozet": metin}, cont["characters"])
+
+
+def test_tek_sozcuklu_ad_siradan_sozcuge_baglanmaz():
+    assert _bagli("Deniz kenarında yürüyor.") == []                # cumle basi tek eslesme kanit degil
+    assert _bagli("Yaşlı kadın sahilde deniz kenarında oturur.") == []
+    assert _bagli("Kadın ağlıyor.") == []
+    assert _bagli("Gelecek için umut var.") == []                    # tek sozcuklu kimlik duz eslesmez
+
+
+def test_tek_sozcuklu_ad_cumle_icinde_buyuk_harfle_baglanir():
+    assert _bagli("Hüsnü dükkânı açar, Deniz onu izler.") == ["deniz"]
+
+
+def test_replik_sahibi_tek_sozcuklu_ad_kanittir():
+    sahne = {"id": "s01", "ozet": "Rüzgâr eser.", "replik": [{"kim": "Deniz", "soz": "Geldim."}]}
+    assert sb.metinde_gecen_karakterler(sahne, TEK["characters"]) == ["deniz"]
+
+
+def test_karakter_bagla_yalniz_karakter_ekler_onizleme_ile_yazilan_ayni(tmp_path, capsys):
+    sahneler = [{**SAHNELER[0], "mekan": "", "saat": "", "yeni_oneriler": [
+        {"tur": "mekan", "ad": "arka sokak dükkânı", "neden": "x"}, {"tur": "saat", "ad": "evening", "neden": "x"}]}]
+    cont = {**CONT, "locations": {"arka_sokak_dukkan": {"tr": "arka sokak dükkân"}}}
+    film = _film(tmp_path, sahneler)
+    _yaz(film / "continuity.json", cont)
+    hikaye.k_karakter_bagla(_ns(film))
+    onizleme = json.loads(capsys.readouterr().out.strip().splitlines()[-1])["oneri"]
+    hikaye.k_karakter_bagla(_ns(film, yaz=True))
+    s = _oku(film / "02_senaryo" / "senaryo.json")["sahneler"][0]
+    assert s["mekan"] == "" and s["saat"] == ""
+    assert len(s["yeni_oneriler"]) == 2
+    assert {s["id"]: s["karakterler"]} == onizleme
