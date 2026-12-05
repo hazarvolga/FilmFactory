@@ -663,6 +663,79 @@ def yeniden_dene(shot, hata_sinifi, cek, max_deneme=_kurtarma.MAX_DENEME):
             "limit_asildi": True}
 
 
+GURULTU_ESIK = 1.5
+AKIS_ESIK = 0.05
+GURULTU_EN_FAZLA_DENEME = 1     # Faz 1.3: gurultu RED'i yeniden cekimle nadiren duzelir; GPU saatini yakmaz
+
+
+def red_sinifi(olc_kare, kare, gurultu, akis):
+    """RED nedeni: 'donuk' (orta akis <= 0,05), 'kare' (kare sayisi uyusmuyor), 'gurultu' (gurultu > 1,5, akis iyi);
+    gectiyse ''."""
+    if akis <= AKIS_ESIK:
+        return "donuk"
+    if olc_kare != kare:
+        return "kare"
+    if gurultu > GURULTU_ESIK:
+        return "gurultu"
+    return ""
+
+
+def _gurultu_degeri(olcum):
+    try:
+        return float(olcum.get("gurultu"))
+    except (TypeError, ValueError):
+        return float("inf")
+
+
+def akilli_yeniden_dene(shot, ilk, cek, max_deneme=_kurtarma.MAX_DENEME):
+    """RED nedenine gore yeniden deneme. ilk/cek sonucu: {'kapi', 'sinif', 'gurultu', 'take'}.
+
+    donuk, kare ve HATA icin max_deneme'ye kadar surer; gurultu icin en fazla GURULTU_EN_FAZLA_DENEME deneme yapilir.
+    Son deneme de yalniz gurultuden RED ise gurultu RED'li takelerin en dusuk gurultulusu `yedek` olur (SECILDI
+    yonetmenindir; bu fonksiyon secmez)."""
+    guncel, denemeler, son = shot, [], ilk
+    gurultulu = [ilk] if ilk.get("sinif") == "gurultu" else []
+    gurultu_deneme = 0
+    for n in range(1, min(max_deneme, _kurtarma.MAX_DENEME) + 1):
+        if son.get("sinif") == "gurultu":
+            if gurultu_deneme >= GURULTU_EN_FAZLA_DENEME:
+                break
+            gurultu_deneme += 1
+        diff = _kurtarma.minimal_diff_plan(guncel, "genel" if son.get("kapi") == "HATA" else "kalite", n)
+        denemeler.append(diff)
+        guncel = diff["guncel_shot"]
+        son = cek(guncel, n)
+        if son.get("kapi") == "GECTI":
+            return {"basarili": True, "denemeler": denemeler, "shot": guncel, "yedek": "", "uyari": "", "son": son}
+        if son.get("sinif") == "gurultu":
+            gurultulu.append(son)
+    yedek, uyari = "", ""
+    if denemeler and son.get("sinif") == "gurultu" and gurultulu:
+        en_iyi = min(gurultulu, key=_gurultu_degeri)
+        yedek = en_iyi.get("take") or ""
+        uyari = (f"{shot.get('id')}: gürültü sınırın üstünde ({_gurultu_degeri(en_iyi):.2f} > {GURULTU_ESIK:g}); "
+                 f"en düşük gürültülü take YEDEK işaretlendi ({yedek}), yönetmen dailies'te karar versin.")
+    return {"basarili": False, "denemeler": denemeler, "shot": guncel, "yedek": yedek, "uyari": uyari, "son": son}
+
+
+def yedek_isaretle(film, take, not_ek):
+    """take-log'da take'in kararini YEDEK yapar; karari zaten dolu (yonetmenin SECILDI/RED'i) ise dokunmaz."""
+    p = Path(film) / "04_cekim" / "take-log.csv"
+    if not p.exists():
+        return False
+    with _ortak.dosya_kilidi(p):
+        with open(p, newline="", encoding="utf-8") as f:
+            r = csv.DictReader(f)
+            sutun, satirlar = list(r.fieldnames or []), list(r)
+        hedef = next((x for x in satirlar if x.get("take") == take), None)
+        if hedef is None or str(hedef.get("karar") or "").strip():
+            return False
+        yeni = [{**x, "karar": "YEDEK", "not": "; ".join(v for v in (x.get("not") or "", not_ek) if v)}
+                if x is hedef else x for x in satirlar]
+        _ortak.csv_atomik_yaz(p, sutun, yeni)
+    return True
+
+
 def plan_yeniden_kur(p, yeni_shot, cont, film=None):
     """Kurtarma onerisi uygulanmis shot ile plan girdisini yeniden kurar (yeni prompt, seed, take adi)."""
     ek = len(p["kuyruk_satiri"]) + 1 if p.get("kuyruk_s") else 0
@@ -812,14 +885,14 @@ def gpu_mesgul():
 
 def kapi_olc(video, kare):
     if not VT_PY.exists() or not DIKIS.exists():
-        return "CALISMADI", "", ""
+        return "CALISMADI", "", "", ""
     r = subprocess.run([str(VT_PY), "-I", str(DIKIS), str(video)], capture_output=True, text=True)
     m = re.search(r"kare=(\d+) gurultu=([0-9.]+).*orta akis=([0-9.]+)", r.stdout)
     if r.returncode in (3, 6) or not m:
-        return "CALISMADI", "", ""
+        return "CALISMADI", "", "", ""
     olc, gur, ak = int(m.group(1)), float(m.group(2)), float(m.group(3))
-    gecti = olc == kare and gur <= 1.5 and ak > 0.05
-    return ("GECTI" if gecti else "RED"), f"{gur:.2f}", f"{ak:.2f}"
+    sinif = red_sinifi(olc, kare, gur, ak)
+    return ("RED" if sinif else "GECTI"), f"{gur:.2f}", f"{ak:.2f}", sinif
 
 
 def diyalog_kapisi(film, secili, dry_run, atla):
@@ -1056,6 +1129,12 @@ def main():
         x.mkdir(parents=True, exist_ok=True)
     red = 0
     kosu_take = {}    # plan id -> bu kosuda ilk cikan (ya da zaten var olan) take; zincir_kosu bunu kullanir
+    olcumler = {}     # take -> {'kapi', 'sinif', 'gurultu', 'take'} (Faz 1.3 akilli yeniden deneme)
+
+    def olcum(take, kapi):
+        return olcumler.get(take) or {"kapi": kapi, "sinif": "genel" if kapi == "HATA" else "", "gurultu": "",
+                                      "take": take}
+
     def cek_tek(p, etiket):
         "Tek take cek; kapi sonucu (GECTI|RED) ya da HATA doner (sys.exit yok)."
         print(f"[{etiket}] {p['take']}: cekiliyor ({p['kare']} kare)...", flush=True)
@@ -1147,15 +1226,17 @@ def main():
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vf",
                         f"select='not(mod(n\\,{adim}))',scale=320:-2,tile=4x2", "-frames:v", "1", "-q:v", "3",
                         str(d["sheets"] / f"{p['take']}.jpg")], check=False)
-        kapi, gur, ak = kapi_olc(raw, p["kare"])
-        satir.update(kapi=kapi, gurultu=gur, orta_akis=ak)
+        kapi, gur, ak, sinif = kapi_olc(raw, p["kare"])
+        satir.update(kapi=kapi, gurultu=gur, orta_akis=ak, hata_sinifi=sinif)
+        olcumler[p["take"]] = {"kapi": kapi, "sinif": sinif, "gurultu": gur, "take": p["take"]}
         if zincir_video:
             fark = gecis_farki(zincir_video, raw)
             satir["gecis_farki"] = "" if fark is None else f"{fark:.3f}"
             if fark is not None and fark > GECIS_ESIK:
                 print(f"    UYARI: gecis farki {fark:.3f} (esik {GECIS_ESIK:g}): kesimde sicrama gorunebilir; paftaya bak.")
         take_log_yaz(film, satir)
-        print(f"    {kapi} (gurultu={gur or '-'} orta_akis={ak or '-'}) {sure:.0f} sn -> takes/{mp4.name}")
+        neden = f" [{sinif}]" if sinif else ""
+        print(f"    {kapi}{neden} (gurultu={gur or '-'} orta_akis={ak or '-'}) {sure:.0f} sn -> takes/{mp4.name}")
         return kapi
 
     def kos():
@@ -1182,15 +1263,21 @@ def main():
                     sonuc = cek_tek(yp, f"{i}/{len(plan)} yeniden-{n}")
                     if sonuc == "GECTI":
                         kosu_take[p["shot"]["id"]] = yp["take"]
-                    return sonuc == "GECTI"
-                kur = yeniden_dene(p["shot"], "kalite" if kapi == "RED" else "genel", _dene, a.yeniden_dene)
+                    return olcum(yp["take"], sonuc)
+                kur = akilli_yeniden_dene(p["shot"], olcum(p["take"], kapi), _dene, a.yeniden_dene)
                 for adim_diff in kur["denemeler"]:
                     print(f"    {adim_diff['diff_ozeti']}")
                 if kur["basarili"]:
                     kapi = "GECTI"
                 else:
-                    print(f"    {p['shot']['id']}: {a.yeniden_dene} kurtarma denemesi tukendi; kurtarma plani: "
-                          f"sinema.py kurtarma oner {film.name} --shot {p['shot']['id']} --hata genel --deneme 4")
+                    kapi = kur["son"].get("kapi") or kapi
+                    if kur["yedek"]:
+                        yedek_isaretle(film, kur["yedek"], "gürültü sınırın üstünde, yönetmen dailies'te karar versin")
+                        print(f"    UYARI: {kur['uyari']}")
+                    else:
+                        print(f"    {p['shot']['id']}: {len(kur['denemeler'])} kurtarma denemesi sonuc vermedi; "
+                              f"kurtarma plani: sinema.py kurtarma oner {film.name} --shot {p['shot']['id']} "
+                              "--hata genel --deneme 4")
             if kapi == "HATA":
                 sys.exit(1)
             if kapi == "RED":

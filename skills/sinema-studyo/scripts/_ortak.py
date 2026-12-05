@@ -424,11 +424,18 @@ def _take_log_yaz_kilitli(p, satir):
         for row in mevcut
     ]
     satirlar.append(satir_temiz)
+    csv_atomik_yaz(p, sutun, satirlar)
+
+
+def csv_atomik_yaz(p, sutun, satirlar):
+    """CSV'yi gecici dosya + os.replace ile atomik yazar (kilit cagiranindir). Sutunda olmayan anahtar yazilmaz."""
+    p = Path(p)
+    p.parent.mkdir(parents=True, exist_ok=True)
     tmp_yol = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, delete=False, encoding="utf-8", newline="") as f:
             tmp_yol = f.name
-            w = csv.DictWriter(f, fieldnames=sutun)
+            w = csv.DictWriter(f, fieldnames=sutun, extrasaction="ignore")
             w.writeheader()
             w.writerows(satirlar)
             f.flush()
