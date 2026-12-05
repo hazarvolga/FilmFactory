@@ -26,6 +26,7 @@ from typing import Any, Callable
 
 import _isik_cevirici
 import _karakter
+import _kayitsiz_esya
 import _look_dna
 import _mlx_istemci
 import _ortak
@@ -704,7 +705,8 @@ def sure_cumlesi(girdi: dict[str, Any]) -> str:
 def _avoid(metin: str, girdi: dict[str, Any]) -> str:
     govde = ", ".join(m.strip() for m in metin.rstrip(" .").split(",") if not cop_madde_mi(m))
     kucuk = govde.lower()
-    ek = [x for x in [*girdi["kacinilacaklar"], *VARSAYILAN_YASAK] if x.lower().rstrip(".") not in kucuk]
+    esya = _kayitsiz_esya.kimlik_yasaklari(girdi.get("kimlikler"))
+    ek = [x for x in [*girdi["kacinilacaklar"], *esya, *VARSAYILAN_YASAK] if x.lower().rstrip(".") not in kucuk]
     return (govde + (", " + ", ".join(e.rstrip(".") for e in ek) if ek else "")).strip(", ") + "."
 
 

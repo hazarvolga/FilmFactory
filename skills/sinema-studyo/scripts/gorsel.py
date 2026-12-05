@@ -60,6 +60,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _asset_state  # noqa: E402
+import _kayitsiz_esya  # noqa: E402
 import _look_dna  # noqa: E402
 import _prompt_zengin  # noqa: E402
 import _ortak  # noqa: E402
@@ -1280,6 +1281,8 @@ def k_kare(a):
                 mekan_ekli = True
         insansiz = insan_yasak_mi(brief_metin) and not aktif_kar
         kurallar = _gorsel_kurallar_metni(cont, aktif_kar, insansiz=insansiz)
+        # Faz 1.5f: kayit disi esya (cadir, tente, tabela, pano, eldeki esya) kareye sizmasin; kayitli olanlar haric
+        kurallar = ". ".join(x for x in (kurallar.rstrip(" ."), _kayitsiz_esya.yasak_cumlesi(cont)) if x)
         rel_scale = str(s.get("relative_scale") or "").strip().rstrip(".")
         sahne = sahneler[ne]
         kadraj_etiket = ", ".join(x for x in (s.get("size"), s.get("angle")) if x)
