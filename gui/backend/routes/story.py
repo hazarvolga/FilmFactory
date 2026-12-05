@@ -359,6 +359,24 @@ async def get_sequences(slug: str) -> Any:
     return await _hikaye(["sekanslar", film_arg(slug), "--json"])
 
 
+class ScreenplayFixRequest(BaseModel):
+    yaz: bool = False
+
+
+@router.post("/projects/{slug}/story/sequences/suggest")
+async def post_sequence_suggest(slug: str, body: ScreenplayFixRequest) -> dict[str, Any]:
+    """Three-act sequence (perde) proposal for a screenplay without acts; never touches existing acts. `yaz` writes it."""
+    validate_slug(slug)
+    return await _hikaye(["sekans-oner", film_arg(slug), "--json", *(["--yaz"] if body.yaz else []), "--kaynak", "yonetmen"])
+
+
+@router.post("/projects/{slug}/story/bind-characters")
+async def post_bind_characters(slug: str, body: ScreenplayFixRequest) -> dict[str, Any]:
+    """Binds saved characters named in a scene's text to that scene; an approved screenplay needs approval again."""
+    validate_slug(slug)
+    return await _hikaye(["karakter-bagla", film_arg(slug), "--json", *(["--yaz"] if body.yaz else []), "--kaynak", "yonetmen"])
+
+
 @router.get("/projects/{slug}/story/sequences/{seq_id}/shard")
 async def get_sequence_shard(slug: str, seq_id: str) -> dict[str, Any]:
     """Tek sekansin baglam paketi: sahneler, planlar, kimlikler, gecerli durumlar, onceki kapanis."""

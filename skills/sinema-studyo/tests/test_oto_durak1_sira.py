@@ -24,6 +24,8 @@ SENARYO_HATTI = [
     ("hikaye", "oneri-terfi", None),
     ("hikaye", "sureklilik", None),
     ("hikaye", "senaryo", "2"),
+    ("hikaye", "karakter-bagla", None),
+    ("hikaye", "sekans-oner", None),
     ("hikaye", "onayla", "senaryo"),
     ("hikaye", "baglanti", None),
     ("hikaye", "lining", None),
@@ -36,7 +38,7 @@ def _imza(komut, args):
         return (komut, alt, args[args.index("--gecis") + 1])
     if alt == "onayla":
         return (komut, alt, args[2]) if args[2] == "senaryo" else (komut, alt)
-    return (komut, alt, None) if alt in ("oneri-terfi", "sureklilik", "baglanti", "lining") else (komut, alt)
+    return (komut, alt, None) if alt in ("oneri-terfi", "sureklilik", "baglanti", "lining", "karakter-bagla", "sekans-oner") else (komut, alt)
 
 
 def test_durak1_adim_sirasi_senaryo_gecisleri_arasinda_sureklilik():
@@ -68,7 +70,9 @@ def test_durak1_gercek_kosu_komut_sirasi(tmp_path, tam_otomatik):
     rc, rapor = oto.baslat(film, durak=1, dry_run=False, calistir=run)
     assert rc == 0, rapor.get("son_hata")
     imzalar = [_imza(k, a) for k, a in calls if k == "hikaye"]
-    beklenen = [*ONCE_SENARYO_HATTI[:1], ("hikaye", "onayla"), ("hikaye", "sahneler"), *SENARYO_HATTI]
+    # ornek film 6 sahneden kisa: pilot sekans-oner'i atlar (PILOT_SEKANS_MIN_SAHNE), yerine uyari yazar
+    hat = [x for x in SENARYO_HATTI if x[1] != "sekans-oner"]
+    beklenen = [*ONCE_SENARYO_HATTI[:1], ("hikaye", "onayla"), ("hikaye", "sahneler"), *hat]
     assert imzalar[: len(beklenen)] == beklenen
     # sureklilik yalniz senaryo gecisleri arasinda bir kez (baglanti kayitsiz oge bulmadigi surece)
     assert sum(1 for i in imzalar if i[1] == "sureklilik") == 1

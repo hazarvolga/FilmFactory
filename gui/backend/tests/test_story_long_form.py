@@ -35,3 +35,21 @@ def test_long_form_routes_call_hikaye_json(capture, yol, komut):
 def test_shard_rejects_bad_sequence_id(capture):
     r = client.get(BASE + "/sequences/..%2Fx/shard")
     assert r.status_code in (400, 404) and capture == []
+
+
+def test_sequence_suggest_and_character_binding_routes_call_the_skill_as_director(monkeypatch):
+    """arka-sokak (05.12.2026): Hikaye ekrani sekans onerisini ve karakter baglamayi tek hattan (sinema.py hikaye) cagirir;
+    ekrandan gelen istek yonetmen kaynaklidir, onizleme varsayilandir."""
+    cagri = []
+
+    async def run_capture(komut, argv, **kw):
+        cagri.append((komut, argv))
+        return 0, '{"oneri": {}, "yazildi": false}', ""
+    monkeypatch.setattr(story.runner, "run_capture", run_capture)
+    slug = LEGACY_FILM
+    assert client.post(f"/api/projects/{slug}/story/sequences/suggest", json={}).status_code == 200
+    assert client.post(f"/api/projects/{slug}/story/bind-characters", json={"yaz": True}).status_code == 200
+    (k1, a1), (k2, a2) = cagri
+    assert k1 == k2 == "hikaye"
+    assert a1[0] == "sekans-oner" and "--yaz" not in a1 and a1[-2:] == ["--kaynak", "yonetmen"]
+    assert a2[0] == "karakter-bagla" and "--yaz" in a2 and a2[-2:] == ["--kaynak", "yonetmen"]

@@ -11,6 +11,7 @@ import urllib.error
 from pathlib import Path
 
 import _karakter
+import _kimlik_ad
 import _mlx_istemci
 import _muhendislik
 import _ortak
@@ -223,8 +224,9 @@ class OneriHatasi(Exception):
 
 
 def temiz_id(deger):
+    """Kimlik: ASCII, alt cizgili, en cok 40 karakter; uzun ad sozcuk sinirinda kesilir ve `_` ile bitmez."""
     s = re.sub(r"[^a-z0-9]+", "_", str(deger).translate(ID_TEMIZ).lower()).strip("_")
-    return s[:40]
+    return _kimlik_ad.kimlik_kes(s, 40)
 
 
 def _girdi(brief_md, shots, anlatim="", kayitli=""):
@@ -450,6 +452,9 @@ def temizle(ham, brief_md, plan_idleri, anlatim=""):
                 continue
             if placeholder_mi(oid, tarif):
                 uyarilar.append(f"{oid}: yer tutucu kayit, alinmadi")
+                continue
+            if _kimlik_ad.plan_kimligi_mi(oid) or oid in plan_idleri:
+                uyarilar.append(f"{oid}: plan/sahne kimligi, sureklilik kaydi olarak alinmadi")
                 continue
             if not _ingilizce_mi(tarif, adlar):
                 uyarilar.append(f"{oid}: tarif Ingilizce degil, alinmadi")
@@ -714,6 +719,37 @@ def _sablon_kilit_mi(deger):
     return any(isaret in s for isaret in _SABLON_KILIT_ISARETLERI)
 
 
+def _kayitli_es(grup_adi, grup, oid, tr_metin, tarif):
+    """Yeni kimligin kayitli esi: ad normallestirmesi (ek, saat dilimi) ya da TR-EN guclu kanit (`_kimlik.esles`)."""
+    import _kimlik
+    kayitlar = dict(grup)    # eski filmlerde kayit duz metin olabilir: ad eslemesi kimlige bakar
+    es = _kimlik_ad.kayitli_esini_bul(grup_adi, oid, kayitlar)
+    if not es and tr_metin and len(_kimlik_ad.ad_sozcukleri(tr_metin)) <= _kimlik_ad.KISA_AD_SOZCUK:
+        es = _kimlik_ad.kayitli_esini_bul(grup_adi, tr_metin, kayitlar)
+    return es or next((k for k, v in kayitlar.items()
+                       if isinstance(v, dict) and _kimlik.esles(k, v, oid, {"tr": tr_metin, "description": tarif})[0] == "kesin"), None)
+
+
+def kayitlilari_ayikla(oneri, cont):
+    """GUI taslagi icin: kayitli bir kimligin ayni varligi olan (farkli yazimli) oneri kimliklerini cikarir.
+    Birebir ayni kimlik kalir (on yuz var olani ezmez). Girdi degismez; (yeni_oneri, uyarilar) doner."""
+    yeni = dict(oneri)
+    uyarilar = []
+    tr_etiketler = oneri.get("tr_etiketler") if isinstance(oneri.get("tr_etiketler"), dict) else {}
+    for g in GRUPLAR:
+        grup = dict((cont or {}).get(g) or {}) if isinstance((cont or {}).get(g), dict) else {}
+        grup_tr = tr_etiketler.get(g) if isinstance(tr_etiketler.get(g), dict) else {}
+        kalan = {}
+        for oid, tarif in (oneri.get(g) or {}).items():
+            es = None if oid in grup else _kayitli_es(g, grup, oid, str(grup_tr.get(oid) or "").strip(), tarif)
+            if es:
+                uyarilar.append(f"{oid}: kayitli '{es}' ile ayni varlik, oneriden cikarildi")
+            else:
+                kalan[oid] = tarif
+        yeni[g] = kalan
+    return yeni, uyarilar
+
+
 def yaz(film, oneri, kaynak="otomatik"):
     """Oneriyi continuity.json'a ekler: var olan kimlik ve yonetmenin ozel kilidi ASLA ezilmez; dokunulmamis sablon kilitleri guncellenir.
     Kayitli bir kimlikle ayni varlik olan (guclu kanit, `_kimlik.esles`) yeni kimlik EKLENMEZ (F13)."""
@@ -734,11 +770,10 @@ def yaz_ayrintili(film, oneri, kaynak="otomatik"):
         grup = dict(cont.get(g) or {})
         grup_tr = tr_etiketler.get(g) if isinstance(tr_etiketler.get(g), dict) else {}
         for oid, tarif in (oneri.get(g) or {}).items():
-            if oid in grup:
+            if oid in grup or _kimlik_ad.plan_kimligi_mi(oid):
                 continue
             tr_metin = str(grup_tr.get(oid) or "").strip()
-            kayitli = next((k for k, v in grup.items() if isinstance(v, dict)
-                            and _kimlik.esles(k, v, oid, {"tr": tr_metin, "description": tarif})[0] == "kesin"), None)
+            kayitli = _kayitli_es(g, grup, oid, tr_metin, tarif)
             if kayitli:
                 es_sayilan.append((g, oid, kayitli))
                 if _kimlik._terse_mi(grup[kayitli], kayitli):
@@ -849,7 +884,7 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
         if not ad_str or ad_str == "_yok":
             return
         oid = temiz_id(ad_str)
-        if not oid or placeholder_mi(oid, ad_str):
+        if not oid or placeholder_mi(oid, ad_str) or _kimlik_ad.plan_kimligi_mi(oid):
             return
         if filtre is not None and oid not in filtre and ad_str.lower() not in filtre:
             return
@@ -896,6 +931,11 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
     for grup, oid, ham_ad, neden in adaylar:
         if oid in yeni[grup]:
             atlanan.append({"grup": grup, "id": oid, "ad": ham_ad, "neden": "zaten_kayitli"})
+            continue
+        kayitlar = {k: v for k, v in yeni[grup].items() if isinstance(v, dict)}
+        es = _kimlik_ad.kayitli_esini_bul(grup, ham_ad, kayitlar) or _kimlik_ad.kayitli_esini_bul(grup, oid, kayitlar)
+        if es:
+            atlanan.append({"grup": grup, "id": oid, "ad": ham_ad, "neden": "ayni_varlik", "kayitli": es})
             continue
         kayit = {"description": ham_ad, "tr": ham_ad, "kaynak": "senaryo_terfi"}
         if neden:

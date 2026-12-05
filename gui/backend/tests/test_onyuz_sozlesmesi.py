@@ -166,6 +166,12 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "GET /api/projects/{slug}/story/sequences": (
         "Uzun metraj sekans listesi (P4). Çağıranları MCP `hikaye_sekans_paketi` ve codex-gui-spa; eski gui/frontend'e "
         "bağlanmadı."),
+    "POST /api/projects/{slug}/story/sequences/suggest": (
+        "Sekans (perde) önerisi, kuralla (05.12.2026 arka-sokak). Çağıranı codex-gui-spa Hikâye > Sekanslar (bağlanacak); "
+        "pilot aynı komutu senaryo onayından önce yürütür. Eski gui/frontend'e bağlanmadı."),
+    "POST /api/projects/{slug}/story/bind-characters": (
+        "Metinde geçen kayıtlı karakterleri sahnelere bağlama (05.12.2026 arka-sokak). Çağıranı codex-gui-spa Hikâye "
+        "(bağlanacak); pilot onaydan önce yürütür. Eski gui/frontend'e bağlanmadı."),
     "GET /api/projects/{slug}/story/sequences/{seq_id}/shard": (
         "Sekans bağlam paketi (P4). Çağıranı MCP `hikaye_sekans_paketi`; ajanların uzun filmde tüm senaryo yerine "
         "okuduğu salt okunur uç."),

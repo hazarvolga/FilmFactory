@@ -23,6 +23,8 @@
   hikaye.py onayla <film> senaryo --not "..."                    senaryo onayi
   hikaye.py durum <film> [--json]                                halkalarin durumu: yok | taslak | onayli | bayat
   hikaye.py sekanslar <film> [--json]                            perdeden tureyen kalici sekanslar (SEQ-I, SEQ-IIA, ...)
+  hikaye.py sekans-oner <film> [--yaz] [--kaynak otomatik] [--json]   perdesiz senaryoya uc perde onerisi (kuralla; perde varsa dokunmaz)
+  hikaye.py karakter-bagla <film> [--yaz] [--kaynak otomatik] [--json]  metinde gecen kayitli karakterleri sahnelere baglar
   hikaye.py shard <film> <SEQ> [--json]                          tek sekansin baglam paketi: sahne, plan, kimlik, durum, onceki kapanis
   hikaye.py durumlar <film> [--json]                             uzak sureklilik: continuity.json 'durumlar' celiskileri
   hikaye.py tamam <film> [--json]                                film tamamlanma denetimi (secili take, tekrar, bosluk, hedef sure)
@@ -47,6 +49,7 @@ import _dramaturji_yuvasi  # noqa: E402
 import _girdi_turu  # noqa: E402
 import _ortak  # noqa: E402
 import _plan_ice  # noqa: E402
+import _sahne_bagla  # noqa: E402
 import _senaryo  # noqa: E402
 import _uzun_metraj  # noqa: E402
 import _yorumcu  # noqa: E402
@@ -379,7 +382,7 @@ def k_senaryo(a, gonder=None):
         if (s["no"] == a.sahne if a.sahne is not None
             else (a.yeniden or not s.get("detay") or (gecis == 2 and s.get("kimlik_kilitli") is False)))
     ]
-    ids, _ = _senaryo.kimlikler(film)
+    ids, cont = _senaryo.kimlikler(film)
     bilinen, anlatim = bilinenler(film), _oku(yollar(film)[0])
     model = ""
     if hedef and _senaryo.yol(film).exists():
@@ -392,7 +395,9 @@ def k_senaryo(a, gonder=None):
             sahne["ozet"] = f"{s.get('ozet', '')} (Yonetmen notu: {a.not_.strip()})"
         detay, model = _senaryo.sahne_detay_uret(sahne, sahneler, sin, anlatim, ids, bilinen, gonder, gecis=gecis)
         i = sahneler.index(s0)
-        sahneler[i] = {**_senaryo.birlestir(s, detay), "yeni_oneriler": detay["yeni_oneriler"]}
+        # kayitli varlik yeni oneri olarak kalmasin, metinde gecen kayitli karakter baglansin (model atlasa da)
+        sahneler[i] = _sahne_bagla.kimlikleri_coz({**_senaryo.birlestir(s, detay), "yeni_oneriler": detay["yeni_oneriler"]},
+                                                  cont, gecis=gecis)
         _senaryo_yaz(film, {**veri, "schema_version": _senaryo.SCHEMA_VERSION, "son_gecis": gecis, "sahneler": sahneler})
         _senaryo_durum_yaz(film, "taslak", model, ust=ust)
     if not hedef:
@@ -402,6 +407,56 @@ def k_senaryo(a, gonder=None):
     if gonder is None:
         _yorumcu.bosalt()
     _cikti(a, durum_hesapla(film), f"{len(hedef)} sahne yazildi (gecis {gecis})")
+
+
+def _senaryo_duzelt(a, oneri, uygula, ozet_satir, ek=None):
+    """Kuralla senaryo duzeltmesi: --yaz yoksa yalniz oneri. Pilot (--kaynak otomatik) onayli senaryoya yazmaz;
+    yonetmen yazarsa icerik degisir ve onay yeniden gerekir (ajan onay yazmaz)."""
+    film = _ortak.film_yolu(a.film)
+    veri = _senaryo.yukle(film)
+    ek = ek or {}
+    sonuc = {"oneri": oneri, **ek, "yazildi": False}
+    if a.yaz and (oneri or any(ek.values())):
+        durum = durum_hesapla(film)["senaryo"]["durum"]
+        if durum == "onayli" and getattr(a, "kaynak", "yonetmen") == "otomatik":
+            sonuc["neden"] = "senaryo onayli: pilot onayli senaryoya yazmaz; yonetmen uygulayip yeniden onaylar"
+        else:
+            _senaryo.yedekle_v1(_senaryo.yol(film))
+            _senaryo_yaz(film, {**veri, "sahneler": [uygula(s) for s in veri.get("sahneler") or []]})
+            sonuc["yazildi"] = True
+            if durum == "onayli":
+                sonuc["uyari"] = "senaryo degisti: onayi Hikaye ekranindan yeniden verin"
+    _cikti(a, sonuc, ozet_satir + (" (yazildi)" if sonuc["yazildi"] else f" ({sonuc.get('neden') or 'kaydetmek icin --yaz'})"))
+
+
+def k_karakter_bagla(a):
+    """Sahne metninde adi gecen kayitli karakterleri `karakterler`e ekler (var olanlar korunur)."""
+    film = _ortak.film_yolu(a.film)
+    _, cont = _senaryo.kimlikler(film)
+    sahneler = _senaryo.yukle(film).get("sahneler") or []
+    karakterler = cont.get("characters") if isinstance(cont.get("characters"), dict) else {}
+    oneri = _sahne_bagla.baglanmamis_karakterler(sahneler, cont)
+    cozulen = {s["id"]: c for s in sahneler if isinstance(s, dict) and s.get("id")
+               and (c := _sahne_bagla.cozulen_karakter_onerileri(s, karakterler, oneri.get(s["id"]) or []))}
+
+    def uygula(s):
+        # yalniz onizlemedeki karakterler eklenir ve onlara cozulen karakter onerileri dusulur; mekan/saat/nesne
+        # onerilerine dokunulmaz. Onizleme = yazilan. Gecis bayragi degismez (kimlik_kilitli senaryo hattinindir).
+        ek, dus = oneri.get(s.get("id")) or [], set(cozulen.get(s.get("id")) or [])
+        if not ek and not dus:
+            return s
+        kalan = [y for y in s.get("yeni_oneriler") or []
+                 if not (isinstance(y, dict) and y.get("tur") == "karakter" and y.get("ad") in dus)]
+        return {**s, "karakterler": [*(s.get("karakterler") or []), *ek], "yeni_oneriler": kalan}
+    _senaryo_duzelt(a, oneri, uygula, f"{len(oneri)} sahnede baglanmamis kayitli karakter", ek={"cozulen_oneri": cozulen})
+
+
+def k_sekans_oner(a):
+    """Hicbir sahnede perde yoksa uc perdeli sekans onerisi (kurulum, catisma, doruk); perde varsa dokunmaz."""
+    film = _ortak.film_yolu(a.film)
+    oneri = _sahne_bagla.perde_oner(_senaryo.yukle(film).get("sahneler") or [])
+    _senaryo_duzelt(a, oneri, lambda s: {**s, "perde": oneri[s["id"]]} if s.get("id") in oneri else s,
+                    f"{len(set(oneri.values()))} perdelik sekans onerisi" if oneri else "sekans zaten var ya da sahne yok")
 
 
 def k_baglanti(a):
@@ -835,6 +890,9 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p = alt.add_parser("durum"); p.add_argument("film"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("sekanslar"); p.add_argument("film"); p.add_argument("--json", action="store_true")
+    for ad in ("sekans-oner", "karakter-bagla"):
+        p = alt.add_parser(ad); p.add_argument("film"); p.add_argument("--yaz", action="store_true")
+        p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("shard"); p.add_argument("film"); p.add_argument("sekans"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("durumlar"); p.add_argument("film"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("tamam"); p.add_argument("film"); p.add_argument("--json", action="store_true")
@@ -843,7 +901,7 @@ def main(argv=None):
         return k_kaydet_senaryo(a)
     if a.komut == "onayla" and a.halka == "senaryo":
         return k_onayla_senaryo(a)
-    {"sekanslar": k_sekanslar, "shard": k_shard, "durumlar": k_durumlar, "tamam": k_tamam,
+    {"sekanslar": k_sekanslar, "sekans-oner": k_sekans_oner, "karakter-bagla": k_karakter_bagla, "shard": k_shard, "durumlar": k_durumlar, "tamam": k_tamam,
      "anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
      "oneri-terfi": k_oneri_terfi, "oneri-yoksay": k_oneri_yoksay, "lining": k_lining, "geri-al": k_geri_al,
      "baglanti": k_baglanti, "paketler": k_paketler, "denetle": k_denetle, "sureklilik": k_sureklilik, "kimlik-birlestir": k_kimlik_birlestir, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "anlatim-tur": k_anlatim_tur,
