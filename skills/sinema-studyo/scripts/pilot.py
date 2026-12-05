@@ -12,6 +12,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -285,20 +286,31 @@ def olay_isle(film, ad, veri=None, calistir=None):
         yeni["bekleme_nedeni"] = None
         yeni["yurutucu_pid"] = None
         yazilan = _pilot_kayit.yaz(film, yeni)   # once bosta: yurutucu sonraki adima gecmez
-        _yurutucuyu_durdur(kayit.get("yurutucu_pid"))
+        _yurutucuyu_durdur(kayit.get("yurutucu_pid"), film)
         return yazilan
     return _pilot_kayit.yaz(film, yeni)
 
 
-YURUTUCU_ISARETI = "pilot"
+_YURUTUCU_RE = re.compile(r"\bpilot(?:\.py)?\s+yurut\b")
 
 
-def _yurutucuyu_durdur(pid):
+def _yurutucu_eslesmesi(film):
+    """Komut satiri bu filmin `pilot yurut` sureci mi: hem `pilot yurut` hem film yolu gecmeli (eski PID baska
+    filmin yurutucusune ya da ilgisiz bir surece gecmis olabilir)."""
+    yollar = {str(Path(film)), str(Path(film).resolve())}
+
+    def eslesir(komut):
+        return bool(_YURUTUCU_RE.search(komut)) and any(y in komut for y in yollar)
+
+    return eslesir
+
+
+def _yurutucuyu_durdur(pid, film):
     """Faz 1.4: pilot yurutucusu ve alt surecleri (sinema.py cekim, sd-cli) SIGTERM, 10 sn sonra SIGKILL.
-    Kendi sureci (yurut icinden durdur) ve komut satiri pilot olmayan eski PID atlanir."""
+    Kendi sureci (yurut icinden durdur) ve komut satiri bu filmin `pilot yurut` sureci olmayan eski PID atlanir."""
     if not pid or pid == os.getpid():
         return None
-    return _surec_agaci.agaci_durdur(pid, isaret=YURUTUCU_ISARETI)
+    return _surec_agaci.agaci_durdur(pid, isaret=_yurutucu_eslesmesi(film))
 
 
 def _bekle_olayi(film, kayit, veri):

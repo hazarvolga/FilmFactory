@@ -10,6 +10,7 @@ import os
 import signal
 import subprocess
 import time
+from typing import Callable
 
 BEKLE_SN = 10.0
 YOKLAMA_SN = 0.1
@@ -91,8 +92,14 @@ def _grup_sinyali(pid: int, sig: int) -> None:
         pass
 
 
-def agaci_durdur(pid: int | None, isaret: str = "", bekle_sn: float | None = None) -> dict:
+def _isaret_uyar(isaret: str | Callable[[str], bool], komut: str) -> bool:
+    return bool(isaret(komut)) if callable(isaret) else isaret in komut
+
+
+def agaci_durdur(pid: int | None, isaret: str | Callable[[str], bool] = "", bekle_sn: float | None = None) -> dict:
     """pid ve torunlarini SIGTERM ile, bekle_sn sonra yasayanlari SIGKILL ile kapatir.
+
+    isaret: kok surecin komut satirinda gecmesi gereken metin ya da komut satirini dogrulayan islev.
 
     Donus: {'atlandi': neden ya da '', 'durduruldu': [pid], 'zorla': [SIGKILL alan pid]}."""
     bos = {"atlandi": "", "durduruldu": [], "zorla": []}
@@ -102,8 +109,8 @@ def agaci_durdur(pid: int | None, isaret: str = "", bekle_sn: float | None = Non
         return {**bos, "atlandi": "kendi sureci ya da atasi"}
     if not yasiyor_mu(pid):
         return {**bos, "atlandi": "surec yok"}
-    if isaret and isaret not in komut_satiri(pid):
-        return {**bos, "atlandi": f"komut satirinda '{isaret}' yok (PID baska surece ait)"}
+    if isaret and not _isaret_uyar(isaret, komut_satiri(pid)):
+        return {**bos, "atlandi": "komut satiri isaretle uyusmuyor (PID baska surece ait)"}
     korunan = _korunan()
     hedefler = [p for p in [pid, *soy(pid)] if p not in korunan]
     _grup_sinyali(pid, signal.SIGTERM)

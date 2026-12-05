@@ -34,12 +34,13 @@ time.sleep(120)
 '''
 
 
-def _baslat(tmp_path, yeni_oturum, inat=False):
+def _baslat(tmp_path, yeni_oturum, inat=False, film_yolu=None):
     betik = tmp_path / "sahte_yurutucu.py"
     betik.write_text(SAHTE, encoding="utf-8")
     kayit = tmp_path / "pidler.txt"
-    proc = subprocess.Popen([sys.executable, str(betik), str(kayit), "2", "1" if inat else "0", "pilot", "yurut"],
-                            start_new_session=yeni_oturum)
+    film_yolu = film_yolu if film_yolu is not None else tmp_path / "film"
+    proc = subprocess.Popen([sys.executable, str(betik), str(kayit), "2", "1" if inat else "0", "pilot", "yurut",
+                             str(film_yolu)], start_new_session=yeni_oturum)
     for _ in range(100):
         if kayit.exists() and len(kayit.read_text().split()) == 3:
             break
@@ -152,3 +153,25 @@ def test_sigterm_isleyicisi_durduruldu_istisnasi_firlatir():
 def test_pilot_kayit_varsayilani_yurutucu_alani_tasir():
     assert "yurutucu_pid" in _pilot_kayit.VARSAYILAN
     assert json.loads(json.dumps(_pilot_kayit.VARSAYILAN))["yurutucu_pid"] is None
+
+
+def test_baska_filmin_pilot_yurutucusu_oldurulmez(tmp_path, film):
+    """Inceleme minor: eski PID ayni anda baska filmin `pilot yurut` surecine gecmisse oldurulmez."""
+    proc, pidler = _baslat(tmp_path, True, film_yolu=tmp_path / "baska-film")
+    try:
+        _pilot_kayit.yaz(film, {**_pilot_kayit.VARSAYILAN, "durum": "calisiyor", "yurutucu_pid": proc.pid})
+        pilot.olay_isle(film, "durdur", {})
+        time.sleep(0.3)
+        assert proc.poll() is None and all(_surec_agaci.yasiyor_mu(p) for p in pidler)
+    finally:
+        _surec_agaci.agaci_durdur(proc.pid, bekle_sn=1)
+        proc.wait(timeout=15)
+
+
+def test_yurutucu_eslesmesi_pilot_yurut_ve_film_yolunu_ister(film):
+    eslesir = pilot._yurutucu_eslesmesi(film)
+    assert eslesir(f"/usr/bin/python3 sinema.py pilot yurut {film} --json")
+    assert eslesir(f"python pilot.py yurut {film.resolve()} --json")
+    assert not eslesir(f"python sinema.py pilot yurut {film.parent / 'baska'} --json")
+    assert not eslesir(f"python sinema.py pilot durum {film}")
+    assert not eslesir(f"python sinema.py cekim {film}")
