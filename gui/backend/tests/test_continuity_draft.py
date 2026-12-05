@@ -133,11 +133,15 @@ def test_route_passes_saved_ids_to_the_model(monkeypatch):
 
     def taslak(b, s, anlatim="", kayitli=""):
         yakala["kayitli"] = kayitli
-        return {"oneri": {}, "uyarilar": []}
+        return {"oneri": {"characters": {}, "locations": {}, "objects": {}, "time_of_day": {"evening": "lamp"}},
+                "uyarilar": []}
+    kayitli_cont = {"characters": {"husnu_usta": {"tr": "Hüsnü Usta"}}, "time_of_day": {"aksam": {"tr": "Akşam"}}}
     monkeypatch.setattr(projects, "draft_continuity", taslak)
+    monkeypatch.setattr(projects, "read_continuity", lambda slug: {"slug": slug, "continuity": kayitli_cont})
+    monkeypatch.setattr(projects, "enrich_draft", lambda film, sonuc: sonuc)
     monkeypatch.setattr(projects, "unload_model", lambda: None)
     monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
-    cont = client.get(f"/api/projects/{ORDER_FILM}/continuity").json()["continuity"]
-    assert client.post(f"/api/projects/{ORDER_FILM}/continuity/draft").status_code == 200
-    ilk = next((oid for g in ("characters", "locations", "objects", "time_of_day") for oid in (cont.get(g) or {})), None)
-    assert ilk is None or ilk in yakala["kayitli"]
+    r = client.post(f"/api/projects/{ORDER_FILM}/continuity/draft")
+    assert r.status_code == 200
+    assert "husnu_usta = Hüsnü Usta" in yakala["kayitli"] and "aksam = Akşam" in yakala["kayitli"]
+    assert r.json()["oneri"]["time_of_day"] == {}            # kayitli 'aksam' varken 'evening' onerilmez
