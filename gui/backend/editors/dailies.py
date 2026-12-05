@@ -15,6 +15,7 @@ from fastapi import HTTPException
 
 from ..guards import get_project_dir
 from ..readers import ASPECT_SPECS, _normalize_aspect
+from ..readers.production import _mix_surum
 from ._io import (
     _file_lock,
     _write_take_log_atomic,
@@ -245,7 +246,7 @@ def _find_best_project_audio(film_dir: Path) -> str | None:
     if (mix_dir / "mix_youtube_14lufs.wav").is_file():
         return "06_ses/mix/mix_youtube_14lufs.wav"
     if mix_dir.is_dir():
-        mixes = sorted(mix_dir.glob("mix-v*.wav"), reverse=True)
+        mixes = sorted(mix_dir.glob("mix-v*.wav"), key=_mix_surum, reverse=True)
         if mixes:
             return f"06_ses/mix/{mixes[0].name}"
     for rel in ("06_ses/muzik/MX_tam.wav", "06_ses/muzik/MX_tam_sculpted.wav"):

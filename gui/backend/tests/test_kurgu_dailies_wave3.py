@@ -529,3 +529,29 @@ def test_d05_save_edit_ve_sync_selected_edit_kilidi_altinda_calisir(
     ]
 
 
+# ---------------------------------------------------------------- E-03: _find_best_project_audio sayisal mix-v* sirasi
+
+
+def test_e03_find_best_project_audio_mix_surumu_sayisal_siralar(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    film = _make_project(tmp_path, monkeypatch)
+    mix_dir = film / "06_ses" / "mix"
+    mix_dir.mkdir(parents=True)
+    for ad in ("mix-v1.wav", "mix-v2.wav", "mix-v9.wav", "mix-v10.wav"):
+        (mix_dir / ad).write_bytes(b"RIFF")
+
+    assert editors._find_best_project_audio(film) == "06_ses/mix/mix-v10.wav"
+
+    (mix_dir / "mix-vson.wav").write_bytes(b"RIFF")
+    assert editors._find_best_project_audio(film) == "06_ses/mix/mix-v10.wav"
+
+    # sync_edit_clips_from_selected de ayni sayisal en yeni miks surumunu secer
+    res = editors.sync_edit_clips_from_selected("kurgu-w3", force=True)
+    assert res["synced"] is True
+    ed = json.loads((film / "05_kurgu" / "edit.json").read_text(encoding="utf-8"))
+    assert ed["ses"][0]["dosya"] == "06_ses/mix/mix-v10.wav"
+
+
+
