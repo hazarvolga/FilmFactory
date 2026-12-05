@@ -19,6 +19,8 @@ def _hatalar(ozne):
     "The keeper stands still for a beat, then looks toward the sea.",
     "An old man watches the frozen harbour.",
     "She sits on the frozen steps and waits.",
+    "the lake is frozen",                                  # yeniden inceleme: ortam betimi
+    "The harbor is frozen; he waits, breath fogging",
 ])
 def test_canli_ozne_sert_hata_almaz(ozne):
     assert "hareketsiz_ozne" not in _hatalar(ozne)
@@ -30,6 +32,8 @@ def test_canli_ozne_sert_hata_almaz(ozne):
     "The fisherman remains frozen at the rail.",
     "A woman sits frozen by the window.",
     "The keeper is motionless.",
+    "he stands frozen",
+    "frozen in place",
 ])
 def test_donmus_ozne_sert_hata_alir(ozne):
     assert "hareketsiz_ozne" in _hatalar(ozne)
@@ -39,7 +43,13 @@ def test_donmus_ozne_sert_hata_alir(ozne):
     ("the frozen pier", False),
     ("stands frozen", True),
     ("frozen in place", True),
-    ("is frozen", True),
+    ("is frozen", False),
+    ("the lake is frozen", False),
+    ("The harbour freezes over.", False),
+    ("he is frozen", True),
+    ("the old keeper remains frozen", True),
+    ("he stands frozen", True),
+    ("She freezes.", True),
 ])
 def test_frozen_yalniz_ozneye_bagliysa(metin, beklenen):
     assert pd.hareketsiz_mi(metin) is beklenen

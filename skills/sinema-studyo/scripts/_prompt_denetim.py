@@ -43,8 +43,13 @@ AVOID_EN_AZ_OZEL = 2
 # Yumusak kurallar: metin yine guvenli ve tek eylemli; yalniz ayrinti/ozgulluk az. Ikinci turdan sonra kayit uyariyla yazilir.
 YUMUSAK_KURALLAR = frozenset({"ayrinti", "avoid_ozel", "ortam_hareketi"})
 # Faz 1.1 (Gece Limani): duragan plan kamera sabit demektir; ozne donarsa H3 slayt gibi tek kare uretir.
+# "frozen" yalniz kisiye bagliysa hareketsizliktir: "the lake is frozen" ortam betimidir (yeniden inceleme).
+_KISI = (r"(?:he|she|they|(?:\w+\s+)?(?:man|men|woman|women|keeper|fisherman|fishermen|sailor|sailors|figure|person"
+         r"|people|boy|girl|child|children|soldier|watcher|guard|captain|subject|character))")
 _HAREKETSIZ_RE = re.compile(
-    r"\b(?:motionless|unmoving|immobile|freezes|frozen in place|(?:stands?|standing|is|are|remains?|remaining|stays?|staying|sits?|sitting) frozen|(?:perfectly|completely|totally|absolutely|utterly) still"
+    r"\b(?:motionless|unmoving|immobile|frozen in place|(?:stands?|standing|sits?|sitting) frozen"
+    rf"|{_KISI}\s+(?:(?:is|are|was|were|remains?|stays?|seems?)\s+frozen|freezes|froze)"
+    r"|(?:perfectly|completely|totally|absolutely|utterly) still"
     r"|(?:stands?|standing|stays?|staying|remains?|remaining|sits?|sitting|holds?) (?:perfectly |completely )?still"
     r"|does not move|doesn't move|do not move|not moving|never moves?|without (?:any )?mov\w*|no movement)\b",
     re.IGNORECASE)
