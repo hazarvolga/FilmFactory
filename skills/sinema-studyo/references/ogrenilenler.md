@@ -463,3 +463,6 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Kayıt `prompt_zengin` alanındadır (girdi imzası sha256); `prompt_override`'a hiç yazılmaz. Girdi değişince kayıt bayat olur ve kullanılmaz (`durum`/`doctor` uyarır). Elle kayıt (`kaynak: elle`) pilot tarafından ezilmez.
   - Pilot keyframe ve H3 öncesinde yalnız bayat/eksik planları tazeler; bu bir onay değildir, hata pilotu durdurmaz.
 - **Açık:** pilotun `gorsel kare` keyframe istemi henüz zengin metni kullanmıyor (yalnız `mlx_medya.still_prompt` kullanıyor). Gerçek modelle kalite ve süre (plan başına ~1 dk tahmini) ölçülmedi.
+
+### 54. Pilot Karakter Referansı Artık 10 Panelli Sayfa (05.12.2026) [denenmedi: gerçek FLUX/MLX]
+- Pilot karakter kimlikleri için `gorsel karakter --aday 1` yerine `gorsel sayfa --ad X` kullanır (`config.json -> karakter_sayfasi_pilot`, varsayılan `true`; `false` eski yol). Tür kapısı sayfanın önden panelinde çalışır, tutmazsa `--seed` verilmeden bir kez yenilenir (`gorsel sayfa` kullanılmamış tohumu kendisi seçer; tek görüntülü yolda +17 tohum sürer), birleşik sayfa `--kaynak otomatik` ile ön-kilitlenir. Sayfa üretilemezse uyarı yazılır ve tek görüntülü yola düşülür. Keyframe tarafı `tek_gorunum`/`yuz_kirp` ile sayfadan önden paneli ve yüzü zaten alır. Mekan, nesne, ışık ve saat yolu değişmedi.
