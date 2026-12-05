@@ -70,3 +70,9 @@ def test_acik_sablon_onceligi_korunur(tmp_path, monkeypatch, three_var):
     assert _kod_render_needs_gpu("demo", KodRenderRequest(plan="sh01", sablon="pafta")) is False
     assert _kod_render_needs_gpu("demo", KodRenderRequest(plan="sh02")) is False
     assert _kod_render_needs_gpu("demo", KodRenderRequest(sablon="mimari")) is True
+
+
+def test_gpu_sablon_kumesi_kod_py_ile_ayni_nesne():
+    import kod
+
+    assert shoot.KOD_GPU_SABLONLAR is kod._GPU_SABLONLAR

@@ -77,7 +77,7 @@ class VoteRequest(BaseModel):
 
 
 KOD_SABLONLAR = ("pafta", "baslik", "veri", "jenerik", "mimari", "sahne3d")
-KOD_GPU_SABLONLAR = frozenset({"sahne3d", "mimari", "tarif"})
+KOD_GPU_SABLONLAR = kod_sablon._kod._GPU_SABLONLAR  # tek kaynak: kod.py (sahne3d, mimari, tarif)
 # kod render kalite seviyesi -> oran bazli piksel boyutlari (21:9/2.39:1 dahil, LOOK=0 master uyumlu)
 KOD_SEVIYE = {"1080p": ("1920x1080", "1080x1920"), "1440p": ("2560x1440", "1440x2560"), "4k": ("3840x2160", "2160x3840")}
 KOD_SEVIYE_ORAN = {
