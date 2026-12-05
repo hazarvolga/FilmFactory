@@ -15,6 +15,8 @@ from pathlib import Path
 import _brief_temel
 import _dramaturji_yuvasi
 import _gramer
+import _kimlik_ad
+import _sahne_bagla
 import _ortak
 import _tarif
 import _yorumcu
@@ -550,6 +552,8 @@ def _kayitli_mi(oneri, cont):
             ayni_kimlik = _ortak.ayni_varlik(ad, kid) if turlu else belirtec == _ortak.kimlik_belirtecleri(kid)
             if ayni_kimlik or (tr and belirtec == _ortak.kimlik_belirtecleri(tr)):
                 return True
+        if turlu and _kimlik_ad.kayitli_esini_bul(g, ad, cont.get(g) if isinstance(cont.get(g), dict) else {}):
+            return True     # ek farki (saat/saati), Turkce harf (Hüsnü/husnu), saat dilimi (aksam/evening)
     return False
 
 
@@ -597,6 +601,10 @@ def baglanti(film):
         **({"dramaturji_uyarilari": ek} if (ek := _gramer.ek_dramaturji_uyarilari(_brief_temel.etkin_veri(film, veri))) else {}),
         "olcek": olcek,
         **({"olcek_uyarilari": [olcek["uyari"]]} if olcek["uyari"] else {}),
+        # yalniz uyari (pilotu durdurmaz, kayitlari birlestirmez): yonetmen Sureklilik/Hikaye ekranindan karar verir
+        "olasi_kopyalar": _kimlik_ad.olasi_kopyalar(cont),
+        "baglanmamis_karakter": _sahne_bagla.baglanmamis_karakterler(sahneler, cont),
+        "sekans_yok": bool(_sahne_bagla.perde_oner(sahneler)),
     }
 
 

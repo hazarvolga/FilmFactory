@@ -1,0 +1,93 @@
+"""Senaryo sahnelerini kayitli kimliklere kuralla (modelsiz) baglar ve sekans (perde) onerir (arka-sokak, 05.12.2026).
+
+Kucuk yerel model gecis 2'de `karakterler: []` dondurebiliyor ve kayitli varligi yeni oneri diye yaziyordu. Burada:
+  - `kimlikleri_coz`: kayitli bir kimligin ayni varligi olan yeni oneri o kimlige baglanir; sahne metninde (baslik, ozet,
+    olay, replik sahibi) adi gecen kayitli karakter `karakterler`e eklenir. Yonetmenin dolu alani ezilmez.
+  - `baglanmamis_karakterler`: mevcut senaryo icin rapor (baglanti denetimi uyarisi).
+  - `perde_oner`: hicbir sahnede perde yoksa uc perde (ilk ceyrek kurulum, son ceyrek doruk); varsa bos doner.
+Saf fonksiyonlar; girdi degismez."""
+import _kimlik_ad
+
+GRUP = {"karakter": "characters", "mekan": "locations", "saat": "time_of_day", "nesne": "objects"}
+SAHNE_ALANI = {"characters": ("karakterler", True), "locations": ("mekan", False),
+               "objects": ("nesneler", True), "time_of_day": ("saat", False)}
+PERDE_KURULUM, PERDE_CATISMA, PERDE_DORUK = 1, 2, 3
+MIN_UC_PERDE_SAHNE = 3
+
+
+def _metin(sahne):
+    parcalar = [sahne.get("baslik"), sahne.get("ozet"), sahne.get("olay")]
+    parcalar += [r.get("kim") for r in sahne.get("replik") or [] if isinstance(r, dict)]
+    sb = sahne.get("serbest_beyan") if isinstance(sahne.get("serbest_beyan"), dict) else {}
+    parcalar += [x for x in sb.get("karakterler") or [] if isinstance(x, str)]
+    return " ".join(str(p) for p in parcalar if p)
+
+
+def _adi_geciyor(metin_sozcukleri, ad):
+    ad_s = _kimlik_ad.ad_sozcukleri(ad)
+    if not ad_s or sum(len(s) for s in ad_s) < 3:
+        return False
+    n = len(ad_s)
+    return any(all(_kimlik_ad.sozcuk_es(a, m) for a, m in zip(ad_s, metin_sozcukleri[i:i + n]))
+               for i in range(len(metin_sozcukleri) - n + 1))
+
+
+def metinde_gecen_karakterler(sahne, karakterler):
+    """Sahne metninde adi (kimlik ya da kisa TR adi) gecen kayitli karakter kimlikleri, kayit sirasiyla."""
+    sozcukler = _kimlik_ad.ad_sozcukleri(_metin(sahne))
+    return [kid for kid, kayit in (karakterler or {}).items()
+            if any(_adi_geciyor(sozcukler, ad) for ad in _kimlik_ad.kayit_adlari(kid, kayit))]
+
+
+def _ekle(sahne, grup, kid):
+    alan, liste = SAHNE_ALANI[grup]
+    if liste:
+        mevcut = list(sahne.get(alan) or [])
+        return {**sahne, alan: mevcut if kid in mevcut else [*mevcut, kid]}
+    return sahne if sahne.get(alan) else {**sahne, alan: kid}
+
+
+def kimlikleri_coz(sahne, cont, gecis=2):
+    """Yeni sahne: kayitli esi olan oneriler baglanir, metinde gecen kayitli karakterler eklenir."""
+    yeni = dict(sahne)
+    kalan = []
+    for y in sahne.get("yeni_oneriler") or []:
+        grup = GRUP.get(str((y or {}).get("tur") or "")) if isinstance(y, dict) else None
+        kayitlar = (cont or {}).get(grup) if grup else None
+        es = _kimlik_ad.kayitli_esini_bul(grup, y.get("ad"), kayitlar) if isinstance(kayitlar, dict) else None
+        if es:
+            yeni = _ekle(yeni, grup, es)
+        else:
+            kalan.append(y)
+    for kid in metinde_gecen_karakterler(yeni, (cont or {}).get("characters")):
+        yeni = _ekle(yeni, "characters", kid)
+    yeni["yeni_oneriler"] = kalan
+    if gecis == 2:
+        yeni["kimlik_kilitli"] = not kalan
+    return yeni
+
+
+def baglanmamis_karakterler(sahneler, cont):
+    """{sahne_id: [kimlik]}: metinde gecen ama `karakterler`e baglanmamis kayitli karakterler."""
+    rapor = {}
+    for s in sahneler or []:
+        if not isinstance(s, dict) or not s.get("id"):
+            continue
+        bagli = set(s.get("karakterler") or [])
+        eksik = [k for k in metinde_gecen_karakterler(s, (cont or {}).get("characters")) if k not in bagli]
+        if eksik:
+            rapor[s["id"]] = eksik
+    return rapor
+
+
+def perde_oner(sahneler):
+    """{sahne_id: perde}; bir sahnede bile perde varsa (yonetmen ya da plan listesi) bos: var olana dokunulmaz."""
+    gecerli = [s for s in sahneler or [] if isinstance(s, dict) and s.get("id")]
+    if not gecerli or any(str(s.get("perde") or "").strip() for s in gecerli):
+        return {}
+    n = len(gecerli)
+    if n < MIN_UC_PERDE_SAHNE:
+        return {s["id"]: PERDE_KURULUM for s in gecerli}
+    ceyrek = max(1, int(n / 4 + 0.5))
+    return {s["id"]: PERDE_KURULUM if i < ceyrek else PERDE_DORUK if i >= n - ceyrek else PERDE_CATISMA
+            for i, s in enumerate(gecerli)}
