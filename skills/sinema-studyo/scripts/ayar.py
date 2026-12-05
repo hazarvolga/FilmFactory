@@ -4,7 +4,7 @@
   ayar.py modeller [--json]                                  roller, kurulu secenekler, mevcut secim, bos bellek
   ayar.py modeller --sec metin=<model-id> --sec gorsel=<id>   secimi config.json'a yazar (yedek: config.json.bak)
 
-Roller: metin, gorsel, duzenleme, video, muzik, sfx, konusma, transkripsiyon. Yalniz taranan kurulu secenekler yazilir.
+Roller: metin, hikaye, prompt, kod, gorsel, duzenleme, video, muzik, sfx, konusma, transkripsiyon. Yalniz taranan kurulu secenekler yazilir.
 Secim yapilmayan rolde ilk hazir model kullanilir (bugunku davranis).
 """
 import argparse

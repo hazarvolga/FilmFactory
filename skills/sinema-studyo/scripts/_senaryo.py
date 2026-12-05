@@ -18,6 +18,8 @@ import _gramer
 import _kimlik_ad
 import _sahne_bagla
 import _ortak
+import _prompt_saglayici
+import _senaryo_denetim
 import _tarif
 import _yorumcu
 
@@ -26,6 +28,9 @@ KIMLIK_GRUPLARI = {"karakterler": "characters", "mekan": "locations", "saat": "t
 TUR_ETIKET = {"karakterler": "karakter", "mekan": "mekan", "saat": "saat", "nesneler": "nesne"}
 MAX_SAHNE = 24
 MIN_SAHNE_SN = 2  # brief olcegi: bir sahne ortalama en az bu kadar surmeli
+H3_PLAN_MIN_SN = 1.0  # videoturko-h3 min 22 kare @ 24fps (0.5 sn izgarasi)
+H3_PLAN_MAX_SN = 8.0  # videoturko-h3 i2v tavan 192 kare @ 24fps
+SURE_ADIM_SN = 0.5
 PIK = re.compile(r"^\s*\d+\.\s*`?(sc\d+_sh\w+?)`?\s*(?:\([^)]*\))?\s*[·\-]\s*([^:]+?)\s*:\s*(.+)$")
 
 SISTEM_LISTE = """Sen bir film yapimcisinin yazi asistanisin. Onayli sinopsisten SAHNE LISTESI cikar.
@@ -238,11 +243,13 @@ def _sema_sahne(ids):
 
 
 def _model(govde_mesajlar, sema, ad, gonder, max_tokens):
-    govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": max_tokens, "messages": govde_mesajlar,
+    govde = {"model": _yorumcu.hikaye_modeli(), "temperature": 0, "max_tokens": max_tokens, "messages": govde_mesajlar,
              "response_format": {"type": "json_schema", "json_schema": {"name": ad, "strict": True, "schema": sema}}}
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g, timeout=_yorumcu.ZAMAN_ASIMI_SN))
+    gonder = gonder or (lambda g: _yorumcu.hikaye_sohbet(g, timeout=_yorumcu.ZAMAN_ASIMI_SN))
     try:
         return json.loads(gonder(govde)["choices"][0]["message"]["content"]), govde["model"]
+    except _prompt_saglayici.SaglayiciHatasi as e:
+        _ortak.hata(e.mesaj, 3 if e.kod == 503 else (2 if e.kod == 2 else 4))
     except _yorumcu._mlx_istemci.MlxHatasi as e:
         _ortak.hata(e.mesaj, 3)
     except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError) as e:
@@ -564,6 +571,12 @@ def kayitsiz_oneriler(oneriler, cont, yok_sayilan):
             if not _kayitli_mi(o, cont) and not any(_oneri_eslesir(y, o) for y in yok_sayilan or [])]
 
 
+def senaryo_uyarilari(film, sahneler=None):
+    """H3 senaryo denetimleri (yalniz uyari): sure sapmasi (>%25), kopya sahne (>=%90), bos sure/mekan."""
+    liste = sahneler if sahneler is not None else (yukle(film).get("sahneler") or [])
+    return _senaryo_denetim.senaryo_uyarilari(liste, brief_hedef_sure(film))
+
+
 def baglanti(film):
     """Kuralla (modelsiz) baglanti denetimi: sahne <-> kayit <-> plan <-> ses."""
     ids, cont = kimlikler(film)
@@ -605,6 +618,7 @@ def baglanti(film):
         "olasi_kopyalar": _kimlik_ad.olasi_kopyalar(cont),
         "baglanmamis_karakter": _sahne_bagla.baglanmamis_karakterler(sahneler, cont),
         "sekans_yok": bool(_sahne_bagla.perde_oner(sahneler)),
+        "senaryo_uyarilari": senaryo_uyarilari(film, sahneler),
     }
 
 
@@ -678,24 +692,94 @@ def brief_hedef_sure(film):
     return None
 
 
+def _yarim_yuvarla(v):
+    """Sureyi en yakin 0.5 saniye katina yuvarlar."""
+    return round(float(v) * 2.0) / 2.0
+
+
 def _sure(s):
     try:
         v = float(s.get("sure_sn") or 0)
     except (TypeError, ValueError):
         v = 0.0
-    return v if v > 0 else 2.33
+    return v if v > 0 else 2.5
 
 
-def _sahne_sureleri(film, sahneler, hedef_sahneler=None, mevcut_sure=0.0):
-    """Sahne surelerini {sahne_id: sn} olarak hesaplar. Brief'te sure hedefi varsa sismeyi (ornegin tek sahneye
-    tum filmin suresinin yazilmasi) duzeltir ve hedef butceye orantili dagitir."""
+def _sinirli_dagit(agirliklar, butce, min_sn, max_sn):
+    """Agirliklara gore butceyi [min_sn, max_sn] sinirlarinda 0.5 sn izgarasina dagitir, toplam hedefi korur."""
+    k = len(agirliklar)
+    if k == 0:
+        return []
+    hedef_butce = _yarim_yuvarla(butce)
+    hedef_butce = max(k * min_sn, hedef_butce)
+    if max_sn is not None:
+        hedef_butce = min(k * max_sn, hedef_butce)
+
+    sabit = {}
+    serbest = set(range(k))
+    for _ in range(k + 2):
+        if not serbest:
+            break
+        kalan = hedef_butce - sum(sabit.values())
+        top_w = sum(agirliklar[i] for i in serbest) or len(serbest)
+        degisti = False
+        for i in list(serbest):
+            aday = kalan * (agirliklar[i] / top_w)
+            if aday < min_sn:
+                sabit[i] = min_sn
+                serbest.remove(i)
+                degisti = True
+            elif max_sn is not None and aday > max_sn:
+                sabit[i] = max_sn
+                serbest.remove(i)
+                degisti = True
+        if not degisti:
+            for i in serbest:
+                sabit[i] = kalan * (agirliklar[i] / top_w)
+            break
+
+    ham_dagitim = [sabit[i] for i in range(k)]
+    yuvarlak = [
+        min(max_sn, max(min_sn, _yarim_yuvarla(v))) if max_sn is not None else max(min_sn, _yarim_yuvarla(v))
+        for v in ham_dagitim
+    ]
+    adim_fark = round((hedef_butce - sum(yuvarlak)) * 2)
+    while adim_fark != 0:
+        yon = SURE_ADIM_SN if adim_fark > 0 else -SURE_ADIM_SN
+        adaylar = [
+            i for i in range(k)
+            if yuvarlak[i] + yon >= min_sn - 1e-9 and (max_sn is None or yuvarlak[i] + yon <= max_sn + 1e-9)
+        ]
+        if not adaylar:
+            break
+        if yon > 0:
+            sec = max(adaylar, key=lambda i: (ham_dagitim[i] - yuvarlak[i], agirliklar[i]))
+        else:
+            sec = min(adaylar, key=lambda i: (ham_dagitim[i] - yuvarlak[i], -agirliklar[i]))
+        yuvarlak[sec] = round(yuvarlak[sec] + yon, 2)
+        adim_fark += -1 if yon > 0 else 1
+    return yuvarlak
+
+
+def _sahne_sureleri(film, sahneler, hedef_sahneler=None, mevcut_sure=0.0, h3_sinir=False):
+    """Sahne surelerini {sahne_id: sn} olarak hesaplar (0.5 sn izgarasi; h3_sinir=True iken [1.0, 8.0] sn).
+    Brief'te sure hedefi varsa sismeyi duzeltir ve hedef butceyi korur."""
     hedef_liste = list(sahneler if hedef_sahneler is None else hedef_sahneler)
     if not hedef_liste:
         return {}
+    min_sn = H3_PLAN_MIN_SN if h3_sinir else 0.5
+    max_sn = H3_PLAN_MAX_SN if h3_sinir else None
     toplam_sahne = len(sahneler)
     hedef = brief_hedef_sure(film)
     if not hedef or hedef <= 0:
-        return {s["id"]: round(_sure(s), 2) for s in hedef_liste}
+        out = {}
+        for s in hedef_liste:
+            v = _yarim_yuvarla(_sure(s))
+            v = max(min_sn, v)
+            if max_sn is not None:
+                v = min(max_sn, v)
+            out[s["id"]] = v
+        return out
 
     ham = []
     for s in hedef_liste:
@@ -708,27 +792,21 @@ def _sahne_sureleri(film, sahneler, hedef_sahneler=None, mevcut_sure=0.0):
             v = 0.0
         ham.append(v if v > 0 else 0.0)
 
-    esit = max(1.0, hedef / max(toplam_sahne, 1))
+    esit = max(min_sn, hedef / max(toplam_sahne, 1))
     kalan = hedef - max(0.0, float(mevcut_sure or 0.0))
-    # Eksik (0) sahneleri sabit 2.33 yerine hedefe uygun bir tabanla doldur.
     agirlik = [v if v > 0 else round(esit, 2) for v in ham]
     toplam_agirlik = sum(agirlik)
-    # Mevcut + yeni toplam Brief hedefini %15'ten fazla asmiyorsa ve hic eksik/sisme duzeltmesi gerekmiyorsa koru.
-    if all(v > 0 for v in ham) and (mevcut_sure + toplam_agirlik) <= hedef * 1.15:
-        return {s["id"]: round(v, 2) for s, v in zip(hedef_liste, agirlik)}
+    sinir_icinde = all(v >= min_sn and (max_sn is None or v <= max_sn) for v in agirlik)
+    # Mevcut + yeni toplam Brief hedefini %15'ten fazla asmiyorsa, eksik/sisme yoksa ve sinir icindeyse 0.5'e yuvarla.
+    if all(v > 0 for v in ham) and sinir_icinde and (mevcut_sure + toplam_agirlik) <= hedef * 1.15:
+        return {s["id"]: _yarim_yuvarla(v) for s, v in zip(hedef_liste, agirlik)}
 
-    # Kalan butceyi agirliklara gore dagit; mevcut cekimler butceyi zaten doldurduysa makul bir alt sinir kullan.
-    taban_min = min(1.5, esit)
+    taban_min = min(1.5, esit) if not h3_sinir else min_sn
     butce = kalan if kalan >= len(hedef_liste) * taban_min else min(hedef, len(hedef_liste) * min(esit, 4.0))
-    olcek = butce / toplam_agirlik if toplam_agirlik > 0 else 1.0
-    if mevcut_sure + toplam_agirlik <= hedef * 1.15 and olcek >= 1.0:
-        sonuc = [round(v, 2) for v in agirlik]
+    if mevcut_sure + toplam_agirlik <= hedef * 1.15 and butce >= toplam_agirlik and sinir_icinde:
+        sonuc = [_yarim_yuvarla(v) for v in agirlik]
     else:
-        sonuc = [round(max(taban_min, v * olcek), 2) for v in agirlik]
-        # Yuvarlama farkini son sahnede hedef butceye yaklastir (alt siniri bozmadan).
-        fark = round(butce - sum(sonuc), 2)
-        if sonuc and sonuc[-1] + fark >= taban_min:
-            sonuc[-1] = round(sonuc[-1] + fark, 2)
+        sonuc = _sinirli_dagit(agirlik, butce, min_sn, max_sn)
     return {s["id"]: d for s, d in zip(hedef_liste, sonuc)}
 
 
@@ -862,18 +940,19 @@ def plan_taslagi(film):
             mevcut_sure += max(0.0, float(p.get("duration_s") or 0))
         except (TypeError, ValueError):
             pass
-    sureler = _sahne_sureleri(film, sahneler, hedef_sahneler=plansiz, mevcut_sure=mevcut_sure)
+    motor = _ortak.varsayilan_motor()
+    sureler = _sahne_sureleri(film, sahneler, hedef_sahneler=plansiz, mevcut_sure=mevcut_sure, h3_sinir=(motor == "h3"))
     out = []
     onceki_size = str(mevcut_shots[-1].get("size") or "") if mevcut_shots else ""
     toplam_plan = len(mevcut_shots) + len(plansiz)
     coklu_olcek = 0  # 'once genis, ardindan yakin' gibi sirali olcek tasiyan kacinci sahne
     for s in plansiz:
         try:
-            perde = int(s.get("perde") or 1)
+            sahne_no = int(s.get("no") or 1)
         except (TypeError, ValueError):
-            perde = 1
+            sahne_no = 1
         n = 1
-        while f"sc{perde:02d}_sh{n:02d}" in var | {o["id"] for o in out}:
+        while f"sc{sahne_no:02d}_sh{n:02d}" in var | {o["id"] for o in out}:
             n += 1
         ses = s.get("ses") or {}
         kamera = sahne_kapsama(s, len(mevcut_shots) + len(out), toplam_plan, onceki_size=onceki_size,
@@ -883,7 +962,7 @@ def plan_taslagi(film):
         gecisler, bas_kar, bit_kar = _donusum_ayir(s, cont)
         plan = {
             **kamera, "kamera_kaynak": "taslak",
-            "id": f"sc{perde:02d}_sh{n:02d}", "scene": s["no"], "priority": "ESSENTIAL", "engine": _ortak.varsayilan_motor(),
+            "id": f"sc{sahne_no:02d}_sh{n:02d}", "scene": s["no"], "priority": "ESSENTIAL", "engine": motor,
             "purpose": f"{int(s['no']):02d}. {s.get('baslik', '')}", "characters": bas_kar,
             "location": s.get("mekan") or "", "time": s.get("saat") or "", "props": list(s.get("nesneler") or []),
             "duration_s": sureler[s["id"]], "audio": "",
@@ -901,14 +980,15 @@ def plan_taslagi(film):
             plan["form_transition"] = gecisler
             plan["start_characters"] = bas_kar
             plan["end_characters"] = bit_kar
-        kart = _tarif.varsayilan_niyet_karti(plan, sahne=s, cont=cont)
+        kart = _tarif.niyet_tekrar_temizle(_tarif.varsayilan_niyet_karti(plan, sahne=s, cont=cont))
         plan = {**_tarif.plana_uygula(plan, kart), "niyet": kart}
         out.append(plan)
     return out
 
 
-def plan_taslagi_yaz(film, planlar):
-    """Plan iskeletlerini shotlist'e ekler (dokunulmamis sablon plani temizler, shotlist.json.bak alir) ve sahnelerin 'planlar' alanini gunceller."""
+def plan_taslagi_yaz(film, planlar, state_guncelle=True):
+    """Plan iskeletlerini shotlist'e ekler (dokunulmamis sablon plani temizler, shotlist.json.bak alir), sahnelerin
+    'planlar' alanini gunceller ve STATE.md'yi mevcut durum yazicisiyla yeniler."""
     yol_sl = film / "03_previz" / "shotlist.json"
     sl = _ortak.json_oku(yol_sl, {"shots": []}) or {"shots": []}
     import shutil
@@ -921,6 +1001,9 @@ def plan_taslagi_yaz(film, planlar):
     by = {p["sahne_id"]: p["id"] for p in planlar}
     veri["sahneler"] = [{**s, "planlar": list(s.get("planlar") or []) + [by[s["id"]]]} if s["id"] in by else s for s in veri.get("sahneler") or []]
     kaydet(film, veri)
+    if state_guncelle:
+        import durum
+        durum.guncelle(film)
 
 
 def ses_taslagi(film):

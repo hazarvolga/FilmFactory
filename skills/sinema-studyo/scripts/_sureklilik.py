@@ -15,6 +15,8 @@ import _kimlik_ad
 import _mlx_istemci
 import _muhendislik
 import _ortak
+import _prompt_saglayici
+import _sureklilik_kalite
 import _yorumcu
 
 GRUPLAR = ("characters", "locations", "objects", "time_of_day")
@@ -57,13 +59,13 @@ _PLAN_BAGLARI_BASLANGICI = re.compile(r',\s*"plan_baglari"\s*:')
 SISTEM = """You are a film continuity supervisor. From the brief (Turkish), the director's story and the shot list,
 propose what must stay the same in every shot. Write every description in ENGLISH, short (one noun phrase, max 25 words),
 concrete and visual.
-- characters: every person, animal or creature that appears on screen (named or described in the story); none if the brief forbids people.
-  EXCEPTION to the short-description rule: for a person write 25 to 45 words: age and build, face and hair, and the clothing
+- characters: every person, human group (such as a couple, family, owner or crew), animal or creature that appears on screen (named or described in the story); none if the brief forbids people.
+  EXCEPTION to the short-description rule: for a person or human group write 25 to 45 words: age and build, face and hair, and the clothing
   piece by piece with its material and colour, exactly as the era and place of the story require (a 17th-century Ottoman sea
   captain wears a long kaftan, sash and turban, never modern clothes). Two different named people must differ visibly
   (rank, age, clothing); never describe two characters with the same words.
   A ghost ship, phantom ship, ghost town or haunted house is a vehicle, place or object, never a character.
-  For every character also pick tur: insan (a human person), hayvan (an ordinary animal such as a cat, mouse or horse), yaratik
+  For every character also pick tur: insan (a human person or human group), hayvan (an ordinary animal such as a cat, dog, mouse or horse), yaratik
   (a monster, hybrid or transformed form such as a werewolf). When the story transforms a character (a cat becomes a werewolf), add
   one separate character entry for EACH distinct form. Never write a placeholder entry (none, unknown, n/a).
 - locations: each distinct place, including its built parts (columns, walls, floors, beams, scaffolding, landscape):
@@ -89,7 +91,7 @@ concrete and visual.
   wooden masts, billowed dark reefed sails, a high carved stern castle with warm glowing lanterns and a long bowsprit".
   Always say whether the place is open-air or enclosed and name its defining built parts (masts, rigging and open deck for a
   ship deck; stone walls for a tower); never describe a ship deck as a corridor or an enclosed hall.
-- time_of_day: each distinct time and weather.
+- time_of_day: each distinct time and weather matching the story's mood (light, sky, air ONLY; never write camera angles like "high angle" or dark/harsh stock phrases for a bright/warm daytime story).
 - REUSE: when the input has a REGISTERED block, every thing listed there is already in the film under that exact id (id = Turkish name).
   If a character, place, object or time is the same thing as a registered one, use THAT id (never invent a second id for it, never
   translate the id) and give it a full English description. Add a new id only for something that is not registered.
@@ -98,7 +100,7 @@ concrete and visual.
   costumes, architecture and objects, no modern elements"), or "" when the story is contemporary or the era is not stated.
 - capture_lock: film-specific camera and lens language for every frame (from brief/story, e.g. sea-level handheld swell, no whip pan).
 - grade_lock: film-specific neutral colour and contrast (no stylized look).
-- gorsel_kurallar: object with ENGLISH film-specific rules: bakis_yonu (subject framing/gaze direction), anatomi (only for characters/creatures present; "" if no people/creatures), fizik (physical grounding for ships/vehicles/props).
+- gorsel_kurallar: object with ENGLISH film-specific rules: bakis_yonu (subject framing/gaze direction), anatomi (for humans: natural human posture; if ONLY animals appear, natural animal posture on four legs, never bipedal/humanoid or clothes; "" if no characters), fizik (physical grounding for ships/vehicles/props).
 - kurallar_tr: concise TURKISH equivalents for the 6 rule cards: capture_lock, grade_lock, audio_default, bakis_yonu, anatomi, fizik.
 - kacinilacaklar: concise Turkish list of what MUST NOT appear (e.g. "insan, hizli cevirme, muzik"), or "".
 - kacinilacaklar_en: concise ENGLISH negative-prompt avoidance list matching brief/story bans (e.g. "no people, no humans, no crew, no whip pan"), or "".
@@ -231,7 +233,7 @@ def temiz_id(deger):
 
 def _girdi(brief_md, shots, anlatim="", kayitli=""):
     planlar = [{k: s.get(k, "") for k in ("id", "purpose", "size", "location", "time", "characters", "lighting", "mood")}
-               for s in shots]
+               for s in shots if not _sureklilik_kalite.sablon_plan_mi(s)]
     hikaye = f"STORY (director's own words):\n{anlatim.strip()[:MAX_ANLATIM]}\n\n" if anlatim.strip() else ""
     kayit = f"REGISTERED (reuse these exact ids):\n{kayitli.strip()}\n\n" if kayitli.strip() else ""
     metin = f"BRIEF:\n{brief_md.strip()}\n\n{kayit}{hikaye}SHOTS:\n{json.dumps(planlar, ensure_ascii=False)}"
@@ -393,12 +395,12 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     if not brief_md.strip():
         raise OneriHatasi(422, "Once brief'i doldurun; oneri briefden hazirlanir.")
     govde = {
-        "model": _yorumcu._model(), "temperature": 0, "max_tokens": cikti_butcesi(len(shots)),
+        "model": _yorumcu.hikaye_modeli(), "temperature": 0, "max_tokens": cikti_butcesi(len(shots)),
         "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _girdi(brief_md, shots, anlatim, kayitli)}],
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "sureklilik_onerisi", "strict": True, "schema": SEMA}},
     }
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    gonder = gonder or _yorumcu.hikaye_sohbet
     try:
         try:
             ham, kesme_uyarilari = _yaniti_oku(gonder(govde))
@@ -408,6 +410,8 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     except _Kesildi as exc:
         raise OneriHatasi(502, "Dil modelinin yaniti kesildi (cok fazla plan veya kimlik). Kimlikleri 'Karakter ekle' gibi "
                                "dugmelerle elle ekleyebilir ya da plan sayisini azaltabilirsiniz.") from exc
+    except _prompt_saglayici.SaglayiciHatasi as exc:
+        raise OneriHatasi(exc.kod, exc.mesaj) from None
     except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
         raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except (urllib.error.URLError, OSError) as exc:
@@ -417,16 +421,42 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     sonuc = temizle(ham, brief_md, {s.get("id") for s in shots}, anlatim=anlatim)
     sonuc["uyarilar"].extend(kesme_uyarilari)
     hikaye = f"{anlatim}\n{brief_md}"
-    eksik = eksik_yaratiklar(sonuc["oneri"], hikaye)
-    if eksik:       # hikayenin ana unsuru (donusum formu) atlandi: bir kez geri bildirimle yeniden iste
-        ipucu = ("COVERAGE: the story mentions " + ", ".join(f"a {e}" for e in eksik) + ". Add a separate character entry for each "
-                 "(ids: " + ", ".join(eksik) + "; tur yaratik) in addition to the existing characters. Return the full JSON again.")
+    eksik_yaratik = eksik_yaratiklar(sonuc["oneri"], hikaye)
+    eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(sonuc["oneri"], hikaye)
+    if eksik_yaratik or eksik_ogeler:       # anlatimdaki yaratik, insan grubu, arac veya nesne atlandi: bir kez geri bildirimle yeniden iste
+        parcalar = []
+        if eksik_yaratik:
+            parcalar.append(
+                "Add a separate character entry for each creature: "
+                + ", ".join(eksik_yaratik) + " (tur yaratik)."
+            )
+        eksik_kar = [e for e in eksik_ogeler if e["tur"] == "karakter"]
+        eksik_nes = [e for e in eksik_ogeler if e["tur"] == "nesne"]
+        if eksik_kar:
+            parcalar.append(
+                "Add a character entry (tur insan) for each human/group mentioned in the story: "
+                + ", ".join(f"{e['id_en']} ({e['ad']})" for e in eksik_kar) + "."
+            )
+        if eksik_nes:
+            parcalar.append(
+                "Add an object entry for each vehicle/object mentioned in the story: "
+                + ", ".join(f"{e['id_en']} ({e['ad']}, tur {e['alt_tur']})" for e in eksik_nes) + "."
+            )
+        ipucu = "COVERAGE: " + " ".join(parcalar) + " Keep existing items and return the full JSON again."
         govde2 = {**govde, "messages": [*govde["messages"], {"role": "assistant", "content": json.dumps(ham)}, {"role": "user", "content": ipucu}]}
         try:
             sonuc = temizle(json.loads(gonder(govde2)["choices"][0]["message"]["content"]), brief_md, {s.get("id") for s in shots}, anlatim=anlatim)
-        except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
+        except (_prompt_saglayici.SaglayiciHatasi, _mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
             pass
         _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye))
+        eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(sonuc["oneri"], hikaye)
+    yeni_oneriler = [
+        {"tur": e["tur"], "ad": e["ad"], "neden": e["neden"]}
+        for e in eksik_ogeler
+    ]
+    for e in yeni_oneriler:
+        sonuc["uyarilar"].append(f"{e['ad']}: anlatımda geçen {e['tur']} modelin önerisinde yok; yeni_oneriler listesine eklendi")
+    sonuc["yeni_oneriler"] = yeni_oneriler
     if DONUSUM_IPUCU.search(hikaye) and len(sonuc["oneri"].get("characters") or {}) < 2:
         sonuc["uyarilar"].append(
             "Dönüşüm: hikâyede bir dönüşüm geçiyor ama 2'den az karakter kayıtlı. "
@@ -519,6 +549,10 @@ def temizle(ham, brief_md, plan_idleri, anlatim=""):
             oneri["kacinilacaklar_en"] = f"{mevcut_en}, no people, no humans, no crew" if mevcut_en else "no people, no humans, no crew"
         if not (oneri.get("kacinilacaklar") or "").strip():
             oneri["kacinilacaklar"] = "insan, ekip, figüran yok"
+    _sureklilik_kalite.sablon_celiski_temizle(oneri, tr_etiketler, hikaye, uyarilar)
+    _sureklilik_kalite.hayvan_anatomisi_duzelt(oneri, uyarilar)
+    if tr_etiketler:
+        oneri["tr_etiketler"] = tr_etiketler
     baglar = []
     for b in ham.get("plan_baglari") or []:
         if not isinstance(b, dict) or b.get("shot") not in plan_idleri:
@@ -599,6 +633,8 @@ def zengin_sistem(tur, nesne="", tarif="", kart=""):
 def _tarif_iste(govde, gonder):
     try:
         metin = str(json.loads(gonder(govde)["choices"][0]["message"]["content"]).get("tarif") or "").strip()
+    except _prompt_saglayici.SaglayiciHatasi as exc:
+        raise OneriHatasi(exc.kod, exc.mesaj) from None
     except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
         raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except (urllib.error.URLError, OSError) as exc:
@@ -642,10 +678,10 @@ def zenginlestir_genel(grup, nesne, tarif, tur="", gonder=None):
     sistem = ZENGIN_GENEL[grup].replace("{tur}", TUR_KURAL.get(tur, ""))
     mesajlar = [{"role": "system", "content": sistem},
                 {"role": "user", "content": f"NAME: {nesne}\nKIND: {tur or 'unknown'}\nCURRENT DESCRIPTION: {tarif}\n"}]
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    gonder = gonder or _yorumcu.hikaye_sohbet
     son = None
     for _ in range(ZENGIN_DENEME):
-        govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": 400, "messages": mesajlar,
+        govde = {"model": _yorumcu.hikaye_modeli(), "temperature": 0, "max_tokens": 400, "messages": mesajlar,
                  "response_format": {"type": "json_schema", "json_schema": {"name": "zengin_tarif", "strict": True, "schema": ZENGIN_SEMA}}}
         ham_icerik = None
         try:
@@ -655,6 +691,8 @@ def zenginlestir_genel(grup, nesne, tarif, tur="", gonder=None):
             if tur == "hayvan" and grup == "characters" and HAYVANA_YASAK.search(metin):
                 raise OneriHatasi(502, "Model hayvana giysi ya da insan ozelligi yazdi; tarif alinmadi.")
             return metin
+        except _prompt_saglayici.SaglayiciHatasi as exc:
+            raise OneriHatasi(exc.kod, exc.mesaj) from None
         except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
             raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
         except (urllib.error.URLError, OSError) as exc:
@@ -689,10 +727,10 @@ def zenginlestir(nesne, tarif, tur="", yapi=None, gonder=None):
     alt = alt_tur(tur, nesne, tarif, kart)
     sistem = zengin_sistem(tur, nesne, tarif, kart)
     mesajlar = [{"role": "system", "content": sistem}, {"role": "user", "content": mesaj}]
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    gonder = gonder or _yorumcu.hikaye_sohbet
     en_iyi, en_iyi_eksik = "", None
     for deneme in range(ZENGIN_DENEME):
-        govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": 700, "messages": mesajlar,
+        govde = {"model": _yorumcu.hikaye_modeli(), "temperature": 0, "max_tokens": 700, "messages": mesajlar,
                  "response_format": {"type": "json_schema", "json_schema": {"name": "zengin_tarif", "strict": True, "schema": ZENGIN_SEMA}}}
         try:
             metin = _tarif_iste(govde, gonder)
@@ -800,9 +838,25 @@ def yaz_ayrintili(film, oneri, kaynak="otomatik"):
                 mevcut_gk[hedef_k] = gk_v
         if mevcut_gk:
             yeni["gorsel_kurallar"] = mevcut_gk
+    # H4(b)/(c): yalniz hayvan karakter varsa sablon/insansi anatomi yerine HAYVAN_ANATOMI yaz; karaktersiz filmde sablon insansi anatomiyi tasima.
+    son_gk = dict(yeni.get("gorsel_kurallar") or {}) if isinstance(yeni.get("gorsel_kurallar"), dict) else {}
+    if _sureklilik_kalite.hayvan_yalniz_mi(yeni.get("characters") or {}):
+        mevcut_an = str(son_gk.get("anatomi") or "").strip()
+        if not mevcut_an or _sablon_kilit_mi(mevcut_an) or _sureklilik_kalite.insansi_anatomi_mi(mevcut_an):
+            son_gk["anatomi"] = _karakter.HAYVAN_ANATOMI
+            yeni["gorsel_kurallar"] = son_gk
+    elif not (yeni.get("characters") or {}) and _sablon_kilit_mi(son_gk.get("anatomi")):
+        son_gk.pop("anatomi", None)
+        if son_gk:
+            yeni["gorsel_kurallar"] = son_gk
+        else:
+            yeni.pop("gorsel_kurallar", None)
     mevcut_ktr = dict(cont.get("kurallar_tr") or {}) if isinstance(cont.get("kurallar_tr"), dict) else {}
     oneri_ktr = oneri.get("kurallar_tr") if isinstance(oneri.get("kurallar_tr"), dict) else {}
     gk_son = yeni.get("gorsel_kurallar") if isinstance(yeni.get("gorsel_kurallar"), dict) else {}
+    if _sureklilik_kalite.hayvan_yalniz_mi(yeni.get("characters") or {}):
+        if _sureklilik_kalite.insansi_anatomi_mi(mevcut_ktr.get("anatomi")) or _sablon_kilit_mi(mevcut_ktr.get("anatomi")):
+            mevcut_ktr["anatomi"] = _sureklilik_kalite.HAYVAN_ANATOMI_TR
     for k in KURALLAR_TR_ALANLARI:
         if str(mevcut_ktr.get(k) or "").strip():
             continue

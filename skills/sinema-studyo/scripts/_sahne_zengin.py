@@ -5,16 +5,22 @@ yalniz KAYITLI kimlik kimliklerini secer ve kisa Turkce ses notlari onerir. Kura
 kayitsiz kimlik atilir, onayli senaryoya dokunulmaz, yazmadan once v1 yedegi alinir.
 """
 import json
+import re
 from pathlib import Path
 
 import _mlx_istemci
 import _ortak
+import _prompt_saglayici
 import _senaryo
 import _sureklilik
 import _yorumcu
 
-PARCA = 8          # tek istekte sahne sayisi (cikti kesilmesin)
-MAX_TOKEN_SAHNE = 220
+PARCA = 8                  # buyuk / BYOK modelde tek istekte sahne sayisi
+PARCA_KUCUK = 4            # yerel kucuk modelde parca boyutu (8 -> 4)
+MAX_TOKEN_SAHNE = 400      # yerel kucuk modelde sahne basi token butcesi (220 -> 400)
+MAX_TOKEN_SAHNE_BUYUK = 320
+KUCUK_MODEL_ESIK_B = 20.0
+_BOYUT_B_RE = re.compile(r"(?:^|[-_/e])(\d+(?:\.\d+)?)b(?:\b|[-_])", re.IGNORECASE)
 SES_ALANLARI = ("ortam", "muzik", "efekt")
 BOS_SES = {"ortam": "", "muzik": "", "efekt": ""}
 
@@ -47,6 +53,37 @@ class ZenginHatasi(Exception):
         self.mesaj = mesaj
 
 
+class _KesildiHatasi(ZenginHatasi):
+    """finish_reason == 'length' icin ic sinyal (parca yariya inip yeniden denenir)."""
+
+
+def kucuk_model_mi(model=None):
+    """BYOK ucu buyuk sayilir; yerel modelde parametre boyutu < 20B (or. gemma-4-e4b, 7b, 14b) ya da belirsizse kucuk."""
+    if model is None:
+        try:
+            if _yorumcu.hikaye_uc() is not None:
+                return False
+        except _prompt_saglayici.SaglayiciHatasi:
+            pass
+        model = _yorumcu.hikaye_modeli()
+    ad = str(model or "").strip()
+    if not ad:
+        return True
+    if ad == _prompt_saglayici.BYOK_ID:
+        return False
+    m = _BOYUT_B_RE.search(ad)
+    if m:
+        return float(m.group(1)) < KUCUK_MODEL_ESIK_B
+    return True
+
+
+def butce_sec(model=None):
+    """Modele gore (parca_boyutu, sahne_basi_token) doner."""
+    if kucuk_model_mi(model):
+        return PARCA_KUCUK, MAX_TOKEN_SAHNE
+    return PARCA, MAX_TOKEN_SAHNE_BUYUK
+
+
 def _kayitli(film):
     """{'locations': [(id, tr), ...], ...}: yalniz kimlik ve kisa Turkce etiket modele gider."""
     cont = _ortak.json_oku(Path(film) / "continuity.json", {}) or {}
@@ -70,25 +107,43 @@ def _istem(kayit, parca):
     return f"REGISTERED:\n{kimlikler}\n\nSAHNELER:\n{sahneler}"
 
 
-def _cagir(parca, kayit, gonder):
-    govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": MAX_TOKEN_SAHNE * len(parca) + 200,
+def _cagir(parca, kayit, gonder, token_sahne=None, model=None):
+    hedef_model = model or _yorumcu.hikaye_modeli()
+    sahne_butce = MAX_TOKEN_SAHNE if token_sahne is None else int(token_sahne)
+    govde = {"model": hedef_model, "temperature": 0, "max_tokens": sahne_butce * len(parca) + 200,
              "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _istem(kayit, parca)}],
              "response_format": {"type": "json_schema", "json_schema": {"name": "sahne_zenginlestirme", "strict": True, "schema": SEMA}}}
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    gonder = gonder or _yorumcu.hikaye_sohbet
     try:
         yanit = gonder(govde)
         secim = yanit["choices"][0]
         if secim.get("finish_reason") == "length":
-            raise ZenginHatasi(502, "Dil modelinin yaniti kesildi; sahne sayisini azaltip tekrar deneyin.")
+            raise _KesildiHatasi(502, "Dil modelinin yaniti kesildi; sahne sayisini azaltip tekrar deneyin.")
         return json.loads(secim["message"]["content"])["sahneler"]
     except ZenginHatasi:
         raise
+    except _prompt_saglayici.SaglayiciHatasi as exc:
+        raise ZenginHatasi(exc.kod, exc.mesaj) from None
     except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
         raise ZenginHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except OSError as exc:
         raise ZenginHatasi(503, "Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise ZenginHatasi(502, "Dil modelinin yaniti okunamadi; tekrar deneyin.") from exc
+
+
+def _parca_cagir(parca, kayit, gonder, token_sahne, model):
+    """Kesilme algilanirsa (finish_reason == 'length') parca yariya inip yeniden dener; tek sahnede 502."""
+    try:
+        return _cagir(parca, kayit, gonder, token_sahne=token_sahne, model=model)
+    except _KesildiHatasi:
+        if len(parca) <= 1:
+            raise
+        orta = len(parca) // 2
+        return (
+            _parca_cagir(parca[:orta], kayit, gonder, token_sahne, model)
+            + _parca_cagir(parca[orta:], kayit, gonder, token_sahne, model)
+        )
 
 
 def _temizle(ham, kayit, uyarilar):
@@ -121,11 +176,13 @@ def oner(film, gonder=None):
     if not any(kayit.values()):
         raise ZenginHatasi(422, "Önce Görsel dünya > Kadro ve mekânlar bölümünde kimlikleri kabul edin; ayrıntı kayıtlı kimliklerle yazılır.")
     bekleyen = _bekleyen(film)
+    model = _yorumcu.hikaye_modeli()
+    parca_boyutu, token_sahne = butce_sec(None)
     sonuc, uyarilar = {}, []
-    for i in range(0, len(bekleyen), PARCA):
-        parca = bekleyen[i:i + PARCA]
+    for i in range(0, len(bekleyen), parca_boyutu):
+        parca = bekleyen[i:i + parca_boyutu]
         gecerli = {s["id"] for s in parca}
-        for ham in _cagir(parca, kayit, gonder):
+        for ham in _parca_cagir(parca, kayit, gonder, token_sahne, model):
             if ham.get("id") in gecerli:
                 sonuc[ham["id"]] = _temizle(ham, kayit, uyarilar)
     return {"sahneler": sonuc, "uyarilar": uyarilar}

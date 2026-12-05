@@ -118,6 +118,9 @@ def draft_brief(cumle: str, gonder: Callable[[dict[str, Any]], dict[str, Any]] |
 
 def unload_model() -> None:
     _yorumcu.bosalt()
+    hikaye = _yorumcu.hikaye_modeli()
+    if hikaye and hikaye != _yorumcu._model():
+        _yorumcu.hikaye_bosalt()
 
 
 # ------------------------------------------------------------------ Senaryodan oner (ikinci taslak gecisi)

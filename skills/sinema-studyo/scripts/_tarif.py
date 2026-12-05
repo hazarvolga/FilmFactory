@@ -102,22 +102,79 @@ def _kamera_celisir_mi(plan_turu, move):
     return bool(desen and desen.search(str(move or "")))
 
 
+def _cumle_norm(metin):
+    return re.sub(r"\s+", " ", str(metin or "").strip().casefold()).strip(" .,;:")
+
+
+def _cumle_tekrar_at(metin, tekil_parcalar=()):
+    """Tekrar eden cumleleri atar; uzun karakter/nesne tarifi (tekil_parcalar) metinde en cok bir kez gecsin."""
+    ham = [c.strip() for c in re.split(r"(?<=[.!?])\s+", str(metin or "").strip()) if c.strip()]
+    if not ham:
+        return ""
+    gorulen_cumle = []
+    gorulen_parca = set()
+    kalan = []
+    parcalar = [p.strip() for p in tekil_parcalar if isinstance(p, str) and len(p.strip()) >= 12]
+    dolgu = {"grounded", "within", "inside", "in", "on", "at", "the", "a", "an", "and", "with", "of", "to", "by", "from", "near"}
+    for cumle in ham:
+        norm = _cumle_norm(cumle)
+        if not norm or any(norm == g or norm in g for g in gorulen_cumle):
+            continue
+        cumle_cf = cumle.casefold()
+        tekrarli = [p for p in parcalar if p.casefold() in gorulen_parca and p.casefold() in cumle_cf]
+        if tekrarli:
+            artik = cumle_cf
+            for p in tekrarli:
+                artik = artik.replace(p.casefold(), " ")
+            kalan_sozcuk = [w for w in re.findall(r"[a-z]+", artik) if w not in dolgu]
+            if len(kalan_sozcuk) <= 2:
+                continue
+        gorulen_cumle.append(norm)
+        for p in parcalar:
+            if p.casefold() in cumle_cf:
+                gorulen_parca.add(p.casefold())
+        kalan.append(cumle)
+    return " ".join(kalan)
+
+
 def _gorsel_zenginlestir(start_state, en):
     """`en` icindeki somut gorsel alanlari (staging, gaze_direction, lighting, relative_scale) tekrar etmeden `start_state`'e ekler."""
     parcalar = [start_state] if start_state else []
     mevcut = start_state.lower()
+    tekil = [str(en.get(k) or "").strip() for k in ("ozne", "hedef") if str(en.get(k) or "").strip()]
     for anahtar in ("staging", "gaze_direction", "relative_scale", "lighting"):
         deger = str(en.get(anahtar) or "").strip().rstrip(".")
-        if deger and deger.lower() not in mevcut:
-            parcalar.append(deger)
-            mevcut += " " + deger.lower()
-    return ". ".join(p.rstrip(".") for p in parcalar if p) if parcalar else ""
+        if not deger:
+            continue
+        if deger.lower() in mevcut:
+            continue
+        if anahtar == "staging" and mevcut:
+            artik = deger.lower()
+            for p in tekil:
+                if p.lower() in mevcut:
+                    artik = artik.replace(p.lower(), " ")
+            # Mekan tarifi zaten start_state'teyse yalniz baglac kalan staging'i at
+            artik = re.sub(r"\b(grounded|within|inside|in|on|at|the|a|an|and|with|of|to|by|from|near)\b", " ", artik)
+            if not any(w not in mevcut for w in re.findall(r"[a-z]{3,}", artik)):
+                continue
+        parcalar.append(deger)
+        mevcut += " " + deger.lower()
+    birlesik = ". ".join(p.rstrip(".") for p in parcalar if p) if parcalar else ""
+    return _cumle_tekrar_at(birlesik, tekil_parcalar=tekil) if birlesik else ""
 
 
 def _uretilenler(t, kart):
     """Kartin `en` karsiliklarindan uretilen plan alanlari; bos cikan alan atlanir."""
-    en = kart.get("en") or {}
+    en = dict(kart.get("en") or {})
+    ozne = str(en.get("ozne") or "").strip()
+    eylem = str(en.get("eylem") or "").strip()
+    hedef = str(en.get("hedef") or "").strip()
+    if ozne and eylem and eylem.casefold().startswith(ozne.casefold() + " "):
+        en["eylem"] = eylem[len(ozne):].strip()
+    if ozne and hedef and hedef.casefold() == ozne.casefold():
+        en["hedef"] = ""
     uretilen = {}
+    tekil = [p for p in (ozne, en.get("hedef") or "") if p]
     for alan, anahtar in _PLAN_ALANLARI:
         if alan == "end_prompt" and not t["iki_kare"]:
             continue
@@ -125,7 +182,7 @@ def _uretilenler(t, kart):
             continue
         metin = _doldur(t[anahtar], en)
         if metin:
-            uretilen[alan] = metin
+            uretilen[alan] = _cumle_tekrar_at(metin, tekil_parcalar=tekil) if alan in ("action", "start_state") else metin
     if uretilen.get("start_state") or any(str(en.get(k) or "").strip() for k in ("staging", "gaze_direction", "relative_scale", "lighting")):
         zengin = _gorsel_zenginlestir(uretilen.get("start_state", ""), en)
         if zengin:
@@ -285,6 +342,48 @@ def _plan_turu_tahmin(metin, move=""):
     return "duragan"
 
 
+def _kelime_sinirinda_kes(metin, sinir=160):
+    """Metni en fazla `sinir` karakterde kelime sinirindan keser; sozcuk ortasinda bolmez."""
+    s = " ".join(str(metin or "").split())
+    if len(s) <= sinir:
+        return s
+    kes = s[:sinir]
+    if not s[sinir].isspace() and s[sinir] not in ",.;:!?":
+        bosluk = kes.rfind(" ")
+        if bosluk > 0:
+            kes = kes[:bosluk]
+    return kes.rstrip(" ,;:-")
+
+
+def niyet_tekrar_temizle(kart):
+    """ne/asil_an/baslangic birebir ayniysa (ya da duraganda ne==baslangic) tekrarlayan alanlari bosaltip 'doldur' uyarisi ekler."""
+    yeni = copy.deepcopy(kart)
+    ne = str(yeni.get("ne") or "").strip()
+    asil = str(yeni.get("asil_an") or "").strip()
+    bas = str(yeni.get("baslangic") or "").strip()
+    if not ne:
+        return yeni
+    temizlenen = []
+    if asil and bas and ne == asil == bas:
+        yeni["asil_an"] = ""
+        yeni["baslangic"] = ""
+        temizlenen = ["asil_an", "baslangic"]
+    elif not asil and bas and ne == bas:
+        yeni["baslangic"] = ""
+        temizlenen = ["baslangic"]
+    elif asil and not bas and ne == asil:
+        yeni["asil_an"] = ""
+        temizlenen = ["asil_an"]
+    if temizlenen:
+        uyari = f"{', '.join(temizlenen)} alanını doldur (ne alanıyla birebir aynıydı)."
+        mevcut = list(yeni.get("uyarilar") or [])
+        if uyari not in mevcut:
+            mevcut.append(uyari)
+        yeni["uyarilar"] = mevcut
+        yeni["uyari"] = uyari
+    return yeni
+
+
 def varsayilan_niyet_karti(shot, sahne=None, cont=None, soz=""):
     """Sahne + continuity verisinden deterministik, gecerli ve somut bir niyet karti kurar (asla bos/yer tutucu birakmaz)."""
     shot = shot or {}
@@ -315,13 +414,17 @@ def varsayilan_niyet_karti(shot, sahne=None, cont=None, soz=""):
     time_id = shot.get("time") or sahne.get("saat") or ""
     time_t = (_kimlik_tarifleri(cont, "time_of_day", [time_id]) or [""])[0]
 
-    ozneler = chars + props
+    ozneler = []
+    for t in chars + props:
+        if t.casefold() not in {x.casefold() for x in ozneler}:
+            ozneler.append(t)
     ozne_en = ozneler[0] if ozneler else loc_t
     hedef_en = ozneler[1] if len(ozneler) > 1 else ""
     eylem_en = _fiziksel_eylem_coz(f"{ham_soz} {sahne.get('baslik', '')}", tur)
 
-    # 25+ kelimelik somut acilis sahnelemesi (asla "establish the place and the scale" ya da 2 kelimelik stub degil)
-    ozne_blok = ", ".join(ozneler[:3]) if ozneler else f"the open expanse of {loc_t}"
+    # 25+ kelimelik somut acilis sahnelemesi; her karakter/nesne tarifi yalniz bir kez girer (hedef tekrarlanmaz)
+    ana_ozneler = [x for x in ozneler[:3] if not hedef_en or x != hedef_en]
+    ozne_blok = ", ".join(ana_ozneler) if ana_ozneler else f"the open expanse of {loc_t}"
     zaman_blok = f" under {time_t} lighting and atmosphere" if time_t else " with natural directional lighting and realistic depth"
     hedef_blok = f", positioned in clear spatial tension with {hedef_en}" if hedef_en else ""
     baslangic_en = (
@@ -340,14 +443,15 @@ def varsayilan_niyet_karti(shot, sahne=None, cont=None, soz=""):
         ses_tr = "sert fiziksel temas sesi"
     ses_en = "impact sound and environmental ambience" if tur == "darbe" else ""
 
-    asil_an_tr = "" if tur == "duragan" else ham_soz[:160]
-    baslangic_tr = ham_soz[:160]
-    bitis_tr = f"Son kare: {ham_soz[:140]}" if tarif(tur)["iki_kare"] else ""
+    kisa_soz = _kelime_sinirinda_kes(ham_soz, 160)
+    asil_an_tr = "" if tur == "duragan" else kisa_soz
+    baslangic_tr = kisa_soz
+    bitis_tr = f"Son kare: {_kelime_sinirinda_kes(ham_soz, 140)}" if tarif(tur)["iki_kare"] else ""
     kamera_fikri = f"{size}, {angle}, {move}"
 
     kart = {
         "soz": ham_soz,
-        "ne": ham_soz[:160],
+        "ne": kisa_soz,
         "plan_turu": tur,
         "asil_an": asil_an_tr,
         "baslangic": baslangic_tr,
@@ -363,7 +467,7 @@ def varsayilan_niyet_karti(shot, sahne=None, cont=None, soz=""):
             "baslangic": baslangic_en,
             "bitis": bitis_en,
             "ses": ses_en,
-            "staging": f"{ozne_blok} grounded within {loc_t}",
+            "staging": "",
             "lighting": time_t or "natural directional cinematic lighting",
             "camera_size": size,
             "camera_angle": angle,

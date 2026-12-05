@@ -151,15 +151,15 @@ def _onayli_senaryo_film(tmp_path, monkeypatch, shots=None):
 def test_plan_taslagi_plansiz_sahneler_icin_iskelet_ekler(tmp_path, monkeypatch):
     film = _onayli_senaryo_film(tmp_path, monkeypatch, shots=[{"id": "sc01_sh01", "scene": 1}])
     pl = _senaryo.plan_taslagi(film)  # sahne 1 plan numarasiyla eslesir, yalniz sahne 2 plansiz
-    assert [p["scene"] for p in pl] == [2] and pl[0]["id"] == "sc01_sh02" and pl[0]["location"] == "tersane" and pl[0]["props"] == ["amat"]
+    assert [p["scene"] for p in pl] == [2] and pl[0]["id"] == "sc02_sh01" and pl[0]["location"] == "tersane" and pl[0]["props"] == ["amat"]
     assert pl[0]["duration_s"] == 4.0 and "dalga" in pl[0]["audio_tr"] and pl[0]["audio"] == "" and pl[0]["taslak"] is True
     with pytest.raises(SystemExit):  # onaysiz senaryo ile yazilmaz
         hikaye.k_plan_taslagi(_a(yaz=True))
     hikaye.k_onayla_senaryo(_a(not_="tamam"))
     hikaye.k_plan_taslagi(_a(yaz=True))
     sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))["shots"]
-    assert [p["id"] for p in sl] == ["sc01_sh01", "sc01_sh02"] and (film / "03_previz" / "shotlist.json.bak").exists()
-    assert _senaryo.yukle(film)["sahneler"][1]["planlar"] == ["sc01_sh02"] and _senaryo.plan_taslagi(film) == []
+    assert [p["id"] for p in sl] == ["sc01_sh01", "sc02_sh01"] and (film / "03_previz" / "shotlist.json.bak").exists()
+    assert _senaryo.yukle(film)["sahneler"][1]["planlar"] == ["sc02_sh01"] and _senaryo.plan_taslagi(film) == []
 
 
 def test_ses_taslagi_zaman_ve_cue_uretir_mevcut_cue_sheete_dokunmaz(tmp_path, monkeypatch):

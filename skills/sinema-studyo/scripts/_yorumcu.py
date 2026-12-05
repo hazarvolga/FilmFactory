@@ -16,6 +16,7 @@ import urllib.request
 import _mlx_istemci
 import _niyet
 import _ortak
+import _prompt_saglayici
 
 ZAMAN_ASIMI_SN = 180
 MAX_TOKEN = 900
@@ -113,6 +114,38 @@ class YorumHatasi(Exception):
 
 def _model(model=None):
     return model or _ortak.ayarlar().get("niyet_modeli")
+
+
+def hikaye_uc():
+    """hikaye_modeli BYOK ('openai_uyumlu') seciliyse ve FF_PROMPT_* hazirsa UcAyari, degilse None."""
+    secili = str(_ortak.ayarlar().get("hikaye_modeli") or "").strip()
+    if secili != _prompt_saglayici.BYOK_ID:
+        return None
+    return _prompt_saglayici.ayar()
+
+
+def hikaye_modeli(model=None):
+    """Hikaye yazimi modeli (sinopsis, senaryo, sahne ayrintisi, sureklilik): ayar hikaye_modeli > niyet_modeli."""
+    if model:
+        return model
+    secili = str(_ortak.ayarlar().get("hikaye_modeli") or "").strip()
+    if not secili:
+        return _model()
+    if secili == _prompt_saglayici.BYOK_ID:
+        try:
+            uc = _prompt_saglayici.ayar()
+        except _prompt_saglayici.SaglayiciHatasi:
+            return _model()
+        return uc.model if uc else _model()
+    return secili
+
+
+def hikaye_sohbet(govde, timeout=None):
+    """Hikaye zinciri sohbet cagrisi: hikaye_modeli BYOK ise _prompt_saglayici, degilse yerel MLX-Serve."""
+    uc = hikaye_uc()
+    if uc is not None:
+        return _prompt_saglayici.sohbet(govde, uc)
+    return _post("/v1/chat/completions", govde, timeout=timeout)
 
 
 UC_DENEME = 8          # MLX-Serve model soguk/yukleniyorken 502/503/504 ya da kopma verebilir; bekleyip yeniden dene
@@ -299,3 +332,13 @@ def bosalt(model=None):
     hedef = _model(model)
     if not _mlx_istemci.model_bosalt(hedef, urlopen_fn=urllib.request.urlopen):
         print(f"UYARI: model bosaltilamadi ({hedef})", file=sys.stderr)
+
+
+def hikaye_bosalt(model=None):
+    """Yerel hikaye modelini bellekten bosaltir; BYOK seciliyse MLX-Serve'e dokunmaz."""
+    try:
+        if not model and hikaye_uc() is not None:
+            return
+    except _prompt_saglayici.SaglayiciHatasi:
+        return
+    bosalt(hikaye_modeli(model))

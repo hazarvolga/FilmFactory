@@ -37,6 +37,7 @@ VARSAYILAN = {
     "videoturko": None,
     "mlx_serve_url": "http://127.0.0.1:11234",
     "niyet_modeli": "mlx-community/gemma-4-e4b-it-4bit",
+    "hikaye_modeli": None,    # Hikaye yazimi (sinopsis, senaryo, sahne ayrintisi, sureklilik); bossa niyet_modeli
     "kod_modeli": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",   # Code ile Uret serbest sahne modulu
     "prompt_modeli": None,    # H3 prompt zenginlestirme (sinema.py prompt); bos: kod_modeli (Qwen), sunucuda yoksa ilk hazir sohbet modeli
     # Rol bazli model secimi (GUI "Modeller"): {"image": id, "music": id, "sound": id, "speech": id}. Bos = ilk hazir model.

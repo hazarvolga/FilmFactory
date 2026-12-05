@@ -104,7 +104,7 @@ def hazirla(film, anlatim, yeniden=False):
             "sahne_yaz": sahne_yaz, "engel": engel}
 
 
-def uygula(film, anlatim, yeniden=False):
+def uygula(film, anlatim, yeniden=False, state_guncelle=True):
     """Kilit altinda yazar (zaman damgali yedekle); -> {planlar, sahneler, atlanan, yedek}. Onay yazmaz."""
     h = hazirla(film, anlatim, yeniden)
     satirlar = h["satirlar"]
@@ -136,4 +136,7 @@ def uygula(film, anlatim, yeniden=False):
 
         _ortak.json_guncelle(yol_sn, sahne_yaz, {})
         sahne_say = len(yeni_sahne)
+    if state_guncelle and (sonuc["planlar"] or sahne_say):
+        import durum
+        durum.guncelle(film)
     return {**sonuc, "sahneler": sahne_say, "yedek": yedek}
