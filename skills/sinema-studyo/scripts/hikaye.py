@@ -409,13 +409,14 @@ def k_senaryo(a, gonder=None):
     _cikti(a, durum_hesapla(film), f"{len(hedef)} sahne yazildi (gecis {gecis})")
 
 
-def _senaryo_duzelt(a, oneri, uygula, ozet_satir):
+def _senaryo_duzelt(a, oneri, uygula, ozet_satir, ek=None):
     """Kuralla senaryo duzeltmesi: --yaz yoksa yalniz oneri. Pilot (--kaynak otomatik) onayli senaryoya yazmaz;
     yonetmen yazarsa icerik degisir ve onay yeniden gerekir (ajan onay yazmaz)."""
     film = _ortak.film_yolu(a.film)
     veri = _senaryo.yukle(film)
-    sonuc = {"oneri": oneri, "yazildi": False}
-    if a.yaz and oneri:
+    ek = ek or {}
+    sonuc = {"oneri": oneri, **ek, "yazildi": False}
+    if a.yaz and (oneri or any(ek.values())):
         durum = durum_hesapla(film)["senaryo"]["durum"]
         if durum == "onayli" and getattr(a, "kaynak", "yonetmen") == "otomatik":
             sonuc["neden"] = "senaryo onayli: pilot onayli senaryoya yazmaz; yonetmen uygulayip yeniden onaylar"
@@ -432,14 +433,22 @@ def k_karakter_bagla(a):
     """Sahne metninde adi gecen kayitli karakterleri `karakterler`e ekler (var olanlar korunur)."""
     film = _ortak.film_yolu(a.film)
     _, cont = _senaryo.kimlikler(film)
-    oneri = _sahne_bagla.baglanmamis_karakterler(_senaryo.yukle(film).get("sahneler") or [], cont)
+    sahneler = _senaryo.yukle(film).get("sahneler") or []
+    karakterler = cont.get("characters") if isinstance(cont.get("characters"), dict) else {}
+    oneri = _sahne_bagla.baglanmamis_karakterler(sahneler, cont)
+    cozulen = {s["id"]: c for s in sahneler if isinstance(s, dict) and s.get("id")
+               and (c := _sahne_bagla.cozulen_karakter_onerileri(s, karakterler, oneri.get(s["id"]) or []))}
 
     def uygula(s):
-        # yalniz onizlemede listelenen karakterler eklenir (mekan/saat/nesne ve yeni_oneriler'e dokunulmaz):
-        # onizleme ile yazilan birebir aynidir; gecis bayragi da degismez (kimlik_kilitli senaryo hattinindir)
-        ek = oneri.get(s.get("id")) or []
-        return {**s, "karakterler": [*(s.get("karakterler") or []), *ek]} if ek else s
-    _senaryo_duzelt(a, oneri, uygula, f"{len(oneri)} sahnede baglanmamis kayitli karakter")
+        # yalniz onizlemedeki karakterler eklenir ve onlara cozulen karakter onerileri dusulur; mekan/saat/nesne
+        # onerilerine dokunulmaz. Onizleme = yazilan. Gecis bayragi degismez (kimlik_kilitli senaryo hattinindir).
+        ek, dus = oneri.get(s.get("id")) or [], set(cozulen.get(s.get("id")) or [])
+        if not ek and not dus:
+            return s
+        kalan = [y for y in s.get("yeni_oneriler") or []
+                 if not (isinstance(y, dict) and y.get("tur") == "karakter" and y.get("ad") in dus)]
+        return {**s, "karakterler": [*(s.get("karakterler") or []), *ek], "yeni_oneriler": kalan}
+    _senaryo_duzelt(a, oneri, uygula, f"{len(oneri)} sahnede baglanmamis kayitli karakter", ek={"cozulen_oneri": cozulen})
 
 
 def k_sekans_oner(a):

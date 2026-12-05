@@ -110,6 +110,15 @@ def baglanmamis_karakterler(sahneler, cont):
     return rapor
 
 
+def cozulen_karakter_onerileri(sahne, karakterler, eklenen=()):
+    """Sahnenin `yeni_oneriler`indeki karakter onerilerinden, sahneye bagli (ya da eklenecek) kayitli karaktere
+    cozulenlerin adlari. Mekan/saat/nesne onerilerine bakilmaz."""
+    bagli = {*(sahne.get("karakterler") or []), *eklenen}
+    return [y.get("ad") for y in sahne.get("yeni_oneriler") or []
+            if isinstance(y, dict) and y.get("tur") == "karakter"
+            and _kimlik_ad.kayitli_esini_bul("characters", y.get("ad"), karakterler or {}) in bagli]
+
+
 def perde_oner(sahneler):
     """{sahne_id: perde}; bir sahnede bile perde varsa (yonetmen ya da plan listesi) bos: var olana dokunulmaz."""
     gecerli = [s for s in sahneler or [] if isinstance(s, dict) and s.get("id")]
