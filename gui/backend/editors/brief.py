@@ -40,7 +40,8 @@ NESNE_SUNUCU_ALANLARI = (
     "iskelet_param",
 )
 KARAKTER_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "tur")
-MEKAN_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
+# 3B paneli mekani bir hero nesneye baglar (routes/cast.py source-object); form bu bagi bilmez (B-01).
+MEKAN_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "kaynak_nesne", "bolge")
 SAAT_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
 # Pilot kisa tarifi zenginlestirince eski tarifi ve kunyesini yazar (oto._zenginlestir_kimlik); form bunlari bilmez.
 # Tarif degismediyse korunur; yonetmen tarifi yeniden yazdiysa yedek ve "otomatik" kunyesi gecersizdir.
