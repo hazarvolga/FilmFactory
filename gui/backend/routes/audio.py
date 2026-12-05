@@ -18,6 +18,7 @@ from ..editors import (
     save_mix_ducking,
     save_mix_plan,
 )
+from ..editors.miks_ayar import update_mix_layer
 from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
 from ..readers import compute_file_waveform, media_url, read_audio
 from ..runner import runner
@@ -46,6 +47,21 @@ class TreatRequest(BaseModel):
 
 class MixPlanUpdateRequest(BaseModel):
     mix_plan: dict[str, Any]
+
+
+class MixLayerRequest(BaseModel):
+    """`audio/mix-plan/katman`: `index` None ekler; `sil: true` siler; öbür durumda günceller."""
+    index: int | None
+    file: str = Field(min_length=1, max_length=500)
+    at: float | None = Field(default=None, ge=0.0)
+    gain_db: float | None = Field(default=None, ge=-60.0, le=12.0)
+    bus: str | None = None
+    trim: float | None = Field(default=None, ge=0.0, le=3600.0)
+    sil: bool = False
+
+
+MIX_LAYER_BUSES = ("dialogue", "effects", "foley", "ambience", "music")
+MIX_LAYER_EXT = re.compile(r"\.(wav|flac|mp3|m4a|aac|ogg)$", re.IGNORECASE)
 
 
 class MixBusUpdateRequest(BaseModel):
@@ -187,6 +203,32 @@ async def treat_voice(slug: str, body: TreatRequest) -> dict[str, Any]:
 @router.put("/projects/{slug}/audio/mix-plan")
 async def put_mix_plan(slug: str, body: MixPlanUpdateRequest) -> dict[str, Any]:
     save_mix_plan(slug, body.mix_plan)
+    return {"ok": True, "audio": read_audio(slug)}
+
+
+def _katman_istegi_denetle(slug: str, body: MixLayerRequest) -> None:
+    if body.sil:
+        if body.index is None or {"at", "gain_db", "bus", "trim"} & body.model_fields_set:
+            raise HTTPException(status_code=422, detail="Katman silme isteği geçersiz.")
+        return
+    if body.at is None or body.bus not in MIX_LAYER_BUSES or (body.index is None and body.gain_db is None) \
+            or ("trim" in body.model_fields_set and body.trim is None):
+        raise HTTPException(status_code=422, detail="Zaman, seviye, kanal ya da kırpma geçersiz.")
+    if body.index is None:
+        if not body.file.startswith("06_ses/") or not MIX_LAYER_EXT.search(body.file):
+            raise HTTPException(status_code=422, detail="Proje içindeki bir ses dosyasını seç.")
+        try:
+            resolve_project_path(slug, body.file, must_exist=True)
+        except HTTPException as exc:
+            raise HTTPException(status_code=422, detail="Ses dosyası bulunamadı.") from exc
+
+
+@router.patch("/projects/{slug}/audio/mix-plan/katman")
+async def patch_mix_layer(slug: str, body: MixLayerRequest) -> dict[str, Any]:
+    """Tek miks katmanını sunucuda ekler, günceller ya da siler; bus, ducking ve öbür yazımlar korunur (oku-değiştir-yaz tek adım)."""
+    validate_slug(slug)
+    _katman_istegi_denetle(slug, body)
+    update_mix_layer(slug, body.model_dump(), "trim" in body.model_fields_set)
     return {"ok": True, "audio": read_audio(slug)}
 
 
