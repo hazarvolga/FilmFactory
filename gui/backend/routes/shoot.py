@@ -38,7 +38,7 @@ from ..guards import (
     unload_mlx_and_wait,
     validate_slug,
 )
-from ..readers import read_dailies, read_project_state, read_storyboard
+from ..readers import read_dailies, read_project_state
 from ..runner import runner
 from ..telemetry import collect_telemetry
 from .system import get_cloud_api_key
@@ -668,33 +668,28 @@ def _kod_serbest_plan_var(slug: str, body: KodRenderRequest) -> bool:
 
 
 def _kod_render_needs_gpu(slug: str, body: KodRenderRequest) -> bool:
-    """sahne3d, mimari, tarif ve serbest sahneler (Three.js) — acik, otomatik veya toplu modda — GPU kilidi gerektirir."""
+    """sahne3d, mimari, tarif ve serbest sahneler (Three.js) — acik, otomatik veya toplu modda — GPU kilidi gerektirir.
+
+    Plan secimi ve sablon karari `kod.py` ile aynidir (`planlari_sec`, `sablon_sec`): sablonsuz plan, planli
+    varligin .glb'si varsa `sahne3d`e duser; karar burada kopyalanmaz.
+    """
     if body.yazi:
         return False
     if _kod_serbest_plan_var(slug, body):
         return True
-    if body.sablon:
+    kod_mod = kod_sablon._kod
+    if body.sablon and body.sablon in kod_mod.SABLONLAR:
         return body.sablon in KOD_GPU_SABLONLAR
     try:
-        sb = read_storyboard(slug)
-    except (OSError, ValueError, KeyError, HTTPException):
+        film_dir = get_project_dir(slug)
+        sl = json.loads((film_dir / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+        shots = kod_mod.planlari_sec(sl if isinstance(sl, dict) else {}, body.plan)
+    except (OSError, ValueError, AttributeError, HTTPException):
         return False
-    shots = sb.get("shots") if isinstance(sb, dict) else []
-    if not isinstance(shots, list):
-        return False
-    hedef_ids = {p.strip() for p in (body.plan or "").split(",") if p.strip()}
-    for s in shots:
-        if not isinstance(s, dict):
-            continue
-        if hedef_ids:
-            if str(s.get("id") or "") not in hedef_ids:
-                continue
-        elif s.get("engine") != "kod":
-            continue
-        etkin = str(s.get("kod_sablon") or "").strip().lower()
-        if etkin in KOD_GPU_SABLONLAR:
-            return True
-    return False
+    return any(
+        kod_mod.sablon_sec(s, film_dir, body.sablon) in KOD_GPU_SABLONLAR
+        for s in shots if isinstance(s, dict)
+    )
 
 
 @router.get("/kod/sablonlar")

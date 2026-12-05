@@ -20,32 +20,37 @@ def test_kod_render_needs_gpu_explicit_templates():
     assert _kod_render_needs_gpu("demo", KodRenderRequest(sablon="veri")) is False
 
 
-def test_kod_render_needs_gpu_auto_and_batch_reads_effective_template(monkeypatch):
-    fake_sb = {
-        "shots": [
-            {"id": "sh01", "engine": "kod", "kod_sablon": "sahne3d", "kod_sablon_otomatik": True},
-            {"id": "sh02", "engine": "kod", "kod_sablon": "pafta", "kod_sablon_otomatik": False},
-            {"id": "sh03", "engine": "kod", "kod_sablon": "mimari", "kod_sablon_otomatik": False},
-            {"id": "sh04", "engine": "h3", "kod_sablon": "sahne3d", "kod_sablon_otomatik": True},
-        ]
-    }
-    monkeypatch.setattr("gui.backend.routes.shoot.read_storyboard", lambda _slug: fake_sb)
+def _shotlist_film(tmp_path, monkeypatch, shots):
+    import json
 
-    # Tekil plan + sablon=None -> sh01 etkin sahne3d => True; sh02 etkin pafta => False
+    film = tmp_path / "demo"
+    (film / "03_previz").mkdir(parents=True, exist_ok=True)
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({"shots": shots}), encoding="utf-8")
+    monkeypatch.setattr("gui.backend.routes.shoot.get_project_dir", lambda _s: film)
+
+
+def test_kod_render_needs_gpu_auto_and_batch_reads_effective_template(tmp_path, monkeypatch):
+    _shotlist_film(tmp_path, monkeypatch, [
+        {"id": "sh01", "engine": "kod", "kod_sablon": "sahne3d"},
+        {"id": "sh02", "engine": "kod", "kod_sablon": "pafta"},
+        {"id": "sh03", "engine": "kod", "kod_sablon": "mimari"},
+        {"id": "sh04", "engine": "h3", "kod_sablon": "sahne3d"},
+    ])
+
+    # Tekil plan + sablon=None -> sh01 sahne3d => True; sh02 pafta => False
     assert _kod_render_needs_gpu("demo", KodRenderRequest(plan="sh01")) is True
     assert _kod_render_needs_gpu("demo", KodRenderRequest(plan="sh02")) is False
     assert _kod_render_needs_gpu("demo", KodRenderRequest(plan="sh02,sh03")) is True
     # Toplu (plan=None, sablon=None) -> en az bir kod plani 3B => True
     assert _kod_render_needs_gpu("demo", KodRenderRequest()) is True
+    # Shotlist'te olmayan plan: kod.py hata verir, GPU gerekmez
+    assert _kod_render_needs_gpu("demo", KodRenderRequest(plan="yok99")) is False
 
-    # Yalniz 2D kod planlari (sh04 h3 oldugu icin sayilmaz) => False
-    fake_sb_2d = {
-        "shots": [
-            {"id": "sh02", "engine": "kod", "kod_sablon": "pafta", "kod_sablon_otomatik": False},
-            {"id": "sh04", "engine": "h3", "kod_sablon": "sahne3d", "kod_sablon_otomatik": True},
-        ]
-    }
-    monkeypatch.setattr("gui.backend.routes.shoot.read_storyboard", lambda _slug: fake_sb_2d)
+    # Yalniz 2D kod planlari (sh04 h3 oldugu icin toplu seciminde sayilmaz) => False
+    _shotlist_film(tmp_path, monkeypatch, [
+        {"id": "sh02", "engine": "kod", "kod_sablon": "pafta"},
+        {"id": "sh04", "engine": "h3", "kod_sablon": "sahne3d"},
+    ])
     assert _kod_render_needs_gpu("demo", KodRenderRequest()) is False
 
 
