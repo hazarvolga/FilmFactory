@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import fcntl
+import hashlib
 import json
 import os
 import subprocess
@@ -336,4 +337,180 @@ def test_d02_recommend_take_log_kilidi_altinda_okur_ve_yazar(
         by_take = {r["take"]: r["karar"] for r in csv.DictReader(f)}
     assert by_take["sc01_sh01__kilit__s1"] == "RED"
     assert by_take["sc01_sh01__taslak__s2"] == "SECILDI"
+
+
+# ---------------------------------------------------------------- D-05: edit.json surum, 409 ve kilitleme
+
+
+def test_d05_edit_version_ve_optimistic_locking_put_edit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    film = _make_project(tmp_path, monkeypatch)
+    edit_path = film / "05_kurgu" / "edit.json"
+    client = TestClient(app)
+
+    # 1) Dosya yokken surum 'empty'
+    r0 = client.get("/api/projects/kurgu-w3/edit")
+    assert r0.status_code == 200
+    assert r0.json()["version"] == "empty"
+
+    # 2) Dosya yokken yanlis expected_version -> 409, dosya olusmaz
+    r_bad_empty = client.put(
+        "/api/projects/kurgu-w3/edit",
+        json={"klipler": [{"shot": "sc01_sh01"}], "expected_version": "0123456789abcdef"},
+    )
+    assert r_bad_empty.status_code == 409
+    assert r_bad_empty.json()["detail"] == "Kurgu baska yerde degisti; yeniden yukleyin."
+    assert not edit_path.exists()
+
+    # 3) expected_version='empty' ile ilk kayit basarili; edit.json icine version anahtari YAZILMAZ
+    r1 = client.put(
+        "/api/projects/kurgu-w3/edit",
+        json={"klipler": [{"shot": "sc01_sh01", "giris": 0, "cikis": 48}], "expected_version": "empty"},
+    )
+    assert r1.status_code == 200, r1.text
+    v1 = r1.json()["edit"]["version"]
+    assert v1 == hashlib.sha256(edit_path.read_bytes()).hexdigest()[:16]
+    disk1 = json.loads(edit_path.read_text(encoding="utf-8"))
+    assert "version" not in disk1
+    assert "expected_version" not in disk1
+
+    # 4) Guncel surumle ikinci kayit basarili ve yeni surum doner
+    r2 = client.put(
+        "/api/projects/kurgu-w3/edit",
+        json={"klipler": [{"shot": "sc01_sh01", "giris": 4, "cikis": 40}], "expected_version": v1},
+    )
+    assert r2.status_code == 200, r2.text
+    v2 = r2.json()["edit"]["version"]
+    assert v2 != v1
+    assert v2 == hashlib.sha256(edit_path.read_bytes()).hexdigest()[:16]
+
+    # 5) Bayat v1 ile tekrar yazma -> 409, dosya v2'de kalir
+    r_stale = client.put(
+        "/api/projects/kurgu-w3/edit",
+        json={"klipler": [{"shot": "sc01_sh02"}], "expected_version": v1},
+    )
+    assert r_stale.status_code == 409
+    assert r_stale.json()["detail"] == "Kurgu baska yerde degisti; yeniden yukleyin."
+    assert hashlib.sha256(edit_path.read_bytes()).hexdigest()[:16] == v2
+
+    # 6) expected_version gonderilmezse (eski istemci uyumlulugu) kayit gecer
+    r_legacy = client.put(
+        "/api/projects/kurgu-w3/edit",
+        json={"klipler": [{"shot": "sc01_sh02", "giris": 0, "cikis": 24}]},
+    )
+    assert r_legacy.status_code == 200
+    assert r_legacy.json()["edit"]["version"] == hashlib.sha256(edit_path.read_bytes()).hexdigest()[:16]
+
+
+def test_d05_bozuk_edit_json_409_ve_uzerine_yazilmaz(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    film = _make_project(tmp_path, monkeypatch)
+    edit_path = film / "05_kurgu" / "edit.json"
+    client = TestClient(app)
+
+    corrupt = "{bozuk json"
+    edit_path.write_text(corrupt, encoding="utf-8")
+    corrupt_ver = hashlib.sha256(corrupt.encode("utf-8")).hexdigest()[:16]
+
+    for payload in (
+        {"klipler": [{"shot": "sc01_sh01"}]},
+        {"klipler": [{"shot": "sc01_sh01"}], "expected_version": corrupt_ver},
+    ):
+        r = client.put("/api/projects/kurgu-w3/edit", json=payload)
+        assert r.status_code == 409
+        assert r.json()["detail"] == "Kurgu dosyasi bozuk; uzerine yazilmadi. Dosyayi kontrol edip yeniden yukleyin."
+        assert edit_path.read_text(encoding="utf-8") == corrupt
+
+    # Gecerli JSON ama dict degilse (orn. []) yine bozuk sayilir ve ezilmez
+    edit_path.write_text("[]", encoding="utf-8")
+    r_arr = client.put("/api/projects/kurgu-w3/edit", json={"klipler": []})
+    assert r_arr.status_code == 409
+    assert r_arr.json()["detail"] == "Kurgu dosyasi bozuk; uzerine yazilmadi. Dosyayi kontrol edip yeniden yukleyin."
+    assert edit_path.read_text(encoding="utf-8") == "[]"
+
+
+def test_d05_save_edit_ve_sync_selected_edit_kilidi_altinda_calisir(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    film = _make_project(tmp_path, monkeypatch)
+    edit_path = film / "05_kurgu" / "edit.json"
+    lock_path = edit_path.with_name(f"{edit_path.name}.lock")
+    _write_take_log(
+        film,
+        [{"take": "sc01_sh01__t1", "shot": "sc01_sh01", "katman": "kilit", "kapi": "GECTI", "karar": "SECILDI"}],
+    )
+
+    # A) save_edit: kilit tutulurken bekler, kilit altinda degisen dosyayi gorup 409 doner
+    edit_path.write_text(json.dumps({"fps": 24, "klipler": [], "ses": []}), encoding="utf-8")
+    v1 = hashlib.sha256(edit_path.read_bytes()).hexdigest()[:16]
+    client = TestClient(app)
+
+    put_res: dict[str, Any] = {}
+    started = threading.Event()
+    finished = threading.Event()
+
+    def _put_worker() -> None:
+        started.set()
+        put_res["resp"] = client.put(
+            "/api/projects/kurgu-w3/edit",
+            json={"klipler": [{"shot": "sc01_sh01"}], "expected_version": v1},
+        )
+        finished.set()
+
+    with lock_path.open("a+", encoding="utf-8") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        t = threading.Thread(target=_put_worker)
+        t.start()
+        assert started.wait(timeout=2.0)
+        time.sleep(0.08)
+        assert not finished.is_set()
+        edit_path.write_text(json.dumps({"fps": 24, "klipler": [{"shot": "sc01_sh02"}], "ses": []}), encoding="utf-8")
+        fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+
+    t.join(timeout=5.0)
+    assert finished.is_set()
+    assert put_res["resp"].status_code == 409
+    assert json.loads(edit_path.read_text(encoding="utf-8"))["klipler"] == [{"shot": "sc01_sh02"}]
+
+    # B) sync_edit_clips_from_selected: okuma+yazma kilit altinda (force=False yarisi kazanmaz, force=True deadlock yapmaz)
+    edit_path.write_text(json.dumps({"fps": 24, "klipler": [], "ses": []}), encoding="utf-8")
+    sync_box: dict[str, Any] = {}
+    s_started = threading.Event()
+    s_finished = threading.Event()
+
+    def _sync_worker() -> None:
+        s_started.set()
+        sync_box["res"] = editors.sync_edit_clips_from_selected("kurgu-w3", force=False)
+        s_finished.set()
+
+    with lock_path.open("a+", encoding="utf-8") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        t2 = threading.Thread(target=_sync_worker)
+        t2.start()
+        assert s_started.wait(timeout=2.0)
+        time.sleep(0.08)
+        assert not s_finished.is_set()
+        manual = [{"shot": "sc01_sh02", "take": "04_cekim/takes/manual.mp4"}]
+        edit_path.write_text(json.dumps({"fps": 24, "klipler": manual, "ses": []}), encoding="utf-8")
+        fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+
+    t2.join(timeout=5.0)
+    assert s_finished.is_set()
+    assert sync_box["res"]["synced"] is False
+    assert json.loads(edit_path.read_text(encoding="utf-8"))["klipler"] == manual
+
+    # force=True ayni kilit altinda deadlock olmadan atomik yazar ve .bak olusturur
+    forced = editors.sync_edit_clips_from_selected("kurgu-w3", force=True)
+    assert forced["synced"] is True
+    assert forced["clip_count"] == 1
+    assert edit_path.with_name("edit.json.bak").exists()
+    assert json.loads(edit_path.read_text(encoding="utf-8"))["klipler"] == [
+        {"shot": "sc01_sh01", "take": "04_cekim/takes/sc01_sh01__t1.mp4"}
+    ]
+
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import os
 import posixpath
 import subprocess
@@ -624,9 +625,20 @@ def _miks_durumu(film_dir: Path, f: Path) -> dict[str, str]:
     return {"miks_durum": durum, "miks_neden": neden}
 
 
+def _edit_version(ed_path: Path) -> str:
+    """edit.json dosya baytlarindan kisa SHA-256 surum ozeti (dosya yoksa 'empty')."""
+    if not ed_path.is_file():
+        return "empty"
+    try:
+        return hashlib.sha256(ed_path.read_bytes()).hexdigest()[:16]
+    except OSError:
+        return "empty"
+
+
 def read_edit_overview(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
-    edit_json = _read_json(film_dir / "05_kurgu" / "edit.json", {"fps": 24, "klipler": [], "ses": []}) or {}
+    ed_path = film_dir / "05_kurgu" / "edit.json"
+    edit_json = _read_json(ed_path, {"fps": 24, "klipler": [], "ses": []}) or {}
     shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {}
     cont = _read_json(film_dir / "continuity.json", {}) or {}
     gecis_veri = _read_json(film_dir / "05_kurgu" / "gecis.json", {}) or {}
@@ -716,6 +728,7 @@ def read_edit_overview(slug: str) -> dict[str, Any]:
         e.pop("_mtime_f", None)
     return {
         "slug": slug,
+        "version": _edit_version(ed_path),
         "edit_json": edit_json,
         "clip_meta": clip_meta,
         "oneriler": _brief_kurgu_onerileri(film_dir, cont, gecis_veri),
