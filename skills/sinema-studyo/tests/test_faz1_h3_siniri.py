@@ -22,9 +22,45 @@ import _pilot_uretici  # noqa: E402
     ("- GPU bütçesi (en fazla kaç saat üretim): 4 saat", None),
     ("H3 lisansı kabul edildi", None),
     ("", None),
+    # inceleme I2: plan baglami olmadan sayi okunmaz
+    ("Bu film bir H3 denemesi.", None),
+    ("Faz 1 H3 testi", None),
+    ("Focus on H3 shots.", None),
+    ("MiniMax 1.5 H3", None),
+    ("MiniMax 1.5 H3 plani", None),
+    ("en az 2 H3 planı", None),
+    ("at least 2 H3 shots", None),
+    ("en az 2 H3", None),
+    ("bir H3 planı", 1),
+    ("on H3 çekimi", 10),
+    ("2 H3 shots, rest in code", 2),
+    ("H3 for 2 shots", None),
 ])
 def test_brief_h3_siniri_okunur(metin, beklenen):
     assert md.h3_siniri(metin) == beklenen
+
+
+def test_pilot_plan_taslagi_sonrasi_sinir_uygulanir(tmp_path, monkeypatch):
+    import oto
+    film = _film(tmp_path, "- GPU bütçesi (en fazla kaç saat üretim): 2 H3 çekimi, gerisi FLUX ve kod")
+    monkeypatch.setattr(oto, "_durak1_adim_nesnesi", lambda f, h: {})
+    monkeypatch.setattr(oto, "_durak1_adim_yurut", lambda *a, **k: None)
+    rc, uyarilar = _pilot_uretici.calistir(film, "plan_taslagi", lambda *a: (0, "", ""))
+    assert rc == 0
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    assert [s["engine"] for s in sl["shots"]] == ["h3", "h3", "kod", "kod"]
+    assert any("2 H3" in u for u in uyarilar)
+
+
+def test_pilot_plan_taslagi_hata_verirse_sinir_uygulanmaz(tmp_path, monkeypatch):
+    import oto
+    film = _film(tmp_path, "- GPU bütçesi (en fazla kaç saat üretim): 2 H3 çekimi")
+    monkeypatch.setattr(oto, "_durak1_adim_nesnesi", lambda f, h: {})
+    monkeypatch.setattr(oto, "_durak1_adim_yurut", lambda *a, **k: "plan taslagi hatasi")
+    rc, _ = _pilot_uretici.calistir(film, "plan_taslagi", lambda *a: (0, "", ""))
+    assert rc == 1
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    assert all(s["engine"] == "h3" for s in sl["shots"])
 
 
 def _shots():

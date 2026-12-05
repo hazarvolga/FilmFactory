@@ -164,6 +164,10 @@ def _durak1_calistir(film, adim, runner_fn):
     hata = oto._durak1_adim_yurut(film, hedef, nesne.get("durum"), kos, [], uyarilar, otomatik_onay=False)
     if hata:
         return 1, [*uyarilar, hata]
+    if adim == "plan_taslagi":
+        # Faz 1.5b (inceleme I2): plan ureticileri engine yazdigi icin motor_secimi adimi hep "gecti" sayilir;
+        # brief'teki H3 siniri plan taslagi bittiginde uygulanir (yonetmenin sectigi motor korunur)
+        uyarilar = [*uyarilar, *_motor_dagit.uygula(film)]
     if adim == "niyet":
         # Faz 1.5c: doruk plani iki kareli zirve turune (on-onaydan once; kartlar bayatlamaz)
         uyarilar = [*uyarilar, *_zirve_rolu.uygula(film)]

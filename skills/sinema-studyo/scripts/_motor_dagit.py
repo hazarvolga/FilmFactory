@@ -13,11 +13,17 @@ import _ortak
 
 YEDEK_MOTOR = "kod"
 _SAYILAR = {"bir": 1, "iki": 2, "uc": 3, "dort": 4, "bes": 5, "alti": 6, "yedi": 7, "sekiz": 8, "dokuz": 9, "on": 10}
-_SAYI = r"(\d{1,2}|" + "|".join(_SAYILAR) + r")"
+_SAYI = r"(?P<n>\d{1,2}|" + "|".join(_SAYILAR) + r")"
+_TR_BAGLAM = r"plan\w*|cekim\w*"
+_BAGLAM = rf"(?P<b>{_TR_BAGLAM}|shots?)"
+# Sayidan sonra plan baglami sart (plan/cekim/shot) ya da "adet"; sayinin onunde rakam/ondalik ("1.5 H3") olamaz.
 _DESENLER = (
-    re.compile(rf"\b{_SAYI}\s+(?:adet\s+)?h3\b"),                       # "2 H3", "iki H3 planı", "3 adet H3"
-    re.compile(rf"\bh3\s+(?:ile|icin)\s+{_SAYI}\s+(?:adet\s+)?plan"),  # "H3 ile 2 plan"
+    re.compile(rf"(?<![\w.,]){_SAYI}\s+(?:(?P<adet>adet)\s+)?h3\b(?:\s+{_BAGLAM}\b)?"),  # "2 H3 çekimi", "3 adet H3"
+    re.compile(rf"\bh3\s+(?:ile|icin)\s+{_SAYI}\s+(?:adet\s+)?{_BAGLAM}"),            # "H3 ile 2 plan"
 )
+# Alt sinir ifadeleri ust sinir degildir.
+_ALT_SINIR_RE = re.compile(r"(?:en az|at least|minimum|min\.?)\s*$")
+_BELIRSIZ_SOZCUKLER = ("bir", "on")     # "bir H3 denemesi", "Focus on H3": yalniz Turkce plan baglaminda sayi
 
 
 def _sade(metin: str) -> str:
@@ -33,10 +39,20 @@ def h3_siniri(metin: str) -> int | None:
     """Metindeki H3 plan siniri; yoksa None."""
     sade = _sade(metin)
     for desen in _DESENLER:
-        m = desen.search(sade)
-        if m:
-            return _sayi(m.group(1))
+        for m in desen.finditer(sade):
+            if _gecerli(sade, m):
+                return _sayi(m.group("n"))
     return None
+
+
+def _gecerli(sade: str, m: re.Match) -> bool:
+    baglam = m.group("b") or ""
+    adet = "adet" in m.groupdict() and m.group("adet")
+    if not (baglam or adet) or _ALT_SINIR_RE.search(sade[:m.start()]):
+        return False
+    if m.group("n") in _BELIRSIZ_SOZCUKLER:
+        return bool(adet) or bool(re.fullmatch(_TR_BAGLAM, baglam))
+    return True
 
 
 def brief_h3_siniri(film) -> int | None:
