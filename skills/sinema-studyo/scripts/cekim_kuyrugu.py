@@ -473,14 +473,14 @@ def _zengin_h3(zengin, shot, cont, film, ek_uzunluk):
     butce = H3_MAKS_KARAKTER - ek_uzunluk - len(_h3_sarmala("", shot, cont)) - (len(kuyruk) + 2 if kuyruk else 0)
     sigan = _prompt_zengin.butceye_sigdir(zengin, butce)
     if len(sigan) < len(govde):
-        print(f"    UYARI: {shot.get('id')}: zengin prompt H3 siniri icin {len(govde)} -> {len(sigan)} karaktere kisaltildi.")
+        print(f"    UYARI: {shot.get('id')}: zengin prompt H3 siniri icin {len(govde)} -> {len(sigan)} karaktere kisaltildi.", file=sys.stderr)
     return _h3_sarmala(_kilit_ekle(sigan, kuyruk), shot, cont)
 
 
 def h3_uzunluk_uyarisi(shot_id, prompt):
     if len(prompt) > H3_MAKS_KARAKTER:
         print(f"    UYARI: {shot_id}: H3 promptu {len(prompt)} karakter (sinir {H3_MAKS_KARAKTER}); "
-              "prompt_override ya da kurucu metni kisaltilmali.")
+              "prompt_override ya da kurucu metni kisaltilmali.", file=sys.stderr)
 
 
 def _karakter_adlari(cont):
