@@ -435,7 +435,10 @@ def k_karakter_bagla(a):
     oneri = _sahne_bagla.baglanmamis_karakterler(_senaryo.yukle(film).get("sahneler") or [], cont)
 
     def uygula(s):
-        return _sahne_bagla.kimlikleri_coz(s, cont, gecis=1) if s.get("id") in oneri else s
+        # yalniz onizlemede listelenen karakterler eklenir (mekan/saat/nesne ve yeni_oneriler'e dokunulmaz):
+        # onizleme ile yazilan birebir aynidir; gecis bayragi da degismez (kimlik_kilitli senaryo hattinindir)
+        ek = oneri.get(s.get("id")) or []
+        return {**s, "karakterler": [*(s.get("karakterler") or []), *ek]} if ek else s
     _senaryo_duzelt(a, oneri, uygula, f"{len(oneri)} sahnede baglanmamis kayitli karakter")
 
 
