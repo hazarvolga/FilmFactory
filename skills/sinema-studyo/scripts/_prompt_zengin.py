@@ -37,6 +37,13 @@ MAKS_KARAKTER = 7000
 MAX_TOKEN = 2600
 ZAMAN_ASIMI_SN = 600
 SICAKLIK = 0.3
+# Ikinci tur (geri bildirimli) istekte tekrar cezasi: model Avoid maddelerini donguyle tekrarlayip sinira carpiyordu.
+TEKRAR_CEZASI = 0.5
+# Avoid dongusunde kesilen yanittan kurtarma: tekrarsiz ilk maddeler tutulur.
+AVOID_EN_FAZLA_MADDE = 16
+_TAM_ALAN_RE = re.compile(r'"(\w+)"\s*:\s*"((?:[^"\\]|\\.)*)"')
+_KESIK_ALAN_RE = re.compile(r'"(\w+)"\s*:\s*"((?:[^"\\]|\\.)*)$')
+_YINELEME_RE = re.compile(r"\b(\w+)\s+\1\b", re.IGNORECASE)
 PLAN_ALANLARI = ("action", "start_state", "end_prompt", "size", "angle", "move", "slices", "audio", "lighting", "mood",
                  "lens_mm", "lens")
 ORNEK_KLASORU = Path(__file__).resolve().parent.parent / "references"
@@ -418,17 +425,55 @@ def _istem(girdi: dict[str, Any]) -> str:
 
 
 def _govde(model: str, girdi: dict[str, Any], ek_mesajlar: list[dict[str, str]] = ()) -> dict[str, Any]:
-    return {"model": model, "temperature": SICAKLIK, "max_tokens": MAX_TOKEN,
-            "messages": [{"role": "system", "content": sistem_metni()}, *ornek_mesajlari(),
-                         {"role": "user", "content": _istem(girdi)}, *ek_mesajlar],
-            "response_format": {"type": "json_schema", "json_schema": {"name": "h3_prompt_zengin", "strict": True, "schema": SEMA}}}
+    govde = {"model": model, "temperature": SICAKLIK, "max_tokens": MAX_TOKEN,
+             "messages": [{"role": "system", "content": sistem_metni()}, *ornek_mesajlari(),
+                          {"role": "user", "content": _istem(girdi)}, *ek_mesajlar],
+             "response_format": {"type": "json_schema", "json_schema": {"name": "h3_prompt_zengin", "strict": True, "schema": SEMA}}}
+    return {**govde, "frequency_penalty": TEKRAR_CEZASI} if ek_mesajlar else govde
+
+
+def _cozumle(ham: str) -> str:
+    try:
+        return json.loads(f'"{ham}"')
+    except ValueError:
+        return ham.replace('\\"', '"')
+
+
+def avoid_kurtar(metin: str) -> str:
+    """Kesik Avoid metninden tekrarsiz, yinelemesiz tam maddeler (son yarim madde atilir), en fazla AVOID_EN_FAZLA_MADDE."""
+    maddeler = [m.strip() for m in metin.split(",")][:-1]
+    tutulan: list[str] = []
+    for m in maddeler:
+        if m and m.lower() not in {t.lower() for t in tutulan} and not _YINELEME_RE.search(m):
+            tutulan.append(m)
+    return ", ".join(tutulan[:AVOID_EN_FAZLA_MADDE]) + ("." if tutulan else "")
+
+
+def kesik_kurtar(icerik: str) -> dict[str, str] | None:
+    """Yanit Avoid icinde kesildiyse (diger zorunlu bolumler tam) bolum sozlugu; degilse None."""
+    kesik = _KESIK_ALAN_RE.search(icerik)
+    if not kesik or kesik.group(1) != "avoid":
+        return None
+    veri = {k: _cozumle(v) for k, v in _TAM_ALAN_RE.findall(icerik[:kesik.start()])}
+    veri["avoid"] = avoid_kurtar(_cozumle(kesik.group(2)))
+    if any(not str(veri.get(k) or "").strip() for k in BOLUM_ANAHTARLARI):
+        return None
+    return {k: str(veri.get(k) or "").strip() for k in (*BOLUM_ANAHTARLARI, *ETIKET_ANAHTARLARI)}
+
+
+class KesikYanit(ValueError):
+    """finish_reason=length; Avoid icinde kesildiyse `kurtarilan` dolu."""
+
+    def __init__(self, kurtarilan: dict[str, str] | None):
+        super().__init__("model yaniti kesildi")
+        self.kurtarilan = kurtarilan
 
 
 def dogrula(yanit: dict[str, Any]) -> dict[str, str]:
     """Model yanitindan bolum sozlugu; semaya uymazsa ValueError."""
     secim = yanit["choices"][0]
     if secim.get("finish_reason") == "length":
-        raise ValueError("model yaniti kesildi")
+        raise KesikYanit(kesik_kurtar(str((secim.get("message") or {}).get("content") or "")))
     veri = json.loads(secim["message"]["content"])
     if not isinstance(veri, dict):
         raise ValueError("yanit bir nesne degil")
@@ -475,14 +520,29 @@ def _maskeli(bolumler: dict[str, str]) -> dict[str, str]:
     return {k: _prompt_saglayici._maskele(str(v), anahtar) for k, v in bolumler.items()}
 
 
-def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dict[str, str], list[dict[str, str]]]:
-    """(bolumler, ilk turun dusen kurallari). Bozuk JSON bir kez yeniden istenir (ikincisinde 502); oz-denetim duserse
-    hatalar modele bir kez geri verilir (ikincisinde OzDenetimHatasi 422); erisim hatasi 503."""
+def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dict[str, str], list[dict[str, str]], list[str]]:
+    """(bolumler, ilk turun dusen kurallari, ek uyarilar). Bozuk JSON bir kez yeniden istenir (ikincisinde 502); oz-denetim
+    duserse hatalar modele bir kez geri verilir. Ikinci turdan sonra yalniz yumusak kural (ayrinti, avoid_ozel) kalirsa
+    kayit uyariyla yazilir; ikinci tur kesilir/bozulursa ve ilk deneme yalniz yumusak kuraldan dustuyse ilk deneme kullanilir.
+    Sert kural ikinci turda da kalirsa OzDenetimHatasi 422; erisim hatasi 503."""
     ek: list[dict[str, str]] = []
-    sema_hakki, denetim_hakki, ilk_hatalar = 1, 1, []
+    sema_hakki, ilk_hatalar = 1, []
+    ilk_deneme: dict[str, str] | None = None
+    kurtarma: list[str] = []
     while True:
         try:
             bolumler = dogrula(llm_cagir(_govde(model, girdi, ek), gonder))
+        except KesikYanit as exc:
+            if exc.kurtarilan is None:
+                if ilk_deneme is not None and _prompt_denetim.yalniz_yumusak(ilk_hatalar):
+                    return ilk_deneme, ilk_hatalar, [f"İkinci deneme kullanılamadı ({exc}); ilk deneme kullanıldı."]
+                if sema_hakki == 0:
+                    raise ZenginPromptHatasi(502, f"Dil modelinin yaniti iki denemede de semaya uymadi: {exc}") from exc
+                sema_hakki -= 1
+                continue
+            bolumler = exc.kurtarilan
+            kurtarma = ["Model yanıtı Avoid listesinde tekrar döngüsüyle kesildi; tamamlanmış bölümler kurtarıldı, "
+                        "Avoid tekrarsız ilk maddelere indirildi."]
         except _prompt_saglayici.SaglayiciHatasi as exc:
             raise ZenginPromptHatasi(exc.kod, exc.mesaj) from None
         except _mlx_istemci.MlxHatasi as exc:
@@ -490,18 +550,23 @@ def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dic
         except OSError as exc:
             raise ZenginPromptHatasi(503, f"Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir): {exc}") from exc
         except (KeyError, IndexError, TypeError, ValueError) as exc:
+            if ilk_deneme is not None and _prompt_denetim.yalniz_yumusak(ilk_hatalar):
+                return ilk_deneme, ilk_hatalar, [f"İkinci deneme kullanılamadı ({exc}); ilk deneme kullanıldı."]
             if sema_hakki == 0:
                 raise ZenginPromptHatasi(502, f"Dil modelinin yaniti iki denemede de semaya uymadi: {exc}") from exc
             sema_hakki -= 1
             continue
         hatalar = _prompt_denetim.oz_denetim({k: _tire(v) for k, v in bolumler.items()})
         if not hatalar:
-            return bolumler, ilk_hatalar
-        if denetim_hakki == 0:
+            return bolumler, ilk_hatalar, kurtarma
+        if ilk_deneme is not None:
+            if _prompt_denetim.yalniz_yumusak(hatalar):
+                return bolumler, ilk_hatalar, [*kurtarma, f"Öz-denetim ikinci turda da uyardı ({_prompt_denetim.tr_ozet(hatalar)}); "
+                                               "kayıt yine de yazıldı."]
             raise OzDenetimHatasi(422, f"Öz-denetim geri bildirimden sonra da düştü ({_prompt_denetim.tr_ozet(hatalar)}); "
                                        "zengin prompt yazılmadı, çekime eski kurucu prompt gider.",
                                   son_deneme=_maskeli(bolumler))
-        denetim_hakki, ilk_hatalar = 0, hatalar
+        ilk_deneme, ilk_hatalar = bolumler, hatalar
         ek = [{"role": "assistant", "content": json.dumps(bolumler, ensure_ascii=False)},
               {"role": "user", "content": _prompt_denetim.geri_bildirim(hatalar)}]
 
@@ -689,8 +754,9 @@ def uret(film: Path, shot_id: str, gonder=None, model: str | None = None) -> dic
         raise ZenginPromptHatasi(2, f"{shot_id}: 'action' ya da 'slices' bos; zenginlestirilecek plan metni yok.")
     girdi = girdi_kur(film, shot)
     secili = model or model_sec()
-    ham, ilk_hatalar = model_bolumleri(secili, girdi, gonder)
+    ham, ilk_hatalar, ek_uyarilar = model_bolumleri(secili, girdi, gonder)
     metin, bolumler, uyarilar = birlestir(ham, girdi, _plan_insanli(film, shot))
+    uyarilar[:0] = ek_uyarilar
     if ilk_hatalar:
         uyarilar.insert(0, f"Öz-denetim ilk turda düştü ({_prompt_denetim.tr_ozet(ilk_hatalar)}); model geri bildirimle yeniden yazdı.")
     if gonder is None and _prompt_saglayici.eksik_uyarisi():

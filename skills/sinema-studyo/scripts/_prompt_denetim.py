@@ -40,6 +40,8 @@ AYRINTI_ESIKLERI = {
 OZNE_EN_AZ_CUMLE = 2
 AVOID_EN_AZ_MADDE = 6
 AVOID_EN_AZ_OZEL = 2
+# Yumusak kurallar: metin yine guvenli ve tek eylemli; yalniz ayrinti/ozgulluk az. Ikinci turdan sonra kayit uyariyla yazilir.
+YUMUSAK_KURALLAR = frozenset({"ayrinti", "avoid_ozel"})
 _GORUNUR_RE = re.compile(
     r"\b(faces?|eyes?|eyelids?|lashes|irises|iris|pupils?|brows?|eyebrows?|nose|lips?|mouth|jaw|cheeks?|chin|forehead"
     r"|hands?|fingers?|knuckles?|palms?|wrists?|expressions?|stares?|gaze|skin|pores?|creases?|wrinkles?|scars?|sweat"
@@ -225,6 +227,11 @@ def oz_denetim(bolumler: dict[str, str]) -> list[dict[str, str]]:
         hatalar.append({"kural": "kelime_corbasi", "mesaj": f"Keyword soup in {', '.join(corba)}. Rewrite as full declarative "
                         "sentences with concrete observable detail."})
     return hatalar
+
+
+def yalniz_yumusak(hatalar: list[dict[str, str]]) -> bool:
+    """Hatalarin hepsi yumusak kural mi (bos liste degil)."""
+    return bool(hatalar) and all(h.get("kural") in YUMUSAK_KURALLAR for h in hatalar)
 
 
 def geri_bildirim(hatalar: list[dict[str, str]]) -> str:
