@@ -44,7 +44,7 @@ AVOID_EN_AZ_OZEL = 2
 YUMUSAK_KURALLAR = frozenset({"ayrinti", "avoid_ozel", "ortam_hareketi"})
 # Faz 1.1 (Gece Limani): duragan plan kamera sabit demektir; ozne donarsa H3 slayt gibi tek kare uretir.
 _HAREKETSIZ_RE = re.compile(
-    r"\b(?:motionless|unmoving|immobile|frozen|freezes|(?:perfectly|completely|totally|absolutely|utterly) still"
+    r"\b(?:motionless|unmoving|immobile|freezes|frozen in place|(?:stands?|standing|is|are|remains?|remaining|stays?|staying|sits?|sitting) frozen|(?:perfectly|completely|totally|absolutely|utterly) still"
     r"|(?:stands?|standing|stays?|staying|remains?|remaining|sits?|sitting|holds?) (?:perfectly |completely )?still"
     r"|does not move|doesn't move|do not move|not moving|never moves?|without (?:any )?mov\w*|no movement)\b",
     re.IGNORECASE)
@@ -56,7 +56,7 @@ _EYLEM_RE = re.compile(
     r"|lean(?:s|ing)|reach\w*|grip(?:s|ping)|step(?:s|ping)|walk\w*|mov(?:es|ing)|fog(?:s|ging)|puff\w*|rub(?:s|bing)"
     r"|wip(?:es|ing)|pull(?:s|ing)|push(?:es|ing)|open(?:s|ing)|clos(?:es|ing)|blow(?:s|ing)|drift\w*|wav(?:es|ing)"
     r"|rotat\w*|sweep\w*|flicker\w*|swirl\w*|ignit\w*|light(?:s|ing) (?:the|a|his|her)|strik(?:es|ing)|pulse\w*"
-    r"|rise(?:s)?|rising|fall(?:s|ing)|dart\w*|squint\w*|purs(?:es|ing)|part(?:s|ing))\b",
+    r"|rise(?:s)?|rising|fall(?:s|ing)|dart\w*|squint\w*|purs(?:es|ing)|part(?:s|ing)|look\w*|gaz\w*|watch\w*|wait\w*)\b",
     re.IGNORECASE)
 # Ortam hareketi (kar, dalga, duman, isik titremesi): environment/camera/end_state/lighting icinde aranir.
 _ORTAM_HAREKET_RE = re.compile(
