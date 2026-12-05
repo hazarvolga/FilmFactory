@@ -10,7 +10,8 @@ import _ortak
 
 DOSYA = "pilot.json"
 VARSAYILAN = {"durum": "bosta", "adim": None, "karar": None, "is": None, "sor": [], "gecmis": [], "uyarilar": [],
-              "teslim": None, "son_hata": None, "bekleyen_geri_sar": None, "bekleme_nedeni": None, "guncelleme": None}
+              "teslim": None, "son_hata": None, "bekleyen_geri_sar": None, "bekleme_nedeni": None, "guncelleme": None,
+              "yurutucu_pid": None}
 KAYNAKLAR = ("yonetmen", "otomatik")
 _DURUM_OLAYLARI = {"basla": "calisiyor", "devam": "calisiyor", "duraklat": "duraklatildi", "durdur": "bosta"}
 

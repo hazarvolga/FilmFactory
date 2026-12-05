@@ -138,6 +138,9 @@ async def post_pilot_olay(slug: str, body: PilotOlayRequest) -> dict[str, Any]:
     if code != 0:
         raise HTTPException(status_code=400 if code == 2 else 500, detail=skill_error(out, err))
     bekleme_nedeni = _olay_bekleme_nedeni(out) if body.ad == "basla" else None
+    if body.ad == "durdur" and aktif is not None:
+        # Faz 1.4: skill olayi yurutucu agacini kapatir; runner da isin surec grubunu kapatir (SIGTERM, 10 sn, SIGKILL).
+        await runner.stop_job(str(aktif.get("job_id")))
 
     guncel = await _pilot_durum(slug)
 

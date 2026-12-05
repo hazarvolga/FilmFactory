@@ -22,6 +22,7 @@ import _kuyruk  # noqa: E402
 import _ortak  # noqa: E402
 import _pilot_kayit  # noqa: E402
 import _pilot_uretici  # noqa: E402
+import _surec_agaci  # noqa: E402
 import oto  # noqa: E402
 
 H3_LISANS_HATA = "H3 lisansı kabul edilmedi"
@@ -273,7 +274,22 @@ def olay_isle(film, ad, veri=None, calistir=None):
         yeni["is"] = None
         yeni["bekleyen_geri_sar"] = None
         yeni["bekleme_nedeni"] = None
+        yeni["yurutucu_pid"] = None
+        yazilan = _pilot_kayit.yaz(film, yeni)   # once bosta: yurutucu sonraki adima gecmez
+        _yurutucuyu_durdur(kayit.get("yurutucu_pid"))
+        return yazilan
     return _pilot_kayit.yaz(film, yeni)
+
+
+YURUTUCU_ISARETI = "pilot"
+
+
+def _yurutucuyu_durdur(pid):
+    """Faz 1.4: pilot yurutucusu ve alt surecleri (sinema.py cekim, sd-cli) SIGTERM, 10 sn sonra SIGKILL.
+    Kendi sureci (yurut icinden durdur) ve komut satiri pilot olmayan eski PID atlanir."""
+    if not pid or pid == os.getpid():
+        return None
+    return _surec_agaci.agaci_durdur(pid, isaret=YURUTUCU_ISARETI)
 
 
 def _bekle_olayi(film, kayit, veri):
@@ -346,7 +362,19 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner):
 
 
 def yurut(film, calistir=None, en_fazla=200):
-    """Karar, hata, duraklatma ya da bitise kadar omurga uzerinde ilerler; guncel durum() doner."""
+    """Karar, hata, duraklatma ya da bitise kadar omurga uzerinde ilerler; guncel durum() doner.
+    Yurutucunun PID'i pilot kaydina yazilir (Durdur sureci agaciyla kapatir); bitiste kendi PID'i ise silinir."""
+    film = Path(film)
+    _pilot_kayit.yaz(film, {**_pilot_kayit.oku(film), "yurutucu_pid": os.getpid()})
+    try:
+        return _yurut_ic(film, calistir, en_fazla)
+    finally:
+        guncel = _pilot_kayit.oku(film)
+        if guncel.get("yurutucu_pid") == os.getpid():
+            _pilot_kayit.yaz(film, {**guncel, "yurutucu_pid": None})
+
+
+def _yurut_ic(film, calistir=None, en_fazla=200):
     film = Path(film)
     runner = calistir or oto._sinema_calistir
     tan = _adim_durumu.tanim()

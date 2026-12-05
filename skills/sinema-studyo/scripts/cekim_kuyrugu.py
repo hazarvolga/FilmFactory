@@ -25,11 +25,11 @@ import csv
 import datetime
 import hashlib
 import json
-import math
 import os
 import re
 import select
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -47,6 +47,7 @@ import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _pickup  # noqa: E402
 import _prompt_zengin  # noqa: E402
+import _surec_agaci  # noqa: E402
 
 VT = _ortak.vt_root()
 SD_CLI = VT / "engine_mac" / "bin" / "sd-cli"
@@ -822,18 +823,59 @@ def kare_hazirla(src, cikti, w, h):
 _ILERLEME_RE = re.compile(r"(%|\bstep\b|\bframe|\bsampling|\bdecoding|\bencoding|\bloading)", re.IGNORECASE)
 
 
+class Durduruldu(Exception):
+    """SIGTERM (pilot Durdur): cekim temiz durur, yarim take birakilmaz."""
+
+
+def _sigterm(_sig, _frame):
+    raise Durduruldu()
+
+
+def durdurma_isleyicisi_kur():
+    """SIGTERM -> Durduruldu istisnasi. Eski isleyiciyi doner."""
+    return signal.signal(signal.SIGTERM, _sigterm)
+
+
+def yarim_birak(dosyalar):
+    """Yarim kalan take dosyalarini silmeden `.yarim` uzantisina tasir (atlama denetimi onlari tamam saymaz)."""
+    tasinan = []
+    for d in dosyalar:
+        d = Path(d)
+        if d.exists():
+            hedef = d.with_name(d.name + ".yarim")
+            os.replace(d, hedef)
+            tasinan.append(hedef)
+    return tasinan
+
+
+def durduruldu_yaz(film, satir):
+    """Durdurulan take icin take-log satiri: kapi=HATA, hata_sinifi=durduruldu."""
+    take_log_yaz(film, {**satir, "kapi": "HATA", "hata_sinifi": "durduruldu",
+                        "not": "; ".join(x for x in (satir.get("not") or "", "pilot Durdur ile kesildi; dosyalar .yarim")
+                                         if x)})
+
+
 def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None):
     """sd-cli ciktisini log dosyasina kaydederken ilerleme satirlarini ve nabzi canli stdout'a basar."""
     out = out_stream if out_stream is not None else sys.stdout
     t0 = time.monotonic()
-    son_bildirim = t0
-    son_satir = ""
     proc = subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
     assert proc.stdout is not None
+    try:
+        return _sd_cli_izle(proc, logf, out, t0, heartbeat_s)
+    except Durduruldu:
+        _surec_agaci.agaci_durdur(proc.pid)
+        proc.wait()
+        raise
+
+
+def _sd_cli_izle(proc, logf, out, t0, heartbeat_s):
+    son_bildirim = t0
+    son_satir = ""
     fd = proc.stdout.fileno()
     buf = b""
     with open(logf, "w", encoding="utf-8") as lf:
@@ -1198,6 +1240,17 @@ def main():
         if ref_klasor or ref.get("gorseller"):
             cmd += ref_argv(ref_klasor, ref.get("gorseller"))
         t0 = time.time()
+        try:
+            return _cek_ve_olc(p, cmd, raw, mp4, logf, zincir_video, t0)
+        except Durduruldu:
+            yarim_birak([raw, mp4])
+            durduruldu_yaz(film, {"zaman": datetime.datetime.now().isoformat(timespec="seconds"),
+                                  "shot": p["shot"]["id"], "katman": a.katman, "kare": p["kare"], "seed": p["seed"],
+                                  "prompt_hash": p["ph"], "take": p["take"], "sure_sn": f"{time.time() - t0:.0f}"})
+            print(f"    DURDURULDU: {p['take']} yarim kaldi; dosyalar .yarim uzantisiyla birakildi.", flush=True)
+            raise
+
+    def _cek_ve_olc(p, cmd, raw, mp4, logf, zincir_video, t0):
         rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf)
         sure = time.time() - t0
         satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
@@ -1292,7 +1345,12 @@ def main():
             print(f"{red} take kalite kapisindan RED aldi: paftaya gozle bak (yogun dokuda yanlis alarm olabilir).")
             sys.exit(5)
 
-    devirle_calistir(kos, film, bellek_devri_gerekli(film, plan, d["takes"], a.bellek_devri), esik)
+    durdurma_isleyicisi_kur()
+    try:
+        devirle_calistir(kos, film, bellek_devri_gerekli(film, plan, d["takes"], a.bellek_devri), esik)
+    except Durduruldu:
+        print("Cekim durduruldu (SIGTERM); yarim take take-log'da 'durduruldu' olarak isaretlendi.", file=sys.stderr)
+        sys.exit(143)
 
 
 if __name__ == "__main__":
