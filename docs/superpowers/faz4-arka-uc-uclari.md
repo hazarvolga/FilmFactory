@@ -56,6 +56,10 @@ Gövde: `{gain_db?: -60..12, mute?: bool}`. `solo` gönderilirse **422** (ana ç
 `mix.json.bus_durum.master = {gain_db, mute}`; kanal solo/sessiz mantığına karışmaz. Render sonunda (ducking, amix,
 alt bas mono sonrası) `volume` olarak uygulanır; `mute: true` sessiz çıktı verir.
 
+> Not: final master −14 LUFS'e normalleştirilir (`mix.py master`, iki geçişli loudnorm). Bu yüzden `gain_db` final
+> master'da **duyulmaz** (normalleştirme kazancı geri alır); yalnız `mix-vN.wav` ara çıktısında ve önizlemede fark
+> edilir. Ana çıkışın gerçek etkisi `mute`'tur. Arayüz bu sürgüyü "ön kazanç" olarak etiketlemelidir.
+
 ### 2.3 Dinleme profili (yalnız önizleme)
 
 `PATCH /projects/{slug}/audio/mix-plan/dinleme-profili` · GPU kilidi: hayır
@@ -67,7 +71,8 @@ yüksek sürümlü `06_ses/mix/mix-vN.wav` (sayısal sıra). Çıktı **ayrı do
 mix-vN değişmez.
 
 Yanıt: `{ok, profil, rel_path: "06_ses/onizleme/tv.wav", url, output, audio}`. Miks yoksa **400**
-(`Onizlenecek miks yok: once miks render alin`). Proje dışı kaynak **403**.
+(`Onizlenecek miks yok: once miks render alin`). Proje dışı kaynak **403**. Senkron çağrıdır (120 sn sınır);
+ffmpeg zaman aşımında **504** (`Komut zaman asimina ugradi: miks`).
 
 Profil filtreleri: studyo düz (`anull`); kulaklık `crossfeed`; telefon 300 Hz-3.4 kHz bant + mono + kompresör;
 tv 80 Hz-12 kHz + hafif kompresör.
@@ -99,7 +104,8 @@ Yanıt:
  "noktalar": [{"t": 0.1, "m": -24.5, "s": null}, {"t": 0.6, "m": -18.0, "s": -20.1}]}
 ```
 `m` momentary (400 ms), `s` short-term (3 sn) LUFS; −70 LUFS altı ve ilk 3 sn'lik short-term `null` (sessizlik).
-Her nokta kovasındaki en yüksek değerdir. Ölçülemeyen dosya **422**.
+Her nokta kovasındaki en yüksek değerdir. Ölçülemeyen dosya **422**. Senkron çağrıdır (60 sn sınır); çok uzun
+dosyada zaman aşımı **504**.
 
 ## 4. Dudak senkronu
 
@@ -111,6 +117,7 @@ Yanıt: `{ok, job_id, stream_url, kaynak_take, model: {name: "MuseTalk 1.5", lic
 
 Hatalar: geçersiz plan kimliği 422; ses dosyası değil (uzantı .wav/.mp3/.m4a/.flac/.aif/.aiff) 422; ses yok 404;
 proje dışı 403; planda seçili take yok **409**; verilen take o planda yok 404; GPU meşgul **409**.
+İş başlamadan dil modeli MLX-Serve'den boşaltılır (`_yorumcu.bosalt`, SFX ile aynı `pre_start`).
 
 İş sonucu: **yeni take sürümü** `04_cekim/takes/<kaynak>_dudakN.mp4` (kaynak take ezilmez), take-log satırı
 (`kapi=UYARI`, `karar` boş, katman kaynaktan; `not`: model, lisans, kaynak take, ses yolu, "goz kontrolu gerekli"),
@@ -138,6 +145,9 @@ Gövde: `{id?: str, prompt?: str (≤500), sure_sn?: 0.5..30, seed?: int (42), y
 - `id` yoksa `prompt` zorunlu; yeni kimlik `sfx_elle_NN`, çıktı `06_ses/sfx/sfx_elle_NN.wav`.
 - Çıktı zaten varsa ve `yeniden` değilse **409**.
 - İş başlamadan dil modeli MLX-Serve'den boşaltılır (`_yorumcu.bosalt`).
+- Komuta `--film` verilir: üretim başarılı olunca kullanılan model `rights.json other_models`'a yazılır
+  (`{"name": <model id>, "license": "Stability AI Community License" | "bilinmiyor: model kartindan kontrol edin",
+  "kullanim": "ses efekti"}`; aynı model tekrar yazılmaz).
 
 Yanıt `{ok, job_id, stream_url, id, rel_path}`. Hatalar: istem boş 422, bilinmeyen id 404, geçersiz id 422, GPU meşgul 409.
 Çıktı mikse **otomatik eklenmez**.
@@ -162,6 +172,9 @@ düzenlenmez. kunye.json yoksa eski kunye.txt okunur (`kaynak: "kunye.txt"`), il
  "jenerikler": [{"ad": "jenerik-v1.mp4", "rel_path": "08_teslim/jenerik/jenerik-v1.mp4", "url": "/api/media/..."}]}
 ```
 `eksikler`: ismi girilmemiş roller. `oneriler.ai_araclari`: `rights.json other_models`'tan, otomatik yazılmaz.
+Diskteki kunye.json bozuksa (JSON okunamıyor, nesne değil, AI etiketi değiştirilmiş) GET ve render **409** + Türkçe
+neden döner; `PUT` geçerli gövdeyle dosyayı yeniden yazarak düzeltir. CLI (`bitir credits --film`) aynı nedenle
+sıfırdan farklı kodla çıkar.
 
 ### `PUT /projects/{slug}/kunye` · GPU kilidi: hayır
 Gövde `{baslik, roller: [{rol, isimler[]}], ai_araclari: [{arac, kullanim}], ai_etiketi?}`. Boş isimler atılır.
@@ -180,18 +193,28 @@ Jenerik metni: başlık, isimli roller, "YAPAY ZEKÂ ARAÇLARI" bloğu, en sonda
 ### `GET /projects/{slug}/teslim/paket` · GPU kilidi: hayır · `sinema.py teslim liste <film> --json`
 ```json
 {"ogeler": [{"id": "master", "etiket": "Master video", "zorunlu": true, "var": true,
-             "dosyalar": ["08_teslim/masters/film_1080p_LOOK0.mp4"]}, "..."],
- "eksik_zorunlu": [], "engeller": [], "hazir": true}
+             "dosyalar": ["08_teslim/masters/film_2160p_ai_RENK.mp4"]}, "..."],
+ "eksik_zorunlu": [], "engeller": [], "hazir": true, "renk_teslim": "ic",
+ "master_onerilen": "08_teslim/masters/film_2160p_ai_RENK.mp4",
+ "master_adaylari": [{"rel_path": "08_teslim/masters/film_2160p_ai_RENK.mp4", "renk": "renk", "cozunurluk": 2160,
+                      "boyut": 123456, "onerilen": true},
+                     {"rel_path": "08_teslim/masters/film_2160p_ai_LOOK0.mp4", "renk": "temiz", "cozunurluk": 2160,
+                      "boyut": 120000, "onerilen": false}]}
 ```
-Öğeler: `master` (zorunlu, `08_teslim/masters` en yeni mp4/mov), `lisans_raporu` (zorunlu, `LICENSE_REPORT.md` +
+Master seçimi (`_teslim_master.py`): önce `07_renk/grade.json` `teslim` tercihi (`ic` ya da kayıt yok: `_RENK` adlı iç
+renkli master; `davinci`: temiz `_LOOK0` master), sonra addaki en büyük çözünürlük (`2160p`, `1080p`, `4k`), sonra
+dosya boyutu, sonra en yeni. `renk`: `renk` | `temiz` | `null` (ad iki eki de taşımıyorsa); `cozunurluk` adda yoksa `null`.
+Öğeler: `master` (zorunlu, yukarıdaki kural ya da açık seçim), `lisans_raporu` (zorunlu, `LICENSE_REPORT.md` +
 `rights.json`), `altyazilar` (`08_teslim/altyazi` srt/vtt/ass), `stemler` (`06_ses/stems/*.wav`), `kunye`
 (kunye.json, kunye.txt, en yeni jenerik), `kapilar_raporu` (paket anında üretilir, hep `var`), `afis`
 (`08_teslim/afis` png/jpg), `sosyal` (`08_teslim/sosyal` video).
 `engeller`: eksik zorunlu öğe ve lisans kapısı (film H3 kullanıyorsa bölge + `h3_lisans_kabul`; `LICENSE_REPORT.md`'deki
-her `KRITIK:` satırı).
+satır başındaki her `KRITIK:` / `KRİTİK:` / `Kritik:` satırı; eşleşme `_sosyal_merkez.KRITIK_SATIRI` ile aynı).
 
 ### `POST /projects/{slug}/teslim/paket` · GPU kilidi: hayır · `sinema.py teslim paket <film> --oge ...`
-Gövde `{ogeler: ["stemler", "afis", ...]}`. Zorunlu öğeler (master, lisans_raporu) her pakete kendiliğinden girer.
+Gövde `{ogeler: ["stemler", "afis", ...], master?: "08_teslim/masters/<dosya>"}`. Zorunlu öğeler (master,
+lisans_raporu) her pakete kendiliğinden girer. `master` verilirse skill'e `--master` geçer; proje dışı **403**, dosya
+yok **404**, `08_teslim/masters` altında bir video değilse **422**.
 Önce liste alınır; engel varsa iş başlatılmaz: **409** `{"detail": {"mesaj": "Teslim paketi kurulamaz.", "engeller": [...]}}`.
 Bilinmeyen öğe **422**. Yanıt `{ok, job_id, stream_url}`.
 
@@ -199,11 +222,21 @@ Bilinmeyen öğe **422**. Yanıt `{ok, job_id, stream_url}`.
 **kopyalanır** (kaynak taşınmaz/silinmez), `manifest.json`:
 ```json
 {"film": "gece-limani", "olusturma": "2026-12-05T10:00:00", "sinema_studyo": "x.y", "ogeler": ["master", "lisans_raporu", "stemler"],
+ "master": "08_teslim/masters/film_1080p_LOOK0.mp4", "renk_teslim": "davinci",
  "dosyalar": [{"oge": "master", "yol": "master/film_1080p_LOOK0.mp4", "kaynak": "08_teslim/masters/film_1080p_LOOK0.mp4",
                "boyut": 123456, "sha256": "..."}],
  "uyarilar": ["afis: secildi ama dosya yok, pakete girmedi"]}
 ```
-Skill çıkış kodları: 3 zorunlu öğe eksik, 4 lisans kapısı geçilmedi (Türkçe neden stderr'de).
+DaVinci teslimi: en yeni `08_teslim/davinci/<damga>/` paketinin dosyaları (LUT, grade.json, renk_haritasi.csv),
+yoksa `07_renk/grade.json` ve `07_renk` altındaki `.cube/.cdl/.ccc/.cc` dosyaları pakette `renk/` altına (öğe `renk`)
+kopyalanır.
+
+`uyarilar` (paketi durdurmaz): tercih edilen türde master yoksa seçilen master notu; `stemler` seçili ve ducking açıksa
+`MX stemi ducking öncesidir; stemlerin toplamı master'a eşit değildir`; `LICENSE_REPORT.md` `rights.json`'dan eskiyse
+`lisans raporu bayat olabilir, yeniden üret`; seçili ama dosyası olmayan öğe.
+
+Skill çıkış kodları: 3 zorunlu öğe eksik, 4 lisans kapısı geçilmedi, 5 açık master seçimi geçersiz (Türkçe neden
+stderr'de).
 
 ---
 
