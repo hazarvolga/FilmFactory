@@ -105,9 +105,10 @@ def _bellek_bekle(film, kayit, adim, neden):
 
 
 def _cekim_engeli(film):
-    """Durak 2 (cekim) oncesi zorunlu koruma: H3 lisansi, brief GPU butcesi ve bos RAM (en son)."""
-    if oto.durum_hesapla(film).get("h3_lisans_gerekli"):
-        return H3_LISANS_HATA
+    """Durak 2 (cekim) oncesi zorunlu koruma: brief GPU butcesi ve bos RAM (en son).
+    H3 lisansi adim basinda denetlenmez (Faz 1.5a inceleme I1): H3 disi kalemler (kod, Blender) once cekilir, oto H3
+    cekim kaleminin hemen onunde durur. Lisans yokken H3 bu turda calismayacagi icin H3 RAM esigi de beklenmez."""
+    lisans_yok = bool(oto.durum_hesapla(film).get("h3_lisans_gerekli"))
     butce = _pilot_uretici.gpu_butcesi_dk(film)
     if butce is None:
         return "Brief'teki GPU bütçesi yetmiyor: brief.md'de GPU bütçesi (saat) okunamadı."
@@ -115,7 +116,7 @@ def _cekim_engeli(film):
                                  oto._adim_varsayilan(_pilot_uretici.CEKIM_KATMANI, None))
     if tahmin > butce:
         return f"Brief'teki GPU bütçesi yetmiyor ({butce / 60:g} saat, tahmin ~{tahmin:g} dk)."
-    return _bellek_engeli(film)
+    return None if lisans_yok else _bellek_engeli(film)
 
 
 def _etkin_omurga(omurga, kayit, sira):
@@ -350,6 +351,11 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner):
                                     "bekleme_nedeni": None})
     try:
         rc, uyarilar = _pilot_uretici.calistir(film, adim, runner)
+    except _pilot_uretici.LisansBekliyor as e:
+        # H3 disi planlar cekildi; H3 cekimi lisans bekliyor: hata degil bekleme, lisansi yalniz yonetmen kabul eder
+        for u in e.uyarilar:
+            kayit = _uyari_ekle_tek(kayit, adim, str(u))
+        return "dur", _bellek_bekle(film, {**kayit, "is": None}, adim, H3_LISANS_HATA)
     except (RuntimeError, ValueError, KeyError) as e:
         return "dur", _hata_yaz(film, {**kayit, "is": None}, adim, str(e))
 

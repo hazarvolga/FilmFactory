@@ -29,7 +29,7 @@ def test_lisans_yoksa_cekim_adiminda_bekler_hata_degil(monkeypatch, film):  # no
     assert p["durum"] == "bekliyor" and p["son_hata"] is None
     assert p["adim"] == "cekim"
     assert "H3 lisansı kabul edilmedi" in p["bekleme_nedeni"]
-    assert "cekim" not in hat.cagrilar
+    assert hat.cagrilar == ["cekim"]                 # inceleme I1: H3 disi kalemler kosar, H3 cekimi lisans bekler
     sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
     assert sl["h3_lisans_kabul"] is True             # fikstur; kod lisansi degistirmedi
 

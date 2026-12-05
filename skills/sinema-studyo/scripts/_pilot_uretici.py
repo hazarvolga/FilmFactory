@@ -174,11 +174,17 @@ def _durak1_calistir(film, adim, runner_fn):
     return 0, uyarilar
 
 
+class LisansBekliyor(RuntimeError):
+    """H3 disi kalemler cekildi; H3 cekimi yonetmenin lisans onayini bekliyor (hata degil, Faz 1.5a inceleme I1)."""
+
+    def __init__(self, uyarilar):
+        super().__init__(oto.LISANS_BEKLIYOR_UYARI)
+        self.uyarilar = list(uyarilar or [])
+
+
 def _durak2_engeli(film, katman):
-    """Cekim kendiliginden baslamadan: H3 lisansi (asla otomatik gecmez) ve brief'teki GPU butcesi."""
-    if oto.durum_hesapla(film).get("h3_lisans_gerekli"):
-        return ("MiniMax H3 lisansı (h3_lisans_kabul) yönetmen onaylamadan çekim başlamaz; "
-                "Başlangıç ekranında lisansı kabul edin.")
+    """Cekim kendiliginden baslamadan: brief'teki GPU butcesi. H3 lisansi burada degil, oto'da yalniz H3 cekim
+    kaleminin hemen onunde denetlenir (asla otomatik gecmez); kod ve Blender planlari lisansi beklemez."""
     butce = gpu_butcesi_dk(film)
     if butce is None:
         return "Brief'te GPU bütçesi (saat) okunamadı; çekim bütçesiz kendiliğinden başlamaz."
@@ -193,7 +199,9 @@ def _durak2_calistir(film, katman, runner_fn):
     engel = _durak2_engeli(film, katman)
     if engel:
         return 2, [engel]
-    rc, rapor = oto.baslat(film, durak=2, calistir=runner_fn, katman=katman)
+    rc, rapor = oto.baslat(film, durak=2, calistir=runner_fn, katman=katman, yalniz_h3_disi=True)
+    if rc == 0 and (rapor or {}).get("durum") == oto.LISANS_BEKLIYOR:
+        raise LisansBekliyor([u for u in _rapor_uyarilari(rc, rapor) if u != oto.LISANS_BEKLIYOR_UYARI])
     return rc, _rapor_uyarilari(rc, rapor)
 
 

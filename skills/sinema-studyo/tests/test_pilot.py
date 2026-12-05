@@ -131,6 +131,8 @@ class SahteHat:
 
     def calistir(self, film, adim, runner_fn):
         self.cagrilar.append(adim)
+        if _pilot_uretici.SEGMENT.get(adim) == "durak2" and oto.durum_hesapla(film).get("h3_lisans_gerekli"):
+            raise _pilot_uretici.LisansBekliyor([])     # gercek oto: H3 disi kalemler kostu, H3 lisans bekler
         if adim in ("sinopsis", "niyet", "goz_denetimi"):
             self.durumlar[adim] = "onay_bekliyor"
         elif _pilot_uretici.SEGMENT.get(adim) == "durak2":
@@ -253,7 +255,7 @@ def test_h3_lisansi_cekim_oncesi_de_korur(monkeypatch, film):
     r = pilot.yurut(film)
     assert r["pilot"]["durum"] == "bekliyor"
     assert "H3 lisansı" in r["pilot"]["bekleme_nedeni"]
-    assert "cekim" not in hat.cagrilar
+    assert hat.cagrilar == ["cekim"]                 # inceleme I1: H3 disi kalemler icin adim kosar, H3 bekler
 
 
 def test_gpu_butcesi_yoksa_veya_asarsa_cekim_baslamaz(monkeypatch, film):
@@ -665,10 +667,12 @@ def test_h3_plani_yoksa_bellek_engeli_yok(monkeypatch, film):
     assert pilot._cekim_engeli(film) is None
 
 
-def test_lisans_engeli_bellekten_once_gelir_ve_hatadir(monkeypatch, film):
+def test_lisans_yokken_adim_basinda_engel_yok_h3_bellek_esigi_beklenmez(monkeypatch, film):
+    """Faz 1.5a inceleme I1: lisans H3 cekim kaleminin onunde denetlenir; bu turda H3 kosmayacagi icin H3 RAM esigi
+    kod/Blender planlarini bekletmez."""
     SahteHat(lisans=True).bagla(monkeypatch)
     _bellek(monkeypatch, 4.0, 0.0)
-    assert pilot._cekim_engeli(film) == pilot.H3_LISANS_HATA
+    assert pilot._cekim_engeli(film) is None
 
 
 # ---------------------------------------------------------------- Paket1 fix 2: engel yalniz cekilecek H3 kaldiysa
@@ -718,7 +722,9 @@ def test_cekilecek_h3_var_adim_cekim_dusuk_ram_bekler(monkeypatch, film):
 def test_lisans_ve_butce_engeli_cekim_tamam_olsa_da_kalir(monkeypatch, film):
     SahteHat(lisans=True).bagla(monkeypatch)
     _take_log(film, [("sc01_sh01", _pilot_uretici.CEKIM_KATMANI, "GECTI")])
-    assert pilot._cekim_engeli(film) == pilot.H3_LISANS_HATA
+    assert pilot._cekim_engeli(film) is None          # lisans adim basinda engel degil (inceleme I1)
+    SahteHat(lisans=True, gpu_dk=10_000.0).bagla(monkeypatch)
+    assert "GPU bütçesi yetmiyor" in pilot._cekim_engeli(film)
     SahteHat(gpu_dk=10_000.0).bagla(monkeypatch)
     assert "GPU bütçesi yetmiyor" in pilot._cekim_engeli(film)
 
