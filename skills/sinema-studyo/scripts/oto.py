@@ -45,6 +45,7 @@ import _omurga_kapi  # noqa: E402  (A3: pilotun giris/cikis kapilari)
 import _dogrulayici  # noqa: E402  (A6: look adimi look_belirli ile denetlenir)
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
+import _referans  # noqa: E402  (karakter sayfasi: tur kapisi onden panelde)
 import _renk  # noqa: E402  (Faz A: renk katmani teslim adimlari)
 import _tarif  # noqa: E402
 import _uretim_durum  # noqa: E402  (KILIT 1 gecmisi: Studio ile ayni okuyucu)
@@ -983,11 +984,14 @@ def _tur_uygun(beklenen, tur, giysili):
     return tur == beklenen and not (beklenen == "hayvan" and giysili)
 
 
-def _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar):
+def _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar, sayfa=False):
     """Karakter referansinin turu beklenenle (insan | hayvan | yaratik) ayni mi: kedi insan ya da giysili cizildiyse bir kez +17 tohumla
-    yeniden dener. Goru modeli yanit vermezse ya da iki denemede de tutmazsa (aday, False) doner: otomatik kilitlenmez."""
+    yeniden dener. Goru modeli yanit vermezse ya da iki denemede de tutmazsa (aday, False) doner: otomatik kilitlenmez.
+    `sayfa=True`: aday karakter sayfasidir; tur sayfanin onden panelinde denetlenir, yenileme `gorsel sayfa --seed` ile yapilir."""
+    onek = "sayfa:" if sayfa else "aday:"
+    bak = (lambda y: str(_referans.tek_gorunum(y))) if sayfa else str
     beklenen = _karakter.karakter_turu(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).get(k["id"]))
-    durum, tur, giysi = _tur_denetle(aday, runner_fn, calistirilan)
+    durum, tur, giysi = _tur_denetle(bak(aday), runner_fn, calistirilan)
     if durum == "yapilamadi":
         uyarilar.append(f"{k['id']}: Görü modeli yanıt vermedi; manuel kontrol gerekli (referans otomatik kilitlenmedi).")
         return aday, False
@@ -995,9 +999,9 @@ def _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar):
         return aday, True
     seed = str(42 + TUR_KAPISI_ARTIS)
     rc, out, _ = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", [*args, "--seed", seed])
-    aday2 = _satirdan_yol(out, "aday:") if rc == 0 else None
+    aday2 = _satirdan_yol(out, onek) if rc == 0 else None
     if aday2:
-        durum2, tur2, giysi2 = _tur_denetle(aday2, runner_fn, calistirilan)
+        durum2, tur2, giysi2 = _tur_denetle(bak(aday2), runner_fn, calistirilan)
         if durum2 == "tamam" and _tur_uygun(beklenen, tur2, giysi2):
             return aday2, True
     uyarilar.append(f"{k['id']}: referans {beklenen} olmali ama {tur}{' (giysili)' if giysi else ''} cizilmis; iki denemede de tutmadi, "
@@ -1049,6 +1053,18 @@ def _glb_otomatik_mi():
     return _ortak.ayarlar().get("glb_otomatik") is True
 
 
+def _karakter_sayfasi_uret(film, k, runner_fn, calistirilan, uyarilar):
+    """Karakter kimligi icin 10 panelli sayfa uretir (`gorsel sayfa`); tur kapisi onden panelde calisir.
+    (sayfa png | None, gecti): None = sayfa uretilemedi, cagiran tek goruntulu yola duser."""
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", ["sayfa", str(film), "--ad", k["id"]])
+    sayfa = _satirdan_yol(out, "sayfa:") if rc == 0 else None
+    if not sayfa:
+        neden = (err or out or f"rc={rc}").strip()[-120:]
+        uyarilar.append(f"{k['id']}: karakter sayfası üretilemedi, tek görüntülü referansla devam edildi ({neden})")
+        return None, False
+    return _tur_kapisi(film, k, sayfa, ["sayfa", str(film), "--ad", k["id"]], runner_fn, calistirilan, uyarilar, sayfa=True)
+
+
 def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
     """Referansi olmayan her kimlik icin 1 onizleme adayi + otomatik on-kilit (yonetmen degistirebilir).
     Kisa karakter/mekan tarifi once zenginlestirilir; ardindan FLUX oncesi MLX-Serve dil modeli bosaltilir."""
@@ -1066,18 +1082,28 @@ def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
         mekan = _isik_mekani(film, k["id"]) if k["tur"] == "isik" else None
         if mekan:
             args += ["--mekan", mekan]   # ayni mekan yeniden isiklandirilir (deniz kiyisi terasi icat edilmez)
-        kaynakli = _oto_kritik.referans_argv(film, k["id"]) if k["tur"] == "nesne" else None
-        rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", kaynakli or args)   # kritik: kaynaktan turet
-        aday = _satirdan_yol(out, "aday:") if rc == 0 else None
-        if not aday:
-            uyarilar.append(f"{k['id']}: onizleme uretilemedi ({(err or out or '').strip()[-120:]})")
-            continue
-        uretilen += 1
-        if k["tur"] == "karakter":
-            aday, gecti = _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar)
-            if not gecti:
+        aday = None
+        if k["tur"] == "karakter" and _ortak.ayarlar().get("karakter_sayfasi_pilot", True):
+            aday, gecti = _karakter_sayfasi_uret(film, k, runner_fn, calistirilan, uyarilar)
+            if aday and not gecti:
+                uretilen += 1
                 _kontrol_gerekli_isaretle(film, k["grup"], k["id"], True)
                 continue
+        if aday:
+            uretilen += 1   # sayfa uretildi ve tur kapisindan gecti
+        else:   # sayfa kapali ya da uretilemedi: bugunku tek goruntulu yol
+            kaynakli = _oto_kritik.referans_argv(film, k["id"]) if k["tur"] == "nesne" else None
+            rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", kaynakli or args)   # kritik: kaynaktan turet
+            aday = _satirdan_yol(out, "aday:") if rc == 0 else None
+            if not aday:
+                uyarilar.append(f"{k['id']}: onizleme uretilemedi ({(err or out or '').strip()[-120:]})")
+                continue
+            uretilen += 1
+            if k["tur"] == "karakter":
+                aday, gecti = _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar)
+                if not gecti:
+                    _kontrol_gerekli_isaretle(film, k["grup"], k["id"], True)
+                    continue
         rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel",
                                         ["onayla", f, k["bayrak"], k["id"], "--dosya", aday, "--kaynak", "otomatik"])
         if rc != 0:
