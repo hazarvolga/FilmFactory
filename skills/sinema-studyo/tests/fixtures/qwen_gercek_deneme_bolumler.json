@@ -1,0 +1,13 @@
+{
+  "aciklama": "Gercek deneme (2026-12-05, Qwen2.5-Coder-14B) bolumleri; yapi dogru, ayrinti zayif. Ayrinti kurali bunu dusurmeli.",
+  "kadraj": "The camera starts as a close-up (CU) of the dark corner, then slowly pushes in to become an extreme close-up (ECU) of the hidden watcher's eyes, maintaining an eye-level, straight-on point of view (POV). The lens used is a 50mm, with a shallow depth of field set at f/1.8, ensuring that the eyes of the hidden watcher are sharp while the rest of the scene melts into blur.",
+  "subject_etiket": "Hidden Watcher",
+  "subject_action": "The hidden watcher gazes intently at the camera.",
+  "environment_etiket": "Cargo Hold, Galleon, Nighttime",
+  "environment": "The scene takes place in the lower cargo hold of a 17th-century Ottoman galleon, featuring stacked rough oak crates and heavy tarred sailcloth tarps. A single distant swinging oil lantern casts flickering shadows, illuminating the area.",
+  "camera_motion": "The camera moves slowly in a push-in motion from the dark corner towards the hidden watcher, maintaining stability throughout the shot.",
+  "end_state": "By the end of the clip, the hidden watcher's gaze remains intense, and the camera is close enough to reveal the faint details of the eyes and nose.",
+  "lighting_atmosphere": "The warm amber glow from the swinging oil lantern creates deep shadows and highlights the eyes of the hidden watcher. The contrast is high, with the darkness of the hold contrasting sharply with the light.",
+  "image_quality": "High photorealism, detailed textures of the wooden crates and sailcloth, wide dynamic range.",
+  "avoid": "Anatomy failure, anachronism, wrong light, look, no watermark, no text, no subtitles, no logos"
+}

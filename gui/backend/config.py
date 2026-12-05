@@ -67,6 +67,7 @@ ALLOWED_SUBCOMMANDS = frozenset({
     "storyboard",
     "medya",
     "cekim",
+    "prompt",
     "kod",
     "motor",
     "kare",

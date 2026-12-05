@@ -34,6 +34,7 @@ from .routes import (
     pickup,
     pilot,
     projects,
+    prompt_zengin,
     queue,
     renk,
     shoot,
@@ -134,6 +135,7 @@ for router in (
     uretim_durum.router,
     adimlar.router,
     kod_uret.router,
+    prompt_zengin.router,
 ):
     app.include_router(router, prefix="/api")
 

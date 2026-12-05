@@ -538,3 +538,29 @@ def test_kadro_kilitle_sayfa_reddeder(monkeypatch: pytest.MonkeyPatch):
     assert calls == []
     mod.kadro_kilitle("film-x", "characters", "ayse", "01_bible/referans/karakter/ayse__kart__s42.png")
     assert calls[0]["path"] == "/api/projects/film-x/cast/characters/ayse/lock"
+
+
+def test_prompt_zengin_durum_salt_okur(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch, {"plan": "sc01_sh01", "tazelik": "taze"})
+    assert mod.prompt_zengin_durum("film-x", "sc01_sh01")["tazelik"] == "taze"
+    assert calls[0]["method"] == "GET" and calls[0]["path"] == "/api/projects/film-x/shots/sc01_sh01/prompt-zengin"
+
+
+def test_prompt_zengin_onizle_ve_uret_belirtecle(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch, {"ok": True, "confirm_token": "tok-1", "estimate": "GPU"})
+    on = mod.prompt_zengin_onizle("film-x", "sc01_sh01")
+    mod.prompt_zengin_uret("film-x", "sc01_sh01", confirm_token=on["confirm_token"])
+    assert calls[0]["json_body"] == {"yeniden": False, "dry_run": True}
+    assert calls[1]["json_body"] == {"yeniden": False, "dry_run": False, "confirm_token": "tok-1"}
+    for fn in (mod.prompt_zengin_onizle, mod.prompt_zengin_uret):
+        assert "onayı ajan vermez" in fn.__doc__
+
+
+def test_prompt_zengin_uret_belirtecsiz_cagri_yapmaz(monkeypatch: pytest.MonkeyPatch):
+    mod = _load_mod()
+    calls = _kayitli_api(mod, monkeypatch)
+    with pytest.raises(ValueError):
+        mod.prompt_zengin_uret("film-x", "sc01_sh01", confirm_token=" ")
+    assert calls == []

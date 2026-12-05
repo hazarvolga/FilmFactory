@@ -479,7 +479,7 @@ def test_telemetry_hub_shares_single_sampler_across_subscribers(monkeypatch: pyt
     asyncio.run(_run())
 
 
-def test_mcp_summary_matches_all_38_tools_and_dynamic_port(monkeypatch: pytest.MonkeyPatch):
+def test_mcp_summary_matches_all_41_tools_and_dynamic_port(monkeypatch: pytest.MonkeyPatch):
     mcp_path = Path(__file__).resolve().parents[3] / "mcp" / "filmfactory_mcp.py"
     spec = importlib.util.spec_from_file_location("filmfactory_mcp_check", mcp_path)
     assert spec and spec.loader
@@ -488,7 +488,7 @@ def test_mcp_summary_matches_all_38_tools_and_dynamic_port(monkeypatch: pytest.M
 
     registered = {t.name for t in mod.mcp._tool_manager.list_tools()}
     summarized = {name for name, _ in sys_route._MCP_TOOLS_SUMMARY}
-    assert len(registered) == 38   # Paket1 fix 1: kod_render_onizle; Faz E4: kadro_onizleme_onizle
+    assert len(registered) == 41   # Paket1 fix 1: kod_render_onizle; Faz E4: kadro_onizleme_onizle; prompt_zengin x3
     assert summarized == registered
 
     monkeypatch.setattr(sys_route, "HOST", "127.0.0.1")

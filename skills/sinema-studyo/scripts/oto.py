@@ -34,6 +34,7 @@ import _karakter  # noqa: E402
 import _kurtarma  # noqa: E402
 import _pickup  # noqa: E402
 import _plan_ice  # noqa: E402
+import _prompt_zengin  # noqa: E402  (H3 prompt zenginlestirme adimi)
 import _uretim_kapilari  # noqa: E402
 import _kart_oner  # noqa: E402
 import _miks_kaynak  # noqa: E402
@@ -1319,9 +1320,46 @@ def _onizleme_uret(film, shot, kaynak, runner_fn, calistirilan, uyarilar):
     _flux_kare(film, shot, runner_fn, calistirilan, uyarilar)
 
 
-def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
-    """Karesi olmayan her AI plani icin keyframe (ve iki_kare planlarda bitis karesi); kaynak=otomatik yazilir."""
+def _prompt_zengin_yurut(film, runner_fn, calistirilan, uyarilar, adim_id="keyframes"):
+    """Taze zengin promptu olmayan H3 planlari icin `sinema.py prompt zenginlestir --hepsi --bayat --yaz --yeniden`.
+
+    Onay degildir, onay dosyalarina yazmaz. Elle duzenlenmis kayit ezilmez (uyari). Hata pilotu durdurmaz: cekime
+    eski kurucu prompt gider. Gunluk oto.json `prompt_zengin` alanina, komut calistirilan listesine (adim
+    `prompt_zengin`), mesajlar `[prompt]` onekiyle uyarilara yazilir. LLM isi: MLX bellek kurali cagiranindir
+    (keyframe ve H3 oncesi bosaltma bu adimdan SONRA kosar)."""
     film = Path(film)
+    hedef, atlanan = _prompt_zengin.hedefler(film, hepsi=True, bayat=True)
+    uyarilar.extend(f"[prompt] {u}" for u in atlanan)
+    if not hedef:
+        return None
+    rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "prompt_zengin", "prompt",
+                                    ["zenginlestir", str(film), "--hepsi", "--bayat", "--yaz", "--yeniden", "--json"])
+    try:
+        veri = json.loads(out or "{}")
+    except ValueError:
+        veri = {}
+    planlar = veri.get("planlar") if isinstance(veri, dict) else None
+    uretilen = [p["plan"] for p in planlar or [] if p.get("yazildi")]
+    hata = None if rc == 0 else (err or out or f"cikis {rc}").strip()[-200:]
+    for p in planlar or []:
+        uyarilar.extend(f"[prompt] {p['plan']}: {u}" for u in p.get("uyarilar") or [])
+        son = p.get("son_deneme") or {}
+        if son:   # oz-denetim dususu: modelin son ciktisi kisaltilmis olarak gunluge (plan kaydina degil)
+            ozet = "; ".join(f"{k}: {_prompt_zengin.kisalt(son[k], 140)}"
+                             for k in ("subject_action", "camera_motion", "end_state") if son.get(k))
+            uyarilar.append(f"[prompt] {p['plan']}: son deneme ({p.get('hata') or 'öz-denetim düştü'}): {ozet}")
+    if hata:
+        uyarilar.append(f"[prompt] Zengin prompt yazilamadi ({hata}); bu planlarda cekime eski kurucu prompt gider.")
+    _oto_bayrak(film, prompt_zengin={"tarih": datetime.datetime.now().isoformat(timespec="seconds"), "adim": adim_id,
+                                     "hedef": [s["id"] for s in hedef], "uretilen": uretilen, "hata": hata})
+    return None
+
+
+def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
+    """Karesi olmayan her AI plani icin keyframe (ve iki_kare planlarda bitis karesi); kaynak=otomatik yazilir.
+    Once taze zengin promptu olmayan H3 planlari zenginlestirilir (FLUX istemi duragan bolumleri kullanir)."""
+    film = Path(film)
+    _prompt_zengin_yurut(film, runner_fn, calistirilan, uyarilar)
     yol = film / "03_previz" / "shotlist.json"
     sl = _json_oku_sessiz(yol, {}) or {}
     bosaltildi = False
@@ -2788,6 +2826,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             # ikinci denetim: kod/Blender surerken KILIT 1 kaldirildiysa H3'e gecilmez (kilit duruyorsa sira degismez)
             if _kilit1_bekliyor(film) and list((film / "03_previz").glob("storyboard_p*.png")):
                 return 0, _kilit1_duraklat(film, calistirilan, uyarilar)
+            _prompt_zengin_yurut(film, runner_fn, calistirilan, uyarilar, adim_id="h3_cekim")
             (mlx_bosalt_fn or _mlx_bosalt)()
             args = [str(film), "--katman", katman, "--adim", str(adim_val), "--yeniden-dene", str(yeniden_dene)]
             rc, out, err = runner_fn("cekim", args)

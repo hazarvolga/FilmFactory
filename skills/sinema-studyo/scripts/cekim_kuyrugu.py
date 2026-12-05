@@ -46,6 +46,7 @@ import _kurtarma  # noqa: E402
 import _look_dna  # noqa: E402
 import _ortak  # noqa: E402
 import _pickup  # noqa: E402
+import _prompt_zengin  # noqa: E402
 
 VT = _ortak.vt_root()
 SD_CLI = VT / "engine_mac" / "bin" / "sd-cli"
@@ -388,6 +389,79 @@ def _fizik_kilidi_aktif(shot, cont):
     return profil not in ("fantastik", "fantasy", "serbest", "off")
 
 
+H3_MAKS_KARAKTER = 7000      # H3'e giden son metin (sarmalayici + govde + kuyruk satiri) icin kesin ust sinir
+
+
+def _cumle(s):
+    s = (s or "").strip()
+    if not s:
+        return ""
+    s = s[0].upper() + s[1:]
+    return s if s.endswith((".", "!", "?")) else s + "."
+
+
+def _durum_parcalari(shot, cont, film, yalniz_metin=False):
+    """Plan varlik durumu (asset_state), sahnenin dinamik durumu ve mekan yerlesimi (kurucu ve zengin yol ortak).
+    yalniz_metin: sozluk degerli asset_state kaydi Python repr'i olarak gitmesin (dinamik durum onu zaten ozetler)."""
+    parca = []
+    as_raw = shot.get("asset_state")
+    if as_raw:
+        as_map = cont.get("asset_states") or {}
+        for anahtar in ([as_raw] if isinstance(as_raw, str) else list(as_raw)):
+            v = as_map.get(anahtar)
+            if v and (isinstance(v, str) or not yalniz_metin):
+                parca.append(str(v).strip())
+    dinamik = _asset_state.durum_ozeti(film, shot, cont)
+    if dinamik and dinamik not in parca:
+        parca.append(dinamik)
+    yerlesim = _asset_state.spatial_layout_ozeti(cont, shot.get("location", ""))
+    if yerlesim:
+        parca.append(yerlesim)
+    return parca
+
+
+def zengin_kilit_kuyrugu(shot, cont, film=None):
+    """Zengin prompta kodla eklenen belirlenimci kilitler (kurucuyla ayni kurallar): varlik ve sahne durumu, mekan
+    yerlesimi, insan cilt/uzak plan kurali, gercek dunya fizik kilidi ve coklu referans kilidi. Model yazmaz."""
+    durum = _durum_parcalari(shot, cont, film, yalniz_metin=True)
+    kurallar = list(_h3_insan_kurallari(shot, cont))
+    if _fizik_kilidi_aktif(shot, cont):
+        kurallar.append(GERCEK_DUNYA_FIZIK_KILIDI)
+    parca = [_cumle("; ".join(durum)), *(_cumle(k) for k in kurallar), ref_mod_ifadesi(ref_mod_ozeti(shot, cont))]
+    return " ".join(x for x in parca if x)
+
+
+def _kilit_ekle(govde, kuyruk):
+    """Kilit paragrafini Avoid bolumunden once (yoksa sona) yerlestirir."""
+    if not kuyruk:
+        return govde
+    isaret = "\n\nAvoid / Negative constraints:"
+    if isaret in govde:
+        bas, son = govde.split(isaret, 1)
+        return f"{bas}\n\n{kuyruk}{isaret}{son}"
+    return f"{govde}\n\n{kuyruk}"
+
+
+def _zengin_h3(zengin, shot, cont, film, ek_uzunluk):
+    """Taze zengin kayittan H3 metni: kilit kuyrugu + sarmalayici; son metin (cagiranin kuyruk satiri dahil)
+    H3_MAKS_KARAKTER'i asamaz, govde butceye sigdirilir."""
+    govde = str(zengin["metin"]).strip()
+    if _prompt_zengin.h3_sarmali_mi(govde):
+        return govde
+    kuyruk = zengin_kilit_kuyrugu(shot, cont, film)
+    butce = H3_MAKS_KARAKTER - ek_uzunluk - len(_h3_sarmala("", shot, cont)) - (len(kuyruk) + 2 if kuyruk else 0)
+    sigan = _prompt_zengin.butceye_sigdir(zengin, butce)
+    if len(sigan) < len(govde):
+        print(f"    UYARI: {shot.get('id')}: zengin prompt H3 siniri icin {len(govde)} -> {len(sigan)} karaktere kisaltildi.")
+    return _h3_sarmala(_kilit_ekle(sigan, kuyruk), shot, cont)
+
+
+def h3_uzunluk_uyarisi(shot_id, prompt):
+    if len(prompt) > H3_MAKS_KARAKTER:
+        print(f"    UYARI: {shot_id}: H3 promptu {len(prompt)} karakter (sinir {H3_MAKS_KARAKTER}); "
+              "prompt_override ya da kurucu metni kisaltilmali.")
+
+
 def _karakter_adlari(cont):
     """continuity.json karakter kimlikleri ve adlari: isik ceviricisi beyaz listesi."""
     adlar = []
@@ -400,19 +474,29 @@ def _karakter_adlari(cont):
     return adlar
 
 
-def prompt_kur(shot, cont, film=None):
+def _h3_sarmala(govde, shot, cont):
+    """Hazir govdeyi H3 alanlarina sarar: (resim basligi) + integrated_multimodal_description + 2 ses alani."""
+    soundscape, muzik = _h3_ses_ayir(shot, cont)
+    baslik = _h3_kare_basligi(shot)
+    on = (baslik + "\n\n") if baslik else ""
+    return (
+        f"{on}integrated_multimodal_description: [Shot 1] {govde}\n"
+        f"overall_soundscape: {soundscape}\n"
+        f"non_diegetic_music: {muzik}"
+    )
+
+
+def prompt_kur(shot, cont, film=None, ek_uzunluk=0):
+    """Oncelik: prompt_override (yonetmen) > taze prompt_zengin (sinema.py prompt) > kayitlardan kurucu.
+    ek_uzunluk: cagiranin sona ekleyecegi satirin (hareket kuyrugu) uzunlugu; zengin yol butcesine girer."""
     if shot.get("prompt_override"):
         p = shot["prompt_override"].strip()
         if "integrated_multimodal_description:" not in p and "Audio:" not in p:
-            soundscape, muzik = _h3_ses_ayir(shot, cont)
-            baslik = _h3_kare_basligi(shot)
-            on = (baslik + "\n\n") if baslik else ""
-            return (
-                f"{on}integrated_multimodal_description: [Shot 1] {p}\n"
-                f"overall_soundscape: {soundscape}\n"
-                f"non_diegetic_music: {muzik}"
-            )
+            return _h3_sarmala(p, shot, cont)
         return p
+    zengin = _prompt_zengin.taze_kayit(film, shot, cont)
+    if zengin:
+        return _zengin_h3(zengin, shot, cont, film, ek_uzunluk)
     eksik = []
     karakter = []
     for c in shot.get("characters") or []:
@@ -447,21 +531,7 @@ def prompt_kur(shot, cont, film=None):
     hareket = _h3_kamera_hareketi_duzenle(shot.get("move"))
     cagri = ", ".join(x for x in [shot.get("size"), shot.get("angle"), hareket] if x)
     yer = ", ".join(x for x in [mekan, saat] if x)
-    durum_parca = []
-    as_raw = shot.get("asset_state")
-    if as_raw:
-        as_list = [as_raw] if isinstance(as_raw, str) else list(as_raw)
-        as_map = cont.get("asset_states") or {}
-        for anahtar in as_list:
-            v = as_map.get(anahtar)
-            if v:
-                durum_parca.append(str(v).strip())
-    dinamik_durum = _asset_state.durum_ozeti(film, shot, cont)
-    if dinamik_durum and dinamik_durum not in durum_parca:
-        durum_parca.append(dinamik_durum)
-    mekan_yerlesim = _asset_state.spatial_layout_ozeti(cont, shot.get("location", ""))
-    if mekan_yerlesim:
-        durum_parca.append(mekan_yerlesim)
+    durum_parca = _durum_parcalari(shot, cont, film)
     def _kural_gecerli(deger):
         t = str(deger or "").strip()
         k = t.rstrip(".,;:!? ").lower()
@@ -575,9 +645,11 @@ def yeniden_dene(shot, hata_sinifi, cek, max_deneme=_kurtarma.MAX_DENEME):
 
 def plan_yeniden_kur(p, yeni_shot, cont, film=None):
     """Kurtarma onerisi uygulanmis shot ile plan girdisini yeniden kurar (yeni prompt, seed, take adi)."""
-    prompt = prompt_kur(yeni_shot, cont, film=film)
+    ek = len(p["kuyruk_satiri"]) + 1 if p.get("kuyruk_s") else 0
+    prompt = prompt_kur(yeni_shot, cont, film=film, ek_uzunluk=ek)
     if p.get("kuyruk_s"):
         prompt = prompt + "\n" + p["kuyruk_satiri"]
+    h3_uzunluk_uyarisi(yeni_shot.get("id"), prompt)
     seed = int(yeni_shot.get("seed") if yeni_shot.get("seed") is not None else p["seed"])
     ph = hashlib.sha1(hash_kaynak_kur(prompt, p.get("end"), p.get("ref"), p.get("kuyruk_s"),
                                       p.get("kuyruk_ref", False)).encode("utf-8")).hexdigest()[:7]
@@ -911,11 +983,12 @@ def main():
             kare = tavan
         if kare > tavan:
             uyari = (uyari + "; " if uyari else "") + f"--zorla: {kare} kare bu katmanda olculmedi"
-        prompt = prompt_kur(s, cont, film=film)
         kuyruk_s = kuyruk_suresi(s)
         kuyruk_satiri = kuyruk_istemi(kuyruk_s, tum_planlar.get(s["chain_from"])) if kuyruk_s else ""
+        prompt = prompt_kur(s, cont, film=film, ek_uzunluk=len(kuyruk_satiri) + 1 if kuyruk_s else 0)
         if kuyruk_s:
             prompt = prompt + "\n" + kuyruk_satiri
+        h3_uzunluk_uyarisi(s["id"], prompt)
         ref = ref_girdi_ozeti(s, film, a.dry_run)
         kuyruk_ref = kuyruk_referansi(s)
         hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s, kuyruk_ref)

@@ -65,6 +65,7 @@ işi, kurulumdan şüphe varsa: `python3 "$S/sinema.py" doctor`.
 | **Blender: 3B set ve plan sahnesi** (Master Set, plan `.blend`, kamera/lens, motive ışık, HDRI, floorplan, blockout → FLUX ilk/son kare) | `blender durum|kaynak polyhaven|set-kur|floorplan|sahne-kur|kareler|cekim|ac|glb-al|donanim` | `references/blender-sahne.md` |
 | **Blender paketi** (vendor blender-skills): varlık/sahne QA, gün saati ve atmosfer, yağış/ıslaklık/şimşek, kadro turntable (4 açı) | `blender qa|atmosfer|hava|turntable` (`--sadece-plan` dry-run; turntable `--onay`) | `references/blender-sahne.md` §9 |
 | Kamera: MiniMax H3 kuyruğu | `cekim <film>` | `references/h3-cekim.md` |
+| **Zengin H3 promptu:** yerel dil modeli plan, sahne, Look DNA ve süreklilikten bölümlü İngilizce prompt yazar; CAPP §8 sırası, öz-denetim, tek geri bildirim turu, düşerse eski kurucu. Öncelik: override > taze zengin > kurucu. Pilot keyframe ve H3 öncesi kendisi tazeler | `prompt zenginlestir <film> --plan ID|--hepsi [--bayat] [--yaz] [--yeniden] [--on-kontrol] [--json]`, `prompt durum`, `prompt kaydet --metin` | `references/prompt-zenginlestirme.md` |
 | Kamera: diğer motorlar (LTX, ComfyUI, özel CLI) | `motor liste`, `motor <film> --motor <ad>` | `engines/*.json` |
 | Dailies: pafta, son kare, dikiş | `kare sheet|extract|seam` | `references/sureklilik.md` §4-5 |
 | Kurgu ve conform (FCPXML/EDL, 4K) | `kurgu <film>` | `references/kurgu-renk-teslim.md` |

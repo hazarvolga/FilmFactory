@@ -1,0 +1,37 @@
+{
+  "aciklama": "Zengin prompt istemi icin ornek cift 1 (gece, ic mekan, tek karakter). Kaynak: Hazar'in Gemini olcut promptu, bolumlere cevrildi ve studyo kurallarina uyarlandi (Kelvin yok, uzun tire yok, renk tonu yok, DP adi yok). Model icerigi degil, ayrinti duzeyini ve yapiyi ornek alir.",
+  "girdi": {
+    "REGISTERED": {
+      "characters": [{"id": "golgedeki_gozcu", "tarif": "hidden watcher in the dark, face swallowed by shadow, only sharp deep-set human eyes visible"}],
+      "location": {"id": "kalyon_ambari", "tarif": "lower cargo hold of a 17th-century Ottoman galleon, stacked rough oak crates, heavy tarred sailcloth tarps"},
+      "time": {"id": "gece_yarisi", "tarif": "midnight at sea, a single distant swinging oil lantern, no moonlight"},
+      "objects": [{"id": "sandik", "tarif": "rough-hewn dark oak cargo crate with splintered edges"}],
+      "asset_states": []
+    },
+    "PLAN": {
+      "action": "Kutu/Örtü ardından bakan tekinsiz gözler: zifiri karanlık yarığın içinden izleyiciye hinlik ve sırla bakan gölgeli figürün gözlerine doğru kamera yaklaşımı.",
+      "size": "CU to ECU",
+      "angle": "eye-level, straight-on POV",
+      "move": "slow push-in"
+    },
+    "SCENE": "Ambar | Kamera yarığa yaklaşır; gözler bakar.",
+    "DURATION_S": 6,
+    "ASPECT_RATIO": "2.39:1",
+    "LOOK_DNA": "",
+    "PERIOD": "1670",
+    "VISUAL_RULES": {},
+    "FILM_AVOID": []
+  },
+  "cikti": {
+    "kadraj": "Close-up pushing slowly into an intense extreme close-up, straight-on eye-level POV framing that peers directly into a narrow dark slit between stacked oak cargo crates and a draped heavy black sailcloth tarp. An 85mm anamorphic lens at f/2.0 gives an ultra-shallow depth of field: foreground cloth fibers and splintered oak edges melt into soft dark blur while razor-sharp focus locks onto a pair of unsettling human eyes deep inside the pitch-black gap.",
+    "subject_etiket": "1670 Shadowed Watcher Behind the Slit",
+    "subject_action": "The hidden watcher is concealed completely inside the pitch-black cavity behind rough-hewn oak crates and coarse sailcloth. Almost the entire face is swallowed by shadow; only a pair of sharp, deep-set, unnervingly intense human eyes, the faint shadowed bridge of a weathered nose and subtle creases around the eyelids are barely visible. The eyes stay locked on the lens with quiet, calculating cunning, as if keeping a dark secret, and they narrow by a single millimeter. They are purely realistic human eyes with natural dark irises and faint moisture on the cornea.",
+    "environment_etiket": "1670 Galleon Cargo Hold at Midnight",
+    "environment": "Rough, splintered oak crate planks on one side and heavy, damp, coarse-woven burlap and tarred sailcloth folds on the other create tight foreground occlusion. Together they form an irregular, claustrophobic horizontal slit into pitch darkness. Faint dust motes drift slowly across the narrow opening, and the old wood shows salt stains and worn nail heads.",
+    "camera_motion": "A slow, relentless, hypnotic straight push-in creeps steadily closer toward the narrow dark slit until the watching eyes fill the tight gap. The camera glides rock-steady over one continuous take with zero shake, while the unseen lantern sways almost imperceptibly with the slow roll of the ship and the dust keeps floating across the dark foreground.",
+    "end_state": "The shadowed eyes fill the gap, narrowed by a millimeter, still staring into the lens; the tiny warm catchlights have shifted slightly with the swaying lantern and the camera rests at the slit.",
+    "lighting_atmosphere": "Extreme low-key, single-source chiaroscuro. Only a very faint stray sliver of dim warm amber light, like a distant oil lamp, grazes the rough edges of the crate and the coarse weave of the foreground tarp. Inside the slit it catches as two tiny, razor-sharp wet catchlights in the pupils. Everything else inside and around the gap drops into deep nocturnal black, with no overhead light, no fill light and no cold moonlight.",
+    "image_quality": "Photorealistic live-action historical thriller footage with natural high dynamic range. Crisp tactile textures of weathered damp sailcloth weave, rough splintered oak, fine skin creases and wet corneal reflections, with deep clean blacks and no halo around highlights.",
+    "avoid": "no glowing supernatural eyes, no red or yellow demon eyes, no monster or creature face, no fully lit face, no bright hold or fill light, no modern cardboard boxes or plastic tarps, no modern clothing, no cartoon or horror-mask look, no deformed eyes or asymmetric pupils, no CGI plastic skin"
+  }
+}
