@@ -19,6 +19,7 @@ import _kimlik_ad
 import _sahne_bagla
 import _ortak
 import _prompt_saglayici
+import _senaryo_denetim
 import _tarif
 import _yorumcu
 
@@ -567,6 +568,12 @@ def kayitsiz_oneriler(oneriler, cont, yok_sayilan):
             if not _kayitli_mi(o, cont) and not any(_oneri_eslesir(y, o) for y in yok_sayilan or [])]
 
 
+def senaryo_uyarilari(film, sahneler=None):
+    """H3 senaryo denetimleri (yalniz uyari): sure sapmasi (>%25), kopya sahne (>=%90), bos sure/mekan."""
+    liste = sahneler if sahneler is not None else (yukle(film).get("sahneler") or [])
+    return _senaryo_denetim.senaryo_uyarilari(liste, brief_hedef_sure(film))
+
+
 def baglanti(film):
     """Kuralla (modelsiz) baglanti denetimi: sahne <-> kayit <-> plan <-> ses."""
     ids, cont = kimlikler(film)
@@ -608,6 +615,7 @@ def baglanti(film):
         "olasi_kopyalar": _kimlik_ad.olasi_kopyalar(cont),
         "baglanmamis_karakter": _sahne_bagla.baglanmamis_karakterler(sahneler, cont),
         "sekans_yok": bool(_sahne_bagla.perde_oner(sahneler)),
+        "senaryo_uyarilari": senaryo_uyarilari(film, sahneler),
     }
 
 

@@ -204,7 +204,8 @@ def senaryo_durum(film, st, sin, ust_metin=None):
     else:
         d = kayit.get("durum", "taslak")
     return {"durum": d, "sahne": len(sahneler), "detayli": sum(1 for s in sahneler if s.get("detay")), "model": kayit.get("model", ""),
-            "zaman": kayit.get("zaman", ""), "onay": _onay_normalize(kayit.get("onay")), "kaynak": kayit.get("kaynak", "uretim")}
+            "zaman": kayit.get("zaman", ""), "onay": _onay_normalize(kayit.get("onay")), "kaynak": kayit.get("kaynak", "uretim"),
+            "uyarilar": _senaryo.senaryo_uyarilari(film, sahneler)}
 
 
 def _senaryo_durum_yaz(film, durum, model="", onay=None, ust="", kaynak="uretim"):
@@ -467,8 +468,10 @@ def k_sekans_oner(a):
 def k_baglanti(a):
     film = _ortak.film_yolu(a.film)
     b = _senaryo.baglanti(film)
-    _cikti(a, b, f"sahne {b['sayilar']['sahne']}, plan {b['sayilar']['plan']}, eksik kayit {len(b['eksik_kayit'])}, "
-                 f"sahnesiz plan {len(b['planlar_sahnesiz'])}")
+    satir = (f"sahne {b['sayilar']['sahne']}, plan {b['sayilar']['plan']}, eksik kayit {len(b['eksik_kayit'])}, "
+             f"sahnesiz plan {len(b['planlar_sahnesiz'])}")
+    satir += "".join(f"\nUYARI: {u}" for u in b.get("senaryo_uyarilari") or [])
+    _cikti(a, b, satir)
 
 
 def _ayar_coz(ciftler):
@@ -668,7 +671,9 @@ def k_ses_taslagi(a):
 def k_durum(a):
     film = _ortak.film_yolu(a.film)
     s = durum_hesapla(film)
-    _cikti(a, s, f"anlatim: {'var' if s['anlatim']['var'] else 'yok'} | sinopsis: {s['sinopsis']['durum']}")
+    satir = f"anlatim: {'var' if s['anlatim']['var'] else 'yok'} | sinopsis: {s['sinopsis']['durum']}"
+    satir += "".join(f"\nUYARI: {u}" for u in (s.get("senaryo") or {}).get("uyarilar") or [])
+    _cikti(a, s, satir)
 
 
 def k_sureklilik(a, gonder=None):

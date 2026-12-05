@@ -113,7 +113,8 @@ def tara(film):
               "h3_engel": _ortak.h3_bolge_sorunu(sl) if h3 else "",
               "red_secim": _kapi.red_secim_sorunu(log), "atlamalar": _kapi.onay_oku(film)["atlamalar"],
               "zorunlu": _kapi.zorunlu_mu(film),
-              "gramer": _gramer.film_uyarilari(film, stres=_kapi.zorunlu_mu(film)), "hikaye": hk_uyari}
+              "gramer": _gramer.film_uyarilari(film, stres=_kapi.zorunlu_mu(film)), "hikaye": hk_uyari,
+              "senaryo_uyarilari": ((hk.get("senaryo") or {}).get("uyarilar") or []) if hk else []}
     return asamalar, gpu, lisans
 
 
@@ -176,6 +177,8 @@ def main():
         satir += ["", f"- **UYARI: {lisans['red_secim']}**"]
     if lisans["hikaye"]:
         satir += ["", f"- **UYARI: {lisans['hikaye']}** (engellemez; hikaye.py durum <film>)"]
+    for u in lisans.get("senaryo_uyarilari") or []:
+        satir += ["", f"- **UYARI (senaryo):** {u} (engellemez; hikaye.py baglanti <film>)"]
     pz_uyari = _prompt_zengin.bayat_uyarisi(film)
     if pz_uyari:
         satir += ["", f"- **UYARI: {pz_uyari}** (engellemez; sinema.py prompt durum <film>)"]
