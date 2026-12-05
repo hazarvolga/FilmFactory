@@ -147,24 +147,28 @@ def test_d01_read_edit_overview_clip_meta_secim_durumlari_ve_salt_okunur(
     assert meta[0]["notes_tr"] == "Acilis"
     assert meta[0]["dosya_var"] is True
     assert meta[0]["secili_take"] == "04_cekim/takes/sc01_sh01__t1.mp4"
+    assert meta[0]["secili_dosya_var"] is True
     assert meta[0]["secili_toplam_kare"] == 96
     assert meta[0]["secim_durumu"] == "uyumlu"
 
     # 2) degisti: klibin take'i eski ama diskte var; yeni SECILDI farkli ve 64 kare
     assert meta[1]["dosya_var"] is True
     assert meta[1]["secili_take"] == "04_cekim/takes/sc01_sh02__new.mp4"
+    assert meta[1]["secili_dosya_var"] is True
     assert meta[1]["secili_toplam_kare"] == 64
     assert meta[1]["secim_durumu"] == "degisti"
 
     # 3) dosya_yok: klibin take'i silinmis ama planin diskte SECILDI take'i var
     assert meta[2]["dosya_var"] is False
     assert meta[2]["secili_take"] == "04_cekim/takes/sc01_sh03__sel.mp4"
+    assert meta[2]["secili_dosya_var"] is True
     assert meta[2]["secili_toplam_kare"] == 48
     assert meta[2]["secim_durumu"] == "dosya_yok"
 
     # 4) secim_yok: klibin take'i diskte var ama planin SECILDI take'i yok
     assert meta[3]["dosya_var"] is True
     assert meta[3]["secili_take"] is None
+    assert meta[3]["secili_dosya_var"] is False
     assert meta[3]["secili_toplam_kare"] is None
     assert meta[3]["secim_durumu"] == "secim_yok"
 
@@ -198,6 +202,7 @@ def test_d01_guvenli_yol_bos_take_ve_eksik_secili_dosya(
                 {"shot": "sc01_sh01", "take": str(outside)},
                 {"shot": "sc01_sh01", "take": "04_cekim/takes/kacis.mp4"},
                 {"shot": "sc01_sh02", "take": "04_cekim/takes/sc01_sh02__cur.mp4"},
+                {"shot": "sc01_sh02", "take": "04_cekim/takes/sc01_sh02__kayip.mp4"},
             ],
             "ses": [],
         }),
@@ -209,12 +214,22 @@ def test_d01_guvenli_yol_bos_take_ve_eksik_secili_dosya(
         assert meta[idx]["dosya_var"] is False
         assert meta[idx]["secim_durumu"] == "dosya_yok"
         assert meta[idx]["secili_take"] is None  # ONIZLEME secim sayilmaz
+        assert meta[idx]["secili_dosya_var"] is False
         assert meta[idx]["secili_toplam_kare"] is None
 
+    # Klibin dosyasi var ama Dailies SECILDI dosyasi diskten silinmis -> secili_dosya_var=False
     assert meta[4]["dosya_var"] is True
     assert meta[4]["secili_take"] == "04_cekim/takes/sc01_sh02__kayip.mp4"
+    assert meta[4]["secili_dosya_var"] is False
     assert meta[4]["secili_toplam_kare"] is None
     assert meta[4]["secim_durumu"] == "degisti"
+
+    # Klibin dosyasi ile SECILDI take ayni silinmis dosya -> ikisi de diskte yok
+    assert meta[5]["dosya_var"] is False
+    assert meta[5]["secili_take"] == "04_cekim/takes/sc01_sh02__kayip.mp4"
+    assert meta[5]["secili_dosya_var"] is False
+    assert meta[5]["secili_toplam_kare"] is None
+    assert meta[5]["secim_durumu"] == "dosya_yok"
 
 
 def test_d01_secili_toplam_kare_ffprobe_gercek_video(

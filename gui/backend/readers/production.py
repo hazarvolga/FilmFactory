@@ -702,6 +702,7 @@ def read_edit_overview(slug: str) -> dict[str, Any]:
             "notes_tr": str(s_info.get("notes_tr") or s_info.get("purpose") or "").strip(),
             "dosya_var": dosya_var,
             "secili_take": secili_take,
+            "secili_dosya_var": secili_var,
             "secili_toplam_kare": secili_toplam_kare,
             "secim_durumu": secim_durumu,
         })
