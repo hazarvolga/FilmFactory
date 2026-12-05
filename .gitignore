@@ -48,3 +48,8 @@ client_secret*
 token*.json
 **/.hyperframes/
 graphify-out/
+
+# Ucuncu taraf referans gorselleri (X videolarindan ekran goruntuleri): yerelde kalir, acik depoya girmez
+/docs/superpowers/referans/**/*.png
+/docs/superpowers/referans/**/*.webp
+/docs/superpowers/referans/**/*.jpg
