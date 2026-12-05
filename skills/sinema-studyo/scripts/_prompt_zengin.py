@@ -599,21 +599,30 @@ def _cumlecikler(metin: str) -> list[str]:
 _RENK_SIFAT_RE = re.compile(r"(?:,\s*)?\b(teal(?:-tinted)?|\w+-tinted|desaturated|monochrom(?:e|atic)|sepia|grainy)\s+(\w+)",
                             re.IGNORECASE)
 _RENK_ISIMLERI = frozenset({"texture", "palette", "tones", "tone", "look", "filter", "grade", "grading", "cast", "wash",
-                            "effect", "overlay", "finish", "stock", "emulation", "treatment", "and", "or", "orange"})
+                            "effect", "overlay", "finish", "stock", "emulation", "treatment", "orange", "film",
+                            "grain"})
+# "teal and wet": baglacla gelen sifat renk tarifi degil, betimlemedir; dokunulmaz.
+_BAGLACLAR = frozenset({"and", "or"})
 DEVAM_CUMLECIK_EN_FAZLA_SOZCUK = 3
 
 
-def _renk_sifati_sil(cumlecik: str) -> tuple[str, list[str]]:
+def _renk_sifati_sil(cumlecik: str) -> tuple[str, list[str], str]:
+    """(yeni cumlecik, silinen sifatlar, renk ismine bagli kalan ifade ya da ''): ikincisi cumlecigi butunuyle sildirir."""
     silinen: list[str] = []
+    kalici: list[str] = []
 
     def degistir(m: re.Match) -> str:
-        if m.group(2).lower() in _RENK_ISIMLERI:
+        ad = m.group(2).lower()
+        if ad in _BAGLACLAR:
+            return m.group(0)
+        if ad in _RENK_ISIMLERI:
+            kalici.append(m.group(0).lstrip(", "))
             return m.group(0)
         silinen.append(m.group(1))
         return (" " if m.group(0).startswith(",") else "") + m.group(2)
 
     yeni = _RENK_SIFAT_RE.sub(degistir, cumlecik)
-    return re.sub(r"\s{2,}", " ", yeni).strip(), silinen
+    return re.sub(r"\s{2,}", " ", yeni).strip(), silinen, (kalici[0] if kalici else "")
 
 
 def _cumle_sonu(c: str) -> bool:
@@ -623,7 +632,8 @@ def _cumle_sonu(c: str) -> bool:
 def renk_temizle(metin: str) -> tuple[str, list[str]]:
     """Olumsuzlanmamis grain/renk ifadesi gecen cumlecigi siler; isim onundeki renk sifatini yalniz siler.
 
-    Silinen cumlecik en fazla 3 sozcukse onceki cumleciklerin devamidir; cumle isimsiz kalmasin diye butunuyle atilir.
+    Cumleyi bitiren silinen cumlecik en fazla 3 sozcukse onceki cumleciklerin devamidir; cumle isimsiz kalmasin diye
+    butunuyle atilir. Cumle ortasindaki cumlecik yalniz kendisi silinir.
     (temiz metin, silinen ifadeler)."""
     kalan: list[str] = []
     silinen: list[str] = []
@@ -631,12 +641,12 @@ def renk_temizle(metin: str) -> tuple[str, list[str]]:
     for ham in _cumlecikler(metin):
         c = ham
         if not _OLUMSUZ_RE.search(ham):
-            c, sifatlar = _renk_sifati_sil(ham)
+            c, sifatlar, kalici = _renk_sifati_sil(ham)
             silinen.extend(sifatlar)
-            bulunan = _RENK_RE.search(c) or _RENK_SIFAT_RE.search(c)
-            if bulunan:
-                silinen.append(bulunan.group(0))
-                if len(c.split()) <= DEVAM_CUMLECIK_EN_FAZLA_SOZCUK:
+            bulunan = _RENK_RE.search(c)
+            if bulunan or kalici:
+                silinen.append(bulunan.group(0) if bulunan else kalici)
+                if _cumle_sonu(c) and len(c.split()) <= DEVAM_CUMLECIK_EN_FAZLA_SOZCUK:
                     del kalan[cumle_bas:]
                 elif kalan and _cumle_sonu(c) and kalan[-1][-1:] in ",;":
                     kalan[-1] = kalan[-1][:-1] + "."

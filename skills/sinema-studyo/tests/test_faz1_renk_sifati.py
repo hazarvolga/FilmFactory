@@ -33,3 +33,13 @@ def test_eski_davranis_korunur():
     assert silinen == ["teal and orange"] and metin == "The lantern sways with the ship. Deep black."
     metin, silinen = pz.renk_temizle("A grainy texture over the frame. Deep black.")
     assert metin == "Deep black." and silinen
+
+
+def test_inceleme_i4_ara_cumlecik_butunuyle_silinir():
+    metin, silinen = pz.renk_temizle("Fog rolls in, grainy film texture, the man turns.")
+    assert metin == "Fog rolls in, the man turns." and silinen
+
+
+def test_inceleme_i4_ve_ile_baglanan_sifat_degismez():
+    assert pz.renk_temizle("Her scarf, teal and wet, flutters in the wind.") == (
+        "Her scarf, teal and wet, flutters in the wind.", [])
