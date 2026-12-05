@@ -73,3 +73,18 @@ def test_olasi_kopyalar_arka_sokak_ciftlerini_raporlar():
     assert ("locations", ("arka_sokak_dukkan", "kadikoy_un_arka_sokaklarindan_birindeki_")) in ciftler
     assert not any("anahtarlik" in k for _, k in ciftler)
     assert rapor["plan_kimligi"] == [{"grup": "objects", "kimlik": "sc01_sh01"}]
+
+
+def test_gece_yarisi_ve_aksamustu_ayri_dilim_degil():
+    assert ka.saat_dilimi("gece yarısı") is None
+    assert ka.saat_dilimi("geceyarisi") is None
+    assert ka.saat_dilimi("midnight") is None
+    assert ka.saat_dilimi("akşamüstü") is None
+
+
+def test_tek_harfli_ekte_kok_en_az_dort_harf():
+    assert not ka.sozcuk_es("kar", "kara")
+    assert not ka.sozcuk_es("bal", "bale")
+    assert ka.sozcuk_es("dukkan", "dukkani")
+    assert ka.sozcuk_es("saat", "saati")
+    assert ka.sozcuk_es("saat", "saatler")

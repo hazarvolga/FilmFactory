@@ -21,7 +21,8 @@ _EKLER = frozenset({"i", "u", "si", "su", "in", "un", "nin", "nun", "ni", "nu", 
                     "larin", "lerini", "larini", "e", "a", "ye", "ya", "de", "da", "te", "ta", "den", "dan", "ten",
                     "tan", "deki", "daki", "teki", "taki", "nde", "nda", "ndeki", "ndaki", "s", "es"})
 SAAT_DILIMLERI = {
-    "aksam": ("aksam", "evening", "aksamustu"), "gece": ("gece", "night", "midnight", "geceyarisi"),
+    # gece yarisi ve aksamustu ayri birer an: gece/aksam ile birlestirilmez (asiri birlestirme)
+    "aksam": ("aksam", "evening"), "gece": ("gece", "night"),
     "sabah": ("sabah", "morning"), "ogle": ("ogle", "ogleyin", "noon", "midday"),
     "gunduz": ("gunduz", "day", "daytime"), "alacakaranlik": ("alacakaranlik", "dusk", "twilight"),
     "gun_batimi": ("gun batimi", "gunbatimi", "sunset"), "safak": ("safak", "gun dogumu", "dawn", "sunrise"),
@@ -29,6 +30,7 @@ SAAT_DILIMLERI = {
 }
 _SAAT_ESLEME = {ad: dilim for dilim, adlar in SAAT_DILIMLERI.items() for ad in adlar}
 KISA_AD_SOZCUK = 6
+TEK_HARF_EK_MIN_KOK = 4
 OLASI_MIN_HARF = 4
 
 
@@ -55,7 +57,9 @@ def sozcuk_es(a, b):
     if a == b:
         return True
     kisa, uzun = (a, b) if len(a) < len(b) else (b, a)
-    return len(kisa) >= 3 and uzun.startswith(kisa) and uzun[len(kisa):] in _EKLER
+    ek = uzun[len(kisa):]
+    # tek harfli ekte kok en az 4 harf: kar/kara, bal/bale ayri sozcuk; saat/saati, dukkan/dukkani ayni
+    return len(kisa) >= (TEK_HARF_EK_MIN_KOK if len(ek) == 1 else 3) and uzun.startswith(kisa) and ek in _EKLER
 
 
 def ayni_ad(a, b):
