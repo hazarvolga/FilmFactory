@@ -23,6 +23,7 @@ import _omurga_kapi
 import _ortak
 import _pilot_kare
 import _pilot_kayit
+import _motor_dagit
 import oto
 
 # omurga adimi -> oto.py Durak 1 adimi (yalniz ureticisi olanlar; digerleri dogrulayici/kapi ile denetlenir)
@@ -150,6 +151,9 @@ def _durak1_calistir(film, adim, runner_fn):
     if adim == "animatik":
         rc, out, err = runner_fn("storyboard", ["animatic", str(film)])
         return (rc, [(err or out or f"storyboard animatic cikis {rc}").strip()[-400:]]) if rc != 0 else (0, [])
+    if adim == "motor_secimi":
+        # Faz 1.5b: brief'teki H3 plan siniri (yonetmenin sectigi motor korunur)
+        return 0, _motor_dagit.uygula(film)
     hedef = DURAK1_URETICI.get(adim)
     if hedef is None:
         return 0, [f"{_adim_adi(adim)}: ayrı üreticisi yok; doğrulayıcı/kapı denetler."]
