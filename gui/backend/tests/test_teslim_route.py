@@ -83,3 +83,27 @@ def test_post_lisans_kapisi_409(film, isler):
     r = client.post(API, json={})
     assert r.status_code == 409 and any("h3_lisans_kabul" in e for e in r.json()["detail"]["engeller"])
     assert isler == []
+
+
+def test_get_master_adaylari_ve_onerilen(film):
+    _hazirla(film)
+    (film / "08_teslim" / "masters" / "teslim-film_2160p_ai_RENK.mp4").write_bytes(b"rr")
+    d = client.get(API).json()
+    assert d["master_onerilen"] == "08_teslim/masters/teslim-film_2160p_ai_RENK.mp4"
+    aday = next(a for a in d["master_adaylari"] if a["onerilen"])
+    assert aday["renk"] == "renk" and aday["cozunurluk"] == 2160 and aday["boyut"] == 2
+
+
+def test_post_acik_master_argv(film, isler):
+    _hazirla(film)
+    r = client.post(API, json={"ogeler": [], "master": "08_teslim/masters/m.mp4"})
+    assert r.status_code == 200, r.text
+    assert isler[0]["argv"] == ["paket", str(film.resolve()), "--master", "08_teslim/masters/m.mp4"]
+
+
+def test_post_gecersiz_master_yolu(film, isler):
+    _hazirla(film)
+    assert client.post(API, json={"master": "08_teslim/LICENSE_REPORT.md"}).status_code == 422
+    assert client.post(API, json={"master": "08_teslim/masters/yok.mp4"}).status_code == 404
+    assert client.post(API, json={"master": "../../disari.mp4"}).status_code == 403
+    assert isler == []
