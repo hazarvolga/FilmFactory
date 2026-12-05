@@ -370,7 +370,7 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
 
     if body.dry_run:
         code, out, err = await runner.run_capture(subcmd, [*argv, "--dry-run"], timeout=30.0)
-        token = dry_run_store.issue([subcmd, *argv])
+        token = dry_run_store.issue([subcmd, *argv]) if code == 0 else None
         return {
             "dry_run": True,
             "ok": code == 0,
