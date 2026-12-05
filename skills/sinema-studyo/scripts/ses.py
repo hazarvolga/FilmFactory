@@ -5,6 +5,7 @@
   ses.py toplu <film>                       06_ses/sound.json icindeki "tur": "vo" ogelerini uretir
   ses.py tedavi <wav...> --ortam kuru|oda|salon|sokak|telefon|radyo [--lufs -20] [--mesafe 0] [--ir oda_ir.wav] --out-dir 06_ses/vo-t
   ses.py dudak <video> --ses VO1.wav -o cikti.mp4 [--dry-run]     MuseTalk 1.5 ile agiz bolgesini yeniden cizer
+  ses.py dudak <take.mp4> --ses VO1.wav --film F --shot sc01_sh01  yeni take surumu (<take>_dudakN.mp4) + take-log + lisans notu
   ses.py kilitle <film> --kaynak <onaylayan> [--vo VO1]    diyalog sesini kilitler (06_ses/diyalog_kilidi.json)
   ses.py kilit-durum <film> [--json]                       kilitli | degisti | kilitsiz | dosya_yok
   ses.py zamanlama <film> [--json]                         VO plana sigar mi (sigar | sikisik | sigmaz | h3_tavani)
@@ -25,6 +26,7 @@ Etik: baskasinin sesini klonlamadan once yazili izin al ve rights.json -> people
 """
 import argparse
 import base64
+import datetime
 import json
 import os
 import shutil
@@ -296,14 +298,55 @@ def k_zamanlama(a):
         print("Plana bagli VO yok (sound.json ogesinde 'plan' alani).")
 
 
+DUDAK_MODEL = {"name": "MuseTalk 1.5", "license": "MIT", "kullanim": "dudak senkronu"}
+
+
+def dudak_cikti_yolu(film, kaynak_video):
+    """Dudak senkronu yeni take surumu: 04_cekim/takes/<kaynak>_dudakN.mp4 (bos ilk N). Kaynak take hic ezilmez."""
+    takes = Path(film) / "04_cekim" / "takes"
+    n = 1
+    while (takes / f"{Path(kaynak_video).stem}_dudak{n}.mp4").exists():
+        n += 1
+    return takes / f"{Path(kaynak_video).stem}_dudak{n}.mp4"
+
+
+def _goreli(film, yol):
+    try:
+        return Path(yol).resolve().relative_to(Path(film).resolve()).as_posix()
+    except ValueError:
+        return str(yol)
+
+
+def dudak_kaydet(film, shot, kaynak_video, ses_yolu, cikti):
+    """Basarili dudak senkronunu yeni take olarak take-log'a (goz kontrolu gerekli: UYARI) ve modeli rights.json'a yazar."""
+    kaynak_take = Path(kaynak_video).stem
+    kaynak_satir = next((r for r in reversed(_ortak.take_log(film)) if r.get("take") == kaynak_take), {})
+    model = f"{DUDAK_MODEL['name']} ({DUDAK_MODEL['license']})"
+    _ortak.take_log_yaz(film, {
+        "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
+        "shot": shot, "take": Path(cikti).stem, "katman": kaynak_satir.get("katman") or "dudak",
+        "genislik": kaynak_satir.get("genislik", ""), "yukseklik": kaynak_satir.get("yukseklik", ""),
+        "seed": kaynak_satir.get("seed", ""), "karar": "", "kapi": "UYARI",
+        "not": f"dudak senkronu: {model} | kaynak take: {kaynak_take} | ses: {_goreli(film, ses_yolu)} | goz kontrolu gerekli",
+    })
+    _ortak.haklar_ekle(film, "other_models", dict(DUDAK_MODEL))
+
+
 def k_dudak(a):
     film = _ortak.film_yolu(a.film) if a.film else _diyalog_kilidi.film_bul(a.ses)
+    if a.shot and not film:
+        hata("--shot icin --film gerekli (yeni take film klasorune yazilir).")
+    if not a.o and not a.shot:
+        hata("cikti icin -o ya da --shot (yeni take surumu) verin.")
     if film:
         sorun = _diyalog_kilidi.dudak_sorunu(film, a.ses)
         if sorun:
             hata(sorun, 3)
+    cikti = Path(a.o) if a.o else dudak_cikti_yolu(film, a.video)
+    if cikti.resolve() == Path(a.video).resolve():
+        hata("dudak senkronu ciktisi kaynak videoyu ezemez; baska bir -o verin.")
     cfg = _ortak.ayarlar()
-    d = {"video": str(Path(a.video).resolve()), "ses": str(Path(a.ses).resolve()), "cikti": str(Path(a.o).resolve())}
+    d = {"video": str(Path(a.video).resolve()), "ses": str(Path(a.ses).resolve()), "cikti": str(cikti.resolve())}
     argv = argv_kur(cfg.get("musetalk_argv") or MUSETALK_ARGV, d)
     print("MuseTalk 1.5 (MIT, MLX portu) [bu Mac'te denenmedi]. Yuz net, kameraya yakin ve 3/4'ten genis olmayan planlarda en iyi sonuc.")
     print("$ " + " ".join(argv))
@@ -312,6 +355,11 @@ def k_dudak(a):
     r = subprocess.run(argv, cwd=cfg.get("musetalk_root") or None)
     if r.returncode:
         hata("MuseTalk basarisiz: config.json musetalk_root ve musetalk_argv'yi kurulumuna gore ayarla.")
+    if a.shot:
+        if not cikti.is_file():
+            hata(f"MuseTalk cikti yazmadi: {cikti}")
+        dudak_kaydet(film, a.shot, a.video, a.ses, cikti)
+        print(json.dumps({"take": cikti.stem, "cikti": str(cikti), "model": DUDAK_MODEL, "kapi": "UYARI"}, ensure_ascii=False))
 
 
 def main_args(argv=None):
@@ -328,8 +376,9 @@ def main_args(argv=None):
     p.add_argument("--ir", help="konvolusyon oda yankisi icin IR wav dosyasi (FFmpeg afir)")
     p.add_argument("--out-dir", required=True)
     p = alt.add_parser("dudak"); p.add_argument("video"); p.add_argument("--ses", required=True)
-    p.add_argument("-o", required=True); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("-o", help="cikti mp4 (--shot verilirse bos birakilabilir: yeni take surumu)"); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--film", help="kilit denetimi icin film (verilmezse ses yolundan bulunur)")
+    p.add_argument("--shot", help="cikti yeni take surumu olarak bu plana kaydedilir (take-log + rights.json)")
     p = alt.add_parser("kilitle"); p.add_argument("film"); p.add_argument("--vo", action="append", help="yalniz bu VO (tekrarlanabilir)")
     p.add_argument("--kaynak", help="kilidi onaylayan (yonetmen); zorunlu")
     p = alt.add_parser("kilit-durum"); p.add_argument("film"); p.add_argument("--json", action="store_true")
