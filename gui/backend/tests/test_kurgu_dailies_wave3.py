@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import csv
+import fcntl
 import json
 import os
 import subprocess
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from gui.backend import guards
+from gui.backend import editors, guards
 from gui.backend.app import app
 from gui.backend.readers.production import read_edit_overview
 
@@ -242,3 +245,95 @@ def test_d01_secili_toplam_kare_ffprobe_gercek_video(
     assert c0["secili_take"] == "04_cekim/takes/sc01_sh01__real.mp4"
     assert c0["secili_toplam_kare"] == 36
     assert c0["secim_durumu"] == "degisti"
+
+
+# ---------------------------------------------------------------- D-02: recommend_dailies_takes RED karar & kilit
+
+
+def test_d02_recommend_elenen_karar_red_take_secmez(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    film = _make_project(tmp_path, monkeypatch)
+    csv_path = _write_take_log(
+        film,
+        [
+            {"take": "sc01_sh01__kilit__s1", "shot": "sc01_sh01", "katman": "kilit", "kapi": "GECTI", "gurultu": "2", "karar": "RED"},
+            {"take": "sc01_sh01__taslak__s2", "shot": "sc01_sh01", "katman": "taslak", "kapi": "GECTI", "gurultu": "8", "karar": ""},
+            {"take": "sc01_sh02__kilit__s1", "shot": "sc01_sh02", "katman": "kilit", "kapi": "GECTI", "gurultu": "1", "karar": " red "},
+            {"take": "sc01_sh03__kilit__s1", "shot": "sc01_sh03", "katman": "kilit", "kapi": "RED", "gurultu": "1", "karar": ""},
+            {"take": "sc01_sh04__taslak__s1", "shot": "sc01_sh04", "katman": "taslak", "kapi": "GECTI", "gurultu": "5", "karar": "SECILDI"},
+            {"take": "sc01_sh04__kilit__s2", "shot": "sc01_sh04", "katman": "kilit", "kapi": "GECTI", "gurultu": "1", "karar": "RED"},
+        ],
+    )
+
+    res = editors.recommend_dailies_takes("kurgu-w3", force=False)
+    assert res["selected"] == {"sc01_sh01": "sc01_sh01__taslak__s2"}
+    assert "sc01_sh02" not in res["selected"]
+    assert "sc01_sh03" not in res["selected"]
+
+    # force=True ile de elenen (karar=RED) kilit take secilmez
+    res_force = editors.recommend_dailies_takes("kurgu-w3", force=True)
+    assert res_force["selected"]["sc01_sh01"] == "sc01_sh01__taslak__s2"
+    assert res_force["selected"]["sc01_sh04"] == "sc01_sh04__taslak__s1"
+    assert "sc01_sh02" not in res_force["selected"]
+    assert "sc01_sh03" not in res_force["selected"]
+
+    with csv_path.open("r", encoding="utf-8", newline="") as f:
+        by_take = {r["take"]: r["karar"] for r in csv.DictReader(f)}
+    assert by_take["sc01_sh01__kilit__s1"] == "RED"
+    assert by_take["sc01_sh01__taslak__s2"] == "SECILDI"
+    assert by_take["sc01_sh02__kilit__s1"].strip().upper() == "RED"
+    assert by_take["sc01_sh04__kilit__s2"] == "RED"
+    assert by_take["sc01_sh04__taslak__s1"] == "SECILDI"
+
+
+def test_d02_recommend_take_log_kilidi_altinda_okur_ve_yazar(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    film = _make_project(tmp_path, monkeypatch)
+    csv_path = _write_take_log(
+        film,
+        [
+            {"take": "sc01_sh01__kilit__s1", "shot": "sc01_sh01", "katman": "kilit", "kapi": "GECTI", "gurultu": "2", "karar": ""},
+            {"take": "sc01_sh01__taslak__s2", "shot": "sc01_sh01", "katman": "taslak", "kapi": "GECTI", "gurultu": "5", "karar": ""},
+        ],
+    )
+    lock_path = csv_path.with_name(f"{csv_path.name}.lock")
+    result_box: dict[str, Any] = {}
+    started = threading.Event()
+    finished = threading.Event()
+
+    def _worker() -> None:
+        started.set()
+        result_box["res"] = editors.recommend_dailies_takes("kurgu-w3", force=False)
+        finished.set()
+
+    with lock_path.open("a+", encoding="utf-8") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        t = threading.Thread(target=_worker)
+        t.start()
+        assert started.wait(timeout=2.0)
+        time.sleep(0.08)
+        # Kilit tutulurken recommend henuz tamamlanmamis olmali (okuma kilit icinde)
+        assert not finished.is_set()
+        # Kilit altinda kilit take'i RED olarak isaretle, sonra kilidi birak
+        _write_take_log(
+            film,
+            [
+                {"take": "sc01_sh01__kilit__s1", "shot": "sc01_sh01", "katman": "kilit", "kapi": "GECTI", "gurultu": "2", "karar": "RED"},
+                {"take": "sc01_sh01__taslak__s2", "shot": "sc01_sh01", "katman": "taslak", "kapi": "GECTI", "gurultu": "5", "karar": ""},
+            ],
+        )
+        fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+
+    t.join(timeout=5.0)
+    assert finished.is_set()
+    # Kilit acildiktan sonra guncel CSV okundugu icin RED edilen kilit degil taslak secilir
+    assert result_box["res"]["selected"] == {"sc01_sh01": "sc01_sh01__taslak__s2"}
+    with csv_path.open("r", encoding="utf-8", newline="") as f:
+        by_take = {r["take"]: r["karar"] for r in csv.DictReader(f)}
+    assert by_take["sc01_sh01__kilit__s1"] == "RED"
+    assert by_take["sc01_sh01__taslak__s2"] == "SECILDI"
+

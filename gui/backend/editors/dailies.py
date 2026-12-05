@@ -353,17 +353,6 @@ def recommend_dailies_takes(slug: str, force: bool = False) -> dict[str, Any]:
     if not csv_path.exists():
         return {"ok": True, "selected_count": 0, "selected": {}}
 
-    with csv_path.open("r", encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f)
-        fieldnames = list(reader.fieldnames or [])
-        rows = list(reader)
-
-    by_shot: dict[str, list[tuple[int, dict[str, str]]]] = {}
-    for idx, row in enumerate(rows):
-        sid = (row.get("shot") or "").strip()
-        if sid:
-            by_shot.setdefault(sid, []).append((idx, row))
-
     def _score(idx: int, row: dict[str, str]) -> float:
         kat = (row.get("katman") or "").strip().lower()
         kapi = (row.get("kapi") or "").strip().upper()
@@ -376,27 +365,46 @@ def recommend_dailies_takes(slug: str, force: bool = False) -> dict[str, Any]:
         return base + idx * 0.01
 
     selected: dict[str, str] = {}
-    changed = False
-    for sid, items in by_shot.items():
-        has_sel = any((r.get("karar") or "").strip().upper() == "SECILDI" for _, r in items)
-        if has_sel and not force:
-            continue
-        uygun = [(idx, r) for idx, r in items if (r.get("kapi") or "").strip().upper() != "RED"]
-        if not uygun:
-            continue
-        _best_idx, best_row = max(uygun, key=lambda pair: _score(pair[0], pair[1]))
-        for _, r in items:
-            if r is best_row:
-                if (r.get("karar") or "").strip().upper() != "SECILDI":
-                    r["karar"] = "SECILDI"
-                    changed = True
-                selected[sid] = r.get("take", "")
-            elif (r.get("karar") or "").strip().upper() == "SECILDI":
-                r["karar"] = "YEDEK"
-                changed = True
+    with _file_lock(csv_path):
+        if not csv_path.exists():
+            return {"ok": True, "selected_count": 0, "selected": {}}
+        with csv_path.open("r", encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f)
+            fieldnames = list(reader.fieldnames or [])
+            rows = list(reader)
 
-    if changed:
-        _write_take_log_atomic(csv_path, fieldnames, rows)
+        by_shot: dict[str, list[tuple[int, dict[str, str]]]] = {}
+        for idx, row in enumerate(rows):
+            sid = (row.get("shot") or "").strip()
+            if sid:
+                by_shot.setdefault(sid, []).append((idx, row))
+
+        changed = False
+        for sid, items in by_shot.items():
+            has_sel = any((r.get("karar") or "").strip().upper() == "SECILDI" for _, r in items)
+            if has_sel and not force:
+                continue
+            uygun = [
+                (idx, r)
+                for idx, r in items
+                if (r.get("kapi") or "").strip().upper() != "RED"
+                and (r.get("karar") or "").strip().upper() != "RED"
+            ]
+            if not uygun:
+                continue
+            _best_idx, best_row = max(uygun, key=lambda pair: _score(pair[0], pair[1]))
+            for _, r in items:
+                if r is best_row:
+                    if (r.get("karar") or "").strip().upper() != "SECILDI":
+                        r["karar"] = "SECILDI"
+                        changed = True
+                    selected[sid] = r.get("take", "")
+                elif (r.get("karar") or "").strip().upper() == "SECILDI":
+                    r["karar"] = "YEDEK"
+                    changed = True
+
+        if changed:
+            _write_take_log_unlocked(csv_path, fieldnames, rows)
     return {"ok": True, "selected_count": len(selected), "selected": selected}
 
 
