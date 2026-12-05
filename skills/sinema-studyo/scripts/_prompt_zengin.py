@@ -16,6 +16,7 @@ Tazelik: kayittaki `girdi_imzasi` bugunku girdinin sha256'si ile ayniysa taze, d
 from __future__ import annotations
 
 import datetime
+import functools
 import hashlib
 import json
 import re
@@ -36,7 +37,12 @@ MAKS_KARAKTER = 7000
 MAX_TOKEN = 2600
 ZAMAN_ASIMI_SN = 600
 SICAKLIK = 0.3
-PLAN_ALANLARI = ("action", "start_state", "end_prompt", "size", "angle", "move", "slices", "audio", "lighting", "mood")
+PLAN_ALANLARI = ("action", "start_state", "end_prompt", "size", "angle", "move", "slices", "audio", "lighting", "mood",
+                 "lens_mm", "lens")
+ORNEK_KLASORU = Path(__file__).resolve().parent.parent / "references"
+ORNEK_DESENI = "prompt-ornek-*.json"
+ORNEK_UYARISI = ("EXAMPLE INPUT. Do not copy this example's content (its characters, place, objects, light or action); "
+                 "copy only its level of detail and its structure.")
 BOLUM_ANAHTARLARI = ("kadraj", "subject_action", "environment", "camera_motion", "end_state", "lighting_atmosphere",
                      "image_quality", "avoid")
 ETIKET_ANAHTARLARI = ("subject_etiket", "environment_etiket")
@@ -57,16 +63,21 @@ SEMA = {"type": "object", "additionalProperties": False, "required": [*BOLUM_ANA
 
 ALANLAR = """Return JSON only, with these string fields (they follow the studio prompt architecture below):
 - kadraj: shot size and composition: size and its change, angle, lens focal length in mm, depth of field (f-stop),
-  what is sharp and what melts into blur. Do not restate the continuity lock; the studio adds it.
+  what is sharp and what melts into blur. If LOCKED_LENS_MM is given use exactly that focal length; use ASPECT_RATIO
+  as the aspect ratio. Do not restate the continuity lock; the studio adds it.
 - subject_etiket / environment_etiket: short title-case labels (max 8 words).
-- subject_action: the character or subject state at the start; the ONE dominant physical change (one-action rule). Do not chain several actions.
+- subject_action: at least two full sentences. The character or subject state at the start with visible detail (face,
+  eyes, hands, expression, skin, or the surface texture of an object or landscape); the ONE dominant physical change
+  (one-action rule). Do not chain several actions.
 - environment: the place, foreground occlusion, textures and registered props.
 - camera_motion: ONE camera move, its speed and stability over one continuous take.
 - end_state: the observable end of the clip: changed pose, gaze, prop position, background and camera state.
 - lighting_atmosphere: motivated light sources, direction, the observable colour and quality of the light (for example
   warm amber oil-lamp glow, cold blue moonlight), contrast described as what the eye sees, air, particles.
 - image_quality: photorealism, textures, dynamic range; clean neutral source.
-- avoid: comma separated negative constraints that protect this shot (anatomy, anachronism, wrong light, look).
+- avoid: at least 6 comma separated negative constraints that protect this shot; at least 2 of them must name this
+  shot's own subject or setting (the wrong version of this character, creature, object or place), not only generic
+  items like anatomy, anachronism or watermark.
 Hard rules:
 - Use ONLY the characters, place, time and objects in REGISTERED. Never invent a new character, person, crowd, creature,
   location or object. If REGISTERED has no character, show no person at all.
@@ -78,10 +89,35 @@ Hard rules:
 - Full declarative sentences, no keyword soup, no em dashes, no camera brands, no on-screen text."""
 
 
+ORNEK_ACIKLAMASI = """Two worked examples follow as earlier turns, deliberately of different kinds (a night interior with
+one character, a daytime exterior landscape with no character). They show the required level of detail and the
+structure only. Do not copy their content: no character, place, object, light or action from an example may appear in
+your answer unless it is also in the final input. Write only about the REGISTERED identities and the PLAN of the final
+input, at the same level of concrete detail."""
+
+
 def sistem_metni() -> str:
-    """Rol + alanlar + stüdyonun CAPP kurallari (referans dosyalarindan, kopya degil)."""
+    """Rol + alanlar + ornek aciklamasi + stüdyonun CAPP kurallari (referans dosyalarindan, kopya degil)."""
     return ("You write one rich, sectioned ENGLISH prompt for a photorealistic image-to-video model (MiniMax Hailuo 3).\n"
-            f"{ALANLAR}\n\nSTUDIO RULES (CAPP references):\n{_prompt_denetim.capp_kurallari()}")
+            f"{ALANLAR}\n\n{ORNEK_ACIKLAMASI}\n\nSTUDIO RULES (CAPP references):\n{_prompt_denetim.capp_kurallari()}")
+
+
+@functools.lru_cache(maxsize=1)
+def _ornek_ciftleri() -> tuple[tuple[str, str], ...]:
+    """references/prompt-ornek-*.json: (girdi, cikti) JSON metinleri. Kod icine gomulmez; dosya yoksa ornek yok."""
+    ciftler = []
+    for yol in sorted(ORNEK_KLASORU.glob(ORNEK_DESENI)):
+        veri = json.loads(yol.read_text(encoding="utf-8"))
+        ciftler.append((json.dumps(veri["girdi"], ensure_ascii=False, indent=1),
+                        json.dumps(veri["cikti"], ensure_ascii=False)))
+    return tuple(ciftler)
+
+
+def ornek_mesajlari() -> list[dict[str, str]]:
+    mesajlar: list[dict[str, str]] = []
+    for girdi, cikti in _ornek_ciftleri():
+        mesajlar += [{"role": "user", "content": f"{ORNEK_UYARISI}\n{girdi}"}, {"role": "assistant", "content": cikti}]
+    return mesajlar
 
 
 _TIRE_RE = re.compile(r"\s*—\s*")
@@ -177,7 +213,8 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
     return {
         "plan": {k: shot[k] for k in PLAN_ALANLARI if shot.get(k) not in (None, "", [])},
         "sure_s": shot.get("duration_s"),
-        "aspect": str(sl.get("aspect") or "16:9"),
+        "aspect": en_boy(shot, sl, dna),
+        "kilitli_lens_mm": lens_kilidi(shot, dna),
         "sahne": _sahne_metni(film, shot),
         "look_dna": _look_dna.dna_prompt_parca(film, shot) if _look_dna.yukle(film) else "",
         "donem": _ortak.donem(cont),
@@ -191,6 +228,57 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
         "kilit_kuyrugu": cekim_kuyrugu.zengin_kilit_kuyrugu(shot, cont, film),
         "referanslar": [r["ref_mod"] for r in cekim_kuyrugu.ref_mod_ozeti(shot, cont)],
     }
+
+
+_MM_RE = re.compile(r"\b(\d{2,3})\s?mm\b", re.IGNORECASE)
+_EN_BOY_RE = re.compile(r"\b(?:\d(?:\.\d{1,2})?:1|16:9|9:16|4:3|3:2|1:1|21:9|4:5)\b")
+
+
+def lens_kilidi(shot: dict[str, Any], dna: dict[str, Any]) -> int | None:
+    """Plan (`lens_mm` ya da `lens`) ya da Look DNA (`dp_lens_kilidi.odak_araligi_mm`) bir odak veriyorsa o (mm)."""
+    for alan in ("lens_mm", "lens"):
+        v = shot.get(alan)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and 8 <= v <= 400:
+            return int(v)
+        m = _MM_RE.search(str(v or ""))
+        if m:
+            return int(m.group(1))
+    odaklar = ((dna or {}).get("dp_lens_kilidi") or {}).get("odak_araligi_mm") or []
+    if any(isinstance(x, (int, float)) and not isinstance(x, bool) and 10 <= x <= 300 for x in odaklar):
+        import _blender_sahne_kur   # gec ice aktarma: olcek/odak secimi Blender sahne kurucusuyla ayni
+        return int(_blender_sahne_kur._lens_mm_sec(shot.get("size") or "", dna))
+    return None
+
+
+def en_boy(shot: dict[str, Any], sl: dict[str, Any], dna: dict[str, Any]) -> str:
+    """Plan > shotlist > Look DNA (`dp_lens_kilidi.en_boy_orani`) > 16:9."""
+    dna_oran = str(((dna or {}).get("dp_lens_kilidi") or {}).get("en_boy_orani") or "").strip()
+    for aday in (shot.get("aspect"), shot.get("aspect_ratio"), sl.get("aspect"), sl.get("aspect_ratio"), dna_oran):
+        if str(aday or "").strip():
+            return str(aday).strip()
+    return "16:9"
+
+
+def kadraj_kilitle(kadraj: str, girdi: dict[str, Any]) -> tuple[str, list[str]]:
+    """Kilitli lens ve en-boy kadrajda modelce degistirilemez: farkli odak ve oranlar kilitli degerle degisir, kilitli
+    lens hic yoksa eklenir. (metin, uyarilar)."""
+    uyarilar: list[str] = []
+    lens = girdi.get("kilitli_lens_mm")
+    if lens:
+        farkli = sorted({m for m in _MM_RE.findall(kadraj) if int(m) != int(lens)})
+        if farkli:
+            kadraj = _MM_RE.sub(f"{lens}mm", kadraj)
+            uyarilar.append(f"Kadraj: modelin lensi ({', '.join(m + 'mm' for m in farkli)}) plandaki/Look DNA'daki "
+                            f"{lens}mm lensle değiştirildi.")
+        elif not _MM_RE.search(kadraj):
+            kadraj = f"{kadraj.rstrip(' .')}, {lens}mm lens."
+            uyarilar.append(f"Kadraj: kilitli {lens}mm lens eklendi.")
+    oran = str(girdi.get("aspect") or "")
+    farkli_oran = sorted({m for m in _EN_BOY_RE.findall(kadraj) if m != oran})
+    if oran and farkli_oran:
+        kadraj = _EN_BOY_RE.sub(oran, kadraj)
+        uyarilar.append(f"Kadraj: en-boy oranı ({', '.join(farkli_oran)}) plandaki {oran} ile değiştirildi.")
+    return kadraj, uyarilar
 
 
 def karakter_adlari(cont: dict[str, Any]) -> list[str]:
@@ -324,15 +412,15 @@ def _istem(girdi: dict[str, Any]) -> str:
     kayitli = {"characters": k["characters"], "location": k["location"], "time": k["time"], "objects": k["objects"],
                "asset_states": k["asset_states"]}
     govde = {"REGISTERED": kayitli, "PLAN": girdi["plan"], "SCENE": girdi["sahne"], "DURATION_S": girdi["sure_s"],
-             "ASPECT_RATIO": girdi["aspect"], "LOOK_DNA": girdi["look_dna"], "PERIOD": girdi["donem"],
+             "ASPECT_RATIO": girdi["aspect"], "LOCKED_LENS_MM": girdi.get("kilitli_lens_mm"), "LOOK_DNA": girdi["look_dna"], "PERIOD": girdi["donem"],
              "VISUAL_RULES": girdi["gorsel_kurallar"], "FILM_AVOID": girdi["kacinilacaklar"]}
     return json.dumps(govde, ensure_ascii=False, indent=1)
 
 
 def _govde(model: str, girdi: dict[str, Any], ek_mesajlar: list[dict[str, str]] = ()) -> dict[str, Any]:
     return {"model": model, "temperature": SICAKLIK, "max_tokens": MAX_TOKEN,
-            "messages": [{"role": "system", "content": sistem_metni()}, {"role": "user", "content": _istem(girdi)},
-                         *ek_mesajlar],
+            "messages": [{"role": "system", "content": sistem_metni()}, *ornek_mesajlari(),
+                         {"role": "user", "content": _istem(girdi)}, *ek_mesajlar],
             "response_format": {"type": "json_schema", "json_schema": {"name": "h3_prompt_zengin", "strict": True, "schema": SEMA}}}
 
 
@@ -574,6 +662,8 @@ def birlestir(ham: dict[str, str], girdi: dict[str, Any], insanli: bool) -> tupl
             uyarilar.append(f"{BASLIK.get(k, 'Kadraj')}: yasaklı terim gözlenebilir karşılığa çevrildi ya da silindi "
                             f"({', '.join(cevrilen)}).")
         bolumler[k] = temiz
+    bolumler["kadraj"], kilit_uyarilari = kadraj_kilitle(bolumler["kadraj"], girdi)
+    uyarilar.extend(kilit_uyarilari)
     if TEMIZ_KAYNAK not in bolumler["image_quality"]:
         bolumler["image_quality"] = f"{bolumler['image_quality'].rstrip(' .')}. {TEMIZ_KAYNAK}".lstrip(". ")
     bolumler["avoid"] = _avoid(bolumler["avoid"], girdi)

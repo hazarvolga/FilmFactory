@@ -1,4 +1,5 @@
 """Zengin prompt oz-denetimi (_prompt_denetim) ve CAPP referanslarindan beslenen istem kurallari."""
+import json
 import sys
 from pathlib import Path
 
@@ -6,20 +7,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import _prompt_denetim as pd  # noqa: E402
 
-IYI = {
-    "kadraj": "Close-up pushing slowly into an extreme close-up, straight-on eye-level framing, 85mm anamorphic lens, f/2.0.",
-    "subject_action": "Only a pair of sharp human eyes is visible in the dark slit. The eyes hold a knowing stare into the lens.",
-    "environment": "Rough oak crate planks and tarred sailcloth form a narrow dark slit while dust motes drift slowly.",
-    "camera_motion": "Slow steady push-in toward the slit, one continuous take, zero shake.",
-    "end_state": "The eyes fill the gap and narrow slightly while the camera holds still at the slit.",
-    "lighting_atmosphere": "A faint warm 2000K lantern sliver grazes the wood edges and leaves the gap in deep black.",
-    "image_quality": "Photorealistic live-action footage with crisp tactile textures and deep clean blacks.",
-    "avoid": "no glowing eyes, no monster face, no modern boxes",
-}
+# Iyi metin: studyo ornek cifti 1'in ciktisi (ayrinti kurallarini da gecer).
+IYI = {k: v for k, v in json.loads((Path(__file__).resolve().parent.parent / "references" / "prompt-ornek-gece-ic.json")
+                                   .read_text(encoding="utf-8"))["cikti"].items() if not k.endswith("_etiket")}
+AYRINTI_KURALLARI = {"ayrinti", "avoid_ozel"}
 
 
 def _kurallar(hatalar):
     return {h["kural"] for h in hatalar}
+
+
+def _diger(hatalar):
+    """Ayrinti kurallari disindaki dusen kurallar (kisa ornek metinle baska bir kurali sinayan testler icin)."""
+    return _kurallar(hatalar) - AYRINTI_KURALLARI
 
 
 def test_iyi_metin_denetimden_gecer():
@@ -39,7 +39,7 @@ def test_celisen_kamera_duser():
     assert "kamera_celiski" in _kurallar(pd.oz_denetim({**IYI, "camera_motion": "Static locked-off camera with a slow push-in."}))
     uc = "Push-in, then pan left, tilt up and crane over the hold."
     assert "kamera_celiski" in _kurallar(pd.oz_denetim({**IYI, "camera_motion": uc}))
-    assert pd.oz_denetim({**IYI, "camera_motion": "Slow push-in, no pan, no tilt, zero shake."}) == []
+    assert _diger(pd.oz_denetim({**IYI, "camera_motion": "Slow push-in, no pan, no tilt, zero shake."})) == set()
 
 
 def test_bitis_durumu_zorunlu():
@@ -49,7 +49,7 @@ def test_bitis_durumu_zorunlu():
 def test_anahtar_kelime_corbasi_duser():
     corba = "cinematic, epic, 8k, moody, dark, gritty, detailed, sharp, dramatic"
     assert "kelime_corbasi" in _kurallar(pd.oz_denetim({**IYI, "lighting_atmosphere": corba}))
-    assert pd.oz_denetim({**IYI, "avoid": "no text, no logo, no blur, no cgi, no gore, no smoke, no fog"}) == []
+    assert _diger(pd.oz_denetim({**IYI, "avoid": "no text, no logo, no blur, no cgi, no gore, no smoke, no fog"})) == set()
 
 
 def test_geri_bildirim_ingilizce_ve_triage_iceriyor():
@@ -70,7 +70,7 @@ def test_istem_kurallari_capp_referanslarindan_gelir():
 def test_baslangic_durumunu_eyleme_baglayan_tek_then_serbest():
     for tek in ("The eyes rest half-closed in the dark slit, then they open and lock onto the lens with a knowing stare.",
                 "The watcher is still, then his eyes narrow slowly."):
-        assert pd.oz_denetim({**IYI, "subject_action": tek}) == [], tek
+        assert _diger(pd.oz_denetim({**IYI, "subject_action": tek})) == set(), tek
 
 
 def test_iki_siralama_baglaci_ya_da_iki_then_duser():
@@ -87,7 +87,7 @@ def test_ozne_hareketi_ve_gemi_terimleri_kamera_ailesi_sayilmaz():
                    "Rock-steady push-in on a smooth glide toward the slit, zero shake.",
                    "A slow push-in toward the static crate wall.",
                    "The watcher is still, the camera creeps closer."):
-        assert pd.oz_denetim({**IYI, "camera_motion": kamera}) == [], kamera
+        assert _diger(pd.oz_denetim({**IYI, "camera_motion": kamera})) == set(), kamera
     assert "kamera_celiski" in _kurallar(pd.oz_denetim({**IYI, "camera_motion": "Static camera with a slow push-in."}))
     assert "kamera_celiski" in _kurallar(pd.oz_denetim({**IYI, "camera_motion": "Locked-off camera, then a crane up."}))
 
@@ -95,7 +95,7 @@ def test_ozne_hareketi_ve_gemi_terimleri_kamera_ailesi_sayilmaz():
 def test_sifat_dizisi_kelime_corbasi_sayilmaz():
     sifat = ("Only a pair of sharp, deep-set, unnervingly intense human eyes, the faint bridge of a weathered nose, "
              "and subtle dark creases around the eyelids are barely discernible, still, quiet, watchful.")
-    assert pd.oz_denetim({**IYI, "subject_action": sifat}) == []
+    assert _diger(pd.oz_denetim({**IYI, "subject_action": sifat})) == set()
 
 
 def test_hazarin_gemini_promptu_oz_denetimden_gecer():

@@ -1,0 +1,37 @@
+{
+  "aciklama": "Zengin prompt istemi icin ornek cift 2 (gunduz, dis mekan, karaktersiz manzara). Ilk ornekten bilerek farkli tur: model icerigi degil, ayrinti duzeyini ve yapiyi ornek alir. Karakter kayitli olmadigi icin hicbir insan yazilmaz.",
+  "girdi": {
+    "REGISTERED": {
+      "characters": [],
+      "location": {"id": "bozkir_kuyusu", "tarif": "high Anatolian steppe plateau, dry golden wheat field, a lone old limestone well with a wooden pulley frame"},
+      "time": {"id": "ogle", "tarif": "late summer midday, high sun, clear sky"},
+      "objects": [{"id": "tas_kuyu", "tarif": "weathered limestone well ring with a frayed hemp rope over a wooden pulley"}],
+      "asset_states": []
+    },
+    "PLAN": {
+      "action": "Bozkırda yalnız taş kuyu; sıcak rüzgâr buğdayı dalga dalga yatırır, kamera yavaşça yana kayar.",
+      "size": "WS",
+      "angle": "low angle, knee height",
+      "move": "slow truck right"
+    },
+    "SCENE": "Bozkır | Öğle sıcağında terk edilmiş kuyu.",
+    "DURATION_S": 5,
+    "ASPECT_RATIO": "16:9",
+    "LOOK_DNA": "",
+    "PERIOD": "",
+    "VISUAL_RULES": {},
+    "FILM_AVOID": []
+  },
+  "cikti": {
+    "kadraj": "Wide shot from a low knee-height angle, the lone limestone well placed on the right third of the frame against a vast pale sky. A 35mm lens at f/8 keeps deep focus: the nearest wheat heads in the lower foreground stay crisp, the well and its wooden pulley frame are sharp in the middle ground, and the flat horizon line sits low in the frame.",
+    "subject_etiket": "Lone Limestone Well in Wind-Bent Wheat",
+    "subject_action": "The old well stands alone in the dry wheat, its limestone ring cracked and pitted, with pale lichen patches and a frayed hemp rope hanging slack over the worn wooden pulley. A single long gust of hot wind rolls across the field and bends the wheat in one visible wave that travels from left to right toward the well. As the wave reaches it, the loose end of the rope swings outward and the dry stalks around the stone base press flat for a moment.",
+    "environment_etiket": "High Anatolian Steppe at Midday",
+    "environment": "A flat, endless steppe plateau of dry golden wheat runs to a low horizon under a clear sky. The stalks are brittle and sun-bleached, with bent heads and scattered thistles near the well. A faint dirt track fades into the field, and heat shimmer softens the far edge of the land.",
+    "camera_motion": "The camera trucks slowly to the right at knee height over one continuous take, keeping the well on the right third while the foreground wheat slides past the lens. The move is smooth and steady, like a dolly on level ground, with no shake and no change of height.",
+    "end_state": "The gust has passed, the wheat springs back upright behind the well, the rope still sways gently, and the camera has settled with the well near the frame center.",
+    "lighting_atmosphere": "Hard, high midday sun from almost directly above throws short, crisp shadows under the wheat heads and inside the cracks of the stone. The sky is pale and bright near the horizon, and the dry air carries fine dust lifted by the gust, glowing in the sunlight. Shadows stay clean and sharp, with strong contrast between the bright stalks and the dark well mouth.",
+    "image_quality": "Photorealistic live-action landscape footage with natural high dynamic range. Crisp tactile detail in the cracked limestone, lichen, frayed rope fibers and individual wheat awns, with clean highlights in the sky and no halo around the horizon.",
+    "avoid": "no people, no farmers or animals, no tractors or modern machinery, no power lines, no green lush fields, no modern concrete well cover, no plastic rope, no wheat moving in two directions at once, no floating dust clouds, no CGI look"
+  }
+}

@@ -15,9 +15,14 @@ sinema.py prompt kaydet <film> --plan ID --metin "..."           # elle düzenle
 
 ## Girdi
 
-- Plan: `action`, `start_state`, `end_prompt`, `size`, `angle`, `move`, `slices`, `audio`, `lighting`, `mood`, süre, en-boy.
+- Plan: `action`, `start_state`, `end_prompt`, `size`, `angle`, `move`, `slices`, `audio`, `lighting`, `mood`, `lens_mm`, `lens`, süre, en-boy.
+- Kilitli lens: plan `lens_mm` ya da `lens` ("85mm anamorphic"), yoksa Look DNA `dp_lens_kilidi.odak_araligi_mm` (birden çoksa plan boyuna göre, Blender sahne kurucusuyla aynı seçim). En-boy: plan > shotlist > Look DNA `dp_lens_kilidi.en_boy_orani` > 16:9. İkisi de istemde (`LOCKED_LENS_MM`, `ASPECT_RATIO`) ve `girdi_imzasi`'nda; kod kadrajdaki farklı odak ve oranı kilitli değerle değiştirir, kilitli lens hiç yoksa ekler ve uyarır. `capture_lock`'taki "35mm lens feel" bir kilit değildir; kadraj lens verirse kilit satırından düşer.
 - Sahne metni (senaryo başlığı, slugline, olay), Look DNA, dönem, `gorsel_kurallar`, `capture_lock`, film kaçınılacakları.
 - Süreklilik kimlikleri: karakter, mekân, saat, nesne, varlık durumları. Kayıtsız kimlik girdi hatasıdır (kod 2).
+
+## Örnek çiftler (few-shot)
+
+İstem, sistem metninden sonra iki örnek çifti önceki konuşma turları olarak verir: `references/prompt-ornek-gece-ic.json` (gece, iç mekân, tek karakter; Hazar'ın Gemini promptunun bölümlere çevrilmiş ve kurallarımıza uyarlanmış hali) ve `references/prompt-ornek-gunduz-dis.json` (gündüz, dış mekân, karaktersiz manzara). Örnekler koda gömülmez; `prompt-ornek-*.json` deseniyle okunur. Sistem metni ve her örnek girdisi "içeriği kopyalama, yalnız ayrıntı düzeyini ve yapıyı örnek al" der; iki farklı tür, modelin içerik değil düzey öğrenmesi içindir. Örnek çıktılar öz-denetimden ve stüdyo kurallarından (uzun tire, Kelvin, renk tonu, yasaklı terim yok) geçer; bunu test sınar.
 
 ## Bölümler ve sıra
 
@@ -64,12 +69,14 @@ Varsayılan yerel MLX-Serve'dür. Ayar yalnız ortam değişkenlerinden okunur; 
 | `kamera_celiski` | kamera bağlamında static ile hareket birlikte, ya da 3+ hareket ailesi. Olumsuz cümlecikler sayılmaz. Özne fiilleri ("pulls back", "tilts his head", "stays static") ve aynı sözcüğü taşıyan nesneler (geminin boom'u, kamyon) aile sayılmaz. glide ve steady push-in ile aynı harekettir |
 | `bitis_durumu` | bitiş durumu 4 kelimeden kısa |
 | `kelime_corbasi` | 6+ virgüllü parçanın %60'tan fazlası 3 kelime ya da daha kısa (Gemini ölçüt promptunda en yüksek oran 0,44) |
+| `ayrinti` | bölüm başına en az kelime ve en az ayrıntı öğesi (ayrık içerik sözcüğü) eşiğinin altında; eşikler Gemini promptunun yarısı civarı: kadraj 30/18, subject_action 45/25, environment 22/14, camera_motion 30/16, end_state 12/8, lighting 40/22, image_quality 20/14. `subject_action` ayrıca en az 2 cümle ve görünür ayrıntı (yüz, göz, el, ifade, cilt ya da yüzey dokusu) ister |
+| `avoid_ozel` | Avoid 6 maddeden az, ya da plana özel madde 2'den az. Özne ya da ortam bölümündeki bir içerik sözcüğünü taşıyan madde plana özeldir; anatomy, anachronism, watermark gibi genel sözcükler sayılmaz |
 
 Düşerse hatalar ve ilgili §7 düzeltme satırı modele bir kez geri verilir. İkinci turda da düşerse kayıt yazılmaz (kod 422), çekime eski kurucu gider. Şema hatası da bir kez yeniden denenir (ikincisinde 502).
 
 Teşhis için modelin son bölümleri JSON sonucunda plan başına `son_deneme` alanında döner. Düz çıktıda bölüm başına 200 karakterle kısaltılır; pilot uyarılarında `[prompt] <plan>: son deneme (…)` satırında eylem, kamera ve bitiş 140'ar karakterle kısaltılır. Plan kaydına yazılmaz; BYOK anahtarı model yansıtsa bile `***` olur.
 
-Ölçüt: Hazar'ın Gemini ile yazdığı AMAT promptu (`tests/fixtures/gemini_amat_prompt.md`) öz-denetimden geçmelidir (`test_hazarin_gemini_promptu_oz_denetimden_gecer`).
+Ölçüt: Hazar'ın Gemini ile yazdığı AMAT promptu (`tests/fixtures/gemini_amat_prompt.md`) ayrıntı kuralları dahil öz-denetimden geçmelidir (`test_hazarin_gemini_promptu_oz_denetimden_gecer`, `test_gemini_olcut_promptu_ayrinti_kurallarini_da_gecer`). 2026-12-05 gerçek denemesinin zayıf çıktısı (`tests/fixtures/qwen_gercek_deneme_bolumler.json`) `ayrinti` ve `avoid_ozel` kurallarından düşmelidir.
 
 ## Kayıt ve öncelik
 

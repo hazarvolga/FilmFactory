@@ -25,6 +25,44 @@ BITIS_EN_AZ_KELIME = 4
 KAMERA_EN_FAZLA_AILE = 2
 SIRA_EN_FAZLA = 1             # baslangic durumunu eyleme baglayan tek 'then' serbest
 
+# Ayrinti esikleri (en az kelime, en az ayrinti ogesi): Hazar'in Gemini olcut promptunun bolum degerlerinin yarisi
+# civari. Ayrinti ogesi = ayrik icerik sozcugu (4+ harf, islev ve genel sozcuk degil). camera_motion Gemini'de bitis
+# cumlesini de tasir; buradaki esik bitis cumlesiz kamera metnine gore.
+AYRINTI_ESIKLERI = {
+    "kadraj": (30, 18),
+    "subject_action": (45, 25),
+    "environment": (22, 14),
+    "camera_motion": (30, 16),
+    "end_state": (12, 8),
+    "lighting_atmosphere": (40, 22),
+    "image_quality": (20, 14),
+}
+OZNE_EN_AZ_CUMLE = 2
+AVOID_EN_AZ_MADDE = 6
+AVOID_EN_AZ_OZEL = 2
+_GORUNUR_RE = re.compile(
+    r"\b(faces?|eyes?|eyelids?|lashes|irises|iris|pupils?|brows?|eyebrows?|nose|lips?|mouth|jaw|cheeks?|chin|forehead"
+    r"|hands?|fingers?|knuckles?|palms?|wrists?|expressions?|stares?|gaze|skin|pores?|creases?|wrinkles?|scars?|sweat"
+    r"|beard|hair|textures?|textured|surface|weave|fibers?|fibres?|moss|lichen|bark|rust|rusted|cracks?|cracked|pitted"
+    r"|splinter\w*|ripples?|droplets?|frost|dust|fabric|leather|stone|rope|feathers?|fur|scales?|petals?|leaves)\b",
+    re.IGNORECASE)
+# Islev sozcukleri ve her plana uyan genel sozcukler: ayrinti ogesi ya da plana ozel avoid sayilmaz.
+_ISLEV = frozenset("""
+about above across after again against along also although among another around away back because been before behind
+being below beneath between beyond both but came come comes could does doing down during each either else even ever
+every from further have having here into itself just keep keeps like made make makes many more most much must near
+neither never next none only onto other over same several should since some such than that their them then there these
+they this those though through throughout toward towards under until upon very what when where whether which while who
+whose will with within without would your stay stays remain remains almost entire entirely completely slightly barely
+""".split())
+_GENEL = frozenset("""
+anatomy failure anachronism wrong light lighting look looks watermark text subtitle subtitles logo logos modern style
+color colour grain blur artifact artifacts deformed extra distortion distorted camera shot frame framing image scene
+clip video footage cinema cinematic photo photorealistic photorealism realistic quality detail details sharp focus
+glitch glitches morphing warping flicker flickering noise""".split())
+
+_SOZCUK_RE = re.compile(r"[A-Za-z][A-Za-z'-]+")
+
 _SIRA_RE = re.compile(r"\b(then|after that|afterwards|finally|subsequently)\b", re.IGNORECASE)
 # Kamera baglami sart: "the figure stays static" ozne durumudur, kamera degil.
 _SABIT_RE = re.compile(r"\bstatic (?:camera|shot|frame|framing|lock-?off)\b|camera (?:is |stays |remains )?(?:static|locked[- ]off)\b"
@@ -46,10 +84,11 @@ KAMERA_AILELERI = {
     "handheld": r"hand-?held",
 }
 TRIAGE = {"tek_eylem": "Temporal drift", "bitis_durumu": "Temporal drift", "kamera_celiski": "Camera failure",
-          "kelime_corbasi": "Style drift"}
+          "kelime_corbasi": "Style drift", "ayrinti": "Style drift"}
 TR_OZET = {
     "bos_bolum": "boş bölüm", "tek_eylem": "birden fazla eylem", "kamera_celiski": "çelişen kamera talimatı",
     "bitis_durumu": "bitiş durumu yok", "kelime_corbasi": "anahtar kelime çorbası",
+    "ayrinti": "ayrıntı yetersiz", "avoid_ozel": "Avoid plana özel değil",
 }
 
 
@@ -100,6 +139,58 @@ def _corba_mu(metin: str) -> bool:
     return kisa / len(parcalar) > CORBA_ORAN
 
 
+def _kok(sozcuk: str) -> str:
+    s = sozcuk.lower().strip("'-")
+    s = s[:-2] if s.endswith("'s") else s
+    return s[:-1] if len(s) > 4 and s.endswith("s") and not s.endswith("ss") else s
+
+
+def ayrinti_ogeleri(metin: str) -> set[str]:
+    """Ayrik icerik sozcukleri (kok): 4+ harf, islev ve genel sozcuk degil."""
+    kokler = {_kok(w) for w in _SOZCUK_RE.findall(str(metin or ""))}
+    return {k for k in kokler if len(k) >= 4 and k not in _ISLEV and k not in _GENEL}
+
+
+def _cumle_sayisi(metin: str) -> int:
+    return len([c for c in re.split(r"(?<=[.!?])\s+", str(metin or "").strip()) if len(c.split()) >= 3])
+
+
+def _ayrinti_eksikleri(bolumler: dict[str, str]) -> list[str]:
+    eksik = []
+    for k, (en_az_kelime, en_az_oge) in AYRINTI_ESIKLERI.items():
+        metin = str(bolumler.get(k) or "")
+        kelime, oge = len(metin.split()), len(ayrinti_ogeleri(metin))
+        if kelime < en_az_kelime or oge < en_az_oge:
+            eksik.append(f"{k} has {kelime} words and {oge} concrete details (needs at least {en_az_kelime} words and "
+                         f"{en_az_oge} concrete details)")
+    ozne = str(bolumler.get("subject_action") or "")
+    if _cumle_sayisi(ozne) < OZNE_EN_AZ_CUMLE:
+        eksik.append(f"subject_action needs at least {OZNE_EN_AZ_CUMLE} full sentences")
+    if not _GORUNUR_RE.search(ozne):
+        eksik.append("subject_action needs visible detail of the subject (face, eyes, hands, expression, skin or surface "
+                     "texture)")
+    return eksik
+
+
+def avoid_maddeleri(metin: str) -> list[str]:
+    return [m.strip(" .") for m in re.split(r"[,;\n]", str(metin or "")) if m.strip(" .")]
+
+
+def _avoid_eksigi(bolumler: dict[str, str]) -> str:
+    """Avoid en az AVOID_EN_AZ_MADDE madde; en az AVOID_EN_AZ_OZEL tanesi plana ozel (ozne ya da ortam sozcugu tasir)."""
+    maddeler = avoid_maddeleri(bolumler.get("avoid") or "")
+    plan = set()
+    for k in ("subject_action", "environment", "subject_etiket", "environment_etiket"):
+        plan |= ayrinti_ogeleri(bolumler.get(k) or "")
+    ozel = [m for m in maddeler if ayrinti_ogeleri(m) & plan]
+    if len(maddeler) >= AVOID_EN_AZ_MADDE and len(ozel) >= AVOID_EN_AZ_OZEL:
+        return ""
+    return (f"avoid has {len(maddeler)} items, {len(ozel)} of them specific to this shot. Give at least "
+            f"{AVOID_EN_AZ_MADDE} comma separated items; at least {AVOID_EN_AZ_OZEL} must be specific to this shot and "
+            "name its subject or setting (for example the wrong version of this character's eyes, or a modern object "
+            "that would break this place).")
+
+
 def oz_denetim(bolumler: dict[str, str]) -> list[dict[str, str]]:
     """Dusen kurallar: [{'kural', 'mesaj' (Ingilizce, modele)}]; bos liste = gecti."""
     hatalar: list[dict[str, str]] = []
@@ -121,6 +212,14 @@ def oz_denetim(bolumler: dict[str, str]) -> list[dict[str, str]]:
     if len(str(bolumler.get("end_state") or "").split()) < BITIS_EN_AZ_KELIME:
         hatalar.append({"kural": "bitis_durumu", "mesaj": "end_state must describe the observable end of the clip: changed pose, "
                         "gaze, prop position and camera state."})
+    eksik = _ayrinti_eksikleri(bolumler)
+    if eksik:
+        hatalar.append({"kural": "ayrinti", "mesaj": "Too little concrete detail: " + "; ".join(eksik) + ". Add observable "
+                        "detail (materials, textures, shapes, positions, small movements) in full sentences; keep the "
+                        "single dominant action."})
+    avoid_mesaj = _avoid_eksigi(bolumler)
+    if avoid_mesaj:
+        hatalar.append({"kural": "avoid_ozel", "mesaj": avoid_mesaj})
     corba = [k for k in DENETLENEN if _corba_mu(str(bolumler.get(k) or ""))]
     if corba:
         hatalar.append({"kural": "kelime_corbasi", "mesaj": f"Keyword soup in {', '.join(corba)}. Rewrite as full declarative "

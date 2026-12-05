@@ -25,17 +25,34 @@ PLAN = {
     "characters": ["golgedeki_gozcu"], "location": "kalyon_ambari", "time": "gece_yarisi", "props": ["sandik"],
 }
 
+# Model yaniti fikstur'u: ilk cumleler testlerin aradigi ifadeler; ekler ayrinti oz-denetimini gecirir (Gemini yarisi).
 BOLUMLER = {
-    "kadraj": "Close-up pushing slowly into an extreme close-up, straight-on eye-level framing, 85mm anamorphic lens, 2.39:1, f/2.0.",
+    "kadraj": "Close-up pushing slowly into an extreme close-up, straight-on eye-level framing, 85mm anamorphic lens, 2.39:1, f/2.0. "
+              "Foreground cloth fibers and splintered oak edges melt into soft dark blur while razor-sharp focus locks onto "
+              "a pair of unsettling human eyes deep inside the pitch-black gap between the stacked crates.",
     "subject_etiket": "Shadowed Watcher",
-    "subject_action": "A hidden figure behind crates — only sharp human eyes visible, staring into the lens.",
+    "subject_action": "A hidden figure behind crates — only sharp human eyes visible, staring into the lens. Almost the "
+                      "entire face is swallowed by shadow; only the faint bridge of a weathered nose and subtle creases "
+                      "around the eyelids remain visible. The eyes hold a quiet, calculating stare with natural dark irises "
+                      "and faint moisture on the cornea, and they narrow slightly.",
     "environment_etiket": "Galleon Hold at Midnight",
-    "environment": "Rough oak crate planks and tarred sailcloth form a narrow dark slit. Dust motes drift.",
-    "lighting_atmosphere": "Low-key chiaroscuro, a faint warm 2000K lantern sliver grazes the wood, teal and orange grade, deep blacks.",
-    "camera_motion": "Slow steady push-in toward the slit, one continuous take, zero shake.",
-    "end_state": "The eyes fill the gap and narrow by a millimetre while the camera settles at the slit.",
-    "image_quality": "Photorealistic live-action cinema footage, crisp tactile textures, zero artificial film grain.",
-    "avoid": "No glowing eyes, no film grain, no modern boxes.",
+    "environment": "Rough oak crate planks and tarred sailcloth form a narrow dark slit. Dust motes drift. Damp coarse "
+                   "burlap folds hang on the other side of the opening, and the old wood shows salt stains, worn nail "
+                   "heads and splintered edges around the irregular gap.",
+    "lighting_atmosphere": "Low-key chiaroscuro, a faint warm 2000K lantern sliver grazes the wood, teal and orange grade, "
+                           "deep blacks. Everything else inside the gap drops into deep nocturnal shadow, with no overhead "
+                           "light and no fill. Two tiny wet catchlights sit in the pupils, and faint dust glows where the "
+                           "sliver crosses the narrow opening of the hold.",
+    "camera_motion": "Slow steady push-in toward the slit, one continuous take, zero shake. The camera creeps closer at an "
+                     "even pace until the watching eyes fill the tight gap, gliding level with the eyes while the dust "
+                     "keeps floating across the dark foreground.",
+    "end_state": "The eyes fill the gap and narrow by a millimetre while the camera settles at the slit; the tiny warm "
+                 "catchlights have shifted slightly and the drifting dust hangs almost still.",
+    "image_quality": "Photorealistic live-action cinema footage, crisp tactile textures, zero artificial film grain. "
+                     "Weathered sailcloth weave, rough splintered oak, fine skin creases and wet corneal reflections stay "
+                     "crisp, with natural high dynamic range and deep clean blacks.",
+    "avoid": "No glowing eyes, no film grain, no modern boxes, no monster face, no fully lit face, no plastic tarps, "
+             "no deformed eyes, no bright fill light.",
 }
 
 
@@ -133,7 +150,7 @@ def test_sistem_istemi_capp_referanslarindan_beslenir(tmp_path):
 
 def test_oz_denetim_duserse_geri_bildirimle_bir_kez_yeniden_yazdirir(tmp_path):
     film = _film(tmp_path)
-    kotu = {**BOLUMLER, "camera_motion": "Static locked-off camera with a slow push-in."}
+    kotu = {**BOLUMLER, "camera_motion": "Static locked-off camera with a slow push-in. " + BOLUMLER["camera_motion"]}
     yanitlar, govdeler = [_yanit(kotu), _yanit()], []
     k = pz.uret(film, "sc01_sh01", gonder=lambda g: govdeler.append(g) or yanitlar.pop(0))
     assert len(govdeler) == 2 and "Self-check failed" in govdeler[1]["messages"][-1]["content"]
@@ -210,7 +227,7 @@ def test_kadraj_lens_verirse_capture_lens_ifadesi_kilitten_cikar(tmp_path):
     film = _film(tmp_path, cont=cont)
     kilit = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit())["bolumler"]["sureklilik"]
     assert "35mm" not in kilit and "large-format digital cinema camera, natural motion blur" in kilit
-    lenssiz = {**BOLUMLER, "kadraj": "Close-up pushing slowly into an extreme close-up, straight-on eye-level framing."}
+    lenssiz = {**BOLUMLER, "kadraj": BOLUMLER["kadraj"].replace("85mm anamorphic lens, ", "")}
     k2 = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit(lenssiz))
     assert "35mm lens feel" in k2["bolumler"]["sureklilik"]
 
@@ -239,17 +256,18 @@ def test_kesilen_yanit_gecersiz_sayilir(tmp_path):
 def test_karaktersiz_planda_insan_figuru_uyarisi(tmp_path):
     plan = {**PLAN, "characters": [], "action": "Bos ambar, toz zerrecikleri."}
     film = _film(tmp_path, plan=plan)
-    k = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit({**BOLUMLER, "environment": "No people in the hold. Dust drifts."}))
+    k = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit({**BOLUMLER,
+                                                             "environment": "No people in the hold. " + BOLUMLER["environment"]}))
     assert any("insan" in u for u in k["uyarilar"])
-    k2 = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit({**BOLUMLER, "subject_action": "Empty crates, no people anywhere.",
-                                                               "camera_motion": "Slow push-in.", "kadraj": "Close-up, 85mm.",
-                                                                   "end_state": "Dust settles on the empty crates as the camera stops."}))
+    insansiz = json.loads((Path(__file__).resolve().parent.parent / "references" / "prompt-ornek-gunduz-dis.json")
+                          .read_text(encoding="utf-8"))["cikti"]                      # karaktersiz ornek cikti
+    k2 = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit(insansiz))
     assert not any("insan" in u for u in k2["uyarilar"])
 
 
 def test_7000_karakter_siniri(tmp_path):
     film = _film(tmp_path)
-    uzun = {**BOLUMLER, "environment": "Splintered oak planks frame the slit. " * 250}
+    uzun = {**BOLUMLER, "environment": BOLUMLER["environment"] + " Splintered oak planks frame the slit." * 250}
     k = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit(uzun))
     assert len(k["metin"]) <= pz.MAKS_KARAKTER and "Continuity lock:" in k["metin"] and "Avoid / Negative constraints:" in k["metin"]
     assert any("kısaltıldı" in u for u in k["uyarilar"])

@@ -55,14 +55,15 @@ def test_i9_dp_adi_ekipman_ve_film_yasakli_terimleri_temizlenir(tmp_path):
     yol.parent.mkdir(parents=True, exist_ok=True)
     yol.write_text(json.dumps({"yasakli_terimler": ["neon"]}), encoding="utf-8")
     isik = "Roger Deakins style low-key light. A neon glow from the hatch, 4:1 contrast ratio, deep blacks."
-    k = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit({**BOLUMLER, "lighting_atmosphere": isik}))
+    k = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit({**BOLUMLER,
+                                                             "lighting_atmosphere": isik + " " + BOLUMLER["lighting_atmosphere"]}))
     assert "Deakins" not in k["metin"] and "neon" not in k["metin"].lower() and "4:1" not in k["metin"]
     assert any("Deakins" in u for u in k["uyarilar"])
 
 
 def test_i9_avoid_bolumu_cevrilmez(tmp_path):
     film = _film(tmp_path)
-    k = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit({**BOLUMLER, "avoid": "no 5600K daylight, no film grain"}))
+    k = pz.uret(film, "sc01_sh01", gonder=lambda g: _yanit({**BOLUMLER, "avoid": "no 5600K daylight, no film grain, " + BOLUMLER["avoid"]}))
     assert "no 5600K daylight" in _bol(k)["avoid"]
 
 
@@ -196,8 +197,9 @@ H3_MAKS = 7000
 
 def _uzun_bolumler():
     uzun = "The hidden watcher holds a steady gaze while dust drifts across the narrow slit in the dark hold. "
-    return {**BOLUMLER, **{k: uzun * 16 for k in ("subject_action", "environment", "lighting_atmosphere", "image_quality")},
-            "avoid": ", ".join(f"no artefact {i}" for i in range(120))}
+    return {**BOLUMLER, **{k: BOLUMLER[k] + " " + uzun * 16
+                           for k in ("subject_action", "environment", "lighting_atmosphere", "image_quality")},
+            "avoid": BOLUMLER["avoid"].rstrip(".") + ", " + ", ".join(f"no artefact {i}" for i in range(120))}
 
 
 def test_i4_zengin_yol_sarmalayici_ve_kuyrukla_birlikte_7000i_asmaz(tmp_path):
