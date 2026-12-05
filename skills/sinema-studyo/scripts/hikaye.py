@@ -700,7 +700,7 @@ def k_sureklilik(a, gonder=None):
         kayitli = _kimlik.kayitli_ozet(_ortak.json_oku(film / "continuity.json", {}) or {})
         sonuc = _sureklilik.oner(brief, shots, gonder=gonder, anlatim=anlatim, kayitli=kayitli)
     except _sureklilik.OneriHatasi as exc:
-        _ortak.hata(exc.mesaj, 3 if exc.kod == 503 else 1)
+        _ortak.hata(exc.mesaj, 3 if exc.kod == 503 else (2 if exc.kod in (2, 422) else 4))
     finally:
         if gonder is None:
             _yorumcu.hikaye_bosalt()   # dil modeli bellekten cikar: sonraki adim gorsel uretimi (48 GB)

@@ -411,7 +411,7 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
         raise OneriHatasi(502, "Dil modelinin yaniti kesildi (cok fazla plan veya kimlik). Kimlikleri 'Karakter ekle' gibi "
                                "dugmelerle elle ekleyebilir ya da plan sayisini azaltabilirsiniz.") from exc
     except _prompt_saglayici.SaglayiciHatasi as exc:
-        raise OneriHatasi(exc.kod, exc.mesaj) from None
+        raise OneriHatasi(422 if exc.kod == 2 else exc.kod, exc.mesaj) from None
     except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
         raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except (urllib.error.URLError, OSError) as exc:
@@ -634,7 +634,7 @@ def _tarif_iste(govde, gonder):
     try:
         metin = str(json.loads(gonder(govde)["choices"][0]["message"]["content"]).get("tarif") or "").strip()
     except _prompt_saglayici.SaglayiciHatasi as exc:
-        raise OneriHatasi(exc.kod, exc.mesaj) from None
+        raise OneriHatasi(422 if exc.kod == 2 else exc.kod, exc.mesaj) from None
     except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
         raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except (urllib.error.URLError, OSError) as exc:
@@ -692,7 +692,7 @@ def zenginlestir_genel(grup, nesne, tarif, tur="", gonder=None):
                 raise OneriHatasi(502, "Model hayvana giysi ya da insan ozelligi yazdi; tarif alinmadi.")
             return metin
         except _prompt_saglayici.SaglayiciHatasi as exc:
-            raise OneriHatasi(exc.kod, exc.mesaj) from None
+            raise OneriHatasi(422 if exc.kod == 2 else exc.kod, exc.mesaj) from None
         except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
             raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
         except (urllib.error.URLError, OSError) as exc:

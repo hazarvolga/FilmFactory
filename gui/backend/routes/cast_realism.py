@@ -178,9 +178,9 @@ async def post_enrich(slug: str, ad: str) -> dict[str, Any]:
         try:
             metin = await asyncio.to_thread(_sureklilik.zenginlestir, ad, tarif, str(kayit.get("tur") or ""), _yapi.kart_oku(kayit))
         except _sureklilik.OneriHatasi as exc:
-            raise HTTPException(status_code=exc.kod, detail=exc.mesaj) from exc
+            raise HTTPException(status_code=422 if exc.kod == 2 else exc.kod, detail=exc.mesaj) from exc
         finally:
-            await asyncio.to_thread(_yorumcu.bosalt)
+            await asyncio.to_thread(_yorumcu.hikaye_bosalt)
     return {"oneri": metin, "kelime": _sureklilik.tarif_kelime(metin), "onceki_kelime": _sureklilik.tarif_kelime(tarif)}
 
 

@@ -1,7 +1,6 @@
 """H3: Senaryo denetimleri (sure sapmasi >%25, kopya sahne >=%90, bos sure/mekan): baglanti ve durum ciktilarinda uyari."""
 import argparse
 import json
-import shutil
 import sys
 from pathlib import Path
 
@@ -98,26 +97,16 @@ def test_baglanti_ve_durum_ciktilarinda_uyarilar_gorunur(tmp_path, monkeypatch, 
 
 
 def test_kaybolus_benzeri_senaryo_uyarilari_tmp_path_icinde(tmp_path):
-    kaybolus = Path("/Users/hazarvolgaekiz/dev/shared/FilmFactory/Filmler/kaybolus")
-    film = tmp_path / "kaybolus_kopya"
-    (film / "00_brief").mkdir(parents=True)
-    (film / "02_senaryo").mkdir(parents=True)
-    (film / "03_previz").mkdir(parents=True)
-    if (kaybolus / "02_senaryo" / "senaryo.json").exists() and (kaybolus / "00_brief" / "brief.md").exists():
-        shutil.copy2(kaybolus / "00_brief" / "brief.md", film / "00_brief" / "brief.md")
-        shutil.copy2(kaybolus / "02_senaryo" / "senaryo.json", film / "02_senaryo" / "senaryo.json")
-        shutil.copy2(kaybolus / "continuity.json", film / "continuity.json")
-        shutil.copy2(kaybolus / "03_previz" / "shotlist.json", film / "03_previz" / "shotlist.json")
-    else:
-        (film / "00_brief" / "brief.md").write_text("# Brief\n- Süre hedefi: 1 dk\n", encoding="utf-8")
-        olay_dup = "Küçük köpek sokak ortamında yalnızdır ve çift sahibini aramaya başlar."
-        _senaryo.kaydet(film, {"sahneler": [
+    olay_dup = "Küçük köpek sokak ortamında yalnızdır ve çift sahibini aramaya başlar."
+    film = _film(
+        tmp_path,
+        [
             _sahne(1, olay="Köpek sokakta tek başına.", sure_sn=185),
             _sahne(7, olay=olay_dup, sure_sn=120),
             _sahne(8, olay=olay_dup, sure_sn=60),
-        ]})
-        (film / "continuity.json").write_text("{}", encoding="utf-8")
-        (film / "03_previz" / "shotlist.json").write_text('{"shots": []}', encoding="utf-8")
+        ],
+        brief="- Süre hedefi: 1 dk\n",
+    )
     bag = _senaryo.baglanti(film)
-    assert any("SURE_SAPMASI" in u for u in bag["senaryo_uyarilari"])
+    assert any("SURE_SAPMASI" in u and "365" in u and "60" in u for u in bag["senaryo_uyarilari"])
     assert any("kopya sahne" in u and "s07" in u and "s08" in u for u in bag["senaryo_uyarilari"])
