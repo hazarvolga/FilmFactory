@@ -75,9 +75,13 @@ ALANLAR = """Return JSON only, with these string fields (they follow the studio 
 - subject_etiket / environment_etiket: short title-case labels (max 8 words).
 - subject_action: at least two full sentences. The character or subject state at the start with visible detail (face,
   eyes, hands, expression, skin, or the surface texture of an object or landscape); the ONE dominant physical change
-  (one-action rule). Do not chain several actions.
+  (one-action rule). Do not chain several actions. Even in a locked-off or static shot the subject is alive and
+  never frozen: give at least one small physical action (breath fogging, a slow turn of the head, a hand tightening, clothing
+  moving in the wind). Never write motionless, stands still, frozen or does not move as the whole action.
 - environment: the place, foreground occlusion, textures and registered props.
-- camera_motion: ONE camera move, its speed and stability over one continuous take.
+- camera_motion: ONE camera move, its speed and stability over one continuous take. Name at least one ambient motion
+  here or in environment (falling snow, lapping waves, drifting smoke, flickering light), even when the camera is
+  locked-off.
 - end_state: the observable end of the clip: changed pose, gaze, prop position, background and camera state.
 - lighting_atmosphere: motivated light sources, direction, the observable colour and quality of the light (for example
   warm amber oil-lamp glow, cold blue moonlight), contrast described as what the eye sees, air, particles.

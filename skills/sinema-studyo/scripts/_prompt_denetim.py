@@ -41,7 +41,31 @@ OZNE_EN_AZ_CUMLE = 2
 AVOID_EN_AZ_MADDE = 6
 AVOID_EN_AZ_OZEL = 2
 # Yumusak kurallar: metin yine guvenli ve tek eylemli; yalniz ayrinti/ozgulluk az. Ikinci turdan sonra kayit uyariyla yazilir.
-YUMUSAK_KURALLAR = frozenset({"ayrinti", "avoid_ozel"})
+YUMUSAK_KURALLAR = frozenset({"ayrinti", "avoid_ozel", "ortam_hareketi"})
+# Faz 1.1 (Gece Limani): duragan plan kamera sabit demektir; ozne donarsa H3 slayt gibi tek kare uretir.
+_HAREKETSIZ_RE = re.compile(
+    r"\b(?:motionless|unmoving|immobile|frozen|freezes|(?:perfectly|completely|totally|absolutely|utterly) still"
+    r"|(?:stands?|standing|stays?|staying|remains?|remaining|sits?|sitting|holds?) (?:perfectly |completely )?still"
+    r"|does not move|doesn't move|do not move|not moving|never moves?|without (?:any )?mov\w*|no movement)\b",
+    re.IGNORECASE)
+# Kucuk fiziksel eylem fiilleri (nefes, bakis, el, giysi). Olumsuz cumlecikteki fiil sayilmaz.
+_EYLEM_RE = re.compile(
+    r"\b(?:breath\w*|exhal\w*|inhal\w*|blink\w*|glanc\w*|turn(?:s|ing|ed)?|tilt(?:s|ing)|nod(?:s|ding)?|shift\w*"
+    r"|sway\w*|flutter\w*|ripple\w*|stir(?:s|ring)?|trembl\w*|twitch\w*|quiver\w*|narrow\w*|widen\w*|lift\w*"
+    r"|rais\w*|lower(?:s|ing)|tighten\w*|clench\w*|swallow\w*|flick\w*|flap\w*|swing\w*|rock(?:s|ing)|bob(?:s|bing)"
+    r"|lean(?:s|ing)|reach\w*|grip(?:s|ping)|step(?:s|ping)|walk\w*|mov(?:es|ing)|fog(?:s|ging)|puff\w*|rub(?:s|bing)"
+    r"|wip(?:es|ing)|pull(?:s|ing)|push(?:es|ing)|open(?:s|ing)|clos(?:es|ing)|blow(?:s|ing)|drift\w*|wav(?:es|ing)"
+    r"|rotat\w*|sweep\w*|flicker\w*|swirl\w*|ignit\w*|light(?:s|ing) (?:the|a|his|her)|strik(?:es|ing)|pulse\w*"
+    r"|rise(?:s)?|rising|fall(?:s|ing)|dart\w*|squint\w*|purs(?:es|ing)|part(?:s|ing))\b",
+    re.IGNORECASE)
+# Ortam hareketi (kar, dalga, duman, isik titremesi): environment/camera/end_state/lighting icinde aranir.
+_ORTAM_HAREKET_RE = re.compile(
+    r"\b(?:fall(?:s|ing)|drift\w*|swirl\w*|ripple\w*|wav(?:es|ing)|lap(?:s|ping)|splash\w*|smoke|steam\w*"
+    r"|flicker\w*|sway\w*|rustl\w*|blow(?:s|ing)|gust\w*|rain\w*|snow\w*|spray\w*|flutter\w*|stir(?:s|ring)?"
+    r"|puls\w*|shimmer\w*|churn\w*|surg\w*|bob(?:s|bing)|billow\w*|roll(?:s|ing)|swing\w*|trembl\w*|quiver\w*"
+    r"|danc\w*|glint\w*|twinkl\w*|sweep\w*|rotat\w*|flow\w*|trickl\w*|drip\w*|float\w*|mist\w*|motes?"
+    r"|embers?|sparks?|creep\w*|glid\w*|curl\w*)\b",
+    re.IGNORECASE)
 _GORUNUR_RE = re.compile(
     r"\b(faces?|eyes?|eyelids?|lashes|irises|iris|pupils?|brows?|eyebrows?|nose|lips?|mouth|jaw|cheeks?|chin|forehead"
     r"|hands?|fingers?|knuckles?|palms?|wrists?|expressions?|stares?|gaze|skin|pores?|creases?|wrinkles?|scars?|sweat"
@@ -86,11 +110,13 @@ KAMERA_AILELERI = {
     "handheld": r"hand-?held",
 }
 TRIAGE = {"tek_eylem": "Temporal drift", "bitis_durumu": "Temporal drift", "kamera_celiski": "Camera failure",
-          "kelime_corbasi": "Style drift", "ayrinti": "Style drift"}
+          "kelime_corbasi": "Style drift", "ayrinti": "Style drift", "hareketsiz_ozne": "Temporal drift"}
 TR_OZET = {
     "bos_bolum": "boş bölüm", "tek_eylem": "birden fazla eylem", "kamera_celiski": "çelişen kamera talimatı",
     "bitis_durumu": "bitiş durumu yok", "kelime_corbasi": "anahtar kelime çorbası",
     "ayrinti": "ayrıntı yetersiz", "avoid_ozel": "Avoid plana özel değil",
+    "hareketsiz_ozne": "özne tamamen hareketsiz (durağan plan kamerayı sabitler, özneyi dondurmaz)",
+    "ortam_hareketi": "ortamda hareket yok",
 }
 
 
@@ -193,6 +219,38 @@ def _avoid_eksigi(bolumler: dict[str, str]) -> str:
             "that would break this place).")
 
 
+def _olumlu_cumlecikler(metin: str) -> list[str]:
+    return [c for c in _cumlecikler(str(metin or "")) if not _OLUMSUZ_RE.search(c)]
+
+
+def hareketsiz_mi(metin: str) -> bool:
+    """Tam hareketsizlik ifadesi var mi (motionless, stands still, frozen, does not move ...)."""
+    return bool(_HAREKETSIZ_RE.search(str(metin or "")))
+
+
+def eylem_var_mi(metin: str) -> bool:
+    """Olumsuz olmayan bir cumlecikte, hareketsizlik ifadesinin disinda kucuk bir fiziksel eylem fiili var mi."""
+    return any(_EYLEM_RE.search(_HAREKETSIZ_RE.sub(" ", c)) for c in _olumlu_cumlecikler(metin))
+
+
+def ortam_hareketi_var_mi(bolumler: dict[str, str]) -> bool:
+    metin = " ".join(str(bolumler.get(k) or "") for k in ("environment", "camera_motion", "end_state", "lighting_atmosphere"))
+    return any(_ORTAM_HAREKET_RE.search(c) for c in _olumlu_cumlecikler(metin))
+
+
+def _hareket_hatalari(bolumler: dict[str, str]) -> list[dict[str, str]]:
+    hatalar: list[dict[str, str]] = []
+    ozne = str(bolumler.get("subject_action") or "")
+    if ozne.strip() and hareketsiz_mi(ozne) and not eylem_var_mi(ozne):
+        hatalar.append({"kural": "hareketsiz_ozne", "mesaj": "subject_action freezes the subject (motionless / stands still / "
+                        "frozen). A locked-off camera does not mean a frozen subject: give at least one small physical "
+                        "action (breath fogging, a slow turn of the head, a hand tightening, clothing moving in the wind)."})
+    if any(str(bolumler.get(k) or "").strip() for k in ("environment", "camera_motion")) and not ortam_hareketi_var_mi(bolumler):
+        hatalar.append({"kural": "ortam_hareketi", "mesaj": "Nothing moves in the environment. Add at least one ambient motion "
+                        "in environment or camera_motion (falling snow, lapping waves, drifting smoke, flickering light)."})
+    return hatalar
+
+
 def oz_denetim(bolumler: dict[str, str]) -> list[dict[str, str]]:
     """Dusen kurallar: [{'kural', 'mesaj' (Ingilizce, modele)}]; bos liste = gecti."""
     hatalar: list[dict[str, str]] = []
@@ -219,6 +277,7 @@ def oz_denetim(bolumler: dict[str, str]) -> list[dict[str, str]]:
         hatalar.append({"kural": "ayrinti", "mesaj": "Too little concrete detail: " + "; ".join(eksik) + ". Add observable "
                         "detail (materials, textures, shapes, positions, small movements) in full sentences; keep the "
                         "single dominant action."})
+    hatalar.extend(_hareket_hatalari(bolumler))
     avoid_mesaj = _avoid_eksigi(bolumler)
     if avoid_mesaj:
         hatalar.append({"kural": "avoid_ozel", "mesaj": avoid_mesaj})
