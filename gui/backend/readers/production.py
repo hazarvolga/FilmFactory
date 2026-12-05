@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from ..config import HOMEBREW_BIN, QUEUE_DUR_FILE, QUEUE_FILE
 from ..guards import get_project_dir, resolve_project_path
 from ..telemetry import is_fsq_available
+from .master_izleme import izleme_kaydi_oku, izlendi_mi
 from ._core import (
     ASPECT_SPECS,
     _find_cue_sheet,
@@ -615,17 +616,20 @@ def read_master(slug: str) -> dict[str, Any]:
             })
 
     masters: list[dict[str, Any]] = []
+    izleme = izleme_kaydi_oku(film_dir)
     for folder_rel in ("08_teslim/masters", "08_teslim", "05_kurgu"):
         folder = film_dir / folder_rel
         if folder.exists():
             for f in sorted(folder.iterdir()):
                 if f.is_file() and f.suffix.lower() in (".mp4", ".mov"):
                     st = f.stat()
+                    rel = f"{folder_rel}/{f.name}"
                     masters.append({
                         "name": f.name,
-                        "rel_path": f"{folder_rel}/{f.name}",
+                        "rel_path": rel,
                         "mtime": int(st.st_mtime),
                         "size_mb": round(st.st_size / (1024 * 1024), 2),
+                        "izlendi": izlendi_mi(izleme, rel, st.st_size, st.st_mtime),
                     })
     masters.sort(key=lambda m: m["mtime"], reverse=True)
 

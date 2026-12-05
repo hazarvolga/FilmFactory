@@ -9,11 +9,12 @@ import subprocess
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
 from ..config import FILMFACTORY_ROOT
 from ..editors import atomic_write_json, sync_edit_clips_from_selected
+from ..editors.master_izleme import mark_master_watched
 from ..guards import (
     dry_run_store,
     film_arg,
@@ -62,6 +63,11 @@ class ConformRequest(BaseModel):
     engine: str = "auto"
     loudnorm: bool = True
     renk: Literal["ic", "temiz"] = "temiz"  # ic: temiz master'dan sonra ikinci gecis (_RENK); temiz master korunur
+
+
+class MasterWatchedRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rel_path: str = Field(min_length=1, max_length=512)
 
 
 class ExportRequest(BaseModel):
@@ -261,6 +267,14 @@ async def run_kinetic_edit(slug: str, body: KineticEditRequest) -> dict[str, Any
 @router.get("/projects/{slug}/master")
 async def get_master(slug: str) -> dict[str, Any]:
     return read_master(slug)
+
+
+@router.post("/projects/{slug}/master/watched")
+async def post_master_watched(slug: str, body: MasterWatchedRequest) -> dict[str, Any]:
+    """Master izlendi kaydı: oynatma sonunda arayüz çağırır; kayıt boyut + mtime ile bayatlar."""
+    validate_slug(slug)
+    res = await asyncio.to_thread(mark_master_watched, slug, body.rel_path)
+    return {**res, "master": read_master(slug)}
 
 
 @router.post("/projects/{slug}/master/upscale")
