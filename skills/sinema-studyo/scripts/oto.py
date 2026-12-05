@@ -1554,6 +1554,15 @@ def _take_puanla(satir, stil=None):
     return puan
 
 
+DAILIES_DISI_KAPILAR = frozenset({"RED", "HATA"})
+
+
+def _dailies_adayi_mi(satir):
+    """RED, HATA ve durdurulmus (yarim) take'ler oto-secime aday degildir."""
+    kapi = str(satir.get("kapi") or "").strip().upper()
+    return kapi not in DAILIES_DISI_KAPILAR and str(satir.get("hata_sinifi") or "").strip() != "durduruldu"
+
+
 def _dailies_oto_sec(film):
     """take-log.csv'de SECILDI olmayan her plan icin en yuksek puanli take'i SECILDI isaretler."""
     p = Path(film) / "04_cekim" / "take-log.csv"
@@ -1577,7 +1586,7 @@ def _dailies_oto_sec(film):
     for _, indeksler in gruplar.items():
         if any(str(satirlar[i].get("karar") or "").upper() == "SECILDI" for i in indeksler):
             continue
-        adaylar = [i for i in indeksler if str(satirlar[i].get("kapi") or "").strip().upper() != "RED"]
+        adaylar = [i for i in indeksler if _dailies_adayi_mi(satirlar[i])]
         if not adaylar:
             continue
         en_iyi = max(adaylar, key=lambda i: (_take_puanla(satirlar[i], stil), i))
