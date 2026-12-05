@@ -862,6 +862,14 @@ def yarim_birak(dosyalar):
     return tasinan
 
 
+def durdurma_mesaji(kesilen_takeler):
+    """Cekim SIGTERM ile durdu: take ortasinda kesildiyse yarim take'i adlandirir, take arasindaysa yarim take yok der."""
+    if not kesilen_takeler:
+        return "Çekim durduruldu (SIGTERM); take arasında durdu, kesilen take yok."
+    return (f"Çekim durduruldu (SIGTERM); yarım take ({', '.join(kesilen_takeler)}) .yarim uzantısıyla bırakıldı, "
+            "take-log'da 'durduruldu' olarak işaretlendi.")
+
+
 def durduruldu_yaz(film, satir):
     """Durdurulan take icin take-log satiri: kapi=HATA, hata_sinifi=durduruldu."""
     take_log_yaz(film, {**satir, "kapi": "HATA", "hata_sinifi": "durduruldu",
@@ -1257,6 +1265,7 @@ def main():
         try:
             return _cek_ve_olc(p, cmd, raw, mp4, logf, zincir_video, t0)
         except Durduruldu:
+            kesilen_takeler.append(p["take"])
             yarim_birak([raw, mp4])
             durduruldu_yaz(film, {"zaman": datetime.datetime.now().isoformat(timespec="seconds"),
                                   "shot": p["shot"]["id"], "katman": a.katman, "kare": p["kare"], "seed": p["seed"],
@@ -1307,6 +1316,7 @@ def main():
         return kapi
 
     yedekli = 0
+    kesilen_takeler = []        # SIGTERM take ortasinda geldiyse kesilen take adlari
 
     def kos():
         nonlocal red, yedekli
@@ -1371,7 +1381,7 @@ def main():
     try:
         devirle_calistir(kos, film, bellek_devri_gerekli(film, plan, d["takes"], a.bellek_devri), esik)
     except Durduruldu:
-        print("Cekim durduruldu (SIGTERM); yarim take take-log'da 'durduruldu' olarak isaretlendi.", file=sys.stderr)
+        print(durdurma_mesaji(kesilen_takeler), file=sys.stderr)
         sys.exit(143)
 
 

@@ -175,3 +175,11 @@ def test_yurutucu_eslesmesi_pilot_yurut_ve_film_yolunu_ister(film):
     assert not eslesir(f"python sinema.py pilot yurut {film.parent / 'baska'} --json")
     assert not eslesir(f"python sinema.py pilot durum {film}")
     assert not eslesir(f"python sinema.py cekim {film}")
+
+
+def test_durdurma_mesaji_take_ortasinda_kesilmediyse_yarim_take_demez():
+    """Inceleme minor: take arasinda gelen SIGTERM'de yarim take yoktur."""
+    bos = ck.durdurma_mesaji([])
+    assert "yarım take" not in bos and "take arasında" in bos
+    m = ck.durdurma_mesaji(["sc01_sh01__taslak__s42"])
+    assert "yarım" in m and "sc01_sh01__taslak__s42" in m and "durduruldu" in m
