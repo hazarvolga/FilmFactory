@@ -71,16 +71,71 @@ def test_istem_kayitli_kimlikleri_ve_turkce_etiketlerini_icerir(tmp_path):
     assert "galata_sokak" in metin and "Galata sokakları" in metin and "deli_marangoz" in metin
 
 
-def test_sahneler_parcalar_halinde_istenir(tmp_path):
+def test_sahneler_parcalar_halinde_istenir(tmp_path, monkeypatch):
     film = _film(tmp_path, [_sahne(i) for i in range(1, 18)])
+    # Yerel kucuk modelde parca boyutu 4, sahne basi token 400 (H2)
+    monkeypatch.setattr(sz._yorumcu, "hikaye_modeli", lambda m=None: "mlx-community/gemma-4-e4b-it-4bit")
+    cagrilar, tokenlar = [], []
+
+    def gonder(g):
+        n = json.loads(g["messages"][1]["content"].split("SAHNELER:\n", 1)[1])
+        cagrilar.append(len(n))
+        tokenlar.append(g["max_tokens"])
+        return _yanit([_oge(x["id"]) for x in n])
+    r = sz.oner(film, gonder=gonder)
+    assert cagrilar == [4, 4, 4, 4, 1] and len(r["sahneler"]) == 17
+    assert tokenlar[0] == 400 * 4 + 200
+
+    # Buyuk modelde parca boyutu 8 korunur
+    monkeypatch.setattr(sz._yorumcu, "hikaye_modeli", lambda m=None: "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit")
+    cagrilar2 = []
+
+    def gonder2(g):
+        n = json.loads(g["messages"][1]["content"].split("SAHNELER:\n", 1)[1])
+        cagrilar2.append(len(n))
+        return _yanit([_oge(x["id"]) for x in n])
+    r2 = sz.oner(film, gonder=gonder2)
+    assert cagrilar2 == [8, 8, 1] and len(r2["sahneler"]) == 17
+
+
+def test_kesilmede_parca_yariya_inip_yeniden_dener(tmp_path, monkeypatch):
+    monkeypatch.setattr(sz._yorumcu, "hikaye_modeli", lambda m=None: "mlx-community/gemma-4-e4b-it-4bit")
+    film = _film(tmp_path, [_sahne(i) for i in range(1, 5)])
     cagrilar = []
 
     def gonder(g):
         n = json.loads(g["messages"][1]["content"].split("SAHNELER:\n", 1)[1])
         cagrilar.append(len(n))
-        return _yanit([_oge(x["id"]) for x in n])
+        if len(n) > 2:
+            return _yanit([], "length")
+        return _yanit([_oge(x["id"], mekan="galata_sokak") for x in n])
+
     r = sz.oner(film, gonder=gonder)
-    assert cagrilar == [sz.PARCA, sz.PARCA, 17 - 2 * sz.PARCA] and len(r["sahneler"]) == 17
+    assert cagrilar == [4, 2, 2]
+    assert sorted(r["sahneler"]) == ["s01", "s02", "s03", "s04"]
+    assert all(s["mekan"] == "galata_sokak" for s in r["sahneler"].values())
+
+
+def test_kesilmede_cift_bolme_ve_byok_buyuk_butce(tmp_path, monkeypatch):
+    monkeypatch.setattr(sz._yorumcu, "hikaye_modeli", lambda m=None: "mlx-community/gemma-4-e4b-it-4bit")
+    film = _film(tmp_path, [_sahne(i) for i in range(1, 5)])
+    cagrilar = []
+
+    def gonder(g):
+        n = json.loads(g["messages"][1]["content"].split("SAHNELER:\n", 1)[1])
+        cagrilar.append(len(n))
+        if len(n) > 1:
+            return _yanit([], "length")
+        return _yanit([_oge(x["id"]) for x in n])
+
+    r = sz.oner(film, gonder=gonder)
+    assert cagrilar == [4, 2, 1, 1, 2, 1, 1] and len(r["sahneler"]) == 4
+
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "https://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "sahte")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "ornek/buyuk")
+    monkeypatch.setattr(sz._yorumcu, "hikaye_uc", lambda: sz._prompt_saglayici.ayar())
+    assert sz.butce_sec() == (sz.PARCA, sz.MAX_TOKEN_SAHNE_BUYUK)
 
 
 def test_kimlik_yoksa_acik_hata(tmp_path):
