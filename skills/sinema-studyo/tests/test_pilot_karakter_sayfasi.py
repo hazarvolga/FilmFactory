@@ -53,7 +53,11 @@ class Runner:
         if args[0] == "sayfa":
             if self.sayfa_rc != 0:
                 return self.sayfa_rc, "", "panel on uretilemedi"
-            seed = args[args.index("--seed") + 1] if "--seed" in args else "42"
+            kok = self.film / "01_bible" / "referans" / "karakter"
+            var = len(list(kok.glob(f"{KIMLIK}__sayfa__s*.png"))) if kok.is_dir() else 0
+            seed = args[args.index("--seed") + 1] if "--seed" in args else str(42 + 10 * var)   # k_sayfa: kullanilmamis tohum
+            if (kok / f"{KIMLIK}__sayfa__s{seed}.png").exists():
+                return 1, "", f"sayfa zaten var: {KIMLIK}__sayfa__s{seed}"
             png = _sayfa_png(self.film, seed)
             return 0, (f"sayfa: {png}\nSiradaki: ...\n" if self.sayfa_cikti else "tamam\n"), ""
         if args[0] == "karakter":
@@ -88,15 +92,26 @@ def test_karakter_sayfa_uretir_onden_paneli_denetler_sayfayi_kilitler(tmp_path):
     assert uyarilar == []
 
 
-def test_tur_tutmazsa_sayfa_yeni_tohumla_bir_kez_yenilenir_ikincisi_kilitlenir(tmp_path):
+def test_tur_tutmazsa_sayfa_tohumsuz_bir_kez_yenilenir_ikincisi_kilitlenir(tmp_path):
     film = _film(tmp_path)
     r, uyarilar = Runner(film, turler=("insan", "hayvan")), []
     oto._referanslar_yurut(film, r, [], uyarilar)
     sayfa = r.cagrilar("sayfa")
-    assert len(sayfa) == 2 and sayfa[1][sayfa[1].index("--seed") + 1] == str(42 + oto.TUR_KAPISI_ARTIS) == "59"
-    assert [p.name for p in r.denetlenen] == [f"{KIMLIK}__sayfa__s42__tek.png", f"{KIMLIK}__sayfa__s59__tek.png"]
-    assert _onay(r)[5].endswith(f"{KIMLIK}__sayfa__s59.png")
+    assert len(sayfa) == 2 and "--seed" not in sayfa[1]          # k_sayfa kullanilmamis tohumu kendisi secer, ilk denemeyle cakismaz
+    assert [p.name for p in r.denetlenen] == [f"{KIMLIK}__sayfa__s42__tek.png", f"{KIMLIK}__sayfa__s52__tek.png"]
+    assert _onay(r)[5].endswith(f"{KIMLIK}__sayfa__s52.png")
     assert not [u for u in uyarilar if "kontrol" in u.lower()]
+
+
+def test_s59_sayfasi_diskteyken_yenileme_yine_calisir(tmp_path):
+    film = _film(tmp_path)
+    _sayfa_png(film, 59)                                          # yonetmen / onceki kosu o tohumla uretmis
+    r, uyarilar = Runner(film, turler=("insan", "hayvan")), []
+    oto._referanslar_yurut(film, r, [], uyarilar)
+    assert _onay(r)[5].endswith(f"{KIMLIK}__sayfa__s62.png")
+    assert not [u for u in uyarilar if "kontrol" in u.lower() or "zaten" in u.lower()]
+    cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+    assert not cont["characters"][KIMLIK].get("kontrol_gerekli")
 
 
 def test_iki_kez_yanlis_turde_kilitlemez_kontrol_gerekli_isaretler(tmp_path):

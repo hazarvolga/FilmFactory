@@ -987,7 +987,7 @@ def _tur_uygun(beklenen, tur, giysili):
 def _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar, sayfa=False):
     """Karakter referansinin turu beklenenle (insan | hayvan | yaratik) ayni mi: kedi insan ya da giysili cizildiyse bir kez +17 tohumla
     yeniden dener. Goru modeli yanit vermezse ya da iki denemede de tutmazsa (aday, False) doner: otomatik kilitlenmez.
-    `sayfa=True`: aday karakter sayfasidir; tur sayfanin onden panelinde denetlenir, yenileme `gorsel sayfa --seed` ile yapilir."""
+    `sayfa=True`: aday karakter sayfasidir; tur sayfanin onden panelinde denetlenir, yenileme `gorsel sayfa` ile (tohumsuz) yapilir."""
     onek = "sayfa:" if sayfa else "aday:"
     bak = (lambda y: str(_referans.tek_gorunum(y))) if sayfa else str
     beklenen = _karakter.karakter_turu(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).get(k["id"]))
@@ -997,8 +997,9 @@ def _tur_kapisi(film, k, aday, args, runner_fn, calistirilan, uyarilar, sayfa=Fa
         return aday, False
     if _tur_uygun(beklenen, tur, giysi):
         return aday, True
-    seed = str(42 + TUR_KAPISI_ARTIS)
-    rc, out, _ = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", [*args, "--seed", seed])
+    # sayfa: tohum verilmez, `gorsel sayfa` kullanilmamis tohumu kendisi secer (+17 tohumlu sayfa diskte olabilir)
+    yeniden = list(args) if sayfa else [*args, "--seed", str(42 + TUR_KAPISI_ARTIS)]
+    rc, out, _ = _calistir_kaydet(runner_fn, calistirilan, "referanslar", "gorsel", yeniden)
     aday2 = _satirdan_yol(out, onek) if rc == 0 else None
     if aday2:
         durum2, tur2, giysi2 = _tur_denetle(bak(aday2), runner_fn, calistirilan)
