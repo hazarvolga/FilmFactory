@@ -585,17 +585,65 @@ def _cumlecikler(metin: str) -> list[str]:
     return [p for p in re.split(r"(?<=[.;,])\s+", metin) if p.strip()]
 
 
+# Renk sifati bir ismin onundeyse yalniz sifat silinir ("a blurred teal haze" -> "a blurred haze"); ardindaki sozcuk
+# renk/goruntu isimlerinden biriyse (palette, tones, texture...) cumlecik butunuyle silinir.
+_RENK_SIFAT_RE = re.compile(r"(?:,\s*)?\b(teal(?:-tinted)?|\w+-tinted|desaturated|monochrom(?:e|atic)|sepia|grainy)\s+(\w+)",
+                            re.IGNORECASE)
+_RENK_ISIMLERI = frozenset({"texture", "palette", "tones", "tone", "look", "filter", "grade", "grading", "cast", "wash",
+                            "effect", "overlay", "finish", "stock", "emulation", "treatment", "and", "or", "orange"})
+DEVAM_CUMLECIK_EN_FAZLA_SOZCUK = 3
+
+
+def _renk_sifati_sil(cumlecik: str) -> tuple[str, list[str]]:
+    silinen: list[str] = []
+
+    def degistir(m: re.Match) -> str:
+        if m.group(2).lower() in _RENK_ISIMLERI:
+            return m.group(0)
+        silinen.append(m.group(1))
+        return (" " if m.group(0).startswith(",") else "") + m.group(2)
+
+    yeni = _RENK_SIFAT_RE.sub(degistir, cumlecik)
+    return re.sub(r"\s{2,}", " ", yeni).strip(), silinen
+
+
+def _cumle_sonu(c: str) -> bool:
+    return c.rstrip()[-1:] in ".!?"
+
+
 def renk_temizle(metin: str) -> tuple[str, list[str]]:
-    """Olumsuzlanmamis grain/renk ifadesi geçen cumlecigi siler. (temiz metin, silinen ifadeler)."""
-    kalan, silinen = [], []
-    for c in _cumlecikler(metin):
-        bulunan = _RENK_RE.search(c)
-        if bulunan and not _OLUMSUZ_RE.search(c):
-            silinen.append(bulunan.group(0))
-            if kalan and c.rstrip()[-1:] in ".!?" and kalan[-1][-1:] in ",;":
-                kalan[-1] = kalan[-1][:-1] + "."
-            continue
+    """Olumsuzlanmamis grain/renk ifadesi gecen cumlecigi siler; isim onundeki renk sifatini yalniz siler.
+
+    Silinen cumlecik en fazla 3 sozcukse onceki cumleciklerin devamidir; cumle isimsiz kalmasin diye butunuyle atilir.
+    (temiz metin, silinen ifadeler)."""
+    kalan: list[str] = []
+    silinen: list[str] = []
+    cumle_bas = 0
+    for ham in _cumlecikler(metin):
+        c = ham
+        if not _OLUMSUZ_RE.search(ham):
+            c, sifatlar = _renk_sifati_sil(ham)
+            silinen.extend(sifatlar)
+            bulunan = _RENK_RE.search(c) or _RENK_SIFAT_RE.search(c)
+            if bulunan:
+                silinen.append(bulunan.group(0))
+                if len(c.split()) <= DEVAM_CUMLECIK_EN_FAZLA_SOZCUK:
+                    del kalan[cumle_bas:]
+                elif kalan and _cumle_sonu(c) and kalan[-1][-1:] in ",;":
+                    kalan[-1] = kalan[-1][:-1] + "."
+                if _cumle_sonu(c):
+                    cumle_bas = len(kalan)
+                continue
+            if sifatlar and ham.lstrip().lower().startswith(sifatlar[0].lower()) and len(kalan) > cumle_bas \
+                    and kalan[-1].endswith(","):
+                # "a blurred, desaturated haze" -> "a blurred haze": sifat cumlecigin basindaydi, virgul de gider
+                kalan[-1] = f"{kalan[-1][:-1]} {c}"
+                if _cumle_sonu(c):
+                    cumle_bas = len(kalan)
+                continue
         kalan.append(c)
+        if _cumle_sonu(c):
+            cumle_bas = len(kalan)
     temiz = " ".join(kalan).strip()
     temiz = re.sub(r"[,;]\s*$", ".", temiz)
     return temiz, silinen
