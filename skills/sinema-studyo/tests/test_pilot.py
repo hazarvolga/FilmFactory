@@ -238,27 +238,21 @@ def test_bos_notla_karar_ver_kaydi_degistirmez(film):
 
 # ---------------------------------------------------------------- R2 ve cekim korumalari
 
-def test_r2_h3_lisansi_yoksa_ilk_turda_hicbir_sey_calismadan_hata(monkeypatch, film):
+def test_r2_h3_lisansi_yoksa_pilot_basta_durmaz_cekimde_bekler(monkeypatch, film):
+    """Faz 1.5a: lisans kapisi pilot basinda degil, ilk H3 cekiminden once durdurur (eski R2 ilk tur hatasi kalkti)."""
     hat = SahteHat(lisans=True).bagla(monkeypatch)
     r = pilot.yurut(film)
-    assert r["pilot"]["durum"] == "hata"
-    assert "H3 lisansı" in r["pilot"]["son_hata"]
-    assert hat.cagrilar == []
+    assert r["pilot"]["durum"] != "hata"
+    assert hat.cagrilar and "cekim" not in hat.cagrilar
 
 
 def test_h3_lisansi_cekim_oncesi_de_korur(monkeypatch, film):
     onceki = {a: "gecti" for a in SIRA[:SIRA.index("cekim")]}
     hat = SahteHat(baslangic=onceki, lisans=False).bagla(monkeypatch)
-    cagri = {"n": 0}
-
-    def dinamik_lisans(f):
-        cagri["n"] += 1
-        return {"h3_lisans_gerekli": cagri["n"] > 1}
-
-    monkeypatch.setattr(oto, "durum_hesapla", dinamik_lisans)
+    monkeypatch.setattr(oto, "durum_hesapla", lambda f: {"h3_lisans_gerekli": True})
     r = pilot.yurut(film)
-    assert r["pilot"]["durum"] == "hata"
-    assert "H3 lisansı" in r["pilot"]["son_hata"]
+    assert r["pilot"]["durum"] == "bekliyor"
+    assert "H3 lisansı" in r["pilot"]["bekleme_nedeni"]
     assert "cekim" not in hat.cagrilar
 
 

@@ -182,7 +182,11 @@ def _production_gate(film: Path, sl: dict) -> dict:
     if h3_kullaniyor:
         bolge_hata = _ortak.h3_bolge_sorunu(sl)
         if bolge_hata:
-            maddeler.append(_madde("h3_lisans", "Bolge & H3 Lisans Kapisi", "blok", bolge_hata))
+            madde = _madde("h3_lisans", "Bolge & H3 Lisans Kapisi", "blok", bolge_hata)
+            if _ortak.h3_yalniz_lisans_eksik(sl):
+                # Faz 1.5a: lisans ilk H3 cekiminden once istenir; on-hazirlik ve hikaye ilerler (cekim yine bloklu)
+                madde = {**madde, "ertelenebilir": True}
+            maddeler.append(madde)
         else:
             maddeler.append(_madde("h3_lisans", "Bolge & H3 Lisans Kapisi", "ok", "Gosterim bolgesi ve H3 lisans onayi gecerli."))
     else:

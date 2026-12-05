@@ -121,7 +121,8 @@ def _ham_kapi(kayit):
     if kayit.get("durum") == "ok":
         return "gecti", kayit.get("detay") or ""
     # Otomatik kipte uyariya donen kapi maddesi (goz denetimi): gercek eksik degil, yonetmen sozu bekleyen adim.
-    return ("onay_bekliyor" if kayit.get("otomatik") else "kaldi"), kayit.get("detay") or ""
+    # Ertelenebilir kapi (yalniz H3 lisansi eksik): yonetmen sozu bekler, cekim kapisi yine durdurur.
+    return ("onay_bekliyor" if kayit.get("otomatik") or kayit.get("ertelenebilir") else "kaldi"), kayit.get("detay") or ""
 
 
 _KILIT_DURUMU = {"ok": ("onayli", "Kilit verildi."),
