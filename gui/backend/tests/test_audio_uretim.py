@@ -58,6 +58,15 @@ def test_lipsync_secili_take_ile_ses_dudak_kuyruga_gpu(film, isler):
     assert "-o" not in is_["argv"]  # cikti yeni take surumu: skill secer, kaynak ezilmez
 
 
+def test_lipsync_pre_start_dil_modelini_bosaltir(film, isler, monkeypatch):
+    bosaltilan: list[int] = []
+    monkeypatch.setattr(audio_uretim._yorumcu, "bosalt", lambda *a, **k: bosaltilan.append(1))
+    assert client.post(f"{API}/lipsync", json={"shot": "sc01_sh01", "ses_rel_path": "06_ses/vo/VO1.wav"}).status_code == 200
+    import asyncio
+    asyncio.run(isler[0]["pre_start"]())
+    assert bosaltilan == [1]
+
+
 def test_lipsync_acik_take_secilebilir(film, isler):
     r = client.post(f"{API}/lipsync", json={"shot": "sc01_sh01", "ses_rel_path": "06_ses/vo/VO1.wav", "take": "sc01_sh01__t1"})
     assert r.status_code == 200 and isler[0]["argv"][1].endswith("sc01_sh01__t1.mp4")

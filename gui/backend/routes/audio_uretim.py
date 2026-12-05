@@ -64,6 +64,11 @@ def _kaynak_take(slug: str, shot: str, take: str | None) -> str:
     return secili
 
 
+async def _dil_modelini_bosalt() -> None:
+    """GPU isi baslamadan MLX dil modelini bellekten indirir (48 GB: ses/dudak modeli bellege girer)."""
+    await asyncio.to_thread(_yorumcu.bosalt)
+
+
 @router.post("/projects/{slug}/audio/lipsync")
 async def start_lipsync(slug: str, body: LipsyncRequest) -> dict[str, Any]:
     """Dudak senkronu is kuyruguna: `sinema.py ses dudak <take> --ses <wav> --film <film> --shot <plan>`.
@@ -78,7 +83,7 @@ async def start_lipsync(slug: str, body: LipsyncRequest) -> dict[str, Any]:
     video = resolve_project_path(slug, f"04_cekim/takes/{take}.mp4", must_exist=True)
     argv = ["dudak", str(video), "--ses", str(ses), "--film", film_arg(slug), "--shot", body.shot]
     job = await runner.start_job("ses", argv, label=f"Dudak senkronu: {slug} {body.shot}", slug=slug,
-                                 is_gpu=True, wait_timeout_s=15.0)
+                                 is_gpu=True, pre_start=_dil_modelini_bosalt, wait_timeout_s=15.0)
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream",
             "kaynak_take": take, "model": {"name": "MuseTalk 1.5", "license": "MIT"}}
 
@@ -154,11 +159,8 @@ async def generate_sfx(slug: str, body: SfxUretRequest) -> dict[str, Any]:
     if body.yeniden:
         argv.append("--yeniden")
 
-    async def _pre_start() -> None:
-        await asyncio.to_thread(_yorumcu.bosalt)  # 48 GB: dil modeli inerken ses modeli bellege girer
-
     job = await runner.start_job("medya", argv, label=f"SFX uretim: {slug} {sfx_id}", slug=slug,
-                                 is_gpu=True, pre_start=_pre_start, wait_timeout_s=15.0)
+                                 is_gpu=True, pre_start=_dil_modelini_bosalt, wait_timeout_s=15.0)
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream",
             "id": sfx_id, "rel_path": out_rel}
 
