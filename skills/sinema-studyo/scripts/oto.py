@@ -726,7 +726,7 @@ def _satirdan_yol(out, onek):
     return None
 
 
-def _baglanti_uyarilari(stdout):
+def _baglanti_uyarilari(stdout, film=None):
     """Baglanti denetiminin yalniz-uyari alanlari (olasi kopya, plan kimligi, baglanmamis karakter, sekans yok).
     Pilot bunlarla durmaz, kayitlari birlestirmez; yonetmene ne yapacagini soyler."""
     try:
@@ -747,7 +747,8 @@ def _baglanti_uyarilari(stdout):
         adlar = sorted({k for v in bagsiz.values() for k in v})
         out.append(f"{len(bagsiz)} sahnede metinde gecen kayitli karakter bagli degil ({', '.join(adlar)}); "
                    "`hikaye karakter-bagla --yaz` ile baglayip senaryoyu yeniden onaylayin.")
-    if j.get("sekans_yok"):
+    # kisa filmde pilot zaten "sekans yazilmadi" uyarisi birakti (PILOT_SEKANS_MIN_SAHNE): ikinci kez yazilmaz
+    if j.get("sekans_yok") and (film is None or _sahne_sayisi(film) >= PILOT_SEKANS_MIN_SAHNE):
         out.append("Senaryoda sekans (perde) yok; `hikaye sekans-oner --yaz` ile onerin ya da Hikaye > Sahneler'den perde yazin.")
     return out
 
@@ -764,7 +765,7 @@ def _baglanti_yurut(film, runner_fn, calistirilan, uyarilar):
             _oto_bayrak(film, baglanti_tamam=False)
             return sorun
         if tur == 0:
-            uyarilar.extend(_baglanti_uyarilari(out))
+            uyarilar.extend(_baglanti_uyarilari(out, film))
         yeni = _yeni_oneriler(out)
         if not yeni:
             break

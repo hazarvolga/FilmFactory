@@ -38,6 +38,7 @@ def test_sekans_ve_karakter_bagla_hatasi_pilotu_durdurmaz(tmp_path, monkeypatch)
 
 def test_baglanti_uyarilari_pilotu_durdurmaz_ve_listelenir(tmp_path):
     film = _film(tmp_path)
+    _senaryo(film, 6)       # sekans_yok uyarisi yalniz pilotun perde yazdigi uzunlukta
     cikti = {"eksik_kayit": [], "sayilar": {"plan": 0},
              "olasi_kopyalar": {"ciftler": [{"grup": "time_of_day", "kimlikler": ["aksam", "evening"], "neden": "ayni saat dilimi"}],
                                 "plan_kimligi": [{"grup": "objects", "kimlik": "sc01_sh01"}]},
@@ -83,3 +84,12 @@ def test_pilot_alti_sahne_ve_ustunde_sekans_yazar(tmp_path, monkeypatch):
     _senaryo(film, 6)
     cagri, uyarilar = _kos(film, monkeypatch)
     assert "sekans-oner" in cagri and not uyarilar
+
+
+def test_kisa_filmde_sekans_yok_uyarisi_tekrarlanmaz(tmp_path):
+    film = _film(tmp_path)
+    _senaryo(film, 4)
+    cikti = json.dumps({"sekans_yok": True})
+    assert oto._baglanti_uyarilari(cikti, film) == []
+    _senaryo(film, 6)
+    assert len(oto._baglanti_uyarilari(cikti, film)) == 1
