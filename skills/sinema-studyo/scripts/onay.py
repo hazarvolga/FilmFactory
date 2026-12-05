@@ -199,7 +199,7 @@ def kapi_uyarilari(film):
 
 
 def durum_ozeti(film):
-    """Arayuzler icin tek sozluk: kapilar, plan bazinda keyframe durumu, atlamalar, gramer uyarilari."""
+    """Arayuzler icin tek sozluk: kapilar, plan bazinda keyframe durumu, atlamalar, kurgu kilidi (yok|ok|bayat), gramer."""
     veri = _kapi.onay_oku(film)
     zorunlu = _kapi.zorunlu_mu(film)
     return {"hat_surumu": veri["hat_surumu"], "zorunlu": zorunlu, "brief": _kapi.brief_sorunu(film),
@@ -209,6 +209,7 @@ def durum_ozeti(film):
             "niyet_istege_bagli": _kapi.niyet_istege_bagli_durumlari(film),
             "kaynaklar": _kapi.onay_kaynaklari_ozeti(film),
             "atlamalar": veri["atlamalar"],
+            "picture_lock": _kapi.picture_lock_durumu(film),
             "gramer": _gramer.film_uyarilari(film, stres=zorunlu)}
 
 

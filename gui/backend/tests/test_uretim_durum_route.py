@@ -237,3 +237,12 @@ def test_kilit_uyarisi_yanitta(slug, monkeypatch):
     _kurgu(slug)
     r = client.post(f"/api/projects/{slug}/approvals/picture-lock", json={"note": "k"})
     assert r.status_code == 200 and r.json()["kilit_uyarisi"]
+
+
+def test_approvals_picture_lock_durumunu_gecirir(slug):
+    assert client.get(f"/api/projects/{slug}/approvals").json()["picture_lock"] == "yok"
+    _kurgu(slug)
+    assert client.post(f"/api/projects/{slug}/approvals/picture-lock", json={"note": "kilit"}).status_code == 200
+    assert client.get(f"/api/projects/{slug}/approvals").json()["picture_lock"] == "ok"
+    (ROOT / slug / "04_cekim" / "takes" / "t1.mp4").write_bytes(b"take-degisti")
+    assert client.get(f"/api/projects/{slug}/approvals").json()["picture_lock"] == "bayat"

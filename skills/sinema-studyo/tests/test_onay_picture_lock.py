@@ -89,3 +89,12 @@ def test_eksik_take_dosyasi_reddedilir(film):
     sorun = onay.ver_picture_lock(film, "kilit")
     assert "04_cekim/takes/t1.mp4" in sorun and "bulunamadı" in sorun
     assert _kayit(film) is None
+
+
+def test_durum_ozeti_picture_lock_durumunu_verir(film):
+    assert onay.durum_ozeti(film)["picture_lock"] == "yok"
+    _kurgu(film)
+    assert onay.ver_picture_lock(film, "kurgu kilitli") == ""
+    assert onay.durum_ozeti(film)["picture_lock"] == "ok"
+    _kurgu(film, b"take-1-degisti")
+    assert onay.durum_ozeti(film)["picture_lock"] == "bayat"
