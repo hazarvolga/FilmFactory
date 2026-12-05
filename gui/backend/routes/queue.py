@@ -232,7 +232,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
             "confirm_token": token,
         }
 
-    dry_run_store.verify_and_consume(body.confirm_token, ["kuyruk", *argv])
+    dry_run_store.verify(body.confirm_token, ["kuyruk", *argv])
 
     async def _pre_start() -> None:
         await asyncio.to_thread(unload_mlx_and_wait)
@@ -249,6 +249,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
         pre_start=_pre_start,
         wait_timeout_s=20.0,
     )
+    dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir (RAM/GPU reddi yeniden denenebilir)
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream"}
 
 
