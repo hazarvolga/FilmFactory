@@ -111,7 +111,7 @@ def test_continuity_draft_gets_the_screenplay_scenes(monkeypatch):
     client.post(f"{BASE}/ice-aktar", json={"yaz": True})
     try:
         yakala = {}
-        monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="": yakala.update(anlatim=anlatim) or {"oneri": {}, "uyarilar": []})
+        monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="", kayitli="": yakala.update(anlatim=anlatim) or {"oneri": {}, "uyarilar": []})
         monkeypatch.setattr(projects, "unload_model", lambda: None)
         monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
         (FILM / "00_brief" / "brief.md").write_text("# Brief\n- Amac: test\n", encoding="utf-8")
