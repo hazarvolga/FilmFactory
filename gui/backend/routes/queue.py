@@ -222,7 +222,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
     if body.dry_run:
         code, out, err = await runner.run_capture("kuyruk", [*argv, "--dry-run"], timeout=20.0)
         telemetry = await collect_telemetry()
-        token = dry_run_store.issue(["kuyruk", *argv])
+        token = dry_run_store.issue(["kuyruk", *argv]) if code == 0 else None  # basarisiz on kontrol onaylanamaz
         return {
             "dry_run": True,
             "ok": code == 0,
