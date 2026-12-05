@@ -121,7 +121,7 @@ def test_sfx_onerisinden_uretim_medya_efekt_gpu_ve_bellek_bosaltma(film, isler, 
     is_ = isler[0]
     assert is_["komut"] == "medya" and is_["is_gpu"] is True
     assert is_["argv"] == ["efekt", "--prompt", "heavy wooden door slam. TrackType: SFX", "--sure", "1.5", "--seed", "42",
-                           "--out", str((film / "06_ses" / "sfx" / "sfx01.wav").resolve())]
+                           "--out", str((film / "06_ses" / "sfx" / "sfx01.wav").resolve()), "--film", str(film.resolve())]
     import asyncio
     asyncio.run(is_["pre_start"]())
     assert bosaltilan == [1]

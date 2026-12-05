@@ -155,7 +155,8 @@ async def generate_sfx(slug: str, body: SfxUretRequest) -> dict[str, Any]:
     if out.exists() and not body.yeniden:
         raise HTTPException(status_code=409, detail=f"{out_rel} zaten uretilmis; yeniden uretmek icin yeniden=true gonderin.")
     out.parent.mkdir(parents=True, exist_ok=True)
-    argv = ["efekt", "--prompt", prompt, "--sure", f"{sure:g}", "--seed", str(body.seed), "--out", str(out)]
+    argv = ["efekt", "--prompt", prompt, "--sure", f"{sure:g}", "--seed", str(body.seed), "--out", str(out),
+            "--film", film_arg(slug)]
     if body.yeniden:
         argv.append("--yeniden")
 
