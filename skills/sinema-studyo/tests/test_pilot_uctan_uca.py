@@ -390,3 +390,21 @@ def test_uctan_uca_p1_geri_sar_keyframes_durur_ve_master_teslime_doner(iskelet):
     r4 = pilot.yurut(iskelet, calistir=runner)
     assert r4["pilot"]["durum"] == "karar_bekliyor", r4["pilot"]
     assert r4["pilot"]["karar"] == "master_teslim"
+
+
+def test_uctan_uca_geri_sar_sinopsis_eski_metni_bak_olarak_saklar(iskelet):
+    runner = SahteUreticiRunner(iskelet)
+    r1 = pilot.yurut(iskelet, calistir=runner)
+    assert r1["pilot"]["karar"] == "sinopsis"
+    pilot.olay_isle(iskelet, "karar_ver", {"karar": "sinopsis", "not": "Uygun"}, calistir=runner)
+    r2 = pilot.yurut(iskelet, calistir=runner)
+    assert r2["pilot"]["karar"] == "master_teslim"
+    sin_p = iskelet / "02_senaryo" / "sinopsis.md"
+    eski = sin_p.read_text(encoding="utf-8")
+
+    pilot.olay_isle(iskelet, "geri_sar", {"adim": "sinopsis"}, calistir=runner)
+
+    assert not sin_p.exists()
+    assert (iskelet / "02_senaryo" / "sinopsis.md.bak").read_text(encoding="utf-8") == eski
+    hikaye_js = json.loads((iskelet / "02_senaryo" / "hikaye.json").read_text(encoding="utf-8"))
+    assert "sinopsis" not in hikaye_js
