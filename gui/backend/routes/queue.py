@@ -151,6 +151,48 @@ def _validate_queue_command(komut: list[str]) -> list[str]:
     return cleaned
 
 
+def _komut_filmi(komut: list[Any]) -> str | None:
+    """Kuyruk komutunun ait oldugu film kodu (cekim/kod: 1. arguman, besteci/bitir: 2. arguman); okunamazsa None."""
+    if not isinstance(komut, list) or len(komut) < 2:
+        return None
+    sub, args = str(komut[0]), [str(a) for a in komut[1:]]
+    if sub in ("cekim", "kod"):
+        hedef = args[0]
+    elif sub in ("besteci", "bitir") and len(args) > 1:
+        hedef = args[1]
+    else:
+        return None
+    yol = Path(hedef)
+    if yol.is_absolute():
+        try:
+            return yol.resolve().relative_to(FILMLER_DIR.resolve()).parts[0]
+        except (ValueError, IndexError):
+            return None
+    if hedef.startswith("Filmler/"):
+        return yol.parts[1] if len(yol.parts) > 1 else None
+    return yol.parts[0] if sub != "bitir" and yol.parts else None
+
+
+def _kuyruk_gorunumu() -> dict[str, Any]:
+    """Kuyruk okumasi + her satira `film` ve filmi diskte yoksa `sahipsiz` (L-01). Kayit dosyasina yazilmaz."""
+    q = read_queue()
+    items = []
+    for item in q.get("items", []):
+        film = _komut_filmi(item.get("komut"))
+        items.append({**item, "film": film, "sahipsiz": bool(film) and not (FILMLER_DIR / film).is_dir()})
+    return {**q, "items": items}
+
+
+def _sahipsiz_bekleyenler(q: dict[str, Any]) -> list[dict[str, Any]]:
+    return [i for i in q["items"] if i.get("durum") == "bekliyor" and i.get("sahipsiz")]
+
+
+def _sahipsiz_iletisi(sahipsiz: list[dict[str, Any]]) -> str:
+    ozet = ", ".join(f"#{i.get('id')} {i.get('film')}" for i in sahipsiz)
+    return (f"Kuyrukta filmi olmayan {len(sahipsiz)} bekleyen iş var ({ozet}). "
+            "Kuyruk bu işlerle başlatılmaz; önce bu işleri kuyruktan silin.")
+
+
 class QueueAddRequest(BaseModel):
     ad: str
     tahmin_dk: float = 30.0
@@ -166,7 +208,7 @@ class QueueStartRequest(BaseModel):
 
 @router.get("/queue")
 async def get_queue() -> dict[str, Any]:
-    return read_queue()
+    return _kuyruk_gorunumu()
 
 
 @router.post("/queue/items")
@@ -184,7 +226,7 @@ async def add_queue_item(body: QueueAddRequest) -> dict[str, Any]:
     code, out, err = await runner.run_capture("kuyruk", argv, timeout=15.0)
     if code != 0:
         raise HTTPException(status_code=400, detail=err.strip() or out.strip())
-    return {"ok": True, "output": out.strip(), "queue": read_queue()}
+    return {"ok": True, "output": out.strip(), "queue": _kuyruk_gorunumu()}
 
 
 @router.delete("/queue/items/{item_id}")
@@ -198,7 +240,7 @@ async def delete_queue_item(item_id: int) -> dict[str, Any]:
     code, out, err = await runner.run_capture("kuyruk", ["sil", "--id", str(item_id)], timeout=15.0)
     if code != 0:
         raise HTTPException(status_code=400, detail=err.strip() or out.strip())
-    return {"ok": True, "queue": read_queue()}
+    return {"ok": True, "queue": _kuyruk_gorunumu()}
 
 
 @router.post("/queue/clean")
@@ -206,7 +248,7 @@ async def clean_queue() -> dict[str, Any]:
     code, out, err = await runner.run_capture("kuyruk", ["temizle"], timeout=15.0)
     if code != 0:
         raise HTTPException(status_code=400, detail=err.strip() or out.strip())
-    return {"ok": True, "queue": read_queue()}
+    return {"ok": True, "queue": _kuyruk_gorunumu()}
 
 
 @router.post("/queue/start")
@@ -219,18 +261,23 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
     if body.hata_durdur:
         argv.append("--hata-durdur")
 
+    sahipsiz = _sahipsiz_bekleyenler(_kuyruk_gorunumu())
     if body.dry_run:
         code, out, err = await runner.run_capture("kuyruk", [*argv, "--dry-run"], timeout=20.0)
         telemetry = await collect_telemetry()
-        token = dry_run_store.issue(["kuyruk", *argv]) if code == 0 else None  # basarisiz on kontrol onaylanamaz
+        ok = code == 0 and not sahipsiz
+        token = dry_run_store.issue(["kuyruk", *argv]) if ok else None  # basarisiz on kontrol onaylanamaz
         return {
             "dry_run": True,
-            "ok": code == 0,
+            "ok": ok,
             "stdout": out,
-            "stderr": err,
+            "stderr": "\n".join(filter(None, [_sahipsiz_iletisi(sahipsiz) if sahipsiz else "", err])),
             "ram_preflight": telemetry["ram"],
             "confirm_token": token,
+            "sahipsiz": sahipsiz,
         }
+    if sahipsiz:
+        raise HTTPException(status_code=409, detail=_sahipsiz_iletisi(sahipsiz))
 
     dry_run_store.verify(body.confirm_token, ["kuyruk", *argv])
 
