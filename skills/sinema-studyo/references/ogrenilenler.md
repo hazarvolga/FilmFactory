@@ -463,3 +463,12 @@ Uretim sirasinda yeni bir gorsel, ses, kurgu veya teknik hata yasandiginda ve co
   - Kayıt `prompt_zengin` alanındadır (girdi imzası sha256); `prompt_override`'a hiç yazılmaz. Girdi değişince kayıt bayat olur ve kullanılmaz (`durum`/`doctor` uyarır). Elle kayıt (`kaynak: elle`) pilot tarafından ezilmez.
   - Pilot keyframe ve H3 öncesinde yalnız bayat/eksik planları tazeler; bu bir onay değildir, hata pilotu durdurmaz.
 - **Açık:** pilotun `gorsel kare` keyframe istemi henüz zengin metni kullanmıyor (yalnız `mlx_medya.still_prompt` kullanıyor). Gerçek modelle kalite ve süre (plan başına ~1 dk tahmini) ölçülmedi.
+
+### 54. Miks Planı Ducking/Ana Çıkış, Dinleme Profili, Dudak Senkronu Take'i, Künye ve Teslim Paketi (05.12.2026) [denenmedi: gerçek MuseTalk ve Stable Audio]
+- **Miks (`mix.py`):** `mix.json.ducking` (`acik`, `duck_db`, `attack_ms`, `release_ms`, `esik`) render'da MX'i DX'e göre sidechain ile bastırır; filtre `duck_filtre` ile `miks duck` aynı kaynaktır. `bus_durum.master` (seviye/sessiz) render sonunda uygulanır, kanal solo/sessiz mantığına karışmaz. Sıra: ducking, amix, alt bas mono, ana çıkış. −14 LUFS ölçümü `miks master` ile bunun üstünde yapılır. `stems/MX.wav` bastırma öncesidir.
+- **Dinleme profili yalnız önizlemedir:** `miks onizle` çıktısı `06_ses/onizleme/<profil>.wav`; master ve mix-vN'ye profil filtresi asla uygulanmaz. Son miks sürümü sayısal sırayla seçilir (v10 > v9; sözlük sırası yanılır).
+- **Seviye şeridi:** `miks seviye` ebur128 M/S serisini seyrek kovalara indirir; −70 LUFS altı `null`.
+- **Dudak senkronu kaynağı ezmez:** `ses dudak --film --shot` çıktıyı `<take>_dudakN.mp4` yeni take olarak yazar, take-log'a `kapi=UYARI` (göz kontrolü) ile ekler, MuseTalk 1.5 (MIT) `rights.json other_models`'a girer. `-o` kaynakla aynıysa durur.
+- **Künye tek kaynak `08_teslim/kunye.json` (`_kunye`):** kunye.txt (afiş bloğu) ondan üretilir, elle yazılmaz. AI etiketi satırı sunucu sabitidir, değiştirilemez; jeneriğin son satırıdır (`bitir credits --film`). Türkçe büyük harf `tr_buyuk` ile (i→İ).
+- **Teslim paketi (`teslim paket`):** dosyalar kopyalanır, manifest sha256/boyut/kaynak taşır; master ve lisans raporu zorunlu (kod 3), H3 bölge/kabul ve lisans raporundaki her `KRITIK:` satırı paketi durdurur (kod 4). Paket `08_teslim/paket-<tarih>/` altındadır; master tarayıcıları yalnız kendi klasörlerini alt klasörsüz taradığı için paketteki kopyalar ikinci master sayılmaz.
+
