@@ -201,6 +201,12 @@ def _kimlik(cont: dict[str, Any], grup: str, kid: str, eksik: list[str]) -> dict
     return {"id": kid, "tarif": _ortak.sureklilik_tarifi(cont[grup][kid]).strip()}
 
 
+def _kacinilacaklar(ham: Any) -> list[str]:
+    """kacinilacaklar_en metindir ("no people, no crew"); eski kayitlarda liste olabilir. Metin harf harf dolasilmaz (B-04)."""
+    maddeler = ham.split(",") if isinstance(ham, str) else list(ham or [])
+    return [str(x).strip() for x in maddeler if str(x).strip()]
+
+
 def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = None,
               sl: dict[str, Any] | None = None) -> dict[str, Any]:
     """Modele giden ve imzalanan girdi. Kayitsiz kimlik ZenginPromptHatasi(2)."""
@@ -233,7 +239,7 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
         "kimlikler": {"characters": karakterler, "location": mekan, "time": saat, "objects": nesneler, "asset_states": durumlar},
         "gorsel_kurallar": cont.get("gorsel_kurallar") or {},
         "capture_lock": str(cont.get("capture_lock") or ""),
-        "kacinilacaklar": [str(x) for x in cont.get("kacinilacaklar_en") or [] if str(x).strip()],
+        "kacinilacaklar": _kacinilacaklar(cont.get("kacinilacaklar_en")),
         "yasakli_terimler": [str(x) for x in yasakli if str(x).strip()],
         "koru_adlar": karakter_adlari(cont),
         # Kurucunun belirlenimci kilitleri (durum, yerlesim, insan, fizik, referans): metne kodla eklenir, imzaya girer.
