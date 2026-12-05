@@ -107,7 +107,12 @@ PROMPT_ZENGIN_SPA = (
     "H3 prompt zenginleştirme (sinema.py prompt). Çağıranı codex-gui-spa (plan panelinde zengin prompt kartı); "
     "eski gui/frontend'e bağlanmadı. Pilot aynı adımı kendiliğinden yürütür.")
 
+MASTER_IZLEME_SPA = (
+    "Master izleme kaydı. Çağıranı codex-gui-spa (components/pilot-master.tsx MasterDecision ve Master oynatıcısı, "
+    "oynatma sonunda); eski gui/frontend'e bağlanmadı.")
+
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "POST /api/projects/{slug}/master/watched": MASTER_IZLEME_SPA,
     "GET /api/projects/{slug}/audio/levels": FAZ4_SPA,
     "GET /api/projects/{slug}/audio/sfx": FAZ4_SPA,
     "POST /api/projects/{slug}/audio/sfx": FAZ4_SPA,
