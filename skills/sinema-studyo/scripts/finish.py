@@ -6,6 +6,7 @@
   finish.py interp   <in> -o out.mp4 --fps 48 [--engine auto|rife|ffmpeg] [--model rife-v4.6] [--codec h264|hevc10|prores]
   finish.py card     -o card.mp4 --text "TITLE\\nsubtitle" [--seconds 4 --size 1920x1080 --bg black --fontsize 72 --font F]
   finish.py credits  -o credits.mp4 --file credits.txt [--seconds 20 --size 1920x1080]    scrolling end credits
+  finish.py credits  -o credits.mp4 --film <film>       end credits from 08_teslim/kunye.json (AI label line always last)
   finish.py label    <in> -o out.mp4 [--text "Yapay zekâ ile üretilmiştir · AI-generated"] [--seconds 0 (=whole film)]
                                                            visible machine-generated disclosure (corner text)
   finish.py subs     <in> --srt subs.srt -o out.mp4 [--burn] [--lang tur]
@@ -264,9 +265,23 @@ def cmd_card(a):
             "-t", str(a.seconds), "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", *_REC709, "-c:a", "aac", a.o])
     print(json.dumps({"card": a.o}))
 
+def credits_metni(a):
+    """Jenerik metni: --film verilirse 08_teslim/kunye.json (tek kaynak, son satir zorunlu AI etiketi), yoksa --file."""
+    if getattr(a, "film", None):
+        import _kunye
+        film = _ortak.film_yolu(a.film)
+        veri = _kunye.oku(film)
+        if veri.get("kaynak") is None:
+            sys.exit("Kunye yok: once 08_teslim/kunye.json doldurun (Studio: Kunye).")
+        return _kunye.jenerik_metni(veri)
+    if not getattr(a, "file", None):
+        sys.exit("credits icin --film ya da --file verin.")
+    return open(a.file, encoding="utf-8").read().rstrip("\n")
+
+
 def cmd_credits(a):
     w, h = (int(x) for x in a.size.split("x"))
-    text = open(a.file, encoding="utf-8").read().rstrip("\n")
+    text = credits_metni(a)
     lines = text.count("\n") + 1
     blok_h = int(lines * a.fontsize * 1.4 + a.fontsize)
     speed = (h + blok_h) / a.seconds
@@ -446,7 +461,8 @@ def main():
         if name == "card":
             p.add_argument("--text", required=True); p.add_argument("--bg", default="black")
         else:
-            p.add_argument("--file", required=True)
+            p.add_argument("--file", help="duz metin jenerik dosyasi")
+            p.add_argument("--film", help="kunyeyi 08_teslim/kunye.json'dan al (AI etiketi satiri zorunlu)")
     p = sp.add_parser("label"); p.add_argument("input"); p.add_argument("-o", required=True); p.add_argument("--font")
     p.add_argument("--text", default="Yapay zekâ ile üretilmiştir · AI-generated"); p.add_argument("--seconds", type=float, default=0)
     p.add_argument("--codec", default="h264", choices=["h264", "hevc10", "prores", "prores_hw"])
