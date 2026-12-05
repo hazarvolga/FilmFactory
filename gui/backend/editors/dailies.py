@@ -286,9 +286,18 @@ def sync_edit_clips_from_selected(
         edit_data: dict[str, Any] = {}
         if edit_path.exists():
             try:
-                edit_data = json.loads(edit_path.read_text(encoding="utf-8")) or {}
-            except ValueError:
-                edit_data = {}
+                loaded = json.loads(edit_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Kurgu dosyasi bozuk; uzerine yazilmadi. Dosyayi kontrol edip yeniden yukleyin.",
+                ) from exc
+            if not isinstance(loaded, dict):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Kurgu dosyasi bozuk; uzerine yazilmadi. Dosyayi kontrol edip yeniden yukleyin.",
+                )
+            edit_data = loaded
         if not edit_data:
             edit_data = {"fps": fps, "baslik": slug.upper(), "cozunurluk": res, "klipler": [], "ses": []}
 

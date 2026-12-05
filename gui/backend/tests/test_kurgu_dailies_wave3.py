@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from gui.backend import editors, guards
@@ -552,6 +553,44 @@ def test_e03_find_best_project_audio_mix_surumu_sayisal_siralar(
     assert res["synced"] is True
     ed = json.loads((film / "05_kurgu" / "edit.json").read_text(encoding="utf-8"))
     assert ed["ses"][0]["dosya"] == "06_ses/mix/mix-v10.wav"
+
+
+# ---------------------------------------------------------------- D-05 ek: sync_edit_clips_from_selected bozuk edit.json 409
+
+
+@pytest.mark.parametrize("bozuk_icerik", ["{bozuk json", "[]", "null", '"metin"'])
+def test_d05_sync_edit_clips_bozuk_edit_json_409_ve_ezmez(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    bozuk_icerik: str,
+) -> None:
+    film = _make_project(tmp_path, monkeypatch)
+    _write_take_log(
+        film,
+        [{"take": "sc01_sh01__t1", "shot": "sc01_sh01", "katman": "kilit", "kapi": "GECTI", "karar": "SECILDI"}],
+    )
+    edit_path = film / "05_kurgu" / "edit.json"
+    edit_path.write_text(bozuk_icerik, encoding="utf-8")
+    beklenen = "Kurgu dosyasi bozuk; uzerine yazilmadi. Dosyayi kontrol edip yeniden yukleyin."
+
+    for force in (False, True):
+        with pytest.raises(HTTPException) as exc_info:
+            editors.sync_edit_clips_from_selected("kurgu-w3", force=force)
+        assert exc_info.value.status_code == 409
+        assert exc_info.value.detail == beklenen
+        assert edit_path.read_text(encoding="utf-8") == bozuk_icerik
+
+    client = TestClient(app)
+    r_sync = client.post("/api/projects/kurgu-w3/edit/sync-selected")
+    assert r_sync.status_code == 409
+    assert r_sync.json()["detail"] == beklenen
+    assert edit_path.read_text(encoding="utf-8") == bozuk_icerik
+
+    r_rough = client.post("/api/projects/kurgu-w3/edit/rough", json={"render_yok": True})
+    assert r_rough.status_code == 409
+    assert r_rough.json()["detail"] == beklenen
+    assert edit_path.read_text(encoding="utf-8") == bozuk_icerik
+
 
 
 
