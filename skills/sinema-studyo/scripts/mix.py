@@ -177,8 +177,9 @@ def ducking_ayar(plan):
     return ayar
 
 
-def ana_miks_grafi(stem_adlari, ducking=None, sub_mono=False):
-    """Stem dosyalarini (girdi sirasi = stem_adlari) ana miks grafina baglar: ducking -> amix -> alt bas mono -> [o]."""
+def ana_miks_grafi(stem_adlari, ducking=None, sub_mono=False, master=None):
+    """Stem dosyalarini (girdi sirasi = stem_adlari) ana miks grafina baglar:
+    ducking -> amix -> alt bas mono -> ana cikis kanali (master seviye/sessiz) -> [o]."""
     etiket = {s: f"[{i}:a]" for i, s in enumerate(stem_adlari)}
     parcalar = []
     if ducking and "DX" in etiket and "MX" in etiket:
@@ -186,11 +187,15 @@ def ana_miks_grafi(stem_adlari, ducking=None, sub_mono=False):
         filtre = duck_filtre(ducking["duck_db"], ducking["attack_ms"], ducking["release_ms"], ducking["esik"])
         parcalar.append(f"{etiket['MX']}[dxsc]{filtre}[mxd]")
         etiket = {**etiket, "DX": "[dxk]", "MX": "[mxd]"}
+    master = master or {"gain_db": 0.0, "mute": False}
+    master_var = master["mute"] or master["gain_db"] != 0.0
+    cikis = "[mixout]" if master_var else "[o]"
     girdiler = "".join(etiket[s] for s in stem_adlari)
-    son = "[mixraw]" if sub_mono else "[o]"
-    parcalar.append(f"{girdiler}amix=inputs={len(stem_adlari)}:normalize=0{son}")
+    parcalar.append(f"{girdiler}amix=inputs={len(stem_adlari)}:normalize=0{'[mixraw]' if sub_mono else cikis}")
     if sub_mono:
-        parcalar.append(sub_mono_filter(100, "[mixraw]", "[o]"))
+        parcalar.append(sub_mono_filter(100, "[mixraw]", cikis))
+    if master_var:
+        parcalar.append(f"[mixout]volume={'0' if master['mute'] else format(master['gain_db'], 'g') + 'dB'}[o]")
     return ";".join(parcalar)
 
 
@@ -209,9 +214,26 @@ BUS_STEM = {"dialogue": "DX", "music": "MX", "effects": "FX", "foley": "FOL", "a
 BUS_DB = {"dialogue": 0, "foley": -1, "effects": -2, "ambience": -3, "music": -4}
 
 
+MASTER_BUS = "master"
+MASTER_SINIR_DB = (-60.0, 12.0)
+
+
+def master_ayar(bus_durum):
+    """`bus_durum.master` ana cikis kanali: seviye (dB, sinirli) ve sessiz. Kayit yoksa notr."""
+    ham = (bus_durum or {}).get(MASTER_BUS) if isinstance(bus_durum, dict) else None
+    ham = ham if isinstance(ham, dict) else {}
+    try:
+        kazanc = float(ham.get("gain_db") or 0.0)
+    except (TypeError, ValueError):
+        kazanc = 0.0
+    alt, ust = MASTER_SINIR_DB
+    return {"gain_db": min(ust, max(alt, kazanc)), "mute": ham.get("mute") is True}
+
+
 def bus_uygula(katmanlar, bus_durum):
     """mix.json `bus_durum` kanal durumunu katmanlara uygular: sessiz kanal cikar, solo varsa yalniz solo kanallar kalir,
     kanal seviyesi katman kazancina eklenir. Kayit yoksa liste aynen doner (eski mix.json ciktisi degismez)."""
+    bus_durum = {b: d for b, d in (bus_durum or {}).items() if b != MASTER_BUS}
     if not bus_durum:
         return katmanlar
     def kanal(k):
@@ -273,7 +295,8 @@ def render_plan(film, plan_p, out_mix, stem_dir, carve=False, sub_mono=False):
     ins = []
     for v in stemler.values():
         ins += ["-i", v]
-    mix_fc = ana_miks_grafi(list(stemler), ducking=ducking_ayar(plan), sub_mono=sub_mono)
+    mix_fc = ana_miks_grafi(list(stemler), ducking=ducking_ayar(plan), sub_mono=sub_mono,
+                            master=master_ayar(plan.get("bus_durum")))
     Path(out_mix).parent.mkdir(parents=True, exist_ok=True)
     ff(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", mix_fc, "-map", "[o]", "-c:a", "pcm_s24le", out_mix])
     return stemler, sure

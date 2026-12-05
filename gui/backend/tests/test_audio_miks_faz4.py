@@ -50,3 +50,22 @@ def test_ducking_kismi_guncelleme_onceki_alanlari_korur():
 def test_ducking_sinir_disi_422_ve_dosya_degismez(govde):
     assert client.patch(f"{API}/mix-plan/ducking", json=govde).status_code == 422
     assert "ducking" not in _plan()
+
+
+# ---------------------------------------------------------------- ana cikis kanali (master)
+def test_master_kanal_seviye_ve_sessiz_yazilir_solo_alani_yok():
+    r = client.patch(f"{API}/mix-plan/bus/master", json={"gain_db": -2.5})
+    assert r.status_code == 200, r.text
+    assert _plan()["bus_durum"]["master"] == {"gain_db": -2.5, "mute": False}
+    client.patch(f"{API}/mix-plan/bus/master", json={"mute": True})
+    assert _plan()["bus_durum"]["master"] == {"gain_db": -2.5, "mute": True}
+    assert _plan()["katmanlar"] == [KATMAN]
+
+
+def test_master_kanalda_solo_422():
+    assert client.patch(f"{API}/mix-plan/bus/master", json={"solo": True}).status_code == 422
+    assert "bus_durum" not in _plan()
+
+
+def test_master_kanal_sinir_disi_422():
+    assert client.patch(f"{API}/mix-plan/bus/master", json={"gain_db": 13}).status_code == 422
