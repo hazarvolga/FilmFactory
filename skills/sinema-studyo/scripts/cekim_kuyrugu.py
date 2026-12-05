@@ -719,6 +719,20 @@ def akilli_yeniden_dene(shot, ilk, cek, max_deneme=_kurtarma.MAX_DENEME):
     return {"basarili": False, "denemeler": denemeler, "shot": guncel, "yedek": yedek, "uyari": uyari, "son": son}
 
 
+RED_CIKIS_KODU = 5
+
+
+def kosu_sonu(red, yedek):
+    """(cikis kodu, uyari). Gercek RED cikis 5; yalniz gurultu RED'i olup YEDEK isaretlenen planlar hata degil uyari
+    (yonetmen dailies'te karar verir, pilot dailies'e varir)."""
+    if red:
+        return RED_CIKIS_KODU, ""
+    if yedek:
+        return 0, (f"UYARI: {yedek} plan yalnız gürültüden RED aldı; en düşük gürültülü take YEDEK işaretlendi, "
+                   "yönetmen dailies'te karar versin.")
+    return 0, ""
+
+
 def yedek_isaretle(film, take, not_ek):
     """take-log'da take'in kararini YEDEK yapar; karari zaten dolu (yonetmenin SECILDI/RED'i) ise dokunmaz."""
     p = Path(film) / "04_cekim" / "take-log.csv"
@@ -1292,8 +1306,10 @@ def main():
         print(f"    {kapi}{neden} (gurultu={gur or '-'} orta_akis={ak or '-'}) {sure:.0f} sn -> takes/{mp4.name}")
         return kapi
 
+    yedekli = 0
+
     def kos():
-        nonlocal red
+        nonlocal red, yedekli
         for i, p in enumerate(plan, 1):
             if (film / "04_cekim" / "DUR").exists():
                 print("DUR dosyasi bulundu: kuyruk temiz durdu.")
@@ -1327,6 +1343,8 @@ def main():
                     if kur["yedek"]:
                         yedek_isaretle(film, kur["yedek"], "gürültü sınırın üstünde, yönetmen dailies'te karar versin")
                         print(f"    UYARI: {kur['uyari']}")
+                        yedekli += 1
+                        kapi = "YEDEK"         # RED sayimina girmez (cikis 5 degil)
                     else:
                         print(f"    {p['shot']['id']}: {len(kur['denemeler'])} kurtarma denemesi sonuc vermedi; "
                               f"kurtarma plani: sinema.py kurtarma oner {film.name} --shot {p['shot']['id']} "
@@ -1341,9 +1359,13 @@ def main():
 
 
         print("\nBitti. Paftalar: 04_cekim/sheets/ · karar icin take-log.csv 'karar' sutunu (SECILDI/YEDEK/RED).")
+        kod, uyari = kosu_sonu(red, yedekli)
+        if uyari:
+            print(uyari)
         if red:
             print(f"{red} take kalite kapisindan RED aldi: paftaya gozle bak (yogun dokuda yanlis alarm olabilir).")
-            sys.exit(5)
+        if kod:
+            sys.exit(kod)
 
     durdurma_isleyicisi_kur()
     try:

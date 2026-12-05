@@ -1557,6 +1557,19 @@ def _take_puanla(satir, stil=None):
 DAILIES_DISI_KAPILAR = frozenset({"RED", "HATA"})
 
 
+def _yedek_uyarilari(film):
+    """Secilmemis, yalniz YEDEK take'i olan planlar icin uyari (Faz 1.3: gurultu RED'i hata degil)."""
+    gruplar = {}
+    for r in _take_log_satirlari(film):
+        gruplar.setdefault(r.get("shot") or "", []).append(str(r.get("karar") or "").strip().upper())
+    yedekli = [sid for sid, kararlar in gruplar.items()
+               if sid and "YEDEK" in kararlar and "SECILDI" not in kararlar]
+    if not yedekli:
+        return []
+    return [f"{', '.join(yedekli)}: yalnız gürültüden RED aldı, en düşük gürültülü take YEDEK; yönetmen dailies'te "
+            "seçsin (seçilmezse kurguda plan boş kalır)."]
+
+
 def _dailies_adayi_mi(satir):
     """RED, HATA ve durdurulmus (yarim) take'ler oto-secime aday degildir."""
     kapi = str(satir.get("kapi") or "").strip().upper()
@@ -2866,6 +2879,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             calistirilan.append({"adim": "h3_cekim", "komut": ["cekim", *args], "cikis": rc})
             if rc != 0:
                 return 1, _hata_kaydet(film, "h3_cekim", (err or out or f"cekim cikis {rc}").strip()[-400:], calistirilan, uyarilar)
+            uyarilar.extend(u for u in _yedek_uyarilari(film) if u not in uyarilar)
 
         bekleyen_pickup = _bekleyen_pickuplar(film, uyarilar)
 
