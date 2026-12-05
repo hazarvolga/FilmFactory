@@ -15,27 +15,20 @@ import _kart_profil  # noqa: E402
 import _sureklilik as su  # noqa: E402
 import _sureklilik_kalite as sk  # noqa: E402
 
-KAYBOLUS_ANLATIM_YEDEK = (
+KAYBOLUS_ANLATIM = (
     "evden kaçan küçük bir köpeğin sokakta bir hayvan saver çifrle karşılaşması "
     "ama hayvansever çiftin arabasındaki köpekler yüzünden bu kaybolmuş köpeği arabalarına alamamalı "
     "ve sadece fotusunu çekip sosyal medyadan belki sahibi vardır diye fotosunun, sosyal medyadan paylaşmalı "
     "ve sonra köpeği bir arayışa girmeleri, sahibini ve köpeği bulma çabaları"
 )
-KAYBOLUS_BRIEF_YEDEK = "# Brief: Kayboluş\n\n- Tür: Kısa film\n- Amaç: Kaybolan köpeğin sahibini bulmak.\n- Süre hedefi: 1 dk\n- Ton / duygu: Umutlu ve duygusal.\n"
+KAYBOLUS_BRIEF = "# Brief: Kayboluş\n\n- Tür: Kısa film\n- Amaç: Kaybolan köpeğin sahibini bulmak.\n- Süre hedefi: 1 dk\n- Ton / duygu: Umutlu ve duygusal.\n"
 
 
 def _kaybolus_metinleri(tmp_path):
-    kaynak = Path("/Users/hazarvolgaekiz/dev/shared/FilmFactory/Filmler/kaybolus/00_brief")
     hedef = tmp_path / "girdi"
     hedef.mkdir(parents=True, exist_ok=True)
-    anlatim_p = kaynak / "anlatim.md"
-    brief_p = kaynak / "brief.md"
-    if anlatim_p.exists() and brief_p.exists():
-        (hedef / "anlatim.md").write_text(anlatim_p.read_text(encoding="utf-8"), encoding="utf-8")
-        (hedef / "brief.md").write_text(brief_p.read_text(encoding="utf-8"), encoding="utf-8")
-    else:
-        (hedef / "anlatim.md").write_text(KAYBOLUS_ANLATIM_YEDEK, encoding="utf-8")
-        (hedef / "brief.md").write_text(KAYBOLUS_BRIEF_YEDEK, encoding="utf-8")
+    (hedef / "anlatim.md").write_text(KAYBOLUS_ANLATIM, encoding="utf-8")
+    (hedef / "brief.md").write_text(KAYBOLUS_BRIEF, encoding="utf-8")
     return (hedef / "brief.md").read_text(encoding="utf-8"), (hedef / "anlatim.md").read_text(encoding="utf-8")
 
 
@@ -89,7 +82,7 @@ def test_h4a_kopek_cift_araba_eksikse_geri_bildirimle_kimlik_eklenir():
         return next(yanitlar)
 
     r = su.oner(
-        KAYBOLUS_BRIEF_YEDEK,
+        KAYBOLUS_BRIEF,
         [],
         gonder=gonder,
         anlatim="Küçük bir köpek sokakta hayvansever bir çift ve arabasıyla karşılaşır.",
@@ -114,7 +107,7 @@ def test_h4a_kaybolus_anlatiminda_model_atlarsa_cift_ve_araba_yeni_onerilere_dus
 
 def test_h4b_yalniz_hayvan_karakterde_insansi_anatomi_hayvan_kuralina_doner(tmp_path):
     ham = _ham_sadece_kopek()
-    r = su.oner(KAYBOLUS_BRIEF_YEDEK, [], gonder=lambda _g: _yanit(ham), anlatim="Küçük köpek sokakta yalnız yürür.")
+    r = su.oner(KAYBOLUS_BRIEF, [], gonder=lambda _g: _yanit(ham), anlatim="Küçük köpek sokakta yalnız yürür.")
     anatomi = r["oneri"]["gorsel_kurallar"]["anatomi"]
     assert anatomi == _karakter.HAYVAN_ANATOMI
     assert not sk.insansi_anatomi_mi(anatomi)
@@ -146,7 +139,7 @@ def test_h4b_insan_ve_hayvan_birlikteyken_insan_anatomi_kurali_kalabilir():
             "fizik": "grounded street contact",
         },
     )
-    r = su.temizle(ham, KAYBOLUS_BRIEF_YEDEK, set(), anlatim="Kadın köpeğini arar.")
+    r = su.temizle(ham, KAYBOLUS_BRIEF, set(), anlatim="Kadın köpeğini arar.")
     assert "five fingers" in r["oneri"]["gorsel_kurallar"]["anatomi"]
 
 
@@ -162,7 +155,7 @@ def test_h4c_celisen_sablon_varsayilanlari_tasinmaz_ve_mekan_no_people_korunur()
         gonderilen.append(g)
         return _yanit(_ham_sadece_kopek(capture_lock="Wide shot, establishing the environment."))
 
-    r = su.oner(KAYBOLUS_BRIEF_YEDEK, [sablon_shot], gonder=gonder, anlatim="Küçük bir köpek güneşli sokakta yürür.")
+    r = su.oner(KAYBOLUS_BRIEF, [sablon_shot], gonder=gonder, anlatim="Küçük bir köpek güneşli sokakta yürür.")
     # Sablon plani modele gitmez
     assert "establish the place and the scale" not in gonderilen[0]["messages"][1]["content"]
     # time_of_day icindeki celisen 'high angle' ve 'sharp and dark' temizlenir
