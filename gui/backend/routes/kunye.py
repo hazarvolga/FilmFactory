@@ -63,9 +63,17 @@ def _jenerikler(slug: str, film: Path) -> list[dict[str, str]]:
             for p in (sorted(d.glob("*.mp4")) if d.is_dir() else [])]
 
 
+def _oku(film: Path) -> dict[str, Any]:
+    """Bozuk/etiketi degistirilmis kunye.json: 409 ve Turkce neden (PUT ile yeniden kaydedilerek duzelir)."""
+    try:
+        return _kunye.oku(film)
+    except _kunye.KunyeBozuk as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 def _durum(slug: str) -> dict[str, Any]:
     film = get_project_dir(slug)
-    kunye = _kunye.oku(film)
+    kunye = _oku(film)
     return {"kunye": kunye, "eksikler": _kunye.eksikler(kunye), "ai_etiketi_kilitli": True,
             "oneriler": {"ai_araclari": _oneri_araclari(film)}, "jenerikler": _jenerikler(slug, film)}
 
@@ -102,6 +110,7 @@ async def render_kunye(slug: str, body: KunyeRenderRequest) -> dict[str, Any]:
     film = get_project_dir(slug)
     if not (film / "08_teslim" / "kunye.json").is_file():
         raise HTTPException(status_code=409, detail="Kunye kaydedilmedi; once kunyeyi kaydedin.")
+    eksikler = _kunye.eksikler(_oku(film))
     size = body.size
     if size is None:
         try:
@@ -116,4 +125,4 @@ async def render_kunye(slug: str, body: KunyeRenderRequest) -> dict[str, Any]:
     argv = ["credits", "--film", film_arg(slug), "-o", str(film / rel), "--size", size, "--seconds", f"{body.saniye:g}"]
     job = await runner.start_job("bitir", argv, label=f"Jenerik: {slug}", slug=slug)
     return {"ok": True, "job_id": job.job_id, "stream_url": f"/api/jobs/{job.job_id}/stream", "rel_path": rel,
-            "url": media_url(slug, rel), "eksikler": _kunye.eksikler(_kunye.oku(film))}
+            "url": media_url(slug, rel), "eksikler": eksikler}

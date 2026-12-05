@@ -91,3 +91,31 @@ def test_bitir_credits_kunye_yoksa_ya_da_kaynaksiz_durur(tmp_path):
 def test_eksik_isim_listesi(tmp_path):
     v = _kunye.dogrula(_veri(roller=[{"rol": "Kurgu", "isimler": []}]))
     assert _kunye.eksikler(v) == ["Kurgu"]
+
+
+
+def _bozuk_yaz(film, metin):
+    (film / "08_teslim").mkdir(parents=True, exist_ok=True)
+    (film / "08_teslim" / "kunye.json").write_text(metin, encoding="utf-8")
+
+
+@pytest.mark.parametrize("metin,parca", [
+    ("{bozuk", "okunamadi"),
+    (json.dumps({"roller": [], "ai_etiketi": "baska etiket"}), "AI etiketi"),
+    (json.dumps(["liste"]), "nesne"),
+])
+def test_oku_bozuk_ya_da_etiketi_degismis_dosyada_turkce_hata(tmp_path, metin, parca):
+    _bozuk_yaz(tmp_path, metin)
+    with pytest.raises(_kunye.KunyeBozuk) as e:
+        _kunye.oku(tmp_path)
+    assert parca in str(e.value) and "kunye.json" in str(e.value)
+
+
+def test_bitir_credits_bozuk_kunyede_anlasilir_hata_sifirdan_farkli(tmp_path):
+    import types
+
+    import finish
+    _bozuk_yaz(tmp_path, "{bozuk")
+    with pytest.raises(SystemExit) as e:
+        finish.credits_metni(types.SimpleNamespace(film=str(tmp_path), file=None))
+    assert e.value.code not in (0, None) and "kunye.json" in str(e.value.code)

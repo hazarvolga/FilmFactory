@@ -89,3 +89,20 @@ def test_render_gecersiz_boyut_422(film, isler):
     assert client.post(f"{API}/render", json={"size": "1920x1080;rm"}).status_code == 422
     assert client.post(f"{API}/render", json={"saniye": 1}).status_code == 422
     assert isler == []
+
+
+
+def test_bozuk_kunye_get_ve_render_409_put_duzeltir(film, isler):
+    (film / "08_teslim" / "kunye.json").write_text('{"ai_etiketi": "baska"}', encoding="utf-8")
+    r = client.get(API)
+    assert r.status_code == 409 and "AI etiketi" in r.json()["detail"]
+    assert client.post(f"{API}/render", json={}).status_code == 409
+    assert isler == []
+    assert client.put(API, json=GOVDE).status_code == 200
+    assert client.get(API).status_code == 200
+
+
+def test_json_okunamayan_kunye_409(film):
+    (film / "08_teslim" / "kunye.json").write_text("{bozuk", encoding="utf-8")
+    r = client.get(API)
+    assert r.status_code == 409 and "okunamadi" in r.json()["detail"]

@@ -5,6 +5,7 @@
 - Jenerik metni (`finish.py credits --film`) bu kayittan uretilir; son satir AI etiketidir ve silinemez.
 - kunye.json yoksa eski kunye.txt okunur (goc); hic kayit yoksa bos iskelet doner.
 """
+import json
 import os
 import re
 import sys
@@ -65,6 +66,23 @@ def _arac(ham, i):
     if not arac:
         raise ValueError(f"ai_araclari[{i}].arac bos olamaz")
     return {"arac": arac, "kullanim": _metin(ham.get("kullanim"), f"ai_araclari[{i}].kullanim")}
+
+
+class KunyeBozuk(ValueError):
+    """Diskteki kunye.json okunamiyor ya da gecersiz (AI etiketi degistirilmis vb.); Turkce neden tasir."""
+
+
+def _json_kaydi(js):
+    """Diskteki kunye.json'u okur ve dogrular; bozuksa KunyeBozuk (sys.exit yok: GUI rotalari 409 doner)."""
+    cozum = "Kunye ekranindan yeniden kaydedin ya da dosyayi duzeltin."
+    try:
+        ham = json.loads(js.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise KunyeBozuk(f"08_teslim/kunye.json okunamadi ({e}). {cozum}") from e
+    try:
+        return dogrula(ham)
+    except ValueError as e:
+        raise KunyeBozuk(f"08_teslim/kunye.json gecersiz: {e}. {cozum}") from e
 
 
 def dogrula(veri):
@@ -149,7 +167,7 @@ def oku(film):
     film = Path(film)
     js = film.joinpath(*KUNYE_JSON)
     if js.is_file():
-        return {**dogrula(_ortak.json_oku(js, {})), "kaynak": "kunye.json"}
+        return {**_json_kaydi(js), "kaynak": "kunye.json"}
     txt = film.joinpath(*KUNYE_TXT)
     if txt.is_file():
         return {**_txt_den(txt.read_text(encoding="utf-8")), "kaynak": "kunye.txt"}

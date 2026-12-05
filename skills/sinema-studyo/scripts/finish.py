@@ -270,7 +270,10 @@ def credits_metni(a):
     if getattr(a, "film", None):
         import _kunye
         film = _ortak.film_yolu(a.film)
-        veri = _kunye.oku(film)
+        try:
+            veri = _kunye.oku(film)
+        except _kunye.KunyeBozuk as e:
+            sys.exit(f"HATA: {e}")
         if veri.get("kaynak") is None:
             sys.exit("Kunye yok: once 08_teslim/kunye.json doldurun (Studio: Kunye).")
         return _kunye.jenerik_metni(veri)
