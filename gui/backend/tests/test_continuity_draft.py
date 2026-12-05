@@ -45,7 +45,7 @@ def test_empty_brief_is_refused():
 
 def test_route_unloads_and_links_require_saved_ids(monkeypatch):
     bosalt = []
-    monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="": {"oneri": {}, "uyarilar": []})
+    monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="", kayitli="": {"oneri": {}, "uyarilar": []})
     monkeypatch.setattr(projects, "unload_model", lambda: bosalt.append(1))
     monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
     assert client.post(f"/api/projects/{ORDER_FILM}/continuity/draft").status_code == 200 and bosalt == [1]
@@ -82,7 +82,7 @@ def test_route_enriches_each_card_with_its_tab_profile_and_keeps_short_text_on_f
     import _kart_oner
 
     oneri = {"characters": {}, "locations": {"quay": "A stone quay"}, "objects": {}, "time_of_day": {"night": "Night"}, "plan_baglari": []}
-    monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="": {"oneri": oneri, "uyarilar": ["eski uyari"]})
+    monkeypatch.setattr(projects, "draft_continuity", lambda b, s, anlatim="", kayitli="": {"oneri": oneri, "uyarilar": ["eski uyari"]})
     monkeypatch.setattr(projects, "unload_model", lambda: None)
     monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
 
@@ -112,3 +112,32 @@ def test_links_fill_empty_scene_cards_from_screenplay(tmp_path):
     assert r.status_code == 200
     sahne = json.loads((sen / "senaryo.json").read_text(encoding="utf-8"))["sahneler"][0]
     assert sahne["mekan"] == "galata"
+
+
+def test_draft_drops_ids_that_repeat_a_saved_identity_and_plan_ids():
+    """arka-sokak (05.12.2026): taslak kayitli 'aksam' varken 'evening', plan kimligi 'sc01_sh01' nesne onermemeli."""
+    ham = {"characters": [], "locations": [],
+           "objects": [{"id": "sc01_sh01", "tarif": "small shop interior walls covered in clocks"},
+                       {"id": "pirinc_masa_saati", "tarif": "heavy brass desk clock", "tur": "diger"}],
+           "time_of_day": [{"id": "evening", "tarif": "warm amber lamp light", "tr": "Akşam"}], "plan_baglari": []}
+    sonuc = continuity_draft.draft_continuity("# Brief\n- Amac: test", SHOTS, gonder=_sahte(ham))
+    cont = {"time_of_day": {"aksam": {"tr": "Akşam"}}, "objects": {"pirinc_masa_saat": {"tr": "pirinç masa saati"}}}
+    temiz = continuity_draft.drop_registered(sonuc, cont)
+    assert temiz["oneri"]["objects"] == {} and temiz["oneri"]["time_of_day"] == {}
+    assert any("evening" in u and "aksam" in u for u in temiz["uyarilar"])
+    assert any("sc01_sh01" in u for u in temiz["uyarilar"])
+
+
+def test_route_passes_saved_ids_to_the_model(monkeypatch):
+    yakala = {}
+
+    def taslak(b, s, anlatim="", kayitli=""):
+        yakala["kayitli"] = kayitli
+        return {"oneri": {}, "uyarilar": []}
+    monkeypatch.setattr(projects, "draft_continuity", taslak)
+    monkeypatch.setattr(projects, "unload_model", lambda: None)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+    cont = client.get(f"/api/projects/{ORDER_FILM}/continuity").json()["continuity"]
+    assert client.post(f"/api/projects/{ORDER_FILM}/continuity/draft").status_code == 200
+    ilk = next((oid for g in ("characters", "locations", "objects", "time_of_day") for oid in (cont.get(g) or {})), None)
+    assert ilk is None or ilk in yakala["kayitli"]

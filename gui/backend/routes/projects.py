@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from ..approvals import skill_error
 from ..brief_draft import draft_brief, suggest_from_script, unload_model
 from ..config import FILMLER_DIR
-from ..continuity_draft import draft_continuity, enrich_draft
+from ..continuity_draft import draft_continuity, drop_registered, enrich_draft, saved_ids_summary
 from ..editors import link_shots, save_aspect, save_brief, save_continuity
 from ..guards import (
     film_arg,
@@ -286,7 +286,10 @@ async def post_continuity_draft(slug: str) -> dict[str, Any]:
     async with gpu_coordinator.lease(f"Sureklilik taslagi: {slug}", kind="mlx", wait_timeout_s=15.0):
         try:
             anlatim = read_brief(slug).get("anlatim", "") + _screenplay_summary(slug)
-            taslak = await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim)
+            kayitli_cont = read_continuity(slug).get("continuity") or {}
+            taslak = await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim,
+                                             kayitli=saved_ids_summary(kayitli_cont))
+            taslak = drop_registered(taslak, kayitli_cont)
             return await asyncio.to_thread(enrich_draft, get_project_dir(slug), taslak)
         finally:
             await asyncio.to_thread(unload_model)
