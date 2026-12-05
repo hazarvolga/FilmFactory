@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import os
+import posixpath
 import subprocess
 import sys
 from pathlib import Path
@@ -498,6 +500,111 @@ def _take_kare_haritasi(film_dir: Path) -> dict[str, int]:
     return sonuc
 
 
+def _normalize_rel_path(rel_path: str) -> str:
+    clean = (rel_path or "").strip().replace("\\", "/")
+    if not clean:
+        return ""
+    return posixpath.normpath(clean)
+
+
+def _safe_project_file(film_dir: Path, rel_path: str) -> Path | None:
+    """Goreli yolu yalniz film_dir sinirlari icinde guvenle cozer; bos veya disari tasan yollarda None doner."""
+    clean = (rel_path or "").strip()
+    if not clean or clean.startswith(("/", "\\")) or "\x00" in clean:
+        return None
+    try:
+        root = film_dir.resolve()
+        candidate = (film_dir / clean).resolve()
+        if not candidate.is_relative_to(root):
+            return None
+        return candidate
+    except (OSError, ValueError):
+        return None
+
+
+def _secili_take_bilgisi(film_dir: Path) -> tuple[dict[str, str], dict[str, float]]:
+    """take-log.csv'den plan -> guncel SECILDI goreli yolu ve take -> sure_sn haritalarini okur."""
+    secili: dict[str, str] = {}
+    sureler: dict[str, float] = {}
+    for row in _read_take_log_rows(film_dir):
+        take = (row.get("take") or "").strip()
+        if take:
+            sure_raw = (row.get("sure_sn") or "").strip()
+            try:
+                sure_val = float(sure_raw) if sure_raw else 0.0
+            except ValueError:
+                sure_val = 0.0
+            if sure_val > 0:
+                sureler[Path(take).stem] = sure_val
+        if (row.get("karar") or "").strip().upper() != "SECILDI":
+            continue
+        sid = (row.get("shot") or "").strip()
+        if not sid or not take:
+            continue
+        rel = take if "/" in take else f"04_cekim/takes/{take}"
+        if not rel.lower().endswith((".mp4", ".mov")):
+            rel = f"{rel}.mp4"
+        rel_norm = _normalize_rel_path(rel)
+        if _safe_project_file(film_dir, rel_norm) is None:
+            continue
+        secili[sid] = rel_norm
+    return secili, sureler
+
+
+def _ffprobe_video_frames(video_path: Path, fps: int) -> int | None:
+    """ffprobe ile video dosyasinin gercek kare sayisini okur (once paket sayisi, yoksa sure * fps)."""
+    env = os.environ.copy()
+    if HOMEBREW_BIN not in env.get("PATH", ""):
+        env["PATH"] = f"{HOMEBREW_BIN}:{env.get('PATH', '')}"
+    try:
+        out = subprocess.check_output(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-count_packets",
+                "-show_entries",
+                "stream=nb_read_packets",
+                "-of",
+                "csv=p=0",
+                str(video_path),
+            ],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+            env=env,
+        ).strip()
+        if out.isdigit() and int(out) > 0:
+            return int(out)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    try:
+        dur_out = subprocess.check_output(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "csv=p=0",
+                str(video_path),
+            ],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+            env=env,
+        ).strip()
+        dur_val = float(dur_out)
+        if dur_val > 0:
+            return max(1, round(dur_val * fps))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return None
+
+
 def _surum_ve_miks(name: str) -> tuple[int, int]:
     """(rough surum no, -14 LUFS miks mi) sirlama anahtari; surum yoksa (-1, 0)."""
     import re
@@ -518,9 +625,20 @@ def _miks_durumu(film_dir: Path, f: Path) -> dict[str, str]:
     return {"miks_durum": durum, "miks_neden": neden}
 
 
+def _edit_version(ed_path: Path) -> str:
+    """edit.json dosya baytlarindan kisa SHA-256 surum ozeti (dosya yoksa 'empty')."""
+    if not ed_path.is_file():
+        return "empty"
+    try:
+        return hashlib.sha256(ed_path.read_bytes()).hexdigest()[:16]
+    except OSError:
+        return "empty"
+
+
 def read_edit_overview(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
-    edit_json = _read_json(film_dir / "05_kurgu" / "edit.json", {"fps": 24, "klipler": [], "ses": []}) or {}
+    ed_path = film_dir / "05_kurgu" / "edit.json"
+    edit_json = _read_json(ed_path, {"fps": 24, "klipler": [], "ses": []}) or {}
     shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {}
     cont = _read_json(film_dir / "continuity.json", {}) or {}
     gecis_veri = _read_json(film_dir / "05_kurgu" / "gecis.json", {}) or {}
@@ -528,40 +646,53 @@ def read_edit_overview(slug: str) -> dict[str, Any]:
     fps = int(edit_json.get("fps") or shotlist.get("fps") or 24)
     shots_by_id = {s.get("id"): s for s in (shotlist.get("shots") or []) if isinstance(s, dict) and s.get("id")}
     take_kareler = _take_kare_haritasi(film_dir)
+    secili_harita, take_sureler = _secili_take_bilgisi(film_dir)
+    probed_frames: dict[Path, int | None] = {}
+
+    def _probe_cached(path: Path) -> int | None:
+        if path not in probed_frames:
+            probed_frames[path] = _ffprobe_video_frames(path, fps)
+        return probed_frames[path]
 
     clip_meta: list[dict[str, Any]] = []
     for k in edit_json.get("klipler") or []:
         sid = str(k.get("shot") or "")
-        take_rel = str(k.get("take") or "")
-        take_stem = Path(take_rel).stem if take_rel else ""
+        take_rel = str(k.get("take") or "").strip()
+        take_file = _safe_project_file(film_dir, take_rel) if take_rel else None
+        dosya_var = bool(take_file and take_file.is_file())
+        take_norm = _normalize_rel_path(take_rel) if take_rel else ""
+        take_stem = Path(take_norm).stem if take_norm else ""
         s_info = shots_by_id.get(sid) or {}
         toplam_kare = take_kareler.get(take_stem)
-        if not toplam_kare and take_rel and (film_dir / take_rel).is_file():
-            try:
-                out = subprocess.check_output(
-                    [
-                        "ffprobe",
-                        "-v",
-                        "error",
-                        "-select_streams",
-                        "v:0",
-                        "-count_packets",
-                        "-show_entries",
-                        "stream=nb_read_packets",
-                        "-of",
-                        "csv=p=0",
-                        str(film_dir / take_rel),
-                    ],
-                    text=True,
-                    timeout=3,
-                ).strip()
-                if out.isdigit() and int(out) > 0:
-                    toplam_kare = int(out)
-            except (OSError, subprocess.SubprocessError):
-                toplam_kare = None
+        if not toplam_kare and dosya_var and take_file is not None:
+            toplam_kare = _probe_cached(take_file)
         if not toplam_kare:
             dur = float(s_info.get("duration") or s_info.get("sure_sn") or 3.75)
             toplam_kare = max(int(k.get("cikis") or 0), round(dur * fps), 24)
+
+        secili_take = secili_harita.get(sid)
+        secili_file = _safe_project_file(film_dir, secili_take) if secili_take else None
+        secili_var = bool(secili_file and secili_file.is_file())
+        secili_toplam_kare: int | None = None
+        if secili_var and secili_file is not None and secili_take is not None:
+            secili_stem = Path(secili_take).stem
+            secili_kare = take_kareler.get(secili_stem) or _probe_cached(secili_file)
+            if not secili_kare:
+                secili_dur = take_sureler.get(secili_stem) or float(
+                    s_info.get("duration") or s_info.get("duration_s") or s_info.get("sure_sn") or 3.75
+                )
+                secili_kare = max(1, round(secili_dur * fps))
+            secili_toplam_kare = int(secili_kare)
+
+        if not dosya_var:
+            secim_durumu = "dosya_yok"
+        elif not secili_take:
+            secim_durumu = "secim_yok"
+        elif take_norm == secili_take:
+            secim_durumu = "uyumlu"
+        else:
+            secim_durumu = "degisti"
+
         kf = s_info.get("keyframe")
         thumb_rel = kf if (kf and (film_dir / kf).is_file()) else None
         clip_meta.append({
@@ -569,6 +700,11 @@ def read_edit_overview(slug: str) -> dict[str, Any]:
             "toplam_kare": toplam_kare,
             "thumb_rel_path": thumb_rel,
             "notes_tr": str(s_info.get("notes_tr") or s_info.get("purpose") or "").strip(),
+            "dosya_var": dosya_var,
+            "secili_take": secili_take,
+            "secili_dosya_var": secili_var,
+            "secili_toplam_kare": secili_toplam_kare,
+            "secim_durumu": secim_durumu,
         })
 
     exports: list[dict[str, Any]] = []
@@ -593,6 +729,7 @@ def read_edit_overview(slug: str) -> dict[str, Any]:
         e.pop("_mtime_f", None)
     return {
         "slug": slug,
+        "version": _edit_version(ed_path),
         "edit_json": edit_json,
         "clip_meta": clip_meta,
         "oneriler": _brief_kurgu_onerileri(film_dir, cont, gecis_veri),

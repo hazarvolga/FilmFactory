@@ -13,7 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
 from ..config import FILMFACTORY_ROOT
-from ..editors import atomic_write_json, sync_edit_clips_from_selected
+from ..editors import sync_edit_clips_from_selected
+from ..editors._io import _file_lock, atomic_write_text_unlocked
 from ..editors.master_izleme import mark_master_watched
 from ..guards import (
     dry_run_store,
@@ -23,6 +24,7 @@ from ..guards import (
     validate_slug,
 )
 from ..readers import _find_overlay_shots, read_edit_overview, read_master
+from ..readers.production import _edit_version
 from ..runner import runner
 
 router = APIRouter(tags=["master"])
@@ -113,6 +115,7 @@ class EditSaveRequest(BaseModel):
     ses: list[dict[str, Any]] | None = None
     klip_sesi_db: float | None = None
     update_klip_sesi_db: bool = False
+    expected_version: str | None = None
 
 
 def _temiz_ses_ogesi(slug: str, raw: dict[str, Any], idx: int) -> dict[str, Any]:
@@ -183,42 +186,58 @@ async def save_edit(slug: str, body: EditSaveRequest) -> dict[str, Any]:
     validate_slug(slug)
     film_dir = get_project_dir(slug)
     ed_path = film_dir / "05_kurgu" / "edit.json"
-    ed: dict[str, Any] = {"fps": 24, "baslik": slug, "cozunurluk": [1920, 1080], "klipler": [], "ses": []}
-    if ed_path.is_file():
-        try:
-            ed = json.loads(ed_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            pass
+    with _file_lock(ed_path):
+        ed: dict[str, Any] = {"fps": 24, "baslik": slug, "cozunurluk": [1920, 1080], "klipler": [], "ses": []}
+        if ed_path.exists():
+            try:
+                loaded = json.loads(ed_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Kurgu dosyasi bozuk; uzerine yazilmadi. Dosyayi kontrol edip yeniden yukleyin.",
+                ) from exc
+            if not isinstance(loaded, dict):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Kurgu dosyasi bozuk; uzerine yazilmadi. Dosyayi kontrol edip yeniden yukleyin.",
+                )
+            ed = loaded
 
-    yeni_klipler: list[dict[str, Any]] = []
-    for idx, c in enumerate(body.klipler):
-        if c.giris is not None and c.giris < 0:
-            raise HTTPException(status_code=422, detail=f"{c.shot}: giris 0'dan kucuk olamaz.")
-        if c.giris is not None and c.cikis is not None and c.cikis <= c.giris:
-            raise HTTPException(status_code=422, detail=f"{c.shot}: cikis ({c.cikis}) giris ({c.giris}) degerinden buyuk olmalidir.")
-        item: dict[str, Any] = {"shot": c.shot}
-        if c.take:
-            resolve_project_path(slug, c.take, must_exist=False)
-            item["take"] = c.take
-        if c.giris is not None and c.giris > 0:
-            item["giris"] = int(c.giris)
-        elif c.giris == 0 and c.cikis is not None:
-            item["giris"] = 0
-        if c.cikis is not None:
-            item["cikis"] = int(c.cikis)
-        if idx > 0 and c.gecis in ("dissolve", "fade"):
-            sn = round(min(2.0, max(0.05, float(c.gecis_sn or 0.25))), 2)
-            item["gecis"] = c.gecis
-            item["gecis_sn"] = sn
-        yeni_klipler.append(item)
+        if body.expected_version is not None and body.expected_version != _edit_version(ed_path):
+            raise HTTPException(
+                status_code=409,
+                detail="Kurgu baska yerde degisti; yeniden yukleyin.",
+            )
 
-    ed["klipler"] = yeni_klipler
-    if body.ses is not None:
-        ed["ses"] = [_temiz_ses_ogesi(slug, s, i) for i, s in enumerate(body.ses)]
-    if body.update_klip_sesi_db:
-        ed["klip_sesi_db"] = body.klip_sesi_db
+        yeni_klipler: list[dict[str, Any]] = []
+        for idx, c in enumerate(body.klipler):
+            if c.giris is not None and c.giris < 0:
+                raise HTTPException(status_code=422, detail=f"{c.shot}: giris 0'dan kucuk olamaz.")
+            if c.giris is not None and c.cikis is not None and c.cikis <= c.giris:
+                raise HTTPException(status_code=422, detail=f"{c.shot}: cikis ({c.cikis}) giris ({c.giris}) degerinden buyuk olmalidir.")
+            item: dict[str, Any] = {"shot": c.shot}
+            if c.take:
+                resolve_project_path(slug, c.take, must_exist=False)
+                item["take"] = c.take
+            if c.giris is not None and c.giris > 0:
+                item["giris"] = int(c.giris)
+            elif c.giris == 0 and c.cikis is not None:
+                item["giris"] = 0
+            if c.cikis is not None:
+                item["cikis"] = int(c.cikis)
+            if idx > 0 and c.gecis in ("dissolve", "fade"):
+                sn = round(min(2.0, max(0.05, float(c.gecis_sn or 0.25))), 2)
+                item["gecis"] = c.gecis
+                item["gecis_sn"] = sn
+            yeni_klipler.append(item)
 
-    atomic_write_json(ed_path, ed)
+        ed["klipler"] = yeni_klipler
+        if body.ses is not None:
+            ed["ses"] = [_temiz_ses_ogesi(slug, s, i) for i, s in enumerate(body.ses)]
+        if body.update_klip_sesi_db:
+            ed["klip_sesi_db"] = body.klip_sesi_db
+
+        atomic_write_text_unlocked(ed_path, json.dumps(ed, ensure_ascii=False, indent=2) + "\n")
     return {"ok": True, "edit": read_edit_overview(slug)}
 
 

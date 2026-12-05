@@ -15,11 +15,13 @@ from fastapi import HTTPException
 
 from ..guards import get_project_dir
 from ..readers import ASPECT_SPECS, _normalize_aspect
+from ..readers.production import _mix_surum
 from ._io import (
     _file_lock,
     _write_take_log_atomic,
     _write_take_log_unlocked,
     atomic_write_json,
+    atomic_write_text_unlocked,
 )
 
 TAKE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$")
@@ -244,7 +246,7 @@ def _find_best_project_audio(film_dir: Path) -> str | None:
     if (mix_dir / "mix_youtube_14lufs.wav").is_file():
         return "06_ses/mix/mix_youtube_14lufs.wav"
     if mix_dir.is_dir():
-        mixes = sorted(mix_dir.glob("mix-v*.wav"), reverse=True)
+        mixes = sorted(mix_dir.glob("mix-v*.wav"), key=_mix_surum, reverse=True)
         if mixes:
             return f"06_ses/mix/{mixes[0].name}"
     for rel in ("06_ses/muzik/MX_tam.wav", "06_ses/muzik/MX_tam_sculpted.wav"):
@@ -280,68 +282,78 @@ def sync_edit_clips_from_selected(
     preview_res = ASPECT_SPECS.get(aspect_key, ASPECT_SPECS["16:9"])["preview_res"]
     res = [int(x) for x in preview_res.split("x")]
 
-    edit_data: dict[str, Any] = {}
-    if edit_path.exists():
-        try:
-            edit_data = json.loads(edit_path.read_text(encoding="utf-8")) or {}
-        except ValueError:
-            edit_data = {}
-    if not edit_data:
-        edit_data = {"fps": fps, "baslik": slug.upper(), "cozunurluk": res, "klipler": [], "ses": []}
+    with _file_lock(edit_path):
+        edit_data: dict[str, Any] = {}
+        if edit_path.exists():
+            try:
+                loaded = json.loads(edit_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Kurgu dosyasi bozuk; uzerine yazilmadi. Dosyayi kontrol edip yeniden yukleyin.",
+                ) from exc
+            if not isinstance(loaded, dict):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Kurgu dosyasi bozuk; uzerine yazilmadi. Dosyayi kontrol edip yeniden yukleyin.",
+                )
+            edit_data = loaded
+        if not edit_data:
+            edit_data = {"fps": fps, "baslik": slug.upper(), "cozunurluk": res, "klipler": [], "ses": []}
 
-    existing = edit_data.get("klipler") or []
-    changed = False
+        existing = edit_data.get("klipler") or []
+        changed = False
 
-    if not existing or force:
-        selected_by_shot: dict[str, str] = {}
-        if csv_path.exists():
-            with csv_path.open("r", encoding="utf-8", newline="") as f:
-                for row in csv.DictReader(f):
-                    if (row.get("karar") or "").strip().upper() == "SECILDI":
-                        sid = (row.get("shot") or "").strip()
-                        take = (row.get("take") or "").strip()
-                        if sid and take:
-                            selected_by_shot[sid] = take
+        if not existing or force:
+            selected_by_shot: dict[str, str] = {}
+            if csv_path.exists():
+                with csv_path.open("r", encoding="utf-8", newline="") as f:
+                    for row in csv.DictReader(f):
+                        if (row.get("karar") or "").strip().upper() == "SECILDI":
+                            sid = (row.get("shot") or "").strip()
+                            take = (row.get("take") or "").strip()
+                            if sid and take:
+                                selected_by_shot[sid] = take
 
-        ordered_ids = [s.get("id") for s in sl.get("shots", []) if s.get("id")]
-        for sid in selected_by_shot:
-            if sid not in ordered_ids:
-                ordered_ids.append(sid)
+            ordered_ids = [s.get("id") for s in sl.get("shots", []) if s.get("id")]
+            for sid in selected_by_shot:
+                if sid not in ordered_ids:
+                    ordered_ids.append(sid)
 
-        klipler = [
-            {"shot": sid, "take": f"04_cekim/takes/{selected_by_shot[sid]}.mp4"}
-            for sid in ordered_ids
-            if sid in selected_by_shot
-        ]
-        if klipler:
-            edit_data["klipler"] = klipler
-            changed = True
+            klipler = [
+                {"shot": sid, "take": f"04_cekim/takes/{selected_by_shot[sid]}.mp4"}
+                for sid in ordered_ids
+                if sid in selected_by_shot
+            ]
+            if klipler:
+                edit_data["klipler"] = klipler
+                changed = True
 
-    # Auto-wire audio/music track when `ses` is empty
-    if not (edit_data.get("ses") or []):
-        best_audio = _find_best_project_audio(film_dir)
-        if best_audio:
-            edit_data["ses"] = [{"dosya": best_audio, "at": 0.0, "rol": "music", "gain_db": 0}]
-            changed = True
+        # Auto-wire audio/music track when `ses` is empty
+        if not (edit_data.get("ses") or []):
+            best_audio = _find_best_project_audio(film_dir)
+            if best_audio:
+                edit_data["ses"] = [{"dosya": best_audio, "at": 0.0, "rol": "music", "gain_db": 0}]
+                changed = True
 
-    # Mute AI clip audio by default when music/mix is attached, or honor explicit mute_clip_audio toggle
-    if mute_clip_audio is True:
-        if edit_data.get("klip_sesi_db", 0) is not None:
+        # Mute AI clip audio by default when music/mix is attached, or honor explicit mute_clip_audio toggle
+        if mute_clip_audio is True:
+            if edit_data.get("klip_sesi_db", 0) is not None:
+                edit_data["klip_sesi_db"] = None
+                changed = True
+        elif mute_clip_audio is False:
+            if edit_data.get("klip_sesi_db") is None or "klip_sesi_db" not in edit_data:
+                edit_data["klip_sesi_db"] = 0
+                changed = True
+        elif (edit_data.get("ses") or []) and "klip_sesi_db" not in edit_data:
             edit_data["klip_sesi_db"] = None
             changed = True
-    elif mute_clip_audio is False:
-        if edit_data.get("klip_sesi_db") is None or "klip_sesi_db" not in edit_data:
-            edit_data["klip_sesi_db"] = 0
-            changed = True
-    elif (edit_data.get("ses") or []) and "klip_sesi_db" not in edit_data:
-        edit_data["klip_sesi_db"] = None
-        changed = True
 
-    if changed:
-        edit_data.setdefault("fps", fps)
-        edit_data.setdefault("baslik", slug.upper())
-        edit_data.setdefault("cozunurluk", res)
-        atomic_write_json(edit_path, edit_data)
+        if changed:
+            edit_data.setdefault("fps", fps)
+            edit_data.setdefault("baslik", slug.upper())
+            edit_data.setdefault("cozunurluk", res)
+            atomic_write_text_unlocked(edit_path, json.dumps(edit_data, ensure_ascii=False, indent=2) + "\n")
 
     return {"ok": True, "synced": changed, "clip_count": len(edit_data.get("klipler") or [])}
 
@@ -352,17 +364,6 @@ def recommend_dailies_takes(slug: str, force: bool = False) -> dict[str, Any]:
     csv_path = film_dir / "04_cekim" / "take-log.csv"
     if not csv_path.exists():
         return {"ok": True, "selected_count": 0, "selected": {}}
-
-    with csv_path.open("r", encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f)
-        fieldnames = list(reader.fieldnames or [])
-        rows = list(reader)
-
-    by_shot: dict[str, list[tuple[int, dict[str, str]]]] = {}
-    for idx, row in enumerate(rows):
-        sid = (row.get("shot") or "").strip()
-        if sid:
-            by_shot.setdefault(sid, []).append((idx, row))
 
     def _score(idx: int, row: dict[str, str]) -> float:
         kat = (row.get("katman") or "").strip().lower()
@@ -376,27 +377,46 @@ def recommend_dailies_takes(slug: str, force: bool = False) -> dict[str, Any]:
         return base + idx * 0.01
 
     selected: dict[str, str] = {}
-    changed = False
-    for sid, items in by_shot.items():
-        has_sel = any((r.get("karar") or "").strip().upper() == "SECILDI" for _, r in items)
-        if has_sel and not force:
-            continue
-        uygun = [(idx, r) for idx, r in items if (r.get("kapi") or "").strip().upper() != "RED"]
-        if not uygun:
-            continue
-        _best_idx, best_row = max(uygun, key=lambda pair: _score(pair[0], pair[1]))
-        for _, r in items:
-            if r is best_row:
-                if (r.get("karar") or "").strip().upper() != "SECILDI":
-                    r["karar"] = "SECILDI"
-                    changed = True
-                selected[sid] = r.get("take", "")
-            elif (r.get("karar") or "").strip().upper() == "SECILDI":
-                r["karar"] = "YEDEK"
-                changed = True
+    with _file_lock(csv_path):
+        if not csv_path.exists():
+            return {"ok": True, "selected_count": 0, "selected": {}}
+        with csv_path.open("r", encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f)
+            fieldnames = list(reader.fieldnames or [])
+            rows = list(reader)
 
-    if changed:
-        _write_take_log_atomic(csv_path, fieldnames, rows)
+        by_shot: dict[str, list[tuple[int, dict[str, str]]]] = {}
+        for idx, row in enumerate(rows):
+            sid = (row.get("shot") or "").strip()
+            if sid:
+                by_shot.setdefault(sid, []).append((idx, row))
+
+        changed = False
+        for sid, items in by_shot.items():
+            has_sel = any((r.get("karar") or "").strip().upper() == "SECILDI" for _, r in items)
+            if has_sel and not force:
+                continue
+            uygun = [
+                (idx, r)
+                for idx, r in items
+                if (r.get("kapi") or "").strip().upper() != "RED"
+                and (r.get("karar") or "").strip().upper() != "RED"
+            ]
+            if not uygun:
+                continue
+            _best_idx, best_row = max(uygun, key=lambda pair: _score(pair[0], pair[1]))
+            for _, r in items:
+                if r is best_row:
+                    if (r.get("karar") or "").strip().upper() != "SECILDI":
+                        r["karar"] = "SECILDI"
+                        changed = True
+                    selected[sid] = r.get("take", "")
+                elif (r.get("karar") or "").strip().upper() == "SECILDI":
+                    r["karar"] = "YEDEK"
+                    changed = True
+
+        if changed:
+            _write_take_log_unlocked(csv_path, fieldnames, rows)
     return {"ok": True, "selected_count": len(selected), "selected": selected}
 
 
