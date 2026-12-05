@@ -10,7 +10,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..config import CONFIG_DIR, FILMFACTORY_ROOT, FILMLER_DIR, QUEUE_DUR_FILE
+from .. import guards
+from ..config import CONFIG_DIR, FILMFACTORY_ROOT, QUEUE_DUR_FILE
 from ..guards import (
     check_ram_preflight,
     dry_run_store,
@@ -39,17 +40,23 @@ _ALLOWED_SUBACTIONS: dict[str, frozenset[str]] = {
 }
 
 
+def _films_root() -> Path:
+    """Etkin film koku (`guards.FILMLER_DIR`)."""
+    return guards.FILMLER_DIR.resolve()
+
+
 def _validate_queue_path(raw: str, *, require_slug_dir: bool = False) -> None:
     if not raw or "\x00" in raw or "\n" in raw or "\r" in raw:
         raise HTTPException(status_code=400, detail="Kuyruk argumani gecersiz karakter iceriyor.")
     p = Path(raw)
     if ".." in p.parts:
         raise HTTPException(status_code=400, detail=f"Kuyruk yolunda ust dizin gecisi yasaktir: {raw!r}")
+    root = _films_root()
     if p.is_absolute():
         resolved = p.resolve()
-        if resolved == FILMLER_DIR or not resolved.is_relative_to(FILMLER_DIR):
+        if resolved == root or not resolved.is_relative_to(root):
             raise HTTPException(status_code=400, detail=f"Kuyruk yolu proje klasoru disinda: {raw!r}")
-        rel = resolved.relative_to(FILMLER_DIR)
+        rel = resolved.relative_to(root)
         validate_slug(rel.parts[0])
         return
     if raw.startswith("Filmler/"):
@@ -58,7 +65,7 @@ def _validate_queue_path(raw: str, *, require_slug_dir: bool = False) -> None:
             raise HTTPException(status_code=400, detail=f"Gecersiz film yolu: {raw!r}")
         slug = validate_slug(parts[1])
         resolved = (FILMFACTORY_ROOT / raw).resolve()
-        if not resolved.is_relative_to((FILMLER_DIR / slug).resolve()):
+        if not resolved.is_relative_to((root / slug).resolve()):
             raise HTTPException(status_code=400, detail=f"Kuyruk yolu proje sinirlari disinda: {raw!r}")
         return
     if require_slug_dir:
@@ -165,7 +172,7 @@ def _komut_filmi(komut: list[Any]) -> str | None:
     yol = Path(hedef)
     if yol.is_absolute():
         try:
-            return yol.resolve().relative_to(FILMLER_DIR.resolve()).parts[0]
+            return yol.resolve().relative_to(_films_root()).parts[0]
         except (ValueError, IndexError):
             return None
     if hedef.startswith("Filmler/"):
@@ -176,10 +183,11 @@ def _komut_filmi(komut: list[Any]) -> str | None:
 def _kuyruk_gorunumu() -> dict[str, Any]:
     """Kuyruk okumasi + her satira `film` ve filmi diskte yoksa `sahipsiz` (L-01). Kayit dosyasina yazilmaz."""
     q = read_queue()
+    root = _films_root()
     items = []
     for item in q.get("items", []):
         film = _komut_filmi(item.get("komut"))
-        items.append({**item, "film": film, "sahipsiz": bool(film) and not (FILMLER_DIR / film).is_dir()})
+        items.append({**item, "film": film, "sahipsiz": bool(film) and not (root / film).is_dir()})
     return {**q, "items": items}
 
 
@@ -214,6 +222,9 @@ async def get_queue() -> dict[str, Any]:
 @router.post("/queue/items")
 async def add_queue_item(body: QueueAddRequest) -> dict[str, Any]:
     clean_komut = _validate_queue_command(body.komut)
+    film = _komut_filmi(clean_komut)
+    if film:
+        guards.get_project_dir(film)
     argv = [
         "ekle",
         "--tahmin",

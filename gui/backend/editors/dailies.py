@@ -204,7 +204,8 @@ def purge_rejected_takes(slug: str) -> dict[str, Any]:
 def save_mix_plan(slug: str, mix_plan: dict[str, Any]) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     mix_path = film_dir / "06_ses" / "mix" / "mix.json"
-    atomic_write_json(mix_path, mix_plan)
+    with _file_lock(mix_path):
+        atomic_write_text_unlocked(mix_path, json.dumps(mix_plan, ensure_ascii=False, indent=2) + "\n")
     return {"ok": True}
 
 
@@ -226,17 +227,21 @@ def save_mix_bus_state(slug: str, bus: str, degisiklik: dict[str, Any]) -> dict[
         raise HTTPException(status_code=404, detail=f"Bilinmeyen ses kanali: {bus}")
     film_dir = get_project_dir(slug)
     mix_path = film_dir / "06_ses" / "mix" / "mix.json"
-    plan: dict[str, Any] = {}
-    if mix_path.exists():
-        try:
-            okunan = json.loads(mix_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            raise HTTPException(status_code=409, detail="Miks plani okunamadi; once plani duzeltin.") from exc
-        plan = okunan if isinstance(okunan, dict) else {}
-    tum = plan.get("bus_durum") if isinstance(plan.get("bus_durum"), dict) else {}
-    onceki = tum.get(bus) if isinstance(tum.get(bus), dict) else {}
-    yeni = {**varsayilan, **{k: onceki[k] for k in varsayilan if k in onceki}, **degisiklik}
-    atomic_write_json(mix_path, {**plan, "bus_durum": {**tum, bus: yeni}})
+    with _file_lock(mix_path):
+        plan: dict[str, Any] = {}
+        if mix_path.exists():
+            try:
+                okunan = json.loads(mix_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise HTTPException(status_code=409, detail="Miks plani okunamadi; once plani duzeltin.") from exc
+            plan = okunan if isinstance(okunan, dict) else {}
+        tum = plan.get("bus_durum") if isinstance(plan.get("bus_durum"), dict) else {}
+        onceki = tum.get(bus) if isinstance(tum.get(bus), dict) else {}
+        yeni = {**varsayilan, **{k: onceki[k] for k in varsayilan if k in onceki}, **degisiklik}
+        atomic_write_text_unlocked(
+            mix_path,
+            json.dumps({**plan, "bus_durum": {**tum, bus: yeni}}, ensure_ascii=False, indent=2) + "\n",
+        )
     return {"ok": True}
 
 

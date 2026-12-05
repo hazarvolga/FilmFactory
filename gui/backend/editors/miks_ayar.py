@@ -3,24 +3,22 @@
 from __future__ import annotations
 
 import json
-import threading
 from collections.abc import Callable
 from typing import Any
 
 from fastapi import HTTPException
 
 from ..guards import get_project_dir
-from ._io import atomic_write_json
+from ._io import _file_lock, atomic_write_text_unlocked
 
 DUCK_VARSAYILAN: dict[str, Any] = {"acik": False, "duck_db": 10.0, "attack_ms": 20.0, "release_ms": 400.0, "esik": 0.03}
 DINLEME_PROFILLERI = ("studyo", "kulaklik", "telefon", "tv")
 KATMAN_BAYAT = "Ses katmanı değişti. Miks planını yenile."
-_YAZIM_KILIDI = threading.Lock()  # ayni surecte mix.json oku-degistir-yaz adimlari ust uste binmesin
 
 
 def _mix_plan_guncelle(slug: str, degistir: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
     mix_path = get_project_dir(slug) / "06_ses" / "mix" / "mix.json"
-    with _YAZIM_KILIDI:
+    with _file_lock(mix_path):
         plan: dict[str, Any] = {}
         if mix_path.exists():
             try:
@@ -29,7 +27,7 @@ def _mix_plan_guncelle(slug: str, degistir: Callable[[dict[str, Any]], dict[str,
                 raise HTTPException(status_code=409, detail="Miks plani okunamadi; once plani duzeltin.") from exc
             plan = okunan if isinstance(okunan, dict) else {}
         yeni = degistir(plan)
-        atomic_write_json(mix_path, yeni)
+        atomic_write_text_unlocked(mix_path, json.dumps(yeni, ensure_ascii=False, indent=2) + "\n")
         return yeni
 
 
