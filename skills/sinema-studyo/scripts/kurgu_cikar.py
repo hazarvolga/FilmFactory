@@ -127,6 +127,38 @@ def motor_coz(motor):
     return "realesrgan" if finish._realesrgan_bul()[0] else "optical"
 
 
+KISA_KLIP_ORAN = 1.5   # plan suresi / klip suresi bundan buyukse kurgu uyarir (Faz 1.2)
+
+
+def _sn(sn):
+    return f"{sn:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def kisa_klip_uyarisi(shot_id, plan_sure, klip_kare, fps):
+    """Klip plan suresinin cok altindaysa Turkce uyari, degilse ''. Plan suresini otomatik degistirmez; oneri yazar."""
+    if not plan_sure or plan_sure <= 0 or klip_kare <= 0:
+        return ""
+    klip_sure = klip_kare / fps
+    if plan_sure / klip_sure <= KISA_KLIP_ORAN:
+        return ""
+    yuzde = round(100 * klip_sure / plan_sure)
+    return (f"{shot_id}: klip plan süresinin %{yuzde}'u ({_sn(klip_sure)} sn / plan {_sn(plan_sure)} sn); plan süresine "
+            f"dondurularak uzatılırsa donmuş kare kalır. Öneri: planın süresini {_sn(klip_sure)} sn'ye indirin "
+            "(müzik ve ses zamanlaması plan süresine göre kuruludur).")
+
+
+def kisa_klip_uyarilari(film, olaylar, fps):
+    """olaylar: [{'shot', 'giris', 'cikis'}]; shotlist duration_s ile karsilastirir."""
+    sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
+    sureler = {s.get("id"): float(s.get("duration_s") or 0) for s in sl.get("shots") or []}
+    uyarilar = []
+    for o in olaylar:
+        m = kisa_klip_uyarisi(o.get("shot"), sureler.get(o.get("shot"), 0), int(o["cikis"]) - int(o.get("giris", 0)), fps)
+        if m:
+            uyarilar.append(m)
+    return uyarilar
+
+
 def hata(msg, kod=1):
     print("HATA: " + msg, file=sys.stderr)
     sys.exit(kod)
@@ -617,6 +649,9 @@ def main():
                      for k, o in zip(ed["klipler"], olaylar) if k.get("shot")]
     _kapi.uygula(film, "KESILEMEZ AN", _kapi.kesilemez_sorunu(film, plan_klipleri, fps), a.dry_run, a.kapi_atla,
                  f"kurgu {a.surum}", en_az=_kapi.NIYET_SURUM)
+
+    for uyari_metni in kisa_klip_uyarilari(film, plan_klipleri, fps):
+        print(f"UYARI: {uyari_metni}")
 
     if a.renk:
         renk_hazirla(film, ed["klipler"], olaylar, dry_run=a.dry_run)

@@ -114,8 +114,25 @@ def kare_izgarasi(n):
     return n >= 5 and (n - 5) % 17 == 0
 
 
-def kare_sec(shot, tavan):
-    """(kare, uyari). shot.frames varsa onu dogrular; yoksa duration_s'ten en kucuk 17k+5 >= sure*24."""
+def sn_metni(sn):
+    """Turkce ondalik: 2.333 -> '2,3', 8.0 -> '8'."""
+    return f"{sn:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _katman_onerisi(katman, sure, init):
+    """Plan katmana sigmiyorsa daha uzun cekebilen katman onerisi ('' yoksa). Katman sinirlari degismez."""
+    alan = "i2v" if init else "t2v"
+    tavan = KATMAN.get(katman, {}).get(alan, 0)
+    adaylar = [(ad, kt[alan]) for ad, kt in KATMAN.items() if ad != katman and kt[alan] > tavan]
+    if not adaylar:
+        return ""
+    ad, en_uzun = max(adaylar, key=lambda x: x[1])
+    return f"; öneri: {ad} katmanı en fazla {sn_metni(en_uzun / FPS)} sn çekebilir"
+
+
+def kare_sec(shot, tavan, katman=None, init=False):
+    """(kare, uyari). shot.frames varsa onu dogrular; yoksa duration_s x 24 17k+5 izgarasinin en yakin degerine
+    yuvarlanir ve katman tavaniyla kirpilir. Kirpma acik Turkce uyari dondurur (take-log `not` alanina da yazilir)."""
     if shot.get("frames"):
         n = int(shot["frames"])
         if not kare_izgarasi(n):
@@ -125,9 +142,12 @@ def kare_sec(shot, tavan):
         return n, ""
     sure = float(shot.get("duration_s") or 2.33)
     hedef = max(5, round(sure * FPS))
-    n = 5 + 17 * math.ceil((hedef - 5) / 17)
+    n = 5 + 17 * max(0, round((hedef - 5) / 17))
     if n > tavan:
-        return tavan, f"{sure:.1f} sn -> {tavan} kare ({tavan / FPS:.2f} sn, katman tavani)"
+        ad = katman or "bu"
+        uyari = (f"plan {sn_metni(sure)} sn, katman {ad} en fazla {sn_metni(tavan / FPS)} sn çekebiliyor "
+                 f"({tavan} kare); klip plandan kısa kalır")
+        return tavan, uyari + (_katman_onerisi(katman, sure, init) if katman else "")
     return n, ""
 
 
@@ -978,7 +998,7 @@ def main():
             if not a.dry_run:
                 kilit_keyframe_kontrol(a.katman, end_kaynak, a.zorla)
         tavan = kt["i2v"] if init_kaynak else kt["t2v"]
-        kare, uyari = kare_sec(s, 10 ** 6 if a.zorla else tavan)
+        kare, uyari = kare_sec(s, 10 ** 6 if a.zorla else tavan, katman=a.katman, init=bool(init_kaynak))
         if kare > tavan and not a.zorla:
             kare = tavan
         if kare > tavan:
@@ -1106,7 +1126,8 @@ def main():
                  "prompt_hash": p["ph"], "baslangic_karesi": p["init"][0] if p["init"] else "",
                  "sure_sn": f"{sure:.0f}", "take": p["take"],
                  "not": "; ".join(x for x in ("" if adim_olculdu(a.adim) else f"adim={a.adim}",
-                                              f"kuyruk_ref={p['kuyruk_s']:g}sn" if p.get("kuyruk_ref") else "") if x)}
+                                              f"kuyruk_ref={p['kuyruk_s']:g}sn" if p.get("kuyruk_ref") else "",
+                                              p.get("uyari") or "") if x)}
         log_metni = logf.read_text(encoding="utf-8", errors="replace")
         if rc != 0 or not raw.exists() or raw.stat().st_size == 0:
             satir.update(kapi="HATA", **{"not": f"sd-cli cikis {rc}; log: {logf.name}"})
