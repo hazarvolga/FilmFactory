@@ -40,3 +40,73 @@ def test_sahipsiz_bekleyen_is_varken_kuyruk_baslamaz(monkeypatch):
     assert r.status_code == 409
     assert "silinmis-film" in r.json()["detail"]
     start.assert_not_called()
+
+
+def test_kuyruk_ekle_olmayan_filmi_reddeder(tmp_path, monkeypatch):
+    from gui.backend import guards
+
+    kok = tmp_path / "filmler"
+    (kok / "mevcut-film").mkdir(parents=True)
+    monkeypatch.setattr(guards, "FILMLER_DIR", kok)
+    run_capture = AsyncMock(return_value=(0, "#1 eklendi", ""))
+    monkeypatch.setattr(queue_route.runner, "run_capture", run_capture)
+    monkeypatch.setattr(queue_route, "read_queue", lambda: _kuyruk())
+
+    komutlar = [
+        ["cekim", "olmayan-film", "--sadece", "sc01_sh01"],
+        ["cekim", "Filmler/olmayan-film", "--sadece", "sc01_sh01"],
+        ["kod", "olmayan-film", "--plan", "sc01_sh01"],
+        ["besteci", "uret", "olmayan-film", "--cue", "1M1"],
+        ["bitir", "export", "Filmler/olmayan-film/05_kurgu/x.mp4"],
+        ["bitir", "export", str(kok / "olmayan-film" / "05_kurgu" / "x.mp4")],
+    ]
+    for komut in komutlar:
+        r = client.post("/api/queue/items", json={"ad": "sahipsiz", "komut": komut})
+        assert r.status_code in (400, 404), f"{komut} -> {r.status_code} {r.text}"
+        assert r.status_code == 404, f"guards.get_project_dir 404 donmeli: {komut} -> {r.status_code} {r.text}"
+    run_capture.assert_not_called()
+
+
+def test_kuyruk_ekle_dinamik_kokte_mevcut_filmi_kabul_eder(tmp_path, monkeypatch):
+    from gui.backend import guards
+
+    kok = tmp_path / "ozel_filmler"
+    (kok / "mevcut-film").mkdir(parents=True)
+    monkeypatch.setattr(guards, "FILMLER_DIR", kok)
+    run_capture = AsyncMock(return_value=(0, "#1 eklendi", ""))
+    monkeypatch.setattr(queue_route.runner, "run_capture", run_capture)
+    monkeypatch.setattr(queue_route, "read_queue", lambda: _kuyruk())
+
+    komutlar = [
+        ["cekim", "mevcut-film", "--sadece", "sc01_sh01"],
+        ["cekim", "Filmler/mevcut-film", "--sadece", "sc01_sh01"],
+        ["kod", "mevcut-film", "--plan", "sc01_sh01"],
+        ["besteci", "uret", "mevcut-film", "--cue", "1M1"],
+        ["bitir", "export", str(kok / "mevcut-film" / "05_kurgu" / "x.mp4")],
+    ]
+    for komut in komutlar:
+        r = client.post("/api/queue/items", json={"ad": "gecerli", "komut": komut})
+        assert r.status_code == 200, f"{komut} -> {r.status_code} {r.text}"
+    assert run_capture.await_count == len(komutlar)
+
+
+def test_kuyruk_ekle_guards_get_project_dir_cozucusunu_cagirir(tmp_path, monkeypatch):
+    from gui.backend import guards
+
+    kok = tmp_path / "dinamik_kok"
+    (kok / "dinamik-film").mkdir(parents=True)
+    gorulen: list[str] = []
+    gercek = guards.get_project_dir
+
+    def _izle(slug: str, must_exist: bool = True):
+        gorulen.append(slug)
+        return gercek(slug, must_exist=must_exist)
+
+    monkeypatch.setattr(guards, "FILMLER_DIR", kok)
+    monkeypatch.setattr(guards, "get_project_dir", _izle)
+    monkeypatch.setattr(queue_route.runner, "run_capture", AsyncMock(return_value=(0, "#1 eklendi", "")))
+    monkeypatch.setattr(queue_route, "read_queue", lambda: _kuyruk())
+
+    r = client.post("/api/queue/items", json={"ad": "ok", "komut": ["cekim", "dinamik-film", "--sadece", "sc01_sh01"]})
+    assert r.status_code == 200, r.text
+    assert gorulen == ["dinamik-film"]
