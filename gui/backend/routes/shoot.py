@@ -673,10 +673,10 @@ def _kod_render_needs_gpu(slug: str, body: KodRenderRequest) -> bool:
     Plan secimi ve sablon karari `kod.py` ile aynidir (`planlari_sec`, `sablon_sec`): sablonsuz plan, planli
     varligin .glb'si varsa `sahne3d`e duser; karar burada kopyalanmaz.
     """
+    if _kod_serbest_plan_var(slug, body):  # yazi bindirmesi de serbest modulden (Three.js) kurulur
+        return True
     if body.yazi:
         return False
-    if _kod_serbest_plan_var(slug, body):
-        return True
     kod_mod = kod_sablon._kod
     if body.sablon and body.sablon in kod_mod.SABLONLAR:
         return body.sablon in KOD_GPU_SABLONLAR
