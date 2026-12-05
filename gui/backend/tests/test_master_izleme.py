@@ -1,4 +1,4 @@
-"""POST /master/watched: master izleme kaydı (08_teslim/izlenenler.json) ve GET master `izlendi` alanı."""
+"""POST /master/watched: master izleme kaydı (08_teslim/.izlenenler.json, gizli) ve GET master `izlendi` alanı."""
 from __future__ import annotations
 
 import json
@@ -15,6 +15,7 @@ from gui.backend.tests.film_root import ROOT, SCRIPTS
 
 client = TestClient(app)
 MASTER = "08_teslim/masters/film_master.mp4"
+KAYIT = ".izlenenler.json"
 
 
 @pytest.fixture()
@@ -45,7 +46,7 @@ def test_izleme_kaydi_yazilir_ve_eslesir(slug):
     r = _izle(slug)
     assert r.status_code == 200
     assert r.json()["izlendi"] is True
-    kayit = json.loads((ROOT / slug / "08_teslim" / "izlenenler.json").read_text(encoding="utf-8"))
+    kayit = json.loads((ROOT / slug / "08_teslim" / KAYIT).read_text(encoding="utf-8"))
     st = (ROOT / slug / MASTER).stat()
     assert kayit[MASTER]["boyut"] == st.st_size
     assert kayit[MASTER]["mtime"] == st.st_mtime
@@ -78,7 +79,7 @@ def test_ikinci_master_kaydi_ilkini_korur(slug):
 ])
 def test_gecersiz_yol_reddedilir(slug, rel, kod):
     assert _izle(slug, rel).status_code == kod
-    assert not (ROOT / slug / "08_teslim" / "izlenenler.json").exists()
+    assert not (ROOT / slug / "08_teslim" / KAYIT).exists()
 
 
 def test_master_listesinde_olmayan_dosya_reddedilir(slug):
@@ -86,9 +87,26 @@ def test_master_listesinde_olmayan_dosya_reddedilir(slug):
     take.parent.mkdir(parents=True, exist_ok=True)
     take.write_bytes(b"take")
     assert _izle(slug, "04_cekim/takes/t1.mp4").status_code == 400
-    assert not (ROOT / slug / "08_teslim" / "izlenenler.json").exists()
+    assert not (ROOT / slug / "08_teslim" / KAYIT).exists()
 
 
 def test_govdede_fazla_alan_reddedilir(slug):
     r = client.post(f"/api/projects/{slug}/master/watched", json={"rel_path": MASTER, "boyut": 1})
     assert r.status_code == 422
+
+
+def test_kayit_ve_yan_dosyalari_gizli_ve_teslim_taramalari_saymaz(slug):
+    import teslim
+
+    teslim_dir = ROOT / slug / "08_teslim"
+    once = teslim.liste(ROOT / slug)
+    assert _izle(slug).status_code == 200
+    assert _izle(slug).status_code == 200  # ikinci yazim .bak uretir
+    yeni = sorted(p.name for p in teslim_dir.iterdir() if "izlenenler" in p.name)
+    assert yeni and all(ad.startswith(".") for ad in yeni)
+    assert ".izlenenler.json.bak" in yeni and ".izlenenler.json.lock" in yeni
+    sonra = teslim.liste(ROOT / slug)
+    assert [o["dosyalar"] for o in sonra["ogeler"]] == [o["dosyalar"] for o in once["ogeler"]]
+    r = client.get(f"/api/projects/{slug}/master").json()
+    tum = [m["rel_path"] for m in r["masters"] + r["clips_4k"] + r["rough_cuts"]]
+    assert not any("izlenenler" in yol for yol in tum)

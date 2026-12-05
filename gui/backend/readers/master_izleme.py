@@ -1,4 +1,4 @@
-"""Master izleme kaydı (salt okuma): `08_teslim/izlenenler.json` içinde {rel_path: {boyut, mtime, zaman}}.
+"""Master izleme kaydı (salt okuma): `08_teslim/.izlenenler.json` (gizli dosya) içinde {rel_path: {boyut, mtime, zaman}}.
 
 Kayıt yalnız dosyanın izlendiği andaki boyutu ve mtime'ı ile eşleşirse "izlendi" sayılır; master yeniden
 yazılınca kayıt bayatlar.
@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-IZLEME_KAYDI_REL = "08_teslim/izlenenler.json"
+IZLEME_KAYDI_REL = "08_teslim/.izlenenler.json"  # gizli: .bak ve .lock da gizli adla yazilir
 
 
 def izleme_kaydi_yolu(film_dir: Path) -> Path:
