@@ -11,7 +11,7 @@
                                                            visible machine-generated disclosure (corner text)
   finish.py subs     <in> --srt subs.srt -o out.mp4 [--burn] [--lang tur]
   finish.py join     a.mp4 b.mp4 ... -o out.mp4            re-encode join (cards + film + credits)
-  finish.py export   <in> -o out --preset youtube_4k|youtube_1080|vimeo_master|instagram_reels|tiktok|x_twitter|prores_master|archive_h265
+  finish.py export   <in> -o out --preset youtube_4k|youtube_4k_9x16|youtube_1080|vimeo_master|instagram_reels|tiktok|x_twitter|prores_master|archive_h265
   finish.py qc       <in> [--target-lufs -14]               streams, resolution, fps, black/frozen frames, loudness, PASS/WARN list
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile
@@ -24,6 +24,7 @@ _REC709 = _ortak.REC709_ETIKET
 
 PRESETS = {
     "youtube_4k":      {"size": "3840x2160", "v": [*_ortak.rec709_h264(16, "fast"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
+    "youtube_4k_9x16": {"size": "2160x3840", "v": [*_ortak.rec709_h264(16, "fast"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
     "youtube_4k_21x9": {"size": "3840x1608", "v": [*_ortak.rec709_hevc10(13, "medium"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
     "youtube_2k_21x9": {"size": "2560x1072", "v": [*_ortak.rec709_hevc10(14, "medium"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], "ext": ".mp4"},
     "youtube_1080":    {"size": "1920x1080", "v": [*_ortak.rec709_h264(17, "fast"), "-movflags", "+faststart"], "a": ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"], "ext": ".mp4"},
