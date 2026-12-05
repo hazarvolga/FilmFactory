@@ -158,6 +158,8 @@ class SahteUreticiRunner:
             aday = aday_dir / f"{kid}_01.png"
             aday.write_bytes(b"png")
             return 0, f"aday: {aday}\n", ""
+        if alt == "sayfa":   # karakter sayfasi bu sahte hatta yok: pilot tek goruntulu yola duser (sayfa yolu test_pilot_karakter_sayfasi'nda)
+            return 3, "", "sayfa uretimi sahte hatta yok"
         if alt == "onayla":
             cont = json.loads((f / "continuity.json").read_text(encoding="utf-8"))
             ref_dir = f / "01_referans"
