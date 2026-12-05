@@ -34,8 +34,8 @@ def test_kuyruk_yol_bayragi_bitisik_ve_ayri_bicimde_proje_disina_cikamaz(komut):
 
 
 def test_kuyruk_bitisik_bayrak_proje_icindeyse_gecer():
-    hedef = str(queue_route.FILMLER_DIR / "amat" / "08_teslim" / "y.mp4")
-    kaynak = str(queue_route.FILMLER_DIR / "amat" / "x.mp4")
+    hedef = str(guards.FILMLER_DIR / "amat" / "08_teslim" / "y.mp4")
+    kaynak = str(guards.FILMLER_DIR / "amat" / "x.mp4")
     temiz = queue_route._validate_queue_command(["bitir", "export", kaynak, f"-o={hedef}"])
     assert temiz[-1] == f"-o={hedef}"
 

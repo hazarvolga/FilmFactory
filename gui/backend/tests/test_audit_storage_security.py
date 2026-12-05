@@ -165,7 +165,6 @@ def test_update_shot_meta_returns_sahne3d_yazi_duration_s(tmp_path: Path, monkey
 def test_queue_rejects_destructive_and_arbitrary_paths_accepts_safe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     _make_film(tmp_path)
     monkeypatch.setattr(guards, "FILMLER_DIR", tmp_path / "Filmler")
-    monkeypatch.setattr(queue_route, "FILMLER_DIR", tmp_path / "Filmler")
     monkeypatch.setattr(queue_route, "FILMFACTORY_ROOT", tmp_path)
     monkeypatch.setattr(queue_route.runner, "run_capture", AsyncMock(return_value=(0, "ok", "")))
     monkeypatch.setattr(queue_route, "read_queue", lambda: {"items": []})

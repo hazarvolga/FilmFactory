@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import guards
-from ..config import CONFIG_DIR, FILMFACTORY_ROOT, FILMLER_DIR, QUEUE_DUR_FILE
+from ..config import CONFIG_DIR, FILMFACTORY_ROOT, QUEUE_DUR_FILE
 from ..guards import (
     check_ram_preflight,
     dry_run_store,
@@ -40,13 +40,9 @@ _ALLOWED_SUBACTIONS: dict[str, frozenset[str]] = {
 }
 
 
-_DEFAULT_FILMLER_DIR = FILMLER_DIR
-
-
 def _films_root() -> Path:
-    """Etkin film koku: `guards.FILMLER_DIR` (testlerde `queue.FILMLER_DIR` ayri degistirildiyse ona uyar)."""
-    base = FILMLER_DIR if FILMLER_DIR != _DEFAULT_FILMLER_DIR else guards.FILMLER_DIR
-    return base.resolve()
+    """Etkin film koku (`guards.FILMLER_DIR`)."""
+    return guards.FILMLER_DIR.resolve()
 
 
 def _validate_queue_path(raw: str, *, require_slug_dir: bool = False) -> None:
@@ -68,7 +64,7 @@ def _validate_queue_path(raw: str, *, require_slug_dir: bool = False) -> None:
         if len(parts) < 2:
             raise HTTPException(status_code=400, detail=f"Gecersiz film yolu: {raw!r}")
         slug = validate_slug(parts[1])
-        resolved = (root / Path(*parts[1:])).resolve()
+        resolved = (FILMFACTORY_ROOT / raw).resolve()
         if not resolved.is_relative_to((root / slug).resolve()):
             raise HTTPException(status_code=400, detail=f"Kuyruk yolu proje sinirlari disinda: {raw!r}")
         return
