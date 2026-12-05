@@ -443,12 +443,20 @@ def _cozumle(ham: str) -> str:
         return ham.replace('\\"', '"')
 
 
+COP_MADDE_EN_AZ_HARF = 3
+
+
+def cop_madde_mi(madde: str) -> bool:
+    """Avoid maddesi cop mu: 3 harften az ("j", "v.", "ab") ya da harfsiz ("12", "--")."""
+    return sum(ch.isalpha() for ch in str(madde or "")) < COP_MADDE_EN_AZ_HARF
+
+
 def avoid_kurtar(metin: str) -> str:
     """Kesik Avoid metninden tekrarsiz, yinelemesiz tam maddeler (son yarim madde atilir), en fazla AVOID_EN_FAZLA_MADDE."""
     maddeler = [m.strip() for m in metin.split(",")][:-1]
     tutulan: list[str] = []
     for m in maddeler:
-        if m and m.lower() not in {t.lower() for t in tutulan} and not _YINELEME_RE.search(m):
+        if not cop_madde_mi(m) and m.lower() not in {t.lower() for t in tutulan} and not _YINELEME_RE.search(m):
             tutulan.append(m)
     return ", ".join(tutulan[:AVOID_EN_FAZLA_MADDE]) + ("." if tutulan else "")
 
@@ -694,9 +702,9 @@ def sure_cumlesi(girdi: dict[str, Any]) -> str:
 
 
 def _avoid(metin: str, girdi: dict[str, Any]) -> str:
-    kucuk = metin.lower()
+    govde = ", ".join(m.strip() for m in metin.rstrip(" .").split(",") if not cop_madde_mi(m))
+    kucuk = govde.lower()
     ek = [x for x in [*girdi["kacinilacaklar"], *VARSAYILAN_YASAK] if x.lower().rstrip(".") not in kucuk]
-    govde = metin.rstrip(" .")
     return (govde + (", " + ", ".join(e.rstrip(".") for e in ek) if ek else "")).strip(", ") + "."
 
 
