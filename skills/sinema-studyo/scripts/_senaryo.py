@@ -18,6 +18,7 @@ import _gramer
 import _kimlik_ad
 import _sahne_bagla
 import _ortak
+import _prompt_saglayici
 import _tarif
 import _yorumcu
 
@@ -238,11 +239,13 @@ def _sema_sahne(ids):
 
 
 def _model(govde_mesajlar, sema, ad, gonder, max_tokens):
-    govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": max_tokens, "messages": govde_mesajlar,
+    govde = {"model": _yorumcu.hikaye_modeli(), "temperature": 0, "max_tokens": max_tokens, "messages": govde_mesajlar,
              "response_format": {"type": "json_schema", "json_schema": {"name": ad, "strict": True, "schema": sema}}}
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g, timeout=_yorumcu.ZAMAN_ASIMI_SN))
+    gonder = gonder or (lambda g: _yorumcu.hikaye_sohbet(g, timeout=_yorumcu.ZAMAN_ASIMI_SN))
     try:
         return json.loads(gonder(govde)["choices"][0]["message"]["content"]), govde["model"]
+    except _prompt_saglayici.SaglayiciHatasi as e:
+        _ortak.hata(e.mesaj, 3 if e.kod == 503 else (2 if e.kod == 2 else 4))
     except _yorumcu._mlx_istemci.MlxHatasi as e:
         _ortak.hata(e.mesaj, 3)
     except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError) as e:

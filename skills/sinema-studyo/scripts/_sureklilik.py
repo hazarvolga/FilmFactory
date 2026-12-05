@@ -15,6 +15,7 @@ import _kimlik_ad
 import _mlx_istemci
 import _muhendislik
 import _ortak
+import _prompt_saglayici
 import _yorumcu
 
 GRUPLAR = ("characters", "locations", "objects", "time_of_day")
@@ -393,12 +394,12 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     if not brief_md.strip():
         raise OneriHatasi(422, "Once brief'i doldurun; oneri briefden hazirlanir.")
     govde = {
-        "model": _yorumcu._model(), "temperature": 0, "max_tokens": cikti_butcesi(len(shots)),
+        "model": _yorumcu.hikaye_modeli(), "temperature": 0, "max_tokens": cikti_butcesi(len(shots)),
         "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _girdi(brief_md, shots, anlatim, kayitli)}],
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "sureklilik_onerisi", "strict": True, "schema": SEMA}},
     }
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    gonder = gonder or _yorumcu.hikaye_sohbet
     try:
         try:
             ham, kesme_uyarilari = _yaniti_oku(gonder(govde))
@@ -408,6 +409,8 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     except _Kesildi as exc:
         raise OneriHatasi(502, "Dil modelinin yaniti kesildi (cok fazla plan veya kimlik). Kimlikleri 'Karakter ekle' gibi "
                                "dugmelerle elle ekleyebilir ya da plan sayisini azaltabilirsiniz.") from exc
+    except _prompt_saglayici.SaglayiciHatasi as exc:
+        raise OneriHatasi(exc.kod, exc.mesaj) from None
     except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
         raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except (urllib.error.URLError, OSError) as exc:
@@ -424,7 +427,7 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
         govde2 = {**govde, "messages": [*govde["messages"], {"role": "assistant", "content": json.dumps(ham)}, {"role": "user", "content": ipucu}]}
         try:
             sonuc = temizle(json.loads(gonder(govde2)["choices"][0]["message"]["content"]), brief_md, {s.get("id") for s in shots}, anlatim=anlatim)
-        except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
+        except (_prompt_saglayici.SaglayiciHatasi, _mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
             pass
         _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye))
     if DONUSUM_IPUCU.search(hikaye) and len(sonuc["oneri"].get("characters") or {}) < 2:
@@ -599,6 +602,8 @@ def zengin_sistem(tur, nesne="", tarif="", kart=""):
 def _tarif_iste(govde, gonder):
     try:
         metin = str(json.loads(gonder(govde)["choices"][0]["message"]["content"]).get("tarif") or "").strip()
+    except _prompt_saglayici.SaglayiciHatasi as exc:
+        raise OneriHatasi(exc.kod, exc.mesaj) from None
     except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
         raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except (urllib.error.URLError, OSError) as exc:
@@ -642,10 +647,10 @@ def zenginlestir_genel(grup, nesne, tarif, tur="", gonder=None):
     sistem = ZENGIN_GENEL[grup].replace("{tur}", TUR_KURAL.get(tur, ""))
     mesajlar = [{"role": "system", "content": sistem},
                 {"role": "user", "content": f"NAME: {nesne}\nKIND: {tur or 'unknown'}\nCURRENT DESCRIPTION: {tarif}\n"}]
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    gonder = gonder or _yorumcu.hikaye_sohbet
     son = None
     for _ in range(ZENGIN_DENEME):
-        govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": 400, "messages": mesajlar,
+        govde = {"model": _yorumcu.hikaye_modeli(), "temperature": 0, "max_tokens": 400, "messages": mesajlar,
                  "response_format": {"type": "json_schema", "json_schema": {"name": "zengin_tarif", "strict": True, "schema": ZENGIN_SEMA}}}
         ham_icerik = None
         try:
@@ -655,6 +660,8 @@ def zenginlestir_genel(grup, nesne, tarif, tur="", gonder=None):
             if tur == "hayvan" and grup == "characters" and HAYVANA_YASAK.search(metin):
                 raise OneriHatasi(502, "Model hayvana giysi ya da insan ozelligi yazdi; tarif alinmadi.")
             return metin
+        except _prompt_saglayici.SaglayiciHatasi as exc:
+            raise OneriHatasi(exc.kod, exc.mesaj) from None
         except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
             raise OneriHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
         except (urllib.error.URLError, OSError) as exc:
@@ -689,10 +696,10 @@ def zenginlestir(nesne, tarif, tur="", yapi=None, gonder=None):
     alt = alt_tur(tur, nesne, tarif, kart)
     sistem = zengin_sistem(tur, nesne, tarif, kart)
     mesajlar = [{"role": "system", "content": sistem}, {"role": "user", "content": mesaj}]
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    gonder = gonder or _yorumcu.hikaye_sohbet
     en_iyi, en_iyi_eksik = "", None
     for deneme in range(ZENGIN_DENEME):
-        govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": 700, "messages": mesajlar,
+        govde = {"model": _yorumcu.hikaye_modeli(), "temperature": 0, "max_tokens": 700, "messages": mesajlar,
                  "response_format": {"type": "json_schema", "json_schema": {"name": "zengin_tarif", "strict": True, "schema": ZENGIN_SEMA}}}
         try:
             metin = _tarif_iste(govde, gonder)

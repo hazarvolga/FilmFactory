@@ -49,6 +49,7 @@ import _dramaturji_yuvasi  # noqa: E402
 import _girdi_turu  # noqa: E402
 import _ortak  # noqa: E402
 import _plan_ice  # noqa: E402
+import _prompt_saglayici  # noqa: E402
 import _sahne_bagla  # noqa: E402
 import _senaryo  # noqa: E402
 import _uzun_metraj  # noqa: E402
@@ -263,16 +264,20 @@ def _sinopsis_yaz(film, metin):
 
 
 def uret(anlatim, gonder=None, bilinen="", tur="fikir"):
-    """Anlatim -> sinopsis metni (yerel model). Hata: _ortak.hata (cikis kodu 3: model kapali)."""
+    """Anlatim -> sinopsis metni (hikaye modeli). Hata: _ortak.hata (cikis kodu 3: model kapali)."""
     if not anlatim.strip():
         _ortak.hata("anlatim bos: once filmi anlatin (00_brief/anlatim.md)", 2)
-    govde = {"model": _yorumcu._model(), "temperature": 0.3, "max_tokens": 900,
+    govde = {"model": _yorumcu.hikaye_modeli(), "temperature": 0.3, "max_tokens": 900,
              "messages": [{"role": "system", "content": SISTEM + (SISTEM_TUREV if tur in TUREV_TURLER else "")},
                           {"role": "user", "content": anlatim.strip()[:MAX_ANLATIM]
                            + (f"\n\nFilmde tanimli ogeler (adlarini degistirme, birbirine karistirma):\n{bilinen}" if bilinen else "")}]}
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    gonder = gonder or _yorumcu.hikaye_sohbet
     try:
         metin = gonder(govde)["choices"][0]["message"]["content"]
+    except _prompt_saglayici.SaglayiciHatasi as exc:
+        _ortak.hata(exc.mesaj, 3 if exc.kod == 503 else (2 if exc.kod == 2 else 4))
+    except _yorumcu._mlx_istemci.MlxHatasi as exc:
+        _ortak.hata(exc.mesaj, 3)
     except (urllib.error.URLError, OSError):
         _ortak.hata("yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir); hicbir dosyaya dokunulmadi", 3)
     except (KeyError, IndexError, TypeError):
@@ -297,7 +302,7 @@ def k_sinopsis(a, gonder=None):
     _sinopsis_yaz(film, metin)
     _yaz_durum(film, metin, "taslak", model, turetilmis=tur in TUREV_TURLER)
     if gonder is None:
-        _yorumcu.bosalt()
+        _yorumcu.hikaye_bosalt()
     _cikti(a, durum_hesapla(film), f"sinopsis taslagi yazildi: {sin_p} ({len(metin)} karakter, model {model})")
 
 
@@ -363,7 +368,7 @@ def k_sahneler(a, gonder=None):
     _senaryo_durum_yaz(film, "taslak", model, ust=ust)
     _brief_temel.temel_kaynak_yaz(film)
     if gonder is None:
-        _yorumcu.bosalt()
+        _yorumcu.hikaye_bosalt()
     _cikti(a, durum_hesapla(film), f"{len(sahneler)} sahne listelendi: {_senaryo.yol(film)}")
 
 
@@ -405,7 +410,7 @@ def k_senaryo(a, gonder=None):
         _senaryo_durum_yaz(film, "taslak", model, ust=ust)
     _brief_temel.temel_kaynak_yaz(film)
     if gonder is None:
-        _yorumcu.bosalt()
+        _yorumcu.hikaye_bosalt()
     _cikti(a, durum_hesapla(film), f"{len(hedef)} sahne yazildi (gecis {gecis})")
 
 
@@ -682,7 +687,7 @@ def k_sureklilik(a, gonder=None):
         _ortak.hata(exc.mesaj, 3 if exc.kod == 503 else 1)
     finally:
         if gonder is None:
-            _yorumcu.bosalt()   # dil modeli bellekten cikar: sonraki adim gorsel uretimi (48 GB)
+            _yorumcu.hikaye_bosalt()   # dil modeli bellekten cikar: sonraki adim gorsel uretimi (48 GB)
     eklenen, es = _sureklilik.yaz_ayrintili(film, sonuc["oneri"], kaynak=a.kaynak) if a.yaz else ([], [])
     sonuc["uyarilar"] = [*sonuc["uyarilar"], *(f"{i}: kayitli '{k}' ile ayni varlik, ayri kimlik eklenmedi" for _, i, k in es)]
     sayi = {g: len(sonuc["oneri"].get(g) or {}) for g in _sureklilik.GRUPLAR}

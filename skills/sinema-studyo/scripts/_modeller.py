@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import _ortak
+import _prompt_saglayici
 import _voxcpm2
 
 ENGINES_DIR = _ortak.ENGINES
@@ -25,6 +26,7 @@ class ModelHatasi(ValueError):
 # role id -> (title, help, config key path)
 ROLES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "metin": ("Metin ve çeviri", "Brief taslağı, plan kartı, çeviri ve öneriler için dil modeli.", ("niyet_modeli",)),
+    "hikaye": ("Hikâye yazımı", "Sinopsis, senaryo, sahne ayrıntısı ve süreklilik önerisi için dil modeli.", ("hikaye_modeli",)),
     "prompt": ("Prompt zenginleştirme", "H3 çekim promptunu plan metninden bölümlü İngilizceye zenginleştiren yerel dil modeli.",
                ("prompt_modeli",)),
     "kod": ("Kod üretimi", "Code ile Üret serbest sahne modülü için yerel kod modeli.", ("kod_modeli",)),
@@ -109,6 +111,23 @@ def tts_secenekleri() -> list[dict[str, Any]]:
     return [{**t, "installed": True} for t in TTS] + [vox]
 
 
+def _byok_secenek() -> list[dict[str, Any]]:
+    """`prompt` rolundeki BYOK saglayici (FF_PROMPT_*) hazirsa secenek dondurur; anahtar ve tam URL sizdirmaz."""
+    try:
+        uc = _prompt_saglayici.ayar()
+    except _prompt_saglayici.SaglayiciHatasi:
+        return []
+    if not uc:
+        return []
+    return [{
+        "id": _prompt_saglayici.BYOK_ID,
+        "label": f"{uc.model} (OpenAI uyumlu uç)",
+        "loaded": True,
+        "installed": True,
+        "note": f"BYOK ({uc.host})",
+    }]
+
+
 def scan() -> dict[str, Any]:
     cfg = read_config()
     server, machine = fetch_server_models()
@@ -123,6 +142,7 @@ def scan() -> dict[str, Any]:
             roles[role].append({"id": m["id"], "label": m["id"].split("/")[-1], "size_gb": round(m.get("bytes_on_disk", 0) / 1e9, 1),
                                 "loaded": m.get("state") == "ready", "installed": True,
                                 "note": "görüntü okur" if "vision" in caps else ""})
+    roles["hikaye"] = [dict(o) for o in roles["metin"]] + _byok_secenek()
     roles["kod"] = [dict(o) for o in roles["metin"]]  # kod modeli de bir sohbet modelidir (Qwen3-Coder)
     roles["prompt"] = [dict(o) for o in roles["metin"]]  # prompt zenginlestirme de
     roles["duzenleme"] = [{**e, "installed": True} for e in EDIT_ENGINES]
@@ -141,6 +161,8 @@ def scan() -> dict[str, Any]:
             current = current or "chatterbox"
         elif rid in ("kod", "prompt"):
             current = current or cfg.get("kod_modeli") or _ortak.VARSAYILAN["kod_modeli"]
+        elif rid == "hikaye":
+            current = current or cfg.get("niyet_modeli") or _ortak.VARSAYILAN["niyet_modeli"]
         for o in options:
             o["fits"] = (not o.get("size_gb")) or free_gb == 0 or o["size_gb"] <= free_gb
         cards.append({"role": rid, "title": title, "help": help_, "current": current, "options": options})

@@ -58,3 +58,22 @@ def test_save_refuses_unknown_roles_and_models_that_are_not_installed():
     r = client.put("/api/settings/models", json={"secimler": {"gorsel": "yok/model"}})
     assert r.status_code == 422 and "kurulu" in r.json()["detail"]
     assert not CONFIG.exists()
+
+
+def test_hikaye_role_local_and_byok_via_api(monkeypatch):
+    d = client.get("/api/models").json()
+    hikaye = _card(d, "hikaye")
+    assert [o["id"] for o in hikaye["options"]] == ["m/gemma-4b", "m/qwen-30b"]
+    d2 = client.put("/api/settings/models", json={"secimler": {"hikaye": "m/qwen-30b"}}).json()
+    assert _card(d2, "hikaye")["current"] == "m/qwen-30b"
+    assert json.loads(CONFIG.read_text(encoding="utf-8"))["hikaye_modeli"] == "m/qwen-30b"
+
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "https://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "sahte-gizli-anahtar")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "ornek/buyuk")
+    d3 = client.get("/api/models").json()
+    assert "openai_uyumlu" in [o["id"] for o in _card(d3, "hikaye")["options"]]
+    assert "sahte-gizli-anahtar" not in json.dumps(d3)
+    d4 = client.put("/api/settings/models", json={"secimler": {"hikaye": "openai_uyumlu"}}).json()
+    assert _card(d4, "hikaye")["current"] == "openai_uyumlu"
+    assert json.loads(CONFIG.read_text(encoding="utf-8"))["hikaye_modeli"] == "openai_uyumlu"

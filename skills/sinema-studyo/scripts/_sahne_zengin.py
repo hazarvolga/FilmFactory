@@ -9,6 +9,7 @@ from pathlib import Path
 
 import _mlx_istemci
 import _ortak
+import _prompt_saglayici
 import _senaryo
 import _sureklilik
 import _yorumcu
@@ -71,10 +72,10 @@ def _istem(kayit, parca):
 
 
 def _cagir(parca, kayit, gonder):
-    govde = {"model": _yorumcu._model(), "temperature": 0, "max_tokens": MAX_TOKEN_SAHNE * len(parca) + 200,
+    govde = {"model": _yorumcu.hikaye_modeli(), "temperature": 0, "max_tokens": MAX_TOKEN_SAHNE * len(parca) + 200,
              "messages": [{"role": "system", "content": SISTEM}, {"role": "user", "content": _istem(kayit, parca)}],
              "response_format": {"type": "json_schema", "json_schema": {"name": "sahne_zenginlestirme", "strict": True, "schema": SEMA}}}
-    gonder = gonder or (lambda g: _yorumcu._post("/v1/chat/completions", g))
+    gonder = gonder or _yorumcu.hikaye_sohbet
     try:
         yanit = gonder(govde)
         secim = yanit["choices"][0]
@@ -83,6 +84,8 @@ def _cagir(parca, kayit, gonder):
         return json.loads(secim["message"]["content"])["sahneler"]
     except ZenginHatasi:
         raise
+    except _prompt_saglayici.SaglayiciHatasi as exc:
+        raise ZenginHatasi(exc.kod, exc.mesaj) from None
     except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
         raise ZenginHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except OSError as exc:
