@@ -270,7 +270,7 @@ def kayitli_ozet(cont):
     """LLM'e verilen KAYITLI kimlik blogu: 'grup: id = Turkce ad' satirlari; kayit yoksa ''."""
     satirlar = []
     for g in GRUPLAR:
-        parcalar = [f"{oid} = {_kisa_ad(k, oid)}" for oid, k in ((cont or {}).get(g) or {}).items() if isinstance(k, dict)]
+        parcalar = [f"{oid} = {_kisa_ad(k if isinstance(k, dict) else {}, oid)}" for oid, k in ((cont or {}).get(g) or {}).items()]
         if parcalar:
             satirlar.append(f"{g}: " + "; ".join(parcalar))
     return "\n".join(satirlar)

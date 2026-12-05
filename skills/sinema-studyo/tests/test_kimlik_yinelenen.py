@@ -136,5 +136,6 @@ def test_cli_kimlik_birlestir_varsayilan_salt_okunur(tmp_path, capsys):
 def test_kok_neden_guvenlik_agi_olmadan_yinelenen_olusur(tmp_path, monkeypatch):
     """Kok neden belgesi: terfi TR kimligi + LLM EN kimligi; esleme kapaliyken (eski davranis) iki kayit olusur."""
     monkeypatch.setattr(_kimlik, "esles", lambda *a, **k: (None, ""))
+    monkeypatch.setattr(su, "_kayitli_es", lambda *a, **k: None)   # ad normallestirme agi da kapali (05.12.2026)
     cont = _zincir(_film(tmp_path), _llm())
     assert set(cont["objects"]) == {"turuncu_kure", "orange_sphere"}
