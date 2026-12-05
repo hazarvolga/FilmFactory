@@ -10,6 +10,8 @@
                                                            render mix.json -> 06_ses/mix/mix-vN.wav + DX/MX/FX/FOL/AMB stems (48k/24-bit)
   mix.py stems   <film|video> --out-dir 06_ses/stems       with a film: bus stems from mix.json; with a video: its mixed audio track only
   mix.py sahne   <file> --kesmeler 4.2,9.8,15.0            loudness per scene; flags jumps > 3 LU between neighbours
+  mix.py onizle  <film> [--profil studyo|kulaklik|telefon|tv] [--kaynak mix.wav]
+                                                           dinleme profili onizlemesi -> 06_ses/onizleme/<profil>.wav (master degismez)
   mix.py layer   <video> --add sfx.wav@3.2:-4 [--add amb.wav@0:-12] -o out.mp4
                                                            place extra sounds at times (seconds) with gain (dB)
 
@@ -358,6 +360,60 @@ def _stems_video(a):
     ff(["ffmpeg", "-v", "error", "-y", "-i", a.video, "-vn", "-ar", "48000", "-c:a", "pcm_s24le", out])
     print(json.dumps({"stem": out}))
 
+# Dinleme profili: YALNIZ onizleme icin. Master ve mix-vN dosyasina hicbir zaman uygulanmaz.
+DINLEME_FILTRE = {
+    "studyo": "anull",
+    "kulaklik": "crossfeed=strength=0.3:range=0.5",
+    "telefon": "highpass=f=300,lowpass=f=3400,pan=mono|c0=0.5*c0+0.5*c1,acompressor=threshold=-18dB:ratio=3:attack=5:release=80",
+    "tv": "highpass=f=80,lowpass=f=12000,acompressor=threshold=-22dB:ratio=2:attack=10:release=200",
+}
+VARSAYILAN_PROFIL = "studyo"
+_MIX_SURUM = re.compile(r"^mix-v(\d+)\.wav$")
+
+
+def onizleme_filtre(profil):
+    if profil not in DINLEME_FILTRE:
+        raise ValueError(f"bilinmeyen dinleme profili: {profil} (gecerli: {', '.join(DINLEME_FILTRE)})")
+    return DINLEME_FILTRE[profil]
+
+
+def onizleme_komutu(kaynak, cikti, profil):
+    return ["ffmpeg", "-v", "error", "-y", "-i", kaynak, "-af", onizleme_filtre(profil),
+            "-ar", "48000", "-c:a", "pcm_s24le", cikti]
+
+
+def onizleme_kaynagi(film):
+    """En yuksek surumlu mix-vN.wav (sayisal sira: v10 > v9); yoksa None."""
+    d = Path(film) / "06_ses" / "mix"
+    surumler = [(int(m.group(1)), p) for p in d.glob("mix-v*.wav") if (m := _MIX_SURUM.match(p.name))] if d.is_dir() else []
+    return str(max(surumler)[1]) if surumler else None
+
+
+def plan_dinleme_profili(film):
+    try:
+        plan = json.loads((Path(film) / "06_ses" / "mix" / "mix.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return VARSAYILAN_PROFIL
+    profil = plan.get("dinleme_profili") if isinstance(plan, dict) else None
+    return profil if profil in DINLEME_FILTRE else VARSAYILAN_PROFIL
+
+
+def cmd_onizle(a):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _ortak
+    film = str(_ortak.film_yolu(a.film))
+    profil = a.profil or plan_dinleme_profili(film)
+    if profil not in DINLEME_FILTRE:
+        sys.exit(f"Bilinmeyen dinleme profili: {profil}")
+    kaynak = a.kaynak or onizleme_kaynagi(film)
+    if not kaynak or not os.path.isfile(kaynak):
+        sys.exit("Onizlenecek miks yok: once miks render alin (06_ses/mix/mix-vN.wav).")
+    cikti = os.path.join(film, "06_ses", "onizleme", f"{profil}.wav")
+    Path(cikti).parent.mkdir(parents=True, exist_ok=True)
+    ff(onizleme_komutu(kaynak, cikti, profil))
+    print(json.dumps({"profil": profil, "kaynak": kaynak, "onizleme": cikti, "not": "yalniz onizleme; master degismedi"}))
+
+
 def cmd_layer(a):
     Path(a.o).parent.mkdir(parents=True, exist_ok=True)
     inputs, fc = ["-i", a.video], []
@@ -393,10 +449,11 @@ def main():
     p.add_argument("--carve", action="store_true", help="diyalog varken MX/AMB uzerinde 1-3 kHz spektral oyma uygula")
     p.add_argument("--sub-mono", action="store_true", help="<100 Hz alt bas enerjiyi mono topla")
     p = sp.add_parser("sahne"); p.add_argument("file"); p.add_argument("--kesmeler", required=True)
+    p = sp.add_parser("onizle"); p.add_argument("film"); p.add_argument("--profil", choices=list(DINLEME_FILTRE)); p.add_argument("--kaynak")
     p = sp.add_parser("layer"); p.add_argument("video"); p.add_argument("--add", action="append", required=True); p.add_argument("-o", required=True)
     a = ap.parse_args()
     {"measure": cmd_measure, "master": cmd_master, "duck": cmd_duck, "stems": cmd_stems, "layer": cmd_layer,
-     "plan": cmd_plan, "sahne": cmd_sahne}[a.cmd](a)
+     "plan": cmd_plan, "sahne": cmd_sahne, "onizle": cmd_onizle}[a.cmd](a)
 
 if __name__ == "__main__":
     main()

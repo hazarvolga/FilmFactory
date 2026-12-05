@@ -69,3 +69,64 @@ def test_master_kanalda_solo_422():
 
 def test_master_kanal_sinir_disi_422():
     assert client.patch(f"{API}/mix-plan/bus/master", json={"gain_db": 13}).status_code == 422
+
+
+# ---------------------------------------------------------------- dinleme profili (yalniz onizleme)
+def _sahte_capture(monkeypatch, cikti: str = "", kod: int = 0):
+    from gui.backend.routes import audio as audio_route
+    cagrilar: list[tuple[str, list[str]]] = []
+
+    async def run_capture(komut, argv, timeout=None):
+        cagrilar.append((komut, list(argv)))
+        return kod, cikti, "" if kod == 0 else "hata"
+    monkeypatch.setattr(audio_route.runner, "run_capture", run_capture)
+    return cagrilar
+
+
+def test_dinleme_profili_yazilir_ve_bilinmeyen_422():
+    r = client.patch(f"{API}/mix-plan/dinleme-profili", json={"profil": "telefon"})
+    assert r.status_code == 200 and r.json()["dinleme_profili"] == "telefon"
+    assert _plan()["dinleme_profili"] == "telefon" and _plan()["katmanlar"] == [KATMAN]
+    assert client.patch(f"{API}/mix-plan/dinleme-profili", json={"profil": "arac"}).status_code == 422
+    assert _plan()["dinleme_profili"] == "telefon"
+
+
+def test_onizleme_sinema_miks_onizle_cagirir(monkeypatch):
+    cagrilar = _sahte_capture(monkeypatch, cikti=json.dumps({"profil": "tv"}))
+    r = client.post(f"{API}/preview", json={"profil": "tv"})
+    assert r.status_code == 200, r.text
+    assert cagrilar == [("miks", ["onizle", str(FILM.resolve()), "--profil", "tv"])]
+    d = r.json()
+    assert d["rel_path"] == "06_ses/onizleme/tv.wav"
+    assert d["url"] == f"/api/media/{LEGACY_FILM}/06_ses/onizleme/tv.wav"
+
+
+def test_onizleme_profilsiz_plan_profilini_kullanir(monkeypatch):
+    cagrilar = _sahte_capture(monkeypatch, cikti=json.dumps({"profil": "kulaklik"}))
+    r = client.post(f"{API}/preview", json={})
+    assert cagrilar[0][1] == ["onizle", str(FILM.resolve())]
+    assert r.json()["profil"] == "kulaklik"
+
+
+def test_onizleme_gecersiz_profil_ve_proje_disi_kaynak(monkeypatch):
+    cagrilar = _sahte_capture(monkeypatch)
+    assert client.post(f"{API}/preview", json={"profil": "arac"}).status_code == 422
+    assert client.post(f"{API}/preview", json={"kaynak_rel_path": "../yeni-film/x.wav"}).status_code == 403
+    assert cagrilar == []
+
+
+def test_onizleme_skill_hatasi_400(monkeypatch):
+    _sahte_capture(monkeypatch, kod=1)
+    assert client.post(f"{API}/preview", json={"profil": "tv"}).status_code == 400
+
+
+def test_audio_onizleme_dosyalarini_listeler():
+    d = FILM / "06_ses" / "onizleme"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "telefon.wav").write_bytes(b"RIFF")
+    try:
+        liste = client.get(API).json()["onizlemeler"]
+        assert {"profil": "telefon", "rel_path": "06_ses/onizleme/telefon.wav",
+                "url": f"/api/media/{LEGACY_FILM}/06_ses/onizleme/telefon.wav"} in liste
+    finally:
+        (d / "telefon.wav").unlink()

@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import HTTPException
 
@@ -267,6 +268,11 @@ def _sound_timeline(film_dir: Path) -> dict[str, Any]:
     return {"katmanlar": layers, "toplam_sn": round(max(ends), 2) if ends else 0.0}
 
 
+def media_url(slug: str, rel: str) -> str:
+    """Tarayicida oynatilabilir proje dosyasi adresi (`GET /api/media/{slug}/{rel}`)."""
+    return f"/api/media/{quote(slug, safe='')}/" + "/".join(quote(p, safe="") for p in rel.split("/"))
+
+
 def read_audio(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     sound = _read_json(film_dir / "06_ses" / "sound.json", {"items": []}) or {"items": []}
@@ -289,6 +295,12 @@ def read_audio(slug: str) -> dict[str, Any]:
     if stems_dir.exists():
         for wav in sorted(stems_dir.glob("*.wav")):
             stems.append({"name": wav.name, "rel_path": f"06_ses/stems/{wav.name}"})
+
+    onizleme_dir = film_dir / "06_ses" / "onizleme"
+    onizlemeler = [
+        {"profil": wav.stem, "rel_path": f"06_ses/onizleme/{wav.name}", "url": media_url(slug, f"06_ses/onizleme/{wav.name}")}
+        for wav in (sorted(onizleme_dir.glob("*.wav")) if onizleme_dir.is_dir() else [])
+    ]
 
     vo_files = []
     for folder_name in ("vo", "vo-t", "vo_v3_t"):
@@ -343,6 +355,7 @@ def read_audio(slug: str) -> dict[str, Any]:
         "latest_mix_rel": mix_renders[0]["rel_path"] if mix_renders else None,
         "stems": stems,
         "vo_files": vo_files,
+        "onizlemeler": onizlemeler,
     }
 
 
