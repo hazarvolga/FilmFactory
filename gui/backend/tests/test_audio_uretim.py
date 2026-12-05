@@ -79,3 +79,89 @@ def test_lipsync_gpu_mesgulse_409_gecer(film, monkeypatch):
     monkeypatch.setattr(audio_uretim.runner, "start_job", mesgul)
     r = client.post(f"{API}/lipsync", json={"shot": "sc01_sh01", "ses_rel_path": "06_ses/vo/VO1.wav"})
     assert r.status_code == 409 and json.loads(r.text)["detail"] == "GPU mesgul"
+
+
+# ---------------------------------------------------------------- SFX
+def _oneri(film: Path, **ek) -> None:
+    oge = {"id": "sfx01", "tur": "efekt", "prompt": "heavy wooden door slam. TrackType: SFX", "sure": 1.5,
+           "out": "06_ses/sfx/sfx01.wav", "rol": "effects", "yerlesim": [{"at": 2.5, "sure": 1.5}], "gain_db": -6,
+           "not_tr": "Kapi carpmasi", "kaynak": "otomatik", **ek}
+    (film / "06_ses" / "sound.json").write_text(json.dumps({"items": [oge]}), encoding="utf-8")
+
+
+def _mix(film: Path) -> dict:
+    return json.loads((film / "06_ses" / "mix" / "mix.json").read_text(encoding="utf-8"))
+
+
+def test_sfx_listesi_oneri_ve_uretilmis_dosyalar(film):
+    _oneri(film)
+    (film / "06_ses" / "sfx").mkdir(parents=True)
+    (film / "06_ses" / "sfx" / "ruzgar.wav").write_bytes(b"RIFF")
+    ogeler = {o["id"]: o for o in client.get(f"{API}/sfx").json()["ogeler"]}
+    assert ogeler["sfx01"]["uretildi"] is False and ogeler["sfx01"]["url"] is None
+    assert ogeler["ruzgar"]["uretildi"] is True and ogeler["ruzgar"]["mikste"] is False
+    assert ogeler["ruzgar"]["url"] == f"/api/media/{SLUG}/06_ses/sfx/ruzgar.wav"
+
+
+def test_sfx_onerisinden_uretim_medya_efekt_gpu_ve_bellek_bosaltma(film, isler, monkeypatch):
+    _oneri(film)
+    bosaltilan: list[int] = []
+    monkeypatch.setattr(audio_uretim._yorumcu, "bosalt", lambda *a, **k: bosaltilan.append(1))
+    r = client.post(f"{API}/sfx", json={"id": "sfx01"})
+    assert r.status_code == 200, r.text
+    is_ = isler[0]
+    assert is_["komut"] == "medya" and is_["is_gpu"] is True
+    assert is_["argv"] == ["efekt", "--prompt", "heavy wooden door slam. TrackType: SFX", "--sure", "1.5", "--seed", "42",
+                           "--out", str((film / "06_ses" / "sfx" / "sfx01.wav").resolve())]
+    import asyncio
+    asyncio.run(is_["pre_start"]())
+    assert bosaltilan == [1]
+    assert "mix.json" not in [p.name for p in (film / "06_ses").rglob("*.json")]  # mikse otomatik eklenmez
+
+
+def test_sfx_serbest_istemle_yeni_kimlik(film, isler):
+    r = client.post(f"{API}/sfx", json={"prompt": "distant thunder rumble", "sure_sn": 4})
+    assert r.status_code == 200 and r.json()["id"] == "sfx_elle_01" and r.json()["rel_path"] == "06_ses/sfx/sfx_elle_01.wav"
+    assert isler[0]["argv"][isler[0]["argv"].index("--sure") + 1] == "4"
+
+
+def test_sfx_uretim_hatalari(film, isler):
+    _oneri(film)
+    assert client.post(f"{API}/sfx", json={}).status_code == 422
+    assert client.post(f"{API}/sfx", json={"id": "yok"}).status_code == 404
+    assert client.post(f"{API}/sfx", json={"id": "../x"}).status_code == 422
+    assert client.post(f"{API}/sfx", json={"prompt": "x", "sure_sn": 60}).status_code == 422
+    (film / "06_ses" / "sfx").mkdir(parents=True)
+    (film / "06_ses" / "sfx" / "sfx01.wav").write_bytes(b"RIFF")
+    assert client.post(f"{API}/sfx", json={"id": "sfx01"}).status_code == 409
+    assert isler == []
+    assert client.post(f"{API}/sfx", json={"id": "sfx01", "yeniden": True}).status_code == 200
+    assert isler[0]["argv"][-1] == "--yeniden"
+
+
+def test_sfx_mikse_ekle_oneri_yerlesimi_ve_tekrar_eklemez(film):
+    _oneri(film)
+    (film / "06_ses" / "sfx").mkdir(parents=True)
+    (film / "06_ses" / "sfx" / "sfx01.wav").write_bytes(b"RIFF")
+    r = client.post(f"{API}/sfx/sfx01/ekle", json={})
+    assert r.status_code == 200 and r.json()["eklendi"] is True
+    assert _mix(film)["katmanlar"] == [{"file": "06_ses/sfx/sfx01.wav", "at": 2.5, "gain_db": -6.0, "bus": "effects",
+                                        "kaynak": "sfx", "sfx_id": "sfx01"}]
+    assert client.post(f"{API}/sfx/sfx01/ekle", json={}).json()["eklendi"] is False
+    assert len(_mix(film)["katmanlar"]) == 1
+    client.post(f"{API}/sfx/sfx01/ekle", json={"at": 7, "gain_db": -3})
+    assert _mix(film)["katmanlar"][1]["at"] == 7.0
+    assert next(o for o in client.get(f"{API}/sfx").json()["ogeler"] if o["id"] == "sfx01")["mikste"] is True
+
+
+def test_sfx_uretilmemis_ekle_409(film):
+    _oneri(film)
+    assert client.post(f"{API}/sfx/sfx01/ekle", json={}).status_code == 409
+    assert client.post(f"{API}/sfx/yok/ekle", json={}).status_code == 404
+
+
+def test_sfx_onerisi_hikaye_komutu_kuyrukta(film, isler):
+    r = client.post(f"{API}/sfx/oner", json={"kaynak": "olay"})
+    assert r.status_code == 200
+    assert isler[0]["komut"] == "hikaye" and isler[0]["argv"] == ["olay-sfx", str(film.resolve()), "--yaz"]
+    assert client.post(f"{API}/sfx/oner", json={"kaynak": "x"}).status_code == 422

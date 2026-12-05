@@ -43,3 +43,17 @@ def save_listen_profile(slug: str, profil: str) -> str:
     if profil not in DINLEME_PROFILLERI:
         raise HTTPException(status_code=422, detail=f"Bilinmeyen dinleme profili: {profil}")
     return _mix_plan_guncelle(slug, lambda plan: {**plan, "dinleme_profili": profil})["dinleme_profili"]
+
+
+def add_sfx_layer(slug: str, katman: dict[str, Any]) -> bool:
+    """mix.json `katmanlar`a efekt katmani ekler; ayni dosya ayni zamanda zaten varsa eklemez (False)."""
+    eklendi = {"durum": False}
+
+    def degistir(plan: dict[str, Any]) -> dict[str, Any]:
+        katmanlar = [k for k in plan.get("katmanlar") or [] if isinstance(k, dict)]
+        if any(k.get("file") == katman["file"] and float(k.get("at") or 0) == katman["at"] for k in katmanlar):
+            return plan
+        eklendi["durum"] = True
+        return {**plan, "katmanlar": [*katmanlar, katman]}
+    _mix_plan_guncelle(slug, degistir)
+    return eklendi["durum"]
