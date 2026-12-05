@@ -639,8 +639,14 @@ def k_plan_taslagi(a):
         if (st.get("senaryo") or {}).get("durum") == "onayli":
             st["senaryo"] = {**st["senaryo"], "icerik_ozet": _icerik_ozet(_senaryo.yukle(film))}
             _ortak.json_yaz(js_p, st)
-    _cikti(a, {"planlar": planlar, "yazildi": bool(a.yaz and planlar)},
-           f"{len(planlar)} plansiz sahne" + (" icin plan eklendi" if a.yaz and planlar else " (eklemek icin --yaz)"))
+    uyarilar = [
+        f"{p['id']}: {u}"
+        for p in planlar
+        for u in ((p.get("niyet") or {}).get("uyarilar") or [])
+    ]
+    satir = f"{len(planlar)} plansiz sahne" + (" icin plan eklendi" if a.yaz and planlar else " (eklemek icin --yaz)")
+    satir += "".join(f"\nUYARI: {u}" for u in uyarilar)
+    _cikti(a, {"planlar": planlar, "yazildi": bool(a.yaz and planlar), "uyarilar": uyarilar}, satir)
 
 
 def k_ses_taslagi(a):

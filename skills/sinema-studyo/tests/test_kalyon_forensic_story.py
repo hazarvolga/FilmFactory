@@ -152,13 +152,13 @@ def test_plan_taslagi_sablon_sc01_sh01_silip_sahne_1_icin_gercek_plan_yazar_ve_n
 
     hikaye.k_plan_taslagi(argparse.Namespace(film="kalyon", yaz=True, json=False))
     sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
-    assert [s["id"] for s in sl["shots"]] == ["sc01_sh01", "sc01_sh02"]
+    assert [s["id"] for s in sl["shots"]] == ["sc01_sh01", "sc02_sh01"]
     assert sl["shots"][0]["purpose"] == "01. Fırtınalı Gece"
     assert sl["shots"][0]["location"] == "stormy_sea"
     assert sl["shots"][0]["props"] == ["ottoman_galleon"]
     assert "establish the place and the scale" not in sl["shots"][0]["start_state"].lower()
     # plan-taslagi otomatik niyet onayi yazmaz -> yonetmen veya oto.py onaylamadan 'onaysiz' kalir
-    assert _kapi.niyet_durumlari(film) == {"sc01_sh01": "onaysiz", "sc01_sh02": "onaysiz"}
+    assert _kapi.niyet_durumlari(film) == {"sc01_sh01": "onaysiz", "sc02_sh01": "onaysiz"}
 
 
 def test_story_route_bos_sureklilikte_otomatik_sureklilik_calistirir(tmp_path, monkeypatch):
