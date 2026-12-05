@@ -41,7 +41,7 @@ def test_kismen_ayrintili_taslakta_gecis1_calisir(film):
 
 def test_ayrintili_ve_gecis2_bitmis_taslak_yalniz_onaylanir(film):
     _senaryo_yaz(film, [{"id": "sc01", "detay": "a"}, {"id": "sc02", "detay": "b"}], son_gecis=2)
-    assert _alt_komutlar(oto._senaryo_komutlari(film, "hazir")) == ["onayla"]
+    assert _alt_komutlar(oto._senaryo_komutlari(film, "hazir")) == ["karakter-bagla", "sekans-oner", "onayla"]
 
 
 def test_ayrintili_gecis1_taslakta_gecis2_calisir(film):
@@ -49,3 +49,14 @@ def test_ayrintili_gecis1_taslakta_gecis2_calisir(film):
     cmds = oto._senaryo_komutlari(film, "hazir")
     assert _alt_komutlar(cmds)[0] == "oneri-terfi"
     assert ["--gecis", "2"] in [args[2:] for _, args in cmds]
+
+
+def test_onaydan_once_karakter_baglama_ve_sekans_onerisi_otomatik_kaynakla(film):
+    """arka-sokak (05.12.2026): pilot sekans uretmiyordu, sahnelere karakter baglanmiyordu. Onaydan once calisir ki
+    onayli senaryo bayatlamasin; ikisi de pilotun kendi otomatik kaynagiyla, onay yazmadan."""
+    _senaryo_yaz(film, [{"id": "sc01"}])
+    cmds = oto._senaryo_komutlari(film, "hazir")
+    alt = _alt_komutlar(cmds)
+    assert alt[-3:] == ["karakter-bagla", "sekans-oner", "onayla"]
+    for _, args in cmds[-3:-1]:
+        assert args[-4:] == ["--yaz", "--kaynak", "otomatik", "--json"]

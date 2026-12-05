@@ -24,6 +24,8 @@ SENARYO_HATTI = [
     ("hikaye", "oneri-terfi", None),
     ("hikaye", "sureklilik", None),
     ("hikaye", "senaryo", "2"),
+    ("hikaye", "karakter-bagla", None),
+    ("hikaye", "sekans-oner", None),
     ("hikaye", "onayla", "senaryo"),
     ("hikaye", "baglanti", None),
     ("hikaye", "lining", None),
@@ -36,7 +38,7 @@ def _imza(komut, args):
         return (komut, alt, args[args.index("--gecis") + 1])
     if alt == "onayla":
         return (komut, alt, args[2]) if args[2] == "senaryo" else (komut, alt)
-    return (komut, alt, None) if alt in ("oneri-terfi", "sureklilik", "baglanti", "lining") else (komut, alt)
+    return (komut, alt, None) if alt in ("oneri-terfi", "sureklilik", "baglanti", "lining", "karakter-bagla", "sekans-oner") else (komut, alt)
 
 
 def test_durak1_adim_sirasi_senaryo_gecisleri_arasinda_sureklilik():

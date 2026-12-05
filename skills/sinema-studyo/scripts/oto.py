@@ -596,12 +596,21 @@ def _senaryo_ayrintili(film):
     return bool(sahneler) and all(isinstance(s, dict) and s.get("detay") for s in sahneler)
 
 
+# Kuralla senaryo duzeltmeleri: onaydan ONCE calisir (onayli senaryo degisirse bayatlar). Basarisizsa uyari, pilot durmaz.
+UYARILI_SENARYO_KOMUTLARI = ("karakter-bagla", "sekans-oner")
+
+
+def _senaryo_duzeltmeleri(f):
+    return [("hikaye", [alt, f, "--yaz", "--kaynak", "otomatik", "--json"]) for alt in UYARILI_SENARYO_KOMUTLARI]
+
+
 def _senaryo_komutlari(film, adim_durum):
-    """Senaryo hatti: gecis 1 -> oneri-terfi --yaz -> sureklilik -> gecis 2 -> onay."""
+    """Senaryo hatti: gecis 1 -> oneri-terfi --yaz -> sureklilik -> gecis 2 -> karakter baglama + sekans -> onay."""
     f = str(film)
+    onay = ("hikaye", ["onayla", f, "senaryo", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"])
     if _dogrudan_yol(film)[0]:
-        # sahneler plan listesinden kuruldu (detayli, gecis yok): yalniz onay adimi kalir
-        return [("hikaye", ["onayla", f, "senaryo", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"])]
+        # sahneler plan listesinden kuruldu (detayli, gecis yok): duzeltmeler ve onay kalir
+        return [*_senaryo_duzeltmeleri(f), onay]
     # "hazir" yalniz sahne listesi olabilir: ayrinti yazilmadiysa gecisler calisir, yoksa onay reddedilir
     taslak_var = adim_durum == "hazir" and _senaryo_ayrintili(film)
     gecis2_gerekli = (not taslak_var) or _senaryo_son_gecis(film) == 1
@@ -612,8 +621,7 @@ def _senaryo_komutlari(film, adim_durum):
         cmds.append(("hikaye", ["oneri-terfi", f, "--yaz"]))
         cmds.append(("hikaye", ["sureklilik", f, "--yaz", "--kaynak", "otomatik", "--json"]))
         cmds.append(("hikaye", ["senaryo", f, "--gecis", "2"]))
-    cmds.append(("hikaye", ["onayla", f, "senaryo", "--not", "Otomatik pilot (Durak 1)", "--kaynak", "otomatik"]))
-    return cmds
+    return [*cmds, *_senaryo_duzeltmeleri(f), onay]
 
 
 def _durak1_sirasi(film):
@@ -710,6 +718,32 @@ def _satirdan_yol(out, onek):
     return None
 
 
+def _baglanti_uyarilari(stdout):
+    """Baglanti denetiminin yalniz-uyari alanlari (olasi kopya, plan kimligi, baglanmamis karakter, sekans yok).
+    Pilot bunlarla durmaz, kayitlari birlestirmez; yonetmene ne yapacagini soyler."""
+    try:
+        j = json.loads(stdout)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(j, dict):
+        return []
+    out = []
+    kopya = j.get("olasi_kopyalar") if isinstance(j.get("olasi_kopyalar"), dict) else {}
+    for c in kopya.get("ciftler") or []:
+        out.append(f"Olasi kopya kimlik ({c.get('grup')}): {' ~ '.join(c.get('kimlikler') or [])} ({c.get('neden')}); "
+                   "ayni varliksa Sureklilik'ten birini silin ya da `hikaye kimlik-birlestir` ile bakin.")
+    for p in kopya.get("plan_kimligi") or []:
+        out.append(f"{p.get('kimlik')} bir plan kimligi ama {p.get('grup')} kaydi olarak duruyor; Sureklilik'ten kaldirin.")
+    bagsiz = j.get("baglanmamis_karakter") if isinstance(j.get("baglanmamis_karakter"), dict) else {}
+    if bagsiz:
+        adlar = sorted({k for v in bagsiz.values() for k in v})
+        out.append(f"{len(bagsiz)} sahnede metinde gecen kayitli karakter bagli degil ({', '.join(adlar)}); "
+                   "`hikaye karakter-bagla --yaz` ile baglayip senaryoyu yeniden onaylayin.")
+    if j.get("sekans_yok"):
+        out.append("Senaryoda sekans (perde) yok; `hikaye sekans-oner --yaz` ile onerin ya da Hikaye > Sahneler'den perde yazin.")
+    return out
+
+
 def _baglanti_yurut(film, runner_fn, calistirilan, uyarilar):
     """Gercek denetim. Kayitsiz oge: senaryo baglamiyla sureklilik onerisi bir kez daha; yine kalirsa uyari, durmaz."""
     f = str(film)
@@ -721,6 +755,8 @@ def _baglanti_yurut(film, runner_fn, calistirilan, uyarilar):
         if sorun:
             _oto_bayrak(film, baglanti_tamam=False)
             return sorun
+        if tur == 0:
+            uyarilar.extend(_baglanti_uyarilari(out))
         yeni = _yeni_oneriler(out)
         if not yeni:
             break
@@ -1458,6 +1494,9 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
         _sablon_planlari_temizle(film)
     for komut, args in _durak1_komutlari(film, adim_id, adim_durum):
         rc, out, err = _calistir_kaydet(runner_fn, calistirilan, adim_id, komut, args)
+        if rc != 0 and komut == "hikaye" and args[0] in UYARILI_SENARYO_KOMUTLARI:
+            uyarilar.append(f"{args[0]} calismadi, pilot devam ediyor: {(err or out or f'cikis {rc}').strip()[-300:]}")
+            continue
         if rc != 0:
             return (err or out or f"{komut} cikis {rc}").strip()[-400:]
     if adim_id == "storyboard_tahta":
