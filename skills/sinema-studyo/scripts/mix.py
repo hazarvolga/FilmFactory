@@ -10,6 +10,9 @@
                                                            render mix.json -> 06_ses/mix/mix-vN.wav + DX/MX/FX/FOL/AMB stems (48k/24-bit)
   mix.py stems   <film|video> --out-dir 06_ses/stems       with a film: bus stems from mix.json; with a video: its mixed audio track only
   mix.py sahne   <file> --kesmeler 4.2,9.8,15.0            loudness per scene; flags jumps > 3 LU between neighbours
+  mix.py onizle  <film> [--profil studyo|kulaklik|telefon|tv] [--kaynak mix.wav]
+                                                           dinleme profili onizlemesi -> 06_ses/onizleme/<profil>.wav (master degismez)
+  mix.py seviye  <file> [--nokta 240]                      ebur128 momentary/short-term zaman serisi (seyrek, LUFS)
   mix.py layer   <video> --add sfx.wav@3.2:-4 [--add amb.wav@0:-12] -o out.mp4
                                                            place extra sounds at times (seconds) with gain (dB)
 
@@ -151,12 +154,60 @@ def cmd_master(a):
     after = proje_miksi_olc(a.o)
     print(json.dumps({"target": a.target, "goal": {"I": I, "TP": TP}, "before": m, "after": after}, indent=1))
 
+DUCK_VARSAYILAN = {"duck_db": 10.0, "attack_ms": 20.0, "release_ms": 400.0, "esik": 0.03}
+DUCK_SINIR = {"duck_db": (1.0, 30.0), "attack_ms": (1.0, 1000.0), "release_ms": (10.0, 5000.0), "esik": (0.001, 1.0)}
+
+
+def duck_filtre(duck_db, attack_ms=20.0, release_ms=400.0, esik=0.03):
+    """Muzigi diyalog/efekt altinda bastiran sidechain kompresor (tek kaynak: `duck` ve miks plani `ducking`)."""
+    return (f"sidechaincompress=threshold={esik:g}:ratio={max(2.0, duck_db / 2):g}"
+            f":attack={attack_ms:g}:release={release_ms:g}")
+
+
+def ducking_ayar(plan):
+    """mix.json `ducking` kaydini sinirli degerlerle doner; kayit yoksa ya da `acik` degilse None (eski cikti degismez)."""
+    ham = plan.get("ducking") if isinstance(plan, dict) else None
+    if not isinstance(ham, dict) or ham.get("acik") is not True:
+        return None
+    ayar = {"acik": True}
+    for alan, varsayilan in DUCK_VARSAYILAN.items():
+        try:
+            deger = float(ham.get(alan, varsayilan))
+        except (TypeError, ValueError):
+            deger = varsayilan
+        alt, ust = DUCK_SINIR[alan]
+        ayar[alan] = min(ust, max(alt, deger))
+    return ayar
+
+
+def ana_miks_grafi(stem_adlari, ducking=None, sub_mono=False, master=None):
+    """Stem dosyalarini (girdi sirasi = stem_adlari) ana miks grafina baglar:
+    ducking -> amix -> alt bas mono -> ana cikis kanali (master seviye/sessiz) -> [o]."""
+    etiket = {s: f"[{i}:a]" for i, s in enumerate(stem_adlari)}
+    parcalar = []
+    if ducking and "DX" in etiket and "MX" in etiket:
+        parcalar.append(f"{etiket['DX']}asplit=2[dxk][dxsc]")
+        filtre = duck_filtre(ducking["duck_db"], ducking["attack_ms"], ducking["release_ms"], ducking["esik"])
+        parcalar.append(f"{etiket['MX']}[dxsc]{filtre}[mxd]")
+        etiket = {**etiket, "DX": "[dxk]", "MX": "[mxd]"}
+    master = master or {"gain_db": 0.0, "mute": False}
+    master_var = master["mute"] or master["gain_db"] != 0.0
+    cikis = "[mixout]" if master_var else "[o]"
+    girdiler = "".join(etiket[s] for s in stem_adlari)
+    parcalar.append(f"{girdiler}amix=inputs={len(stem_adlari)}:normalize=0{'[mixraw]' if sub_mono else cikis}")
+    if sub_mono:
+        parcalar.append(sub_mono_filter(100, "[mixraw]", cikis))
+    if master_var:
+        parcalar.append(f"[mixout]volume={'0' if master['mute'] else format(master['gain_db'], 'g') + 'dB'}[o]")
+    return ";".join(parcalar)
+
+
 def cmd_duck(a):
     d = int(a.music_start * 1000)
     Path(a.o).parent.mkdir(parents=True, exist_ok=True)
     fc = (f"[1:a]adelay={d}|{d},volume={a.music_db}dB,aformat=channel_layouts=stereo[m];"
           f"[0:a]aformat=channel_layouts=stereo,asplit=2[sc][dry];"
-          f"[m][sc]sidechaincompress=threshold=0.03:ratio={max(2, a.duck_db / 2)}:attack=20:release=400[md];"
+          f"[m][sc]{duck_filtre(a.duck_db)}[md];"
           f"[dry][md]amix=inputs=2:duration=first:normalize=0[a]")
     ff(["ffmpeg", "-v", "error", "-y", "-i", a.video, "-i", a.music, "-filter_complex", fc, "-map", "0:v", "-map", "[a]",
         "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", a.o])
@@ -166,9 +217,26 @@ BUS_STEM = {"dialogue": "DX", "music": "MX", "effects": "FX", "foley": "FOL", "a
 BUS_DB = {"dialogue": 0, "foley": -1, "effects": -2, "ambience": -3, "music": -4}
 
 
+MASTER_BUS = "master"
+MASTER_SINIR_DB = (-60.0, 12.0)
+
+
+def master_ayar(bus_durum):
+    """`bus_durum.master` ana cikis kanali: seviye (dB, sinirli) ve sessiz. Kayit yoksa notr."""
+    ham = (bus_durum or {}).get(MASTER_BUS) if isinstance(bus_durum, dict) else None
+    ham = ham if isinstance(ham, dict) else {}
+    try:
+        kazanc = float(ham.get("gain_db") or 0.0)
+    except (TypeError, ValueError):
+        kazanc = 0.0
+    alt, ust = MASTER_SINIR_DB
+    return {"gain_db": min(ust, max(alt, kazanc)), "mute": ham.get("mute") is True}
+
+
 def bus_uygula(katmanlar, bus_durum):
     """mix.json `bus_durum` kanal durumunu katmanlara uygular: sessiz kanal cikar, solo varsa yalniz solo kanallar kalir,
     kanal seviyesi katman kazancina eklenir. Kayit yoksa liste aynen doner (eski mix.json ciktisi degismez)."""
+    bus_durum = {b: d for b, d in (bus_durum or {}).items() if b != MASTER_BUS}
     if not bus_durum:
         return katmanlar
     def kanal(k):
@@ -230,11 +298,8 @@ def render_plan(film, plan_p, out_mix, stem_dir, carve=False, sub_mono=False):
     ins = []
     for v in stemler.values():
         ins += ["-i", v]
-    mix_fc = "".join(f"[{i}:a]" for i in range(len(stemler))) + f"amix=inputs={len(stemler)}:normalize=0[mixraw]"
-    if sub_mono:
-        mix_fc += ";" + sub_mono_filter(100, "[mixraw]", "[o]")
-    else:
-        mix_fc = mix_fc.replace("[mixraw]", "[o]")
+    mix_fc = ana_miks_grafi(list(stemler), ducking=ducking_ayar(plan), sub_mono=sub_mono,
+                            master=master_ayar(plan.get("bus_durum")))
     Path(out_mix).parent.mkdir(parents=True, exist_ok=True)
     ff(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", mix_fc, "-map", "[o]", "-c:a", "pcm_s24le", out_mix])
     return stemler, sure
@@ -296,6 +361,103 @@ def _stems_video(a):
     ff(["ffmpeg", "-v", "error", "-y", "-i", a.video, "-vn", "-ar", "48000", "-c:a", "pcm_s24le", out])
     print(json.dumps({"stem": out}))
 
+# Dinleme profili: YALNIZ onizleme icin. Master ve mix-vN dosyasina hicbir zaman uygulanmaz.
+DINLEME_FILTRE = {
+    "studyo": "anull",
+    "kulaklik": "crossfeed=strength=0.3:range=0.5",
+    "telefon": "highpass=f=300,lowpass=f=3400,pan=mono|c0=0.5*c0+0.5*c1,acompressor=threshold=-18dB:ratio=3:attack=5:release=80",
+    "tv": "highpass=f=80,lowpass=f=12000,acompressor=threshold=-22dB:ratio=2:attack=10:release=200",
+}
+VARSAYILAN_PROFIL = "studyo"
+_MIX_SURUM = re.compile(r"^mix-v(\d+)\.wav$")
+
+
+def onizleme_filtre(profil):
+    if profil not in DINLEME_FILTRE:
+        raise ValueError(f"bilinmeyen dinleme profili: {profil} (gecerli: {', '.join(DINLEME_FILTRE)})")
+    return DINLEME_FILTRE[profil]
+
+
+def onizleme_komutu(kaynak, cikti, profil):
+    return ["ffmpeg", "-v", "error", "-y", "-i", kaynak, "-af", onizleme_filtre(profil),
+            "-ar", "48000", "-c:a", "pcm_s24le", cikti]
+
+
+def onizleme_kaynagi(film):
+    """En yuksek surumlu mix-vN.wav (sayisal sira: v10 > v9); yoksa None."""
+    d = Path(film) / "06_ses" / "mix"
+    surumler = [(int(m.group(1)), p) for p in d.glob("mix-v*.wav") if (m := _MIX_SURUM.match(p.name))] if d.is_dir() else []
+    return str(max(surumler)[1]) if surumler else None
+
+
+def plan_dinleme_profili(film):
+    try:
+        plan = json.loads((Path(film) / "06_ses" / "mix" / "mix.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return VARSAYILAN_PROFIL
+    profil = plan.get("dinleme_profili") if isinstance(plan, dict) else None
+    return profil if profil in DINLEME_FILTRE else VARSAYILAN_PROFIL
+
+
+def cmd_onizle(a):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _ortak
+    film = str(_ortak.film_yolu(a.film))
+    profil = a.profil or plan_dinleme_profili(film)
+    if profil not in DINLEME_FILTRE:
+        sys.exit(f"Bilinmeyen dinleme profili: {profil}")
+    kaynak = a.kaynak or onizleme_kaynagi(film)
+    if not kaynak or not os.path.isfile(kaynak):
+        sys.exit("Onizlenecek miks yok: once miks render alin (06_ses/mix/mix-vN.wav).")
+    cikti = os.path.join(film, "06_ses", "onizleme", f"{profil}.wav")
+    Path(cikti).parent.mkdir(parents=True, exist_ok=True)
+    ff(onizleme_komutu(kaynak, cikti, profil))
+    print(json.dumps({"profil": profil, "kaynak": kaynak, "onizleme": cikti, "not": "yalniz onizleme; master degismedi"}))
+
+
+# Canli VU / seviye seridi icin ebur128 zaman serisi (momentary 400 ms, short-term 3 s).
+_EBUR_SATIR = re.compile(r"t:\s*([\d.]+)\s+TARGET:.*?M:\s*(-?inf|-?[\d.]+)\s+S:\s*(-?inf|-?[\d.]+)")
+SEVIYE_TABAN_LUFS = -70.0   # EBU R128 mutlak kapisi: altindaki deger sessizlik sayilir (None)
+
+
+def _lufs(ham):
+    try:
+        v = float(ham)
+    except ValueError:
+        return None
+    return v if math.isfinite(v) and v > SEVIYE_TABAN_LUFS else None
+
+
+def ebur128_ayristir(stderr):
+    """ffmpeg `-af ebur128` ciktisindaki satirlari [{t, m, s}] serisine cevirir (LUFS; sessizlik None)."""
+    return [{"t": round(float(m.group(1)), 3), "m": _lufs(m.group(2)), "s": _lufs(m.group(3))}
+            for m in _EBUR_SATIR.finditer(stderr or "")]
+
+
+def _en_yuksek(degerler):
+    var = [v for v in degerler if v is not None]
+    return max(var) if var else None
+
+
+def seviye_seyrelt(seri, nokta):
+    """Seriyi en fazla `nokta` kovaya indirir; kova zamani ilk orneginki, degerler kovadaki en yuksek seviye."""
+    if len(seri) <= nokta:
+        return list(seri)
+    kovalar = [[] for _ in range(nokta)]
+    for i, ornek in enumerate(seri):
+        kovalar[i * nokta // len(seri)].append(ornek)
+    return [{"t": k[0]["t"], "m": _en_yuksek(o["m"] for o in k), "s": _en_yuksek(o["s"] for o in k)} for k in kovalar if k]
+
+
+def cmd_seviye(a):
+    r = ff(["ffmpeg", "-hide_banner", "-nostats", "-i", a.file, "-af", "ebur128", "-f", "null", "-"])
+    seri = ebur128_ayristir(r.stderr)
+    if not seri:
+        sys.exit(f"ebur128 olcumu okunamadi ({a.file}): ses akisi bos veya bozuk")
+    print(json.dumps({"dosya": a.file, "sure": seri[-1]["t"], "aralik_sn": 0.1, "birim": "LUFS",
+                      "noktalar": seviye_seyrelt(seri, a.nokta)}))
+
+
 def cmd_layer(a):
     Path(a.o).parent.mkdir(parents=True, exist_ok=True)
     inputs, fc = ["-i", a.video], []
@@ -331,10 +493,12 @@ def main():
     p.add_argument("--carve", action="store_true", help="diyalog varken MX/AMB uzerinde 1-3 kHz spektral oyma uygula")
     p.add_argument("--sub-mono", action="store_true", help="<100 Hz alt bas enerjiyi mono topla")
     p = sp.add_parser("sahne"); p.add_argument("file"); p.add_argument("--kesmeler", required=True)
+    p = sp.add_parser("onizle"); p.add_argument("film"); p.add_argument("--profil", choices=list(DINLEME_FILTRE)); p.add_argument("--kaynak")
+    p = sp.add_parser("seviye"); p.add_argument("file"); p.add_argument("--nokta", type=int, default=240)
     p = sp.add_parser("layer"); p.add_argument("video"); p.add_argument("--add", action="append", required=True); p.add_argument("-o", required=True)
     a = ap.parse_args()
     {"measure": cmd_measure, "master": cmd_master, "duck": cmd_duck, "stems": cmd_stems, "layer": cmd_layer,
-     "plan": cmd_plan, "sahne": cmd_sahne}[a.cmd](a)
+     "plan": cmd_plan, "sahne": cmd_sahne, "onizle": cmd_onizle, "seviye": cmd_seviye}[a.cmd](a)
 
 if __name__ == "__main__":
     main()

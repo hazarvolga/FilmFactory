@@ -157,6 +157,12 @@ def _temiz_ses_ogesi(slug: str, raw: dict[str, Any], idx: int) -> dict[str, Any]
         item["olay"] = raw["olay"]
     if raw.get("muted"):
         item["muted"] = True
+    # J/L-cut ses koprusu isareti (`_ses_gecis.hizala` yazar, bool). Dusurulurse sonraki kurguda kopru ikinci kez kaydirilir.
+    kopru = raw.get("kopru")
+    if kopru is not None and not isinstance(kopru, bool):
+        raise HTTPException(status_code=422, detail=f"ses[{idx}]: 'kopru' true ya da false olmalidir.")
+    if kopru:
+        item["kopru"] = True
     return item
 
 

@@ -44,6 +44,7 @@
   pickup      kaba kurgu -> pickup kuyrugu              (_pickup.py)
   kapilar     4 uretim kapisi raporu (script/look/prod/edit) (_uretim_kapilari.py)
   arsiv       yeniden uretilebilir proje arsivi         (arsiv.py)
+  teslim      teslim paketi: kopya + manifest (sha256), lisans kapisi (teslim.py)
 
 Ornek: sinema.py besteci tempo Filmler/kisa-film --cue 1M1
 """
@@ -61,7 +62,7 @@ KOMUT = {
     "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "dna": "_look_dna.py", "kamera": "kamera.py",
     "bulut": "bulut_motor.py", "unity": "unity_kopru.py", "blender": "blender_kopru.py",
     "kurtarma": "_kurtarma.py", "pickup": "_pickup.py", "kapilar": "_uretim_kapilari.py", "durum-ekle": "_asset_state.py",
-    "goc": "_goc.py", "sosyal-merkez": "_sosyal_merkez.py", "prompt": "prompt.py",
+    "goc": "_goc.py", "sosyal-merkez": "_sosyal_merkez.py", "prompt": "prompt.py", "teslim": "teslim.py",
 }
 
 

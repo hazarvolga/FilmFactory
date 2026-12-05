@@ -8,7 +8,7 @@
   mlx_medya.py muzik  --prompt "..." --task cover --src-audio maket.wav --ref-audio tema.wav --out cue.wav
   mlx_medya.py muzik-duzelt --girdi cue.wav --bas 12.0 --son 18.5 --prompt "..." --out cue_r1.wav   # ACE-Step repaint
   mlx_medya.py muzik-ayir   --girdi cue.wav --parca strings --out cue_strings.wav                  # ACE-Step extract
-  mlx_medya.py efekt  --prompt "<source, action, space>. TrackType: SFX" --sure 3 --seed 1 --out sfx.wav
+  mlx_medya.py efekt  --prompt "<source, action, space>. TrackType: SFX" --sure 3 --seed 1 --out sfx.wav [--film F]
   mlx_medya.py ses    --metin "<English line>" --voice am_michael --out VO1.wav
   mlx_medya.py toplu  Filmler/<slug>/06_ses/sound.json [--yeniden]
 
@@ -325,16 +325,29 @@ def k_muzik_ayir(a):
                None, None, 1, a.model, ek, a.dry_run, a.yeniden)
 
 
+EFEKT_LISANSLARI = (("stable-audio", "Stability AI Community License"),)
+
+
+def efekt_model_kaydi(model):
+    """rights.json other_models kaydi; lisansi bilinmeyen model icin kontrol notu (uydurma lisans yazilmaz)."""
+    ad = str(model)
+    lisans = next((lis for anahtar, lis in EFEKT_LISANSLARI if anahtar in ad.lower()),
+                  "bilinmiyor: model kartindan kontrol edin")
+    return {"name": ad, "license": lisans, "kullanim": "ses efekti"}
+
+
 def k_efekt(a):
     if not a.dry_run and atla(a.out, a.yeniden):
         return
-    govde = {"model": model_sec("sound", a.model, a.dry_run), "prompt": a.prompt, "duration_seconds": a.sure,
-             "seed": a.seed}
+    model = model_sec("sound", a.model, a.dry_run)
+    govde = {"model": model, "prompt": a.prompt, "duration_seconds": a.sure, "seed": a.seed}
     if a.steps:
         govde["steps"] = a.steps
     sonuc = istek(UC["sound"], govde, a.dry_run)
     if sonuc:
         wav_yaz(sonuc, a.out)
+        if getattr(a, "film", None):
+            _ortak.haklar_ekle(Path(a.film).expanduser().resolve(), "other_models", efekt_model_kaydi(model))
 
 
 def k_ses(a):
@@ -353,7 +366,8 @@ def k_toplu(a):
     for it in plan.get("items", []):
         out = str((film / it["out"]).resolve()) if not os.path.isabs(it["out"]) else it["out"]
         ns = argparse.Namespace(dry_run=a.dry_run, yeniden=a.yeniden, model=it.get("model"), out=out,
-                                seed=it.get("seed", 42), steps=it.get("steps"))
+                                seed=it.get("seed", 42), steps=it.get("steps"),
+                                film=str(film) if plan_yol.parent.name == "06_ses" else None)
         tur = it.get("tur")
         print(f"- {it.get('id', '?')} [{tur}]")
         if tur == "muzik":
@@ -409,6 +423,7 @@ def main():
     e = alt.add_parser("efekt"); ortak(e)
     e.add_argument("--prompt", required=True); e.add_argument("--sure", type=float, default=10)
     e.add_argument("--steps", type=int); e.add_argument("--out", required=True)
+    e.add_argument("--film", help="verilirse kullanilan model 08_teslim/rights.json other_models'e yazilir")
     s = alt.add_parser("ses"); ortak(s)
     s.add_argument("--metin", required=True); s.add_argument("--voice", default="am_michael")
     s.add_argument("--speed", type=float, default=1.0); s.add_argument("--out", required=True)

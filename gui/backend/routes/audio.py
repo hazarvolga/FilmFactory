@@ -11,9 +11,15 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
-from ..editors import save_mix_bus_state, save_mix_plan
+from ..editors import (
+    DINLEME_PROFILLERI,
+    save_listen_profile,
+    save_mix_bus_state,
+    save_mix_ducking,
+    save_mix_plan,
+)
 from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
-from ..readers import compute_file_waveform, read_audio
+from ..readers import compute_file_waveform, media_url, read_audio
 from ..runner import runner
 
 import _diyalog_kilidi  # skill module (dialogue lock + timing), on sys.path via models_scan  # isort: skip
@@ -46,6 +52,23 @@ class MixBusUpdateRequest(BaseModel):
     gain_db: float | None = Field(default=None, ge=-60.0, le=12.0)
     mute: bool | None = None
     solo: bool | None = None
+
+
+class MixDuckingRequest(BaseModel):
+    acik: bool | None = None
+    duck_db: float | None = Field(default=None, ge=1.0, le=30.0)
+    attack_ms: float | None = Field(default=None, ge=1.0, le=1000.0)
+    release_ms: float | None = Field(default=None, ge=10.0, le=5000.0)
+    esik: float | None = Field(default=None, ge=0.001, le=1.0)
+
+
+class ListenProfileRequest(BaseModel):
+    profil: str
+
+
+class PreviewRequest(BaseModel):
+    profil: str | None = None  # bos: mix.json dinleme_profili (yoksa studyo)
+    kaynak_rel_path: str | None = None  # bos: en yuksek surumlu 06_ses/mix/mix-vN.wav
 
 
 class MasterAudioRequest(BaseModel):
@@ -175,6 +198,46 @@ async def patch_mix_bus(slug: str, bus: str, body: MixBusUpdateRequest) -> dict[
     return {"ok": True, "audio": read_audio(slug)}
 
 
+@router.patch("/projects/{slug}/audio/mix-plan/ducking")
+async def patch_mix_ducking(slug: str, body: MixDuckingRequest) -> dict[str, Any]:
+    """Miks plani ducking: muzik kanali diyalog kanalina gore sidechain ile bastirilir; bir sonraki miks render'inda duyulur."""
+    validate_slug(slug)
+    ducking = save_mix_ducking(slug, body.model_dump(exclude_none=True))
+    return {"ok": True, "ducking": ducking, "audio": read_audio(slug)}
+
+
+@router.patch("/projects/{slug}/audio/mix-plan/dinleme-profili")
+async def patch_listen_profile(slug: str, body: ListenProfileRequest) -> dict[str, Any]:
+    """Dinleme profili yalniz onizleme icindir; master ciktisi degismez."""
+    validate_slug(slug)
+    profil = save_listen_profile(slug, body.profil)
+    return {"ok": True, "dinleme_profili": profil, "audio": read_audio(slug)}
+
+
+@router.post("/projects/{slug}/audio/preview")
+async def render_preview(slug: str, body: PreviewRequest) -> dict[str, Any]:
+    """Secili dinleme profiliyle ayri onizleme dosyasi (06_ses/onizleme/<profil>.wav) uretir: `sinema.py miks onizle`."""
+    validate_slug(slug)
+    if body.profil is not None and body.profil not in DINLEME_PROFILLERI:
+        raise HTTPException(status_code=422, detail=f"Bilinmeyen dinleme profili: {body.profil}")
+    argv = ["onizle", film_arg(slug)]
+    if body.profil:
+        argv.extend(["--profil", body.profil])
+    if body.kaynak_rel_path:
+        argv.extend(["--kaynak", str(resolve_project_path(slug, body.kaynak_rel_path, must_exist=True))])
+    code, out, err = await runner.run_capture("miks", argv, timeout=120.0)
+    if code != 0:
+        raise HTTPException(status_code=400, detail=err.strip() or out.strip())
+    try:
+        sonuc = json.loads(out)
+    except (ValueError, TypeError):
+        sonuc = {}
+    profil = sonuc.get("profil") or body.profil
+    rel = f"06_ses/onizleme/{profil}.wav" if profil else None
+    return {"ok": True, "profil": profil, "rel_path": rel, "url": media_url(slug, rel) if rel else None,
+            "output": out.strip(), "audio": read_audio(slug)}
+
+
 @router.get("/projects/{slug}/audio/waveform")
 async def get_audio_waveform(
     slug: str,
@@ -183,6 +246,28 @@ async def get_audio_waveform(
 ) -> dict[str, Any]:
     validate_slug(slug)
     return compute_file_waveform(slug, rel_path, points=points)
+
+
+@router.get("/projects/{slug}/audio/levels")
+async def get_audio_levels(
+    slug: str,
+    rel_path: str = Query(...),
+    points: int = Query(default=240, ge=60, le=600),
+) -> dict[str, Any]:
+    """ebur128 momentary/short-term LUFS zaman serisi (seyrek nokta): `sinema.py miks seviye`."""
+    validate_slug(slug)
+    hedef = resolve_project_path(slug, rel_path, must_exist=True)
+    if not hedef.is_file():
+        raise HTTPException(status_code=404, detail=f"Dosya bulunamadi: {rel_path}")
+    code, out, err = await runner.run_capture("miks", ["seviye", str(hedef), "--nokta", str(points)], timeout=60.0)
+    if code != 0:
+        raise HTTPException(status_code=422, detail=err.strip() or out.strip() or f"Seviye olculemedi: {rel_path}")
+    try:
+        sonuc = json.loads(out)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=f"Seviye ciktisi okunamadi: {rel_path}") from exc
+    return {"rel_path": rel_path, "sure": sonuc.get("sure"), "aralik_sn": sonuc.get("aralik_sn"),
+            "birim": sonuc.get("birim", "LUFS"), "noktalar": sonuc.get("noktalar") or []}
 
 
 @router.post("/projects/{slug}/audio/mix/render")

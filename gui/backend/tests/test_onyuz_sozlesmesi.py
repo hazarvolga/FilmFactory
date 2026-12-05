@@ -95,6 +95,10 @@ KARAKTER_SAYFA_SPA = (
     "Karakter sayfası (Faz C). Çağıranı codex-gui-spa (C5): kadro kartı CharacterSheet (components/character-sheet.tsx, "
     "lib/sheet-policy.ts); eski gui/frontend'e bağlanmadı.")
 
+FAZ4_SPA = (
+    "Faz 4 ses, kunye ve teslim paketi arka ucu. Arayuz SPA'da ayrica baglanacak; tek kaynak belge "
+    "docs/superpowers/faz4-arka-uc-uclari.md. Eski gui/frontend'e baglanmaz.")
+
 KOD_URET_SPA = (
     "Code ile Üret (serbest motion Faz 5). Çağıranı codex-gui-spa Faz 6 (components/kod-uret.tsx, kod-onizleme.tsx, "
     "lib/kod-policy.ts); eski gui/frontend'e bağlanmadı.")
@@ -104,6 +108,20 @@ PROMPT_ZENGIN_SPA = (
     "eski gui/frontend'e bağlanmadı. Pilot aynı adımı kendiliğinden yürütür.")
 
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "GET /api/projects/{slug}/audio/levels": FAZ4_SPA,
+    "GET /api/projects/{slug}/audio/sfx": FAZ4_SPA,
+    "POST /api/projects/{slug}/audio/sfx": FAZ4_SPA,
+    "POST /api/projects/{slug}/audio/sfx/oner": FAZ4_SPA,
+    "POST /api/projects/{slug}/audio/sfx/{sfx_id}/ekle": FAZ4_SPA,
+    "PATCH /api/projects/{slug}/audio/mix-plan/ducking": FAZ4_SPA,
+    "PATCH /api/projects/{slug}/audio/mix-plan/dinleme-profili": FAZ4_SPA,
+    "POST /api/projects/{slug}/audio/preview": FAZ4_SPA,
+    "POST /api/projects/{slug}/audio/lipsync": FAZ4_SPA,
+    "GET /api/projects/{slug}/kunye": FAZ4_SPA,
+    "PUT /api/projects/{slug}/kunye": FAZ4_SPA,
+    "POST /api/projects/{slug}/kunye/render": FAZ4_SPA,
+    "GET /api/projects/{slug}/teslim/paket": FAZ4_SPA,
+    "POST /api/projects/{slug}/teslim/paket": FAZ4_SPA,
     "GET /api/projects/{slug}/shots/{shot_id}/prompt-zengin": PROMPT_ZENGIN_SPA,
     "POST /api/projects/{slug}/shots/{shot_id}/prompt-zengin": PROMPT_ZENGIN_SPA,
     "PUT /api/projects/{slug}/shots/{shot_id}/prompt-zengin": PROMPT_ZENGIN_SPA,
