@@ -40,7 +40,8 @@ NESNE_SUNUCU_ALANLARI = (
     "iskelet_param",
 )
 KARAKTER_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "tur")
-MEKAN_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
+# 3B paneli mekani bir hero nesneye baglar (routes/cast.py source-object); form bu bagi bilmez (B-01).
+MEKAN_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "kaynak_nesne", "bolge")
 SAAT_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
 # Pilot kisa tarifi zenginlestirince eski tarifi ve kunyesini yazar (oto._zenginlestir_kimlik); form bunlari bilmez.
 # Tarif degismediyse korunur; yonetmen tarifi yeniden yazdiysa yedek ve "otomatik" kunyesi gecersizdir.
@@ -67,13 +68,16 @@ def save_brief(
     remotion_lisans_kabul: bool | None = None,
 ) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
-    clean_ter = _normalize_territory(territory)
+    clean_ter = [t for t in _normalize_territory(territory) if any(c.isalnum() for c in t)]   # "," gibi ayirac kod sayilmaz
     sl_path = film_dir / "03_previz" / "shotlist.json"
     sl: dict[str, Any] = {}
     if sl_path.exists():
         sl = json.loads(sl_path.read_text(encoding="utf-8"))
     else:
         sl = {"film": slug, "fps": 24, "aspect": "16:9", "shots": []}
+    # Bos liste kayitli bolgeyi silemez (B-10); bolgesi hic yazilmamis filmde otomatik doldurma ve lisans kaydi bos gonderebilir.
+    if not clean_ter and _normalize_territory(sl.get("territory")):
+        raise HTTPException(status_code=422, detail="Gösterim bölgesi boş bırakılamaz; en az bir bölge kodu yaz (örnek: TR).")
     # H3 lisansi yalniz H3 ciktisini baglar: hic H3 plani olmayan (yalniz kod ile uretilen) film her bolgede gosterilebilir
     forbidden = sorted(set(clean_ter) & H3_FORBIDDEN_TERRITORIES)
     if forbidden and film_uses_h3(sl):

@@ -57,6 +57,8 @@ class ScenarioRequest(BaseModel):
     not_: str = ""
     yeniden: bool = False
     async_job: bool = False
+    # Bos sureklilikte 2. gecis once kimlikleri otomatik onerip yazar; yonetmen bunu acikca kabul etmeli (B-02).
+    sureklilik_oner: bool = False
 
 
 class SaveScenesRequest(BaseModel):
@@ -264,6 +266,13 @@ async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
     """Writes the details of the scenes that have none (or one scene with a Turkish note); ids stay within continuity."""
     validate_slug(slug)
     if body.gecis != 1:
+        if (not body.sureklilik_oner and _continuity_is_empty(slug)
+                and (get_project_dir(slug) / "00_brief" / "brief.md").exists()):
+            raise HTTPException(
+                status_code=409,
+                detail="Süreklilik boş: 2. geçiş önce kimlikleri otomatik önerip continuity.json'a yazar. "
+                       "Bunu onaylayarak yeniden dene ya da yalnız eksikleri 1. geçişle yaz.",
+            )
         await _ensure_continuity(slug)
     args = ["senaryo", film_arg(slug), "--json"]
     if body.gecis is not None:
