@@ -24,6 +24,7 @@ import _ortak
 import _pilot_kare
 import _pilot_kayit
 import _motor_dagit
+import _zirve_rolu
 import oto
 
 # omurga adimi -> oto.py Durak 1 adimi (yalniz ureticisi olanlar; digerleri dogrulayici/kapi ile denetlenir)
@@ -161,7 +162,12 @@ def _durak1_calistir(film, adim, runner_fn):
     kos = _onaysiz(runner_fn) if hedef in ONAYSIZ_ADIMLAR else runner_fn
     uyarilar = []
     hata = oto._durak1_adim_yurut(film, hedef, nesne.get("durum"), kos, [], uyarilar, otomatik_onay=False)
-    return (1, [*uyarilar, hata]) if hata else (0, uyarilar)
+    if hata:
+        return 1, [*uyarilar, hata]
+    if adim == "niyet":
+        # Faz 1.5c: doruk plani iki kareli zirve turune (on-onaydan once; kartlar bayatlamaz)
+        uyarilar = [*uyarilar, *_zirve_rolu.uygula(film)]
+    return 0, uyarilar
 
 
 def _durak2_engeli(film, katman):
