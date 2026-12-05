@@ -142,9 +142,9 @@ def kisa_klip_uyarisi(shot_id, plan_sure, klip_kare, fps):
     if plan_sure / klip_sure <= KISA_KLIP_ORAN:
         return ""
     yuzde = round(100 * klip_sure / plan_sure)
-    return (f"{shot_id}: klip plan süresinin %{yuzde}'u ({_sn(klip_sure)} sn / plan {_sn(plan_sure)} sn); plan süresine "
-            f"dondurularak uzatılırsa donmuş kare kalır. Öneri: planın süresini {_sn(klip_sure)} sn'ye indirin "
-            "(müzik ve ses zamanlaması plan süresine göre kuruludur).")
+    return (f"{shot_id}: klip plandan kısa, plan süresinin %{yuzde}'u ({_sn(klip_sure)} sn / plan {_sn(plan_sure)} sn). "
+            f"Öneri: planın süresini {_sn(klip_sure)} sn'ye indirin (müzik ve ses zamanlaması plan süresine göre "
+            "kuruludur).")
 
 
 def kisa_klip_uyarilari(film, olaylar, fps):

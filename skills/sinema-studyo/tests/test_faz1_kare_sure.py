@@ -42,7 +42,8 @@ def test_sigan_plan_uyarisiz():
 
 def test_kurgu_kisa_klip_uyarisi():
     m = kurgu_cikar.kisa_klip_uyarisi("sc01_sh01", 6.0, 56, 24)
-    assert "%39" in m and "donmuş kare" in m and "sc01_sh01" in m
+    assert "%39" in m and "klip plandan kısa" in m and "sc01_sh01" in m
+    assert "donmuş" not in m and "dondur" not in m          # inceleme minor: olmayan dondurmadan soz edilmez
     assert "2,3 sn" in m                                   # oneri: plan suresini klip suresine indir
     assert kurgu_cikar.kisa_klip_uyarisi("a", 6.0, 141, 24) == ""          # oran 1,02
     assert kurgu_cikar.kisa_klip_uyarisi("a", 3.0, 56, 24) == ""           # oran 1,29 <= 1,5
