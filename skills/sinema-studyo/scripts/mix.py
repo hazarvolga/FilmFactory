@@ -12,6 +12,7 @@
   mix.py sahne   <file> --kesmeler 4.2,9.8,15.0            loudness per scene; flags jumps > 3 LU between neighbours
   mix.py onizle  <film> [--profil studyo|kulaklik|telefon|tv] [--kaynak mix.wav]
                                                            dinleme profili onizlemesi -> 06_ses/onizleme/<profil>.wav (master degismez)
+  mix.py seviye  <file> [--nokta 240]                      ebur128 momentary/short-term zaman serisi (seyrek, LUFS)
   mix.py layer   <video> --add sfx.wav@3.2:-4 [--add amb.wav@0:-12] -o out.mp4
                                                            place extra sounds at times (seconds) with gain (dB)
 
@@ -414,6 +415,49 @@ def cmd_onizle(a):
     print(json.dumps({"profil": profil, "kaynak": kaynak, "onizleme": cikti, "not": "yalniz onizleme; master degismedi"}))
 
 
+# Canli VU / seviye seridi icin ebur128 zaman serisi (momentary 400 ms, short-term 3 s).
+_EBUR_SATIR = re.compile(r"t:\s*([\d.]+)\s+TARGET:.*?M:\s*(-?inf|-?[\d.]+)\s+S:\s*(-?inf|-?[\d.]+)")
+SEVIYE_TABAN_LUFS = -70.0   # EBU R128 mutlak kapisi: altindaki deger sessizlik sayilir (None)
+
+
+def _lufs(ham):
+    try:
+        v = float(ham)
+    except ValueError:
+        return None
+    return v if math.isfinite(v) and v > SEVIYE_TABAN_LUFS else None
+
+
+def ebur128_ayristir(stderr):
+    """ffmpeg `-af ebur128` ciktisindaki satirlari [{t, m, s}] serisine cevirir (LUFS; sessizlik None)."""
+    return [{"t": round(float(m.group(1)), 3), "m": _lufs(m.group(2)), "s": _lufs(m.group(3))}
+            for m in _EBUR_SATIR.finditer(stderr or "")]
+
+
+def _en_yuksek(degerler):
+    var = [v for v in degerler if v is not None]
+    return max(var) if var else None
+
+
+def seviye_seyrelt(seri, nokta):
+    """Seriyi en fazla `nokta` kovaya indirir; kova zamani ilk orneginki, degerler kovadaki en yuksek seviye."""
+    if len(seri) <= nokta:
+        return list(seri)
+    kovalar = [[] for _ in range(nokta)]
+    for i, ornek in enumerate(seri):
+        kovalar[i * nokta // len(seri)].append(ornek)
+    return [{"t": k[0]["t"], "m": _en_yuksek(o["m"] for o in k), "s": _en_yuksek(o["s"] for o in k)} for k in kovalar if k]
+
+
+def cmd_seviye(a):
+    r = ff(["ffmpeg", "-hide_banner", "-nostats", "-i", a.file, "-af", "ebur128", "-f", "null", "-"])
+    seri = ebur128_ayristir(r.stderr)
+    if not seri:
+        sys.exit(f"ebur128 olcumu okunamadi ({a.file}): ses akisi bos veya bozuk")
+    print(json.dumps({"dosya": a.file, "sure": seri[-1]["t"], "aralik_sn": 0.1, "birim": "LUFS",
+                      "noktalar": seviye_seyrelt(seri, a.nokta)}))
+
+
 def cmd_layer(a):
     Path(a.o).parent.mkdir(parents=True, exist_ok=True)
     inputs, fc = ["-i", a.video], []
@@ -450,10 +494,11 @@ def main():
     p.add_argument("--sub-mono", action="store_true", help="<100 Hz alt bas enerjiyi mono topla")
     p = sp.add_parser("sahne"); p.add_argument("file"); p.add_argument("--kesmeler", required=True)
     p = sp.add_parser("onizle"); p.add_argument("film"); p.add_argument("--profil", choices=list(DINLEME_FILTRE)); p.add_argument("--kaynak")
+    p = sp.add_parser("seviye"); p.add_argument("file"); p.add_argument("--nokta", type=int, default=240)
     p = sp.add_parser("layer"); p.add_argument("video"); p.add_argument("--add", action="append", required=True); p.add_argument("-o", required=True)
     a = ap.parse_args()
     {"measure": cmd_measure, "master": cmd_master, "duck": cmd_duck, "stems": cmd_stems, "layer": cmd_layer,
-     "plan": cmd_plan, "sahne": cmd_sahne, "onizle": cmd_onizle}[a.cmd](a)
+     "plan": cmd_plan, "sahne": cmd_sahne, "onizle": cmd_onizle, "seviye": cmd_seviye}[a.cmd](a)
 
 if __name__ == "__main__":
     main()

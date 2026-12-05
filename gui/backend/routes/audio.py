@@ -242,6 +242,28 @@ async def get_audio_waveform(
     return compute_file_waveform(slug, rel_path, points=points)
 
 
+@router.get("/projects/{slug}/audio/levels")
+async def get_audio_levels(
+    slug: str,
+    rel_path: str = Query(...),
+    points: int = Query(default=240, ge=60, le=600),
+) -> dict[str, Any]:
+    """ebur128 momentary/short-term LUFS zaman serisi (seyrek nokta): `sinema.py miks seviye`."""
+    validate_slug(slug)
+    hedef = resolve_project_path(slug, rel_path, must_exist=True)
+    if not hedef.is_file():
+        raise HTTPException(status_code=404, detail=f"Dosya bulunamadi: {rel_path}")
+    code, out, err = await runner.run_capture("miks", ["seviye", str(hedef), "--nokta", str(points)], timeout=60.0)
+    if code != 0:
+        raise HTTPException(status_code=422, detail=err.strip() or out.strip() or f"Seviye olculemedi: {rel_path}")
+    try:
+        sonuc = json.loads(out)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=f"Seviye ciktisi okunamadi: {rel_path}") from exc
+    return {"rel_path": rel_path, "sure": sonuc.get("sure"), "aralik_sn": sonuc.get("aralik_sn"),
+            "birim": sonuc.get("birim", "LUFS"), "noktalar": sonuc.get("noktalar") or []}
+
+
 @router.post("/projects/{slug}/audio/mix/render")
 async def render_mix(slug: str) -> dict[str, Any]:
     validate_slug(slug)

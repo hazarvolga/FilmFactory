@@ -130,3 +130,41 @@ def test_audio_onizleme_dosyalarini_listeler():
                 "url": f"/api/media/{LEGACY_FILM}/06_ses/onizleme/telefon.wav"} in liste
     finally:
         (d / "telefon.wav").unlink()
+
+
+# ---------------------------------------------------------------- canli VU: stem URL ve seviye serisi
+def test_stemler_oynatilabilir_url_ve_kanal_verir():
+    d = FILM / "06_ses" / "stems"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "DX.wav").write_bytes(b"RIFF")
+    try:
+        stem = next(s for s in client.get(API).json()["stems"] if s["name"] == "DX.wav")
+        assert stem == {"name": "DX.wav", "rel_path": "06_ses/stems/DX.wav",
+                        "url": f"/api/media/{LEGACY_FILM}/06_ses/stems/DX.wav", "bus": "dialogue"}
+        assert client.get(stem["url"]).status_code == 200
+    finally:
+        (d / "DX.wav").unlink()
+
+
+def test_seviye_serisi_sinema_miks_seviye_ile(monkeypatch):
+    d = FILM / "06_ses" / "stems"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "MX.wav").write_bytes(b"RIFF")
+    nokta = [{"t": 0.1, "m": -20.0, "s": None}]
+    cagrilar = _sahte_capture(monkeypatch, cikti=json.dumps({"sure": 0.1, "aralik_sn": 0.1, "birim": "LUFS", "noktalar": nokta}))
+    try:
+        r = client.get(f"{API}/levels", params={"rel_path": "06_ses/stems/MX.wav", "points": 120})
+        assert r.status_code == 200, r.text
+        assert r.json() == {"rel_path": "06_ses/stems/MX.wav", "sure": 0.1, "aralik_sn": 0.1, "birim": "LUFS", "noktalar": nokta}
+        assert cagrilar == [("miks", ["seviye", str((d / "MX.wav").resolve()), "--nokta", "120"])]
+    finally:
+        (d / "MX.wav").unlink()
+
+
+def test_seviye_sorgu_dogrulayicilari(monkeypatch):
+    cagrilar = _sahte_capture(monkeypatch)
+    assert client.get(f"{API}/levels", params={"rel_path": "../yeni-film/STATE.md"}).status_code == 403
+    assert client.get(f"{API}/levels", params={"rel_path": "06_ses/stems/yok.wav"}).status_code == 404
+    assert client.get(f"{API}/levels", params={"rel_path": "06_ses/stems/yok.wav", "points": 10}).status_code == 422
+    assert client.get(f"{API}/levels").status_code == 422
+    assert cagrilar == []

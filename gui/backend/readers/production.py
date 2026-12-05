@@ -268,6 +268,9 @@ def _sound_timeline(film_dir: Path) -> dict[str, Any]:
     return {"katmanlar": layers, "toplam_sn": round(max(ends), 2) if ends else 0.0}
 
 
+_STEM_BUS = {"DX": "dialogue", "MX": "music", "FX": "effects", "FOL": "foley", "AMB": "ambience"}  # mix.py BUS_STEM tersi
+
+
 def media_url(slug: str, rel: str) -> str:
     """Tarayicida oynatilabilir proje dosyasi adresi (`GET /api/media/{slug}/{rel}`)."""
     return f"/api/media/{quote(slug, safe='')}/" + "/".join(quote(p, safe="") for p in rel.split("/"))
@@ -294,7 +297,8 @@ def read_audio(slug: str) -> dict[str, Any]:
     stems = []
     if stems_dir.exists():
         for wav in sorted(stems_dir.glob("*.wav")):
-            stems.append({"name": wav.name, "rel_path": f"06_ses/stems/{wav.name}"})
+            rel = f"06_ses/stems/{wav.name}"
+            stems.append({"name": wav.name, "rel_path": rel, "url": media_url(slug, rel), "bus": _STEM_BUS.get(wav.stem)})
 
     onizleme_dir = film_dir / "06_ses" / "onizleme"
     onizlemeler = [
