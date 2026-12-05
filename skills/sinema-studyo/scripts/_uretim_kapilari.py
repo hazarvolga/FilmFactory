@@ -298,16 +298,20 @@ def _editorial_gate(film: Path) -> dict:
     teslim_dir = film / _ortak.TESLIM_DIZINI
     lisans_md = teslim_dir / "LICENSE_REPORT.md"
     rights_json = film.joinpath(*_ortak.HAKLAR_YOLU)
-    if lisans_md.exists() or rights_json.exists():
+    haklar = _ortak.json_oku(rights_json, {}) if rights_json.exists() else {}
+    # film_baslat'in iskelet rights.json'u (bos listeler + varsayilan other_models) lisans/hak kaydi sayilmaz.
+    hak_kaydi = isinstance(haklar, dict) and any(isinstance(v, list) and v for k, v in haklar.items() if k != "other_models")
+    if lisans_md.exists() or hak_kaydi:
         detay = "08_teslim altinda lisans/hak kaydi mevcut."
-        haklar = _ortak.json_oku(rights_json, {}) if rights_json.exists() else {}
         stok = haklar.get(_ortak.HAKLAR_STOK_ALANI) if isinstance(haklar, dict) else None
         ph = [k for k in (stok or []) if isinstance(k, dict) and k.get("source") == _ortak.HAKLAR_STOK_KAYNAK_POLYHAVEN]
         if ph:
             detay += f" Poly Haven (CC0) varligi: {len(ph)} kayit."
         maddeler.append(_madde("lisans_raporu", "Lisans & Haklar Raporu", "ok", detay))
     else:
-        maddeler.append(_madde("lisans_raporu", "Lisans & Haklar Raporu", "uyari", "08_teslim/LICENSE_REPORT.md veya rights.json yok."))
+        neden = "rights.json yalniz iskelet, hak kaydi yok" if rights_json.exists() else "rights.json yok"
+        maddeler.append(_madde("lisans_raporu", "Lisans & Haklar Raporu", "uyari",
+                               f"08_teslim/LICENSE_REPORT.md yok; {neden} (sinema.py lisans)."))
 
     # Tekil upscale take'leri ve sosyal kesimler teslim master'i sayilmaz.
     teslim_video = sorted(p for klasor in (teslim_dir, teslim_dir / "masters") for p in klasor.glob("*")

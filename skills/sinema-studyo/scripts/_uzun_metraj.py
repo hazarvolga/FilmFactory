@@ -156,9 +156,14 @@ def tamamlanma(film):
     film = Path(film)
     shots = _shotlar(film)
     secili = {r.get("shot") for r in _ortak.take_log(film) if (r.get("karar") or "").upper() == "SECILDI"}
-    eksik = [s["id"] for s in _sahneler(film) if not any(p in secili for p in _sahne_planlari(s, shots))]
-    maddeler = [_madde("sahne_take", "Her sahnenin secili take'i", "uyari" if eksik else "ok",
-                       ("Secili take'i olmayan sahne: " + ", ".join(eksik)) if eksik else "Her sahnede secili take var.")]
+    sahneler = _sahneler(film)
+    eksik = [s["id"] for s in sahneler if not any(p in secili for p in _sahne_planlari(s, shots))]
+    if not sahneler or not secili:  # bos film "tamam" sayilmaz: sahne ya da SECILDI kaydi yoksa olculecek bir sey yok
+        detay = "Senaryoda sahne yok." if not sahneler else "SECILDI kaydi yok."
+        maddeler = [_madde("sahne_take", "Her sahnenin secili take'i", "uyari", detay)]
+    else:
+        maddeler = [_madde("sahne_take", "Her sahnenin secili take'i", "uyari" if eksik else "ok",
+                           ("Secili take'i olmayan sahne: " + ", ".join(eksik)) if eksik else "Her sahnede secili take var.")]
     edit_yolu = film / "05_kurgu" / "edit.json"
     klipler = (_ortak.json_oku(edit_yolu, {}) or {}).get("klipler") or [] if edit_yolu.exists() else []
     if not edit_yolu.exists():
