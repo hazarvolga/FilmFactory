@@ -277,6 +277,12 @@ def media_url(slug: str, rel: str) -> str:
     return f"/api/media/{quote(slug, safe='')}/" + "/".join(quote(p, safe="") for p in rel.split("/"))
 
 
+def _mix_surum(wav: Path) -> tuple[int, str]:
+    """`mix-vN.wav` sürüm numarası (sayısal; `v10` > `v9`); numarasız ad 0 sayılır, eşitlikte ad."""
+    digits = wav.stem[len("mix-v"):]
+    return (int(digits) if digits.isdigit() else 0, wav.name)
+
+
 def read_audio(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     sound = _read_json(film_dir / "06_ses" / "sound.json", {"items": []}) or {"items": []}
@@ -291,7 +297,7 @@ def read_audio(slug: str) -> dict[str, Any]:
         yt_mix = mix_dir / "mix_youtube_14lufs.wav"
         if yt_mix.exists():
             mix_renders.append({"name": yt_mix.name, "rel_path": f"06_ses/mix/{yt_mix.name}"})
-        for wav in sorted(mix_dir.glob("mix-v*.wav"), reverse=True):
+        for wav in sorted(mix_dir.glob("mix-v*.wav"), key=_mix_surum, reverse=True):
             mix_renders.append({"name": wav.name, "rel_path": f"06_ses/mix/{wav.name}"})
 
     stems_dir = film_dir / "06_ses" / "stems"
