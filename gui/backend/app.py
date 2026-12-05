@@ -46,6 +46,7 @@ from .routes import (
     subtitles,
     system,
     take_split,
+    teslim,
     uretim_durum,
 )
 from .runner import runner
@@ -115,6 +116,7 @@ for router in (
     shoot.router,
     blender.router,
     take_split.router,
+    teslim.router,
     queue.router,
     master.router,
     subtitles.router,
