@@ -6,10 +6,10 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import _kunye
 import pytest
 from fastapi.testclient import TestClient
 
-import _kunye
 from gui.backend import guards
 from gui.backend.app import app
 from gui.backend.routes import kunye as kunye_route

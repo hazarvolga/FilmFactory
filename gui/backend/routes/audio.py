@@ -11,7 +11,13 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
-from ..editors import DINLEME_PROFILLERI, save_listen_profile, save_mix_bus_state, save_mix_ducking, save_mix_plan
+from ..editors import (
+    DINLEME_PROFILLERI,
+    save_listen_profile,
+    save_mix_bus_state,
+    save_mix_ducking,
+    save_mix_plan,
+)
 from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
 from ..readers import compute_file_waveform, media_url, read_audio
 from ..runner import runner

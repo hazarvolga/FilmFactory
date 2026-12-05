@@ -6,11 +6,11 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import _ortak
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-import _ortak
 from gui.backend import guards
 from gui.backend.app import app
 from gui.backend.routes import audio_uretim
