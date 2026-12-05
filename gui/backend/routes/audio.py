@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .. import models_scan  # noqa: F401  (puts the skill scripts on sys.path)
-from ..editors import save_mix_bus_state, save_mix_plan
+from ..editors import save_mix_bus_state, save_mix_ducking, save_mix_plan
 from ..guards import film_arg, get_project_dir, resolve_project_path, validate_slug
 from ..readers import compute_file_waveform, read_audio
 from ..runner import runner
@@ -46,6 +46,14 @@ class MixBusUpdateRequest(BaseModel):
     gain_db: float | None = Field(default=None, ge=-60.0, le=12.0)
     mute: bool | None = None
     solo: bool | None = None
+
+
+class MixDuckingRequest(BaseModel):
+    acik: bool | None = None
+    duck_db: float | None = Field(default=None, ge=1.0, le=30.0)
+    attack_ms: float | None = Field(default=None, ge=1.0, le=1000.0)
+    release_ms: float | None = Field(default=None, ge=10.0, le=5000.0)
+    esik: float | None = Field(default=None, ge=0.001, le=1.0)
 
 
 class MasterAudioRequest(BaseModel):
@@ -173,6 +181,14 @@ async def patch_mix_bus(slug: str, bus: str, body: MixBusUpdateRequest) -> dict[
     validate_slug(slug)
     save_mix_bus_state(slug, bus, body.model_dump(exclude_none=True))
     return {"ok": True, "audio": read_audio(slug)}
+
+
+@router.patch("/projects/{slug}/audio/mix-plan/ducking")
+async def patch_mix_ducking(slug: str, body: MixDuckingRequest) -> dict[str, Any]:
+    """Miks plani ducking: muzik kanali diyalog kanalina gore sidechain ile bastirilir; bir sonraki miks render'inda duyulur."""
+    validate_slug(slug)
+    ducking = save_mix_ducking(slug, body.model_dump(exclude_none=True))
+    return {"ok": True, "ducking": ducking, "audio": read_audio(slug)}
 
 
 @router.get("/projects/{slug}/audio/waveform")

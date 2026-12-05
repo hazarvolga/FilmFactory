@@ -151,12 +151,55 @@ def cmd_master(a):
     after = proje_miksi_olc(a.o)
     print(json.dumps({"target": a.target, "goal": {"I": I, "TP": TP}, "before": m, "after": after}, indent=1))
 
+DUCK_VARSAYILAN = {"duck_db": 10.0, "attack_ms": 20.0, "release_ms": 400.0, "esik": 0.03}
+DUCK_SINIR = {"duck_db": (1.0, 30.0), "attack_ms": (1.0, 1000.0), "release_ms": (10.0, 5000.0), "esik": (0.001, 1.0)}
+
+
+def duck_filtre(duck_db, attack_ms=20.0, release_ms=400.0, esik=0.03):
+    """Muzigi diyalog/efekt altinda bastiran sidechain kompresor (tek kaynak: `duck` ve miks plani `ducking`)."""
+    return (f"sidechaincompress=threshold={esik:g}:ratio={max(2.0, duck_db / 2):g}"
+            f":attack={attack_ms:g}:release={release_ms:g}")
+
+
+def ducking_ayar(plan):
+    """mix.json `ducking` kaydini sinirli degerlerle doner; kayit yoksa ya da `acik` degilse None (eski cikti degismez)."""
+    ham = plan.get("ducking") if isinstance(plan, dict) else None
+    if not isinstance(ham, dict) or ham.get("acik") is not True:
+        return None
+    ayar = {"acik": True}
+    for alan, varsayilan in DUCK_VARSAYILAN.items():
+        try:
+            deger = float(ham.get(alan, varsayilan))
+        except (TypeError, ValueError):
+            deger = varsayilan
+        alt, ust = DUCK_SINIR[alan]
+        ayar[alan] = min(ust, max(alt, deger))
+    return ayar
+
+
+def ana_miks_grafi(stem_adlari, ducking=None, sub_mono=False):
+    """Stem dosyalarini (girdi sirasi = stem_adlari) ana miks grafina baglar: ducking -> amix -> alt bas mono -> [o]."""
+    etiket = {s: f"[{i}:a]" for i, s in enumerate(stem_adlari)}
+    parcalar = []
+    if ducking and "DX" in etiket and "MX" in etiket:
+        parcalar.append(f"{etiket['DX']}asplit=2[dxk][dxsc]")
+        filtre = duck_filtre(ducking["duck_db"], ducking["attack_ms"], ducking["release_ms"], ducking["esik"])
+        parcalar.append(f"{etiket['MX']}[dxsc]{filtre}[mxd]")
+        etiket = {**etiket, "DX": "[dxk]", "MX": "[mxd]"}
+    girdiler = "".join(etiket[s] for s in stem_adlari)
+    son = "[mixraw]" if sub_mono else "[o]"
+    parcalar.append(f"{girdiler}amix=inputs={len(stem_adlari)}:normalize=0{son}")
+    if sub_mono:
+        parcalar.append(sub_mono_filter(100, "[mixraw]", "[o]"))
+    return ";".join(parcalar)
+
+
 def cmd_duck(a):
     d = int(a.music_start * 1000)
     Path(a.o).parent.mkdir(parents=True, exist_ok=True)
     fc = (f"[1:a]adelay={d}|{d},volume={a.music_db}dB,aformat=channel_layouts=stereo[m];"
           f"[0:a]aformat=channel_layouts=stereo,asplit=2[sc][dry];"
-          f"[m][sc]sidechaincompress=threshold=0.03:ratio={max(2, a.duck_db / 2)}:attack=20:release=400[md];"
+          f"[m][sc]{duck_filtre(a.duck_db)}[md];"
           f"[dry][md]amix=inputs=2:duration=first:normalize=0[a]")
     ff(["ffmpeg", "-v", "error", "-y", "-i", a.video, "-i", a.music, "-filter_complex", fc, "-map", "0:v", "-map", "[a]",
         "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", a.o])
@@ -230,11 +273,7 @@ def render_plan(film, plan_p, out_mix, stem_dir, carve=False, sub_mono=False):
     ins = []
     for v in stemler.values():
         ins += ["-i", v]
-    mix_fc = "".join(f"[{i}:a]" for i in range(len(stemler))) + f"amix=inputs={len(stemler)}:normalize=0[mixraw]"
-    if sub_mono:
-        mix_fc += ";" + sub_mono_filter(100, "[mixraw]", "[o]")
-    else:
-        mix_fc = mix_fc.replace("[mixraw]", "[o]")
+    mix_fc = ana_miks_grafi(list(stemler), ducking=ducking_ayar(plan), sub_mono=sub_mono)
     Path(out_mix).parent.mkdir(parents=True, exist_ok=True)
     ff(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", mix_fc, "-map", "[o]", "-c:a", "pcm_s24le", out_mix])
     return stemler, sure
