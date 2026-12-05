@@ -729,21 +729,37 @@ def _mcp_client_targets() -> list[dict[str, Any]]:
     ]
 
 
-def _is_mcp_configured(kind: str, path: Path) -> bool:
+_MCP_VARSAYILAN_URL = "http://127.0.0.1:8742"  # mcp/filmfactory_mcp.py: FILMFACTORY_API_URL yoksa bu adres
+
+
+def _mcp_configured_url(kind: str, path: Path) -> str | None:
+    """Istemci dosyasindaki filmfactory kaydinin baktigi API adresi; kayit yoksa None. Dosyaya yazmaz."""
     if not path.is_file():
-        return False
+        return None
     try:
         raw = path.read_text(encoding="utf-8")
         if not raw.strip():
-            return False
+            return None
         if kind == "json":
             data = json.loads(raw)
-            return isinstance(data, dict) and "filmfactory" in (data.get("mcpServers") or {})
-        import tomllib
-        data = tomllib.loads(raw)
-        return isinstance(data, dict) and "filmfactory" in (data.get("mcp_servers") or {})
+            servers = data.get("mcpServers") if isinstance(data, dict) else None
+        else:
+            import tomllib
+            data = tomllib.loads(raw)
+            servers = data.get("mcp_servers") if isinstance(data, dict) else None
+        entry = servers.get("filmfactory") if isinstance(servers, dict) else None
+        if not isinstance(entry, dict):
+            return None
+        env = entry.get("env") if isinstance(entry.get("env"), dict) else {}
+        url = env.get("FILMFACTORY_API_URL")
+        return str(url).strip().rstrip("/") if isinstance(url, str) and url.strip() else _MCP_VARSAYILAN_URL
     except (OSError, ValueError, TypeError):
-        return False
+        return None
+
+
+def _is_mcp_configured(kind: str, path: Path) -> bool:
+    """Kayit var VE bu sunucunun adresine bakiyor (L-04): kapali bir porta bakan kayit "Bagli" sayilmaz."""
+    return _mcp_configured_url(kind, path) == _api_base_url()
 
 
 def _collect_mcp_status() -> dict[str, Any]:
@@ -762,6 +778,7 @@ def _collect_mcp_status() -> dict[str, Any]:
             "path": str(p).replace(str(Path.home()), "~"),
             "file_exists": p.is_file(),
             "configured": _is_mcp_configured(t["kind"], p),
+            "configured_url": _mcp_configured_url(t["kind"], p),
         })
     api_url = _api_base_url()
     json_snippet = json.dumps({"mcpServers": {"filmfactory": entry}}, ensure_ascii=False, indent=2)
