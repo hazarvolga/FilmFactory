@@ -161,3 +161,103 @@ def test_yerel_hikaye_modeli_bosaltmada_dogru_modeli_bosaltir(cfg, monkeypatch):
     monkeypatch.setattr(_yorumcu._mlx_istemci, "model_bosalt", lambda m, **kw: bosaltilan.append(m) or True)
     _yorumcu.hikaye_bosalt()
     assert bosaltilan == ["m/qwen-30b"]
+
+
+def _byok_ayarla(cfg, monkeypatch, url=BYOK_URL):
+    cfg.write_text(json.dumps({"niyet_modeli": "m/gemma-4b", "hikaye_modeli": ps.BYOK_ID}), encoding="utf-8")
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", url)
+    monkeypatch.setenv("FF_PROMPT_API_KEY", BYOK_KEY)
+    monkeypatch.setenv("FF_PROMPT_MODEL", BYOK_MODEL)
+
+
+def _zengin_film(tmp_path):
+    film = tmp_path / "film_byok"
+    (film / "00_brief").mkdir(parents=True)
+    (film / "02_senaryo").mkdir(parents=True)
+    (film / "03_previz").mkdir(parents=True)
+    (film / "00_brief" / "brief.md").write_text("# Brief\n- Amac: test\n", encoding="utf-8")
+    (film / "00_brief" / "anlatim.md").write_text("Kucuk bir kopek.", encoding="utf-8")
+    (film / "03_previz" / "shotlist.json").write_text(json.dumps({"shots": []}), encoding="utf-8")
+    (film / "continuity.json").write_text(json.dumps({
+        "characters": {"kopek": {"description": "small dog", "tr": "Kopek"}},
+        "locations": {"sokak": {"description": "city street", "tr": "Sokak"}},
+        "time_of_day": {},
+        "objects": {},
+    }), encoding="utf-8")
+    (film / "02_senaryo" / "senaryo.json").write_text(json.dumps({"sahneler": [
+        {"id": "s01", "no": 1, "baslik": "Giris", "olay": "Kopek sokakta.", "mekan": "", "saat": "",
+         "karakterler": [], "nesneler": [], "ses": {"ortam": "", "muzik": "", "efekt": ""},
+         "detay": True, "zenginlestirildi": False},
+    ]}), encoding="utf-8")
+    return film
+
+
+def test_gecersiz_byok_url_status_2_sizdirmaz_422_ve_cli_2_doner(cfg, tmp_path, monkeypatch):
+    import argparse
+    _byok_ayarla(cfg, monkeypatch, url="ftp://ornek-hikaye.invalid/v1")
+    film = _zengin_film(tmp_path)
+    monkeypatch.setattr(hikaye._ortak, "film_yolu", lambda _f: film)
+
+    with pytest.raises(su.OneriHatasi) as e_oner:
+        su.oner("# Brief\n- Amac: test", [], anlatim="Kopek.")
+    assert e_oner.value.kod == 422 and "http" in e_oner.value.mesaj
+
+    with pytest.raises(su.OneriHatasi) as e_zengin:
+        su.zenginlestir("galyon", "ottoman galleon", tur="tasit")
+    assert e_zengin.value.kod == 422
+
+    with pytest.raises(su.OneriHatasi) as e_genel:
+        su.zenginlestir_genel("characters", "kopek", "small dog", tur="hayvan")
+    assert e_genel.value.kod == 422
+
+    with pytest.raises(sz.ZenginHatasi) as e_sahne:
+        sz.oner(film)
+    assert e_sahne.value.kod == 422
+
+    with pytest.raises(SystemExit) as e_cli:
+        hikaye.k_sureklilik(argparse.Namespace(film="f", yaz=False, kaynak="yonetmen", json=True))
+    assert e_cli.value.code == 2
+
+
+@pytest.mark.parametrize(("saglayici_kod", "beklenen_http", "beklenen_cli"), [
+    (502, 502, 4),
+    (503, 503, 3),
+])
+def test_byok_saglayici_502_503_kodlari_korunur(cfg, tmp_path, monkeypatch, saglayici_kod, beklenen_http, beklenen_cli):
+    import argparse
+    _byok_ayarla(cfg, monkeypatch)
+    film = _zengin_film(tmp_path)
+    monkeypatch.setattr(hikaye._ortak, "film_yolu", lambda _f: film)
+
+    def patlat(_govde):
+        raise ps.SaglayiciHatasi(saglayici_kod, f"saglayici hata {saglayici_kod}")
+
+    with pytest.raises(su.OneriHatasi) as e_oner:
+        su.oner("# Brief\n- Amac: test", [], gonder=patlat, anlatim="Kopek.")
+    assert e_oner.value.kod == beklenen_http
+
+    with pytest.raises(su.OneriHatasi) as e_zengin:
+        su.zenginlestir("galyon", "ottoman galleon", tur="tasit", gonder=patlat)
+    assert e_zengin.value.kod == beklenen_http
+
+    with pytest.raises(su.OneriHatasi) as e_genel:
+        su.zenginlestir_genel("characters", "kopek", "small dog", tur="hayvan", gonder=patlat)
+    assert e_genel.value.kod == beklenen_http
+
+    with pytest.raises(sz.ZenginHatasi) as e_sahne:
+        sz.oner(film, gonder=patlat)
+    assert e_sahne.value.kod == beklenen_http
+
+    with pytest.raises(SystemExit) as e_cli:
+        hikaye.k_sureklilik(argparse.Namespace(film="f", yaz=False, kaynak="yonetmen", json=True), gonder=patlat)
+    assert e_cli.value.code == beklenen_cli
+
+
+def test_k_sureklilik_bos_brief_cli_cikis_kodu_2(tmp_path, monkeypatch):
+    import argparse
+    film = _zengin_film(tmp_path)
+    (film / "00_brief" / "brief.md").write_text("   ", encoding="utf-8")
+    monkeypatch.setattr(hikaye._ortak, "film_yolu", lambda _f: film)
+    with pytest.raises(SystemExit) as e_cli:
+        hikaye.k_sureklilik(argparse.Namespace(film="f", yaz=False, kaynak="yonetmen", json=True), gonder=lambda _g: {})
+    assert e_cli.value.code == 2

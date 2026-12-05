@@ -248,6 +248,32 @@ def test_zenginlestir_hatalari(monkeypatch):
     assert client.post(f"/api/projects/{LEGACY_FILM}/cast/objects/yok/enrich").status_code == 404
 
 
+def test_zenginlestir_byok_gecersiz_url_422_ve_saglayici_hatalari(tmp_path, monkeypatch):
+    import urllib.error
+    import _prompt_saglayici as ps
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"niyet_modeli": "m/gemma-4b", "hikaye_modeli": ps.BYOK_ID}), encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg))
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "ftp://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "sahte-anahtar-gizli")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "ornek/buyuk")
+    monkeypatch.setattr(cast_realism._yorumcu, "bosalt", lambda *a, **k: None)
+
+    r_url = client.post(f"{BASE}/enrich")
+    assert r_url.status_code == 422
+    assert "http" in r_url.json()["detail"] and "sahte-anahtar-gizli" not in r_url.json()["detail"]
+
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "https://ornek.invalid/v1")
+    monkeypatch.setattr(ps, "_ac", lambda _req, _t: (_ for _ in ()).throw(
+        urllib.error.HTTPError("https://ornek.invalid/v1/chat/completions", 401, "Unauthorized", {}, None)
+    ))
+    assert client.post(f"{BASE}/enrich").status_code == 502
+
+    monkeypatch.setattr(ps, "_ac", lambda _req, _t: (_ for _ in ()).throw(urllib.error.URLError("offline")))
+    assert client.post(f"{BASE}/enrich").status_code == 503
+
+
 def test_tarif_yaz_yonetmen_onayi_ile_description_degisir():
     r = client.put(f"{BASE}/description", json={"en": ZENGIN})
     assert r.status_code == 200 and r.json()["tarif_kelime"] >= 25

@@ -123,7 +123,7 @@ def _cagir(parca, kayit, gonder, token_sahne=None, model=None):
     except ZenginHatasi:
         raise
     except _prompt_saglayici.SaglayiciHatasi as exc:
-        raise ZenginHatasi(exc.kod, exc.mesaj) from None
+        raise ZenginHatasi(422 if exc.kod == 2 else exc.kod, exc.mesaj) from None
     except (_mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi) as exc:
         raise ZenginHatasi(503, getattr(exc, "mesaj", None) or str(exc)) from exc
     except OSError as exc:

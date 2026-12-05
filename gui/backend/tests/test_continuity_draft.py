@@ -145,3 +145,32 @@ def test_route_passes_saved_ids_to_the_model(monkeypatch):
     assert r.status_code == 200
     assert "husnu_usta = Hüsnü Usta" in yakala["kayitli"] and "aksam = Akşam" in yakala["kayitli"]
     assert r.json()["oneri"]["time_of_day"] == {}            # kayitli 'aksam' varken 'evening' onerilmez
+
+
+def test_continuity_draft_byok_gecersiz_url_422_ve_saglayici_hatalari(tmp_path, monkeypatch):
+    import urllib.error
+    import _prompt_saglayici as ps
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"niyet_modeli": "m/gemma-4b", "hikaye_modeli": ps.BYOK_ID}), encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg))
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "ftp://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "sahte-anahtar-gizli")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "ornek/buyuk")
+    monkeypatch.setattr(projects, "unload_model", lambda: None)
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+
+    r_url = client.post(f"/api/projects/{ORDER_FILM}/continuity/draft")
+    assert r_url.status_code == 422
+    assert "http" in r_url.json()["detail"] and "sahte-anahtar-gizli" not in r_url.json()["detail"]
+
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "https://ornek.invalid/v1")
+    monkeypatch.setattr(ps, "_ac", lambda _req, _t: (_ for _ in ()).throw(
+        urllib.error.HTTPError("https://ornek.invalid/v1/chat/completions", 401, "Unauthorized", {}, None)
+    ))
+    r_502 = client.post(f"/api/projects/{ORDER_FILM}/continuity/draft")
+    assert r_502.status_code == 502
+
+    monkeypatch.setattr(ps, "_ac", lambda _req, _t: (_ for _ in ()).throw(urllib.error.URLError("offline")))
+    r_503 = client.post(f"/api/projects/{ORDER_FILM}/continuity/draft")
+    assert r_503.status_code == 503

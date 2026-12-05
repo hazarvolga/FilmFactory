@@ -30,7 +30,7 @@ def draft_continuity(brief_md: str, shots: list[dict[str, Any]],
     try:
         return _sureklilik.oner(brief_md, shots, gonder=gonder, anlatim=anlatim, kayitli=kayitli)
     except _sureklilik.OneriHatasi as exc:
-        raise HTTPException(status_code=exc.kod, detail=exc.mesaj) from exc
+        raise HTTPException(status_code=422 if exc.kod == 2 else exc.kod, detail=exc.mesaj) from exc
 
 
 def saved_ids_summary(continuity: dict[str, Any]) -> str:

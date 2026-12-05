@@ -332,7 +332,7 @@ async def post_scene_enrich(slug: str, body: EnrichRequest) -> dict[str, Any]:
         try:
             oneri = await asyncio.to_thread(_sahne_zengin.oner, film)
         except _sahne_zengin.ZenginHatasi as exc:
-            raise HTTPException(status_code=exc.kod, detail=exc.mesaj) from exc
+            raise HTTPException(status_code=422 if exc.kod == 2 else exc.kod, detail=exc.mesaj) from exc
         finally:
             await asyncio.to_thread(unload_model)
     if not body.yaz:

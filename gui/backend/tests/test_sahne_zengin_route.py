@@ -63,3 +63,31 @@ def test_kimlik_yoksa_422_ve_olmayan_film_404(slug, monkeypatch):
     monkeypatch.setattr(story, "unload_model", lambda: None)
     assert client.post(f"/api/projects/{slug}/story/sahne-zenginlestir", json={"yaz": False}).status_code == 422
     assert client.post("/api/projects/yok-boyle-film/story/sahne-zenginlestir", json={}).status_code == 404
+
+
+def test_byok_gecersiz_url_422_ve_saglayici_hatalari(slug, tmp_path, monkeypatch):
+    import urllib.error
+    import _prompt_saglayici as ps
+
+    monkeypatch.undo()
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"niyet_modeli": "m/gemma-4b", "hikaye_modeli": ps.BYOK_ID}), encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg))
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "ftp://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "sahte-anahtar-gizli")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "ornek/buyuk")
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+    monkeypatch.setattr(story, "unload_model", lambda: None)
+
+    r_url = client.post(f"/api/projects/{slug}/story/sahne-zenginlestir", json={"yaz": False})
+    assert r_url.status_code == 422
+    assert "http" in r_url.json()["detail"] and "sahte-anahtar-gizli" not in r_url.json()["detail"]
+
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "https://ornek.invalid/v1")
+    monkeypatch.setattr(ps, "_ac", lambda _req, _t: (_ for _ in ()).throw(
+        urllib.error.HTTPError("https://ornek.invalid/v1/chat/completions", 401, "Unauthorized", {}, None)
+    ))
+    assert client.post(f"/api/projects/{slug}/story/sahne-zenginlestir", json={"yaz": False}).status_code == 502
+
+    monkeypatch.setattr(ps, "_ac", lambda _req, _t: (_ for _ in ()).throw(urllib.error.URLError("offline")))
+    assert client.post(f"/api/projects/{slug}/story/sahne-zenginlestir", json={"yaz": False}).status_code == 503

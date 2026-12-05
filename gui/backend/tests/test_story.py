@@ -120,3 +120,51 @@ def test_continuity_draft_gets_the_screenplay_scenes(monkeypatch):
     finally:
         for n in ("senaryo.json", "senaryo.json.bak", "hikaye.json"):
             (FILM / "02_senaryo" / n).unlink(missing_ok=True)
+
+
+def test_hikaye_byok_gecersiz_url_ve_sureklilik_cikis_kodu_eslemesi(tmp_path, monkeypatch):
+    import asyncio
+    import json
+    from fastapi import HTTPException
+    from gui.backend.routes import story
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"niyet_modeli": "m/gemma-4b", "hikaye_modeli": "openai_uyumlu"}), encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg))
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "ftp://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "sahte-anahtar-gizli")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "ornek/buyuk")
+
+    brief_p = FILM / "00_brief" / "brief.md"
+    onceki_brief = brief_p.read_text(encoding="utf-8") if brief_p.exists() else None
+    try:
+        brief_p.write_text("# Brief\n- Amac: test\n", encoding="utf-8")
+        # sinopsis: gecersiz BYOK URL -> HTTP 422 (500 veya 2 degil)
+        r_sin = client.post(f"{BASE}/sinopsis", json={})
+        assert r_sin.status_code == 422 and "http" in r_sin.json()["detail"]
+
+        # hikaye sureklilik: gecersiz BYOK URL -> HTTP 422 (500 degil)
+        with pytest.raises(HTTPException) as e_url:
+            asyncio.run(story._hikaye(["sureklilik", str(FILM), "--json"]))
+        assert e_url.value.status_code == 422 and "http" in e_url.value.detail
+
+        # hikaye sureklilik: bos brief (OneriHatasi 422) -> HTTP 422 (500 degil)
+        brief_p.write_text("   ", encoding="utf-8")
+        with pytest.raises(HTTPException) as e_bos:
+            asyncio.run(story._hikaye(["sureklilik", str(FILM), "--json"]))
+        assert e_bos.value.status_code == 422
+
+        # _hikaye cikis kodu eslemesi: 2->422, 3->503, 4->502
+        for cli_kod, beklenen_http in ((2, 422), (3, 503), (4, 502)):
+            async def _sahte_capture(_sub, _args, _kod=cli_kod, **_kw):
+                return _kod, "", f"HATA: test {_kod}"
+
+            monkeypatch.setattr(story.runner, "run_capture", _sahte_capture)
+            with pytest.raises(HTTPException) as e_map:
+                asyncio.run(story._hikaye(["sureklilik", str(FILM), "--json"]))
+            assert e_map.value.status_code == beklenen_http
+    finally:
+        if onceki_brief is None:
+            brief_p.unlink(missing_ok=True)
+        else:
+            brief_p.write_text(onceki_brief, encoding="utf-8")
