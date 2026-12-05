@@ -11,6 +11,7 @@ import urllib.error
 from pathlib import Path
 
 import _karakter
+import _kimlik_ad
 import _mlx_istemci
 import _muhendislik
 import _ortak
@@ -223,8 +224,9 @@ class OneriHatasi(Exception):
 
 
 def temiz_id(deger):
+    """Kimlik: ASCII, alt cizgili, en cok 40 karakter; uzun ad sozcuk sinirinda kesilir ve `_` ile bitmez."""
     s = re.sub(r"[^a-z0-9]+", "_", str(deger).translate(ID_TEMIZ).lower()).strip("_")
-    return s[:40]
+    return _kimlik_ad.kimlik_kes(s, 40)
 
 
 def _girdi(brief_md, shots, anlatim="", kayitli=""):
