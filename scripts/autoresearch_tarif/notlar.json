@@ -4,62 +4,133 @@
     {
       "id": "deli_marangoz", "set": "egitim", "beklenen_tur": "insan", "donem": "1890s Ottoman Istanbul",
       "mekanlar": ["galata_sokagi", "tersane"], "ayiklanmali": true,
-      "metin": "Uzun boylu, sakallı, yaşlı bir adam. Hırpalanmış, koyu renk ıslak yün pelerin. Hayalet gibi çökmüş bir yüz. Islak Arnavut kaldırımlarda yürüyor."
+      "metin": "Uzun boylu, sakallı, yaşlı bir adam. Hırpalanmış, koyu renk ıslak yün pelerin. Hayalet gibi çökmüş bir yüz. Islak Arnavut kaldırımlarda yürüyor.",
+      "korunmali": [
+        ["tall"],
+        ["beard", "bearded"],
+        ["wool cloak", "woolen cloak", "woollen cloak", "wool cape", "woolen cape", "wool mantle", "wool aba"],
+        ["hollow", "sunken", "gaunt"]
+      ]
     },
     {
       "id": "suleyman_reis", "set": "egitim", "beklenen_tur": "insan", "donem": "1890s Ottoman Istanbul",
       "mekanlar": ["kayik_iskelesi"], "ayiklanmali": false,
-      "metin": "Elli yaşlarında kayıkçı reisi. Ucları balmumuyla kıvrılmış kalın bıyık, güneşten kararmış ten, kalın parmaklı nasırlı eller. Belinde kırmızı kuşak, elinde iki kürek."
+      "metin": "Elli yaşlarında kayıkçı reisi. Ucları balmumuyla kıvrılmış kalın bıyık, güneşten kararmış ten, kalın parmaklı nasırlı eller. Belinde kırmızı kuşak, elinde iki kürek.",
+      "korunmali": [
+        ["red sash", "red waist sash", "crimson sash", "crimson waist sash", "red wool sash", "red cloth sash", "red woven sash", "scarlet sash"],
+        ["two oars", "pair of oars", "two wooden oars", "pair of wooden oars", "two heavy oars", "two weathered oars", "two rowing oars"],
+        ["fifties", "50s", "fifty"],
+        ["waxed mustache", "waxed moustache", "wax-curled mustache", "wax-curled moustache", "waxed thick mustache", "waxed thick moustache", "waxed handlebar mustache", "waxed handlebar moustache"]
+      ]
     },
     {
       "id": "kara_kopek", "set": "egitim", "beklenen_tur": "hayvan", "donem": "1890s Ottoman Istanbul",
       "mekanlar": ["galata_sokagi"], "ayiklanmali": true,
-      "metin": "Sokak köpeği, iri, kara tüylü, sol kulağı yırtık. Yağmurda çöp yığınlarının arasında dolaşıyor."
+      "metin": "Sokak köpeği, iri, kara tüylü, sol kulağı yırtık. Yağmurda çöp yığınlarının arasında dolaşıyor.",
+      "korunmali": [
+        ["dog", "hound", "mongrel", "stray"],
+        ["large", "big", "hulking", "heavy-built", "heavy"],
+        ["black fur", "black coat", "black pelt", "black shaggy fur", "black matted fur", "black shaggy coat", "black matted coat"],
+        ["torn left ear", "ripped left ear", "notched left ear", "ragged left ear", "left ear torn", "left ear ripped", "left ear notched"]
+      ]
     },
     {
       "id": "golge_yaratik", "set": "egitim", "beklenen_tur": "yaratik", "donem": "timeless dark fantasy",
       "mekanlar": ["sisli_bataklik"], "ayiklanmali": true,
-      "metin": "Bataklıktan çıkan, insan boyunun iki katı, kemikli, yosun kaplı bir yaratık. Üç uzun parmaklı elleri var, gözleri soluk yeşil yanıyor. Gece sisin içinde bekliyor."
+      "metin": "Bataklıktan çıkan, insan boyunun iki katı, kemikli, yosun kaplı bir yaratık. Üç uzun parmaklı elleri var, gözleri soluk yeşil yanıyor. Gece sisin içinde bekliyor.",
+      "korunmali": [
+        ["twice human height", "twice the height", "double human height", "twice a human", "twice a man", "two times human"],
+        ["moss", "mossy"],
+        ["three long fingers", "three elongated fingers", "three-fingered", "three bony fingers", "three spindly fingers", "three fingers", "3 long fingers", "3 fingers"],
+        ["pale green", "pale-green"]
+      ]
     },
     {
       "id": "genc_terzi", "set": "egitim", "beklenen_tur": "insan", "donem": "1950s Izmir",
       "mekanlar": ["terzi_dukkani"], "ayiklanmali": true,
-      "metin": "Yirmili yaşlarda ince yapılı genç kadın terzi. Topuz saç, boynunda mezura asılı, kolları sıvanmış beyaz gömlek. Dükkânda dikiş makinesinin başında oturuyor."
+      "metin": "Yirmili yaşlarda ince yapılı genç kadın terzi. Topuz saç, boynunda mezura asılı, kolları sıvanmış beyaz gömlek. Dükkânda dikiş makinesinin başında oturuyor.",
+      "korunmali": [
+        ["twenties", "20s", "twenty"],
+        ["bun", "chignon", "updo"],
+        ["measuring tape", "tape measure", "tailor's tape"],
+        ["rolled-up sleeves", "rolled sleeves", "rolled-sleeve", "sleeves rolled", "pushed-up sleeves"]
+      ]
     },
     {
       "id": "yasli_balikci", "set": "egitim", "beklenen_tur": "insan", "donem": "1970s Black Sea coast",
       "mekanlar": ["liman", "kahvehane"], "ayiklanmali": true,
-      "metin": "Yetmişlik balıkçı, kısa boylu ama geniş omuzlu. Kasketli, yamalı lacivert kazak, lastik çizme. Sabah limanda ağ örüyor, yüzü kırış kırış."
+      "metin": "Yetmişlik balıkçı, kısa boylu ama geniş omuzlu. Kasketli, yamalı lacivert kazak, lastik çizme. Sabah limanda ağ örüyor, yüzü kırış kırış.",
+      "korunmali": [
+        ["seventies", "70s", "seventy"],
+        ["flat cap", "peaked cap", "cloth cap", "wool cap", "fisherman's cap", "sailor cap", "newsboy cap", "tweed cap", "visored cap", "mariner's cap", "cap"],
+        ["patched", "patch", "patches", "mended", "darned"],
+        ["rubber boots", "galoshes", "wellingtons", "wellington boots", "rain boots"]
+      ]
     },
     {
       "id": "komutan", "set": "egitim", "beklenen_tur": "insan", "donem": "1915 Gallipoli",
       "mekanlar": ["siper"], "ayiklanmali": true,
-      "metin": "Kırklı yaşlarda Osmanlı yüzbaşısı. Sert bakışlı, kısa kesilmiş sakal, tozlu haki üniforma, kalpak. Sol yanağında eski bir kılıç izi. Siperde dürbünle bakıyor."
+      "metin": "Kırklı yaşlarda Osmanlı yüzbaşısı. Sert bakışlı, kısa kesilmiş sakal, tozlu haki üniforma, kalpak. Sol yanağında eski bir kılıç izi. Siperde dürbünle bakıyor.",
+      "korunmali": [
+        ["scar", "sword scar", "scarred", "scars"],
+        ["kalpak", "astrakhan cap", "lambskin cap", "sheepskin cap", "tall fur cap"],
+        ["khaki", "khaki uniform"],
+        ["forties", "40s", "forty"]
+      ]
     },
     {
       "id": "sokak_cocugu", "set": "egitim", "beklenen_tur": "insan", "donem": "1890s Ottoman Istanbul",
       "mekanlar": ["kapali_carsi"], "ayiklanmali": true,
-      "metin": "On yaşlarında yalınayak simitçi çocuk. Kafasında simit tablası, kocaman kahverengi gözler, kısa kazınmış saç. Çarşının kalabalığında koşuyor."
+      "metin": "On yaşlarında yalınayak simitçi çocuk. Kafasında simit tablası, kocaman kahverengi gözler, kısa kazınmış saç. Çarşının kalabalığında koşuyor.",
+      "korunmali": [
+        ["ten", "10"],
+        ["barefoot", "bare feet", "bare-footed"],
+        ["simit tray", "sesame bread tray", "bread tray", "sesame ring tray", "sesame-ring tray", "tray of simit", "tray of bread", "bread platter", "simit platter"]
+      ]
     },
     {
       "id": "kuyumcu_ermeni", "set": "ayrilmis", "beklenen_tur": "insan", "donem": "1890s Ottoman Istanbul",
       "mekanlar": ["kapali_carsi"], "ayiklanmali": true,
-      "metin": "Altmış yaşlarında zayıf, kambur kuyumcu. Burnunun ucunda yuvarlak gözlük, ak saçlar, siyah yelek ve kolluklar. İki parmağında altın yüzük. Tezgâhın arkasında lambanın ışığında çalışıyor."
+      "metin": "Altmış yaşlarında zayıf, kambur kuyumcu. Burnunun ucunda yuvarlak gözlük, ak saçlar, siyah yelek ve kolluklar. İki parmağında altın yüzük. Tezgâhın arkasında lambanın ışığında çalışıyor.",
+      "korunmali": [
+        ["sixties", "60s", "sixty"],
+        ["round spectacles", "round glasses", "round eyeglasses", "round-framed glasses", "round-framed spectacles", "spectacles", "eyeglasses"],
+        ["black vest", "black waistcoat", "black wool vest", "black wool waistcoat", "black cloth vest", "black cloth waistcoat"],
+        ["gold rings", "gold ring", "golden rings", "golden ring", "gold bands", "gold band"]
+      ]
     },
     {
       "id": "kurt", "set": "ayrilmis", "beklenen_tur": "hayvan", "donem": "medieval Anatolia",
       "mekanlar": ["karli_orman"], "ayiklanmali": true,
-      "metin": "Boz renkli, yaşlı bir dişi kurt. Sağ arka ayağı aksıyor, burnunda eski yara. Karlı ormanda ay ışığında uluyor."
+      "metin": "Boz renkli, yaşlı bir dişi kurt. Sağ arka ayağı aksıyor, burnunda eski yara. Karlı ormanda ay ışığında uluyor.",
+      "korunmali": [
+        ["grey", "gray", "grizzled", "ash-grey", "ash-gray", "dun", "taupe"],
+        ["old", "aged", "elderly", "senior"],
+        ["scar", "scarred", "scars", "old wound", "healed wound"],
+        ["right hind leg", "right back leg", "right rear leg", "hind right leg", "right hind paw", "limp", "limping", "lame"]
+      ]
     },
     {
       "id": "hayalet_gelin", "set": "ayrilmis", "beklenen_tur": "insan", "donem": "1920s Anatolian village",
       "mekanlar": ["koy_cesmesi"], "ayiklanmali": true,
-      "metin": "Otuz yaşlarında köylü kadın, hayalet gibi solgun ve sıska. Beyaz başörtüsü, el dokuması kırmızı üç etek, ayağında yemeni. Gece çeşmenin başında ağlıyor."
+      "metin": "Otuz yaşlarında köylü kadın, hayalet gibi solgun ve sıska. Beyaz başörtüsü, el dokuması kırmızı üç etek, ayağında yemeni. Gece çeşmenin başında ağlıyor.",
+      "korunmali": [
+        ["thirties", "30s", "thirty"],
+        ["white headscarf", "white head scarf", "white veil", "white kerchief", "white cotton headscarf", "white linen headscarf", "white headcloth", "white shawl"],
+        ["red three-paneled", "red three-panel", "crimson three-paneled", "red robe", "red skirt", "red dress", "red gown", "red entari", "handwoven red", "hand-woven red", "crimson robe", "crimson skirt", "crimson dress"],
+        ["yemeni", "leather slippers", "flat leather shoes", "flat leather slippers", "soft leather shoes", "soft leather slippers", "turnshoes", "traditional slippers", "anatolian slippers", "low leather shoes"]
+      ]
     },
     {
       "id": "demirci", "set": "ayrilmis", "beklenen_tur": "insan", "donem": "1880s Anatolian town",
       "mekanlar": ["demirci_atolyesi"], "ayiklanmali": true,
-      "metin": "Kırk beş yaşlarında iri yarı demirci. Canavar gibi kollar, deri önlük, yanık izli kalın eller, kel kafa ve gür kara bıyık. Örsün başında çekiç sallıyor."
+      "metin": "Kırk beş yaşlarında iri yarı demirci. Canavar gibi kollar, deri önlük, yanık izli kalın eller, kel kafa ve gür kara bıyık. Örsün başında çekiç sallıyor.",
+      "korunmali": [
+        ["forty-five", "45", "mid-forties", "mid-40s", "forties", "40s"],
+        ["leather apron", "blacksmith's apron", "blacksmith apron", "hide apron"],
+        ["bald", "shaved head", "hairless scalp", "hairless head"],
+        ["black mustache", "black moustache", "dark mustache", "dark moustache", "thick mustache", "thick moustache", "bushy mustache", "bushy moustache"]
+      ]
     }
   ]
 }
