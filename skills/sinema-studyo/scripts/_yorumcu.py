@@ -83,11 +83,13 @@ SEMA = {
 # Ingilizce alanlar ayri bir ceviri cagrisiyla uretilir: tek cagrida model `en`'i sik sik Turkce birakti
 # (2026-11-26 kabul denemesi: "Kahve / Yukseliyor / Fincan"); harf denetimi tek basina "Fincan"i yakalayamaz.
 EN_SISTEM = """You turn a Turkish film shot card (and optional continuity context) into a concrete English visual shot specification.
-Write ONLY English. Never leave a Turkish word; translate every noun and verb.
+Write ONLY English. Never leave a Turkish word; translate every noun and verb EXCEPT locked proper names.
+PROPER NAME LOCK: Never idiomatically mistranslate proper names, titles, nicknames or registered continuity identity names.
+For example, keep "Deli Marangoz" or "the carpenter Deli Marangoz" (NEVER translate it as "Mad Hatter"); keep "Diyavol Pasa" or "Captain Diyavol Pasa" (NEVER "Devil Pasha"); keep "Suleyman Reis", "Galata", "AMAT". When `proper_name_lock` is provided, use the locked proper name or its English continuity description faithfully.
 ozne: the main subject as a concrete noun phrase grounded in continuity species/description if provided.
 hedef: what the action is directed at, as a concrete noun phrase, or "" if nothing.
 eylem: what the subject does, a vivid physical verb phrase in present simple, third person.
-baslangic: 25 to 60 words concrete visual staging of the OPENING frame — subject posture, exact spatial position in the environment, foreground/background elements, lighting mood, and any explicit colors, hex codes (e.g. #0F1115) or graphic/wireframe descriptors stated in soz. Never write a 2-word stub.
+baslangic: 25 to 60 words concrete visual staging of the OPENING frame: subject posture, exact spatial position in the environment, foreground/background elements, lighting mood, and any explicit colors, hex codes (e.g. #0F1115) or graphic/wireframe descriptors stated in soz. Never write a 2-word stub.
 bitis: 15 to 40 words concrete visual staging of the CLOSING frame if state changes, or "" if static.
 ses: the sound event in English, or "" if the card has none.
 staging: exact spatial placement of subjects and props in frame (e.g. "kitten crouched low in foreground left, mouse darting across mossy roots on right"), or "".
@@ -250,10 +252,159 @@ def baglam_hazirla(film, shot):
     return out or None
 
 
+_TR_ASCII = str.maketrans("çğıöşüâîûÇĞİÖŞÜÂÎÛ", "cgiosuaiuCGIOSUAIU")
+_OZEL_AD_OBEK_RE = re.compile(r"\b([A-ZÇĞİÖŞÜ][a-zçğıöşüA-ZÇĞİÖŞÜ]{1,}(?:\s+[A-ZÇĞİÖŞÜ][a-zçğıöşüA-ZÇĞİÖŞÜ]{1,}){1,2})\b")
+
+# Bilinen yanlis deyim cevirileri: (kaynak/baglam tetikleyici regex, yanlis cikti regex, hedef ad, aciklama)
+_YANLIS_OZEL_AD_KURALLARI = (
+    (
+        re.compile(r"\b(?:deli[\s_]+marangoz)\b", re.IGNORECASE),
+        re.compile(r"\b(?:the\s+)?(?:mad|crazy|insane)\s+hatter('s)?\b", re.IGNORECASE),
+        "Deli Marangoz",
+        "the carpenter Deli Marangoz",
+    ),
+    (
+        re.compile(r"\b(?:deli[\s_]+marangoz)\b", re.IGNORECASE),
+        re.compile(r"\bhatter('s)?\b", re.IGNORECASE),
+        "Deli Marangoz",
+        "Deli Marangoz",
+    ),
+    (
+        re.compile(r"\b(?:diyavol[\s_]+pa[sş]a|diyavol)\b", re.IGNORECASE),
+        re.compile(r"\b(?:devil|satan)\s+pasha('s)?\b", re.IGNORECASE),
+        "Diyavol Pasa",
+        "Diyavol Pasa",
+    ),
+    (
+        re.compile(r"\barnavut\s+kald[iı]r[iı]m\w*\b", re.IGNORECASE),
+        re.compile(r"\balbanian\s+cobblestones?\b", re.IGNORECASE),
+        "cobblestone street",
+        "cobblestone street",
+    ),
+)
+
+
+def _kimlik_adi_ascii(oid, tr_label=""):
+    """Kimlik id'sinden veya kisa TR etiketinden ASCII ozel ad uretir (or. deli_marangoz -> Deli Marangoz)."""
+    tr_temiz = str(tr_label or "").split(":")[0].split(",")[0].strip()
+    if tr_temiz and 1 <= len(tr_temiz.split()) <= 4 and any(w[:1].isupper() for w in tr_temiz.split()):
+        return tr_temiz.translate(_TR_ASCII)
+    parcalar = [p for p in str(oid or "").strip().split("_") if p]
+    if not parcalar:
+        return ""
+    return " ".join(p.upper() if (p.isupper() and len(p) >= 2) else p.capitalize() for p in parcalar)
+
+
+def _baglam_kayitlari(baglam):
+    """Hem _yorumcu.baglam_hazirla hem _prompt_zengin.girdi['kimlikler'] bicimini ortak listeye acar."""
+    if not isinstance(baglam, dict):
+        return []
+    out = []
+    # 1) characters
+    chars = baglam.get("characters")
+    if isinstance(chars, dict):
+        for cid, val in chars.items():
+            tarif = val.get("description", "") if isinstance(val, dict) else str(val or "")
+            tr_val = val.get("tr", "") if isinstance(val, dict) else ""
+            out.append(("character", str(cid), str(tarif).strip(), str(tr_val).strip()))
+    elif isinstance(chars, list):
+        for item in chars:
+            if isinstance(item, dict) and item.get("id"):
+                out.append(("character", str(item["id"]), str(item.get("tarif") or item.get("description") or "").strip(), str(item.get("tr") or "").strip()))
+    # 2) location
+    loc = baglam.get("location")
+    if isinstance(loc, dict):
+        if "id" in loc and ("tarif" in loc or "description" in loc):
+            out.append(("location", str(loc["id"]), str(loc.get("tarif") or loc.get("description") or "").strip(), str(loc.get("tr") or "").strip()))
+        else:
+            for lid, val in loc.items():
+                tarif = val.get("description", "") if isinstance(val, dict) else str(val or "")
+                tr_val = val.get("tr", "") if isinstance(val, dict) else ""
+                out.append(("location", str(lid), str(tarif).strip(), str(tr_val).strip()))
+    # 3) props / objects
+    for anahtar in ("props", "objects"):
+        objs = baglam.get(anahtar)
+        if isinstance(objs, dict):
+            for oid, val in objs.items():
+                tarif = val.get("description", "") if isinstance(val, dict) else str(val or "")
+                tr_val = val.get("tr", "") if isinstance(val, dict) else ""
+                out.append(("object", str(oid), str(tarif).strip(), str(tr_val).strip()))
+        elif isinstance(objs, list):
+            for item in objs:
+                if isinstance(item, dict) and item.get("id"):
+                    out.append(("object", str(item["id"]), str(item.get("tarif") or item.get("description") or "").strip(), str(item.get("tr") or "").strip()))
+    return out
+
+
+def ozel_ad_kilitleri(soz="", baglam=None):
+    """LLM'e iletilecek PROPER NAME LOCK listesi: continuity kimlik adlari/tarifleri + sozdeki ozel ad obekleri."""
+    kilitler = []
+    gorulen = set()
+    for rol, oid, tarif, tr_val in _baglam_kayitlari(baglam):
+        ad = _kimlik_adi_ascii(oid, tr_val)
+        if not ad:
+            continue
+        anahtar = ad.lower()
+        if anahtar in gorulen:
+            continue
+        gorulen.add(anahtar)
+        kayit = {"role": rol, "id": oid, "keep_name": ad}
+        if tarif:
+            kayit["description"] = tarif
+        kilitler.append(kayit)
+    for m in _OZEL_AD_OBEK_RE.finditer(str(soz or "")):
+        ham = m.group(1).strip()
+        ascii_ad = ham.translate(_TR_ASCII)
+        anahtar = ascii_ad.lower()
+        if anahtar not in gorulen:
+            gorulen.add(anahtar)
+            kilitler.append({"role": "proper_name", "keep_name": ascii_ad, "source": ham})
+    return kilitler
+
+
+def ozel_ad_duzelt(metin, soz="", baglam=None):
+    """Deterministik cikti korumasi: kaynak/baglamda ozel ad varken uretilen yanlis deyim cevirilerini duzeltir.
+    Donus: (duzeltilmis_metin, duzeltme_notlari)."""
+    s = str(metin or "")
+    if not s:
+        return s, []
+    baglam_parcalari = [str(soz or "")]
+    for _, oid, tarif, tr_val in _baglam_kayitlari(baglam):
+        baglam_parcalari.extend([oid, oid.replace("_", " "), tarif, tr_val])
+    kaynak_metin = " ".join(p for p in baglam_parcalari if p).translate(_TR_ASCII)
+    notlar = []
+    for tetik_re, yanlis_re, kisa_ad, uzun_ad in _YANLIS_OZEL_AD_KURALLARI:
+        if not tetik_re.search(kaynak_metin):
+            continue
+        if yanlis_re.search(kaynak_metin):
+            continue  # kaynak metnin kendisinde acikca geciyorsa dokunma
+        if not yanlis_re.search(s):
+            continue
+
+        def _degistir(m, _kisa=kisa_ad, _uzun=uzun_ad):
+            iyelik = m.group(1) or ""
+            eslesen = m.group(0)
+            once = s[:m.start()].lower().rstrip()
+            if eslesen.lower().startswith("the ") and not once.endswith("carpenter"):
+                hedef = _uzun
+            else:
+                hedef = _kisa
+            return f"{hedef}{iyelik}"
+
+        yeni = yanlis_re.sub(_degistir, s)
+        if yeni != s:
+            notlar.append(f"{yanlis_re.pattern} -> {kisa_ad}")
+            s = yeni
+    return s, notlar
+
+
 def _en_govde(soz, kart, baglam=None):
     kaynak = {"soz": soz.strip(), **{k: kart[k] for k in _niyet.KART_ALANLARI}}
     if baglam:
         kaynak["continuity"] = baglam
+    kilitler = ozel_ad_kilitleri(soz, baglam=baglam)
+    if kilitler:
+        kaynak["proper_name_lock"] = kilitler
     return {
         "model": _model(), "temperature": 0, "max_tokens": MAX_TOKEN,
         "messages": [{"role": "system", "content": EN_SISTEM},
@@ -263,9 +414,16 @@ def _en_govde(soz, kart, baglam=None):
     }
 
 
-def _ozel_adlar(soz):
-    """Yonetmenin cumlesinde buyuk harfle baslayan sozcukler (Suleyman, Kasimpasa): ceviride kalabilir."""
-    return {w for w in re.findall(r"[^\W\d_]+", soz) if w[:1].isupper()}
+def _ozel_adlar(soz, baglam=None):
+    """Yonetmenin cumlesinde buyuk harfle baslayan sozcukler ve kilitli kimlik adlari: ceviride kalabilir."""
+    adlar = {w for w in re.findall(r"[^\W\d_]+", str(soz or "")) if w[:1].isupper()}
+    for k in ozel_ad_kilitleri(soz, baglam=baglam):
+        for alan in ("keep_name", "source"):
+            for w in re.findall(r"[^\W\d_]+", str(k.get(alan) or "")):
+                if w[:1].isupper():
+                    adlar.add(w)
+                    adlar.add(w.translate(_TR_ASCII))
+    return adlar
 
 
 def _turkce_kalan(metin, adlar):
@@ -291,20 +449,25 @@ def _ingilizce(soz, kart, gonder, baglam=None):
         raise YorumHatasi(f"ceviri yaniti okunamadi ({e}). {KART_IPUCU}") from e
     if not isinstance(en, dict) or any(not isinstance(en.get(k), str) for k in EN_ANAHTARLARI):
         raise YorumHatasi(f"ceviri yaniti eksik: {', '.join(EN_ANAHTARLARI)} metin olmali")
-    adlar = _ozel_adlar(soz)
-    kontrol_alanlari = list(EN_ANAHTARLARI) + [k for k in EN_GORSEL_ANAHTARLARI if isinstance(en.get(k), str) and en.get(k).strip()]
-    turkce = {k: _turkce_kalan(en[k], adlar) for k in kontrol_alanlari}
+    # Deterministik ozel ad korumasi: bilinen yanlis deyim cevirilerini ("Mad Hatter" -> "Deli Marangoz") duzelt
+    duz_en = dict(en)
+    for k in (*EN_ANAHTARLARI, *EN_GORSEL_ANAHTARLARI):
+        if isinstance(duz_en.get(k), str) and duz_en[k].strip():
+            duz_en[k], _ = ozel_ad_duzelt(duz_en[k], soz=soz, baglam=baglam)
+    adlar = _ozel_adlar(soz, baglam=baglam)
+    kontrol_alanlari = list(EN_ANAHTARLARI) + [k for k in EN_GORSEL_ANAHTARLARI if isinstance(duz_en.get(k), str) and duz_en.get(k).strip()]
+    turkce = {k: _turkce_kalan(duz_en[k], adlar) for k in kontrol_alanlari}
     turkce = {k: v for k, v in turkce.items() if v}
     if turkce:
         ayrinti = "; ".join(f"{k}: {' '.join(v)}" for k, v in turkce.items())
         raise YorumHatasi(f"Ingilizce alanlarda Turkce kaldi ({ayrinti}); tekrar deneyin ya da karti "
                           "--kart <kart.json> ile elle verin")
-    if str(en.get("baslangic") or "").strip().lower().rstrip(".") in ("establish the place and the scale", "establish the scene"):
+    if str(duz_en.get("baslangic") or "").strip().lower().rstrip(".") in ("establish the place and the scale", "establish the scene"):
         raise YorumHatasi("model yer tutucu baslangic dondurdu ('establish the place and the scale')")
-    sonuc = {k: en[k].strip() for k in EN_ANAHTARLARI}
+    sonuc = {k: duz_en[k].strip() for k in EN_ANAHTARLARI}
     for k in EN_GORSEL_ANAHTARLARI:
-        if isinstance(en.get(k), str) and en[k].strip():
-            sonuc[k] = en[k].strip()
+        if isinstance(duz_en.get(k), str) and duz_en[k].strip():
+            sonuc[k] = duz_en[k].strip()
     return sonuc
 
 

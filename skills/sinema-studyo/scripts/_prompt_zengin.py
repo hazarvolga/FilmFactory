@@ -33,6 +33,7 @@ import _ortak
 import _prompt_saglayici
 import _prompt_denetim
 import _senaryo
+import _yorumcu
 
 MAKS_KARAKTER = 7000
 MAX_TOKEN = 2600
@@ -94,6 +95,7 @@ Hard rules:
 - Use ONLY the characters, place, time and objects in REGISTERED. Never invent a new character, person, crowd, creature,
   location or object. If REGISTERED has no character, show no person at all.
 - The director's plan may be Turkish: translate its meaning faithfully into concrete English cinematography.
+- PROPER NAME LOCK: Never idiomatically mistranslate registered character, location or object proper names (for example keep "Deli Marangoz" or "the carpenter Deli Marangoz", never "Mad Hatter"; keep "Diyavol Pasa", never "Devil Pasha").
 - Never ask for film grain, colour grading, LUTs, teal-and-orange, vintage tint or a colour filter outside `avoid`;
   colour is a separate pass. No tint, palette or colour cast words.
 - No Kelvin numbers, lighting ratios, light fixture or brand names, and no director or cinematographer names: describe
@@ -429,9 +431,13 @@ def _istem(girdi: dict[str, Any]) -> str:
     k = girdi["kimlikler"]
     kayitli = {"characters": k["characters"], "location": k["location"], "time": k["time"], "objects": k["objects"],
                "asset_states": k["asset_states"]}
+    plan_soz = " ".join(str(v) for v in (girdi.get("plan") or {}).values() if isinstance(v, str))
+    kilitler = _yorumcu.ozel_ad_kilitleri(f"{plan_soz} {girdi.get('sahne') or ''}", baglam=k)
     govde = {"REGISTERED": kayitli, "PLAN": girdi["plan"], "SCENE": girdi["sahne"], "DURATION_S": girdi["sure_s"],
              "ASPECT_RATIO": girdi["aspect"], "LOCKED_LENS_MM": girdi.get("kilitli_lens_mm"), "LOOK_DNA": girdi["look_dna"], "PERIOD": girdi["donem"],
              "VISUAL_RULES": girdi["gorsel_kurallar"], "FILM_AVOID": girdi["kacinilacaklar"]}
+    if kilitler:
+        govde["PROPER_NAME_LOCK"] = kilitler
     return json.dumps(govde, ensure_ascii=False, indent=1)
 
 
@@ -794,6 +800,12 @@ def birlestir(ham: dict[str, str], girdi: dict[str, Any], insanli: bool) -> tupl
     """Model bolumlerine kodun belirlenimci eklerini uygular: (metin, bolumler, uyarilar)."""
     uyarilar: list[str] = []
     bolumler = {k: _tire(str(ham.get(k) or "")) for k in (*BOLUM_ANAHTARLARI, *ETIKET_ANAHTARLARI)}
+    plan_kaynak = " ".join(str(v) for v in (girdi.get("plan") or {}).values() if isinstance(v, str)) + " " + str(girdi.get("sahne") or "")
+    for k in (*BOLUM_ANAHTARLARI, *ETIKET_ANAHTARLARI):
+        temiz_ad, ad_notlari = _yorumcu.ozel_ad_duzelt(bolumler[k], soz=plan_kaynak, baglam=girdi.get("kimlikler"))
+        if ad_notlari:
+            bolumler[k] = temiz_ad
+            uyarilar.append(f"{BASLIK.get(k, k)}: hatalı özel ad çevirisi düzeltildi ({', '.join(ad_notlari)}).")
     for k in BOLUM_ANAHTARLARI:
         if k == "avoid":
             continue

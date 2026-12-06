@@ -390,6 +390,170 @@ def _kapsa(oneri, uyarilar, eksik):
         uyarilar.append(f"{en}: hikayede gecen yaratik modelin onerisinde yok; gerekirse Sureklilik'ten elle ekleyin")
 
 
+_GRUP_TUR_TR = {
+    "characters": "karakter",
+    "locations": "mekan",
+    "objects": "nesne",
+    "time_of_day": "saat",
+}
+
+
+def _oneri_cont_gorunumu(oneri):
+    """oneri sozlugunu _plan_bagla icin continuity.json gorunumune cevirir."""
+    tr_etiketler = oneri.get("tr_etiketler") if isinstance(oneri.get("tr_etiketler"), dict) else {}
+    kt = oneri.get("karakter_turleri") if isinstance(oneri.get("karakter_turleri"), dict) else {}
+    out = {}
+    for g in GRUPLAR:
+        grup = {}
+        grup_tr = tr_etiketler.get(g) if isinstance(tr_etiketler.get(g), dict) else {}
+        for oid, tarif in (oneri.get(g) or {}).items():
+            kayit = {"description": str(tarif or "").strip()}
+            if grup_tr.get(oid):
+                kayit["tr"] = str(grup_tr[oid]).strip()
+            if g == "characters" and kt.get(oid):
+                kayit["tur"] = kt[oid]
+            grup[oid] = kayit
+        out[g] = grup
+    return out
+
+
+def uydurma_kimlikleri_suz(oneri, brief_md, shots, anlatim="", uyarilar=None):
+    """Hicbir plana baglanamayan ve metinde gecmeyen uydurma kimlikleri (ve tarihsel donemle celisen modern nesneleri)
+    oneri'den cikarip yeni_oneriler biciminde dondurur. continuity.json'a yazilmazlar."""
+    import _plan_bagla
+
+    uy = uyarilar if uyarilar is not None else []
+    tr_etiketler = oneri.get("tr_etiketler") if isinstance(oneri.get("tr_etiketler"), dict) else {}
+    donem = str(oneri.get("donem") or "").strip()
+    hikaye = f"{brief_md or ''}\n{anlatim or ''}"
+    tarihsel = _sureklilik_kalite.tarihsel_donem_mi(f"{donem}\n{hikaye}")
+
+    gercek_planlar = [
+        s for s in (shots or [])
+        if isinstance(s, dict) and s.get("id") and not _sureklilik_kalite.sablon_plan_mi(s)
+    ]
+    zengin_plan_var = bool(gercek_planlar) and (
+        bool(str(anlatim or "").strip())
+        or any(
+            str(s.get(k) or "").strip()
+            for s in gercek_planlar
+            for k in ("kaynak_satir", "action", "notes_tr", "start_state")
+        )
+    )
+
+    plan_metin_parcalari = [_plan_bagla.plan_metinleri(s)["tam"] for s in gercek_planlar]
+    kaynak_metin = "\n".join(p for p in [brief_md or "", anlatim or "", *plan_metin_parcalari] if str(p).strip())
+
+    cont_gorunum = _oneri_cont_gorunumu(oneri)
+    det_bagli = {g: set() for g in GRUPLAR}
+    if zengin_plan_var:
+        for s in gercek_planlar:
+            r = _plan_bagla.plani_bagla(s, cont_gorunum)
+            det_bagli["characters"].update(r["characters"])
+            if r["location"]:
+                det_bagli["locations"].add(r["location"])
+            if r["time"]:
+                det_bagli["time_of_day"].add(r["time"])
+            det_bagli["objects"].update(r["props"])
+
+    elendi = []
+    elenen_idler = {g: set() for g in GRUPLAR}
+    for g in GRUPLAR:
+        grup = oneri.get(g)
+        if not isinstance(grup, dict) or not grup:
+            continue
+        grup_tr = tr_etiketler.get(g) if isinstance(tr_etiketler.get(g), dict) else {}
+        for oid, tarif in list(grup.items()):
+            tr_metin = str(grup_tr.get(oid) or "").strip()
+            kayit = cont_gorunum[g].get(oid, {"description": str(tarif or "")})
+
+            # A) Tarihsel donemle celisen modern elektronik/kamera nesnesi
+            if tarihsel and g == "objects" and _sureklilik_kalite.modern_nesne_mi(oid, str(tarif or ""), tr_metin):
+                if not _sureklilik_kalite.acik_modern_cihaz_geciyor_mu(kaynak_metin):
+                    neden = (
+                        f"Tarihsel dönemle çelişen modern nesne ({oid}); anlatımda veya plan metinlerinde geçmiyor. "
+                        "continuity.json'a yazılmadı."
+                    )
+                    elendi.append({"tur": _GRUP_TUR_TR[g], "ad": oid, "neden": neden, "kaynak": "sureklilik_suzgec", "tarif": str(tarif or "")})
+                    elenen_idler[g].add(oid)
+                    uy.append(f"{oid}: tarihsel dönemle çelişen modern nesne continuity.json'a yazılmadı, yeni_oneriler listesine alındı")
+                    continue
+
+            # B) Hicbir plana baglanamayan VE anlatim/brief/plan metinlerinde gecmeyen uydurma kimlik
+            if zengin_plan_var and oid not in det_bagli[g]:
+                if not _plan_bagla.kimlik_metinde_geciyor_mu(g, oid, kayit, kaynak_metin):
+                    neden = (
+                        f"Hiçbir plana bağlanamayan ve anlatım/brief/plan metinlerinde geçmeyen {_GRUP_TUR_TR[g]} ({oid}); "
+                        "continuity.json'a yazılmadı."
+                    )
+                    elendi.append({"tur": _GRUP_TUR_TR[g], "ad": oid, "neden": neden, "kaynak": "sureklilik_suzgec", "tarif": str(tarif or "")})
+                    elenen_idler[g].add(oid)
+                    uy.append(f"{oid}: hiçbir plana bağlanmadığı ve anlatımda geçmediği için continuity.json'a yazılmadı, yeni_oneriler listesine alındı")
+
+        for oid in elenen_idler[g]:
+            grup.pop(oid, None)
+            if isinstance(grup_tr, dict):
+                grup_tr.pop(oid, None)
+            if g == "characters" and isinstance(oneri.get("karakter_turleri"), dict):
+                oneri["karakter_turleri"].pop(oid, None)
+            if g == "objects" and isinstance(oneri.get("nesne_turleri"), dict):
+                oneri["nesne_turleri"].pop(oid, None)
+
+    if isinstance(tr_etiketler, dict):
+        for g in list(tr_etiketler):
+            if not tr_etiketler[g]:
+                tr_etiketler.pop(g, None)
+        if not tr_etiketler:
+            oneri.pop("tr_etiketler", None)
+
+    if any(elenen_idler.values()) and isinstance(oneri.get("plan_baglari"), list):
+        temiz_baglar = []
+        for b in oneri["plan_baglari"]:
+            if not isinstance(b, dict):
+                continue
+            temiz_baglar.append({
+                **b,
+                "location": "" if b.get("location") in elenen_idler["locations"] else b.get("location", ""),
+                "time": "" if b.get("time") in elenen_idler["time_of_day"] else b.get("time", ""),
+                "characters": [c for c in (b.get("characters") or []) if c not in elenen_idler["characters"]],
+            })
+        oneri["plan_baglari"] = temiz_baglar
+
+    return elendi
+
+
+def yeni_onerileri_kaydet(film, yeni_oneriler):
+    """Sureklilik suzgecinden veya kapsama kontrolunden cikan yeni_oneriler kayitlarini 02_senaryo/senaryo.json'a ekler.
+    `sahneler` alanina dokunmaz (senaryo onay ozetini bozmaz). Bos liste gelirse hicbir dosyaya dokunmaz."""
+    liste = [y for y in (yeni_oneriler or []) if isinstance(y, dict) and str(y.get("ad") or "").strip()]
+    if not liste:
+        return []
+    yol = Path(film) / "02_senaryo" / "senaryo.json"
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    eklenen = []
+
+    def _guncelle(veri):
+        mevcut = list(veri.get("yeni_oneriler") or []) if isinstance(veri, dict) else []
+        gorulen = {
+            (str(x.get("tur") or "").strip().lower(), str(x.get("ad") or "").strip().lower())
+            for x in mevcut if isinstance(x, dict)
+        }
+        for y in liste:
+            anahtar = (str(y.get("tur") or "").strip().lower(), str(y.get("ad") or "").strip().lower())
+            if anahtar in gorulen:
+                continue
+            gorulen.add(anahtar)
+            mevcut.append(y)
+            eklenen.append(y)
+        taban = dict(veri) if isinstance(veri, dict) else {}
+        taban.setdefault("sahneler", [])
+        taban["yeni_oneriler"] = mevcut
+        return taban
+
+    _ortak.json_guncelle(yol, _guncelle, varsayilan={"sahneler": [], "yeni_oneriler": []})
+    return eklenen
+
+
 def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     """{oneri: {...}, uyarilar: [...]} doner; hicbir sey kaydetmez."""
     if not brief_md.strip():
@@ -421,8 +585,9 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     sonuc = temizle(ham, brief_md, {s.get("id") for s in shots}, anlatim=anlatim)
     sonuc["uyarilar"].extend(kesme_uyarilari)
     hikaye = f"{anlatim}\n{brief_md}"
+    donem_ipucu = str(sonuc["oneri"].get("donem") or "")
     eksik_yaratik = eksik_yaratiklar(sonuc["oneri"], hikaye)
-    eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(sonuc["oneri"], hikaye)
+    eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(sonuc["oneri"], hikaye, donem=donem_ipucu)
     if eksik_yaratik or eksik_ogeler:       # anlatimdaki yaratik, insan grubu, arac veya nesne atlandi: bir kez geri bildirimle yeniden iste
         parcalar = []
         if eksik_yaratik:
@@ -449,13 +614,15 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
         except (_prompt_saglayici.SaglayiciHatasi, _mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
             pass
         _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye))
-        eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(sonuc["oneri"], hikaye)
+        eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(sonuc["oneri"], hikaye, donem=str(sonuc["oneri"].get("donem") or ""))
     yeni_oneriler = [
         {"tur": e["tur"], "ad": e["ad"], "neden": e["neden"]}
         for e in eksik_ogeler
     ]
     for e in yeni_oneriler:
         sonuc["uyarilar"].append(f"{e['ad']}: anlatımda geçen {e['tur']} modelin önerisinde yok; yeni_oneriler listesine eklendi")
+    suzulen = uydurma_kimlikleri_suz(sonuc["oneri"], brief_md, shots, anlatim=anlatim, uyarilar=sonuc["uyarilar"])
+    yeni_oneriler.extend(suzulen)
     sonuc["yeni_oneriler"] = yeni_oneriler
     if DONUSUM_IPUCU.search(hikaye) and len(sonuc["oneri"].get("characters") or {}) < 2:
         sonuc["uyarilar"].append(

@@ -86,8 +86,9 @@ def test_k_kare_falls_back_to_film_level_locked_refs_on_entityless_shot(tmp_path
     gorsel.k_kare(argparse.Namespace(film=str(film), shot="sc01_sh02", aday=1, seed=42, mod="foto", dry_run=True, hangi="baslangic"))
     c = calls[0]
     assert c["islem"] == "edit"
+    # Bagsiz planda nesne yedegi (objects) EKLENMEZ; yalniz tekil kilitli mekan/isik kullanilir.
+    assert "ottoman_galleon__iskelet__s42.png" not in c["gorseller"]
     assert c["gorseller"] == [
-        "ottoman_galleon__iskelet__s42.png",
         "stormy_night__isik__s42.png",
         "stormy_sea__plaka__s42.png",
     ]

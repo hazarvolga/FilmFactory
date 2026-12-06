@@ -600,6 +600,8 @@ def baglanti(film):
             sahne_planlari[nolar[str(p.get("scene"))]["id"]].add(p.get("id"))
     planli = {sid for sid, ps in sahne_planlari.items() if ps}
     olcek = _brief_temel.olcek(film)
+    import _plan_bagla
+    plan_bag = _plan_bagla.planlari_bagla(film, yaz=False)
     return {
         "gercek_plan": sum(1 for p in planlar if not sablon_plan_mi(p)),
         "sayilar": {"sahne": len(sahneler), "plan": len(planlar), **{TUR_ETIKET[g]: len(ids[g]) for g in ids}},
@@ -617,6 +619,8 @@ def baglanti(film):
         # yalniz uyari (pilotu durdurmaz, kayitlari birlestirmez): yonetmen Sureklilik/Hikaye ekranindan karar verir
         "olasi_kopyalar": _kimlik_ad.olasi_kopyalar(cont),
         "baglanmamis_karakter": _sahne_bagla.baglanmamis_karakterler(sahneler, cont),
+        "baglanmamis_planlar": plan_bag["bagsiz_planlar"],
+        "plan_eslesmeyen": plan_bag["eslesmeyen"],
         "sekans_yok": bool(_sahne_bagla.perde_oner(sahneler)),
         "senaryo_uyarilari": senaryo_uyarilari(film, sahneler),
     }

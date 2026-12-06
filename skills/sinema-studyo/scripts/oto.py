@@ -31,8 +31,11 @@ import _gecis  # noqa: E402
 import _girdi_turu  # noqa: E402
 import _kapi  # noqa: E402
 import _karakter  # noqa: E402
+import _karakter_yapilandir  # noqa: E402
+import _kart_profil  # noqa: E402
 import _kurtarma  # noqa: E402
 import _pickup  # noqa: E402
+import _plan_bagla  # noqa: E402
 import _plan_ice  # noqa: E402
 import _prompt_zengin  # noqa: E402  (H3 prompt zenginlestirme adimi)
 import _uretim_kapilari  # noqa: E402
@@ -45,9 +48,11 @@ import _omurga_kapi  # noqa: E402  (A3: pilotun giris/cikis kapilari)
 import _dogrulayici  # noqa: E402  (A6: look adimi look_belirli ile denetlenir)
 import _stil  # noqa: E402
 import _sureklilik  # noqa: E402
+import _sureklilik_kalite  # noqa: E402
 import _referans  # noqa: E402  (karakter sayfasi: tur kapisi onden panelde)
 import _renk  # noqa: E402  (Faz A: renk katmani teslim adimlari)
 import _tarif  # noqa: E402
+import _tarif_denetim  # noqa: E402
 import _uretim_durum  # noqa: E402  (KILIT 1 gecmisi: Studio ile ayni okuyucu)
 from _ses_zaman import belirgin_tepe, ses_yeniden_yerlestir  # noqa: E402
 
@@ -901,10 +906,114 @@ def _taslak_niyet_mi(kart):
     return bool(degerler) and all(v == "taslak" for v in degerler)
 
 
+def _uyari_ekle(uyarilar, mesaj):
+    """Tekrar etmeyen uyari ekler."""
+    if uyarilar is not None and mesaj and mesaj not in uyarilar:
+        uyarilar.append(mesaj)
+
+
+def _planlari_bagla_pilot(film, uyarilar, plan_baglari_ipucu=None, yalniz_bagsizsa=False):
+    """Pilot sureklilik / referans / keyframe oncesinde shotlist planlarini continuity.json kimliklerine (4 grup) baglar.
+    Eslesmeyen/bagsiz kalan planlari acik uyari olarak pilot uyarilarina yazar."""
+    film = Path(film)
+    sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {}) or {}
+    shots = [
+        s for s in (sl.get("shots") or [])
+        if isinstance(s, dict) and s.get("id") and not _sureklilik_kalite.sablon_plan_mi(s)
+    ]
+    if not shots:
+        return {"planlar": [], "guncellenen": [], "eslesmeyen": [], "bagsiz_planlar": [], "uyarilar": [], "yazildi": False}
+    if yalniz_bagsizsa and not any(_plan_bagla.plan_bagsiz_mi(s) for s in shots):
+        return {"planlar": [], "guncellenen": [], "eslesmeyen": [], "bagsiz_planlar": [], "uyarilar": [], "yazildi": False}
+    r = _plan_bagla.planlari_bagla(film, yaz=True, plan_baglari_ipucu=plan_baglari_ipucu)
+    for u in r.get("uyarilar") or []:
+        _uyari_ekle(uyarilar, u)
+    return r
+
+
+def _karakter_alan_on_doldur(film, karakter_idleri=None, uyarilar=None, gonder=None):
+    """Pilot sureklilik adiminda yeni eklenen karakterlere 12 gorsel alani (`alanlar`, `alanlar_tr`, `tur`, `description`)
+    on-doldurur, tum dolu alanlari `onerilen_alanlar` olarak isaretler ve eylem/mekan/hava sizintisini ayiklar.
+    Model/oz-denetim hatasinda karakter atlanir, pilot durmaz, neden uyarilara yazilir."""
+    film = Path(film)
+    yol = film / "continuity.json"
+    cont = _json_oku_sessiz(yol, {}) or {}
+    chars = cont.get("characters") if isinstance(cont.get("characters"), dict) else {}
+    if not chars:
+        return []
+    hedefler = [cid for cid in (karakter_idleri if karakter_idleri is not None else list(chars)) if cid in chars]
+    if not hedefler:
+        return []
+
+    doldurulan = []
+    for cid in hedefler:
+        cont = _json_oku_sessiz(yol, {}) or {}
+        chars = dict(cont.get("characters") or {}) if isinstance(cont.get("characters"), dict) else {}
+        if cid not in chars:
+            continue
+        ham = chars[cid]
+        kayit = dict(ham) if isinstance(ham, dict) else {"description": str(ham or "")}
+        mevcut_desc = _ortak.sureklilik_tarifi(kayit)
+        if _sureklilik.placeholder_mi(cid, mevcut_desc):
+            continue
+        mevcut_alanlar = kayit.get("alanlar") if isinstance(kayit.get("alanlar"), dict) else {}
+        if any(str(v or "").strip().lower() not in _kart_profil.BOS_DEGERLER for v in mevcut_alanlar.values()):
+            continue
+
+        locations = cont.get("locations") if isinstance(cont.get("locations"), dict) else {}
+        temiz_desc, ayiklanan_desc = _tarif_denetim.tarif_temizle(mevcut_desc, mekan_kartlari=locations)
+        if temiz_desc and temiz_desc != mevcut_desc:
+            kayit["description"] = temiz_desc
+            chars[cid] = kayit
+            _ortak.json_yaz(yol, {**cont, "characters": chars})
+
+        girdi_metin = str(kayit.get("tr") or "").strip() or temiz_desc or mevcut_desc or cid.replace("_", " ")
+        try:
+            sonuc = _karakter_yapilandir.yapilandir(girdi_metin, film_dir=film, item_id=cid, gonder=gonder)
+        except _karakter_yapilandir.YapilandirmaHatasi as exc:
+            _uyari_ekle(uyarilar, f"{cid}: 12 karakter alanı ön-doldurulamadı ({exc.mesaj}); mevcut tarifle devam edildi.")
+            continue
+        except (OSError, RuntimeError, ValueError) as exc:
+            _uyari_ekle(uyarilar, f"{cid}: 12 karakter alanı ön-doldurulamadı ({exc}); mevcut tarifle devam edildi.")
+            continue
+
+        temiz_alanlar, _ = _tarif_denetim.alanlari_temizle(sonuc.get("alanlar") or {}, mekan_kartlari=locations)
+        alanlar_tr = sonuc.get("alanlar_tr") or {}
+        der_girdi = {
+            "tur": sonuc.get("tur") or kayit.get("tur") or "",
+            **temiz_alanlar,
+            **{f"{k}_tr": v for k, v in alanlar_tr.items()},
+        }
+        der_temiz = _kart_profil.derle_karakter(der_girdi, baslik_gerekli=False, esnek=True) if temiz_alanlar else None
+        der_en = str((der_temiz or {}).get("desc_en") or "").strip()
+        ham_en = str(sonuc.get("text") or "").strip()
+        temiz_en, _ = _tarif_denetim.tarif_temizle(der_en or ham_en, mekan_kartlari=locations)
+        if not temiz_en:
+            temiz_en = ham_en or temiz_desc or mevcut_desc
+        dolu_alanlar = [
+            a for a in _kart_profil.KARAKTER_GORSEL_ALANLARI
+            if str(temiz_alanlar.get(a) or "").strip().lower() not in _kart_profil.BOS_DEGERLER
+        ]
+        kayit["tur"] = sonuc.get("tur") or kayit.get("tur") or _karakter.karakter_turu(temiz_en)
+        kayit["alanlar"] = temiz_alanlar
+        kayit["alanlar_tr"] = alanlar_tr
+        kayit["description"] = temiz_en
+        kayit["onerilen_alanlar"] = dolu_alanlar
+        if not str(kayit.get("tr") or "").strip() and sonuc.get("desc_tr"):
+            kayit["tr"] = sonuc["desc_tr"]
+        cont_son = _json_oku_sessiz(yol, {}) or {}
+        chars_son = dict(cont_son.get("characters") or {}) if isinstance(cont_son.get("characters"), dict) else {}
+        chars_son[cid] = kayit
+        _ortak.json_yaz(yol, {**cont_son, "characters": chars_son})
+        doldurulan.append(cid)
+    return doldurulan
+
+
 def _niyet_yurut(film, runner_fn, calistirilan, uyarilar):
     """Karti olmayan ya da yalniz taslak kartli AI planlari icin senaryo notundan LLM niyet karti uretir
     (model basarisizsa deterministik taslak kart korunur/olusturulur). Ardindan Durak 1 otomatik niyet onayini kaydeder."""
     film = Path(film)
+    _planlari_bagla_pilot(film, uyarilar, yalniz_bagsizsa=True)
     yol = film / "03_previz" / "shotlist.json"
     sl = _json_oku_sessiz(yol, {}) or {}
     cont = _json_oku_sessiz(film / "continuity.json", {}) or {}
@@ -1115,6 +1224,7 @@ def _referanslar_yurut(film, runner_fn, calistirilan, uyarilar):
     """Referansi olmayan her kimlik icin 1 onizleme adayi + otomatik on-kilit (yonetmen degistirebilir).
     Kisa karakter/mekan tarifi once zenginlestirilir; ardindan FLUX oncesi MLX-Serve dil modeli bosaltilir."""
     f = str(film)
+    _planlari_bagla_pilot(film, uyarilar, yalniz_bagsizsa=True)
     eksikler = [k for k in _sureklilik_kimlikleri(film) if not k["ref"]]
     for k in eksikler:
         _zenginlestir_kimlik(film, k, uyarilar)
@@ -1433,15 +1543,20 @@ def _prompt_zengin_yurut(film, runner_fn, calistirilan, uyarilar, adim_id="keyfr
 
 def _keyframes_yurut(film, runner_fn, calistirilan, uyarilar):
     """Karesi olmayan her AI plani icin keyframe (ve iki_kare planlarda bitis karesi); kaynak=otomatik yazilir.
-    Once taze zengin promptu olmayan H3 planlari zenginlestirilir (FLUX istemi duragan bolumleri kullanir)."""
+    Once baglanmamis planlar kimliklere baglanir, ardindan taze zengin promptu olmayan H3 planlari zenginlestirilir."""
     film = Path(film)
+    _planlari_bagla_pilot(film, uyarilar, yalniz_bagsizsa=True)
     _prompt_zengin_yurut(film, runner_fn, calistirilan, uyarilar)
     yol = film / "03_previz" / "shotlist.json"
     sl = _json_oku_sessiz(yol, {}) or {}
+    cont = _json_oku_sessiz(film / "continuity.json", {}) or {}
+    kimlik_var = any(isinstance(cont.get(g), dict) and bool(cont.get(g)) for g in _sureklilik.GRUPLAR)
     bosaltildi = False
     for shot in sl.get("shots") or []:
         if _sablon_plan(shot) or str(shot.get("engine") or "h3").lower() != "h3":
             continue
+        if kimlik_var and _plan_bagla.plan_bagsiz_mi(shot):
+            _uyari_ekle(uyarilar, f"{shot['id']}: plan kimliklere bagli degil")
         if not shot.get("keyframe"):
             mevcut = _diskte_keyframe(film, shot)
             if mevcut:
@@ -1482,10 +1597,20 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
         uyarilar.append("Anlatim brief alanlarindan turetildi (00_brief/anlatim.md); dilediginizde kendi sozlerinizle degistirin.")
         return None
     if adim_id == "sureklilik":
+        onceki_kar = set(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).keys())
         rc, out, err = _calistir_kaydet(runner_fn, calistirilan, adim_id, "hikaye",
                                         ["sureklilik", f, "--yaz", "--kaynak", "otomatik", "--json"])
         if rc != 0:
             return (err or out or f"sureklilik cikis {rc}").strip()[-400:]
+        j = _json_satiri(out)
+        for u in (j.get("uyarilar") or []):
+            _uyari_ekle(uyarilar, str(u))
+        sonraki_kar = set(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).keys())
+        yeni_kar = sorted(sonraki_kar - onceki_kar)
+        if yeni_kar:
+            _karakter_alan_on_doldur(film, yeni_kar, uyarilar)
+        ipucu = (j.get("oneri") or {}).get("plan_baglari") if isinstance(j.get("oneri"), dict) else None
+        _planlari_bagla_pilot(film, uyarilar, plan_baglari_ipucu=ipucu)
         _oto_bayrak(film, sureklilik_tamam=True)
         return None
     if adim_id == "baglanti":
@@ -1506,12 +1631,27 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
             uyarilar.append(f"Sekans yazilmadi: {_sahne_sayisi(film)} sahne (pilot {PILOT_SEKANS_MIN_SAHNE}+ sahnede perde yazar); "
                             "gerekirse Hikaye > Sekanslar'dan onerin.")
             continue
+        onceki_kar_cmd = (
+            set(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).keys())
+            if (komut == "hikaye" and args and args[0] == "sureklilik")
+            else None
+        )
         rc, out, err = _calistir_kaydet(runner_fn, calistirilan, adim_id, komut, args)
         if rc != 0 and komut == "hikaye" and args[0] in UYARILI_SENARYO_KOMUTLARI:
             uyarilar.append(f"{args[0]} calismadi, pilot devam ediyor: {(err or out or f'cikis {rc}').strip()[-300:]}")
             continue
         if rc != 0:
             return (err or out or f"{komut} cikis {rc}").strip()[-400:]
+        if onceki_kar_cmd is not None:
+            j = _json_satiri(out)
+            for u in (j.get("uyarilar") or []):
+                _uyari_ekle(uyarilar, str(u))
+            sonraki_kar_cmd = set(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).keys())
+            yeni_kar_cmd = sorted(sonraki_kar_cmd - onceki_kar_cmd)
+            if yeni_kar_cmd:
+                _karakter_alan_on_doldur(film, yeni_kar_cmd, uyarilar)
+            ipucu = (j.get("oneri") or {}).get("plan_baglari") if isinstance(j.get("oneri"), dict) else None
+            _planlari_bagla_pilot(film, uyarilar, plan_baglari_ipucu=ipucu)
     if adim_id == "storyboard_tahta":
         onaylar = (_json_oku_sessiz(Path(film) / "onaylar.json", {}) or {}).get("onaylar") or {}
         if not isinstance(onaylar.get("storyboard"), dict) and not otomatik_onay:
