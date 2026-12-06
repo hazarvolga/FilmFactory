@@ -1335,11 +1335,13 @@ def kare_sahnesi(shot, hangi, cont=None, film=None):
                 act = ", ".join(x for x in ("; ".join(ozne_parca), baslik) if x)
             parcalar = [boyut, aci, shot.get("move") and f"camera {shot['move']}", act, *baglam]
     metin = ", ".join(x for x in parcalar if x)
-    # SK-5: Kaynak metindeki doruk eylem anlari (alevler, kameraya hucum, acik deniz, sancak, bronz toplar/fitil) dusmesin
-    eylem_kaynak = " ".join(
-        str(shot.get(k) or "") for k in ("purpose", "notes_tr", "kaynak_satir", "action", "start_state", "end_prompt")
-        if shot.get(k)
+    # SK-5 & SK-5 P2: Doruk eylem anlari korunur; baslangic karesine end_prompt/end_state asla sizmaz
+    eylem_alanlari = (
+        ("end_prompt", "end_state", "purpose", "notes_tr", "kaynak_satir", "action")
+        if hangi == "bitis"
+        else ("purpose", "notes_tr", "kaynak_satir", "action", "start_state")
     )
+    eylem_kaynak = " ".join(str(shot.get(k) or "") for k in eylem_alanlari if shot.get(k))
     metin, _ = _prompt_zengin.eylem_koru(metin, eylem_kaynak)
     return metin
 

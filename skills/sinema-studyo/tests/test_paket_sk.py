@@ -854,3 +854,42 @@ def test_sk5_eylem_koruma_alevler_hucum_sancak_fitil_dusmez_ve_acik_deniz_yaliti
         "Tavlon Top Güvertesi ve Yanan Fitiller: karanlık dumanlı alt güvertede bronz toplar başında kor gibi parlayan top fitilleri.",
     )
     assert "bronze" in top_metin.lower() and "cannon" in top_metin.lower() and "fuse" in top_metin.lower() and top_ek
+
+
+def test_sk5_p2_eylem_koru_baglamsiz_alev_ve_olumsuzlama_eklemez_baslangic_bitis_ayrilir():
+    """SK-5 P2 (#249): Genel alev / somine / olumsuzlama gemi yangini eklemez; bitis eylemi baslangic karesine sizmaz."""
+    # 1) Baska nesneye ait alev (somine) -> govde yangini YOK
+    m_somine, ek_somine = pz.eylem_koru(
+        "Warm cabin interior looking through a rain-streaked window.",
+        "Pencereden şöminedeki alevler görünür.",
+    )
+    assert "flames" not in m_somine.lower() and "hull" not in m_somine.lower()
+    assert "alevler" not in ek_somine
+
+    # 2) Olumsuzlanmis cumle ("degil") -> govde yangini YOK
+    m_degil, ek_degil = pz.eylem_koru(
+        "Wet wooden deck of the dark galleon at night.",
+        "Gemi alevler içinde değil; güvertesi ıslak ama sağlam.",
+    )
+    assert "flames" not in m_degil.lower() and "engulfed" not in m_degil.lower()
+    assert "alevler" not in ek_degil
+
+    # 3) Baslangic vs Bitis ayrimi: end_prompt baslangic karesine sizmaz, bitis karesinde korunur
+    shot_ayri = {
+        "id": "sc_ayri",
+        "size": "Wide shot",
+        "angle": "Eye level",
+        "start_state": "A quiet shot of the intact ship",
+        "end_prompt": "Kalyon alevlere teslim olur.",
+    }
+    baslangic_metin = gorsel.kare_sahnesi(shot_ayri, "baslangic", cont={})
+    bitis_metin = gorsel.kare_sahnesi(shot_ayri, "bitis", cont={})
+    assert "flames" not in baslangic_metin.lower() and "engulfed" not in baslangic_metin.lower(), baslangic_metin
+    assert "flames" in bitis_metin.lower() and "engulfed" in bitis_metin.lower(), bitis_metin
+
+    # 4) Pozitif vaka (sc03_sh04): gemi + alevler ayni olumlu cumlede -> hala VAR
+    m_poz, ek_poz = pz.eylem_koru(
+        "Dark wooden ship floating on black water at night.",
+        "Denizde Yanan Kalyon: Gece karanlığında kara dalgalar üzerinde alevlere teslim olan dev ahşap gemi.",
+    )
+    assert "flames" in m_poz.lower() and "alevler" in ek_poz

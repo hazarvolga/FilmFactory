@@ -798,17 +798,50 @@ def butceye_sigdir(kayit: dict[str, Any], butce: int) -> str:
 
 _EYLEM_TR_ASCII = str.maketrans("çğıöşüâîûÇĞİÖŞÜÂÎÛ", "cgiosuaiucgiosuaiu")
 
+_GEMI_NESNE_RE = re.compile(
+    r"\b(?:gemi\w*|kalyon\w*|govde\w*|pruva\w*|tekne\w*|amat|ship\w*|galleon\w*|vessel\w*|hull\w*|prow\w*)\b",
+    re.IGNORECASE,
+)
+_ALEV_EYLEM_RE = re.compile(
+    r"\b(?:alevlere\s+teslim|alevler(?:in|i|le|de|den)?|alev\s+al\w*|alev\s+icinde|"
+    r"yanan|yaniyor\w*|tutusan|engulfed\s+in\s+flames|on\s+fire|ablaze|burning|flames?)\b",
+    re.IGNORECASE,
+)
+_YANGIN_OLUMSUZ_RE = re.compile(
+    r"\b(?:degil\w*|yok\w*|olmadan|olmayan|olmasin|not|never|without|no\s+(?:fire|flames?))\b",
+    re.IGNORECASE,
+)
+_BASKA_ALEV_KAYNAGI_RE = re.compile(
+    r"\b(?:somine\w*|mum\w*|fener\w*|ocak\w*|mesale\w*|fitil\w*|"
+    r"fireplace\w*|hearth\w*|candle\w*|lantern\w*|torch\w*|stove\w*|fuse\w*|linstock\w*)\b",
+    re.IGNORECASE,
+)
+_ACIK_GEMI_YANGIN_RE = re.compile(
+    r"\b(?:alevlere\s+teslim|yanan\s+(?:kalyon\w*|gemi\w*|ahsap\s+gemi\w*|govde\w*)|"
+    r"engulfed\s+in\s+flames|burning\s+(?:galleon|ship|hull))\b",
+    re.IGNORECASE,
+)
+_ALEV_EN_VAR_RE = re.compile(r"\b(?:flames?|fire|blazing|burning|inferno|ablaze)\b", re.IGNORECASE)
+
+
+def _gemi_yangini_var_mi(kaynak_ascii: str) -> bool:
+    """SK-5 P2: Yalniz gemi/kalyon/govde/pruva ve yanma/alev eylemi AYNI olumlu cumlede bagliysa True.
+    Olumsuzlama (degil/yok/not/without) veya baska nesneye ait alev (somine/mum/fener/ocak/mesale/fitil) reddedilir."""
+    for cumle in re.split(r"[.!?;:\n]+", kaynak_ascii):
+        c = cumle.strip()
+        if not c:
+            continue
+        if not (_GEMI_NESNE_RE.search(c) and _ALEV_EYLEM_RE.search(c)):
+            continue
+        if _YANGIN_OLUMSUZ_RE.search(c):
+            continue
+        if _BASKA_ALEV_KAYNAGI_RE.search(c) and not _ACIK_GEMI_YANGIN_RE.search(c):
+            continue
+        return True
+    return False
+
+
 _EYLEM_KORUMA_KURALLARI: tuple[tuple[str, re.Pattern[str], re.Pattern[str], str], ...] = (
-    (
-        "alevler",
-        re.compile(
-            r"\b(?:alevlere\s+teslim|alevler(?:in|i|le|de|den)?|alev\s+al\w*|"
-            r"yanan\s+(?:kalyon\w*|gemi\w*|ahsap\w*)|engulfed\s+in\s+flames|burning\s+(?:galleon|ship))\b",
-            re.IGNORECASE,
-        ),
-        re.compile(r"\b(?:flames?|fire|blazing|burning|inferno|ablaze)\b", re.IGNORECASE),
-        "massive wooden hull engulfed in roaring orange flames and billowing dark smoke",
-    ),
     (
         "kameraya_hucum",
         re.compile(
@@ -855,7 +888,7 @@ _ACIK_DENIZ_EN_VAR_RE = re.compile(
 
 
 def eylem_koru(metin: str, kaynak_metin: str, *, kontrol_metni: str | None = None) -> tuple[str, list[str]]:
-    """SK-5: Kaynak metindeki doruk eylem anlarinin (alevler, kameraya hucum, acik deniz, kara sancak, bronz toplar/fitil)
+    """SK-5: Kaynak metindeki doruk eylem anlarinin (gemi yangini, kameraya hucum, acik deniz, kara sancak, bronz toplar/fitil)
     Ingilizce istemden dusmesini deterministik olarak engeller. Donus: (metin, eklenen_kodlar)."""
     s = str(metin or "").strip()
     kaynak = str(kaynak_metin or "").strip()
@@ -867,6 +900,10 @@ def eylem_koru(metin: str, kaynak_metin: str, *, kontrol_metni: str | None = Non
     bakilan = str(kontrol_metni if kontrol_metni is not None else s)
     eklenen_parcalar: list[str] = []
     eklenen_kodlar: list[str] = []
+
+    if _gemi_yangini_var_mi(kaynak_ascii) and not _ALEV_EN_VAR_RE.search(bakilan):
+        eklenen_parcalar.append("massive wooden hull engulfed in roaring orange flames and billowing dark smoke")
+        eklenen_kodlar.append("alevler")
 
     for kod, tetik_re, var_re, enjeksiyon in _EYLEM_KORUMA_KURALLARI:
         if tetik_re.search(kaynak_ascii) and not var_re.search(bakilan):
