@@ -269,7 +269,8 @@ def _panel_duzelt(
         else:
             istem = g.cerrahi_zarf_istem(talimat, ks._KELIME[tur])
         w, h = _boyut(a.panel)
-        g.calistir_motor("edit", istem, yeni, w, h, seed, [temel], False)
+        panel_neg = ks.panel_negatif(a.panel, tur, tarif, alanlar)
+        g.calistir_motor("edit", istem, yeni, w, h, seed, [temel], False, panel_neg)
     os.replace(yeni, hedef)
     yan = yeni.with_name(yeni.name + ".json")
     if yan.exists():

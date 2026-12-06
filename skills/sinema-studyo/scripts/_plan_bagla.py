@@ -292,7 +292,7 @@ _KARANLIK_SAAT_ACIK_RE = re.compile(
 )
 _KARANLIK_YALIN_RE = re.compile(r"\bkaranl[iı]k\b", re.IGNORECASE)
 _TAN_TURKCE_RE = re.compile(
-    r"\btan\b(?!\s+(?:leather|coat|cloak|jacket|boots?|skin|colou?r|brown|beige|sand|hat|bag|trousers?|wool|fabric|linen|belt))",
+    r"\b(?:tan\s+(?:yer\w*|vakt\w*|[iıİI][sş][iıİI][gğ]\w*|s[oö]k\w*|a[gğ]ar\w*|alaca\w*)|tanda)\b",
     re.IGNORECASE,
 )
 

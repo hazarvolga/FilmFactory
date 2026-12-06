@@ -821,3 +821,243 @@ def test_dz_b5_uydurma_modern_nesne_tum_yollarda_engellenir(tmp_path):
         ipucu={"props": ["smartphone_or_camera"]},
     )
     assert "smartphone_or_camera" not in bag["props"]
+
+
+# =============================================================================
+# Denetim Turu 2 (P2 + P3): tan rengi/safak, olumsuz gunduz, dovme/negatif/kaynak
+# =============================================================================
+
+
+def test_dz5_ingilizce_tan_rengi_safak_sayilmaz_ama_turkce_tan_yeri_eslesir():
+    cont = {
+        "time_of_day": {
+            "gece_dolunay": {"tr": "Gece dolunay", "description": "moonlit night over the sea"},
+            "safak": {"tr": "Şafak vakti", "description": "cold pale dawn light on the horizon"},
+        },
+    }
+    # 1) Ingilizce renk ifadeleri ("tan sails", "tan tunic", "tan stone", "warm tan walls") safak tetiklemez
+    renk_plan = pb.plani_bagla(
+        {
+            "id": "sc01_sh01",
+            "action": "Sailor in a tan tunic walks along the tan stone quay beside warm tan walls and tan canvas.",
+        },
+        cont,
+    )
+    assert renk_plan["time"] == ""
+
+    # 2) Acik gece planinda "tan sails" celiski korumasini asip safak baglamaz; gece baglanir
+    gece_plan = pb.plani_bagla(
+        {"id": "sc01_sh02", "action": "Night harbor with tan sails drifting across dark water."},
+        cont,
+    )
+    assert gece_plan["time"] == "gece_dolunay"
+
+    # 3) Yalniz safak karti varken bile "Night harbor with tan sails" safak'a baglanmaz
+    sadece_safak = {"time_of_day": {"safak": cont["time_of_day"]["safak"]}}
+    celiski_plan = pb.plani_bagla(
+        {"id": "sc01_sh03", "action": "Night harbor with tan sails and olive tan rope."},
+        sadece_safak,
+    )
+    assert celiski_plan["time"] == ""
+
+    # 4) Acik Turkce safak kaliplari ("tan yeri", "tanda", "tan isigi", "tan sokerken") eslesir
+    for idx, metin in enumerate(
+        (
+            "Tan yeri ağarırken iskelede fenerler söner.",
+            "Tanda limana giren ahşap sandal.",
+            "Tan ışığı rıhtım taşlarına vurur.",
+            "Tan sökerken gemi demir alır.",
+        ),
+        start=1,
+    ):
+        bag = pb.plani_bagla({"id": f"sc02_sh0{idx}", "action": metin}, sadece_safak)
+        assert bag["time"] == "safak", metin
+
+
+def test_dz_b4_olumsuz_gunduz_ifadeleri_gunduz_sayilmaz(tmp_path):
+    import _mekan_denetim as md
+
+    film = tmp_path / "olumsuz_gunduz_film"
+    (film / "00_brief").mkdir(parents=True)
+    brief = (
+        "# Brief\n"
+        "- **Görsel ton:** Gece, sisli, yüksek kontrastlı chiaroscuro atmosfer; gündüz değil.\n"
+    )
+    (film / "00_brief" / "brief.md").write_text(brief, encoding="utf-8")
+    cont = {
+        "locations": {
+            "tas_rihtim": {
+                "tr": "Gündüz değil, sisli taş rıhtım",
+                "description": "Not sunny, no bright daylight, misty wet stone quay with iron bollards.",
+            },
+            "liman_gecidi": {
+                "tr": "Güneşli değil, gündüz yok, taş geçit",
+                "description": "Not daytime, without bright daylight, damp stone harbor passage.",
+            },
+            "gunduz_avlu": {
+                "tr": "Gündüz avluda kimse yok",
+                "description": "No people in sunlit stone courtyard with fountain.",
+            },
+        },
+        "time_of_day": {},
+    }
+    _yaz_json(film / "continuity.json", cont)
+
+    # 1) Olumsuz gunduz ifadeleri gunduz mekan sayilmaz; gece/sis isigi ve GECE_PLAKA_NEGATIF korunur
+    for mid in ("tas_rihtim", "liman_gecidi"):
+        kayit = cont["locations"][mid]
+        assert gorsel._mekan_gunduz_mu(mid, kayit, kayit["description"]) is False
+        zaman = gorsel._mekan_zamani(film, cont, mid, tarif=kayit["description"], brief_metin=brief)
+        assert "night" in zaman.lower() or "nocturnal" in zaman.lower()
+        assert gorsel._mekan_gece_negatif_gerekli(film, cont, mid, kayit["description"], zaman, brief_metin=brief) is True
+
+    # 2) Gercekten gunduz mekan ("Gündüz avluda kimse yok" / "No people in sunlit courtyard") korunur
+    avlu = cont["locations"]["gunduz_avlu"]
+    assert gorsel._mekan_gunduz_mu("gunduz_avlu", avlu, avlu["description"]) is True
+    assert gorsel._mekan_gece_negatif_gerekli(film, cont, "gunduz_avlu", avlu["description"], "", brief_metin=brief) is False
+
+    # 3) _mekan_denetim: "gündüz değil, gece sisli" ve "no bright daylight" istisna sayilip duzeltmeyi atlamaz
+    duz1, not1 = md.mekan_duzelt(
+        "Stone quay in bright daylight under a sunny blue sky",
+        kaynak_metin="Gündüz değil, gece sisli taş rıhtım",
+    )
+    assert "bright daylight" not in duz1.lower() and "sunny blue sky" not in duz1.lower()
+    assert not1
+
+    duz2, not2 = md.mekan_duzelt(
+        "Harbor pier in bright daylight under a sunny blue sky",
+        kaynak_metin="No bright daylight, nocturnal foggy harbor",
+    )
+    assert "bright daylight" not in duz2.lower() and "sunny blue sky" not in duz2.lower()
+    assert not2
+
+    # 4) Kaynakta gercekten olumlu gunduz varsa duzeltme yapilmaz
+    duz3, _ = md.mekan_duzelt(
+        "Courtyard in bright daylight under a sunny blue sky",
+        kaynak_metin="Gündüz taş avlu ve gece nöbeti",
+    )
+    assert "bright daylight" in duz3.lower()
+
+
+@pytest.mark.karakter_ondoldur_gercek
+def test_p3_bilincli_dovme_kaynakta_varsa_sayfa_ve_oto_korur(tmp_path):
+    # 1) _karakter_sayfa.tarif_ve_alan_temizle: kaynak/tarifte tattoo/ink varsa ten/yuz icinde korur
+    tarif_dovmeli = "aged sailor with faded black ink anchor tattoo on cheek, dark wool coat"
+    alanlar_dovmeli = {
+        "ten": "weathered olive skin with faded black ink anchor tattoo",
+        "yuz": "angular face with dark ink cheek tattoo",
+    }
+    _, temiz_dovmeli, _ = ks.tarif_ve_alan_temizle(tarif_dovmeli, alanlar_dovmeli)
+    assert temiz_dovmeli is not None
+    assert "tattoo" in temiz_dovmeli["ten"].lower()
+    assert "tattoo" in temiz_dovmeli["yuz"].lower()
+
+    # 2) Kaynak/tarifte dovme/murekkep yoksa sizinti hala temizlenir
+    tarif_sade = "aged Ottoman captain in dark wool cloak"
+    alanlar_sizinti = {
+        "ten": "weathered olive skin, ink-stained parchment skin",
+        "yuz": "gaunt angular face, dark ink markings",
+    }
+    _, temiz_sizinti, _ = ks.tarif_ve_alan_temizle(tarif_sade, alanlar_sizinti)
+    assert temiz_sizinti is not None
+    assert "ink" not in temiz_sizinti["ten"].lower()
+    assert "parchment" not in temiz_sizinti["ten"].lower()
+
+    # 3) oto._karakter_alanlarini_on_doldur kaynakta "dövme/mürekkep" varken ten/yuz dovmesini korur
+    film = tmp_path / "dovme_film"
+    (film / "00_brief").mkdir(parents=True)
+    (film / "00_brief" / "brief.md").write_text("# Brief\n- **Dönem / yer:** 1670 İstanbul\n", encoding="utf-8")
+    _yaz_json(
+        film / "continuity.json",
+        {
+            "donem": "1670 Ottoman Istanbul",
+            "characters": {
+                "korsan": {
+                    "tr": "Yüzünde siyah mürekkepli eski denizci dövmesi olan yaşlı kaptan",
+                    "description": "aged sailor captain with black ink facial tattoo",
+                }
+            },
+        },
+    )
+    sahte_yanit = {
+        "tur": "insan",
+        "yas": "aged sailor in his late fifties", "yas_tr": "ellili yaşların sonunda yaşlı denizci",
+        "yapi": "sturdy broad-shouldered build", "yapi_tr": "geniş omuzlu yapılı beden",
+        "yuz": "angular weathered face with black ink facial tattoo", "yuz_tr": "yüzünde siyah mürekkepli dövme",
+        "goz": "deep-set dark brown eyes", "goz_tr": "çukur koyu kahverengi gözler",
+        "sac": "coarse grey hair and short beard", "sac_tr": "kır saç ve kısa sakal",
+        "ten": "sun-weathered olive skin with faded black ink tattoo", "ten_tr": "solmuş siyah dövmeli esmer ten",
+        "kiyafet": "dark coarse wool coat over linen shirt", "kiyafet_tr": "keten gömlek üstü koyu yün ceket",
+        "ayakkabi": "scuffed dark leather boots", "ayakkabi_tr": "yıpranmış koyu deri çizme",
+        "eller": "calloused sailor hands", "eller_tr": "nasırlı denizci elleri",
+        "tasinan": "none", "tasinan_tr": "yok",
+        "ayirt": "black ink anchor tattoo on left cheek", "ayirt_tr": "sol yanakta siyah çapa dövmesi",
+        "palet": "charcoal wool, olive skin, aged brass", "palet_tr": "kömür yünü, esmer ten, pirinç",
+        "hayvan_ozel": "", "hayvan_ozel_tr": "",
+    }
+    uyarilar = []
+    doldurulan = oto._karakter_alan_on_doldur(
+        film,
+        ["korsan"],
+        uyarilar=uyarilar,
+        gonder=lambda *_a, **_k: {"choices": [{"message": {"content": json.dumps(sahte_yanit, ensure_ascii=False)}}]},
+    )
+    assert doldurulan == ["korsan"], uyarilar
+    cont = _oku_json(film / "continuity.json")
+    assert "tattoo" in cont["characters"]["korsan"]["alanlar"]["ten"].lower()
+    assert "tattoo" in cont["characters"]["korsan"]["alanlar"]["yuz"].lower()
+
+
+def test_p3_panel_duzelt_panel_negatif_iletir(tmp_path, monkeypatch):
+    import _karakter_sayfa_komut as kk
+
+    yarim = tmp_path / "sayfa.yarim"
+    yarim.mkdir()
+    for ad in ("on", "yuz_on", "goz", "ayakkabi", "eller"):
+        (yarim / f"{ad}.png").write_bytes(b"PNG-DATA")
+
+    cagrilar = []
+
+    def sahte_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), dry=False, negatif=""):
+        cagrilar.append({"islem": islem, "negatif": negatif, "gorseller": [Path(g).name for g in gorseller]})
+        Path(cikti).write_bytes(b"NEW-PNG")
+        return cikti
+
+    monkeypatch.setattr(gorsel, "calistir_motor", sahte_motor)
+    alanlar = _tam_insan_alanlari()
+    tarif = "aged man in tattered black wool cloak, barefoot"
+
+    for panel in ("goz", "ayakkabi", "eller"):
+        cagrilar.clear()
+        a = argparse.Namespace(panel=panel, talimat="sharpen natural texture", temel="on")
+        kk._panel_duzelt(a, yarim, tarif, "insan", "1670 Ottoman", "", 142, None, alanlar=alanlar)
+        assert len(cagrilar) == 1
+        assert cagrilar[0]["islem"] == "edit"
+        beklenen_neg = ks.panel_negatif(panel, "insan", tarif, alanlar)
+        assert beklenen_neg and cagrilar[0]["negatif"] == beklenen_neg
+
+
+def test_p3_k_nesne_eksik_kaynak_dosyasinda_acik_hata_verir(tmp_path, monkeypatch, capsys):
+    import _ortak
+
+    film = tmp_path / "eksik_kaynak_film"
+    (film / "01_bible" / "referans" / "nesne").mkdir(parents=True)
+    _yaz_json(
+        film / "continuity.json",
+        {"objects": {"brass_lantern": {"description": "17th-century brass maritime oil lantern"}}},
+    )
+    monkeypatch.setattr(_ortak, "film_yolu", lambda _f: film)
+    cagrildi = []
+    monkeypatch.setattr(gorsel, "calistir_motor", lambda *a, **k: cagrildi.append(a))
+
+    a = argparse.Namespace(
+        film=str(film), ad="brass_lantern", tarif=None, aday=2, seed=42, dry_run=False,
+        negatif="", yol="pano", kaynak=str(tmp_path / "olmayan_gorsel.png"),
+    )
+    with pytest.raises(SystemExit) as exc:
+        gorsel.k_nesne(a)
+    assert exc.value.code != 0
+    assert not cagrildi
+    err = capsys.readouterr().err.lower()
+    assert "kaynak" in err and "bulunamadi" in err
+

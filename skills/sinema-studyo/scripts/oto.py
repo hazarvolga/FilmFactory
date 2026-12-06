@@ -1230,7 +1230,10 @@ def _karakter_alan_on_doldur(film, karakter_idleri=None, uyarilar=None, gonder=N
             _uyari_ekle(uyarilar, f"{cid}: 12 karakter alanı ön-doldurulamadı ({exc}); mevcut tarifle devam edildi.")
             continue
 
-        temiz_alanlar, _ = _tarif_denetim.alanlari_temizle(sonuc.get("alanlar") or {}, mekan_kartlari=locations)
+        kaynak_koruma = " ".join(p for p in (girdi_metin, mevcut_desc) if p)
+        temiz_alanlar, _ = _tarif_denetim.alanlari_temizle(
+            sonuc.get("alanlar") or {}, mekan_kartlari=locations, kaynak_tarif=kaynak_koruma,
+        )
         alanlar_tr = sonuc.get("alanlar_tr") or {}
         der_girdi = {
             "tur": sonuc.get("tur") or kayit.get("tur") or "",

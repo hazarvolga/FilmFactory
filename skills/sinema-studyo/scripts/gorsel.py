@@ -72,6 +72,7 @@ import _tarif  # noqa: E402
 import _referans_yolu  # noqa: E402
 import _iskelet  # noqa: E402
 import _karakter  # noqa: E402
+import _mekan_denetim  # noqa: E402
 import _plan_bagla  # noqa: E402
 import _sureklilik  # noqa: E402
 from _referans_yolu import tasit_mi  # noqa: E402,F401
@@ -504,7 +505,12 @@ def k_nesne(a):
     donem_n = _ortak.donem_mekan(cont)
     prompt = " ".join(p for p in (prompt, f"Period: {donem_n}." if donem_n else "") if p)
     kaynak_arg = getattr(a, "kaynak", None)
-    birincil = Path(kaynak_arg).resolve() if kaynak_arg else None
+    birincil = None
+    if kaynak_arg:
+        kp = Path(kaynak_arg)
+        birincil = kp.resolve() if kp.is_absolute() or kp.exists() else (film / kp).resolve()
+        if not a.dry_run and not birincil.is_file():
+            hata(f"kaynak gorsel bulunamadi: {kaynak_arg}")
     for i in range(a.aday):
         out = kl / f"{a.ad}__{ad_ek}__s{a.seed + i}.png"
         if birincil is None:
@@ -579,13 +585,7 @@ GECE_PLAKA_NEGATIF = (
     "bright daylight, sunny blue sky, midday sun, harsh sunlight, clear daytime sky, "
     "bright tourist postcard lighting, vivid daytime colors"
 )
-_GUNDUZ_MEKAN_RE = re.compile(
-    r"(?<!no\s)(?<!without\s)\b(?:"
-    r"daytime|daylight|sunny|sunlit|morning|midday|noon|afternoon|bright\s+sun(?:light)?|"
-    r"g[uü]nd[uü]z\w*|sabah\w*|[oö][gğ]le\w*|g[uü]ne[sş]li\w*"
-    r")\b",
-    re.IGNORECASE,
-)
+_GUNDUZ_MEKAN_RE = _mekan_denetim._GUNDUZ_TERIM_RE
 _GECE_SIS_RE = re.compile(
     r"\b(?:"
     r"night(?:time)?|midnight|moonlight|moonlit|full\s+moon|nocturnal|chiaroscuro|"
@@ -621,7 +621,7 @@ def _film_isik_baglami(film, cont, brief_metin=""):
 def _mekan_gunduz_mu(ad, kayit, tarif=""):
     tr = str(kayit.get("tr") or "") if isinstance(kayit, dict) else ""
     metin = f"{str(ad or '').replace('_', ' ')} {tr} {tarif or ''}"
-    return bool(_GUNDUZ_MEKAN_RE.search(metin)) and not bool(_GECE_SIS_RE.search(metin))
+    return _mekan_denetim.olumlu_gunduz_var_mi(metin) and not bool(_GECE_SIS_RE.search(metin))
 
 
 def _mekan_zamani(film, cont, ad, tarif="", brief_metin=""):
@@ -686,7 +686,7 @@ def _mekan_zamani(film, cont, ad, tarif="", brief_metin=""):
 def _mekan_gece_negatif_gerekli(film, cont, ad, tarif, zaman, brief_metin=""):
     """Gece/sis/chiaroscuro baglaminda gunduz mavi gokyuzu/parlak gunes negatiflenmeli; gunduz mekanlar korunur."""
     mekan_kayit = (cont.get("locations") or {}).get(ad, {}) if isinstance(cont, dict) else {}
-    if zaman and _GUNDUZ_MEKAN_RE.search(zaman) and not _GECE_SIS_RE.search(zaman):
+    if zaman and _mekan_denetim.olumlu_gunduz_var_mi(zaman) and not _GECE_SIS_RE.search(zaman):
         return False
     if _mekan_gunduz_mu(ad, mekan_kayit, tarif) and not (zaman and _GECE_SIS_RE.search(zaman)):
         return False

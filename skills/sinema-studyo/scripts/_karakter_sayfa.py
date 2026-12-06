@@ -309,6 +309,7 @@ def tarif_ve_alan_temizle(
     alanlar: dict | None = None,
     *,
     mekan_kartlari=None,
+    kaynak_tarif: str = "",
 ) -> tuple[str, dict[str, str] | None, list[str]]:
     """Tarif ve (varsa) alanlardan mekan/eylem/hava/zemin ve benzetmeleri `_tarif_denetim` ile ayiklar.
     Donus: (temiz_tarif, temiz_alanlar, ayiklanan)."""
@@ -317,7 +318,9 @@ def tarif_ve_alan_temizle(
     gorulen = {a.lower() for a in ayiklanan}
     temiz_alanlar: dict[str, str] | None = None
     if isinstance(alanlar, dict):
-        temiz_alanlar, ayik_alan = _tarif_denetim.alanlari_temizle(alanlar, mekan_kartlari=mekan_kartlari)
+        temiz_alanlar, ayik_alan = _tarif_denetim.alanlari_temizle(
+            alanlar, mekan_kartlari=mekan_kartlari, kaynak_tarif=kaynak_tarif or tarif,
+        )
         for a in ayik_alan:
             if a.lower() not in gorulen:
                 ayiklanan.append(a)
