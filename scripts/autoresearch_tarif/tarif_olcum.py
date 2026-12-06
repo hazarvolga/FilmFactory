@@ -27,8 +27,8 @@ KOK = Path(__file__).resolve().parents[2]
 BURASI = Path(__file__).resolve().parent
 NOTLAR = BURASI / "notlar.json"
 SONUCLAR = BURASI / "results.tsv"
-TABAN_ETIKET = "4eb21c5"
-CAST_AI = "gui/backend/cast_ai.py"
+TABAN_ETIKET = "bc08a03"
+CAST_AI = "skills/sinema-studyo/scripts/_karakter_yapilandir.py"
 IZINLI_DIZIN = "scripts/autoresearch_tarif/"
 ISTEM_BLOK = re.compile(r"KARAKTER_YAPILANDIR_SISTEM = \(\n.*?\n\)\n", re.S)
 PARALEL = 2

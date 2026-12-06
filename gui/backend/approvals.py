@@ -97,18 +97,41 @@ def _draft_ticks(slug: str) -> dict[str, Any]:
 
 
 def apply_to_storyboard(slug: str, storyboard: dict[str, Any], approvals: dict[str, Any]) -> dict[str, Any]:
-    """Adds approval_status per shot; on gated films the ticks mirror the record, not the GUI default."""
+    """Adds approval_status and gates_kaynak per shot; unrecorded or automatic pre-records never pass as director-approved."""
     draft = _draft_ticks(slug) if approvals.get("zorunlu") else {}
+    kf_sources = (approvals.get("kaynak") or {}).get("keyframe") or {}
     shots = []
     for shot in storyboard.get("shots", []):
-        status = approvals.get("keyframe", {}).get(shot["id"])
-        gates = shot["gates"]
+        sid = shot["id"]
+        status = approvals.get("keyframe", {}).get(sid)
+        gates = dict(shot["gates"])
         recorded = bool(shot.get("gates_kayitli"))
+        kaynak = shot.get("gates_kaynak")
         if approvals.get("zorunlu"):
-            saved = draft.get(shot["id"], {})
-            gates = {k: status == "ok" or (status == "eksik" and bool(saved.get(k))) for k in GATE_KEYS}
+            saved = draft.get(sid, {})
             recorded = status in ("ok", "bayat") or (status == "eksik" and recorded)
-        shots.append({**shot, "gates": gates, "gates_kayitli": recorded, "approval_status": status})
+            if status in ("ok", "bayat"):
+                kaynak = kf_sources.get(sid) or kaynak or "yonetmen"
+            else:
+                kaynak = None
+            yonetmen_ok = (status == "ok") and (kaynak != "otomatik")
+            gates = {
+                k: yonetmen_ok or (status == "eksik" and recorded and bool(saved.get(k)))
+                for k in GATE_KEYS
+            }
+        else:
+            if not recorded:
+                gates = {k: False for k in GATE_KEYS}
+                kaynak = None
+            elif kaynak == "otomatik":
+                gates = {k: False for k in GATE_KEYS}
+        shots.append({
+            **shot,
+            "gates": gates,
+            "gates_kayitli": recorded,
+            "gates_kaynak": kaynak,
+            "approval_status": status,
+        })
     return {**storyboard, "shots": shots, "approvals": approvals}
 
 

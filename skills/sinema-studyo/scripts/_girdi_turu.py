@@ -29,16 +29,27 @@ def _satir_say(metin, desen):
     return sum(1 for s in metin.splitlines() if desen.match(s))
 
 
+def _pik_satir_say(metin):
+    """Kimlikli pik satirlari, zaman damgali satirlar veya numarali 'N. Baslik: aciklama' satirlari (slugline haric)."""
+    toplam = 0
+    for s in metin.splitlines():
+        if SLUGLINE.match(s):
+            continue
+        if _senaryo.PIK.match(s) or _senaryo.PIK_ZAMAN.match(s) or _senaryo.PIK_NUMARA.match(s):
+            toplam += 1
+    return toplam
+
+
 def girdi_turu(metin):
     """Metni siniflandirir: {"tur": ..., "kanit": {"kelime", "pik_satir", "kimlikli", "slugline"}}."""
     metin = str(metin or "")
     kanit = {
         "kelime": len(metin.split()),
-        "pik_satir": _satir_say(metin, _senaryo.PIK),
+        "pik_satir": _pik_satir_say(metin),
         "kimlikli": sum(1 for s in metin.splitlines() if KIMLIK.search(s)),
         "slugline": _satir_say(metin, SLUGLINE),
     }
-    if kanit["pik_satir"] >= ESIK_PIK:
+    if kanit["pik_satir"] >= ESIK_PIK or kanit["kimlikli"] >= ESIK_PIK:
         tur = "plan_listesi"
     elif kanit["slugline"] >= ESIK_SLUGLINE:
         tur = "tam_senaryo"

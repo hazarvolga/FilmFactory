@@ -1,0 +1,181 @@
+"""Mekan kimlik dogrulugu denetimi ve duzeltmesi (DZ-4).
+
+BG'deki `_yorumcu.ozel_ad_duzelt` mantigini yeniden kullanir ve ustune ozel yer adlari ile
+mekanin fiziksel niteligini (ornegin 'Haliç' iken 'Sea of Marmara', 'rıhtım' iken 'Dry-docked'
+uydurmasi) koruyan deterministik kurallari uygular.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+import _yorumcu
+
+_TR_ASCII = _yorumcu._TR_ASCII
+
+# (kaynak tetikleyici regex, kaynakta acikca varsa istisna regex, yanlis cikti regex, duzeltme, aciklama)
+_MEKAN_EN_KURALLARI = (
+    (
+        re.compile(r"\bhali[cç]\b|\bgolden\s+horn\b", re.IGNORECASE),
+        re.compile(r"\bmarmara\b", re.IGNORECASE),
+        re.compile(r"\b(?:the\s+)?(?:sea\s+of\s+marmara|marmara\s+sea)\b", re.IGNORECASE),
+        "the Golden Horn (Halic)",
+        "Haliç -> Sea of Marmara uydurmasi duzeltildi",
+    ),
+    (
+        re.compile(r"\bbogaz(?:ici)?\b|\bbosphorus\b", re.IGNORECASE),
+        re.compile(r"\bmarmara\b|\baegean\b|\bege\b", re.IGNORECASE),
+        re.compile(r"\b(?:the\s+)?(?:sea\s+of\s+marmara|aegean\s+sea)\b", re.IGNORECASE),
+        "the Bosphorus",
+        "Bogaz -> yanlis deniz adi duzeltildi",
+    ),
+    (
+        re.compile(r"\bakdeniz\b|\bmediterranean\b", re.IGNORECASE),
+        re.compile(r"\batlantic\b|\bpacific\b|\bnorth\s+sea\b", re.IGNORECASE),
+        re.compile(r"\b(?:the\s+)?(?:atlantic\s+ocean|pacific\s+ocean|north\s+sea)\b", re.IGNORECASE),
+        "the Mediterranean Sea",
+        "Akdeniz -> yanlis okyanus/deniz adi duzeltildi",
+    ),
+    (
+        re.compile(r"\bkaradeniz\b|\bblack\s+sea\b", re.IGNORECASE),
+        re.compile(r"\bmediterranean\b|\bakdeniz\b|\bmarmara\b", re.IGNORECASE),
+        re.compile(r"\b(?:the\s+)?(?:mediterranean\s+sea|sea\s+of\s+marmara)\b", re.IGNORECASE),
+        "the Black Sea",
+        "Karadeniz -> yanlis deniz adi duzeltildi",
+    ),
+    (
+        re.compile(r"\br[iı]ht[iı]m\w*|\biskele\w*|\bliman\w*|\btersane\s+r[iı]ht[iı]m\w*|\bquay\b|\bwharf\b|\bpier\b", re.IGNORECASE),
+        re.compile(r"\bkuru\s+havuz\b|\bdry[- ]?dock\w*\b|\bkaraya\s+[cç]ekil\w*\b", re.IGNORECASE),
+        re.compile(r"\bdry[- ]?docked\b", re.IGNORECASE),
+        "wet waterfront quay",
+        "rihtim -> dry-docked uydurmasi duzeltildi",
+    ),
+    (
+        re.compile(r"\br[iı]ht[iı]m\w*|\biskele\w*|\bliman\w*|\btersane\s+r[iı]ht[iı]m\w*|\bquay\b|\bwharf\b|\bpier\b", re.IGNORECASE),
+        re.compile(r"\bkuru\s+havuz\b|\bdry[- ]?dock\w*\b|\bkaraya\s+[cç]ekil\w*\b", re.IGNORECASE),
+        re.compile(r"\bdry[- ]?dock(?:ing|s)?\b", re.IGNORECASE),
+        "waterfront shipyard quay",
+        "rihtim -> dry dock uydurmasi duzeltildi",
+    ),
+    (
+        re.compile(r"\bambar\w*|\bkamara\w*|\balt\s+g[uü]verte\w*|\btavlon\w*|\bic\s+mekan\b", re.IGNORECASE),
+        re.compile(r"\ba[cç][iı]k\s+hava\b|\bopen\s+sky\b|\bavlu\b|\bcourtyard\b", re.IGNORECASE),
+        re.compile(r"\b(?:open\s+sunlit\s+courtyard|under\s+(?:an?\s+)?open\s+(?:blue\s+)?sky)\b", re.IGNORECASE),
+        "enclosed timber interior",
+        "ic mekan -> acik hava uydurmasi duzeltildi",
+    ),
+    (
+        re.compile(r"\bgece\w*|\bkaranl[iı]k\w*|\bdolunay\w*|\bzifiri\b|\bmidnight\b|\bnight\b", re.IGNORECASE),
+        re.compile(r"\bg[uü]nd[uü]z\b|\b[oö][gğ]le\b|\bdaylight\b|\bsunny\b|\bsabah\b", re.IGNORECASE),
+        re.compile(r"\b(?:bright\s+midday\s+sunlight|sunny\s+afternoon\s+light)\b", re.IGNORECASE),
+        "dim nocturnal light",
+        "gece -> gunduz isigi uydurmasi duzeltildi",
+    ),
+)
+
+_MEKAN_TR_KURALLARI = (
+    (
+        re.compile(r"\bhali[cç]\b|\bgolden\s+horn\b", re.IGNORECASE),
+        re.compile(r"\bmarmara\b", re.IGNORECASE),
+        re.compile(r"\bmarmara\s+denizi\b", re.IGNORECASE),
+        "Haliç",
+        "Haliç -> Marmara Denizi uydurmasi duzeltildi",
+    ),
+    (
+        re.compile(r"\br[iı]ht[iı]m\w*|\biskele\w*|\bquay\b|\bwharf\b|\bpier\b", re.IGNORECASE),
+        re.compile(r"\bkuru\s+havuz\b|\bdry[- ]?dock\w*\b", re.IGNORECASE),
+        re.compile(r"\bkuru\s+havuz(?:da|lu|a)?\b", re.IGNORECASE),
+        "rıhtım",
+        "rihtim -> kuru havuz uydurmasi duzeltildi",
+    ),
+)
+
+
+def _kaynak_norm(kaynak_metin: str, baglam: dict[str, Any] | None = None) -> str:
+    parcalar = [str(kaynak_metin or "")]
+    if isinstance(baglam, dict):
+        for _, oid, tarif, tr_val in _yorumcu._baglam_kayitlari(baglam):
+            parcalar.extend([oid, oid.replace("_", " "), tarif, tr_val])
+    return " ".join(p for p in parcalar if p).translate(_TR_ASCII)
+
+
+def _buyuk_harf_uyumu(eslesen: str, hedef: str) -> str:
+    if eslesen[:1].isupper() and hedef[:1].islower():
+        return hedef[:1].upper() + hedef[1:]
+    return hedef
+
+
+def mekan_duzelt(
+    metin: str,
+    *,
+    kaynak_metin: str = "",
+    baglam: dict[str, Any] | None = None,
+    dil: str = "en",
+) -> tuple[str, list[str]]:
+    """Mekan tarifindeki ozel yer adi ve mekan niteligi uydurmalarini duzeltir.
+    Donus: (duzeltilmis_metin, notlar)."""
+    s = str(metin or "")
+    if not s.strip():
+        return s, []
+    notlar: list[str] = []
+    if dil == "en":
+        s, ozel_notlar = _yorumcu.ozel_ad_duzelt(s, soz=kaynak_metin, baglam=baglam)
+        notlar.extend(ozel_notlar)
+        kurallar = _MEKAN_EN_KURALLARI
+    else:
+        kurallar = _MEKAN_TR_KURALLARI
+
+    kaynak_ascii = _kaynak_norm(kaynak_metin, baglam=baglam)
+    if not kaynak_ascii.strip():
+        return s, notlar
+
+    for tetik_re, istisna_re, yanlis_re, hedef, aciklama in kurallar:
+        if not tetik_re.search(kaynak_ascii):
+            continue
+        if istisna_re.search(kaynak_ascii):
+            continue
+        if not yanlis_re.search(s):
+            continue
+        yeni = yanlis_re.sub(lambda m, _h=hedef: _buyuk_harf_uyumu(m.group(0), _h), s)
+        if yeni != s:
+            s = yeni
+            notlar.append(aciklama)
+    return s, notlar
+
+
+def mekan_denetle(
+    metin: str,
+    *,
+    kaynak_metin: str = "",
+    baglam: dict[str, Any] | None = None,
+    dil: str = "en",
+) -> dict[str, Any]:
+    """Mekan tarifini denetler ve deterministik duzeltilmis halini dondurur."""
+    duz, notlar = mekan_duzelt(metin, kaynak_metin=kaynak_metin, baglam=baglam, dil=dil)
+    return {
+        "gecti": len(notlar) == 0,
+        "duzeltilmis": duz,
+        "notlar": notlar,
+    }
+
+
+def ham_mekan_duzelt(
+    ham: dict[str, Any],
+    *,
+    kaynak_metin: str = "",
+    baglam: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """_kart_oner locations aday sozlugunun tum alanlarinda mekan kimlik dogrulugu uygular."""
+    if not isinstance(ham, dict):
+        return ham, []
+    yeni = dict(ham)
+    notlar: list[str] = []
+    for k, v in ham.items():
+        if not isinstance(v, str) or not v.strip():
+            continue
+        dil = "tr" if (k == "title_tr" or k.endswith("_tr")) else "en"
+        duz, alan_not = mekan_duzelt(v, kaynak_metin=kaynak_metin, baglam=baglam, dil=dil)
+        if alan_not:
+            yeni[k] = duz
+            notlar.extend(alan_not)
+    return yeni, notlar

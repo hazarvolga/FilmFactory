@@ -14,6 +14,7 @@ from ..approvals import ekran_notu, read_approvals, skill_error
 from ..config import SINEMA_PY
 from ..editors import set_chain_from, set_end_keyframe
 from ..guards import dry_run_store, film_arg, get_project_dir, validate_slug
+from ..readers.storyboard import _pilot_niyet_uyarilari, niyet_taslak_bilgisi
 from ..runner import runner
 
 router = APIRouter(tags=["intent"])
@@ -120,15 +121,24 @@ async def intent_overview(slug: str) -> dict[str, Any]:
     # H3 olmayan planlarin istege bagli niyet onayi yalniz gosterim icindir; kapi durumunu etkilemez.
     states = {**(approvals.get("niyet_istege_bagli", {}) or {}), **(approvals.get("niyet", {}) or {})}
     shotlist, two_frame = _shotlist(slug), _two_frame_types()
+    pilot_uyarilari = _pilot_niyet_uyarilari(get_project_dir(slug))
     shots = []
     sirali = [s for s in shotlist.get("shots", []) if s.get("id")]
     for i, shot in enumerate(sirali):
         sid, card = shot["id"], cards.get(shot["id"])
+        niyet_kaynak, niyet_neden = niyet_taslak_bilgisi(shot, pilot_uyarilari=pilot_uyarilari)
+        if card and card.get("niyet_kaynak"):
+            niyet_kaynak = card["niyet_kaynak"]
+        if card and card.get("niyet_neden") and niyet_kaynak == "taslak":
+            niyet_neden = card["niyet_neden"]
         shots.append({
             "id": sid,
             "card": card["kart"] if card else None,
             "question": card["soru"] if card else "",
             "state": states.get(sid, "yok" if approvals.get("zorunlu") else ""),
+            "niyet_kaynak": niyet_kaynak,
+            "niyet_neden": niyet_neden,
+            "niyet_hata": niyet_neden,
             "end_keyframe": shot.get("end_keyframe"),
             "end_prompt": shot.get("end_prompt", ""),
             "end_candidates": _end_candidates(slug, sid),

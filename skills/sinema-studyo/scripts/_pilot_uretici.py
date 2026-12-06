@@ -251,11 +251,15 @@ class KareKarariGerekli(RuntimeError):
 
 
 def _oto_goz(film, runner_fn):
-    """Goz denetimi (bakis/anatomi/fizik) denetlenmeden asla 'ok' damgalanmaz: eksik kayit uyari olur."""
+    """Goz denetimi (bakis/anatomi/fizik) denetlenmeden asla 'ok' damgalanmaz; otomatik on-kayit yonetmen onayi sayilmaz."""
     blok, uyari = _kapi.keyframe_sorunu_kipe_gore(film)
     if blok:
         raise KareKarariGerekli(blok)
-    return f"Pilot: göz denetimi kaydı olmadan geçti ({uyari})." if uyari else "Göz denetimi kayıtları tamam."
+    if uyari:
+        return f"Pilot: göz denetimi yönetmen onayı bekliyor ({uyari})."
+    if not _kapi.keyframe_durumlari(film):
+        return "Göz denetimi bekliyor (henüz kayıtlı kare yok)."
+    return "Göz denetimi kayıtları tamam."
 
 
 def _oto_k1(film, runner_fn):
@@ -528,10 +532,12 @@ def _takeler(film):
 
 
 def _keyframe_veri(film):
-    """Goz karar karti: adaylar (eski), neden (eski, CLI ipucusuz), ozet ve plan bazinda nedenler."""
+    """Goz karar karti: adaylar (eski), neden (eski, CLI ipucusuz), ozet, plan bazinda nedenler ve goz kaynaklari."""
     planlar = _pilot_kare.planlar(_shotlist(film).get("shots"))
     return {"adaylar": _keyframe_adaylari(film), "neden": _pilot_kare.ipucusuz(_kapi.keyframe_sorunu_kademeli(film)[0]),
-            "ozet": _pilot_kare.ozet(planlar), "planlar": planlar}
+            "ozet": _pilot_kare.ozet(planlar), "planlar": planlar,
+            "goz_durumlari": _kapi.keyframe_durumlari(film),
+            "goz_kaynaklari": _kapi.keyframe_kaynaklari(film)}
 
 
 def _onay_ozeti(film, adim):

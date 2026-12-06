@@ -145,10 +145,70 @@ def _yonetmen_kamera(shot: dict[str, Any]) -> list[str]:
     return [a for a in ("size", "angle", "move") if isinstance(secili, list) and a in secili]
 
 
+VARSAYILAN_NIYET_TASLAK_NEDEN = "Dil modeli niyet kartını yazamadı; otomatik taslak kullanıldı."
+
+
+def _pilot_niyet_uyarilari(film_dir: Path) -> list[str]:
+    uyarilar: list[str] = []
+    for rel in ("oto.json", "pilot.json"):
+        veri = _read_json(film_dir / rel, {})
+        if not isinstance(veri, dict):
+            continue
+        for u in veri.get("uyarilar") or []:
+            if isinstance(u, str) and u.strip():
+                uyarilar.append(u.strip())
+        for g in veri.get("gecmis") or []:
+            if isinstance(g, dict):
+                for u in g.get("uyarilar") or []:
+                    if isinstance(u, str) and u.strip():
+                        uyarilar.append(u.strip())
+    return uyarilar
+
+
+def niyet_taslak_bilgisi(shot: dict[str, Any], *, pilot_uyarilari: list[str] | None = None) -> tuple[str, str]:
+    """(niyet_kaynak, niyet_neden): 'taslak' | 'yonetmen' | 'model' | '' ve taslak ise okunur Turkce neden."""
+    kart = shot.get("niyet") if isinstance(shot.get("niyet"), dict) else None
+    if not kart:
+        if shot.get("niyet_kaynak") == "taslak":
+            neden = str(shot.get("niyet_neden") or shot.get("niyet_hata") or "").strip() or VARSAYILAN_NIYET_TASLAK_NEDEN
+            return "taslak", neden
+        return "", ""
+    kaynak_harita = kart.get("kaynak") if isinstance(kart.get("kaynak"), dict) else {}
+    degerler = {str(v).strip().lower() for v in kaynak_harita.values() if v}
+    taslak_mi = (
+        str(kart.get("durum") or "").strip().lower() == "taslak"
+        or "taslak" in degerler
+        or str(shot.get("niyet_kaynak") or "").strip().lower() == "taslak"
+    )
+    if taslak_mi:
+        for aday in (
+            kart.get("taslak_neden"),
+            kart.get("niyet_neden"),
+            kart.get("niyet_hata"),
+            shot.get("niyet_neden"),
+            shot.get("niyet_hata"),
+        ):
+            if isinstance(aday, str) and aday.strip():
+                return "taslak", aday.strip()
+        sid = str(shot.get("id") or "")
+        if sid and pilot_uyarilari:
+            for u in pilot_uyarilari:
+                if sid in u and ("niyet" in u.lower() or "taslak" in u.lower() or "model" in u.lower()):
+                    return "taslak", u
+        return "taslak", VARSAYILAN_NIYET_TASLAK_NEDEN
+    if "yonetmen" in degerler:
+        return "yonetmen", ""
+    return "model", ""
+
+
 def read_storyboard(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     shotlist = _read_json(film_dir / "03_previz" / "shotlist.json", {"shots": []}) or {"shots": []}
     gates_store = _read_json(film_dir / "03_previz" / ".gui_gates.json", {}) or {}
+    onay_data = _read_json(film_dir / "onaylar.json", {}) or {}
+    kf_onaylar = (onay_data.get("onaylar") or {}).get("keyframe") if isinstance(onay_data, dict) else {}
+    kf_onaylar = kf_onaylar if isinstance(kf_onaylar, dict) else {}
+    pilot_uyarilari = _pilot_niyet_uyarilari(film_dir)
     cont = _read_json(film_dir / "continuity.json", {}) or {}
     aspect = _normalize_aspect(shotlist.get("aspect"))
     specs = ASPECT_SPECS[aspect]
@@ -169,12 +229,19 @@ def read_storyboard(slug: str) -> dict[str, Any]:
         saved_gate = gates_store.get(sid, {})
         saved_gate = saved_gate if isinstance(saved_gate, dict) else {}
         kontrol_gerekli = shot.get("keyframe_kontrol") == "gerekli"
-        # Yonetmen denetlemediyse kare "gecti" sayilmaz: kayit yoksa her kapi False.
+        gates_kayitli = any(key in saved_gate for key in ("bakis_yonu", "anatomi", "fizik"))
+        kf_rec = kf_onaylar.get(sid) if isinstance(kf_onaylar.get(sid), dict) else None
+        gates_kaynak: str | None = (
+            str(kf_rec.get("kaynak") or "yonetmen")
+            if kf_rec is not None
+            else ("yonetmen" if gates_kayitli else None)
+        )
+        # Yonetmen denetlemediyse veya otomatik on-kayit ise kare "gecti" sayilmaz: her kapi False.
         gates = {
-            key: False if kontrol_gerekli else bool(saved_gate.get(key, False))
+            key: False if (kontrol_gerekli or not gates_kayitli or gates_kaynak == "otomatik") else bool(saved_gate.get(key, False))
             for key in ("bakis_yonu", "anatomi", "fizik")
         }
-        gates_kayitli = any(key in saved_gate for key in ("bakis_yonu", "anatomi", "fizik"))
+        niyet_kaynak, niyet_neden = niyet_taslak_bilgisi(shot, pilot_uyarilari=pilot_uyarilari)
         takes_dir = film_dir / "04_cekim" / "takes"
         kod_mp4s = sorted(
             takes_dir.glob(f"{sid}__kod__*.mp4"),
@@ -204,6 +271,10 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "blender_plan": _blender_plan(film_dir, shot, cont),
             "blender_take_count": len(blender_mp4s),
             "gates_kayitli": gates_kayitli,
+            "gates_kaynak": gates_kaynak,
+            "niyet_kaynak": niyet_kaynak,
+            "niyet_neden": niyet_neden,
+            "niyet_hata": niyet_neden,
             "keyframe_kontrol": shot.get("keyframe_kontrol") or "",
             "keyframe_denetim": dict(shot.get("keyframe_denetim") or {}),
             "size": shot.get("size", ""),

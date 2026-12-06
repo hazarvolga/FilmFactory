@@ -111,16 +111,26 @@ def keyframe_durumlari(film):
     return durum
 
 
+def keyframe_kaynaklari(film):
+    """onaylar.json keyframe kayitlarinin kaynagi: {shot_id: 'yonetmen' | 'otomatik'}."""
+    kayit = onay_oku(film)["onaylar"].get("keyframe", {})
+    if not isinstance(kayit, dict):
+        return {}
+    return {sid: onay_kaynagi(k) for sid, k in kayit.items() if isinstance(k, dict)}
+
+
 KEYFRAME_IPUCU = " ('onay ver --kapi keyframe --shot <id> --bakis ok --anatomi ok --fizik ok')"
 
 
 def _keyframe_parcalari(film, shotlar=None):
-    """(kayit_parcalari, kontrol_parcalari): goz kaydi eksik/bayat olanlar ve otomatik denetimin 'kontrol gerekli'
+    """(kayit_parcalari, kontrol_parcalari): goz kaydi eksik/bayat/otomatik olanlar ve otomatik denetimin 'kontrol gerekli'
     isaretledigi kareler (gercek sorun). `shotlar` verilirse yalniz o planlara bakilir."""
     sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
     durum = {sid: d for sid, d in keyframe_durumlari(film).items() if shotlar is None or sid in shotlar}
+    kaynaklar = keyframe_kaynaklari(film)
     eksik = [sid for sid, d in durum.items() if d == "eksik"]
     bayat = [sid for sid, d in durum.items() if d == "bayat"]
+    otomatik = [sid for sid, d in durum.items() if d == "ok" and kaynaklar.get(sid) == "otomatik"]
     kontrol = [s["id"] for s in sl.get("shots", []) if s.get("id") and s.get("keyframe_kontrol") == "gerekli"
                and (shotlar is None or s["id"] in shotlar)]
     kayit = []
@@ -128,6 +138,8 @@ def _keyframe_parcalari(film, shotlar=None):
         kayit.append(f"goz denetimi kaydi yok: {', '.join(eksik)}")
     if bayat:
         kayit.append(f"kare degismis, denetim bayat: {', '.join(bayat)}")
+    if otomatik:
+        kayit.append(f"otomatik, yonetmen bakmadi: {', '.join(otomatik)}")
     kontrol_parca = [f"keyframe denetimi basarisiz (kontrol gerekli): {', '.join(kontrol)}"] if kontrol else []
     return kayit, kontrol_parca
 
