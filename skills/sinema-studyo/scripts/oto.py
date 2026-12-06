@@ -1494,7 +1494,9 @@ def cekim_guvenli_mod(film):
 
 
 def _etkin_guvenli_mod(film, guvenli_mod=False):
-    return bool(guvenli_mod) or cekim_guvenli_mod(film)
+    import _h3_tahmin
+
+    return _h3_tahmin.etkin_guvenli_mod(film, guvenli_mod)
 
 
 def _h3_cekim_args(film, katman, adim_val, yeniden_dene, guvenli_mod=False, sadece=None):
@@ -2909,10 +2911,51 @@ def _gpu_kalemleri(film, plan, eksik_h3, katman, guvenli_mod=False):
     (`sfx-oner` plan icinde yeni oge ekleyebilir, o yuzden alt sinirdir)."""
     kalemler = []
     if eksik_h3:
-        etkin_guvenli = _etkin_guvenli_mod(film, guvenli_mod)
-        plan_dk = KATMAN_DK.get(katman, 1.7) * (GUVENLI_MOD_SURE_CARPANI if etkin_guvenli else 1.0)
+        import _h3_tahmin
+
+        h3_args = next((a for ad, k, a in (plan or ()) if ad == "h3_cekim" and k == "cekim"), None)
+        args_guvenli = bool(h3_args and "--guvenli-mod" in h3_args)
+        etkin_guvenli = _etkin_guvenli_mod(film, bool(guvenli_mod) or args_guvenli)
+        sadece_ids = list(eksik_h3)
+        seed_arg = None
+        oncelik_arg = None
+        zorla_arg = False
+        secilenler_arg = False
+        if h3_args:
+            if "--sadece" in h3_args and h3_args.index("--sadece") + 1 < len(h3_args):
+                sadece_ids = [x.strip() for x in str(h3_args[h3_args.index("--sadece") + 1]).split(",") if x.strip()]
+            else:
+                sl_h3 = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
+                raw_h3 = list(sl_h3.get("shots") or []) if isinstance(sl_h3, dict) else []
+                for pid in _h3_tahmin.eksik_pickup_idleri(film, raw_h3, _take_log_satirlari(film), katman):
+                    if pid not in sadece_ids:
+                        sadece_ids.append(pid)
+            if "--seed" in h3_args and h3_args.index("--seed") + 1 < len(h3_args):
+                seed_arg = str(h3_args[h3_args.index("--seed") + 1])
+            if "--oncelik" in h3_args and h3_args.index("--oncelik") + 1 < len(h3_args):
+                oncelik_arg = str(h3_args[h3_args.index("--oncelik") + 1])
+            zorla_arg = "--zorla" in h3_args
+            secilenler_arg = "--secilenler" in h3_args
+        tahmin = _h3_tahmin.h3_plani_tahmin(
+            film,
+            katman,
+            guvenli_mod=etkin_guvenli,
+            sadece=sadece_ids,
+            oncelik=oncelik_arg,
+            seed=seed_arg,
+            secilenler=secilenler_arg,
+            zorla=zorla_arg,
+            pickup_dahil=True,
+            hata_firlat=True,
+        )
         etiket = f"{katman}, güvenli mod" if etkin_guvenli else katman
-        kalemler.append((f"MiniMax H3 cekim: {len(eksik_h3)} plan ({etiket})", len(eksik_h3) * plan_dk))
+        plan_n = tahmin["plan_sayisi"]
+        parca_n = tahmin["toplam_parca_sayisi"]
+        min_dk = tahmin["toplam_dk"]
+        ust_dk = tahmin["ust_dk"]
+        parca_ek = f", {parca_n} parça" if parca_n else ""
+        pay_ek = f", yeniden deneme payıyla ~{min_dk:g}-{ust_dk:g} dk" if ust_dk > min_dk else ""
+        kalemler.append((f"MiniMax H3 cekim: {plan_n} plan{parca_ek} ({etiket}{pay_ek})", min_dk))
     bl_ids = [a[a.index("--shot") + 1] for ad, k, a in plan if ad == "blender_cekim" and "--shot" in a]
     if bl_ids:
         sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
