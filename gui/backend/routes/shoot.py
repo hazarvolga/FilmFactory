@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Literal
@@ -21,6 +22,7 @@ from pydantic import BaseModel
 
 from .. import kod_sablon
 from ..approvals import SHOOT_GATES, closed_for, read_approvals
+from ..config import SINEMA_PY
 from ..editors import (
     _file_lock,
     _write_take_log_unlocked,
@@ -155,9 +157,74 @@ def _layer_resolution(katman: str, specs: dict[str, str], fallback: str) -> str:
     return specs.get(key or "", fallback) or fallback
 
 
+def _import_cekim_kuyrugu() -> Any:
+    scripts_dir = str(SINEMA_PY.parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import cekim_kuyrugu  # type: ignore[import-not-found]
+    return cekim_kuyrugu
+
+
 def _estimate_measured(katman: str, adim: int) -> bool:
-    """Time estimates were measured for 6 steps on the draft and final layers only."""
-    return adim == DEFAULT_STEPS and katman != "orta"
+    """Time estimates are measured when step count is 6 and layer evidence is 'olculdu'."""
+    if adim != DEFAULT_STEPS:
+        return False
+    ck = _import_cekim_kuyrugu()
+    tablo = ck.katman_tablosu(api_bicimi=True)
+    return tablo.get(katman, {}).get("kanit") == "olculdu"
+
+
+def _shoot_parca_bilgisi(slug: str, body: ShootRequest) -> tuple[list[dict[str, Any]], str, float]:
+    """Kapsamdaki her H3 plani icin parcalama/sure ozeti, katman kaniti ve toplam sure tahmini (sn)."""
+    ck = _import_cekim_kuyrugu()
+    film_dir = get_project_dir(slug)
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    try:
+        sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.is_file() else {}
+    except (OSError, ValueError):
+        sl = {}
+    kt = ck.katman_coz(body.katman, sl.get("aspect") or sl.get("aspect_ratio"))
+    katman_kanit = ck.kanit_norm(kt.get("kanit"))
+    log = ck.take_log_oku(film_dir)
+    raw_shots = list(sl.get("shots") or []) if isinstance(sl, dict) else []
+    try:
+        raw_shots = [*raw_shots, *ck.pickup_planlari(film_dir, raw_shots)]
+    except Exception:  # noqa: BLE001
+        pass
+    shots = [s for s in raw_shots if isinstance(s, dict) and str(s.get("engine") or "h3").lower() == "h3"]
+    if body.sadece and body.sadece.strip():
+        ids = {x.strip() for x in body.sadece.split(",") if x.strip()}
+        shots = [s for s in shots if s.get("id") in ids]
+    if body.oncelik and body.oncelik.strip():
+        op = {x.strip().upper() for x in body.oncelik.split(",") if x.strip()}
+        shots = [s for s in shots if str(s.get("priority", "")).upper() in op]
+    if body.secilenler:
+        shots = [s for s in shots if ck.secili_take(log, s.get("id"), "taslak")]
+
+    bilgiler: list[dict[str, Any]] = []
+    toplam_sn = 0.0
+    seed_carpan = len([x for x in body.seed.split(",") if x.strip()]) if (body.seed and body.seed.strip()) else 0
+    for s in shots:
+        init_var = bool(s.get("chain_from") or s.get("keyframe"))
+        try:
+            pp = ck.parca_plani(s, kt, init=init_var, zorla=body.zorla, katman=body.katman)
+        except SystemExit:
+            continue
+        bilgiler.append({
+            "shot_id": pp["shot_id"],
+            "duration_s": pp["duration_s"],
+            "gercek_sure_sn": pp["gercek_sure_sn"],
+            "gercek_kare": pp["gercek_kare"],
+            "tavan_kare": pp["tavan_kare"],
+            "parca_sayisi": pp["parca_sayisi"],
+            "parca_sure_sn": pp["parca_sure_sn"],
+            "kirpildi": pp["kirpildi"],
+            "parcalandi": pp["parcalandi"],
+            "kanit": pp["kanit"],
+        })
+        n_seed = seed_carpan or max(1, len(s.get("seeds") or [42]))
+        toplam_sn += ck.parca_sure_tahmini(body.katman, pp["parca_kareleri"], ilk_init=init_var) * n_seed
+    return bilgiler, katman_kanit, toplam_sn
 
 
 def _clean_priorities(oncelik: str | None) -> str:
@@ -257,10 +324,17 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
 
     m_est = re.search(r"tahmini.*?([\d.]+)\s*(dk|saat)", out, re.IGNORECASE)
     layer_info = LAYER_SPECS[body.katman]
-    est_min = round(len(takes_planned) * layer_info["per_shot_min"], 1)
+    parca_bilgisi, katman_kanit, parca_toplam_sn = _shoot_parca_bilgisi(slug, body)
+    ck = _import_cekim_kuyrugu()
     if m_est:
         val = float(m_est.group(1))
         est_min = round(val * 60.0 if m_est.group(2).lower() == "saat" else val, 1)
+    elif parca_bilgisi and len(takes_planned) > 0:
+        est_min = round(parca_toplam_sn / 60.0, 1)
+    else:
+        est_min = round(len(takes_planned) * layer_info["per_shot_min"], 1)
+    est_max = round(est_min * (1.0 + ck.RED_YENIDEN_CEKIM_ORANI), 1)
+    toplam_parca_sayisi = sum(int(p["parca_sayisi"]) for p in parca_bilgisi)
 
     approvals = await read_approvals(slug)
     is_preview = _is_single_shot_preview(body)
@@ -283,12 +357,17 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
         "layer_resolution": _layer_resolution(body.katman, state["aspect_specs"], layer_info["res"]),
         "layer_steps": body.adim,
         "estimate_measured": _estimate_measured(body.katman, body.adim),
+        "katman_kanit": katman_kanit,
+        "parca_bilgisi": parca_bilgisi,
+        "toplam_parca_sayisi": toplam_parca_sayisi,
         "project_aspect": state["aspect"],
         "master_resolution": state["aspect_specs"]["master_res"],
         "planned_count": len(takes_planned),
         "existing_skipped_count": skipped_count,
         "takes_planned": takes_planned,
         "estimated_minutes": est_min,
+        "estimated_minutes_with_retakes": est_max,
+        "estimated_range_minutes": {"min_dk": est_min, "max_dk": est_max},
         "ram_preflight": telemetry["ram"],
         "gpu_status": telemetry["gpu"],
         "confirm_token": confirm_token,
