@@ -26,6 +26,7 @@ import _yorumcu  # noqa: E402
 EVET = ("evet", "true")
 HAYIR = ("hayir", "false")
 VARSAYILAN_FPS = 24
+VARSAYILAN_TASLAK_NEDEN = "Dil modeli niyet kartını yazamadı; otomatik taslak kullanıldı."
 HEX_RENK = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 GORSEL_IPUCU = (
     (("koyu grafit", "dark graphite"), "dark graphite background"),
@@ -118,14 +119,72 @@ def _yorumla_cagir(yorumla, film, plan, soz, mevcut=None):
 def _yedek_kart(film, plan, soz, neden):
     cont = _ortak.json_oku(Path(film) / "continuity.json", {}) or {}
     sahne = _sahne_bul(film, plan)
-    uyari = f"UYARI: niyet modeli kullanilamadi ({neden}); sahne verisinden deterministik taslak kart kuruldu."
+    temiz_neden = str(neden or "").strip() or VARSAYILAN_TASLAK_NEDEN
+    uyari = f"UYARI: niyet modeli kullanilamadi ({temiz_neden}); sahne verisinden deterministik taslak kart kuruldu."
     print(uyari, file=sys.stderr)
-    return _tarif.varsayilan_niyet_karti(plan, sahne=sahne, cont=cont, soz=soz), uyari
+    kart = _tarif.varsayilan_niyet_karti(plan, sahne=sahne, cont=cont, soz=soz)
+    kart["taslak_neden"] = temiz_neden
+    return kart, uyari
+
+
+def _niyet_kaynak_ve_neden(plan, kart=None, pilot_uyarilari=None):
+    """Planin niyet kaynagini ('taslak'|'yonetmen'|'model'|'') ve taslak ise okunur nedenini dondurur."""
+    k = kart if isinstance(kart, dict) else (plan.get("niyet") if isinstance(plan, dict) else None)
+    if not isinstance(k, dict):
+        return "", ""
+    kaynak_harita = k.get("kaynak") if isinstance(k.get("kaynak"), dict) else {}
+    degerler = {str(v).strip().lower() for v in kaynak_harita.values() if v}
+    taslak_mi = (
+        str(k.get("durum") or "").strip().lower() == "taslak"
+        or "taslak" in degerler
+        or (isinstance(plan, dict) and str(plan.get("niyet_kaynak") or "").strip().lower() == "taslak")
+    )
+    if taslak_mi:
+        for aday in (
+            k.get("taslak_neden"),
+            k.get("niyet_neden"),
+            k.get("niyet_hata"),
+            plan.get("niyet_neden") if isinstance(plan, dict) else "",
+            plan.get("niyet_hata") if isinstance(plan, dict) else "",
+        ):
+            if isinstance(aday, str) and aday.strip():
+                return "taslak", aday.strip()
+        sid = str(plan.get("id") or "") if isinstance(plan, dict) else ""
+        if sid and pilot_uyarilari:
+            for u in pilot_uyarilari:
+                if sid in u and ("niyet" in u.lower() or "taslak" in u.lower() or "model" in u.lower()):
+                    return "taslak", u
+        return "taslak", VARSAYILAN_TASLAK_NEDEN
+    if "yonetmen" in degerler:
+        return "yonetmen", ""
+    return "model", ""
+
+
+def _pilot_uyarilari_oku(film):
+    uyarilar = []
+    for ad in ("oto.json", "pilot.json"):
+        veri = _ortak.json_oku(Path(film) / ad, {}) or {}
+        if not isinstance(veri, dict):
+            continue
+        for u in veri.get("uyarilar") or []:
+            if isinstance(u, str) and u.strip():
+                uyarilar.append(u.strip())
+        for g in veri.get("gecmis") or []:
+            if isinstance(g, dict):
+                for u in g.get("uyarilar") or []:
+                    if isinstance(u, str) and u.strip():
+                        uyarilar.append(u.strip())
+    return uyarilar
 
 
 def _kaydet(film, shot_id, kart, uyari="", taslak=False):
     """Karti durumlayip plana uygular ve shotlist.json'a TEK yazimla kaydeder."""
     yol, veri, plan = _plan_bul(film, shot_id)
+    if taslak:
+        if not str(kart.get("taslak_neden") or "").strip():
+            kart = {**kart, "taslak_neden": str(uyari or "").strip() or VARSAYILAN_TASLAK_NEDEN}
+    else:
+        kart = {k: v for k, v in kart.items() if k not in ("taslak_neden", "niyet_neden", "niyet_hata")}
     kart, soru = _durumla(kart, taslak=taslak)
     cont = _ortak.json_oku(Path(film) / "continuity.json", {}) or {}
     sahne = _sahne_bul(film, plan)
@@ -139,6 +198,14 @@ def _kaydet(film, shot_id, kart, uyari="", taslak=False):
             if "start_state" not in uretilen:
                 uretilen.append("start_state")
             yeni["niyet_urettigi"] = uretilen
+        if taslak:
+            yeni["niyet_kaynak"] = "taslak"
+            yeni["niyet_neden"] = str(kart.get("taslak_neden") or VARSAYILAN_TASLAK_NEDEN)
+        else:
+            kaynak_turu, _ = _niyet_kaynak_ve_neden(yeni, kart)
+            yeni["niyet_kaynak"] = kaynak_turu or "model"
+            yeni.pop("niyet_neden", None)
+            yeni.pop("niyet_hata", None)
         return yeni
 
     veri["shots"] = [_uygula(s) if s.get("id") == shot_id else s for s in veri["shots"]]
@@ -259,13 +326,27 @@ def an_isaretle(film, shot_id, take, kare):
 
 
 def goster(film, shot_id=None):
-    """Kartli planlari [{id, kart, soru, durum}] olarak doner; shot_id verilirse yalniz o plan."""
+    """Kartli planlari [{id, kart, soru, durum, niyet_kaynak, niyet_neden, niyet_hata}] olarak doner."""
     planlar = _ortak.json_oku(_niyet.shotlist_yolu(film)).get("shots", [])
     if shot_id is not None:
         _plan_bul(film, shot_id)
         planlar = [p for p in planlar if p.get("id") == shot_id]
-    return [{"id": p["id"], "kart": p["niyet"], "soru": _tarif.eksik_soru(p["niyet"]),
-             "durum": p["niyet"].get("durum", "")} for p in planlar if p.get("niyet")]
+    pilot_uyarilari = _pilot_uyarilari_oku(film)
+    out = []
+    for p in planlar:
+        if not p.get("niyet"):
+            continue
+        nk, nn = _niyet_kaynak_ve_neden(p, p["niyet"], pilot_uyarilari=pilot_uyarilari)
+        out.append({
+            "id": p["id"],
+            "kart": p["niyet"],
+            "soru": _tarif.eksik_soru(p["niyet"]),
+            "durum": p["niyet"].get("durum", ""),
+            "niyet_kaynak": nk,
+            "niyet_neden": nn,
+            "niyet_hata": nn,
+        })
+    return out
 
 
 def _ozet_yazdir(shot_id, kart, soru):
