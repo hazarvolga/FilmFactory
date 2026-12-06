@@ -30,6 +30,7 @@ def _film(tmp_path, h3=False, kabul=True, kritik=False):
 @pytest.fixture(autouse=True)
 def kapilar_sahte(monkeypatch):
     monkeypatch.setattr(teslim, "_kapilar_raporu", lambda film: {"hazir": True, "durum": "ok"})
+    monkeypatch.setattr(teslim, "_master_medya_sorunu", lambda film, master: None)
 
 
 def test_liste_ogeleri_var_yok_ve_zorunlu(tmp_path):

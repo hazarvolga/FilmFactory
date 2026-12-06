@@ -28,6 +28,7 @@ def _film(tmp_path, rapor="- Kritik lisans engeli gorulmedi.\n"):
 @pytest.fixture(autouse=True)
 def kapilar_sahte(monkeypatch):
     monkeypatch.setattr(teslim, "_kapilar_raporu", lambda film: {"hazir": True})
+    monkeypatch.setattr(teslim, "_master_medya_sorunu", lambda film, master: None)
 
 
 def _ducking(film, acik=True):

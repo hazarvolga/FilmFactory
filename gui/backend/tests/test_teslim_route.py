@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import functools
 import json
+import subprocess
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,8 +33,50 @@ def film(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return f
 
 
+@functools.lru_cache(maxsize=1)
+def _gecerli_mp4_baytlari() -> bytes:
+    """Gercek sinema.py teslim liste alt sureci icin tek seferlik minik gecerli HEVC10+AAC MP4."""
+    hb = Path("/opt/homebrew/bin/ffmpeg")
+    ff = str(hb) if hb.is_file() else "ffmpeg"
+    with tempfile.TemporaryDirectory() as d:
+        kok = Path(d)
+        wav = kok / "ses.wav"
+        mp4 = kok / "master.mp4"
+        subprocess.run(
+            [ff, "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.5", "-ar", "48000", str(wav)],
+            check=True,
+        )
+        subprocess.run(
+            [
+                ff,
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=size=64x64:rate=4:duration=0.5",
+                "-i",
+                str(wav),
+                "-c:v",
+                "libx265",
+                "-pix_fmt",
+                "yuv420p10le",
+                "-tag:v",
+                "hvc1",
+                "-x265-params",
+                "log-level=error:pools=1",
+                "-c:a",
+                "aac",
+                str(mp4),
+            ],
+            check=True,
+        )
+        return mp4.read_bytes()
+
+
 def _hazirla(film: Path) -> None:
-    (film / "08_teslim" / "masters" / "m.mp4").write_bytes(b"m")
+    (film / "08_teslim" / "masters" / "m.mp4").write_bytes(_gecerli_mp4_baytlari())
     (film / "08_teslim" / "LICENSE_REPORT.md").write_text("# L\n- Kritik lisans engeli gorulmedi.\n", encoding="utf-8")
 
 
@@ -107,3 +152,37 @@ def test_post_gecersiz_master_yolu(film, isler):
     assert client.post(API, json={"master": "08_teslim/masters/yok.mp4"}).status_code == 404
     assert client.post(API, json={"master": "../../disari.mp4"}).status_code == 403
     assert isler == []
+
+
+@pytest.mark.parametrize("icerik", [b"", b"bozuk-mp4-verisi"])
+def test_post_sifir_bayt_veya_bozuk_master_409(film, isler, icerik):
+    _hazirla(film)
+    (film / "08_teslim" / "masters" / "m.mp4").write_bytes(icerik)
+    g = client.get(API)
+    assert g.status_code == 200 and g.json()["hazir"] is False
+    r = client.post(API, json={"ogeler": []})
+    assert r.status_code == 409
+    assert any("master" in e.lower() for e in r.json()["detail"]["engeller"])
+    assert isler == []
+
+
+def test_post_acik_master_ikinci_aday_http_dogrulama(film, isler):
+    _hazirla(film)
+    # 1. Varsayilan onerilen bozuk (0 bayt), acik master gecerli ikinci aday -> GET/POST basarili
+    bozuk_varsayilan = film / "08_teslim" / "masters" / "teslim-film_2160p_ai_RENK.mp4"
+    bozuk_varsayilan.write_bytes(b"")
+    assert client.post(API, json={"ogeler": []}).status_code == 409
+    g_acik = client.get(API, params={"master": "08_teslim/masters/m.mp4"})
+    assert g_acik.status_code == 200 and g_acik.json()["hazir"] is True
+    r_ok = client.post(API, json={"ogeler": [], "master": "08_teslim/masters/m.mp4"})
+    assert r_ok.status_code == 200, r_ok.text
+    assert isler[-1]["argv"] == ["paket", str(film.resolve()), "--master", "08_teslim/masters/m.mp4"]
+
+    # 2. Varsayilan gecerli, acik master bozuk ikinci aday -> 409 ve yeni is yok
+    bozuk_varsayilan.write_bytes(_gecerli_mp4_baytlari())
+    (film / "08_teslim" / "masters" / "bozuk2.mp4").write_bytes(b"")
+    onceki_is = len(isler)
+    r_red = client.post(API, json={"ogeler": [], "master": "08_teslim/masters/bozuk2.mp4"})
+    assert r_red.status_code == 409
+    assert any("bozuk2.mp4" in e for e in r_red.json()["detail"]["engeller"])
+    assert len(isler) == onceki_is
