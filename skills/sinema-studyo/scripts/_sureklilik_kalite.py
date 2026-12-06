@@ -141,6 +141,74 @@ _SABLON_CELISKI_ISARETLERI = (
 )
 
 
+_SINEMATOGRAFI_KAMERA_RE = re.compile(
+    r"\b(?:"
+    r"kamera(?:ya|yi|yı|nin|nın|da|dan)?\s+"
+    r"(?:yakla[sş]\w*|h[uü]cum\w*|hareket\w*|a[cç][iı]\w*|sabit\w*|takip\w*|kayd[iı]r\w*|pan\w*|tilt\w*|zoom\w*|bak\w*|yut\w*|do[gğ]ru\w*|giri[sş]\w*)|"
+    r"(?:do[gğ]ru|yutan|bakan)\s+kamera(?:ya|yi|yı)?|"
+    r"kamera\s+yakla[sş][iı]m[iı]?|kameraya\s+h[uü]cum\w*|kameray[iı]\s+yut\w*|"
+    r"camera\s+(?:move\w*|motion|angle|pan\w*|tilt\w*|zoom\w*|track\w*|dolly\w*|push\w*|pull\w*|shake|handheld|static|locked|approach\w*|rush\w*)|"
+    r"(?:toward|towards|into|at|to)\s+(?:the\s+)?(?:camera|lens)"
+    r")\b",
+    re.IGNORECASE,
+)
+_TARIHSEL_DONEM_RE = re.compile(
+    r"\b(?:"
+    r"(?:1[0-9]|[1-9])(?:st|nd|rd|th)[- ]century|"
+    r"(?:1[0-9]|[1-9])\.\s*(?:yy|y[uü]zy[iı]l)|"
+    r"1[0-8]\d\d|19[01]\d|\d{3,4}\s*(?:bc|bce|ad|m[oö])|"
+    r"ottoman|osmanl[iı]|medieval|middle\s+ages|orta\s*[cç]a[gğ]|victorian|edwardian|georgian|tudor|"
+    r"elizabethan|renaissance|r[oö]nesans|baroque|barok|ancient|antik|antiquity|classical|roman|greek|"
+    r"byzantine|bizans|seljuk|sel[cç]uklu|viking|feudal|samurai|edo|ming|qing|"
+    r"bronze\s+age|iron\s+age|stone\s+age|prehistoric|tarih\s*[oö]ncesi|age\s+of\s+sail|colonial|"
+    r"napoleonic|regency|frontier|wild\s+west"
+    r")\b",
+    re.IGNORECASE,
+)
+_MODERN_ELEKTRONIK_ID = frozenset({"smartphone_or_camera", "tablet", "laptop"})
+_MODERN_NESNE_RE = re.compile(
+    r"\b(?:"
+    r"smartphone\w*|cellphone\w*|mobile\s+phone\w*|digital\s+camera\w*|modern\s+(?:digital\s+)?camera\w*|"
+    r"dslr|mirrorless\s+camera\w*|webcam\w*|camcorder\w*|video\s+camera\w*|"
+    r"tablet\w*|ipad\w*|laptop\w*|computer\w*|smartwatch\w*|headphone\w*|earbud\w*|drone\w*|"
+    r"ak[iı]ll[iı]\s+telefon\w*|cep\s+telefon\w*|dijital\s+kamera\w*|foto[gğ]raf\s+makine\w*|"
+    r"diz[uü]st[uü]\s+bilgisayar\w*"
+    r")\b",
+    re.IGNORECASE,
+)
+_ACIK_MODERN_CIHAZ_RE = re.compile(
+    r"\b(?:"
+    r"smartphone\w*|cellphone\w*|mobile\s+phone\w*|digital\s+camera\w*|dslr|webcam\w*|camcorder\w*|"
+    r"tablet\w*|ipad\w*|laptop\w*|smartwatch\w*|headphone\w*|earbud\w*|drone\w*|"
+    r"ak[iı]ll[iı]\s+telefon\w*|cep\s+telefon\w*|dijital\s+kamera\w*|diz[uü]st[uü]\s+bilgisayar\w*"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def sinematografi_kamera_temizle(metin: str) -> str:
+    """Sinematografi kamera ifadelerini ('kamera yaklasimi', 'kameraya hucum' vb.) metinden cikarir."""
+    return _SINEMATOGRAFI_KAMERA_RE.sub(" ", str(metin or ""))
+
+
+def tarihsel_donem_mi(metin: str) -> bool:
+    """Metin 19. yy ve oncesi tarihsel bir doneme (1670, Osmanli, medieval vb.) isaret ediyorsa True."""
+    return bool(_TARIHSEL_DONEM_RE.search(str(metin or "")))
+
+
+def modern_nesne_mi(oid: str, tarif: str = "", tr_metin: str = "") -> bool:
+    """Nesne kimligi ya da tarifi modern elektronik/kamera cihaziysa True."""
+    if str(oid or "").strip().lower() in _MODERN_ELEKTRONIK_ID:
+        return True
+    birlesik = f"{str(oid or '').replace('_', ' ')} {tarif or ''} {tr_metin or ''}"
+    return bool(_MODERN_NESNE_RE.search(birlesik))
+
+
+def acik_modern_cihaz_geciyor_mu(metin: str) -> bool:
+    """Metinde sinematografi terimi disinda acikca modern cihaz (akilli telefon, dijital kamera, tablet vb.) geciyor mu?"""
+    return bool(_ACIK_MODERN_CIHAZ_RE.search(sinematografi_kamera_temizle(metin)))
+
+
 def _olumlu_geciyor_mu(anahtar: str, metin: str) -> bool:
     if anahtar.endswith("*"):
         desen = re.compile(r"\b" + re.escape(anahtar[:-1]) + r"\w*", re.IGNORECASE)
@@ -180,11 +248,13 @@ def _metinler(oneri: dict[str, Any], grup: str) -> list[tuple[str, str]]:
     ]
 
 
-def eksik_hikaye_ogeleri(oneri: dict[str, Any], hikaye: str) -> list[dict[str, str]]:
+def eksik_hikaye_ogeleri(oneri: dict[str, Any], hikaye: str, donem: str = "") -> list[dict[str, str]]:
     """Anlatimda olumlu gecen ancak sureklilik onerisinde kapsanmayan insan gruplari, araclar ve temel nesneler."""
     metin = str(hikaye or "")
     if not metin.strip():
         return []
+    metin_nesne = sinematografi_kamera_temizle(metin)
+    tarihsel = tarihsel_donem_mi(donem or str(oneri.get("donem") or "")) or tarihsel_donem_mi(metin)
     eksik: list[dict[str, str]] = []
     kt = oneri.get("karakter_turleri") or {}
     karakter_metinleri = _metinler(oneri, "characters")
@@ -208,7 +278,10 @@ def eksik_hikaye_ogeleri(oneri: dict[str, Any], hikaye: str) -> list[dict[str, s
     nesne_metinleri = _metinler(oneri, "objects")
     for tablo in (ARACLAR, TEMEL_NESNELER):
         for id_en, tr_ad, tur, alt_tur, desenler, kapsama in tablo:
-            if not any(_olumlu_geciyor_mu(d, metin) for d in desenler):
+            if tarihsel and id_en in _MODERN_ELEKTRONIK_ID and not acik_modern_cihaz_geciyor_mu(metin_nesne):
+                continue
+            kaynak_metin = metin_nesne if tablo is TEMEL_NESNELER else metin
+            if not any(_olumlu_geciyor_mu(d, kaynak_metin) for d in desenler):
                 continue
             kapsandi = any(_muhendislik.sozcuk_var(k, txt) for _, txt in nesne_metinleri for k in kapsama)
             if not kapsandi:

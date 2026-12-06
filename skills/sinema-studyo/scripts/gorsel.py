@@ -1123,6 +1123,24 @@ def varsayilan_hangi(shot):
     return "baslangic"
 
 
+def _yan_json_uyari_ekle(out, uyarilar):
+    """Keyframe yan .json dosyasina (varsa) uyarilar listesini ekler; calistir_motor imzasini bozmaz."""
+    if not uyarilar:
+        return
+    yan = Path(str(out) + ".json")
+    if not yan.is_file():
+        return
+    veri = json_oku(yan, {}) or {}
+    if not isinstance(veri, dict):
+        return
+    mevcut = list(veri.get("uyarilar") or [])
+    for u in uyarilar:
+        if u not in mevcut:
+            mevcut.append(u)
+    veri["uyarilar"] = mevcut
+    yan.write_text(json.dumps(veri, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def k_kare(a):
     film = _ortak.film_yolu(a.film)
     sl = json_oku(film / "03_previz" / "shotlist.json")
@@ -1131,12 +1149,14 @@ def k_kare(a):
     if not s:
         hata(f"shot yok: {a.shot}")
     roller = s.get("ref_roles") or {}
+    loc_bagli = bool(str(s.get("location") or "").strip())
     loc = s.get("location")
     if not loc:
         kilitli_loc = _film_kilitli_yedek(film, cont, "locations")
         if len(kilitli_loc) == 1:
             loc = kilitli_loc[0][0]
     loc_desc = _baglam_tarifi(cont, "locations", loc)
+    zaman_bagli = bool(str(s.get("time") or "").strip())
     zaman = s.get("time")
     if not zaman:
         kilitli_saat = _film_kilitli_yedek(film, cont, "time_of_day")
@@ -1184,8 +1204,11 @@ def k_kare(a):
     for ne, sonek in setler:
         aktif_kar = (s.get("start_characters") if ne == "baslangic" else s.get("end_characters")) or s.get("characters") or []
         aktif_props = list(s.get("props") or [])
-        if not aktif_props and not aktif_kar:
-            aktif_props = [eid for eid, _ in _film_kilitli_yedek(film, cont, "objects")]
+        bagsiz_plan = not aktif_kar and not aktif_props and not loc_bagli and not zaman_bagli
+        kare_uyarilari = []
+        if bagsiz_plan:
+            kare_uyarilari.append("plan kimliklere bagli degil")
+            print(f"UYARI: {s['id']}: plan kimliklere bagli degil")
         refler, adlar, sayilar = [], [], {t: 0 for t in _karakter.TURLER}
         coklu_pano = False
         glb_kilitli = False
@@ -1300,6 +1323,8 @@ def k_kare(a):
                 look=look, kurallar=kurallar, relative_scale=rel_scale,
                 yeni_kadraj=(ne == "baslangic" and not glb_kilitli), kadraj_etiket=kadraj_etiket,
             )
+            if not getattr(a, "dry_run", False) and kare_uyarilari:
+                _yan_json_uyari_ekle(out, kare_uyarilari)
             if ne == "baslangic" and baslangic_cikti is None:
                 baslangic_cikti = out
             print(f"keyframe adayi: {out}")

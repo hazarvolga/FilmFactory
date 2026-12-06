@@ -381,7 +381,7 @@ async def post_sequence_suggest(slug: str, body: ScreenplayFixRequest) -> dict[s
 
 @router.post("/projects/{slug}/story/bind-characters")
 async def post_bind_characters(slug: str, body: ScreenplayFixRequest) -> dict[str, Any]:
-    """Binds saved characters named in a scene's text to that scene; an approved screenplay needs approval again."""
+    """Binds saved characters named in a scene's text to that scene and binds shotlist plans across all 4 continuity groups (characters, location, time, props)."""
     validate_slug(slug)
     return await _hikaye(["karakter-bagla", film_arg(slug), "--json", *(["--yaz"] if body.yaz else []), "--kaynak", "yonetmen"])
 

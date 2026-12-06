@@ -14,6 +14,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "bos_ram_gercek: gercek _kapi.bos_ram_gb olcumunu sinar (varsayilan sabit-bol fixture'i atlar)")
     config.addinivalue_line("markers", "iskelet_gercek: gercek iskelet render'i / hazir() denetimi (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "zenginlestir_gercek: oto._zenginlestir_kimlik'in gercek govdesini sinar (varsayilan kapali fixture'i atlar)")
+    config.addinivalue_line("markers", "karakter_ondoldur_gercek: oto._karakter_alan_on_doldur'un gercek govdesini sinar (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "prompt_zengin_gercek: oto._prompt_zengin_yurut'un gercek govdesini sinar (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "ffmpeg_gerekli: PATH'te ffmpeg yoksa atlanir")
     config.addinivalue_line("markers", "three_gerekli: kokte node_modules/three yoksa atlanir (CI'da `npm ci` kurar)")
@@ -117,6 +118,16 @@ def _pilot_zenginlestirme_kapali(request, monkeypatch):
         return
     import oto
     monkeypatch.setattr(oto, "_zenginlestir_kimlik", lambda film, k, uyarilar: None)
+
+
+@pytest.fixture(autouse=True)
+def _pilot_karakter_ondoldur_kapali(request, monkeypatch):
+    """Otomatik pilotun 12 alan karakter on-doldurmasi ilgisiz testlerde canli MLX-Serve'i cagirmasin.
+    Fonksiyonun govdesini kendi sahtesiyle sinayan testler `@pytest.mark.karakter_ondoldur_gercek` ile isaretlenir."""
+    if request.node.get_closest_marker("karakter_ondoldur_gercek"):
+        return
+    import oto
+    monkeypatch.setattr(oto, "_karakter_alan_on_doldur", lambda *a, **k: [], raising=False)
 
 
 @pytest.fixture(autouse=True)
