@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 from typing import Any
 
 from ..guards import get_project_dir
@@ -16,6 +17,11 @@ from ._core import (
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
+_SKILL_SCRIPTS = str(_REPO_ROOT / "skills" / "sinema-studyo" / "scripts")
+if _SKILL_SCRIPTS not in sys.path:
+    sys.path.insert(0, _SKILL_SCRIPTS)
+
+import _tarif_denetim  # skill module  # isort: skip
 _H3_LICENSE_CANDIDATES = (
     "vendor/videoturko/docs/LISANS_UYARISI.md",
     "skills/sinema-studyo/references/lisans.md",
@@ -68,4 +74,6 @@ def read_continuity(slug: str) -> dict[str, Any]:
     return {
         "slug": slug,
         "continuity": data,
+        "yeni_oneriler": _tarif_denetim.yeni_oneriler_birlestir(film_dir),
+        "donem_uyarilari": _tarif_denetim.donem_uyarilari_hesapla(film_dir),
     }
