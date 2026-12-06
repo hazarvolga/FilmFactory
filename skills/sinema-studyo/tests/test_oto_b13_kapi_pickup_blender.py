@@ -29,7 +29,8 @@ def _runner(film, rc_blender=0):
     def run(komut, args):
         calls.append((komut, list(args)))
         if komut == "cekim":
-            (film / "04_cekim").mkdir(exist_ok=True)
+            (film / "04_cekim" / "takes").mkdir(parents=True, exist_ok=True)
+            (film / "04_cekim" / "takes" / "sc01_sh02__taslak__s42.mp4").write_bytes(__import__("yardimci").gecerli_minik_mp4())
             (film / "04_cekim" / "take-log.csv").write_text(
                 "shot,katman,kapi,gurultu,take,karar,not\nsc01_sh02,taslak,GECTI,0.1,sc01_sh02__taslak__s42,,\n", encoding="utf-8")
         elif komut == "kurgu":

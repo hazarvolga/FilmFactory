@@ -218,6 +218,19 @@ def _cekim_filmi(tmp_path, monkeypatch):
     monkeypatch.setattr(ck, "gpu_mesgul", lambda: False)
     monkeypatch.setattr(ck, "bolge_kapisi", lambda sl: None)
     monkeypatch.setattr(ck, "diyalog_kapisi", lambda *a, **k: None)
+    monkeypatch.setattr(
+        ck,
+        "_video_medya_dogrula",
+        lambda d, **kw: {
+            "gecerli": ck.Path(d).is_file() and ck.Path(d).stat().st_size > 0,
+            "hata": None,
+            "sure": 1.0,
+            "kare_sayisi": 24,
+            "video_akisi": {"codec_type": "video"},
+            "ses_akisi": None,
+            "stderr": "",
+        },
+    )
     monkeypatch.setattr(ck._ortak, "film_yolu", lambda x: film)
     return ck, film
 

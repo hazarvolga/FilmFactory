@@ -25,6 +25,7 @@ import csv
 import datetime
 import hashlib
 import json
+import math
 import os
 import re
 import select
@@ -48,6 +49,7 @@ import _ortak  # noqa: E402
 import _pickup  # noqa: E402
 import _prompt_zengin  # noqa: E402
 import _surec_agaci  # noqa: E402
+import _uretim_kapilari  # noqa: E402
 
 VT = _ortak.vt_root()
 SD_CLI = VT / "engine_mac" / "bin" / "sd-cli"
@@ -103,6 +105,53 @@ def olcum_modu_norm(deger, varsayilan="standart"):
 def olcum_katman_anahtari(katman, guvenli_mod=False):
     """Olcum JSON katman anahtari: standartta 'orta', guvenli modda 'orta_guvenli'."""
     return f"{katman}_guvenli" if guvenli_mod else str(katman)
+
+
+def _oran_norm(aspect):
+    """En-boy oranini bos/None icin '16:9' olarak normalize eder."""
+    s = str(aspect or "16:9").strip()
+    return s or "16:9"
+
+
+def _katman_boyutu(katman, aspect=None):
+    """Katman + oran icin hedef (w, h) piksel boyutunu doner."""
+    oran = _oran_norm(aspect)
+    if oran in KATMAN_ORAN and katman in KATMAN_ORAN[oran]:
+        w, h = KATMAN_ORAN[oran][katman]
+        return int(w), int(h)
+    return int(KATMAN[katman]["w"]), int(KATMAN[katman]["h"])
+
+
+def _olcum_oran_anahtari(katman, oran, w, h, guvenli_mod=False):
+    """16:9 disi oran/cozunurluk olcumleri icin izole katman anahtari."""
+    return f"{olcum_katman_anahtari(katman, guvenli_mod)}__{_oran_norm(oran)}__{int(w)}x{int(h)}"
+
+
+def _olcum_provenance_uyumlu(kayit, *, w, h, oran="16:9", olcum_modu="standart", girdi_tipi=None):
+    """Olcum veya katman kaydinin cozunurluk, oran, olcum_modu ve girdi_tipi baglamiyla eslestigini dogrular."""
+    if not isinstance(kayit, dict):
+        return False
+    hedef_w, hedef_h = int(w), int(h)
+    hedef_oran = _oran_norm(oran)
+    hedef_mod = olcum_modu_norm(olcum_modu)
+    if kayit.get("w") is not None or kayit.get("h") is not None:
+        try:
+            if int(kayit.get("w")) != hedef_w or int(kayit.get("h")) != hedef_h:
+                return False
+        except (TypeError, ValueError):
+            return False
+    coz = str(kayit.get("cozunurluk") or "").strip()
+    if coz and coz != f"{hedef_w}x{hedef_h}":
+        return False
+    if kayit.get("oran") is not None and _oran_norm(kayit.get("oran")) != hedef_oran:
+        return False
+    if kayit.get("olcum_modu") is not None and olcum_modu_norm(kayit.get("olcum_modu")) != hedef_mod:
+        return False
+    if girdi_tipi is not None:
+        kg = str(kayit.get("girdi_tipi") or kayit.get("mod") or "").strip().lower()
+        if kg != str(girdi_tipi).strip().lower():
+            return False
+    return True
 
 
 def sd_mod_argv(kt, guvenli_mod=False):
@@ -179,7 +228,13 @@ def katman_tablosu(olcum_yolu=None, *, api_bicimi=False, guvenli_mod=False):
             for ad in KATMAN:
                 anahtar = olcum_katman_anahtari(ad, guvenli_mod)
                 kayit = okunan.get(anahtar)
-                if isinstance(kayit, dict):
+                if isinstance(kayit, dict) and _olcum_provenance_uyumlu(
+                    kayit,
+                    w=KATMAN[ad]["w"],
+                    h=KATMAN[ad]["h"],
+                    oran="16:9",
+                    olcum_modu=varsayilan_mod,
+                ):
                     tablo[ad] = _katman_kaydi_uygula(tablo[ad], kayit, varsayilan_mod=varsayilan_mod)
     if api_bicimi:
         return {
@@ -198,10 +253,39 @@ def katman_tablosu(olcum_yolu=None, *, api_bicimi=False, guvenli_mod=False):
 
 def katman_coz(katman, aspect=None, olcum_yolu=None, guvenli_mod=False):
     """Katman boyutunu ve tavanlarini shotlist en-boy oranina gore tek kaynaktan cozer."""
-    kt = dict(katman_tablosu(olcum_yolu=olcum_yolu, guvenli_mod=guvenli_mod)[katman])
-    oran = str(aspect or "16:9").strip()
-    if oran in KATMAN_ORAN and katman in KATMAN_ORAN[oran]:
-        kt["w"], kt["h"] = KATMAN_ORAN[oran][katman]
+    oran = _oran_norm(aspect)
+    hedef_w, hedef_h = _katman_boyutu(katman, oran)
+    taban_w, taban_h = _katman_boyutu(katman, "16:9")
+    if oran == "16:9" and (hedef_w, hedef_h) == (taban_w, taban_h):
+        return dict(katman_tablosu(olcum_yolu=olcum_yolu, guvenli_mod=guvenli_mod)[katman])
+    varsayilan_mod = "guvenli" if guvenli_mod else "standart"
+    taban = KATMAN[katman]
+    kt = {
+        **taban,
+        "w": hedef_w,
+        "h": hedef_h,
+        "budget": GUVENLI_MOD_CHUNK_BUDGET if guvenli_mod else taban["budget"],
+        "kanit": "olculmedi" if guvenli_mod else kanit_norm(taban.get("kanit")),
+        "olcum_modu": varsayilan_mod,
+    }
+    yol = Path(olcum_yolu) if olcum_yolu is not None else olcum_dosya_yolu()
+    if yol.is_file():
+        try:
+            veri = json.loads(yol.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            veri = {}
+        oran_tablo = veri.get("katmanlar_oran") if isinstance(veri, dict) else None
+        if isinstance(oran_tablo, dict):
+            o_anahtar = _olcum_oran_anahtari(katman, oran, hedef_w, hedef_h, guvenli_mod)
+            kayit = oran_tablo.get(o_anahtar)
+            if isinstance(kayit, dict) and _olcum_provenance_uyumlu(
+                kayit,
+                w=hedef_w,
+                h=hedef_h,
+                oran=oran,
+                olcum_modu=varsayilan_mod,
+            ):
+                kt = _katman_kaydi_uygula(kt, kayit, varsayilan_mod=varsayilan_mod)
     return kt
 
 
@@ -1254,12 +1338,257 @@ def secili_take(log, shot_id, katman=None):
     return adaylar[-1] if adaylar else None
 
 
-def kare_say(video):
-    r = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
-                        "stream=nb_read_frames", "-of", "default=nw=1:nk=1", str(video)],
-                       capture_output=True, text=True)
-    s = r.stdout.strip().splitlines()
-    return int(s[0]) if r.returncode == 0 and s and s[0].isdigit() else None
+def _pozitif_sure(deger):
+    try:
+        v = float(deger)
+        return v if math.isfinite(v) and v > 0 else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _video_medya_dogrula_yerel(dosya, *, ses_gerekli=False, kare_sayisi_gerekli=False, zaman_asimi=15.0):
+    """_uretim_kapilari.video_medya_dogrula henuz mevcut degilse 3 kosullu yerel yedek dogrulama."""
+    bos = {
+        "gecerli": False,
+        "hata": None,
+        "sure": 0.0,
+        "kare_sayisi": None,
+        "video_akisi": None,
+        "ses_akisi": None,
+        "stderr": "",
+    }
+    try:
+        p = Path(dosya)
+        if not p.is_file() or p.stat().st_size == 0:
+            return {**bos, "hata": f"medya dosyasi yok veya bos: {dosya}"}
+    except (TypeError, ValueError, OSError) as exc:
+        return {**bos, "hata": f"medya yolu okunamadi: {exc}"}
+
+    if kare_sayisi_gerekli:
+        cmd = [
+            "ffprobe", "-v", "error", "-count_frames",
+            "-show_entries",
+            "format=duration:stream=index,codec_type,codec_name,codec_tag_string,pix_fmt,width,height,duration,nb_read_frames:stream_disposition=attached_pic",
+            "-of", "json",
+            str(p),
+        ]
+    else:
+        cmd = [
+            "ffprobe", "-v", "error", "-count_packets",
+            "-show_entries",
+            "format=duration:stream=index,codec_type,codec_name,codec_tag_string,pix_fmt,width,height,duration,nb_read_packets:stream_disposition=attached_pic",
+            "-of", "json",
+            str(p),
+        ]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=zaman_asimi, check=False)
+    except FileNotFoundError:
+        return {**bos, "hata": "ffprobe bulunamadi"}
+    except subprocess.TimeoutExpired:
+        return {**bos, "hata": f"ffprobe zaman asimi ({zaman_asimi:g} sn)"}
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {**bos, "hata": f"ffprobe calistirilamadi: {exc}"}
+
+    stderr = (r.stderr or "").strip()
+    if r.returncode != 0:
+        return {**bos, "hata": f"ffprobe cikis {r.returncode}: {stderr[:200] or 'okunamadi'}", "stderr": stderr}
+    if stderr:
+        return {**bos, "hata": f"ffprobe hata ciktisi: {stderr[:200]}", "stderr": stderr}
+
+    try:
+        veri = json.loads(r.stdout or "{}")
+    except ValueError:
+        return {**bos, "hata": "ffprobe JSON ciktisi bozuk", "stderr": stderr}
+    if not isinstance(veri, dict):
+        return {**bos, "hata": "ffprobe ciktisi gecersiz", "stderr": stderr}
+
+    streams = veri.get("streams") if isinstance(veri.get("streams"), list) else []
+    video_akisi = None
+    ses_akisi = None
+    for st in streams:
+        if not isinstance(st, dict):
+            continue
+        ct = str(st.get("codec_type") or "").lower()
+        disp = st.get("disposition") if isinstance(st.get("disposition"), dict) else {}
+        if ct == "video" and int(disp.get("attached_pic") or 0) != 1 and video_akisi is None:
+            video_akisi = st
+        elif ct == "audio" and ses_akisi is None:
+            ses_akisi = st
+
+    fmt = veri.get("format") if isinstance(veri.get("format"), dict) else {}
+    sure = _pozitif_sure(fmt.get("duration"))
+    if sure <= 0.0 and isinstance(video_akisi, dict):
+        sure = _pozitif_sure(video_akisi.get("duration"))
+
+    sonuc = {
+        "gecerli": False,
+        "hata": None,
+        "sure": sure,
+        "kare_sayisi": None,
+        "video_akisi": video_akisi,
+        "ses_akisi": ses_akisi,
+        "stderr": stderr,
+    }
+    if video_akisi is None:
+        return {**sonuc, "hata": "gercek video akisi bulunamadi"}
+    if ses_gerekli and ses_akisi is None:
+        return {**sonuc, "hata": "ses akisi bulunamadi"}
+    if sure <= 0.0:
+        return {**sonuc, "hata": "video suresi pozitif degil"}
+
+    if kare_sayisi_gerekli:
+        ham = str(video_akisi.get("nb_read_frames") or "").strip()
+        if not ham.isdigit() or int(ham) <= 0:
+            return {**sonuc, "hata": "video kare sayisi okunamadi"}
+        kare_n = int(ham)
+        if ses_gerekli:
+            ses_ham = str(ses_akisi.get("nb_read_frames") or "").strip()
+            if not ses_ham.isdigit() or int(ses_ham) <= 0:
+                return {**sonuc, "kare_sayisi": kare_n, "hata": "ses paketi/ornegi okunamadi"}
+        return {**sonuc, "gecerli": True, "kare_sayisi": kare_n}
+
+    v_paket = str(video_akisi.get("nb_read_packets") or "").strip()
+    if not v_paket.isdigit() or int(v_paket) <= 0:
+        return {**sonuc, "hata": "gercek video paketi okunamadi"}
+    if ses_gerekli:
+        a_paket = str(ses_akisi.get("nb_read_packets") or "").strip()
+        if not a_paket.isdigit() or int(a_paket) <= 0:
+            return {**sonuc, "hata": "gercek ses paketi okunamadi"}
+    return {**sonuc, "gecerli": True}
+
+
+def _video_medya_dogrula(dosya, *, ses_gerekli=False, kare_sayisi_gerekli=False, zaman_asimi=15.0):
+    """Tek kaynak medya dogrulamasi: _uretim_kapilari.video_medya_dogrula varsa onu cagirir."""
+    if hasattr(_uretim_kapilari, "video_medya_dogrula"):
+        return _uretim_kapilari.video_medya_dogrula(
+            dosya,
+            ses_gerekli=ses_gerekli,
+            kare_sayisi_gerekli=kare_sayisi_gerekli,
+            zaman_asimi=zaman_asimi,
+        )
+    return _video_medya_dogrula_yerel(
+        dosya,
+        ses_gerekli=ses_gerekli,
+        kare_sayisi_gerekli=kare_sayisi_gerekli,
+        zaman_asimi=zaman_asimi,
+    )
+
+
+_TAKE_MP4_ONBELLEK: dict[tuple[str, int, int], bool] = {}
+_TAKE_MP4_ONBELLEK_SINIR = 2048
+
+
+def _take_mp4_onbellek_temizle():
+    """Surec ici take medya dogrulama onbellegini temizler."""
+    _TAKE_MP4_ONBELLEK.clear()
+
+
+def _take_mp4_gecerli(mp4):
+    """Mevcut take video dosyasinin bos/bozuk/kesik olmadigini tek kaynak medya dogrulamasi ve
+    (yol, boyut, mtime_ns) surec ici onbellegiyle denetler."""
+    try:
+        p = Path(mp4)
+        if not p.is_file():
+            return False
+        st = p.stat()
+        if st.st_size <= 0:
+            return False
+        anahtar = (str(p.resolve()), int(st.st_size), int(st.st_mtime_ns))
+    except (TypeError, ValueError, OSError):
+        return False
+    if anahtar in _TAKE_MP4_ONBELLEK:
+        return _TAKE_MP4_ONBELLEK[anahtar]
+    sonuc = _video_medya_dogrula(p, ses_gerekli=False, kare_sayisi_gerekli=False, zaman_asimi=15.0)
+    gecerli = bool(isinstance(sonuc, dict) and sonuc.get("gecerli"))
+    if len(_TAKE_MP4_ONBELLEK) >= _TAKE_MP4_ONBELLEK_SINIR:
+        _TAKE_MP4_ONBELLEK.clear()
+    _TAKE_MP4_ONBELLEK[anahtar] = gecerli
+    return gecerli
+
+
+def _take_video_yolu(film, take):
+    """Take icin gecerli ham .avi veya son .mp4 yolunu doner; yoksa None."""
+    take_ad = str(take or "").strip()
+    if not take_ad or "/" in take_ad or "\\" in take_ad or ".." in take_ad:
+        return None
+    for aday in (
+        Path(film) / "04_cekim" / "raw" / f"{take_ad}.avi",
+        Path(film) / "04_cekim" / "takes" / f"{take_ad}.mp4",
+    ):
+        if _take_mp4_gecerli(aday):
+            return aday
+    return None
+
+
+def _zincir_kaynak_take(film, log, shot_id, katman=None):
+    """chain_from icin kullanilabilir kaynak take: once gecerli dosyali SECILDI, yoksa hedef katmanda gecerli GECTI."""
+    katman_norm = str(katman or "").strip().lower() if katman else None
+
+    def _uygun_secildi(r, aranan_katman):
+        if r.get("shot") != shot_id or str(r.get("karar") or "").strip().upper() != "SECILDI":
+            return False
+        if aranan_katman and str(r.get("katman") or "").strip().lower() != aranan_katman:
+            return False
+        kapi = str(r.get("kapi") or "").strip().upper()
+        if kapi in ("HATA", "ONIZLEME") or str(r.get("hata_sinifi") or "").strip().lower() == "durduruldu":
+            return False
+        return _take_video_yolu(film, r.get("take")) is not None
+
+    for aranan in (katman_norm, None):
+        if aranan is None and katman_norm is None:
+            continue
+        secililer = [r for r in (log or []) if _uygun_secildi(r, aranan)]
+        if secililer:
+            return secililer[-1]
+    if katman_norm is None:
+        secililer = [r for r in (log or []) if _uygun_secildi(r, None)]
+        if secililer:
+            return secililer[-1]
+
+    gectiler = [
+        r for r in (log or [])
+        if r.get("shot") == shot_id
+        and (katman_norm is None or str(r.get("katman") or "").strip().lower() == katman_norm)
+        and str(r.get("kapi") or "").strip().upper() == "GECTI"
+        and str(r.get("karar") or "").strip().upper() not in ("RED", "YEDEK")
+        and str(r.get("hata_sinifi") or "").strip().lower() != "durduruldu"
+        and _take_video_yolu(film, r.get("take")) is not None
+    ]
+    return gectiler[-1] if gectiler else None
+
+
+def _zincir_sirala(shots):
+    """Shot sirasini korurken ayni kosudaki chain_from kaynagini bagli plandan onceye alir."""
+    by_id = {s["id"]: s for s in shots if isinstance(s, dict) and s.get("id")}
+    sirali = []
+    goruldu = set()
+    aktif = set()
+
+    def _ekle(s):
+        sid = s.get("id")
+        if not sid or sid in goruldu or sid in aktif:
+            return
+        aktif.add(sid)
+        kaynak = str(s.get("chain_from") or "").strip()
+        if kaynak and kaynak in by_id and kaynak not in goruldu:
+            _ekle(by_id[kaynak])
+        aktif.discard(sid)
+        if sid not in goruldu:
+            goruldu.add(sid)
+            sirali.append(s)
+
+    for s in shots:
+        _ekle(s)
+    return sirali
+
+
+def kare_say(video, *, timeout=30.0):
+    """Gercek video akisindaki kare sayisini ortak medya dogrulamasiyla guvenli dondurur; hata/timeout/kesik videoda None."""
+    sonuc = _video_medya_dogrula(video, ses_gerekli=False, kare_sayisi_gerekli=True, zaman_asimi=timeout)
+    if not isinstance(sonuc, dict) or not sonuc.get("gecerli"):
+        return None
+    n = sonuc.get("kare_sayisi")
+    return int(n) if isinstance(n, int) and n > 0 else None
 
 
 def son_kare(video, cikti):
@@ -1528,7 +1857,7 @@ def bellek_devri_gerekli(film, plan, takes, istendi):
     """Cekilecek take yoksa ya da DUR varsa GPU isi baslamaz; MLX modelleri bosuna bosaltilmaz."""
     if not istendi:
         return False
-    if not [p for p in plan if not (takes / f"{p['take']}.mp4").exists()]:
+    if not [p for p in plan if not _take_mp4_gecerli(takes / f"{p['take']}.mp4")]:
         print("Bellek devri atlandi: cekilecek take yok.")
         return False
     if (film / "04_cekim" / "DUR").exists():
@@ -1537,7 +1866,7 @@ def bellek_devri_gerekli(film, plan, takes, istendi):
     return True
 
 
-def _olcum_hata_ozeti(rc, log_metni, raw):
+def _olcum_hata_ozeti(rc, log_metni, raw, hedef_kare=None, *, olculen_kare=None):
     if "retrying with temporal tiling" in log_metni:
         return "temporal tiling fallback: gecersiz cikti"
     if "Insufficient Memory" in log_metni or "OutOfMemory" in log_metni:
@@ -1550,6 +1879,15 @@ def _olcum_hata_ozeti(rc, log_metni, raw):
         return f"sd-cli cikis {rc}"
     if not raw.exists() or raw.stat().st_size == 0:
         return "cikti dosyasi olusmadi veya bos"
+    kare_n = kare_say(raw) if olculen_kare is None else olculen_kare
+    if kare_n is None or kare_n <= 0:
+        return "cikti video akisi dogrulanamadi (bozuk video veya ffprobe okuyamadi)"
+    if hedef_kare is not None:
+        hedef = int(hedef_kare)
+        if kare_n < hedef:
+            return f"eksik kare uretildi: beklenen {hedef}, olculen {kare_n}"
+        if kare_n > hedef:
+            return f"fazla kare (supheli cikti): beklenen {hedef}, olculen {kare_n}"
     return ""
 
 
@@ -1571,9 +1909,27 @@ def _olcum_artimli_kaydet(cikti_yol, katman, mod, kayit, *, guvenli_mod=False):
     eski = _olcum_mevcut_oku(cikti_yol)
     eski_olcumler = [o for o in (eski.get("olcumler") or []) if isinstance(o, dict)]
     eski_katmanlar = eski.get("katmanlar") if isinstance(eski.get("katmanlar"), dict) else {}
+    eski_katmanlar_oran = eski.get("katmanlar_oran") if isinstance(eski.get("katmanlar_oran"), dict) else {}
 
     olcum_modu = "guvenli" if guvenli_mod else "standart"
     hedef_anahtar = olcum_katman_anahtari(katman, guvenli_mod)
+    taban_w, taban_h = _katman_boyutu(katman, "16:9")
+
+    kayit_w = int(kayit.get("w") or taban_w)
+    kayit_h = int(kayit.get("h") or taban_h)
+    kayit_oran = _oran_norm(kayit.get("oran"))
+    kayit_girdi = str(kayit.get("girdi_tipi") or kayit.get("mod") or mod).strip().lower()
+    kayit_modu = olcum_modu_norm(kayit.get("olcum_modu"), varsayilan=olcum_modu)
+    kayit_norm = {
+        **kayit,
+        "mod": kayit_girdi,
+        "girdi_tipi": kayit_girdi,
+        "olcum_modu": kayit_modu,
+        "oran": kayit_oran,
+        "w": kayit_w,
+        "h": kayit_h,
+        "cozunurluk": f"{kayit_w}x{kayit_h}",
+    }
 
     katmanlar = katman_tablosu(olcum_yolu=cikti_yol, guvenli_mod=False)
     for k, v in eski_katmanlar.items():
@@ -1583,28 +1939,59 @@ def _olcum_artimli_kaydet(cikti_yol, katman, mod, kayit, *, guvenli_mod=False):
     if hedef_anahtar not in katmanlar:
         katmanlar[hedef_anahtar] = dict(katman_tablosu(olcum_yolu=cikti_yol, guvenli_mod=guvenli_mod)[katman])
 
-    tum_olcumler = [*eski_olcumler, kayit]
-    if kayit.get("basarili"):
-        kare_val = int(kayit["kare"])
+    katmanlar_oran = {k: dict(v) for k, v in eski_katmanlar_oran.items() if isinstance(v, dict)}
+    tum_olcumler = [*eski_olcumler, kayit_norm]
+
+    def _gecerli_olcum_kare(o, *, aranan_w, aranan_h, aranan_oran):
+        if o.get("basarili") is not True or o.get("katman") != katman or o.get("kare") is None:
+            return None
+        if not _olcum_provenance_uyumlu(
+            o,
+            w=aranan_w,
+            h=aranan_h,
+            oran=aranan_oran,
+            olcum_modu=olcum_modu,
+            girdi_tipi=mod,
+        ):
+            return None
+        try:
+            hedef_k = int(o["kare"])
+        except (TypeError, ValueError):
+            return None
+        if o.get("olculen_kare") is not None:
+            try:
+                if int(o["olculen_kare"]) != hedef_k:
+                    return None
+            except (TypeError, ValueError):
+                return None
+        return hedef_k
+
+    kanonik_uyumlu = _olcum_provenance_uyumlu(
+        kayit_norm,
+        w=taban_w,
+        h=taban_h,
+        oran="16:9",
+        olcum_modu=olcum_modu,
+        girdi_tipi=mod,
+    )
+
+    if kayit_norm.get("basarili") is True and kanonik_uyumlu:
+        kare_val = int(kayit_norm["kare"])
         eslesen = [
-            int(o["kare"])
-            for o in tum_olcumler
-            if o.get("basarili")
-            and o.get("katman") == katman
-            and o.get("mod") == mod
-            and olcum_modu_norm(o.get("olcum_modu"), varsayilan="standart") == olcum_modu
-            and o.get("kare") is not None
+            k for o in tum_olcumler
+            if (k := _gecerli_olcum_kare(o, aranan_w=taban_w, aranan_h=taban_h, aranan_oran="16:9")) is not None
         ]
         en_yuksek = max(eslesen) if eslesen else kare_val
         eski_hedef = eski_katmanlar.get(hedef_anahtar)
-        if isinstance(eski_hedef, dict) and kanit_norm(eski_hedef.get("kanit")) == "olculdu":
+        if (
+            isinstance(eski_hedef, dict)
+            and kanit_norm(eski_hedef.get("kanit")) == "olculdu"
+            and _olcum_provenance_uyumlu(eski_hedef, w=taban_w, h=taban_h, oran="16:9", olcum_modu=olcum_modu)
+        ):
             try:
                 eski_val = int(eski_hedef.get(mod) or 0)
                 if eski_val > 0 and not any(
-                    o.get("basarili")
-                    and o.get("katman") == katman
-                    and o.get("mod") == mod
-                    and olcum_modu_norm(o.get("olcum_modu"), varsayilan="standart") == olcum_modu
+                    _gecerli_olcum_kare(o, aranan_w=taban_w, aranan_h=taban_h, aranan_oran="16:9") is not None
                     for o in eski_olcumler
                 ):
                     en_yuksek = max(en_yuksek, eski_val)
@@ -1612,11 +1999,63 @@ def _olcum_artimli_kaydet(cikti_yol, katman, mod, kayit, *, guvenli_mod=False):
                 pass
         elif not guvenli_mod and kanit_norm(KATMAN[katman].get("kanit")) == "olculdu":
             en_yuksek = max(en_yuksek, int(KATMAN[katman].get(mod) or 0))
+        mevcut_prov = dict(katmanlar[hedef_anahtar].get("provenance") or {})
+        mevcut_prov[mod] = {
+            "cozunurluk": f"{taban_w}x{taban_h}",
+            "oran": "16:9",
+            "olcum_modu": olcum_modu,
+            "girdi_tipi": mod,
+            "kare": en_yuksek,
+        }
         katmanlar[hedef_anahtar] = {
             **katmanlar[hedef_anahtar],
+            "w": taban_w,
+            "h": taban_h,
+            "oran": "16:9",
+            "cozunurluk": f"{taban_w}x{taban_h}",
             mod: en_yuksek,
             "kanit": "olculdu",
             "olcum_modu": olcum_modu,
+            "provenance": mevcut_prov,
+        }
+    elif kayit_norm.get("basarili") is True:
+        # Farkli oran/cozunurluk (orn. 21:9 1152x480): ortak 16:9 tavanini ASLA artirmaz, kendi anahtarina yazilir
+        o_anahtar = _olcum_oran_anahtari(katman, kayit_oran, kayit_w, kayit_h, guvenli_mod)
+        kare_val = int(kayit_norm["kare"])
+        eslesen_oran = [
+            k for o in tum_olcumler
+            if (k := _gecerli_olcum_kare(o, aranan_w=kayit_w, aranan_h=kayit_h, aranan_oran=kayit_oran)) is not None
+        ]
+        en_yuksek_oran = max(eslesen_oran) if eslesen_oran else kare_val
+        taban_oran = dict(katmanlar_oran.get(o_anahtar) or {
+            "w": kayit_w,
+            "h": kayit_h,
+            "oran": kayit_oran,
+            "cozunurluk": f"{kayit_w}x{kayit_h}",
+            "budget": GUVENLI_MOD_CHUNK_BUDGET if guvenli_mod else KATMAN[katman]["budget"],
+            "t2v": int(KATMAN[katman]["t2v"]),
+            "i2v": int(KATMAN[katman]["i2v"]),
+            "kanit": "olculmedi",
+            "olcum_modu": olcum_modu,
+        })
+        mevcut_prov = dict(taban_oran.get("provenance") or {})
+        mevcut_prov[mod] = {
+            "cozunurluk": f"{kayit_w}x{kayit_h}",
+            "oran": kayit_oran,
+            "olcum_modu": olcum_modu,
+            "girdi_tipi": mod,
+            "kare": en_yuksek_oran,
+        }
+        katmanlar_oran[o_anahtar] = {
+            **taban_oran,
+            "w": kayit_w,
+            "h": kayit_h,
+            "oran": kayit_oran,
+            "cozunurluk": f"{kayit_w}x{kayit_h}",
+            mod: en_yuksek_oran,
+            "kanit": "olculdu",
+            "olcum_modu": olcum_modu,
+            "provenance": mevcut_prov,
         }
     else:
         katmanlar[hedef_anahtar] = {
@@ -1630,6 +2069,8 @@ def _olcum_artimli_kaydet(cikti_yol, katman, mod, kayit, *, guvenli_mod=False):
         "katmanlar": katmanlar,
         "olcumler": tum_olcumler,
     }
+    if katmanlar_oran:
+        sonuc["katmanlar_oran"] = katmanlar_oran
     _ortak.json_yaz(cikti_yol, sonuc)
     return sonuc
 
@@ -1639,7 +2080,9 @@ def olcum_calistir(film, sl, cont, shots, a):
     guvenli_mod = bool(getattr(a, "guvenli_mod", False))
     olcum_modu = "guvenli" if guvenli_mod else "standart"
     hedef_anahtar = olcum_katman_anahtari(a.katman, guvenli_mod)
-    kt = katman_coz(a.katman, sl.get("aspect") or sl.get("aspect_ratio"), guvenli_mod=guvenli_mod)
+    oran = _oran_norm(sl.get("aspect") or sl.get("aspect_ratio"))
+    kt = katman_coz(a.katman, oran, guvenli_mod=guvenli_mod)
+    cozunurluk = f"{kt['w']}x{kt['h']}"
     kare_listesi = olcum_karelerini_coz(a.kare, a.katman)
     shot = shots[0]
     cikti_yol = Path(a.cikti).expanduser() if a.cikti else olcum_dosya_yolu()
@@ -1648,7 +2091,7 @@ def olcum_calistir(film, sl, cont, shots, a):
             print(f"UYARI: {item['istenen_kare']} kare 17k+5 izgarasinda degil -> {item['kare']} kareye yuvarlandi.")
     mod = "i2v" if shot.get("keyframe") and (film / shot["keyframe"]).is_file() else "t2v"
     print(
-        f"Olcum: {film.name} | plan: {shot['id']} | katman: {hedef_anahtar} ({kt['w']}x{kt['h']}, {mod}, {olcum_modu}) | "
+        f"Olcum: {film.name} | plan: {shot['id']} | katman: {hedef_anahtar} ({cozunurluk}, {oran}, {mod}, {olcum_modu}) | "
         f"kareler: {', '.join(str(x['kare']) for x in kare_listesi)} | cikti: {cikti_yol}"
     )
     if a.dry_run:
@@ -1688,12 +2131,16 @@ def olcum_calistir(film, sl, cont, shots, a):
                 "katman": a.katman,
                 "katman_anahtar": hedef_anahtar,
                 "mod": mod,
+                "girdi_tipi": mod,
                 "olcum_modu": olcum_modu,
                 "guvenli_mod": guvenli_mod,
+                "oran": oran,
                 "w": kt["w"],
                 "h": kt["h"],
+                "cozunurluk": cozunurluk,
                 "kare": kare,
                 "istenen_kare": item["istenen_kare"],
+                "olculen_kare": None,
                 "basarili": False,
                 "sure_sn": 0.0,
                 "tepe_rss_gb": 0.0,
@@ -1748,7 +2195,8 @@ def olcum_calistir(film, sl, cont, shots, a):
         _bellek_ornek()
 
         log_metni = logf.read_text(encoding="utf-8", errors="replace") if logf.exists() else ""
-        hata_metni = _olcum_hata_ozeti(rc, log_metni, raw)
+        olculen_kare = kare_say(raw) if (rc == 0 and raw.exists() and raw.stat().st_size > 0) else None
+        hata_metni = _olcum_hata_ozeti(rc, log_metni, raw, hedef_kare=kare, olculen_kare=olculen_kare)
         basarili = not hata_metni
         if basarili:
             basarili_var = True
@@ -1763,12 +2211,16 @@ def olcum_calistir(film, sl, cont, shots, a):
             "katman": a.katman,
             "katman_anahtar": hedef_anahtar,
             "mod": mod,
+            "girdi_tipi": mod,
             "olcum_modu": olcum_modu,
             "guvenli_mod": guvenli_mod,
+            "oran": oran,
             "w": kt["w"],
             "h": kt["h"],
+            "cozunurluk": cozunurluk,
             "kare": kare,
             "istenen_kare": item["istenen_kare"],
+            "olculen_kare": olculen_kare,
             "basarili": basarili,
             "sure_sn": sure_sn,
             "tepe_rss_gb": rss_gb,
@@ -1902,19 +2354,24 @@ def main():
         if gpu_mesgul():
             hata("baska bir sd-cli calisiyor; ayni anda tek GPU isi.")
 
+    shots = _zincir_sirala(shots)
     plan = []
     tum_planlar = {x.get("id"): x for x in sl.get("shots", []) if isinstance(x, dict)}
     onceden = set()   # bu kosuda daha once cekilecek planlar: zincir onlarin bu kosudaki take'inden devam eder
     for s in shots:
         init_kaynak = None
         if s.get("chain_from"):
-            onceki = secili_take(log, s["chain_from"], a.katman) or secili_take(log, s["chain_from"])
-            if onceki:
+            onceki = _zincir_kaynak_take(film, log, s["chain_from"], a.katman)
+            if onceki is None and a.dry_run:
+                onceki = secili_take(log, s["chain_from"], a.katman) or secili_take(log, s["chain_from"])
+            if onceki and (s["chain_from"] not in onceden or str(onceki.get("karar") or "").strip().upper() == "SECILDI"):
                 init_kaynak = ("zincir", onceki["take"])
             elif s["chain_from"] in onceden:
                 init_kaynak = ("zincir_kosu", s["chain_from"])
+            elif onceki:
+                init_kaynak = ("zincir", onceki["take"])
             elif not a.dry_run:
-                hata(f"{s['id']}: chain_from={s['chain_from']} icin SECILDI take yok ve bu kosuda once cekilmiyor; "
+                hata(f"{s['id']}: chain_from={s['chain_from']} icin gecerli SECILDI/GECTI take yok ve bu kosuda once cekilmiyor; "
                      "once o plani cek ya da take sec (take-log karar).")
             else:
                 init_kaynak = ("zincir", f"<{s['chain_from']} SECILDI take>")
@@ -1959,7 +2416,7 @@ def main():
     mod_etiket = f", {olcum_modu_norm(kt.get('olcum_modu'))}" if a.guvenli_mod else ""
     print(f"Film: {film.name} | oran: {sl.get('aspect', '16:9')} | katman: {a.katman} {kt['w']}x{kt['h']} [{kt['kanit']}{mod_etiket}] | {len(plan)} take\n")
     for p in plan:
-        var = (film / "04_cekim" / "takes" / f"{p['take']}.mp4").exists()
+        var = _take_mp4_gecerli(film / "04_cekim" / "takes" / f"{p['take']}.mp4")
         tah = 0 if var else parca_sure_tahmini(a.katman, p["parcalar"], bool(p["init"]), guvenli_mod=bool(a.guvenli_mod))
         toplam += tah
         durum = "VAR (atlanacak)" if var else f"~{tah / 60:.1f} dk"
@@ -2214,7 +2671,7 @@ def main():
                 print("DUR dosyasi bulundu: kuyruk temiz durdu.")
                 sys.exit(2)
             mp4 = d["takes"] / f"{p['take']}.mp4"
-            if mp4.exists():
+            if _take_mp4_gecerli(mp4):
                 kosu_take.setdefault(p["shot"]["id"], p["take"])
                 print(f"[{i}/{len(plan)}] {p['take']}: var, atlandi")
                 continue

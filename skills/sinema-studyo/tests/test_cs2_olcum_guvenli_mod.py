@@ -105,6 +105,15 @@ def _olcum_ortam_hazirla(tmp_path: Path, monkeypatch, *, sd_cli: Path):
     monkeypatch.setattr(ck, "SD_CLI", sd_cli)
     monkeypatch.setattr(ck, "MODEL", model_dir)
     monkeypatch.setattr(ck, "gpu_mesgul", lambda: False)
+    monkeypatch.setattr(
+        ck,
+        "kare_say",
+        lambda video, **kw: (
+            int(Path(video).stem.rsplit("__", 1)[-1].rstrip("k"))
+            if Path(video).is_file() and Path(video).stat().st_size > 0 and Path(video).stem.endswith("k")
+            else None
+        ),
+    )
     monkeypatch.setattr(_kapi, "mlx_rss_gb", lambda: 0.0)
     monkeypatch.setattr(ck, "sistem_bellek_durumu", _saglikli_bellek)
 

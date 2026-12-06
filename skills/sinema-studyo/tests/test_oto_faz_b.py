@@ -124,7 +124,8 @@ def _durak2_runner(film, sfx_hata=False):
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_bytes(b"RIFF")
         elif komut == "cekim":
-            (film / "04_cekim").mkdir(exist_ok=True)
+            (film / "04_cekim" / "takes").mkdir(parents=True, exist_ok=True)
+            (film / "04_cekim" / "takes" / "sc01_sh01__taslak__s42.mp4").write_bytes(__import__("yardimci").gecerli_minik_mp4())
             (film / "04_cekim" / "take-log.csv").write_text(
                 "shot,katman,kapi,gurultu,take,karar,not\nsc01_sh01,taslak,GECTI,0.1,sc01_sh01__taslak__s42,,\n", encoding="utf-8")
         elif komut == "kurgu":
