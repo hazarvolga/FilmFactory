@@ -72,8 +72,9 @@ KARAKTER_YAPILANDIR_SISTEM = (
     "4. For 'insan': fill every visual field (only `tasinan` may be 'none' if carrying nothing). "
     "Never leave `kiyafet` or `ayakkabi` empty for a human: if the note omits clothing, propose era-appropriate clothing and list the key in onerilen_alanlar; "
     "if the character is barefoot, write 'barefoot, ' plus the visible state of the feet in `ayakkabi` and NEVER invent shoes or boots. "
-    "PRESERVE every concrete visual detail stated in the director's note (barefoot, tattered black cloak/aba, scars, beard, mustache, garment colours and fabrics). "
+    "PRESERVE every concrete visual detail stated in this character's own director note (footwear state, garment condition, colours, fabrics and marks stated for THIS character ONLY). "
     "NEVER invent unmentioned age/build stock labels like 'lean, middle-aged', 'in his middle years', 'lean frame' or role-based fake ages like 'captain's age' (if age is unmentioned, write neutral 'adult man' / 'adult woman'). "
+    "NEVER write meaningless single-word category placeholders (like 'build', 'features') or unmentioned generic 'scars'/'beard' in `ayirt`. "
     "For 'hayvan': natural animal anatomy and coat only, set `kiyafet`, `ayakkabi`, `eller`, `tasinan` to 'none'. "
     "For 'yaratik': `kiyafet`, `ayakkabi`, `eller`, `tasinan` may be 'none' when not worn, while `yas`, `yapi`, `yuz`, `goz`, `sac`, `ten`, `palet`, `ayirt` MUST NEVER be empty or 'none' (describe hair, fur, mossy scalp or bare head surface in `sac`).\n"
     "5. Match the film era and region strictly: in historical Ottoman/Eastern eras, EVERY human MUST wear authentic period garments "
@@ -133,6 +134,7 @@ def proje_baglami(film_dir: Path | None, item_id: str) -> dict[str, Any]:
     """Proje klasorunden salt-okunur sureklilik, donem, Look DNA, mekan, kardes ve senaryo baglamini toplar."""
     bos = {
         "donem": "", "yasakli_terimler": [], "mekan_kartlari": {}, "kardes_kartlar": {},
+        "kardes_kaynaklar": {}, "karakter_kaynak": "",
         "sahneler": [], "planlar": [], "hikaye": [], "mevcut_en": "", "etiket_tr": "", "mevcut_tur": "",
     }
     if film_dir is None or not Path(film_dir).is_dir():
@@ -141,17 +143,33 @@ def proje_baglami(film_dir: Path | None, item_id: str) -> dict[str, Any]:
     cont = _ortak.json_oku(film / "continuity.json", {}) or {}
     if not isinstance(cont, dict):
         cont = {}
+    brief_p = film / "00_brief" / "brief.md"
+    anlatim_p = film / "00_brief" / "anlatim.md"
+    anlatim_metin = anlatim_p.read_text(encoding="utf-8", errors="replace") if anlatim_p.is_file() else ""
     donem = _ortak.donem(cont)
     if not donem:
-        brief_p = film / "00_brief" / "brief.md"
-        anlatim_p = film / "00_brief" / "anlatim.md"
         donem = _sureklilik.donem_cikar(
-            brief_p.read_text(encoding="utf-8") if brief_p.is_file() else "",
-            anlatim_p.read_text(encoding="utf-8") if anlatim_p.is_file() else "",
+            brief_p.read_text(encoding="utf-8", errors="replace") if brief_p.is_file() else "",
+            anlatim_metin,
         )
+    senaryo_veri = _ortak.json_oku(film / "02_senaryo" / "senaryo.json", {}) or {}
+    if not isinstance(senaryo_veri, dict):
+        senaryo_veri = {}
+    sl_veri = _ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}
+    shots_veri = sl_veri.get("shots") if isinstance(sl_veri, dict) and isinstance(sl_veri.get("shots"), list) else []
     locations = cont.get("locations") if isinstance(cont.get("locations"), dict) else {}
     characters = cont.get("characters") if isinstance(cont.get("characters"), dict) else {}
     kardes_kartlar = {k: v for k, v in characters.items() if not item_id or k != item_id}
+    kardes_kaynaklar = _tarif_denetim.diger_karakter_kaynaklari(
+        item_id, cont, anlatim=anlatim_metin, senaryo=senaryo_veri, shots=shots_veri,
+    )
+    karakter_kaynak = (
+        _tarif_denetim.karakter_kaynagi_topla(
+            item_id, characters.get(item_id), anlatim=anlatim_metin, senaryo=senaryo_veri, shots=shots_veri,
+        )
+        if item_id
+        else ""
+    )
     yasakli = []
     try:
         dna = _look_dna.yukle(film) or {}
@@ -164,12 +182,17 @@ def proje_baglami(film_dir: Path | None, item_id: str) -> dict[str, Any]:
         b = _kart_oner.baglam_topla(film, cont, "characters", item_id)
         return {
             "donem": donem, "yasakli_terimler": yasakli, "mekan_kartlari": locations,
-            "kardes_kartlar": kardes_kartlar, "sahneler": b.get("sahneler") or [],
+            "kardes_kartlar": kardes_kartlar, "kardes_kaynaklar": kardes_kaynaklar,
+            "karakter_kaynak": karakter_kaynak,
+            "sahneler": b.get("sahneler") or [],
             "planlar": b.get("planlar") or [], "hikaye": b.get("hikaye") or [],
             "mevcut_en": b.get("mevcut_en") or "", "etiket_tr": b.get("etiket_tr") or "",
             "mevcut_tur": b.get("tur") or "",
         }
-    return {**bos, "donem": donem, "yasakli_terimler": yasakli, "mekan_kartlari": locations, "kardes_kartlar": kardes_kartlar}
+    return {
+        **bos, "donem": donem, "yasakli_terimler": yasakli, "mekan_kartlari": locations,
+        "kardes_kartlar": kardes_kartlar, "kardes_kaynaklar": kardes_kaynaklar,
+    }
 
 
 def yapilandir_kullanici_mesaji(text: str, item_id: str, b: dict[str, Any]) -> str:
@@ -224,7 +247,15 @@ def ayristir_ve_denetle(
             "neden_tr": "Karakter alanları boş",
         }
 
-    kaynak_baglam_metin = " ".join(p for p in (*(b.get("hikaye") or []), *(b.get("sahneler") or [])) if p)
+    kaynak_baglam_metin = " ".join(
+        p for p in (
+            b.get("karakter_kaynak") or "",
+            *(b.get("hikaye") or []),
+            *(b.get("sahneler") or []),
+            *(b.get("planlar") or []),
+        )
+        if p
+    )
     denetim = _tarif_denetim.denetle(
         der,
         tur=der["tur"],
@@ -232,6 +263,7 @@ def ayristir_ve_denetle(
         yasakli_terimler=b["yasakli_terimler"],
         mekan_kartlari=b["mekan_kartlari"],
         kardes_kartlar=b["kardes_kartlar"],
+        kardes_kaynaklar=b.get("kardes_kaynaklar"),
         kaynak_tarif=text,
         kaynak_baglam=kaynak_baglam_metin,
         item_id=item_id,

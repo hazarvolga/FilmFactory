@@ -332,9 +332,22 @@ class ContinuityFixRequest(BaseModel):
         return self
 
 
+def _normalize_fix_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """SK-8 P2 sozlesmesi: no-op (degisti=False) yanitta bayatlik uyarisi ve etkilenen kare ASLA donmez."""
+    out = dict(payload)
+    out["otomatik_duzeltilemedi"] = bool(out.get("otomatik_duzeltilemedi", False))
+    out["elle_duzenle_mesaji"] = str(out.get("elle_duzenle_mesaji") or "")
+    if not out.get("degisti"):
+        out["uyari"] = ""
+        out["etkilenen_kare_sayisi"] = 0
+        out["etkilenen_kareler"] = []
+        out["karar_a_bayat"] = False
+    return out
+
+
 @router.post("/projects/{slug}/continuity/fix")
 async def post_continuity_fix(slug: str, body: ContinuityFixRequest) -> dict[str, Any]:
-    """SK-7a: Fixes an existing continuity identity (preview caches candidate under MLX lease; apply writes cached candidate without LLM)."""
+    """SK-7a/SK-8: Fixes an existing continuity identity (preview caches candidate under MLX lease; apply writes cached candidate without LLM)."""
     validate_slug(slug)
     film_dir = get_project_dir(slug)
     if not body.onizle:
@@ -347,7 +360,7 @@ async def post_continuity_fix(slug: str, body: ContinuityFixRequest) -> dict[str
             if_match=body.if_match,
             aday_token=body.aday_token,
         )
-        return payload
+        return _normalize_fix_payload(payload)
     llm_used = False
     async with gpu_coordinator.lease(f"Sureklilik tarif duzeltme: {slug}", kind="mlx", wait_timeout_s=15.0):
         try:
@@ -360,7 +373,7 @@ async def post_continuity_fix(slug: str, body: ContinuityFixRequest) -> dict[str
                 if_match=body.if_match,
                 aday_token=body.aday_token,
             )
-            return payload
+            return _normalize_fix_payload(payload)
         finally:
             if llm_used:
                 await asyncio.to_thread(unload_model)
