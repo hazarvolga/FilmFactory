@@ -1,10 +1,14 @@
-"""CX-7 ve CX-8: istege bagli gercek Blender/Chrome CI isi, 0-render fail-closed conftest ve Ruff kapsam testleri."""
+"""CX-7 ve CX-8: self-hosted render-dogrulama.yml, fail-closed render_on_kontrol.py, conftest ve Ruff testleri."""
 
 from __future__ import annotations
 
+import hashlib
+import importlib.util
+import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -14,17 +18,17 @@ import pytest
 
 REPO_KOK = Path(__file__).resolve().parents[3]
 CI_YAML_YOLU = REPO_KOK / ".github" / "workflows" / "ci.yml"
+RENDER_YAML_YOLU = REPO_KOK / ".github" / "workflows" / "render-dogrulama.yml"
+RENDER_AYAR_YOLU = REPO_KOK / "configs" / "render-dogrulama.json"
+RENDER_KONTROL_YOLU = REPO_KOK / "scripts" / "render_on_kontrol.py"
 SKILL_PYPROJECT = REPO_KOK / "skills" / "sinema-studyo" / "pyproject.toml"
 SKILL_TESTS = Path(__file__).resolve().parent
 
-
-def _ci_metni() -> str:
-    return CI_YAML_YOLU.read_text(encoding="utf-8")
+PINLI_CAPTURE_SHA256 = "fb3afa093db8a855e8f79deabe7bf5011994a235dd39084b019f4d8b2e6540dc"
 
 
-def _ci_yaml_yukle() -> dict:
-    """PyYAML kuruluysa gercek YAML sozdizimini dogrular; yoksa temel bolumleri cozer."""
-    metin = _ci_metni()
+def _yaml_yukle(yol: Path) -> dict:
+    metin = yol.read_text(encoding="utf-8")
     try:
         import yaml  # type: ignore[import-untyped]
     except ImportError:
@@ -34,12 +38,6 @@ def _ci_yaml_yukle() -> dict:
     return veri
 
 
-def _job_blogu(metin: str, job_adi: str) -> str:
-    m = re.search(rf"(?m)^  {re.escape(job_adi)}:\n(.*?)(?=^  [a-zA-Z0-9_-]+:\n|\Z)", metin, flags=re.DOTALL)
-    assert m, f"CI icinde '{job_adi}' isi bulunamadi"
-    return m.group(1)
-
-
 def _ruff_ikilisi() -> str | None:
     aday = Path(sys.executable).parent / "ruff"
     if aday.is_file() and os.access(aday, os.X_OK):
@@ -47,47 +45,270 @@ def _ruff_ikilisi() -> str | None:
     return shutil.which("ruff")
 
 
-# ------------------------------------------------------------------ CX-7: CI YAML yapisi
+def _render_kontrol_modulu():
+    assert RENDER_KONTROL_YOLU.is_file(), f"On-kontrol betigi yok: {RENDER_KONTROL_YOLU}"
+    spec = importlib.util.spec_from_file_location("render_on_kontrol", RENDER_KONTROL_YOLU)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def test_ci_yaml_gecerli_ve_istek_veya_planli_real_render_isi_var():
-    metin = _ci_metni()
-    veri = _ci_yaml_yukle()
+def _sahte_calistirilebilir(yol: Path) -> Path:
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    yol.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    yol.chmod(yol.stat().st_mode | stat.S_IXUSR)
+    return yol
+
+
+def _sahte_ortam_kur(tmp_path: Path, *, capture_icerik: bytes = b"sahte-capture-mjs"):
+    repo = tmp_path / "repo"
+    (repo / "node_modules" / "three").mkdir(parents=True)
+    blender = _sahte_calistirilebilir(tmp_path / "bin" / "blender")
+    chrome = _sahte_calistirilebilir(tmp_path / "bin" / "chrome")
+    node = _sahte_calistirilebilir(tmp_path / "bin" / "node")
+    capture = tmp_path / "cinecode" / "capture.mjs"
+    capture.parent.mkdir(parents=True, exist_ok=True)
+    capture.write_bytes(capture_icerik)
+    sha = hashlib.sha256(capture_icerik).hexdigest()
+    ayar = tmp_path / "render-dogrulama.json"
+    ayar.write_text(
+        json.dumps(
+            {
+                "blender_asgari_surum": [5, 2],
+                "node_asgari_ana": 22,
+                "capture_mjs_sha256": sha,
+            }
+        ),
+        encoding="utf-8",
+    )
+    return {
+        "repo": repo,
+        "blender": str(blender),
+        "chrome": str(chrome),
+        "node": str(node),
+        "capture": capture,
+        "ayar": ayar,
+        "sha": sha,
+    }
+
+
+def _sahte_calistir(blender_cikti="Blender 5.2.1", chrome_cikti="Google Chrome 134.0.0.0", node_cikti="v22.14.0"):
+    def _calistir(cmd, zaman_asimi=15.0):
+        arac = Path(cmd[0]).name.lower()
+        if "blender" in arac:
+            return (0, blender_cikti) if blender_cikti is not None else (1, "blender hata")
+        if "chrome" in arac or "chromium" in arac:
+            return (0, chrome_cikti) if chrome_cikti is not None else (1, "chrome hata")
+        if "node" in arac:
+            return (0, node_cikti) if node_cikti is not None else (1, "node hata")
+        return (1, "bilinmeyen arac")
+
+    return _calistir
+
+
+# ------------------------------------------------------------------ CX-7: Pinli ayar & workflow yapisi
+
+
+def test_pinli_render_dogrulama_ayari_gecerli_ve_capture_sha256_pinli():
+    assert RENDER_AYAR_YOLU.is_file(), f"Eksik yapilandirma: {RENDER_AYAR_YOLU}"
+    veri = json.loads(RENDER_AYAR_YOLU.read_text(encoding="utf-8"))
+    assert veri["capture_mjs_sha256"] == PINLI_CAPTURE_SHA256
+    assert isinstance(veri["blender_asgari_surum"], list) and len(veri["blender_asgari_surum"]) >= 2
+    assert tuple(veri["blender_asgari_surum"][:2]) >= (5, 2)
+    assert isinstance(veri["node_asgari_ana"], int) and veri["node_asgari_ana"] >= 22
+    # capture.mjs repoya kopyalanmamis olmali
+    assert not list(REPO_KOK.glob("scripts/capture.mjs"))
+    assert not list((REPO_KOK / "skills" / "sinema-studyo").rglob("capture.mjs"))
+
+
+def test_ci_yaml_hizli_kalir_ve_yalniz_cx8_ruff_kapsamini_icerir():
+    metin = CI_YAML_YOLU.read_text(encoding="utf-8")
+    veri = _yaml_yukle(CI_YAML_YOLU)
     if veri:
         tetikler = veri.get("on") or veri.get(True)
-        assert isinstance(tetikler, dict)
-        assert "push" in tetikler and "pull_request" in tetikler
-        assert "workflow_dispatch" in tetikler or "schedule" in tetikler
-        assert "real-render-checks" in veri["jobs"]
-        assert "python-tests" in veri["jobs"]
-
-    assert "workflow_dispatch:" in metin
-    assert "real-render-checks:" in metin
-
-    render_isi = _job_blogu(metin, "real-render-checks")
-    # Normal push/PR kosularinda hizli kalmak icin yalniz workflow_dispatch veya schedule ile calismali
-    assert "workflow_dispatch" in render_isi
-    assert "FF_BLENDER_TESTS" in render_isi
-    assert "FF_KOD_TESTS" in render_isi
-
-    # Normal python-tests isi gercek render bayraklarini acmamali
-    python_isi = _job_blogu(metin, "python-tests")
-    assert "FF_BLENDER_TESTS" not in python_isi
-    assert "FF_KOD_TESTS" not in python_isi
+        assert set(tetikler.keys()) == {"push", "pull_request"}
+        assert "real-render-checks" not in veri["jobs"]
+        assert set(veri["jobs"].keys()) == {"python-tests", "frontend-tests"}
+    assert "FF_BLENDER_TESTS" not in metin
+    assert "FF_KOD_TESTS" not in metin
+    assert "real-render-checks" not in metin
 
 
-def test_ci_real_render_isi_arac_kurulumu_kapisi_ve_sifir_render_yasagi_icerir():
-    render_isi = _job_blogu(_ci_metni(), "real-render-checks")
-    # Blender ve Chrome/Chromium kurulum + varlik kontrolu (hata verip durmali)
-    assert "blender" in render_isi.lower()
-    assert "blender --version" in render_isi or '"$BLENDER_BIN" --version' in render_isi
-    assert "chromium" in render_isi.lower() or "google-chrome" in render_isi.lower()
-    assert "SINEMA_CHROME" in render_isi
-    # En az 1 gercek testin gectiginin kaniti ve skip dokumu (-rs + JUnit/sayac kapisi)
-    assert "-rs" in render_isi
-    assert "junitxml" in render_isi
-    # Uretim Filmler/ klasorune asla yazilmamali, yalniz tmp_path testleri
-    assert "Filmler/" not in render_isi or "test ! -d Filmler" in render_isi
+def test_render_dogrulama_workflow_self_hosted_macos_ve_yalniz_workflow_dispatch():
+    assert RENDER_YAML_YOLU.is_file(), f"Eksik workflow: {RENDER_YAML_YOLU}"
+    metin = RENDER_YAML_YOLU.read_text(encoding="utf-8")
+    veri = _yaml_yukle(RENDER_YAML_YOLU)
+    if veri:
+        tetikler = veri.get("on") or veri.get(True)
+        assert isinstance(tetikler, dict) and set(tetikler.keys()) == {"workflow_dispatch"}
+        isler = veri["jobs"]
+        assert len(isler) >= 1
+        ilk_is = next(iter(isler.values()))
+        assert ilk_is["runs-on"] == ["self-hosted", "macOS", "filmfactory-render"]
+
+    assert "workflow_dispatch" in metin
+    assert "self-hosted" in metin and "macOS" in metin and "filmfactory-render" in metin
+    assert "ubuntu-latest" not in metin and "apt-get" not in metin
+    assert "scripts/render_on_kontrol.py" in metin
+    assert "FF_BLENDER_TESTS" in metin
+    assert "FF_KOD_TESTS" in metin
+    assert "-rs" in metin
+    assert "junit" in metin.lower()
+    assert "upload-artifact" in metin
+    assert "test ! -d Filmler" in metin
+
+
+# ------------------------------------------------------------------ CX-7: render_on_kontrol.py birim testleri
+
+
+def test_on_kontrol_tum_araclar_ve_pinli_sha256_uygunsa_yesil(tmp_path):
+    mod = _render_kontrol_modulu()
+    ort = _sahte_ortam_kur(tmp_path)
+    sonuc = mod.on_kontrol(
+        ayar_yolu=ort["ayar"],
+        env={"CINECODE_CAPTURE": str(ort["capture"])},
+        repo_kok=ort["repo"],
+        blender_yolu=ort["blender"],
+        chrome_yolu=ort["chrome"],
+        node_yolu=ort["node"],
+        calistir=_sahte_calistir(),
+    )
+    assert sonuc["ok"] is True, sonuc
+    assert sonuc["hatalar"] == []
+    assert sonuc["araclar"]["capture_sha256"] == ort["sha"]
+
+
+def test_on_kontrol_eksik_blender_kirmizi(tmp_path):
+    mod = _render_kontrol_modulu()
+    ort = _sahte_ortam_kur(tmp_path)
+    sonuc = mod.on_kontrol(
+        ayar_yolu=ort["ayar"],
+        env={"CINECODE_CAPTURE": str(ort["capture"])},
+        repo_kok=ort["repo"],
+        blender_yolu="",
+        chrome_yolu=ort["chrome"],
+        node_yolu=ort["node"],
+        calistir=_sahte_calistir(),
+    )
+    assert sonuc["ok"] is False
+    assert any("Blender" in h for h in sonuc["hatalar"])
+
+
+def test_on_kontrol_eksik_chrome_kirmizi(tmp_path):
+    mod = _render_kontrol_modulu()
+    ort = _sahte_ortam_kur(tmp_path)
+    sonuc = mod.on_kontrol(
+        ayar_yolu=ort["ayar"],
+        env={"CINECODE_CAPTURE": str(ort["capture"])},
+        repo_kok=ort["repo"],
+        blender_yolu=ort["blender"],
+        chrome_yolu="",
+        node_yolu=ort["node"],
+        calistir=_sahte_calistir(),
+    )
+    assert sonuc["ok"] is False
+    assert any("Chrome" in h for h in sonuc["hatalar"])
+
+
+def test_on_kontrol_eksik_cinecode_capture_kirmizi(tmp_path):
+    mod = _render_kontrol_modulu()
+    ort = _sahte_ortam_kur(tmp_path)
+    sonuc = mod.on_kontrol(
+        ayar_yolu=ort["ayar"],
+        env={},
+        repo_kok=ort["repo"],
+        blender_yolu=ort["blender"],
+        chrome_yolu=ort["chrome"],
+        node_yolu=ort["node"],
+        calistir=_sahte_calistir(),
+    )
+    assert sonuc["ok"] is False
+    assert any("CINECODE_CAPTURE" in h for h in sonuc["hatalar"])
+
+
+def test_on_kontrol_yanlis_capture_sha256_kirmizi(tmp_path):
+    mod = _render_kontrol_modulu()
+    ort = _sahte_ortam_kur(tmp_path, capture_icerik=b"beklenen-icerik")
+    ort["capture"].write_bytes(b"degistirilmis-icerik")
+    sonuc = mod.on_kontrol(
+        ayar_yolu=ort["ayar"],
+        env={"CINECODE_CAPTURE": str(ort["capture"])},
+        repo_kok=ort["repo"],
+        blender_yolu=ort["blender"],
+        chrome_yolu=ort["chrome"],
+        node_yolu=ort["node"],
+        calistir=_sahte_calistir(),
+    )
+    assert sonuc["ok"] is False
+    assert any("sha256" in h.lower() for h in sonuc["hatalar"])
+
+
+def test_on_kontrol_eski_blender_surumu_kirmizi(tmp_path):
+    mod = _render_kontrol_modulu()
+    ort = _sahte_ortam_kur(tmp_path)
+    sonuc = mod.on_kontrol(
+        ayar_yolu=ort["ayar"],
+        env={"CINECODE_CAPTURE": str(ort["capture"])},
+        repo_kok=ort["repo"],
+        blender_yolu=ort["blender"],
+        chrome_yolu=ort["chrome"],
+        node_yolu=ort["node"],
+        calistir=_sahte_calistir(blender_cikti="Blender 4.2.3"),
+    )
+    assert sonuc["ok"] is False
+    assert any("5.2" in h and "Blender" in h for h in sonuc["hatalar"])
+
+
+def test_on_kontrol_eski_node_surumu_kirmizi(tmp_path):
+    mod = _render_kontrol_modulu()
+    ort = _sahte_ortam_kur(tmp_path)
+    sonuc = mod.on_kontrol(
+        ayar_yolu=ort["ayar"],
+        env={"CINECODE_CAPTURE": str(ort["capture"])},
+        repo_kok=ort["repo"],
+        blender_yolu=ort["blender"],
+        chrome_yolu=ort["chrome"],
+        node_yolu=ort["node"],
+        calistir=_sahte_calistir(node_cikti="v20.11.0"),
+    )
+    assert sonuc["ok"] is False
+    assert any("Node" in h and "22" in h for h in sonuc["hatalar"])
+
+
+def test_junit_ozet_sifir_gecen_yalniz_skip_kirmizi_en_az_bir_gecen_yesil_ve_skip_dokumlu(tmp_path):
+    mod = _render_kontrol_modulu()
+    yalniz_skip = tmp_path / "skip_only.xml"
+    yalniz_skip.write_text(
+        '<testsuite tests="2" skipped="2" failures="0" errors="0">'
+        '<testcase classname="t" name="a"><skipped message="Blender 5.2+ gerekli"/></testcase>'
+        '<testcase classname="t" name="b"><skipped message="Blender 5.2+ gerekli"/></testcase>'
+        "</testsuite>",
+        encoding="utf-8",
+    )
+    red = mod.junit_ozet_dogrula(yalniz_skip, etiket="blender")
+    assert red["ok"] is False
+    assert red["gecen"] == 0 and red["atlanan"] == 2
+    assert len(red["atlananlar"]) == 2
+    assert mod.main(["--junit", str(yalniz_skip), "--etiket", "blender"]) == 1
+
+    karisik = tmp_path / "mixed.xml"
+    karisik.write_text(
+        '<testsuite tests="3" skipped="1" failures="0" errors="0">'
+        '<testcase classname="t" name="smoke"/>'
+        '<testcase classname="t" name="render"/>'
+        '<testcase classname="t" name="opt"><skipped message="opsiyonel kisit"/></testcase>'
+        "</testsuite>",
+        encoding="utf-8",
+    )
+    ozet_dosya = tmp_path / "ozet.json"
+    yesil = mod.junit_ozet_dogrula(karisik, etiket="blender")
+    assert yesil["ok"] is True
+    assert yesil["gecen"] == 2 and yesil["atlanan"] == 1
+    assert yesil["atlananlar"] == [{"test": "t.opt", "neden": "opsiyonel kisit"}]
+    assert mod.main(["--junit", str(karisik), "--etiket", "blender", "--ozet-cikti", str(ozet_dosya)]) == 0
+    kayitli = json.loads(ozet_dosya.read_text(encoding="utf-8"))
+    assert kayitli["ok"] is True and kayitli["gecen"] == 2 and len(kayitli["atlananlar"]) == 1
 
 
 # ------------------------------------------------------------------ CX-7: conftest fail-closed semantigi
@@ -160,24 +381,6 @@ def test_conftest_ff_kod_acik_ama_chrome_yoksa_skip_degil_acik_hata_verir(monkey
     assert k_item.eklenen_isaretler == []
 
 
-def test_conftest_ff_kod_acik_ama_capture_yoksa_skip_degil_acik_hata_verir(monkeypatch):
-    import _metin
-    import conftest
-    import kod
-
-    monkeypatch.delenv("FF_BLENDER_TESTS", raising=False)
-    monkeypatch.setenv("FF_KOD_TESTS", "1")
-    monkeypatch.setattr(conftest, "_three_var_mi", lambda: True)
-    monkeypatch.setattr(kod, "node_bul", lambda: "/usr/bin/node")
-    monkeypatch.setattr(kod, "capture_bul", lambda: None)
-    monkeypatch.setattr(_metin, "chrome_yolu", lambda: "/usr/bin/chromium")
-
-    cfg = SimpleNamespace()
-    k_item = _sahte_item("test_k.py::test_1", "kod_render", cfg)
-    with pytest.raises(pytest.UsageError, match="capture.mjs"):
-        conftest.pytest_collection_modifyitems(cfg, [k_item])
-
-
 def test_conftest_tum_secilen_gercek_testler_atlanirsa_sifir_render_yesil_donmez(monkeypatch):
     import conftest
 
@@ -245,19 +448,19 @@ def test_subprocess_ff_kod_tests_arac_eksikken_sifir_render_yesil_donmez(tmp_pat
     assert "FF_KOD_TESTS=1" in birlesik and "capture.mjs" in birlesik
 
 
-# ------------------------------------------------------------------ CX-8: Ruff kapsami ve _plan_bagla
+# ------------------------------------------------------------------ CX-8: Ruff kapsami, yeni betik ve _plan_bagla
 
 
 def test_ci_ruff_adimi_sinema_studyo_scripts_icerir():
-    python_isi = _job_blogu(_ci_metni(), "python-tests")
-    m = re.search(r"run:\s*ruff check ([^\n]+)", python_isi)
-    assert m, "python-tests icinde ruff check adimi yok"
+    metin = CI_YAML_YOLU.read_text(encoding="utf-8")
+    m = re.search(r"run:\s*ruff check ([^\n]+)", metin)
+    assert m, "ci.yml icinde ruff check adimi yok"
     hedefler = m.group(1).split()
     for beklenen in ("scripts", "gui/backend", "mcp", "skills/sinema-studyo/scripts"):
         assert beklenen in hedefler, f"ruff hedeflerinde eksik: {beklenen} ({hedefler})"
 
 
-def test_sinema_studyo_yerel_ruff_yapilandirmasi_kullanilir_ve_scripts_temiz():
+def test_sinema_studyo_yerel_ruff_yapilandirmasi_ve_yeni_betik_temiz():
     assert SKILL_PYPROJECT.is_file()
     pyproject_metni = SKILL_PYPROJECT.read_text(encoding="utf-8")
     assert "[tool.ruff]" in pyproject_metni and '"B"' in pyproject_metni
@@ -277,7 +480,7 @@ def test_sinema_studyo_yerel_ruff_yapilandirmasi_kullanilir_ve_scripts_temiz():
     assert "skills/sinema-studyo/pyproject.toml" in ayar.stdout
 
     kontrol = subprocess.run(
-        [ruff, "check", "skills/sinema-studyo/scripts"],
+        [ruff, "check", "skills/sinema-studyo/scripts", "scripts/render_on_kontrol.py"],
         cwd=REPO_KOK,
         capture_output=True,
         text=True,

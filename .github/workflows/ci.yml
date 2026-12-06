@@ -5,31 +5,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      run_blender:
-        description: "Gercek headless Blender duman testlerini calistir (yalniz tmp_path)"
-        type: boolean
-        default: true
-      run_chrome:
-        description: "Gercek headless Chrome ve kod_render testlerini calistir (yalniz tmp_path)"
-        type: boolean
-        default: true
-      cinecode_capture:
-        description: "Opsiyonel cinecode capture.mjs yolu (CINECODE_CAPTURE)"
-        type: string
-        default: ""
-  schedule:
-    - cron: "0 4 * * 1"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   python-tests:
     name: Python Tests
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -78,7 +61,6 @@ jobs:
 
   frontend-tests:
     name: Frontend Tests & Build
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -104,144 +86,3 @@ jobs:
       - name: Build frontend
         if: always()
         run: npm run build
-
-  real-render-checks:
-    name: Real Render Checks (Blender & Chrome)
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Reject empty render selection (0-render green forbidden)
-        if: github.event_name == 'workflow_dispatch' && inputs.run_blender == false && inputs.run_chrome == false
-        run: |
-          echo "::error::En az bir gercek render kulvari (run_blender veya run_chrome) secilmelidir; sifir render ile yesil donulmez."
-          exit 1
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Set up Node.js 22 (root three.js)
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install root Node dependencies (three.js)
-        run: npm ci
-
-      - name: Install base media and Python test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-dejavu-core
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements-ci.txt
-
-      - name: Install and verify headless Blender
-        if: github.event_name == 'schedule' || inputs.run_blender == true
-        run: |
-          sudo apt-get install -y blender libgl1 libxi6 libxkbcommon0 libsm6 libxrender1
-          BLENDER_BIN="$(command -v blender || true)"
-          if [ -z "$BLENDER_BIN" ]; then
-            echo "::error::Blender ikilisi kurulamadi; sifir render ile yesil donulmez."
-            exit 1
-          fi
-          "$BLENDER_BIN" --version
-          echo "BLENDER_PATH=$BLENDER_BIN" >> "$GITHUB_ENV"
-
-      - name: Run real Blender tests (tmp_path only, 0-render green forbidden)
-        if: github.event_name == 'schedule' || inputs.run_blender == true
-        env:
-          FF_BLENDER_TESTS: "1"
-        run: |
-          python -m pytest skills/sinema-studyo/tests -m blender -rs -v --junitxml=tmp-blender-junit.xml
-          python - <<'PY'
-          import sys, xml.etree.ElementTree as ET
-          root = ET.parse("tmp-blender-junit.xml").getroot()
-          suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
-          tests = sum(int(s.attrib.get("tests", 0)) for s in suites)
-          skipped = sum(int(s.attrib.get("skipped", 0)) for s in suites)
-          failures = sum(int(s.attrib.get("failures", 0)) for s in suites)
-          errors = sum(int(s.attrib.get("errors", 0)) for s in suites)
-          passed = tests - skipped - failures - errors
-          print(f"[blender] tests={tests} passed={passed} skipped={skipped} failures={failures} errors={errors}")
-          for tc in root.iter("testcase"):
-              sk = tc.find("skipped")
-              if sk is not None:
-                  print(f"  SKIP {tc.attrib.get('classname')}.{tc.attrib.get('name')}: {sk.attrib.get('message', '')}")
-          if passed < 1 or failures > 0 or errors > 0:
-              sys.exit("HATA: Blender gercek render kosusunda en az 1 test gecmedi; sifir render ile yesil donulmez.")
-          PY
-
-      - name: Install and verify headless Chrome/Chromium
-        if: github.event_name == 'schedule' || inputs.run_chrome == true
-        run: |
-          CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)"
-          if [ -z "$CHROME_BIN" ]; then
-            sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
-            CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)"
-          fi
-          if [ -z "$CHROME_BIN" ]; then
-            echo "::error::Chrome/Chromium ikilisi bulunamadi; sifir render ile yesil donulmez."
-            exit 1
-          fi
-          "$CHROME_BIN" --version
-          echo "SINEMA_CHROME=$CHROME_BIN" >> "$GITHUB_ENV"
-          node --version
-          test -d node_modules/three
-
-      - name: Run real Chrome text render check (tmp_path only)
-        if: github.event_name == 'schedule' || inputs.run_chrome == true
-        run: |
-          python -m pytest skills/sinema-studyo/tests/test_birim.py -k test_metin_png_chrome_seffaf_ve_tam_boyut -rs -v --junitxml=tmp-chrome-metin-junit.xml
-          python - <<'PY'
-          import sys, xml.etree.ElementTree as ET
-          root = ET.parse("tmp-chrome-metin-junit.xml").getroot()
-          suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
-          tests = sum(int(s.attrib.get("tests", 0)) for s in suites)
-          skipped = sum(int(s.attrib.get("skipped", 0)) for s in suites)
-          failures = sum(int(s.attrib.get("failures", 0)) for s in suites)
-          errors = sum(int(s.attrib.get("errors", 0)) for s in suites)
-          passed = tests - skipped - failures - errors
-          print(f"[chrome-metin] tests={tests} passed={passed} skipped={skipped} failures={failures} errors={errors}")
-          if passed < 1 or failures > 0 or errors > 0:
-              sys.exit("HATA: Chrome metin render testi gecmedi; sifir render ile yesil donulmez.")
-          PY
-
-      - name: Run real Chrome/kod_render tests (FF_KOD_TESTS=1, tmp_path only)
-        if: github.event_name == 'schedule' || inputs.run_chrome == true
-        env:
-          FF_KOD_TESTS: "1"
-          INPUT_CINECODE_CAPTURE: ${{ inputs.cinecode_capture }}
-        run: |
-          if [ -n "$INPUT_CINECODE_CAPTURE" ]; then
-            export CINECODE_CAPTURE="$INPUT_CINECODE_CAPTURE"
-          fi
-          python -m pytest skills/sinema-studyo/tests -m kod_render -rs -v --junitxml=tmp-kod-junit.xml
-          python - <<'PY'
-          import sys, xml.etree.ElementTree as ET
-          root = ET.parse("tmp-kod-junit.xml").getroot()
-          suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
-          tests = sum(int(s.attrib.get("tests", 0)) for s in suites)
-          skipped = sum(int(s.attrib.get("skipped", 0)) for s in suites)
-          failures = sum(int(s.attrib.get("failures", 0)) for s in suites)
-          errors = sum(int(s.attrib.get("errors", 0)) for s in suites)
-          passed = tests - skipped - failures - errors
-          print(f"[kod_render] tests={tests} passed={passed} skipped={skipped} failures={failures} errors={errors}")
-          for tc in root.iter("testcase"):
-              sk = tc.find("skipped")
-              if sk is not None:
-                  print(f"  SKIP {tc.attrib.get('classname')}.{tc.attrib.get('name')}: {sk.attrib.get('message', '')}")
-          if passed < 1 or failures > 0 or errors > 0:
-              sys.exit("HATA: kod_render gercek render kosusunda en az 1 test gecmedi; sifir render ile yesil donulmez.")
-          PY
-
-      - name: Verify no production Filmler/ workspace writes
-        if: always()
-        run: |
-          test ! -d Filmler
