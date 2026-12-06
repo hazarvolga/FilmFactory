@@ -101,6 +101,11 @@ KARAKTER_YAPILANDIR_SISTEM = (
     "For 'yaratik': `kiyafet`, `ayakkabi`, `eller`, `tasinan` may be 'none' when not worn, while `yas`, `yapi`, `yuz`, `goz`, `sac`, `ten`, `palet`, `ayirt` MUST NEVER be empty or 'none' (describe hair, fur, mossy scalp or bare head surface in `sac`).\n"
     "5. Match the film era strictly (never modern items such as jeans, zipper, sneakers, plastic, nylon, sunglasses in historical eras). "
     "Never use forbidden Look DNA terms. Never name or copy sibling characters. Preserve exact item counts from the director's note.\n"
+    "6. Director-note fidelity FIRST: map EVERY concrete physical trait explicitly stated in the director's Turkish note into its matching field BEFORE adding invented era details. "
+    "Never drop or alter stated ages (keep the exact age or decade, e.g. 'ten-year-old boy', 'man in his fifties'), "
+    "headwear (caps, hats, fur caps, headgear), facial hair and scalp (mustaches, beards, bald heads), "
+    "garment details (rolled-up sleeves, waist sashes, patches, footwear), scars, or exact body-part and item counts (keep the number and noun intact, e.g. 'three long fingers'). "
+    "Put size and texture adjectives BEFORE colour in natural English order (e.g. 'coarse black fur', 'weathered dark wool').\n"
     "Return only JSON matching the schema."
 )
 
