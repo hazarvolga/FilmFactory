@@ -1009,7 +1009,7 @@ def _baglanti_yurut(film, runner_fn, calistirilan, uyarilar):
                 return (err2 or out2 or f"sureklilik cikis {rc}").strip()[-400:]
             j2 = _json_satiri(out2)
             ipucu2 = (j2.get("oneri") or {}).get("plan_baglari") if isinstance(j2.get("oneri"), dict) else None
-            _planlari_bagla_pilot(film, uyarilar, plan_baglari_ipucu=ipucu2)
+            _pilot_onerileri_terfi_ve_bagla(film, uyarilar, plan_baglari_ipucu=ipucu2)
         else:
             adlar = ", ".join(str(y.get("ad")) for y in yeni if isinstance(y, dict))
             uyarilar.append(f"Senaryoda {len(yeni)} kayitsiz oge kaldi ({adlar}); Sureklilik'ten ekleyebilirsiniz.")
@@ -1128,7 +1128,8 @@ def _varsayilan_niyet_karti(shot, cont):
         tr_m, en_m = _plan_bagla._kayit_metni(cont["locations"][tek_loc])
         loc_m = f"{tek_loc.replace('_', ' ')} {tr_m} {en_m}"
         celisiyor = (
-            (_NIYET_DENIZ_RE.search(shot_m) and _NIYET_KAPALI_RE.search(loc_m) and not _NIYET_DENIZ_RE.search(loc_m))
+            (_plan_bagla.acik_deniz_plani_mi(shot_m) and _plan_bagla.rihtim_veya_guverte_mekani_mi(tek_loc, cont["locations"][tek_loc]))
+            or (_NIYET_DENIZ_RE.search(shot_m) and _NIYET_KAPALI_RE.search(loc_m) and not _NIYET_DENIZ_RE.search(loc_m))
             or (_NIYET_KAPALI_RE.search(shot_m) and _NIYET_DENIZ_RE.search(loc_m) and not _NIYET_KAPALI_RE.search(loc_m))
         )
         if not celisiyor:
@@ -1184,6 +1185,23 @@ def _planlari_bagla_pilot(film, uyarilar, plan_baglari_ipucu=None, yalniz_bagsiz
     return r
 
 
+def _pilot_onerileri_terfi_ve_bagla(film, uyarilar, plan_baglari_ipucu=None):
+    """Pilot otomatik akisinda (Durak 1 sureklilik/baglanti/plan_taslagi sonrasi):
+    eksik kimlik onerilerini kaynak='otomatik' ile continuity.json'a terfi ettirir (yonetmen kayitlarini ASLA ezmez)
+    ve ardindan planlari/sahneleri yeni kimliklere baglar."""
+    film = Path(film)
+    r1 = _planlari_bagla_pilot(film, uyarilar, plan_baglari_ipucu=plan_baglari_ipucu)
+    terfi = _sureklilik.onerileri_terfi_et(
+        film,
+        yaz=True,
+        kaynak="otomatik",
+        ek_oneriler=r1.get("yeni_oneriler") or [],
+    )
+    if terfi.get("eklenen"):
+        _planlari_bagla_pilot(film, uyarilar)
+    return terfi
+
+
 def _karakter_alan_on_doldur(film, karakter_idleri=None, uyarilar=None, gonder=None):
     """Pilot sureklilik adiminda yeni eklenen karakterlere 12 gorsel alani (`alanlar`, `alanlar_tr`, `tur`, `description`)
     on-doldurur, tum dolu alanlari `onerilen_alanlar` olarak isaretler ve eylem/mekan/hava sizintisini ayiklar.
@@ -1231,7 +1249,8 @@ def _karakter_alan_on_doldur(film, karakter_idleri=None, uyarilar=None, gonder=N
             _uyari_ekle(uyarilar, f"{cid}: 12 karakter alanı ön-doldurulamadı ({exc}); mevcut tarifle devam edildi.")
             continue
 
-        kaynak_koruma = " ".join(p for p in (girdi_metin, mevcut_desc) if p)
+        b_kar = _karakter_yapilandir.proje_baglami(film, cid)
+        kaynak_koruma = " ".join(p for p in (girdi_metin, *(b_kar.get("hikaye") or [])) if p)
         temiz_alanlar, _ = _tarif_denetim.alanlari_temizle(
             sonuc.get("alanlar") or {}, mekan_kartlari=locations, kaynak_tarif=kaynak_koruma,
         )
@@ -1244,7 +1263,7 @@ def _karakter_alan_on_doldur(film, karakter_idleri=None, uyarilar=None, gonder=N
         der_temiz = _kart_profil.derle_karakter(der_girdi, baslik_gerekli=False, esnek=True) if temiz_alanlar else None
         der_en = str((der_temiz or {}).get("desc_en") or "").strip()
         ham_en = str(sonuc.get("text") or "").strip()
-        temiz_en, _ = _tarif_denetim.tarif_temizle(der_en or ham_en, mekan_kartlari=locations)
+        temiz_en, _ = _tarif_denetim.tarif_temizle(der_en or ham_en, mekan_kartlari=locations, kaynak_tarif=kaynak_koruma)
         if not temiz_en:
             temiz_en = ham_en or temiz_desc or mevcut_desc
         dolu_alanlar = [
@@ -1950,7 +1969,7 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
         if yeni_kar:
             _karakter_alan_on_doldur(film, yeni_kar, uyarilar)
         ipucu = (j.get("oneri") or {}).get("plan_baglari") if isinstance(j.get("oneri"), dict) else None
-        _planlari_bagla_pilot(film, uyarilar, plan_baglari_ipucu=ipucu)
+        _pilot_onerileri_terfi_ve_bagla(film, uyarilar, plan_baglari_ipucu=ipucu)
         _oto_bayrak(film, sureklilik_tamam=True)
         return None
     if adim_id == "baglanti":
@@ -1992,9 +2011,9 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
             if yeni_kar_cmd:
                 _karakter_alan_on_doldur(film, yeni_kar_cmd, uyarilar)
             ipucu = (j.get("oneri") or {}).get("plan_baglari") if isinstance(j.get("oneri"), dict) else None
-            _planlari_bagla_pilot(film, uyarilar, plan_baglari_ipucu=ipucu)
+            _pilot_onerileri_terfi_ve_bagla(film, uyarilar, plan_baglari_ipucu=ipucu)
     if adim_id == "plan_taslagi":
-        _planlari_bagla_pilot(film, uyarilar)
+        _pilot_onerileri_terfi_ve_bagla(film, uyarilar)
     if adim_id == "storyboard_tahta":
         onaylar = (_json_oku_sessiz(Path(film) / "onaylar.json", {}) or {}).get("onaylar") or {}
         if not isinstance(onaylar.get("storyboard"), dict) and not otomatik_onay:

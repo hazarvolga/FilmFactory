@@ -176,15 +176,17 @@ def durum_hesapla(film):
 
 
 def _icerik_ozet(veri):
-    # `planlar` asagi akistaki shotlist baglantisidir; senaryo metni degismedikce onayi dusurmez.
-    sahneler = [{k: v for k, v in s.items() if k != "planlar"} for s in (veri.get("sahneler") or [])]
+    # `planlar` ve `yeni_oneriler` asagi akistaki baglanti/oneri ust verisidir; senaryo metni degismedikce onayi dusurmez.
+    sahneler = [{k: v for k, v in s.items() if k not in ("planlar", "yeni_oneriler")} for s in (veri.get("sahneler") or [])]
     return ozet(json.dumps(sahneler, ensure_ascii=False, sort_keys=True))
 
 
-def _icerik_ozet_eski(veri, plansiz=False):
-    """Eski hikaye.json kayitlariyla geriye donuk uyum: `planlar` dahil ozet."""
+def _icerik_ozet_eski(veri, plansiz=False, planlarsiz=False):
+    """Eski hikaye.json kayitlariyla geriye donuk uyum."""
     sahneler = veri.get("sahneler") or []
-    if plansiz:
+    if planlarsiz:
+        sahneler = [{k: v for k, v in s.items() if k != "planlar"} for s in sahneler]
+    elif plansiz:
         sahneler = [{**s, "planlar": []} for s in sahneler]
     return ozet(json.dumps(sahneler, ensure_ascii=False, sort_keys=True))
 
@@ -192,7 +194,12 @@ def _icerik_ozet_eski(veri, plansiz=False):
 def _icerik_eslesir(kayit_ozet, veri):
     if not kayit_ozet:
         return False
-    return kayit_ozet in (_icerik_ozet(veri), _icerik_ozet_eski(veri), _icerik_ozet_eski(veri, plansiz=True))
+    return kayit_ozet in (
+        _icerik_ozet(veri),
+        _icerik_ozet_eski(veri, planlarsiz=True),
+        _icerik_ozet_eski(veri),
+        _icerik_ozet_eski(veri, plansiz=True),
+    )
 
 
 def senaryo_durum(film, st, sin, ust_metin=None):
@@ -1032,8 +1039,12 @@ def k_oneri_terfi(a):
     """Senaryodaki yeni_oneriler ve kayitsiz serbest_beyan ogelerini continuity.json'a terfi ettirir."""
     import _sureklilik
     film = _ortak.film_yolu(a.film)
-    adlar = None if (getattr(a, "tumu", False) or not getattr(a, "id", None)) else list(a.id)
-    sonuc = _sureklilik.onerileri_terfi_et(film, adlar=adlar, yaz=bool(getattr(a, "yaz", False)))
+    tumu = bool(getattr(a, "tumu", False))
+    adlar = None if (tumu or not getattr(a, "id", None)) else list(a.id)
+    kaynak = getattr(a, "kaynak", "senaryo_terfi") or "senaryo_terfi"
+    sonuc = _sureklilik.onerileri_terfi_et(
+        film, adlar=adlar, yaz=bool(getattr(a, "yaz", False)), kaynak=kaynak, tumu=tumu,
+    )
     _cikti(
         a,
         sonuc,
@@ -1116,7 +1127,8 @@ def main(argv=None):
     p.add_argument("--gecis", type=int, choices=[1, 2], default=2)
     p.add_argument("--yeniden", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("oneri-terfi"); p.add_argument("film"); p.add_argument("--tumu", action="store_true")
-    p.add_argument("--id", action="append", default=[]); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
+    p.add_argument("--id", action="append", default=[]); p.add_argument("--kaynak", choices=["senaryo_terfi", "yonetmen", "otomatik"], default="senaryo_terfi")
+    p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("oneri-yoksay"); p.add_argument("film"); p.add_argument("ad")
     p.add_argument("--tur", choices=sorted(_senaryo.TUR_KIMLIK_GRUBU)); p.add_argument("--json", action="store_true")
     p = alt.add_parser("lining"); p.add_argument("film"); p.add_argument("--yaz", action="store_true"); p.add_argument("--json", action="store_true")
