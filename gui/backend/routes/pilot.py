@@ -28,7 +28,7 @@ import _pilot_kare  # skill module (on sys.path via approvals -> brief_draft)  #
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["pilot"])
 
-OlayAdi = Literal["basla", "duraklat", "devam", "durdur", "geri_sar", "karar_ver", "kip_sec", "onizleme_sec"]
+OlayAdi = Literal["basla", "duraklat", "devam", "durdur", "geri_sar", "karar_ver", "kip_sec", "onizleme_sec", "guvenli_mod_sec"]
 YURUT_OLAYLARI = frozenset({"basla", "devam", "geri_sar", "karar_ver"})
 CEKIM_ADIMLARI = frozenset({"cekim", "take_qc", "dailies", "kurgu", "kesilemez_an", "sfx", "miks"})
 MLX_ADIMLARI = frozenset({"muzik"})

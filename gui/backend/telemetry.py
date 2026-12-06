@@ -218,25 +218,55 @@ def read_macos_ram() -> dict[str, Any]:
     }
 
 
+_MLX_PROBE_TIMEOUT = httpx.Timeout(3.5, connect=1.5)
+_MLX_TIMEOUT_RETRIES = 1
+
+
 async def query_mlx_serve() -> dict[str, Any]:
-    """Queries local MLX-Serve /v1/models with a short timeout."""
+    """Queries local MLX-Serve /v1/models live (never cached, no proxy env interference).
+
+    On transient read timeout (e.g. first probe while a model is loading), retries once so the UI
+    does not falsely flash offline; on ConnectError (server closed), returns offline immediately.
+    """
     online = False
     models: list[dict[str, Any]] = []
-    try:
-        async with httpx.AsyncClient(timeout=1.5) as client:
-            resp = await client.get(f"{MLX_SERVE_URL}/v1/models")
+    for attempt in range(_MLX_TIMEOUT_RETRIES + 1):
+        try:
+            async with httpx.AsyncClient(timeout=_MLX_PROBE_TIMEOUT, trust_env=False) as client:
+                resp = await client.get(
+                    f"{MLX_SERVE_URL}/v1/models",
+                    headers={"Cache-Control": "no-store"},
+                )
             if resp.status_code == 200:
-                online = True
-                data = resp.json().get("data", [])
-                for m in data:
-                    models.append({
-                        "id": m.get("id", "unknown"),
-                        "state": m.get("state", "ready"),
-                        "capabilities": m.get("capabilities") or [],
-                    })
-    except (httpx.HTTPError, OSError, ValueError) as exc:
-        logger.debug("MLX-Serve query failed: %s", exc)
-        online = False
+                payload = resp.json()
+                if isinstance(payload, dict):
+                    raw_data = payload.get("data", [])
+                    data = raw_data if isinstance(raw_data, list) else []
+                    parsed: list[dict[str, Any]] = []
+                    for m in data:
+                        if not isinstance(m, dict):
+                            continue
+                        parsed.append({
+                            "id": m.get("id", "unknown"),
+                            "state": m.get("state", "ready"),
+                            "capabilities": m.get("capabilities") or [],
+                        })
+                    online = True
+                    models = parsed
+            break
+        except httpx.TimeoutException as exc:
+            logger.debug("MLX-Serve query timeout (attempt %d): %s", attempt + 1, exc)
+            online = False
+            models = []
+            continue
+        except (httpx.HTTPError, OSError, ValueError, TypeError) as exc:
+            logger.debug("MLX-Serve query failed: %s", exc)
+            online = False
+            models = []
+            break
+
+    if not online:
+        models = []
 
     return {
         "url": MLX_SERVE_URL,
