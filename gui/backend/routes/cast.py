@@ -298,6 +298,11 @@ async def get_cast(slug: str) -> dict[str, Any]:
                     item["cutout_url"] = None
             items.append(item)
         out[group] = items
+    out["glb_var"] = any(
+        bool(item.get("glb_rel_path"))
+        for g in ("characters", "locations", "objects")
+        for item in out.get(g, [])
+    ) or _karakter_sayfa.filmde_glb_var(film)
     return out
 
 

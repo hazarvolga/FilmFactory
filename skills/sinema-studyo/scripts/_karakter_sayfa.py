@@ -527,10 +527,13 @@ def tarif_sha(tarif: str) -> str:
 
 def sayfa_json_kur(*, kimlik: str, tur: str, seed: int, yol: str, yol_neden: str, tarif: str, paneller: dict,
                    prop_kaynak: str, kaynak_sayfa: str | None = None,
-                   ayiklanan: list[str] | tuple[str, ...] | None = None) -> dict:
+                   ayiklanan: list[str] | tuple[str, ...] | None = None,
+                   yol_neden_kod: str | None = None) -> dict:
     """Yeni sozluk (girdi degismez)."""
     y = yerlesim()
+    kod, _ = yol_neden_siniflandir(yol_neden)
     return {"surum": SAYFA_SURUM, "kimlik": kimlik, "tur": tur, "seed": int(seed), "yol": yol, "yol_neden": yol_neden,
+            "yol_neden_kod": yol_neden_kod or kod,
             "tarif_sha": tarif_sha(tarif), "kaynak_sayfa": kaynak_sayfa, "prop_kaynak": prop_kaynak,
             "ayiklanan": list(ayiklanan or ()), "paneller": copy.deepcopy(paneller), "birincil": list(BIRINCIL),
             "yerlesim": {"surum": y["surum"], "w": y["w"], "h": y["h"]}}
@@ -610,18 +613,70 @@ def turntable_kareleri(film, ad: str, planla: Planla | None = None) -> dict | No
     return _turntable_durum(film, ad, planla)[0]
 
 
+_GLB_YOK_METIN = "2B/FLUX yolu (.glb yok)"
+
+
+def filmde_glb_var(film) -> bool:
+    """Filmde herhangi bir kimlikte (.glb alani veya referans klasorlerinde) gercek .glb dosyasi var mi?"""
+    film_p = Path(film)
+    ref_kok = film_p / "01_bible" / "referans"
+    for alt in ("karakter", "nesne", "mekan"):
+        kl = ref_kok / alt
+        if not kl.is_dir():
+            continue
+        if any(kl.glob("*.glb")) or ((kl / "_glb").is_dir() and any((kl / "_glb").glob("*.glb"))):
+            return True
+    cont_p = film_p / "continuity.json"
+    if cont_p.is_file():
+        try:
+            cont = json.loads(cont_p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cont = {}
+        if isinstance(cont, dict):
+            for grup in ("characters", "objects", "locations"):
+                for kayit in (cont.get(grup) or {}).values():
+                    if isinstance(kayit, dict) and isinstance(kayit.get("glb"), str) and kayit["glb"].strip():
+                        if (film_p / kayit["glb"].strip()).is_file():
+                            return True
+    return False
+
+
+def yol_neden_siniflandir(neden: str | None) -> tuple[str, str]:
+    """yol_neden metnini sessiz koda ve gurultusuz kisa metne ayirir -> (kod, temiz_metin)."""
+    ham = str(neden or "").strip()
+    alt = ham.lower()
+    if not ham:
+        return "flux_secildi", ""
+    if ".glb" in alt and ("yok" in alt or "bulunamadi" in alt or "eksik" in alt):
+        return "glb_yok", _GLB_YOK_METIN
+    if "4 turntable karesi hazir" in alt:
+        return "3b_hazir", ham
+    if "turntable karesi eksik" in alt:
+        return "turntable_eksik", ham
+    if "3b modelden eski" in alt:
+        return "turntable_bayat", ham
+    if "flux yolu secildi" in alt:
+        return "flux_secildi", ham
+    return "3b_hata", ham
+
+
 def yol_sec(film, ad: str, tercih: str, planla: Planla | None = None) -> dict:
-    """{yol: flux|3b, neden, kareler}. otomatik: kareler hazir ve guncelse 3b, yoksa flux (neden yazilir)."""
+    """{yol: flux|3b, neden, neden_kod, kareler}. otomatik: kareler hazir ve guncelse 3b, yoksa flux."""
     if tercih not in YOLLAR:
         raise ValueError(f"bilinmeyen yol: {tercih!r}")
     if tercih == "flux":
-        return {"yol": "flux", "neden": "FLUX yolu secildi", "kareler": None}
+        return {"yol": "flux", "neden": "FLUX yolu secildi", "neden_kod": "flux_secildi", "kareler": None}
     try:
         kareler, neden = _turntable_durum(film, ad, planla)
     except Exception as exc:  # noqa: BLE001 - plan hatasi flux'a duser, neden yazilir
-        kareler, neden = None, f"3B plan kurulamadi: {exc}"
+        ham_neden = f"3B plan kurulamadi: {exc}"
+        kod, temiz_neden = yol_neden_siniflandir(ham_neden)
+        if tercih == "3b":
+            raise ValueError(f"3B yolu kullanilamaz: {ham_neden}") from exc
+        return {"yol": "flux", "neden": temiz_neden, "neden_kod": kod, "kareler": None}
     if kareler:
-        return {"yol": "3b", "neden": neden, "kareler": kareler}
+        return {"yol": "3b", "neden": neden, "neden_kod": "3b_hazir", "kareler": kareler}
     if tercih == "3b":
         raise ValueError(f"3B yolu kullanilamaz: {neden}")
-    return {"yol": "flux", "neden": neden, "kareler": None}
+    kod, temiz_neden = yol_neden_siniflandir(neden)
+    return {"yol": "flux", "neden": temiz_neden, "neden_kod": kod, "kareler": None}

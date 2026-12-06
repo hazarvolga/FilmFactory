@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from .brief_draft import _yorumcu  # noqa: F401  (puts the skill scripts on sys.path)
 
 import _kart_oner  # skill module
+import _kilit_oneri  # skill module
 import _kimlik  # skill module
 import _sureklilik  # skill module
 
@@ -43,6 +44,16 @@ def drop_registered(sonuc: dict[str, Any], continuity: dict[str, Any]) -> dict[s
     The exact same id stays (the screen never overwrites a saved card). Returns a new result; nothing is saved."""
     oneri, uyarilar = _sureklilik.kayitlilari_ayikla(sonuc.get("oneri") or {}, continuity or {})
     return {**sonuc, "oneri": oneri, "uyarilar": [*(sonuc.get("uyarilar") or []), *uyarilar]}
+
+
+def apply_lock_suggestions(
+    sonuc: dict[str, Any],
+    brief_md: str,
+    anlatim: str = "",
+    continuity: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Applies brief-derived capture_lock/grade_lock suggestions when empty or template-default; never overwrites director locks."""
+    return _kilit_oneri.taslaga_uygula(sonuc, brief_md, anlatim, mevcut_continuity=continuity)
 
 
 def enrich_draft(film: Path, sonuc: dict[str, Any]) -> dict[str, Any]:
