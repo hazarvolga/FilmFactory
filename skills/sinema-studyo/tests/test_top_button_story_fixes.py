@@ -92,7 +92,8 @@ def test_sureklilik_kurallar_tr_yoksa_ingilizce_kilitlerden_bos_birakmaz(tmp_pat
     assert cont["kurallar_tr"]["fizik"] == "grounded wooden hull"
 
 
-def test_yorumcu_post_gecici_503_ve_remote_disconnected_sonrasi_toparlanir(monkeypatch):
+def test_yorumcu_post_gecici_503_ve_remote_disconnected_sonrasi_toparlanir(monkeypatch, tmp_path):
+    monkeypatch.setenv("FILMFACTORY_MLX_LOCK", str(tmp_path / "mlx.lock"))
     beklemeler = []
     monkeypatch.setattr(_yorumcu, "_bekle", lambda sn: beklemeler.append(sn))
     olaylar = iter([
@@ -121,10 +122,69 @@ def test_yorumcu_post_gecici_503_ve_remote_disconnected_sonrasi_toparlanir(monke
     sonuc = _yorumcu._post("/v1/chat/completions", {"model": "m"})
     assert "choices" in sonuc
     assert len(beklemeler) == 3
+    assert beklemeler == [2.0, 4.0, 6.0]
 
 
-def test_yorumcu_post_connection_refused_hemen_hata_verir_beklemez(monkeypatch):
+def test_yorumcu_post_dis_mlx_kilidi_tutuluyorken_sahte_urlopen_bekleme_sayacini_sisirmez(monkeypatch, tmp_path):
+    """DZ-14 kok neden testi: baska surec mlx.lock tutarken sahte urlopen beklemeler sayacini sisirmemeli."""
+    import fcntl
+    import threading
+
+    kilit = tmp_path / "mlx.lock"
+    kilit.write_bytes(b"")
+    monkeypatch.setenv("FILMFACTORY_MLX_LOCK", str(kilit))
+
+    tutuldu = threading.Event()
+    birak = threading.Event()
+
+    def _kilitle():
+        with open(kilit, "a+b") as kf:
+            fcntl.flock(kf.fileno(), fcntl.LOCK_EX)
+            tutuldu.set()
+            birak.wait(timeout=0.15)
+            fcntl.flock(kf.fileno(), fcntl.LOCK_UN)
+
+    t = threading.Thread(target=_kilitle, daemon=True)
+    t.start()
+    assert tutuldu.wait(timeout=2.0)
+
+    beklemeler = []
+    monkeypatch.setattr(_yorumcu, "_bekle", lambda sn: beklemeler.append(sn))
+    olaylar = iter([
+        urllib.error.HTTPError("http://x", 503, "Loading", {}, None),
+        http.client.RemoteDisconnected("closed"),
+        TimeoutError("read timed out"),
+        io.BytesIO(json.dumps({"choices": [{"message": {"content": "{}"}}]}).encode("utf-8")),
+    ])
+
+    class _Resp:
+        def __init__(self, buf):
+            self.buf = buf
+        def __enter__(self):
+            return self.buf
+        def __exit__(self, *a):
+            return False
+
+    def sahte_urlopen(_req, timeout=None):
+        item = next(olaylar)
+        if isinstance(item, Exception):
+            raise item
+        return _Resp(item)
+
+    monkeypatch.setattr(_yorumcu.urllib.request, "urlopen", sahte_urlopen)
+    try:
+        sonuc = _yorumcu._post("/v1/chat/completions", {"model": "m"})
+    finally:
+        birak.set()
+        t.join(timeout=2.0)
+    assert "choices" in sonuc
+    assert beklemeler == [2.0, 4.0, 6.0]
+
+
+def test_yorumcu_post_connection_refused_hemen_hata_verir_beklemez(monkeypatch, tmp_path):
     import _mlx_istemci
+
+    monkeypatch.setenv("FILMFACTORY_MLX_LOCK", str(tmp_path / "mlx.lock"))
 
     beklemeler = []
     monkeypatch.setattr(_yorumcu, "_bekle", lambda sn: beklemeler.append(sn))
