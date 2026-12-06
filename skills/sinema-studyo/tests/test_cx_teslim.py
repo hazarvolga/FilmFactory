@@ -490,3 +490,174 @@ def test_video_medya_dogrula_sozlesmesi_ve_kare_sayisi(tmp_path, ornek_medya, mo
     s5 = _uretim_kapilari.video_medya_dogrula(sahte_dosya, ses_gerekli=True)
     assert s5["gecerli"] is False
     assert "kare" in (s5["hata"] or "").lower() or "paket" in (s5["hata"] or "").lower()
+
+
+@pytest.fixture(scope="module")
+def uzun_faststart_mp4(tmp_path_factory) -> Path:
+    """5 saniyelik gercek 24fps +faststart H.264/AAC MP4 (tam dosya ve %50/%85 kesim testleri icin)."""
+    kok = tmp_path_factory.mktemp("cx_teslim_uzun")
+    ff = _ffmpeg_bin()
+    wav = kok / "ses5.wav"
+    hedef = kok / "uzun_5s_h264.mp4"
+    subprocess.run(
+        [ff, "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=5", "-ar", "48000", str(wav)],
+        check=True,
+    )
+    subprocess.run(
+        [
+            ff,
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=64x64:rate=24:duration=5",
+            "-i",
+            str(wav),
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-movflags",
+            "+faststart",
+            str(hedef),
+        ],
+        check=True,
+    )
+    return hedef
+
+
+def test_tam_uzun_faststart_mp4_kabul_edilir(tmp_path, uzun_faststart_mp4):
+    """Tam saglam 5 sn +faststart H.264/AAC MP4 yanlis pozitif olmadan kabul edilir."""
+    film = _baz_film(tmp_path, "uzun-saglam")
+    hedef = _kopyala(uzun_faststart_mp4, film / "08_teslim" / "masters" / "uzun-saglam_1080p_ai_h264_LOOK0.mp4")
+
+    medya = _uretim_kapilari.video_medya_dogrula(hedef, ses_gerekli=True, kare_sayisi_gerekli=False)
+    assert medya["gecerli"] is True, medya
+    assert medya["stderr"] == "" and medya["sure"] >= 4.9
+
+    sayim = _uretim_kapilari.video_medya_dogrula(hedef, ses_gerekli=True, kare_sayisi_gerekli=True)
+    assert sayim["gecerli"] is True, sayim
+    assert sayim["kare_sayisi"] == 120
+
+    assert teslim.liste(film)["hazir"] is True
+    sonuc = teslim.paket(film, [], tarih="2026-12-06")
+    assert sonuc["master"] == "08_teslim/masters/uzun-saglam_1080p_ai_h264_LOOK0.mp4"
+
+
+@pytest.mark.parametrize("oran", [0.50, 0.85])
+def test_yuzde_50_ve_85_kesik_faststart_mp4_reddedilir(tmp_path, uzun_faststart_mp4, oran, capsys):
+    """5 sn +faststart H.264/AAC MP4 %50 veya %85 noktasinda kesilince liste hazir=False ve paket red."""
+    ham = uzun_faststart_mp4.read_bytes()
+    film = _baz_film(tmp_path, f"kesik-{int(oran * 100)}")
+    hedef = film / "08_teslim" / "masters" / f"kesik-{int(oran * 100)}_1080p_ai_h264_LOOK0.mp4"
+    hedef.write_bytes(ham[: int(len(ham) * oran)])
+
+    medya = _uretim_kapilari.video_medya_dogrula(hedef, ses_gerekli=True, kare_sayisi_gerekli=False)
+    assert medya["gecerli"] is False
+    assert medya["hata"]
+
+    durum = teslim.liste(film)
+    assert durum["hazir"] is False
+    assert durum["engeller"]
+
+    with pytest.raises(SystemExit) as exc:
+        teslim.paket(film, [], tarih="2026-12-06")
+    assert exc.value.code == teslim.KOD_GECERSIZ_MASTER
+    assert "master" in capsys.readouterr().err.lower()
+    assert not (film / "08_teslim" / "paket-2026-12-06").exists()
+
+
+def test_paket_sayisi_zaman_damgasi_ve_son_decode_butunlugu_bos_stderr_ile(tmp_path, monkeypatch):
+    """stderr bos kalsa bile eksik paket sayisi, kisa son paket pts+sure ve son 1 sn decode reddedilir."""
+    sahte = tmp_path / "sahte_butunluk.mp4"
+    sahte.write_bytes(b"sahte-mp4-icerik")
+
+    def _run_factory(nb_video_pkt: int, v_son_pts: float, a_son_pts: float, son_decode_bos: bool = False):
+        def _run(cmd, *a, **kw):
+            metin = " ".join(cmd)
+            if "-count_packets" in cmd:
+                payload = {
+                    "streams": [
+                        {
+                            "index": 0,
+                            "codec_type": "video",
+                            "codec_name": "h264",
+                            "duration": "5.0",
+                            "avg_frame_rate": "24/1",
+                            "nb_read_packets": str(nb_video_pkt),
+                            "disposition": {"attached_pic": 0},
+                        },
+                        {
+                            "index": 1,
+                            "codec_type": "audio",
+                            "codec_name": "aac",
+                            "duration": "5.0",
+                            "nb_read_packets": "236",
+                            "disposition": {"attached_pic": 0},
+                        },
+                    ],
+                    "format": {"duration": "5.0"},
+                }
+            elif "packet=" in metin:
+                payload = {
+                    "packets": [
+                        {"stream_index": 0, "codec_type": "video", "pts_time": f"{v_son_pts:.3f}", "duration_time": "0.042", "size": "400"},
+                        {"stream_index": 1, "codec_type": "audio", "pts_time": f"{a_son_pts:.3f}", "duration_time": "0.021", "size": "200"},
+                    ]
+                }
+            elif "-select_streams" in cmd and "4.000%+#3" in metin:
+                payload = {"frames": [] if son_decode_bos else [{"stream_index": int(cmd[cmd.index("-select_streams") + 1]), "media_type": "video" if cmd[cmd.index("-select_streams") + 1] == "0" else "audio"}]}
+            else:
+                payload = {
+                    "streams": [
+                        {
+                            "index": 0,
+                            "codec_type": "video",
+                            "codec_name": "h264",
+                            "duration": "5.0",
+                            "avg_frame_rate": "24/1",
+                            "disposition": {"attached_pic": 0},
+                        },
+                        {
+                            "index": 1,
+                            "codec_type": "audio",
+                            "codec_name": "aac",
+                            "duration": "5.0",
+                            "disposition": {"attached_pic": 0},
+                        },
+                    ],
+                    "format": {"duration": "5.0"},
+                    "frames": [{"stream_index": 0, "media_type": "video"}, {"stream_index": 1, "media_type": "audio"}],
+                }
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+
+        return _run
+
+    # 1. Eksik paket sayisi (100 < 120 tolerans alt siniri)
+    monkeypatch.setattr(_uretim_kapilari.subprocess, "run", _run_factory(100, 4.95, 4.97))
+    r1 = _uretim_kapilari.video_medya_dogrula(sahte, ses_gerekli=True)
+    assert r1["gecerli"] is False and "paket" in (r1["hata"] or "").lower()
+
+    # 2. Video son paket pts+sure beyan edilen sureden geri (4.10 + 0.042 < 5.0 - 0.25)
+    monkeypatch.setattr(_uretim_kapilari.subprocess, "run", _run_factory(120, 4.10, 4.97))
+    r2 = _uretim_kapilari.video_medya_dogrula(sahte, ses_gerekli=True)
+    assert r2["gecerli"] is False and ("sure" in (r2["hata"] or "").lower() or "paket" in (r2["hata"] or "").lower())
+
+    # 3. Ses son paket pts+sure geri (4.10 + 0.021 < 5.0 - 0.25)
+    monkeypatch.setattr(_uretim_kapilari.subprocess, "run", _run_factory(120, 4.95, 4.10))
+    r3 = _uretim_kapilari.video_medya_dogrula(sahte, ses_gerekli=True)
+    assert r3["gecerli"] is False and "ses" in (r3["hata"] or "").lower()
+
+    # 4. Son 1 sn decode orneklemesi 0 kare donerse red
+    monkeypatch.setattr(_uretim_kapilari.subprocess, "run", _run_factory(120, 4.95, 4.97, son_decode_bos=True))
+    r4 = _uretim_kapilari.video_medya_dogrula(sahte, ses_gerekli=True)
+    assert r4["gecerli"] is False and ("kare" in (r4["hata"] or "").lower() or "son" in (r4["hata"] or "").lower())
+
+    # 5. Hepsi saglam -> kabul
+    monkeypatch.setattr(_uretim_kapilari.subprocess, "run", _run_factory(120, 4.95, 4.97, son_decode_bos=False))
+    r5 = _uretim_kapilari.video_medya_dogrula(sahte, ses_gerekli=True)
+    assert r5["gecerli"] is True, r5
