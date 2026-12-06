@@ -180,6 +180,20 @@ def test_ses_taslagi_zaman_ve_cue_uretir_mevcut_cue_sheete_dokunmaz(tmp_path, mo
     assert json.loads((film / "06_ses" / "cue_sheet.json").read_text(encoding="utf-8"))["cues"][0]["gorev"] == "slow cello"
 
 
+def test_ses_taslagi_muzik_notu_yoksa_perde_basina_yedek_cue(tmp_path, monkeypatch):
+    film = _film(tmp_path, monkeypatch)
+    hikaye.k_sahneler(_a(), gonder=_liste("Kalkis", "Firtina"))
+    hikaye.k_senaryo(_a(), gonder=_detay(ses={"ortam": "dalga", "muzik": "", "efekt": ""}, sure_sn=4.0))
+    veri = _senaryo.yukle(film)
+    veri["sahneler"] = [{**s, "perde": i + 1} for i, s in enumerate(veri["sahneler"])]
+    _senaryo.kaydet(film, veri)
+    t = _senaryo.ses_taslagi(film)
+    assert [c["id"] for c in t["cues"]] == ["1M1", "1M2"]
+    assert all(c["otomatik_yedek"] is True for c in t["cues"])
+    assert t["cues"][0]["gorev"].startswith("Perde 1 muzigi:") and t["cues"][1]["giris"] == 4.0
+    assert not any(k.startswith("_") for c in t["cues"] for k in c)
+
+
 # --- durum: Senaryo asamasi hikaye durumundan ---
 def test_durum_senaryo_asamasi_hikaye_zincirini_izler(tmp_path, monkeypatch, capsys):
     import durum

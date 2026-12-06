@@ -1029,5 +1029,26 @@ def ses_taslagi(film):
             if muzik:
                 cues[-1]["sahneler"].append(s["id"])
         t += d
+    if not cues:
+        cues = _perde_yedek_cueleri(ses, sahneler)
     return {"fps": 24, "toplam_sn": round(t, 2), "sahneler": ses, "cues": cues,
             "not": "Senaryo sahne notlarindan uretilen TASLAK; cue_sheet.json'a dokunmaz."}
+
+
+def _perde_yedek_cueleri(ses, sahneler):
+    """Hicbir sahnede muzik notu yoksa perde basina bir yedek cue (gorev: perdedeki sahne basliklari).
+    Plan listesinden kurulan filmlerde muzik notu bos kalir; film muziksiz kalmasin diye `otomatik_yedek` isaretlenir."""
+    cues = []
+    for satir, s in zip(ses, sahneler):
+        perde = s.get("perde") or 1
+        if cues and cues[-1]["_perde"] == perde:
+            cues[-1]["cikis"] = satir["cikis"]
+            cues[-1]["sahneler"].append(s["id"])
+            cues[-1]["_basliklar"].append(s.get("baslik", ""))
+            continue
+        cues.append({"_perde": perde, "giris": satir["giris"], "cikis": satir["cikis"], "sahne": s.get("baslik", ""),
+                     "sahneler": [s["id"]], "_basliklar": [s.get("baslik", "")]})
+    return [{"id": f"1M{i}", "giris": c["giris"], "cikis": c["cikis"], "sahne": c["sahne"],
+             "gorev": f"Perde {c['_perde']} muzigi: " + "; ".join(b for b in c["_basliklar"] if b),
+             "sahneler": c["sahneler"], "otomatik_yedek": True}
+            for i, c in enumerate(cues, start=1)]
