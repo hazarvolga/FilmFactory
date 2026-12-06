@@ -126,6 +126,90 @@ KEYFRAME_TARIHSEL_ANAKRONIZM_NEGATIF = (
     "valved trumpet, piston valves, brass band horn, buttoned coat, tailored suit, "
     "modern shirt, wristwatch, kerosene lamp, electric light, modern clothing"
 )
+KEYFRAME_1800_ONCESI_GENEL_NEGATIF = (
+    "valved trumpet, piston valves, tailored suit, wristwatch, kerosene lamp, "
+    "electric light, smartphone, plastic, modern sneakers, modern clothing"
+)
+KEYFRAME_19YY_NEGATIF = (
+    "smartphone, neon, plastic, modern sneakers, digital screen, LED, wristwatch, barcode"
+)
+_DONEM_1800_ONCESI_RE = re.compile(
+    r"\b(?:"
+    r"1[0-7]\d{2}|1[0-7]xx|"
+    r"(?:1[0-8]|[1-9])(?:st|nd|rd|th)(?:[\s-]+century)?|"
+    r"(?:1[0-8]|[1-9])\.\s*(?:yy|yüzyıl|yuzyil)|"
+    r"eighteenth|seventeenth|sixteenth|fifteenth|fourteenth|thirteenth|twelfth|"
+    r"\d{1,4}\s*(?:bc|bce|m\.?ö\.?|mö)|"
+    r"medieval|middle\s+ages|ancient|antiquity|renaissance|baroque|"
+    r"roman\s+empire|byzantine|viking|bronze\s+age|iron\s+age|stone\s+age|"
+    r"prehistoric|orta\s*çağ|ortacag|antik|rönesans|ronesans|bizans"
+    r")\b",
+    re.IGNORECASE,
+)
+_DONEM_19YY_RE = re.compile(
+    r"\b(?:18\d{2}|18xx|19th(?:[\s-]+century)?|19\.\s*(?:yy|yüzyıl|yuzyil)|"
+    r"nineteenth|victorian|belle\s+[eé]poque|edwardian)\b",
+    re.IGNORECASE,
+)
+_BRIEF_ISTEK_ESLESME: dict[str, re.Pattern[str]] = {
+    "tailored suit": re.compile(r"\b(?:tak[iı]m\s+elbise\w*|tailored\s+suit|smokin\w*|tuxedo)\b", re.IGNORECASE),
+    "modern clothing": re.compile(r"\b(?:tak[iı]m\s+elbise\w*|modern\s+(?:clothing|k[iı]yafet|giysi)\w*)\b", re.IGNORECASE),
+    "modern shirt": re.compile(r"\b(?:modern\s+(?:shirt|g[oö]mlek)\w*|tak[iı]m\s+elbise\w*)\b", re.IGNORECASE),
+    "buttoned coat": re.compile(r"\b(?:d[uü][gğ]meli\s+(?:palto|ceket|kaban|mont)\w*|buttoned\s+coat|redingot\w*|frak\w*)\b", re.IGNORECASE),
+    "kerosene lamp": re.compile(r"\b(?:gaz\s+lambas[iı]\w*|kerosene\s+lamp\w*)\b", re.IGNORECASE),
+    "electric light": re.compile(r"\b(?:elektrik\w*\s+(?:i[sş][iı]k|lamba|ampul)\w*|electric\s+(?:light|bulb)|ampul\w*)\b", re.IGNORECASE),
+    "electric bulb": re.compile(r"\b(?:ampul\w*|electric\s+bulb\w*)\b", re.IGNORECASE),
+    "led": re.compile(r"\bled\s+(?:i[sş][iı]k|lamba|ekran|light|lamp)\w*\b", re.IGNORECASE),
+    "wristwatch": re.compile(r"\b(?:kol\s+saati\w*|wristwatch\w*)\b", re.IGNORECASE),
+    "valved trumpet": re.compile(r"\b(?:pistonlu\s+trompet\w*|valved\s+trumpet\w*)\b", re.IGNORECASE),
+    "piston valves": re.compile(r"\b(?:pistonlu\s+trompet\w*|piston\s+valves?)\b", re.IGNORECASE),
+    "brass band horn": re.compile(r"\b(?:bando\s+borusu\w*|brass\s+band\s+horn\w*)\b", re.IGNORECASE),
+    "smartphone": re.compile(r"\b(?:ak[iı]ll[iı]\s+telefon\w*|cep\s+telefon\w*|smartphone\w*)\b", re.IGNORECASE),
+    "neon": re.compile(r"\bneon\b", re.IGNORECASE),
+    "plastic": re.compile(r"\b(?:plastik\w*|plastic)\b", re.IGNORECASE),
+    "modern sneakers": re.compile(r"\b(?:spor\s+ayakkab[iı]\w*|sneakers?)\b", re.IGNORECASE),
+    "digital screen": re.compile(r"\b(?:dijital\s+ekran\w*|digital\s+screen\w*)\b", re.IGNORECASE),
+}
+_BRIEF_ON_OLUMSUZ_RE = re.compile(
+    r"(?:^|[\s(/\-])(?:no|not|never|without|avoid(?:ing)?)\s+(?:\w+\s+){0,2}$",
+    re.IGNORECASE,
+)
+_BRIEF_SON_OLUMSUZ_RE = re.compile(
+    r"^\s*(?:\w+\s+){0,2}(?:yok\w*|yasak\w*|olmas[iı]n|olmadan|olmayan|de[gğ]il\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def _brief_olumlu_geciyor_mu(desen, metin):
+    """Brief/anlatim metninde oge olumsuzlanmadan ('yok'/'yasak'/'no') acikca isteniyorsa True."""
+    s = str(metin or "")
+    if not s:
+        return False
+    for m in desen.finditer(s):
+        once = re.split(r"[,.;:!?\n]", s[max(0, m.start() - 40):m.start()])[-1]
+        sonra = re.split(r"[,.;:!?\n]", s[m.end():m.end() + 40])[0]
+        if _BRIEF_ON_OLUMSUZ_RE.search(once) or _BRIEF_SON_OLUMSUZ_RE.search(sonra):
+            continue
+        return True
+    return False
+
+
+def _donem_profil_negatifi(etkin_donem):
+    """SK-5 KAPSAM P2: Donem+bolge profiline gore yalniz o donem icin gercekten anakronik olan ogeleri dondurur."""
+    import _tarif_denetim
+
+    d = str(etkin_donem or "").strip()
+    if not d:
+        return []
+    osmanli_mi = bool(_tarif_denetim._OSMANLI_DONEM_RE.search(d))
+    if _DONEM_1800_ONCESI_RE.search(d):
+        liste = [KEYFRAME_TARIHSEL_ANAKRONIZM_NEGATIF if osmanli_mi else KEYFRAME_1800_ONCESI_GENEL_NEGATIF]
+        if _donem_17yy_ve_oncesi_mi(d):
+            liste.append(DONEM_17YY_DISLANANLAR)
+        return liste
+    if _DONEM_19YY_RE.search(d):
+        return [KEYFRAME_19YY_NEGATIF]
+    return []
 _DONEM_17YY_RE = re.compile(
     r"\b(?:"
     r"1[0-6]\d{2}|1700|1[0-6]xx|"
@@ -155,24 +239,39 @@ def negatif_listesi(tur, film_cont=None, ek=""):
 
 
 def keyframe_negatif(film, cont):
-    """SK-5: Tarihsel donemli filmlerde keyframe anakronizm yasak listesi; donemsiz/cagdas filmlerde bos dondurur."""
-    import _tarif_denetim
+    """SK-5 & SK-5 KAPSAM P2: Filmin donem+bolge profilinden anakronizm negatifi turetir ve brief/anlatim
+    metninde yonetmenin acikca istedigi ogeleri suzer. Profilsiz/donemsiz filmlerde bos dondurur."""
     etkin_donem = _etkin_donem(film, cont)
-    if not _tarif_denetim.tarihsel_donem_mi(etkin_donem):
+    profil_bloklari = _donem_profil_negatifi(etkin_donem)
+    if not profil_bloklari:
         return ""
+    brief_parca = []
+    if film:
+        for rel in ("00_brief/brief.md", "00_brief/anlatim.md"):
+            p = Path(film) / rel
+            if p.is_file():
+                try:
+                    brief_parca.append(p.read_text(encoding="utf-8", errors="replace"))
+                except OSError:
+                    pass
+    brief_metin = "\n".join(brief_parca)
     ham_parcalar = [
-        DONEM_17YY_DISLANANLAR if _donem_17yy_ve_oncesi_mi(etkin_donem) else "",
+        *profil_bloklari,
         str((cont or {}).get("kacinilacaklar_en") or ""),
-        KEYFRAME_TARIHSEL_ANAKRONIZM_NEGATIF,
     ]
     gorulen = set()
     sonuc = []
     for blok in ham_parcalar:
         for oge in str(blok or "").split(","):
             temiz = oge.strip()
-            if temiz and temiz.lower() not in gorulen:
-                gorulen.add(temiz.lower())
-                sonuc.append(temiz)
+            tl = temiz.lower()
+            if not temiz or tl in gorulen:
+                continue
+            istek_re = _BRIEF_ISTEK_ESLESME.get(tl)
+            if istek_re is not None and _brief_olumlu_geciyor_mu(istek_re, brief_metin):
+                continue
+            gorulen.add(tl)
+            sonuc.append(temiz)
     return ", ".join(sonuc)
 
 
@@ -1654,9 +1753,10 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False,
     look_on = f"{look}. " if look else ""
     kurallar_eki = f"{kurallar}. " if kurallar else ""
     olcek_eki = f"Relative scale: {relative_scale}. " if relative_scale else ""
+    avoid_parcalar = [p.strip() for p in str(negatif or "").split(",") if p.strip()][:12]
     avoid_eki = (
-        f" Avoid: {KEYFRAME_TARIHSEL_ANAKRONIZM_NEGATIF}."
-        if (negatif and not grafik and getattr(a, "mod", "foto") != "eskiz")
+        f" Avoid: {', '.join(avoid_parcalar)}."
+        if (avoid_parcalar and not grafik and getattr(a, "mod", "foto") != "eskiz")
         else ""
     )
     if not refler:

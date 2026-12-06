@@ -893,3 +893,51 @@ def test_sk5_p2_eylem_koru_baglamsiz_alev_ve_olumsuzlama_eklemez_baslangic_bitis
         "Denizde Yanan Kalyon: Gece karanlığında kara dalgalar üzerinde alevlere teslim olan dev ahşap gemi.",
     )
     assert "flames" in m_poz.lower() and "alevler" in ek_poz
+
+
+def test_sk5_p2_keyframe_negatif_donem_bolge_profili_ve_brief_suzgeci(tmp_path):
+    """SK-5 KAPSAM P2 (#251): Anakronizm negatifleri donem+bolge profilinden turer ve brief'te acikca istenen ogeleri yasaklamaz."""
+    # 1) 1670 Osmanli -> valved trumpet / buttoned coat / tailored suit / kerosene lamp negatifte VAR
+    film_osm = _baz_film(tmp_path, "sk5_osm")
+    cont_osm = {"donem": "1670 Ottoman Istanbul, period-accurate costumes, architecture and objects"}
+    neg_osm = gorsel.keyframe_negatif(film_osm, cont_osm).lower()
+    assert "valved trumpet" in neg_osm
+    assert "buttoned coat" in neg_osm
+    assert "tailored suit" in neg_osm
+    assert "kerosene lamp" in neg_osm
+
+    # 2) 1890 Paris -> tailored suit / buttoned coat / kerosene lamp negatifte YOK; 20-21. yy anakronizmleri VAR
+    film_paris = _baz_film(
+        tmp_path,
+        "sk5_paris",
+        brief="# Brief: Paris\n- Amaç: 1890 Paris sokak draması\n",
+        anlatim="1890 Paris bulvarlarında yağmurlu akşam.",
+    )
+    cont_paris = {"donem": "1890 Paris, 19th-century European costumes and architecture"}
+    neg_paris = gorsel.keyframe_negatif(film_paris, cont_paris).lower()
+    assert "tailored suit" not in neg_paris, neg_paris
+    assert "buttoned coat" not in neg_paris, neg_paris
+    assert "kerosene lamp" not in neg_paris, neg_paris
+    assert "smartphone" in neg_paris and "neon" in neg_paris
+
+    # 3) Brief/anlatim metninde acikca istenen oge ("takım elbiseli adam", "gaz lambası") ASLA negatife girmez
+    film_brief = _baz_film(
+        tmp_path,
+        "sk5_brief_istek",
+        brief="# Brief: Zaman Yolculuğu\n- Amaç: 1670 Osmanlı İstanbul içinde takım elbiseli adam ve gaz lambası taşıyan gezgin\n",
+        anlatim="Takım elbiseli adam elinde gaz lambası ile Galata sokaklarında yürür.",
+    )
+    neg_brief = gorsel.keyframe_negatif(film_brief, cont_osm).lower()
+    assert "tailored suit" not in neg_brief, neg_brief
+    assert "kerosene lamp" not in neg_brief, neg_brief
+    assert "valved trumpet" in neg_brief  # istenmeyen anakronizm hala yasakli
+
+    # 4) Profilsiz / donemsiz film -> donem negatifi YOK
+    film_bos = _baz_film(
+        tmp_path,
+        "sk5_profilsiz",
+        brief="# Brief: Çağdaş Film\n- Amaç: Günümüz şehir belgeseli\n",
+        anlatim="Çağdaş şehir caddesi.",
+    )
+    assert gorsel.keyframe_negatif(film_bos, {"donem": ""}) == ""
+    assert gorsel.keyframe_negatif(film_bos, {"donem": "contemporary documentary"}) == ""
