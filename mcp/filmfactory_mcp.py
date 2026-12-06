@@ -1,6 +1,6 @@
-"""FilmFactory MCP Server (stdio) — Claude, Codex ve Antigravity için ortak stüdyo köprüsü.
+"""FilmFactory MCP Server (stdio): Claude, Codex ve Antigravity için ortak stüdyo köprüsü.
 
-Tüm iş mantığı mevcut FilmFactory GUI FastAPI sunucusu (`http://127.0.0.1:8742/api/...`) ve
+Tüm iş mantığı mevcut FilmFactory GUI FastAPI sunucusu (`http://127.0.0.1:8756/api/...`) ve
 `sinema.py` tek hattı üzerinden çalışır; böylece herhangi bir AI ajanından verilen komutlar
 doğrudan tarayıcıdaki FilmFactory arayüzüyle canlı senkronize olur.
 """
@@ -11,6 +11,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 import httpx
 
@@ -19,7 +20,8 @@ try:
 except ImportError:  # mcp 1.x uyumlulugu
     from mcp.server.fastmcp import FastMCP as _MCPServer
 
-API_BASE = os.environ.get("FILMFACTORY_API_URL", "http://127.0.0.1:8742").rstrip("/")
+DEFAULT_API_BASE = "http://127.0.0.1:8756"
+API_BASE = (os.environ.get("FILMFACTORY_API_URL") or "").strip().rstrip("/") or DEFAULT_API_BASE
 DEFAULT_TIMEOUT = float(os.environ.get("FILMFACTORY_MCP_TIMEOUT", "180"))
 
 mcp = _MCPServer(
@@ -32,6 +34,29 @@ mcp = _MCPServer(
         "Ajan onay yazmaz, not uydurmaz, `--kapi-atla` kullanmaz; `h3_lisans_kabul` asla otomatik geçmez."
     ),
 )
+
+
+def _baglanti_hatasi_mesaji(api_base: str) -> str:
+    """Etkin API_BASE adresine göre dinamik bağlantı hatası ve başlatma yönlendirmesi üretir."""
+    hedef = (api_base or DEFAULT_API_BASE).strip().rstrip("/") or DEFAULT_API_BASE
+    parsed = urlparse(hedef)
+    host = parsed.hostname or "127.0.0.1"
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    if port is None:
+        if parsed.scheme == "https":
+            port = 443
+        elif parsed.scheme == "http":
+            port = 80
+        else:
+            port = 8756
+    return (
+        f"FilmFactory GUI sunucusuna bağlanılamadı ({hedef}). "
+        "Önce sunucuyu başlatın: "
+        f"vendor/videoturko/.venv/bin/python -m uvicorn gui.backend.app:app --host {host} --port {port}"
+    )
 
 
 def _api(
@@ -50,11 +75,7 @@ def _api(
         with httpx.Client(timeout=timeout) as client:
             resp = client.request(method, url, json=json_body, params=params, content=content, headers=headers)
     except httpx.ConnectError as exc:
-        raise RuntimeError(
-            f"FilmFactory GUI sunucusuna bağlanılamadı ({API_BASE}). "
-            "Önce sunucuyu başlatın: "
-            "vendor/videoturko/.venv/bin/python -m uvicorn gui.backend.app:app --host 127.0.0.1 --port 8742"
-        ) from exc
+        raise RuntimeError(_baglanti_hatasi_mesaji(API_BASE)) from exc
     except httpx.TimeoutException as exc:
         raise RuntimeError(f"FilmFactory API zaman aşımına uğradı ({method} {path}).") from exc
 
