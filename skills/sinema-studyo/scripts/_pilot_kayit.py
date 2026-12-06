@@ -65,7 +65,8 @@ def _geri_sar(kayit, adim, sira, ekran: dict[str, int] | None = None):
     ayni = [a for a in (*_kuyruk.SECIM_ADIMLARI, *_kuyruk.OTOMATIK_KARARLAR)
             if a in sira and sira.index(a) >= hedef and ekran.get(adim) is not None and ekran.get(a) == ekran.get(adim)]
     yeni = copy.deepcopy(kayit)
-    sor = [*yeni.get("sor", []), *[a for a in ayni if a not in yeni.get("sor", [])]]
+    mevcut_sor = [s for s in yeni.get("sor", []) if s not in sonrasi]
+    sor = [*mevcut_sor, *[a for a in ayni if a not in mevcut_sor]]
     teslim_siler = "k3" in sira and hedef <= sira.index("k3")
     return {**yeni, "durum": "calisiyor", "sor": sor,
             "gecmis": [x for x in yeni.get("gecmis", []) if x.get("adim") not in sonrasi],

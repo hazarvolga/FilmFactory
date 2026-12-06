@@ -43,6 +43,7 @@ class OtoStartRequest(BaseModel):
     adim: int | None = None
     boyut: str = "1920x1080"
     blender_onay: bool = False       # Durak 2: engine=blender planlarinin agir cekimi icin sure tahminli onay (GUI penceresi)
+    guvenli_mod: bool = False        # Durak 2: H3 cekimi icin --guvenli-mod
 
 
 class OtoStepRequest(BaseModel):
@@ -127,6 +128,8 @@ async def start_oto(slug: str, body: OtoStartRequest) -> dict[str, Any]:
             argv.extend(["--adim", str(body.adim)])
         if body.blender_onay and not body.dry_run:
             argv.append("--blender-onay")
+        if body.guvenli_mod:
+            argv.append("--guvenli-mod")
     elif body.durak == 3:
         argv.extend(["--boyut", body.boyut.strip()])
 

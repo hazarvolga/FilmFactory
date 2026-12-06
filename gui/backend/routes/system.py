@@ -40,7 +40,9 @@ from ..guards import (
     unload_mlx_and_wait,
 )
 from ..runner import bitis_olayi, runner
-from ..telemetry import collect_telemetry, is_fsq_available
+from ..telemetry import collect_telemetry, is_fsq_available, query_mlx_serve
+
+_NO_STORE_HEADERS = {"Cache-Control": "no-store"}
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["system"])
@@ -294,6 +296,33 @@ def _probe_ffmpeg_version() -> tuple[bool, str | None]:
         return False, None
 
 
+def _reconcile_doctor_mlx_items(items: list[dict[str, Any]], mlx: dict[str, Any]) -> list[dict[str, Any]]:
+    """Synchronizes doctor MLX-Serve / ACE-Step rows with the single live query_mlx_serve probe."""
+    online = bool(mlx.get("online"))
+    models = mlx.get("models") if online and isinstance(mlx.get("models"), list) else []
+    count = len(models) if online else 0
+    url = str(mlx.get("url") or "")
+    caps = sorted({str(c) for m in models if isinstance(m, dict) for c in (m.get("capabilities") or [])})
+    caps_suffix = f"; {', '.join(caps)}" if caps else ""
+    out: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        ad = item.get("ad")
+        if ad == "MLX-Serve":
+            detay = f"{url} ({count} model{caps_suffix})" if online else f"{url} ulaşılamadı (çevrimdışı)"
+            out.append({**item, "ok": online, "detay": detay})
+        elif ad == "ACE-Step (music)":
+            if online:
+                has_music = "music" in caps
+                out.append({**item, "ok": has_music, "detay": "yüklü" if has_music else "music yetenekli model yok"})
+            else:
+                out.append({**item, "ok": False, "detay": "MLX-Serve kapalı"})
+        else:
+            out.append(item)
+    return out
+
+
 @router.get("/health")
 async def health() -> JSONResponse:
     """Body always carries status/issues. HTTP 503 only for status "error"; "ok" and "degraded" stay 200
@@ -313,6 +342,9 @@ async def health() -> JSONResponse:
                 doctor_items = [item for item in parsed if isinstance(item, dict)]
         except (ValueError, TypeError):
             doctor_items = []
+
+    mlx = await query_mlx_serve()
+    doctor_items = _reconcile_doctor_mlx_items(doctor_items, mlx)
 
     missing_required = [
         str(item.get("ad", "unknown"))
@@ -348,39 +380,47 @@ async def health() -> JSONResponse:
         "doctor_exit_code": code,
         "ffmpeg_ok": ffmpeg_ok,
         "ffmpeg": ffmpeg_ver,
+        "mlx_serve": mlx,
         "issues": issues,
         "python": str(VENV_PYTHON),
         "sinema_py": str(SINEMA_PY),
         "film_root": str(FILMLER_DIR),
         "workspace": str(FILMFACTORY_ROOT),
     }
-    return JSONResponse(status_code=503 if status == "error" else 200, content=body)
+    return JSONResponse(status_code=503 if status == "error" else 200, content=body, headers=_NO_STORE_HEADERS)
 
 
 @router.get("/system/doctor")
-async def system_doctor() -> dict[str, Any]:
+async def system_doctor() -> JSONResponse:
     code, out, err = await runner.run_capture("doctor", ["--json"], timeout=15.0)
     try:
-        items = json.loads(out)
+        parsed = json.loads(out)
+        items = [item for item in parsed if isinstance(item, dict)] if isinstance(parsed, list) else []
     except (ValueError, TypeError):
         items = []
+    mlx = await query_mlx_serve()
+    items = _reconcile_doctor_mlx_items(items, mlx)
     fsq_ok = is_fsq_available()
-    return {
-        "ok": code == 0,
-        "items": items,
-        "raw_error": err.strip() if code != 0 else "",
-        "ace_step_capabilities": {
-            "metin": True,
-            "cover": fsq_ok,
-            "repaint": fsq_ok,
-            "missing_fsq_reason": None if fsq_ok else "fsq.safetensors eksik — yalniz --mod metin kullanilabilir",
+    return JSONResponse(
+        content={
+            "ok": code == 0,
+            "items": items,
+            "mlx_serve": mlx,
+            "raw_error": err.strip() if code != 0 else "",
+            "ace_step_capabilities": {
+                "metin": True,
+                "cover": fsq_ok,
+                "repaint": fsq_ok,
+                "missing_fsq_reason": None if fsq_ok else "fsq.safetensors eksik: yalniz --mod metin kullanilabilir",
+            },
         },
-    }
+        headers=_NO_STORE_HEADERS,
+    )
 
 
 @router.get("/system/telemetry")
-async def telemetry_snapshot() -> dict[str, Any]:
-    return await collect_telemetry()
+async def telemetry_snapshot() -> JSONResponse:
+    return JSONResponse(content=await collect_telemetry(), headers=_NO_STORE_HEADERS)
 
 
 @router.post("/system/mlx/unload")
@@ -584,7 +624,11 @@ async def put_quality_policy(body: QualityPolicyRequest) -> dict[str, Any]:
         data["prova_adim"] = 6
     _USER_CFG_DIR.mkdir(parents=True, exist_ok=True)
     _QUALITY_POLICY_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    return {**data, "katmanlar": _katmanlar_ozeti()}
+    return {
+        **data,
+        "katmanlar": _katmanlar_ozeti(guvenli_mod=False),
+        "katmanlar_guvenli": _katmanlar_ozeti(guvenli_mod=True),
+    }
 
 
 class _TelemetryHub:
@@ -626,19 +670,24 @@ class _TelemetryHub:
     def subscribe(self) -> asyncio.Queue[dict[str, Any]]:
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=4)
         self._subscribers.add(q)
-        if self._last_payload is not None:
+        active = self._task is not None and not self._task.done()
+        if active and self._last_payload is not None:
             q.put_nowait(self._last_payload)
-        if self._task is None or self._task.done():
+        if not active:
+            self._last_payload = None
             self._task = asyncio.create_task(self._sampler_loop())
         return q
 
     def unsubscribe(self, q: asyncio.Queue[dict[str, Any]]) -> None:
         self._subscribers.discard(q)
-        if not self._subscribers and self._task is not None and not self._task.done():
-            self._task.cancel()
+        if not self._subscribers:
+            self._last_payload = None
+            if self._task is not None and not self._task.done():
+                self._task.cancel()
 
     async def stop(self) -> None:
         self._subscribers.clear()
+        self._last_payload = None
         task = self._task
         self._task = None
         if task is not None and not task.done():
@@ -670,7 +719,7 @@ async def telemetry_stream() -> StreamingResponse:
     return StreamingResponse(
         event_gen(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers={"Cache-Control": "no-store, no-cache", "X-Accel-Buffering": "no"},
     )
 
 
@@ -795,7 +844,7 @@ async def stream_job(job_id: str) -> StreamingResponse:
     return StreamingResponse(
         event_gen(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers={"Cache-Control": "no-store, no-cache", "X-Accel-Buffering": "no"},
     )
 
 

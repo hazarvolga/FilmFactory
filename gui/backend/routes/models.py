@@ -6,6 +6,7 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from .. import models_scan
@@ -18,8 +19,9 @@ class ModelChoices(BaseModel):
 
 
 @router.get("/models")
-async def get_models() -> dict[str, Any]:
-    return await asyncio.to_thread(models_scan.scan)
+async def get_models() -> JSONResponse:
+    data = await asyncio.to_thread(models_scan.scan)
+    return JSONResponse(content=data, headers={"Cache-Control": "no-store"})
 
 
 @router.put("/settings/models")

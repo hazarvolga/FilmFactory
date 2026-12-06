@@ -28,13 +28,17 @@ def _karar_bekliyor_mu(adim, durum, noktalar):
 
 
 def sonraki_eylem(omurga, pilot, tan):
-    """Kurallar sirayla: duraklatildi, hata, bitti, teslim secimi, karar noktasi, oto karar, calistir."""
+    """Kurallar sirayla: duraklatildi, (siradakiye kadar olan) hata, bitti, teslim secimi, karar noktasi, oto karar, calistir."""
     if pilot.get("durum") == "duraklatildi":
         return _eylem("bekle", neden="Pilot duraklatıldı.")
-    kalan = next((a for a in omurga.get("adimlar") or [] if a.get("durum") == "kaldi"), None)
+    adimlar = omurga.get("adimlar") or []
+    siradaki = omurga.get("siradaki")
+    ids = [a.get("id") for a in adimlar]
+    sinir = (ids.index(siradaki) + 1) if siradaki in ids else len(adimlar)
+    # Ust adim bekliyor/onay_bekliyor iken asagi-akistaki bayat/sira_disi 'kaldi' pilotu ASLA kilitlemez.
+    kalan = next((a for a in adimlar[:sinir] if a.get("durum") == "kaldi"), None)
     if kalan:
         return _eylem("hata", kalan["id"], neden=kalan.get("neden") or "")
-    siradaki = omurga.get("siradaki")
     if siradaki is None and omurga.get("bitti"):
         return _eylem("bitti", neden="Tüm adımlar tamam.")
     if siradaki == "k3" and not pilot.get("teslim"):
@@ -46,6 +50,8 @@ def sonraki_eylem(omurga, pilot, tan):
         noktalar.pop("k3", None)  # teslim biçimi seçildi (kural 4 geçti); otomatik kipte k3 onayını pilot verir
     if _karar_bekliyor_mu(siradaki, durum, noktalar):
         return _eylem("karar_bekle", siradaki, noktalar[siradaki], "Yönetmen kararı bekleniyor.")
+    if durum == "bayat" and any(a.get("id") == siradaki and a.get("tur") == "karar" for a in tan.get("adimlar") or []):
+        return _eylem("karar_bekle", siradaki, siradaki, "Girdiler değiştiği için yeniden onay bekleniyor.")
     if durum == "onay_bekliyor":
         if kip != "otomatik":
             return _eylem("karar_bekle", siradaki, siradaki, "Yönetmen kararı bekleniyor.")

@@ -233,7 +233,7 @@ def _shoot_parca_bilgisi(slug: str, body: ShootRequest) -> tuple[list[dict[str, 
             "haric_tohumlar": haric,
         })
         n_seed = seed_carpan or max(1, len(secilen_tohumlar))
-        toplam_sn += ck.parca_sure_tahmini(body.katman, pp["parca_kareleri"], ilk_init=init_var) * n_seed
+        toplam_sn += ck.parca_sure_tahmini(body.katman, pp["parca_kareleri"], ilk_init=init_var, guvenli_mod=body.guvenli_mod) * n_seed
     return bilgiler, katman_kanit, olcum_modu, toplam_sn
 
 
@@ -344,7 +344,8 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
     elif parca_bilgisi and len(takes_planned) > 0:
         est_min = round(parca_toplam_sn / 60.0, 1)
     else:
-        est_min = round(len(takes_planned) * layer_info["per_shot_min"], 1)
+        carpan = ck.GUVENLI_MOD_SURE_CARPANI if body.guvenli_mod else 1.0
+        est_min = round(len(takes_planned) * layer_info["per_shot_min"] * carpan, 1)
     est_max = round(est_min * (1.0 + ck.RED_YENIDEN_CEKIM_ORANI), 1)
     toplam_parca_sayisi = sum(int(p["parca_sayisi"]) for p in parca_bilgisi)
 
