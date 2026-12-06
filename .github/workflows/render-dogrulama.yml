@@ -1,0 +1,71 @@
+name: Gercek Render Dogrulama (Self-Hosted macOS)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-render-checks:
+    name: Real Render Checks (Blender & Chrome)
+    runs-on: [self-hosted, macOS, filmfactory-render]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Python runtime (fail-closed)
+        run: |
+          if [ -x "vendor/videoturko/.venv/bin/python" ]; then
+            PYTHON_BIN="vendor/videoturko/.venv/bin/python"
+          elif command -v python3 >/dev/null 2>&1; then
+            PYTHON_BIN="$(command -v python3)"
+          else
+            echo "::error::Python calisma ortami bulunamadi."
+            exit 1
+          fi
+          echo "PYTHON_BIN=$PYTHON_BIN" >> "$GITHUB_ENV"
+
+      - name: Ensure root three.js dependencies
+        run: |
+          if [ ! -d node_modules/three ]; then
+            npm ci
+          fi
+
+      - name: Fail-closed render preflight (Blender, Chrome, Node >= 22, pinned capture.mjs sha256)
+        run: |
+          "$PYTHON_BIN" scripts/render_on_kontrol.py --json --ozet-cikti tmp-render-on-kontrol.json
+
+      - name: Run real Blender render tests (FF_BLENDER_TESTS=1, tmp_path only)
+        env:
+          FF_BLENDER_TESTS: "1"
+        run: |
+          "$PYTHON_BIN" -m pytest skills/sinema-studyo/tests -m blender -rs -v --junitxml=tmp-render-blender.xml
+          "$PYTHON_BIN" scripts/render_on_kontrol.py --junit tmp-render-blender.xml --etiket blender --ozet-cikti tmp-render-blender-ozet.json
+
+      - name: Run real Chrome/kod_render tests (FF_KOD_TESTS=1, tmp_path only)
+        env:
+          FF_KOD_TESTS: "1"
+        run: |
+          "$PYTHON_BIN" -m pytest skills/sinema-studyo/tests -m kod_render -rs -v --junitxml=tmp-render-kod.xml
+          "$PYTHON_BIN" scripts/render_on_kontrol.py --junit tmp-render-kod.xml --etiket kod_render --ozet-cikti tmp-render-kod-ozet.json
+
+      - name: Verify no production Filmler/ workspace writes
+        if: always()
+        run: |
+          test ! -d Filmler
+
+      - name: Upload render verification summary artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-dogrulama-ozet
+          path: |
+            tmp-render-on-kontrol.json
+            tmp-render-blender.xml
+            tmp-render-blender-ozet.json
+            tmp-render-kod.xml
+            tmp-render-kod-ozet.json
+          if-no-files-found: warn

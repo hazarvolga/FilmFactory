@@ -8,7 +8,10 @@ import time
 
 LOG, PID, MODE = os.environ.get("FAKE_LOG"), os.environ.get("FAKE_PID"), os.environ.get("FAKE_MODE", "normal")
 if PID:
-    open(PID, "w").write(str(os.getpid()))
+    _pid_tmp = f"{PID}.{os.getpid()}.tmp"
+    with open(_pid_tmp, "w", encoding="utf-8") as _f:
+        _f.write(str(os.getpid()))
+    os.replace(_pid_tmp, PID)
 
 
 def yanit(i, sonuc):
