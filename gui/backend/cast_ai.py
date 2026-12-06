@@ -100,7 +100,9 @@ KARAKTER_YAPILANDIR_SISTEM = (
     "For 'hayvan': natural animal anatomy and coat only, set `kiyafet`, `ayakkabi`, `eller`, `tasinan` to 'none'. "
     "For 'yaratik': `kiyafet`, `ayakkabi`, `eller`, `tasinan` may be 'none' when not worn, while `yas`, `yapi`, `yuz`, `goz`, `sac`, `ten`, `palet`, `ayirt` MUST NEVER be empty or 'none' (describe hair, fur, mossy scalp or bare head surface in `sac`).\n"
     "5. Match the film era strictly (never modern items such as jeans, zipper, sneakers, plastic, nylon, sunglasses in historical eras). "
-    "Never use forbidden Look DNA terms. Never name or copy sibling characters. Preserve exact item counts from the director's note.\n"
+    "Never use forbidden Look DNA terms. Never name or copy sibling characters. "
+    "Preserve every concrete detail explicitly stated in the director's note: exact counts, exact stated ages (e.g. 'ten-year-old boy'), "
+    "any stated headwear (translated to plain English), and any stated facial hair or scalp trait; put texture before colour (e.g. 'coarse black fur').\n"
     "Return only JSON matching the schema."
 )
 
