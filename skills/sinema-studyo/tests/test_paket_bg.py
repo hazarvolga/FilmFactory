@@ -672,3 +672,17 @@ def test_uydurma_kimlik_suzgeci_donem_celiskisi_ve_bagsiz_uydurma(tmp_path, caps
     sen = json.loads((film / "02_senaryo" / "senaryo.json").read_text(encoding="utf-8"))
     sen_adlari = {y["ad"] for y in sen.get("yeni_oneriler") or []}
     assert {"smartphone_or_camera", "golden_crown"} <= sen_adlari
+
+
+def test_ozel_ad_duzelt_albanian_cobblestones_cokmez():
+    import _yorumcu
+    sonuc = _yorumcu.ozel_ad_duzelt("Walking on wet Albanian cobblestones at dusk", soz="Islak Arnavut kaldiriminda yuruyus")[0]
+    assert "albanian" not in sonuc.lower()
+    assert "cobblestone street" in sonuc
+
+
+def test_ozel_ad_duzelt_the_hatter_tek_ozel_ad():
+    import _yorumcu
+    sonuc = _yorumcu.ozel_ad_duzelt("The Hatter holds a saw", soz="Deli Marangoz testere tutar")[0]
+    assert "hatter" not in sonuc.lower()
+    assert "The Deli Marangoz" not in sonuc

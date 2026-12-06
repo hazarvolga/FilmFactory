@@ -1006,6 +1006,13 @@ def _karakter_alan_on_doldur(film, karakter_idleri=None, uyarilar=None, gonder=N
         chars_son[cid] = kayit
         _ortak.json_yaz(yol, {**cont_son, "characters": chars_son})
         doldurulan.append(cid)
+    if gonder is None:
+        try:
+            import _yorumcu  # gec yukleme: oto.py basinda dil modeli bagimliligi yok
+            _yorumcu.hikaye_bosalt()  # yerel dil modeli bellekte kalmasin (48 GB)
+        except Exception as hata:  # bosaltma hatasi pilotu durdurmaz
+            if uyarilar is not None:
+                uyarilar.append(f"karakter alanlari: yerel model bosaltilamadi ({hata})")
     return doldurulan
 
 

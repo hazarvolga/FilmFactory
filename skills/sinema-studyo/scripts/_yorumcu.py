@@ -265,7 +265,7 @@ _YANLIS_OZEL_AD_KURALLARI = (
     ),
     (
         re.compile(r"\b(?:deli[\s_]+marangoz)\b", re.IGNORECASE),
-        re.compile(r"\bhatter('s)?\b", re.IGNORECASE),
+        re.compile(r"\b(?:the\s+)?hatter('s)?\b", re.IGNORECASE),
         "Deli Marangoz",
         "Deli Marangoz",
     ),
@@ -382,7 +382,7 @@ def ozel_ad_duzelt(metin, soz="", baglam=None):
             continue
 
         def _degistir(m, _kisa=kisa_ad, _uzun=uzun_ad):
-            iyelik = m.group(1) or ""
+            iyelik = (m.group(1) or "") if (m.lastindex or 0) >= 1 else ""
             eslesen = m.group(0)
             once = s[:m.start()].lower().rstrip()
             if eslesen.lower().startswith("the ") and not once.endswith("carpenter"):
