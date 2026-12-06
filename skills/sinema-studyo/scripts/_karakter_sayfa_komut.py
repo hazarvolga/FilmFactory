@@ -1,7 +1,8 @@
 """`gorsel sayfa` ve `gorsel sayfa-panel` komut govdeleri + `birlestir` (kurallar: _karakter_sayfa.py).
 
-  sayfa       on (t2i ya da 3B turntable'dan edit) -> 9 panel on.png'den edit -> birlestir -> sayfa.json.
-              Panel hatasinda klasor `.yarim` kalir, birlesik PNG yazilmaz (yarim sayfa aday olmaz). --dry-run hic yazmaz.
+  sayfa       on (t2i ya da 3B turntable'dan edit) -> yuz_on ve diger paneller on.png'den, goz/yuz_profil yuz_on.png'den
+              edit -> birlestir -> sayfa.json. Panel hatasinda klasor `.yarim` kalir, birlesik PNG yazilmaz (yarim sayfa
+              aday olmaz). --dry-run hic yazmaz.
   sayfa-panel Kaynak sayfa dogrulanir, `_r<n>` surumune kopyalanir, yalniz hedef panel duzenlenir (edit ya da bolgesel
               `duzelt`), yeniden birlestirilir. Metinden sifir uretim (t2i) hic yapilmaz; kaynak sayfa bayti degismez.
 `import gorsel` gec yapilir (gorsel bu modulu ice aktarir).
@@ -71,24 +72,32 @@ def _alanlar(cont: dict, ad: str) -> dict[str, str] | None:
 
 
 def _panel_plani(tarif, tur, donem, prop, yol, kareler, alanlar=None) -> list[dict]:
-    """[{panel, islem, kaynak, gorseller (sembolik: 'on' ya da turntable Path), istem, boyut}]"""
+    """[{panel, islem, kaynak, kaynak_panel, gorseller (sembolik: 'on'/'yuz_on' ya da turntable Path), istem}]"""
     plan = []
+    uretildi: set[str] = set()
     for panel in ks.PANELLER:
+        kp = ks.kaynak_paneli(panel, yol)
+        if kp is not None and kp not in uretildi:
+            raise ValueError(f"panel sirasi gecersiz: {panel} icin {kp} once uretilmeli")
         if yol == "3b" and panel in ks.UST:
-            gorseller = [kareler[panel]] + ([] if panel == "on" else ["on"])
-            plan.append({"panel": panel, "islem": "edit", "kaynak": "3b+edit", "gorseller": gorseller,
+            gorseller = [kareler[panel]] + ([kp] if kp else [])
+            plan.append({"panel": panel, "islem": "edit", "kaynak": "3b+edit", "kaynak_panel": kp,
+                         "gorseller": gorseller,
                          "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, yapi=True, alanlar=alanlar)})
         elif panel == "on":
-            plan.append({"panel": panel, "islem": "t2i", "kaynak": "t2i", "gorseller": [],
+            plan.append({"panel": panel, "islem": "t2i", "kaynak": "t2i", "kaynak_panel": None,
+                         "gorseller": [],
                          "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, alanlar=alanlar)})
         else:
-            plan.append({"panel": panel, "islem": "edit", "kaynak": "edit", "gorseller": ["on"],
+            plan.append({"panel": panel, "islem": "edit", "kaynak": "edit", "kaynak_panel": kp,
+                         "gorseller": [kp],
                          "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, alanlar=alanlar)})
+        uretildi.add(panel)
     return plan
 
 
 def _gercek_girdiler(gorseller: list, klasor: Path) -> list[Path]:
-    return [klasor / "on.png" if g == "on" else Path(g) for g in gorseller]
+    return [klasor / f"{g}.png" if isinstance(g, str) and g in ks.PANELLER else Path(g) for g in gorseller]
 
 
 def _girdi_kaydi(film: Path, klasor: Path, yollar: list[Path]) -> list[dict]:
@@ -132,13 +141,17 @@ def k_sayfa(a) -> None:
     if son.exists() or yarim.exists() or son.with_name(f"{sayfa}.png").exists():
         _ortak.hata(f"sayfa zaten var: {sayfa}")
     alanlar = _alanlar(cont, a.ad)
-    prop, prop_kaynak = ks.prop_sec(tarif, getattr(a, "prop", ""), alanlar=alanlar)
+    temiz_tarif, temiz_alanlar, ayiklanan = ks.tarif_ve_alan_temizle(tarif, alanlar)
+    prop, prop_kaynak = ks.prop_sec(temiz_tarif, getattr(a, "prop", ""), alanlar=temiz_alanlar)
     plan = _panel_plani(tarif, tur, donem, prop, secim["yol"], secim["kareler"], alanlar=alanlar)
     ozet = {"sayfa": sayfa, "png": _rel(film, kok / f"{sayfa}.png"), "seed": seed, "yol": secim["yol"],
-            "yol_neden": secim["neden"], "prop": prop, "prop_kaynak": prop_kaynak, "tahmin_dk": _tahmin_dk(len(plan)),
+            "yol_neden": secim["neden"], "prop": prop, "prop_kaynak": prop_kaynak, "ayiklanan": ayiklanan,
+            "tahmin_dk": _tahmin_dk(len(plan)),
             "tahmin": f"{len(plan)} x {SN_PANEL[0]}-{SN_PANEL[1]} sn",
-            "paneller": [{"panel": p["panel"], "islem": p["islem"], "kaynak": p["kaynak"], "seed": seed + i,
-                          "gorseller": [g if g == "on" else _rel(film, g) if Path(g).is_relative_to(film) else str(g)
+            "paneller": [{"panel": p["panel"], "islem": p["islem"], "kaynak": p["kaynak"],
+                          "kaynak_panel": p["kaynak_panel"], "seed": seed + i,
+                          "gorseller": [g if (isinstance(g, str) and g in ks.PANELLER)
+                                        else _rel(film, g) if Path(g).is_relative_to(film) else str(g)
                                         for g in p["gorseller"]]} for i, p in enumerate(plan)]}
     if a.dry_run:
         _yaz_cikti(a, {"dry_run": True, **ozet},
@@ -158,10 +171,10 @@ def k_sayfa(a) -> None:
                              negatif if p["islem"] == "t2i" else "")
         except (SystemExit, Exception) as exc:  # noqa: BLE001 - yarim sayfa aday olmaz, hata kodu doner
             _ortak.hata(f"panel {p['panel']} uretilemedi ({exc}); yarim sayfa: {_rel(film, yarim)}", 3)
-        paneller[p["panel"]] = {"dosya": out.name, "kaynak": p["kaynak"], "seed": seed + i,
-                                "girdiler": _girdi_kaydi(film, yarim, girdiler)}
+        paneller[p["panel"]] = {"dosya": out.name, "kaynak": p["kaynak"], "kaynak_panel": p["kaynak_panel"],
+                                "seed": seed + i, "girdiler": _girdi_kaydi(film, yarim, girdiler)}
     veri = ks.sayfa_json_kur(kimlik=a.ad, tur=tur, seed=seed, yol=secim["yol"], yol_neden=secim["neden"], tarif=tarif,
-                             paneller=paneller, prop_kaynak=prop_kaynak)
+                             paneller=paneller, prop_kaynak=prop_kaynak, ayiklanan=ayiklanan)
     try:
         png = _bitir(film, yarim, son, {**veri, "prop": prop})
     except (SystemExit, Exception) as exc:  # noqa: BLE001
@@ -214,12 +227,22 @@ def _kaynak_dogrula(a, film: Path) -> tuple[Path, dict]:
         _ortak.hata(f"sayfa gecersiz: {exc}")
 
 
-def _panel_duzelt(a, yarim: Path, tarif, tur, donem, prop, seed, bolge, alanlar=None) -> tuple[str, list[dict]]:
-    """Hedef paneli yerinde degistirir (once yeni dosyaya, sonra uzerine). Donus: (kaynak, girdi kaydi). Hic t2i yok."""
+def _duzeltme_temeli(panel: str, temel_tercih: str, bolge, yarim: Path) -> Path:
+    """`goz` / `yuz_profil` yeniden uretilirken yuz_on.png varsa yakin kaynak olarak secilir (eski sayfalarda on.png yedegi)."""
+    hedef = yarim / f"{panel}.png"
+    if bolge or temel_tercih != "on":
+        return hedef
+    if panel in ks.YAKIN_KAYNAK and (yarim / "yuz_on.png").is_file():
+        return yarim / "yuz_on.png"
+    return yarim / "on.png"
+
+
+def _panel_duzelt(a, yarim: Path, tarif, tur, donem, prop, seed, bolge, alanlar=None) -> tuple[str, list[dict], str]:
+    """Hedef paneli yerinde degistirir (once yeni dosyaya, sonra uzerine). Donus: (kaynak, girdi kaydi, kaynak_panel). Hic t2i yok."""
     g = _gorsel()
     hedef, yeni = yarim / f"{a.panel}.png", yarim / f"{a.panel}.yeni.png"
     talimat = str(a.talimat).strip().rstrip(".")
-    temel = yarim / "on.png" if (a.temel == "on" and not bolge) else hedef
+    temel = _duzeltme_temeli(a.panel, a.temel, bolge, yarim)
     kayit = [{"yol": temel.name, "sha256": _sha(temel)}]
     if bolge:
         g.k_duzelt(argparse.Namespace(goruntu=str(hedef), bolge=",".join(map(str, bolge)), maske=None, talimat=talimat,
@@ -236,7 +259,7 @@ def _panel_duzelt(a, yarim: Path, tarif, tur, donem, prop, seed, bolge, alanlar=
     yan = yeni.with_name(yeni.name + ".json")
     if yan.exists():
         os.replace(yan, hedef.with_name(hedef.name + ".json"))
-    return ("bolge" if bolge else "revize"), kayit
+    return ("bolge" if bolge else "revize"), kayit, temel.stem
 
 
 def k_sayfa_panel(a) -> None:
@@ -252,8 +275,10 @@ def k_sayfa_panel(a) -> None:
     yeni_ad = ks.sayfa_adi(a.ad, int(ks.taban_ad(a.sayfa).rsplit("__s", 1)[1]), n)
     eski_seed = int((veri["paneller"].get(a.panel) or {}).get("seed") or 0)
     seed = int(a.seed) if a.seed is not None else eski_seed + 100 * n
+    kaynak_panel_ozet = _duzeltme_temeli(a.panel, a.temel, bolge, kaynak.resolve()).stem
     ozet = {"sayfa": yeni_ad, "kaynak_sayfa": a.sayfa, "panel": a.panel, "seed": seed,
             "islem": "duzelt" if bolge else "edit", "temel": "panel" if bolge else a.temel,
+            "kaynak_panel": kaynak_panel_ozet,
             "png": _rel(film, kok / f"{yeni_ad}.png"), "tahmin_dk": _tahmin_dk(1)}
     if a.dry_run:
         _yaz_cikti(a, {"dry_run": True, **ozet}, f"DRY-RUN {yeni_ad}: {a.panel} paneli duzeltilir; dosya yazilmadi")
@@ -261,15 +286,19 @@ def k_sayfa_panel(a) -> None:
     yarim = kok / f"{yeni_ad}.yarim"
     _surum_kopyala(kaynak.resolve(), yarim, veri)
     alanlar = _alanlar(cont, a.ad)
-    prop = str(veri.get("prop") or ks.prop_sec(tarif, alanlar=alanlar)[0])
+    temiz_tarif, temiz_alanlar, ayiklanan = ks.tarif_ve_alan_temizle(tarif, alanlar)
+    prop = str(veri.get("prop") or ks.prop_sec(temiz_tarif, alanlar=temiz_alanlar)[0])
     try:
-        islem_kaynak, girdiler = _panel_duzelt(a, yarim, tarif, tur, donem, prop, seed, bolge, alanlar=alanlar)
-        paneller = {**veri["paneller"], a.panel: {"dosya": f"{a.panel}.png", "kaynak": islem_kaynak, "seed": seed,
-                                                  "girdiler": girdiler}}
+        islem_kaynak, girdiler, kaynak_panel = _panel_duzelt(
+            a, yarim, tarif, tur, donem, prop, seed, bolge, alanlar=alanlar,
+        )
+        paneller = {**veri["paneller"], a.panel: {"dosya": f"{a.panel}.png", "kaynak": islem_kaynak,
+                                                  "kaynak_panel": kaynak_panel, "seed": seed, "girdiler": girdiler}}
         yeni_veri = {**ks.sayfa_json_kur(kimlik=a.ad, tur=tur, seed=int(veri.get("seed") or seed),
                                          yol=str(veri.get("yol") or "flux"), yol_neden=str(veri.get("yol_neden") or ""),
                                          tarif=tarif, paneller=paneller,
-                                         prop_kaynak=str(veri.get("prop_kaynak") or "kostum"), kaynak_sayfa=a.sayfa),
+                                         prop_kaynak=str(veri.get("prop_kaynak") or "kostum"), kaynak_sayfa=a.sayfa,
+                                         ayiklanan=ayiklanan or veri.get("ayiklanan") or []),
                      "prop": prop}
         png = _bitir(film, yarim, kok / yeni_ad, yeni_veri)
     except (SystemExit, Exception) as exc:  # noqa: BLE001 - kaynak saglam; yarim surumun degeri yok, silinir

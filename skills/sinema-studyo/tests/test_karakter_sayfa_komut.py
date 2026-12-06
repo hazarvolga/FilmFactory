@@ -104,14 +104,22 @@ def test_sayfa_on_t2i_digerleri_on_dan_edit(ortam, capsys):
     assert [c["seed"] for c in cagrilar] == list(range(42, 52))
     assert cagrilar[0]["negatif"] == "neg" and cagrilar[0]["gorseller"] == []
     for c in cagrilar[1:]:
-        assert c["gorseller"][0].name == "on.png" and len(c["gorseller"]) == 1
+        beklenen = "yuz_on.png" if c["cikti"].stem in ks.YAKIN_KAYNAK else "on.png"
+        assert c["gorseller"][0].name == beklenen and len(c["gorseller"]) == 1
     assert (cagrilar[0]["w"], cagrilar[0]["h"]) == ks.BOYUT["tam"] and (cagrilar[5]["w"], cagrilar[5]["h"]) == ks.BOYUT["detay"]
     assert "a leather satchel" in cagrilar[8]["prompt"]
     assert sayfa.is_dir() and not (kl / "ayse__sayfa__s42.yarim").exists()
     veri = ks.sayfa_dogrula(film, sayfa, "ayse")
     assert veri["yol"] == "flux" and veri["prop_kaynak"] == "tarif" and veri["paneller"]["on"]["kaynak"] == "t2i"
-    assert veri["paneller"]["goz"]["girdiler"][0]["yol"] == "on.png"
-    assert veri["paneller"]["goz"]["girdiler"][0]["sha256"] == _sha(sayfa / "on.png")
+    assert veri["paneller"]["on"]["kaynak_panel"] is None
+    assert veri["paneller"]["goz"]["kaynak_panel"] == "yuz_on"
+    assert veri["paneller"]["goz"]["girdiler"][0]["yol"] == "yuz_on.png"
+    assert veri["paneller"]["goz"]["girdiler"][0]["sha256"] == _sha(sayfa / "yuz_on.png")
+    assert veri["paneller"]["yuz_profil"]["kaynak_panel"] == "yuz_on"
+    assert veri["paneller"]["yuz_profil"]["girdiler"][0]["yol"] == "yuz_on.png"
+    assert veri["paneller"]["eller"]["kaynak_panel"] == "on"
+    assert veri["paneller"]["eller"]["girdiler"][0]["yol"] == "on.png"
+    assert veri["ayiklanan"] == []
     png = kl / "ayse__sayfa__s42.png"
     assert out["png"] == str(png.relative_to(film)) and _oku(png).shape == (1488, 2048, 3)
     assert json.loads((kl / "ayse__sayfa__s42.png.json").read_text())["sayfa"] == str(sayfa.relative_to(film))
@@ -142,7 +150,8 @@ def test_sayfa_3b_yolu_turntable_girdisi(ortam, capsys, tmp_path, monkeypatch):
     for c in cagrilar[1:4]:
         assert c["gorseller"][1].name == "on.png"
     for c in cagrilar[4:]:
-        assert c["gorseller"] == [c["gorseller"][0]] and c["gorseller"][0].name == "on.png"
+        beklenen = "yuz_on.png" if c["cikti"].stem in ks.YAKIN_KAYNAK else "on.png"
+        assert c["gorseller"] == [c["gorseller"][0]] and c["gorseller"][0].name == beklenen
     veri = ks.sayfa_dogrula(film, film / "01_bible/referans/karakter/ayse__sayfa__s42", "ayse")
     assert veri["yol"] == "3b" and veri["paneller"]["profil"]["kaynak"] == "3b+edit"
     assert veri["paneller"]["on"]["girdiler"][0]["sha256"] == _sha(tt / "on.png")
@@ -219,8 +228,14 @@ def test_sayfa_panel_yeni_surum_kaynak_degismez(ortam, capsys):
     assert (kl / "ayse__sayfa__s42_r1.png").exists()
     kk.k_sayfa_panel(_pa(sayfa="ayse__sayfa__s42_r1", panel="goz", temel="on"))
     out = _json(capsys)
-    assert out["sayfa"] == "ayse__sayfa__s42_r2" and cagrilar[-1]["gorseller"][0].name == "on.png"
+    assert out["sayfa"] == "ayse__sayfa__s42_r2" and cagrilar[-1]["gorseller"][0].name == "yuz_on.png"
     assert cagrilar[-1]["islem"] == "edit"
+    veri_r2 = ks.sayfa_dogrula(film, kl / "ayse__sayfa__s42_r2", "ayse")
+    assert veri_r2["paneller"]["goz"]["kaynak_panel"] == "yuz_on"
+    assert veri_r2["paneller"]["goz"]["girdiler"][0]["yol"] == "yuz_on.png"
+    kk.k_sayfa_panel(_pa(sayfa="ayse__sayfa__s42_r2", panel="eller", temel="on"))
+    out_r3 = _json(capsys)
+    assert out_r3["sayfa"] == "ayse__sayfa__s42_r3" and cagrilar[-1]["gorseller"][0].name == "on.png"
 
 
 def test_sayfa_panel_bolge_disi_birebir(ortam, capsys):
@@ -340,3 +355,71 @@ def test_sayfa_continuity_alanlarini_detay_panellerine_ve_propa_iletir(ortam, ca
     assert "tarnished brass compass" in by_panel["prop"]
     assert "oval calm face" in by_panel["yuz_on"] and "dark braided hair" in by_panel["yuz_on"]
     assert TARIF in by_panel["on"]
+
+
+def test_sayfa_deli_marangoz_temizlik_ayiklanan_ve_yakin_kaynak_sirasi(ortam, capsys):
+    import re
+
+    film, cagrilar, _ = ortam
+    deli = "Tall, bearded, aged man, worn, dark wet wool cloak, sunken ghost-like face, wet Albanian cobblestones"
+    (film / "continuity.json").write_text(
+        json.dumps({"donem": "17th Century Ottoman", "characters": {"deli_marangoz": {"description": deli}}}),
+        encoding="utf-8",
+    )
+    kk.k_sayfa(_a(ad="deli_marangoz"))
+    out = _json(capsys)
+    sira = [c["cikti"].stem for c in cagrilar]
+    assert sira.index("yuz_on") < sira.index("goz") and sira.index("yuz_on") < sira.index("yuz_profil")
+
+    yasak = re.compile(r"cobblestone|albanian|\bwet\b|ghost", re.IGNORECASE)
+    for c in cagrilar:
+        assert not yasak.search(c["prompt"]), (c["cikti"].stem, c["prompt"])
+
+    sayfa = film / "01_bible" / "referans" / "karakter" / "deli_marangoz__sayfa__s42"
+    veri = ks.sayfa_dogrula(film, sayfa, "deli_marangoz")
+    assert veri["tarif_sha"] == ks.tarif_sha(deli)
+    assert veri["prop_kaynak"] == "kostum"
+    assert "outer garment fastening and fabric texture at the chest" in veri["prop"]
+    assert veri["ayiklanan"] and out["ayiklanan"] == veri["ayiklanan"]
+    assert any("wet" in a.lower() for a in veri["ayiklanan"])
+    assert any("ghost-like" in a.lower() for a in veri["ayiklanan"])
+    assert any("cobblestone" in a.lower() for a in veri["ayiklanan"])
+    for p in ks.PANELLER:
+        assert veri["paneller"][p]["kaynak_panel"] == ks.kaynak_paneli(p)
+
+
+def test_sayfa_panel_yuz_profil_yakin_kaynak_ve_eski_sayfa_yedegi(ortam, capsys, tmp_path):
+    film, cagrilar, _ = ortam
+    kl = _hazir_sayfa(ortam, capsys)
+    kk.k_sayfa_panel(_pa(panel="yuz_profil", temel="on", talimat="sharpen jawline"))
+    out = _json(capsys)
+    assert out["sayfa"] == "ayse__sayfa__s42_r1" and out["kaynak_panel"] == "yuz_on"
+    assert cagrilar[-1]["gorseller"][0].name == "yuz_on.png"
+    veri = ks.sayfa_dogrula(film, kl / "ayse__sayfa__s42_r1", "ayse")
+    assert veri["paneller"]["yuz_profil"]["kaynak_panel"] == "yuz_on"
+    assert veri["paneller"]["yuz_profil"]["girdiler"][0]["yol"] == "yuz_on.png"
+
+    # Eski sayfalarda yuz_on.png yoksa on.png yedegine duser
+    eski = tmp_path / "eski"
+    eski.mkdir()
+    (eski / "on.png").write_bytes(b"on")
+    assert kk._duzeltme_temeli("goz", "on", None, eski) == eski / "on.png"
+    assert kk._duzeltme_temeli("yuz_profil", "on", None, eski) == eski / "on.png"
+    (eski / "yuz_on.png").write_bytes(b"yuz")
+    assert kk._duzeltme_temeli("goz", "on", None, eski) == eski / "yuz_on.png"
+    assert kk._duzeltme_temeli("yuz_profil", "on", None, eski) == eski / "yuz_on.png"
+
+
+def test_panel_plani_yuz_on_siralamasini_garantiler(monkeypatch):
+    plan = kk._panel_plani(TARIF, "insan", "", "", "flux", None)
+    adlar = [p["panel"] for p in plan]
+    assert adlar.index("yuz_on") < adlar.index("goz") and adlar.index("yuz_on") < adlar.index("yuz_profil")
+    by_p = {p["panel"]: p for p in plan}
+    assert by_p["goz"]["gorseller"] == ["yuz_on"] and by_p["yuz_profil"]["gorseller"] == ["yuz_on"]
+    assert by_p["eller"]["gorseller"] == ["on"] and by_p["on"]["gorseller"] == []
+
+    # Bozuk sira (goz, yuz_on'dan once gelirse) acik hata verir
+    bozuk = ("on", "uc_ceyrek", "profil", "arka", "goz", "yuz_on", "yuz_profil", "eller", "prop", "ayakkabi")
+    monkeypatch.setattr(ks, "PANELLER", bozuk)
+    with pytest.raises(ValueError, match="yuz_on"):
+        kk._panel_plani(TARIF, "insan", "", "", "flux", None)

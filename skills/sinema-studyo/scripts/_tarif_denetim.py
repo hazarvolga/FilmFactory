@@ -461,3 +461,169 @@ def denetle(
         "geri_bildirim_en": geri_bildirim_en,
         "neden_tr": neden_tr,
     }
+
+
+# ------------------------------------------------------------------ belirlenimci tarif temizligi (sayfa paneli oncesi)
+# Mevcut _MEKAN_RE, _EYLEM_RE, _HAVA_RE ve _BENZETME_EN_RE desenlerini tek kaynak olarak yeniden kullanir.
+_HAVA_ZEMIN_SIFAT_RE = re.compile(
+    r"\b(?:"
+    r"(?:rain|water|seawater|storm|salt|mud|snow|frost)[-\s]+"
+    r"(?:soaked|drenched|slicked|streaked|covered|caked|splattered|stained|dusted|wet)|"
+    r"dripping[-\s]+wet|waterlogged|drenched|soaked|muddy|soggy|dripping|rainy|wet"
+    r")\b",
+    re.IGNORECASE,
+)
+_MEKAN_ON_EDAT = (
+    r"(?:(?:while|amidst?|through|along|across|against|beside|behind|near|under|over|into|onto|from|in|on|at|by)\s+)?"
+    r"(?:(?:the|a|an|this|that)\s+)?"
+    r"(?:(?:narrow|wide|dark|dim|cold|damp|stone|cobbled|foggy|misty|muddy|rainy|wet|empty|crowded|old|ancient|"
+    r"cramped|wooden|albanian)\s+)*"
+)
+_MEKAN_TEMIZ_RE = re.compile(f"{_MEKAN_ON_EDAT}(?:{_MEKAN_RE.pattern})", re.IGNORECASE)
+_HAVA_TEMIZ_RE = re.compile(
+    r"(?:(?:while|in|on|at|under|during|amidst?)\s+)?(?:(?:the|a|an)\s+)?" + f"(?:{_HAVA_RE.pattern})",
+    re.IGNORECASE,
+)
+_EYLEM_TEMIZ_RE = re.compile(r"(?:(?:while|and)\s+)?" + f"(?:{_EYLEM_RE.pattern})", re.IGNORECASE)
+_OKSUZ_KENAR_RE = re.compile(
+    r"^(?:and|or|while|amidst?|through|along|across|against|beside|behind|near|under|over|into|onto|from|with|in|on|at|by|of|the|a|an)\b\s*|"
+    r"\s*\b(?:and|or|while|amidst?|through|along|across|against|beside|behind|near|under|over|into|onto|from|with|in|on|at|by|of|the|a|an)$",
+    re.IGNORECASE,
+)
+_TEMIZ_DURAK = frozenset({
+    "and", "or", "while", "amid", "amidst", "through", "along", "across", "against", "beside", "behind",
+    "near", "under", "over", "into", "onto", "from", "with", "in", "on", "at", "by", "of", "the", "a", "an",
+    "this", "that", "these", "those", "very", "dark", "light", "heavy", "thick", "cold", "damp", "narrow", "wide",
+})
+
+
+def _ekle_tekil(hedef: list[str], gorulen: set[str], metin: str) -> None:
+    s = re.sub(r"\s+", " ", str(metin or "")).strip(" ,;.-")
+    if s and s.lower() not in gorulen:
+        hedef.append(s)
+        gorulen.add(s.lower())
+
+
+def _parca_temizle(
+    parca: str,
+    zaten_gaunt: bool,
+    ek_mekan_re: re.Pattern | None = None,
+) -> tuple[str, list[str], bool, bool]:
+    """Tek bir virgul/noktali virgul parcasindan mekan/eylem/hava ve benzetmeleri ayiklar.
+    Donus: (temiz_parca, ayiklananlar, degisti, gaunt_kullanildi)."""
+    ham = parca.strip()
+    if not ham:
+        return "", [], False, zaten_gaunt
+    metin = ham
+    eklenen: list[str] = []
+    gorulen: set[str] = set()
+    degisti = False
+    gaunt_var = zaten_gaunt or bool(re.search(r"\bgaunt\b", metin, re.IGNORECASE))
+
+    def _benzetme_degistir(m: re.Match) -> str:
+        nonlocal degisti, gaunt_var
+        tok = m.group(0).strip()
+        _ekle_tekil(eklenen, gorulen, tok)
+        degisti = True
+        if "ghost" in tok.lower() and not gaunt_var:
+            gaunt_var = True
+            return "gaunt"
+        return " "
+
+    if _BENZETME_EN_RE.search(metin):
+        metin = _BENZETME_EN_RE.sub(_benzetme_degistir, metin)
+
+    def _cikar(m: re.Match) -> str:
+        nonlocal degisti
+        _ekle_tekil(eklenen, gorulen, m.group(0))
+        degisti = True
+        return " "
+
+    for kontrol_re, temiz_re in (
+        (_HAVA_RE, _HAVA_TEMIZ_RE),
+        (_EYLEM_RE, _EYLEM_TEMIZ_RE),
+        (_MEKAN_RE, _MEKAN_TEMIZ_RE),
+        (_HAVA_ZEMIN_SIFAT_RE, _HAVA_ZEMIN_SIFAT_RE),
+    ):
+        if kontrol_re.search(metin):
+            metin = temiz_re.sub(_cikar, metin)
+
+    if ek_mekan_re is not None and ek_mekan_re.search(metin):
+        metin = ek_mekan_re.sub(_cikar, metin)
+
+    if not degisti:
+        return ham, [], False, gaunt_var
+
+    metin = re.sub(r"\s+", " ", metin).strip(" ,;.-")
+    while True:
+        yeni = _OKSUZ_KENAR_RE.sub("", metin).strip(" ,;.-")
+        if yeni == metin:
+            break
+        metin = yeni
+    kelimeler = [w.lower() for w in re.findall(r"[A-Za-z0-9']+", metin)]
+    if not kelimeler or all(w in _TEMIZ_DURAK for w in kelimeler):
+        return "", [ham], True, gaunt_var
+    return metin, eklenen, True, gaunt_var
+
+
+def tarif_temizle(
+    metin: str,
+    *,
+    mekan_kartlari: Mapping[str, Any] | Sequence[str] | None = None,
+) -> tuple[str, list[str]]:
+    """Karakter tarifinden mekan/eylem/hava/zemin ve benzetmeleri belirlenimci olarak ayiklar.
+    Temiz tarif degismediyse noktalama bozulmadan aynen doner. Donus: (temiz_metin, ayiklanan)."""
+    ham = str(metin or "").strip().rstrip(".")
+    if not ham:
+        return "", []
+    ek_mekan_re: re.Pattern | None = None
+    if mekan_kartlari:
+        anahtarlar = _mekan_anahtarlari(mekan_kartlari, set())
+        if anahtarlar:
+            ek_mekan_re = re.compile(
+                f"{_MEKAN_ON_EDAT}\\b(?:" + "|".join(re.escape(k) for k in anahtarlar) + r")\b",
+                re.IGNORECASE,
+            )
+
+    parcalar = [p.strip() for p in re.split(r"\s*[,;]\s*|\.\s+", ham) if p.strip()]
+    temiz_parcalar: list[str] = []
+    ayiklanan: list[str] = []
+    gorulen: set[str] = set()
+    herhangi_degisti = False
+    gaunt_var = bool(re.search(r"\bgaunt\b", ham, re.IGNORECASE))
+
+    for p in parcalar:
+        temiz_p, ayik_p, degisti, gaunt_var = _parca_temizle(p, gaunt_var, ek_mekan_re=ek_mekan_re)
+        if degisti:
+            herhangi_degisti = True
+        for a in ayik_p:
+            _ekle_tekil(ayiklanan, gorulen, a)
+        if temiz_p:
+            temiz_parcalar.append(temiz_p)
+
+    if not herhangi_degisti:
+        return ham, []
+    return ", ".join(temiz_parcalar), ayiklanan
+
+
+def alanlari_temizle(
+    alanlar: Mapping[str, Any] | None,
+    *,
+    mekan_kartlari: Mapping[str, Any] | Sequence[str] | None = None,
+) -> tuple[dict[str, str], list[str]]:
+    """Karakter gorsel alanlari sozlugundeki her alani `tarif_temizle` ile temizler (girdiyi degistirmez)."""
+    if not isinstance(alanlar, Mapping):
+        return {}, []
+    sonuc: dict[str, str] = {}
+    ayiklanan: list[str] = []
+    gorulen: set[str] = set()
+    for anahtar, deger in alanlar.items():
+        ham = str(deger or "").strip()
+        if ham.lower() in profil.BOS_DEGERLER:
+            sonuc[str(anahtar)] = ham
+            continue
+        temiz, ayik = tarif_temizle(ham, mekan_kartlari=mekan_kartlari)
+        sonuc[str(anahtar)] = temiz
+        for a in ayik:
+            _ekle_tekil(ayiklanan, gorulen, a)
+    return sonuc, ayiklanan

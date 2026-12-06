@@ -1,8 +1,10 @@
 """Karakter sayfasi saf kurallari (Faz C): 4 tam boy gorunum + 6 detay paneli, sabit yerlesim, sayfa.json.
 
 Neden ayri paneller: tek istemli pano (2026-11-26 olcumu) bolme cizgisi ve tutarsiz yuz verdi, profil 3/4 ile ayni cikti.
-Tutarlilik zincirle saglanir: `on` metinden (t2i), kalan 9 panel `on.png`'den duzenleme (edit). Istemler pozitif fiziksel
-kamera dili kullanir (ogrenilenler 2). 3B yolunda turntable kareleri yalniz poz/siluet/aci referansidir, sayfaya ham konmaz.
+Tutarlilik zincirle saglanir: `on` metinden (t2i), `goz` ve `yuz_profil` yakin kaynak olarak `yuz_on.png`'den, diger
+edit panelleri `on.png`'den duzenlenir. Istemler pozitif fiziksel kamera dili kullanir (ogrenilenler 2), detay panelleri
+yalniz kendi alanina odaklanir ve arka plani stüdyo grisine sifirlar. 3B yolunda turntable kareleri yalniz poz/siluet/aci
+referansidir, sayfaya ham konmaz.
 
 Depolama: 01_bible/referans/karakter/<ad>__sayfa__s<S>[_r<n>]/ (10 panel + sayfa.json), birlesik PNG klasorun yaninda.
 """
@@ -16,11 +18,13 @@ from pathlib import Path
 from typing import Callable
 
 import _karakter
+import _tarif_denetim
 
 PANELLER = ("on", "uc_ceyrek", "profil", "arka", "yuz_on", "goz", "yuz_profil", "eller", "prop", "ayakkabi")
 UST = PANELLER[:4]
 ALT = PANELLER[4:]
 BIRINCIL = ("on", "uc_ceyrek", "yuz_on")
+YAKIN_KAYNAK = frozenset({"goz", "yuz_profil"})
 BOYUT = {"tam": (704, 1408), "detay": (832, 1152)}
 FON = (128, 128, 128)
 TUVAL = (2048, 1488)
@@ -30,10 +34,21 @@ SAYFA_RE = re.compile(r"^[a-z0-9_]{1,40}__sayfa__s\d{1,6}(_r\d{1,3})?$")
 AD_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 YOLLAR = ("otomatik", "flux", "3b")
 TOHUM_BAS, TOHUM_ADIM = 42, 10
-PROP_KOSTUM = "belt, buckle and costume texture detail"
+PROP_KOSTUM = "close-up of the outer garment fastening and fabric texture at the chest"
 SAYFA_SURUM = 1
 
 ORTAK = "neutral mid-grey seamless studio background, even soft studio light"
+ZEMIN_T2I = "plain seamless grey floor"
+_ARKA_PLAN_GOVDE = (
+    "replace the floor and background with the plain seamless mid-grey studio sweep; "
+    "no ground texture, no paving, no environment"
+)
+ARKA_PLAN_SIFIRLA = f"{_ARKA_PLAN_GOVDE}; clothing dry"
+_ARKA_PLAN_SIFIRLA_TUR = {
+    "insan": ARKA_PLAN_SIFIRLA,
+    "hayvan": f"{_ARKA_PLAN_GOVDE}; coat dry",
+    "yaratik": f"{_ARKA_PLAN_GOVDE}; surface dry",
+}
 _YAZISIZ = "no text, no labels, no borders, no dividing lines"
 _KELIME = {"insan": "person", "hayvan": "animal", "yaratik": "creature"}
 _KILIT = {
@@ -41,6 +56,15 @@ _KILIT = {
     "hayvan": "same animal, same face, fur, markings and proportions",
     "yaratik": "same creature, same face, anatomy, surface details and proportions",
 }
+_DETAY_KILIT_INSAN = {
+    "yuz_on": "same person, same face, hair and skin",
+    "yuz_profil": "same person, same face, hair and skin",
+    "goz": "same person, same face and eye",
+    "eller": "same person, same face, skin and hands",
+    "ayakkabi": "same person, same face and footwear",
+    "prop": "same person, same face and costume fabric",
+}
+_SAC_TUTARLILIK_PANELLER = frozenset({"arka", "profil", "yuz_profil"})
 _TAM_BOY = "whole body from head to feet visible in frame"
 _ACI = {
     "on": f"front view, standing straight and facing the camera, arms relaxed at the sides, {_TAM_BOY}",
@@ -49,14 +73,69 @@ _ACI = {
                f"only one eye visible, {_TAM_BOY}"),
     "arka": f"seen from behind, back turned to the camera, face not visible, {_TAM_BOY}",
     "yuz_on": "close-up portrait of the face, head and shoulders, front view, looking into the camera",
-    "goz": "extreme macro close-up of one eye, iris, eyelashes and surrounding skin texture filling the frame",
+    "goz": "extreme macro of a single eye only, eye fills the frame, no nose or mouth visible",
     "yuz_profil": ("close-up exact side profile of the head and shoulders, face turned 90 degrees to the left, "
                    "nose pointing at the left frame edge, only one eye visible"),
-    "eller": "close-up of both hands side by side, backs of the hands toward the camera, five fingers each, wrists visible",
-    "ayakkabi": "close-up of the footwear on both feet, three-quarter angle, laces, soles and wear details visible",
+    "eller": "both hands resting palms down on a plain grey surface, natural anatomy, five fingers on each hand, relaxed fingers",
+    "ayakkabi": "from mid-shin down only, both feet side by side on the grey floor, footwear fills the frame",
 }
-_HAYVAN_ACI = {"eller": "close-up of the front paws / hands exactly as described, both side by side",
-               "ayakkabi": "close-up of the feet or paws, both side by side, claws and pads visible"}
+_HAYVAN_ACI = {
+    "eller": "close-up of the front paws / hands exactly as described, both side by side",
+    "ayakkabi": "close-up of the feet or paws, both side by side, claws and pads visible",
+    "prop": "close-up of the natural fur, coat markings and surface texture",
+}
+
+_CUMLECIK_BOL = re.compile(r"\s*[,;]\s*")
+_KOL_UCU_RE = re.compile(r"\b(?:sleeves?|cuffs?|wrists?|gauntlets?|bracers?|rolled[- ]up|forearms?)\b", re.IGNORECASE)
+_ALT_GIYSI_RE = re.compile(
+    r"\b(?:trousers?|pants?|breeches|shalwar|salwar|skirt|hem|floor-length|ankle-length|"
+    r"leggings?|stockings?|hose|ankles?|shins?|calves|calf)\b",
+    re.IGNORECASE,
+)
+_GIYSI_PARCA_RE = re.compile(
+    r"\b(?:cloak|coat|jacket|kaftan|robe|tunic|cape|mantle|vest|waistcoat|doublet|shirt|blouse|dress|gown|"
+    r"jerkin|shawl|scarf|sash|belt|buckle|trousers?|pants?|breeches|skirt|boots?|shoes?|sandals?|slippers?|"
+    r"footwear|gloves?|satchel|bag|lantern|cane|staff|sword|dagger|pistol|compass|carrying|holding|wearing|"
+    r"dressed|clad|garment|aba|fez|turban|hat|cap|hood)\b",
+    re.IGNORECASE,
+)
+_DIS_GIYSI_RE = re.compile(
+    r"\b(?:cloak|coat|jacket|kaftan|robe|tunic|cape|mantle|vest|waistcoat|doublet|shirt|blouse|dress|gown|"
+    r"jerkin|shawl|scarf|sash|wool|linen|velvet|silk|leather|fabric|cloth|garment|aba)\b",
+    re.IGNORECASE,
+)
+_GOZ_PARCA_RE = re.compile(
+    r"\b(?:eyes?|iris(?:es)?|eyelash(?:es)?|lash(?:es)?|eyebrows?|brows?|pupils?|gaze|eyelids?|crow'?s\s+feet|under[- ]?eye)\b",
+    re.IGNORECASE,
+)
+_TEN_PARCA_RE = re.compile(
+    r"\b(?:skin|complexion|pores?|freckles?|weathered|pale|olive|tan|tanned|sunburn|wrinkled|scarred|chalk-white|sallow|ruddy)\b",
+    re.IGNORECASE,
+)
+_YUZ_PARCA_RE = re.compile(
+    r"\b(?:face|faced|cheek|cheekbones?|jaw|chin|nose|forehead|brow|brows?|lips?|mouth|wrinkle|wrinkled|crease|creases|"
+    r"scar|scars|sunken|gaunt|beard|bearded|mustache|moustache|stubble|hair|haired|bun|braid|braided|curls?|bald|"
+    r"eyes?|iris(?:es)?|lashes?|skin|complexion|pores?|ears?|muzzle|snout|whiskers|fur|coat|mane)\b",
+    re.IGNORECASE,
+)
+_SAC_PARCA_RE = re.compile(
+    r"\b(?:hair|haired|beard|bearded|mustache|moustache|stubble|bun|braid|braided|curls?|bald|fur|coat|mane)\b",
+    re.IGNORECASE,
+)
+_ELLER_PARCA_RE = re.compile(
+    r"\b(?:hands?|fingers?|knuckles?|nails?|fingernails?|palms?|wrists?|gloves?|mittens?|rings?|callous(?:ed)?|claws?|paws?|cuffs?|sleeves?)\b",
+    re.IGNORECASE,
+)
+_AYAKKABI_PARCA_RE = re.compile(
+    r"\b(?:boots?|shoes?|sandals?|slippers?|clogs?|footwear|barefoot|bare\s+feet|feet|foot|soles?|heels?|toes?|paws?|hooves?|claws?)\b",
+    re.IGNORECASE,
+)
+_YAS_OZNE_RE = re.compile(
+    r"\b(?:man|woman|boy|girl|child|elder|youth|aged|old|young|middle-aged|elderly|twenties|thirties|forties|"
+    r"fifties|sixties|seventies|\d0s|year-old|cat|kitten|tomcat|dog|puppy|wolf|horse|bird|fox|bear|rat|mouse|"
+    r"creature|werewolf|dragon|monster|sailor|captain|carpenter|person)\b",
+    re.IGNORECASE,
+)
 
 
 def _tur(tur: str) -> str:
@@ -65,22 +144,54 @@ def _tur(tur: str) -> str:
     return tur
 
 
-def _aci(panel: str, tur: str, prop: str) -> str:
+def kaynak_paneli(panel: str, yol: str = "flux") -> str | None:
+    """Panelin duzenleme kaynagi olan panel adi: `on` -> None, `goz`/`yuz_profil` -> 'yuz_on', digerleri -> 'on'."""
+    if panel not in PANELLER:
+        raise ValueError(f"bilinmeyen panel: {panel!r}")
+    if panel == "on":
+        return None
+    if panel in YAKIN_KAYNAK:
+        return "yuz_on"
+    return "on"
+
+
+def _aci(panel: str, tur: str, prop: str, ref_img: str = "image 1") -> str:
     if panel not in PANELLER:
         raise ValueError(f"bilinmeyen panel: {panel!r}")
     if panel == "prop":
-        return f"close-up detail of the carried item: {prop or PROP_KOSTUM}, exactly as worn or held"
+        if prop and prop != PROP_KOSTUM:
+            return f"close-up detail of the carried item: {prop}, exactly as worn or held"
+        if tur == "hayvan":
+            return _HAYVAN_ACI["prop"]
+        return PROP_KOSTUM
     if tur != "insan" and panel in _HAYVAN_ACI:
         return _HAYVAN_ACI[panel]
-    return _ACI[panel]
+    metin = _ACI[panel]
+    if tur == "insan" and panel in _SAC_TUTARLILIK_PANELLER:
+        metin = f"{metin}, same hairline, same hair length and beard as {ref_img}"
+    return metin
 
 
-def _tur_eki(tur: str) -> str:
+def _tur_eki(tur: str, panel: str = "on") -> str:
     if tur == "hayvan":
         return "Natural animal anatomy and proportions, bare animal with no accessories."
     if tur == "yaratik":
         return "Anatomy exactly as described, " + _karakter.YARATIK_UZUV.rstrip(", ") + "."
-    return "Realistic proportions, garments exactly as described."
+    if panel in UST:
+        return "Realistic proportions, garments exactly as described."
+    return ""
+
+
+def _arka_plan_sifirla(tur: str) -> str:
+    return _ARKA_PLAN_SIFIRLA_TUR[tur]
+
+
+def _detay_kilit(panel: str, tur: str, tasinan_var: bool) -> str:
+    if tur != "insan":
+        return _KILIT[tur]
+    if panel == "prop" and tasinan_var:
+        return "same person, same face and carried item"
+    return _DETAY_KILIT_INSAN.get(panel, _KILIT["insan"])
 
 
 _BOS_ALAN = frozenset({"", "none", "n/a", "na", "nothing", "-", "yok", "no clothing", "null"})
@@ -93,25 +204,163 @@ def _alan_degeri(alanlar: dict | None, anahtar: str) -> str:
     return "" if deger.lower() in _BOS_ALAN else deger
 
 
-def _panel_odagi(panel: str, tarif: str, prop: str, alanlar: dict | None) -> tuple[str, str]:
-    """(panel_tarif, etkin_prop): alanlar verilmisse detay panellerini kendi gorsel alanina odaklar;
-    tam boy paneller ve eksik alanlar tam `tarif` ile bugunku davranisi korur."""
-    etkin_prop = str(prop or "").strip()
-    if panel in UST or not isinstance(alanlar, dict):
-        return tarif, etkin_prop
+def tarif_ve_alan_temizle(
+    tarif: str,
+    alanlar: dict | None = None,
+) -> tuple[str, dict[str, str] | None, list[str]]:
+    """Tarif ve (varsa) alanlardan mekan/eylem/hava/zemin ve benzetmeleri `_tarif_denetim` ile ayiklar.
+    Donus: (temiz_tarif, temiz_alanlar, ayiklanan)."""
+    temiz_tarif, ayik_tarif = _tarif_denetim.tarif_temizle(tarif)
+    ayiklanan = list(ayik_tarif)
+    gorulen = {a.lower() for a in ayiklanan}
+    temiz_alanlar: dict[str, str] | None = None
+    if isinstance(alanlar, dict):
+        temiz_alanlar, ayik_alan = _tarif_denetim.alanlari_temizle(alanlar)
+        for a in ayik_alan:
+            if a.lower() not in gorulen:
+                ayiklanan.append(a)
+                gorulen.add(a.lower())
+    return temiz_tarif, temiz_alanlar, ayiklanan
+
+
+def _cumlecikler(metin: str) -> list[str]:
+    return [p.strip() for p in _CUMLECIK_BOL.split(str(metin or "").strip()) if p.strip()]
+
+
+def _benzersiz_birlestir(parcalar: list[str]) -> str:
+    sonuc: list[str] = []
+    gorulen: set[str] = set()
+    for p in parcalar:
+        for alt in _CUMLECIK_BOL.split(str(p or "").strip()):
+            s = alt.strip().rstrip(".")
+            if s and s.lower() not in gorulen:
+                sonuc.append(s)
+                gorulen.add(s.lower())
+    return ", ".join(sonuc)
+
+
+def _parca_sec(metin: str, desen: re.Pattern, *, disla: re.Pattern | None = None) -> list[str]:
+    return [p for p in _cumlecikler(metin) if desen.search(p) and not (disla and disla.search(p))]
+
+
+def _kisa_kimlik(temiz_tarif: str, alanlar: dict | None, tur: str, *, sac_dahil: bool = False) -> str:
+    """Detay paneli yedegi: asla tam tarifi yapistirmaz; yalniz yas + (istege bagli) sac ya da kisa ozne doner."""
+    yas = _alan_degeri(alanlar, "yas")
+    sac = _alan_degeri(alanlar, "sac") if sac_dahil else ""
+    if yas or sac:
+        return _benzersiz_birlestir([yas, sac])
+    ozne_basi = _karakter._GIYSI_KES.split(str(temiz_tarif or ""), maxsplit=1)[0]
+    parcalar = [p for p in _cumlecikler(ozne_basi) if not _GIYSI_PARCA_RE.search(p)]
+    secilen: list[str] = []
+    if sac_dahil:
+        secilen.extend(p for p in parcalar if _SAC_PARCA_RE.search(p))
+    secilen.extend(p for p in parcalar if _YAS_OZNE_RE.search(p))
+    if secilen:
+        return _benzersiz_birlestir(secilen[:2])
+    if parcalar:
+        ilk = " ".join(parcalar[0].split()[:6])
+        return ilk
+    return _KELIME[tur]
+
+
+def _kiyafet_parca(alanlar: dict | None, temiz_tarif: str, desen: re.Pattern) -> list[str]:
+    kiyafet = _alan_degeri(alanlar, "kiyafet")
+    if kiyafet:
+        return _parca_sec(kiyafet, desen)
+    return _parca_sec(temiz_tarif, desen)
+
+
+def _panel_odagi(
+    panel: str,
+    temiz_tarif: str,
+    prop: str,
+    alanlar: dict | None,
+    tur: str,
+) -> tuple[str, str]:
+    """(panel_odak, etkin_prop): tam boy paneller temiz tam tarifi alir; detay panelleri yalniz kendi odak
+    alanini alir (alan eksikse temizlenmis tarifin ilgili cumleciginden ya da kisa kimlikten uretilir)."""
+    ham_prop = str(prop or "").strip()
+    if ham_prop and ham_prop != PROP_KOSTUM:
+        etkin_prop = _tarif_denetim.tarif_temizle(ham_prop)[0]
+    else:
+        etkin_prop = ""
+
+    if panel in UST:
+        return temiz_tarif, etkin_prop
+
     if panel == "prop":
-        tasinan = _alan_degeri(alanlar, "tasinan")
+        if not etkin_prop:
+            if isinstance(alanlar, dict):
+                tasinan = _alan_degeri(alanlar, "tasinan")
+                if tasinan:
+                    etkin_prop = tasinan
+                elif "tasinan" not in alanlar:
+                    secilen, kaynak = prop_sec(temiz_tarif)
+                    if kaynak == "tarif":
+                        etkin_prop = secilen
+            else:
+                secilen, kaynak = prop_sec(temiz_tarif)
+                if kaynak == "tarif":
+                    etkin_prop = secilen
         if etkin_prop:
-            return (tasinan if tasinan and etkin_prop == tasinan else tarif), etkin_prop
-        if tasinan:
-            return tasinan, tasinan
-        return tarif, ""
-    if panel in ("goz", "eller", "ayakkabi"):
-        return _alan_degeri(alanlar, panel) or tarif, etkin_prop
+            return etkin_prop, etkin_prop
+        if tur == "hayvan":
+            parcalar = [p for k in ("sac", "palet") if (p := _alan_degeri(alanlar, k))]
+            return (_benzersiz_birlestir(parcalar) or _kisa_kimlik(temiz_tarif, alanlar, tur)), ""
+        kiyafet = _alan_degeri(alanlar, "kiyafet")
+        if kiyafet:
+            dis = _parca_sec(kiyafet, _DIS_GIYSI_RE) or [kiyafet]
+            palet = _alan_degeri(alanlar, "palet")
+            return _benzersiz_birlestir(dis[:2] + ([palet] if palet else [])), ""
+        dis_tarif = _parca_sec(temiz_tarif, _DIS_GIYSI_RE)
+        return (_benzersiz_birlestir(dis_tarif[:2]) or _kisa_kimlik(temiz_tarif, alanlar, tur)), ""
+
+    if panel == "goz":
+        goz = _alan_degeri(alanlar, "goz")
+        yas = _alan_degeri(alanlar, "yas")
+        ten = _alan_degeri(alanlar, "ten")
+        parcalar = [p for p in (goz, yas, ten) if p]
+        if not goz:
+            parcalar = _parca_sec(temiz_tarif, _GOZ_PARCA_RE, disla=_GIYSI_PARCA_RE) + parcalar
+        if not ten and not alanlar:
+            parcalar.extend(_parca_sec(temiz_tarif, _TEN_PARCA_RE, disla=_GIYSI_PARCA_RE))
+        if not parcalar:
+            parcalar.append(_kisa_kimlik(temiz_tarif, alanlar, tur))
+        return _benzersiz_birlestir(parcalar), etkin_prop
+
+    if panel == "eller":
+        eller = _alan_degeri(alanlar, "eller")
+        yas = _alan_degeri(alanlar, "yas")
+        ten = _alan_degeri(alanlar, "ten")
+        parcalar = [p for p in (eller, yas, ten) if p]
+        if not eller:
+            parcalar = _parca_sec(temiz_tarif, _ELLER_PARCA_RE, disla=_ALT_GIYSI_RE) + parcalar
+        if not ten and not alanlar:
+            parcalar.extend(_parca_sec(temiz_tarif, _TEN_PARCA_RE, disla=_GIYSI_PARCA_RE))
+        if tur == "insan":
+            parcalar.extend(_kiyafet_parca(alanlar, temiz_tarif, _KOL_UCU_RE))
+        if not parcalar:
+            parcalar.append(_kisa_kimlik(temiz_tarif, alanlar, tur))
+        return _benzersiz_birlestir(parcalar), etkin_prop
+
+    if panel == "ayakkabi":
+        ayakkabi = _alan_degeri(alanlar, "ayakkabi")
+        parcalar = [ayakkabi] if ayakkabi else _parca_sec(temiz_tarif, _AYAKKABI_PARCA_RE)
+        if tur == "insan":
+            parcalar.extend(_kiyafet_parca(alanlar, temiz_tarif, _ALT_GIYSI_RE))
+        if not parcalar:
+            parcalar.append(_kisa_kimlik(temiz_tarif, alanlar, tur))
+        return _benzersiz_birlestir(parcalar), etkin_prop
+
     if panel in ("yuz_on", "yuz_profil"):
-        parcalar = [p for k in ("yuz", "sac", "ten") if (p := _alan_degeri(alanlar, k))]
-        return (", ".join(parcalar) if parcalar else tarif), etkin_prop
-    return tarif, etkin_prop
+        parcalar = [p for k in ("yuz", "sac", "ten", "goz") if (p := _alan_degeri(alanlar, k))]
+        if not parcalar:
+            yuz_parcalar = _parca_sec(temiz_tarif, _YUZ_PARCA_RE, disla=_GIYSI_PARCA_RE)
+            kimlik = _kisa_kimlik(temiz_tarif, alanlar, tur, sac_dahil=True)
+            parcalar = [kimlik, *yuz_parcalar] if yuz_parcalar else [kimlik]
+        return _benzersiz_birlestir(parcalar), etkin_prop
+
+    return _kisa_kimlik(temiz_tarif, alanlar, tur), etkin_prop
 
 
 def panel_istemi(
@@ -123,24 +372,48 @@ def panel_istemi(
     yapi: bool = False,
     alanlar: dict | None = None,
 ) -> str:
-    """Panel istemi. `on` (yapi=False) metinden uretimdir; digerleri image 1 (`on.png`) kilidiyle duzenlemedir.
-    yapi=True (3B yolu): image 1 turntable acisi (poz/siluet/aci), `on` disinda image 2 = `on.png` (yuz ve kostum).
-    `alanlar` (12 gorsel alan sozlugu) verilmisse detay panelleri kendi odak alanini kullanir."""
+    """Panel istemi. `on` (yapi=False) metinden uretimdir; `goz`/`yuz_profil` image 1 (`yuz_on.png`), digerleri
+    image 1 (`on.png`) kilidiyle duzenlemedir. `yapi=True` (3B yolu): image 1 turntable acisi, `on` disinda
+    image 2 = `on.png`. Panel istemine girmeden once tarif ve alanlar temizlenir; detay panelleri tam tarif almaz."""
     tur = _tur(tur)
     kelime = _KELIME[tur]
-    tarif = str(tarif or "").strip().rstrip(".")
-    panel_tarif, etkin_prop = _panel_odagi(panel, tarif, prop, alanlar)
-    aci = _aci(panel, tur, etkin_prop)
+    temiz_tarif, temiz_alanlar, _ = tarif_ve_alan_temizle(tarif, alanlar)
+    temiz_tarif = temiz_tarif or kelime
+    panel_odak, etkin_prop = _panel_odagi(panel, temiz_tarif, prop, temiz_alanlar, tur)
     donem_eki = f" Period: {str(donem).strip().rstrip('.')}." if str(donem or "").strip() else ""
-    son = f" {_tur_eki(tur)} {ORTAK}, {_YAZISIZ}.{donem_eki}"
+
     if yapi and panel in UST:
+        ref_img = "image 2" if panel != "on" else "image 1"
+        aci = _aci(panel, tur, etkin_prop, ref_img=ref_img)
+        ek = _tur_eki(tur, panel)
+        son_parcalar = [p for p in (ek, f"{ORTAK}, {_arka_plan_sifirla(tur)}, {_YAZISIZ}.") if p]
+        son = " " + " ".join(son_parcalar) + donem_eki
         bas = (f"Use image 1 only as the pose, silhouette, proportion and camera angle reference (a plain grey 3D render); "
-               f"render it as a photorealistic photograph of the single {kelime}: {tarif}.")
+               f"render it as a photorealistic photograph of the single {kelime}: {temiz_tarif}.")
         kimlik = "" if panel == "on" else f" Keep the {_KILIT[tur]} as in image 2."
         return f"{bas}{kimlik} Camera framing: {aci}.{son}"
+
     if panel == "on":
-        return f"Full-body photograph of the same single {kelime}: {tarif}. {aci[0].upper() + aci[1:]}.{son}"
-    return (f"Using the {kelime} in image 1: the {_KILIT[tur]} as in image 1 ({panel_tarif}). "
+        aci = _aci(panel, tur, etkin_prop)
+        ek = _tur_eki(tur, panel)
+        son_parcalar = [p for p in (ek, f"{ORTAK}, {ZEMIN_T2I}, {_YAZISIZ}.") if p]
+        son = " " + " ".join(son_parcalar) + donem_eki
+        return f"Full-body photograph of the same single {kelime}: {temiz_tarif}. {aci[0].upper() + aci[1:]}.{son}"
+
+    aci = _aci(panel, tur, etkin_prop)
+    ek = _tur_eki(tur, panel)
+    son_parcalar = [p for p in (ek, f"{ORTAK}, {_arka_plan_sifirla(tur)}, {_YAZISIZ}.") if p]
+    son = " " + " ".join(son_parcalar) + donem_eki
+
+    if panel in UST:
+        return (f"Using the {kelime} in image 1: the {_KILIT[tur]} as in image 1 ({temiz_tarif}). "
+                f"New camera framing: {aci}.{son}")
+
+    tasinan_var = bool(etkin_prop and etkin_prop != PROP_KOSTUM)
+    kilit = _detay_kilit(panel, tur, tasinan_var)
+    odak_goster = panel_odak and not (panel == "prop" and tasinan_var and panel_odak == etkin_prop)
+    odak_cumlesi = f" Focus details: {panel_odak}." if odak_goster else ""
+    return (f"Using the {kelime} in image 1: the {kilit} as in image 1.{odak_cumlesi} "
             f"New camera framing: {aci}.{son}")
 
 
@@ -151,10 +424,11 @@ def prop_sec(tarif: str, prop: str = "", alanlar: dict | None = None) -> tuple[s
     """(metin, kaynak): --prop > alanlar['tasinan'] > tarifteki holding|carrying yan cumlesi > kostum detayi."""
     if str(prop or "").strip():
         return str(prop).strip(), "arg"
-    tasinan = _alan_degeri(alanlar, "tasinan")
+    temiz_tarif, temiz_alanlar, _ = tarif_ve_alan_temizle(tarif, alanlar)
+    tasinan = _alan_degeri(temiz_alanlar, "tasinan")
     if tasinan:
         return tasinan, "alanlar"
-    m = _YAN_CUMLE.search(str(tarif or ""))
+    m = _YAN_CUMLE.search(temiz_tarif)
     if m:
         parca = _karakter._GIYSI_KES.split(m.group(1), maxsplit=1)[0]
         parca = re.split(r"[.,;:]", parca, maxsplit=1)[0].strip()
@@ -228,12 +502,13 @@ def tarif_sha(tarif: str) -> str:
 
 
 def sayfa_json_kur(*, kimlik: str, tur: str, seed: int, yol: str, yol_neden: str, tarif: str, paneller: dict,
-                   prop_kaynak: str, kaynak_sayfa: str | None = None) -> dict:
+                   prop_kaynak: str, kaynak_sayfa: str | None = None,
+                   ayiklanan: list[str] | tuple[str, ...] | None = None) -> dict:
     """Yeni sozluk (girdi degismez)."""
     y = yerlesim()
     return {"surum": SAYFA_SURUM, "kimlik": kimlik, "tur": tur, "seed": int(seed), "yol": yol, "yol_neden": yol_neden,
             "tarif_sha": tarif_sha(tarif), "kaynak_sayfa": kaynak_sayfa, "prop_kaynak": prop_kaynak,
-            "paneller": copy.deepcopy(paneller), "birincil": list(BIRINCIL),
+            "ayiklanan": list(ayiklanan or ()), "paneller": copy.deepcopy(paneller), "birincil": list(BIRINCIL),
             "yerlesim": {"surum": y["surum"], "w": y["w"], "h": y["h"]}}
 
 
