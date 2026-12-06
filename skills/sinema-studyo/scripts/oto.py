@@ -64,6 +64,23 @@ LISANS_BEKLIYOR_UYARI = (
     "H3 çekimi bekliyor: H3 lisansı kabul edilmedi (h3_lisans_kabul onaylanmadı). "
     "H3 dışı planlar çekildi; Başlangıç ekranında lisansı kabul edin."
 )
+MUZIK_BEKLIYOR = "muzik_bekliyor"
+MUZIK_BEKLIYOR_ONEK = "Müzik bekliyor:"
+_MLX_ERISIM_ISARETLERI = (
+    "mlx-serve'e ulasilamadi",
+    "mlx-serve erisilemiyor",
+    "mlx-serve'e erisilemiyor",
+    "mlx-serve kapali",
+    "mlx-serve acik mi",
+    "connection refused",
+    "failed to establish a new connection",
+    "connectionerror",
+    "urlopen error",
+    "errno 61",
+    "127.0.0.1:11234",
+    "localhost:11234",
+    "yerel ses/muzik sunucusu",
+)
 ADIM_SECENEK = (4, 6, 8)
 BOYUT_SECENEK = ("1920x1080", "2560x1440", "3840x2160", "1080x1920", "1440x2560", "2160x3840")
 DIKEY_ESLEME = {"1920x1080": "1080x1920", "2560x1440": "1440x2560", "3840x2160": "2160x3840"}
@@ -455,7 +472,8 @@ def _bayat_blender_bayragini_temizle(film, oto_veri=None, shots=None, takes=None
             and not veri.get("durdur_istendi")
             and not veri.get("referans_bekliyor")
             and not veri.get("blender_sahne_bekliyor")
-            and not veri.get("h3_bekleme_nedeni")):
+            and not veri.get("h3_bekleme_nedeni")
+            and not veri.get("muzik_bekleme_nedeni")):
         veri["durum"] = "hazir"
         degisti = True
     if degisti and (film / "oto.json").is_file():
@@ -955,9 +973,21 @@ def _baglanti_uyarilari(stdout, film=None):
     return out
 
 
+def _sinopsis_atlandi_kaydet(film):
+    """plan_listesi / tam_senaryo dogrudan yolunda hikaye.json['sinopsis'] icine acik atlandi kaydi yazar.
+    Mevcut sinopsis.md dosyasi varsa asla ezmez."""
+    dogrudan, tur = _dogrudan_yol(film)
+    if not dogrudan:
+        return False
+    import hikaye
+    hikaye._sinopsis_atlandi_yaz(film, tur, ust_ozet=hikaye.ozet(_anlatim_oku(film)))
+    return True
+
+
 def _baglanti_yurut(film, runner_fn, calistirilan, uyarilar):
     """Gercek denetim. Kayitsiz oge: senaryo baglamiyla sureklilik onerisi bir kez daha; yine kalirsa uyari, durmaz."""
     f = str(film)
+    _plan_bagla.sahneleri_bagla(film, yaz=True, kaynak="otomatik")
     for tur in range(2):
         rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "baglanti", "hikaye", ["baglanti", f, "--json"])
         if rc != 0:
@@ -1147,6 +1177,7 @@ def _planlari_bagla_pilot(film, uyarilar, plan_baglari_ipucu=None, yalniz_bagsiz
     if yalniz_bagsizsa and not any(_plan_bagla.plan_bagsiz_mi(s) for s in shots):
         return {"planlar": [], "guncellenen": [], "eslesmeyen": [], "bagsiz_planlar": [], "uyarilar": [], "yazildi": False}
     r = _plan_bagla.planlari_bagla(film, yaz=True, plan_baglari_ipucu=plan_baglari_ipucu, kaynak="otomatik")
+    _plan_bagla.sahneleri_bagla(film, yaz=True, kaynak="otomatik", plan_baglari=r["planlar"])
     for u in r.get("uyarilar") or []:
         _uyari_ekle(uyarilar, u)
     return r
@@ -1873,6 +1904,9 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
             return None
         rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "look", "dna", ["oner", f, "--yaz"])
         return None if rc == 0 else (err or out or f"dna oner cikis {rc}").strip()[-400:]
+    if adim_id == "sinopsis" and _dogrudan_yol(film)[0]:
+        _sinopsis_atlandi_kaydet(film)
+        return None
     if adim_id == "brief":
         if _ortak.brief_dolu_satir(Path(film) / "00_brief" / "brief.md") < _ortak.BRIEF_MIN_ALAN:
             return "brief zorunlu alanlari eksik (amac, sure, platform, bolge, GPU butcesi); once Brief'i doldurun."
@@ -2416,12 +2450,18 @@ def _muzik_komutlari(film):
     return tema, [c["id"] for c in bos]
 
 
+def _mlx_erisilemiyor_mu(mesaj):
+    """Hata metni MLX-Serve'in kapali/ulasilamaz oldugunu gosteriyorsa True."""
+    kat = str(mesaj or "").translate(str.maketrans("çğıöşüâîÇĞİÖŞÜ", "cgiosuaicgiosu")).lower()
+    return any(isaret in kat for isaret in _MLX_ERISIM_ISARETLERI)
+
+
 def _muzik_yurut(film, runner_fn, calistirilan):
     """Her secilmemis cue: MUZIK_ADAY aday -> QC -> en yuksek puanli aday secilir; sonda tek birlestirme."""
     f = str(film)
     tema, cue_idleri = _muzik_komutlari(film)
     if not cue_idleri:
-        _oto_bayrak(film, muzik_tamam=True)
+        _oto_bayrak(film, muzik_tamam=True, muzik_bekleme_nedeni=None)
         return None
     rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "muzik", "onay",
                                     ["ver", f, "--kapi", "tema", "--tema", tema, "--kaynak", "otomatik", "--not", "Otomatik pilot (Durak 2)"])
@@ -2447,7 +2487,10 @@ def _muzik_yurut(film, runner_fn, calistirilan):
         rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "muzik", "besteci", ["birlestir", f])
         if rc != 0:
             return (err or out or f"birlestir cikis {rc}").strip()[-400:]
-    _oto_bayrak(film, muzik_tamam=True)
+    oto = _oto_oku(film)
+    oto["muzik_tamam"] = True
+    oto.pop("muzik_bekleme_nedeni", None)
+    _oto_yaz(film, oto)
     return None
 
 
@@ -2593,16 +2636,6 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
     log = _take_log_satirlari(film)
     plan = []
 
-    tema, cue_idleri = _muzik_komutlari(film)
-    if cue_idleri:
-        plan.append(("muzik", "onay", ["ver", str(film), "--kapi", "tema", "--tema", tema, "--kaynak", "otomatik", "--not", "Otomatik pilot (Durak 2)"]))
-        for cid in cue_idleri:
-            plan.append(("muzik", "besteci", ["uret", str(film), "--cue", cid, "--mod", "metin", "--aday", str(MUZIK_ADAY)]))
-            plan.append(("muzik", "besteci", ["qc", str(film), "--cue", cid]))
-        plan.append(("muzik", "besteci", ["birlestir", str(film)]))
-    plan.append(("sfx", "hikaye", ["sfx-oner", str(film), "--yaz", "--json"]))
-    plan.append(("sfx", "medya", ["toplu", str(film / "06_ses" / "sound.json")]))
-
     kod_var_shots = [s["id"] for s in shots if str(s.get("engine") or "").lower() == "kod"]
     kod_cekilen = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == "kod"}
     if any(sid not in kod_cekilen for sid in kod_var_shots):
@@ -2626,6 +2659,16 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
     if eksik_h3:
         plan.append(("h3_cekim", "cekim", [str(film), "--katman", katman, "--adim", str(adim_val),
                                            "--yeniden-dene", str(yeniden_dene)]))
+
+    tema, cue_idleri = _muzik_komutlari(film)
+    if cue_idleri:
+        plan.append(("muzik", "onay", ["ver", str(film), "--kapi", "tema", "--tema", tema, "--kaynak", "otomatik", "--not", "Otomatik pilot (Durak 2)"]))
+        for cid in cue_idleri:
+            plan.append(("muzik", "besteci", ["uret", str(film), "--cue", cid, "--mod", "metin", "--aday", str(MUZIK_ADAY)]))
+            plan.append(("muzik", "besteci", ["qc", str(film), "--cue", cid]))
+        plan.append(("muzik", "besteci", ["birlestir", str(film)]))
+    plan.append(("sfx", "hikaye", ["sfx-oner", str(film), "--yaz", "--json"]))
+    plan.append(("sfx", "medya", ["toplu", str(film / "06_ses" / "sound.json")]))
 
     kurgu_args = [str(film)]
     if _overlay_var(film):
@@ -3096,6 +3139,56 @@ def _lisans_bekle(film, calistirilan, uyarilar):
     return son
 
 
+def _muzik_bekle(film, calistirilan, uyarilar, neden=""):
+    """MLX-Serve kapali/ulasilamazken muzik adimi sert dusmez: acik kapida `muzik_bekliyor` ile durur."""
+    detay = str(neden or "").strip()
+    if detay.startswith(MUZIK_BEKLIYOR_ONEK):
+        mesaj = detay
+    else:
+        mesaj = (
+            f"{MUZIK_BEKLIYOR_ONEK} MLX-Serve erişilemiyor. "
+            "MLX-Serve'i açın veya müziği hazırlayıp devam edin"
+            + (f" ({detay[:160]})." if detay else ".")
+        )
+    uyarilar[:] = [*(u for u in uyarilar if u != mesaj), mesaj]
+    kayit = _oto_oku(film)
+    kayit["durum"] = "duraklatildi"
+    kayit["son_hata"] = None
+    kayit["hata_ayrinti"] = None
+    kayit["muzik_bekleme_nedeni"] = mesaj
+    kayit["uyarilar"] = list(uyarilar)
+    _oto_yaz(film, kayit)
+    son = durum_hesapla(film)
+    son["durum"] = MUZIK_BEKLIYOR
+    son["son_hata"] = None
+    son["calistirilan"] = calistirilan
+    son["uyarilar"] = list(uyarilar)
+    son["bekleme_nedeni"] = mesaj
+    son["ozet"] = mesaj
+    return son
+
+
+def muzik_adimi_yurut(film, calistir=None):
+    """Muzik adimini H3 cekiminden bagimsiz yurutur. MLX-Serve kapaliysa sert hata yerine `muzik_bekliyor` doner."""
+    film = Path(film).resolve()
+    runner_fn = calistir or _sinema_calistir
+    calistirilan, uyarilar = [], []
+    oto = _oto_oku(film)
+    oto["son_hata"] = None
+    oto["hata_ayrinti"] = None
+    oto.pop("muzik_bekleme_nedeni", None)
+    _oto_yaz(film, oto)
+    hata_msg = _muzik_yurut(film, runner_fn, calistirilan)
+    if hata_msg:
+        if _mlx_erisilemiyor_mu(hata_msg):
+            return 0, _muzik_bekle(film, calistirilan, uyarilar, hata_msg)
+        return 1, _hata_kaydet(film, "muzik", hata_msg, calistirilan, uyarilar)
+    son = durum_hesapla(film)
+    son["calistirilan"] = calistirilan
+    son["uyarilar"] = list(uyarilar)
+    return 0, son
+
+
 def _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar=None):
     """Yonetmen Durak 2'yi acikca baslattiginda, eksik FLF2V bitis karelerini uretir ve mevcut storyboard
     paftasinin eksik onayini `--kaynak otomatik` ile tamamlar. Keyframe 3-eksen goz denetimi (bakis/anatomi/fizik)
@@ -3238,6 +3331,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
 
     if durak == 1 and not dry_run:
         _girdi_turu.taze_zincirde_kaydet(film)    # F6 oncesi anlatim: sinopsis adimindan once turu kaydet (sikistirma yoluna dusme)
+        _sinopsis_atlandi_kaydet(film)
     rapor = durum_hesapla(film)
     rapor["katman"] = katman
     rapor["adim"] = adim_val
@@ -3310,6 +3404,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
     oto["son_hata"] = None
     oto["hata_ayrinti"] = None
     oto.pop("h3_bekleme_nedeni", None)
+    oto.pop("muzik_bekleme_nedeni", None)
     _oto_yaz(film, oto)
 
     kapi_kayitlari = []
@@ -3340,19 +3435,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak1")
 
     elif durak == 2:
-        # 2.1 Muzik (her secilmemis cue icin aday + QC + en iyisi) ve 2.1b efekt/ortam onerisi
-        durdu = _durdur_kontrol(film, calistirilan)
-        if durdu is not None:
-            return 0, durdu
-        hata_msg = _muzik_yurut(film, runner_fn, calistirilan)
-        if hata_msg:
-            return 1, _hata_kaydet(film, "muzik", hata_msg, calistirilan, uyarilar)
-        durdu = _durdur_kontrol(film, calistirilan)
-        if durdu is not None:
-            return 0, durdu
-        _sfx_yurut(film, runner_fn, calistirilan, uyarilar)
-
-        # 2.2 Kod cekimi
+        # 2.1 Kod cekimi (muzik cekimden sonra calisir: H3 bellegiyle catismaz, MLX kapaliyken cekimi dusurmez)
         durdu = _durdur_kontrol(film, calistirilan)
         if durdu is not None:
             return 0, durdu
@@ -3377,18 +3460,18 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             if rc != 0:
                 return 1, _hata_kaydet(film, "kod_yazi", (err or out or f"kod cikis {rc}").strip()[-400:], calistirilan, uyarilar)
 
-        # 2.2b Opsiyonel Blender sahne kurulumu (varsayilan KAPALI; acik olsa da ayri onay baslatmasi ister)
+        # 2.1b Opsiyonel Blender sahne kurulumu (varsayilan KAPALI; acik olsa da ayri onay baslatmasi ister)
         if blender_sahne:
             bekle = _blender_sahne_yurut(film, runner_fn, calistirilan, uyarilar)
             if bekle is not None:
                 return 0, bekle
 
-        # 2.2c Blender plani cekimi (engine=blender): onay kapisi, sahne-kur, cekim
+        # 2.1c Blender plani cekimi (engine=blender): onay kapisi, sahne-kur, cekim
         bl_sonuc = _blender_cekim_yurut(film, runner_fn, calistirilan, uyarilar, mlx_bosalt_fn or _mlx_bosalt)
         if bl_sonuc is not None:
             return bl_sonuc
 
-        # 2.3 H3 cekimi
+        # 2.2 H3 cekimi
         durdu = _durdur_kontrol(film, calistirilan)
         if durdu is not None:
             return 0, durdu
@@ -3420,7 +3503,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
 
         bekleyen_pickup = _bekleyen_pickuplar(film, uyarilar)
 
-        # 2.4 Dailies oto-secim
+        # 2.3 Dailies oto-secim
         durdu = _durdur_kontrol(film, calistirilan)
         if durdu is not None:
             return 0, durdu
@@ -3428,7 +3511,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         calistirilan.append({"adim": "dailies", "komut": ["dailies_oto_sec", str(secilen)], "cikis": 0})
 
         # Take dogrulama kapisi: kullanilabilir SECILDI take olmadan (ozellikle H3 planlari cekilmeden)
-        # kurgu ve miks adimina ASLA gecilmez.
+        # muzik/kurgu/miks adimina ASLA gecilmez.
         log_son = _take_log_satirlari(film)
         secili_shotlar = {
             r.get("shot") for r in log_son
@@ -3441,6 +3524,20 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             return 0, _h3_bekle(film, calistirilan, uyarilar, "take yok")
         if takesiz_h3:
             return 0, _h3_bekle(film, calistirilan, uyarilar, f"take yok ({', '.join(takesiz_h3)})")
+
+        # 2.4 Muzik (her secilmemis cue icin aday + QC + en iyisi; MLX kapaliysa acik kapida bekler) ve 2.4b SFX
+        durdu = _durdur_kontrol(film, calistirilan)
+        if durdu is not None:
+            return 0, durdu
+        hata_msg = _muzik_yurut(film, runner_fn, calistirilan)
+        if hata_msg:
+            if _mlx_erisilemiyor_mu(hata_msg):
+                return 0, _muzik_bekle(film, calistirilan, uyarilar, hata_msg)
+            return 1, _hata_kaydet(film, "muzik", hata_msg, calistirilan, uyarilar)
+        durdu = _durdur_kontrol(film, calistirilan)
+        if durdu is not None:
+            return 0, durdu
+        _sfx_yurut(film, runner_fn, calistirilan, uyarilar)
 
         # 2.5 Kurgu
         durdu = _durdur_kontrol(film, calistirilan)
@@ -3518,6 +3615,7 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None, otomatik_ona
     runner_fn = calistir or _sinema_calistir
     if not dry_run:
         _girdi_turu.taze_zincirde_kaydet(film)
+        _sinopsis_atlandi_kaydet(film)
     rapor = durum_hesapla(film)
     hedef = next((x for x in rapor["adimlar"] if x["durum"] != "tamam"), None)
     if not hedef:
@@ -3595,6 +3693,8 @@ def adim(film, onayla=False, not_="", dry_run=False, calistir=None, otomatik_ona
         elif kip == "durak23":
             if aid == "muzik":
                 hata_msg = _muzik_yurut(film, runner_fn, calistirilan)
+                if hata_msg and _mlx_erisilemiyor_mu(hata_msg):
+                    return 0, _muzik_bekle(film, calistirilan, uyarilar, hata_msg)
             elif aid == "sfx":
                 _sfx_yurut(film, runner_fn, calistirilan, uyarilar)
                 hata_msg = None
@@ -3671,6 +3771,7 @@ def devam(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=Non
         oto["durdur_istendi"] = False
         oto["durum"] = "hazir"
         oto["son_hata"] = None
+        oto.pop("muzik_bekleme_nedeni", None)
         _oto_yaz(film, oto)
     return baslat(film, durak=durak, dry_run=dry_run, calistir=calistir, katman=katman, adim=adim, boyut=boyut, mlx_bosalt_fn=mlx_bosalt_fn,
                   blender_sahne=blender_sahne, yeniden_dene=yeniden_dene, blender_onay=blender_onay)

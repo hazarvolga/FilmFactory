@@ -97,6 +97,15 @@ def kimlikleri_coz(sahne, cont, gecis=2):
             kalan.append(y)
     for kid in metinde_gecen_karakterler(yeni, (cont or {}).get("characters")):
         yeni = _ekle(yeni, "characters", kid)
+    if isinstance(cont, dict):
+        import _plan_bagla
+        bag = _plan_bagla.sahneyi_bagla(yeni, cont)
+        if bag["mekan"] and not yeni.get("mekan"):
+            yeni["mekan"] = bag["mekan"]
+        if bag["saat"] and not yeni.get("saat"):
+            yeni["saat"] = bag["saat"]
+        for nid in bag["nesneler"]:
+            yeni = _ekle(yeni, "objects", nid)
     yeni["yeni_oneriler"] = kalan
     if gecis == 2:
         yeni["kimlik_kilitli"] = not kalan

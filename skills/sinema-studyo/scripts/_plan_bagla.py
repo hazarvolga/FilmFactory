@@ -61,14 +61,14 @@ TR_EN_GRUPLAR: tuple[tuple[str, ...], ...] = (
     ("top", "cannon", "gunport"),
     ("navigasyon", "navigational"),
     # Zaman, isik ve hava
-    ("dolunay", "moonlight", "moon"),
-    ("gece", "night", "midnight"),
+    ("dolunay", "moonlight", "moonlit", "moon", "mehtap"),
+    ("gece", "night", "midnight", "nighttime", "nocturnal"),
     ("sabah", "morning"),
-    ("aksam", "evening"),
-    ("alacakaranlik", "twilight", "dusk"),
-    ("safak", "dawn", "sunrise"),
-    ("gunduz", "day", "daytime"),
-    ("ogle", "noon", "midday"),
+    ("aksam", "evening", "aksamustu"),
+    ("alacakaranlik", "twilight", "dusk", "sunset", "sundown", "gurup"),
+    ("safak", "dawn", "sunrise", "seher", "daybreak", "sunup"),
+    ("gunduz", "day", "daytime", "daylight"),
+    ("ogle", "oglen", "ogleyin", "noon", "midday", "afternoon", "ikindi"),
     ("sis", "fog", "mist", "haze"),
     ("firtina", "storm", "stormy", "tempest"),
     ("yagmur", "rain", "rainy"),
@@ -137,9 +137,31 @@ COKLU_TERIMLER: tuple[tuple[str, str], ...] = (
     ("kum saati", "hourglass"),
     ("kum saat", "hourglass"),
     ("full moon", "dolunay"),
+    ("ay isigi", "moonlight"),
+    ("ay isiginda", "moonlight"),
+    ("ay isiginin", "moonlight"),
     ("gece yarisi", "midnight"),
+    ("gece yarisinda", "midnight"),
+    ("zifiri karanlik", "night_darkness"),
+    ("gece karanligi", "night_darkness"),
+    ("pitch black", "night_darkness"),
+    ("pitch dark", "night_darkness"),
+    ("total darkness", "night_darkness"),
+    ("deep darkness", "night_darkness"),
+    ("in the darkness", "night_darkness"),
+    ("alaca karanlik", "twilight"),
     ("gun batimi", "sunset"),
+    ("gun batiminda", "sunset"),
     ("gun dogumu", "sunrise"),
+    ("gun dogumunda", "sunrise"),
+    ("tan yeri", "dawn"),
+    ("tan vakt", "dawn"),
+    ("tan isigi", "dawn"),
+    ("gun agarmasi", "dawn"),
+    ("ogle vakti", "noon"),
+    ("oglen vakti", "noon"),
+    ("ogle uzeri", "noon"),
+    ("gunduz vakti", "daytime"),
     ("kuru havuz", "drydock"),
     ("alt guverte", "lower_deck"),
     ("lower deck", "lower_deck"),
@@ -234,12 +256,85 @@ _HAYALET_RE = re.compile(r"\b(hayalet|ghost|phantom)\b", re.IGNORECASE)
 
 # Birbiriyle celisen saat dilimleri (or. alacakaranlik/gunduz planina derin gece baglanmasin).
 _SAAT_CELISKI: dict[str, tuple[str, ...]] = {
-    "gece": ("alacakaranlik", "twilight", "dusk", "gunduz", "daytime", "sabah", "morning", "ogle", "noon", "safak", "dawn"),
-    "gunduz": ("gece", "night", "midnight", "alacakaranlik", "twilight", "dusk"),
-    "sabah": ("gece", "night", "midnight", "aksam", "evening"),
-    "aksam": ("sabah", "morning", "gunduz", "daytime", "ogle", "noon"),
-    "alacakaranlik": ("gunduz", "daytime", "ogle", "noon", "sabah", "morning"),
+    "gece": ("alacakaranlik", "twilight", "dusk", "sunset", "gunduz", "daytime", "sabah", "morning", "ogle", "oglen", "noon", "safak", "dawn", "sunrise"),
+    "gunduz": ("gece", "night", "midnight", "dolunay", "moonlight", "mehtap", "alacakaranlik", "twilight", "dusk", "sunset"),
+    "sabah": ("gece", "night", "midnight", "dolunay", "moonlight", "aksam", "evening", "alacakaranlik", "dusk", "sunset"),
+    "safak": ("gece", "night", "midnight", "gunduz", "daytime", "ogle", "oglen", "noon", "aksam", "evening", "sunset"),
+    "aksam": ("sabah", "morning", "safak", "dawn", "sunrise", "gunduz", "daytime", "ogle", "oglen", "noon"),
+    "alacakaranlik": ("gunduz", "daytime", "ogle", "oglen", "noon", "sabah", "morning", "safak", "dawn", "sunrise"),
 }
+
+_SAAT_AILELERI: dict[str, tuple[str, ...]] = {
+    "gece": ("gece", "night", "midnight", "nighttime", "nocturnal", "dolunay", "moonlight", "moonlit", "moon", "mehtap", "night_darkness"),
+    "safak": ("safak", "dawn", "sunrise", "seher", "daybreak", "sunup"),
+    "alacakaranlik": ("alacakaranlik", "twilight", "dusk", "sunset", "sundown", "gurup"),
+    "aksam": ("aksam", "evening", "aksamustu"),
+    "sabah": ("sabah", "morning"),
+    "gunduz": ("gunduz", "day", "daytime", "daylight", "ogle", "oglen", "ogleyin", "noon", "midday", "afternoon", "ikindi"),
+}
+_SAAT_SOZCUK_KUMESI = frozenset(w for grup in _SAAT_AILELERI.values() for w in grup)
+
+_KARANLIK_FIZIKSEL_ISIM_RE = re.compile(
+    r"^\s*(?:su\w*|deniz\w*|dalga\w*|okyanus\w*|aba\w*|pelerin\w*|kaftan\w*|ceket\w*|palto\w*|"
+    r"oda\w*|koridor\w*|ambar\w*|kamara\w*|sokak\w*|soka[gğ]\w*|orman\w*|ma[gğ]ara\w*|kule\w*|"
+    r"fig[uü]r\w*|g[oö]lge\w*|siluet\w*|y[uü]z\w*|g[oö]z\w*|sa[cç]\w*|sakal\w*|el\w*|"
+    r"gemi\w*|kalyon\w*|yelken\w*|g[oö]vde\w*|ah[sş]ap\w*|tahta\w*|demir\w*|ta[sş]\w*|"
+    r"bulut\w*|duman\w*|sis\w*|leke\w*|renk\w*|ton\w*|kuma[sş]\w*|deri\w*|harita\w*|"
+    r"water\w*|sea\w*|wave\w*|cloak\w*|coat\w*|room\w*|alley\w*|street\w*|figure\w*|shadow\w*|ship\w*|hull\w*|wood\w*)\b",
+    re.IGNORECASE,
+)
+_KARANLIK_SAAT_ACIK_RE = re.compile(
+    r"\b(?:karanl[iı]kta|zifiri\s+karanl[iı]k\w*|gece\s+karanl[iı][gğ]\w*|"
+    r"karanl[iı]k\s+(?:gece\w*|g[oö]k\w*|[cç][oö]k\w*|bast[iı]r\w*)|"
+    r"in\s+(?:the\s+)?(?:total\s+|deep\s+|pitch\s+)?darkness|total\s+darkness|"
+    r"pitch[- ]?(?:black|dark)|darkness)\b",
+    re.IGNORECASE,
+)
+_KARANLIK_YALIN_RE = re.compile(r"\bkaranl[iı]k\b", re.IGNORECASE)
+_TAN_TURKCE_RE = re.compile(
+    r"\btan\b(?!\s+(?:leather|coat|cloak|jacket|boots?|skin|colou?r|brown|beige|sand|hat|bag|trousers?|wool|fabric|linen|belt))",
+    re.IGNORECASE,
+)
+
+
+def _karanlik_saat_kaniti(metin: str) -> bool:
+    """'karanlikta', 'zifiri karanlik', 'darkness' gibi saat kanitlarini yakalar;
+    'karanlik suya', 'karanlik aba' gibi fiziksel sifat kullanimlarini dislar (PV-5)."""
+    s = str(metin or "")
+    if not s:
+        return False
+    if _KARANLIK_SAAT_ACIK_RE.search(s):
+        return True
+    for m in _KARANLIK_YALIN_RE.finditer(s):
+        if not _KARANLIK_FIZIKSEL_ISIM_RE.match(s[m.end():]):
+            return True
+    return False
+
+
+def _saat_dilimi_coz(tid: str, tr_metin: str, en_metin: str, id_soz: list[str], tum_soz: list[str], t_kavram: set[str]) -> str:
+    dilim = _kimlik_ad.saat_dilimi(tid) or _kimlik_ad.saat_dilimi(tr_metin) or _kimlik_ad.saat_dilimi(en_metin)
+    if dilim:
+        return dilim
+    for ana, uyeler in _SAAT_AILELERI.items():
+        if any(k in t_kavram for k in uyeler) or any(_token_var(u, id_soz) for u in uyeler):
+            return ana
+    for ana, uyeler in _SAAT_AILELERI.items():
+        if any(_token_var(u, tum_soz) for u in uyeler):
+            return ana
+    return ""
+
+
+def _aile_kaniti(dilim: str, tokenler: list[str], kavramlar: set[str], tam: str) -> bool:
+    uyeler = _SAAT_AILELERI.get(dilim, ())
+    if any(u in kavramlar for u in uyeler):
+        return True
+    if any(_token_var(u, tokenler) for u in uyeler):
+        return True
+    if dilim == "gece" and _karanlik_saat_kaniti(tam):
+        return True
+    if dilim == "safak" and _TAN_TURKCE_RE.search(tam or ""):
+        return True
+    return False
 
 
 def sinematografi_kamera_temizle(metin: str) -> str:
@@ -587,11 +682,12 @@ def _mekan_esles(metin_bilgi: dict[str, Any], locations: dict[str, Any]) -> str:
 
 
 def _saat_esles(metin_bilgi: dict[str, Any], time_of_day: dict[str, Any]) -> str:
-    """Plan metninden en guclu tekil isik/saat kimligini secer; esik altindaysa ''."""
+    """Plan veya sahne metninden en guclu tekil isik/saat kimligini secer; esik altindaysa ''."""
     if not time_of_day:
         return ""
     tokenler = metin_bilgi["tokenler"]
     kavramlar = metin_bilgi["kavramlar"]
+    tam = str(metin_bilgi.get("tam") or "")
     if not tokenler:
         return ""
 
@@ -604,41 +700,36 @@ def _saat_esles(metin_bilgi: dict[str, Any], time_of_day: dict[str, Any]) -> str
         tum_soz = [w for w in _kimlik_ad.ad_sozcukleri(kaynak) if w not in GENEL_SOZCUKLER and len(w) >= 3]
 
         # Saat dilimi celiskisi kontrolu (or. alacakaranlik planina gece baglama)
-        dilim = _kimlik_ad.saat_dilimi(tid) or _kimlik_ad.saat_dilimi(tr_metin)
-        if not dilim:
-            for aday_d in _SAAT_CELISKI:
-                if _token_var(aday_d, id_soz):
-                    dilim = aday_d
-                    break
-        if dilim and any(_token_var(c, tokenler) for c in _SAAT_CELISKI.get(dilim, ())):
-            # Planda acikca celisen baska bir gun saati geciyor (ve bu saat dilimi kendisi gecmiyor)
-            if not _token_var(dilim, tokenler):
+        dilim = _saat_dilimi_coz(tid, tr_metin, en_metin, id_soz, tum_soz, t_kavram)
+        if dilim:
+            celiski_var = any(_token_var(c, tokenler) or c in kavramlar for c in _SAAT_CELISKI.get(dilim, ()))
+            if celiski_var and not _aile_kaniti(dilim, tokenler, kavramlar, tam):
                 continue
 
         puan = 0.0
-        # 1) Birlesik saat/isik kavramlari (dolunay/full moon, gece yarisi/midnight, gun batimi vb.)
+        # 1) Birlesik saat/isik kavramlari (dolunay/full moon, ay isigi/moonlight, gece yarisi/midnight, gun batimi vb.)
         for k in (kavramlar & t_kavram):
             puan += 5.5
 
         # 2) Kimlik adi sozcukleri (or. moonlight, dolunay, night, dawn, evening)
         for w in id_soz:
-            if _token_var(w, tokenler):
+            if _token_var(w, tokenler) or w in kavramlar:
                 puan += 4.0
 
-        # 3) Belirgin isik/hava sozcukleri (dolunay, gece, sabah, aksam, alacakaranlik, sis, firtina, yagmur)
-        isik_hit = 0
+        # 3) Belirgin isik/hava sozcukleri (dolunay, ay isigi, mehtap, gece, sabah, aksam, alacakaranlik, safak, gunduz, oglen)
         for w in set(tum_soz):
             if w in id_soz:
                 continue
-            if w in ("dolunay", "moonlight", "moon", "gece", "night", "midnight", "sabah", "morning",
-                     "aksam", "evening", "alacakaranlik", "twilight", "dusk", "safak", "dawn", "gunduz", "daytime"):
-                if _token_var(w, tokenler):
+            if w in _SAAT_SOZCUK_KUMESI:
+                if _token_var(w, tokenler) or w in kavramlar:
                     puan += 3.5
-                    isik_hit += 1
             elif w in ("sis", "fog", "mist", "firtina", "storm", "yagmur", "rain", "kar", "snow", "bulut", "cloud"):
                 if _token_var(w, tokenler):
                     puan += 1.2
-                    isik_hit += 1
+
+        # 4) Ayni saat ailesi esanlamlilari (or. tekil gece kartina dolunay/ay isigi/mehtap/karanlikta; gunduz kartina oglen)
+        if puan < 3.0 and dilim and _aile_kaniti(dilim, tokenler, kavramlar, tam):
+            puan += 3.2
 
         if puan > en_iyi_puan:
             en_iyi_puan = puan
@@ -648,7 +739,7 @@ def _saat_esles(metin_bilgi: dict[str, Any], time_of_day: dict[str, Any]) -> str
     return en_iyi_id if en_iyi_puan >= 3.0 else ""
 
 
-def _nesne_esles(metin_bilgi: dict[str, Any], objects: dict[str, Any]) -> list[str]:
+def _nesne_esles(metin_bilgi: dict[str, Any], objects: dict[str, Any], *, tarihsel: bool = False) -> list[str]:
     """Plan metninden kayitli nesne kimliklerini esler. Malzeme sifati tek basina yetmez."""
     if not objects:
         return []
@@ -659,9 +750,12 @@ def _nesne_esles(metin_bilgi: dict[str, Any], objects: dict[str, Any]) -> list[s
         return []
 
     plan_hayalet = bool(_HAYALET_RE.search(tam))
+    acik_modern = _sureklilik_kalite.acik_modern_cihaz_geciyor_mu(tam) if tarihsel else False
     eslesen: list[str] = []
     for oid, kayit in objects.items():
         tr_metin, en_metin = _kayit_metni(kayit)
+        if tarihsel and _sureklilik_kalite.modern_nesne_mi(oid, en_metin, tr_metin) and not acik_modern:
+            continue
         kaynak = f"{oid.replace('_', ' ')} {tr_metin} {en_metin}"
         obj_kavram = _genislet_kavramlar(kaynak)
         id_soz = [w for w in _kimlik_ad.ad_sozcukleri(oid) if w not in GENEL_SOZCUKLER]
@@ -753,9 +847,12 @@ def kimlik_metinde_geciyor_mu(grup: str, oid: str, kayit: Any, kaynak_metin: str
     # Ek esnek kanit: kimlik id'sinin veya kisa TR adinin anlamli sozcuklerinden biri metinde geciyor mu?
     tr_metin, en_metin = _kayit_metni(kayit)
     id_soz = [w for w in _kimlik_ad.ad_sozcukleri(oid) if w not in GENEL_SOZCUKLER and len(w) >= 3]
-    # Kamera/telefon kimliklerinde yalniz gercek cihaz kelimeleri kanittir (sinematografi kamerasi temizlendi)
+    # Kamera/telefon kimliklerinde yalniz acik fiziksel cihaz ifadeleri kanittir ("fotograf gercekciligi" veya sinematografi kamerasi degil)
     if any(w in ("smartphone", "camera", "kamera", "telefon", "phone") for w in id_soz):
-        return any(_token_var(w, bilgi["tokenler_kamera_temiz"]) for w in ("smartphone", "telefon", "phone", "cellphone", "fotograf"))
+        return (
+            _sureklilik_kalite.acik_modern_cihaz_geciyor_mu(kaynak_metin)
+            or any(_token_var(w, bilgi["tokenler_kamera_temiz"]) for w in ("smartphone", "telefon", "phone", "cellphone"))
+        )
     if id_soz and any(_token_var(w, bilgi["tokenler_kamera_temiz"]) for w in id_soz):
         return True
     tr_soz = [w for w in _kimlik_ad.ad_sozcukleri(tr_metin) if w not in GENEL_SOZCUKLER and len(w) >= 4]
@@ -787,12 +884,20 @@ def plani_bagla(shot: dict[str, Any], cont: dict[str, Any], ipucu: dict[str, Any
     ipucu_loc = ipucu_loc if ipucu_loc in locations else ""
     ipucu_time = str(ipucu.get("time") or "").strip()
     ipucu_time = ipucu_time if ipucu_time in time_of_day else ""
-    ipucu_props = [p for p in (ipucu.get("props") or []) if p in objects]
+    tarihsel = _sureklilik_kalite.tarihsel_donem_mi(_ortak.donem(cont))
+    acik_modern_shot = _sureklilik_kalite.acik_modern_cihaz_geciyor_mu(bilgi["tam_kamera_temiz"]) if tarihsel else True
+    ipucu_props = [
+        p for p in (ipucu.get("props") or [])
+        if p in objects and not (
+            tarihsel and not acik_modern_shot
+            and _sureklilik_kalite.modern_nesne_mi(p, *_kayit_metni(objects[p])[::-1])
+        )
+    ]
 
     bulunan_kar = _karakter_esles(bilgi, characters)
     bulunan_loc = _mekan_esles(bilgi, locations)
     bulunan_time = _saat_esles(bilgi, time_of_day)
-    bulunan_props = _nesne_esles(bilgi, objects)
+    bulunan_props = _nesne_esles(bilgi, objects, tarihsel=tarihsel)
 
     yeni_kar = list(dict.fromkeys([*mevcut_kar, *ipucu_kar, *bulunan_kar]))
     yeni_loc = mevcut_loc or ipucu_loc or bulunan_loc
@@ -1248,3 +1353,219 @@ def planlari_bagla(
         "uyarilar": uyarilar,
         "yazildi": yazildi,
     }
+
+
+def sahne_metinleri(sahne: dict[str, Any]) -> dict[str, Any]:
+    """Senaryo sahnesinin tum metin alanlarini (baslik, slugline, ozet, olay, replik, ses, serbest_beyan) toplar."""
+    s = sahne if isinstance(sahne, dict) else {}
+    parcalar: list[str] = [
+        str(s.get(k) or "").strip()
+        for k in ("baslik", "slugline", "ozet", "olay", "aksiyon", "gorsel", "metin", "kaynak_satir")
+    ]
+    for r in s.get("replik") or []:
+        if isinstance(r, dict):
+            parcalar.append(str(r.get("kim") or "").strip())
+            parcalar.append(str(r.get("soz") or "").strip())
+        elif isinstance(r, str):
+            parcalar.append(r.strip())
+    ses = s.get("ses") if isinstance(s.get("ses"), dict) else {}
+    for k in ("ortam", "efekt"):
+        if str(ses.get(k) or "").strip():
+            parcalar.append(str(ses[k]).strip())
+    sb = s.get("serbest_beyan") if isinstance(s.get("serbest_beyan"), dict) else {}
+    for val in sb.values():
+        if isinstance(val, str) and val.strip():
+            parcalar.append(val.strip())
+        elif isinstance(val, list):
+            parcalar.extend(str(x).strip() for x in val if str(x or "").strip())
+
+    tr_ham = " . ".join(dict.fromkeys(p for p in parcalar if p))
+    tam_temiz = yerine_temizle(tr_ham)
+    tam_kamera_temiz = sinematografi_kamera_temizle(tam_temiz)
+    return {
+        "tr": tr_ham,
+        "en": "",
+        "tam": tam_temiz,
+        "tam_kamera_temiz": tam_kamera_temiz,
+        "tokenler": _token_listesi(tam_temiz),
+        "tokenler_kamera_temiz": _token_listesi(tam_kamera_temiz),
+        "kavramlar": _genislet_kavramlar(tam_temiz),
+        "kavramlar_kamera_temiz": _genislet_kavramlar(tam_kamera_temiz),
+    }
+
+
+def sahneyi_bagla(
+    sahne: dict[str, Any],
+    cont: dict[str, Any],
+    plan_baglari: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Tek bir senaryo sahnesi icin 4 gruplu (karakterler, mekan, saat, nesneler) deterministik kimlik eslesmesi."""
+    cont = cont if isinstance(cont, dict) else {}
+    characters = cont.get("characters") if isinstance(cont.get("characters"), dict) else {}
+    locations = cont.get("locations") if isinstance(cont.get("locations"), dict) else {}
+    time_of_day = cont.get("time_of_day") if isinstance(cont.get("time_of_day"), dict) else {}
+    objects = cont.get("objects") if isinstance(cont.get("objects"), dict) else {}
+
+    bilgi = sahne_metinleri(sahne)
+
+    mevcut_kar = [c for c in (sahne.get("karakterler") or []) if str(c).strip()]
+    mevcut_loc = str(sahne.get("mekan") or "").strip()
+    mevcut_time = str(sahne.get("saat") or "").strip()
+    mevcut_obj = [n for n in (sahne.get("nesneler") or []) if str(n).strip()]
+
+    # Sahneye bagli planlardan gelen (varsa) kimlik baglari
+    bag_map = {
+        str(b.get("shot")): b
+        for b in (plan_baglari or [])
+        if isinstance(b, dict) and b.get("shot")
+    }
+    bagli_planlar = [bag_map[pid] for pid in (sahne.get("planlar") or []) if pid in bag_map]
+    plan_kar = [c for b in bagli_planlar for c in (b.get("characters") or []) if c in characters]
+    plan_loc = next((str(b.get("location") or "") for b in bagli_planlar if str(b.get("location") or "") in locations), "")
+    plan_time = next((str(b.get("time") or "") for b in bagli_planlar if str(b.get("time") or "") in time_of_day), "")
+    plan_obj = [n for b in bagli_planlar for n in (b.get("props") or []) if n in objects]
+
+    tarihsel = _sureklilik_kalite.tarihsel_donem_mi(_ortak.donem(cont))
+    bulunan_kar = _karakter_esles(bilgi, characters)
+    bulunan_loc = _mekan_esles(bilgi, locations)
+    bulunan_time = _saat_esles(bilgi, time_of_day)
+    bulunan_obj = _nesne_esles(bilgi, objects, tarihsel=tarihsel)
+
+    yeni_kar = list(dict.fromkeys([*mevcut_kar, *plan_kar, *bulunan_kar]))
+    yeni_loc = mevcut_loc or plan_loc or bulunan_loc
+    yeni_time = mevcut_time or plan_time or bulunan_time
+    yeni_obj = list(dict.fromkeys([*mevcut_obj, *plan_obj, *bulunan_obj]))
+
+    eklenen: dict[str, Any] = {}
+    if yeni_kar != mevcut_kar:
+        eklenen["karakterler"] = [c for c in yeni_kar if c not in mevcut_kar]
+    if yeni_loc != mevcut_loc:
+        eklenen["mekan"] = yeni_loc
+    if yeni_time != mevcut_time:
+        eklenen["saat"] = yeni_time
+    if yeni_obj != mevcut_obj:
+        eklenen["nesneler"] = [n for n in yeni_obj if n not in mevcut_obj]
+
+    eslesmeyen_alanlar: list[str] = []
+    if locations and not yeni_loc:
+        eslesmeyen_alanlar.append("mekan")
+    if time_of_day and not yeni_time:
+        eslesmeyen_alanlar.append("saat")
+
+    bagsiz = not yeni_kar and not yeni_loc and not yeni_time and not yeni_obj
+    return {
+        "sahne": str(sahne.get("id") or ""),
+        "karakterler": yeni_kar,
+        "mekan": yeni_loc,
+        "saat": yeni_time,
+        "nesneler": yeni_obj,
+        "eklenen": eklenen,
+        "degisti": bool(eklenen),
+        "eslesmeyen_alanlar": eslesmeyen_alanlar,
+        "bagsiz": bagsiz,
+    }
+
+
+def sahneleri_bagla(
+    film: Path | str,
+    *,
+    yaz: bool = False,
+    kaynak: str | None = None,
+    plan_baglari: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """02_senaryo/senaryo.json sahnelerini continuity.json kimliklerine (karakterler, mekan, saat, nesneler) baglar.
+    Mevcut dolu alanlari ezmez; onayli senaryoda kaynak='otomatik' iken dosyaya yazmaz."""
+    film = Path(film)
+    cont = _ortak.json_oku(film / "continuity.json", {}) or {}
+    sen_yol = film / "02_senaryo" / "senaryo.json"
+    sen = _ortak.json_oku(sen_yol, {}) or {}
+    sahneler = sen.get("sahneler") if isinstance(sen.get("sahneler"), list) else []
+
+    kimlik_var = any(
+        isinstance(cont.get(g), dict) and bool(cont.get(g))
+        for g in ("characters", "locations", "objects", "time_of_day")
+    )
+    if not sahneler or not kimlik_var:
+        return {
+            "sahneler": [],
+            "guncellenen": [],
+            "eslesmeyen": [],
+            "bagsiz_sahneler": [],
+            "uyarilar": [],
+            "yazildi": False,
+        }
+
+    if plan_baglari is None:
+        sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}
+        plan_baglari = [
+            {
+                "shot": s.get("id"),
+                "characters": s.get("characters") or [],
+                "location": s.get("location") or "",
+                "time": s.get("time") or "",
+                "props": s.get("props") or [],
+            }
+            for s in (sl.get("shots") or [])
+            if isinstance(s, dict) and s.get("id")
+        ]
+
+    sonuclar: list[dict[str, Any]] = []
+    sonuc_map: dict[str, dict[str, Any]] = {}
+    guncellenen: list[str] = []
+    eslesmeyen: list[dict[str, Any]] = []
+    bagsiz_sahneler: list[str] = []
+    uyarilar: list[str] = []
+
+    for s in sahneler:
+        if not isinstance(s, dict) or not s.get("id"):
+            continue
+        r = sahneyi_bagla(s, cont, plan_baglari=plan_baglari)
+        sonuclar.append(r)
+        sonuc_map[s["id"]] = r
+        if r["degisti"]:
+            guncellenen.append(s["id"])
+        if r["bagsiz"]:
+            bagsiz_sahneler.append(s["id"])
+            eslesmeyen.append({"sahne": s["id"], "alanlar": ["karakterler", "mekan", "saat", "nesneler"], "bagsiz": True})
+        elif r["eslesmeyen_alanlar"]:
+            eslesmeyen.append({"sahne": s["id"], "alanlar": r["eslesmeyen_alanlar"], "bagsiz": False})
+
+    yazildi = False
+    neden = ""
+    if yaz and guncellenen:
+        hikaye_j = _ortak.json_oku(film / "02_senaryo" / "hikaye.json", {}) or {}
+        sen_meta = hikaye_j.get("senaryo") if isinstance(hikaye_j.get("senaryo"), dict) else {}
+        onayli = bool(sen_meta.get("durum") == "onayli" or sen_meta.get("onay"))
+        if onayli and kaynak == "otomatik":
+            neden = "senaryo onayli: pilot onayli senaryoya yazmaz; yonetmen uygulayip yeniden onaylar"
+        else:
+            import _senaryo
+            if sen_yol.exists():
+                _senaryo.yedekle_v1(sen_yol)
+            yeni_sahneler = []
+            for s in sahneler:
+                sid = s.get("id") if isinstance(s, dict) else None
+                r = sonuc_map.get(sid) if sid else None
+                if r and r["degisti"]:
+                    s = {
+                        **s,
+                        "karakterler": r["karakterler"],
+                        "mekan": r["mekan"],
+                        "saat": r["saat"],
+                        "nesneler": r["nesneler"],
+                    }
+                yeni_sahneler.append(s)
+            _senaryo.kaydet(film, {**sen, "sahneler": yeni_sahneler})
+            yazildi = True
+
+    out: dict[str, Any] = {
+        "sahneler": sonuclar,
+        "guncellenen": guncellenen,
+        "eslesmeyen": eslesmeyen,
+        "bagsiz_sahneler": bagsiz_sahneler,
+        "uyarilar": uyarilar,
+        "yazildi": yazildi,
+    }
+    if neden:
+        out["neden"] = neden
+    return out
