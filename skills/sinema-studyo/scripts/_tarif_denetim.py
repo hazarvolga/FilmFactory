@@ -467,12 +467,14 @@ def denetle(
 # Mevcut _MEKAN_RE, _EYLEM_RE, _HAVA_RE ve _BENZETME_EN_RE desenlerini tek kaynak olarak yeniden kullanir.
 _HAVA_ZEMIN_SIFAT_RE = re.compile(
     r"\b(?:"
-    r"(?:rain|water|seawater|storm|salt|mud|snow|frost)[-\s]+"
+    r"(?:rain|water|seawater|storm|mud|snow|frost)[-\s]+"
     r"(?:soaked|drenched|slicked|streaked|covered|caked|splattered|stained|dusted|wet)|"
+    r"salt[-\s]+(?:soaked|drenched|wet)|"
     r"dripping[-\s]+wet|waterlogged|drenched|soaked|muddy|soggy|dripping|rainy|wet"
     r")\b",
     re.IGNORECASE,
 )
+_GOZ_SONRA_RE = re.compile(r"^\s*(?:eyes?|iris(?:es)?|gaze|stare|pupils?)\b", re.IGNORECASE)
 _MEKAN_ON_EDAT = (
     r"(?:(?:while|amidst?|through|along|across|against|beside|behind|near|under|over|into|onto|from|in|on|at|by)\s+)?"
     r"(?:(?:the|a|an|this|that)\s+)?"
@@ -525,9 +527,12 @@ def _parca_temizle(
         tok = m.group(0).strip()
         _ekle_tekil(eklenen, gorulen, tok)
         degisti = True
-        if "ghost" in tok.lower() and not gaunt_var:
-            gaunt_var = True
-            return "gaunt"
+        if "ghost" in tok.lower():
+            if _GOZ_SONRA_RE.match(metin[m.end():]):
+                return " " if re.search(r"\bpale\b", metin, re.IGNORECASE) else "pale"
+            if not gaunt_var:
+                gaunt_var = True
+                return "gaunt"
         return " "
 
     if _BENZETME_EN_RE.search(metin):

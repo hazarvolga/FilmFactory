@@ -71,7 +71,7 @@ def _alanlar(cont: dict, ad: str) -> dict[str, str] | None:
     return okunan or None
 
 
-def _panel_plani(tarif, tur, donem, prop, yol, kareler, alanlar=None) -> list[dict]:
+def _panel_plani(tarif, tur, donem, prop, yol, kareler, alanlar=None, mekan_kartlari=None) -> list[dict]:
     """[{panel, islem, kaynak, kaynak_panel, gorseller (sembolik: 'on'/'yuz_on' ya da turntable Path), istem}]"""
     plan = []
     uretildi: set[str] = set()
@@ -83,15 +83,18 @@ def _panel_plani(tarif, tur, donem, prop, yol, kareler, alanlar=None) -> list[di
             gorseller = [kareler[panel]] + ([kp] if kp else [])
             plan.append({"panel": panel, "islem": "edit", "kaynak": "3b+edit", "kaynak_panel": kp,
                          "gorseller": gorseller,
-                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, yapi=True, alanlar=alanlar)})
+                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, yapi=True, alanlar=alanlar,
+                                                  mekan_kartlari=mekan_kartlari)})
         elif panel == "on":
             plan.append({"panel": panel, "islem": "t2i", "kaynak": "t2i", "kaynak_panel": None,
                          "gorseller": [],
-                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, alanlar=alanlar)})
+                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, alanlar=alanlar,
+                                                  mekan_kartlari=mekan_kartlari)})
         else:
             plan.append({"panel": panel, "islem": "edit", "kaynak": "edit", "kaynak_panel": kp,
                          "gorseller": [kp],
-                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, alanlar=alanlar)})
+                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, alanlar=alanlar,
+                                                  mekan_kartlari=mekan_kartlari)})
         uretildi.add(panel)
     return plan
 
@@ -141,9 +144,14 @@ def k_sayfa(a) -> None:
     if son.exists() or yarim.exists() or son.with_name(f"{sayfa}.png").exists():
         _ortak.hata(f"sayfa zaten var: {sayfa}")
     alanlar = _alanlar(cont, a.ad)
-    temiz_tarif, temiz_alanlar, ayiklanan = ks.tarif_ve_alan_temizle(tarif, alanlar)
-    prop, prop_kaynak = ks.prop_sec(temiz_tarif, getattr(a, "prop", ""), alanlar=temiz_alanlar)
-    plan = _panel_plani(tarif, tur, donem, prop, secim["yol"], secim["kareler"], alanlar=alanlar)
+    mekan_kartlari = cont.get("locations") if isinstance(cont, dict) else None
+    temiz_tarif, temiz_alanlar, ayiklanan = ks.tarif_ve_alan_temizle(tarif, alanlar, mekan_kartlari=mekan_kartlari)
+    prop, prop_kaynak = ks.prop_sec(
+        temiz_tarif, getattr(a, "prop", ""), alanlar=temiz_alanlar, mekan_kartlari=mekan_kartlari,
+    )
+    plan = _panel_plani(
+        tarif, tur, donem, prop, secim["yol"], secim["kareler"], alanlar=alanlar, mekan_kartlari=mekan_kartlari,
+    )
     ozet = {"sayfa": sayfa, "png": _rel(film, kok / f"{sayfa}.png"), "seed": seed, "yol": secim["yol"],
             "yol_neden": secim["neden"], "prop": prop, "prop_kaynak": prop_kaynak, "ayiklanan": ayiklanan,
             "tahmin_dk": _tahmin_dk(len(plan)),
@@ -237,7 +245,9 @@ def _duzeltme_temeli(panel: str, temel_tercih: str, bolge, yarim: Path) -> Path:
     return yarim / "on.png"
 
 
-def _panel_duzelt(a, yarim: Path, tarif, tur, donem, prop, seed, bolge, alanlar=None) -> tuple[str, list[dict], str]:
+def _panel_duzelt(
+    a, yarim: Path, tarif, tur, donem, prop, seed, bolge, alanlar=None, mekan_kartlari=None,
+) -> tuple[str, list[dict], str]:
     """Hedef paneli yerinde degistirir (once yeni dosyaya, sonra uzerine). Donus: (kaynak, girdi kaydi, kaynak_panel). Hic t2i yok."""
     g = _gorsel()
     hedef, yeni = yarim / f"{a.panel}.png", yarim / f"{a.panel}.yeni.png"
@@ -250,7 +260,10 @@ def _panel_duzelt(a, yarim: Path, tarif, tur, donem, prop, seed, bolge, alanlar=
                                       komut="duzelt", ref=[]))
     else:
         if temel != hedef:
-            istem = f"{ks.panel_istemi(a.panel, tarif, tur, donem, prop, alanlar=alanlar)} Change only this: {talimat}."
+            istem = (
+                f"{ks.panel_istemi(a.panel, tarif, tur, donem, prop, alanlar=alanlar, mekan_kartlari=mekan_kartlari)} "
+                f"Change only this: {talimat}."
+            )
         else:
             istem = g.cerrahi_zarf_istem(talimat, ks._KELIME[tur])
         w, h = _boyut(a.panel)
@@ -286,11 +299,12 @@ def k_sayfa_panel(a) -> None:
     yarim = kok / f"{yeni_ad}.yarim"
     _surum_kopyala(kaynak.resolve(), yarim, veri)
     alanlar = _alanlar(cont, a.ad)
-    temiz_tarif, temiz_alanlar, ayiklanan = ks.tarif_ve_alan_temizle(tarif, alanlar)
-    prop = str(veri.get("prop") or ks.prop_sec(temiz_tarif, alanlar=temiz_alanlar)[0])
+    mekan_kartlari = cont.get("locations") if isinstance(cont, dict) else None
+    temiz_tarif, temiz_alanlar, ayiklanan = ks.tarif_ve_alan_temizle(tarif, alanlar, mekan_kartlari=mekan_kartlari)
+    prop = str(veri.get("prop") or ks.prop_sec(temiz_tarif, alanlar=temiz_alanlar, mekan_kartlari=mekan_kartlari)[0])
     try:
         islem_kaynak, girdiler, kaynak_panel = _panel_duzelt(
-            a, yarim, tarif, tur, donem, prop, seed, bolge, alanlar=alanlar,
+            a, yarim, tarif, tur, donem, prop, seed, bolge, alanlar=alanlar, mekan_kartlari=mekan_kartlari,
         )
         paneller = {**veri["paneller"], a.panel: {"dosya": f"{a.panel}.png", "kaynak": islem_kaynak,
                                                   "kaynak_panel": kaynak_panel, "seed": seed, "girdiler": girdiler}}

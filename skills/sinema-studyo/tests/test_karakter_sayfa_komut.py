@@ -423,3 +423,29 @@ def test_panel_plani_yuz_on_siralamasini_garantiler(monkeypatch):
     monkeypatch.setattr(ks, "PANELLER", bozuk)
     with pytest.raises(ValueError, match="yuz_on"):
         kk._panel_plani(TARIF, "insan", "", "", "flux", None)
+
+
+def test_sayfa_mekan_kartlarini_tariften_ayiklar(ortam, capsys):
+    film, cagrilar, _ = ortam
+    cont = {
+        "locations": {"galata_gece": {"tr": "Galata Kulesi"}},
+        "characters": {
+            "ayse": {
+                "description": "woman in her thirties, olive wool coat, dark boots, Galata stone steps",
+            }
+        },
+    }
+    (film / "continuity.json").write_text(json.dumps(cont), encoding="utf-8")
+    kk.k_sayfa(_a())
+    out = _json(capsys)
+    assert any("galata" in a.lower() for a in out["ayiklanan"])
+    for c in cagrilar:
+        assert "galata" not in c["prompt"].lower(), (c["cikti"].stem, c["prompt"])
+    sayfa = film / "01_bible" / "referans" / "karakter" / "ayse__sayfa__s42"
+    veri = ks.sayfa_dogrula(film, sayfa, "ayse")
+    assert any("galata" in a.lower() for a in veri["ayiklanan"])
+
+    cagrilar.clear()
+    kk.k_sayfa_panel(_pa(panel="profil", temel="on", talimat="straighten posture"))
+    _json(capsys)
+    assert "galata" not in cagrilar[-1]["prompt"].lower()

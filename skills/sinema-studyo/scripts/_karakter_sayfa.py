@@ -59,10 +59,31 @@ _KILIT = {
 _DETAY_KILIT_INSAN = {
     "yuz_on": "same person, same face, hair and skin",
     "yuz_profil": "same person, same face, hair and skin",
-    "goz": "same person, same face and eye",
-    "eller": "same person, same face, skin and hands",
-    "ayakkabi": "same person, same face and footwear",
-    "prop": "same person, same face and costume fabric",
+    "goz": "same person, same eye, brow and skin",
+    "eller": "same person, same hands, skin tone and sleeve cuffs",
+    "ayakkabi": "same person, same footwear and lower garment",
+    "prop": "same person, same outer garment and costume fabric",
+}
+_DETAY_KILIT_HAYVAN = {
+    "yuz_on": "same animal, same face, fur and markings",
+    "yuz_profil": "same animal, same face, fur and markings",
+    "goz": "same animal, same eye, iris and surrounding fur",
+    "eller": "same animal, same front paws, fur and markings",
+    "ayakkabi": "same animal, same feet or paws, claws and fur",
+    "prop": "same animal, same coat, fur and surface markings",
+}
+_DETAY_KILIT_YARATIK = {
+    "yuz_on": "same creature, same face, surface details and markings",
+    "yuz_profil": "same creature, same face, surface details and markings",
+    "goz": "same creature, same eye, brow and surface details",
+    "eller": "same creature, same hands or paws and surface details",
+    "ayakkabi": "same creature, same feet or paws and surface details",
+    "prop": "same creature, same surface details and markings",
+}
+_DETAY_KILIT = {
+    "insan": _DETAY_KILIT_INSAN,
+    "hayvan": _DETAY_KILIT_HAYVAN,
+    "yaratik": _DETAY_KILIT_YARATIK,
 }
 _SAC_TUTARLILIK_PANELLER = frozenset({"arka", "profil", "yuz_profil"})
 _TAM_BOY = "whole body from head to feet visible in frame"
@@ -174,7 +195,9 @@ def _aci(panel: str, tur: str, prop: str, ref_img: str = "image 1") -> str:
 
 def _tur_eki(tur: str, panel: str = "on") -> str:
     if tur == "hayvan":
-        return "Natural animal anatomy and proportions, bare animal with no accessories."
+        if panel in UST:
+            return "Natural animal anatomy and proportions, bare animal with no accessories."
+        return "Natural animal anatomy, bare animal with no accessories."
     if tur == "yaratik":
         return "Anatomy exactly as described, " + _karakter.YARATIK_UZUV.rstrip(", ") + "."
     if panel in UST:
@@ -187,11 +210,9 @@ def _arka_plan_sifirla(tur: str) -> str:
 
 
 def _detay_kilit(panel: str, tur: str, tasinan_var: bool) -> str:
-    if tur != "insan":
-        return _KILIT[tur]
     if panel == "prop" and tasinan_var:
-        return "same person, same face and carried item"
-    return _DETAY_KILIT_INSAN.get(panel, _KILIT["insan"])
+        return f"same {_KELIME[tur]}, same carried item"
+    return _DETAY_KILIT[tur].get(panel, _KILIT[tur])
 
 
 _BOS_ALAN = frozenset({"", "none", "n/a", "na", "nothing", "-", "yok", "no clothing", "null"})
@@ -207,15 +228,17 @@ def _alan_degeri(alanlar: dict | None, anahtar: str) -> str:
 def tarif_ve_alan_temizle(
     tarif: str,
     alanlar: dict | None = None,
+    *,
+    mekan_kartlari=None,
 ) -> tuple[str, dict[str, str] | None, list[str]]:
     """Tarif ve (varsa) alanlardan mekan/eylem/hava/zemin ve benzetmeleri `_tarif_denetim` ile ayiklar.
     Donus: (temiz_tarif, temiz_alanlar, ayiklanan)."""
-    temiz_tarif, ayik_tarif = _tarif_denetim.tarif_temizle(tarif)
+    temiz_tarif, ayik_tarif = _tarif_denetim.tarif_temizle(tarif, mekan_kartlari=mekan_kartlari)
     ayiklanan = list(ayik_tarif)
     gorulen = {a.lower() for a in ayiklanan}
     temiz_alanlar: dict[str, str] | None = None
     if isinstance(alanlar, dict):
-        temiz_alanlar, ayik_alan = _tarif_denetim.alanlari_temizle(alanlar)
+        temiz_alanlar, ayik_alan = _tarif_denetim.alanlari_temizle(alanlar, mekan_kartlari=mekan_kartlari)
         for a in ayik_alan:
             if a.lower() not in gorulen:
                 ayiklanan.append(a)
@@ -318,11 +341,11 @@ def _panel_odagi(
     if panel == "goz":
         goz = _alan_degeri(alanlar, "goz")
         yas = _alan_degeri(alanlar, "yas")
-        ten = _alan_degeri(alanlar, "ten")
+        ten = "" if tur == "hayvan" else _alan_degeri(alanlar, "ten")
         parcalar = [p for p in (goz, yas, ten) if p]
         if not goz:
             parcalar = _parca_sec(temiz_tarif, _GOZ_PARCA_RE, disla=_GIYSI_PARCA_RE) + parcalar
-        if not ten and not alanlar:
+        if not ten and not alanlar and tur != "hayvan":
             parcalar.extend(_parca_sec(temiz_tarif, _TEN_PARCA_RE, disla=_GIYSI_PARCA_RE))
         if not parcalar:
             parcalar.append(_kisa_kimlik(temiz_tarif, alanlar, tur))
@@ -331,11 +354,11 @@ def _panel_odagi(
     if panel == "eller":
         eller = _alan_degeri(alanlar, "eller")
         yas = _alan_degeri(alanlar, "yas")
-        ten = _alan_degeri(alanlar, "ten")
+        ten = "" if tur == "hayvan" else _alan_degeri(alanlar, "ten")
         parcalar = [p for p in (eller, yas, ten) if p]
         if not eller:
             parcalar = _parca_sec(temiz_tarif, _ELLER_PARCA_RE, disla=_ALT_GIYSI_RE) + parcalar
-        if not ten and not alanlar:
+        if not ten and not alanlar and tur != "hayvan":
             parcalar.extend(_parca_sec(temiz_tarif, _TEN_PARCA_RE, disla=_GIYSI_PARCA_RE))
         if tur == "insan":
             parcalar.extend(_kiyafet_parca(alanlar, temiz_tarif, _KOL_UCU_RE))
@@ -371,13 +394,14 @@ def panel_istemi(
     prop: str = "",
     yapi: bool = False,
     alanlar: dict | None = None,
+    mekan_kartlari=None,
 ) -> str:
     """Panel istemi. `on` (yapi=False) metinden uretimdir; `goz`/`yuz_profil` image 1 (`yuz_on.png`), digerleri
     image 1 (`on.png`) kilidiyle duzenlemedir. `yapi=True` (3B yolu): image 1 turntable acisi, `on` disinda
     image 2 = `on.png`. Panel istemine girmeden once tarif ve alanlar temizlenir; detay panelleri tam tarif almaz."""
     tur = _tur(tur)
     kelime = _KELIME[tur]
-    temiz_tarif, temiz_alanlar, _ = tarif_ve_alan_temizle(tarif, alanlar)
+    temiz_tarif, temiz_alanlar, _ = tarif_ve_alan_temizle(tarif, alanlar, mekan_kartlari=mekan_kartlari)
     temiz_tarif = temiz_tarif or kelime
     panel_odak, etkin_prop = _panel_odagi(panel, temiz_tarif, prop, temiz_alanlar, tur)
     donem_eki = f" Period: {str(donem).strip().rstrip('.')}." if str(donem or "").strip() else ""
@@ -420,11 +444,11 @@ def panel_istemi(
 _YAN_CUMLE = re.compile(r"\b(?:holding|carrying)\b\s+(.+)", re.IGNORECASE)
 
 
-def prop_sec(tarif: str, prop: str = "", alanlar: dict | None = None) -> tuple[str, str]:
+def prop_sec(tarif: str, prop: str = "", alanlar: dict | None = None, *, mekan_kartlari=None) -> tuple[str, str]:
     """(metin, kaynak): --prop > alanlar['tasinan'] > tarifteki holding|carrying yan cumlesi > kostum detayi."""
     if str(prop or "").strip():
         return str(prop).strip(), "arg"
-    temiz_tarif, temiz_alanlar, _ = tarif_ve_alan_temizle(tarif, alanlar)
+    temiz_tarif, temiz_alanlar, _ = tarif_ve_alan_temizle(tarif, alanlar, mekan_kartlari=mekan_kartlari)
     tasinan = _alan_degeri(temiz_alanlar, "tasinan")
     if tasinan:
         return tasinan, "alanlar"

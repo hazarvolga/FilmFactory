@@ -219,9 +219,20 @@ def test_tarif_temizle_ve_alanlari_temizle_ortak_desenleri_kullanir():
     assert "aged sailor" in low2 and "wool coat" in low2 and "boots" in low2 and "gaunt face" in low2
     assert ayik2
 
-    # Masum kiyafet ve doku tamlamalari bozulmadan aynen korunur
-    masum = "floor-length storm-grey wool kaftan, desert brown leather riding boots, oak walking cane, scar running down his left cheek"
+    # Masum kiyafet ve doku tamlamalari bozulmadan aynen korunur (denizci salt-stained dahil)
+    masum = (
+        "floor-length storm-grey wool kaftan, salt-stained dark wool cloak, "
+        "desert brown leather riding boots, oak walking cane, scar running down his left cheek"
+    )
     assert td.tarif_temizle(masum) == (masum, [])
+    assert td.tarif_temizle("salt-soaked dark wool cloak") == ("dark wool cloak", ["salt-soaked"])
+
+    # Goz baglaminda ghostly / ghost-like -> pale (gaunt eyes olmaz)
+    assert td.tarif_temizle("ghostly eyes, sunken ghost-like face") == (
+        "pale eyes, sunken gaunt face",
+        ["ghostly", "ghost-like"],
+    )
+    assert td.tarif_temizle("pale ghostly eyes") == ("pale eyes", ["ghostly"])
 
     ham_alan = {"yuz": "gaunt ghostly face", "kiyafet": "drenched dark wool cloak", "tasinan": "none"}
     temiz_alan, ayik_alan = td.alanlari_temizle(ham_alan)
