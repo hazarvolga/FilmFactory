@@ -30,7 +30,7 @@ Kurallar:
 - `grade_lock` grade'e alan bırakır: **nötr renk, yumuşak kontrast**. Filmin renk tonunu
   (teal-orange, soğuk, solgun) prompt'a gömme; renk katmanında (`07_renk/grade.json`) verilir. İstisna: sahnenin ışığı
   hikâyenin parçasıysa (gün batımı, neon gece) onu `time_of_day` ile yaz.
-- Karakter kilidi: yaş aralığı, saç, kıyafet, ayırt edici tek detay. Ünlü adı, yaşayan yönetmen adı veya gerçek kişi yok.
+- Karakter Kimlik Kilidi (13 alan: `tur` + 12 görsel alan): `tur` (`insan | hayvan | yaratik`) ve şu sırayla 12 görsel alan (`yas`, `yapi`, `yuz`, `goz`, `sac`, `ten`, `kiyafet`, `ayakkabi`, `eller`, `tasinan`, `palet`, `ayirt`). `continuity.json` kaydı derlenmiş İngilizce `description` (insan için 45-90 kelime), Türkçe `tr`, `tur`, `alanlar` (EN), `alanlar_tr` (TR, isteğe bağlı) ve modelin dönem/senaryodan önerdiği `onerilen_alanlar` anahtarlarını taşır; eski 7 alanlı veya yalnız `description`/string kayıtlarla tam geriye uyumludur. Mekân, eylem, hava/saat sözcükleri, belirsiz benzetmeler (`-like`, `gibi`, `ghostly`, `monstrous`), dönemle çelişen modern giysiler, ünlü veya yaşayan yönetmen adları karakter kilidine girmez. 10 panelli karakter sayfası (`gorsel sayfa`) detay panellerini (`goz`, `eller`, `ayakkabi`, `prop`, `yuz_on`, `yuz_profil`) doğrudan bu alanlardan besler.
 - Çoklu durum (`asset_state`): karakter veya mekân sahneler arasında durum değiştiriyorsa (ör. `cabin_dry` / `storm_wet`, yaralı, farklı kostüm) tek metne yığma; ayrı durum anahtarı olarak tanımla.
 - Mekânsal düzen (`GEO SPATIAL LAYOUT` / `direction_lock`): sahnenin sabit sol/sağ nirengilerini, bakış çizgisini, baskın eli ve aksesuar elini kilitle.
 - Mekân kilidi: mimari, yüzeyler, sabit ışık kaynakları, hava. Saat bilgisini ayrı tut.
