@@ -59,9 +59,10 @@ _EYLEM_RE = re.compile(
     r"sprinting|jogging|striding|marching|crawling|climbing|jumping|leaping|fleeing|chasing|pursuing|"
     r"escaping|emerging|entering|exiting|approaching|advancing|retreating|wandering|strolling|pacing|"
     r"emerges?(?:\s+(?:from|out\s+of|through|into)\s+(?:(?:the|a|an)\s+)?[\w-]+(?:\s+[\w-]+){0,3})?|"
+    r"emerging(?:\s+(?:from|out\s+of|through|into)\s+(?:(?:the|a|an)\s+)?[\w-]+(?:\s+[\w-]+){0,3})?|"
     r"ascends?(?:\s+(?:the|a|an)\s+[\w-]+(?:\s+(?:to|toward|towards|onto|into)\s+(?:(?:the|a|an)\s+)?[\w-]+(?:\s+[\w-]+){0,2})?)?|"
     r"descends?(?:\s+(?:the|a|an)\s+[\w-]+(?:\s+(?:to|into|from)\s+(?:(?:the|a|an)\s+)?[\w-]+(?:\s+[\w-]+){0,2})?)?|"
-    r"traces?\s+(?:a|an|the|his|her)\s+(?:course|route|path|line|map)(?:\s+(?:on|across|over)\s+(?:a|an|the)\s+[\w-]+(?:\s+[\w-]+){0,3})?|"
+    r"(?:traces?|tracing)\s+(?:a|an|the|his|her)\s+(?:course|route|path|line|map|chart)(?:\s+(?:on|across|over)\s+(?:a|an|the)\s+[\w-]+(?:\s+[\w-]+){0,3})?|"
     r"boards?\s+(?:the|a|an)\s+(?:ship|galleon|boat|deck|vessel|train|bus|carriage)|"
     r"steps?\s+(?:onto|into|over|through|off)\s+(?:(?:the|a|an)\s+)?[\w-]+(?:\s+[\w-]+){0,2}|"
     r"stepping\s+(?:onto|into|over|through)|"
@@ -70,12 +71,167 @@ _EYLEM_RE = re.compile(
     r"driving|riding\s+(?:a|an|the)|shouting|screaming|yelling|crying\s+out|whispering|speaking|talking|"
     r"laughing|weeping|sobbing|eating|drinking|smoking\s+a|reading\s+(?:a|an|the)|writing\s+(?:on|in|a)|"
     r"drawing\s+(?:on|a)|turning\s+(?:a|the)\s+page|"
+    r"(?:gazing|peering|glancing|scanning|watching)\s+(?:out|across|into|through|over|toward|towards|at\s+(?:the|a|an)\s+[\w-]+)|"
+    r"(?:points?|pointing|gestures?|gesturing|beckons?|beckoning)\s+(?:at|to|toward|towards)|"
     r"standing\s+(?:in|on|at|by|near|beside|under|before|inside|outside)|"
     r"sitting\s+(?:in|on|at|by|beside)|kneeling\s+(?:in|on|at|before)|lying\s+(?:in|on)|"
     r"leaning\s+against|hiding\s+(?:in|behind|under)|waiting\s+(?:in|at|by|for)|"
     r"(?:looking|staring)\s+(?:out|across|toward|towards|at\s+the\s+(?:sea|sky|horizon|street|window|door))"
     r")\b",
     re.IGNORECASE,
+)
+
+# Tam boy karakter sayfasini oturtan/egen sahne pozu sizintilari (DZ-B1).
+_POZ_RE = re.compile(
+    r"\b(?:"
+    r"(?:seated|sitting|kneeling|crouching|crouched|squatting|reclining|reclined|sprawled|slumped|"
+    r"sits?|kneels?|crouches?|squats?|reclines?|"
+    r"lying\s+down|cross[- ]legged|on\s+(?:his|her|their|one'?s)?\s*knees|"
+    r"hunched\s+over\s+(?:a|an|the)\s+[\w-]+(?:\s+[\w-]+){0,2})"
+    r"(?:\s+(?:posture|pose|stance|position|attitude))?"
+    r")\b",
+    re.IGNORECASE,
+)
+
+# Karakter alanlarina sizan mecazi/edebi soyut tamlamalar (DZ-B1).
+_MECAZ_RE = re.compile(
+    r"\b(?:"
+    r"(?:a\s+)?(?:living\s+)?(?:map|roadmap|tapestry|canvas|portrait|echo|mirror|testament|chronicle|ledger|story|weight|burden|aura|mask|veil)\s+"
+    r"of\s+(?:command|authority|power|sorrow|grief|pain|experience|years|age|time|wisdom|hardship|battle|war|storms?|the\s+sea|suffering|regret|tragedy|life|fate|destiny)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+# Ten / yuz alanlarinda kaynakta olmayan obje, murekkep, dovme veya parsomen sizintisi (DZ-B1).
+_TEN_YUZ_OBJE_RE = re.compile(
+    r"\b(?:"
+    r"parchment(?:[- ]like)?|ink[- ]?stained|ink\s+stains?|inked|ink|tattoos?|tattooed|"
+    r"scrolls?|maps?|charts?|compass(?:es)?|quills?|lanterns?|swords?|daggers?|weapons?|books?|ledgers?"
+    r")\b",
+    re.IGNORECASE,
+)
+_KAYNAK_MUREKKEP_DOVME_RE = re.compile(
+    r"\b(?:m[uü]rekkep\w*|ink\w*|d[oö]vme\w*|tattoo\w*|par[sş][oö]men\w*|parchment\w*)\b",
+    re.IGNORECASE,
+)
+
+# DZ-B2: Uydurma nitelik ve somut kaynak detayi koruma desenleri.
+_MIDDLE_AGED_EN_RE = re.compile(r"\bmiddle[- ]aged\b", re.IGNORECASE)
+_MIDDLE_AGED_KAYNAK_RE = re.compile(
+    r"\b(?:orta\s+ya[sş]\w*|middle[- ]aged|40['’]?l\w*|50['’]?l\w*|k[iı]rk\w*|elli\w*|forties|fifties)\b",
+    re.IGNORECASE,
+)
+_SLIM_UYDURMA_RE = re.compile(r"\b(?:lean|skinny|emaciated|lanky|frail)\b", re.IGNORECASE)
+_SLIM_IPUCU_RE = re.compile(
+    r"\b(?:zay[iı]f\w*|s[iı]ska\w*|c[iı]l[iı]z\w*|ince\w*|[cç]elimsiz\w*|kurumu[sş]\w*|atletik\w*|"
+    r"athletic|lean|wiry|gaunt|thin|slender|skinny|frail|emaciated|lanky|bony)\b",
+    re.IGNORECASE,
+)
+_YASLI_KAYNAK_RE = re.compile(r"\b(?:ya[sş]l[iı]\w*|ihtiyar\w*|ak\s+sakall[iı]\w*|elderly|aged|old\s+(?:man|woman))\b", re.IGNORECASE)
+_YASLI_CELISKI_RE = re.compile(r"\b(?:young|youth|twenties|teenage\w*|boy|girl|middle[- ]aged)\b", re.IGNORECASE)
+_GENC_KAYNAK_RE = re.compile(r"\b(?:gen[cç]\w*|[cç]ocuk\w*|delikanl[iı]\w*|mi[cç]o\w*|young|youth|child|boy|girl|teen\w*)\b", re.IGNORECASE)
+_GENC_CELISKI_RE = re.compile(r"\b(?:aged|elderly|old\s+(?:man|woman)|middle[- ]aged|fifties|sixties|seventies|eighties)\b", re.IGNORECASE)
+_IRI_KAYNAK_RE = re.compile(
+    r"\b(?:iri\s+yar[iı]\w*|yap[iı]l[iı]\w*|[sş]i[sş]man\w*|kilolu\w*|kasl[iı]\w*|heybetli\w*|burly|stocky|stout|heavyset|muscular)\b",
+    re.IGNORECASE,
+)
+_IRI_CELISKI_RE = re.compile(r"\b(?:lean|gaunt|wiry|thin|slender|skinny|frail|emaciated)\b", re.IGNORECASE)
+_ZAYIF_KAYNAK_RE = re.compile(r"\b(?:zay[iı]f\w*|s[iı]ska\w*|c[iı]l[iı]z\w*|[cç]elimsiz\w*|lean|gaunt|thin|skinny|frail)\b", re.IGNORECASE)
+_ZAYIF_CELISKI_RE = re.compile(r"\b(?:stocky|burly|stout|heavyset|overweight|obese|broad[- ]shouldered)\b", re.IGNORECASE)
+
+# (etiket_tr, etiket_en, kaynak_re, kaynak_olumsuz_re, hedef_re, hedef_yasak_re)
+_KAYNAK_DETAY_KURALLARI: tuple[
+    tuple[str, str, re.Pattern, re.Pattern | None, re.Pattern, re.Pattern | None],
+    ...,
+] = (
+    (
+        "yalınayak",
+        "barefoot (do not invent boots or shoes)",
+        re.compile(r"\b(?:yal[iı]nayak\w*|[cç][iı]plak\s+ayak\w*|barefoot|bare\s+feet)\b", re.IGNORECASE),
+        None,
+        re.compile(r"\b(?:barefoot|bare\s+feet|unshod)\b", re.IGNORECASE),
+        re.compile(r"\b(?:boots?|shoes?|sandals?|slippers?|clogs?|moccasins?)\b", re.IGNORECASE),
+    ),
+    (
+        "yırtık giysi",
+        "tattered/ragged garment wear",
+        re.compile(r"\b(?:y[iı]rt[iı]k\w*|pa[cç]avra\w*|tattered|ragged|torn|frayed)\b", re.IGNORECASE),
+        None,
+        re.compile(r"\b(?:tattered|ragged|torn|frayed|threadbare|worn-through|ripped|shredded|patched)\b", re.IGNORECASE),
+        None,
+    ),
+    (
+        "aba / pelerin",
+        "cloak / aba / coat",
+        re.compile(r"\b(?:aba(?:s[iı]|y[iı]|l[iı]|n[iı]n)?|pelerin\w*|cloak)\b", re.IGNORECASE),
+        None,
+        re.compile(r"\b(?:cloak|aba|robe|mantle|cape|kaftan|caftan|coat)\b", re.IGNORECASE),
+        None,
+    ),
+    (
+        "kara / siyah renk",
+        "black / dark garment colour",
+        re.compile(r"\b(?:kara|siyah|black)\s+(?:aba\w*|pelerin\w*|kaftan\w*|ceket\w*|palto\w*|cloak|coat|robe|kaftan)\b", re.IGNORECASE),
+        None,
+        re.compile(r"\b(?:black|charcoal|jet|obsidian|pitch[- ]black|dark|soot)\b", re.IGNORECASE),
+        None,
+    ),
+    (
+        "yara izi",
+        "scar",
+        re.compile(r"\b(?:yara\s+iz\w*|yara\s*izli|scar(?:red|s)?)\b", re.IGNORECASE),
+        re.compile(r"\byaras[iı]z\b", re.IGNORECASE),
+        re.compile(r"\b(?:scar(?:red|s|ring)?)\b", re.IGNORECASE),
+        None,
+    ),
+    (
+        "sakal",
+        "beard",
+        re.compile(r"\b(?:sakal\w*|beard(?:ed)?)\b", re.IGNORECASE),
+        re.compile(r"\b(?:sakals[iı]z|beardless|clean[- ]shaven)\b", re.IGNORECASE),
+        re.compile(r"\b(?:beard(?:ed)?|whiskers|stubble|goatee)\b", re.IGNORECASE),
+        re.compile(r"\b(?:clean[- ]shaven|beardless)\b", re.IGNORECASE),
+    ),
+    (
+        "bıyık",
+        "mustache",
+        re.compile(r"\b(?:b[iı]y[iı][kğ]\w*|moustach\w*|mustach\w*)\b", re.IGNORECASE),
+        re.compile(r"\bb[iı]y[iı]ks[iı]z\b", re.IGNORECASE),
+        re.compile(r"\b(?:moustach\w*|mustach\w*|beard\w*)\b", re.IGNORECASE),
+        None,
+    ),
+    (
+        "yün kumaş",
+        "wool fabric",
+        re.compile(r"\b(?:y[uü]n(?:\s+aba|\s+pelerin|\s+kaftan|\s+ceket|\s+palto|\s+kuma[sş])?|wool(?:len|en)?)\b", re.IGNORECASE),
+        None,
+        re.compile(r"\b(?:wool(?:len|en)?|fleece)\b", re.IGNORECASE),
+        None,
+    ),
+    (
+        "keten kumaş",
+        "linen fabric",
+        re.compile(r"\b(?:keten\w*|linen)\b", re.IGNORECASE),
+        None,
+        re.compile(r"\b(?:linen)\b", re.IGNORECASE),
+        None,
+    ),
+    (
+        "ipek kumaş",
+        "silk fabric",
+        re.compile(r"\b(?:ipek\w*|silk(?:en)?)\b", re.IGNORECASE),
+        None,
+        re.compile(r"\b(?:silk(?:en)?|satin)\b", re.IGNORECASE),
+        None,
+    ),
+    (
+        "kadife kumaş",
+        "velvet fabric",
+        re.compile(r"\b(?:kadife\w*|velvet)\b", re.IGNORECASE),
+        None,
+        re.compile(r"\b(?:velvet)\b", re.IGNORECASE),
+        None,
+    ),
 )
 
 # Hava, zaman ve ortam isigi sizintisi ("storm-grey", "midnight-blue", "sun-weathered" masumdur).
@@ -254,6 +410,7 @@ def denetle(
     mekan_kartlari: Mapping[str, Any] | Sequence[str] | None = None,
     kardes_kartlar: Mapping[str, Any] | None = None,
     kaynak_tarif: str = "",
+    kaynak_baglam: str = "",
     item_id: str = "",
     etiket_tr: str = "",
     desc_tr: str = "",
@@ -373,6 +530,47 @@ def denetle(
             f"Karakter tarifine mekân, eylem veya hava sözcüğü sızdı: {ornek_sizinti}",
         )
 
+    # c2. Poz sizintisi (seated posture, sitting, kneeling, crouching -> tum tam boy panelleri oturtuyor, DZ-B1)
+    poz_hit: list[str] = []
+    for m in _POZ_RE.finditer(tam_en):
+        tok = m.group(0).strip().lower()
+        if tok not in poz_hit:
+            poz_hit.append(tok)
+    if poz_hit:
+        ornek_poz = ", ".join(poz_hit[:5])
+        ekle(
+            "poz_sizintisi",
+            f"Non-neutral pose leaked into character fields ({ornek_poz}). Character turnaround sheets require neutral standing posture only; remove seated, sitting, kneeling or crouching phrases.",
+            f"Karakter tarifine oturan veya eğilen poz sızdı: {ornek_poz}",
+        )
+
+    # c3. Ten/yuz alaninda mecaz veya kaynakta olmayan obje/murekkep/dovme/parsomen sizintisi (DZ-B1)
+    mecaz_hit: list[str] = []
+    for m in _MECAZ_RE.finditer(tam_en):
+        tok = m.group(0).strip().lower()
+        if tok not in mecaz_hit:
+            mecaz_hit.append(tok)
+    kaynak_tum = f"{kaynak_tarif or ''} {kaynak_baglam or ''}"
+    kaynak_murekkep_var = bool(_KAYNAK_MUREKKEP_DOVME_RE.search(kaynak_tum))
+    if alanlar is not None:
+        for alan_adi in ("ten", "yuz"):
+            alan_val = str(alanlar.get(alan_adi) or "").strip()
+            if not alan_val or alan_val.lower() in profil.BOS_DEGERLER:
+                continue
+            for m in _TEN_YUZ_OBJE_RE.finditer(alan_val):
+                tok = m.group(0).strip().lower()
+                if kaynak_murekkep_var and re.search(r"ink|tattoo|parchment", tok):
+                    continue
+                if tok not in mecaz_hit:
+                    mecaz_hit.append(tok)
+    if mecaz_hit:
+        ornek_m = ", ".join(mecaz_hit[:5])
+        ekle(
+            "mecaz_obje_sizintisi",
+            f"Metaphor or unrequested object/ink/tattoo leaked into face/skin fields ({ornek_m}). Describe only literal observable skin and facial traits.",
+            f"Yüz veya ten alanına mecaz ya da kaynakta olmayan nesne/mürekkep/dövme sızdı: {ornek_m}",
+        )
+
     # d. Benzetme / tur hijyeni
     benzetmeler: list[str] = []
     for m in _BENZETME_EN_RE.finditer(tam_en):
@@ -425,6 +623,69 @@ def denetle(
                 "sayi_korunumu",
                 f"Exact count(s) from the source description were dropped or changed: {', '.join(eksik_sayi)}. Keep every original count.",
                 f"Kaynak tarifteki sayı korunmadı: {', '.join(eksik_sayi)}",
+            )
+
+    # f2. Somut kaynak detay korunumu ve uydurma yas/vucut sifati denetimi (DZ-B2)
+    if kaynak_tarif and etkin_tur == "insan":
+        kayip_en: list[str] = []
+        kayip_tr: list[str] = []
+        ayak_metin = str(alanlar.get("ayakkabi") or "") if alanlar is not None else desc_en
+        for etiket_tr_k, etiket_en_k, k_re, k_olumsuz, h_re, h_yasak in _KAYNAK_DETAY_KURALLARI:
+            if not k_re.search(kaynak_tarif):
+                continue
+            if k_olumsuz is not None and k_olumsuz.search(kaynak_tarif):
+                continue
+            hedef_eksik = not h_re.search(tam_en)
+            yasak_var = False
+            if h_yasak is not None:
+                kontrol_metni = ayak_metin if etiket_tr_k == "yalınayak" else tam_en
+                yasak_var = bool(h_yasak.search(kontrol_metni))
+            if hedef_eksik or yasak_var:
+                kayip_en.append(etiket_en_k)
+                kayip_tr.append(etiket_tr_k)
+        if kayip_en:
+            ekle(
+                "kaynak_detay_kaybi",
+                f"Concrete visual detail(s) from the source note were lost or contradicted: {', '.join(kayip_en[:6])}. Preserve every concrete physical and garment detail faithfully.",
+                f"Kaynak metindeki somut görsel ayrıntı kayboldu veya çelişti: {', '.join(kayip_tr[:6])}",
+            )
+
+        kaynak_birlesik = f"{kaynak_tarif} {kaynak_baglam or ''}".strip()
+        uydurma_en: list[str] = []
+        uydurma_tr: list[str] = []
+        if _MIDDLE_AGED_EN_RE.search(tam_en) and not _MIDDLE_AGED_KAYNAK_RE.search(kaynak_birlesik):
+            uydurma_en.append("middle-aged")
+            uydurma_tr.append("orta yaşlı (middle-aged)")
+        slim_hit = [m.group(0).lower() for m in _SLIM_UYDURMA_RE.finditer(tam_en)]
+        if slim_hit and not _SLIM_IPUCU_RE.search(kaynak_birlesik):
+            tok = slim_hit[0]
+            uydurma_en.append(tok)
+            uydurma_tr.append(f"kaynakta olmayan yapı sıfatı ({tok})")
+        if _YASLI_KAYNAK_RE.search(kaynak_tarif) and _YASLI_CELISKI_RE.search(tam_en):
+            m_c = _YASLI_CELISKI_RE.search(tam_en)
+            if m_c and m_c.group(0).lower() not in uydurma_en:
+                uydurma_en.append(m_c.group(0).lower())
+                uydurma_tr.append(f"yaş çelişkisi ({m_c.group(0).lower()})")
+        if _GENC_KAYNAK_RE.search(kaynak_tarif) and _GENC_CELISKI_RE.search(tam_en):
+            m_c = _GENC_CELISKI_RE.search(tam_en)
+            if m_c and m_c.group(0).lower() not in uydurma_en:
+                uydurma_en.append(m_c.group(0).lower())
+                uydurma_tr.append(f"yaş çelişkisi ({m_c.group(0).lower()})")
+        if _IRI_KAYNAK_RE.search(kaynak_tarif) and _IRI_CELISKI_RE.search(tam_en):
+            m_c = _IRI_CELISKI_RE.search(tam_en)
+            if m_c and m_c.group(0).lower() not in uydurma_en:
+                uydurma_en.append(m_c.group(0).lower())
+                uydurma_tr.append(f"yapı çelişkisi ({m_c.group(0).lower()})")
+        if _ZAYIF_KAYNAK_RE.search(kaynak_tarif) and _ZAYIF_CELISKI_RE.search(tam_en):
+            m_c = _ZAYIF_CELISKI_RE.search(tam_en)
+            if m_c and m_c.group(0).lower() not in uydurma_en:
+                uydurma_en.append(m_c.group(0).lower())
+                uydurma_tr.append(f"yapı çelişkisi ({m_c.group(0).lower()})")
+        if uydurma_en:
+            ekle(
+                "uydurma_nitelik",
+                f"Unrequested or contradicting age/build attributes were invented ({', '.join(uydurma_en[:5])}). Do not invent stock labels like 'lean' or 'middle-aged' unless supported by the source note.",
+                f"Kaynak metinde olmayan veya çelişen nitelik uyduruldu: {', '.join(uydurma_tr[:5])}",
             )
 
     # g. Kardes kart benzerligi ve kardes ad sizintisi
@@ -512,6 +773,14 @@ _HAVA_TEMIZ_RE = re.compile(
     re.IGNORECASE,
 )
 _EYLEM_TEMIZ_RE = re.compile(r"(?:(?:while|and)\s+)?" + f"(?:{_EYLEM_RE.pattern})", re.IGNORECASE)
+_POZ_TEMIZ_RE = re.compile(r"(?:(?:while|and|in\s+a|with\s+a)\s+)?" + f"(?:{_POZ_RE.pattern})", re.IGNORECASE)
+_MECAZ_TEMIZ_RE = re.compile(r"(?:(?:with|showing|bearing|carrying)\s+)?" + f"(?:{_MECAZ_RE.pattern})", re.IGNORECASE)
+_TEN_YUZ_OBJE_TEMIZ_RE = re.compile(
+    r"(?:(?:with|and|faint|faded|dark|old|weathered)\s+){0,2}(?:"
+    + _TEN_YUZ_OBJE_RE.pattern
+    + r")(?:\s+(?:marks?|stains?|lines?|skin|patterns?|details?))?",
+    re.IGNORECASE,
+)
 _OKSUZ_KENAR_RE = re.compile(
     r"^(?:and|or|while|amidst?|through|along|across|against|beside|behind|near|under|over|into|onto|from|with|in|on|at|by|of|the|a|an)\b\s*|"
     r"\s*\b(?:and|or|while|amidst?|through|along|across|against|beside|behind|near|under|over|into|onto|from|with|in|on|at|by|of|the|a|an)$",
@@ -535,8 +804,10 @@ def _parca_temizle(
     parca: str,
     zaten_gaunt: bool,
     ek_mekan_re: re.Pattern | None = None,
+    *,
+    ten_yuz_obje_suz: bool = False,
 ) -> tuple[str, list[str], bool, bool]:
-    """Tek bir virgul/noktali virgul parcasindan mekan/eylem/hava ve benzetmeleri ayiklar.
+    """Tek bir virgul/noktali virgul parcasindan mekan/eylem/hava/poz/mecaz ve benzetmeleri ayiklar.
     Donus: (temiz_parca, ayiklananlar, degisti, gaunt_kullanildi)."""
     ham = parca.strip()
     if not ham:
@@ -569,12 +840,17 @@ def _parca_temizle(
         degisti = True
         return " "
 
-    for kontrol_re, temiz_re in (
+    kurallar = [
         (_HAVA_RE, _HAVA_TEMIZ_RE),
         (_EYLEM_RE, _EYLEM_TEMIZ_RE),
+        (_POZ_RE, _POZ_TEMIZ_RE),
+        (_MECAZ_RE, _MECAZ_TEMIZ_RE),
         (_MEKAN_RE, _MEKAN_TEMIZ_RE),
         (_HAVA_ZEMIN_SIFAT_RE, _HAVA_ZEMIN_SIFAT_RE),
-    ):
+    ]
+    if ten_yuz_obje_suz:
+        kurallar.append((_TEN_YUZ_OBJE_RE, _TEN_YUZ_OBJE_TEMIZ_RE))
+    for kontrol_re, temiz_re in kurallar:
         if kontrol_re.search(metin):
             metin = temiz_re.sub(_cikar, metin)
 
@@ -600,8 +876,9 @@ def tarif_temizle(
     metin: str,
     *,
     mekan_kartlari: Mapping[str, Any] | Sequence[str] | None = None,
+    ten_yuz_obje_suz: bool = False,
 ) -> tuple[str, list[str]]:
-    """Karakter tarifinden mekan/eylem/hava/zemin ve benzetmeleri belirlenimci olarak ayiklar.
+    """Karakter tarifinden mekan/eylem/hava/poz/mecaz/zemin ve benzetmeleri belirlenimci olarak ayiklar.
     Temiz tarif degismediyse noktalama bozulmadan aynen doner. Donus: (temiz_metin, ayiklanan)."""
     ham = str(metin or "").strip().rstrip(".")
     if not ham:
@@ -623,7 +900,9 @@ def tarif_temizle(
     gaunt_var = bool(re.search(r"\bgaunt\b", ham, re.IGNORECASE))
 
     for p in parcalar:
-        temiz_p, ayik_p, degisti, gaunt_var = _parca_temizle(p, gaunt_var, ek_mekan_re=ek_mekan_re)
+        temiz_p, ayik_p, degisti, gaunt_var = _parca_temizle(
+            p, gaunt_var, ek_mekan_re=ek_mekan_re, ten_yuz_obje_suz=ten_yuz_obje_suz,
+        )
         if degisti:
             herhangi_degisti = True
         for a in ayik_p:
@@ -640,10 +919,13 @@ def alanlari_temizle(
     alanlar: Mapping[str, Any] | None,
     *,
     mekan_kartlari: Mapping[str, Any] | Sequence[str] | None = None,
+    kaynak_tarif: str = "",
 ) -> tuple[dict[str, str], list[str]]:
-    """Karakter gorsel alanlari sozlugundeki her alani `tarif_temizle` ile temizler (girdiyi degistirmez)."""
+    """Karakter gorsel alanlari sozlugundeki her alani `tarif_temizle` ile temizler (girdiyi degistirmez).
+    `ten` ve `yuz` alanlarinda kaynakta olmayan obje/murekkep/dovme/parsomen sizintilarini da ayiklar."""
     if not isinstance(alanlar, Mapping):
         return {}, []
+    kaynak_murekkep_var = bool(_KAYNAK_MUREKKEP_DOVME_RE.search(str(kaynak_tarif or "")))
     sonuc: dict[str, str] = {}
     ayiklanan: list[str] = []
     gorulen: set[str] = set()
@@ -652,7 +934,8 @@ def alanlari_temizle(
         if ham.lower() in profil.BOS_DEGERLER:
             sonuc[str(anahtar)] = ham
             continue
-        temiz, ayik = tarif_temizle(ham, mekan_kartlari=mekan_kartlari)
+        obje_suz = str(anahtar) in ("ten", "yuz") and not kaynak_murekkep_var
+        temiz, ayik = tarif_temizle(ham, mekan_kartlari=mekan_kartlari, ten_yuz_obje_suz=obje_suz)
         sonuc[str(anahtar)] = temiz
         for a in ayik:
             _ekle_tekil(ayiklanan, gorulen, a)

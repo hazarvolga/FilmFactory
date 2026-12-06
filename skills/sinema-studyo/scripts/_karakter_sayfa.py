@@ -57,13 +57,14 @@ _KILIT = {
     "yaratik": "same creature, same face, anatomy, surface details and proportions",
 }
 _DETAY_KILIT_INSAN = {
-    "yuz_on": "same person, same face, hair and skin",
-    "yuz_profil": "same person, same face, hair and skin",
+    "yuz_on": "same person, same face, hair, skin and exact same collar and shoulder fabric colour and texture",
+    "yuz_profil": "same person, same face, hair, skin and exact same collar and shoulder fabric colour and texture",
     "goz": "same person, same eye, brow and skin",
     "eller": "same person, same hands, skin tone and sleeve cuffs",
     "ayakkabi": "same person, same footwear and lower garment",
     "prop": "same person, same outer garment and costume fabric",
 }
+_DETAY_KILIT_YALINAYAK = "same person, same bare feet, weathered skin and lower garment hem"
 _DETAY_KILIT_HAYVAN = {
     "yuz_on": "same animal, same face, fur and markings",
     "yuz_profil": "same animal, same face, fur and markings",
@@ -94,11 +95,40 @@ _ACI = {
                f"only one eye visible, {_TAM_BOY}"),
     "arka": f"seen from behind, back turned to the camera, face not visible, {_TAM_BOY}",
     "yuz_on": "close-up portrait of the face, head and shoulders, front view, looking into the camera",
-    "goz": "extreme macro of a single eye only, eye fills the frame, no nose or mouth visible",
+    "goz": ("extreme macro close-up of a single eye only, iris, pupil, eyelid and eyelashes fill the frame, "
+            "no nose or mouth visible, no hands, no fingers, no side figure, no wide framing"),
     "yuz_profil": ("close-up exact side profile of the head and shoulders, face turned 90 degrees to the left, "
                    "nose pointing at the left frame edge, only one eye visible"),
-    "eller": "both hands resting palms down on a plain grey surface, natural anatomy, five fingers on each hand, relaxed fingers",
-    "ayakkabi": "from mid-shin down only, both feet side by side on the grey floor, footwear fills the frame",
+    "eller": ("close-up of both hands only resting palms down on a plain grey surface or flat neutral tabletop, "
+              "natural anatomy, five fingers on each hand, relaxed fingers, isolated hands and wrists only, "
+              "no lap, no knees, no floor, no torso, no body visible"),
+    "ayakkabi": ("from mid-shin down only, lower shins, ankles and both feet side by side on the grey floor, "
+                 "footwear fills the frame, strictly below the knees, no waist, no torso, no chest, no upper body, no head"),
+}
+_ACI_YALINAYAK = (
+    "from mid-shin down only, lower shins, ankles and both bare feet side by side on the plain grey floor, "
+    "completely barefoot with no shoes, no boots, no sandals and no socks, strictly below the knees, "
+    "no waist, no torso, no chest, no upper body, no head"
+)
+_YAKA_SUREKLILIK = (
+    "keeping the exact same neckline, collar and shoulder fabric colour and texture as {ref_img}, "
+    "no different or invented clothing"
+)
+_YALINAYAK_RE = re.compile(r"\b(?:barefoot|bare\s+feet|unshod)\b", re.IGNORECASE)
+_AYAKKABI_GIYILI_RE = re.compile(r"\b(?:boots?|shoes?|sandals?|slippers?|clogs?|moccasins?)\b", re.IGNORECASE)
+_YAKA_RENK_KUMA_RE = re.compile(
+    r"\b(?:black|charcoal|soot|dark|navy|indigo|blue|olive|green|forest|brown|chestnut|burgundy|crimson|red|maroon|"
+    r"grey|gray|white|ivory|cream|beige|ochre|gold|golden|tan|muted|faded|deep|pale|"
+    r"coarse|heavy|thick|rough|woven|tattered|frayed|weathered|waxed-cotton|wool|linen|silk|velvet|cotton|cloth|fabric|felt|fur|leather)\b",
+    re.IGNORECASE,
+)
+_PANEL_NEGATIF_INSAN = {
+    "goz": "fingers, hands, second figure, side figure, wide face framing, nose, mouth, full head",
+    "ayakkabi": "torso, waist, chest, upper body, head, face, shoulders",
+    "ayakkabi_yalinayak": "shoes, boots, sandals, slippers, socks, footwear, torso, waist, chest, upper body, head, face, shoulders",
+    "eller": "lap, knees, thighs, floor, torso, chest, full body, head, face",
+    "yuz_on": "different clothing, invented garment, changed collar colour",
+    "yuz_profil": "different clothing, different shirt, different coat, changed collar colour, invented garment",
 }
 _HAYVAN_ACI = {
     "eller": "close-up of the front paws / hands exactly as described, both side by side",
@@ -176,7 +206,49 @@ def kaynak_paneli(panel: str, yol: str = "flux") -> str | None:
     return "on"
 
 
-def _aci(panel: str, tur: str, prop: str, ref_img: str = "image 1") -> str:
+def _yalinayak_mi(temiz_tarif: str, alanlar: dict | None) -> bool:
+    """Karakterin ayakkabi alani ya da temiz tarifi yalinayak/barefoot belirtiyorsa True."""
+    ayak = _alan_degeri(alanlar, "ayakkabi")
+    if ayak:
+        return bool(_YALINAYAK_RE.search(ayak)) and not bool(_AYAKKABI_GIYILI_RE.search(ayak))
+    return bool(_YALINAYAK_RE.search(temiz_tarif or "")) and not bool(_AYAKKABI_GIYILI_RE.search(temiz_tarif or ""))
+
+
+def _yaka_kostum_ozeti(temiz_tarif: str, alanlar: dict | None) -> str:
+    """yuz_on / yuz_profil icin giysi isimlerini (kaftan, boots vb.) sizdirmadan yalniz yaka/omuz renk+kumas ipucu."""
+    kaynaklar = [
+        _alan_degeri(alanlar, "palet"),
+        _alan_degeri(alanlar, "kiyafet") or temiz_tarif,
+    ]
+    bulunan: list[str] = []
+    gorulen: set[str] = set()
+    for metin in kaynaklar:
+        if not metin:
+            continue
+        for m in _YAKA_RENK_KUMA_RE.finditer(metin):
+            tok = m.group(0).lower()
+            if tok not in gorulen:
+                bulunan.append(tok)
+                gorulen.add(tok)
+            if len(bulunan) >= 5:
+                break
+        if len(bulunan) >= 5:
+            break
+    if not bulunan:
+        return ""
+    return f"collar and shoulders in {' '.join(bulunan[:5])} fabric"
+
+
+def panel_negatif(panel: str, tur: str, tarif: str = "", alanlar: dict | None = None) -> str:
+    """Edit detay panelleri icin panel-ozel negatif istem (insan disinda bos)."""
+    if tur != "insan":
+        return ""
+    if panel == "ayakkabi" and _yalinayak_mi(tarif, alanlar):
+        return _PANEL_NEGATIF_INSAN["ayakkabi_yalinayak"]
+    return _PANEL_NEGATIF_INSAN.get(panel, "")
+
+
+def _aci(panel: str, tur: str, prop: str, ref_img: str = "image 1", yalinayak: bool = False) -> str:
     if panel not in PANELLER:
         raise ValueError(f"bilinmeyen panel: {panel!r}")
     if panel == "prop":
@@ -187,7 +259,12 @@ def _aci(panel: str, tur: str, prop: str, ref_img: str = "image 1") -> str:
         return PROP_KOSTUM
     if tur != "insan" and panel in _HAYVAN_ACI:
         return _HAYVAN_ACI[panel]
-    metin = _ACI[panel]
+    if tur == "insan" and panel == "ayakkabi" and yalinayak:
+        metin = _ACI_YALINAYAK
+    else:
+        metin = _ACI[panel]
+    if tur == "insan" and panel in ("yuz_on", "yuz_profil"):
+        metin = f"{metin}, {_YAKA_SUREKLILIK.format(ref_img=ref_img)}"
     if tur == "insan" and panel in _SAC_TUTARLILIK_PANELLER:
         metin = f"{metin}, same hairline, same hair length and beard as {ref_img}"
     return metin
@@ -209,9 +286,11 @@ def _arka_plan_sifirla(tur: str) -> str:
     return _ARKA_PLAN_SIFIRLA_TUR[tur]
 
 
-def _detay_kilit(panel: str, tur: str, tasinan_var: bool) -> str:
+def _detay_kilit(panel: str, tur: str, tasinan_var: bool, yalinayak: bool = False) -> str:
     if panel == "prop" and tasinan_var:
         return f"same {_KELIME[tur]}, same carried item"
+    if panel == "ayakkabi" and tur == "insan" and yalinayak:
+        return _DETAY_KILIT_YALINAYAK
     return _DETAY_KILIT[tur].get(panel, _KILIT[tur])
 
 
@@ -381,6 +460,10 @@ def _panel_odagi(
             yuz_parcalar = _parca_sec(temiz_tarif, _YUZ_PARCA_RE, disla=_GIYSI_PARCA_RE)
             kimlik = _kisa_kimlik(temiz_tarif, alanlar, tur, sac_dahil=True)
             parcalar = [kimlik, *yuz_parcalar] if yuz_parcalar else [kimlik]
+        if tur == "insan":
+            yaka_ozet = _yaka_kostum_ozeti(temiz_tarif, alanlar)
+            if yaka_ozet:
+                parcalar.append(yaka_ozet)
         return _benzersiz_birlestir(parcalar), etkin_prop
 
     return _kisa_kimlik(temiz_tarif, alanlar, tur), etkin_prop
@@ -417,14 +500,15 @@ def panel_istemi(
         kimlik = "" if panel == "on" else f" Keep the {_KILIT[tur]} as in image 2."
         return f"{bas}{kimlik} Camera framing: {aci}.{son}"
 
+    yalinayak = tur == "insan" and _yalinayak_mi(temiz_tarif, temiz_alanlar)
     if panel == "on":
-        aci = _aci(panel, tur, etkin_prop)
+        aci = _aci(panel, tur, etkin_prop, yalinayak=yalinayak)
         ek = _tur_eki(tur, panel)
         son_parcalar = [p for p in (ek, f"{ORTAK}, {ZEMIN_T2I}, {_YAZISIZ}.") if p]
         son = " " + " ".join(son_parcalar) + donem_eki
         return f"Full-body photograph of the same single {kelime}: {temiz_tarif}. {aci[0].upper() + aci[1:]}.{son}"
 
-    aci = _aci(panel, tur, etkin_prop)
+    aci = _aci(panel, tur, etkin_prop, yalinayak=yalinayak)
     ek = _tur_eki(tur, panel)
     son_parcalar = [p for p in (ek, f"{ORTAK}, {_arka_plan_sifirla(tur)}, {_YAZISIZ}.") if p]
     son = " " + " ".join(son_parcalar) + donem_eki
@@ -434,7 +518,7 @@ def panel_istemi(
                 f"New camera framing: {aci}.{son}")
 
     tasinan_var = bool(etkin_prop and etkin_prop != PROP_KOSTUM)
-    kilit = _detay_kilit(panel, tur, tasinan_var)
+    kilit = _detay_kilit(panel, tur, tasinan_var, yalinayak=yalinayak)
     odak_goster = panel_odak and not (panel == "prop" and tasinan_var and panel_odak == etkin_prop)
     odak_cumlesi = f" Focus details: {panel_odak}." if odak_goster else ""
     return (f"Using the {kelime} in image 1: the {kilit} as in image 1.{odak_cumlesi} "

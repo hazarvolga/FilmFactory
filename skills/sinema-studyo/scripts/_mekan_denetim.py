@@ -65,10 +65,17 @@ _MEKAN_EN_KURALLARI = (
         "ic mekan -> acik hava uydurmasi duzeltildi",
     ),
     (
-        re.compile(r"\bgece\w*|\bkaranl[iı]k\w*|\bdolunay\w*|\bzifiri\b|\bmidnight\b|\bnight\b", re.IGNORECASE),
-        re.compile(r"\bg[uü]nd[uü]z\b|\b[oö][gğ]le\b|\bdaylight\b|\bsunny\b|\bsabah\b", re.IGNORECASE),
-        re.compile(r"\b(?:bright\s+midday\s+sunlight|sunny\s+afternoon\s+light)\b", re.IGNORECASE),
-        "dim nocturnal light",
+        re.compile(r"\bgece\w*|\bkaranl[iı]k\w*|\bdolunay\w*|\bzifiri\b|\bmidnight\b|\bnight\b|\bchiaroscuro\b|\blow[- ]key\b", re.IGNORECASE),
+        re.compile(r"\bg[uü]nd[uü]z\b|\b[oö][gğ]le\b|\bdaylight\b|\bsunny\b|\bsunlit\b|\bsabah\b|\bmorning\b", re.IGNORECASE),
+        re.compile(
+            r"\b(?:"
+            r"bright\s+midday\s+sunlight|sunny\s+afternoon\s+light|"
+            r"bright\s+daylight(?:\s+under\s+(?:a\s+)?(?:sunny|clear)\s+blue\s+sky)?|"
+            r"(?:sunny|clear|bright)\s+blue\s+sky|sunny\s+daytime|bright\s+sunlight"
+            r")\b",
+            re.IGNORECASE,
+        ),
+        "dim nocturnal misty light",
         "gece -> gunduz isigi uydurmasi duzeltildi",
     ),
 )

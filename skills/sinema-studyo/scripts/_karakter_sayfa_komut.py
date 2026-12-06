@@ -176,8 +176,8 @@ def k_sayfa(a) -> None:
         out = yarim / f"{p['panel']}.png"
         w, h = _boyut(p["panel"])
         try:
-            g.calistir_motor(p["islem"], p["istem"], out, w, h, seed + i, girdiler, False,
-                             negatif if p["islem"] == "t2i" else "")
+            panel_neg = negatif if p["islem"] == "t2i" else ks.panel_negatif(p["panel"], tur, temiz_tarif, temiz_alanlar)
+            g.calistir_motor(p["islem"], p["istem"], out, w, h, seed + i, girdiler, False, panel_neg)
         except (SystemExit, Exception) as exc:  # noqa: BLE001 - yarim sayfa aday olmaz, hata kodu doner
             _ortak.hata(f"panel {p['panel']} uretilemedi ({exc}); yarim sayfa: {_rel(film, yarim)}", 3)
         paneller[p["panel"]] = {"dosya": out.name, "kaynak": p["kaynak"], "kaynak_panel": p["kaynak_panel"],

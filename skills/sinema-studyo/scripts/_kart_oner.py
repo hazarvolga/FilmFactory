@@ -18,6 +18,7 @@ import _kart_profil as profil
 import _look_dna
 import _mekan_denetim
 import _sureklilik
+import _sureklilik_kalite
 import _tarif_denetim
 import _yorumcu
 
@@ -150,6 +151,42 @@ def _look_dna_yasaklari(film: Path) -> list[str]:
     return [str(x).strip() for x in ham if str(x).strip()] if isinstance(ham, list) else []
 
 
+def _mekan_atmosfer_baglami(film: Path, cont: dict[str, Any], item_id: str) -> str:
+    """Mekan onerisi icin brief + continuity (look/capture_lock/grade_lock/time_of_day) + Look DNA atmosfer ozeti."""
+    parcalar: list[str] = []
+    brief = _okunur(film / "00_brief" / "brief.md")
+    for satir in brief.splitlines():
+        s = satir.strip()
+        low = s.translate(_TR_KATLA).lower()
+        if any(k in low for k in ("ton", "duygu", "atmosfer", "isik", "gece", "sis", "karanlik", "chiaroscuro", "stil", "goruntu", "amac")):
+            parcalar.append(s[:180])
+    for k in ("capture_lock", "grade_lock", "look"):
+        val = cont.get(k)
+        if isinstance(val, str) and val.strip():
+            parcalar.append(val.strip()[:180])
+    try:
+        dna_p = _look_dna.dna_prompt_parca(film)
+        if dna_p:
+            parcalar.append(dna_p[:200])
+    except Exception:  # noqa: BLE001
+        pass
+    saatler = cont.get("time_of_day") if isinstance(cont.get("time_of_day"), dict) else {}
+    bagli_saatler: list[str] = []
+    for sc in _json(film / "02_senaryo" / "senaryo.json").get("sahneler") or []:
+        if isinstance(sc, dict) and item_id in _liste(sc.get("mekan")) and sc.get("saat") in saatler:
+            bagli_saatler.append(str(sc["saat"]))
+    for pl in _json(film / "03_previz" / "shotlist.json").get("shots") or []:
+        if isinstance(pl, dict) and item_id in _liste(pl.get("location")) and pl.get("time") in saatler:
+            bagli_saatler.append(str(pl["time"]))
+    hedef_saatler = list(dict.fromkeys(bagli_saatler)) or list(saatler)[:3]
+    for tid in hedef_saatler:
+        k = _kayit(cont, "time_of_day", tid)
+        tarif = str(k.get("description") or "").strip()
+        if tarif:
+            parcalar.append(f"{tid}: {tarif[:140]}")
+    return " | ".join(dict.fromkeys(p for p in parcalar if p))[:700]
+
+
 def baglam_topla(film: Path, cont: dict[str, Any], group: str, item_id: str) -> dict[str, Any]:
     """Kartin kimligi, senaryo sahneleri, plan satirlari, hikaye cumleleri, donem, Look DNA yasaklari ve kardes kartlar."""
     kayit = _kayit(cont, group, item_id)
@@ -171,6 +208,7 @@ def baglam_topla(film: Path, cont: dict[str, Any], group: str, item_id: str) -> 
             "mevcut_alanlar": profil.karakter_alanlari(kayit) if group == "characters" else {},
             "yasakli_terimler": _look_dna_yasaklari(film) if group == "characters" else [],
             "mekan_kartlari": (cont.get("locations") or {}) if group == "characters" else {},
+            "atmosfer_baglam": _mekan_atmosfer_baglami(film, cont, item_id) if group == "locations" else "",
             "kayitli": str(kayit.get("kayitli") or "").strip(),
             "yasak_adlar": _yasak_adlar(cont, _bagli_nesneler(film, item_id)) if group == "locations" else ([], [])}
 
@@ -196,6 +234,11 @@ def kullanici_mesaji(group: str, item_id: str, b: dict[str, Any], uyari: str = "
         satirlar.append("DO NOT NAME these in any field, in English or Turkish (the plate is empty; describe space by size only): "
                         + ", ".join(b["yasak_adlar"][0]))
     if group == "locations":
+        if b.get("atmosfer_baglam"):
+            satirlar.append(
+                "TIME AND LIGHTING MOOD (match the film's brief, look lock and scene time_of_day; "
+                f"in night/fog/chiaroscuro stories NEVER write sunny daylight or bright blue skies): {b['atmosfer_baglam']}"
+            )
         satirlar.append(
             "LOCATION FIDELITY: Keep exact proper place names from the source (e.g. Halic = Golden Horn, NEVER replace with "
             "Sea of Marmara or another city/sea) and preserve the exact physical setting (wet waterfront quay/pier vs dry-dock)."
@@ -386,6 +429,7 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
                         b.get("etiket_tam") or "",
                         b["mevcut_en"],
                         b["kayitli"],
+                        b.get("atmosfer_baglam") or "",
                         current_text,
                         *b["sahneler"],
                         *b["planlar"],
@@ -402,6 +446,12 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
                 continue
             if not derlenen or not _uygun(ham, derlenen, yabanci, sayilar) or _anahtar(derlenen) in gorulen:
                 continue
+            if group == "objects" and _sureklilik_kalite.tarihsel_donem_mi(b["donem"]):
+                kaynak_obj = f"{b['mevcut_en']} {b['kayitli']} {current_text}"
+                if not _sureklilik_kalite.acik_modern_cihaz_geciyor_mu(kaynak_obj):
+                    if (_sureklilik_kalite.modern_nesne_mi(item_id, derlenen["desc_en"], derlenen["desc_tr"])
+                            or _tarif_denetim._MODERN_RE.search(derlenen["desc_en"])):
+                        continue
             if hayvan and _sureklilik.HAYVANA_YASAK.search(derlenen["desc_en"]):
                 continue
             kabul = [*kabul, {**derlenen, "desc_tr": ", ".join(p for p in (ad, derlenen["desc_tr"]) if p)}]

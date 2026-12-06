@@ -60,8 +60,10 @@ KARAKTER_YAPILANDIR_SISTEM = (
     "describe concrete textures and shapes directly (e.g. 'tangled moss', 'cracked rough hide', 'sıska, solgun, çökük yanaklı'). "
     "English adjectives built on a comparison (leathery, ghostly, catlike) must become the plain trait in Turkish: "
     "'leathery skin' -> 'sertleşmiş, kalın dokulu ten', never 'deri gibi ten'.\n"
-    "2. Location, scene action (walking, running, emerging, ascending, tracing, struggling, standing in...) and weather/time words (raining, foggy, moonlit, at night) "
+    "2. Location, scene action (walking, running, emerging from the mist, ascending, tracing a course on a parchment map, struggling, standing in...) and weather/time words (raining, foggy, moonlit, at night) "
     "MUST NEVER enter any of the 12 character fields; place stripped Turkish fragments into ayiklanan. "
+    "NEVER write non-neutral poses such as seated posture, sitting, kneeling, crouching or reclining in any field (turnaround sheets are strictly neutral standing). "
+    "In `ten` and `yuz`, describe ONLY literal observable skin and facial traits: NEVER write metaphors (such as 'map of command') or unrequested objects, ink, tattoos or parchment. "
     "Apply this to ALL 12 fields including `ayirt`: describe luminous traits on the body alone (e.g. 'faintly glowing pale green irises') "
     "with zero environment, darkness, shadow or night references.\n"
     "3. Keep each English visual field concise (3-7 concrete words, ENGLISH ONLY) so the compiled human description stays between 55 and 85 words. "
@@ -69,7 +71,8 @@ KARAKTER_YAPILANDIR_SISTEM = (
     "Write natural, idiomatic Turkish in every `_tr` twin (no em dashes, no literal awkward phrasing).\n"
     "4. For 'insan': fill every visual field (only `tasinan` may be 'none' if carrying nothing). "
     "Never leave `kiyafet` or `ayakkabi` empty for a human: if the note omits clothing, propose era-appropriate clothing and list the key in onerilen_alanlar; "
-    "if the character is barefoot, write 'barefoot, ' plus the visible state of the feet in `ayakkabi`. "
+    "if the character is barefoot, write 'barefoot, ' plus the visible state of the feet in `ayakkabi` and NEVER invent shoes or boots. "
+    "PRESERVE every concrete visual detail stated in the director's note (barefoot, tattered black cloak/aba, scars, beard, mustache, garment colours and fabrics) and NEVER invent unmentioned age/build stock labels like 'lean, middle-aged'. "
     "For 'hayvan': natural animal anatomy and coat only, set `kiyafet`, `ayakkabi`, `eller`, `tasinan` to 'none'. "
     "For 'yaratik': `kiyafet`, `ayakkabi`, `eller`, `tasinan` may be 'none' when not worn, while `yas`, `yapi`, `yuz`, `goz`, `sac`, `ten`, `palet`, `ayirt` MUST NEVER be empty or 'none' (describe hair, fur, mossy scalp or bare head surface in `sac`).\n"
     "5. Match the film era strictly (never modern items such as jeans, zipper, sneakers, plastic, nylon, sunglasses in historical eras). "
@@ -223,6 +226,7 @@ def ayristir_ve_denetle(
         mekan_kartlari=b["mekan_kartlari"],
         kardes_kartlar=b["kardes_kartlar"],
         kaynak_tarif=text,
+        kaynak_baglam=b.get("mevcut_en") or "",
         item_id=item_id,
         etiket_tr=b.get("etiket_tr") or "",
         desc_tr=der["desc_tr"],
