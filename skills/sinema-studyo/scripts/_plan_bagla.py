@@ -1053,11 +1053,18 @@ def plan_bagsiz_mi(shot: dict[str, Any]) -> bool:
 
 
 def keyframe_girdi_imzasi(shot: dict[str, Any], cont: dict[str, Any] | None = None) -> str:
-    """Planin keyframe uretim girdilerinin (baglar, kimlik tarif/ref, action, start_state, donem)
+    """Planin keyframe uretim girdilerinin (baglar, kimlik tarif/ref, action, start_state, end_characters, donem)
     deterministik 16 karakterlik sha256 imzasi."""
     s = shot if isinstance(shot, dict) else {}
     c = cont if isinstance(cont, dict) else {}
     chars = [str(x).strip() for x in (s.get("start_characters") or s.get("characters") or []) if str(x).strip()]
+    end_chars = [str(x).strip() for x in (s.get("end_characters") or []) if str(x).strip()]
+    extra_chars = (
+        [str(x).strip() for x in (s.get("characters") or []) if str(x).strip()]
+        if (s.get("end_keyframe") and not end_chars)
+        else []
+    )
+    all_chars = sorted(set(chars) | set(end_chars) | set(extra_chars))
     props = [str(x).strip() for x in (s.get("props") or []) if str(x).strip()]
     loc = str(s.get("location") or "").strip()
     zaman = str(s.get("time") or "").strip()
@@ -1069,18 +1076,21 @@ def keyframe_girdi_imzasi(shot: dict[str, Any], cont: dict[str, Any] | None = No
             "ref": str(_ortak.sureklilik_ref(kayit) or "").strip(),
         }
 
+    end_state = str(s.get("end_state") or "").strip()
     payload = {
         "characters": chars,
+        **({"end_characters": end_chars} if end_chars else {}),
         "location": loc,
         "time": zaman,
         "props": props,
         "action": str(s.get("action") or "").strip(),
         "start_state": str(s.get("start_state") or "").strip(),
+        **({"end_state": end_state} if end_state else {}),
         "size": str(s.get("size") or "").strip(),
         "angle": str(s.get("angle") or "").strip(),
         "donem": str(_ortak.donem(c) or "").strip(),
         "kimlikler": {
-            "characters": {k: _kimlik_bilgi("characters", k) for k in sorted(set(chars))},
+            "characters": {k: _kimlik_bilgi("characters", k) for k in all_chars},
             "locations": ({loc: _kimlik_bilgi("locations", loc)} if loc else {}),
             "time_of_day": ({zaman: _kimlik_bilgi("time_of_day", zaman)} if zaman else {}),
             "objects": {k: _kimlik_bilgi("objects", k) for k in sorted(set(props))},
@@ -1474,6 +1484,14 @@ def eksik_kimlik_onerileri(
     if not tum_metin.strip():
         return []
 
+    import _kimlik_eslestir
+
+    grup_en_harita = {
+        "karakter": "characters",
+        "nesne": "objects",
+        "mekan": "locations",
+        "saat": "time_of_day",
+    }
     oneriler: list[dict[str, Any]] = []
     gorulen: set[tuple[str, str]] = set()
     for id_en, tr_ad, tur, alt_tur, desenler, kapsama in _EKSIK_OZNE_KATALOG:
@@ -1482,7 +1500,17 @@ def eksik_kimlik_onerileri(
         if not any(_desen_olumlu_geciyor(d, tum_metin) for d in desenler):
             continue
         hedef_grup = grup_harita.get(tur, objs)
-        if _kapsama_var_mi(hedef_grup, kapsama):
+        hedef_grup_en = grup_en_harita.get(tur, "objects")
+        es_id, _ = _kimlik_eslestir.eslesen_kimlik(
+            hedef_grup_en,
+            id_en,
+            hedef_grup,
+            tr=tr_ad,
+            description=tr_ad,
+            tur=alt_tur if hedef_grup_en in ("characters", "objects") else "",
+            kapsama=kapsama,
+        )
+        if es_id or _kapsama_var_mi(hedef_grup, kapsama):
             continue
         ad = tr_ad
         if id_en == "kara_fareler" and not re.search(r"\b(?:kara|siyah|black|dark)\s+(?:fare\w*|s[iı][cç]an\w*|rats?)\b", tum_metin, re.IGNORECASE):

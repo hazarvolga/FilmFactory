@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from ..brief_draft import _ortak  # noqa: F401  (puts the skill scripts on sys.path)
+from ..brief_draft import _ortak
 from ..config import H3_FORBIDDEN_TERRITORIES
 from ..guards import get_project_dir
 from ..readers import (
@@ -18,7 +18,7 @@ from ..readers import (
     _read_take_log_rows,
     film_uses_h3,
 )
-from ._io import atomic_write_json, atomic_write_text
+from ._io import atomic_write_json, atomic_write_text, atomic_write_text_unlocked
 
 import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
 import _karakter  # skill module  # isort: skip
@@ -27,7 +27,17 @@ import _karakter_sayfa  # skill module  # isort: skip
 # Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
 # Formun yukleme anindaki eski kopyasi bunlari bilmez: korunmazsa her form kaydi (ornegin "referans uret") alanlari siler
 # (Kalyon canli testi, 28.11).
-ORTAK_SUNUCU_ALANLARI = ("ref", "stres", "kaynak", "kontrol_gerekli", "glb", "kaynak_glb", "glb_turetildigi")
+ORTAK_SUNUCU_ALANLARI = (
+    "ref",
+    "stres",
+    "ref_bayat",
+    "ref_bayat_neden",
+    "kaynak",
+    "kontrol_gerekli",
+    "glb",
+    "kaynak_glb",
+    "glb_turetildigi",
+)
 NESNE_SUNUCU_ALANLARI = (
     *ORTAK_SUNUCU_ALANLARI,
     "tur",
@@ -163,7 +173,7 @@ def _grup_alanlarini_koru(
 
 def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any], *, preserve_refs: bool = True) -> dict[str, Any]:
     sonuc = dict(yeni)
-    drop = () if preserve_refs else ("ref", "stres")
+    drop = () if preserve_refs else ("ref", "stres", "ref_bayat", "ref_bayat_neden")
     gruplar = (
         ("objects", tuple(a for a in NESNE_SUNUCU_ALANLARI if a not in drop), False),
         ("characters", tuple(a for a in KARAKTER_SUNUCU_ALANLARI if a not in drop), True),
@@ -197,7 +207,11 @@ def _apply_reference_updates(film_dir: Path, continuity: dict[str, Any], updates
                 _karakter_sayfa.kilit_denetle(film_dir, group, card, candidate)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=f"Karakter sayfası geçersiz: {exc}") from exc
-        entry = _ortak.sureklilik_sozluk(entries[card])
+        entry = {
+            k: v
+            for k, v in _ortak.sureklilik_sozluk(entries[card]).items()
+            if k not in ("ref_bayat", "ref_bayat_neden")
+        }
         entries[card] = {**entry, "ref": path, "kaynak": "yonetmen"}
 
 
@@ -205,12 +219,33 @@ def save_continuity(slug: str, continuity: dict[str, Any], *, preserve_refs: boo
                     reference_updates: list[dict[str, str]] | None = None) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
     cont_path = film_dir / "continuity.json"
-    try:
-        onceki = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
-    except ValueError:
-        onceki = {}
-    merged = _sunucu_alanlarini_koru(onceki if isinstance(onceki, dict) else {}, continuity, preserve_refs=preserve_refs)
-    if reference_updates:
-        _apply_reference_updates(film_dir.resolve(), merged, reference_updates)
-    atomic_write_json(cont_path, merged)
+    with _ortak.dosya_kilidi(cont_path):
+        try:
+            onceki = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
+        except ValueError:
+            onceki = {}
+        merged = _sunucu_alanlarini_koru(onceki if isinstance(onceki, dict) else {}, continuity, preserve_refs=preserve_refs)
+        if reference_updates:
+            _apply_reference_updates(film_dir.resolve(), merged, reference_updates)
+        atomic_write_text_unlocked(cont_path, json.dumps(merged, ensure_ascii=False, indent=2) + "\n")
     return {"ok": True}
+
+
+def unlock_continuity_ref(slug: str, group: str, ad: str) -> dict[str, Any]:
+    """Ortak continuity.json kilidi altinda tek bir kartin ref/stres/bayat kilitlerini kaldirir."""
+    film_dir = get_project_dir(slug)
+    cont_path = film_dir / "continuity.json"
+    with _ortak.dosya_kilidi(cont_path):
+        try:
+            cont = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
+        except ValueError:
+            cont = {}
+        if not isinstance(cont, dict):
+            cont = {}
+        grup = dict(cont.get(group) or {}) if isinstance(cont.get(group), dict) else {}
+        e = grup.get(ad)
+        if isinstance(e, dict) and any(k in e for k in ("ref", "stres", "ref_bayat", "ref_bayat_neden")):
+            grup[ad] = {k: v for k, v in e.items() if k not in ("ref", "stres", "ref_bayat", "ref_bayat_neden")}
+            guncel = {**cont, group: grup}
+            atomic_write_text_unlocked(cont_path, json.dumps(guncel, ensure_ascii=False, indent=2) + "\n")
+    return {"ref": None}

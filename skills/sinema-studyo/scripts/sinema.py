@@ -15,6 +15,7 @@
   dna         Look DNA goruntule, kilitle, isik testi   (_look_dna.py)
   kamera      kamera hareketi katalogu: 92 hareket, istem, tuzak, H3 uyumu (kamera.py)
   hikaye      anlatim -> sinopsis (-> senaryo) zinciri, her halka onayli ve bagli (hikaye.py)
+  sureklilik  mevcut kimlik tariflerini duzelt ve onizle (sureklilik.py)
   storyboard  storyboard tahtasi ve animatic            (storyboard.py)
   gorsel      karakter karti, mekan plakasi, referanstan keyframe, bolgesel duzeltme, detay, ekran bindirme (gorsel.py)
   medya       FLUX keyframe, ACE-Step, Stable Audio     (mlx_medya.py)
@@ -59,7 +60,7 @@ KOMUT = {
     "renk": "color.py", "bitir": "finish.py", "lisans": "lisans_raporu.py", "dublaj": "dublaj.py",
     "sosyal": "sosyal.py", "afis": "afis.py", "inceleme": "inceleme.py", "kuyruk": "kuyruk.py", "arsiv": "arsiv.py",
     "gorsel": "gorsel.py", "dinamik": "dinamik.py", "onay": "onay.py", "oto": "oto.py", "pilot": "pilot.py",
-    "niyet": "niyet.py", "hikaye": "hikaye.py", "ayar": "ayar.py", "dna": "_look_dna.py", "kamera": "kamera.py",
+    "niyet": "niyet.py", "hikaye": "hikaye.py", "sureklilik": "sureklilik.py", "ayar": "ayar.py", "dna": "_look_dna.py", "kamera": "kamera.py",
     "bulut": "bulut_motor.py", "unity": "unity_kopru.py", "blender": "blender_kopru.py",
     "kurtarma": "_kurtarma.py", "pickup": "_pickup.py", "kapilar": "_uretim_kapilari.py", "durum-ekle": "_asset_state.py",
     "goc": "_goc.py", "sosyal-merkez": "_sosyal_merkez.py", "prompt": "prompt.py", "teslim": "teslim.py",

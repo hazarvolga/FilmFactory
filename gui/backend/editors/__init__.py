@@ -8,6 +8,7 @@ from ._io import (
     _write_take_log_unlocked,
     atomic_write_json,
     atomic_write_text,
+    atomic_write_text_unlocked,
     file_lock,
 )
 from .brief import (
@@ -22,6 +23,7 @@ from .brief import (
     save_aspect,
     save_brief,
     save_continuity,
+    unlock_continuity_ref,
 )
 from .dailies import (
     _KAPI_BONUS,
@@ -119,6 +121,7 @@ __all__ = [
     "archive_keyframe_version",
     "atomic_write_json",
     "atomic_write_text",
+    "atomic_write_text_unlocked",
     "auto_plan_music",
     "delete_take",
     "file_lock",
@@ -141,6 +144,7 @@ __all__ = [
     "set_end_keyframe",
     "sync_edit_clips_from_selected",
     "undo_reorder",
+    "unlock_continuity_ref",
     "update_music_cue",
     "update_shot_gate",
     "update_shot_meta",

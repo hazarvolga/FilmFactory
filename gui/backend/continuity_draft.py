@@ -17,6 +17,7 @@ from .brief_draft import _yorumcu  # noqa: F401  (puts the skill scripts on sys.
 import _kart_oner  # skill module
 import _kilit_oneri  # skill module
 import _kimlik  # skill module
+import _kimlik_eslestir  # skill module
 import _sureklilik  # skill module
 
 GRUPLAR = _sureklilik.GRUPLAR
@@ -40,10 +41,21 @@ def saved_ids_summary(continuity: dict[str, Any]) -> str:
 
 
 def drop_registered(sonuc: dict[str, Any], continuity: dict[str, Any]) -> dict[str, Any]:
-    """Removes proposals that repeat a saved identity under another spelling (suffix, plural, aksam = evening).
+    """Removes proposals that repeat a saved identity under another spelling or TR/EN synonym.
     The exact same id stays (the screen never overwrites a saved card). Returns a new result; nothing is saved."""
-    oneri, uyarilar = _sureklilik.kayitlilari_ayikla(sonuc.get("oneri") or {}, continuity or {})
-    return {**sonuc, "oneri": oneri, "uyarilar": [*(sonuc.get("uyarilar") or []), *uyarilar]}
+    oneri, zaten_kayitli, uyarilar = _sureklilik.kayitlilari_ayikla_ayrintili(sonuc.get("oneri") or {}, continuity or {})
+    out: dict[str, Any] = {
+        **sonuc,
+        "oneri": oneri,
+        "uyarilar": [*(sonuc.get("uyarilar") or []), *uyarilar],
+    }
+    if "yeni_oneriler" in sonuc:
+        kalan_yeni, zaten_yeni = _kimlik_eslestir.yeni_onerileri_suz(sonuc.get("yeni_oneriler") or [], continuity or {})
+        out["yeni_oneriler"] = kalan_yeni
+        zaten_kayitli = [*zaten_kayitli, *zaten_yeni]
+    if zaten_kayitli:
+        out["zaten_kayitli"] = zaten_kayitli
+    return out
 
 
 def apply_lock_suggestions(
@@ -61,3 +73,31 @@ def enrich_draft(film: Path, sonuc: dict[str, Any]) -> dict[str, Any]:
     Nothing is saved; a card with no valid design keeps its short description and gets a warning."""
     oneri, uyarilar = _kart_oner.toplu_zenginlestir(film, sonuc.get("oneri") or {})
     return {**sonuc, "oneri": oneri, "uyarilar": [*(sonuc.get("uyarilar") or []), *uyarilar]}
+
+
+def fix_continuity(
+    film: Path,
+    kimlik: str,
+    *,
+    grup: str | None = None,
+    onizle: bool = True,
+    if_match: str | None = None,
+    aday_token: str | None = None,
+    gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """SK-7a: Fixes an existing continuity identity description (preview caches candidate; apply requires aday_token).
+    Returns (payload, llm_used); maps skill errors to HTTPException (404/409/422/502/503)."""
+    try:
+        res = _sureklilik.kimlik_tarif_duzelt(
+            film,
+            kimlik,
+            grup=grup,
+            onizle=onizle,
+            if_match=if_match,
+            aday_token=aday_token,
+            gonder=gonder,
+        )
+    except _sureklilik.OneriHatasi as exc:
+        raise HTTPException(status_code=422 if exc.kod == 2 else exc.kod, detail=exc.mesaj) from exc
+    llm_used = bool(res.pop("_llm_kullanildi", False))
+    return res, llm_used
