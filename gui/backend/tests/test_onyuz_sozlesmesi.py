@@ -213,6 +213,9 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "GET /api/projects/{slug}/kod/oneriler": (
         "Story-to-Motion salt okunur önerileri (shotlist'ten uygun planlara `kod` şablonu önerir); "
         "arayüzde öneri paneli henüz yok, planın şablonu `kod_sablon_otomatik` alanıyla gösterilir."),
+    "POST /api/jobs/{job_id}/cancel": (
+        "Çalışan arka plan işini hemen iptal etme (CS-2b). Çağıranı codex-gui-spa (Çekim, Pano, JobsDialog); "
+        "eski gui/frontend'e bağlanmadı."),
     "GET /{full_path}": "SPA yedeği: derlenmiş ön yüzü (index.html ve statik dosyalar) sunar, API çağrısı değildir.",
 }
 

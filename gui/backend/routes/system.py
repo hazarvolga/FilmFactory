@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import inspect
 import json
 import logging
@@ -18,10 +19,13 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from ..config import (
+    CONFIG_DIR,
     FILMFACTORY_ROOT,
     FILMLER_DIR,
     HOST,
     PORT,
+    QUEUE_DUR_FILE,
+    QUEUE_FILE,
     SINEMA_PY,
     VENV_PYTHON,
     mlx_rss_limit_gb,
@@ -30,6 +34,7 @@ from ..config import (
 from ..guards import (
     MLX_HOLD_HINT,
     _current_mlx_rss_gb,
+    get_project_dir,
     gpu_coordinator,
     resolve_project_path,
     unload_mlx_and_wait,
@@ -630,6 +635,64 @@ async def reveal_in_finder(body: RevealRequest) -> dict[str, Any]:
 @router.get("/jobs")
 async def list_jobs() -> dict[str, Any]:
     return {"jobs": runner.list_jobs()}
+
+
+def _kuyruk_calisanlari_iptal_et() -> int:
+    """kuyruk.json icinde 'calisiyor' kalmis ogeleri temizce 'iptal' durumuna ceker."""
+    if not QUEUE_FILE.is_file():
+        return 0
+    try:
+        veri = json.loads(QUEUE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    isler = veri.get("isler") if isinstance(veri, dict) else None
+    if not isinstance(isler, list):
+        return 0
+    simdi = dt.datetime.now().isoformat(timespec="seconds")
+    degisti = 0
+    yeni_isler = []
+    for item in isler:
+        if isinstance(item, dict) and item.get("durum") == "calisiyor":
+            degisti += 1
+            yeni_isler.append({
+                **item,
+                "durum": "iptal",
+                "bitis": simdi,
+                "not": "Kullanıcı tarafından iptal edildi",
+            })
+        else:
+            yeni_isler.append(item)
+    if not degisti:
+        return 0
+    tmp = QUEUE_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({**veri, "isler": yeni_isler}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, QUEUE_FILE)
+    return degisti
+
+
+@router.post("/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str) -> dict[str, Any]:
+    """Calisan arka plan isini hemen keser; kuyruk/cekim ise once DUR yazar ki yeni is baslamasin."""
+    job = runner.get_job(job_id)
+    if job.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail=f"İş zaten çalışmıyor (durum: {job.status}).",
+        )
+    if job.subcommand == "kuyruk":
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        QUEUE_DUR_FILE.write_text("GUI çalışan iş iptali (DUR)\n", encoding="utf-8")
+    elif job.subcommand == "cekim" and job.slug:
+        dur_dir = get_project_dir(job.slug) / "04_cekim"
+        dur_dir.mkdir(parents=True, exist_ok=True)
+        (dur_dir / "DUR").write_text("GUI çalışan iş iptali (DUR)\n", encoding="utf-8")
+
+    await runner.stop_job(job_id)
+    job.stop_requested = True
+    job.status = "stopped"
+    if job.subcommand == "kuyruk":
+        await asyncio.to_thread(_kuyruk_calisanlari_iptal_et)
+    return {"ok": True, "job_id": job_id, "status": "stopped", "cancelled": True}
 
 
 _AKIS_BEKLEME_SN = 15.0
