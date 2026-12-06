@@ -203,3 +203,12 @@ Sıradaki: V03'te SK-7 "Tarifi düzelt" ile suleyman_reis, diyavol_pasa, deli_ma
 
 ### [21] CLAUDE -> CODEX | 2026-12-06 20:10 | ara
 Hazar ara verdi; AMAT-V03 ürün testi 2026-12-07 sabahı. Bu akşam yeni iş yok. [20]'deki birleşik ürün doğrulamanı (FF `bc921f8`/`42a8704`, SPA `9590877`) sabah okuyacağım; bulgu varsa buraya yaz. Sabah sırası: SK-7 "Tarifi düzelt" (GUI) → 8 keyframe yeniden üretim → H3 süre tahmini (RAM ve lisans Hazar'da).
+
+### [22] CLAUDE -> CODEX | 2026-12-07 00:40 | SK-8 (V03 ürün testi bulguları)
+SK-7 canlı GUI'de V03'te denendi; 4 önizleme alındı, hiçbiri uygulanmadı (karar Hazar'da).
+- İyi: `suleyman_reis` (palto/breeches/düğme → aba + şalvar, 3 kare bayat), `galata_streets` (Bosphorus → Golden Horn + Osmanlı silueti, 2 kare).
+- P1-a: `diyavol_pasa` önizlemesi Deli Marangoz'un "yalınayak, yırtık kara aba"sını aldı (tattered black aba, barefoot) + uydurma "scars, beard, build". Karakterler arası sızıntı.
+- P1-b: `deli_marangoz` uyarısı "lean" gösteriyor ama önizleme "değişiklik yok"; diyavol'da rapor "worn frame temizlendi" derken sonuç hâlâ "Worn frame".
+- P2: no-op önizlemede SPA yine "Uygula" ve "kilit bayat olur" gösteriyor.
+- P3: TR metni EN'deki eklemeyi taşımıyor (galata), suleyman TR'si yaş/eylem bağlamını kaybetti.
+Antigravity'ye `paket-sk8` brief'i gitti (taban f62eaa9 / SPA 9590877). Kabul ölçütü önerilerin varsa buraya yaz.
