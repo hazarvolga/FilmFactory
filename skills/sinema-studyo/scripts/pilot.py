@@ -175,16 +175,65 @@ def _sinopsis_sifirla(film):
         _ortak.json_guncelle(js_p, _temizle, varsayilan={})
 
 
-def _bekleyen_geri_sar_uygula(film, kayit, sira):
-    hedef = kayit.get("bekleyen_geri_sar")
+_OTO_ADIM_BAYRAKLARI = {
+    "sureklilik": ("sureklilik_tamam",),
+    "referanslar": ("referanslar_tamam", "referans_bekliyor", "referans_onay"),
+    "baglanti": ("baglanti_tamam",),
+    "niyet": ("niyet_tamam",),
+    "keyframes": ("keyframes_tamam",),
+    "cekim": ("h3_bekleme_nedeni", "blender_cekim_bekliyor", "blender_cekim_onay",
+              "blender_sahne_bekliyor", "blender_sahne_yapildi"),
+    "muzik": ("muzik_tamam", "muzik_bekleme_nedeni"),
+    "sfx": ("sfx_tamam",),
+}
+
+
+def _oto_geri_sar_temizle(film, hedef, sira):
+    """oto.json mevcutsa hedef adimdan sonraki asagi-akis bayrak/hata/tamam kayitlarini sifirlar."""
+    if hedef not in sira or not (Path(film) / "oto.json").is_file():
+        return
+    sonrasi = set(sira[sira.index(hedef):])
+    veri = oto._oto_oku(film)
+    if not isinstance(veri, dict):
+        return
+    for adim_id in sonrasi:
+        for anahtar in _OTO_ADIM_BAYRAKLARI.get(adim_id, ()):
+            veri.pop(anahtar, None)
+    pz = veri.get("prompt_zengin")
+    if isinstance(pz, dict):
+        pz_adim = pz.get("adim")
+        if pz_adim in sonrasi or (pz_adim == "h3_cekim" and "cekim" in sonrasi):
+            veri.pop("prompt_zengin", None)
+    veri["son_hata"] = None
+    veri["hata_ayrinti"] = None
+    veri["durdur_istendi"] = False
+    if veri.get("durum") in ("hata", "duraklatildi", "tamam"):
+        veri["durum"] = "hazir"
+    oto._oto_yaz(film, veri)
+
+
+def _geri_sar_uygula(film, kayit, hedef, sira):
+    """Hem aninda geri_sar hem bekleyen_geri_sar icin ortak sifirlama: pilot.json + oto.json."""
     if hedef == "sinopsis":
         _sinopsis_sifirla(film)
+    _oto_geri_sar_temizle(film, hedef, sira)
     yeni = _pilot_kayit.olay(kayit, "geri_sar", {"adim": hedef}, sira)
+    yeni["adim"] = hedef
     yeni["bekleyen_geri_sar"] = None
     yeni["karar"] = None
+    yeni["is"] = None
     yeni["son_hata"] = None
     yeni["hata_ayrinti"] = None
+    yeni["bekleme_nedeni"] = None
     return _pilot_kayit.yaz(film, yeni)
+
+
+def _bekleyen_geri_sar_uygula(film, kayit, sira):
+    return _geri_sar_uygula(film, kayit, kayit.get("bekleyen_geri_sar"), sira)
+
+
+def _asagi_akis_adimi_mi(adim, siradaki, sira):
+    return adim in sira and siradaki in sira and sira.index(adim) > sira.index(siradaki)
 
 
 # ---------------------------------------------------------------- kamu API
@@ -202,7 +251,7 @@ def durum(film):
         except KeyError:
             kv = None
     return {"pilot": kayit, "omurga": omurga, "ekranlar": tan["ekranlar"], "karar_verisi": kv,
-            "onizleme": oto.onizleme_kaynagi(film)}
+            "onizleme": oto.onizleme_kaynagi(film), "guvenli_mod": oto.cekim_guvenli_mod(film)}
 
 
 def _karar_ver(film, kayit, veri, runner):
@@ -254,6 +303,19 @@ def _onizleme_sec(film, kayit, veri):
     return kayit
 
 
+def _guvenli_mod_sec(film, kayit, veri):
+    """Yonetmenin H3 cekim guvenli mod secimi (bool): onaylar.json `guvenli_mod`, kip/onizleme ile ayni yer."""
+    secim = (veri or {}).get("guvenli_mod")
+    if not isinstance(secim, bool):
+        raise ValueError("geçersiz guvenli_mod: true veya false (bool) olmalı")
+    _ortak.json_guncelle(
+        Path(film) / "onaylar.json",
+        lambda v: {**(v if isinstance(v, dict) else {}), "guvenli_mod": secim},
+        varsayilan={},
+    )
+    return kayit
+
+
 def _geri_sar_olayi(film, kayit, veri, sira):
     hedef = (veri or {}).get("adim")
     if hedef not in sira:
@@ -265,14 +327,7 @@ def _geri_sar_olayi(film, kayit, veri, sira):
         raise ValueError(f"gelecekteki adıma geri sarılamaz: {hedef}")
     if (kayit.get("is") or {}).get("gpu"):
         return _pilot_kayit.yaz(film, {**copy.deepcopy(kayit), "bekleyen_geri_sar": hedef})
-    if hedef == "sinopsis":
-        _sinopsis_sifirla(film)
-    yeni = _pilot_kayit.olay(kayit, "geri_sar", {"adim": hedef}, sira)
-    yeni["karar"] = None
-    yeni["son_hata"] = None
-    yeni["hata_ayrinti"] = None
-    yeni["bekleyen_geri_sar"] = None
-    return _pilot_kayit.yaz(film, yeni)
+    return _geri_sar_uygula(film, kayit, hedef, sira)
 
 
 def olay_isle(film, ad, veri=None, calistir=None):
@@ -287,6 +342,8 @@ def olay_isle(film, ad, veri=None, calistir=None):
         return _kip_sec(film, kayit, veri)
     if ad == "onizleme_sec":
         return _onizleme_sec(film, kayit, veri)
+    if ad == "guvenli_mod_sec":
+        return _guvenli_mod_sec(film, kayit, veri)
     if ad == "karar_ver":
         return _karar_ver(film, kayit, veri, runner)
     if ad == "geri_sar":
@@ -297,6 +354,10 @@ def olay_isle(film, ad, veri=None, calistir=None):
     if ad in ("basla", "devam"):
         yeni["son_hata"] = None
         yeni["hata_ayrinti"] = None
+        omurga = _adim_durumu.hesapla(film, gecilmis=_gecilmis_film(film, kayit))
+        siradaki = omurga.get("siradaki")
+        if kayit.get("durum") == "hata" or _asagi_akis_adimi_mi(kayit.get("adim"), siradaki, sira):
+            yeni["adim"] = siradaki
     elif ad == "durdur":
         yeni["karar"] = None
         yeni["is"] = None
@@ -459,6 +520,9 @@ def _yurut_ic(film, calistir=None, en_fazla=200):
 
         omurga = _adim_durumu.hesapla(film, gecilmis=_gecilmis_film(film, kayit))
         etkin = _etkin_omurga(omurga, kayit, sira)
+        if kayit.get("durum") == "hata" and _asagi_akis_adimi_mi(kayit.get("adim"), etkin.get("siradaki"), sira):
+            kayit = {**kayit, "durum": "calisiyor", "adim": etkin.get("siradaki"),
+                     "son_hata": None, "hata_ayrinti": None}
         eylem = _kuyruk.sonraki_eylem(etkin, kayit, tan)
         tur = eylem["tur"]
 

@@ -75,6 +75,7 @@ OLCUM_VARSAYILAN_KARELER = {
 
 
 GUVENLI_MOD_CHUNK_BUDGET = "0.03"
+GUVENLI_MOD_SURE_CARPANI = 1.6
 GUVENLI_MOD_BAYRAKLARI = (
     "-t", "8",
     "--flash-attn", "off,diffusion=on",
@@ -407,8 +408,8 @@ def kare_sec(shot, tavan, katman=None, init=False):
     return n, ""
 
 
-def sure_tahmini(katman, kare, i2v=False):
-    carpan = 1.5 if i2v else 1.0                         # gorselden video: 56 kare 100 sn vs 66 sn [olculdu]
+def sure_tahmini(katman, kare, i2v=False, guvenli_mod=False):
+    carpan = (1.5 if i2v else 1.0) * (GUVENLI_MOD_SURE_CARPANI if guvenli_mod else 1.0)  # i2v 1.5x [olculdu]; guvenli mod ~1.6x
     if katman == "taslak":
         return carpan * max(45.0, 2.353 * kare - 62.8)   # 56 kare 69 sn, 209 kare 429 sn [olculdu]
     if katman == "kilit":
@@ -494,10 +495,10 @@ def parca_plani(shot, kt, *, init=False, zorla=False, katman=None):
     }
 
 
-def parca_sure_tahmini(katman, parcalar, ilk_init=False):
-    """Parcalanmis take icin toplam sure tahmini (sn); devam parcalari i2v (1.5x) olarak hesaplanir."""
+def parca_sure_tahmini(katman, parcalar, ilk_init=False, guvenli_mod=False):
+    """Parcalanmis take icin toplam sure tahmini (sn); devam parcalari i2v (1.5x), guvenli mod ~1.6x olarak hesaplanir."""
     return sum(
-        sure_tahmini(katman, int(pk), i2v=(ilk_init if idx == 0 else True))
+        sure_tahmini(katman, int(pk), i2v=(ilk_init if idx == 0 else True), guvenli_mod=guvenli_mod)
         for idx, pk in enumerate(parcalar or [])
     )
 
@@ -1959,7 +1960,7 @@ def main():
     print(f"Film: {film.name} | oran: {sl.get('aspect', '16:9')} | katman: {a.katman} {kt['w']}x{kt['h']} [{kt['kanit']}{mod_etiket}] | {len(plan)} take\n")
     for p in plan:
         var = (film / "04_cekim" / "takes" / f"{p['take']}.mp4").exists()
-        tah = 0 if var else parca_sure_tahmini(a.katman, p["parcalar"], bool(p["init"]))
+        tah = 0 if var else parca_sure_tahmini(a.katman, p["parcalar"], bool(p["init"]), guvenli_mod=bool(a.guvenli_mod))
         toplam += tah
         durum = "VAR (atlanacak)" if var else f"~{tah / 60:.1f} dk"
         init = f" | baslangic: {p['init'][0]}" if p["init"] else ""

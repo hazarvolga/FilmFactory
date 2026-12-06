@@ -87,6 +87,7 @@ DIKEY_ESLEME = {"1920x1080": "1080x1920", "2560x1440": "1440x2560", "3840x2160":
 BOYUT_ETIKET = {"1920x1080": "1080p", "1080x1920": "1080p", "2560x1440": "1440p", "1440x2560": "1440p",
                 "3840x2160": "4k", "2160x3840": "4k", "1920x804": "1080p", "3840x1608": "4k"}
 KATMAN_DK = {"taslak": 1.7, "orta": 6.0, "kilit": 14.0}
+GUVENLI_MOD_SURE_CARPANI = 1.6
 # Durak 2 GPU tahmini (MLX): ACE-Step muzik adayi basina, ses efekti ve konusma (Kokoro) basina yaklasik dakika (F14)
 MUZIK_ADAY_DK = 1.5
 BLENDER_GENISLIK, BLENDER_YUKSEKLIK = 1280, 720     # demo/prova boyutu: hizli, temiz (LOOK=0)
@@ -1467,6 +1468,23 @@ def onizleme_kaynagi(film):
     return ayar if ayar in ONIZLEME_KAYNAKLARI else "flux"
 
 
+def cekim_guvenli_mod(film):
+    """H3 cekiminde guvenli mod (`--guvenli-mod`): onaylar.json `guvenli_mod` (yonetmenin film ayari), yoksa False."""
+    secim = (_json_oku_sessiz(Path(film) / "onaylar.json", {}) or {}).get("guvenli_mod")
+    return secim is True
+
+
+def _etkin_guvenli_mod(film, guvenli_mod=False):
+    return bool(guvenli_mod) or cekim_guvenli_mod(film)
+
+
+def _h3_cekim_args(film, katman, adim_val, yeniden_dene, guvenli_mod=False):
+    args = [str(film), "--katman", katman, "--adim", str(adim_val), "--yeniden-dene", str(yeniden_dene)]
+    if _etkin_guvenli_mod(film, guvenli_mod):
+        args.append("--guvenli-mod")
+    return args
+
+
 def _glb_otomatik_mi():
     """Hunyuan3D ile nesne GLB'si pilotta yalniz config `glb_otomatik: true` ise uretilir (varsayilan kapali:
     sonuc zayif; 3B icin Blender/PolyHaven ya da elle "3B model dene")."""
@@ -2631,9 +2649,10 @@ def _blender_cekim_komutlari(film, shot, fps=24):
     return komutlar
 
 
-def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME):
+def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME, guvenli_mod=False):
     """Durak 2 icin planlanan komut listesi ve GPU dakika tahminini uretir."""
     film = Path(film)
+    etkin_guvenli = _etkin_guvenli_mod(film, guvenli_mod)
     sl = _json_oku_sessiz(film / "03_previz" / "shotlist.json", {"shots": []})
     shots = sl.get("shots") or []
     log = _take_log_satirlari(film)
@@ -2660,8 +2679,7 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
 
     eksik_h3 = _eksik_h3(shots, log, katman)
     if eksik_h3:
-        plan.append(("h3_cekim", "cekim", [str(film), "--katman", katman, "--adim", str(adim_val),
-                                           "--yeniden-dene", str(yeniden_dene)]))
+        plan.append(("h3_cekim", "cekim", _h3_cekim_args(film, katman, adim_val, yeniden_dene, guvenli_mod=etkin_guvenli)))
 
     tema, cue_idleri = _muzik_komutlari(film)
     if cue_idleri:
@@ -2682,7 +2700,7 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
         plan.append(("ritim", "dinamik", ["ritim", str(film), "--stil", stil, "--muzik", "<secili muzik>"]))
         plan.append(("ritim_kurgu", "kurgu", [str(film), "--edit", "05_kurgu/edit_ritim.json", "--etiket", "ritim"]))
 
-    gpu_dk = round(sum(dk for _, dk in _gpu_kalemleri(film, plan, eksik_h3, katman)), 1)
+    gpu_dk = round(sum(dk for _, dk in _gpu_kalemleri(film, plan, eksik_h3, katman, guvenli_mod=etkin_guvenli)), 1)
     return plan, gpu_dk
 
 
@@ -2717,13 +2735,16 @@ def _sfx_bekleyen(film):
     return efekt, konusma
 
 
-def _gpu_kalemleri(film, plan, eksik_h3, katman):
+def _gpu_kalemleri(film, plan, eksik_h3, katman, guvenli_mod=False):
     """Durak 2 planindaki GPU (MLX) adimlari: [(aciklama, dakika)]. Bos liste = GPU gerektiren adim yok.
     Muzik: planda `besteci uret` basina MUZIK_ADAY aday; sfx/konusma: mevcut sound.json'daki uretilmemis ogeler
     (`sfx-oner` plan icinde yeni oge ekleyebilir, o yuzden alt sinirdir)."""
     kalemler = []
     if eksik_h3:
-        kalemler.append((f"MiniMax H3 cekim: {len(eksik_h3)} plan ({katman})", len(eksik_h3) * KATMAN_DK.get(katman, 1.7)))
+        etkin_guvenli = _etkin_guvenli_mod(film, guvenli_mod)
+        plan_dk = KATMAN_DK.get(katman, 1.7) * (GUVENLI_MOD_SURE_CARPANI if etkin_guvenli else 1.0)
+        etiket = f"{katman}, güvenli mod" if etkin_guvenli else katman
+        kalemler.append((f"MiniMax H3 cekim: {len(eksik_h3)} plan ({etiket})", len(eksik_h3) * plan_dk))
     bl_ids = [a[a.index("--shot") + 1] for ad, k, a in plan if ad == "blender_cekim" and "--shot" in a]
     if bl_ids:
         sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
@@ -2741,11 +2762,11 @@ def _gpu_kalemleri(film, plan, eksik_h3, katman):
     return kalemler
 
 
-def _gpu_ozet_metni(film, plan, katman):
+def _gpu_ozet_metni(film, plan, katman, guvenli_mod=False):
     """Dry-run ozeti icin GPU kalemleri (metin listesi)."""
     sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
     eksik = _eksik_h3(sl.get("shots") or [], _take_log_satirlari(film), katman)
-    return [f"{ad} ~{round(dk, 1)} dk" for ad, dk in _gpu_kalemleri(film, plan, eksik, katman)]
+    return [f"{ad} ~{round(dk, 1)} dk" for ad, dk in _gpu_kalemleri(film, plan, eksik, katman, guvenli_mod=guvenli_mod)]
 
 
 def _realesrgan_hazir():
@@ -3314,7 +3335,7 @@ def _varsayilan_katman():
 
 def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, boyut="1920x1080", mlx_bosalt_fn=None,
            referans_duraklat=None, blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME, blender_onay=False,
-           yalniz_h3_disi=False):
+           yalniz_h3_disi=False, guvenli_mod=False):
     """Secilen durak (1, 2 veya 3) adimlarini sirayla yurutur. `referans_duraklat` bos ise config `referans_duraklat` (varsayilan True).
     `blender_sahne` (varsayilan KAPALI) opsiyonel Blender sahne-kur adimini acar; yine de ayri bir onay baslatmasi ister.
     `yeniden_dene` cekim'e `--yeniden-dene N` olarak gecer (kurtarma, 0-3).
@@ -3353,7 +3374,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             "MiniMax H3 lisansi (h3_lisans_kabul) yonetmen tarafindan onaylanmadan "
             "Durak 2 baslatilamaz. Brief sekmesinden H3 lisans onayini verin."
         )
-        plan, gpu_dk = _durak2_plan(film, katman, adim_val, blender_sahne, yeniden_dene)
+        plan, gpu_dk = _durak2_plan(film, katman, adim_val, blender_sahne, yeniden_dene, guvenli_mod=guvenli_mod)
         rapor["gpu_tahmin_dk"] = gpu_dk
         rapor["calistirilan"] = [{"adim": a_id, "komut": [k, *args], "durum": "planlandi"} for a_id, k, args in plan]
         rapor["durum"] = "hazir" if dry_run else "hata"
@@ -3380,10 +3401,10 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             rapor["ozet"] = f"Durak 1 dry-run: {len(plan)} komut planlandi (H3 GPU yok).{karar_notu}"
             return 0, rapor
         if durak == 2:
-            plan, gpu_dk = _durak2_plan(film, katman, adim_val, blender_sahne, yeniden_dene)
+            plan, gpu_dk = _durak2_plan(film, katman, adim_val, blender_sahne, yeniden_dene, guvenli_mod=guvenli_mod)
             rapor["gpu_tahmin_dk"] = gpu_dk
             rapor["calistirilan"] = [{"adim": a_id, "komut": [k, *args], "durum": "planlandi"} for a_id, k, args in plan]
-            kalemler = _gpu_ozet_metni(film, [(a, k, args) for a, k, args in plan], katman)
+            kalemler = _gpu_ozet_metni(film, [(a, k, args) for a, k, args in plan], katman, guvenli_mod=guvenli_mod)
             rapor["gpu_kalemleri"] = kalemler
             gpu_metni = (f"tahmini GPU ~{gpu_dk} dk ({'; '.join(kalemler)})" if kalemler
                          else "GPU gerektiren adim yok")
@@ -3497,7 +3518,7 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
                 return 0, _kilit1_duraklat(film, calistirilan, uyarilar)
             _prompt_zengin_yurut(film, runner_fn, calistirilan, uyarilar, adim_id="h3_cekim")
             (mlx_bosalt_fn or _mlx_bosalt)()
-            args = [str(film), "--katman", katman, "--adim", str(adim_val), "--yeniden-dene", str(yeniden_dene)]
+            args = _h3_cekim_args(film, katman, adim_val, yeniden_dene, guvenli_mod=guvenli_mod)
             rc, out, err = runner_fn("cekim", args)
             calistirilan.append({"adim": "h3_cekim", "komut": ["cekim", *args], "cikis": rc})
             if rc != 0:
@@ -3767,7 +3788,7 @@ def durdur(film):
 
 
 def devam(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=None, boyut="1920x1080", mlx_bosalt_fn=None,
-          blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME, blender_onay=False):
+          blender_sahne=False, yeniden_dene=_kurtarma.MAX_DENEME, blender_onay=False, guvenli_mod=False):
     film = Path(film).resolve()
     if not dry_run:
         oto = _oto_oku(film)
@@ -3777,7 +3798,7 @@ def devam(film, durak=1, dry_run=False, calistir=None, katman="taslak", adim=Non
         oto.pop("muzik_bekleme_nedeni", None)
         _oto_yaz(film, oto)
     return baslat(film, durak=durak, dry_run=dry_run, calistir=calistir, katman=katman, adim=adim, boyut=boyut, mlx_bosalt_fn=mlx_bosalt_fn,
-                  blender_sahne=blender_sahne, yeniden_dene=yeniden_dene, blender_onay=blender_onay)
+                  blender_sahne=blender_sahne, yeniden_dene=yeniden_dene, blender_onay=blender_onay, guvenli_mod=guvenli_mod)
 
 
 def _yazdir(rapor, as_json):
@@ -3807,6 +3828,7 @@ def main(argv=None):
     p.add_argument("--blender-sahne", action="store_true", help="opsiyonel Blender set-kur/sahne-kur (varsayilan kapali; ikinci baslatmada onaylanir)")
     p.add_argument("--blender-onay", action="store_true", help="engine=blender planlarinin agir cekimini onaylar (verilmezse ilk baslatma sure tahminiyle durur)")
     p.add_argument("--yeniden-dene", type=int, choices=range(0, _kurtarma.MAX_DENEME + 1), default=_kurtarma.MAX_DENEME, metavar="N")
+    p.add_argument("--guvenli-mod", action="store_true", help="H3 cekiminde guvenli mod (--guvenli-mod)")
     p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", dest="as_json", action="store_true")
 
     p = alt.add_parser("adim"); p.add_argument("film")
@@ -3824,6 +3846,7 @@ def main(argv=None):
     p.add_argument("--blender-sahne", action="store_true", help="opsiyonel Blender set-kur/sahne-kur (varsayilan kapali; ikinci baslatmada onaylanir)")
     p.add_argument("--blender-onay", action="store_true", help="engine=blender planlarinin agir cekimini onaylar (verilmezse ilk baslatma sure tahminiyle durur)")
     p.add_argument("--yeniden-dene", type=int, choices=range(0, _kurtarma.MAX_DENEME + 1), default=_kurtarma.MAX_DENEME, metavar="N")
+    p.add_argument("--guvenli-mod", action="store_true", help="H3 cekiminde guvenli mod (--guvenli-mod)")
     p.add_argument("--dry-run", action="store_true"); p.add_argument("--json", dest="as_json", action="store_true")
 
     a = ap.parse_args(argv)
@@ -3836,14 +3859,16 @@ def main(argv=None):
         rc, rapor = 0, omurga_ekle(film, durum_hesapla(film))
     elif a.komut == "baslat":
         rc, rapor = baslat(film, durak=a.durak, dry_run=a.dry_run, katman=a.katman, adim=a.adim, boyut=a.boyut,
-                          blender_sahne=a.blender_sahne, yeniden_dene=a.yeniden_dene, blender_onay=a.blender_onay)
+                          blender_sahne=a.blender_sahne, yeniden_dene=a.yeniden_dene, blender_onay=a.blender_onay,
+                          guvenli_mod=a.guvenli_mod)
     elif a.komut == "adim":
         rc, rapor = adim(film, onayla=a.onayla, not_=a.not_, dry_run=a.dry_run, otomatik_onay=a.otomatik_onay)
     elif a.komut == "durdur":
         rc, rapor = durdur(film)
     else:
         rc, rapor = devam(film, durak=a.durak, dry_run=a.dry_run, katman=a.katman, adim=a.adim, boyut=a.boyut,
-                          blender_sahne=a.blender_sahne, yeniden_dene=a.yeniden_dene, blender_onay=a.blender_onay)
+                          blender_sahne=a.blender_sahne, yeniden_dene=a.yeniden_dene, blender_onay=a.blender_onay,
+                          guvenli_mod=a.guvenli_mod)
 
     _yazdir(rapor, a.as_json)
     sys.exit(rc)

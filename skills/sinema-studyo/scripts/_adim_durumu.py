@@ -13,7 +13,7 @@ from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parent.parent / "workflow.json"
 
-DURUMLAR = ("bekliyor", "sirada", "kaldi", "gecti", "onay_bekliyor", "onayli", "bayat", "tanimsiz", "uygulanmaz")
+DURUMLAR = ("bekliyor", "sirada", "kaldi", "gecti", "onay_bekliyor", "onayli", "bayat", "sira_disi", "tanimsiz", "uygulanmaz")
 TAMAM = frozenset({"gecti", "onayli"})
 BITMIS = TAMAM | {"uygulanmaz"}  # uygulanmaz: bu filmde denetlenecek sey yok; akisi tutmaz ama "gecti" de denmez
 URETILMIS = frozenset({"gecti", "onayli", "onay_bekliyor", "kaldi", "bayat"})
@@ -272,13 +272,32 @@ def _dogrulayici_uygula(a, sonuclar, ham, neden, dogrulandi):
 
 # ---------------------------------------------------------------- birlestirme
 
-def _adim_sonucu(a, kaynaklar, durumlar, gecilebilir, gecilmis=frozenset()):
-    """gecilebilir: tamam olan, girdileri hazir tanimsiz ya da gecilmis icindeki onay_bekliyor adimlar."""
+def _sonrasi_kumesi(adimlar, kok_id):
+    """kok_id adimina dogrudan veya dolayli bagli tum asagi-akis adim kimlikleri (topolojik sirada)."""
+    bagli = set()
+    for a in adimlar:
+        girdiler = a.get("girdiler") or []
+        if kok_id in girdiler or any(g in bagli for g in girdiler):
+            bagli.add(a["id"])
+    return bagli
+
+
+def _adim_sonucu(a, kaynaklar, durumlar, gecilebilir, gecilmis=frozenset(), cekim_sonrasi=frozenset()):
+    """gecilebilir: girdileri hazir ve tamam olan, tanimsiz ya da gecilmis icindeki onay_bekliyor adimlar."""
     sonuclar = _dogrulama_sonuclari(a, kaynaklar)
     ham, neden, dogrulandi, oneri = _dogrulayici_uygula(a, sonuclar, *_ham_durum(a, kaynaklar))
     girdiler_hazir = all(g in gecilebilir for g in a.get("girdiler") or [])
+    cekim_eksik = (a["id"] in cekim_sonrasi) and ("cekim" in durumlar) and (durumlar["cekim"] not in BITMIS)
     if ham == "tanimsiz":
         durum = ham
+    elif cekim_eksik:
+        # PV-2 kapisi: cekim henuz tamamlanmamisken asagi-akis adimlar gecti veya kilitleyici kaldi sayilmaz.
+        if ham in TAMAM:
+            durum = "sira_disi"
+            neden = "Çekim tamamlanmadan üretildi; çekimden sonra yeniden değerlendirilir."
+            dogrulandi, oneri = False, None
+        else:
+            durum, neden, dogrulandi, oneri = "bekliyor", "", False, None
     elif ham is None:
         durum = ("onay_bekliyor" if a.get("tur") == "karar" else "sirada") if girdiler_hazir else "bekliyor"
     elif not girdiler_hazir and (ham not in TAMAM or (a.get("kaynak") or "kapi:").startswith("kapi:")):
@@ -288,8 +307,8 @@ def _adim_sonucu(a, kaynaklar, durumlar, gecilebilir, gecilmis=frozenset()):
     if durum == "onay_bekliyor" and not neden:
         neden = "Yönetmen kararı bekleniyor."
     karar = a.get("karar")
-    sira_disi = bool(karar) and durum in URETILMIS and durumlar.get(karar) not in TAMAM
-    if durum in BITMIS or (durum == "tanimsiz" and girdiler_hazir) or (durum == "onay_bekliyor" and a["id"] in gecilmis):
+    sira_disi = (durum == "sira_disi") or (bool(karar) and durum in URETILMIS and durumlar.get(karar) not in TAMAM)
+    if girdiler_hazir and (durum in BITMIS or durum == "tanimsiz" or (durum == "onay_bekliyor" and a["id"] in gecilmis)):
         gecilebilir.add(a["id"])
     return {"id": a["id"], "ad": a["ad"], "no": a.get("no"), "ekran": a.get("ekran"), "tur": a.get("tur", "adim"),
             "durum": durum, "neden": neden, "karar": karar, "dogrulandi": dogrulandi, "sira_disi": sira_disi,
@@ -311,8 +330,10 @@ def _ozet(adimlar, siradaki, bitti):
     if bitti:
         return "Tüm adımlar geçti ve onaylandı. Film teslime hazır."
     adlar = {a["id"]: a["ad"] for a in adimlar}
+    ids = [a["id"] for a in adimlar]
+    siradaki_idx = ids.index(siradaki) if siradaki in ids else len(adimlar)
     parcalar = []
-    kalan = [a for a in adimlar if a["durum"] == "kaldi"]
+    kalan = [a for i, a in enumerate(adimlar) if a["durum"] == "kaldi" and i <= siradaki_idx]
     if kalan:
         parcalar.append(f"{len(kalan)} adım kaldı: " + ", ".join(a["ad"] for a in kalan[:3]) + ".")
     if siradaki:
@@ -326,9 +347,10 @@ def _ozet(adimlar, siradaki, bitti):
 def birlestir(tan, kaynaklar, gecilmis=frozenset()):
     """Saf fonksiyon: kayit + kaynak sozlukleri ({oto, akis, kapi, kilit}) -> durum modeli."""
     gecilmis = frozenset(gecilmis or ())
+    cekim_sonrasi = _sonrasi_kumesi(tan["adimlar"], "cekim")
     durumlar, adimlar, gecilebilir = {}, [], set()
     for a in tan["adimlar"]:
-        sonuc = _adim_sonucu(a, kaynaklar, durumlar, gecilebilir, gecilmis)
+        sonuc = _adim_sonucu(a, kaynaklar, durumlar, gecilebilir, gecilmis, cekim_sonrasi)
         durumlar[a["id"]] = sonuc["durum"]
         adimlar.append(sonuc)
     siradaki = next((a["id"] for a in adimlar if a["id"] not in gecilebilir and a["durum"] != "tanimsiz"), None)
