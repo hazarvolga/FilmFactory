@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -125,25 +126,21 @@ def _olc_bir(cast_ai: Any, saglayici: Any, uc: Any, not_: dict[str, Any]) -> dic
         "response_format": {"type": "json_schema", "json_schema": {
             "name": "karakter_yapilandir", "strict": True, "schema": cast_ai.KARAKTER_YAPILANDIR_SEMA}},
     }
+    yanit = None
+    for bekle in (2, 5, None):
+        try:
+            yanit = saglayici.sohbet(govde, uc)
+            break
+        except (saglayici.SaglayiciHatasi, urllib.error.URLError) as exc:
+            kod = str(getattr(exc, "kod", "?")) if isinstance(exc, saglayici.SaglayiciHatasi) else "URLError"
+            if bekle is None:
+                return {**_puanla(not_, None, {}), "hata": f"{type(exc).__name__}({kod})", "saglayici_hata": kod}
+            time.sleep(bekle)
     try:
-        yanit = None
-        for bekle in (2, 4, None):
-            try:
-                yanit = saglayici.sohbet(govde, uc)
-                break
-            except saglayici.SaglayiciHatasi:
-                if bekle is None:
-                    raise
-                time.sleep(bekle)
         ham = json.loads(yanit["choices"][0]["message"]["content"])
         cikti, denetim = cast_ai._ayristir_ve_denetle(ham, not_["metin"], not_["id"], b)
-    except Exception as exc:  # noqa: BLE001  (olcum: her hata o notun sifir puanidir)
-        hata = (
-            f"{type(exc).__name__}({getattr(exc, 'kod', '?')})"
-            if isinstance(exc, saglayici.SaglayiciHatasi)
-            else type(exc).__name__
-        )
-        return {**_puanla(not_, None, {}), "hata": hata}
+    except Exception as exc:  # noqa: BLE001  (olcum: ilk yanit ayristirma/sema hatasi sifir puandir, tekrarlanmaz)
+        return {**_puanla(not_, None, {}), "hata": type(exc).__name__}
     return _puanla(not_, cikti, denetim)
 
 
@@ -161,6 +158,11 @@ def main() -> None:
     bas = time.time()
     with ThreadPoolExecutor(PARALEL) as havuz:
         sonuclar = list(havuz.map(lambda n: _olc_bir(cast_ai, saglayici, uc, n), notlar))
+    hatali = [(s["id"], s["saglayici_hata"]) for s in sonuclar if s.get("saglayici_hata")]
+    if hatali:
+        detay = ", ".join(f"{nid}={kod}" for nid, kod in hatali)
+        print(f"GECERSIZ: saglayici hatasi ({detay})")
+        sys.exit(3)
     ort = round(sum(s["puan"] for s in sonuclar) / len(sonuclar), 4)
     gecme = round(sum(s["parca"]["gecti"] for s in sonuclar) / len(sonuclar), 3)
     sizinti = sum(1 for s in sonuclar if s["parca"]["sizinti_yok"] == 0.0)
