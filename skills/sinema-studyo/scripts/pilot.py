@@ -27,7 +27,8 @@ import _pilot_uretici  # noqa: E402
 import _surec_agaci  # noqa: E402
 import oto  # noqa: E402
 
-H3_LISANS_HATA = "H3 lisansı kabul edilmedi"
+H3_LISANS_HATA = "H3 çekimi bekliyor: H3 lisansı kabul edilmedi (h3_lisans_kabul onaylanmadı)"
+H3_BEKLIYOR_ONEK = "H3 çekimi bekliyor:"
 BELLEK_ENGELI = "Bellek yetmiyor"
 KABUL_GEREKLI_KODU = _pilot_uretici._pilot_kare.KABUL_GEREKLI_KODU
 
@@ -76,9 +77,11 @@ def _tanimsiz_uyarilari(kayit, omurga):
     return kayit
 
 
-def _hata_yaz(film, kayit, adim, neden):
+def _hata_yaz(film, kayit, adim, neden, hata_ayrinti=None):
+    ayrinti = oto.stderr_ozetle(hata_ayrinti) if hata_ayrinti else None
+    temiz_neden = oto._gizli_maskele(neden) if neden else neden
     return _pilot_kayit.yaz(film, {**kayit, "durum": "hata", "adim": adim, "karar": None,
-                                   "is": None, "son_hata": neden})
+                                   "is": None, "son_hata": temiz_neden, "hata_ayrinti": ayrinti})
 
 
 def _bellek_engeli(film):
@@ -103,7 +106,7 @@ def _bellek_engeli(film):
 def _bellek_bekle(film, kayit, adim, neden):
     """Bellek yetmezligi hata degil: pilot 'bekliyor' durumuna gecer, neden gosterilir; is baslamaz, donguye girmez."""
     return _pilot_kayit.yaz(film, {**kayit, "durum": "bekliyor", "adim": adim, "karar": None, "is": None,
-                                   "son_hata": None, "bekleme_nedeni": neden})
+                                   "son_hata": None, "hata_ayrinti": None, "bekleme_nedeni": neden})
 
 
 def _cekim_engeli(film):
@@ -118,6 +121,11 @@ def _cekim_engeli(film):
                                  oto._adim_varsayilan(_pilot_uretici.CEKIM_KATMANI, None))
     if tahmin > butce:
         return f"Brief'teki GPU bütçesi yetmiyor ({butce / 60:g} saat, tahmin ~{tahmin:g} dk)."
+    if not lisans_yok and oto.cekilecek_h3(film, _pilot_uretici.CEKIM_KATMANI):
+        sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
+        bolge_engel = oto._h3_bolge_sorunu(sl)
+        if bolge_engel:
+            return f"{H3_BEKLIYOR_ONEK} {bolge_engel}"
     return None if lisans_yok else _bellek_engeli(film)
 
 
@@ -174,6 +182,7 @@ def _bekleyen_geri_sar_uygula(film, kayit, sira):
     yeni["bekleyen_geri_sar"] = None
     yeni["karar"] = None
     yeni["son_hata"] = None
+    yeni["hata_ayrinti"] = None
     return _pilot_kayit.yaz(film, yeni)
 
 
@@ -215,6 +224,7 @@ def _karar_ver(film, kayit, veri, runner):
     yeni["adim"] = adim
     yeni["karar"] = None
     yeni["son_hata"] = None
+    yeni["hata_ayrinti"] = None
     return _pilot_kayit.yaz(film, yeni)
 
 
@@ -259,6 +269,7 @@ def _geri_sar_olayi(film, kayit, veri, sira):
     yeni = _pilot_kayit.olay(kayit, "geri_sar", {"adim": hedef}, sira)
     yeni["karar"] = None
     yeni["son_hata"] = None
+    yeni["hata_ayrinti"] = None
     yeni["bekleyen_geri_sar"] = None
     return _pilot_kayit.yaz(film, yeni)
 
@@ -284,11 +295,13 @@ def olay_isle(film, ad, veri=None, calistir=None):
     yeni = _pilot_kayit.olay(kayit, ad, veri, sira)
     if ad in ("basla", "devam"):
         yeni["son_hata"] = None
+        yeni["hata_ayrinti"] = None
     elif ad == "durdur":
         yeni["karar"] = None
         yeni["is"] = None
         yeni["bekleyen_geri_sar"] = None
         yeni["bekleme_nedeni"] = None
+        yeni["hata_ayrinti"] = None
         yeni["yurutucu_pid"] = None
         yazilan = _pilot_kayit.yaz(film, yeni)   # once bosta: yurutucu sonraki adima gecmez
         _yurutucuyu_durdur(kayit.get("yurutucu_pid"), film)
@@ -332,18 +345,19 @@ def _kare_karari_bekle(film, kayit):
     (kare secimi isareti kaldirir). Pilot keyframe kararinda durur; neden uyarilara yazilmaz, karar kartinda
     (karar_verisi: neden, ozet, planlar) durur. Pilot kareyi kendisi kabul etmez."""
     return _pilot_kayit.yaz(film, {**kayit, "durum": "karar_bekliyor", "adim": "keyframes", "karar": "keyframes",
-                                   "is": None, "son_hata": None})
+                                   "is": None, "son_hata": None, "hata_ayrinti": None})
 
 
 def _oto_karar_adimi(film, kayit, adim, ad_metin, runner):
-    kayit = _pilot_kayit.yaz(film, {**kayit, "durum": "calisiyor", "adim": adim, "karar": None, "son_hata": None})
+    kayit = _pilot_kayit.yaz(film, {**kayit, "durum": "calisiyor", "adim": adim, "karar": None, "son_hata": None,
+                                    "hata_ayrinti": None})
     try:
         ad, soz = _pilot_uretici.oto_karar(film, adim, runner)
     except _pilot_uretici.KareKarariGerekli:
         _kare_karari_bekle(film, kayit)
         return None
     except (RuntimeError, ValueError, KeyError) as e:
-        _hata_yaz(film, kayit, adim, str(e))
+        _hata_yaz(film, kayit, adim, str(e), hata_ayrinti=str(e))
         return None
     guncel = _pilot_kayit.oku(film)
     if guncel.get("durum") in ("duraklatildi", "bosta"):
@@ -353,19 +367,19 @@ def _oto_karar_adimi(film, kayit, adim, ad_metin, runner):
     return _pilot_kayit.yaz(film, kayit)
 
 
-def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner):
+def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner, stderr_kayit=None, uyari_kayit=None):
     """Tek adimi calistirir. Donus: ('devam'|'dur', guncel_kayit)."""
     gpu_isi = _pilot_uretici.SEGMENT.get(adim) == "durak2"
     if gpu_isi:
         engel = _cekim_engeli(film)
-        if engel and (engel.startswith(BELLEK_ENGELI) or engel == H3_LISANS_HATA):
-            # Bellek ve H3 lisansi hata degil bekleme: lisansi yalniz yonetmen kabul eder (Faz 1.5a)
+        if engel and (engel.startswith(BELLEK_ENGELI) or engel == H3_LISANS_HATA or engel.startswith(H3_BEKLIYOR_ONEK)):
+            # Bellek, H3 lisansi ve H3 bolge/take engeli hata degil bekleme: lisansi yalniz yonetmen kabul eder (Faz 1.5a)
             return "dur", _bellek_bekle(film, kayit, adim, engel)
         if engel:
-            return "dur", _hata_yaz(film, kayit, adim, engel)
+            return "dur", _hata_yaz(film, kayit, adim, engel, hata_ayrinti=engel)
     kayit = _pilot_kayit.yaz(film, {**kayit, "durum": "calisiyor", "adim": adim, "karar": None,
                                     "is": {"adim": adim, "gpu": True} if gpu_isi else None, "son_hata": None,
-                                    "bekleme_nedeni": None})
+                                    "hata_ayrinti": None, "bekleme_nedeni": None})
     try:
         rc, uyarilar = _pilot_uretici.calistir(film, adim, runner)
     except _pilot_uretici.LisansBekliyor as e:
@@ -374,7 +388,8 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner):
             kayit = _uyari_ekle_tek(kayit, adim, str(u))
         return "dur", _bellek_bekle(film, {**kayit, "is": None}, adim, H3_LISANS_HATA)
     except (RuntimeError, ValueError, KeyError) as e:
-        return "dur", _hata_yaz(film, {**kayit, "is": None}, adim, str(e))
+        ayrinti = "\n".join(stderr_kayit or ()) or str(e)
+        return "dur", _hata_yaz(film, {**kayit, "is": None}, adim, str(e), hata_ayrinti=ayrinti)
 
     guncel = _pilot_kayit.oku(film)
     kayit = {**kayit, "is": None, "bekleyen_geri_sar": guncel.get("bekleyen_geri_sar")}
@@ -382,10 +397,17 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner):
         kayit["durum"] = guncel["durum"]
     for u in uyarilar or []:
         kayit = _uyari_ekle_tek(kayit, adim, str(u))
+        if uyari_kayit is not None:
+            uyari_kayit.append(str(u))
 
     if rc != 0:
         neden = str(uyarilar[-1]) if uyarilar else f"{ad_metin}: çıkış {rc}"
-        return "dur", _hata_yaz(film, kayit, adim, neden)
+        ayrinti = "\n".join(stderr_kayit or ()) or neden
+        return "dur", _hata_yaz(film, kayit, adim, neden, hata_ayrinti=ayrinti)
+    if gpu_isi:
+        h3_bekleme = (oto._oto_oku(film) or {}).get("h3_bekleme_nedeni")
+        if h3_bekleme:
+            return "dur", _bellek_bekle(film, kayit, adim, str(h3_bekleme))
     if kayit.get("bekleyen_geri_sar"):
         return "geri_sar", _bekleyen_geri_sar_uygula(film, kayit, sira)
     if kayit.get("durum") in ("duraklatildi", "bosta"):
@@ -441,17 +463,19 @@ def _yurut_ic(film, calistir=None, en_fazla=200):
             _hata_yaz(film, kayit, eylem["adim"], eylem["neden"] or "Adım kaldı.")
             return durum(film)
         if tur == "bitti":
-            _pilot_kayit.yaz(film, {**kayit, "durum": "bitti", "adim": None, "karar": None, "is": None, "son_hata": None})
+            _pilot_kayit.yaz(film, {**kayit, "durum": "bitti", "adim": None, "karar": None, "is": None,
+                                    "son_hata": None, "hata_ayrinti": None})
             return durum(film)
         if tur == "karar_bekle":
             _pilot_kayit.yaz(film, {**kayit, "durum": "karar_bekliyor", "adim": eylem["adim"],
-                                    "karar": eylem["karar"], "is": None, "son_hata": None})
+                                    "karar": eylem["karar"], "is": None, "son_hata": None, "hata_ayrinti": None})
             return durum(film)
 
         # P2 ve R6: siradaki None ve omurga["bitti"] False -> teslim yapildiysa bitti, yoksa adli hata
         if tur == "calistir" and eylem["adim"] is None:
             if kayit.get("teslim"):
-                _pilot_kayit.yaz(film, {**kayit, "durum": "bitti", "adim": None, "karar": None, "is": None, "son_hata": None})
+                _pilot_kayit.yaz(film, {**kayit, "durum": "bitti", "adim": None, "karar": None, "is": None,
+                                        "son_hata": None, "hata_ayrinti": None})
                 return durum(film)
             tanimsiz = [a["id"] for a in omurga.get("adimlar") or [] if a.get("durum") == "tanimsiz"]
             neden = (f"Omurga tamamlanamadı; kaynağı tanımsız adımlar: {', '.join(tanimsiz)}"
@@ -462,13 +486,26 @@ def _yurut_ic(film, calistir=None, en_fazla=200):
         adim = eylem["adim"]
         ad_metin = adlar.get(adim, adim)
         onceki = (etkin.get("siradaki"), _adim_durumu_bul(etkin, adim))
+        son_stderr = []
+        adim_uyarilari = []
+
+        def _izleyen_runner(komut, args):
+            rc_i, out_i, err_i = runner(komut, args)
+            if err_i and str(err_i).strip():
+                son_stderr.append(str(err_i))
+            elif rc_i != 0 and out_i and str(out_i).strip():
+                son_stderr.append(str(out_i))
+            return rc_i, out_i, err_i
 
         if tur == "oto_karar":
-            kayit = _oto_karar_adimi(film, kayit, adim, ad_metin, runner)
+            kayit = _oto_karar_adimi(film, kayit, adim, ad_metin, _izleyen_runner)
             if kayit is None or kayit.get("durum") in ("duraklatildi", "bosta"):
                 return durum(film)
         else:
-            sonuc, kayit = _calistir_adimi(film, kayit, adim, ad_metin, sira, runner)
+            sonuc, kayit = _calistir_adimi(
+                film, kayit, adim, ad_metin, sira, _izleyen_runner,
+                stderr_kayit=son_stderr, uyari_kayit=adim_uyarilari,
+            )
             if sonuc == "dur":
                 return durum(film)
             if sonuc == "geri_sar":
@@ -478,7 +515,15 @@ def _yurut_ic(film, calistir=None, en_fazla=200):
         kayit = _pilot_kayit.yaz(film, _tanimsiz_uyarilari(kayit, yeni_omurga))
         yeni_etkin = _etkin_omurga(yeni_omurga, kayit, sira)
         if (yeni_etkin.get("siradaki"), _adim_durumu_bul(yeni_etkin, adim)) == onceki:
-            _hata_yaz(film, kayit, adim, f"{ad_metin}: adım üretilemedi")
+            oto_kayit = oto._oto_oku(film) or {}
+            ham_neden = (
+                "\n".join(son_stderr)
+                or str(oto_kayit.get("hata_ayrinti") or oto_kayit.get("son_hata") or "").strip()
+                or (adim_uyarilari[-1] if adim_uyarilari else "")
+            )
+            neden_ozet = oto.stderr_ozetle(ham_neden)
+            hata_metni = f"{ad_metin}: adım üretilemedi ({neden_ozet})" if neden_ozet else f"{ad_metin}: adım üretilemedi"
+            _hata_yaz(film, kayit, adim, hata_metni, hata_ayrinti=neden_ozet or None)
             return durum(film)
 
     _hata_yaz(film, _pilot_kayit.oku(film), None, f"En fazla adım sınırı ({en_fazla}) aşıldı.")

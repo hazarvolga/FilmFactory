@@ -18,6 +18,7 @@ import _look_dna
 import _mlx_istemci
 import _ortak
 import _prompt_saglayici
+import _sureklilik
 import _tarif_denetim
 import _yorumcu
 
@@ -135,6 +136,13 @@ def proje_baglami(film_dir: Path | None, item_id: str) -> dict[str, Any]:
     if not isinstance(cont, dict):
         cont = {}
     donem = _ortak.donem(cont)
+    if not donem:
+        brief_p = film / "00_brief" / "brief.md"
+        anlatim_p = film / "00_brief" / "anlatim.md"
+        donem = _sureklilik.donem_cikar(
+            brief_p.read_text(encoding="utf-8") if brief_p.is_file() else "",
+            anlatim_p.read_text(encoding="utf-8") if anlatim_p.is_file() else "",
+        )
     locations = cont.get("locations") if isinstance(cont.get("locations"), dict) else {}
     characters = cont.get("characters") if isinstance(cont.get("characters"), dict) else {}
     kardes_kartlar = {k: v for k, v in characters.items() if not item_id or k != item_id}

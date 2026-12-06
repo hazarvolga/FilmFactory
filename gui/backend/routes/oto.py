@@ -28,6 +28,7 @@ from ..telemetry import collect_telemetry
 
 import _akis  # skill module (on sys.path via brief_draft)  # isort: skip
 import _ortak  # skill module (on sys.path via brief_draft)  # isort: skip
+import oto as _oto_skill  # skill module (on sys.path via brief_draft)  # isort: skip
 
 logger = logging.getLogger(__name__)
 
@@ -75,11 +76,16 @@ def _parse_oto_json(out: str) -> dict[str, Any]:
 @router.get("/projects/{slug}/oto")
 async def get_oto_status(slug: str) -> dict[str, Any]:
     validate_slug(slug)
-    get_project_dir(slug)
+    film_dir = get_project_dir(slug)
+    oto_temiz, temizlendi = _oto_skill._bayat_blender_bayragini_temizle(film_dir)
     code, out, err = await runner.run_capture("oto", ["durum", film_arg(slug), "--json"], timeout=30.0)
     if code != 0:
         raise HTTPException(status_code=422 if code == 2 else 500, detail=skill_error(out, err))
     obj = _parse_oto_json(out)
+    if temizlendi:
+        obj["uyarilar"] = [u for u in (obj.get("uyarilar") or []) if not str(u).startswith("Blender cekimi onay bekliyor")]
+        if obj.get("durum") == "duraklatildi" and oto_temiz.get("durum") == "hazir":
+            obj["durum"] = "hazir"
     hata = str(obj.get("son_hata") or "")
     if hata.startswith("brief") and "zorunlu alanlari eksik" in hata and \
             _ortak.brief_dolu_satir(get_project_dir(slug) / "00_brief" / "brief.md") >= _ortak.BRIEF_MIN_ALAN:

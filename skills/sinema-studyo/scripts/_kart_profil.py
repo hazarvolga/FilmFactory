@@ -120,15 +120,16 @@ PROFILLER: dict[str, Profil] = {
     ),
     "time_of_day": Profil(
         rol="time of day and lighting",
-        analiz=("Read the scenes that happen at this time for their places (interior or exterior), weather and ambience, then design "
-                "the LIGHT only: where it comes from, its colour and how shadows fall. Do not describe people, costumes, objects or "
-                "buildings."),
-        alanlar=(("kaynak", "main light source"),
-                 ("yon", "light direction and height"),
+        analiz=("Read the scenes that happen at this time for their lighting mood, weather and ambience, then design "
+                "a PURE LIGHT COLOR AND MOOD SWATCH only: where illumination comes from, its colour temperature, contrast, "
+                "mist/air density and how shadows fall. NEVER describe people, costumes, objects, buildings, architecture, "
+                "towns, landscapes, horizon silhouettes, ships or a visible moon disc."),
+        alanlar=(("kaynak", "main light source quality and colour (never a visible moon disc or buildings)"),
+                 ("yon", "light direction, height and falloff"),
                  ("renk", "light colour temperature and contrast"),
-                 ("gokyuzu", "sky and weather"),
+                 ("gokyuzu", "ambient sky tone and weather light mood (colour/haze only, no landscape or skyline)"),
                  ("golge", "shadow quality and depth"),
-                 ("atmosfer", "air: fog, haze, rain or dust")),
+                 ("atmosfer", "air: fog, haze, rain or dust density")),
     ),
 }
 

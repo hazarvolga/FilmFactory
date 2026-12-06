@@ -41,6 +41,19 @@ GEMI_KOKLERI_TR = ("gemi", "kalyon", "tekne")
 GIYSI = re.compile(r"\b(cloth\w*|wear\w*|dress\w*|robe\w*|cloak\w*|shroud\w*|armou?r\w*|coat|kaftan|caftan|uniform\w*|tunic\w*|"
                    r"giy\w*|giysi\w*|kiyafet\w*|kıyafet\w*|zirh\w*|zırh\w*|pelerin\w*|kefen\w*|aba\w*|kaftan\w*)\b", re.IGNORECASE)
 BOS_SOZCUK = re.compile(r"\b(shapes?|units?|items?|objects?|things?|elements?)\b", re.IGNORECASE)
+_ISIK_SIZINTI_RE = re.compile(
+    r"\b(buildings?|architecture|architectural|towers?|houses?|towns?|villages?|city|cities|skyline|landscape|"
+    r"streets?|alleys?|alleyways?|shipyards?|harbou?rs?|wharfs?|wharves|cabins?|decks?|ships?|galleons?|"
+    r"moon\s+disc|full\s+moon\s+disc|visible\s+moon|bina\w*|kule\w*|kasaba\w*|sehir\w*|sokak\w*|ay\s+disk\w*|"
+    r"koy(?:ler\w*|de|den|e)?(?=\s|$|[.,;]))\b",
+    re.IGNORECASE,
+)
+
+
+def _isik_temiz(ham: dict[str, Any]) -> bool:
+    """time_of_day karti yalniz isik/renk/kontrast/hava tasir; bina/mekan/peyzaj/ay diski sizintisini reddeder."""
+    birlesik = " ".join(str(v) for k, v in ham.items() if k != "title_tr").translate(_TR_KATLA).lower()
+    return not bool(_ISIK_SIZINTI_RE.search(birlesik))
 LLM_HATALARI = (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError)
 
 _TR_KATLA = str.maketrans("çğıöşüâîÇĞİÖŞÜ", "cgiosuaicgiosu")
@@ -382,6 +395,8 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
                 ham, _ = _mekan_denetim.ham_mekan_duzelt(ham, kaynak_metin=kaynak_mekan)
             derlenen = profil.derle(group, ham, atla)
             if group == "locations" and isinstance(ham, dict) and not _plaka_temiz(ham, yasak_en, yasak_tr):
+                continue
+            if group == "time_of_day" and isinstance(ham, dict) and not _isik_temiz(ham):
                 continue
             if group == "objects" and isinstance(ham, dict) and BOS_SOZCUK.search(f"{ham.get('bicim', '')} {ham.get('parcalar', '')}"):
                 continue

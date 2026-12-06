@@ -72,6 +72,7 @@ import _tarif  # noqa: E402
 import _referans_yolu  # noqa: E402
 import _iskelet  # noqa: E402
 import _karakter  # noqa: E402
+import _plan_bagla  # noqa: E402
 import _sureklilik  # noqa: E402
 from _referans_yolu import tasit_mi  # noqa: E402,F401
 from _ortak import hata, json_oku, json_yaz  # noqa: E402
@@ -107,7 +108,8 @@ VARSAYILAN_MOTOR = {
                   "oversaturated, electric wires, power lines, drainpipes, modern street lamps, neon, signs, cars, "
                   "whiteboard, screens, television, spotlights"),
         "isik": ("people, faces, text, letters, watermark, logo, dividing lines, borders, frames, blurry, low quality, "
-                 "modern objects, neon, signs, roofless room, walls with open sky above, floating walls"),
+                 "modern objects, neon, signs, buildings, architecture, skyline, town, village, city, landscape, houses, "
+                 "towers, ships, moon disc, visible moon, bright moon sphere, roofless room, walls with open sky above, floating walls"),
         "nesne": ("text, letters, watermark, caption, logo, people, dividing lines, borders, frames, collage seams, "
                   "duplicated parts, extra masts, warped hull, distorted rigging, floating parts, blurry, low quality, modern parts"),
     },
@@ -312,6 +314,22 @@ def yumusat(m, r):
 
 
 # ------------------------------------------------------------------ referans: karakter karti, mekan plakasi
+def _etkin_donem(film, cont):
+    """continuity.json donem alani doluysa onu, bossa brief.md/anlatim.md metninden cikan donemi doner."""
+    d = _ortak.donem(cont)
+    if d:
+        return d
+    if not film:
+        return ""
+    film = Path(film)
+    brief_p = film / "00_brief" / "brief.md"
+    anlatim_p = film / "00_brief" / "anlatim.md"
+    return _sureklilik.donem_cikar(
+        brief_p.read_text(encoding="utf-8") if brief_p.is_file() else "",
+        anlatim_p.read_text(encoding="utf-8") if anlatim_p.is_file() else "",
+    )
+
+
 def k_karakter(a):
     film = _ortak.film_yolu(a.film)
     cont = json_oku(film / "continuity.json", {})
@@ -323,7 +341,7 @@ def k_karakter(a):
     # 3 gorunum: dorduncu "yakin plan" panosu bolme cizgisi ve tutarsiz yuz uretiyordu (2026-11-26 olcumu).
     # Gorunumler on / 3-4 / arka: profil, 3-4 ile ayni cikiyordu; arka gorunum kostum surekliligi icin daha degerli.
     tur = _karakter.karakter_turu(k)
-    prompt = _karakter.istem(tarif, tur, _ortak.donem(cont))
+    prompt = _karakter.istem(tarif, tur, _etkin_donem(film, cont))
     neg = negatif_listesi("karakter", cont, ", ".join(p for p in (getattr(a, "negatif", ""), _karakter.negatif_ek(tur)) if p))
     for i in range(a.aday):
         out = kl / f"{a.ad}__kart__s{a.seed + i}.png"
@@ -504,11 +522,10 @@ def k_isik(a):
         prompt = (f"Graphic palette and lighting mood reference plate: {tarif}. Clean flat editorial motion graphic "
                   "surface showing exact color temperature, contrast and graphic atmosphere, no people, no photorealism.")
     else:
-        prompt = (f"Lighting and atmosphere reference plate: a simple, uncluttered, empty place that shows exactly this light and "
-                  f"atmosphere: {tarif}. Choose the simplest believable setting that fits the description (open water, quay or deck "
-                  "outdoors for storm, sky or moonlight; a plain closed room only for lamp or candle light indoors) and keep the "
-                  "architecture physically correct: never a room without a ceiling under a sky. No people, no text, no logos; "
-                  "photographic, faithful to the described light sources, weather, haze and color temperature.")
+        prompt = (f"Lighting and atmosphere reference plate: pure light color and mood swatch only showing {tarif}. "
+                  "Smooth atmospheric light gradient, color temperature, shadow tone, mist density and contrast only; "
+                  "no buildings, no landscape, no architecture, no town, no skyline, no ships, no moon disc, no horizon structures. "
+                  "No people, no text, no logos; light color and mood swatch only.")
     neg = negatif_listesi("isik", cont, getattr(a, "negatif", ""))
     if grafik:
         neg = _grafik_negatif_temizle(neg)
@@ -913,6 +930,69 @@ def _isik_mekandan_mi(isik_yol, mekan_yol):
     return False
 
 
+def _isik_baska_mekandan_mi(isik_yol, mekan_yol):
+    """Isik referansi bir mekan plakasindan edit ile turetilmisse ve bu plan farkli bir mekandaysa
+    (ya da mekani yoksa) True: yabanci mekanin binalari/duvarlari bu kareye sizmamali."""
+    if not isik_yol:
+        return False
+    yan = Path(str(isik_yol) + ".json")
+    if not yan.exists():
+        return False
+    veri = json_oku(yan, {})
+    if veri.get("islem") != "edit" or not (veri.get("girdiler") or []):
+        return False
+    if mekan_yol is None:
+        return True
+    return not _isik_mekandan_mi(isik_yol, mekan_yol)
+
+
+_DENIZ_ACIK_RE = re.compile(r"\b(?:open\s+sea|open\s+water|ocean|sea|waves?|acik\s+deniz|açık\s+deniz|deniz|okyanus|dalga)\w*\b", re.IGNORECASE)
+_KAPALI_SEHIR_MEKAN_RE = re.compile(
+    r"\b(?:cabin|kamara|room|oda|interior|street|sokak|alley|city|cityscape|sehir|şehir|town|village|galata|tower|kule|office|ofis|kitchen|mutfak|hold|ambar|wharf|shipyard|tersane)\w*\b",
+    re.IGNORECASE,
+)
+
+
+_FARKLI_MEKAN_RE = re.compile(
+    r"\b(?:open\s+sea|open\s+water|ocean|sea|waves?|acik\s+deniz|açık\s+deniz|deniz|okyanus|dalga|"
+    r"forest|woods|orman|desert|col|çöl|mountain|dag|dağ|cave|magara|mağara|street|sokak|alley|"
+    r"city|cityscape|sehir|şehir|town|village|galata|cabin|kamara|room|oda|office|ofis|kitchen|mutfak|"
+    r"hold|ambar|wharf|shipyard|tersane|deck|guverte|güverte)\w*\b",
+    re.IGNORECASE,
+)
+
+
+def _yedek_planla_uyumlu_mu(shot, cont, grup, eid):
+    """Tekil kilitli mekan/saat yedeginin bagsiz plana guvenle uyup uymadigini denetler.
+    Coklu kimlikli gruplarda ASLA yedek kullanilmaz; celisen mekan/saat sizdirilmaz."""
+    tablo = (cont or {}).get(grup) if isinstance((cont or {}).get(grup), dict) else {}
+    if len(tablo) != 1 or eid not in tablo:
+        return False
+    kayit = tablo[eid]
+    bilgi = _plan_bagla.plan_metinleri(shot)
+    shot_metin = bilgi["tam"]
+    if not shot_metin.strip():
+        return True
+    tr_m, en_m = _plan_bagla._kayit_metni(kayit)
+    hedef_metin = f"{str(eid).replace('_', ' ')} {tr_m} {en_m}"
+    shot_toks = [w for w in bilgi["tokenler"] if w not in _plan_bagla.GENEL_SOZCUKLER and len(w) >= 3]
+    hedef_toks = [w for w in _plan_bagla._token_listesi(hedef_metin) if w not in _plan_bagla.GENEL_SOZCUKLER and len(w) >= 3]
+    if grup == "locations":
+        if _DENIZ_ACIK_RE.search(shot_metin) and _KAPALI_SEHIR_MEKAN_RE.search(hedef_metin) and not _DENIZ_ACIK_RE.search(hedef_metin):
+            return False
+        if _KAPALI_SEHIR_MEKAN_RE.search(shot_metin) and _DENIZ_ACIK_RE.search(hedef_metin) and not _KAPALI_SEHIR_MEKAN_RE.search(hedef_metin):
+            return False
+        if _FARKLI_MEKAN_RE.search(shot_metin):
+            return any(_plan_bagla._token_var(ht, shot_toks) for ht in hedef_toks)
+        return True
+    if grup == "time_of_day":
+        for ana, zitlar in _plan_bagla._SAAT_CELISKI.items():
+            if _plan_bagla._token_var(ana, hedef_toks) and any(_plan_bagla._token_var(z, shot_toks) for z in zitlar):
+                return False
+        return True
+    return False
+
+
 _SABLON_KURAL_ISARET = (
     "e.g.",
     "lock character",
@@ -1123,6 +1203,20 @@ def varsayilan_hangi(shot):
     return "baslangic"
 
 
+def _yan_json_alan_ekle(out, alanlar):
+    """Keyframe yan .json dosyasina (varsa) ekstra alanlari ekler; calistir_motor imzasini bozmaz."""
+    if not alanlar:
+        return
+    yan = Path(str(out) + ".json")
+    if not yan.is_file():
+        return
+    veri = json_oku(yan, {}) or {}
+    if not isinstance(veri, dict):
+        return
+    veri.update(alanlar)
+    yan.write_text(json.dumps(veri, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def _yan_json_uyari_ekle(out, uyarilar):
     """Keyframe yan .json dosyasina (varsa) uyarilar listesini ekler; calistir_motor imzasini bozmaz."""
     if not uyarilar:
@@ -1153,22 +1247,25 @@ def k_kare(a):
     loc = s.get("location")
     if not loc:
         kilitli_loc = _film_kilitli_yedek(film, cont, "locations")
-        if len(kilitli_loc) == 1:
+        if len(kilitli_loc) == 1 and _yedek_planla_uyumlu_mu(s, cont, "locations", kilitli_loc[0][0]):
             loc = kilitli_loc[0][0]
     loc_desc = _baglam_tarifi(cont, "locations", loc)
     zaman_bagli = bool(str(s.get("time") or "").strip())
     zaman = s.get("time")
     if not zaman:
         kilitli_saat = _film_kilitli_yedek(film, cont, "time_of_day")
-        if len(kilitli_saat) == 1:
+        if len(kilitli_saat) == 1 and _yedek_planla_uyumlu_mu(s, cont, "time_of_day", kilitli_saat[0][0]):
             zaman = kilitli_saat[0][0]
     zr = _ortak.sureklilik_ref((cont.get("time_of_day") or {}).get(zaman)) if zaman else None
     lr = _ortak.sureklilik_ref((cont.get("locations") or {}).get(loc)) if loc else None
     isik_yol = (film / zr) if (zr and (film / zr).exists()) else None
-    mekan_yol = (film / lr) if lr else None
+    mekan_yol = (film / lr) if (lr and ((film / lr).is_file() or getattr(a, "dry_run", False))) else None
+    if lr and mekan_yol is None:
+        print(f"UYARI: {loc} mekan referans dosyasi diskte bulunamadi ({lr}); mekan plakasi olmadan devam ediliyor.")
     yakin = _yakin_kadraj_mi(s)
     hareketli = _hareketli_aksiyon_mi(s)
     isik_mekandan = _isik_mekandan_mi(isik_yol, mekan_yol)
+    isik_yabanci_mekan = _isik_baska_mekandan_mi(isik_yol, mekan_yol)
     w, h = _ortak.kare_boyutu(s.get("aspect") or s.get("aspect_ratio") or sl.get("aspect") or sl.get("aspect_ratio") or "16:9")
     brief_p = film / "00_brief" / "brief.md"
     brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.exists() else ""
@@ -1180,10 +1277,11 @@ def k_kare(a):
         stil = "flat 2D editorial motion graphic design frame, crisp vector lines, clean geometry, no photorealism"
     else:
         stil = "photographic film still, natural light, realistic anatomy"
+    etkin_donem = _etkin_donem(film, cont)
     look_parcalar = [
         _capture_lock_temizle(cont.get("capture_lock")),
         str(cont.get("grade_lock") or "").strip().rstrip("."),
-        _ortak.donem(cont),
+        etkin_donem,
     ]
     look = ", ".join(p for p in look_parcalar if p)
     if a.mod == "eskiz" or grafik:
@@ -1288,15 +1386,17 @@ def k_kare(a):
                 if tarif_p:
                     adlar.append(f"the object ({pr}; {tarif_p})")
         isik_no, mekan_ekli = None, False
+        if isik_yabanci_mekan:
+            kare_uyarilari.append("isik referansi baska bir mekan plakasindan uretilmis; mekan sizintisini onlemek icin keyframe girdisine alinmadi")
         if yakin:
-            if isik_yol and not isik_mekandan:
+            if isik_yol and not isik_mekandan and not isik_yabanci_mekan:
                 refler.append(isik_yol)
                 isik_no = len(refler)
         elif isik_mekandan:
             refler.append(isik_yol)       # mekan plakasindan yeniden isiklanmis tek genis plaka: cift genis plaka gonderilmez
             mekan_ekli = True
         else:
-            if isik_yol:                  # onayli isik referansi: ardisik planlarda isik/renk dili ayni kalsin (mekan hep son gorsel)
+            if isik_yol and not isik_yabanci_mekan:
                 refler.append(isik_yol)
                 isik_no = len(refler)
             if mekan_yol:
@@ -1323,8 +1423,11 @@ def k_kare(a):
                 look=look, kurallar=kurallar, relative_scale=rel_scale,
                 yeni_kadraj=(ne == "baslangic" and not glb_kilitli), kadraj_etiket=kadraj_etiket,
             )
-            if not getattr(a, "dry_run", False) and kare_uyarilari:
-                _yan_json_uyari_ekle(out, kare_uyarilari)
+            if not getattr(a, "dry_run", False):
+                if kare_uyarilari:
+                    _yan_json_uyari_ekle(out, kare_uyarilari)
+                if ne == "baslangic":
+                    _yan_json_alan_ekle(out, {"girdi_imzasi": _plan_bagla.keyframe_girdi_imzasi(s, cont)})
             if ne == "baslangic" and baslangic_cikti is None:
                 baslangic_cikti = out
             print(f"keyframe adayi: {out}")
@@ -1385,8 +1488,9 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False,
                          "or add any second tower, building, or extra copy nearby. ")
         sayi += yok
         if isik_no:
-            sayi += (f"Take the lighting and color mood from image {isik_no} (lighting reference only; do not copy its content or "
-                     "camera framing). ")
+            sayi += (f"Take the lighting and color mood from image {isik_no} "
+                     "(lighting reference only, light color and mood swatch only; do not copy its buildings, "
+                     "landscape, architecture, moon disc, content or camera framing). ")
         sayi += kurallar_eki
         koru = _karakter.koru_ifadesi(turler)
         koru_parca = ([koru] if koru else []) + (["each referenced object's shape and details"] if nesne_var else [])
@@ -1691,6 +1795,32 @@ def k_denetle(a):
         print(json.dumps(sonuc, ensure_ascii=False) if a.json else
               f"{p.name}: {kart} uyum {r['uyum']} -> {'GECTI' if r['gecti'] else 'KONTROL'}")
         return
+    shot_id = getattr(a, "shot", None)
+    if shot_id and getattr(a, "film", None):
+        film = _ortak.film_yolu(a.film)
+        sl = json_oku(film / "03_previz" / "shotlist.json", {}) or {}
+        cont = json_oku(film / "continuity.json", {}) or {}
+        s = next((x for x in sl.get("shots", []) if isinstance(x, dict) and x.get("id") == shot_id), None)
+        brief_p = film / "00_brief" / "brief.md"
+        brief_m = brief_p.read_text(encoding="utf-8") if brief_p.is_file() else ""
+        if (
+            s is not None
+            and not (s.get("start_characters") or s.get("characters"))
+            and not insan_yasak_mi(brief_m)
+            and "no people" not in str(cont.get("kacinilacaklar_en") or "").lower()
+            and (_plan_bagla.plan_bagsiz_mi(s) or _plan_bagla.planda_kayitsiz_insan_var_mi(s, cont))
+        ):
+            uyari = f"{shot_id}: kimlik eksik (characters=[] bagsiz plan); sahte kisi-sayisi hatasi verilmedi, once kimlik baglayin."
+            sonuc = {
+                "goruntu": str(p),
+                "shot": shot_id,
+                "durum": "kimlik_eksik",
+                "gecti": True,
+                "beklenen": None,
+                "uyari": uyari,
+            }
+            print(json.dumps(sonuc, ensure_ascii=False) if a.json else f"UYARI: {uyari}")
+            return
     try:
         tespit = _referans.kisi_tespit(p)
     except (OSError, ValueError, KeyError) as e:
@@ -2086,7 +2216,8 @@ def main():
     p.add_argument("--parlaklik", type=float, default=1.0); p.add_argument("--tarama", action="store_true")
     p.add_argument("--opaklik", type=float, default=1.0); p.add_argument("--dry-run", action="store_true")
     p = alt.add_parser("denetle"); p.add_argument("goruntu"); p.add_argument("--kisi", type=int)
-    p.add_argument("--film"); p.add_argument("--kart", help="nesne kimligi: kareyi continuity.json yapi_karti maddelerine gore denetler")
+    p.add_argument("--film"); p.add_argument("--shot", help="plan kimligi: characters=[] bagsiz planda sahte kisi hatasi yerine kimlik eksik uyarisi")
+    p.add_argument("--kart", help="nesne kimligi: kareyi continuity.json yapi_karti maddelerine gore denetler")
     p.add_argument("--karakter-tur", action="store_true", help="referans karedeki ozne insan mi hayvan mi yaratik mi (goru modeli)")
     p.add_argument("--json", action="store_true")
     p = alt.add_parser("kaynak"); p.add_argument("film"); p.add_argument("--nesne", required=True); p.add_argument("--tarif")

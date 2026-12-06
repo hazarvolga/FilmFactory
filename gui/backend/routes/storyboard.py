@@ -179,6 +179,41 @@ async def patch_shot_gate(slug: str, shot_id: str, body: GatePatchRequest) -> di
     return {**res, "storyboard": await _storyboard(slug)}
 
 
+def _clear_stale_blender_wait(slug: str) -> None:
+    """When no pending engine=blender shots remain, clear stale blender_cekim_bekliyor from oto.json."""
+    film_dir = get_project_dir(slug)
+    oto_path = film_dir / "oto.json"
+    if not oto_path.is_file():
+        return
+    try:
+        oto_data = json.loads(oto_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(oto_data, dict) or (not oto_data.get("blender_cekim_bekliyor") and not oto_data.get("blender_cekim_onay")):
+        return
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    try:
+        sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.is_file() else {}
+    except (OSError, ValueError):
+        sl = {}
+    shots = sl.get("shots") if isinstance(sl.get("shots"), list) else []
+    has_blender = any(isinstance(s, dict) and str(s.get("engine") or "").lower() == "blender" for s in shots)
+    if has_blender:
+        return
+    was_waiting = bool(oto_data.get("blender_cekim_bekliyor"))
+    oto_data.pop("blender_cekim_bekliyor", None)
+    oto_data.pop("blender_cekim_onay", None)
+    uyarilar = [u for u in (oto_data.get("uyarilar") or []) if not str(u).startswith("Blender cekimi onay bekliyor")]
+    oto_data["uyarilar"] = uyarilar
+    if (was_waiting and oto_data.get("durum") == "duraklatildi"
+            and not oto_data.get("durdur_istendi")
+            and not oto_data.get("referans_bekliyor")
+            and not oto_data.get("blender_sahne_bekliyor")
+            and not oto_data.get("h3_bekleme_nedeni")):
+        oto_data["durum"] = "hazir"
+    atomic_write_json(oto_path, oto_data)
+
+
 @router.patch("/projects/{slug}/shots/{shot_id}/meta")
 async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -> dict[str, Any]:
     """Updates a shot's engine (h3|kod|blender), kod_sablon, and/or continuity links (location, props, characters) in shotlist.json."""
@@ -203,6 +238,8 @@ async def patch_shot_meta(slug: str, shot_id: str, body: ShotMetaPatchRequest) -
         chain_tail_ref=body.chain_tail_ref,
         ref_video=body.ref_video,
     )
+    if body.engine is not None:
+        _clear_stale_blender_wait(slug)
     return {**res, "storyboard": await _storyboard(slug)}
 
 
@@ -288,17 +325,20 @@ def _ensure_shot_scene_context(slug: str, shot_id: str) -> None:
         {},
     )
 
+    import _plan_bagla  # skill module (on sys.path via approvals)
+
+    eslesme = _plan_bagla.plani_bagla(shot, cont) if isinstance(cont, dict) else {}
     en_parts: list[str] = []
     for grp, key in (("characters", "characters"), ("objects", "props")):
         tbl = cont.get(grp) or {}
-        ids = list(shot.get(key) or []) or list(tbl.keys())[:3]
+        ids = list(shot.get(key) or []) or list(eslesme.get(key) or [])
         for eid in ids:
             d = _continuity_desc(tbl.get(eid))
             if d:
                 en_parts.append(d.rstrip("."))
     for grp, key in (("locations", "location"), ("time_of_day", "time")):
         tbl = cont.get(grp) or {}
-        eid = shot.get(key) or next(iter(tbl.keys()), "")
+        eid = str(shot.get(key) or eslesme.get(key) or "").strip()
         if eid and eid in tbl:
             d = _continuity_desc(tbl.get(eid))
             if d:

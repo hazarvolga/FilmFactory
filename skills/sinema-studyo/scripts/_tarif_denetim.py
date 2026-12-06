@@ -123,9 +123,25 @@ MODERN_SOZCUKLER: tuple[str, ...] = (
     "cellphone", "mobile phone", "neon", "acrylic", "vinyl", "cargo", "tactical",
     "kevlar", "spandex", "tracksuit", "windbreaker", "baseball cap", "headphones",
     "earbuds", "gore-tex",
+    "overcoat", "overcoats", "trench coat", "trenchcoat", "business coat", "modern coat",
+    "suit jacket", "blazer", "blazers", "business suit", "tuxedo", "necktie",
+    "polo shirt", "sweatshirt", "sweatpants", "leggings", "parka", "puffer jacket",
+    "bomber jacket", "cowboy hat", "fedora", "wide-brimmed western hat", "western hat",
+    "stetson", "trilby", "beanie", "camera", "cameras", "digital camera", "dslr",
+    "camcorder", "laptop", "tablet", "ipad", "flashlight", "microphone",
 )
+_OSMANLI_ANAKRONIZM_SOZCUKLER: tuple[str, ...] = (
+    "top hat", "bowler hat", "tricorne", "tricorn", "frock coat", "tailcoat",
+    "peacoat", "pea coat", "raincoat", "mackintosh", "cowboy boots",
+    "double-breasted coat", "wide lapels",
+)
+_OSMANLI_DONEM_RE = re.compile(r"\b(?:ottoman|osmanl[iı]|seljuk|sel[cç]uklu|byzantine|bizans)\b", re.IGNORECASE)
 _MODERN_RE = re.compile(
     r"(?<!\w)(?:" + "|".join(re.escape(w) for w in MODERN_SOZCUKLER) + r")(?!\w)",
+    re.IGNORECASE,
+)
+_OSMANLI_ANAKRONIZM_RE = re.compile(
+    r"(?<!\w)(?:" + "|".join(re.escape(w) for w in _OSMANLI_ANAKRONIZM_SOZCUKLER) + r")(?!\w)",
     re.IGNORECASE,
 )
 
@@ -376,12 +392,15 @@ def denetle(
 
     # e. Donemle celisen modern sozcukler + Look DNA yasakli_terimler
     if tarihsel_donem_mi(donem):
-        modern = sorted({m.group(0).lower() for m in _MODERN_RE.finditer(tam_en)})
+        modern_set = {m.group(0).lower() for m in _MODERN_RE.finditer(tam_en)}
+        if _OSMANLI_DONEM_RE.search(str(donem or "")):
+            modern_set |= {m.group(0).lower() for m in _OSMANLI_ANAKRONIZM_RE.finditer(tam_en)}
+        modern = sorted(modern_set)
         if modern:
             ekle(
                 "donem_celiskisi",
-                f"Modern terms contradict the historical era '{donem}': {', '.join(modern[:6])}. Replace with authentic period materials and garments.",
-                f"Dönemle çelişen modern sözcük bulundu: {', '.join(modern[:6])}",
+                f"Anachronistic or modern terms contradict the historical era '{donem}': {', '.join(modern[:6])}. Replace with authentic period materials, headgear and garments.",
+                f"Dönemle çelişen anakronik/modern sözcük bulundu: {', '.join(modern[:6])}",
             )
 
     yasak_bulunan: list[str] = []

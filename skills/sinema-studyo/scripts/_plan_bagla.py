@@ -15,6 +15,8 @@ Kurallar:
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -839,14 +841,308 @@ def plan_bagsiz_mi(shot: dict[str, Any]) -> bool:
     )
 
 
+def keyframe_girdi_imzasi(shot: dict[str, Any], cont: dict[str, Any] | None = None) -> str:
+    """Planin keyframe uretim girdilerinin (baglar, kimlik tarif/ref, action, start_state, donem)
+    deterministik 16 karakterlik sha256 imzasi."""
+    s = shot if isinstance(shot, dict) else {}
+    c = cont if isinstance(cont, dict) else {}
+    chars = [str(x).strip() for x in (s.get("start_characters") or s.get("characters") or []) if str(x).strip()]
+    props = [str(x).strip() for x in (s.get("props") or []) if str(x).strip()]
+    loc = str(s.get("location") or "").strip()
+    zaman = str(s.get("time") or "").strip()
+
+    def _kimlik_bilgi(grup: str, kid: str) -> dict[str, str]:
+        kayit = (c.get(grup) or {}).get(kid) if isinstance(c.get(grup), dict) else None
+        return {
+            "desc": _ortak.sureklilik_tarifi(kayit).strip(),
+            "ref": str(_ortak.sureklilik_ref(kayit) or "").strip(),
+        }
+
+    payload = {
+        "characters": chars,
+        "location": loc,
+        "time": zaman,
+        "props": props,
+        "action": str(s.get("action") or "").strip(),
+        "start_state": str(s.get("start_state") or "").strip(),
+        "size": str(s.get("size") or "").strip(),
+        "angle": str(s.get("angle") or "").strip(),
+        "donem": str(_ortak.donem(c) or "").strip(),
+        "kimlikler": {
+            "characters": {k: _kimlik_bilgi("characters", k) for k in sorted(set(chars))},
+            "locations": ({loc: _kimlik_bilgi("locations", loc)} if loc else {}),
+            "time_of_day": ({zaman: _kimlik_bilgi("time_of_day", zaman)} if zaman else {}),
+            "objects": {k: _kimlik_bilgi("objects", k) for k in sorted(set(props))},
+        },
+    }
+    ham = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(ham.encode("utf-8")).hexdigest()[:16]
+
+
+# Plan/senaryo metninde gecip continuity.json'da kaydi olmayan ozne/yaratik/nesne katalogu (PV-3).
+# (id_en, tr_ad, tur, alt_tur, metin_desenleri, kapsama_anahtarlari)
+_EKSIK_OZNE_KATALOG: tuple[tuple[str, str, str, str, tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        "mico",
+        "Miço",
+        "karakter",
+        "insan",
+        (r"\bmi[cç]o\w*\b", r"\bcabin\s+boy\b"),
+        ("mico", "miço", "cabin boy", "cabin_boy"),
+    ),
+    (
+        "tekinsiz_gozlu_figur",
+        "tekinsiz gözlü figür",
+        "karakter",
+        "insan",
+        (
+            r"\btekinsiz\s+g[oö]zl[uü]\s+(?:g[oö]lgeli\s+)?(?:bir\s+)?(?:fig[uü]r\w*|g[oö]lge\w*|adam\w*|ki[sş]i\w*)\b",
+            r"\b(?:g[oö]lgeli|karanl[iı]k|gizemli|me[cç]hul)\s+(?:bir\s+)?fig[uü]r\w*\b",
+            r"\bfig[uü]r[uü]n\s+(?:tekinsiz\s+)?g[oö]z\w*\b",
+            r"\b(?:shadowy|shadowed|eerie|mysterious|sinister|hooded)\s+(?:eyed\s+)?figure\b",
+        ),
+        ("shadow_figure", "shadowed_figure", "eerie_figure", "mysterious_figure", "tekinsiz", "figur", "figure"),
+    ),
+    (
+        "kara_fareler",
+        "kara fareler",
+        "karakter",
+        "hayvan",
+        (r"\b(?:kara|siyah|iri|dev)?\s*(?:fare\w*|s[iı][cç]an\w*)\b", r"\b(?:black|dark|giant)?\s*(?:rats?|mice|rodents?)\b"),
+        ("rat", "rats", "mouse", "mice", "rodent", "fare", "sican", "sıçan"),
+    ),
+    (
+        "karga",
+        "karga / kuzgun",
+        "karakter",
+        "hayvan",
+        (r"\bkarga\w*\b", r"\bkuzgun\w*\b", r"\bcrows?\b", r"\bravens?\b"),
+        ("crow", "raven", "karga", "kuzgun"),
+    ),
+    (
+        "kurtadam",
+        "kurtadam",
+        "karakter",
+        "yaratik",
+        (r"\bkurt\s*adam\w*\b", r"\bwerewol(?:f|ves)\b"),
+        ("werewolf", "kurtadam"),
+    ),
+    (
+        "vampir",
+        "vampir",
+        "karakter",
+        "yaratik",
+        (r"\bvampir\w*\b", r"\bvampires?\b"),
+        ("vampire", "vampir"),
+    ),
+    (
+        "canavar",
+        "canavar",
+        "karakter",
+        "yaratik",
+        (r"\bcanavar\w*\b", r"\bmonsters?\b"),
+        ("monster", "canavar"),
+    ),
+    (
+        "ejderha",
+        "ejderha",
+        "karakter",
+        "yaratik",
+        (r"\bejderha\w*\b", r"\bdragons?\b"),
+        ("dragon", "ejderha"),
+    ),
+    (
+        "iblis",
+        "iblis",
+        "karakter",
+        "yaratik",
+        (r"\biblis\w*\b", r"\b[sş]eytan\w*\b", r"\bdemons?\b"),
+        ("demon", "iblis", "seytan", "şeytan"),
+    ),
+    (
+        "hayalet_kalyon",
+        "hayalet kalyon",
+        "nesne",
+        "tasit",
+        (r"\bhayalet\s+(?:kalyon\w*|gemi\w*)\b", r"\b(?:ghost|phantom)\s+(?:galleon|ship|vessel)\b"),
+        (
+            "ghost_galleon", "ghost_ship", "phantom_galleon", "phantom_ship",
+            "hayalet_kalyon", "hayalet_gemi", "ghost galleon", "ghost ship",
+            "phantom galleon", "phantom ship", "hayalet kalyon", "hayalet gemi",
+        ),
+    ),
+    (
+        "pirinc_boru",
+        "pirinç boru",
+        "nesne",
+        "donem_esya",
+        (
+            r"\bpirin[cç]\s+(?:haberle[sş]me\s+)?boru\w*\b",
+            r"\bhaberle[sş]me\s+boru\w*\b",
+            r"\bbrass\s+(?:speaking\s+)?(?:tube|horn|pipe|trumpet)\b",
+            r"\bspeaking\s+tube\b",
+        ),
+        ("brass_horn", "brass_tube", "speaking_tube", "pirinc_boru", "speaking tube", "brass horn", "brass tube", "boru"),
+    ),
+)
+
+
+def _desen_olumlu_geciyor(desen: str, metin: str) -> bool:
+    for m in re.finditer(desen, metin, flags=re.IGNORECASE):
+        once = metin[max(0, m.start() - 36):m.start()]
+        sonra = metin[m.end():m.end() + 36]
+        if not _sureklilik_kalite._OLUMSUZ_ONCE.search(once) and not _sureklilik_kalite._OLUMSUZ_SONRA.search(sonra):
+            return True
+    return False
+
+
+def _kapsama_var_mi(grup_sozluk: dict[str, Any], kapsama: tuple[str, ...]) -> bool:
+    for oid, kayit in (grup_sozluk or {}).items():
+        tr_m, en_m = _kayit_metni(kayit)
+        birlesik = f"{oid} {str(oid).replace('_', ' ')} {tr_m} {en_m}".lower()
+        birlesik_kat = " ".join(_kimlik_ad.katla(birlesik))
+        for k in kapsama:
+            kl = k.lower()
+            k_kat = " ".join(_kimlik_ad.katla(kl))
+            if " " in kl or "_" in kl:
+                if kl in birlesik or (k_kat and k_kat in birlesik_kat):
+                    return True
+            else:
+                if re.search(r"\b" + re.escape(kl) + r"\w*\b", birlesik) or (
+                    k_kat and re.search(r"\b" + re.escape(k_kat) + r"\w*\b", birlesik_kat)
+                ):
+                    return True
+    return False
+
+
+def eksik_kimlik_onerileri(
+    shots: list[dict[str, Any]],
+    cont: dict[str, Any] | None = None,
+    *,
+    senaryo: dict[str, Any] | None = None,
+    anlatim: str = "",
+    brief_md: str = "",
+) -> list[dict[str, Any]]:
+    """Plan ve senaryo metninde olumlu gecen ama continuity.json kaydi olmayan ozne/yaratik/nesneleri
+    yeni_oneriler listesi olarak dondurur. continuity.json'a ASLA yazmaz."""
+    c = cont if isinstance(cont, dict) else {}
+    chars = c.get("characters") if isinstance(c.get("characters"), dict) else {}
+    objs = c.get("objects") if isinstance(c.get("objects"), dict) else {}
+    insansiz = bool(
+        _sureklilik_kalite._INSAN_YOK_RE.search(f"{brief_md or ''}\n{anlatim or ''}")
+        or "no people" in str(c.get("kacinilacaklar_en") or "").lower()
+    )
+
+    plan_metin_map: list[tuple[str, str]] = []
+    for s in shots or []:
+        if not isinstance(s, dict) or not s.get("id") or _sureklilik_kalite.sablon_plan_mi(s):
+            continue
+        plan_metin_map.append((str(s["id"]), plan_metinleri(s)["tam"]))
+
+    sahne_parcalari: list[str] = []
+    if isinstance(senaryo, dict):
+        for sc in senaryo.get("sahneler") or []:
+            if not isinstance(sc, dict):
+                continue
+            metin_s = " ".join(
+                str(sc.get(k) or "").strip()
+                for k in ("baslik", "olay", "aksiyon", "gorsel", "metin", "ozet")
+                if str(sc.get(k) or "").strip()
+            )
+            if metin_s:
+                sahne_parcalari.append(metin_s)
+
+    tum_metin = "\n".join(x for x in [anlatim or "", *sahne_parcalari, *(m for _, m in plan_metin_map)] if str(x).strip())
+    if not tum_metin.strip():
+        return []
+
+    oneriler: list[dict[str, Any]] = []
+    gorulen: set[tuple[str, str]] = set()
+    for id_en, tr_ad, tur, alt_tur, desenler, kapsama in _EKSIK_OZNE_KATALOG:
+        if insansiz and tur == "karakter" and alt_tur == "insan":
+            continue
+        if not any(_desen_olumlu_geciyor(d, tum_metin) for d in desenler):
+            continue
+        hedef_grup = chars if tur == "karakter" else objs
+        if _kapsama_var_mi(hedef_grup, kapsama):
+            continue
+        ad = tr_ad
+        if id_en == "kara_fareler" and not re.search(r"\b(?:kara|siyah|black|dark)\s+(?:fare\w*|s[iı][cç]an\w*|rats?)\b", tum_metin, re.IGNORECASE):
+            ad = "fareler"
+        anahtar = (tur, id_en)
+        if anahtar in gorulen:
+            continue
+        gorulen.add(anahtar)
+        eslesen_planlar = [sid for sid, pm in plan_metin_map if any(_desen_olumlu_geciyor(d, pm) for d in desenler)]
+        oneriler.append({
+            "id_en": id_en,
+            "tur": tur,
+            "alt_tur": alt_tur,
+            "ad": ad,
+            "neden": f"Senaryo/plan metninde gecen '{ad}' icin continuity.json kaydi yok.",
+            **({"planlar": eslesen_planlar} if eslesen_planlar else {}),
+        })
+    return oneriler
+
+
+def planda_kayitsiz_insan_var_mi(shot: dict[str, Any], cont: dict[str, Any] | None = None) -> bool:
+    """Planda metin olarak kayitsiz bir insan/figur geciyorsa True (sahte 0-kisi alarmi onlemi)."""
+    if not isinstance(shot, dict):
+        return False
+    s_test = {**shot, "id": shot.get("id") or "sh"}
+    oneriler = eksik_kimlik_onerileri([s_test], cont)
+    return any(o.get("tur") == "karakter" and o.get("alt_tur") == "insan" for o in oneriler)
+
+
+def yeni_onerileri_senaryoya_ekle(film: Path | str, oneriler: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Eksik kimlik onerilerini 02_senaryo/senaryo.json yeni_oneriler listesine ekler;
+    continuity.json'a ASLA yazmaz. Yalniz yeni eklenen kayitlari dondurur."""
+    if not oneriler:
+        return []
+    sen_yol = Path(film) / "02_senaryo" / "senaryo.json"
+    if not sen_yol.is_file():
+        return []
+    eklenen: list[dict[str, Any]] = []
+
+    def _guncelle(veri: dict[str, Any]) -> dict[str, Any]:
+        mevcut = list(veri.get("yeni_oneriler") or []) if isinstance(veri.get("yeni_oneriler"), list) else []
+        var_anahtar = {
+            (str(y.get("tur") or "").strip().lower(), " ".join(_kimlik_ad.katla(str(y.get("ad") or ""))))
+            for y in mevcut
+            if isinstance(y, dict)
+        }
+        for o in oneriler:
+            tur = str(o.get("tur") or "").strip().lower()
+            ad = str(o.get("ad") or "").strip()
+            if not tur or not ad:
+                continue
+            anahtar = (tur, " ".join(_kimlik_ad.katla(ad)))
+            if anahtar in var_anahtar:
+                continue
+            var_anahtar.add(anahtar)
+            kayit = {"tur": tur, "ad": ad, "neden": str(o.get("neden") or "").strip()}
+            if o.get("alt_tur"):
+                kayit["alt_tur"] = o["alt_tur"]
+            if o.get("planlar"):
+                kayit["planlar"] = list(o["planlar"])
+            mevcut.append(kayit)
+            eklenen.append(kayit)
+        return {**veri, "yeni_oneriler": mevcut}
+
+    _ortak.json_guncelle(sen_yol, _guncelle, varsayilan={"sahneler": [], "yeni_oneriler": []})
+    return eklenen
+
+
 def planlari_bagla(
     film: Path | str,
     *,
     yaz: bool = False,
     plan_baglari_ipucu: list[dict[str, Any]] | None = None,
+    kaynak: str | None = None,
 ) -> dict[str, Any]:
     """Filmdeki tum gercek planlari continuity.json kimliklerine (4 grup) baglar.
-    `yaz=True` iken 03_previz/shotlist.json kilit altinda guncellenir; mevcut dolu alanlar ezilmez."""
+    `yaz=True` iken 03_previz/shotlist.json kilit altinda guncellenir; mevcut dolu alanlar ezilmez.
+    Mevcut keyframe'i olan bir planin baglari degisirse keyframe 'bayat' isaretlenir (kare ezilmez)."""
     film = Path(film)
     cont = _ortak.json_oku(film / "continuity.json", {}) or {}
     sl_yol = film / "03_previz" / "shotlist.json"
@@ -860,6 +1156,7 @@ def planlari_bagla(
 
     plan_sonuclari: list[dict[str, Any]] = []
     guncellenen: list[str] = []
+    bayatlanan: list[str] = []
     eslesmeyen: list[dict[str, Any]] = []
     bagsiz_planlar: list[str] = []
     uyarilar: list[str] = []
@@ -868,13 +1165,25 @@ def planlari_bagla(
         isinstance(cont.get(g), dict) and bool(cont.get(g))
         for g in ("characters", "locations", "objects", "time_of_day")
     )
+    sen = _ortak.json_oku(film / "02_senaryo" / "senaryo.json", {}) or {}
+    anlatim_p = film / "00_brief" / "anlatim.md"
+    brief_p = film / "00_brief" / "brief.md"
+    anlatim_m = anlatim_p.read_text(encoding="utf-8") if anlatim_p.is_file() else ""
+    brief_m = brief_p.read_text(encoding="utf-8") if brief_p.is_file() else ""
+    yeni_oneriler = eksik_kimlik_onerileri(shots, cont, senaryo=sen, anlatim=anlatim_m, brief_md=brief_m)
     if not shots or not kimlik_var:
+        if yaz and yeni_oneriler:
+            yeni_onerileri_senaryoya_ekle(film, yeni_oneriler)
+        for o in yeni_oneriler:
+            uyarilar.append(f"{o['ad']}: continuity.json kaydi yok ({o['tur']}); yeni_oneriler listesine eklendi.")
         return {
             "planlar": [],
             "guncellenen": [],
+            "bayatlanan": [],
             "eslesmeyen": [],
             "bagsiz_planlar": [],
-            "uyarilar": [],
+            "yeni_oneriler": yeni_oneriler,
+            "uyarilar": uyarilar,
             "yazildi": False,
         }
 
@@ -887,6 +1196,8 @@ def planlari_bagla(
         sonuc_map[s["id"]] = r
         if r["degisti"]:
             guncellenen.append(s["id"])
+            if str(s.get("keyframe") or "").strip():
+                bayatlanan.append(s["id"])
         if r["bagsiz"]:
             bagsiz_planlar.append(s["id"])
             eslesmeyen.append({"shot": s["id"], "alanlar": ["characters", "location", "time", "props"], "bagsiz": True})
@@ -903,24 +1214,37 @@ def planlari_bagla(
                 sid = x.get("id") if isinstance(x, dict) else None
                 r = sonuc_map.get(sid) if sid else None
                 if r and r["degisti"]:
-                    x = {
-                        **x,
+                    ek: dict[str, Any] = {
                         "characters": r["characters"],
                         "location": r["location"],
                         "time": r["time"],
                         "props": r["props"],
                     }
+                    if kaynak:
+                        ek["bag_kaynak"] = kaynak
+                    if str(x.get("keyframe") or "").strip():
+                        ek["keyframe_bayat"] = True
+                        ek["keyframe_durum"] = "bayat"
+                        ek["keyframe_bayat_neden"] = "kimlik baglari degisti"
+                    x = {**x, **ek}
                 yeni_shots.append(x)
             return {**veri, "shots": yeni_shots}
 
         _ortak.json_guncelle(sl_yol, _guncelle, varsayilan={"shots": []})
         yazildi = True
 
+    if yaz and yeni_oneriler:
+        yeni_onerileri_senaryoya_ekle(film, yeni_oneriler)
+    for o in yeni_oneriler:
+        uyarilar.append(f"{o['ad']}: continuity.json kaydi yok ({o['tur']}); yeni_oneriler listesine eklendi.")
+
     return {
         "planlar": plan_sonuclari,
         "guncellenen": guncellenen,
+        "bayatlanan": bayatlanan,
         "eslesmeyen": eslesmeyen,
         "bagsiz_planlar": bagsiz_planlar,
+        "yeni_oneriler": yeni_oneriler,
         "uyarilar": uyarilar,
         "yazildi": yazildi,
     }

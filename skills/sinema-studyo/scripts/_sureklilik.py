@@ -623,6 +623,14 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
         sonuc["uyarilar"].append(f"{e['ad']}: anlatımda geçen {e['tur']} modelin önerisinde yok; yeni_oneriler listesine eklendi")
     suzulen = uydurma_kimlikleri_suz(sonuc["oneri"], brief_md, shots, anlatim=anlatim, uyarilar=sonuc["uyarilar"])
     yeni_oneriler.extend(suzulen)
+    import _plan_bagla
+    var_oneri = {(str(y.get("tur") or "").lower(), temiz_id(y.get("ad") or "")) for y in yeni_oneriler if isinstance(y, dict)}
+    for o in _plan_bagla.eksik_kimlik_onerileri(shots, _oneri_cont_gorunumu(sonuc["oneri"]), anlatim=anlatim, brief_md=brief_md):
+        anahtar = (str(o.get("tur") or "").lower(), temiz_id(o.get("ad") or ""))
+        if anahtar not in var_oneri:
+            var_oneri.add(anahtar)
+            yeni_oneriler.append({"tur": o["tur"], "ad": o["ad"], "neden": o["neden"]})
+            sonuc["uyarilar"].append(f"{o['ad']}: anlatımda geçen {o['tur']} modelin önerisinde yok; yeni_oneriler listesine eklendi")
     sonuc["yeni_oneriler"] = yeni_oneriler
     if DONUSUM_IPUCU.search(hikaye) and len(sonuc["oneri"].get("characters") or {}) < 2:
         sonuc["uyarilar"].append(
@@ -631,6 +639,95 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
             "(Kadro ve mekânlar > Karakter ekle). Zorunlu değil, öneridir.")
     aksiyon_mekan_uyumu_duzelt(sonuc["oneri"], hikaye, sonuc["uyarilar"])
     return sonuc
+
+
+_DONEM_TEMIZ_RE = re.compile(
+    r"\b\d{3,4}\s*[x×]\s*\d{3,4}\b|\b\d{3,4}\s*(?:p|px|mm|fps|khz|hz|gb|mb|lufs|db)\b",
+    re.IGNORECASE,
+)
+_DONEM_YIL_RE = re.compile(r"(?<!\d)(1[0-8]\d\d|19[0-5]\d)(?!\d)")
+_DONEM_YY_TR_RE = re.compile(r"\b(1[0-9]|[1-9])\.\s*(?:yy|y[uü]zy[iı]l)\w*\b", re.IGNORECASE)
+_DONEM_YY_EN_RE = re.compile(r"\b(1[0-9]|[1-9])(?:st|nd|rd|th)[-\s]+century\b", re.IGNORECASE)
+_DONEM_YY_AD_MAP = {
+    "twelfth": 12, "thirteenth": 13, "fourteenth": 14, "fifteenth": 15,
+    "sixteenth": 16, "seventeenth": 17, "eighteenth": 18, "nineteenth": 19,
+}
+_DONEM_YY_AD_RE = re.compile(
+    r"\b(" + "|".join(_DONEM_YY_AD_MAP) + r")[-\s]+century\b",
+    re.IGNORECASE,
+)
+_DONEM_KULTURLER: tuple[tuple[str, re.Pattern], ...] = (
+    ("Ottoman", re.compile(r"\b(?:osmanl[iı]\w*|ottoman\w*|tersane-?i\s+amire|yeni[cç]eri\w*|kaptan-?[iı]\s+derya|kostantiniyye)\b", re.IGNORECASE)),
+    ("Byzantine", re.compile(r"\b(?:bizans\w*|byzantine\w*)\b", re.IGNORECASE)),
+    ("Seljuk", re.compile(r"\b(?:sel[cç]uklu\w*|seljuk\w*)\b", re.IGNORECASE)),
+    ("Victorian", re.compile(r"\b(?:viktorya\w*|victorian\w*)\b", re.IGNORECASE)),
+    ("Renaissance", re.compile(r"\b(?:r[oö]nesans\w*|renaissance)\b", re.IGNORECASE)),
+    ("Medieval", re.compile(r"\b(?:orta\s*[cç]a[gğ]\w*|medieval|middle\s+ages)\b", re.IGNORECASE)),
+    ("Baroque", re.compile(r"\b(?:barok|baroque)\b", re.IGNORECASE)),
+    ("Viking", re.compile(r"\b(?:viking\w*)\b", re.IGNORECASE)),
+    ("Ancient", re.compile(r"\b(?:antik\s+[cç]a[gğ]\w*|ancient|antiquity)\b", re.IGNORECASE)),
+)
+_DONEM_YERLER: tuple[tuple[str, re.Pattern], ...] = (
+    ("Istanbul", re.compile(r"\b(?:[iİ]stanbul\w*|galata\w*|kas[iı]mpa[sş]a\w*|hali[cç]\w*|kostantiniyye\w*|constantinople)\b", re.IGNORECASE)),
+    ("Anatolia", re.compile(r"\b(?:anadolu\w*|anatolia\w*)\b", re.IGNORECASE)),
+    ("Venice", re.compile(r"\b(?:venedik\w*|venice)\b", re.IGNORECASE)),
+    ("London", re.compile(r"\b(?:londra\w*|london)\b", re.IGNORECASE)),
+    ("Paris", re.compile(r"\b(?:paris\w*)\b", re.IGNORECASE)),
+    ("Rome", re.compile(r"\b(?:roma\w*|rome)\b", re.IGNORECASE)),
+)
+
+
+def _sira_eki(n):
+    if 10 <= (n % 100) <= 20:
+        return "th"
+    return {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+
+
+def donem_cikar(brief_md="", anlatim=""):
+    """brief.md ve anlatim.md metninden belirlenimci olarak tarihsel donem + kultur baglami cikarir.
+    Cagdas / tarihsel belirteci olmayan hikayelerde '' doner."""
+    ham = f"{brief_md or ''}\n{anlatim or ''}".strip()
+    if not ham:
+        return ""
+    temiz = _DONEM_TEMIZ_RE.sub(" ", ham)
+    yil_m = _DONEM_YIL_RE.search(temiz)
+    yil = yil_m.group(1) if yil_m else ""
+    yuzyil = None
+    for rx in (_DONEM_YY_TR_RE, _DONEM_YY_EN_RE):
+        m = rx.search(temiz)
+        if m:
+            yuzyil = int(m.group(1))
+            break
+    if yuzyil is None:
+        m_ad = _DONEM_YY_AD_RE.search(temiz)
+        if m_ad:
+            yuzyil = _DONEM_YY_AD_MAP.get(m_ad.group(1).lower())
+    kultur = next((ad for ad, rx in _DONEM_KULTURLER if rx.search(temiz)), "")
+    if not (yil or yuzyil or kultur):
+        return ""
+    yer = next((ad for ad, rx in _DONEM_YERLER if rx.search(temiz)), "")
+    zaman = yil or (f"{yuzyil}{_sira_eki(yuzyil)}-century" if yuzyil else "")
+    baslik = " ".join(p for p in (zaman, kultur, yer) if p)
+    return f"{baslik}, period-accurate costumes, architecture and objects, no modern elements"
+
+
+def donem_doldur(film, yaz=True):
+    """continuity.json icinde donem bossa brief.md / anlatim.md metninden cikarip doldurur.
+    Var olan dolu (yonetmen veya model) donemi ASLA ezmez."""
+    film = Path(film)
+    yol = film / "continuity.json"
+    cont = _ortak.json_oku(yol, {}) or {}
+    mevcut = _ortak.donem(cont)
+    if mevcut and not _sablon_kilit_mi(mevcut):
+        return mevcut
+    brief_p = film / "00_brief" / "brief.md"
+    anlatim_p = film / "00_brief" / "anlatim.md"
+    brief_md = brief_p.read_text(encoding="utf-8") if brief_p.is_file() else ""
+    anlatim = anlatim_p.read_text(encoding="utf-8") if anlatim_p.is_file() else ""
+    cikarilan = donem_cikar(brief_md, anlatim)
+    if cikarilan and yaz:
+        _ortak.json_yaz(yol, {**cont, "donem": cikarilan})
+    return cikarilan
 
 
 def temizle(ham, brief_md, plan_idleri, anlatim=""):
@@ -688,6 +785,10 @@ def temizle(ham, brief_md, plan_idleri, anlatim=""):
             oneri[kilit] = deger
         else:
             oneri[kilit] = deger if deger and _ingilizce_mi(deger, adlar) else ""
+    if not oneri.get("donem"):
+        cikarilan_donem = donem_cikar(brief_md, anlatim)
+        if cikarilan_donem:
+            oneri["donem"] = cikarilan_donem
     gk_ham = ham.get("gorsel_kurallar") if isinstance(ham.get("gorsel_kurallar"), dict) else {}
     gk = {}
     for hedef_k, kaynak_k in (("bakis_yonu", "bakis_yonu"), ("anatomi", "anatomi"), ("fizik", "fizik")):
@@ -997,6 +1098,15 @@ def yaz_ayrintili(film, oneri, kaynak="otomatik"):
     for k in KILITLER:
         if oneri.get(k) and _sablon_kilit_mi(cont.get(k)):
             yeni[k] = oneri[k]
+    if _sablon_kilit_mi(yeni.get("donem")):
+        brief_p = film / "00_brief" / "brief.md"
+        anlatim_p = film / "00_brief" / "anlatim.md"
+        cikarilan = donem_cikar(
+            brief_p.read_text(encoding="utf-8") if brief_p.is_file() else "",
+            anlatim_p.read_text(encoding="utf-8") if anlatim_p.is_file() else "",
+        )
+        if cikarilan:
+            yeni["donem"] = cikarilan
     if isinstance(oneri.get("gorsel_kurallar"), dict):
         mevcut_gk = dict(cont.get("gorsel_kurallar") or {}) if isinstance(cont.get("gorsel_kurallar"), dict) else {}
         for gk_k, gk_v in oneri["gorsel_kurallar"].items():
