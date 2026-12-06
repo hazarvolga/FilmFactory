@@ -358,6 +358,9 @@ def test_dz10_durak2_cekim_once_calisir_ve_mlx_kapaliyken_muzik_bekliyor_kapisi(
             p = film / "04_cekim" / "take-log.csv"
             with p.open("a", encoding="utf-8") as fh:
                 fh.write("sc01_sh02,taslak,GECTI,0.3,sc01_sh02__taslak__s42,,\n")
+            takes = film / "04_cekim" / "takes"
+            takes.mkdir(parents=True, exist_ok=True)
+            (takes / "sc01_sh02__taslak__s42.mp4").write_bytes(__import__("yardimci").gecerli_minik_mp4())
             return 0, "ok", ""
         if komut == "besteci" and args[0] == "uret":
             if not mlx_acik["ok"]:

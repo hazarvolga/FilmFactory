@@ -237,9 +237,9 @@ GENEL_SOZCUKLER = frozenset({
     "low", "deep", "dark", "dim", "dimly", "lit", "light", "bright", "pale", "black", "pitch", "white", "grey",
     "gray", "red", "blue", "green", "gold", "golden", "silver", "bronze", "brass", "iron", "wooden", "wood",
     "oak", "stone", "leather", "parchment", "cloth", "wool", "metal", "forged", "tarred", "wet", "damp", "dry",
-    "open", "opened", "closed", "enclosed", "empty", "full", "heavy", "broken", "torn", "worn", "weathered",
+    "open", "opened", "closed", "enclosed", "empty", "full", "broken", "torn", "worn", "weathered",
     "modern", "hand", "held", "handheld", "period", "century", "ottoman", "osmanli", "turkish", "war", "savas",
-    "bir", "ve", "ile", "icin", "gibi", "olan", "olan", "olan", "bu", "su", "o", "cok", "az", "daha", "en",
+    "bir", "ve", "ile", "icin", "gibi", "olan", "bu", "su", "o", "cok", "az", "daha", "en",
     "iceren", "gosteriyor", "bulunan", "dolu", "birlikte", "kismi", "ortam", "ortami", "sahne", "sahneyi",
     "kullanilan", "tutulan", "elde", "gecen", "olcen", "zaman", "zamani", "ince", "kalin", "agir", "buyuk",
     "kucuk", "dev", "devasa", "uzun", "kisa", "yuksek", "eski", "yeni", "kara", "siyah", "beyaz", "altin",
@@ -494,7 +494,6 @@ def _ifade_geciyor(ifade_sozcukleri: list[str], tokenler: list[str]) -> bool:
         return False
     if len(ifade_sozcukleri) == 1:
         return any(_tr_sozcuk_es(ifade_sozcukleri[0], t) for t in tokenler)
-    n = len(ifade_sozcukleri)
     for i in range(len(tokenler)):
         if not _tr_sozcuk_es(ifade_sozcukleri[0], tokenler[i]):
             continue

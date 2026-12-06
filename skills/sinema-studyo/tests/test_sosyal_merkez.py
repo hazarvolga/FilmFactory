@@ -93,21 +93,70 @@ def test_arac_hatasi_aciklanir(sahte, monkeypatch):
     assert e.value.kod == "arac_hatasi" and "account:7" in str(e.value)
 
 
-def test_zaman_asimi_ve_surec_kalmaz(sahte, monkeypatch):
-    monkeypatch.setenv("FAKE_MODE", "hang")
-    t = time.monotonic()
-    with pytest.raises(sm.SosyalMerkezHata) as e:
-        sm._cagir("list_accounts", {}, zaman_asimi=0.6)
-    assert e.value.kod == "zaman_asimi" and time.monotonic() - t < 6
-    pid = int((sahte / "pid").read_text())
+def _zaman_asimi_icin_hazir_oturum(monkeypatch, pid_dosya: Path):
+    """initialize el sikismasini yuk altinda yaristan kurtarir; tools/call tam hedef zaman asimiyla sinanir.
+
+    Sahte MCP sunucusu FAKE_PID dosyasini stdin dongusune girmeden once atomik yazar;
+    dolayisiyla initialize yaniti dondugunde PID dosyasinin hazir oldugu olay tabanli garantilenir.
+    """
+    orig_enter = sm._Oturum.__enter__
+    iz = {"baslangic": None, "pid": None}
+
+    def _hazir_enter(self):
+        hedef = self.zaman_asimi
+        self.zaman_asimi = max(hedef, 10.0)
+        try:
+            oturum = orig_enter(self)
+        finally:
+            self.zaman_asimi = hedef
+        assert pid_dosya.is_file() and pid_dosya.read_text(encoding="utf-8").strip().isdigit()
+        iz["pid"] = oturum.proc.pid
+        iz["baslangic"] = time.monotonic()
+        return oturum
+
+    monkeypatch.setattr(sm._Oturum, "__enter__", _hazir_enter)
+    return iz
+
+
+def _surec_temizlendi_mi(pid: int) -> None:
     for _ in range(30):
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
-            break
+            return
         time.sleep(0.1)
-    else:
-        pytest.fail("sahte surec temizlenmedi")
+    pytest.fail("sahte surec temizlenmedi")
+
+
+def test_zaman_asimi_ve_surec_kalmaz(sahte, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "hang")
+    pid_dosya = sahte / "pid"
+    iz = _zaman_asimi_icin_hazir_oturum(monkeypatch, pid_dosya)
+    with pytest.raises(sm.SosyalMerkezHata) as e:
+        sm._cagir("list_accounts", {}, zaman_asimi=0.6)
+    assert iz["baslangic"] is not None, "sahte surec initialize asamasini tamamlamadi"
+    assert e.value.kod == "zaman_asimi" and time.monotonic() - iz["baslangic"] < 6
+    pid = int(pid_dosya.read_text(encoding="utf-8").strip())
+    assert pid == iz["pid"]
+    _surec_temizlendi_mi(pid)
+
+
+def test_zaman_asimi_yavas_baslangicta_pid_yarisina_girmez(sahte, monkeypatch):
+    """Yuk altinda alt surec 0,6 sn'den yavas baslasa bile initialize senkronu PID dosyasini garantiler."""
+    yavas = sahte / "yavas-sahte-mcp"
+    yavas.write_text(f'#!/bin/sh\nsleep 0.75\nexec "{sys.executable}" "{FAKE}"\n', encoding="utf-8")
+    yavas.chmod(yavas.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.setenv(sm.IKILI_ENV, str(yavas))
+    monkeypatch.setenv("FAKE_MODE", "hang")
+    pid_dosya = sahte / "pid"
+    iz = _zaman_asimi_icin_hazir_oturum(monkeypatch, pid_dosya)
+    with pytest.raises(sm.SosyalMerkezHata) as e:
+        sm._cagir("list_accounts", {}, zaman_asimi=0.6)
+    assert iz["baslangic"] is not None
+    assert e.value.kod == "zaman_asimi" and time.monotonic() - iz["baslangic"] < 6
+    pid = int(pid_dosya.read_text(encoding="utf-8").strip())
+    assert pid == iz["pid"]
+    _surec_temizlendi_mi(pid)
 
 
 def test_normal_cagri_sonrasi_surec_kalmaz(sahte):

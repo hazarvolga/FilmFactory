@@ -254,14 +254,24 @@ def test_sd_cli_calistir_streams_progress_and_saves_log(tmp_path):
     import cekim_kuyrugu as ck
 
     logf = tmp_path / "take.log"
-    buf = io.StringIO()
+    hb_bayrak = tmp_path / "hb.ok"
+
+    class _SinyalBuf(io.StringIO):
+        def write(self, s):
+            if "calisiyor..." in s and not hb_bayrak.exists():
+                hb_bayrak.write_text("1", encoding="utf-8")
+            return super().write(s)
+
+    buf = _SinyalBuf()
     py_code = (
-        "import sys, time\n"
+        "import os, sys, time\n"
+        f"bayrak = {str(hb_bayrak)!r}\n"
         "print('model init ok', flush=True)\n"
         "sys.stdout.write('sampling step 1/6 16%\\r'); sys.stdout.flush()\n"
-        "time.sleep(0.05)\n"
         "sys.stdout.write('sampling step 6/6 100%\\n'); sys.stdout.flush()\n"
-        "time.sleep(0.15)\n"
+        "son = time.monotonic() + 2.0\n"
+        "while not os.path.exists(bayrak) and time.monotonic() < son:\n"
+        "    time.sleep(0.02)\n"
         "print('done', flush=True)\n"
     )
     rc = ck.sd_cli_calistir([sys.executable, "-c", py_code], logf, heartbeat_s=0.08, out_stream=buf)

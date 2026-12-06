@@ -18,8 +18,8 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "prompt_zengin_gercek: oto._prompt_zengin_yurut'un gercek govdesini sinar (varsayilan kapali fixture'i atlar)")
     config.addinivalue_line("markers", "ffmpeg_gerekli: PATH'te ffmpeg yoksa atlanir")
     config.addinivalue_line("markers", "three_gerekli: kokte node_modules/three yoksa atlanir (CI'da `npm ci` kurar)")
-    config.addinivalue_line("markers", "kod_render: gercek headless Chrome ile sahne3d render eder; FF_KOD_TESTS=1, node, capture.mjs ve three.js yoksa atlanir")
-    config.addinivalue_line("markers", "blender: gercek headless Blender calistirir; Blender ikilisi VE FF_BLENDER_TESTS=1 yoksa atlanir")
+    config.addinivalue_line("markers", "kod_render: gercek headless Chrome ile sahne3d render eder; FF_KOD_TESTS=1 ile zorunlu arac denetimi yapar")
+    config.addinivalue_line("markers", "blender: gercek headless Blender calistirir; FF_BLENDER_TESTS=1 ile zorunlu arac denetimi yapar")
 
 
 def _three_var_mi():
@@ -27,42 +27,87 @@ def _three_var_mi():
     return _kod_mimari.three_yolu() is not None
 
 
+def _blender_eksikleri():
+    """FF_BLENDER_TESTS=1 acikken eksik Blender on kosullarini dondurur (hazirsa [])."""
+    import _blender_sahne_kur
+    if _blender_sahne_kur.blender_bul() is None:
+        return ["Blender ikilisi bulunamadi (BLENDER_PATH/PATH)"]
+    return []
+
+
+def _kod_render_eksikleri():
+    """FF_KOD_TESTS=1 acikken eksik Chrome/kod render on kosullarini dondurur (hazirsa [])."""
+    import _metin
+    import kod
+
+    eksikler = []
+    if not _three_var_mi():
+        eksikler.append("node_modules/three yok")
+    if not kod.node_bul():
+        eksikler.append("node ikilisi yok")
+    if not kod.capture_bul():
+        eksikler.append("capture.mjs yok (CINECODE_CAPTURE)")
+    if not _metin.chrome_yolu():
+        eksikler.append("Chrome/Chromium ikilisi yok (SINEMA_CHROME/PATH)")
+    return eksikler
+
+
 def _blender_testi_acik_mi():
     if os.environ.get("FF_BLENDER_TESTS") != "1":
         return False
-    import _blender_sahne_kur
-    return _blender_sahne_kur.blender_bul() is not None
+    return not _blender_eksikleri()
 
 
 def _kod_render_engeli():
-    """Gercek sahne3d render testinin atlanma nedeni (hazirsa None)."""
+    """Gercek sahne3d render testinin atlanma veya hata nedeni (hazirsa None)."""
     if os.environ.get("FF_KOD_TESTS") != "1":
         return "FF_KOD_TESTS=1 gerekir"
-    import kod
-    if not _three_var_mi():
-        return "node_modules/three yok"
-    if not kod.capture_bul() or not kod.node_bul():
-        return "capture.mjs ya da node yok"
-    return None
+    eksikler = _kod_render_eksikleri()
+    return ", ".join(eksikler) if eksikler else None
 
 
 def pytest_collection_modifyitems(config, items):
     ffmpeg_yok = shutil.which("ffmpeg") is None
-    blender_kapali = None
-    for item in items:
-        if item.get_closest_marker("blender"):
-            if blender_kapali is None:
-                blender_kapali = not _blender_testi_acik_mi()
-            if blender_kapali:
-                item.add_marker(pytest.mark.skip(reason="gercek Blender testi: FF_BLENDER_TESTS=1 ve Blender ikilisi gerekir"))
-    kod_kapali = None
+    durum = {
+        "blender_secilen": 0,
+        "blender_gecen": 0,
+        "blender_atlanan": [],
+        "kod_secilen": 0,
+        "kod_gecen": 0,
+        "kod_atlanan": [],
+    }
+    config._ff_real_render = durum
+
+    blender_items = [item for item in items if item.get_closest_marker("blender")]
+    if blender_items:
+        if os.environ.get("FF_BLENDER_TESTS") != "1":
+            for item in blender_items:
+                item.add_marker(pytest.mark.skip(reason="gercek Blender testi: FF_BLENDER_TESTS=1 gerekir"))
+        else:
+            durum["blender_secilen"] = len(blender_items)
+            eksikler = _blender_eksikleri()
+            if eksikler:
+                raise pytest.UsageError(
+                    "FF_BLENDER_TESTS=1 acik ancak gercek Blender ortami eksik: "
+                    f"{', '.join(eksikler)}. Sifir render ile yesil donulmez."
+                )
+
+    kod_items = [item for item in items if item.get_closest_marker("kod_render")]
+    if kod_items:
+        if os.environ.get("FF_KOD_TESTS") != "1":
+            for item in kod_items:
+                item.add_marker(pytest.mark.skip(reason="kod_render: FF_KOD_TESTS=1 gerekir"))
+        else:
+            durum["kod_secilen"] = len(kod_items)
+            eksikler = _kod_render_eksikleri()
+            if eksikler:
+                raise pytest.UsageError(
+                    "FF_KOD_TESTS=1 acik ancak gercek Chrome/kod render ortami eksik: "
+                    f"{', '.join(eksikler)}. Sifir render ile yesil donulmez."
+                )
+
     three_yok = None
     for item in items:
-        if item.get_closest_marker("kod_render"):
-            if kod_kapali is None:
-                kod_kapali = _kod_render_engeli()
-            if kod_kapali:
-                item.add_marker(pytest.mark.skip(reason=f"kod_render: {kod_kapali}"))
         if ffmpeg_yok and item.get_closest_marker("ffmpeg_gerekli"):
             item.add_marker(pytest.mark.skip(reason="ffmpeg PATH'te yok"))
         if item.get_closest_marker("three_gerekli"):
@@ -70,6 +115,70 @@ def pytest_collection_modifyitems(config, items):
                 three_yok = not _three_var_mi()
             if three_yok:
                 item.add_marker(pytest.mark.skip(reason="node_modules/three yok (kokte `npm ci` calistirin)"))
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    rep = outcome.get_result()
+    durum = getattr(item.config, "_ff_real_render", None)
+    if not durum:
+        return
+    for isaret, onek in (("blender", "blender"), ("kod_render", "kod")):
+        if not item.get_closest_marker(isaret):
+            continue
+        if rep.when == "call" and rep.passed:
+            durum[f"{onek}_gecen"] += 1
+        elif rep.skipped and rep.when in ("setup", "call"):
+            neden = rep.longrepr[2] if isinstance(rep.longrepr, tuple) and len(rep.longrepr) >= 3 else str(rep.longrepr)
+            durum[f"{onek}_atlanan"].append((item.nodeid, neden))
+
+
+def pytest_sessionfinish(session, exitstatus):
+    durum = getattr(session.config, "_ff_real_render", None)
+    if not durum or exitstatus != 0:
+        return
+    hatalar = []
+    if os.environ.get("FF_BLENDER_TESTS") == "1" and durum["blender_secilen"] > 0 and durum["blender_gecen"] == 0:
+        hatalar.append(
+            f"FF_BLENDER_TESTS=1: {durum['blender_secilen']} Blender testi secildi ama 0 test gecti "
+            f"(atlanan: {len(durum['blender_atlanan'])}); sifir render ile yesil donulmez."
+        )
+    if os.environ.get("FF_KOD_TESTS") == "1" and durum["kod_secilen"] > 0 and durum["kod_gecen"] == 0:
+        hatalar.append(
+            f"FF_KOD_TESTS=1: {durum['kod_secilen']} kod_render testi secildi ama 0 test gecti "
+            f"(atlanan: {len(durum['kod_atlanan'])}); sifir render ile yesil donulmez."
+        )
+    if hatalar:
+        durum["sifir_render_hatalari"] = hatalar
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    durum = getattr(config, "_ff_real_render", None)
+    if not durum:
+        return
+    satirlar = []
+    if os.environ.get("FF_BLENDER_TESTS") == "1" and durum["blender_secilen"] > 0:
+        satirlar.append(
+            f"blender: secilen={durum['blender_secilen']} gecen={durum['blender_gecen']} "
+            f"atlanan={len(durum['blender_atlanan'])}"
+        )
+        for nodeid, neden in durum["blender_atlanan"]:
+            satirlar.append(f"  skip [blender] {nodeid}: {neden}")
+    if os.environ.get("FF_KOD_TESTS") == "1" and durum["kod_secilen"] > 0:
+        satirlar.append(
+            f"kod_render: secilen={durum['kod_secilen']} gecen={durum['kod_gecen']} "
+            f"atlanan={len(durum['kod_atlanan'])}"
+        )
+        for nodeid, neden in durum["kod_atlanan"]:
+            satirlar.append(f"  skip [kod_render] {nodeid}: {neden}")
+    for hata in durum.get("sifir_render_hatalari", []):
+        satirlar.append(f"HATA: {hata}")
+    if satirlar:
+        terminalreporter.section("Gercek Render Ozeti (CX-7)")
+        for satir in satirlar:
+            terminalreporter.write_line(satir)
 
 
 @pytest.fixture(autouse=True)

@@ -1494,13 +1494,18 @@ def cekim_guvenli_mod(film):
 
 
 def _etkin_guvenli_mod(film, guvenli_mod=False):
-    return bool(guvenli_mod) or cekim_guvenli_mod(film)
+    import _h3_tahmin
+
+    return _h3_tahmin.etkin_guvenli_mod(film, guvenli_mod)
 
 
-def _h3_cekim_args(film, katman, adim_val, yeniden_dene, guvenli_mod=False):
+def _h3_cekim_args(film, katman, adim_val, yeniden_dene, guvenli_mod=False, sadece=None):
     args = [str(film), "--katman", katman, "--adim", str(adim_val), "--yeniden-dene", str(yeniden_dene)]
     if _etkin_guvenli_mod(film, guvenli_mod):
         args.append("--guvenli-mod")
+    secilen = [str(sid).strip() for sid in (sadece or []) if str(sid).strip()]
+    if secilen:
+        args.extend(["--sadece", ",".join(secilen)])
     return args
 
 
@@ -2135,7 +2140,8 @@ def _take_puanla(satir, stil=None):
     return puan
 
 
-DAILIES_DISI_KAPILAR = frozenset({"RED", "HATA"})
+DAILIES_DISI_KAPILAR = frozenset({"RED", "HATA", "ONIZLEME"})
+DAILIES_DISI_KARARLAR = frozenset({"RED", "YEDEK"})
 
 
 def _yedek_uyarilari(film):
@@ -2152,12 +2158,17 @@ def _yedek_uyarilari(film):
 
 
 def _dailies_adayi_mi(satir):
-    """RED, HATA ve durdurulmus (yarim) take'ler oto-secime aday degildir."""
+    """RED, HATA, ONIZLEME, durdurulmus (yarim) ve yonetmen RED/YEDEK take'leri oto-secime aday degildir."""
     kapi = str(satir.get("kapi") or "").strip().upper()
-    return kapi not in DAILIES_DISI_KAPILAR and str(satir.get("hata_sinifi") or "").strip() != "durduruldu"
+    karar = str(satir.get("karar") or "").strip().upper()
+    return (
+        kapi not in DAILIES_DISI_KAPILAR
+        and karar not in DAILIES_DISI_KARARLAR
+        and str(satir.get("hata_sinifi") or "").strip().lower() != "durduruldu"
+    )
 
 
-def _dailies_oto_sec(film):
+def _dailies_oto_sec(film, *, dosya_dogrula=False):
     """take-log.csv'de SECILDI olmayan her plan icin en yuksek puanli take'i SECILDI isaretler."""
     p = Path(film) / "04_cekim" / "take-log.csv"
     if not p.exists():
@@ -2178,9 +2189,22 @@ def _dailies_oto_sec(film):
     stil = _stil.brief_stil(film)
     degisti = 0
     for _, indeksler in gruplar.items():
-        if any(str(satirlar[i].get("karar") or "").upper() == "SECILDI" for i in indeksler):
+        if dosya_dogrula:
+            zaten_secili = any(_secili_take_kullanilabilir(film, satirlar[i]) for i in indeksler)
+        else:
+            zaten_secili = any(
+                str(satirlar[i].get("karar") or "").strip().upper() == "SECILDI"
+                and str(satirlar[i].get("kapi") or "").strip().upper() not in ("HATA", "ONIZLEME")
+                and str(satirlar[i].get("hata_sinifi") or "").strip().lower() != "durduruldu"
+                for i in indeksler
+            )
+        if zaten_secili:
             continue
-        adaylar = [i for i in indeksler if _dailies_adayi_mi(satirlar[i])]
+        adaylar = [
+            i for i in indeksler
+            if _dailies_adayi_mi(satirlar[i])
+            and (not dosya_dogrula or _take_dosya_gecerli(film, satirlar[i].get("take")))
+        ]
         if not adaylar:
             continue
         en_iyi = max(adaylar, key=lambda i: (_take_puanla(satirlar[i], stil), i))
@@ -2696,9 +2720,14 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
         if sh["id"] in _bl_ids:
             plan.extend(_blender_cekim_komutlari(film, sh, _fps_bl))
 
-    eksik_h3 = _eksik_h3(shots, log, katman)
+    h3_durum = _h3_siniflandir_veriden(shots, log, katman, film=film)
+    eksik_h3 = h3_durum["eksik"]
     if eksik_h3:
-        plan.append(("h3_cekim", "cekim", _h3_cekim_args(film, katman, adim_val, yeniden_dene, guvenli_mod=etkin_guvenli)))
+        plan.append((
+            "h3_cekim",
+            "cekim",
+            _h3_cekim_args(film, katman, adim_val, yeniden_dene, guvenli_mod=etkin_guvenli, sadece=eksik_h3),
+        ))
 
     tema, cue_idleri = _muzik_komutlari(film)
     if cue_idleri:
@@ -2723,18 +2752,152 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
     return plan, gpu_dk
 
 
-def _eksik_h3(shots, log, katman):
-    """Ortak kural: `katman` katmaninda take-log kaydi olmayan H3 planlari (ONIZLEME satirlari sayilmaz)."""
-    h3_shots = [s["id"] for s in shots if isinstance(s, dict) and str(s.get("engine") or "h3").lower() == "h3"]
-    h3_cekilen = {r.get("shot") for r in log if str(r.get("katman") or "").lower() == katman}
-    return [sid for sid in h3_shots if sid not in h3_cekilen]
+def _take_dosya_gecerli(film, take):
+    """Take .mp4 dosyasini tek kaynak cekim_kuyrugu._take_mp4_gecerli (onbellekli medya dogrulama) ile denetler."""
+    take_ad = str(take or "").strip()
+    if not take_ad or "/" in take_ad or "\\" in take_ad or ".." in take_ad:
+        return False
+    import cekim_kuyrugu as _ck
+
+    yol = Path(film) / "04_cekim" / "takes" / f"{take_ad}.mp4"
+    return _ck._take_mp4_gecerli(yol)
+
+
+def _secili_take_kullanilabilir(film, satir):
+    """SECILDI kaydinin yarim/hatali/onizleme olmadigini ve gercek video dosyasinin gecerli oldugunu dogrular."""
+    if not isinstance(satir, dict):
+        return False
+    if str(satir.get("karar") or "").strip().upper() != "SECILDI":
+        return False
+    kapi = str(satir.get("kapi") or "").strip().upper()
+    if kapi in ("HATA", "ONIZLEME"):
+        return False
+    if str(satir.get("hata_sinifi") or "").strip().lower() == "durduruldu":
+        return False
+    return _take_dosya_gecerli(film, satir.get("take"))
+
+
+def _h3_satir_meta_durumu(satir, katman):
+    """Take-log satirinin dosya okumadan yalniz metadata sinifi: 'hazir' | 'bekleyen_yedek' | None."""
+    if not isinstance(satir, dict):
+        return None
+    katman_norm = str(katman or "").strip().lower()
+    if str(satir.get("katman") or "").strip().lower() != katman_norm:
+        return None
+    kapi = str(satir.get("kapi") or "").strip().upper()
+    karar = str(satir.get("karar") or "").strip().upper()
+    hata_sinifi = str(satir.get("hata_sinifi") or "").strip().lower()
+    if kapi in ("HATA", "ONIZLEME") or hata_sinifi == "durduruldu":
+        return None
+    if karar == "RED":
+        return None
+    if karar == "SECILDI":
+        return "hazir"
+    if karar == "YEDEK":
+        return "bekleyen_yedek" if hata_sinifi in ("", "gurultu") else None
+    if kapi == "GECTI":
+        return "hazir"
+    return None
+
+
+def _h3_satir_durumu(satir, katman, film=None):
+    """Tek bir take-log satirinin hedef katmandaki H3 sinifi: 'hazir' | 'bekleyen_yedek' | None (eksik)."""
+    aday = _h3_satir_meta_durumu(satir, katman)
+    if aday is None:
+        return None
+    if film is not None and not _take_dosya_gecerli(film, satir.get("take")):
+        return None
+    return aday
+
+
+def _h3_zincir_sirala(h3_planlar, secili_idler):
+    """Eksik H3 planlarinda shotlist sirasini korurken chain_from kaynagini bagli plandan onceye alir."""
+    hedef_kume = set(secili_idler)
+    by_id = {s["id"]: s for s in h3_planlar if s.get("id") in hedef_kume}
+    sirali = []
+    goruldu = set()
+    aktif = set()
+
+    def _ekle(sid):
+        if sid in goruldu or sid not in by_id:
+            return
+        if sid in aktif:
+            return
+        aktif.add(sid)
+        kaynak = str(by_id[sid].get("chain_from") or "").strip()
+        if kaynak and kaynak in by_id and kaynak not in goruldu:
+            _ekle(kaynak)
+        aktif.discard(sid)
+        if sid not in goruldu:
+            goruldu.add(sid)
+            sirali.append(sid)
+
+    for sid in secili_idler:
+        _ekle(sid)
+    return sirali
+
+
+def _h3_planlar_pickup_dahil(shots, film=None):
+    """Shotlist H3 planlari ile (film verilmisse) acik/planlandi H3 pickup planlarini tek listede birlestirir."""
+    ham = [s for s in (shots or []) if isinstance(s, dict) and s.get("id")]
+    if film is not None:
+        import cekim_kuyrugu as _ck
+
+        try:
+            pickups = _ck.pickup_planlari(Path(film), ham)
+        except (OSError, ValueError, KeyError, TypeError):
+            pickups = []
+        if pickups:
+            ham = [*ham, *pickups]
+    return [s for s in ham if isinstance(s, dict) and s.get("id") and str(s.get("engine") or "h3").lower() == "h3"]
+
+
+def _h3_siniflandir_veriden(shots, log, katman, film=None, *, pickup_dahil=True):
+    """H3 planlarini (acik/planlandi pickuplar dahil) hedef katmandaki gercek take durumuna gore siniflandirir.
+    Medya dogrulamasi yalniz ilgili hedef H3 planlarinin aday satirlarinda (kisa devre ile) calisir."""
+    h3_planlar = _h3_planlar_pickup_dahil(shots, film=(film if pickup_dahil else None))
+    hedef_idler = {s["id"] for s in h3_planlar}
+    hazir_kume = set()
+    yedek_kume = set()
+    for r in log or []:
+        if not isinstance(r, dict):
+            continue
+        sid = r.get("shot")
+        if not sid or sid not in hedef_idler or sid in hazir_kume:
+            continue
+        aday = _h3_satir_meta_durumu(r, katman)
+        if aday is None:
+            continue
+        if aday == "bekleyen_yedek" and sid in yedek_kume:
+            continue
+        if film is not None and not _take_dosya_gecerli(film, r.get("take")):
+            continue
+        if aday == "hazir":
+            hazir_kume.add(sid)
+        elif aday == "bekleyen_yedek":
+            yedek_kume.add(sid)
+    hazir = [s["id"] for s in h3_planlar if s["id"] in hazir_kume]
+    bekleyen_yedek = [s["id"] for s in h3_planlar if s["id"] not in hazir_kume and s["id"] in yedek_kume]
+    eksik_ham = [s["id"] for s in h3_planlar if s["id"] not in hazir_kume and s["id"] not in yedek_kume]
+    eksik = _h3_zincir_sirala(h3_planlar, eksik_ham)
+    return {"eksik": eksik, "bekleyen_yedek": bekleyen_yedek, "hazir": hazir}
+
+
+def h3_siniflandir(film, katman):
+    """Filmdeki H3 planlarini hedef katmanda eksik / bekleyen_yedek / hazir olarak siniflandirir."""
+    sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
+    shots = sl.get("shots") if isinstance(sl, dict) else None
+    return _h3_siniflandir_veriden(shots if isinstance(shots, list) else [], _take_log_satirlari(film), katman, film=film)
+
+
+def _eksik_h3(shots, log, katman, film=None):
+    """Ortak kural: hedef katmanda kullanilabilir take'i ve bekleyen yedegi olmayan H3 planlari."""
+    return _h3_siniflandir_veriden(shots, log, katman, film=film)["eksik"]
 
 
 def cekilecek_h3(film, katman):
     """Durak 2'nin H3 cekimine girip girmeyecegini belirleyen liste (oto ve pilot ayni kurali kullanir)."""
-    sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
-    shots = sl.get("shots") if isinstance(sl, dict) else None
-    return _eksik_h3(shots if isinstance(shots, list) else [], _take_log_satirlari(film), katman)
+    return h3_siniflandir(film, katman)["eksik"]
 
 
 def _sfx_bekleyen(film):
@@ -2760,10 +2923,45 @@ def _gpu_kalemleri(film, plan, eksik_h3, katman, guvenli_mod=False):
     (`sfx-oner` plan icinde yeni oge ekleyebilir, o yuzden alt sinirdir)."""
     kalemler = []
     if eksik_h3:
-        etkin_guvenli = _etkin_guvenli_mod(film, guvenli_mod)
-        plan_dk = KATMAN_DK.get(katman, 1.7) * (GUVENLI_MOD_SURE_CARPANI if etkin_guvenli else 1.0)
+        import _h3_tahmin
+
+        h3_args = next((a for ad, k, a in (plan or ()) if ad == "h3_cekim" and k == "cekim"), None)
+        args_guvenli = bool(h3_args and "--guvenli-mod" in h3_args)
+        etkin_guvenli = _etkin_guvenli_mod(film, bool(guvenli_mod) or args_guvenli)
+        sadece_ids = list(eksik_h3)
+        seed_arg = None
+        oncelik_arg = None
+        zorla_arg = False
+        secilenler_arg = False
+        if h3_args:
+            if "--sadece" in h3_args and h3_args.index("--sadece") + 1 < len(h3_args):
+                sadece_ids = [x.strip() for x in str(h3_args[h3_args.index("--sadece") + 1]).split(",") if x.strip()]
+            if "--seed" in h3_args and h3_args.index("--seed") + 1 < len(h3_args):
+                seed_arg = str(h3_args[h3_args.index("--seed") + 1])
+            if "--oncelik" in h3_args and h3_args.index("--oncelik") + 1 < len(h3_args):
+                oncelik_arg = str(h3_args[h3_args.index("--oncelik") + 1])
+            zorla_arg = "--zorla" in h3_args
+            secilenler_arg = "--secilenler" in h3_args
+        tahmin = _h3_tahmin.h3_plani_tahmin(
+            film,
+            katman,
+            guvenli_mod=etkin_guvenli,
+            sadece=sadece_ids,
+            oncelik=oncelik_arg,
+            seed=seed_arg,
+            secilenler=secilenler_arg,
+            zorla=zorla_arg,
+            pickup_dahil=True,
+            hata_firlat=True,
+        )
         etiket = f"{katman}, güvenli mod" if etkin_guvenli else katman
-        kalemler.append((f"MiniMax H3 cekim: {len(eksik_h3)} plan ({etiket})", len(eksik_h3) * plan_dk))
+        plan_n = tahmin["plan_sayisi"]
+        parca_n = tahmin["toplam_parca_sayisi"]
+        min_dk = tahmin["toplam_dk"]
+        ust_dk = tahmin["ust_dk"]
+        parca_ek = f", {parca_n} parça" if parca_n else ""
+        pay_ek = f", yeniden deneme payıyla ~{min_dk:g}-{ust_dk:g} dk" if ust_dk > min_dk else ""
+        kalemler.append((f"MiniMax H3 cekim: {plan_n} plan{parca_ek} ({etiket}{pay_ek})", min_dk))
     bl_ids = [a[a.index("--shot") + 1] for ad, k, a in plan if ad == "blender_cekim" and "--shot" in a]
     if bl_ids:
         sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
@@ -2783,8 +2981,7 @@ def _gpu_kalemleri(film, plan, eksik_h3, katman, guvenli_mod=False):
 
 def _gpu_ozet_metni(film, plan, katman, guvenli_mod=False):
     """Dry-run ozeti icin GPU kalemleri (metin listesi)."""
-    sl = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []})
-    eksik = _eksik_h3(sl.get("shots") or [], _take_log_satirlari(film), katman)
+    eksik = cekilecek_h3(film, katman)
     return [f"{ad} ~{round(dk, 1)} dk" for ad, dk in _gpu_kalemleri(film, plan, eksik, katman, guvenli_mod=guvenli_mod)]
 
 
@@ -3520,7 +3717,9 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
             return 0, durdu
         _kapi_uyarilari(film, uyarilar, kapi_kayitlari, "durak2_cekim_oncesi", haric=CEKIM_ONCESI_HENUZ_OLMAYAN)
         log = _take_log_satirlari(film)
-        if _eksik_h3(shots, log, katman):
+        h3_durum = _h3_siniflandir_veriden(shots, log, katman, film=film)
+        eksik_h3 = h3_durum["eksik"]
+        if eksik_h3:
             if durum_hesapla(film).get("h3_lisans_gerekli"):
                 return 0, _lisans_bekle(film, calistirilan, uyarilar)
             bolge_engel = _h3_bolge_sorunu(sl)
@@ -3537,11 +3736,13 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
                 return 0, _kilit1_duraklat(film, calistirilan, uyarilar)
             _prompt_zengin_yurut(film, runner_fn, calistirilan, uyarilar, adim_id="h3_cekim")
             (mlx_bosalt_fn or _mlx_bosalt)()
-            args = _h3_cekim_args(film, katman, adim_val, yeniden_dene, guvenli_mod=guvenli_mod)
+            args = _h3_cekim_args(film, katman, adim_val, yeniden_dene, guvenli_mod=guvenli_mod, sadece=eksik_h3)
             rc, out, err = runner_fn("cekim", args)
             calistirilan.append({"adim": "h3_cekim", "komut": ["cekim", *args], "cikis": rc})
             if rc != 0:
                 return 1, _hata_kaydet(film, "h3_cekim", (err or out or f"cekim cikis {rc}").strip()[-400:], calistirilan, uyarilar)
+            uyarilar.extend(u for u in _yedek_uyarilari(film) if u not in uyarilar)
+        elif h3_durum["bekleyen_yedek"]:
             uyarilar.extend(u for u in _yedek_uyarilari(film) if u not in uyarilar)
 
         bekleyen_pickup = _bekleyen_pickuplar(film, uyarilar)
@@ -3550,17 +3751,21 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         durdu = _durdur_kontrol(film, calistirilan)
         if durdu is not None:
             return 0, durdu
-        secilen = _dailies_oto_sec(film)
+        secilen = _dailies_oto_sec(film, dosya_dogrula=True)
         calistirilan.append({"adim": "dailies", "komut": ["dailies_oto_sec", str(secilen)], "cikis": 0})
 
         # Take dogrulama kapisi: kullanilabilir SECILDI take olmadan (ozellikle H3 planlari cekilmeden)
-        # muzik/kurgu/miks adimina ASLA gecilmez.
-        log_son = _take_log_satirlari(film)
-        secili_shotlar = {
-            r.get("shot") for r in log_son
-            if str(r.get("karar") or "").strip().upper() == "SECILDI" and r.get("shot")
-        }
+        # muzik/kurgu/miks adimina ASLA gecilmez. Yalniz hedef plan satirlarinda dogrulama calisir.
         planlar_d2 = [s for s in shots if isinstance(s, dict) and s.get("id")]
+        hedef_plan_idleri = {s["id"] for s in planlar_d2}
+        log_son = _take_log_satirlari(film)
+        secili_shotlar = set()
+        for r in log_son:
+            sid = r.get("shot")
+            if not sid or sid not in hedef_plan_idleri or sid in secili_shotlar:
+                continue
+            if _secili_take_kullanilabilir(film, r):
+                secili_shotlar.add(sid)
         h3_plan_idleri = [s["id"] for s in planlar_d2 if str(s.get("engine") or "h3").lower() == "h3"]
         takesiz_h3 = [sid for sid in h3_plan_idleri if sid not in secili_shotlar]
         if planlar_d2 and not secili_shotlar:

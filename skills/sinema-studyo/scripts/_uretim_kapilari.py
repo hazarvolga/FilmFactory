@@ -15,9 +15,13 @@ CLI:
 """
 import argparse
 import json
+import math
 import os
+import re
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -253,28 +257,639 @@ def _miks_maddesi(film):
                   f"{dosya.name}: olculen {lufs:g} LUFS (hedef -14 +/- 1 LUFS).")
 
 
-def _master_sorunu(dosya):
-    ffprobe = Path("/opt/homebrew/bin/ffprobe")
+MASTER_DOGRULAMA_ZAMAN_ASIMI_SN = 15.0
+DEMUX_UST_ZAMAN_ASIMI_SN = 120.0
+_SINIRLI_ARALIK = "%+#5"
+_SON_ORNEK_KARE_SAYISI = 3
+_PAKET_SAYISI_ORAN_TOLERANSI = 0.02
+_PAKET_SAYISI_ASGARI_TOLERANS = 2
+_SON_PAKET_ASGARI_SURE_TOLERANSI_SN = 0.25
+_CODEC_TOKEN_RE = re.compile(r"(?:^|[_\-.])(hevc10|hevc|h265|prores|h264|x264|avc)(?=$|[_\-.])", re.IGNORECASE)
+_CODEC_ESLEME = {
+    "hevc10": "hevc10",
+    "hevc": "hevc10",
+    "h265": "hevc10",
+    "prores": "prores",
+    "prores_hw": "prores",
+    "prores_ks": "prores",
+    "h264": "h264",
+    "x264": "h264",
+    "avc": "h264",
+}
+
+
+def _ffprobe_yolu() -> str:
+    bulunan = shutil.which("ffprobe")
+    if bulunan:
+        return bulunan
+    homebrew = Path("/opt/homebrew/bin/ffprobe")
+    if homebrew.is_file():
+        return str(homebrew)
+    return "ffprobe"
+
+
+def _kapak_resmi_mi(akis: dict) -> bool:
+    disp = akis.get("disposition")
+    if not isinstance(disp, dict):
+        return False
+    deger = disp.get("attached_pic")
+    if isinstance(deger, bool):
+        return deger
     try:
-        sonuc = subprocess.run([str(ffprobe) if ffprobe.is_file() else "ffprobe", "-v", "error",
-                                "-show_entries", "stream=codec_type,codec_name,codec_tag_string,pix_fmt:stream_disposition=attached_pic",
-                                "-of", "json", str(dosya)], check=True, capture_output=True, timeout=10)
-        akislar = json.loads(sonuc.stdout)["streams"]
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
-        return "ffprobe dosyayi acamadi"
-    video = next((s for s in akislar if s.get("codec_type") == "video" and
-                  not s.get("disposition", {}).get("attached_pic")), None)
-    if not video:
-        return "video akisi yok"
+        return int(deger or 0) == 1
+    except (TypeError, ValueError):
+        return str(deger).strip().lower() in ("1", "true", "yes")
+
+
+def _sure_coz(deger) -> float | None:
+    if deger is None or isinstance(deger, bool):
+        return None
+    try:
+        sayi = float(deger)
+    except (TypeError, ValueError):
+        return None
+    return sayi if math.isfinite(sayi) else None
+
+
+def _codec_profili_norm(codec: str | None) -> str | None:
+    if not codec:
+        return None
+    return _CODEC_ESLEME.get(str(codec).strip().lower())
+
+
+def _dosya_codec_profili(dosya: Path, film_kok: Path | None = None) -> str | None:
+    kok = dosya.stem
+    if film_kok is not None:
+        ad = film_kok.name
+        if ad and kok.lower().startswith(ad.lower()):
+            kalan = kok[len(ad):]
+            if not kalan or kalan[0] in ("_", "-", "."):
+                kok = kalan.lstrip("_-.")
+    eslesmeler = _CODEC_TOKEN_RE.findall(kok)
+    if not eslesmeler:
+        return None
+    return _codec_profili_norm(eslesmeler[-1])
+
+
+def _film_koku_bul(dosya: Path, film: Path | str | None = None) -> Path | None:
+    if film is not None:
+        return Path(film)
+    for ust in dosya.parents:
+        if ust.name == _ortak.TESLIM_DIZINI:
+            return ust.parent
+    return None
+
+
+def _pilot_teslim_codeci(film_kok: Path | None) -> str | None:
+    if film_kok is None:
+        return None
+    pilot = _ortak.json_oku(film_kok / "pilot.json", {})
+    teslim_cfg = pilot.get("teslim") if isinstance(pilot, dict) else None
+    if not isinstance(teslim_cfg, dict):
+        return None
+    return _codec_profili_norm(teslim_cfg.get("codec"))
+
+
+def _hevc10_sorunu(video: dict, uzanti: str) -> str | None:
     if video.get("codec_name") != "hevc":
         return f"kodek {video.get('codec_name')} (HEVC gerekli)"
-    if dosya.suffix.lower() in (".mp4", ".mov") and video.get("codec_tag_string") != "hvc1":
+    if uzanti in (".mp4", ".mov") and video.get("codec_tag_string") != "hvc1":
         return f"HEVC etiketi {video.get('codec_tag_string')} (hvc1 gerekli)"
-    if "10" not in video.get("pix_fmt", ""):
+    if "10" not in (video.get("pix_fmt") or ""):
         return f"{video.get('pix_fmt')} (10-bit gerekli)"
-    if not any(s.get("codec_type") == "audio" for s in akislar):
-        return "ses akisi yok"
     return None
+
+
+def _prores_sorunu(video: dict, uzanti: str) -> str | None:
+    if uzanti != ".mov":
+        return f"ProRes master .mov uzantili olmali ({uzanti or 'uzantisiz'})"
+    if video.get("codec_name") != "prores":
+        return f"kodek {video.get('codec_name')} (ProRes gerekli)"
+    pix_fmt = video.get("pix_fmt") or ""
+    if pix_fmt and not any(bit in pix_fmt for bit in ("10", "12")):
+        return f"{pix_fmt} (ProRes 10-bit gerekli)"
+    return None
+
+
+def _h264_sorunu(video: dict, uzanti: str) -> str | None:
+    if uzanti != ".mp4":
+        return f"H.264 master .mp4 uzantili olmali ({uzanti or 'uzantisiz'})"
+    if video.get("codec_name") != "h264":
+        return f"kodek {video.get('codec_name')} (H.264 gerekli)"
+    return None
+
+
+def _codec_profil_sorunu(
+    dosya: Path,
+    video: dict,
+    *,
+    film: Path | str | None = None,
+    beklenen_codec: str | None = None,
+) -> str | None:
+    uzanti = dosya.suffix.lower()
+    film_kok = _film_koku_bul(dosya, film)
+    hedef = _codec_profili_norm(beklenen_codec) or _dosya_codec_profili(dosya, film_kok)
+    if hedef == "prores":
+        return _prores_sorunu(video, uzanti)
+    if hedef == "h264":
+        return _h264_sorunu(video, uzanti)
+    if hedef == "hevc10":
+        return _hevc10_sorunu(video, uzanti)
+
+    pilot_codec = _pilot_teslim_codeci(film_kok)
+    kodek = video.get("codec_name")
+    if uzanti == ".mov":
+        if kodek == "prores":
+            return _prores_sorunu(video, uzanti)
+        if pilot_codec == "prores":
+            return _prores_sorunu(video, uzanti)
+        return _hevc10_sorunu(video, uzanti)
+
+    if pilot_codec == "h264":
+        if kodek == "h264":
+            return _h264_sorunu(video, uzanti)
+        if kodek == "hevc":
+            return _hevc10_sorunu(video, uzanti)
+        return f"kodek {kodek} (H.264 veya HEVC 10-bit gerekli)"
+
+    return _hevc10_sorunu(video, uzanti)
+
+
+def _pozitif_tam_sayi(deger) -> int | None:
+    if deger is None or isinstance(deger, bool):
+        return None
+    try:
+        sayi = int(str(deger).strip())
+    except (TypeError, ValueError):
+        return None
+    return sayi if sayi > 0 else None
+
+
+def _medya_sonuc(
+    *,
+    gecerli: bool,
+    hata: str | None = None,
+    sure: float = 0.0,
+    kare_sayisi: int | None = None,
+    video_akisi: dict | None = None,
+    ses_akisi: dict | None = None,
+    stderr: str = "",
+) -> dict:
+    return {
+        "gecerli": gecerli,
+        "hata": hata,
+        "sure": sure,
+        "kare_sayisi": kare_sayisi,
+        "video_akisi": video_akisi,
+        "ses_akisi": ses_akisi,
+        "stderr": stderr,
+    }
+
+
+def _ffprobe_calistir(cmd: list[str], zaman_asimi: float) -> tuple[dict | None, str | None, str]:
+    """ffprobe komutunu zaman sinirli calistirir; (json_veri, hata, stderr) doner."""
+    try:
+        sonuc = subprocess.run(
+            cmd,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=zaman_asimi,
+        )
+    except FileNotFoundError:
+        return None, "ffprobe bulunamadi (medya dogrulanamadi)", ""
+    except subprocess.TimeoutExpired:
+        return None, f"ffprobe zaman asimina ugradi ({zaman_asimi:g} sn)", ""
+    except (OSError, subprocess.SubprocessError):
+        return None, "ffprobe dosyayi acamadi", ""
+
+    stderr = (sonuc.stderr or "").strip()
+    ilk_satir = stderr.splitlines()[0].strip() if stderr else ""
+    if sonuc.returncode != 0:
+        detay = f": {ilk_satir}" if ilk_satir else ""
+        return None, f"ffprobe dosyayi acamadi{detay}", stderr
+    if stderr:
+        return None, f"ffprobe medya hatasi: {ilk_satir}", stderr
+    try:
+        veri = json.loads(sonuc.stdout or "")
+    except ValueError:
+        return None, "ffprobe ciktisi gecersiz", stderr
+    if not isinstance(veri, dict):
+        return None, "ffprobe ciktisi gecersiz", stderr
+    return veri, None, stderr
+
+
+def _akis_ornek_var_mi(veri: dict, akis: dict, beklenen_tur: str) -> bool:
+    akis_idx = akis.get("index")
+    for anahtar, tur_alani in (("frames", "media_type"), ("packets", "codec_type")):
+        ogeler = veri.get(anahtar)
+        if not isinstance(ogeler, list):
+            continue
+        for oge in ogeler:
+            if not isinstance(oge, dict):
+                continue
+            if akis_idx is not None and oge.get("stream_index") is not None:
+                if oge.get("stream_index") != akis_idx:
+                    continue
+            elif oge.get(tur_alani) != beklenen_tur:
+                continue
+            if anahtar == "packets":
+                boyut = _sure_coz(oge.get("size"))
+                if boyut is not None and boyut <= 0:
+                    continue
+            return True
+    return False
+
+
+def _fps_coz(video: dict) -> float | None:
+    for alan in ("avg_frame_rate", "r_frame_rate"):
+        ham = video.get(alan)
+        if not ham or str(ham).strip() in ("0/0", "N/A"):
+            continue
+        try:
+            metin = str(ham).strip()
+            if "/" in metin:
+                pay, payda = metin.split("/", 1)
+                p_f, d_f = float(pay), float(payda)
+                if d_f <= 0 or p_f <= 0:
+                    continue
+                oran = p_f / d_f
+            else:
+                oran = float(metin)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(oran) and 0.1 <= oran <= 1000.0:
+            return oran
+    return None
+
+
+def _son_paket_toleransi_sn(fps: float | None) -> float:
+    return max(_SON_PAKET_ASGARI_SURE_TOLERANSI_SN, 2.0 / fps) if fps else 0.5
+
+
+def _asgari_video_paketi(sure: float, fps: float | None) -> int | None:
+    if fps is None or sure <= 0:
+        return None
+    beklenen = sure * fps
+    tolerans = max(_PAKET_SAYISI_ASGARI_TOLERANS, math.ceil(beklenen * _PAKET_SAYISI_ORAN_TOLERANSI))
+    return max(1, math.floor(beklenen) - tolerans)
+
+
+def _demux_zaman_asimi(zaman_asimi: float, sure: float) -> float:
+    taban = float(zaman_asimi)
+    if taban < MASTER_DOGRULAMA_ZAMAN_ASIMI_SN:
+        return taban
+    return min(DEMUX_UST_ZAMAN_ASIMI_SN, max(taban, 15.0 + max(0.0, sure) * 0.05))
+
+
+def _akis_eslestir(akislar: list[dict], hedef: dict, beklenen_tur: str) -> dict | None:
+    hedef_idx = hedef.get("index")
+    if hedef_idx is not None:
+        for a in akislar:
+            if a.get("index") == hedef_idx:
+                return a
+    if beklenen_tur == "video":
+        return next((a for a in akislar if a.get("codec_type") == "video" and not _kapak_resmi_mi(a)), None)
+    return next((a for a in akislar if a.get("codec_type") == beklenen_tur), None)
+
+
+def _akis_son_bitis_sn(paketler: list[dict], akis: dict, beklenen_tur: str) -> float | None:
+    akis_idx = akis.get("index")
+    en_buyuk: float | None = None
+    for pkt in paketler:
+        if not isinstance(pkt, dict):
+            continue
+        if akis_idx is not None and pkt.get("stream_index") is not None:
+            if pkt.get("stream_index") != akis_idx:
+                continue
+        elif pkt.get("codec_type") != beklenen_tur:
+            continue
+        boyut = _sure_coz(pkt.get("size"))
+        if boyut is not None and boyut <= 0:
+            continue
+        ts = _sure_coz(pkt.get("pts_time"))
+        if ts is None:
+            ts = _sure_coz(pkt.get("dts_time"))
+        if ts is None:
+            continue
+        dur = _sure_coz(pkt.get("duration_time"))
+        bitis = ts + (dur if dur is not None and dur > 0 else 0.0)
+        if en_buyuk is None or bitis > en_buyuk:
+            en_buyuk = bitis
+    return en_buyuk
+
+
+def _tek_akis_okunur_mu(
+    dosya: Path,
+    akis: dict,
+    beklenen_tur: str,
+    zaman_asimi: float,
+    *,
+    aralik: str = "%+#1",
+) -> tuple[bool, str | None, str]:
+    """Tek akis icin sinirli decode dogrulamasi (baslangic yedegi ve son ~1 sn orneklemesi)."""
+    secici = str(akis["index"]) if akis.get("index") is not None else ("v:0" if beklenen_tur == "video" else "a:0")
+    cmd = [
+        _ffprobe_yolu(),
+        "-v",
+        "error",
+        "-select_streams",
+        secici,
+        "-read_intervals",
+        aralik,
+        "-show_entries",
+        "frame=stream_index,media_type",
+        "-of",
+        "json",
+        str(dosya),
+    ]
+    veri, hata, stderr = _ffprobe_calistir(cmd, zaman_asimi)
+    if hata:
+        return False, hata, stderr
+    if not _akis_ornek_var_mi(veri or {}, akis, beklenen_tur):
+        tur_etiket = "video karesi" if beklenen_tur == "video" else "ses paketi"
+        return False, f"gercek {tur_etiket} okunamadi", stderr
+    return True, None, stderr
+
+
+def video_medya_dogrula(
+    dosya,
+    *,
+    ses_gerekli: bool = False,
+    kare_sayisi_gerekli: bool = False,
+    zaman_asimi: float = 15.0,
+) -> dict:
+    """Ortak medya dogrulayicisi (CX-1 teslim master + CX-4 cekim/olcum tek kaynagi).
+
+    3 katmanli kontrol:
+      1. Baslangic sinirli decode (%+#5) + akis/sure/stderr denetimi.
+      2. Tam dosya paket duzeyi demux (-count_packets; kare_sayisi_gerekli ise -count_frames) + paket sayisi butunlugu.
+      3. Son ~1 sn paket zaman damgasi (pts+sure >= sure - max(0.25, 2/fps)) ve son ~1 sn gercek decode orneklemesi.
+
+    Donus: {"gecerli": bool, "hata": str | None, "sure": float,
+            "kare_sayisi": int | None, "video_akisi": dict | None,
+            "ses_akisi": dict | None, "stderr": str}
+    """
+    p = Path(dosya)
+    if not p.is_file():
+        return _medya_sonuc(gecerli=False, hata="medya dosyasi bulunamadi")
+    try:
+        boyut = p.stat().st_size
+    except OSError:
+        return _medya_sonuc(gecerli=False, hata="medya dosyasi okunamadi")
+    if boyut <= 0:
+        return _medya_sonuc(gecerli=False, hata="medya dosyasi bos (0 bayt)")
+
+    baslangic = time.monotonic()
+
+    # 1. Baslangic sinirli decode + ust veri / sure / stderr kontrolu
+    bas_cmd = [
+        _ffprobe_yolu(),
+        "-v",
+        "error",
+        "-read_intervals",
+        _SINIRLI_ARALIK,
+        "-show_entries",
+        "format=duration:stream=index,codec_type,codec_name,codec_tag_string,pix_fmt,duration,avg_frame_rate,r_frame_rate:stream_disposition=attached_pic:frame=stream_index,media_type",
+        "-of",
+        "json",
+        str(p),
+    ]
+    veri, hata, stderr = _ffprobe_calistir(bas_cmd, float(zaman_asimi))
+    if hata:
+        return _medya_sonuc(gecerli=False, hata=hata, stderr=stderr)
+    if not isinstance(veri.get("streams"), list):
+        return _medya_sonuc(gecerli=False, hata="ffprobe ciktisi gecersiz", stderr=stderr)
+
+    akislar = [s for s in veri["streams"] if isinstance(s, dict)]
+    video = next((s for s in akislar if s.get("codec_type") == "video" and not _kapak_resmi_mi(s)), None)
+    ses = next((s for s in akislar if s.get("codec_type") == "audio"), None)
+    if not video:
+        if any(s.get("codec_type") == "video" and _kapak_resmi_mi(s) for s in akislar):
+            return _medya_sonuc(gecerli=False, hata="gercek video akisi yok (yalniz kapak resmi)", ses_akisi=ses, stderr=stderr)
+        return _medya_sonuc(gecerli=False, hata="video akisi yok", ses_akisi=ses, stderr=stderr)
+
+    v_sure = _sure_coz(video.get("duration"))
+    fmt = veri.get("format") if isinstance(veri.get("format"), dict) else {}
+    f_sure = _sure_coz(fmt.get("duration"))
+    if v_sure is not None:
+        if v_sure <= 0:
+            return _medya_sonuc(gecerli=False, hata="video suresi gecersiz (sure <= 0)", video_akisi=video, ses_akisi=ses, stderr=stderr)
+        if f_sure is not None and f_sure <= 0:
+            return _medya_sonuc(gecerli=False, hata="dosya suresi gecersiz (sure <= 0)", video_akisi=video, ses_akisi=ses, stderr=stderr)
+        sure = v_sure
+    elif f_sure is None or f_sure <= 0:
+        return _medya_sonuc(gecerli=False, hata="gecerli sure bilgisi yok (sure <= 0)", video_akisi=video, ses_akisi=ses, stderr=stderr)
+    else:
+        sure = f_sure
+
+    if ses_gerekli:
+        if not ses:
+            return _medya_sonuc(gecerli=False, hata="ses akisi yok", sure=sure, video_akisi=video, stderr=stderr)
+        s_sure = _sure_coz(ses.get("duration"))
+        if s_sure is not None and s_sure <= 0:
+            return _medya_sonuc(gecerli=False, hata="ses akisi suresi gecersiz (sure <= 0)", sure=sure, video_akisi=video, ses_akisi=ses, stderr=stderr)
+
+    toplam_butce = _demux_zaman_asimi(zaman_asimi, sure)
+
+    def _kalan_sure() -> float:
+        return max(0.0, toplam_butce - (time.monotonic() - baslangic))
+
+    def _tek_akis_denetle(akis: dict, beklenen_tur: str, *, aralik: str = "%+#1", kare: int | None = None, konum: str = "") -> dict | None:
+        kalan = _kalan_sure()
+        if kalan <= 0:
+            return _medya_sonuc(
+                gecerli=False,
+                hata=f"ffprobe zaman asimina ugradi ({toplam_butce:g} sn)",
+                sure=sure,
+                kare_sayisi=kare,
+                video_akisi=video,
+                ses_akisi=ses,
+                stderr=stderr,
+            )
+        ok, akis_hata, akis_err = _tek_akis_okunur_mu(p, akis, beklenen_tur, kalan, aralik=aralik)
+        if not ok:
+            onek = f"{konum}: " if konum else ""
+            return _medya_sonuc(
+                gecerli=False,
+                hata=f"{onek}{akis_hata}",
+                sure=sure,
+                kare_sayisi=kare,
+                video_akisi=video,
+                ses_akisi=ses,
+                stderr=akis_err or stderr,
+            )
+        return None
+
+    # Baslangic decode orneklemesi (ilk %+#5 icinde yoksa tek akista dogrula)
+    if not _akis_ornek_var_mi(veri, video, "video"):
+        hata_sonuc = _tek_akis_denetle(video, "video")
+        if hata_sonuc is not None:
+            return hata_sonuc
+    if ses_gerekli and not _akis_ornek_var_mi(veri, ses, "audio"):
+        hata_sonuc = _tek_akis_denetle(ses, "audio")
+        if hata_sonuc is not None:
+            return hata_sonuc
+
+    # 2. Tam dosya paket duzeyi demux (decode yok; kare_sayisi_gerekli ise -count_frames eklenir)
+    kalan = _kalan_sure()
+    if kalan <= 0:
+        return _medya_sonuc(gecerli=False, hata=f"ffprobe zaman asimina ugradi ({toplam_butce:g} sn)", sure=sure, video_akisi=video, ses_akisi=ses, stderr=stderr)
+    demux_alan = "index,codec_type,duration,avg_frame_rate,r_frame_rate,nb_read_packets"
+    demux_cmd = [_ffprobe_yolu(), "-v", "error"]
+    if kare_sayisi_gerekli:
+        demux_cmd.append("-count_frames")
+        demux_alan += ",nb_read_frames"
+    demux_cmd += [
+        "-count_packets",
+        "-show_entries",
+        f"format=duration:stream={demux_alan}:stream_disposition=attached_pic",
+        "-of",
+        "json",
+        str(p),
+    ]
+    demux_veri, demux_hata, demux_err = _ffprobe_calistir(demux_cmd, kalan)
+    if demux_hata:
+        return _medya_sonuc(gecerli=False, hata=demux_hata, sure=sure, video_akisi=video, ses_akisi=ses, stderr=demux_err)
+    if not isinstance(demux_veri.get("streams"), list):
+        return _medya_sonuc(gecerli=False, hata="ffprobe demux ciktisi gecersiz", sure=sure, video_akisi=video, ses_akisi=ses, stderr=demux_err)
+
+    demux_akislar = [s for s in demux_veri["streams"] if isinstance(s, dict)]
+    v_demux = _akis_eslestir(demux_akislar, video, "video")
+    if not v_demux:
+        return _medya_sonuc(gecerli=False, hata="demux sirasinda video akisi bulunamadi", sure=sure, video_akisi=video, ses_akisi=ses, stderr=demux_err)
+    v_paket = _pozitif_tam_sayi(v_demux.get("nb_read_packets"))
+    if v_paket is None:
+        return _medya_sonuc(gecerli=False, hata="video paketi okunamadi (nb_read_packets yok/0)", sure=sure, video_akisi=video, ses_akisi=ses, stderr=demux_err)
+
+    fps = _fps_coz(v_demux) or _fps_coz(video)
+    asgari_paket = _asgari_video_paketi(sure, fps)
+    if asgari_paket is not None and v_paket < asgari_paket:
+        return _medya_sonuc(
+            gecerli=False,
+            hata=f"video paket sayisi beyan edilen sureyle uyumsuz ({v_paket} < beklenen en az {asgari_paket})",
+            sure=sure,
+            video_akisi=video,
+            ses_akisi=ses,
+            stderr=demux_err,
+        )
+
+    kare_sayisi: int | None = None
+    if kare_sayisi_gerekli:
+        kare_sayisi = _pozitif_tam_sayi(v_demux.get("nb_read_frames"))
+        if kare_sayisi is None:
+            return _medya_sonuc(
+                gecerli=False,
+                hata="gercek video karesi okunamadi (nb_read_frames yok/0)",
+                sure=sure,
+                video_akisi=video,
+                ses_akisi=ses,
+                stderr=demux_err,
+            )
+
+    if ses_gerekli:
+        a_demux = _akis_eslestir(demux_akislar, ses, "audio")
+        if not a_demux or _pozitif_tam_sayi(a_demux.get("nb_read_packets")) is None:
+            return _medya_sonuc(
+                gecerli=False,
+                hata="ses paketi okunamadi (nb_read_packets yok/0)",
+                sure=sure,
+                kare_sayisi=kare_sayisi,
+                video_akisi=video,
+                ses_akisi=ses,
+                stderr=demux_err,
+            )
+
+    # 3a. Son ~1 sn paket zaman damgasi butunlugu (son paket pts + sure >= sure - max(0.25, 2/fps))
+    son_baslangic = max(0.0, sure - 1.0)
+    kalan = _kalan_sure()
+    if kalan <= 0:
+        return _medya_sonuc(gecerli=False, hata=f"ffprobe zaman asimina ugradi ({toplam_butce:g} sn)", sure=sure, kare_sayisi=kare_sayisi, video_akisi=video, ses_akisi=ses, stderr=demux_err)
+    son_pkt_cmd = [
+        _ffprobe_yolu(),
+        "-v",
+        "error",
+        "-read_intervals",
+        f"{son_baslangic:.3f}%",
+        "-show_entries",
+        "packet=stream_index,codec_type,pts_time,dts_time,duration_time,size",
+        "-of",
+        "json",
+        str(p),
+    ]
+    son_pkt_veri, son_pkt_hata, son_pkt_err = _ffprobe_calistir(son_pkt_cmd, kalan)
+    if son_pkt_hata:
+        return _medya_sonuc(gecerli=False, hata=son_pkt_hata, sure=sure, kare_sayisi=kare_sayisi, video_akisi=video, ses_akisi=ses, stderr=son_pkt_err)
+    son_paketler = son_pkt_veri.get("packets") if isinstance(son_pkt_veri.get("packets"), list) else []
+    tol_sn = _son_paket_toleransi_sn(fps)
+    hedef_bitis = max(0.0, sure - tol_sn)
+
+    v_son = _akis_son_bitis_sn(son_paketler, video, "video")
+    if v_son is None or v_son <= 0 or v_son < hedef_bitis:
+        detay_v = f"{v_son:.2f} sn" if v_son is not None else "yok"
+        return _medya_sonuc(
+            gecerli=False,
+            hata=f"video son paket zamani beyan edilen sureye ulasmiyor ({detay_v} < {hedef_bitis:.2f} sn)",
+            sure=sure,
+            kare_sayisi=kare_sayisi,
+            video_akisi=video,
+            ses_akisi=ses,
+            stderr=son_pkt_err,
+        )
+    if ses_gerekli:
+        a_son = _akis_son_bitis_sn(son_paketler, ses, "audio")
+        if a_son is None or a_son <= 0 or a_son < hedef_bitis:
+            detay_a = f"{a_son:.2f} sn" if a_son is not None else "yok"
+            return _medya_sonuc(
+                gecerli=False,
+                hata=f"ses son paket zamani beyan edilen sureye ulasmiyor ({detay_a} < {hedef_bitis:.2f} sn)",
+                sure=sure,
+                kare_sayisi=kare_sayisi,
+                video_akisi=video,
+                ses_akisi=ses,
+                stderr=son_pkt_err,
+            )
+
+    # 3b. Son ~1 sn sinirli gercek decode orneklemesi (video ve ses_gerekli ise ses)
+    son_aralik = f"{son_baslangic:.3f}%+#{_SON_ORNEK_KARE_SAYISI}"
+    hata_sonuc = _tek_akis_denetle(video, "video", aralik=son_aralik, kare=kare_sayisi, konum="son bolum")
+    if hata_sonuc is not None:
+        return hata_sonuc
+    if ses_gerekli:
+        hata_sonuc = _tek_akis_denetle(ses, "audio", aralik=son_aralik, kare=kare_sayisi, konum="son bolum")
+        if hata_sonuc is not None:
+            return hata_sonuc
+
+    return _medya_sonuc(gecerli=True, sure=sure, kare_sayisi=kare_sayisi, video_akisi=video, ses_akisi=ses, stderr="")
+
+
+def master_dogrula(
+    dosya: Path | str,
+    *,
+    film: Path | str | None = None,
+    beklenen_codec: str | None = None,
+    zaman_asimi: float = MASTER_DOGRULAMA_ZAMAN_ASIMI_SN,
+) -> str | None:
+    """Teslim master dosyasini ortak video_medya_dogrula + codec profiliyle dogrular.
+    Gecerliyse None, degilse acik Turkce hata metni doner."""
+    sonuc = video_medya_dogrula(
+        dosya,
+        ses_gerekli=True,
+        kare_sayisi_gerekli=False,
+        zaman_asimi=zaman_asimi,
+    )
+    if not sonuc["gecerli"]:
+        return sonuc["hata"] or "gecersiz master medya dosyasi"
+    return _codec_profil_sorunu(
+        Path(dosya),
+        sonuc["video_akisi"],
+        film=film,
+        beklenen_codec=beklenen_codec,
+    )
+
+
+def _master_sorunu(dosya, *, film=None, beklenen_codec=None):
+    return master_dogrula(dosya, film=film, beklenen_codec=beklenen_codec)
 
 
 def _editorial_gate(film: Path) -> dict:
@@ -322,7 +937,7 @@ def _editorial_gate(film: Path) -> dict:
     if teslim_video:
         sorunlar = [f"{p.name}: {neden}" for p in teslim_video if (neden := _master_sorunu(p))]
         maddeler.append(_madde("teslim_master", "Teslim Master Ciktisi", "blok" if sorunlar else "ok",
-                               "; ".join(sorunlar) if sorunlar else f"{len(teslim_video)} HEVC 10-bit sesli master."))
+                               "; ".join(sorunlar) if sorunlar else f"{len(teslim_video)} gecerli sesli master."))
     else:
         maddeler.append(_madde("teslim_master", "Teslim Master Ciktisi", "uyari", "08_teslim icinde henuz master video yok."))
 

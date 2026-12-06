@@ -42,7 +42,7 @@ def _runner(film, rc_cekim=0, rc_sahne=0):
             onceki = log.read_text(encoding="utf-8") if log.exists() else LOG_BASLIK
             log.write_text(onceki + f"{sid},blender,,,{sid}__blender,,blender-eevee\n", encoding="utf-8")
             (film / "04_cekim" / "takes").mkdir(exist_ok=True)
-            (film / "04_cekim" / "takes" / f"{sid}__blender.mp4").write_bytes(b"mp4")
+            (film / "04_cekim" / "takes" / f"{sid}__blender.mp4").write_bytes(__import__("yardimci").gecerli_minik_mp4())
         elif komut == "kurgu":
             (film / "05_kurgu" / "rough").mkdir(parents=True, exist_ok=True)
             (film / "05_kurgu" / "rough" / "r.mp4").write_bytes(b"mp4")
@@ -130,7 +130,7 @@ def _satir(film, sid, take=None, kapi="OK", hata="", dosya=True):
     take = take or f"{sid}__blender"
     (film / "04_cekim" / "takes").mkdir(parents=True, exist_ok=True)
     if dosya:
-        (film / "04_cekim" / "takes" / f"{take}.mp4").write_bytes(b"mp4")
+        (film / "04_cekim" / "takes" / f"{take}.mp4").write_bytes(__import__("yardimci").gecerli_minik_mp4())
     return f"{sid},blender,{kapi},,{take},,blender-eevee\n" if not hata else f"{sid},blender,{kapi},,{take},,{hata}\n"
 
 

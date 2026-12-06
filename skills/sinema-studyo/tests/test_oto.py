@@ -238,7 +238,7 @@ def test_durak2_full_pipeline_mocked(tmp_path):
     # Dry-run returns planned commands + GPU estimate
     rc_dry, r_dry = oto.baslat(film, durak=2, dry_run=True, katman="taslak")
     assert rc_dry == 0
-    assert r_dry["gpu_tahmin_dk"] == round(1.7 + oto.MUZIK_ADAY * oto.MUZIK_ADAY_DK, 1)  # H3 plani + 1 muzik cue (F14)
+    assert r_dry["gpu_tahmin_dk"] == round(2.5 + oto.MUZIK_ADAY * oto.MUZIK_ADAY_DK, 1)  # CX-3 tek kaynak H3 (4sn taslak=2.5dk) + 1 muzik cue
     assert any(x["adim"] == "h3_cekim" for x in r_dry["calistirilan"])
     assert any("--katman-bindir" in x["komut"] for x in r_dry["calistirilan"] if x["adim"] == "kurgu")
 
@@ -264,7 +264,8 @@ def test_durak2_full_pipeline_mocked(tmp_path):
         elif komut == "besteci" and args[0] == "birlestir":
             (film / "06_ses" / "muzik" / "MX_tam.wav").write_bytes(b"RIFF")
         elif komut == "kod":
-            (film / "04_cekim").mkdir(exist_ok=True)
+            (film / "04_cekim" / "takes").mkdir(parents=True, exist_ok=True)
+            (film / "04_cekim" / "takes" / "sc01_sh01__kod__s1.mp4").write_bytes(__import__("yardimci").gecerli_minik_mp4())
             p = film / "04_cekim" / "take-log.csv"
             p.write_text(
                 "shot,katman,kapi,gurultu,take,karar,not\n"
@@ -272,6 +273,8 @@ def test_durak2_full_pipeline_mocked(tmp_path):
                 encoding="utf-8",
             )
         elif komut == "cekim":
+            (film / "04_cekim" / "takes").mkdir(parents=True, exist_ok=True)
+            (film / "04_cekim" / "takes" / "sc01_sh02__taslak__s42.mp4").write_bytes(__import__("yardimci").gecerli_minik_mp4())
             p = film / "04_cekim" / "take-log.csv"
             with p.open("a", encoding="utf-8") as f:
                 f.write("sc01_sh02,taslak,GECTI,0.40,sc01_sh02__taslak__s42,,\n")

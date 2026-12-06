@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """sinema-studyo teslim: teslim paketi hazirlama.
 
-  teslim.py liste <film> [--json]                  paket ogeleri: var/yok, zorunlu mu, dosyalar; lisans kapisi durumu
+  teslim.py liste <film> [--master 08_teslim/masters/<dosya>] [--json]  paket ogeleri, master medya kapisi, lisans kapisi
   teslim.py paket <film> [--oge master --oge stemler ...] [--master 08_teslim/masters/<dosya>] [--json]
         08_teslim/paket-<tarih>/ klasoru + manifest.json (her dosyanin sha256, boyut, kaynak yolu).
         Dosyalar KOPYALANIR; kaynak tasinmaz, silinmez. Zorunlu ogeler (master, lisans_raporu) her pakete girer.
@@ -9,7 +9,7 @@
         dosyalari `renk/` altina) ve en buyuk cozunurluge gore secilir (_teslim_master.py).
 
 Cikis kodlari: 3 = zorunlu oge eksik, 4 = lisans kapisi gecilmedi (H3 bolge/lisans kabul, raporda KRITIK satir),
-5 = acik master secimi gecersiz.
+5 = secilen master gecersiz (yol, bos dosya veya medya dogrulamasi).
 Lisans kabulu ajan tarafindan yazilmaz; kapi yalniz okunur.
 """
 import argparse
@@ -89,21 +89,70 @@ def lisans_engelleri(film):
     return engeller
 
 
-def liste(film):
-    film = Path(film)
+def _secili_master_coz(film, master=None):
+    """Secilen master yolunu cozer: acik secim varsa dogrular (MasterHatasi), yoksa onerilen."""
+    film = Path(film).resolve()
+    if master is None:
+        return _teslim_master.onerilen(film)
+    if isinstance(master, Path) and master.is_absolute():
+        try:
+            master = master.resolve().relative_to(film).as_posix()
+        except ValueError as e:
+            raise _teslim_master.MasterHatasi(f"master 08_teslim/masters altinda olmali: {master}") from e
+    return _teslim_master.acik_master(film, str(master))
+
+
+def _master_medya_sorunu(film, master):
+    import _uretim_kapilari
+    return _uretim_kapilari.master_dogrula(master, film=film)
+
+
+def liste(film, master=None):
+    film = Path(film).resolve()
+    master_hata = None
+    secilen_master = None
+    try:
+        secilen_master = _secili_master_coz(film, master)
+    except _teslim_master.MasterHatasi as e:
+        master_hata = str(e)
+    master_medya_hata = _master_medya_sorunu(film, secilen_master) if secilen_master is not None else None
+
     ogeler = []
     for oid, (etiket, zorunlu, _) in OGELER.items():
-        dosyalar = [p.relative_to(film).as_posix() for p in _dosyalar(film, oid)]
-        var = True if oid == "kapilar_raporu" else bool(dosyalar)
-        if oid == "lisans_raporu":
-            var = (film / "08_teslim" / "LICENSE_REPORT.md").is_file()
+        if oid == "master":
+            dosyalar = [secilen_master.relative_to(film).as_posix()] if secilen_master else []
+            var = bool(secilen_master) and master_medya_hata is None
+        else:
+            dosyalar = [p.relative_to(film).as_posix() for p in _dosyalar(film, oid)]
+            var = True if oid == "kapilar_raporu" else bool(dosyalar)
+            if oid == "lisans_raporu":
+                var = (film / "08_teslim" / "LICENSE_REPORT.md").is_file()
         ogeler.append({"id": oid, "etiket": etiket, "zorunlu": zorunlu, "var": var, "dosyalar": dosyalar})
-    eksik = [o["id"] for o in ogeler if o["zorunlu"] and not o["var"]]
-    engeller = [f"zorunlu oge eksik: {e}" for e in eksik] + lisans_engelleri(film)
+
+    eksik = [
+        o["id"] for o in ogeler
+        if o["zorunlu"] and not o["var"] and not (o["id"] == "master" and (master_hata or master_medya_hata))
+    ]
+    engeller = [f"zorunlu oge eksik: {e}" for e in eksik]
+    if master_hata:
+        engeller.append(f"gecersiz master: {master_hata}")
+    elif master_medya_hata and secilen_master is not None:
+        secilen_rel = secilen_master.relative_to(film).as_posix()
+        engeller.append(f"gecersiz master ({secilen_rel}): {master_medya_hata}")
+    engeller += lisans_engelleri(film)
+
     onerilen = _teslim_master.onerilen(film)
-    return {"ogeler": ogeler, "eksik_zorunlu": eksik, "engeller": engeller, "hazir": not engeller,
-            "renk_teslim": _teslim_master.renk_teslim(film), "master_adaylari": _teslim_master.aday_listesi(film),
-            "master_onerilen": onerilen.relative_to(film).as_posix() if onerilen else None}
+    return {
+        "ogeler": ogeler,
+        "eksik_zorunlu": eksik,
+        "engeller": engeller,
+        "hazir": not engeller,
+        "renk_teslim": _teslim_master.renk_teslim(film),
+        "master_adaylari": _teslim_master.aday_listesi(film),
+        "master_onerilen": onerilen.relative_to(film).as_posix() if onerilen else None,
+        "master_secilen": secilen_master.relative_to(film).as_posix() if secilen_master else None,
+        "master_sorunu": master_hata or master_medya_hata,
+    }
 
 
 def _ducking_acik(film):
@@ -160,23 +209,28 @@ def _paket_klasoru(film, tarih):
 
 def paket(film, secilen, tarih=None, master=None):
     film = Path(film).resolve()
+    secilen_master = None
     if master is not None:
         try:
-            master = _teslim_master.acik_master(film, master)
+            secilen_master = _secili_master_coz(film, master)
         except _teslim_master.MasterHatasi as e:
             _ortak.hata(f"Teslim paketi kurulmadi: {e}", KOD_GECERSIZ_MASTER)
     bilinmeyen = [o for o in secilen if o not in OGELER]
     if bilinmeyen:
         _ortak.hata(f"bilinmeyen teslim ogesi: {', '.join(bilinmeyen)} (gecerli: {', '.join(OGELER)})")
-    durum = liste(film)
+    durum = liste(film, master=secilen_master)
     if durum["eksik_zorunlu"]:
         _ortak.hata("Teslim paketi kurulmadi, zorunlu oge eksik: " + ", ".join(durum["eksik_zorunlu"])
                     + " (master: 08_teslim/masters, lisans raporu: sinema.py lisans <film>)", KOD_EKSIK_ZORUNLU)
+    if durum["master_sorunu"]:
+        hedef_rel = durum["master_secilen"] or (str(master) if master is not None else "master")
+        _ortak.hata(f"Teslim paketi kurulmadi, gecersiz master ({hedef_rel}): {durum['master_sorunu']}",
+                    KOD_GECERSIZ_MASTER)
     lisans = lisans_engelleri(film)
     if lisans:
         _ortak.hata("Teslim paketi kurulmadi, lisans kapisi gecilmedi: " + "; ".join(lisans), KOD_LISANS)
     ogeler = ZORUNLU + [o for o in dict.fromkeys(secilen) if o not in ZORUNLU]
-    master = master or _teslim_master.onerilen(film)
+    master = secilen_master or (film / durum["master_secilen"])
     hedef = _paket_klasoru(film, tarih or datetime.date.today().isoformat())
     kayitlar, uyarilar = [], _ilk_uyarilar(film, ogeler, master)
     for oid in ogeler:
@@ -209,13 +263,15 @@ def paket(film, secilen, tarih=None, master=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
-    p = alt.add_parser("liste"); p.add_argument("film"); p.add_argument("--json", action="store_true")
+    p = alt.add_parser("liste"); p.add_argument("film")
+    p.add_argument("--master", help="acik master secimi: 08_teslim/masters altinda film-goreli yol")
+    p.add_argument("--json", action="store_true")
     p = alt.add_parser("paket"); p.add_argument("film"); p.add_argument("--oge", action="append", default=[])
     p.add_argument("--master", help="acik master secimi: 08_teslim/masters altinda film-goreli yol")
     p.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     film = _ortak.film_yolu(a.film)
-    sonuc = liste(film) if a.komut == "liste" else paket(film, a.oge, master=a.master)
+    sonuc = liste(film, master=a.master) if a.komut == "liste" else paket(film, a.oge, master=a.master)
     if a.json:
         print(json.dumps(sonuc, ensure_ascii=False, indent=1))
     elif a.komut == "liste":

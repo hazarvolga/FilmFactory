@@ -45,7 +45,7 @@ jobs:
 
       - name: Ruff lint
         if: always()
-        run: ruff check scripts gui/backend mcp
+        run: ruff check scripts gui/backend mcp skills/sinema-studyo/scripts
 
       - name: Run sinema-studyo skill tests
         if: always()
