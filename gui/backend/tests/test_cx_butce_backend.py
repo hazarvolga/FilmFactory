@@ -225,22 +225,20 @@ def test_cx3_backend_pickup_chain_explicit_frames_ve_aspect_eslesmesi(tmp_path, 
     assert d_tek["parca_bilgisi"][0]["init"] is True
     assert d_tek["estimated_minutes"] == _h3_tahmin.h3_plani_tahmin(film, "orta", sadece="sc01_sh01")["toplam_dk"]
 
-    # 2) Acik pickup dahil tam dry-run: shoot/dry-run == _h3_tahmin == oto._gpu_kalemleri (ayni yurutme kumesi)
+    # 2) Acik pickup dahil tam dry-run: shoot/dry-run == _h3_tahmin == oto._durak2_plan == oto._gpu_kalemleri
     _pickup.pickup_ekle(film, "sc01_sh01", "reaction", "tepki plani", hedef_sure_s=4.0)
 
     r = client.post("/api/projects/cx-complex/shoot/dry-run", json={"katman": "orta"})
     assert r.status_code == 200, r.text
     d = r.json()
     t_all = _h3_tahmin.h3_plani_tahmin(film, "orta")
-    kalem_all = oto._gpu_kalemleri(
-        film,
-        [("h3_cekim", "cekim", [str(film), "--katman", "orta", "--sadece", "sc01_sh01,sc01_sh01_pk01"])],
-        ["sc01_sh01", "sc01_sh01_pk01"],
-        "orta",
-    )
+    plan_all, oto_all_dk = oto._durak2_plan(film, "orta", 6)
+    h3_args_all = next(a for ad, k, a in plan_all if ad == "h3_cekim" and k == "cekim")
+    assert h3_args_all[h3_args_all.index("--sadece") + 1] == "sc01_sh01,sc01_sh01_pk01"
+    kalem_all = oto._gpu_kalemleri(film, plan_all, ["sc01_sh01", "sc01_sh01_pk01"], "orta")
 
     assert d["layer_resolution"] == "1152x480"
-    assert d["estimated_minutes"] == t_all["toplam_dk"] == kalem_all[0][1]
+    assert d["estimated_minutes"] == t_all["toplam_dk"] == oto_all_dk == kalem_all[0][1]
     assert d["estimated_minutes"] > d_tek["estimated_minutes"]
     assert oto_tek_dk == d_tek["estimated_minutes"]
     by_id = {p["shot_id"]: p for p in d["parca_bilgisi"]}

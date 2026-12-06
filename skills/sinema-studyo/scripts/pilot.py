@@ -253,11 +253,6 @@ def _cekim_h3_ozeti(film, plan, katman, etkin_guvenli):
         sadece_ids = [x.strip() for x in str(h3_args[h3_args.index("--sadece") + 1]).split(",") if x.strip()]
     else:
         sadece_ids = list(oto.cekilecek_h3(film, katman))
-        sl = _ortak.json_oku(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
-        raw = list(sl.get("shots") or []) if isinstance(sl, dict) else []
-        for pid in _h3_tahmin.eksik_pickup_idleri(film, raw, oto._take_log_satirlari(film), katman):
-            if pid not in sadece_ids:
-                sadece_ids.append(pid)
     seed_arg = (
         str(h3_args[h3_args.index("--seed") + 1])
         if ("--seed" in h3_args and h3_args.index("--seed") + 1 < len(h3_args))

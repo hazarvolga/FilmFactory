@@ -104,25 +104,19 @@ def eksik_pickup_idleri(
     log: list[dict[str, Any]],
     katman: str,
 ) -> list[str]:
-    """Acik/planlandi pickup planlarindan `katman` katmaninda gecerli take'i olmayan H3 kimlikleri."""
+    """Acik/planlandi pickup planlarindan `katman` katmaninda gecerli medya take'i olmayan H3 kimlikleri."""
+    film_dir = Path(film)
     try:
-        pickups = ck.pickup_planlari(Path(film), raw_shots)
+        pickups = ck.pickup_planlari(film_dir, raw_shots)
     except (OSError, ValueError, KeyError, TypeError):
         return []
-    cekilen = {
-        r.get("shot")
-        for r in (log or [])
-        if str(r.get("katman") or "").lower() == katman
-        and str(r.get("kapi") or "").strip().upper() not in ("HATA", "ONIZLEME")
-    }
-    return [
-        str(p["id"])
-        for p in pickups
-        if isinstance(p, dict)
-        and p.get("id")
-        and str(p.get("engine") or "h3").lower() == "h3"
-        and p["id"] not in cekilen
-    ]
+    if not pickups:
+        return []
+    import oto
+
+    return list(
+        oto._h3_siniflandir_veriden(pickups, log, katman, film=film_dir, pickup_dahil=False)["eksik"]
+    )
 
 
 def h3_plani_tahmin(

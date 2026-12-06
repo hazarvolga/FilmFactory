@@ -2837,13 +2837,25 @@ def _h3_zincir_sirala(h3_planlar, secili_idler):
     return sirali
 
 
-def _h3_siniflandir_veriden(shots, log, katman, film=None):
-    """H3 planlarini hedef katmandaki gercek take durumuna gore siniflandirir: eksik / bekleyen_yedek / hazir.
+def _h3_planlar_pickup_dahil(shots, film=None):
+    """Shotlist H3 planlari ile (film verilmisse) acik/planlandi H3 pickup planlarini tek listede birlestirir."""
+    ham = [s for s in (shots or []) if isinstance(s, dict) and s.get("id")]
+    if film is not None:
+        import cekim_kuyrugu as _ck
+
+        try:
+            pickups = _ck.pickup_planlari(Path(film), ham)
+        except (OSError, ValueError, KeyError, TypeError):
+            pickups = []
+        if pickups:
+            ham = [*ham, *pickups]
+    return [s for s in ham if isinstance(s, dict) and s.get("id") and str(s.get("engine") or "h3").lower() == "h3"]
+
+
+def _h3_siniflandir_veriden(shots, log, katman, film=None, *, pickup_dahil=True):
+    """H3 planlarini (acik/planlandi pickuplar dahil) hedef katmandaki gercek take durumuna gore siniflandirir.
     Medya dogrulamasi yalniz ilgili hedef H3 planlarinin aday satirlarinda (kisa devre ile) calisir."""
-    h3_planlar = [
-        s for s in (shots or [])
-        if isinstance(s, dict) and s.get("id") and str(s.get("engine") or "h3").lower() == "h3"
-    ]
+    h3_planlar = _h3_planlar_pickup_dahil(shots, film=(film if pickup_dahil else None))
     hedef_idler = {s["id"] for s in h3_planlar}
     hazir_kume = set()
     yedek_kume = set()
@@ -2924,12 +2936,6 @@ def _gpu_kalemleri(film, plan, eksik_h3, katman, guvenli_mod=False):
         if h3_args:
             if "--sadece" in h3_args and h3_args.index("--sadece") + 1 < len(h3_args):
                 sadece_ids = [x.strip() for x in str(h3_args[h3_args.index("--sadece") + 1]).split(",") if x.strip()]
-            else:
-                sl_h3 = _json_oku_sessiz(Path(film) / "03_previz" / "shotlist.json", {"shots": []}) or {}
-                raw_h3 = list(sl_h3.get("shots") or []) if isinstance(sl_h3, dict) else []
-                for pid in _h3_tahmin.eksik_pickup_idleri(film, raw_h3, _take_log_satirlari(film), katman):
-                    if pid not in sadece_ids:
-                        sadece_ids.append(pid)
             if "--seed" in h3_args and h3_args.index("--seed") + 1 < len(h3_args):
                 seed_arg = str(h3_args[h3_args.index("--seed") + 1])
             if "--oncelik" in h3_args and h3_args.index("--oncelik") + 1 < len(h3_args):

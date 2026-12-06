@@ -18,6 +18,7 @@ import _pilot_uretici
 import cekim_kuyrugu as ck
 import oto
 import pilot
+from yardimci import gecerli_minik_mp4
 
 BRIEF_SABLON = """# Brief: CX Butce Test
 
@@ -62,17 +63,23 @@ def _film_kur(
     return film
 
 
-def _take_log_yaz(film: Path, satirlar: list[tuple[str, str, str]]) -> None:
+def _take_log_yaz(
+    film: Path,
+    satirlar: list[tuple[str, str, str] | tuple[str, str, str, str] | tuple[str, str, str, str, bytes]],
+) -> None:
     d = film / "04_cekim"
     takes_dir = d / "takes"
     takes_dir.mkdir(parents=True, exist_ok=True)
     satir_metinleri = []
-    for idx, (shot, katman, kapi) in enumerate(satirlar, 1):
+    for idx, oge in enumerate(satirlar, 1):
+        shot, katman, kapi = oge[0], oge[1], oge[2]
+        karar = oge[3] if len(oge) >= 4 else ""
+        icerik = oge[4] if len(oge) >= 5 else gecerli_minik_mp4()
         take = f"{shot}__{katman}__s{40 + idx}__p1234567"
-        satir_metinleri.append(f"{shot},{katman},{kapi},{take}\n")
-        if kapi not in ("HATA", "ONIZLEME"):
-            (takes_dir / f"{take}.mp4").write_bytes(b"mp4-gecerli-icerik")
-    (d / "take-log.csv").write_text("shot,katman,kapi,take\n" + "".join(satir_metinleri), encoding="utf-8")
+        satir_metinleri.append(f"{shot},{katman},{kapi},{karar},{take}\n")
+        if kapi not in ("HATA", "ONIZLEME") and icerik is not None:
+            (takes_dir / f"{take}.mp4").write_bytes(icerik)
+    (d / "take-log.csv").write_text("shot,katman,kapi,karar,take\n" + "".join(satir_metinleri), encoding="utf-8")
 
 
 # ================================================================ CX-3
@@ -189,12 +196,6 @@ def test_cx3_chain_from_ve_pickup_init_ve_plan_kumesi_eslesir(tmp_path, monkeypa
     # Acik pickup ekle (6.0 sn, kaynak sc01_sh02 -> keyframe/chain_from devralinmaz, init=False)
     _pickup.pickup_ekle(film_chain, "sc01_sh02", "insert", "yakin detay", hedef_sure_s=6.0)
     t_with_pk = _h3_tahmin.h3_plani_tahmin(film_chain, "orta", sadece=["sc01_sh02", "sc01_sh02_pk01"])
-    kalem_pk = oto._gpu_kalemleri(
-        film_chain,
-        [("h3_cekim", "cekim", [str(film_chain), "--katman", "orta", "--sadece", "sc01_sh02,sc01_sh02_pk01"])],
-        ["sc01_sh02", "sc01_sh02_pk01"],
-        "orta",
-    )
     plan_pk, oto_pk_dk = oto._durak2_plan(film_chain, "orta", 6)
     h3_args_pk = next(a for ad, k, a in plan_pk if ad == "h3_cekim" and k == "cekim")
 
@@ -203,14 +204,150 @@ def test_cx3_chain_from_ve_pickup_init_ve_plan_kumesi_eslesir(tmp_path, monkeypa
     assert by_id["sc01_sh02_pk01"]["pickup"] is True
     assert by_id["sc01_sh02_pk01"]["init"] is False
     assert by_id["sc01_sh02_pk01"]["parca_sayisi"] == 3
-    assert kalem_pk[0][1] == t_with_pk["toplam_dk"]
-    assert t_with_pk["toplam_dk"] > t_chain["toplam_dk"]
-    # oto._durak2_plan sonucu kendi urettigi yurutme kumesi (--sadece varsa yalniz o, yoksa acik pickup dahil) ile birebir esit
-    if "--sadece" in h3_args_pk:
-        sadece_yurutme = h3_args_pk[h3_args_pk.index("--sadece") + 1]
-        assert oto_pk_dk == _h3_tahmin.h3_plani_tahmin(film_chain, "orta", sadece=sadece_yurutme)["toplam_dk"]
-    else:
-        assert oto_pk_dk == t_with_pk["toplam_dk"]
+    assert "--sadece" in h3_args_pk
+    sadece_yurutme = [x.strip() for x in h3_args_pk[h3_args_pk.index("--sadece") + 1].split(",") if x.strip()]
+    assert sadece_yurutme == ["sc01_sh02", "sc01_sh02_pk01"]
+    assert oto.cekilecek_h3(film_chain, "orta") == ["sc01_sh02", "sc01_sh02_pk01"]
+    assert oto_pk_dk == t_with_pk["toplam_dk"]
+    assert oto_pk_dk > oto_chain_dk
+
+
+def test_cx3_pickup_uc_senaryo_tek_kume_tek_siniflandirici_ve_cekim_cli(tmp_path, monkeypatch):
+    """P1 pickup entegrasyon sozlesmesi:
+    (a) Eksik kaynak + acik pickup -> ikisi de eksik/--sadece kumesinde, sure = kaynak + pickup.
+    (b) Gecerli kaynak MP4 (GECTI/SECILDI) + acik pickup -> yalniz pickup --sadece'de, H3 komutu var, sure > 0.
+    (c) Bozuk pickup MP4 + GECTI/SECILDI -> pickup hala eksik/--sadece kumesinde (eksik_pickup_idleri bos donmez).
+    """
+    import subprocess
+    import sys
+
+    monkeypatch.setenv("SINEMA_H3_OLCUM", str(tmp_path / "yok.json"))
+    film = _film_kur(
+        tmp_path,
+        ad="pk_tek_kume",
+        butce="4 saat",
+        shots=[{"id": "sc01_sh01", "engine": "h3", "duration_s": 2.33, "action": "walks slowly"}],
+    )
+    (film / "continuity.json").write_text(
+        json.dumps({"characters": {}, "locations": {}, "objects": {}, "time_of_day": {}}),
+        encoding="utf-8",
+    )
+    _pickup.pickup_ekle(film, "sc01_sh01", "insert", "yakin el plani", hedef_sure_s=4.0)
+    monkeypatch.setattr(oto, "durum_hesapla", lambda f: {"h3_lisans_gerekli": False})
+    monkeypatch.setattr(pilot, "_bellek_engeli", lambda f: None)
+    monkeypatch.setattr(oto, "_h3_ram_sorunu", lambda: "")
+    monkeypatch.setattr(oto, "_prompt_zengin_yurut", lambda *a, **k: None)
+
+    t_kaynak = _h3_tahmin.h3_plani_tahmin(film, "orta", sadece="sc01_sh01")
+    t_pickup = _h3_tahmin.h3_plani_tahmin(film, "orta", sadece="sc01_sh01_pk01")
+    t_ikisi = _h3_tahmin.h3_plani_tahmin(film, "orta")
+    assert t_ikisi["toplam_dk"] > t_kaynak["toplam_dk"] > 0
+    assert t_pickup["toplam_dk"] > 0
+
+    def _sadece_cikar(args: list[str]) -> list[str]:
+        assert "--sadece" in args
+        return [x.strip() for x in args[args.index("--sadece") + 1].split(",") if x.strip()]
+
+    # --- (a) Eksik kaynak + acik pickup
+    assert oto.h3_siniflandir(film, "orta")["eksik"] == ["sc01_sh01", "sc01_sh01_pk01"]
+    assert oto.cekilecek_h3(film, "orta") == ["sc01_sh01", "sc01_sh01_pk01"]
+    plan_a, dk_a = oto._durak2_plan(film, "orta", 6)
+    rc_dry_a, r_dry_a = oto.baslat(film, durak=2, dry_run=True, katman="orta")
+    assert rc_dry_a == 0
+    h3_args_a = next(args for ad, k, args in plan_a if ad == "h3_cekim" and k == "cekim")
+    assert _sadece_cikar(h3_args_a) == ["sc01_sh01", "sc01_sh01_pk01"]
+    assert dk_a == r_dry_a["gpu_tahmin_dk"] == t_ikisi["toplam_dk"]
+
+    # Pilot butcesi yalniz kaynak suresini karsiliyorsa (kaynak < butce < kaynak+pickup) engeller!
+    ara_butce_dk = int(t_kaynak["toplam_dk"]) + 1
+    assert ara_butce_dk < t_ikisi["toplam_dk"]
+    (film / "00_brief" / "brief.md").write_text(BRIEF_SABLON.format(butce=f"{ara_butce_dk} dk"), encoding="utf-8")
+    engel_a = pilot._cekim_butce_engeli(film)
+    assert engel_a is not None and "GPU bütçesi yetmiyor" in engel_a
+    (film / "00_brief" / "brief.md").write_text(BRIEF_SABLON.format(butce="4 saat"), encoding="utf-8")
+
+    # Gercek cekim_kuyrugu.py --dry-run --sadece sc01_sh01,sc01_sh01_pk01 her ikisini de planlar
+    ck_yol = Path(ck.__file__).resolve()
+    proc_a = subprocess.run(
+        [sys.executable, str(ck_yol), str(film), "--katman", "orta", "--sadece", "sc01_sh01,sc01_sh01_pk01", "--dry-run"],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc_a.returncode == 0, proc_a.stderr
+    assert "sc01_sh01__orta__" in proc_a.stdout and "sc01_sh01_pk01__orta__" in proc_a.stdout
+
+    # --- (b) Gecerli kaynak MP4 (GECTI + SECILDI) + acik pickup tek basina
+    _take_log_yaz(film, [("sc01_sh01", "orta", "GECTI", "SECILDI", gecerli_minik_mp4())])
+    sinif_b = oto.h3_siniflandir(film, "orta")
+    assert sinif_b["hazir"] == ["sc01_sh01"]
+    assert sinif_b["eksik"] == ["sc01_sh01_pk01"]
+    assert oto.cekilecek_h3(film, "orta") == ["sc01_sh01_pk01"]
+
+    plan_b, dk_b = oto._durak2_plan(film, "orta", 6)
+    rc_dry_b, r_dry_b = oto.baslat(film, durak=2, dry_run=True, katman="orta")
+    assert rc_dry_b == 0
+    h3_args_b = next((args for ad, k, args in plan_b if ad == "h3_cekim" and k == "cekim"), None)
+    assert h3_args_b is not None
+    assert _sadece_cikar(h3_args_b) == ["sc01_sh01_pk01"]
+    assert dk_b == r_dry_b["gpu_tahmin_dk"] == t_pickup["toplam_dk"] > 0
+
+    # Gercek Durak 2 yurutmesinde de --sadece yalniz pickup olarak gecer
+    cagrilar_b = []
+
+    def sahte_runner_b(komut, args):
+        cagrilar_b.append((komut, list(args)))
+        if komut == "cekim":
+            return 1, "", "test durdurma"
+        return 0, "", ""
+
+    rc_b, _ = oto.baslat(film, durak=2, katman="orta", calistir=sahte_runner_b, mlx_bosalt_fn=lambda: None)
+    assert rc_b == 1
+    cekim_cagri_b = [a for k, a in cagrilar_b if k == "cekim"]
+    assert len(cekim_cagri_b) == 1 and _sadece_cikar(cekim_cagri_b[0]) == ["sc01_sh01_pk01"]
+
+    # Pilot butcesi pickup suresinden dusukse engeller
+    (film / "00_brief" / "brief.md").write_text(BRIEF_SABLON.format(butce="2 dk"), encoding="utf-8")
+    assert pilot._cekim_butce_engeli(film) is not None
+    (film / "00_brief" / "brief.md").write_text(BRIEF_SABLON.format(butce="4 saat"), encoding="utf-8")
+
+    # Gercek cekim_kuyrugu.py --dry-run --sadece sc01_sh01_pk01 yalniz pickup'i planlar
+    proc_b = subprocess.run(
+        [sys.executable, str(ck_yol), str(film), "--katman", "orta", "--sadece", "sc01_sh01_pk01", "--dry-run"],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc_b.returncode == 0, proc_b.stderr
+    assert "sc01_sh01_pk01__orta__" in proc_b.stdout and "sc01_sh01__orta__" not in proc_b.stdout
+
+    # --- (c) Bozuk pickup dosyasi (b"bozuk") + GECTI/SECILDI -> pickup hala eksik!
+    _take_log_yaz(
+        film,
+        [
+            ("sc01_sh01", "orta", "GECTI", "SECILDI", gecerli_minik_mp4()),
+            ("sc01_sh01_pk01", "orta", "GECTI", "SECILDI", b"bozuk"),
+        ],
+    )
+    raw_shots = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))["shots"]
+    log_c = oto._take_log_satirlari(film)
+    assert _h3_tahmin.eksik_pickup_idleri(film, raw_shots, log_c, "orta") == ["sc01_sh01_pk01"]
+    assert oto.h3_siniflandir(film, "orta")["eksik"] == ["sc01_sh01_pk01"]
+    assert oto.cekilecek_h3(film, "orta") == ["sc01_sh01_pk01"]
+    plan_c, dk_c = oto._durak2_plan(film, "orta", 6)
+    h3_args_c = next((args for ad, k, args in plan_c if ad == "h3_cekim" and k == "cekim"), None)
+    assert h3_args_c is not None and _sadece_cikar(h3_args_c) == ["sc01_sh01_pk01"]
+    assert dk_c == t_pickup["toplam_dk"] > 0
+
+    # Kontrol: pickup gecerli minik MP4 alinca her iki yol da [] ve 0.0 dk doner
+    _take_log_yaz(
+        film,
+        [
+            ("sc01_sh01", "orta", "GECTI", "SECILDI", gecerli_minik_mp4()),
+            ("sc01_sh01_pk01", "orta", "GECTI", "SECILDI", gecerli_minik_mp4()),
+        ],
+    )
+    assert _h3_tahmin.eksik_pickup_idleri(film, raw_shots, oto._take_log_satirlari(film), "orta") == []
+    assert oto.cekilecek_h3(film, "orta") == []
+    plan_ok, dk_ok = oto._durak2_plan(film, "orta", 6)
+    assert not any(ad == "h3_cekim" for ad, _, _ in plan_ok)
+    assert dk_ok == 0.0
 
 
 def test_cx3_explicit_frames_coklu_seed_ve_farkli_aspect_dogru_hesaplanir(tmp_path, monkeypatch):
