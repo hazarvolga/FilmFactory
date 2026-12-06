@@ -201,6 +201,19 @@ _DEFAULT_POLICY: dict[str, Any] = {
 }
 
 
+def _import_cekim_kuyrugu() -> Any:
+    scripts_dir = str(SINEMA_PY.parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import cekim_kuyrugu  # type: ignore[import-not-found]
+    return cekim_kuyrugu
+
+
+def _katmanlar_ozeti() -> dict[str, Any]:
+    ck = _import_cekim_kuyrugu()
+    return ck.katman_tablosu(api_bicimi=True)
+
+
 def _read_quality_policy() -> dict[str, Any]:
     res = dict(_DEFAULT_POLICY)
     if _QUALITY_POLICY_PATH.exists():
@@ -219,7 +232,7 @@ def _read_quality_policy() -> dict[str, Any]:
             res = dict(_DEFAULT_POLICY)
     if res["prova_katman"] != "taslak" and res["prova_adim"] == 4:
         res["prova_adim"] = 6
-    return res
+    return {**res, "katmanlar": _katmanlar_ozeti()}
 
 
 class RevealRequest(BaseModel):
@@ -505,7 +518,7 @@ async def put_quality_policy(body: QualityPolicyRequest) -> dict[str, Any]:
         data["prova_adim"] = 6
     _USER_CFG_DIR.mkdir(parents=True, exist_ok=True)
     _QUALITY_POLICY_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    return data
+    return {**data, "katmanlar": _katmanlar_ozeti()}
 
 
 class _TelemetryHub:

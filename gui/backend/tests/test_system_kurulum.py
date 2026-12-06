@@ -57,7 +57,14 @@ def test_quality_policy_persists_and_enforces_step_guard(tmp_path, monkeypatch):
     client = TestClient(app)
     r0 = client.get("/api/system/quality-policy")
     assert r0.status_code == 200
-    assert r0.json() == {"prova_katman": "kilit", "prova_adim": 8, "final_katman": "kilit", "final_adim": 8}
+    body0 = r0.json()
+    assert {k: body0[k] for k in ("prova_katman", "prova_adim", "final_katman", "final_adim")} == {
+        "prova_katman": "kilit",
+        "prova_adim": 8,
+        "final_katman": "kilit",
+        "final_adim": 8,
+    }
+    assert set(body0["katmanlar"]) == {"taslak", "orta", "kilit"}
 
     # 4 steps on non-taslak must auto-upgrade to 6
     r1 = client.put(

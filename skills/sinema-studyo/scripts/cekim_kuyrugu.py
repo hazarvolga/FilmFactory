@@ -59,7 +59,7 @@ os.environ["PATH"] = "/opt/homebrew/bin:" + os.environ.get("PATH", "")
 FPS = 24
 KATMAN = {
     "taslak": {"w": 640, "h": 384, "budget": "0", "t2v": 209, "i2v": 192, "kanit": "olculdu"},
-    "orta": {"w": 960, "h": 544, "budget": "0.5", "t2v": 56, "i2v": 56, "kanit": "denenmedi"},
+    "orta": {"w": 960, "h": 544, "budget": "0.5", "t2v": 56, "i2v": 56, "kanit": "olculmedi"},
     "kilit": {"w": 1344, "h": 768, "budget": "0.5", "t2v": 56, "i2v": 56, "kanit": "olculdu"},
 }
 KATMAN_ORAN = {
@@ -67,15 +67,172 @@ KATMAN_ORAN = {
     "2.39:1": {"taslak": (768, 320), "orta": (1152, 480), "kilit": (1344, 576)},
     "9:16": {"taslak": (384, 640), "orta": (544, 960), "kilit": (768, 1344)},
 }
+OLCUM_VARSAYILAN_KARELER = {
+    "taslak": "56,124,192,209",
+    "orta": "56,73,90,107,124",
+    "kilit": "56,73,90",
+}
 
 
-def katman_coz(katman, aspect=None):
-    """Katman boyutunu shotlist en-boy oranina gore cozer (varsayilan 16:9 KATMAN)."""
-    kt = dict(KATMAN[katman])
+def kanit_norm(deger):
+    """Katman kanit degerini API/skill sozlesmesine normalize eder ('olculdu' | 'olculmedi')."""
+    return "olculdu" if str(deger or "").strip().lower() == "olculdu" else "olculmedi"
+
+
+def olcum_dosya_yolu():
+    """Olculmus H3 katman tavanlari JSON yolu (SINEMA_H3_OLCUM veya configs/h3-katman-olcum.json)."""
+    env_yol = os.environ.get("SINEMA_H3_OLCUM")
+    if env_yol and env_yol.strip():
+        return Path(env_yol.strip()).expanduser()
+    kok = Path(os.environ.get("FILMFACTORY_ROOT") or Path(__file__).resolve().parents[3])
+    return kok / "configs" / "h3-katman-olcum.json"
+
+
+def katman_tablosu(olcum_yolu=None, *, api_bicimi=False):
+    """Tek kaynak katman tavanlari: configs/h3-katman-olcum.json varsa olculmus degerleri ustune yazar."""
+    tablo = {ad: {**deger, "kanit": kanit_norm(deger.get("kanit"))} for ad, deger in KATMAN.items()}
+    yol = Path(olcum_yolu) if olcum_yolu is not None else olcum_dosya_yolu()
+    if yol.is_file():
+        try:
+            veri = json.loads(yol.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            veri = {}
+        okunan = veri.get("katmanlar") if isinstance(veri, dict) else None
+        if isinstance(okunan, dict):
+            for ad in KATMAN:
+                kayit = okunan.get(ad)
+                if not isinstance(kayit, dict):
+                    continue
+                guncel = dict(tablo[ad])
+                for alan in ("w", "h", "t2v", "i2v"):
+                    if kayit.get(alan) is not None:
+                        try:
+                            val = int(kayit[alan])
+                            if val > 0:
+                                guncel[alan] = val
+                        except (TypeError, ValueError):
+                            pass
+                if kayit.get("budget") is not None:
+                    guncel["budget"] = str(kayit["budget"])
+                if "kanit" in kayit:
+                    guncel["kanit"] = kanit_norm(kayit.get("kanit"))
+                tablo[ad] = guncel
+    if api_bicimi:
+        return {
+            ad: {
+                "w": int(v["w"]),
+                "h": int(v["h"]),
+                "t2v": int(v["t2v"]),
+                "i2v": int(v["i2v"]),
+                "kanit": kanit_norm(v.get("kanit")),
+            }
+            for ad, v in tablo.items()
+        }
+    return tablo
+
+
+def katman_coz(katman, aspect=None, olcum_yolu=None):
+    """Katman boyutunu ve tavanlarini shotlist en-boy oranina gore tek kaynaktan cozer."""
+    kt = dict(katman_tablosu(olcum_yolu=olcum_yolu)[katman])
     oran = str(aspect or "16:9").strip()
     if oran in KATMAN_ORAN and katman in KATMAN_ORAN[oran]:
         kt["w"], kt["h"] = KATMAN_ORAN[oran][katman]
     return kt
+
+
+_VM_PAGE_RE = re.compile(r"page size of (\d+) bytes")
+_VM_LINE_RE = re.compile(r"^(.+?):\s+(\d+)\.?$")
+_SWAP_PAIR_RE = re.compile(r"(total|used)\s*=\s*([\d.]+)\s*([KMGT])", re.IGNORECASE)
+_RSS_BYTES_RE = re.compile(r"(\d+)\s+(?:maximum resident set size|peak memory footprint)")
+
+
+def _birim_gb(deger, birim):
+    olcek = {"K": 1 / (1024 * 1024), "M": 1 / 1024, "G": 1.0, "T": 1024.0}
+    return float(deger) * olcek.get(str(birim).upper(), 0.0)
+
+
+def sistem_bellek_durumu():
+    """macOS vm_stat + sysctl vm.swapusage ile available/wired/compressed/swap GB olcumu."""
+    sonuc = {
+        "available_gb": None,
+        "wired_gb": 0.0,
+        "compressed_gb": 0.0,
+        "swap_used_gb": 0.0,
+        "swap_total_gb": 0.0,
+        "measured": False,
+    }
+    try:
+        vm = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=2.0, check=False)
+        sayfa = 16384
+        stats = {}
+        for satir in (vm.stdout or "").splitlines():
+            pm = _VM_PAGE_RE.search(satir)
+            if pm:
+                sayfa = int(pm.group(1))
+                continue
+            lm = _VM_LINE_RE.match(satir.strip())
+            if lm:
+                stats[lm.group(1).strip()] = int(lm.group(2))
+        avail_keys = ("Pages free", "Pages inactive", "Pages speculative")
+        if any(k in stats for k in avail_keys):
+            gb = sayfa / (1024 ** 3)
+            sonuc["available_gb"] = round(sum(stats.get(k, 0) for k in avail_keys) * gb, 2)
+            sonuc["wired_gb"] = round(stats.get("Pages wired down", 0) * gb, 2)
+            sonuc["compressed_gb"] = round(stats.get("Pages occupied by compressor", 0) * gb, 2)
+            sonuc["measured"] = True
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+
+    try:
+        sw = subprocess.run(["sysctl", "vm.swapusage"], capture_output=True, text=True, timeout=2.0, check=False)
+        for m in _SWAP_PAIR_RE.finditer(sw.stdout or ""):
+            anahtar = m.group(1).lower()
+            deger_gb = round(_birim_gb(m.group(2), m.group(3)), 2)
+            if anahtar == "total":
+                sonuc["swap_total_gb"] = deger_gb
+            elif anahtar == "used":
+                sonuc["swap_used_gb"] = deger_gb
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return sonuc
+
+
+def _log_tepe_rss_gb(log_metni):
+    """`/usr/bin/time -l` ciktisindaki en yuksek bellek izini (GB) okur."""
+    en_buyuk = 0
+    for m in _RSS_BYTES_RE.finditer(log_metni or ""):
+        en_buyuk = max(en_buyuk, int(m.group(1)))
+    return round(en_buyuk / (1024 ** 3), 2) if en_buyuk else 0.0
+
+
+def izgaraya_yuvarla(hedef):
+    """Kare sayisini en yakin 17k+5 degerine yuvarlar (en az 5)."""
+    return 5 + 17 * max(0, round((max(5, int(hedef)) - 5) / 17))
+
+
+def olcum_karelerini_coz(kare_metni=None, katman="orta"):
+    """Virgulle ayrilmis kare listesini 17k+5 izgarasina oturtup tekillestirir."""
+    ham = str(kare_metni or "").strip() or OLCUM_VARSAYILAN_KARELER.get(katman, "56,73,90")
+    sonuc = []
+    gorulen = set()
+    for parca in ham.split(","):
+        s = parca.strip()
+        if not s:
+            continue
+        try:
+            istenen = int(s)
+        except ValueError:
+            hata(f"--kare tamsayi listesi olmali: {s!r}", 2)
+        if istenen < 5:
+            hata(f"--kare en az 5 olmali: {istenen}", 2)
+        izgara = izgaraya_yuvarla(istenen)
+        if izgara in gorulen:
+            continue
+        gorulen.add(izgara)
+        sonuc.append({"istenen_kare": istenen, "kare": izgara, "yuvarlandi": istenen != izgara})
+    if not sonuc:
+        hata("--kare listesi bos olamaz", 2)
+    return sonuc
 ADIM_SECENEK = (4, 6, 8)        # sd-cli sigma on ayarlari: hyperflow-h3-flash-4|6|8
 ADIM_VARSAYILAN = 6             # [olculdu]; 4 ve 8 [denenmedi]
 
@@ -877,7 +1034,7 @@ def durduruldu_yaz(film, satir):
                                          if x)})
 
 
-def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None):
+def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None, bellek_ornek_cb=None):
     """sd-cli ciktisini log dosyasina kaydederken ilerleme satirlarini ve nabzi canli stdout'a basar."""
     out = out_stream if out_stream is not None else sys.stdout
     t0 = time.monotonic()
@@ -885,17 +1042,18 @@ def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None):
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
+        start_new_session=True,
     )
     assert proc.stdout is not None
     try:
-        return _sd_cli_izle(proc, logf, out, t0, heartbeat_s)
+        return _sd_cli_izle(proc, logf, out, t0, heartbeat_s, bellek_ornek_cb=bellek_ornek_cb)
     except Durduruldu:
         _surec_agaci.agaci_durdur(proc.pid)
         proc.wait()
         raise
 
 
-def _sd_cli_izle(proc, logf, out, t0, heartbeat_s):
+def _sd_cli_izle(proc, logf, out, t0, heartbeat_s, bellek_ornek_cb=None):
     son_bildirim = t0
     son_satir = ""
     fd = proc.stdout.fileno()
@@ -904,6 +1062,8 @@ def _sd_cli_izle(proc, logf, out, t0, heartbeat_s):
         while True:
             ready, _, _ = select.select([fd], [], [], min(1.0, max(0.05, heartbeat_s)))
             simdi = time.monotonic()
+            if bellek_ornek_cb is not None:
+                bellek_ornek_cb()
             if ready:
                 chunk = os.read(fd, 4096)
                 if not chunk:
@@ -1009,6 +1169,153 @@ def bellek_devri_gerekli(film, plan, takes, istendi):
     return True
 
 
+def _olcum_hata_ozeti(rc, log_metni, raw):
+    if "retrying with temporal tiling" in log_metni:
+        return "temporal tiling fallback: gecersiz cikti"
+    if "Insufficient Memory" in log_metni or "OutOfMemory" in log_metni:
+        return "OOM (Insufficient Memory)"
+    if rc != 0:
+        for satir in reversed(log_metni.splitlines()):
+            s = satir.strip()
+            if s and ("[E]" in s or "error" in s.lower()):
+                return s[:180]
+        return f"sd-cli cikis {rc}"
+    if not raw.exists() or raw.stat().st_size == 0:
+        return "cikti dosyasi olusmadi veya bos"
+    return ""
+
+
+def olcum_calistir(film, sl, cont, shots, a):
+    """Tek kisa plan uzerinde verilen kare sayilarini olcer ve KATMAN kanit JSON'unu yazar."""
+    kt = katman_coz(a.katman, sl.get("aspect") or sl.get("aspect_ratio"))
+    kare_listesi = olcum_karelerini_coz(a.kare, a.katman)
+    shot = shots[0]
+    cikti_yol = Path(a.cikti).expanduser() if a.cikti else olcum_dosya_yolu()
+    for item in kare_listesi:
+        if item["yuvarlandi"]:
+            print(f"UYARI: {item['istenen_kare']} kare 17k+5 izgarasinda degil -> {item['kare']} kareye yuvarlandi.")
+    mod = "i2v" if shot.get("keyframe") and (film / shot["keyframe"]).is_file() else "t2v"
+    print(
+        f"Olcum: {film.name} | plan: {shot['id']} | katman: {a.katman} ({kt['w']}x{kt['h']}, {mod}) | "
+        f"kareler: {', '.join(str(x['kare']) for x in kare_listesi)} | cikti: {cikti_yol}"
+    )
+    if a.dry_run:
+        return
+
+    engel = bolge_kapisi(sl)
+    if engel:
+        hata(f"BOLGE/LISANS KAPISI: {engel}.", 3)
+    for p in (SD_CLI, MODEL):
+        if not p.exists():
+            hata(f"VideoTurko kurulu degil: {p}")
+    if gpu_mesgul():
+        hata("baska bir sd-cli calisiyor; ayni anda tek GPU isi.")
+
+    olcum_dir = film / "04_cekim" / "olcum"
+    olcum_dir.mkdir(parents=True, exist_ok=True)
+    prompt = prompt_kur(shot, cont, film=film)
+    pfile = olcum_dir / f"{shot['id']}__olcum_prompt.txt"
+    pfile.write_text(prompt + "\n", encoding="utf-8")
+
+    init_png = None
+    if mod == "i2v":
+        init_png = olcum_dir / f"{shot['id']}__olcum_init.png"
+        kare_hazirla((film / shot["keyframe"]).resolve(), init_png, kt["w"], kt["h"])
+
+    yeni_olcumler = []
+    for item in kare_listesi:
+        kare = item["kare"]
+        raw = olcum_dir / f"{shot['id']}__{a.katman}__{kare}k.avi"
+        logf = olcum_dir / f"{shot['id']}__{a.katman}__{kare}k.log"
+        if raw.exists():
+            raw.unlink()
+        cmd = [
+            str(SD_CLI), "-M", "vid_gen",
+            "--diffusion-model", str(MODEL / "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf"),
+            "--llm", str(MODEL / "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"),
+            "--vae", str(MODEL / "minimax_h3_sol_vae_fp16.safetensors"),
+            "--audio-vae", str(MODEL / "minimax_h3_audio_vae_fp32.safetensors"),
+            "--prompt-file", str(pfile),
+            "-W", str(kt["w"]), "-H", str(kt["h"]), "--video-frames", str(kare), "--fps", str(FPS),
+            *adim_argv(a.adim),
+            "--rng", "cpu", "--seed", str(int(a.seed.split(",")[0]) if a.seed else 42),
+            "--model-args", f"minimax_h3_attn_chunk_budget={kt['budget']}", "--mmap",
+            "--flash-attn", "on", "--auto-fit", "on", "--compression-quality", "100", "-o", str(raw),
+        ]
+        if init_png:
+            cmd += ["--init-img", str(init_png)]
+
+        tepe = {"wired_gb": 0.0, "compressed_gb": 0.0, "swap_used_gb": 0.0}
+
+        def _bellek_ornek():
+            d = sistem_bellek_durumu()
+            tepe["wired_gb"] = max(tepe["wired_gb"], float(d.get("wired_gb") or 0.0))
+            tepe["compressed_gb"] = max(tepe["compressed_gb"], float(d.get("compressed_gb") or 0.0))
+            tepe["swap_used_gb"] = max(tepe["swap_used_gb"], float(d.get("swap_used_gb") or 0.0))
+
+        _bellek_ornek()
+        t0 = time.monotonic()
+        rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf, bellek_ornek_cb=_bellek_ornek)
+        sure_sn = round(time.monotonic() - t0, 2)
+        _bellek_ornek()
+
+        log_metni = logf.read_text(encoding="utf-8", errors="replace") if logf.exists() else ""
+        hata_metni = _olcum_hata_ozeti(rc, log_metni, raw)
+        basarili = not hata_metni
+        rss_gb = _log_tepe_rss_gb(log_metni)
+        if raw.exists():
+            raw.unlink()
+
+        kayit = {
+            "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
+            "film": film.name,
+            "shot": shot["id"],
+            "katman": a.katman,
+            "mod": mod,
+            "w": kt["w"],
+            "h": kt["h"],
+            "kare": kare,
+            "istenen_kare": item["istenen_kare"],
+            "basarili": basarili,
+            "sure_sn": sure_sn,
+            "tepe_rss_gb": rss_gb,
+            "tepe_wired_gb": round(tepe["wired_gb"], 2),
+            "tepe_compressed_gb": round(tepe["compressed_gb"], 2),
+            "tepe_swap_gb": round(tepe["swap_used_gb"], 2),
+            "hata": hata_metni,
+        }
+        yeni_olcumler.append(kayit)
+        durum_str = "BASARILI" if basarili else f"HATA ({hata_metni})"
+        print(
+            f"  [{a.katman} {kare} kare] {durum_str} | {sure_sn:.1f} sn | "
+            f"RSS {rss_gb:.2f} GB | wired {kayit['tepe_wired_gb']:.1f} GB | swap {kayit['tepe_swap_gb']:.1f} GB"
+        )
+
+    eski = _ortak.json_oku(cikti_yol, {})
+    eski_olcumler = list(eski.get("olcumler") or []) if isinstance(eski, dict) else []
+    katmanlar = katman_tablosu(olcum_yolu=cikti_yol)
+    basarililar = [o for o in yeni_olcumler if o["basarili"]]
+    if basarililar:
+        en_yuksek = max(o["kare"] for o in basarililar)
+        katmanlar[a.katman] = {
+            **katmanlar[a.katman],
+            mod: en_yuksek,
+            "kanit": "olculdu",
+        }
+
+    sonuc = {
+        "surum": 1,
+        "guncelleme": datetime.datetime.now().isoformat(timespec="seconds"),
+        "katmanlar": katmanlar,
+        "olcumler": [*eski_olcumler, *yeni_olcumler],
+    }
+    cikti_yol.parent.mkdir(parents=True, exist_ok=True)
+    _ortak.json_yaz(cikti_yol, sonuc)
+    print(f"Olcum JSON yazildi: {cikti_yol}")
+    if not basarililar:
+        sys.exit(1)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("film", help="film klasoru (Filmler/<slug>)")
@@ -1027,6 +1334,10 @@ def main():
                     help="VO'su plana sigmayan cekimi yonetmen gerekcesiyle gec (06_ses/diyalog_kilidi.json'a yazilir)")
     ap.add_argument("--bellek-devri", action="store_true",
                     help="cekimden once MLX-Serve modellerini bosalt, bitince geri yukle (00_proje/bellek_devri.json)")
+    ap.add_argument("--olcum", action="store_true",
+                    help="tek kisa plan uzerinde katman kare tavanini olc ve JSON kanitina yaz")
+    ap.add_argument("--kare", help="--olcum icin virgulle kare listesi (orn. 97,121,145; 17k+5 izgarasina oturtulur)")
+    ap.add_argument("--cikti", help="--olcum cikti JSON yolu (varsayilan configs/h3-katman-olcum.json)")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     if adim_sorunu(a.adim, a.katman):
@@ -1061,6 +1372,9 @@ def main():
         shots = [s for s in shots if secili_take(log, s["id"], "taslak")]
     if not shots:
         print("Calisacak H3 cekimi yok (filtreleri kontrol et).")
+        return
+    if a.olcum:
+        olcum_calistir(film, sl, cont, shots, a)
         return
 
     engel = bolge_kapisi(sl)
