@@ -39,6 +39,7 @@ import _karakter  # skill module  # isort: skip
 import _karakter_sayfa  # skill module  # isort: skip
 import _kart_oner  # skill module  # isort: skip
 import _kart_profil  # skill module  # isort: skip
+import _kimlik_eslestir  # skill module  # isort: skip
 import _ortak  # skill module  # isort: skip
 import _yapi  # skill module (on sys.path via brief_draft)  # isort: skip
 
@@ -612,6 +613,23 @@ async def post_continuity_suggest(slug: str, body: ContinuitySuggestRequest) -> 
         raise HTTPException(status_code=422, detail="Bilinmeyen sureklilik grubu.")
     film = get_project_dir(slug)
     cont = read_continuity(slug)["continuity"]
+    grup_kayitlari = cont.get(body.group) if isinstance(cont.get(body.group), dict) else {}
+    if body.item_id not in grup_kayitlari:
+        es_id, _ = _kimlik_eslestir.eslesen_kimlik(
+            body.group,
+            body.item_id,
+            grup_kayitlari,
+            tr=body.current_text,
+            description=body.current_text,
+        )
+        if es_id:
+            return {
+                "ok": True,
+                "suggestions": [],
+                "zaten_kayitli": True,
+                "kimlik": es_id,
+                "neden": f"'{body.item_id}' zaten kayıtlı '{es_id}' kimliği ile aynı varlık.",
+            }
     async with gpu_coordinator.lease(f"Sureklilik onerisi ({body.item_id}): {slug}", kind="mlx", wait_timeout_s=15.0):
         try:
             suggestions, neden = await asyncio.to_thread(

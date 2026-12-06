@@ -5,6 +5,7 @@ continuity.json kimliklerini kullanabildigi icin bu oneri senaryodan ONCE calisi
 Tarifler goruntu ve video istemlerine gider: Ingilizce olmayan tarif alinmaz ve uyari olarak doner.
 Hatalar `OneriHatasi(kod, mesaj)` ile doner; kod HTTP benzeridir (422 girdi, 502 yanit, 503 model kapali).
 """
+import hashlib
 import json
 import re
 import urllib.error
@@ -1081,33 +1082,26 @@ def _sablon_kilit_mi(deger):
 
 
 def _kayitli_es(grup_adi, grup, oid, tr_metin, tarif):
-    """Yeni kimligin kayitli esi: ad normallestirmesi (ek, saat dilimi) ya da TR-EN guclu kanit (`_kimlik.esles`)."""
-    import _kimlik
-    kayitlar = dict(grup)    # eski filmlerde kayit duz metin olabilir: ad eslemesi kimlige bakar
-    es = _kimlik_ad.kayitli_esini_bul(grup_adi, oid, kayitlar)
-    if not es and tr_metin and len(_kimlik_ad.ad_sozcukleri(tr_metin)) <= _kimlik_ad.KISA_AD_SOZCUK:
-        es = _kimlik_ad.kayitli_esini_bul(grup_adi, tr_metin, kayitlar)
-    return es or next((k for k, v in kayitlar.items()
-                       if isinstance(v, dict) and _kimlik.esles(k, v, oid, {"tr": tr_metin, "description": tarif})[0] == "kesin"), None)
+    """Yeni kimligin kayitli esi: ortak TR/EN eslestirici (`_kimlik_eslestir`) tek kaynaktir."""
+    import _kimlik_eslestir
+    kayitlar = dict(grup)
+    es, _ = _kimlik_eslestir.eslesen_kimlik(
+        grup_adi, oid, kayitlar, tr=str(tr_metin or "").strip(), description=str(tarif or "")
+    )
+    return es
+
+
+def kayitlilari_ayikla_ayrintili(oneri, cont):
+    """GUI taslagi icin: kayitli kimliklerin farkli yazim ve TR/EN kopyalarini cikarir.
+    Donus: (yeni_oneri, zaten_kayitli, uyarilar). Girdi degismez."""
+    import _kimlik_eslestir
+    return _kimlik_eslestir.adaylari_tekillestir(oneri, cont)
 
 
 def kayitlilari_ayikla(oneri, cont):
-    """GUI taslagi icin: kayitli bir kimligin ayni varligi olan (farkli yazimli) oneri kimliklerini cikarir.
+    """GUI taslagi icin: kayitli bir kimligin ayni varligi olan (farkli yazimli/TR-EN) oneri kimliklerini cikarir.
     Birebir ayni kimlik kalir (on yuz var olani ezmez). Girdi degismez; (yeni_oneri, uyarilar) doner."""
-    yeni = dict(oneri)
-    uyarilar = []
-    tr_etiketler = oneri.get("tr_etiketler") if isinstance(oneri.get("tr_etiketler"), dict) else {}
-    for g in GRUPLAR:
-        grup = dict((cont or {}).get(g) or {}) if isinstance((cont or {}).get(g), dict) else {}
-        grup_tr = tr_etiketler.get(g) if isinstance(tr_etiketler.get(g), dict) else {}
-        kalan = {}
-        for oid, tarif in (oneri.get(g) or {}).items():
-            es = None if oid in grup else _kayitli_es(g, grup, oid, str(grup_tr.get(oid) or "").strip(), tarif)
-            if es:
-                uyarilar.append(f"{oid}: kayitli '{es}' ile ayni varlik, oneriden cikarildi")
-            else:
-                kalan[oid] = tarif
-        yeni[g] = kalan
+    yeni, _zaten, uyarilar = kayitlilari_ayikla_ayrintili(oneri, cont)
     return yeni, uyarilar
 
 
@@ -1370,7 +1364,8 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False, *, kaynak="senaryo_terfi
             atlanan.append({"grup": grup, "id": oid, "ad": ham_ad, "neden": "zaten_kayitli"})
             continue
         kayitlar = {k: v for k, v in yeni[grup].items() if isinstance(v, dict)}
-        es = _kimlik_ad.kayitli_esini_bul(grup, ham_ad, kayitlar) or _kimlik_ad.kayitli_esini_bul(grup, oid, kayitlar)
+        import _kimlik_eslestir
+        es, _ = _kimlik_eslestir.eslesen_kimlik(grup, oid, kayitlar, tr=ham_ad, description=ham_ad)
         if es:
             atlanan.append({"grup": grup, "id": oid, "ad": ham_ad, "neden": "ayni_varlik", "kayitli": es})
             continue
@@ -1407,3 +1402,850 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False, *, kaynak="senaryo_terfi
                     _senaryo.oneri_yok_say_kaldir(film, item["id"], tur=tur_k)
 
     return {"eklenen": eklenen, "atlanan": atlanan, "yedek": yedek_str, "yazildi": bool(yaz and eklenen)}
+
+
+# =============================================================================
+# SK-7a: Mevcut continuity kimligi icin "Tarif Duzelt" (onizleme + kosullu uygulama)
+# =============================================================================
+
+_DUZELT_KIMLIK_RE = re.compile(r"^[a-z0-9_]{1,64}$")
+_TEKIL_LEAN_RE = re.compile(r"\b(?:lean|slender|skinny)(?:\s+(?:build|physique|body|frame))?\b", re.IGNORECASE)
+_KISI_BAS_RE = re.compile(r"\b(?:man|woman|boy|girl|child|youth|person|figure|adult|elderly|captain|pasha|sailor|carpenter)\b", re.IGNORECASE)
+
+_OSMANLI_KOSTUM_DEGISIM: tuple[tuple[re.Pattern, str, str], ...] = (
+    (
+        re.compile(r"\b(?:(?:long|dark|heavy|thick|coarse|wool|leather|worn|weathered),?\s+)*(?:buttoned\s+|double[- ]breasted\s+|tailored\s+|frock\s+|pea\s*|trench\s*|over|rain|business\s+|modern\s+)?coats?\b", re.IGNORECASE),
+        "dark wool Ottoman kaftan over coarse linen entari",
+        "kaftan",
+    ),
+    (
+        re.compile(r"\b(?:fitted\s+|dark\s+(?:wool\s+)?)?breeches\b", re.IGNORECASE),
+        "loose dark Ottoman salvar and woven waist sash",
+        "salvar",
+    ),
+    (
+        re.compile(r"\b(?:ornate\s+)?brass\s+buttons?\b", re.IGNORECASE),
+        "braided silk cord fastenings",
+        "braided",
+    ),
+    (
+        re.compile(r"\bwaistcoats?\b", re.IGNORECASE),
+        "woven Ottoman wool yelek",
+        "yelek",
+    ),
+    (
+        re.compile(r"\b(?:cravat|necktie)\b", re.IGNORECASE),
+        "woven cloth neck wrap",
+        "neck wrap",
+    ),
+    (
+        re.compile(r"\b(?:top\s+hat|bowler\s+hat|tricorne?|fedora|cowboy\s+hat|wide-brimmed\s+western\s+hat|western\s+hat|stetson|trilby|baseball\s+cap|beanie)\b", re.IGNORECASE),
+        "wrapped dark cloth kavuk turban over felt cap",
+        "kavuk",
+    ),
+    (
+        re.compile(r"\b(?:tailored\s+suit|business\s+suit|suit\s+jacket|tuxedo|blazers?|tailcoat)\b|\bsuit(?!\s+of\s+armou?r)\b", re.IGNORECASE),
+        "dark wool Ottoman kaftan with woven waist sash",
+        "kaftan",
+    ),
+    (
+        re.compile(r"\b(?:modern\s+shirt|polo\s+shirt|t-?shirt|tee\s+shirt|hoodies?|sweatshirts?)\b", re.IGNORECASE),
+        "coarse hand-woven linen entari tunic",
+        "entari",
+    ),
+    (
+        re.compile(r"\b(?:puffer\s+|bomber\s+|leather\s+)?jackets?\b|\b(?:parka|windbreaker|tracksuit|mackintosh)\b", re.IGNORECASE),
+        "coarse wool Ottoman aba",
+        "aba",
+    ),
+    (
+        re.compile(r"\b(?:trousers|jeans|denim|sweatpants|leggings)\b", re.IGNORECASE),
+        "loose dark Ottoman salvar",
+        "salvar",
+    ),
+    (
+        re.compile(r"\b(?:sneakers?|cowboy\s+boots?)\b", re.IGNORECASE),
+        "worn curved-toe leather boots",
+        "curved-toe",
+    ),
+    (
+        re.compile(r"\bwide\s+lapels?\b", re.IGNORECASE),
+        "trimmed kaftan collar",
+        "kaftan collar",
+    ),
+    (
+        re.compile(r"\b(?:zippers?|zipped|velcro)\b", re.IGNORECASE),
+        "woven cord ties",
+        "cord ties",
+    ),
+    (
+        re.compile(r"\b(?:plastic|nylon|polyester|acrylic|vinyl|spandex|kevlar|gore-tex)\b", re.IGNORECASE),
+        "coarse hand-woven wool",
+        "wool",
+    ),
+    (
+        re.compile(r"\b(?:sunglasses|wristwatch|smartwatch|smartphone|cellphone|mobile\s+phone|headphones|earbuds|neon)\b", re.IGNORECASE),
+        "",
+        "",
+    ),
+)
+
+_GENEL_TARIHSEL_DEGISIM: tuple[tuple[re.Pattern, str, str], ...] = (
+    (
+        re.compile(r"\b(?:tailored\s+suit|business\s+suit|suit\s+jacket|tuxedo|blazers?)\b|\bsuit(?!\s+of\s+armou?r)\b", re.IGNORECASE),
+        "heavy period wool garment",
+        "period wool",
+    ),
+    (
+        re.compile(r"\b(?:modern\s+shirt|polo\s+shirt|t-?shirt|tee\s+shirt|hoodies?|sweatshirts?)\b", re.IGNORECASE),
+        "coarse hand-woven linen tunic",
+        "linen tunic",
+    ),
+    (
+        re.compile(r"\b(?:puffer\s+|bomber\s+)?jackets?\b|\b(?:parka|windbreaker|tracksuit)\b", re.IGNORECASE),
+        "heavy period wool cloak",
+        "wool cloak",
+    ),
+    (
+        re.compile(r"\b(?:trousers|jeans|denim|sweatpants|leggings)\b", re.IGNORECASE),
+        "coarse woven period hose",
+        "period hose",
+    ),
+    (
+        re.compile(r"\bsneakers?\b", re.IGNORECASE),
+        "worn period leather boots",
+        "leather boots",
+    ),
+    (
+        re.compile(r"\b(?:zippers?|zipped|velcro)\b", re.IGNORECASE),
+        "woven cord ties",
+        "cord ties",
+    ),
+    (
+        re.compile(r"\b(?:plastic|nylon|polyester|acrylic|vinyl|spandex|kevlar|gore-tex)\b", re.IGNORECASE),
+        "hand-woven wool",
+        "wool",
+    ),
+    (
+        re.compile(r"\b(?:sunglasses|wristwatch|smartwatch|smartphone|cellphone|mobile\s+phone|headphones|earbuds|neon)\b", re.IGNORECASE),
+        "",
+        "",
+    ),
+)
+
+_NESNE_MODERN_DEGISIM: tuple[tuple[re.Pattern, str], ...] = (
+    (re.compile(r"\bplastic\b", re.IGNORECASE), "carved dark wood"),
+    (re.compile(r"\bnylon\b", re.IGNORECASE), "braided hemp cord"),
+    (re.compile(r"\b(?:polyester|acrylic|vinyl)\b", re.IGNORECASE), "coarse woven wool"),
+    (re.compile(r"\b(?:zippers?|zipped|velcro)\b", re.IGNORECASE), "leather lacing"),
+    (re.compile(r"\bflashlight\b", re.IGNORECASE), "brass oil lantern"),
+    (re.compile(r"\bneon\b", re.IGNORECASE), "warm candlelit"),
+)
+
+_DUZELT_LLM_SISTEM = (
+    "You are a film continuity supervisor fixing period anachronisms and invented stock attributes in an existing "
+    "character description. Rewrite ONLY what contradicts the film era or source evidence while preserving every "
+    "concrete visual fact (barefoot, tattered black aba, scars, beard, build and colours from the source). "
+    "Write ENGLISH ONLY in `description` and `alanlar` values. Keep Turkish `tr` concise and faithful (no em dashes). "
+    "NEVER invent stock labels like 'lean', 'middle-aged', 'in his middle years' or 'captain's age'. "
+    "Return only JSON matching the schema."
+)
+
+
+def kimlik_imzasi(grup, kimlik, kayit):
+    """Tek bir continuity kimlik kaydinin deterministik 64 karakterlik sha256 imzasi (if_match / onceki_imza)."""
+    norm = kayit if isinstance(kayit, dict) else {"description": str(kayit or "")}
+    ham = json.dumps(
+        {"grup": str(grup), "kimlik": str(kimlik), "kayit": norm},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(ham.encode("utf-8")).hexdigest()
+
+
+def _temiz_not_tr(metin):
+    s = str(metin or "").replace("\u2014", "-").strip()
+    return re.sub(r"\s+", " ", s)
+
+
+def _metin_duzenle(metin):
+    s = re.sub(r"\s*,\s*,+", ", ", str(metin or ""))
+    s = re.sub(r"\s+", " ", s).strip(" ,;.-")
+    return s
+
+
+def _tekil_lean_temizle(metin, kaynak_tarif, td):
+    """Kaynakta zayiflik ipucu yoksa tekil 'lean'/'slender'/'skinny' uydurmasini da ayiklar."""
+    ham = str(metin or "").strip()
+    if not ham or td._SLIM_IPUCU_RE.search(str(kaynak_tarif or "")):
+        return ham, []
+    ayik = []
+
+    def _cikar(m):
+        tok = m.group(0).strip()
+        if tok.lower() not in {x.lower() for x in ayik}:
+            ayik.append(tok)
+        return " "
+
+    if not _TEKIL_LEAN_RE.search(ham):
+        return ham, []
+    son = _TEKIL_LEAN_RE.sub(_cikar, ham)
+    son = _metin_duzenle(son)
+    while True:
+        yeni = td._OKSUZ_KENAR_RE.sub("", son).strip(" ,;.-")
+        if yeni == son:
+            break
+        son = yeni
+    return son, ayik
+
+
+def _donem_metin_degistir(metin, kurallar, *, yalinayak=False):
+    s = str(metin or "").strip()
+    if not s:
+        return s, False
+    degisti = False
+    for desen, hedef, koru_anahtar in kurallar:
+        if not desen.search(s):
+            continue
+        etkin_hedef = hedef
+        if yalinayak and "boots" in hedef.lower():
+            etkin_hedef = "barefoot, weathered bare feet"
+        if koru_anahtar and koru_anahtar.lower() in s.lower():
+            etkin_hedef = ""
+        yeni = desen.sub(etkin_hedef, s)
+        if yeni != s:
+            s = _metin_duzenle(yeni)
+            degisti = True
+    if degisti and s:
+        s = s[0].upper() + s[1:]
+    return s, degisti
+
+
+def _donem_kostum_deterministik_duzelt(desc_en, alanlar, *, donem, kaynak_tarif, td):
+    """LLM cevrimdisi veya basarisiz oldugunda tarihsel doneme uygun belirlenimci kostum duzeltmesi."""
+    osmanli_mi = bool(td._OSMANLI_DONEM_RE.search(str(donem or "")))
+    kurallar = _OSMANLI_KOSTUM_DEGISIM if osmanli_mi else _GENEL_TARIHSEL_DEGISIM
+    yalinayak = bool(re.search(r"\b(?:yal[iı]nayak\w*|[cç][iı]plak\s+ayak\w*|barefoot|bare\s+feet)\b", str(kaynak_tarif or ""), re.IGNORECASE))
+
+    yeni_desc, desc_degisti = _donem_metin_degistir(desc_en, kurallar, yalinayak=yalinayak)
+    yeni_alanlar = dict(alanlar) if isinstance(alanlar, dict) else {}
+    alan_degisti = False
+    for k, v in list(yeni_alanlar.items()):
+        if not isinstance(v, str) or not v.strip():
+            continue
+        nv, deg = _donem_metin_degistir(v, kurallar, yalinayak=yalinayak)
+        if deg:
+            yeni_alanlar[k] = nv.lower()[:1] + nv[1:] if nv else nv
+            alan_degisti = True
+    return yeni_desc, yeni_alanlar, (desc_degisti or alan_degisti), osmanli_mi
+
+
+def _duzelt_llm_sema(alan_anahtarlari):
+    alan_props = {k: {"type": "string"} for k in alan_anahtarlari}
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["description", "tr", "alanlar"],
+        "properties": {
+            "description": {"type": "string"},
+            "tr": {"type": "string"},
+            "alanlar": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": list(alan_anahtarlari),
+                "properties": alan_props,
+            },
+        },
+    }
+
+
+def _donem_tarif_llm_yeniden_yaz(
+    kimlik,
+    eski_desc,
+    eski_tr,
+    eski_alanlar,
+    *,
+    tur,
+    donem,
+    kaynak_kar,
+    sorunlar,
+    mekan_kartlari,
+    gonder,
+    td,
+):
+    """Yerel + BYOK ortak `gonder` yoluyla donem kostumu yeniden yazimi ve `_tarif_denetim` oz-denetimi.
+    Donus: (sonuc_dict | None, llm_cagrildi, hata_neden_tr)."""
+    import _kart_profil
+    cagir = gonder or _yorumcu.hikaye_sohbet
+    kiyafet_kural = td.donem_kiyafet_yonergesi(donem)
+    alan_anahtarlari = list(eski_alanlar.keys()) if eski_alanlar else ["yas", "yapi", "kiyafet", "ayakkabi", "ayirt"]
+    sema = _duzelt_llm_sema(alan_anahtarlari)
+
+    sorun_metni = "; ".join(s.get("mesaj_en") or s.get("kural") or "" for s in sorunlar)
+    kullanici_satirlari = [
+        f"CHARACTER ID: {kimlik} | Turkish label: {eski_tr or '-'} | kind: {tur}",
+        f"FILM ERA: {donem}",
+        f"PERIOD COSTUME LAYER (MANDATORY): {kiyafet_kural}" if kiyafet_kural else "",
+        f"CURRENT ENGLISH DESCRIPTION: {eski_desc}",
+        f"CURRENT FIELDS: {json.dumps(eski_alanlar, ensure_ascii=False)}" if eski_alanlar else "",
+        f"SOURCE EVIDENCE (preserve every concrete detail): {kaynak_kar}" if kaynak_kar else "",
+        f"ISSUES TO FIX: {sorun_metni}",
+        "Rewrite the description and fields to fix all issues while keeping source traits faithful. Return only JSON.",
+    ]
+    mesajlar = [
+        {"role": "system", "content": _DUZELT_LLM_SISTEM},
+        {"role": "user", "content": "\n\n".join(s for s in kullanici_satirlari if s)},
+    ]
+    llm_cagrildi = False
+    for _deneme in range(2):
+        govde = {
+            "model": _yorumcu.hikaye_modeli(),
+            "temperature": 0,
+            "max_tokens": 900,
+            "messages": mesajlar,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "sureklilik_tarif_duzelt", "strict": True, "schema": sema},
+            },
+        }
+        llm_cagrildi = True
+        try:
+            yanit = cagir(govde)
+            ham_icerik = yanit["choices"][0]["message"]["content"]
+            ham = json.loads(ham_icerik)
+        except (_prompt_saglayici.SaglayiciHatasi, _mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError):
+            return None, llm_cagrildi, "Dil modeli çevrimdışı"
+        except (KeyError, IndexError, TypeError, ValueError, RuntimeError):
+            return None, llm_cagrildi, "Dil modeli yanıtı okunamadı"
+
+        if not isinstance(ham, dict):
+            return None, llm_cagrildi, "Dil modeli yanıtı geçersiz"
+
+        aday_desc = str(ham.get("description") or "").strip()
+        aday_tr = str(ham.get("tr") or "").strip() or eski_tr
+        aday_alanlar_ham = ham.get("alanlar") if isinstance(ham.get("alanlar"), dict) else {}
+        aday_alanlar = (
+            {str(k): str(v).strip() for k, v in aday_alanlar_ham.items() if str(v or "").strip()}
+            if (eski_alanlar or aday_alanlar_ham)
+            else {}
+        )
+        # Oz-denetim oncesi deterministik hijyen
+        kaynak_etkin = kaynak_kar or eski_tr or kimlik.replace("_", " ")
+        aday_desc, _ = td.tarif_temizle(aday_desc, mekan_kartlari=mekan_kartlari, kaynak_tarif=kaynak_etkin)
+        aday_desc, _ = _tekil_lean_temizle(aday_desc, kaynak_etkin, td)
+        if aday_alanlar:
+            aday_alanlar, _ = td.alanlari_temizle(aday_alanlar, mekan_kartlari=mekan_kartlari, kaynak_tarif=kaynak_etkin)
+            for ak in list(aday_alanlar):
+                temiz_a, _ = _tekil_lean_temizle(aday_alanlar[ak], kaynak_etkin, td)
+                aday_alanlar[ak] = temiz_a
+
+        if not aday_desc or _kart_profil.TURKCE_HARF.search(aday_desc):
+            geri = "Write a non-empty ENGLISH-ONLY description with zero Turkish characters."
+            mesajlar = [*mesajlar, {"role": "assistant", "content": ham_icerik}, {"role": "user", "content": geri}]
+            continue
+
+        kontrol_alanlar = aday_alanlar if (aday_alanlar and len(aday_alanlar) >= len(_kart_profil.KARAKTER_GORSEL_ALANLARI)) else None
+        denetim = td.denetle(
+            {"desc_en": aday_desc, "alanlar": aday_alanlar or {}, "tur": tur, "tr": aday_tr},
+            tur=tur,
+            alanlar=kontrol_alanlar,
+            donem=donem,
+            kaynak_tarif=kaynak_kar,
+            item_id=kimlik,
+            etiket_tr=aday_tr,
+            desc_tr=aday_tr,
+        )
+        kritik_kurallar = td._DONEM_UYARI_KURALLARI | {"turkce_sizinti", "hayvan_hijyeni"}
+        kalan_sorun = [s for s in (denetim.get("sorunlar") or []) if s.get("kural") in kritik_kurallar]
+        # Kismi alanlar varsa alan icinde donem celiskisi kalmis mi ayrica denetle
+        if not kalan_sorun and aday_alanlar and kontrol_alanlar is None:
+            alan_birlesik = " ".join(v for v in aday_alanlar.values() if v)
+            if td.tarihsel_donem_mi(donem):
+                osmanli_mi = bool(td._OSMANLI_DONEM_RE.search(str(donem or "")))
+                if td._MODERN_RE.search(alan_birlesik) or (osmanli_mi and td._OSMANLI_ANAKRONIZM_RE.search(alan_birlesik)):
+                    kalan_sorun.append({
+                        "kural": "donem_celiskisi",
+                        "mesaj_en": "Anachronistic Western/modern garment terms remain inside `alanlar`. Replace every field with period-accurate attire.",
+                    })
+        if not kalan_sorun:
+            return {
+                "description": aday_desc,
+                "tr": aday_tr,
+                "alanlar": aday_alanlar if eski_alanlar else ({k: v for k, v in aday_alanlar.items() if v} if aday_alanlar else {}),
+            }, llm_cagrildi, ""
+        geri_en = "Self-check failed. Fix every issue below and return JSON again:\n" + "\n".join(
+            f"- {s.get('mesaj_en', s.get('kural', ''))}" for s in kalan_sorun
+        )
+        mesajlar = [*mesajlar, {"role": "assistant", "content": ham_icerik}, {"role": "user", "content": geri_en}]
+    return None, llm_cagrildi, "Dil modeli yanıtı öz-denetimden geçemedi"
+
+
+def _planda_kare_var(film, shot):
+    if str(shot.get("keyframe") or "").strip() or str(shot.get("end_keyframe") or "").strip():
+        return True
+    sid = str(shot.get("id") or "").strip()
+    if not sid:
+        return False
+    kf_dir = Path(film) / "03_previz" / "keyframes"
+    return kf_dir.is_dir() and any(kf_dir.glob(f"{sid}__*.png"))
+
+
+def _kayitli_kare_imzasi(film, shot):
+    imza = str(shot.get("keyframe_girdi_imzasi") or "").strip()
+    if imza:
+        return imza
+    kf = str(shot.get("keyframe") or "").strip()
+    if not kf:
+        sid = str(shot.get("id") or "").strip()
+        kf_dir = Path(film) / "03_previz" / "keyframes"
+        if sid and kf_dir.is_dir():
+            adaylar = sorted(kf_dir.glob(f"{sid}__*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if adaylar:
+                kf = str(adaylar[0].relative_to(Path(film)))
+    if not kf:
+        return ""
+    yan_yol = Path(film) / f"{kf}.json"
+    if not yan_yol.is_file():
+        return ""
+    try:
+        yan = json.loads(yan_yol.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str(yan.get("girdi_imzasi") or "").strip() if isinstance(yan, dict) else ""
+
+
+def _etkilenen_kareler(film, shots, cont_eski, cont_yeni):
+    """_plan_bagla.keyframe_girdi_imzasi uzerinden etkilenen keyframe'li plan ID'leri.
+    Imzasiz eski kareler de bagli kimlik degistiginde acikca bayat sayilir; ilgisiz planlar etkilenmez."""
+    import _plan_bagla
+    etkilenen = []
+    for s in shots or []:
+        if not isinstance(s, dict):
+            continue
+        sid = str(s.get("id") or "").strip()
+        if not sid or not _planda_kare_var(film, s):
+            continue
+        imza_eski = _plan_bagla.keyframe_girdi_imzasi(s, cont_eski)
+        imza_yeni = _plan_bagla.keyframe_girdi_imzasi(s, cont_yeni)
+        if imza_eski == imza_yeni:
+            continue
+        kayitli_imza = _kayitli_kare_imzasi(film, s)
+        if kayitli_imza and kayitli_imza == imza_yeni:
+            continue
+        etkilenen.append(sid)
+    return etkilenen
+
+
+def _kimlik_kilitli_mi(film, kayit):
+    if isinstance(kayit, dict) and kayit.get("kilitli") is True:
+        return True
+    ref = str(_ortak.sureklilik_ref(kayit) or "").strip()
+    if not ref:
+        return False
+    return True
+
+
+def _bayatlik_uyari_metni(*, degisti, onizleme, kilitli, kare_sayisi):
+    if not degisti:
+        return ""
+    if onizleme:
+        if kilitli and kare_sayisi > 0:
+            return f"Uygularsan kilit ve {kare_sayisi} kare bayat olur."
+        if kilitli:
+            return "Uygularsan kilit bayat olur."
+        if kare_sayisi > 0:
+            return f"Uygularsan {kare_sayisi} kare bayat olur."
+        return ""
+    if kilitli and kare_sayisi > 0:
+        return f"Kilit ve {kare_sayisi} kare bayat işaretlendi."
+    if kilitli:
+        return "Kilit bayat işaretlendi."
+    if kare_sayisi > 0:
+        return f"{kare_sayisi} kare bayat işaretlendi."
+    return ""
+
+
+def _kimlik_bul(cont, kimlik, grup=None):
+    kimlik_s = str(kimlik or "").strip()
+    if not _DUZELT_KIMLIK_RE.match(kimlik_s):
+        raise OneriHatasi(422, "Kimlik yalnız küçük harf, rakam ve alt çizgi içermeli.")
+    if grup is not None:
+        if grup not in GRUPLAR:
+            raise OneriHatasi(422, f"Bilinmeyen süreklilik grubu: {grup}")
+        g_map = cont.get(grup) if isinstance(cont.get(grup), dict) else {}
+        if kimlik_s not in g_map:
+            raise OneriHatasi(404, f"Kimlik bulunamadı: {grup}/{kimlik_s}")
+        return grup, kimlik_s, g_map[kimlik_s]
+    bulunan = [g for g in GRUPLAR if isinstance(cont.get(g), dict) and kimlik_s in cont[g]]
+    if not bulunan:
+        raise OneriHatasi(404, f"Kimlik bulunamadı: {kimlik_s}")
+    if len(bulunan) > 1:
+        raise OneriHatasi(422, f"'{kimlik_s}' birden fazla grupta kayıtlı; grup belirtin.")
+    hedef_g = bulunan[0]
+    return hedef_g, kimlik_s, cont[hedef_g][kimlik_s]
+
+
+def _kayit_gorunumu(kayit):
+    desc = _ortak.sureklilik_tarifi(kayit).strip()
+    tr = str(kayit.get("tr") or "").strip() if isinstance(kayit, dict) else ""
+    alanlar = dict(kayit.get("alanlar")) if isinstance(kayit, dict) and isinstance(kayit.get("alanlar"), dict) else {}
+    out = {"description": desc, "tr": tr, "alanlar": alanlar}
+    if isinstance(kayit, dict) and isinstance(kayit.get("alanlar_tr"), dict) and kayit["alanlar_tr"]:
+        out["alanlar_tr"] = dict(kayit["alanlar_tr"])
+    return out
+
+
+def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim, senaryo, shots, gonder=None):
+    import _mekan_denetim
+    import _tarif_denetim
+
+    donem = _ortak.donem(cont) or donem_cikar(brief_md, anlatim)
+    film_metni = "\n".join(p for p in (brief_md, anlatim) if p.strip())
+    eski = _kayit_gorunumu(kayit)
+    yeni_desc = eski["description"]
+    yeni_tr = eski["tr"]
+    yeni_alanlar = dict(eski["alanlar"])
+    yeni_alanlar_tr = dict(eski.get("alanlar_tr") or {})
+    duzeltmeler = []
+    llm_cagrildi = False
+
+    if hedef_grup == "characters":
+        tur = (str(kayit.get("tur") or "").strip() if isinstance(kayit, dict) else "") or _karakter.karakter_turu(kayit)
+        kaynak_kar = _tarif_denetim._karakter_kaynak_satirlari(kimlik_s, yeni_tr, anlatim, senaryo)
+        kaynak_etkin = kaynak_kar or yeni_tr or kimlik_s.replace("_", " ")
+        mekanlar = cont.get("locations") if isinstance(cont.get("locations"), dict) else {}
+
+        # 1) Deterministik temizleyiciler ONCE calisir
+        if tur == "insan":
+            if yeni_alanlar:
+                temiz_a, ayik_a = _tarif_denetim.alanlari_temizle(
+                    yeni_alanlar, mekan_kartlari=mekanlar, kaynak_tarif=kaynak_etkin
+                )
+                for ak in list(temiz_a):
+                    temiz_v, lean_ayik = _tekil_lean_temizle(temiz_a[ak], kaynak_etkin, _tarif_denetim)
+                    if lean_ayik:
+                        ayik_a.extend(x for x in lean_ayik if x not in ayik_a)
+                    if ak == "yas" and not temiz_v:
+                        temiz_v = _tarif_denetim._notr_yas_yedegi(kaynak_etkin)
+                    temiz_a[ak] = temiz_v
+                if temiz_a != yeni_alanlar:
+                    yeni_alanlar = temiz_a
+                if ayik_a:
+                    duzeltmeler.append(f"Alanlardaki uydurma veya sızıntı ifadeler temizlendi ({', '.join(ayik_a[:4])}).")
+
+            temiz_d, ayik_d = _tarif_denetim.tarif_temizle(
+                yeni_desc, mekan_kartlari=mekanlar, kaynak_tarif=kaynak_etkin
+            )
+            temiz_d, lean_d = _tekil_lean_temizle(temiz_d, kaynak_etkin, _tarif_denetim)
+            if lean_d:
+                ayik_d.extend(x for x in lean_d if x not in ayik_d)
+            if ayik_d:
+                if temiz_d and not _KISI_BAS_RE.search(temiz_d):
+                    temiz_d = f"{_tarif_denetim._notr_yas_yedegi(kaynak_etkin).capitalize()}, {temiz_d}"
+                elif temiz_d:
+                    temiz_d = temiz_d[0].upper() + temiz_d[1:]
+                if temiz_d != yeni_desc:
+                    yeni_desc = temiz_d
+                duzeltmeler.append(f"Kaynakta olmayan yaş/yapı veya sızıntı ifadeleri temizlendi ({', '.join(ayik_d[:4])}).")
+
+            # Yalınayak kaynak detayı korunumu
+            yalinayak_kaynak = bool(
+                re.search(r"\b(?:yal[iı]nayak\w*|[cç][iı]plak\s+ayak\w*|barefoot|bare\s+feet)\b", kaynak_etkin, re.IGNORECASE)
+            )
+            ayakkabi_yasak_re = re.compile(r"\b(?:boots?|shoes?|sandals?|slippers?|clogs?|moccasins?)\b", re.IGNORECASE)
+            if yalinayak_kaynak:
+                if yeni_alanlar.get("ayakkabi") and ayakkabi_yasak_re.search(yeni_alanlar["ayakkabi"]):
+                    yeni_alanlar["ayakkabi"] = "barefoot, weathered bare feet"
+                    duzeltmeler.append("Kaynak metindeki yalınayak ayrıntısı korundu.")
+                if ayakkabi_yasak_re.search(yeni_desc):
+                    yeni_desc = _metin_duzenle(ayakkabi_yasak_re.sub("bare feet", yeni_desc))
+                    duzeltmeler.append("Kaynak metindeki yalınayak ayrıntısı korundu.")
+
+            # 2) Donem giyimi/anakronizm gerekiyorsa LLM yeniden yazimi + cevrimdisi deterministik yedek
+            denetim_son = _tarif_denetim.denetle(
+                {"desc_en": yeni_desc, "alanlar": yeni_alanlar or {}, "tur": tur, "tr": yeni_tr},
+                tur=tur,
+                alanlar=(yeni_alanlar or None),
+                donem=donem,
+                kaynak_tarif=kaynak_kar,
+                item_id=kimlik_s,
+                etiket_tr=yeni_tr,
+                desc_tr=yeni_tr,
+            )
+            donem_sorunlari = [
+                s for s in (denetim_son.get("sorunlar") or [])
+                if s.get("kural") in ("donem_celiskisi", "yasakli_terim", "kaynak_detay_kaybi")
+            ]
+            if donem_sorunlari and _tarif_denetim.tarihsel_donem_mi(donem):
+                llm_sonuc, llm_cagrildi, llm_hata = _donem_tarif_llm_yeniden_yaz(
+                    kimlik_s,
+                    yeni_desc,
+                    yeni_tr,
+                    yeni_alanlar,
+                    tur=tur,
+                    donem=donem,
+                    kaynak_kar=kaynak_kar,
+                    sorunlar=donem_sorunlari,
+                    mekan_kartlari=mekanlar,
+                    gonder=gonder,
+                    td=_tarif_denetim,
+                )
+                if llm_sonuc is not None:
+                    yeni_desc = llm_sonuc["description"]
+                    yeni_tr = llm_sonuc["tr"] or yeni_tr
+                    if llm_sonuc.get("alanlar"):
+                        yeni_alanlar = {**yeni_alanlar, **llm_sonuc["alanlar"]} if yeni_alanlar else llm_sonuc["alanlar"]
+                    duzeltmeler.append("Dönem kostüm katmanı dil modeli ve öz-denetim ile güncellendi.")
+                else:
+                    det_desc, det_alan, det_deg, osmanli_mi = _donem_kostum_deterministik_duzelt(
+                        yeni_desc, yeni_alanlar, donem=donem, kaynak_tarif=kaynak_etkin, td=_tarif_denetim
+                    )
+                    if det_deg:
+                        yeni_desc = det_desc
+                        yeni_alanlar = det_alan
+                        katman_adi = "Osmanlı giyim katmanıyla" if osmanli_mi else "tarihsel dönem katmanıyla"
+                        duzeltmeler.append(f"{llm_hata}; dönem kostümü belirlenimci {katman_adi} düzeltildi.")
+
+    elif hedef_grup == "locations":
+        kimlik_m, bagli_m = _mekan_denetim.mekan_kaynagi_topla(kimlik_s, kayit, senaryo=senaryo, shots=shots)
+        duz_en, notlar_en = _mekan_denetim.mekan_duzelt(
+            yeni_desc,
+            kimlik_metni=kimlik_m,
+            bagli_metin=bagli_m,
+            film_metni=film_metni,
+            dil="en",
+            donem=donem,
+            siluet_koru=True,
+            loc_id=kimlik_s,
+        )
+        if duz_en != yeni_desc:
+            yeni_desc = duz_en
+        duzeltmeler.extend(_temiz_not_tr(n) for n in notlar_en if _temiz_not_tr(n))
+        if yeni_tr:
+            duz_tr, notlar_tr = _mekan_denetim.mekan_duzelt(
+                yeni_tr,
+                kimlik_metni=kimlik_m,
+                bagli_metin=bagli_m,
+                film_metni=film_metni,
+                dil="tr",
+                donem=donem,
+                siluet_koru=False,
+                loc_id=kimlik_s,
+            )
+            if duz_tr != yeni_tr:
+                yeni_tr = duz_tr
+            duzeltmeler.extend(_temiz_not_tr(n) for n in notlar_tr if _temiz_not_tr(n))
+
+    elif hedef_grup == "objects":
+        if _tarif_denetim.tarihsel_donem_mi(donem) and not _sureklilik_kalite.acik_modern_cihaz_geciyor_mu(film_metni):
+            s = yeni_desc
+            deg = False
+            for desen, hedef in _NESNE_MODERN_DEGISIM:
+                if desen.search(s):
+                    s = _metin_duzenle(desen.sub(hedef, s))
+                    deg = True
+            if deg:
+                yeni_desc = s[0].upper() + s[1:] if s else s
+                duzeltmeler.append("Tarihsel dönemle çelişen modern malzeme ifadeleri düzeltildi.")
+
+    yeni_gorunum = {"description": yeni_desc, "tr": yeni_tr, "alanlar": yeni_alanlar}
+    if yeni_alanlar_tr:
+        yeni_gorunum["alanlar_tr"] = yeni_alanlar_tr
+    duzeltmeler = list(dict.fromkeys(_temiz_not_tr(x) for x in duzeltmeler if _temiz_not_tr(x)))
+    return eski, yeni_gorunum, duzeltmeler, llm_cagrildi
+
+
+def kimlik_tarif_duzelt(
+    film,
+    kimlik,
+    *,
+    grup=None,
+    onizle=True,
+    if_match=None,
+    gonder=None,
+):
+    """SK-7a: Mevcut bir continuity.json kimliginin tarifini duzeltir.
+    - onizle=True: salt-okunur; hicbir dosya yazmaz ve onceki_imza (sha256) + bayatlik ozetini doner.
+    - onizle=False: ortak continuity kilidi altinda if_match denetler (uyusmazsa 409), yalniz tarif
+      alanlarini gunceller (ID/ref/.glb/onay korunur), no-op'ta yazmaz/yedek almaz, kilitli kimlikte
+      ref_bayat ve bagli karelerde keyframe_bayat isaretler."""
+    import _adim_durumu
+    import _senaryo
+    import _tarif_denetim
+
+    film = Path(film)
+    cont_yol = film / "continuity.json"
+    sl_yol = film / "03_previz" / "shotlist.json"
+    cont = _ortak.json_oku(cont_yol, {}) or {}
+    hedef_grup, kimlik_s, kayit = _kimlik_bul(cont, kimlik, grup=grup)
+    baslangic_imza = kimlik_imzasi(hedef_grup, kimlik_s, kayit)
+
+    if not onizle and if_match is not None and str(if_match).strip() != baslangic_imza:
+        raise OneriHatasi(409, "Kimlik araya giren bir değişiklikle güncellendi; önce yeniden önizle.")
+
+    brief_p = film / "00_brief" / "brief.md"
+    anlatim_p = film / "00_brief" / "anlatim.md"
+    brief_md = brief_p.read_text(encoding="utf-8", errors="replace") if brief_p.is_file() else ""
+    anlatim = anlatim_p.read_text(encoding="utf-8", errors="replace") if anlatim_p.is_file() else ""
+    senaryo = _ortak.json_oku(film / "02_senaryo" / "senaryo.json", {}) or {}
+    shotlist = _ortak.json_oku(sl_yol, {}) or {}
+    shots = shotlist.get("shots") if isinstance(shotlist.get("shots"), list) else []
+
+    eski, yeni_gorunum, duzeltmeler, llm_cagrildi = _tarif_hesapla(
+        film, cont, hedef_grup, kimlik_s, kayit,
+        brief_md=brief_md, anlatim=anlatim, senaryo=senaryo, shots=shots, gonder=gonder,
+    )
+    degisti = (
+        yeni_gorunum["description"] != eski["description"]
+        or yeni_gorunum["tr"] != eski["tr"]
+        or yeni_gorunum["alanlar"] != eski["alanlar"]
+        or yeni_gorunum.get("alanlar_tr", {}) != eski.get("alanlar_tr", {})
+    )
+    kilitli = _kimlik_kilitli_mi(film, kayit)
+
+    # Aday continuity uzerinden mevcut bayatlik hesabi (_plan_bagla.keyframe_girdi_imzasi + _adim_durumu.karar_a_ozeti)
+    aday_kayit = _ortak.sureklilik_sozluk(kayit)
+    aday_kayit["description"] = yeni_gorunum["description"]
+    if yeni_gorunum["tr"] or "tr" in aday_kayit:
+        aday_kayit["tr"] = yeni_gorunum["tr"]
+    if yeni_gorunum["alanlar"]:
+        aday_kayit["alanlar"] = yeni_gorunum["alanlar"]
+    cont_aday = {**cont, hedef_grup: {**(cont.get(hedef_grup) or {}), kimlik_s: aday_kayit}}
+
+    etkilenen = _etkilenen_kareler(film, shots, cont, cont_aday) if degisti else []
+    karar_a_onceki = _adim_durumu.karar_durumu(film)["karar_a"]["durum"]
+    karar_a_bayat = bool(
+        degisti
+        and karar_a_onceki == "ok"
+        and (yeni_gorunum["description"] != eski["description"] or yeni_gorunum["tr"] != eski["tr"])
+    )
+
+    if onizle:
+        return {
+            "kimlik": kimlik_s,
+            "grup": hedef_grup,
+            "yazildi": False,
+            "onizleme": True,
+            "degisti": degisti,
+            "onceki_imza": baslangic_imza,
+            "eski": eski,
+            "yeni": yeni_gorunum,
+            "duzeltmeler": duzeltmeler,
+            "kilitli": kilitli,
+            "etkilenen_kare_sayisi": len(etkilenen),
+            "etkilenen_kareler": etkilenen,
+            "karar_a_bayat": karar_a_bayat,
+            "uyari": _bayatlik_uyari_metni(degisti=degisti, onizleme=True, kilitli=kilitli, kare_sayisi=len(etkilenen)),
+            "yedek": "",
+            "donem_uyarilari": _tarif_denetim.donem_uyarilari_hesapla(film),
+            "_llm_kullanildi": llm_cagrildi,
+        }
+
+    # Uygulama: ortak continuity kilidi altinda if_match + no-op + atomik yazim
+    yedek_str = ""
+    yazildi = False
+    with _ortak.dosya_kilidi(cont_yol):
+        cont_disk = _ortak.json_oku(cont_yol, {}) or {}
+        _, _, disk_kayit = _kimlik_bul(cont_disk, kimlik_s, grup=hedef_grup)
+        disk_imza = kimlik_imzasi(hedef_grup, kimlik_s, disk_kayit)
+        if if_match is not None and str(if_match).strip() != disk_imza:
+            raise OneriHatasi(409, "Kimlik araya giren bir değişiklikle güncellendi; önce yeniden önizle.")
+        disk_eski = _kayit_gorunumu(disk_kayit)
+        disk_degisti = (
+            yeni_gorunum["description"] != disk_eski["description"]
+            or yeni_gorunum["tr"] != disk_eski["tr"]
+            or yeni_gorunum["alanlar"] != disk_eski["alanlar"]
+            or yeni_gorunum.get("alanlar_tr", {}) != disk_eski.get("alanlar_tr", {})
+        )
+        disk_kilitli = _kimlik_kilitli_mi(film, disk_kayit)
+        if not disk_degisti:
+            return {
+                "kimlik": kimlik_s,
+                "grup": hedef_grup,
+                "yazildi": False,
+                "onizleme": False,
+                "degisti": False,
+                "onceki_imza": disk_imza,
+                "eski": disk_eski,
+                "yeni": disk_eski,
+                "duzeltmeler": [],
+                "kilitli": disk_kilitli,
+                "etkilenen_kare_sayisi": 0,
+                "etkilenen_kareler": [],
+                "karar_a_bayat": False,
+                "uyari": "",
+                "yedek": "",
+                "donem_uyarilari": _tarif_denetim.donem_uyarilari_hesapla(film),
+                "_llm_kullanildi": llm_cagrildi,
+            }
+
+        # Yalniz tarif alanlari guncellenir; ID, ref, stres, glb, tur, onay, kritik vb. korunur.
+        yazilacak = _ortak.sureklilik_sozluk(disk_kayit)
+        yazilacak["tarif_onceki"] = disk_eski["description"]
+        yazilacak["description"] = yeni_gorunum["description"]
+        if yeni_gorunum["tr"] or "tr" in yazilacak:
+            yazilacak["tr"] = yeni_gorunum["tr"]
+        if yeni_gorunum["alanlar"]:
+            yazilacak["alanlar"] = yeni_gorunum["alanlar"]
+        if yeni_gorunum.get("alanlar_tr"):
+            yazilacak["alanlar_tr"] = yeni_gorunum["alanlar_tr"]
+        yazilacak["tarif_kaynak"] = "duzeltme"
+        yazilacak["kaynak"] = "duzeltme"
+        if disk_kilitli:
+            yazilacak["ref_bayat"] = True
+            yazilacak["ref_bayat_neden"] = "tarif duzeltildi"
+
+        yeni_cont = {
+            **cont_disk,
+            hedef_grup: {**(cont_disk.get(hedef_grup) or {}), kimlik_s: yazilacak},
+        }
+        etkilenen = _etkilenen_kareler(film, shots, cont_disk, yeni_cont)
+        if cont_yol.exists():
+            yedek_yol = _senaryo.yedekle_v1(cont_yol)
+            yedek_str = str(yedek_yol) if yedek_yol else ""
+        _ortak.json_yaz(cont_yol, yeni_cont)
+        yazildi = True
+        kilitli = disk_kilitli
+        eski = disk_eski
+        baslangic_imza = disk_imza
+
+    # continuity kilidi serbest birakildiktan sonra yalniz etkilenen kareleri shotlist.json'da bayat isaretle
+    if yazildi and etkilenen and sl_yol.exists():
+        etkilenen_kume = set(etkilenen)
+
+        def _bayat_isaretle(veri):
+            yeni_shots = []
+            for x in veri.get("shots") or []:
+                if isinstance(x, dict) and str(x.get("id") or "").strip() in etkilenen_kume:
+                    x = {
+                        **x,
+                        "keyframe_bayat": True,
+                        "keyframe_durum": "bayat",
+                        "keyframe_bayat_neden": "kimlik tarifi duzeltildi",
+                    }
+                yeni_shots.append(x)
+            return {**veri, "shots": yeni_shots}
+
+        _ortak.json_guncelle(sl_yol, _bayat_isaretle, varsayilan={"shots": []})
+
+    karar_a_son = _adim_durumu.karar_durumu(film)["karar_a"]["durum"]
+    return {
+        "kimlik": kimlik_s,
+        "grup": hedef_grup,
+        "yazildi": yazildi,
+        "onizleme": False,
+        "degisti": True,
+        "onceki_imza": baslangic_imza,
+        "eski": eski,
+        "yeni": yeni_gorunum,
+        "duzeltmeler": duzeltmeler,
+        "kilitli": kilitli,
+        "etkilenen_kare_sayisi": len(etkilenen),
+        "etkilenen_kareler": etkilenen,
+        "karar_a_bayat": bool(karar_a_son == "bayat"),
+        "uyari": _bayatlik_uyari_metni(degisti=True, onizleme=False, kilitli=kilitli, kare_sayisi=len(etkilenen)),
+        "yedek": yedek_str,
+        "donem_uyarilari": _tarif_denetim.donem_uyarilari_hesapla(film),
+        "_llm_kullanildi": llm_cagrildi,
+    }
