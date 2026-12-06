@@ -114,7 +114,11 @@ MASTER_IZLEME_SPA = (
 MIKS_KATMAN_SPA = (
     "Tek miks katmanı ekle/güncelle/sil (E-02). Çağıranı codex-gui-spa proxy'si (app/api/studio/[...path]/route.ts "
     "PATCH audio/mix-layer); eski gui/frontend'e bağlanmadı.")
+SK7_TARIF_DUZELT_SPA = (
+    "SK-7 tarif duzeltme (onizle + aday_token ile uygula). Cagirani codex-gui-spa (components/period-warnings.tsx, "
+    "lib/period-warnings.ts, app/api/studio/[...path]/route.ts); eski gui/frontend'e baglanmadi.")
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "POST /api/projects/{slug}/continuity/fix": SK7_TARIF_DUZELT_SPA,
     "PATCH /api/projects/{slug}/audio/mix-plan/katman": MIKS_KATMAN_SPA,
     "POST /api/projects/{slug}/master/watched": MASTER_IZLEME_SPA,
     "GET /api/projects/{slug}/audio/levels": FAZ4_SPA,
