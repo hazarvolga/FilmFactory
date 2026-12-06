@@ -406,6 +406,63 @@ async def unload_mlx_models(force: bool = False) -> dict[str, Any]:
     return {**out, "telemetry": await collect_telemetry()}
 
 
+_MLX_RESTART_QUIT_TIMEOUT_S = 5.0
+_MLX_RESTART_POLL_S = 0.25
+_MLX_RESTART_LAUNCH_WAIT_S = 1.2
+
+
+@router.post("/system/mlx/restart")
+async def restart_mlx_serve(force: bool = False) -> dict[str, Any]:
+    """Quits and relaunches MLX-Serve.app to release cached unified memory (never touches 8756/5182)."""
+    if not force and gpu_coordinator.is_locked:
+        raise gpu_coordinator.busy_error()
+    rss_before = await asyncio.to_thread(_current_mlx_rss_gb)
+    try:
+        await asyncio.to_thread(
+            subprocess.run,
+            ["osascript", "-e", 'tell application "MLX-Serve" to quit'],
+            capture_output=True,
+            text=True,
+            timeout=8.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.debug("MLX-Serve quit command failed: %s", exc)
+
+    elapsed = 0.0
+    while elapsed < _MLX_RESTART_QUIT_TIMEOUT_S:
+        if await asyncio.to_thread(_current_mlx_rss_gb) <= 0.0:
+            break
+        if _MLX_RESTART_POLL_S <= 0:
+            break
+        await asyncio.sleep(_MLX_RESTART_POLL_S)
+        elapsed += _MLX_RESTART_POLL_S
+
+    proc = await asyncio.to_thread(
+        subprocess.run,
+        ["open", "-a", "MLX-Serve"],
+        capture_output=True,
+        text=True,
+        timeout=5.0,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise HTTPException(
+            status_code=500,
+            detail=proc.stderr.strip() or "MLX-Serve.app yeniden açılamadı (Applications klasöründe kurulu olmalı).",
+        )
+    if _MLX_RESTART_LAUNCH_WAIT_S > 0:
+        await asyncio.sleep(_MLX_RESTART_LAUNCH_WAIT_S)
+    rss_after = await asyncio.to_thread(_current_mlx_rss_gb)
+    return {
+        "ok": True,
+        "mlx_rss_before_gb": rss_before,
+        "mlx_rss_after_gb": rss_after,
+        "mlx_rss_freed_gb": round(max(0.0, rss_before - rss_after), 1),
+        "telemetry": await collect_telemetry(),
+    }
+
+
 @router.post("/system/mlx/launch")
 async def launch_mlx_serve() -> dict[str, Any]:
     """Opens MLX-Serve.app on macOS without blocking and returns refreshed telemetry."""

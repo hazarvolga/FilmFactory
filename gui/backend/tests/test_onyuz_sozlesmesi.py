@@ -216,6 +216,9 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "POST /api/jobs/{job_id}/cancel": (
         "Çalışan arka plan işini hemen iptal etme (CS-2b). Çağıranı codex-gui-spa (Çekim, Pano, JobsDialog); "
         "eski gui/frontend'e bağlanmadı."),
+    "POST /api/system/mlx/restart": (
+        "MLX-Serve uygulamasını yeniden başlatarak tampon belleği boşaltma (CS-2c). Çağıranı codex-gui-spa "
+        "(Kurulum, Çekim MlxControls); eski gui/frontend'e bağlanmadı."),
     "GET /{full_path}": "SPA yedeği: derlenmiş ön yüzü (index.html ve statik dosyalar) sunar, API çağrısı değildir.",
 }
 

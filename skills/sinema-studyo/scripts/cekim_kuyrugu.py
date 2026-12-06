@@ -197,6 +197,40 @@ def sistem_bellek_durumu():
     return sonuc
 
 
+H3_WIRED_SIKISTIRICI_GB_MAX = 22.0   # gui/backend/guards.py H3_MAX_WIRED_COMPRESSED_GB ile ayni esik
+H3_TAKAS_GB_MAX = 8.0                # gui/backend/guards.py H3_MAX_SWAP_USED_GB ile ayni esik
+
+
+def bellek_baskisi_sorunu(durum=None, *, wired_comp_max=None, swap_max=None):
+    """wired + sikistirici veya takas baskisi siniri asiyorsa acik Turkce neden dondurur (bos = guvenli)."""
+    d = durum if durum is not None else sistem_bellek_durumu()
+    if not isinstance(d, dict) or not d.get("measured", True):
+        return ""
+    ayar = _ortak.ayarlar()
+    wc_sinir = float(wired_comp_max if wired_comp_max is not None else ayar.get("h3_wired_sikistirici_gb_max", H3_WIRED_SIKISTIRICI_GB_MAX))
+    sw_sinir = float(swap_max if swap_max is not None else ayar.get("h3_takas_gb_max", H3_TAKAS_GB_MAX))
+    wired = float(d.get("wired_gb") or 0.0)
+    compressed = float(d.get("compressed_gb") or 0.0)
+    swap_used = float(d.get("swap_used_gb") or 0.0)
+    swap_total = float(d.get("swap_total_gb") or 0.0)
+    toplam_wc = round(wired + compressed, 1)
+    nedenler = []
+    if toplam_wc > wc_sinir:
+        nedenler.append(
+            f"sabit (wired) {wired:.1f} GB + sıkıştırıcı {compressed:.1f} GB = {toplam_wc:.1f} GB "
+            f"(sınır {wc_sinir:g} GB)"
+        )
+    if swap_used > sw_sinir:
+        nedenler.append(f"takas (swap) {swap_used:.1f} GB / {swap_total:.1f} GB (sınır {sw_sinir:g} GB)")
+    if not nedenler:
+        return ""
+    return (
+        f"Bellek baskısı yüksek: {'; '.join(nedenler)} "
+        f"[wired {wired:.1f} GB, sıkıştırıcı {compressed:.1f} GB, takas {swap_used:.1f} GB]. "
+        "Plan başlatılmadı; MLX-Serve'i yeniden başlatın veya ağır uygulamaları kapatın"
+    )
+
+
 def _log_tepe_rss_gb(log_metni):
     """`/usr/bin/time -l` ciktisindaki en yuksek bellek izini (GB) okur."""
     en_buyuk = 0
@@ -1407,8 +1441,14 @@ def devirle_calistir(kos, film, bellek_devri, esik_gb):
         return kos()
 
     def bellek_denetimli_kos():
-        _kapi.uygula(film, "BELLEK", _kapi.bos_ram_sorunu(_kapi.bos_ram_gb(), _kapi.h3_bos_ram_esigi()),
-                     False, None, "cekim --bellek-devri")
+        sorunlar = [
+            x for x in (
+                _kapi.bos_ram_sorunu(_kapi.bos_ram_gb(), _kapi.h3_bos_ram_esigi()),
+                bellek_baskisi_sorunu(),
+            )
+            if x
+        ]
+        _kapi.uygula(film, "BELLEK", "; ".join(sorunlar), False, None, "cekim --bellek-devri")
         return kos()
 
     try:
@@ -1672,9 +1712,14 @@ def main():
     if a.bellek_devri:
         print("BELLEK: --bellek-devri acik; MLX modelleri cekimden hemen once bosaltilip bitince geri yuklenecek.")
     else:
-        _kapi.uygula(film, "BELLEK", _kapi.bellek_sorunu(_kapi.mlx_rss_gb(), _kapi.bos_ram_gb(), esik,
-                                                         _kapi.h3_bos_ram_esigi()),
-                     a.dry_run, a.kapi_atla, "cekim")
+        bellek_sorun = "; ".join(
+            x for x in (
+                _kapi.bellek_sorunu(_kapi.mlx_rss_gb(), _kapi.bos_ram_gb(), esik, _kapi.h3_bos_ram_esigi()),
+                bellek_baskisi_sorunu(),
+            )
+            if x
+        )
+        _kapi.uygula(film, "BELLEK", bellek_sorun, a.dry_run, a.kapi_atla, "cekim")
 
     if not a.dry_run:
         for p in (SD_CLI, MODEL):
@@ -1888,6 +1933,13 @@ def main():
                 return _cek_ve_olc(p, cmd, raw, mp4, logf, zincir_video, t0, not_parcalari)
 
             for idx, pkare in enumerate(parcalar, 1):
+                if idx > 1:
+                    if (film / "04_cekim" / "DUR").exists():
+                        print("DUR dosyasi bulundu: parca arasi temiz durdu.")
+                        sys.exit(2)
+                    baski = bellek_baskisi_sorunu()
+                    if baski:
+                        _kapi.uygula(film, "BELLEK", baski, False, None, "cekim parca-arasi")
                 parca_raw = d["raw"] / f"{p['take']}__parca{idx:02d}.avi"
                 parca_log = d["logs"] / f"{p['take']}__parca{idx:02d}.log"
                 if idx == 1:
@@ -1990,6 +2042,9 @@ def main():
                 kosu_take.setdefault(p["shot"]["id"], p["take"])
                 print(f"[{i}/{len(plan)}] {p['take']}: var, atlandi")
                 continue
+            ara_baski = bellek_baskisi_sorunu()
+            if ara_baski:
+                _kapi.uygula(film, "BELLEK", ara_baski, False, None, "cekim plan-arasi")
             if p["init"] and p["init"][0] == "zincir_kosu":
                 kaynak_take = kosu_take.get(p["init"][1])
                 if not kaynak_take:
