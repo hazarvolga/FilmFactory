@@ -92,6 +92,46 @@ def test_pv2_backend_get_oto_status_bayat_blender_bayragini_temizler(monkeypatch
             oto_path.write_text(orig_oto, encoding="utf-8")
 
 
+def test_pv2_backend_get_oto_status_h3_beklerken_durumu_hazir_yapmaz(monkeypatch):
+    """GET /oto bayat blender bayragini temizlerken h3_bekleme_nedeni varsa ilk yanitta durumu hazir'a cevirmemeli."""
+    film_dir = ROOT / NEW_FILM
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    oto_path = film_dir / "oto.json"
+    orig_sl = sl_path.read_text(encoding="utf-8")
+    orig_oto = oto_path.read_text(encoding="utf-8") if oto_path.exists() else None
+    try:
+        sl = json.loads(orig_sl)
+        sl["shots"] = [{"id": "sc01_sh01", "engine": "h3", "duration_s": 5.0}]
+        sl_path.write_text(json.dumps(sl), encoding="utf-8")
+        oto_path.write_text(
+            json.dumps(
+                {
+                    "durum": "duraklatildi",
+                    "aktif_durak": 2,
+                    "blender_cekim_bekliyor": True,
+                    "h3_bekleme_nedeni": "H3 çekimi bekliyor: h3_lisans_kabul onaylanmadi",
+                    "uyarilar": ["Blender cekimi onay bekliyor: 1 plan"],
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(oto_route._akis, "hesapla", lambda _f: {"simdi": "cekim", "adimlar": []})
+        r = client.get(f"/api/projects/{NEW_FILM}/oto")
+        assert r.status_code == 200
+        obj = r.json()
+        assert obj["durum"] == "duraklatildi"
+        assert not any("Blender cekimi onay bekliyor" in u for u in obj.get("uyarilar") or [])
+        oto_disk = json.loads(oto_path.read_text(encoding="utf-8"))
+        assert "blender_cekim_bekliyor" not in oto_disk
+        assert oto_disk["durum"] == "duraklatildi"
+    finally:
+        sl_path.write_text(orig_sl, encoding="utf-8")
+        if orig_oto is None:
+            oto_path.unlink(missing_ok=True)
+        else:
+            oto_path.write_text(orig_oto, encoding="utf-8")
+
+
 def test_pv5_backend_ensure_shot_scene_context_bagsiz_plana_alakasiz_nesne_sizdirmaz():
     """storyboard._ensure_shot_scene_context bagsiz planda continuity.json'daki alakasiz
     karakter/nesne/mekan tariflerini start_state icine kopyalamaz."""

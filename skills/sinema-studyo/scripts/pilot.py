@@ -79,8 +79,9 @@ def _tanimsiz_uyarilari(kayit, omurga):
 
 def _hata_yaz(film, kayit, adim, neden, hata_ayrinti=None):
     ayrinti = oto.stderr_ozetle(hata_ayrinti) if hata_ayrinti else None
+    temiz_neden = oto._gizli_maskele(neden) if neden else neden
     return _pilot_kayit.yaz(film, {**kayit, "durum": "hata", "adim": adim, "karar": None,
-                                   "is": None, "son_hata": neden, "hata_ayrinti": ayrinti})
+                                   "is": None, "son_hata": temiz_neden, "hata_ayrinti": ayrinti})
 
 
 def _bellek_engeli(film):

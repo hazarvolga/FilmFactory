@@ -953,9 +953,18 @@ _KAPALI_SEHIR_MEKAN_RE = re.compile(
 )
 
 
+_FARKLI_MEKAN_RE = re.compile(
+    r"\b(?:open\s+sea|open\s+water|ocean|sea|waves?|acik\s+deniz|açık\s+deniz|deniz|okyanus|dalga|"
+    r"forest|woods|orman|desert|col|çöl|mountain|dag|dağ|cave|magara|mağara|street|sokak|alley|"
+    r"city|cityscape|sehir|şehir|town|village|galata|cabin|kamara|room|oda|office|ofis|kitchen|mutfak|"
+    r"hold|ambar|wharf|shipyard|tersane|deck|guverte|güverte)\w*\b",
+    re.IGNORECASE,
+)
+
+
 def _yedek_planla_uyumlu_mu(shot, cont, grup, eid):
     """Tekil kilitli mekan/saat yedeginin bagsiz plana guvenle uyup uymadigini denetler.
-    Coklu kimlikli gruplarda ASLA yedek kullanilmaz; celisen veya ilgisiz mekan/saat sizdirilmaz."""
+    Coklu kimlikli gruplarda ASLA yedek kullanilmaz; celisen mekan/saat sizdirilmaz."""
     tablo = (cont or {}).get(grup) if isinstance((cont or {}).get(grup), dict) else {}
     if len(tablo) != 1 or eid not in tablo:
         return False
@@ -963,23 +972,24 @@ def _yedek_planla_uyumlu_mu(shot, cont, grup, eid):
     bilgi = _plan_bagla.plan_metinleri(shot)
     shot_metin = bilgi["tam"]
     if not shot_metin.strip():
-        return False
+        return True
     tr_m, en_m = _plan_bagla._kayit_metni(kayit)
     hedef_metin = f"{str(eid).replace('_', ' ')} {tr_m} {en_m}"
     shot_toks = [w for w in bilgi["tokenler"] if w not in _plan_bagla.GENEL_SOZCUKLER and len(w) >= 3]
     hedef_toks = [w for w in _plan_bagla._token_listesi(hedef_metin) if w not in _plan_bagla.GENEL_SOZCUKLER and len(w) >= 3]
-    ortak = any(_plan_bagla._token_var(ht, shot_toks) for ht in hedef_toks)
     if grup == "locations":
         if _DENIZ_ACIK_RE.search(shot_metin) and _KAPALI_SEHIR_MEKAN_RE.search(hedef_metin) and not _DENIZ_ACIK_RE.search(hedef_metin):
             return False
         if _KAPALI_SEHIR_MEKAN_RE.search(shot_metin) and _DENIZ_ACIK_RE.search(hedef_metin) and not _KAPALI_SEHIR_MEKAN_RE.search(hedef_metin):
             return False
-        return ortak
+        if _FARKLI_MEKAN_RE.search(shot_metin):
+            return any(_plan_bagla._token_var(ht, shot_toks) for ht in hedef_toks)
+        return True
     if grup == "time_of_day":
         for ana, zitlar in _plan_bagla._SAAT_CELISKI.items():
             if _plan_bagla._token_var(ana, hedef_toks) and any(_plan_bagla._token_var(z, shot_toks) for z in zitlar):
                 return False
-        return ortak
+        return True
     return False
 
 
@@ -1478,9 +1488,9 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False,
                          "or add any second tower, building, or extra copy nearby. ")
         sayi += yok
         if isik_no:
-            sayi += (f"Take ONLY the lighting color temperature, contrast and atmospheric mood from image {isik_no} "
-                     "(pure light color and mood swatch only; NEVER copy buildings, landscape, architecture, moon disc, "
-                     "objects or camera framing from it). ")
+            sayi += (f"Take the lighting and color mood from image {isik_no} "
+                     "(lighting reference only, light color and mood swatch only; do not copy its buildings, "
+                     "landscape, architecture, moon disc, content or camera framing). ")
         sayi += kurallar_eki
         koru = _karakter.koru_ifadesi(turler)
         koru_parca = ([koru] if koru else []) + (["each referenced object's shape and details"] if nesne_var else [])

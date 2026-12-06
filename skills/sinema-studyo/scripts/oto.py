@@ -1076,6 +1076,13 @@ def _sureklilik_ozeti_en(cont, shot):
     return ", ".join(dict.fromkeys(p.strip().rstrip(".") for p in parcalar if p.strip()))
 
 
+_NIYET_DENIZ_RE = re.compile(r"\b(?:open\s+sea|open\s+water|ocean|sea|waves?|acik\s+deniz|açık\s+deniz|deniz|okyanus|dalga)\w*\b", re.IGNORECASE)
+_NIYET_KAPALI_RE = re.compile(
+    r"\b(?:cabin|kamara|room|oda|interior|street|sokak|alley|city|cityscape|sehir|şehir|town|village|galata|tower|kule|office|ofis|kitchen|mutfak|hold|ambar|wharf|shipyard|tersane)\w*\b",
+    re.IGNORECASE,
+)
+
+
 def _varsayilan_niyet_karti(shot, cont):
     """Dil modeli yanit vermediginde sahne notu + yalniz bu plana bagli (veya metinden deterministik eslesen)
     continuity.json kimliklerinden _niyet/_yorumcu semasiyla uyumlu taslak kart kurar."""
@@ -1084,6 +1091,17 @@ def _varsayilan_niyet_karti(shot, cont):
     eslesme = _plan_bagla.plani_bagla(zengin_shot, cont)
     if eslesme.get("location") and not zengin_shot.get("location"):
         zengin_shot["location"] = eslesme["location"]
+    elif not zengin_shot.get("location") and len(cont.get("locations") or {}) == 1:
+        tek_loc = next(iter(cont["locations"]))
+        shot_m = _plan_bagla.plan_metinleri(zengin_shot)["tam"]
+        tr_m, en_m = _plan_bagla._kayit_metni(cont["locations"][tek_loc])
+        loc_m = f"{tek_loc.replace('_', ' ')} {tr_m} {en_m}"
+        celisiyor = (
+            (_NIYET_DENIZ_RE.search(shot_m) and _NIYET_KAPALI_RE.search(loc_m) and not _NIYET_DENIZ_RE.search(loc_m))
+            or (_NIYET_KAPALI_RE.search(shot_m) and _NIYET_DENIZ_RE.search(loc_m) and not _NIYET_KAPALI_RE.search(loc_m))
+        )
+        if not celisiyor:
+            zengin_shot["location"] = tek_loc
     if eslesme.get("time") and not zengin_shot.get("time"):
         zengin_shot["time"] = eslesme["time"]
     if eslesme.get("props") and not zengin_shot.get("props"):
@@ -1600,17 +1618,16 @@ def _kapili_kare(film, shot, runner_fn, calistirilan, uyarilar):
             if not adaylar:
                 uyarilar.append(f"{shot['id']}: keyframe uretilemedi ({cikti.strip()[-120:]})")
             break
-        if kimlik_eksik:
+        sayim = _kisi_denetle(kare, beklenen, runner_fn, calistirilan)
+        if kimlik_eksik and sayim is not None and (sayim[0] > 0 or sayim[1] > 0):
             _uyari_ekle(
                 uyarilar,
-                f"{shot['id']}: kimlik eksik (characters=[] ve plan kimliklere bagli degil); "
-                "kisi-sayisi denetimi sahte alarm vermedi, once kimlik baglayin.",
+                f"{shot['id']}: kimlik eksik (characters=[] bagsiz planda {sayim[0]} kisi goruldu; "
+                "sahte kisi-sayisi hatasi verilmedi, once kimlik baglayin).",
             )
             agirlik, mesaj, kisi_izi, seed_kes = 0, None, {}, True
         else:
-            agirlik, mesaj, kisi_izi, seed_kes = _kisi_kapisi(
-                shot["id"], _kisi_denetle(kare, beklenen, runner_fn, calistirilan), beklenen
-            )
+            agirlik, mesaj, kisi_izi, seed_kes = _kisi_kapisi(shot["id"], sayim, beklenen)
         mesajlar, denetim = ([mesaj] if mesaj else []), {}
         for nid in nesneler:
             gecti, sonuc = _oto_kritik.nesne_denetle(film, kare, nid, calis)
@@ -3112,7 +3129,7 @@ def _durak2_onaylari_hazirla(film, runner_fn, calistirilan, uyarilar=None):
 def _hata_kaydet(film, adim_id, mesaj, calistirilan, uyarilar=None, stderr=""):
     oto = _oto_oku(film)
     oto["durum"] = "hata"
-    oto["son_hata"] = f"{adim_id}: {mesaj}"
+    oto["son_hata"] = _gizli_maskele(f"{adim_id}: {mesaj}")
     oto["hata_ayrinti"] = stderr_ozetle(stderr or mesaj) or None
     if uyarilar is not None:
         oto["uyarilar"] = list(uyarilar)

@@ -1115,6 +1115,32 @@ def test_pv6_pilot_adim_uretilemedi_stderr_ozetini_son_hata_ve_hata_ayrintiya_ya
     assert disk.get("hata_ayrinti") == p["hata_ayrinti"]
 
 
+def test_pv6_hata_kaydet_ve_pilot_hata_yaz_son_hatayi_maskeler(tmp_path):
+    """rc != 0 hata yollarinda hem son_hata hem hata_ayrinti gizli anahtar sizdirmaz."""
+    film = _baz_film(tmp_path, "pv6_mask_son")
+    oto._hata_kaydet(
+        film,
+        "sinopsis",
+        "OPENAI_API_KEY=sk-secret99999999999999999999 failed",
+        [],
+        stderr="Authorization: Bearer tok_secret_abc1234567890",
+    )
+    oto_disk = json.loads((film / "oto.json").read_text(encoding="utf-8"))
+    assert "sk-secret99999999999999999999" not in oto_disk["son_hata"]
+    assert "tok_secret_abc1234567890" not in (oto_disk.get("hata_ayrinti") or "")
+
+    kayit = pilot._hata_yaz(
+        film,
+        {"durum": "calisiyor", "uyarilar": []},
+        "sinopsis",
+        "Sinopsis hatasi: OPENAI_API_KEY=sk-pilotsecret12345678901234",
+        hata_ayrinti="Authorization: Bearer pilot_secret_xyz987654321",
+    )
+    assert "sk-pilotsecret12345678901234" not in kayit["son_hata"]
+    assert "pilot_secret_xyz987654321" not in (kayit.get("hata_ayrinti") or "")
+
+
+
 
 
 

@@ -325,17 +325,20 @@ def _ensure_shot_scene_context(slug: str, shot_id: str) -> None:
         {},
     )
 
+    import _plan_bagla  # skill module (on sys.path via approvals)
+
+    eslesme = _plan_bagla.plani_bagla(shot, cont) if isinstance(cont, dict) else {}
     en_parts: list[str] = []
     for grp, key in (("characters", "characters"), ("objects", "props")):
         tbl = cont.get(grp) or {}
-        ids = list(shot.get(key) or [])
+        ids = list(shot.get(key) or []) or list(eslesme.get(key) or [])
         for eid in ids:
             d = _continuity_desc(tbl.get(eid))
             if d:
                 en_parts.append(d.rstrip("."))
     for grp, key in (("locations", "location"), ("time_of_day", "time")):
         tbl = cont.get(grp) or {}
-        eid = str(shot.get(key) or "").strip()
+        eid = str(shot.get(key) or eslesme.get(key) or "").strip()
         if eid and eid in tbl:
             d = _continuity_desc(tbl.get(eid))
             if d:
