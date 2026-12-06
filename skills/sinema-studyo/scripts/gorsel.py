@@ -122,6 +122,94 @@ DONEM_17YY_DISLANANLAR = (
     "electric bulb, filament, LED, plastic, chrome plating, stainless steel, "
     "Phillips screw, hex bolt, rubber tyre, printed label, barcode, modern typeface"
 )
+KEYFRAME_TARIHSEL_ANAKRONIZM_NEGATIF = (
+    "valved trumpet, piston valves, brass band horn, buttoned coat, tailored suit, "
+    "modern shirt, wristwatch, kerosene lamp, electric light, modern clothing"
+)
+KEYFRAME_1800_ONCESI_GENEL_NEGATIF = (
+    "valved trumpet, piston valves, tailored suit, wristwatch, kerosene lamp, "
+    "electric light, smartphone, plastic, modern sneakers, modern clothing"
+)
+KEYFRAME_19YY_NEGATIF = (
+    "smartphone, neon, plastic, modern sneakers, digital screen, LED, wristwatch, barcode"
+)
+_DONEM_1800_ONCESI_RE = re.compile(
+    r"\b(?:"
+    r"1[0-7]\d{2}|1[0-7]xx|"
+    r"(?:1[0-8]|[1-9])(?:st|nd|rd|th)(?:[\s-]+century)?|"
+    r"(?:1[0-8]|[1-9])\.\s*(?:yy|yüzyıl|yuzyil)|"
+    r"eighteenth|seventeenth|sixteenth|fifteenth|fourteenth|thirteenth|twelfth|"
+    r"\d{1,4}\s*(?:bc|bce|m\.?ö\.?|mö)|"
+    r"medieval|middle\s+ages|ancient|antiquity|renaissance|baroque|"
+    r"roman\s+empire|byzantine|viking|bronze\s+age|iron\s+age|stone\s+age|"
+    r"prehistoric|orta\s*çağ|ortacag|antik|rönesans|ronesans|bizans"
+    r")\b",
+    re.IGNORECASE,
+)
+_DONEM_19YY_RE = re.compile(
+    r"\b(?:18\d{2}|18xx|19th(?:[\s-]+century)?|19\.\s*(?:yy|yüzyıl|yuzyil)|"
+    r"nineteenth|victorian|belle\s+[eé]poque|edwardian)\b",
+    re.IGNORECASE,
+)
+_BRIEF_ISTEK_ESLESME: dict[str, re.Pattern[str]] = {
+    "tailored suit": re.compile(r"\b(?:tak[iı]m\s+elbise\w*|tailored\s+suit|smokin\w*|tuxedo)\b", re.IGNORECASE),
+    "modern clothing": re.compile(r"\b(?:tak[iı]m\s+elbise\w*|modern\s+(?:clothing|k[iı]yafet|giysi)\w*)\b", re.IGNORECASE),
+    "modern shirt": re.compile(r"\b(?:modern\s+(?:shirt|g[oö]mlek)\w*|tak[iı]m\s+elbise\w*)\b", re.IGNORECASE),
+    "buttoned coat": re.compile(r"\b(?:d[uü][gğ]meli\s+(?:palto|ceket|kaban|mont)\w*|buttoned\s+coat|redingot\w*|frak\w*)\b", re.IGNORECASE),
+    "kerosene lamp": re.compile(r"\b(?:gaz\s+lambas[iı]\w*|kerosene\s+lamp\w*)\b", re.IGNORECASE),
+    "electric light": re.compile(r"\b(?:elektrik\w*\s+(?:i[sş][iı]k|lamba|ampul)\w*|electric\s+(?:light|bulb)|ampul\w*)\b", re.IGNORECASE),
+    "electric bulb": re.compile(r"\b(?:ampul\w*|electric\s+bulb\w*)\b", re.IGNORECASE),
+    "led": re.compile(r"\bled\s+(?:i[sş][iı]k|lamba|ekran|light|lamp)\w*\b", re.IGNORECASE),
+    "wristwatch": re.compile(r"\b(?:kol\s+saati\w*|wristwatch\w*)\b", re.IGNORECASE),
+    "valved trumpet": re.compile(r"\b(?:pistonlu\s+trompet\w*|valved\s+trumpet\w*)\b", re.IGNORECASE),
+    "piston valves": re.compile(r"\b(?:pistonlu\s+trompet\w*|piston\s+valves?)\b", re.IGNORECASE),
+    "brass band horn": re.compile(r"\b(?:bando\s+borusu\w*|brass\s+band\s+horn\w*)\b", re.IGNORECASE),
+    "smartphone": re.compile(r"\b(?:ak[iı]ll[iı]\s+telefon\w*|cep\s+telefon\w*|smartphone\w*)\b", re.IGNORECASE),
+    "neon": re.compile(r"\bneon\b", re.IGNORECASE),
+    "plastic": re.compile(r"\b(?:plastik\w*|plastic)\b", re.IGNORECASE),
+    "modern sneakers": re.compile(r"\b(?:spor\s+ayakkab[iı]\w*|sneakers?)\b", re.IGNORECASE),
+    "digital screen": re.compile(r"\b(?:dijital\s+ekran\w*|digital\s+screen\w*)\b", re.IGNORECASE),
+}
+_BRIEF_ON_OLUMSUZ_RE = re.compile(
+    r"(?:^|[\s(/\-])(?:no|not|never|without|avoid(?:ing)?)\s+(?:\w+\s+){0,2}$",
+    re.IGNORECASE,
+)
+_BRIEF_SON_OLUMSUZ_RE = re.compile(
+    r"^\s*(?:\w+\s+){0,2}(?:yok\w*|yasak\w*|olmas[iı]n|olmadan|olmayan|de[gğ]il\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def _brief_olumlu_geciyor_mu(desen, metin):
+    """Brief/anlatim metninde oge olumsuzlanmadan ('yok'/'yasak'/'no') acikca isteniyorsa True."""
+    s = str(metin or "")
+    if not s:
+        return False
+    for m in desen.finditer(s):
+        once = re.split(r"[,.;:!?\n]", s[max(0, m.start() - 40):m.start()])[-1]
+        sonra = re.split(r"[,.;:!?\n]", s[m.end():m.end() + 40])[0]
+        if _BRIEF_ON_OLUMSUZ_RE.search(once) or _BRIEF_SON_OLUMSUZ_RE.search(sonra):
+            continue
+        return True
+    return False
+
+
+def _donem_profil_negatifi(etkin_donem):
+    """SK-5 KAPSAM P2: Donem+bolge profiline gore yalniz o donem icin gercekten anakronik olan ogeleri dondurur."""
+    import _tarif_denetim
+
+    d = str(etkin_donem or "").strip()
+    if not d:
+        return []
+    osmanli_mi = bool(_tarif_denetim._OSMANLI_DONEM_RE.search(d))
+    if _DONEM_1800_ONCESI_RE.search(d):
+        liste = [KEYFRAME_TARIHSEL_ANAKRONIZM_NEGATIF if osmanli_mi else KEYFRAME_1800_ONCESI_GENEL_NEGATIF]
+        if _donem_17yy_ve_oncesi_mi(d):
+            liste.append(DONEM_17YY_DISLANANLAR)
+        return liste
+    if _DONEM_19YY_RE.search(d):
+        return [KEYFRAME_19YY_NEGATIF]
+    return []
 _DONEM_17YY_RE = re.compile(
     r"\b(?:"
     r"1[0-6]\d{2}|1700|1[0-6]xx|"
@@ -148,6 +236,43 @@ def negatif_listesi(tur, film_cont=None, ek=""):
     donem_ek = DONEM_17YY_DISLANANLAR if (film_cont and _donem_17yy_ve_oncesi_mi(_ortak.donem(film_cont))) else ""
     parca = [(c.get("negatif") or {}).get(tur, ""), donem_ek, str((film_cont or {}).get("kacinilacaklar_en") or ""), ek or ""]
     return ", ".join(p.strip().strip(",") for p in parca if p and p.strip())
+
+
+def keyframe_negatif(film, cont):
+    """SK-5 & SK-5 KAPSAM P2: Filmin donem+bolge profilinden anakronizm negatifi turetir ve brief/anlatim
+    metninde yonetmenin acikca istedigi ogeleri suzer. Profilsiz/donemsiz filmlerde bos dondurur."""
+    etkin_donem = _etkin_donem(film, cont)
+    profil_bloklari = _donem_profil_negatifi(etkin_donem)
+    if not profil_bloklari:
+        return ""
+    brief_parca = []
+    if film:
+        for rel in ("00_brief/brief.md", "00_brief/anlatim.md"):
+            p = Path(film) / rel
+            if p.is_file():
+                try:
+                    brief_parca.append(p.read_text(encoding="utf-8", errors="replace"))
+                except OSError:
+                    pass
+    brief_metin = "\n".join(brief_parca)
+    ham_parcalar = [
+        *profil_bloklari,
+        str((cont or {}).get("kacinilacaklar_en") or ""),
+    ]
+    gorulen = set()
+    sonuc = []
+    for blok in ham_parcalar:
+        for oge in str(blok or "").split(","):
+            temiz = oge.strip()
+            tl = temiz.lower()
+            if not temiz or tl in gorulen:
+                continue
+            istek_re = _BRIEF_ISTEK_ESLESME.get(tl)
+            if istek_re is not None and _brief_olumlu_geciyor_mu(istek_re, brief_metin):
+                continue
+            gorulen.add(tl)
+            sonuc.append(temiz)
+    return ", ".join(sonuc)
 
 
 def hf_onbellek_durumu(model):
@@ -214,7 +339,7 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
         Path(cikti).write_bytes(base64.b64decode(veri["b64_json"]) if veri.get("b64_json") else
                                 urllib.request.urlopen(veri["url"]).read())
         model = govde["model"] if islem == "t2i" else alanlar["model"]
-        yan = {"islem": islem, "motor": ad, "model": model, "prompt": prompt, "seed": seed, "girdiler": [str(g) for g in gorseller]}
+        yan = {"islem": islem, "motor": ad, "model": model, "prompt": prompt, "negatif": negatif, "seed": seed, "girdiler": [str(g) for g in gorseller]}
         Path(str(cikti) + ".json").write_text(json.dumps(yan, ensure_ascii=False, indent=1), encoding="utf-8")
         return cikti
     sablon = c["argv"].get(ad)
@@ -247,7 +372,7 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
         hata(f"{ad} {c.get('zaman_asimi_sn', 1200)} sn icinde bitmedi; durduruldu (bellek ya da indirme sorunu olabilir)")
     if r.returncode or not Path(cikti).exists():
         hata(f"{ad} basarisiz:\n" + (r.stderr or r.stdout)[-900:])
-    yan = {"islem": islem, "motor": ad, "prompt": prompt, "seed": seed, "girdiler": [str(g) for g in gorseller]}
+    yan = {"islem": islem, "motor": ad, "prompt": prompt, "negatif": negatif, "seed": seed, "girdiler": [str(g) for g in gorseller]}
     Path(str(cikti) + ".json").write_text(json.dumps(yan, ensure_ascii=False, indent=1), encoding="utf-8")
     return cikti
 
@@ -1121,6 +1246,8 @@ def _yedek_planla_uyumlu_mu(shot, cont, grup, eid):
     shot_toks = [w for w in bilgi["tokenler"] if w not in _plan_bagla.GENEL_SOZCUKLER and len(w) >= 3]
     hedef_toks = [w for w in _plan_bagla._token_listesi(hedef_metin) if w not in _plan_bagla.GENEL_SOZCUKLER and len(w) >= 3]
     if grup == "locations":
+        if _plan_bagla.acik_deniz_plani_mi(shot_metin) and _plan_bagla.rihtim_veya_guverte_mekani_mi(eid, kayit):
+            return False
         if _DENIZ_ACIK_RE.search(shot_metin) and _KAPALI_SEHIR_MEKAN_RE.search(hedef_metin) and not _DENIZ_ACIK_RE.search(hedef_metin):
             return False
         if _KAPALI_SEHIR_MEKAN_RE.search(shot_metin) and _DENIZ_ACIK_RE.search(hedef_metin) and not _KAPALI_SEHIR_MEKAN_RE.search(hedef_metin):
@@ -1306,7 +1433,16 @@ def kare_sahnesi(shot, hangi, cont=None, film=None):
                 baslik = str(shot.get("purpose") or shot.get("notes_tr") or "").strip()
                 act = ", ".join(x for x in ("; ".join(ozne_parca), baslik) if x)
             parcalar = [boyut, aci, shot.get("move") and f"camera {shot['move']}", act, *baglam]
-    return ", ".join(x for x in parcalar if x)
+    metin = ", ".join(x for x in parcalar if x)
+    # SK-5 & SK-5 P2: Doruk eylem anlari korunur; baslangic karesine end_prompt/end_state asla sizmaz
+    eylem_alanlari = (
+        ("end_prompt", "end_state", "purpose", "notes_tr", "kaynak_satir", "action")
+        if hangi == "bitis"
+        else ("purpose", "notes_tr", "kaynak_satir", "action", "start_state")
+    )
+    eylem_kaynak = " ".join(str(shot.get(k) or "") for k in eylem_alanlari if shot.get(k))
+    metin, _ = _prompt_zengin.eylem_koru(metin, eylem_kaynak)
+    return metin
 
 
 def acilis_zengin_sahnesi(s, s_etkin, cont, film):
@@ -1335,7 +1471,13 @@ def acilis_zengin_sahnesi(s, s_etkin, cont, film):
     durum = [_asset_state.durum_ozeti(film, s_etkin, cont),
              _asset_state.spatial_layout_ozeti(cont, s_etkin.get("location", ""))]
     parca = [acilis["kadraj"], *ozne, *ortam, *durum, acilis["image_quality"]]
-    return " ".join(p if p.endswith((".", "!", "?")) else p + "." for p in (str(x or "").strip() for x in parca) if p)
+    metin = " ".join(p if p.endswith((".", "!", "?")) else p + "." for p in (str(x or "").strip() for x in parca) if p)
+    eylem_kaynak = " ".join(
+        str(s_etkin.get(k) or "") for k in ("purpose", "notes_tr", "kaynak_satir", "action", "start_state")
+        if s_etkin.get(k)
+    )
+    metin, _ = _prompt_zengin.eylem_koru(metin, eylem_kaynak)
+    return metin
 
 
 def varsayilan_hangi(shot):
@@ -1388,6 +1530,14 @@ def k_kare(a):
     roller = s.get("ref_roles") or {}
     loc_bagli = bool(str(s.get("location") or "").strip())
     loc = s.get("location")
+    acik_deniz_yalitildi = False
+    shot_kaynak_metin = _plan_bagla.plan_metinleri(s)["tam"]
+    if loc and _plan_bagla.acik_deniz_plani_mi(shot_kaynak_metin):
+        if _plan_bagla.rihtim_veya_guverte_mekani_mi(loc, (cont.get("locations") or {}).get(loc)):
+            print(f"UYARI: {s['id']}: acik deniz planinda '{loc}' mekani yalitildi (rihtim/guverte sizintisi engellendi).")
+            loc = ""
+            loc_bagli = False
+            acik_deniz_yalitildi = True
     if not loc:
         kilitli_loc = _film_kilitli_yedek(film, cont, "locations")
         if len(kilitli_loc) == 1 and _yedek_planla_uyumlu_mu(s, cont, "locations", kilitli_loc[0][0]):
@@ -1429,10 +1579,15 @@ def k_kare(a):
     look = ", ".join(p for p in look_parcalar if p)
     if a.mod == "eskiz" or grafik:
         look = ""
+    kf_negatif = "" if (a.mod == "eskiz" or grafik) else keyframe_negatif(film, cont)
     kl = film / "03_previz" / "keyframes"
     hangi = a.hangi or varsayilan_hangi(s)
     setler = [("baslangic", "")] * (hangi != "bitis") + [("bitis", "__bitis")] * (hangi != "baslangic")
-    s_etkin = {**s, **({"location": loc} if loc else {}), **({"time": zaman} if zaman else {})}
+    s_etkin = {
+        **s,
+        **({"location": ""} if acik_deniz_yalitildi else ({"location": loc} if loc else {})),
+        **({"time": zaman} if zaman else {}),
+    }
     dna_film = None if (a.mod == "eskiz" or grafik) else film
     sahneler = {ne: kare_sahnesi(s_etkin, ne, cont, film=dna_film) for ne, _ in setler}   # bitis istemi bossa hicbir kare uretilmeden durur
     if dna_film is not None and "baslangic" in sahneler:
@@ -1447,6 +1602,8 @@ def k_kare(a):
         aktif_props = list(s.get("props") or [])
         bagsiz_plan = not aktif_kar and not aktif_props and not loc_bagli and not zaman_bagli
         kare_uyarilari = []
+        if acik_deniz_yalitildi:
+            kare_uyarilari.append("acik deniz planinda rihtim/guverte mekan referansi yalitildi")
         if bagsiz_plan:
             kare_uyarilari.append("plan kimliklere bagli degil")
             print(f"UYARI: {s['id']}: plan kimliklere bagli degil")
@@ -1565,6 +1722,7 @@ def k_kare(a):
                 yakin_kadraj=yakin, hareketli=hareketli,
                 look=look, kurallar=kurallar, relative_scale=rel_scale,
                 yeni_kadraj=(ne == "baslangic" and not glb_kilitli), kadraj_etiket=kadraj_etiket,
+                negatif=kf_negatif,
             )
             if not getattr(a, "dry_run", False):
                 if kare_uyarilari:
@@ -1584,7 +1742,7 @@ def k_kare(a):
 def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False,
                loc_id=None, sayilar=None, coklu_pano=False, yakin_kadraj=False,
                hareketli=False, look="", kurallar="", relative_scale="",
-               yeni_kadraj=False, kadraj_etiket=""):
+               yeni_kadraj=False, kadraj_etiket="", negatif=""):
     """Tek aday: referans varsa duzenleme, yoksa metinden uretim. insansiz: brief insani yasakliyor ve planda karakter yok."""
     refler, adlar, roller, loc, lr, *ek = ref
     isik_no = ek[0] if ek else None
@@ -1595,9 +1753,19 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False,
     look_on = f"{look}. " if look else ""
     kurallar_eki = f"{kurallar}. " if kurallar else ""
     olcek_eki = f"Relative scale: {relative_scale}. " if relative_scale else ""
+    avoid_parcalar = [p.strip() for p in str(negatif or "").split(",") if p.strip()][:12]
+    avoid_eki = (
+        f" Avoid: {', '.join(avoid_parcalar)}."
+        if (avoid_parcalar and not grafik and getattr(a, "mod", "foto") != "eskiz")
+        else ""
+    )
     if not refler:
         kimler_metin = f"Featuring {' and '.join(adlar)}. " if adlar else ""
-        calistir_motor("t2i", f"{sahne}. {look_on}{kimler_metin}{olcek_eki}{yok}{kurallar_eki}{stil}.", out, w, h, seed, (), a.dry_run)
+        prompt = f"{sahne}. {look_on}{kimler_metin}{olcek_eki}{yok}{kurallar_eki}{stil}.{avoid_eki}"
+        if negatif:
+            calistir_motor("t2i", prompt, out, w, h, seed, (), a.dry_run, negatif)
+        else:
+            calistir_motor("t2i", prompt, out, w, h, seed, (), a.dry_run)
         return
     loc_rol = (roller.get(loc_id) or roller.get(loc) or "texture and space reference only, do not inherit camera framing") if (loc_id or loc) else ""
     yer = f"in the place shown in image {len(refler)} ({loc_rol})" if lr else (f"in {loc}" if loc else "")
@@ -1646,8 +1814,11 @@ def _kare_uret(a, out, sahne, seed, ref, cerceve, grafik=False, insansiz=False,
             "use the reference image(s) ONLY for the subject's physical design and materials; NEVER copy the reference "
             "image's camera angle, framing, or background layout. "
         ) if (yeni_kadraj and refler) else ""
-        prompt = f"{yeniden_kadraj}{sahne}. {look_on}Compose a single film frame: {kimler} {yer}. {sayi}{koru_cumlesi}{mekan_cumlesi}{insan_kurali}{stil}."
-    calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
+        prompt = f"{yeniden_kadraj}{sahne}. {look_on}Compose a single film frame: {kimler} {yer}. {sayi}{koru_cumlesi}{mekan_cumlesi}{insan_kurali}{stil}.{avoid_eki}"
+    if negatif:
+        calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run, negatif)
+    else:
+        calistir_motor("edit", prompt, out, w, h, seed, refler, a.dry_run)
 
 
 # ------------------------------------------------------------------ bolgesel duzeltme (piksel kesin)

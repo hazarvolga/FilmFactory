@@ -62,7 +62,10 @@ concrete and visual.
 - characters: every person, human group (such as a couple, family, owner or crew), animal or creature that appears on screen (named or described in the story); none if the brief forbids people.
   EXCEPTION to the short-description rule: for a person or human group write 25 to 45 words: age and build, face and hair, and the clothing
   piece by piece with its material and colour, exactly as the era and place of the story require (a 17th-century Ottoman sea
-  captain wears a long kaftan, sash and turban, never modern clothes). Two different named people must differ visibly
+  captain, pasha or carpenter wears a kaftan, entari, loose shalwar/salvar, woven sash/kusak, wool aba, turban/kavuk/sarik,
+  yemeni or curved-toe leather boots; NEVER Western European buttoned coats, heavy dark wool coats, fitted breeches, ornate
+  brass buttons, tailored suits, modern shirts, jackets or trousers). NEVER invent unmentioned age/build labels like
+  'in his middle years', 'middle-aged', 'lean frame' or role-based fake ages like 'captain's age'. Two different named people must differ visibly
   (rank, age, clothing); never describe two characters with the same words.
   A ghost ship, phantom ship, ghost town or haunted house is a vehicle, place or object, never a character.
   For every character also pick tur: insan (a human person or human group), hayvan (an ordinary animal such as a cat, dog, mouse or horse), yaratik
@@ -232,11 +235,18 @@ def temiz_id(deger):
 
 
 def _girdi(brief_md, shots, anlatim="", kayitli=""):
+    import _tarif_denetim
     planlar = [{k: s.get(k, "") for k in ("id", "purpose", "size", "location", "time", "characters", "lighting", "mood")}
                for s in shots if not _sureklilik_kalite.sablon_plan_mi(s)]
+    donem_ipucu = donem_cikar(brief_md, anlatim)
+    kiyafet_kural = _tarif_denetim.donem_kiyafet_yonergesi(donem_ipucu) if donem_ipucu else ""
+    donem_blok = (
+        f"FILM ERA: {donem_ipucu}\nPERIOD COSTUME LAYER (MANDATORY): {kiyafet_kural}\n\n"
+        if kiyafet_kural else ""
+    )
     hikaye = f"STORY (director's own words):\n{anlatim.strip()[:MAX_ANLATIM]}\n\n" if anlatim.strip() else ""
     kayit = f"REGISTERED (reuse these exact ids):\n{kayitli.strip()}\n\n" if kayitli.strip() else ""
-    metin = f"BRIEF:\n{brief_md.strip()}\n\n{kayit}{hikaye}SHOTS:\n{json.dumps(planlar, ensure_ascii=False)}"
+    metin = f"BRIEF:\n{brief_md.strip()}\n\n{donem_blok}{kayit}{hikaye}SHOTS:\n{json.dumps(planlar, ensure_ascii=False)}"
     return metin[:MAX_GIRDI + MAX_ANLATIM]
 
 
@@ -582,7 +592,7 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
         raise OneriHatasi(503, "Yerel dil modeline ulasilamadi (MLX-Serve kapali olabilir).") from exc
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise OneriHatasi(502, "Dil modelinin yaniti okunamadi; tekrar deneyin.") from exc
-    sonuc = temizle(ham, brief_md, {s.get("id") for s in shots}, anlatim=anlatim)
+    sonuc = temizle(ham, brief_md, {s.get("id") for s in shots}, anlatim=anlatim, shots=shots)
     sonuc["uyarilar"].extend(kesme_uyarilari)
     hikaye = f"{anlatim}\n{brief_md}"
     donem_ipucu = str(sonuc["oneri"].get("donem") or "")
@@ -610,7 +620,7 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
         ipucu = "COVERAGE: " + " ".join(parcalar) + " Keep existing items and return the full JSON again."
         govde2 = {**govde, "messages": [*govde["messages"], {"role": "assistant", "content": json.dumps(ham)}, {"role": "user", "content": ipucu}]}
         try:
-            sonuc = temizle(json.loads(gonder(govde2)["choices"][0]["message"]["content"]), brief_md, {s.get("id") for s in shots}, anlatim=anlatim)
+            sonuc = temizle(json.loads(gonder(govde2)["choices"][0]["message"]["content"]), brief_md, {s.get("id") for s in shots}, anlatim=anlatim, shots=shots)
         except (_prompt_saglayici.SaglayiciHatasi, _mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
             pass
         _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye))
@@ -730,7 +740,7 @@ def donem_doldur(film, yaz=True):
     return cikarilan
 
 
-def temizle(ham, brief_md, plan_idleri, anlatim=""):
+def temizle(ham, brief_md, plan_idleri, anlatim="", shots=None):
     if not isinstance(ham, dict):
         raise OneriHatasi(502, "Dil modelinin yaniti beklenen bicimde degil.")
     adlar = _yorumcu._ozel_adlar(f"{brief_md}\n{anlatim}")
@@ -819,8 +829,18 @@ def temizle(ham, brief_md, plan_idleri, anlatim=""):
             oneri["kacinilacaklar"] = "insan, ekip, figüran yok"
     _sureklilik_kalite.sablon_celiski_temizle(oneri, tr_etiketler, hikaye, uyarilar)
     _sureklilik_kalite.hayvan_anatomisi_duzelt(oneri, uyarilar)
-    if tr_etiketler:
-        oneri["tr_etiketler"] = tr_etiketler
+    # SK-2: Karakter tariflerindeki sahte meslek yasi / uydurma ozellik temizligi
+    import _mekan_denetim
+    import _tarif_denetim
+    kt_map = oneri.get("karakter_turleri") or {}
+    for cid, tarif in list((oneri.get("characters") or {}).items()):
+        if kt_map.get(cid, _karakter.karakter_turu(tarif)) != "insan":
+            continue
+        tr_c = str((tr_etiketler.get("characters") or {}).get(cid) or "")
+        temiz_c, ayik_c = _tarif_denetim.uydurma_temizle(tarif, kaynak_tarif=f"{hikaye}\n{tr_c}")
+        if temiz_c and ayik_c:
+            oneri["characters"][cid] = temiz_c
+            uyarilar.append(f"{cid}: kaynakta olmayan yas/beden uydurmasi temizlendi ({', '.join(ayik_c[:4])})")
     baglar = []
     for b in ham.get("plan_baglari") or []:
         if not isinstance(b, dict) or b.get("shot") not in plan_idleri:
@@ -831,6 +851,41 @@ def temizle(ham, brief_md, plan_idleri, anlatim=""):
                        "location": loc if loc in oneri["locations"] else "",
                        "time": zaman if zaman in oneri["time_of_day"] else "",
                        "characters": karakter})
+    # SK-3 & SK-3 P2: Mekan yer adi celiskisi (kimlige/bagli plana ozgu kanit) ve tarihi Osmanli/Istanbul silueti korumasi
+    donem_etkin = str(oneri.get("donem") or "").strip()
+    for lid, ltarif in list((oneri.get("locations") or {}).items()):
+        tr_l = str((tr_etiketler.get("locations") or {}).get(lid) or "")
+        kimlik_l, bagli_l = _mekan_denetim.mekan_kaynagi_topla(
+            lid, {"tr": tr_l}, shots=shots or [], plan_baglari=baglar,
+        )
+        duz_l, notlar_l = _mekan_denetim.mekan_duzelt(
+            ltarif,
+            kimlik_metni=kimlik_l,
+            bagli_metin=bagli_l,
+            film_metni=hikaye,
+            dil="en",
+            donem=donem_etkin,
+            loc_id=lid,
+        )
+        if notlar_l:
+            oneri["locations"][lid] = duz_l
+            for nl in notlar_l:
+                uyarilar.append(f"{lid}: {nl}")
+        if tr_l:
+            duz_tr, _ = _mekan_denetim.mekan_duzelt(
+                tr_l,
+                kimlik_metni=kimlik_l,
+                bagli_metin=bagli_l,
+                film_metni=hikaye,
+                dil="tr",
+                donem=donem_etkin,
+                siluet_koru=False,
+                loc_id=lid,
+            )
+            if duz_tr != tr_l:
+                tr_etiketler.setdefault("locations", {})[lid] = duz_tr
+    if tr_etiketler:
+        oneri["tr_etiketler"] = tr_etiketler
     oneri["plan_baglari"] = baglar
     return {"oneri": oneri, "uyarilar": uyarilar}
 
@@ -1186,25 +1241,31 @@ _SERBEST_GRUP = (
 )
 
 
-def onerileri_terfi_et(film, adlar=None, yaz=False):
+def onerileri_terfi_et(film, adlar=None, yaz=False, *, kaynak="senaryo_terfi", tumu=False, ek_oneriler=None):
     """Kilitli giris: yaz=True iken continuity.json oku-degistir-yaz dongusu flock altinda calisir."""
     if not yaz:
-        return _onerileri_terfi_et_ic(film, adlar, yaz)
+        return _onerileri_terfi_et_ic(film, adlar, yaz, kaynak=kaynak, tumu=tumu, ek_oneriler=ek_oneriler)
     with _ortak.dosya_kilidi(Path(film) / "continuity.json"):
-        return _onerileri_terfi_et_ic(film, adlar, yaz)
+        return _onerileri_terfi_et_ic(film, adlar, yaz, kaynak=kaynak, tumu=tumu, ek_oneriler=ek_oneriler)
 
 
-def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
+def _onerileri_terfi_et_ic(film, adlar=None, yaz=False, *, kaynak="senaryo_terfi", tumu=False, ek_oneriler=None):
     """02_senaryo/senaryo.json icindeki yeni_oneriler ve kayitsiz serbest_beyan ogelerini continuity.json'a terfi ettirir.
-    yaz=True iken mevcut continuity.json icin zaman damgali continuity.json.<zaman>.v1.bak yedegi alir (oncekiler korunur); asset_states ve spatial_layouts alanlarini korur."""
+    yaz=True iken mevcut continuity.json icin zaman damgali continuity.json.<zaman>.v1.bak yedegi alir (oncekiler korunur); asset_states ve spatial_layouts alanlarini korur.
+    SK-4/SK-6 P2: Otomatik (kaynak='otomatik') ve toplu (tumu=True / adlar=None) terfi, yok sayilmis onerileri
+    _senaryo.kayitsiz_oneriler ortak yardimcisi uzerinden suzer; yonetmenin acik tekil secimi (kaynak!='otomatik',
+    adlar verilmis, tumu=False) izinli olur ve terfi edilen ogeyi yok_sayilanlar listesinden cikarir."""
+    import _plan_bagla
+    import _senaryo
     film = Path(film)
     sen_yol = film / "02_senaryo" / "senaryo.json"
     cont_yol = film / "continuity.json"
     sen = _ortak.json_oku(sen_yol, {}) or {}
     cont = _ortak.json_oku(cont_yol, {}) or {}
 
+    kaynak_deger = str(kaynak or "senaryo_terfi").strip() or "senaryo_terfi"
     filtre = None
-    if adlar is not None:
+    if adlar is not None and not tumu:
         ham_filtre = [adlar] if isinstance(adlar, str) else list(adlar)
         filtre = set()
         for x in ham_filtre:
@@ -1214,6 +1275,11 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
                 tid = temiz_id(xs)
                 if tid:
                     filtre.add(tid)
+
+    # Yonetmenin acik tekil terfi secimi (kaynak != 'otomatik', belirli adlar secili, tumu=False)
+    acik_tekil_yonetmen = bool((not tumu) and filtre and kaynak_deger != "otomatik")
+    yok_sayilan = _senaryo.yok_sayilanlar(film)
+    grup_tur = {g: t for t, g in _senaryo.TUR_KIMLIK_GRUBU.items()}
 
     brief_m = (film / "00_brief" / "brief.md").read_text(encoding="utf-8") if (film / "00_brief" / "brief.md").is_file() else ""
     anlatim_m = (film / "00_brief" / "anlatim.md").read_text(encoding="utf-8") if (film / "00_brief" / "anlatim.md").is_file() else ""
@@ -1225,14 +1291,14 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
     atlanan = []
     gorulen = set()
 
-    def _aday_ekle(grup, ham_ad, neden="", kaynak_etiket=""):
+    def _aday_ekle(grup, ham_ad, neden="", kaynak_etiket="", id_en=""):
         ad_str = str(ham_ad or "").strip()
         if not ad_str or ad_str == "_yok":
             return
-        oid = temiz_id(ad_str)
+        oid = temiz_id(id_en) if str(id_en or "").strip() else temiz_id(ad_str)
         if not oid or placeholder_mi(oid, ad_str) or _kimlik_ad.plan_kimligi_mi(oid):
             return
-        if filtre is not None and oid not in filtre and ad_str.lower() not in filtre:
+        if filtre is not None and oid not in filtre and temiz_id(ad_str) not in filtre and ad_str.lower() not in filtre:
             return
         if kaynak_etiket == "sureklilik_suzgec" and filtre is None:
             atlanan.append({"grup": grup, "id": oid, "ad": ad_str, "neden": "sureklilik_suzgec_elendi"})
@@ -1246,12 +1312,16 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
         gorulen.add(anahtar)
         adaylar.append((grup, oid, ad_str, str(neden or "").strip()))
 
-    for y in sen.get("yeni_oneriler") or []:
+    ek_liste = list(ek_oneriler or [])
+    if ek_oneriler is None and (film / "03_previz" / "shotlist.json").is_file():
+        ek_liste = list((_plan_bagla.planlari_bagla(film, yaz=False) or {}).get("yeni_oneriler") or [])
+
+    for y in [*(sen.get("yeni_oneriler") or []), *ek_liste]:
         if not isinstance(y, dict):
             continue
         grup = TUR_GRUP.get(str(y.get("tur") or "").strip().lower())
         if grup:
-            _aday_ekle(grup, y.get("ad"), y.get("neden") or "", str(y.get("kaynak") or "").strip())
+            _aday_ekle(grup, y.get("ad"), y.get("neden") or "", str(y.get("kaynak") or "").strip(), str(y.get("id_en") or ""))
 
     for s in sen.get("sahneler") or []:
         if not isinstance(s, dict):
@@ -1261,7 +1331,7 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
                 continue
             grup = TUR_GRUP.get(str(y.get("tur") or "").strip().lower())
             if grup:
-                _aday_ekle(grup, y.get("ad"), y.get("neden") or "", str(y.get("kaynak") or "").strip())
+                _aday_ekle(grup, y.get("ad"), y.get("neden") or "", str(y.get("kaynak") or "").strip(), str(y.get("id_en") or ""))
         sb = s.get("serbest_beyan")
         if isinstance(sb, dict):
             for alan, grup, liste_mi in _SERBEST_GRUP:
@@ -1269,6 +1339,22 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
                 ogeler = deger if (liste_mi and isinstance(deger, list)) else ([deger] if deger else [])
                 for oge in ogeler:
                     _aday_ekle(grup, oge, "gecis 1 serbest_beyan")
+
+    # SK-4/SK-6 P2: Otomatik ve toplu yolda yok sayilan oneriler _senaryo.kayitsiz_oneriler ortak yardimcisiyla suzulur
+    if not acik_tekil_yonetmen and yok_sayilan and adaylar:
+        aday_kayitlari = [
+            {"tur": grup_tur.get(g, ""), "ad": ham_ad, "_idx": idx}
+            for idx, (g, _oid, ham_ad, _neden) in enumerate(adaylar)
+        ]
+        kalan_idx = {o["_idx"] for o in _senaryo.kayitsiz_oneriler(aday_kayitlari, {}, yok_sayilan)}
+        suzulen = []
+        for idx, oge in enumerate(adaylar):
+            g, oid, ham_ad, _neden = oge
+            if idx not in kalan_idx:
+                atlanan.append({"grup": g, "id": oid, "ad": ham_ad, "neden": "yok_sayildi"})
+            else:
+                suzulen.append(oge)
+        adaylar = suzulen
 
     yeni = dict(cont)
     for g in GRUPLAR:
@@ -1288,13 +1374,22 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
         if es:
             atlanan.append({"grup": grup, "id": oid, "ad": ham_ad, "neden": "ayni_varlik", "kayitli": es})
             continue
-        kayit = {"description": ham_ad, "tr": ham_ad, "kaynak": "senaryo_terfi"}
+        sablon = _plan_bagla.terfi_sablonu(grup, oid, ham_ad=ham_ad)
+        kayit = {
+            "description": (sablon["description"] if sablon and sablon.get("description") else ham_ad),
+            "tr": ham_ad,
+            "kaynak": kaynak_deger,
+        }
         if neden:
             kayit["not"] = neden
         if grup == "characters":
-            kayit["tur"] = _karakter.karakter_turu(ham_ad)
+            kayit["tur"] = (sablon.get("tur") if sablon else None) or _karakter.karakter_turu(ham_ad)
         elif grup == "objects":
-            kayit["tur"] = "diger"
+            obj_tur = (sablon.get("tur") if sablon else None) or "diger"
+            kayit["tur"] = obj_tur
+            if obj_tur in KRITIK_TURLER:
+                kayit["kritik"] = True
+                kayit["kritik_kaynak"] = "kural"
         yeni[grup][oid] = kayit
         eklenen.append({"grup": grup, "id": oid, "ad": ham_ad, "neden": neden})
 
@@ -1302,8 +1397,13 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
     if yaz and eklenen:
         yeni["schema_version"] = "2.0"
         if cont_yol.exists():
-            import _senaryo  # zaman damgali yedek yardimcisi (dairesel import olmasin diye yerel)
             yedek_str = str(_senaryo.yedekle_v1(cont_yol))
         _ortak.json_yaz(cont_yol, yeni)
+        if acik_tekil_yonetmen and yok_sayilan:
+            for item in eklenen:
+                tur_k = grup_tur.get(item["grup"])
+                _senaryo.oneri_yok_say_kaldir(film, item["ad"], tur=tur_k)
+                if item["id"] != item["ad"]:
+                    _senaryo.oneri_yok_say_kaldir(film, item["id"], tur=tur_k)
 
     return {"eklenen": eklenen, "atlanan": atlanan, "yedek": yedek_str, "yazildi": bool(yaz and eklenen)}

@@ -92,6 +92,9 @@ TR_EN_GRUPLAR: tuple[tuple[str, ...], ...] = (
     ("fener", "lamba", "lantern", "lamp"),
     ("mum", "candle"),
     ("boru", "horn", "trumpet"),
+    ("fitil", "fuse", "linstock", "slowmatch"),
+    ("tavlon", "gundeck"),
+    ("mico", "cabinboy"),
     ("araba", "otomobil", "car", "vehicle", "sedan", "automobile"),
     ("kamyon", "truck", "lorry"),
     ("tren", "train", "locomotive"),
@@ -178,6 +181,34 @@ COKLU_TERIMLER: tuple[tuple[str, str], ...] = (
     ("iron spike", "iron_spike"),
     ("bronz top", "bronze_cannon"),
     ("bronze cannon", "bronze_cannon"),
+    ("top guverte", "gun_deck"),
+    ("gun deck", "gun_deck"),
+    ("tavlon top", "gun_deck"),
+    ("acik deniz", "open_sea"),
+    ("open sea", "open_sea"),
+    ("firtina denizi", "open_sea"),
+    ("stormy sea", "open_sea"),
+    ("akdeniz dalga", "open_sea"),
+    ("kara dalga", "open_sea"),
+    ("deniz sisi", "open_sea"),
+    ("denizde yanan", "open_sea"),
+    ("dalgalar arasindan", "open_sea"),
+    ("dalgalar uzerinde", "open_sea"),
+    ("firtina gece", "storm_night"),
+    ("firtinali gece", "storm_night"),
+    ("stormy night", "storm_night"),
+    ("mavi simsek", "storm_night"),
+    ("kiyamet firtina", "storm_night"),
+    ("kara sancak", "black_flag"),
+    ("siyah sancak", "black_flag"),
+    ("black banner", "black_flag"),
+    ("black flag", "black_flag"),
+    ("pirinc boru", "brass_horn"),
+    ("kiyamet boru", "brass_horn"),
+    ("brass horn", "brass_horn"),
+    ("top fitil", "cannon_fuse"),
+    ("yanan fitil", "cannon_fuse"),
+    ("burning fuse", "cannon_fuse"),
     ("kaptan kamara", "captain_cabin"),
     ("kaptan kabin", "captain_cabin"),
     ("captain cabin", "captain_cabin"),
@@ -253,6 +284,61 @@ _TR_EKLER = frozenset({
 
 # Hayalet/phantom ayirimi: hayalet gemi normal gemi kimligiyle karismasin.
 _HAYALET_RE = re.compile(r"\b(hayalet|ghost|phantom)\b", re.IGNORECASE)
+
+# Acik deniz plani tespiti ve rihtim/guverte/kapali mekan yalitimi (SK-4 / SK-5).
+_ACIK_DENIZ_PLAN_RE = re.compile(
+    r"\b(?:"
+    r"a[cç][iı]k\s+deniz\w*|f[iı]rt[iı]na\s+denizi\w*|open\s+(?:stormy\s+)?sea\b|stormy\s+sea\b|open\s+ocean\b|"
+    r"sis\s+duvar[iı]ndan\s+[cç][iı]kan|deniz\s+sisi\s+duvar\w*|denizde\s+yanan\w*|"
+    r"(?:kara|dev|akdeniz)\s+dalga\w*|dalgalar\s+(?:[uü]zerinde|aras[iı]ndan)|"
+    r"pruva(?:s[iı]n[iı]n)?\s+(?:kameraya\s+)?h[uü]cum\w*|kameray[iı]\s+yutan\s+(?:kara\s+)?pruva\w*"
+    r")\b",
+    re.IGNORECASE,
+)
+_YERLESIK_MEKAN_PLAN_RE = re.compile(
+    r"\b(?:"
+    r"g[uü]verte(?:de|ye|sine|sinde)|ana\s+g[uü]verte\w*|alt\s+g[uü]verte\w*|top\s+g[uü]verte\w*|tavlon\w*|"
+    r"on\s+the\s+deck|main\s+deck|lower\s+deck|gun\s+deck|"
+    r"kamara(?:da|s[iı]nda)|in\s+the\s+cabin|captain'?s?\s+cabin|"
+    r"ambar(?:da|a|d[aı])|in\s+the\s+hold|"
+    r"r[iı]ht[iı]m(?:da|a|d[aı])|tersane\s+r[iı]ht[iı]m\w*|iskele(?:de|\s+tahtas\w*)|"
+    r"on\s+the\s+(?:wharf|quay|pier)|at\s+the\s+(?:wharf|quay|shipyard)|"
+    r"galata\s+(?:ta[sş]\s+)?sokak\w*|ta[sş]\s+sokak\w*"
+    r")\b",
+    re.IGNORECASE,
+)
+_ACIK_DENIZ_MEKAN_RE = re.compile(
+    r"\b(?:acik\s+deniz|a[cç][iı]k\s+deniz|firtina\s+denizi|f[iı]rt[iı]na\s+denizi|"
+    r"open\s+(?:stormy\s+)?sea|stormy\s+sea|open\s+ocean|high\s+seas|mediterranean\s+sea)\b",
+    re.IGNORECASE,
+)
+_RIHTIM_GUV_KAPALI_RE = re.compile(
+    r"\b(?:"
+    r"shipyard|wharf|quay|pier|dock|r[iı]ht[iı]m\w*|tersane\w*|iskele\w*|"
+    r"deck|g[uü]verte\w*|cabin|kamara\w*|hold|ambar\w*|"
+    r"street|sokak\w*|alley|galata|tower|kule\w*|room|oda\w*|interior|office|kitchen"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def acik_deniz_plani_mi(metin: str) -> bool:
+    """Plan metni acik deniz/firtina denizi dis cekimi mi? (Guverte/rihtim/kamara/ambar planlarini dislar.)"""
+    temiz = yerine_temizle(str(metin or ""))
+    if not temiz.strip():
+        return False
+    if _YERLESIK_MEKAN_PLAN_RE.search(temiz):
+        return False
+    return bool(_ACIK_DENIZ_PLAN_RE.search(temiz))
+
+
+def rihtim_veya_guverte_mekani_mi(lid: str, kayit: Any) -> bool:
+    """Mekan kaydi acik deniz degil de rihtim, tersane, guverte, kamara, ambar veya sehir mekaniysa True."""
+    tr_m, en_m = _kayit_metni(kayit)
+    birlesik = f"{str(lid or '').replace('_', ' ')} {tr_m} {en_m}"
+    if _ACIK_DENIZ_MEKAN_RE.search(birlesik):
+        return False
+    return bool(_RIHTIM_GUV_KAPALI_RE.search(birlesik))
 
 # Birbiriyle celisen saat dilimleri (or. alacakaranlik/gunduz planina derin gece baglanmasin).
 _SAAT_CELISKI: dict[str, tuple[str, ...]] = {
@@ -565,16 +651,24 @@ def _karakter_esles(metin_bilgi: dict[str, Any], characters: dict[str, Any]) -> 
             eslesen.append(cid)
             continue
 
-        # 3) Benzersiz ozel ad parcasi (unvan olmayan, baska karakterde gecmeyen, en az 5 harf, metinde buyuk harfli)
+        # 3) Benzersiz ozel ad parcasi (unvan olmayan, baska karakterde gecmeyen, en az 4 harf)
         ozel_parcalar = [
             w for w in kar_id_sozcuk[cid]
-            if len(w) >= 5 and w not in UNVAN_SOZCUKLER and w not in _ES_ANLAM and sozcuk_sayaci.get(w, 0) == 1
+            if len(w) >= 4 and w not in UNVAN_SOZCUKLER and w not in _ES_ANLAM and sozcuk_sayaci.get(w, 0) == 1
         ]
         if ozel_parcalar and any(_tr_sozcuk_es(w, t) for w in ozel_parcalar for t in tokenler):
             eslesen.append(cid)
             continue
 
-        # 4) Hayvan veya yaratik karakterde tur adi (or. small_dog / kedi / kurtadam)
+        # 3b) Betimleyici figur kimligi (or. tekinsiz_gozlu_figur -> "... golgeli figurun gozlerine ... tekinsiz")
+        if "figur" in id_soz or "figure" in id_soz:
+            if any(_tr_sozcuk_es("figur", t) or _tr_sozcuk_es("figure", t) for t in tokenler):
+                diger = [w for w in id_soz if w not in ("figur", "figure") and w not in GENEL_SOZCUKLER]
+                if not diger or any(_tr_sozcuk_es(w, t) for w in diger for t in tokenler):
+                    eslesen.append(cid)
+                    continue
+
+        # 4) Hayvan veya yaratik karakterde tur adi (or. small_dog / kedi / kurtadam / kara_fareler)
         if tur in ("hayvan", "yaratik"):
             hayvan_kokleri = [w for w in id_soz if w not in GENEL_SOZCUKLER and w not in UNVAN_SOZCUKLER]
             if hayvan_kokleri and all(_token_var(w, tokenler) for w in hayvan_kokleri):
@@ -590,11 +684,15 @@ def _mekan_esles(metin_bilgi: dict[str, Any], locations: dict[str, Any]) -> str:
         return ""
     tokenler = metin_bilgi["tokenler"]
     kavramlar = metin_bilgi["kavramlar"]
+    tam = str(metin_bilgi.get("tam") or "")
     if not tokenler:
         return ""
 
+    acik_deniz_mi = acik_deniz_plani_mi(tam)
     en_iyi_id, en_iyi_puan = "", 0.0
     for lid, kayit in locations.items():
+        if acik_deniz_mi and rihtim_veya_guverte_mekani_mi(lid, kayit):
+            continue
         tr_metin, en_metin = _kayit_metni(kayit)
         kaynak = f"{lid.replace('_', ' ')} {tr_metin} {en_metin}"
         loc_kavram = _genislet_kavramlar(kaynak)
@@ -607,15 +705,21 @@ def _mekan_esles(metin_bilgi: dict[str, Any], locations: dict[str, Any]) -> str:
 
         puan = 0.0
 
+        # 0) Acik deniz plani -> acik_deniz / open_sea mekanina guclu eslesme
+        if acik_deniz_mi and ("open_sea" in loc_kavram or _ACIK_DENIZ_MEKAN_RE.search(kaynak)):
+            puan += 6.5
+
         # 1) Ozel yer adi eslesmesi (or. Galata, Kasimpasa, Marmara)
         for y in ozel_yer:
             if any(_tr_sozcuk_es(y, t) for t in tokenler):
                 puan += 6.0
 
-        # 2) Birlesik mekan kavramlari (or. captain_cabin, lower_deck, main_deck, stone_street, bronze_cannon)
+        # 2) Birlesik mekan kavramlari (or. captain_cabin, lower_deck, gun_deck, open_sea, main_deck, stone_street, drydock)
         ortak_kavram = kavramlar & loc_kavram
         for k in ortak_kavram:
-            puan += 5.0 if k in ("captain_cabin", "lower_deck", "main_deck", "stone_street", "drydock") else 3.5
+            puan += 6.0 if k in ("gun_deck", "open_sea") else (
+                5.0 if k in ("captain_cabin", "lower_deck", "main_deck", "stone_street", "drydock") else 3.5
+            )
 
         # 3) Kimlik sozcukleri (or. shipyard + wharf, galleon + deck, captain + cabin, ship + hold)
         # "ship" / "galleon" tek basina mekani ayirt etmez (hem galleon_deck hem ship_hold'da gecer)
@@ -653,12 +757,16 @@ def _mekan_esles(metin_bilgi: dict[str, Any], locations: dict[str, Any]) -> str:
                 ek_hit += 1
         puan += min(4.5, ek_hit * 1.1)
 
-        # 5) Alt guverte vs ana guverte ayirimi: planda "alt guverte" / "lower deck" / "ambar" varsa
-        #    ana guverte (galleon_deck) yerine alt bolum (ship_hold) one cikar.
+        # 5) Alt guverte / top guvertesi vs ana guverte ayirimi:
+        if "gun_deck" in kavramlar:
+            if "gun_deck" in loc_kavram or any(w in id_soz for w in ("tavlon", "gundeck")):
+                puan += 5.5
         if "lower_deck" in kavramlar or any(_tr_sozcuk_es("ambar", t) for t in tokenler):
-            if "hold" in id_soz or "lower_deck" in loc_kavram:
+            if "gun_deck" in kavramlar and ("gun_deck" in loc_kavram or "top" in id_soz):
+                puan += 5.5
+            elif "hold" in id_soz or "lower_deck" in loc_kavram:
                 puan += 4.5
-            elif "deck" in id_soz and "lower" not in id_soz and "lower_deck" not in loc_kavram:
+            elif "deck" in id_soz and "lower" not in id_soz and "lower_deck" not in loc_kavram and "gun_deck" not in loc_kavram:
                 puan -= 4.0
 
         if puan > en_iyi_puan:
@@ -756,8 +864,11 @@ def _nesne_esles(metin_bilgi: dict[str, Any], objects: dict[str, Any], *, tarihs
             if not (ozel_gemi_adi and any(_tr_sozcuk_es(w, t) for w in ozel_gemi_adi for t in tokenler)):
                 continue
 
-        # 1) Birlesik nesne kavrami (or. hourglass / kum saati, iron_spike / demir civi, digital_camera / smartphone)
-        cekirdek_kavram = {k for k in obj_kavram if k in ("hourglass", "iron_spike", "digital_camera", "smartphone")}
+        # 1) Birlesik nesne kavrami (or. hourglass / kum saati, iron_spike / demir civi, bronze_cannon / bronz toplar vb.)
+        cekirdek_kavram = {
+            k for k in obj_kavram
+            if k in ("hourglass", "iron_spike", "digital_camera", "smartphone", "bronze_cannon", "black_flag", "brass_horn", "cannon_fuse")
+        }
         if cekirdek_kavram:
             if kavramlar & cekirdek_kavram:
                 eslesen.append(oid)
@@ -767,6 +878,12 @@ def _nesne_esles(metin_bilgi: dict[str, Any], objects: dict[str, Any], *, tarihs
                 if any(_token_var(c, tokenler) for c in ("smartphone", "telefon", "phone", "cellphone", "ipad")):
                     eslesen.append(oid)
                 continue
+
+        # 1b) Hayalet kalyon / hayalet gemi: hem plan hem nesne hayaletse ve gemi/kalyon geciyorsa esle
+        if obj_hayalet and gemi_nesnesi:
+            if plan_hayalet and any(_token_var(g, tokenler) for g in ("kalyon", "galleon", "gemi", "ship")):
+                eslesen.append(oid)
+            continue
 
         # 2) Nesnenin ozel adi (or. AMAT -> galleon_amat)
         ozel_id = [w for w in id_soz if w not in _ES_ANLAM and len(w) >= 3]
@@ -869,6 +986,8 @@ def plani_bagla(shot: dict[str, Any], cont: dict[str, Any], ipucu: dict[str, Any
     ipucu_kar = [c for c in (ipucu.get("characters") or []) if c in characters]
     ipucu_loc = str(ipucu.get("location") or "").strip()
     ipucu_loc = ipucu_loc if ipucu_loc in locations else ""
+    if ipucu_loc and acik_deniz_plani_mi(bilgi["tam"]) and rihtim_veya_guverte_mekani_mi(ipucu_loc, locations.get(ipucu_loc)):
+        ipucu_loc = ""
     ipucu_time = str(ipucu.get("time") or "").strip()
     ipucu_time = ipucu_time if ipucu_time in time_of_day else ""
     tarihsel = _sureklilik_kalite.tarihsel_donem_mi(_ortak.donem(cont))
@@ -1071,12 +1190,197 @@ _EKSIK_OZNE_KATALOG: tuple[tuple[str, str, str, str, tuple[str, ...], tuple[str,
         (
             r"\bpirin[cç]\s+(?:haberle[sş]me\s+)?boru\w*\b",
             r"\bhaberle[sş]me\s+boru\w*\b",
+            r"\bk[iı]yamet\s+boru\w*\b",
             r"\bbrass\s+(?:speaking\s+)?(?:tube|horn|pipe|trumpet)\b",
             r"\bspeaking\s+tube\b",
         ),
         ("brass_horn", "brass_tube", "speaking_tube", "pirinc_boru", "speaking tube", "brass horn", "brass tube", "boru"),
     ),
+    (
+        "kara_sancak",
+        "kara sancak",
+        "nesne",
+        "donem_esya",
+        (
+            r"\b(?:kara|siyah)\s+sanca[kğ]\w*\b",
+            r"\bsanca[kğ](?:[iı]|a|ta|tan|la|lar\w*)?\b",
+            r"\bblack\s+(?:flag|banner|standard)\b",
+        ),
+        ("kara_sancak", "black_flag", "black_banner", "sancak", "flag", "banner", "standard"),
+    ),
+    (
+        "demir_civi",
+        "demir çivi",
+        "nesne",
+        "donem_esya",
+        (
+            r"\b(?:d[oö]vme\s+)?demir\s+[cç]ivi\w*\b",
+            r"\biron\s+(?:spike|nail|bolt)s?\b",
+        ),
+        ("demir_civi", "iron_spike", "iron_nail", "iron_anchor_bolt", "civi", "çivi", "spike", "nail"),
+    ),
+    (
+        "cekic",
+        "çekiç",
+        "nesne",
+        "arac_gerec",
+        (
+            r"\b[cç]eki[cç]\w*\b",
+            r"\b[cç]ekic\w*\b",
+            r"\bhammers?\b",
+        ),
+        ("cekic", "çekiç", "hammer", "mallet"),
+    ),
+    (
+        "bronz_toplar",
+        "bronz toplar",
+        "nesne",
+        "silah",
+        (
+            r"\bbronz\s+top(?:lar\w*|u|a|tan|un|la)?\b",
+            r"\bbronze\s+(?:naval\s+)?cannons?\b",
+            r"\bnaval\s+cannons?\b",
+        ),
+        ("bronz_toplar", "bronze_cannon", "bronze_cannons", "cannon", "cannons", "bronz toplar"),
+    ),
+    (
+        "top_fitili",
+        "fitil",
+        "nesne",
+        "donem_esya",
+        (
+            r"\b(?:top\s+|yanan\s+|parlayan\s+)?fitil(?:i|leri|ler|in|e|le)?\b",
+            r"\b(?:burning\s+|glowing\s+|lit\s+)?(?:cannon\s+)?(?:fuse|linstock|slow[- ]match)s?\b",
+        ),
+        ("top_fitili", "fitil", "cannon_fuse", "fuse", "linstock", "slow_match"),
+    ),
+    (
+        "mum",
+        "mum",
+        "nesne",
+        "donem_esya",
+        (
+            r"\bmum(?:u|un|a|da|dan|la|lu|lar\w*)?\b",
+            r"\bcandles?\b",
+            r"\bcandlelight\b",
+        ),
+        ("mum", "candle", "taper", "candlestick"),
+    ),
+    (
+        "acik_deniz",
+        "açık deniz",
+        "mekan",
+        "mekan",
+        (
+            r"\ba[cç][iı]k\s+deniz\w*\b",
+            r"\bf[iı]rt[iı]na\s+denizi\w*\b",
+            r"\bopen\s+(?:stormy\s+)?sea\b",
+            r"\bstormy\s+sea\b",
+            r"\b(?:dev\s+)?(?:akdeniz|kara)\s+dalga\w*\b",
+            r"\bdeniz\s+sisi\s+duvar\w*\b",
+            r"\bdenizde\s+yanan\w*\b",
+            r"\bdalgalar\s+(?:[uü]zerinde|aras[iı]ndan)\b",
+        ),
+        ("acik_deniz", "firtina_denizi", "open_sea", "stormy_sea", "open_ocean", "high_seas", "acik deniz", "firtina denizi"),
+    ),
+    (
+        "top_guvertesi",
+        "top güvertesi",
+        "mekan",
+        "mekan",
+        (
+            r"\b(?:tavlon\s+)?top\s+g[uü]verte\w*\b",
+            r"\balt\s+g[uü]verte\w*\b",
+            r"\bgun\s+deck\b",
+            r"\blower\s+(?:gun\s+)?deck\b",
+        ),
+        ("top_guvertesi", "alt_guverte", "gun_deck", "lower_deck", "tavlon", "top guvertesi", "alt guverte"),
+    ),
+    (
+        "firtina_gecesi",
+        "fırtına gecesi",
+        "saat",
+        "saat",
+        (
+            r"\bf[iı]rt[iı]na(?:l[iı])?\s+gece\w*\b",
+            r"\bstormy\s+night\b",
+            r"\bk[iı]yamet\s+f[iı]rt[iı]nas[iı]\b",
+            r"\b(?:mavi\s+)?[sş]im[sş]ek\w*\b",
+            r"\bf[iı]rt[iı]nadaki\b",
+        ),
+        (
+            "firtina_gecesi", "storm_night", "stormy_night", "lightning_storm", "tempest_night",
+            "firtina gecesi", "fırtına gecesi", "stormy night", "lightning", "simsek", "şimşek",
+        ),
+    ),
 )
+
+# Pilot otomatik terfi (SK-4) icin doneme uygun Ingilizce gorsel tarif sablonlari.
+_TERFI_SABLON: dict[tuple[str, str], dict[str, Any]] = {
+    ("characters", "mico"): {
+        "description": "Young cabin boy wearing coarse dark linen entari tunic, woven woolen waist sash, loose dark salvar, weathered bare feet or worn leather yemeni",
+        "tur": "insan",
+    },
+    ("characters", "tekinsiz_gozlu_figur"): {
+        "description": "Shadowed hooded human figure with pale unsettling deep-set eyes, draped in heavy dark woven wool cloak",
+        "tur": "insan",
+    },
+    ("characters", "kara_fareler"): {
+        "description": "Wet sleek black ship rats with coarse dark fur, sharp snouts, pink paws and long scaly tails",
+        "tur": "hayvan",
+    },
+    ("objects", "hayalet_kalyon"): {
+        "description": "Colossal weathered pale-timber three-masted 17th-century ghost war galleon with a towering carved gilded lion prow, ragged tattered dark sails and frayed rigging",
+        "tur": "tasit",
+    },
+    ("objects", "pirinc_boru"): {
+        "description": "Hand-held hammered 17th-century valveless conical brass naval horn with flared bell, aged patina and no modern piston valves",
+        "tur": "donem_esya",
+    },
+    ("objects", "kara_sancak"): {
+        "description": "Heavy coarse pitch-black woven wool naval war banner with weathered frayed hem and stitched rope edge",
+        "tur": "donem_esya",
+    },
+    ("objects", "demir_civi"): {
+        "description": "Thick hand-forged square-shafted black iron shipwright spike with hammered flat head and dark scale patina",
+        "tur": "donem_esya",
+    },
+    ("objects", "cekic"): {
+        "description": "Heavy 17th-century hand-forged iron shipwright hammer with worn dark ash wood handle",
+        "tur": "arac_gerec",
+    },
+    ("objects", "bronz_toplar"): {
+        "description": "Row of heavy cast-bronze 17th-century Ottoman naval cannons mounted on tarred oak wooden truck carriages aimed outward through timber gunports",
+        "tur": "silah",
+    },
+    ("objects", "top_fitili"): {
+        "description": "Twisted hemp artillery slow-match cannon fuse wound on a wooden linstock with glowing orange embers and thin grey smoke",
+        "tur": "donem_esya",
+    },
+    ("objects", "mum"): {
+        "description": "Single hand-dipped dripping tallow beeswax candle with warm flickering flame in a tarnished brass saucer holder",
+        "tur": "donem_esya",
+    },
+    ("locations", "acik_deniz"): {
+        "description": "Exterior, vast open stormy sea with towering dark churning waves, dense swirling sea mist, open dark horizon, no shoreline, no wharf, no people",
+    },
+    ("locations", "top_guvertesi"): {
+        "description": "Interior, low-ceilinged dark tarred-oak lower gun deck of a 17th-century Ottoman war galleon, heavy timber ribs, open side gunports, smoky air, no people",
+    },
+    ("time_of_day", "firtina_gecesi"): {
+        "description": "Violent storm night with pitch-black tempest clouds, sudden cold blue lightning flashes illuminating rain-lashed air and high-contrast shadows",
+    },
+}
+
+
+def terfi_sablonu(grup: str, oid: str, *, ham_ad: str = "") -> dict[str, Any] | None:
+    """Bilinen katalog kimligi icin Ingilizce gorsel tarif + tur sablonu dondurur (yoksa None)."""
+    eslesme = _TERFI_SABLON.get((grup, oid))
+    if eslesme is None and grup == "objects" and oid == "fitil":
+        eslesme = _TERFI_SABLON.get(("objects", "top_fitili"))
+    if eslesme is None and grup == "characters" and oid == "fareler":
+        eslesme = _TERFI_SABLON.get(("characters", "kara_fareler"))
+    return dict(eslesme) if eslesme is not None else None
 
 
 def _desen_olumlu_geciyor(desen: str, metin: str) -> bool:
@@ -1091,7 +1395,12 @@ def _desen_olumlu_geciyor(desen: str, metin: str) -> bool:
 def _kapsama_var_mi(grup_sozluk: dict[str, Any], kapsama: tuple[str, ...]) -> bool:
     for oid, kayit in (grup_sozluk or {}).items():
         tr_m, en_m = _kayit_metni(kayit)
-        birlesik = f"{oid} {str(oid).replace('_', ' ')} {tr_m} {en_m}".lower()
+        # Uzun aciklama cumlelerindeki yan ifadeler ("Mum isiginda ... kitap", "cekic darbeleriyle ... demir civi")
+        # baska bir nesneyi kapsiyor sanilmasin: kimlik ID'si + kisa TR baslik (veya son 3 sozcuk) + ilk EN oge bakilir.
+        tr_kel = tr_m.strip().rstrip(".").split()
+        tr_oz = tr_m if len(tr_kel) <= 5 else " ".join(tr_kel[-3:])
+        en_oz = re.split(r"\b(?:under|in|on|with|driven\s+by|lit\s+by)\b", en_m, maxsplit=1, flags=re.IGNORECASE)[0]
+        birlesik = f"{oid} {str(oid).replace('_', ' ')} {tr_oz} {en_oz}".lower()
         birlesik_kat = " ".join(_kimlik_ad.katla(birlesik))
         for k in kapsama:
             kl = k.lower()
@@ -1100,8 +1409,9 @@ def _kapsama_var_mi(grup_sozluk: dict[str, Any], kapsama: tuple[str, ...]) -> bo
                 if kl in birlesik or (k_kat and k_kat in birlesik_kat):
                     return True
             else:
-                if re.search(r"\b" + re.escape(kl) + r"\w*\b", birlesik) or (
-                    k_kat and re.search(r"\b" + re.escape(k_kat) + r"\w*\b", birlesik_kat)
+                # Tam sozcuk eslesmesi (ornegin "candlelight" icinden "candle" yanlis eslesmesin)
+                if re.search(r"\b" + re.escape(kl) + r"(?:s|es|lar|ler)?\b", birlesik) or (
+                    k_kat and re.search(r"\b" + re.escape(k_kat) + r"(?:s|es|lar|ler)?\b", birlesik_kat)
                 ):
                     return True
     return False
@@ -1120,30 +1430,46 @@ def eksik_kimlik_onerileri(
     c = cont if isinstance(cont, dict) else {}
     chars = c.get("characters") if isinstance(c.get("characters"), dict) else {}
     objs = c.get("objects") if isinstance(c.get("objects"), dict) else {}
+    locs = c.get("locations") if isinstance(c.get("locations"), dict) else {}
+    times = c.get("time_of_day") if isinstance(c.get("time_of_day"), dict) else {}
+    grup_harita = {
+        "karakter": chars,
+        "nesne": objs,
+        "mekan": locs,
+        "saat": times,
+    }
     insansiz = bool(
         _sureklilik_kalite._INSAN_YOK_RE.search(f"{brief_md or ''}\n{anlatim or ''}")
         or "no people" in str(c.get("kacinilacaklar_en") or "").lower()
     )
 
     plan_metin_map: list[tuple[str, str]] = []
+    plan_metin_by_id: dict[str, str] = {}
     for s in shots or []:
         if not isinstance(s, dict) or not s.get("id") or _sureklilik_kalite.sablon_plan_mi(s):
             continue
-        plan_metin_map.append((str(s["id"]), plan_metinleri(s)["tam"]))
+        pm = plan_metinleri(s)["tam"]
+        sid = str(s["id"])
+        plan_metin_map.append((sid, pm))
+        plan_metin_by_id[sid] = pm
 
-    sahne_parcalari: list[str] = []
+    sahne_metin_map: list[tuple[str, str]] = []
     if isinstance(senaryo, dict):
         for sc in senaryo.get("sahneler") or []:
             if not isinstance(sc, dict):
                 continue
+            sc_id = str(sc.get("id") or "").strip()
             metin_s = " ".join(
                 str(sc.get(k) or "").strip()
-                for k in ("baslik", "olay", "aksiyon", "gorsel", "metin", "ozet")
+                for k in ("baslik", "olay", "aksiyon", "gorsel", "metin", "ozet", "kaynak_satir")
                 if str(sc.get(k) or "").strip()
             )
-            if metin_s:
-                sahne_parcalari.append(metin_s)
+            bagli_plan_m = " ".join(plan_metin_by_id.get(str(pid), "") for pid in (sc.get("planlar") or []))
+            birlesik_s = yerine_temizle(f"{metin_s} {bagli_plan_m}".strip())
+            if birlesik_s:
+                sahne_metin_map.append((sc_id, birlesik_s))
 
+    sahne_parcalari = [m for _, m in sahne_metin_map]
     tum_metin = "\n".join(x for x in [anlatim or "", *sahne_parcalari, *(m for _, m in plan_metin_map)] if str(x).strip())
     if not tum_metin.strip():
         return []
@@ -1155,7 +1481,7 @@ def eksik_kimlik_onerileri(
             continue
         if not any(_desen_olumlu_geciyor(d, tum_metin) for d in desenler):
             continue
-        hedef_grup = chars if tur == "karakter" else objs
+        hedef_grup = grup_harita.get(tur, objs)
         if _kapsama_var_mi(hedef_grup, kapsama):
             continue
         ad = tr_ad
@@ -1166,6 +1492,7 @@ def eksik_kimlik_onerileri(
             continue
         gorulen.add(anahtar)
         eslesen_planlar = [sid for sid, pm in plan_metin_map if any(_desen_olumlu_geciyor(d, pm) for d in desenler)]
+        eslesen_sahneler = [sc_id for sc_id, sm in sahne_metin_map if sc_id and any(_desen_olumlu_geciyor(d, sm) for d in desenler)]
         oneriler.append({
             "id_en": id_en,
             "tur": tur,
@@ -1173,6 +1500,7 @@ def eksik_kimlik_onerileri(
             "ad": ad,
             "neden": f"Senaryo/plan metninde gecen '{ad}' icin continuity.json kaydi yok.",
             **({"planlar": eslesen_planlar} if eslesen_planlar else {}),
+            **({"sahneler": eslesen_sahneler, "sahne_id": eslesen_sahneler[0]} if eslesen_sahneler else {}),
         })
     return oneriler
 
@@ -1187,8 +1515,8 @@ def planda_kayitsiz_insan_var_mi(shot: dict[str, Any], cont: dict[str, Any] | No
 
 
 def yeni_onerileri_senaryoya_ekle(film: Path | str, oneriler: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Eksik kimlik onerilerini 02_senaryo/senaryo.json yeni_oneriler listesine ekler;
-    continuity.json'a ASLA yazmaz. Yalniz yeni eklenen kayitlari dondurur."""
+    """Eksik kimlik onerilerini 02_senaryo/senaryo.json hem ust duzey `yeni_oneriler` hem de ilgili
+    `sahneler[*].yeni_oneriler` listelerine ekler; continuity.json'a ASLA yazmaz."""
     if not oneriler:
         return []
     sen_yol = Path(film) / "02_senaryo" / "senaryo.json"
@@ -1203,23 +1531,55 @@ def yeni_onerileri_senaryoya_ekle(film: Path | str, oneriler: list[dict[str, Any
             for y in mevcut
             if isinstance(y, dict)
         }
+        norm_oneriler: list[dict[str, Any]] = []
         for o in oneriler:
             tur = str(o.get("tur") or "").strip().lower()
             ad = str(o.get("ad") or "").strip()
             if not tur or not ad:
                 continue
-            anahtar = (tur, " ".join(_kimlik_ad.katla(ad)))
-            if anahtar in var_anahtar:
-                continue
-            var_anahtar.add(anahtar)
-            kayit = {"tur": tur, "ad": ad, "neden": str(o.get("neden") or "").strip()}
+            kayit: dict[str, Any] = {"tur": tur, "ad": ad, "neden": str(o.get("neden") or "").strip()}
             if o.get("alt_tur"):
                 kayit["alt_tur"] = o["alt_tur"]
             if o.get("planlar"):
                 kayit["planlar"] = list(o["planlar"])
-            mevcut.append(kayit)
-            eklenen.append(kayit)
-        return {**veri, "yeni_oneriler": mevcut}
+            if o.get("sahneler"):
+                kayit["sahneler"] = list(o["sahneler"])
+            if o.get("sahne_id"):
+                kayit["sahne_id"] = str(o["sahne_id"])
+            norm_oneriler.append(kayit)
+            anahtar = (tur, " ".join(_kimlik_ad.katla(ad)))
+            if anahtar not in var_anahtar:
+                var_anahtar.add(anahtar)
+                mevcut.append(kayit)
+                eklenen.append(kayit)
+
+        sahneler = veri.get("sahneler") if isinstance(veri.get("sahneler"), list) else []
+        yeni_sahneler = []
+        for sc in sahneler:
+            if not isinstance(sc, dict):
+                yeni_sahneler.append(sc)
+                continue
+            sc_id = str(sc.get("id") or "").strip()
+            sc_planlar = {str(pid) for pid in (sc.get("planlar") or []) if str(pid).strip()}
+            sc_mevcut = list(sc.get("yeni_oneriler") or []) if isinstance(sc.get("yeni_oneriler"), list) else []
+            sc_var = {
+                (str(y.get("tur") or "").strip().lower(), " ".join(_kimlik_ad.katla(str(y.get("ad") or ""))))
+                for y in sc_mevcut
+                if isinstance(y, dict)
+            }
+            for o in norm_oneriler:
+                o_sahneler = set(o.get("sahneler") or [])
+                o_planlar = set(o.get("planlar") or [])
+                eslesir = (sc_id and sc_id in o_sahneler) or bool(sc_planlar and o_planlar and (sc_planlar & o_planlar))
+                if not eslesir:
+                    continue
+                anahtar = (o["tur"], " ".join(_kimlik_ad.katla(o["ad"])))
+                if anahtar in sc_var:
+                    continue
+                sc_var.add(anahtar)
+                sc_mevcut.append({"tur": o["tur"], "ad": o["ad"], "neden": o["neden"]})
+            yeni_sahneler.append({**sc, "yeni_oneriler": sc_mevcut})
+        return {**veri, "sahneler": yeni_sahneler, "yeni_oneriler": mevcut}
 
     _ortak.json_guncelle(sen_yol, _guncelle, varsayilan={"sahneler": [], "yeni_oneriler": []})
     return eklenen
@@ -1409,6 +1769,8 @@ def sahneyi_bagla(
     bagli_planlar = [bag_map[pid] for pid in (sahne.get("planlar") or []) if pid in bag_map]
     plan_kar = [c for b in bagli_planlar for c in (b.get("characters") or []) if c in characters]
     plan_loc = next((str(b.get("location") or "") for b in bagli_planlar if str(b.get("location") or "") in locations), "")
+    if plan_loc and acik_deniz_plani_mi(bilgi["tam"]) and rihtim_veya_guverte_mekani_mi(plan_loc, locations.get(plan_loc)):
+        plan_loc = ""
     plan_time = next((str(b.get("time") or "") for b in bagli_planlar if str(b.get("time") or "") in time_of_day), "")
     plan_obj = [n for b in bagli_planlar for n in (b.get("props") or []) if n in objects]
 

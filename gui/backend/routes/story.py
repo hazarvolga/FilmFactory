@@ -24,6 +24,7 @@ import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
 import _hazirlik  # skill module  # isort: skip
 import _sahne_zengin  # skill module  # isort: skip
 import _sosyal_profil  # skill module  # isort: skip
+import _tarif_denetim  # skill module  # isort: skip
 
 router = APIRouter(tags=["story"])
 logger = logging.getLogger(__name__)
@@ -126,7 +127,9 @@ async def _state(slug: str) -> dict[str, Any]:
     sen = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
     film_dir = get_project_dir(slug)
     return {**d, "sinopsis_metin": p.read_text(encoding="utf-8") if p.exists() else "",
-            "sahneler": sen.get("sahneler") or [], "yeni_oneriler": sen.get("yeni_oneriler") or [],
+            "sahneler": sen.get("sahneler") or [],
+            "yeni_oneriler": _tarif_denetim.yeni_oneriler_birlestir(film_dir),
+            "donem_uyarilari": _tarif_denetim.donem_uyarilari_hesapla(film_dir),
             "senaryo_hash": kaynak_hash(film_dir), "oneri_kaynak": oneri_kaynak(film_dir),
             **_brief_temel.temel_durum(film_dir)}
 
@@ -470,7 +473,8 @@ async def post_promote_suggestions(slug: str, body: PromoteSuggestionsRequest) -
     if not secili and not body.tumu:
         return {"eklenen": [], "atlanan": [], "yedek": "", "yazildi": False}
     args = ["oneri-terfi", film_arg(slug), "--yaz", "--json"]
-    if secili:
+    if secili and not body.tumu:
+        args += ["--kaynak", "yonetmen"]
         for ad in secili:
             args += ["--id", ad]
     else:

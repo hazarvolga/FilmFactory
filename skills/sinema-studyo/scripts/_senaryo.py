@@ -509,13 +509,57 @@ def birlestir(sahne, detay):
 
 
 def yeni_oneri_topla(sahneler, ek=None):
-    """Sahnelerdeki 'yeni_oneriler' + kayitsiz kimlikler -> tek liste (ad+tur tekil, hangi sahnelerde)."""
+    """Sahnelerdeki 'yeni_oneriler' + ust duzey/ek kayitsiz kimlikler -> tek liste (ad+tur tekil, hangi sahnelerde)."""
     toplam = {}
-    for s in sahneler:
+    for s in sahneler or []:
+        if not isinstance(s, dict):
+            continue
+        sid = str(s.get("id") or "").strip()
+        sno = s.get("no")
         for y in s.get("yeni_oneriler") or []:
-            k = (y.get("tur"), str(y.get("ad", "")).strip().lower())
-            e = toplam.setdefault(k, {"tur": y.get("tur"), "ad": y.get("ad"), "neden": y.get("neden", ""), "sahneler": []})
-            e["sahneler"].append(s.get("no"))
+            if not isinstance(y, dict):
+                continue
+            tur = str(y.get("tur") or "").strip().lower()
+            ad = str(y.get("ad") or "").strip()
+            if not ad:
+                continue
+            k = (tur, ad.casefold())
+            e = toplam.setdefault(k, {
+                "tur": y.get("tur"),
+                "ad": ad,
+                "neden": y.get("neden", ""),
+                "sahneler": [],
+                **({"sahne_id": sid} if sid else {}),
+            })
+            if sno is not None and sno not in e["sahneler"]:
+                e["sahneler"].append(sno)
+            if sid and not e.get("sahne_id"):
+                e["sahne_id"] = sid
+    for y in ek or []:
+        if not isinstance(y, dict):
+            continue
+        if y.get("kaynak") == "sureklilik_suzgec":
+            continue
+        tur = str(y.get("tur") or "").strip().lower()
+        ad = str(y.get("ad") or "").strip()
+        if not ad:
+            continue
+        k = (tur, ad.casefold())
+        sid = str(y.get("sahne_id") or "").strip()
+        if not sid and isinstance(y.get("sahneler"), list) and y["sahneler"]:
+            ilk = str(y["sahneler"][0] or "").strip()
+            if ilk and not ilk.isdigit():
+                sid = ilk
+        if k not in toplam:
+            toplam[k] = {
+                "tur": y.get("tur"),
+                "ad": ad,
+                "neden": y.get("neden", ""),
+                "sahneler": [],
+                **({"sahne_id": sid} if sid else {}),
+            }
+        elif sid and not toplam[k].get("sahne_id"):
+            toplam[k]["sahne_id"] = sid
     return list(toplam.values())
 
 
@@ -555,9 +599,40 @@ def oneri_yok_say(film, ad, tur=None):
             fcntl.flock(kf.fileno(), fcntl.LOCK_UN)
 
 
+def oneri_yok_say_kaldir(film, ad, tur=None):
+    """Yonetmen yok sayilmis bir oneriyi acikca terfi ettiginde yok_sayilan_oneriler.json'dan cikarir."""
+    ad_s = str(ad or "").strip()
+    if not ad_s:
+        return yok_sayilanlar(film)
+    yol = yok_sayilan_yolu(film)
+    if not yol.exists():
+        return []
+    hedef = {"tur": tur, "ad": ad_s} if tur else {"ad": ad_s}
+    with open(yol.with_name(yol.name + ".lock"), "a+", encoding="utf-8") as kf:
+        fcntl.flock(kf.fileno(), fcntl.LOCK_EX)
+        try:
+            mevcut = yok_sayilanlar(film)
+            kalan = [o for o in mevcut if not _oneri_eslesir(o, hedef)]
+            if len(kalan) != len(mevcut):
+                _ortak.json_yaz(yol, {"oneriler": kalan})
+            return kalan
+        finally:
+            fcntl.flock(kf.fileno(), fcntl.LOCK_UN)
+
+
 def _oneri_eslesir(a, b):
-    ayni_ad = str(a.get("ad", "")).strip().casefold() == str(b.get("ad", "")).strip().casefold()
+    ad_a = str(a.get("ad", "")).strip()
+    ad_b = str(b.get("ad", "")).strip()
+    ayni_ad = ad_a.casefold() == ad_b.casefold()
+    if not ayni_ad and ad_a and ad_b:
+        ka, kb = _kimlik_ad.katla(ad_a), _kimlik_ad.katla(ad_b)
+        ayni_ad = bool(ka and ka == kb)
     return ayni_ad and (not a.get("tur") or not b.get("tur") or a.get("tur") == b.get("tur"))
+
+
+def oneri_yok_sayildi_mi(oneri, yok_sayilan):
+    """Tek bir onerinin yok_sayilanlar listesinde olup olmadigini ortak kuralla denetler."""
+    return any(_oneri_eslesir(y, oneri) for y in yok_sayilan or [])
 
 
 def _kayitli_mi(oneri, cont):
@@ -582,7 +657,7 @@ def kayitsiz_oneriler(oneriler, cont, yok_sayilan):
     """Gercekten kayitsiz kalan oneriler: continuity'de kayitli (kimlik ya da TR ad) ve yok sayilanlar duser."""
     cont = cont if isinstance(cont, dict) else {}
     return [o for o in oneriler or []
-            if not _kayitli_mi(o, cont) and not any(_oneri_eslesir(y, o) for y in yok_sayilan or [])]
+            if not _kayitli_mi(o, cont) and not oneri_yok_sayildi_mi(o, yok_sayilan)]
 
 
 def senaryo_uyarilari(film, sahneler=None):
@@ -616,10 +691,14 @@ def baglanti(film):
     olcek = _brief_temel.olcek(film)
     import _plan_bagla
     plan_bag = _plan_bagla.planlari_bagla(film, yaz=False)
+    ek_oneriler = [
+        *(veri.get("yeni_oneriler") or []),
+        *(plan_bag.get("yeni_oneriler") or []),
+    ]
     return {
         "gercek_plan": sum(1 for p in planlar if not sablon_plan_mi(p)),
         "sayilar": {"sahne": len(sahneler), "plan": len(planlar), **{TUR_ETIKET[g]: len(ids[g]) for g in ids}},
-        "eksik_kayit": kayitsiz_oneriler(yeni_oneri_topla(sahneler), cont, yok_sayilanlar(film)),
+        "eksik_kayit": kayitsiz_oneriler(yeni_oneri_topla(sahneler, ek=ek_oneriler), cont, yok_sayilanlar(film)),
         "kullanilmayan": {TUR_ETIKET[g]: sorted(set(ids[g]) - kullanilan[g]) for g in ids},
         "planlar_sahnesiz": sahnesiz,
         "sahne_planisiz": [s["id"] for s in sahneler if s["id"] not in planli],
