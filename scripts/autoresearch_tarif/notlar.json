@@ -1,0 +1,65 @@
+{
+  "aciklama": "Autoresearch karakter tarifi olcum seti. Uydurma yonetmen notlari; Filmler/ okunmaz. set=egitim donguyu yonlendirir, set=ayrilmis yalniz kabul kontrolunde kullanilir.",
+  "notlar": [
+    {
+      "id": "deli_marangoz", "set": "egitim", "beklenen_tur": "insan", "donem": "1890s Ottoman Istanbul",
+      "mekanlar": ["galata_sokagi", "tersane"], "ayiklanmali": true,
+      "metin": "Uzun boylu, sakallı, yaşlı bir adam. Hırpalanmış, koyu renk ıslak yün pelerin. Hayalet gibi çökmüş bir yüz. Islak Arnavut kaldırımlarda yürüyor."
+    },
+    {
+      "id": "suleyman_reis", "set": "egitim", "beklenen_tur": "insan", "donem": "1890s Ottoman Istanbul",
+      "mekanlar": ["kayik_iskelesi"], "ayiklanmali": false,
+      "metin": "Elli yaşlarında kayıkçı reisi. Ucları balmumuyla kıvrılmış kalın bıyık, güneşten kararmış ten, kalın parmaklı nasırlı eller. Belinde kırmızı kuşak, elinde iki kürek."
+    },
+    {
+      "id": "kara_kopek", "set": "egitim", "beklenen_tur": "hayvan", "donem": "1890s Ottoman Istanbul",
+      "mekanlar": ["galata_sokagi"], "ayiklanmali": true,
+      "metin": "Sokak köpeği, iri, kara tüylü, sol kulağı yırtık. Yağmurda çöp yığınlarının arasında dolaşıyor."
+    },
+    {
+      "id": "golge_yaratik", "set": "egitim", "beklenen_tur": "yaratik", "donem": "timeless dark fantasy",
+      "mekanlar": ["sisli_bataklik"], "ayiklanmali": true,
+      "metin": "Bataklıktan çıkan, insan boyunun iki katı, kemikli, yosun kaplı bir yaratık. Üç uzun parmaklı elleri var, gözleri soluk yeşil yanıyor. Gece sisin içinde bekliyor."
+    },
+    {
+      "id": "genc_terzi", "set": "egitim", "beklenen_tur": "insan", "donem": "1950s Izmir",
+      "mekanlar": ["terzi_dukkani"], "ayiklanmali": true,
+      "metin": "Yirmili yaşlarda ince yapılı genç kadın terzi. Topuz saç, boynunda mezura asılı, kolları sıvanmış beyaz gömlek. Dükkânda dikiş makinesinin başında oturuyor."
+    },
+    {
+      "id": "yasli_balikci", "set": "egitim", "beklenen_tur": "insan", "donem": "1970s Black Sea coast",
+      "mekanlar": ["liman", "kahvehane"], "ayiklanmali": true,
+      "metin": "Yetmişlik balıkçı, kısa boylu ama geniş omuzlu. Kasketli, yamalı lacivert kazak, lastik çizme. Sabah limanda ağ örüyor, yüzü kırış kırış."
+    },
+    {
+      "id": "komutan", "set": "egitim", "beklenen_tur": "insan", "donem": "1915 Gallipoli",
+      "mekanlar": ["siper"], "ayiklanmali": true,
+      "metin": "Kırklı yaşlarda Osmanlı yüzbaşısı. Sert bakışlı, kısa kesilmiş sakal, tozlu haki üniforma, kalpak. Sol yanağında eski bir kılıç izi. Siperde dürbünle bakıyor."
+    },
+    {
+      "id": "sokak_cocugu", "set": "egitim", "beklenen_tur": "insan", "donem": "1890s Ottoman Istanbul",
+      "mekanlar": ["kapali_carsi"], "ayiklanmali": true,
+      "metin": "On yaşlarında yalınayak simitçi çocuk. Kafasında simit tablası, kocaman kahverengi gözler, kısa kazınmış saç. Çarşının kalabalığında koşuyor."
+    },
+    {
+      "id": "kuyumcu_ermeni", "set": "ayrilmis", "beklenen_tur": "insan", "donem": "1890s Ottoman Istanbul",
+      "mekanlar": ["kapali_carsi"], "ayiklanmali": true,
+      "metin": "Altmış yaşlarında zayıf, kambur kuyumcu. Burnunun ucunda yuvarlak gözlük, ak saçlar, siyah yelek ve kolluklar. İki parmağında altın yüzük. Tezgâhın arkasında lambanın ışığında çalışıyor."
+    },
+    {
+      "id": "kurt", "set": "ayrilmis", "beklenen_tur": "hayvan", "donem": "medieval Anatolia",
+      "mekanlar": ["karli_orman"], "ayiklanmali": true,
+      "metin": "Boz renkli, yaşlı bir dişi kurt. Sağ arka ayağı aksıyor, burnunda eski yara. Karlı ormanda ay ışığında uluyor."
+    },
+    {
+      "id": "hayalet_gelin", "set": "ayrilmis", "beklenen_tur": "insan", "donem": "1920s Anatolian village",
+      "mekanlar": ["koy_cesmesi"], "ayiklanmali": true,
+      "metin": "Otuz yaşlarında köylü kadın, hayalet gibi solgun ve sıska. Beyaz başörtüsü, el dokuması kırmızı üç etek, ayağında yemeni. Gece çeşmenin başında ağlıyor."
+    },
+    {
+      "id": "demirci", "set": "ayrilmis", "beklenen_tur": "insan", "donem": "1880s Anatolian town",
+      "mekanlar": ["demirci_atolyesi"], "ayiklanmali": true,
+      "metin": "Kırk beş yaşlarında iri yarı demirci. Canavar gibi kollar, deri önlük, yanık izli kalın eller, kel kafa ve gür kara bıyık. Örsün başında çekiç sallıyor."
+    }
+  ]
+}
