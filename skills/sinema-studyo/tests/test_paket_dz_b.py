@@ -210,9 +210,11 @@ def test_dz5_saat_esles_tr_en_esanlamlilar_ve_pv5_korunur():
         bilgi = pb.plan_metinleri({"id": "sh", "action": metin})
         assert pb._saat_esles(bilgi, tek_gece) == "deep_night", metin
 
-    # PV-5 / BG korunumu: 'karanlik su' fiziksel sifat olarak gece saati sayilmaz, alacakaranlik celiskisi gecmez
+    # PV-5 / BG korunumu: 'karanlik su' ve 'karanlik sessiz dalga' fiziksel sifat olarak gece saati sayilmaz, alacakaranlik celiskisi gecmez
     su_bilgi = pb.plan_metinleri({"id": "sc03_sh06", "action": "Elindeki pirinç boruyu üfler, karanlık suya sessizce bakar."})
     assert pb._saat_esles(su_bilgi, tek_gece) == ""
+    dalga_bilgi = pb.plan_metinleri({"id": "sc01_sh02", "action": "Karanlık sessiz dalga."})
+    assert pb._saat_esles(dalga_bilgi, tek_gece) == ""
     alaca_bilgi = pb.plan_metinleri({"id": "sh_alaca", "action": "Alacakaranlıkta gökyüzü kızarır."})
     assert pb._saat_esles(alaca_bilgi, tek_gece) == ""
 
@@ -550,10 +552,32 @@ def test_dz_b2_kaynak_detay_kaybi_ve_uydurma_nitelik_yakalanir():
     assert sonuc_uydurma["gecti"] is False
     assert any(s["kural"] == "uydurma_nitelik" for s in sonuc_uydurma["sorunlar"])
 
-    # 3) Kaynaga sadik ve uydurmasiz tarif gecer
+    # 3) Kaynaga sadik ve uydurmasiz tarif gecer; 'bare calloused dusty feet' da yalinayak sayilir
     der_sadik = kp.derle_karakter(_ham_yapilandir(), varsayilan_tur="insan", baslik_gerekli=False, esnek=True)
     sonuc_sadik = td.denetle(der_sadik, tur="insan", donem="1670 Ottoman Istanbul", kaynak_tarif=kaynak)
     assert sonuc_sadik["gecti"] is True, sonuc_sadik["sorunlar"]
+
+    der_bare_sifat = kp.derle_karakter(
+        {**_ham_yapilandir(), "ayakkabi": "bare calloused dusty feet, cracked heels"},
+        varsayilan_tur="insan", baslik_gerekli=False, esnek=True,
+    )
+    sonuc_bare = td.denetle(der_bare_sifat, tur="insan", donem="1670 Ottoman Istanbul", kaynak_tarif=kaynak)
+    assert sonuc_bare["gecti"] is True, sonuc_bare["sorunlar"]
+    assert ks._yalinayak_mi("", {"ayakkabi": "bare calloused dusty feet, cracked heels"}) is True
+
+    # 4) Kaynak 'iri yari / yapili' iken 'lean' celiskisi hala yakalanir
+    der_celiski = kp.derle_karakter(
+        {**_ham_yapilandir(), "yapi": "lean narrow frame, light shoulders"},
+        varsayilan_tur="insan", baslik_gerekli=False, esnek=True,
+    )
+    sonuc_celiski = td.denetle(
+        der_celiski,
+        tur="insan",
+        donem="1670 Ottoman Istanbul",
+        kaynak_tarif="Yaşlı, iri yarı, yalınayak, yırtık kara yün aba giyen, yara izli ve kır sakallı kaptan.",
+    )
+    assert sonuc_celiski["gecti"] is False
+    assert any(s["kural"] == "uydurma_nitelik" for s in sonuc_celiski["sorunlar"])
 
 
 # =============================================================================

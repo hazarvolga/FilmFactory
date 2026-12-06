@@ -116,12 +116,12 @@ _KAYNAK_MUREKKEP_DOVME_RE = re.compile(
 )
 
 # DZ-B2: Uydurma nitelik ve somut kaynak detayi koruma desenleri.
-_MIDDLE_AGED_EN_RE = re.compile(r"\bmiddle[- ]aged\b", re.IGNORECASE)
+_MIDDLE_AGED_EN_RE = re.compile(r"\b(?:(?:lean|slim|slender)[,\s]+)?middle[- ]aged\b", re.IGNORECASE)
 _MIDDLE_AGED_KAYNAK_RE = re.compile(
     r"\b(?:orta\s+ya[sş]\w*|middle[- ]aged|40['’]?l\w*|50['’]?l\w*|k[iı]rk\w*|elli\w*|forties|fifties)\b",
     re.IGNORECASE,
 )
-_SLIM_UYDURMA_RE = re.compile(r"\b(?:lean|skinny|emaciated|lanky|frail)\b", re.IGNORECASE)
+_SLIM_UYDURMA_RE = re.compile(r"\b(?:skinny|emaciated|lanky|frail)\b", re.IGNORECASE)
 _SLIM_IPUCU_RE = re.compile(
     r"\b(?:zay[iı]f\w*|s[iı]ska\w*|c[iı]l[iı]z\w*|ince\w*|[cç]elimsiz\w*|kurumu[sş]\w*|atletik\w*|"
     r"athletic|lean|wiry|gaunt|thin|slender|skinny|frail|emaciated|lanky|bony)\b",
@@ -149,7 +149,7 @@ _KAYNAK_DETAY_KURALLARI: tuple[
         "barefoot (do not invent boots or shoes)",
         re.compile(r"\b(?:yal[iı]nayak\w*|[cç][iı]plak\s+ayak\w*|barefoot|bare\s+feet)\b", re.IGNORECASE),
         None,
-        re.compile(r"\b(?:barefoot|bare\s+feet|unshod)\b", re.IGNORECASE),
+        re.compile(r"\b(?:barefoot|bare(?:\s+[a-z-]+){0,3}\s+feet|unshod)\b", re.IGNORECASE),
         re.compile(r"\b(?:boots?|shoes?|sandals?|slippers?|clogs?|moccasins?)\b", re.IGNORECASE),
     ),
     (
@@ -653,9 +653,10 @@ def denetle(
         kaynak_birlesik = f"{kaynak_tarif} {kaynak_baglam or ''}".strip()
         uydurma_en: list[str] = []
         uydurma_tr: list[str] = []
-        if _MIDDLE_AGED_EN_RE.search(tam_en) and not _MIDDLE_AGED_KAYNAK_RE.search(kaynak_birlesik):
-            uydurma_en.append("middle-aged")
-            uydurma_tr.append("orta yaşlı (middle-aged)")
+        m_ma = _MIDDLE_AGED_EN_RE.search(tam_en)
+        if m_ma and not _MIDDLE_AGED_KAYNAK_RE.search(kaynak_birlesik):
+            uydurma_en.append(m_ma.group(0).lower())
+            uydurma_tr.append(f"orta yaşlı ({m_ma.group(0).lower()})")
         slim_hit = [m.group(0).lower() for m in _SLIM_UYDURMA_RE.finditer(tam_en)]
         if slim_hit and not _SLIM_IPUCU_RE.search(kaynak_birlesik):
             tok = slim_hit[0]

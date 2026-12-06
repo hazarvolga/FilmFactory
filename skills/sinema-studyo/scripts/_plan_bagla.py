@@ -274,23 +274,17 @@ _SAAT_AILELERI: dict[str, tuple[str, ...]] = {
 }
 _SAAT_SOZCUK_KUMESI = frozenset(w for grup in _SAAT_AILELERI.values() for w in grup)
 
-_KARANLIK_FIZIKSEL_ISIM_RE = re.compile(
-    r"^\s*(?:su\w*|deniz\w*|dalga\w*|okyanus\w*|aba\w*|pelerin\w*|kaftan\w*|ceket\w*|palto\w*|"
-    r"oda\w*|koridor\w*|ambar\w*|kamara\w*|sokak\w*|soka[gğ]\w*|orman\w*|ma[gğ]ara\w*|kule\w*|"
-    r"fig[uü]r\w*|g[oö]lge\w*|siluet\w*|y[uü]z\w*|g[oö]z\w*|sa[cç]\w*|sakal\w*|el\w*|"
-    r"gemi\w*|kalyon\w*|yelken\w*|g[oö]vde\w*|ah[sş]ap\w*|tahta\w*|demir\w*|ta[sş]\w*|"
-    r"bulut\w*|duman\w*|sis\w*|leke\w*|renk\w*|ton\w*|kuma[sş]\w*|deri\w*|harita\w*|"
-    r"water\w*|sea\w*|wave\w*|cloak\w*|coat\w*|room\w*|alley\w*|street\w*|figure\w*|shadow\w*|ship\w*|hull\w*|wood\w*)\b",
-    re.IGNORECASE,
-)
 _KARANLIK_SAAT_ACIK_RE = re.compile(
-    r"\b(?:karanl[iı]kta|zifiri\s+karanl[iı]k\w*|gece\s+karanl[iı][gğ]\w*|"
-    r"karanl[iı]k\s+(?:gece\w*|g[oö]k\w*|[cç][oö]k\w*|bast[iı]r\w*)|"
+    r"\b(?:"
+    r"karanl[iı]kta|karanl[iı][gğ][iı]n\w*|karanl[iı][gğ]a|"
+    r"(?:zifiri|gece|tam|derin|koyu)\s+karanl[iı][kğ]\w*|"
+    r"(?:hava|ortam|etraf|d[iı][sş]ar[iı]s[iı]|g[oö]k(?:y[uü]z[uü])?)\s+karanl[iı]k|"
+    r"karanl[iı]k\s+(?:gece\w*|g[oö]k\w*|[cç][oö]k\w*|bast[iı]r\w*|basar\w*|kapla\w*|sar\w*)|"
     r"in\s+(?:the\s+)?(?:total\s+|deep\s+|pitch\s+)?darkness|total\s+darkness|"
-    r"pitch[- ]?(?:black|dark)|darkness)\b",
+    r"pitch[- ]?(?:black|dark)|darkness"
+    r")\b",
     re.IGNORECASE,
 )
-_KARANLIK_YALIN_RE = re.compile(r"\bkaranl[iı]k\b", re.IGNORECASE)
 _TAN_TURKCE_RE = re.compile(
     r"\b(?:tan\s+(?:yer\w*|vakt\w*|[iıİI][sş][iıİI][gğ]\w*|s[oö]k\w*|a[gğ]ar\w*|alaca\w*)|tanda)\b",
     re.IGNORECASE,
@@ -298,17 +292,10 @@ _TAN_TURKCE_RE = re.compile(
 
 
 def _karanlik_saat_kaniti(metin: str) -> bool:
-    """'karanlikta', 'zifiri karanlik', 'darkness' gibi saat kanitlarini yakalar;
-    'karanlik suya', 'karanlik aba' gibi fiziksel sifat kullanimlarini dislar (PV-5)."""
+    """'karanlikta', 'zifiri karanlik', 'darkness' gibi acik saat kanitlarini yakalar;
+    'karanlik suya', 'karanlik sessiz dalga' gibi fiziksel sifat kullanimlarini dislar (PV-5)."""
     s = str(metin or "")
-    if not s:
-        return False
-    if _KARANLIK_SAAT_ACIK_RE.search(s):
-        return True
-    for m in _KARANLIK_YALIN_RE.finditer(s):
-        if not _KARANLIK_FIZIKSEL_ISIM_RE.match(s[m.end():]):
-            return True
-    return False
+    return bool(s) and bool(_KARANLIK_SAAT_ACIK_RE.search(s))
 
 
 def _saat_dilimi_coz(tid: str, tr_metin: str, en_metin: str, id_soz: list[str], tum_soz: list[str], t_kavram: set[str]) -> str:

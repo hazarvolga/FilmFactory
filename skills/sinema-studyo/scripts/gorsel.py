@@ -666,7 +666,7 @@ def _mekan_zamani(film, cont, ad, tarif="", brief_metin=""):
         for tid, v in saatler.items()
         if _GECE_SIS_RE.search(f"{tid.replace('_', ' ')} {_ortak.sureklilik_tarifi(v)} {v.get('tr', '') if isinstance(v, dict) else ''}")
     ]
-    if gece_saatler and (gece_baglam or len(gece_saatler) == len(saatler)):
+    if gece_saatler and gece_baglam:
         return gece_saatler[0][1]
 
     if gece_baglam:

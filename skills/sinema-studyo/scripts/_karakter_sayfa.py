@@ -114,7 +114,7 @@ _YAKA_SUREKLILIK = (
     "keeping the exact same neckline, collar and shoulder fabric colour and texture as {ref_img}, "
     "no different or invented clothing"
 )
-_YALINAYAK_RE = re.compile(r"\b(?:barefoot|bare\s+feet|unshod)\b", re.IGNORECASE)
+_YALINAYAK_RE = re.compile(r"\b(?:barefoot|bare(?:\s+[a-z-]+){0,3}\s+feet|unshod)\b", re.IGNORECASE)
 _AYAKKABI_GIYILI_RE = re.compile(r"\b(?:boots?|shoes?|sandals?|slippers?|clogs?|moccasins?)\b", re.IGNORECASE)
 _YAKA_RENK_KUMA_RE = re.compile(
     r"\b(?:black|charcoal|soot|dark|navy|indigo|blue|olive|green|forest|brown|chestnut|burgundy|crimson|red|maroon|"
