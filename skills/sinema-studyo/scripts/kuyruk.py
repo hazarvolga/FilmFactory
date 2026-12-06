@@ -18,6 +18,7 @@ import argparse
 import datetime
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -25,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _surec_agaci  # noqa: E402
 from _ortak import hata  # noqa: E402
 
 KL = Path(os.environ.get("SINEMA_KUYRUK") or (Path.home() / ".config" / "sinema-studyo"))
@@ -116,40 +118,73 @@ def k_calistir(a):
     LOG.mkdir(parents=True, exist_ok=True)
     kafein = ["caffeinate", "-i"] if shutil.which("caffeinate") else []
     basla = datetime.datetime.now()
-    for is_ in bekleyen:
-        if DUR.exists():
-            print("DUR dosyasi bulundu, kuyruk durdu.")
-            break
-        if bitis and datetime.datetime.now() + datetime.timedelta(minutes=is_["tahmin_dk"]) > bitis:
-            is_["durum"] = "atlandi"
-            is_["not"] = f"bitis saatine ({a.bitis}) sigmiyor"
-            _is_guncelle(is_["id"], durum="atlandi", **{"not": is_["not"]})
-            print(f"#{is_['id']} atlandi (bitise sigmiyor)")
-            continue
-        cmd = kafein + [sys.executable, str(_ortak.SCRIPTS / "sinema.py"), *is_["komut"]]
-        print(f"#{is_['id']} basliyor: {' '.join(is_['komut'])}")
-        if a.dry_run:
-            print("   $ " + " ".join(cmd))
-            continue
-        bas_zaman = datetime.datetime.now().isoformat(timespec="seconds")
-        is_.update(durum="calisiyor", baslangic=bas_zaman)
-        _is_guncelle(is_["id"], durum="calisiyor", baslangic=bas_zaman)
-        log = LOG / f"{is_['id']:03d}.log"
-        t0 = time.time()
-        with open(log, "w", encoding="utf-8") as f:
-            r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT)
-        yeni = {
-            "durum": "tamam" if r.returncode == 0 else "hata",
-            "kod": r.returncode,
-            "sure_dk": round((time.time() - t0) / 60, 1),
-            "bitis": datetime.datetime.now().isoformat(timespec="seconds"),
-            "log": str(log),
-        }
-        is_.update(yeni)
-        _is_guncelle(is_["id"], **yeni)
-        print(f"   {is_['durum']} ({is_['sure_dk']} dk)")
-        if r.returncode != 0 and a.hata_durdur:
-            break
+    aktif = {"proc": None, "is": None, "iptal": False}
+
+    def _sigterm(_sig, _frame):
+        aktif["iptal"] = True
+        p = aktif.get("proc")
+        if p is not None and p.poll() is None:
+            _surec_agaci.agaci_durdur(p.pid, bekle_sn=2.0)
+
+    eski_term = signal.signal(signal.SIGTERM, _sigterm)
+    try:
+        for is_ in bekleyen:
+            if aktif["iptal"] or DUR.exists():
+                print("DUR dosyasi veya iptal sinyali alindi, kuyruk durdu.")
+                break
+            if bitis and datetime.datetime.now() + datetime.timedelta(minutes=is_["tahmin_dk"]) > bitis:
+                is_["durum"] = "atlandi"
+                is_["not"] = f"bitis saatine ({a.bitis}) sigmiyor"
+                _is_guncelle(is_["id"], durum="atlandi", **{"not": is_["not"]})
+                print(f"#{is_['id']} atlandi (bitise sigmiyor)")
+                continue
+            is_komut = list(is_["komut"])
+            if a.hata_durdur and is_komut and is_komut[0] == "cekim" and "--hata-durdur" not in is_komut:
+                is_komut.append("--hata-durdur")
+            cmd = kafein + [sys.executable, str(_ortak.SCRIPTS / "sinema.py"), *is_komut]
+            print(f"#{is_['id']} basliyor: {' '.join(is_['komut'])}")
+            if a.dry_run:
+                print("   $ " + " ".join(cmd))
+                continue
+            bas_zaman = datetime.datetime.now().isoformat(timespec="seconds")
+            is_.update(durum="calisiyor", baslangic=bas_zaman)
+            _is_guncelle(is_["id"], durum="calisiyor", baslangic=bas_zaman)
+            log = LOG / f"{is_['id']:03d}.log"
+            t0 = time.time()
+            with open(log, "w", encoding="utf-8") as f:
+                proc = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+                aktif["proc"], aktif["is"] = proc, is_
+                rc = proc.wait()
+            aktif["proc"], aktif["is"] = None, None
+            if aktif["iptal"]:
+                yeni = {
+                    "durum": "iptal",
+                    "kod": rc,
+                    "sure_dk": round((time.time() - t0) / 60, 1),
+                    "bitis": datetime.datetime.now().isoformat(timespec="seconds"),
+                    "log": str(log),
+                    "not": "İptal edildi",
+                }
+                is_.update(yeni)
+                _is_guncelle(is_["id"], **yeni)
+                print(f"   iptal ({is_['sure_dk']} dk)")
+                break
+            yeni = {
+                "durum": "tamam" if rc == 0 else "hata",
+                "kod": rc,
+                "sure_dk": round((time.time() - t0) / 60, 1),
+                "bitis": datetime.datetime.now().isoformat(timespec="seconds"),
+                "log": str(log),
+            }
+            is_.update(yeni)
+            _is_guncelle(is_["id"], **yeni)
+            print(f"   {is_['durum']} ({is_['sure_dk']} dk)")
+            if rc != 0 and a.hata_durdur:
+                break
+    finally:
+        signal.signal(signal.SIGTERM, eski_term)
+    if aktif["iptal"]:
+        sys.exit(143)
     if a.dry_run:
         return
     q_son = oku()

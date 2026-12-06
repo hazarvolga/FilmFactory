@@ -416,10 +416,39 @@ def unload_mlx_and_wait(max_wait_s: float = 5.0) -> dict[str, Any]:
 
 H3_MIN_FREE_GB = 24.0       # MiniMax H3 cekimi: en az bu kadar bos RAM
 LIGHT_MIN_FREE_GB = 8.0     # H3 disi GPU/MLX isleri (muzik, gorsel model, kod render): daha hafif esik
+H3_MAX_WIRED_COMPRESSED_GB = 22.0  # 48 GB Unified Memory: sabit (wired) + sikistirici ust siniri
+H3_MAX_SWAP_USED_GB = 8.0          # Yuksek takas baskisinda H3 OOM/takilma riski
 MLX_HOLD_HINT = (
     "MLX-Serve sureci modeller bosaltilsa bile tampon bellek tutar; "
     "serbest birakmak icin MLX-Serve uygulamasindan yeniden baslatin."
 )
+
+
+def memory_pressure_issue(ram: dict[str, Any]) -> str:
+    """wired + sikistirici veya takas baskisi esigi asiyorsa Turkce acik neden dondurur."""
+    wired = float(ram.get("wired_gb") or 0.0)
+    compressed = float(ram.get("compressed_gb") or 0.0)
+    swap_used = float(ram.get("swap_used_gb") or 0.0)
+    swap_total = float(ram.get("swap_total_gb") or 0.0)
+    wired_comp = round(wired + compressed, 1)
+    nedenler: list[str] = []
+    if wired_comp > H3_MAX_WIRED_COMPRESSED_GB:
+        nedenler.append(
+            f"sabit (wired) {wired:.1f} GB + sıkıştırıcı {compressed:.1f} GB = {wired_comp:.1f} GB "
+            f"(en fazla {H3_MAX_WIRED_COMPRESSED_GB:g} GB)"
+        )
+    if swap_used > H3_MAX_SWAP_USED_GB:
+        nedenler.append(
+            f"takas (swap) {swap_used:.1f} GB / {swap_total:.1f} GB (en fazla {H3_MAX_SWAP_USED_GB:g} GB)"
+        )
+    if not nedenler:
+        return ""
+    ozet = (
+        f"Bellek baskısı yüksek: {'; '.join(nedenler)} "
+        f"[wired {wired:.1f} GB, sıkıştırıcı {compressed:.1f} GB, takas {swap_used:.1f} GB]. "
+        "MLX-Serve'i yeniden başlatın veya ağır uygulamaları kapatın."
+    )
+    return ozet
 
 
 def h3_license_accepted(film_dir: Path) -> bool:
@@ -460,15 +489,21 @@ def check_ram_preflight(telemetry: dict[str, Any], *, h3: bool = True) -> None:
             )
         return
     mlx_limit = mlx_rss_limit_gb()
-    if avail < H3_MIN_FREE_GB or mlx_rss > mlx_limit:
-        raise HTTPException(
-            status_code=412,
-            detail=(
+    pressure_issue = memory_pressure_issue(ram)
+    if avail < H3_MIN_FREE_GB or mlx_rss > mlx_limit or pressure_issue:
+        parcalar = []
+        if avail < H3_MIN_FREE_GB or mlx_rss > mlx_limit:
+            parcalar.append(
                 f"48 GB Bellek On Kontrolu basarisiz (H3 kurali): Kullanilabilir RAM {avail:.1f} GB "
-                f"(en az {H3_MIN_FREE_GB:.1f} GB gerekir), MLX-Serve bellegi {mlx_rss:.1f} GB (en fazla {mlx_limit:g} GB). "
-                "MiniMax H3 cekimi oncesi 'MLX Modellerini Bosalt ve Tekrar Kontrol Et' butonuna basin. " + MLX_HOLD_HINT
-            ),
+                f"(en az {H3_MIN_FREE_GB:.1f} GB gerekir), MLX-Serve bellegi {mlx_rss:.1f} GB (en fazla {mlx_limit:g} GB)."
+            )
+        if pressure_issue:
+            parcalar.append(pressure_issue)
+        parcalar.append(
+            "MiniMax H3 cekimi oncesi 'MLX Modellerini Bosalt ve Tekrar Kontrol Et' veya "
+            "'MLX-Serve'i yeniden başlat' kullanın. " + MLX_HOLD_HINT
         )
+        raise HTTPException(status_code=412, detail=" ".join(parcalar))
 
 
 gpu_coordinator = GPUJobCoordinator()
