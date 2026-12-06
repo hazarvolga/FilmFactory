@@ -128,6 +128,9 @@ def kimlikleri_sahnelere_yay(film, plan_baglari):
         kisiler = list(dict.fromkeys(c for b in bagli for c in b.get("characters") or []))
         if kisiler and not sahne.get("karakterler"):
             guncel["karakterler"] = kisiler
+        nesneler = list(dict.fromkeys(n for b in bagli for n in b.get("props") or []))
+        if nesneler and not sahne.get("nesneler"):
+            guncel["nesneler"] = nesneler
         yeni.append({**sahne, **guncel} if guncel else sahne)
         if guncel:
             degisen.append(sahne.get("id"))

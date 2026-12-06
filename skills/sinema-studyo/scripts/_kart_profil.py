@@ -66,8 +66,11 @@ PROFILLER: dict[str, Profil] = {
             "'yaratik'. Similes such as 'hayalet gibi' or 'canavar gibi' describe a human's gaunt or fierce appearance, "
             "never turn a human into 'yaratik'; translate idioms and similes into concrete physical traits (never write "
             "'-like', 'ghostly', 'monstrous' or literal errors like 'Albanian cobblestones'). NEVER include locations, "
-            "streets, cobblestones, rooms, decks, weather, time of day or scene actions (walking, running, struggling) in "
-            "any field. Keep each English visual field concise (3-8 words) so the combined human description stays between "
+            "streets, cobblestones, rooms, decks, weather, time of day, scene actions (walking, running, emerging, tracing, struggling) "
+            "or non-neutral poses (seated, sitting, kneeling, crouching) in any field. Never write metaphors (such as 'map of command') "
+            "or unrequested ink, tattoos or objects in skin/face fields. Preserve every concrete detail stated in the evidence "
+            "(barefoot, tattered cloak, scars, beard, garment colours/fabrics) and never invent stock labels like 'lean, middle-aged'. "
+            "Keep each English visual field concise (3-8 words) so the combined human description stays between "
             "45 and 90 words. Name clothing, footwear and carried items piece by piece with material, wear and colour "
             "matching the film era, never modern items in historical eras. For 'insan', fill every visual field (only "
             "`tasinan` may be 'none' when carrying nothing). For 'hayvan': natural animal anatomy, coat and markings only, "
@@ -95,7 +98,9 @@ PROFILLER: dict[str, Profil] = {
         rol="location",
         analiz=("Read the scenes for what happens in this place, which objects and how many characters it must hold and at which "
                 "times of day it is used, then design an EMPTY plate of the place with enough room for that action. "
-                "The plate shows no people and no hero objects: describe the place only, and do not describe the light direction. "
+                "The plate shows no people and no hero objects: describe the place only, and match the film's time-of-day, brief and "
+                "look atmosphere (in night, fog or chiaroscuro stories NEVER describe sunny daylight or bright blue skies; in genuine "
+                "daytime scenes keep natural daylight). "
                 "Describe the open space by its size (width, depth, height) and never name what will occupy it."),
         alanlar=(("ortam", "interior or exterior and the kind of place"),
                  ("mimari", "architecture or landforms and their layout"),

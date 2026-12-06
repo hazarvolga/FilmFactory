@@ -1072,6 +1072,11 @@ def yaz_ayrintili(film, oneri, kaynak="otomatik"):
     es_sayilan = []
     yeni = dict(cont)
     tr_etiketler = oneri.get("tr_etiketler") if isinstance(oneri.get("tr_etiketler"), dict) else {}
+    brief_m = (film / "00_brief" / "brief.md").read_text(encoding="utf-8") if (film / "00_brief" / "brief.md").is_file() else ""
+    anlatim_m = (film / "00_brief" / "anlatim.md").read_text(encoding="utf-8") if (film / "00_brief" / "anlatim.md").is_file() else ""
+    donem_tum = f"{cont.get('donem') or ''} {oneri.get('donem') or ''} {brief_m} {anlatim_m}"
+    tarihsel = _sureklilik_kalite.tarihsel_donem_mi(donem_tum)
+    acik_modern = _sureklilik_kalite.acik_modern_cihaz_geciyor_mu(f"{brief_m}\n{anlatim_m}") if tarihsel else True
     for g in GRUPLAR:
         grup = dict(cont.get(g) or {})
         grup_tr = tr_etiketler.get(g) if isinstance(tr_etiketler.get(g), dict) else {}
@@ -1079,6 +1084,9 @@ def yaz_ayrintili(film, oneri, kaynak="otomatik"):
             if oid in grup or _kimlik_ad.plan_kimligi_mi(oid):
                 continue
             tr_metin = str(grup_tr.get(oid) or "").strip()
+            if (kaynak == "otomatik" and tarihsel and g == "objects" and not acik_modern
+                    and _sureklilik_kalite.modern_nesne_mi(oid, str(tarif or ""), tr_metin)):
+                continue
             kayitli = _kayitli_es(g, grup, oid, tr_metin, tarif)
             if kayitli:
                 es_sayilan.append((g, oid, kayitli))
@@ -1207,10 +1215,17 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
                 if tid:
                     filtre.add(tid)
 
+    brief_m = (film / "00_brief" / "brief.md").read_text(encoding="utf-8") if (film / "00_brief" / "brief.md").is_file() else ""
+    anlatim_m = (film / "00_brief" / "anlatim.md").read_text(encoding="utf-8") if (film / "00_brief" / "anlatim.md").is_file() else ""
+    donem_tum = f"{cont.get('donem') or ''} {brief_m} {anlatim_m}"
+    tarihsel = _sureklilik_kalite.tarihsel_donem_mi(donem_tum)
+    acik_modern = _sureklilik_kalite.acik_modern_cihaz_geciyor_mu(f"{brief_m}\n{anlatim_m}") if tarihsel else True
+
     adaylar = []
+    atlanan = []
     gorulen = set()
 
-    def _aday_ekle(grup, ham_ad, neden=""):
+    def _aday_ekle(grup, ham_ad, neden="", kaynak_etiket=""):
         ad_str = str(ham_ad or "").strip()
         if not ad_str or ad_str == "_yok":
             return
@@ -1218,6 +1233,12 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
         if not oid or placeholder_mi(oid, ad_str) or _kimlik_ad.plan_kimligi_mi(oid):
             return
         if filtre is not None and oid not in filtre and ad_str.lower() not in filtre:
+            return
+        if kaynak_etiket == "sureklilik_suzgec" and filtre is None:
+            atlanan.append({"grup": grup, "id": oid, "ad": ad_str, "neden": "sureklilik_suzgec_elendi"})
+            return
+        if tarihsel and grup == "objects" and not acik_modern and _sureklilik_kalite.modern_nesne_mi(oid, ad_str, neden):
+            atlanan.append({"grup": grup, "id": oid, "ad": ad_str, "neden": "tarihsel_donem_modern_nesne"})
             return
         anahtar = (grup, oid)
         if anahtar in gorulen:
@@ -1230,7 +1251,7 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
             continue
         grup = TUR_GRUP.get(str(y.get("tur") or "").strip().lower())
         if grup:
-            _aday_ekle(grup, y.get("ad"), y.get("neden") or "")
+            _aday_ekle(grup, y.get("ad"), y.get("neden") or "", str(y.get("kaynak") or "").strip())
 
     for s in sen.get("sahneler") or []:
         if not isinstance(s, dict):
@@ -1240,7 +1261,7 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
                 continue
             grup = TUR_GRUP.get(str(y.get("tur") or "").strip().lower())
             if grup:
-                _aday_ekle(grup, y.get("ad"), y.get("neden") or "")
+                _aday_ekle(grup, y.get("ad"), y.get("neden") or "", str(y.get("kaynak") or "").strip())
         sb = s.get("serbest_beyan")
         if isinstance(sb, dict):
             for alan, grup, liste_mi in _SERBEST_GRUP:
@@ -1258,7 +1279,6 @@ def _onerileri_terfi_et_ic(film, adlar=None, yaz=False):
         yeni["spatial_layouts"] = dict(cont["spatial_layouts"]) if isinstance(cont["spatial_layouts"], dict) else cont["spatial_layouts"]
 
     eklenen = []
-    atlanan = []
     for grup, oid, ham_ad, neden in adaylar:
         if oid in yeni[grup]:
             atlanan.append({"grup": grup, "id": oid, "ad": ham_ad, "neden": "zaten_kayitli"})

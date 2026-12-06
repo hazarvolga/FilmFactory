@@ -71,7 +71,8 @@ ARACLAR: tuple[tuple[str, str, str, str, tuple[str, ...], tuple[str, ...]], ...]
 TEMEL_NESNELER: tuple[tuple[str, str, str, str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("smartphone_or_camera", "telefon / kamera", "nesne", "arac_gerec",
      ("akıllı telefon*", "akilli telefon*", "cep telefonu*", "telefon*", "smartphone", "phone",
-      "fotoğraf makinesi*", "fotograf makinesi*", "kamera*", "camera", "fotosunu", "fotoğrafını", "fotografini"),
+      "fotoğraf makinesi*", "fotograf makinesi*", "dijital kamera*", "video kamera*", "digital camera", "dslr", "camcorder",
+      "fotosunu", "fotoğrafını", "fotografini"),
      ("phone", "smartphone", "mobile", "camera", "telefon", "kamera")),
     ("tablet", "tablet", "nesne", "arac_gerec", ("tablet*",), ("tablet", "ipad")),
     ("laptop", "dizüstü bilgisayar", "nesne", "arac_gerec", ("laptop*", "dizüstü*", "dizustu*"), ("laptop", "computer", "notebook")),
@@ -144,10 +145,17 @@ _SABLON_CELISKI_ISARETLERI = (
 _SINEMATOGRAFI_KAMERA_RE = re.compile(
     r"\b(?:"
     r"kamera(?:ya|yi|yı|nin|nın|da|dan)?\s+"
-    r"(?:yakla[sş]\w*|h[uü]cum\w*|hareket\w*|a[cç][iı]\w*|sabit\w*|takip\w*|kayd[iı]r\w*|pan\w*|tilt\w*|zoom\w*|bak\w*|yut\w*|do[gğ]ru\w*|giri[sş]\w*)|"
+    r"(?:(?:yava[sş][cç]a|h[iı]zla|hafif[cç]e|yumu[sş]ak[cç]a|aniden|sessizce|geri|ileri|yukar[iı]|a[sş]a[gğ][iı]|yana)\s+){0,2}"
+    r"(?:yakla[sş]\w*|h[uü]cum\w*|hareket\w*|a[cç][iı]\w*|sabit\w*|takip\w*|kayd[iı]r\w*|pan\w*|tilt\w*|zoom\w*|"
+    r"bak\w*|yut\w*|do[gğ]ru\w*|giri[sş]\w*|d[oö]n\w*|[cç]ekil\w*|y[uü]ksel\w*|al[cç]al\w*|s[uü]z[uü]l\w*|"
+    r"in(?:er|ip|iyor)\w*|[cç][iı]k(?:ar|ip|ıyor)\w*|g[oö]ster\w*|odaklan\w*|gezin\w*|plan\w*)|"
     r"(?:do[gğ]ru|yutan|bakan)\s+kamera(?:ya|yi|yı)?|"
-    r"kamera\s+yakla[sş][iı]m[iı]?|kameraya\s+h[uü]cum\w*|kameray[iı]\s+yut\w*|"
-    r"camera\s+(?:move\w*|motion|angle|pan\w*|tilt\w*|zoom\w*|track\w*|dolly\w*|push\w*|pull\w*|shake|handheld|static|locked|approach\w*|rush\w*)|"
+    r"kamera\s+(?:yakla[sş][iı]m[iı]?|hareket\w*|a[cç][iı]\w*|lens\w*|plan\w*)|kameraya\s+h[uü]cum\w*|kameray[iı]\s+yut\w*|"
+    r"camera\s+(?:(?:slowly|gently|smoothly|rapidly|gradually|steadily)\s+){0,2}"
+    r"(?:move\w*|motion|angle|pan\w*|tilt\w*|zoom\w*|track\w*|dolly\w*|push\w*|pull\w*|shake|handheld|static|locked|"
+    r"approach\w*|rush\w*|glide\w*|drift\w*|sweep\w*|orbit\w*|rise\w*|descend\w*|drop\w*|reveal\w*|linger\w*|"
+    r"settle\w*|hold\w*|frame\w*|focus\w*|lens\w*|pov)|"
+    r"(?:handheld|wide|low|high|aerial|static)\s+camera|"
     r"(?:toward|towards|into|at|to)\s+(?:the\s+)?(?:camera|lens)"
     r")\b",
     re.IGNORECASE,
@@ -165,14 +173,14 @@ _TARIHSEL_DONEM_RE = re.compile(
     r")\b",
     re.IGNORECASE,
 )
-_MODERN_ELEKTRONIK_ID = frozenset({"smartphone_or_camera", "tablet", "laptop"})
+_MODERN_ELEKTRONIK_ID = frozenset({"smartphone_or_camera", "digital_camera", "smartphone", "mobile_phone", "tablet", "laptop"})
 _MODERN_NESNE_RE = re.compile(
     r"\b(?:"
     r"smartphone\w*|cellphone\w*|mobile\s+phone\w*|digital\s+camera\w*|modern\s+(?:digital\s+)?camera\w*|"
-    r"dslr|mirrorless\s+camera\w*|webcam\w*|camcorder\w*|video\s+camera\w*|"
+    r"dslr|mirrorless\s+camera\w*|webcam\w*|camcorder\w*|video\s+camera\w*|photo\s+camera\w*|"
     r"tablet\w*|ipad\w*|laptop\w*|computer\w*|smartwatch\w*|headphone\w*|earbud\w*|drone\w*|"
     r"ak[iı]ll[iı]\s+telefon\w*|cep\s+telefon\w*|dijital\s+kamera\w*|foto[gğ]raf\s+makine\w*|"
-    r"diz[uü]st[uü]\s+bilgisayar\w*"
+    r"diz[uü]st[uü]\s+bilgisayar\w*|telefon\s*/\s*kamera"
     r")\b",
     re.IGNORECASE,
 )

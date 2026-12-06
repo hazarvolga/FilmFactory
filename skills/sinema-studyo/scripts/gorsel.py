@@ -72,6 +72,7 @@ import _tarif  # noqa: E402
 import _referans_yolu  # noqa: E402
 import _iskelet  # noqa: E402
 import _karakter  # noqa: E402
+import _mekan_denetim  # noqa: E402
 import _plan_bagla  # noqa: E402
 import _sureklilik  # noqa: E402
 from _referans_yolu import tasit_mi  # noqa: E402,F401
@@ -394,14 +395,37 @@ def _tasit_sahne_istemi(tarif, cont, tur="", nesne="", film=None):
             ", photorealistic, even soft studio lighting, sharp geometric detail, one single subject, zero distorted parts.")
 
 
+_NESNE_EDIT_ACILARI = (
+    ("side_profile", "exact side profile view"),
+    ("three_quarter_rear", "three-quarter rear view"),
+    ("top_detail", "elevated three-quarter top-down view"),
+)
+
+
 def _nesne_pano_istemi(tarif, tasit):
     t = str(tarif or "").strip().rstrip(". ")
     sira = ("side profile (full broadside, every mast and the whole hull visible), three-quarter front view, three-quarter rear view"
             if tasit else "three-quarter front view, side profile, three-quarter rear view")
     return (f"{t}, object reference sheet of the same single object. Three views on one neutral dark grey seamless background, "
             f"left to right: {sira}. Each view is its own full-frame render of the same single object, identical in every detail "
-            "and proportion; no dividing lines, borders, frames or text. Even soft light, crisp material and construction detail, "
-            "nothing else in the scene, faithful to the description with no invented parts.")
+            "and proportion, never three different objects; no dividing lines, borders, frames or text. Even soft light, crisp "
+            "material and construction detail, nothing else in the scene, faithful to the description with no invented parts.")
+
+
+def _nesne_edit_istemi(tarif, tasit, aci_tanim, donem_n=""):
+    t = str(tarif or "").strip().rstrip(". ")
+    donem_ek = f" Period: {donem_n}." if donem_n else ""
+    if tasit:
+        return (
+            f"Using the exact same single vehicle from image 1 ({t}): keep its exact hull, silhouette, masts, markings, "
+            f"materials, colours and proportions identical to image 1; render a new camera angle showing the {aci_tanim}. "
+            f"Photorealistic cinema frame, sharp detail, one single subject, zero invented or altered parts.{donem_ek}"
+        )
+    return (
+        f"Using the exact same single object from image 1 ({t}): keep its exact shape, construction, materials, colours, "
+        f"wear and proportions identical to image 1; show the {aci_tanim} on the same neutral dark grey seamless background. "
+        f"Even soft studio light, crisp material detail, nothing else in the scene, no dividing lines, borders or text.{donem_ek}"
+    )
 
 
 def k_nesne(a):
@@ -480,11 +504,29 @@ def k_nesne(a):
     neg = negatif_listesi("nesne", cont, ", ".join(p for p in (getattr(a, "negatif", ""), SAHNE_NEGATIF if karar["yol"] == "sahne" else "") if p))
     donem_n = _ortak.donem_mekan(cont)
     prompt = " ".join(p for p in (prompt, f"Period: {donem_n}." if donem_n else "") if p)
+    kaynak_arg = getattr(a, "kaynak", None)
+    birincil = None
+    if kaynak_arg:
+        kp = Path(kaynak_arg)
+        birincil = kp.resolve() if kp.is_absolute() or kp.exists() else (film / kp).resolve()
+        if not a.dry_run and not birincil.is_file():
+            hata(f"kaynak gorsel bulunamadi: {kaynak_arg}")
     for i in range(a.aday):
         out = kl / f"{a.ad}__{ad_ek}__s{a.seed + i}.png"
-        calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
-        if karar["yol"] == "sahne" and not a.dry_run:
-            _referans_yolu.yan_yaz(out, {"yol": "sahne", "guvence": "dusuk", "neden": karar.get("neden", "")})
+        if birincil is None:
+            calistir_motor("t2i", prompt, out, 1664, 928, a.seed + i, (), a.dry_run, neg)
+            birincil = out
+            if karar["yol"] == "sahne" and not a.dry_run:
+                _referans_yolu.yan_yaz(out, {"yol": "sahne", "guvence": "dusuk", "neden": karar.get("neden", "")})
+        else:
+            aci_kod, aci_tanim = _NESNE_EDIT_ACILARI[(i - (0 if kaynak_arg else 1)) % len(_NESNE_EDIT_ACILARI)]
+            edit_prompt = _nesne_edit_istemi(tarif, karar["yol"] == "sahne", aci_tanim, donem_n)
+            calistir_motor("edit", edit_prompt, out, 1664, 928, a.seed + i, [birincil], a.dry_run, neg)
+            if not a.dry_run:
+                yan = {"kaynak_gorunum": birincil.name, "gorunum_aci": aci_kod}
+                if karar["yol"] == "sahne":
+                    yan.update(yol="sahne", guvence="dusuk", neden=karar.get("neden", ""))
+                _referans_yolu.yan_yaz(out, yan)
         print(f"aday: {out}")
     print(f"Siradaki: gorsel.py onayla {a.film} --nesne {a.ad} --dosya <secilen>")
 
@@ -539,18 +581,117 @@ def k_isik(a):
     print(f"Siradaki: gorsel.py onayla {a.film} --saat {a.ad} --dosya <secilen>")
 
 
-def _mekan_zamani(film, cont, ad):
-    """Mekanin planlarda EN COK kullanildigi gunun saati tarifi (esitlikte ilk gecen); plan yoksa ''.
-    Plaka gece/dolunay gibi zamani bilmezse gunduz cizilir (amat-v2 Galata, 29.11.2026)."""
+GECE_PLAKA_NEGATIF = (
+    "bright daylight, sunny blue sky, midday sun, harsh sunlight, clear daytime sky, "
+    "bright tourist postcard lighting, vivid daytime colors"
+)
+_GUNDUZ_MEKAN_RE = _mekan_denetim._GUNDUZ_TERIM_RE
+_GECE_SIS_RE = re.compile(
+    r"\b(?:"
+    r"night(?:time)?|midnight|moonlight|moonlit|full\s+moon|nocturnal|chiaroscuro|"
+    r"low[- ]key|darkness|pitch[- ]?(?:black|dark)|twilight|dusk|"
+    r"gece\w*|dolunay\w*|ay\s+[iı][sş][iı][gğ]\w*|mehtap\w*|karanl[iı]k\w*|alacakaranl[iı]k\w*"
+    r")\b",
+    re.IGNORECASE,
+)
+_SIS_PUS_RE = re.compile(r"\b(?:fog(?:gy)?|mist(?:y)?|haze|overcast|sis(?:li)?|pus(?:lu)?)\b", re.IGNORECASE)
+_CHIAROSCURO_RE = re.compile(r"\b(?:chiaroscuro|low[- ]key|y[uü]ksek\s+kontrast\w*)\b", re.IGNORECASE)
+_DOLUNAY_RE = re.compile(r"\b(?:moonlight|moonlit|full\s+moon|dolunay\w*|ay\s+[iı][sş][iı][gğ]\w*|mehtap\w*)\b", re.IGNORECASE)
+
+
+def _film_isik_baglami(film, cont, brief_metin=""):
+    """Brief + continuity.json (look/capture_lock/grade_lock) + look_dna.json isik/atmosfer metnini toplar."""
+    cont = cont if isinstance(cont, dict) else {}
+    parcalar = [
+        _brief_olumlu_satirlar(brief_metin),
+        str(cont.get("capture_lock") or ""),
+        str(cont.get("grade_lock") or ""),
+        str(cont.get("look") or "") if isinstance(cont.get("look"), str) else json.dumps(cont.get("look") or "", ensure_ascii=False),
+    ]
+    if film:
+        try:
+            dna_parca = _look_dna.dna_prompt_parca(film)
+            if dna_parca:
+                parcalar.append(dna_parca)
+        except Exception:  # noqa: BLE001
+            pass
+    return " ".join(p.strip() for p in parcalar if p and str(p).strip())
+
+
+def _mekan_gunduz_mu(ad, kayit, tarif=""):
+    tr = str(kayit.get("tr") or "") if isinstance(kayit, dict) else ""
+    metin = f"{str(ad or '').replace('_', ' ')} {tr} {tarif or ''}"
+    return _mekan_denetim.olumlu_gunduz_var_mi(metin) and not bool(_GECE_SIS_RE.search(metin))
+
+
+def _mekan_zamani(film, cont, ad, tarif="", brief_metin=""):
+    """Mekan plakasi icin zaman/isik tarifi:
+    1) shotlist'te bu mekanin en cok kullanildigi time_of_day,
+    2) senaryo.json sahnelerinde bu mekanin en cok kullanildigi saat,
+    3) mekan kimligi acikca gunduz ise '' (gece dayatilmaz),
+    4) brief + continuity.json (look/capture_lock/time_of_day) + Look DNA gece/sis/chiaroscuro ise uyumlu gece/sis isigi."""
+    cont = cont if isinstance(cont, dict) else {}
+    saatler = cont.get("time_of_day") if isinstance(cont.get("time_of_day"), dict) else {}
     planlar = (json_oku(Path(film) / "03_previz" / "shotlist.json", {}) or {}).get("shots") or []
     sayac = {}
     for pl in planlar:
-        if pl.get("location") == ad and pl.get("time") in (cont.get("time_of_day") or {}):
+        if pl.get("location") == ad and pl.get("time") in saatler:
             sayac[pl["time"]] = sayac.get(pl["time"], 0) + 1
-    if not sayac:
+    if sayac:
+        en_cok = max(sayac, key=lambda k: sayac[k])          # max ilk en buyugu verir: esitlikte ilk gecen
+        return _ortak.sureklilik_tarifi(saatler[en_cok]).strip().rstrip(". ")
+
+    sahneler = (json_oku(Path(film) / "02_senaryo" / "senaryo.json", {}) or {}).get("sahneler") or []
+    s_sayac = {}
+    for sc in sahneler:
+        if isinstance(sc, dict) and sc.get("mekan") == ad and sc.get("saat") in saatler:
+            s_sayac[sc["saat"]] = s_sayac.get(sc["saat"], 0) + 1
+    if s_sayac:
+        en_cok_s = max(s_sayac, key=lambda k: s_sayac[k])
+        return _ortak.sureklilik_tarifi(saatler[en_cok_s]).strip().rstrip(". ")
+
+    mekan_kayit = (cont.get("locations") or {}).get(ad, {})
+    if _mekan_gunduz_mu(ad, mekan_kayit, tarif):
         return ""
-    en_cok = max(sayac, key=lambda k: sayac[k])          # max ilk en buyugu verir: esitlikte ilk gecen
-    return _ortak.sureklilik_tarifi(cont["time_of_day"][en_cok]).strip().rstrip(". ")
+
+    if not brief_metin and film:
+        brief_p = Path(film) / "00_brief" / "brief.md"
+        brief_metin = brief_p.read_text(encoding="utf-8") if brief_p.is_file() else ""
+    baglam = _film_isik_baglami(film, cont, brief_metin)
+    mekan_metin = f"{str(ad or '').replace('_', ' ')} {mekan_kayit.get('tr', '') if isinstance(mekan_kayit, dict) else ''} {tarif or ''}"
+    gece_baglam = bool(_GECE_SIS_RE.search(f"{baglam} {mekan_metin}"))
+
+    gece_saatler = [
+        (tid, _ortak.sureklilik_tarifi(v).strip().rstrip(". "))
+        for tid, v in saatler.items()
+        if _GECE_SIS_RE.search(f"{tid.replace('_', ' ')} {_ortak.sureklilik_tarifi(v)} {v.get('tr', '') if isinstance(v, dict) else ''}")
+    ]
+    if gece_saatler and gece_baglam:
+        return gece_saatler[0][1]
+
+    if gece_baglam:
+        parcalar = ["nighttime"]
+        if _DOLUNAY_RE.search(f"{baglam} {mekan_metin}"):
+            parcalar.append("cold pale moonlight")
+        if _SIS_PUS_RE.search(f"{baglam} {mekan_metin}"):
+            parcalar.append("heavy fog and low drifting mist")
+        if _CHIAROSCURO_RE.search(f"{baglam} {mekan_metin}"):
+            parcalar.append("low-key chiaroscuro lighting with deep shadows")
+        else:
+            parcalar.append("dim nocturnal shadows and muted cold palette")
+        return ", ".join(parcalar)
+    return ""
+
+
+def _mekan_gece_negatif_gerekli(film, cont, ad, tarif, zaman, brief_metin=""):
+    """Gece/sis/chiaroscuro baglaminda gunduz mavi gokyuzu/parlak gunes negatiflenmeli; gunduz mekanlar korunur."""
+    mekan_kayit = (cont.get("locations") or {}).get(ad, {}) if isinstance(cont, dict) else {}
+    if zaman and _mekan_denetim.olumlu_gunduz_var_mi(zaman) and not _GECE_SIS_RE.search(zaman):
+        return False
+    if _mekan_gunduz_mu(ad, mekan_kayit, tarif) and not (zaman and _GECE_SIS_RE.search(zaman)):
+        return False
+    baglam = _film_isik_baglami(film, cont, brief_metin)
+    return bool(_GECE_SIS_RE.search(f"{zaman or ''} {tarif or ''} {str(ad or '').replace('_', ' ')} {baglam}"))
 
 
 def k_mekan(a):
@@ -566,6 +707,7 @@ def k_mekan(a):
     grafik = grafik_niyet_mi({"action": tarif, "location": a.ad}, cont, brief_metin)
     ekran = any(w in tarif.lower() for w in ("screen", "monitor", "display", "television", "tv ", "computer"))
     dislanan = [] if grafik else _ortak.mekan_disi_nesneler(cont, tarif)  # hikaye nesneleri plakaya girmez (K10)
+    zaman = ""
     if grafik:
         prompt = (f"Flat 2D graphic design background plate of {tarif}. Clean orthographic editorial layout, "
                   "crisp vector lines, faithful to the described palette, grid and geometry, no photorealism, no room interior, no people.")
@@ -574,13 +716,14 @@ def k_mekan(a):
                   "unobstructed, " + ("screens and displays switched on but showing plain neutral grey, " if ekran else "")
                   + "lighting exactly as described, photographic, faithful to the description with no invented or substituted "
                   "landmarks, no text.")
-        zaman = _mekan_zamani(film, cont, a.ad)
+        zaman = _mekan_zamani(film, cont, a.ad, tarif=tarif, brief_metin=brief_metin)
         donem_m = _ortak.donem_mekan(cont)
         nesnesiz = (f"None of the story's own objects in frame ({', '.join(dislanan)}): they are composited separately."
                     if dislanan else "")
         prompt = " ".join(p for p in (prompt, f"Time and weather: {zaman}." if zaman else "",
                                       f"Period: {donem_m}." if donem_m else "", nesnesiz, "No people.") if p)
-    neg = negatif_listesi("mekan", cont, ", ".join(x for x in (getattr(a, "negatif", ""), *dislanan) if x))
+    gece_ek = GECE_PLAKA_NEGATIF if (not grafik and _mekan_gece_negatif_gerekli(film, cont, a.ad, tarif, zaman, brief_metin)) else ""
+    neg = negatif_listesi("mekan", cont, ", ".join(x for x in (getattr(a, "negatif", ""), gece_ek, *dislanan) if x))
     if grafik:
         neg = _grafik_negatif_temizle(neg)
     elif ekran:
@@ -2174,6 +2317,7 @@ def main():
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p = alt.add_parser("nesne"); p.add_argument("film"); p.add_argument("--ad", required=True); p.add_argument("--tarif")
     referans_komutlari.append(p)
+    p.add_argument("--kaynak", help="birincil nesne gorseli; sonraki gorunumler bu gorselden image-edit ile uretilir")
     p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=42); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--negatif", default="", help="ek negatif istem (Ingilizce); sabit listeye eklenir")
     p.add_argument("--yol", choices=_referans_yolu.YOLLAR, default="otomatik", help="referans yolu: iskelet | sahne | pano (otomatik: tasitta iskelet)")

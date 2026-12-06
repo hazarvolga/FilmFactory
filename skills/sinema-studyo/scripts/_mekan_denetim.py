@@ -13,6 +13,44 @@ import _yorumcu
 
 _TR_ASCII = _yorumcu._TR_ASCII
 
+_GUNDUZ_TERIM_RE = re.compile(
+    r"\b(?:"
+    r"daytime|daylight|sunny|sunlit|morning|midday|noon|afternoon|bright\s+sun(?:light)?|sunlight|"
+    r"g[uü]nd[uü]z\w*|sabah\w*|[oö][gğ]le\w*|g[uü]ne[sş]li\w*"
+    r")\b",
+    re.IGNORECASE,
+)
+_GUNDUZ_ON_OLUMSUZ_RE = re.compile(
+    r"(?:^|[\s(/\-])(?:no|not|never|without|non|neither|nor|avoid(?:ing)?)(?:\s+|-)"
+    r"(?:(?:a|an|the|any|in|under|of|very|bright|harsh|clear|direct|warm|vivid|strong|blue|open|full|broad|pure|golden|"
+    r"daytime|daylight|sunny|sunlit|morning|midday|noon|afternoon|sunlight|or|and|nor)\s+){0,3}$",
+    re.IGNORECASE,
+)
+_GUNDUZ_SON_OLUMSUZ_RE = re.compile(
+    r"^\s*(?:(?:ve|veya|ya\s+da|bir|g[uü]n\w*|[iıİI][sş][iıİI][gğk]\w*|hava\w*|vakt\w*|saat\w*|g[oö]ky[uü]z\w*|"
+    r"g[uü]ne[sş]\w*|renk\w*|reng\w*|ton\w*|parlak\w*|a[cç][iıİI]k\w*|g[uü]nd[uü]z\w*|sabah\w*|[oö][gğ]le\w*)\s+){0,3}"
+    r"(?:de[gğ][iıİI]l\w*|yok\w*|olmadan|olmayan|olmas[iıİI]n|yasak\w*|hari[cç])\b",
+    re.IGNORECASE,
+)
+
+
+def olumlu_gunduz_var_mi(metin: str) -> bool:
+    """Olumsuzlanmamis ('not sunny', 'no bright daylight', 'gunduz degil/yok/olmadan' disi) gunduz gecisi var mi?"""
+    s = str(metin or "")
+    if not s:
+        return False
+    for m in _GUNDUZ_TERIM_RE.finditer(s):
+        once = s[max(0, m.start() - 48):m.start()]
+        sonra = s[m.end():m.end() + 48]
+        once_parca = re.split(r"[,.;:!?\n]", once)[-1]
+        sonra_parca = re.split(r"[,.;:!?\n]", sonra)[0]
+        if _GUNDUZ_ON_OLUMSUZ_RE.search(once_parca):
+            continue
+        if _GUNDUZ_SON_OLUMSUZ_RE.search(sonra_parca):
+            continue
+        return True
+    return False
+
 # (kaynak tetikleyici regex, kaynakta acikca varsa istisna regex, yanlis cikti regex, duzeltme, aciklama)
 _MEKAN_EN_KURALLARI = (
     (
@@ -65,10 +103,21 @@ _MEKAN_EN_KURALLARI = (
         "ic mekan -> acik hava uydurmasi duzeltildi",
     ),
     (
-        re.compile(r"\bgece\w*|\bkaranl[iı]k\w*|\bdolunay\w*|\bzifiri\b|\bmidnight\b|\bnight\b", re.IGNORECASE),
-        re.compile(r"\bg[uü]nd[uü]z\b|\b[oö][gğ]le\b|\bdaylight\b|\bsunny\b|\bsabah\b", re.IGNORECASE),
-        re.compile(r"\b(?:bright\s+midday\s+sunlight|sunny\s+afternoon\s+light)\b", re.IGNORECASE),
-        "dim nocturnal light",
+        re.compile(
+            r"\bgece\w*|\bkaranl[iı]k\w*|\bdolunay\w*|\bzifiri\b|"
+            r"\bmidnight\b|\bnight(?:time)?\b|\bnocturnal\b|\bmoonli(?:ght|t)\b|\bchiaroscuro\b|\blow[- ]key\b",
+            re.IGNORECASE,
+        ),
+        olumlu_gunduz_var_mi,
+        re.compile(
+            r"\b(?:"
+            r"bright\s+midday\s+sunlight|sunny\s+afternoon\s+light|"
+            r"bright\s+daylight(?:\s+under\s+(?:a\s+)?(?:sunny|clear)\s+blue\s+sky)?|"
+            r"(?:sunny|clear|bright)\s+blue\s+sky|sunny\s+daytime|bright\s+sunlight"
+            r")\b",
+            re.IGNORECASE,
+        ),
+        "dim nocturnal misty light",
         "gece -> gunduz isigi uydurmasi duzeltildi",
     ),
 )
@@ -132,7 +181,10 @@ def mekan_duzelt(
     for tetik_re, istisna_re, yanlis_re, hedef, aciklama in kurallar:
         if not tetik_re.search(kaynak_ascii):
             continue
-        if istisna_re.search(kaynak_ascii):
+        if callable(istisna_re):
+            if istisna_re(kaynak_ascii):
+                continue
+        elif istisna_re.search(kaynak_ascii):
             continue
         if not yanlis_re.search(s):
             continue

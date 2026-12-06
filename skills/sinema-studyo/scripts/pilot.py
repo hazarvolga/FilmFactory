@@ -29,6 +29,7 @@ import oto  # noqa: E402
 
 H3_LISANS_HATA = "H3 çekimi bekliyor: H3 lisansı kabul edilmedi (h3_lisans_kabul onaylanmadı)"
 H3_BEKLIYOR_ONEK = "H3 çekimi bekliyor:"
+MUZIK_BEKLIYOR_ONEK = oto.MUZIK_BEKLIYOR_ONEK
 BELLEK_ENGELI = "Bellek yetmiyor"
 KABUL_GEREKLI_KODU = _pilot_uretici._pilot_kare.KABUL_GEREKLI_KODU
 
@@ -370,7 +371,7 @@ def _oto_karar_adimi(film, kayit, adim, ad_metin, runner):
 def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner, stderr_kayit=None, uyari_kayit=None):
     """Tek adimi calistirir. Donus: ('devam'|'dur', guncel_kayit)."""
     gpu_isi = _pilot_uretici.SEGMENT.get(adim) == "durak2"
-    if gpu_isi:
+    if gpu_isi and adim != "muzik":
         engel = _cekim_engeli(film)
         if engel and (engel.startswith(BELLEK_ENGELI) or engel == H3_LISANS_HATA or engel.startswith(H3_BEKLIYOR_ONEK)):
             # Bellek, H3 lisansi ve H3 bolge/take engeli hata degil bekleme: lisansi yalniz yonetmen kabul eder (Faz 1.5a)
@@ -387,6 +388,11 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner, stderr_kayit=None
         for u in e.uyarilar:
             kayit = _uyari_ekle_tek(kayit, adim, str(u))
         return "dur", _bellek_bekle(film, {**kayit, "is": None}, adim, H3_LISANS_HATA)
+    except _pilot_uretici.MuzikBekliyor as e:
+        # MLX-Serve kapali/ulasilamaz: sert hata degil acik bekleme kapisi (DZ-10)
+        for u in e.uyarilar:
+            kayit = _uyari_ekle_tek(kayit, adim, str(u))
+        return "dur", _bellek_bekle(film, {**kayit, "is": None}, adim, e.neden)
     except (RuntimeError, ValueError, KeyError) as e:
         ayrinti = "\n".join(stderr_kayit or ()) or str(e)
         return "dur", _hata_yaz(film, {**kayit, "is": None}, adim, str(e), hata_ayrinti=ayrinti)
@@ -405,9 +411,13 @@ def _calistir_adimi(film, kayit, adim, ad_metin, sira, runner, stderr_kayit=None
         ayrinti = "\n".join(stderr_kayit or ()) or neden
         return "dur", _hata_yaz(film, kayit, adim, neden, hata_ayrinti=ayrinti)
     if gpu_isi:
-        h3_bekleme = (oto._oto_oku(film) or {}).get("h3_bekleme_nedeni")
+        oto_kayit = oto._oto_oku(film) or {}
+        h3_bekleme = oto_kayit.get("h3_bekleme_nedeni")
         if h3_bekleme:
             return "dur", _bellek_bekle(film, kayit, adim, str(h3_bekleme))
+        muzik_bekleme = oto_kayit.get("muzik_bekleme_nedeni")
+        if muzik_bekleme:
+            return "dur", _bellek_bekle(film, kayit, adim, str(muzik_bekleme))
     if kayit.get("bekleyen_geri_sar"):
         return "geri_sar", _bekleyen_geri_sar_uygula(film, kayit, sira)
     if kayit.get("durum") in ("duraklatildi", "bosta"):

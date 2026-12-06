@@ -30,8 +30,9 @@ router = APIRouter(tags=["pilot"])
 
 OlayAdi = Literal["basla", "duraklat", "devam", "durdur", "geri_sar", "karar_ver", "kip_sec", "onizleme_sec"]
 YURUT_OLAYLARI = frozenset({"basla", "devam", "geri_sar", "karar_ver"})
-CEKIM_ADIMLARI = frozenset({"cekim", "take_qc", "dailies", "kurgu", "kesilemez_an", "muzik", "sfx", "miks"})
-GPU_ADIMLARI = CEKIM_ADIMLARI | frozenset({"master", "master_olcum", "lisans_raporu"})
+CEKIM_ADIMLARI = frozenset({"cekim", "take_qc", "dailies", "kurgu", "kesilemez_an", "sfx", "miks"})
+MLX_ADIMLARI = frozenset({"muzik"})
+GPU_ADIMLARI = CEKIM_ADIMLARI | MLX_ADIMLARI | frozenset({"master", "master_olcum", "lisans_raporu"})
 # Kontrol isteyen kare `kabul` olmadan yeniden secildi (skill cikis kodu): 409, metin onay penceresinde gosterilir.
 KABUL_GEREKLI_KODU = _pilot_kare.KABUL_GEREKLI_KODU
 
@@ -150,9 +151,11 @@ async def post_pilot_olay(slug: str, body: PilotOlayRequest) -> dict[str, Any]:
         gpu_gerekli = siradaki in GPU_ADIMLARI
 
         async def _pre_start() -> None:
-            await asyncio.to_thread(unload_mlx_and_wait)
+            if siradaki not in MLX_ADIMLARI:
+                await asyncio.to_thread(unload_mlx_and_wait)
             telemetry = await collect_telemetry()
-            # Faz 1.5a: lisans yokken bu turda H3 calismaz (yalniz kod/Blender), H3 RAM esigi yerine hafif esik
+            # Faz 1.5a: lisans yokken bu turda H3 calismaz (yalniz kod/Blender), H3 RAM esigi yerine hafif esik.
+            # DZ-10: muzik adimi MLX-Serve uzerinden calisir; MLX bosaltilmaz ve 24 GB H3 esigi istenmez.
             uses_h3 = (siradaki in CEKIM_ADIMLARI and film_has_h3_shots(film_dir)
                        and h3_license_accepted(film_dir))
             check_ram_preflight(telemetry, h3=uses_h3)

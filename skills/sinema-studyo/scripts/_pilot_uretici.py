@@ -182,6 +182,15 @@ class LisansBekliyor(RuntimeError):
         self.uyarilar = list(uyarilar or [])
 
 
+class MuzikBekliyor(RuntimeError):
+    """Muzik adimi MLX-Serve erisilemedigi icin bekleme kapisinda duruyor (hata degil, DZ-10)."""
+
+    def __init__(self, neden, uyarilar=None):
+        super().__init__(neden)
+        self.neden = neden
+        self.uyarilar = list(uyarilar or [])
+
+
 def _durak2_engeli(film, katman):
     """Cekim kendiliginden baslamadan: brief'teki GPU butcesi. H3 lisansi burada degil, oto'da yalniz H3 cekim
     kaleminin hemen onunde denetlenir (asla otomatik gecmez); kod ve Blender planlari lisansi beklemez."""
@@ -202,15 +211,29 @@ def _durak2_calistir(film, katman, runner_fn):
     rc, rapor = oto.baslat(film, durak=2, calistir=runner_fn, katman=katman, yalniz_h3_disi=True)
     if rc == 0 and (rapor or {}).get("durum") == oto.LISANS_BEKLIYOR:
         raise LisansBekliyor([u for u in _rapor_uyarilari(rc, rapor) if u != oto.LISANS_BEKLIYOR_UYARI])
+    if rc == 0 and (rapor or {}).get("durum") == oto.MUZIK_BEKLIYOR:
+        neden = (rapor or {}).get("bekleme_nedeni") or f"{oto.MUZIK_BEKLIYOR_ONEK} MLX-Serve erişilemiyor."
+        raise MuzikBekliyor(neden, [u for u in _rapor_uyarilari(rc, rapor) if u != neden])
+    return rc, _rapor_uyarilari(rc, rapor)
+
+
+def _muzik_calistir(film, runner_fn):
+    """Muzik adimini H3 cekiminden bagimsiz yurutur; MLX-Serve erisilemiyorsa MuzikBekliyor firlatir."""
+    rc, rapor = oto.muzik_adimi_yurut(film, calistir=runner_fn)
+    if rc == 0 and (rapor or {}).get("durum") == oto.MUZIK_BEKLIYOR:
+        neden = (rapor or {}).get("bekleme_nedeni") or f"{oto.MUZIK_BEKLIYOR_ONEK} MLX-Serve erişilemiyor."
+        raise MuzikBekliyor(neden, [u for u in _rapor_uyarilari(rc, rapor) if u != neden])
     return rc, _rapor_uyarilari(rc, rapor)
 
 
 def calistir(film, adim, runner_fn):
-    """Omurga adimini ureten birimi kosar: (cikis kodu, uyari metinleri). Durak 2 tek seferde, durak 3 onizleme masteri."""
+    """Omurga adimini ureten birimi kosar: (cikis kodu, uyari metinleri). Muzik bagimsiz adim olarak yurur."""
     birim = SEGMENT[adim]
     film = Path(film)
     if birim == "durak1":
         return _durak1_calistir(film, adim, runner_fn)
+    if adim == "muzik":
+        return _muzik_calistir(film, runner_fn)
     if birim == "durak2":
         return _durak2_calistir(film, CEKIM_KATMANI, runner_fn)
     rc, rapor = oto.baslat(film, durak=3, calistir=runner_fn, boyut=onizleme_boyutu(film))
