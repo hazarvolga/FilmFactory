@@ -51,8 +51,10 @@ def test_dz9_storyboard_kayitsiz_ve_otomatik_goz_denetimi_ayrimi():
     film = ROOT / NEW_FILM
     onay_p = film / "onaylar.json"
     sl_p = film / "03_previz" / "shotlist.json"
+    gui_gates_p = film / "03_previz" / ".gui_gates.json"
     eski_onay = onay_p.read_text(encoding="utf-8") if onay_p.exists() else None
     eski_sl = sl_p.read_text(encoding="utf-8")
+    eski_gui_gates = gui_gates_p.read_text(encoding="utf-8") if gui_gates_p.exists() else None
     kf = film / "03_previz" / "keyframes" / "sc01_sh01__dz9.png"
     kf.parent.mkdir(parents=True, exist_ok=True)
     kf.write_bytes(b"\x89PNG\r\n\x1a\nfake")
@@ -61,6 +63,7 @@ def test_dz9_storyboard_kayitsiz_ve_otomatik_goz_denetimi_ayrimi():
         sl = json.loads(eski_sl)
         sl["shots"][0]["keyframe"] = "03_previz/keyframes/sc01_sh01__dz9.png"
         sl_p.write_text(json.dumps(sl), encoding="utf-8")
+        gui_gates_p.unlink(missing_ok=True)
         onay_p.write_text(json.dumps({"hat_surumu": "2.9.0", "onaylar": {}, "atlamalar": []}), encoding="utf-8")
 
         # 1. Kayitsiz: gates_kayitli False, gates hepsi False, gates_kaynak None
@@ -87,6 +90,10 @@ def test_dz9_storyboard_kayitsiz_ve_otomatik_goz_denetimi_ayrimi():
     finally:
         kf.unlink(missing_ok=True)
         sl_p.write_text(eski_sl, encoding="utf-8")
+        if eski_gui_gates is None:
+            gui_gates_p.unlink(missing_ok=True)
+        else:
+            gui_gates_p.write_text(eski_gui_gates, encoding="utf-8")
         if eski_onay is None:
             onay_p.unlink(missing_ok=True)
         else:
