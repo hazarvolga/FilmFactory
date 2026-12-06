@@ -14,6 +14,10 @@ GERCEK_YEREL_LLM = ko.yerel_llm      # conftest her testte `yerel_llm`i kapatir;
 
 
 def _alanlar(group, i=1, **degisen):
+    if group == "characters":
+        en = {a: f"{a} detail {i} crafted form" for a, _ in ko.profil.profil(group).alanlar}
+        baz = {"title_tr": f"Tasarım {i}", "tur": "insan", **en, **{f"{a}_tr": f"tr {v}" for a, v in en.items()}}
+        return {**baz, **degisen}
     en = {a: f"{a} detail {i}" for a, _ in ko.profil.profil(group).alanlar}
     return {"title_tr": f"Tasarım {i}", **en, **{f"{a}_tr": f"tr {v}" for a, v in en.items()}, **degisen}
 
@@ -48,10 +52,18 @@ def test_tasarimlar_gecerli_secenek_yoksa_bos_doner_ve_adet_dolunca_durur(tmp_pa
 
 def test_hayvan_karakterde_giysi_ya_da_insan_ozelligi_yazan_secenek_elenir(tmp_path):
     cont = {"characters": {"kitten": {"description": "Small kitten", "tur": "hayvan"}}}
-    giysili = _alanlar("characters", 1, kiyafet="small red wool jacket")
-    dogal = _alanlar("characters", 2, kiyafet="none", yas="young kitten", yuz="round face, green eyes")
+    giysili = _alanlar("characters", 1, tur="hayvan", kiyafet="small red wool jacket")
+    dogal = _alanlar(
+        "characters", 2, tur="hayvan",
+        kiyafet="none", kiyafet_tr="yok",
+        ayakkabi="none", ayakkabi_tr="yok",
+        eller="none", eller_tr="yok",
+        tasinan="none", tasinan_tr="yok",
+        yas="young kitten", yuz="round face, green eyes",
+    )
     sonuc = ko.tasarimlar(_film(tmp_path), cont, "characters", "kitten", "", llm=lambda *a: [giysili, dogal])
     assert [s["title_tr"] for s in sonuc] == ["Tasarım 2"]
+    assert sonuc[0]["tur"] == "hayvan" and sonuc[0]["alanlar"]["kiyafet"] == "none"
     assert "animal" in ko.profil.sistem("characters").lower()
 
 
@@ -213,3 +225,63 @@ def test_nesnede_bos_sozcuklu_bicim_ya_da_parca_elenir(tmp_path):
     sonuc = ko.tasarimlar(_film(tmp_path), cont, "objects", "cannon_barrels", "", llm=lambda *a: secenekler)
     assert [s["title_tr"] for s in sonuc] == ["Tasarım 3"]
     assert "ONE" in ko.profil.sistem("objects") and "real parts" in ko.profil.sistem("objects")
+
+
+def test_karakter_sistem_istemi_altin_ornegi_duzey_ornegi_olarak_tasir():
+    sistem = ko.profil.sistem("characters")
+    assert "Do NOT copy any content" in sistem
+    assert "Saha araştırmacısı" in sistem and "waxed-cotton" in sistem
+
+
+def test_yerel_llm_byok_hikaye_sohbeti_kullanir_mlx_cagirmaz(tmp_path, monkeypatch):
+    import _yorumcu
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"niyet_modeli": "yerel/gemma", "hikaye_modeli": "openai_uyumlu"}), encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg))
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "https://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "gizli-anahtar-123")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "bulut/buyuk")
+
+    cagrilan = []
+    monkeypatch.setattr(
+        _yorumcu, "hikaye_sohbet",
+        lambda govde, timeout=None: cagrilan.append((govde, timeout)) or {
+            "choices": [{"message": {"content": json.dumps({"suggestions": [{"title_tr": "ok"}]})}}]
+        },
+    )
+    monkeypatch.setattr(_yorumcu, "_post", lambda *a, **k: pytest.fail("BYOK seciliyken MLX _post cagrilmamali"))
+    res = GERCEK_YEREL_LLM("SYS", "USR", 0.5, ko.profil.sema("characters"))
+    assert res == [{"title_tr": "ok"}]
+    assert cagrilan[0][0]["model"] == "bulut/buyuk"
+
+
+def test_karakter_oz_denetim_dususu_bir_kez_tekrar_sorar_ve_neden_dondurur(tmp_path):
+    cont = {"donem": "17th Century Ottoman", "characters": {"reis": {"description": "Aged captain", "tur": "insan"}}}
+    bozuk = _alanlar("characters", 1, kiyafet="blue jeans with plastic zipper")
+    gecerliler = [
+        _alanlar("characters", i, kiyafet=f"heavy dark wool kaftan variant {i} over coarse linen shirt")
+        for i in (2, 3, 4)
+    ]
+
+    # 1. denemede duser, 2. denemede Ingilizce geri bildirimle gecer
+    cagrilar = []
+    cevaplar = iter([[bozuk], gecerliler])
+
+    def llm_duzelir(sistem, kullanici, sicaklik, sema):
+        cagrilar.append(kullanici)
+        return next(cevaplar)
+
+    oneriler, neden = ko.oner_sonuc(_film(tmp_path), cont, "characters", "reis", "", llm=llm_duzelir)
+    assert len(cagrilar) == 2 and "Self-check failed" in cagrilar[1] and "jeans" in cagrilar[1]
+    assert [o["title_tr"] for o in oneriler] == ["Tasarım 2", "Tasarım 3", "Tasarım 4"] and neden == ""
+
+    # 2. denemede de duserse elenir, bos liste + Turkce neden doner (tam 2 cagri)
+    cagrilar2 = []
+
+    def llm_hep_bozuk(sistem, kullanici, sicaklik, sema):
+        cagrilar2.append(kullanici)
+        return [bozuk]
+
+    oneriler2, neden2 = ko.oner_sonuc(_film(tmp_path / "b"), cont, "characters", "reis", "", llm=llm_hep_bozuk)
+    assert len(cagrilar2) == 2 and oneriler2 == [] and "modern" in neden2.lower()

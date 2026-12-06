@@ -18,6 +18,7 @@ from pathlib import Path
 
 import _karakter
 import _karakter_sayfa as ks
+import _kart_profil
 import _ortak
 
 SN_PANEL = (30, 60)
@@ -62,20 +63,27 @@ def _tahmin_dk(adet: int) -> int:
     return max(1, -(-adet * SN_PANEL[1] // 60))
 
 
-def _panel_plani(tarif, tur, donem, prop, yol, kareler) -> list[dict]:
+def _alanlar(cont: dict, ad: str) -> dict[str, str] | None:
+    """continuity.json karakter kaydindaki gorsel alanlari (yoksa None) okur."""
+    kayit = (cont.get("characters") or {}).get(ad)
+    okunan = _kart_profil.karakter_alanlari(kayit)
+    return okunan or None
+
+
+def _panel_plani(tarif, tur, donem, prop, yol, kareler, alanlar=None) -> list[dict]:
     """[{panel, islem, kaynak, gorseller (sembolik: 'on' ya da turntable Path), istem, boyut}]"""
     plan = []
     for panel in ks.PANELLER:
         if yol == "3b" and panel in ks.UST:
             gorseller = [kareler[panel]] + ([] if panel == "on" else ["on"])
             plan.append({"panel": panel, "islem": "edit", "kaynak": "3b+edit", "gorseller": gorseller,
-                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, yapi=True)})
+                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, yapi=True, alanlar=alanlar)})
         elif panel == "on":
             plan.append({"panel": panel, "islem": "t2i", "kaynak": "t2i", "gorseller": [],
-                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop)})
+                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, alanlar=alanlar)})
         else:
             plan.append({"panel": panel, "islem": "edit", "kaynak": "edit", "gorseller": ["on"],
-                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop)})
+                         "istem": ks.panel_istemi(panel, tarif, tur, donem, prop, alanlar=alanlar)})
     return plan
 
 
@@ -123,8 +131,9 @@ def k_sayfa(a) -> None:
     son, yarim = kok / sayfa, kok / f"{sayfa}.yarim"
     if son.exists() or yarim.exists() or son.with_name(f"{sayfa}.png").exists():
         _ortak.hata(f"sayfa zaten var: {sayfa}")
-    prop, prop_kaynak = ks.prop_sec(tarif, getattr(a, "prop", ""))
-    plan = _panel_plani(tarif, tur, donem, prop, secim["yol"], secim["kareler"])
+    alanlar = _alanlar(cont, a.ad)
+    prop, prop_kaynak = ks.prop_sec(tarif, getattr(a, "prop", ""), alanlar=alanlar)
+    plan = _panel_plani(tarif, tur, donem, prop, secim["yol"], secim["kareler"], alanlar=alanlar)
     ozet = {"sayfa": sayfa, "png": _rel(film, kok / f"{sayfa}.png"), "seed": seed, "yol": secim["yol"],
             "yol_neden": secim["neden"], "prop": prop, "prop_kaynak": prop_kaynak, "tahmin_dk": _tahmin_dk(len(plan)),
             "tahmin": f"{len(plan)} x {SN_PANEL[0]}-{SN_PANEL[1]} sn",
@@ -205,7 +214,7 @@ def _kaynak_dogrula(a, film: Path) -> tuple[Path, dict]:
         _ortak.hata(f"sayfa gecersiz: {exc}")
 
 
-def _panel_duzelt(a, yarim: Path, tarif, tur, donem, prop, seed, bolge) -> tuple[str, list[dict]]:
+def _panel_duzelt(a, yarim: Path, tarif, tur, donem, prop, seed, bolge, alanlar=None) -> tuple[str, list[dict]]:
     """Hedef paneli yerinde degistirir (once yeni dosyaya, sonra uzerine). Donus: (kaynak, girdi kaydi). Hic t2i yok."""
     g = _gorsel()
     hedef, yeni = yarim / f"{a.panel}.png", yarim / f"{a.panel}.yeni.png"
@@ -218,7 +227,7 @@ def _panel_duzelt(a, yarim: Path, tarif, tur, donem, prop, seed, bolge) -> tuple
                                       komut="duzelt", ref=[]))
     else:
         if temel != hedef:
-            istem = f"{ks.panel_istemi(a.panel, tarif, tur, donem, prop)} Change only this: {talimat}."
+            istem = f"{ks.panel_istemi(a.panel, tarif, tur, donem, prop, alanlar=alanlar)} Change only this: {talimat}."
         else:
             istem = g.cerrahi_zarf_istem(talimat, ks._KELIME[tur])
         w, h = _boyut(a.panel)
@@ -251,9 +260,10 @@ def k_sayfa_panel(a) -> None:
         return
     yarim = kok / f"{yeni_ad}.yarim"
     _surum_kopyala(kaynak.resolve(), yarim, veri)
-    prop = str(veri.get("prop") or ks.prop_sec(tarif)[0])
+    alanlar = _alanlar(cont, a.ad)
+    prop = str(veri.get("prop") or ks.prop_sec(tarif, alanlar=alanlar)[0])
     try:
-        islem_kaynak, girdiler = _panel_duzelt(a, yarim, tarif, tur, donem, prop, seed, bolge)
+        islem_kaynak, girdiler = _panel_duzelt(a, yarim, tarif, tur, donem, prop, seed, bolge, alanlar=alanlar)
         paneller = {**veri["paneller"], a.panel: {"dosya": f"{a.panel}.png", "kaynak": islem_kaynak, "seed": seed,
                                                   "girdiler": girdiler}}
         yeni_veri = {**ks.sayfa_json_kur(kimlik=a.ad, tur=tur, seed=int(veri.get("seed") or seed),

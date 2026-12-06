@@ -83,15 +83,56 @@ def _tur_eki(tur: str) -> str:
     return "Realistic proportions, garments exactly as described."
 
 
-def panel_istemi(panel: str, tarif: str, tur: str, donem: str = "", prop: str = "", yapi: bool = False) -> str:
+_BOS_ALAN = frozenset({"", "none", "n/a", "na", "nothing", "-", "yok", "no clothing", "null"})
+
+
+def _alan_degeri(alanlar: dict | None, anahtar: str) -> str:
+    if not isinstance(alanlar, dict):
+        return ""
+    deger = str(alanlar.get(anahtar) or "").strip().rstrip(".")
+    return "" if deger.lower() in _BOS_ALAN else deger
+
+
+def _panel_odagi(panel: str, tarif: str, prop: str, alanlar: dict | None) -> tuple[str, str]:
+    """(panel_tarif, etkin_prop): alanlar verilmisse detay panellerini kendi gorsel alanina odaklar;
+    tam boy paneller ve eksik alanlar tam `tarif` ile bugunku davranisi korur."""
+    etkin_prop = str(prop or "").strip()
+    if panel in UST or not isinstance(alanlar, dict):
+        return tarif, etkin_prop
+    if panel == "prop":
+        tasinan = _alan_degeri(alanlar, "tasinan")
+        if etkin_prop:
+            return (tasinan if tasinan and etkin_prop == tasinan else tarif), etkin_prop
+        if tasinan:
+            return tasinan, tasinan
+        return tarif, ""
+    if panel in ("goz", "eller", "ayakkabi"):
+        return _alan_degeri(alanlar, panel) or tarif, etkin_prop
+    if panel in ("yuz_on", "yuz_profil"):
+        parcalar = [p for k in ("yuz", "sac", "ten") if (p := _alan_degeri(alanlar, k))]
+        return (", ".join(parcalar) if parcalar else tarif), etkin_prop
+    return tarif, etkin_prop
+
+
+def panel_istemi(
+    panel: str,
+    tarif: str,
+    tur: str,
+    donem: str = "",
+    prop: str = "",
+    yapi: bool = False,
+    alanlar: dict | None = None,
+) -> str:
     """Panel istemi. `on` (yapi=False) metinden uretimdir; digerleri image 1 (`on.png`) kilidiyle duzenlemedir.
-    yapi=True (3B yolu): image 1 turntable acisi (poz/siluet/aci), `on` disinda image 2 = `on.png` (yuz ve kostum)."""
+    yapi=True (3B yolu): image 1 turntable acisi (poz/siluet/aci), `on` disinda image 2 = `on.png` (yuz ve kostum).
+    `alanlar` (12 gorsel alan sozlugu) verilmisse detay panelleri kendi odak alanini kullanir."""
     tur = _tur(tur)
     kelime = _KELIME[tur]
-    aci = _aci(panel, tur, prop)
+    tarif = str(tarif or "").strip().rstrip(".")
+    panel_tarif, etkin_prop = _panel_odagi(panel, tarif, prop, alanlar)
+    aci = _aci(panel, tur, etkin_prop)
     donem_eki = f" Period: {str(donem).strip().rstrip('.')}." if str(donem or "").strip() else ""
     son = f" {_tur_eki(tur)} {ORTAK}, {_YAZISIZ}.{donem_eki}"
-    tarif = str(tarif or "").strip().rstrip(".")
     if yapi and panel in UST:
         bas = (f"Use image 1 only as the pose, silhouette, proportion and camera angle reference (a plain grey 3D render); "
                f"render it as a photorealistic photograph of the single {kelime}: {tarif}.")
@@ -99,17 +140,20 @@ def panel_istemi(panel: str, tarif: str, tur: str, donem: str = "", prop: str = 
         return f"{bas}{kimlik} Camera framing: {aci}.{son}"
     if panel == "on":
         return f"Full-body photograph of the same single {kelime}: {tarif}. {aci[0].upper() + aci[1:]}.{son}"
-    return (f"Using the {kelime} in image 1: the {_KILIT[tur]} as in image 1 ({tarif}). "
+    return (f"Using the {kelime} in image 1: the {_KILIT[tur]} as in image 1 ({panel_tarif}). "
             f"New camera framing: {aci}.{son}")
 
 
 _YAN_CUMLE = re.compile(r"\b(?:holding|carrying)\b\s+(.+)", re.IGNORECASE)
 
 
-def prop_sec(tarif: str, prop: str = "") -> tuple[str, str]:
-    """(metin, kaynak): --prop > tarifteki holding|carrying yan cumlesi > kostum detayi."""
+def prop_sec(tarif: str, prop: str = "", alanlar: dict | None = None) -> tuple[str, str]:
+    """(metin, kaynak): --prop > alanlar['tasinan'] > tarifteki holding|carrying yan cumlesi > kostum detayi."""
     if str(prop or "").strip():
         return str(prop).strip(), "arg"
+    tasinan = _alan_degeri(alanlar, "tasinan")
+    if tasinan:
+        return tasinan, "alanlar"
     m = _YAN_CUMLE.search(str(tarif or ""))
     if m:
         parca = _karakter._GIYSI_KES.split(m.group(1), maxsplit=1)[0]

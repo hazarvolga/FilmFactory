@@ -25,6 +25,23 @@ def test_karakter_turu_acik_tur_kazanir_yoksa_tariften_cikarilir():
     assert kr.karakter_turu({"description": "a weathered hunter with wolf fur collar and eagle eyes"}) == "insan"
 
 
+def test_karakter_turu_benzetmeleri_ve_deli_marangoz_insan_sayar():
+    """Benzetme ve sifatlar (-like, gibi, ghostly, monstrous, beastly) tur kararini yaratik/hayvan yapmaz."""
+    deli = "Tall, bearded, aged man, worn, dark wet wool cloak, sunken ghost-like face, wet Albanian cobblestones"
+    assert kr.karakter_turu({"description": deli}) == "insan"
+    for metin in (
+        "aged carpenter with ghostly pale cheeks and dark cloak",
+        "tall soldier with a monstrous scar across his jaw",
+        "gruff sailor with beastly shoulders and grey beard",
+        "lean scout with wolf-like narrowed eyes",
+        "yüzü çökmüş ve hayalet gibi yaşlı bir adam",
+        "canavar gibi iri yarı bir demirci",
+    ):
+        assert kr.karakter_turu({"description": metin}) == "insan", metin
+    assert kr.karakter_turu({"description": "a pale translucent ghost drifting silently"}) == "yaratik"
+    assert kr.karakter_turu({"description": "a massive horned beast with dark hide"}) == "yaratik"
+
+
 def test_istem_turune_gore():
     insan = kr.istem("a tired woman", "insan")
     assert insan.startswith("Character reference sheet of the same single person: a tired woman")

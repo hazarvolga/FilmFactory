@@ -32,20 +32,38 @@ _GIYSI_ARMA = re.compile(
     r"(?:fur|pelt|skin|leather|hide|wool|coat|collar|cloak|mantle|crest|emblem|brooch|ring|motif|tattoo|eye|eyes|head|prow|figurehead))\b",
     re.IGNORECASE,
 )
+# Benzetme ve sifat tamlamalari ("ghost-like", "ghostly", "monstrous", "beastly", "wolf-like", "hayalet gibi", "canavar gibi")
+# bir insanin gorunusunu betimler; ozne turunu hayvan/yaratik yapmaz (deli_marangoz bulgusu, 06.12.2026).
+_BENZETME_TEMIZ = re.compile(
+    r"\b(?:[a-zA-ZçğıöşüÇĞİÖŞÜ]+-(?:like|esque|ish|faced|eyed|haired|skinned|shaped)|"
+    r"ghostly|monstrous|beastly|bestial|demonic|ghastly|vampiric|draconic|wolfish|catty|ratty|feline|canine|lupine|serpentine|"
+    r"(?:ghost|monster|beast|demon|vampire|zombie|dragon|alien|creature|werewolf|goblin|troll|wolf|cat|rat|dog|fox|bear|lion|tiger|snake|bird|crow|eagle|owl|horse)\s+like\s+"
+    r"(?:face|eyes|skin|figure|silhouette|voice|grin|smile|teeth|claws|hands|hair|fur|walk|gait|posture|expression|aura|appearance|features|presence|stare|gaze)|"
+    r"(?:like|resembling)\s+(?:a\s+|an\s+|the\s+)?(?:\w+\s+)?(?:ghost|monster|beast|demon|vampire|zombie|dragon|alien|creature|werewolf|goblin|troll|wolf|wolves|cat|rat|dog|fox|bear|lion|tiger|snake|bird|crow|eagle|owl|horse)s?|"
+    r"[a-zA-ZçğıöşüÇĞİÖŞÜ]+\s+gibi|"
+    r"(?:hayalet|canavar|kurt|kedi|fare|yarat[iı]k|ejder|k[oö]pek|ku[sş]|tav[sş]an)(?:imsi|[iı]ms[iı]|si|s[iı]|ca|ce|vari))\b",
+    re.IGNORECASE,
+)
 
 
 def _ozne_basi(metin):
-    """Kiyafet/aksesuar yan cumlelerini ve hayvan adli giysi/arma bilesiklerini atip ozne basini (en cok 12 sozcuk) doner."""
+    """Kiyafet/aksesuar yan cumlelerini, benzetme/sifat ifadelerini ve hayvan adli giysi/arma bilesiklerini atip ozne basini (en cok 12 sozcuk) doner."""
     parca = _GIYSI_KES.split(str(metin or ""), maxsplit=1)[0]
+    parca = _BENZETME_TEMIZ.sub(" ", parca)
     parca = _GIYSI_ARMA.sub(" ", parca)
     return " ".join(parca.split()[:12])
 
 
 def karakter_turu(kayit):
-    """Acik `tur` kazanir; yoksa ozne basindan: yaratik > hayvan > insan (tam sozcuk eslesmesi)."""
+    """Acik `tur` kazanir; yoksa ozne basindan: yaratik > hayvan > insan (tam sozcuk eslesmesi, benzetmeler haric)."""
     if isinstance(kayit, dict) and kayit.get("tur") in TURLER:
         return kayit["tur"]
-    metin = kayit.get("description") or kayit.get("lock_tokens") or kayit.get("tarif") or "" if isinstance(kayit, dict) else str(kayit or "")
+    if isinstance(kayit, dict):
+        metin = kayit.get("description") or kayit.get("lock_tokens") or kayit.get("tarif") or ""
+        if not metin and isinstance(kayit.get("alanlar"), dict):
+            metin = kayit["alanlar"].get("yas") or ""
+    else:
+        metin = str(kayit or "")
     ozne = _ozne_basi(metin)
     if any(_muhendislik.sozcuk_var(k, ozne) for k in YARATIK):
         return "yaratik"

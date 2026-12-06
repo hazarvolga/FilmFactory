@@ -21,6 +21,7 @@ from ..readers import (
 from ._io import atomic_write_json, atomic_write_text
 
 import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
+import _karakter  # skill module  # isort: skip
 import _karakter_sayfa  # skill module  # isort: skip
 
 # Nesne alanlari formun degil kendi uclarinin (kritik isareti, kaynak, yapi karti; routes/cast_realism.py) ya da pilotun sahibidir.
@@ -39,7 +40,9 @@ NESNE_SUNUCU_ALANLARI = (
     "referans_yolu",
     "iskelet_param",
 )
-KARAKTER_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "tur")
+# Karakterde ORTAK_SUNUCU_ALANLARI her zaman diskten korunur; `tur` alani ise istemci gecerli bir tur
+# (insan|hayvan|yaratik) gonderirse kabul edilir, bos/gecersiz/eksik (bayat form) gelirse diskteki korunur.
+KARAKTER_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
 # 3B paneli mekani bir hero nesneye baglar (routes/cast.py source-object); form bu bagi bilmez (B-01).
 MEKAN_SUNUCU_ALANLARI = (*ORTAK_SUNUCU_ALANLARI, "kaynak_nesne", "bolge")
 SAAT_SUNUCU_ALANLARI = ORTAK_SUNUCU_ALANLARI
@@ -121,14 +124,23 @@ def save_aspect(slug: str, aspect: str) -> dict[str, Any]:
     return {"ok": True, "aspect": aspect}
 
 
-def _grup_alanlarini_koru(eski_grup: Any, yeni_grup: Any, alanlar: tuple[str, ...]) -> Any:
-    """Var olan kayitta sunucu alanlari her zaman diskten gelir (form bunlari duzenlemez); formda silinen kaydin alanlari da gider."""
+def _grup_alanlarini_koru(
+    eski_grup: Any,
+    yeni_grup: Any,
+    alanlar: tuple[str, ...],
+    *,
+    karakter_turu_koru: bool = False,
+) -> Any:
+    """Var olan kayitta sunucu alanlari her zaman diskten gelir (form bunlari duzenlemez); formda silinen kaydin alanlari da gider.
+    `karakter_turu_koru=True` iken gecerli istemci `tur` degeri kabul edilir; bos/gecersiz/eksik gelirse diskteki korunur."""
     if not isinstance(yeni_grup, dict):
         return yeni_grup
     eski_grup = eski_grup if isinstance(eski_grup, dict) else {}
     birlesik = {}
-    for nid, kayit in yeni_grup.items():
+    for nid, ham_kayit in yeni_grup.items():
         eski = eski_grup.get(nid)
+        gelen_tur = ham_kayit.get("tur") if isinstance(ham_kayit, dict) else None
+        kayit = dict(ham_kayit) if isinstance(ham_kayit, dict) else ham_kayit
         if isinstance(eski, dict):
             kayit = {"description": kayit} if isinstance(kayit, str) else dict(kayit) if isinstance(kayit, dict) else kayit
             if isinstance(kayit, dict):   # sunucu alanlarinda DISK kazanir: formun sayfa yuklenirken okudugu eski deger mesru degildir
@@ -138,6 +150,13 @@ def _grup_alanlarini_koru(eski_grup: Any, yeni_grup: Any, alanlar: tuple[str, ..
                     kayit["description"] = eski["description"]
                 yedek = TARIF_YEDEK_ALANLARI if kayit.get("description") == eski.get("description") else ()
                 kayit = {**{k: v for k, v in kayit.items() if k not in TARIF_YEDEK_ALANLARI}, **{k: eski[k] for k in yedek if k in eski}}
+        if karakter_turu_koru and isinstance(kayit, dict):
+            if gelen_tur in _karakter.TURLER:
+                kayit["tur"] = gelen_tur
+            else:
+                kayit.pop("tur", None)
+                if isinstance(eski, dict) and "tur" in eski:
+                    kayit["tur"] = eski["tur"]
         birlesik[nid] = kayit
     return birlesik
 
@@ -146,14 +165,16 @@ def _sunucu_alanlarini_koru(onceki: dict[str, Any], yeni: dict[str, Any], *, pre
     sonuc = dict(yeni)
     drop = () if preserve_refs else ("ref", "stres")
     gruplar = (
-        ("objects", tuple(a for a in NESNE_SUNUCU_ALANLARI if a not in drop)),
-        ("characters", tuple(a for a in KARAKTER_SUNUCU_ALANLARI if a not in drop)),
-        ("locations", tuple(a for a in MEKAN_SUNUCU_ALANLARI if a not in drop)),
-        ("time_of_day", tuple(a for a in SAAT_SUNUCU_ALANLARI if a not in drop)),
+        ("objects", tuple(a for a in NESNE_SUNUCU_ALANLARI if a not in drop), False),
+        ("characters", tuple(a for a in KARAKTER_SUNUCU_ALANLARI if a not in drop), True),
+        ("locations", tuple(a for a in MEKAN_SUNUCU_ALANLARI if a not in drop), False),
+        ("time_of_day", tuple(a for a in SAAT_SUNUCU_ALANLARI if a not in drop), False),
     )
-    for grup, alanlar in gruplar:
+    for grup, alanlar, tur_koru in gruplar:
         if grup in yeni:
-            sonuc[grup] = _grup_alanlarini_koru(onceki.get(grup), yeni[grup], alanlar)
+            sonuc[grup] = _grup_alanlarini_koru(
+                onceki.get(grup), yeni[grup], alanlar, karakter_turu_koru=tur_koru,
+            )
     return sonuc
 
 

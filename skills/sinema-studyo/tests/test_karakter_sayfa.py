@@ -64,10 +64,41 @@ def test_bilinmeyen_panel_ve_tur():
 def test_prop_sec_sirasi():
     tarif = "a woman in her 30s wearing a field jacket, carrying a leather satchel, boots."
     assert ks.prop_sec(tarif, "a brass compass") == ("a brass compass", "arg")
+    assert ks.prop_sec(tarif, "", alanlar={"tasinan": "waxed canvas map tube"}) == ("waxed canvas map tube", "alanlar")
+    assert ks.prop_sec(tarif, "a brass compass", alanlar={"tasinan": "waxed canvas map tube"}) == ("a brass compass", "arg")
+    assert ks.prop_sec(tarif, "", alanlar={"tasinan": "none"}) == ("a leather satchel", "tarif")
     metin, kaynak = ks.prop_sec(tarif)
     assert kaynak == "tarif" and metin == "a leather satchel"
     assert ks.prop_sec("an old man holding a wooden cane") == ("a wooden cane", "tarif")
     assert ks.prop_sec("a tall man in a grey suit") == (ks.PROP_KOSTUM, "kostum")
+
+
+def test_panel_istemi_alan_bazli_odak_ve_geriye_uyum():
+    tarif = "woman in her thirties, olive jacket, scuffed leather boots, carrying a lantern"
+    alanlar = {
+        "yuz": "oval weathered face, defined cheekbones",
+        "goz": "deep amber irises, fine dark lashes",
+        "sac": "dark brown messy high bun",
+        "ten": "warm olive skin, fine natural pores",
+        "eller": "worn fingerless brown leather gloves",
+        "ayakkabi": "scuffed mid-calf lace-up leather boots",
+        "tasinan": "distressed leather crossbody satchel",
+    }
+    assert "deep amber irises" in ks.panel_istemi("goz", tarif, "insan", alanlar=alanlar)
+    assert "olive jacket" not in ks.panel_istemi("goz", tarif, "insan", alanlar=alanlar)
+    assert "worn fingerless brown leather gloves" in ks.panel_istemi("eller", tarif, "insan", alanlar=alanlar)
+    assert "scuffed mid-calf lace-up leather boots" in ks.panel_istemi("ayakkabi", tarif, "insan", alanlar=alanlar)
+    assert "distressed leather crossbody satchel" in ks.panel_istemi("prop", tarif, "insan", alanlar=alanlar)
+    assert "a brass compass" in ks.panel_istemi("prop", tarif, "insan", prop="a brass compass", alanlar=alanlar)
+    assert ks.PROP_KOSTUM in ks.panel_istemi("prop", tarif, "insan", alanlar={**alanlar, "tasinan": "none"})
+    for yuz_p in ("yuz_on", "yuz_profil"):
+        y_istem = ks.panel_istemi(yuz_p, tarif, "insan", alanlar=alanlar)
+        assert "oval weathered face" in y_istem and "dark brown messy high bun" in y_istem and "warm olive skin" in y_istem
+        assert "scuffed leather boots" not in y_istem
+    for tam_p in ks.UST:
+        assert tarif in ks.panel_istemi(tam_p, tarif, "insan", alanlar=alanlar)
+    # Alan eksikse veya verilmezse bugunku davranis korunur
+    assert ks.panel_istemi("goz", tarif, "insan", alanlar={}) == ks.panel_istemi("goz", tarif, "insan")
 
 
 def _kesisir(a, b):
