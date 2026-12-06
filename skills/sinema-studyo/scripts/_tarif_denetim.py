@@ -41,7 +41,7 @@ _MEKAN_RE = re.compile(
     r"decks?(?!\s+shoes?)|rooms?|cabins?|corridors?|hallways?|piers?|quays?|wharfs?|wharves|docks?|harbou?rs?|"
     r"shipyards?|boatyards?|taverns?|castles?|palaces?|towers?|churches?|mosques?|cathedrals?|markets?|"
     r"courtyards?|town\s+squares?|market\s+squares?|city\s+squares?|public\s+squares?|"
-    r"forests?|woods|woodlands?|jungles?|deserts?|beaches?|cliffs?|mountains?|villages?|towns?|cities|"
+    r"forests?(?![-\s]+green)|woods|woodlands?|jungles?|deserts?(?![-\s]+(?:tan|sand|beige|ochre|brown))|beaches?|cliffs?|mountains?|villages?|towns?|cities|"
     r"buildings?|ceilings?|floors?(?!-length)|walls?|windows?|doors?|staircases?|stairs|bridges?|"
     r"backgrounds?|backdrops?|landscapes?|skylines?|horizons?|albanian"
     r")\b",
@@ -143,9 +143,11 @@ _SAYI_SOZCUKLERI: dict[str, tuple[str, ...]] = {
     "17": ("seventeen",), "18": ("eighteen",), "19": ("nineteen",), "20": ("twenty",),
 }
 _YAS_VE_SIRA_RE = re.compile(
-    r"\b(?:\d+\s*\.\s*(?:yy|y[uü]zy[iı]l)|"
-    r"\d{1,2}\s*['’]?(?:l[ıi]|lar[ıi]n|lerin|ya[sş][ıi]nda|yasinda)|"
-    r"\d{1,2}\s+ya[sş][ıi]nda|"
+    r"\b(?:\d+\s*\.\s*(?:yy|y[uü]zy[iı]l)\w*|"
+    r"\d0['’]?(?:lar[ıi]?\w*|ler[i]?\w*|l[ıiuü]\w*)|"
+    r"\d0['’]?s|"
+    r"\d{1,2}\s*['’]?ya[sş]\w*|"
+    r"\d{1,2}\s+ya[sş]\w*|"
     r"age\s+\d{1,2}|"
     r"\d{1,2}[- ]year[- ]old|"
     r"(?:1\d{3}|20\d{2}))\b",
