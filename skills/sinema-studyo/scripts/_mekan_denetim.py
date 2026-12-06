@@ -166,6 +166,13 @@ _MEKAN_TR_KURALLARI = (
         "Kaynak metinde Kasımpaşa geçerken çelişen semt adı yazılmış; Kasımpaşa olarak düzeltildi",
     ),
     (
+        re.compile(r"\bgalata\b", re.IGNORECASE),
+        re.compile(r"\b(?:venedik|floransa|napoli|venice|florence|naples)\b", re.IGNORECASE),
+        re.compile(r"\b(?:venedik|floransa|napoli)\b", re.IGNORECASE),
+        "Galata",
+        "Kaynak metinde Galata geçerken çelişen şehir adı yazılmış; Galata olarak düzeltildi",
+    ),
+    (
         re.compile(r"\br[iı]ht[iı]m\w*|\biskele\w*|\bquay\b|\bwharf\b|\bpier\b", re.IGNORECASE),
         re.compile(r"\bkuru\s+havuz\b|\bdry[- ]?dock\w*\b", re.IGNORECASE),
         re.compile(r"\bkuru\s+havuz(?:da|lu|a)?\b", re.IGNORECASE),
@@ -175,7 +182,7 @@ _MEKAN_TR_KURALLARI = (
 )
 
 _YER_ADI_KURAL_SAYISI = 7  # _MEKAN_EN_KURALLARI icindeki ilk 7 kural cografi yer adi celiskisidir
-_YER_ADI_TR_KURAL_SAYISI = 3  # _MEKAN_TR_KURALLARI icindeki ilk 3 kural cografi yer adi celiskisidir
+_YER_ADI_TR_KURAL_SAYISI = 4  # _MEKAN_TR_KURALLARI icindeki ilk 4 kural cografi yer adi celiskisidir
 _OSMANLI_TARIH_RE = re.compile(
     r"\b(?:ottoman|osmanli|1670|1[5-8]\d\d|1[5-8]th[- ]century|1[5-8]\.\s*(?:yy|yuzyil))\b",
     re.IGNORECASE,
@@ -193,7 +200,7 @@ _SILUET_IC_MEKAN_RE = re.compile(
     re.IGNORECASE,
 )
 _SILUET_VAR_EN_RE = re.compile(r"\b(?:domes?|minarets?|mosque\s+silhouettes?)\b", re.IGNORECASE)
-_SILUET_VAR_TR_RE = re.compile(r"\b(?:kubbe\w*|minare\w*|osmanl[iı]\s+sil[uü]et\w*)\b", re.IGNORECASE)
+_SILUET_VAR_TR_RE = re.compile(r"\b(?:kubbe\w*|minare\w*)\b", re.IGNORECASE)
 _HALIC_RE = re.compile(r"\bhali[cç]\b|\bgolden\s+horn\b", re.IGNORECASE)
 _CELISEN_SU_RE = re.compile(r"\b(?:bogaz(?:ici)?|bosphorus|marmara|aegean|ege|karadeniz|black\s+sea)\b", re.IGNORECASE)
 _COGRAFI_YER_RE = re.compile(
@@ -298,18 +305,26 @@ def _siluet_ekle(metin: str, *, kaynak_ascii: str, dil: str = "en", halic_izni: 
         m_son = re.search(r"(,\s*no\s+people\.?)$", s, re.IGNORECASE)
         if m_son:
             govde = s[:m_son.start()].rstrip(" .")
-            return f"{govde}, {ek}{m_son.group(1)}", "Tarihi Osmanlı İstanbul silüeti (kubbe ve minareler) korundu"
+            return f"{govde}, {ek}{m_son.group(1)}", "Tarihi Osmanlı İstanbul silüeti (kubbe ve minareler) eklendi"
         nokta = "." if s.endswith(".") else ""
-        return f"{s.rstrip(' .')}, {ek}{nokta}", "Tarihi Osmanlı İstanbul silüeti (kubbe ve minareler) korundu"
+        return f"{s.rstrip(' .')}, {ek}{nokta}", "Tarihi Osmanlı İstanbul silüeti (kubbe ve minareler) eklendi"
     if _SILUET_VAR_TR_RE.search(s):
         return s, ""
-    ek_tr = "kubbe ve minareli tarihi Osmanlı silüeti"
+    s_ascii = s.translate(_TR_ASCII)
+    ek_tr = "kubbe ve minareli tarihi Osmanlı İstanbul silüeti"
+    if (
+        halic_izni
+        and _HALIC_RE.search(kaynak_ascii)
+        and not _CELISEN_SU_RE.search(s_ascii)
+        and not _HALIC_RE.search(s)
+    ):
+        ek_tr = f"Haliç boyunca {ek_tr}"
     m_son_tr = re.search(r"(,\s*insan\s+yok\.?)$", s, re.IGNORECASE)
     if m_son_tr:
         govde = s[:m_son_tr.start()].rstrip(" .")
-        return f"{govde}, {ek_tr}{m_son_tr.group(1)}", "Tarihi Osmanlı İstanbul silüeti korundu"
+        return f"{govde}, {ek_tr}{m_son_tr.group(1)}", "Tarihi Osmanlı İstanbul silüeti (kubbe ve minareler) eklendi"
     nokta = "." if s.endswith(".") else ""
-    return f"{s.rstrip(' .')}, {ek_tr}{nokta}", "Tarihi Osmanlı İstanbul silüeti korundu"
+    return f"{s.rstrip(' .')}, {ek_tr}{nokta}", "Tarihi Osmanlı İstanbul silüeti (kubbe ve minareler) eklendi"
 
 
 def _kaynak_norm(kaynak_metin: str, baglam: dict[str, Any] | None = None) -> str:

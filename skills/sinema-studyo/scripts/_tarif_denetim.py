@@ -25,7 +25,12 @@ INSAN_MIN_KELIME = 45
 DIGER_MIN_KELIME = 20
 MAKS_KELIME = 90
 
-_TR_KATLA = str.maketrans("çğıöşüâîÇĞİÖŞÜ", "cgiosuaicgiosu")
+_TR_KATLA = str.maketrans("çğıöşüâîûÇĞİÖŞÜÂÎÛ", "cgiosuaiucgiosuaiu")
+
+
+def _tr_normalle(metin: str) -> str:
+    """Turkce diakritik ve buyuk/kucuk harf farklarini mevcut _TR_KATLA ile tek bicime indirger."""
+    return str(metin or "").replace("\u0307", "").translate(_TR_KATLA).lower()
 _DURAK = frozenset({
     "the", "and", "with", "from", "into", "that", "this", "over", "under", "wearing", "worn", "dark", "light",
     "deep", "pale", "soft", "hard", "thick", "thin", "long", "short", "high", "low", "fine", "heavy", "small",
@@ -151,9 +156,340 @@ _IRI_KAYNAK_RE = re.compile(
     r"\b(?:iri\s+yar[iı]\w*|yap[iı]l[iı]\w*|[sş]i[sş]man\w*|kilolu\w*|kasl[iı]\w*|heybetli\w*|burly|stocky|stout|heavyset|muscular)\b",
     re.IGNORECASE,
 )
+_INCE_YAPILI_ISTISNA_RE = re.compile(
+    r"\b(?:ince|zay[iı]f|narin|ufak|k[uü][cç][uü]k|orta|s[iı]ska|c[iı]l[iı]z)\s+yap[iı]l[iı]\w*\b",
+    re.IGNORECASE,
+)
 _IRI_CELISKI_RE = re.compile(r"\b(?:lean|gaunt|wiry|thin|slender|skinny|frail|emaciated)\b", re.IGNORECASE)
 _ZAYIF_KAYNAK_RE = re.compile(r"\b(?:zay[iı]f\w*|s[iı]ska\w*|c[iı]l[iı]z\w*|[cç]elimsiz\w*|lean|gaunt|thin|skinny|frail)\b", re.IGNORECASE)
 _ZAYIF_CELISKI_RE = re.compile(r"\b(?:stocky|burly|stout|heavyset|overweight|obese|broad[- ]shouldered)\b", re.IGNORECASE)
+
+
+def _iri_kaynak_var_mi(metin: str) -> bool:
+    """'ince yapili' / 'zayif yapili' / 'orta yapili' ifadelerini iri yari sanmadan iri/yapili kaynak ipucunu kontrol eder."""
+    temiz = _INCE_YAPILI_ISTISNA_RE.sub(" ", str(metin or ""))
+    return bool(_IRI_KAYNAK_RE.search(temiz))
+
+
+# SK-8 P1-a: Karakterler arasi ozgun ozellik sizintisi kurallari (etiket_tr, etiket_en, kaynak_re, hedef_re).
+# Tum desenler `_tr_normalle` (mevcut `_TR_KATLA`) cikti metni uzerinde EN + TR (aksanli/aksansiz/es anlam) eslesir.
+# Yalniz ayirt edici karakter ozellikleri dahildir; genel sozcukler (garment, ragged, dark, coat) sizinti sayilmaz.
+_KARAKTER_SIZINTI_KURALLARI: tuple[tuple[str, str, re.Pattern, re.Pattern], ...] = (
+    (
+        "yalınayak",
+        "barefoot / bare feet",
+        re.compile(r"\b(?:yalin\s*ayak\w*|ciplak\s+ayak\w*|barefoot|bare(?:\s+[a-z-]+){0,3}\s+feet|unshod)\b", re.IGNORECASE),
+        re.compile(r"\b(?:yalin\s*ayak\w*|ciplak\s+ayak\w*|barefoot|bare(?:\s+[a-z-]+){0,3}\s+feet|unshod)\b", re.IGNORECASE),
+    ),
+    (
+        "yırtık kara aba",
+        "tattered/torn black aba",
+        re.compile(
+            r"\b(?:(?:yirtik|parcalanmis|pacavra|sokuk)\s+(?:kara|siyah|koyu)\s+(?:yun\s+)?(?:aba\w*|pelerin\w*)|"
+            r"(?:kara|siyah)\s+(?:yirtik|parcalanmis|pacavra|sokuk)\s+(?:yun\s+)?(?:aba\w*|pelerin\w*)|"
+            r"(?:tattered|torn|ragged|frayed)\s+(?:black|dark)\s+(?:wool\s+)?(?:aba|cloak))\b",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"\b(?:(?:yirtik|parcalanmis|pacavra|sokuk)\s+(?:kara|siyah|koyu)\s+(?:yun\s+)?(?:aba\w*|pelerin\w*)|"
+            r"(?:kara|siyah)\s+(?:yirtik|parcalanmis|pacavra|sokuk)\s+(?:yun\s+)?(?:aba\w*|pelerin\w*)|"
+            r"(?:tattered|torn|ragged|frayed)\s+(?:black|dark)\s+(?:wool\s+)?(?:aba|cloak))\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "göz bandı",
+        "eyepatch",
+        re.compile(r"\b(?:goz\s+band\w*|goz\s+bant\w*|eye[- ]?patch)\b", re.IGNORECASE),
+        re.compile(r"\b(?:goz\s+band\w*|goz\s+bant\w*|eye[- ]?patch)\b", re.IGNORECASE),
+    ),
+    (
+        "kırbaç",
+        "whip",
+        re.compile(r"\b(?:kirbac\w*|whip)\b", re.IGNORECASE),
+        re.compile(r"\b(?:kirbac\w*|whip)\b", re.IGNORECASE),
+    ),
+    (
+        "kapüşonlu pelerin",
+        "hooded cloak",
+        re.compile(r"\b(?:kapuson\w*|kukuleta\w*|hooded\s+(?:cloak|robe|figure|mantle|cape|garment))\b", re.IGNORECASE),
+        re.compile(r"\b(?:kapuson\w*|kukuleta\w*|hooded\s+(?:cloak|robe|mantle|cape|garment))\b", re.IGNORECASE),
+    ),
+)
+
+_TR_SIZINTI_EK_RE = re.compile(r"^\s+(?:giymis|giyen|tasiyan|takmis|takan|ile)\b", re.IGNORECASE)
+
+
+def karakter_uc_kanal_metin(
+    hedef: str | Mapping[str, Any] | None = None,
+    *,
+    desc_en: str = "",
+    alanlar: Mapping[str, Any] | None = None,
+    desc_tr: str = "",
+    alanlar_tr: Mapping[str, Any] | None = None,
+) -> dict[str, str]:
+    """Tek bir karakter adayinin 3 kanalini (`en`, `tr`, `alanlar_tr`) tek kaynak olarak toplar."""
+    h_desc_en = str(desc_en or "").strip()
+    h_desc_tr = str(desc_tr or "").strip()
+    h_alanlar = alanlar
+    h_alanlar_tr = alanlar_tr
+    if isinstance(hedef, Mapping):
+        if not h_desc_en:
+            h_desc_en = str(hedef.get("desc_en") or hedef.get("description") or "").strip()
+        if not h_desc_tr:
+            h_desc_tr = str(hedef.get("desc_tr") or hedef.get("tr") or "").strip()
+        if h_alanlar is None and isinstance(hedef.get("alanlar"), Mapping):
+            h_alanlar = hedef["alanlar"]
+        if h_alanlar_tr is None and isinstance(hedef.get("alanlar_tr"), Mapping):
+            h_alanlar_tr = hedef["alanlar_tr"]
+    elif isinstance(hedef, str) and not h_desc_en:
+        h_desc_en = hedef.strip()
+
+    en_parcalar: list[str] = [h_desc_en] if h_desc_en else []
+    if isinstance(h_alanlar, Mapping):
+        for v in h_alanlar.values():
+            s = str(v or "").strip()
+            if s and s.lower() not in profil.BOS_DEGERLER:
+                en_parcalar.append(s)
+
+    alanlar_tr_parcalar: list[str] = []
+    if isinstance(h_alanlar_tr, Mapping):
+        for v in h_alanlar_tr.values():
+            s = str(v or "").strip()
+            if s and s.lower() not in profil.BOS_DEGERLER:
+                alanlar_tr_parcalar.append(s)
+
+    return {
+        "en": " ".join(en_parcalar),
+        "tr": h_desc_tr,
+        "alanlar_tr": " ".join(alanlar_tr_parcalar),
+    }
+
+
+def karakter_sizintilari(
+    hedef: str | Mapping[str, Any] | None = None,
+    *,
+    desc_en: str = "",
+    alanlar: Mapping[str, Any] | None = None,
+    desc_tr: str = "",
+    alanlar_tr: Mapping[str, Any] | None = None,
+    kardes_kaynaklar: Mapping[str, str] | None = None,
+    kaynak_tarif: str = "",
+    kaynak_baglam: str = "",
+    item_id: str = "",
+    tur: str = "insan",
+) -> list[dict[str, str]]:
+    """SK-8 P1-a: 3 kanalda (EN description+alanlar, TR tr, TR alanlar_tr) kardes karakter ozellik sizintisini saptar.
+    3 kosul birlikte aranir: (a) kardes kanitinda var, (b) hedefin kendi kanitinda yok, (c) ayirt edici ozellik."""
+    if not kardes_kaynaklar or (tur and tur != "insan"):
+        return []
+    kardes_norm_map: dict[str, str] = {
+        str(sid): _tr_normalle(str(smetin))
+        for sid, smetin in kardes_kaynaklar.items()
+        if (not item_id or sid != item_id) and str(smetin or "").strip()
+    }
+    if not kardes_norm_map:
+        return []
+
+    kendi_kanit_norm = _tr_normalle(f"{kaynak_tarif or ''} {kaynak_baglam or ''}")
+    kanallar = karakter_uc_kanal_metin(
+        hedef,
+        desc_en=desc_en,
+        alanlar=alanlar,
+        desc_tr=desc_tr,
+        alanlar_tr=alanlar_tr,
+    )
+    kanal_norm = {k: _tr_normalle(v) for k, v in kanallar.items() if v}
+    if not kanal_norm:
+        return []
+
+    kanal_etiket_en = {"en": "description/alanlar", "tr": "tr", "alanlar_tr": "alanlar_tr"}
+    kanal_etiket_tr = {
+        "en": "İngilizce tarif/alanlar",
+        "tr": "Türkçe özet (tr)",
+        "alanlar_tr": "Türkçe alanlar (alanlar_tr)",
+    }
+
+    bulgular: list[dict[str, str]] = []
+    gorulen: set[str] = set()
+    for et_tr, et_en, k_re, h_re in _KARAKTER_SIZINTI_KURALLARI:
+        if kendi_kanit_norm and k_re.search(kendi_kanit_norm):
+            continue
+        eslesen_kanallar = [k for k in ("en", "tr", "alanlar_tr") if k in kanal_norm and h_re.search(kanal_norm[k])]
+        if not eslesen_kanallar:
+            continue
+        kaynak_kardes = [sid for sid, sm in kardes_norm_map.items() if sm and k_re.search(sm)]
+        if kaynak_kardes and et_tr not in gorulen:
+            gorulen.add(et_tr)
+            bulgular.append({
+                "etiket_tr": et_tr,
+                "etiket_en": et_en,
+                "kardes": kaynak_kardes[0],
+                "kanallar": ",".join(eslesen_kanallar),
+                "kanallar_en": ", ".join(kanal_etiket_en[k] for k in eslesen_kanallar),
+                "kanallar_tr": ", ".join(kanal_etiket_tr[k] for k in eslesen_kanallar),
+            })
+    return bulgular
+
+
+def karakter_tr_sizinti_temizle(
+    metin: str,
+    *,
+    kardes_kaynaklar: Mapping[str, str] | None = None,
+    kaynak_tarif: str = "",
+    kaynak_baglam: str = "",
+    item_id: str = "",
+    tur: str = "insan",
+) -> tuple[str, list[str]]:
+    """Cevrimdisi/senkron sonrasi hijyen: ayni `_KARAKTER_SIZINTI_KURALLARI` ile TR metindeki kardes sizintisini temizler."""
+    ham = str(metin or "").strip()
+    if not ham or not kardes_kaynaklar or (tur and tur != "insan"):
+        return ham, []
+    kardes_norm_map: dict[str, str] = {
+        str(sid): _tr_normalle(str(smetin))
+        for sid, smetin in kardes_kaynaklar.items()
+        if (not item_id or sid != item_id) and str(smetin or "").strip()
+    }
+    if not kardes_norm_map:
+        return ham, []
+
+    kendi_kanit_norm = _tr_normalle(f"{kaynak_tarif or ''} {kaynak_baglam or ''}")
+    s = ham.replace("\u0307", "")
+    norm = _tr_normalle(s)
+    if len(norm) != len(s):
+        return ham, []
+
+    araliklar: list[tuple[int, int]] = []
+    ayiklanan: list[str] = []
+    for et_tr, _et_en, k_re, h_re in _KARAKTER_SIZINTI_KURALLARI:
+        if kendi_kanit_norm and k_re.search(kendi_kanit_norm):
+            continue
+        if not any(sm and k_re.search(sm) for sm in kardes_norm_map.values()):
+            continue
+        for m in h_re.finditer(norm):
+            bit = m.end()
+            ek_m = _TR_SIZINTI_EK_RE.match(norm[bit:])
+            if ek_m:
+                bit += ek_m.end()
+            araliklar.append((m.start(), bit))
+            if et_tr not in ayiklanan:
+                ayiklanan.append(et_tr)
+
+    if not araliklar:
+        return ham, []
+
+    # Cakisan araliklari birlestir ve sondan basa cikar
+    araliklar.sort()
+    birlestirilmis: list[list[int]] = []
+    for bas, bit in araliklar:
+        if birlestirilmis and bas <= birlestirilmis[-1][1]:
+            birlestirilmis[-1][1] = max(birlestirilmis[-1][1], bit)
+        else:
+            birlestirilmis.append([bas, bit])
+
+    nokta_var = s.endswith(".")
+    buyuk_bas = bool(s[:1].isupper())
+    parca = s
+    for bas, bit in reversed(birlestirilmis):
+        parca = parca[:bas] + " " + parca[bit:]
+    parca = re.sub(r"\s*,\s*,+", ", ", parca)
+    parca = re.sub(r"\s+", " ", parca).strip(" ,;.-")
+    if parca:
+        if buyuk_bas:
+            parca = parca[0].upper() + parca[1:]
+        if nokta_var and not parca.endswith("."):
+            parca = f"{parca}."
+    return parca, ayiklanan
+
+# SK-8 P1-a: Anlamsiz tekil kategori adlari ve kaynakta gecmeyen ciplak ayirt kliseleri.
+_AYIRT_ANLAMSIZ_TEKLER = frozenset({
+    "build", "body", "frame", "posture", "stance", "age", "face", "eyes", "hair", "skin",
+    "clothes", "clothing", "garment", "garments", "footwear", "hands", "palette", "colour",
+    "colours", "color", "colors", "feature", "features", "detail", "details", "trait", "traits",
+    "appearance", "style", "look", "expression", "mark", "marks", "distinguishing mark",
+    "yapi", "yapı", "yas", "yaş", "yuz", "yüz", "goz", "göz", "sac", "saç", "ten",
+    "kiyafet", "kıyafet", "ayakkabi", "ayakkabı", "eller", "palet", "ayirt", "ayırt",
+})
+_DESC_TEKIL_ANLAMSIZ = frozenset({"build", "features", "details", "traits", "colours", "colors"})
+_AYIRT_CIPLAK_KLISE = frozenset({"scar", "scars", "beard", "mustache", "moustache", "tattoo", "tattoos"})
+_AYIRT_KAYNAK_GEREKLI: tuple[tuple[str, str, re.Pattern, re.Pattern], ...] = (
+    (
+        "yara izi",
+        "scars",
+        re.compile(r"\b(?:yara\s+iz\w*|yara\s*izli|scar(?:red|s|ring)?|[cç]izik\w*|kesik\w*)\b", re.IGNORECASE),
+        re.compile(r"\b(?:scars?|scarred|scarring)\b", re.IGNORECASE),
+    ),
+    (
+        "sakal",
+        "beard",
+        re.compile(r"\b(?:sakal\w*|beard(?:ed)?|goatee)\b", re.IGNORECASE),
+        re.compile(r"\b(?:beard(?:ed)?|goatee)\b", re.IGNORECASE),
+    ),
+    (
+        "bıyık",
+        "mustache",
+        re.compile(r"\b(?:b[iı]y[iı][kğ]\w*|sakal\w*|moustach\w*|mustach\w*)\b", re.IGNORECASE),
+        re.compile(r"\b(?:moustach\w*|mustach\w*)\b", re.IGNORECASE),
+    ),
+)
+_DESC_KLISE_ECHO_RE = re.compile(
+    r"\b(?:scars?\s*,\s*beard(?:\s*,\s*build)?|beard\s*,\s*build|scars?\s*,\s*build)\b",
+    re.IGNORECASE,
+)
+
+
+def _ayirt_sorunlari(
+    ayirt_val: str,
+    *,
+    desc_en: str = "",
+    kaynak_metin: str = "",
+) -> tuple[list[str], list[str]]:
+    """Anlamsiz/bozuk veya kaynakta gecmeyen ayirt parcalarini (en_list, tr_list) olarak dondurur."""
+    hit_en: list[str] = []
+    hit_tr: list[str] = []
+    gorulen: set[str] = set()
+
+    def _kaydet(en_tok: str, tr_tok: str) -> None:
+        k = en_tok.lower().strip()
+        if k and k not in gorulen:
+            gorulen.add(k)
+            hit_en.append(en_tok.strip())
+            hit_tr.append(tr_tok.strip())
+
+    ayirt_s = str(ayirt_val or "").strip()
+    if ayirt_s and ayirt_s.lower() not in profil.BOS_DEGERLER:
+        parcalar = [p.strip(" .;-") for p in re.split(r"[,;]+", ayirt_s) if p.strip(" .;-")]
+        for p in parcalar:
+            norm = re.sub(r"\s+", " ", p).lower()
+            if norm in _AYIRT_ANLAMSIZ_TEKLER:
+                _kaydet(norm, f"anlamsız ayirt parçası ({norm})")
+                continue
+            eslesti_kaynak = False
+            for et_tr, et_en, k_re, h_re in _AYIRT_KAYNAK_GEREKLI:
+                if h_re.search(p):
+                    if kaynak_metin:
+                        if not k_re.search(kaynak_metin):
+                            _kaydet(p, f"kaynakta olmayan {et_tr} ({p})")
+                            eslesti_kaynak = True
+                    elif norm in _AYIRT_CIPLAK_KLISE:
+                        _kaydet(p, f"kaynakta olmayan {et_tr} ({p})")
+                        eslesti_kaynak = True
+            if not eslesti_kaynak and norm in _AYIRT_CIPLAK_KLISE and not kaynak_metin:
+                _kaydet(p, f"çıplak ayirt klişesi ({p})")
+
+    if desc_en:
+        for p in re.split(r"[,;]+", str(desc_en)):
+            norm = re.sub(r"\s+", " ", p).strip(" .;-").lower()
+            if norm in _DESC_TEKIL_ANLAMSIZ:
+                _kaydet(norm, f"anlamsız parça ({norm})")
+        for m_ec in _DESC_KLISE_ECHO_RE.finditer(str(desc_en)):
+            tok = m_ec.group(0).strip()
+            if not kaynak_metin or not all(
+                k_re.search(kaynak_metin) for _, _, k_re, h_re in _AYIRT_KAYNAK_GEREKLI if h_re.search(tok)
+            ):
+                _kaydet(tok, f"kaynakta olmayan ayirt klişesi ({tok})")
+
+    return hit_en, hit_tr
 
 # (etiket_tr, etiket_en, kaynak_re, kaynak_olumsuz_re, hedef_re, hedef_yasak_re)
 _KAYNAK_DETAY_KURALLARI: tuple[
@@ -446,10 +782,12 @@ def denetle(
     *,
     tur: str = "",
     alanlar: Mapping[str, Any] | None = None,
+    alanlar_tr: Mapping[str, Any] | None = None,
     donem: str = "",
     yasakli_terimler: Sequence[str] = (),
     mekan_kartlari: Mapping[str, Any] | Sequence[str] | None = None,
     kardes_kartlar: Mapping[str, Any] | None = None,
+    kardes_kaynaklar: Mapping[str, str] | None = None,
     kaynak_tarif: str = "",
     kaynak_baglam: str = "",
     item_id: str = "",
@@ -463,6 +801,8 @@ def denetle(
         tur = str(tur or hedef.get("tur") or "").strip() or _karakter.karakter_turu(hedef)
         if alanlar is None and isinstance(hedef.get("alanlar"), Mapping):
             alanlar = hedef["alanlar"]
+        if alanlar_tr is None and isinstance(hedef.get("alanlar_tr"), Mapping):
+            alanlar_tr = hedef["alanlar_tr"]
         if not desc_tr:
             desc_tr = str(hedef.get("desc_tr") or hedef.get("tr") or "").strip()
     else:
@@ -739,7 +1079,7 @@ def denetle(
             if m_c and m_c.group(0).lower() not in uydurma_en:
                 uydurma_en.append(m_c.group(0).lower())
                 uydurma_tr.append(f"yaş çelişkisi ({m_c.group(0).lower()})")
-        if _IRI_KAYNAK_RE.search(kaynak_tarif) and _IRI_CELISKI_RE.search(tam_en):
+        if _iri_kaynak_var_mi(kaynak_tarif) and _IRI_CELISKI_RE.search(tam_en):
             m_c = _IRI_CELISKI_RE.search(tam_en)
             if m_c and m_c.group(0).lower() not in uydurma_en:
                 uydurma_en.append(m_c.group(0).lower())
@@ -756,7 +1096,41 @@ def denetle(
                 f"Kaynak metinde olmayan veya çelişen nitelik uyduruldu: {', '.join(uydurma_tr[:5])}",
             )
 
-    # g. Kardes kart benzerligi ve kardes ad sizintisi
+    # f3. Anlamsiz/bozuk veya kaynakta gecmeyen ayirt parcalari (SK-8 P1-a)
+    if etkin_tur == "insan":
+        ayirt_ham = str(alanlar.get("ayirt") or "").strip() if alanlar is not None else ""
+        kaynak_ayirt = f"{kaynak_tarif or ''} {kaynak_baglam or ''}".strip()
+        ayirt_en, ayirt_tr = _ayirt_sorunlari(ayirt_ham, desc_en=desc_en, kaynak_metin=kaynak_ayirt)
+        if ayirt_en:
+            ekle(
+                "uydurma_ayirt",
+                f"Invalid, placeholder or ungrounded distinguishing mark(s) found ({', '.join(ayirt_en[:5])}). Remove meaningless single words like 'build' and unmentioned scars/beards from `ayirt` and `description`.",
+                f"Anlamsız veya kaynakta olmayan ayırt edici özellik bulundu: {', '.join(ayirt_tr[:5])}",
+            )
+
+    # g. Kardes karakterlerin KENDI kanit metninden ayirt edici ozellik sizintisi (SK-8 P1-a, 3 kanal: EN + tr + alanlar_tr)
+    if kardes_kaynaklar and etkin_tur == "insan":
+        sizinti_bulgu = karakter_sizintilari(
+            hedef,
+            desc_en=desc_en,
+            alanlar=alanlar,
+            desc_tr=desc_tr,
+            alanlar_tr=alanlar_tr,
+            kardes_kaynaklar=kardes_kaynaklar,
+            kaynak_tarif=kaynak_tarif,
+            kaynak_baglam=kaynak_baglam,
+            item_id=item_id,
+            tur=etkin_tur,
+        )
+        if sizinti_bulgu:
+            sizinti_en = [f"{b['etiket_en']} (from {b['kardes']}, in {b['kanallar_en']})" for b in sizinti_bulgu[:5]]
+            sizinti_tr = [f"{b['etiket_tr']} ({b['kanallar_tr']})" for b in sizinti_bulgu[:5]]
+            ekle(
+                "karakter_sizintisi",
+                f"Visual trait(s) belonging to another character leaked into this card: {', '.join(sizinti_en)}. Remove sibling traits from description, alanlar, tr and alanlar_tr and describe ONLY this character's own source evidence.",
+                f"Başka karaktere ait özellik bu tarife sızdı: {', '.join(sizinti_tr)}",
+            )
+
     if kardes_kartlar:
         donem_kelimeler = _sozcuk_kumesi(donem)
         aday_govdeler = _govdeler(_sozcuk_kumesi(tam_en, desc_tr))
@@ -958,13 +1332,81 @@ def _notr_yas_yedegi(kaynak: str) -> str:
     return "adult figure"
 
 
+def ayirt_temizle(
+    metin: str,
+    *,
+    kaynak_tarif: str = "",
+    alan_adi: str = "",
+) -> tuple[str, list[str]]:
+    """Anlamsiz tekil parcalari ('build' vb.) ve kaynakta olmayan ciplak ayirt kliselerini ('scars, beard, build') temizler."""
+    ham = str(metin or "").strip()
+    if not ham or ham.lower() in profil.BOS_DEGERLER:
+        return ham, []
+    kaynak = str(kaynak_tarif or "").strip()
+    ayik: list[str] = []
+    gorulen: set[str] = set()
+    degisti = False
+    islenen = ham
+
+    if alan_adi != "ayirt" and _DESC_KLISE_ECHO_RE.search(islenen):
+        def _echo_sil(m: re.Match) -> str:
+            nonlocal degisti
+            tok = m.group(0).strip()
+            if not kaynak or not all(
+                k_re.search(kaynak) for _, _, k_re, h_re in _AYIRT_KAYNAK_GEREKLI if h_re.search(tok)
+            ):
+                _ekle_tekil(ayik, gorulen, tok)
+                degisti = True
+                return " "
+            return tok
+
+        islenen = _DESC_KLISE_ECHO_RE.sub(_echo_sil, islenen)
+
+    parcalar = [p.strip() for p in re.split(r"\s*[,;]\s*", islenen) if p.strip()]
+    kalan: list[str] = []
+    for p in parcalar:
+        norm = re.sub(r"\s+", " ", p).strip(" .;-").lower()
+        if alan_adi == "ayirt":
+            if norm in _AYIRT_ANLAMSIZ_TEKLER:
+                _ekle_tekil(ayik, gorulen, p)
+                degisti = True
+                continue
+            elendi = False
+            for _, _, k_re, h_re in _AYIRT_KAYNAK_GEREKLI:
+                if h_re.search(p):
+                    if (kaynak and not k_re.search(kaynak)) or (not kaynak and norm in _AYIRT_CIPLAK_KLISE):
+                        _ekle_tekil(ayik, gorulen, p)
+                        degisti = True
+                        elendi = True
+                        break
+            if elendi:
+                continue
+            if norm in _AYIRT_CIPLAK_KLISE and not kaynak:
+                _ekle_tekil(ayik, gorulen, p)
+                degisti = True
+                continue
+        else:
+            if norm in _DESC_TEKIL_ANLAMSIZ:
+                _ekle_tekil(ayik, gorulen, p)
+                degisti = True
+                continue
+        kalan.append(p)
+
+    if not degisti:
+        return ham, []
+    son = ", ".join(kalan)
+    son = re.sub(r"\s*,\s*,+", ", ", son)
+    son = re.sub(r"\s+", " ", son).strip(" ,;.-")
+    return son, ayik
+
+
 def uydurma_temizle(
     metin: str,
     *,
     kaynak_tarif: str = "",
     alan_adi: str = "",
 ) -> tuple[str, list[str]]:
-    """Sahte meslek yasini ('captain's age') ve kaynak metinde gecmeyen yas/beden uydurmalarini
+    """Sahte meslek yasini ('captain's age') ve kaynak metinde gecmeyen veya celisen yas/beden uydurmalarini
     ('in his middle years', 'middle-aged', 'lean frame', 'slender, worn frame') deterministik olarak ayiklar."""
     ham = str(metin or "").strip()
     if not ham:
@@ -985,15 +1427,15 @@ def uydurma_temizle(
         if not _MIDDLE_AGED_KAYNAK_RE.search(kaynak) and _MIDDLE_AGED_EN_RE.search(son):
             son = _MIDDLE_AGED_EN_RE.sub(_cikar, son)
         if not _SLIM_IPUCU_RE.search(kaynak) and _SLIM_UYDURMA_RE.search(son):
-            def _slim_degistir(m: re.Match) -> str:
-                tok = m.group(0)
-                _ekle_tekil(ayik, gorulen, tok)
-                # "slender, worn frame" gibi icinde gercek yipranma sifati varsa onu koru ("worn frame")
-                m_ic = re.match(r"^(?:slender|lean|slim),\s*([a-z-]+)\s+frame$", tok, re.IGNORECASE)
-                if m_ic:
-                    return f"{m_ic.group(1)} frame"
-                return " "
-            son = _SLIM_UYDURMA_RE.sub(_slim_degistir, son)
+            son = _SLIM_UYDURMA_RE.sub(_cikar, son)
+        if _YASLI_KAYNAK_RE.search(kaynak) and not _GENC_KAYNAK_RE.search(kaynak) and _YASLI_CELISKI_RE.search(son):
+            son = _YASLI_CELISKI_RE.sub(_cikar, son)
+        if _GENC_KAYNAK_RE.search(kaynak) and not _YASLI_KAYNAK_RE.search(kaynak) and _GENC_CELISKI_RE.search(son):
+            son = _GENC_CELISKI_RE.sub(_cikar, son)
+        if _iri_kaynak_var_mi(kaynak) and _IRI_CELISKI_RE.search(son):
+            son = _IRI_CELISKI_RE.sub(_cikar, son)
+        if _ZAYIF_KAYNAK_RE.search(kaynak) and _ZAYIF_CELISKI_RE.search(son):
+            son = _ZAYIF_CELISKI_RE.sub(_cikar, son)
 
     if not ayik:
         return ham, []
@@ -1007,6 +1449,8 @@ def uydurma_temizle(
         son = yeni
     if alan_adi == "yas" and not son:
         son = _notr_yas_yedegi(f"{kaynak} {ham}")
+    elif alan_adi == "yapi" and not son:
+        son = "average build"
     return son, ayik
 
 
@@ -1036,11 +1480,16 @@ def tarif_temizle(
     herhangi_degisti = bool(uydurma_ayik)
     islenen = uydurma_son if herhangi_degisti else ham
 
+    ayirt_son, ayirt_ayik = ayirt_temizle(islenen, kaynak_tarif=kaynak_tarif, alan_adi=alan_adi)
+    if ayirt_ayik:
+        herhangi_degisti = True
+        islenen = ayirt_son
+
     parcalar = [p.strip() for p in re.split(r"\s*[,;]\s*|\.\s+", islenen) if p.strip()]
     temiz_parcalar: list[str] = []
     ayiklanan: list[str] = []
     gorulen: set[str] = set()
-    for a in uydurma_ayik:
+    for a in (*uydurma_ayik, *ayirt_ayik):
         _ekle_tekil(ayiklanan, gorulen, a)
     gaunt_var = bool(re.search(r"\bgaunt\b", islenen, re.IGNORECASE))
 
@@ -1102,6 +1551,19 @@ _DONEM_UYARI_KURALLARI = frozenset({
     "uydurma_nitelik",
     "kaynak_detay_kaybi",
     "yasakli_terim",
+    "karakter_sizintisi",
+    "uydurma_ayirt",
+})
+
+_OTOMATIK_KAYNAK_TURLERI = frozenset({"otomatik", "senaryo_terfi", "duzeltme", "ai", "model"})
+_ADAY_KOK_GENEL = frozenset({
+    "orta", "yasli", "genc", "yetiskin", "adam", "kadin", "kisi", "figur", "ince", "yapili",
+    "kararli", "uzun", "kisa", "eski", "yeni", "solgun", "yas", "yapi",
+    "kaptan", "denizci", "marangoz", "usta", "pasa", "reis", "man", "woman", "adult",
+    "yalinayak", "ciplak", "ayak", "ayakli", "yirtik", "parcalanmis", "pacavra",
+    "kara", "siyah", "koyu", "acik", "beyaz", "kirmizi", "mavi", "yesil",
+    "aba", "pelerin", "kaftan", "salvar", "entari", "kusak", "kambur",
+    "goz", "bandi", "bantli", "kirbac", "kapusonlu", "kukuletali", "giymis", "giyen",
 })
 
 
@@ -1131,35 +1593,103 @@ def _dosya_metin_guvenli(yol: Any) -> str:
         return ""
 
 
-def _karakter_kaynak_satirlari(cid: str, tr_val: str, anlatim: str, senaryo: dict[str, Any]) -> str:
-    """Sadece bu karakterle ilgili anlatim ve sahne satirlarini toplar (baska karakterlerin ozellikleri sizmaz)."""
+def _karakter_aday_kokleri(cid: str, tr_val: str, *, guvenilir_tr: bool = True) -> list[list[str]]:
     import _kimlik_ad
 
-    aday_kokler = [
-        _kimlik_ad.katla(cid),
-        _kimlik_ad.katla(str(tr_val or "").split(",")[0]),
-    ]
-    aday_kokler = [k for k in aday_kokler if k]
-    parcalar: list[str] = []
-    if str(tr_val or "").strip():
-        parcalar.append(str(tr_val).strip())
+    kokler: list[list[str]] = []
+    id_kok = _kimlik_ad.katla(cid)
+    if id_kok:
+        kokler.append(id_kok)
+    ilk_parca = str(tr_val or "").split(",")[0].strip()
+    if ilk_parca and (guvenilir_tr or len(id_kok) < 2):
+        ilk_norm = _tr_normalle(ilk_parca)
+        sizinti_parca_mi = any(
+            k_re.search(ilk_norm) or h_re.search(ilk_norm)
+            for _, _, k_re, h_re in _KARAKTER_SIZINTI_KURALLARI
+        )
+        if not sizinti_parca_mi:
+            tr_kok = _kimlik_ad.katla(ilk_parca)
+            ozel = [t for t in tr_kok if t not in _ADAY_KOK_GENEL and len(t) >= 3]
+            if tr_kok and len(tr_kok) <= 4 and ozel:
+                kokler.append(tr_kok)
+    return kokler
 
-    def _satir_eslesir(metin: str) -> bool:
-        if not metin or not aday_kokler:
-            return False
-        satir_toks = set(_kimlik_ad.katla(metin))
-        if not satir_toks:
-            return False
-        for kok in aday_kokler:
-            if len(kok) >= 2 and all(t in satir_toks for t in kok):
-                return True
-            if len(kok) == 1 and len(kok[0]) >= 4 and kok[0] in satir_toks:
-                return True
+
+def _satir_kok_eslesir(metin: str, aday_kokler: Sequence[Sequence[str]]) -> bool:
+    import _kimlik_ad
+
+    if not metin or not aday_kokler:
         return False
+    satir_toks = set(_kimlik_ad.katla(metin))
+    if not satir_toks:
+        return False
+    for kok in aday_kokler:
+        if len(kok) >= 2 and all(t in satir_toks for t in kok):
+            return True
+        if len(kok) == 1 and len(kok[0]) >= 4 and kok[0] in satir_toks:
+            return True
+    return False
+
+
+def karakter_kaynagi_topla(
+    cid: str,
+    kayit: Any = None,
+    *,
+    anlatim: str = "",
+    senaryo: dict[str, Any] | None = None,
+    shots: Sequence[dict[str, Any]] | None = None,
+) -> str:
+    """SK-8: Karakterin yalniz KENDI bagli sahne/plan/anlatim satirlarini (+ varsa yonetmen onayli kaydini) toplar.
+    Otomatik/LLM uretimi `tr` alani asla yonetmen kaynak kaniti sayilmaz; baska karakterin ozellikleri sizmaz."""
+    cid_s = str(cid or "").strip()
+    tr_val = str(kayit.get("tr") or "").strip() if isinstance(kayit, dict) else (str(kayit or "").strip() if kayit else "")
+    kayitli_val = str(kayit.get("kayitli") or "").strip() if isinstance(kayit, dict) else ""
+    kaynak_tur = str(kayit.get("kaynak") or "").strip().lower() if isinstance(kayit, dict) else ""
+    tarif_kaynak_tur = str(kayit.get("tarif_kaynak") or "").strip().lower() if isinstance(kayit, dict) else ""
+    ref_var = bool(isinstance(kayit, dict) and str(kayit.get("ref") or "").strip())
+    otomatik_tarif = (
+        tarif_kaynak_tur in _OTOMATIK_KAYNAK_TURLERI
+        or (not tarif_kaynak_tur and (kaynak_tur in _OTOMATIK_KAYNAK_TURLERI or ref_var))
+    )
+    yonetmen_kaydi = (
+        tarif_kaynak_tur == "yonetmen"
+        or (kaynak_tur == "yonetmen" and not otomatik_tarif)
+    )
+
+    aday_kokler = _karakter_aday_kokleri(cid_s, tr_val, guvenilir_tr=not otomatik_tarif)
+    id_kokler = _karakter_aday_kokleri(cid_s, "", guvenilir_tr=False)
+    parcalar: list[str] = []
+
+    if kayitli_val:
+        parcalar.append(kayitli_val)
+    if yonetmen_kaydi and tr_val:
+        parcalar.append(tr_val)
+
+    bagli_plan_idleri: set[str] = set()
+    for sh in shots or ():
+        if not isinstance(sh, dict):
+            continue
+        sid = str(sh.get("id") or "").strip()
+        sh_kars = {
+            str(x).strip()
+            for alan in ("characters", "start_characters", "end_characters")
+            for x in (sh.get(alan) or [])
+            if x
+        }
+        if cid_s and cid_s in sh_kars:
+            if sid:
+                bagli_plan_idleri.add(sid)
+            sh_metin = " ".join(
+                str(sh.get(k) or "").strip()
+                for k in ("purpose", "notes_tr", "kaynak_satir", "baslik", "action", "subject_action")
+                if sh.get(k)
+            )
+            if sh_metin:
+                parcalar.append(sh_metin)
 
     for satir in str(anlatim or "").splitlines():
         s = satir.strip()
-        if s and _satir_eslesir(s):
+        if s and _satir_kok_eslesir(s, aday_kokler):
             parcalar.append(s)
 
     for sc in (senaryo or {}).get("sahneler") or []:
@@ -1167,15 +1697,206 @@ def _karakter_kaynak_satirlari(cid: str, tr_val: str, anlatim: str, senaryo: dic
             continue
         sc_metin = " ".join(
             str(sc.get(k) or "").strip()
-            for k in ("baslik", "ozet", "olay", "aksiyon", "gorsel_not")
+            for k in ("baslik", "ozet", "olay", "aksiyon", "gorsel_not", "kaynak_satir")
             if sc.get(k)
         )
         sc_kars = {str(x).strip() for x in (sc.get("karakterler") or sc.get("characters") or []) if x}
-        if cid in sc_kars or _satir_eslesir(sc_metin):
-            if sc_metin:
-                parcalar.append(sc_metin)
+        sc_planlar = {str(p).strip() for p in (sc.get("planlar") or []) if p}
+        bagli_mi = bool(cid_s and (cid_s in sc_kars or (sc_planlar & bagli_plan_idleri)))
+        if not bagli_mi:
+            if not sc_kars:
+                bagli_mi = _satir_kok_eslesir(sc_metin, aday_kokler)
+            elif id_kokler:
+                bagli_mi = _satir_kok_eslesir(sc_metin, id_kokler)
+        if bagli_mi and sc_metin:
+            parcalar.append(sc_metin)
+
+    # Hicbir sahne/plan/anlatim kaniti bulunamadiysa ve tarif otomatik/ref-kilitli degilse eski test/minimal kart uyumu icin tr kullan
+    if not parcalar and tr_val and not otomatik_tarif:
+        parcalar.append(tr_val)
 
     return "\n".join(dict.fromkeys(parcalar))
+
+
+def diger_karakter_kaynaklari(
+    cid: str,
+    cont: Mapping[str, Any] | None = None,
+    *,
+    anlatim: str = "",
+    senaryo: dict[str, Any] | None = None,
+    shots: Sequence[dict[str, Any]] | None = None,
+) -> dict[str, str]:
+    """SK-8 P1-a: Hedef karakter disindaki kardes karakterlerin kendi sahne/plan/anlatim ve kart metinlerini toplar."""
+    cid_s = str(cid or "").strip()
+    sonuc: dict[str, str] = {}
+    chars = (cont or {}).get("characters") if isinstance(cont, Mapping) else None
+    if isinstance(chars, Mapping):
+        for sid, skayit in chars.items():
+            if not isinstance(sid, str) or sid == cid_s:
+                continue
+            s_kanit = karakter_kaynagi_topla(sid, skayit, anlatim=anlatim, senaryo=senaryo, shots=shots)
+            if s_kanit:
+                sonuc[sid] = s_kanit
+
+    # Hedef karaktere bagli olmayan anlatim/sahne metinleri de kayitsiz kardes sizintilarini yakalar
+    hedef_kayit = chars.get(cid_s) if isinstance(chars, Mapping) else None
+    hedef_tr = str(hedef_kayit.get("tr") or "").strip() if isinstance(hedef_kayit, dict) else ""
+    hedef_kaynak = str(hedef_kayit.get("kaynak") or "").strip().lower() if isinstance(hedef_kayit, dict) else ""
+    hedef_tarif_kaynak = str(hedef_kayit.get("tarif_kaynak") or "").strip().lower() if isinstance(hedef_kayit, dict) else ""
+    hedef_ref = bool(isinstance(hedef_kayit, dict) and str(hedef_kayit.get("ref") or "").strip())
+    hedef_otomatik = (
+        hedef_tarif_kaynak in _OTOMATIK_KAYNAK_TURLERI
+        or (not hedef_tarif_kaynak and (hedef_kaynak in _OTOMATIK_KAYNAK_TURLERI or hedef_ref))
+    )
+    hedef_kokler = _karakter_aday_kokleri(cid_s, hedef_tr, guvenilir_tr=not hedef_otomatik)
+    diger_satirlar: list[str] = []
+    if hedef_kokler:
+        for satir in str(anlatim or "").splitlines():
+            s = satir.strip()
+            if s and not _satir_kok_eslesir(s, hedef_kokler):
+                diger_satirlar.append(s)
+    for sc in (senaryo or {}).get("sahneler") or []:
+        if not isinstance(sc, dict):
+            continue
+        sc_kars = {str(x).strip() for x in (sc.get("karakterler") or sc.get("characters") or []) if x}
+        if sc_kars and cid_s not in sc_kars:
+            sc_m = " ".join(
+                str(sc.get(k) or "").strip()
+                for k in ("baslik", "ozet", "olay", "aksiyon", "gorsel_not")
+                if sc.get(k)
+            )
+            if sc_m:
+                diger_satirlar.append(sc_m)
+    if diger_satirlar:
+        sonuc["_diger_sahneler"] = "\n".join(dict.fromkeys(diger_satirlar))
+    return sonuc
+
+
+def _karakter_kaynak_satirlari(
+    cid: str,
+    tr_val: str,
+    anlatim: str,
+    senaryo: dict[str, Any],
+    *,
+    kayit: Any = None,
+    shots: Sequence[dict[str, Any]] | None = None,
+) -> str:
+    """Geriye uyumlu sarmalayici: tek kaynak `karakter_kaynagi_topla` uzerinden calisir."""
+    etkin_kayit = kayit if kayit is not None else ({"tr": tr_val} if tr_val else None)
+    return karakter_kaynagi_topla(cid, etkin_kayit, anlatim=anlatim, senaryo=senaryo, shots=shots)
+
+
+def karakter_uyarilari(
+    cid: str,
+    kayit: Any,
+    *,
+    donem: str = "",
+    anlatim: str = "",
+    senaryo: dict[str, Any] | None = None,
+    shots: Sequence[dict[str, Any]] | None = None,
+    cont: Mapping[str, Any] | None = None,
+    yasakli_terimler: Sequence[str] = (),
+) -> list[dict[str, str]]:
+    """Tek bir karakter kaydi icin salt-okunur uyarilari (`donem_uyarilari` ve `kimlik_tarif_duzelt` ortak tek kaynagi)."""
+    import _ortak
+
+    desc_en = _ortak.sureklilik_tarifi(kayit).strip()
+    alanlar = kayit.get("alanlar") if isinstance(kayit, dict) and isinstance(kayit.get("alanlar"), dict) else None
+    alanlar_tr = kayit.get("alanlar_tr") if isinstance(kayit, dict) and isinstance(kayit.get("alanlar_tr"), dict) else None
+    tr_val = str(kayit.get("tr") or "").strip() if isinstance(kayit, dict) else ""
+    if not desc_en and not alanlar and not tr_val and not alanlar_tr:
+        return []
+    tur = (str(kayit.get("tur") or "").strip() if isinstance(kayit, dict) else "") or _karakter.karakter_turu(kayit)
+    kaynak_kar = karakter_kaynagi_topla(cid, kayit, anlatim=anlatim, senaryo=senaryo, shots=shots)
+    chars = (cont or {}).get("characters") if isinstance(cont, Mapping) else None
+    kardes_kartlar = {k: v for k, v in chars.items() if k != cid} if isinstance(chars, Mapping) else {}
+    kardes_kaynaklar = diger_karakter_kaynaklari(cid, cont, anlatim=anlatim, senaryo=senaryo, shots=shots)
+    sonuc = denetle(
+        {"desc_en": desc_en, "alanlar": alanlar or {}, "alanlar_tr": alanlar_tr or {}, "tur": tur, "tr": tr_val},
+        tur=tur,
+        alanlar=alanlar,
+        alanlar_tr=alanlar_tr,
+        donem=donem,
+        yasakli_terimler=yasakli_terimler,
+        kardes_kartlar=kardes_kartlar,
+        kardes_kaynaklar=kardes_kaynaklar,
+        kaynak_tarif=kaynak_kar,
+        item_id=cid,
+        etiket_tr=tr_val,
+        desc_tr=tr_val,
+    )
+    out: list[dict[str, str]] = []
+    gorulen: set[tuple[str, str]] = set()
+    for sorun in sonuc.get("sorunlar") or []:
+        kural = str(sorun.get("kural") or "").strip()
+        if kural not in _DONEM_UYARI_KURALLARI:
+            continue
+        mesaj = str(sorun.get("mesaj_tr") or sorun.get("mesaj_en") or "").replace("\u2014", "-").strip()
+        if mesaj and (kural, mesaj) not in gorulen:
+            gorulen.add((kural, mesaj))
+            out.append({"grup": "characters", "kimlik": str(cid), "kod": kural, "mesaj": mesaj})
+    return out
+
+
+def _look_dna_yasakli_oku(film_dir: Any) -> list[str]:
+    from pathlib import Path
+
+    dna = _dosya_json_guvenli(Path(film_dir) / "01_bible" / "look_dna.json", {})
+    ham = dna.get("yasakli_terimler") if isinstance(dna, dict) else None
+    return [str(x).strip() for x in ham if str(x).strip()] if isinstance(ham, list) else []
+
+
+def kimlik_aktif_uyarilari(
+    film_dir: Any,
+    cont: Mapping[str, Any],
+    grup: str,
+    kimlik: str,
+    kayit: Any,
+    *,
+    brief_md: str = "",
+    anlatim: str = "",
+    senaryo: dict[str, Any] | None = None,
+    shots: Sequence[dict[str, Any]] | None = None,
+) -> list[dict[str, str]]:
+    """Tek bir kimlik icin `donem_uyarilari_hesapla` ile birebir ayni kural ve kanitla aktif uyarilari hesaplar."""
+    import _mekan_denetim
+    import _ortak
+    import _sureklilik
+    import _sureklilik_kalite
+
+    donem = _ortak.donem(cont) or _sureklilik.donem_cikar(brief_md, anlatim)
+    film_metni = "\n".join(p for p in (brief_md, anlatim) if p.strip())
+
+    if grup == "characters":
+        return karakter_uyarilari(
+            kimlik,
+            kayit,
+            donem=donem,
+            anlatim=anlatim,
+            senaryo=senaryo,
+            shots=shots,
+            cont=cont,
+            yasakli_terimler=_look_dna_yasakli_oku(film_dir),
+        )
+    if grup == "locations":
+        _kimlik_l, bagli_l = _mekan_denetim.mekan_kaynagi_topla(
+            kimlik, kayit, senaryo=senaryo, shots=list(shots or ()),
+        )
+        return _mekan_denetim.mekan_uyarilari(
+            kimlik, kayit, bagli_metin=bagli_l, film_metni=film_metni, donem=donem,
+        )
+    if grup == "objects":
+        if tarihsel_donem_mi(donem) and not _sureklilik_kalite.acik_modern_cihaz_geciyor_mu(film_metni):
+            desc_en = _ortak.sureklilik_tarifi(kayit).strip()
+            tr_val = str(kayit.get("tr") or "").strip() if isinstance(kayit, dict) else ""
+            if _sureklilik_kalite.modern_nesne_mi(kimlik, desc_en, tr_val) or (desc_en and _MODERN_RE.search(desc_en)):
+                return [{
+                    "grup": "objects",
+                    "kimlik": str(kimlik),
+                    "kod": "donem_celiskisi",
+                    "mesaj": "Tarihsel dönemle çelişen modern nesne veya malzeme ifadesi tespit edildi.",
+                }]
+    return []
 
 
 def yeni_oneriler_birlestir(film_dir: Any) -> list[dict[str, Any]]:
@@ -1255,31 +1976,22 @@ def donem_uyarilari_hesapla(film_dir: Any) -> list[dict[str, str]]:
             gorulen.add(anahtar)
             uyarilar.append({"grup": grup, "kimlik": kimlik, "kod": kod, "mesaj": m})
 
-    # 1) Karakterler: donem kostum celiskisi, uydurma yas/beden/sahte meslek yasi, somut detay kaybi
+    # 1) Karakterler: donem kostum celiskisi, uydurma yas/beden/ayirt, karakterler arasi sizinti, somut detay kaybi
+    yasakli_terimler = _look_dna_yasakli_oku(film)
     for cid, kayit in (cont.get("characters") or {}).items():
         if not isinstance(cid, str):
             continue
-        desc_en = _ortak.sureklilik_tarifi(kayit).strip()
-        alanlar = kayit.get("alanlar") if isinstance(kayit, dict) and isinstance(kayit.get("alanlar"), dict) else None
-        tr_val = str(kayit.get("tr") or "").strip() if isinstance(kayit, dict) else ""
-        if not desc_en and not alanlar:
-            continue
-        tur = (str(kayit.get("tur") or "").strip() if isinstance(kayit, dict) else "") or _karakter.karakter_turu(kayit)
-        kaynak_kar = _karakter_kaynak_satirlari(cid, tr_val, anlatim, senaryo)
-        sonuc = denetle(
-            {"desc_en": desc_en, "alanlar": alanlar or {}, "tur": tur, "tr": tr_val},
-            tur=tur,
-            alanlar=alanlar,
+        for u in karakter_uyarilari(
+            cid,
+            kayit,
             donem=donem,
-            kaynak_tarif=kaynak_kar,
-            item_id=cid,
-            etiket_tr=tr_val,
-            desc_tr=tr_val,
-        )
-        for sorun in sonuc.get("sorunlar") or []:
-            kural = str(sorun.get("kural") or "").strip()
-            if kural in _DONEM_UYARI_KURALLARI:
-                _ekle("characters", cid, kural, str(sorun.get("mesaj_tr") or sorun.get("mesaj_en") or ""))
+            anlatim=anlatim,
+            senaryo=senaryo,
+            shots=shots,
+            cont=cont,
+            yasakli_terimler=yasakli_terimler,
+        ):
+            _ekle(str(u["grup"]), str(u["kimlik"]), str(u["kod"]), str(u["mesaj"]))
 
     # 2) Mekanlar: kimlige/bagli sahneye ozgu yer adi celiskisi + tarihi siluet eksigi (SK-3 / SK-3 P2)
     for lid, kayit in (cont.get("locations") or {}).items():

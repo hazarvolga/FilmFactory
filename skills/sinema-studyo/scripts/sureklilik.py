@@ -47,6 +47,8 @@ def k_duzelt(a: argparse.Namespace) -> None:
         print(f"  Yeni: {sonuc['yeni']['description']}")
     for d in sonuc.get("duzeltmeler") or []:
         print(f"  - {d}")
+    if sonuc.get("elle_duzenle_mesaji"):
+        print(f"  BILGI: {sonuc['elle_duzenle_mesaji']}")
     if sonuc.get("uyari"):
         print(f"  UYARI: {sonuc['uyari']}")
     if sonuc.get("yedek"):
