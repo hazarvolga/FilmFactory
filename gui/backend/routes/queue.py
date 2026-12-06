@@ -29,7 +29,7 @@ TIME_RE = re.compile(r"^\d{2}:\d{2}$")
 SAFE_QUEUE_SUBCOMMANDS = frozenset({"cekim", "bitir", "kod", "besteci"})
 _FORBIDDEN_QUEUE_FLAGS = frozenset({"--kalici", "--sil", "--temizle", "--reset", "--force-delete"})
 _ALLOWED_QUEUE_FLAGS: dict[str, frozenset[str]] = {
-    "cekim": frozenset({"--katman", "--adim", "--sadece", "--oncelik", "--seed", "--secilenler", "--zorla", "--bellek-devri", "--hata-durdur", "--takilma-dk"}),
+    "cekim": frozenset({"--katman", "--adim", "--sadece", "--oncelik", "--seed", "--secilenler", "--zorla", "--bellek-devri", "--hata-durdur", "--takilma-dk", "--guvenli-mod"}),
     "kod": frozenset({"--plan", "--sablon", "--size", "--fps", "--yazi", "--motor"}),
     "besteci": frozenset({"--cue", "--mod", "--aday", "--yapi", "--seed", "--dosya", "--bas", "--son", "--prompt"}),
     "bitir": frozenset({"-o", "--size", "--engine", "--codec", "--loudnorm", "--preset", "--fps", "--target-lufs"}),

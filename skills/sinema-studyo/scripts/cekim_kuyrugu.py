@@ -74,9 +74,49 @@ OLCUM_VARSAYILAN_KARELER = {
 }
 
 
+GUVENLI_MOD_CHUNK_BUDGET = "0.03"
+GUVENLI_MOD_BAYRAKLARI = (
+    "-t", "8",
+    "--flash-attn", "off,diffusion=on",
+    "--offload-to-cpu",
+    "--backend", "te=cpu",
+)
+STANDART_MOD_BAYRAKLARI = ("--flash-attn", "on", "--auto-fit", "on")
+
+
 def kanit_norm(deger):
     """Katman kanit degerini API/skill sozlesmesine normalize eder ('olculdu' | 'olculmedi')."""
     return "olculdu" if str(deger or "").strip().lower() == "olculdu" else "olculmedi"
+
+
+def olcum_modu_norm(deger, varsayilan="standart"):
+    """Olcum/cekim modunu normalize eder ('standart' | 'guvenli')."""
+    s = str(deger or "").strip().lower()
+    if s == "guvenli":
+        return "guvenli"
+    if s == "standart":
+        return "standart"
+    return "guvenli" if str(varsayilan or "").strip().lower() == "guvenli" else "standart"
+
+
+def olcum_katman_anahtari(katman, guvenli_mod=False):
+    """Olcum JSON katman anahtari: standartta 'orta', guvenli modda 'orta_guvenli'."""
+    return f"{katman}_guvenli" if guvenli_mod else str(katman)
+
+
+def sd_mod_argv(kt, guvenli_mod=False):
+    """sd-cli icin mod bazli Metal/bellek bayraklari (TAM_METAL=1 varsayilan vs TAM_METAL=0 --guvenli-mod)."""
+    if guvenli_mod:
+        return [
+            "--model-args", f"minimax_h3_attn_chunk_budget={GUVENLI_MOD_CHUNK_BUDGET}",
+            "--mmap",
+            *GUVENLI_MOD_BAYRAKLARI,
+        ]
+    return [
+        "--model-args", f"minimax_h3_attn_chunk_budget={kt['budget']}",
+        "--mmap",
+        *STANDART_MOD_BAYRAKLARI,
+    ]
 
 
 def olcum_dosya_yolu():
@@ -88,9 +128,45 @@ def olcum_dosya_yolu():
     return kok / "configs" / "h3-katman-olcum.json"
 
 
-def katman_tablosu(olcum_yolu=None, *, api_bicimi=False):
+def _katman_kaydi_uygula(taban, kayit, *, varsayilan_mod="standart"):
+    guncel = dict(taban)
+    if isinstance(kayit, dict):
+        for alan in ("w", "h", "t2v", "i2v"):
+            if kayit.get(alan) is not None:
+                try:
+                    val = int(kayit[alan])
+                    if val > 0:
+                        guncel[alan] = val
+                except (TypeError, ValueError):
+                    pass
+        if kayit.get("budget") is not None:
+            guncel["budget"] = str(kayit["budget"])
+        if "kanit" in kayit:
+            guncel["kanit"] = kanit_norm(kayit.get("kanit"))
+        guncel["olcum_modu"] = olcum_modu_norm(kayit.get("olcum_modu") or kayit.get("mod"), varsayilan=varsayilan_mod)
+    else:
+        guncel["olcum_modu"] = olcum_modu_norm(guncel.get("olcum_modu"), varsayilan=varsayilan_mod)
+    return guncel
+
+
+def katman_tablosu(olcum_yolu=None, *, api_bicimi=False, guvenli_mod=False):
     """Tek kaynak katman tavanlari: configs/h3-katman-olcum.json varsa olculmus degerleri ustune yazar."""
-    tablo = {ad: {**deger, "kanit": kanit_norm(deger.get("kanit"))} for ad, deger in KATMAN.items()}
+    varsayilan_mod = "guvenli" if guvenli_mod else "standart"
+    tablo = {}
+    for ad, deger in KATMAN.items():
+        if guvenli_mod:
+            tablo[ad] = {
+                **deger,
+                "budget": GUVENLI_MOD_CHUNK_BUDGET,
+                "kanit": "olculmedi",
+                "olcum_modu": "guvenli",
+            }
+        else:
+            tablo[ad] = {
+                **deger,
+                "kanit": kanit_norm(deger.get("kanit")),
+                "olcum_modu": "standart",
+            }
     yol = Path(olcum_yolu) if olcum_yolu is not None else olcum_dosya_yolu()
     if yol.is_file():
         try:
@@ -100,23 +176,10 @@ def katman_tablosu(olcum_yolu=None, *, api_bicimi=False):
         okunan = veri.get("katmanlar") if isinstance(veri, dict) else None
         if isinstance(okunan, dict):
             for ad in KATMAN:
-                kayit = okunan.get(ad)
-                if not isinstance(kayit, dict):
-                    continue
-                guncel = dict(tablo[ad])
-                for alan in ("w", "h", "t2v", "i2v"):
-                    if kayit.get(alan) is not None:
-                        try:
-                            val = int(kayit[alan])
-                            if val > 0:
-                                guncel[alan] = val
-                        except (TypeError, ValueError):
-                            pass
-                if kayit.get("budget") is not None:
-                    guncel["budget"] = str(kayit["budget"])
-                if "kanit" in kayit:
-                    guncel["kanit"] = kanit_norm(kayit.get("kanit"))
-                tablo[ad] = guncel
+                anahtar = olcum_katman_anahtari(ad, guvenli_mod)
+                kayit = okunan.get(anahtar)
+                if isinstance(kayit, dict):
+                    tablo[ad] = _katman_kaydi_uygula(tablo[ad], kayit, varsayilan_mod=varsayilan_mod)
     if api_bicimi:
         return {
             ad: {
@@ -125,15 +188,16 @@ def katman_tablosu(olcum_yolu=None, *, api_bicimi=False):
                 "t2v": int(v["t2v"]),
                 "i2v": int(v["i2v"]),
                 "kanit": kanit_norm(v.get("kanit")),
+                "olcum_modu": olcum_modu_norm(v.get("olcum_modu"), varsayilan=varsayilan_mod),
             }
             for ad, v in tablo.items()
         }
     return tablo
 
 
-def katman_coz(katman, aspect=None, olcum_yolu=None):
+def katman_coz(katman, aspect=None, olcum_yolu=None, guvenli_mod=False):
     """Katman boyutunu ve tavanlarini shotlist en-boy oranina gore tek kaynaktan cozer."""
-    kt = dict(katman_tablosu(olcum_yolu=olcum_yolu)[katman])
+    kt = dict(katman_tablosu(olcum_yolu=olcum_yolu, guvenli_mod=guvenli_mod)[katman])
     oran = str(aspect or "16:9").strip()
     if oran in KATMAN_ORAN and katman in KATMAN_ORAN[oran]:
         kt["w"], kt["h"] = KATMAN_ORAN[oran][katman]
@@ -424,6 +488,7 @@ def parca_plani(shot, kt, *, init=False, zorla=False, katman=None):
         "kirpildi": kirpildi,
         "parcalandi": parcalandi,
         "kanit": kanit,
+        "olcum_modu": olcum_modu_norm(kt.get("olcum_modu")),
         "parca_notu": parca_notu,
         "uyari": uyari,
     }
@@ -1487,9 +1552,93 @@ def _olcum_hata_ozeti(rc, log_metni, raw):
     return ""
 
 
+def _olcum_mevcut_oku(cikti_yol):
+    """Mevcut olcum JSON dosyasini guvenli okur (yoksa veya bozuksa bos sozluk)."""
+    p = Path(cikti_yol)
+    if not p.is_file():
+        return {}
+    try:
+        veri = json.loads(p.read_text(encoding="utf-8"))
+        return veri if isinstance(veri, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _olcum_artimli_kaydet(cikti_yol, katman, mod, kayit, *, guvenli_mod=False):
+    """Her kare sonucu tamamlaninca mevcut diger katman/mod kayitlarini koruyarak atomik yazar."""
+    cikti_yol = Path(cikti_yol)
+    eski = _olcum_mevcut_oku(cikti_yol)
+    eski_olcumler = [o for o in (eski.get("olcumler") or []) if isinstance(o, dict)]
+    eski_katmanlar = eski.get("katmanlar") if isinstance(eski.get("katmanlar"), dict) else {}
+
+    olcum_modu = "guvenli" if guvenli_mod else "standart"
+    hedef_anahtar = olcum_katman_anahtari(katman, guvenli_mod)
+
+    katmanlar = katman_tablosu(olcum_yolu=cikti_yol, guvenli_mod=False)
+    for k, v in eski_katmanlar.items():
+        if k not in katmanlar and isinstance(v, dict):
+            katmanlar[k] = dict(v)
+
+    if hedef_anahtar not in katmanlar:
+        katmanlar[hedef_anahtar] = dict(katman_tablosu(olcum_yolu=cikti_yol, guvenli_mod=guvenli_mod)[katman])
+
+    tum_olcumler = [*eski_olcumler, kayit]
+    if kayit.get("basarili"):
+        kare_val = int(kayit["kare"])
+        eslesen = [
+            int(o["kare"])
+            for o in tum_olcumler
+            if o.get("basarili")
+            and o.get("katman") == katman
+            and o.get("mod") == mod
+            and olcum_modu_norm(o.get("olcum_modu"), varsayilan="standart") == olcum_modu
+            and o.get("kare") is not None
+        ]
+        en_yuksek = max(eslesen) if eslesen else kare_val
+        eski_hedef = eski_katmanlar.get(hedef_anahtar)
+        if isinstance(eski_hedef, dict) and kanit_norm(eski_hedef.get("kanit")) == "olculdu":
+            try:
+                eski_val = int(eski_hedef.get(mod) or 0)
+                if eski_val > 0 and not any(
+                    o.get("basarili")
+                    and o.get("katman") == katman
+                    and o.get("mod") == mod
+                    and olcum_modu_norm(o.get("olcum_modu"), varsayilan="standart") == olcum_modu
+                    for o in eski_olcumler
+                ):
+                    en_yuksek = max(en_yuksek, eski_val)
+            except (TypeError, ValueError):
+                pass
+        elif not guvenli_mod and kanit_norm(KATMAN[katman].get("kanit")) == "olculdu":
+            en_yuksek = max(en_yuksek, int(KATMAN[katman].get(mod) or 0))
+        katmanlar[hedef_anahtar] = {
+            **katmanlar[hedef_anahtar],
+            mod: en_yuksek,
+            "kanit": "olculdu",
+            "olcum_modu": olcum_modu,
+        }
+    else:
+        katmanlar[hedef_anahtar] = {
+            **katmanlar[hedef_anahtar],
+            "olcum_modu": olcum_modu,
+        }
+
+    sonuc = {
+        "surum": 1,
+        "guncelleme": datetime.datetime.now().isoformat(timespec="seconds"),
+        "katmanlar": katmanlar,
+        "olcumler": tum_olcumler,
+    }
+    _ortak.json_yaz(cikti_yol, sonuc)
+    return sonuc
+
+
 def olcum_calistir(film, sl, cont, shots, a):
-    """Tek kisa plan uzerinde verilen kare sayilarini olcer ve KATMAN kanit JSON'unu yazar."""
-    kt = katman_coz(a.katman, sl.get("aspect") or sl.get("aspect_ratio"))
+    """Tek kisa plan uzerinde verilen kare sayilarini olcer ve KATMAN kanit JSON'unu artimli atomik yazar."""
+    guvenli_mod = bool(getattr(a, "guvenli_mod", False))
+    olcum_modu = "guvenli" if guvenli_mod else "standart"
+    hedef_anahtar = olcum_katman_anahtari(a.katman, guvenli_mod)
+    kt = katman_coz(a.katman, sl.get("aspect") or sl.get("aspect_ratio"), guvenli_mod=guvenli_mod)
     kare_listesi = olcum_karelerini_coz(a.kare, a.katman)
     shot = shots[0]
     cikti_yol = Path(a.cikti).expanduser() if a.cikti else olcum_dosya_yolu()
@@ -1498,7 +1647,7 @@ def olcum_calistir(film, sl, cont, shots, a):
             print(f"UYARI: {item['istenen_kare']} kare 17k+5 izgarasinda degil -> {item['kare']} kareye yuvarlandi.")
     mod = "i2v" if shot.get("keyframe") and (film / shot["keyframe"]).is_file() else "t2v"
     print(
-        f"Olcum: {film.name} | plan: {shot['id']} | katman: {a.katman} ({kt['w']}x{kt['h']}, {mod}) | "
+        f"Olcum: {film.name} | plan: {shot['id']} | katman: {hedef_anahtar} ({kt['w']}x{kt['h']}, {mod}, {olcum_modu}) | "
         f"kareler: {', '.join(str(x['kare']) for x in kare_listesi)} | cikti: {cikti_yol}"
     )
     if a.dry_run:
@@ -1524,11 +1673,44 @@ def olcum_calistir(film, sl, cont, shots, a):
         init_png = olcum_dir / f"{shot['id']}__olcum_init.png"
         kare_hazirla((film / shot["keyframe"]).resolve(), init_png, kt["w"], kt["h"])
 
-    yeni_olcumler = []
+    basarili_var = False
     for item in kare_listesi:
         kare = item["kare"]
-        raw = olcum_dir / f"{shot['id']}__{a.katman}__{kare}k.avi"
-        logf = olcum_dir / f"{shot['id']}__{a.katman}__{kare}k.log"
+        durum = sistem_bellek_durumu()
+        baski = bellek_baskisi_sorunu(durum)
+        if baski:
+            neden = f"bellek siniri ({baski})"
+            kayit = {
+                "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
+                "film": film.name,
+                "shot": shot["id"],
+                "katman": a.katman,
+                "katman_anahtar": hedef_anahtar,
+                "mod": mod,
+                "olcum_modu": olcum_modu,
+                "guvenli_mod": guvenli_mod,
+                "w": kt["w"],
+                "h": kt["h"],
+                "kare": kare,
+                "istenen_kare": item["istenen_kare"],
+                "basarili": False,
+                "sure_sn": 0.0,
+                "tepe_rss_gb": 0.0,
+                "tepe_wired_gb": round(float(durum.get("wired_gb") or 0.0), 2),
+                "tepe_compressed_gb": round(float(durum.get("compressed_gb") or 0.0), 2),
+                "tepe_swap_gb": round(float(durum.get("swap_used_gb") or 0.0), 2),
+                "hata": neden,
+                "neden": neden,
+            }
+            _olcum_artimli_kaydet(cikti_yol, a.katman, mod, kayit, guvenli_mod=guvenli_mod)
+            print(
+                f"  [{hedef_anahtar} {kare} kare] BELLEK SINIRI ({baski}); "
+                "daha buyuk karelere gecilmeden durduruldu."
+            )
+            break
+
+        raw = olcum_dir / f"{shot['id']}__{hedef_anahtar}__{kare}k.avi"
+        logf = olcum_dir / f"{shot['id']}__{hedef_anahtar}__{kare}k.log"
         if raw.exists():
             raw.unlink()
         cmd = [
@@ -1541,13 +1723,17 @@ def olcum_calistir(film, sl, cont, shots, a):
             "-W", str(kt["w"]), "-H", str(kt["h"]), "--video-frames", str(kare), "--fps", str(FPS),
             *adim_argv(a.adim),
             "--rng", "cpu", "--seed", str(int(a.seed.split(",")[0]) if a.seed else 42),
-            "--model-args", f"minimax_h3_attn_chunk_budget={kt['budget']}", "--mmap",
-            "--flash-attn", "on", "--auto-fit", "on", "--compression-quality", "100", "-o", str(raw),
+            *sd_mod_argv(kt, guvenli_mod=guvenli_mod),
+            "--compression-quality", "100", "-o", str(raw),
         ]
         if init_png:
             cmd += ["--init-img", str(init_png)]
 
-        tepe = {"wired_gb": 0.0, "compressed_gb": 0.0, "swap_used_gb": 0.0}
+        tepe = {
+            "wired_gb": float(durum.get("wired_gb") or 0.0),
+            "compressed_gb": float(durum.get("compressed_gb") or 0.0),
+            "swap_used_gb": float(durum.get("swap_used_gb") or 0.0),
+        }
 
         def _bellek_ornek():
             d = sistem_bellek_durumu()
@@ -1555,7 +1741,6 @@ def olcum_calistir(film, sl, cont, shots, a):
             tepe["compressed_gb"] = max(tepe["compressed_gb"], float(d.get("compressed_gb") or 0.0))
             tepe["swap_used_gb"] = max(tepe["swap_used_gb"], float(d.get("swap_used_gb") or 0.0))
 
-        _bellek_ornek()
         t0 = time.monotonic()
         rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf, bellek_ornek_cb=_bellek_ornek)
         sure_sn = round(time.monotonic() - t0, 2)
@@ -1564,6 +1749,8 @@ def olcum_calistir(film, sl, cont, shots, a):
         log_metni = logf.read_text(encoding="utf-8", errors="replace") if logf.exists() else ""
         hata_metni = _olcum_hata_ozeti(rc, log_metni, raw)
         basarili = not hata_metni
+        if basarili:
+            basarili_var = True
         rss_gb = _log_tepe_rss_gb(log_metni)
         if raw.exists():
             raw.unlink()
@@ -1573,7 +1760,10 @@ def olcum_calistir(film, sl, cont, shots, a):
             "film": film.name,
             "shot": shot["id"],
             "katman": a.katman,
+            "katman_anahtar": hedef_anahtar,
             "mod": mod,
+            "olcum_modu": olcum_modu,
+            "guvenli_mod": guvenli_mod,
             "w": kt["w"],
             "h": kt["h"],
             "kare": kare,
@@ -1585,36 +1775,17 @@ def olcum_calistir(film, sl, cont, shots, a):
             "tepe_compressed_gb": round(tepe["compressed_gb"], 2),
             "tepe_swap_gb": round(tepe["swap_used_gb"], 2),
             "hata": hata_metni,
+            "neden": hata_metni,
         }
-        yeni_olcumler.append(kayit)
+        _olcum_artimli_kaydet(cikti_yol, a.katman, mod, kayit, guvenli_mod=guvenli_mod)
         durum_str = "BASARILI" if basarili else f"HATA ({hata_metni})"
         print(
-            f"  [{a.katman} {kare} kare] {durum_str} | {sure_sn:.1f} sn | "
+            f"  [{hedef_anahtar} {kare} kare] {durum_str} | {sure_sn:.1f} sn | "
             f"RSS {rss_gb:.2f} GB | wired {kayit['tepe_wired_gb']:.1f} GB | swap {kayit['tepe_swap_gb']:.1f} GB"
         )
 
-    eski = _ortak.json_oku(cikti_yol, {})
-    eski_olcumler = list(eski.get("olcumler") or []) if isinstance(eski, dict) else []
-    katmanlar = katman_tablosu(olcum_yolu=cikti_yol)
-    basarililar = [o for o in yeni_olcumler if o["basarili"]]
-    if basarililar:
-        en_yuksek = max(o["kare"] for o in basarililar)
-        katmanlar[a.katman] = {
-            **katmanlar[a.katman],
-            mod: en_yuksek,
-            "kanit": "olculdu",
-        }
-
-    sonuc = {
-        "surum": 1,
-        "guncelleme": datetime.datetime.now().isoformat(timespec="seconds"),
-        "katmanlar": katmanlar,
-        "olcumler": [*eski_olcumler, *yeni_olcumler],
-    }
-    cikti_yol.parent.mkdir(parents=True, exist_ok=True)
-    _ortak.json_yaz(cikti_yol, sonuc)
     print(f"Olcum JSON yazildi: {cikti_yol}")
-    if not basarililar:
+    if not basarili_var:
         sys.exit(1)
 
 
@@ -1644,6 +1815,8 @@ def main():
                     help="sd-cli ilerlemesi N dakika degismezse sureci kes (varsayilan 10 dk; 0 kapatir)")
     ap.add_argument("--hata-durdur", action="store_true",
                     help="bir plan HATA verirse sonraki planlara gecmeden kuyrugu durdur")
+    ap.add_argument("--guvenli-mod", action="store_true",
+                    help="dusuk bellekli TAM_METAL=0 modu (CPU offload, te=cpu, attn_chunk_budget=0.03)")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     if adim_sorunu(a.adim, a.katman):
@@ -1656,7 +1829,7 @@ def main():
             hata(f"bulunamadi: {p} (once film_baslat.py)")
     sl = json.loads(sl_yol.read_text(encoding="utf-8"))
     cont = json.loads(cont_yol.read_text(encoding="utf-8"))
-    kt = katman_coz(a.katman, sl.get("aspect") or sl.get("aspect_ratio"))
+    kt = katman_coz(a.katman, sl.get("aspect") or sl.get("aspect_ratio"), guvenli_mod=bool(a.guvenli_mod))
     log = take_log_oku(film)
     sl = {**sl, "shots": [*sl.get("shots", []), *pickup_planlari(film, sl.get("shots", []))]}
 
@@ -1782,7 +1955,8 @@ def main():
                          "take": take_adi(s["id"], a.katman, seed, ph, a.adim)})
 
     toplam = 0.0
-    print(f"Film: {film.name} | oran: {sl.get('aspect', '16:9')} | katman: {a.katman} {kt['w']}x{kt['h']} [{kt['kanit']}] | {len(plan)} take\n")
+    mod_etiket = f", {olcum_modu_norm(kt.get('olcum_modu'))}" if a.guvenli_mod else ""
+    print(f"Film: {film.name} | oran: {sl.get('aspect', '16:9')} | katman: {a.katman} {kt['w']}x{kt['h']} [{kt['kanit']}{mod_etiket}] | {len(plan)} take\n")
     for p in plan:
         var = (film / "04_cekim" / "takes" / f"{p['take']}.mp4").exists()
         tah = 0 if var else parca_sure_tahmini(a.katman, p["parcalar"], bool(p["init"]))
@@ -1836,8 +2010,8 @@ def main():
                "-W", str(kt["w"]), "-H", str(kt["h"]), "--video-frames", str(kare_sayisi), "--fps", str(FPS),
                *adim_argv(a.adim),
                "--rng", "cpu", "--seed", str(seed_deger),
-               "--model-args", f"minimax_h3_attn_chunk_budget={kt['budget']}", "--mmap",
-               "--flash-attn", "on", "--auto-fit", "on", "--compression-quality", "100", "-o", str(raw_yol)]
+               *sd_mod_argv(kt, guvenli_mod=bool(a.guvenli_mod)),
+               "--compression-quality", "100", "-o", str(raw_yol)]
         if init_gorsel:
             cmd += ["--init-img", str(init_gorsel)]
         if end_gorsel:
@@ -1921,6 +2095,7 @@ def main():
 
         not_parcalari = [
             "" if adim_olculdu(a.adim) else f"adim={a.adim}",
+            "guvenli-mod" if a.guvenli_mod else "",
             f"kuyruk_ref={p['kuyruk_s']:g}sn" if p.get("kuyruk_ref") else "",
             p.get("parca_notu") or "",
             p.get("uyari") or "" if not p.get("parca_notu") else "",
