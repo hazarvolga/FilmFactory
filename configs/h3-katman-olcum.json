@@ -1,0 +1,110 @@
+{
+  "surum": 1,
+  "guncelleme": "2026-12-06T15:52:17",
+  "katmanlar": {
+    "taslak": {
+      "w": 640,
+      "h": 384,
+      "budget": "0",
+      "t2v": 209,
+      "i2v": 192,
+      "kanit": "olculdu",
+      "olcum_modu": "standart"
+    },
+    "orta": {
+      "w": 960,
+      "h": 544,
+      "budget": "0.5",
+      "t2v": 56,
+      "i2v": 56,
+      "kanit": "olculmedi",
+      "olcum_modu": "standart"
+    },
+    "kilit": {
+      "w": 1344,
+      "h": 768,
+      "budget": "0.5",
+      "t2v": 56,
+      "i2v": 56,
+      "kanit": "olculdu",
+      "olcum_modu": "standart"
+    },
+    "orta_guvenli": {
+      "w": 960,
+      "h": 544,
+      "budget": "0.03",
+      "t2v": 56,
+      "i2v": 107,
+      "kanit": "olculdu",
+      "olcum_modu": "guvenli"
+    }
+  },
+  "olcumler": [
+    {
+      "zaman": "2026-12-06T15:22:33",
+      "film": "amat-v02",
+      "shot": "sc01_sh01",
+      "katman": "orta",
+      "katman_anahtar": "orta_guvenli",
+      "mod": "i2v",
+      "olcum_modu": "guvenli",
+      "guvenli_mod": true,
+      "w": 1152,
+      "h": 480,
+      "kare": 73,
+      "istenen_kare": 73,
+      "basarili": true,
+      "sure_sn": 732.79,
+      "tepe_rss_gb": 22.34,
+      "tepe_wired_gb": 35.75,
+      "tepe_compressed_gb": 9.84,
+      "tepe_swap_gb": 5.77,
+      "hata": "",
+      "neden": ""
+    },
+    {
+      "zaman": "2026-12-06T15:36:26",
+      "film": "amat-v02",
+      "shot": "sc01_sh01",
+      "katman": "orta",
+      "katman_anahtar": "orta_guvenli",
+      "mod": "i2v",
+      "olcum_modu": "guvenli",
+      "guvenli_mod": true,
+      "w": 1152,
+      "h": 480,
+      "kare": 90,
+      "istenen_kare": 90,
+      "basarili": true,
+      "sure_sn": 832.49,
+      "tepe_rss_gb": 23.06,
+      "tepe_wired_gb": 39.87,
+      "tepe_compressed_gb": 9.81,
+      "tepe_swap_gb": 7.48,
+      "hata": "",
+      "neden": ""
+    },
+    {
+      "zaman": "2026-12-06T15:52:17",
+      "film": "amat-v02",
+      "shot": "sc01_sh01",
+      "katman": "orta",
+      "katman_anahtar": "orta_guvenli",
+      "mod": "i2v",
+      "olcum_modu": "guvenli",
+      "guvenli_mod": true,
+      "w": 1152,
+      "h": 480,
+      "kare": 107,
+      "istenen_kare": 107,
+      "basarili": true,
+      "sure_sn": 950.96,
+      "tepe_rss_gb": 24.08,
+      "tepe_wired_gb": 43.96,
+      "tepe_compressed_gb": 9.38,
+      "tepe_swap_gb": 10.26,
+      "hata": "",
+      "neden": ""
+    }
+  ]
+}
