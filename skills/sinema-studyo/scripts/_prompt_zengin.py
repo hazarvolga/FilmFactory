@@ -796,6 +796,96 @@ def butceye_sigdir(kayit: dict[str, Any], butce: int) -> str:
     return _kirp(metin, butce) if len(metin) > butce else metin
 
 
+_EYLEM_TR_ASCII = str.maketrans("çğıöşüâîûÇĞİÖŞÜÂÎÛ", "cgiosuaiucgiosuaiu")
+
+_EYLEM_KORUMA_KURALLARI: tuple[tuple[str, re.Pattern[str], re.Pattern[str], str], ...] = (
+    (
+        "alevler",
+        re.compile(
+            r"\b(?:alevlere\s+teslim|alevler(?:in|i|le|de|den)?|alev\s+al\w*|"
+            r"yanan\s+(?:kalyon\w*|gemi\w*|ahsap\w*)|engulfed\s+in\s+flames|burning\s+(?:galleon|ship))\b",
+            re.IGNORECASE,
+        ),
+        re.compile(r"\b(?:flames?|fire|blazing|burning|inferno|ablaze)\b", re.IGNORECASE),
+        "massive wooden hull engulfed in roaring orange flames and billowing dark smoke",
+    ),
+    (
+        "kameraya_hucum",
+        re.compile(
+            r"\b(?:kameraya\s+hucum\w*|kamerayi\s+yutan\b[^.\n]{0,40}\bpruva\w*|"
+            r"charging\s+(?:directly\s+)?toward(?:s)?\s+(?:the\s+)?camera)\b",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"\b(?:charging\s+(?:directly\s+)?toward(?:s)?\s+(?:the\s+)?camera|"
+            r"lunging\s+toward(?:s)?\s+(?:the\s+)?camera|ramming\s+toward(?:s)?\s+(?:the\s+)?camera)\b",
+            re.IGNORECASE,
+        ),
+        "colossal black ship prow charging directly toward the camera through towering dark waves",
+    ),
+    (
+        "kara_sancak_direk",
+        re.compile(
+            r"(?=.*\bkara\s+sanca[gk]\w*)(?=.*\b(?:dire[gk]\w*|civi\w*|cakil\w*|cekic\w*))",
+            re.IGNORECASE | re.DOTALL,
+        ),
+        re.compile(
+            r"(?=.*\bblack\s+(?:banner|flag|pennant)\b)(?=.*\b(?:iron\s+spike|nail(?:ed|ing)?|hammer)\b)",
+            re.IGNORECASE | re.DOTALL,
+        ),
+        "thick black forged iron spike driven by hammer blows pinning the black banner onto the heavy wooden main mast",
+    ),
+    (
+        "bronz_toplar_fitil",
+        re.compile(
+            r"(?=.*\bbronz\s+top\w*)(?=.*\b(?:fitil\w*|guverte\w*|tavlon\w*|kor\s+gibi))",
+            re.IGNORECASE | re.DOTALL,
+        ),
+        re.compile(
+            r"(?=.*\bbronze\b)(?=.*\bcannons?\b)(?=.*\bfuses?\b)",
+            re.IGNORECASE | re.DOTALL,
+        ),
+        "heavy cast-bronze naval cannons lined along the smoky lower gun deck with ember-glowing burning cannon fuses",
+    ),
+)
+_ACIK_DENIZ_EN_VAR_RE = re.compile(
+    r"\b(?:open\s+(?:stormy\s+)?sea|open\s+ocean|stormy\s+sea|towering\s+(?:dark\s+)?waves)\b",
+    re.IGNORECASE,
+)
+
+
+def eylem_koru(metin: str, kaynak_metin: str, *, kontrol_metni: str | None = None) -> tuple[str, list[str]]:
+    """SK-5: Kaynak metindeki doruk eylem anlarinin (alevler, kameraya hucum, acik deniz, kara sancak, bronz toplar/fitil)
+    Ingilizce istemden dusmesini deterministik olarak engeller. Donus: (metin, eklenen_kodlar)."""
+    s = str(metin or "").strip()
+    kaynak = str(kaynak_metin or "").strip()
+    if not kaynak:
+        return s, []
+    import _plan_bagla
+
+    kaynak_ascii = kaynak.translate(_EYLEM_TR_ASCII)
+    bakilan = str(kontrol_metni if kontrol_metni is not None else s)
+    eklenen_parcalar: list[str] = []
+    eklenen_kodlar: list[str] = []
+
+    for kod, tetik_re, var_re, enjeksiyon in _EYLEM_KORUMA_KURALLARI:
+        if tetik_re.search(kaynak_ascii) and not var_re.search(bakilan):
+            eklenen_parcalar.append(enjeksiyon)
+            eklenen_kodlar.append(kod)
+
+    if _plan_bagla.acik_deniz_plani_mi(kaynak) and not _ACIK_DENIZ_EN_VAR_RE.search(bakilan):
+        eklenen_parcalar.append("vast open stormy sea with towering dark waves and no shoreline, pier, or wharf")
+        eklenen_kodlar.append("acik_deniz")
+
+    if not eklenen_parcalar:
+        return s, []
+    ek_str = ", ".join(eklenen_parcalar)
+    if not s:
+        return ek_str + ".", eklenen_kodlar
+    nokta = "." if s.endswith(".") else ""
+    return f"{s.rstrip(' .')}, {ek_str}{nokta}", eklenen_kodlar
+
+
 def birlestir(ham: dict[str, str], girdi: dict[str, Any], insanli: bool) -> tuple[str, dict[str, str], list[str]]:
     """Model bolumlerine kodun belirlenimci eklerini uygular: (metin, bolumler, uyarilar)."""
     uyarilar: list[str] = []
@@ -819,6 +909,12 @@ def birlestir(ham: dict[str, str], girdi: dict[str, Any], insanli: bool) -> tupl
         bolumler[k] = temiz
     bolumler["kadraj"], kilit_uyarilari = kadraj_kilitle(bolumler["kadraj"], girdi)
     uyarilar.extend(kilit_uyarilari)
+    # SK-5: Kaynak metindeki doruk eylem anlari subject_action/environment icinden dusmesin
+    birlesik_eylem = f"{bolumler.get('subject_action') or ''} {bolumler.get('environment') or ''}"
+    korunan_eylem, eylem_ek = eylem_koru(bolumler.get("subject_action") or "", plan_kaynak, kontrol_metni=birlesik_eylem)
+    if eylem_ek:
+        bolumler["subject_action"] = korunan_eylem
+        uyarilar.append(f"Subject & Action: kaynak metindeki doruk eylem korunarak eklendi ({', '.join(eylem_ek)}).")
     if TEMIZ_KAYNAK not in bolumler["image_quality"]:
         bolumler["image_quality"] = f"{bolumler['image_quality'].rstrip(' .')}. {TEMIZ_KAYNAK}".lstrip(". ")
     bolumler["avoid"] = _avoid(bolumler["avoid"], girdi)
