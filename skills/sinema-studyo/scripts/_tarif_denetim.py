@@ -167,6 +167,7 @@ def _iri_kaynak_var_mi(metin: str) -> bool:
 
 
 # SK-8 P1-a: Karakterler arasi ozgun ozellik sizintisi kurallari (etiket_tr, etiket_en, kaynak_re, hedef_re).
+# Yalniz ayirt edici karakter ozellikleri dahildir; genel sozcukler (garment, ragged, dark, coat) sizinti sayilmaz.
 _KARAKTER_SIZINTI_KURALLARI: tuple[tuple[str, str, re.Pattern, re.Pattern], ...] = (
     (
         "yalınayak",
@@ -184,22 +185,6 @@ _KARAKTER_SIZINTI_KURALLARI: tuple[tuple[str, str, re.Pattern, re.Pattern], ...]
         ),
         re.compile(
             r"\b(?:tattered|torn|ragged|frayed)\s+(?:black|dark)\s+(?:wool\s+)?(?:aba|cloak)\b",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "kara aba",
-        "black aba",
-        re.compile(r"\b(?:(?:kara|siyah)\s+(?:y[uü]n\s+)?aba\w*|(?:black|pitch[- ]black)\s+(?:wool\s+)?aba)\b", re.IGNORECASE),
-        re.compile(r"\b(?:black|dark|pitch[- ]black)\s+(?:wool\s+)?aba\b", re.IGNORECASE),
-    ),
-    (
-        "yırtık giysi",
-        "tattered/ragged garment",
-        re.compile(r"\b(?:y[iı]rt[iı]k\w*|pa[cç]avra\w*|tattered|ragged|torn|shredded)\b", re.IGNORECASE),
-        re.compile(
-            r"\b(?:tattered|ragged|torn|shredded)\s+(?:[a-z-]+\s+){0,2}"
-            r"(?:aba|cloak|kaftan|robe|tunic|entari|coat|garment|cloth\w*|shirt|salvar|shalwar)\b",
             re.IGNORECASE,
         ),
     ),
@@ -927,28 +912,16 @@ def denetle(
                 f"Anlamsız veya kaynakta olmayan ayırt edici özellik bulundu: {', '.join(ayirt_tr[:5])}",
             )
 
-    # g. Kardes kart benzerligi, kardes ad sizintisi ve karakterler arasi ozgun ozellik sizintisi (SK-8 P1-a)
-    if kardes_kartlar or kardes_kaynaklar:
+    # g. Kardes karakterlerin KENDI kanit metninden ayirt edici ozellik sizintisi (SK-8 P1-a)
+    # 3 kosul birlikte aranir: (a) kardes kanitinda var, (b) hedefin kendi kanitinda yok, (c) ayirt edici ozellik.
+    if kardes_kaynaklar and etkin_tur == "insan":
         kendi_kanit_s = f"{kaynak_tarif or ''} {kaynak_baglam or ''}".strip()
-        kardes_metin_map: dict[str, str] = {}
-        for sid, sentry in (kardes_kartlar or {}).items():
-            if item_id and sid == item_id:
-                continue
-            s_desc, s_etiket = _kardes_tarif(sentry)
-            s_alan_vals = (
-                " ".join(str(v) for v in sentry.get("alanlar", {}).values() if v)
-                if isinstance(sentry, dict) and isinstance(sentry.get("alanlar"), dict)
-                else ""
-            )
-            kardes_metin_map[str(sid)] = " ".join(p for p in (s_desc, s_etiket, s_alan_vals) if p)
-        for sid, smetin in (kardes_kaynaklar or {}).items():
-            if item_id and sid == item_id:
-                continue
-            if smetin:
-                prev = kardes_metin_map.get(str(sid), "")
-                kardes_metin_map[str(sid)] = f"{prev} {smetin}".strip()
-
-        if etkin_tur == "insan" and kardes_metin_map:
+        kardes_metin_map: dict[str, str] = {
+            str(sid): str(smetin).strip()
+            for sid, smetin in kardes_kaynaklar.items()
+            if (not item_id or sid != item_id) and str(smetin or "").strip()
+        }
+        if kardes_metin_map:
             sizinti_en: list[str] = []
             sizinti_tr: list[str] = []
             sizinti_gorulen: set[str] = set()
@@ -1474,8 +1447,15 @@ def karakter_kaynagi_topla(
     kayitli_val = str(kayit.get("kayitli") or "").strip() if isinstance(kayit, dict) else ""
     kaynak_tur = str(kayit.get("kaynak") or "").strip().lower() if isinstance(kayit, dict) else ""
     tarif_kaynak_tur = str(kayit.get("tarif_kaynak") or "").strip().lower() if isinstance(kayit, dict) else ""
-    yonetmen_kaydi = (kaynak_tur == "yonetmen" or tarif_kaynak_tur == "yonetmen")
-    otomatik_kayit = (kaynak_tur in _OTOMATIK_KAYNAK_TURLERI or tarif_kaynak_tur in _OTOMATIK_KAYNAK_TURLERI)
+    ref_var = bool(isinstance(kayit, dict) and str(kayit.get("ref") or "").strip())
+    otomatik_tarif = (
+        tarif_kaynak_tur in _OTOMATIK_KAYNAK_TURLERI
+        or (not tarif_kaynak_tur and (kaynak_tur in _OTOMATIK_KAYNAK_TURLERI or ref_var))
+    )
+    yonetmen_kaydi = (
+        tarif_kaynak_tur == "yonetmen"
+        or (kaynak_tur == "yonetmen" and not otomatik_tarif)
+    )
 
     aday_kokler = _karakter_aday_kokleri(cid_s, tr_val)
     parcalar: list[str] = []
@@ -1528,8 +1508,8 @@ def karakter_kaynagi_topla(
         if bagli_mi and sc_metin:
             parcalar.append(sc_metin)
 
-    # Hicbir sahne/plan/anlatim kaniti bulunamadiysa ve kayit otomatik/LLM degilse eski test/minimal kart uyumu icin tr kullan
-    if not parcalar and tr_val and not otomatik_kayit:
+    # Hicbir sahne/plan/anlatim kaniti bulunamadiysa ve tarif otomatik/ref-kilitli degilse eski test/minimal kart uyumu icin tr kullan
+    if not parcalar and tr_val and not otomatik_tarif:
         parcalar.append(tr_val)
 
     return "\n".join(dict.fromkeys(parcalar))
@@ -1551,21 +1531,9 @@ def diger_karakter_kaynaklari(
         for sid, skayit in chars.items():
             if not isinstance(sid, str) or sid == cid_s:
                 continue
-            parca: list[str] = []
             s_kanit = karakter_kaynagi_topla(sid, skayit, anlatim=anlatim, senaryo=senaryo, shots=shots)
             if s_kanit:
-                parca.append(s_kanit)
-            s_desc, s_etiket = _kardes_tarif(skayit)
-            if s_desc:
-                parca.append(s_desc)
-            if s_etiket:
-                parca.append(s_etiket)
-            if isinstance(skayit, dict) and isinstance(skayit.get("alanlar"), dict):
-                alan_m = " ".join(str(v) for v in skayit["alanlar"].values() if v)
-                if alan_m:
-                    parca.append(alan_m)
-            if parca:
-                sonuc[sid] = "\n".join(dict.fromkeys(parca))
+                sonuc[sid] = s_kanit
 
     # Hedef karaktere bagli olmayan anlatim/sahne metinleri de kayitsiz kardes sizintilarini yakalar
     hedef_kayit = chars.get(cid_s) if isinstance(chars, Mapping) else None

@@ -432,3 +432,29 @@ def test_sk8_backend_p1a_ve_p3_http_sozlesmesi(monkeypatch):
         assert not any("silüet" in n.lower() and "korundu" in n.lower() for n in d_gal["duzeltmeler"])
     finally:
         _geri_yukle(yedek, onceki_baklar)
+
+
+def test_sk8_backend_byok_gecersiz_url_gpu_mesgulken_bile_422_doner(tmp_path, monkeypatch):
+    import _prompt_saglayici as ps
+
+    cfg = tmp_path / "byok_bad.json"
+    cfg.write_text(json.dumps({"niyet_modeli": "m/gemma-4b", "hikaye_modeli": ps.BYOK_ID}), encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg))
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "ftp://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "sahte-anahtar-gizli")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "ornek/buyuk")
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+
+    coord = projects_route.gpu_coordinator
+    onceki = (coord._held, coord.active_job_id, coord.active_job_label, coord.active_kind)
+    coord._held = True
+    coord.active_job_id = "busy-gpu"
+    coord.active_job_label = "Sinopsis: mesgul-test"
+    coord.active_kind = "mlx"
+    try:
+        r = client.post(f"/api/projects/{LEGACY_FILM}/story/sahne-zenginlestir", json={"yaz": False})
+        assert r.status_code == 422, r.text
+        assert "http" in r.json()["detail"].lower()
+        assert "sahte-anahtar-gizli" not in r.text
+    finally:
+        coord._held, coord.active_job_id, coord.active_job_label, coord.active_kind = onceki

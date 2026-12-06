@@ -1772,12 +1772,12 @@ def _tr_metin_senkronize(
             else:
                 s = f"{s.rstrip(' .')}, {giyim_tr}"
 
-    # Gecerli yas bilgisini (Orta yasli vb.) koru: uydurma olarak silinmediyse kaynakta veya eski TR'de varsa dusurme
+    # Gecerli yas bilgisini (Orta yasli vb.) koru: uydurma/sahte yas silinmediyse kaynakta veya eski TR'de varsa dusurme
     yas_koru = (
         not orta_yasli_silindi
         and (
             bool(_TR_ORTA_YASLI_RE.search(str(kaynak_kar or "")))
-            or bool(_TR_ORTA_YASLI_RE.search(str(eski_tr or "")))
+            or (not sahte_yas_silindi and bool(_TR_ORTA_YASLI_RE.search(str(eski_tr or ""))))
         )
     )
     if yas_koru and not _TR_ORTA_YASLI_RE.search(s):
@@ -1785,8 +1785,11 @@ def _tr_metin_senkronize(
             s = re.sub(r"^(?:yetişkin\s+)?adam\b", "Orta yaşlı adam", s, count=1, flags=re.IGNORECASE)
         elif re.match(r"^(?:yetişkin\s+)?kad[iı]n\b", s, re.IGNORECASE):
             s = re.sub(r"^(?:yetişkin\s+)?kad[iı]n\b", "Orta yaşlı kadın", s, count=1, flags=re.IGNORECASE)
+        elif re.match(r"^yetişkin\s+", s, re.IGNORECASE):
+            s = re.sub(r"^yetişkin\s+", "Orta yaşlı ", s, count=1, flags=re.IGNORECASE)
         else:
-            s = f"Orta yaşlı, {s}"
+            kalan = s[0].lower() + s[1:] if len(s) > 1 and not s[:2].isupper() else s
+            s = f"Orta yaşlı, {kalan}"
 
     s = _metin_duzenle(s)
     if s:

@@ -22,9 +22,11 @@ from ..runner import runner
 import _akis_sayfa  # skill module  # isort: skip
 import _brief_temel  # skill module (sys.path set by brief_draft)  # isort: skip
 import _hazirlik  # skill module  # isort: skip
+import _prompt_saglayici  # skill module  # isort: skip
 import _sahne_zengin  # skill module  # isort: skip
 import _sosyal_profil  # skill module  # isort: skip
 import _tarif_denetim  # skill module  # isort: skip
+import _yorumcu  # skill module  # isort: skip
 
 router = APIRouter(tags=["story"])
 logger = logging.getLogger(__name__)
@@ -345,6 +347,10 @@ async def post_scene_enrich(slug: str, body: EnrichRequest) -> dict[str, Any]:
     yaz=false: yalniz onizleme. Dolu alana, yonetmenin cumlesine ve onayli senaryoya dokunmaz."""
     validate_slug(slug)
     film = get_project_dir(slug)
+    try:
+        _yorumcu.hikaye_uc()
+    except _prompt_saglayici.SaglayiciHatasi as exc:
+        raise HTTPException(status_code=422 if exc.kod == 2 else exc.kod, detail=exc.mesaj) from None
     async with gpu_coordinator.lease(f"Sahne ayrintilari: {slug}", kind="mlx", wait_timeout_s=15.0):
         try:
             oneri = await asyncio.to_thread(_sahne_zengin.oner, film)

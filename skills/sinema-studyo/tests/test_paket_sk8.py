@@ -431,6 +431,28 @@ def test_sk8_p1a_karakter_sizintisi_ve_uydurma_ayirt_oz_denetim_reddeder_ve_yeni
     assert "tattered black aba" not in yeni_alanlar.get("kiyafet", "").lower()
     assert "build" != yeni_alanlar.get("ayirt", "").strip().lower()
     assert "scars" not in yeni_alanlar.get("ayirt", "").lower()
+    # P2-2: sahte meslek yasi temizlendikten sonra TR metnine kaynaksiz "Orta yaşlı, Yetişkin ..." cift yasi eklenmez
+    assert "orta yaşlı, yetişkin" not in res["yeni"]["tr"].lower(), res["yeni"]["tr"]
+    assert "orta yaşlı" not in res["yeni"]["tr"].lower(), res["yeni"]["tr"]
+
+    # 4b) Genel sozcukler (ragged, dark, coat, garment) veya hedefin kendi kanitinda gecen ozellik sizinti sayilmaz
+    genel_denetim = td.denetle(
+        {
+            "desc_en": (
+                "Adult man, sturdy build, angular weathered face, steady dark eyes, short dark hair, "
+                "sun-weathered olive skin, wearing dark wool Ottoman kaftan over ragged linen entari, "
+                "loose dark salvar, woven waist sash, worn dark leather boots, calloused hands, dark brown and charcoal, "
+                "brass signet ring on left hand"
+            ),
+            "tur": "insan",
+        },
+        tur="insan",
+        donem=cont["donem"],
+        kardes_kaynaklar=kardes_kanit,
+        kaynak_tarif=pasa_kanit,
+        item_id="diyavol_pasa",
+    )
+    assert not any(s["kural"] == "karakter_sizintisi" for s in genel_denetim["sorunlar"]), genel_denetim
 
     # 5) Mock LLM iki denemede de sizintili donerse reddedilir ve temiz deterministik yedek kullanilir
     cagrilar_2: list[dict] = []
@@ -539,6 +561,25 @@ def test_sk8_p1b_deli_marangoz_uyari_ve_duzeltici_ortak_kaynak_kullanir_ve_uyari
     )
     assert uyg["yazildi"] is True
     assert not any(u["kimlik"] == "deli_marangoz" for u in uyg["donem_uyarilari"]), uyg["donem_uyarilari"]
+
+    # 4) P2-1: ref kilitlenip kaynak="yonetmen" yazildiginda bile (tarif_kaynak="otomatik" veya bos)
+    #    LLM uretimi tr alani yonetmen kaynak kaniti sanilmaz ve uydurma temizligi baypas edilmez!
+    film_ref = _sk8_film_kur(tmp_path, "sk8_p1b_ref_kilit")
+    for tk in ("otomatik", ""):
+        cont_ref = json.loads((film_ref / "continuity.json").read_text(encoding="utf-8"))
+        dm_ref = cont_ref["characters"]["deli_marangoz"]
+        dm_ref["kaynak"] = "yonetmen"
+        if tk:
+            dm_ref["tarif_kaynak"] = tk
+        else:
+            dm_ref.pop("tarif_kaynak", None)
+        _yaz_json(film_ref / "continuity.json", cont_ref)
+        uy_ref = [u for u in td.donem_uyarilari_hesapla(film_ref) if u["kimlik"] == "deli_marangoz"]
+        assert uy_ref and all(u["kod"] == "uydurma_nitelik" for u in uy_ref), (tk, uy_ref)
+        pre_ref = su.kimlik_tarif_duzelt(film_ref, "deli_marangoz", grup="characters", onizle=True, gonder=_offline_gonder)
+        assert pre_ref["degisti"] is True, tk
+        assert "middle years" not in pre_ref["yeni"]["description"].lower()
+        assert "lean" not in pre_ref["yeni"]["description"].lower()
 
 
 def test_sk8_p1b_diyavol_pasa_worn_frame_gercekten_temizlenir_ve_rapor_sonuc_tutarli(tmp_path):
