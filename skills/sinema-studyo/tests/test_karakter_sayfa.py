@@ -26,15 +26,20 @@ def test_istemler_pozitif_kamera_dili():
     arka = ks.panel_istemi("arka", tarif, "insan")
     assert "exact side profile" in profil and "only one eye" in profil
     assert "seen from behind" in arka
+    yuzlu = {"uc_ceyrek", "profil", "arka", "yuz_on", "yuz_profil"}
     for p in ks.PANELLER:
         istem = ks.panel_istemi(p, tarif, "insan", prop="a leather satchel")
         assert ks.ORTAK in istem
         if p == "on":
             assert "image 1" not in istem and tarif in istem
-        else:
+        elif p in yuzlu:
             assert "image 1" in istem and "same face" in istem
+        else:
+            assert "image 1" in istem and "same face" not in istem.lower()
     assert "Period: 1940s." in ks.panel_istemi("on", tarif, "insan", donem="1940s")
-    assert "a leather satchel" in ks.panel_istemi("prop", tarif, "insan", prop="a leather satchel")
+    prop_tasinan = ks.panel_istemi("prop", tarif, "insan", prop="a leather satchel")
+    assert "a leather satchel" in prop_tasinan and "same person, same carried item" in prop_tasinan
+    assert "same face" not in prop_tasinan.lower()
 
 
 def test_hayvan_yaratik_ekleri():
@@ -337,6 +342,15 @@ def test_deli_marangoz_10_panel_temiz_cerceveli_ve_detaylarda_tam_tarifsiz():
     for p in ("arka", "profil", "yuz_profil"):
         assert "same hairline, same hair length and beard as image 1" in paneller[p]
     assert "outer garment fastening and fabric texture at the chest" in paneller["prop"]
+    for p in ("goz", "eller", "ayakkabi", "prop"):
+        low = paneller[p].lower()
+        assert "same face" not in low and "proportions" not in low, (p, paneller[p])
+    assert "same person, same eye, brow and skin" in paneller["goz"]
+    assert "same person, same hands, skin tone and sleeve cuffs" in paneller["eller"]
+    assert "same person, same footwear and lower garment" in paneller["ayakkabi"]
+    assert "same person, same outer garment and costume fabric" in paneller["prop"]
+    for p in ("uc_ceyrek", "profil", "arka", "yuz_on", "yuz_profil"):
+        assert "same face" in paneller[p].lower(), (p, paneller[p])
 
     # 3B yapi=True panellerinde de arka plan sifirlama vardir
     for p in ks.UST:
@@ -398,6 +412,7 @@ def test_hayvan_ve_yaratik_insan_ozelligi_ve_giysi_sizmaz():
         "eller": "none",
         "tasinan": "none",
     }
+    makro = {"goz", "eller", "ayakkabi", "prop"}
     for p in ks.PANELLER:
         kedi_i = ks.panel_istemi(p, "young adult alley tomcat with short grey fur", "hayvan", alanlar=kedi_alanlar)
         low = kedi_i.lower()
@@ -405,12 +420,22 @@ def test_hayvan_ve_yaratik_insan_ozelligi_ve_giysi_sizmaz():
         assert "laces" not in low
         if p != "on":
             assert "replace the floor and background with the plain seamless mid-grey studio sweep" in kedi_i
+        if p in makro:
+            assert "same face" not in low and "proportions" not in low, (p, kedi_i)
+        elif p != "on":
+            assert "same face" in low, (p, kedi_i)
+        if p in ("goz", "eller"):
+            assert "nose leather" not in low, (p, kedi_i)
 
         yaratik_i = ks.panel_istemi(p, "hulking horned werewolf with scarred dark hide", "yaratik")
         ylow = yaratik_i.lower()
         assert "hairline" not in ylow and "beard" not in ylow and "laces" not in ylow
         assert "garments exactly as described" not in ylow
         assert "exactly two arms" in yaratik_i
+        if p in makro:
+            assert "same face" not in ylow and "proportions" not in ylow, (p, yaratik_i)
+        elif p != "on":
+            assert "same face" in ylow, (p, yaratik_i)
 
 
 def test_kaynak_paneli_ve_sayfa_json_ayiklanan_geriye_uyumlu():
