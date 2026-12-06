@@ -30,7 +30,7 @@ TABAN_ETIKET = "4eb21c5"
 CAST_AI = "gui/backend/cast_ai.py"
 IZINLI_DIZIN = "scripts/autoresearch_tarif/"
 ISTEM_BLOK = re.compile(r"KARAKTER_YAPILANDIR_SISTEM = \(\n.*?\n\)\n", re.S)
-PARALEL = 4
+PARALEL = 2
 
 AGIRLIK = {"gecti": 0.30, "tur": 0.15, "temiz": 0.15, "sizinti_yok": 0.15, "ayiklanan": 0.10, "ayrinti": 0.15}
 SIZINTI_KURALLARI = {"mekan_eylem_hava", "turkce_sizinti"}
@@ -126,11 +126,24 @@ def _olc_bir(cast_ai: Any, saglayici: Any, uc: Any, not_: dict[str, Any]) -> dic
             "name": "karakter_yapilandir", "strict": True, "schema": cast_ai.KARAKTER_YAPILANDIR_SEMA}},
     }
     try:
-        yanit = saglayici.sohbet(govde, uc)
+        yanit = None
+        for bekle in (2, 4, None):
+            try:
+                yanit = saglayici.sohbet(govde, uc)
+                break
+            except saglayici.SaglayiciHatasi:
+                if bekle is None:
+                    raise
+                time.sleep(bekle)
         ham = json.loads(yanit["choices"][0]["message"]["content"])
         cikti, denetim = cast_ai._ayristir_ve_denetle(ham, not_["metin"], not_["id"], b)
     except Exception as exc:  # noqa: BLE001  (olcum: her hata o notun sifir puanidir)
-        return {**_puanla(not_, None, {}), "hata": type(exc).__name__}
+        hata = (
+            f"{type(exc).__name__}({getattr(exc, 'kod', '?')})"
+            if isinstance(exc, saglayici.SaglayiciHatasi)
+            else type(exc).__name__
+        )
+        return {**_puanla(not_, None, {}), "hata": hata}
     return _puanla(not_, cikti, denetim)
 
 
