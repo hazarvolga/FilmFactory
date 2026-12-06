@@ -163,8 +163,12 @@ def durum_hesapla(film):
         d = kayit.get("durum", "taslak")
     tur_kaydi = st.get("anlatim_tur") if isinstance(st.get("anlatim_tur"), dict) else None
     dogrudan = _dogrudan(tur_kaydi, anlatim)
+    sin_neden = str(kayit.get("neden") or "")
+    if not sin_neden and dogrudan:
+        sin_neden = f"Anlatım türü {tur_kaydi['tur']} olduğu için sinopsis sıkıştırması atlandı."
     return {"anlatim": {"var": bool(anlatim.strip()), "ozet": ozet(anlatim), "karakter": len(anlatim.strip())},
             "sinopsis": {"durum": f"atlandi ({tur_kaydi['tur']})" if dogrudan else d, "ham_durum": d,
+                         "neden": sin_neden,
                          "turetilmis": bool(kayit.get("turetilmis")), "model": kayit.get("model", ""),
                          "zaman": kayit.get("zaman", ""), "onay": _onay_normalize(kayit.get("onay")), "karakter": len(sin.strip())},
             "senaryo": senaryo_durum(film, st, sin, anlatim if dogrudan else None),
@@ -210,16 +214,43 @@ def senaryo_durum(film, st, sin, ust_metin=None):
             "uyarilar": _senaryo.senaryo_uyarilari(film, sahneler)}
 
 
+def _varsayilan_senaryo_modeli(kaynak):
+    if kaynak == "plan_listesi":
+        return "plan_listesi"
+    if kaynak == "shotlist":
+        return "kural_tabanli"
+    return str(_yorumcu.hikaye_modeli() or "kural_tabanli")
+
+
 def _senaryo_durum_yaz(film, durum, model="", onay=None, ust="", kaynak="uretim"):
     _, sin_p, js_p = yollar(film)
     st = _ortak.json_oku(js_p, {}) or {}
     onceki = st.get("senaryo") or {}
     veri = _senaryo.yukle(film)
-    kayit = {"durum": durum, "ust_ozet": ust, "icerik_ozet": _icerik_ozet(veri), "model": model or onceki.get("model", ""),
-             "zaman": dt.datetime.now().isoformat(timespec="seconds"), "kaynak": kaynak or onceki.get("kaynak", "uretim")}
+    etkin_kaynak = kaynak or onceki.get("kaynak", "uretim")
+    etkin_model = str(model or onceki.get("model") or veri.get("model") or _varsayilan_senaryo_modeli(etkin_kaynak))
+    kayit = {"durum": durum, "ust_ozet": ust, "icerik_ozet": _icerik_ozet(veri), "model": etkin_model,
+             "zaman": dt.datetime.now().isoformat(timespec="seconds"), "kaynak": etkin_kaynak}
     if onay:
         kayit["onay"] = onay
     _ortak.json_yaz(js_p, {**st, "senaryo": kayit})
+
+
+def _sinopsis_atlandi_yaz(film, tur, ust_ozet=""):
+    """Plan listesi / tam senaryo yolunda sinopsis.md yoksa hikaye.json icine acik atlandi kaydi yazar."""
+    _, sin_p, js_p = yollar(film)
+    if _oku(sin_p).strip():
+        return
+    st = _ortak.json_oku(js_p, {}) or {}
+    neden = f"Anlatım türü {tur} olduğu için sinopsis sıkıştırması atlandı."
+    kayit = {
+        "durum": "atlandi",
+        "neden": neden,
+        "tur": tur,
+        "ust_ozet": ust_ozet,
+        "zaman": dt.datetime.now().isoformat(timespec="seconds"),
+    }
+    _ortak.json_yaz(js_p, {**st, "sinopsis": kayit})
 
 
 def _onayli_sinopsis(film):
@@ -375,7 +406,7 @@ def k_sahneler(a, gonder=None):
                                                olcek={"sure_sn": _senaryo.brief_hedef_sure(film), "plan_sayisi": _brief_temel.brief_plan_sayisi(film)})
     sahneler = [{"id": f"s{i:02d}", "no": i, "baslik": x["baslik"].strip(), "ozet": str(x.get("ozet", "")).strip(), "detay": False,
                  "planlar": [], "yeni_oneriler": []} for i, x in enumerate(liste, 1)]
-    _senaryo_yaz(film, {"sahneler": sahneler})
+    _senaryo_yaz(film, {"sahneler": sahneler, "model": model or _varsayilan_senaryo_modeli("uretim")})
     _senaryo_durum_yaz(film, "taslak", model, ust=ust)
     _brief_temel.temel_kaynak_yaz(film)
     if gonder is None:
@@ -414,11 +445,14 @@ def k_senaryo(a, gonder=None):
         # kayitli varlik yeni oneri olarak kalmasin, metinde gecen kayitli karakter baglansin (model atlasa da)
         sahneler[i] = _sahne_bagla.kimlikleri_coz({**_senaryo.birlestir(s, detay), "yeni_oneriler": detay["yeni_oneriler"]},
                                                   cont, gecis=gecis)
-        _senaryo_yaz(film, {**veri, "schema_version": _senaryo.SCHEMA_VERSION, "son_gecis": gecis, "sahneler": sahneler})
+        _senaryo_yaz(film, {**veri, "schema_version": _senaryo.SCHEMA_VERSION, "son_gecis": gecis,
+                            "model": model or veri.get("model") or _varsayilan_senaryo_modeli("uretim"),
+                            "sahneler": sahneler})
         _senaryo_durum_yaz(film, "taslak", model, ust=ust)
     if not hedef:
-        _senaryo_yaz(film, {**veri, "sahneler": sahneler})
-        _senaryo_durum_yaz(film, "taslak", model, ust=ust)
+        mevcut_model = model or veri.get("model") or _varsayilan_senaryo_modeli("uretim")
+        _senaryo_yaz(film, {**veri, "model": mevcut_model, "sahneler": sahneler})
+        _senaryo_durum_yaz(film, "taslak", mevcut_model, ust=ust)
     _brief_temel.temel_kaynak_yaz(film)
     if gonder is None:
         _yorumcu.hikaye_bosalt()
@@ -578,8 +612,8 @@ def k_ice_aktar(a):
         return
     if durum_hesapla(film)["senaryo"]["durum"] != "yok" and not a.yeniden:
         _ortak.hata("senaryo zaten var; ezmek icin --yeniden (eskisi senaryo.json.bak olur)", 2)
-    _senaryo_yaz(film, {"sahneler": sahneler})
-    _senaryo_durum_yaz(film, "taslak", ust="", kaynak="shotlist")
+    _senaryo_yaz(film, {"sahneler": sahneler, "model": "kural_tabanli"})
+    _senaryo_durum_yaz(film, "taslak", model="kural_tabanli", ust="", kaynak="shotlist")
     _cikti(a, durum_hesapla(film), f"{len(sahneler)} sahne ice aktarildi (kaynak: shotlist + anlatim pik satirlari)")
 
 
@@ -621,7 +655,9 @@ def k_plan_ice_aktar(a):
     if sonuc["sahneler"]:
         if not dogrudan_mi(film):
             anlatim_tur_yaz(film, "plan_listesi")   # acik komut: ust halka artik anlatimin kendisi (sinopsis sikistirmasi yok)
-        _senaryo_durum_yaz(film, "taslak", ust=ozet(anlatim), kaynak="plan_listesi")
+        etkin_tur = (anlatim_tur_kaydi(film) or {}).get("tur") or "plan_listesi"
+        _senaryo_durum_yaz(film, "taslak", model="plan_listesi", ust=ozet(anlatim), kaynak="plan_listesi")
+        _sinopsis_atlandi_yaz(film, etkin_tur, ust_ozet=ozet(anlatim))
         _brief_temel.temel_kaynak_yaz(film)
     yazildi = bool(sonuc["planlar"] or sonuc["sahneler"])
     if yazildi:
@@ -673,6 +709,68 @@ def k_onayla_senaryo(a):
                        onay={"not": a.not_.strip(), "zaman": dt.datetime.now().isoformat(timespec="seconds"), "kaynak": kaynak},
                        kaynak=d["kaynak"])
     _cikti(a, durum_hesapla(film), "senaryo onaylandi")
+
+
+def _alt_halkalari_bayatlat(film):
+    """Senaryo onayi geri alindiginda alt halkalari (planlar, niyet, keyframe, storyboard, karar_a vb.) bayat isaretler."""
+    import _kapi
+    bayat = []
+    sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}
+    if sl.get("shots"):
+        bayat.append("planlar")
+    onay_p = _kapi.onay_yolu(film)
+    if not onay_p.exists():
+        return bayat
+    veri = _kapi.onay_oku(film)
+    onaylar = dict(veri.get("onaylar") or {})
+    degisti = False
+    neden = "Senaryo onayı geri alındı"
+    bayat_ozet = "bayat:senaryo_onay_geri_al"
+    for tekil in ("storyboard", "karar_a", "picture_lock"):
+        k = onaylar.get(tekil)
+        if isinstance(k, dict):
+            onaylar[tekil] = {**k, "ozet": bayat_ozet, "bayat_neden": neden}
+            bayat.append(tekil)
+            degisti = True
+    for grup in ("niyet", "keyframe", "tema"):
+        g = onaylar.get(grup)
+        if isinstance(g, dict) and g:
+            yeni_g = {}
+            for kid, k in g.items():
+                if isinstance(k, dict):
+                    yeni_g[kid] = {**k, "ozet": bayat_ozet, "bayat_neden": neden}
+                else:
+                    yeni_g[kid] = k
+            onaylar[grup] = yeni_g
+            bayat.append(grup)
+            degisti = True
+    if degisti:
+        _ortak.json_yaz(onay_p, {**veri, "onaylar": onaylar})
+    return bayat
+
+
+def k_onay_geri_al_senaryo(a):
+    """Senaryo onayini kaldirir (durum -> taslak), senaryo.json metnine DOKUNMAZ, alt halkalari bayat isaretler."""
+    film = _ortak.film_yolu(a.film)
+    _, _, js_p = yollar(film)
+    st = _ortak.json_oku(js_p, {}) or {}
+    sen_kayit = dict(st.get("senaryo") or {})
+    d = durum_hesapla(film)["senaryo"]
+    if d["durum"] != "onayli" and not sen_kayit.get("onay"):
+        _ortak.hata("Senaryo zaten onaylı değil.", 5)
+    bayat = _alt_halkalari_bayatlat(film)
+    sen_kayit.pop("onay", None)
+    sen_kayit["durum"] = "taslak"
+    sen_kayit["zaman"] = dt.datetime.now().isoformat(timespec="seconds")
+    sen_kayit["onay_geri_al"] = {
+        "zaman": sen_kayit["zaman"],
+        "not": (getattr(a, "not_", "") or "").strip(),
+    }
+    sen_kayit["alt_halkalar_bayat"] = bayat
+    if not sen_kayit.get("model"):
+        sen_kayit["model"] = _varsayilan_senaryo_modeli(sen_kayit.get("kaynak") or d.get("kaynak") or "uretim")
+    _ortak.json_yaz(js_p, {**st, "senaryo": sen_kayit})
+    _cikti(a, durum_hesapla(film), "senaryo onayi geri alindi (taslak; metin korundu, alt halkalar bayat)")
 
 
 def _onayli_senaryo(film):
@@ -974,6 +1072,9 @@ def main(argv=None):
     p.add_argument("--not", dest="not_", default="")
     p.add_argument("--kaynak", choices=["yonetmen", "otomatik"], default="yonetmen")
     p.add_argument("--json", action="store_true")
+    p = alt.add_parser("onay-geri-al"); p.add_argument("film"); p.add_argument("halka", choices=["senaryo"])
+    p.add_argument("--not", dest="not_", default="")
+    p.add_argument("--json", action="store_true")
     p = alt.add_parser("durum"); p.add_argument("film"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("sekanslar"); p.add_argument("film"); p.add_argument("--json", action="store_true")
     for ad in ("sekans-oner", "karakter-bagla"):
@@ -988,6 +1089,8 @@ def main(argv=None):
         return k_kaydet_senaryo(a)
     if a.komut == "onayla" and a.halka == "senaryo":
         return k_onayla_senaryo(a)
+    if a.komut == "onay-geri-al" and a.halka == "senaryo":
+        return k_onay_geri_al_senaryo(a)
     {"sekanslar": k_sekanslar, "sekans-oner": k_sekans_oner, "karakter-bagla": k_karakter_bagla, "plan-bagla": k_plan_bagla, "shard": k_shard, "durumlar": k_durumlar, "tamam": k_tamam,
      "anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
      "oneri-terfi": k_oneri_terfi, "oneri-yoksay": k_oneri_yoksay, "lining": k_lining, "geri-al": k_geri_al,

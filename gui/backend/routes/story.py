@@ -318,6 +318,20 @@ async def approve_scenario(slug: str, body: ApproveRequest) -> dict[str, Any]:
     return await _state(slug)
 
 
+@router.post("/projects/{slug}/story/senaryo/unapprove")
+async def unapprove_scenario(slug: str, body: ApproveRequest | None = None) -> dict[str, Any]:
+    """Removes the screenplay approval without modifying senaryo.json scenes and marks downstream rings stale."""
+    validate_slug(slug)
+    not_metni = (body.not_ if body is not None else "").strip()
+    args = ["onay-geri-al", film_arg(slug), "senaryo", "--json"]
+    if not_metni:
+        args += ["--not", not_metni]
+    await _hikaye(args)
+    await _kilit_temizle(slug)
+    story = await _state(slug)
+    return {"ok": True, "durum": story["senaryo"]["durum"], "story": story}
+
+
 class EnrichRequest(BaseModel):
     yaz: bool = False
 

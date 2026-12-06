@@ -31,7 +31,18 @@ MIN_SAHNE_SN = 2  # brief olcegi: bir sahne ortalama en az bu kadar surmeli
 H3_PLAN_MIN_SN = 1.0  # videoturko-h3 min 22 kare @ 24fps (0.5 sn izgarasi)
 H3_PLAN_MAX_SN = 8.0  # videoturko-h3 i2v tavan 192 kare @ 24fps
 SURE_ADIM_SN = 0.5
-PIK = re.compile(r"^\s*\d+\.\s*`?(sc\d+_sh\w+?)`?\s*(?:\([^)]*\))?\s*[·\-]\s*([^:]+?)\s*:\s*(.+)$")
+PIK = re.compile(
+    r"^\s*(?:\d+[.)]\s*|\[\d{1,2}:\d{2}(?:\s*[-–\u2014]\s*\d{1,2}:\d{2})?\]\s*|"
+    r"\d{1,2}:\d{2}(?:\s*[-–\u2014]\s*\d{1,2}:\d{2})?\s*[-–\u2014·|:]?\s*)"
+    r"(?:`|\*\*)?(sc\d+_sh\w+?)(?:`|\*\*)?\s*(?:\([^)]*\))?\s*[·\-–\u2014|]\s*([^:]+?)\s*:\s*(.+)$"
+)
+PIK_ZAMAN = re.compile(
+    r"^\s*(?:\d+[.)]\s*)?(?:\[\s*(\d{1,2}:\d{2})(?:\s*[-–\u2014]\s*(\d{1,2}:\d{2}))?\s*\]|"
+    r"(\d{1,2}:\d{2})(?:\s*[-–\u2014]\s*(\d{1,2}:\d{2}))?)\s*(?:[·\-–\u2014|:]\s*)?(.+)$"
+)
+PIK_NUMARA = re.compile(
+    r"^\s*(\d+)[.)]\s*(?:\*\*|`)?([^:.\n]{2,80}?)(?:\*\*|`)?\s*:\s*(.+)$"
+)
 
 SISTEM_LISTE = """Sen bir film yapimcisinin yazi asistanisin. Onayli sinopsisten SAHNE LISTESI cikar.
 Her sahne tek bir hikaye ani: kisa Turkce baslik ve tek cumlelik ozet. Yalniz sinopsis ve anlatimda olanlardan; yeni olay uydurma.
