@@ -52,6 +52,9 @@ def test_altin_ornek_oz_denetimden_gecer_ve_deli_marangoz_eski_tarifi_duser():
     assert 45 <= kelime <= 90
     res = td.denetle(der)
     assert res["gecti"] is True and res["sorunlar"] == [] and res["neden_tr"] == ""
+    # Altin ornek kendi Turkce girdisiyle ("30'larının başında...") de sayi_korunumu sahte reddi uretmeden gecer
+    res_girdi = td.denetle(der, kaynak_tarif=ornek["girdi"]["turkce_metin"], donem=ornek["girdi"].get("donem", ""))
+    assert res_girdi["gecti"] is True, res_girdi
 
     deli_eski = "Tall, bearded, aged man, worn, dark wet wool cloak, sunken ghost-like face, wet Albanian cobblestones"
     res_deli = td.denetle(deli_eski, tur="insan", donem="17th Century Ottoman")
@@ -111,13 +114,22 @@ def test_mekan_eylem_hava_sizintisi_ve_kiyafet_yanlis_pozitif_korumasi():
     # Kiyafet ve doku tamlamalarinda yanlis pozitif URETMEZ
     masum = kp.derle("characters", _gecerli_insan(
         yuz="square jaw, faint scar running down his left cheek",
-        kiyafet="floor-length storm-grey wool kaftan, midnight-blue silk sash",
-        ayakkabi="worn dark leather riding boots with low heels",
+        kiyafet="floor-length storm-grey and forest-green wool kaftan, midnight-blue silk sash",
+        ayakkabi="worn desert brown leather riding boots with low heels",
         tasinan="carved dark oak walking cane with brass knob",
+        palet="forest green, desert tan, desert sand, desert beige, desert ochre",
     ))
     assert masum is not None
     res_masum = td.denetle(masum, donem="17th Century Ottoman")
     assert res_masum["gecti"] is True, res_masum
+
+    # Gercek mekan olarak forest / desert yine reddedilir (eylem sozcugu olmadan dogrudan mekan testi)
+    for gercek_mekan, anahtar in (("deep dark forest pines", "forest"), ("wide sandy desert dunes", "desert")):
+        der_m = kp.derle_karakter(_gecerli_insan(ayirt=gercek_mekan), baslik_gerekli=False, esnek=True)
+        res_m = td.denetle(der_m)
+        assert not res_m["gecti"] and any(
+            s["kural"] == "mekan_eylem_hava" and anahtar in s["mesaj_en"] for s in res_m["sorunlar"]
+        ), (gercek_mekan, res_m)
 
 
 def test_benzetme_donem_yasakli_sayi_ve_kardes_kurallari():
@@ -138,12 +150,24 @@ def test_benzetme_donem_yasakli_sayi_ve_kardes_kurallari():
     res_dna = td.denetle(der_dna, yasakli_terimler=["neon glow", "arri"])
     assert not res_dna["gecti"] and any(s["kural"] == "yasakli_terim" for s in res_dna["sorunlar"])
 
-    # Sayi korunumu: 3 korunmazsa duser, "3" veya "three" ile gecer
+    # Sayi korunumu: 3 korunmazsa duser, "3" veya "three" ile gecer; Turkce/Ingilizce yas onyillari adet sayilmaz
     der_no3 = kp.derle("characters", _gecerli_insan())
     res_s = td.denetle(der_no3, kaynak_tarif="45 yaşında kaptan, parmağında 3 altın yüzük", donem="17th Century")
     assert not res_s["gecti"] and any(s["kural"] == "sayi_korunumu" for s in res_s["sorunlar"])
     der_3 = kp.derle("characters", _gecerli_insan(eller="calloused weathered hands wearing three gold rings"))
     assert td.denetle(der_3, kaynak_tarif="45 yaşında kaptan, parmağında 3 altın yüzük", donem="17th Century")["gecti"] is True
+    for yas_notu in (
+        "30'larının başında kadın araştırmacı",
+        "40'larında sert bakışlı denizci",
+        "50'lerinde yorgun marangoz",
+        "60'lı yaşlarında bilge usta",
+        "20'li yaşlarda genç çırak",
+        "man in his 40's wearing a wool cloak",
+    ):
+        assert td.denetle(der_no3, kaynak_tarif=yas_notu, donem="17th Century")["gecti"] is True, yas_notu
+    # Gercek adet sayilari (2, 3, 58) yas onyili deseniyle kaybolmaz
+    res_adet = td.denetle(der_no3, kaynak_tarif="40'larında kaptan, 2 linen gömlek ve 58 pirinç düğme", donem="17th Century")
+    assert not res_adet["gecti"] and any(s["kural"] == "sayi_korunumu" and "2" in s["mesaj_en"] and "58" in s["mesaj_en"] for s in res_adet["sorunlar"])
 
     # Kardes kart adi ve yuksek ortusme reddedilir
     der_k = kp.derle("characters", _gecerli_insan())
