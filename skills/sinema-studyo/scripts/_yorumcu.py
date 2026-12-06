@@ -171,15 +171,16 @@ def _gecici_ag_hatasi_mi(exc):
 def _post(yol, govde, timeout=None):
     zaman_asimi = ZAMAN_ASIMI_SN if timeout is None else timeout
     hedef = govde.get("model") if isinstance(govde, dict) else None
-    evict_acik = urllib.request.urlopen is _mlx_istemci._ORIJINAL_URLOPEN
+    gercek_ag = urllib.request.urlopen is _mlx_istemci._ORIJINAL_URLOPEN
     adimlar = _mlx_istemci.BEKLEME_ADIMLARI[: max(0, UC_DENEME - 1)]
     veri, _ = _mlx_istemci.post_json(
         yol,
         govde,
         hedef_model=hedef,
         timeout=zaman_asimi,
+        kilit=gercek_ag,
         bekleme_adimlari=adimlar,
-        bosalt_acik=evict_acik,
+        bosalt_acik=gercek_ag,
         urlopen_fn=urllib.request.urlopen,
         bekle_fn=_bekle,
     )

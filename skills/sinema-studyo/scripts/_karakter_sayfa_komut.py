@@ -153,7 +153,8 @@ def k_sayfa(a) -> None:
         tarif, tur, donem, prop, secim["yol"], secim["kareler"], alanlar=alanlar, mekan_kartlari=mekan_kartlari,
     )
     ozet = {"sayfa": sayfa, "png": _rel(film, kok / f"{sayfa}.png"), "seed": seed, "yol": secim["yol"],
-            "yol_neden": secim["neden"], "prop": prop, "prop_kaynak": prop_kaynak, "ayiklanan": ayiklanan,
+            "yol_neden": secim["neden"], "yol_neden_kod": secim.get("neden_kod"), "prop": prop,
+            "prop_kaynak": prop_kaynak, "ayiklanan": ayiklanan,
             "tahmin_dk": _tahmin_dk(len(plan)),
             "tahmin": f"{len(plan)} x {SN_PANEL[0]}-{SN_PANEL[1]} sn",
             "paneller": [{"panel": p["panel"], "islem": p["islem"], "kaynak": p["kaynak"],
@@ -182,7 +183,8 @@ def k_sayfa(a) -> None:
         paneller[p["panel"]] = {"dosya": out.name, "kaynak": p["kaynak"], "kaynak_panel": p["kaynak_panel"],
                                 "seed": seed + i, "girdiler": _girdi_kaydi(film, yarim, girdiler)}
     veri = ks.sayfa_json_kur(kimlik=a.ad, tur=tur, seed=seed, yol=secim["yol"], yol_neden=secim["neden"], tarif=tarif,
-                             paneller=paneller, prop_kaynak=prop_kaynak, ayiklanan=ayiklanan)
+                             paneller=paneller, prop_kaynak=prop_kaynak, ayiklanan=ayiklanan,
+                             yol_neden_kod=secim.get("neden_kod"))
     try:
         png = _bitir(film, yarim, son, {**veri, "prop": prop})
     except (SystemExit, Exception) as exc:  # noqa: BLE001

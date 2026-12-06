@@ -7,6 +7,7 @@ import datetime as dt
 import logging
 import os
 import signal
+import subprocess
 import uuid
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -25,6 +26,56 @@ from .config import (
 from .guards import gpu_coordinator
 
 logger = logging.getLogger(__name__)
+
+
+def _descendant_pids(root_pid: int) -> list[int]:
+    """Returns all descendant PIDs of root_pid across session/process-group boundaries."""
+    if root_pid <= 1:
+        return []
+    try:
+        r = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, timeout=3.0, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if r.returncode != 0:
+        return []
+    parent_map: dict[int, int] = {}
+    children: dict[int, list[int]] = {}
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            pid, ppid = int(parts[0]), int(parts[1])
+            parent_map[pid] = ppid
+            children.setdefault(ppid, []).append(pid)
+    protected = {0, 1}
+    cur = os.getpid()
+    while cur and cur not in protected:
+        protected.add(cur)
+        cur = parent_map.get(cur, 0)
+    out: list[int] = []
+    queue = list(children.get(root_pid, []))
+    while queue:
+        c = queue.pop(0)
+        if c in out or c == root_pid or c in protected:
+            continue
+        out.append(c)
+        queue.extend(children.get(c, []))
+    return out
+
+
+def _signal_pid_and_group(pid: int, sig: int) -> None:
+    """Signals a PID and, if it leads its own non-self process group, that entire group."""
+    if pid <= 1 or pid == os.getpid():
+        return
+    try:
+        pgid = os.getpgid(pid)
+        if pgid == pid and pgid != os.getpgid(0):
+            os.killpg(pgid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+    try:
+        os.kill(pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 def _signal_process_group(proc: asyncio.subprocess.Process, sig: int) -> None:
@@ -250,10 +301,10 @@ class SinemaRunner:
                         job.emit({"type": "log", "line": line})
                     code = await proc.wait()
                     job.exit_code = code
-                    if code == 0:
-                        job.status = "done"
-                    elif job.stop_requested:
+                    if job.stop_requested:
                         job.status = "stopped"
+                    elif code == 0:
+                        job.status = "done"
                     else:
                         job.status = "error"  # cikis 2 dahil: gecersiz plan, eksik arac vb.
                 except asyncio.CancelledError:
@@ -290,22 +341,29 @@ class SinemaRunner:
         return job
 
     async def stop_job(self, job_id: str, grace_seconds: float = 10.0) -> bool:
-        """Calisan isin surec grubunu SIGTERM ile, grace_seconds sonra hala yasiyorsa SIGKILL ile kapatir (Faz 1.4).
+        """Calisan isin surec grubunu ve tum alt sureclerini SIGTERM -> SIGKILL ile kapatir.
         Is yoksa ya da bitmisse False."""
         job = self._jobs.get(job_id)
         if job is None or job.proc is None or job.proc.returncode is not None:
             return False
         job.stop_requested = True
+        root_pid = job.proc.pid
+        descendants = await asyncio.to_thread(_descendant_pids, root_pid)
         _signal_process_group(job.proc, signal.SIGTERM)
+        for pid in descendants:
+            _signal_pid_and_group(pid, signal.SIGTERM)
         try:
             await asyncio.wait_for(job.proc.wait(), timeout=grace_seconds)
         except TimeoutError:
             pass
-        # Lider cikmis olsa da grupta kalan alt surecler (sinema.py cekim, sd-cli) SIGKILL alir.
+        # Lider cikmis olsa da grupta ya da ayri oturumda kalan tum torunlar (kuyruk, cekim, sd-cli) SIGKILL alir.
+        more = await asyncio.to_thread(_descendant_pids, root_pid)
         try:
-            os.killpg(job.proc.pid, signal.SIGKILL)
+            os.killpg(root_pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             pass
+        for pid in dict.fromkeys([*descendants, *more]):
+            _signal_pid_and_group(pid, signal.SIGKILL)
         return True
 
     async def shutdown(self, grace_seconds: float = 3.0) -> None:

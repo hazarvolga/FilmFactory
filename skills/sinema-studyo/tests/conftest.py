@@ -90,12 +90,25 @@ def tam_otomatik(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _bos_ram_bol(request, monkeypatch):
-    """BELLEK kapisinin bos RAM olcumu (`vm_stat`) testleri makinenin o anki bellegine baglamasin: varsayilan bol (64 GB).
-    Olcumu ya da kapinin dusuk RAM davranisini sinayan testler kendi sahtesini kurar ya da `bos_ram_gercek` ile isaretlenir."""
+    """BELLEK kapisinin bos RAM ve bellek baskisi olcumu (`vm_stat`/`sysctl`) testleri makinenin o anki bellegine baglamasin.
+    Olcumu ya da kapinin dusuk RAM/baski davranisini sinayan testler kendi sahtesini kurar ya da `bos_ram_gercek` ile isaretlenir."""
     if request.node.get_closest_marker("bos_ram_gercek"):
         return
     import _kapi
+    import cekim_kuyrugu
     monkeypatch.setattr(_kapi, "bos_ram_gb", lambda: 64.0)
+    monkeypatch.setattr(
+        cekim_kuyrugu,
+        "sistem_bellek_durumu",
+        lambda: {
+            "available_gb": 64.0,
+            "wired_gb": 8.0,
+            "compressed_gb": 0.5,
+            "swap_used_gb": 0.0,
+            "swap_total_gb": 2.0,
+            "measured": True,
+        },
+    )
 
 
 @pytest.fixture(autouse=True)

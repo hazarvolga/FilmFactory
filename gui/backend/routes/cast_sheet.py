@@ -135,8 +135,11 @@ def _sayfa_ozeti(slug: str, film: Path, klasor: Path, veri: dict[str, Any], tari
     for p in ks.PANELLER:
         rel = (klasor / veri["paneller"][p]["dosya"]).relative_to(film).as_posix()
         panels.append({"id": p, "rel": rel, "kaynak": str(veri["paneller"][p].get("kaynak") or ""), "url": _media(slug, rel)})
+    kod, temiz_neden = ks.yol_neden_siniflandir(veri.get("yol_neden"))
+    yol_neden_kod = veri.get("yol_neden_kod") or kod
+    yol_neden = temiz_neden if yol_neden_kod == "glb_yok" else veri.get("yol_neden")
     return {"name": klasor.name, "png": png_rel, "png_url": _media(slug, png_rel) if png_rel else None,
-            "yol": veri.get("yol"), "yol_neden": veri.get("yol_neden"), "seed": veri.get("seed"),
+            "yol": veri.get("yol"), "yol_neden": yol_neden, "yol_neden_kod": yol_neden_kod, "seed": veri.get("seed"),
             "kaynak_sayfa": veri.get("kaynak_sayfa"), "prop_kaynak": veri.get("prop_kaynak"),
             "bayat": bool(tarif) and veri.get("tarif_sha") != ks.tarif_sha(tarif),
             "kilitli": bool(png_rel) and ref == png_rel, "eksik": png_rel is None, "panels": panels}
@@ -147,7 +150,8 @@ def _yarim_ozeti(slug: str, film: Path, klasor: Path) -> dict[str, Any]:
     panels = [{"id": p, "rel": (klasor / f"{p}.png").relative_to(film).as_posix(), "kaynak": "",
                "url": _media(slug, (klasor / f"{p}.png").relative_to(film).as_posix())}
               for p in ks.PANELLER if (klasor / f"{p}.png").is_file()]
-    return {"name": ad, "png": None, "png_url": None, "yol": None, "yol_neden": None, "seed": None, "kaynak_sayfa": None,
+    return {"name": ad, "png": None, "png_url": None, "yol": None, "yol_neden": None, "yol_neden_kod": None,
+            "seed": None, "kaynak_sayfa": None,
             "prop_kaynak": None, "bayat": False, "kilitli": False, "eksik": True, "panels": panels}
 
 
@@ -171,7 +175,7 @@ async def get_sheets(slug: str, ad: str) -> dict[str, Any]:
         except ValueError:
             continue
         sheets.append(_sayfa_ozeti(slug, film, klasor, veri, tarif, ref))
-    return {"sheets": sheets}
+    return {"sheets": sheets, "glb_var": ks.filmde_glb_var(film)}
 
 
 def _son_json(out: str) -> dict[str, Any] | None:

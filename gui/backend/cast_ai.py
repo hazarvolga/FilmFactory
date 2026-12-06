@@ -23,6 +23,7 @@ import _karakter_yapilandir  # skill module  # isort: skip
 import _kart_oner  # skill module  # isort: skip
 import _kart_profil  # skill module  # isort: skip
 import _look_dna  # skill module  # isort: skip
+import _mekan_denetim  # skill module  # isort: skip
 import _mlx_istemci  # skill module  # isort: skip
 import _ortak  # skill module  # isort: skip
 import _prompt_saglayici  # skill module  # isort: skip
@@ -100,6 +101,9 @@ def translate(text: str, mode: str, kind: str = "karakter",
     metin = str(sonuc.get("text", "")).strip() if isinstance(sonuc, dict) else ""
     if not metin:
         raise HTTPException(status_code=502, detail="Dil modeli bos ceviri dondurdu; tekrar deneyin.")
+    if kind == "mekan":
+        dil = "tr" if mode == "en2tr" else "en"
+        metin, _ = _mekan_denetim.mekan_duzelt(metin, kaynak_metin=f"{text}\n{context}", dil=dil)
     return metin
 
 

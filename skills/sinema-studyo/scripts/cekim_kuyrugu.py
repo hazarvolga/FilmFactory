@@ -59,7 +59,7 @@ os.environ["PATH"] = "/opt/homebrew/bin:" + os.environ.get("PATH", "")
 FPS = 24
 KATMAN = {
     "taslak": {"w": 640, "h": 384, "budget": "0", "t2v": 209, "i2v": 192, "kanit": "olculdu"},
-    "orta": {"w": 960, "h": 544, "budget": "0.5", "t2v": 56, "i2v": 56, "kanit": "denenmedi"},
+    "orta": {"w": 960, "h": 544, "budget": "0.5", "t2v": 56, "i2v": 56, "kanit": "olculmedi"},
     "kilit": {"w": 1344, "h": 768, "budget": "0.5", "t2v": 56, "i2v": 56, "kanit": "olculdu"},
 }
 KATMAN_ORAN = {
@@ -67,15 +67,206 @@ KATMAN_ORAN = {
     "2.39:1": {"taslak": (768, 320), "orta": (1152, 480), "kilit": (1344, 576)},
     "9:16": {"taslak": (384, 640), "orta": (544, 960), "kilit": (768, 1344)},
 }
+OLCUM_VARSAYILAN_KARELER = {
+    "taslak": "56,124,192,209",
+    "orta": "56,73,90,107,124",
+    "kilit": "56,73,90",
+}
 
 
-def katman_coz(katman, aspect=None):
-    """Katman boyutunu shotlist en-boy oranina gore cozer (varsayilan 16:9 KATMAN)."""
-    kt = dict(KATMAN[katman])
+def kanit_norm(deger):
+    """Katman kanit degerini API/skill sozlesmesine normalize eder ('olculdu' | 'olculmedi')."""
+    return "olculdu" if str(deger or "").strip().lower() == "olculdu" else "olculmedi"
+
+
+def olcum_dosya_yolu():
+    """Olculmus H3 katman tavanlari JSON yolu (SINEMA_H3_OLCUM veya configs/h3-katman-olcum.json)."""
+    env_yol = os.environ.get("SINEMA_H3_OLCUM")
+    if env_yol and env_yol.strip():
+        return Path(env_yol.strip()).expanduser()
+    kok = Path(os.environ.get("FILMFACTORY_ROOT") or Path(__file__).resolve().parents[3])
+    return kok / "configs" / "h3-katman-olcum.json"
+
+
+def katman_tablosu(olcum_yolu=None, *, api_bicimi=False):
+    """Tek kaynak katman tavanlari: configs/h3-katman-olcum.json varsa olculmus degerleri ustune yazar."""
+    tablo = {ad: {**deger, "kanit": kanit_norm(deger.get("kanit"))} for ad, deger in KATMAN.items()}
+    yol = Path(olcum_yolu) if olcum_yolu is not None else olcum_dosya_yolu()
+    if yol.is_file():
+        try:
+            veri = json.loads(yol.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            veri = {}
+        okunan = veri.get("katmanlar") if isinstance(veri, dict) else None
+        if isinstance(okunan, dict):
+            for ad in KATMAN:
+                kayit = okunan.get(ad)
+                if not isinstance(kayit, dict):
+                    continue
+                guncel = dict(tablo[ad])
+                for alan in ("w", "h", "t2v", "i2v"):
+                    if kayit.get(alan) is not None:
+                        try:
+                            val = int(kayit[alan])
+                            if val > 0:
+                                guncel[alan] = val
+                        except (TypeError, ValueError):
+                            pass
+                if kayit.get("budget") is not None:
+                    guncel["budget"] = str(kayit["budget"])
+                if "kanit" in kayit:
+                    guncel["kanit"] = kanit_norm(kayit.get("kanit"))
+                tablo[ad] = guncel
+    if api_bicimi:
+        return {
+            ad: {
+                "w": int(v["w"]),
+                "h": int(v["h"]),
+                "t2v": int(v["t2v"]),
+                "i2v": int(v["i2v"]),
+                "kanit": kanit_norm(v.get("kanit")),
+            }
+            for ad, v in tablo.items()
+        }
+    return tablo
+
+
+def katman_coz(katman, aspect=None, olcum_yolu=None):
+    """Katman boyutunu ve tavanlarini shotlist en-boy oranina gore tek kaynaktan cozer."""
+    kt = dict(katman_tablosu(olcum_yolu=olcum_yolu)[katman])
     oran = str(aspect or "16:9").strip()
     if oran in KATMAN_ORAN and katman in KATMAN_ORAN[oran]:
         kt["w"], kt["h"] = KATMAN_ORAN[oran][katman]
     return kt
+
+
+_VM_PAGE_RE = re.compile(r"page size of (\d+) bytes")
+_VM_LINE_RE = re.compile(r"^(.+?):\s+(\d+)\.?$")
+_SWAP_PAIR_RE = re.compile(r"(total|used)\s*=\s*([\d.]+)\s*([KMGT])", re.IGNORECASE)
+_RSS_BYTES_RE = re.compile(r"(\d+)\s+(?:maximum resident set size|peak memory footprint)")
+
+
+def _birim_gb(deger, birim):
+    olcek = {"K": 1 / (1024 * 1024), "M": 1 / 1024, "G": 1.0, "T": 1024.0}
+    return float(deger) * olcek.get(str(birim).upper(), 0.0)
+
+
+def sistem_bellek_durumu():
+    """macOS vm_stat + sysctl vm.swapusage ile available/wired/compressed/swap GB olcumu."""
+    sonuc = {
+        "available_gb": None,
+        "wired_gb": 0.0,
+        "compressed_gb": 0.0,
+        "swap_used_gb": 0.0,
+        "swap_total_gb": 0.0,
+        "measured": False,
+    }
+    try:
+        vm = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=2.0, check=False)
+        sayfa = 16384
+        stats = {}
+        for satir in (vm.stdout or "").splitlines():
+            pm = _VM_PAGE_RE.search(satir)
+            if pm:
+                sayfa = int(pm.group(1))
+                continue
+            lm = _VM_LINE_RE.match(satir.strip())
+            if lm:
+                stats[lm.group(1).strip()] = int(lm.group(2))
+        avail_keys = ("Pages free", "Pages inactive", "Pages speculative")
+        if any(k in stats for k in avail_keys):
+            gb = sayfa / (1024 ** 3)
+            sonuc["available_gb"] = round(sum(stats.get(k, 0) for k in avail_keys) * gb, 2)
+            sonuc["wired_gb"] = round(stats.get("Pages wired down", 0) * gb, 2)
+            sonuc["compressed_gb"] = round(stats.get("Pages occupied by compressor", 0) * gb, 2)
+            sonuc["measured"] = True
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+
+    try:
+        sw = subprocess.run(["sysctl", "vm.swapusage"], capture_output=True, text=True, timeout=2.0, check=False)
+        for m in _SWAP_PAIR_RE.finditer(sw.stdout or ""):
+            anahtar = m.group(1).lower()
+            deger_gb = round(_birim_gb(m.group(2), m.group(3)), 2)
+            if anahtar == "total":
+                sonuc["swap_total_gb"] = deger_gb
+            elif anahtar == "used":
+                sonuc["swap_used_gb"] = deger_gb
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return sonuc
+
+
+H3_WIRED_SIKISTIRICI_GB_MAX = 22.0   # gui/backend/guards.py H3_MAX_WIRED_COMPRESSED_GB ile ayni esik
+H3_TAKAS_GB_MAX = 8.0                # gui/backend/guards.py H3_MAX_SWAP_USED_GB ile ayni esik
+
+
+def bellek_baskisi_sorunu(durum=None, *, wired_comp_max=None, swap_max=None):
+    """wired + sikistirici veya takas baskisi siniri asiyorsa acik Turkce neden dondurur (bos = guvenli)."""
+    d = durum if durum is not None else sistem_bellek_durumu()
+    if not isinstance(d, dict) or not d.get("measured", True):
+        return ""
+    ayar = _ortak.ayarlar()
+    wc_sinir = float(wired_comp_max if wired_comp_max is not None else ayar.get("h3_wired_sikistirici_gb_max", H3_WIRED_SIKISTIRICI_GB_MAX))
+    sw_sinir = float(swap_max if swap_max is not None else ayar.get("h3_takas_gb_max", H3_TAKAS_GB_MAX))
+    wired = float(d.get("wired_gb") or 0.0)
+    compressed = float(d.get("compressed_gb") or 0.0)
+    swap_used = float(d.get("swap_used_gb") or 0.0)
+    swap_total = float(d.get("swap_total_gb") or 0.0)
+    toplam_wc = round(wired + compressed, 1)
+    nedenler = []
+    if toplam_wc > wc_sinir:
+        nedenler.append(
+            f"sabit (wired) {wired:.1f} GB + sıkıştırıcı {compressed:.1f} GB = {toplam_wc:.1f} GB "
+            f"(sınır {wc_sinir:g} GB)"
+        )
+    if swap_used > sw_sinir:
+        nedenler.append(f"takas (swap) {swap_used:.1f} GB / {swap_total:.1f} GB (sınır {sw_sinir:g} GB)")
+    if not nedenler:
+        return ""
+    return (
+        f"Bellek baskısı yüksek: {'; '.join(nedenler)} "
+        f"[wired {wired:.1f} GB, sıkıştırıcı {compressed:.1f} GB, takas {swap_used:.1f} GB]. "
+        "Plan başlatılmadı; MLX-Serve'i yeniden başlatın veya ağır uygulamaları kapatın"
+    )
+
+
+def _log_tepe_rss_gb(log_metni):
+    """`/usr/bin/time -l` ciktisindaki en yuksek bellek izini (GB) okur."""
+    en_buyuk = 0
+    for m in _RSS_BYTES_RE.finditer(log_metni or ""):
+        en_buyuk = max(en_buyuk, int(m.group(1)))
+    return round(en_buyuk / (1024 ** 3), 2) if en_buyuk else 0.0
+
+
+def izgaraya_yuvarla(hedef):
+    """Kare sayisini en yakin 17k+5 degerine yuvarlar (en az 5)."""
+    return 5 + 17 * max(0, round((max(5, int(hedef)) - 5) / 17))
+
+
+def olcum_karelerini_coz(kare_metni=None, katman="orta"):
+    """Virgulle ayrilmis kare listesini 17k+5 izgarasina oturtup tekillestirir."""
+    ham = str(kare_metni or "").strip() or OLCUM_VARSAYILAN_KARELER.get(katman, "56,73,90")
+    sonuc = []
+    gorulen = set()
+    for parca in ham.split(","):
+        s = parca.strip()
+        if not s:
+            continue
+        try:
+            istenen = int(s)
+        except ValueError:
+            hata(f"--kare tamsayi listesi olmali: {s!r}", 2)
+        if istenen < 5:
+            hata(f"--kare en az 5 olmali: {istenen}", 2)
+        izgara = izgaraya_yuvarla(istenen)
+        if izgara in gorulen:
+            continue
+        gorulen.add(izgara)
+        sonuc.append({"istenen_kare": istenen, "kare": izgara, "yuvarlandi": istenen != izgara})
+    if not sonuc:
+        hata("--kare listesi bos olamaz", 2)
+    return sonuc
 ADIM_SECENEK = (4, 6, 8)        # sd-cli sigma on ayarlari: hyperflow-h3-flash-4|6|8
 ADIM_VARSAYILAN = 6             # [olculdu]; 4 ve 8 [denenmedi]
 
@@ -159,6 +350,164 @@ def sure_tahmini(katman, kare, i2v=False):
     if katman == "kilit":
         return carpan * 560.0 * kare / 56                # 56 kare 560 sn [olculdu]; uzun kare [denenmedi]
     return carpan * 283.0 * kare / 56                    # orta [tahmin: alan oranindan]
+
+
+RED_YENIDEN_CEKIM_ORANI = 0.35
+
+
+def _izgara_tavan_ustu(hedef):
+    """hedef kareden kucuk olmayan en kucuk 17k+5 degeri (en az 5)."""
+    n = max(5, int(hedef))
+    return 5 + 17 * max(0, (n - 5 + 16) // 17)
+
+
+def parca_plani(shot, kt, *, init=False, zorla=False, katman=None):
+    """Plan suresini katman tavanina gore parcalara boler (sessiz kirpma yerine 17k+5 zincirleme)."""
+    sid = str((shot or {}).get("id") or "")
+    kanit = kanit_norm(kt.get("kanit"))
+    ilk_tavan = int(kt["i2v"] if init else kt["t2v"])
+    devam_tavan = max(22, int(kt["i2v"]))
+
+    if shot.get("frames"):
+        hedef_kare = int(shot["frames"])
+        if not kare_izgarasi(hedef_kare):
+            hata(f"{sid}: frames={hedef_kare} 17k+5 izgarasinda degil (5, 22, 39, 56, ... 209).")
+        sure = round(hedef_kare / FPS, 2)
+    else:
+        sure = float(shot.get("duration_s") or 2.33)
+        hedef_kare = max(5, round(sure * FPS))
+
+    izgara_kare = izgaraya_yuvarla(hedef_kare)
+
+    if zorla:
+        parcalar = [izgara_kare]
+        gercek_kare = izgara_kare
+        parcalandi = False
+        kirpildi = False
+        parca_notu = ""
+        uyari = f"--zorla: {izgara_kare} kare bu katmanda olculmedi" if izgara_kare > ilk_tavan else ""
+    elif hedef_kare <= ilk_tavan and izgara_kare <= ilk_tavan:
+        parcalar = [izgara_kare]
+        gercek_kare = izgara_kare
+        parcalandi = False
+        kirpildi = False
+        parca_notu = ""
+        uyari = ""
+    else:
+        parcalar = [ilk_tavan]
+        toplam_net = ilk_tavan
+        while toplam_net < hedef_kare:
+            kalan_net = hedef_kare - toplam_net
+            gerek = _izgara_tavan_ustu(kalan_net + 1)
+            pk = min(devam_tavan, gerek)
+            parcalar.append(pk)
+            toplam_net += max(1, pk - 1)
+        gercek_kare = hedef_kare
+        parcalandi = True
+        kirpildi = False
+        if len(set(parcalar)) == 1:
+            parca_notu = f"{len(parcalar)} parça x {sn_metni(parcalar[0] / FPS)} sn"
+        else:
+            parca_notu = f"{len(parcalar)} parça ({' + '.join(sn_metni(k / FPS) for k in parcalar)} sn)"
+        uyari = f"plan {sn_metni(sure)} sn -> {parca_notu} (zincirli çekim)"
+
+    parca_sure_sn = round((ilk_tavan if parcalandi else gercek_kare) / FPS, 2)
+    return {
+        "shot_id": sid,
+        "duration_s": round(sure, 2),
+        "gercek_sure_sn": round(gercek_kare / FPS, 2),
+        "gercek_kare": gercek_kare,
+        "tavan_kare": ilk_tavan,
+        "parca_sayisi": len(parcalar),
+        "parca_sure_sn": parca_sure_sn,
+        "parca_kareleri": parcalar,
+        "kirpildi": kirpildi,
+        "parcalandi": parcalandi,
+        "kanit": kanit,
+        "parca_notu": parca_notu,
+        "uyari": uyari,
+    }
+
+
+def parca_sure_tahmini(katman, parcalar, ilk_init=False):
+    """Parcalanmis take icin toplam sure tahmini (sn); devam parcalari i2v (1.5x) olarak hesaplanir."""
+    return sum(
+        sure_tahmini(katman, int(pk), i2v=(ilk_init if idx == 0 else True))
+        for idx, pk in enumerate(parcalar or [])
+    )
+
+
+def sure_araligi_dk(taban_sn, oran=RED_YENIDEN_CEKIM_ORANI):
+    """(min_dk, max_dk): taban tahmini ve RED yeniden cekim payli ust tahmin (dakika)."""
+    min_dk = round(max(0.0, float(taban_sn)) / 60.0, 1)
+    max_dk = round(max(0.0, float(taban_sn) * (1.0 + float(oran))) / 60.0, 1)
+    return min_dk, max_dk
+
+
+def _ses_akisi_var(video):
+    r = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+         "-of", "csv=p=0", str(video)],
+        capture_output=True, text=True, check=False,
+    )
+    return r.returncode == 0 and bool(r.stdout.strip())
+
+
+def parcalari_birlestir(parca_videolar, hedef_kare, cikti_raw, fps=FPS):
+    """Zincirlenmis parcalari devir karesini atarak (-fps_mode passthrough) hedef kareye birlestirir."""
+    if len(parca_videolar) < 2:
+        hata("parcalari_birlestir en az 2 parca gerektirir.")
+    sesli = all(_ses_akisi_var(v) for v in parca_videolar)
+    giris = []
+    for v in parca_videolar:
+        giris += ["-i", str(v)]
+    filtreler = []
+    for i in range(len(parca_videolar)):
+        if i == 0:
+            filtreler.append("[0:v]setpts=PTS-STARTPTS[v0]")
+        else:
+            filtreler.append(f"[{i}:v]trim=start_frame=1,setpts=PTS-STARTPTS[v{i}]")
+    v_girisler = "".join(f"[v{i}]" for i in range(len(parca_videolar)))
+    filtreler.append(
+        f"{v_girisler}concat=n={len(parca_videolar)}:v=1:a=0,trim=end_frame={int(hedef_kare)},setpts=PTS-STARTPTS[v]"
+    )
+    cmd = ["ffmpeg", "-v", "error", "-y", *giris]
+    if sesli:
+        for i in range(len(parca_videolar)):
+            if i == 0:
+                filtreler.append("[0:a]aresample=48000,asetpts=PTS-STARTPTS[a0]")
+            else:
+                filtreler.append(f"[{i}:a]atrim=start={1.0 / fps:.6f},aresample=48000,asetpts=PTS-STARTPTS[a{i}]")
+        a_girisler = "".join(f"[a{i}]" for i in range(len(parca_videolar)))
+        filtreler.append(
+            f"{a_girisler}concat=n={len(parca_videolar)}:v=0:a=1,atrim=end={int(hedef_kare) / fps:.6f},asetpts=PTS-STARTPTS[a]"
+        )
+        cmd += ["-filter_complex", ";".join(filtreler), "-map", "[v]", "-map", "[a]",
+                "-fps_mode", "passthrough", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p",
+                "-c:a", "pcm_s16le", str(cikti_raw)]
+    else:
+        cmd += ["-filter_complex", ";".join(filtreler), "-map", "[v]", "-an",
+                "-fps_mode", "passthrough", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p",
+                str(cikti_raw)]
+    r = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if r.returncode != 0 or not Path(cikti_raw).exists() or Path(cikti_raw).stat().st_size == 0:
+        hata(f"zincirli parcalar birlestirilemedi ({cikti_raw}): {r.stderr[-300:]}")
+    return cikti_raw
+
+
+def _devam_parcasi_istemi(base_prompt, shot):
+    """Zincirlenmis sonraki parca icin mevcut kuyruk_istemi + <Picture 1> basligini ekler."""
+    kuyruk = kuyruk_istemi(0.5, shot)
+    prompt = base_prompt
+    if "<Picture 1>" not in prompt:
+        baslik = (
+            "For the target video, at 0.00 seconds into the target video, "
+            "<Picture 1> (from [Shot 1]) is fully referenced."
+        )
+        prompt = f"{baslik}\n\n{prompt}"
+    if kuyruk and kuyruk not in prompt:
+        prompt = f"{prompt}\n{kuyruk}"
+    return prompt
 
 
 def ref_mod_ozeti(shot, cont):
@@ -759,6 +1108,11 @@ def plan_yeniden_kur(p, yeni_shot, cont, film=None):
         prompt = prompt + "\n" + p["kuyruk_satiri"]
     h3_uzunluk_uyarisi(yeni_shot.get("id"), prompt)
     seed = int(yeni_shot.get("seed") if yeni_shot.get("seed") is not None else p["seed"])
+    if film is not None:
+        yasakli = yasakli_tohumlar(take_log_oku(film), yeni_shot.get("id"))
+        if seed in yasakli:
+            seed = yeni_kullanilmamis_tohum(seed, yasakli)
+            yeni_shot = {**yeni_shot, "seed": seed}
     ph = hashlib.sha1(hash_kaynak_kur(prompt, p.get("end"), p.get("ref"), p.get("kuyruk_s"),
                                       p.get("kuyruk_ref", False)).encode("utf-8")).hexdigest()[:7]
     parca = p["take"].split("__")
@@ -766,6 +1120,50 @@ def plan_yeniden_kur(p, yeni_shot, cont, film=None):
     adim = int(parca[-1][1:]) if len(parca) > 4 and parca[-1][1:].isdigit() else ADIM_VARSAYILAN
     return {**p, "shot": yeni_shot, "seed": seed, "prompt": prompt, "ph": ph,
             "take": take_adi(yeni_shot["id"], katman, seed, ph, adim)}
+
+
+def yasakli_tohumlar(log, shot_id):
+    """Planin take-log kayitlarinda RED veya HATA/takilma gecmisi olan tohumlari dondurur."""
+    yasak = set()
+    for r in log or []:
+        if r.get("shot") != shot_id:
+            continue
+        karar = str(r.get("karar") or "").strip().upper()
+        kapi = str(r.get("kapi") or "").strip().upper()
+        hata_s = str(r.get("hata_sinifi") or "").strip().lower()
+        not_m = str(r.get("not") or "").lower()
+        kotu = (
+            karar == "RED"
+            or kapi in ("RED", "HATA")
+            or "takildi" in not_m
+            or hata_s in ("takildi", "durduruldu", "donuk", "kare", "gurultu", "genel")
+        )
+        if not kotu:
+            continue
+        ham_seed = str(r.get("seed") or "").strip()
+        if ham_seed.lstrip("-").isdigit():
+            yasak.add(int(ham_seed))
+    return yasak
+
+
+def yeni_kullanilmamis_tohum(taban_tohum, yasakli):
+    """Yasakli kumesinde olmayan deterministik yeni bir tam sayi tohum uretir."""
+    aday = int(taban_tohum)
+    while aday in yasakli:
+        aday += 101
+    return aday
+
+
+def otomatik_tohumlar_sec(shot, log, *, mevcut_tohumlar=None):
+    """Kullanici --seed vermediginde RED/HATA/takilma gecmisi olan tohumlari atlayarak tohum listesi secer."""
+    ham = [int(x) for x in (shot.get("seeds") or [42])]
+    yasakli = yasakli_tohumlar(log, shot.get("id")) | {int(x) for x in (mevcut_tohumlar or ())}
+    secilen = []
+    for s in ham:
+        yeni = yeni_kullanilmamis_tohum(s, yasakli)
+        secilen.append(yeni)
+        yasakli.add(yeni)
+    return secilen
 
 
 def bolge_kapisi(sl):
@@ -835,10 +1233,39 @@ def kare_hazirla(src, cikti, w, h):
 
 
 _ILERLEME_RE = re.compile(r"(%|\bstep\b|\bframe|\bsampling|\bdecoding|\bencoding|\bloading)", re.IGNORECASE)
+ILERLEME_ZAMAN_ASIMI_DK = 10.0
 
 
 class Durduruldu(Exception):
     """SIGTERM (pilot Durdur): cekim temiz durur, yarim take birakilmaz."""
+
+
+class Takildi(Exception):
+    """sd-cli ilerlemesi belirlenen sure boyunca degismedi; surec grubu kesildi."""
+
+    def __init__(self, sure_sn):
+        self.sure_sn = float(sure_sn)
+        self.bekleme_dk = self.sure_sn / 60.0
+        if self.bekleme_dk >= 0.1:
+            dk_metni = sn_metni(self.bekleme_dk)
+        else:
+            dk_metni = f"{self.bekleme_dk:.2f}".rstrip("0").rstrip(".").replace(".", ",") or "0,01"
+        self.not_metni = f"takildi (ilerleme yok {dk_metni} dk)"
+        super().__init__(self.not_metni)
+
+
+def ilerleme_zaman_asimi_sn(cli_dk=None):
+    """Ilerleme bekcisi zaman asimi (sn): CLI --takilma-dk > env > ayarlar > varsayilan 10 dk."""
+    if cli_dk is not None:
+        return max(0.0, float(cli_dk) * 60.0)
+    env_sn = os.environ.get("SINEMA_H3_TAKILMA_SN")
+    if env_sn and env_sn.strip():
+        return max(0.0, float(env_sn.strip()))
+    env_dk = os.environ.get("SINEMA_H3_TAKILMA_DK")
+    if env_dk and env_dk.strip():
+        return max(0.0, float(env_dk.strip()) * 60.0)
+    dk = float(_ortak.ayarlar().get("h3_takilma_dk", ILERLEME_ZAMAN_ASIMI_DK))
+    return max(0.0, dk * 60.0)
 
 
 def _sigterm(_sig, _frame):
@@ -877,33 +1304,49 @@ def durduruldu_yaz(film, satir):
                                          if x)})
 
 
-def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None):
-    """sd-cli ciktisini log dosyasina kaydederken ilerleme satirlarini ve nabzi canli stdout'a basar."""
+def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None, stall_timeout_s=None, bellek_ornek_cb=None):
+    """sd-cli ciktisini log dosyasina kaydederken ilerleme satirlarini, nabzi ve takilma bekcisini izler."""
     out = out_stream if out_stream is not None else sys.stdout
     t0 = time.monotonic()
     proc = subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
+        start_new_session=True,
     )
     assert proc.stdout is not None
     try:
-        return _sd_cli_izle(proc, logf, out, t0, heartbeat_s)
+        return _sd_cli_izle(
+            proc,
+            logf,
+            out,
+            t0,
+            heartbeat_s,
+            stall_timeout_s=stall_timeout_s,
+            bellek_ornek_cb=bellek_ornek_cb,
+        )
     except Durduruldu:
         _surec_agaci.agaci_durdur(proc.pid)
         proc.wait()
         raise
 
 
-def _sd_cli_izle(proc, logf, out, t0, heartbeat_s):
+def _sd_cli_izle(proc, logf, out, t0, heartbeat_s, stall_timeout_s=None, bellek_ornek_cb=None):
     son_bildirim = t0
+    son_ilerleme = t0
     son_satir = ""
+    son_ham_satir = ""
     fd = proc.stdout.fileno()
     buf = b""
+    bekleme = min(1.0, max(0.05, heartbeat_s))
+    if stall_timeout_s is not None and stall_timeout_s > 0:
+        bekleme = min(bekleme, max(0.05, stall_timeout_s / 4.0))
     with open(logf, "w", encoding="utf-8") as lf:
         while True:
-            ready, _, _ = select.select([fd], [], [], min(1.0, max(0.05, heartbeat_s)))
+            ready, _, _ = select.select([fd], [], [], bekleme)
             simdi = time.monotonic()
+            if bellek_ornek_cb is not None:
+                bellek_ornek_cb()
             if ready:
                 chunk = os.read(fd, 4096)
                 if not chunk:
@@ -922,6 +1365,9 @@ def _sd_cli_izle(proc, logf, out, t0, heartbeat_s):
                         lf.write(parca + "\n")
                         lf.flush()
                         temiz = parca.strip()
+                        if temiz and temiz != son_ham_satir:
+                            son_ham_satir = temiz
+                            son_ilerleme = simdi
                         if temiz and _ILERLEME_RE.search(temiz) and temiz != son_satir:
                             print(f"    [sd-cli] {temiz}", file=out, flush=True)
                             son_satir = temiz
@@ -932,6 +1378,16 @@ def _sd_cli_izle(proc, logf, out, t0, heartbeat_s):
                 if simdi - son_bildirim >= heartbeat_s:
                     print(f"    [sd-cli] calisiyor... ({simdi - t0:.0f} sn)", file=out, flush=True)
                     son_bildirim = simdi
+            if stall_timeout_s is not None and stall_timeout_s > 0 and (simdi - son_ilerleme) >= stall_timeout_s:
+                lf.write(f"\n[BEKCI] ilerleme yok ({stall_timeout_s:.1f} sn); surec grubu sonlandiriliyor.\n")
+                lf.flush()
+                _surec_agaci.agaci_durdur(proc.pid, bekle_sn=1.5)
+                try:
+                    proc.wait(timeout=2.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                raise Takildi(stall_timeout_s)
         if buf:
             kalan = buf.decode("utf-8", errors="replace")
             lf.write(kalan + ("\n" if not kalan.endswith("\n") else ""))
@@ -985,8 +1441,14 @@ def devirle_calistir(kos, film, bellek_devri, esik_gb):
         return kos()
 
     def bellek_denetimli_kos():
-        _kapi.uygula(film, "BELLEK", _kapi.bos_ram_sorunu(_kapi.bos_ram_gb(), _kapi.h3_bos_ram_esigi()),
-                     False, None, "cekim --bellek-devri")
+        sorunlar = [
+            x for x in (
+                _kapi.bos_ram_sorunu(_kapi.bos_ram_gb(), _kapi.h3_bos_ram_esigi()),
+                bellek_baskisi_sorunu(),
+            )
+            if x
+        ]
+        _kapi.uygula(film, "BELLEK", "; ".join(sorunlar), False, None, "cekim --bellek-devri")
         return kos()
 
     try:
@@ -1009,6 +1471,153 @@ def bellek_devri_gerekli(film, plan, takes, istendi):
     return True
 
 
+def _olcum_hata_ozeti(rc, log_metni, raw):
+    if "retrying with temporal tiling" in log_metni:
+        return "temporal tiling fallback: gecersiz cikti"
+    if "Insufficient Memory" in log_metni or "OutOfMemory" in log_metni:
+        return "OOM (Insufficient Memory)"
+    if rc != 0:
+        for satir in reversed(log_metni.splitlines()):
+            s = satir.strip()
+            if s and ("[E]" in s or "error" in s.lower()):
+                return s[:180]
+        return f"sd-cli cikis {rc}"
+    if not raw.exists() or raw.stat().st_size == 0:
+        return "cikti dosyasi olusmadi veya bos"
+    return ""
+
+
+def olcum_calistir(film, sl, cont, shots, a):
+    """Tek kisa plan uzerinde verilen kare sayilarini olcer ve KATMAN kanit JSON'unu yazar."""
+    kt = katman_coz(a.katman, sl.get("aspect") or sl.get("aspect_ratio"))
+    kare_listesi = olcum_karelerini_coz(a.kare, a.katman)
+    shot = shots[0]
+    cikti_yol = Path(a.cikti).expanduser() if a.cikti else olcum_dosya_yolu()
+    for item in kare_listesi:
+        if item["yuvarlandi"]:
+            print(f"UYARI: {item['istenen_kare']} kare 17k+5 izgarasinda degil -> {item['kare']} kareye yuvarlandi.")
+    mod = "i2v" if shot.get("keyframe") and (film / shot["keyframe"]).is_file() else "t2v"
+    print(
+        f"Olcum: {film.name} | plan: {shot['id']} | katman: {a.katman} ({kt['w']}x{kt['h']}, {mod}) | "
+        f"kareler: {', '.join(str(x['kare']) for x in kare_listesi)} | cikti: {cikti_yol}"
+    )
+    if a.dry_run:
+        return
+
+    engel = bolge_kapisi(sl)
+    if engel:
+        hata(f"BOLGE/LISANS KAPISI: {engel}.", 3)
+    for p in (SD_CLI, MODEL):
+        if not p.exists():
+            hata(f"VideoTurko kurulu degil: {p}")
+    if gpu_mesgul():
+        hata("baska bir sd-cli calisiyor; ayni anda tek GPU isi.")
+
+    olcum_dir = film / "04_cekim" / "olcum"
+    olcum_dir.mkdir(parents=True, exist_ok=True)
+    prompt = prompt_kur(shot, cont, film=film)
+    pfile = olcum_dir / f"{shot['id']}__olcum_prompt.txt"
+    pfile.write_text(prompt + "\n", encoding="utf-8")
+
+    init_png = None
+    if mod == "i2v":
+        init_png = olcum_dir / f"{shot['id']}__olcum_init.png"
+        kare_hazirla((film / shot["keyframe"]).resolve(), init_png, kt["w"], kt["h"])
+
+    yeni_olcumler = []
+    for item in kare_listesi:
+        kare = item["kare"]
+        raw = olcum_dir / f"{shot['id']}__{a.katman}__{kare}k.avi"
+        logf = olcum_dir / f"{shot['id']}__{a.katman}__{kare}k.log"
+        if raw.exists():
+            raw.unlink()
+        cmd = [
+            str(SD_CLI), "-M", "vid_gen",
+            "--diffusion-model", str(MODEL / "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf"),
+            "--llm", str(MODEL / "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"),
+            "--vae", str(MODEL / "minimax_h3_sol_vae_fp16.safetensors"),
+            "--audio-vae", str(MODEL / "minimax_h3_audio_vae_fp32.safetensors"),
+            "--prompt-file", str(pfile),
+            "-W", str(kt["w"]), "-H", str(kt["h"]), "--video-frames", str(kare), "--fps", str(FPS),
+            *adim_argv(a.adim),
+            "--rng", "cpu", "--seed", str(int(a.seed.split(",")[0]) if a.seed else 42),
+            "--model-args", f"minimax_h3_attn_chunk_budget={kt['budget']}", "--mmap",
+            "--flash-attn", "on", "--auto-fit", "on", "--compression-quality", "100", "-o", str(raw),
+        ]
+        if init_png:
+            cmd += ["--init-img", str(init_png)]
+
+        tepe = {"wired_gb": 0.0, "compressed_gb": 0.0, "swap_used_gb": 0.0}
+
+        def _bellek_ornek():
+            d = sistem_bellek_durumu()
+            tepe["wired_gb"] = max(tepe["wired_gb"], float(d.get("wired_gb") or 0.0))
+            tepe["compressed_gb"] = max(tepe["compressed_gb"], float(d.get("compressed_gb") or 0.0))
+            tepe["swap_used_gb"] = max(tepe["swap_used_gb"], float(d.get("swap_used_gb") or 0.0))
+
+        _bellek_ornek()
+        t0 = time.monotonic()
+        rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf, bellek_ornek_cb=_bellek_ornek)
+        sure_sn = round(time.monotonic() - t0, 2)
+        _bellek_ornek()
+
+        log_metni = logf.read_text(encoding="utf-8", errors="replace") if logf.exists() else ""
+        hata_metni = _olcum_hata_ozeti(rc, log_metni, raw)
+        basarili = not hata_metni
+        rss_gb = _log_tepe_rss_gb(log_metni)
+        if raw.exists():
+            raw.unlink()
+
+        kayit = {
+            "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
+            "film": film.name,
+            "shot": shot["id"],
+            "katman": a.katman,
+            "mod": mod,
+            "w": kt["w"],
+            "h": kt["h"],
+            "kare": kare,
+            "istenen_kare": item["istenen_kare"],
+            "basarili": basarili,
+            "sure_sn": sure_sn,
+            "tepe_rss_gb": rss_gb,
+            "tepe_wired_gb": round(tepe["wired_gb"], 2),
+            "tepe_compressed_gb": round(tepe["compressed_gb"], 2),
+            "tepe_swap_gb": round(tepe["swap_used_gb"], 2),
+            "hata": hata_metni,
+        }
+        yeni_olcumler.append(kayit)
+        durum_str = "BASARILI" if basarili else f"HATA ({hata_metni})"
+        print(
+            f"  [{a.katman} {kare} kare] {durum_str} | {sure_sn:.1f} sn | "
+            f"RSS {rss_gb:.2f} GB | wired {kayit['tepe_wired_gb']:.1f} GB | swap {kayit['tepe_swap_gb']:.1f} GB"
+        )
+
+    eski = _ortak.json_oku(cikti_yol, {})
+    eski_olcumler = list(eski.get("olcumler") or []) if isinstance(eski, dict) else []
+    katmanlar = katman_tablosu(olcum_yolu=cikti_yol)
+    basarililar = [o for o in yeni_olcumler if o["basarili"]]
+    if basarililar:
+        en_yuksek = max(o["kare"] for o in basarililar)
+        katmanlar[a.katman] = {
+            **katmanlar[a.katman],
+            mod: en_yuksek,
+            "kanit": "olculdu",
+        }
+
+    sonuc = {
+        "surum": 1,
+        "guncelleme": datetime.datetime.now().isoformat(timespec="seconds"),
+        "katmanlar": katmanlar,
+        "olcumler": [*eski_olcumler, *yeni_olcumler],
+    }
+    cikti_yol.parent.mkdir(parents=True, exist_ok=True)
+    _ortak.json_yaz(cikti_yol, sonuc)
+    print(f"Olcum JSON yazildi: {cikti_yol}")
+    if not basarililar:
+        sys.exit(1)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("film", help="film klasoru (Filmler/<slug>)")
@@ -1027,6 +1636,14 @@ def main():
                     help="VO'su plana sigmayan cekimi yonetmen gerekcesiyle gec (06_ses/diyalog_kilidi.json'a yazilir)")
     ap.add_argument("--bellek-devri", action="store_true",
                     help="cekimden once MLX-Serve modellerini bosalt, bitince geri yukle (00_proje/bellek_devri.json)")
+    ap.add_argument("--olcum", action="store_true",
+                    help="tek kisa plan uzerinde katman kare tavanini olc ve JSON kanitina yaz")
+    ap.add_argument("--kare", help="--olcum icin virgulle kare listesi (orn. 97,121,145; 17k+5 izgarasina oturtulur)")
+    ap.add_argument("--cikti", help="--olcum cikti JSON yolu (varsayilan configs/h3-katman-olcum.json)")
+    ap.add_argument("--takilma-dk", type=float, default=None,
+                    help="sd-cli ilerlemesi N dakika degismezse sureci kes (varsayilan 10 dk; 0 kapatir)")
+    ap.add_argument("--hata-durdur", action="store_true",
+                    help="bir plan HATA verirse sonraki planlara gecmeden kuyrugu durdur")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     if adim_sorunu(a.adim, a.katman):
@@ -1062,6 +1679,9 @@ def main():
     if not shots:
         print("Calisacak H3 cekimi yok (filtreleri kontrol et).")
         return
+    if a.olcum:
+        olcum_calistir(film, sl, cont, shots, a)
+        return
 
     engel = bolge_kapisi(sl)
     if engel:
@@ -1092,9 +1712,14 @@ def main():
     if a.bellek_devri:
         print("BELLEK: --bellek-devri acik; MLX modelleri cekimden hemen once bosaltilip bitince geri yuklenecek.")
     else:
-        _kapi.uygula(film, "BELLEK", _kapi.bellek_sorunu(_kapi.mlx_rss_gb(), _kapi.bos_ram_gb(), esik,
-                                                         _kapi.h3_bos_ram_esigi()),
-                     a.dry_run, a.kapi_atla, "cekim")
+        bellek_sorun = "; ".join(
+            x for x in (
+                _kapi.bellek_sorunu(_kapi.mlx_rss_gb(), _kapi.bos_ram_gb(), esik, _kapi.h3_bos_ram_esigi()),
+                bellek_baskisi_sorunu(),
+            )
+            if x
+        )
+        _kapi.uygula(film, "BELLEK", bellek_sorun, a.dry_run, a.kapi_atla, "cekim")
 
     if not a.dry_run:
         for p in (SD_CLI, MODEL):
@@ -1134,12 +1759,8 @@ def main():
             end_kaynak = ("end_keyframe", str(ekf))
             if not a.dry_run:
                 kilit_keyframe_kontrol(a.katman, end_kaynak, a.zorla)
-        tavan = kt["i2v"] if init_kaynak else kt["t2v"]
-        kare, uyari = kare_sec(s, 10 ** 6 if a.zorla else tavan, katman=a.katman, init=bool(init_kaynak))
-        if kare > tavan and not a.zorla:
-            kare = tavan
-        if kare > tavan:
-            uyari = (uyari + "; " if uyari else "") + f"--zorla: {kare} kare bu katmanda olculmedi"
+        pp = parca_plani(s, kt, init=bool(init_kaynak), zorla=a.zorla, katman=a.katman)
+        kare, uyari = pp["gercek_kare"], pp["uyari"]
         kuyruk_s = kuyruk_suresi(s)
         kuyruk_satiri = kuyruk_istemi(kuyruk_s, tum_planlar.get(s["chain_from"])) if kuyruk_s else ""
         prompt = prompt_kur(s, cont, film=film, ek_uzunluk=len(kuyruk_satiri) + 1 if kuyruk_s else 0)
@@ -1150,11 +1771,12 @@ def main():
         kuyruk_ref = kuyruk_referansi(s)
         hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s, kuyruk_ref)
         ph = hashlib.sha1(hash_kaynak.encode("utf-8")).hexdigest()[:7]
-        seeds = [int(x) for x in a.seed.split(",")] if a.seed else [int(x) for x in (s.get("seeds") or [42])]
+        seeds = [int(x) for x in a.seed.split(",")] if a.seed else otomatik_tohumlar_sec(s, log)
         onceden.add(s["id"])
         ref_mods = ref_mod_ozeti(s, cont)
         for seed in seeds:
-            plan.append({"shot": s, "seed": seed, "kare": kare, "uyari": uyari, "prompt": prompt, "ph": ph,
+            plan.append({"shot": s, "seed": seed, "kare": kare, "parcalar": pp["parca_kareleri"],
+                         "parca_notu": pp["parca_notu"], "uyari": uyari, "prompt": prompt, "ph": ph,
                          "init": init_kaynak, "end": end_kaynak, "ref_mods": ref_mods, "ref": ref,
                          "kuyruk_s": kuyruk_s, "kuyruk_satiri": kuyruk_satiri, "kuyruk_ref": kuyruk_ref,
                          "take": take_adi(s["id"], a.katman, seed, ph, a.adim)})
@@ -1163,7 +1785,7 @@ def main():
     print(f"Film: {film.name} | oran: {sl.get('aspect', '16:9')} | katman: {a.katman} {kt['w']}x{kt['h']} [{kt['kanit']}] | {len(plan)} take\n")
     for p in plan:
         var = (film / "04_cekim" / "takes" / f"{p['take']}.mp4").exists()
-        tah = 0 if var else sure_tahmini(a.katman, p["kare"], bool(p["init"]))
+        tah = 0 if var else parca_sure_tahmini(a.katman, p["parcalar"], bool(p["init"]))
         toplam += tah
         durum = "VAR (atlanacak)" if var else f"~{tah / 60:.1f} dk"
         init = f" | baslangic: {p['init'][0]}" if p["init"] else ""
@@ -1175,6 +1797,8 @@ def main():
                      f"gorsel={len(ref.get('gorseller') or [])}")
         if p.get("kuyruk_ref"):
             init += f" | kuyruk ref: son {p['kuyruk_s']:g} sn"
+        if p.get("parca_notu"):
+            init += f" | {p['parca_notu']}"
         print(f"- {p['take']}: {p['kare']} kare ({p['kare'] / FPS:.2f} sn){init} | {durum}")
         if p["uyari"]:
             print(f"    UYARI: {p['uyari']}")
@@ -1182,7 +1806,8 @@ def main():
             print("    UYARI: kuyruk referansi [denenmedi]: Ref2VA kare kodlamasi sureyi uzatir; tahmin bunu icermez.")
         if a.dry_run:
             print(f"    PROMPT: {p['prompt']}")
-    print(f"\nToplam GPU tahmini: ~{toplam / 60:.1f} dk")
+    min_dk, max_dk = sure_araligi_dk(toplam)
+    print(f"\nToplam GPU tahmini: ~{min_dk:.1f} dk (RED yeniden cekim payiyla: ~{min_dk:.1f}-{max_dk:.1f} dk)")
     if not adim_olculdu(a.adim):
         print(f"Not: {a.adim} adim [denenmedi]; sure tahmini 6 adima goredir, gercek sure farkli cikar.")
     if a.dry_run:
@@ -1199,9 +1824,58 @@ def main():
         return olcumler.get(take) or {"kapi": kapi, "sinif": "genel" if kapi == "HATA" else "", "gurultu": "",
                                       "take": take}
 
+    takilma_sn = ilerleme_zaman_asimi_sn(a.takilma_dk)
+
+    def _sd_cmd(pfile_yol, kare_sayisi, raw_yol, seed_deger, init_gorsel, end_gorsel, ref_klasor, ref_gorseller):
+        cmd = [str(SD_CLI), "-M", "vid_gen",
+               "--diffusion-model", str(MODEL / "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf"),
+               "--llm", str(MODEL / "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"),
+               "--vae", str(MODEL / "minimax_h3_sol_vae_fp16.safetensors"),
+               "--audio-vae", str(MODEL / "minimax_h3_audio_vae_fp32.safetensors"),
+               "--prompt-file", str(pfile_yol),
+               "-W", str(kt["w"]), "-H", str(kt["h"]), "--video-frames", str(kare_sayisi), "--fps", str(FPS),
+               *adim_argv(a.adim),
+               "--rng", "cpu", "--seed", str(seed_deger),
+               "--model-args", f"minimax_h3_attn_chunk_budget={kt['budget']}", "--mmap",
+               "--flash-attn", "on", "--auto-fit", "on", "--compression-quality", "100", "-o", str(raw_yol)]
+        if init_gorsel:
+            cmd += ["--init-img", str(init_gorsel)]
+        if end_gorsel:
+            cmd += ["--end-img", str(end_gorsel)]
+        if ref_klasor or ref_gorseller:
+            cmd += ref_argv(ref_klasor, ref_gorseller)
+        return cmd
+
+    def _take_sonrasi(p, raw, mp4, zincir_video, sure, not_parcalari):
+        satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
+                 "katman": a.katman, "genislik": kt["w"], "yukseklik": kt["h"], "kare": p["kare"], "seed": p["seed"],
+                 "prompt_hash": p["ph"], "baslangic_karesi": p["init"][0] if p["init"] else "",
+                 "sure_sn": f"{sure:.0f}", "take": p["take"],
+                 "not": "; ".join(x for x in not_parcalari if x)}
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vf", f"scale=iw:ih:{_ortak.REC709_DONUSUM}",
+                        "-fps_mode", "passthrough", *_ortak.rec709_h264(14), "-c:a", "aac", "-b:a", "192k", str(mp4)], check=True)
+        adim = max(1, p["kare"] // 8)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vf",
+                        f"select='not(mod(n\\,{adim}))',scale=320:-2,tile=4x2", "-frames:v", "1", "-q:v", "3",
+                        str(d["sheets"] / f"{p['take']}.jpg")], check=False)
+        kapi, gur, ak, sinif = kapi_olc(raw, p["kare"])
+        satir.update(kapi=kapi, gurultu=gur, orta_akis=ak, hata_sinifi=sinif)
+        olcumler[p["take"]] = {"kapi": kapi, "sinif": sinif, "gurultu": gur, "take": p["take"]}
+        if zincir_video:
+            fark = gecis_farki(zincir_video, raw)
+            satir["gecis_farki"] = "" if fark is None else f"{fark:.3f}"
+            if fark is not None and fark > GECIS_ESIK:
+                print(f"    UYARI: gecis farki {fark:.3f} (esik {GECIS_ESIK:g}): kesimde sicrama gorunebilir; paftaya bak.")
+        take_log_yaz(film, satir)
+        neden = f" [{sinif}]" if sinif else ""
+        print(f"    {kapi}{neden} (gurultu={gur or '-'} orta_akis={ak or '-'}) {sure:.0f} sn -> takes/{mp4.name}")
+        return kapi
+
     def cek_tek(p, etiket):
-        "Tek take cek; kapi sonucu (GECTI|RED) ya da HATA doner (sys.exit yok)."
-        print(f"[{etiket}] {p['take']}: cekiliyor ({p['kare']} kare)...", flush=True)
+        "Tek take cek (gerekirse parcalari zincirleyip birlestirir); kapi sonucu (GECTI|RED) ya da HATA doner."
+        parcalar = list(p.get("parcalar") or [p["kare"]])
+        parca_etiketi = f" ({p['parca_notu']})" if p.get("parca_notu") else ""
+        print(f"[{etiket}] {p['take']}: cekiliyor ({p['kare']} kare{parca_etiketi})...", flush=True)
         pfile = d["prompts"] / f"{p['shot']['id']}__p{p['ph']}.txt"
         pfile.write_text(p["prompt"] + "\n", encoding="utf-8")
         if p.get("ref_mods"):
@@ -1237,21 +1911,6 @@ def main():
         mp4 = d["takes"] / f"{p['take']}.mp4"
         raw = d["raw"] / f"{p['take']}.avi"
         logf = d["logs"] / f"{p['take']}.log"
-        cmd = [str(SD_CLI), "-M", "vid_gen",
-               "--diffusion-model", str(MODEL / "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf"),
-               "--llm", str(MODEL / "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"),
-               "--vae", str(MODEL / "minimax_h3_sol_vae_fp16.safetensors"),
-               "--audio-vae", str(MODEL / "minimax_h3_audio_vae_fp32.safetensors"),
-               "--prompt-file", str(pfile),
-               "-W", str(kt["w"]), "-H", str(kt["h"]), "--video-frames", str(p["kare"]), "--fps", str(FPS),
-               *adim_argv(a.adim),
-               "--rng", "cpu", "--seed", str(p["seed"]),
-               "--model-args", f"minimax_h3_attn_chunk_budget={kt['budget']}", "--mmap",
-               "--flash-attn", "on", "--auto-fit", "on", "--compression-quality", "100", "-o", str(raw)]
-        if init_png:
-            cmd += ["--init-img", str(init_png)]
-        if end_png:
-            cmd += ["--end-img", str(end_png)]
         ref = p.get("ref") or {}
         ref_klasor = None
         if ref.get("video"):
@@ -1259,30 +1918,101 @@ def main():
         elif p.get("kuyruk_ref") and zincir_video:
             ref_klasor = ref_video_kareleri(zincir_video, d["devir"] / f"{p['take']}__kuyruk", kt["w"], kt["h"],
                                             son_s=p["kuyruk_s"])
-        if ref_klasor or ref.get("gorseller"):
-            cmd += ref_argv(ref_klasor, ref.get("gorseller"))
+
+        not_parcalari = [
+            "" if adim_olculdu(a.adim) else f"adim={a.adim}",
+            f"kuyruk_ref={p['kuyruk_s']:g}sn" if p.get("kuyruk_ref") else "",
+            p.get("parca_notu") or "",
+            p.get("uyari") or "" if not p.get("parca_notu") else "",
+        ]
         t0 = time.time()
+        parca_raws = []
         try:
-            return _cek_ve_olc(p, cmd, raw, mp4, logf, zincir_video, t0)
+            if len(parcalar) == 1:
+                cmd = _sd_cmd(pfile, parcalar[0], raw, p["seed"], init_png, end_png, ref_klasor, ref.get("gorseller"))
+                return _cek_ve_olc(p, cmd, raw, mp4, logf, zincir_video, t0, not_parcalari)
+
+            for idx, pkare in enumerate(parcalar, 1):
+                if idx > 1:
+                    if (film / "04_cekim" / "DUR").exists():
+                        print("DUR dosyasi bulundu: parca arasi temiz durdu.")
+                        sys.exit(2)
+                    baski = bellek_baskisi_sorunu()
+                    if baski:
+                        _kapi.uygula(film, "BELLEK", baski, False, None, "cekim parca-arasi")
+                parca_raw = d["raw"] / f"{p['take']}__parca{idx:02d}.avi"
+                parca_log = d["logs"] / f"{p['take']}__parca{idx:02d}.log"
+                if idx == 1:
+                    parca_pfile = pfile
+                    parca_init = init_png
+                else:
+                    pham = d["devir"] / f"{p['take']}__parca{idx:02d}_kaynak.png"
+                    son_kare(parca_raws[-1], pham)
+                    parca_init = d["devir"] / f"{p['take']}__parca{idx:02d}_init.png"
+                    kare_hazirla(pham, parca_init, kt["w"], kt["h"])
+                    parca_pfile = d["prompts"] / f"{p['shot']['id']}__p{p['ph']}__parca{idx:02d}.txt"
+                    parca_pfile.write_text(_devam_parcasi_istemi(p["prompt"], p["shot"]) + "\n", encoding="utf-8")
+                parca_end = end_png if idx == len(parcalar) else None
+                print(f"    [parca {idx}/{len(parcalar)}] {pkare} kare...", flush=True)
+                cmd = _sd_cmd(parca_pfile, pkare, parca_raw, p["seed"], parca_init, parca_end,
+                              ref_klasor if idx == 1 else None, ref.get("gorseller"))
+                rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, parca_log, stall_timeout_s=takilma_sn)
+                log_metni = parca_log.read_text(encoding="utf-8", errors="replace") if parca_log.exists() else ""
+                if rc != 0 or not parca_raw.exists() or parca_raw.stat().st_size == 0:
+                    satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
+                             "katman": a.katman, "genislik": kt["w"], "yukseklik": kt["h"], "kare": p["kare"],
+                             "seed": p["seed"], "prompt_hash": p["ph"],
+                             "baslangic_karesi": p["init"][0] if p["init"] else "",
+                             "sure_sn": f"{time.time() - t0:.0f}", "take": p["take"], "kapi": "HATA",
+                             "not": f"parca {idx}/{len(parcalar)} sd-cli cikis {rc}; log: {parca_log.name}"}
+                    take_log_yaz(film, satir)
+                    print(f"    HATA: parca {idx}/{len(parcalar)} sd-cli cikis kodu {rc}.")
+                    return "HATA"
+                if "retrying with temporal tiling" in log_metni:
+                    satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
+                             "katman": a.katman, "genislik": kt["w"], "yukseklik": kt["h"], "kare": p["kare"],
+                             "seed": p["seed"], "prompt_hash": p["ph"],
+                             "baslangic_karesi": p["init"][0] if p["init"] else "",
+                             "sure_sn": f"{time.time() - t0:.0f}", "take": p["take"], "kapi": "HATA",
+                             "not": f"parca {idx}/{len(parcalar)} temporal tiling fallback: gecersiz cikti"}
+                    take_log_yaz(film, satir)
+                    print("HATA: logda 'retrying with temporal tiling': cikti gecersiz (bellek). Katmani/kareyi dusur.",
+                          file=sys.stderr)
+                    return "HATA"
+                parca_raws.append(parca_raw)
+
+            parcalari_birlestir(parca_raws, p["kare"], raw, fps=FPS)
+            return _take_sonrasi(p, raw, mp4, zincir_video, time.time() - t0, not_parcalari)
+        except Takildi as exc:
+            yarim_birak([*parca_raws, raw, mp4])
+            satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
+                     "katman": a.katman, "genislik": kt["w"], "yukseklik": kt["h"], "kare": p["kare"],
+                     "seed": p["seed"], "prompt_hash": p["ph"],
+                     "baslangic_karesi": p["init"][0] if p["init"] else "",
+                     "sure_sn": f"{time.time() - t0:.0f}", "take": p["take"],
+                     "kapi": "HATA", "hata_sinifi": "takildi",
+                     "not": "; ".join(x for x in (*not_parcalari, exc.not_metni) if x)}
+            take_log_yaz(film, satir)
+            olcumler[p["take"]] = {"kapi": "HATA", "sinif": "takildi", "gurultu": "", "take": p["take"]}
+            print(f"    HATA: {p['take']} {exc.not_metni}; surec grubu sonlandirildi.", file=sys.stderr, flush=True)
+            return "HATA"
         except Durduruldu:
             kesilen_takeler.append(p["take"])
-            yarim_birak([raw, mp4])
+            yarim_birak([*parca_raws, raw, mp4])
             durduruldu_yaz(film, {"zaman": datetime.datetime.now().isoformat(timespec="seconds"),
                                   "shot": p["shot"]["id"], "katman": a.katman, "kare": p["kare"], "seed": p["seed"],
                                   "prompt_hash": p["ph"], "take": p["take"], "sure_sn": f"{time.time() - t0:.0f}"})
             print(f"    DURDURULDU: {p['take']} yarim kaldi; dosyalar .yarim uzantisiyla birakildi.", flush=True)
             raise
 
-    def _cek_ve_olc(p, cmd, raw, mp4, logf, zincir_video, t0):
-        rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf)
+    def _cek_ve_olc(p, cmd, raw, mp4, logf, zincir_video, t0, not_parcalari):
+        rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf, stall_timeout_s=takilma_sn)
         sure = time.time() - t0
         satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
                  "katman": a.katman, "genislik": kt["w"], "yukseklik": kt["h"], "kare": p["kare"], "seed": p["seed"],
                  "prompt_hash": p["ph"], "baslangic_karesi": p["init"][0] if p["init"] else "",
                  "sure_sn": f"{sure:.0f}", "take": p["take"],
-                 "not": "; ".join(x for x in ("" if adim_olculdu(a.adim) else f"adim={a.adim}",
-                                              f"kuyruk_ref={p['kuyruk_s']:g}sn" if p.get("kuyruk_ref") else "",
-                                              p.get("uyari") or "") if x)}
+                 "not": "; ".join(x for x in not_parcalari if x)}
         log_metni = logf.read_text(encoding="utf-8", errors="replace")
         if rc != 0 or not raw.exists() or raw.stat().st_size == 0:
             satir.update(kapi="HATA", **{"not": f"sd-cli cikis {rc}; log: {logf.name}"})
@@ -1295,31 +2025,14 @@ def main():
             print("HATA: logda 'retrying with temporal tiling': cikti gecersiz (bellek). Katmani/kareyi dusur.",
                   file=sys.stderr)
             return "HATA"
-
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vf", f"scale=iw:ih:{_ortak.REC709_DONUSUM}",
-                        *_ortak.rec709_h264(14), "-c:a", "aac", "-b:a", "192k", str(mp4)], check=True)
-        adim = max(1, p["kare"] // 8)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vf",
-                        f"select='not(mod(n\\,{adim}))',scale=320:-2,tile=4x2", "-frames:v", "1", "-q:v", "3",
-                        str(d["sheets"] / f"{p['take']}.jpg")], check=False)
-        kapi, gur, ak, sinif = kapi_olc(raw, p["kare"])
-        satir.update(kapi=kapi, gurultu=gur, orta_akis=ak, hata_sinifi=sinif)
-        olcumler[p["take"]] = {"kapi": kapi, "sinif": sinif, "gurultu": gur, "take": p["take"]}
-        if zincir_video:
-            fark = gecis_farki(zincir_video, raw)
-            satir["gecis_farki"] = "" if fark is None else f"{fark:.3f}"
-            if fark is not None and fark > GECIS_ESIK:
-                print(f"    UYARI: gecis farki {fark:.3f} (esik {GECIS_ESIK:g}): kesimde sicrama gorunebilir; paftaya bak.")
-        take_log_yaz(film, satir)
-        neden = f" [{sinif}]" if sinif else ""
-        print(f"    {kapi}{neden} (gurultu={gur or '-'} orta_akis={ak or '-'}) {sure:.0f} sn -> takes/{mp4.name}")
-        return kapi
+        return _take_sonrasi(p, raw, mp4, zincir_video, sure, not_parcalari)
 
     yedekli = 0
+    hatali = 0
     kesilen_takeler = []        # SIGTERM take ortasinda geldiyse kesilen take adlari
 
     def kos():
-        nonlocal red, yedekli
+        nonlocal red, yedekli, hatali
         for i, p in enumerate(plan, 1):
             if (film / "04_cekim" / "DUR").exists():
                 print("DUR dosyasi bulundu: kuyruk temiz durdu.")
@@ -1329,6 +2042,9 @@ def main():
                 kosu_take.setdefault(p["shot"]["id"], p["take"])
                 print(f"[{i}/{len(plan)}] {p['take']}: var, atlandi")
                 continue
+            ara_baski = bellek_baskisi_sorunu()
+            if ara_baski:
+                _kapi.uygula(film, "BELLEK", ara_baski, False, None, "cekim plan-arasi")
             if p["init"] and p["init"][0] == "zincir_kosu":
                 kaynak_take = kosu_take.get(p["init"][1])
                 if not kaynak_take:
@@ -1360,7 +2076,10 @@ def main():
                               f"kurtarma plani: sinema.py kurtarma oner {film.name} --shot {p['shot']['id']} "
                               "--hata genel --deneme 4")
             if kapi == "HATA":
-                sys.exit(1)
+                hatali += 1
+                if a.hata_durdur:
+                    sys.exit(1)
+                continue
             if kapi == "RED":
                 red += 1
             kosu_take.setdefault(p["shot"]["id"], p["take"])
@@ -1369,6 +2088,9 @@ def main():
 
 
         print("\nBitti. Paftalar: 04_cekim/sheets/ · karar icin take-log.csv 'karar' sutunu (SECILDI/YEDEK/RED).")
+        if hatali:
+            print(f"{hatali} plan HATA ile sonuclandi; take-log.csv ve logs/ klasorunu inceleyin.", file=sys.stderr)
+            sys.exit(1)
         kod, uyari = kosu_sonu(red, yedekli)
         if uyari:
             print(uyari)

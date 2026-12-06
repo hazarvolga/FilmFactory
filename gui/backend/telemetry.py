@@ -12,12 +12,24 @@ from typing import Any
 import httpx
 
 from .config import MLX_SERVE_URL, mlx_rss_limit_gb
-from .guards import H3_MIN_FREE_GB, LIGHT_MIN_FREE_GB, MLX_HOLD_HINT, gpu_coordinator
+from .guards import (
+    H3_MIN_FREE_GB,
+    LIGHT_MIN_FREE_GB,
+    MLX_HOLD_HINT,
+    gpu_coordinator,
+    memory_pressure_issue,
+)
 
 logger = logging.getLogger(__name__)
 
 PAGE_SIZE_RE = re.compile(r"page size of (\d+) bytes")
 VM_LINE_RE = re.compile(r"^(.+?):\s+(\d+)\.$")
+SWAP_PAIR_RE = re.compile(r"(total|used)\s*=\s*([\d.]+)\s*([KMGT])", re.IGNORECASE)
+
+
+def _swap_unit_gb(value: str, unit: str) -> float:
+    scale = {"K": 1 / (1024 * 1024), "M": 1 / 1024, "G": 1.0, "T": 1024.0}
+    return float(value) * scale.get(unit.upper(), 0.0)
 
 
 def detect_fsq_safetensors() -> bool:
@@ -60,6 +72,10 @@ def read_macos_ram() -> dict[str, Any]:
     total_gb = 48.0
     used_gb = 0.0
     available_gb = 0.0
+    wired_gb = 0.0
+    compressed_gb = 0.0
+    swap_used_gb = 0.0
+    swap_total_gb = 0.0
     available_measured = False
 
     try:
@@ -95,13 +111,34 @@ def read_macos_ram() -> dict[str, Any]:
                 stats[lm.group(1).strip()] = int(lm.group(2))
         avail_keys = ("Pages free", "Pages inactive", "Pages speculative")
         if any(k in stats for k in avail_keys):
+            gb = page_size / (1024 ** 3)
             avail_pages = sum(stats.get(k, 0) for k in avail_keys)
-            available_gb = round((avail_pages * page_size) / (1024 ** 3), 1)
+            available_gb = round(avail_pages * gb, 1)
             available_gb = min(available_gb, total_gb)
+            wired_gb = round(stats.get("Pages wired down", 0) * gb, 1)
+            compressed_gb = round(stats.get("Pages occupied by compressor", 0) * gb, 1)
             used_gb = round(max(0.0, total_gb - available_gb), 1)
             available_measured = True
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         logger.debug("vm_stat failed: %s", exc)
+
+    try:
+        swap_raw = subprocess.run(
+            ["sysctl", "vm.swapusage"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+            check=False,
+        ).stdout
+        for sm in SWAP_PAIR_RE.finditer(swap_raw or ""):
+            key = sm.group(1).lower()
+            val_gb = round(_swap_unit_gb(sm.group(2), sm.group(3)), 1)
+            if key == "total":
+                swap_total_gb = val_gb
+            elif key == "used":
+                swap_used_gb = val_gb
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        logger.debug("sysctl vm.swapusage failed: %s", exc)
 
     mlx_rss_gb = 0.0
     mlx_pid: int | None = None
@@ -130,25 +167,48 @@ def read_macos_ram() -> dict[str, Any]:
         logger.debug("ps mlx-serve scan failed: %s", exc)
 
     mlx_limit = mlx_rss_limit_gb()
-    preflight_ok = available_measured and available_gb >= H3_MIN_FREE_GB and mlx_rss_gb <= mlx_limit
+    ram_metrics = {
+        "wired_gb": wired_gb,
+        "compressed_gb": compressed_gb,
+        "swap_used_gb": swap_used_gb,
+        "swap_total_gb": swap_total_gb,
+    }
+    pressure_issue = memory_pressure_issue(ram_metrics) if available_measured else ""
+    preflight_ok = (
+        available_measured
+        and available_gb >= H3_MIN_FREE_GB
+        and mlx_rss_gb <= mlx_limit
+        and not pressure_issue
+    )
     light_ok = available_measured and available_gb >= LIGHT_MIN_FREE_GB
     warning = None
     if not available_measured:
         warning = "H3 kurali: Boş RAM ölçülemedi; güvenlik için H3 ve bellek ön kontrolü geçmez."
     elif not preflight_ok:
-        warning = (
-            f"H3 kurali: Bos RAM {available_gb:.1f} GB (min {H3_MIN_FREE_GB:g} GB) · "
-            f"MLX-Serve {mlx_rss_gb:.1f} GB (maks {mlx_limit:g} GB)"
-        )
-        if mlx_rss_gb > mlx_limit:
-            warning += f". {MLX_HOLD_HINT}"
+        parcalar = []
+        if available_gb < H3_MIN_FREE_GB or mlx_rss_gb > mlx_limit:
+            parcalar.append(
+                f"H3 kurali: Bos RAM {available_gb:.1f} GB (min {H3_MIN_FREE_GB:g} GB) · "
+                f"MLX-Serve {mlx_rss_gb:.1f} GB (maks {mlx_limit:g} GB)"
+            )
+            if mlx_rss_gb > mlx_limit:
+                parcalar.append(MLX_HOLD_HINT)
+        if pressure_issue:
+            parcalar.append(pressure_issue)
         if light_ok:
-            warning += f". H3 disi isler (muzik, kod, gorsel) icin hafif kural (min {LIGHT_MIN_FREE_GB:g} GB) gecerli ve saglanıyor."
+            parcalar.append(
+                f"H3 disi isler (muzik, kod, gorsel) icin hafif kural (min {LIGHT_MIN_FREE_GB:g} GB) gecerli ve saglanıyor."
+            )
+        warning = " ".join(parcalar)
 
     return {
         "total_gb": total_gb,
         "used_gb": used_gb,
         "available_gb": available_gb,
+        "wired_gb": wired_gb,
+        "compressed_gb": compressed_gb,
+        "swap_used_gb": swap_used_gb,
+        "swap_total_gb": swap_total_gb,
         "available_measured": available_measured,
         "mlx_serve_rss_gb": mlx_rss_gb,
         "mlx_serve_pid": mlx_pid,

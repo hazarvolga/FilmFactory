@@ -16,6 +16,7 @@ from typing import Any
 
 import _kart_profil as profil
 import _look_dna
+import _mekan_denetim
 import _sureklilik
 import _tarif_denetim
 import _yorumcu
@@ -194,6 +195,11 @@ def kullanici_mesaji(group: str, item_id: str, b: dict[str, Any], uyari: str = "
     if b.get("yasak_adlar") and b["yasak_adlar"][0]:
         satirlar.append("DO NOT NAME these in any field, in English or Turkish (the plate is empty; describe space by size only): "
                         + ", ".join(b["yasak_adlar"][0]))
+    if group == "locations":
+        satirlar.append(
+            "LOCATION FIDELITY: Keep exact proper place names from the source (e.g. Halic = Golden Horn, NEVER replace with "
+            "Sea of Marmara or another city/sea) and preserve the exact physical setting (wet waterfront quay/pier vs dry-dock)."
+        )
     satirlar.append(f"Write the 3 alternative designs for {item_id} ONLY. Fill every field.")
     return "\n\n".join(satirlar + ([uyari] if uyari else []))
 
@@ -372,6 +378,21 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
                 tur_kabul += 1
                 continue
 
+            if group == "locations" and isinstance(ham, dict):
+                kaynak_mekan = " ".join(
+                    p for p in (
+                        item_id.replace("_", " "),
+                        b["etiket_tr"],
+                        b.get("etiket_tam") or "",
+                        b["mevcut_en"],
+                        b["kayitli"],
+                        current_text,
+                        *b["sahneler"],
+                        *b["planlar"],
+                        *b["hikaye"],
+                    ) if p
+                )
+                ham, _ = _mekan_denetim.ham_mekan_duzelt(ham, kaynak_metin=kaynak_mekan)
             derlenen = profil.derle(group, ham, atla)
             if group == "locations" and isinstance(ham, dict) and not _plaka_temiz(ham, yasak_en, yasak_tr):
                 continue

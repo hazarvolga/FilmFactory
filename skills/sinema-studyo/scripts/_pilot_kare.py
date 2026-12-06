@@ -95,3 +95,18 @@ def kabul_dogrula(veri, shot, rel):
 def kabul_sozu(shot_id, ad, nedenler):
     metinler = "; ".join(n["metin"] for n in nedenler) or "kontrol işareti yoktu"
     return f"{shot_id}: {ad} (yönetmen kabul etti: {metinler})"
+
+
+def goz_denetimi_ozeti(shot, *, approval_status=None, gates_kayitli=None, gates_kaynak=None):
+    """Tek planin goz denetimi durumunu siniflandirir.
+    gates_kayitli False/yok iken asla gecti sayilmaz; gates_kaynak == 'otomatik' yonetmen onayi sayilmaz."""
+    if isinstance(shot, dict) and shot.get("keyframe_kontrol") == "gerekli":
+        return {"durum": "kontrol_gerekli", "gecti": False, "kaynak": gates_kaynak, "etiket": "Kontrol gerekli"}
+    kayitli = bool(gates_kayitli) if gates_kayitli is not None else (approval_status in ("ok", "bayat"))
+    if not kayitli or approval_status in (None, "eksik"):
+        return {"durum": "eksik", "gecti": False, "kaynak": None, "etiket": "Denetlenmedi"}
+    if approval_status == "bayat":
+        return {"durum": "bayat", "gecti": False, "kaynak": gates_kaynak, "etiket": "Bayat (kare değişti)"}
+    if gates_kaynak == "otomatik":
+        return {"durum": "otomatik", "gecti": False, "kaynak": "otomatik", "etiket": "Otomatik, yönetmen bakmadı"}
+    return {"durum": "ok", "gecti": True, "kaynak": gates_kaynak or "yonetmen", "etiket": "Yönetmen onaylı"}

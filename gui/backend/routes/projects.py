@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from ..approvals import skill_error
 from ..brief_draft import draft_brief, suggest_from_script, unload_model
 from ..config import FILMLER_DIR
-from ..continuity_draft import draft_continuity, drop_registered, enrich_draft, saved_ids_summary
+from ..continuity_draft import apply_lock_suggestions, draft_continuity, drop_registered, enrich_draft, saved_ids_summary
 from ..editors import link_shots, save_aspect, save_brief, save_continuity
 from ..guards import (
     film_arg,
@@ -290,6 +290,7 @@ async def post_continuity_draft(slug: str) -> dict[str, Any]:
             taslak = await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim,
                                              kayitli=saved_ids_summary(kayitli_cont))
             taslak = drop_registered(taslak, kayitli_cont)
+            taslak = apply_lock_suggestions(taslak, brief_md, anlatim, continuity=kayitli_cont)
             return await asyncio.to_thread(enrich_draft, get_project_dir(slug), taslak)
         finally:
             await asyncio.to_thread(unload_model)

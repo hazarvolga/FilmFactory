@@ -181,6 +181,9 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "POST /api/projects/{slug}/story/bind-characters": (
         "Metinde geçen kayıtlı karakterleri sahnelere bağlama (05.12.2026 arka-sokak). Çağıranı codex-gui-spa Hikâye "
         "(bağlanacak); pilot onaydan önce yürütür. Eski gui/frontend'e bağlanmadı."),
+    "POST /api/projects/{slug}/story/senaryo/unapprove": (
+        "Senaryo onayını geri alma (DZ-7). Çağıranı codex-gui-spa Hikâye ekranı (components/story-tab.tsx); "
+        "eski gui/frontend'e bağlanmadı."),
     "GET /api/projects/{slug}/story/sequences/{seq_id}/shard": (
         "Sekans bağlam paketi (P4). Çağıranı MCP `hikaye_sekans_paketi`; ajanların uzun filmde tüm senaryo yerine "
         "okuduğu salt okunur uç."),
@@ -213,6 +216,12 @@ ARAYUZSUZ_ROTALAR: dict[str, str] = {
     "GET /api/projects/{slug}/kod/oneriler": (
         "Story-to-Motion salt okunur önerileri (shotlist'ten uygun planlara `kod` şablonu önerir); "
         "arayüzde öneri paneli henüz yok, planın şablonu `kod_sablon_otomatik` alanıyla gösterilir."),
+    "POST /api/jobs/{job_id}/cancel": (
+        "Çalışan arka plan işini hemen iptal etme (CS-2b). Çağıranı codex-gui-spa (Çekim, Pano, JobsDialog); "
+        "eski gui/frontend'e bağlanmadı."),
+    "POST /api/system/mlx/restart": (
+        "MLX-Serve uygulamasını yeniden başlatarak tampon belleği boşaltma (CS-2c). Çağıranı codex-gui-spa "
+        "(Kurulum, Çekim MlxControls); eski gui/frontend'e bağlanmadı."),
     "GET /{full_path}": "SPA yedeği: derlenmiş ön yüzü (index.html ve statik dosyalar) sunar, API çağrısı değildir.",
 }
 

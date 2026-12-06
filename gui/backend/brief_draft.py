@@ -22,6 +22,7 @@ from .config import SINEMA_PY
 
 if str(SINEMA_PY.parent) not in sys.path:
     sys.path.insert(0, str(SINEMA_PY.parent))
+import _kilit_oneri  # skill module: brief-derived capture/grade lock suggestions
 import _ortak  # skill module: locked json helpers
 import _yorumcu  # skill module: MLX-Serve client
 
@@ -114,6 +115,16 @@ def draft_brief(cumle: str, gonder: Callable[[dict[str, Any]], dict[str, Any]] |
     if not isinstance(alanlar, dict):
         raise HTTPException(status_code=502, detail="Dil modelinin yaniti beklenen bicimde degil.")
     return normalle({k: str(alanlar.get(k, "")).strip() for k in ALANLAR}, cumle)
+
+
+def suggest_locks(
+    brief_md: str,
+    anlatim: str = "",
+    *,
+    mevcut_continuity: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Brief ve anlatimdaki isik/renk dilinden capture_lock ve grade_lock onerisi (dosya yazmaz; kayitli kilidi ezmez)."""
+    return _kilit_oneri.kilit_oner(brief_md, anlatim, mevcut_continuity=mevcut_continuity)
 
 
 def unload_model() -> None:

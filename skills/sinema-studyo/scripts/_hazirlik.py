@@ -35,20 +35,44 @@ def hesapla(film):
     shots = sl.get("shots", [])
     cont = _ortak.json_oku(film / "continuity.json", {}) or {}
     sahne_ses = {}
+    sahne_kimlik = {}
     for sahne in _senaryo.yukle(film).get("sahneler") or []:
-        if any((sahne.get("ses") or {}).values()):
-            for pid in sahne.get("planlar") or []:
+        ses_dolu = any(_dolu(v) for v in (sahne.get("ses") or {}).values())
+        for pid in sahne.get("planlar") or []:
+            if ses_dolu:
                 sahne_ses[pid] = True
+            sahne_kimlik[pid] = {
+                "mekan": sahne.get("mekan") or "",
+                "saat": sahne.get("saat") or "",
+                "kisi": sahne.get("karakterler") or [],
+            }
     niyet = _kapi.niyet_durumlari(film)
     planlar = []
     for s in shots:
         pid = s.get("id")
+        sk = sahne_kimlik.get(pid) or {}
+        niyet_k = s.get("niyet") if isinstance(s.get("niyet"), dict) else {}
+        niyet_en = niyet_k.get("en") if isinstance(niyet_k.get("en"), dict) else {}
+        niyet_kamera = (
+            any(k in (s.get("niyet_urettigi") or []) for k in ("size", "angle", "move"))
+            or any(_dolu(niyet_en.get(k)) for k in ("camera_size", "camera_angle", "camera_move"))
+        )
         planlar.append({
             "id": pid, "baslik": s.get("purpose") or pid, "sure": _sure(s),
-            "kimlik": {"mekan": _dolu(s.get("location")), "saat": _dolu(s.get("time")), "kisi": _dolu(s.get("characters"))},
-            "isik": _dolu(s.get("lighting")),
-            "kamera": "taslak" if s.get("kamera_kaynak") == "taslak" else "belirlendi",
-            "ses": _dolu(s.get("audio")) or bool(sahne_ses.get(pid)),
+            "kimlik": {
+                "mekan": _dolu(s.get("location")) or _dolu(sk.get("mekan")),
+                "saat": _dolu(s.get("time")) or _dolu(sk.get("saat")),
+                "kisi": _dolu(s.get("characters")) or _dolu(sk.get("kisi")),
+            },
+            "isik": _dolu(s.get("lighting")) or _dolu(niyet_en.get("lighting")),
+            "kamera": "taslak" if (s.get("kamera_kaynak") == "taslak" and not niyet_kamera) else "belirlendi",
+            "ses": (
+                _dolu(s.get("audio"))
+                or _dolu(s.get("audio_tr"))
+                or _dolu(niyet_k.get("ses_olayi"))
+                or _dolu(niyet_en.get("ses"))
+                or bool(sahne_ses.get(pid))
+            ),
             "niyet": niyet.get(pid) == "ok",
         })
     ozet = {"toplam": len(planlar),

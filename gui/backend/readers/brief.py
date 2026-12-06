@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from ..guards import get_project_dir
@@ -14,6 +15,25 @@ from ._core import (
     film_uses_h3,
 )
 
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_H3_LICENSE_CANDIDATES = (
+    "vendor/videoturko/docs/LISANS_UYARISI.md",
+    "skills/sinema-studyo/references/lisans.md",
+)
+
+
+def _read_h3_license(repo_root: Path | None = None) -> tuple[str, str]:
+    """Yerel MiniMax H3 lisans referans dosyasini salt-okunur okur -> (goreli_yol, tam_metin)."""
+    kok = _REPO_ROOT if repo_root is None else Path(repo_root)
+    for rel in _H3_LICENSE_CANDIDATES:
+        yol = kok / rel
+        if yol.is_file():
+            try:
+                return rel, yol.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+    return "", ""
+
 
 def read_brief(slug: str) -> dict[str, Any]:
     film_dir = get_project_dir(slug)
@@ -22,6 +42,7 @@ def read_brief(slug: str) -> dict[str, Any]:
     content = brief_path.read_text(encoding="utf-8", errors="replace") if brief_path.exists() else ""
     brief_err, h3_err = _check_gates(film_dir, shotlist)
     anlatim_path = film_dir / "00_brief" / "anlatim.md"
+    h3_license_path, h3_license_text = _read_h3_license()
     return {
         "slug": slug,
         "brief_md": content,
@@ -29,6 +50,8 @@ def read_brief(slug: str) -> dict[str, Any]:
         "content_line_count": _count_brief_lines(brief_path),
         "territory": _normalize_territory(shotlist.get("territory")),
         "h3_lisans_kabul": shotlist.get("h3_lisans_kabul") is True,
+        "h3_license_path": h3_license_path,
+        "h3_license_text": h3_license_text,
         "remotion_lisans_kabul": shotlist.get("remotion_lisans_kabul") is True,
         "h3_gerekli": film_uses_h3(shotlist),
         "aspect": _normalize_aspect(shotlist.get("aspect")),
