@@ -679,9 +679,14 @@ def test_lisans_yokken_adim_basinda_engel_yok_h3_bellek_esigi_beklenmez(monkeypa
 
 def _take_log(film, satirlar):
     d = film / "04_cekim"
-    d.mkdir(parents=True, exist_ok=True)
-    govde = "".join(f"{s},{k},{kapi}\n" for s, k, kapi in satirlar)
-    (d / "take-log.csv").write_text("shot,katman,kapi\n" + govde, encoding="utf-8")
+    takes = d / "takes"
+    takes.mkdir(parents=True, exist_ok=True)
+    satir_metinleri = []
+    for i, (s, k, kapi) in enumerate(satirlar, 1):
+        take = f"{s}__{k}__t{i}"
+        (takes / f"{take}.mp4").write_bytes(b"mp4")
+        satir_metinleri.append(f"{s},{k},{kapi},{take}\n")
+    (d / "take-log.csv").write_text("shot,katman,kapi,take\n" + "".join(satir_metinleri), encoding="utf-8")
 
 
 def test_cekilecek_h3_ortak_kurali_take_loga_bakar(film):
