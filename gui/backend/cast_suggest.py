@@ -5,4 +5,4 @@ from __future__ import annotations  # noqa: I001  (skill import must follow brie
 
 from .brief_draft import _yorumcu  # noqa: F401  (puts the skill scripts on sys.path)
 
-from _kart_oner import baglam_topla, kullanici_mesaji, oner, tek_oneri  # noqa: F401
+from _kart_oner import baglam_topla, kullanici_mesaji, oner, oner_sonuc, tek_oneri  # noqa: F401

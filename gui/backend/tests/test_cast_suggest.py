@@ -43,14 +43,26 @@ ANLATIM = ("0. sc02_sh01 · Kaptan Diyavol Paşa ve Harita: solgun kaptanın par
 
 def _tr(alanlar: dict[str, str]) -> dict[str, str]:
     """Modelin cevabi gibi: her Ingilizce alanin yaninda Turkce esi (`<alan>_tr`)."""
-    return {**alanlar, **{f"{k}_tr": f"tr {v}" for k, v in alanlar.items() if k != "title_tr"}}
+    return {**alanlar, **{f"{k}_tr": f"tr {v}" for k, v in alanlar.items() if k not in ("title_tr", "tur")}}
 
 
 def _karakter(i: int, **degisen: str) -> dict[str, str]:
-    temel = {"title_tr": f"Marangoz tasarımı {i}",
-             "yas": f"man in his {50 + i}s", "yapi": "lean wiry build, stooped shoulders", "yuz": f"gaunt face with {i + 2} deep forehead lines",
-             "sac": "matted grey hair and unkempt beard", "kiyafet": "torn black wool aba cloak over a coarse linen shirt",
-             "ifade": "wild staring eyes, hunched posture", "ayirt": "bare calloused feet"}
+    temel = {
+        "title_tr": f"Marangoz tasarımı {i}",
+        "tur": "insan",
+        "yas": f"man in his {50 + i}s",
+        "yapi": "lean wiry build, stooped narrow shoulders",
+        "yuz": f"gaunt hollowed face with {i + 2} deep forehead lines, wary gaze",
+        "goz": "dark sunken hazel irises, bushy brows",
+        "sac": "matted grey hair and unkempt long beard",
+        "ten": "pale weather-chapped skin, deep cheek creases",
+        "kiyafet": "torn black wool aba cloak over a coarse linen shirt",
+        "ayakkabi": "bare calloused dusty feet, cracked heels",
+        "eller": "gnarled calloused carpenter hands, splinters, stained nails",
+        "tasinan": "worn iron hand-adze tucked in rope belt",
+        "palet": "soot black, ash grey, unbleached linen, dull iron",
+        "ayirt": "frayed hem and notched wooden amulet cord",
+    }
     return _tr({**temel, **degisen})
 
 
@@ -128,12 +140,12 @@ def test_senaryo_yoksa_baglam_bos_sahneyle_calisir(tmp_path):
 
 def test_her_sekmenin_alan_semasi_kendine_ozeldir():
     alanlar = {g: set(csp.sema(g)["properties"]["suggestions"]["items"]["required"]) for g in csp.PROFILLER}
-    assert {"yas", "yapi", "yuz", "sac", "kiyafet", "ifade", "ayirt"} <= alanlar["characters"]
+    assert {"tur", *csp.KARAKTER_GORSEL_ALANLARI} <= alanlar["characters"]
     assert {"mimari", "malzeme", "olcek", "atmosfer"} <= alanlar["locations"] and "yas" not in alanlar["locations"]
     assert {"bicim", "malzeme", "renk", "parcalar"} <= alanlar["objects"]
     assert {"kaynak", "yon", "golge"} <= alanlar["time_of_day"] and "kiyafet" not in alanlar["time_of_day"]
     assert all("title_tr" in a and "desc_tr" not in a for a in alanlar.values())
-    assert {"yas_tr", "kiyafet_tr"} <= alanlar["characters"] and {"kaynak_tr", "golge_tr"} <= alanlar["time_of_day"]
+    assert {"yas_tr", "goz_tr", "kiyafet_tr", "ayakkabi_tr"} <= alanlar["characters"] and {"kaynak_tr", "golge_tr"} <= alanlar["time_of_day"]
 
 
 def test_her_sekmenin_talimati_kendi_isini_anlatir():
@@ -160,18 +172,20 @@ def test_ingilizce_tarif_alanlardan_kodla_birlestirilir(tmp_path):
     sonuc = cs.oner(_film(tmp_path), CONT, "characters", "deli_marangoz", "", llm=llm)
     assert len(sonuc) == 3 and len(cagrilar) == 1
     assert cagrilar[0][1] == csp.sema("characters")
-    assert set(sonuc[0]) == {"title_tr", "desc_tr", "desc_en"}
-    for alan in ("yas", "yapi", "yuz", "sac", "kiyafet", "ifade", "ayirt"):
+    assert set(sonuc[0]) == {"title_tr", "desc_tr", "desc_en", "tur", "alanlar", "alanlar_tr", "onerilen_alanlar", "ayiklanan"}
+    assert sonuc[0]["tur"] == "insan" and sonuc[0]["ayiklanan"] == []
+    assert list(sonuc[0]["alanlar"]) == list(csp.KARAKTER_GORSEL_ALANLARI)
+    for alan in csp.KARAKTER_GORSEL_ALANLARI:
         assert UC_KARAKTER[0][alan] in sonuc[0]["desc_en"].lower()
     assert "wearing torn black wool aba cloak" in sonuc[0]["desc_en"]
 
 
 def test_turkce_tarif_de_alanlardan_birlesir_ve_kartin_adiyla_baslar(tmp_path):
-    """Secilen oneri kartin Turkce metni olur: sahne cumlesi degil, ad + gorsel alanlar (yas, yapi, yuz...)."""
+    """Secilen oneri kartin Turkce metni olur: sahne cumlesi degil, ad + 12 gorsel alan (yas, yapi, yuz...)."""
     llm, _ = _kayitci([UC_KARAKTER])
     tr = cs.oner(_film(tmp_path), CONT, "characters", "deli_marangoz", "", llm=llm)[0]["desc_tr"]
     assert tr.startswith("Deli Marangoz, ")
-    for alan in ("yas", "yapi", "yuz", "sac", "kiyafet", "ifade", "ayirt"):
+    for alan in csp.KARAKTER_GORSEL_ALANLARI:
         assert f"tr {UC_KARAKTER[0][alan]}" in tr
 
 
@@ -255,8 +269,9 @@ def test_gunun_saati_alt_dizgi_olan_kardes_adi_yuzunden_elenmez(tmp_path):
 
 
 def test_giysisiz_yaratikta_kiyafet_tarife_girmez():
-    derlenen = csp.derle("characters", _karakter(1, kiyafet="none"))
+    derlenen = csp.derle("characters", _karakter(1, tur="yaratik", kiyafet="none"))
     assert derlenen is not None and "wearing" not in derlenen["desc_en"] and "tr none" not in derlenen["desc_tr"]
+    assert derlenen["tur"] == "yaratik" and derlenen["alanlar"]["kiyafet"] == "none"
 
 
 def test_donem_satiri_kiyafet_ve_mimarinin_doneme_ait_olmasini_ister(tmp_path):
@@ -265,7 +280,7 @@ def test_donem_satiri_kiyafet_ve_mimarinin_doneme_ait_olmasini_ister(tmp_path):
 
 
 def test_ingilizce_alanda_buyuk_i_turkce_noktasiz_i_olmaz():
-    derlenen = csp.derle("characters", {**_karakter(1, ifade="Intense focus"), "ifade_tr": "Islak bakış"})
+    derlenen = csp.derle("characters", {**_karakter(1, yuz="Intense focus, gaunt cheeks"), "yuz_tr": "Islak bakış, çökmüş yanaklar"})
     assert "intense focus" in derlenen["desc_en"] and "ıslak bakış" in derlenen["desc_tr"]
 
 

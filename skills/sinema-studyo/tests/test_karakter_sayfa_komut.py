@@ -308,3 +308,35 @@ def test_sayfa_panel_yalniz_dogrulanmis_dosyalari_kopyalar(ortam, capsys, tmp_pa
     yeni = kl / "ayse__sayfa__s42_r1"
     assert not (yeni / "bag.txt").exists() and not (yeni / "fazla.png").exists()
     assert (yeni / "sayfa.json").exists() and (yeni / "goz.png.json").exists()
+
+
+def test_sayfa_continuity_alanlarini_detay_panellerine_ve_propa_iletir(ortam, capsys):
+    film, cagrilar, _ = ortam
+    cont = {
+        "characters": {
+            "ayse": {
+                "description": TARIF,
+                "tur": "insan",
+                "alanlar": {
+                    "yuz": "oval calm face",
+                    "goz": "hazel irises, dark brows",
+                    "sac": "dark braided hair",
+                    "ten": "warm olive skin",
+                    "eller": "calloused bare hands, silver ring",
+                    "ayakkabi": "worn ankle leather boots",
+                    "tasinan": "tarnished brass compass",
+                },
+            }
+        }
+    }
+    (film / "continuity.json").write_text(json.dumps(cont), encoding="utf-8")
+    kk.k_sayfa(_a())
+    out = _json(capsys)
+    assert out["prop"] == "tarnished brass compass" and out["prop_kaynak"] == "alanlar"
+    by_panel = {c["cikti"].stem: c["prompt"] for c in cagrilar}
+    assert "hazel irises, dark brows" in by_panel["goz"] and "olive field jacket" not in by_panel["goz"]
+    assert "calloused bare hands, silver ring" in by_panel["eller"]
+    assert "worn ankle leather boots" in by_panel["ayakkabi"]
+    assert "tarnished brass compass" in by_panel["prop"]
+    assert "oval calm face" in by_panel["yuz_on"] and "dark braided hair" in by_panel["yuz_on"]
+    assert TARIF in by_panel["on"]

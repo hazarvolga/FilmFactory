@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from .. import cast_suggest
 from ..approvals import skill_error
 from ..brief_draft import _yorumcu
-from ..cast_ai import translate, unload_model
+from ..cast_ai import structure_character, translate, unload_model
 from ..editors import atomic_write_json, save_continuity
 from ..guards import (
     dry_run_store,
@@ -38,6 +38,7 @@ from . import cast_gate
 import _karakter  # skill module  # isort: skip
 import _karakter_sayfa  # skill module  # isort: skip
 import _kart_oner  # skill module  # isort: skip
+import _kart_profil  # skill module  # isort: skip
 import _ortak  # skill module  # isort: skip
 import _yapi  # skill module (on sys.path via brief_draft)  # isort: skip
 
@@ -94,6 +95,7 @@ class TranslateRequest(BaseModel):
     text: str
     mode: str
     kind: str = "karakter"
+    item_id: str = ""
 
 
 class ContinuitySuggestRequest(BaseModel):
@@ -232,6 +234,18 @@ async def get_cast(slug: str) -> dict[str, Any]:
                 "tur": _karakter.karakter_turu(e) if group == "characters" else str(e.get("tur") or ""),
                 "tur_acik": e.get("tur") in _karakter.TURLER if group == "characters" else None,
             }
+            if group == "characters":
+                item["alanlar"] = _kart_profil.karakter_alanlari(e)
+                raw_tr = e.get("alanlar_tr") if isinstance(e.get("alanlar_tr"), dict) else {}
+                item["alanlar_tr"] = {
+                    k: str(raw_tr[k]).strip()
+                    for k in _kart_profil.KARAKTER_GORSEL_ALANLARI
+                    if isinstance(raw_tr.get(k), str) and raw_tr[k].strip()
+                }
+                raw_on = e.get("onerilen_alanlar") if isinstance(e.get("onerilen_alanlar"), list) else []
+                item["onerilen_alanlar"] = [
+                    str(k) for k in raw_on if str(k) in _kart_profil.KARAKTER_GORSEL_ALANLARI
+                ]
             if group == "objects":
                 glb_rel_path, glb_previews = read_object_glb_info(film, ad, e)
                 item["glb_rel_path"] = glb_rel_path
@@ -288,8 +302,18 @@ async def get_cast(slug: str) -> dict[str, Any]:
 
 
 @router.post("/projects/{slug}/cast/translate")
-async def post_translate(slug: str, body: TranslateRequest) -> dict[str, str]:
+async def post_translate(slug: str, body: TranslateRequest) -> dict[str, Any]:
     validate_slug(slug)
+    item_id = (body.item_id or "").strip()
+    if item_id and not AD_RE.match(item_id):
+        raise HTTPException(status_code=422, detail="Kısa ad yalnız küçük harf, rakam ve alt çizgi içermeli.")
+    if body.mode == "tr2en" and body.kind == "karakter":
+        film = get_project_dir(slug)
+        async with gpu_coordinator.lease(f"Kadro yapilandirma: {slug}", kind="mlx", wait_timeout_s=15.0):
+            try:
+                return await asyncio.to_thread(structure_character, body.text, film_dir=film, item_id=item_id)
+            finally:
+                await asyncio.to_thread(unload_model)
     async with gpu_coordinator.lease(f"Kadro ceviri: {slug}", kind="mlx", wait_timeout_s=15.0):
         try:
             return {"text": await asyncio.to_thread(translate, body.text, body.mode, body.kind)}
@@ -568,15 +592,16 @@ async def put_character_kind(slug: str, ad: str, body: KindRequest) -> dict[str,
     return {"id": ad, "tur": body.tur}
 
 
-def _llm_cagri(sistem: str, kullanici: str, sicaklik: float, sema: dict[str, Any]) -> list[dict[str, str]]:
-    """Yerel dil modeline grubun kendi semasiyla sorar (cekirdek skill'de: `_kart_oner.yerel_llm`)."""
+def _llm_cagri(sistem: str, kullanici: str, sicaklik: float, sema: dict[str, Any]) -> list[dict[str, Any]]:
+    """Hikaye dil modeline grubun kendi semasiyla sorar (cekirdek skill'de: `_kart_oner.yerel_llm`)."""
     return _kart_oner.yerel_llm(sistem, kullanici, sicaklik, sema)
 
 
 @router.post("/projects/{slug}/continuity/suggest")
 async def post_continuity_suggest(slug: str, body: ContinuitySuggestRequest) -> dict[str, Any]:
     """Kartin KENDISINE ozel en cok 3 FLUX tarifi onerir; her sekme kendi alan semasiyla ve senaryo sahnelerinden gelen
-    kanitla calisir. Gecersiz secenek elenir, en cok 3 kez sorulur; model kapaliysa yalniz mevcut tarif + donem doner."""
+    kanitla calisir. `characters` grubunda belirlenimci oz-denetim + 1 tekrar uygulanir; hic gecerli oneri kalmazsa
+    `neden` dondurulur."""
     validate_slug(slug)
     if body.group not in GROUPS:
         raise HTTPException(status_code=422, detail="Bilinmeyen sureklilik grubu.")
@@ -584,10 +609,10 @@ async def post_continuity_suggest(slug: str, body: ContinuitySuggestRequest) -> 
     cont = read_continuity(slug)["continuity"]
     async with gpu_coordinator.lease(f"Sureklilik onerisi ({body.item_id}): {slug}", kind="mlx", wait_timeout_s=15.0):
         try:
-            suggestions = await asyncio.to_thread(
-                cast_suggest.oner, film, cont, body.group, body.item_id, body.current_text, _llm_cagri
+            suggestions, neden = await asyncio.to_thread(
+                cast_suggest.oner_sonuc, film, cont, body.group, body.item_id, body.current_text, _llm_cagri
             )
-            return {"ok": True, "suggestions": suggestions}
+            return {"ok": True, "suggestions": suggestions, **({"neden": neden} if neden else {})}
         finally:
             await asyncio.to_thread(unload_model)
 
