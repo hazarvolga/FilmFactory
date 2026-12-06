@@ -126,7 +126,10 @@ def k_calistir(a):
             _is_guncelle(is_["id"], durum="atlandi", **{"not": is_["not"]})
             print(f"#{is_['id']} atlandi (bitise sigmiyor)")
             continue
-        cmd = kafein + [sys.executable, str(_ortak.SCRIPTS / "sinema.py"), *is_["komut"]]
+        is_komut = list(is_["komut"])
+        if a.hata_durdur and is_komut and is_komut[0] == "cekim" and "--hata-durdur" not in is_komut:
+            is_komut.append("--hata-durdur")
+        cmd = kafein + [sys.executable, str(_ortak.SCRIPTS / "sinema.py"), *is_komut]
         print(f"#{is_['id']} basliyor: {' '.join(is_['komut'])}")
         if a.dry_run:
             print("   $ " + " ".join(cmd))

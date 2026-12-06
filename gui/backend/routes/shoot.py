@@ -210,6 +210,11 @@ def _shoot_parca_bilgisi(slug: str, body: ShootRequest) -> tuple[list[dict[str, 
             pp = ck.parca_plani(s, kt, init=init_var, zorla=body.zorla, katman=body.katman)
         except SystemExit:
             continue
+        haric = sorted(ck.yasakli_tohumlar(log, pp["shot_id"]))
+        if body.seed and body.seed.strip():
+            secilen_tohumlar = [int(x.strip()) for x in body.seed.split(",") if x.strip().isdigit()]
+        else:
+            secilen_tohumlar = ck.otomatik_tohumlar_sec(s, log)
         bilgiler.append({
             "shot_id": pp["shot_id"],
             "duration_s": pp["duration_s"],
@@ -221,8 +226,10 @@ def _shoot_parca_bilgisi(slug: str, body: ShootRequest) -> tuple[list[dict[str, 
             "kirpildi": pp["kirpildi"],
             "parcalandi": pp["parcalandi"],
             "kanit": pp["kanit"],
+            "secilen_tohumlar": secilen_tohumlar,
+            "haric_tohumlar": haric,
         })
-        n_seed = seed_carpan or max(1, len(s.get("seeds") or [42]))
+        n_seed = seed_carpan or max(1, len(secilen_tohumlar))
         toplam_sn += ck.parca_sure_tahmini(body.katman, pp["parca_kareleri"], ilk_init=init_var) * n_seed
     return bilgiler, katman_kanit, toplam_sn
 

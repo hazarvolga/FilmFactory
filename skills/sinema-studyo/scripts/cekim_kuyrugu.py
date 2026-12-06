@@ -1074,6 +1074,11 @@ def plan_yeniden_kur(p, yeni_shot, cont, film=None):
         prompt = prompt + "\n" + p["kuyruk_satiri"]
     h3_uzunluk_uyarisi(yeni_shot.get("id"), prompt)
     seed = int(yeni_shot.get("seed") if yeni_shot.get("seed") is not None else p["seed"])
+    if film is not None:
+        yasakli = yasakli_tohumlar(take_log_oku(film), yeni_shot.get("id"))
+        if seed in yasakli:
+            seed = yeni_kullanilmamis_tohum(seed, yasakli)
+            yeni_shot = {**yeni_shot, "seed": seed}
     ph = hashlib.sha1(hash_kaynak_kur(prompt, p.get("end"), p.get("ref"), p.get("kuyruk_s"),
                                       p.get("kuyruk_ref", False)).encode("utf-8")).hexdigest()[:7]
     parca = p["take"].split("__")
@@ -1081,6 +1086,50 @@ def plan_yeniden_kur(p, yeni_shot, cont, film=None):
     adim = int(parca[-1][1:]) if len(parca) > 4 and parca[-1][1:].isdigit() else ADIM_VARSAYILAN
     return {**p, "shot": yeni_shot, "seed": seed, "prompt": prompt, "ph": ph,
             "take": take_adi(yeni_shot["id"], katman, seed, ph, adim)}
+
+
+def yasakli_tohumlar(log, shot_id):
+    """Planin take-log kayitlarinda RED veya HATA/takilma gecmisi olan tohumlari dondurur."""
+    yasak = set()
+    for r in log or []:
+        if r.get("shot") != shot_id:
+            continue
+        karar = str(r.get("karar") or "").strip().upper()
+        kapi = str(r.get("kapi") or "").strip().upper()
+        hata_s = str(r.get("hata_sinifi") or "").strip().lower()
+        not_m = str(r.get("not") or "").lower()
+        kotu = (
+            karar == "RED"
+            or kapi in ("RED", "HATA")
+            or "takildi" in not_m
+            or hata_s in ("takildi", "durduruldu", "donuk", "kare", "gurultu", "genel")
+        )
+        if not kotu:
+            continue
+        ham_seed = str(r.get("seed") or "").strip()
+        if ham_seed.lstrip("-").isdigit():
+            yasak.add(int(ham_seed))
+    return yasak
+
+
+def yeni_kullanilmamis_tohum(taban_tohum, yasakli):
+    """Yasakli kumesinde olmayan deterministik yeni bir tam sayi tohum uretir."""
+    aday = int(taban_tohum)
+    while aday in yasakli:
+        aday += 101
+    return aday
+
+
+def otomatik_tohumlar_sec(shot, log, *, mevcut_tohumlar=None):
+    """Kullanici --seed vermediginde RED/HATA/takilma gecmisi olan tohumlari atlayarak tohum listesi secer."""
+    ham = [int(x) for x in (shot.get("seeds") or [42])]
+    yasakli = yasakli_tohumlar(log, shot.get("id")) | {int(x) for x in (mevcut_tohumlar or ())}
+    secilen = []
+    for s in ham:
+        yeni = yeni_kullanilmamis_tohum(s, yasakli)
+        secilen.append(yeni)
+        yasakli.add(yeni)
+    return secilen
 
 
 def bolge_kapisi(sl):
@@ -1150,10 +1199,39 @@ def kare_hazirla(src, cikti, w, h):
 
 
 _ILERLEME_RE = re.compile(r"(%|\bstep\b|\bframe|\bsampling|\bdecoding|\bencoding|\bloading)", re.IGNORECASE)
+ILERLEME_ZAMAN_ASIMI_DK = 10.0
 
 
 class Durduruldu(Exception):
     """SIGTERM (pilot Durdur): cekim temiz durur, yarim take birakilmaz."""
+
+
+class Takildi(Exception):
+    """sd-cli ilerlemesi belirlenen sure boyunca degismedi; surec grubu kesildi."""
+
+    def __init__(self, sure_sn):
+        self.sure_sn = float(sure_sn)
+        self.bekleme_dk = self.sure_sn / 60.0
+        if self.bekleme_dk >= 0.1:
+            dk_metni = sn_metni(self.bekleme_dk)
+        else:
+            dk_metni = f"{self.bekleme_dk:.2f}".rstrip("0").rstrip(".").replace(".", ",") or "0,01"
+        self.not_metni = f"takildi (ilerleme yok {dk_metni} dk)"
+        super().__init__(self.not_metni)
+
+
+def ilerleme_zaman_asimi_sn(cli_dk=None):
+    """Ilerleme bekcisi zaman asimi (sn): CLI --takilma-dk > env > ayarlar > varsayilan 10 dk."""
+    if cli_dk is not None:
+        return max(0.0, float(cli_dk) * 60.0)
+    env_sn = os.environ.get("SINEMA_H3_TAKILMA_SN")
+    if env_sn and env_sn.strip():
+        return max(0.0, float(env_sn.strip()))
+    env_dk = os.environ.get("SINEMA_H3_TAKILMA_DK")
+    if env_dk and env_dk.strip():
+        return max(0.0, float(env_dk.strip()) * 60.0)
+    dk = float(_ortak.ayarlar().get("h3_takilma_dk", ILERLEME_ZAMAN_ASIMI_DK))
+    return max(0.0, dk * 60.0)
 
 
 def _sigterm(_sig, _frame):
@@ -1192,8 +1270,8 @@ def durduruldu_yaz(film, satir):
                                          if x)})
 
 
-def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None, bellek_ornek_cb=None):
-    """sd-cli ciktisini log dosyasina kaydederken ilerleme satirlarini ve nabzi canli stdout'a basar."""
+def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None, stall_timeout_s=None, bellek_ornek_cb=None):
+    """sd-cli ciktisini log dosyasina kaydederken ilerleme satirlarini, nabzi ve takilma bekcisini izler."""
     out = out_stream if out_stream is not None else sys.stdout
     t0 = time.monotonic()
     proc = subprocess.Popen(
@@ -1204,21 +1282,34 @@ def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None, bellek_ornek_c
     )
     assert proc.stdout is not None
     try:
-        return _sd_cli_izle(proc, logf, out, t0, heartbeat_s, bellek_ornek_cb=bellek_ornek_cb)
+        return _sd_cli_izle(
+            proc,
+            logf,
+            out,
+            t0,
+            heartbeat_s,
+            stall_timeout_s=stall_timeout_s,
+            bellek_ornek_cb=bellek_ornek_cb,
+        )
     except Durduruldu:
         _surec_agaci.agaci_durdur(proc.pid)
         proc.wait()
         raise
 
 
-def _sd_cli_izle(proc, logf, out, t0, heartbeat_s, bellek_ornek_cb=None):
+def _sd_cli_izle(proc, logf, out, t0, heartbeat_s, stall_timeout_s=None, bellek_ornek_cb=None):
     son_bildirim = t0
+    son_ilerleme = t0
     son_satir = ""
+    son_ham_satir = ""
     fd = proc.stdout.fileno()
     buf = b""
+    bekleme = min(1.0, max(0.05, heartbeat_s))
+    if stall_timeout_s is not None and stall_timeout_s > 0:
+        bekleme = min(bekleme, max(0.05, stall_timeout_s / 4.0))
     with open(logf, "w", encoding="utf-8") as lf:
         while True:
-            ready, _, _ = select.select([fd], [], [], min(1.0, max(0.05, heartbeat_s)))
+            ready, _, _ = select.select([fd], [], [], bekleme)
             simdi = time.monotonic()
             if bellek_ornek_cb is not None:
                 bellek_ornek_cb()
@@ -1240,6 +1331,9 @@ def _sd_cli_izle(proc, logf, out, t0, heartbeat_s, bellek_ornek_cb=None):
                         lf.write(parca + "\n")
                         lf.flush()
                         temiz = parca.strip()
+                        if temiz and temiz != son_ham_satir:
+                            son_ham_satir = temiz
+                            son_ilerleme = simdi
                         if temiz and _ILERLEME_RE.search(temiz) and temiz != son_satir:
                             print(f"    [sd-cli] {temiz}", file=out, flush=True)
                             son_satir = temiz
@@ -1250,6 +1344,16 @@ def _sd_cli_izle(proc, logf, out, t0, heartbeat_s, bellek_ornek_cb=None):
                 if simdi - son_bildirim >= heartbeat_s:
                     print(f"    [sd-cli] calisiyor... ({simdi - t0:.0f} sn)", file=out, flush=True)
                     son_bildirim = simdi
+            if stall_timeout_s is not None and stall_timeout_s > 0 and (simdi - son_ilerleme) >= stall_timeout_s:
+                lf.write(f"\n[BEKCI] ilerleme yok ({stall_timeout_s:.1f} sn); surec grubu sonlandiriliyor.\n")
+                lf.flush()
+                _surec_agaci.agaci_durdur(proc.pid, bekle_sn=1.5)
+                try:
+                    proc.wait(timeout=2.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                raise Takildi(stall_timeout_s)
         if buf:
             kalan = buf.decode("utf-8", errors="replace")
             lf.write(kalan + ("\n" if not kalan.endswith("\n") else ""))
@@ -1496,6 +1600,10 @@ def main():
                     help="tek kisa plan uzerinde katman kare tavanini olc ve JSON kanitina yaz")
     ap.add_argument("--kare", help="--olcum icin virgulle kare listesi (orn. 97,121,145; 17k+5 izgarasina oturtulur)")
     ap.add_argument("--cikti", help="--olcum cikti JSON yolu (varsayilan configs/h3-katman-olcum.json)")
+    ap.add_argument("--takilma-dk", type=float, default=None,
+                    help="sd-cli ilerlemesi N dakika degismezse sureci kes (varsayilan 10 dk; 0 kapatir)")
+    ap.add_argument("--hata-durdur", action="store_true",
+                    help="bir plan HATA verirse sonraki planlara gecmeden kuyrugu durdur")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     if adim_sorunu(a.adim, a.katman):
@@ -1618,7 +1726,7 @@ def main():
         kuyruk_ref = kuyruk_referansi(s)
         hash_kaynak = hash_kaynak_kur(prompt, end_kaynak, ref, kuyruk_s, kuyruk_ref)
         ph = hashlib.sha1(hash_kaynak.encode("utf-8")).hexdigest()[:7]
-        seeds = [int(x) for x in a.seed.split(",")] if a.seed else [int(x) for x in (s.get("seeds") or [42])]
+        seeds = [int(x) for x in a.seed.split(",")] if a.seed else otomatik_tohumlar_sec(s, log)
         onceden.add(s["id"])
         ref_mods = ref_mod_ozeti(s, cont)
         for seed in seeds:
@@ -1670,6 +1778,8 @@ def main():
     def olcum(take, kapi):
         return olcumler.get(take) or {"kapi": kapi, "sinif": "genel" if kapi == "HATA" else "", "gurultu": "",
                                       "take": take}
+
+    takilma_sn = ilerleme_zaman_asimi_sn(a.takilma_dk)
 
     def _sd_cmd(pfile_yol, kare_sayisi, raw_yol, seed_deger, init_gorsel, end_gorsel, ref_klasor, ref_gorseller):
         cmd = [str(SD_CLI), "-M", "vid_gen",
@@ -1794,7 +1904,7 @@ def main():
                 print(f"    [parca {idx}/{len(parcalar)}] {pkare} kare...", flush=True)
                 cmd = _sd_cmd(parca_pfile, pkare, parca_raw, p["seed"], parca_init, parca_end,
                               ref_klasor if idx == 1 else None, ref.get("gorseller"))
-                rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, parca_log)
+                rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, parca_log, stall_timeout_s=takilma_sn)
                 log_metni = parca_log.read_text(encoding="utf-8", errors="replace") if parca_log.exists() else ""
                 if rc != 0 or not parca_raw.exists() or parca_raw.stat().st_size == 0:
                     satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
@@ -1821,6 +1931,19 @@ def main():
 
             parcalari_birlestir(parca_raws, p["kare"], raw, fps=FPS)
             return _take_sonrasi(p, raw, mp4, zincir_video, time.time() - t0, not_parcalari)
+        except Takildi as exc:
+            yarim_birak([*parca_raws, raw, mp4])
+            satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
+                     "katman": a.katman, "genislik": kt["w"], "yukseklik": kt["h"], "kare": p["kare"],
+                     "seed": p["seed"], "prompt_hash": p["ph"],
+                     "baslangic_karesi": p["init"][0] if p["init"] else "",
+                     "sure_sn": f"{time.time() - t0:.0f}", "take": p["take"],
+                     "kapi": "HATA", "hata_sinifi": "takildi",
+                     "not": "; ".join(x for x in (*not_parcalari, exc.not_metni) if x)}
+            take_log_yaz(film, satir)
+            olcumler[p["take"]] = {"kapi": "HATA", "sinif": "takildi", "gurultu": "", "take": p["take"]}
+            print(f"    HATA: {p['take']} {exc.not_metni}; surec grubu sonlandirildi.", file=sys.stderr, flush=True)
+            return "HATA"
         except Durduruldu:
             kesilen_takeler.append(p["take"])
             yarim_birak([*parca_raws, raw, mp4])
@@ -1831,7 +1954,7 @@ def main():
             raise
 
     def _cek_ve_olc(p, cmd, raw, mp4, logf, zincir_video, t0, not_parcalari):
-        rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf)
+        rc = sd_cli_calistir(["/usr/bin/time", "-l"] + cmd, logf, stall_timeout_s=takilma_sn)
         sure = time.time() - t0
         satir = {"zaman": datetime.datetime.now().isoformat(timespec="seconds"), "shot": p["shot"]["id"],
                  "katman": a.katman, "genislik": kt["w"], "yukseklik": kt["h"], "kare": p["kare"], "seed": p["seed"],
@@ -1853,10 +1976,11 @@ def main():
         return _take_sonrasi(p, raw, mp4, zincir_video, sure, not_parcalari)
 
     yedekli = 0
+    hatali = 0
     kesilen_takeler = []        # SIGTERM take ortasinda geldiyse kesilen take adlari
 
     def kos():
-        nonlocal red, yedekli
+        nonlocal red, yedekli, hatali
         for i, p in enumerate(plan, 1):
             if (film / "04_cekim" / "DUR").exists():
                 print("DUR dosyasi bulundu: kuyruk temiz durdu.")
@@ -1897,7 +2021,10 @@ def main():
                               f"kurtarma plani: sinema.py kurtarma oner {film.name} --shot {p['shot']['id']} "
                               "--hata genel --deneme 4")
             if kapi == "HATA":
-                sys.exit(1)
+                hatali += 1
+                if a.hata_durdur:
+                    sys.exit(1)
+                continue
             if kapi == "RED":
                 red += 1
             kosu_take.setdefault(p["shot"]["id"], p["take"])
@@ -1906,6 +2033,9 @@ def main():
 
 
         print("\nBitti. Paftalar: 04_cekim/sheets/ · karar icin take-log.csv 'karar' sutunu (SECILDI/YEDEK/RED).")
+        if hatali:
+            print(f"{hatali} plan HATA ile sonuclandi; take-log.csv ve logs/ klasorunu inceleyin.", file=sys.stderr)
+            sys.exit(1)
         kod, uyari = kosu_sonu(red, yedekli)
         if uyari:
             print(uyari)
