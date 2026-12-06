@@ -166,75 +166,61 @@ def _import_cekim_kuyrugu() -> Any:
     return cekim_kuyrugu
 
 
+def _import_h3_tahmin() -> Any:
+    scripts_dir = str(SINEMA_PY.parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import _h3_tahmin  # type: ignore[import-not-found]
+    return _h3_tahmin
+
+
+def _etkin_guvenli_mod(slug: str, body: ShootRequest) -> bool:
+    """onaylar.json film ayari ile istek secimini tek kaynak _h3_tahmin.etkin_guvenli_mod uzerinden cozer."""
+    h3 = _import_h3_tahmin()
+    try:
+        film_dir = get_project_dir(slug)
+    except HTTPException:
+        return bool(body.guvenli_mod)
+    return bool(h3.etkin_guvenli_mod(film_dir, body.guvenli_mod))
+
+
 def _estimate_measured(katman: str, adim: int, *, guvenli_mod: bool = False) -> bool:
     """Time estimates are measured when step count is 6 and layer evidence is 'olculdu'."""
     if adim != DEFAULT_STEPS:
         return False
     ck = _import_cekim_kuyrugu()
-    tablo = ck.katman_tablosu(api_bicimi=True, guvenli_mod=guvenli_mod)
-    return tablo.get(katman, {}).get("kanit") == "olculdu"
+    tablo = ck.katman_tablosu(guvenli_mod=guvenli_mod)
+    return ck.kanit_norm(tablo.get(katman, {}).get("kanit")) == "olculdu"
+
+
+def _shoot_tahmin(slug: str, body: ShootRequest, *, guvenli_mod: bool | None = None) -> dict[str, Any]:
+    """Tek kaynak _h3_tahmin uzerinden kapsamdaki H3 planlari icin parca, tohum ve sure tahmini."""
+    h3 = _import_h3_tahmin()
+    film_dir = get_project_dir(slug)
+    etkin = _etkin_guvenli_mod(slug, body) if guvenli_mod is None else bool(guvenli_mod)
+    return h3.h3_plani_tahmin(
+        film_dir,
+        body.katman,
+        guvenli_mod=etkin,
+        sadece=body.sadece,
+        oncelik=body.oncelik,
+        seed=body.seed,
+        secilenler=body.secilenler,
+        zorla=body.zorla,
+        pickup_dahil=True,
+        hata_firlat=False,
+    )
 
 
 def _shoot_parca_bilgisi(slug: str, body: ShootRequest) -> tuple[list[dict[str, Any]], str, str, float]:
     """Kapsamdaki her H3 plani icin parcalama/sure ozeti, katman kaniti, olcum modu ve toplam sure tahmini (sn)."""
-    ck = _import_cekim_kuyrugu()
-    film_dir = get_project_dir(slug)
-    sl_path = film_dir / "03_previz" / "shotlist.json"
-    try:
-        sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.is_file() else {}
-    except (OSError, ValueError):
-        sl = {}
-    kt = ck.katman_coz(body.katman, sl.get("aspect") or sl.get("aspect_ratio"), guvenli_mod=body.guvenli_mod)
-    katman_kanit = ck.kanit_norm(kt.get("kanit"))
-    olcum_modu = ck.olcum_modu_norm(kt.get("olcum_modu"), varsayilan=("guvenli" if body.guvenli_mod else "standart"))
-    log = ck.take_log_oku(film_dir)
-    raw_shots = list(sl.get("shots") or []) if isinstance(sl, dict) else []
-    try:
-        raw_shots = [*raw_shots, *ck.pickup_planlari(film_dir, raw_shots)]
-    except Exception:  # noqa: BLE001
-        pass
-    shots = [s for s in raw_shots if isinstance(s, dict) and str(s.get("engine") or "h3").lower() == "h3"]
-    if body.sadece and body.sadece.strip():
-        ids = {x.strip() for x in body.sadece.split(",") if x.strip()}
-        shots = [s for s in shots if s.get("id") in ids]
-    if body.oncelik and body.oncelik.strip():
-        op = {x.strip().upper() for x in body.oncelik.split(",") if x.strip()}
-        shots = [s for s in shots if str(s.get("priority", "")).upper() in op]
-    if body.secilenler:
-        shots = [s for s in shots if ck.secili_take(log, s.get("id"), "taslak")]
-
-    bilgiler: list[dict[str, Any]] = []
-    toplam_sn = 0.0
-    seed_carpan = len([x for x in body.seed.split(",") if x.strip()]) if (body.seed and body.seed.strip()) else 0
-    for s in shots:
-        init_var = bool(s.get("chain_from") or s.get("keyframe"))
-        try:
-            pp = ck.parca_plani(s, kt, init=init_var, zorla=body.zorla, katman=body.katman)
-        except SystemExit:
-            continue
-        haric = sorted(ck.yasakli_tohumlar(log, pp["shot_id"]))
-        if body.seed and body.seed.strip():
-            secilen_tohumlar = [int(x.strip()) for x in body.seed.split(",") if x.strip().isdigit()]
-        else:
-            secilen_tohumlar = ck.otomatik_tohumlar_sec(s, log)
-        bilgiler.append({
-            "shot_id": pp["shot_id"],
-            "duration_s": pp["duration_s"],
-            "gercek_sure_sn": pp["gercek_sure_sn"],
-            "gercek_kare": pp["gercek_kare"],
-            "tavan_kare": pp["tavan_kare"],
-            "parca_sayisi": pp["parca_sayisi"],
-            "parca_sure_sn": pp["parca_sure_sn"],
-            "kirpildi": pp["kirpildi"],
-            "parcalandi": pp["parcalandi"],
-            "kanit": pp["kanit"],
-            "olcum_modu": pp.get("olcum_modu", olcum_modu),
-            "secilen_tohumlar": secilen_tohumlar,
-            "haric_tohumlar": haric,
-        })
-        n_seed = seed_carpan or max(1, len(secilen_tohumlar))
-        toplam_sn += ck.parca_sure_tahmini(body.katman, pp["parca_kareleri"], ilk_init=init_var, guvenli_mod=body.guvenli_mod) * n_seed
-    return bilgiler, katman_kanit, olcum_modu, toplam_sn
+    tahmin = _shoot_tahmin(slug, body)
+    return (
+        tahmin["parca_bilgisi"],
+        tahmin["katman_kanit"],
+        tahmin["olcum_modu"],
+        float(tahmin["toplam_sn"]),
+    )
 
 
 def _clean_priorities(oncelik: str | None) -> str:
@@ -288,7 +274,7 @@ def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
         argv.append("--zorla")
     if body.bellek_devri:
         argv.append("--bellek-devri")
-    if body.guvenli_mod:
+    if _etkin_guvenli_mod(slug, body):
         argv.append("--guvenli-mod")
     return argv
 
@@ -319,6 +305,7 @@ def _preview_blockers(slug: str, body: ShootRequest, h3_gate_error: str) -> list
 async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
     validate_slug(slug)
     state = read_project_state(slug)
+    etkin_guvenli = _etkin_guvenli_mod(slug, body)
     argv = _build_shoot_argv(slug, body)
     code, out, err = await runner.run_capture("cekim", [*argv, "--dry-run"], timeout=30.0)
     telemetry = await collect_telemetry()
@@ -328,38 +315,60 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
     for line in out.splitlines():
         s = line.strip()
         low = s.lower()
-        m_plan = re.search(r"(sc\d+_sh\d+__[^\s]+)", s)
+        m_plan = re.search(r"(sc\d+_sh\d+(?:_pk\d+)?__[^\s]+)", s)
         if m_plan and any(tok in low for tok in ("atlandi", "atlanacak", "mevcut", "var (")):
             skipped_count += 1
         elif m_plan:
             takes_planned.append({"take": m_plan.group(1), "line": s})
 
-    m_est = re.search(r"tahmini.*?([\d.]+)\s*(dk|saat)", out, re.IGNORECASE)
     layer_info = LAYER_SPECS[body.katman]
-    parca_bilgisi, katman_kanit, olcum_modu, parca_toplam_sn = _shoot_parca_bilgisi(slug, body)
+    tahmin = _shoot_tahmin(slug, body, guvenli_mod=etkin_guvenli)
+    parca_bilgisi = tahmin["parca_bilgisi"]
+    katman_kanit = tahmin["katman_kanit"]
+    olcum_modu = tahmin["olcum_modu"]
+    plan_hatalari = list(tahmin["hatalar"])
     ck = _import_cekim_kuyrugu()
-    if m_est:
+
+    m_est = re.search(r"tahmini.*?([\d.]+)\s*(dk|saat)", out, re.IGNORECASE)
+    m_range = re.search(r"yeniden\s+cekim\s+payiyla:\s*~?[\d.]+-([\d.]+)\s*dk", out, re.IGNORECASE)
+    if skipped_count > 0 and m_est:
         val = float(m_est.group(1))
         est_min = round(val * 60.0 if m_est.group(2).lower() == "saat" else val, 1)
-    elif parca_bilgisi and len(takes_planned) > 0:
-        est_min = round(parca_toplam_sn / 60.0, 1)
+        est_max = (
+            round(float(m_range.group(1)), 1)
+            if m_range
+            else round(est_min * (1.0 + ck.RED_YENIDEN_CEKIM_ORANI), 1)
+        )
+    elif parca_bilgisi and (len(takes_planned) > 0 or skipped_count == 0):
+        est_min = float(tahmin["toplam_dk"])
+        est_max = float(tahmin["ust_dk"])
+    elif m_est:
+        val = float(m_est.group(1))
+        est_min = round(val * 60.0 if m_est.group(2).lower() == "saat" else val, 1)
+        est_max = (
+            round(float(m_range.group(1)), 1)
+            if m_range
+            else round(est_min * (1.0 + ck.RED_YENIDEN_CEKIM_ORANI), 1)
+        )
     else:
-        carpan = ck.GUVENLI_MOD_SURE_CARPANI if body.guvenli_mod else 1.0
-        est_min = round(len(takes_planned) * layer_info["per_shot_min"] * carpan, 1)
-    est_max = round(est_min * (1.0 + ck.RED_YENIDEN_CEKIM_ORANI), 1)
-    toplam_parca_sayisi = sum(int(p["parca_sayisi"]) for p in parca_bilgisi)
+        est_min = 0.0
+        est_max = 0.0
+    toplam_parca_sayisi = int(tahmin["toplam_parca_sayisi"])
 
     approvals = await read_approvals(slug)
     is_preview = _is_single_shot_preview(body)
     preview_blockers = _preview_blockers(slug, body, state["h3_gate_error"]) if is_preview else []
     closed_gates = preview_blockers if is_preview else closed_for(approvals, SHOOT_GATES)
-    gates_ok = (code != 3) and not state["h3_gate_error"] and not closed_gates
-    confirm_token = dry_run_store.issue(["cekim", *argv]) if (code == 0 and gates_ok) else None
+    ok = (code == 0) and not plan_hatalari
+    gates_ok = (code != 3) and not state["h3_gate_error"] and not closed_gates and not plan_hatalari
+    confirm_token = dry_run_store.issue(["cekim", *argv]) if (ok and gates_ok) else None
+    stderr_out = err or ("\n".join(plan_hatalari) if plan_hatalari else "")
 
     return {
-        "ok": code == 0,
+        "ok": ok,
         "exit_code": code,
         "gates_ok": gates_ok,
+        "plan_hatalari": plan_hatalari,
         "brief_gate_error": state["brief_gate_error"],
         "h3_gate_error": state["h3_gate_error"],
         "closed_gates": closed_gates,
@@ -367,11 +376,11 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
         "gate_warnings": approvals["warnings"],
         "grammar_warnings": approvals.get("gramer", []),
         "layer": body.katman,
-        "layer_resolution": _layer_resolution(body.katman, state["aspect_specs"], layer_info["res"]),
+        "layer_resolution": _layer_resolution(body.katman, state["aspect_specs"], tahmin["cozunurluk"] or layer_info["res"]),
         "layer_steps": body.adim,
-        "guvenli_mod": bool(body.guvenli_mod),
+        "guvenli_mod": etkin_guvenli,
         "olcum_modu": olcum_modu,
-        "estimate_measured": _estimate_measured(body.katman, body.adim, guvenli_mod=body.guvenli_mod),
+        "estimate_measured": _estimate_measured(body.katman, body.adim, guvenli_mod=etkin_guvenli),
         "katman_kanit": katman_kanit,
         "parca_bilgisi": parca_bilgisi,
         "toplam_parca_sayisi": toplam_parca_sayisi,
@@ -387,7 +396,7 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
         "gpu_status": telemetry["gpu"],
         "confirm_token": confirm_token,
         "stdout": out,
-        "stderr": err,
+        "stderr": stderr_out,
     }
 
 
