@@ -35,6 +35,7 @@ def _film(tmp_path, teslim_tercihi=None):
 @pytest.fixture(autouse=True)
 def kapilar_sahte(monkeypatch):
     monkeypatch.setattr(teslim, "_kapilar_raporu", lambda film: {"hazir": True})
+    monkeypatch.setattr(teslim, "_master_medya_sorunu", lambda film, master: None)
 
 
 def _manifest(film, sonuc):
