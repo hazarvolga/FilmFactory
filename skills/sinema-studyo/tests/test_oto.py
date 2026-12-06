@@ -238,7 +238,7 @@ def test_durak2_full_pipeline_mocked(tmp_path):
     # Dry-run returns planned commands + GPU estimate
     rc_dry, r_dry = oto.baslat(film, durak=2, dry_run=True, katman="taslak")
     assert rc_dry == 0
-    assert r_dry["gpu_tahmin_dk"] == round(1.7 + oto.MUZIK_ADAY * oto.MUZIK_ADAY_DK, 1)  # H3 plani + 1 muzik cue (F14)
+    assert r_dry["gpu_tahmin_dk"] == round(2.5 + oto.MUZIK_ADAY * oto.MUZIK_ADAY_DK, 1)  # CX-3 tek kaynak H3 (4sn taslak=2.5dk) + 1 muzik cue
     assert any(x["adim"] == "h3_cekim" for x in r_dry["calistirilan"])
     assert any("--katman-bindir" in x["komut"] for x in r_dry["calistirilan"] if x["adim"] == "kurgu")
 

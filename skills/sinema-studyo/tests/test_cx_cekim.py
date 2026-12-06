@@ -456,14 +456,14 @@ def test_kare_say_guvenli_timeout_ffprobe_yok_bozuk_ve_mdat_kesik(tmp_path, monk
     def _timeout(*a, **k):
         raise subprocess.TimeoutExpired(cmd="ffprobe", timeout=1.0)
 
-    monkeypatch.setattr(ck.subprocess, "run", _timeout)
+    monkeypatch.setattr(ck._uretim_kapilari.subprocess, "run", _timeout)
     assert ck.kare_say(gecerli, timeout=1.0) is None
 
     # ffprobe yok (FileNotFoundError) -> None
     def _yok(*a, **k):
         raise FileNotFoundError("ffprobe yok")
 
-    monkeypatch.setattr(ck.subprocess, "run", _yok)
+    monkeypatch.setattr(ck._uretim_kapilari.subprocess, "run", _yok)
     assert ck.kare_say(gecerli) is None
 
 
@@ -885,34 +885,48 @@ def test_take_mp4_onbellek_ikinci_cagrida_ffprobe_cagirmaz_mtime_ve_boyutla_yeni
 
     ck._take_mp4_onbellek_temizle()
     ffprobe_cagrilari = []
-    orig_run = ck.subprocess.run
+    dogrulama_cagrilari = []
+    orig_run = ck._uretim_kapilari.subprocess.run
+    orig_dogrula = ck._uretim_kapilari.video_medya_dogrula
 
     def _say_run(cmd, *a, **k):
-        if isinstance(cmd, (list, tuple)) and cmd and cmd[0] == "ffprobe":
+        if isinstance(cmd, (list, tuple)) and cmd and Path(str(cmd[0])).name == "ffprobe":
             ffprobe_cagrilari.append(str(cmd[-1]))
         return orig_run(cmd, *a, **k)
 
-    monkeypatch.setattr(ck.subprocess, "run", _say_run)
+    def _say_dogrula(dosya, *a, **k):
+        dogrulama_cagrilari.append(str(dosya))
+        return orig_dogrula(dosya, *a, **k)
 
-    # 1. cagri: yalniz hedef H3 adayi icin 1 kez ffprobe cagirir
+    monkeypatch.setattr(ck._uretim_kapilari.subprocess, "run", _say_run)
+    monkeypatch.setattr(ck._uretim_kapilari, "video_medya_dogrula", _say_dogrula)
+
+    # 1. cagri: yalniz hedef H3 adayi icin 1 kez tek kaynak dogrulamasi + ffprobe cagirir
     assert oto.h3_siniflandir(film, "taslak") == {"eksik": [], "bekleyen_yedek": [], "hazir": ["sc01_sh01"]}
-    assert len(ffprobe_cagrilari) == 1
-    assert ffprobe_cagrilari[0].endswith(f"{take}.mp4")
+    assert len(dogrulama_cagrilari) == 1
+    assert dogrulama_cagrilari[0].endswith(f"{take}.mp4")
+    c1 = len(ffprobe_cagrilari)
+    assert c1 >= 1
+    assert all(x.endswith(f"{take}.mp4") for x in ffprobe_cagrilari)
 
     # 2. cagri: ayni dosya (path, size, mtime_ns) -> onbellek isabeti, 0 yeni ffprobe cagrisi
     assert oto.h3_siniflandir(film, "taslak") == {"eksik": [], "bekleyen_yedek": [], "hazir": ["sc01_sh01"]}
     assert ck._take_mp4_gecerli(mp4) is True
-    assert len(ffprobe_cagrilari) == 1
+    assert len(dogrulama_cagrilari) == 1
+    assert len(ffprobe_cagrilari) == c1
 
     # mtime degisince -> yeniden dogrular
     st = mp4.stat()
     os.utime(mp4, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
     assert oto.h3_siniflandir(film, "taslak") == {"eksik": [], "bekleyen_yedek": [], "hazir": ["sc01_sh01"]}
-    assert len(ffprobe_cagrilari) == 2
+    assert len(dogrulama_cagrilari) == 2
+    c2 = len(ffprobe_cagrilari)
+    assert c2 > c1
 
     # boyut/icerik degisince (bozuk baytlarla ezilince) -> yeniden dogrular ve eksik'e dusurur
     mp4.write_bytes(b"bozuk-icerik-degisti")
     assert oto.h3_siniflandir(film, "taslak") == {"eksik": ["sc01_sh01"], "bekleyen_yedek": [], "hazir": []}
-    assert len(ffprobe_cagrilari) == 3
+    assert len(dogrulama_cagrilari) == 3
+    assert len(ffprobe_cagrilari) > c2
 
 
