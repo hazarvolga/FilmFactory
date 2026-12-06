@@ -1,0 +1,38 @@
+{
+  "aciklama": "Karakter Kimlik Kilidi (13 alan: tur + 12 gorsel alan) icin duzey ornegi. Kaynak: docs/superpowers/referans/karakter-sayfasi-ornek.webp uzerindeki kadin karakter. Model icerigi kopyalamaz; yalniz somut fiziksel ayrinti duzeyini, mekan/eylem/hava ayiklamasini, 45-90 kelime dengesini ve dogal Turkce karsilik yapisini ornek alir.",
+  "girdi": {
+    "item_id": "saha_arastirmacisi",
+    "turkce_metin": "30'larının başında atletik bir kadın araştırmacı; yağmurlu bir sokakta yürürken yıpranmış zeytin yeşili ceket giyiyor, koyu kahverengi saçları dağınık yüksek topuz, omzundan çapraz eskitilmiş kahverengi deri çanta asılı.",
+    "donem": ""
+  },
+  "cikti": {
+    "title_tr": "Saha araştırmacısı",
+    "tur": "insan",
+    "yas": "woman in her early thirties",
+    "yas_tr": "otuzlarının başında kadın",
+    "yapi": "athletic lean build, upright posture",
+    "yapi_tr": "atletik ince yapı, dik duruş",
+    "yuz": "oval face, defined cheekbones, calm gaze",
+    "yuz_tr": "oval yüz, belirgin elmacık kemikleri, sakin bakış",
+    "goz": "deep warm brown irises, fine dark lashes",
+    "goz_tr": "derin sıcak kahverengi irisler, ince koyu kirpikler",
+    "sac": "dark brown messy high bun, wispy strands",
+    "sac_tr": "dağınık yüksek topuz koyu kahverengi saç, ince tutamlar",
+    "ten": "warm fair olive skin, fine natural pores",
+    "ten_tr": "sıcak açık buğday ten, ince doğal gözenekler",
+    "kiyafet": "weathered olive waxed-cotton jacket, charcoal top, muted neck scarf, slim dark brown trousers",
+    "kiyafet_tr": "yıpranmış zeytin yeşili mumlu pamuk ceket, füme üst, mat boyun şalı, dar koyu kahverengi pantolon",
+    "ayakkabi": "scuffed mid-calf dark brown lace-up leather boots",
+    "ayakkabi_tr": "çizik, baldır boyu koyu kahverengi bağcıklı deri botlar",
+    "eller": "worn dark brown fingerless leather gloves",
+    "eller_tr": "yıpranmış koyu kahverengi parmaksız deri eldivenler",
+    "tasinan": "distressed dark brown leather crossbody satchel",
+    "tasinan_tr": "eskitilmiş koyu kahverengi çapraz deri omuz çantası",
+    "palet": "olive-drab, charcoal grey, dark brown",
+    "palet_tr": "zeytin yeşili, füme gri, koyu kahverengi",
+    "ayirt": "buckled utility straps on right thigh",
+    "ayirt_tr": "sağ uylukta tokalı ekipman kayışları",
+    "onerilen_alanlar": ["yuz", "goz", "ten", "ayakkabi", "eller", "palet", "ayirt"],
+    "ayiklanan": ["yağmurlu bir sokakta yürürken"]
+  }
+}

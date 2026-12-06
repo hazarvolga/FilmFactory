@@ -1,17 +1,37 @@
-"""Kart tarifi profilleri ('AI ile Oner', 'Brief'ten oner' ve pilot ayni cekirdegi kullanir): her sureklilik grubu (karakter, mekan, nesne, gunun saati) kendi alan semasini,
-kendi talimatini ve Ingilizce tarifin alanlardan nasil birlestirilecegini tasir.
+"""Kart tarifi profilleri ('AI ile Oner', 'Brief'ten oner', 'Tarifi yapilandir' ve pilot ayni cekirdegi kullanir):
+her sureklilik grubu (karakter, mekan, nesne, gunun saati) kendi alan semasini, kendi talimatini ve Ingilizce tarifin
+alanlardan nasil birlestirilecegini tasir.
 
-Kucuk yerel model uzun serbest cumlede hikaye anlarina kayiyordu; simdi yalniz kisa alanlari doldurur, FLUX tarifi kodla
-birlesir: hicbir yon eksik kalmaz (amat-v2, 29.11.2026)."""
+Tarif Motoru v2 (06.12.2026): karakter profili 13 alanli Karakter Kimlik Kilidine (tur + 12 gorsel alan) yukseltildi.
+Eski 7 alanli veya yalniz description/string kayitlar `karakter_alanlari()` ile geriye uyumlu okunur."""
 
 from __future__ import annotations
 
+import functools
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
+import _karakter
+
 TURKCE_HARF = re.compile(r"[çğıöşüÇĞİÖŞÜ]")      # Ingilizce alanda gorulurse model dili karistirmistir
-BOS_DEGERLER = frozenset({"none", "n/a", "na", "no clothing", "nothing", "-", "yok"})
+BOS_DEGERLER = frozenset({"", "none", "n/a", "na", "no clothing", "nothing", "-", "yok", "null"})
+
+KARAKTER_TURLERI: tuple[str, ...] = _karakter.TURLER
+KARAKTER_GORSEL_ALANLARI: tuple[str, ...] = (
+    "yas", "yapi", "yuz", "goz", "sac", "ten",
+    "kiyafet", "ayakkabi", "eller", "tasinan", "palet", "ayirt",
+)
+INSAN_SERBEST_BOS = frozenset({"tasinan"})
+HAYVAN_SERBEST_BOS = frozenset({"kiyafet", "ayakkabi", "eller", "tasinan"})
+
+KARAKTER_ORNEK_YOL = Path(__file__).resolve().parent.parent / "references" / "tarif-ornek-karakter.json"
+ORNEK_UYARISI = (
+    "LEVEL-OF-DETAIL EXAMPLE ONLY. Do NOT copy any content (person, clothes, props, colours or title) from this example; "
+    "match only its level of concrete visual detail, conciseness and structure."
+)
 
 ORTAK = (
     "You are a film production designer writing continuity specs for FLUX image generation. "
@@ -40,18 +60,35 @@ class Profil:
 PROFILLER: dict[str, Profil] = {
     "characters": Profil(
         rol="character",
-        analiz=("Read the scenes for what this character does, their rank or trade and their state of mind, then design the person "
-                "who fits. Name the clothing piece by piece with material and colour exactly as the film era requires, never plain "
-                "modern clothes. If the item is an animal: natural animal anatomy, coat and markings only, kiyafet is 'none', never human "
-                "features. If the item is a creature: yas is its apparent maturity, sac is its fur, skin or surface, and "
-                "kiyafet is 'none' when it wears nothing."),
-        alanlar=(("yas", "apparent age and sex, e.g. 'man in his late fifties'"),
-                 ("yapi", "height and body build"),
-                 ("yuz", "face: shape, skin, lines, scars, eyes"),
-                 ("sac", "hair and beard"),
-                 ("kiyafet", "clothing piece by piece with material and colour"),
-                 ("ifade", "habitual expression and posture"),
-                 ("ayirt", "one distinguishing mark or small personal item")),
+        analiz=(
+            "Read the scenes for what this character does, their rank or trade and their state of mind, then design the "
+            "character's permanent visual identity on a neutral studio turnaround sheet. Set `tur` to 'insan', 'hayvan' or "
+            "'yaratik'. Similes such as 'hayalet gibi' or 'canavar gibi' describe a human's gaunt or fierce appearance, "
+            "never turn a human into 'yaratik'; translate idioms and similes into concrete physical traits (never write "
+            "'-like', 'ghostly', 'monstrous' or literal errors like 'Albanian cobblestones'). NEVER include locations, "
+            "streets, cobblestones, rooms, decks, weather, time of day or scene actions (walking, running, struggling) in "
+            "any field. Keep each English visual field concise (3-8 words) so the combined human description stays between "
+            "45 and 90 words. Name clothing, footwear and carried items piece by piece with material, wear and colour "
+            "matching the film era, never modern items in historical eras. For 'insan', fill every visual field (only "
+            "`tasinan` may be 'none' when carrying nothing). For 'hayvan': natural animal anatomy, coat and markings only, "
+            "`kiyafet`, `ayakkabi`, `eller` and `tasinan` are 'none', never human features. For 'yaratik': `yas` is apparent "
+            "maturity and form, `sac` is fur, skin or surface, and `kiyafet`, `ayakkabi`, `eller`, `tasinan` may be 'none' "
+            "when not worn."
+        ),
+        alanlar=(
+            ("yas", "apparent age and sex (or animal/creature maturity and species), e.g. 'man in his late fifties'"),
+            ("yapi", "height, proportions and body build, e.g. 'tall gaunt frame, stooped shoulders'"),
+            ("yuz", "face shape, bone structure, lines, scars and habitual expression"),
+            ("goz", "eyes for macro close-up: iris colour, shape, lashes, brows and surrounding creases"),
+            ("sac", "hair, beard and mustache (or fur/coat/surface for animal/creature): length, colour, texture"),
+            ("ten", "skin tone, weathering, pores, freckles, grime or surface markings"),
+            ("kiyafet", "clothing piece by piece with fabric, material, colour and wear matching the film era ('none' for bare animal/creature)"),
+            ("ayakkabi", "footwear or bare feet with material, soles and wear matching the era ('none' for animal/creature)"),
+            ("eller", "hands, fingers, nails, calluses, scars, rings or gloves ('none' for animal/creature)"),
+            ("tasinan", "carried item, tool, bag or weapon held or worn on body ('none' if carrying nothing)"),
+            ("palet", "character colour palette: 2-4 concrete material or garment colours"),
+            ("ayirt", "one unmistakable distinguishing mark, accessory or silhouette detail"),
+        ),
         onek=(("kiyafet", "wearing"),),
     ),
     "locations": Profil(
@@ -100,21 +137,57 @@ def profil(group: str) -> Profil:
     return PROFILLER.get(group) or PROFILLER["objects"]
 
 
+@functools.lru_cache(maxsize=1)
+def karakter_ornegi() -> dict[str, Any] | None:
+    """references/tarif-ornek-karakter.json altin ornegini okur (dosya yoksa None)."""
+    if not KARAKTER_ORNEK_YOL.is_file():
+        return None
+    try:
+        veri = json.loads(KARAKTER_ORNEK_YOL.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return veri if isinstance(veri, dict) and isinstance(veri.get("cikti"), dict) else None
+
+
+def karakter_ornek_blogu() -> str:
+    """Karakter kart onerisi istemine eklenecek duzey ornegi blogu (icerik kopyalanmaz)."""
+    ornek = karakter_ornegi()
+    if not ornek:
+        return ""
+    cikti = ornek["cikti"]
+    ornek_oneri = {"title_tr": cikti.get("title_tr", ""), "tur": cikti.get("tur", "insan")}
+    for a in KARAKTER_GORSEL_ALANLARI:
+        ornek_oneri[a] = cikti.get(a, "")
+        ornek_oneri[f"{a}_tr"] = cikti.get(f"{a}_tr", "")
+    return (
+        f"\n\n{ORNEK_UYARISI}\n"
+        f"EXAMPLE OUTPUT SHAPE (one suggestion):\n"
+        f"{json.dumps(ornek_oneri, ensure_ascii=False)}"
+    )
+
+
 def sema(group: str) -> dict[str, Any]:
-    """Grubun kati JSON semasi: baslik ve grubun kendi alanlari, her biri Ingilizce + Turkce (`<alan>_tr`) cift olarak."""
-    anahtarlar = ["title_tr", *(k for a, _ in profil(group).alanlar for k in (a, f"{a}_tr"))]
+    """Grubun kati JSON semasi: baslik, karakterde `tur`, ve grubun kendi alanlari (Ingilizce + `_tr` cift olarak)."""
+    p = profil(group)
+    extra = ["tur"] if group == "characters" else []
+    anahtarlar = ["title_tr", *extra, *(k for a, _ in p.alanlar for k in (a, f"{a}_tr"))]
+    ozellikler: dict[str, Any] = {a: {"type": "string"} for a in anahtarlar}
+    if group == "characters":
+        ozellikler["tur"] = {"type": "string", "enum": list(KARAKTER_TURLERI)}
     return {
         "type": "object", "additionalProperties": False, "required": ["suggestions"],
         "properties": {"suggestions": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": anahtarlar,
-            "properties": {a: {"type": "string"} for a in anahtarlar}}}},
+            "properties": ozellikler}}},
     }
 
 
 def sistem(group: str) -> str:
     p = profil(group)
     alanlar = "; ".join(f"{a} = {aciklama}" for a, aciklama in p.alanlar)
-    return f"{ORTAK}THIS ITEM IS A {p.rol.upper()}. {p.analiz} FIELDS: {alanlar}. Return only the JSON matching the schema."
+    tur_notu = " tur = 'insan' | 'hayvan' | 'yaratik';" if group == "characters" else ""
+    ornek = karakter_ornek_blogu() if group == "characters" else ""
+    return f"{ORTAK}THIS ITEM IS A {p.rol.upper()}. {p.analiz} FIELDS:{tur_notu} {alanlar}. Return only the JSON matching the schema.{ornek}"
 
 
 def _deger(ham: Any) -> str:
@@ -127,10 +200,118 @@ def _kucuk_bas(metin: str, turkce: bool = False) -> str:
     return (ilk or metin[:1].lower()) + metin[1:]
 
 
-def derle(group: str, ham: Any, atla: frozenset[str] = frozenset()) -> dict[str, str] | None:
-    """Modelin doldurdugu alanlardan {title_tr, desc_tr, desc_en} kurar; bir alan bile bossa None. `atla`daki alanlar
-    doldurulmus olsa da tarife girmez (yaratikta uydurma giysi gibi).
-    Iki tarif de alanlardan kodla birlesir: karta uygulanan Turkce metin sahne cumlesi degil, gorsel alanlardir."""
+def karakter_alanlari(kayit: Any) -> dict[str, str]:
+    """continuity.json karakter kaydindan (yeni 12 alanli, eski 7 alanli veya yalniz description/string) guvenli alan sozlugu okur."""
+    if not isinstance(kayit, dict):
+        return {}
+    ham = kayit.get("alanlar") if isinstance(kayit.get("alanlar"), dict) else None
+    if ham is None:
+        eski_anahtarlar = ("yas", "yapi", "yuz", "sac", "kiyafet", "ifade", "ayirt")
+        if any(isinstance(kayit.get(k), str) and kayit.get(k, "").strip() for k in eski_anahtarlar):
+            ham = kayit
+        else:
+            return {}
+    sonuc: dict[str, str] = {}
+    for a in KARAKTER_GORSEL_ALANLARI:
+        val = _deger(ham.get(a))
+        if val:
+            sonuc[a] = val
+    eski_ifade = _deger(ham.get("ifade"))
+    if eski_ifade:
+        if "yuz" not in sonuc:
+            sonuc["yuz"] = eski_ifade
+        elif eski_ifade.lower() not in sonuc["yuz"].lower():
+            sonuc["yuz"] = f"{sonuc['yuz']}, {_kucuk_bas(eski_ifade)}"
+    return sonuc
+
+
+def derle_karakter(
+    ham: Any,
+    atla: frozenset[str] = frozenset(),
+    *,
+    varsayilan_tur: str = "",
+    baslik_gerekli: bool = True,
+    esnek: bool = False,
+) -> dict[str, Any] | None:
+    """13 alanli karakter girdisini (tur + 12 gorsel alan) derler:
+    {title_tr?, desc_tr, desc_en, tur, alanlar, alanlar_tr}.
+    `esnek=True` (yapilandirma yolu) eksik/hatali alanlari None yerine derleyip oz-denetime birakir."""
+    if not isinstance(ham, dict):
+        return None
+    en = {a: _deger(ham.get(a)) for a in KARAKTER_GORSEL_ALANLARI}
+    tr = {a: _deger(ham.get(f"{a}_tr")) for a in KARAKTER_GORSEL_ALANLARI}
+    baslik = _deger(ham.get("title_tr"))
+
+    ham_tur = _deger(ham.get("tur")).lower()
+    if ham_tur in KARAKTER_TURLERI:
+        tur = ham_tur
+    elif varsayilan_tur in KARAKTER_TURLERI:
+        tur = varsayilan_tur
+    else:
+        tur = _karakter.karakter_turu(" ".join(v for v in en.values() if v and v.lower() not in BOS_DEGERLER))
+
+    serbest = INSAN_SERBEST_BOS if tur == "insan" else HAYVAN_SERBEST_BOS
+
+    if not esnek:
+        if baslik_gerekli and not baslik:
+            return None
+        for a in KARAKTER_GORSEL_ALANLARI:
+            if a in atla:
+                continue
+            bos = en[a].lower() in BOS_DEGERLER
+            if bos:
+                if a not in serbest:
+                    return None
+            else:
+                if not tr[a] or TURKCE_HARF.search(en[a]):
+                    return None
+
+    dolu = [a for a in KARAKTER_GORSEL_ALANLARI if a not in atla and en[a] and en[a].lower() not in BOS_DEGERLER]
+    if not dolu and not esnek:
+        return None
+
+    alanlar_en: dict[str, str] = {}
+    alanlar_tr: dict[str, str] = {}
+    for a in KARAKTER_GORSEL_ALANLARI:
+        if a in dolu:
+            alanlar_en[a] = en[a]
+            alanlar_tr[a] = tr[a]
+        elif a in atla or (a in serbest and en[a].lower() in BOS_DEGERLER):
+            alanlar_en[a] = "none"
+            alanlar_tr[a] = ""
+        else:
+            alanlar_en[a] = ""
+            alanlar_tr[a] = ""
+
+    en_parca: list[str] = []
+    for a in dolu:
+        parca = _kucuk_bas(en[a])
+        if a == "kiyafet" and not parca.lower().startswith("wearing "):
+            parca = f"wearing {parca}"
+        en_parca.append(parca)
+    tr_parca = [_kucuk_bas(tr[a], turkce=True) for a in dolu if tr[a]]
+
+    desc_en = ", ".join(en_parca)
+    desc_en = (desc_en[:1].upper() + desc_en[1:]) if desc_en else ""
+    desc_tr = ", ".join(tr_parca)
+    sonuc: dict[str, Any] = {
+        "desc_tr": desc_tr,
+        "desc_en": desc_en,
+        "tur": tur,
+        "alanlar": alanlar_en,
+        "alanlar_tr": alanlar_tr,
+    }
+    if baslik or baslik_gerekli:
+        sonuc["title_tr"] = baslik
+    return sonuc
+
+
+def derle(group: str, ham: Any, atla: frozenset[str] = frozenset()) -> dict[str, Any] | None:
+    """Modelin doldurdugu alanlardan tarif sozlugu kurar; bir zorunlu alan bile bossa None.
+    `characters` icin {title_tr, desc_tr, desc_en, tur, alanlar, alanlar_tr};
+    diger gruplar icin {title_tr, desc_tr, desc_en}."""
+    if group == "characters":
+        return derle_karakter(ham, atla=atla, baslik_gerekli=True, esnek=False)
     if not isinstance(ham, dict):
         return None
     p = profil(group)
