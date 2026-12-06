@@ -259,6 +259,7 @@ def ayristir_ve_denetle(
     denetim = _tarif_denetim.denetle(
         der,
         tur=der["tur"],
+        alanlar_tr=der.get("alanlar_tr"),
         donem=b["donem"],
         yasakli_terimler=b["yasakli_terimler"],
         mekan_kartlari=b["mekan_kartlari"],

@@ -823,3 +823,193 @@ def test_sk8_p3_suleyman_reis_tr_yas_korunur_ve_alanlar_tr_avrupa_kalintisi_bira
         assert "\u2014" not in metin
         assert "adeta" not in metin.lower()
         assert "büyüleyici" not in metin.lower()
+
+
+# =============================================================================
+# P1-a (3-kanal TR sizinti + Uygula savunma derinligi - Codex Varyant a & b)
+# =============================================================================
+
+
+def test_sk8_p1a_tr_ve_alanlar_tr_sizintisi_onizleme_reddeder_ve_uygula_engeller(tmp_path):
+    film = _sk8_film_kur(tmp_path, "sk8_p1a_3kanal")
+    cont_yol = film / "continuity.json"
+    cont = json.loads(cont_yol.read_text(encoding="utf-8"))
+    senaryo = json.loads((film / "02_senaryo" / "senaryo.json").read_text(encoding="utf-8"))
+    shots = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))["shots"]
+    pasa_kanit = td.karakter_kaynagi_topla(
+        "diyavol_pasa", cont["characters"]["diyavol_pasa"], anlatim=OSMANLI_ANLATIM, senaryo=senaryo, shots=shots,
+    )
+    kardes_kanit = td.diger_karakter_kaynaklari(
+        "diyavol_pasa", cont, anlatim=OSMANLI_ANLATIM, senaryo=senaryo, shots=shots,
+    )
+
+    temiz = _temiz_osmanli_kaptan_yaniti()
+
+    # 1) Codex Varyant (a): EN description + alanlar temiz, yalniz tr sizintili (aksanli + aksansiz/es anlam + BUYUK HARF)
+    for bozuk_tr in (
+        "Yalınayak, yırtık kara aba giymiş solgun kaptan.",
+        "Ciplak ayakli, parcalanmis siyah aba ile solgun kaptan.",
+        "ÇIPLAK AYAKLI, YIRTIK SİYAH ABA GİYMİŞ SOLGUN KAPTAN.",
+    ):
+        varyant_a = {**temiz, "tr": bozuk_tr}
+        den_a = td.denetle(
+            {
+                "desc_en": varyant_a["description"],
+                "alanlar": varyant_a["alanlar"],
+                "alanlar_tr": varyant_a["alanlar_tr"],
+                "tur": "insan",
+                "tr": varyant_a["tr"],
+            },
+            tur="insan",
+            alanlar=varyant_a["alanlar"],
+            alanlar_tr=varyant_a["alanlar_tr"],
+            donem=cont["donem"],
+            kardes_kaynaklar=kardes_kanit,
+            kaynak_tarif=pasa_kanit,
+            item_id="diyavol_pasa",
+            desc_tr=varyant_a["tr"],
+        )
+        assert den_a["gecti"] is False, bozuk_tr
+        assert any(s["kural"] == "karakter_sizintisi" for s in den_a["sorunlar"]), (bozuk_tr, den_a)
+
+    # Kendi ozelligi olan kardes (deli_marangoz) icin TR/alanlar_tr sizinti yanlis pozitif uretmez
+    mar_kanit = td.karakter_kaynagi_topla(
+        "deli_marangoz", cont["characters"]["deli_marangoz"], anlatim=OSMANLI_ANLATIM, senaryo=senaryo, shots=shots,
+    )
+    mar_kardes = td.diger_karakter_kaynaklari(
+        "deli_marangoz", cont, anlatim=OSMANLI_ANLATIM, senaryo=senaryo, shots=shots,
+    )
+    assert td.karakter_sizintilari(
+        {
+            "description": "Adult man, wearing tattered black wool aba, barefoot",
+            "tr": "Yalınayak, yırtık kara aba giymiş Deli Marangoz.",
+            "alanlar": {"kiyafet": "tattered black wool aba", "ayakkabi": "barefoot"},
+            "alanlar_tr": {"kiyafet": "yırtık kara aba", "ayakkabi": "yalınayak"},
+        },
+        kardes_kaynaklar=mar_kardes,
+        kaynak_tarif=mar_kanit,
+        item_id="deli_marangoz",
+        tur="insan",
+    ) == []
+
+    # Onizlemede 1. deneme Varyant (a) -> oz-denetim reddeder -> 2. denemede temiz TR kabul edilir
+    cagri_a: list[dict] = []
+    kuyruk_a = iter([{**temiz, "tr": "Yalınayak, yırtık kara aba giymiş solgun kaptan."}, temiz])
+
+    def gonder_a(govde: dict) -> dict:
+        cagri_a.append(govde)
+        return {"choices": [{"message": {"content": json.dumps(next(kuyruk_a), ensure_ascii=False)}}]}
+
+    res_a = su.kimlik_tarif_duzelt(film, "diyavol_pasa", grup="characters", onizle=True, gonder=gonder_a)
+    assert len(cagri_a) == 2
+    assert "yalınayak" not in res_a["yeni"]["tr"].lower()
+    assert "yırtık kara aba" not in res_a["yeni"]["tr"].lower()
+
+    # 2) Codex Varyant (b): EN + tr temiz, yalniz alanlar_tr sizintili
+    varyant_b = {
+        **temiz,
+        "alanlar_tr": {
+            **temiz["alanlar_tr"],
+            "ayakkabi": "yalınayak",
+            "kiyafet": "yırtık kara aba",
+        },
+    }
+    den_b = td.denetle(
+        {
+            "desc_en": varyant_b["description"],
+            "alanlar": varyant_b["alanlar"],
+            "alanlar_tr": varyant_b["alanlar_tr"],
+            "tur": "insan",
+            "tr": varyant_b["tr"],
+        },
+        tur="insan",
+        alanlar=varyant_b["alanlar"],
+        alanlar_tr=varyant_b["alanlar_tr"],
+        donem=cont["donem"],
+        kardes_kaynaklar=kardes_kanit,
+        kaynak_tarif=pasa_kanit,
+        item_id="diyavol_pasa",
+        desc_tr=varyant_b["tr"],
+    )
+    assert den_b["gecti"] is False
+    assert any(s["kural"] == "karakter_sizintisi" for s in den_b["sorunlar"]), den_b
+
+    cagri_b: list[dict] = []
+    kuyruk_b = iter([varyant_b, temiz])
+
+    def gonder_b(govde: dict) -> dict:
+        cagri_b.append(govde)
+        return {"choices": [{"message": {"content": json.dumps(next(kuyruk_b), ensure_ascii=False)}}]}
+
+    res_b = su.kimlik_tarif_duzelt(film, "diyavol_pasa", grup="characters", onizle=True, gonder=gonder_b)
+    assert len(cagri_b) == 2
+    alan_tr_b = res_b["yeni"].get("alanlar_tr") or {}
+    assert "yalınayak" not in alan_tr_b.get("ayakkabi", "").lower()
+    assert "yırtık kara aba" not in alan_tr_b.get("kiyafet", "").lower()
+
+    # 3) Uygula savunma derinligi: gecerli aday_token ile saklanmis sizintili aday (hem Varyant a hem Varyant b)
+    #    diske HIC yazmadan ve yedek almadan OneriHatasi(409/422) ile reddedilir!
+    cont_once = cont_yol.read_bytes()
+    imza = su.kimlik_imzasi("characters", "diyavol_pasa", cont["characters"]["diyavol_pasa"])
+    eski_g = su._kayit_gorunumu(cont["characters"]["diyavol_pasa"])
+
+    for etiket, kotu_yeni in (
+        ("varyant_a", {**temiz, "tr": "Yalınayak, yırtık kara aba giymiş solgun kaptan."}),
+        ("varyant_b", varyant_b),
+        ("varyant_c_en", {**temiz, "description": f"{temiz['description']}, tattered black aba, barefoot"}),
+    ):
+        tok = su._aday_token_hesapla("characters", "diyavol_pasa", imza, kotu_yeni)
+        su._aday_kaydet(
+            film,
+            "characters",
+            "diyavol_pasa",
+            onceki_imza=imza,
+            aday_token=tok,
+            degisti=True,
+            eski=eski_g,
+            yeni_gorunum=kotu_yeni,
+            duzeltmeler=["test"],
+        )
+        try:
+            su.kimlik_tarif_duzelt(
+                film,
+                "diyavol_pasa",
+                grup="characters",
+                onizle=False,
+                aday_token=tok,
+                if_match=imza,
+            )
+            raise AssertionError(f"{etiket}: sizintili aday uygulamada reddedilmeliydi")
+        except su.OneriHatasi as exc:
+            assert exc.kod in (409, 422), (etiket, exc.kod, exc.mesaj)
+            assert "sızıntı" in exc.mesaj.lower() or "önizle" in exc.mesaj.lower(), exc.mesaj
+        assert cont_yol.read_bytes() == cont_once, etiket
+        assert list(film.glob("continuity.json.*.v1.bak")) == [], etiket
+
+    # 4) Cevrimdisi / disk uzerinde yalniz TR & alanlar_tr sizintisi: uyari verir ve offline onizlemede temizler
+    cont_tr_sizinti = json.loads(cont_yol.read_text(encoding="utf-8"))
+    cont_tr_sizinti["characters"]["diyavol_pasa"].update({
+        "description": temiz["description"],
+        "alanlar": temiz["alanlar"],
+        "tr": "Yalınayak, yırtık kara aba giymiş solgun kaptan.",
+        "alanlar_tr": {
+            **temiz["alanlar_tr"],
+            "ayakkabi": "yalınayak",
+            "kiyafet": "yırtık kara aba",
+        },
+    })
+    cont_yol.write_text(json.dumps(cont_tr_sizinti, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    uy_tr = [u for u in td.donem_uyarilari_hesapla(film) if u["kimlik"] == "diyavol_pasa"]
+    assert any(u["kod"] == "karakter_sizintisi" for u in uy_tr), uy_tr
+
+    def cevrimdisi(_govde: dict) -> dict:
+        raise urllib.error.URLError("offline")
+
+    res_off = su.kimlik_tarif_duzelt(film, "diyavol_pasa", grup="characters", onizle=True, gonder=cevrimdisi)
+    assert res_off["degisti"] is True
+    assert "yalınayak" not in res_off["yeni"]["tr"].lower()
+    assert "yırtık kara aba" not in res_off["yeni"]["tr"].lower()
+    assert "yalınayak" not in (res_off["yeni"].get("alanlar_tr") or {}).get("ayakkabi", "").lower()
+    assert "yırtık kara aba" not in (res_off["yeni"].get("alanlar_tr") or {}).get("kiyafet", "").lower()
+    assert res_off["duzeltmeler"], res_off

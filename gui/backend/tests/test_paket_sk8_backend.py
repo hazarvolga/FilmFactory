@@ -458,3 +458,137 @@ def test_sk8_backend_byok_gecersiz_url_gpu_mesgulken_bile_422_doner(tmp_path, mo
         assert "sahte-anahtar-gizli" not in r.text
     finally:
         coord._held, coord.active_job_id, coord.active_job_label, coord.active_kind = onceki
+
+
+def test_sk8_backend_p1a_tr_ve_alanlar_tr_sizintisi_onizleme_ve_uygula_reddi(monkeypatch):
+    import _sureklilik as su
+
+    cont_yol = FILM / "continuity.json"
+    sl_yol = FILM / "03_previz" / "shotlist.json"
+    sen_yol = FILM / "02_senaryo" / "senaryo.json"
+    brief_yol = FILM / "00_brief" / "brief.md"
+    anlatim_yol = FILM / "00_brief" / "anlatim.md"
+    yollar = [cont_yol, sl_yol, sen_yol, brief_yol, anlatim_yol]
+    yedek = _yedekle(yollar)
+    onceki_baklar = set(FILM.glob("continuity.json.*.v1.bak"))
+
+    try:
+        cont = {
+            "donem": "17th Century Ottoman setting, period-accurate costumes, architecture, and objects.",
+            "characters": {
+                "deli_marangoz": {
+                    "description": "Man, wearing torn black aba, bare feet",
+                    "kaynak": "otomatik",
+                    "tr": "Deli Marangoz",
+                    "tur": "insan",
+                },
+                "diyavol_pasa": {
+                    "description": "Captain's age, slender, worn frame, slight stoop, wearing dark, heavy wool coat, fitted breeches, leather boots",
+                    "kaynak": "otomatik",
+                    "tr": "Solgun kaptan Diyavol Paşa",
+                    "tur": "insan",
+                    "alanlar": {
+                        "yas": "captain's age",
+                        "yapi": "slender, worn frame, slight stoop",
+                        "kiyafet": "dark, heavy wool coat, fitted breeches, leather boots",
+                        "ayakkabi": "simple worn leather boots",
+                        "ayirt": "captain's ring on left hand",
+                    },
+                    "alanlar_tr": {
+                        "yas": "kaptanın yaşı",
+                        "yapi": "ince, yıpranmış yapı, hafif kamburluk",
+                        "kiyafet": "koyu, ağır yün cübbe, vücuda oturan pantolonlar, deri botlar",
+                        "ayakkabi": "basit yıpranmış deri botlar",
+                        "ayirt": "sol elde kaptan yüzüğü",
+                    },
+                },
+            },
+            "locations": {},
+            "objects": {},
+            "time_of_day": {},
+        }
+        _sk8_fixture_kur(cont, shots=[])
+
+        monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+        monkeypatch.setattr(projects_route, "unload_model", lambda: None)
+        monkeypatch.setattr(_yorumcu, "hikaye_uc", lambda: None)
+
+        temiz_yanit = {
+            "description": (
+                "Adult man, slight stoop, wearing dark wool Ottoman kaftan over coarse linen entari, "
+                "loose dark salvar, woven waist sash, worn curved-toe leather boots, captain's ring on left hand"
+            ),
+            "tr": "Solgun kaptan, hafif kambur, koyu yün Osmanlı kaftanı, bol koyu şalvar, sol elde kaptan yüzüğü.",
+            "alanlar": {
+                "yas": "adult man",
+                "yapi": "slight stoop",
+                "kiyafet": "dark wool Ottoman kaftan over coarse linen entari, loose dark salvar, woven waist sash",
+                "ayakkabi": "worn curved-toe leather boots",
+                "ayirt": "captain's ring on left hand",
+            },
+            "alanlar_tr": {
+                "yas": "yetişkin adam",
+                "yapi": "hafif kamburluk",
+                "kiyafet": "kaba keten entari üzerine koyu yün Osmanlı kaftanı, bol koyu şalvar, dokuma bel kuşağı",
+                "ayakkabi": "aşınmış kıvrık burunlu deri çizmeler",
+                "ayirt": "sol elde kaptan yüzüğü",
+            },
+        }
+        varyant_b = {
+            **temiz_yanit,
+            "alanlar_tr": {
+                **temiz_yanit["alanlar_tr"],
+                "ayakkabi": "yalınayak",
+                "kiyafet": "yırtık kara aba",
+            },
+        }
+
+        # 1) Onizleme: 1. denemede yalniz alanlar_tr sizintili (Varyant b) -> oz-denetim reddeder, 2. deneme temiz doner
+        cagrilar: list[dict] = []
+        kuyruk = iter([varyant_b, temiz_yanit])
+
+        def sahte(govde: dict) -> dict:
+            cagrilar.append(govde)
+            return {"choices": [{"message": {"content": json.dumps(next(kuyruk), ensure_ascii=False)}}]}
+
+        monkeypatch.setattr(_yorumcu, "hikaye_sohbet", sahte)
+        r_pre = client.post(
+            f"/api/projects/{LEGACY_FILM}/continuity/fix",
+            json={"kimlik": "diyavol_pasa", "grup": "characters", "onizle": True},
+        )
+        assert r_pre.status_code == 200, r_pre.text
+        d_pre = r_pre.json()
+        assert len(cagrilar) == 2
+        assert "yalınayak" not in d_pre["yeni"]["alanlar_tr"]["ayakkabi"].lower()
+        assert "yırtık kara aba" not in d_pre["yeni"]["alanlar_tr"]["kiyafet"].lower()
+
+        # 2) HTTP Uygula savunma derinligi: saklanmis sizintili aday (Varyant b) gecerli tokenla bile 409/422 doner, disk degismez
+        cont_once = cont_yol.read_bytes()
+        imza = su.kimlik_imzasi("characters", "diyavol_pasa", cont["characters"]["diyavol_pasa"])
+        tok_b = su._aday_token_hesapla("characters", "diyavol_pasa", imza, varyant_b)
+        su._aday_kaydet(
+            FILM,
+            "characters",
+            "diyavol_pasa",
+            onceki_imza=imza,
+            aday_token=tok_b,
+            degisti=True,
+            eski=su._kayit_gorunumu(cont["characters"]["diyavol_pasa"]),
+            yeni_gorunum=varyant_b,
+            duzeltmeler=["test"],
+        )
+        r_app = client.post(
+            f"/api/projects/{LEGACY_FILM}/continuity/fix",
+            json={
+                "kimlik": "diyavol_pasa",
+                "grup": "characters",
+                "onizle": False,
+                "aday_token": tok_b,
+                "if_match": imza,
+            },
+        )
+        assert r_app.status_code in (409, 422), r_app.text
+        assert cont_yol.read_bytes() == cont_once
+        assert set(FILM.glob("continuity.json.*.v1.bak")) == onceki_baklar
+    finally:
+        _geri_yukle(yedek, onceki_baklar)

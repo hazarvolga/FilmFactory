@@ -2049,11 +2049,18 @@ def _donem_tarif_llm_yeniden_yaz(
             mesajlar = [*mesajlar, {"role": "assistant", "content": ham_icerik}, {"role": "user", "content": geri}]
             continue
 
-        # 1) Ham LLM yanitini sizinti / uydurma ayirt / donem celiskisi acisindan ONCE oz-denetimden gecir!
+        # 1) Ham LLM yanitini 3 kanalda (EN + tr + alanlar_tr) sizinti / uydurma ayirt / donem celiskisi acisindan ONCE oz-denetimden gecir!
         ham_denetim = td.denetle(
-            {"desc_en": aday_desc, "alanlar": aday_alanlar or {}, "tur": tur, "tr": aday_tr},
+            {
+                "desc_en": aday_desc,
+                "alanlar": aday_alanlar or {},
+                "alanlar_tr": aday_alanlar_tr or {},
+                "tur": tur,
+                "tr": aday_tr,
+            },
             tur=tur,
             alanlar=(aday_alanlar or None),
+            alanlar_tr=(aday_alanlar_tr or None),
             donem=donem,
             yasakli_terimler=yasakli_terimler,
             kardes_kartlar=kardes_kartlar,
@@ -2071,7 +2078,7 @@ def _donem_tarif_llm_yeniden_yaz(
             mesajlar = [*mesajlar, {"role": "assistant", "content": ham_icerik}, {"role": "user", "content": geri_en}]
             continue
 
-        # 2) Oz-denetimden gecen aday uzerinde hafif deterministik hijyen + son dogrulama
+        # 2) Oz-denetimden gecen aday uzerinde hafif deterministik hijyen + son 3-kanal dogrulama
         kaynak_etkin = kaynak_kar or kimlik.replace("_", " ")
         aday_desc, _ = td.tarif_temizle(aday_desc, mekan_kartlari=mekan_kartlari, kaynak_tarif=kaynak_etkin)
         aday_desc, _ = _tekil_lean_temizle(aday_desc, kaynak_etkin, td)
@@ -2082,9 +2089,16 @@ def _donem_tarif_llm_yeniden_yaz(
                 aday_alanlar[ak] = temiz_a
 
         denetim = td.denetle(
-            {"desc_en": aday_desc, "alanlar": aday_alanlar or {}, "tur": tur, "tr": aday_tr},
+            {
+                "desc_en": aday_desc,
+                "alanlar": aday_alanlar or {},
+                "alanlar_tr": aday_alanlar_tr or {},
+                "tur": tur,
+                "tr": aday_tr,
+            },
             tur=tur,
             alanlar=(aday_alanlar or None),
+            alanlar_tr=(aday_alanlar_tr or None),
             donem=donem,
             yasakli_terimler=yasakli_terimler,
             kardes_kartlar=kardes_kartlar,
@@ -2307,11 +2321,18 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                     yeni_desc = _metin_duzenle(ayakkabi_yasak_re.sub("bare feet", yeni_desc))
                     yalinayak_not = True
 
-            # 2) Donem giyimi/anakronizm veya karakter sizintisi gerekiyorsa LLM yeniden yazimi + deterministik yedek
+            # 2) Donem giyimi/anakronizm veya 3-kanal karakter sizintisi gerekiyorsa LLM yeniden yazimi + deterministik yedek
             denetim_son = _tarif_denetim.denetle(
-                {"desc_en": yeni_desc, "alanlar": yeni_alanlar or {}, "tur": tur, "tr": yeni_tr},
+                {
+                    "desc_en": yeni_desc,
+                    "alanlar": yeni_alanlar or {},
+                    "alanlar_tr": yeni_alanlar_tr or {},
+                    "tur": tur,
+                    "tr": yeni_tr,
+                },
                 tur=tur,
                 alanlar=(yeni_alanlar or None),
+                alanlar_tr=(yeni_alanlar_tr or None),
                 donem=donem,
                 yasakli_terimler=yasakli_terimler,
                 kardes_kartlar=kardes_kartlar,
@@ -2381,11 +2402,21 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                 duzeltmeler.append(f"Kaynakta olmayan yaş/yapı veya sızıntı ifadeleri temizlendi ({', '.join(gercek_desc_temiz[:4])}).")
             if yalinayak_not and (yeni_desc != eski["description"] or yeni_alanlar != eski["alanlar"]):
                 duzeltmeler.append("Kaynak metindeki yalınayak ayrıntısı korundu.")
-            if kostum_not and (yeni_desc != eski["description"] or yeni_alanlar != eski["alanlar"]):
+            if kostum_not and (
+                yeni_desc != eski["description"]
+                or yeni_alanlar != eski["alanlar"]
+                or yeni_tr != eski["tr"]
+                or (llm_alanlar_tr and llm_alanlar_tr != (eski.get("alanlar_tr") or {}))
+            ):
                 duzeltmeler.append(kostum_not)
 
-            # 4) P3: alanlar_tr + tr senkronizasyonu (eski Avrupa kalintilari temizlenir, gecerli yas/baglam korunur)
-            if yeni_desc != eski["description"] or yeni_alanlar != eski["alanlar"] or llm_alanlar_tr:
+            # 4) P3 + 3-kanal TR hijyeni: alanlar_tr + tr senkronizasyonu (eski Avrupa kalintilari ve TR kardes sizintisi temizlenir)
+            if (
+                yeni_desc != eski["description"]
+                or yeni_alanlar != eski["alanlar"]
+                or yeni_tr != eski["tr"]
+                or llm_alanlar_tr
+            ):
                 yeni_alanlar_tr = _alanlar_tr_senkronize(
                     eski["alanlar"],
                     yeni_alanlar,
@@ -2408,6 +2439,77 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                     yeni_alanlar_tr=yeni_alanlar_tr,
                     osmanli_mi=osmanli_mi_kar,
                 )
+
+            # 4b) Cevrimdisi veya senkron sonrasi TR / alanlar_tr kanallarinda kardes sizintisi kaldiysa belirlenimci temizle
+            if kardes_kaynaklar:
+                tr_sizinti_temizlendi = []
+                if yeni_alanlar_tr:
+                    for ak, av in list(yeni_alanlar_tr.items()):
+                        if not av:
+                            continue
+                        alan_bulgu = _tarif_denetim.karakter_sizintilari(
+                            desc_tr=av,
+                            kardes_kaynaklar=kardes_kaynaklar,
+                            kaynak_tarif=kaynak_kar,
+                            item_id=kimlik_s,
+                            tur=tur,
+                        )
+                        if not alan_bulgu:
+                            continue
+                        en_val = str(yeni_alanlar.get(ak) or "").strip()
+                        en_temiz_mi = bool(
+                            en_val
+                            and not _tarif_denetim.karakter_sizintilari(
+                                desc_en=en_val,
+                                kardes_kaynaklar=kardes_kaynaklar,
+                                kaynak_tarif=kaynak_kar,
+                                item_id=kimlik_s,
+                                tur=tur,
+                            )
+                        )
+                        if en_temiz_mi:
+                            yeni_v = _en_alani_tr_cevir(ak, en_val, eski_en="", eski_tr="")
+                        else:
+                            yeni_v, _ = _tarif_denetim.karakter_tr_sizinti_temizle(
+                                av,
+                                kardes_kaynaklar=kardes_kaynaklar,
+                                kaynak_tarif=kaynak_kar,
+                                item_id=kimlik_s,
+                                tur=tur,
+                            )
+                        if yeni_v != av:
+                            yeni_alanlar_tr[ak] = yeni_v
+                            for b in alan_bulgu:
+                                if b["etiket_tr"] not in tr_sizinti_temizlendi:
+                                    tr_sizinti_temizlendi.append(b["etiket_tr"])
+                if yeni_tr:
+                    temiz_tr_son, tr_ayik = _tarif_denetim.karakter_tr_sizinti_temizle(
+                        yeni_tr,
+                        kardes_kaynaklar=kardes_kaynaklar,
+                        kaynak_tarif=kaynak_kar,
+                        item_id=kimlik_s,
+                        tur=tur,
+                    )
+                    if tr_ayik and temiz_tr_son != yeni_tr:
+                        if not temiz_tr_son and yeni_alanlar_tr:
+                            parca_tr = [
+                                str(yeni_alanlar_tr.get(k) or "").strip()
+                                for k in ("yas", "yapi", "kiyafet", "ayirt")
+                                if str(yeni_alanlar_tr.get(k) or "").strip()
+                            ]
+                            if parca_tr:
+                                temiz_tr_son = ", ".join(parca_tr)
+                                temiz_tr_son = temiz_tr_son[0].upper() + temiz_tr_son[1:]
+                        yeni_tr = temiz_tr_son
+                        for et in tr_ayik:
+                            if et not in tr_sizinti_temizlendi:
+                                tr_sizinti_temizlendi.append(et)
+                if tr_sizinti_temizlendi and (
+                    yeni_tr != eski["tr"] or yeni_alanlar_tr != (eski.get("alanlar_tr") or {})
+                ):
+                    duzeltmeler.append(
+                        f"Türkçe alanlardaki karakter sızıntısı temizlendi ({', '.join(tr_sizinti_temizlendi[:4])})."
+                    )
 
     elif hedef_grup == "locations":
         kimlik_m, bagli_m = _mekan_denetim.mekan_kaynagi_topla(kimlik_s, kayit, senaryo=senaryo, shots=shots)
@@ -2739,6 +2841,35 @@ def kimlik_tarif_duzelt(
 
         shotlist = _ortak.json_oku(sl_yol, {}) or {}
         shots = shotlist.get("shots") if isinstance(shotlist.get("shots"), list) else []
+
+        # SK-8 P1-a savunma derinligi: uygulama oncesinde 3 kanalda (EN + tr + alanlar_tr) kardes sizintisi denetimi
+        if hedef_grup == "characters":
+            anlatim_p = film / "00_brief" / "anlatim.md"
+            anlatim_disk = anlatim_p.read_text(encoding="utf-8", errors="replace") if anlatim_p.is_file() else ""
+            senaryo_disk = _ortak.json_oku(film / "02_senaryo" / "senaryo.json", {}) or {}
+            disk_tur = (
+                (str(disk_kayit.get("tur") or "").strip() if isinstance(disk_kayit, dict) else "")
+                or _karakter.karakter_turu(disk_kayit)
+            )
+            kaynak_kar_disk = _tarif_denetim.karakter_kaynagi_topla(
+                kimlik_s, disk_kayit, anlatim=anlatim_disk, senaryo=senaryo_disk, shots=shots,
+            )
+            kardes_kaynak_disk = _tarif_denetim.diger_karakter_kaynaklari(
+                kimlik_s, cont_disk, anlatim=anlatim_disk, senaryo=senaryo_disk, shots=shots,
+            )
+            sizintilar = _tarif_denetim.karakter_sizintilari(
+                yeni_gorunum,
+                kardes_kaynaklar=kardes_kaynak_disk,
+                kaynak_tarif=kaynak_kar_disk,
+                item_id=kimlik_s,
+                tur=disk_tur,
+            )
+            if sizintilar:
+                ozet = ", ".join(f"{s['etiket_tr']} ({s['kanallar_tr']})" for s in sizintilar[:4])
+                raise OneriHatasi(
+                    409,
+                    f"Önizleme adayında başka karaktere ait özellik sızıntısı tespit edildi ({ozet}); uygulanmadı, yeniden önizleyin.",
+                )
 
         # Yalniz tarif alanlari guncellenir; ID, ref, stres, glb, tur, onay, kritik vb. korunur.
         yazilacak = _ortak.sureklilik_sozluk(disk_kayit)
